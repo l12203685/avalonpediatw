@@ -1,127 +1,520 @@
 /**
- * SelfPlayScheduler — Background self-play game generator
+ * SelfPlayScheduler — Continuous, low-impact background AI knight self-play pipeline.
  *
- * Runs batches of AI self-play games periodically to accumulate
- * training data in the Supabase game_events table.
+ * 設計目標（站長指令）：
+ *   1. 在不影響正式機效能與免費方案用量限制的前提下，持續不中斷執行 AI 騎士自對弈。
+ *   2. 每局完成後將完整對局紀錄（角色、派隊、投票、任務、湖中、刺殺、騎士 ID 與版本）
+ *      寫入資料庫（Supabase `game_events` + Firestore `games_v2` 雙寫 + 統一學習語料層）。
  *
- * Only runs when:
- * - Supabase is configured (SUPABASE_URL + SUPABASE_SERVICE_KEY set)
- * - NODE_ENV is production (or SELFPLAY_ENABLED=true for dev override)
- * - Not already running a batch
+ * 效能與用量保護（Render 免費方案 512MB RAM / Supabase 免費額度）：
+ *   - 真人房讓路：每批與每局開始前偵測活躍真人房／練習房／大廳真人，只要 > 0 立即暫停讓路。
+ *   - Event loop 讓出：每局之間透過 `setImmediate` + 可調間距讓出事件迴圈，絕不卡住 WebSocket / HTTP。
+ *   - 記憶體上限保護：每局前檢查 `process.memoryUsage().rss`，超過上限（預設 380MB）自動暫停冷卻。
+ *   - 每日／每小時寫入配額：滾動視窗追蹤落盤局數（預設 60 局/小時、600 局/日），超額自動暫停待視窗滑動。
+ *   - 寫入失敗自動退避：DB 寫入失敗時指數退避，不拋未捕獲例外、不中斷後續排程。
  */
 
-import { SelfPlayEngine } from './SelfPlayEngine';
+import { SelfPlayEngine, type SelfPlayRunOptions } from './SelfPlayEngine';
 import { HeuristicAgent } from './HeuristicAgent';
 import { RandomAgent } from './RandomAgent';
-import { AvalonAgent } from './types';
+import type { AvalonAgent, SelfPlayResult } from './types';
 import { isSupabaseReady } from '../services/supabase';
+import { isFirebaseAdminReady } from '../services/firebase';
+import { isLearningCorpusGitHubConfigured } from '../services/aiLearningCorpus';
+import {
+  DEFAULT_KNIGHT_ID,
+  KNIGHT_MIX_ID,
+  createKnightAgent,
+  knightsForSeats,
+  listKnights,
+} from '../arena/knights';
 
-const INTERVAL_MS     = 30 * 60 * 1000; // 30 minutes between batches
-const GAMES_PER_BATCH = 5;               // games per batch (keeps each run short)
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
 
-// Rotate through player counts and population configs for diverse training data
-const BATCH_CONFIGS: Array<{ playerCount: number; mode: 'normal' | 'hard' | 'mixed' | 'baseline' }> = [
+export type SelfPlayBatchMode = 'knights' | 'normal' | 'hard' | 'mixed' | 'baseline';
+
+export interface SelfPlayBatchConfig {
+  playerCount: number;
+  mode: SelfPlayBatchMode;
+}
+
+export type SelfPlayPauseReason =
+  | 'human_rooms_active'
+  | 'memory_limit'
+  | 'hourly_quota'
+  | 'daily_quota'
+  | 'write_backoff'
+  | 'storage_unavailable'
+  | null;
+
+// Rotate through player counts and AI knight / difficulty configs for diverse training data
+export const BATCH_CONFIGS: SelfPlayBatchConfig[] = [
+  { playerCount: 10, mode: 'knights'  },
   { playerCount: 5,  mode: 'normal'   },
   { playerCount: 6,  mode: 'hard'     },
+  { playerCount: 10, mode: 'knights'  },
   { playerCount: 7,  mode: 'mixed'    },
   { playerCount: 8,  mode: 'normal'   },
-  { playerCount: 5,  mode: 'baseline' }, // heuristic vs random for baseline comparison
+  { playerCount: 5,  mode: 'baseline' },
   { playerCount: 9,  mode: 'hard'     },
   { playerCount: 10, mode: 'mixed'    },
   { playerCount: 6,  mode: 'baseline' },
 ];
 
-function buildAgents(playerCount: number, mode: typeof BATCH_CONFIGS[0]['mode']): AvalonAgent[] {
-  return Array.from({ length: playerCount }, (_, i) => {
+export interface SelfPlayLineup {
+  agents: AvalonAgent[];
+  knightIds: string[];
+  knightVersion: string;
+}
+
+/** 建立一桌自對弈代理與對應的騎士 ID／版本資訊。 */
+export function buildLineup(playerCount: number, mode: SelfPlayBatchMode): SelfPlayLineup {
+  const registeredCount = listKnights().length;
+  const knightVersion = `knights-v${registeredCount}`;
+
+  if (mode === 'knights') {
+    const picked = knightsForSeats(KNIGHT_MIX_ID, playerCount);
+    const agents: AvalonAgent[] = picked.map((knightId, i) =>
+      createKnightAgent(`K-${knightId}-${i + 1}`, knightId, null, null),
+    );
+    return { agents, knightIds: picked, knightVersion };
+  }
+
+  const agents: AvalonAgent[] = Array.from({ length: playerCount }, (_, i) => {
     switch (mode) {
       case 'hard':
         return new HeuristicAgent(`H-${i + 1}`, 'hard');
       case 'mixed':
-        // Alternate hard/normal heuristic agents
         return new HeuristicAgent(`H-${i + 1}`, i % 2 === 0 ? 'hard' : 'normal');
       case 'baseline':
-        // Even-indexed = heuristic normal, odd-indexed = random (for win-rate baseline)
         return i % 2 === 0
           ? new HeuristicAgent(`H-${i + 1}`, 'normal')
           : new RandomAgent(`R-${i + 1}`);
-      default: // 'normal'
+      default:
         return new HeuristicAgent(`H-${i + 1}`, 'normal');
     }
   });
+  const knightIds = agents.map((a) => (a.agentType === 'random' ? 'random-baseline' : DEFAULT_KNIGHT_ID));
+  return { agents, knightIds, knightVersion };
 }
 
-let batchRunning = false;
-let batchCount   = 0;
-let schedulerTimer: ReturnType<typeof setInterval> | null = null;
+/** 向下相容既有匯出（admin API 使用）。 */
+export function buildAgents(playerCount: number, mode: SelfPlayBatchMode): AvalonAgent[] {
+  return buildLineup(playerCount, mode).agents;
+}
 
-async function runBatch(): Promise<void> {
-  if (batchRunning || !isSupabaseReady()) return;
+export interface SelfPlaySchedulerOptions {
+  /** 每小批最多跑幾局（預設 3，保持低佔用、隨時讓路）。 */
+  gamesPerBatch?: number;
+  /** 開機後延遲多久開始第一批（預設 45s）。 */
+  startupDelayMs?: number;
+  /** 每局之間讓出 event loop 的延遲 ms（預設 50ms）。 */
+  interGameDelayMs?: number;
+  /** 兩小批之間的冷卻時間 ms（預設 15s）。 */
+  batchCooldownMs?: number;
+  /** 偵測到活躍真人房時重試間隔 ms（預設 10s）。 */
+  yieldRetryMs?: number;
+  /** 記憶體超標時冷卻間隔 ms（預設 30s）。 */
+  memoryCooldownMs?: number;
+  /** 配額達上限時重試間隔 ms（預設 60s）。 */
+  quotaRetryMs?: number;
+  /** 寫入失敗指數退避基準 ms（預設 15s）。 */
+  backoffBaseMs?: number;
+  /** 寫入失敗最大退避 ms（預設 10 分鐘）。 */
+  backoffMaxMs?: number;
+  /** RSS 記憶體保護上限 MB（預設 380MB，低於 Render 512MB）。 */
+  maxRssMb?: number;
+  /** 每小時最多寫入幾局（預設 60）。 */
+  maxGamesPerHour?: number;
+  /** 每日最多寫入幾局（預設 600）。 */
+  maxGamesPerDay?: number;
+  /** 注入時鐘（測試用）。 */
+  now?: () => number;
+  /** 注入活躍真人房偵測（回傳 > 0 表示必須讓路）。 */
+  getActiveHumanRooms?: () => number;
+  /** 注入 RSS 記憶體查詢（bytes）。 */
+  getRssBytes?: () => number;
+  /** 注入儲存就緒檢查。 */
+  isStorageReady?: () => boolean;
+  /** 注入單局執行函式（測試用）。 */
+  runSingleGame?: (
+    lineup: SelfPlayLineup,
+    config: SelfPlayBatchConfig,
+    runOpts: SelfPlayRunOptions,
+  ) => Promise<SelfPlayResult>;
+  /** 注入 event loop 讓出函式（測試用）。 */
+  yieldLoop?: (delayMs: number) => Promise<void>;
+}
 
-  batchRunning = true;
-  const config = BATCH_CONFIGS[batchCount % BATCH_CONFIGS.length];
-  batchCount++;
+export interface SelfPlayStatus {
+  enabled: boolean;
+  continuous: boolean;
+  batchCount: number;
+  batchRunning: boolean;
+  nextConfig: SelfPlayBatchConfig;
+  pausedReason: SelfPlayPauseReason;
+  totalGamesCompleted: number;
+  totalGamesPersisted: number;
+  yieldCount: number;
+  memoryPauses: number;
+  consecutiveWriteFailures: number;
+  nextRunAt: number | null;
+  quota: {
+    gamesLastHour: number;
+    maxGamesPerHour: number;
+    gamesLastDay: number;
+    maxGamesPerDay: number;
+  };
+  memory: {
+    rssMb: number;
+    maxRssMb: number;
+  };
+}
 
-  try {
-    const engine = new SelfPlayEngine();
-    const agents = buildAgents(config.playerCount, config.mode);
-    const stats  = await engine.runBatch(agents, GAMES_PER_BATCH, true);
+function parseIntEnv(raw: string | undefined, fallback: number, min: number, max: number): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, Math.floor(n)));
+}
 
-    console.log(
-      `[SelfPlay] batch #${batchCount} — ${config.playerCount}p×${GAMES_PER_BATCH} [${config.mode}] | ` +
-      `good ${stats.goodWins}/${stats.total}, evil ${stats.evilWins}/${stats.total}, ` +
-      `avgRounds ${stats.avgRounds}`
-    );
-  } catch (err) {
-    console.error('[SelfPlay] batch error:', err);
-  } finally {
-    batchRunning = false;
+function defaultYieldLoop(delayMs: number): Promise<void> {
+  return new Promise((resolve) => {
+    setImmediate(() => {
+      if (delayMs <= 0) {
+        resolve();
+        return;
+      }
+      const t = setTimeout(resolve, delayMs);
+      t.unref?.();
+    });
+  });
+}
+
+function defaultStorageReady(): boolean {
+  return isSupabaseReady() || isFirebaseAdminReady() || isLearningCorpusGitHubConfigured();
+}
+
+export class SelfPlaySchedulerController {
+  private readonly gamesPerBatch: number;
+  private readonly startupDelayMs: number;
+  private readonly interGameDelayMs: number;
+  private readonly batchCooldownMs: number;
+  private readonly yieldRetryMs: number;
+  private readonly memoryCooldownMs: number;
+  private readonly quotaRetryMs: number;
+  private readonly backoffBaseMs: number;
+  private readonly backoffMaxMs: number;
+  private readonly maxRssMb: number;
+  private readonly maxGamesPerHour: number;
+  private readonly maxGamesPerDay: number;
+  private readonly now: () => number;
+  private activeHumanRoomsFn: () => number;
+  private readonly getRssBytes: () => number;
+  private readonly isStorageReady: () => boolean;
+  private readonly runSingleGame: (
+    lineup: SelfPlayLineup,
+    config: SelfPlayBatchConfig,
+    runOpts: SelfPlayRunOptions,
+  ) => Promise<SelfPlayResult>;
+  private readonly yieldLoop: (delayMs: number) => Promise<void>;
+
+  private running = false;
+  private batchRunning = false;
+  private batchCount = 0;
+  private totalGamesCompleted = 0;
+  private totalGamesPersisted = 0;
+  private yieldCount = 0;
+  private memoryPauses = 0;
+  private consecutiveWriteFailures = 0;
+  private pausedReason: SelfPlayPauseReason = null;
+  private nextRunAt: number | null = null;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private persistedStamps: number[] = [];
+
+  constructor(opts: SelfPlaySchedulerOptions = {}) {
+    this.gamesPerBatch = opts.gamesPerBatch ?? parseIntEnv(process.env.SELFPLAY_GAMES_PER_BATCH, 3, 1, 20);
+    this.startupDelayMs = opts.startupDelayMs ?? parseIntEnv(process.env.SELFPLAY_STARTUP_DELAY_MS, 45_000, 0, 600_000);
+    this.interGameDelayMs = opts.interGameDelayMs ?? parseIntEnv(process.env.SELFPLAY_INTER_GAME_DELAY_MS, 50, 0, 10_000);
+    this.batchCooldownMs = opts.batchCooldownMs ?? parseIntEnv(process.env.SELFPLAY_BATCH_COOLDOWN_MS, 15_000, 0, 3_600_000);
+    this.yieldRetryMs = opts.yieldRetryMs ?? parseIntEnv(process.env.SELFPLAY_YIELD_RETRY_MS, 10_000, 100, 300_000);
+    this.memoryCooldownMs = opts.memoryCooldownMs ?? parseIntEnv(process.env.SELFPLAY_MEMORY_COOLDOWN_MS, 30_000, 100, 600_000);
+    this.quotaRetryMs = opts.quotaRetryMs ?? parseIntEnv(process.env.SELFPLAY_QUOTA_RETRY_MS, 60_000, 100, 600_000);
+    this.backoffBaseMs = opts.backoffBaseMs ?? parseIntEnv(process.env.SELFPLAY_BACKOFF_BASE_MS, 15_000, 100, 600_000);
+    this.backoffMaxMs = opts.backoffMaxMs ?? parseIntEnv(process.env.SELFPLAY_BACKOFF_MAX_MS, 10 * 60 * 1000, 1000, 3_600_000);
+    this.maxRssMb = opts.maxRssMb ?? parseIntEnv(process.env.SELFPLAY_MAX_RSS_MB, 380, 128, 4096);
+    this.maxGamesPerHour = opts.maxGamesPerHour ?? parseIntEnv(process.env.SELFPLAY_MAX_GAMES_PER_HOUR, 60, 1, 5000);
+    this.maxGamesPerDay = opts.maxGamesPerDay ?? parseIntEnv(process.env.SELFPLAY_MAX_GAMES_PER_DAY, 600, 1, 50_000);
+    this.now = opts.now ?? Date.now;
+    this.activeHumanRoomsFn = opts.getActiveHumanRooms ?? (() => 0);
+    this.getRssBytes = opts.getRssBytes ?? (() => process.memoryUsage().rss);
+    this.isStorageReady = opts.isStorageReady ?? defaultStorageReady;
+    this.yieldLoop = opts.yieldLoop ?? defaultYieldLoop;
+    this.runSingleGame = opts.runSingleGame ?? (async (lineup, _config, runOpts) => {
+      const engine = new SelfPlayEngine();
+      return engine.runGame(lineup.agents, true, undefined, runOpts);
+    });
+  }
+
+  public setActivityProbe(probe: () => number): void {
+    this.activeHumanRoomsFn = probe;
+  }
+
+  private pruneStamps(t: number): void {
+    this.persistedStamps = this.persistedStamps.filter((s) => t - s < DAY_MS);
+  }
+
+  /** 檢查目前是否允許啟動新的一局；不允許則回傳暫停原因與建議下次重試延遲。 */
+  public checkGuard(): { allowed: true } | { allowed: false; reason: Exclude<SelfPlayPauseReason, null>; retryMs: number } {
+    if (!this.isStorageReady()) {
+      return { allowed: false, reason: 'storage_unavailable', retryMs: this.quotaRetryMs };
+    }
+    const activeHumans = this.activeHumanRoomsFn();
+    if (activeHumans > 0) {
+      this.yieldCount += 1;
+      return { allowed: false, reason: 'human_rooms_active', retryMs: this.yieldRetryMs };
+    }
+    const rssMb = this.getRssBytes() / (1024 * 1024);
+    if (rssMb >= this.maxRssMb) {
+      this.memoryPauses += 1;
+      return { allowed: false, reason: 'memory_limit', retryMs: this.memoryCooldownMs };
+    }
+    const t = this.now();
+    this.pruneStamps(t);
+    if (this.persistedStamps.length >= this.maxGamesPerDay) {
+      return { allowed: false, reason: 'daily_quota', retryMs: this.quotaRetryMs };
+    }
+    const lastHour = this.persistedStamps.filter((s) => t - s < HOUR_MS).length;
+    if (lastHour >= this.maxGamesPerHour) {
+      return { allowed: false, reason: 'hourly_quota', retryMs: this.quotaRetryMs };
+    }
+    return { allowed: true };
+  }
+
+  private scheduleNext(delayMs: number): void {
+    if (!this.running) return;
+    if (this.timer) clearTimeout(this.timer);
+    this.nextRunAt = this.now() + delayMs;
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      this.nextRunAt = null;
+      void this.runCycle();
+    }, delayMs);
+    this.timer.unref?.();
+  }
+
+  /**
+   * 執行一小批自對弈並回傳下一次排程延遲 ms。
+   * 公開供測試直接驅動單輪驗證。
+   */
+  public async runOneBatch(): Promise<{
+    gamesRun: number;
+    gamesPersisted: number;
+    pausedReason: SelfPlayPauseReason;
+    nextDelayMs: number;
+  }> {
+    if (this.batchRunning) {
+      return { gamesRun: 0, gamesPersisted: 0, pausedReason: this.pausedReason, nextDelayMs: this.batchCooldownMs };
+    }
+
+    const preGuard = this.checkGuard();
+    if (!preGuard.allowed) {
+      this.pausedReason = preGuard.reason;
+      return { gamesRun: 0, gamesPersisted: 0, pausedReason: preGuard.reason, nextDelayMs: preGuard.retryMs };
+    }
+
+    this.batchRunning = true;
+    this.pausedReason = null;
+    const config = BATCH_CONFIGS[this.batchCount % BATCH_CONFIGS.length];
+    this.batchCount += 1;
+
+    let gamesRun = 0;
+    let gamesPersisted = 0;
+    let goodWins = 0;
+    let evilWins = 0;
+    let totalRounds = 0;
+    let nextDelayMs = this.batchCooldownMs;
+
+    try {
+      for (let i = 0; i < this.gamesPerBatch; i++) {
+        // Re-check guard before every single game (immediate yield if a human joins!)
+        if (i > 0) {
+          const midGuard = this.checkGuard();
+          if (!midGuard.allowed) {
+            this.pausedReason = midGuard.reason;
+            nextDelayMs = midGuard.retryMs;
+            break;
+          }
+        }
+
+        const lineup = buildLineup(config.playerCount, config.mode);
+        try {
+          const result = await this.runSingleGame(lineup, config, {
+            mode: config.mode,
+            knightIds: lineup.knightIds,
+            knightVersion: lineup.knightVersion,
+          });
+          gamesRun += 1;
+          this.totalGamesCompleted += 1;
+          if (result.winner === 'good') goodWins += 1;
+          else evilWins += 1;
+          totalRounds += result.rounds;
+
+          if (result.persisted !== false) {
+            gamesPersisted += 1;
+            this.totalGamesPersisted += 1;
+            this.persistedStamps.push(this.now());
+            this.consecutiveWriteFailures = 0;
+          } else {
+            this.consecutiveWriteFailures += 1;
+            this.pausedReason = 'write_backoff';
+            nextDelayMs = Math.min(
+              this.backoffMaxMs,
+              this.backoffBaseMs * Math.pow(2, Math.min(this.consecutiveWriteFailures - 1, 8)),
+            );
+            console.warn(JSON.stringify({
+              event: 'selfplay_persist_unconfirmed_backoff',
+              batch: this.batchCount,
+              failures: this.consecutiveWriteFailures,
+              backoffMs: nextDelayMs,
+            }));
+            break;
+          }
+        } catch (err) {
+          this.consecutiveWriteFailures += 1;
+          this.pausedReason = 'write_backoff';
+          nextDelayMs = Math.min(
+            this.backoffMaxMs,
+            this.backoffBaseMs * Math.pow(2, Math.min(this.consecutiveWriteFailures - 1, 8)),
+          );
+          console.error(JSON.stringify({
+            event: 'selfplay_game_error_backoff',
+            batch: this.batchCount,
+            failures: this.consecutiveWriteFailures,
+            backoffMs: nextDelayMs,
+            error: err instanceof Error ? err.message : String(err),
+          }));
+          break;
+        }
+
+        // Always yield the event loop between games so live WebSocket/HTTP traffic stays responsive
+        await this.yieldLoop(this.interGameDelayMs);
+      }
+
+      if (gamesRun > 0) {
+        const avgRounds = Math.round((totalRounds / gamesRun) * 10) / 10;
+        console.log(
+          `[SelfPlay] batch #${this.batchCount} — ${config.playerCount}p×${gamesRun} [${config.mode}] | ` +
+          `good ${goodWins}/${gamesRun}, evil ${evilWins}/${gamesRun}, avgRounds ${avgRounds}, persisted ${gamesPersisted}/${gamesRun}`,
+        );
+      }
+    } finally {
+      this.batchRunning = false;
+    }
+
+    return { gamesRun, gamesPersisted, pausedReason: this.pausedReason, nextDelayMs };
+  }
+
+  private async runCycle(): Promise<void> {
+    if (!this.running) return;
+    const outcome = await this.runOneBatch();
+    if (this.running) {
+      this.scheduleNext(outcome.nextDelayMs);
+    }
+  }
+
+  public start(): boolean {
+    if (this.running) return true;
+    this.running = true;
+    this.scheduleNext(this.startupDelayMs);
+    return true;
+  }
+
+  public stop(): void {
+    this.running = false;
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+    this.nextRunAt = null;
+  }
+
+  public getStatus(): SelfPlayStatus {
+    const t = this.now();
+    this.pruneStamps(t);
+    const gamesLastHour = this.persistedStamps.filter((s) => t - s < HOUR_MS).length;
+    const rssMb = Math.round((this.getRssBytes() / (1024 * 1024)) * 10) / 10;
+    return {
+      enabled: this.running,
+      continuous: true,
+      batchCount: this.batchCount,
+      batchRunning: this.batchRunning,
+      nextConfig: BATCH_CONFIGS[this.batchCount % BATCH_CONFIGS.length],
+      pausedReason: this.pausedReason,
+      totalGamesCompleted: this.totalGamesCompleted,
+      totalGamesPersisted: this.totalGamesPersisted,
+      yieldCount: this.yieldCount,
+      memoryPauses: this.memoryPauses,
+      consecutiveWriteFailures: this.consecutiveWriteFailures,
+      nextRunAt: this.nextRunAt,
+      quota: {
+        gamesLastHour,
+        maxGamesPerHour: this.maxGamesPerHour,
+        gamesLastDay: this.persistedStamps.length,
+        maxGamesPerDay: this.maxGamesPerDay,
+      },
+      memory: {
+        rssMb,
+        maxRssMb: this.maxRssMb,
+      },
+    };
   }
 }
 
+// ── Default Singleton & Module API ──────────────────────────────────────────
+
+const defaultScheduler = new SelfPlaySchedulerController();
+
+/** 註冊活躍真人房偵測器（由 index.ts 接上 GameServer.liveCounts()）。 */
+export function setSelfPlayActivityProbe(probe: () => number): void {
+  defaultScheduler.setActivityProbe(probe);
+}
+
 /**
- * Start the background scheduler.
+ * Start the continuous background self-play scheduler.
  * Safe to call multiple times — only one scheduler runs at a time.
  */
 export function startSelfPlayScheduler(): void {
-  const enabled =
+  const explicitlyDisabled = process.env.SELFPLAY_ENABLED === 'false';
+  const enabled = !explicitlyDisabled && (
     process.env.SELFPLAY_ENABLED === 'true' ||
-    process.env.NODE_ENV === 'production';
+    process.env.NODE_ENV === 'production'
+  );
 
-  if (!enabled || !isSupabaseReady()) {
-    console.log('[SelfPlay] Scheduler disabled (set SELFPLAY_ENABLED=true or NODE_ENV=production with Supabase)');
+  if (!enabled || !defaultStorageReady()) {
+    console.log('[SelfPlay] Scheduler disabled (set SELFPLAY_ENABLED=true or NODE_ENV=production with DB/GitHub storage)');
     return;
   }
 
-  if (schedulerTimer) return; // already running
+  const already = defaultScheduler.getStatus().enabled;
+  if (already) return;
 
-  console.log(`[SelfPlay] Scheduler started — ${GAMES_PER_BATCH} games every ${INTERVAL_MS / 60000} min`);
-
-  // Run first batch after a short delay to let the server warm up
-  setTimeout(() => { runBatch().catch(() => {}); }, 60_000);
-
-  schedulerTimer = setInterval(() => { runBatch().catch(() => {}); }, INTERVAL_MS);
+  defaultScheduler.start();
+  const st = defaultScheduler.getStatus();
+  console.log(
+    `[SelfPlay] Continuous scheduler started — quota ${st.quota.maxGamesPerHour}/hr, ${st.quota.maxGamesPerDay}/day, maxRss ${st.memory.maxRssMb}MB`,
+  );
 }
 
-/**
- * Stop the scheduler (for graceful shutdown / testing).
- */
+/** Stop the scheduler (for graceful shutdown / testing). */
 export function stopSelfPlayScheduler(): void {
-  if (schedulerTimer) {
-    clearInterval(schedulerTimer);
-    schedulerTimer = null;
+  if (defaultScheduler.getStatus().enabled) {
+    defaultScheduler.stop();
     console.log('[SelfPlay] Scheduler stopped');
   }
 }
 
-/** Returns current scheduler status (for health checks). */
-export function getSelfPlayStatus(): { enabled: boolean; batchCount: number; batchRunning: boolean; nextConfig: typeof BATCH_CONFIGS[0] } {
-  return {
-    enabled:    schedulerTimer !== null,
-    batchCount,
-    batchRunning,
-    nextConfig: BATCH_CONFIGS[batchCount % BATCH_CONFIGS.length],
-  };
+/** Returns current scheduler status (for health checks & admin stats). */
+export function getSelfPlayStatus(): SelfPlayStatus {
+  return defaultScheduler.getStatus();
 }
-
-/** Exposed for external use (admin API) */
-export { buildAgents, BATCH_CONFIGS };

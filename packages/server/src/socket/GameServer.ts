@@ -36,6 +36,11 @@ import { buildV2RecordFromRoom } from '../services/liveGameToV2';
 import { ComputedStatsRepositoryV2 } from '../services/ComputedStatsRepositoryV2';
 import { archiveGameRecordToGitHub } from '../services/GitHubGameArchive';
 import {
+  buildCorpusFromAiRoomGame,
+  buildCorpusFromPracticeGame,
+  recordLearningCorpus,
+} from '../services/aiLearningCorpus';
+import {
   explainAssassination,
   explainLakeClaim,
   explainLakeTarget,
@@ -1817,6 +1822,15 @@ export class GameServer implements LiveSnapshotHost {
     if (this.isPracticeRoom(roomId)) {
       this.onPracticeGameEnded(roomId, room);
       return;
+    }
+
+    // 統一學習資源語料層：一般房間含 AI 補位／AI 騎士時，非阻塞留存去個資學習語料
+    if (Object.values(room.players).some((p) => p.isBot === true)) {
+      try {
+        void recordLearningCorpus(buildCorpusFromAiRoomGame(room, this.botKnights));
+      } catch (err) {
+        console.warn('[ai-corpus] ai_room hook failed:', err instanceof Error ? err.message : 'unknown');
+      }
     }
 
     // Persist asynchronously — never blocks the game flow
@@ -3826,6 +3840,12 @@ export class GameServer implements LiveSnapshotHost {
       getPracticeExploitAskCounter().noteFlags(flags);
     } catch (err) {
       console.warn('[practice] exploit check failed:', err instanceof Error ? err.message : 'unknown');
+    }
+    // 統一學習資源語料層：練習台完局紀錄非阻塞留存（去個資，不寫公開戰績/ELO）
+    try {
+      void recordLearningCorpus(buildCorpusFromPracticeGame(room, session, this.botKnights));
+    } catch (err) {
+      console.warn('[ai-corpus] practice_table hook failed:', err instanceof Error ? err.message : 'unknown');
     }
     const socketId = this.playerToSocket.get(session.ownerId);
     if (socketId) this.io.to(socketId).emit('practice:trace', this.buildPracticePayload(roomId, room));

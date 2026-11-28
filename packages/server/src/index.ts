@@ -24,7 +24,13 @@ import { claimsRouter } from './routes/claims';
 import { adminImportRouter } from './routes/adminImport';
 import { healthDeepRouter } from './routes/healthDeep';
 import { versionRouter } from './routes/version';
-import { startSelfPlayScheduler, getSelfPlayStatus } from './ai/SelfPlayScheduler';
+import {
+  startSelfPlayScheduler,
+  stopSelfPlayScheduler,
+  getSelfPlayStatus,
+  setSelfPlayActivityProbe,
+} from './ai/SelfPlayScheduler';
+import { flushLearningCorpus } from './services/aiLearningCorpus';
 import { ensureAdminsSeed } from './services/AdminService';
 import {
   initializeBots,
@@ -198,7 +204,11 @@ async function main() {
     return rec ? rec.adjust : null;
   });
 
-  // 4. Start self-play scheduler after game server is ready
+  // 4. Start self-play scheduler after game server is ready (yields whenever human rooms are active)
+  setSelfPlayActivityProbe(() => {
+    const c = gameServer.liveCounts();
+    return c.roomsInGameWithHumans + c.practiceInGame + c.roomsInLobbyWithHumans;
+  });
   startSelfPlayScheduler();
 
   // 5. Initialize Line/Discord bots and register their webhook + status routes.
@@ -279,9 +289,11 @@ function shutdown(signal: NodeJS.Signals): void {
   shuttingDown = true;
   console.log(`${signal} received: saving rooms and bot state before exit`);
   setTimeout(() => process.exit(0), SHUTDOWN_BUDGET_MS).unref();
+  stopSelfPlayScheduler();
   void Promise.allSettled([
     liveRestore ? liveRestore.saveOnShutdown() : Promise.resolve(0),
     shutdownBots(),
+    flushLearningCorpus(),
   ]).finally(() => process.exit(0));
 }
 process.on('SIGTERM', shutdown);

@@ -5,7 +5,7 @@
  * These types form the interface between the game engine and the AI model.
  */
 
-import { Role, VoteRecord, QuestRecord } from '@avalon/shared';
+import { Role, VoteRecord, QuestRecord, GameRecordV2 } from '@avalon/shared';
 export type { VoteRecord, QuestRecord };
 
 // ── Lake history (public-only subset) ───────────────────────────
@@ -203,6 +203,17 @@ export interface AvalonAgent {
 
 // ── Self-Play Result ────────────────────────────────────────────
 
+export interface SelfPlayMeta {
+  mode: string;
+  knightIds: string[];
+  knightVersion: string;
+}
+
+export type SelfPlayGameRecordV2 = GameRecordV2 & {
+  source?: 'live' | 'self_play' | 'practice_table' | 'ai_room';
+  selfPlayMeta?: SelfPlayMeta;
+};
+
 export interface SelfPlayResult {
   roomId:     string;
   /** 最終勝方：三紅或三藍死 = evil；三藍活 = good。 */
@@ -216,4 +227,8 @@ export interface SelfPlayResult {
   threeBlue?: boolean;
   /** 刺殺結算：三藍時是否刺中梅林；沒到三藍為 null。 */
   merlinKilled?: boolean | null;
+  /** 完整 V2 對局紀錄（角色、派隊、投票、任務、湖中、刺殺、騎士資訊）。 */
+  v2Record?: SelfPlayGameRecordV2;
+  /** 該局資料庫落盤是否成功（供排程退避判斷）。 */
+  persisted?: boolean;
 }
