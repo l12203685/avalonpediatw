@@ -3,7 +3,7 @@
  * 代理騎士擂台 全部挪到一個頁面下 頁面名稱看你建議 / 以後整個系統裡面的百科AI 都改名成 AI騎士_{風格}_{##} / 如果風格沒指定
  * 就是「百科」 就是目前訓練出來的」。頁面：components/aiKnights/AiKnightsHub.tsx。
  */
-import i18n from './index';
+import { registerNamespaceBundles } from './index';
 
 export const AI_KNIGHTS_NS = 'aiKnights';
 
@@ -61,5 +61,4 @@ const en: typeof zhTW = {
   },
 };
 
-if (!i18n.hasResourceBundle('zh-TW', AI_KNIGHTS_NS)) i18n.addResourceBundle('zh-TW', AI_KNIGHTS_NS, zhTW, true, true);
-if (!i18n.hasResourceBundle('en', AI_KNIGHTS_NS)) i18n.addResourceBundle('en', AI_KNIGHTS_NS, en, true, true);
+registerNamespaceBundles(AI_KNIGHTS_NS, zhTW, en);
