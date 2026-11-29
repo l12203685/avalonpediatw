@@ -30,6 +30,7 @@ import { isGitHubAccountsConfigured } from '../services/githubAuthAccounts';
 import { getShortCodeByUid } from '../services/shortCodeFirestore';
 import { SelfPlayEngine } from '../ai/SelfPlayEngine';
 import { getSelfPlayStatus, buildAgents } from '../ai/SelfPlayScheduler';
+import { getLearningCorpusStats } from '../services/aiLearningCorpus';
 import { createHttpRateLimit } from '../middleware/rateLimit';
 import { verifyGuestToken } from '../middleware/guestAuth';
 import { getLeaderboardV3 } from '../services/LeaderboardV3';
@@ -1166,6 +1167,14 @@ router.get('/ai/stats', publicLimiter, async (_req: Request, res: Response) => {
     console.error('[ai/stats]', err);
     return res.status(500).json({ error: 'Failed to fetch AI stats' });
   }
+});
+
+// ── GET /api/ai/learning-corpus/stats (read-only) ─────────────────────────
+router.get('/ai/learning-corpus/stats', publicLimiter, (_req: Request, res: Response) => {
+  return res.json({
+    corpus: getLearningCorpusStats(),
+    selfPlay: getSelfPlayStatus(),
+  });
 });
 
 export { router as apiRouter };
