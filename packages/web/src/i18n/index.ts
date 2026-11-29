@@ -10,7 +10,7 @@ import enCommon from './locales/en/common.json';
 import enGame from './locales/en/game.json';
 import enProfile from './locales/en/profile.json';
 import enLeaderboard from './locales/en/leaderboard.json';
-import { convertResourceTree, loadTwToCnConverter } from './opencc';
+import { convertResourceTree, getLoadedTwToCnConverter, loadTwToCnConverter } from './opencc';
 
 export const LOCALE_STORAGE_KEY = 'avalonpediatw-locale';
 export const SUPPORTED_LOCALES = ['zh-TW', 'zh-CN', 'en'] as const;
@@ -35,15 +35,42 @@ const resources = {
   },
 } as const;
 
-let zhCNBundlesReady = false;
+const dynamicZhTWBundles = new Map<string, Record<string, unknown>>();
+const zhCNConvertedNamespaces = new Set<string>();
 
 async function ensureZhCNBundles(): Promise<void> {
-  if (zhCNBundlesReady) return;
   const convert = await loadTwToCnConverter();
   for (const [ns, bundle] of Object.entries(zhTWBundles)) {
+    if (zhCNConvertedNamespaces.has(ns)) continue;
     i18n.addResourceBundle('zh-CN', ns, convertResourceTree(bundle, convert), true, true);
+    zhCNConvertedNamespaces.add(ns);
   }
-  zhCNBundlesReady = true;
+  for (const [ns, bundle] of dynamicZhTWBundles.entries()) {
+    if (zhCNConvertedNamespaces.has(ns)) continue;
+    i18n.addResourceBundle('zh-CN', ns, convertResourceTree(bundle, convert), true, true);
+    zhCNConvertedNamespaces.add(ns);
+  }
+}
+
+/**
+ * 註冊各頁面專屬命名空間（zh-TW / en），並自動納入 OpenCC zh-CN 轉換管線。
+ * 若使用者已切換為簡體中文且轉換表已載入，立即同步產生 zh-CN 資源。
+ */
+export function registerNamespaceBundles(
+  ns: string,
+  zhTW: Record<string, unknown>,
+  en: Record<string, unknown>,
+): void {
+  if (!i18n.hasResourceBundle('zh-TW', ns)) i18n.addResourceBundle('zh-TW', ns, zhTW, true, true);
+  if (!i18n.hasResourceBundle('en', ns)) i18n.addResourceBundle('en', ns, en, true, true);
+  dynamicZhTWBundles.set(ns, zhTW);
+  const loaded = getLoadedTwToCnConverter();
+  if (loaded && !zhCNConvertedNamespaces.has(ns)) {
+    i18n.addResourceBundle('zh-CN', ns, convertResourceTree(zhTW, loaded), true, true);
+    zhCNConvertedNamespaces.add(ns);
+  } else if (normalizeLocale(i18n.language) === 'zh-CN' && !zhCNConvertedNamespaces.has(ns)) {
+    void ensureZhCNBundles();
+  }
 }
 
 function readStoredLocale(): Locale | null {

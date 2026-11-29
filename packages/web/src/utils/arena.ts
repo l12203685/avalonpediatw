@@ -154,7 +154,9 @@ export function knobLines(catalog: readonly KnobCatalogEntry[] | undefined, lang
   if (!catalog || catalog.length === 0) return '';
   return catalog.map((k) => {
     const range = k.kind === 'boolean' ? 'true/false' : `${k.min}–${k.max}`;
-    return `- ${k.key}（${range}，${lang === 'zh' ? '預設' : 'default'} ${String(k.default)}）：${lang === 'zh' ? k.zh : k.en}`;
+    return lang === 'en'
+      ? `- ${k.key} (${range}, default ${String(k.default)}): ${k.en}`
+      : `- ${k.key}（${range}，預設 ${String(k.default)}）：${k.zh}`;
   }).join('\n');
 }
 
