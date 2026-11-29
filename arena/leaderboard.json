@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "generatedAt": "2026-11-28T03:56:42.405Z",
-  "seed": "arena-2026-11-28",
+  "generatedAt": "2026-11-29T02:33:03.773Z",
+  "seed": "arena-2026-11-29",
   "games": 120000,
   "sizes": [
     10
@@ -9,111 +9,11 @@
   "reference": "baike",
   "method": "每局隨機座位、每個座位隨機抽一隻機器人（可重複），角色由引擎發。分數 = 分陣營的隊伍邏輯回歸（AI騎士_百科 = 1500；+100 分 ≈ 一整邊換成它時勝算 ×1.78），區間 = 95% 信賴區間。",
   "baseRedWin": {
-    "10": 0.728
+    "10": 0.669
   },
   "bots": [
     {
       "rank": 1,
-      "id": "example-aggressive-red",
-      "name": "激進派紅方",
-      "author": null,
-      "source": "example",
-      "title": null,
-      "tag": null,
-      "style": "示範對手。紅方不藏：第 1、2 局能出失敗就出，票照紅方利益投，第 3、5 局常疊隊友；奧伯倫開局就搶失敗。藍方照AI騎士。",
-      "knobs": [
-        "evil.redHideHuman=false",
-        "evil.redNormalVote=0.2",
-        "evil.redStackRate65=1",
-        "evil.oberonR1AlwaysFail64=1"
-      ],
-      "rating": {
-        "overall": {
-          "rating": 1509.6,
-          "low": 1482.1,
-          "high": 1537
-        },
-        "red": {
-          "rating": 1486.3,
-          "low": 1451.5,
-          "high": 1521.1
-        },
-        "blue": {
-          "rating": 1532.8,
-          "low": 1490.6,
-          "high": 1575.1
-        }
-      },
-      "seats": 35504,
-      "games": 31158,
-      "red": {
-        "seats": 14273,
-        "winRate": 0.697
-      },
-      "blue": {
-        "seats": 21231,
-        "winRate": 0.317
-      },
-      "assassin": {
-        "tries": 1914,
-        "hits": 906
-      }
-    },
-    {
-      "rank": 2,
-      "id": "knight-kevin-01",
-      "name": "AI騎士_kevin_01",
-      "author": null,
-      "source": "house",
-      "title": "AI騎士團",
-      "tag": "鐵壁",
-      "style": "依一位玩家自己的真人牌局擬合的打法。風格「鐵壁」：藍方投票比其他 AI騎士嚴。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
-      "knobs": [
-        "evil.redR1Teammate=false",
-        "percival.goodBayesGood=0.6",
-        "percival.goodBayesBad=0.95",
-        "percival.goodBayesGoodKey=0.95",
-        "percival.goodBayesBadKey=0.9",
-        "loyal.goodBayesGood=0.6",
-        "loyal.goodBayesBad=0.95",
-        "loyal.goodBayesGoodKey=0.95",
-        "loyal.goodBayesBadKey=0.9",
-        "oberon.oberonR1AlwaysFail64=1"
-      ],
-      "rating": {
-        "overall": {
-          "rating": 1500.6,
-          "low": 1473.1,
-          "high": 1528
-        },
-        "red": {
-          "rating": 1488.1,
-          "low": 1453.2,
-          "high": 1523.1
-        },
-        "blue": {
-          "rating": 1513.1,
-          "low": 1470.8,
-          "high": 1555.4
-        }
-      },
-      "seats": 35157,
-      "games": 30855,
-      "red": {
-        "seats": 14085,
-        "winRate": 0.697
-      },
-      "blue": {
-        "seats": 21072,
-        "winRate": 0.312
-      },
-      "assassin": {
-        "tries": 1949,
-        "hits": 880
-      }
-    },
-    {
-      "rank": 3,
       "id": "baike",
       "name": "AI騎士_百科",
       "author": null,
@@ -139,76 +39,76 @@
           "high": 1500
         }
       },
-      "seats": 35306,
-      "games": 30994,
+      "seats": 35250,
+      "games": 30964,
       "red": {
-        "seats": 14255,
+        "seats": 14034,
         "winRate": 0.701
       },
       "blue": {
-        "seats": 21051,
-        "winRate": 0.31
+        "seats": 21216,
+        "winRate": 0.318
       },
       "assassin": {
-        "tries": 1947,
-        "hits": 887
+        "tries": 1965,
+        "hits": 924
       }
     },
     {
-      "rank": 4,
-      "id": "knight-56320d35-01",
-      "name": "AI騎士_軒_01",
+      "rank": 2,
+      "id": "knight-c5-01",
+      "name": "AI騎士_C5_01",
       "author": null,
       "source": "house",
       "title": "AI騎士團",
       "tag": "鐵壁",
-      "style": "依一位玩家自己的真人牌局擬合的打法。風格「鐵壁」：藍方投票比其他 AI騎士嚴。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
+      "style": "依一位玩家自己的真人牌局擬合的打法。風格「鐵壁」：藍方投票比其他 AI騎士嚴。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。",
       "knobs": [
         "evil.redR1Teammate=false",
         "percival.goodBayesGood=0.5",
-        "percival.goodBayesBad=0.95",
+        "percival.goodBayesBad=0.9",
         "percival.goodBayesGoodKey=0.95",
-        "percival.goodBayesBadKey=0.8",
+        "percival.goodBayesBadKey=0.95",
         "loyal.goodBayesGood=0.5",
-        "loyal.goodBayesBad=0.95",
+        "loyal.goodBayesBad=0.9",
         "loyal.goodBayesGoodKey=0.95",
-        "loyal.goodBayesBadKey=0.8",
+        "loyal.goodBayesBadKey=0.95",
         "oberon.oberonR1AlwaysFail64=1"
       ],
       "rating": {
         "overall": {
-          "rating": 1498.9,
-          "low": 1471.5,
-          "high": 1526.3
+          "rating": 1489,
+          "low": 1461.6,
+          "high": 1516.5
         },
         "red": {
-          "rating": 1469.6,
-          "low": 1434.8,
-          "high": 1504.4
+          "rating": 1496.4,
+          "low": 1461.3,
+          "high": 1531.5
         },
         "blue": {
-          "rating": 1528.2,
-          "low": 1486,
-          "high": 1570.4
+          "rating": 1481.7,
+          "low": 1439.6,
+          "high": 1523.8
         }
       },
-      "seats": 35251,
-      "games": 30882,
+      "seats": 34916,
+      "games": 30604,
       "red": {
-        "seats": 14084,
-        "winRate": 0.692
+        "seats": 14018,
+        "winRate": 0.699
       },
       "blue": {
-        "seats": 21167,
-        "winRate": 0.316
+        "seats": 20898,
+        "winRate": 0.314
       },
       "assassin": {
-        "tries": 1991,
-        "hits": 897
+        "tries": 1843,
+        "hits": 861
       }
     },
     {
-      "rank": 5,
+      "rank": 3,
       "id": "example-cautious-blue",
       "name": "保守藍方",
       "author": null,
@@ -224,80 +124,38 @@
       ],
       "rating": {
         "overall": {
-          "rating": 1497.8,
-          "low": 1470.5,
-          "high": 1525.1
+          "rating": 1485.6,
+          "low": 1458.4,
+          "high": 1512.8
         },
         "red": {
-          "rating": 1487,
-          "low": 1452.3,
-          "high": 1521.7
+          "rating": 1481,
+          "low": 1446.1,
+          "high": 1515.8
         },
         "blue": {
-          "rating": 1508.6,
-          "low": 1466.3,
-          "high": 1550.8
+          "rating": 1490.2,
+          "low": 1448.3,
+          "high": 1532.2
         }
       },
-      "seats": 35597,
-      "games": 31212,
+      "seats": 35423,
+      "games": 31133,
       "red": {
-        "seats": 14222,
-        "winRate": 0.697
-      },
-      "blue": {
-        "seats": 21375,
-        "winRate": 0.312
-      },
-      "assassin": {
-        "tries": 1896,
-        "hits": 856
-      }
-    },
-    {
-      "rank": 6,
-      "id": "knight-c2312439-01",
-      "name": "AI騎士_轆_01",
-      "author": null,
-      "source": "house",
-      "title": "AI騎士團",
-      "tag": "穩健",
-      "style": "依一位玩家自己的真人牌局擬合的打法。開關照百科AI；派隊、投票、任務牌、湖中、刺殺再用這位玩家自己的牌局重新打分（殘差層 v2）。",
-      "knobs": [],
-      "rating": {
-        "overall": {
-          "rating": 1497.8,
-          "low": 1470.3,
-          "high": 1525.2
-        },
-        "red": {
-          "rating": 1478.6,
-          "low": 1443.8,
-          "high": 1513.4
-        },
-        "blue": {
-          "rating": 1516.9,
-          "low": 1474.5,
-          "high": 1559.3
-        }
-      },
-      "seats": 35188,
-      "games": 30888,
-      "red": {
-        "seats": 14209,
+        "seats": 14197,
         "winRate": 0.695
       },
       "blue": {
-        "seats": 20979,
-        "winRate": 0.313
+        "seats": 21226,
+        "winRate": 0.316
       },
       "assassin": {
-        "tries": 2068,
-        "hits": 917
+        "tries": 1953,
+        "hits": 879
       }
     },
     {
-      "rank": 7,
+      "rank": 4,
       "id": "knight-d7b16610-01",
       "name": "AI騎士_尼克_01",
       "author": null,
@@ -319,38 +177,500 @@
       ],
       "rating": {
         "overall": {
-          "rating": 1497,
-          "low": 1469.5,
-          "high": 1524.5
+          "rating": 1485.1,
+          "low": 1457.8,
+          "high": 1512.5
         },
         "red": {
-          "rating": 1475.3,
-          "low": 1440.6,
-          "high": 1510
+          "rating": 1492.3,
+          "low": 1457.4,
+          "high": 1527.3
         },
         "blue": {
-          "rating": 1518.7,
-          "low": 1476.2,
-          "high": 1561.2
+          "rating": 1477.9,
+          "low": 1435.7,
+          "high": 1520.1
         }
       },
-      "seats": 35235,
-      "games": 30875,
+      "seats": 34931,
+      "games": 30704,
       "red": {
-        "seats": 14123,
-        "winRate": 0.693
+        "seats": 14037,
+        "winRate": 0.698
       },
       "blue": {
-        "seats": 21112,
+        "seats": 20894,
         "winRate": 0.313
       },
       "assassin": {
-        "tries": 1981,
-        "hits": 873
+        "tries": 1992,
+        "hits": 924
+      }
+    },
+    {
+      "rank": 5,
+      "id": "example-aggressive-red",
+      "name": "激進派紅方",
+      "author": null,
+      "source": "example",
+      "title": null,
+      "tag": null,
+      "style": "示範對手。紅方不藏：第 1、2 局能出失敗就出，票照紅方利益投，第 3、5 局常疊隊友；奧伯倫開局就搶失敗。藍方照AI騎士。",
+      "knobs": [
+        "evil.redHideHuman=false",
+        "evil.redNormalVote=0.2",
+        "evil.redStackRate65=1",
+        "evil.oberonR1AlwaysFail64=1"
+      ],
+      "rating": {
+        "overall": {
+          "rating": 1481.9,
+          "low": 1454.7,
+          "high": 1509.2
+        },
+        "red": {
+          "rating": 1480.5,
+          "low": 1445.5,
+          "high": 1515.5
+        },
+        "blue": {
+          "rating": 1483.3,
+          "low": 1441.2,
+          "high": 1525.3
+        }
+      },
+      "seats": 35253,
+      "games": 30998,
+      "red": {
+        "seats": 14039,
+        "winRate": 0.695
+      },
+      "blue": {
+        "seats": 21214,
+        "winRate": 0.314
+      },
+      "assassin": {
+        "tries": 1994,
+        "hits": 938
+      }
+    },
+    {
+      "rank": 6,
+      "id": "knight-kevin-01",
+      "name": "AI騎士_kevin_01",
+      "author": null,
+      "source": "house",
+      "title": "AI騎士團",
+      "tag": "鐵壁",
+      "style": "依一位玩家自己的真人牌局擬合的打法。風格「鐵壁」：藍方投票比其他 AI騎士嚴。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
+      "knobs": [
+        "evil.redR1Teammate=false",
+        "percival.goodBayesGood=0.6",
+        "percival.goodBayesBad=0.95",
+        "percival.goodBayesGoodKey=0.95",
+        "percival.goodBayesBadKey=0.9",
+        "loyal.goodBayesGood=0.6",
+        "loyal.goodBayesBad=0.95",
+        "loyal.goodBayesGoodKey=0.95",
+        "loyal.goodBayesBadKey=0.9",
+        "oberon.oberonR1AlwaysFail64=1"
+      ],
+      "rating": {
+        "overall": {
+          "rating": 1480.2,
+          "low": 1452.8,
+          "high": 1507.6
+        },
+        "red": {
+          "rating": 1500,
+          "low": 1464.9,
+          "high": 1535.1
+        },
+        "blue": {
+          "rating": 1460.4,
+          "low": 1418.3,
+          "high": 1502.5
+        }
+      },
+      "seats": 35191,
+      "games": 30751,
+      "red": {
+        "seats": 13978,
+        "winRate": 0.7
+      },
+      "blue": {
+        "seats": 21213,
+        "winRate": 0.309
+      },
+      "assassin": {
+        "tries": 1851,
+        "hits": 789
+      }
+    },
+    {
+      "rank": 7,
+      "id": "knight-c2312439-01",
+      "name": "AI騎士_轆_01",
+      "author": null,
+      "source": "house",
+      "title": "AI騎士團",
+      "tag": "穩健",
+      "style": "依一位玩家自己的真人牌局擬合的打法。開關照百科AI；派隊、投票、任務牌、湖中、刺殺再用這位玩家自己的牌局重新打分（殘差層 v2）。",
+      "knobs": [],
+      "rating": {
+        "overall": {
+          "rating": 1473.6,
+          "low": 1446.2,
+          "high": 1501
+        },
+        "red": {
+          "rating": 1505,
+          "low": 1469.9,
+          "high": 1540
+        },
+        "blue": {
+          "rating": 1442.2,
+          "low": 1400.1,
+          "high": 1484.4
+        }
+      },
+      "seats": 35304,
+      "games": 30920,
+      "red": {
+        "seats": 13994,
+        "winRate": 0.702
+      },
+      "blue": {
+        "seats": 21310,
+        "winRate": 0.306
+      },
+      "assassin": {
+        "tries": 1863,
+        "hits": 829
       }
     },
     {
       "rank": 8,
+      "id": "knight-joy-01",
+      "name": "AI騎士_JOY_01",
+      "author": null,
+      "source": "house",
+      "title": "AI騎士團",
+      "tag": "藏鋒",
+      "style": "依一位玩家自己的真人牌局擬合的打法。風格「藏鋒」：梅林比其他 AI騎士藏得深。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；梅林第 1、2 局約 100% 的提議照忠臣的派法（藏得比較深）；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
+      "knobs": [
+        "evil.redR1Teammate=false",
+        "merlin.merlinCover77=1",
+        "percival.goodBayesGood=0.4",
+        "percival.goodBayesBad=0.95",
+        "percival.goodBayesGoodKey=0.95",
+        "percival.goodBayesBadKey=0.95",
+        "loyal.goodBayesGood=0.4",
+        "loyal.goodBayesBad=0.95",
+        "loyal.goodBayesGoodKey=0.95",
+        "loyal.goodBayesBadKey=0.95",
+        "oberon.oberonR1AlwaysFail64=1"
+      ],
+      "rating": {
+        "overall": {
+          "rating": 1471.6,
+          "low": 1444.3,
+          "high": 1498.9
+        },
+        "red": {
+          "rating": 1464.8,
+          "low": 1430,
+          "high": 1499.6
+        },
+        "blue": {
+          "rating": 1478.3,
+          "low": 1436.4,
+          "high": 1520.3
+        }
+      },
+      "seats": 35205,
+      "games": 30919,
+      "red": {
+        "seats": 14117,
+        "winRate": 0.69
+      },
+      "blue": {
+        "seats": 21088,
+        "winRate": 0.313
+      },
+      "assassin": {
+        "tries": 1895,
+        "hits": 841
+      }
+    },
+    {
+      "rank": 9,
+      "id": "knight-56320d35-01",
+      "name": "AI騎士_軒_01",
+      "author": null,
+      "source": "house",
+      "title": "AI騎士團",
+      "tag": "鐵壁",
+      "style": "依一位玩家自己的真人牌局擬合的打法。風格「鐵壁」：藍方投票比其他 AI騎士嚴。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
+      "knobs": [
+        "evil.redR1Teammate=false",
+        "percival.goodBayesGood=0.5",
+        "percival.goodBayesBad=0.95",
+        "percival.goodBayesGoodKey=0.95",
+        "percival.goodBayesBadKey=0.8",
+        "loyal.goodBayesGood=0.5",
+        "loyal.goodBayesBad=0.95",
+        "loyal.goodBayesGoodKey=0.95",
+        "loyal.goodBayesBadKey=0.8",
+        "oberon.oberonR1AlwaysFail64=1"
+      ],
+      "rating": {
+        "overall": {
+          "rating": 1470.8,
+          "low": 1443.4,
+          "high": 1498.2
+        },
+        "red": {
+          "rating": 1465,
+          "low": 1429.9,
+          "high": 1500.1
+        },
+        "blue": {
+          "rating": 1476.7,
+          "low": 1434.7,
+          "high": 1518.7
+        }
+      },
+      "seats": 34863,
+      "games": 30655,
+      "red": {
+        "seats": 13773,
+        "winRate": 0.69
+      },
+      "blue": {
+        "seats": 21090,
+        "winRate": 0.313
+      },
+      "assassin": {
+        "tries": 1968,
+        "hits": 893
+      }
+    },
+    {
+      "rank": 10,
+      "id": "knight-ten-01",
+      "name": "AI騎士_TEN_01",
+      "author": null,
+      "source": "house",
+      "title": "AI騎士團",
+      "tag": "穩健",
+      "style": "依一位玩家自己的真人牌局擬合的打法。風格「穩健」：各方面都接近其他 AI騎士。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
+      "knobs": [
+        "evil.redR1Teammate=false",
+        "percival.goodBayesGood=0.5",
+        "percival.goodBayesBad=0.99",
+        "percival.goodBayesBadKey=0.95",
+        "loyal.goodBayesGood=0.5",
+        "loyal.goodBayesBad=0.99",
+        "loyal.goodBayesBadKey=0.95",
+        "oberon.oberonR1AlwaysFail64=1"
+      ],
+      "rating": {
+        "overall": {
+          "rating": 1470.8,
+          "low": 1443.4,
+          "high": 1498.2
+        },
+        "red": {
+          "rating": 1484.9,
+          "low": 1449.7,
+          "high": 1520.1
+        },
+        "blue": {
+          "rating": 1456.7,
+          "low": 1414.7,
+          "high": 1498.7
+        }
+      },
+      "seats": 35418,
+      "games": 31071,
+      "red": {
+        "seats": 14005,
+        "winRate": 0.696
+      },
+      "blue": {
+        "seats": 21413,
+        "winRate": 0.309
+      },
+      "assassin": {
+        "tries": 2050,
+        "hits": 906
+      }
+    },
+    {
+      "rank": 11,
+      "id": "knight-2ee2cbf1-01",
+      "name": "AI騎士_午夜_01",
+      "author": null,
+      "source": "house",
+      "title": "AI騎士團",
+      "tag": "明燈",
+      "style": "依一位玩家自己的真人牌局擬合的打法。風格「明燈」：梅林比其他 AI騎士更常照自己看到的紅投票。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；梅林第 3 局起約 100% 的票照自己看到的紅投（比較明顯）；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
+      "knobs": [
+        "evil.redR1Teammate=false",
+        "merlin.merlinNormalVote=0",
+        "percival.goodBayesGood=0.5",
+        "percival.goodBayesBad=0.95",
+        "percival.goodBayesGoodKey=0.95",
+        "percival.goodBayesBadKey=0.9",
+        "loyal.goodBayesGood=0.5",
+        "loyal.goodBayesBad=0.95",
+        "loyal.goodBayesGoodKey=0.95",
+        "loyal.goodBayesBadKey=0.9",
+        "oberon.oberonR1AlwaysFail64=1"
+      ],
+      "rating": {
+        "overall": {
+          "rating": 1469.8,
+          "low": 1442.5,
+          "high": 1497.1
+        },
+        "red": {
+          "rating": 1479.7,
+          "low": 1444.9,
+          "high": 1514.6
+        },
+        "blue": {
+          "rating": 1459.9,
+          "low": 1417.7,
+          "high": 1502
+        }
+      },
+      "seats": 35383,
+      "games": 31059,
+      "red": {
+        "seats": 14177,
+        "winRate": 0.694
+      },
+      "blue": {
+        "seats": 21206,
+        "winRate": 0.309
+      },
+      "assassin": {
+        "tries": 1989,
+        "hits": 925
+      }
+    },
+    {
+      "rank": 12,
+      "id": "knight-e59066bf-01",
+      "name": "AI騎士_池_01",
+      "author": null,
+      "source": "house",
+      "title": "AI騎士團",
+      "tag": "寬容",
+      "style": "依一位玩家自己的真人牌局擬合的打法。風格「寬容」：藍方投票比其他 AI騎士鬆。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；梅林第 3 局起約 100% 的票照自己看到的紅投（比較明顯）；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在關鍵局比較願意放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
+      "knobs": [
+        "evil.redR1Teammate=false",
+        "merlin.merlinNormalVote=0",
+        "percival.goodBayesGood=0.5",
+        "percival.goodBayesBad=0.99",
+        "percival.goodBayesGoodKey=0.5",
+        "percival.goodBayesBadKey=0.95",
+        "loyal.goodBayesGood=0.5",
+        "loyal.goodBayesBad=0.99",
+        "loyal.goodBayesGoodKey=0.5",
+        "loyal.goodBayesBadKey=0.95",
+        "oberon.oberonR1AlwaysFail64=1"
+      ],
+      "rating": {
+        "overall": {
+          "rating": 1468.2,
+          "low": 1440.8,
+          "high": 1495.7
+        },
+        "red": {
+          "rating": 1478.2,
+          "low": 1443.3,
+          "high": 1513.2
+        },
+        "blue": {
+          "rating": 1458.3,
+          "low": 1415.9,
+          "high": 1500.6
+        }
+      },
+      "seats": 35118,
+      "games": 30908,
+      "red": {
+        "seats": 14186,
+        "winRate": 0.694
+      },
+      "blue": {
+        "seats": 20932,
+        "winRate": 0.309
+      },
+      "assassin": {
+        "tries": 2040,
+        "hits": 914
+      }
+    },
+    {
+      "rank": 13,
+      "id": "knight-dean-01",
+      "name": "AI騎士_Dean_01",
+      "author": null,
+      "source": "house",
+      "title": "AI騎士團",
+      "tag": "藏鋒鐵壁",
+      "style": "依一位玩家自己的真人牌局擬合的打法。風格「藏鋒鐵壁」：梅林比其他 AI騎士藏得深，藍方投票比其他 AI騎士嚴。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；梅林第 1、2 局約 100% 的提議照忠臣的派法（藏得比較深）；忠臣和派西第 3 局起不在隊上更常投反對；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；派西第 1 局當隊長會放一根拇指。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
+      "knobs": [
+        "evil.redR1Teammate=false",
+        "merlin.merlinCover77=1",
+        "percival.goodBayesGood=0.9",
+        "percival.goodBayesBad=0.99",
+        "percival.goodBayesGoodKey=0.95",
+        "percival.goodBayesBadKey=0.95",
+        "percival.percivalNoThumbsR1=false",
+        "loyal.goodBayesGood=0.9",
+        "loyal.goodBayesBad=0.99",
+        "loyal.goodBayesGoodKey=0.95",
+        "loyal.goodBayesBadKey=0.95"
+      ],
+      "rating": {
+        "overall": {
+          "rating": 1465.8,
+          "low": 1438.4,
+          "high": 1493.2
+        },
+        "red": {
+          "rating": 1483.7,
+          "low": 1448.9,
+          "high": 1518.6
+        },
+        "blue": {
+          "rating": 1447.9,
+          "low": 1405.6,
+          "high": 1490.2
+        }
+      },
+      "seats": 35403,
+      "games": 31119,
+      "red": {
+        "seats": 14312,
+        "winRate": 0.696
+      },
+      "blue": {
+        "seats": 21091,
+        "winRate": 0.307
+      },
+      "assassin": {
+        "tries": 1995,
+        "hits": 895
+      }
+    },
+    {
+      "rank": 14,
       "id": "knight-885468a3-01",
       "name": "AI騎士_藿藿_01",
       "author": null,
@@ -416,358 +736,51 @@
       ],
       "rating": {
         "overall": {
-          "rating": 1495.5,
-          "low": 1468.1,
-          "high": 1522.9
+          "rating": 1463.7,
+          "low": 1436.5,
+          "high": 1490.9
         },
         "red": {
-          "rating": 1472.2,
-          "low": 1437.6,
-          "high": 1506.9
+          "rating": 1454.3,
+          "low": 1419.5,
+          "high": 1489.1
         },
         "blue": {
-          "rating": 1518.8,
-          "low": 1476.4,
-          "high": 1561.1
+          "rating": 1473.1,
+          "low": 1431.1,
+          "high": 1515.2
         }
       },
-      "seats": 35239,
-      "games": 30920,
+      "seats": 35349,
+      "games": 31077,
       "red": {
-        "seats": 14265,
-        "winRate": 0.692
+        "seats": 14099,
+        "winRate": 0.686
       },
       "blue": {
-        "seats": 20974,
-        "winRate": 0.314
-      },
-      "assassin": {
-        "tries": 1936,
-        "hits": 863
-      }
-    },
-    {
-      "rank": 9,
-      "id": "knight-dal-01",
-      "name": "AI騎士_Dal_01",
-      "author": null,
-      "source": "house",
-      "title": "AI騎士團",
-      "tag": "寬容",
-      "style": "依一位玩家自己的真人牌局擬合的打法。風格「寬容」：藍方投票比其他 AI騎士鬆。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；梅林第 3 局起約 100% 的票照自己看到的紅投（比較明顯）；梅林第 1、2 局約 100% 的提議照忠臣的派法（藏得比較深）；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在關鍵局比較願意放行；忠臣和派西在關鍵局在隊上很少內黑。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
-      "knobs": [
-        "evil.redR1Teammate=false",
-        "merlin.merlinNormalVote=0",
-        "merlin.merlinCover77=1",
-        "percival.goodBayesGood=0.5",
-        "percival.goodBayesBad=0.99",
-        "percival.goodBayesGoodKey=0.8",
-        "percival.goodBayesBadKey=0.95",
-        "loyal.goodBayesGood=0.5",
-        "loyal.goodBayesBad=0.99",
-        "loyal.goodBayesGoodKey=0.8",
-        "loyal.goodBayesBadKey=0.95"
-      ],
-      "rating": {
-        "overall": {
-          "rating": 1493.2,
-          "low": 1465.6,
-          "high": 1520.8
-        },
-        "red": {
-          "rating": 1493.8,
-          "low": 1458.7,
-          "high": 1528.8
-        },
-        "blue": {
-          "rating": 1492.6,
-          "low": 1450,
-          "high": 1535.3
-        }
-      },
-      "seats": 34897,
-      "games": 30753,
-      "red": {
-        "seats": 13943,
-        "winRate": 0.699
-      },
-      "blue": {
-        "seats": 20954,
-        "winRate": 0.308
-      },
-      "assassin": {
-        "tries": 1928,
-        "hits": 885
-      }
-    },
-    {
-      "rank": 10,
-      "id": "knight-3f557abd-01",
-      "name": "AI騎士_發達_01",
-      "author": null,
-      "source": "house",
-      "title": "AI騎士團",
-      "tag": "穩健",
-      "style": "依一位玩家自己的真人牌局擬合的打法。開關照百科AI；派隊、投票、任務牌、湖中、刺殺再用這位玩家自己的牌局重新打分（殘差層 v2）。",
-      "knobs": [],
-      "rating": {
-        "overall": {
-          "rating": 1491,
-          "low": 1463.5,
-          "high": 1518.4
-        },
-        "red": {
-          "rating": 1467.6,
-          "low": 1432.8,
-          "high": 1502.4
-        },
-        "blue": {
-          "rating": 1514.3,
-          "low": 1472,
-          "high": 1556.6
-        }
-      },
-      "seats": 35393,
-      "games": 31053,
-      "red": {
-        "seats": 14122,
-        "winRate": 0.691
-      },
-      "blue": {
-        "seats": 21271,
-        "winRate": 0.313
-      },
-      "assassin": {
-        "tries": 1972,
-        "hits": 861
-      }
-    },
-    {
-      "rank": 11,
-      "id": "knight-3cc9e075-01",
-      "name": "AI騎士_雪怪_01",
-      "author": null,
-      "source": "house",
-      "title": "AI騎士團",
-      "tag": "明燈",
-      "style": "依一位玩家自己的真人牌局擬合的打法。風格「明燈」：梅林比其他 AI騎士更常照自己看到的紅投票。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；梅林第 3 局起約 100% 的票照自己看到的紅投（比較明顯）；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
-      "knobs": [
-        "evil.redR1Teammate=false",
-        "merlin.merlinNormalVote=0",
-        "percival.goodBayesGood=0.5",
-        "percival.goodBayesBad=0.99",
-        "percival.goodBayesGoodKey=0.95",
-        "percival.goodBayesBadKey=0.95",
-        "loyal.goodBayesGood=0.5",
-        "loyal.goodBayesBad=0.99",
-        "loyal.goodBayesGoodKey=0.95",
-        "loyal.goodBayesBadKey=0.95"
-      ],
-      "rating": {
-        "overall": {
-          "rating": 1490.9,
-          "low": 1463.4,
-          "high": 1518.4
-        },
-        "red": {
-          "rating": 1492.2,
-          "low": 1457.6,
-          "high": 1526.9
-        },
-        "blue": {
-          "rating": 1489.6,
-          "low": 1447,
-          "high": 1532.1
-        }
-      },
-      "seats": 35718,
-      "games": 31270,
-      "red": {
-        "seats": 14479,
-        "winRate": 0.698
-      },
-      "blue": {
-        "seats": 21239,
-        "winRate": 0.307
-      },
-      "assassin": {
-        "tries": 2034,
-        "hits": 916
-      }
-    },
-    {
-      "rank": 12,
-      "id": "knight-5b01f1bd-01",
-      "name": "AI騎士_洋蔥_01",
-      "author": null,
-      "source": "house",
-      "title": "AI騎士團",
-      "tag": "穩健",
-      "style": "依一位玩家自己的真人牌局擬合的打法。風格「穩健」：各方面都接近其他 AI騎士。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
-      "knobs": [
-        "evil.redR1Teammate=false",
-        "percival.goodBayesGood=0.5",
-        "percival.goodBayesBad=0.99",
-        "percival.goodBayesGoodKey=0.95",
-        "percival.goodBayesBadKey=0.95",
-        "loyal.goodBayesGood=0.5",
-        "loyal.goodBayesBad=0.99",
-        "loyal.goodBayesGoodKey=0.95",
-        "loyal.goodBayesBadKey=0.95"
-      ],
-      "rating": {
-        "overall": {
-          "rating": 1490.7,
-          "low": 1463.2,
-          "high": 1518.1
-        },
-        "red": {
-          "rating": 1466.8,
-          "low": 1431.8,
-          "high": 1501.7
-        },
-        "blue": {
-          "rating": 1514.6,
-          "low": 1472.3,
-          "high": 1556.9
-        }
-      },
-      "seats": 35135,
-      "games": 30783,
-      "red": {
-        "seats": 13884,
-        "winRate": 0.691
-      },
-      "blue": {
-        "seats": 21251,
-        "winRate": 0.313
-      },
-      "assassin": {
-        "tries": 1987,
-        "hits": 925
-      }
-    },
-    {
-      "rank": 13,
-      "id": "knight-c5d06842-01",
-      "name": "AI騎士_黑羊_01",
-      "author": null,
-      "source": "house",
-      "title": "AI騎士團",
-      "tag": "鐵壁",
-      "style": "依一位玩家自己的真人牌局擬合的打法。風格「鐵壁」：藍方投票比其他 AI騎士嚴。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
-      "knobs": [
-        "evil.redR1Teammate=false",
-        "percival.goodBayesBad=0.99",
-        "percival.goodBayesGoodKey=0.95",
-        "percival.goodBayesBadKey=0.9",
-        "loyal.goodBayesBad=0.99",
-        "loyal.goodBayesGoodKey=0.95",
-        "loyal.goodBayesBadKey=0.9"
-      ],
-      "rating": {
-        "overall": {
-          "rating": 1487.2,
-          "low": 1459.8,
-          "high": 1514.6
-        },
-        "red": {
-          "rating": 1464.7,
-          "low": 1430,
-          "high": 1499.3
-        },
-        "blue": {
-          "rating": 1509.7,
-          "low": 1467.4,
-          "high": 1552.1
-        }
-      },
-      "seats": 35352,
-      "games": 30915,
-      "red": {
-        "seats": 14235,
-        "winRate": 0.69
-      },
-      "blue": {
-        "seats": 21117,
+        "seats": 21250,
         "winRate": 0.312
       },
       "assassin": {
-        "tries": 2025,
-        "hits": 938
-      }
-    },
-    {
-      "rank": 14,
-      "id": "knight-dean-01",
-      "name": "AI騎士_Dean_01",
-      "author": null,
-      "source": "house",
-      "title": "AI騎士團",
-      "tag": "藏鋒鐵壁",
-      "style": "依一位玩家自己的真人牌局擬合的打法。風格「藏鋒鐵壁」：梅林比其他 AI騎士藏得深，藍方投票比其他 AI騎士嚴。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；梅林第 1、2 局約 100% 的提議照忠臣的派法（藏得比較深）；忠臣和派西第 3 局起不在隊上更常投反對；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；派西第 1 局當隊長會放一根拇指。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
-      "knobs": [
-        "evil.redR1Teammate=false",
-        "merlin.merlinCover77=1",
-        "percival.goodBayesGood=0.9",
-        "percival.goodBayesBad=0.99",
-        "percival.goodBayesGoodKey=0.95",
-        "percival.goodBayesBadKey=0.95",
-        "percival.percivalNoThumbsR1=false",
-        "loyal.goodBayesGood=0.9",
-        "loyal.goodBayesBad=0.99",
-        "loyal.goodBayesGoodKey=0.95",
-        "loyal.goodBayesBadKey=0.95"
-      ],
-      "rating": {
-        "overall": {
-          "rating": 1484.4,
-          "low": 1457.1,
-          "high": 1511.8
-        },
-        "red": {
-          "rating": 1453.7,
-          "low": 1418.9,
-          "high": 1488.5
-        },
-        "blue": {
-          "rating": 1515.2,
-          "low": 1472.9,
-          "high": 1557.6
-        }
-      },
-      "seats": 35060,
-      "games": 30799,
-      "red": {
-        "seats": 13951,
-        "winRate": 0.687
-      },
-      "blue": {
-        "seats": 21109,
-        "winRate": 0.313
-      },
-      "assassin": {
-        "tries": 2026,
-        "hits": 931
+        "tries": 1893,
+        "hits": 815
       }
     },
     {
       "rank": 15,
-      "id": "knight-vash-01",
-      "name": "AI騎士_Vash_01",
+      "id": "knight-sin-01",
+      "name": "AI騎士_Sin_01",
       "author": null,
       "source": "house",
       "title": "AI騎士團",
       "tag": "鐵壁",
-      "style": "依一位玩家自己的真人牌局擬合的打法。風格「鐵壁」：藍方投票比其他 AI騎士嚴。和百科AI 不同的地方：梅林第 3 局起約 100% 的票照自己看到的紅投（比較明顯）；梅林第 1、2 局約 100% 的提議照忠臣的派法（藏得比較深）；忠臣和派西第 3 局起不在隊上更常投反對；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
+      "style": "依一位玩家自己的真人牌局擬合的打法。風格「鐵壁」：藍方投票比其他 AI騎士嚴。和百科AI 不同的地方：忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
       "knobs": [
-        "merlin.merlinNormalVote=0",
-        "merlin.merlinCover77=1",
-        "percival.goodBayesGood=0.8",
+        "percival.goodBayesGood=0.6",
         "percival.goodBayesBad=0.99",
         "percival.goodBayesGoodKey=0.95",
         "percival.goodBayesBadKey=0.95",
-        "loyal.goodBayesGood=0.8",
+        "loyal.goodBayesGood=0.6",
         "loyal.goodBayesBad=0.99",
         "loyal.goodBayesGoodKey=0.95",
         "loyal.goodBayesBadKey=0.95",
@@ -775,87 +788,87 @@
       ],
       "rating": {
         "overall": {
-          "rating": 1484.3,
-          "low": 1456.8,
-          "high": 1511.7
+          "rating": 1462.4,
+          "low": 1434.9,
+          "high": 1489.8
         },
         "red": {
-          "rating": 1491,
-          "low": 1456.2,
-          "high": 1525.7
+          "rating": 1502.3,
+          "low": 1467.3,
+          "high": 1537.2
         },
         "blue": {
-          "rating": 1477.6,
-          "low": 1435,
-          "high": 1520.1
+          "rating": 1422.5,
+          "low": 1380.1,
+          "high": 1464.8
         }
       },
-      "seats": 35225,
-      "games": 30955,
+      "seats": 35394,
+      "games": 31084,
       "red": {
-        "seats": 14266,
-        "winRate": 0.698
+        "seats": 14305,
+        "winRate": 0.701
       },
       "blue": {
-        "seats": 20959,
-        "winRate": 0.305
+        "seats": 21089,
+        "winRate": 0.301
       },
       "assassin": {
-        "tries": 1964,
-        "hits": 924
+        "tries": 1959,
+        "hits": 871
       }
     },
     {
       "rank": 16,
-      "id": "knight-hao-01",
-      "name": "AI騎士_HAO_01",
+      "id": "knight-d2c4009b-01",
+      "name": "AI騎士_大星_01",
       "author": null,
       "source": "house",
       "title": "AI騎士團",
-      "tag": "藏鋒",
-      "style": "依一位玩家自己的真人牌局擬合的打法。風格「藏鋒」：梅林比其他 AI騎士藏得深。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；梅林第 1、2 局約 100% 的提議照忠臣的派法（藏得比較深）；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
+      "tag": "寬容",
+      "style": "依一位玩家自己的真人牌局擬合的打法。風格「寬容」：藍方投票比其他 AI騎士鬆。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在關鍵局比較願意放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
       "knobs": [
         "evil.redR1Teammate=false",
-        "merlin.merlinCover77=1",
         "percival.goodBayesGood=0.5",
         "percival.goodBayesBad=0.99",
-        "percival.goodBayesGoodKey=0.95",
+        "percival.goodBayesGoodKey=0.8",
         "percival.goodBayesBadKey=0.95",
         "loyal.goodBayesGood=0.5",
         "loyal.goodBayesBad=0.99",
-        "loyal.goodBayesGoodKey=0.95",
-        "loyal.goodBayesBadKey=0.95"
+        "loyal.goodBayesGoodKey=0.8",
+        "loyal.goodBayesBadKey=0.95",
+        "oberon.oberonR1AlwaysFail64=1"
       ],
       "rating": {
         "overall": {
-          "rating": 1484.1,
-          "low": 1456.7,
-          "high": 1511.5
+          "rating": 1461.9,
+          "low": 1434.5,
+          "high": 1489.2
         },
         "red": {
-          "rating": 1469.9,
-          "low": 1435.1,
-          "high": 1504.7
+          "rating": 1477.4,
+          "low": 1442.5,
+          "high": 1512.2
         },
         "blue": {
-          "rating": 1498.3,
-          "low": 1456,
-          "high": 1540.6
+          "rating": 1446.4,
+          "low": 1404.3,
+          "high": 1488.4
         }
       },
-      "seats": 35505,
-      "games": 31104,
+      "seats": 35542,
+      "games": 31159,
       "red": {
-        "seats": 14240,
-        "winRate": 0.692
+        "seats": 14109,
+        "winRate": 0.693
       },
       "blue": {
-        "seats": 21265,
-        "winRate": 0.309
+        "seats": 21433,
+        "winRate": 0.307
       },
       "assassin": {
-        "tries": 2062,
-        "hits": 936
+        "tries": 1995,
+        "hits": 875
       }
     },
     {
@@ -881,141 +894,186 @@
       ],
       "rating": {
         "overall": {
-          "rating": 1482,
-          "low": 1454.5,
-          "high": 1509.5
+          "rating": 1460.6,
+          "low": 1433.2,
+          "high": 1488
         },
         "red": {
-          "rating": 1485.3,
-          "low": 1450.4,
-          "high": 1520.2
+          "rating": 1473.5,
+          "low": 1438.6,
+          "high": 1508.4
         },
         "blue": {
-          "rating": 1478.7,
-          "low": 1436.3,
-          "high": 1521.1
+          "rating": 1447.7,
+          "low": 1405.5,
+          "high": 1489.9
         }
       },
-      "seats": 35242,
-      "games": 30948,
+      "seats": 35295,
+      "games": 30932,
       "red": {
-        "seats": 13937,
-        "winRate": 0.696
+        "seats": 14147,
+        "winRate": 0.692
       },
       "blue": {
-        "seats": 21305,
-        "winRate": 0.305
+        "seats": 21148,
+        "winRate": 0.307
       },
       "assassin": {
-        "tries": 1999,
-        "hits": 893
+        "tries": 1958,
+        "hits": 884
       }
     },
     {
       "rank": 18,
-      "id": "knight-ten-01",
-      "name": "AI騎士_TEN_01",
+      "id": "knight-3f557abd-01",
+      "name": "AI騎士_發達_01",
       "author": null,
       "source": "house",
       "title": "AI騎士團",
       "tag": "穩健",
-      "style": "依一位玩家自己的真人牌局擬合的打法。風格「穩健」：各方面都接近其他 AI騎士。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
+      "style": "依一位玩家自己的真人牌局擬合的打法。開關照百科AI；派隊、投票、任務牌、湖中、刺殺再用這位玩家自己的牌局重新打分（殘差層 v2）。",
+      "knobs": [],
+      "rating": {
+        "overall": {
+          "rating": 1460.2,
+          "low": 1432.9,
+          "high": 1487.4
+        },
+        "red": {
+          "rating": 1464.6,
+          "low": 1429.8,
+          "high": 1499.3
+        },
+        "blue": {
+          "rating": 1455.8,
+          "low": 1413.8,
+          "high": 1497.9
+        }
+      },
+      "seats": 35549,
+      "games": 31245,
+      "red": {
+        "seats": 14293,
+        "winRate": 0.69
+      },
+      "blue": {
+        "seats": 21256,
+        "winRate": 0.308
+      },
+      "assassin": {
+        "tries": 1909,
+        "hits": 821
+      }
+    },
+    {
+      "rank": 19,
+      "id": "knight-hao-01",
+      "name": "AI騎士_HAO_01",
+      "author": null,
+      "source": "house",
+      "title": "AI騎士團",
+      "tag": "藏鋒",
+      "style": "依一位玩家自己的真人牌局擬合的打法。風格「藏鋒」：梅林比其他 AI騎士藏得深。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；梅林第 1、2 局約 100% 的提議照忠臣的派法（藏得比較深）；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
       "knobs": [
         "evil.redR1Teammate=false",
+        "merlin.merlinCover77=1",
         "percival.goodBayesGood=0.5",
         "percival.goodBayesBad=0.99",
+        "percival.goodBayesGoodKey=0.95",
         "percival.goodBayesBadKey=0.95",
         "loyal.goodBayesGood=0.5",
         "loyal.goodBayesBad=0.99",
+        "loyal.goodBayesGoodKey=0.95",
+        "loyal.goodBayesBadKey=0.95"
+      ],
+      "rating": {
+        "overall": {
+          "rating": 1459.5,
+          "low": 1432.1,
+          "high": 1486.9
+        },
+        "red": {
+          "rating": 1466.5,
+          "low": 1431.6,
+          "high": 1501.4
+        },
+        "blue": {
+          "rating": 1452.5,
+          "low": 1410.3,
+          "high": 1494.7
+        }
+      },
+      "seats": 35245,
+      "games": 30847,
+      "red": {
+        "seats": 14062,
+        "winRate": 0.69
+      },
+      "blue": {
+        "seats": 21183,
+        "winRate": 0.308
+      },
+      "assassin": {
+        "tries": 2038,
+        "hits": 952
+      }
+    },
+    {
+      "rank": 20,
+      "id": "knight-239ef7f4-01",
+      "name": "AI騎士_黃某人_01",
+      "author": null,
+      "source": "house",
+      "title": "AI騎士團",
+      "tag": "寬容",
+      "style": "依一位玩家自己的真人牌局擬合的打法。風格「寬容」：藍方投票比其他 AI騎士鬆。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
+      "knobs": [
+        "evil.redR1Teammate=false",
+        "percival.goodBayesGood=0.4",
+        "percival.goodBayesBad=0.99",
+        "percival.goodBayesGoodKey=0.95",
+        "percival.goodBayesBadKey=0.95",
+        "loyal.goodBayesGood=0.4",
+        "loyal.goodBayesBad=0.99",
+        "loyal.goodBayesGoodKey=0.95",
         "loyal.goodBayesBadKey=0.95",
         "oberon.oberonR1AlwaysFail64=1"
       ],
       "rating": {
         "overall": {
-          "rating": 1479.8,
-          "low": 1452.4,
-          "high": 1507.2
+          "rating": 1458.9,
+          "low": 1431.6,
+          "high": 1486.2
         },
         "red": {
-          "rating": 1478.5,
-          "low": 1443.7,
-          "high": 1513.2
+          "rating": 1473,
+          "low": 1438.2,
+          "high": 1507.8
         },
         "blue": {
-          "rating": 1481.2,
-          "low": 1438.8,
-          "high": 1523.6
+          "rating": 1444.9,
+          "low": 1402.8,
+          "high": 1486.9
         }
       },
-      "seats": 35375,
-      "games": 30932,
+      "seats": 35624,
+      "games": 31274,
       "red": {
-        "seats": 14196,
-        "winRate": 0.694
+        "seats": 14263,
+        "winRate": 0.692
       },
       "blue": {
-        "seats": 21179,
+        "seats": 21361,
         "winRate": 0.306
       },
       "assassin": {
-        "tries": 2026,
-        "hits": 920
+        "tries": 1995,
+        "hits": 868
       }
     },
     {
-      "rank": 19,
-      "id": "knight-e963f525-01",
-      "name": "AI騎士_豬豬_01",
-      "author": null,
-      "source": "house",
-      "title": "AI騎士團",
-      "tag": "寬容",
-      "style": "依一位玩家自己的真人牌局擬合的打法。風格「寬容」：藍方投票比其他 AI騎士鬆。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在關鍵局比較願意放行；忠臣和派西在關鍵局在隊上很少內黑。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
-      "knobs": [
-        "evil.redR1Teammate=false",
-        "percival.goodBayesGood=0.4",
-        "percival.goodBayesBad=0.99",
-        "percival.goodBayesGoodKey=0.5",
-        "percival.goodBayesBadKey=0.95",
-        "loyal.goodBayesGood=0.4",
-        "loyal.goodBayesBad=0.99",
-        "loyal.goodBayesGoodKey=0.5",
-        "loyal.goodBayesBadKey=0.95"
-      ],
-      "rating": {
-        "overall": {
-          "rating": 1479.2,
-          "low": 1451.8,
-          "high": 1506.7
-        },
-        "red": {
-          "rating": 1466.7,
-          "low": 1431.8,
-          "high": 1501.6
-        },
-        "blue": {
-          "rating": 1491.8,
-          "low": 1449.3,
-          "high": 1534.2
-        }
-      },
-      "seats": 35280,
-      "games": 31034,
-      "red": {
-        "seats": 13984,
-        "winRate": 0.691
-      },
-      "blue": {
-        "seats": 21296,
-        "winRate": 0.308
-      },
-      "assassin": {
-        "tries": 1897,
-        "hits": 872
-      }
-    },
-    {
-      "rank": 20,
+      "rank": 21,
       "id": "knight-c583dbb3-01",
       "name": "AI騎士_很乖_01",
       "author": null,
@@ -1037,146 +1095,38 @@
       ],
       "rating": {
         "overall": {
-          "rating": 1477,
-          "low": 1449.6,
-          "high": 1504.4
+          "rating": 1458.6,
+          "low": 1431.3,
+          "high": 1485.8
         },
         "red": {
-          "rating": 1454.9,
-          "low": 1420.3,
-          "high": 1489.5
+          "rating": 1471.4,
+          "low": 1436.5,
+          "high": 1506.3
         },
         "blue": {
-          "rating": 1499.1,
-          "low": 1456.8,
-          "high": 1541.4
+          "rating": 1445.8,
+          "low": 1403.7,
+          "high": 1487.8
         }
       },
-      "seats": 35431,
-      "games": 31067,
+      "seats": 35367,
+      "games": 30973,
       "red": {
-        "seats": 14251,
-        "winRate": 0.687
+        "seats": 14090,
+        "winRate": 0.692
       },
       "blue": {
-        "seats": 21180,
-        "winRate": 0.309
+        "seats": 21277,
+        "winRate": 0.306
       },
       "assassin": {
-        "tries": 1992,
-        "hits": 855
-      }
-    },
-    {
-      "rank": 21,
-      "id": "knight-2ee2cbf1-01",
-      "name": "AI騎士_午夜_01",
-      "author": null,
-      "source": "house",
-      "title": "AI騎士團",
-      "tag": "明燈",
-      "style": "依一位玩家自己的真人牌局擬合的打法。風格「明燈」：梅林比其他 AI騎士更常照自己看到的紅投票。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；梅林第 3 局起約 100% 的票照自己看到的紅投（比較明顯）；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
-      "knobs": [
-        "evil.redR1Teammate=false",
-        "merlin.merlinNormalVote=0",
-        "percival.goodBayesGood=0.5",
-        "percival.goodBayesBad=0.95",
-        "percival.goodBayesGoodKey=0.95",
-        "percival.goodBayesBadKey=0.9",
-        "loyal.goodBayesGood=0.5",
-        "loyal.goodBayesBad=0.95",
-        "loyal.goodBayesGoodKey=0.95",
-        "loyal.goodBayesBadKey=0.9",
-        "oberon.oberonR1AlwaysFail64=1"
-      ],
-      "rating": {
-        "overall": {
-          "rating": 1476.6,
-          "low": 1449.1,
-          "high": 1504.1
-        },
-        "red": {
-          "rating": 1480,
-          "low": 1445,
-          "high": 1515
-        },
-        "blue": {
-          "rating": 1473.2,
-          "low": 1430.7,
-          "high": 1515.7
-        }
-      },
-      "seats": 35137,
-      "games": 30851,
-      "red": {
-        "seats": 13856,
-        "winRate": 0.695
-      },
-      "blue": {
-        "seats": 21281,
-        "winRate": 0.304
-      },
-      "assassin": {
-        "tries": 1996,
-        "hits": 954
+        "tries": 1908,
+        "hits": 835
       }
     },
     {
       "rank": 22,
-      "id": "knight-e59066bf-01",
-      "name": "AI騎士_池_01",
-      "author": null,
-      "source": "house",
-      "title": "AI騎士團",
-      "tag": "寬容",
-      "style": "依一位玩家自己的真人牌局擬合的打法。風格「寬容」：藍方投票比其他 AI騎士鬆。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；梅林第 3 局起約 100% 的票照自己看到的紅投（比較明顯）；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在關鍵局比較願意放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
-      "knobs": [
-        "evil.redR1Teammate=false",
-        "merlin.merlinNormalVote=0",
-        "percival.goodBayesGood=0.5",
-        "percival.goodBayesBad=0.99",
-        "percival.goodBayesGoodKey=0.5",
-        "percival.goodBayesBadKey=0.95",
-        "loyal.goodBayesGood=0.5",
-        "loyal.goodBayesBad=0.99",
-        "loyal.goodBayesGoodKey=0.5",
-        "loyal.goodBayesBadKey=0.95",
-        "oberon.oberonR1AlwaysFail64=1"
-      ],
-      "rating": {
-        "overall": {
-          "rating": 1475.9,
-          "low": 1448.5,
-          "high": 1503.3
-        },
-        "red": {
-          "rating": 1451,
-          "low": 1416.4,
-          "high": 1485.6
-        },
-        "blue": {
-          "rating": 1500.7,
-          "low": 1458.2,
-          "high": 1543.3
-        }
-      },
-      "seats": 35347,
-      "games": 31078,
-      "red": {
-        "seats": 14263,
-        "winRate": 0.686
-      },
-      "blue": {
-        "seats": 21084,
-        "winRate": 0.31
-      },
-      "assassin": {
-        "tries": 2001,
-        "hits": 880
-      }
-    },
-    {
-      "rank": 23,
       "id": "knight-ed-01",
       "name": "AI騎士_ED_01",
       "author": null,
@@ -1199,45 +1149,45 @@
       ],
       "rating": {
         "overall": {
-          "rating": 1475.7,
-          "low": 1448.3,
-          "high": 1503
+          "rating": 1458.3,
+          "low": 1431,
+          "high": 1485.5
         },
         "red": {
-          "rating": 1432,
-          "low": 1397.3,
-          "high": 1466.7
+          "rating": 1455.8,
+          "low": 1420.9,
+          "high": 1490.7
         },
         "blue": {
-          "rating": 1519.3,
-          "low": 1477,
-          "high": 1561.5
+          "rating": 1460.7,
+          "low": 1418.6,
+          "high": 1502.7
         }
       },
-      "seats": 35124,
-      "games": 30801,
+      "seats": 35342,
+      "games": 31133,
       "red": {
-        "seats": 13956,
-        "winRate": 0.68
+        "seats": 14097,
+        "winRate": 0.687
       },
       "blue": {
-        "seats": 21168,
-        "winRate": 0.314
+        "seats": 21245,
+        "winRate": 0.309
       },
       "assassin": {
-        "tries": 1959,
-        "hits": 858
+        "tries": 2095,
+        "hits": 954
       }
     },
     {
-      "rank": 24,
-      "id": "knight-93eabbbc-01",
-      "name": "AI騎士_爾勵_01",
+      "rank": 23,
+      "id": "knight-5b01f1bd-01",
+      "name": "AI騎士_洋蔥_01",
       "author": null,
       "source": "house",
       "title": "AI騎士團",
       "tag": "穩健",
-      "style": "依一位玩家自己的真人牌局擬合的打法。風格「穩健」：各方面都接近其他 AI騎士。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
+      "style": "依一位玩家自己的真人牌局擬合的打法。風格「穩健」：各方面都接近其他 AI騎士。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
       "knobs": [
         "evil.redR1Teammate=false",
         "percival.goodBayesGood=0.5",
@@ -1247,97 +1197,251 @@
         "loyal.goodBayesGood=0.5",
         "loyal.goodBayesBad=0.99",
         "loyal.goodBayesGoodKey=0.95",
-        "loyal.goodBayesBadKey=0.95",
-        "oberon.oberonR1AlwaysFail64=1"
+        "loyal.goodBayesBadKey=0.95"
       ],
       "rating": {
         "overall": {
-          "rating": 1473.1,
-          "low": 1445.7,
-          "high": 1500.5
+          "rating": 1458.2,
+          "low": 1430.9,
+          "high": 1485.5
         },
         "red": {
-          "rating": 1460.6,
-          "low": 1425.8,
-          "high": 1495.5
+          "rating": 1454.7,
+          "low": 1419.8,
+          "high": 1489.6
         },
         "blue": {
-          "rating": 1485.6,
-          "low": 1443.2,
-          "high": 1528
+          "rating": 1461.7,
+          "low": 1419.7,
+          "high": 1503.8
         }
       },
-      "seats": 35220,
-      "games": 30975,
+      "seats": 35195,
+      "games": 30925,
       "red": {
-        "seats": 13911,
-        "winRate": 0.689
+        "seats": 14074,
+        "winRate": 0.687
       },
       "blue": {
-        "seats": 21309,
-        "winRate": 0.307
+        "seats": 21121,
+        "winRate": 0.31
       },
       "assassin": {
-        "tries": 1981,
-        "hits": 886
+        "tries": 2006,
+        "hits": 898
+      }
+    },
+    {
+      "rank": 24,
+      "id": "knight-e963f525-01",
+      "name": "AI騎士_豬豬_01",
+      "author": null,
+      "source": "house",
+      "title": "AI騎士團",
+      "tag": "寬容",
+      "style": "依一位玩家自己的真人牌局擬合的打法。風格「寬容」：藍方投票比其他 AI騎士鬆。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在關鍵局比較願意放行；忠臣和派西在關鍵局在隊上很少內黑。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
+      "knobs": [
+        "evil.redR1Teammate=false",
+        "percival.goodBayesGood=0.4",
+        "percival.goodBayesBad=0.99",
+        "percival.goodBayesGoodKey=0.5",
+        "percival.goodBayesBadKey=0.95",
+        "loyal.goodBayesGood=0.4",
+        "loyal.goodBayesBad=0.99",
+        "loyal.goodBayesGoodKey=0.5",
+        "loyal.goodBayesBadKey=0.95"
+      ],
+      "rating": {
+        "overall": {
+          "rating": 1456.2,
+          "low": 1428.8,
+          "high": 1483.7
+        },
+        "red": {
+          "rating": 1470.7,
+          "low": 1435.8,
+          "high": 1505.5
+        },
+        "blue": {
+          "rating": 1441.8,
+          "low": 1399.6,
+          "high": 1484.1
+        }
+      },
+      "seats": 35164,
+      "games": 30784,
+      "red": {
+        "seats": 14148,
+        "winRate": 0.692
+      },
+      "blue": {
+        "seats": 21016,
+        "winRate": 0.306
+      },
+      "assassin": {
+        "tries": 2011,
+        "hits": 875
       }
     },
     {
       "rank": 25,
-      "id": "knight-joy-01",
-      "name": "AI騎士_JOY_01",
+      "id": "knight-dal-01",
+      "name": "AI騎士_Dal_01",
       "author": null,
       "source": "house",
       "title": "AI騎士團",
-      "tag": "藏鋒",
-      "style": "依一位玩家自己的真人牌局擬合的打法。風格「藏鋒」：梅林比其他 AI騎士藏得深。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；梅林第 1、2 局約 100% 的提議照忠臣的派法（藏得比較深）；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
+      "tag": "寬容",
+      "style": "依一位玩家自己的真人牌局擬合的打法。風格「寬容」：藍方投票比其他 AI騎士鬆。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；梅林第 3 局起約 100% 的票照自己看到的紅投（比較明顯）；梅林第 1、2 局約 100% 的提議照忠臣的派法（藏得比較深）；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在關鍵局比較願意放行；忠臣和派西在關鍵局在隊上很少內黑。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
       "knobs": [
         "evil.redR1Teammate=false",
+        "merlin.merlinNormalVote=0",
         "merlin.merlinCover77=1",
-        "percival.goodBayesGood=0.4",
-        "percival.goodBayesBad=0.95",
-        "percival.goodBayesGoodKey=0.95",
+        "percival.goodBayesGood=0.5",
+        "percival.goodBayesBad=0.99",
+        "percival.goodBayesGoodKey=0.8",
         "percival.goodBayesBadKey=0.95",
-        "loyal.goodBayesGood=0.4",
-        "loyal.goodBayesBad=0.95",
-        "loyal.goodBayesGoodKey=0.95",
-        "loyal.goodBayesBadKey=0.95",
-        "oberon.oberonR1AlwaysFail64=1"
+        "loyal.goodBayesGood=0.5",
+        "loyal.goodBayesBad=0.99",
+        "loyal.goodBayesGoodKey=0.8",
+        "loyal.goodBayesBadKey=0.95"
       ],
       "rating": {
         "overall": {
-          "rating": 1472.6,
-          "low": 1445.2,
-          "high": 1500
+          "rating": 1455.5,
+          "low": 1428,
+          "high": 1482.9
         },
         "red": {
-          "rating": 1463,
-          "low": 1428.2,
-          "high": 1497.8
+          "rating": 1473.5,
+          "low": 1438.6,
+          "high": 1508.4
         },
         "blue": {
-          "rating": 1482.1,
-          "low": 1439.8,
-          "high": 1524.4
+          "rating": 1437.4,
+          "low": 1395.2,
+          "high": 1479.7
         }
       },
-      "seats": 35441,
-      "games": 31004,
+      "seats": 35212,
+      "games": 30850,
       "red": {
-        "seats": 14049,
-        "winRate": 0.689
+        "seats": 14202,
+        "winRate": 0.692
       },
       "blue": {
-        "seats": 21392,
-        "winRate": 0.306
+        "seats": 21010,
+        "winRate": 0.305
       },
       "assassin": {
-        "tries": 1893,
-        "hits": 819
+        "tries": 1985,
+        "hits": 916
       }
     },
     {
       "rank": 26,
+      "id": "knight-3cc9e075-01",
+      "name": "AI騎士_雪怪_01",
+      "author": null,
+      "source": "house",
+      "title": "AI騎士團",
+      "tag": "明燈",
+      "style": "依一位玩家自己的真人牌局擬合的打法。風格「明燈」：梅林比其他 AI騎士更常照自己看到的紅投票。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；梅林第 3 局起約 100% 的票照自己看到的紅投（比較明顯）；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
+      "knobs": [
+        "evil.redR1Teammate=false",
+        "merlin.merlinNormalVote=0",
+        "percival.goodBayesGood=0.5",
+        "percival.goodBayesBad=0.99",
+        "percival.goodBayesGoodKey=0.95",
+        "percival.goodBayesBadKey=0.95",
+        "loyal.goodBayesGood=0.5",
+        "loyal.goodBayesBad=0.99",
+        "loyal.goodBayesGoodKey=0.95",
+        "loyal.goodBayesBadKey=0.95"
+      ],
+      "rating": {
+        "overall": {
+          "rating": 1454.2,
+          "low": 1426.8,
+          "high": 1481.7
+        },
+        "red": {
+          "rating": 1488.8,
+          "low": 1453.9,
+          "high": 1523.7
+        },
+        "blue": {
+          "rating": 1419.7,
+          "low": 1377.4,
+          "high": 1462
+        }
+      },
+      "seats": 35548,
+      "games": 31174,
+      "red": {
+        "seats": 14222,
+        "winRate": 0.697
+      },
+      "blue": {
+        "seats": 21326,
+        "winRate": 0.301
+      },
+      "assassin": {
+        "tries": 1913,
+        "hits": 843
+      }
+    },
+    {
+      "rank": 27,
+      "id": "knight-c5d06842-01",
+      "name": "AI騎士_黑羊_01",
+      "author": null,
+      "source": "house",
+      "title": "AI騎士團",
+      "tag": "鐵壁",
+      "style": "依一位玩家自己的真人牌局擬合的打法。風格「鐵壁」：藍方投票比其他 AI騎士嚴。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
+      "knobs": [
+        "evil.redR1Teammate=false",
+        "percival.goodBayesBad=0.99",
+        "percival.goodBayesGoodKey=0.95",
+        "percival.goodBayesBadKey=0.9",
+        "loyal.goodBayesBad=0.99",
+        "loyal.goodBayesGoodKey=0.95",
+        "loyal.goodBayesBadKey=0.9"
+      ],
+      "rating": {
+        "overall": {
+          "rating": 1454.1,
+          "low": 1426.7,
+          "high": 1481.5
+        },
+        "red": {
+          "rating": 1452.3,
+          "low": 1417.4,
+          "high": 1487.1
+        },
+        "blue": {
+          "rating": 1455.9,
+          "low": 1413.7,
+          "high": 1498.1
+        }
+      },
+      "seats": 35364,
+      "games": 31065,
+      "red": {
+        "seats": 14140,
+        "winRate": 0.686
+      },
+      "blue": {
+        "seats": 21224,
+        "winRate": 0.309
+      },
+      "assassin": {
+        "tries": 2006,
+        "hits": 885
+      }
+    },
+    {
+      "rank": 28,
       "id": "knight-lori-01",
       "name": "AI騎士_Lori_01",
       "author": null,
@@ -1358,91 +1462,145 @@
       ],
       "rating": {
         "overall": {
-          "rating": 1472.3,
-          "low": 1444.9,
-          "high": 1499.7
+          "rating": 1453.1,
+          "low": 1425.7,
+          "high": 1480.4
         },
         "red": {
-          "rating": 1463.5,
-          "low": 1428.7,
-          "high": 1498.2
+          "rating": 1460,
+          "low": 1425.2,
+          "high": 1494.8
         },
         "blue": {
-          "rating": 1481.2,
-          "low": 1438.8,
-          "high": 1523.6
+          "rating": 1446.2,
+          "low": 1404,
+          "high": 1488.4
         }
       },
-      "seats": 35229,
-      "games": 30946,
+      "seats": 35286,
+      "games": 31051,
       "red": {
-        "seats": 14014,
-        "winRate": 0.69
+        "seats": 14130,
+        "winRate": 0.688
       },
       "blue": {
-        "seats": 21215,
-        "winRate": 0.306
+        "seats": 21156,
+        "winRate": 0.307
       },
       "assassin": {
-        "tries": 1933,
-        "hits": 857
+        "tries": 1994,
+        "hits": 880
       }
     },
     {
-      "rank": 27,
-      "id": "knight-c5-01",
-      "name": "AI騎士_C5_01",
+      "rank": 29,
+      "id": "knight-vash-01",
+      "name": "AI騎士_Vash_01",
       "author": null,
       "source": "house",
       "title": "AI騎士團",
       "tag": "鐵壁",
-      "style": "依一位玩家自己的真人牌局擬合的打法。風格「鐵壁」：藍方投票比其他 AI騎士嚴。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。",
+      "style": "依一位玩家自己的真人牌局擬合的打法。風格「鐵壁」：藍方投票比其他 AI騎士嚴。和百科AI 不同的地方：梅林第 3 局起約 100% 的票照自己看到的紅投（比較明顯）；梅林第 1、2 局約 100% 的提議照忠臣的派法（藏得比較深）；忠臣和派西第 3 局起不在隊上更常投反對；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
       "knobs": [
-        "evil.redR1Teammate=false",
-        "percival.goodBayesGood=0.5",
-        "percival.goodBayesBad=0.9",
+        "merlin.merlinNormalVote=0",
+        "merlin.merlinCover77=1",
+        "percival.goodBayesGood=0.8",
+        "percival.goodBayesBad=0.99",
         "percival.goodBayesGoodKey=0.95",
         "percival.goodBayesBadKey=0.95",
-        "loyal.goodBayesGood=0.5",
-        "loyal.goodBayesBad=0.9",
+        "loyal.goodBayesGood=0.8",
+        "loyal.goodBayesBad=0.99",
         "loyal.goodBayesGoodKey=0.95",
         "loyal.goodBayesBadKey=0.95",
         "oberon.oberonR1AlwaysFail64=1"
       ],
       "rating": {
         "overall": {
-          "rating": 1469.9,
-          "low": 1442.6,
-          "high": 1497.2
+          "rating": 1451.7,
+          "low": 1424.2,
+          "high": 1479.2
         },
         "red": {
-          "rating": 1441.7,
-          "low": 1406.9,
-          "high": 1476.4
+          "rating": 1481.6,
+          "low": 1446.5,
+          "high": 1516.7
         },
         "blue": {
-          "rating": 1498.1,
-          "low": 1455.9,
-          "high": 1540.2
+          "rating": 1421.9,
+          "low": 1379.5,
+          "high": 1464.2
         }
       },
-      "seats": 35468,
-      "games": 31040,
+      "seats": 35130,
+      "games": 30897,
       "red": {
-        "seats": 13964,
-        "winRate": 0.683
+        "seats": 13855,
+        "winRate": 0.695
       },
       "blue": {
-        "seats": 21504,
-        "winRate": 0.309
+        "seats": 21275,
+        "winRate": 0.302
       },
       "assassin": {
-        "tries": 1912,
-        "hits": 830
+        "tries": 1861,
+        "hits": 856
       }
     },
     {
-      "rank": 28,
+      "rank": 30,
+      "id": "knight-146b7e9a-01",
+      "name": "AI騎士_海月_01",
+      "author": null,
+      "source": "house",
+      "title": "AI騎士團",
+      "tag": "藏鋒",
+      "style": "依一位玩家自己的真人牌局擬合的打法。風格「藏鋒」：梅林比其他 AI騎士藏得深。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；梅林第 1、2 局約 100% 的提議照忠臣的派法（藏得比較深）；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
+      "knobs": [
+        "evil.redR1Teammate=false",
+        "merlin.merlinCover77=1",
+        "percival.goodBayesGood=0.5",
+        "percival.goodBayesBad=0.99",
+        "percival.goodBayesGoodKey=0.95",
+        "percival.goodBayesBadKey=0.95",
+        "loyal.goodBayesGood=0.5",
+        "loyal.goodBayesBad=0.99",
+        "loyal.goodBayesGoodKey=0.95",
+        "loyal.goodBayesBadKey=0.95"
+      ],
+      "rating": {
+        "overall": {
+          "rating": 1448.6,
+          "low": 1421.3,
+          "high": 1476
+        },
+        "red": {
+          "rating": 1443.2,
+          "low": 1408.4,
+          "high": 1478.1
+        },
+        "blue": {
+          "rating": 1454,
+          "low": 1411.8,
+          "high": 1496.3
+        }
+      },
+      "seats": 34965,
+      "games": 30755,
+      "red": {
+        "seats": 13954,
+        "winRate": 0.683
+      },
+      "blue": {
+        "seats": 21011,
+        "winRate": 0.308
+      },
+      "assassin": {
+        "tries": 1984,
+        "hits": 940
+      }
+    },
+    {
+      "rank": 31,
       "id": "knight-5843615b-01",
       "name": "AI騎士_菜_01",
       "author": null,
@@ -1464,193 +1622,34 @@
       ],
       "rating": {
         "overall": {
-          "rating": 1469.7,
-          "low": 1442.3,
-          "high": 1497.1
+          "rating": 1443.1,
+          "low": 1415.7,
+          "high": 1470.6
         },
         "red": {
-          "rating": 1441.2,
-          "low": 1406.7,
-          "high": 1475.8
+          "rating": 1451.5,
+          "low": 1416.7,
+          "high": 1486.2
         },
         "blue": {
-          "rating": 1498.2,
-          "low": 1455.7,
-          "high": 1540.6
+          "rating": 1434.8,
+          "low": 1392.4,
+          "high": 1477.2
         }
       },
-      "seats": 35255,
-      "games": 30927,
+      "seats": 35271,
+      "games": 30967,
       "red": {
-        "seats": 14149,
-        "winRate": 0.683
+        "seats": 14251,
+        "winRate": 0.686
       },
       "blue": {
-        "seats": 21106,
-        "winRate": 0.309
+        "seats": 21020,
+        "winRate": 0.304
       },
       "assassin": {
-        "tries": 1999,
-        "hits": 903
-      }
-    },
-    {
-      "rank": 29,
-      "id": "knight-239ef7f4-01",
-      "name": "AI騎士_黃某人_01",
-      "author": null,
-      "source": "house",
-      "title": "AI騎士團",
-      "tag": "寬容",
-      "style": "依一位玩家自己的真人牌局擬合的打法。風格「寬容」：藍方投票比其他 AI騎士鬆。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
-      "knobs": [
-        "evil.redR1Teammate=false",
-        "percival.goodBayesGood=0.4",
-        "percival.goodBayesBad=0.99",
-        "percival.goodBayesGoodKey=0.95",
-        "percival.goodBayesBadKey=0.95",
-        "loyal.goodBayesGood=0.4",
-        "loyal.goodBayesBad=0.99",
-        "loyal.goodBayesGoodKey=0.95",
-        "loyal.goodBayesBadKey=0.95",
-        "oberon.oberonR1AlwaysFail64=1"
-      ],
-      "rating": {
-        "overall": {
-          "rating": 1469.6,
-          "low": 1442.2,
-          "high": 1496.9
-        },
-        "red": {
-          "rating": 1439,
-          "low": 1404.4,
-          "high": 1473.6
-        },
-        "blue": {
-          "rating": 1500.1,
-          "low": 1457.7,
-          "high": 1542.6
-        }
-      },
-      "seats": 35301,
-      "games": 31056,
-      "red": {
-        "seats": 14152,
-        "winRate": 0.682
-      },
-      "blue": {
-        "seats": 21149,
-        "winRate": 0.31
-      },
-      "assassin": {
-        "tries": 2016,
-        "hits": 839
-      }
-    },
-    {
-      "rank": 30,
-      "id": "knight-d2c4009b-01",
-      "name": "AI騎士_大星_01",
-      "author": null,
-      "source": "house",
-      "title": "AI騎士團",
-      "tag": "寬容",
-      "style": "依一位玩家自己的真人牌局擬合的打法。風格「寬容」：藍方投票比其他 AI騎士鬆。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在關鍵局比較願意放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
-      "knobs": [
-        "evil.redR1Teammate=false",
-        "percival.goodBayesGood=0.5",
-        "percival.goodBayesBad=0.99",
-        "percival.goodBayesGoodKey=0.8",
-        "percival.goodBayesBadKey=0.95",
-        "loyal.goodBayesGood=0.5",
-        "loyal.goodBayesBad=0.99",
-        "loyal.goodBayesGoodKey=0.8",
-        "loyal.goodBayesBadKey=0.95",
-        "oberon.oberonR1AlwaysFail64=1"
-      ],
-      "rating": {
-        "overall": {
-          "rating": 1468,
-          "low": 1440.6,
-          "high": 1495.5
-        },
-        "red": {
-          "rating": 1449.7,
-          "low": 1415.1,
-          "high": 1484.3
-        },
-        "blue": {
-          "rating": 1486.4,
-          "low": 1443.8,
-          "high": 1528.9
-        }
-      },
-      "seats": 35194,
-      "games": 30953,
-      "red": {
-        "seats": 14189,
-        "winRate": 0.685
-      },
-      "blue": {
-        "seats": 21005,
-        "winRate": 0.307
-      },
-      "assassin": {
-        "tries": 1990,
-        "hits": 891
-      }
-    },
-    {
-      "rank": 31,
-      "id": "knight-liang-01",
-      "name": "AI騎士_Liang_01",
-      "author": null,
-      "source": "house",
-      "title": "AI騎士團",
-      "tag": "穩健",
-      "style": "依一位玩家自己的真人牌局擬合的打法。風格「穩健」：各方面都接近其他 AI騎士。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
-      "knobs": [
-        "evil.redR1Teammate=false",
-        "percival.goodBayesGood=0.5",
-        "percival.goodBayesBad=0.99",
-        "percival.goodBayesGoodKey=0.95",
-        "percival.goodBayesBadKey=0.95",
-        "loyal.goodBayesGood=0.5",
-        "loyal.goodBayesBad=0.99",
-        "loyal.goodBayesGoodKey=0.95",
-        "loyal.goodBayesBadKey=0.95",
-        "oberon.oberonR1AlwaysFail64=1"
-      ],
-      "rating": {
-        "overall": {
-          "rating": 1467.2,
-          "low": 1439.8,
-          "high": 1494.7
-        },
-        "red": {
-          "rating": 1447.4,
-          "low": 1412.6,
-          "high": 1482.1
-        },
-        "blue": {
-          "rating": 1487.1,
-          "low": 1444.6,
-          "high": 1529.7
-        }
-      },
-      "seats": 35156,
-      "games": 30944,
-      "red": {
-        "seats": 14108,
-        "winRate": 0.685
-      },
-      "blue": {
-        "seats": 21048,
-        "winRate": 0.307
-      },
-      "assassin": {
-        "tries": 1957,
-        "hits": 811
+        "tries": 2036,
+        "hits": 908
       }
     },
     {
@@ -1680,48 +1679,47 @@
       ],
       "rating": {
         "overall": {
-          "rating": 1464.6,
-          "low": 1437.3,
-          "high": 1492
+          "rating": 1443,
+          "low": 1415.8,
+          "high": 1470.2
         },
         "red": {
-          "rating": 1450,
-          "low": 1415.3,
-          "high": 1484.7
+          "rating": 1423.5,
+          "low": 1388.9,
+          "high": 1458.2
         },
         "blue": {
-          "rating": 1479.3,
-          "low": 1436.9,
-          "high": 1521.7
+          "rating": 1462.5,
+          "low": 1420.4,
+          "high": 1504.5
         }
       },
-      "seats": 35302,
-      "games": 31030,
+      "seats": 35586,
+      "games": 31236,
       "red": {
-        "seats": 14092,
-        "winRate": 0.685
+        "seats": 14190,
+        "winRate": 0.677
       },
       "blue": {
-        "seats": 21210,
-        "winRate": 0.305
+        "seats": 21396,
+        "winRate": 0.31
       },
       "assassin": {
-        "tries": 2034,
-        "hits": 902
+        "tries": 2154,
+        "hits": 944
       }
     },
     {
       "rank": 33,
-      "id": "knight-146b7e9a-01",
-      "name": "AI騎士_海月_01",
+      "id": "knight-liang-01",
+      "name": "AI騎士_Liang_01",
       "author": null,
       "source": "house",
       "title": "AI騎士團",
-      "tag": "藏鋒",
-      "style": "依一位玩家自己的真人牌局擬合的打法。風格「藏鋒」：梅林比其他 AI騎士藏得深。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；梅林第 1、2 局約 100% 的提議照忠臣的派法（藏得比較深）；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
+      "tag": "穩健",
+      "style": "依一位玩家自己的真人牌局擬合的打法。風格「穩健」：各方面都接近其他 AI騎士。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
       "knobs": [
         "evil.redR1Teammate=false",
-        "merlin.merlinCover77=1",
         "percival.goodBayesGood=0.5",
         "percival.goodBayesBad=0.99",
         "percival.goodBayesGoodKey=0.95",
@@ -1729,55 +1727,57 @@
         "loyal.goodBayesGood=0.5",
         "loyal.goodBayesBad=0.99",
         "loyal.goodBayesGoodKey=0.95",
-        "loyal.goodBayesBadKey=0.95"
+        "loyal.goodBayesBadKey=0.95",
+        "oberon.oberonR1AlwaysFail64=1"
       ],
       "rating": {
         "overall": {
-          "rating": 1464.3,
-          "low": 1436.9,
-          "high": 1491.8
+          "rating": 1435.6,
+          "low": 1408.3,
+          "high": 1462.8
         },
         "red": {
-          "rating": 1444.6,
-          "low": 1410,
-          "high": 1479.3
+          "rating": 1453.4,
+          "low": 1418.8,
+          "high": 1488
         },
         "blue": {
-          "rating": 1484,
-          "low": 1441.5,
-          "high": 1526.5
+          "rating": 1417.7,
+          "low": 1375.5,
+          "high": 1459.9
         }
       },
-      "seats": 35435,
-      "games": 31065,
+      "seats": 35670,
+      "games": 31288,
       "red": {
-        "seats": 14181,
-        "winRate": 0.684
+        "seats": 14290,
+        "winRate": 0.686
       },
       "blue": {
-        "seats": 21254,
-        "winRate": 0.306
+        "seats": 21380,
+        "winRate": 0.301
       },
       "assassin": {
-        "tries": 2030,
-        "hits": 916
+        "tries": 1992,
+        "hits": 855
       }
     },
     {
       "rank": 34,
-      "id": "knight-sin-01",
-      "name": "AI騎士_Sin_01",
+      "id": "knight-93eabbbc-01",
+      "name": "AI騎士_爾勵_01",
       "author": null,
       "source": "house",
       "title": "AI騎士團",
-      "tag": "鐵壁",
-      "style": "依一位玩家自己的真人牌局擬合的打法。風格「鐵壁」：藍方投票比其他 AI騎士嚴。和百科AI 不同的地方：忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
+      "tag": "穩健",
+      "style": "依一位玩家自己的真人牌局擬合的打法。風格「穩健」：各方面都接近其他 AI騎士。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
       "knobs": [
-        "percival.goodBayesGood=0.6",
+        "evil.redR1Teammate=false",
+        "percival.goodBayesGood=0.5",
         "percival.goodBayesBad=0.99",
         "percival.goodBayesGoodKey=0.95",
         "percival.goodBayesBadKey=0.95",
-        "loyal.goodBayesGood=0.6",
+        "loyal.goodBayesGood=0.5",
         "loyal.goodBayesBad=0.99",
         "loyal.goodBayesGoodKey=0.95",
         "loyal.goodBayesBadKey=0.95",
@@ -1785,34 +1785,34 @@
       ],
       "rating": {
         "overall": {
-          "rating": 1462.2,
-          "low": 1434.7,
-          "high": 1489.8
+          "rating": 1423.7,
+          "low": 1396.3,
+          "high": 1451.1
         },
         "red": {
-          "rating": 1464.5,
-          "low": 1429.7,
-          "high": 1499.4
+          "rating": 1447.1,
+          "low": 1412.3,
+          "high": 1481.8
         },
         "blue": {
-          "rating": 1459.9,
-          "low": 1417.4,
-          "high": 1502.5
+          "rating": 1400.3,
+          "low": 1358,
+          "high": 1442.7
         }
       },
-      "seats": 35301,
-      "games": 30972,
+      "seats": 35244,
+      "games": 30885,
       "red": {
-        "seats": 14112,
-        "winRate": 0.69
+        "seats": 14212,
+        "winRate": 0.684
       },
       "blue": {
-        "seats": 21189,
-        "winRate": 0.301
+        "seats": 21032,
+        "winRate": 0.297
       },
       "assassin": {
-        "tries": 1955,
-        "hits": 854
+        "tries": 1940,
+        "hits": 873
       }
     }
   ],
@@ -1992,157 +1992,192 @@
     }
   ],
   "daily": {
-    "date": "2026-11-28",
+    "date": "2026-11-29",
     "kind": "daily",
     "gamesToday": 120000,
     "runsToday": 1,
-    "gamesTotal": 420000,
+    "gamesTotal": 540000,
     "shards": 12,
     "missingGames": 0,
-    "gamesPerSecPerRunner": 3.37,
-    "slowestShardSec": 4126.5
+    "gamesPerSecPerRunner": 3.43,
+    "slowestShardSec": 4119.3
   },
   "trend": {
     "dates": [
       "2026-11-27",
-      "2026-11-28"
+      "2026-11-28",
+      "2026-11-29"
     ],
     "ratings": {
-      "example-aggressive-red": [
-        1523,
-        1510
-      ],
-      "knight-kevin-01": [
-        1465,
-        1501
-      ],
       "baike": [
+        1500,
         1500,
         1500
       ],
-      "knight-56320d35-01": [
-        1513,
-        1499
+      "knight-c5-01": [
+        1472,
+        1470,
+        1489
       ],
       "example-cautious-blue": [
         1554,
-        1498
-      ],
-      "knight-c2312439-01": [
-        1476,
-        1498
+        1498,
+        1486
       ],
       "knight-d7b16610-01": [
         1488,
-        1497
-      ],
-      "knight-885468a3-01": [
-        1472,
-        1496
-      ],
-      "knight-dal-01": [
-        1477,
-        1493
-      ],
-      "knight-3f557abd-01": [
         1497,
-        1491
+        1485
       ],
-      "knight-3cc9e075-01": [
-        1495,
-        1491
-      ],
-      "knight-5b01f1bd-01": [
-        1472,
-        1491
-      ],
-      "knight-c5d06842-01": [
-        1496,
-        1487
-      ],
-      "knight-dean-01": [
-        1502,
-        1484
-      ],
-      "knight-vash-01": [
-        1489,
-        1484
-      ],
-      "knight-hao-01": [
-        1487,
-        1484
-      ],
-      "knight-04160113-01": [
-        1462,
+      "example-aggressive-red": [
+        1523,
+        1510,
         1482
       ],
-      "knight-ten-01": [
-        1515,
+      "knight-kevin-01": [
+        1465,
+        1501,
         1480
       ],
-      "knight-e963f525-01": [
+      "knight-c2312439-01": [
         1476,
-        1479
-      ],
-      "knight-c583dbb3-01": [
-        1482,
-        1477
-      ],
-      "knight-2ee2cbf1-01": [
-        1495,
-        1477
-      ],
-      "knight-e59066bf-01": [
-        1501,
-        1476
-      ],
-      "knight-ed-01": [
-        1465,
-        1476
-      ],
-      "knight-93eabbbc-01": [
-        1466,
-        1473
+        1498,
+        1474
       ],
       "knight-joy-01": [
         1505,
-        1473
-      ],
-      "knight-lori-01": [
-        1519,
+        1473,
         1472
       ],
-      "knight-c5-01": [
-        1472,
+      "knight-56320d35-01": [
+        1513,
+        1499,
+        1471
+      ],
+      "knight-ten-01": [
+        1515,
+        1480,
+        1471
+      ],
+      "knight-2ee2cbf1-01": [
+        1495,
+        1477,
         1470
       ],
-      "knight-5843615b-01": [
-        1459,
-        1470
-      ],
-      "knight-239ef7f4-01": [
-        1467,
-        1470
-      ],
-      "knight-d2c4009b-01": [
-        1506,
+      "knight-e59066bf-01": [
+        1501,
+        1476,
         1468
       ],
-      "knight-liang-01": [
-        1439,
-        1467
+      "knight-dean-01": [
+        1502,
+        1484,
+        1466
       ],
-      "knight-emma-01": [
-        1430,
-        1465
-      ],
-      "knight-146b7e9a-01": [
-        1465,
+      "knight-885468a3-01": [
+        1472,
+        1496,
         1464
       ],
       "knight-sin-01": [
         1500,
+        1462,
         1462
+      ],
+      "knight-d2c4009b-01": [
+        1506,
+        1468,
+        1462
+      ],
+      "knight-04160113-01": [
+        1462,
+        1482,
+        1461
+      ],
+      "knight-3f557abd-01": [
+        1497,
+        1491,
+        1460
+      ],
+      "knight-hao-01": [
+        1487,
+        1484,
+        1460
+      ],
+      "knight-239ef7f4-01": [
+        1467,
+        1470,
+        1459
+      ],
+      "knight-c583dbb3-01": [
+        1482,
+        1477,
+        1459
+      ],
+      "knight-ed-01": [
+        1465,
+        1476,
+        1458
+      ],
+      "knight-5b01f1bd-01": [
+        1472,
+        1491,
+        1458
+      ],
+      "knight-e963f525-01": [
+        1476,
+        1479,
+        1456
+      ],
+      "knight-dal-01": [
+        1477,
+        1493,
+        1456
+      ],
+      "knight-3cc9e075-01": [
+        1495,
+        1491,
+        1454
+      ],
+      "knight-c5d06842-01": [
+        1496,
+        1487,
+        1454
+      ],
+      "knight-lori-01": [
+        1519,
+        1472,
+        1453
+      ],
+      "knight-vash-01": [
+        1489,
+        1484,
+        1452
+      ],
+      "knight-146b7e9a-01": [
+        1465,
+        1464,
+        1449
+      ],
+      "knight-5843615b-01": [
+        1459,
+        1470,
+        1443
+      ],
+      "knight-emma-01": [
+        1430,
+        1465,
+        1443
+      ],
+      "knight-liang-01": [
+        1439,
+        1467,
+        1436
+      ],
+      "knight-93eabbbc-01": [
+        1466,
+        1473,
+        1424
       ]
     }
   }
