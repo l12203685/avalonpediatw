@@ -294,7 +294,8 @@ describe('S1-8 Percival\'s lake is a blue lake (percivalBlueLake, INV-PL)', () =
   it('the target is GoodLakeInfo\'s pick over every legal seat, thumbs included', () => {
     const o = holder();
     const valid = IDS.filter((id) => id !== 'P10');
-    expect(pickLakeTargetForTeam('good', o, valid, ON)).toBe(pickGoodLakeTargetInfoMax(o, valid));
+    // practiceFix1129 bit 2 (owner 11/29 ruling) lakes the thumb read as Merlin after a failed mission — off here to document the blue lake alone.
+    expect(pickLakeTargetForTeam('good', o, valid, { ...ON, practiceFix1129: 0 })).toBe(pickGoodLakeTargetInfoMax(o, valid));
     const old = pickLakeTargetForTeam('good', o, valid, { ...ON, percivalBlueLake: false });
     expect(['P8', 'P9']).not.toContain(old);
   });
