@@ -534,16 +534,17 @@ export function buildKnightProfile(playerId: string, layers: Pick<BotProfile, 's
  * 檔案才不會太長（上限 32 KB）。
  */
 export function formatKnightProfile(p: BotProfile): string {
-  const { residual, samples, ...rest } = p;
+  const { residual, imitation, samples, ...rest } = p;
   const head = JSON.stringify(rest, null, 2);
   const blocks: string[] = [];
   if (samples) blocks.push(`  "samples": {\n${Object.entries(samples).map(([k, v]) => `    ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n')}\n  }`);
   if (residual) blocks.push(`  "residual": {\n${residualLines(residual).join(',\n')}\n  }`);
+  if (imitation) blocks.push(`  "imitation": {\n${residualLines(imitation).join(',\n')}\n  }`);
   if (!blocks.length) return `${head}\n`;
   return `${head.slice(0, -2)},\n${blocks.join(',\n')}\n}\n`;
 }
 
-function residualLines(residual: NonNullable<BotProfile['residual']>): string[] {
+function residualLines(residual: NonNullable<BotProfile['residual']> | NonNullable<BotProfile['imitation']>): string[] {
   const lines: string[] = [];
   for (const [key, value] of Object.entries(residual)) {
     if (key === 'version' || typeof value !== 'object' || value === null) { lines.push(`    ${JSON.stringify(key)}: ${JSON.stringify(value)}`); continue; }

@@ -221,15 +221,15 @@ function popcount(x: number): number {
 export interface TeamPrep {
   combos: number[][];
   masks: Int32Array;
-  /** 每組候選的整隊特徵（C × TEAM_EXTRA3），扁平。 */
-  E: Float64Array;
+  /** 每組候選的整隊特徵（C × TEAM_EXTRA3），扁平（float32：擬合時一次存上萬個決策點）。 */
+  E: Float32Array;
 }
 
 export function prepTeam(spot: TeamSpot3): TeamPrep {
   const { n, k } = spot;
   const combos = combosOf(n, k);
   const E3 = TEAM_EXTRA3.length;
-  const E = new Float64Array(combos.length * E3);
+  const E = new Float32Array(combos.length * E3);
   const masks = new Int32Array(combos.length);
   const mEng = maskOf(spot.eng); const mPrev = maskOf(spot.prev); const mLast = maskOf(spot.last); const mMine = maskOf(spot.myLast);
   const pf = new Float64Array(n * n); const ps = new Float64Array(n * n);
