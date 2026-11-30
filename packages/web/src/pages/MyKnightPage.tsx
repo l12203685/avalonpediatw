@@ -24,6 +24,8 @@ import {
 import '../i18n/aiKnights';
 import { AI_KNIGHTS_NS } from '../i18n/aiKnights';
 import { openAiKnightsTab } from '../components/aiKnights/AiKnightsHub';
+import ChatMoodEditor from '../components/aiKnights/ChatMoodEditor';
+import { describeChatMood } from '@avalon/shared';
 import { getStoredToken } from '../services/socket';
 import { useGameStore } from '../store/gameStore';
 import {
@@ -86,6 +88,7 @@ function cloneAdjust(a: KnightAdjustPayload | undefined): KnightAdjustPayload {
         }
       : {}),
     ...(a?.residualOff ? { residualOff: [...a.residualOff] } : {}),
+    ...(a?.chatMood ? { chatMood: { ...a.chatMood, aspects: [...a.chatMood.aspects] } } : {}),
   };
 }
 
@@ -652,6 +655,9 @@ export default function MyKnightPage(): JSX.Element {
                 {data.knight.layer1?.style && (
                   <p className="text-xs leading-relaxed text-zinc-300">{data.knight.layer1.style}</p>
                 )}
+                {describeChatMood(data.knight.adjust?.chatMood) && (
+                  <p className="text-xs leading-relaxed text-amber-100" data-testid="my-knight-chat-mood">{describeChatMood(data.knight.adjust?.chatMood)}</p>
+                )}
 
                 <div className="space-y-1.5 pt-1">
                   <h3 className="text-xs font-bold text-zinc-200">逐動作精準度（和你的真人牌譜比對）</h3>
@@ -875,6 +881,16 @@ export default function MyKnightPage(): JSX.Element {
                     })}
                   </div>
                 </div>
+
+                <ChatMoodEditor
+                  value={draftAdjust.chatMood}
+                  onChange={(chatMood) => setDraftAdjust((prev) => {
+                    const next = cloneAdjust(prev);
+                    if (chatMood) next.chatMood = chatMood;
+                    else delete next.chatMood;
+                    return next;
+                  })}
+                />
 
                 <div className="flex flex-wrap items-center gap-2">
                   <button

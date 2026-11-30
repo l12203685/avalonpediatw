@@ -94,6 +94,18 @@ export interface LearningCorpusDecision {
   matchedReal?: boolean;
 }
 
+/**
+ * 一句真人聊天裡的罵／誇（AI騎士 附加功能「發言狀態影響行為」的量測掛鉤，站長 2026-11-30）：誰說的（座位）、第幾個任務、
+ * 罵還是誇、點了哪些座位（「N家」）。不存原文；之後用來量「被罵／被誇之後打法有沒有變」，擬合每位玩家的參數。
+ */
+export interface LearningCorpusChatSignal {
+  seat: number;
+  round: number;
+  scold: boolean;
+  praise: boolean;
+  targets: number[];
+}
+
 export interface LearningCorpusRecord {
   schemaVersion: 1;
   /** 冪等唯一鍵（例如 `practice_table:PRACTICE-XXX`）。 */
@@ -125,7 +137,8 @@ export interface LearningCorpusRecord {
     isAssassinExercise: boolean;
     coAnswerCount: number;
     eventKind: 'answer' | 'reveal';
-  };
+  };  /** 這一局真人聊天裡的罵／誇（只有次數與座位，不存原文；沒有就沒有這個欄位）。 */
+  chatSignals?: LearningCorpusChatSignal[];
 }
 
 export interface LearningCorpusWriteResult {
