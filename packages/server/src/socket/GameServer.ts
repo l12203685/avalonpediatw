@@ -49,7 +49,7 @@ import {
   explainTeamVote,
   type DecisionExplanation,
 } from '../ai/explain';
-import { PracticeSessions, sanitizeFlagNote } from '../practice/PracticeSessions';
+import { PRACTICE_LIMITS, PracticeSessions, sanitizeFlagNote } from '../practice/PracticeSessions';
 import {
   createPracticeReportWriter,
   practiceReportUnavailableReason,
@@ -73,6 +73,20 @@ import {
   type PracticeExploitSink,
 } from '../practice/PracticeExploitReport';
 import { detectPracticeExploits } from '../practice/exploitFlags';
+import {
+  buildPracticeGameRecord,
+  createPracticeHistoryStore,
+  newPracticeHistoryToken,
+  hashPracticeHistoryToken,
+  practiceHistoryUnavailableReason,
+  seatKey,
+  PRACTICE_HISTORY_DAYS,
+  PRACTICE_HISTORY_MAX_PER_PLAYER,
+  type PracticeGameRecord,
+  type PracticeHistoryStatus,
+  type PracticeHistoryStore,
+  type StoredPracticeGame,
+} from '../practice/PracticeHistoryStore';
 import type { PracticeSession } from '../practice/PracticeSessions';
 import { getInGameFeedback } from '../inGameFeedback';
 import type { LiveRoomCounts } from '../services/deploySafety';
@@ -90,10 +104,12 @@ import { LAKE_CHAT_SUFFIX, getLakeChatWatcher } from '../game/lakeChatDeclare';
 import {
   PRACTICE_PLAYER_COUNT,
   PRACTICE_ROOM_PREFIX,
+  isPracticeRoomId,
   parsePracticeOptions,
   seatLabelZh,
   type PracticeDecisionKind,
   type PracticeFlagResult,
+  type PracticeHistoryInfo,
   type PracticeTraceEntry,
   type PracticeTracePayload,
 } from '../practice/types';
@@ -285,6 +301,29 @@ const practiceCreateLimiter = new SocketRateLimiter({
   windowMs: 3000,
   maxRequests: 1,
 });
+/** 「這步怪怪的」寫進「練習回報」的一列。`knightName`：不是百科的 AI騎士 做的決定，理由前面標出是哪一位。 */
+function practiceFlagRow(roomId: string, entry: PracticeTraceEntry, knightName: string, note: string): PracticeFlagRow {
+  return {
+    at: Date.now(),
+    roomId,
+    round: entry.round,
+    attempt: entry.attempt,
+    botSeat: entry.botSeat,
+    botRole: entry.botRole,
+    kind: entry.kind,
+    decision: entry.action,
+    reason: [knightName ? `［${knightName}］` : '', entry.reason, entry.rule ? `規則：${entry.rule}` : '', entry.knowledge ?? '']
+      .filter(Boolean)
+      .join(' '),
+    note,
+  };
+}
+
+// 「我的練習局」：列表、打開一局（讀私人試算表）每人每分鐘最多 30 次。
+const practiceHistoryLimiter = new SocketRateLimiter({
+  windowMs: 60 * 1000,
+  maxRequests: 30,
+});
 
 export interface GameServerOptions {
   /**
@@ -315,6 +354,11 @@ export interface GameServerOptions {
    * Sheets writer from env — unless `practiceReportSink` is injected (tests), then none unless given here.
    */
   practiceExploitSink?: PracticeExploitSink | null;
+  /**
+   * 「我的練習局」存在哪裡（practice/PracticeHistoryStore.ts）。Default: the private sheet from env — unless
+   * `practiceReportSink` is injected (tests), then none unless given here.
+   */
+  practiceHistoryStore?: PracticeHistoryStore | null;
 }
 
 export class GameServer implements LiveSnapshotHost {
@@ -326,6 +370,12 @@ export class GameServer implements LiveSnapshotHost {
   private practiceSinkStatus: PracticeReportStatus;
   private practiceDiscord: PracticeReportCopy | null;
   private practiceExploitSink: PracticeExploitSink | null;
+  private practiceHistory: PracticeHistoryStore | null;
+  private practiceHistoryStatus: PracticeHistoryStatus;
+  /** 練習局結束後的回報／回饋改了狀態 → 稍等一下再寫回「我的練習局」（同一局合併成一次）。 */
+  private practiceHistorySyncTimers: Map<string, ReturnType<typeof setTimeout>> = new Map();
+  /** 「我的練習局」裡已清掉的局：上一則回報的時間（同一局兩則至少隔 2 秒）。 */
+  private storedFlagLastAt: Map<string, number> = new Map();
   private readonly botDelayScale: number;
   private readonly redTalkWaitScale: number;
   // `${roomId}:${round}:${holderId}` of bot lake inspections already queued.
@@ -396,6 +446,17 @@ export class GameServer implements LiveSnapshotHost {
       const built = createPracticeExploitSheetWriter(process.env);
       this.practiceExploitSink = built.writer;
       getPracticeExploitAskCounter().sheetStatus = built.status;
+    }
+    if (options.practiceHistoryStore !== undefined) {
+      this.practiceHistory = options.practiceHistoryStore;
+      this.practiceHistoryStatus = options.practiceHistoryStore ? 'ok' : 'disabled';
+    } else if (options.practiceReportSink !== undefined) {
+      this.practiceHistory = null;
+      this.practiceHistoryStatus = 'disabled';
+    } else {
+      const built = createPracticeHistoryStore(process.env);
+      this.practiceHistory = built.store;
+      this.practiceHistoryStatus = built.status;
     }
     // Make the same RoomManager visible to non-socket callers (Discord /
     // LINE bot handlers) so a room created via /create can be started,
@@ -702,6 +763,14 @@ export class GameServer implements LiveSnapshotHost {
       });
 
       // 練習局「被針對」：局後一題（顯示／略過／回答）
+      // 「我的練習局」（站長 2026-11-30）：自己打過的練習局列表、打開一局（房間清掉之後也看得到、也還能回饋）。
+      socket.on('practice:history-list', (payload: unknown, ack?: unknown) => {
+        if (typeof ack === 'function') void this.handlePracticeHistoryList(socket, payload, ack as (res: unknown) => void);
+      });
+      socket.on('practice:history-get', (payload: unknown, ack?: unknown) => {
+        if (typeof ack === 'function') void this.handlePracticeHistoryGet(socket, payload, ack as (res: unknown) => void);
+      });
+
       socket.on('practice:exploit-ask', (payload: unknown, ack?: unknown) => {
         void this.handlePracticeExploitAsk(socket, payload, typeof ack === 'function' ? ack as (res: PracticeExploitAskResult) => void : undefined);
       });
@@ -3784,6 +3853,11 @@ export class GameServer implements LiveSnapshotHost {
       reply({ ok: false, error: practiceReportUnavailableReason(this.practiceSinkStatus) ?? '目前無法儲存回報' });
       return;
     }
+    // 房間已經清掉（「我的練習局」裡打開的舊局）→ 從存下來的紀錄回報。
+    if (!this.practice.has(roomId)) {
+      await this.handleStoredPracticeFlag(uid, obj, sink, reply);
+      return;
+    }
     const check = this.practice.checkFlag(roomId, obj.entryId, uid);
     if (!check.ok) {
       reply({ ok: false, error: check.error });
@@ -3796,21 +3870,7 @@ export class GameServer implements LiveSnapshotHost {
     const flagRoom = this.roomManager.getRoom(roomId);
     const flagBotId = flagRoom ? Object.keys(flagRoom.players)[entry.botSeat - 1] : undefined;
     const flagKnight = flagBotId ? getKnight(this.botKnights.get(flagBotId)) : undefined;
-    const knightTag = flagKnight && flagKnight.id !== DEFAULT_KNIGHT_ID ? `［${flagKnight.baseName}］` : '';
-    const row: PracticeFlagRow = {
-      at: Date.now(),
-      roomId,
-      round: entry.round,
-      attempt: entry.attempt,
-      botSeat: entry.botSeat,
-      botRole: entry.botRole,
-      kind: entry.kind,
-      decision: entry.action,
-      reason: [knightTag, entry.reason, entry.rule ? `規則：${entry.rule}` : '', entry.knowledge ?? '']
-        .filter(Boolean)
-        .join(' '),
-      note,
-    };
+    const row = practiceFlagRow(roomId, entry, flagKnight && flagKnight.id !== DEFAULT_KNIGHT_ID ? flagKnight.baseName : '', note);
     try {
       await sink.appendFlag(row);
     } catch (error) {
@@ -3822,10 +3882,93 @@ export class GameServer implements LiveSnapshotHost {
       return;
     }
     reply({ ok: true, flagsLeft: this.practice.flagsLeft(roomId) });
+    this.schedulePracticeHistorySync(roomId);
     // Saved → also a short post in the admin channel 大劍管理員 (2026-10-14). Detached (the ack
     // never waits for Discord) and never rejects; only after the sheet write, so a failed write
     // that the player retries never posts twice.
     void this.practiceDiscord?.forward(row);
+  }
+
+  /** 「這步怪怪的」送在已經清掉的局上（「我的練習局」）：同一套上限，寫同一個分頁，再把「回報過」寫回紀錄。 */
+  private async handleStoredPracticeFlag(
+    uid: string | undefined,
+    obj: Record<string, unknown>,
+    sink: PracticeFlagSink,
+    reply: (res: PracticeFlagResult) => void,
+  ): Promise<void> {
+    const gameId = typeof obj.roomId === 'string' ? obj.roomId : '';
+    const found = await this.loadStoredPracticeGame(gameId, uid, obj.key);
+    if (!found.ok) {
+      reply({ ok: false, error: found.error });
+      return;
+    }
+    const rec = found.stored.record;
+    const id = typeof obj.entryId === 'number' ? obj.entryId : Number(obj.entryId);
+    const entry = Number.isInteger(id) ? rec.entries.find((e) => e.id === id) : undefined;
+    if (!uid) { reply({ ok: false, error: '只有這局的玩家可以回報' }); return; }
+    if (!entry) { reply({ ok: false, error: '找不到這一步' }); return; }
+    if (rec.flaggedEntryIds.includes(entry.id)) { reply({ ok: false, error: '這一步已經回報過了' }); return; }
+    if (rec.flaggedEntryIds.length >= PRACTICE_LIMITS.maxFlagsPerRoom) {
+      reply({ ok: false, error: `每局最多回報 ${PRACTICE_LIMITS.maxFlagsPerRoom} 步` });
+      return;
+    }
+    const now = Date.now();
+    if (now - (this.storedFlagLastAt.get(gameId) ?? 0) < PRACTICE_LIMITS.minFlagIntervalMs) {
+      reply({ ok: false, error: '回報太快了，請稍等一下再送' });
+      return;
+    }
+    const quota = this.practice.quotaError(uid);
+    if (quota) { reply({ ok: false, error: quota }); return; }
+    this.storedFlagLastAt.set(gameId, now);
+    this.practice.stampStoredFlag(uid, gameId, entry.id);
+    const seat = rec.seats.find((x) => x.seat === entry.botSeat);
+    const knightName = seat?.knightId && seat.knightId !== DEFAULT_KNIGHT_ID ? seat.knightName ?? '' : '';
+    const row = practiceFlagRow(gameId, entry, knightName, sanitizeFlagNote(obj.note));
+    try {
+      await sink.appendFlag(row);
+    } catch (error) {
+      this.practice.releaseFlag(gameId, entry.id);
+      this.storedFlagLastAt.delete(gameId);
+      const what = error instanceof Error && error.name === 'PracticeReportError' ? error.message : 'unexpected error';
+      console.warn(`[practice] stored-game flag not saved for ${gameId}: ${what}`);
+      reply({ ok: false, error: '儲存失敗，請稍後再試' });
+      return;
+    }
+    let flagged = rec.flaggedEntryIds.length + 1;
+    try {
+      await this.practiceHistory?.update(gameId, (r) => {
+        if (!r.flaggedEntryIds.includes(entry.id)) r.flaggedEntryIds.push(entry.id);
+        flagged = r.flaggedEntryIds.length;
+      });
+    } catch (error) {
+      console.warn(`[practice-history] flag not written back for ${gameId}: ${error instanceof Error ? error.name : 'unknown'}`);
+    }
+    reply({ ok: true, flagsLeft: Math.max(0, PRACTICE_LIMITS.maxFlagsPerRoom - flagged) });
+    void this.practiceDiscord?.forward(row);
+  }
+
+  /**
+   * 「我的練習局」裡的一局：讀出來並確認是這局的玩家（同一個帳號，或帶著對的讀取碼）。
+   * 找不到、沒權限都回同一句話（不透露那一局存不存在）。
+   */
+  private async loadStoredPracticeGame(
+    gameId: string,
+    uid: string | undefined,
+    key: unknown,
+  ): Promise<{ ok: true; stored: StoredPracticeGame } | { ok: false; error: string }> {
+    const store = this.practiceHistory;
+    const missing = '找不到這一局（可能已超過保留期限，或連結不完整）';
+    if (!store) return { ok: false, error: '找不到這個練習房（可能已逾時清除）' };
+    if (!isPracticeRoomId(gameId) || gameId.length > 40) return { ok: false, error: missing };
+    let stored: StoredPracticeGame | null;
+    try {
+      stored = await store.get(gameId);
+    } catch (error) {
+      console.warn(`[practice-history] read failed: ${error instanceof Error ? error.name : 'unknown'}`);
+      return { ok: false, error: '讀取失敗，請稍後再試' };
+    }
+    if (!stored || !store.canAccess(stored, uid, key)) return { ok: false, error: missing };
+    return { ok: true, stored };
   }
 
   private onPracticeGameEnded(roomId: string, room: Room): void {
@@ -3867,14 +4010,19 @@ export class GameServer implements LiveSnapshotHost {
     } catch (err) {
       console.warn('[ai-corpus] practice_table hook failed:', err instanceof Error ? err.message : 'unknown');
     }
+    // 「我的練習局」（站長 2026-11-30）：每一局打完都存（不管有沒有回饋）；連結用的讀取碼只給這局的玩家。
+    if (this.practiceHistory) {
+      session.historyToken ??= newPracticeHistoryToken();
+      void this.savePracticeHistory(session, room);
+    }
     const socketId = this.playerToSocket.get(session.ownerId);
     if (socketId) this.io.to(socketId).emit('practice:trace', this.buildPracticePayload(roomId, room));
     console.log(`✓ Practice game ended in room ${roomId} (${session.entries.length} bot decisions traced)`);
   }
 
-  private buildPracticePayload(roomId: string, room: Room): PracticeTracePayload {
-    const session = this.practice.get(roomId);
-    const seats = Object.entries(room.players).map(([pid, p], i) => {
+  /** 每個座位（含 AI騎士）——局後回顧、存進「我的練習局」都用這份。 */
+  private practiceSeats(room: Room): PracticeTracePayload['seats'] {
+    return Object.entries(room.players).map(([pid, p], i) => {
       const seat: PracticeTracePayload['seats'][number] = {
         seat: i + 1,
         playerId: pid,
@@ -3887,6 +4035,71 @@ export class GameServer implements LiveSnapshotHost {
       if (knight) { seat.knightId = knight.id; seat.knightName = knight.baseName; }
       return seat;
     });
+  }
+
+  /** 整局存進「我的練習局」（局剛結束時）。從不丟錯。 */
+  private async savePracticeHistory(session: PracticeSession, room: Room): Promise<void> {
+    const store = this.practiceHistory;
+    if (!store || !session.historyToken) return;
+    try {
+      const record = buildPracticeGameRecord({ room, session, seats: this.practiceSeats(room) });
+      const ok = await store.save({
+        record,
+        ownerKey: store.ownerKeyOf(session.ownerId),
+        tokenHash: hashPracticeHistoryToken(session.historyToken),
+      });
+      if (!ok) console.warn(`[practice-history] game ${session.roomId} too large to save`);
+    } catch (error) {
+      console.warn(`[practice-history] game ${session.roomId} not saved: ${error instanceof Error ? error.name : 'unknown'}`);
+    }
+  }
+
+  /** 局後回報／回饋改了狀態：1.5 秒後寫回「我的練習局」（同一局合併成一次）。 */
+  private schedulePracticeHistorySync(roomId: string): void {
+    if (!this.practiceHistory) return;
+    const old = this.practiceHistorySyncTimers.get(roomId);
+    if (old) clearTimeout(old);
+    const timer = setTimeout(() => {
+      this.practiceHistorySyncTimers.delete(roomId);
+      const session = this.practice.get(roomId);
+      if (session) void this.syncPracticeHistory(session);
+    }, 1500);
+    timer.unref?.();
+    this.practiceHistorySyncTimers.set(roomId, timer);
+  }
+
+  /** 把這局現在的回報／回饋狀態寫回「我的練習局」。從不丟錯。 */
+  private async syncPracticeHistory(session: PracticeSession): Promise<void> {
+    const pending = this.practiceHistorySyncTimers.get(session.roomId);
+    if (pending) { clearTimeout(pending); this.practiceHistorySyncTimers.delete(session.roomId); }
+    if (!this.practiceHistory || !session.historyToken || session.endedAt === null) return;
+    const flagged = [...session.flaggedEntryIds];
+    const exploit = session.exploit ? { ...session.exploit, flags: [...session.exploit.flags], pending: null } : null;
+    const decisionsWritten = session.exploitDecisionsWritten;
+    try {
+      await this.practiceHistory.update(session.roomId, (r: PracticeGameRecord) => {
+        r.flaggedEntryIds = [...new Set([...r.flaggedEntryIds, ...flagged])];
+        r.exploit = exploit;
+        r.decisionsWritten = r.decisionsWritten || decisionsWritten;
+      });
+    } catch (error) {
+      console.warn(`[practice-history] game ${session.roomId} not updated: ${error instanceof Error ? error.name : 'unknown'}`);
+    }
+  }
+
+  /** 局後回顧帶的「我的練習局」資訊（存不了時說為什麼）。 */
+  private practiceHistoryInfo(gameId: string, key: string | undefined, stored = false): PracticeHistoryInfo {
+    const base = { gameId, days: PRACTICE_HISTORY_DAYS, maxGames: PRACTICE_HISTORY_MAX_PER_PLAYER };
+    if (!this.practiceHistory) {
+      return { ...base, enabled: false, unavailableReason: practiceHistoryUnavailableReason(this.practiceHistoryStatus) };
+    }
+    return { ...base, enabled: true, ...(key ? { key } : {}), ...(stored ? { stored: true } : {}) };
+  }
+
+  private buildPracticePayload(roomId: string, room: Room): PracticeTracePayload {
+    const session = this.practice.get(roomId);
+    const seats = this.practiceSeats(room);
+    const humanSeat = session ? Object.keys(room.players).indexOf(session.ownerId) + 1 : 0;
     return {
       roomId,
       ownerId: session?.ownerId ?? room.host,
@@ -3903,7 +4116,96 @@ export class GameServer implements LiveSnapshotHost {
         done: session?.exploit?.endCardDone === true,
         wholeGameLeft: Math.max(0, PRACTICE_WHOLE_GAME_MAX - (session?.exploit?.wholeGameCount ?? 0)),
       },
+      ...(humanSeat > 0 ? { humanSeat } : {}),
+      ...(session?.endedAt ? { endedAt: session.endedAt } : {}),
+      history: this.practiceHistoryInfo(roomId, session?.historyToken),
     };
+  }
+
+  /** 「我的練習局」讀回來的一局 → 跟局後回顧一樣的資料（加上派票紀錄）。局後那一題不再問（只剩整局回饋和「這步怪怪的」）。 */
+  private buildStoredPracticePayload(stored: StoredPracticeGame, key: string | undefined): PracticeTracePayload {
+    const rec = stored.record;
+    const exploitOn = this.practiceExploitSink !== null && isPracticeExploitAskEnabled() && rec.exploit !== null;
+    return {
+      roomId: rec.gameId,
+      ownerId: seatKey(rec.humanSeat),
+      winner: rec.winner,
+      ...(rec.endReason ? { endReason: rec.endReason } : {}),
+      seats: rec.seats,
+      entries: rec.entries,
+      canFlag: this.practiceSink !== null,
+      flagUnavailableReason: this.practiceSink ? undefined : practiceReportUnavailableReason(this.practiceSinkStatus),
+      flagsLeft: Math.max(0, PRACTICE_LIMITS.maxFlagsPerRoom - rec.flaggedEntryIds.length),
+      flaggedEntryIds: [...rec.flaggedEntryIds],
+      exploitAsk: {
+        enabled: exploitOn,
+        done: true,
+        wholeGameLeft: Math.max(0, PRACTICE_WHOLE_GAME_MAX - (rec.exploit?.wholeGameCount ?? 0)),
+      },
+      humanSeat: rec.humanSeat,
+      endedAt: rec.endedAt,
+      history: this.practiceHistoryInfo(rec.gameId, key, true),
+      scoresheet: {
+        voteHistory: rec.voteHistory,
+        questHistory: rec.questHistory,
+        ladyOfTheLakeHistory: rec.ladyOfTheLakeHistory,
+        ...(rec.assassinTargetSeat ? { assassinTargetSeat: rec.assassinTargetSeat } : {}),
+      },
+    };
+  }
+
+  /** 「我的練習局」列表：自己帳號的局＋瀏覽器記得讀取碼的局（訪客換了身分、分享的連結）。 */
+  private async handlePracticeHistoryList(socket: Socket, rawPayload: unknown, ack: (res: unknown) => void): Promise<void> {
+    const uid = (socket.data.user as User | undefined)?.uid;
+    const base = { days: PRACTICE_HISTORY_DAYS, maxGames: PRACTICE_HISTORY_MAX_PER_PLAYER };
+    const store = this.practiceHistory;
+    if (!store) {
+      ack({ ok: false, unavailable: true, error: practiceHistoryUnavailableReason(this.practiceHistoryStatus), ...base });
+      return;
+    }
+    if (!uid || !practiceHistoryLimiter.isAllowed(`user:${uid}:practice-history`)) {
+      ack({ ok: false, error: '讀取太頻繁，請稍等一下再試', ...base });
+      return;
+    }
+    const obj = rawPayload && typeof rawPayload === 'object' ? rawPayload as Record<string, unknown> : {};
+    const keys = (Array.isArray(obj.keys) ? obj.keys : [])
+      .slice(0, PRACTICE_HISTORY_MAX_PER_PLAYER * 2)
+      .map((k) => (k && typeof k === 'object' ? k as Record<string, unknown> : {}))
+      .filter((k) => typeof k.gameId === 'string' && isPracticeRoomId(k.gameId) && typeof k.key === 'string' && k.key.length <= 64)
+      .map((k) => ({ gameId: k.gameId as string, key: k.key as string }));
+    try {
+      const games = await store.list(store.ownerKeyOf(uid), keys);
+      ack({ ok: true, games, ...base });
+    } catch (error) {
+      console.warn(`[practice-history] list failed: ${error instanceof Error ? error.name : 'unknown'}`);
+      ack({ ok: false, error: '讀取失敗，請稍後再試', ...base });
+    }
+  }
+
+  /** 「我的練習局」打開一局：房間還在（剛打完）就用記憶體裡的，不然從存下來的紀錄讀。 */
+  private async handlePracticeHistoryGet(socket: Socket, rawPayload: unknown, ack: (res: unknown) => void): Promise<void> {
+    const uid = (socket.data.user as User | undefined)?.uid;
+    const obj = rawPayload && typeof rawPayload === 'object' ? rawPayload as Record<string, unknown> : {};
+    const gameId = typeof obj.gameId === 'string' ? obj.gameId : '';
+    const key = typeof obj.key === 'string' && obj.key.length <= 64 ? obj.key : undefined;
+    if (!uid || !practiceHistoryLimiter.isAllowed(`user:${uid}:practice-history`)) {
+      ack({ ok: false, error: '讀取太頻繁，請稍等一下再試' });
+      return;
+    }
+    const found = await this.loadStoredPracticeGame(gameId, uid, key);
+    if (!found.ok) {
+      ack({ ok: false, error: found.error });
+      return;
+    }
+    // 還在記憶體裡（剛打完、房間還沒清）：回報／回饋的狀態以記憶體為準。
+    const session = this.practice.get(gameId);
+    const payload = this.buildStoredPracticePayload(found.stored, key);
+    if (session) {
+      payload.flaggedEntryIds = [...new Set([...payload.flaggedEntryIds, ...session.flaggedEntryIds])];
+      payload.flagsLeft = Math.max(0, PRACTICE_LIMITS.maxFlagsPerRoom - payload.flaggedEntryIds.length);
+      if (payload.exploitAsk) payload.exploitAsk.wholeGameLeft = Math.max(0, PRACTICE_WHOLE_GAME_MAX - (session.exploit?.wholeGameCount ?? 0));
+    }
+    ack({ ok: true, payload });
   }
 
   /**
@@ -3920,12 +4222,23 @@ export class GameServer implements LiveSnapshotHost {
     rawPayload: unknown,
     ack?: (res: PracticeExploitAskResult) => void,
   ): Promise<void> {
-    const reply = (res: PracticeExploitAskResult): void => { if (ack) ack(res); };
+    let roomId = '';
+    let changed = false;
+    const reply = (res: PracticeExploitAskResult): void => {
+      if (ack) ack(res);
+      // 回答、略過、追問改了狀態 → 寫回「我的練習局」。
+      if (res.ok && changed) this.schedulePracticeHistorySync(roomId);
+    };
     try {
       const obj = rawPayload && typeof rawPayload === 'object' ? rawPayload as Record<string, unknown> : {};
-      const roomId = typeof obj.roomId === 'string' ? obj.roomId : '';
+      roomId = typeof obj.roomId === 'string' ? obj.roomId : '';
       const uid = (socket.data.user as User | undefined)?.uid;
       const session = this.practice.get(roomId);
+      // 房間已經清掉（「我的練習局」裡打開的舊局）→ 從存下來的紀錄回饋。
+      if (!session && this.practiceHistory) {
+        await this.handleStoredPracticeExploitAsk(uid, obj, reply);
+        return;
+      }
       if (!session || !uid || session.ownerId !== uid) {
         reply({ ok: false, error: '找不到這個練習房（可能已逾時清除）' });
         return;
@@ -3938,6 +4251,7 @@ export class GameServer implements LiveSnapshotHost {
       session.lastActivityAt = Date.now();
       const counter = getPracticeExploitAskCounter();
       const action = obj.action;
+      changed = action === 'skip' || action === 'follow-up' || action === 'answer';
       if (action === 'shown') {
         if (!st.shown) { st.shown = true; counter.noteShown(); }
         reply({ ok: true });
@@ -4022,6 +4336,75 @@ export class GameServer implements LiveSnapshotHost {
     }
   }
 
+  /**
+   * 整局回饋送在已經清掉的局上（「我的練習局」）：只收整局回饋（局後那一題不再問），直接寫一列（不追問），
+   * 寫完把回饋的狀態寫回紀錄。同一套上限：每局最多 5 則。
+   */
+  private async handleStoredPracticeExploitAsk(
+    uid: string | undefined,
+    obj: Record<string, unknown>,
+    reply: (res: PracticeExploitAskResult) => void,
+  ): Promise<void> {
+    const gameId = typeof obj.roomId === 'string' ? obj.roomId : '';
+    const found = await this.loadStoredPracticeGame(gameId, uid, obj.key);
+    if (!found.ok) {
+      reply({ ok: false, error: found.error });
+      return;
+    }
+    const rec = found.stored.record;
+    const st = rec.exploit;
+    const action = obj.action;
+    if (action === 'shown' || action === 'follow-up' || action === 'skip') {
+      reply({ ok: true });
+      return;
+    }
+    if (action !== 'answer') {
+      reply({ ok: false, error: '看不懂這個回答' });
+      return;
+    }
+    if (!st) {
+      reply({ ok: false, error: '這一局沒有可以回饋的紀錄' });
+      return;
+    }
+    if (st.wholeGameCount >= PRACTICE_WHOLE_GAME_MAX) {
+      reply({ ok: false, error: `每局最多 ${PRACTICE_WHOLE_GAME_MAX} 則整局回饋` });
+      return;
+    }
+    const choices = parseExploitChoices(obj.choices);
+    const text = sanitizeExploitText(obj.text);
+    if (choices.length === 0 && !text) {
+      reply({ ok: false, error: '寫一點或選一項再送' });
+      return;
+    }
+    if (!this.practiceExploitSink) {
+      reply({ ok: false, error: '這台伺服器目前存不下回答' });
+      return;
+    }
+    const target = {
+      exploit: { ...st, flags: [...st.flags], pending: null },
+      entries: rec.entries,
+      exploitDecisionsWritten: rec.decisionsWritten,
+    };
+    const ok = await this.writePracticeExploitRow(target, {
+      source: 'whole-game', choices, text, followUpQuestion: '', followUpAnswer: '', status: 'answered',
+    });
+    if (!ok) {
+      reply({ ok: false, error: '儲存失敗，請稍後再試' });
+      return;
+    }
+    getPracticeExploitAskCounter().noteAnswered('whole-game', choices, text !== '');
+    try {
+      await this.practiceHistory?.update(gameId, (r) => {
+        const cur = r.exploit ?? target.exploit;
+        r.exploit = { ...cur, flagsRecorded: cur.flagsRecorded || target.exploit.flagsRecorded, wholeGameCount: cur.wholeGameCount + 1, pending: null };
+        r.decisionsWritten = r.decisionsWritten || target.exploitDecisionsWritten;
+      });
+    } catch (error) {
+      console.warn(`[practice-history] feedback not written back for ${gameId}: ${error instanceof Error ? error.name : 'unknown'}`);
+    }
+    reply({ ok: true });
+  }
+
   /** 等追問的那一則照現況寫掉（追問沒答）。從不丟錯。 */
   private async flushPracticeExploitPending(session: PracticeSession): Promise<void> {
     const pending = session.exploit?.pending;
@@ -4035,7 +4418,7 @@ export class GameServer implements LiveSnapshotHost {
    * 這局還沒有一列帶自動標記時，這一列帶上（之後清房間就不用再寫「沒回答」）。從不丟錯。
    */
   private async writePracticeExploitRow(
-    session: PracticeSession,
+    session: Pick<PracticeSession, 'exploit' | 'entries' | 'exploitDecisionsWritten'>,
     answer: Pick<PracticeExploitRow, 'source' | 'choices' | 'text' | 'followUpQuestion' | 'followUpAnswer' | 'status'>,
   ): Promise<boolean> {
     const st = session.exploit;
@@ -4201,7 +4584,11 @@ export class GameServer implements LiveSnapshotHost {
             source: 'auto', choices: [], text: '', followUpQuestion: '', followUpAnswer: '', status: 'no-answer',
           });
         }
+        // 「我的練習局」：房間清掉前，回報／回饋的最後狀態寫回紀錄。
+        await this.syncPracticeHistory(session);
       })();
+    } else if (session) {
+      void this.syncPracticeHistory(session);
     }
     const engine = this.gameEngines.get(roomId);
     if (engine) engine.cleanup();
