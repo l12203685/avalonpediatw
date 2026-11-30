@@ -562,6 +562,12 @@ export class ResidualPolicy {
     if (obs.myTeam !== 'evil') return 'success';
     // A1：紅方已拿兩局 → 照引擎（兩敗後不拖）。
     if (fails(obs) >= 2) return engineCard;
+    // 藍方已拿兩局 → 照引擎（站長 2026-04-24「紅方或藍方已經聽牌 紅方就不可能躲藏 一定會出任務失敗」；練習局 2026-11-29：
+    // 第 4 局 2:1、隊上兩個相認紅，殘差層讓兩個都出成功，藍方拿到第三局）。
+    if (wins(obs) >= 2) return engineCard;
+    // 隊上還有自己認得的紅 → 照引擎：兩個相認紅誰出失敗是引擎的約定（位階法、第 78 回合），殘差層一個座位一個座位各自重新打分會把約定拆掉
+    // （練習局 2026-11-29 第 3 局 1:1：莫德雷德、莫甘娜兩個都藏，0 張失敗；真人兩個相認紅 0 張 22%，殘差層在那一格是 100%）。
+    if (obs.proposedTeam.some((id) => id !== obs.myPlayerId && obs.knownEvils.includes(id))) return engineCard;
     const w = this.weights.quest;
     if (!w) return engineCard;
     return sigmoid(dot(w, QUEST_FEATURES, questFeatures(obs, engineCard))) >= 0.5 ? 'fail' : 'success';

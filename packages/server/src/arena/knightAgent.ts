@@ -13,6 +13,8 @@ import { HeuristicAgent } from '../ai/HeuristicAgent';
 import type { AgentTuning } from '../ai/AgentTuning';
 import type { AgentAction, PlayerObservation } from '../ai/types';
 import { deriveValidLakeTargets } from '../ai/LakePolicy';
+import { anyGate, certaintyFor, gateOptionsFrom, goodVoteGate, teamGateBreach } from '../ai/LogicGates';
+import { provenReds } from '../ai/ProvenRed';
 import { ResidualPolicy, type ResidualWeights } from './residual';
 import type { ResidualAction } from './profile';
 
@@ -46,6 +48,42 @@ function safely<T>(fn: () => T, fallback: T): T {
   }
 }
 
+/**
+ * 藍方座位的隊伍硬規則（練習局 2026-11-29：殘差層讓派西第 2 局第 5 次派了兩根拇指都在上面的 1、5、7、0——一定有紅的隊）。
+ * 殘差層換掉的隊／票不能比引擎原本的決定多破一條引擎自己守的硬規則：必敗隊、被支配的隊（`LogicGates.teamGateBreach`）、
+ * 自己證明是紅的人（`ProvenRed`）、梅林看得到的紅；有引擎的隊可以比的時候，也不能比它多一個自己的確定層證明的紅
+ * （第 4 局第 5 次派西照派 1、4、5、8＋自己：兩根拇指都在上面，一定有紅；引擎自己的隊沒有）。紅方座位不檢查（回傳 false）。
+ */
+export function blueTeamBreach(tuning: Readonly<AgentTuning>, obs: PlayerObservation, team: readonly string[], engineTeam?: readonly string[]): boolean {
+  if ((obs.seatTeam ?? obs.myTeam) !== 'good') return false;
+  const view = certaintyFor(obs);
+  const gates = gateOptionsFrom(tuning);
+  if (anyGate(gates) && teamGateBreach(obs, view, team, obs.currentRound ?? 1, gates) !== null) return true;
+  if (engineTeam && view.minReds(team, 'L1*') > view.minReds(engineTeam, 'L1*')) return true;
+  if (provenReds(obs).some((id) => team.includes(id))) return true;
+  return obs.myRole === 'merlin' && team.some((id) => obs.knownEvils.includes(id));
+}
+
+/** 殘差層的隊：前幾名裡第一個不破藍方硬規則的（引擎的隊本身一定可以）；都不行 → 引擎的隊。 */
+export function residualBlueTeam(r: ResidualPolicy, tuning: Readonly<AgentTuning>, obs: PlayerObservation, engineTeam: readonly string[]): string[] {
+  const key = (t: readonly string[]): string => [...t].sort().join(',');
+  const engineKey = key(engineTeam);
+  for (const { team } of r.rankTeams(obs, engineTeam, 5)) {
+    if (key(team) === engineKey || !blueTeamBreach(tuning, obs, team, engineTeam)) return team;
+  }
+  return [...engineTeam];
+}
+
+/** 殘差層的票：藍方把引擎的反對改成贊成，而這一隊過不了引擎的投票閘門（R3 起、非強制）或有梅林看得到的紅（R3 起）→ 照引擎。 */
+export function residualBlueVote(r: ResidualPolicy, tuning: Readonly<AgentTuning>, obs: PlayerObservation, engineVote: boolean): boolean {
+  const v = r.vote(obs, engineVote);
+  if (!v || engineVote || (obs.seatTeam ?? obs.myTeam) !== 'good') return v;
+  if (goodVoteGate(obs, gateOptionsFrom(tuning)) !== null) return engineVote;
+  const team = obs.proposedTeam ?? [];
+  if ((obs.currentRound ?? 1) >= 3 && obs.failCount < 4 && obs.myRole === 'merlin' && team.some((id) => obs.knownEvils.includes(id))) return engineVote;
+  return v;
+}
+
 export class KnightAgent extends HeuristicAgent {
   readonly residualPolicy: ResidualPolicy;
   readonly residualOff: ReadonlySet<ResidualAction>;
@@ -63,7 +101,14 @@ export class KnightAgent extends HeuristicAgent {
 
   override act(obs: PlayerObservation): AgentAction {
     const a = super.act(obs);
-    return safely(() => applyResidualAction(this.residualPolicy, obs, a, this.residualOff), a);
+    return safely(() => {
+      // 藍方座位的派隊與投票守引擎的硬規則（`blueTeamBreach`）；其他照 `applyResidualAction`。
+      if ((obs.seatTeam ?? obs.myTeam) === 'good') {
+        if (a.type === 'team_select' && !this.residualOff.has('team')) return { type: 'team_select', teamIds: residualBlueTeam(this.residualPolicy, this.tuning, obs, a.teamIds) };
+        if (a.type === 'team_vote' && !this.residualOff.has('vote')) return { type: 'team_vote', vote: residualBlueVote(this.residualPolicy, this.tuning, obs, a.vote) };
+      }
+      return applyResidualAction(this.residualPolicy, obs, a, this.residualOff);
+    }, a);
   }
 
   override pickLakeTarget(obs: PlayerObservation, validTargets?: readonly string[]): string {

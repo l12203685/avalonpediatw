@@ -18,6 +18,7 @@ import type { AgentTuning } from './AgentTuning';
 import { teamReuseGuard } from './TeamReuse';
 import { goodVouchTeamConstraint } from './GoodLakeFollowUp';
 import { provenRedBar, provenRedStats, refillWithoutProven } from './ProvenRed';
+import { reuseHidesRed1129 } from './PracticeFix1129';
 
 export function goodReuseExactTeam(
   tuning: Readonly<AgentTuning>,
@@ -48,6 +49,9 @@ export function goodReuseExactTeam(
   else if (on && mode >= 2 && last.team.length === size) team = [...last.team];
   if (!team) return action;
   if (merlin && team.some((id) => obs.knownEvils.includes(id))) return action;
+  // `practiceFix1129` bit 1 (PracticeFix1129.ts; practice game 2026-11-29): the leader's own certainty proves the successful team held a red
+  // (Percival: both thumbs on it) — a hidden success, not a clean team → keep the pipeline's team.
+  if (reuseHidesRed1129(tuning, obs, last.team)) return action;
   // `goodProvenRedBar` (owner ruling 2026-11-16): a successful team that held a now-proven red is not re-proposed whole — the rest stays,
   // the open seats take the cleanest seats of the leader's own posterior.
   const proven = provenRedBar(tuning, obs);
