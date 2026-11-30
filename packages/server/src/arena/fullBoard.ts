@@ -99,7 +99,6 @@ export function buildFullLeaderboard(args: {
       author: b.source === 'community' || b.source === 'extra' ? b.profile?.author ?? null : null,
       source: b.source,
       title: b.title ?? null,
-      tag: b.profile?.tag ?? null,
       style: b.profile?.style ?? REFERENCE_STYLE,
       knobs: b.profile ? profileKnobSummary(b.profile) : [],
       rating: ratings
