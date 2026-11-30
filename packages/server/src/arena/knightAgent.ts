@@ -17,6 +17,7 @@
 import { HeuristicAgent } from '../ai/HeuristicAgent';
 import { buildPublicCertainty } from '../ai/belief/Certainty';
 import { enforceObserverRules, exposedRed, observerLakeBreach } from '../ai/ObserverRules';
+import { saveTimeKeepsApprove91 } from '../ai/Realism91';
 import type { AgentTuning } from '../ai/AgentTuning';
 import type { AgentAction, PlayerObservation } from '../ai/types';
 import { deriveValidLakeTargets } from '../ai/LakePolicy';
@@ -117,6 +118,8 @@ export function blueVoteBlocked(tuning: Readonly<AgentTuning>, obs: PlayerObserv
 /** 殘差層的票：藍方把引擎的反對改成贊成，而 `blueVoteBlocked` → 照引擎。 */
 export function residualBlueVote(r: KnightPolicy, tuning: Readonly<AgentTuning>, obs: PlayerObservation, engineVote: boolean): boolean {
   const v = r.vote(obs, engineVote);
+  // 第 91 回合 `saveTime91` 位元 1（Realism91.ts）：引擎贊成一支自己證明不可能失敗的隊 → 殘差層不改成反對（省時間；開關關著時不看）。
+  if (!v && engineVote && saveTimeKeepsApprove91(tuning, obs)) return engineVote;
   if (!v || engineVote) return v;
   return blueVoteBlocked(tuning, obs, engineVote) ? engineVote : v;
 }
@@ -323,6 +326,8 @@ export class KnightAgent extends HeuristicAgent {
           - MOOD.grudge * maxOver(team, v.grudge) + MOOD.trust * maxOver(team, v.trust) + risk;
         const vote = pickBinary(z, T, this.moodRand);
         if (blue && vote && !a.vote && blueApproveBlocked(this.tuning, obs)) return a;
+        // 第 91 回合 `saveTime91`：一定過的隊，心情也不把贊成改成反對。
+        if (blue && !vote && a.vote && saveTimeKeepsApprove91(this.tuning, obs)) return a;
         return { type: 'team_vote', vote };
       }
       case 'quest_vote': {

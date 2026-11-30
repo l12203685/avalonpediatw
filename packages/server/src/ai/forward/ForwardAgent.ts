@@ -61,6 +61,7 @@ import { redCleanLookTeam, redDivisionReject } from '../RedRound4';
 import { goodCleanLeadTeam } from '../GoodRound5';
 import { goodReuseExactTeam } from '../GoodReuseExact';
 import { enforceObserverRules } from '../ObserverRules';
+import { nearTieTeam91, saveTimeRedLead91, saveTimeVote91 } from '../Realism91';
 import { loyalR2ReuseTeam, merlinR2PublicTeam } from '../BlueRound30';
 import { bayesVoteCriteria, r1SpreadTeam } from '../BlueRound33';
 import { loyalFlowPickTeam } from '../BlueRound34';
@@ -865,6 +866,12 @@ export class ForwardAgent implements AvalonAgent {
     {
       const d0 = this.decideMain(obs);
       if (d0.action.type !== 'team_select') return d0;
+      // Round 91 `saveTime91` bit 2 (Realism91.ts; site owner 11/30「他們目前還沒有 省時間 的概念」): a red leader with a publicly certainly-passing
+      // team holding itself (R4 after an A1-clean R3: that team + itself) sends it — humans 93%, the bot 22% (off: unchanged).
+      {
+        const red91 = saveTimeRedLead91(this.baseline.tuning, obs, d0.action);
+        if (red91 !== d0.action) return { ...d0, action: red91, reasoningTrace: { ...d0.reasoningTrace, summary: `${d0.reasoningTrace.summary} → a team that cannot fail (save time; round 91)` } };
+      }
       // Round 43 `loyalFresh43` (BlueRound43.ts; wiki B27 / B19 / B7): an R1–R2 talk proposal of a loyal / Percival carries at least one player
       // no earlier proposal has held (and the leader's own posterior does not read as red) — the blue proposals stop moving together, Merlin is covered.
       const fresh43 = loyalFresh43Team(this.baseline.tuning, obs, d0.action, (team) => this.repairGateOk39(obs, team));
@@ -907,6 +914,14 @@ export class ForwardAgent implements AvalonAgent {
         if (laTeam !== d.action) {
           return { ...d, action: laTeam, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → depth-limited lookahead team (round 91)` } };
         }
+      }
+      // Round 91 `ironBite91` / `branch91` (Realism91.ts; site owner 11/30「可以鐵咬 但要考慮鐵咬派錯 跟 不鐵咬派錯 哪個可能性高」「輪到下家後 當下的最佳策略
+      // 應該是會選擇嘗試另一邊」): among the teams nearly as clean as the pipeline's, a loyal / Percival leader tests a seat everyone keeps leaving out,
+      // or the side of the table this round's proposals have not tried (fixed hash tie-break; off: unchanged).
+      if (d.action.type === 'team_select') {
+        const nt = nearTieTeam91(this.baseline.tuning, obs, d.action, (team) => this.repairGateOk39(obs, team)
+          && !lakeBar.some((id) => team.includes(id)) && (!plan39 || percivalThumbPlanAllows(plan39, obs, team)));
+        if (nt !== d.action) return { ...d, action: nt, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a nearly-as-clean team that tests the other side (round 91)` } };
       }
       if (proven.length > 0) provenRedStats.teams++;
       if (lakeBar.some((id) => d.action.type === 'team_select' && d.action.teamIds.includes(id))) {
@@ -994,6 +1009,17 @@ export class ForwardAgent implements AvalonAgent {
   }
 
   private decideMain(obs: PlayerObservation): ForwardDecision {
+    const d = this.decideMain0(obs);
+    // Round 91 `saveTime91` bits 1 / 4 (Realism91.ts; site owner 11/30「他們目前還沒有 省時間 的概念」): a team that certainly passes (blue: own certainty
+    // layer, A1 included; red: the public one) is approved — a reject only spends proposals (off: unchanged).
+    if (d.action.type === 'team_vote' && !d.action.vote && (this.baseline.tuning.saveTime91 ?? 0) > 0) {
+      const v = saveTimeVote91(this.baseline.tuning, obs, false, () => goodVoteGate(obs, this.gates) === null);
+      if (v) return this.ruleDecision(obs, { type: 'team_vote', vote: true }, 'this team cannot fail: approve (save time; round 91)');
+    }
+    return d;
+  }
+
+  private decideMain0(obs: PlayerObservation): ForwardDecision {
     const d0 = this.decideBase(obs);
     // Round 37 `loyalSetPick` (BlueRound37.ts; Edward 2026-11-10): a loyal / Percival leader picks among the reasonable teams of his own
     // view (near the cleanest, tighter the likelier the proposal goes on mission), not the single best one. Gates and own vote rules bind.

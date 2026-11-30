@@ -3,6 +3,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_AGENT_TUNING } from './AgentTuning';
+import { HeuristicAgent } from './HeuristicAgent';
+import { ForwardAgent } from './forward/ForwardAgent';
 import { buildScenario, observationOf, type ScenarioAsk, type ScenarioFixture } from './scenarios/scenarioSuite';
 import { buildPublicCertainty } from './belief/Certainty';
 import {
@@ -63,6 +65,16 @@ describe('表壞認定規則 — votes', () => {
       expect(observerVoteBreach(obs, obs.myPlayerId, obs.proposedTeam)).toBe('OBS-V');
       expect(observerFixVote(obs, true)).toBe(false);
     }
+  });
+
+  it('the full engine with the baseline (saveTime91 = 1 since round 91) still black-balls 589 + x, on-team blue included', () => {
+    expect(DEFAULT_AGENT_TUNING.saveTime91).toBe(1);
+    const built = buildScenario({ id: 't', cls: 'x', title: 't', source: 's', roles: '659078', record: R1, ask: { kind: 'vote', seat: '1', team: '1589' }, expect: [] } as ScenarioFixture);
+    const obs = observationOf(built);
+    const base = new HeuristicAgent(seatId(1), undefined, undefined, { ...DEFAULT_AGENT_TUNING });
+    base.onGameStart(buildReplayObservation(built.game, 1, { kind: 'team_select', proposal: 0 }));
+    const a = withSeededRandom('sb-save', () => new ForwardAgent(seatId(1), base).decide(obs).action);
+    expect(a).toEqual({ type: 'team_vote', vote: false });
   });
 
   it('an exposed red may approve a must-fail team', () => {
