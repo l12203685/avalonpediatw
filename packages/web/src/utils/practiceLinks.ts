@@ -51,7 +51,7 @@ export function practiceLinkKey(gameId: string): string | undefined {
   return readPracticeLinks().find((l) => l.gameId === gameId)?.key;
 }
 
-/** `#my-practice=PRACTICE-…​.<讀取碼>`（沒有碼：只開列表）。 */
+/** `#my-practice=PRACTICE-….<讀取碼>`（沒有碼：只開列表）。 */
 export function practiceHistoryHash(gameId?: string, key?: string): string {
   return gameId && key ? `#my-practice=${gameId}.${key}` : '#my-practice';
 }

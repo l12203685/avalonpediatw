@@ -5,7 +5,7 @@
  * 列表：自己打過的練習局（伺服器存的；訪客＝同一個瀏覽器的身分，加上瀏覽器記得讀取碼的局）。
  * 打開一局：派票紀錄（每一次派隊、投票、任務、湖中；角色結束後公開）＋機器人每一步的理由，「這步怪怪的」和整局回饋照樣能按。
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, ChevronRight, ClipboardList, Loader2, RefreshCw } from 'lucide-react';
 import type { Player, Room } from '@avalon/shared';
@@ -104,17 +104,21 @@ function HistoryList({ isGuest }: { isGuest: boolean }): JSX.Element {
   const openHistory = usePracticeStore((s) => s.openHistory);
   const [data, setData] = useState<PracticeHistoryList | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [reloads, setReloads] = useState(0);
 
-  const load = useCallback((): void => {
-    setLoading(true);
-    setError(null);
+  useEffect(() => {
+    let alive = true;
     fetchPracticeHistory()
-      .then((d) => setData(d))
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
-      .finally(() => setLoading(false));
-  }, []);
-  useEffect(() => { load(); }, [load]);
+      .then((d) => { if (alive) { setData(d); setError(null); } })
+      .catch((err: unknown) => { if (alive) setError(err instanceof Error ? err.message : String(err)); })
+      .finally(() => { if (alive) setLoading(false); });
+    return (): void => { alive = false; };
+  }, [reloads]);
+  const load = (): void => {
+    setLoading(true);
+    setReloads((n) => n + 1);
+  };
 
   return (
     <div className="space-y-3" data-testid="practice-history">
@@ -201,14 +205,19 @@ function HistoryGame({ id, linkKey }: { id: string; linkKey?: string }): JSX.Ele
   const seedHistory = usePracticeStore((s) => s.seedHistory);
   const [trace, setTrace] = useState<PracticeTracePayload | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [reloads, setReloads] = useState(0);
 
-  const load = useCallback((): void => {
-    setError(null);
+  useEffect(() => {
+    let alive = true;
     fetchPracticeHistoryGame(id, linkKey)
-      .then((payload) => { seedHistory(payload); setTrace(payload); })
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
-  }, [id, linkKey, seedHistory]);
-  useEffect(() => { load(); }, [load]);
+      .then((payload) => { if (alive) { seedHistory(payload); setTrace(payload); setError(null); } })
+      .catch((err: unknown) => { if (alive) setError(err instanceof Error ? err.message : String(err)); });
+    return (): void => { alive = false; };
+  }, [id, linkKey, seedHistory, reloads]);
+  const load = (): void => {
+    setError(null);
+    setReloads((n) => n + 1);
+  };
 
   const sheet = useMemo(() => (trace ? scoresheetRoom(trace) : null), [trace]);
   const back = (
