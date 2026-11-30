@@ -2,6 +2,7 @@
  * 全配置大賽（fullCoverage.ts）的排行榜：格式和舊的 `Leaderboard`（report.ts）相容，多了成對效果、今天的抽查、
  * 涵蓋率與「全騎士桌」。純函式。
  */
+import { describeChatMood } from '@avalon/shared';
 import { profileKnobSummary } from './profile';
 import { knobCatalog, LEADERBOARD_SCHEMA, type Leaderboard, type LeaderboardBot } from './report';
 import { REFERENCE_ID, REFERENCE_NAME, type RegisteredBot } from './registry';
@@ -114,6 +115,7 @@ export function buildFullLeaderboard(args: {
         : { seats: st?.good[0] ?? 0, winRate: st?.good[0] ? Math.round((st.good[1] / st.good[0]) * 1000) / 1000 : 0 },
       assassin: { tries: st?.assassin[0] ?? 0, hits: st?.assassin[1] ?? 0 },
       samples: b.profile?.samples ?? null,
+      ...(describeChatMood(b.profile?.chatMood) ? { chatMood: describeChatMood(b.profile?.chatMood) } : {}),
     };
     if (st && !isRef) {
       row.paired = {

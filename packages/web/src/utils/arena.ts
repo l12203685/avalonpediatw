@@ -38,6 +38,8 @@ export interface ArenaBot {
   paired?: ArenaPaired;
   /** 全配置大賽：今天抽查幾局、全騎士桌坐了幾次。 */
   today?: { typeA: number; typeB: number };
+  /** 附加功能「發言狀態影響行為」開著時的一行說明（沒開、舊的排行榜沒有）。 */
+  chatMood?: string | null;
 }
 
 /** 勝率差（百分點）與 95% 區間；n = 局數。 */

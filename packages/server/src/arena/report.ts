@@ -11,6 +11,7 @@ import type { Outcome, TableResult } from './table';
 import type { RunKind, Trend } from './daily';
 import type { KnightSamples } from './samples';
 import type { AllKnightsBoard, BotPaired, BotToday, CoverageInfo } from './fullBoard';
+import { describeChatMood } from '@avalon/shared';
 
 // ── 座位安排 ─────────────────────────────────────────────
 
@@ -156,6 +157,8 @@ export interface LeaderboardBot {
   paired?: BotPaired;
   /** 全配置大賽才有：今天的抽查（格數、各座位／角色抽到幾格、全騎士桌坐了幾次）。 */
   today?: BotToday;
+  /** 附加功能「發言狀態影響行為」開著時的一行白話說明（擂台沒有聊天，不影響這裡的分數）；沒開為 null。 */
+  chatMood?: string | null;
 }
 
 export interface Leaderboard {
@@ -269,6 +272,7 @@ export function buildLeaderboard(args: {
       blue: { seats: bs, winRate: bs ? Math.round((bw / bs) * 1000) / 1000 : 0 },
       assassin: { tries, hits },
       samples: b.profile?.samples ?? null,
+      ...(describeChatMood(b.profile?.chatMood) ? { chatMood: describeChatMood(b.profile?.chatMood) } : {}),
     };
   });
   rows.sort((a, b) => b.rating.overall.rating - a.rating.overall.rating || a.id.localeCompare(b.id));
