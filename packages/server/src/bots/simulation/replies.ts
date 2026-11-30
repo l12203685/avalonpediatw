@@ -460,6 +460,56 @@ export function killTeammateText(target: number, self: boolean): string {
   return self ? '你就是刺客，換一個座位。' : `${seatLabel(target)} 是你的隊友，換一個座位。`;
 }
 
+// ─── 湖中題（站長 2026-11-27） ───────────────────────────────────────────
+
+/** 湖中題的指令列。 */
+export function lakeFooter(shared?: boolean, resultsPrivate?: boolean): string {
+  return [`/湖 座位 為什麼 作答${sharedAnswerNote(shared, resultsPrivate)}`, HELP_HINT, '/公布 (結束這題)'].join('\n');
+}
+
+/** 湖中題的開題：你拿湖，看得到湖之前的公開紀錄，要湖誰。 */
+export function formatLakeStart(input: Omit<StartInput, 'decision'> & { fails: string; targets: number[] }): string {
+  const { game, seat, sight, shown, platform } = input;
+  const parts: ReplyPart[] = [];
+  if (input.replacedId) parts.push({ text: `（上一題 ${input.replacedId} 已結束，換這一題）` });
+  parts.push({ text: `【模擬瓦 ${input.exerciseId}】${identityLine(seat, game.seatRoles[seat - 1], sight)}` });
+  parts.push({ text: codeBlock(compactEventLines(shown, seat, game), platform) });
+  parts.push({ text: `湖中女神在你手上（${input.fails}），要湖誰？可以湖：${input.targets.map(seatLabel).join(' ')}` });
+  parts.push({ text: `\n${lakeFooter(input.shared, input.resultsPrivate)}` });
+  return assembleReply(parts);
+}
+
+/** /湖 的回覆（1 對 1、只有本人看得到的頻道）：記下答案，結果在 /公布。 */
+export function formatLakeAnswer(exerciseId: string, target: number, hasWhy: boolean, coAnswer?: boolean, privateNote?: boolean): string {
+  const ask = hasWhy ? '' : '（同一行加一句為什麼更好，例：/湖 3 他第一局…）';
+  return withCoAnswerMark(`【${exerciseId}】你湖 ${seatLabel(target)}${ask}（可以再湖一次改答案）${privateNote ? `\n${PRIVATE_REPLY_NOTE}` : ''}\n/公布 看結果｜/結束`, coAnswer);
+}
+
+export function lakeOnlyText(exerciseId: string): string {
+  return `${exerciseId} 是湖中題：用 /湖 座位 為什麼 作答，/公布 看結果`;
+}
+
+export function notLakeText(exerciseId: string): string {
+  return `${exerciseId} 不是湖中題（湖中題：/模擬 湖）`;
+}
+
+export function lakeTargetText(target: number, self: boolean, valid: readonly number[]): string {
+  return `${self ? '不能湖自己' : `${seatLabel(target)} 拿過湖，不能再湖`}。可以湖：${valid.map(seatLabel).join(' ')}`;
+}
+
+export function noLakeText(): string {
+  return '題庫裡暫時沒有這種湖中題，換一種試試：/模擬 湖、/模擬 湖0、/模擬 湖1、/模擬 湖2';
+}
+
+/**
+ * 每日思考題（站長 2026-11-27「出題時一天可以多出幾題 … 早（0700）中（1100）午（1500）晚（1900）」）：開題文字前面加一行標題、
+ * 後面加一行請大家寫為什麼。
+ */
+export function quizStartText(label: string, startText: string, platform: SimPlatform): string {
+  const where = platform === 'discord' ? '頻道' : '群組';
+  return `🧠 每日思考題（${label}）\n${startText}\n作答時同一行寫一句「為什麼」（例：/派 135 因為…），${where}裡每個人都可以答，有人 /公布 就對答案`;
+}
+
 // ─── /派 之後 ─────────────────────────────────────────────────────────────
 
 export interface ProposeInput {
@@ -1022,6 +1072,10 @@ export interface RevealInput {
   everyone?: EveryoneAnswer[];
   /** 百科AI 在這題那一刻會派（刺）的前幾種（aiRead.aiPicks，站長 2026-11-26）；沒給就不印那一行。 */
   aiPicks?: AiPicks | null;
+  /** 每日思考題：另外幾位 AI騎士 的前幾名（站長 2026-11-27）。 */
+  moreAiPicks?: AiPicks[];
+  /** 湖中題：真人湖誰、宣告什麼、那一家其實是好是壞；1 對 1 時你湖誰。 */
+  lake?: { holderSeat: number; realTarget: number; realRed: boolean; claim: 'good' | 'evil' | null; mine: { target: number; red: boolean; coAnswer: boolean } | null };
   platform: SimPlatform;
   coAnswer?: boolean;
 }
@@ -1030,6 +1084,8 @@ export interface RevealInput {
 export interface EveryoneAnswer {
   teams?: { team: number[]; goods: number; reds: number; sameAsReal: boolean }[];
   kill?: { target: number; hit: boolean };
+  /** 湖中題：湖誰、那一家是不是紅、跟真人一樣嗎。 */
+  lake?: { target: number; red: boolean; sameAsReal: boolean };
 }
 
 /** /公布 的「作答」那幾行：`第1位：469 2好1壞｜468 3好0壞＝真人`、`第2位：刺 2家 ✗`。沒有人作答 → 一行說明。 */
@@ -1038,7 +1094,9 @@ export function everyoneLines(list: readonly EveryoneAnswer[]): string[] {
   return [
     `作答（${list.length} 位）：`,
     ...list.map((a, i) => {
-      const body = a.kill
+      const body = a.lake
+        ? `湖 ${seatLabel(a.lake.target)}（${a.lake.red ? '紅' : '好人'}）${a.lake.sameAsReal ? '＝真人' : ''}`
+        : a.kill
         ? `刺 ${seatLabel(a.kill.target)} ${a.kill.hit ? '✓ 刺中梅林' : '✗'}`
         : (a.teams ?? []).map((t) => `${teamDigits(t.team)} ${t.goods}好${t.reds}壞${t.sameAsReal ? '＝真人' : ''}`).join('｜');
       return `第${i + 1}位：${body}`;
@@ -1055,8 +1113,8 @@ export function aiPicksLine(ai: AiPicks | null | undefined): string {
   if (!ai || ai.picks.length === 0) return '';
   // 站長 2026-11-27：/公布 ED、/公布 藿藿 看那一位騎士；沒指定 = 預設的 AI騎士_百科（照舊寫「AI騎士」）。
   const who = ai.knight ?? 'AI騎士';
-  const label = ai.kind === 'assassinate' ? `${who} 會刺` : `${who} 會派`;
-  const name = (seats: readonly number[]): string => (ai.kind === 'assassinate' ? seatLabel(seats[0]) : teamDigits(seats));
+  const label = ai.kind === 'assassinate' ? `${who} 會刺` : ai.kind === 'lake' ? `${who} 會湖` : `${who} 會派`;
+  const name = (seats: readonly number[]): string => (ai.kind === 'team' ? teamDigits(seats) : seatLabel(seats[0]));
   const others = Math.round(ai.others * 100);
   if (ai.picks.length === 1 && others < 5) return `${label}：${name(ai.picks[0].seats)}`;
   const cells = ai.picks.map((c, i) => `${name(c.seats)}（${i === 0 ? '約 ' : ''}${Math.round(c.p * 100)}%）`);
@@ -1132,8 +1190,17 @@ export function formatReveal(input: RevealInput): string {
     const who = input.coAnswer || input.kill.coAnswer ? '這題' : '你';
     parts.push({ text: t === null ? `${who}沒有刺` : `${who}刺 ${seatLabel(t)}${input.kill.coAnswer ? CO_ANSWER_TAG : ''}：${t === merlin ? '刺中梅林 ✓' : '沒刺中 ✗'}` });
   }
+  if (input.lake) {
+    const l = input.lake;
+    const said = l.claim === 'evil' ? '說是紅' : l.claim === 'good' ? '說是好人' : '沒有宣告';
+    parts.push({ text: `真人：${seatLabel(l.holderSeat)} 湖 ${seatLabel(l.realTarget)}，${said}（其實是${l.realRed ? '紅' : '好人'}）` });
+    if (!input.everyone && l.mine) {
+      parts.push({ text: `${l.mine.coAnswer ? '這題' : '你'}湖 ${seatLabel(l.mine.target)}（${l.mine.red ? '紅' : '好人'}）${l.mine.target === l.realTarget ? '＝真人' : ''}` });
+    }
+  }
   // 站長 2026-11-26：現行百科AI 在這題那一刻會派的組合（前三種；只有一種就一種）。
   parts.push({ text: aiPicksLine(input.aiPicks) });
+  for (const more of input.moreAiPicks ?? []) parts.push({ text: aiPicksLine(more) });
   parts.push({ text: `原始結果: ${originalResult(g)}` });
   if (input.recordUrl) {
     parts.push({ text: `完整牌譜: ${input.recordUrl}` });
@@ -1168,7 +1235,7 @@ export function restartLostText(restartedAt: number): string {
 }
 export const BANK_NOT_READY_TEXT = '模擬瓦題庫還沒準備好，請稍後再試。';
 export const RATE_LIMITED_TEXT = '模擬指令太頻繁了，10 分鐘後再試。';
-export const START_USAGE = '用法：/模擬｜/模擬 角色 座位（例：/模擬 派西 2、/模擬 梅林、/模擬 7、/模擬 紅）｜/模擬 1-5～4-5、/模擬 4局、/模擬 5局（可以加角色）｜/模擬 刺殺｜/模擬 今天｜/模擬 題號（例：/模擬 K7Q2M 3-5、/模擬 K7Q2M 4家、/模擬 K7Q2M）｜/help 模擬';
+export const START_USAGE = '用法：/模擬｜/模擬 角色 座位（例：/模擬 派西 2、/模擬 梅林、/模擬 7、/模擬 紅）｜/模擬 1-5～4-5、/模擬 4局、/模擬 5局（可以加角色）｜/模擬 刺殺｜/模擬 今天｜/模擬 湖（湖0／湖1／湖2）｜/模擬 題號（例：/模擬 K7Q2M 3-5、/模擬 K7Q2M 4家、/模擬 K7Q2M）｜/help 模擬';
 export const PROPOSE_USAGE = '用法：/派 加座位，例如 /派 469 = 派 4、6、9家（0 家寫 0；4 6 9、4,6,9 也可以）';
 export const ASSASSINATE_USAGE = '用法：/刺 座位，例如 /刺 3（0 家寫 0）';
 export const INTERVAL_USAGE = '用法：/區間 789=2 460=1 = 7 8 9 裡有 2 紅、4 6 0 裡有 1 紅（也可以 7 8 9 *2、12=1-2、1 5 9 *1+、3 紅、5=好；各組可以重疊）';
@@ -1199,6 +1266,9 @@ const HELP_GLOSSARY = [
  * LINE 的 /模擬 說明（/模擬 幫助、/模擬 指令、/模擬 ?）和只回模擬的 LINE 練習群（SIM_LINE_GROUP_IDS）裡的 /指令：
  * 全部指令，每個一行白話。
  */
+/** 湖中題（站長 2026-11-27）。 */
+const HELP_LAKE_WORDS = '湖中題：拿湖時要湖誰（湖0／1／2 = 前面幾次任務失敗）';
+
 export const SIM_HELP_TEXT = [
   HELP_TITLE,
   `/模擬\u3000${HELP_RANDOM_WORDS}`,
@@ -1206,6 +1276,7 @@ export const SIM_HELP_TEXT = [
   `/模擬 1-5～4-5、/模擬 4局、/模擬 5局\u3000${HELP_MID_WORDS}`,
   `/模擬 刺殺\u3000${HELP_KILL_WORDS}（/刺 3）`,
   `/模擬 今天\u3000${HELP_TODAY_WORDS}`,
+  `/模擬 湖、/模擬 湖0～湖2\u3000${HELP_LAKE_WORDS}（/湖 3 為什麼）`,
   '/模擬 題 題號\u3000指定題目（大家做同一題，「題」可省）：K7Q2M 3-5、K7Q2M 4家、K7Q2M 刺殺、K7Q2M（這局最值得想的）',
   `/派 469\u3000${HELP_PROPOSE_WORDS}；回幾好幾壞（群組只回收到）`,
   `/分析\u3000${HELP_ANALYSIS_WORDS}`,
@@ -1225,6 +1296,7 @@ export const SIM_HELP_TEXT_DISCORD = [
   `/${COMMANDS.SIM}\u3000${HELP_RANDOM_WORDS}`,
   `/${COMMANDS.SIM} ${SIM_OPTIONS.ROLE}:派西維爾 ${SIM_OPTIONS.SEAT}:2\u3000指定角色或座位（可以只選一個；${SIM_OPTIONS.ROLE}選 紅／藍 = 隨機紅方／藍方角色）`,
   `/${COMMANDS.SIM} ${SIM_OPTIONS.STAGE}:3-5\u3000${HELP_MID_WORDS}；局面:刺殺 = ${HELP_KILL_WORDS}（/${COMMANDS.SIM_ASSASSINATE} ${SIM_OPTIONS.SEAT}:3）；局面:今天 = ${HELP_TODAY_WORDS}`,
+  `/${COMMANDS.SIM} ${SIM_OPTIONS.STAGE}:湖\u3000${HELP_LAKE_WORDS}（/${COMMANDS.SIM_LAKE} ${SIM_OPTIONS.SEAT}:3 ${SIM_OPTIONS.WHY}:…）`,
   `/${COMMANDS.SIM} ${SIM_OPTIONS.ID}:K7Q2M 3-5\u3000指定題目（大家做同一題）：K7Q2M 3-5、K7Q2M 4家、K7Q2M 刺殺、K7Q2M（這局最值得想的）`,
   `/${COMMANDS.SIM_PROPOSE} ${SIM_OPTIONS.TEAM}:469\u3000${HELP_PROPOSE_WORDS}；回幾好幾壞`,
   `/${COMMANDS.SIM_ANALYSIS}\u3000${HELP_ANALYSIS_WORDS}`,
@@ -1246,8 +1318,11 @@ export function simHelpText(platform: SimPlatform): string {
 /** /公布 後面接了不認得的騎士（站長 2026-11-27）。固定文字，不回顯打的字。 */
 export const REVEAL_USAGE = '用法：/公布（附 AI騎士_百科 會派的組合）；/公布 ED、/公布 藿藿 = 看那一位 AI騎士 會派什麼（名字照網站 AI騎士團 的名冊）';
 
-export function usageText(command: 'start' | 'propose' | 'interval' | 'assassinate' | 'reveal', problem?: string): string {
-  const usage = command === 'start' ? START_USAGE : command === 'propose' ? PROPOSE_USAGE : command === 'assassinate' ? ASSASSINATE_USAGE : command === 'reveal' ? REVEAL_USAGE : INTERVAL_USAGE;
+export const LAKE_USAGE = '用法：/湖 座位 為什麼，例如 /湖 3 他第一局…（0 家寫 0；為什麼寫在同一行）';
+
+export function usageText(command: 'start' | 'propose' | 'interval' | 'assassinate' | 'reveal' | 'lake', problem?: string): string {
+  const usage = command === 'start' ? START_USAGE : command === 'propose' ? PROPOSE_USAGE : command === 'assassinate' ? ASSASSINATE_USAGE
+    : command === 'reveal' ? REVEAL_USAGE : command === 'lake' ? LAKE_USAGE : INTERVAL_USAGE;
   return problem ? `${problem}\n${usage}` : usage;
 }
 

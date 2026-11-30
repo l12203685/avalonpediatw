@@ -8,6 +8,7 @@ import {
   ChatInputCommandInteraction,
   ActivityType,
   Message,
+  TextChannel,
 } from 'discord.js';
 import { DISCORD_CONFIG, COMMANDS, PLAY_PLATFORM_COMMANDS, STATS_OPTIONS, FEEDBACK_OPTIONS, SIM_OPTIONS, SIM_ROLE_CHOICES, SIM_STAGE_CHOICES, SEAT_FILLER_OPTIONS, REPORT_OPTIONS, CLAIM_OPTIONS, CORRECTION_OPTIONS, DAILY_QUESTION_OPTIONS, DAILY_QUESTION_DAY_CHOICES } from './config';
 import {
@@ -30,6 +31,9 @@ import { handleDiscordMirrorMessage } from './mirrorInbound';
 import { handleConceptDailyDiscord } from '../conceptDaily/discord';
 import { relayInteractionReply } from './replyRelay';
 import { answerSimFeedbackMessage, handleSimCommand } from '../simulation/discordCommand';
+import { SIM_CONFIG } from '../simulation/config';
+import { getDailyQuiz } from '../simulation/index';
+import { describeError } from '../media/bytes';
 import { HELP_TOPICS } from '../help';
 import { handleSeatFillerCommand } from '../seatFiller/discordCommand';
 import { SEAT_FILLER_BOTS } from '../../services/signagePlayerDispatch';
@@ -174,6 +178,9 @@ export function buildSlashCommands(): Array<Pick<SlashCommandBuilder, 'toJSON'>>
       .setDescription('模擬瓦作答：你的派票，例如 469（0 家寫 0）/ Your team')
       .addStringOption((o) =>
         o.setName(SIM_OPTIONS.TEAM).setDescription('座位，例如 469、4 6 9 / Seats').setRequired(true).setMaxLength(30)
+      )
+      .addStringOption((o) =>
+        o.setName(SIM_OPTIONS.WHY).setDescription('選填：一句為什麼（只存私人紀錄）/ Optional: why').setRequired(false).setMaxLength(200)
       ),
 
     new SlashCommandBuilder()
@@ -185,6 +192,16 @@ export function buildSlashCommands(): Array<Pick<SlashCommandBuilder, 'toJSON'>>
       .setDescription('模擬瓦刺殺題：刺一個座位 / Assassinate (刺殺題)')
       .addIntegerOption((o) =>
         o.setName(SIM_OPTIONS.SEAT).setDescription('座位 1～9、0 家（0 家寫 0）/ Seat').setRequired(true).setMinValue(0).setMaxValue(10)
+      ),
+
+    new SlashCommandBuilder()
+      .setName(COMMANDS.SIM_LAKE)
+      .setDescription('模擬瓦湖中題：湖一個座位 / Lady of the Lake (湖中題)')
+      .addIntegerOption((o) =>
+        o.setName(SIM_OPTIONS.SEAT).setDescription('座位 1～9、0 家（0 家寫 0）/ Seat').setRequired(true).setMinValue(0).setMaxValue(10)
+      )
+      .addStringOption((o) =>
+        o.setName(SIM_OPTIONS.WHY).setDescription('選填：一句為什麼（只存私人紀錄）/ Optional: why').setRequired(false).setMaxLength(200)
       ),
 
     new SlashCommandBuilder()
@@ -312,6 +329,22 @@ export class DiscordBotClient {
     this.setupEventHandlers();
   }
 
+  /** 每日思考題：時段到了就貼到每個頻道（送不出去下一分鐘再試）。從不丟錯。 */
+  private async postDailyQuiz(): Promise<void> {
+    if (!this.isReady || !SIM_CONFIG.commandsEnabled) return;
+    await getDailyQuiz().discordTick(async (channelId, text) => {
+      try {
+        const channel = await this.client.channels.fetch(channelId);
+        if (!channel || !(channel instanceof TextChannel)) return false;
+        await channel.send({ content: text, allowedMentions: { parse: [] } });
+        return true;
+      } catch (err) {
+        console.warn(`[sim] daily quiz post failed (${describeError(err)})`);
+        return false;
+      }
+    });
+  }
+
   private setupEventHandlers(): void {
     // Ready event
     this.client.on('ready', () => {
@@ -319,6 +352,9 @@ export class DiscordBotClient {
       this.isReady = true;
       this.rotateStatus();
       setInterval(() => this.rotateStatus(), 60000); // Rotate every 60s
+      // 每日思考題（2026-11-27，simulation/dailyQuiz.ts）：每分鐘看一次，時段到了就貼到模擬瓦的頻道。
+      const quizTimer = setInterval(() => { void this.postDailyQuiz(); }, 60_000);
+      quizTimer.unref?.();
     });
 
     // Command interaction
@@ -441,6 +477,7 @@ export class DiscordBotClient {
         case COMMANDS.SIM_NEXT:
         case COMMANDS.SIM_ANALYSIS:
         case COMMANDS.SIM_ASSASSINATE:
+        case COMMANDS.SIM_LAKE:
         case COMMANDS.SIM_REVEAL:
         case COMMANDS.SIM_END:
           await handleSimCommand(interaction);

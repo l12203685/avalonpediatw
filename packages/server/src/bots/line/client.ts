@@ -35,7 +35,8 @@ import {
   simQuickReply,
   withSimLock,
 } from '../simulation/textCommands';
-import { simLineGroupIds } from '../simulation/config';
+import { SIM_CONFIG, simLineGroupIds } from '../simulation/config';
+import { getDailyQuiz } from '../simulation/index';
 import { conceptDailyEnabledFor } from '../conceptDaily/config';
 import { getConceptDaily, type ConceptReply } from '../conceptDaily/service';
 import { renderRecordPng } from '../simulation/recordImage';
@@ -883,10 +884,12 @@ export class LineBotClient {
    * 沒開小觀念的群組一律空的；等今天的卡最多 2.5 秒（LINE 要很快回 200）。不會丟錯。
    */
   private async conceptRepliesFor(groupId: string, userId: string | undefined, message: unknown): Promise<ConceptReply[]> {
+    // 每日思考題（2026-11-27，simulation/dailyQuiz.ts）：時段到了之後這個群組的第一則訊息順便回（reply 不算推播則數）。
+    const quiz: ConceptReply[] = SIM_CONFIG.commandsEnabled ? await getDailyQuiz().lineReplies(groupId) : [];
     const svc = getConceptDaily();
-    if (!svc || !conceptDailyEnabledFor('line', groupId)) return [];
+    if (!svc || !conceptDailyEnabledFor('line', groupId)) return quiz;
     const m = (message ?? {}) as { type?: unknown; text?: unknown; quotedMessageId?: unknown };
-    return svc.handle(
+    const concept = await svc.handle(
       {
         platform: 'line',
         chatId: groupId,
@@ -896,6 +899,7 @@ export class LineBotClient {
       },
       { waitMs: 2500 },
     );
+    return [...quiz, ...concept];
   }
 
   /** 放得進這個 reply_token 的小觀念（最多 `slots` 則）；放不下的當作沒送出去（下一則訊息再試）。 */
