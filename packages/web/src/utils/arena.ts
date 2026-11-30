@@ -32,6 +32,8 @@ export interface ArenaBot {
   assassin: { tries: number; hits: number };
   /** 官方 AI騎士 的學習樣本數（站長 2026-11-27；舊的排行榜、其他機器人沒有）。 */
   samples?: ArenaSamples | null;
+  /** 附加功能「發言狀態影響行為」開著時的一行說明（沒開、舊的排行榜沒有）。 */
+  chatMood?: string | null;
 }
 
 /** 學習樣本數（伺服器 `arena/samples.ts` 的 KnightSamples；只有數字）。bySeat[0] = 1家 … [9] = 0家。 */

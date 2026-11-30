@@ -13,6 +13,8 @@ import { liveTableS } from '../ai/tableStrength';
 import {
   DEFAULT_KNIGHT_ID, createKnightAgent, getKnight, knightsForLineup, knightsForSeats, listKnightSummaries, nextKnightSeatName, resolveKnightId,
 } from '../arena/knights';
+import { KnightAgent } from '../arena/knightAgent';
+import { chatMoodTarget, classifyChatMood, mentionedSeats } from '../arena/chatMood';
 import { hasLakeApi } from '../ai/LakePolicy';
 import { privateLakeResults, publicLakeHistory } from '../ai/lakeRecords';
 import { PlayerObservation, AvalonAgent } from '../ai/types';
@@ -39,6 +41,8 @@ import {
   buildCorpusFromAiRoomGame,
   buildCorpusFromPracticeGame,
   recordLearningCorpus,
+  type LearningCorpusChatSignal,
+  type LearningCorpusRecord,
 } from '../services/aiLearningCorpus';
 import {
   explainAssassination,
@@ -391,6 +395,11 @@ export class GameServer implements LiveSnapshotHost {
    * 伺服器更新時跟著存檔走（`liveSnapshot.ts` 的 bots[].knight），接回來的房間還是同一位騎士。
    */
   private botKnights: Map<string, string> = new Map();
+  /**
+   * 附加功能「發言狀態影響行為」的量測掛鉤（站長 2026-11-30）：這一局真人說的罵／誇（誰說、第幾局、點了誰；不存原文），
+   * 完局時跟著學習語料存（`chatSignals`）。以引擎區分局（同一間房的下一局重新開始）。
+   */
+  private chatMoodSignals: Map<string, { engine: unknown; signals: LearningCorpusChatSignal[] }> = new Map();
   /**
    * 刺殺階段紅方討論（站長 2026-11-25，`ai/redAssassinTalk.ts`）：紅方有真人時，每間房這一局的狀態——紅方機器人說過看法了沒、
    * 刺客機器人在等的隊友指令（`wait`）與它的計時器。紅方全是機器人的房間不會有這筆。
@@ -1896,7 +1905,7 @@ export class GameServer implements LiveSnapshotHost {
     // 統一學習資源語料層：一般房間含 AI 補位／AI 騎士時，非阻塞留存去個資學習語料
     if (Object.values(room.players).some((p) => p.isBot === true)) {
       try {
-        void recordLearningCorpus(buildCorpusFromAiRoomGame(room, this.botKnights));
+        void recordLearningCorpus(this.withChatSignals(roomId, buildCorpusFromAiRoomGame(room, this.botKnights)));
       } catch (err) {
         console.warn('[ai-corpus] ai_room hook failed:', err instanceof Error ? err.message : 'unknown');
       }
@@ -2281,6 +2290,8 @@ export class GameServer implements LiveSnapshotHost {
       this.onLakeChat(roomId, playerId, trimmedMessage);
       // 遊戲內回饋（站長 2026-11-26）：有百科AI 的局，對它玩法的回饋記下來
       this.onInGameFeedbackChat(roomId, playerId, trimmedMessage);
+      // 發言狀態影響行為（站長 2026-11-30）：開了這個附加功能的 AI騎士 讀對它的罵／誇
+      this.onChatMood(roomId, playerId, trimmedMessage);
     } catch (error) {
       console.error('Error sending chat message:', error);
     }
@@ -2313,6 +2324,51 @@ export class GameServer implements LiveSnapshotHost {
     } catch (err) {
       console.error(`[lake-chat] declare failed in room ${roomId}: ${err instanceof Error ? err.message : 'unknown'}`);
     }
+  }
+
+  /**
+   * 附加功能「發言狀態影響行為」（站長 2026-11-30，`arena/chatMood.ts`）：真人在遊戲中的一句話，交給這間房每一位開了這個功能的
+   * AI騎士（點到它的座位「N家」、名字，或桌上只有它一個 AI 時說「AI／機器人」→ 全額；對整桌說 → 打折）。心情換了、玩家也開了
+   * 「回一句」→ 那位騎士在聊天室回一句短的（一個任務最多一次）。另外記一筆量測用的訊號（`chatMoodSignals`）。內容不寫 log。
+   */
+  private onChatMood(roomId: string, playerId: string, text: string): void {
+    try {
+      const room = this.roomManager.getRoom(roomId);
+      if (!room || room.players[playerId]?.isBot || room.state === 'lobby' || room.state === 'ended') return;
+      const signal = classifyChatMood(text);
+      if (!signal) return;
+      const ids = Object.keys(room.players);
+      const round = room.currentRound ?? 1;
+      const engine = this.gameEngines.get(roomId);
+      if (engine) {
+        let entry = this.chatMoodSignals.get(roomId);
+        if (!entry || entry.engine !== engine) { entry = { engine, signals: [] }; this.chatMoodSignals.set(roomId, entry); }
+        if (entry.signals.length < 300) {
+          entry.signals.push({ seat: ids.indexOf(playerId) + 1, round, scold: signal.scold, praise: signal.praise, targets: mentionedSeats(text) });
+        }
+      }
+      const botIds = ids.filter((id) => room.players[id].isBot);
+      for (const botId of botIds) {
+        const agent = this.botAgents.get(botId);
+        if (!(agent instanceof KnightAgent) || !agent.chatMood) continue;
+        const knight = getKnight(this.botKnights.get(botId));
+        const names = [String(room.players[botId].name ?? ''), knight?.baseName ?? '', (knight?.baseName ?? '').replace(/^AI騎士_/, '')];
+        const weight = chatMoodTarget(text, { seat: ids.indexOf(botId) + 1, names, onlyBot: botIds.length === 1 });
+        agent.chatMood.onChat(playerId, signal, weight, round);
+        const reply = agent.chatMood.takeReaction(round);
+        if (reply) this.emitBotChat(roomId, botId, reply);
+      }
+    } catch (err) {
+      console.warn(`[chat-mood] failed in room ${roomId}: ${err instanceof Error ? err.name : 'unknown'}`);
+    }
+  }
+
+  /** 學習語料加上這一局的罵／誇訊號（沒有就原樣），並清掉。 */
+  private withChatSignals(roomId: string, rec: LearningCorpusRecord): LearningCorpusRecord {
+    const entry = this.chatMoodSignals.get(roomId);
+    this.chatMoodSignals.delete(roomId);
+    if (!entry || entry.engine !== this.gameEngines.get(roomId) || entry.signals.length === 0) return rec;
+    return { ...rec, chatSignals: entry.signals };
   }
 
   /** 遊戲內回饋（src/inGameFeedback）：有在收的局，交給它判斷；內容不寫 log。 */
@@ -4018,7 +4074,7 @@ export class GameServer implements LiveSnapshotHost {
     }
     // 統一學習資源語料層：練習台完局紀錄非阻塞留存（去個資，不寫公開戰績/ELO）
     try {
-      void recordLearningCorpus(buildCorpusFromPracticeGame(room, session, this.botKnights));
+      void recordLearningCorpus(this.withChatSignals(roomId, buildCorpusFromPracticeGame(room, session, this.botKnights)));
     } catch (err) {
       console.warn('[ai-corpus] practice_table hook failed:', err instanceof Error ? err.message : 'unknown');
     }
@@ -4556,6 +4612,9 @@ export class GameServer implements LiveSnapshotHost {
         ex = { reason: '（理由產生失敗）', suspects: [] };
       }
       const fallbackNote = input.source === 'fallback' ? '（AI 沒有給出可用的決定，改用備援規則）' : '';
+      // 發言狀態影響行為：開了這個附加功能、心情不是平常 → 理由前面標出來（「心情：被罵了，打得比較隨便」）。
+      const moodAgent = this.botAgents.get(botId);
+      const moodNote = moodAgent instanceof KnightAgent ? moodAgent.chatMoodNote(obs.currentRound, (id) => seatsZh([id])) ?? '' : '';
       return {
         round: obs.currentRound,
         attempt,
@@ -4565,7 +4624,7 @@ export class GameServer implements LiveSnapshotHost {
         botTeam: player.team,
         action,
         detail,
-        reason: `${fallbackNote}${ex.reason}`,
+        reason: `${fallbackNote}${moodNote}${ex.reason}`,
         rule: ex.rule,
         suspectsLabel: ex.suspectsLabel,
         suspects: ex.suspects,
@@ -4611,6 +4670,7 @@ export class GameServer implements LiveSnapshotHost {
         if (p.isBot) { this.botAgents.delete(pid); this.botProfiles.delete(pid); this.botKnights.delete(pid); }
       }
     }
+    this.chatMoodSignals.delete(roomId);
     // Also when the room is already gone (removed by another cleanup path).
     for (const botId of session?.botIds ?? []) { this.botAgents.delete(botId); this.botProfiles.delete(botId); this.botKnights.delete(botId); }
     this.spectators.delete(roomId);

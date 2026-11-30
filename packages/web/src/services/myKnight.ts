@@ -2,6 +2,8 @@
  * 統一 AI騎士（B2）前端 API 服務與外部 AI 提示詞產生器。
  */
 
+import { CHAT_MOOD_RANGES, DEFAULT_CHAT_MOOD, type ChatMoodConfig } from '@avalon/shared';
+
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:3001';
 
 export type ClaimStatus = 'pending' | 'approved' | 'rejected';
@@ -56,6 +58,8 @@ export interface KnightAdjustPayload {
   };
   roles?: Record<string, Record<string, number | boolean>>;
   residualOff?: ResidualActionKey[];
+  /** 附加功能「發言狀態影響行為」（預設關；站長 2026-11-30）。 */
+  chatMood?: ChatMoodConfig;
 }
 
 export interface MyKnightHistoryItem {
@@ -319,8 +323,20 @@ export function buildExternalAiPrompt(params: {
     `## 可選 residualOff 動作（停用殘差層、改純照第 1+2 層開關）`,
     `- 可填陣列元素：team, vote, quest, lakeTarget, lakeClaim, assassinate`,
     ``,
+    `## 附加功能：發言狀態影響行為（chatMood，選填，預設關）`,
+    `有些人被罵、被誇會影響打法，有些人完全不會。只有我說我會受影響時才開；不確定就不要寫 chatMood。`,
+    `- enabled：true／false（開關）`,
+    `- sensitivity：${CHAT_MOOD_RANGES.sensitivity.min}~${CHAT_MOOD_RANGES.sensitivity.max}，0 = 完全不受影響（預設 ${DEFAULT_CHAT_MOOD.sensitivity}）`,
+    `- direction：hurt（被罵打得差、被鼓勵打得好）、motivate（被罵反而認真）、complacent（被誇會飄、打得隨便）`,
+    `- threshold：${CHAT_MOOD_RANGES.threshold.min}~${CHAT_MOOD_RANGES.threshold.max}，抗壓門檻：累積幾句針對它的話才開始受影響（預設 ${DEFAULT_CHAT_MOOD.threshold}）`,
+    `- recovery：${CHAT_MOOD_RANGES.recovery.min}~${CHAT_MOOD_RANGES.recovery.max}，每進到下一個任務心情退回平常的比例（預設 ${DEFAULT_CHAT_MOOD.recovery}）`,
+    `- aspects：陣列，可多選 execution（出手準度）、reasoning（記仇罵它的人、信任誇它的人）、logic（壓力大時改用簡單判斷）、risk（冒險程度）`,
+    `- risk：${CHAT_MOOD_RANGES.risk.min}~${CHAT_MOOD_RANGES.risk.max}，aspects 有 risk 時才用；正 = 心情亂時比較敢，負 = 比較縮`,
+    `- chatReaction：true／false，心情變了在聊天室回一句短的（預設 false）`,
+    `（不管怎麼設，藍方任務一定出成功、湖中照實說等硬規則都不會變；沒有聊天的局完全不受影響。）`,
+    ``,
     `## 嚴格規則`,
-    `1. 只能輸出白名單內的開關與允許範圍內的數值／布林值，不可新增其他欄位。`,
+    `1. 只能輸出白名單內的開關與允許範圍內的數值／布林值，不可新增其他欄位（chatMood 只能用上面列的欄位）。`,
     `2. 不要寫任何程式碼，不要在 note 裡放網址或 @ 標記，也不要放入任何其他玩家的資料。`,
     `3. 請先用 2~4 句白話說明你調整了什麼、為什麼這樣調，再給我一個可直接貼回網站的 JSON 區塊：`,
     '```json',
