@@ -117,6 +117,21 @@
 網站的練習台和房間「加入 AI」也能指定哪一位 AI騎士。伺服器讀的是內建的 `packages/server/src/arena/knights.generated.json`：
 改了 `_knights/` 裡的檔案，要跑 `pnpm --filter @avalon/server knights:generate` 一起提交（PR 檢查會比對）。
 
+### 官方 AI騎士 的附加功能：發言狀態影響行為（`adjust.json` 的 `chatMood`，預設關）
+
+有些人被罵、被誇會影響打法，有些人完全不會。官方 AI騎士 的第 2 層（`_knights/<id>/adjust.json`，或網站「我的騎士」頁）可以選填：
+
+```json
+{ "schema": 1, "chatMood": { "enabled": true, "sensitivity": 1, "direction": "hurt", "threshold": 1, "recovery": 0.5,
+  "aspects": ["execution", "reasoning"], "risk": 0.5, "chatReaction": false } }
+```
+
+`sensitivity` 0–2（0 = 不受影響）；`direction`：`hurt` 被罵打得差、被鼓勵打得好／`motivate` 被罵反而認真／`complacent` 被誇會飄；
+`threshold` 0–5 抗壓門檻（累積幾句點名的話才有感）；`recovery` 0–1 每個任務退回平常的比例；`aspects` 多選：`execution` 出手準度、
+`reasoning` 記仇罵它的人／信任誇它的人、`logic` 壓力大時改用簡單判斷、`risk` 冒險程度（方向看 `risk`，−1–1）；`chatReaction` 心情變了在聊天室回一句。
+只在練習台和房間（有聊天的地方）有作用；擂台沒有聊天，分數不受影響。硬規則（藍方任務成功、湖中照實、兩敗後紅方不拖…）不會變。
+社群投稿不能用（`arena:check` 會擋）。細節見 [`docs/BOTS.md`〈附加功能：發言狀態影響行為〉](../docs/BOTS.md)。
+
 ## 排行榜怎麼算
 
 - **每天凌晨 04:17（台灣時間）**GitHub Actions 跑每日大賽：12 萬局，切成 12 片同時跑（每片 1 萬局、約 1 小時）。
