@@ -10,6 +10,8 @@ import { REFERENCE_ID, REFERENCE_NAME, type RegisteredBot } from './registry';
 import type { Outcome, TableResult } from './table';
 import type { RunKind, Trend } from './daily';
 import type { KnightSamples } from './samples';
+import type { AllKnightsBoard, BotPaired, BotToday, CoverageInfo } from './fullBoard';
+import { describeChatMood } from '@avalon/shared';
 
 // ── 座位安排 ─────────────────────────────────────────────
 
@@ -138,8 +140,6 @@ export interface LeaderboardBot {
   source: RegisteredBot['source'];
   /** 稱號（侍從／騎士／圓桌騎士…，之後的「代理騎士」用）；沒有就是 null。 */
   title: string | null;
-  /** 風格標籤（依玩家風格建立的 AI騎士 才有）；沒有就是 null。 */
-  tag: string | null;
   style: string;
   knobs: string[];
   rating: { overall: SideRating; red: SideRating; blue: SideRating };
@@ -151,6 +151,12 @@ export interface LeaderboardBot {
   assassin: { tries: number; hits: number };
   /** 官方 AI騎士 的學習樣本數（profile 的 `samples`，只有數字）；其他為 null。 */
   samples: KnightSamples | null;
+  /** 全配置大賽才有：這個引擎版本的成對效果（騎士那一邊比同一格全百科多贏幾個百分點）。 */
+  paired?: BotPaired;
+  /** 全配置大賽才有：今天的抽查（格數、各座位／角色抽到幾格、全騎士桌坐了幾次）。 */
+  today?: BotToday;
+  /** 附加功能「發言狀態影響行為」開著時的一行白話說明（擂台沒有聊天，不影響這裡的分數）；沒開為 null。 */
+  chatMood?: string | null;
 }
 
 export interface Leaderboard {
@@ -171,6 +177,10 @@ export interface Leaderboard {
   daily?: DailyInfo;
   /** 每日大賽才有：最近幾天的總分走勢。 */
   trend?: Trend;
+  /** 全配置大賽才有：涵蓋率（全百科對照、騎士抽樣、今天兩種桌型）。 */
+  coverage?: CoverageInfo;
+  /** 全配置大賽才有：今天的全騎士桌（10 位都是風格騎士）。 */
+  allKnights?: AllKnightsBoard;
 }
 
 export interface DailyInfo {
@@ -250,7 +260,6 @@ export function buildLeaderboard(args: {
       author: b.source === 'community' || b.source === 'extra' ? b.profile?.author ?? null : null,
       source: b.source,
       title: b.title ?? null,
-      tag: b.profile?.tag ?? null,
       style: b.profile?.style ?? REFERENCE_STYLE,
       knobs: b.profile ? profileKnobSummary(b.profile) : [],
       rating: { overall: roundSide(r.overall), red: roundSide(r.red), blue: roundSide(r.blue) },
@@ -260,6 +269,7 @@ export function buildLeaderboard(args: {
       blue: { seats: bs, winRate: bs ? Math.round((bw / bs) * 1000) / 1000 : 0 },
       assassin: { tries, hits },
       samples: b.profile?.samples ?? null,
+      ...(describeChatMood(b.profile?.chatMood) ? { chatMood: describeChatMood(b.profile?.chatMood) } : {}),
     };
   });
   rows.sort((a, b) => b.rating.overall.rating - a.rating.overall.rating || a.id.localeCompare(b.id));

@@ -50,6 +50,7 @@ import {
   buildProbes,
   chooseShrunk,
   styleCenter,
+  styleDirections,
   choicesToLayers,
   familyAgreement,
   familyOf,
@@ -568,7 +569,7 @@ async function main(): Promise<void> {
   const table = kept.map((k) => ({
     name: k.keep ? buildKnightProfile(k.fit.id, k.layers, center).name : null,
     kept: k.keep,
-    tag: k.keep ? buildKnightProfile(k.fit.id, k.layers, center).tag : null,
+    directions: k.keep ? styleDirections(k.layers, center) : null,
     heldDecisions: k.fit.held.n,
     heldAgreementDefault: Math.round((1000 * k.fit.held.default) / Math.max(1, k.fit.held.n)) / 10,
     heldAgreementKnight: Math.round((1000 * k.fit.held.knight) / Math.max(1, k.fit.held.n)) / 10,
@@ -578,8 +579,9 @@ async function main(): Promise<void> {
   }));
   const gains = table.map((t) => t.heldGainPp).sort((x, y) => x - y);
   const q = (p: number): number => gains[Math.min(gains.length - 1, Math.max(0, Math.round(p * (gains.length - 1))))];
-  const tagCounts: Record<string, number> = {};
-  for (const k of knights) tagCounts[k.profile.tag!] = (tagCounts[k.profile.tag!] ?? 0) + 1;
+  // 量出來最明顯的方向各幾位（只是統計；不取稱號，站長 2026-11-30）。
+  const directionCounts: Record<string, number> = {};
+  for (const k of kept) if (k.keep) for (const d of styleDirections(k.layers, center)) directionCounts[d] = (directionCounts[d] ?? 0) + 1;
   const summary = {
     generatedAt: new Date().toISOString(),
     method: '真人局重播（第 1 關／人類 PR 量尺同一套）；局依局號雜湊分兩半，擬合的一半挑開關（往全體收縮，κ = ' + a.kappa + '），留出的一半比一致度；比百科AI 高才留下。',
@@ -587,11 +589,11 @@ async function main(): Promise<void> {
     kept: knights.length,
     selection: { minGames: a.minGames, strongTop: a.strongTop, byGames: selected.filter((p) => p.reason.includes('games')).length, strong: selected.filter((p) => p.strong.length).length },
     heldGainPp: gains.length ? { min: gains[0], p25: q(0.25), median: q(0.5), p75: q(0.75), max: gains[gains.length - 1] } : null,
-    tagCounts,
+    directionCounts,
     styleCenter: center,
     knights: table,
   };
-  console.log(JSON.stringify({ players: summary.players, kept: summary.kept, heldGainPp: summary.heldGainPp, tagCounts }, null, 1));
+  console.log(JSON.stringify({ players: summary.players, kept: summary.kept, heldGainPp: summary.heldGainPp, directionCounts }, null, 1));
   if (a.summary) fs.writeFileSync(a.summary, `${JSON.stringify(summary, null, 1)}\n`);
 
   if (a.writeKnights) {

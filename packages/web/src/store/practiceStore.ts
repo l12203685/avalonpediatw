@@ -4,6 +4,7 @@
  */
 import { create } from 'zustand';
 import type { PracticeOptions, PracticeTracePayload } from '../services/practice';
+import { rememberPracticeLink } from '../utils/practiceLinks';
 
 const LAST_OPTIONS_KEY = 'avalon_practice_options';
 // Local copy (no value import from services/practice: socket.ts imports this store).
@@ -43,9 +44,20 @@ interface PracticeStore {
   exploitDone: Record<string, true>;
   lastOptions: PracticeOptions;
   setTrace: (payload: PracticeTracePayload) => void;
+  /** 「我的練習局」打開的舊局：記住回報過哪幾步、讀取碼（不換掉房間裡那份局後回顧）。 */
+  seedHistory: (payload: PracticeTracePayload) => void;
   markFlagged: (roomId: string, entryId: number, flagsLeft?: number) => void;
   setLastOptions: (options: PracticeOptions) => void;
   markExploitDone: (roomId: string) => void;
+  /**
+   * 「我的練習局」（練習頁的分頁）：開著嗎、打開哪一局（`key` = 連結裡的讀取碼）。
+   * `#my-practice`、`#my-practice=<局號>.<碼>` 連結和局後回顧的按鈕都走這裡。
+   */
+  historyOpen: boolean;
+  historyGame: { id: string; key?: string } | null;
+  openHistory: (game?: { id: string; key?: string } | null) => void;
+  closeHistoryGame: () => void;
+  closeHistory: () => void;
 }
 
 export const usePracticeStore = create<PracticeStore>((set) => ({
@@ -57,9 +69,18 @@ export const usePracticeStore = create<PracticeStore>((set) => ({
     set((s) => {
       const flagged = { ...s.flagged };
       for (const id of payload.flaggedEntryIds ?? []) flagged[`${payload.roomId}:${id}`] = true;
+      // 「我的練習局」：瀏覽器記得這局的讀取碼（換了訪客身分也找得回來）。
+      if (payload.history?.key) rememberPracticeLink(payload.roomId, payload.history.key, payload.endedAt);
       // Keep only the latest few games in memory.
       const keep = Object.entries(s.traces).slice(-4);
       return { traces: { ...Object.fromEntries(keep), [payload.roomId]: payload }, flagged };
+    }),
+  seedHistory: (payload): void =>
+    set((s) => {
+      const flagged = { ...s.flagged };
+      for (const id of payload.flaggedEntryIds ?? []) flagged[`${payload.roomId}:${id}`] = true;
+      if (payload.history?.key) rememberPracticeLink(payload.roomId, payload.history.key, payload.endedAt);
+      return { flagged };
     }),
   markFlagged: (roomId, entryId, flagsLeft): void =>
     set((s) => {
@@ -80,4 +101,9 @@ export const usePracticeStore = create<PracticeStore>((set) => ({
     set({ lastOptions: options });
   },
   markExploitDone: (roomId): void => set((s) => ({ exploitDone: { ...s.exploitDone, [roomId]: true } })),
+  historyOpen: false,
+  historyGame: null,
+  openHistory: (game): void => set({ historyOpen: true, historyGame: game ?? null }),
+  closeHistoryGame: (): void => set({ historyGame: null }),
+  closeHistory: (): void => set({ historyOpen: false, historyGame: null }),
 }));

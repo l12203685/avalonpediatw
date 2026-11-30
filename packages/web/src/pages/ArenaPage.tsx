@@ -6,10 +6,12 @@ import { ARENA_NS } from '../i18n/arena';
 import { normalizeLocale } from '../i18n';
 import { loadTwToCnConverter, type TextConverter } from '../i18n/opencc';
 import {
-  BOTS_FOLDER_URL, BOTS_README_URL, TEMPLATE_URL, fetchLeaderboard, fmtCount, fmtInterval, fmtPct, fmtRating, fmtTaipeiTime,
-  knobLines, sparkPoints, type ArenaBot, type ArenaLeaderboard, type ArenaTrend,
+  BOTS_FOLDER_URL, BOTS_README_URL, TEMPLATE_URL, fetchLeaderboard, fmtCount, fmtDiff, fmtInterval, fmtPct, fmtRating, fmtTaipeiTime,
+  knobLines, sparkPoints, type ArenaAllKnights, type ArenaBot, type ArenaLeaderboard, type ArenaPaired, type ArenaTrend,
   type ArenaSamples,
 } from '../utils/arena';
+import { FidelityBoard } from '../components/aiKnights/KnightFidelity';
+import { stripStyleTitle } from '../services/knights';
 
 /**
  * AI 擂台（#arena；站長 2026-11-26「提供個人AI的雛形 … 以後就可以是一堆自建AI對戰」）。不用登入。
@@ -24,6 +26,7 @@ export default function ArenaPage(): JSX.Element {
   const [board, setBoard] = useState<ArenaLeaderboard | null>(null);
   const [status, setStatus] = useState<'loading' | 'ok' | 'failed'>('loading');
   const [copy, setCopy] = useState<'idle' | 'done' | 'failed'>('idle');
+  const [tab, setTab] = useState<'main' | 'all'>('main');
 
   useEffect(() => {
     if (activeLocale !== 'zh-CN') return;
@@ -35,7 +38,8 @@ export default function ArenaPage(): JSX.Element {
   }, [activeLocale]);
 
   const toDisplay = useCallback(
-    (text: string): string => (activeLocale === 'zh-CN' && twToCn ? twToCn(text) : text),
+    // 舊排行榜的說明可能還帶著風格稱號（站長 2026-11-30 拿掉了）：顯示前去掉。
+    (text: string): string => { const plain = stripStyleTitle(text); return activeLocale === 'zh-CN' && twToCn ? twToCn(plain) : plain; },
     [activeLocale, twToCn],
   );
 
@@ -97,20 +101,55 @@ export default function ArenaPage(): JSX.Element {
                   <span className="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-zinc-200">{t('gamesTotal', { total: fmtCount(board.daily.gamesTotal) })}</span>
                   <span className="px-0.5 py-0.5 text-zinc-500">{t('updatedDaily', { time: fmtTaipeiTime(board.generatedAt) })}</span>
                 </div>
-                <p className="text-[11px] leading-relaxed text-zinc-500">{t('dailyHint')}</p>
+                {board.coverage && (
+                  <div className="flex flex-wrap gap-1.5 text-[11px] tabular-nums" data-testid="arena-coverage">
+                    <span className="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-zinc-200">{t('covSweep', { done: board.coverage.sweep.complete, total: board.coverage.sweep.knights })}</span>
+                    <span className="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-zinc-200">{t('covA', { games: fmtCount(board.coverage.typeA.games), pct: board.coverage.typeA.pct })}</span>
+                    <span className="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-zinc-200">{t('covB', { games: fmtCount(board.coverage.typeB.games), pct: board.coverage.typeB.pct })}</span>
+                  </div>
+                )}
+                <p className="text-[11px] leading-relaxed text-zinc-500">
+                  {board.coverage
+                    ? t(board.coverage.mode === 'full' ? 'fullHintFull' : 'fullHint', { perKnight: fmtCount(board.coverage.sweep.gamesPerKnight) })
+                    : t('dailyHint')}
+                </p>
               </div>
             ) : (
               <p className="mb-2 text-[11px] text-zinc-500">
                 {t('updated', { date: board.generatedAt.slice(0, 10), games: board.games, sizes: board.sizes.join('/') })}
               </p>
             )}
-            <BoardTable bots={board.bots} trend={board.trend} toDisplay={toDisplay} />
-            <ul className="space-y-2 md:hidden">
-              {board.bots.map((b) => <BotCard key={b.id} bot={b} trend={board.trend} toDisplay={toDisplay} />)}
-            </ul>
+            {board.allKnights && (
+              <div className="mb-2 flex gap-1.5" role="tablist" data-testid="arena-tabs">
+                {(['main', 'all'] as const).map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === k}
+                    onClick={() => setTab(k)}
+                    className={`min-h-[36px] rounded-lg border px-3 py-1.5 text-xs font-semibold ${tab === k ? 'border-amber-500/70 bg-amber-950/40 text-amber-100' : 'border-zinc-700 bg-zinc-900 text-zinc-300 hover:bg-zinc-800'}`}
+                  >
+                    {t(k === 'main' ? 'tabMain' : 'tabAll')}
+                  </button>
+                ))}
+              </div>
+            )}
+            {tab === 'all' && board.allKnights ? (
+              <AllKnightsView data={board.allKnights} toDisplay={toDisplay} />
+            ) : (
+              <>
+                <BoardTable bots={board.bots} trend={board.trend} toDisplay={toDisplay} />
+                <ul className="space-y-2 md:hidden">
+                  {board.bots.map((b) => <BotCard key={b.id} bot={b} trend={board.trend} toDisplay={toDisplay} />)}
+                </ul>
+              </>
+            )}
           </>
         )}
       </section>
+
+      <FidelityBoard toDisplay={toDisplay} />
 
       <section className={cardCls}>
         <h2 className="mb-2 text-sm font-bold">{t('howTitle')}</h2>
@@ -243,6 +282,7 @@ function BoardTable({
 }): JSX.Element {
   const { t } = useTranslation(ARENA_NS);
   const showTrend = !!trend && trend.dates.length >= 2;
+  const showDiff = bots.some((b) => b.paired);
   const sep = t('listSep');
   const th = 'px-2 py-1.5 text-left font-semibold text-zinc-400 whitespace-nowrap';
   const td = 'px-2 py-1.5 align-top whitespace-nowrap tabular-nums';
@@ -254,6 +294,7 @@ function BoardTable({
             <th className={th}>{t('colRank')}</th>
             <th className={th}>{t('colBot')}</th>
             <th className={th} title={t('ci')}>{t('colRating')}</th>
+            {showDiff && <th className={th} title={t('diffTitle')}>{t('colDiff')}</th>}
             <th className={th}>{t('colRed')}</th>
             <th className={th}>{t('colBlue')}</th>
             <th className={th}>{t('colRedWin')}</th>
@@ -273,11 +314,14 @@ function BoardTable({
                 </p>
                 <p className="mt-0.5 max-w-md break-words text-[10px] text-zinc-500">{b.knobs.length ? b.knobs.join(sep) : t('noKnobs')}</p>
                 <SamplesLine samples={b.samples} />
+                {b.today && <p className="mt-0.5 text-[10px] text-zinc-500 tabular-nums">{t('todayLine', { a: fmtCount(b.today.typeA), b: fmtCount(b.today.typeB) })}</p>}
+                {b.chatMood && <p className="mt-0.5 max-w-md break-words text-[10px] text-amber-200/90">{toDisplay(b.chatMood)}</p>}
               </td>
               <td className={td}>
                 <span className="font-semibold text-white">{fmtRating(b.rating.overall)}</span>
                 {b.source !== 'reference' && <span className="block text-[10px] text-zinc-500">{fmtInterval(b.rating.overall)}</span>}
               </td>
+              {showDiff && <td className={td}><DiffCell paired={b.paired} /></td>}
               <td className={`${td} text-rose-200`}>{fmtRating(b.rating.red)}</td>
               <td className={`${td} text-sky-200`}>{fmtRating(b.rating.blue)}</td>
               <td className={td}>{fmtPct(b.red.winRate)}</td>
@@ -327,11 +371,91 @@ function BotCard({
         <span>{t('colRedWin')} {fmtPct(b.red.winRate)}</span>
         <span>{t('colBlueWin')} {fmtPct(b.blue.winRate)}</span>
         <span>{t('colSeats')} {b.seats}</span>
+        {b.paired && <span>{t('colDiff')} <DiffCell paired={b.paired} inline /></span>}
       </div>
+      {b.today && <p className="mt-1 text-[10px] text-zinc-500 tabular-nums">{t('todayLine', { a: fmtCount(b.today.typeA), b: fmtCount(b.today.typeB) })}</p>}
       <p className="mt-1 break-words text-[10px] text-zinc-500">
         {t('knobsLine', { list: b.knobs.length ? b.knobs.join(sep) : t('noKnobs') })}
       </p>
       <SamplesLine samples={b.samples} />
+      {b.chatMood && <p className="mt-1 break-words text-[10px] text-amber-200/90">{toDisplay(b.chatMood)}</p>}
     </li>
+  );
+}
+
+/** 勝率差（百分點）＋ 95% 區間；騎士重跑到一半時標出來。 */
+function DiffCell({ paired, inline = false }: { paired?: ArenaPaired; inline?: boolean }): JSX.Element | null {
+  const { t } = useTranslation(ARENA_NS);
+  if (!paired) return <span className="text-zinc-600">—</span>;
+  const color = paired.low > 0 ? 'text-emerald-300' : paired.high < 0 ? 'text-rose-300' : 'text-zinc-200';
+  const range = `${fmtDiff(paired.low)} ~ ${fmtDiff(paired.high)}`;
+  return (
+    <span className={inline ? '' : 'inline-block'}>
+      <span className={`font-semibold ${color}`}>{fmtDiff(paired.diff)}</span>
+      {inline ? <span className="text-[10px] text-zinc-500"> [{range}]</span> : <span className="block text-[10px] text-zinc-500">{range}</span>}
+      {!paired.complete && <span className={`${inline ? 'ml-1' : 'block'} text-[10px] text-amber-300/80`}>{t('partial')}</span>}
+    </span>
+  );
+}
+
+/** 全騎士桌：10 位都是風格騎士；勝率差 = 那一邊勝率 − 同角色同座位的平均。 */
+function AllKnightsView({ data, toDisplay }: { data: ArenaAllKnights; toDisplay: (text: string) => string }): JSX.Element {
+  const { t } = useTranslation(ARENA_NS);
+  const th = 'px-2 py-1.5 text-left font-semibold text-zinc-400 whitespace-nowrap';
+  const td = 'px-2 py-1.5 align-top whitespace-nowrap tabular-nums';
+  const diff = (r: ArenaAllKnights['rows'][number]): JSX.Element => (
+    <DiffCell paired={{ n: r.n, diff: r.diff, low: r.low, high: r.high, complete: true }} inline />
+  );
+  return (
+    <div data-testid="arena-all-knights">
+      <p className="mb-2 text-[11px] leading-relaxed text-zinc-500">{t('allHint', { games: fmtCount(data.games) })}</p>
+      {data.rows.length === 0 ? (
+        <p className="text-xs text-zinc-400">{t('allEmpty')}</p>
+      ) : (
+        <>
+          <div className="hidden overflow-x-auto md:block">
+            <table className="w-full border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-zinc-800">
+                  <th className={th}>{t('colRank')}</th>
+                  <th className={th}>{t('colBot')}</th>
+                  <th className={th} title={t('ci')}>{t('colDiff')}</th>
+                  <th className={th}>{t('colWin')}</th>
+                  <th className={th}>{t('colExpected')}</th>
+                  <th className={th}>{t('colTimes')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.rows.map((r) => (
+                  <tr key={r.id} className="border-b border-zinc-800/60">
+                    <td className={td}>{r.rank}</td>
+                    <td className="px-2 py-1.5 align-top font-semibold text-white">{toDisplay(r.name)}</td>
+                    <td className={td}>{diff(r)}</td>
+                    <td className={td}>{r.winRate.toFixed(1)}%</td>
+                    <td className={td}>{r.expected.toFixed(1)}%</td>
+                    <td className={td}>{fmtCount(r.n)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <ul className="space-y-1.5 md:hidden">
+            {data.rows.map((r) => (
+              <li key={r.id} className="rounded-lg border border-zinc-800 bg-black/30 p-2.5 text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <span className="min-w-0 break-words"><span className="mr-1.5 text-zinc-500">#{r.rank}</span><span className="font-semibold text-white">{toDisplay(r.name)}</span></span>
+                  <span className="flex-shrink-0 tabular-nums">{diff(r)}</span>
+                </div>
+                <div className="mt-1 flex flex-wrap gap-x-3 tabular-nums text-zinc-400">
+                  <span>{t('colWin')} {r.winRate.toFixed(1)}%</span>
+                  <span>{t('colExpected')} {r.expected.toFixed(1)}%</span>
+                  <span>{t('colTimes')} {fmtCount(r.n)}</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
   );
 }

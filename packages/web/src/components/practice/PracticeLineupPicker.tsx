@@ -7,7 +7,7 @@
 import { useTranslation } from 'react-i18next';
 import { Eraser, Shuffle } from 'lucide-react';
 import { PRACTICE_NS } from '../../i18n/practice';
-import { DEFAULT_KNIGHT_ID, knightBlurb, knightSamplesLine, type KnightSummary } from '../../services/knights';
+import { DEFAULT_KNIGHT_ID, knightBlurb, knightOptionLabel, stripStyleTitle, type KnightSummary } from '../../services/knights';
 
 export const LINEUP_SIZE = 9;
 export type Lineup = Array<string | null>;
@@ -74,7 +74,7 @@ export default function PracticeLineupPicker({ knights, lineup, fill, playerSeat
   const { t } = useTranslation(PRACTICE_NS);
   const seats = botSeatNumbers(playerSeat);
   const names = lineupSeatNames(lineup, knights);
-  const label = (k: KnightSummary): string => (k.tag ? `${k.name}（${k.tag}）` : k.name);
+  const label = (k: KnightSummary): string => knightOptionLabel(k);
   const seatText = (n: number): string => (n === 10 ? t('seatTen') : t('seatOption', { seat: n }));
   const setSlot = (i: number, id: string | null): void => {
     const next = [...lineup];
@@ -139,10 +139,9 @@ export default function PracticeLineupPicker({ knights, lineup, fill, playerSeat
                   {knights.map((x) => <option key={x.id} value={x.id}>{label(x)}</option>)}
                 </select>
                 {k && (
-                  <p className="truncate text-[11px] text-zinc-400" title={k.style}>
+                  <p className="truncate text-[11px] text-zinc-400" title={stripStyleTitle(k.style)}>
                     <span className="text-emerald-200/90">{names[i]}</span>
                     {k.id !== DEFAULT_KNIGHT_ID ? ` · ${knightBlurb(k.style)}` : ''}
-                    {knightSamplesLine(k) ? ` · ${knightSamplesLine(k)}` : ''}
                   </p>
                 )}
               </div>

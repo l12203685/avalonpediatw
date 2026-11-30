@@ -1,0 +1,10 @@
+{
+  "mode": "lean",
+  "dailyTypeA": 30000,
+  "dailyTypeB": 30000,
+  "sweepGames": 20000,
+  "sweepExhaustive": false,
+  "referenceOnEngineChange": true,
+  "gamesPerBlock": 20000,
+  "maxBlocksPerWave": 8
+}

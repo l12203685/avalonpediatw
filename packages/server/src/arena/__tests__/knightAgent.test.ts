@@ -10,6 +10,7 @@ import { createKnightAgent, getKnight, DEFAULT_KNIGHT_ID } from '../knights';
 import { KnightAgent, applyResidualAction, liveResidualEnabled, residualFallbackCounter } from '../knightAgent';
 import { resolveProfileTuning } from '../profile';
 import { ResidualPolicy } from '../residual';
+import { ImitationPolicy } from '../imitation';
 
 const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
 
@@ -49,7 +50,7 @@ describe('createKnightAgent (live games)', () => {
     expect(liveResidualEnabled()).toBe(true);
   });
 
-  it('makes the same decisions as the arena seat (engine + knobs, then the residual layer)', () => {
+  it('makes the same decisions as the arena seat (engine + knobs, then the v3 imitation layer)', () => {
     const profile = getKnight('knight-ed-01')!.profile!;
     const spots: PlayerObservation[] = [
       obs({ myRole: 'loyal' as PlayerObservation['myRole'], currentLeader: 'P1', gamePhase: 'team_select' }),
@@ -60,11 +61,27 @@ describe('createKnightAgent (live games)', () => {
       const engine = new HeuristicAgent('P1', undefined, undefined, tuning);
       engine.onGameStart(o);
       const seed = `knight-agent-parity|${o.gamePhase}`;
-      const expected = withSeededRandom(seed, () => applyResidualAction(new ResidualPolicy(profile.residual!, engine.tuning), o, engine.act(o)));
+      const expected = withSeededRandom(seed, () => applyResidualAction(new ImitationPolicy(profile.imitation!, engine.tuning), o, engine.act(o)));
       const live = createKnightAgent('P1', 'knight-ed-01', 'loyal', 'good', tuning);
       live.onGameStart(o);
       expect(withSeededRandom(seed, () => live.act(o))).toEqual(expected);
     }
+  });
+
+  it('KNIGHT_MODEL=v2 falls back to the v2 residual layer', () => {
+    vi.stubEnv('KNIGHT_MODEL', 'v2');
+    const profile = getKnight('knight-ed-01')!.profile!;
+    const o = obs({ myRole: 'loyal' as PlayerObservation['myRole'], gamePhase: 'team_vote', currentLeader: 'P3', proposedTeam: ['P3', 'P4', 'P5'] });
+    const tuning = resolveProfileTuning(profile, 'loyal', 'good');
+    const engine = new HeuristicAgent('P1', undefined, undefined, tuning);
+    engine.onGameStart(o);
+    const seed = 'knight-agent-parity-v2';
+    const expected = withSeededRandom(seed, () => applyResidualAction(new ResidualPolicy(profile.residual!, engine.tuning), o, engine.act(o)));
+    const live = createKnightAgent('P1', 'knight-ed-01', 'loyal', 'good', tuning);
+    expect((live as KnightAgent).policyVersion).toBe(2);
+    live.onGameStart(o);
+    expect(withSeededRandom(seed, () => live.act(o))).toEqual(expected);
+    vi.stubEnv('KNIGHT_MODEL', '');
   });
 
   it('keeps the hard rules: blue plays success, a team has the right size', () => {

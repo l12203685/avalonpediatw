@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import {
   AlertTriangle,
   Bot,
+  Brain,
   Check,
   CheckCircle2,
   ChevronRight,
@@ -24,7 +25,11 @@ import {
 import '../i18n/aiKnights';
 import { AI_KNIGHTS_NS } from '../i18n/aiKnights';
 import { openAiKnightsTab } from '../components/aiKnights/AiKnightsHub';
+import ChatMoodEditor from '../components/aiKnights/ChatMoodEditor';
+import { describeChatMood } from '@avalon/shared';
+import SpotQuizPanel from '../components/knights/SpotQuizPanel';
 import { getStoredToken } from '../services/socket';
+import { stripStyleTitle } from '../services/knights';
 import { useGameStore } from '../store/gameStore';
 import {
   buildExternalAiPrompt,
@@ -45,6 +50,7 @@ import {
   type ResidualActionKey,
   type ValidateAdjustResponse,
 } from '../services/myKnight';
+import { KnightFidelityCard } from '../components/aiKnights/KnightFidelity';
 
 function fmtPct(v: number | null | undefined): string {
   if (typeof v !== 'number' || !Number.isFinite(v)) return '—';
@@ -86,6 +92,7 @@ function cloneAdjust(a: KnightAdjustPayload | undefined): KnightAdjustPayload {
         }
       : {}),
     ...(a?.residualOff ? { residualOff: [...a.residualOff] } : {}),
+    ...(a?.chatMood ? { chatMood: { ...a.chatMood, aspects: [...a.chatMood.aspects] } } : {}),
   };
 }
 
@@ -149,6 +156,7 @@ export default function MyKnightPage(): JSX.Element {
   const [saveBusy, setSaveBusy] = useState(false);
   const [saveMsg, setSaveMsg] = useState<{ kind: 'ok' | 'err'; text: string; warnings?: string[] } | null>(null);
   const [activeSideTab, setActiveSideTab] = useState<'good' | 'evil' | 'assassin'>('good');
+  const [knightTab, setKnightTab] = useState<'settings' | 'spotQuiz'>('settings');
 
   // 「用你自己的 AI 調整」
   const [aiGoal, setAiGoal] = useState('');
@@ -483,7 +491,7 @@ export default function MyKnightPage(): JSX.Element {
                     />
                     <datalist id="official-knight-player-ids">
                       {data.officialKnights.map((k) => (
-                        <option key={k.id} value={k.playerId}>{k.name}{k.tag ? `（${k.tag}）` : ''}</option>
+                        <option key={k.id} value={k.playerId}>{k.name}</option>
                       ))}
                     </datalist>
                   </div>
@@ -630,19 +638,48 @@ export default function MyKnightPage(): JSX.Element {
             </section>
           )}
 
-          {/* 3. 已核准騎士：資訊、逐動作精準度、第 2 層調整與 AI 提示 */}
+          {/* 3. 已核准騎士：分頁切換（騎士調整與精準度 ／ 出題學思考） */}
           {data.knight && (
             <>
+              <div
+                className="flex gap-1.5 rounded-xl border border-zinc-800 bg-zinc-950/90 p-1 text-xs"
+                data-testid="my-knight-mode-tabs"
+              >
+                <button
+                  type="button"
+                  onClick={() => setKnightTab('settings')}
+                  className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 font-bold transition-colors ${
+                    knightTab === 'settings'
+                      ? 'bg-zinc-800 text-amber-200'
+                      : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                  data-testid="my-knight-tab-settings"
+                >
+                  <Sliders size={14} />騎士精準度與第 2 層調整
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setKnightTab('spotQuiz')}
+                  className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 font-bold transition-colors ${
+                    knightTab === 'spotQuiz'
+                      ? 'bg-amber-400 text-black'
+                      : 'text-zinc-300 hover:bg-zinc-900 hover:text-white'
+                  }`}
+                  data-testid="my-knight-tab-spot-quiz"
+                >
+                  <Brain size={14} />出題學思考（為什麼）
+                </button>
+              </div>
+
+              {knightTab === 'spotQuiz' ? (
+                <SpotQuizPanel knightDisplayName={data.knight.displayName} />
+              ) : (
+                <>
               {/* 騎士概覽 + 逐動作精準度 */}
               <section className={cardCls} data-testid="my-knight-fidelity">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="flex flex-wrap items-center gap-2 text-sm font-bold text-amber-200">
                     <Shield size={16} />{data.knight.displayName}
-                    {data.knight.layer1?.tag && (
-                      <span className="rounded-full border border-amber-400/50 bg-amber-950/40 px-2 py-0.5 text-[11px] text-amber-200">
-                        {data.knight.layer1.tag}
-                      </span>
-                    )}
                     <span className="rounded-full border border-zinc-700 bg-zinc-800 px-2 py-0.5 text-[11px] font-normal text-zinc-300">
                       {data.knight.layer1?.fit === 'fitted' ? '第 1 層：已從牌譜擬合' : '第 1 層：尚無牌譜／預設引擎'}
                     </span>
@@ -650,11 +687,19 @@ export default function MyKnightPage(): JSX.Element {
                   <span className="text-[11px] text-zinc-500">最後調整：{fmtTime(data.knight.updatedAt)}</span>
                 </div>
                 {data.knight.layer1?.style && (
-                  <p className="text-xs leading-relaxed text-zinc-300">{data.knight.layer1.style}</p>
+                  <p className="text-xs leading-relaxed text-zinc-300">{stripStyleTitle(data.knight.layer1.style)}</p>
+                )}
+                {describeChatMood(data.knight.adjust?.chatMood) && (
+                  <p className="text-xs leading-relaxed text-amber-100" data-testid="my-knight-chat-mood">{describeChatMood(data.knight.adjust?.chatMood)}</p>
                 )}
 
                 <div className="space-y-1.5 pt-1">
-                  <h3 className="text-xs font-bold text-zinc-200">逐動作精準度（和你的真人牌譜比對）</h3>
+                  <h3 className="text-xs font-bold text-zinc-200">像不像你（每天用你的真實牌局重算）</h3>
+                  <KnightFidelityCard knightName={data.knight.displayName} />
+                </div>
+
+                <div className="space-y-1.5 pt-1">
+                  <h3 className="text-xs font-bold text-zinc-200">上一版的逐動作精準度（v2，每週）</h3>
                   {fidelityRows.length > 0 ? (
                     <div className="overflow-x-auto rounded-lg border border-zinc-800">
                       <table className="w-full text-left text-xs tabular-nums">
@@ -876,6 +921,16 @@ export default function MyKnightPage(): JSX.Element {
                   </div>
                 </div>
 
+                <ChatMoodEditor
+                  value={draftAdjust.chatMood}
+                  onChange={(chatMood) => setDraftAdjust((prev) => {
+                    const next = cloneAdjust(prev);
+                    if (chatMood) next.chatMood = chatMood;
+                    else delete next.chatMood;
+                    return next;
+                  })}
+                />
+
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
@@ -1063,6 +1118,8 @@ export default function MyKnightPage(): JSX.Element {
                   )}
                 </div>
               </section>
+                </>
+              )}
             </>
           )}
         </>

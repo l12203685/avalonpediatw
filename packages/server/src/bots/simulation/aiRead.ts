@@ -20,7 +20,9 @@ import { tuningForOpponent, type OpponentType } from '../../ai/humanProfile';
 import { ForwardAgent } from '../../ai/forward/ForwardAgent';
 import { bayesOptionsOf, bayesRedShare, bayesTeamClean, bayesTeamRedsBelow, bayesWorlds } from '../../ai/belief/BayesBelief';
 import { DEFAULT_KNIGHT_ID, getKnight, knightTuningOverrides } from '../../arena/knights';
-import { ResidualPolicy } from '../../arena/residual';
+import { ResidualPolicy, type ResidualWeights } from '../../arena/residual';
+import { ImitationPolicy, type ImitationWeights } from '../../arena/imitation';
+import { knightLayerOf, type KnightPolicy } from '../../arena/knightAgent';
 import { deriveValidLakeTargets } from '../../ai/LakePolicy';
 import { isRed, type SimGame } from './scenario';
 
@@ -206,16 +208,18 @@ export interface AiPickOptions {
 }
 
 /** 一位騎士在題目那一家的開關和殘差層；百科／不認得 → null。 */
-interface SimKnight { name: string; overrides: Partial<AgentTuning>; residual: ResidualPolicy | null }
+interface SimKnight { name: string; overrides: Partial<AgentTuning>; residual: KnightPolicy | null }
 
 function simKnight(game: SimGame, seat: number, knightId: string | null | undefined): SimKnight | null {
   const k = knightId && knightId !== DEFAULT_KNIGHT_ID ? getKnight(knightId) : undefined;
   if (!k?.profile) return null;
   const role = game.seatRoles[seat - 1];
   const overrides = knightTuningOverrides(k.id, role, isRed(role) ? 'evil' : 'good');
-  const residual = k.profile.residual
-    ? new ResidualPolicy(k.profile.residual, { ...tuningForOpponent(SIM_OPPONENT, DEFAULT_AGENT_TUNING), ...overrides })
-    : null;
+  // 有 v3 模仿層 → v3（`KNIGHT_MODEL=v2` 退回 v2 殘差層）；同擂台、正式對局。
+  const layer = knightLayerOf(k.profile);
+  const tuning = { ...tuningForOpponent(SIM_OPPONENT, DEFAULT_AGENT_TUNING), ...overrides };
+  const residual = !layer ? null
+    : layer.version === 3 ? new ImitationPolicy(layer as ImitationWeights, tuning) : new ResidualPolicy(layer as ResidualWeights, tuning);
   return { name: k.baseName, overrides, residual };
 }
 
