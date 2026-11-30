@@ -4,7 +4,7 @@ name: AI arena bot check
 # `arena:check`（格式、開關白名單、範圍、名字規則、只能放 profile.json／README.md），再檢查整個名冊
 # （名字不重複、一人一隻）。
 # 同時跑一場 2,000 局的小擂台（smoke），分數表貼在 job summary（不留 PR 留言），看新的／改過的機器人大概落在哪。
-# 合併進 main 之後，arena-tournament.yml 會補跑 20,000 局，當天就上排行榜。
+# 合併進 main 之後，arena-tournament.yml 會替新的／改過的騎士跑抽樣（每位 20,000 局），當天就上排行榜。
 #
 # fork 安全：用 pull_request（不是 pull_request_target），fork 來的 PR 拿到的是唯讀 token、沒有任何 secret；
 # 不執行投稿裡的任何東西（資料夾只允許 JSON 與 Markdown）。
@@ -100,17 +100,21 @@ jobs:
       - name: Build shared package
         run: pnpm --filter @avalon/shared build
 
-      # 和每日大賽同一條路（arena:daily shard → aggregate），只是局數少、寫在暫存資料夾、不 commit。
+      # 和每日大賽同一條路（arena:daily plan → block → merge），只是量很小、寫在暫存資料夾、不 commit。
+      # 這一批 = 騎士抽樣共用的全百科對照 110 局 + 第一位騎士的抽樣 1,100 局（也順便量一台 runner 每秒幾局）。
       - name: Smoke tournament
-        env:
-          GAMES: '2000'
-          RUN_ID: ${{ github.run_id }}
         run: |
           date="$(TZ=Asia/Taipei date +%F)"
-          pnpm --filter @avalon/server arena:daily shard --date "${date}" --kind smoke --run-id "${RUN_ID}" \
-            --games "${GAMES}" --slice 0/1 --workers "$(nproc)" --out "${RUNNER_TEMP}/smoke/shard-0.json"
-          mkdir -p "${RUNNER_TEMP}/smoke-arena"
-          cp -R arena/. "${RUNNER_TEMP}/smoke-arena/" 2>/dev/null || true
-          pnpm --filter @avalon/server arena:daily aggregate --in "${RUNNER_TEMP}/smoke" --arena "${RUNNER_TEMP}/smoke-arena" \
-            --summary "$GITHUB_STEP_SUMMARY"
+          work="${RUNNER_TEMP}/smoke-arena"
+          mkdir -p "${work}"
+          cp -R arena/. "${work}/" 2>/dev/null || true
+          rm -f "${work}/state.json"
+          echo '{"mode":"lean","dailyTypeA":0,"dailyTypeB":0,"sweepGames":1100,"referenceOnEngineChange":false,"gamesPerBlock":1100,"maxBlocksPerWave":2}' > "${work}/schedule.json"
+          pnpm --filter @avalon/server arena:daily plan --date "${date}" --arena "${work}" --out "${RUNNER_TEMP}/smoke/plan.json"
+          for i in 0 1; do
+            pnpm --filter @avalon/server arena:daily block --plan "${RUNNER_TEMP}/smoke/plan.json" --index "${i}" \
+              --workers "$(nproc)" --out "${RUNNER_TEMP}/smoke/blocks/block-${i}.json"
+          done
+          pnpm --filter @avalon/server arena:daily merge --plan "${RUNNER_TEMP}/smoke/plan.json" --in "${RUNNER_TEMP}/smoke/blocks" \
+            --arena "${work}" --summary "$GITHUB_STEP_SUMMARY"
           { echo; echo "（試跑，不寫進排行榜；runner 有 $(nproc) 個 vCPU。）"; } >> "$GITHUB_STEP_SUMMARY"

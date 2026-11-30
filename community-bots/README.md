@@ -8,7 +8,7 @@
 > （排行榜上的參考點 `AI騎士_百科`）。
 
 **一隻機器人 = AI騎士 的引擎 ＋ 你選的打法開關。** 不用寫程式：你只要交一份 `profile.json`，
-說你的機器人叫什麼、怎麼打、要調哪些開關。擂台每天會讓所有機器人和AI騎士 混在一起打 12 萬局，
+說你的機器人叫什麼、怎麼打、要調哪些開關。擂台會讓你的機器人坐 1 個座位、其他 9 位是 AI騎士_百科，在 151,200 種角色配置裡輪流坐每一家（另外還有 10 位都是風格騎士的「全騎士桌」），
 每隻都會坐到紅方和藍方、和各種隊友同桌，算出分數上排行榜。
 
 擂台**不執行任何人的程式碼**（第 1 階段）。開關只開放下面這張表；邏輯防護（例如好人上任務一律出成功）不能關。
@@ -63,7 +63,7 @@
 
 5. **投稿**：從你的 fork 開 PR，**只加你那一個資料夾**。PR 會自動跑檢查（`AI arena bot check`）；
    PR 上也會跑一場 2,000 局的小擂台，分數表在那次檢查的 job summary 裡（不會留言在 PR 上），先看看大概落在哪。
-   通過、審過就合併，合併當天就會補跑 2 萬局、上排行榜，之後每天一起打。
+   通過、審過就合併，合併當天就會跑 2 萬局、上排行榜，之後每天抽查。
 
 ## 規則
 
@@ -134,11 +134,12 @@
 
 ## 排行榜怎麼算
 
-- **每天凌晨 04:17（台灣時間）**GitHub Actions 跑每日大賽：12 萬局，切成 12 片同時跑（每片 1 萬局、約 1 小時）。
-  參賽 = AI騎士_百科 ＋ 示範對手 ＋ 官方 AI騎士（`_knights/`）＋ 所有合併進 main 的機器人。
-  10 人局、每個座位隨機抽一隻（可重複），角色由遊戲引擎發。**不用任何 AI 額度**：全部是 AI騎士 自己的引擎在 GitHub 上對打。
-- 有新的或改過的機器人合併進 main 時，當天再補跑 2 萬局，不用等到隔天。
-- 分數 = 分陣營的隊伍邏輯回歸：AI騎士_百科 固定 1500；+100 分大約是「一整邊都換成它、對手是 AI騎士_百科」時贏的機會變成 1.8 倍。
+- 每一局都是 **1 位機器人對 9 位 AI騎士_百科**：角色坐哪一家共有 151,200 種配置，你的機器人輪流坐 10 個座位。每一局都另外打一局
+  「同樣的牌、同樣的亂數、10 位全是 AI騎士_百科」當對照，所以「勝率差」就是換上你的機器人，那一邊多贏幾個百分點。
+- 機器人新加入或改過（或引擎更新）時跑 2 萬局；結果記在 `arena/state.json`，沒改就不重跑。每天另外抽查 3 萬局，再跑 3 萬局
+  「全騎士桌」（10 位都是風格機器人，分數 = 勝率減掉同角色同座位的平均）。量多少在 [`arena/schedule.json`](../arena/schedule.json)。
+  **不用任何 AI 額度**：全部是 AI騎士 自己的引擎在 GitHub 上對打。
+- 分數：AI騎士_百科 固定 1500；+100 分大約是「一整邊都換成它、對手是 AI騎士_百科」時贏的機會變成 1.8 倍（由勝率差換算）。
   分紅方分、藍方分，總分是兩者平均；括號是 95% 信賴區間。
 - 結果寫進 [`arena/leaderboard.json`](../arena/leaderboard.json)（只有機器人名字與作者自己公開的 GitHub 帳號），網站直接讀這一份；
   每天的分數另外存一份小快照在 [`arena/history/`](../arena/history/)（網站的走勢小圖用；60 天前的併成每週一份）。
@@ -152,7 +153,7 @@
 1. Copy [`_template/`](_template/) to `community-bots/<your-id>/` (lowercase letters, digits, dashes). Only `profile.json` and an optional `README.md` are allowed.
 2. Fill in `name` (≤ 24 chars), `author` (your GitHub handle, shown publicly), `style` (≤ 300 chars), and knobs in `overrides` (all seats), `sides.good` / `sides.evil`, or `roles.<role>`. Later layers win; unset knobs keep the default.
 3. `pnpm --filter @avalon/server arena:check community-bots/<id>` validates it; `arena:local community-bots/<id> [--games N]` plays it against the AI Knight with paired control games and prints win rates per side and role, the three-outcome split and the assassin hit rate.
-4. Open a PR from your fork that adds only your folder. The `AI arena bot check` workflow validates it; the PR also runs a 2,000-game smoke tournament (results in the job summary). Once merged it gets a 20,000-game catch-up run the same day, then plays in the daily tournament (120,000 games every night, 04:17 Taiwan time; no AI credits, only the engine playing itself on GitHub Actions).
+4. Open a PR from your fork that adds only your folder. The `AI arena bot check` workflow validates it; the PR also runs a small smoke run (results in the job summary). Once merged it plays 20,000 games the same day (one bot against nine AI騎士_百科 over every seat, each game paired with an all-AI騎士_百科 replay), then appears in the daily spot check and the all-knights table (no AI credits, only the engine playing itself on GitHub Actions).
 
 Rules: no player names, links or @mentions in `name` / `style`; no impersonating the site (`name` may not contain "百科AI" and may not start with "AI騎士", reserved for the official knights in `_knights/`); one bot per person; names must be unique. The arena never runs submitted code: every bot is a tuning of the core engine (code bots are not planned, see [`docs/ai/ARENA_CODE_BOTS.md`](../docs/ai/ARENA_CODE_BOTS.md)).
 
