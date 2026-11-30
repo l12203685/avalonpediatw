@@ -17,6 +17,7 @@
 import { randomBytes } from 'crypto';
 import type { ConceptStateRepoConfig } from '../bots/conceptDaily/config';
 import { GitHubJsonFile } from '../bots/conceptDaily/store';
+import { describeChatMood, validateChatMood, type ChatMoodConfig } from '@avalon/shared';
 import { knobFor } from '../arena/knobs';
 import {
   ARENA_ROLES,
@@ -68,6 +69,8 @@ export interface PlayerKnightAdjust {
   sides?: Partial<Record<ArenaSide, KnobValues>>;
   roles?: Partial<Record<ArenaRole, KnobValues>>;
   residualOff?: ResidualActionKey[];
+  /** 附加功能「發言狀態影響行為」（預設關；站長 2026-11-30）。 */
+  chatMood?: ChatMoodConfig;
 }
 
 export interface PlayerKnightHistoryEntry {
@@ -104,6 +107,7 @@ export interface PublicPlayerKnightAdjust {
   sides?: Partial<Record<ArenaSide, KnobValues>>;
   roles?: Partial<Record<ArenaRole, KnobValues>>;
   residualOff?: ResidualActionKey[];
+  chatMood?: ChatMoodConfig;
 }
 
 export interface PublicPlayerKnight {
@@ -130,7 +134,7 @@ export interface AdjustValidationResult {
 const INVISIBLE_RE = /[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/;
 const URL_RE = /(https?:\/\/|www\.)/i;
 const MENTION_RE = /@[A-Za-z0-9-]/;
-const ADJUST_TOP_KEYS = new Set(['schema', 'note', 'source', 'overrides', 'sides', 'roles', 'residualOff']);
+const ADJUST_TOP_KEYS = new Set(['schema', 'note', 'source', 'overrides', 'sides', 'roles', 'residualOff', 'chatMood']);
 const ROLE_SET = new Set<string>(ARENA_ROLES);
 const RESIDUAL_SET = new Set<string>(RESIDUAL_ACTION_KEYS);
 
@@ -218,7 +222,7 @@ export function validatePlayerKnightAdjust(raw: unknown): AdjustValidationResult
   }
   for (const k of Object.keys(raw)) {
     if (!ADJUST_TOP_KEYS.has(k)) {
-      errors.push(`不認得的欄位「${k}」（只接受 schema、note、source、overrides、sides、roles、residualOff）`);
+      errors.push(`不認得的欄位「${k}」（只接受 schema、note、source、overrides、sides、roles、residualOff、chatMood）`);
     }
   }
   if (raw.schema !== undefined && raw.schema !== 1) {
@@ -283,6 +287,11 @@ export function validatePlayerKnightAdjust(raw: unknown): AdjustValidationResult
     }
   }
 
+  const chatMood = raw.chatMood === undefined ? undefined : validateChatMood(raw.chatMood, errors);
+  if (chatMood?.enabled && (chatMood.sensitivity === 0 || chatMood.aspects.length === 0)) {
+    warnings.push('chatMood 開了但敏感度是 0 或沒選影響的面向：等於沒開');
+  }
+
   if (errors.length > 0) return { ok: false, errors, warnings };
 
   const adjust: PlayerKnightAdjust = { schema: 1 };
@@ -292,6 +301,7 @@ export function validatePlayerKnightAdjust(raw: unknown): AdjustValidationResult
   if (sides) adjust.sides = sides;
   if (roles) adjust.roles = roles;
   if (residualOff) adjust.residualOff = residualOff;
+  if (chatMood) adjust.chatMood = chatMood;
   return { ok: true, errors, warnings, adjust };
 }
 
@@ -320,6 +330,11 @@ export function summarizeAdjustDiff(prev: PlayerKnightAdjust | undefined, next: 
   const nextOff = (next.residualOff ?? []).join(',');
   if (prevOff !== nextOff) {
     parts.push(nextOff ? `停用殘差(${nextOff})` : '啟用全部殘差');
+  }
+  const prevMood = describeChatMood(prev?.chatMood);
+  const nextMood = describeChatMood(next.chatMood);
+  if (prevMood !== nextMood) {
+    parts.push(nextMood ? (prevMood ? '調整發言狀態影響行為' : '開啟發言狀態影響行為') : '關閉發言狀態影響行為');
   }
   if (parts.length === 0 && (prev?.note ?? '') !== (next.note ?? '')) {
     parts.push('更新說明文字');
@@ -451,6 +466,8 @@ export function buildPublicKnightsPayload(state: PlayerKnightsState): PublicKnig
     if (record.adjust.residualOff && record.adjust.residualOff.length > 0) {
       cleanAdjust.residualOff = [...record.adjust.residualOff];
     }
+    // 附加功能的設定只是參數（不含任何聊天內容），可以公開。
+    if (record.adjust.chatMood) cleanAdjust.chatMood = { ...record.adjust.chatMood, aspects: [...record.adjust.chatMood.aspects] };
     knights.push({
       playerId: record.playerId,
       knightId: record.knightId,
