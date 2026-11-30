@@ -256,6 +256,38 @@ function a2FlaggedIndependently(obs: PlayerObservation, candidates: readonly str
   return flagged;
 }
 
+// ── Mission checks ─────────────────────────────────────────────
+
+/**
+ * INV-Q2 (practice game 2026-11-29: R4 at 2:1 with two recognised reds on the team, both played success and blue took its third mission):
+ * at either side's match point (blue has two mission wins, or red two fails), when the reds on a mission can fail it — some red on it sees
+ * enough reds on the team (itself + the teammates it recognises) for the fails required — the mission gets at least the fails required.
+ * `records` = every recorded decision of one game (any seats); one record per mission that has a red quest card at a match point.
+ */
+export function checkMissionCards(records: readonly DecisionRecord[], L: Ledger): void {
+  const byRound = new Map<number, DecisionRecord[]>();
+  for (const rec of records) {
+    if (rec.kind !== 'quest_vote' || rec.obs.myTeam !== 'evil') continue;
+    const list = byRound.get(rec.obs.currentRound) ?? [];
+    list.push(rec);
+    byRound.set(rec.obs.currentRound, list);
+  }
+  for (const [round, cards] of byRound) {
+    const obs = cards[0].obs;
+    const results = obs.questResults ?? [];
+    const wins = results.filter((r) => r === 'success').length;
+    const fails = results.filter((r) => r === 'fail').length;
+    if (wins < 2 && fails < 2) continue;
+    const need = AVALON_CONFIG[obs.playerCount]?.questFailsRequired[round - 1] ?? 1;
+    const team = obs.proposedTeam ?? [];
+    const sees = Math.max(...cards.map((c) => 1 + team.filter((id) => id !== c.obs.myPlayerId && c.obs.knownEvils.includes(id)).length));
+    if (sees < need) continue;
+    const played = cards.filter((c) => c.action?.type === 'quest_vote' && c.action.vote === 'fail').length;
+    L.inc(`Q2.${wins >= 2 ? 'blueMatch' : 'redMatch'}.n`);
+    L.record('INV-Q2', { violated: played < need });
+  }
+}
+
 // ── Decision checks ────────────────────────────────────────────
 
 /**
@@ -541,6 +573,7 @@ export function checkDecision(
       // loyal holding the thumb constraint would lake (same draws).
       if (rec.lakeAsLoyal !== undefined && rec.lakeTarget !== undefined) {
         if (rec.lakeGuard41 === true) L.record('INV-PL2', { exempt: 'Percival skips the read-confident Morgana (owner 11/11 ruling (4), goodLake41)' });
+        else if (rec.lakeThumb1129 === true) L.record('INV-PL2', { exempt: 'Percival lakes the thumb he reads as Merlin after a failed mission (owner 11/29 ruling, practiceFix1129)' });
         else L.record('INV-PL2', { violated: rec.lakeAsLoyal !== rec.lakeTarget });
       }
       break;

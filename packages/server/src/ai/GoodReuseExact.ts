@@ -18,6 +18,7 @@ import type { AgentTuning } from './AgentTuning';
 import { teamReuseGuard } from './TeamReuse';
 import { goodVouchTeamConstraint } from './GoodLakeFollowUp';
 import { provenRedBar, provenRedStats, refillWithoutProven } from './ProvenRed';
+import { reuseHidesRed1129 } from './PracticeFix1129';
 
 export function goodReuseExactTeam(
   tuning: Readonly<AgentTuning>,
@@ -56,6 +57,10 @@ export function goodReuseExactTeam(
     team = refillWithoutProven(tuning, obs, team, proven, allowed);
     if (!team) return action;
   }
+  // `practiceFix1129` bit 1 (PracticeFix1129.ts; practice game 2026-11-29): the leader's own certainty still proves a red on the re-proposal
+  // (Percival: both thumbs on the successful team) — a hidden success, not a clean team → keep the pipeline's team. Checked after the
+  // proven-red refill, so a re-proposal without the proven red stays.
+  if (reuseHidesRed1129(tuning, obs, team)) return action;
   const key = [...team].sort().join(',');
   if (obs.voteHistory.some((v) => v.round === round && [...v.team].sort().join(',') === key)) return action;
   if ([...action.teamIds].sort().join(',') === key || !allowed(team)) return action;

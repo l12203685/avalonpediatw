@@ -435,6 +435,16 @@ export function replayRule(
         mismatch: !sameAction(action, real),
       };
     }
+    // Red quest-card rules (practice game 2026-11-29: they all read as a bare 「前向推理：評估 1 個選項」).
+    if (desc.startsWith('red rank order')) {
+      return { rule: '紅方位階法：隊上認得的紅分配失敗牌（第 1–3 局刺客先出、莫甘娜其次、莫德雷德藏；第 4 局要兩張時一起出；第 5 局都出）', mismatch: !sameAction(action, real) };
+    }
+    if (desc.startsWith('two recognised reds on a one-fail mission')) {
+      return { rule: '兩個相認紅在一張失敗就夠的任務：照約定剛好出一張', mismatch: !sameAction(action, real) };
+    }
+    if (desc === 'red match point: every known red fails') {
+      return { rule: '紅方已拿兩局、自己知道的紅夠讓任務失敗：每一個都出失敗（A1）', mismatch: !sameAction(action, real) };
+    }
     if (desc.startsWith('human quest-card rule')) {
       return { rule: '真人任務牌規則（R1 莫甘娜為隊上唯一紅方時出失敗）', mismatch: !sameAction(action, real) };
     }
@@ -472,9 +482,19 @@ export function replayRule(
   }
 }
 
-function withReplay(base: DecisionExplanation, replay: ReplayResult | undefined): DecisionExplanation {
+/** An AI騎士 with a residual layer (`arena/knightAgent.ts` KnightAgent; duck-typed so this file does not import the arena). */
+function hasResidualLayer(agent: AvalonAgent | undefined): boolean {
+  return typeof agent === 'object' && agent !== null && 'residualPolicy' in agent;
+}
+
+function withReplay(base: DecisionExplanation, replay: ReplayResult | undefined, agent?: AvalonAgent): DecisionExplanation {
   if (!replay) return base;
-  const rule = replay.mismatch ? `${replay.rule}（重算結果與實際不同，僅供參考）` : replay.rule;
+  // Practice game 2026-11-29: the bots were AI騎士 with a residual layer; every decision the layer changed read as a bare
+  // 「重算結果與實際不同」 — say which layer changed it.
+  const why = hasResidualLayer(agent)
+    ? '（這是引擎的決定；實際的決定被這位 AI騎士 的殘差層（模仿那位玩家的習慣）換掉了）'
+    : '（重算結果與實際不同，僅供參考）';
+  const rule = replay.mismatch ? `${replay.rule}${why}` : replay.rule;
   return { ...base, rule };
 }
 
@@ -505,7 +525,7 @@ export function explainTeamProposal(obs: PlayerObservation, teamIds: readonly st
     knowledge: describeKnowledge(obs),
     ...campSuspects(obs),
   };
-  return withReplay(base, replayRule(obs, agent, { type: 'team_select', teamIds: [...teamIds] }));
+  return withReplay(base, replayRule(obs, agent, { type: 'team_select', teamIds: [...teamIds] }), agent);
 }
 
 export function explainTeamVote(obs: PlayerObservation, approve: boolean, agent?: AvalonAgent): DecisionExplanation {
@@ -529,7 +549,7 @@ export function explainTeamVote(obs: PlayerObservation, approve: boolean, agent?
     knowledge: describeKnowledge(obs),
     ...campSuspects(obs),
   };
-  return withReplay(base, replayRule(obs, agent, { type: 'team_vote', vote: approve }));
+  return withReplay(base, replayRule(obs, agent, { type: 'team_vote', vote: approve }), agent);
 }
 
 export function explainQuestCard(obs: PlayerObservation, card: 'success' | 'fail', agent?: AvalonAgent): DecisionExplanation {
@@ -557,7 +577,7 @@ export function explainQuestCard(obs: PlayerObservation, card: 'success' | 'fail
     knowledge: describeKnowledge(obs),
     ...campSuspects(obs),
   };
-  return withReplay(base, replayRule(obs, agent, { type: 'quest_vote', vote: card }));
+  return withReplay(base, replayRule(obs, agent, { type: 'quest_vote', vote: card }), agent);
 }
 
 /**
@@ -778,6 +798,6 @@ export function explainAssassination(
     knowledge: describeKnowledge(obs),
     ...suspectsOf(obs, label, ranked),
   };
-  const replayed = withReplay(base, replayRule(obs, agent, { type: 'assassinate', targetId }));
+  const replayed = withReplay(base, replayRule(obs, agent, { type: 'assassinate', targetId }), agent);
   return rule ? { ...replayed, rule: replayed.rule ? `${rule}（${replayed.rule}）` : rule } : replayed;
 }
