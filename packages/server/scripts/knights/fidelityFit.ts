@@ -362,9 +362,11 @@ function publicRow(e: KnightEval, cols: readonly string[]): Record<string, unkno
   const where = Object.fromEntries(Object.entries(e.where)
     .sort((a, b) => (b[1].V3?.human ?? 0) - (a[1].V3?.human ?? 0)).slice(0, 12)
     .map(([k, byCol]) => [k, Object.fromEntries(main.filter((c) => byCol[c]).map((c) => [c, byCol[c]]))]));
-  const merlin = Object.fromEntries(Object.entries(e.merlin).map(([k, m]) => [k, { n: m.n, human: m.human, ...Object.fromEntries(main.filter((c) => m[c] !== undefined).map((c) => [c, m[c]])) }]));
+  // 梅林：只放「比率和本人差多少」（各項平均絕對差，決策點 ≥ 5 的項目），不放本人自己的比率。
+  const ms = Object.values(e.merlin).filter((m) => m.n >= 5);
+  const merlinGap = ms.length ? Object.fromEntries(cols.filter((c) => ms.every((m) => m[c] !== undefined)).map((c) => [c, Math.round((1000 * ms.reduce((t, m) => t + Math.abs(m[c] - m.human) / m.n, 0)) / ms.length) / 1000])) : {};
   const misses = Object.entries(e.misses).flatMap(([, m]) => Object.entries(m)).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([type, n]) => ({ type, n }));
-  return { rates, f1, confusion, where, overrides: e.overrides, merlin, misses };
+  return { rates, f1, confusion, where, overrides: e.overrides, merlinGap, misses };
 }
 
 /** 逐點的錯誤（私人：局號、座位、真人做了什麼、騎士做了什麼）。 */

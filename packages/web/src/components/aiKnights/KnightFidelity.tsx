@@ -92,7 +92,7 @@ export function KnightFidelityDetail({ k, file, toDisplay = same }: { k: FidKnig
             {ACTIONS.map(({ key, label, f1, weak }) => {
               const c = cell(k, key, 'V3', f1);
               if (c.v === null && c.n === null) return null;
-              const gap = f1 ? null : gapTo90(c.v);
+              const gap = f1 || weak ? null : gapTo90(c.v);
               return (
                 <tr key={key} className={weak ? 'text-zinc-500' : ''}>
                   <td className="px-2 py-1.5 text-zinc-200">{toDisplay(label)}</td>
