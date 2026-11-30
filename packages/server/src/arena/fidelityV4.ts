@@ -4,7 +4,7 @@
  */
 import { prepTeam } from './imitation';
 import {
-  lakeRows4, lakeScores4, pairCard, seatRows4, teamScores4, teamWeights4, voteRow4, voteScore4,
+  lakeRows4, lakeScores4, pairCard, seatRows4, teamRank4, teamWeights4, voteRow4, voteScore4,
   type Imitation4Layer, type Model4,
 } from './imitation4';
 import type { TeamSpot4 } from './imitation4Features';
@@ -39,10 +39,10 @@ function team4(s: V4Spec, r: TeamRec3, role: string): number[][] | undefined {
   const group = teamGroupOf(role, SIDE_OF(role));
   const w = teamWeights4(s.model, s.layer, group, s.withPlayer);
   if (!w) return undefined;
-  const rows = seatRows4(r.S, r.S4, { k: r.sz, round: r.r, attempt: r.a, rf: r.rf, bw: r.bw, group });
+  const ctx = { round: r.r, attempt: r.a, rf: r.rf, bw: r.bw, group };
+  const rows = seatRows4(r.S, r.S4, { k: r.sz, ...ctx });
   const prep = prepTeam(spotOfRec(r));
-  const z = teamScores4(s.model, w, rows, prep.E, prep.combos, spot4OfRec(r), r.sz);
-  const order = rankIdx(z);
+  const { order } = teamRank4(s.model, w, { rows, S: r.S, S4: r.S4, E3: prep.E, combos: prep.combos, spot4: spot4OfRec(r), k: r.sz, ctx });
   const blocked = new Set(r.bm ?? []);
   const seats = (c: number): number[] => prep.combos[c].map((i) => i + 1);
   const top1 = order.slice(0, 5).find((c) => !blocked.has(c));

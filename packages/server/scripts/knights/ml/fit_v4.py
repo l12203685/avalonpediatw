@@ -449,7 +449,34 @@ def fit_team(D, tr, folds, threads, lam_grid, fixed_lam=None):
         log(f'team: λ {lam} (scores {[round(s) for s in score]})')
     use = np.zeros(len(D.T), bool); use[idx] = True
     layers = fit_layers(lam, use)
-    return dict(trees=trees, stage2={k: [round(float(x), 5) for x in v] for k, v in pooled.items()}, lam=lam), layers
+    # 第三段：第二段的前 K 名再用樹重排（LightGBM lambdarank；全體）。特徵用沒看過那一局的座位分數、全體的第二段權重。
+    rows, ys, gs = [], [], []
+    for i in idx:
+        r_, o = rerank_rows(D, i, oofU[i], pooled[TEAM_GROUPS[D.tg[i]]])
+        rows.append(r_); ys.append((o == D.ty[i]).astype(int)); gs.append(len(o))
+    p = dict(objective='lambdarank', learning_rate=0.05, num_leaves=31, min_data_in_leaf=50, feature_fraction=0.8, bagging_fraction=0.8,
+             bagging_freq=1, verbose=-1, num_threads=threads, deterministic=True, force_row_wise=True, seed=1, eval_at=[1], lambdarank_truncation_level=10)
+    rb = lgb.train(p, lgb.Dataset(np.vstack(rows).astype(np.float32), np.concatenate(ys), group=gs), num_boost_round=RERANK_ROUNDS)
+    log('team: rerank trees done')
+    return dict(trees=trees, stage2={k: [round(float(x), 5) for x in v] for k, v in pooled.items()}, lam=lam,
+                rerank={'trees': export_trees(rb), 'k': RERANK_K}), layers
+
+
+RERANK_K = 40
+RERANK_ROUNDS = 300
+
+
+def rerank_rows(D, i, u, w):
+    """第三段的候選（第二段分數的前 K 名，同分照候選順序）與特徵：[第二段特徵 21, Σ SEAT3, Σ SEAT_EXTRA4, 第二段分數, 第幾局, 第幾次, 紅方失敗數, 藍方成功數, 群組, 隊伍人數]。"""
+    r = D.T[i]
+    C, M = combos(len(r['S']), r['sz'])
+    Z2 = stage2_feats(D, i, u)
+    z = Z2 @ w
+    o = np.array(sorted(range(len(z)), key=lambda c: (-z[c], c))[:RERANK_K])
+    S = np.array(r['S'], dtype=np.float64); S4 = np.array(r['S4'], dtype=np.float64)
+    ctx = np.array([r['r'], min(r['a'], 5), r['rf'], r['bw'], D.tg[i], r['sz']], dtype=np.float64)
+    rows = np.hstack([Z2[o], M[o] @ S, M[o] @ S4, z[o][:, None], np.repeat(ctx[None, :], len(o), 0)])
+    return rows, o
 
 
 # ── 湖中對象 ───────────────────────────────────────────────

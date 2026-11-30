@@ -43,6 +43,7 @@ const stump = (f: number, lo: number, hi: number): Tree => ({ f: [f], t: [0.5], 
 
 /** 合成的全體模型：投票、派隊座位、湖中都只看「引擎」那一欄；相認紅同隊：第 3 局起全部出失敗。 */
 const ENG = SEAT3.indexOf('eng');
+const TEAM_EXTRA3_SWAP1 = 4; // TEAM_EXTRA3 的 swap1PrevProp
 const SYN: Model4 = {
   version: 4, adopt: { vote: true, team: true, lake: true, pair: true },
   vote: { trees: [stump(VOTE3.indexOf('eng'), -2, 2)], shift: {} },
@@ -153,7 +154,14 @@ describe('ImitationPolicy4 (runtime)', () => {
 
   it('gives the same decisions as the offline evaluation on the extracted record (same scoring code)', () => {
     // 照 fidelityExtract.ts 的方式把局面存成紀錄，再用評估的 predictWith4 算一次：和上場一樣。
-    const model: Model4 = { ...SYN, team: { ...SYN.team, trees: [stump(SEAT3.indexOf('pRed'), 1, -1), stump(ENG, 0, 0.7)] } };
+    const model: Model4 = {
+      ...SYN,
+      team: {
+        ...SYN.team, trees: [stump(SEAT3.indexOf('pRed'), 1, -1), stump(ENG, 0, 0.7)],
+        // 第三段（重排前 12 名）：看「和上一次提議差一個人」那一欄與 Σ自己。
+        rerank: { trees: [stump(1 + TEAM_EXTRA3_SWAP1, 0, 1), stump(21, 0, -0.5)], k: 12 },
+      },
+    };
     const pol = new ImitationPolicy4(bundle, DEFAULT_AGENT_TUNING, model);
     const spec: V4Spec = { model, layer: bundle.layer, withPlayer: true, use: new Set(['vote', 'team', 'lake', 'pair']), v3: vectorsOfWeights(V3W), pairOf: new Map() };
     const eng = ['P1', 'P2', 'P5', 'P9'];

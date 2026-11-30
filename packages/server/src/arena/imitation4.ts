@@ -48,7 +48,7 @@ export interface Model4 {
   /** 哪些動作上場換成 v4（照樣本外評估）。 */
   adopt: { vote: boolean; team: boolean; lake: boolean; pair: boolean };
   vote: { trees: Tree[]; shift: Partial<Record<VoteGroup, number>> };
-  team: { trees: Tree[]; stage2: Partial<Record<TeamGroup, number[]>> };
+  team: { trees: Tree[]; stage2: Partial<Record<TeamGroup, number[]>>; rerank?: { trees: Tree[]; k: number } };
   lake: { trees: Tree[]; phi: number[] };
   /** 相認紅同隊：類別 1（剛好一張）、2（全部）對類別 0（沒人出）的權重（`PAIR_FEATURES` 的順序）。 */
   pair: { w: number[][] };
@@ -119,10 +119,43 @@ export function teamWeights4(model: Model4, layer: Imitation4Layer | null | unde
   return (withPlayer ? layer?.team?.[group] : undefined) ?? model.team.stage2[group];
 }
 
-/** 座位分數 → 每組候選的分數（候選順序 = `combosOf(n, k)`）。 */
-export function teamScores4(model: Model4, w: readonly number[], rows: readonly (readonly number[])[], E3: Float32Array, combos: readonly number[][], spot4: TeamSpot4, k: number): number[] {
-  const u = rows.map((x) => treesScore(model.team.trees, x));
-  return teamStage2(u, E3, combos, spot4, k).map((z) => { let s = 0; for (let i = 0; i < z.length; i++) s += w[i] * z[i]; return s; });
+/** 一個派隊決策點要的東西（擬合的抽出資料、上場的局面都整理成這樣）。 */
+export interface TeamInput4 {
+  /** 座位分數的特徵（`seatRows4`）。 */
+  rows: readonly (readonly number[])[];
+  S: readonly (readonly number[])[];
+  S4: readonly (readonly number[])[];
+  E3: Float32Array;
+  combos: readonly number[][];
+  spot4: TeamSpot4;
+  k: number;
+  ctx: { round: number; attempt: number; rf: number; bw: number; group: TeamGroup };
+}
+
+/**
+ * 派隊的排名：座位分數 → 第二段（所有合法的隊，線性）→ 第三段（第二段的前 K 名用樹重排）。
+ * 回傳候選（`combos` 的索引）由最像到最不像的順序，和每組的第二段分數 z、前 K 名的第三段分數 rr。
+ */
+export function teamRank4(model: Model4, w: readonly number[], t: TeamInput4): { order: number[]; z: number[]; rr: Map<number, number> } {
+  const u = t.rows.map((x) => treesScore(model.team.trees, x));
+  const Z2 = teamStage2(u, t.E3, t.combos, t.spot4, t.k);
+  const z = Z2.map((x) => { let s = 0; for (let i = 0; i < x.length; i++) s += w[i] * x[i]; return s; });
+  const byZ = [...z.keys()].sort((a, b) => z[b] - z[a] || a - b);
+  const rr = new Map<number, number>();
+  const re = model.team.rerank;
+  if (!re || re.trees.length === 0) return { order: byZ, z, rr };
+  const top = byZ.slice(0, re.k);
+  const F = t.S[0]?.length ?? 0;
+  const F4 = t.S4[0]?.length ?? 0;
+  const ctx = [t.ctx.round, Math.min(t.ctx.attempt, 5), t.ctx.rf, t.ctx.bw, TEAM_GROUPS.indexOf(t.ctx.group), t.k];
+  for (const c of top) {
+    const sS = new Array<number>(F).fill(0);
+    const sS4 = new Array<number>(F4).fill(0);
+    for (const i of t.combos[c]) { for (let f = 0; f < F; f++) sS[f] += t.S[i][f]; for (let f = 0; f < F4; f++) sS4[f] += t.S4[i][f]; }
+    rr.set(c, treesScore(re.trees, [...Z2[c], ...sS, ...sS4, z[c], ...ctx]));
+  }
+  const reranked = [...top].sort((a, b) => rr.get(b)! - rr.get(a)! || a - b);
+  return { order: [...reranked, ...byZ.slice(re.k)], z, rr };
 }
 
 // ── 湖中 ───────────────────────────────────────────────────
@@ -222,7 +255,7 @@ export class ImitationPolicy4 extends ImitationPolicy {
     this.model = model;
   }
 
-  private teamCtx(obs: PlayerObservation, engineTeam: readonly string[]): { scores: number[]; combos: number[][] } | null {
+  private teamCtx(obs: PlayerObservation, engineTeam: readonly string[]): { order: number[]; score: (c: number) => number; combos: number[][] } | null {
     const k = AVALON_CONFIG[obs.playerCount]?.questTeams[obs.currentRound - 1] ?? 3;
     const n = obs.allPlayerIds.length;
     if (k > n || engineTeam.length !== k) return null;
@@ -232,17 +265,23 @@ export class ImitationPolicy4 extends ImitationPolicy {
     const S = r3m(seatFeatures3(obs, engineTeam, this.tun));
     const spot3 = teamSpot3(obs, engineTeam, this.tun);
     const spot4 = teamSpot4(obs);
-    const rows = seatRows4(S, spot4.S4, { k, round: obs.currentRound, attempt: (obs.failCount ?? 0) + 1, rf: failsOf(obs), bw: winsOf(obs), group });
+    const ctx = { round: obs.currentRound, attempt: (obs.failCount ?? 0) + 1, rf: failsOf(obs), bw: winsOf(obs), group };
+    const rows = seatRows4(S, spot4.S4, { k, ...ctx });
     const prep = prepTeam(spot3);
-    return { scores: teamScores4(this.model, w, rows, prep.E, prep.combos, spot4, k), combos: combosOf(n, k) };
+    const r = teamRank4(this.model, w, { rows, S, S4: spot4.S4, E3: prep.E, combos: prep.combos, spot4, k, ctx });
+    // 分數（給「發言狀態」的溫度抽樣、前三名的機率）：重排過的前 K 名用第三段分數，其他用第二段（排在後面）。
+    const low = Math.min(...r.z);
+    const score = (c: number): number => (r.rr.size ? (r.rr.get(c) ?? low - 100) : r.z[c]);
+    return { order: r.order, score, combos: combosOf(n, k) };
   }
 
   override rankTeams(obs: PlayerObservation, engineTeam: readonly string[], top = 3): RankedTeam[] {
     if (!this.model.adopt.team) return super.rankTeams(obs, engineTeam, top);
     const c = this.teamCtx(obs, engineTeam);
     if (!c) return super.rankTeams(obs, engineTeam, top);
-    const p = softmax(c.scores);
-    return topK(c.scores, top).map((i) => ({ team: c.combos[i].map((s) => obs.allPlayerIds[s]), p: p[i] }));
+    const head = c.order.slice(0, Math.max(top, 1));
+    const p = softmax(head.map(c.score));
+    return head.slice(0, top).map((i, n) => ({ team: c.combos[i].map((s) => obs.allPlayerIds[s]), p: p[n] }));
   }
 
   override team(obs: PlayerObservation, engineTeam: readonly string[]): string[] {
@@ -253,7 +292,7 @@ export class ImitationPolicy4 extends ImitationPolicy {
     if (!this.model.adopt.team) return super.teamScores(obs, engineTeam, top);
     const c = this.teamCtx(obs, engineTeam);
     if (!c) return super.teamScores(obs, engineTeam, top);
-    return topK(c.scores, top).map((i) => ({ team: c.combos[i].map((s) => obs.allPlayerIds[s]), z: c.scores[i] }));
+    return c.order.slice(0, top).map((i) => ({ team: c.combos[i].map((s) => obs.allPlayerIds[s]), z: c.score(i) }));
   }
 
   override voteLogit(obs: PlayerObservation, engineVote: boolean): number | null {
