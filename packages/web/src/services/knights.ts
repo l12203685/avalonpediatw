@@ -15,6 +15,8 @@ export interface KnightSummary {
   style: string;
   /** 學習樣本（站長 2026-11-27）：網站真人局場數、拿來學的座位數。百科、舊版伺服器沒有。 */
   samples?: { games: number; seats: number };
+  /** 附加功能「發言狀態影響行為」開著時的一行說明（沒開、舊版伺服器沒有）。 */
+  chatMood?: string;
 }
 
 export const DEFAULT_KNIGHT_ID = 'baike';

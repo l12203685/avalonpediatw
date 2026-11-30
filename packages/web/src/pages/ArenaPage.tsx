@@ -273,6 +273,7 @@ function BoardTable({
                 </p>
                 <p className="mt-0.5 max-w-md break-words text-[10px] text-zinc-500">{b.knobs.length ? b.knobs.join(sep) : t('noKnobs')}</p>
                 <SamplesLine samples={b.samples} />
+                {b.chatMood && <p className="mt-0.5 max-w-md break-words text-[10px] text-amber-200/90">{toDisplay(b.chatMood)}</p>}
               </td>
               <td className={td}>
                 <span className="font-semibold text-white">{fmtRating(b.rating.overall)}</span>
@@ -332,6 +333,7 @@ function BotCard({
         {t('knobsLine', { list: b.knobs.length ? b.knobs.join(sep) : t('noKnobs') })}
       </p>
       <SamplesLine samples={b.samples} />
+      {b.chatMood && <p className="mt-1 break-words text-[10px] text-amber-200/90">{toDisplay(b.chatMood)}</p>}
     </li>
   );
 }
