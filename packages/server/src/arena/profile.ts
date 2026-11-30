@@ -8,6 +8,7 @@
 import { DEFAULT_AGENT_TUNING, type AgentTuning } from '../ai/AgentTuning';
 import { ARENA_KNOBS, knobFor } from './knobs';
 import { validateResidual, type ResidualWeights } from './residual';
+import { validateSamples, type KnightSamples } from './samples';
 
 export const PROFILE_SCHEMA_VERSION = 1;
 /**
@@ -38,7 +39,7 @@ export interface BotProfile {
   tag?: string;
   /** 官方的 AI騎士（只有 `community-bots/_knights/` 裡的可以、而且一定要寫 `true`；作者固定 `HOUSE_AUTHOR`）。 */
   official?: boolean;
-  /** 對應的玩家 ID（官方 AI騎士 統一模型：名字須為 `AI騎士_{playerId}_{##}`）。 */
+  /** 對應的玩家 ID（官方 AI騎士 統一模型：名字須為 `AI騎士_{playerId}`；站長 2026-11-27 起不帶數字，舊的 `_{##}` 照樣收）。 */
   playerId?: string;
   /** 第 1 層擬合狀態（`'none'` = 尚無牌譜／預設引擎；`'fitted'` = 已從牌譜擬合）。 */
   fit?: 'none' | 'fitted';
@@ -50,6 +51,8 @@ export interface BotProfile {
   roles?: Partial<Record<ArenaRole, KnobValues>>;
   /** 每人殘差層（schema 2，只有官方 AI騎士）：引擎決定之後，用那位玩家自己的牌局學到的權重重新打分。 */
   residual?: ResidualWeights;
+  /** 學習樣本數（只有官方 AI騎士；擬合程式從真人局算的數字，`samples.ts`）。 */
+  samples?: KnightSamples;
   /** 合併第 2 層（adjust.json）後要停用殘差層的動作清單。 */
   residualOff?: ResidualAction[];
 }
@@ -116,7 +119,7 @@ export function isHouseKnightName(name: string): boolean {
   return foldName(name).startsWith(HOUSE_NAME_PREFIX);
 }
 
-const TOP_KEYS = new Set(['schema', 'name', 'author', 'style', 'tag', 'official', 'playerId', 'fit', 'overrides', 'sides', 'roles', 'residual', 'residualOff']);
+const TOP_KEYS = new Set(['schema', 'name', 'author', 'style', 'tag', 'official', 'playerId', 'fit', 'overrides', 'sides', 'roles', 'residual', 'residualOff', 'samples']);
 const ADJUST_KEYS = new Set(['schema', 'note', 'source', 'overrides', 'sides', 'roles', 'residualOff']);
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
@@ -183,6 +186,11 @@ export function validateProfile(raw: unknown, id?: string, opts: { house?: boole
     else if (raw.schema !== PROFILE_SCHEMA_RESIDUAL) errors.push('有 residual 時 schema 要是 2');
     else residual = validateResidual(raw.residual, errors);
   }
+  let samples: KnightSamples | undefined;
+  if (raw.samples !== undefined) {
+    if (!opts.house) errors.push('samples（學習樣本數）只給官方的 AI騎士 用');
+    else samples = validateSamples(raw.samples, errors);
+  }
   const name = checkText('name', raw.name, NAME_MAX, errors);
   if (name) {
     const folded = name.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
@@ -198,8 +206,8 @@ export function validateProfile(raw: unknown, id?: string, opts: { house?: boole
     if (!opts.house) errors.push('playerId 只給官方的 AI騎士（community-bots/_knights/）用');
     else {
       playerId = checkText('playerId', raw.playerId, 16, errors);
-      if (playerId && name && !new RegExp(`^AI騎士_${playerId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}_\\d{2}$`).test(name)) {
-        errors.push(`name 要符合 AI騎士_${playerId}_{##}（現在「${name}」）`);
+      if (playerId && name && !new RegExp(`^AI騎士_${playerId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:_\\d{2})?$`).test(name)) {
+        errors.push(`name 要符合 AI騎士_${playerId}（現在「${name}」）`);
       }
     }
   }
@@ -262,6 +270,7 @@ export function validateProfile(raw: unknown, id?: string, opts: { house?: boole
   if (sides) profile.sides = sides;
   if (roles) profile.roles = roles;
   if (residual) profile.residual = residual;
+  if (samples) profile.samples = samples;
   if (residualOff && residualOff.length > 0) profile.residualOff = residualOff;
   return { ok: true, errors, warnings, profile };
 }
