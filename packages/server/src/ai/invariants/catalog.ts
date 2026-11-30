@@ -82,6 +82,8 @@ export const INVARIANTS: readonly InvariantSpec[] = [
     rule: 'games where some good seat\'s L1 (A0) is empty and the layer falls back to L0 are logged (one record per game; the fallback is an exemption, never a violation)' },
   { id: 'INV-Q1', refs: ['rule'], kind: 'hard', status: 'enforced', side: 'good',
     rule: 'a good player never plays a fail card' },
+  { id: 'INV-Q2', refs: ['owner 2026-04-24 batch 6', 'practice 2026-11-29'], kind: 'hard', status: 'enforced', side: 'red',
+    rule: 'at either side\'s match point (blue two mission wins or red two fails), when some red on the mission sees enough reds on the team (itself + the teammates it recognises) for the fails required, the mission gets at least the fails required (「紅方或藍方已經聽牌 紅方就不可能躲藏 一定會出任務失敗」; one record per mission)' },
   { id: 'INV-T1', refs: ['C2', 'C4', 'C6', 'P1', 'P2', 'K2'], kind: 'hard', status: 'enforced', side: 'good',
     rule: 'a good leader never proposes a team that must fail (minReds at L1* >= fails required; Merlin\'s own sight is exempt on a doomed R1-R2 proposal and on an R3+ non-key re-proposal of a successful mission team, Edward 2026-11-01; and, with `merlinGatedThumb83` on, on a team holding exactly one seen red inside the round-83 gate: the good five still findable by missions + lake after this team fails, and the good side still takes Merlin for good, owner 2026-11-26)' },
   { id: 'INV-V1', refs: ['C2', 'C4', 'C6', 'P1', 'P2', 'K2'], kind: 'hard', status: 'enforced', side: 'good',

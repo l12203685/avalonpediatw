@@ -285,6 +285,9 @@ describe('AgentTuning — flags', () => {
     Object.assign(before1G, { merlinGatedThumb83: 0 });
     // Round 84 (red match point): earlyGo84=0.3 (blue early-go outer white) and redSixWhite84=1 with redWhiteScope84=4 (red six-white outer white) joined the default.
     Object.assign(before1G, { earlyGo84: 0, redSixWhite84: 0, redWhiteScope84: 0 });
+    // Practice game 2026-11-29 (PracticeFix1129.ts): practiceFix1129=3 (no re-proposal of a successful team the leader proves held a red;
+    // Percival lakes the thumb he reads as Merlin when it sat on a failed mission) joined the default.
+    Object.assign(before1G, { practiceFix1129: 0 });
     expect(describeAgentTuning(before1G)).toBe(
       'r3NormalVotePrior=0.6,r3NormalVotePriorEvilOnly,goodLakeTargetMostSuspicious,humanQuestCardRules,assassinModel,' +
         'evilLakeHumanStrategy,evilVouchFollowUp,evilLakeFrameHumanRate,goodLakeInfoMax,' +
