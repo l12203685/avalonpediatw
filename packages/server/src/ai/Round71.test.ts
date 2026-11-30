@@ -40,7 +40,8 @@ function obs(over: Partial<PlayerObservation> = {}): PlayerObservation {
   } as PlayerObservation;
 }
 
-const at = (theta: number, scope = 0): ReturnType<typeof resolveAgentTuning> => resolveAgentTuning({ redR5Red71: theta, redR5Red71Scope: scope });
+// 表壞認定規則（2026-11-30）會把「贊成公開必敗的隊」改成反對；這裡量的是開關本身，所以關掉規則（兩者怎麼並存交站長）。
+const at = (theta: number, scope = 0): ReturnType<typeof resolveAgentTuning> => resolveAgentTuning({ redR5Red71: theta, redR5Red71Scope: scope, showBadRules: 0 });
 
 describe('round 71 switches', () => {
   it('default off in the default and legacy tables; on at the human tables (redR5Red71 only); flags parse', () => {

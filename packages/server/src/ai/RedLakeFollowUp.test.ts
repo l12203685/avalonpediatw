@@ -124,7 +124,7 @@ describe('RedLakeFollowUp — pure rules', () => {
 
 describe('RedLakeFollowUp — ForwardAgent wiring', () => {
   // The follow-up acts only together with the lake strategy (`evilVouchFollowUpActive`).
-  const LAKE: Partial<AgentTuning> = { evilLakeHumanStrategy: true };
+  const LAKE: Partial<AgentTuning> = { evilLakeHumanStrategy: true, showBadRules: 0 }; // 表壞認定規則（showBadRules，2026-11-30）關掉：這一題示範的是舊的行為
   const FOLLOW: Partial<AgentTuning> = { evilLakeHumanStrategy: true, evilVouchFollowUp: true };
   const declare = (blue: string[], red: string[] = []): LakePublicRecord[] => [
     ...blue.map((id) => ({ round: 2, holderId: 'P1', targetId: id, declaredClaim: 'good' as const })),

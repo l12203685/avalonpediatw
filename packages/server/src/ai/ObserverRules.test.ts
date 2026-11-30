@@ -8,7 +8,7 @@ import { buildPublicCertainty } from './belief/Certainty';
 import {
   enforceObserverRules, exposedRed, observerFixTeam, observerFixVote, observerLakeBreach, observerLakeTargets, observerTeamBreach, observerVoteBreach,
 } from './ObserverRules';
-import { ResidualPolicy, type ResidualWeights } from '../arena/residual';
+import type { ResidualWeights } from '../arena/residual';
 import { KnightAgent } from '../arena/knightAgent';
 import { buildReplayObservation, seatId } from './benchmark/replayObservation';
 import { withSeededRandom } from './benchmark/agreement';

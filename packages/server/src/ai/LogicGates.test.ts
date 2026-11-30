@@ -25,7 +25,7 @@ const IDS = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P10'];
 const ON: AgentTuning = { ...DEFAULT_AGENT_TUNING, goodCleanVote: 0, goodBayesVote: 0 }; // round 33: the Bayesian criteria off (they replace the vote rules these cases document)
 // Gates off — and Percival's own batch-1E vote rule off, so the old
 // "Percival on the team ⇒ approve" shortcut is what the gate is shown against.
-const OFF: AgentTuning = { ...DEFAULT_AGENT_TUNING, goodCleanVote: 0, goodBayesVote: 0, teamDominanceGate: false, mustFailGate: false, percivalLoyalVote: false, goodCleanLead: 0, loyalMerlinRead: 0, merlinLoyalStyle: false, r1ReadPrior: false };
+const OFF: AgentTuning = { ...DEFAULT_AGENT_TUNING, goodCleanVote: 0, goodBayesVote: 0, teamDominanceGate: false, mustFailGate: false, percivalLoyalVote: false, goodCleanLead: 0, loyalMerlinRead: 0, merlinLoyalStyle: false, r1ReadPrior: false, showBadRules: 0 }; // 表壞認定規則（showBadRules，2026-11-30）關掉：這一題示範的是舊的行為
 const GATES = { teamDominance: true, mustFail: true };
 
 function quest(round: number, team: string[], failCount: number): QuestRecord {
@@ -152,7 +152,9 @@ describe('S1-4 must-fail vote gate (INV-V1)', () => {
     const r2 = set({ team: ['P1', 'P2', 'P5', 'P8'], round: 2 });
     expect(buildCertainty(r2).provablyFailable(r2.proposedTeam, 2)).toBe(true);
     expect(goodVoteGate(r2, GATES)).toBeNull();
-    expect(vote(r2, ON)).toBe(true);
+    // 站長 2026-11-30「碰到這種組合 也應該一律開黑球」：公開必敗的隊，第 1、2 局的正常票也反對（表壞認定規則 INV-SB-V）；關掉規則才是舊的正常票。
+    expect(vote(r2, ON)).toBe(false);
+    expect(vote(r2, { ...ON, showBadRules: 0 })).toBe(true);
   });
 
   it('the gate binds good seats only', () => {
