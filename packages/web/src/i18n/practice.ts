@@ -136,6 +136,20 @@ const zhTW = {
     cancel: '取消',
   },
 
+  replayExport: {
+    title: '文字牌譜與角色答案',
+    copyButton: '一鍵複製文字牌譜',
+    copied: '已複製文字牌譜',
+    copyFailed: '複製失敗，請展開手動複製',
+    saveButton: '保存本局紀錄（.txt）',
+    saved: '已下載 .txt 紀錄',
+    showPreview: '展開牌譜預覽',
+    hidePreview: '收合牌譜預覽',
+    learningRecordedBadge: '已自動收錄至 AI 學習紀錄',
+    learningRecordedNote: '本局牌譜已由伺服器自動收錄為 AI 騎士學習語料，不怕紀錄被洗掉；也可複製或下載留存。',
+    viewLearningLink: '檢視 AI 對局紀錄',
+  },
+
   kind: {
     team_propose: '派隊',
     team_vote: '投票',
@@ -284,6 +298,20 @@ const en: typeof zhTW = {
     wholeGame: 'Whole-game feedback (not one move)',
     wholeGameTitle: 'Whole-game feedback',
     cancel: 'Cancel',
+  },
+
+  replayExport: {
+    title: 'Text replay & role reveal',
+    copyButton: 'Copy text replay',
+    copied: 'Replay copied',
+    copyFailed: 'Copy failed; expand to copy manually',
+    saveButton: 'Save record (.txt)',
+    saved: 'Downloaded .txt',
+    showPreview: 'Show preview',
+    hidePreview: 'Hide preview',
+    learningRecordedBadge: 'Saved to AI learning corpus',
+    learningRecordedNote: 'This game is automatically collected by the server for AI Knight training, and you can also copy or download it here.',
+    viewLearningLink: 'View AI game records',
   },
 
   kind: {

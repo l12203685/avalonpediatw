@@ -11,7 +11,9 @@ import '../../i18n/practice';
 import { PRACTICE_NS } from '../../i18n/practice';
 import { usePracticeStore } from '../../store/practiceStore';
 import { knightShortName } from '../../services/knights';
+import type { Room } from '@avalon/shared';
 import PracticeExploitAsk, { END_CARD_TEXT_ID, isExploitAskMuted } from './PracticeExploitAsk';
+import PracticeReplayExportCard from './PracticeReplayExportCard';
 import {
   fetchPracticeTrace,
   flagPracticeDecision,
@@ -24,6 +26,7 @@ import {
 interface Props {
   roomId: string;
   currentPlayerId: string;
+  room?: Room;
 }
 
 const KINDS: PracticeDecisionKind[] = ['team_propose', 'team_vote', 'quest_card', 'lake_target', 'lake_declare', 'assassinate'];
@@ -52,7 +55,7 @@ interface Section {
   blocks: Block[];
 }
 
-export default function PracticeReviewPanel({ roomId, currentPlayerId }: Props): JSX.Element {
+export default function PracticeReviewPanel({ roomId, currentPlayerId, room }: Props): JSX.Element {
   const { t } = useTranslation(PRACTICE_NS);
   const trace = usePracticeStore((s) => s.traces[roomId]);
   const setTrace = usePracticeStore((s) => s.setTrace);
@@ -78,17 +81,22 @@ export default function PracticeReviewPanel({ roomId, currentPlayerId }: Props):
 
   if (!trace) {
     return (
-      <div className="flex flex-col items-center justify-center gap-3 py-10 text-sm text-zinc-300">
-        {loadError ? (
-          <>
-            <p className="text-rose-300">{t('loadFailed', { error: loadError })}</p>
-            <button type="button" onClick={load} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-zinc-600 hover:bg-zinc-800">
-              <RotateCcw size={14} /> {t('retry')}
-            </button>
-          </>
-        ) : (
-          <p className="inline-flex items-center gap-2"><Loader2 size={16} className="animate-spin" />{t('loading')}</p>
+      <div className="space-y-3 pb-6 text-left">
+        {room && (
+          <PracticeReplayExportCard room={room} currentPlayerId={currentPlayerId} />
         )}
+        <div className="flex flex-col items-center justify-center gap-3 py-10 text-sm text-zinc-300">
+          {loadError ? (
+            <>
+              <p className="text-rose-300">{t('loadFailed', { error: loadError })}</p>
+              <button type="button" onClick={load} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-zinc-600 hover:bg-zinc-800">
+                <RotateCcw size={14} /> {t('retry')}
+              </button>
+            </>
+          ) : (
+            <p className="inline-flex items-center gap-2"><Loader2 size={16} className="animate-spin" />{t('loading')}</p>
+          )}
+        </div>
       </div>
     );
   }
@@ -96,6 +104,7 @@ export default function PracticeReviewPanel({ roomId, currentPlayerId }: Props):
   return (
     <ReviewBody
       trace={trace}
+      room={room}
       currentPlayerId={currentPlayerId}
       botSeat={botSeat}
       setBotSeat={setBotSeat}
@@ -109,6 +118,7 @@ export default function PracticeReviewPanel({ roomId, currentPlayerId }: Props):
 
 interface BodyProps {
   trace: PracticeTracePayload;
+  room?: Room;
   currentPlayerId: string;
   botSeat: number | null;
   setBotSeat: (s: number | null) => void;
@@ -118,7 +128,7 @@ interface BodyProps {
   setOpenVotes: (fn: (prev: Record<string, boolean>) => Record<string, boolean>) => void;
 }
 
-function ReviewBody({ trace, currentPlayerId, botSeat, setBotSeat, kind, setKind, openVotes, setOpenVotes }: BodyProps): JSX.Element {
+function ReviewBody({ trace, room, currentPlayerId, botSeat, setBotSeat, kind, setKind, openVotes, setOpenVotes }: BodyProps): JSX.Element {
   const { t } = useTranslation(PRACTICE_NS);
   const seatsBySeat = useMemo(() => new Map(trace.seats.map((s) => [s.seat, s])), [trace.seats]);
   const bots = trace.seats.filter((s) => s.isBot);
@@ -212,6 +222,15 @@ function ReviewBody({ trace, currentPlayerId, botSeat, setBotSeat, kind, setKind
           </button>
         )}
       </div>
+
+      {/* 純文字牌譜與角色答案匯出＋AI 學習紀錄狀態（Issue #238） */}
+      {room && (
+        <PracticeReplayExportCard
+          room={room}
+          currentPlayerId={currentPlayerId}
+          seats={trace.seats}
+        />
+      )}
 
       {/* 局後的整局回饋：開放式文字框為主，標籤選填，送出後一個開放的追問（可略過） */}
       <PracticeExploitAsk trace={trace} />

@@ -1660,7 +1660,7 @@ export default function RoomPage(): JSX.Element {
             觸發 (gameplay/ended 用頂端 ClipboardList icon). */}
         {showPracticeReview ? (
           <div className="flex-1 min-h-0 overflow-y-auto pt-2">
-            <PracticeReviewPanel roomId={room.id} currentPlayerId={currentPlayer.id} />
+            <PracticeReviewPanel roomId={room.id} currentPlayerId={currentPlayer.id} room={room} />
           </div>
         ) : scoresheetExpanded && (room.voteHistory.length > 0 || room.questHistory.length > 0) ? (
           <div className="flex-1 min-h-0 overflow-y-auto">
