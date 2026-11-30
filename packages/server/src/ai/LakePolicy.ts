@@ -36,6 +36,8 @@ import { pickGoodLakeTargetEntropy } from './BlueRound30';
 import { pickGoodLakeTargetChain } from './BlueRound32';
 import { goodLake39Pick } from './BlueRound39';
 import { goodLake41Pick } from './BlueRound41';
+import { percivalThumbLake1129 } from './PracticeFix1129';
+import { exposedRed, observerLakeTargets } from './ObserverRules';
 import { percivalRead39 } from './BlueRound39Percival';
 import { goodLakeHumanPool } from './BlueRound38';
 import { claimPossibleForGoodHolder, returnLakeOptions } from './belief/Certainty';
@@ -206,7 +208,10 @@ export function pickLakeTargetForTeam(
   // The previous lake declared this holder red and a publicly certain-good seat may be laked: return
   // the lake to it (first by seat order). Not doing so admits being red (Certainty A2), so a red holder
   // does it too.
-  if (tuning.returnLake) {
+  // 表壞認定規則（ObserverRules.ts；站長 2026-11-30）：不湖公開確定的紅；公開確定的好只有還湖可以；已經被公開證明是紅的持湖者照紅方策略、不把湖交給公開確定的好人。
+  const sb = (tuning.showBadRules ?? 0) > 0;
+  if (sb) validTargets = observerLakeTargets(obs, validTargets);
+  if (tuning.returnLake && !(sb && exposedRed(obs))) {
     const back = returnLakeOptions(obs, obs.myPlayerId, validTargets);
     if (back.length > 0) return back[0];
   }
@@ -259,6 +264,9 @@ export function pickLakeTargetForTeam(
     // ── AgentTuning.goodLakeChain（第 32 回合；Edward 2026-11-05「好人湖中鏈」）── the table's public information over every
     // remaining lake (the laked seat holds the next one; each holder's trustworthiness in every declaration; BlueRound32).
     // ── AgentTuning.lookahead91（第 91 回合；路線圖 Phase D）── 2 層前瞻選湖（資訊增益 × 對手拿湖反制）。
+    // ── AgentTuning.practiceFix1129 bit 2（PracticeFix1129.ts；站長 2026-11-29 裁定）── 兩根拇指、讀成梅林的那根坐過失敗的任務 → 湖他（宣藍傳出公共資訊）。
+    const thumbLake = percivalThumbLake1129(tuning, obs, unknownCandidates);
+    if (thumbLake !== null) return thumbLake;
     const la91Lake = lookahead91LakeTarget(tuning, obs, unknownCandidates);
     if (la91Lake !== null) return la91Lake;
     const chainPick = pickGoodLakeTargetChain(tuning, obs, unknownCandidates);

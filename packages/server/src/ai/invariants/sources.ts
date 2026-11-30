@@ -36,7 +36,7 @@ import type { AgentTuning } from '../AgentTuning';
 import { beliefOptionsFrom } from '../belief/BeliefOptions';
 import type { PlayerObservation } from '../types';
 import { AuditAgent, type DecisionRecord } from './AuditAgent';
-import { checkDecision, checkObservation, checkPublicRound } from './checks';
+import { checkDecision, checkMissionCards, checkObservation, checkPublicRound } from './checks';
 import { setGatedThumb83InvariantTuning } from '../Round83';
 import { truthFromRoles, type Truth } from './context';
 import { Ledger } from './ledger';
@@ -125,6 +125,8 @@ export function auditReplayGame(game: ReplayGame, opts: ReplayOptions, result: H
     }
   }
 
+  // INV-Q2: every seat's quest card on the record's missions, checked per mission after the seats.
+  const missionCards: DecisionRecord[] = [];
   for (let seat = 1; seat <= game.playerCount; seat++) {
     const id = seatId(seat);
     const role = game.seatRoles[seat - 1];
@@ -133,6 +135,7 @@ export function auditReplayGame(game: ReplayGame, opts: ReplayOptions, result: H
     const seed = (key: string): string => `${game.id}|${seat}|${key}`;
     const check = (rec: DecisionRecord): void => {
       if (checkDecision(rec, L, truth, belief)) l1Empty = true;
+      if (rec.kind === 'quest_vote') missionCards.push(rec);
     };
 
     let proposalIdx = 0;
@@ -183,6 +186,7 @@ export function auditReplayGame(game: ReplayGame, opts: ReplayOptions, result: H
       check(rec);
     }
   }
+  checkMissionCards(missionCards, L);
   if (l1Empty) result.l1EmptyGames.replay++;
   L.record('INV-W2', l1Empty ? { exempt: L1_EMPTY_LOGGED } : {});
   if (opts.probe) probeGame(game, opts.tuning, result.probe, truth);
@@ -301,6 +305,7 @@ export async function auditSelfPlay(opts: SelfPlayOptions, result: HarnessResult
     let l1Empty = false;
     const firstVoteOfRound = new Map<string, PlayerObservation>();
     const roundOpenings = new Map<number, PlayerObservation>();
+    checkMissionCards(agents.flatMap((a) => a.records), L);
     for (const a of agents) {
       for (const rec of a.records) {
         if (checkDecision(rec, L, truth, belief)) l1Empty = true;

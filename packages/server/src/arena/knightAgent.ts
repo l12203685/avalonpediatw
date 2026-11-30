@@ -1,5 +1,6 @@
 /**
- * 一位 AI騎士 上桌時的機器人：百科AI 的引擎（HeuristicAgent，含這位騎士的開關）＋ 那位玩家的殘差層（#222，`residual.ts`）。
+ * 一位 AI騎士 上桌時的機器人：百科AI 的引擎（HeuristicAgent，含這位騎士的開關）＋ 那位玩家的殘差層（#222，`residual.ts`）
+ * 或 v3 模仿層（`imitation.ts`；profile 有 `imitation` 時用它，`KNIGHT_MODEL=v2` 退回殘差層）。
  *
  * 擂台（`table.ts` 的座位）、練習台、一般房間（`socket/GameServer.ts`）和補位機器人（`scripts/signagePlayer.ts`）都用這一個類別，
  * 所以同一位騎士在哪裡打都是同一套決定（站長 2026-11-27：正式對局以前只套開關、沒有套殘差層）。
@@ -7,21 +8,54 @@
  * 殘差層在引擎決定之後重新打分；硬規則照 `ResidualPolicy`：藍方任務一定成功、紅方已拿兩局時任務牌照引擎（A1）、
  * 藍方湖中宣告照實（A0）、刺客不刺已知的紅、隊伍人數與湖中對象一定合法。殘差層算到一半出錯 → 照引擎原本的決定（不讓一桌卡住）。
  *
+ * 附加功能「發言狀態影響行為」（站長 2026-11-30，`chatMood.ts`；預設每一位都關）：房間聊天裡對它的罵／誇變成這一局的心情，
+ * 專心時多照引擎、亂掉時在自己的前幾名裡抽（溫度）、改用簡單判斷、冒險程度變、記仇／信任某些座位——換出來的決定全部再過一次
+ * 上面的硬規則（藍方任務成功、A1／INV-Q2 照引擎的牌、A0、隊伍與湖中合法、藍方隊伍與投票閘門、強制局不動）。沒有聊天 → 和沒開一樣。
+ *
  * 繼承 HeuristicAgent：伺服器其他地方（`instanceof HeuristicAgent`、`tuning`、`assassinationReadout`、理由說明）照樣能用。
  */
 import { HeuristicAgent } from '../ai/HeuristicAgent';
+import { buildPublicCertainty } from '../ai/belief/Certainty';
+import { enforceObserverRules, exposedRed, observerLakeBreach } from '../ai/ObserverRules';
+import { saveTimeKeepsApprove91 } from '../ai/Realism91';
 import type { AgentTuning } from '../ai/AgentTuning';
 import type { AgentAction, PlayerObservation } from '../ai/types';
 import { deriveValidLakeTargets } from '../ai/LakePolicy';
-import { ResidualPolicy, type ResidualWeights } from './residual';
+import { anyGate, certaintyFor, gateOptionsFrom, goodVoteGate, teamGateBreach } from '../ai/LogicGates';
+import { provenReds } from '../ai/ProvenRed';
+import { chatMoodActive, type ChatMoodConfig } from '@avalon/shared';
+import { RESIDUAL_VERSION, ResidualPolicy, sigmoid, softmax, topK, type RankedTeam, type ResidualWeights } from './residual';
+import { ImitationPolicy, type ImitationWeights } from './imitation';
+import { ImitationPolicy4, type Imitation4Bundle, type Imitation4Layer } from './imitation4';
+import { ChatMoodState, type ChatMoodView } from './chatMood';
 import type { ResidualAction } from './profile';
+
+/**
+ * 引擎決定之後重新打分的一層：v2 殘差層（`ResidualPolicy`）或 v3 模仿層（`ImitationPolicy`，`imitation.ts`），介面一樣
+ * （含「發言狀態影響行為」用的原始分數）。
+ */
+export interface KnightPolicy {
+  rankTeams(obs: PlayerObservation, engineTeam: readonly string[], top?: number): RankedTeam[];
+  team(obs: PlayerObservation, engineTeam: readonly string[]): string[];
+  vote(obs: PlayerObservation, engineVote: boolean): boolean;
+  questCard(obs: PlayerObservation, engineCard: 'success' | 'fail'): 'success' | 'fail';
+  lakeTarget(obs: PlayerObservation, valid: readonly string[], engineTarget: string): string;
+  lakeClaim(obs: PlayerObservation, targetId: string, truth: 'good' | 'evil' | undefined, engineClaim: 'good' | 'evil' | null): 'good' | 'evil' | null;
+  assassinate(obs: PlayerObservation, engineTarget: string): string;
+  voteLogit(obs: PlayerObservation, engineVote: boolean): number | null;
+  questFailLogit(obs: PlayerObservation, engineCard: 'success' | 'fail'): number | null;
+  lakeTargetScores(obs: PlayerObservation, valid: readonly string[], engineTarget: string): { ids: string[]; z: number[] } | null;
+  lakeClaimLogit(obs: PlayerObservation, targetId: string, truth: 'good' | 'evil' | undefined, engineClaim: 'good' | 'evil' | null): number | null;
+  assassinateScores(obs: PlayerObservation, engineTarget: string): { ids: string[]; z: number[] } | null;
+  teamScores(obs: PlayerObservation, engineTeam: readonly string[], top: number): { team: string[]; z: number }[];
+}
 
 /** 殘差層出錯、退回引擎決定的次數（只記次數）。 */
 export const residualFallbackCounter = { errors: 0 };
 
 /** 一個引擎決定經過殘差層之後的決定（擂台與正式對局共用）。 */
 export function applyResidualAction(
-  r: ResidualPolicy,
+  r: KnightPolicy,
   obs: PlayerObservation,
   a: AgentAction,
   off?: ReadonlySet<ResidualAction>,
@@ -46,36 +80,344 @@ function safely<T>(fn: () => T, fallback: T): T {
   }
 }
 
+/**
+ * 藍方座位的隊伍硬規則（練習局 2026-11-29：殘差層讓派西第 2 局第 5 次派了兩根拇指都在上面的 1、5、7、0——一定有紅的隊）。
+ * 殘差層換掉的隊／票不能比引擎原本的決定多破一條引擎自己守的硬規則：必敗隊、被支配的隊（`LogicGates.teamGateBreach`）、
+ * 自己證明是紅的人（`ProvenRed`）、梅林看得到的紅；有引擎的隊可以比的時候，也不能比它多一個自己的確定層證明的紅
+ * （第 4 局第 5 次派西照派 1、4、5、8＋自己：兩根拇指都在上面，一定有紅；引擎自己的隊沒有）。紅方座位不檢查（回傳 false）。
+ */
+export function blueTeamBreach(tuning: Readonly<AgentTuning>, obs: PlayerObservation, team: readonly string[], engineTeam?: readonly string[]): boolean {
+  if ((obs.seatTeam ?? obs.myTeam) !== 'good') return false;
+  const view = certaintyFor(obs);
+  const gates = gateOptionsFrom(tuning);
+  if (anyGate(gates) && teamGateBreach(obs, view, team, obs.currentRound ?? 1, gates) !== null) return true;
+  if (engineTeam && view.minReds(team, 'L1*') > view.minReds(engineTeam, 'L1*')) return true;
+  if (provenReds(obs).some((id) => team.includes(id))) return true;
+  return obs.myRole === 'merlin' && team.some((id) => obs.knownEvils.includes(id));
+}
+
+/** 殘差層的隊：前幾名裡第一個不破藍方硬規則的（引擎的隊本身一定可以）；都不行 → 引擎的隊。 */
+export function residualBlueTeam(r: KnightPolicy, tuning: Readonly<AgentTuning>, obs: PlayerObservation, engineTeam: readonly string[]): string[] {
+  const key = (t: readonly string[]): string => [...t].sort().join(',');
+  const engineKey = key(engineTeam);
+  for (const { team } of r.rankTeams(obs, engineTeam, 5)) {
+    if (key(team) === engineKey || !blueTeamBreach(tuning, obs, team, engineTeam)) return team;
+  }
+  return [...engineTeam];
+}
+
+/**
+ * 藍方座位、引擎投反對時，模型想改成贊成會不會被擋下：這一隊過不了引擎的投票閘門（R3 起、非強制）或有梅林看得到的紅（R3 起）。
+ * （`scripts/knights/fidelityExtract.ts` 也用它記下「硬規則擋下真人的贊成」的決策點。）
+ */
+export function blueVoteBlocked(tuning: Readonly<AgentTuning>, obs: PlayerObservation, engineVote: boolean): boolean {
+  if (engineVote || (obs.seatTeam ?? obs.myTeam) !== 'good') return false;
+  return blueApproveBlocked(tuning, obs);
+}
+
+/** 殘差層的票：藍方把引擎的反對改成贊成，而 `blueVoteBlocked` → 照引擎。 */
+export function residualBlueVote(r: KnightPolicy, tuning: Readonly<AgentTuning>, obs: PlayerObservation, engineVote: boolean): boolean {
+  const v = r.vote(obs, engineVote);
+  // 第 91 回合 `saveTime91` 位元 1（Realism91.ts）：引擎贊成一支自己證明不可能失敗的隊 → 殘差層不改成反對（省時間；開關關著時不看）。
+  if (!v && engineVote && saveTimeKeepsApprove91(tuning, obs)) return engineVote;
+  if (!v || engineVote) return v;
+  return blueVoteBlocked(tuning, obs, engineVote) ? engineVote : v;
+}
+
+/**
+ * 「發言狀態影響行為」的邏輯深度面向：壓力大時改用的簡單判斷——同一套引擎，關掉信念層（貝氏後驗、世界比例、信念串接、
+ * 信念投票、統一信念），回到較早的嫌疑分數。引擎自己的硬規則與閘門照舊；換出來的決定還要再過一次下面的硬規則檢查。
+ */
+export const SHALLOW_LOGIC_TUNING: Partial<AgentTuning> = Object.freeze({
+  bayesBelief: false,
+  worldShareBelief: false,
+  beliefChainProjection: false,
+  beliefPolicyVotes: false,
+  beliefUnified: false,
+});
+
+/** 心情影響的大小（調這裡就好；`chatMood.ts` 的強度是 0–1）。 */
+const MOOD = {
+  /** 專心：照引擎的機率 = base + span × 強度。 */
+  focusBase: 0.3,
+  focusSpan: 0.6,
+  /** 邏輯深度：改用簡單判斷的機率 = span × 強度。 */
+  logicSpan: 0.6,
+  /** 出手準度：溫度 = 1 + span × 強度（只在自己的前 `top` 名裡抽）。 */
+  tempSpan: 3,
+  top: 3,
+  /** 冒險：贊成／出失敗的 logit 加 risk × span × 強度。 */
+  riskSpan: 1.5,
+  /** 推理情緒：記仇的座位扣分、信任的座位加分（× 那個座位的強度）。 */
+  grudge: 2,
+  trust: 1.2,
+} as const;
+
+function maxOver(ids: readonly string[], m: ReadonlyMap<string, number>): number {
+  let v = 0;
+  for (const id of ids) v = Math.max(v, m.get(id) ?? 0);
+  return v;
+}
+
+/** 前 `top` 名裡照溫度 `T` 抽一個（`T` = 0 → 取最大）。回傳索引。 */
+function pickTempered(z: readonly number[], T: number, rand: () => number): number {
+  if (z.length === 0) return -1;
+  const order = topK(z, T > 0 ? MOOD.top : 1);
+  if (T <= 0 || order.length === 1) return order[0];
+  const p = softmax(order.map((i) => z[i] / T));
+  let u = rand();
+  for (let k = 0; k < order.length; k++) {
+    u -= p[k];
+    if (u <= 0) return order[k];
+  }
+  return order[order.length - 1];
+}
+
+function pickBinary(z: number, T: number, rand: () => number): boolean {
+  return T > 0 ? rand() < sigmoid(z / T) : z >= 0;
+}
+
+const failsOf = (obs: PlayerObservation): number => (obs.questResults ?? []).filter((r) => r === 'fail').length;
+const winsOf = (obs: PlayerObservation): number => (obs.questResults ?? []).filter((r) => r === 'success').length;
+
+/** 紅方任務牌一定照引擎的局面（A1、INV-Q2：任一方聽牌；隊上有自己認得的紅＝位階約定）。 */
+function redCardLocked(obs: PlayerObservation): boolean {
+  return failsOf(obs) >= 2 || winsOf(obs) >= 2 || obs.proposedTeam.some((id) => id !== obs.myPlayerId && obs.knownEvils.includes(id));
+}
+
+/** 藍方把引擎的反對改成贊成時要過的閘門（同 `residualBlueVote`）；不過 → true。 */
+function blueApproveBlocked(tuning: Readonly<AgentTuning>, obs: PlayerObservation): boolean {
+  if (goodVoteGate(obs, gateOptionsFrom(tuning)) !== null) return true;
+  const team = obs.proposedTeam ?? [];
+  return (obs.currentRound ?? 1) >= 3 && obs.failCount < 4 && obs.myRole === 'merlin' && team.some((id) => obs.knownEvils.includes(id));
+}
+
 export class KnightAgent extends HeuristicAgent {
-  readonly residualPolicy: ResidualPolicy;
+  readonly residualPolicy: KnightPolicy;
+  /** 用的是哪一版（2 = 殘差層、3 = 模仿層、4 = v4 模仿層）。 */
+  readonly policyVersion: 2 | 3 | 4;
   readonly residualOff: ReadonlySet<ResidualAction>;
+  /** 附加功能「發言狀態影響行為」這一局的心情（沒開 → null）。 */
+  readonly chatMood: ChatMoodState | null;
+  private readonly moodRand: () => number;
+  private shallow: HeuristicAgent | null = null;
 
   constructor(
     agentId: string,
     tuning: Partial<AgentTuning> | undefined,
-    residual: ResidualWeights,
+    residual: KnightLayer | undefined | null,
     residualOff?: readonly ResidualAction[],
+    chatMood?: ChatMoodConfig | null,
+    moodRand: () => number = () => Math.random(),
   ) {
     super(agentId, undefined, undefined, tuning);
-    this.residualPolicy = new ResidualPolicy(residual, this.tuning);
+    this.policyVersion = residual?.version === 4 ? 4 : residual?.version === 3 ? 3 : 2;
+    this.residualPolicy = knightPolicyOf(residual ?? { version: RESIDUAL_VERSION }, this.tuning);
     this.residualOff = new Set(residualOff ?? []);
+    this.chatMood = chatMoodActive(chatMood) ? new ChatMoodState(chatMood) : null;
+    this.moodRand = moodRand;
+  }
+
+  /** 現在的心情（完全沒作用 → null；擂台、沒有聊天的局一直是 null，決定和沒開一樣、也不抽亂數）。 */
+  private moodView(obs: PlayerObservation): ChatMoodView | null {
+    if (!this.chatMood) return null;
+    const v = this.chatMood.view(obs.currentRound);
+    return v.level === 'neutral' && v.grudge.size === 0 && v.trust.size === 0 ? null : v;
+  }
+
+  /** 專心時照引擎（打得比較好）：抽中 → true。 */
+  private focusHit(v: ChatMoodView): boolean {
+    return v.level === 'focus' && this.moodRand() < MOOD.focusBase + MOOD.focusSpan * v.intensity;
+  }
+
+  private tilt(v: ChatMoodView): number {
+    return v.level === 'tilt' ? v.intensity : 0;
+  }
+
+  private aspect(a: 'execution' | 'reasoning' | 'logic' | 'risk'): boolean {
+    return !!this.chatMood?.config.aspects.includes(a);
+  }
+
+  private temperature(v: ChatMoodView): number {
+    const t = this.tilt(v);
+    return t > 0 && this.aspect('execution') ? 1 + MOOD.tempSpan * t : 0;
+  }
+
+  private riskShift(v: ChatMoodView): number {
+    const t = this.tilt(v);
+    return t > 0 && this.aspect('risk') ? (this.chatMood?.config.risk ?? 0) * MOOD.riskSpan * t : 0;
+  }
+
+  /** 邏輯深度：抽中 → true（之後用 `shallowAgent`）。 */
+  private logicHit(v: ChatMoodView): boolean {
+    const t = this.tilt(v);
+    return t > 0 && this.aspect('logic') && this.moodRand() < MOOD.logicSpan * t;
+  }
+
+  private shallowAgent(obs: PlayerObservation): HeuristicAgent {
+    if (!this.shallow) this.shallow = new HeuristicAgent(this.agentId, undefined, undefined, { ...this.tuning, ...SHALLOW_LOGIC_TUNING });
+    // 記憶從公開紀錄重建（引擎的讀紀錄是冪等的，同 Round70 的代理）。
+    this.shallow.onGameStart(obs);
+    return this.shallow;
+  }
+
+  /** 簡單判斷的決定，過了硬規則才用；不過 → null（照原本的路）。 */
+  private shallowAction(obs: PlayerObservation, engine: AgentAction): AgentAction | null {
+    const blue = (obs.seatTeam ?? obs.myTeam) === 'good';
+    const s = this.shallowAgent(obs).act(obs);
+    if (s.type !== engine.type) return null;
+    switch (s.type) {
+      case 'team_select': {
+        if (engine.type !== 'team_select' || s.teamIds.length !== engine.teamIds.length) return null;
+        const same = [...s.teamIds].sort().join(',') === [...engine.teamIds].sort().join(',');
+        return !same && blueTeamBreach(this.tuning, obs, s.teamIds, engine.teamIds) ? null : s;
+      }
+      case 'team_vote':
+        if (engine.type !== 'team_vote' || obs.failCount >= 4) return null;
+        return blue && s.vote && !engine.vote && blueApproveBlocked(this.tuning, obs) ? null : s;
+      case 'quest_vote':
+        if (obs.myTeam !== 'evil') return { type: 'quest_vote', vote: 'success' };
+        return redCardLocked(obs) ? engine : s;
+      case 'assassinate': {
+        const evil = new Set([...(obs.allEvilIds ?? []), ...obs.knownEvils, obs.myPlayerId]);
+        return evil.has(s.targetId) ? null : s;
+      }
+    }
+  }
+
+  /** 沒有心情時的決定（引擎 → 殘差層，藍方守硬規則）。 */
+  private residualAct(obs: PlayerObservation, a: AgentAction): AgentAction {
+    // 藍方座位的派隊與投票守引擎的硬規則（`blueTeamBreach`）；其他照 `applyResidualAction`。
+    if ((obs.seatTeam ?? obs.myTeam) === 'good') {
+      if (a.type === 'team_select' && !this.residualOff.has('team')) return { type: 'team_select', teamIds: residualBlueTeam(this.residualPolicy, this.tuning, obs, a.teamIds) };
+      if (a.type === 'team_vote' && !this.residualOff.has('vote')) return { type: 'team_vote', vote: residualBlueVote(this.residualPolicy, this.tuning, obs, a.vote) };
+    }
+    return applyResidualAction(this.residualPolicy, obs, a, this.residualOff);
+  }
+
+  /** 有心情時的決定：專心 → 照引擎；亂掉 → 簡單判斷／高溫／冒險／記仇信任，全部都過硬規則。 */
+  private moodAct(obs: PlayerObservation, a: AgentAction, v: ChatMoodView): AgentAction {
+    if (this.focusHit(v)) return a;
+    if (this.logicHit(v)) {
+      const s = this.shallowAction(obs, a);
+      if (s) return s;
+    }
+    const T = this.temperature(v);
+    const risk = this.riskShift(v);
+    const bias = v.grudge.size > 0 || v.trust.size > 0;
+    if (T <= 0 && risk === 0 && !bias) return this.residualAct(obs, a);
+    const blue = (obs.seatTeam ?? obs.myTeam) === 'good';
+    const r = this.residualPolicy;
+    switch (a.type) {
+      case 'team_select': {
+        if (this.residualOff.has('team') || (T <= 0 && !bias)) return this.residualAct(obs, a);
+        const engineKey = [...a.teamIds].sort().join(',');
+        const cands = r.teamScores(obs, a.teamIds, 8)
+          .filter(({ team }) => !blue || [...team].sort().join(',') === engineKey || !blueTeamBreach(this.tuning, obs, team, a.teamIds));
+        if (cands.length === 0) return a;
+        const z = cands.map(({ team, z: s }) => s - MOOD.grudge * maxOver(team, v.grudge) + MOOD.trust * maxOver(team, v.trust));
+        return { type: 'team_select', teamIds: [...cands[pickTempered(z, T, this.moodRand)].team] };
+      }
+      case 'team_vote': {
+        // 強制局（第 5 次提議）不讓心情動。
+        if (this.residualOff.has('vote') || obs.failCount >= 4) return this.residualAct(obs, a);
+        const team = obs.proposedTeam ?? [];
+        const z = (r.voteLogit(obs, a.vote) ?? (a.vote ? 2 : -2))
+          - MOOD.grudge * maxOver(team, v.grudge) + MOOD.trust * maxOver(team, v.trust) + risk;
+        const vote = pickBinary(z, T, this.moodRand);
+        if (blue && vote && !a.vote && blueApproveBlocked(this.tuning, obs)) return a;
+        // 第 91 回合 `saveTime91`：一定過的隊，心情也不把贊成改成反對。
+        if (blue && !vote && a.vote && saveTimeKeepsApprove91(this.tuning, obs)) return a;
+        return { type: 'team_vote', vote };
+      }
+      case 'quest_vote': {
+        if (obs.myTeam !== 'evil') return { type: 'quest_vote', vote: 'success' };
+        const z = this.residualOff.has('quest') ? null : r.questFailLogit(obs, a.vote);
+        if (z === null || (T <= 0 && risk === 0)) return this.residualAct(obs, a);
+        return { type: 'quest_vote', vote: pickBinary(z + risk, T, this.moodRand) ? 'fail' : 'success' };
+      }
+      case 'assassinate': {
+        const sc = this.residualOff.has('assassinate') ? null : r.assassinateScores(obs, a.targetId);
+        if (!sc || (T <= 0 && !bias)) return this.residualAct(obs, a);
+        const z = sc.z.map((s, i) => s + MOOD.grudge * (v.grudge.get(sc.ids[i]) ?? 0) - MOOD.trust * (v.trust.get(sc.ids[i]) ?? 0));
+        return { type: 'assassinate', targetId: sc.ids[pickTempered(z, T, this.moodRand)] };
+      }
+    }
   }
 
   override act(obs: PlayerObservation): AgentAction {
     const a = super.act(obs);
-    return safely(() => applyResidualAction(this.residualPolicy, obs, a, this.residualOff), a);
+    const v = this.moodView(obs);
+    // 表壞認定規則（ObserverRules.ts）：殘差層／心情換掉的提議與票也要過（兩個陣營都一樣；已經被公開證明是紅的座位不管）。
+    return safely(() => {
+      const r = v ? this.moodAct(obs, a, v) : this.residualAct(obs, a);
+      return (this.tuning.showBadRules ?? 0) > 0 ? enforceObserverRules(obs, r) : r;
+    }, a);
   }
 
   override pickLakeTarget(obs: PlayerObservation, validTargets?: readonly string[]): string {
     const t = super.pickLakeTarget(obs, validTargets);
+    const r = this.pickLakeTarget0(obs, validTargets, t);
+    // 表壞認定規則：殘差層／心情的湖不能湖公開確定的紅、不能把湖交給公開確定的好（還湖除外）；已經被公開證明是紅的持湖者不交給公開確定的好人。
+    if (r === t || !((this.tuning.showBadRules ?? 0) > 0)) return r;
+    return safely(() => {
+      const pub = buildPublicCertainty(obs);
+      if (pub.worlds('L1*').length === 0) return r;
+      if (exposedRed(obs, pub) ? pub.isCertGood(r) && !pub.isCertGood(t) : observerLakeBreach(obs, obs.myPlayerId, r, pub) !== null) return t;
+      return r;
+    }, r);
+  }
+
+  private pickLakeTarget0(obs: PlayerObservation, validTargets: readonly string[] | undefined, t: string): string {
+    const valid = validTargets ?? deriveValidLakeTargets(obs);
+    const v = this.moodView(obs);
+    if (v) {
+      const moodPick = safely<string | null>(() => {
+        if (this.focusHit(v)) return t;
+        if (this.logicHit(v)) {
+          const s = this.shallowAgent(obs).pickLakeTarget(obs, validTargets);
+          if (valid.includes(s)) return s;
+        }
+        const T = this.temperature(v);
+        if (this.residualOff.has('lakeTarget') || (T <= 0 && v.grudge.size === 0 && v.trust.size === 0)) return null;
+        const sc = this.residualPolicy.lakeTargetScores(obs, valid, t);
+        if (!sc) return null;
+        // 記仇的人比較想驗、信任的人比較不驗。
+        const z = sc.z.map((s, i) => s + MOOD.grudge * (v.grudge.get(sc.ids[i]) ?? 0) - MOOD.trust * (v.trust.get(sc.ids[i]) ?? 0));
+        const pick = sc.ids[pickTempered(z, T, this.moodRand)];
+        return valid.includes(pick) ? pick : null;
+      }, null);
+      if (moodPick !== null) return moodPick;
+    }
     if (this.residualOff.has('lakeTarget')) return t;
-    return safely(() => this.residualPolicy.lakeTarget(obs, validTargets ?? deriveValidLakeTargets(obs), t), t);
+    return safely(() => this.residualPolicy.lakeTarget(obs, valid, t), t);
   }
 
   override declareLake(obs: PlayerObservation, targetId: string, trueFaction: 'good' | 'evil' | undefined): 'good' | 'evil' | null {
     const c = super.declareLake(obs, targetId, trueFaction);
+    // A0：藍方持湖者照實宣告——心情不碰。
+    const v = obs.myTeam === 'evil' && trueFaction !== undefined ? this.moodView(obs) : null;
+    if (v) {
+      const moodClaim = safely<'good' | 'evil' | null | undefined>(() => {
+        if (this.focusHit(v)) return c;
+        if (this.logicHit(v)) return this.shallowAgent(obs).declareLake(obs, targetId, trueFaction);
+        const T = this.temperature(v);
+        const g = v.grudge.get(targetId) ?? 0;
+        const tr = v.trust.get(targetId) ?? 0;
+        if (this.residualOff.has('lakeClaim') || (T <= 0 && g === 0 && tr === 0)) return undefined;
+        const z = this.residualPolicy.lakeClaimLogit(obs, targetId, trueFaction, c);
+        if (z === null) return undefined;
+        return pickBinary(z + MOOD.grudge * g - MOOD.trust * tr, T, this.moodRand) ? 'evil' : 'good';
+      }, undefined);
+      if (moodClaim !== undefined) return moodClaim;
+    }
     if (this.residualOff.has('lakeClaim')) return c;
     return safely(() => this.residualPolicy.lakeClaim(obs, targetId, trueFaction, c), c);
+  }
+
+  /** 決定理由前面加的心情（平常 → null）。 */
+  chatMoodNote(round: number | undefined, seatLabel: (id: string) => string): string | null {
+    return this.chatMood ? this.chatMood.note(round, seatLabel) : null;
   }
 }
 
@@ -84,12 +426,50 @@ export function liveResidualEnabled(env: NodeJS.ProcessEnv = process.env): boole
   return (env.KNIGHT_RESIDUAL_LIVE ?? '').trim().toLowerCase() !== 'off';
 }
 
-/** 有殘差層 → KnightAgent；沒有 → 一般的 HeuristicAgent（同樣的開關）。 */
+/** 要不要用 v3 模仿層：環境變數 `KNIGHT_MODEL=v2` 關掉（有 v3 權重的騎士也退回 v2 殘差層）。 */
+export function imitationEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return (env.KNIGHT_MODEL ?? '').trim().toLowerCase() !== 'v2';
+}
+
+/** 要不要用 v4：`KNIGHT_MODEL=v3`（或 v2）關掉，退回 v3（或 v2）。 */
+export function imitation4Enabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  const m = (env.KNIGHT_MODEL ?? '').trim().toLowerCase();
+  return m !== 'v2' && m !== 'v3';
+}
+
+/** 一位騎士上桌時的那一層（v2 殘差層、v3 模仿層、v4 = 每人那一層 ＋ v3 的權重）。 */
+export type KnightLayer = ResidualWeights | ImitationWeights | Imitation4Bundle;
+
+/**
+ * 一位騎士上桌時用哪一層：profile 有 v4 `imitation4`（＋ v3 `imitation`）→ v4；`KNIGHT_MODEL=v3` → v3；`KNIGHT_MODEL=v2` → v2 `residual`；
+ * 都沒有 → 只有開關。
+ */
+export function knightLayerOf(
+  profile: { residual?: ResidualWeights; imitation?: ImitationWeights; imitation4?: Imitation4Layer } | null | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+): KnightLayer | undefined {
+  if (!profile) return undefined;
+  if (profile.imitation4 && profile.imitation && imitation4Enabled(env)) return { version: 4, layer: profile.imitation4, v3: profile.imitation };
+  if (profile.imitation && imitationEnabled(env)) return profile.imitation;
+  return profile.residual;
+}
+
+/** 那一層 → 重新打分的物件（擂台、正式對局、模擬瓦的騎士作答共用）。 */
+export function knightPolicyOf(layer: KnightLayer, tuning: Readonly<Partial<AgentTuning>>): KnightPolicy {
+  if (layer.version === 4) return new ImitationPolicy4(layer as Imitation4Bundle, tuning);
+  if (layer.version === 3) return new ImitationPolicy(layer as ImitationWeights, tuning);
+  return new ResidualPolicy(layer as ResidualWeights, tuning);
+}
+
+/** 有殘差層／模仿層或開了「發言狀態影響行為」→ KnightAgent；都沒有 → 一般的 HeuristicAgent（同樣的開關）。 */
 export function buildKnightAgent(
   agentId: string,
   tuning: Partial<AgentTuning> | undefined,
-  residual: ResidualWeights | undefined | null,
+  residual: KnightLayer | undefined | null,
   residualOff?: readonly ResidualAction[],
+  chatMood?: ChatMoodConfig | null,
 ): HeuristicAgent {
-  return residual ? new KnightAgent(agentId, tuning, residual, residualOff) : new HeuristicAgent(agentId, undefined, undefined, tuning);
+  return residual || chatMoodActive(chatMood)
+    ? new KnightAgent(agentId, tuning, residual, residualOff, chatMood)
+    : new HeuristicAgent(agentId, undefined, undefined, tuning);
 }

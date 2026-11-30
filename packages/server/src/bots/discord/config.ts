@@ -80,6 +80,8 @@ export const COMMANDS = {
   SIM_ANALYSIS: '分析',
   // 2026-11-16: the answer of a 刺殺 exercise (/模擬 刺殺). The game-flow ASSASSINATE above is the English 'assassinate'.
   SIM_ASSASSINATE: '刺',
+  /** 湖中題（2026-11-27）：/湖 座位 為什麼。 */
+  SIM_LAKE: '湖',
   SIM_REVEAL: '公布',
   SIM_END: '結束',
   // 2026-11-03 補位機器人 (bots/seatFiller, services/signagePlayerDispatch.ts):
@@ -140,6 +142,8 @@ export const SIM_OPTIONS = {
   STAGE: '局面',
   /** /公布 騎士:藿藿｜ED… (2026-11-27; same words as LINE's /公布 藿藿): which AI騎士's picks to show. */
   KNIGHT: '騎士',
+  /** /派 /湖 的一句為什麼（2026-11-27 出題學思考；只存私人那份試算表）。 */
+  WHY: '為什麼',
 } as const;
 
 /** Option names of /補位 and /機器人補位 (bots/seatFiller). */
@@ -172,7 +176,7 @@ export const CLAIM_OPTIONS = {
 export const SIM_ROLE_CHOICES: readonly string[] = ['梅林', '派西維爾', '忠臣', '刺客', '莫甘娜', '莫德雷德', '奧伯倫', '紅', '藍'];
 
 /** /模擬 局面 choices (value = the LINE spelling). */
-export const SIM_STAGE_CHOICES: readonly string[] = ['1-5', '2-5', '3-5', '4-5', '4局', '5局', '刺殺', '今天'];
+export const SIM_STAGE_CHOICES: readonly string[] = ['1-5', '2-5', '3-5', '4-5', '4局', '5局', '刺殺', '今天', '湖', '湖0', '湖1', '湖2'];
 
 /**
  * Game-flow commands that used to drive the self-hosted game. Since the

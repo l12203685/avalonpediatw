@@ -562,6 +562,12 @@ export class ResidualPolicy {
     if (obs.myTeam !== 'evil') return 'success';
     // A1：紅方已拿兩局 → 照引擎（兩敗後不拖）。
     if (fails(obs) >= 2) return engineCard;
+    // 藍方已拿兩局 → 照引擎（站長 2026-04-24「紅方或藍方已經聽牌 紅方就不可能躲藏 一定會出任務失敗」；練習局 2026-11-29：
+    // 第 4 局 2:1、隊上兩個相認紅，殘差層讓兩個都出成功，藍方拿到第三局）。
+    if (wins(obs) >= 2) return engineCard;
+    // 隊上還有自己認得的紅 → 照引擎：兩個相認紅誰出失敗是引擎的約定（位階法、第 78 回合），殘差層一個座位一個座位各自重新打分會把約定拆掉
+    // （練習局 2026-11-29 第 3 局 1:1：莫德雷德、莫甘娜兩個都藏，0 張失敗；真人兩個相認紅 0 張 22%，殘差層在那一格是 100%）。
+    if (obs.proposedTeam.some((id) => id !== obs.myPlayerId && obs.knownEvils.includes(id))) return engineCard;
     const w = this.weights.quest;
     if (!w) return engineCard;
     return sigmoid(dot(w, QUEST_FEATURES, questFeatures(obs, engineCard))) >= 0.5 ? 'fail' : 'success';
@@ -581,6 +587,64 @@ export class ResidualPolicy {
     const w = this.weights.lakeClaim;
     if (!w) return engineClaim;
     return sigmoid(dot(w, CLAIM_FEATURES, claimFeatures(obs, targetId, truth, engineClaim, this.tuning))) >= 0.5 ? 'evil' : 'good';
+  }
+
+  // ── 給「發言狀態影響行為」（`knightAgent.ts`）用的原始分數：同一組權重，只是不取最大值，讓心情決定溫度。 ──
+
+  /** 贊成的 logit（沒有權重 → null）。 */
+  voteLogit(obs: PlayerObservation, engineVote: boolean): number | null {
+    const on = obs.proposedTeam.includes(obs.myPlayerId);
+    const w = this.weights.vote?.[voteGroupOf(obs.myRole as string, obs.myTeam, on)];
+    if (!w) return null;
+    return dot(w, VOTE_FEATURES, voteFeatures(obs, engineVote, this.tuning));
+  }
+
+  /** 紅方出失敗的 logit；硬規則照引擎的局面（藍方、任一方聽牌、隊上有認得的紅）或沒有權重 → null。 */
+  questFailLogit(obs: PlayerObservation, engineCard: 'success' | 'fail'): number | null {
+    if (obs.myTeam !== 'evil' || fails(obs) >= 2 || wins(obs) >= 2) return null;
+    if (obs.proposedTeam.some((id) => id !== obs.myPlayerId && obs.knownEvils.includes(id))) return null;
+    const w = this.weights.quest;
+    if (!w) return null;
+    return dot(w, QUEST_FEATURES, questFeatures(obs, engineCard));
+  }
+
+  /** 湖中對象的分數（候選照 `valid` 的順序；沒有權重 → null）。 */
+  lakeTargetScores(obs: PlayerObservation, valid: readonly string[], engineTarget: string): { ids: string[]; z: number[] } | null {
+    const w = this.weights.lakeTarget?.[obs.myTeam];
+    if (!w || valid.length === 0) return null;
+    const c = pickCandidates(obs, valid, engineTarget, this.tuning);
+    if (c.ids.length === 0) return null;
+    return { ids: c.ids, z: c.X.map((x) => dot(w, SEAT_FEATURES, x)) };
+  }
+
+  /** 紅方持湖者宣告「紅」的 logit（藍方 A0、沒有權重 → null）。 */
+  lakeClaimLogit(obs: PlayerObservation, targetId: string, truth: 'good' | 'evil' | undefined, engineClaim: 'good' | 'evil' | null): number | null {
+    if (obs.myTeam !== 'evil' || truth === undefined) return null;
+    const w = this.weights.lakeClaim;
+    if (!w) return null;
+    return dot(w, CLAIM_FEATURES, claimFeatures(obs, targetId, truth, engineClaim, this.tuning));
+  }
+
+  /** 刺殺對象的分數（不含已知的紅；沒有權重 → null）。 */
+  assassinateScores(obs: PlayerObservation, engineTarget: string): { ids: string[]; z: number[] } | null {
+    const w = this.weights.assassinate;
+    if (!w) return null;
+    const evil = new Set([...(obs.allEvilIds ?? []), ...obs.knownEvils, obs.myPlayerId]);
+    const cands = obs.allPlayerIds.filter((id) => !evil.has(id));
+    if (cands.length === 0) return null;
+    const c = pickCandidates(obs, cands, engineTarget, this.tuning);
+    return { ids: c.ids, z: c.X.map((x) => dot(w, SEAT_FEATURES, x)) };
+  }
+
+  /** 派隊候選（含分數）：前 `top` 名；沒有派隊權重 → 只有引擎的隊。 */
+  teamScores(obs: PlayerObservation, engineTeam: readonly string[], top: number): { team: string[]; z: number }[] {
+    const w = this.weights.team?.[teamGroupOf(obs.myRole as string, obs.myTeam)];
+    if (!w) return [{ team: [...engineTeam], z: 0 }];
+    const f = teamSpotFeatures(obs, engineTeam, this.tuning);
+    if (f.k > f.ids.length || engineTeam.length !== f.k) return [{ team: [...engineTeam], z: 0 }];
+    const c = teamCandidatesFrom(f.ids, f.S, f.k, engineTeam, f.prevProp, f.lastMission);
+    const z = c.X.map((x) => dot(w, TEAM_FEATURES, x));
+    return topK(z, top).map((i) => ({ team: c.teams[i], z: z[i] }));
   }
 
   assassinate(obs: PlayerObservation, engineTarget: string): string {

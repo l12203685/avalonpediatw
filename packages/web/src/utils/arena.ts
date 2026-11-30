@@ -1,7 +1,7 @@
 /**
  * AI 擂台（#arena；站長 2026-11-26「提供個人AI的雛形 … 以後就可以是一堆自建AI對戰」）。
  *
- * 排行榜 arena/leaderboard.json 由 .github/workflows/arena-tournament.yml 每天產生（每日大賽 12 萬局＋合併後補跑）、commit 在 main 的 repo 最上層
+ * 排行榜 arena/leaderboard.json 由 .github/workflows/arena-tournament.yml 產生（全配置大賽：1 位風格騎士對 9 位百科、成對對照；全騎士桌）、commit 在 main 的 repo 最上層
  * （不在 packages/ 裡，所以不會觸發網站或伺服器重新部署）；網站在瀏覽器裡直接讀 GitHub 上的那一份。
  * 格式見 packages/server/src/arena/report.ts（`Leaderboard`）。
  */
@@ -22,8 +22,6 @@ export interface ArenaBot {
   author: string | null;
   source: 'reference' | 'example' | 'house' | 'community' | 'extra';
   title: string | null;
-  /** 風格標籤（依玩家風格建立的 AI騎士 才有；舊的排行榜沒有這個欄位）。 */
-  tag?: string | null;
   style: string;
   knobs: string[];
   rating: { overall: SideRating; red: SideRating; blue: SideRating };
@@ -34,7 +32,29 @@ export interface ArenaBot {
   assassin: { tries: number; hits: number };
   /** 官方 AI騎士 的學習樣本數（站長 2026-11-27；舊的排行榜、其他機器人沒有）。 */
   samples?: ArenaSamples | null;
+  /** 全配置大賽：換上這位騎士，他那一邊比全 AI騎士_百科 多贏幾個百分點（舊的排行榜沒有）。 */
+  paired?: ArenaPaired;
+  /** 全配置大賽：今天抽查幾局、全騎士桌坐了幾次。 */
+  today?: { typeA: number; typeB: number };
+  /** 附加功能「發言狀態影響行為」開著時的一行說明（沒開、舊的排行榜沒有）。 */
+  chatMood?: string | null;
 }
+
+/** 勝率差（百分點）與 95% 區間；n = 局數。 */
+export interface ArenaPaired { n: number; diff: number; low: number; high: number; complete: boolean }
+
+/** 涵蓋率（伺服器 fullBoard.ts `CoverageInfo` 的一部分）。 */
+export interface ArenaCoverage {
+  mode: 'lean' | 'full';
+  reference: { games: number; total: number };
+  sweep: { complete: number; knights: number; gamesPerKnight: number };
+  typeA: { games: number; pct: number };
+  typeB: { games: number; pct: number };
+}
+
+/** 全騎士桌（10 位都是風格騎士）：勝率、同角色同座位的平均、差（都是百分點）。 */
+export interface ArenaAllKnightsRow { rank: number; id: string; name: string; n: number; winRate: number; expected: number; diff: number; low: number; high: number }
+export interface ArenaAllKnights { date: string; games: number; rows: ArenaAllKnightsRow[] }
 
 /** 學習樣本數（伺服器 `arena/samples.ts` 的 KnightSamples；只有數字）。bySeat[0] = 1家 … [9] = 0家。 */
 export interface ArenaSamples {
@@ -81,6 +101,41 @@ export interface ArenaLeaderboard {
   knobCatalog?: KnobCatalogEntry[];
   daily?: ArenaDaily;
   trend?: ArenaTrend;
+  coverage?: ArenaCoverage;
+  allKnights?: ArenaAllKnights;
+}
+
+const num = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
+
+function parsePaired(raw: unknown): ArenaPaired | undefined {
+  const p = raw as { all?: { n?: unknown; diff?: unknown; low?: unknown; high?: unknown }; complete?: unknown } | null | undefined;
+  if (!p?.all || typeof p.all.diff !== 'number') return undefined;
+  return { n: num(p.all.n), diff: num(p.all.diff), low: num(p.all.low), high: num(p.all.high), complete: p.complete !== false };
+}
+
+function parseToday(raw: unknown): ArenaBot['today'] {
+  const d = raw as { typeA?: { n?: unknown }; typeB?: unknown } | null | undefined;
+  if (!d) return undefined;
+  return { typeA: num(d.typeA?.n), typeB: num(d.typeB) };
+}
+
+function parseCoverage(raw: unknown): ArenaCoverage | undefined {
+  const c = raw as Partial<ArenaCoverage> | null | undefined;
+  if (!c || !c.typeA || !c.typeB || !c.sweep || !c.reference) return undefined;
+  return {
+    mode: c.mode === 'full' ? 'full' : 'lean',
+    reference: { games: num(c.reference.games), total: num(c.reference.total) },
+    sweep: { complete: num(c.sweep.complete), knights: num(c.sweep.knights), gamesPerKnight: num(c.sweep.gamesPerKnight) },
+    typeA: { games: num(c.typeA.games), pct: num(c.typeA.pct) },
+    typeB: { games: num(c.typeB.games), pct: num(c.typeB.pct) },
+  };
+}
+
+function parseAllKnights(raw: unknown): ArenaAllKnights | undefined {
+  const a = raw as Partial<ArenaAllKnights> | null | undefined;
+  if (!a || !Array.isArray(a.rows)) return undefined;
+  const rows = a.rows.filter((r): r is ArenaAllKnightsRow => typeof r?.id === 'string' && typeof r.name === 'string' && typeof r.diff === 'number');
+  return { date: String(a.date ?? ''), games: num(a.games), rows };
 }
 
 function parseDaily(raw: unknown): ArenaDaily | undefined {
@@ -116,10 +171,16 @@ export function parseLeaderboard(raw: unknown): ArenaLeaderboard | null {
     games: Number(d.games ?? 0),
     sizes: Array.isArray(d.sizes) ? d.sizes.map(Number) : [],
     // 舊排行榜上的「百科AI」顯示成「AI騎士_百科」（站長 2026-11-26 改名；下一次重算就是新名字）
-    bots: d.bots.map((b) => (b.id === 'baike' ? { ...b, name: knightDisplayName(b.name) } : b)),
+    bots: d.bots.map((b) => ({
+      ...(b.id === 'baike' ? { ...b, name: knightDisplayName(b.name) } : b),
+      paired: parsePaired((b as { paired?: unknown }).paired),
+      today: parseToday((b as { today?: unknown }).today),
+    })),
     knobCatalog: Array.isArray(d.knobCatalog) ? d.knobCatalog : undefined,
     daily: parseDaily(d.daily),
     trend: parseTrend(d.trend),
+    coverage: parseCoverage(d.coverage),
+    allKnights: parseAllKnights(d.allKnights),
   };
 }
 
@@ -183,4 +244,11 @@ export function fmtInterval(r: SideRating): string {
 
 export function fmtPct(x: number): string {
   return `${(x * 100).toFixed(1)}%`;
+}
+
+/** 勝率差：「+1.2」「−0.8」（百分點）。 */
+export function fmtDiff(x: number): string {
+  const r = Math.round(x * 10) / 10;
+  if (r === 0) return '0.0';
+  return `${r > 0 ? '+' : '−'}${Math.abs(r).toFixed(1)}`;
 }

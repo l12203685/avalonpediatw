@@ -14,7 +14,7 @@ import { AttachmentBuilder, ChatInputCommandInteraction, MessageFlags } from 'di
 import { COMMANDS, SIM_OPTIONS } from '../discord/config';
 import { DEFAULT_KNIGHT_ID } from '../../arena/knights';
 import { describeError } from '../media/bytes';
-import { parseExerciseRef, parseInterval, parseRoleChoice, parseTeam, refCommand, type SimCommand } from './commands';
+import { clipWhy as whyOf, parseExerciseRef, parseInterval, parseRoleChoice, parseTeam, refCommand, type SimCommand } from './commands';
 import { SIM_CONFIG, simDiscordPublicChannelIds } from './config';
 import { getSimEngine } from './index';
 import { resolveSimKnight } from './knightChoice';
@@ -47,6 +47,12 @@ export function simCommandFromInteraction(interaction: Pick<ChatInputCommandInte
         if (role || seat) return { kind: 'usage', command: 'start' };
         return { kind: 'start', special: stageRaw === '刺殺' ? 'assassin' : 'today' };
       }
+      // 湖中題（2026-11-27）：湖、湖0～湖2（前面沒有／一次／兩次任務失敗）。
+      const lake = stageRaw ? /^湖([0-2])?$/u.exec(stageRaw) : null;
+      if (lake) {
+        if (role || seat) return { kind: 'usage', command: 'start' };
+        return { kind: 'start', lake: { fails: lake[1] === undefined ? null : Number(lake[1]) } };
+      }
       const stage = stageRaw ? /^(?:([1-4])-5|([45])局)$/.exec(stageRaw) : null;
       if (stageRaw && !stage) return { kind: 'usage', command: 'start' };
       const midRound = stage ? Number(stage[1] ?? stage[2]) : undefined;
@@ -56,7 +62,9 @@ export function simCommandFromInteraction(interaction: Pick<ChatInputCommandInte
     }
     case COMMANDS.SIM_PROPOSE: {
       const r = parseTeam(opts.getString(SIM_OPTIONS.TEAM, true) ?? '');
-      return 'team' in r ? { kind: 'propose', team: r.team } : { kind: 'usage', command: 'propose', problem: r.problem };
+      const why = whyOf(opts.getString(SIM_OPTIONS.WHY, false));
+      if (!('team' in r)) return { kind: 'usage', command: 'propose', problem: r.problem };
+      return why ? { kind: 'propose', team: r.team, why } : { kind: 'propose', team: r.team };
     }
     case COMMANDS.SIM_INTERVAL: {
       const content = (opts.getString(SIM_OPTIONS.CONTENT, false) ?? '').trim();
@@ -75,6 +83,13 @@ export function simCommandFromInteraction(interaction: Pick<ChatInputCommandInte
       return target !== null && target !== undefined && target >= 1 && target <= 10
         ? { kind: 'assassinate', seat: target }
         : { kind: 'usage', command: 'assassinate' };
+    }
+    case COMMANDS.SIM_LAKE: {
+      const raw = opts.getInteger(SIM_OPTIONS.SEAT, true);
+      const target = raw === 0 ? 10 : raw;
+      if (target === null || target === undefined || target < 1 || target > 10) return { kind: 'usage', command: 'lake' };
+      const why = whyOf(opts.getString(SIM_OPTIONS.WHY, false));
+      return why ? { kind: 'lake', seat: target, why } : { kind: 'lake', seat: target };
     }
     case COMMANDS.SIM_REVEAL: {
       // 站長 2026-11-27：騎士:藿藿 → 看那一位 AI騎士 會派什麼（同 LINE 的 /公布 藿藿）。
@@ -124,8 +139,8 @@ export const SIM_ERROR_TEXT = '模擬瓦出了點問題，請稍後再試。';
  */
 export function simAnswerIsPrivate(cmd: SimCommand | null): boolean {
   if (!cmd) return false;
-  return cmd.kind === 'propose' || cmd.kind === 'assassinate' || cmd.kind === 'analyze'
-    || (cmd.kind === 'usage' && (cmd.command === 'propose' || cmd.command === 'assassinate'));
+  return cmd.kind === 'propose' || cmd.kind === 'assassinate' || cmd.kind === 'lake' || cmd.kind === 'analyze'
+    || (cmd.kind === 'usage' && (cmd.command === 'propose' || cmd.command === 'assassinate' || cmd.command === 'lake'));
 }
 
 async function runSimCommand(interaction: ChatInputCommandInteraction): Promise<void> {

@@ -6,12 +6,14 @@
  * `packages/server`、`packages/shared` 的改動，一位騎士的改動要重跑產生器、跟著伺服器一起提交。
  *
  * 一位騎士在對局裡 = 百科AI 的引擎 ＋ 那份 profile 的開關（overrides → sides[陣營] → roles[角色]，同擂台 `resolveProfileTuning`）
- * ＋ 那位玩家的殘差層（schema 2 的 `residual`，`knightAgent.ts`；站長 2026-11-27 起正式對局也套，同擂台）。
+ * ＋ 那位玩家的殘差層（schema 2 的 `residual`，`knightAgent.ts`；站長 2026-11-27 起正式對局也套，同擂台）
+ * ＋ 玩家自己開的附加功能「發言狀態影響行為」（第 2 層的 `chatMood`，預設關；只有正式對局有聊天，擂台不受影響）。
  * 正式對局的基準線照舊（預設＋環境變數＋這一桌的真人桌策略層），騎士的開關蓋在最上面，殘差層在引擎決定之後重新打分。
  */
+import { chatMoodActive, describeChatMood, type ChatMoodConfig } from '@avalon/shared';
 import type { AgentTuning } from '../ai/AgentTuning';
 import type { HeuristicAgent } from '../ai/HeuristicAgent';
-import { buildKnightAgent, liveResidualEnabled } from './knightAgent';
+import { buildKnightAgent, knightLayerOf, liveResidualEnabled } from './knightAgent';
 import GENERATED from './knights.generated.json';
 import { knobFor } from './knobs';
 import { validateProfile, type ArenaRole, type ArenaSide, type BotProfile, type KnobValues } from './profile';
@@ -25,9 +27,7 @@ export interface Knight {
   id: string;
   /** 不含座位序號的名字（`AI騎士_ED`、`AI騎士_百科`）；房間裡的座位名 = 這個 ＋ `_01`、`_02`…。 */
   baseName: string;
-  /** 風格標籤（`藏鋒`、`鐵壁`…）；百科沒有。 */
-  tag?: string;
-  /** 白話的打法說明。 */
+  /** 白話的打法說明（沒有風格稱號；站長 2026-11-30）。 */
   style: string;
   /** null = 百科AI 本身。 */
   profile: BotProfile | null;
@@ -36,10 +36,11 @@ export interface Knight {
 export interface KnightSummary {
   id: string;
   name: string;
-  tag?: string;
   style: string;
   /** 學習樣本（站長 2026-11-27）：網站真人局場數、拿來學的座位數。百科沒有。 */
   samples?: { games: number; seats: number };
+  /** 附加功能「發言狀態影響行為」開著時的一行白話說明（沒開就沒有這個欄位）。 */
+  chatMood?: string;
 }
 
 const SERIAL_SUFFIX_RE = /_\d{1,3}$/;
@@ -73,7 +74,6 @@ export function buildKnightRegistry(raw: unknown): { knights: Knight[]; rejected
     seen.add(id);
     seenBase.add(baseName.toLowerCase());
     const k: Knight = { id, baseName, style: v.profile.style, profile: v.profile };
-    if (v.profile.tag) k.tag = v.profile.tag;
     knights.push(k);
   }
   return { knights, rejected };
@@ -99,8 +99,9 @@ export function listKnights(): readonly Knight[] {
 export function listKnightSummaries(): KnightSummary[] {
   return registry().map((k) => {
     const s: KnightSummary = { id: k.id, name: k.baseName, style: k.style };
-    if (k.tag) s.tag = k.tag;
     if (k.profile?.samples) s.samples = { games: k.profile.samples.games, seats: k.profile.samples.seats };
+    const mood = describeChatMood(knightChatMoodConfig(k.id));
+    if (mood) s.chatMood = mood;
     return s;
   });
 }
@@ -161,6 +162,8 @@ export interface LiveKnightAdjustOverlay {
   overrides?: KnobValues;
   sides?: Partial<Record<ArenaSide, KnobValues>>;
   roles?: Partial<Record<ArenaRole, KnobValues>>;
+  /** 附加功能「發言狀態影響行為」（網站上即時存的；蓋過 adjust.json 的）。 */
+  chatMood?: ChatMoodConfig;
 }
 
 type LiveAdjustProvider = (knightId: string, baseName: string) => LiveKnightAdjustOverlay | null;
@@ -195,13 +198,24 @@ export function knightTuningOverrides(id: string | null | undefined, role: strin
   return out as Partial<AgentTuning>;
 }
 
+/**
+ * 這位騎士的「發言狀態影響行為」設定：網站上即時存的（第 2 層）蓋過 adjust.json 的；都沒有、百科、不認得 → undefined。
+ * 回傳的設定可能是關的（`enabled: false`），用 `chatMoodActive` 判斷有沒有作用。
+ */
+export function knightChatMoodConfig(id: string | null | undefined): ChatMoodConfig | undefined {
+  const knight = getKnight(id);
+  if (!knight?.profile) return undefined;
+  const live = liveAdjustProvider ? liveAdjustProvider(knight.id, knight.baseName) : null;
+  return live?.chatMood ?? knight.profile.chatMood;
+}
+
 /** 這位騎士的殘差層（沒有、百科、不認得 → undefined）。 */
 export function knightResidual(id: string | null | undefined): BotProfile['residual'] {
   return getKnight(id)?.profile?.residual;
 }
 
 /**
- * 正式對局（練習台、房間、補位機器人）裡一位騎士的機器人：`base`（基準線＋這一桌的策略層）→ 騎士的開關 → 殘差層。
+ * 正式對局（練習台、房間、補位機器人）裡一位騎士的機器人：`base`（基準線＋這一桌的策略層）→ 騎士的開關 → 殘差層（有 v3 模仿層時用 v3）。
  * 百科或不認得的 id → 照 `base` 的一般機器人。`residual: false`（或環境變數 `KNIGHT_RESIDUAL_LIVE=off`）只套開關。
  */
 export function createKnightAgent(
@@ -215,7 +229,8 @@ export function createKnightAgent(
   const knight = getKnight(knightId);
   const tuning = knight?.profile ? { ...base, ...knightTuningOverrides(knight.id, role, team) } : base;
   const useResidual = opts.residual ?? liveResidualEnabled();
-  return buildKnightAgent(agentId, tuning, useResidual ? knight?.profile?.residual : undefined, knight?.profile?.residualOff);
+  const mood = knight ? knightChatMoodConfig(knight.id) : undefined;
+  return buildKnightAgent(agentId, tuning, useResidual ? knightLayerOf(knight?.profile) : undefined, knight?.profile?.residualOff, chatMoodActive(mood) ? mood : null);
 }
 
 /** 房間裡這位騎士下一個沒人用的座位名：`AI騎士_ED_01`，同房第二位 `AI騎士_ED_02`…。 */

@@ -46,17 +46,22 @@ export interface IntervalGroup {
   max: number;
 }
 
-export type SimUsageCommand = 'start' | 'propose' | 'interval' | 'assassinate' | 'reveal';
+export type SimUsageCommand = 'start' | 'propose' | 'interval' | 'assassinate' | 'reveal' | 'lake';
 
 export type SimCommand =
   | {
     kind: 'start'; role?: SimRoleChoice; seat?: number; exerciseId?: string; midRound?: number; anyAttempt?: boolean; special?: 'assassin' | 'today';
+    /** 湖中題（`/模擬 湖`、`/模擬 湖1`，站長 2026-11-27）：拿湖的人要湖誰；`fails` = 湖之前出了幾次失敗（0／1／2；null = 不限）。 */
+    lake?: { fails: number | null };
     /** 只有局號（`/模擬 K7Q2M`，2026-11-21）：這一局最值得想的地方。 */
     gameId?: string;
   }
   /** /刺 座位：刺殺題的答案。 */
   | { kind: 'assassinate'; seat: number }
-  | { kind: 'propose'; team: number[] }
+  /** `why`：同一行後面寫的一句「為什麼」（站長 2026-11-27 出題學思考；只存私人那份試算表）。 */
+  | { kind: 'propose'; team: number[]; why?: string }
+  /** /湖 座位 為什麼：湖中題的答案。 */
+  | { kind: 'lake'; seat: number; why?: string }
   /** /分析：這個決定點最後一次 /派 的完整解讀。 */
   | { kind: 'analyze' }
   | { kind: 'interval'; groups: IntervalGroup[] }
@@ -82,24 +87,46 @@ export function isFollowUpCommand(cmd: SimCommand): boolean {
  * 看不懂的 /派、/區間（像聊天的斜線句子）不代答：自己沒開題的人打的照舊不回、照舊同步、不延長別人的題目。
  */
 export function isCoAnswerable(cmd: SimCommand): boolean {
-  return cmd.kind === 'propose' || cmd.kind === 'assassinate' || cmd.kind === 'analyze' || cmd.kind === 'interval' || cmd.kind === 'read' || cmd.kind === 'reveal' || cmd.kind === 'end';
+  return cmd.kind === 'propose' || cmd.kind === 'assassinate' || cmd.kind === 'lake' || cmd.kind === 'analyze' || cmd.kind === 'interval' || cmd.kind === 'read' || cmd.kind === 'reveal' || cmd.kind === 'end';
 }
 
 /** /模擬 後面的「說明」字：說明、幫助、指令、?（全形也可以）。 */
 const HELP_WORDS = new Set(['說明', '说明', '幫助', '帮助', '指令', '?', '？', 'help']);
 
 /** 指令字（長的在前：模擬瓦 先於 模擬）。chatExport/rows.ts 也用它認出打字的指令。 */
-export const SIM_COMMAND_RE = /^[/／]\s*(模擬瓦|模拟瓦|模擬|模拟|區間|区间|下一步|公布|解答|結束|结束|分析|刺殺|刺杀|刺|派)/u;
+export const SIM_COMMAND_RE = /^[/／]\s*(模擬瓦|模拟瓦|模擬|模拟|區間|区间|下一步|公布|解答|結束|结束|分析|刺殺|刺杀|刺|派|湖)/u;
 
-const FULL_RE = /^\/\s*(模擬瓦|模拟瓦|模擬|模拟|區間|区间|下一步|公布|解答|結束|结束|分析|刺殺|刺杀|刺|派)(.*)$/su;
+const FULL_RE = /^\/\s*(模擬瓦|模拟瓦|模擬|模拟|區間|区间|下一步|公布|解答|結束|结束|分析|刺殺|刺杀|刺|派|湖)(.*)$/su;
+
+/** 「為什麼」最多存幾個字（一行）。 */
+export const SIM_WHY_MAX = 200;
+
+/**
+ * `/派 135 因為 2家…`、`/湖 7 他第一局…`：前面的座位、後面的一句為什麼（站長 2026-11-27）。
+ * 只有座位 → why 沒有；後面的字去頭尾空白、換行變空白、最多 SIM_WHY_MAX 字。
+ */
+export function splitAnswerWhy(rest: string): { seats: string; why?: string } {
+  const m = /^([0-9\s,、;；/]*)(.*)$/su.exec(rest.normalize('NFKC'));
+  const seats = (m?.[1] ?? '').trim();
+  const why = clipWhy(m?.[2] ?? '');
+  return why ? { seats, why } : { seats };
+}
+
+/** 一句為什麼：換行變空白、去掉開頭的標點、最多 SIM_WHY_MAX 字；空的 → undefined。 */
+export function clipWhy(raw: string | null | undefined): string | undefined {
+  const t = (raw ?? '').normalize('NFKC').replace(/\s+/gu, ' ').replace(/^[：:，,。.\-—]+/u, '').trim();
+  return t ? [...t].slice(0, SIM_WHY_MAX).join('') : undefined;
+}
 
 /** 角色別名 → 角色（長的先比）。 */
 const ROLE_ALIASES: ReadonlyArray<readonly [string, SimRoleChoice]> = ([
   // 2026-11-21（玩家回饋「/模擬 奧伯5」不認得）：補上常見的短寫與同音字（奧伯、歐伯倫、莫甘、娜娜、莫德雷、魔德、派西維…）。
   ['派西維爾', 'percival'], ['派西维尔', 'percival'], ['派西瓦爾', 'percival'], ['派西瓦尔', 'percival'], ['派西維', 'percival'], ['派西维', 'percival'],
   ['派希維爾', 'percival'], ['派希维尔', 'percival'], ['派西', 'percival'], ['派希', 'percival'], ['派', 'percival'],
+  // 2026-11-30（群組裡「/模擬 3-5 派西威爾」「/模擬 0雜」都回用法）：威／維 同音、雜魚 只打一個字。
+  ['派西威爾', 'percival'], ['派西威尔', 'percival'], ['派西威', 'percival'], ['派希威爾', 'percival'], ['派希威尔', 'percival'],
   ['梅林', 'merlin'], ['梅', 'merlin'],
-  ['忠臣', 'loyal'], ['雜魚', 'loyal'], ['杂鱼', 'loyal'], ['忠', 'loyal'],
+  ['忠臣', 'loyal'], ['雜魚', 'loyal'], ['杂鱼', 'loyal'], ['雜', 'loyal'], ['杂', 'loyal'], ['忠', 'loyal'],
   ['刺客', 'assassin'], ['刺', 'assassin'],
   ['莫甘娜', 'morgana'], ['魔甘娜', 'morgana'], ['摩甘娜', 'morgana'], ['莫甘', 'morgana'], ['魔甘', 'morgana'], ['娜娜', 'morgana'], ['娜', 'morgana'],
   ['莫德雷德', 'mordred'], ['默德雷德', 'mordred'], ['莫德雷', 'mordred'], ['默德雷', 'mordred'], ['莫德', 'mordred'], ['默德', 'mordred'], ['魔德', 'mordred'], ['德', 'mordred'],
@@ -194,8 +221,11 @@ export function parseExerciseRef(raw: string): ExerciseRef | null {
   return suffix ? { exerciseId: `${code}-${suffix}` } : { problem: SAME_GAME_HINT };
 }
 
-/** `/模擬 1-5`～`4-5`（尾派）、`4局`（第 4 局任何一次，2026-11-19）、`5局`（第 5 局）的局面字（-、－、~ 都可以）。 */
-const MID_RE = /(?:^|\s)(?:([1-4])\s*[-－~～]\s*5|(?:第\s*)?([45四五])\s*局)(?=\s|$)/u;
+/**
+ * `/模擬 1-5`～`4-5`（尾派）、`4局`（第 4 局任何一次，2026-11-19）、`5局`（第 5 局）的局面字（-、－、~ 都可以）。
+ * 後面直接接角色也可以（`/模擬 3-5派西`，2026-11-30 群組裡打了回用法）。
+ */
+const MID_RE = /(?:^|\s)(?:([1-4])\s*[-－~～]\s*5|(?:第\s*)?([45四五])\s*局)(?=\s|$|[^\d\s\-－~～家號号])/u;
 
 /** `/模擬 刺殺`、`/模擬 今天`（只能單獨用）。 */
 const SPECIAL_WORDS: ReadonlyMap<string, 'assassin' | 'today'> = new Map([
@@ -226,9 +256,14 @@ export function parseSeatDigits(raw: string): number[] | null {
   return seats;
 }
 
-/** /派 的內容 → 隊伍，或看不懂的原因。人數由呼叫端依局數檢查。 */
+/**
+ * /派 的內容 → 隊伍，或看不懂的原因。人數由呼叫端依局數檢查。
+ * 座位後面空一格接一句中文說明也可以（`/派 2890 不出失敗`、`/派 2390 一張湖2 兩張湖5`，2026-11-30 群組裡第一種回用法）：
+ * 只看前面的座位，說明不管。
+ */
 export function parseTeam(raw: string): { team: number[] } | { problem: string } {
-  const seats = parseSeatDigits(raw);
+  const noted = /^\s*([0-9][0-9\s,、;；/]*?)\s+(?=\p{Script=Han})/u.exec((raw ?? '').normalize('NFKC'));
+  const seats = parseSeatDigits(noted ? noted[1] : raw);
   if (!seats || seats.length === 0) return { problem: '請在 /派 後面寫座位，例如 /派 123（0 家寫 0）' };
   if (new Set(seats).size !== seats.length) return { problem: '同一個座位寫了兩次' };
   return { team: [...seats].sort((a, b) => a - b) };
@@ -301,6 +336,10 @@ function parseStartArgs(rest: string): SimCommand | null {
     if (ref) return refCommand(ref);
   }
 
+  // 湖中題（站長 2026-11-27）：/模擬 湖、/模擬 湖0（沒有失敗）、湖1（一張失敗）、湖2（兩張失敗）。
+  const lake = /^湖中?\s*(?:([0-2])\s*(?:張|张)?\s*(?:失敗|失败|敗)?)?$/u.exec(t);
+  if (lake) return { kind: 'start', lake: { fails: lake[1] === undefined ? null : Number(lake[1]) } };
+
   const special = SPECIAL_WORDS.get(t);
   if (special) return { kind: 'start', special };
   if ([...SPECIAL_WORDS.keys()].some((w) => t.split(/\s+/u).includes(w))) return { kind: 'usage', command: 'start' };
@@ -355,8 +394,20 @@ export function parseSimCommand(text: string): SimCommand | null {
       return parseStartArgs(rest);
     case '派': {
       if (chatty) return null;
+      // 座位後面空一格接中文（#246：/派 2890 不出失敗）→ 隊伍照座位，那句話當「為什麼」存起來（2026-11-27 出題學思考）。
       const r = parseTeam(rest);
-      return 'team' in r ? { kind: 'propose', team: r.team } : { kind: 'usage', command: 'propose', problem: r.problem };
+      if (!('team' in r)) return { kind: 'usage', command: 'propose', problem: r.problem };
+      const note = /^\s*[0-9][0-9\s,、;；/]*?\s+(?=\p{Script=Han})(.+)$/su.exec(rest.normalize('NFKC'));
+      const why = note ? clipWhy(note[1]) : undefined;
+      return why ? { kind: 'propose', team: r.team, why } : { kind: 'propose', team: r.team };
+    }
+    case '湖': {
+      // `/湖中女神好難`：沒有數字 → 聊天。
+      if (chatty || rest.trim() === '') return null;
+      const { seats, why } = splitAnswerWhy(rest);
+      const picked = parseSeatDigits(seats);
+      if (!picked || picked.length !== 1) return { kind: 'usage', command: 'lake', problem: '只能湖一個座位，例如 /湖 3 因為…' };
+      return why ? { kind: 'lake', seat: picked[0], why } : { kind: 'lake', seat: picked[0] };
     }
     case '區間':
     case '区间': {

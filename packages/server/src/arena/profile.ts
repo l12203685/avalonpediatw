@@ -5,9 +5,12 @@
  * 社群資料夾（`community-bots/<id>/profile.json`）、CLI 的 `arena:check`，以及之後網站上直接調的機器人
  * （「代理騎士」，存在伺服器、匯出成 profile 清單）都用同一份檢查與同一套解析。
  */
+import { validateChatMood, type ChatMoodConfig } from '@avalon/shared';
 import { DEFAULT_AGENT_TUNING, type AgentTuning } from '../ai/AgentTuning';
 import { ARENA_KNOBS, knobFor } from './knobs';
 import { validateResidual, type ResidualWeights } from './residual';
+import { validateImitation, type ImitationWeights } from './imitation';
+import { validateImitation4, type Imitation4Layer } from './imitation4';
 import { validateSamples, type KnightSamples } from './samples';
 
 export const PROFILE_SCHEMA_VERSION = 1;
@@ -35,8 +38,6 @@ export interface BotProfile {
   author: string;
   /** 打法說明（作者自己寫的一段話）。 */
   style: string;
-  /** 風格標籤（可選，最多 8 個字；例如依玩家風格建立的 AI騎士 的「穩健」「激進鐵壁」）。 */
-  tag?: string;
   /** 官方的 AI騎士（只有 `community-bots/_knights/` 裡的可以、而且一定要寫 `true`；作者固定 `HOUSE_AUTHOR`）。 */
   official?: boolean;
   /** 對應的玩家 ID（官方 AI騎士 統一模型：名字須為 `AI騎士_{playerId}`；站長 2026-11-27 起不帶數字，舊的 `_{##}` 照樣收）。 */
@@ -51,10 +52,16 @@ export interface BotProfile {
   roles?: Partial<Record<ArenaRole, KnobValues>>;
   /** 每人殘差層（schema 2，只有官方 AI騎士）：引擎決定之後，用那位玩家自己的牌局學到的權重重新打分。 */
   residual?: ResidualWeights;
+  /** AI騎士 v3 模仿層（`imitation.ts`；全體 ＋ 他自己那一層加好的權重）。有它時上桌用 v3，`KNIGHT_MODEL=v2` 退回 `residual`。 */
+  imitation?: ImitationWeights;
+  /** AI騎士 v4 每人那一層（`imitation4.ts`；全體那一份在 `knightModel4.json`）。要和 `imitation` 一起有；`KNIGHT_MODEL=v3` 退回 v3。 */
+  imitation4?: Imitation4Layer;
   /** 學習樣本數（只有官方 AI騎士；擬合程式從真人局算的數字，`samples.ts`）。 */
   samples?: KnightSamples;
   /** 合併第 2 層（adjust.json）後要停用殘差層的動作清單。 */
   residualOff?: ResidualAction[];
+  /** 附加功能「發言狀態影響行為」（只有官方 AI騎士，來自第 2 層；預設關，`@avalon/shared` 的 `knightChatMood.ts`）。 */
+  chatMood?: ChatMoodConfig;
 }
 
 /** 第 2 層（玩家自己的調整：`community-bots/_knights/<id>/adjust.json`）。重新擬合只改 profile.json，這一層保留。 */
@@ -69,6 +76,8 @@ export interface KnightAdjust {
   roles?: Partial<Record<ArenaRole, KnobValues>>;
   /** 在這些動作停用殘差層，改照第 1＋2 層開關決定。 */
   residualOff?: ResidualAction[];
+  /** 附加功能「發言狀態影響行為」（選填，預設關；站長 2026-11-30）。 */
+  chatMood?: ChatMoodConfig;
 }
 
 export interface AdjustValidationResult {
@@ -89,7 +98,6 @@ export const BOT_ID_RE = /^[a-z0-9][a-z0-9-]{1,31}$/;
 export const GITHUB_HANDLE_RE = /^(?!-)[A-Za-z0-9-]{1,39}$/;
 export const NAME_MAX = 24;
 export const STYLE_MAX = 300;
-export const TAG_MAX = 8;
 
 /**
  * 官方的 AI騎士（`community-bots/_knights/`，依玩家風格建立；站長 2026-11-26）：profile 寫 `"official": true`、
@@ -119,8 +127,8 @@ export function isHouseKnightName(name: string): boolean {
   return foldName(name).startsWith(HOUSE_NAME_PREFIX);
 }
 
-const TOP_KEYS = new Set(['schema', 'name', 'author', 'style', 'tag', 'official', 'playerId', 'fit', 'overrides', 'sides', 'roles', 'residual', 'residualOff', 'samples']);
-const ADJUST_KEYS = new Set(['schema', 'note', 'source', 'overrides', 'sides', 'roles', 'residualOff']);
+const TOP_KEYS = new Set(['schema', 'name', 'author', 'style', 'tag', 'official', 'playerId', 'fit', 'overrides', 'sides', 'roles', 'residual', 'imitation', 'imitation4', 'residualOff', 'samples', 'chatMood']);
+const ADJUST_KEYS = new Set(['schema', 'note', 'source', 'overrides', 'sides', 'roles', 'residualOff', 'chatMood']);
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -186,6 +194,18 @@ export function validateProfile(raw: unknown, id?: string, opts: { house?: boole
     else if (raw.schema !== PROFILE_SCHEMA_RESIDUAL) errors.push('有 residual 時 schema 要是 2');
     else residual = validateResidual(raw.residual, errors);
   }
+  let imitation: ImitationWeights | undefined;
+  if (raw.imitation !== undefined) {
+    if (!opts.house) errors.push('imitation（v3 模仿層權重）只給官方的 AI騎士 用；社群投稿只能調開關');
+    else if (raw.schema !== PROFILE_SCHEMA_RESIDUAL) errors.push('有 imitation 時 schema 要是 2');
+    else imitation = validateImitation(raw.imitation, errors);
+  }
+  let imitation4: Imitation4Layer | undefined;
+  if (raw.imitation4 !== undefined) {
+    if (!opts.house) errors.push('imitation4（v4 每人那一層）只給官方的 AI騎士 用；社群投稿只能調開關');
+    else if (raw.schema !== PROFILE_SCHEMA_RESIDUAL) errors.push('有 imitation4 時 schema 要是 2');
+    else imitation4 = validateImitation4(raw.imitation4, errors);
+  }
   let samples: KnightSamples | undefined;
   if (raw.samples !== undefined) {
     if (!opts.house) errors.push('samples（學習樣本數）只給官方的 AI騎士 用');
@@ -222,6 +242,11 @@ export function validateProfile(raw: unknown, id?: string, opts: { house?: boole
     if (!opts.house) errors.push('residualOff 只給官方的 AI騎士（community-bots/_knights/）用');
     else residualOff = checkResidualOff(raw.residualOff, errors);
   }
+  let chatMood: ChatMoodConfig | undefined;
+  if (raw.chatMood !== undefined) {
+    if (!opts.house) errors.push('chatMood（發言狀態影響行為）只給官方的 AI騎士 用（擂台沒有聊天，社群投稿用不到）');
+    else chatMood = validateChatMood(raw.chatMood, errors);
+  }
   let author: string | undefined;
   if (opts.house) {
     if (raw.author !== HOUSE_AUTHOR) errors.push(`官方 AI騎士 的 author 要是「${HOUSE_AUTHOR}」`);
@@ -230,7 +255,8 @@ export function validateProfile(raw: unknown, id?: string, opts: { house?: boole
     errors.push('author 要是你的 GitHub 帳號（英文、數字、減號，不含 @）');
   } else author = raw.author;
   const style = checkText('style', raw.style, STYLE_MAX, errors, { multiline: true });
-  const tag = raw.tag === undefined ? undefined : checkText('tag', raw.tag, TAG_MAX, errors);
+  // 舊欄位 `tag`（風格稱號）：站長 2026-11-30 裁定不再取稱號、也不顯示——還寫著的照樣收（不讓舊檔案過不了），但丟掉。
+  if (raw.tag !== undefined) warnings.push('tag（風格稱號）已經不用了，不會顯示；請把它拿掉');
   const overrides = checkKnobs('overrides', raw.overrides, errors, warnings);
   let sides: BotProfile['sides'];
   if (raw.sides !== undefined) {
@@ -259,10 +285,9 @@ export function validateProfile(raw: unknown, id?: string, opts: { house?: boole
   const knobCount = Object.keys(overrides ?? {}).length
     + Object.values(sides ?? {}).reduce((n, v) => n + Object.keys(v ?? {}).length, 0)
     + Object.values(roles ?? {}).reduce((n, v) => n + Object.keys(v ?? {}).length, 0);
-  if (errors.length === 0 && knobCount === 0 && !residual) warnings.push('沒有改任何開關：這隻會和AI騎士 打得一模一樣');
+  if (errors.length === 0 && knobCount === 0 && !residual && !imitation) warnings.push('沒有改任何開關：這隻會和AI騎士 打得一模一樣');
   if (errors.length > 0) return { ok: false, errors, warnings };
   const profile: BotProfile = { schema, name: name!, author: author!, style: style! };
-  if (tag) profile.tag = tag;
   if (opts.house) profile.official = true;
   if (playerId) profile.playerId = playerId;
   if (fit) profile.fit = fit;
@@ -270,8 +295,11 @@ export function validateProfile(raw: unknown, id?: string, opts: { house?: boole
   if (sides) profile.sides = sides;
   if (roles) profile.roles = roles;
   if (residual) profile.residual = residual;
+  if (imitation) profile.imitation = imitation;
+  if (imitation4) profile.imitation4 = imitation4;
   if (samples) profile.samples = samples;
   if (residualOff && residualOff.length > 0) profile.residualOff = residualOff;
+  if (chatMood) profile.chatMood = chatMood;
   return { ok: true, errors, warnings, profile };
 }
 
@@ -323,6 +351,9 @@ export function validateAdjust(raw: unknown): AdjustValidationResult {
     }
   }
   const residualOff = raw.residualOff === undefined ? undefined : checkResidualOff(raw.residualOff, errors);
+  const chatMood = raw.chatMood === undefined ? undefined : validateChatMood(raw.chatMood, errors, 'adjust.chatMood');
+  if (chatMood && chatMood.enabled && chatMood.sensitivity === 0) warnings.push('adjust.chatMood 開了但敏感度是 0：等於沒開');
+  if (chatMood && chatMood.enabled && chatMood.aspects.length === 0) warnings.push('adjust.chatMood 開了但沒有選影響的面向（aspects）：等於沒開');
   if (errors.length > 0) return { ok: false, errors, warnings };
   const adjust: KnightAdjust = { schema: 1 };
   if (note) adjust.note = note;
@@ -331,6 +362,7 @@ export function validateAdjust(raw: unknown): AdjustValidationResult {
   if (sides && Object.keys(sides).length > 0) adjust.sides = sides;
   if (roles && Object.keys(roles).length > 0) adjust.roles = roles;
   if (residualOff && residualOff.length > 0) adjust.residualOff = residualOff;
+  if (chatMood) adjust.chatMood = chatMood;
   return { ok: true, errors, warnings, adjust };
 }
 
@@ -363,6 +395,7 @@ export function mergeProfileWithAdjust(profile: BotProfile, adjust: KnightAdjust
     const prev = profile.residualOff ?? [];
     merged.residualOff = Array.from(new Set([...prev, ...adjust.residualOff]));
   }
+  if (adjust.chatMood) merged.chatMood = { ...adjust.chatMood, aspects: [...adjust.chatMood.aspects] };
   return merged;
 }
 

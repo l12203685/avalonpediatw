@@ -4,8 +4,9 @@
  * Server: packages/server/src/socket/GameServer.ts (`practice:*` events) and
  * packages/server/src/practice/types.ts (the types below are a structural copy).
  */
-import type { Role } from '@avalon/shared';
+import type { LadyOfTheLakeRecord, QuestRecord, Role, VoteRecord } from '@avalon/shared';
 import { getSocket } from './socket';
+import { practiceLinkKey, readPracticeLinks } from '../utils/practiceLinks';
 import { useGameStore } from '../store/gameStore';
 import { usePracticeStore } from '../store/practiceStore';
 
@@ -94,6 +95,55 @@ export interface PracticeTracePayload {
   flaggedEntryIds: number[];
   /** 局後的整局回饋：enabled＝會問也存得下來；done＝局後那一題已回答或略過；wholeGameLeft＝「整局回饋」還能送幾則。 */
   exploitAsk?: { enabled: boolean; done: boolean; wholeGameLeft?: number };
+  /** 玩家坐哪個座位（1-based；舊版伺服器沒有）。 */
+  humanSeat?: number;
+  endedAt?: number;
+  /** 「我的練習局」：這局存了沒、連結用的讀取碼（舊版伺服器沒有）。 */
+  history?: PracticeHistoryInfo;
+  /** 派票紀錄（從「我的練習局」打開的局才有；id 是 `s{座位}`，對到 seats 的 playerId）。 */
+  scoresheet?: {
+    voteHistory: VoteRecord[];
+    questHistory: QuestRecord[];
+    ladyOfTheLakeHistory: LadyOfTheLakeRecord[];
+    assassinTargetSeat?: number;
+  };
+}
+
+export interface PracticeHistoryInfo {
+  gameId: string;
+  key?: string;
+  enabled: boolean;
+  unavailableReason?: string;
+  /** 從「我的練習局」讀回來的（房間已經清掉）。 */
+  stored?: boolean;
+  days: number;
+  maxGames: number;
+}
+
+/** 「我的練習局」列表上的一局。 */
+export interface PracticeGameSummary {
+  gameId: string;
+  endedAt: number;
+  winner: 'good' | 'evil' | null;
+  endReason?: string;
+  humanSeat: number;
+  humanRole: Role | null;
+  humanTeam: 'good' | 'evil' | null;
+  knights: string[];
+  decisionCount: number;
+  flaggedCount: number;
+}
+
+export interface PracticeHistoryList {
+  games: PracticeGameSummary[];
+  days: number;
+  maxGames: number;
+}
+
+/** 已經清掉的局（「我的練習局」）回報／回饋時帶上讀取碼（瀏覽器記得的話；同帳號不帶也可以）。 */
+function withKey(roomId: string): { key?: string } {
+  const key = practiceLinkKey(roomId);
+  return key ? { key } : {};
 }
 
 /** 局後那一題的選項（伺服器 practice/PracticeExploitReport.ts 有同樣一份）。 */
@@ -144,13 +194,13 @@ export async function fetchPracticeTrace(roomId: string): Promise<PracticeTraceP
 
 /** 「這步怪怪的」 — server appends it to the private report sheet. */
 export async function flagPracticeDecision(roomId: string, entryId: number, note: string): Promise<PracticeFlagResult> {
-  return emitWithAck<PracticeFlagResult>('practice:flag', { roomId, entryId, note });
+  return emitWithAck<PracticeFlagResult>('practice:flag', { roomId, entryId, note, ...withKey(roomId) });
 }
 
 /** 局後那一題：題目顯示了（伺服器只算一次）。失敗不用管。 */
 export function notePracticeExploitShown(roomId: string): void {
   try {
-    emitWithAck<PracticeFlagResult>('practice:exploit-ask', { roomId, action: 'shown' }).catch(() => undefined);
+    emitWithAck<PracticeFlagResult>('practice:exploit-ask', { roomId, action: 'shown', ...withKey(roomId) }).catch(() => undefined);
   } catch {
     // not connected — only a counter, nothing to retry
   }
@@ -158,7 +208,7 @@ export function notePracticeExploitShown(roomId: string): void {
 
 /** 局後那一題：略過（這局被伺服器標記的話照樣記一列）。 */
 export async function skipPracticeExploitAsk(roomId: string): Promise<PracticeFlagResult> {
-  return emitWithAck<PracticeFlagResult>('practice:exploit-ask', { roomId, action: 'skip' });
+  return emitWithAck<PracticeFlagResult>('practice:exploit-ask', { roomId, action: 'skip', ...withKey(roomId) });
 }
 
 export type PracticeExploitSource = 'end-card' | 'whole-game';
@@ -177,12 +227,31 @@ export async function answerPracticeExploitAsk(
   text: string,
   source: PracticeExploitSource = 'end-card',
 ): Promise<PracticeExploitAskResult> {
-  return emitWithAck<PracticeExploitAskResult>('practice:exploit-ask', { roomId, action: 'answer', choices, text, source });
+  return emitWithAck<PracticeExploitAskResult>('practice:exploit-ask', { roomId, action: 'answer', choices, text, source, ...withKey(roomId) });
 }
 
 /** 追問的回答（空字串＝略過）。 */
 export async function answerPracticeFollowUp(roomId: string, text: string): Promise<PracticeExploitAskResult> {
-  return emitWithAck<PracticeExploitAskResult>('practice:exploit-ask', { roomId, action: 'follow-up', text });
+  return emitWithAck<PracticeExploitAskResult>('practice:exploit-ask', { roomId, action: 'follow-up', text, ...withKey(roomId) });
+}
+
+/** 「我的練習局」列表：自己帳號的局＋瀏覽器記得讀取碼的局。 */
+export async function fetchPracticeHistory(): Promise<PracticeHistoryList> {
+  const keys = readPracticeLinks().map((l) => ({ gameId: l.gameId, key: l.key }));
+  const res = await emitWithAck<{ ok: boolean; error?: string } & Partial<PracticeHistoryList>>('practice:history-list', { keys });
+  if (!res?.ok || !Array.isArray(res.games)) throw new Error(res?.error || '讀取練習局失敗');
+  return { games: res.games, days: res.days ?? 30, maxGames: res.maxGames ?? 50 };
+}
+
+/** 打開「我的練習局」裡的一局（`key`：連結裡的讀取碼；沒給就用瀏覽器記得的）。 */
+export async function fetchPracticeHistoryGame(gameId: string, key?: string): Promise<PracticeTracePayload> {
+  const k = key ?? practiceLinkKey(gameId);
+  const res = await emitWithAck<{ ok: boolean; payload?: PracticeTracePayload; error?: string }>(
+    'practice:history-get',
+    { gameId, ...(k ? { key: k } : {}) },
+  );
+  if (!res?.ok || !res.payload) throw new Error(res?.error || '讀取這一局失敗');
+  return res.payload;
 }
 
 /**

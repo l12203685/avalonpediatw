@@ -17,10 +17,20 @@ import type { SimulationStatus } from './metrics';
 import { getLiveStateStore } from '../../services/liveStateStore';
 import { GitHubSimBackend, SheetsSimBackend, SimPersistence, simStateRepoConfig } from './persist';
 import { SimEngine } from './session';
+import { createSimWhyLog, type SimWhyLog } from './answerLog';
+import { DailyQuiz, dailyQuizConfig } from './dailyQuiz';
 
 let loader: SimBankLoader | null = null;
 let engine: SimEngine | null = null;
 let persistence: SimPersistence | null = null;
+let whyLog: SimWhyLog | null | undefined;
+let dailyQuiz: DailyQuiz | null = null;
+
+/** 每日思考題（dailyQuiz.ts）：LINE 的回覆、Discord 的計時器都用這一個。 */
+export function getDailyQuiz(): DailyQuiz {
+  dailyQuiz ??= new DailyQuiz(getSimEngine);
+  return dailyQuiz;
+}
 
 /**
  * 進行中的題目存檔（persist.ts）：有設定 private repo 就存 GitHub；沒有就存私人那份試算表的「伺服器暫存」分頁
@@ -51,6 +61,10 @@ export function getSimEngine(): SimEngine {
       aiPicks: (game, seat, point, knightId): ReturnType<typeof aiPicks> => aiPicks(game, seat, point, knightId ? { knightId } : {}),
       // 站長 2026-11-26：玩家說爛局、吐槽的話記到 /意見 同一個地方（管理員頻道），不等它。
       feedbackSink: (record): void => { void getFeedbackService().recordSimFeedback(record); },
+      // 站長 2026-11-27 出題學思考：公布時把寫了「為什麼」的答案存進私人那份試算表（answerLog.ts）。
+      answerSink: (rows): void => { whyLog ??= createSimWhyLog(); void whyLog?.append(rows); },
+      // 每日思考題公布時另外列的兩位 AI騎士（dailyQuiz.ts）。
+      quizKnights: (): string[] => dailyQuizConfig().knights,
     });
   }
   return engine;

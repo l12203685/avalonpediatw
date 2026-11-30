@@ -30,6 +30,7 @@ import {
   validLakeTargetSeats,
   type DecisionPoint,
 } from '../ai/benchmark/replayObservation';
+import type { PlayerObservation } from '../ai/types';
 import {
   campOf,
   EVIL_ROLES,
@@ -152,6 +153,8 @@ export interface InternalQuizItem {
   gameId: string;
   gameDate: string;
   playerId: string;
+  /** 選填：供出題學思考主動學習與騎士模擬使用（絕不直接序列化至 `/next`）。 */
+  observation?: PlayerObservation;
 }
 
 export interface ReplayQuizAnswerRecord {
@@ -291,7 +294,7 @@ export function resolvePlayerIndicesInDataset(dataset: ReplayQuizDataset, player
   return indices;
 }
 
-function buildAnonymizedQuestion(
+export function buildAnonymizedQuestionWithObs(
   game: ReplayGame,
   seat: number,
   action: ReplayQuizAction,
@@ -307,7 +310,7 @@ function buildAnonymizedQuestion(
     | 'inspectedTargetLabel'
     | 'inspectedResult'
   >> = {},
-): ReplayQuizQuestion {
+): { question: ReplayQuizQuestion; observation: PlayerObservation } {
   const obs = buildReplayObservation(game, seat, point);
   const seats: ReplayQuizSeatInfo[] = Array.from({ length: game.playerCount }, (_, i) => ({
     seat: i + 1,
@@ -380,7 +383,7 @@ function buildAnonymizedQuestion(
 
   const currentLeaderSeat = seatOfId(obs.currentLeader);
 
-  return {
+  const question: ReplayQuizQuestion = {
     questionId: makeQuestionId(game.id, seat, action, index),
     action,
     mySeat: seat,
@@ -399,13 +402,14 @@ function buildAnonymizedQuestion(
     voteHistory,
     lakeHistory,
   };
+  return { question, observation: obs };
 }
 
 /** 從單一歷史對局中抽出該玩家座位的全部關鍵決策題目（派隊／投票／選湖／湖中宣告／刺殺）。 */
 export function extractDecisionItemsForSeat(
   game: ReplayGame,
   seat: number,
-  meta: { gameDate: string; playerId: string; source: number },
+  meta: { gameDate: string; playerId: string; source: number; includeObservation?: boolean },
 ): InternalQuizItem[] {
   const items: InternalQuizItem[] = [];
   const config = AVALON_CONFIG[game.playerCount];
@@ -415,7 +419,7 @@ export function extractDecisionItemsForSeat(
   game.proposals.forEach((p, pIdx) => {
     if (p.leaderSeat === seat) {
       const requiredTeamSize = config.questTeams[p.round - 1];
-      const question = buildAnonymizedQuestion(
+      const built = buildAnonymizedQuestionWithObs(
         game,
         seat,
         'team',
@@ -427,16 +431,17 @@ export function extractDecisionItemsForSeat(
         },
       );
       items.push({
-        question,
+        question: built.question,
         actualAnswer: [...p.teamSeats].sort((a, b) => a - b),
         gameId: game.id,
         gameDate: meta.gameDate,
         playerId: meta.playerId,
+        ...(meta.includeObservation ? { observation: built.observation } : {}),
       });
     }
 
     if (!p.forced && p.votesReliable) {
-      const question = buildAnonymizedQuestion(
+      const built = buildAnonymizedQuestionWithObs(
         game,
         seat,
         'vote',
@@ -448,11 +453,12 @@ export function extractDecisionItemsForSeat(
         },
       );
       items.push({
-        question,
+        question: built.question,
         actualAnswer: Boolean(p.votes[seat - 1]),
         gameId: game.id,
         gameDate: meta.gameDate,
         playerId: meta.playerId,
+        ...(meta.includeObservation ? { observation: built.observation } : {}),
       });
     }
   });
@@ -465,7 +471,7 @@ export function extractDecisionItemsForSeat(
 
       const validTargets = validLakeTargetSeats(game, lIdx, firstHolder);
       if (validTargets.includes(lake.targetSeat)) {
-        const question = buildAnonymizedQuestion(
+        const built = buildAnonymizedQuestionWithObs(
           game,
           seat,
           'lakeTarget',
@@ -474,17 +480,18 @@ export function extractDecisionItemsForSeat(
           { validTargetSeats: validTargets },
         );
         items.push({
-          question,
+          question: built.question,
           actualAnswer: lake.targetSeat,
           gameId: game.id,
           gameDate: meta.gameDate,
           playerId: meta.playerId,
+          ...(meta.includeObservation ? { observation: built.observation } : {}),
         });
       }
 
       if (lake.claim !== null) {
         const inspectedResult = campOf(game.seatRoles[lake.targetSeat - 1]);
-        const question = buildAnonymizedQuestion(
+        const built = buildAnonymizedQuestionWithObs(
           game,
           seat,
           'lakeClaim',
@@ -497,11 +504,12 @@ export function extractDecisionItemsForSeat(
           },
         );
         items.push({
-          question,
+          question: built.question,
           actualAnswer: lake.claim,
           gameId: game.id,
           gameDate: meta.gameDate,
           playerId: meta.playerId,
+          ...(meta.includeObservation ? { observation: built.observation } : {}),
         });
       }
     });
@@ -512,7 +520,7 @@ export function extractDecisionItemsForSeat(
     const validTargetSeats = Array.from({ length: game.playerCount }, (_, i) => i + 1)
       .filter((s) => !EVIL_ROLES.has(game.seatRoles[s - 1]));
     if (validTargetSeats.includes(game.assassinTargetSeat)) {
-      const question = buildAnonymizedQuestion(
+      const built = buildAnonymizedQuestionWithObs(
         game,
         seat,
         'assassinate',
@@ -521,11 +529,12 @@ export function extractDecisionItemsForSeat(
         { validTargetSeats },
       );
       items.push({
-        question,
+        question: built.question,
         actualAnswer: game.assassinTargetSeat,
         gameId: game.id,
         gameDate: meta.gameDate,
         playerId: meta.playerId,
+        ...(meta.includeObservation ? { observation: built.observation } : {}),
       });
     }
   }
@@ -672,7 +681,7 @@ export function validateAndCompareAnswer(
   }
 }
 
-function sanitizeOptionalReason(raw: unknown): { ok: true; reason?: string } | { ok: false; error: string } {
+export function sanitizeOptionalReason(raw: unknown): { ok: true; reason?: string } | { ok: false; error: string } {
   if (raw === undefined || raw === null || raw === '') return { ok: true };
   if (typeof raw !== 'string') return { ok: false, error: '理由文字必須是字串' };
   const trimmed = raw.trim();

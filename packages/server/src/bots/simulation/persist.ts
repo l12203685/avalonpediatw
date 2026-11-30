@@ -93,14 +93,15 @@ export function parseStoredSession(raw: unknown): SimSession | null {
   if (!isInt(r.decision, 0, 200) || !isInt(r.cursor, 0, 1000) || !isInt(r.version, 1, Number.MAX_SAFE_INTEGER)) return null;
   if (!isTime(r.startedAt) || !isTime(r.lastActiveAt)) return null;
   if (!optBool(r.assassin) || !optBool(r.intervalByCoAnswer)) return null;
+  if ((r.lake !== undefined && !isInt(r.lake, 0, 5)) || !optStr(r.quiz)) return null;
   if (!Array.isArray(r.answers)) return null;
   const answers = new Map<number, SimAnswer[]>();
   for (const entry of r.answers) {
     if (!Array.isArray(entry) || !isInt(entry[0], 0, 200) || !Array.isArray(entry[1])) return null;
     const list: SimAnswer[] = [];
     for (const a of entry[1]) {
-      if (!isObj(a) || !isSeats(a.team) || typeof a.coAnswer !== 'boolean' || !optStr(a.by)) return null;
-      list.push({ team: [...a.team], coAnswer: a.coAnswer, ...(a.by !== undefined ? { by: a.by as string } : {}) });
+      if (!isObj(a) || !isSeats(a.team) || typeof a.coAnswer !== 'boolean' || !optStr(a.by) || !optStr(a.why)) return null;
+      list.push({ team: [...a.team], coAnswer: a.coAnswer, ...(a.by !== undefined ? { by: a.by as string } : {}), ...(a.why !== undefined ? { why: a.why as string } : {}) });
     }
     answers.set(entry[0], list);
   }
@@ -128,8 +129,8 @@ export function parseStoredSession(raw: unknown): SimSession | null {
     if (!Array.isArray(r.kills) || r.kills.length > 500) return null;
     kills = [];
     for (const k of r.kills) {
-      if (!isObj(k) || !isSeat(k.target) || typeof k.coAnswer !== 'boolean' || !optStr(k.by)) return null;
-      kills.push({ target: k.target, coAnswer: k.coAnswer, ...(k.by !== undefined ? { by: k.by as string } : {}) });
+      if (!isObj(k) || !isSeat(k.target) || typeof k.coAnswer !== 'boolean' || !optStr(k.by) || !optStr(k.why)) return null;
+      kills.push({ target: k.target, coAnswer: k.coAnswer, ...(k.by !== undefined ? { by: k.by as string } : {}), ...(k.why !== undefined ? { why: k.why as string } : {}) });
     }
   }
   return {
@@ -151,6 +152,8 @@ export function parseStoredSession(raw: unknown): SimSession | null {
     ...(r.assassin !== undefined ? { assassin: r.assassin as boolean } : {}),
     ...(kill ? { kill } : {}),
     ...(kills ? { kills } : {}),
+    ...(r.lake !== undefined ? { lake: r.lake as number } : {}),
+    ...(r.quiz !== undefined ? { quiz: r.quiz as string } : {}),
     startedAt: r.startedAt,
     lastActiveAt: r.lastActiveAt,
     version: r.version,
