@@ -18,6 +18,7 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
+import { AVALON_CONFIG } from '@avalon/shared';
 import { fork } from 'child_process';
 import { HeuristicAgent } from '../../src/ai/HeuristicAgent';
 import type { AgentTuning } from '../../src/ai/AgentTuning';
@@ -31,7 +32,8 @@ import { resolveProfileTuning, validateProfile, type ArenaSide, type BotProfile 
 import { knightFolderId } from '../../src/arena/styleKnights';
 import { claimFeatures3, combosOf, pickCandidates3, questCardForced, questFeatures3, teamSpot3, voteFeatures3 } from '../../src/arena/imitation';
 import { blueTeamBreach, blueVoteBlocked } from '../../src/arena/knightAgent';
-import type { Job3, Meta3, Rec3 } from '../../src/arena/fidelityV3';
+import { matesOnTeam, pairFeatures, seatExtra4, teamSpot4, voteExtra4 } from '../../src/arena/imitation4Features';
+import type { Job3, Meta3, PairRec4, Rec3 } from '../../src/arena/fidelityV3';
 import { parseArgs as parseV1Args, selectPlayers, type Dataset } from '../styleKnights';
 
 const SERVER = path.resolve(__dirname, '..', '..');
@@ -76,7 +78,7 @@ export function fnv1a(input: string): number {
 
 export const foldOf = (gameId: string): number => fnv1a(`knight-fidelity-v3|${gameId}`) % 5;
 
-function extractSeat(game: ReplayGame, seat: number, j: number, tunD: AgentTuning, tunK: AgentTuning, out: Rec3[]): void {
+function extractSeat(game: ReplayGame, seat: number, j: number, tunD: AgentTuning, tunK: AgentTuning, out: Array<Rec3 | PairRec4>): void {
   const role = game.seatRoles[seat - 1];
   const side = campOf(role);
   const me = seatId(seat);
@@ -107,6 +109,7 @@ function extractSeat(game: ReplayGame, seat: number, j: number, tunD: AgentTunin
         const kTeam = k.type === 'team_select' ? k.teamIds : [];
         const spot = teamSpot3(obs, kTeam, tunK);
         if (spot.k === p.teamSeats.length && kTeam.length === spot.k) {
+          const s4 = teamSpot4(obs);
           // 藍方硬規則：哪些候選隊會被擋下（引擎自己的隊一定可以）。
           let bm: number[] | undefined;
           if ((obs.seatTeam ?? obs.myTeam) === 'good') {
@@ -122,6 +125,7 @@ function extractSeat(game: ReplayGame, seat: number, j: number, tunD: AgentTunin
             h: [...p.teamSeats].sort((x, y) => x - y), d: d.type === 'team_select' ? seatsOf(d.teamIds) : [], k: seatsOf(kTeam),
             S: r3m(spot.S), sz: spot.k, pp: spot.prev.map((i) => i + 1), lm: spot.last.map((i) => i + 1), ml: spot.myLast.map((i) => i + 1),
             pf: spot.pairFail.map((x) => [...x]), ps: spot.pairSucc.map((x) => [...x]), ...(bm ? { bm } : {}),
+            S4: s4.S4, lms: s4.lmSucc, rej: s4.rej, ru: s4.ru, ls: s4.ls,
           });
         }
       }
@@ -134,7 +138,7 @@ function extractSeat(game: ReplayGame, seat: number, j: number, tunD: AgentTunin
           h: p.votes[seat - 1] ? 1 : 0, d: (d.type === 'team_vote' ? d.vote : onTeam) ? 1 : 0, k: kVote ? 1 : 0,
           x: r3v(voteFeatures3(obs, kVote, tunK)), on: onTeam ? 1 : 0, ld: p.leaderSeat === seat ? 1 : 0,
           tr: p.teamSeats.some(evilSeat) ? 1 : 0, to: p.teamSeats.some((s) => s !== seat && evilSeat(s)) ? 1 : 0,
-          team: [...p.teamSeats].sort((x, y) => x - y), vb: blueVoteBlocked(tunK, obs, kVote) ? 1 : 0,
+          team: [...p.teamSeats].sort((x, y) => x - y), vb: blueVoteBlocked(tunK, obs, kVote) ? 1 : 0, x4: voteExtra4(obs),
         });
       }
     }
@@ -147,6 +151,27 @@ function extractSeat(game: ReplayGame, seat: number, j: number, tunD: AgentTunin
         t: 'Q', j, r: round, rf, bw, h: pinned === 'fail' ? 1 : 0, d: d.type === 'quest_vote' && d.vote === 'fail' ? 1 : 0, k: kCard === 'fail' ? 1 : 0,
         x: r3v(questFeatures3(obs, kCard)), seen, sz: quest.teamSeats.length, qf: questCardForced(obs) ? 1 : 0,
       });
+    }
+    // 兩個（以上）相認紅同隊（站長的決定 1b）：整隊的失敗張數（不管每張是誰出的都看得到），任務層級一筆。
+    if (side === 'evil' && quest.teamSeats.includes(seat)) {
+      const obs = buildReplayObservation(game, seat, { kind: 'quest_vote', round });
+      const mates = matesOnTeam(obs);
+      if (mates.length > 0) {
+        const need = AVALON_CONFIG[obs.playerCount]?.questFailsRequired[round - 1] ?? 1;
+        const kCard = withSeededRandom(seedOf(`quest-${round}`), () => agentK.act(obs));
+        const mateCards = mates.map((id) => {
+          const ms = seatOfId(id);
+          const ag = new HeuristicAgent(id, undefined, undefined, resolveProfileTuning(null, game.seatRoles[ms - 1], 'evil'));
+          ag.onGameStart(buildReplayObservation(game, ms, { kind: 'team_select', proposal: 0 }));
+          const a = withSeededRandom(`${game.id}|${ms}|quest-${round}`, () => ag.act(buildReplayObservation(game, ms, { kind: 'quest_vote', round })));
+          return a.type === 'quest_vote' && a.vote === 'fail' ? 1 : 0;
+        });
+        out.push({
+          t: 'P', j, r: round, rf, bw, fc: quest.failCount, nr: quest.teamSeats.filter(evilSeat).length, kn: 1 + mates.length, need,
+          x: pairFeatures(obs, need), kc: kCard.type === 'quest_vote' && kCard.vote === 'fail' ? 1 : 0, mc: mateCards,
+          pin: pinned === null ? -1 : pinned === 'fail' ? 1 : 0,
+        });
+      }
     }
     const lakeIdx = game.lakes.findIndex((l) => l.round === round);
     if (lakeIdx >= 0 && game.lakeChainValid && game.lakes[lakeIdx].holderSeat === seat) {
@@ -162,6 +187,7 @@ function extractSeat(game: ReplayGame, seat: number, j: number, tunD: AgentTunin
         out.push({
           t: 'L', j, r: round, rf, bw, h: lake.targetSeat, d: seatOfId(dT), k: seatOfId(kT),
           c: c.ids.map(seatOfId), X: r3m(c.X), hc: campOf(game.seatRoles[lake.targetSeat - 1]) === 'evil' ? 1 : 0,
+          X4: ((): number[][] => { const S4 = seatExtra4(obs); return c.ids.map((id) => S4[obs.allPlayerIds.indexOf(id)]); })(),
         });
       }
       if (lake.claim !== null) {
@@ -211,7 +237,7 @@ function runShard(a: Args): void {
   const iId = ds.fields.indexOf('id');
   const rowOf = new Map(ds.games.map((r) => [String(r[iId]), r]));
   const games = new Map<string, ReplayGame>();
-  const out: Array<Rec3 | Meta3> = [];
+  const out: Array<Rec3 | Meta3 | PairRec4> = [];
   const started = Date.now();
   for (let j = k; j < jobs.length; j += n) {
     const job = jobs[j];
@@ -228,7 +254,7 @@ function runShard(a: Args): void {
     const tunD = resolveProfileTuning(null, role, side);
     const tunK = resolveProfileTuning(profiles[String(job.p)] ?? null, role, side);
     out.push(seatMeta(game, job.s, j));
-    const recs: Rec3[] = [];
+    const recs: Array<Rec3 | PairRec4> = [];
     extractSeat(game, job.s, j, tunD, tunK, recs);
     for (const r of recs) out.push(r);
     if (k === 0 && j % (n * 250) === 0) console.error(`  shard 0: job ${j}/${jobs.length} (${((Date.now() - started) / 1000).toFixed(0)}s)`);
@@ -280,8 +306,8 @@ async function main(): Promise<void> {
     });
     child.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`shard ${k} exited ${code}`))));
   })));
-  const records: Array<Rec3 | Meta3> = [];
-  for (let k = 0; k < a.workers; k++) for (const r of loadJson<Array<Rec3 | Meta3>>(path.join(dir, `s${k}.json`))) records.push(r);
+  const records: Array<Rec3 | Meta3 | PairRec4> = [];
+  for (let k = 0; k < a.workers; k++) for (const r of loadJson<Array<Rec3 | Meta3 | PairRec4>>(path.join(dir, `s${k}.json`))) records.push(r);
   console.error(`extract: ${jobs.length} seats → ${records.length} records in ${((Date.now() - started) / 1000).toFixed(0)}s`);
   const players = selected.map((p, pi) => ({ id: p.id, games: p.games, strong: p.strong.length > 0, knight: profiles[String(pi)] !== null }));
   fs.writeFileSync(path.join(a.out, 'extract3.json'), JSON.stringify({ players, jobs, records, cutoff }));
