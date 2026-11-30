@@ -19,6 +19,7 @@ import { teamReuseGuard } from './TeamReuse';
 import { goodVouchTeamConstraint } from './GoodLakeFollowUp';
 import { provenRedBar, provenRedStats, refillWithoutProven } from './ProvenRed';
 import { reuseHidesRed1129 } from './PracticeFix1129';
+import { loyalReuseSkip91 } from './Realism91';
 
 export function goodReuseExactTeam(
   tuning: Readonly<AgentTuning>,
@@ -70,5 +71,7 @@ export function goodReuseExactTeam(
     if (c && (c.banned.some((id) => team!.includes(id)) || c.required.some((id) => !team!.includes(id)))) return action;
   }
   if (!teamReuseGuard(obs)(team)) return action;
+  // Round 91 `loyalReuse91` (Realism91.ts; human tables only): a loyal leader skips the exact re-proposal a share ρ of the time (fixed hash).
+  if (loyalReuseSkip91(tuning, obs)) return action;
   return { type: 'team_select', teamIds: team };
 }
