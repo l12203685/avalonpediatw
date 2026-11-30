@@ -123,8 +123,9 @@ import {
   SIM_FEEDBACK_ACK,
   SIM_FEEDBACK_FLAG_AT,
   SIM_FEEDBACK_WINDOW_MS,
-  classifySimFeedback,
   clipFeedbackText,
+  readSimFeedback,
+  seatFeedbackAck,
   type SimFeedbackRecord,
 } from './feedback';
 import { maskOf } from './seats';
@@ -689,8 +690,9 @@ export class SimEngine {
    */
   feedbackFor(text: string, req: SimRequest): SimReply | null {
     if (!SIM_CONFIG.commandsEnabled || req.duplicate) return null;
-    const kind = classifySimFeedback(text);
-    if (!kind) return null;
+    const read = readSimFeedback(text);
+    if (!read) return null;
+    const { kind } = read;
     const now = this.now();
     const chatKey = chatKeyFor(req);
     const revealed = this.recentReveals.get(chatKey);
@@ -727,6 +729,8 @@ export class SimEngine {
       user: req.userId ? simIdHash(req.userId) : '*',
       at: now,
       kind,
+      ...(read.seats ? { seats: read.seats } : {}),
+      ...(read.action ? { action: read.action } : {}),
       text: clipFeedbackText(text),
       badReporters: reporters,
       flagged,
@@ -739,7 +743,8 @@ export class SimEngine {
     const ackKey = `${target.exerciseId}|${user}`;
     if (this.feedbackAcked.has(ackKey)) return null;
     return {
-      text: SIM_FEEDBACK_ACK,
+      // 站長 2026-11-27：說的是某一家的打法（「7的派票很怪」）就回記在那一家，不說成整題的回饋。
+      text: kind === 'seat' && read.seats ? seatFeedbackAck(read.seats, read.action) : SIM_FEEDBACK_ACK,
       kind: 'feedback',
       sessionOpen: false,
       commit: (): void => {
