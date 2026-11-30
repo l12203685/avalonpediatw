@@ -15,15 +15,27 @@ import type { AgentAction, PlayerObservation } from '../ai/types';
 import { deriveValidLakeTargets } from '../ai/LakePolicy';
 import { anyGate, certaintyFor, gateOptionsFrom, goodVoteGate, teamGateBreach } from '../ai/LogicGates';
 import { provenReds } from '../ai/ProvenRed';
-import { ResidualPolicy, type ResidualWeights } from './residual';
+import { ResidualPolicy, type RankedTeam, type ResidualWeights } from './residual';
+import { ImitationPolicy, type ImitationWeights } from './imitation';
 import type { ResidualAction } from './profile';
+
+/** 引擎決定之後重新打分的一層：v2 殘差層（`ResidualPolicy`）或 v3 模仿層（`ImitationPolicy`），介面一樣。 */
+export interface KnightPolicy {
+  rankTeams(obs: PlayerObservation, engineTeam: readonly string[], top?: number): RankedTeam[];
+  team(obs: PlayerObservation, engineTeam: readonly string[]): string[];
+  vote(obs: PlayerObservation, engineVote: boolean): boolean;
+  questCard(obs: PlayerObservation, engineCard: 'success' | 'fail'): 'success' | 'fail';
+  lakeTarget(obs: PlayerObservation, valid: readonly string[], engineTarget: string): string;
+  lakeClaim(obs: PlayerObservation, targetId: string, truth: 'good' | 'evil' | undefined, engineClaim: 'good' | 'evil' | null): 'good' | 'evil' | null;
+  assassinate(obs: PlayerObservation, engineTarget: string): string;
+}
 
 /** 殘差層出錯、退回引擎決定的次數（只記次數）。 */
 export const residualFallbackCounter = { errors: 0 };
 
 /** 一個引擎決定經過殘差層之後的決定（擂台與正式對局共用）。 */
 export function applyResidualAction(
-  r: ResidualPolicy,
+  r: KnightPolicy,
   obs: PlayerObservation,
   a: AgentAction,
   off?: ReadonlySet<ResidualAction>,
@@ -65,7 +77,7 @@ export function blueTeamBreach(tuning: Readonly<AgentTuning>, obs: PlayerObserva
 }
 
 /** 殘差層的隊：前幾名裡第一個不破藍方硬規則的（引擎的隊本身一定可以）；都不行 → 引擎的隊。 */
-export function residualBlueTeam(r: ResidualPolicy, tuning: Readonly<AgentTuning>, obs: PlayerObservation, engineTeam: readonly string[]): string[] {
+export function residualBlueTeam(r: KnightPolicy, tuning: Readonly<AgentTuning>, obs: PlayerObservation, engineTeam: readonly string[]): string[] {
   const key = (t: readonly string[]): string => [...t].sort().join(',');
   const engineKey = key(engineTeam);
   for (const { team } of r.rankTeams(obs, engineTeam, 5)) {
@@ -74,28 +86,40 @@ export function residualBlueTeam(r: ResidualPolicy, tuning: Readonly<AgentTuning
   return [...engineTeam];
 }
 
-/** 殘差層的票：藍方把引擎的反對改成贊成，而這一隊過不了引擎的投票閘門（R3 起、非強制）或有梅林看得到的紅（R3 起）→ 照引擎。 */
-export function residualBlueVote(r: ResidualPolicy, tuning: Readonly<AgentTuning>, obs: PlayerObservation, engineVote: boolean): boolean {
-  const v = r.vote(obs, engineVote);
-  if (!v || engineVote || (obs.seatTeam ?? obs.myTeam) !== 'good') return v;
-  if (goodVoteGate(obs, gateOptionsFrom(tuning)) !== null) return engineVote;
+/**
+ * 藍方座位、引擎投反對時，模型想改成贊成會不會被擋下：這一隊過不了引擎的投票閘門（R3 起、非強制）或有梅林看得到的紅（R3 起）。
+ * （`fidelityExtract` 也用它記下「硬規則擋下真人的贊成」的決策點。）
+ */
+export function blueVoteBlocked(tuning: Readonly<AgentTuning>, obs: PlayerObservation, engineVote: boolean): boolean {
+  if (engineVote || (obs.seatTeam ?? obs.myTeam) !== 'good') return false;
+  if (goodVoteGate(obs, gateOptionsFrom(tuning)) !== null) return true;
   const team = obs.proposedTeam ?? [];
-  if ((obs.currentRound ?? 1) >= 3 && obs.failCount < 4 && obs.myRole === 'merlin' && team.some((id) => obs.knownEvils.includes(id))) return engineVote;
-  return v;
+  return (obs.currentRound ?? 1) >= 3 && obs.failCount < 4 && obs.myRole === 'merlin' && team.some((id) => obs.knownEvils.includes(id));
+}
+
+/** 殘差層的票：藍方把引擎的反對改成贊成，而 `blueVoteBlocked` → 照引擎。 */
+export function residualBlueVote(r: KnightPolicy, tuning: Readonly<AgentTuning>, obs: PlayerObservation, engineVote: boolean): boolean {
+  const v = r.vote(obs, engineVote);
+  if (!v || engineVote) return v;
+  return blueVoteBlocked(tuning, obs, engineVote) ? engineVote : v;
 }
 
 export class KnightAgent extends HeuristicAgent {
-  readonly residualPolicy: ResidualPolicy;
+  readonly residualPolicy: KnightPolicy;
   readonly residualOff: ReadonlySet<ResidualAction>;
+  /** 用的是哪一版（2 = 殘差層、3 = 模仿層）。 */
+  readonly policyVersion: 2 | 3;
 
   constructor(
     agentId: string,
     tuning: Partial<AgentTuning> | undefined,
-    residual: ResidualWeights,
+    residual: ResidualWeights | ImitationWeights,
     residualOff?: readonly ResidualAction[],
   ) {
     super(agentId, undefined, undefined, tuning);
-    this.residualPolicy = new ResidualPolicy(residual, this.tuning);
+    const v3 = residual.version === 3;
+    this.policyVersion = v3 ? 3 : 2;
+    this.residualPolicy = v3 ? new ImitationPolicy(residual as ImitationWeights, this.tuning) : new ResidualPolicy(residual as ResidualWeights, this.tuning);
     this.residualOff = new Set(residualOff ?? []);
   }
 
@@ -129,11 +153,26 @@ export function liveResidualEnabled(env: NodeJS.ProcessEnv = process.env): boole
   return (env.KNIGHT_RESIDUAL_LIVE ?? '').trim().toLowerCase() !== 'off';
 }
 
-/** 有殘差層 → KnightAgent；沒有 → 一般的 HeuristicAgent（同樣的開關）。 */
+/** 要不要用 v3 模仿層：環境變數 `KNIGHT_MODEL=v2` 關掉（有 v3 權重的騎士也退回 v2 殘差層）。 */
+export function imitationEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return (env.KNIGHT_MODEL ?? '').trim().toLowerCase() !== 'v2';
+}
+
+/** 一位騎士上桌時用哪一層：profile 有 v3 `imitation`（而且沒被 `KNIGHT_MODEL=v2` 關掉）→ v3；否則 v2 `residual`；都沒有 → 只有開關。 */
+export function knightLayerOf(
+  profile: { residual?: ResidualWeights; imitation?: ImitationWeights } | null | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+): ResidualWeights | ImitationWeights | undefined {
+  if (!profile) return undefined;
+  if (profile.imitation && imitationEnabled(env)) return profile.imitation;
+  return profile.residual;
+}
+
+/** 有殘差層／模仿層 → KnightAgent；沒有 → 一般的 HeuristicAgent（同樣的開關）。 */
 export function buildKnightAgent(
   agentId: string,
   tuning: Partial<AgentTuning> | undefined,
-  residual: ResidualWeights | undefined | null,
+  residual: ResidualWeights | ImitationWeights | undefined | null,
   residualOff?: readonly ResidualAction[],
 ): HeuristicAgent {
   return residual ? new KnightAgent(agentId, tuning, residual, residualOff) : new HeuristicAgent(agentId, undefined, undefined, tuning);

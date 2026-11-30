@@ -11,7 +11,7 @@ import type { SelfPlayEngine } from '../ai/SelfPlayEngine';
 import { seededRandom, withSeededRandom } from '../ai/benchmark/agreement';
 import type { AgentAction, AvalonAgent, PlayerObservation } from '../ai/types';
 import { resolveProfileTuning, type ArenaSide, type BotProfile } from './profile';
-import { buildKnightAgent } from './knightAgent';
+import { buildKnightAgent, knightLayerOf } from './knightAgent';
 
 export interface Entrant {
   /** 名冊裡的 id（資料夾名稱；百科AI = `baike`）。 */
@@ -51,7 +51,7 @@ function fnv1a(text: string): string {
 
 class ArenaSeat implements AvalonAgent {
   readonly agentType = 'heuristic' as const;
-  /** 引擎＋開關；官方 AI騎士 帶殘差層（schema 2 的 `residual`）時是 KnightAgent（`knightAgent.ts`，正式對局同一個類別）。 */
+  /** 引擎＋開關；官方 AI騎士 帶殘差層（schema 2 的 `residual`）或 v3 模仿層（`imitation`）時是 KnightAgent（`knightAgent.ts`，正式對局同一個類別）。 */
   private inner: HeuristicAgent | null = null;
   role = '';
   team: ArenaSide = 'good';
@@ -72,7 +72,7 @@ class ArenaSeat implements AvalonAgent {
     this.role = obs.myRole as string;
     this.team = obs.myTeam === 'evil' ? 'evil' : 'good';
     const tuning = resolveProfileTuning(this.entrant.profile, this.role, this.team);
-    this.inner = buildKnightAgent(this.agentId, tuning, this.entrant.profile?.residual, this.entrant.profile?.residualOff);
+    this.inner = buildKnightAgent(this.agentId, tuning, knightLayerOf(this.entrant.profile), this.entrant.profile?.residualOff);
     this.inner.onGameStart(obs);
   }
 
