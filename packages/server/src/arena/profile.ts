@@ -5,6 +5,7 @@
  * 社群資料夾（`community-bots/<id>/profile.json`）、CLI 的 `arena:check`，以及之後網站上直接調的機器人
  * （「代理騎士」，存在伺服器、匯出成 profile 清單）都用同一份檢查與同一套解析。
  */
+import { validateChatMood, type ChatMoodConfig } from '@avalon/shared';
 import { DEFAULT_AGENT_TUNING, type AgentTuning } from '../ai/AgentTuning';
 import { ARENA_KNOBS, knobFor } from './knobs';
 import { validateResidual, type ResidualWeights } from './residual';
@@ -58,6 +59,8 @@ export interface BotProfile {
   samples?: KnightSamples;
   /** 合併第 2 層（adjust.json）後要停用殘差層的動作清單。 */
   residualOff?: ResidualAction[];
+  /** 附加功能「發言狀態影響行為」（只有官方 AI騎士，來自第 2 層；預設關，`@avalon/shared` 的 `knightChatMood.ts`）。 */
+  chatMood?: ChatMoodConfig;
 }
 
 /** 第 2 層（玩家自己的調整：`community-bots/_knights/<id>/adjust.json`）。重新擬合只改 profile.json，這一層保留。 */
@@ -72,6 +75,8 @@ export interface KnightAdjust {
   roles?: Partial<Record<ArenaRole, KnobValues>>;
   /** 在這些動作停用殘差層，改照第 1＋2 層開關決定。 */
   residualOff?: ResidualAction[];
+  /** 附加功能「發言狀態影響行為」（選填，預設關；站長 2026-11-30）。 */
+  chatMood?: ChatMoodConfig;
 }
 
 export interface AdjustValidationResult {
@@ -122,8 +127,8 @@ export function isHouseKnightName(name: string): boolean {
   return foldName(name).startsWith(HOUSE_NAME_PREFIX);
 }
 
-const TOP_KEYS = new Set(['schema', 'name', 'author', 'style', 'tag', 'official', 'playerId', 'fit', 'overrides', 'sides', 'roles', 'residual', 'imitation', 'residualOff', 'samples']);
-const ADJUST_KEYS = new Set(['schema', 'note', 'source', 'overrides', 'sides', 'roles', 'residualOff']);
+const TOP_KEYS = new Set(['schema', 'name', 'author', 'style', 'tag', 'official', 'playerId', 'fit', 'overrides', 'sides', 'roles', 'residual', 'imitation', 'residualOff', 'samples', 'chatMood']);
+const ADJUST_KEYS = new Set(['schema', 'note', 'source', 'overrides', 'sides', 'roles', 'residualOff', 'chatMood']);
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -231,6 +236,11 @@ export function validateProfile(raw: unknown, id?: string, opts: { house?: boole
     if (!opts.house) errors.push('residualOff 只給官方的 AI騎士（community-bots/_knights/）用');
     else residualOff = checkResidualOff(raw.residualOff, errors);
   }
+  let chatMood: ChatMoodConfig | undefined;
+  if (raw.chatMood !== undefined) {
+    if (!opts.house) errors.push('chatMood（發言狀態影響行為）只給官方的 AI騎士 用（擂台沒有聊天，社群投稿用不到）');
+    else chatMood = validateChatMood(raw.chatMood, errors);
+  }
   let author: string | undefined;
   if (opts.house) {
     if (raw.author !== HOUSE_AUTHOR) errors.push(`官方 AI騎士 的 author 要是「${HOUSE_AUTHOR}」`);
@@ -282,6 +292,7 @@ export function validateProfile(raw: unknown, id?: string, opts: { house?: boole
   if (imitation) profile.imitation = imitation;
   if (samples) profile.samples = samples;
   if (residualOff && residualOff.length > 0) profile.residualOff = residualOff;
+  if (chatMood) profile.chatMood = chatMood;
   return { ok: true, errors, warnings, profile };
 }
 
@@ -333,6 +344,9 @@ export function validateAdjust(raw: unknown): AdjustValidationResult {
     }
   }
   const residualOff = raw.residualOff === undefined ? undefined : checkResidualOff(raw.residualOff, errors);
+  const chatMood = raw.chatMood === undefined ? undefined : validateChatMood(raw.chatMood, errors, 'adjust.chatMood');
+  if (chatMood && chatMood.enabled && chatMood.sensitivity === 0) warnings.push('adjust.chatMood 開了但敏感度是 0：等於沒開');
+  if (chatMood && chatMood.enabled && chatMood.aspects.length === 0) warnings.push('adjust.chatMood 開了但沒有選影響的面向（aspects）：等於沒開');
   if (errors.length > 0) return { ok: false, errors, warnings };
   const adjust: KnightAdjust = { schema: 1 };
   if (note) adjust.note = note;
@@ -341,6 +355,7 @@ export function validateAdjust(raw: unknown): AdjustValidationResult {
   if (sides && Object.keys(sides).length > 0) adjust.sides = sides;
   if (roles && Object.keys(roles).length > 0) adjust.roles = roles;
   if (residualOff && residualOff.length > 0) adjust.residualOff = residualOff;
+  if (chatMood) adjust.chatMood = chatMood;
   return { ok: true, errors, warnings, adjust };
 }
 
@@ -373,6 +388,7 @@ export function mergeProfileWithAdjust(profile: BotProfile, adjust: KnightAdjust
     const prev = profile.residualOff ?? [];
     merged.residualOff = Array.from(new Set([...prev, ...adjust.residualOff]));
   }
+  if (adjust.chatMood) merged.chatMood = { ...adjust.chatMood, aspects: [...adjust.chatMood.aspects] };
   return merged;
 }
 

@@ -453,6 +453,59 @@ export class ImitationPolicy {
     const v = vectorOf(w, SEAT3);
     return c.ids[topK(c.X.map((x) => dotv(v, x)), 1)[0]];
   }
+
+  // ── 給「發言狀態影響行為」（`knightAgent.ts`）用的原始分數：同一組權重，只是不取最大值（同 `ResidualPolicy`）。 ──
+
+  voteLogit(obs: PlayerObservation, engineVote: boolean): number | null {
+    const on = obs.proposedTeam.includes(obs.myPlayerId);
+    const w = this.weights.vote?.[voteGroupOf(obs.myRole as string, obs.myTeam, on)];
+    if (!w) return null;
+    return dotv(vectorOf(w, VOTE3), voteFeatures3(obs, engineVote, this.tuning));
+  }
+
+  questFailLogit(obs: PlayerObservation, engineCard: 'success' | 'fail'): number | null {
+    if (obs.myTeam !== 'evil' || questCardForced(obs)) return null;
+    const w = this.weights.quest;
+    if (!w) return null;
+    return dotv(vectorOf(w, QUEST3), questFeatures3(obs, engineCard));
+  }
+
+  lakeTargetScores(obs: PlayerObservation, valid: readonly string[], engineTarget: string): { ids: string[]; z: number[] } | null {
+    const w = this.weights.lakeTarget?.[obs.myTeam];
+    if (!w || valid.length === 0) return null;
+    const c = pickCandidates3(obs, valid, engineTarget, this.tuning);
+    if (c.ids.length === 0) return null;
+    const v = vectorOf(w, SEAT3);
+    return { ids: c.ids, z: c.X.map((x) => dotv(v, x)) };
+  }
+
+  lakeClaimLogit(obs: PlayerObservation, targetId: string, truth: 'good' | 'evil' | undefined, engineClaim: 'good' | 'evil' | null): number | null {
+    if (obs.myTeam !== 'evil' || truth === undefined) return null;
+    const w = this.weights.lakeClaim;
+    if (!w) return null;
+    return dotv(vectorOf(w, CLAIM3), claimFeatures3(obs, targetId, truth, engineClaim, this.tuning));
+  }
+
+  assassinateScores(obs: PlayerObservation, engineTarget: string): { ids: string[]; z: number[] } | null {
+    const w = this.weights.assassinate;
+    if (!w) return null;
+    const evil = new Set([...(obs.allEvilIds ?? []), ...obs.knownEvils, obs.myPlayerId]);
+    const cands = obs.allPlayerIds.filter((id) => !evil.has(id));
+    if (cands.length === 0) return null;
+    const c = pickCandidates3(obs, cands, engineTarget, this.tuning);
+    const v = vectorOf(w, SEAT3);
+    return { ids: c.ids, z: c.X.map((x) => dotv(v, x)) };
+  }
+
+  teamScores(obs: PlayerObservation, engineTeam: readonly string[], top: number): { team: string[]; z: number }[] {
+    const w = this.weights.team?.[teamGroupOf(obs.myRole as string, obs.myTeam)];
+    if (!w) return [{ team: [...engineTeam], z: 0 }];
+    const spot = teamSpot3(obs, engineTeam, this.tuning);
+    if (spot.k > spot.n || engineTeam.length !== spot.k) return [{ team: [...engineTeam], z: 0 }];
+    const prep = prepTeam(spot);
+    const z = Array.from(teamScores(spot, prep, vectorOf(w, TEAM3)));
+    return topK(z, top).map((c) => ({ team: prep.combos[c].map((i) => obs.allPlayerIds[i]), z: z[c] }));
+  }
 }
 
 /** 紅方任務牌照引擎的局面（硬規則）：紅方已拿兩局（A1）、藍方已拿兩局、隊上有自己認得的紅。 */
