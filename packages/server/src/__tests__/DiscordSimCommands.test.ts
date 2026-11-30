@@ -123,7 +123,15 @@ describe('registration', () => {
     expect(role.choices?.map((c) => c.value)).toEqual([...SIM_ROLE_CHOICES]);
     const seat = sim?.options?.[1] as { min_value?: number; max_value?: number };
     expect([seat.min_value, seat.max_value]).toEqual([0, 10]); // 0 家寫 0（10 也照收）
-    expect(json.find((c) => c.name === COMMANDS.SIM_PROPOSE)?.options).toEqual([expect.objectContaining({ name: SIM_OPTIONS.TEAM, required: true })]);
+    expect(json.find((c) => c.name === COMMANDS.SIM_PROPOSE)?.options).toEqual([
+      expect.objectContaining({ name: SIM_OPTIONS.TEAM, required: true }),
+      expect.objectContaining({ name: SIM_OPTIONS.WHY, required: false }),
+    ]);
+    // 2026-11-27 湖中題：/湖 座位（必填）＋為什麼（選填）。
+    expect(json.find((c) => c.name === COMMANDS.SIM_LAKE)?.options).toEqual([
+      expect.objectContaining({ name: SIM_OPTIONS.SEAT, required: true }),
+      expect.objectContaining({ name: SIM_OPTIONS.WHY, required: false }),
+    ]);
     expect(json.find((c) => c.name === COMMANDS.SIM_INTERVAL)?.options).toEqual([expect.objectContaining({ name: SIM_OPTIONS.CONTENT, required: false })]);
   });
 

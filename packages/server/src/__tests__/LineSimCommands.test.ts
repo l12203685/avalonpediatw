@@ -154,8 +154,6 @@ beforeEach(() => {
   __resetChatMirrorForTests();
   __resetFeedbackForTests();
   process.env.LOBBY_MIRROR_LINE_GROUP_ID = GROUP;
-  // 每日思考題（2026-11-27）另外測（DailyQuiz.test.ts）；這裡關掉，回覆數才固定。
-  process.env.SIM_DAILY_QUIZ = 'off';
   delete process.env.CHAT_MIRROR_USE_LEGACY_FORMAT;
   delete process.env.SIM_LINE_GROUP_IDS;
   delete process.env.SIM_MIRROR_FOLLOWUPS;
@@ -174,7 +172,6 @@ afterEach(() => {
   for (const t of TYPED) expect(logged).not.toContain(t);
   for (const s of consoleSpies) s.mockRestore();
   delete process.env.LOBBY_MIRROR_LINE_GROUP_ID;
-  delete process.env.SIM_DAILY_QUIZ;
   delete process.env.SIM_LINE_GROUP_IDS;
   delete process.env.SIM_MIRROR_FOLLOWUPS;
   LINE_CONFIG.commandsEnabled = false;

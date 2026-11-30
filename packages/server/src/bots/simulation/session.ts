@@ -984,7 +984,7 @@ export class SimEngine {
       && (session.assassin
         ? session.cursor === events.length
         : session.lake !== undefined
-          ? (() => { const e = events[session.cursor]; return e?.kind === 'lake' && e.index === session.lake; })()
+          ? ((): boolean => { const e = events[session.cursor]; return e?.kind === 'lake' && e.index === session.lake; })()
           : events[session.cursor]?.kind === 'proposal');
     if (!fits) return null;
     // 同一個物件就地補上索引（不算一次變動，version 不動）。
