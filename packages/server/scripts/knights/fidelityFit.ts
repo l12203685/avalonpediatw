@@ -15,6 +15,10 @@
  *               另外用全部資料擬合後再評同樣的點（V3in，看過答案的，只當參考）；以及百科AI（D）當基準。
  *               有 --profiles-oos 時再加一欄 NEW：repo 裡騎士現在的權重，評擬合之後才進資料庫的新局（純樣本外）。
  * --write-knights  用全部資料擬合 v3，權重寫進 `community-bots/_knights/<id>/profile.json` 的 `imitation`（v2 `residual` 留著當退路）。
+ *                  再給 --v4-full DIR/v4_full.json（`scripts/knights/ml/fit_v4.py --mode full`）：每人那一層寫進 profile 的 `imitation4`、
+ *                  全體那一份寫進 `src/arena/knightModel4.json`（--adopt vote,team,lake,pair = 上場換成 v4 的動作；沒給照現在的）。
+ * --v4 FILE|DIR    v4 的評估欄：time = `v4_time.json`（多 V4pool、V4 兩欄）；daily = 有 v4_fold0..4.json、v4_full.json 的資料夾
+ *                  （V3 = 現在上場的模型：--adopt／knightModel4.json 換成 v4 的動作用 v4；V3base = 只有 v3）。
  *
  * 私人輸出（DIR，含玩家 ID、逐點的錯誤清單）：fidelity3_<mode>.json、PRIVATE_*.md。公開彙總（--summary）：只有一致度與匿名的局面類型。
  */
@@ -47,6 +51,8 @@ interface Args {
   bootstrap: number; profilesOos: boolean; fitState?: string; maxIter: number; resummarize: boolean;
   /** v4（`scripts/knights/ml/fit_v4.py` 的輸出）：time = 一個檔；daily = 資料夾（v4_fold0..4.json ＋ v4_full.json）；--write-knights = v4_full.json。 */
   v4?: string;
+  /** --write-knights 用的 v4（用全部資料擬合的 v4_full.json）。 */
+  v4Full?: string;
   /** 上場換成 v4 的動作（--write-knights 寫進 knightModel4.json；daily 沒給時照 repo 的 knightModel4.json）。 */
   adopt?: Action4[];
 }
@@ -69,6 +75,7 @@ function parseArgs(argv: string[]): Args {
       case '--max-iter': a.maxIter = Number.parseInt(next(), 10); break;
       case '--resummarize': a.resummarize = true; break;
       case '--v4': a.v4 = path.resolve(next()); break;
+      case '--v4-full': a.v4Full = path.resolve(next()); break;
       case '--adopt': a.adopt = next().split(',').filter(Boolean) as Action4[]; break;
       case '--help': case '-h': console.log(fs.readFileSync(__filename, 'utf8').split('*/')[0]); process.exit(0); break;
       default: throw new Error(`unknown argument ${k}`);
@@ -606,9 +613,9 @@ async function main(): Promise<void> {
   if (a.writeKnights && !a.resummarize) {
     const model = fullModel ?? fitModel(samples, allPlayers, V3, lambdaV3);
     // v4：全體那一份 → src/arena/knightModel4.json（所有騎士共用；adopt = 上場換成 v4 的動作），每人那一層 → profile 的 imitation4。
-    const full4 = a.v4 ? loadV4(a.v4.endsWith('.json') ? a.v4 : path.join(a.v4, 'v4_full.json')) : undefined;
+    const full4 = a.v4Full ? loadV4(a.v4Full) : undefined;
     if (full4) {
-      const on = new Set(a.adopt ?? []);
+      const on: ReadonlySet<Action4> = adopt;
       const pooled: Model4 = {
         version: IMITATION4_VERSION, adopt: { vote: on.has('vote'), team: on.has('team'), lake: on.has('lake'), pair: on.has('pair') },
         vote: { trees: full4.vote.trees, shift: full4.vote.shift }, team: { trees: full4.team.trees, stage2: full4.team.stage2 },

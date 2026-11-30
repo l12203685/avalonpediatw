@@ -44,6 +44,14 @@ jobs:
       - name: Build shared package
         run: pnpm --filter @avalon/shared build
 
+      - name: Setup Python (AI騎士 v4 trees)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install v4 fitting libraries
+        run: pip install --quiet -r packages/server/scripts/knights/ml/requirements.txt
+
       - name: Refit Layer 1 profiles and residual weights (preserving adjust.json)
         run: |
           OUT_DIR="${RUNNER_TEMP}/knights-refit"
@@ -55,7 +63,10 @@ jobs:
           NODE_OPTIONS=--max-old-space-size=12000 npx tsx scripts/knightFidelityFit.ts --in "${OUT_DIR}/extract.json" --out "${OUT_DIR}" --write-knights --summary ../../docs/ai/gap/knight_fidelity.json
           # v3 模仿層（上場用）：重播每個決策點，時間切分評估 v2／v3，全部資料擬合後寫進 profile 的 imitation。
           npx tsx scripts/knights/fidelityExtract.ts --out "${OUT_DIR}" --workers "$(nproc)"
+          python3 -I scripts/knights/ml/fit_v4.py --in "${OUT_DIR}/extract3.json" --out "${OUT_DIR}" --mode time --threads "$(nproc)"
+          python3 -I scripts/knights/ml/fit_v4.py --in "${OUT_DIR}/extract3.json" --out "${OUT_DIR}" --mode full --threads "$(nproc)"
           NODE_OPTIONS=--max-old-space-size=12000 npx tsx scripts/knights/fidelityFit.ts --in "${OUT_DIR}/extract3.json" --out "${OUT_DIR}" --mode time \
+            --v4 "${OUT_DIR}/v4_time.json" --v4-full "${OUT_DIR}/v4_full.json" \
             --write-knights --fit-state ../../docs/ai/gap/knight_fit_state.json --summary ../../docs/ai/gap/knight_fidelity_v3.json
           cd ../..
           pnpm --filter @avalon/server knights:generate
@@ -65,7 +76,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if git diff --quiet -- community-bots/_knights packages/server/src/arena/knights.generated.json docs/ai/gap/; then
+          if git diff --quiet -- community-bots/_knights packages/server/src/arena/knights.generated.json packages/server/src/arena/knightModel4.json docs/ai/gap/; then
             echo "No changes from weekly refit."
             exit 0
           fi
@@ -74,7 +85,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B "${BRANCH}"
-          git add community-bots/_knights packages/server/src/arena/knights.generated.json docs/ai/gap/style_knights.json docs/ai/gap/knight_fidelity.json docs/ai/gap/knight_fidelity_v3.json docs/ai/gap/knight_fit_state.json
+          git add community-bots/_knights packages/server/src/arena/knights.generated.json packages/server/src/arena/knightModel4.json docs/ai/gap/style_knights.json docs/ai/gap/knight_fidelity.json docs/ai/gap/knight_fidelity_v3.json docs/ai/gap/knight_fit_state.json
           git commit -m "chore(knights): 每週自動重新擬合 AI騎士 (${DATE})"
           git push --force-with-lease origin "${BRANCH}"
           if gh pr list --head "${BRANCH}" --state open --json number --jq 'length' | grep -q '^0$'; then
