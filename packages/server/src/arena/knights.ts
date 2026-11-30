@@ -13,7 +13,7 @@
 import { chatMoodActive, describeChatMood, type ChatMoodConfig } from '@avalon/shared';
 import type { AgentTuning } from '../ai/AgentTuning';
 import type { HeuristicAgent } from '../ai/HeuristicAgent';
-import { buildKnightAgent, liveResidualEnabled } from './knightAgent';
+import { buildKnightAgent, knightLayerOf, liveResidualEnabled } from './knightAgent';
 import GENERATED from './knights.generated.json';
 import { knobFor } from './knobs';
 import { validateProfile, type ArenaRole, type ArenaSide, type BotProfile, type KnobValues } from './profile';
@@ -215,7 +215,7 @@ export function knightResidual(id: string | null | undefined): BotProfile['resid
 }
 
 /**
- * 正式對局（練習台、房間、補位機器人）裡一位騎士的機器人：`base`（基準線＋這一桌的策略層）→ 騎士的開關 → 殘差層。
+ * 正式對局（練習台、房間、補位機器人）裡一位騎士的機器人：`base`（基準線＋這一桌的策略層）→ 騎士的開關 → 殘差層（有 v3 模仿層時用 v3）。
  * 百科或不認得的 id → 照 `base` 的一般機器人。`residual: false`（或環境變數 `KNIGHT_RESIDUAL_LIVE=off`）只套開關。
  */
 export function createKnightAgent(
@@ -230,7 +230,7 @@ export function createKnightAgent(
   const tuning = knight?.profile ? { ...base, ...knightTuningOverrides(knight.id, role, team) } : base;
   const useResidual = opts.residual ?? liveResidualEnabled();
   const mood = knight ? knightChatMoodConfig(knight.id) : undefined;
-  return buildKnightAgent(agentId, tuning, useResidual ? knight?.profile?.residual : undefined, knight?.profile?.residualOff, chatMoodActive(mood) ? mood : null);
+  return buildKnightAgent(agentId, tuning, useResidual ? knightLayerOf(knight?.profile) : undefined, knight?.profile?.residualOff, chatMoodActive(mood) ? mood : null);
 }
 
 /** 房間裡這位騎士下一個沒人用的座位名：`AI騎士_ED_01`，同房第二位 `AI騎士_ED_02`…。 */

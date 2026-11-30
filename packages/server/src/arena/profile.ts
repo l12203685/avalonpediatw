@@ -9,6 +9,7 @@ import { validateChatMood, type ChatMoodConfig } from '@avalon/shared';
 import { DEFAULT_AGENT_TUNING, type AgentTuning } from '../ai/AgentTuning';
 import { ARENA_KNOBS, knobFor } from './knobs';
 import { validateResidual, type ResidualWeights } from './residual';
+import { validateImitation, type ImitationWeights } from './imitation';
 import { validateSamples, type KnightSamples } from './samples';
 
 export const PROFILE_SCHEMA_VERSION = 1;
@@ -50,6 +51,8 @@ export interface BotProfile {
   roles?: Partial<Record<ArenaRole, KnobValues>>;
   /** 每人殘差層（schema 2，只有官方 AI騎士）：引擎決定之後，用那位玩家自己的牌局學到的權重重新打分。 */
   residual?: ResidualWeights;
+  /** AI騎士 v3 模仿層（`imitation.ts`；全體 ＋ 他自己那一層加好的權重）。有它時上桌用 v3，`KNIGHT_MODEL=v2` 退回 `residual`。 */
+  imitation?: ImitationWeights;
   /** 學習樣本數（只有官方 AI騎士；擬合程式從真人局算的數字，`samples.ts`）。 */
   samples?: KnightSamples;
   /** 合併第 2 層（adjust.json）後要停用殘差層的動作清單。 */
@@ -121,7 +124,7 @@ export function isHouseKnightName(name: string): boolean {
   return foldName(name).startsWith(HOUSE_NAME_PREFIX);
 }
 
-const TOP_KEYS = new Set(['schema', 'name', 'author', 'style', 'tag', 'official', 'playerId', 'fit', 'overrides', 'sides', 'roles', 'residual', 'residualOff', 'samples', 'chatMood']);
+const TOP_KEYS = new Set(['schema', 'name', 'author', 'style', 'tag', 'official', 'playerId', 'fit', 'overrides', 'sides', 'roles', 'residual', 'imitation', 'residualOff', 'samples', 'chatMood']);
 const ADJUST_KEYS = new Set(['schema', 'note', 'source', 'overrides', 'sides', 'roles', 'residualOff', 'chatMood']);
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
@@ -187,6 +190,12 @@ export function validateProfile(raw: unknown, id?: string, opts: { house?: boole
     if (!opts.house) errors.push('residual（殘差層權重）只給官方的 AI騎士 用；社群投稿只能調開關');
     else if (raw.schema !== PROFILE_SCHEMA_RESIDUAL) errors.push('有 residual 時 schema 要是 2');
     else residual = validateResidual(raw.residual, errors);
+  }
+  let imitation: ImitationWeights | undefined;
+  if (raw.imitation !== undefined) {
+    if (!opts.house) errors.push('imitation（v3 模仿層權重）只給官方的 AI騎士 用；社群投稿只能調開關');
+    else if (raw.schema !== PROFILE_SCHEMA_RESIDUAL) errors.push('有 imitation 時 schema 要是 2');
+    else imitation = validateImitation(raw.imitation, errors);
   }
   let samples: KnightSamples | undefined;
   if (raw.samples !== undefined) {
@@ -267,7 +276,7 @@ export function validateProfile(raw: unknown, id?: string, opts: { house?: boole
   const knobCount = Object.keys(overrides ?? {}).length
     + Object.values(sides ?? {}).reduce((n, v) => n + Object.keys(v ?? {}).length, 0)
     + Object.values(roles ?? {}).reduce((n, v) => n + Object.keys(v ?? {}).length, 0);
-  if (errors.length === 0 && knobCount === 0 && !residual) warnings.push('沒有改任何開關：這隻會和AI騎士 打得一模一樣');
+  if (errors.length === 0 && knobCount === 0 && !residual && !imitation) warnings.push('沒有改任何開關：這隻會和AI騎士 打得一模一樣');
   if (errors.length > 0) return { ok: false, errors, warnings };
   const profile: BotProfile = { schema, name: name!, author: author!, style: style! };
   if (opts.house) profile.official = true;
@@ -277,6 +286,7 @@ export function validateProfile(raw: unknown, id?: string, opts: { house?: boole
   if (sides) profile.sides = sides;
   if (roles) profile.roles = roles;
   if (residual) profile.residual = residual;
+  if (imitation) profile.imitation = imitation;
   if (samples) profile.samples = samples;
   if (residualOff && residualOff.length > 0) profile.residualOff = residualOff;
   if (chatMood) profile.chatMood = chatMood;

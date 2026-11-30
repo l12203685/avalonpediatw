@@ -10,6 +10,7 @@ import {
   knobLines, sparkPoints, type ArenaAllKnights, type ArenaBot, type ArenaLeaderboard, type ArenaPaired, type ArenaTrend,
   type ArenaSamples,
 } from '../utils/arena';
+import { FidelityBoard } from '../components/aiKnights/KnightFidelity';
 import { stripStyleTitle } from '../services/knights';
 
 /**
@@ -147,6 +148,8 @@ export default function ArenaPage(): JSX.Element {
           </>
         )}
       </section>
+
+      <FidelityBoard toDisplay={toDisplay} />
 
       <section className={cardCls}>
         <h2 className="mb-2 text-sm font-bold">{t('howTitle')}</h2>

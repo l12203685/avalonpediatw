@@ -519,19 +519,20 @@ export function buildKnightProfile(playerId: string, layers: Pick<BotProfile, 's
 
 /**
  * profile.json 的寫法：一般欄位照 JSON 縮排 2；學習樣本數（samples）每一類一行；殘差層（schema 2）每一組權重寫成一行，
- * 檔案才不會太長（上限 32 KB）。
+ * 檔案才不會太長（官方 AI騎士 上限 64 KB）。
  */
 export function formatKnightProfile(p: BotProfile): string {
-  const { residual, samples, ...rest } = p;
+  const { residual, imitation, samples, ...rest } = p;
   const head = JSON.stringify(rest, null, 2);
   const blocks: string[] = [];
   if (samples) blocks.push(`  "samples": {\n${Object.entries(samples).map(([k, v]) => `    ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n')}\n  }`);
   if (residual) blocks.push(`  "residual": {\n${residualLines(residual).join(',\n')}\n  }`);
+  if (imitation) blocks.push(`  "imitation": {\n${residualLines(imitation).join(',\n')}\n  }`);
   if (!blocks.length) return `${head}\n`;
   return `${head.slice(0, -2)},\n${blocks.join(',\n')}\n}\n`;
 }
 
-function residualLines(residual: NonNullable<BotProfile['residual']>): string[] {
+function residualLines(residual: NonNullable<BotProfile['residual']> | NonNullable<BotProfile['imitation']>): string[] {
   const lines: string[] = [];
   for (const [key, value] of Object.entries(residual)) {
     if (key === 'version' || typeof value !== 'object' || value === null) { lines.push(`    ${JSON.stringify(key)}: ${JSON.stringify(value)}`); continue; }
