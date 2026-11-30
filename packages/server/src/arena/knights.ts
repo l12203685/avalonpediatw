@@ -5,10 +5,13 @@
  * 外加預設的 AI騎士_百科（= 百科AI 本身，沒有任何開關）。執行期不讀 repo 最上層的資料夾——正式機（Render）只部署
  * `packages/server`、`packages/shared` 的改動，一位騎士的改動要重跑產生器、跟著伺服器一起提交。
  *
- * 一位騎士在對局裡 = 百科AI 的引擎 ＋ 那份 profile 的開關（overrides → sides[陣營] → roles[角色]，同擂台 `resolveProfileTuning`）。
- * 正式對局的基準線照舊（預設＋環境變數＋這一桌的真人桌策略層），騎士的開關蓋在最上面。
+ * 一位騎士在對局裡 = 百科AI 的引擎 ＋ 那份 profile 的開關（overrides → sides[陣營] → roles[角色]，同擂台 `resolveProfileTuning`）
+ * ＋ 那位玩家的殘差層（schema 2 的 `residual`，`knightAgent.ts`；站長 2026-11-27 起正式對局也套，同擂台）。
+ * 正式對局的基準線照舊（預設＋環境變數＋這一桌的真人桌策略層），騎士的開關蓋在最上面，殘差層在引擎決定之後重新打分。
  */
 import type { AgentTuning } from '../ai/AgentTuning';
+import type { HeuristicAgent } from '../ai/HeuristicAgent';
+import { buildKnightAgent, liveResidualEnabled } from './knightAgent';
 import GENERATED from './knights.generated.json';
 import { knobFor } from './knobs';
 import { validateProfile, type ArenaRole, type ArenaSide, type BotProfile, type KnobValues } from './profile';
@@ -115,6 +118,29 @@ export const knightFallbackCounter = { unknown: 0 };
  * 名冊裡有 → 那個 id；其他（不認得、型別不對）→ 百科，並記一次（log 只印次數）。
  * `allowMix`：練習台的「隨機混搭」也算認得。
  */
+/**
+ * 依使用者輸入（id、`AI騎士_ED_01`、`AI騎士_ED`、`ED`、`百科`）找名冊裡的騎士 id；不分大小寫、先做 NFKC。
+ * 找不到回 null（不計入未知 fallback 計數器，供補位指令驗證用）。
+ */
+export function resolveKnightRef(raw: string | null | undefined): string | null {
+  const q = (raw ?? '').normalize('NFKC').trim().toLowerCase();
+  if (!q) return null;
+  if (q === DEFAULT_KNIGHT_ID || q === '百科' || q === 'ai騎士_百科' || q === 'ai騎士_百科_00' || q === 'ai騎士_百科_01') {
+    return DEFAULT_KNIGHT_ID;
+  }
+  const stripped = q.replace(/^ai騎士_/, '').replace(/_\d{1,2}$/, '');
+  for (const k of listKnights()) {
+    const idLow = k.id.normalize('NFKC').toLowerCase();
+    const nameLow = (k.profile?.name ?? k.baseName).normalize('NFKC').toLowerCase();
+    const baseLow = k.baseName.normalize('NFKC').toLowerCase();
+    const shortLow = baseLow.replace(/^ai騎士_/, '');
+    if (q === idLow || q === nameLow || q === baseLow || q === shortLow || (stripped && stripped === shortLow)) {
+      return k.id;
+    }
+  }
+  return null;
+}
+
 export function resolveKnightId(raw: unknown, opts: { allowMix?: boolean } = {}): string | null {
   if (raw === undefined || raw === null || raw === '') return null;
   if (typeof raw === 'string') {
@@ -130,14 +156,34 @@ export function resolveKnightId(raw: unknown, opts: { allowMix?: boolean } = {})
  * 這位騎士在這個角色、陣營要蓋上去的開關（只有 profile 的那幾層，不含預設值）。
  * 百科或不認得的 id → 空物件。
  */
+/** 執行期第 2 層（玩家在網站上即時儲存的調整）疊加提供者。 */
+export interface LiveKnightAdjustOverlay {
+  overrides?: KnobValues;
+  sides?: Partial<Record<ArenaSide, KnobValues>>;
+  roles?: Partial<Record<ArenaRole, KnobValues>>;
+}
+
+type LiveAdjustProvider = (knightId: string, baseName: string) => LiveKnightAdjustOverlay | null;
+let liveAdjustProvider: LiveAdjustProvider | null = null;
+
+/** 註冊網站第 2 層調整的即時讀取器（正式對局立即套用；null = 清除）。 */
+export function setLiveKnightAdjustProvider(provider: LiveAdjustProvider | null): void {
+  liveAdjustProvider = provider;
+}
+
 export function knightTuningOverrides(id: string | null | undefined, role: string | null | undefined, team: ArenaSide | null | undefined): Partial<AgentTuning> {
-  const profile = getKnight(id)?.profile;
-  if (!profile) return {};
+  const knight = getKnight(id);
+  const profile = knight?.profile;
+  if (!knight || !profile) return {};
+  const live = liveAdjustProvider ? liveAdjustProvider(knight.id, knight.baseName) : null;
   const out: Record<string, number | boolean> = {};
   const layers: (KnobValues | undefined)[] = [
     profile.overrides,
     team ? profile.sides?.[team] : undefined,
     role ? profile.roles?.[role as ArenaRole] : undefined,
+    live?.overrides,
+    team ? live?.sides?.[team] : undefined,
+    role ? live?.roles?.[role as ArenaRole] : undefined,
   ];
   for (const layer of layers) {
     if (!layer) continue;
@@ -147,6 +193,29 @@ export function knightTuningOverrides(id: string | null | undefined, role: strin
     }
   }
   return out as Partial<AgentTuning>;
+}
+
+/** 這位騎士的殘差層（沒有、百科、不認得 → undefined）。 */
+export function knightResidual(id: string | null | undefined): BotProfile['residual'] {
+  return getKnight(id)?.profile?.residual;
+}
+
+/**
+ * 正式對局（練習台、房間、補位機器人）裡一位騎士的機器人：`base`（基準線＋這一桌的策略層）→ 騎士的開關 → 殘差層。
+ * 百科或不認得的 id → 照 `base` 的一般機器人。`residual: false`（或環境變數 `KNIGHT_RESIDUAL_LIVE=off`）只套開關。
+ */
+export function createKnightAgent(
+  agentId: string,
+  knightId: string | null | undefined,
+  role: string | null | undefined,
+  team: ArenaSide | null | undefined,
+  base?: Partial<AgentTuning>,
+  opts: { residual?: boolean } = {},
+): HeuristicAgent {
+  const knight = getKnight(knightId);
+  const tuning = knight?.profile ? { ...base, ...knightTuningOverrides(knight.id, role, team) } : base;
+  const useResidual = opts.residual ?? liveResidualEnabled();
+  return buildKnightAgent(agentId, tuning, useResidual ? knight?.profile?.residual : undefined, knight?.profile?.residualOff);
 }
 
 /** 房間裡這位騎士下一個沒人用的座位名：`AI騎士_ED_01`，同房第二位 `AI騎士_ED_02`…。 */

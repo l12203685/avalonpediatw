@@ -1,0 +1,60 @@
+# AI 騎士自對弈與統一學習語料管線（Learning Corpus Pipeline）
+
+## 目標
+
+1. **AI 騎士背景自對弈持續不中斷落盤**：在不影響正式機效能（Render 免費方案 512MB RAM）與資料庫免費額度的前提下，持續執行 AI 騎士自對弈，並將每一局完整紀錄（角色、派隊、投票、任務、湖中、刺殺、騎士 ID 與版本）寫入資料庫。
+2. **全站 AI 互動紀錄統一留存**：將網站練習台（`practice_table`）、一般房間 AI 補位／AI 騎士對局（`ai_room`）、群組模擬瓦作答與公布（`sim_group`）、以及背景自對弈（`self_play`）統一收斂至單一去個資語料格式，作為每週 AI 騎士擬合的統一學習資源。
+
+## 架構總覽
+
+```
+[SelfPlayScheduler (持續非阻塞排程)]
+        │  每批／每局前檢查：真人房讓路 + RSS 記憶體上限 + 每小時/每日配額
+        ▼
+[SelfPlayEngine.runGame]
+        ├──▶ Supabase `game_events` (完整事件流 + `self_play_record_v2` 完整 V2 紀錄)
+        ├──▶ Firestore `games_v2/{gameId}` (`GameHistoryRepositoryV2`, 含 `source: 'self_play'`, `selfPlayMeta`)
+        └──▶ AiLearningCorpusService (`source: 'self_play'`)
+
+[GameServer.onPracticeGameEnded] ──(fire-and-forget)──▶ AiLearningCorpusService (`source: 'practice_table'`)
+[GameServer.onGameEnded (hasBot)] ──(fire-and-forget)──▶ AiLearningCorpusService (`source: 'ai_room'`)
+[SimSessionManager propose/assassinate/reveal] ──(fire-and-forget)──▶ AiLearningCorpusService (`source: 'sim_group'`)
+                                                                              │
+                                        ┌─────────────────────────────────────┴────────────────────────┐
+                                        ▼                                                              ▼
+                         Supabase `game_events`                                        Private `GitHubJsonFile` 備援
+                   (`event_type = 'ai_learning_corpus'`)                        (`bot-state/ai-learning-corpus.json`,
+                                                                                 沿用既有 `GITHUB_ACCOUNTS_*` 設定)
+```
+
+## 效能與用量保護設計
+
+### 1. 自對弈排程保護（`packages/server/src/ai/SelfPlayScheduler.ts`）
+
+| 保護機制 | 預設值 | 可選環境變數 | 行為說明 |
+|---|---|---|---|
+| **活躍真人房自動讓路** | 即時偵測 | —（由 `index.ts` 掛接 `GameServer.liveCounts()`） | 每批與**每局開始前**檢查 `roomsInGameWithHumans + practiceInGame + roomsInLobbyWithHumans`，只要 `> 0` 立即暫停讓路（`pausedReason: 'human_rooms_active'`），10 秒後重試。 |
+| **Event Loop 讓出** | `setImmediate` + 50ms | `SELFPLAY_INTER_GAME_DELAY_MS` | 每局結束後讓出事件迴圈，避免阻塞 Socket.IO 與 HTTP 請求。 |
+| **小批次冷卻** | 3 局/批，批間 15s | `SELFPLAY_GAMES_PER_BATCH`, `SELFPLAY_BATCH_COOLDOWN_MS` | 控制單輪連續運算時間與記憶體尖峰。 |
+| **RSS 記憶體上限** | 380 MB（Render 512MB 安全餘裕） | `SELFPLAY_MAX_RSS_MB` | 超過門檻自動暫停冷卻 30 秒（`pausedReason: 'memory_limit'`），避免 OOM 重啟。 |
+| **每小時／每日寫入配額** | 60 局/小時、600 局/日 | `SELFPLAY_MAX_GAMES_PER_HOUR`, `SELFPLAY_MAX_GAMES_PER_DAY` | 滾動視窗保護 Supabase 免費寫入額度，達上限暫停待視窗滑動自動恢復。 |
+| **寫入失敗指數退避** | 15s 起跳，上限 10 分鐘 | `SELFPLAY_BACKOFF_BASE_MS`, `SELFPLAY_BACKOFF_MAX_MS` | DB 寫入失敗時指數退避，不拋未捕獲例外、不中斷後續排程；下次成功即歸零。 |
+
+### 2. 統一學習語料層保護（`packages/server/src/services/aiLearningCorpus.ts`）
+
+- **不新增必要環境變數**：優先寫入既有 Supabase `game_events` 表（`event_type: 'ai_learning_corpus'`）；若處於 GitHub-only 模式（未設 Supabase），自動退回既有私人儲存 `GitHubJsonFile`（`GITHUB_ACCOUNTS_*`，路徑 `bot-state/ai-learning-corpus.json`，經 `serializeRepoWrite` 排隊避免 409 衝突，檔案大小上限 500 KB）。
+- **嚴格去個資**：真人識別碼一律 SHA-256 12 碼雜湊（`u:<hash>`），一般房間 ID 雜湊化，不存明文暱稱／email／原始平台 ID；可選理由文字移除 email、URL、電話並截斷至 240 字元。
+- **非阻塞與記憶體有界**：所有對局／模擬瓦掛鉤皆為 fire-and-forget + `try/catch`；記憶體緩衝區上限 200 筆；具備每小時（預設 400）／每日（預設 4000）配額與失敗指數退避。
+
+## 唯讀查詢與匯出介面
+
+1. **HTTP 唯讀狀態端點**：
+   - `GET /api/ai/learning-corpus/stats`：回傳各來源語料筆數、決策數、配額與健康狀態，以及自對弈排程即時狀態（含讓路次數、記憶體狀態、配額餘量）。
+2. **CLI 匯出腳本（供每週 AI 騎士擬合使用）**：
+   ```bash
+   # 查看統計摘要
+   pnpm --filter @avalon/server exec tsx scripts/exportLearningCorpus.ts --stats
+
+   # 依來源匯出 JSONL
+   pnpm --filter @avalon/server exec tsx scripts/exportLearningCorpus.ts --source practice_table --limit 500 > practice.jsonl
+   ```

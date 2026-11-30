@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { Check, Copy, ExternalLink, Loader2, RefreshCw, Swords, Trophy } from 'lucide-react';
 import '../i18n/arena';
 import { ARENA_NS } from '../i18n/arena';
+import { normalizeLocale } from '../i18n';
+import { loadTwToCnConverter, type TextConverter } from '../i18n/opencc';
 import {
   BOTS_FOLDER_URL, BOTS_README_URL, TEMPLATE_URL, fetchLeaderboard, fmtCount, fmtInterval, fmtPct, fmtRating, fmtTaipeiTime,
   knobLines, sparkPoints, type ArenaBot, type ArenaLeaderboard, type ArenaTrend,
@@ -16,10 +18,26 @@ import {
  */
 export default function ArenaPage(): JSX.Element {
   const { t, i18n } = useTranslation(ARENA_NS);
-  const lang: 'zh' | 'en' = i18n.language?.startsWith('en') ? 'en' : 'zh';
+  const activeLocale = normalizeLocale(i18n.resolvedLanguage ?? i18n.language);
+  const lang: 'zh' | 'en' = activeLocale === 'en' ? 'en' : 'zh';
+  const [twToCn, setTwToCn] = useState<TextConverter | null>(null);
   const [board, setBoard] = useState<ArenaLeaderboard | null>(null);
   const [status, setStatus] = useState<'loading' | 'ok' | 'failed'>('loading');
   const [copy, setCopy] = useState<'idle' | 'done' | 'failed'>('idle');
+
+  useEffect(() => {
+    if (activeLocale !== 'zh-CN') return;
+    let cancelled = false;
+    void loadTwToCnConverter().then((converter) => {
+      if (!cancelled) setTwToCn(() => converter);
+    });
+    return (): void => { cancelled = true; };
+  }, [activeLocale]);
+
+  const toDisplay = useCallback(
+    (text: string): string => (activeLocale === 'zh-CN' && twToCn ? twToCn(text) : text),
+    [activeLocale, twToCn],
+  );
 
   const load = useCallback((signal?: AbortSignal) => {
     fetchLeaderboard(signal).then(
@@ -34,7 +52,8 @@ export default function ArenaPage(): JSX.Element {
     return (): void => ctrl.abort();
   }, [load]);
 
-  const knobs = knobLines(board?.knobCatalog, lang);
+  const rawKnobs = knobLines(board?.knobCatalog, lang);
+  const knobs = rawKnobs ? toDisplay(rawKnobs) : '';
   const promptText = knobs ? `${t('prompt')}\n${knobs}` : t('prompt');
 
   const copyPrompt = (): void => {
@@ -47,22 +66,22 @@ export default function ArenaPage(): JSX.Element {
     clip.writeText(promptText).then(() => done(true), () => done(false));
   };
 
-  const linkCls = 'inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-200 hover:bg-zinc-800 hover:text-white';
+  const linkCls = 'inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-200 hover:bg-zinc-800 hover:text-white';
   const cardCls = 'rounded-xl border border-zinc-800 bg-zinc-900/80 p-3 sm:p-4';
 
   return (
     <div className="relative z-10 mx-auto max-w-4xl space-y-4 overflow-x-hidden px-3 py-4 text-white sm:px-4" data-testid="arena-page">
       <header className="space-y-1">
-        <h1 className="flex items-center gap-2 text-lg font-bold"><Swords size={20} className="text-rose-300" />{t('title')}</h1>
+        <h1 className="flex items-center gap-2 text-lg font-bold"><Swords size={20} className="flex-shrink-0 text-rose-300" />{t('title')}</h1>
         <p className="text-xs leading-relaxed text-zinc-300">{t('intro')}</p>
       </header>
 
       <section className={cardCls} aria-label={t('boardTitle')} data-testid="arena-board">
         <div className="mb-1 flex items-center justify-between gap-2">
-          <h2 className="flex items-center gap-1.5 text-sm font-bold"><Trophy size={16} className="text-amber-300" />{t('boardTitle')}</h2>
+          <h2 className="flex min-w-0 items-center gap-1.5 text-sm font-bold"><Trophy size={16} className="flex-shrink-0 text-amber-300" />{t('boardTitle')}</h2>
           {status !== 'loading' && (
-            <button type="button" onClick={() => { setStatus('loading'); load(); }} className="inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-white">
-              <RefreshCw size={12} />{t('retry')}
+            <button type="button" onClick={() => { setStatus('loading'); load(); }} className="inline-flex min-h-[36px] flex-shrink-0 items-center gap-1 rounded-md px-2 py-1.5 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-white">
+              <RefreshCw size={12} className="flex-shrink-0" />{t('retry')}
             </button>
           )}
         </div>
@@ -85,9 +104,9 @@ export default function ArenaPage(): JSX.Element {
                 {t('updated', { date: board.generatedAt.slice(0, 10), games: board.games, sizes: board.sizes.join('/') })}
               </p>
             )}
-            <BoardTable bots={board.bots} trend={board.trend} />
+            <BoardTable bots={board.bots} trend={board.trend} toDisplay={toDisplay} />
             <ul className="space-y-2 md:hidden">
-              {board.bots.map((b) => <BotCard key={b.id} bot={b} trend={board.trend} />)}
+              {board.bots.map((b) => <BotCard key={b.id} bot={b} trend={board.trend} toDisplay={toDisplay} />)}
             </ul>
           </>
         )}
@@ -95,10 +114,10 @@ export default function ArenaPage(): JSX.Element {
 
       <section className={cardCls}>
         <h2 className="mb-2 text-sm font-bold">{t('howTitle')}</h2>
-        <ol className="list-decimal space-y-1 pl-5 text-xs leading-relaxed text-zinc-300">
+        <ol className="list-decimal space-y-1 break-words pl-5 text-xs leading-relaxed text-zinc-300">
           <li>{t('how1')}</li>
           <li>{t('how2')}</li>
-          <li className="break-words">{t('how3')}</li>
+          <li>{t('how3')}</li>
           <li>{t('how4')}</li>
         </ol>
       </section>
@@ -109,8 +128,8 @@ export default function ArenaPage(): JSX.Element {
       </section>
 
       <section className={cardCls} aria-label={t('promptTitle')}>
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <div className="min-w-0">
+        <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0 flex-1">
             <h2 className="text-sm font-bold">{t('promptTitle')}</h2>
             <p className="text-xs text-zinc-400">{t('promptHint')}</p>
           </div>
@@ -118,9 +137,9 @@ export default function ArenaPage(): JSX.Element {
             type="button"
             onClick={copyPrompt}
             data-testid="arena-copy"
-            className="inline-flex flex-shrink-0 items-center gap-1.5 rounded-lg border border-zinc-600 bg-zinc-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-zinc-700"
+            className="inline-flex min-h-[36px] flex-shrink-0 items-center gap-1.5 rounded-lg border border-zinc-600 bg-zinc-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-zinc-700"
           >
-            {copy === 'done' ? <Check size={14} className="text-emerald-300" /> : <Copy size={14} />}
+            {copy === 'done' ? <Check size={14} className="flex-shrink-0 text-emerald-300" /> : <Copy size={14} className="flex-shrink-0" />}
             {copy === 'done' ? t('copied') : copy === 'failed' ? t('copyFailed') : t('copy')}
           </button>
         </div>
@@ -132,9 +151,9 @@ export default function ArenaPage(): JSX.Element {
       <section className={cardCls}>
         <h2 className="mb-2 text-sm font-bold">{t('linksTitle')}</h2>
         <div className="flex flex-wrap gap-2">
-          <a href={BOTS_README_URL} target="_blank" rel="noopener noreferrer" className={linkCls}><ExternalLink size={13} />{t('linkReadme')}</a>
-          <a href={TEMPLATE_URL} target="_blank" rel="noopener noreferrer" className={linkCls}><ExternalLink size={13} />{t('linkTemplate')}</a>
-          <a href={BOTS_FOLDER_URL} target="_blank" rel="noopener noreferrer" className={linkCls}><ExternalLink size={13} />{t('linkFolder')}</a>
+          <a href={BOTS_README_URL} target="_blank" rel="noopener noreferrer" className={linkCls}><ExternalLink size={13} className="flex-shrink-0" />{t('linkReadme')}</a>
+          <a href={TEMPLATE_URL} target="_blank" rel="noopener noreferrer" className={linkCls}><ExternalLink size={13} className="flex-shrink-0" />{t('linkTemplate')}</a>
+          <a href={BOTS_FOLDER_URL} target="_blank" rel="noopener noreferrer" className={linkCls}><ExternalLink size={13} className="flex-shrink-0" />{t('linkFolder')}</a>
         </div>
         <p className="mt-2 text-xs leading-relaxed text-zinc-500">{t('phase2')}</p>
       </section>
@@ -142,15 +161,21 @@ export default function ArenaPage(): JSX.Element {
   );
 }
 
-function BotName({ bot }: { bot: ArenaBot }): JSX.Element {
+function BotName({ bot, toDisplay }: { bot: ArenaBot; toDisplay: (text: string) => string }): JSX.Element {
   const { t } = useTranslation(ARENA_NS);
-  const tag = bot.source === 'reference' ? t('reference') : bot.source === 'example' ? t('example') : bot.title;
+  const tag = bot.source === 'reference'
+    ? t('reference')
+    : bot.source === 'example'
+      ? t('example')
+      : bot.title
+        ? toDisplay(bot.title)
+        : null;
   return (
-    <span className="inline-flex flex-wrap items-center gap-1">
-      <span className="font-semibold text-white">{bot.name}</span>
+    <span className="inline-flex min-w-0 flex-wrap items-center gap-1 break-words">
+      <span className="break-words font-semibold text-white">{toDisplay(bot.name)}</span>
       {tag && <span className="rounded border border-zinc-700 px-1 text-[10px] text-zinc-400">{tag}</span>}
       {bot.author && (
-        <a href={`https://github.com/${encodeURIComponent(bot.author)}`} target="_blank" rel="noopener noreferrer" className="text-[11px] text-sky-300 hover:underline">
+        <a href={`https://github.com/${encodeURIComponent(bot.author)}`} target="_blank" rel="noopener noreferrer" className="break-all text-[11px] text-sky-300 hover:underline">
           {t('by')} {bot.author}
         </a>
       )}
@@ -198,7 +223,7 @@ function Spark({ trend, id }: { trend?: ArenaTrend; id: string }): JSX.Element |
   const known = values.filter((v): v is number => v !== null);
   const first = known[0]; const last = known[known.length - 1];
   const color = last > first + 5 ? 'text-emerald-300' : last < first - 5 ? 'text-rose-300' : 'text-zinc-400';
-  const label = `${t('trendTitle', { days: trend.dates.length })}：${known.map((v) => Math.round(v)).join(' → ')}`;
+  const label = t('trendAria', { days: trend.dates.length, values: known.map((v) => Math.round(v)).join(' → ') });
   return (
     <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} className={`inline-block align-middle ${color}`} role="img" aria-label={label} data-testid="arena-spark">
       <title>{label}</title>
@@ -207,13 +232,22 @@ function Spark({ trend, id }: { trend?: ArenaTrend; id: string }): JSX.Element |
   );
 }
 
-function BoardTable({ bots, trend }: { bots: ArenaBot[]; trend?: ArenaTrend }): JSX.Element {
+function BoardTable({
+  bots,
+  trend,
+  toDisplay,
+}: {
+  bots: ArenaBot[];
+  trend?: ArenaTrend;
+  toDisplay: (text: string) => string;
+}): JSX.Element {
   const { t } = useTranslation(ARENA_NS);
   const showTrend = !!trend && trend.dates.length >= 2;
+  const sep = t('listSep');
   const th = 'px-2 py-1.5 text-left font-semibold text-zinc-400 whitespace-nowrap';
   const td = 'px-2 py-1.5 align-top whitespace-nowrap tabular-nums';
   return (
-    <div className="hidden md:block">
+    <div className="hidden overflow-x-auto md:block">
       <table className="w-full border-collapse text-xs" data-testid="arena-table">
         <thead>
           <tr className="border-b border-zinc-800">
@@ -233,9 +267,11 @@ function BoardTable({ bots, trend }: { bots: ArenaBot[]; trend?: ArenaTrend }): 
             <tr key={b.id} className="border-b border-zinc-800/60">
               <td className={td}>{b.rank}</td>
               <td className="px-2 py-1.5 align-top">
-                <BotName bot={b} />
-                <p className="mt-0.5 max-w-md text-[11px] leading-relaxed text-zinc-400">{b.source === 'reference' ? t('referenceStyle') : b.style}</p>
-                <p className="mt-0.5 max-w-md break-words text-[10px] text-zinc-500">{b.knobs.length ? b.knobs.join('、') : t('noKnobs')}</p>
+                <BotName bot={b} toDisplay={toDisplay} />
+                <p className="mt-0.5 max-w-md break-words text-[11px] leading-relaxed text-zinc-400">
+                  {b.source === 'reference' ? t('referenceStyle') : toDisplay(b.style)}
+                </p>
+                <p className="mt-0.5 max-w-md break-words text-[10px] text-zinc-500">{b.knobs.length ? b.knobs.join(sep) : t('noKnobs')}</p>
                 <SamplesLine samples={b.samples} />
               </td>
               <td className={td}>
@@ -256,14 +292,23 @@ function BoardTable({ bots, trend }: { bots: ArenaBot[]; trend?: ArenaTrend }): 
   );
 }
 
-function BotCard({ bot: b, trend }: { bot: ArenaBot; trend?: ArenaTrend }): JSX.Element {
+function BotCard({
+  bot: b,
+  trend,
+  toDisplay,
+}: {
+  bot: ArenaBot;
+  trend?: ArenaTrend;
+  toDisplay: (text: string) => string;
+}): JSX.Element {
   const { t } = useTranslation(ARENA_NS);
+  const sep = t('listSep');
   return (
     <li className="rounded-lg border border-zinc-800 bg-black/30 p-2.5 text-xs">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <span className="mr-1.5 text-zinc-500">#{b.rank}</span>
-          <BotName bot={b} />
+          <BotName bot={b} toDisplay={toDisplay} />
         </div>
         <div className="flex-shrink-0 text-right">
           <span className="flex items-center justify-end gap-1.5">
@@ -273,7 +318,9 @@ function BotCard({ bot: b, trend }: { bot: ArenaBot; trend?: ArenaTrend }): JSX.
           {b.source !== 'reference' && <span className="block text-[10px] text-zinc-500 tabular-nums">{fmtInterval(b.rating.overall)}</span>}
         </div>
       </div>
-      <p className="mt-1 leading-relaxed text-zinc-400">{b.source === 'reference' ? t('referenceStyle') : b.style}</p>
+      <p className="mt-1 break-words leading-relaxed text-zinc-400">
+        {b.source === 'reference' ? t('referenceStyle') : toDisplay(b.style)}
+      </p>
       <div className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-0.5 tabular-nums text-zinc-300">
         <span>{t('colRed')} <span className="text-rose-200">{fmtRating(b.rating.red)}</span></span>
         <span>{t('colBlue')} <span className="text-sky-200">{fmtRating(b.rating.blue)}</span></span>
@@ -281,7 +328,9 @@ function BotCard({ bot: b, trend }: { bot: ArenaBot; trend?: ArenaTrend }): JSX.
         <span>{t('colBlueWin')} {fmtPct(b.blue.winRate)}</span>
         <span>{t('colSeats')} {b.seats}</span>
       </div>
-      <p className="mt-1 break-words text-[10px] text-zinc-500">{t('knobs')}：{b.knobs.length ? b.knobs.join('、') : t('noKnobs')}</p>
+      <p className="mt-1 break-words text-[10px] text-zinc-500">
+        {t('knobsLine', { list: b.knobs.length ? b.knobs.join(sep) : t('noKnobs') })}
+      </p>
       <SamplesLine samples={b.samples} />
     </li>
   );

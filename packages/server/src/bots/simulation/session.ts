@@ -62,6 +62,11 @@ import { campShares, humanAggFor, proposalFeatures } from './human';
 import { beliefModelFor, type SimBeliefModel } from './logic';
 import { emptySimCounts, type SimCounts } from './metrics';
 import { simIdHash, type SimPersistence } from './persist';
+import {
+  buildCorpusFromSimAnswer,
+  buildCorpusFromSimReveal,
+  recordLearningCorpus,
+} from '../../services/aiLearningCorpus';
 import { evaluateInterval, intervalGroupTrue, logicPanel, releasePanel, teamCleanUnder, type ProposalEvent } from './reading';
 import {
   BANK_NOT_READY_TEXT,
@@ -1038,7 +1043,22 @@ export class SimEngine {
     const text = hidesResults(req)
       ? formatAnswerAck(session.exerciseId, ordinalOf(kills.map((k) => k.by), by), kills.filter((k) => k.by === by).length + 1, t.coAnswer)
       : formatKillAnswer(session.exerciseId, seat, t.coAnswer, privateNote(req));
-    return this.reply(text, 'assassinate', t, now, () => { this.counts.kills += 1; }, (s) => ({
+    return this.reply(text, 'assassinate', t, now, () => {
+      this.counts.kills += 1;
+      try {
+        void recordLearningCorpus(buildCorpusFromSimAnswer({
+          game,
+          session,
+          req,
+          kind: 'assassinate',
+          round: game.quests?.length || 5,
+          targetSeat: seat,
+          now,
+        }));
+      } catch {
+        // non-blocking corpus capture
+      }
+    }, (s) => ({
       kill: { target: seat, coAnswer: t.coAnswer },
       kills: [...(s.kills ?? []), { target: seat, coAnswer: t.coAnswer, by }].slice(-SIM_ANSWERS_PER_DECISION_TOTAL),
       phase: 'answered',
@@ -1071,6 +1091,20 @@ export class SimEngine {
     return this.reply(text, 'propose', t, now, () => {
       this.counts.answers += 1;
       if (same) this.counts.sameAsReal += 1;
+      try {
+        void recordLearningCorpus(buildCorpusFromSimAnswer({
+          game,
+          session,
+          req,
+          kind: 'propose',
+          round: decision.round,
+          teamSeats: team,
+          matchedReal: same,
+          now,
+        }));
+      } catch {
+        // non-blocking corpus capture
+      }
     }, (s) => {
       const answers = new Map(s.answers);
       answers.set(s.decision, keepRecentAnswers([...(answers.get(s.decision) ?? []), { team: [...team], coAnswer: t.coAnswer, by }]));
@@ -1210,6 +1244,16 @@ export class SimEngine {
         for (const g of session.interval ?? []) {
           this.counts.intervalGroupsTotal += 1;
           if (intervalGroupTrue(g, redMask)) this.counts.intervalGroupsRight += 1;
+        }
+        try {
+          void recordLearningCorpus(buildCorpusFromSimReveal({
+            game,
+            session: current,
+            req,
+            now: this.now(),
+          }));
+        } catch {
+          // non-blocking corpus capture
         }
       },
     };

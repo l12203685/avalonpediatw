@@ -17,7 +17,25 @@ import { Room, AVALON_CONFIG, Role, type RoleOptions } from '@avalon/shared';
 import { GameEngine } from '../game/GameEngine';
 import { RoomManager } from '../game/RoomManager';
 import { assassinatorRole, isAssassinator } from '../game/assassinator';
+import type { SelfPlayGameRecordV2 } from './types';
 import { saveGameEvents } from '../services/supabase';
+import { isFirebaseAdminReady } from '../services/firebase';
+import { GameHistoryRepositoryV2 } from '../services/GameHistoryRepositoryV2';
+import { buildV2RecordFromRoom } from '../services/liveGameToV2';
+import { buildCorpusFromSelfPlay, recordLearningCorpus } from '../services/aiLearningCorpus';
+
+export interface SelfPlayRunOptions {
+  /** 自對弈模式標籤（例如 'knights' | 'hard' | 'mixed' | 'normal' | 'baseline'）。 */
+  mode?: string;
+  /** 按座號 1..N 對應的 AI 騎士 ID（未提供時以 agentId 填補）。 */
+  knightIds?: string[];
+  /** AI 騎士版本標記。 */
+  knightVersion?: string;
+  /** 測試或呼叫端覆寫 V2 紀錄寫入器。 */
+  persistV2?: (record: SelfPlayGameRecordV2) => Promise<boolean>;
+  /** 測試或呼叫端覆寫事件寫入器。 */
+  persistEvents?: typeof saveGameEvents;
+}
 import {
   AvalonAgent,
   PlayerObservation,
@@ -50,6 +68,7 @@ export class SelfPlayEngine {
     agents: AvalonAgent[],
     persist = true,
     roleToggles?: Partial<Pick<RoleOptions, 'percival'>>,
+    runOpts?: SelfPlayRunOptions,
   ): Promise<SelfPlayResult> {
     const playerCount = agents.length;
     if (playerCount < 5 || playerCount > 10) {
@@ -59,7 +78,9 @@ export class SelfPlayEngine {
     const roomId  = `AI-${uuidv4().slice(0, 8).toUpperCase()}`;
     const hostId  = agents[0].agentId;
 
+    const startedAtMs = Date.now();
     const room = this.roomManager.createRoom(roomId, `AI-${agents[0].agentId}`, hostId);
+    if (room.players[hostId]) room.players[hostId].isBot = true;
 
     // Add remaining agents as players
     for (const agent of agents.slice(1)) {
@@ -69,7 +90,8 @@ export class SelfPlayEngine {
         role:      null,
         team:      null,
         status:    'active',
-        createdAt: Date.now(),
+        isBot:     true,
+        createdAt: startedAtMs,
       };
     }
 
@@ -255,16 +277,70 @@ export class SelfPlayEngine {
       agent.onGameEnd(obs, won);
     }
 
-    // ── Persist event log ─────────────────────────────────────
+    // ── Build full V2 record (roles, proposals, votes, quests, lake, assassination, knights) ──
+    const endedAtMs = Date.now();
+    const seatIds = Object.keys(room.players);
+    const knightByAgent = new Map<string, string>();
+    agents.forEach((a, idx) => {
+      knightByAgent.set(a.agentId, runOpts?.knightIds?.[idx] ?? a.agentId);
+    });
+    const knightIdsBySeat = seatIds.map((id) => knightByAgent.get(id) ?? id);
+    const mode = runOpts?.mode ?? 'self_play';
+    const knightVersion = runOpts?.knightVersion ?? 'v1';
+
+    const v2Record: SelfPlayGameRecordV2 = buildV2RecordFromRoom(room, engine, {
+      startedAtMs,
+      endedAtMs,
+    });
+    v2Record.hasAI = true;
+    v2Record.source = 'self_play';
+    v2Record.selfPlayMeta = {
+      mode,
+      knightIds: knightIdsBySeat,
+      knightVersion,
+    };
+
+    // ── Persist event log + full V2 record + unified learning corpus ────────
     const events = engine.getEventLog();
-    if (persist && events.length > 0) {
-      await saveGameEvents(events.map(e => ({
+    let persisted = false;
+    if (persist) {
+      const eventWriter = runOpts?.persistEvents ?? saveGameEvents;
+      const mappedEvents = events.map(e => ({
         room_id:    roomId,
         seq:        e.seq,
         event_type: e.event_type,
         actor_id:   e.actor_id,
         event_data: e.event_data,
-      })));
+      }));
+      // Append complete structured V2 record as final event row so Supabase always retains the full match.
+      mappedEvents.push({
+        room_id:    roomId,
+        seq:        mappedEvents.length + 1,
+        event_type: 'self_play_record_v2',
+        actor_id:   'self_play',
+        event_data: v2Record as unknown as Record<string, unknown>,
+      });
+
+      const eventsOk = await eventWriter(mappedEvents);
+
+      let v2Ok = false;
+      if (runOpts?.persistV2) {
+        v2Ok = await runOpts.persistV2(v2Record);
+      } else if (isFirebaseAdminReady()) {
+        const v2Repo = new GameHistoryRepositoryV2();
+        await v2Repo.saveV2(v2Record);
+        v2Ok = true;
+      }
+
+      persisted = eventsOk || v2Ok;
+
+      // Fire-and-forget into unified learning corpus (never blocks or throws)
+      void recordLearningCorpus(buildCorpusFromSelfPlay({
+        record: v2Record,
+        mode,
+        knightIds: knightIdsBySeat,
+        knightVersion,
+      }));
     }
 
     this.roomManager.deleteRoom(roomId);
@@ -278,6 +354,8 @@ export class SelfPlayEngine {
       questResults: finalQuestResults,
       threeBlue,
       merlinKilled,
+      v2Record,
+      persisted,
     };
   }
 

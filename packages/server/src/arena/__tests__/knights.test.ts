@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { buildKnightsFile, GENERATED_KNIGHTS_PATH, serializeKnightsFile } from '../knightsFile';
 import {
   buildKnightRegistry, DEFAULT_KNIGHT_ID, KNIGHT_MIX_ID, knightBaseName, knightFallbackCounter, knightsForSeats,
-  knightsForLineup, knightTuningOverrides, listKnights, listKnightSummaries, nextKnightSeatName, resolveKnightId,
+  knightsForLineup, knightTuningOverrides, listKnights, listKnightSummaries, nextKnightSeatName, resolveKnightId, resolveKnightRef,
 } from '../knights';
 
 describe('knights.generated.json', () => {
@@ -137,5 +137,19 @@ describe('one knight per identity, learning samples (owner 2026-11-27)', () => {
     const ed = listKnightSummaries().find((x) => x.id === 'knight-ed-01');
     expect(ed?.samples?.games).toBeGreaterThan(0);
     expect(listKnightSummaries()[0].samples).toBeUndefined();
+  });
+});
+
+describe('resolveKnightRef (seat-filler knight lookup)', () => {
+  it('matches id, full name, baseName, bare short name (NFKC & case-insensitive), and baike', () => {
+    expect(resolveKnightRef('baike')).toBe('baike');
+    expect(resolveKnightRef('百科')).toBe('baike');
+    expect(resolveKnightRef('AI騎士_百科')).toBe('baike');
+    expect(resolveKnightRef('knight-ed-01')).toBe('knight-ed-01');
+    expect(resolveKnightRef('AI騎士_ED_01')).toBe('knight-ed-01');
+    expect(resolveKnightRef('AI騎士_ED')).toBe('knight-ed-01');
+    expect(resolveKnightRef('ｅｄ')).toBe('knight-ed-01');
+    expect(resolveKnightRef('不存在的騎士')).toBeNull();
+    expect(resolveKnightRef('')).toBeNull();
   });
 });
