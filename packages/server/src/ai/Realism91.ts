@@ -166,6 +166,17 @@ export function saveTimeVote91(tuning: Readonly<AgentTuning>, obs: PlayerObserva
   return vote;
 }
 
+/**
+ * (c) 位元 1 在 AI騎士 的殘差層上：引擎贊成一支「自己的確定層證明不可能失敗」的隊時，殘差層不能把它改成反對（`arena/knightAgent.residualBlueVote`）——
+ * 不然開關在騎士身上等於沒開（殘差層學的是玩家的票，可能剛好是反對）。
+ */
+export function saveTimeKeepsApprove91(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation): boolean {
+  if (((tuning.saveTime91 ?? 0) & 1) === 0 || (obs.seatTeam ?? obs.myTeam) !== 'good' || obs.gamePhase !== 'team_vote' || (obs.failCount ?? 0) >= 4) return false;
+  const team = obs.proposedTeam ?? [];
+  if (team.length === 0 || (obs.myRole === 'merlin' && team.some((id) => obs.knownEvils.includes(id)))) return false;
+  return certainlyPasses(obs, buildCertainty(obs), team);
+}
+
 /** (c) 位元 2：紅方隊長派「公開確定不可能失敗、又含自己」的隊（有好幾支時挑和最近一次成功任務重疊最多的；同分照雜湊）。 */
 export function saveTimeRedLead91(tuning: Readonly<AgentTuning>, obs: PlayerObservation, action: AgentAction): AgentAction {
   if (((tuning.saveTime91 ?? 0) & 2) === 0 || action.type !== 'team_select' || (obs.seatTeam ?? obs.myTeam) !== 'evil') return action;

@@ -14,6 +14,8 @@ import {
   certainlyPasses, hash01, lakeSanityGood91, lakeSanityRed91, loyalReuseSkip91, nearTieTeam91, saveTimeRedLead91, saveTimeVote91,
 } from './Realism91';
 import { buildCertainty, buildPublicCertainty } from './belief/Certainty';
+import { ResidualPolicy, type ResidualWeights } from '../arena/residual';
+import { residualBlueVote } from '../arena/knightAgent';
 
 const KEYS = ['ironBite91', 'branch91', 'saveTime91', 'retroWhite91', 'lakeSanity91', 'winWhiten91', 'loyalReuse91'] as const;
 
@@ -82,6 +84,17 @@ describe('saveTime91 — R4 after an A1-clean R3 (red two fails, R3 1234 no fail
     const { obs } = setup([...SAVE, '12346'], { kind: 'vote', seat: '1', team: '12346' }, DEFAULT_AGENT_TUNING);
     expect(obs.knownEvils).toContain('P6');
     expect(saveTimeVote91(T({ saveTime91: 1 }), obs, false, () => true)).toBe(false);
+  });
+});
+
+describe('saveTime91 on the AI knight path (residual layer)', () => {
+  it('a residual layer that always rejects cannot turn the engine\'s approve of a team that cannot fail into a reject (bit 1 on); off = it can', () => {
+    const { obs } = setup([...SAVE, '12346'], { kind: 'vote', seat: '0', team: '12346' }, DEFAULT_AGENT_TUNING);
+    const REJECT: ResidualWeights = { version: 1, vote: { loyal_off: { bias: -20 } } } as ResidualWeights;
+    const off = new ResidualPolicy(REJECT, DEFAULT_AGENT_TUNING);
+    expect(residualBlueVote(off, DEFAULT_AGENT_TUNING, obs, true)).toBe(false);
+    const on = T({ saveTime91: 1 });
+    expect(residualBlueVote(new ResidualPolicy(REJECT, on), on, obs, true)).toBe(true);
   });
 });
 

@@ -10,6 +10,7 @@
  * 繼承 HeuristicAgent：伺服器其他地方（`instanceof HeuristicAgent`、`tuning`、`assassinationReadout`、理由說明）照樣能用。
  */
 import { HeuristicAgent } from '../ai/HeuristicAgent';
+import { saveTimeKeepsApprove91 } from '../ai/Realism91';
 import type { AgentTuning } from '../ai/AgentTuning';
 import type { AgentAction, PlayerObservation } from '../ai/types';
 import { deriveValidLakeTargets } from '../ai/LakePolicy';
@@ -77,6 +78,8 @@ export function residualBlueTeam(r: ResidualPolicy, tuning: Readonly<AgentTuning
 /** 殘差層的票：藍方把引擎的反對改成贊成，而這一隊過不了引擎的投票閘門（R3 起、非強制）或有梅林看得到的紅（R3 起）→ 照引擎。 */
 export function residualBlueVote(r: ResidualPolicy, tuning: Readonly<AgentTuning>, obs: PlayerObservation, engineVote: boolean): boolean {
   const v = r.vote(obs, engineVote);
+  // 第 91 回合 `saveTime91` 位元 1（Realism91.ts）：引擎贊成一支自己證明不可能失敗的隊 → 殘差層不改成反對（省時間；開關關著時不看）。
+  if (!v && engineVote && saveTimeKeepsApprove91(tuning, obs)) return engineVote;
   if (!v || engineVote || (obs.seatTeam ?? obs.myTeam) !== 'good') return v;
   if (goodVoteGate(obs, gateOptionsFrom(tuning)) !== null) return engineVote;
   const team = obs.proposedTeam ?? [];
