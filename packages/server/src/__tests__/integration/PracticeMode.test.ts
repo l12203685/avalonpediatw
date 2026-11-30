@@ -64,6 +64,8 @@ import type { PracticeTracePayload, PracticeTraceEntry, PracticeFlagResult } fro
 import type { PracticeExploitRow, PracticeExploitSink } from '../../practice/PracticeExploitReport';
 import { getPracticeExploitAskCounter, type PracticeExploitAskResult } from '../../practice/PracticeExploitReport';
 import type { PracticeSession } from '../../practice/PracticeSessions';
+import { PracticeHistoryStore, derivePracticeHistoryKey, type PracticeGameSummary } from '../../practice/PracticeHistoryStore';
+import { FakeHistorySheets } from '../fixtures/fakeHistorySheets';
 
 const BOT_DELAY_SCALE = 0.02;
 
@@ -292,7 +294,11 @@ describe('practice mode — full games over sockets', () => {
   const humans: Human[] = [];
   const spies: Array<ReturnType<typeof vi.spyOn>> = [];
 
-  async function boot(practiceReportSink: PracticeFlagSink | null, practiceExploitSink?: PracticeExploitSink | null): Promise<void> {
+  async function boot(
+    practiceReportSink: PracticeFlagSink | null,
+    practiceExploitSink?: PracticeExploitSink | null,
+    practiceHistoryStore?: PracticeHistoryStore | null,
+  ): Promise<void> {
     httpServer = createServer();
     io = new SocketIOServer(httpServer, { cors: { origin: true, credentials: true } });
     io.use(authenticateSocket);
@@ -303,6 +309,7 @@ describe('practice mode — full games over sockets', () => {
       redTalkWaitScale: BOT_DELAY_SCALE,
       practiceReportSink,
       ...(practiceExploitSink !== undefined ? { practiceExploitSink } : {}),
+      ...(practiceHistoryStore !== undefined ? { practiceHistoryStore } : {}),
     });
     gameServer.start();
     await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', () => resolve()));
@@ -761,5 +768,92 @@ describe('practice mode — full games over sockets', () => {
     internals().sweepPracticeRooms();
     await new Promise((r) => setTimeout(r, 50));
     expect(exploitSink.rows).toHaveLength(4);
+  }, 120000);
+  it('我的練習局: every finished game is kept; list/open it after the room is gone; flags and whole-game feedback still work; owner or link only', async () => {
+    const exploitSink = new FakeExploitSink();
+    const sheets = new FakeHistorySheets();
+    const store = new PracticeHistoryStore(sheets, derivePracticeHistoryKey('practice-mode-test'));
+    await boot(sink, exploitSink, store);
+    const { human, roomId } = await playPractice('history-human', { seat: 5, role: 'percival' });
+    const trace = human.trace!;
+    expect(trace.humanSeat).toBe(5);
+    expect(trace.history).toMatchObject({ gameId: roomId, enabled: true, days: 30, maxGames: 50 });
+    const key = trace.history!.key!;
+    expect(key.length).toBeGreaterThanOrEqual(20);
+    // Saved without any feedback (players: 「當下完場沒回饋 記錄就會被洗掉」).
+    await waitFor(() => sheets.dataRows() === 1, { label: 'game saved' });
+    expect(sheets.allText()).not.toContain('history-human');
+    expect(sheets.allText()).not.toContain(key);
+
+    // One flag while the room is still there.
+    const firstBot = trace.entries[0];
+    const live = await emitAck<PracticeFlagResult>(human.socket, 'practice:flag', { roomId, entryId: firstBot.id, note: '局內' });
+    expect(live.ok).toBe(true);
+
+    // The room is cleaned up (review window over / new game).
+    await new Promise((r) => setTimeout(r, 50));
+    internals().roomManager.deleteRoom(roomId);
+    internals().sweepPracticeRooms();
+    expect(internals().practice.get(roomId)).toBeUndefined();
+    // The live flag is written back to the saved game when the room goes away.
+    for (let i = 0; i < 100 && !(await store.get(roomId))?.record.flaggedEntryIds.includes(firstBot.id); i++) await new Promise((r) => setTimeout(r, 30));
+    expect((await store.get(roomId))?.record.flaggedEntryIds).toContain(firstBot.id);
+
+    const list = await emitAck<{ ok: boolean; games: PracticeGameSummary[]; days: number; maxGames: number }>(human.socket, 'practice:history-list', {});
+    expect(list.ok).toBe(true);
+    expect(list.games.map((g) => g.gameId)).toEqual([roomId]);
+    expect(list.games[0]).toMatchObject({ humanSeat: 5, humanRole: 'percival', winner: trace.winner, decisionCount: trace.entries.length });
+
+    const opened = await emitAck<{ ok: boolean; payload: PracticeTracePayload }>(human.socket, 'practice:history-get', { gameId: roomId });
+    expect(opened.ok).toBe(true);
+    const p = opened.payload;
+    expect(p.entries).toEqual(trace.entries);
+    expect(p.seats.map((x) => x.role)).toEqual(trace.seats.map((x) => x.role));
+    expect(p.seats[4]).toMatchObject({ playerId: 's5', isBot: false, name: '' });
+    expect(p.ownerId).toBe('s5');
+    expect(p.flaggedEntryIds).toContain(firstBot.id);
+    expect(p.exploitAsk).toMatchObject({ enabled: true, done: true, wholeGameLeft: 5 });
+    // 派票紀錄: every proposal / vote / mission / lake, by seat.
+    const ended = human.ended!;
+    const ids = Object.keys(ended.players);
+    const sk = (id: string): string => `s${ids.indexOf(id) + 1}`;
+    expect(p.scoresheet!.voteHistory).toEqual(ended.voteHistory.map((v) => ({
+      ...v, leader: sk(v.leader), team: v.team.map(sk), votes: Object.fromEntries(Object.entries(v.votes).map(([id, yes]) => [sk(id), yes])),
+    })));
+    expect(p.scoresheet!.questHistory.map((q) => q.failCount)).toEqual(ended.questHistory.map((q) => q.failCount));
+    expect(p.scoresheet!.ladyOfTheLakeHistory.length).toBe((ended.ladyOfTheLakeHistory ?? []).length);
+    expect(JSON.stringify(p)).not.toContain('history-human');
+
+    // 「這步怪怪的」 afterwards: same sink, the same limits, written back.
+    const second = trace.entries.find((e) => e.id !== firstBot.id)!;
+    const again = await emitAck<PracticeFlagResult>(human.socket, 'practice:flag', { roomId, entryId: firstBot.id, note: '' });
+    expect(again).toEqual({ ok: false, error: '這一步已經回報過了' });
+    const late = await emitAck<PracticeFlagResult>(human.socket, 'practice:flag', { roomId, entryId: second.id, note: '回家才看到' });
+    expect(late.ok).toBe(true);
+    expect(sink.rows.at(-1)).toMatchObject({ roomId, round: second.round, botSeat: second.botSeat, note: '回家才看到' });
+    expect((await store.get(roomId))?.record.flaggedEntryIds).toContain(second.id);
+
+    // 整局回饋 afterwards: written at once (no follow-up), counted per game.
+    const fb = await emitAck<PracticeExploitAskResult>(human.socket, 'practice:exploit-ask', {
+      roomId, action: 'answer', source: 'whole-game', text: '整局下來派西很好認',
+    });
+    expect(fb).toEqual({ ok: true });
+    expect(exploitSink.rows.at(-1)!.row).toMatchObject({ traceId: roomId, source: 'whole-game', text: '整局下來派西很好認', humanSeat: 5 });
+    expect((await store.get(roomId))?.record.exploit?.wholeGameCount).toBe(1);
+
+    // Someone else: nothing without the link; with the link they can open it.
+    const other = await connect(port, 'history-other', 'Other');
+    sockets.push(other);
+    const otherList = await emitAck<{ ok: boolean; games: PracticeGameSummary[] }>(other, 'practice:history-list', {});
+    expect(otherList.games).toEqual([]);
+    const denied = await emitAck<{ ok: boolean; error?: string }>(other, 'practice:history-get', { gameId: roomId });
+    expect(denied.ok).toBe(false);
+    const deniedFlag = await emitAck<PracticeFlagResult>(other, 'practice:flag', { roomId, entryId: second.id + 1, note: 'x' });
+    expect(deniedFlag.ok).toBe(false);
+    const viaLink = await emitAck<{ ok: boolean; payload: PracticeTracePayload }>(other, 'practice:history-get', { gameId: roomId, key });
+    expect(viaLink.ok).toBe(true);
+    expect(viaLink.payload.history?.key).toBe(key);
+    const linkList = await emitAck<{ ok: boolean; games: PracticeGameSummary[] }>(other, 'practice:history-list', { keys: [{ gameId: roomId, key }] });
+    expect(linkList.games.map((g) => g.gameId)).toEqual([roomId]);
   }, 120000);
 });
