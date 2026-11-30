@@ -168,6 +168,21 @@ export interface GameRecordV2 {
    */
   hasAI?: boolean;
   casual?: boolean;
+
+  /**
+   * 紀錄來源（選填；舊紀錄為 undefined 視為 live 真人對局）。
+   * - `self_play`: 背景 AI 騎士自對弈
+   * - `practice_table`: 網站練習台
+   * - `ai_room`: 網站一般房間含 AI 補位／AI 騎士
+   */
+  source?: 'live' | 'self_play' | 'practice_table' | 'ai_room';
+
+  /** AI 騎士自對弈中繼資料（騎士 ID 與版本標記，供後續訓練與回顧識別）。 */
+  selfPlayMeta?: {
+    mode: string;
+    knightIds: string[];
+    knightVersion: string;
+  };
 }
 
 // ── Selfplay reasoning trace (Wave D 2026-04-29) ─────────────────────────

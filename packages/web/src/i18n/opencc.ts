@@ -8,6 +8,11 @@ export function isTwToCnLoaded(): boolean {
   return loadedConverter !== null;
 }
 
+/** 取得已載入的簡繁轉換函式（若尚未載入則回傳 null，不觸發動態載入）。 */
+export function getLoadedTwToCnConverter(): TextConverter | null {
+  return loadedConverter;
+}
+
 /** 僅在切換到簡體中文（zh-CN）時才動態載入 opencc-js（tw → cn）。 */
 export function loadTwToCnConverter(): Promise<TextConverter> {
   if (loadedConverter) return Promise.resolve(loadedConverter);

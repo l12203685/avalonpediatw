@@ -2,7 +2,7 @@
  * 「AI 擂台」頁 strings (namespace `arena`)。站長 2026-11-26：「我們有辦法提供個人AI的雛形嗎 然後他們再根據這個雛形
  * 送出自己認為的AI樣貌 以後就可以是一堆自建AI對戰」。說明文件：community-bots/README.md、docs/BOTS.md〈AI 擂台〉。
  */
-import i18n from './index';
+import { registerNamespaceBundles } from './index';
 import { REPO_URL } from './collab';
 
 export const ARENA_NS = 'arena';
@@ -34,6 +34,7 @@ const zhTW = {
   dailyHint: '每天凌晨自動打 12 萬局（10 人局），有新的或改過的機器人合併進來時當天再補跑 2 萬局。不用任何 AI 額度：全部是 AI騎士 的引擎在 GitHub 上自己對打。分數用最近一輪算。',
   colTrend: '走勢',
   trendTitle: '最近 {{days}} 天的總分',
+  trendAria: '最近 {{days}} 天的總分：{{values}}',
   colRank: '名次',
   colBot: '機器人',
   colRating: '總分',
@@ -47,6 +48,8 @@ const zhTW = {
   example: '示範對手',
   by: '作者',
   knobs: '開關',
+  knobsLine: '開關：{{list}}',
+  listSep: '、',
   noKnobs: '沒有改開關',
   ci: '95% 區間',
   linksTitle: '連結',
@@ -97,6 +100,7 @@ const en: typeof zhTW = {
   dailyHint: 'Every night 120,000 games (10 players) are played automatically, plus a 20,000-game catch-up run on the day a new or changed bot is merged. No AI credits are used: it is the AI Knight engine playing itself on GitHub. Ratings come from the latest run.',
   colTrend: 'Trend',
   trendTitle: 'Overall rating, last {{days}} days',
+  trendAria: 'Overall rating, last {{days}} days: {{values}}',
   colRank: '#',
   colBot: 'Bot',
   colRating: 'Rating',
@@ -110,6 +114,8 @@ const en: typeof zhTW = {
   example: 'demo opponent',
   by: 'by',
   knobs: 'Knobs',
+  knobsLine: 'Knobs: {{list}}',
+  listSep: ', ',
   noKnobs: 'no knobs changed',
   ci: '95% interval',
   linksTitle: 'Links',
@@ -133,5 +139,4 @@ Guide: ${REPO_URL}/blob/main/community-bots/README.md
 Available knobs:`,
 };
 
-if (!i18n.hasResourceBundle('zh-TW', ARENA_NS)) i18n.addResourceBundle('zh-TW', ARENA_NS, zhTW, true, true);
-if (!i18n.hasResourceBundle('en', ARENA_NS)) i18n.addResourceBundle('en', ARENA_NS, en, true, true);
+registerNamespaceBundles(ARENA_NS, zhTW, en);

@@ -14,6 +14,7 @@ import { friendsRouter } from './routes/friends';
 import { feedbackRouter } from './routes/feedback';
 import { aiGamesRouter } from './routes/aiGames';
 import { knightsRouter } from './routes/knights';
+import { replayQuizRouter } from './routes/replayQuiz';
 import { setLiveKnightAdjustProvider } from './arena/knights';
 import { getPlayerKnightsStore } from './services/playerKnightsStore';
 import { reportsRouter } from './routes/reports';
@@ -24,7 +25,13 @@ import { claimsRouter } from './routes/claims';
 import { adminImportRouter } from './routes/adminImport';
 import { healthDeepRouter } from './routes/healthDeep';
 import { versionRouter } from './routes/version';
-import { startSelfPlayScheduler, getSelfPlayStatus } from './ai/SelfPlayScheduler';
+import {
+  startSelfPlayScheduler,
+  stopSelfPlayScheduler,
+  getSelfPlayStatus,
+  setSelfPlayActivityProbe,
+} from './ai/SelfPlayScheduler';
+import { flushLearningCorpus } from './services/aiLearningCorpus';
 import { ensureAdminsSeed } from './services/AdminService';
 import {
   initializeBots,
@@ -100,6 +107,8 @@ app.use('/api/feedback', feedbackRouter);
 app.use('/api/ai-games', aiGamesRouter);
 // 統一 AI騎士（B2）：帳號認領玩家 ID、站長審核、第 2 層私人儲存與公開開關 API
 app.use('/api/knights', knightsRouter);
+// 統一 AI騎士（C）：站長私人重玩測驗（30 天以前歷史局，全匿名座位，私人作答統計）
+app.use('/api/replay-quiz', replayQuizRouter);
 // 網站「回報與修正」：百科回報與處理狀態（DC 同步閒聊裡 bot 貼的【百科回報】＋狀態行；站長 2026-11-19）
 app.use('/api/reports', reportsRouter);
 // 網站「叫百科AI 補位」：不在 LINE／DC 群組的人也能叫補位機器人（站長 2026-11-19；限制跟 LINE／DC 共用）
@@ -198,7 +207,11 @@ async function main() {
     return rec ? rec.adjust : null;
   });
 
-  // 4. Start self-play scheduler after game server is ready
+  // 4. Start self-play scheduler after game server is ready (yields whenever human rooms are active)
+  setSelfPlayActivityProbe(() => {
+    const c = gameServer.liveCounts();
+    return c.roomsInGameWithHumans + c.practiceInGame + c.roomsInLobbyWithHumans;
+  });
   startSelfPlayScheduler();
 
   // 5. Initialize Line/Discord bots and register their webhook + status routes.
@@ -279,9 +292,11 @@ function shutdown(signal: NodeJS.Signals): void {
   shuttingDown = true;
   console.log(`${signal} received: saving rooms and bot state before exit`);
   setTimeout(() => process.exit(0), SHUTDOWN_BUDGET_MS).unref();
+  stopSelfPlayScheduler();
   void Promise.allSettled([
     liveRestore ? liveRestore.saveOnShutdown() : Promise.resolve(0),
     shutdownBots(),
+    flushLearningCorpus(),
   ]).finally(() => process.exit(0));
 }
 process.on('SIGTERM', shutdown);

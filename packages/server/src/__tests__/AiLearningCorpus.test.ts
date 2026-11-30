@@ -1,0 +1,525 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { Room, Role } from '@avalon/shared';
+import { SelfPlayEngine } from '../ai/SelfPlayEngine';
+import { HeuristicAgent } from '../ai/HeuristicAgent';
+import { SelfPlaySchedulerController } from '../ai/SelfPlayScheduler';
+import {
+  AiLearningCorpusService,
+  buildCorpusFromAiRoomGame,
+  buildCorpusFromPracticeGame,
+  buildCorpusFromSelfPlay,
+  buildCorpusFromSimAnswer,
+  buildCorpusFromSimReveal,
+  sanitizeCorpusText,
+  setAiLearningCorpusForTest,
+  type LearningCorpusRecord,
+} from '../services/aiLearningCorpus';
+import type { PracticeSession } from '../practice/PracticeSessions';
+import type { SimGame } from '../bots/simulation/scenario';
+import type { SimSession } from '../bots/simulation/session';
+import type { DbGameEvent } from '../services/supabase';
+
+// ── Test Fixtures ───────────────────────────────────────────────────────────
+
+function makeTestRoom(opts: {
+  id: string;
+  withHuman?: boolean;
+}): Room {
+  const roles: Role[] = ['merlin', 'percival', 'loyal', 'assassin', 'morgana'];
+  const players: Room['players'] = {};
+  for (let i = 0; i < 5; i++) {
+    const isHuman = opts.withHuman && i === 0;
+    const pid = isHuman ? 'firebase-uid-secret-alice' : `bot-${i + 1}`;
+    const role = roles[i];
+    players[pid] = {
+      id: pid,
+      name: isHuman ? 'Alice RealName' : `AI騎士_ED_0${i + 1}`,
+      role,
+      team: role === 'assassin' || role === 'morgana' ? 'evil' : 'good',
+      status: 'active',
+      isBot: !isHuman,
+      createdAt: 1_700_000_000_000,
+    };
+  }
+  const pIds = Object.keys(players);
+  return {
+    id: opts.id,
+    name: 'Test Room',
+    host: pIds[0],
+    players,
+    state: 'ended',
+    currentRound: 3,
+    leaderIndex: 0,
+    questTeam: [],
+    votes: {},
+    questVotes: {},
+    failCount: 0,
+    questResults: ['success', 'success', 'success', 'pending', 'pending'],
+    evilWins: false,
+    endReason: 'assassination_failed',
+    assassinTargetId: pIds[2],
+    voteHistory: [
+      {
+        round: 1,
+        attempt: 1,
+        leader: pIds[0],
+        team: [pIds[0], pIds[1]],
+        approved: true,
+        votes: {
+          [pIds[0]]: true,
+          [pIds[1]]: true,
+          [pIds[2]]: true,
+          [pIds[3]]: false,
+          [pIds[4]]: false,
+        },
+      },
+    ],
+    questHistory: [
+      { round: 1, team: [pIds[0], pIds[1]], result: 'success', failCount: 0 },
+    ],
+    ladyOfTheLakeHistory: [
+      {
+        round: 2,
+        holderId: pIds[4],
+        targetId: pIds[0],
+        result: 'good',
+        declared: true,
+        declaredClaim: 'good',
+      },
+    ],
+    createdAt: 1_700_000_000_000,
+    updatedAt: 1_700_000_060_000,
+  };
+}
+
+function makePracticeSession(roomId: string, ownerId: string): PracticeSession {
+  return {
+    roomId,
+    ownerId,
+    options: { seat: 1, role: 'merlin', knight: 'ed', lineup: null, fill: 'baike' },
+    botIds: ['bot-2', 'bot-3', 'bot-4', 'bot-5'],
+    createdAt: 1_700_000_000_000,
+    lastActivityAt: 1_700_000_060_000,
+    endedAt: 1_700_000_060_000,
+    entries: [
+      {
+        id: 1,
+        at: 1_700_000_010_000,
+        round: 1,
+        attempt: 1,
+        kind: 'team_vote',
+        botSeat: 2,
+        botRole: 'percival',
+        botTeam: 'good',
+        action: '贊成',
+        detail: { vote: true },
+        reason: '隊伍含兩名低嫌疑玩家 alice@example.com https://evil.test/secret',
+        rule: 'percival_approve_clean',
+      },
+    ],
+    flaggedEntryIds: new Set(),
+    lastFlagAt: 0,
+    exploit: null,
+    exploitDecisionsWritten: false,
+  };
+}
+
+function makeSimGame(): SimGame {
+  return {
+    id: 'G2026-001',
+    playerCount: 10,
+    seatRoles: [
+      'merlin', 'percival', 'loyal', 'loyal', 'loyal', 'loyal',
+      'assassin', 'morgana', 'mordred', 'oberon',
+    ],
+    proposals: [
+      {
+        round: 1,
+        attempt: 1,
+        leaderSeat: 1,
+        teamSeats: [1, 2, 3],
+        votes: [true, true, true, true, true, true, false, false, false, false],
+        approved: true,
+      },
+    ],
+    quests: [{ round: 1, teamSeats: [1, 2, 3], failCount: 0, success: true }, { round: 2, teamSeats: [1, 2, 3, 4], failCount: 0, success: true }, { round: 3, teamSeats: [1, 2, 3, 4], failCount: 0, success: true }],
+    questFails: [0, 0, 0],
+    lakes: [],
+    winner: 'good',
+  } as unknown as SimGame;
+}
+
+function makeSimSession(): SimSession {
+  const answers = new Map<number, Array<{ team: number[]; coAnswer: boolean; by?: string }>>();
+  answers.set(0, [
+    { team: [1, 2, 3], coAnswer: false, by: 'line:abc123456789' },
+    { team: [1, 2, 4], coAnswer: true, by: 'line:def987654321' },
+  ]);
+  return {
+    key: 'line:chatHash:userHash',
+    chatKey: 'line:chatHash',
+    userKey: 'line:userHash',
+    exerciseId: 'K7Q2M-1',
+    gameId: 'G2026-001',
+    game: 0,
+    seat: 1,
+    role: 'merlin',
+    decision: 0,
+    cursor: 0,
+    answers,
+    interval: [{ seats: [7, 8], min: 1, max: 2 }],
+    phase: 'answered',
+    startedAt: 1_700_000_000_000,
+    lastActiveAt: 1_700_000_030_000,
+    version: 2,
+  };
+}
+
+// ── Tests ───────────────────────────────────────────────────────────────────
+
+describe('SelfPlaySchedulerController — human yield, memory cap, quotas & backoff', () => {
+  it('automatically pauses and yields when active human rooms > 0 (before batch and mid-batch)', async () => {
+    let activeHumans = 1;
+    let gamesStarted = 0;
+
+    const scheduler = new SelfPlaySchedulerController({
+      gamesPerBatch: 3,
+      interGameDelayMs: 0,
+      yieldRetryMs: 5_000,
+      isStorageReady: () => true,
+      getActiveHumanRooms: () => activeHumans,
+      getRssBytes: () => 120 * 1024 * 1024,
+      yieldLoop: async () => {},
+      runSingleGame: async () => {
+        gamesStarted += 1;
+        // Simulate a human entering right after game #1 finishes
+        activeHumans = 1;
+        return {
+          roomId: `AI-TEST-${gamesStarted}`,
+          winner: 'good',
+          rounds: 3,
+          playerCount: 5,
+          eventCount: 25,
+          persisted: true,
+        };
+      },
+    });
+
+    // 1. Pre-batch yield when human room is already active
+    const first = await scheduler.runOneBatch();
+    expect(first.gamesRun).toBe(0);
+    expect(first.pausedReason).toBe('human_rooms_active');
+    expect(first.nextDelayMs).toBe(5_000);
+    expect(scheduler.getStatus().yieldCount).toBe(1);
+
+    // 2. Human leaves -> batch starts, runs 1 game, then human enters -> yields mid-batch!
+    activeHumans = 0;
+    const second = await scheduler.runOneBatch();
+    expect(second.gamesRun).toBe(1);
+    expect(second.gamesPersisted).toBe(1);
+    expect(second.pausedReason).toBe('human_rooms_active');
+    expect(scheduler.getStatus().yieldCount).toBe(2);
+  });
+
+  it('pauses when RSS exceeds memory ceiling (Render 512MB RAM guard)', async () => {
+    let rssMb = 410;
+    const scheduler = new SelfPlaySchedulerController({
+      gamesPerBatch: 2,
+      maxRssMb: 380,
+      memoryCooldownMs: 30_000,
+      isStorageReady: () => true,
+      getActiveHumanRooms: () => 0,
+      getRssBytes: () => rssMb * 1024 * 1024,
+      yieldLoop: async () => {},
+      runSingleGame: async () => ({
+        roomId: 'AI-MEM-1',
+        winner: 'evil',
+        rounds: 4,
+        playerCount: 5,
+        eventCount: 30,
+        persisted: true,
+      }),
+    });
+
+    const paused = await scheduler.runOneBatch();
+    expect(paused.gamesRun).toBe(0);
+    expect(paused.pausedReason).toBe('memory_limit');
+    expect(paused.nextDelayMs).toBe(30_000);
+    expect(scheduler.getStatus().memoryPauses).toBe(1);
+
+    // Drops below cap -> resumes cleanly
+    rssMb = 250;
+    const resumed = await scheduler.runOneBatch();
+    expect(resumed.gamesRun).toBe(2);
+    expect(resumed.pausedReason).toBeNull();
+  });
+
+  it('enforces hourly and daily write quotas and resumes after window rollover', async () => {
+    let nowMs = 1_700_000_000_000;
+    const scheduler = new SelfPlaySchedulerController({
+      gamesPerBatch: 2,
+      maxGamesPerHour: 2,
+      maxGamesPerDay: 3,
+      quotaRetryMs: 60_000,
+      now: () => nowMs,
+      isStorageReady: () => true,
+      getActiveHumanRooms: () => 0,
+      getRssBytes: () => 150 * 1024 * 1024,
+      yieldLoop: async () => {},
+      runSingleGame: async () => ({
+        roomId: `AI-Q-${nowMs}`,
+        winner: 'good',
+        rounds: 3,
+        playerCount: 5,
+        eventCount: 20,
+        persisted: true,
+      }),
+    });
+
+    // Batch 1: 2 games persisted -> hits hourly limit (2/hr)
+    const b1 = await scheduler.runOneBatch();
+    expect(b1.gamesPersisted).toBe(2);
+
+    const b2 = await scheduler.runOneBatch();
+    expect(b2.gamesRun).toBe(0);
+    expect(b2.pausedReason).toBe('hourly_quota');
+
+    // Advance 61 minutes -> hourly resets, can run 1 more before hitting daily cap (3/day)
+    nowMs += 61 * 60 * 1000;
+    const b3 = await scheduler.runOneBatch();
+    expect(b3.gamesPersisted).toBe(1);
+    expect(b3.pausedReason).toBe('daily_quota');
+
+    const b4 = await scheduler.runOneBatch();
+    expect(b4.gamesRun).toBe(0);
+    expect(b4.pausedReason).toBe('daily_quota');
+  });
+
+  it('applies exponential backoff on persistence failure without stopping the scheduler', async () => {
+    let shouldFail = true;
+    const scheduler = new SelfPlaySchedulerController({
+      gamesPerBatch: 2,
+      backoffBaseMs: 1_000,
+      backoffMaxMs: 16_000,
+      isStorageReady: () => true,
+      getActiveHumanRooms: () => 0,
+      getRssBytes: () => 150 * 1024 * 1024,
+      yieldLoop: async () => {},
+      runSingleGame: async () => {
+        if (shouldFail) throw new Error('supabase timeout');
+        return {
+          roomId: 'AI-RECOVERED',
+          winner: 'good',
+          rounds: 3,
+          playerCount: 5,
+          eventCount: 20,
+          persisted: true,
+        };
+      },
+    });
+
+    const f1 = await scheduler.runOneBatch();
+    expect(f1.pausedReason).toBe('write_backoff');
+    expect(f1.nextDelayMs).toBe(1_000);
+
+    const f2 = await scheduler.runOneBatch();
+    expect(f2.pausedReason).toBe('write_backoff');
+    expect(f2.nextDelayMs).toBe(2_000);
+    expect(scheduler.getStatus().consecutiveWriteFailures).toBe(2);
+
+    // Recovery resets failure streak
+    shouldFail = false;
+    const ok = await scheduler.runOneBatch();
+    expect(ok.gamesPersisted).toBe(2);
+    expect(ok.pausedReason).toBeNull();
+    expect(scheduler.getStatus().consecutiveWriteFailures).toBe(0);
+  });
+});
+
+describe('SelfPlayEngine — full V2 DB persistence per game', () => {
+  beforeEach(() => {
+    setAiLearningCorpusForTest(new AiLearningCorpusService({ supabaseReady: () => false, githubFile: null }));
+  });
+
+  afterEach(() => {
+    setAiLearningCorpusForTest(null);
+  });
+
+  it('persists complete GameRecordV2 with source=self_play and knight metadata for every finished game', async () => {
+    const savedEvents: DbGameEvent[] = [];
+    const savedV2: Array<Record<string, unknown>> = [];
+
+    const engine = new SelfPlayEngine();
+    const agents = Array.from({ length: 5 }, (_, i) => new HeuristicAgent(`K-baike-${i + 1}`, 'normal'));
+    const res = await engine.runGame(agents, true, undefined, {
+      mode: 'knights',
+      knightIds: ['baike', 'ed', 'baike', 'ed', 'baike'],
+      knightVersion: 'knights-v10',
+      persistEvents: async (events) => {
+        savedEvents.push(...events);
+        return true;
+      },
+      persistV2: async (record) => {
+        savedV2.push(record as unknown as Record<string, unknown>);
+        return true;
+      },
+    });
+
+    expect(res.persisted).toBe(true);
+    expect(res.v2Record).toBeDefined();
+    expect(res.v2Record?.source).toBe('self_play');
+    expect(res.v2Record?.hasAI).toBe(true);
+    expect(res.v2Record?.selfPlayMeta?.mode).toBe('knights');
+    expect(res.v2Record?.selfPlayMeta?.knightVersion).toBe('knights-v10');
+    expect(res.v2Record?.selfPlayMeta?.knightIds).toHaveLength(5);
+    expect(res.v2Record?.missions.length).toBeGreaterThanOrEqual(3);
+
+    // Both Supabase event stream (including self_play_record_v2) and V2 repo received the game
+    expect(savedEvents.some((e) => e.event_type === 'self_play_record_v2')).toBe(true);
+    expect(savedV2).toHaveLength(1);
+  });
+});
+
+describe('AiLearningCorpusService — unified schema, privacy & failure isolation', () => {
+  it('converts practice_table, ai_room, sim_group (answer + reveal), and self_play into unified anonymized corpus', async () => {
+    const writtenEvents: DbGameEvent[] = [];
+    const svc = new AiLearningCorpusService({
+      supabaseReady: () => true,
+      supabaseWriter: async (evs) => {
+        writtenEvents.push(...evs);
+        return true;
+      },
+    });
+
+    // 1. Practice table
+    const practiceRoom = makeTestRoom({ id: 'PRACTICE-ABC123', withHuman: true });
+    const practiceSession = makePracticeSession(practiceRoom.id, 'firebase-uid-secret-alice');
+    const botKnights = new Map<string, string>([
+      ['bot-2', 'ed'],
+      ['bot-3', 'baike'],
+      ['bot-4', 'ed'],
+      ['bot-5', 'baike'],
+    ]);
+    const recPractice = buildCorpusFromPracticeGame(practiceRoom, practiceSession, botKnights);
+    const r1 = await svc.record(recPractice);
+    expect(r1.ok).toBe(true);
+    expect(recPractice.source).toBe('practice_table');
+    expect(recPractice.decisions.length).toBeGreaterThanOrEqual(2);
+    // Privacy check: no raw name, uid, email, or URL in serialized corpus
+    const practiceJson = JSON.stringify(recPractice);
+    expect(practiceJson).not.toContain('Alice RealName');
+    expect(practiceJson).not.toContain('firebase-uid-secret-alice');
+    expect(practiceJson).not.toContain('alice@example.com');
+    expect(practiceJson).not.toContain('https://evil.test');
+
+    // 2. AI room (regular room with bots)
+    const aiRoom = makeTestRoom({ id: 'ROOM-PRIVATE-999', withHuman: true });
+    const recAiRoom = buildCorpusFromAiRoomGame(aiRoom, botKnights);
+    const r2 = await svc.record(recAiRoom);
+    expect(r2.ok).toBe(true);
+    expect(recAiRoom.source).toBe('ai_room');
+    expect(recAiRoom.refId).toMatch(/^room:/); // room ID hashed
+    expect(JSON.stringify(recAiRoom)).not.toContain('ROOM-PRIVATE-999');
+
+    // 3. Group simulation (answer + reveal)
+    const simGame = makeSimGame();
+    const simSession = makeSimSession();
+    const recSimAns = buildCorpusFromSimAnswer({
+      game: simGame,
+      session: simSession,
+      req: { platform: 'line', userId: 'U_RAW_LINE_USER_999' },
+      kind: 'propose',
+      round: 1,
+      teamSeats: [1, 2, 3],
+      matchedReal: true,
+      now: 1_700_000_010_000,
+    });
+    const recSimRev = buildCorpusFromSimReveal({
+      game: simGame,
+      session: simSession,
+      req: { platform: 'discord' },
+      now: 1_700_000_020_000,
+    });
+    expect((await svc.record(recSimAns)).ok).toBe(true);
+    expect((await svc.record(recSimRev)).ok).toBe(true);
+    expect(JSON.stringify(recSimAns)).not.toContain('U_RAW_LINE_USER_999');
+    expect(recSimRev.simMeta?.eventKind).toBe('reveal');
+    expect(recSimRev.simMeta?.coAnswerCount).toBe(1);
+    expect(recSimRev.decisions.some((d) => d.phase === 'interval')).toBe(true);
+
+    // 4. Self-play record
+    const engine = new SelfPlayEngine();
+    const agents = Array.from({ length: 5 }, (_, i) => new HeuristicAgent(`H-${i + 1}`, 'normal'));
+    const spRes = await engine.runGame(agents, false);
+    const recSelfPlay = buildCorpusFromSelfPlay({
+      record: spRes.v2Record!,
+      mode: 'knights',
+      knightIds: ['baike', 'ed', 'baike', 'ed', 'baike'],
+      knightVersion: 'knights-v10',
+    });
+    expect((await svc.record(recSelfPlay)).ok).toBe(true);
+
+    // Verify read-only stats & export snapshot
+    const stats = svc.getStats();
+    expect(stats.backend).toBe('supabase');
+    expect(stats.totalCaptured).toBe(5);
+    expect(stats.bySource.practice_table.records).toBe(1);
+    expect(stats.bySource.ai_room.records).toBe(1);
+    expect(stats.bySource.sim_group.records).toBe(2);
+    expect(stats.bySource.self_play.records).toBe(1);
+    expect(writtenEvents).toHaveLength(5);
+
+    const simOnly = svc.exportSnapshot({ source: 'sim_group' });
+    expect(simOnly).toHaveLength(2);
+  });
+
+  it('never throws on backend write failure and falls back cleanly to GitHubJsonFile when Supabase is off', async () => {
+    // Part A: Supabase throws -> never throws to caller, enters backoff
+    const failingSvc = new AiLearningCorpusService({
+      supabaseReady: () => true,
+      supabaseWriter: async () => {
+        throw new Error('network down');
+      },
+      backoffBaseMs: 10_000,
+    });
+    const room = makeTestRoom({ id: 'PRACTICE-FAIL-1', withHuman: true });
+    const rec = buildCorpusFromAiRoomGame(room);
+    const failRes = await failingSvc.record(rec);
+    expect(failRes.ok).toBe(false);
+    expect(failingSvc.getStats().health.writeErrors).toBe(1);
+    expect(failingSvc.getStats().health.backoffUntilMs).not.toBeNull();
+
+    // Second write immediately hits backoff without calling throwing writer again
+    const backoffRes = await failingSvc.record({ ...rec, recordId: 'ai_room:second' });
+    expect(backoffRes.ok).toBe(false);
+    expect(backoffRes.skippedReason).toBe('backoff');
+
+    // Part B: GitHubJsonFile fallback works when Supabase is not ready
+    let storedText = '';
+    const writeSpy = vi.fn(async (text: string) => {
+      storedText = text;
+      return { ok: true as const, sha: 'sha-1' };
+    });
+    const ghSvc = new AiLearningCorpusService({
+      supabaseReady: () => false,
+      githubFlushDelayMs: 0,
+      githubFile: {
+        read: async () => null,
+        write: writeSpy,
+      },
+    });
+    const ghRes = await ghSvc.record(rec);
+    expect(ghRes.ok).toBe(true);
+    expect(ghRes.backend).toBe('github');
+    expect(writeSpy).toHaveBeenCalledTimes(1);
+    const parsed = JSON.parse(storedText) as { records: LearningCorpusRecord[] };
+    expect(parsed.records).toHaveLength(1);
+    expect(parsed.records[0].recordId).toBe(rec.recordId);
+  });
+
+  it('sanitizes sensitive text patterns cleanly', () => {
+    expect(sanitizeCorpusText('聯絡 test@foo.bar 或 https://x.y/z 電話 0912-345-678')).toBe(
+      '聯絡 [redacted] 或 [redacted] 電話 [redacted]',
+    );
+  });
+});
