@@ -1,5 +1,6 @@
 /**
- * 一位 AI騎士 上桌時的機器人：百科AI 的引擎（HeuristicAgent，含這位騎士的開關）＋ 那位玩家的殘差層（#222，`residual.ts`）。
+ * 一位 AI騎士 上桌時的機器人：百科AI 的引擎（HeuristicAgent，含這位騎士的開關）＋ 那位玩家的殘差層（#222，`residual.ts`）
+ * 或 v3 模仿層（`imitation.ts`；profile 有 `imitation` 時用它，`KNIGHT_MODEL=v2` 退回殘差層）。
  *
  * 擂台（`table.ts` 的座位）、練習台、一般房間（`socket/GameServer.ts`）和補位機器人（`scripts/signagePlayer.ts`）都用這一個類別，
  * 所以同一位騎士在哪裡打都是同一套決定（站長 2026-11-27：正式對局以前只套開關、沒有套殘差層）。
@@ -22,16 +23,38 @@ import { deriveValidLakeTargets } from '../ai/LakePolicy';
 import { anyGate, certaintyFor, gateOptionsFrom, goodVoteGate, teamGateBreach } from '../ai/LogicGates';
 import { provenReds } from '../ai/ProvenRed';
 import { chatMoodActive, type ChatMoodConfig } from '@avalon/shared';
-import { RESIDUAL_VERSION, ResidualPolicy, sigmoid, softmax, topK, type ResidualWeights } from './residual';
+import { RESIDUAL_VERSION, ResidualPolicy, sigmoid, softmax, topK, type RankedTeam, type ResidualWeights } from './residual';
+import { ImitationPolicy, type ImitationWeights } from './imitation';
+import { ImitationPolicy4, type Imitation4Bundle, type Imitation4Layer } from './imitation4';
 import { ChatMoodState, type ChatMoodView } from './chatMood';
 import type { ResidualAction } from './profile';
+
+/**
+ * 引擎決定之後重新打分的一層：v2 殘差層（`ResidualPolicy`）或 v3 模仿層（`ImitationPolicy`，`imitation.ts`），介面一樣
+ * （含「發言狀態影響行為」用的原始分數）。
+ */
+export interface KnightPolicy {
+  rankTeams(obs: PlayerObservation, engineTeam: readonly string[], top?: number): RankedTeam[];
+  team(obs: PlayerObservation, engineTeam: readonly string[]): string[];
+  vote(obs: PlayerObservation, engineVote: boolean): boolean;
+  questCard(obs: PlayerObservation, engineCard: 'success' | 'fail'): 'success' | 'fail';
+  lakeTarget(obs: PlayerObservation, valid: readonly string[], engineTarget: string): string;
+  lakeClaim(obs: PlayerObservation, targetId: string, truth: 'good' | 'evil' | undefined, engineClaim: 'good' | 'evil' | null): 'good' | 'evil' | null;
+  assassinate(obs: PlayerObservation, engineTarget: string): string;
+  voteLogit(obs: PlayerObservation, engineVote: boolean): number | null;
+  questFailLogit(obs: PlayerObservation, engineCard: 'success' | 'fail'): number | null;
+  lakeTargetScores(obs: PlayerObservation, valid: readonly string[], engineTarget: string): { ids: string[]; z: number[] } | null;
+  lakeClaimLogit(obs: PlayerObservation, targetId: string, truth: 'good' | 'evil' | undefined, engineClaim: 'good' | 'evil' | null): number | null;
+  assassinateScores(obs: PlayerObservation, engineTarget: string): { ids: string[]; z: number[] } | null;
+  teamScores(obs: PlayerObservation, engineTeam: readonly string[], top: number): { team: string[]; z: number }[];
+}
 
 /** 殘差層出錯、退回引擎決定的次數（只記次數）。 */
 export const residualFallbackCounter = { errors: 0 };
 
 /** 一個引擎決定經過殘差層之後的決定（擂台與正式對局共用）。 */
 export function applyResidualAction(
-  r: ResidualPolicy,
+  r: KnightPolicy,
   obs: PlayerObservation,
   a: AgentAction,
   off?: ReadonlySet<ResidualAction>,
@@ -73,7 +96,7 @@ export function blueTeamBreach(tuning: Readonly<AgentTuning>, obs: PlayerObserva
 }
 
 /** 殘差層的隊：前幾名裡第一個不破藍方硬規則的（引擎的隊本身一定可以）；都不行 → 引擎的隊。 */
-export function residualBlueTeam(r: ResidualPolicy, tuning: Readonly<AgentTuning>, obs: PlayerObservation, engineTeam: readonly string[]): string[] {
+export function residualBlueTeam(r: KnightPolicy, tuning: Readonly<AgentTuning>, obs: PlayerObservation, engineTeam: readonly string[]): string[] {
   const key = (t: readonly string[]): string => [...t].sort().join(',');
   const engineKey = key(engineTeam);
   for (const { team } of r.rankTeams(obs, engineTeam, 5)) {
@@ -82,14 +105,20 @@ export function residualBlueTeam(r: ResidualPolicy, tuning: Readonly<AgentTuning
   return [...engineTeam];
 }
 
-/** 殘差層的票：藍方把引擎的反對改成贊成，而這一隊過不了引擎的投票閘門（R3 起、非強制）或有梅林看得到的紅（R3 起）→ 照引擎。 */
-export function residualBlueVote(r: ResidualPolicy, tuning: Readonly<AgentTuning>, obs: PlayerObservation, engineVote: boolean): boolean {
+/**
+ * 藍方座位、引擎投反對時，模型想改成贊成會不會被擋下：這一隊過不了引擎的投票閘門（R3 起、非強制）或有梅林看得到的紅（R3 起）。
+ * （`scripts/knights/fidelityExtract.ts` 也用它記下「硬規則擋下真人的贊成」的決策點。）
+ */
+export function blueVoteBlocked(tuning: Readonly<AgentTuning>, obs: PlayerObservation, engineVote: boolean): boolean {
+  if (engineVote || (obs.seatTeam ?? obs.myTeam) !== 'good') return false;
+  return blueApproveBlocked(tuning, obs);
+}
+
+/** 殘差層的票：藍方把引擎的反對改成贊成，而 `blueVoteBlocked` → 照引擎。 */
+export function residualBlueVote(r: KnightPolicy, tuning: Readonly<AgentTuning>, obs: PlayerObservation, engineVote: boolean): boolean {
   const v = r.vote(obs, engineVote);
-  if (!v || engineVote || (obs.seatTeam ?? obs.myTeam) !== 'good') return v;
-  if (goodVoteGate(obs, gateOptionsFrom(tuning)) !== null) return engineVote;
-  const team = obs.proposedTeam ?? [];
-  if ((obs.currentRound ?? 1) >= 3 && obs.failCount < 4 && obs.myRole === 'merlin' && team.some((id) => obs.knownEvils.includes(id))) return engineVote;
-  return v;
+  if (!v || engineVote) return v;
+  return blueVoteBlocked(tuning, obs, engineVote) ? engineVote : v;
 }
 
 /**
@@ -161,7 +190,9 @@ function blueApproveBlocked(tuning: Readonly<AgentTuning>, obs: PlayerObservatio
 }
 
 export class KnightAgent extends HeuristicAgent {
-  readonly residualPolicy: ResidualPolicy;
+  readonly residualPolicy: KnightPolicy;
+  /** 用的是哪一版（2 = 殘差層、3 = 模仿層、4 = v4 模仿層）。 */
+  readonly policyVersion: 2 | 3 | 4;
   readonly residualOff: ReadonlySet<ResidualAction>;
   /** 附加功能「發言狀態影響行為」這一局的心情（沒開 → null）。 */
   readonly chatMood: ChatMoodState | null;
@@ -171,13 +202,14 @@ export class KnightAgent extends HeuristicAgent {
   constructor(
     agentId: string,
     tuning: Partial<AgentTuning> | undefined,
-    residual: ResidualWeights | undefined | null,
+    residual: KnightLayer | undefined | null,
     residualOff?: readonly ResidualAction[],
     chatMood?: ChatMoodConfig | null,
     moodRand: () => number = () => Math.random(),
   ) {
     super(agentId, undefined, undefined, tuning);
-    this.residualPolicy = new ResidualPolicy(residual ?? { version: RESIDUAL_VERSION }, this.tuning);
+    this.policyVersion = residual?.version === 4 ? 4 : residual?.version === 3 ? 3 : 2;
+    this.residualPolicy = knightPolicyOf(residual ?? { version: RESIDUAL_VERSION }, this.tuning);
     this.residualOff = new Set(residualOff ?? []);
     this.chatMood = chatMoodActive(chatMood) ? new ChatMoodState(chatMood) : null;
     this.moodRand = moodRand;
@@ -389,11 +421,46 @@ export function liveResidualEnabled(env: NodeJS.ProcessEnv = process.env): boole
   return (env.KNIGHT_RESIDUAL_LIVE ?? '').trim().toLowerCase() !== 'off';
 }
 
-/** 有殘差層或開了「發言狀態影響行為」→ KnightAgent；都沒有 → 一般的 HeuristicAgent（同樣的開關）。 */
+/** 要不要用 v3 模仿層：環境變數 `KNIGHT_MODEL=v2` 關掉（有 v3 權重的騎士也退回 v2 殘差層）。 */
+export function imitationEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return (env.KNIGHT_MODEL ?? '').trim().toLowerCase() !== 'v2';
+}
+
+/** 要不要用 v4：`KNIGHT_MODEL=v3`（或 v2）關掉，退回 v3（或 v2）。 */
+export function imitation4Enabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  const m = (env.KNIGHT_MODEL ?? '').trim().toLowerCase();
+  return m !== 'v2' && m !== 'v3';
+}
+
+/** 一位騎士上桌時的那一層（v2 殘差層、v3 模仿層、v4 = 每人那一層 ＋ v3 的權重）。 */
+export type KnightLayer = ResidualWeights | ImitationWeights | Imitation4Bundle;
+
+/**
+ * 一位騎士上桌時用哪一層：profile 有 v4 `imitation4`（＋ v3 `imitation`）→ v4；`KNIGHT_MODEL=v3` → v3；`KNIGHT_MODEL=v2` → v2 `residual`；
+ * 都沒有 → 只有開關。
+ */
+export function knightLayerOf(
+  profile: { residual?: ResidualWeights; imitation?: ImitationWeights; imitation4?: Imitation4Layer } | null | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+): KnightLayer | undefined {
+  if (!profile) return undefined;
+  if (profile.imitation4 && profile.imitation && imitation4Enabled(env)) return { version: 4, layer: profile.imitation4, v3: profile.imitation };
+  if (profile.imitation && imitationEnabled(env)) return profile.imitation;
+  return profile.residual;
+}
+
+/** 那一層 → 重新打分的物件（擂台、正式對局、模擬瓦的騎士作答共用）。 */
+export function knightPolicyOf(layer: KnightLayer, tuning: Readonly<Partial<AgentTuning>>): KnightPolicy {
+  if (layer.version === 4) return new ImitationPolicy4(layer as Imitation4Bundle, tuning);
+  if (layer.version === 3) return new ImitationPolicy(layer as ImitationWeights, tuning);
+  return new ResidualPolicy(layer as ResidualWeights, tuning);
+}
+
+/** 有殘差層／模仿層或開了「發言狀態影響行為」→ KnightAgent；都沒有 → 一般的 HeuristicAgent（同樣的開關）。 */
 export function buildKnightAgent(
   agentId: string,
   tuning: Partial<AgentTuning> | undefined,
-  residual: ResidualWeights | undefined | null,
+  residual: KnightLayer | undefined | null,
   residualOff?: readonly ResidualAction[],
   chatMood?: ChatMoodConfig | null,
 ): HeuristicAgent {

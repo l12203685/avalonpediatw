@@ -51,7 +51,6 @@ export interface OfficialKnightOption {
   id: string;
   name: string;
   playerId: string;
-  tag?: string;
   style: string;
 }
 
@@ -110,7 +109,6 @@ function officialKnightOptions(knights: readonly Knight[]): OfficialKnightOption
       id: k.id,
       name: k.baseName,
       playerId: pid,
-      ...(k.tag ? { tag: k.tag } : {}),
       style: k.style,
     });
   }
@@ -121,7 +119,6 @@ function officialKnightOptions(knights: readonly Knight[]): OfficialKnightOption
 function summarizeLayer1Profile(knight: Knight | null): {
   id: string;
   name: string;
-  tag?: string;
   style: string;
   fit: 'fitted' | 'none';
   hasResidual: boolean;
@@ -134,7 +131,6 @@ function summarizeLayer1Profile(knight: Knight | null): {
   return {
     id: knight.id,
     name: knight.baseName,
-    ...(knight.tag ? { tag: knight.tag } : {}),
     style: knight.style,
     fit: (p as { fit?: string }).fit === 'none' ? 'none' : 'fitted',
     hasResidual: Boolean(p.residual),
@@ -188,7 +184,6 @@ export function createKnightsRouter(deps: KnightsRouterDeps = {}): IRouter {
       id: k.id,
       name: k.name,
       playerId: k.playerId,
-      ...(k.tag ? { tag: k.tag } : {}),
       style: k.style,
     }));
     res.json({

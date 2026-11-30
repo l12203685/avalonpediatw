@@ -7,15 +7,14 @@ import { knobFor } from '../knobs';
 import { BOT_ID_RE, HOUSE_AUTHOR, resolveProfileTuning, validateProfile } from '../profile';
 import { HOUSE_DIR, HOUSE_TITLE, loadRoster } from '../registry';
 import {
-  STYLE_VOCAB,
-  STYLE_WORDS,
+  STYLE_DIRECTIONS,
   buildFamilies,
   buildKnightProfile,
   buildProbes,
   chooseShrunk,
   choicesToLayers,
   describeStyle,
-  glossOf,
+  directionText,
   expectedMatch,
   familyAgreement,
   familyOf,
@@ -24,7 +23,7 @@ import {
   knightNameFits,
   scoreFamily,
   styleCenter,
-  styleTag,
+  styleDirections,
   type CandidateScore,
   type DecisionType,
   type ScoredSpot,
@@ -137,8 +136,8 @@ describe('expected agreement and shrinkage', () => {
   });
 });
 
-describe('style tag vocabulary', () => {
-  it('uses only words from the fixed vocabulary (one word or two joined)', () => {
+describe('style directions (plain words, no nicknames)', () => {
+  it('returns one or two measured directions', () => {
     const samples = [
       {},
       { sides: { evil: { redNormalVote: 0, redStackRate65: 1 } } },
@@ -150,26 +149,30 @@ describe('style tag vocabulary', () => {
       { sides: { evil: { redNormalVote: 0 } }, roles: { loyal: { goodBayesGood: 0.9, goodBayesBad: 0.6 }, percival: { goodBayesGood: 0.9, goodBayesBad: 0.6 } } },
     ];
     for (const layers of samples) {
-      const tag = styleTag(layers);
-      const words = tag.length === 2 ? [tag] : [tag.slice(0, 2), tag.slice(2)];
-      expect([2, 4]).toContain(tag.length);
-      for (const w of words) expect(STYLE_VOCAB).toContain(w);
+      const dirs = styleDirections(layers);
+      expect([1, 2]).toContain(dirs.length);
+      for (const d of dirs) expect(Object.keys(STYLE_DIRECTIONS)).toContain(d);
     }
   });
 
-  it('maps knob directions to the expected words', () => {
-    expect(styleTag({})).toBe(STYLE_WORDS.steady);
-    expect(styleTag({ sides: { evil: { redNormalVote: 0 } } })).toBe(STYLE_WORDS.redBold);
-    expect(styleTag({ sides: { evil: { redCleanWhite: 1 } } })).toBe(STYLE_WORDS.redSly);
-    expect(styleTag({ roles: { loyal: { goodBayesBad: 0.6 }, percival: { goodBayesBad: 0.6 } } })).toBe(STYLE_WORDS.blueStrict);
-    expect(styleTag({ roles: { loyal: { goodBayesGood: 0.5 }, percival: { goodBayesGood: 0.5 } } })).toBe(STYLE_WORDS.blueLoose);
-    expect(styleTag({ roles: { merlin: { merlinNormalVote: 0 } } })).toBe(STYLE_WORDS.merlinOpen);
-    expect(styleTag({ roles: { merlin: { merlinCover77: 1 } } })).toBe(STYLE_WORDS.merlinHidden);
-    // 紅方很衝、藍方也很嚴 → 兩個詞。
-    expect(styleTag({ sides: { evil: { redNormalVote: 0, redStackRate65: 1 } }, roles: { loyal: { goodBayesBad: 0.6 }, percival: { goodBayesBad: 0.6 } } }))
-      .toBe(`${STYLE_WORDS.redBold}${STYLE_WORDS.blueStrict}`);
-    // 偏離太小 → 穩健。
-    expect(styleTag({ sides: { evil: { redNormalVote: 0.9 } } })).toBe(STYLE_WORDS.steady);
+  it('maps knob directions to the expected plain sentences', () => {
+    expect(styleDirections({})).toEqual(['steady']);
+    expect(styleDirections({ sides: { evil: { redNormalVote: 0 } } })).toEqual(['redBold']);
+    expect(styleDirections({ sides: { evil: { redCleanWhite: 1 } } })).toEqual(['redSly']);
+    expect(styleDirections({ roles: { loyal: { goodBayesBad: 0.6 }, percival: { goodBayesBad: 0.6 } } })).toEqual(['blueStrict']);
+    expect(styleDirections({ roles: { loyal: { goodBayesGood: 0.5 }, percival: { goodBayesGood: 0.5 } } })).toEqual(['blueLoose']);
+    expect(styleDirections({ roles: { merlin: { merlinNormalVote: 0 } } })).toEqual(['merlinOpen']);
+    expect(styleDirections({ roles: { merlin: { merlinCover77: 1 } } })).toEqual(['merlinHidden']);
+    // 紅方很衝、藍方也很嚴 → 兩個方向。
+    expect(styleDirections({ sides: { evil: { redNormalVote: 0, redStackRate65: 1 } }, roles: { loyal: { goodBayesBad: 0.6 }, percival: { goodBayesBad: 0.6 } } }))
+      .toEqual(['redBold', 'blueStrict']);
+    // 偏離太小 → 接近。
+    expect(styleDirections({ sides: { evil: { redNormalVote: 0.9 } } })).toEqual(['steady']);
+  });
+
+  it('writes plain sentences, never a two- or four-character nickname', () => {
+    for (const d of Object.keys(STYLE_DIRECTIONS) as (keyof typeof STYLE_DIRECTIONS)[]) expect(directionText([d], '其他 AI騎士')).toContain('其他 AI騎士');
+    expect(directionText(['redBold', 'blueStrict'], '百科AI')).toBe('紅方比百科AI更衝、更不藏，藍方投票比百科AI嚴');
   });
 });
 
@@ -214,27 +217,28 @@ describe('knight names, folders and profiles', () => {
     expect(p.author).toBe(HOUSE_AUTHOR);
     expect(p.official).toBe(true);
     expect(validateProfile({ ...p, official: undefined }, 'knight-x-01', { house: true }).errors.join(' ')).toMatch(/official/);
-    expect(p.tag).toBe(styleTag(layers));
+    expect('tag' in p).toBe(false);
+    expect(p.style).not.toMatch(/風格「/);
     expect(p.style).toContain('紅方');
     expect(p.style).toContain('梅林');
     expect([...p.style].length).toBeLessThanOrEqual(300);
     const house = validateProfile(p, knightFolderId('測試玩家', 1), { house: true });
     expect(house.errors).toEqual([]);
-    expect(house.profile?.tag).toBe(p.tag);
+    expect(house.profile && 'tag' in house.profile).toBe(false);
+    // 舊檔案還寫著 tag：照樣收、但丟掉，並提醒拿掉。
+    const legacy = validateProfile({ ...p, tag: '舊稱號' }, knightFolderId('測試玩家', 1), { house: true });
+    expect(legacy.ok).toBe(true);
+    expect(legacy.profile && 'tag' in legacy.profile).toBe(false);
+    expect(legacy.warnings.join(' ')).toMatch(/tag/);
     const community = validateProfile(p, 'someone');
     expect(community.ok).toBe(false);
     expect(community.errors.join(' ')).toMatch(/AI騎士_/);
     expect(community.errors.join(' ')).toMatch(/official/);
   });
 
-  it('glosses every vocabulary word and joined tags', () => {
-    for (const w of STYLE_VOCAB) expect(glossOf(w, '其他 AI騎士')).toContain('其他 AI騎士');
-    expect(glossOf(`${STYLE_WORDS.redBold}${STYLE_WORDS.blueStrict}`, '百科AI')).toBe('紅方比百科AI更衝、更不藏，藍方投票比百科AI嚴');
-  });
-
   it('describes a default-like profile plainly', () => {
-    expect(describeStyle({}, STYLE_WORDS.steady)).toContain('和百科AI 幾乎一樣');
-    expect(styleTag({ roles: { loyal: { goodBayesGood: 0.5 }, percival: { goodBayesGood: 0.5 } } }, styleCenter([{ roles: { loyal: { goodBayesGood: 0.5 }, percival: { goodBayesGood: 0.5 } } }, {}, { roles: { loyal: { goodBayesGood: 0.4 }, percival: { goodBayesGood: 0.4 } } }]))).toBe(STYLE_WORDS.steady);
+    expect(describeStyle({}, ['steady'])).toContain('和百科AI 幾乎一樣');
+    expect(styleDirections({ roles: { loyal: { goodBayesGood: 0.5 }, percival: { goodBayesGood: 0.5 } } }, styleCenter([{ roles: { loyal: { goodBayesGood: 0.5 }, percival: { goodBayesGood: 0.5 } } }, {}, { roles: { loyal: { goodBayesGood: 0.4 }, percival: { goodBayesGood: 0.4 } } }]))).toEqual(['steady']);
   });
 });
 

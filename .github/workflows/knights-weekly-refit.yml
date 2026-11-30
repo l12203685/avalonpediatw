@@ -1,7 +1,7 @@
 name: AI knights weekly refit
 
 # 統一 AI騎士 第 3 層（每週自動重新擬合）：
-# 用 repo 裡公開的 games_cache.json 重新擬合第 1 層（profile.json，保留每位玩家的 adjust.json），
+# 用 repo 裡公開的 games_cache.json 重新擬合第 1 層（profile.json，保留每位玩家的 adjust.json）、v2 殘差層與 v3 模仿層，
 # 更新精準度報告與 knights.generated.json，推到分支並自動開 PR（站長 2026-11-27 裁決）。
 # 注意：此 PR 會改到 packages/server/src/arena/knights.generated.json，合併前須先跑 node scripts/deployGate.mjs。
 
@@ -21,7 +21,7 @@ concurrency:
 jobs:
   refit:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
         with:
@@ -44,14 +44,30 @@ jobs:
       - name: Build shared package
         run: pnpm --filter @avalon/shared build
 
+      - name: Setup Python (AI騎士 v4 trees)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install v4 fitting libraries
+        run: pip install --quiet -r packages/server/scripts/knights/ml/requirements.txt
+
       - name: Refit Layer 1 profiles and residual weights (preserving adjust.json)
         run: |
           OUT_DIR="${RUNNER_TEMP}/knights-refit"
           mkdir -p "${OUT_DIR}"
           cd packages/server
           npx tsx scripts/styleKnights.ts --out "${OUT_DIR}" --workers "$(nproc)" --write-knights --summary ../../docs/ai/gap/style_knights.json
-          npx tsx scripts/knightFidelityFit.ts --out "${OUT_DIR}" --workers "$(nproc)" --write-knights
-          npx tsx scripts/knightFidelity.ts --out "${OUT_DIR}" --workers "$(nproc)" --summary ../../docs/ai/gap/knight_fidelity.json
+          # v2 殘差層（退路）：先抽 v2 的特徵、再擬合寫進 profile 的 residual。
+          npx tsx scripts/knightFidelity.ts --out "${OUT_DIR}" --workers "$(nproc)"
+          NODE_OPTIONS=--max-old-space-size=12000 npx tsx scripts/knightFidelityFit.ts --in "${OUT_DIR}/extract.json" --out "${OUT_DIR}" --write-knights --summary ../../docs/ai/gap/knight_fidelity.json
+          # v3 模仿層（上場用）：重播每個決策點，時間切分評估 v2／v3，全部資料擬合後寫進 profile 的 imitation。
+          npx tsx scripts/knights/fidelityExtract.ts --out "${OUT_DIR}" --workers "$(nproc)"
+          python3 -I scripts/knights/ml/fit_v4.py --in "${OUT_DIR}/extract3.json" --out "${OUT_DIR}" --mode time --threads "$(nproc)"
+          python3 -I scripts/knights/ml/fit_v4.py --in "${OUT_DIR}/extract3.json" --out "${OUT_DIR}" --mode full --threads "$(nproc)"
+          NODE_OPTIONS=--max-old-space-size=12000 npx tsx scripts/knights/fidelityFit.ts --in "${OUT_DIR}/extract3.json" --out "${OUT_DIR}" --mode time \
+            --v4 "${OUT_DIR}/v4_time.json" --v4-full "${OUT_DIR}/v4_full.json" \
+            --write-knights --fit-state ../../docs/ai/gap/knight_fit_state.json --summary ../../docs/ai/gap/knight_fidelity_v3.json
           cd ../..
           pnpm --filter @avalon/server knights:generate
           pnpm --filter @avalon/server arena:check --all
@@ -60,7 +76,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if git diff --quiet -- community-bots/_knights packages/server/src/arena/knights.generated.json docs/ai/gap/; then
+          if git diff --quiet -- community-bots/_knights packages/server/src/arena/knights.generated.json packages/server/src/arena/knightModel4.json docs/ai/gap/; then
             echo "No changes from weekly refit."
             exit 0
           fi
@@ -69,7 +85,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B "${BRANCH}"
-          git add community-bots/_knights packages/server/src/arena/knights.generated.json docs/ai/gap/style_knights.json docs/ai/gap/knight_fidelity.json
+          git add community-bots/_knights packages/server/src/arena/knights.generated.json packages/server/src/arena/knightModel4.json docs/ai/gap/style_knights.json docs/ai/gap/knight_fidelity.json docs/ai/gap/knight_fidelity_v3.json docs/ai/gap/knight_fit_state.json
           git commit -m "chore(knights): 每週自動重新擬合 AI騎士 (${DATE})"
           git push --force-with-lease origin "${BRANCH}"
           if gh pr list --head "${BRANCH}" --state open --json number --jq 'length' | grep -q '^0$'; then

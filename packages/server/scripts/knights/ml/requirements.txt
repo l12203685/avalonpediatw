@@ -1,0 +1,4 @@
+# AI騎士 v4 擬合（scripts/knights/ml/fit_v4.py）。版本固定：同一份資料、同一台機器 → 同一份 JSON。
+lightgbm==4.7.0
+numpy==2.5.3
+scipy==1.18.1
