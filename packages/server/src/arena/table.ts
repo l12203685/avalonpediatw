@@ -12,6 +12,7 @@ import { seededRandom, withSeededRandom } from '../ai/benchmark/agreement';
 import type { AgentAction, AvalonAgent, PlayerObservation } from '../ai/types';
 import { resolveProfileTuning, type ArenaSide, type BotProfile } from './profile';
 import { buildKnightAgent } from './knightAgent';
+import { setupDraws } from './fullCoverage';
 
 export interface Entrant {
   /** 名冊裡的 id（資料夾名稱；百科AI = `baike`）。 */
@@ -57,6 +58,8 @@ class ArenaSeat implements AvalonAgent {
   team: ArenaSide = 'good';
   assassinated: string | undefined;
   finalObs: PlayerObservation | null = null;
+  /** 開局時的座位順序（`allPlayerIds`）：指定發牌時核對用。 */
+  seatOrder: string[] = [];
 
   constructor(readonly agentId: string, readonly entrant: Entrant, private readonly gameSeed: string) {}
 
@@ -71,6 +74,7 @@ class ArenaSeat implements AvalonAgent {
   onGameStart(obs: PlayerObservation): void {
     this.role = obs.myRole as string;
     this.team = obs.myTeam === 'evil' ? 'evil' : 'good';
+    this.seatOrder = [...obs.allPlayerIds];
     const tuning = resolveProfileTuning(this.entrant.profile, this.role, this.team);
     this.inner = buildKnightAgent(this.agentId, tuning, this.entrant.profile?.residual, this.entrant.profile?.residualOff);
     this.inner.onGameStart(obs);
@@ -99,16 +103,34 @@ class ArenaSeat implements AvalonAgent {
 /**
  * 打一局。`seats[i]` 是第 i 位加入房間的機器人；實際座位（幾家）由引擎用 setup 亂數洗牌。
  * GameEngine 會把每個事件印到 stdout，呼叫端自己決定要不要靜音（`quietly`）。
+ *
+ * `forcedRoles`（全配置大賽，fullCoverage.ts）：第 i 位就坐 i+1 家、拿 `forcedRoles[i]`。開局的兩次洗牌改用
+ * `setupDraws` 算好的亂數，之後的亂數照常由 seed 決定；開局後核對每個座位，對不上就丟錯。
  */
-export async function playTable(engine: SelfPlayEngine, seats: readonly Entrant[], gameSeed: string): Promise<TableResult> {
+export async function playTable(engine: SelfPlayEngine, seats: readonly Entrant[], gameSeed: string, forcedRoles?: readonly string[]): Promise<TableResult> {
   const agents = seats.map((e, i) => new ArenaSeat(`P${i + 1}`, e, gameSeed));
   const originalRandom = Math.random;
-  Math.random = seededRandom(`${gameSeed}|setup`);
+  const rest = seededRandom(`${gameSeed}|setup`);
+  if (forcedRoles) {
+    if (forcedRoles.length !== seats.length) throw new Error('指定的角色數和座位數不一樣');
+    const draws = setupDraws(forcedRoles);
+    let k = 0;
+    Math.random = (): number => (k < draws.length ? draws[k++] : rest());
+  } else {
+    Math.random = rest;
+  }
   let result;
   try {
     result = await engine.runGame(agents, false);
   } finally {
     Math.random = originalRandom;
+  }
+  if (forcedRoles) {
+    agents.forEach((a, i) => {
+      if (a.seatOrder[i] !== a.agentId || a.role !== forcedRoles[i]) {
+        throw new Error(`${gameSeed}：指定發牌沒有生效（第 ${i + 1} 位坐 ${a.seatOrder.indexOf(a.agentId) + 1} 家、拿 ${a.role}，應該是 ${i + 1} 家、${forcedRoles[i]}）`);
+      }
+    });
   }
   const final = agents[0].finalObs;
   const fingerprint = fnv1a(JSON.stringify([final?.voteHistory ?? [], final?.questHistory ?? [], final?.lakeHistory ?? [],
