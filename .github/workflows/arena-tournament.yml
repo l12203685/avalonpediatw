@@ -11,12 +11,13 @@ name: AI arena tournament
 #   全騎士桌：10 位都是風格騎士（不重複隨機抽）→ 每位騎士的勝率減掉「同一角色、同一座位」的平均。
 #
 # 量多少在 arena/schedule.json（改那一個檔就好，不用改這裡）：
-#   lean（預設）：引擎或騎士改了才重跑那位騎士（每位 20,000 局，10 個座位輪流坐）；引擎改了跑一次 151,200 局全百科對照；
+#   lean（預設）：騎士新加入或改過才重跑那位騎士（每位 20,000 局，10 個座位輪流坐）；只有引擎改了、騎士沒改時每位 10,000 局；
+#                 引擎改了另外跑一次 151,200 局全百科對照（最低優先，分好幾批慢慢跑）；
 #                 每天另外抽查 30,000 局「1 騎士 + 9 百科」與 30,000 局全騎士桌。
 #   full：每天跑滿 151,200 × 11 + 151,200 ≈ 181 萬局。
 #
-# 分批：每一批（plan）讀 arena/state.json 看做到哪裡，排出還沒做完的塊（一塊一個 job、最多 20,000 局），最多 16 塊同時跑
-#       （GitHub 免費帳號一次最多 20 個 job，留 4 個給其他 CI）。合併（merge）後如果還有沒排到的、而且這一批有進度，
+# 分批：每一批（plan）讀 arena/state.json 看做到哪裡，排出還沒做完的塊（一塊一個 job、最多 20,000 局），最多 8 塊同時跑
+#       （GitHub 免費帳號一次最多 20 個 job，留 12 個以上給其他 CI；arena/schedule.json 的 maxBlocksPerWave）。合併（merge）後如果還有沒排到的、而且這一批有進度，
 #       就自己再觸發下一批（workflow_dispatch；GITHUB_TOKEN 觸發 workflow_dispatch 是 GitHub 允許的例外），直到做完。
 #       某一塊失敗只會少那一塊，下一批會重跑它。
 #
@@ -114,7 +115,7 @@ jobs:
     timeout-minutes: 330
     strategy:
       fail-fast: false
-      max-parallel: 16
+      max-parallel: 8
       matrix:
         block: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:

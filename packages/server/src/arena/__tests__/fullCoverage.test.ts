@@ -149,6 +149,32 @@ describe('分批與版本快取', () => {
     expect(planWave(st, small, changed).blocks[0].id).toBe('sw:k00#0');
   });
 
+  it('只有引擎改了：沒改的騎士跑半份（1 萬局）、新的／改過的跑全份；全百科對照排在最後', () => {
+    const sched: ArenaSchedule = { ...DEFAULT_SCHEDULE, maxBlocksPerWave: 99 };
+    expect(DEFAULT_SCHEDULE.maxBlocksPerWave).toBe(8);
+    const st = emptyState('e1', '2026-12-01', sweepConfigCount(sched));
+    st.knights.k00 = { profileHash: 'h-k00', doneBlocks: [], complete: true, stats: {} as never };
+    st.knights.k01 = { profileHash: 'h-old', doneBlocks: [], complete: true, stats: {} as never };
+    const next = loadState(JSON.parse(JSON.stringify(st)), 'e2', '2026-12-01', sched);
+    expect(next.knights).toEqual({});
+    const plan = planWave(next, sched, roster);
+    const total = (key: string): number => plan.progress.find((p) => p.key === key)?.total ?? 0;
+    expect(total('swh:k00')).toBe(10_000);
+    expect(total('sw:k01')).toBe(20_000);
+    expect(total('sw:k02')).toBe(20_000);
+    expect(plan.progress[plan.progress.length - 1].key).toBe('ref');
+    expect(plan.blocks[plan.blocks.length - 1].task).toBe('ref');
+    // 半份跑完就算完成
+    const ctl = plan.blocks.filter((b) => b.task === 'ctl' || b.task === 'swh:k00');
+    const res = applyBlocks(next, ctl.map((b) => ({ ...fake(b), engineHash: 'e2' })), roster);
+    expect(res.skipped).toEqual([]);
+    markComplete(next, sched);
+    expect(next.knights.k00.half).toBe(true);
+    expect(next.knights.k00.complete).toBe(true);
+    expect(next.knights.k00.stats.all[0]).toBe(10_000);
+    expect(planWave(next, sched, roster).blocks.some((b) => b.task === 'swh:k00')).toBe(false);
+  });
+
   it('引擎版本變了就從頭來；換一天只重置今天', () => {
     const st = emptyState('e', '2026-12-01', sweepConfigCount(small));
     st.knights.k00 = { profileHash: 'h-k00', doneBlocks: ['sw:k00#0'], complete: false, stats: st.knights.k00?.stats ?? ({} as never) };

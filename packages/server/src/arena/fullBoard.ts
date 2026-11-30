@@ -50,7 +50,7 @@ export interface CoverageInfo {
   engineHash: string;
   /** 這個引擎版本的全百科對照跑了幾局（共 151,200）。 */
   reference: { games: number; total: number };
-  /** 騎士抽樣：跑完幾位／共幾位；每位幾局。 */
+  /** 騎士抽樣：跑完幾位／共幾位；每位幾局（新的／改過的騎士；只有引擎改了的騎士跑一半）。 */
   sweep: { complete: number; knights: number; gamesPerKnight: number };
   /** 今天：1 騎士 + 9 百科（含對照）、全騎士桌各跑了幾局；目標；佔「全部配置」的比例（%）。 */
   typeA: { games: number; target: number; fullDay: number; pct: number };
@@ -171,7 +171,7 @@ export function buildFullLeaderboard(args: {
     reference: REFERENCE_ID,
     method: `1 位風格騎士對 9 位 AI騎士_百科：151,200 種配置（角色坐哪一家）× 10 個座位，每一局都有一局「同樣的牌、同樣的亂數、10 位全是 AI騎士_百科」的對照。`
       + `分數 = 騎士那一邊比對照多贏的機率換成 Elo 尺度（AI騎士_百科 = 1500；+100 分 ≈ 一整邊換成它時勝算 ×1.78），區間 = 95% 信賴區間。`
-      + `騎士新加入或改過、或引擎改了才重跑（每位 ${(state.controls.configs * PLAYERS).toLocaleString('en-US')} 局，10 個座位輪流坐）。`,
+      + `騎士新加入或改過才重跑（每位 ${(state.controls.configs * PLAYERS).toLocaleString('en-US')} 局，10 個座位輪流坐）；只有引擎改了、騎士沒改時跑一半。`,
     baseRedWin: state.reference.control.games ? { 10: Math.round(red * 1000) / 1000 } : {},
     bots: rows,
     rejected: args.rejected ?? [],

@@ -6,5 +6,5 @@
   "sweepExhaustive": false,
   "referenceOnEngineChange": true,
   "gamesPerBlock": 20000,
-  "maxBlocksPerWave": 16
+  "maxBlocksPerWave": 8
 }

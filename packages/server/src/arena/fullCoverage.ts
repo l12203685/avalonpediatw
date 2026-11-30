@@ -260,7 +260,7 @@ export interface ArenaSchedule {
   dailyTypeA: number;
   /** lean：每天全騎士桌幾局。 */
   dailyTypeB: number;
-  /** 騎士新加入或改過時，跑幾局（10 個座位輪流坐，配置系統抽樣，所以座位 × 角色平均）。 */
+  /** 騎士新加入或改過時，跑幾局（10 個座位輪流坐，配置系統抽樣，所以座位 × 角色平均）。只有引擎改了、騎士沒改時跑一半（隔一個取一個配置）。 */
   sweepGames: number;
   /** true：騎士改過時跑滿 1,512,000 格（全部配置 × 10 個座位）。 */
   sweepExhaustive: boolean;
@@ -268,13 +268,13 @@ export interface ArenaSchedule {
   referenceOnEngineChange: boolean;
   /** 每一塊（一個 GitHub job）最多幾局。 */
   gamesPerBlock: number;
-  /** 每一批最多幾塊（同時跑幾個 job；留幾個給其他 CI）。 */
+  /** 每一批最多幾塊（同時跑幾個 job）：預設 8，GitHub 免費帳號一次 20 個 job，留 12 個以上給其他 CI。 */
   maxBlocksPerWave: number;
 }
 
 export const DEFAULT_SCHEDULE: ArenaSchedule = {
   mode: 'lean', dailyTypeA: 30_000, dailyTypeB: 30_000, sweepGames: 20_000, sweepExhaustive: false,
-  referenceOnEngineChange: true, gamesPerBlock: 20_000, maxBlocksPerWave: 16,
+  referenceOnEngineChange: true, gamesPerBlock: 20_000, maxBlocksPerWave: 8,
 };
 
 export function parseSchedule(raw: unknown): ArenaSchedule {
@@ -342,6 +342,8 @@ export interface KnightSweep {
   doneBlocks: string[];
   /** 全部塊都跑完了（這個引擎版本 + 這份 profile 不會再跑）。 */
   complete: boolean;
+  /** true = 只有引擎改了、這位騎士沒改：抽樣跑一半（`sweepGames` / 2）。 */
+  half?: boolean;
   stats: BotStats;
 }
 
@@ -354,6 +356,8 @@ export interface ArenaState {
   /** 這個引擎版本的全百科對照（151,200 局，一個版本跑一次）：只留彙總。 */
   reference: { doneBlocks: string[]; games: number; control: ControlStats; roleSeat: RoleSeatTable };
   knights: Record<string, KnightSweep>;
+  /** 舊引擎版本量過的騎士 profile 雜湊：引擎改了而騎士沒改，就只跑一半。 */
+  known?: Record<string, string>;
   today: {
     date: string;
     runs: number;
@@ -397,8 +401,15 @@ export function sweepConfigCount(s: ArenaSchedule): number {
 export function loadState(raw: unknown, engineHash: string, date: string, schedule: ArenaSchedule): ArenaState {
   const n = sweepConfigCount(schedule);
   const s = raw as Partial<ArenaState> | null;
-  if (!s || s.schema !== FULL_SCHEMA || s.engineHash !== engineHash || !s.controls || s.controls.configs !== n
-    || !s.reference || !s.knights || !s.today) return emptyState(engineHash, date, n);
+  if (!s || s.schema !== FULL_SCHEMA || !s.controls || !s.reference || !s.knights || !s.today) return emptyState(engineHash, date, n);
+  if (s.engineHash !== engineHash || s.controls.configs !== n) {
+    // 新的引擎版本（或抽樣大小變了）：從頭來，但記得哪些騎士 profile 量過，沒改的騎士只跑一半。
+    const fresh = emptyState(engineHash, date, n);
+    fresh.known = { ...(s.known ?? {}) };
+    for (const [id, k] of Object.entries(s.knights)) if (k?.profileHash) fresh.known[id] = k.profileHash;
+    if (s.today.date === date) fresh.today = s.today as ArenaState['today'];
+    return fresh;
+  }
   const st = s as ArenaState;
   if (st.today.date !== date) st.today = emptyDay(date);
   return st;
@@ -417,30 +428,42 @@ export function dailyConfigCounts(s: ArenaSchedule): { A: number; B: number } {
   return { A: Math.min(CONFIGS, Math.round(s.dailyTypeA / GAMES_PER_CONFIG)), B: Math.min(CONFIGS, s.dailyTypeB) };
 }
 
+/** 隔一個取一個配置（引擎改了、騎士沒改時的半份抽樣；仍是系統抽樣，座位 × 角色平均）。 */
+export function halfConfigs(configs: readonly number[]): number[] {
+  return configs.filter((_, i) => i % 2 === 0);
+}
+
+/** 這位騎士這個引擎版本的抽樣：新的／改過的跑全份，只有引擎改了跑半份；已經開始跑的照原本的份量。 */
+export function knightSweepTask(state: ArenaState, id: string, hash: string | undefined, sweepConfigs: readonly number[]): Task {
+  const k = state.knights[id];
+  const started = !!k && k.profileHash === hash;
+  const half = started ? !!k.half : hash !== undefined && state.known?.[id] === hash;
+  return {
+    key: `${half ? 'swh' : 'sw'}:${id}`, type: 'S', seed: engineSeed(state.engineHash), knight: id,
+    configs: half ? halfConfigs(sweepConfigs) : [...sweepConfigs], done: started ? k.doneBlocks : [],
+  };
+}
+
 /**
  * 依序列出所有工作（還沒做完的塊才會被排進這一批）：
  *   1. 騎士抽樣共用的全百科對照（很小，騎士抽樣要先有它才能成對）
- *   2. 新的／改過的騎士抽樣（S） 3. 今天的「1 騎士 + 9 百科」（A，自帶對照）
- *   4. 這個引擎版本的全百科對照（C，一個版本一次） 5. 今天的全騎士桌（B）
+ *   2. 騎士抽樣（S）：新的／改過的 20,000 局，只有引擎改了 10,000 局 3. 今天的「1 騎士 + 9 百科」（A，自帶對照）
+ *   4. 今天的全騎士桌（B） 5. 這個引擎版本的全百科對照（C，一個版本一次，最低優先、分好幾批慢慢跑）
  */
 export function listTasks(state: ArenaState, schedule: ArenaSchedule, roster: Roster): Task[] {
   const eseed = engineSeed(state.engineHash);
   const dseed = daySeed(state.today.date);
   const sweepConfigs = sampleConfigs(state.controls.configs, eseed);
   const tasks: Task[] = [{ key: 'ctl', type: 'C', seed: eseed, configs: sweepConfigs, done: state.controls.doneBlocks }];
-  for (const id of roster.knights) {
-    const k = state.knights[id];
-    const fresh = !k || k.profileHash !== roster.hashes.get(id);
-    tasks.push({ key: `sw:${id}`, type: 'S', seed: eseed, knight: id, configs: sweepConfigs, done: fresh ? [] : k.doneBlocks });
-  }
+  for (const id of roster.knights) tasks.push(knightSweepTask(state, id, roster.hashes.get(id), sweepConfigs));
   const daily = dailyConfigCounts(schedule);
   if (daily.A > 0) tasks.push({ key: 'da', type: 'A', seed: dseed, configs: sampleConfigs(daily.A, `${dseed}|A`), done: state.today.A.doneBlocks });
+  if (daily.B > 0 && roster.knights.length >= PLAYERS) {
+    tasks.push({ key: 'db', type: 'B', seed: dseed, configs: sampleConfigs(daily.B, `${dseed}|B`), done: state.today.B.doneBlocks });
+  }
   // 騎士跑滿全部配置時，騎士抽樣的對照（1.）就是完整的全百科對照，不必另外跑。
   if (schedule.referenceOnEngineChange && state.controls.configs < CONFIGS) {
     tasks.push({ key: 'ref', type: 'C', seed: eseed, configs: sampleConfigs(CONFIGS, eseed), done: state.reference.doneBlocks });
-  }
-  if (daily.B > 0 && roster.knights.length >= PLAYERS) {
-    tasks.push({ key: 'db', type: 'B', seed: dseed, configs: sampleConfigs(daily.B, `${dseed}|B`), done: state.today.B.doneBlocks });
   }
   return tasks;
 }
@@ -552,10 +575,12 @@ export function applyBlocks(state: ArenaState, files: readonly BlockResult[], ro
       const id = block.knight!;
       const h = roster.hashes.get(id);
       if (h === undefined) { skipped.push(`${block.id}（名冊沒有這位）`); continue; }
+      const half = block.task.startsWith('swh:');
       if (!state.knights[id] || state.knights[id].profileHash !== h) {
-        state.knights[id] = { profileHash: h, doneBlocks: [], complete: false, stats: emptyBotStats(h) };
+        state.knights[id] = { profileHash: h, doneBlocks: [], complete: false, half, stats: emptyBotStats(h) };
       }
       const k = state.knights[id];
+      if (!!k.half !== half) { skipped.push(`${block.id}（抽樣份量和已經開始的不同）`); continue; }
       if (k.doneBlocks.includes(block.id)) continue;
       const ctl = block.configs.map((c) => outs[sweepIndex.get(c) ?? -1]);
       if (ctl.some((x) => x === undefined || x === '.')) { skipped.push(`${block.id}（對照還沒跑完）`); continue; }
@@ -608,10 +633,6 @@ export function applyBlocks(state: ArenaState, files: readonly BlockResult[], ro
     games += blockGames(block);
   }
   state.controls.outcomes = outs.join('');
-  // 騎士抽樣跑完了沒有（全部塊都在）。
-  const sweepTask = (id: string): Task => ({ key: `sw:${id}`, type: 'S', seed: eseed, knight: id, configs: [...sweepIndex.keys()], done: [] });
-  const perBlock = (id: string): number => taskBlocks(sweepTask(id), Number.MAX_SAFE_INTEGER).length;
-  void perBlock;
   return { games, skipped };
 }
 
@@ -619,7 +640,7 @@ export function applyBlocks(state: ArenaState, files: readonly BlockResult[], ro
 export function markComplete(state: ArenaState, schedule: ArenaSchedule): void {
   const configs = sampleConfigs(state.controls.configs, engineSeed(state.engineHash));
   for (const [id, k] of Object.entries(state.knights)) {
-    const ids = taskBlocks({ key: `sw:${id}`, type: 'S', seed: '', configs, done: [] }, schedule.gamesPerBlock).map((b) => b.id);
+    const ids = taskBlocks({ key: `${k.half ? 'swh' : 'sw'}:${id}`, type: 'S', seed: '', configs: k.half ? halfConfigs(configs) : configs, done: [] }, schedule.gamesPerBlock).map((b) => b.id);
     k.complete = ids.every((b) => k.doneBlocks.includes(b));
   }
 }
