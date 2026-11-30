@@ -420,8 +420,8 @@ export function dailyConfigCounts(s: ArenaSchedule): { A: number; B: number } {
 /**
  * 依序列出所有工作（還沒做完的塊才會被排進這一批）：
  *   1. 騎士抽樣共用的全百科對照（很小，騎士抽樣要先有它才能成對）
- *   2. 新的／改過的騎士抽樣（S）　3. 今天的「1 騎士 + 9 百科」（A，自帶對照）
- *   4. 這個引擎版本的全百科對照（C，一個版本一次）　5. 今天的全騎士桌（B）
+ *   2. 新的／改過的騎士抽樣（S） 3. 今天的「1 騎士 + 9 百科」（A，自帶對照）
+ *   4. 這個引擎版本的全百科對照（C，一個版本一次） 5. 今天的全騎士桌（B）
  */
 export function listTasks(state: ArenaState, schedule: ArenaSchedule, roster: Roster): Task[] {
   const eseed = engineSeed(state.engineHash);
