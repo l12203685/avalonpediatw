@@ -41,11 +41,11 @@ const KNIGHTS_DIR = path.join(REPO, 'community-bots', '_knights');
 
 interface Args {
   inFile?: string; out?: string; mode: 'time' | 'daily'; summary?: string; writeKnights: boolean; only: string[];
-  bootstrap: number; profilesOos: boolean; fitState?: string; maxIter: number;
+  bootstrap: number; profilesOos: boolean; fitState?: string; maxIter: number; resummarize: boolean;
 }
 
 function parseArgs(argv: string[]): Args {
-  const a: Args = { mode: 'time', writeKnights: false, only: [], bootstrap: 300, profilesOos: false, maxIter: 150 };
+  const a: Args = { mode: 'time', writeKnights: false, only: [], bootstrap: 300, profilesOos: false, maxIter: 150, resummarize: false };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     const next = (): string => { const v = argv[++i]; if (v === undefined) throw new Error(`${k} needs a value`); return v; };
@@ -60,6 +60,7 @@ function parseArgs(argv: string[]): Args {
       case '--profiles-oos': a.profilesOos = true; break;
       case '--fit-state': a.fitState = path.resolve(next()); break;
       case '--max-iter': a.maxIter = Number.parseInt(next(), 10); break;
+      case '--resummarize': a.resummarize = true; break;
       case '--help': case '-h': console.log(fs.readFileSync(__filename, 'utf8').split('*/')[0]); process.exit(0); break;
       default: throw new Error(`unknown argument ${k}`);
     }
@@ -346,19 +347,24 @@ export function formatKnight(name: string, e: KnightEval, cols: readonly string[
 
 /** 公開彙總用：一隻騎士一列（只有一致度、樣本數、匿名的局面類型）。 */
 function publicRow(e: KnightEval, cols: readonly string[]): Record<string, unknown> {
-  const pick = (key: string): Record<string, unknown> | undefined => {
+  // 細項只放主要的欄（百科、v2、v3），檔案才不會太大；完整的在私人輸出。
+  const main = cols.filter((c) => c === 'D' || c === 'V2' || c === 'V3');
+  const pick = (key: string, use: readonly string[]): Record<string, unknown> | undefined => {
     const r = e.rates[key];
     if (!r) return undefined;
-    return Object.fromEntries(cols.filter((c) => r[c]).map((c) => [c, { n: r[c].n, v: r[c].v, ...(r[c].lo !== undefined ? { lo: r[c].lo, hi: r[c].hi } : {}) }]));
+    return Object.fromEntries(use.filter((c) => r[c]).map((c) => [c, { n: r[c].n, v: r[c].v, ...(r[c].lo !== undefined && r[c].lo !== null ? { lo: r[c].lo, hi: r[c].hi } : {}) }]));
   };
   const rates: Record<string, unknown> = {};
-  for (const [k] of RATE_ROWS) { const p = pick(k); if (p) rates[k] = p; }
-  for (const k of Object.keys(e.rates)) if (/^(quest\.|team\.R|vote\.|lake\.(red|blue))/.test(k)) rates[k] = pick(k);
-  const f1 = Object.fromEntries(Object.entries(e.f1).map(([k, byCol]) => [k, Object.fromEntries(cols.filter((c) => byCol[c]).map((c) => [c, { f1: byCol[c].f1, precision: byCol[c].precision, recall: byCol[c].recall, humanAbn: byCol[c].tp + byCol[c].fn, ...(byCol[c].lo !== undefined ? { lo: byCol[c].lo, hi: byCol[c].hi } : {}) }]))]));
+  for (const [k] of RATE_ROWS) { const p = pick(k, cols); if (p) rates[k] = p; }
+  for (const k of Object.keys(e.rates).sort()) if (/^(quest\.|team\.R|vote\.|lake\.(red|blue))/.test(k)) rates[k] = pick(k, main);
+  const f1 = Object.fromEntries(Object.entries(e.f1).map(([k, byCol]) => [k, Object.fromEntries(cols.filter((c) => byCol[c]).map((c) => [c, { f1: byCol[c].f1, precision: byCol[c].precision, recall: byCol[c].recall, humanAbn: byCol[c].tp + byCol[c].fn, ...(byCol[c].lo !== undefined && byCol[c].lo !== null ? { lo: byCol[c].lo, hi: byCol[c].hi } : {}) }]))]));
   const confusion = Object.fromEntries(Object.entries(e.confusion).map(([k, byCol]) => [k, Object.fromEntries(cols.filter((c) => byCol[c]).map((c) => [c, byCol[c]]))]));
-  const where = Object.fromEntries(Object.entries(e.where).map(([k, byCol]) => [k, Object.fromEntries(cols.filter((c) => byCol[c]).map((c) => [c, byCol[c]]))]));
+  const where = Object.fromEntries(Object.entries(e.where)
+    .sort((a, b) => (b[1].V3?.human ?? 0) - (a[1].V3?.human ?? 0)).slice(0, 12)
+    .map(([k, byCol]) => [k, Object.fromEntries(main.filter((c) => byCol[c]).map((c) => [c, byCol[c]]))]));
+  const merlin = Object.fromEntries(Object.entries(e.merlin).map(([k, m]) => [k, { n: m.n, human: m.human, ...Object.fromEntries(main.filter((c) => m[c] !== undefined).map((c) => [c, m[c]])) }]));
   const misses = Object.entries(e.misses).flatMap(([, m]) => Object.entries(m)).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([type, n]) => ({ type, n }));
-  return { rates, f1, confusion, where, overrides: e.overrides, merlin: e.merlin, misses };
+  return { rates, f1, confusion, where, overrides: e.overrides, merlin, misses };
 }
 
 /** 逐點的錯誤（私人：局號、座位、真人做了什麼、騎士做了什麼）。 */
@@ -399,7 +405,7 @@ async function main(): Promise<void> {
   const allPlayers = ex.players.map((_, i) => i);
   const only = new Set(a.only);
   const players = allPlayers.filter((i) => !only.size || only.has(ex.players[i].id));
-  const samples = buildSamples(ex, recs, roleOf);
+  const samples = a.resummarize ? [] : buildSamples(ex, recs, roleOf);
   const recsOf = groupBy(recs, (r) => ex.jobs[r.j].p) as Map<number, Rec3[]>;
   console.error(`records ${recs.length}, samples ${samples.length}, players ${players.length} (${((Date.now() - t0) / 1000).toFixed(0)}s)`);
 
@@ -412,7 +418,11 @@ async function main(): Promise<void> {
   let lambdaV3: Record<Kind, number> | undefined;
   let fullModel: Model | undefined;
 
-  if (a.mode === 'time') {
+  if (a.resummarize) {
+    // 只重寫公開彙總（用上一次的私人結果，不重新擬合）。
+    const prev = JSON.parse(fs.readFileSync(path.join(a.out, `fidelity3_${a.mode}.json`), 'utf8')) as { cols: string[]; label: string; lambda: Record<Kind, number>; results: Record<string, KnightEval> };
+    cols = prev.cols; label = prev.label; lambdaV3 = prev.lambda; Object.assign(results, prev.results);
+  } else if (a.mode === 'time') {
     cols = ['D', 'K', 'V2', 'V3pool', 'V3'];
     label = `時間切分：${ex.cutoff.firstTestDate} 以前的局擬合、之後的局測試`;
     const isTest = (j: number): boolean => ex.jobs[j].time === 1;
@@ -474,10 +484,13 @@ async function main(): Promise<void> {
   console.error(`evaluated (${((Date.now() - t0) / 1000).toFixed(0)}s)`);
 
   // 私人輸出。
+  if (!a.resummarize) writePrivate();
+  function writePrivate(): void {
   const tables = players.filter((p) => results[ex.players[p].id]).map((p) => formatKnight(ex.players[p].id, results[ex.players[p].id], cols, label));
   fs.writeFileSync(path.join(a.out, `PRIVATE_fidelity3_${a.mode}.md`), `# AI騎士 像不像 v3（私人：含玩家 ID）\n\n${label}\n\n欄：${cols.join('、')}\n\n${tables.join('\n\n')}\n`);
   fs.writeFileSync(path.join(a.out, `PRIVATE_misses_${a.mode}.md`), `# 逐點的不一樣（私人）\n\n| 騎士 | 局號 | 座位 | 角色 | 動作 | 局面 | 真人 | 騎士（前三名） |\n|---|---|---|---|---|---|---|---|\n${misses.join('\n')}\n`);
   fs.writeFileSync(path.join(a.out, `fidelity3_${a.mode}.json`), JSON.stringify({ cols, label, lambda: lambdaV3, cutoff: ex.cutoff, results }, null, 1));
+  }
 
   if (a.summary) {
     const knights = players.filter((p) => results[ex.players[p].id]).map((p) => ({
@@ -508,11 +521,11 @@ async function main(): Promise<void> {
       knights,
       ...(a.mode === 'daily' ? { history } : {}),
     };
-    fs.writeFileSync(a.summary, `${JSON.stringify(summary, null, 1)}\n`);
+    fs.writeFileSync(a.summary, `${JSON.stringify(summary)}\n`);
     console.error(`wrote ${a.summary}`);
   }
 
-  if (a.writeKnights) {
+  if (a.writeKnights && !a.resummarize) {
     const model = fullModel ?? fitModel(samples, allPlayers, V3, lambdaV3);
     let wrote = 0;
     for (const p of players) {
