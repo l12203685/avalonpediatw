@@ -20,7 +20,7 @@
 
 import { doomedProposal } from '../MerlinCover';
 import { buildPublicCertainty as buildPublicCertaintySB } from '../belief/Certainty';
-import { exposedRed, observerLakeBreach, observerTeamBreach, observerVoteBreach } from '../ObserverRules';
+import { exposedRed, observerLakeBreach, observerTeamBreach, observerVoteBreach, redWinVoteExempt } from '../ObserverRules';
 import { merlinReuseProposal } from '../MerlinLoyalStyle';
 import { provenReds } from '../ProvenRed';
 import { gatedThumb83InvariantExempt } from '../Round83';
@@ -294,6 +294,7 @@ export function checkMissionCards(records: readonly DecisionRecord[], L: Ledger)
 
 const SB_FORCED = 'forced fifth proposal (A0 / 尾家故意表壞)';
 const SB_EXPOSED = '已被公開證明為紅';
+const SB_RED_WIN = '紅方已兩敗、公開必敗的隊通過就贏（站長 11/30 例外）';
 
 function checkShowBadTeam(obs: PlayerObservation, team: readonly string[], L: Ledger, human: readonly string[] | undefined, unreliable: boolean): void {
   const pub = buildPublicCertaintySB(obs);
@@ -322,6 +323,7 @@ function checkShowBadVote(obs: PlayerObservation, approve: boolean, L: Ledger, h
   const id = rule === 'OBS-V' ? 'INV-SB-V' : rule === 'OBS-P3' ? 'INV-SB-P3' : rule === 'OBS-L1' ? 'INV-SB-L1' : null;
   if (!id) return;
   if (exposedRed(obs, pub)) { L.record(id, { exempt: SB_EXPOSED }); return; }
+  if (id === 'INV-SB-V' && redWinVoteExempt(obs, team, pub)) { L.record(id, { exempt: SB_RED_WIN }); return; }
   L.record(id, { violated: approve, unreliable });
   if (humanVote !== undefined) L.human(id, humanVote);
 }

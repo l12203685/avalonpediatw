@@ -21,6 +21,7 @@
  * Text is Traditional Chinese (Taiwan); seat 10 reads「0家」.
  */
 import type { AgentAction, AvalonAgent, PlayerObservation } from './types';
+import { SERIOUS_HUMAN_ERROR_TEXT, seriousHumanError } from './ObserverRules';
 import { HeuristicAgent } from './HeuristicAgent';
 import { computePyramidScores } from './baseline';
 import { defaultBeliefOptions } from './belief/BeliefOptions';
@@ -534,6 +535,8 @@ export function explainTeamVote(obs: PlayerObservation, approve: boolean, agent?
   const parts: string[] = [];
   parts.push(`自己${onTeam ? '在' : '不在'}隊上`);
   parts.push(`隊長 ${seatTxt(obs, obs.currentLeader)}，本回合第 ${proposalNumber(obs)} 次派隊（已連續否決 ${obs.failCount} 次）`);
+  // 站長 11/30：紅方已兩敗、公開必敗的隊（隊長還沒被證明是紅）＝真人嚴重失誤，標出來。
+  if (seriousHumanError(obs, team)) parts.push(SERIOUS_HUMAN_ERROR_TEXT);
   const known = new Set(obs.knownEvils);
   const knownOnTeam = team.filter((id) => known.has(id) && id !== obs.myPlayerId);
   if (obs.myTeam === 'evil' && !isOberon(obs)) {

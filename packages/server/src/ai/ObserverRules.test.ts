@@ -8,7 +8,7 @@ import { ForwardAgent } from './forward/ForwardAgent';
 import { buildScenario, observationOf, type ScenarioAsk, type ScenarioFixture } from './scenarios/scenarioSuite';
 import { buildPublicCertainty } from './belief/Certainty';
 import {
-  enforceObserverRules, exposedRed, observerFixTeam, observerFixVote, observerLakeBreach, observerLakeTargets, observerTeamBreach, observerVoteBreach,
+  enforceObserverRules, exposedRed, observerFixTeam, observerFixVote, observerLakeBreach, observerLakeTargets, observerTeamBreach, observerVoteBreach, redWinVoteExempt,
 } from './ObserverRules';
 import type { ResidualWeights } from '../arena/residual';
 import { KnightAgent } from '../arena/knightAgent';
@@ -89,6 +89,43 @@ describe('表壞認定規則 — votes', () => {
     expect(observerVoteBreach(accused, 'P6', ['P1', 'P2', 'P3', 'P10'])).toBe('OBS-P3');
     const holder = obsOf('678951', rec, { kind: 'vote', seat: '0', team: '1236' });
     expect(observerVoteBreach(holder, 'P10', ['P1', 'P2', 'P3', 'P6'])).toBe('OBS-L1');
+  });
+});
+
+describe('表壞認定規則 — 紅方兩敗、通過就贏的例外（站長 2026-11-30「可以加這個例外」）', () => {
+  // 第 1 局 589 一張失敗、第 2 局 5678 一張失敗：紅方兩敗；第 3 局有人派 1589（589 公開至少一紅 → 公開必敗，通過就是紅方第三敗）。
+  const R2 = [...R1, '6789', '7890', '1890', '1290', '5678', 'ooox'];
+  it('a red voter (not publicly proven red) may approve: the exception fires; blue, Merlin and Percival still black-ball', () => {
+    for (const seat of ['6', '5']) {
+      const obs = obsOf('659078', R2, { kind: 'vote', seat, team: '1589' });
+      expect(exposedRed(obs)).toBe(false);
+      expect(observerVoteBreach(obs, obs.myPlayerId, obs.proposedTeam)).toBe('OBS-V');
+      expect(redWinVoteExempt(obs, obs.proposedTeam)).toBe(true);
+      expect(observerFixVote(obs, true)).toBe(true);
+    }
+    for (const seat of ['1', '8', '7', '2']) { // 忠臣 1、梅林 8、派西 7、忠臣 2
+      const obs = obsOf('659078', R2, { kind: 'vote', seat, team: '1589' });
+      expect(redWinVoteExempt(obs, obs.proposedTeam)).toBe(false);
+      expect(observerFixVote(obs, true)).toBe(false);
+    }
+  });
+
+  it('not at red ≤ 1 fail: the red voter still black-balls 589 + x', () => {
+    const obs = obsOf('659078', R1, { kind: 'vote', seat: '6', team: '1589' });
+    expect(redWinVoteExempt(obs, obs.proposedTeam)).toBe(false);
+    expect(observerFixVote(obs, true)).toBe(false);
+  });
+
+  it('the same final step the AI騎士 residual / mood paths use (enforceObserverRules): red approve kept, blue approve turned into a reject', () => {
+    const red = obsOf('659078', R2, { kind: 'vote', seat: '6', team: '1589' });
+    expect(enforceObserverRules(red, { type: 'team_vote', vote: true })).toEqual({ type: 'team_vote', vote: true });
+    const blue = obsOf('659078', R2, { kind: 'vote', seat: '2', team: '1589' });
+    expect(enforceObserverRules(blue, { type: 'team_vote', vote: true })).toEqual({ type: 'team_vote', vote: false });
+  });
+
+  it('only a publicly must-fail team: a team that may pass is not covered', () => {
+    const obs = obsOf('659078', R2, { kind: 'vote', seat: '6', team: '1234' });
+    expect(redWinVoteExempt(obs, obs.proposedTeam)).toBe(false);
   });
 });
 

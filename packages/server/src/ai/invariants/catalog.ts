@@ -141,7 +141,7 @@ export const INVARIANTS: readonly InvariantSpec[] = [
   { id: 'INV-SB-PR', refs: ['owner 2026-11-30', 'owner 2026-11-16'], kind: 'hard', status: 'enforced', side: 'all',
     rule: 'no leader (any role) puts a seat the public record proves red on a non-forced proposal — exempt: the forced fifth, a seat already publicly proven red' },
   { id: 'INV-SB-V', refs: ['owner 2026-11-30', 'C2'], kind: 'hard', status: 'enforced', side: 'all',
-    rule: 'no voter (any role, on or off the team, R1-R2 included) approves a non-forced proposal the public record proves must fail (「碰到這種組合 也應該一律開黑球」) — exempt: a seat already publicly proven red' },
+    rule: 'no voter (any role, on or off the team, R1-R2 included) approves a non-forced proposal the public record proves must fail (「碰到這種組合 也應該一律開黑球」) — exempt: a seat already publicly proven red; a red voter when red already has two failed missions (passing the team ends the game with red\'s third fail; owner 2026-11-30「可以加這個例外」)' },
   { id: 'INV-SB-P3', refs: ['owner 2026-11-30', 'P3'], kind: 'hard', status: 'enforced', side: 'all',
     rule: 'no voter (any role) approves a non-forced team holding the holder who declared it red, when one fail suffices (were the voter good, its accuser is red: approving admits being red) — exempt: a seat already publicly proven red' },
   { id: 'INV-SB-L1', refs: ['owner 2026-11-30', 'P2'], kind: 'hard', status: 'enforced', side: 'all',

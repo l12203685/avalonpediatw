@@ -11,6 +11,8 @@
  *   「已經表壞的紅方 就可以繼續表壞了 不用遵守上述規則 … 一但自己變成旁觀視角鐵壞 => 就可以開始做出規則限制不能做的表壞動作了」
  *
  * 豁免：自己已經被公開證明是紅（公開確定層 L1*，每一次決定重算）→ 這些規則都不管（照紅方自己的策略）；強制局（第 5 次）照舊不管。
+ * 例外（站長 2026-11-30「可以加這個例外」）：紅方已經兩敗、這一隊公開確定一定失敗（通過就是紅方第三敗、直接贏）→ 還沒被公開證明是紅的紅方
+ * 投票不受 OBS-V 限制（`redWinVoteExempt`），照紅方原本的票（第 71、81 回合的規則會贊成）。只管投票；提議、任務牌不變。
  * 公開的確定層 = `buildPublicCertainty`（任務失敗張數＋公開的湖＋桌上慣例 A0／A1／A2，L1*；不含任何人的視野與私下湖的結果）。
  * 只管非強制的提議與它的投票（第 5 次＝強制局照舊：A0 的規則、站長說的尾家紅方故意表壞）。
  *
@@ -157,13 +159,40 @@ export function observerFixTeam(obs: PlayerObservation, team: readonly string[])
   return best.t;
 }
 
-/** 投票：贊成會破旁觀規則 → 反對。 */
+/**
+ * 站長 2026-11-30 的例外：紅方座位、紅方已經兩敗（之前的任務失敗了兩次）、這一隊公開確定一定失敗（L1* 的失敗張數保證夠）
+ * → 通過就是紅方第三敗、遊戲結束，這一票贊成不算表壞。只對 OBS-V。
+ */
+export function redWinVoteExempt(obs: PlayerObservation, team: readonly string[], pub: CertaintyView = buildPublicCertainty(obs)): boolean {
+  if ((obs.seatTeam ?? obs.myTeam) !== 'evil') return false;
+  const fails = (obs.questResults ?? []).filter((r) => r === 'fail').length;
+  return fails >= 2 && pub.worlds('L1*').length > 0 && pub.provablyFailable(team, round(obs));
+}
+
+/**
+ * 「真人嚴重失誤」（站長 2026-11-30「但理論上這種失誤好人應該也不會犯 白球數量也應該要不夠 所以如果真的發生失誤 這種屬於真人嚴重失誤局」）：
+ * 非強制的提議、紅方已經兩敗、這一隊公開確定一定失敗、隊長還沒被公開證明是紅——通過就是紅方第三敗。
+ * 機器人不會派這種隊（INV-SB-T）；出現時是真人的嚴重失誤（說明欄標出來、分析可以排除）。
+ */
+export function seriousHumanError(obs: PlayerObservation, team: readonly string[], leader: string = obs.currentLeader, pub: CertaintyView = buildPublicCertainty(obs)): boolean {
+  if (!nonForced(obs) || team.length === 0) return false;
+  const fails = (obs.questResults ?? []).filter((r) => r === 'fail').length;
+  if (fails < 2 || pub.worlds('L1*').length === 0) return false;
+  return pub.provablyFailable(team, round(obs)) && !pub.isCertRed(leader);
+}
+
+/** 說明欄的一句話（不是這種局面時 null）。 */
+export const SERIOUS_HUMAN_ERROR_TEXT = '真人嚴重失誤：紅方已經兩敗，這一隊公開確定一定失敗（通過就是紅方第三敗）';
+
+/** 投票：贊成會破旁觀規則 → 反對（紅方兩敗、通過就贏的例外照 `redWinVoteExempt`）。 */
 export function observerFixVote(obs: PlayerObservation, vote: boolean): boolean {
   if (!vote || !nonForced(obs)) return vote;
   const team = obs.proposedTeam ?? [];
   if (team.length === 0) return vote;
   const pub = buildPublicCertainty(obs);
-  if (exposedRed(obs, pub) || observerVoteBreach(obs, obs.myPlayerId, team, pub) === null) return vote;
+  if (exposedRed(obs, pub)) return vote;
+  const rule = observerVoteBreach(obs, obs.myPlayerId, team, pub);
+  if (rule === null || (rule === 'OBS-V' && redWinVoteExempt(obs, team, pub))) return vote;
   observerStats.voteFixed++;
   return false;
 }
