@@ -33,8 +33,8 @@ function obs(over: Partial<PlayerObservation> = {}): PlayerObservation {
   } as PlayerObservation;
 }
 
-// 表壞認定規則（2026-11-30）會把「贊成公開必敗的隊」改成反對；這裡量的是開關本身，所以關掉規則（兩者怎麼並存交站長）。
-const at = (theta: number, scope = 0): ReturnType<typeof resolveAgentTuning> => resolveAgentTuning({ mpOwnRead81: theta, mpOwnRead81Scope: scope, showBadRules: 0 });
+// 表壞認定規則（2026-11-30）在這裡不擋：紅方已兩敗、這一隊通過就贏（站長 11/30「可以加這個例外」，`redWinVoteExempt`）。
+const at = (theta: number, scope = 0): ReturnType<typeof resolveAgentTuning> => resolveAgentTuning({ mpOwnRead81: theta, mpOwnRead81Scope: scope });
 
 describe('round 81 switches', () => {
   it('default off in the default and legacy tables and at every opponent type; flags parse', () => {

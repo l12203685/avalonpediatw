@@ -17,7 +17,7 @@ import { replayGamesFromDataset, type DatasetHeader, type DatasetTuple } from '.
 import { buildReplayObservation, seatId } from '../src/ai/benchmark/replayObservation';
 import { campOf, type ReplayGame } from '../src/ai/benchmark/sheetsReplay';
 import { buildPublicCertainty } from '../src/ai/belief/Certainty';
-import { observerTeamBreach, observerVoteBreach } from '../src/ai/ObserverRules';
+import { observerTeamBreach, observerVoteBreach, seriousHumanError } from '../src/ai/ObserverRules';
 import { DEFAULT_AGENT_TUNING } from '../src/ai/AgentTuning';
 import { bayesOptionsOf, bayesRedShare } from '../src/ai/belief/BayesBelief';
 
@@ -46,6 +46,8 @@ function main(): void {
   const dataset = JSON.parse(fs.readFileSync(arg('--dataset') ?? path.join(root, 'games_cache.json'), 'utf8')) as DatasetHeader & { games: readonly DatasetTuple[] };
   const games = replayGamesFromDataset(dataset).games.filter((g) => g.game.playerCount === 10 && !g.noteTags.some((t) => t === 'flag:badGame' || t === 'flag:incident'));
   const A: Acc = {};
+  const SHE_GAMES = new Set<number>();
+  const SHE_STRONG = new Set<number>();
   const viols: Viol[] = [];
   games.forEach((d, gi) => {
     const g = d.game;
@@ -104,6 +106,16 @@ function main(): void {
         if (tb && !forced) inc(A, `${t}|prop|open|${role}|R${p.round}A${p.attempt}|${tb}`);
       }
       if (tb && !forced) viols.push({ seat: p.leaderSeat, rule: tb, gi, at: p.globalIndex, strong });
+      // 真人嚴重失誤（站長 11/30）：紅方已兩敗、非強制、公開必敗的隊、隊長還沒被公開證明是紅。
+      if (seriousHumanError(obs, team, seatId(p.leaderSeat), pub)) {
+        for (const t of tiers) {
+          inc(A, `${t}|she|props`); inc(A, `${t}|she|leader|${role}`);
+          if (p.wentOnMission) inc(A, `${t}|she|went`);
+          if (p.votesReliable) for (let v = 1; v <= 10; v++) { const vr = CLS(g.seatRoles[v - 1]); inc(A, `${t}|she|votes|${vr}`); if (p.votes[v - 1]) inc(A, `${t}|she|appr|${vr}`); }
+        }
+        SHE_GAMES.add(gi);
+        if (strong) SHE_STRONG.add(gi);
+      }
       if (forced || !p.votesReliable) return;
       const vobs = buildReplayObservation(g, p.leaderSeat, { kind: 'team_vote', proposal: i });
       const mf = pub.provablyFailable(team, p.round);
@@ -184,7 +196,7 @@ function main(): void {
       if (nb) { inc(C, `${t}|${r}|pb`, pb / nb); inc(C, `${t}|${r}|pa`, pa / nb); inc(C, `${t}|${r}|pn`); if (isRed) inc(C, `${t}|${r}|py`); }
     }
   }
-  const out = { games: games.length, A, C };
+  const out = { games: games.length, A, C, seriousHumanErrorGames: SHE_GAMES.size, seriousHumanErrorStrongGames: SHE_STRONG.size };
   const j = arg('--json');
   if (j) fs.writeFileSync(j, JSON.stringify(out, null, 1));
   const roles = ['loyal', 'percival', 'merlin', 'assassin', 'morgana', 'mordred', 'oberon'];
@@ -227,6 +239,10 @@ function main(): void {
       const bel = g('pn') ? `${(g('pb') / g('pn')).toFixed(2)}→${(g('pa') / g('pn')).toFixed(2)}（${(g('py') / g('pn')).toFixed(2)}）` : '—';
       lines.push(`| ${r} | ${g('actors')} | ${pc(g('red'), g('actors'))} | ${pc(g('red|laterIn'), g('red|laterN'))}（${pc(g('red|ctrlIn'), g('red|ctrlN'))}） | ${pc(g('blue|laterIn'), g('blue|laterN'))}（${pc(g('blue|ctrlIn'), g('blue|ctrlN'))}） | ${pc(g('red|laked'), g('red|n'))} | ${pc(g('blue|laked'), g('blue|n'))} | ${pc(g('blue|killed'), g('blue|killN'))} | ${bel} |`);
     }
+  }
+  for (const t of ['strong', 'all']) {
+    lines.push(`\n真人嚴重失誤（${t === 'strong' ? '兩邊都強' : '全部真人'}；紅方已兩敗、非強制、公開必敗的隊、隊長還沒被證明是紅）：提議 ${A[`${t}|she|props`] ?? 0} 次（${t === 'strong' ? SHE_STRONG.size : SHE_GAMES.size} 局），通過出任務 ${A[`${t}|she|went`] ?? 0} 次；`
+      + `隊長 ${roles.map((r) => `${r} ${A[`${t}|she|leader|${r}`] ?? 0}`).join('、')}；贊成／投票 ${roles.map((r) => `${r} ${A[`${t}|she|appr|${r}`] ?? 0}/${A[`${t}|she|votes|${r}`] ?? 0}`).join('、')}`);
   }
   const md = lines.join('\n') + '\n';
   console.log(md);
