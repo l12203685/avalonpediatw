@@ -25,6 +25,7 @@ import '../i18n/aiKnights';
 import { AI_KNIGHTS_NS } from '../i18n/aiKnights';
 import { openAiKnightsTab } from '../components/aiKnights/AiKnightsHub';
 import { getStoredToken } from '../services/socket';
+import { stripStyleTitle } from '../services/knights';
 import { useGameStore } from '../store/gameStore';
 import {
   buildExternalAiPrompt,
@@ -483,7 +484,7 @@ export default function MyKnightPage(): JSX.Element {
                     />
                     <datalist id="official-knight-player-ids">
                       {data.officialKnights.map((k) => (
-                        <option key={k.id} value={k.playerId}>{k.name}{k.tag ? `（${k.tag}）` : ''}</option>
+                        <option key={k.id} value={k.playerId}>{k.name}</option>
                       ))}
                     </datalist>
                   </div>
@@ -638,11 +639,6 @@ export default function MyKnightPage(): JSX.Element {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="flex flex-wrap items-center gap-2 text-sm font-bold text-amber-200">
                     <Shield size={16} />{data.knight.displayName}
-                    {data.knight.layer1?.tag && (
-                      <span className="rounded-full border border-amber-400/50 bg-amber-950/40 px-2 py-0.5 text-[11px] text-amber-200">
-                        {data.knight.layer1.tag}
-                      </span>
-                    )}
                     <span className="rounded-full border border-zinc-700 bg-zinc-800 px-2 py-0.5 text-[11px] font-normal text-zinc-300">
                       {data.knight.layer1?.fit === 'fitted' ? '第 1 層：已從牌譜擬合' : '第 1 層：尚無牌譜／預設引擎'}
                     </span>
@@ -650,7 +646,7 @@ export default function MyKnightPage(): JSX.Element {
                   <span className="text-[11px] text-zinc-500">最後調整：{fmtTime(data.knight.updatedAt)}</span>
                 </div>
                 {data.knight.layer1?.style && (
-                  <p className="text-xs leading-relaxed text-zinc-300">{data.knight.layer1.style}</p>
+                  <p className="text-xs leading-relaxed text-zinc-300">{stripStyleTitle(data.knight.layer1.style)}</p>
                 )}
 
                 <div className="space-y-1.5 pt-1">
