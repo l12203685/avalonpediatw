@@ -394,9 +394,11 @@ export function parseSimCommand(text: string): SimCommand | null {
       return parseStartArgs(rest);
     case '派': {
       if (chatty) return null;
-      const { seats, why } = splitAnswerWhy(rest);
-      const r = parseTeam(seats);
+      // 座位後面空一格接中文（#246：/派 2890 不出失敗）→ 隊伍照座位，那句話當「為什麼」存起來（2026-11-27 出題學思考）。
+      const r = parseTeam(rest);
       if (!('team' in r)) return { kind: 'usage', command: 'propose', problem: r.problem };
+      const note = /^\s*[0-9][0-9\s,、;；/]*?\s+(?=\p{Script=Han})(.+)$/su.exec(rest.normalize('NFKC'));
+      const why = note ? clipWhy(note[1]) : undefined;
       return why ? { kind: 'propose', team: r.team, why } : { kind: 'propose', team: r.team };
     }
     case '湖': {

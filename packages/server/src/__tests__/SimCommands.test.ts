@@ -127,9 +127,10 @@ describe('/派', () => {
   });
 
   it('a note in words after the seats is ignored (/派 2890 不出失敗)', () => {
-    expect(parseSimCommand('/派 2890 不出失敗')).toEqual({ kind: 'propose', team: [2, 8, 9, 10] });
-    expect(parseSimCommand('/派2390 一張湖2 兩張湖5')).toEqual({ kind: 'propose', team: [2, 3, 9, 10] });
-    expect(parseSimCommand('/派 4 6 9 我覺得')).toEqual({ kind: 'propose', team: [4, 6, 9] });
+    // 2026-11-27 出題學思考：那句話當「為什麼」存起來（公布時進私人試算表）。
+    expect(parseSimCommand('/派 2890 不出失敗')).toEqual({ kind: 'propose', team: [2, 8, 9, 10], why: '不出失敗' });
+    expect(parseSimCommand('/派2390 一張湖2 兩張湖5')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], why: '一張湖2 兩張湖5' });
+    expect(parseSimCommand('/派 4 6 9 我覺得')).toEqual({ kind: 'propose', team: [4, 6, 9], why: '我覺得' });
     // 沒有空格、或後面不是中文：照舊看不懂。
     expect(parseSimCommand('/派 2890不出失敗')).toMatchObject({ kind: 'usage', command: 'propose' });
     expect(parseSimCommand('/派 289 x')).toMatchObject({ kind: 'usage', command: 'propose' });
