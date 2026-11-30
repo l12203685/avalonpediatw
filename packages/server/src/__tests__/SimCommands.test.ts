@@ -64,6 +64,11 @@ describe('/模擬', () => {
     ['/模擬 魔德', { kind: 'start', role: 'mordred' }],
     ['/模擬 派西維 6', { kind: 'start', role: 'percival', seat: 6 }],
     ['/模擬 0派西', { kind: 'start', role: 'percival', seat: 10 }],
+    // 2026-11-30（群組裡回了用法）：威／維 同音、「雜」一個字、局面字後面直接接角色。
+    ['/模擬 3-5 派西威爾', { kind: 'start', role: 'percival', midRound: 3 }],
+    ['/模擬 3-5派西', { kind: 'start', role: 'percival', midRound: 3 }],
+    ['/模擬 4局梅林', { kind: 'start', role: 'merlin', midRound: 4, anyAttempt: true }],
+    ['/模擬 0雜', { kind: 'start', role: 'loyal', seat: 10 }],
     // 2026-11-21（玩家回饋）：題號 = 局號＋位置，空白或 - 隔開；只打局號 = 這局最值得想的地方。
     ['/模擬 AFZE4 3-5', { kind: 'start', exerciseId: 'AFZE4-3-5' }],
     ['/模擬 afze4 3－5', { kind: 'start', exerciseId: 'AFZE4-3-5' }],
@@ -119,6 +124,15 @@ describe('/派', () => {
     ['/派 12345', [1, 2, 3, 4, 5]],
   ])('%s', (text, team) => {
     expect(parseSimCommand(text)).toEqual({ kind: 'propose', team });
+  });
+
+  it('a note in words after the seats is ignored (/派 2890 不出失敗)', () => {
+    expect(parseSimCommand('/派 2890 不出失敗')).toEqual({ kind: 'propose', team: [2, 8, 9, 10] });
+    expect(parseSimCommand('/派2390 一張湖2 兩張湖5')).toEqual({ kind: 'propose', team: [2, 3, 9, 10] });
+    expect(parseSimCommand('/派 4 6 9 我覺得')).toEqual({ kind: 'propose', team: [4, 6, 9] });
+    // 沒有空格、或後面不是中文：照舊看不懂。
+    expect(parseSimCommand('/派 2890不出失敗')).toMatchObject({ kind: 'usage', command: 'propose' });
+    expect(parseSimCommand('/派 289 x')).toMatchObject({ kind: 'usage', command: 'propose' });
   });
 
   it('duplicate seats are a usage problem', () => {
