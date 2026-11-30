@@ -1683,7 +1683,7 @@ export interface AgentTuning {
   ironBite91: number;
   /** 第 91 回合 `branch91` = δ：忠臣／派西隊長在乾淨機率 ≥ δ × 原本那一隊的隊裡，挑和這一局前面的提議重疊最少的（試另一邊；固定雜湊，不用亂數）。 */
   branch91: number;
-  /** 第 91 回合 `saveTime91`（位元）：1 = 藍方贊成自己確定層證明不可能失敗的隊；2 = 紅方隊長派公開確定不可能失敗、含自己的隊；4 = 紅方贊成公開確定不可能失敗的隊。 */
+  /** 第 91 回合 `saveTime91`（位元）：1 = 藍方贊成自己確定層證明不可能失敗的隊（基準線 1，第 91 回合採用）；2 = 紅方隊長派公開確定不可能失敗、含自己的隊；4 = 紅方贊成公開確定不可能失敗的隊（2、4 量尺負，不採用）。 */
   saveTime91: number;
   /** 第 91 回合 `retroWhite91` = s：藍方信念讀「出任務而且成功」的提議上隊外的票（贊成的人在紅的世界 × e^(−0.36s)、反對的 × e^(+0.23s)）。 */
   retroWhite91: number;
@@ -3113,7 +3113,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   practiceFix1129: 3,
   ironBite91: 0,
   branch91: 0,
-  saveTime91: 0,
+  saveTime91: 1,
   retroWhite91: 0,
   winWhiten91: 0,
   loyalReuse91: 0,

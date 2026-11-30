@@ -33,10 +33,11 @@ function setup(record: string[], ask: ScenarioAsk, tuning: AgentTuning) {
 const T = (over: Partial<AgentTuning>): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, ...over });
 
 describe('round 91 switches', () => {
-  it('exist, default off in both the baseline and the legacy set, parse', () => {
+  it('exist, default off (saveTime91 = 1 since round 91) and off in the legacy set, parse', () => {
     for (const k of KEYS) {
       expect(AGENT_TUNING_KEYS).toContain(k);
-      expect(DEFAULT_AGENT_TUNING[k]).toBe(0);
+      // 第 91 回合採用 saveTime91=1（藍方贊成一定過的隊）；其他預設關。
+      expect(DEFAULT_AGENT_TUNING[k]).toBe(k === 'saveTime91' ? 1 : 0);
       expect(LEGACY_AGENT_TUNING[k]).toBe(0);
     }
     expect(parseTuningFlag('ironBite91=0.9')).toEqual({ ironBite91: 0.9 });
@@ -72,7 +73,7 @@ describe('saveTime91 — R4 after an A1-clean R3 (red two fails, R3 1234 no fail
 
   it('bit 1: a blue voter approves 1234 + 6; bit 4: the red voters too; off = the vote stays', () => {
     const { obs } = setup([...SAVE, '12346'], { kind: 'vote', seat: '0', team: '12346' }, DEFAULT_AGENT_TUNING);
-    expect(saveTimeVote91(DEFAULT_AGENT_TUNING, obs, false, () => true)).toBe(false);
+    expect(saveTimeVote91(T({ saveTime91: 0 }), obs, false, () => true)).toBe(false);
     expect(saveTimeVote91(T({ saveTime91: 1 }), obs, false, () => true)).toBe(true);
     expect(saveTimeVote91(T({ saveTime91: 1 }), obs, false, () => false)).toBe(false);
     const red = setup([...SAVE, '12346'], { kind: 'vote', seat: '7', team: '12346' }, DEFAULT_AGENT_TUNING).obs;
@@ -91,8 +92,8 @@ describe('saveTime91 on the AI knight path (residual layer)', () => {
   it('a residual layer that always rejects cannot turn the engine\'s approve of a team that cannot fail into a reject (bit 1 on); off = it can', () => {
     const { obs } = setup([...SAVE, '12346'], { kind: 'vote', seat: '0', team: '12346' }, DEFAULT_AGENT_TUNING);
     const REJECT: ResidualWeights = { version: 1, vote: { loyal_off: { bias: -20 } } } as ResidualWeights;
-    const off = new ResidualPolicy(REJECT, DEFAULT_AGENT_TUNING);
-    expect(residualBlueVote(off, DEFAULT_AGENT_TUNING, obs, true)).toBe(false);
+    const offT = T({ saveTime91: 0 });
+    expect(residualBlueVote(new ResidualPolicy(REJECT, offT), offT, obs, true)).toBe(false);
     const on = T({ saveTime91: 1 });
     expect(residualBlueVote(new ResidualPolicy(REJECT, on), on, obs, true)).toBe(true);
   });
