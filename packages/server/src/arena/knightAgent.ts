@@ -23,6 +23,7 @@ import { provenReds } from '../ai/ProvenRed';
 import { chatMoodActive, type ChatMoodConfig } from '@avalon/shared';
 import { RESIDUAL_VERSION, ResidualPolicy, sigmoid, softmax, topK, type RankedTeam, type ResidualWeights } from './residual';
 import { ImitationPolicy, type ImitationWeights } from './imitation';
+import { ImitationPolicy4, type Imitation4Bundle, type Imitation4Layer } from './imitation4';
 import { ChatMoodState, type ChatMoodView } from './chatMood';
 import type { ResidualAction } from './profile';
 
@@ -188,8 +189,8 @@ function blueApproveBlocked(tuning: Readonly<AgentTuning>, obs: PlayerObservatio
 
 export class KnightAgent extends HeuristicAgent {
   readonly residualPolicy: KnightPolicy;
-  /** 用的是哪一版（2 = 殘差層、3 = 模仿層）。 */
-  readonly policyVersion: 2 | 3;
+  /** 用的是哪一版（2 = 殘差層、3 = 模仿層、4 = v4 模仿層）。 */
+  readonly policyVersion: 2 | 3 | 4;
   readonly residualOff: ReadonlySet<ResidualAction>;
   /** 附加功能「發言狀態影響行為」這一局的心情（沒開 → null）。 */
   readonly chatMood: ChatMoodState | null;
@@ -199,17 +200,14 @@ export class KnightAgent extends HeuristicAgent {
   constructor(
     agentId: string,
     tuning: Partial<AgentTuning> | undefined,
-    residual: ResidualWeights | ImitationWeights | undefined | null,
+    residual: KnightLayer | undefined | null,
     residualOff?: readonly ResidualAction[],
     chatMood?: ChatMoodConfig | null,
     moodRand: () => number = () => Math.random(),
   ) {
     super(agentId, undefined, undefined, tuning);
-    const v3 = residual?.version === 3;
-    this.policyVersion = v3 ? 3 : 2;
-    this.residualPolicy = v3
-      ? new ImitationPolicy(residual as ImitationWeights, this.tuning)
-      : new ResidualPolicy((residual as ResidualWeights | undefined | null) ?? { version: RESIDUAL_VERSION }, this.tuning);
+    this.policyVersion = residual?.version === 4 ? 4 : residual?.version === 3 ? 3 : 2;
+    this.residualPolicy = knightPolicyOf(residual ?? { version: RESIDUAL_VERSION }, this.tuning);
     this.residualOff = new Set(residualOff ?? []);
     this.chatMood = chatMoodActive(chatMood) ? new ChatMoodState(chatMood) : null;
     this.moodRand = moodRand;
@@ -410,21 +408,41 @@ export function imitationEnabled(env: NodeJS.ProcessEnv = process.env): boolean 
   return (env.KNIGHT_MODEL ?? '').trim().toLowerCase() !== 'v2';
 }
 
-/** 一位騎士上桌時用哪一層：profile 有 v3 `imitation`（而且沒被 `KNIGHT_MODEL=v2` 關掉）→ v3；否則 v2 `residual`；都沒有 → 只有開關。 */
+/** 要不要用 v4：`KNIGHT_MODEL=v3`（或 v2）關掉，退回 v3（或 v2）。 */
+export function imitation4Enabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  const m = (env.KNIGHT_MODEL ?? '').trim().toLowerCase();
+  return m !== 'v2' && m !== 'v3';
+}
+
+/** 一位騎士上桌時的那一層（v2 殘差層、v3 模仿層、v4 = 每人那一層 ＋ v3 的權重）。 */
+export type KnightLayer = ResidualWeights | ImitationWeights | Imitation4Bundle;
+
+/**
+ * 一位騎士上桌時用哪一層：profile 有 v4 `imitation4`（＋ v3 `imitation`）→ v4；`KNIGHT_MODEL=v3` → v3；`KNIGHT_MODEL=v2` → v2 `residual`；
+ * 都沒有 → 只有開關。
+ */
 export function knightLayerOf(
-  profile: { residual?: ResidualWeights; imitation?: ImitationWeights } | null | undefined,
+  profile: { residual?: ResidualWeights; imitation?: ImitationWeights; imitation4?: Imitation4Layer } | null | undefined,
   env: NodeJS.ProcessEnv = process.env,
-): ResidualWeights | ImitationWeights | undefined {
+): KnightLayer | undefined {
   if (!profile) return undefined;
+  if (profile.imitation4 && profile.imitation && imitation4Enabled(env)) return { version: 4, layer: profile.imitation4, v3: profile.imitation };
   if (profile.imitation && imitationEnabled(env)) return profile.imitation;
   return profile.residual;
+}
+
+/** 那一層 → 重新打分的物件（擂台、正式對局、模擬瓦的騎士作答共用）。 */
+export function knightPolicyOf(layer: KnightLayer, tuning: Readonly<Partial<AgentTuning>>): KnightPolicy {
+  if (layer.version === 4) return new ImitationPolicy4(layer as Imitation4Bundle, tuning);
+  if (layer.version === 3) return new ImitationPolicy(layer as ImitationWeights, tuning);
+  return new ResidualPolicy(layer as ResidualWeights, tuning);
 }
 
 /** 有殘差層／模仿層或開了「發言狀態影響行為」→ KnightAgent；都沒有 → 一般的 HeuristicAgent（同樣的開關）。 */
 export function buildKnightAgent(
   agentId: string,
   tuning: Partial<AgentTuning> | undefined,
-  residual: ResidualWeights | ImitationWeights | undefined | null,
+  residual: KnightLayer | undefined | null,
   residualOff?: readonly ResidualAction[],
   chatMood?: ChatMoodConfig | null,
 ): HeuristicAgent {

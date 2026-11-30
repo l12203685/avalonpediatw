@@ -20,9 +20,7 @@ import { tuningForOpponent, type OpponentType } from '../../ai/humanProfile';
 import { ForwardAgent } from '../../ai/forward/ForwardAgent';
 import { bayesOptionsOf, bayesRedShare, bayesTeamClean, bayesTeamRedsBelow, bayesWorlds } from '../../ai/belief/BayesBelief';
 import { DEFAULT_KNIGHT_ID, getKnight, knightTuningOverrides } from '../../arena/knights';
-import { ResidualPolicy, type ResidualWeights } from '../../arena/residual';
-import { ImitationPolicy, type ImitationWeights } from '../../arena/imitation';
-import { knightLayerOf, type KnightPolicy } from '../../arena/knightAgent';
+import { knightLayerOf, knightPolicyOf, type KnightPolicy } from '../../arena/knightAgent';
 import { deriveValidLakeTargets } from '../../ai/LakePolicy';
 import { isRed, type SimGame } from './scenario';
 
@@ -215,11 +213,10 @@ function simKnight(game: SimGame, seat: number, knightId: string | null | undefi
   if (!k?.profile) return null;
   const role = game.seatRoles[seat - 1];
   const overrides = knightTuningOverrides(k.id, role, isRed(role) ? 'evil' : 'good');
-  // 有 v3 模仿層 → v3（`KNIGHT_MODEL=v2` 退回 v2 殘差層）；同擂台、正式對局。
+  // 有 v4 → v4、v3 模仿層 → v3（`KNIGHT_MODEL=v3`／`v2` 退回）；同擂台、正式對局。
   const layer = knightLayerOf(k.profile);
   const tuning = { ...tuningForOpponent(SIM_OPPONENT, DEFAULT_AGENT_TUNING), ...overrides };
-  const residual = !layer ? null
-    : layer.version === 3 ? new ImitationPolicy(layer as ImitationWeights, tuning) : new ResidualPolicy(layer as ResidualWeights, tuning);
+  const residual = layer ? knightPolicyOf(layer, tuning) : null;
   return { name: k.baseName, overrides, residual };
 }
 
