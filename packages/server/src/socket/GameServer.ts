@@ -3855,7 +3855,7 @@ export class GameServer implements LiveSnapshotHost {
     }
     // 房間已經清掉（「我的練習局」裡打開的舊局）→ 從存下來的紀錄回報。
     if (!this.practice.has(roomId)) {
-      await this.handleStoredPracticeFlag(uid, obj, sink, reply);
+      await this.handleStoredPracticeFlag(uid, this.historyOwnerUid(socket), obj, sink, reply);
       return;
     }
     const check = this.practice.checkFlag(roomId, obj.entryId, uid);
@@ -3892,12 +3892,13 @@ export class GameServer implements LiveSnapshotHost {
   /** 「這步怪怪的」送在已經清掉的局上（「我的練習局」）：同一套上限，寫同一個分頁，再把「回報過」寫回紀錄。 */
   private async handleStoredPracticeFlag(
     uid: string | undefined,
+    ownerUid: string | undefined,
     obj: Record<string, unknown>,
     sink: PracticeFlagSink,
     reply: (res: PracticeFlagResult) => void,
   ): Promise<void> {
     const gameId = typeof obj.roomId === 'string' ? obj.roomId : '';
-    const found = await this.loadStoredPracticeGame(gameId, uid, obj.key);
+    const found = await this.loadStoredPracticeGame(gameId, ownerUid, obj.key);
     if (!found.ok) {
       reply({ ok: false, error: found.error });
       return;
@@ -3945,6 +3946,17 @@ export class GameServer implements LiveSnapshotHost {
     }
     reply({ ok: true, flagsLeft: Math.max(0, PRACTICE_LIMITS.maxFlagsPerRoom - flagged) });
     void this.practiceDiscord?.forward(row);
+  }
+
+  /**
+   * 「我的練習局」用帳號認人：正式帳號，或伺服器簽發的訪客身分。舊格式的訪客 JSON（uid 是自己填的）不算——
+   * 那樣的連線只能用讀取碼（連結）打開。
+   */
+  private historyOwnerUid(socket: Socket): string | undefined {
+    const user = socket.data.user as User | undefined;
+    if (!user?.uid) return undefined;
+    if (user.provider === 'guest' && socket.data.guestSigned !== true) return undefined;
+    return user.uid;
   }
 
   /**
@@ -4174,7 +4186,8 @@ export class GameServer implements LiveSnapshotHost {
       .filter((k) => typeof k.gameId === 'string' && isPracticeRoomId(k.gameId) && typeof k.key === 'string' && k.key.length <= 64)
       .map((k) => ({ gameId: k.gameId as string, key: k.key as string }));
     try {
-      const games = await store.list(store.ownerKeyOf(uid), keys);
+      const owner = this.historyOwnerUid(socket);
+      const games = await store.list(owner ? store.ownerKeyOf(owner) : null, keys);
       ack({ ok: true, games, ...base });
     } catch (error) {
       console.warn(`[practice-history] list failed: ${error instanceof Error ? error.name : 'unknown'}`);
@@ -4192,7 +4205,7 @@ export class GameServer implements LiveSnapshotHost {
       ack({ ok: false, error: '讀取太頻繁，請稍等一下再試' });
       return;
     }
-    const found = await this.loadStoredPracticeGame(gameId, uid, key);
+    const found = await this.loadStoredPracticeGame(gameId, this.historyOwnerUid(socket), key);
     if (!found.ok) {
       ack({ ok: false, error: found.error });
       return;
@@ -4236,7 +4249,7 @@ export class GameServer implements LiveSnapshotHost {
       const session = this.practice.get(roomId);
       // 房間已經清掉（「我的練習局」裡打開的舊局）→ 從存下來的紀錄回饋。
       if (!session && this.practiceHistory) {
-        await this.handleStoredPracticeExploitAsk(uid, obj, reply);
+        await this.handleStoredPracticeExploitAsk(this.historyOwnerUid(socket), obj, reply);
         return;
       }
       if (!session || !uid || session.ownerId !== uid) {

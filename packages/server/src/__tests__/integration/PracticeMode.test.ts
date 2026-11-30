@@ -22,6 +22,9 @@ import { Server as SocketIOServer } from 'socket.io';
 import { io as ioClient, Socket as ClientSocket } from 'socket.io-client';
 import { AVALON_CONFIG, Room } from '@avalon/shared';
 
+// Server-signed guest tokens (「我的練習局」 trusts only those for account-based access) need the secret before guestAuth loads.
+vi.hoisted(() => { process.env.JWT_SECRET ??= 'practice-mode-test-secret'; });
+
 vi.mock('../../services/supabase', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
@@ -66,6 +69,7 @@ import { getPracticeExploitAskCounter, type PracticeExploitAskResult } from '../
 import type { PracticeSession } from '../../practice/PracticeSessions';
 import { PracticeHistoryStore, derivePracticeHistoryKey, type PracticeGameSummary } from '../../practice/PracticeHistoryStore';
 import { FakeHistorySheets } from '../fixtures/fakeHistorySheets';
+import { mintGuestToken } from '../../middleware/guestAuth';
 
 const BOT_DELAY_SCALE = 0.02;
 
@@ -102,11 +106,11 @@ async function waitFor<T>(
   throw new Error(`Timed out waiting for: ${label}`);
 }
 
-function connect(port: number, uid: string, name: string): Promise<ClientSocket> {
+function connect(port: number, uid: string, name: string, token?: string): Promise<ClientSocket> {
   const socket = ioClient(`http://127.0.0.1:${port}`, {
     transports: ['websocket'],
     reconnection: false,
-    auth: { token: JSON.stringify({ uid, displayName: name }) },
+    auth: { token: token ?? JSON.stringify({ uid, displayName: name }) },
   });
   return new Promise((resolve, reject) => {
     socket.once('connect', () => resolve(socket));
@@ -320,8 +324,9 @@ describe('practice mode — full games over sockets', () => {
     uid: string,
     options: { seat?: number | null; role?: string | null; knight?: string; lineup?: Array<string | null>; fill?: string },
     evilCard: 'success' | 'fail' = 'fail',
+    token?: string,
   ): Promise<{ human: Human; roomId: string }> {
-    const socket = await connect(port, uid, `練習-${uid}`);
+    const socket = await connect(port, uid, `練習-${uid}`, token);
     sockets.push(socket);
     const human = makeHuman(socket, uid, evilCard);
     humans.push(human);
@@ -774,7 +779,9 @@ describe('practice mode — full games over sockets', () => {
     const sheets = new FakeHistorySheets();
     const store = new PracticeHistoryStore(sheets, derivePracticeHistoryKey('practice-mode-test'));
     await boot(sink, exploitSink, store);
-    const { human, roomId } = await playPractice('history-human', { seat: 5, role: 'percival' });
+    // A server-signed guest identity (the site mints one in the background).
+    const signed = mintGuestToken('練習的人');
+    const { human, roomId } = await playPractice(signed.uid, { seat: 5, role: 'percival' }, 'fail', signed.token);
     const trace = human.trace!;
     expect(trace.humanSeat).toBe(5);
     expect(trace.history).toMatchObject({ gameId: roomId, enabled: true, days: 30, maxGames: 50 });
@@ -782,7 +789,7 @@ describe('practice mode — full games over sockets', () => {
     expect(key.length).toBeGreaterThanOrEqual(20);
     // Saved without any feedback (players: 「當下完場沒回饋 記錄就會被洗掉」).
     await waitFor(() => sheets.dataRows() === 1, { label: 'game saved' });
-    expect(sheets.allText()).not.toContain('history-human');
+    expect(sheets.allText()).not.toContain(signed.uid);
     expect(sheets.allText()).not.toContain(key);
 
     // One flag while the room is still there.
@@ -822,7 +829,7 @@ describe('practice mode — full games over sockets', () => {
     })));
     expect(p.scoresheet!.questHistory.map((q) => q.failCount)).toEqual(ended.questHistory.map((q) => q.failCount));
     expect(p.scoresheet!.ladyOfTheLakeHistory.length).toBe((ended.ladyOfTheLakeHistory ?? []).length);
-    expect(JSON.stringify(p)).not.toContain('history-human');
+    expect(JSON.stringify(p)).not.toContain(signed.uid);
 
     // 「這步怪怪的」 afterwards: same sink, the same limits, written back.
     const second = trace.entries.find((e) => e.id !== firstBot.id)!;
@@ -855,5 +862,13 @@ describe('practice mode — full games over sockets', () => {
     expect(viaLink.payload.history?.key).toBe(key);
     const linkList = await emitAck<{ ok: boolean; games: PracticeGameSummary[] }>(other, 'practice:history-list', { keys: [{ gameId: roomId, key }] });
     expect(linkList.games.map((g) => g.gameId)).toEqual([roomId]);
+
+    // An old-format guest token can claim any uid: it never counts as the account (only the link works).
+    const forged = await connect(port, signed.uid, 'Forged');
+    sockets.push(forged);
+    const forgedList = await emitAck<{ ok: boolean; games: PracticeGameSummary[] }>(forged, 'practice:history-list', {});
+    expect(forgedList.games).toEqual([]);
+    const forgedGet = await emitAck<{ ok: boolean }>(forged, 'practice:history-get', { gameId: roomId });
+    expect(forgedGet.ok).toBe(false);
   }, 120000);
 });
