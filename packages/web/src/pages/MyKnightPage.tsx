@@ -45,6 +45,7 @@ import {
   type ResidualActionKey,
   type ValidateAdjustResponse,
 } from '../services/myKnight';
+import { KnightFidelityCard } from '../components/aiKnights/KnightFidelity';
 
 function fmtPct(v: number | null | undefined): string {
   if (typeof v !== 'number' || !Number.isFinite(v)) return '—';
@@ -654,7 +655,12 @@ export default function MyKnightPage(): JSX.Element {
                 )}
 
                 <div className="space-y-1.5 pt-1">
-                  <h3 className="text-xs font-bold text-zinc-200">逐動作精準度（和你的真人牌譜比對）</h3>
+                  <h3 className="text-xs font-bold text-zinc-200">像不像你（每天用你的真實牌局重算）</h3>
+                  <KnightFidelityCard knightName={data.knight.displayName} />
+                </div>
+
+                <div className="space-y-1.5 pt-1">
+                  <h3 className="text-xs font-bold text-zinc-200">上一版的逐動作精準度（v2，每週）</h3>
                   {fidelityRows.length > 0 ? (
                     <div className="overflow-x-auto rounded-lg border border-zinc-800">
                       <table className="w-full text-left text-xs tabular-nums">

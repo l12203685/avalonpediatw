@@ -10,6 +10,7 @@ import {
   knobLines, sparkPoints, type ArenaBot, type ArenaLeaderboard, type ArenaTrend,
   type ArenaSamples,
 } from '../utils/arena';
+import { FidelityBoard } from '../components/aiKnights/KnightFidelity';
 
 /**
  * AI 擂台（#arena；站長 2026-11-26「提供個人AI的雛形 … 以後就可以是一堆自建AI對戰」）。不用登入。
@@ -111,6 +112,8 @@ export default function ArenaPage(): JSX.Element {
           </>
         )}
       </section>
+
+      <FidelityBoard toDisplay={toDisplay} />
 
       <section className={cardCls}>
         <h2 className="mb-2 text-sm font-bold">{t('howTitle')}</h2>
