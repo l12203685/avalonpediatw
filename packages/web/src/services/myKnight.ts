@@ -42,7 +42,6 @@ export interface OfficialKnightOption {
   id: string;
   name: string;
   playerId: string;
-  tag?: string;
   style: string;
 }
 
@@ -76,7 +75,6 @@ export interface MyKnightHistoryItem {
 export interface Layer1ProfileSummary {
   id: string;
   name: string;
-  tag?: string;
   style: string;
   fit: 'fitted' | 'none';
   hasResidual: boolean;
