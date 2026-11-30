@@ -37,6 +37,7 @@ import { pickGoodLakeTargetChain } from './BlueRound32';
 import { goodLake39Pick } from './BlueRound39';
 import { goodLake41Pick } from './BlueRound41';
 import { percivalThumbLake1129 } from './PracticeFix1129';
+import { lakeSanityGood91, lakeSanityRed91 } from './Realism91';
 import { percivalRead39 } from './BlueRound39Percival';
 import { goodLakeHumanPool } from './BlueRound38';
 import { claimPossibleForGoodHolder, returnLakeOptions } from './belief/Certainty';
@@ -207,7 +208,10 @@ export function pickLakeTargetForTeam(
   // The previous lake declared this holder red and a publicly certain-good seat may be laked: return
   // the lake to it (first by seat order). Not doing so admits being red (Certainty A2), so a red holder
   // does it too.
-  if (tuning.returnLake) {
+  // ── AgentTuning.lakeSanity91 bit 2（第 91 回合；Realism91.ts）── 已經公開是紅的紅方持湖者不把湖交給公開確定的好人（不還湖）。
+  const red91 = lakeSanityRed91(tuning, obs, validTargets);
+  if (red91) validTargets = red91;
+  if (tuning.returnLake && !red91) {
     const back = returnLakeOptions(obs, obs.myPlayerId, validTargets);
     if (back.length > 0) return back[0];
   }
@@ -244,7 +248,8 @@ export function pickLakeTargetForTeam(
     // The filter set is knownEvils (∪ knownWizards with the switch off) so
     // each role's view is honoured without branching on myRole.
     const avoidSet = goodLakeAvoidSet(obs, tuning);
-    const unknownCandidates = validTargets.filter(id => !avoidSet.has(id));
+    // ── AgentTuning.lakeSanity91 bit 1（第 91 回合；Realism91.ts）── 不湖公開已經確定的人（拿完沒人時不拿）。
+    const unknownCandidates = lakeSanityGood91(tuning, obs, validTargets.filter(id => !avoidSet.has(id)));
     if (unknownCandidates.length === 0) {
       return validTargets[0];
     }

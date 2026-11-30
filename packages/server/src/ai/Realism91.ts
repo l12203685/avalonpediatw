@@ -1,0 +1,229 @@
+/**
+ * 第 91 回合（像真人、不被摸出規律；站長 2026-11-30「我發現其實AI問題比想像中多」）。
+ * （`Round91.ts` 是同一個編號早先的路線圖 Phase D 前瞻搜尋，PR #237；這一回合的開關放在這個檔案，兩邊互不相干。）
+ *
+ * 練習局的回饋（多位玩家、多局，整體印象）：百科AI 太常鐵咬、太常照派、浪費時間（第三車藍之後第四局還內黑、湖已經確定的人）、
+ * 成功之後每次只拆一個人、第 2 局起每一家算出來的「最佳隊」幾乎一樣（沒有座位視角、不試另一邊）、把正確的外白讀成可疑。
+ * 站長原話：「可以鐵咬 但要考慮鐵咬派錯 跟 不鐵咬派錯 哪個可能性高」「要從任務結果去返回去檢視那個行為的好壞」
+ * 「他們目前還沒有 省時間 的概念」「考慮到分支 + 讓梅林有空間 忠臣不會想重複一直疊才對」「輪到下家後 當下的最佳策略 應該是會選擇嘗試另一邊」。
+ *
+ * 開關（全部預設關；關著時對局逐一相同）：
+ * - (a) `ironBite91` = δ（0 關）：忠臣／派西當隊長（第 2 局起、非強制、不是照派成功的隊）：正式流程挑的隊排除了一個「一直被排除」的人
+ *   （這一局到現在沒有任何提議放過他、自己第 2 局起的提議也都沒放過他；自己的信念不是幾乎確定紅：P(紅) < `IRON_BITE_HI`；確定層也沒定案），
+ *   而且有一支放他的隊乾淨機率 ≥ δ × 正式流程那一隊 → 改派那一支（「鐵咬派錯」和「不鐵咬派錯」差不多時，不鐵咬，順便驗他）。
+ * - (b) `branch91` = δ（0 關）：同一群隊長、同樣的條件，在乾淨機率 ≥ δ × 正式流程那一隊的隊裡，挑和這一局前面的提議重疊最少的
+ *   （「試另一邊」）；同分先比乾淨機率，再用座位＋局面的雜湊（固定、不用亂數）。只在重疊真的比較少時才換。
+ * - (c) `saveTime91`（位元）：1 = 藍方投票：自己的確定層（L1*，含 A1：紅方兩勝之後成功的隊是乾淨的）證明這一隊不可能失敗
+ *   （不確定的人數 < 這一局需要的失敗張數）→ 贊成（梅林隊上有他看得到的紅時不改：INV-M1）；
+ *   2 = 紅方隊長：公開的確定層有「不可能失敗、又含自己」的隊（例如第 3 局 A1 乾淨隊＋自己）→ 派它（真人紅方 93%、機器人 22%）；
+ *   4 = 紅方投票：公開的確定層證明這一隊不可能失敗 → 贊成（反對只是拖時間，也洩漏自己）。
+ * - (c') `retroWhite91` = s（0 關）：信念（藍方座位）讀「出任務而且成功」的提議（第 3 局起、非強制）上隊外的票：贊成的人在紅的世界 × e^(−s·`RETRO_A`)、
+ *   反對的人在紅的世界 × e^(+s·`RETRO_R`)（從任務結果回頭檢視外白；真人局：隊外贊成的人實際 59% 紅、信念說 67%，反對的人實際 73%、信念說 68%）。
+ * - (d) `lakeSanity91`（位元）：1 = 藍方持湖不湖公開已經確定（L1* 公開確定層）的人；2 = 紅方持湖者已經公開是紅（公開確定、或被湖說壞）時，
+ *   不把湖交給公開確定的好人（不照「還湖」、也不挑公開確定的好人；還有別人可以湖的時候）。
+ * - (e) `winWhiten91` = w（0 關）：藍方座位的信念：自己的確定層證明「成功的任務隊上至少一個紅」時，那一次任務的機率項只算 (1 − w)（減弱「成功洗白同隊」）。
+ * - (f) `loyalReuse91` = ρ（0 關；只給真人桌）：忠臣照派成功的隊（`goodReuseExact`）時，有 ρ 的機會（座位＋局面雜湊，固定）不照派、交回正式流程。
+ */
+import type { AgentTuning } from './AgentTuning';
+import type { AgentAction, PlayerObservation } from './types';
+import { bayesOptionsOf, bayesRedShare, bayesTeamRedsBelow } from './belief/BayesBelief';
+import { buildCertainty, buildPublicCertainty, type CertaintyView } from './belief/Certainty';
+
+/** (a) 自己的信念到這裡以上算「幾乎確定紅」，可以一直排除。 */
+export const IRON_BITE_HI = 0.6;
+/** (c') 隊外贊成／反對的人在紅的世界的對數係數（真人局擬合：時間切分前 2/3，`scripts/realismBelief91.ts`）；定義在 `BayesBelief.ts`。 */
+export { RETRO_A, RETRO_R } from './belief/BayesBelief';
+
+/** 診斷計數（自我對打拆解用；不影響決策）。 */
+export const realism91Stats = { bite: 0, branch: 0, saveVote: 0, saveLead: 0, saveRedVote: 0, lakeGood: 0, lakeRed: 0, reuseSkip: 0 };
+
+type Allowed = (team: readonly string[]) => boolean;
+
+function combos<T>(items: readonly T[], k: number): T[][] {
+  const out: T[][] = [];
+  const pick = (start: number, acc: T[]): void => {
+    if (acc.length === k) { out.push([...acc]); return; }
+    for (let i = start; i <= items.length - (k - acc.length); i++) { acc.push(items[i]); pick(i + 1, acc); acc.pop(); }
+  };
+  pick(0, []);
+  return out;
+}
+
+/** 固定的雜湊（FNV-1a）→ [0, 1)。不用亂數，所以關著的開關不會動到任何一局的亂數序列。 */
+export function hash01(s: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
+  return h / 4294967296;
+}
+
+const key = (team: readonly string[]): string => [...team].sort().join(',');
+const jaccard = (a: readonly string[], b: readonly string[]): number => {
+  const sb = new Set(b);
+  const inter = a.filter((x) => sb.has(x)).length;
+  return inter / (a.length + b.length - inter);
+};
+
+function failsRequired(obs: PlayerObservation, view: CertaintyView): number {
+  return view.failsRequired(obs.currentRound ?? 1);
+}
+
+/** 這一隊在 `view` 裡不可能失敗：不確定（不是確定好人）的人數 < 這一局需要的失敗張數。 */
+export function certainlyPasses(obs: PlayerObservation, view: CertaintyView, team: readonly string[]): boolean {
+  if (view.worlds('L1*').length === 0) return false;
+  const good = new Set(view.certGood('L1*'));
+  return team.filter((id) => !good.has(id)).length < failsRequired(obs, view);
+}
+
+/** 成功（沒有失敗、或失敗張數不夠）的上一局的隊被照派（整隊包含在內）。 */
+function isReuseOfLastSuccess(obs: PlayerObservation, team: readonly string[]): boolean {
+  const round = obs.currentRound ?? 1;
+  const last = obs.questHistory.find((q) => q.round === round - 1);
+  if (!last || obs.questResults[round - 2] !== 'success') return false;
+  return last.team.every((id) => team.includes(id));
+}
+
+/**
+ * (a)／(b)：見檔頭。不適用、沒有更好的隊時回傳原本的動作（同一個物件）。`allowed` = 隊長的閘門（必定失敗／被支配、自己的投票規則、湖的禁區、派西的拇指計畫）。
+ */
+export function nearTieTeam91(tuning: Readonly<AgentTuning>, obs: PlayerObservation, action: AgentAction, allowed: Allowed): AgentAction {
+  const dBite = tuning.ironBite91 ?? 0;
+  const dBranch = tuning.branch91 ?? 0;
+  if (!(dBite > 0) && !(dBranch > 0)) return action;
+  if (action.type !== 'team_select' || (obs.seatTeam ?? obs.myTeam) !== 'good' || obs.publicLoyalView === true) return action;
+  if (obs.myRole !== 'loyal' && obs.myRole !== 'percival') return action;
+  const round = obs.currentRound ?? 1;
+  if (round < 2 || (obs.failCount ?? 0) >= 4) return action;
+  if (isReuseOfLastSuccess(obs, action.teamIds)) return action;
+  const me = obs.myPlayerId;
+  const opts = bayesOptionsOf(tuning);
+  const view = buildCertainty(obs);
+  const need = failsRequired(obs, view);
+  const clean = (team: readonly string[]): number => bayesTeamRedsBelow(obs, team, need, opts) ?? 0;
+  const p0 = clean(action.teamIds);
+  if (!(p0 > 0)) return action;
+  const size = action.teamIds.length;
+  const earlier = obs.voteHistory.filter((v) => v.round === round && v.team.length > 0);
+  // (a) 一直被排除的人：這一局到現在沒有提議放過、自己第 2 局起的提議也沒放過；信念不是幾乎確定紅；確定層沒定案。
+  let bitten: string[] = [];
+  if (dBite > 0) {
+    const share = bayesRedShare(obs, opts);
+    const mine = obs.voteHistory.filter((v) => v.round >= 2 && v.leader === me);
+    const onAny = new Set([...earlier.flatMap((v) => v.team), ...mine.flatMap((v) => v.team)]);
+    bitten = obs.allPlayerIds.filter((id) => id !== me && !onAny.has(id) && !action.teamIds.includes(id)
+      && (share.get(id) ?? 0.5) < IRON_BITE_HI && !view.isCertRed(id) && !view.isCertGood(id));
+    if (mine.length === 0 && earlier.length === 0) bitten = [];
+  }
+  const overlap = (team: readonly string[]): number => (earlier.length ? Math.max(...earlier.map((v) => jaccard(team, v.team))) : 0);
+  const ov0 = overlap(action.teamIds);
+  const curKey = key(action.teamIds);
+  let best: { team: string[]; s: number; p: number; h: number; why: 'bite' | 'branch' } | null = null;
+  for (const fill of combos(obs.allPlayerIds.filter((id) => id !== me), size - 1)) {
+    const team = [me, ...fill];
+    if (key(team) === curKey) continue;
+    const bites = bitten.length ? team.filter((id) => bitten.includes(id)).length : 0;
+    const ov = overlap(team);
+    const biteOk = dBite > 0 && bites > 0;
+    const branchOk = dBranch > 0 && earlier.length > 0 && ov < ov0 - 1e-9;
+    if (!biteOk && !branchOk) continue;
+    const p = clean(team);
+    const okBite = biteOk && p >= dBite * p0;
+    const okBranch = branchOk && p >= dBranch * p0;
+    if (!okBite && !okBranch) continue;
+    if (earlier.some((v) => key(v.team) === key(team))) continue;
+    // 先 (a)：多驗一個一直被排除的人；再 (b)：重疊越少越好；同分比乾淨機率，再比雜湊。
+    const s = (okBite ? 10 * bites : 0) + (okBranch ? ov0 - ov : 0);
+    const h = hash01(`${me}|${round}|${obs.failCount ?? 0}|${key(team)}`);
+    if (!best || s > best.s + 1e-9 || (Math.abs(s - best.s) <= 1e-9 && (p > best.p + 1e-12 || (Math.abs(p - best.p) <= 1e-12 && h < best.h)))) {
+      if (!allowed(team)) continue;
+      best = { team, s, p, h, why: okBite ? 'bite' : 'branch' };
+    }
+  }
+  if (!best) return action;
+  if (best.why === 'bite') realism91Stats.bite++; else realism91Stats.branch++;
+  return { type: 'team_select', teamIds: best.team };
+}
+
+/**
+ * (c) 位元 1／4：投票。`vote` = 正式流程的票；回傳要投的票（不改就回傳原本的）。`gateOk(approve)` = 好人的投票閘門沒有擋。
+ */
+export function saveTimeVote91(tuning: Readonly<AgentTuning>, obs: PlayerObservation, vote: boolean, gateOk: () => boolean): boolean {
+  const bits = tuning.saveTime91 ?? 0;
+  if (!bits || vote || obs.gamePhase !== 'team_vote' || (obs.failCount ?? 0) >= 4) return vote;
+  const team = obs.proposedTeam ?? [];
+  if (team.length === 0) return vote;
+  const good = (obs.seatTeam ?? obs.myTeam) === 'good';
+  if (good && (bits & 1) !== 0 && obs.publicLoyalView !== true) {
+    if (obs.myRole === 'merlin' && team.some((id) => obs.knownEvils.includes(id))) return vote;
+    if (!certainlyPasses(obs, buildCertainty(obs), team) || !gateOk()) return vote;
+    realism91Stats.saveVote++;
+    return true;
+  }
+  if (!good && (bits & 4) !== 0) {
+    if (!certainlyPasses(obs, buildPublicCertainty(obs), team)) return vote;
+    realism91Stats.saveRedVote++;
+    return true;
+  }
+  return vote;
+}
+
+/** (c) 位元 2：紅方隊長派「公開確定不可能失敗、又含自己」的隊（有好幾支時挑和最近一次成功任務重疊最多的；同分照雜湊）。 */
+export function saveTimeRedLead91(tuning: Readonly<AgentTuning>, obs: PlayerObservation, action: AgentAction): AgentAction {
+  if (((tuning.saveTime91 ?? 0) & 2) === 0 || action.type !== 'team_select' || (obs.seatTeam ?? obs.myTeam) !== 'evil') return action;
+  if ((obs.failCount ?? 0) >= 4) return action;
+  const view = buildPublicCertainty(obs);
+  if (view.worlds('L1*').length === 0) return action;
+  const me = obs.myPlayerId;
+  const size = action.teamIds.length;
+  // 不確定的人（含自己）最多 need − 1 個：只有需要兩張失敗的局（10 人第 4 局）做得到。
+  if (failsRequired(obs, view) < 2) return action;
+  if (certainlyPasses(obs, view, action.teamIds) && action.teamIds.includes(me)) return action;
+  const lastOk = [...obs.questHistory].reverse().find((q) => obs.questResults[q.round - 1] === 'success');
+  const others = obs.allPlayerIds.filter((id) => id !== me);
+  let best: { team: string[]; s: number; h: number } | null = null;
+  for (const fill of combos(others, size - 1)) {
+    const team = [me, ...fill];
+    if (!certainlyPasses(obs, view, team)) continue;
+    const s = lastOk ? team.filter((id) => lastOk.team.includes(id)).length : 0;
+    const h = hash01(`${me}|${obs.currentRound}|${obs.failCount ?? 0}|${key(team)}|r`);
+    if (!best || s > best.s || (s === best.s && h < best.h)) best = { team, s, h };
+  }
+  if (!best) return action;
+  realism91Stats.saveLead++;
+  return { type: 'team_select', teamIds: best.team };
+}
+
+/** (d) 位元 1：藍方持湖的人選拿掉公開已經確定的人（拿完沒人時不拿）。 */
+export function lakeSanityGood91(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, candidates: string[]): string[] {
+  if (((tuning.lakeSanity91 ?? 0) & 1) === 0) return candidates;
+  const view = buildPublicCertainty(obs);
+  if (view.worlds('L1*').length === 0) return candidates;
+  const settled = new Set([...view.certGood('L1*'), ...view.certRed('L1*')]);
+  const kept = candidates.filter((id) => !settled.has(id));
+  if (kept.length === 0 || kept.length === candidates.length) return candidates;
+  realism91Stats.lakeGood++;
+  return kept;
+}
+
+/** (d) 位元 2：紅方持湖者已經公開是紅 → 不把湖交給公開確定的好人。回傳 null = 不適用（照原本的規則）；否則是拿掉之後的人選。 */
+export function lakeSanityRed91(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, validTargets: readonly string[]): string[] | null {
+  if (((tuning.lakeSanity91 ?? 0) & 2) === 0 || (obs.seatTeam ?? obs.myTeam) !== 'evil') return null;
+  const me = obs.myPlayerId;
+  const view = buildPublicCertainty(obs);
+  if (view.worlds('L1*').length === 0) return null;
+  const accused = (obs.lakeHistory ?? []).some((l) => l.targetId === me && l.declaredClaim === 'evil');
+  if (!accused && !view.isCertRed(me)) return null;
+  const good = new Set(view.certGood('L1*'));
+  const kept = validTargets.filter((id) => !good.has(id));
+  if (kept.length === 0 || kept.length === validTargets.length) return null;
+  realism91Stats.lakeRed++;
+  return kept;
+}
+
+/** (f)：忠臣照派成功的隊時，有 ρ 的機會不照派（座位＋局面雜湊）。true = 這一次不照派。 */
+export function loyalReuseSkip91(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation): boolean {
+  const rho = tuning.loyalReuse91 ?? 0;
+  if (!(rho > 0) || obs.myRole !== 'loyal' || obs.publicLoyalView === true) return false;
+  const skip = hash01(`${obs.myPlayerId}|${obs.currentRound}|${obs.failCount ?? 0}|${obs.voteHistory.length}|reuse91`) < rho;
+  if (skip) realism91Stats.reuseSkip++;
+  return skip;
+}
