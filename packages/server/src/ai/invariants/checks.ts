@@ -19,6 +19,8 @@
  */
 
 import { doomedProposal } from '../MerlinCover';
+import { buildPublicCertainty as buildPublicCertaintySB } from '../belief/Certainty';
+import { exposedRed, observerLakeBreach, observerTeamBreach, observerVoteBreach } from '../ObserverRules';
 import { merlinReuseProposal } from '../MerlinLoyalStyle';
 import { provenReds } from '../ProvenRed';
 import { gatedThumb83InvariantExempt } from '../Round83';
@@ -288,6 +290,52 @@ export function checkMissionCards(records: readonly DecisionRecord[], L: Ledger)
   }
 }
 
+// ── 表壞認定規則（ObserverRules.ts；所有角色）────────────────────
+
+const SB_FORCED = 'forced fifth proposal (A0 / 尾家故意表壞)';
+const SB_EXPOSED = '已被公開證明為紅';
+
+function checkShowBadTeam(obs: PlayerObservation, team: readonly string[], L: Ledger, human: readonly string[] | undefined, unreliable: boolean): void {
+  const pub = buildPublicCertaintySB(obs);
+  if (pub.worlds('L1*').length === 0) return;
+  const breach = observerTeamBreach(obs, team, pub);
+  const humanBreach = human ? observerTeamBreach(obs, human, pub) : null;
+  for (const id of ['INV-SB-T', 'INV-SB-K', 'INV-SB-PR'] as const) {
+    const rule = id.replace('INV-SB-', 'OBS-');
+    const hit = breach === rule;
+    if (!hit && humanBreach !== rule) continue;
+    if ((obs.failCount ?? 0) >= 4) { if (hit) L.record(id, { exempt: SB_FORCED }); continue; }
+    if (exposedRed(obs, pub)) { if (hit) L.record(id, { exempt: SB_EXPOSED }); continue; }
+    if (hit) L.record(id, { violated: true, unreliable });
+    if (human) L.human(id, humanBreach === rule);
+  }
+  if (breach === null && (obs.failCount ?? 0) < 4) L.inc('SB.team.clean');
+}
+
+function checkShowBadVote(obs: PlayerObservation, approve: boolean, L: Ledger, humanVote: boolean | undefined, unreliable: boolean): void {
+  if ((obs.failCount ?? 0) >= 4) return;
+  const team = obs.proposedTeam ?? [];
+  if (team.length === 0) return;
+  const pub = buildPublicCertaintySB(obs);
+  const rule = observerVoteBreach(obs, obs.myPlayerId, team, pub);
+  if (rule === null) return;
+  const id = rule === 'OBS-V' ? 'INV-SB-V' : rule === 'OBS-P3' ? 'INV-SB-P3' : rule === 'OBS-L1' ? 'INV-SB-L1' : null;
+  if (!id) return;
+  if (exposedRed(obs, pub)) { L.record(id, { exempt: SB_EXPOSED }); return; }
+  L.record(id, { violated: approve, unreliable });
+  if (humanVote !== undefined) L.human(id, humanVote);
+}
+
+function checkShowBadLake(obs: PlayerObservation, target: string, L: Ledger, valid?: readonly string[]): void {
+  const pub = buildPublicCertaintySB(obs);
+  const rule = observerLakeBreach(obs, obs.myPlayerId, target, pub);
+  if (rule === null) return;
+  const id = rule === 'OBS-LR' ? 'INV-SB-LR' : 'INV-SB-LG';
+  if (exposedRed(obs, pub)) { L.record(id, { exempt: SB_EXPOSED }); return; }
+  if (valid && valid.every((t) => observerLakeBreach(obs, obs.myPlayerId, t, pub) !== null)) { L.record(id, { exempt: 'no other legal target' }); return; }
+  L.record(id, { violated: true });
+}
+
 // ── Decision checks ────────────────────────────────────────────
 
 /**
@@ -320,6 +368,7 @@ export function checkDecision(
     }
 
     case 'team_select': {
+      if (rec.action?.type === 'team_select') checkShowBadTeam(obs, rec.action.teamIds, L, rec.human?.team, unreliable);
       if (!good || rec.action?.type !== 'team_select') break;
       const team = rec.action.teamIds;
       const human = rec.human?.team;
@@ -403,6 +452,7 @@ export function checkDecision(
     }
 
     case 'team_vote': {
+      if (rec.action?.type === 'team_vote') checkShowBadVote(obs, rec.action.vote, L, rec.human?.vote, unreliable);
       if (!good || rec.action?.type !== 'team_vote') break;
       const approve = rec.action.vote;
       const team = obs.proposedTeam;
@@ -550,6 +600,7 @@ export function checkDecision(
     }
 
     case 'lake_target': {
+      if (rec.lakeTarget) checkShowBadLake(obs, rec.lakeTarget, L, rec.validTargets);
       if (obs.myRole !== 'percival') break;
       const thumbs = obs.knownWizards ?? [];
       const legalThumb = (rec.validTargets ?? []).some((id) => thumbs.includes(id));

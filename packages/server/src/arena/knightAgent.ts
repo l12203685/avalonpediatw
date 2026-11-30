@@ -10,6 +10,8 @@
  * 繼承 HeuristicAgent：伺服器其他地方（`instanceof HeuristicAgent`、`tuning`、`assassinationReadout`、理由說明）照樣能用。
  */
 import { HeuristicAgent } from '../ai/HeuristicAgent';
+import { buildPublicCertainty } from '../ai/belief/Certainty';
+import { enforceObserverRules, exposedRed, observerLakeBreach } from '../ai/ObserverRules';
 import type { AgentTuning } from '../ai/AgentTuning';
 import type { AgentAction, PlayerObservation } from '../ai/types';
 import { deriveValidLakeTargets } from '../ai/LakePolicy';
@@ -101,6 +103,11 @@ export class KnightAgent extends HeuristicAgent {
 
   override act(obs: PlayerObservation): AgentAction {
     const a = super.act(obs);
+    // 表壞認定規則（ObserverRules.ts）：殘差層換掉的提議／票也要過（兩個陣營都一樣；已經被公開證明是紅的座位不管）。
+    return safely(() => enforceObserverRules(obs, this.residualAct(obs, a)), a);
+  }
+
+  private residualAct(obs: PlayerObservation, a: AgentAction): AgentAction {
     return safely(() => {
       // 藍方座位的派隊與投票守引擎的硬規則（`blueTeamBreach`）；其他照 `applyResidualAction`。
       if ((obs.seatTeam ?? obs.myTeam) === 'good') {
@@ -114,7 +121,15 @@ export class KnightAgent extends HeuristicAgent {
   override pickLakeTarget(obs: PlayerObservation, validTargets?: readonly string[]): string {
     const t = super.pickLakeTarget(obs, validTargets);
     if (this.residualOff.has('lakeTarget')) return t;
-    return safely(() => this.residualPolicy.lakeTarget(obs, validTargets ?? deriveValidLakeTargets(obs), t), t);
+    return safely(() => {
+      const r = this.residualPolicy.lakeTarget(obs, validTargets ?? deriveValidLakeTargets(obs), t);
+      // 表壞認定規則：殘差層的湖不能湖公開確定的紅、不能把湖交給公開確定的好（還湖除外）；已經被公開證明是紅的持湖者不交給公開確定的好人。
+      if (r === t) return r;
+      const pub = buildPublicCertainty(obs);
+      if (pub.worlds('L1*').length === 0) return r;
+      if (exposedRed(obs, pub) ? pub.isCertGood(r) && !pub.isCertGood(t) : observerLakeBreach(obs, obs.myPlayerId, r, pub) !== null) return t;
+      return r;
+    }, t);
   }
 
   override declareLake(obs: PlayerObservation, targetId: string, trueFaction: 'good' | 'evil' | undefined): 'good' | 'evil' | null {
