@@ -27,9 +27,7 @@ export interface Knight {
   id: string;
   /** 不含座位序號的名字（`AI騎士_ED`、`AI騎士_百科`）；房間裡的座位名 = 這個 ＋ `_01`、`_02`…。 */
   baseName: string;
-  /** 風格標籤（`藏鋒`、`鐵壁`…）；百科沒有。 */
-  tag?: string;
-  /** 白話的打法說明。 */
+  /** 白話的打法說明（沒有風格稱號；站長 2026-11-30）。 */
   style: string;
   /** null = 百科AI 本身。 */
   profile: BotProfile | null;
@@ -38,7 +36,6 @@ export interface Knight {
 export interface KnightSummary {
   id: string;
   name: string;
-  tag?: string;
   style: string;
   /** 學習樣本（站長 2026-11-27）：網站真人局場數、拿來學的座位數。百科沒有。 */
   samples?: { games: number; seats: number };
@@ -77,7 +74,6 @@ export function buildKnightRegistry(raw: unknown): { knights: Knight[]; rejected
     seen.add(id);
     seenBase.add(baseName.toLowerCase());
     const k: Knight = { id, baseName, style: v.profile.style, profile: v.profile };
-    if (v.profile.tag) k.tag = v.profile.tag;
     knights.push(k);
   }
   return { knights, rejected };
@@ -103,7 +99,6 @@ export function listKnights(): readonly Knight[] {
 export function listKnightSummaries(): KnightSummary[] {
   return registry().map((k) => {
     const s: KnightSummary = { id: k.id, name: k.baseName, style: k.style };
-    if (k.tag) s.tag = k.tag;
     if (k.profile?.samples) s.samples = { games: k.profile.samples.games, seats: k.profile.samples.seats };
     const mood = describeChatMood(knightChatMoodConfig(k.id));
     if (mood) s.chatMood = mood;

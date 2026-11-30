@@ -16,13 +16,12 @@
   "p75": 2.49,
   "max": 3.52
  },
- "tagCounts": {
-  "藏鋒": 5,
-  "鐵壁": 7,
-  "穩健": 5,
-  "寬容": 8,
-  "藏鋒鐵壁": 1,
-  "明燈": 2
+ "directionCounts": {
+  "merlinHidden": 6,
+  "blueStrict": 8,
+  "steady": 5,
+  "blueLoose": 8,
+  "merlinOpen": 2
  },
  "styleCenter": {
   "red": 0,
@@ -33,7 +32,9 @@
   {
    "name": "AI騎士_HAO_01",
    "kept": true,
-   "tag": "藏鋒",
+   "directions": [
+    "merlinHidden"
+   ],
    "heldDecisions": 5199,
    "heldAgreementDefault": 78.4,
    "heldAgreementKnight": 80,
@@ -44,7 +45,9 @@
   {
    "name": "AI騎士_Sin_01",
    "kept": true,
-   "tag": "鐵壁",
+   "directions": [
+    "blueStrict"
+   ],
    "heldDecisions": 5613,
    "heldAgreementDefault": 81.6,
    "heldAgreementKnight": 84.8,
@@ -55,7 +58,9 @@
   {
    "name": "AI騎士_尼克_01",
    "kept": true,
-   "tag": "穩健",
+   "directions": [
+    "steady"
+   ],
    "heldDecisions": 4458,
    "heldAgreementDefault": 81.3,
    "heldAgreementKnight": 82.4,
@@ -66,7 +71,9 @@
   {
    "name": "AI騎士_軒_01",
    "kept": true,
-   "tag": "鐵壁",
+   "directions": [
+    "blueStrict"
+   ],
    "heldDecisions": 4421,
    "heldAgreementDefault": 79.9,
    "heldAgreementKnight": 80.5,
@@ -77,7 +84,9 @@
   {
    "name": "AI騎士_池_01",
    "kept": true,
-   "tag": "寬容",
+   "directions": [
+    "blueLoose"
+   ],
    "heldDecisions": 3442,
    "heldAgreementDefault": 75.3,
    "heldAgreementKnight": 76.4,
@@ -88,7 +97,9 @@
   {
    "name": "AI騎士_海月_01",
    "kept": true,
-   "tag": "藏鋒",
+   "directions": [
+    "merlinHidden"
+   ],
    "heldDecisions": 3474,
    "heldAgreementDefault": 81.1,
    "heldAgreementKnight": 83.1,
@@ -99,7 +110,9 @@
   {
    "name": "AI騎士_黑羊_01",
    "kept": true,
-   "tag": "鐵壁",
+   "directions": [
+    "blueStrict"
+   ],
    "heldDecisions": 3523,
    "heldAgreementDefault": 80,
    "heldAgreementKnight": 80.4,
@@ -110,7 +123,7 @@
   {
    "name": null,
    "kept": false,
-   "tag": null,
+   "directions": null,
    "heldDecisions": 2907,
    "heldAgreementDefault": 80.9,
    "heldAgreementKnight": 80.9,
@@ -121,7 +134,9 @@
   {
    "name": "AI騎士_洋蔥_01",
    "kept": true,
-   "tag": "穩健",
+   "directions": [
+    "steady"
+   ],
    "heldDecisions": 2954,
    "heldAgreementDefault": 79.4,
    "heldAgreementKnight": 81.6,
@@ -132,7 +147,9 @@
   {
    "name": "AI騎士_豬豬_01",
    "kept": true,
-   "tag": "寬容",
+   "directions": [
+    "blueLoose"
+   ],
    "heldDecisions": 2445,
    "heldAgreementDefault": 80.2,
    "heldAgreementKnight": 82.6,
@@ -143,7 +160,9 @@
   {
    "name": "AI騎士_JOY_01",
    "kept": true,
-   "tag": "藏鋒",
+   "directions": [
+    "merlinHidden"
+   ],
    "heldDecisions": 2129,
    "heldAgreementDefault": 77.8,
    "heldAgreementKnight": 79.4,
@@ -154,7 +173,10 @@
   {
    "name": "AI騎士_Dean_01",
    "kept": true,
-   "tag": "藏鋒鐵壁",
+   "directions": [
+    "merlinHidden",
+    "blueStrict"
+   ],
    "heldDecisions": 2179,
    "heldAgreementDefault": 81,
    "heldAgreementKnight": 82.6,
@@ -165,7 +187,9 @@
   {
    "name": "AI騎士_菜_01",
    "kept": true,
-   "tag": "寬容",
+   "directions": [
+    "blueLoose"
+   ],
    "heldDecisions": 2184,
    "heldAgreementDefault": 77.4,
    "heldAgreementKnight": 78.9,
@@ -176,7 +200,9 @@
   {
    "name": "AI騎士_Liang_01",
    "kept": true,
-   "tag": "穩健",
+   "directions": [
+    "steady"
+   ],
    "heldDecisions": 2303,
    "heldAgreementDefault": 79.7,
    "heldAgreementKnight": 82.1,
@@ -187,7 +213,9 @@
   {
    "name": "AI騎士_kevin_01",
    "kept": true,
-   "tag": "鐵壁",
+   "directions": [
+    "blueStrict"
+   ],
    "heldDecisions": 2185,
    "heldAgreementDefault": 78.6,
    "heldAgreementKnight": 79.2,
@@ -198,7 +226,9 @@
   {
    "name": "AI騎士_雪怪_01",
    "kept": true,
-   "tag": "明燈",
+   "directions": [
+    "merlinOpen"
+   ],
    "heldDecisions": 1850,
    "heldAgreementDefault": 80.3,
    "heldAgreementKnight": 82.4,
@@ -209,7 +239,7 @@
   {
    "name": null,
    "kept": false,
-   "tag": null,
+   "directions": null,
    "heldDecisions": 2029,
    "heldAgreementDefault": 82,
    "heldAgreementKnight": 81.2,
@@ -220,7 +250,9 @@
   {
    "name": "AI騎士_黃某人_01",
    "kept": true,
-   "tag": "寬容",
+   "directions": [
+    "blueLoose"
+   ],
    "heldDecisions": 1974,
    "heldAgreementDefault": 79.4,
    "heldAgreementKnight": 82,
@@ -231,7 +263,9 @@
   {
    "name": "AI騎士_午夜_01",
    "kept": true,
-   "tag": "明燈",
+   "directions": [
+    "merlinOpen"
+   ],
    "heldDecisions": 1817,
    "heldAgreementDefault": 78.8,
    "heldAgreementKnight": 80.4,
@@ -242,7 +276,9 @@
   {
    "name": "AI騎士_Lori_01",
    "kept": true,
-   "tag": "鐵壁",
+   "directions": [
+    "blueStrict"
+   ],
    "heldDecisions": 1602,
    "heldAgreementDefault": 79.9,
    "heldAgreementKnight": 83,
@@ -253,7 +289,9 @@
   {
    "name": "AI騎士_大星_01",
    "kept": true,
-   "tag": "寬容",
+   "directions": [
+    "blueLoose"
+   ],
    "heldDecisions": 1561,
    "heldAgreementDefault": 80.4,
    "heldAgreementKnight": 83.3,
@@ -264,7 +302,9 @@
   {
    "name": "AI騎士_ED_01",
    "kept": true,
-   "tag": "藏鋒",
+   "directions": [
+    "merlinHidden"
+   ],
    "heldDecisions": 1454,
    "heldAgreementDefault": 79.2,
    "heldAgreementKnight": 80,
@@ -275,7 +315,9 @@
   {
    "name": "AI騎士_Vash_01",
    "kept": true,
-   "tag": "鐵壁",
+   "directions": [
+    "blueStrict"
+   ],
    "heldDecisions": 1212,
    "heldAgreementDefault": 80.5,
    "heldAgreementKnight": 83.3,
@@ -286,7 +328,9 @@
   {
    "name": "AI騎士_Emma_01",
    "kept": true,
-   "tag": "藏鋒",
+   "directions": [
+    "merlinHidden"
+   ],
    "heldDecisions": 1238,
    "heldAgreementDefault": 80.7,
    "heldAgreementKnight": 81.1,
@@ -297,7 +341,9 @@
   {
    "name": "AI騎士_TEN_01",
    "kept": true,
-   "tag": "穩健",
+   "directions": [
+    "steady"
+   ],
    "heldDecisions": 1326,
    "heldAgreementDefault": 80.9,
    "heldAgreementKnight": 83.4,
@@ -308,7 +354,9 @@
   {
    "name": "AI騎士_豬羊_01",
    "kept": true,
-   "tag": "寬容",
+   "directions": [
+    "blueLoose"
+   ],
    "heldDecisions": 1322,
    "heldAgreementDefault": 81.5,
    "heldAgreementKnight": 82.8,
@@ -319,7 +367,9 @@
   {
    "name": "AI騎士_很乖_01",
    "kept": true,
-   "tag": "寬容",
+   "directions": [
+    "blueLoose"
+   ],
    "heldDecisions": 1256,
    "heldAgreementDefault": 77.4,
    "heldAgreementKnight": 79.5,
@@ -330,7 +380,9 @@
   {
    "name": "AI騎士_爾勵_01",
    "kept": true,
-   "tag": "穩健",
+   "directions": [
+    "steady"
+   ],
    "heldDecisions": 341,
    "heldAgreementDefault": 78.9,
    "heldAgreementKnight": 82.4,
@@ -341,7 +393,9 @@
   {
    "name": "AI騎士_Dal_01",
    "kept": true,
-   "tag": "寬容",
+   "directions": [
+    "blueLoose"
+   ],
    "heldDecisions": 390,
    "heldAgreementDefault": 80.5,
    "heldAgreementKnight": 83.1,
@@ -352,7 +406,9 @@
   {
    "name": "AI騎士_C5_01",
    "kept": true,
-   "tag": "鐵壁",
+   "directions": [
+    "blueStrict"
+   ],
    "heldDecisions": 212,
    "heldAgreementDefault": 81.6,
    "heldAgreementKnight": 82.1,

@@ -10,7 +10,7 @@
  * The web client keeps a structural copy of these types in
  * `packages/web/src/services/practice.ts`.
  */
-import type { Role } from '@avalon/shared';
+import type { LadyOfTheLakeRecord, QuestRecord, Role, VoteRecord } from '@avalon/shared';
 import { DEFAULT_KNIGHT_ID, resolveKnightId, type KnightFill } from '../arena/knights';
 
 export const PRACTICE_ROOM_PREFIX = 'PRACTICE-';
@@ -152,6 +152,35 @@ export interface PracticeTracePayload {
    * enabled＝這台伺服器會問也存得下來；done＝局後那一題已經回答或略過；wholeGameLeft＝「整局回饋（不限某一步）」還能送幾則。
    */
   exploitAsk?: { enabled: boolean; done: boolean; wholeGameLeft: number };
+  /** 玩家坐哪個座位（1-based）。「我的練習局」讀回來的局一定有（那時 seats 的 playerId 是 `s{座位}`）。 */
+  humanSeat?: number;
+  /** 局結束的時間（epoch ms）。 */
+  endedAt?: number;
+  /** 「我的練習局」：這局存了沒、連結用的讀取碼（只給這局的玩家）。 */
+  history?: PracticeHistoryInfo;
+  /** 派票紀錄（「我的練習局」讀回來的局才有；id 都是 `s{座位}`，對到 seats 的 playerId）。 */
+  scoresheet?: PracticeScoresheet;
+}
+
+export interface PracticeHistoryInfo {
+  gameId: string;
+  /** 連結用的讀取碼（局剛結束時、或帶著它打開的人才拿得到；伺服器只存雜湊）。 */
+  key?: string;
+  /** false = 這台伺服器存不了（`unavailableReason` 說為什麼）。 */
+  enabled: boolean;
+  unavailableReason?: string;
+  /** 從「我的練習局」讀回來的（房間已經清掉了）。 */
+  stored?: boolean;
+  /** 保留幾天、每位玩家最近幾局。 */
+  days: number;
+  maxGames: number;
+}
+
+export interface PracticeScoresheet {
+  voteHistory: VoteRecord[];
+  questHistory: QuestRecord[];
+  ladyOfTheLakeHistory: LadyOfTheLakeRecord[];
+  assassinTargetSeat?: number;
 }
 
 export interface PracticeFlagResult {

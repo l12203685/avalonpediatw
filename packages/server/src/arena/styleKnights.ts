@@ -4,11 +4,11 @@
  * 站長原話：「以後整個系統裡面的百科AI 都改名成 AI騎士_{風格}_{##} / 如果風格沒指定 就是「百科」 就是目前訓練出來的 /
  * 我希望你先針對目前的強者 或是至少總場數超過250場的玩家分別建立他們各自風格的AI騎士」；
  * 之後改成：「還是直接用玩家id吧 repo本身公開也沒關係 因為玩家也是匿名」→ 名字是 `AI騎士_{玩家ID}_{##}`，
- * 擬合出來的風格標籤（穩健／激進／鐵壁…）放在 profile 的 `tag`。
+ * 不取風格綽號（站長 2026-11-30 裁定拿掉以前自己編的兩、四個字的稱號）；說明只寫量出來的方向。
  *
  * 一隻 AI騎士 = 百科AI 的引擎 ＋ 擂台白名單裡的開關（`knobs.ts`），開關值用那位玩家自己的決策擬合
  * （`scripts/styleKnights.ts`：真人局重播，同第 1 關／人類 PR 量尺的 `agreement` 重播）。
- * 這個模組是純函式：擬合用的「決策族」、混合比例與格點的收縮估計、風格標籤、白話說明、名字與資料夾 id。
+ * 這個模組是純函式：擬合用的「決策族」、混合比例與格點的收縮估計、打法方向、白話說明、名字與資料夾 id。
  */
 import { DEFAULT_AGENT_TUNING, type AgentTuning } from '../ai/AgentTuning';
 import { ARENA_ROLES, HOUSE_AUTHOR, NAME_MAX, type ArenaRole, type BotProfile, type KnobValues } from './profile';
@@ -307,48 +307,38 @@ export function choicesToLayers(families: readonly Family[], choices: FittedChoi
   return out;
 }
 
-/** profile 裡某個角色實際用的開關值（只看白名單、用來算標籤與說明）。 */
+/** profile 裡某個角色實際用的開關值（只看白名單、用來算方向與說明）。 */
 function knobAt(layers: Pick<BotProfile, 'sides' | 'roles'>, role: ArenaRole, key: KnobKey): number | boolean {
   const side = (EVIL_ROLES as readonly string[]).includes(role) ? 'evil' : 'good';
   const v = layers.roles?.[role]?.[key] ?? layers.sides?.[side]?.[key];
   return (v ?? DEFAULT_AGENT_TUNING[key]) as number | boolean;
 }
 
-// ── 風格標籤（固定詞表）──────────────────────────────────────
+// ── 打法方向（白話，不取綽號）──────────────────────────────
 
 /**
- * 風格標籤的詞表（固定；測試檢查）。每個詞是一個方向：
- * 紅方 激進／潛伏、藍方投票 鐵壁／寬容、梅林 明燈／藏鋒；哪個方向都不明顯 = 穩健。
- * 最明顯的一個方向當標籤；第二明顯的也夠強（≥ 第一的 0.6 倍）就接在後面（四個字，例如「激進鐵壁」）。
+ * 站長 2026-11-30：「…那三小」「他又亂搞一些我不知道的東西」——以前這裡會給每位騎士一個兩、四個字的風格綽號，
+ * 那是我們自己編的、站長沒同意過，全部拿掉。騎士只叫 `AI騎士_{玩家ID}`，
+ * 說明只寫量出來的方向（下面的白話句，和其他 AI騎士 的中位數比）。
+ *
+ * 三條方向軸：紅方（更衝／更會藏）、藍方投票（更嚴／更鬆）、梅林（更常照看到的紅投票／藏得更深）；哪個方向都不明顯 = 接近。
+ * 最明顯的一個方向寫出來；第二明顯的也夠強（≥ 第一的 0.6 倍）就接在後面。
  */
-export const STYLE_WORDS = {
-  steady: '穩健',
-  redBold: '激進',
-  redSly: '潛伏',
-  blueStrict: '鐵壁',
-  blueLoose: '寬容',
-  merlinOpen: '明燈',
-  merlinHidden: '藏鋒',
+export const STYLE_DIRECTIONS = {
+  steady: '各方面都接近{比}',
+  redBold: '紅方比{比}更衝、更不藏',
+  redSly: '紅方比{比}更會藏',
+  blueStrict: '藍方投票比{比}嚴',
+  blueLoose: '藍方投票比{比}鬆',
+  merlinOpen: '梅林比{比}更常照自己看到的紅投票',
+  merlinHidden: '梅林比{比}藏得深',
 } as const;
-export type StyleWord = typeof STYLE_WORDS[keyof typeof STYLE_WORDS];
+export type StyleDirection = keyof typeof STYLE_DIRECTIONS;
 
-/** 每個詞的白話（`{比}` = 比較的對象：其他 AI騎士，或百科AI）。 */
-export const STYLE_GLOSS: Readonly<Record<StyleWord, string>> = {
-  穩健: '各方面都接近{比}',
-  激進: '紅方比{比}更衝、更不藏',
-  潛伏: '紅方比{比}更會藏',
-  鐵壁: '藍方投票比{比}嚴',
-  寬容: '藍方投票比{比}鬆',
-  明燈: '梅林比{比}更常照自己看到的紅投票',
-  藏鋒: '梅林比{比}藏得深',
-};
-
-/** 標籤 → 白話（四個字的標籤 = 兩個詞）。 */
-export function glossOf(tag: string, versus: string): string {
-  const words = tag.length === 4 ? [tag.slice(0, 2), tag.slice(2)] : [tag];
-  return words.map((w) => (STYLE_GLOSS[w as StyleWord] ?? w).replace('{比}', versus)).join('，');
+/** 方向 → 一句白話（`versus` = 比較的對象：其他 AI騎士，或百科AI）。 */
+export function directionText(dirs: readonly StyleDirection[], versus: string): string {
+  return dirs.map((d) => STYLE_DIRECTIONS[d].replace('{比}', versus)).join('，');
 }
-export const STYLE_VOCAB: readonly StyleWord[] = Object.values(STYLE_WORDS);
 
 /** 一個方向至少要偏離這麼多才算（0..1，偏離預設的幅度）。 */
 export const STYLE_MIN = 0.25;
@@ -366,7 +356,7 @@ export function styleAxes(layers: Pick<BotProfile, 'sides' | 'roles'>): { red: n
   };
   // 四個紅方角色裡偏離最大的那一個（大多數開關放在整個紅方，所以通常都一樣）。
   const redScore = EVIL_ROLES.map(red).reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a), 0);
-  // 鐵壁 = 不在隊上更不放行（外白門檻高）、在隊上更常內黑（內黑門檻低）。
+  // 投票更嚴 = 不在隊上更不放行（外白門檻高）、在隊上更常內黑（內黑門檻低）。
   const blueRole = (role: ArenaRole): number =>
     ((knobAt(layers, role, 'goodBayesGood') as number) - D.goodBayesGood) / 0.2
     + (D.goodBayesBad - (knobAt(layers, role, 'goodBayesBad') as number)) / 0.15
@@ -381,7 +371,7 @@ export function styleAxes(layers: Pick<BotProfile, 'sides' | 'roles'>): { red: n
 export interface StyleCenter { red: number; blue: number; merlin: number }
 export const NO_CENTER: StyleCenter = { red: 0, blue: 0, merlin: 0 };
 
-/** 一群 AI騎士 每條方向軸的中位數（標籤和「其他 AI騎士」比，不是和百科AI 比：幾乎所有真人都比百科AI 少內黑，和百科AI 比全部都是「寬容」）。 */
+/** 一群 AI騎士 每條方向軸的中位數（方向和「其他 AI騎士」比，不是和百科AI 比：幾乎所有真人都比百科AI 少內黑，和百科AI 比全部都是「投票比較鬆」）。 */
 export function styleCenter(all: ReadonlyArray<Pick<BotProfile, 'sides' | 'roles'>>): StyleCenter {
   if (all.length === 0) return NO_CENTER;
   const med = (xs: number[]): number => {
@@ -393,18 +383,18 @@ export function styleCenter(all: ReadonlyArray<Pick<BotProfile, 'sides' | 'roles
   return { red: med(ax.map((a) => a.red)), blue: med(ax.map((a) => a.blue)), merlin: med(ax.map((a) => a.merlin)) };
 }
 
-/** 風格標籤（2 或 4 個字，詞表裡的詞）。`center` = 比較的基準（預設 = 百科AI 本身）。 */
-export function styleTag(layers: Pick<BotProfile, 'sides' | 'roles'>, center: StyleCenter = NO_CENTER): string {
+/** 量出來最明顯的一、兩個方向（都不明顯 → `['steady']`）。`center` = 比較的基準（預設 = 百科AI 本身）。 */
+export function styleDirections(layers: Pick<BotProfile, 'sides' | 'roles'>, center: StyleCenter = NO_CENTER): StyleDirection[] {
   const raw = styleAxes(layers);
   const ax = { red: raw.red - center.red, blue: raw.blue - center.blue, merlin: raw.merlin - center.merlin };
-  const dims: Array<{ score: number; word: StyleWord }> = [
-    { score: Math.abs(ax.red), word: ax.red >= 0 ? STYLE_WORDS.redBold : STYLE_WORDS.redSly },
-    { score: Math.abs(ax.blue), word: ax.blue >= 0 ? STYLE_WORDS.blueStrict : STYLE_WORDS.blueLoose },
-    { score: Math.abs(ax.merlin), word: ax.merlin >= 0 ? STYLE_WORDS.merlinOpen : STYLE_WORDS.merlinHidden },
+  const dims: Array<{ score: number; dir: StyleDirection }> = [
+    { score: Math.abs(ax.red), dir: ax.red >= 0 ? 'redBold' as const : 'redSly' as const },
+    { score: Math.abs(ax.blue), dir: ax.blue >= 0 ? 'blueStrict' as const : 'blueLoose' as const },
+    { score: Math.abs(ax.merlin), dir: ax.merlin >= 0 ? 'merlinOpen' as const : 'merlinHidden' as const },
   ].filter((d) => d.score >= STYLE_MIN).sort((a, b) => b.score - a.score);
-  if (dims.length === 0) return STYLE_WORDS.steady;
-  if (dims.length >= 2 && dims[1].score >= 0.6 * dims[0].score) return `${dims[0].word}${dims[1].word}`;
-  return dims[0].word;
+  if (dims.length === 0) return ['steady'];
+  if (dims.length >= 2 && dims[1].score >= 0.6 * dims[0].score) return [dims[0].dir, dims[1].dir];
+  return [dims[0].dir];
 }
 
 // ── 白話說明 ────────────────────────────────────────────────
@@ -447,8 +437,8 @@ function whoOf(roles: readonly string[], side: 'good' | 'evil' | null): string {
   return roles.map((r) => ROLE_ZH[r as ArenaRole] ?? r).join('、');
 }
 
-/** profile 的白話說明（≤ 300 字；擂台 `style` 欄）。 */
-export function describeStyle(layers: Pick<BotProfile, 'sides' | 'roles'>, tag: string, versus = '百科AI'): string {
+/** profile 的白話說明（≤ 300 字；擂台 `style` 欄）。`dirs` = 量出來的方向（styleDirections）。 */
+export function describeStyle(layers: Pick<BotProfile, 'sides' | 'roles'>, dirs: readonly StyleDirection[] = ['steady'], versus = '百科AI'): string {
   const lines: string[] = [];
   for (const [k, v] of Object.entries(layers.sides?.evil ?? {})) {
     const s = describeKnob(k as KnobKey, v as number | boolean, '紅方');
@@ -469,7 +459,7 @@ export function describeStyle(layers: Pick<BotProfile, 'sides' | 'roles'>, tag: 
     const s = describeKnob(e.key, e.value, allRedButOberon ? '紅方（奧伯倫除外）' : whoOf(e.roles, null));
     if (s) lines.push(s);
   }
-  const head = `依一位玩家自己的真人牌局擬合的打法。風格「${tag}」：${glossOf(tag, versus)}。和百科AI 不同的地方：`;
+  const head = `依一位玩家自己的真人牌局擬合的打法。${directionText(dirs, versus)}。和百科AI 不同的地方：`;
   const body = lines.length ? `${lines.join('；')}。其他照百科AI。` : '沒有，和百科AI 幾乎一樣。';
   let text = head + body;
   if ([...text].length > 300) text = `${[...text].slice(0, 299).join('')}…`;
@@ -514,15 +504,13 @@ export function knightFolderId(playerId: string, serial: number): string {
 
 /** 一份 AI騎士 的 profile（擂台格式，作者固定 AI騎士團）。 */
 export function buildKnightProfile(playerId: string, layers: Pick<BotProfile, 'sides' | 'roles'>, center: StyleCenter = NO_CENTER): BotProfile {
-  const tag = styleTag(layers, center);
   const versus = center === NO_CENTER ? '百科AI' : '其他 AI騎士';
   const p: BotProfile = {
     schema: 1,
     name: knightName(playerId),
     author: HOUSE_AUTHOR,
     official: true,
-    style: describeStyle(layers, tag, versus),
-    tag,
+    style: describeStyle(layers, styleDirections(layers, center), versus),
   };
   if (layers.sides) p.sides = layers.sides;
   if (layers.roles) p.roles = layers.roles;

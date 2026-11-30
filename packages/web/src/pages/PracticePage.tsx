@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, ChevronRight, Loader2, RefreshCw, UserRound } from 'lucide-react';
+import { AlertTriangle, ChevronRight, ClipboardList, Loader2, Play, RefreshCw, UserRound } from 'lucide-react';
 import { useGameStore } from '../store/gameStore';
+import { usePracticeStore } from '../store/practiceStore';
+import PracticeHistoryPanel from '../components/practice/PracticeHistoryPanel';
 import { retrySiteSession, sessionFailed, subscribeSessionFailed } from '../services/siteSession';
 import PracticeSetupPanel from '../components/practice/PracticeSetupPanel';
 import { PRACTICE_NS } from '../i18n/practice';
@@ -13,6 +15,8 @@ import { PRACTICE_NS } from '../i18n/practice';
  * 不用登入：App 進站時已在背景拿訪客身分（services/siteSession.ts）；伺服器（免費方案）閒置會睡，
  * 第一次連線要等 30–60 秒，這段時間顯示喚醒中、開始鈕先停用，等太久可按「重新連線」。
  * 開始後進原本的遊戲畫面（RoomPage）；結束練習／回練習設定 → 回這頁，「返回」→ 上次的頁籤。
+ *
+ * 「我的練習局」分頁（站長 2026-11-30）：自己打過的練習局，派票紀錄＋機器人每一步的理由，之後也還能回饋（#my-practice）。
  */
 
 /** 等這麼久（秒）還沒連上，就顯示「重新連線」。 */
@@ -30,6 +34,9 @@ export default function PracticePage(): JSX.Element {
   const socketStatus = useGameStore((s) => s.socketStatus);
   const setGameState = useGameStore((s) => s.setGameState);
   const connected = currentPlayer !== null && socketStatus === 'connected';
+  const historyOpen = usePracticeStore((s) => s.historyOpen);
+  const openHistory = usePracticeStore((s) => s.openHistory);
+  const closeHistory = usePracticeStore((s) => s.closeHistory);
 
   // 等了幾秒：since = 開始等（進頁、斷線、按重新連線）的時間
   const [since, setSince] = useState(() => Date.now());
@@ -109,8 +116,32 @@ export default function PracticePage(): JSX.Element {
     );
   }
 
+  const tabCls = (on: boolean): string => `flex min-w-0 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-[13px] font-bold transition-colors ${
+    on ? 'bg-white text-black' : 'text-zinc-300 hover:bg-zinc-800 hover:text-white'
+  }`;
+  const tabs = (
+    <div role="tablist" aria-label={t('historyTabs')} className="mb-3 grid grid-cols-2 gap-1 rounded-lg bg-zinc-900 p-1">
+      <button type="button" role="tab" aria-selected={!historyOpen} data-testid="practice-tab-setup" onClick={closeHistory} className={tabCls(!historyOpen)}>
+        <Play size={14} className="flex-shrink-0" />{t('setupTab')}
+      </button>
+      <button type="button" role="tab" aria-selected={historyOpen} data-testid="practice-tab-history" onClick={() => { if (!historyOpen) openHistory(null); }} className={tabCls(historyOpen)}>
+        <ClipboardList size={14} className="flex-shrink-0" />{t('historyTab')}
+      </button>
+    </div>
+  );
+
+  if (historyOpen) {
+    return (
+      <div className="relative mx-auto max-w-3xl px-4 pb-16 pt-4" data-testid="practice-page">
+        {tabs}
+        <PracticeHistoryPanel connected={connected} status={status} isGuest={isGuest(currentPlayer)} />
+      </div>
+    );
+  }
+
   return (
     <div className="relative mx-auto max-w-xl px-4 pb-16 pt-4" data-testid="practice-page">
+      {tabs}
       <PracticeSetupPanel
         ready={connected}
         status={status}

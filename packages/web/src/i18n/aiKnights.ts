@@ -22,7 +22,7 @@ const zhTW = {
     collab: '一起改',
   },
   tabsLabel: 'AI騎士團的分頁',
-  names: '名字：每一隻都叫「AI騎士_風格_編號」，風格沒寫就是「百科」＝目前訓練出來的那一隻（例：AI騎士_百科_03）。以前叫「百科AI」。',
+  names: '名字：每一位都叫「AI騎士_玩家ID」＝用那位玩家自己的真人牌局學的；「AI騎士_百科」＝目前訓練出來的那一隻（以前叫「百科AI」）。同一桌有好幾個同一位時，座位名後面加編號（例：AI騎士_百科_03）。',
   mine: {
     title: '我的騎士',
     soon: '還在做',
@@ -49,7 +49,7 @@ const en: typeof zhTW = {
     collab: 'Improve',
   },
   tabsLabel: 'AI Knights sections',
-  names: 'Names: every bot is "AI騎士_style_number"; no style means "百科", the engine trained so far (e.g. AI騎士_百科_03). It used to be called "百科AI".',
+  names: 'Names: each knight is "AI騎士_<player ID>", learned from that player\'s own games; "AI騎士_百科" is the engine trained so far (it used to be called "百科AI"). When one knight takes several seats at a table, the seat names get a number (e.g. AI騎士_百科_03).',
   mine: {
     title: 'My knight',
     soon: 'Coming soon',
