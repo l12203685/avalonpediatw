@@ -76,15 +76,15 @@ export function KnightFidelityDetail({ k, file, toDisplay = same }: { k: FidKnig
   return (
     <div className="space-y-3 text-xs" data-testid="knight-fidelity-detail">
       <div className="overflow-x-auto rounded-lg border border-zinc-800">
-        <table className="w-full min-w-[520px] text-left tabular-nums">
+        <table className="w-full text-left tabular-nums">
           <thead className="bg-zinc-950 text-[11px] text-zinc-400">
             <tr>
               <th className="px-2 py-1.5">動作</th>
               <th className="px-2 py-1.5 text-right">決策點</th>
               <th className="px-2 py-1.5 text-right text-amber-200">像不像</th>
-              <th className="px-2 py-1.5 text-right">離 90%</th>
+              <th className="hidden px-2 py-1.5 text-right sm:table-cell">離 90%</th>
               <th className="px-2 py-1.5 text-right">百科</th>
-              <th className="px-2 py-1.5 text-right">看過答案</th>
+              <th className="hidden px-2 py-1.5 text-right sm:table-cell">看過答案</th>
               {hasNew && <th className="px-2 py-1.5 text-right">新局</th>}
             </tr>
           </thead>
@@ -99,11 +99,11 @@ export function KnightFidelityDetail({ k, file, toDisplay = same }: { k: FidKnig
                   <td className="px-2 py-1.5 text-right text-zinc-400">{c.n ?? '—'}</td>
                   <td className="px-2 py-1.5 text-right font-semibold text-amber-200">
                     {f1 ? (c.v === null ? '—' : c.v.toFixed(2)) : fmtFidPct(c.v)}
-                    {c.lo !== undefined && c.lo !== null && <span className="ml-1 text-[10px] font-normal text-zinc-500">{f1 ? `${c.lo.toFixed(2)}–${(c.hi ?? 0).toFixed(2)}` : `${Math.round(c.lo * 100)}–${Math.round((c.hi ?? 0) * 100)}`}</span>}
+                    {c.lo !== undefined && c.lo !== null && <span className="ml-1 hidden text-[10px] font-normal text-zinc-500 sm:inline">{f1 ? `${c.lo.toFixed(2)}–${(c.hi ?? 0).toFixed(2)}` : `${Math.round(c.lo * 100)}–${Math.round((c.hi ?? 0) * 100)}`}</span>}
                   </td>
-                  <td className="px-2 py-1.5 text-right text-zinc-400">{gap === null ? '' : gap === 0 ? '已到' : `差 ${gap}`}</td>
+                  <td className="hidden px-2 py-1.5 text-right text-zinc-400 sm:table-cell">{gap === null ? '' : gap === 0 ? '已到' : `差 ${gap}`}</td>
                   <td className="px-2 py-1.5 text-right text-zinc-400">{f1 ? (cell(k, key, 'D', true).v?.toFixed(2) ?? '—') : fmtFidPct(cell(k, key, 'D', false).v)}</td>
-                  <td className="px-2 py-1.5 text-right text-zinc-500">{f1 ? (cell(k, key, 'V3in', true).v?.toFixed(2) ?? '—') : fmtFidPct(cell(k, key, 'V3in', false).v)}</td>
+                  <td className="hidden px-2 py-1.5 text-right text-zinc-500 sm:table-cell">{f1 ? (cell(k, key, 'V3in', true).v?.toFixed(2) ?? '—') : fmtFidPct(cell(k, key, 'V3in', false).v)}</td>
                   {hasNew && <td className="px-2 py-1.5 text-right text-zinc-400">{f1 ? (cell(k, key, 'NEW', true).v?.toFixed(2) ?? '—') : fmtFidPct(cell(k, key, 'NEW', false).v)}</td>}
                 </tr>
               );
