@@ -208,7 +208,8 @@ export function sideRatingFromPair(p: Pair, sideSize: number): SideRating {
   const mean = sideSize * (logit(pk) - logit(pc));
   const e = pairedEffect(p);
   const pm = (pk + pc) / 2;
-  const half = (sideSize * ((e.high - e.diff) || Z / Math.sqrt(n))) / (pm * (1 - pm));
+  // 區間用 logit 尺度、最寬 ±4（約 ±695 分），局數很少時不要印出幾千分的區間。
+  const half = Math.min(4, (sideSize * ((e.high - e.diff) || Z / Math.sqrt(n))) / (pm * (1 - pm)));
   return { rating: ELO_BASE + ELO_SCALE * mean, low: ELO_BASE + ELO_SCALE * (mean - half), high: ELO_BASE + ELO_SCALE * (mean + half) };
 }
 

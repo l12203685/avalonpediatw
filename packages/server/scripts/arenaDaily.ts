@@ -1,6 +1,10 @@
 /* eslint-disable no-console -- CLI script: stdout is the interface */
 /**
- * AI 擂台每日大賽（.github/workflows/arena-tournament.yml 用；docs/BOTS.md〈AI 擂台〉）。兩個子指令：
+ * AI 擂台每日大賽（.github/workflows/arena-tournament.yml 用；docs/BOTS.md〈AI 擂台〉）。
+ *
+ * 全配置大賽（2026-11-30 起排程用的）：plan / block / merge 三個子指令，見 scripts/arena/full.ts。
+ *
+ * 舊的隨機座位大賽（手動比較用）：兩個子指令：
  *
  *   arena:daily shard --date YYYY-MM-DD --kind daily|push|manual|smoke [--run-id N] [--seed S]
  *                     --games 總局數 --slice i/k [--players 10] [--workers 4] --out shard.json
@@ -25,6 +29,7 @@ import {
   sliceRange, totalGames, type HistorySnapshot, type RunKind, type ShardFile,
 } from '../src/arena/daily';
 import { defaultWorkers, runSharded, stripShardArgs } from './arena/shard';
+import { blockCmd, mergeCmd, planCmd } from './arena/full';
 
 const REPO_ROOT = path.resolve(__dirname, '../../..');
 const KINDS: RunKind[] = ['daily', 'push', 'manual', 'smoke'];
@@ -196,8 +201,16 @@ async function main(): Promise<void> {
   const [cmd, ...rest] = stripShardArgs(process.argv.slice(2));
   if (cmd === 'shard') return shard(parseArgs(rest));
   if (cmd === 'aggregate') return aggregate(parseArgs(rest));
+  if (cmd === 'plan' || cmd === 'block' || cmd === 'merge') {
+    const args = parseArgs(rest);
+    for (const k of cmd === 'plan' ? ['date', 'out'] : cmd === 'block' ? ['plan', 'index', 'out'] : ['plan', 'in']) need(args, k);
+    const arenaDir = args.has('arena') ? resolveArg(args.get('arena')!) : path.join(REPO_ROOT, 'arena');
+    if (cmd === 'plan') return planCmd(args, arenaDir, resolveArg);
+    if (cmd === 'block') return blockCmd(args, resolveArg, args.has('workers') ? Number.parseInt(args.get('workers')!, 10) : defaultWorkers());
+    return mergeCmd(args, arenaDir, resolveArg);
+  }
   console.log(fs.readFileSync(__filename, 'utf8').split('*/')[0]);
-  if (cmd !== '--help' && cmd !== '-h') throw new Error('要給子指令 shard 或 aggregate');
+  if (cmd !== '--help' && cmd !== '-h') throw new Error('要給子指令 plan、block、merge（全配置）或 shard、aggregate（舊的隨機座位）');
 }
 
 main().then(() => process.exit(0), (err) => { console.error(err instanceof Error ? err.message : err); process.exit(1); });
