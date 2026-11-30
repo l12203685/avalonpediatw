@@ -471,12 +471,51 @@ def summarize_replay(C):
     return out
 
 
+MD_ROWS = [
+    ('鐵咬：每個有資格的座位平均鐵咬幾人（藍方隊長）', 'bite_mean_blue'), ('　至少鐵咬一人（藍方）', 'bite_any_blue'),
+    ('　平均鐵咬幾人（紅方）', 'bite_mean_red'), ('　至少鐵咬一人（紅方）', 'bite_any_red'),
+    ('成功之後下一局（藍方隊長）：照派', 'swap_reuse_blue'), ('　只拆一個', 'swap_drop1_blue'), ('　拆兩個以上', 'swap_drop2_blue'),
+    ('　不照派的提議裡只拆一個', 'swap1_nonreuse_blue'),
+    ('成功之後下一局（紅方隊長）：照派', 'swap_reuse_red'), ('　不照派的提議裡只拆一個', 'swap1_nonreuse_red'),
+    ('同一局連續兩個隊長（藍方）：平均 Jaccard', 'jac_blue'), ('　完全相同', 'same_blue'), ('　試另一邊（重疊 ≤ 一半）', 'other_blue'),
+    ('同一局連續兩個隊長（紅方）：平均 Jaccard', 'jac_red'), ('　試另一邊', 'other_red'),
+    ('第 3 局 A1 乾淨隊之後第 4 局：第 1 個提議包含整隊', 'r4full'), ('　出任務前的提議數', 'r4att'),
+    ('　含整隊的提議，隊上藍方內黑', 'r4inner_blue'), ('　隊外藍方反對', 'r4outrej_blue'), ('　隊外紅方反對', 'r4outrej_red'),
+    ('湖：紅方湖自己看得到的隊友', 'lakeSight_red'), ('　紅方湖公開已確定的人', 'lakePub_red'),
+    ('　已經公開是紅的紅方把湖交給公開確定的好人', 'lakeRedExposedToGood'),
+    ('　藍方湖公開已確定的人', 'lakePub_blue'), ('　梅林湖自己看得到的紅', 'lakeSight_merlin'),
+    ('成功之後第 1 個提議照派：忠臣', 'reuse1_loyal_any'), ('　派西', 'reuse1_percival_any'), ('　梅林', 'reuse1_merlin_any'), ('　紅方', 'reuse1_red_any'),
+    ('外白：成功的任務（第 3 局起）隊外贊成的人是紅', 'offvote_appr_pass'), ('　隊外反對的人是紅（隊乾淨時隊外的基準 4/6 = 66.7%）', 'offvote_rej_pass'),
+    ('每局提議數', 'props_per_game'),
+]
+
+
+def md_table(res):
+    names = list(res.keys())
+    zh = {'humanAll': '全部真人', 'strong': '兩邊都強', 'strongFit': '兩邊都強（前半）', 'strongVal': '兩邊都強（後半）'}
+    out = ['| 格 | ' + ' | '.join(zh.get(n, n) for n in names) + ' |', '|---|' + '---|' * len(names)]
+    for label, k in MD_ROWS:
+        cells = []
+        for n in names:
+            v = res[n].get(k)
+            if v is None:
+                cells.append('—')
+            elif isinstance(v, dict):
+                cells.append('—' if v.get('p') is None else f"{v['p']:.1f}%（{v['n']}）")
+            else:
+                cells.append(f'{v:.2f}')
+        out.append(f'| {label} | ' + ' | '.join(cells) + ' |')
+    return '\n'.join(out) + '\n'
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--human', required=True)
     ap.add_argument('--bot', action='append', default=[])
     ap.add_argument('--replay', action='append', default=[])
     ap.add_argument('--json')
+    ap.add_argument('--md')
+    ap.add_argument('--from-json', action='append', default=[], help='NAME=file.json：直接讀之前 --json 存下的某一欄')
     ap.add_argument('--strong', type=float, default=55.0)
     a = ap.parse_args()
     H = load(a.human)
@@ -493,8 +532,14 @@ def main():
     for spec in a.replay:
         name, path = spec.split('=', 1)
         res[name] = summarize_replay(analyse_replay(load(path), byg))
+    for spec in a.from_json:
+        name, path = spec.split('=', 1)
+        j = json.load(open(path))
+        res[name] = j[name] if name in j else j[next(k for k in j if k not in sets)]
     if a.json:
         json.dump(res, open(a.json, 'w'), ensure_ascii=False, indent=1)
+    if a.md:
+        open(a.md, 'w').write(md_table(res))
     # compact print
     keys = [k for k in res[next(iter(res))].keys()]
     names = list(res.keys())

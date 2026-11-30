@@ -11,13 +11,13 @@ import { buildReplayObservation, seatId } from './benchmark/replayObservation';
 import { withSeededRandom } from './benchmark/agreement';
 import { bayesOptionsOf, bayesRedShare } from './belief/BayesBelief';
 import {
-  certainlyPasses, hash01, lakeSanityGood91, lakeSanityRed91, loyalReuseSkip91, nearTieTeam91, saveTimeRedLead91, saveTimeVote91,
+  certainlyPasses, hash01, loyalReuseSkip91, nearTieTeam91, saveTimeRedLead91, saveTimeVote91,
 } from './Realism91';
 import { buildCertainty, buildPublicCertainty } from './belief/Certainty';
 import { ResidualPolicy, type ResidualWeights } from '../arena/residual';
 import { residualBlueVote } from '../arena/knightAgent';
 
-const KEYS = ['ironBite91', 'branch91', 'saveTime91', 'retroWhite91', 'lakeSanity91', 'winWhiten91', 'loyalReuse91'] as const;
+const KEYS = ['ironBite91', 'branch91', 'saveTime91', 'retroWhite91', 'winWhiten91', 'loyalReuse91'] as const;
 
 // 6 刺客、7 莫甘娜、8 莫德雷德、9 奧伯倫、5 派西維爾、1 梅林。紅方第 1、2 局兩勝，第 3 局 1234 零張失敗（A1：那一隊是乾淨的），第 4 局 6 家（紅）當隊長。
 const ROLES = '678951';
@@ -42,7 +42,7 @@ describe('round 91 switches', () => {
     expect(parseTuningFlag('ironBite91=0.9')).toEqual({ ironBite91: 0.9 });
     expect(parseTuningFlag('saveTime91=5')).toEqual({ saveTime91: 5 });
     expect(parseTuningFlag('retroWhite91=1.5')).toEqual({ retroWhite91: 1.5 });
-    expect(() => parseTuningFlag('lakeSanity91=4')).toThrow();
+    expect(() => parseTuningFlag('saveTime91=8')).toThrow();
     expect(() => parseTuningFlag('branch91=2')).toThrow();
   });
 
@@ -95,26 +95,6 @@ describe('saveTime91 on the AI knight path (residual layer)', () => {
     expect(residualBlueVote(off, DEFAULT_AGENT_TUNING, obs, true)).toBe(false);
     const on = T({ saveTime91: 1 });
     expect(residualBlueVote(new ResidualPolicy(REJECT, on), on, obs, true)).toBe(true);
-  });
-});
-
-describe('lakeSanity91', () => {
-  it('bit 1: publicly certain seats leave a blue holder\'s candidates (unless nobody is left); off = unchanged', () => {
-    const { obs } = setup(SAVE, { kind: 'team', seat: '6' }, DEFAULT_AGENT_TUNING);
-    const cands = ['P1', 'P2', 'P7', 'P8'];
-    expect(lakeSanityGood91(DEFAULT_AGENT_TUNING, obs, cands)).toBe(cands);
-    expect(lakeSanityGood91(T({ lakeSanity91: 1 }), obs, cands)).toEqual(['P7', 'P8']);
-    const only = ['P1', 'P2'];
-    expect(lakeSanityGood91(T({ lakeSanity91: 1 }), obs, only)).toBe(only);
-  });
-
-  it('bit 2: only a red holder already public as red', () => {
-    const { obs } = setup(SAVE, { kind: 'team', seat: '6' }, DEFAULT_AGENT_TUNING);
-    const red = { ...obs, myPlayerId: 'P6', myTeam: 'evil' as const, seatTeam: 'evil' as const };
-    expect(lakeSanityRed91(T({ lakeSanity91: 2 }), red, ['P1', 'P7'])).toBeNull();
-    const accused = { ...red, lakeHistory: [{ round: 2, holderId: 'P10', targetId: 'P6', declaredClaim: 'evil' as const }] };
-    expect(lakeSanityRed91(T({ lakeSanity91: 2 }), accused, ['P1', 'P7'])).toEqual(['P7']);
-    expect(lakeSanityRed91(DEFAULT_AGENT_TUNING, accused, ['P1', 'P7'])).toBeNull();
   });
 });
 

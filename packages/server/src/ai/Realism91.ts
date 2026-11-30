@@ -19,8 +19,8 @@
  *   4 = 紅方投票：公開的確定層證明這一隊不可能失敗 → 贊成（反對只是拖時間，也洩漏自己）。
  * - (c') `retroWhite91` = s（0 關）：信念（藍方座位）讀「出任務而且成功」的提議（第 3 局起、非強制）上隊外的票：贊成的人在紅的世界 × e^(−s·`RETRO_A`)、
  *   反對的人在紅的世界 × e^(+s·`RETRO_R`)（從任務結果回頭檢視外白；真人局：隊外贊成的人實際 59% 紅、信念說 67%，反對的人實際 73%、信念說 68%）。
- * - (d) `lakeSanity91`（位元）：1 = 藍方持湖不湖公開已經確定（L1* 公開確定層）的人；2 = 紅方持湖者已經公開是紅（公開確定、或被湖說壞）時，
- *   不把湖交給公開確定的好人（不照「還湖」、也不挑公開確定的好人；還有別人可以湖的時候）。
+ * - (d) 湖：併進「表壞認定規則」（`ObserverRules.ts`，另一個 PR；站長 11/30：湖公開確定的紅沒有例外、公開確定的好只有還湖可以、
+ *   已經被公開證明是紅的持湖者照紅方策略不交給公開確定的好人）——這裡不再有開關。
  * - (e) `winWhiten91` = w（0 關）：藍方座位的信念：自己的確定層證明「成功的任務隊上至少一個紅」時，那一次任務的機率項只算 (1 − w)（減弱「成功洗白同隊」）。
  * - (f) `loyalReuse91` = ρ（0 關；只給真人桌）：忠臣照派成功的隊（`goodReuseExact`）時，有 ρ 的機會（座位＋局面雜湊，固定）不照派、交回正式流程。
  */
@@ -35,7 +35,7 @@ export const IRON_BITE_HI = 0.6;
 export { RETRO_A, RETRO_R } from './belief/BayesBelief';
 
 /** 診斷計數（自我對打拆解用；不影響決策）。 */
-export const realism91Stats = { bite: 0, branch: 0, saveVote: 0, saveLead: 0, saveRedVote: 0, lakeGood: 0, lakeRed: 0, reuseSkip: 0 };
+export const realism91Stats = { bite: 0, branch: 0, saveVote: 0, saveLead: 0, saveRedVote: 0, reuseSkip: 0 };
 
 type Allowed = (team: readonly string[]) => boolean;
 
@@ -201,33 +201,6 @@ export function saveTimeRedLead91(tuning: Readonly<AgentTuning>, obs: PlayerObse
   if (!best) return action;
   realism91Stats.saveLead++;
   return { type: 'team_select', teamIds: best.team };
-}
-
-/** (d) 位元 1：藍方持湖的人選拿掉公開已經確定的人（拿完沒人時不拿）。 */
-export function lakeSanityGood91(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, candidates: string[]): string[] {
-  if (((tuning.lakeSanity91 ?? 0) & 1) === 0) return candidates;
-  const view = buildPublicCertainty(obs);
-  if (view.worlds('L1*').length === 0) return candidates;
-  const settled = new Set([...view.certGood('L1*'), ...view.certRed('L1*')]);
-  const kept = candidates.filter((id) => !settled.has(id));
-  if (kept.length === 0 || kept.length === candidates.length) return candidates;
-  realism91Stats.lakeGood++;
-  return kept;
-}
-
-/** (d) 位元 2：紅方持湖者已經公開是紅 → 不把湖交給公開確定的好人。回傳 null = 不適用（照原本的規則）；否則是拿掉之後的人選。 */
-export function lakeSanityRed91(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, validTargets: readonly string[]): string[] | null {
-  if (((tuning.lakeSanity91 ?? 0) & 2) === 0 || (obs.seatTeam ?? obs.myTeam) !== 'evil') return null;
-  const me = obs.myPlayerId;
-  const view = buildPublicCertainty(obs);
-  if (view.worlds('L1*').length === 0) return null;
-  const accused = (obs.lakeHistory ?? []).some((l) => l.targetId === me && l.declaredClaim === 'evil');
-  if (!accused && !view.isCertRed(me)) return null;
-  const good = new Set(view.certGood('L1*'));
-  const kept = validTargets.filter((id) => !good.has(id));
-  if (kept.length === 0 || kept.length === validTargets.length) return null;
-  realism91Stats.lakeRed++;
-  return kept;
 }
 
 /** (f)：忠臣照派成功的隊時，有 ρ 的機會不照派（座位＋局面雜湊）。true = 這一次不照派。 */
