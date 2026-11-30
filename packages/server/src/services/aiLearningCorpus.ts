@@ -34,7 +34,8 @@ export type LearningCorpusSource =
   | 'self_play'
   | 'practice_table'
   | 'ai_room'
-  | 'sim_group';
+  | 'sim_group'
+  | 'spot_quiz';
 
 export type LearningCorpusPhase =
   | 'team_select'
@@ -90,8 +91,11 @@ export interface LearningCorpusDecision {
   action: LearningCorpusAction;
   /** 可選理由文字（已清理敏感字樣並截斷）。 */
   reason?: string;
+  /** 結構化思考標籤（例如 spot_quiz 的去個資白名單標籤）。 */
+  tags?: string[];
   rule?: string;
   matchedReal?: boolean;
+  matchedKnight?: boolean;
 }
 
 export interface LearningCorpusRecord {
@@ -283,6 +287,7 @@ export class AiLearningCorpusService {
     practice_table: { records: 0, decisions: 0 },
     ai_room: { records: 0, decisions: 0 },
     sim_group: { records: 0, decisions: 0 },
+    spot_quiz: { records: 0, decisions: 0 },
   };
 
   constructor(opts: AiLearningCorpusOptions = {}) {
@@ -513,6 +518,7 @@ export class AiLearningCorpusService {
         practice_table: { ...this.bySource.practice_table },
         ai_room: { ...this.bySource.ai_room },
         sim_group: { ...this.bySource.sim_group },
+        spot_quiz: { ...this.bySource.spot_quiz },
       },
       quota: {
         writesLastHour,
@@ -1209,5 +1215,78 @@ export function buildCorpusFromSimReveal(input: {
       coAnswerCount,
       eventKind: 'reveal',
     },
+  };
+}
+
+
+/** 5. 出題學思考 (`spot_quiz`) → 統一學習語料（嚴格去個資：只存結構化決策與白名單標籤，絕不存入理由原文）。 */
+export function buildCorpusFromSpotQuiz(input: {
+  answerId: string;
+  questionId: string;
+  uid: string;
+  knightId?: string | null;
+  playerCount: number;
+  round: number;
+  attempt?: number;
+  seat: number;
+  role: Role;
+  phase: LearningCorpusPhase;
+  questResults?: Array<'success' | 'fail'>;
+  proposedTeamSeats?: number[];
+  leaderSeat?: number;
+  action: LearningCorpusAction;
+  tags?: readonly string[];
+  matchedKnight?: boolean;
+  matchedReal?: boolean;
+  now?: number;
+}): LearningCorpusRecord {
+  const ts = input.now ?? Date.now();
+  const actorHash = anonymizeActorId(input.uid, { isBot: false });
+  const cleanTags = (input.tags ?? []).filter((t) => typeof t === 'string' && t.trim().length > 0);
+
+  const participant: LearningCorpusParticipant = {
+    seat: input.seat,
+    actorHash,
+    isBot: false,
+    role: input.role,
+    team: roleTeam(input.role),
+    ...(input.knightId ? { knightId: input.knightId } : {}),
+  };
+
+  const decision: LearningCorpusDecision = {
+    seq: 1,
+    round: input.round,
+    ...(typeof input.attempt === 'number' ? { attempt: input.attempt } : {}),
+    phase: input.phase,
+    actorSeat: input.seat,
+    actorHash,
+    isBot: false,
+    role: input.role,
+    ...(input.knightId ? { knightId: input.knightId } : {}),
+    stateSnapshot: {
+      playerCount: input.playerCount,
+      round: input.round,
+      ...(typeof input.attempt === 'number' ? { attempt: input.attempt } : {}),
+      ...(input.questResults ? { questResults: [...input.questResults] } : {}),
+      ...(input.proposedTeamSeats ? { proposedTeamSeats: [...input.proposedTeamSeats] } : {}),
+      ...(typeof input.leaderSeat === 'number' ? { leaderSeat: input.leaderSeat } : {}),
+    },
+    action: input.action,
+    ...(cleanTags.length > 0 ? { tags: cleanTags } : {}),
+    ...(typeof input.matchedKnight === 'boolean' ? { matchedKnight: input.matchedKnight } : {}),
+    ...(typeof input.matchedReal === 'boolean' ? { matchedReal: input.matchedReal } : {}),
+  };
+
+  return {
+    schemaVersion: 1,
+    recordId: `spot_quiz:${input.answerId}`,
+    source: 'spot_quiz',
+    capturedAt: ts,
+    playerCount: input.playerCount,
+    winner: null,
+    refId: `sq:${input.questionId}`,
+    platform: 'web',
+    participants: [participant],
+    decisions: [decision],
   };
 }
