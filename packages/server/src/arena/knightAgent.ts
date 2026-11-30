@@ -15,6 +15,8 @@
  * 繼承 HeuristicAgent：伺服器其他地方（`instanceof HeuristicAgent`、`tuning`、`assassinationReadout`、理由說明）照樣能用。
  */
 import { HeuristicAgent } from '../ai/HeuristicAgent';
+import { buildPublicCertainty } from '../ai/belief/Certainty';
+import { enforceObserverRules, exposedRed, observerLakeBreach } from '../ai/ObserverRules';
 import { saveTimeKeepsApprove91 } from '../ai/Realism91';
 import type { AgentTuning } from '../ai/AgentTuning';
 import type { AgentAction, PlayerObservation } from '../ai/types';
@@ -346,11 +348,27 @@ export class KnightAgent extends HeuristicAgent {
   override act(obs: PlayerObservation): AgentAction {
     const a = super.act(obs);
     const v = this.moodView(obs);
-    return safely(() => (v ? this.moodAct(obs, a, v) : this.residualAct(obs, a)), a);
+    // 表壞認定規則（ObserverRules.ts）：殘差層／心情換掉的提議與票也要過（兩個陣營都一樣；已經被公開證明是紅的座位不管）。
+    return safely(() => {
+      const r = v ? this.moodAct(obs, a, v) : this.residualAct(obs, a);
+      return (this.tuning.showBadRules ?? 0) > 0 ? enforceObserverRules(obs, r) : r;
+    }, a);
   }
 
   override pickLakeTarget(obs: PlayerObservation, validTargets?: readonly string[]): string {
     const t = super.pickLakeTarget(obs, validTargets);
+    const r = this.pickLakeTarget0(obs, validTargets, t);
+    // 表壞認定規則：殘差層／心情的湖不能湖公開確定的紅、不能把湖交給公開確定的好（還湖除外）；已經被公開證明是紅的持湖者不交給公開確定的好人。
+    if (r === t || !((this.tuning.showBadRules ?? 0) > 0)) return r;
+    return safely(() => {
+      const pub = buildPublicCertainty(obs);
+      if (pub.worlds('L1*').length === 0) return r;
+      if (exposedRed(obs, pub) ? pub.isCertGood(r) && !pub.isCertGood(t) : observerLakeBreach(obs, obs.myPlayerId, r, pub) !== null) return t;
+      return r;
+    }, r);
+  }
+
+  private pickLakeTarget0(obs: PlayerObservation, validTargets: readonly string[] | undefined, t: string): string {
     const valid = validTargets ?? deriveValidLakeTargets(obs);
     const v = this.moodView(obs);
     if (v) {

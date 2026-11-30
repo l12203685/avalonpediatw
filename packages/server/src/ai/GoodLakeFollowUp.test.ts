@@ -80,7 +80,7 @@ const LANE_BASE: AgentTuning = {
   goodTailVote: 0, goodKeyVote: 0, // round 13: the off-team / key-round posterior votes fire first
   goodProvenRedBar: false, // owner ruling 2026-11-16 (ProvenRed.ts): bars a seat the holder declared red on its own; off to measure the lane alone
 };
-const PROD_OFF: AgentTuning = { ...LANE_BASE, goodVouchFollowUp: false };
+const PROD_OFF: AgentTuning = { ...LANE_BASE, goodVouchFollowUp: false, showBadRules: 0 }; // 表壞認定規則（showBadRules，2026-11-30）關掉：這一題示範的是舊的行為
 const PROD_ON: AgentTuning = { ...LANE_BASE, goodVouchFollowUp: true };
 
 function forward(tuning: AgentTuning, id = 'P1'): ForwardAgent {

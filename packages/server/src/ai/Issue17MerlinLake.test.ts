@@ -173,7 +173,7 @@ describe('owner ruling 11/16 — no blue team holds a player proven red by lake 
     expect(team).not.toContain('P10');
     expect(team.some((id) => ['P5', 'P6', 'P7'].includes(id))).toBe(false);
     // The knob off reproduces the old pick (Mordred alone on the R4 team).
-    expect(decideAs(obs, { goodProvenRedBar: false })).toContain('P10');
+    expect(decideAs(obs, { goodProvenRedBar: false, showBadRules: 0 })).toContain('P10');
   });
 
   it('a loyal: his own lake + a failed mission prove a seat red; it stays off his team', () => {
