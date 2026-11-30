@@ -35,7 +35,7 @@ import {
   type Job3, type KnightEval, type KnightVectors, type Meta3, type PredValue, type Rec3, type VoteRec3,
 } from '../../src/arena/fidelityV3';
 import { abnormalKind } from '../../src/arena/fidelityMetrics';
-import { isPairQuest, predictWith4, type Action4, type V4Spec } from '../../src/arena/fidelityV4';
+import { predictWith4, type Action4, type V4Spec } from '../../src/arena/fidelityV4';
 import { IMITATION4_VERSION, POOLED_MODEL4, pairClass, validateImitation4, type Imitation4Layer, type Model4 } from '../../src/arena/imitation4';
 import type { PairRec4 } from '../../src/arena/fidelityV3';
 import { validateProfile, type BotProfile } from '../../src/arena/profile';
