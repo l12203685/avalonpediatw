@@ -43,16 +43,24 @@ interface Base3 { j: number; r: number; rf: number; bw: number }
 export interface TeamRec3 extends Base3 {
   t: 'T'; p: number; a: number; h: number[]; d: number[]; k: number[]; S: number[][]; sz: number;
   pp: number[]; lm: number[]; ml: number[]; pf: number[][]; ps: number[][]; bm?: number[];
+  /** v4（`imitation4Features.ts` 的 `TeamSpot4`；舊的抽出資料沒有）。 */
+  S4?: number[][]; lms?: 0 | 1; rej?: number[][]; ru?: number[]; ls?: number[];
 }
 /** 投票（1 = 贊成）；vb = 藍方、引擎反對時，贊成會被硬規則擋下。 */
-export interface VoteRec3 extends Base3 { t: 'V'; p: number; a: number; h: 0 | 1; d: 0 | 1; k: 0 | 1; x: number[]; on: 0 | 1; ld: 0 | 1; tr: 0 | 1; to: 0 | 1; team: number[]; vb: 0 | 1 }
+export interface VoteRec3 extends Base3 { t: 'V'; p: number; a: number; h: 0 | 1; d: 0 | 1; k: 0 | 1; x: number[]; on: 0 | 1; ld: 0 | 1; tr: 0 | 1; to: 0 | 1; team: number[]; vb: 0 | 1; x4?: number[] }
 /** 紅方任務牌（1 = 失敗）；qf = 照引擎的局面（硬規則）。 */
 export interface QuestRec3 extends Base3 { t: 'Q'; h: 0 | 1; d: 0 | 1; k: 0 | 1; x: number[]; seen: number; sz: number; qf: 0 | 1 }
-export interface LakeRec3 extends Base3 { t: 'L'; h: number; d: number; k: number; c: number[]; X: number[][]; hc: 0 | 1 }
+export interface LakeRec3 extends Base3 { t: 'L'; h: number; d: number; k: number; c: number[]; X: number[][]; hc: 0 | 1; X4?: number[][] }
 export interface ClaimRec3 extends Base3 { t: 'C'; h: 0 | 1; d: number; k: number; x: number[]; te: 0 | 1; ally: 0 | 1; tg: number }
 export interface AssassinRec3 extends Base3 { t: 'A'; h: number; d: number; k: number; c: number[]; X: number[][]; m: number }
 
 export type Rec3 = TeamRec3 | VoteRec3 | QuestRec3 | LakeRec3 | ClaimRec3 | AssassinRec3;
+
+/**
+ * v4：兩個（以上）相認紅同隊出任務（任務層級，站長的決定 1b）。fc = 實際失敗張數；nr = 隊上真正的紅；kn = 我認得的紅（含自己）；
+ * need = 要幾張失敗才算失敗；x = `PAIR_FEATURES`；kc = 我的引擎（K）出不出失敗；mc = 隊友各自的引擎（D）；pin = 我這張牌（−1 = 看不出來）。
+ */
+export interface PairRec4 { t: 'P'; j: number; r: number; rf: number; bw: number; fc: number; nr: number; kn: number; need: number; x: number[]; kc: 0 | 1; mc: number[]; pin: -1 | 0 | 1 }
 
 // ── 預測（擬合出來的權重 → 每個決策點的選擇；硬規則照上場的 `knightAgent.ts`） ──────────────
 

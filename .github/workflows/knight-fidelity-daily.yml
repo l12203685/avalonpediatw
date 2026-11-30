@@ -5,7 +5,7 @@ name: AI knights fidelity daily
 # 百科AI 引擎 ＋ 每隻 AI騎士 的開關與 v3 模仿層（profile.json 裡的資料）。
 #
 #   每天 05:41（台灣）：每位入選玩家真實牌局的每一個決策點重播一次，逐動作比「玩家做了什麼」和「AI騎士 會做什麼」。
-#   主數字 = 依局分 5 份交叉（每個決策點都用沒看過那一局的模型預測）；另附看過答案的數字（只當參考）、AI騎士_百科 的基準欄，
+#   主數字 = 依局分 5 份交叉（每個決策點都用沒看過那一局的模型預測；V3 欄 = 現在上場的模型，v4 換掉的動作用 v4 的樹，V3base = 只有 v3）；另附看過答案的數字（只當參考）、AI騎士_百科 的基準欄，
 #   以及 repo 裡騎士現在的權重對「擬合之後才進來的新局」的純樣本外數字。
 #   結果寫 arena/fidelity.json（只有一致度與匿名的局面類型，沒有玩家名字以外的個資；騎士名稱帶玩家 ID 是站長同意的），
 #   和每日的趨勢；網站的 AI騎士團 與騎士頁直接讀 main 上的這個檔。
@@ -53,10 +53,23 @@ jobs:
       - name: Build shared package
         run: pnpm --filter @avalon/shared build
 
+      - name: Setup Python (AI騎士 v4 trees)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install v4 fitting libraries
+        run: pip install --quiet -r packages/server/scripts/knights/ml/requirements.txt
+
       - name: Replay every decision point of the knights' players
         run: |
           cd packages/server
           npx tsx scripts/knights/fidelityExtract.ts --out "${RUNNER_TEMP}/fid" --workers "$(nproc)"
+
+      - name: Fit v4 per fold (out-of-fold trees + per-player layers)
+        run: |
+          cd packages/server
+          python3 -I scripts/knights/ml/fit_v4.py --in "${RUNNER_TEMP}/fid/extract3.json" --out "${RUNNER_TEMP}/fid" --mode daily --threads "$(nproc)"
 
       - name: Score the knights (out-of-fold, in-sample, baseline, new games)
         run: |
@@ -67,7 +80,7 @@ jobs:
           fi
           cd packages/server
           NODE_OPTIONS=--max-old-space-size=12000 npx tsx scripts/knights/fidelityFit.ts --in "${RUNNER_TEMP}/fid/extract3.json" --out "${RUNNER_TEMP}/fid" \
-            --mode daily --bootstrap 200 --profiles-oos --fit-state ../../docs/ai/gap/knight_fit_state.json --summary "${RUNNER_TEMP}/work/fidelity.json"
+            --mode daily --v4 "${RUNNER_TEMP}/fid" --bootstrap 200 --profiles-oos --fit-state ../../docs/ai/gap/knight_fit_state.json --summary "${RUNNER_TEMP}/work/fidelity.json"
 
       - name: Commit arena/fidelity.json
         run: |

@@ -15,6 +15,10 @@
  *               另外用全部資料擬合後再評同樣的點（V3in，看過答案的，只當參考）；以及百科AI（D）當基準。
  *               有 --profiles-oos 時再加一欄 NEW：repo 裡騎士現在的權重，評擬合之後才進資料庫的新局（純樣本外）。
  * --write-knights  用全部資料擬合 v3，權重寫進 `community-bots/_knights/<id>/profile.json` 的 `imitation`（v2 `residual` 留著當退路）。
+ *                  再給 --v4-full DIR/v4_full.json（`scripts/knights/ml/fit_v4.py --mode full`）：每人那一層寫進 profile 的 `imitation4`、
+ *                  全體那一份寫進 `src/arena/knightModel4.json`（--adopt vote,team,lake,pair = 上場換成 v4 的動作；沒給照現在的）。
+ * --v4 FILE|DIR    v4 的評估欄：time = `v4_time.json`（多 V4pool、V4 兩欄）；daily = 有 v4_fold0..4.json、v4_full.json 的資料夾
+ *                  （V3 = 現在上場的模型：--adopt／knightModel4.json 換成 v4 的動作用 v4；V3base = 只有 v3）。
  *
  * 私人輸出（DIR，含玩家 ID、逐點的錯誤清單）：fidelity3_<mode>.json、PRIVATE_*.md。公開彙總（--summary）：只有一致度與匿名的局面類型。
  */
@@ -31,6 +35,9 @@ import {
   type Job3, type KnightEval, type KnightVectors, type Meta3, type PredValue, type Rec3, type VoteRec3,
 } from '../../src/arena/fidelityV3';
 import { abnormalKind } from '../../src/arena/fidelityMetrics';
+import { predictWith4, type Action4, type V4Spec } from '../../src/arena/fidelityV4';
+import { IMITATION4_VERSION, POOLED_MODEL4, pairClass, validateImitation4, type Imitation4Layer, type Model4 } from '../../src/arena/imitation4';
+import type { PairRec4 } from '../../src/arena/fidelityV3';
 import { validateProfile, type BotProfile } from '../../src/arena/profile';
 import { formatKnightProfile, knightFolderId } from '../../src/arena/styleKnights';
 import { isInside } from '../../src/ai/benchmark/playerAgreement';
@@ -42,6 +49,12 @@ const KNIGHTS_DIR = path.join(REPO, 'community-bots', '_knights');
 interface Args {
   inFile?: string; out?: string; mode: 'time' | 'daily'; summary?: string; writeKnights: boolean; only: string[];
   bootstrap: number; profilesOos: boolean; fitState?: string; maxIter: number; resummarize: boolean;
+  /** v4（`scripts/knights/ml/fit_v4.py` 的輸出）：time = 一個檔；daily = 資料夾（v4_fold0..4.json ＋ v4_full.json）；--write-knights = v4_full.json。 */
+  v4?: string;
+  /** --write-knights 用的 v4（用全部資料擬合的 v4_full.json）。 */
+  v4Full?: string;
+  /** 上場換成 v4 的動作（--write-knights 寫進 knightModel4.json；daily 沒給時照 repo 的 knightModel4.json）。 */
+  adopt?: Action4[];
 }
 
 function parseArgs(argv: string[]): Args {
@@ -61,6 +74,9 @@ function parseArgs(argv: string[]): Args {
       case '--fit-state': a.fitState = path.resolve(next()); break;
       case '--max-iter': a.maxIter = Number.parseInt(next(), 10); break;
       case '--resummarize': a.resummarize = true; break;
+      case '--v4': a.v4 = path.resolve(next()); break;
+      case '--v4-full': a.v4Full = path.resolve(next()); break;
+      case '--adopt': a.adopt = next().split(',').filter(Boolean) as Action4[]; break;
       case '--help': case '-h': console.log(fs.readFileSync(__filename, 'utf8').split('*/')[0]); process.exit(0); break;
       default: throw new Error(`unknown argument ${k}`);
     }
@@ -71,7 +87,7 @@ function parseArgs(argv: string[]): Args {
 interface Extract {
   players: Array<{ id: string; games: number; strong: boolean; knight: boolean }>;
   jobs: Job3[];
-  records: Array<Rec3 | Meta3>;
+  records: Array<Rec3 | Meta3 | PairRec4>;
   cutoff: { firstTestGame: string | null; firstTestDate: string | null; games: number; testGames: number };
 }
 
@@ -348,7 +364,7 @@ export function formatKnight(name: string, e: KnightEval, cols: readonly string[
 /** 公開彙總用：一隻騎士一列（只有一致度、樣本數、匿名的局面類型）。 */
 function publicRow(e: KnightEval, cols: readonly string[]): Record<string, unknown> {
   // 細項只放主要的欄（百科、v2、v3），檔案才不會太大；完整的在私人輸出。
-  const main = cols.filter((c) => c === 'D' || c === 'V2' || c === 'V3');
+  const main = cols.filter((c) => c === 'D' || c === 'V2' || c === 'V3' || c === 'V3base' || c === 'V4');
   const pick = (key: string, use: readonly string[]): Record<string, unknown> | undefined => {
     const r = e.rates[key];
     if (!r) return undefined;
@@ -394,13 +410,23 @@ function privateMisses(name: string, recs: readonly Rec3[], ex: Extract, roleOf:
 async function main(): Promise<void> {
   const a = parseArgs(process.argv.slice(2));
   if (!a.inFile || !a.out) throw new Error('--in and --out are required');
+  const outDir = a.out;
   if (isInside(a.out, REPO)) throw new Error(`--out must be outside the repo (${REPO})`);
   fs.mkdirSync(a.out, { recursive: true });
   const t0 = Date.now();
   const ex = JSON.parse(fs.readFileSync(a.inFile, 'utf8')) as Extract;
   const meta = new Map<number, Meta3>();
   const recs: Rec3[] = [];
-  for (const r of ex.records) { if (r.t === 'M') meta.set(r.j, r); else recs.push(r); }
+  const pairs: PairRec4[] = [];
+  for (const r of ex.records) { if (r.t === 'M') meta.set(r.j, r); else if (r.t === 'P') pairs.push(r); else recs.push(r); }
+  const pairOf = new Map(pairs.map((r) => [`${r.j}|${r.r}`, r]));
+  const ALL4: ReadonlySet<Action4> = new Set(['vote', 'team', 'lake', 'pair']);
+  const loadV4 = (file: string): Model4 & { players: Record<string, Imitation4Layer> } => JSON.parse(fs.readFileSync(file, 'utf8')) as Model4 & { players: Record<string, Imitation4Layer> };
+  const spec4 = (m: Model4 & { players: Record<string, Imitation4Layer> }, p: number, v3: KnightVectors, withPlayer: boolean, use: ReadonlySet<Action4>): V4Spec =>
+    ({ model: m, layer: m.players[ex.players[p].id] ?? null, withPlayer, use, v3, pairOf });
+  const adoptRepo = new Set((Object.entries(POOLED_MODEL4.adopt) as Array<[Action4, boolean]>).filter(([, on]) => on).map(([k]) => k));
+  const adopt: ReadonlySet<Action4> = a.adopt ? new Set(a.adopt) : adoptRepo;
+  const pairStats: Record<string, { n: number; hit: Record<string, number> }> = {};
   ex.records = [];
   const roleOf = (j: number): string => meta.get(j)?.role ?? 'loyal';
   const gameOf = (j: number): string => ex.jobs[j].g;
@@ -425,7 +451,8 @@ async function main(): Promise<void> {
     const prev = JSON.parse(fs.readFileSync(path.join(a.out, `fidelity3_${a.mode}.json`), 'utf8')) as { cols: string[]; label: string; lambda: Record<Kind, number>; results: Record<string, KnightEval> };
     cols = prev.cols; label = prev.label; lambdaV3 = prev.lambda; Object.assign(results, prev.results);
   } else if (a.mode === 'time') {
-    cols = ['D', 'K', 'V2', 'V3pool', 'V3'];
+    const m4 = a.v4 ? loadV4(a.v4) : undefined;
+    cols = m4 ? ['D', 'K', 'V2', 'V3pool', 'V3', 'V4pool', 'V4'] : ['D', 'K', 'V2', 'V3pool', 'V3'];
     label = `時間切分：${ex.cutoff.firstTestDate} 以前的局擬合、之後的局測試`;
     const isTest = (j: number): boolean => ex.jobs[j].time === 1;
     const train = samples.filter((s) => !isTest(s.r.j));
@@ -436,47 +463,75 @@ async function main(): Promise<void> {
     console.error(`  v3 fitted (${((Date.now() - t0) / 1000).toFixed(0)}s)`);
     for (const p of players) {
       const vec: Record<string, KnightVectors> = { V2: vectorsFor(m2, p), V3: vectorsFor(m3, p), V3pool: vectorsFor(m3, p, true) };
-      const predict = (c: string, r: Rec3): PredValue | undefined => (c === 'D' || c === 'K' ? engineValue(r, c) : predictWith(vec[c], r, roleOf(r.j)));
+      const s4 = m4 ? { V4: spec4(m4, p, vec.V3, true, ALL4), V4pool: spec4(m4, p, vec.V3pool, false, ALL4) } : undefined;
+      const predict = (c: string, r: Rec3): PredValue | undefined => {
+        if (c === 'D' || c === 'K') return engineValue(r, c);
+        if (c === 'V4' || c === 'V4pool') return predictWith4(s4![c], r, roleOf(r.j));
+        return predictWith(vec[c], r, roleOf(r.j));
+      };
       const include = (r: Rec3): boolean => isTest(r.j);
-      results[ex.players[p].id] = evaluateKnight({ records: recsOf.get(p) ?? [], meta, roleOf, gameOf, include, cols, predict, missCol: 'V3', bootstrap: a.bootstrap });
-      misses.push(...privateMisses(ex.players[p].id, recsOf.get(p) ?? [], ex, roleOf, (r) => predict('V3', r), include));
+      const missCol = m4 ? 'V4' : 'V3';
+      results[ex.players[p].id] = evaluateKnight({ records: recsOf.get(p) ?? [], meta, roleOf, gameOf, include, cols, predict, missCol, bootstrap: a.bootstrap });
+      misses.push(...privateMisses(ex.players[p].id, recsOf.get(p) ?? [], ex, roleOf, (r) => predict(missCol, r), include));
     }
+    if (m4) tallyPairs(pairs, (r) => ex.jobs[r.j].time === 1, () => m4);
   } else {
-    cols = ['D', 'V3', 'V3in'];
-    label = '每個決策點都用「沒看過那一局」的模型預測（依局分 5 份交叉）；V3in = 用全部資料擬合後再評（看過答案，只當參考）';
+    const v4dir = a.v4;
+    const live = v4dir !== undefined && adopt.size > 0;
+    cols = live ? ['D', 'V3', 'V3base', 'V3in'] : ['D', 'V3', 'V3in'];
+    label = live
+      ? `每個決策點都用「沒看過那一局」的模型預測（依局分 5 份交叉）。V3 = 現在上場的模型（${[...adopt].join('、')} 用 v4，其他用 v3）；V3base = 只有 v3；V3in = 用全部資料擬合後再評（看過答案，只當參考）`
+      : '每個決策點都用「沒看過那一局」的模型預測（依局分 5 份交叉）；V3in = 用全部資料擬合後再評（看過答案，只當參考）';
     const oof = new Map<Rec3, PredValue>();
+    const oofBase = new Map<Rec3, PredValue>();
     for (let f = 0; f < 5; f++) {
       const train = samples.filter((s) => ex.jobs[s.r.j].fold !== f);
       const m = fitModel(train, allPlayers, V3, lambdaV3);
       lambdaV3 ??= m.lambda;
+      const m4 = live ? loadV4(path.join(v4dir!, `v4_fold${f}.json`)) : undefined;
       for (const p of players) {
         const vec = vectorsFor(m, p);
-        for (const r of recsOf.get(p) ?? []) if (ex.jobs[r.j].fold === f) oof.set(r, predictWith(vec, r, roleOf(r.j)));
+        const s4 = m4 ? spec4(m4, p, vec, true, adopt) : undefined;
+        for (const r of recsOf.get(p) ?? []) {
+          if (ex.jobs[r.j].fold !== f) continue;
+          const base = predictWith(vec, r, roleOf(r.j));
+          oofBase.set(r, base);
+          oof.set(r, s4 ? predictWith4(s4, r, roleOf(r.j)) : base);
+        }
       }
+      if (m4) tallyPairs(pairs, (r) => ex.jobs[r.j].fold === f, () => m4);
       console.error(`  fold ${f} (${((Date.now() - t0) / 1000).toFixed(0)}s)`);
     }
     fullModel = fitModel(samples, allPlayers, V3, lambdaV3);
-    let oos: Map<number, { vec: KnightVectors; after: number }> | undefined;
+    const full4 = live ? loadV4(path.join(v4dir!, 'v4_full.json')) : undefined;
+    let oos: Map<number, { vec: KnightVectors; after: number; layer?: Imitation4Layer }> | undefined;
     if (a.profilesOos && a.fitState && fs.existsSync(a.fitState)) {
       // 純樣本外：repo 裡騎士現在的權重，只評擬合之後才進資料庫的局。
       const state = JSON.parse(fs.readFileSync(a.fitState, 'utf8')) as { fitThroughOrd: number };
-      oos = new Map();
+      oos = new Map<number, { vec: KnightVectors; after: number; layer?: Imitation4Layer }>();
       for (const p of players) {
         const file = path.join(KNIGHTS_DIR, knightFolderId(ex.players[p].id, 1), 'profile.json');
         if (!fs.existsSync(file)) continue;
         const prof = JSON.parse(fs.readFileSync(file, 'utf8')) as BotProfile;
-        if (prof.imitation) oos.set(p, { vec: vectorsOfWeights(prof.imitation), after: state.fitThroughOrd });
+        if (prof.imitation) oos.set(p, { vec: vectorsOfWeights(prof.imitation), after: state.fitThroughOrd, layer: prof.imitation4 });
       }
       if ([...oos.values()].length) cols.push('NEW');
     }
     for (const p of players) {
       const vec = vectorsFor(fullModel, p);
       const o = oos?.get(p);
+      const sIn = full4 ? spec4(full4, p, vec, true, adopt) : undefined;
       const predict = (c: string, r: Rec3): PredValue | undefined => {
         if (c === 'D') return engineValue(r, 'D');
         if (c === 'V3') return oof.get(r) ?? predictWith(vec, r, roleOf(r.j));
-        if (c === 'V3in') return predictWith(vec, r, roleOf(r.j));
-        if (c === 'NEW') return o && ex.jobs[r.j].ord > o.after ? predictWith(o.vec, r, roleOf(r.j)) : undefined;
+        if (c === 'V3base') return oofBase.get(r) ?? predictWith(vec, r, roleOf(r.j));
+        if (c === 'V3in') return sIn ? predictWith4(sIn, r, roleOf(r.j)) : predictWith(vec, r, roleOf(r.j));
+        if (c === 'NEW') {
+          if (!o || ex.jobs[r.j].ord <= o.after) return undefined;
+          return o.layer && adoptRepo.size
+            ? predictWith4({ model: POOLED_MODEL4, layer: o.layer, withPlayer: true, use: adoptRepo, v3: o.vec, pairOf }, r, roleOf(r.j))
+            : predictWith(o.vec, r, roleOf(r.j));
+        }
         return undefined;
       };
       results[ex.players[p].id] = evaluateKnight({ records: recsOf.get(p) ?? [], meta, roleOf, gameOf, include: () => true, cols, predict, missCol: 'V3', bootstrap: a.bootstrap });
@@ -485,13 +540,40 @@ async function main(): Promise<void> {
   }
   console.error(`evaluated (${((Date.now() - t0) / 1000).toFixed(0)}s)`);
 
+  /**
+   * 相認紅同隊（任務層級、沒人聽牌、隊上的紅都互相認得）：這一隊出了幾張失敗（0／1／全部）猜得對不對。
+   * 引擎 = 每個紅各自照引擎；v4 = 任務層級模型（「剛好一張」時誰出照引擎，所以那時的張數 = 引擎的張數）。
+   */
+  function tallyPairs(list: readonly PairRec4[], include: (r: PairRec4) => boolean, model: () => Model4): void {
+    const seen = new Set<string>();
+    const cls = (c: number, kn: number): number => (c === 0 ? 0 : c >= kn ? 2 : c === 1 ? 1 : -1);
+    for (const r of list) {
+      if (!include(r) || r.rf >= 2 || r.bw >= 2 || r.nr !== r.kn) continue;
+      const key = `${ex.jobs[r.j].g}|${r.r}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const human = cls(r.fc, r.kn);
+      if (human < 0) continue;
+      const eng = cls(r.kc + r.mc.reduce((t, v) => t + v, 0), r.kn);
+      const pc = pairClass(model(), r.x);
+      const v4 = pc === 1 ? eng : pc;
+      for (const bucket of ['all', r.kn >= 3 ? '3+' : '2', `R${r.r}`]) {
+        const t = (pairStats[bucket] ??= { n: 0, hit: { engine: 0, v4: 0, human0: 0, human1: 0, human2: 0 } });
+        t.n++;
+        if (eng === human) t.hit.engine++;
+        if (v4 === human) t.hit.v4++;
+        t.hit[`human${human}`]++;
+      }
+    }
+  }
+
   // 私人輸出。
   if (!a.resummarize) writePrivate();
   function writePrivate(): void {
   const tables = players.filter((p) => results[ex.players[p].id]).map((p) => formatKnight(ex.players[p].id, results[ex.players[p].id], cols, label));
-  fs.writeFileSync(path.join(a.out, `PRIVATE_fidelity3_${a.mode}.md`), `# AI騎士 像不像 v3（私人：含玩家 ID）\n\n${label}\n\n欄：${cols.join('、')}\n\n${tables.join('\n\n')}\n`);
-  fs.writeFileSync(path.join(a.out, `PRIVATE_misses_${a.mode}.md`), `# 逐點的不一樣（私人）\n\n| 騎士 | 局號 | 座位 | 角色 | 動作 | 局面 | 真人 | 騎士（前三名） |\n|---|---|---|---|---|---|---|---|\n${misses.join('\n')}\n`);
-  fs.writeFileSync(path.join(a.out, `fidelity3_${a.mode}.json`), JSON.stringify({ cols, label, lambda: lambdaV3, cutoff: ex.cutoff, results }, null, 1));
+  fs.writeFileSync(path.join(outDir, `PRIVATE_fidelity3_${a.mode}.md`), `# AI騎士 像不像 v3（私人：含玩家 ID）\n\n${label}\n\n欄：${cols.join('、')}\n\n${tables.join('\n\n')}\n`);
+  fs.writeFileSync(path.join(outDir, `PRIVATE_misses_${a.mode}.md`), `# 逐點的不一樣（私人）\n\n| 騎士 | 局號 | 座位 | 角色 | 動作 | 局面 | 真人 | 騎士（前三名） |\n|---|---|---|---|---|---|---|---|\n${misses.join('\n')}\n`);
+  fs.writeFileSync(path.join(outDir, `fidelity3_${a.mode}.json`), JSON.stringify({ cols, label, lambda: lambdaV3, cutoff: ex.cutoff, pairStats, results }, null, 1));
   }
 
   if (a.summary) {
@@ -520,6 +602,7 @@ async function main(): Promise<void> {
         ? '每位玩家真實牌局的每一個決策點重播一次（只給那個座位當時知道的東西），看 AI騎士 會不會做一樣的事。主數字 V3 = 依局分 5 份交叉，每個決策點都用「沒看過那一局」的模型預測；V3in = 用全部資料擬合後再評同樣的點（看過答案，偏高，只當參考）；D = AI騎士_百科（基準）；NEW = repo 裡騎士現在的權重評擬合之後才進來的新局（純樣本外）。硬規則（A0／A1、藍方的引擎閘門）照上場一樣套在模型之後。'
         : `時間切分（${ex.cutoff.firstTestDate} 以前的局擬合、之後的局測試；同一局所有座位在同一邊）。D = 百科AI、K = 騎士的開關、V2 = 殘差層（同一份資料重擬）、V3pool = 只有全體那一層、V3 = 全體 ＋ 他自己那一層。括號 = 依局重抽樣的 95% 區間。`,
       cols, lambda: lambdaV3, cutoff: a.mode === 'time' ? ex.cutoff : undefined,
+      ...(Object.keys(pairStats).length ? { pairMissions: pairStats } : {}),
       knights,
       ...(a.mode === 'daily' ? { history } : {}),
     };
@@ -529,6 +612,18 @@ async function main(): Promise<void> {
 
   if (a.writeKnights && !a.resummarize) {
     const model = fullModel ?? fitModel(samples, allPlayers, V3, lambdaV3);
+    // v4：全體那一份 → src/arena/knightModel4.json（所有騎士共用；adopt = 上場換成 v4 的動作），每人那一層 → profile 的 imitation4。
+    const full4 = a.v4Full ? loadV4(a.v4Full) : undefined;
+    if (full4) {
+      const on: ReadonlySet<Action4> = adopt;
+      const pooled: Model4 = {
+        version: IMITATION4_VERSION, adopt: { vote: on.has('vote'), team: on.has('team'), lake: on.has('lake'), pair: on.has('pair') },
+        vote: { trees: full4.vote.trees, shift: full4.vote.shift }, team: { trees: full4.team.trees, stage2: full4.team.stage2 },
+        lake: { trees: full4.lake.trees, phi: full4.lake.phi }, pair: { w: full4.pair.w },
+      };
+      fs.writeFileSync(path.join(SERVER, 'src', 'arena', 'knightModel4.json'), `${JSON.stringify(pooled)}\n`);
+      console.error(`wrote knightModel4.json (adopt ${[...on].join(',') || 'none'})`);
+    }
     let wrote = 0;
     for (const p of players) {
       const id = ex.players[p].id;
@@ -537,6 +632,16 @@ async function main(): Promise<void> {
       if (!fs.existsSync(file)) continue;
       const base = JSON.parse(fs.readFileSync(file, 'utf8')) as BotProfile;
       const prof: BotProfile = { ...base, schema: 2, imitation: weightsOf(model, p) };
+      delete prof.imitation4;
+      if (full4) {
+        const layer = full4.players[id];
+        if (layer) {
+          const errs: string[] = [];
+          const v = validateImitation4({ ...layer, version: IMITATION4_VERSION }, errs);
+          if (!v) throw new Error(`${id}: ${errs.join('; ')}`);
+          prof.imitation4 = v;
+        }
+      }
       const v = validateProfile(prof, folder, { house: true });
       if (!v.ok) throw new Error(`${id}: ${v.errors.join('; ')}`);
       fs.writeFileSync(file, formatKnightProfile(v.profile!));
