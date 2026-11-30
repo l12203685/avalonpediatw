@@ -169,9 +169,9 @@ const zhTW = {
     saved: '已下載 .txt 紀錄',
     showPreview: '展開牌譜預覽',
     hidePreview: '收合牌譜預覽',
-    learningRecordedBadge: '已自動收錄至 AI 學習紀錄',
-    learningRecordedNote: '本局牌譜已由伺服器自動收錄為 AI 騎士學習語料，不怕紀錄被洗掉；也可複製或下載留存。',
-    viewLearningLink: '檢視 AI 對局紀錄',
+    learningRecordedBadge: '已存到「我的練習局」',
+    learningRecordedNote: '這局的派票紀錄和機器人每一步的理由已存好（最近 50 局、30 天），之後還能回來看、回饋；也可複製或下載留存。',
+    viewLearningLink: '打開我的練習局',
   },
 
   kind: {
@@ -357,9 +357,9 @@ const en: typeof zhTW = {
     saved: 'Downloaded .txt',
     showPreview: 'Show preview',
     hidePreview: 'Hide preview',
-    learningRecordedBadge: 'Saved to AI learning corpus',
-    learningRecordedNote: 'This game is automatically collected by the server for AI Knight training, and you can also copy or download it here.',
-    viewLearningLink: 'View AI game records',
+    learningRecordedBadge: 'Saved to My practice games',
+    learningRecordedNote: 'Votes and every bot decision with its reason are saved (latest 50 games, 30 days) so you can review and give feedback later; you can also copy or download it here.',
+    viewLearningLink: 'Open My practice games',
   },
 
   kind: {

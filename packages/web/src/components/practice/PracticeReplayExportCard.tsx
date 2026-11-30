@@ -24,7 +24,8 @@ import '../../i18n/practice';
 import { PRACTICE_NS } from '../../i18n/practice';
 import type { PracticeSeatInfo } from '../../services/practice';
 import { useGameStore } from '../../store/gameStore';
-import { openAiKnightsTab } from '../aiKnights/AiKnightsHub';
+import { usePracticeStore } from '../../store/practiceStore';
+import { practiceHistoryHash } from '../../utils/practiceLinks';
 import {
   buildPracticeReplayFilename,
   formatPracticeReplayText,
@@ -123,10 +124,15 @@ export default function PracticeReplayExportCard({
     }
   };
 
-  const handleOpenAiLearningRecords = (e: React.MouseEvent<HTMLAnchorElement>): void => {
+  // 練習局打完都存進「我的練習局」（PracticeHistoryStore，#253）；有讀取碼就直接開這一局。
+  const historyKey = usePracticeStore((s) => s.traces[room.id]?.history?.key);
+  const historyHash = practiceHistoryHash(room.id, historyKey);
+
+  const handleOpenPracticeHistory = (e: React.MouseEvent<HTMLAnchorElement>): void => {
     e.preventDefault();
     useGameStore.getState().setRoom(null);
-    openAiKnightsTab('aiGames');
+    useGameStore.getState().setGameState('practice');
+    usePracticeStore.getState().openHistory(historyKey ? { id: room.id, key: historyKey } : null);
   };
 
   const outcomeTone = outcome.winner === 'evil'
@@ -228,8 +234,8 @@ export default function PracticeReplayExportCard({
           <p className="text-zinc-300/90">{t('replayExport.learningRecordedNote')}</p>
         </div>
         <a
-          href="#ai-games"
-          onClick={handleOpenAiLearningRecords}
+          href={historyHash}
+          onClick={handleOpenPracticeHistory}
           data-testid="practice-learning-link"
           className="inline-flex shrink-0 items-center gap-1 rounded-md border border-emerald-600/70 bg-emerald-900/40 px-2.5 py-1 font-semibold text-emerald-100 hover:bg-emerald-800/60"
         >
