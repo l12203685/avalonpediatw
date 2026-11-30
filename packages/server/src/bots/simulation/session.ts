@@ -83,6 +83,13 @@ import {
   type EveryoneAnswer,
   formatAnalysis,
   formatAssassinStart,
+  formatLakeAnswer,
+  formatLakeStart,
+  lakeOnlyText,
+  lakeTargetText,
+  noLakeText,
+  notLakeText,
+  quizStartText,
   formatKillAnswer,
   killTeammateText,
   noAssassinText,
@@ -130,6 +137,7 @@ import {
 } from './feedback';
 import { maskOf } from './seats';
 import { selectStart } from './spotValue';
+import { lakeFailsLabel, lakeSpots, lakeTargetIsRed, selectLake, validLakeTargets } from './lakeQuiz';
 
 export type SimPhase = 'answering' | 'answered' | 'no-more-decisions';
 
@@ -144,6 +152,8 @@ const ANSWERED_EVENTS_MAX = 5000;
 export interface SimAnswer {
   team: number[];
   coAnswer: boolean;
+  /** 同一行寫的「為什麼」（站長 2026-11-27；公布時存進私人那份試算表，不公開）。 */
+  why?: string;
   by?: string;
 }
 
@@ -151,6 +161,8 @@ export interface SimAnswer {
 export interface SimKill {
   target: number;
   coAnswer: boolean;
+  /** 同一行寫的「為什麼」（湖中題、刺殺題）。 */
+  why?: string;
   by?: string;
 }
 
@@ -183,8 +195,12 @@ export interface SimSession {
   assassin?: boolean;
   /** 刺殺題最後一次 /刺 的座位、是不是代答刺的。 */
   kill?: { target: number; coAnswer: boolean };
-  /** 刺殺題每一次 /刺（照順序；群組的 /公布 列每個人最後一次）。 */
+  /** 刺殺題每一次 /刺（照順序；群組的 /公布 列每個人最後一次）。湖中題的每一次 /湖 也記在這裡（target = 湖誰）。 */
   kills?: SimKill[];
+  /** 湖中題（站長 2026-11-27）：game.lakes[] 的索引；seat = 拿湖的人。 */
+  lake?: number;
+  /** 每日思考題（dailyQuiz.ts）：哪一天哪一個時段（`2026-11-30#0`）。 */
+  quiz?: string;
   startedAt: number;
   lastActiveAt: number;
   /** 每次 commit 加一；過期的轉移不會蓋掉較新的狀態。 */
@@ -416,6 +432,12 @@ export class SimSessionStore {
     return newest;
   }
 
+  /** 這個聊天室開著的題目裡，有沒有這個時段的每日思考題。 */
+  hasQuiz(chatKey: string, quizKey: string): boolean {
+    for (const s of this.sessions.values()) if (s.chatKey === chatKey && s.quiz === quizKey) return true;
+    return false;
+  }
+
   /** 超過上限就結束最久沒動的（同一個聊天室、同一個人、全部）。 */
   private enforceCaps(session: SimSession): void {
     const sameChat = [...this.sessions.values()].filter((s) => s.chatKey === session.chatKey);
@@ -556,6 +578,12 @@ export interface SimEngineOptions {
    * 管理員頻道）。沒給 = 照樣認得、回覆、計數，只是不轉出去。從不等它（不擋回覆），丟錯也不影響回覆。
    */
   feedbackSink?: (record: SimFeedbackRecord) => void;
+  /**
+   * 公布時，這題有人寫了「為什麼」：答案＋理由交給這裡存（index.ts 接私人那份試算表，answerLog.ts）。不等它、不丟錯。
+   */
+  answerSink?: (rows: SimWhyRow[]) => void;
+  /** 每日思考題公布時另外列哪幾位 AI騎士 的前幾名（名冊 id；百科一定列）。 */
+  quizKnights?: () => string[];
 }
 
 /** 記得幾個聊天室最近的 /公布、幾組「已經回過這題的回饋」（只在記憶體，重啟就忘）。 */
@@ -762,6 +790,30 @@ export class SimEngine {
    * 一個指令 → 回覆，或 null：不是給模擬的（聊天）、被限流（提醒過之後）、或 LINE 重送一個
    * 已經回過的事件。null 時呼叫端什麼都不送。
    */
+  /**
+   * 每日思考題（dailyQuiz.ts，站長 2026-11-27）：在這個聊天室開一題大家一起答的題目（key 不帶使用者，沒開題的人都能直接作答）。
+   * `spec`：2-5（midRound 2）或湖中題（lake.fails）。這個時段在這個聊天室已經開著 → null。題庫、存檔還沒好 → null（下次再試）。
+   * 跟其他指令一樣：回覆送出去之後才呼叫 commit()；呼叫端用 withLock 包起來。
+   */
+  async startQuiz(
+    req: Pick<SimRequest, 'platform' | 'chatId'>,
+    spec: { midRound: number } | { lake: { fails: number | null } },
+    quiz: { key: string; label: string },
+  ): Promise<SimReply | null> {
+    if (!SIM_CONFIG.commandsEnabled) return null;
+    const persistence = this.opts.persistence;
+    if (persistence && !persistence.isReady()) {
+      await atMost(persistence.restore(), this.opts.restoreWaitMs ?? SIM_RESTORE_WAIT_MS);
+      if (!persistence.isReady()) return null;
+    }
+    const full: SimRequest = { platform: req.platform, chatId: req.chatId, shared: true };
+    if (this.store.hasQuiz(chatKeyFor(full), quiz.key)) return null;
+    const key = sessionKeyFor(full);
+    const now = this.now();
+    const reply = await this.start({ kind: 'start', ...spec }, full, key, this.store.get(key, now), now, quiz);
+    return reply.kind === 'start' ? reply : null;
+  }
+
   async handle(cmd: SimCommand, req: SimRequest): Promise<SimReply | null> {
     if (!SIM_CONFIG.commandsEnabled) return null;
     // 剛重啟、進行中的題目還在讀回來：先等一下；還沒好就請他再打一次（不能回「你沒有題目」——題目可能正要讀回來）。
@@ -864,18 +916,29 @@ export class SimEngine {
     }
     const target: SimTarget & { session: SimSession } = { key: session.key, session, coAnswer };
     // 刺殺題只收 /刺 /公布 /結束（2026-11-16）；派票題不收 /刺。
-    const pickOnly = ['propose', 'analyze', 'interval', 'read'].includes(cmd.kind) || (cmd.kind === 'usage' && cmd.command !== 'assassinate' && cmd.command !== 'reveal');
+    const pickOnly = ['propose', 'analyze', 'interval', 'read'].includes(cmd.kind) || (cmd.kind === 'usage' && cmd.command !== 'assassinate' && cmd.command !== 'reveal' && cmd.command !== 'lake');
+    const isLakeCmd = cmd.kind === 'lake' || (cmd.kind === 'usage' && cmd.command === 'lake');
+    const isKillCmd = cmd.kind === 'assassinate' || (cmd.kind === 'usage' && cmd.command === 'assassinate');
+    // 湖中題（2026-11-27）只收 /湖 /公布 /結束；別的題不收 /湖。
+    if (session.lake !== undefined && (pickOnly || isKillCmd)) {
+      return this.reply(lakeOnlyText(session.exerciseId), 'usage', target, now, () => { this.counts.usage += 1; });
+    }
+    if (session.lake === undefined && isLakeCmd) {
+      return this.reply(notLakeText(session.exerciseId), 'usage', target, now, () => { this.counts.usage += 1; });
+    }
     if (session.assassin && pickOnly) {
       return this.reply(assassinOnlyText(session.exerciseId), 'usage', target, now, () => { this.counts.usage += 1; });
     }
-    if (!session.assassin && (cmd.kind === 'assassinate' || (cmd.kind === 'usage' && cmd.command === 'assassinate'))) {
+    if (!session.assassin && session.lake === undefined && isKillCmd) {
       return this.reply(notAssassinText(session.exerciseId), 'usage', target, now, () => { this.counts.usage += 1; });
     }
     switch (cmd.kind) {
       case 'usage':
         return this.reply(usageText(cmd.command, cmd.problem), 'usage', target, now, () => { this.counts.usage += 1; });
       case 'propose':
-        return this.propose(cmd.team, game, target, now, req);
+        return this.propose(cmd.team, game, target, now, req, cmd.why);
+      case 'lake':
+        return this.lakeAnswer(cmd.seat, game, target, now, req, cmd.why);
       case 'analyze':
         if (hidesResults(req)) return this.reply(withCoAnswerMark(analysisHiddenText(session.exerciseId), coAnswer), 'analyze', target, now, NOOP);
         return this.analyze(bank, game, target, req, now);
@@ -923,7 +986,11 @@ export class SimEngine {
     const fits = game.seatRoles[session.seat - 1] === session.role
       && session.decision >= 0 && session.decision < game.proposals.length
       && [...session.answers.keys()].every((d) => d >= 0 && d < game.proposals.length)
-      && (session.assassin ? session.cursor === events.length : events[session.cursor]?.kind === 'proposal');
+      && (session.assassin
+        ? session.cursor === events.length
+        : session.lake !== undefined
+          ? ((): boolean => { const e = events[session.cursor]; return e?.kind === 'lake' && e.index === session.lake; })()
+          : events[session.cursor]?.kind === 'proposal');
     if (!fits) return null;
     // 同一個物件就地補上索引（不算一次變動，version 不動）。
     session.game = index;
@@ -964,11 +1031,19 @@ export class SimEngine {
     };
   }
 
-  private async start(cmd: Extract<SimCommand, { kind: 'start' }>, req: SimRequest, key: string, previous: SimSession | null, now: number): Promise<SimReply> {
+  private async start(
+    cmd: Extract<SimCommand, { kind: 'start' }>,
+    req: SimRequest,
+    key: string,
+    previous: SimSession | null,
+    now: number,
+    quiz?: { key: string; label: string },
+  ): Promise<SimReply> {
     const bank = await this.opts.bank();
     if (!bank || bank.games.length === 0) return { text: BANK_NOT_READY_TEXT, kind: 'bank', commit: NOOP, sessionOpen: !!previous };
     // 選題的亂數種子用原本的 id（不存，只在這裡用一次）：跟雜湊前選到的題目一樣。
-    const picked = selectStart(bank, { ...cmd, weekday: taipeiWeekday(now) }, this.random(`${req.platform}:${req.chatId}:${req.userId ?? '*'}:${now}`));
+    const rng = this.random(`${req.platform}:${req.chatId}:${req.userId ?? '*'}:${now}`);
+    const picked = cmd.lake ? selectLake(bank, cmd.lake.fails, rng) : selectStart(bank, { ...cmd, weekday: taipeiWeekday(now) }, rng);
     if (!picked.ok) {
       let text: string;
       if (picked.reason === 'thin') text = thinPoolText(picked.role, picked.seat, picked.n, picked.available);
@@ -976,16 +1051,18 @@ export class SimEngine {
       else if (picked.reason === 'no-stage') text = noStageText(picked.stage.round, picked.stage.attempt);
       else if (picked.reason === 'no-mid') text = noMidText(picked.round, picked.anyAttempt);
       else if (picked.reason === 'no-assassin') text = noAssassinText();
+      else if (picked.reason === 'no-lake') text = noLakeText();
       else if (picked.reason === 'unknown-id') text = unknownIdText();
       else text = BANK_NOT_READY_TEXT;
       return { text, kind: 'select', commit: NOOP, sessionOpen: !!previous };
     }
     const game = bank.games[picked.game];
     const events = publicEvents(game);
-    // 刺殺題：整局都看得到（游標在最後）。
-    const cursor = picked.assassin ? events.length : eventIndexOfProposal(events, picked.decision);
+    // 刺殺題：整局都看得到（游標在最後）；湖中題：停在那一次湖的前面。
+    const lakeSpot = picked.lake !== undefined ? lakeSpots(game, events).find((x) => x.lake === picked.lake) : undefined;
+    const cursor = picked.assassin ? events.length : lakeSpot ? lakeSpot.cursor : eventIndexOfProposal(events, picked.decision);
     const view = viewAt(game, picked.seat, cursor, events);
-    const exerciseId = exerciseIdOf(game.id, picked.seat, picked.stage, picked.assassin);
+    const exerciseId = exerciseIdOf(game.id, picked.seat, picked.stage, picked.assassin, lakeSpot?.lake);
     const common = {
       exerciseId,
       game,
@@ -1000,7 +1077,12 @@ export class SimEngine {
       ...(picked.theme ? { theme: picked.theme } : {}),
       ...(picked.alsoWorth?.length ? { alsoWorth: picked.alsoWorth } : {}),
     };
-    const text = picked.assassin ? formatAssassinStart(common) : formatStart({ ...common, decision: events[cursor] as ProposalEvent });
+    let text = picked.assassin
+      ? formatAssassinStart(common)
+      : lakeSpot
+        ? formatLakeStart({ ...common, fails: lakeFailsLabel(lakeSpot.fails), targets: validLakeTargets(game, lakeSpot.lake) })
+        : formatStart({ ...common, decision: events[cursor] as ProposalEvent });
+    if (quiz) text = quizStartText(quiz.label, text, req.platform);
     const role = game.seatRoles[picked.seat - 1];
     return {
       text,
@@ -1021,6 +1103,8 @@ export class SimEngine {
           answers: new Map(),
           phase: 'answering',
           ...(picked.assassin ? { assassin: true } : {}),
+          ...(lakeSpot ? { lake: lakeSpot.lake } : {}),
+          ...(quiz ? { quiz: quiz.key } : {}),
           startedAt: now,
           lastActiveAt: now,
           version: (previous?.version ?? 0) + 1,
@@ -1070,12 +1154,30 @@ export class SimEngine {
     }));
   }
 
+  /** /湖 座位 為什麼：湖中題的答案（最後一次算數），結果在 /公布。 */
+  private lakeAnswer(seat: number, game: SimGame, t: SimTarget & { session: SimSession }, now: number, req: SimRequest, why?: string): SimReply {
+    const { session } = t;
+    const valid = validLakeTargets(game, session.lake as number);
+    if (!valid.includes(seat)) {
+      return this.reply(lakeTargetText(seat, seat === session.seat, valid), 'usage', t, now, () => { this.counts.usage += 1; });
+    }
+    const by = answererKey(req);
+    const kills = session.kills ?? [];
+    const text = hidesResults(req)
+      ? formatAnswerAck(session.exerciseId, ordinalOf(kills.map((k) => k.by), by), kills.filter((k) => k.by === by).length + 1, t.coAnswer)
+      : formatLakeAnswer(session.exerciseId, seat, !!why, t.coAnswer, privateNote(req));
+    return this.reply(text, 'assassinate', t, now, () => { this.counts.answers += 1; }, (s) => ({
+      kills: [...(s.kills ?? []), { target: seat, coAnswer: t.coAnswer, by, ...(why ? { why } : {}) }].slice(-SIM_ANSWERS_PER_DECISION_TOTAL),
+      phase: 'answered',
+    }));
+  }
+
   /**
    * /派：記下答案，只回「你派 469：2 好 1 壞」（Edward 2026-11-16）；完整解讀用 /分析。
    * 群組（2026-11-21，玩家回饋：第一個人一作答，答案就被大家看到）：LINE 群組只回「收到（第 N 位作答）」，
    * 幾好幾壞等 /公布 一起列；Discord 公開頻道的回覆改成只有本人看得到（privateReply），內容照舊。
    */
-  private propose(team: number[], game: SimGame, t: SimTarget & { session: SimSession }, now: number, req: SimRequest): SimReply {
+  private propose(team: number[], game: SimGame, t: SimTarget & { session: SimSession }, now: number, req: SimRequest, why?: string): SimReply {
     const { session } = t;
     if (session.phase === 'no-more-decisions') {
       return this.reply(noMoreDecisionsText(session.exerciseId), 'no-more', t, now, NOOP);
@@ -1112,7 +1214,7 @@ export class SimEngine {
       }
     }, (s) => {
       const answers = new Map(s.answers);
-      answers.set(s.decision, keepRecentAnswers([...(answers.get(s.decision) ?? []), { team: [...team], coAnswer: t.coAnswer, by }]));
+      answers.set(s.decision, keepRecentAnswers([...(answers.get(s.decision) ?? []), { team: [...team], coAnswer: t.coAnswer, by, ...(why ? { why } : {}) }]));
       return { answers, phase: 'answered' };
     });
   }
@@ -1187,7 +1289,11 @@ export class SimEngine {
     const fn = this.opts.aiPicks;
     if (!fn) return null;
     try {
-      const point: AiPickPoint = session.assassin ? { kind: 'assassination' } : { kind: 'team_select', proposal: session.decision };
+      const point: AiPickPoint = session.assassin
+        ? { kind: 'assassination' }
+        : session.lake !== undefined
+          ? { kind: 'lake', lake: session.lake }
+          : { kind: 'team_select', proposal: session.decision };
       return await (knightId ? fn(game, session.seat, point, knightId) : fn(game, session.seat, point));
     } catch (err) {
       console.warn(`[sim] /公布 AI picks failed (${err instanceof Error ? err.name : typeof err})`);
@@ -1205,6 +1311,14 @@ export class SimEngine {
   ): Promise<SimReply> {
     const { session } = t;
     const ai = await this.revealAiPicks(game, session, knightId);
+    // 每日思考題（站長 2026-11-27「公布像現在一樣，再加 2–3 位 AI騎士 的前三名」）：另外列幾位騎士。
+    const more: AiPicks[] = [];
+    if (session.quiz && !knightId) {
+      for (const id of (this.opts.quizKnights?.() ?? []).slice(0, 2)) {
+        const k = await this.revealAiPicks(game, session, id);
+        if (k) more.push(k);
+      }
+    }
     const events = publicEvents(game);
     const answers = [...session.answers.entries()]
       .sort((a, b) => a[0] - b[0])
@@ -1226,6 +1340,8 @@ export class SimEngine {
       // 大家都看得到的聊天室（2026-11-21）：作答時沒有公開結果，公布時列出每一位的答案和結果。
       ...(everyone.length > 0 ? { everyone } : {}),
       ...(ai ? { aiPicks: ai } : {}),
+      ...(more.length ? { moreAiPicks: more } : {}),
+      ...(session.lake !== undefined ? { lake: lakeRevealOf(game, session, t.coAnswer) } : {}),
       platform: req.platform,
       coAnswer: t.coAnswer,
     });
@@ -1240,6 +1356,11 @@ export class SimEngine {
         if (!current || current.version !== session.version) return;
         this.store.delete(session.key);
         this.counts.reveals += 1;
+        // 出題學思考（站長 2026-11-27）：有人寫了「為什麼」→ 答案＋理由存進私人那份試算表（不等、不丟錯）。
+        const whyRows = whyRowsOf(game, current, this.now());
+        if (whyRows.length && this.opts.answerSink) {
+          try { this.opts.answerSink(whyRows); } catch { /* 存不進去不影響公布 */ }
+        }
         // 玩家回饋（feedback.ts）：記得這個聊天室剛公布了哪一題。
         const chatKey = chatKeyFor(req);
         this.recentReveals.delete(chatKey);
@@ -1319,6 +1440,57 @@ function keepRecentAnswers(list: readonly SimAnswer[]): SimAnswer[] {
 }
 
 /** /公布 要列的每一位的答案（照第一次作答的順序）：派票題每一次 /派 的幾好幾壞，刺殺題最後一次 /刺。 */
+/** 存進私人那份試算表的一列：誰（雜湊）在哪一題答了什麼、為什麼。 */
+export interface SimWhyRow {
+  at: number;
+  exerciseId: string;
+  /** 題型：2-5、湖（沒有失敗／一次失敗／兩次失敗）、派票… */
+  kind: string;
+  /** 每日思考題的時段（`2026-11-30#0`）；不是就空字串。 */
+  quiz: string;
+  seat: number;
+  /** 作答者（`平台:使用者` 的雜湊；沒有就空字串）。 */
+  by: string;
+  answer: string;
+  why: string;
+}
+
+function whyKindOf(game: SimGame, session: SimSession): string {
+  if (session.lake !== undefined) {
+    const spot = lakeSpots(game).find((x) => x.lake === session.lake);
+    return `湖（${spot ? lakeFailsLabel(spot.fails) : '?'}）`;
+  }
+  if (session.assassin) return '刺殺';
+  const p = game.proposals[session.decision];
+  return p ? `${p.round}-${p.attempt}` : '派票';
+}
+
+/** 這題每一筆有「為什麼」的答案（沒有理由的不存）。 */
+export function whyRowsOf(game: SimGame, session: SimSession, now: number): SimWhyRow[] {
+  const base = { at: now, exerciseId: session.exerciseId, kind: whyKindOf(game, session), quiz: session.quiz ?? '', seat: session.seat };
+  const rows: SimWhyRow[] = [];
+  for (const k of session.kills ?? []) {
+    if (k.why) rows.push({ ...base, by: k.by ?? '', answer: `${k.target === 10 ? 0 : k.target}家`, why: k.why });
+  }
+  for (const list of session.answers.values()) {
+    for (const a of list) if (a.why) rows.push({ ...base, by: a.by ?? '', answer: a.team.map((x) => (x === 10 ? 0 : x)).join(''), why: a.why });
+  }
+  return rows;
+}
+
+/** 湖中題公布的那幾行要的資料：真人湖誰、宣告、真相；1 對 1 時「你湖誰」。 */
+function lakeRevealOf(game: SimGame, session: SimSession, coAnswer: boolean): NonNullable<Parameters<typeof formatReveal>[0]['lake']> {
+  const real = game.lakes[session.lake as number];
+  const last = (session.kills ?? []).at(-1);
+  return {
+    holderSeat: real.holderSeat,
+    realTarget: real.targetSeat,
+    realRed: lakeTargetIsRed(game, real.targetSeat),
+    claim: real.claim,
+    mine: last ? { target: last.target, red: lakeTargetIsRed(game, last.target), coAnswer: coAnswer || last.coAnswer } : null,
+  };
+}
+
 function everyoneAnswers(game: SimGame, session: SimSession, events: readonly PublicEvent[]): EveryoneAnswer[] {
   const order: string[] = [];
   const add = (by: string | undefined): string => {
@@ -1326,6 +1498,15 @@ function everyoneAnswers(game: SimGame, session: SimSession, events: readonly Pu
     if (!order.includes(k)) order.push(k);
     return k;
   };
+  if (session.lake !== undefined) {
+    const last = new Map<string, number>();
+    for (const k of session.kills ?? []) last.set(add(k.by), k.target);
+    const real = game.lakes[session.lake].targetSeat;
+    return order.map((k) => {
+      const target = last.get(k) as number;
+      return { lake: { target, red: lakeTargetIsRed(game, target), sameAsReal: target === real } };
+    });
+  }
   if (session.assassin) {
     const last = new Map<string, number>();
     for (const k of session.kills ?? []) last.set(add(k.by), k.target);

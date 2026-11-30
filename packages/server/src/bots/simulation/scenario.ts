@@ -189,8 +189,9 @@ export function assassinSeat(game: SimGame): number | null {
  * 題號 = 題庫代號-座位字元（0 家寫 0），例如 K7Q2M-4（4 家的第一個決定）；
  * 從某一局第幾次開始的題目 = 題庫代號-局-次，例如 K7Q2M-3-5（座位是那一次的隊長）；刺殺題 = 題庫代號-A。
  */
-export function exerciseIdOf(gameId: string, seat: number, stage?: SimStage, assassin?: boolean): string {
+export function exerciseIdOf(gameId: string, seat: number, stage?: SimStage, assassin?: boolean, lake?: number): string {
   if (assassin) return `${gameId}-A`;
+  if (lake !== undefined) return `${gameId}-L${lake + 1}`;
   return stage ? `${gameId}-${stage.round}-${stage.attempt}` : `${gameId}-${seatChar(seat)}`;
 }
 
@@ -412,6 +413,8 @@ export type SelectResult =
     decision: number;
     stage?: SimStage;
     assassin?: boolean;
+    /** 湖中題：game.lakes[] 的索引（seat = 拿湖的人）。 */
+    lake?: number;
     theme?: string;
     /** 自動選 spot（什麼都沒指定的 /模擬）：同一局接下來值得想的 1～2 題（題號＋題型）。 */
     alsoWorth?: { exerciseId: string; label: string }[];
@@ -421,6 +424,7 @@ export type SelectResult =
   | { ok: false; reason: 'no-stage'; stage: SimStage }
   | { ok: false; reason: 'no-mid'; round: number; anyAttempt?: boolean }
   | { ok: false; reason: 'no-assassin' }
+  | { ok: false; reason: 'no-lake'; fails: number | null }
   | { ok: false; reason: 'thin'; role: Role; seat: number; n: number; available: number[] }
   | { ok: false; reason: 'empty' };
 

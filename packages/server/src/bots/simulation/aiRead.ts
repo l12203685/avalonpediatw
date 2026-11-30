@@ -21,6 +21,7 @@ import { ForwardAgent } from '../../ai/forward/ForwardAgent';
 import { bayesOptionsOf, bayesRedShare, bayesTeamClean, bayesTeamRedsBelow, bayesWorlds } from '../../ai/belief/BayesBelief';
 import { DEFAULT_KNIGHT_ID, getKnight, knightTuningOverrides } from '../../arena/knights';
 import { ResidualPolicy } from '../../arena/residual';
+import { deriveValidLakeTargets } from '../../ai/LakePolicy';
 import { isRed, type SimGame } from './scenario';
 
 /** 模擬瓦、Threads 百科AI 作答讀真人局時用的策略層（第 56b 回合 C）。 */
@@ -169,7 +170,7 @@ export const AI_PICK_MAX = 3;
 /** 正式機一次 /公布 最多花多久重派（毫秒）。一般 0.1–2 秒。 */
 export const AI_PICK_BUDGET_MS = 3_000;
 
-export type AiPickPoint = { kind: 'team_select'; proposal: number } | { kind: 'assassination' };
+export type AiPickPoint = { kind: 'team_select'; proposal: number } | { kind: 'assassination' } | { kind: 'lake'; lake: number };
 
 export interface AiPick {
   /** 隊伍（座位遞增）；刺殺題是一個座位。 */
@@ -179,7 +180,7 @@ export interface AiPick {
 }
 
 export interface AiPicks {
-  kind: 'team' | 'assassinate';
+  kind: 'team' | 'assassinate' | 'lake';
   /** 哪一位 AI騎士 的派法（名冊裡不帶序號的名字，例：AI騎士_藿藿）；沒有 = 預設的 AI騎士_百科。 */
   knight?: string;
   /** 最多 AI_PICK_MAX 種，比例高的在前（同比例照座位）。 */
@@ -234,6 +235,17 @@ export function aiPickOnce(game: SimGame, seat: number, point: AiPickPoint, k: n
       return [seatOfId(knight?.residual ? knight.residual.assassinate(obs, a.targetId) : a.targetId)];
     });
   }
+  if (point.kind === 'lake') {
+    // 湖中題（站長 2026-11-27）：拿湖的人會湖誰（引擎＋騎士的開關，再用殘差層重新打分）。
+    return withSeededRandom(`${game.id}|${seat}|lake-${point.lake}${tail(k)}`, () => {
+      const obs = decisionObservation(game, seat, { kind: 'lake', lake: point.lake });
+      const { base } = defaultBot(game, seat, knight?.overrides);
+      const valid = deriveValidLakeTargets(obs);
+      if (valid.length === 0) return null;
+      const t = base.pickLakeTarget(obs, valid);
+      return [seatOfId(knight?.residual ? knight.residual.lakeTarget(obs, valid, t) : t)];
+    });
+  }
   const p = point.proposal;
   return withSeededRandom(`${game.id}|${seat}|read-${p}${tail(k)}`, () => {
     const obs = decisionObservation(game, seat, { kind: 'team_select', proposal: p });
@@ -280,6 +292,6 @@ export async function aiPicks(game: SimGame, seat: number, point: AiPickPoint, o
     if (k + 1 >= probe && now() - t0 > budget) break;
     await pause();
   }
-  const out = summarizePicks(point.kind === 'assassination' ? 'assassinate' : 'team', samples);
+  const out = summarizePicks(point.kind === 'assassination' ? 'assassinate' : point.kind === 'lake' ? 'lake' : 'team', samples);
   return out && knight ? { ...out, knight: knight.name } : out;
 }

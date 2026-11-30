@@ -481,7 +481,8 @@ describe('help and co-answering (2026-10-22, first real players)', () => {
     for (const cmd of ['/模擬', '/派 469', '/區間 789=2 460=1', '/區間', '/公布', '/解答', '/結束', '/模擬 說明', '代答']) expect(SIM_HELP_TEXT).toContain(cmd);
     // 2026-11-16：術語和牌譜讀法從回覆裡移到這裡（回覆不再括號解釋），說明變長一點。
     // 2026-11-21：多了「局號 位置」的題號寫法和群組作答不公開的說明。
-    expect(SIM_HELP_TEXT.length).toBeLessThanOrEqual(1150);
+    // 2026-11-27：多了湖中題（/模擬 湖、/湖）。
+    expect(SIM_HELP_TEXT.length).toBeLessThanOrEqual(1250);
     for (const cmd of ['/分析', '/模擬 1-5～4-5', '/模擬 5局', '/模擬 刺殺', '/刺 3', '/模擬 今天', '術語：', '牌譜：']) expect(SIM_HELP_TEXT).toContain(cmd);
   });
 
@@ -497,7 +498,8 @@ describe('help and co-answering (2026-10-22, first real players)', () => {
     for (const form of ['/分析', '/模擬 局面:3-5', '局面:刺殺', '/刺 座位:3', '局面:今天']) expect(discord).toContain(form);
     for (const lineOnly of ['/解答', '/模擬 題 ', '/派 469　', '/模擬 說明　']) expect(discord).not.toContain(lineOnly);
     // 2026-11-21：多了題號的「局號 位置」寫法和公開頻道作答只回給自己的說明。
-    expect(discord.length).toBeLessThanOrEqual(1200);
+    // 2026-11-27：多了湖中題和 /公布 騎士。
+    expect(discord.length).toBeLessThanOrEqual(1350);
   });
 
   it('a member without an exercise answers the newest open one in a group; marked 代答, names nobody; the owner is told on start only', async () => {
