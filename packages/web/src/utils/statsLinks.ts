@@ -18,6 +18,8 @@
  *        關閉時由 RecordsPage 清掉）
  *      #id-claim (#claim)                           → ID 認領（Edward 2026-11-03；不用登入）
  *      #practice                                    → 與機器人練習（自己 + 9 個機器人；不用登入，背景自動拿訪客身分）
+ *      #my-practice (#我的練習局)                     → 與機器人練習的「我的練習局」：自己打過的練習局（站長 2026-11-30）
+ *      #my-practice=<局號>.<讀取碼>                   → 打開那一局（局後回顧給的連結；見 utils/practiceLinks.ts）
  *      #ai-games                                    → 百科AI 對局（Edward 2026-11-05；不用登入）
  *      #ai-games=<DC 討論串 id>                      → 百科AI 對局，打開那一局（同 #records=：打開時留在網址列）
  *      #ai-history (#ai-progress)                    → 百科AI 優化歷程（站長 2026-11-20；不用登入。見 utils/aiHistory.ts）
@@ -42,6 +44,7 @@ import { isAiHistoryHash } from './aiHistory';
 import { parseWikiHash } from './wikiHash';
 import { parseConceptsHash } from './concepts';
 import { isReportsHash } from './reports';
+import { parsePracticeHistoryHash } from './practiceLinks';
 
 export const PUBLIC_STATS_STATES: ReadonlySet<GameState> = new Set<GameState>([
   'analytics', 'analysis', 'leaderboard', 'wiki', 'help',
@@ -77,7 +80,7 @@ export type StatsLink =
   | { kind: 'study'; loopId: string }
   | { kind: 'records'; id: string | null }
   | { kind: 'claim' }
-  | { kind: 'practice' }
+  | { kind: 'practice'; log?: true | { id: string; key: string } }
   | { kind: 'reports' }
   | { kind: 'aiGames'; id: string | null }
   | { kind: 'aiHistory' }
@@ -117,6 +120,8 @@ export function parseStatsHash(hash: string | null | undefined): StatsLink | nul
   if (records) return { kind: 'records', id: records.id };
   if (/^(id-?)?claim$/i.test(raw)) return { kind: 'claim' };
   if (/^practice$/i.test(raw)) return { kind: 'practice' };
+  const log = parsePracticeHistoryHash(raw);
+  if (log) return { kind: 'practice', log };
   if (isReportsHash(raw)) return { kind: 'reports' };
   // #seat-filler（#fill、#補位）= 百科AI 對局頁最上面的「叫百科AI 補位」（站長 2026-11-19：給不在 LINE／DC 群組的人）
   if (/^(?:seat-?filler|fill|%E8%A3%9C%E4%BD%8D|補位)$/i.test(raw)) return { kind: 'aiGames', id: null };
