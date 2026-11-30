@@ -6,11 +6,12 @@
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Flag, Check, ChevronDown, ChevronUp, Loader2, MessageSquare, RotateCcw } from 'lucide-react';
+import { Flag, Check, ChevronDown, ChevronUp, Link2, Loader2, MessageSquare, RotateCcw } from 'lucide-react';
 import '../../i18n/practice';
 import { PRACTICE_NS } from '../../i18n/practice';
 import { usePracticeStore } from '../../store/practiceStore';
 import { knightShortName } from '../../services/knights';
+import { practiceHistoryUrl } from '../../utils/practiceLinks';
 import PracticeExploitAsk, { END_CARD_TEXT_ID, isExploitAskMuted } from './PracticeExploitAsk';
 import {
   fetchPracticeTrace,
@@ -109,6 +110,8 @@ export default function PracticeReviewPanel({ roomId, currentPlayerId }: Props):
 
 interface BodyProps {
   trace: PracticeTracePayload;
+  /** 「我的練習局」裡打開的舊局：不顯示「已存進我的練習局」那一行（外面有自己的標題）。 */
+  hideHistoryNote?: boolean;
   currentPlayerId: string;
   botSeat: number | null;
   setBotSeat: (s: number | null) => void;
@@ -118,7 +121,25 @@ interface BodyProps {
   setOpenVotes: (fn: (prev: Record<string, boolean>) => Record<string, boolean>) => void;
 }
 
-function ReviewBody({ trace, currentPlayerId, botSeat, setBotSeat, kind, setKind, openVotes, setOpenVotes }: BodyProps): JSX.Element {
+/** 局後回顧的內容（「我的練習局」打開舊局時也用這個）。 */
+export function PracticeReviewBody(props: Pick<BodyProps, 'trace' | 'currentPlayerId' | 'hideHistoryNote'>): JSX.Element {
+  const [botSeat, setBotSeat] = useState<number | null>(null);
+  const [kind, setKind] = useState<PracticeDecisionKind | null>(null);
+  const [openVotes, setOpenVotes] = useState<Record<string, boolean>>({});
+  return (
+    <ReviewBody
+      {...props}
+      botSeat={botSeat}
+      setBotSeat={setBotSeat}
+      kind={kind}
+      setKind={setKind}
+      openVotes={openVotes}
+      setOpenVotes={setOpenVotes}
+    />
+  );
+}
+
+function ReviewBody({ trace, currentPlayerId, hideHistoryNote, botSeat, setBotSeat, kind, setKind, openVotes, setOpenVotes }: BodyProps): JSX.Element {
   const { t } = useTranslation(PRACTICE_NS);
   const seatsBySeat = useMemo(() => new Map(trace.seats.map((s) => [s.seat, s])), [trace.seats]);
   const bots = trace.seats.filter((s) => s.isBot);
@@ -200,6 +221,7 @@ function ReviewBody({ trace, currentPlayerId, botSeat, setBotSeat, kind, setKind
         {!trace.canFlag && trace.flagUnavailableReason && (
           <p className="text-[11px] text-amber-300/90">{trace.flagUnavailableReason}</p>
         )}
+        {!hideHistoryNote && trace.history && <HistoryNote trace={trace} />}
         {canWhole && (
           <button
             type="button"
@@ -283,6 +305,42 @@ function ReviewBody({ trace, currentPlayerId, botSeat, setBotSeat, kind, setKind
           })}
         </section>
       ))}
+    </div>
+  );
+}
+
+/** 「這局已存進我的練習局」＋複製這局的連結（站長 2026-11-30：「當下完場沒回饋 記錄就會被洗掉」）。 */
+export function HistoryNote({ trace }: { trace: PracticeTracePayload }): JSX.Element | null {
+  const { t } = useTranslation(PRACTICE_NS);
+  const [copied, setCopied] = useState<'ok' | 'failed' | null>(null);
+  const h = trace.history;
+  if (!h) return null;
+  if (!h.enabled) {
+    return <p className="text-[11px] text-amber-300/90" data-testid="practice-history-off">{h.unavailableReason ?? t('historyOff')}</p>;
+  }
+  const url = h.key ? practiceHistoryUrl(h.gameId, h.key) : '';
+  const copy = (): void => {
+    if (!url) return;
+    if (!navigator.clipboard) { setCopied('failed'); return; }
+    navigator.clipboard.writeText(url).then(() => setCopied('ok'), () => setCopied('failed'));
+  };
+  return (
+    <div className="space-y-1" data-testid="practice-history-note">
+      {!h.stored && <p className="text-[11px] leading-relaxed text-emerald-200/90">{t('historySaved', { days: h.days, max: h.maxGames })}</p>}
+      {url && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={copy}
+            data-testid="practice-history-copy"
+            className="inline-flex items-center gap-1 rounded border border-emerald-700/80 bg-emerald-950/40 px-2 py-0.5 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-900/50"
+          >
+            <Link2 size={12} />{t('historyCopy')}
+          </button>
+          {copied === 'ok' && <span className="text-[11px] text-emerald-300">{t('historyCopied')}</span>}
+          {copied === 'failed' && <span className="break-all text-[11px] text-zinc-300">{t('historyCopyFailed', { url })}</span>}
+        </div>
+      )}
     </div>
   );
 }

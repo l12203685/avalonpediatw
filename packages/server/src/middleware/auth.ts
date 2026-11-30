@@ -149,6 +149,8 @@ export async function authenticateSocket(socket: Socket, next: (err?: Error) => 
     };
     socket.data.user = guestUser;
     socket.data.uid  = guestUser.uid;
+    // 伺服器簽發的訪客身分才算數（舊格式的 JSON 可以自己填 uid）；「我的練習局」用它決定能不能用帳號認人。
+    socket.data.guestSigned = guestIdentity.signed;
     console.log(`[guest${guestIdentity.signed ? ':signed' : ':legacy'}] ${guestUser.displayName} (${guestUser.uid})`);
     return next();
 

@@ -10,6 +10,7 @@ import {
   knobLines, sparkPoints, type ArenaAllKnights, type ArenaBot, type ArenaLeaderboard, type ArenaPaired, type ArenaTrend,
   type ArenaSamples,
 } from '../utils/arena';
+import { stripStyleTitle } from '../services/knights';
 
 /**
  * AI 擂台（#arena；站長 2026-11-26「提供個人AI的雛形 … 以後就可以是一堆自建AI對戰」）。不用登入。
@@ -36,7 +37,8 @@ export default function ArenaPage(): JSX.Element {
   }, [activeLocale]);
 
   const toDisplay = useCallback(
-    (text: string): string => (activeLocale === 'zh-CN' && twToCn ? twToCn(text) : text),
+    // 舊排行榜的說明可能還帶著風格稱號（站長 2026-11-30 拿掉了）：顯示前去掉。
+    (text: string): string => { const plain = stripStyleTitle(text); return activeLocale === 'zh-CN' && twToCn ? twToCn(plain) : plain; },
     [activeLocale, twToCn],
   );
 

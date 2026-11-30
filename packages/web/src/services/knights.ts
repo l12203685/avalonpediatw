@@ -7,11 +7,13 @@
 import { useEffect, useState } from 'react';
 import { getSocket } from './socket';
 
+export { knightBlurb, knightOptionLabel, stripStyleTitle } from '../utils/knightText';
+
 export interface KnightSummary {
   id: string;
   /** 不帶座位序號的名字（`AI騎士_ED`）；房間裡的座位名另外加 `_01`、`_02`。 */
   name: string;
-  tag?: string;
+  /** 白話說明（官方 AI騎士 = 量出來的打法方向＋和百科AI 不同的開關；社群騎士 = 玩家自己寫的）。沒有風格稱號（站長 2026-11-30）。 */
   style: string;
   /** 學習樣本（站長 2026-11-27）：網站真人局場數、拿來學的座位數。百科、舊版伺服器沒有。 */
   samples?: { games: number; seats: number };
@@ -92,17 +94,6 @@ export function useKnights(enabled = true): { knights: readonly KnightSummary[];
 /** `AI騎士_ED` → `ED`（小標籤用）。 */
 export function knightShortName(name: string): string {
   return name.replace(/^AI騎士_/, '');
-}
-
-/**
- * 一句話的說明（房間選單用）：官方 AI騎士 的說明是「依一位玩家…擬合的打法。風格「藏鋒」：梅林比其他 AI騎士藏得深。和百科AI 不同的地方：…」，
- * 取「風格「X」：」後面那一句；其他取第一句。
- */
-export function knightBlurb(style: string): string {
-  const m = /風格「[^」]+」：([^。]+)。?/.exec(style);
-  if (m) return m[1].trim();
-  const first = style.split('。')[0]?.trim() ?? '';
-  return first || style.trim();
 }
 
 /** 選單上的一小行「學習樣本 299 場」（站長 2026-11-27）；沒有樣本數（百科、舊版伺服器）→ 空字串。 */

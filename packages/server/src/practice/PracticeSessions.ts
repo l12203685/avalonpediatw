@@ -4,7 +4,8 @@
  * Holds, per practice room: the owner, the chosen seat/role, the bot
  * decision trace (server-side only until the game ends), activity
  * timestamps for cleanup, and the per-room 「這步怪怪的」 rate limit.
- * Nothing here is persisted — a restart simply forgets practice rooms.
+ * Nothing here is persisted — a restart simply forgets practice rooms (finished games are kept
+ * separately in 「我的練習局」, practice/PracticeHistoryStore.ts).
  */
 import type { PracticeDecisionKind, PracticeOptions, PracticeTraceEntry } from './types';
 import type { PracticeExploitFlag } from './exploitFlags';
@@ -83,6 +84,11 @@ export interface PracticeSession {
   exploit: PracticeExploitState | null;
   /** 這局的決策已經寫進「練習決策紀錄」（一局只寫一次）。 */
   exploitDecisionsWritten: boolean;
+  /**
+   * 「我的練習局」的讀取碼（局結束時產生；practice/PracticeHistoryStore.ts）。只在這裡和玩家手上，試算表只存雜湊。
+   * 舊的存檔（伺服器更新前）沒有。
+   */
+  historyToken?: string;
 }
 
 export type NewTraceEntry = Omit<PracticeTraceEntry, 'id' | 'at'>;
@@ -211,15 +217,29 @@ export class PracticeSessions {
     if (this.now() - s.lastFlagAt < PRACTICE_LIMITS.minFlagIntervalMs) {
       return { ok: false, error: '回報太快了，請稍等一下再送' };
     }
+    const quota = this.quotaError(s.ownerId);
+    if (quota) return { ok: false, error: quota };
+    return { ok: true, entry };
+  }
+
+  /**
+   * 全伺服器每小時、每人每天的回報上限（「我的練習局」裡已經清掉的局也算同一套）。null = 還可以送。
+   */
+  quotaError(ownerId: string): string | null {
     const t = this.now();
     this.flagStamps = this.flagStamps.filter((f) => t - f.at < DAY_MS);
     if (this.flagStamps.filter((f) => t - f.at < HOUR_MS).length >= PRACTICE_LIMITS.maxFlagsPerHour) {
-      return { ok: false, error: '這一小時的回報已達上限，請稍後再送' };
+      return '這一小時的回報已達上限，請稍後再送';
     }
-    if (this.flagStamps.filter((f) => f.ownerId === s.ownerId).length >= PRACTICE_LIMITS.maxFlagsPerUserPerDay) {
-      return { ok: false, error: `每人每天最多回報 ${PRACTICE_LIMITS.maxFlagsPerUserPerDay} 步` };
+    if (this.flagStamps.filter((f) => f.ownerId === ownerId).length >= PRACTICE_LIMITS.maxFlagsPerUserPerDay) {
+      return `每人每天最多回報 ${PRACTICE_LIMITS.maxFlagsPerUserPerDay} 步`;
     }
-    return { ok: true, entry };
+    return null;
+  }
+
+  /** 已經清掉的局（「我的練習局」）的一則回報算進上限；寫失敗用 `releaseFlag(roomId, entryId)` 還回去。 */
+  stampStoredFlag(ownerId: string, roomId: string, entryId: number): void {
+    this.flagStamps.push({ at: this.now(), ownerId, roomId, entryId });
   }
 
   /** Reserve the flag slot (call before the async write; undo with `releaseFlag`). */
