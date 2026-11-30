@@ -11,6 +11,8 @@ export * from './playPlatform';
 export * from './playerNameMatch';
 // AI騎士的名字（站長 2026-11-26：百科AI 改名 AI騎士_{風格}_{##}）
 export * from './knights';
+// AI騎士 附加功能「發言狀態影響行為」的設定（站長 2026-11-30）
+export * from './knightChatMood';
 
 // V2 派生指標 + i18n（Phase 2b）
 export * from './derived/gameMetrics';
