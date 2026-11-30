@@ -84,7 +84,8 @@ describe('practiceFix1129 bit 2 — Percival lakes the thumb he reads as Merlin 
     expect(percivalThumbLake1129(ON, clean, valid)).toBeNull();
     expect(percivalThumbLake1129(ON, obs, valid.filter((id) => id !== 'P5'))).toBeNull();
     expect(PERCIVAL_LAKE_MARGIN).toBeGreaterThan(0);
-    const loyal = { ...obs, knownWizards: undefined };
-    expect(percivalThumbLake1129(ON, loyal, valid)).toBeNull();
+    expect(percivalThumbLake1129(ON, { ...obs, knownWizards: undefined }, valid)).toBeNull();
+    // Percival only: the INV-PL2 loyal clone (same observation, role loyal, thumbs kept) does not use it (registered exemption).
+    expect(percivalThumbLake1129(ON, { ...obs, myRole: 'loyal' }, valid)).toBeNull();
   });
 });

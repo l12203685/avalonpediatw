@@ -45,10 +45,10 @@ export function reuseHidesRed1129(tuning: Readonly<Partial<AgentTuning>>, obs: P
 
 /**
  * 位元 2：持湖者（兩根拇指）要湖的拇指；不適用回傳 null。`candidates` = 已經拿掉不能湖、要避開的人之後的人選。
- * 只看拇指、任務的失敗張數與持湖者自己的讀法，不看角色名（INV-PL2：忠臣分身帶著同一個拇指事實時也一樣）。
+ * 只給派西（忠臣分身不用這條；INV-PL2 對這條登記豁免：站長 11/29 裁定，`AuditAgent.lakeThumb1129`）。
  */
 export function percivalThumbLake1129(tuning: Readonly<AgentTuning>, obs: PlayerObservation, candidates: readonly string[]): string | null {
-  if (!bit(tuning, 2) || (obs.seatTeam ?? obs.myTeam) !== 'good') return null;
+  if (!bit(tuning, 2) || obs.myRole !== 'percival' || (obs.seatTeam ?? obs.myTeam) !== 'good') return null;
   const thumbs = obs.knownWizards ?? [];
   if (thumbs.length !== 2 || !thumbs.every((id) => candidates.includes(id))) return null;
   const view = certaintyFor(obs);
