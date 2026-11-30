@@ -18,6 +18,8 @@ import { buildReplayObservation, seatId } from '../src/ai/benchmark/replayObserv
 import { campOf, type ReplayGame } from '../src/ai/benchmark/sheetsReplay';
 import { buildPublicCertainty } from '../src/ai/belief/Certainty';
 import { observerTeamBreach, observerVoteBreach } from '../src/ai/ObserverRules';
+import { DEFAULT_AGENT_TUNING } from '../src/ai/AgentTuning';
+import { bayesOptionsOf, bayesRedShare } from '../src/ai/belief/BayesBelief';
 
 const argv = process.argv.slice(2);
 const arg = (name: string): string | undefined => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
@@ -69,6 +71,12 @@ function main(): void {
       const follows = l.round + 2 <= 5;
       const pubGood = pub.isCertGood(t);
       const pubRed = pub.isCertRed(t);
+      if (pub.isCertRed(seatId(l.holderSeat))) {
+        const tr = campOf(g.seatRoles[l.targetSeat - 1]) === 'evil';
+        const cls = pubRed ? 'pubRed' : pubGood ? 'pubGood' : tr ? 'redMate' : 'otherBlue';
+        for (const tt of tiers) { inc(A, `${tt}|exposed|lake|n`); inc(A, `${tt}|exposed|lake|${cls}`); if (accused) inc(A, `${tt}|exposed|lake|accused|${cls}`); }
+        return;
+      }
       const anyGoodValid = pub.certGood('L1*').some((id) => id !== seatId(l.holderSeat!) && !g.lakes.slice(0, li).some((x) => seatId(x.holderSeat!) === id || seatId(x.targetSeat!) === id));
       for (const tt of tiers) {
         inc(A, `${tt}|lake|${role}|n`);
@@ -86,7 +94,10 @@ function main(): void {
       const team = p.teamSeats.map(seatId);
       const role = CLS(g.seatRoles[p.leaderSeat - 1]);
       const forced = p.forced;
-      const tb = observerTeamBreach(obs, team, pub);
+      const tb0 = observerTeamBreach(obs, team, pub);
+      const lExposed = pub.isCertRed(seatId(p.leaderSeat));
+      if (lExposed) for (const t of tiers) { inc(A, `${t}|exposed|prop|${forced ? 'forced' : 'open'}|n`); if (tb0) inc(A, `${t}|exposed|prop|${forced ? 'forced' : 'open'}|${tb0}`); }
+      const tb = lExposed ? null : tb0;
       for (const t of tiers) {
         inc(A, `${t}|prop|${forced ? 'forced' : 'open'}|${role}|n`);
         if (tb) inc(A, `${t}|prop|${forced ? 'forced' : 'open'}|${role}|${tb}`);
@@ -100,7 +111,9 @@ function main(): void {
         const vr = CLS(g.seatRoles[v - 1]);
         const on = p.teamSeats.includes(v) ? 'on' : 'off';
         const approve = p.votes[v - 1];
-        const vb = observerVoteBreach(vobs, seatId(v), team, pub, { withKV: true });
+        const vExposed = pub.isCertRed(seatId(v));
+        if (vExposed) for (const t of tiers) { if (mf) { inc(A, `${t}|exposed|vote|mf|n`); if (approve) inc(A, `${t}|exposed|vote|mf|appr`); } }
+        const vb = vExposed ? null : observerVoteBreach(vobs, seatId(v), team, pub, { withKV: true });
         for (const t of tiers) {
           inc(A, `${t}|vote|${vr}|n`);
           if (mf) { inc(A, `${t}|vote|mustFail|${vr}|${on}|n`); if (approve) inc(A, `${t}|vote|mustFail|${vr}|${on}|appr`); }
@@ -146,6 +159,19 @@ function main(): void {
       const [a, b] = laterInclusion(g, s, x.at);
       cin += a; cn += b;
     }
+    // 信念：之後第一個非強制提議的投票點，其他忠臣座位對破規則的人說的紅機率（前：破規則那一刻）。
+    let pb = 0; let pa = 0; let nb = 0;
+    const next = g.proposals.find((p) => p.globalIndex > x.at && !p.forced);
+    const here = g.proposals.find((p) => p.globalIndex === x.at);
+    if (next && here && !here.forced) {
+      for (let s = 1; s <= 10; s++) {
+        if (s === x.seat || g.seatRoles[s - 1] !== 'loyal') continue;
+        const opts = bayesOptionsOf(DEFAULT_AGENT_TUNING);
+        const b = bayesRedShare(buildReplayObservation(g, s, { kind: 'team_vote', proposal: g.proposals.indexOf(here) }), opts).get(seatId(x.seat)) ?? 0.5;
+        const a = bayesRedShare(buildReplayObservation(g, s, { kind: 'team_vote', proposal: g.proposals.indexOf(next) }), opts).get(seatId(x.seat)) ?? 0.5;
+        pb += b; pa += a; nb++;
+      }
+    }
     const laked = g.lakes.some((l) => l.targetSeat === x.seat && g.proposals.find((p) => p.round === l.round && p.wentOnMission)!.globalIndex >= x.at);
     for (const t of tiers) {
       const r = x.rule;
@@ -155,6 +181,7 @@ function main(): void {
       if (laked) inc(C, `${t}|${r}|${isRed ? 'red' : 'blue'}|laked`);
       if (!isRed && g.assassinTargetSeat !== undefined) { inc(C, `${t}|${r}|blue|killN`); if (g.assassinTargetSeat === x.seat) inc(C, `${t}|${r}|blue|killed`); }
       inc(C, `${t}|${r}|${isRed ? 'red' : 'blue'}|n`);
+      if (nb) { inc(C, `${t}|${r}|pb`, pb / nb); inc(C, `${t}|${r}|pa`, pa / nb); inc(C, `${t}|${r}|pn`); if (isRed) inc(C, `${t}|${r}|py`); }
     }
   }
   const out = { games: games.length, A, C };
@@ -189,12 +216,16 @@ function main(): void {
     for (const f of ['next', 'last']) {
       lines.push(`| 還湖：上一湖說持湖者壞、有公開確定的好可湖（${f === 'next' ? '後面還有湖' : '最後一湖'}）：湖了好／遇到 | ` + roles.map((ro) => `${A[`${t}|lake|${ro}|A2ret|${f}`] ?? 0}／${A[`${t}|lake|${ro}|A2spot|${f}`] ?? 0}`).join(' | ') + ' |');
     }
-    lines.push('\n| 規則 | 破的人 | 真的是紅 | 紅：之後被放上隊（對照） | 藍：之後被放上隊（對照） | 紅被湖 | 藍被湖 | 藍被刺 |');
-    lines.push('|---|---|---|---|---|---|---|---|');
+    lines.push(`\n已經被公開證明是紅的座位：非強制提議 ${A[`${t}|exposed|prop|open|n`] ?? 0}（公開必敗 ${A[`${t}|exposed|prop|open|OBS-T`] ?? 0}、被支配 ${A[`${t}|exposed|prop|open|OBS-K`] ?? 0}、帶公開紅 ${A[`${t}|exposed|prop|open|OBS-PR`] ?? 0}）；`
+      + `強制提議 ${A[`${t}|exposed|prop|forced|n`] ?? 0}（公開必敗 ${A[`${t}|exposed|prop|forced|OBS-T`] ?? 0}）；公開必敗的隊贊成 ${A[`${t}|exposed|vote|mf|appr`] ?? 0}／${A[`${t}|exposed|vote|mf|n`] ?? 0}；`
+      + `湖 ${A[`${t}|exposed|lake|n`] ?? 0} 次：紅方隊友 ${A[`${t}|exposed|lake|redMate`] ?? 0}、公開確定的好 ${A[`${t}|exposed|lake|pubGood`] ?? 0}（其中被上一湖說壞 ${A[`${t}|exposed|lake|accused|pubGood`] ?? 0}）、公開確定的紅 ${A[`${t}|exposed|lake|pubRed`] ?? 0}、其他藍 ${A[`${t}|exposed|lake|otherBlue`] ?? 0}`);
+    lines.push('\n| 規則 | 破的人 | 真的是紅 | 紅：之後被放上隊（對照） | 藍：之後被放上隊（對照） | 紅被湖 | 藍被湖 | 藍被刺 | 忠臣信念：破之前→之後（真的紅） |');
+    lines.push('|---|---|---|---|---|---|---|---|---|');
     for (const r of ['OBS-T', 'OBS-K', 'OBS-PR', 'OBS-V', 'OBS-KV', 'OBS-P3', 'OBS-L1', 'OBS-LR', 'OBS-LG', 'OBS-RJ', 'OBS-AR']) {
       const g = (k: string): number => C[`${t}|${r}|${k}`] ?? 0;
       const pc = (a: number, b: number): string => (b ? `${((100 * a) / b).toFixed(1)}%` : '—');
-      lines.push(`| ${r} | ${g('actors')} | ${pc(g('red'), g('actors'))} | ${pc(g('red|laterIn'), g('red|laterN'))}（${pc(g('red|ctrlIn'), g('red|ctrlN'))}） | ${pc(g('blue|laterIn'), g('blue|laterN'))}（${pc(g('blue|ctrlIn'), g('blue|ctrlN'))}） | ${pc(g('red|laked'), g('red|n'))} | ${pc(g('blue|laked'), g('blue|n'))} | ${pc(g('blue|killed'), g('blue|killN'))} |`);
+      const bel = g('pn') ? `${(g('pb') / g('pn')).toFixed(2)}→${(g('pa') / g('pn')).toFixed(2)}（${(g('py') / g('pn')).toFixed(2)}）` : '—';
+      lines.push(`| ${r} | ${g('actors')} | ${pc(g('red'), g('actors'))} | ${pc(g('red|laterIn'), g('red|laterN'))}（${pc(g('red|ctrlIn'), g('red|ctrlN'))}） | ${pc(g('blue|laterIn'), g('blue|laterN'))}（${pc(g('blue|ctrlIn'), g('blue|ctrlN'))}） | ${pc(g('red|laked'), g('red|n'))} | ${pc(g('blue|laked'), g('blue|n'))} | ${pc(g('blue|killed'), g('blue|killN'))} | ${bel} |`);
     }
   }
   const md = lines.join('\n') + '\n';

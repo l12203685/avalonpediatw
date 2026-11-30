@@ -209,8 +209,9 @@ export function pickLakeTargetForTeam(
   // the lake to it (first by seat order). Not doing so admits being red (Certainty A2), so a red holder
   // does it too.
   // 表壞認定規則（ObserverRules.ts；站長 2026-11-30）：不湖公開確定的紅；公開確定的好只有還湖可以；已經被公開證明是紅的持湖者照紅方策略、不把湖交給公開確定的好人。
-  validTargets = observerLakeTargets(obs, validTargets);
-  if (tuning.returnLake && !exposedRed(obs)) {
+  const sb = (tuning.showBadRules ?? 0) > 0;
+  if (sb) validTargets = observerLakeTargets(obs, validTargets);
+  if (tuning.returnLake && !(sb && exposedRed(obs))) {
     const back = returnLakeOptions(obs, obs.myPlayerId, validTargets);
     if (back.length > 0) return back[0];
   }

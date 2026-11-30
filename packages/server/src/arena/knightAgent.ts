@@ -104,7 +104,7 @@ export class KnightAgent extends HeuristicAgent {
   override act(obs: PlayerObservation): AgentAction {
     const a = super.act(obs);
     // 表壞認定規則（ObserverRules.ts）：殘差層換掉的提議／票也要過（兩個陣營都一樣；已經被公開證明是紅的座位不管）。
-    return safely(() => enforceObserverRules(obs, this.residualAct(obs, a)), a);
+    return safely(() => { const r = this.residualAct(obs, a); return (this.tuning.showBadRules ?? 0) > 0 ? enforceObserverRules(obs, r) : r; }, a);
   }
 
   private residualAct(obs: PlayerObservation, a: AgentAction): AgentAction {
@@ -124,7 +124,7 @@ export class KnightAgent extends HeuristicAgent {
     return safely(() => {
       const r = this.residualPolicy.lakeTarget(obs, validTargets ?? deriveValidLakeTargets(obs), t);
       // 表壞認定規則：殘差層的湖不能湖公開確定的紅、不能把湖交給公開確定的好（還湖除外）；已經被公開證明是紅的持湖者不交給公開確定的好人。
-      if (r === t) return r;
+      if (r === t || !((this.tuning.showBadRules ?? 0) > 0)) return r;
       const pub = buildPublicCertainty(obs);
       if (pub.worlds('L1*').length === 0) return r;
       if (exposedRed(obs, pub) ? pub.isCertGood(r) && !pub.isCertGood(t) : observerLakeBreach(obs, obs.myPlayerId, r, pub) !== null) return t;

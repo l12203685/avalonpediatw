@@ -783,7 +783,7 @@ export class ForwardAgent implements AvalonAgent {
     const d = this.decide0(obs);
     // 表壞認定規則（ObserverRules.ts；站長 2026-11-30「不論怎麼樣只要做了就會被當成紅方的 => 這種行動應該是所有角色都不會做」）：所有角色、
     // 非強制的提議與投票；已經被公開證明是紅的座位不管。最後一步，任何一條路徑挑出來的動作都要過。
-    const a = enforceObserverRules(obs, d.action);
+    const a = (this.baseline.tuning.showBadRules ?? 0) > 0 ? enforceObserverRules(obs, d.action) : d.action;
     return a === d.action ? d : { ...d, action: a, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → 表壞認定規則（公開確定）` } };
   }
 
