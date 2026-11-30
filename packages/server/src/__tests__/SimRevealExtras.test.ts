@@ -20,6 +20,8 @@ import {
   SIM_FEEDBACK_ACK,
   SIM_FEEDBACK_WINDOW_MS,
   classifySimFeedback,
+  readSimFeedback,
+  seatFeedbackAck,
   formatSimFeedbackForward,
   type SimFeedbackRecord,
 } from '../bots/simulation/feedback';
@@ -27,6 +29,8 @@ import { __setSimForTests } from '../bots/simulation';
 import { buildRecordSvg, drawableName, renderRecordPng, wrapName } from '../bots/simulation/recordImage';
 import { aiPicksLine } from '../bots/simulation/replies';
 import { firstDecision } from '../bots/simulation/scenario';
+import { parseSimCommand } from '../bots/simulation/commands';
+import { resolveSimKnight } from '../bots/simulation/knightChoice';
 import { SimEngine, type SimRequest } from '../bots/simulation/session';
 import { FeedbackService, type FeedbackForwardPayload } from '../bots/feedback/service';
 import { FAKE_NAMES, fixtureBank } from './fixtures/simGames';
@@ -176,6 +180,52 @@ describe('/公布 with the AI騎士 line', () => {
     const line = ((await say(e, '/公布', req)) ?? '').split('\n').find((l) => l.startsWith('AI騎士 會派：'));
     expect(line).toMatch(/^AI騎士 會派：\d{2,5}(?:（約 \d+%）(?:、\d{2,5}（\d+%）){0,2}(?:、其他 \d+%)?)?$/u);
   });
+
+  it('/公布 藿藿 (owner 2026-11-27): that knight\'s picks, labelled with its name; unknown knight → usage, 百科 = default', async () => {
+    const e = engine({ aiPicks: (g, s, p, k) => aiPicks(g, s, p, { yieldFn: async () => undefined, knightId: k }) });
+    await say(e, '/模擬 題 W0000-4', req);
+    const unknown = (await say(e, '/公布 不存在的騎士', req)) ?? '';
+    expect(unknown).toContain('不認得這位 AI騎士');
+    const text = (await say(e, '/公布 藿藿', req)) ?? '';
+    expect(text.split('\n').find((l) => l.startsWith('AI騎士_藿藿 會派：'))).toBeTruthy();
+    await say(e, '/模擬 題 W0000-4', req);
+    const plain = (await say(e, '/公布 百科', req)) ?? '';
+    expect(plain.split('\n').some((l) => l.startsWith('AI騎士 會派：'))).toBe(true);
+  });
+});
+
+describe('/公布 knight names (owner 2026-11-27)', () => {
+  it('resolveSimKnight: short name, full name, old _01 name, case and width; unknown → null; empty → 百科', () => {
+    expect(resolveSimKnight('ED')).toBe('knight-ed-01');
+    expect(resolveSimKnight('ed')).toBe('knight-ed-01');
+    expect(resolveSimKnight('ＥＤ')).toBe('knight-ed-01');
+    expect(resolveSimKnight('AI騎士_ED')).toBe('knight-ed-01');
+    expect(resolveSimKnight('AI騎士_ED_01')).toBe('knight-ed-01');
+    expect(resolveSimKnight('藿藿')).toBe('knight-885468a3-01');
+    expect(resolveSimKnight('百科')).toBe('baike');
+    expect(resolveSimKnight('')).toBe('baike');
+    expect(resolveSimKnight('不存在的騎士')).toBeNull();
+  });
+
+  it('parses /公布 <knight>; a long sentence after /公布 stays chat', () => {
+    expect(parseSimCommand('/公布')).toEqual({ kind: 'reveal' });
+    expect(parseSimCommand('/公布 百科')).toEqual({ kind: 'reveal' });
+    expect(parseSimCommand('/公布 藿藿')).toEqual({ kind: 'reveal', knightId: 'knight-885468a3-01' });
+    expect(parseSimCommand('/解答 ED')).toEqual({ kind: 'reveal', knightId: 'knight-ed-01' });
+    expect(parseSimCommand('/公布 xyz')).toMatchObject({ kind: 'usage', command: 'reveal' });
+    expect(parseSimCommand('/公布 等一下 大家先想')).toBeNull();
+  });
+
+  it('a knight changes the picker (switches + residual) and the label carries its name', async () => {
+    const seat = 4;
+    const d = firstDecision(W0, seat) as number;
+    const k = await aiPicks(W0, seat, { kind: 'team_select', proposal: d }, { yieldFn: async () => undefined, knightId: 'knight-ed-01' });
+    expect(k?.knight).toBe('AI騎士_ED');
+    for (const p of k!.picks) expect(p.seats).toHaveLength(W0.proposals[d].teamSeats.length);
+    expect(aiPicksLine(k)).toMatch(/^AI騎士_ED 會派：/u);
+    const base = await aiPicks(W0, seat, { kind: 'team_select', proposal: d }, { yieldFn: async () => undefined, knightId: 'baike' });
+    expect(base?.knight).toBeUndefined();
+  });
 });
 
 // ─── 2. 圖上的名字 ──────────────────────────────────────────────────────────
@@ -234,6 +284,31 @@ describe('classifySimFeedback (conservative keywords)', () => {
   it.each(['我亂派的', '我記錯了', '好難喔', '我好爛', '晚上要打嗎', '/公布', '/意見 這局很爛', '', 'x'.repeat(400) + '爛局'])('%s → null', (text) => {
     expect(classifySimFeedback(text)).toBeNull();
   });
+
+  // 站長 2026-11-27：「他是說7的派票很怪 不是這整題很怪 你調整一下」。
+  it.each([
+    ['7很怪欸', { kind: 'seat', seats: [7] }],
+    ['我覺得4很怪欸', { kind: 'seat', seats: [4] }],
+    ['他是說7的派票很怪 不是這整題很怪', { kind: 'seat', seats: [7], action: '派票' }],
+    ['這個8家怪 好怪', { kind: 'seat', seats: [8] }],
+    ['8家亂投', { kind: 'seat', seats: [8], action: '投票' }],
+    ['0家湖很怪', { kind: 'seat', seats: [10], action: '湖' }],
+    // 紀錄記錯、整題的話照舊；局面字（3-5）不是座位。
+    ['7的拇指記錯', { kind: 'bad' }],
+    ['這題怪怪的 7也怪', { kind: 'bad' }],
+    ['這題 3-5 好怪', { kind: 'complaint' }],
+  ])('%s → about one seat, not the whole exercise', (text, read) => {
+    expect(readSimFeedback(text)).toEqual(read);
+  });
+
+  it.each(['你很怪欸', '妳好怪', '他是不是很怪'])('%s (about a person, no seat) → null', (text) => {
+    expect(readSimFeedback(text)).toBeNull();
+  });
+
+  it('the seat ack names the seat and says it is not the whole exercise', () => {
+    expect(seatFeedbackAck([7], '派票')).toBe('收到，已記下 7家 的派票（記在這一家，不算整題有問題）');
+    expect(seatFeedbackAck([10, 4])).toBe('收到，已記下 0、4家 的打法（記在這一家，不算整題有問題）');
+  });
 });
 
 describe('SimEngine.feedbackFor', () => {
@@ -255,6 +330,14 @@ describe('SimEngine.feedbackFor', () => {
     expect(records[0].user).toMatch(/^[0-9a-f]{12}$/u);
     expect(records[0].user).not.toBe('U2');
     expect(e.counts.feedback).toEqual({ recorded: 2, bad: 2, flaggedGames: 0 });
+  });
+
+  it('about one seat: records the seat, acks that seat, never counts as a bad game', async () => {
+    expect(await say(e, '7的派票很怪', G('U2'))).toBe(seatFeedbackAck([7], '派票'));
+    expect(await say(e, '4也很怪', G('U3'))).toBe(seatFeedbackAck([4]));
+    expect(records.map((r) => [r.kind, r.seats, r.action, r.badReporters])).toEqual([['seat', [7], '派票', 0], ['seat', [4], undefined, 0]]);
+    expect(e.counts.feedback).toEqual({ recorded: 2, bad: 0, flaggedGames: 0 });
+    expect(formatSimFeedbackForward(records[0])).toContain('｜某一家的打法：7家 派票｜題 W0000-4｜');
   });
 
   it('two different people saying it is a bad game → flagged once (never removed from the bank)', async () => {

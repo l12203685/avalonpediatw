@@ -5,7 +5,7 @@
       "id": "knight-04160113-01",
       "profile": {
         "schema": 2,
-        "name": "AI騎士_豬羊_01",
+        "name": "AI騎士_豬羊",
         "author": "AI騎士團",
         "style": "依一位玩家自己的真人牌局擬合的打法。風格「寬容」：藍方投票比其他 AI騎士鬆。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在關鍵局比較願意放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
         "tag": "寬容",
@@ -658,6 +658,47 @@
             "pRed_R3": -0.407,
             "failExp_R3": 0.037
           }
+        },
+        "samples": {
+          "games": 268,
+          "seats": 258,
+          "bySeat": [
+            30,
+            29,
+            27,
+            33,
+            27,
+            14,
+            23,
+            23,
+            22,
+            30
+          ],
+          "byRole": {
+            "merlin": 21,
+            "percival": 23,
+            "loyal": 105,
+            "morgana": 32,
+            "assassin": 28,
+            "mordred": 32,
+            "oberon": 17
+          },
+          "byMissions": {
+            "blue3": 148,
+            "red3": 110
+          },
+          "byResult": {
+            "red3": 110,
+            "merlinKilled": 61,
+            "blueWin": 87
+          },
+          "decisions": {
+            "propose": 399,
+            "vote": 3895,
+            "quest": 403,
+            "lake": 54,
+            "assassinate": 15
+          }
         }
       }
     },
@@ -665,7 +706,7 @@
       "id": "knight-146b7e9a-01",
       "profile": {
         "schema": 2,
-        "name": "AI騎士_海月_01",
+        "name": "AI騎士_海月",
         "author": "AI騎士團",
         "style": "依一位玩家自己的真人牌局擬合的打法。風格「藏鋒」：梅林比其他 AI騎士藏得深。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；梅林第 1、2 局約 100% 的提議照忠臣的派法（藏得比較深）；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
         "tag": "藏鋒",
@@ -1318,6 +1359,47 @@
             "pRed_R3": -0.376,
             "failExp_R3": 0.044
           }
+        },
+        "samples": {
+          "games": 755,
+          "seats": 707,
+          "bySeat": [
+            77,
+            60,
+            75,
+            91,
+            67,
+            70,
+            66,
+            63,
+            66,
+            72
+          ],
+          "byRole": {
+            "merlin": 57,
+            "percival": 73,
+            "loyal": 267,
+            "morgana": 64,
+            "assassin": 88,
+            "mordred": 75,
+            "oberon": 83
+          },
+          "byMissions": {
+            "blue3": 410,
+            "red3": 297
+          },
+          "byResult": {
+            "red3": 297,
+            "merlinKilled": 166,
+            "blueWin": 244
+          },
+          "decisions": {
+            "propose": 1090,
+            "vote": 10768,
+            "quest": 1159,
+            "lake": 138,
+            "assassinate": 51
+          }
         }
       }
     },
@@ -1325,7 +1407,7 @@
       "id": "knight-239ef7f4-01",
       "profile": {
         "schema": 2,
-        "name": "AI騎士_黃某人_01",
+        "name": "AI騎士_黃某人",
         "author": "AI騎士團",
         "style": "依一位玩家自己的真人牌局擬合的打法。風格「寬容」：藍方投票比其他 AI騎士鬆。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
         "tag": "寬容",
@@ -1978,6 +2060,47 @@
             "pRed_R3": -0.412,
             "failExp_R3": 0.033
           }
+        },
+        "samples": {
+          "games": 395,
+          "seats": 384,
+          "bySeat": [
+            40,
+            53,
+            36,
+            31,
+            39,
+            38,
+            41,
+            35,
+            34,
+            37
+          ],
+          "byRole": {
+            "merlin": 36,
+            "percival": 35,
+            "loyal": 142,
+            "morgana": 44,
+            "assassin": 45,
+            "mordred": 35,
+            "oberon": 47
+          },
+          "byMissions": {
+            "blue3": 200,
+            "red3": 184
+          },
+          "byResult": {
+            "red3": 184,
+            "merlinKilled": 87,
+            "blueWin": 113
+          },
+          "decisions": {
+            "propose": 576,
+            "vote": 5736,
+            "quest": 552,
+            "lake": 69,
+            "assassinate": 29
+          }
         }
       }
     },
@@ -1985,7 +2108,7 @@
       "id": "knight-2ee2cbf1-01",
       "profile": {
         "schema": 2,
-        "name": "AI騎士_午夜_01",
+        "name": "AI騎士_午夜",
         "author": "AI騎士團",
         "style": "依一位玩家自己的真人牌局擬合的打法。風格「明燈」：梅林比其他 AI騎士更常照自己看到的紅投票。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；梅林第 3 局起約 100% 的票照自己看到的紅投（比較明顯）；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
         "tag": "明燈",
@@ -2641,6 +2764,47 @@
             "pRed_R3": -0.407,
             "failExp_R3": 0.032
           }
+        },
+        "samples": {
+          "games": 372,
+          "seats": 355,
+          "bySeat": [
+            44,
+            43,
+            28,
+            37,
+            32,
+            32,
+            36,
+            30,
+            35,
+            38
+          ],
+          "byRole": {
+            "merlin": 43,
+            "percival": 31,
+            "loyal": 149,
+            "morgana": 35,
+            "assassin": 25,
+            "mordred": 36,
+            "oberon": 36
+          },
+          "byMissions": {
+            "blue3": 179,
+            "red3": 176
+          },
+          "byResult": {
+            "red3": 176,
+            "merlinKilled": 70,
+            "blueWin": 109
+          },
+          "decisions": {
+            "propose": 539,
+            "vote": 5347,
+            "quest": 552,
+            "lake": 71,
+            "assassinate": 9
+          }
         }
       }
     },
@@ -2648,7 +2812,7 @@
       "id": "knight-3cc9e075-01",
       "profile": {
         "schema": 2,
-        "name": "AI騎士_雪怪_01",
+        "name": "AI騎士_雪怪",
         "author": "AI騎士團",
         "style": "依一位玩家自己的真人牌局擬合的打法。風格「明燈」：梅林比其他 AI騎士更常照自己看到的紅投票。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；梅林第 3 局起約 100% 的票照自己看到的紅投（比較明顯）；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
         "tag": "明燈",
@@ -3300,6 +3464,47 @@
             "pRed_R3": -0.414,
             "failExp_R3": 0.037
           }
+        },
+        "samples": {
+          "games": 426,
+          "seats": 405,
+          "bySeat": [
+            40,
+            37,
+            35,
+            40,
+            48,
+            42,
+            43,
+            35,
+            41,
+            44
+          ],
+          "byRole": {
+            "merlin": 37,
+            "percival": 34,
+            "loyal": 180,
+            "morgana": 50,
+            "assassin": 38,
+            "mordred": 31,
+            "oberon": 35
+          },
+          "byMissions": {
+            "blue3": 212,
+            "red3": 193
+          },
+          "byResult": {
+            "red3": 193,
+            "merlinKilled": 90,
+            "blueWin": 122
+          },
+          "decisions": {
+            "propose": 609,
+            "vote": 6163,
+            "quest": 657,
+            "lake": 92,
+            "assassinate": 16
+          }
         }
       }
     },
@@ -3307,7 +3512,7 @@
       "id": "knight-3f557abd-01",
       "profile": {
         "schema": 2,
-        "name": "AI騎士_發達_01",
+        "name": "AI騎士_發達",
         "author": "AI騎士團",
         "style": "依一位玩家自己的真人牌局擬合的打法。開關照百科AI；派隊、投票、任務牌、湖中、刺殺再用這位玩家自己的牌局重新打分（殘差層 v2）。",
         "tag": "穩健",
@@ -3938,6 +4143,47 @@
             "pRed_R3": -0.418,
             "failExp_R3": 0.035
           }
+        },
+        "samples": {
+          "games": 414,
+          "seats": 407,
+          "bySeat": [
+            41,
+            47,
+            53,
+            27,
+            35,
+            48,
+            39,
+            31,
+            39,
+            47
+          ],
+          "byRole": {
+            "merlin": 44,
+            "percival": 37,
+            "loyal": 165,
+            "morgana": 41,
+            "assassin": 40,
+            "mordred": 47,
+            "oberon": 33
+          },
+          "byMissions": {
+            "blue3": 214,
+            "red3": 193
+          },
+          "byResult": {
+            "red3": 193,
+            "merlinKilled": 87,
+            "blueWin": 127
+          },
+          "decisions": {
+            "propose": 619,
+            "vote": 6136,
+            "quest": 643,
+            "lake": 90,
+            "assassinate": 18
+          }
         }
       }
     },
@@ -3945,7 +4191,7 @@
       "id": "knight-56320d35-01",
       "profile": {
         "schema": 2,
-        "name": "AI騎士_軒_01",
+        "name": "AI騎士_軒",
         "author": "AI騎士團",
         "style": "依一位玩家自己的真人牌局擬合的打法。風格「鐵壁」：藍方投票比其他 AI騎士嚴。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
         "tag": "鐵壁",
@@ -4598,6 +4844,47 @@
             "pRed_R3": -0.382,
             "failExp_R3": 0.056
           }
+        },
+        "samples": {
+          "games": 880,
+          "seats": 858,
+          "bySeat": [
+            88,
+            72,
+            84,
+            87,
+            101,
+            79,
+            83,
+            87,
+            89,
+            88
+          ],
+          "byRole": {
+            "merlin": 76,
+            "percival": 87,
+            "loyal": 333,
+            "morgana": 88,
+            "assassin": 96,
+            "mordred": 92,
+            "oberon": 86
+          },
+          "byMissions": {
+            "blue3": 437,
+            "red3": 421
+          },
+          "byResult": {
+            "red3": 421,
+            "merlinKilled": 194,
+            "blueWin": 243
+          },
+          "decisions": {
+            "propose": 1321,
+            "vote": 13092,
+            "quest": 1300,
+            "lake": 155,
+            "assassinate": 55
+          }
         }
       }
     },
@@ -4605,7 +4892,7 @@
       "id": "knight-5843615b-01",
       "profile": {
         "schema": 2,
-        "name": "AI騎士_菜_01",
+        "name": "AI騎士_菜",
         "author": "AI騎士團",
         "style": "依一位玩家自己的真人牌局擬合的打法。風格「寬容」：藍方投票比其他 AI騎士鬆。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在關鍵局比較願意放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
         "tag": "寬容",
@@ -5258,6 +5545,47 @@
             "pRed_R3": -0.404,
             "failExp_R3": 0.033
           }
+        },
+        "samples": {
+          "games": 508,
+          "seats": 485,
+          "bySeat": [
+            62,
+            48,
+            54,
+            35,
+            43,
+            61,
+            55,
+            42,
+            43,
+            42
+          ],
+          "byRole": {
+            "merlin": 42,
+            "percival": 45,
+            "loyal": 194,
+            "morgana": 49,
+            "assassin": 49,
+            "mordred": 49,
+            "oberon": 57
+          },
+          "byMissions": {
+            "blue3": 269,
+            "red3": 216
+          },
+          "byResult": {
+            "red3": 216,
+            "merlinKilled": 123,
+            "blueWin": 146
+          },
+          "decisions": {
+            "propose": 729,
+            "vote": 7270,
+            "quest": 764,
+            "lake": 81,
+            "assassinate": 28
+          }
         }
       }
     },
@@ -5265,7 +5593,7 @@
       "id": "knight-5b01f1bd-01",
       "profile": {
         "schema": 2,
-        "name": "AI騎士_洋蔥_01",
+        "name": "AI騎士_洋蔥",
         "author": "AI騎士團",
         "style": "依一位玩家自己的真人牌局擬合的打法。風格「穩健」：各方面都接近其他 AI騎士。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
         "tag": "穩健",
@@ -5915,20 +6243,59 @@
             "pRed_R3": -0.425,
             "failExp_R3": 0.035
           }
+        },
+        "samples": {
+          "games": 597,
+          "seats": 590,
+          "bySeat": [
+            51,
+            53,
+            67,
+            70,
+            70,
+            62,
+            54,
+            48,
+            56,
+            59
+          ],
+          "byRole": {
+            "merlin": 60,
+            "percival": 67,
+            "loyal": 205,
+            "morgana": 55,
+            "assassin": 61,
+            "mordred": 76,
+            "oberon": 66
+          },
+          "byMissions": {
+            "blue3": 306,
+            "red3": 284
+          },
+          "byResult": {
+            "red3": 284,
+            "merlinKilled": 137,
+            "blueWin": 169
+          },
+          "decisions": {
+            "propose": 878,
+            "vote": 8887,
+            "quest": 859,
+            "lake": 106,
+            "assassinate": 32
+          }
         }
       }
     },
     {
       "id": "knight-885468a3-01",
       "profile": {
-        "schema": 1,
-        "name": "AI騎士_藿藿_01",
+        "schema": 2,
+        "name": "AI騎士_藿藿",
         "author": "AI騎士團",
-        "style": "尚無牌譜／待認領。像藿藿一樣膽小謹慎，多數時候不敢冒險、容易緊張而派票略顯矛盾，也容易被場上語氣影響；但當局面逼她必須扛責（尾派或危急關鍵）時，會鼓起勇氣派出推測勝率較高的車，並懂得把看起來能外白的人放車外協助。",
-        "tag": "尚無牌譜",
+        "style": "依站長確認的那位玩家自己的真人牌局擬合，再疊上她自己投稿的開關（社群機器人「藿藿」；兩邊衝突時照她的）。風格「鐵壁」：藍方投票比其他 AI騎士嚴，關鍵局更不敢放行，在隊上很少內黑。她投稿的部分：紅方第 1 局當隊長偶爾帶隊友、紅方偶爾照自己利益投票、比較少疊隊友，梅林偶爾不照忠臣的票。另帶她的殘差層（v2）：每個動作再用她自己的牌局重新打分。她的牌局還不多，像她的程度目前和百科AI 差不多。",
+        "tag": "鐵壁",
         "official": true,
-        "playerId": "藿藿",
-        "fit": "none",
         "overrides": {
           "redHideHuman": true,
           "redNormalVote": 0.85,
@@ -5971,12 +6338,20 @@
             "goodTailVote": 0.75
           },
           "percival": {
+            "goodBayesGood": 0.6,
+            "goodBayesBad": 0.99,
+            "goodBayesGoodKey": 0.95,
+            "goodBayesBadKey": 0.9,
             "percivalNoThumbsR1": true,
             "goodCleanVote": 0.2,
             "goodKeyVote": 0.15,
             "goodTailVote": 0.8
           },
           "loyal": {
+            "goodBayesGood": 0.6,
+            "goodBayesBad": 0.99,
+            "goodBayesGoodKey": 0.95,
+            "goodBayesBadKey": 0.9,
             "goodCleanVote": 0.15,
             "goodKeyVote": 0.1,
             "goodTailVote": 0.85
@@ -6006,6 +6381,673 @@
             "redCleanApprove": 0,
             "redStackRate65": 0.2
           }
+        },
+        "residual": {
+          "version": 1,
+          "team": {
+            "red": {
+              "self": 2.939,
+              "eng": 0.156,
+              "pRed": -0.177,
+              "knownRed": 0.135,
+              "failOn": -0.457,
+              "succOn": 0.408,
+              "lastProp": 0.175,
+              "lastMission": 0.958,
+              "lakeGood": 1.05,
+              "lakeBad": -1.023,
+              "myLakeGood": 0.783,
+              "myLakeBad": 0.776,
+              "adjacent": -0.155,
+              "dist": -0.332,
+              "approvedFailed": -0.452,
+              "ledFailed": -0.36,
+              "propRound": 1.369,
+              "approvedLast": -0.335,
+              "ledRound": -0.281,
+              "failExp": -0.662,
+              "failOnLast": -0.627,
+              "fail2": -1.539,
+              "succAll": 0.377,
+              "rejSucc": -1.305,
+              "appMine": 0.5,
+              "rejMine": 0.355,
+              "inclMe": 0.423,
+              "exclSelf": -0.143,
+              "lakeHolder": 0.041,
+              "lakeAccuser": -1.085,
+              "votedLikeMe": 0.802,
+              "appRate": 0.708,
+              "appDirty": 0.391,
+              "self_R1": -0.037,
+              "self_R3": -0.312,
+              "self_forced": 2.611,
+              "lastProp_R1": 0.001,
+              "lastProp_forced": 0.228,
+              "propRound_R1": -0.353,
+              "eng_R1": -0.246,
+              "pRed_R3": -0.12,
+              "dist_R1": 0.202,
+              "adjacent_R1": -0.487,
+              "approvedLast_R1": -0.046,
+              "failExp_R3": 1.324,
+              "exactEng": 0.778,
+              "exactPrevProp": 1.077,
+              "exactLastMission": 0.991
+            },
+            "merlin": {
+              "self": 1.816,
+              "eng": 0.202,
+              "pRed": -3.715,
+              "knownRed": 0.453,
+              "failOn": -0.348,
+              "succOn": 0.176,
+              "lastProp": 0.079,
+              "lastMission": 0.943,
+              "lakeGood": 0.833,
+              "lakeBad": -0.383,
+              "myLakeGood": 1.38,
+              "myLakeBad": -0.41,
+              "adjacent": -0.076,
+              "dist": -0.286,
+              "approvedFailed": -0.331,
+              "ledFailed": -0.125,
+              "propRound": 1.282,
+              "approvedLast": -0.043,
+              "ledRound": -0.27,
+              "failExp": -0.119,
+              "failOnLast": -0.706,
+              "fail2": -1.178,
+              "succAll": 0.813,
+              "rejSucc": 0.337,
+              "appMine": 0.139,
+              "rejMine": -0.152,
+              "inclMe": 0.347,
+              "exclSelf": 0.137,
+              "lakeHolder": -0.107,
+              "lakeAccuser": -0.427,
+              "votedLikeMe": 0.342,
+              "appRate": 0.351,
+              "appDirty": 0.158,
+              "self_R1": -0.395,
+              "self_R3": -0.878,
+              "self_forced": 2.563,
+              "lastProp_R1": -0.238,
+              "lastProp_forced": 0.226,
+              "propRound_R1": -0.535,
+              "eng_R1": -0.156,
+              "pRed_R3": 0.181,
+              "dist_R1": 0.042,
+              "adjacent_R1": -0.595,
+              "approvedLast_R1": 0.116,
+              "failExp_R3": 0.506,
+              "exactEng": 0.529,
+              "exactPrevProp": 1.104,
+              "exactLastMission": -0.21
+            },
+            "percival": {
+              "self": 0.234,
+              "eng": 0.283,
+              "pRed": -5.593,
+              "thumb": -0.174,
+              "failOn": -0.003,
+              "succOn": 0.8,
+              "lastProp": 0.086,
+              "lastMission": 0.628,
+              "lakeGood": 0.449,
+              "lakeBad": -0.517,
+              "myLakeGood": 1.352,
+              "myLakeBad": -0.619,
+              "adjacent": -0.118,
+              "dist": -0.472,
+              "approvedFailed": 0.086,
+              "ledFailed": -0.08,
+              "propRound": 1.189,
+              "approvedLast": -0.214,
+              "ledRound": -0.088,
+              "failExp": -0.661,
+              "failOnLast": -0.301,
+              "fail2": -1.107,
+              "succAll": -0.435,
+              "rejSucc": 0.015,
+              "appMine": 0.491,
+              "rejMine": 0.16,
+              "inclMe": 0.448,
+              "exclSelf": 0.212,
+              "lakeHolder": 0.06,
+              "lakeAccuser": -0.19,
+              "votedLikeMe": 0.267,
+              "appRate": 0.49,
+              "appDirty": 0.42,
+              "self_R1": 0.166,
+              "self_R3": 0.629,
+              "self_forced": 2.455,
+              "lastProp_R1": -0.174,
+              "lastProp_forced": 0.291,
+              "propRound_R1": -0.932,
+              "eng_R1": -0.01,
+              "pRed_R3": 3.134,
+              "dist_R1": 0.072,
+              "adjacent_R1": -0.17,
+              "approvedLast_R1": 0.091,
+              "failExp_R3": 0.086,
+              "exactEng": 0.479,
+              "exactPrevProp": 0.841,
+              "exactLastMission": -0.013
+            },
+            "loyal": {
+              "self": 2.068,
+              "eng": -0.061,
+              "pRed": -1.141,
+              "failOn": -0.844,
+              "succOn": 0.387,
+              "lastProp": 0.212,
+              "lastMission": 0.895,
+              "lakeGood": 0.645,
+              "lakeBad": -0.584,
+              "myLakeGood": 1.468,
+              "myLakeBad": -0.431,
+              "adjacent": -0.14,
+              "dist": -0.433,
+              "approvedFailed": -0.021,
+              "ledFailed": -0.22,
+              "propRound": 1.942,
+              "approvedLast": -0.408,
+              "ledRound": -0.22,
+              "failExp": -0.082,
+              "failOnLast": -0.461,
+              "fail2": -1.649,
+              "succAll": 0.182,
+              "rejSucc": -0.688,
+              "appMine": 0.371,
+              "rejMine": 0.008,
+              "inclMe": 0.519,
+              "exclSelf": 0.17,
+              "lakeHolder": 0.162,
+              "lakeAccuser": -0.455,
+              "votedLikeMe": 0.676,
+              "appRate": 0.608,
+              "appDirty": 0.399,
+              "self_R1": -0.241,
+              "self_R3": -0.519,
+              "self_forced": 2.868,
+              "lastProp_R1": 0.035,
+              "lastProp_forced": 0.366,
+              "propRound_R1": -1.155,
+              "eng_R1": -0.133,
+              "pRed_R3": -1.368,
+              "dist_R1": 0.171,
+              "adjacent_R1": -0.268,
+              "approvedLast_R1": -0.189,
+              "failExp_R3": 2.019,
+              "exactEng": 0.734,
+              "exactPrevProp": 1.074,
+              "exactLastMission": -0.444
+            }
+          },
+          "vote": {
+            "red_on": {
+              "bias": 2.147,
+              "eng": 0.316,
+              "leader": 2.312,
+              "attempt": 0.337,
+              "preForced": 0.521,
+              "round3": -0.148,
+              "redFails": -1.208,
+              "blueWins": -0.685,
+              "cleanLogit": -0.209,
+              "teamKnownRed": -0.14,
+              "teamFailOn": 0.441,
+              "teamSuccOn": 0.376,
+              "teamLastMission": 0.812,
+              "exactLastMission": 0.37,
+              "exactPrevProp": 0.371,
+              "teamLakeBad": -0.008,
+              "teamLakeGood": 0.109,
+              "teamPRedMax": 0.02,
+              "leaderPRed": -0.303,
+              "leaderKnownRed": 0.033,
+              "matchPoint": -1.04,
+              "teamFailExp": -1.046,
+              "teamFailOnLast": -0.429,
+              "teamRejSucc": -0.126,
+              "teamLikeMe": 0.348,
+              "teamAppDirty": 0.268,
+              "teamLakeHolder": 0.496,
+              "leaderLikeMe": 1.327,
+              "leaderInclMe": -0.515,
+              "leaderLedFailed": -0.502,
+              "leaderExclSelf": -0.27,
+              "iApprovedLast": 0.218,
+              "sameAsMyLast": 1.473,
+              "outsideFailExp": 0.201,
+              "cleanLogit_R3": 0.188,
+              "eng_preForced": -0.174
+            },
+            "red_off": {
+              "bias": -3.912,
+              "eng": 0.286,
+              "leader": 3.776,
+              "attempt": -0.552,
+              "preForced": 1.423,
+              "round3": 0.352,
+              "redFails": -0.017,
+              "blueWins": -0.207,
+              "cleanLogit": 0.278,
+              "teamKnownRed": 0.566,
+              "teamFailOn": -0.347,
+              "teamSuccOn": 1.047,
+              "teamLastMission": 0.817,
+              "exactLastMission": -0.396,
+              "exactPrevProp": 1.116,
+              "teamLakeBad": -0.056,
+              "teamLakeGood": 0.304,
+              "teamPRedMax": 0.62,
+              "leaderPRed": 0.248,
+              "leaderKnownRed": -0.757,
+              "matchPoint": 1.335,
+              "teamFailExp": 0.538,
+              "teamFailOnLast": -0.179,
+              "teamRejSucc": 0.269,
+              "teamLikeMe": 0.325,
+              "teamAppDirty": 0.141,
+              "teamLakeHolder": 0.176,
+              "leaderLikeMe": -0.135,
+              "leaderInclMe": -0.006,
+              "leaderLedFailed": -0.498,
+              "leaderExclSelf": 0.992,
+              "iApprovedLast": 0.291,
+              "sameAsMyLast": 0.981,
+              "outsideFailExp": 0.143,
+              "cleanLogit_R3": -0.153,
+              "eng_preForced": -0.179
+            },
+            "merlin_on": {
+              "bias": 2.905,
+              "eng": 0.473,
+              "leader": 2.419,
+              "attempt": 0.119,
+              "preForced": 0.466,
+              "round3": 0.733,
+              "redFails": -1.197,
+              "blueWins": -0.954,
+              "cleanLogit": 0.266,
+              "teamKnownRed": -0.676,
+              "teamFailOn": 0.116,
+              "teamSuccOn": 0.426,
+              "teamLastMission": -0.443,
+              "exactLastMission": -0.093,
+              "exactPrevProp": -0.198,
+              "teamLakeBad": -0.304,
+              "teamLakeGood": 0.171,
+              "teamPRedMax": 1.2,
+              "leaderPRed": -0.911,
+              "leaderKnownRed": 0.766,
+              "matchPoint": -0.542,
+              "teamFailExp": -0.229,
+              "teamFailOnLast": -0.182,
+              "teamRejSucc": -0.19,
+              "teamLikeMe": 0.085,
+              "teamAppDirty": 0.062,
+              "teamLakeHolder": 0.145,
+              "leaderLikeMe": 0.718,
+              "leaderInclMe": -0.34,
+              "leaderLedFailed": 0.173,
+              "leaderExclSelf": -1.01,
+              "iApprovedLast": 0.788,
+              "sameAsMyLast": 0.994,
+              "outsideFailExp": -0.17,
+              "cleanLogit_R3": 0.035,
+              "eng_preForced": -0.452
+            },
+            "merlin_off": {
+              "bias": -1.244,
+              "eng": 0.9,
+              "leader": 3.262,
+              "attempt": 0.211,
+              "preForced": 0.777,
+              "round3": 0.302,
+              "redFails": -0.393,
+              "blueWins": -0.511,
+              "cleanLogit": 0.244,
+              "teamKnownRed": 0.106,
+              "teamFailOn": -0.362,
+              "teamSuccOn": 0.882,
+              "teamLastMission": 1.03,
+              "exactLastMission": -0.063,
+              "exactPrevProp": 1.563,
+              "teamLakeBad": 0.327,
+              "teamLakeGood": 0.084,
+              "teamPRedMax": -0.405,
+              "leaderPRed": -0.69,
+              "leaderKnownRed": -0.642,
+              "matchPoint": 0.601,
+              "teamFailExp": 1.28,
+              "teamFailOnLast": -0.17,
+              "teamRejSucc": -1.16,
+              "teamLikeMe": -0.745,
+              "teamAppDirty": 0.217,
+              "teamLakeHolder": 0.16,
+              "leaderLikeMe": 0.254,
+              "leaderInclMe": 0.147,
+              "leaderLedFailed": 0.475,
+              "leaderExclSelf": 0.464,
+              "iApprovedLast": 0.224,
+              "sameAsMyLast": 1.519,
+              "outsideFailExp": 0.334,
+              "cleanLogit_R3": -0.122,
+              "eng_preForced": -0.09
+            },
+            "percival_on": {
+              "bias": 2.671,
+              "eng": 0.185,
+              "leader": 2.93,
+              "attempt": -0.426,
+              "preForced": 0.476,
+              "round3": -0.45,
+              "redFails": -1.515,
+              "blueWins": -0.747,
+              "cleanLogit": 0.485,
+              "teamThumb": 0.245,
+              "teamFailOn": 0.312,
+              "teamSuccOn": 0.582,
+              "teamLastMission": -0.426,
+              "exactLastMission": -1.049,
+              "exactPrevProp": -0.192,
+              "teamLakeBad": -0.126,
+              "teamLakeGood": 0.26,
+              "teamPRedMax": -0.053,
+              "leaderPRed": -0.258,
+              "matchPoint": -0.393,
+              "teamFailExp": -0.762,
+              "teamFailOnLast": -0.073,
+              "teamRejSucc": -0.173,
+              "teamLikeMe": 1.099,
+              "teamAppDirty": 0.28,
+              "teamLakeHolder": 0.039,
+              "leaderLikeMe": 1.058,
+              "leaderInclMe": 0.06,
+              "leaderLedFailed": 0.048,
+              "leaderExclSelf": -0.101,
+              "iApprovedLast": 0.245,
+              "sameAsMyLast": 0.997,
+              "outsideFailExp": 0.115,
+              "cleanLogit_R3": -0.176,
+              "eng_preForced": -0.477
+            },
+            "percival_off": {
+              "bias": -0.931,
+              "eng": 1.221,
+              "leader": 1.99,
+              "attempt": 0.158,
+              "preForced": 0.769,
+              "round3": -0.178,
+              "redFails": -0.889,
+              "blueWins": -0.729,
+              "cleanLogit": 0.88,
+              "teamThumb": -0.023,
+              "teamFailOn": -0.11,
+              "teamSuccOn": 0.39,
+              "teamLastMission": 1.531,
+              "exactLastMission": -0.707,
+              "exactPrevProp": 1.121,
+              "teamLakeBad": 0.302,
+              "teamLakeGood": -0.098,
+              "teamPRedMax": 1.013,
+              "leaderPRed": -0.781,
+              "matchPoint": 0.711,
+              "teamFailExp": -0.116,
+              "teamFailOnLast": -0.204,
+              "teamRejSucc": -0.348,
+              "teamLikeMe": 0.049,
+              "teamAppDirty": 0.424,
+              "teamLakeHolder": 0.625,
+              "leaderLikeMe": 0.405,
+              "leaderInclMe": 0.08,
+              "leaderLedFailed": -0.183,
+              "leaderExclSelf": 0.558,
+              "iApprovedLast": 0.299,
+              "sameAsMyLast": 0.963,
+              "outsideFailExp": 0.412,
+              "cleanLogit_R3": -0.632,
+              "eng_preForced": -0.211
+            },
+            "loyal_on": {
+              "bias": 2.166,
+              "eng": 0.408,
+              "leader": 2.303,
+              "attempt": 0.292,
+              "preForced": 0.592,
+              "round3": 0.206,
+              "redFails": -0.748,
+              "blueWins": -0.913,
+              "cleanLogit": -0.259,
+              "teamFailOn": -0.009,
+              "teamSuccOn": 1.134,
+              "teamLastMission": -0.831,
+              "exactLastMission": -0.012,
+              "exactPrevProp": 0.523,
+              "teamLakeBad": 0.006,
+              "teamLakeGood": 0.161,
+              "teamPRedMax": -0.204,
+              "leaderPRed": -1.6,
+              "matchPoint": -0.626,
+              "teamFailExp": -0.093,
+              "teamFailOnLast": -0.091,
+              "teamRejSucc": -0.096,
+              "teamLikeMe": 0.815,
+              "teamAppDirty": 0.106,
+              "teamLakeHolder": 0.039,
+              "leaderLikeMe": 1.091,
+              "leaderInclMe": -0.293,
+              "leaderLedFailed": -0.514,
+              "leaderExclSelf": -0.158,
+              "iApprovedLast": 0.457,
+              "sameAsMyLast": 1.043,
+              "outsideFailExp": -0.147,
+              "cleanLogit_R3": 0.466,
+              "eng_preForced": -0.324
+            },
+            "loyal_off": {
+              "bias": -0.859,
+              "eng": 1.494,
+              "leader": 1.737,
+              "attempt": 1.108,
+              "preForced": -0.025,
+              "round3": -0.321,
+              "redFails": -0.605,
+              "blueWins": -0.412,
+              "cleanLogit": 0.706,
+              "teamFailOn": 0.031,
+              "teamSuccOn": -0.059,
+              "teamLastMission": 1.007,
+              "exactLastMission": 0.046,
+              "exactPrevProp": 1.045,
+              "teamLakeBad": -0.327,
+              "teamLakeGood": -0.426,
+              "teamPRedMax": 0.718,
+              "leaderPRed": -1.609,
+              "teamFailExp": -0.336,
+              "teamFailOnLast": -0.061,
+              "teamRejSucc": 0.424,
+              "teamLikeMe": -0.017,
+              "teamAppDirty": 0.328,
+              "teamLakeHolder": 0.533,
+              "leaderLikeMe": 0.355,
+              "leaderInclMe": 0.138,
+              "leaderLedFailed": -0.516,
+              "leaderExclSelf": 0.639,
+              "iApprovedLast": 0.12,
+              "sameAsMyLast": 0.354,
+              "outsideFailExp": 0.716,
+              "cleanLogit_R3": -0.656,
+              "eng_preForced": -0.641
+            }
+          },
+          "quest": {
+            "bias": -1.704,
+            "eng": 0.339,
+            "round": -0.721,
+            "teamKnownRed": -2.206,
+            "solo": 0.416,
+            "teamSize": 1.471,
+            "failsNeeded": -1.086,
+            "redFails": 0.27,
+            "blueWins": 0.713,
+            "assassin": 0.053,
+            "morgana": -0.249,
+            "mordred": -0.301,
+            "oberon": -1.207
+          },
+          "lakeTarget": {
+            "good": {
+              "eng": 0.469,
+              "pRed": -3.135,
+              "knownRed": -0.102,
+              "thumb": 0.151,
+              "failOn": 0.448,
+              "succOn": 0.35,
+              "lastProp": 0.429,
+              "lastMission": 0.429,
+              "adjacent": -0.542,
+              "dist": 0.227,
+              "approvedFailed": -0.267,
+              "ledFailed": 0.207,
+              "propRound": 0.198,
+              "approvedLast": 0.173,
+              "ledRound": -0.881,
+              "failExp": -0.417,
+              "failOnLast": -0.345,
+              "fail2": -1.079,
+              "succAll": -0.688,
+              "rejSucc": 0.398,
+              "appMine": 0.161,
+              "rejMine": -0.161,
+              "inclMe": -0.033,
+              "exclSelf": 0.093,
+              "votedLikeMe": 0.245,
+              "appRate": 0.387,
+              "appDirty": 0.053,
+              "pRed_R3": 2.837,
+              "failExp_R3": -0.377
+            },
+            "evil": {
+              "eng": 0.056,
+              "pRed": 1.284,
+              "knownRed": -0.823,
+              "failOn": 0.206,
+              "succOn": 0.16,
+              "lastProp": 0.48,
+              "lastMission": 0.48,
+              "adjacent": -0.391,
+              "dist": 0.164,
+              "approvedFailed": -0.393,
+              "ledFailed": 0.159,
+              "propRound": -0.249,
+              "approvedLast": 0.104,
+              "ledRound": -0.788,
+              "failExp": 0.229,
+              "failOnLast": -0.279,
+              "fail2": -0.82,
+              "succAll": -0.163,
+              "rejSucc": 0.948,
+              "appMine": 0.125,
+              "rejMine": -0.125,
+              "inclMe": 0.125,
+              "exclSelf": -0.143,
+              "votedLikeMe": 0.115,
+              "appRate": -0.16,
+              "appDirty": -0.107,
+              "pRed_R3": 0.193,
+              "failExp_R3": 0.454
+            }
+          },
+          "lakeClaim": {
+            "bias": -1.409,
+            "eng": 0.18,
+            "truthEvil": -0.303,
+            "targetAlly": 0.252,
+            "round": 0.101,
+            "targetPRed": -0.876,
+            "targetFailOn": 0.377,
+            "blueWins": -0.187,
+            "redFails": 0.287
+          },
+          "assassinate": {
+            "eng": 1.206,
+            "pRed": -0.409,
+            "failOn": 0.075,
+            "succOn": -0.208,
+            "lastProp": 0.136,
+            "lastMission": 0.136,
+            "lakeGood": 0.009,
+            "lakeBad": 0.411,
+            "myLakeGood": 0.318,
+            "adjacent": 0.018,
+            "dist": 0.062,
+            "approvedFailed": 0.022,
+            "ledFailed": -0.258,
+            "propRound": 0.115,
+            "approvedLast": -0.388,
+            "ledRound": 0.165,
+            "failExp": 0.043,
+            "failOnLast": -0.205,
+            "fail2": -0.196,
+            "succAll": 0.713,
+            "rejSucc": -0.441,
+            "appMine": -0.037,
+            "rejMine": 0.037,
+            "inclMe": -3.144,
+            "exclSelf": -0.269,
+            "lakeHolder": 0.033,
+            "lakeAccuser": -0.317,
+            "votedLikeMe": -0.427,
+            "appRate": 0.125,
+            "appDirty": 1.103,
+            "pRed_R3": -0.409,
+            "failExp_R3": 0.043
+          }
+        },
+        "samples": {
+          "games": 45,
+          "seats": 45,
+          "bySeat": [
+            7,
+            3,
+            9,
+            4,
+            6,
+            2,
+            4,
+            4,
+            3,
+            3
+          ],
+          "byRole": {
+            "merlin": 4,
+            "percival": 7,
+            "loyal": 23,
+            "morgana": 4,
+            "assassin": 3,
+            "mordred": 2,
+            "oberon": 2
+          },
+          "byMissions": {
+            "blue3": 24,
+            "red3": 21
+          },
+          "byResult": {
+            "red3": 21,
+            "merlinKilled": 7,
+            "blueWin": 17
+          },
+          "decisions": {
+            "propose": 75,
+            "vote": 697,
+            "quest": 72,
+            "lake": 7,
+            "assassinate": 1
+          }
         }
       }
     },
@@ -6013,7 +7055,7 @@
       "id": "knight-93eabbbc-01",
       "profile": {
         "schema": 2,
-        "name": "AI騎士_爾勵_01",
+        "name": "AI騎士_爾勵",
         "author": "AI騎士團",
         "style": "依一位玩家自己的真人牌局擬合的打法。風格「穩健」：各方面都接近其他 AI騎士。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
         "tag": "穩健",
@@ -6665,6 +7707,47 @@
             "pRed_R3": -0.408,
             "failExp_R3": 0.044
           }
+        },
+        "samples": {
+          "games": 86,
+          "seats": 81,
+          "bySeat": [
+            9,
+            6,
+            6,
+            6,
+            11,
+            12,
+            8,
+            9,
+            9,
+            5
+          ],
+          "byRole": {
+            "merlin": 13,
+            "percival": 11,
+            "loyal": 36,
+            "morgana": 8,
+            "assassin": 8,
+            "mordred": 3,
+            "oberon": 2
+          },
+          "byMissions": {
+            "blue3": 49,
+            "red3": 32
+          },
+          "byResult": {
+            "red3": 32,
+            "merlinKilled": 17,
+            "blueWin": 32
+          },
+          "decisions": {
+            "propose": 121,
+            "vote": 1194,
+            "quest": 136,
+            "lake": 11,
+            "assassinate": 4
+          }
         }
       }
     },
@@ -6672,7 +7755,7 @@
       "id": "knight-c2312439-01",
       "profile": {
         "schema": 2,
-        "name": "AI騎士_轆_01",
+        "name": "AI騎士_轆",
         "author": "AI騎士團",
         "style": "依一位玩家自己的真人牌局擬合的打法。開關照百科AI；派隊、投票、任務牌、湖中、刺殺再用這位玩家自己的牌局重新打分（殘差層 v2）。",
         "tag": "穩健",
@@ -7302,6 +8385,47 @@
             "pRed_R3": -0.408,
             "failExp_R3": 0.042
           }
+        },
+        "samples": {
+          "games": 602,
+          "seats": 574,
+          "bySeat": [
+            55,
+            43,
+            67,
+            59,
+            53,
+            49,
+            61,
+            66,
+            61,
+            60
+          ],
+          "byRole": {
+            "merlin": 63,
+            "percival": 46,
+            "loyal": 222,
+            "morgana": 67,
+            "assassin": 59,
+            "mordred": 57,
+            "oberon": 60
+          },
+          "byMissions": {
+            "blue3": 303,
+            "red3": 271
+          },
+          "byResult": {
+            "red3": 271,
+            "merlinKilled": 135,
+            "blueWin": 168
+          },
+          "decisions": {
+            "propose": 878,
+            "vote": 8794,
+            "quest": 906,
+            "lake": 113,
+            "assassinate": 27
+          }
         }
       }
     },
@@ -7309,7 +8433,7 @@
       "id": "knight-c5-01",
       "profile": {
         "schema": 1,
-        "name": "AI騎士_C5_01",
+        "name": "AI騎士_C5",
         "author": "AI騎士團",
         "style": "依一位玩家自己的真人牌局擬合的打法。風格「鐵壁」：藍方投票比其他 AI騎士嚴。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。",
         "tag": "鐵壁",
@@ -7335,6 +8459,47 @@
           "oberon": {
             "oberonR1AlwaysFail64": 1
           }
+        },
+        "samples": {
+          "games": 55,
+          "seats": 50,
+          "bySeat": [
+            7,
+            6,
+            1,
+            4,
+            5,
+            6,
+            5,
+            7,
+            4,
+            5
+          ],
+          "byRole": {
+            "merlin": 4,
+            "percival": 6,
+            "loyal": 21,
+            "morgana": 6,
+            "assassin": 6,
+            "mordred": 2,
+            "oberon": 5
+          },
+          "byMissions": {
+            "blue3": 22,
+            "red3": 28
+          },
+          "byResult": {
+            "red3": 28,
+            "merlinKilled": 10,
+            "blueWin": 12
+          },
+          "decisions": {
+            "propose": 76,
+            "vote": 763,
+            "quest": 80,
+            "lake": 11,
+            "assassinate": 3
+          }
         }
       }
     },
@@ -7342,7 +8507,7 @@
       "id": "knight-c583dbb3-01",
       "profile": {
         "schema": 2,
-        "name": "AI騎士_很乖_01",
+        "name": "AI騎士_很乖",
         "author": "AI騎士團",
         "style": "依一位玩家自己的真人牌局擬合的打法。風格「寬容」：藍方投票比其他 AI騎士鬆。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在關鍵局比較願意放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
         "tag": "寬容",
@@ -7995,6 +9160,47 @@
             "pRed_R3": -0.413,
             "failExp_R3": 0.03
           }
+        },
+        "samples": {
+          "games": 259,
+          "seats": 256,
+          "bySeat": [
+            20,
+            28,
+            29,
+            26,
+            23,
+            29,
+            32,
+            21,
+            34,
+            14
+          ],
+          "byRole": {
+            "merlin": 17,
+            "percival": 26,
+            "loyal": 98,
+            "morgana": 35,
+            "assassin": 28,
+            "mordred": 35,
+            "oberon": 17
+          },
+          "byMissions": {
+            "blue3": 130,
+            "red3": 126
+          },
+          "byResult": {
+            "red3": 126,
+            "merlinKilled": 58,
+            "blueWin": 72
+          },
+          "decisions": {
+            "propose": 396,
+            "vote": 3940,
+            "quest": 341,
+            "lake": 30,
+            "assassinate": 14
+          }
         }
       }
     },
@@ -8002,7 +9208,7 @@
       "id": "knight-c5d06842-01",
       "profile": {
         "schema": 2,
-        "name": "AI騎士_黑羊_01",
+        "name": "AI騎士_黑羊",
         "author": "AI騎士團",
         "style": "依一位玩家自己的真人牌局擬合的打法。風格「鐵壁」：藍方投票比其他 AI騎士嚴。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
         "tag": "鐵壁",
@@ -8650,6 +9856,47 @@
             "pRed_R3": -0.416,
             "failExp_R3": 0.041
           }
+        },
+        "samples": {
+          "games": 740,
+          "seats": 715,
+          "bySeat": [
+            70,
+            68,
+            60,
+            88,
+            71,
+            54,
+            74,
+            79,
+            76,
+            75
+          ],
+          "byRole": {
+            "merlin": 68,
+            "percival": 87,
+            "loyal": 272,
+            "morgana": 77,
+            "assassin": 72,
+            "mordred": 71,
+            "oberon": 68
+          },
+          "byMissions": {
+            "blue3": 369,
+            "red3": 346
+          },
+          "byResult": {
+            "red3": 346,
+            "merlinKilled": 170,
+            "blueWin": 199
+          },
+          "decisions": {
+            "propose": 1055,
+            "vote": 10658,
+            "quest": 1156,
+            "lake": 136,
+            "assassinate": 34
+          }
         }
       }
     },
@@ -8657,7 +9904,7 @@
       "id": "knight-d2c4009b-01",
       "profile": {
         "schema": 2,
-        "name": "AI騎士_大星_01",
+        "name": "AI騎士_大星",
         "author": "AI騎士團",
         "style": "依一位玩家自己的真人牌局擬合的打法。風格「寬容」：藍方投票比其他 AI騎士鬆。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在關鍵局比較願意放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
         "tag": "寬容",
@@ -9310,6 +10557,47 @@
             "pRed_R3": -0.416,
             "failExp_R3": 0.052
           }
+        },
+        "samples": {
+          "games": 344,
+          "seats": 340,
+          "bySeat": [
+            33,
+            34,
+            23,
+            25,
+            34,
+            36,
+            53,
+            34,
+            42,
+            26
+          ],
+          "byRole": {
+            "merlin": 36,
+            "percival": 33,
+            "loyal": 146,
+            "morgana": 29,
+            "assassin": 25,
+            "mordred": 38,
+            "oberon": 33
+          },
+          "byMissions": {
+            "blue3": 176,
+            "red3": 164
+          },
+          "byResult": {
+            "red3": 164,
+            "merlinKilled": 84,
+            "blueWin": 92
+          },
+          "decisions": {
+            "propose": 504,
+            "vote": 5166,
+            "quest": 479,
+            "lake": 48,
+            "assassinate": 13
+          }
         }
       }
     },
@@ -9317,7 +10605,7 @@
       "id": "knight-d7b16610-01",
       "profile": {
         "schema": 2,
-        "name": "AI騎士_尼克_01",
+        "name": "AI騎士_尼克",
         "author": "AI騎士團",
         "style": "依一位玩家自己的真人牌局擬合的打法。風格「穩健」：各方面都接近其他 AI騎士。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
         "tag": "穩健",
@@ -9969,6 +11257,47 @@
             "pRed_R3": -0.419,
             "failExp_R3": 0.053
           }
+        },
+        "samples": {
+          "games": 927,
+          "seats": 896,
+          "bySeat": [
+            104,
+            89,
+            98,
+            72,
+            87,
+            100,
+            72,
+            95,
+            96,
+            83
+          ],
+          "byRole": {
+            "merlin": 106,
+            "percival": 91,
+            "loyal": 356,
+            "morgana": 74,
+            "assassin": 84,
+            "mordred": 83,
+            "oberon": 102
+          },
+          "byMissions": {
+            "blue3": 476,
+            "red3": 420
+          },
+          "byResult": {
+            "red3": 420,
+            "merlinKilled": 217,
+            "blueWin": 259
+          },
+          "decisions": {
+            "propose": 1382,
+            "vote": 13700,
+            "quest": 1344,
+            "lake": 158,
+            "assassinate": 51
+          }
         }
       }
     },
@@ -9976,7 +11305,7 @@
       "id": "knight-dal-01",
       "profile": {
         "schema": 2,
-        "name": "AI騎士_Dal_01",
+        "name": "AI騎士_Dal",
         "author": "AI騎士團",
         "style": "依一位玩家自己的真人牌局擬合的打法。風格「寬容」：藍方投票比其他 AI騎士鬆。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；梅林第 3 局起約 100% 的票照自己看到的紅投（比較明顯）；梅林第 1、2 局約 100% 的提議照忠臣的派法（藏得比較深）；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在關鍵局比較願意放行；忠臣和派西在關鍵局在隊上很少內黑。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
         "tag": "寬容",
@@ -10630,6 +11959,47 @@
             "pRed_R3": -0.398,
             "failExp_R3": 0.039
           }
+        },
+        "samples": {
+          "games": 83,
+          "seats": 77,
+          "bySeat": [
+            12,
+            10,
+            8,
+            6,
+            6,
+            6,
+            7,
+            5,
+            8,
+            9
+          ],
+          "byRole": {
+            "merlin": 7,
+            "percival": 8,
+            "loyal": 29,
+            "morgana": 7,
+            "assassin": 9,
+            "mordred": 11,
+            "oberon": 6
+          },
+          "byMissions": {
+            "blue3": 45,
+            "red3": 32
+          },
+          "byResult": {
+            "red3": 32,
+            "merlinKilled": 23,
+            "blueWin": 22
+          },
+          "decisions": {
+            "propose": 125,
+            "vote": 1176,
+            "quest": 110,
+            "lake": 18,
+            "assassinate": 5
+          }
         }
       }
     },
@@ -10637,7 +12007,7 @@
       "id": "knight-dean-01",
       "profile": {
         "schema": 2,
-        "name": "AI騎士_Dean_01",
+        "name": "AI騎士_Dean",
         "author": "AI騎士團",
         "style": "依一位玩家自己的真人牌局擬合的打法。風格「藏鋒鐵壁」：梅林比其他 AI騎士藏得深，藍方投票比其他 AI騎士嚴。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；梅林第 1、2 局約 100% 的提議照忠臣的派法（藏得比較深）；忠臣和派西第 3 局起不在隊上更常投反對；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；派西第 1 局當隊長會放一根拇指。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
         "tag": "藏鋒鐵壁",
@@ -11291,6 +12661,47 @@
             "pRed_R3": -0.402,
             "failExp_R3": 0.038
           }
+        },
+        "samples": {
+          "games": 513,
+          "seats": 479,
+          "bySeat": [
+            44,
+            51,
+            50,
+            49,
+            47,
+            56,
+            39,
+            54,
+            38,
+            51
+          ],
+          "byRole": {
+            "merlin": 56,
+            "percival": 54,
+            "loyal": 189,
+            "morgana": 36,
+            "assassin": 39,
+            "mordred": 47,
+            "oberon": 58
+          },
+          "byMissions": {
+            "blue3": 264,
+            "red3": 215
+          },
+          "byResult": {
+            "red3": 215,
+            "merlinKilled": 104,
+            "blueWin": 160
+          },
+          "decisions": {
+            "propose": 722,
+            "vote": 7166,
+            "quest": 795,
+            "lake": 88,
+            "assassinate": 16
+          }
         }
       }
     },
@@ -11298,7 +12709,7 @@
       "id": "knight-e59066bf-01",
       "profile": {
         "schema": 2,
-        "name": "AI騎士_池_01",
+        "name": "AI騎士_池",
         "author": "AI騎士團",
         "style": "依一位玩家自己的真人牌局擬合的打法。風格「寬容」：藍方投票比其他 AI騎士鬆。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；梅林第 3 局起約 100% 的票照自己看到的紅投（比較明顯）；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在關鍵局比較願意放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
         "tag": "寬容",
@@ -11954,6 +13365,47 @@
             "pRed_R3": -0.425,
             "failExp_R3": 0.04
           }
+        },
+        "samples": {
+          "games": 775,
+          "seats": 744,
+          "bySeat": [
+            44,
+            71,
+            81,
+            82,
+            94,
+            73,
+            73,
+            78,
+            78,
+            70
+          ],
+          "byRole": {
+            "merlin": 56,
+            "percival": 65,
+            "loyal": 311,
+            "morgana": 71,
+            "assassin": 83,
+            "mordred": 86,
+            "oberon": 72
+          },
+          "byMissions": {
+            "blue3": 394,
+            "red3": 350
+          },
+          "byResult": {
+            "red3": 350,
+            "merlinKilled": 165,
+            "blueWin": 229
+          },
+          "decisions": {
+            "propose": 1082,
+            "vote": 11065,
+            "quest": 1165,
+            "lake": 145,
+            "assassinate": 44
+          }
         }
       }
     },
@@ -11961,7 +13413,7 @@
       "id": "knight-e963f525-01",
       "profile": {
         "schema": 2,
-        "name": "AI騎士_豬豬_01",
+        "name": "AI騎士_豬豬",
         "author": "AI騎士團",
         "style": "依一位玩家自己的真人牌局擬合的打法。風格「寬容」：藍方投票比其他 AI騎士鬆。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在關鍵局比較願意放行；忠臣和派西在關鍵局在隊上很少內黑。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
         "tag": "寬容",
@@ -12611,6 +14063,47 @@
             "pRed_R3": -0.404,
             "failExp_R3": 0.054
           }
+        },
+        "samples": {
+          "games": 531,
+          "seats": 517,
+          "bySeat": [
+            58,
+            45,
+            49,
+            48,
+            42,
+            61,
+            48,
+            52,
+            55,
+            59
+          ],
+          "byRole": {
+            "merlin": 60,
+            "percival": 51,
+            "loyal": 218,
+            "morgana": 50,
+            "assassin": 42,
+            "mordred": 48,
+            "oberon": 48
+          },
+          "byMissions": {
+            "blue3": 263,
+            "red3": 254
+          },
+          "byResult": {
+            "red3": 254,
+            "merlinKilled": 120,
+            "blueWin": 143
+          },
+          "decisions": {
+            "propose": 777,
+            "vote": 7842,
+            "quest": 687,
+            "lake": 91,
+            "assassinate": 29
+          }
         }
       }
     },
@@ -12618,7 +14111,7 @@
       "id": "knight-ed-01",
       "profile": {
         "schema": 2,
-        "name": "AI騎士_ED_01",
+        "name": "AI騎士_ED",
         "author": "AI騎士團",
         "style": "依一位玩家自己的真人牌局擬合的打法。風格「藏鋒」：梅林比其他 AI騎士藏得深。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；梅林第 1、2 局約 100% 的提議照忠臣的派法（藏得比較深）；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
         "tag": "藏鋒",
@@ -13274,6 +14767,47 @@
             "pRed_R3": -0.403,
             "failExp_R3": 0.014
           }
+        },
+        "samples": {
+          "games": 299,
+          "seats": 288,
+          "bySeat": [
+            34,
+            31,
+            33,
+            30,
+            25,
+            28,
+            27,
+            26,
+            27,
+            27
+          ],
+          "byRole": {
+            "merlin": 36,
+            "percival": 30,
+            "loyal": 108,
+            "morgana": 28,
+            "assassin": 24,
+            "mordred": 35,
+            "oberon": 27
+          },
+          "byMissions": {
+            "blue3": 172,
+            "red3": 116
+          },
+          "byResult": {
+            "red3": 116,
+            "merlinKilled": 64,
+            "blueWin": 108
+          },
+          "decisions": {
+            "propose": 444,
+            "vote": 4376,
+            "quest": 504,
+            "lake": 55,
+            "assassinate": 17
+          }
         }
       }
     },
@@ -13281,7 +14815,7 @@
       "id": "knight-emma-01",
       "profile": {
         "schema": 2,
-        "name": "AI騎士_Emma_01",
+        "name": "AI騎士_Emma",
         "author": "AI騎士團",
         "style": "依一位玩家自己的真人牌局擬合的打法。風格「藏鋒」：梅林比其他 AI騎士藏得深。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；梅林第 1、2 局約 100% 的提議照忠臣的派法（藏得比較深）；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；紅方（奧伯倫除外）第 1、2 局能出失敗就出，不藏牌；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
         "tag": "藏鋒",
@@ -13946,6 +15480,47 @@
             "pRed_R3": -0.411,
             "failExp_R3": 0.049
           }
+        },
+        "samples": {
+          "games": 279,
+          "seats": 264,
+          "bySeat": [
+            23,
+            37,
+            21,
+            25,
+            27,
+            25,
+            27,
+            31,
+            27,
+            21
+          ],
+          "byRole": {
+            "merlin": 25,
+            "percival": 20,
+            "loyal": 113,
+            "morgana": 27,
+            "assassin": 25,
+            "mordred": 30,
+            "oberon": 24
+          },
+          "byMissions": {
+            "blue3": 133,
+            "red3": 131
+          },
+          "byResult": {
+            "red3": 131,
+            "merlinKilled": 60,
+            "blueWin": 73
+          },
+          "decisions": {
+            "propose": 407,
+            "vote": 4027,
+            "quest": 396,
+            "lake": 43,
+            "assassinate": 12
+          }
         }
       }
     },
@@ -13953,7 +15528,7 @@
       "id": "knight-hao-01",
       "profile": {
         "schema": 2,
-        "name": "AI騎士_HAO_01",
+        "name": "AI騎士_HAO",
         "author": "AI騎士團",
         "style": "依一位玩家自己的真人牌局擬合的打法。風格「藏鋒」：梅林比其他 AI騎士藏得深。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；梅林第 1、2 局約 100% 的提議照忠臣的派法（藏得比較深）；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
         "tag": "藏鋒",
@@ -14606,6 +16181,47 @@
             "pRed_R3": -0.414,
             "failExp_R3": 0.022
           }
+        },
+        "samples": {
+          "games": 1169,
+          "seats": 1120,
+          "bySeat": [
+            119,
+            103,
+            113,
+            120,
+            102,
+            99,
+            114,
+            121,
+            124,
+            105
+          ],
+          "byRole": {
+            "merlin": 111,
+            "percival": 111,
+            "loyal": 477,
+            "morgana": 106,
+            "assassin": 116,
+            "mordred": 104,
+            "oberon": 95
+          },
+          "byMissions": {
+            "blue3": 606,
+            "red3": 514
+          },
+          "byResult": {
+            "red3": 514,
+            "merlinKilled": 264,
+            "blueWin": 342
+          },
+          "decisions": {
+            "propose": 1707,
+            "vote": 16785,
+            "quest": 2039,
+            "lake": 219,
+            "assassinate": 45
+          }
         }
       }
     },
@@ -14613,7 +16229,7 @@
       "id": "knight-joy-01",
       "profile": {
         "schema": 2,
-        "name": "AI騎士_JOY_01",
+        "name": "AI騎士_JOY",
         "author": "AI騎士團",
         "style": "依一位玩家自己的真人牌局擬合的打法。風格「藏鋒」：梅林比其他 AI騎士藏得深。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；梅林第 1、2 局約 100% 的提議照忠臣的派法（藏得比較深）；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
         "tag": "藏鋒",
@@ -15268,6 +16884,47 @@
             "pRed_R3": -0.418,
             "failExp_R3": 0.048
           }
+        },
+        "samples": {
+          "games": 520,
+          "seats": 489,
+          "bySeat": [
+            47,
+            45,
+            47,
+            60,
+            54,
+            54,
+            56,
+            51,
+            38,
+            37
+          ],
+          "byRole": {
+            "merlin": 49,
+            "percival": 47,
+            "loyal": 208,
+            "morgana": 50,
+            "assassin": 33,
+            "mordred": 54,
+            "oberon": 48
+          },
+          "byMissions": {
+            "blue3": 264,
+            "red3": 225
+          },
+          "byResult": {
+            "red3": 225,
+            "merlinKilled": 107,
+            "blueWin": 157
+          },
+          "decisions": {
+            "propose": 744,
+            "vote": 7308,
+            "quest": 843,
+            "lake": 89,
+            "assassinate": 20
+          }
         }
       }
     },
@@ -15275,7 +16932,7 @@
       "id": "knight-kevin-01",
       "profile": {
         "schema": 2,
-        "name": "AI騎士_kevin_01",
+        "name": "AI騎士_kevin",
         "author": "AI騎士團",
         "style": "依一位玩家自己的真人牌局擬合的打法。風格「鐵壁」：藍方投票比其他 AI騎士嚴。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
         "tag": "鐵壁",
@@ -15928,6 +17585,47 @@
             "pRed_R3": -0.414,
             "failExp_R3": 0.041
           }
+        },
+        "samples": {
+          "games": 430,
+          "seats": 428,
+          "bySeat": [
+            39,
+            54,
+            43,
+            46,
+            47,
+            38,
+            40,
+            51,
+            36,
+            34
+          ],
+          "byRole": {
+            "merlin": 49,
+            "percival": 47,
+            "loyal": 174,
+            "morgana": 44,
+            "assassin": 39,
+            "mordred": 33,
+            "oberon": 42
+          },
+          "byMissions": {
+            "blue3": 219,
+            "red3": 209
+          },
+          "byResult": {
+            "red3": 209,
+            "merlinKilled": 103,
+            "blueWin": 116
+          },
+          "decisions": {
+            "propose": 661,
+            "vote": 6613,
+            "quest": 657,
+            "lake": 70,
+            "assassinate": 15
+          }
         }
       }
     },
@@ -15935,7 +17633,7 @@
       "id": "knight-liang-01",
       "profile": {
         "schema": 2,
-        "name": "AI騎士_Liang_01",
+        "name": "AI騎士_Liang",
         "author": "AI騎士團",
         "style": "依一位玩家自己的真人牌局擬合的打法。風格「穩健」：各方面都接近其他 AI騎士。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
         "tag": "穩健",
@@ -16588,6 +18286,47 @@
             "pRed_R3": -0.408,
             "failExp_R3": 0.047
           }
+        },
+        "samples": {
+          "games": 505,
+          "seats": 496,
+          "bySeat": [
+            44,
+            40,
+            48,
+            51,
+            45,
+            66,
+            53,
+            55,
+            44,
+            50
+          ],
+          "byRole": {
+            "merlin": 49,
+            "percival": 47,
+            "loyal": 206,
+            "morgana": 62,
+            "assassin": 47,
+            "mordred": 41,
+            "oberon": 44
+          },
+          "byMissions": {
+            "blue3": 268,
+            "red3": 228
+          },
+          "byResult": {
+            "red3": 228,
+            "merlinKilled": 114,
+            "blueWin": 154
+          },
+          "decisions": {
+            "propose": 731,
+            "vote": 7463,
+            "quest": 726,
+            "lake": 91,
+            "assassinate": 26
+          }
         }
       }
     },
@@ -16595,7 +18334,7 @@
       "id": "knight-lori-01",
       "profile": {
         "schema": 2,
-        "name": "AI騎士_Lori_01",
+        "name": "AI騎士_Lori",
         "author": "AI騎士團",
         "style": "依一位玩家自己的真人牌局擬合的打法。風格「鐵壁」：藍方投票比其他 AI騎士嚴。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常投反對；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
         "tag": "鐵壁",
@@ -17245,6 +18984,47 @@
             "pRed_R3": -0.412,
             "failExp_R3": 0.04
           }
+        },
+        "samples": {
+          "games": 356,
+          "seats": 335,
+          "bySeat": [
+            37,
+            32,
+            35,
+            36,
+            32,
+            23,
+            32,
+            38,
+            33,
+            37
+          ],
+          "byRole": {
+            "merlin": 28,
+            "percival": 31,
+            "loyal": 132,
+            "morgana": 35,
+            "assassin": 40,
+            "mordred": 30,
+            "oberon": 39
+          },
+          "byMissions": {
+            "blue3": 194,
+            "red3": 141
+          },
+          "byResult": {
+            "red3": 141,
+            "merlinKilled": 79,
+            "blueWin": 115
+          },
+          "decisions": {
+            "propose": 512,
+            "vote": 5088,
+            "quest": 516,
+            "lake": 64,
+            "assassinate": 22
+          }
         }
       }
     },
@@ -17252,7 +19032,7 @@
       "id": "knight-sin-01",
       "profile": {
         "schema": 2,
-        "name": "AI騎士_Sin_01",
+        "name": "AI騎士_Sin",
         "author": "AI騎士團",
         "style": "依一位玩家自己的真人牌局擬合的打法。風格「鐵壁」：藍方投票比其他 AI騎士嚴。和百科AI 不同的地方：忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
         "tag": "鐵壁",
@@ -17899,6 +19679,47 @@
             "pRed_R3": -0.421,
             "failExp_R3": 0.08
           }
+        },
+        "samples": {
+          "games": 1153,
+          "seats": 1119,
+          "bySeat": [
+            96,
+            112,
+            104,
+            113,
+            115,
+            120,
+            122,
+            114,
+            112,
+            111
+          ],
+          "byRole": {
+            "merlin": 113,
+            "percival": 127,
+            "loyal": 419,
+            "morgana": 122,
+            "assassin": 109,
+            "mordred": 108,
+            "oberon": 121
+          },
+          "byMissions": {
+            "blue3": 586,
+            "red3": 533
+          },
+          "byResult": {
+            "red3": 533,
+            "merlinKilled": 261,
+            "blueWin": 325
+          },
+          "decisions": {
+            "propose": 1670,
+            "vote": 17018,
+            "quest": 1741,
+            "lake": 199,
+            "assassinate": 56
+          }
         }
       }
     },
@@ -17906,7 +19727,7 @@
       "id": "knight-ten-01",
       "profile": {
         "schema": 2,
-        "name": "AI騎士_TEN_01",
+        "name": "AI騎士_TEN",
         "author": "AI騎士團",
         "style": "依一位玩家自己的真人牌局擬合的打法。風格「穩健」：各方面都接近其他 AI騎士。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
         "tag": "穩健",
@@ -18557,6 +20378,47 @@
             "pRed_R3": -0.413,
             "failExp_R3": 0.037
           }
+        },
+        "samples": {
+          "games": 279,
+          "seats": 272,
+          "bySeat": [
+            35,
+            30,
+            24,
+            26,
+            22,
+            25,
+            27,
+            29,
+            27,
+            27
+          ],
+          "byRole": {
+            "merlin": 26,
+            "percival": 17,
+            "loyal": 125,
+            "morgana": 25,
+            "assassin": 26,
+            "mordred": 28,
+            "oberon": 25
+          },
+          "byMissions": {
+            "blue3": 131,
+            "red3": 141
+          },
+          "byResult": {
+            "red3": 141,
+            "merlinKilled": 60,
+            "blueWin": 71
+          },
+          "decisions": {
+            "propose": 413,
+            "vote": 4127,
+            "quest": 344,
+            "lake": 46,
+            "assassinate": 12
+          }
         }
       }
     },
@@ -18564,7 +20426,7 @@
       "id": "knight-vash-01",
       "profile": {
         "schema": 2,
-        "name": "AI騎士_Vash_01",
+        "name": "AI騎士_Vash",
         "author": "AI騎士團",
         "style": "依一位玩家自己的真人牌局擬合的打法。風格「鐵壁」：藍方投票比其他 AI騎士嚴。和百科AI 不同的地方：梅林第 3 局起約 100% 的票照自己看到的紅投（比較明顯）；梅林第 1、2 局約 100% 的提議照忠臣的派法（藏得比較深）；忠臣和派西第 3 局起不在隊上更常投反對；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
         "tag": "鐵壁",
@@ -19215,6 +21077,47 @@
             "appDirty": 1.108,
             "pRed_R3": -0.405,
             "failExp_R3": 0.064
+          }
+        },
+        "samples": {
+          "games": 282,
+          "seats": 262,
+          "bySeat": [
+            29,
+            31,
+            21,
+            12,
+            37,
+            24,
+            29,
+            20,
+            34,
+            25
+          ],
+          "byRole": {
+            "merlin": 27,
+            "percival": 25,
+            "loyal": 100,
+            "morgana": 22,
+            "assassin": 30,
+            "mordred": 35,
+            "oberon": 23
+          },
+          "byMissions": {
+            "blue3": 149,
+            "red3": 113
+          },
+          "byResult": {
+            "red3": 113,
+            "merlinKilled": 61,
+            "blueWin": 88
+          },
+          "decisions": {
+            "propose": 391,
+            "vote": 3981,
+            "quest": 384,
+            "lake": 44,
+            "assassinate": 19
           }
         }
       }

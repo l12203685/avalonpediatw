@@ -33,6 +33,8 @@
  */
 
 import type { Role } from '@avalon/shared';
+import { DEFAULT_KNIGHT_ID } from '../../arena/knights';
+import { resolveSimKnight } from './knightChoice';
 
 export type SimRoleChoice = Role | 'red' | 'blue';
 
@@ -44,7 +46,7 @@ export interface IntervalGroup {
   max: number;
 }
 
-export type SimUsageCommand = 'start' | 'propose' | 'interval' | 'assassinate';
+export type SimUsageCommand = 'start' | 'propose' | 'interval' | 'assassinate' | 'reveal';
 
 export type SimCommand =
   | {
@@ -62,7 +64,8 @@ export type SimCommand =
   | { kind: 'read' }
   /** 拿掉的指令（/下一步）：回一行說明。 */
   | { kind: 'removed'; command: string }
-  | { kind: 'reveal' }
+  /** `knightId`：/公布 藿藿 這類，看那一位 AI騎士 會派什麼（名冊 id；沒有 = 預設 AI騎士_百科）。 */
+  | { kind: 'reveal'; knightId?: string }
   | { kind: 'end' }
   /** /模擬 說明：全部指令的白話說明。 */
   | { kind: 'help' }
@@ -95,8 +98,10 @@ const ROLE_ALIASES: ReadonlyArray<readonly [string, SimRoleChoice]> = ([
   // 2026-11-21（玩家回饋「/模擬 奧伯5」不認得）：補上常見的短寫與同音字（奧伯、歐伯倫、莫甘、娜娜、莫德雷、魔德、派西維…）。
   ['派西維爾', 'percival'], ['派西维尔', 'percival'], ['派西瓦爾', 'percival'], ['派西瓦尔', 'percival'], ['派西維', 'percival'], ['派西维', 'percival'],
   ['派希維爾', 'percival'], ['派希维尔', 'percival'], ['派西', 'percival'], ['派希', 'percival'], ['派', 'percival'],
+  // 2026-11-30（群組裡「/模擬 3-5 派西威爾」「/模擬 0雜」都回用法）：威／維 同音、雜魚 只打一個字。
+  ['派西威爾', 'percival'], ['派西威尔', 'percival'], ['派西威', 'percival'], ['派希威爾', 'percival'], ['派希威尔', 'percival'],
   ['梅林', 'merlin'], ['梅', 'merlin'],
-  ['忠臣', 'loyal'], ['雜魚', 'loyal'], ['杂鱼', 'loyal'], ['忠', 'loyal'],
+  ['忠臣', 'loyal'], ['雜魚', 'loyal'], ['杂鱼', 'loyal'], ['雜', 'loyal'], ['杂', 'loyal'], ['忠', 'loyal'],
   ['刺客', 'assassin'], ['刺', 'assassin'],
   ['莫甘娜', 'morgana'], ['魔甘娜', 'morgana'], ['摩甘娜', 'morgana'], ['莫甘', 'morgana'], ['魔甘', 'morgana'], ['娜娜', 'morgana'], ['娜', 'morgana'],
   ['莫德雷德', 'mordred'], ['默德雷德', 'mordred'], ['莫德雷', 'mordred'], ['默德雷', 'mordred'], ['莫德', 'mordred'], ['默德', 'mordred'], ['魔德', 'mordred'], ['德', 'mordred'],
@@ -191,8 +196,11 @@ export function parseExerciseRef(raw: string): ExerciseRef | null {
   return suffix ? { exerciseId: `${code}-${suffix}` } : { problem: SAME_GAME_HINT };
 }
 
-/** `/模擬 1-5`～`4-5`（尾派）、`4局`（第 4 局任何一次，2026-11-19）、`5局`（第 5 局）的局面字（-、－、~ 都可以）。 */
-const MID_RE = /(?:^|\s)(?:([1-4])\s*[-－~～]\s*5|(?:第\s*)?([45四五])\s*局)(?=\s|$)/u;
+/**
+ * `/模擬 1-5`～`4-5`（尾派）、`4局`（第 4 局任何一次，2026-11-19）、`5局`（第 5 局）的局面字（-、－、~ 都可以）。
+ * 後面直接接角色也可以（`/模擬 3-5派西`，2026-11-30 群組裡打了回用法）。
+ */
+const MID_RE = /(?:^|\s)(?:([1-4])\s*[-－~～]\s*5|(?:第\s*)?([45四五])\s*局)(?=\s|$|[^\d\s\-－~～家號号])/u;
 
 /** `/模擬 刺殺`、`/模擬 今天`（只能單獨用）。 */
 const SPECIAL_WORDS: ReadonlyMap<string, 'assassin' | 'today'> = new Map([
@@ -223,9 +231,14 @@ export function parseSeatDigits(raw: string): number[] | null {
   return seats;
 }
 
-/** /派 的內容 → 隊伍，或看不懂的原因。人數由呼叫端依局數檢查。 */
+/**
+ * /派 的內容 → 隊伍，或看不懂的原因。人數由呼叫端依局數檢查。
+ * 座位後面空一格接一句中文說明也可以（`/派 2890 不出失敗`、`/派 2390 一張湖2 兩張湖5`，2026-11-30 群組裡第一種回用法）：
+ * 只看前面的座位，說明不管。
+ */
 export function parseTeam(raw: string): { team: number[] } | { problem: string } {
-  const seats = parseSeatDigits(raw);
+  const noted = /^\s*([0-9][0-9\s,、;；/]*?)\s+(?=\p{Script=Han})/u.exec((raw ?? '').normalize('NFKC'));
+  const seats = parseSeatDigits(noted ? noted[1] : raw);
   if (!seats || seats.length === 0) return { problem: '請在 /派 後面寫座位，例如 /派 123（0 家寫 0）' };
   if (new Set(seats).size !== seats.length) return { problem: '同一個座位寫了兩次' };
   return { team: [...seats].sort((a, b) => a - b) };
@@ -376,8 +389,16 @@ export function parseSimCommand(text: string): SimCommand | null {
     case '下一步':
       return rest.trim() ? null : { kind: 'removed', command: '下一步' };
     case '公布':
-    case '解答':
-      return rest.trim() ? null : { kind: 'reveal' };
+    case '解答': {
+      // 站長 2026-11-27：/公布 藿藿、/公布 ED。後面一個詞看得懂 → 那一位；看不懂的一個短詞 → 用法；更長的一句 → 聊天（照舊不回）。
+      const word = rest.trim();
+      if (!word) return { kind: 'reveal' };
+      // 「/公布欄」這類黏在一起的字是聊天：騎士名字要空一格（/公布 藿藿）。
+      if (!/^\s/u.test(rest)) return null;
+      const id = resolveSimKnight(word);
+      if (id) return id === DEFAULT_KNIGHT_ID ? { kind: 'reveal' } : { kind: 'reveal', knightId: id };
+      return /^\S{1,16}$/u.test(word) ? { kind: 'usage', command: 'reveal', problem: '不認得這位 AI騎士。' } : null;
+    }
     case '結束':
     case '结束':
       return rest.trim() ? null : { kind: 'end' };
