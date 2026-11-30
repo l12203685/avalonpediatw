@@ -531,7 +531,7 @@ export function buildKnightProfile(playerId: string, layers: Pick<BotProfile, 's
 
 /**
  * profile.json 的寫法：一般欄位照 JSON 縮排 2；學習樣本數（samples）每一類一行；殘差層（schema 2）每一組權重寫成一行，
- * 檔案才不會太長（上限 32 KB）。
+ * 檔案才不會太長（官方 AI騎士 上限 64 KB）。
  */
 export function formatKnightProfile(p: BotProfile): string {
   const { residual, imitation, samples, ...rest } = p;
