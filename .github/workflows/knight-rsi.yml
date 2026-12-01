@@ -94,6 +94,12 @@ jobs:
           IN_WORLDS: ${{ inputs.worlds }}
           IN_SHARES: ${{ inputs.shares }}
         run: |
+          # 暫時（開發分支上的 push 觸發）：從 run-gen2.txt 讀 KEY=VALUE 當輸入。合併前拿掉。
+          if [ -f docs/ai/rsi/run-gen2.txt ] && [ -z "${IN_PRIOR}" ]; then
+            IN_SEARCH_RUN="$(sed -n 's/^search_run=\([0-9]*\)$/\1/p' docs/ai/rsi/run-gen2.txt)"
+            IN_SHARES="$(sed -n 's/^shares=\([0-9.,]*\)$/\1/p' docs/ai/rsi/run-gen2.txt)"
+            IN_LABEL="$(sed -n 's/^label=\([A-Za-z0-9._-]*\)$/\1/p' docs/ai/rsi/run-gen2.txt)"
+          fi
           prior="${IN_PRIOR:-auto}"
           if [ "${prior}" = "auto" ]; then
             prior="$(python3 -c '
