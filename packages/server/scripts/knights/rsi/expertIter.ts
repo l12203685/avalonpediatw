@@ -4,6 +4,8 @@
  *
  *   cd packages/server && npx tsx scripts/knights/rsi/expertIter.ts --out DIR/search.json [--games 400] [--branches 6] [--workers 2] [--seed rsi-g1]
  *   （先驗用 v5：前面加 KNIGHT_MODEL=v5）
+ *   [--kinds team,lake]  只搜尋這幾種決定（預設 team,vote,lake；第 2 代起投票照真人、不搜尋）
+ *   [--worlds 4]         每個決定看幾個世界（預設 1 = 只看真實的那一個；第 2 代起見下面）
  *
  * 每一局：10 個座位各抽一隻有 v4 模仿層的 AI騎士（照種子），照常打一局（= 先驗：每位騎士現在的模型）。
  * 然後從這一局 AI騎士 的決定（派隊、投票、湖中對象）裡抽 `--branches` 個，每一個把「先驗」排出來的其他候選動作
@@ -14,6 +16,12 @@
  * 這一步用的是那一局的真實身分（自我對打本來就知道）——但只有「被換掉的那一步」不一樣，其他座位、包括之後這位騎士自己，
  * 都只照自己看得到的東西打；擬合時同樣的特徵會碰到很多不同的真實身分，樹學到的是「這種局面平均哪一個比較會贏」。
  * 已知的限制寫在 README（每個世界各自挑最好的再平均 ≠ 平均之後挑最好的）。
+ *
+ * --worlds K > 1（第 2 代起；站長 2026-12-01 決定）：每個決定除了真實的身分，再抽 K − 1 組「那位玩家當下看得到的資訊都對得上」的身分
+ * （自己的角色、自己看得到的紅／拇指、自己湖過的結果、每一局的失敗張數 ≤ 隊上的紅、藍方持湖者的宣告一定照實），
+ * 每組身分 × 每個候選各重打一局：那一步之前照原本那一局的公開紀錄打（`hooks.ts` 的換世界），之後照新身分打完。
+ * 候選的分數 = 在這些世界裡贏的比例。這樣「藏身分、收資訊」的動作不會只因為真實世界剛好怎樣而被高估或低估。
+ * 抽法：在對得上的發牌裡均勻抽（不看其他座位的打法像不像那個身分）。
  *
  * 輸出（沒有玩家名字，可以進 repo 的只有彙總）：DIR/search.json = fidelityExtract.ts 的 extract3.json 同格式
  * （players = 一位叫 `__search__` 的假玩家；每筆另有 sv = 每個候選的勝負、dec = 有沒有資訊、chg = 搜尋有沒有改掉先驗）＋ stats。
@@ -28,6 +36,7 @@ import { blueTeamBreach, blueVoteBlocked } from '../../../src/arena/knightAgent'
 import { combosOf, pickCandidates3, teamSpot3, voteFeatures3 } from '../../../src/arena/imitation';
 import { seatExtra4, teamSpot4, voteExtra4 } from '../../../src/arena/imitation4Features';
 import { playTable, quietly, type Entrant, type TableResult } from '../../../src/arena/table';
+import { BASE_ROLES_10 } from '../../../src/arena/fullCoverage';
 import { defaultWorkers, runSharded } from '../../arena/shard';
 import { candidatesOf, ctx, installHooks, resetGame, type Decision, type Kind } from './hooks';
 
@@ -40,6 +49,8 @@ const SEED = arg('--seed', 'rsi-g1')!;
 const WORKERS = Number(arg('--workers', String(defaultWorkers())));
 const OUT = arg('--out');
 const SIZE = Number(arg('--players', '10'));
+const WORLDS = Math.max(1, Number(arg('--worlds', '1')));
+const KINDS = new Set((arg('--kinds', 'team,vote,lake') ?? '').split(',').map((k) => k.trim()).filter(Boolean)) as Set<Kind>;
 /** 抽哪些決定來分支的權重（投票的決定多很多，派隊、湖中少但影響大）。 */
 const KIND_WEIGHT: Record<Kind, number> = { team: 4, vote: 1, lake: 4 };
 
@@ -122,8 +133,57 @@ function featureRec(d: Decision, choice: AgentAction | string, evil: ReadonlySet
   };
 }
 
+const EVIL_ROLES = new Set(['assassin', 'morgana', 'mordred', 'oberon']);
+const sortedKey = (xs: readonly string[]): string => [...xs].sort().join(',');
+
+/** 這位玩家在 roles（第 i 位 = P{i+1}）之下看得到的紅（同 SelfPlayEngine.getKnownEvils）。 */
+function knownEvilsOf(me: string, roles: readonly string[]): string[] {
+  const role = roles[Number(me.slice(1)) - 1];
+  const ids = roles.map((_, i) => `P${i + 1}`);
+  if (role === 'merlin') return ids.filter((id, i) => id !== me && EVIL_ROLES.has(roles[i]) && roles[i] !== 'mordred');
+  if (['assassin', 'morgana', 'mordred'].includes(role)) return ids.filter((id, i) => id !== me && EVIL_ROLES.has(roles[i]) && roles[i] !== 'oberon');
+  return [];
+}
+
+/** 這組身分和那位玩家當下的資訊對不對得上。 */
+export function worldConsistent(obs: PlayerObservation, roles: readonly string[]): boolean {
+  const me = obs.myPlayerId;
+  const roleOf = (id: string): string => roles[Number(id.slice(1)) - 1];
+  const evil = (id: string): boolean => EVIL_ROLES.has(roleOf(id));
+  if (roleOf(me) !== obs.myRole) return false;
+  if (sortedKey(knownEvilsOf(me, roles)) !== sortedKey(obs.knownEvils)) return false;
+  if (obs.myRole === 'percival') {
+    const wiz = roles.map((r, i) => (r === 'merlin' || r === 'morgana' ? `P${i + 1}` : '')).filter((id) => id && id !== me);
+    if (sortedKey(wiz) !== sortedKey(obs.knownWizards ?? [])) return false;
+  }
+  for (const q of obs.questHistory) if (q.team.filter(evil).length < q.failCount) return false;
+  for (const l of obs.lakeHistory ?? []) {
+    if (l.declaredClaim !== 'none' && !evil(l.holderId) && (evil(l.targetId) ? 'evil' : 'good') !== l.declaredClaim) return false;
+  }
+  for (const r of obs.myLakeResults ?? []) if ((evil(r.targetId) ? 'evil' : 'good') !== r.result) return false;
+  return true;
+}
+
+/** 真實的身分 ＋ 最多 k − 1 組對得上的其他身分（同一組不重複）。 */
+function sampleWorlds(obs: PlayerObservation, base: readonly string[], k: number, rand: () => number): string[][] {
+  const out: string[][] = [[...base]];
+  const seen = new Set([base.join(',')]);
+  const mi = Number(obs.myPlayerId.slice(1)) - 1;
+  const pool = base.filter((_, i) => i !== mi);
+  for (let t = 0; t < 4000 && out.length < k; t++) {
+    const p = [...pool];
+    for (let i = p.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [p[i], p[j]] = [p[j], p[i]]; }
+    const w = [...p.slice(0, mi), base[mi], ...p.slice(mi)];
+    const key = w.join(',');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (worldConsistent(obs, w)) out.push(w);
+  }
+  return out;
+}
+
 function pickDecisions(log: readonly Decision[], n: number, rand: () => number): Decision[] {
-  const pool = [...log];
+  const pool = log.filter((d) => KINDS.has(d.kind));
   const out: Decision[] = [];
   while (out.length < n && pool.length > 0) {
     const tot = pool.reduce((s, d) => s + KIND_WEIGHT[d.kind], 0);
@@ -145,11 +205,21 @@ async function playGame(engine: SelfPlayEngine, knights: readonly Entrant[], g: 
   const stats: Record<string, number> = {};
   const inc = (k: string, v = 1): void => { stats[k] = (stats[k] ?? 0) + v; };
 
+  // 看多個世界時自己發牌（第 i 位坐 i+1 家），換世界重打時座位不變、只換身分。
+  let deal: string[] | undefined;
+  if (WORLDS > 1) {
+    const dr = seededRandom(`${gameSeed}|deal`);
+    deal = [...BASE_ROLES_10];
+    for (let i = deal.length - 1; i > 0; i--) { const j = Math.floor(dr() * (i + 1)); [deal[i], deal[j]] = [deal[j], deal[i]]; }
+  }
   resetGame();
   ctx.mode = 'record';
-  const base = await quietly(() => playTable(engine, seats, gameSeed));
+  ctx.prefix = null;
+  const base = await quietly(() => playTable(engine, seats, gameSeed, deal));
   ctx.mode = 'off';
   const log = ctx.log;
+  const actions = ctx.actions;
+  const claims = ctx.claims;
   // 真實身分（自我對打）：agentId P{i+1} = 第 i 位入座的騎士。
   const evil = new Set(base.seats.map((s, i) => (s.team === 'evil' ? `P${i + 1}` : '')).filter(Boolean));
   const teamOf = (id: string): 'good' | 'evil' => (evil.has(id) ? 'evil' : 'good');
@@ -163,21 +233,33 @@ async function playGame(engine: SelfPlayEngine, knights: readonly Entrant[], g: 
     if (cands.length < 2) { inc(`single.${d.kind}`); continue; }
     const me = d.obs.myPlayerId;
     const side = teamOf(me);
-    const v: number[] = [base.winner === side ? 1 : 0];
+    const worlds = deal ? sampleWorlds(d.obs, deal, WORLDS, rand) : [undefined];
+    if (deal && !worldConsistent(d.obs, deal)) inc('baseInconsistent');
+    inc('worlds', worlds.length);
+    const fails = new Map(d.obs.questHistory.map((q) => [q.round, q.failCount]));
+    const wins = cands.map(() => 0);
     let ok = true;
-    for (const alt of cands.slice(1)) {
-      resetGame();
-      ctx.mode = 'branch';
-      ctx.at = d.i;
-      ctx.atKey = d.key;
-      ctx.override = alt;
-      const res = await quietly(() => playTable(engine, seats, gameSeed));
-      ctx.mode = 'off';
-      inc('branchGames');
-      if (!ctx.branchHit || !ctx.branchKeyOk) { ok = false; inc('branchMismatch'); break; }
-      v.push(res.winner === side ? 1 : 0);
+    for (let w = 0; w < worlds.length && ok; w++) {
+      const roles = worlds[w];
+      const evilW = new Set((roles ?? []).map((r, i) => (EVIL_ROLES.has(r) ? `P${i + 1}` : '')).filter(Boolean));
+      for (let ci = 0; ci < cands.length; ci++) {
+        if (w === 0 && ci === 0) { wins[0] += base.winner === side ? 1 : 0; continue; }
+        resetGame();
+        ctx.mode = 'branch';
+        ctx.at = d.i;
+        ctx.atKey = d.key;
+        ctx.override = cands[ci];
+        ctx.prefix = w === 0 ? null : { actions, claims, fails, evil: evilW };
+        const res = await quietly(() => playTable(engine, seats, gameSeed, roles));
+        ctx.mode = 'off';
+        ctx.prefix = null;
+        inc('branchGames');
+        if (!ctx.branchHit || !ctx.branchKeyOk) { ok = false; inc('branchMismatch'); break; }
+        wins[ci] += res.winner === side ? 1 : 0;
+      }
     }
     if (!ok) continue;
+    const v = wins.map((x) => Math.round((x / worlds.length) * 1000) / 1000);
     inc(`branched.${d.kind}`);
     const best = Math.max(...v);
     const dec = v.some((x) => x !== best);
@@ -186,7 +268,7 @@ async function playGame(engine: SelfPlayEngine, knights: readonly Entrant[], g: 
     if (dec && pick !== 0) inc(`changed.${d.kind}`);
     const rec = featureRec(d, cands[pick], evil);
     if (!rec) { inc(`noFeature.${d.kind}`); continue; }
-    recs.push({ seat: d.obs.allPlayerIds.indexOf(me) + 1, role: roleOf(me), rec: { ...rec, sv: v, dec: dec ? 1 : 0, chg: dec && pick !== 0 ? 1 : 0, side } });
+    recs.push({ seat: d.obs.allPlayerIds.indexOf(me) + 1, role: roleOf(me), rec: { ...rec, sv: v, nw: worlds.length, dec: dec ? 1 : 0, chg: dec && pick !== 0 ? 1 : 0, side } });
   }
   return { seed: gameSeed, outcome: base.outcome, recs, stats, ms: Date.now() - started };
 }
@@ -221,7 +303,7 @@ async function main(): Promise<void> {
     }
   });
   const model = (process.env.KNIGHT_MODEL ?? '').trim().toLowerCase() === 'v5' ? 'v5' : 'v4';
-  const summary = { prior: model, seed: SEED, games: GAMES, branchesPerGame: BRANCHES, players: SIZE, knights: knights.length, outcomes, stats, cpuSeconds: Math.round(ms / 1000) };
+  const summary = { prior: model, seed: SEED, games: GAMES, branchesPerGame: BRANCHES, worlds: WORLDS, kinds: [...KINDS], players: SIZE, knights: knights.length, outcomes, stats, cpuSeconds: Math.round(ms / 1000) };
   fs.mkdirSync(path.dirname(path.resolve(OUT)), { recursive: true });
   fs.writeFileSync(OUT, JSON.stringify({ players: [{ id: '__search__', games: GAMES, strong: false, knight: false }], jobs, records, cutoff: null, search: summary }));
   console.log(JSON.stringify(summary, null, 1));

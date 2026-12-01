@@ -32,7 +32,7 @@ log = v4.log
 
 # ── 資料：真人 ＋ 搜尋合在一起（搜尋的 jobs 在後面、p = 假玩家） ─────────────────
 
-def merge(human, searches, use_search):
+def merge(human, searches, use_search, kinds='TVL'):
     players = list(human['players'])
     jobs = list(human['jobs'])
     records = list(human['records'])
@@ -46,7 +46,7 @@ def merge(human, searches, use_search):
             base = len(jobs)
             keep = {}
             for r in s['records']:
-                if r['t'] != 'M' and r.get('dec') == 1:
+                if r['t'] != 'M' and r['t'] in kinds and r.get('dec') == 1:
                     keep.setdefault(r['j'], []).append(r)
             for j, recs in keep.items():
                 job = dict(s['jobs'][j]); job['p'] = sp; job['time'] = 0; job['search'] = 1
@@ -220,6 +220,8 @@ def main():
     ap.add_argument('--search-share', type=float, default=0.25)
     ap.add_argument('--threads', type=int, default=2)
     ap.add_argument('--label', default='')
+    ap.add_argument('--search-kinds', default='team,vote,lake', help='用哪幾種搜尋目標（第 2 代起 team,lake：投票照真人）')
+    ap.add_argument('--shares', default='', help='time 模式：試好幾個 --search-share（逗號分隔），各寫一份 v5_time_s<share>.json')
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     human = json.load(open(a.inp))
@@ -231,17 +233,23 @@ def main():
             json.dump(model, fh, separators=(',', ':'))
         log(f'wrote {name}')
 
+    kinds = ''.join({'team': 'T', 'vote': 'V', 'lake': 'L'}[k.strip()] for k in a.search_kinds.split(',') if k.strip())
+    shares = [float(x) for x in a.shares.split(',') if x.strip()] if (a.mode == 'time' and a.shares) else [a.search_share]
     variants = [('ref', False), ('v5', True)] if a.mode == 'time' else [('v5', True)]
     for tag, use in variants:
-        ex, _, stats = merge(human, searches, use)
+        ex, _, stats = merge(human, searches, use, kinds)
         D = Data(ex)
         if a.mode == 'time':
             tv = (D.vtime == 0); tt = (D.ttime == 0); tl = (D.ltime == 0)
         else:
             tv = np.ones(len(D.vy), bool); tt = np.ones(len(D.T), bool); tl = np.ones(len(D.L), bool)
-        m = fit_pooled(D, tv, tt, tl, base, a, inner_folds(), tag)
-        m['rsi'].update({'label': a.label, 'mode': a.mode, 'variant': tag, 'search': stats if use else []})
-        write(f'{tag}_{a.mode}.json', m)
+        for share in (shares if use else [a.search_share]):
+            a.search_share = share
+            m = fit_pooled(D, tv, tt, tl, base, a, inner_folds(), tag)
+            m['rsi'].update({'label': a.label, 'mode': a.mode, 'variant': tag, 'searchKinds': a.search_kinds, 'searchShare': share,
+                             'search': stats if use else []})
+            name = f'{tag}_{a.mode}.json' if (not use or not a.shares or a.mode != 'time') else f'{tag}_{a.mode}_s{share:g}.json'
+            write(name, m)
         del D, ex
 
 
