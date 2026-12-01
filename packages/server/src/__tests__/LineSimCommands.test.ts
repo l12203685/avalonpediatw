@@ -16,6 +16,8 @@
  *     no answer (rate limited) never falls through to the legacy 「未知指令」 handler;
  *   - other groups stay silent unless allow-listed in SIM_LINE_GROUP_IDS (then 模擬 and /指令 only, own token);
  *   - SIM_COMMANDS_ENABLED off → plain chat; /意見 topic counting skips 模擬 commands;
+ *   - 每日思考題（站長 2026-12-01「不可能 因為有人開題你才會出題」）：/公布、/結束 的回覆後面接每日題（同一個 reply token，
+ *     最多 5 則）；沒有選項的 /模擬 開每日題；回覆沒送出去什麼都不動；
  *   - the bot never echoes what was typed (a name next to a role claim); nothing anyone typed reaches a log.
  * Real ChatMirror + LineReplyQueue + LineBotClient; mocked LINE SDK and Discord; invented bank.
  */
@@ -477,9 +479,10 @@ describe('daily question rides the reveal (站長 2026-12-01「不可能 因為�
     await deliver(h, groupText('/模擬 忠臣 4', 'p1', 'rp1'));
     expect(h.replies[0].messages[0].text.split('\n')[0]).toBe('【模擬瓦 W0000-4】你是 4家・忠臣');
     await deliver(h, groupText('/結束', 'p2', 'rp2'));
-    // /結束 也把每日題接上：先結束掉（不要），再試沒有選項的 /模擬（新的群組狀態：這次用新的引擎）
+    // /結束 也一樣：結束的回覆後面接每日題。
     expect(h.replies[1].messages[1]?.text).toMatch(/^🧠 每日思考題/u);
 
+    // 新的引擎（沒有開過題）：沒有選項的 /模擬 開的就是每日題。
     useQuiz();
     const h2 = setup();
     await deliver(h2, groupText('/模擬', 'p3', 'rp3'));

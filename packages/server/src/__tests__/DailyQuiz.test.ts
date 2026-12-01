@@ -369,8 +369,8 @@ describe('every reveal compares 百科 with two other AI騎士 (站長 2026-12-0
   it('chooseRevealKnights: all the same → none; one differs → it plus one more; two different → those two', () => {
     const b = pick([1, 3, 5]);
     expect(chooseRevealKnights(b, [pick([1, 3, 5], 'a'), pick([1, 3, 5], 'b')])).toEqual([]);
-    expect(chooseRevealKnights(b, [pick([1, 3, 5], 'a'), pick([1, 4, 5], 'b')]).map((k) => k.knight)).toEqual(['AI騎士_b' as string, 'AI騎士_a']);
-    expect(chooseRevealKnights(b, [pick([1, 4, 5], 'a'), pick([1, 4, 5], 'b'), pick([2, 4, 5], 'c')]).map((k) => k.knight)).toEqual(['AI騎士_a', 'AI騎士_c']);
+    expect(chooseRevealKnights(b, [pick([1, 3, 5], 'a'), pick([1, 4, 5], 'b')]).map((k) => k.knight)).toEqual(['b', 'a']);
+    expect(chooseRevealKnights(b, [pick([1, 4, 5], 'a'), pick([1, 4, 5], 'b'), pick([2, 4, 5], 'c')]).map((k) => k.knight)).toEqual(['a', 'c']);
   });
 
   it('a player-opened question: all knights agree → only 百科; the scan stops at the cap', async () => {
