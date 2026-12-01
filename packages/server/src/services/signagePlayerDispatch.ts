@@ -64,7 +64,11 @@ export const SEAT_FILLER_LIMITS: SeatFillerLimits = {
   sameRoomMs: 15 * 60 * 1000,
 };
 
-/** 一次派幾個百科AI（Edward 2026-11-04「一次補滿缺位」：「補滿」= 9，坐到 10 人為止）。 */
+/**
+ * 一次派幾個百科AI（Edward 2026-11-04「一次補滿缺位」：「補滿」= 9，坐到 10 人為止）。
+ * 站長 2026-12-02「不是 補滿的功能還是要維持 我是指主動加入局內 最多自動加一隻」：玩家叫的照舊 1–9；
+ * 「最多一隻」只管每晚主動加入（signage-player.yml 每晚規則，scripts/signagePlayer.ts --auto-join）。
+ */
 export const SEAT_FILLER_BOTS = { min: 1, max: 9, default: 1 } as const;
 
 /** GitHub request timeout: LINE answers after this call, and its webhook must return promptly. */

@@ -74,7 +74,7 @@ export async function fetchRefusals(opts: {
   fetch?: GetLike;
   timeoutMs?: number;
 }): Promise<{ ok: true; refusals: Map<string, number> } | { ok: false; status: number | null }> {
-  const fetchFn: GetLike = opts.fetch ?? ((url, init) => fetch(url, init));
+  const fetchFn: GetLike = opts.fetch ?? ((url, init): ReturnType<GetLike> => fetch(url, init));
   const base = (opts.apiBase || 'https://api.github.com').replace(/\/+$/, '');
   const url = `${base}/repos/${opts.repo}/actions/caches?key=${encodeURIComponent(REFUSAL_CACHE_PREFIX)}&per_page=100&sort=created_at&direction=desc`;
   try {
