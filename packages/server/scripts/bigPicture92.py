@@ -103,9 +103,49 @@ def analyze(games, cells):
                 if not red(v) or v in team or v == ld:
                     continue
                 add(f'c|R{r}|redOffVote|{"mate" if mate else "nomate"}', 1.0 if v in ap else 0.0)
-        for (r, h, t, cl) in g['lakes']:
-            if red(h):
-                add('c|lake|redHolderTargetsMate', 1.0 if red(t) else 0.0)
+        # (c) 紅方的湖當成一隊：湖的人就是下一個持湖者；後面還有沒有湖；下一湖做了什麼
+        lakes = g['lakes']
+        for li, (r, h, t, cl) in enumerate(lakes):
+            if not red(h):
+                continue
+            nxt = 'next' if r < 4 else 'last'
+            add(f'c|lake|{nxt}|redHolderTargetsMate', 1.0 if red(t) else 0.0)
+            if roles[h - 1] != 'oberon':
+                add(f'c|lake|{nxt}|redHolderTargetsMateSeen', 1.0 if (red(t) and roles[t - 1] != 'oberon') else 0.0)
+            if li + 1 < len(lakes) and lakes[li + 1][1] == t:
+                r2, h2, t2, cl2 = lakes[li + 1]
+                if red(t):
+                    add('c|lake|afterRedToRed|smearBlue', 1.0 if (not red(t2) and cl2 == 'x') else 0.0)
+                    add('c|lake|afterRedToRed|clearMate', 1.0 if (red(t2) and cl2 == 'o') else 0.0)
+                else:
+                    add('c|lake|afterRedToBlue|hitRed', 1.0 if red(t2) else 0.0)
+        # (c) 節奏：第 4 次提議，隊外紅方（不是奧伯倫、不是第 5 次的隊長）贊成率，照第 5 次的隊長是不是看得到的隊友
+        for p in props:
+            r, a, ld, team, appr, forced, went = p
+            if a != 4 or forced or appr is None or r > 3:
+                continue
+            fifth = (ld % 10) + 1
+            mate5 = red(fifth) and roles[fifth - 1] != 'oberon'
+            ap = set(appr)
+            for v in F.SEATS:
+                if not red(v) or roles[v - 1] == 'oberon' or v in team or v == fifth:
+                    continue
+                add(f'c|R{r}|att4|redOff|{"fifthMate" if mate5 else "fifthBlue"}|approve', 1.0 if v in ap else 0.0)
+        # (c) 帶風向：紅方隊長（不是奧伯倫）非強制的提議，隊上沒有其他紅（把藍方的搜尋帶到全藍的那一邊、讓藍方互相懷疑）
+        for p in props:
+            r, a, ld, team, appr, forced, went = p
+            if forced or r > 3 or not red(ld) or roles[ld - 1] == 'oberon':
+                continue
+            others = sum(1 for s in team if s != ld and red(s))
+            add(f'c|R{r}|redLead|noMate', 1.0 if others == 0 else 0.0)
+            add(f'c|R{r}|redLead|withSelf', 1.0 if ld in team else 0.0)
+        # (c) 留一個乾淨的隊友：第 3 局結束時沒坐過失敗任務的紅方人數
+        failed_seats = set()
+        for (r, team, f) in g['quests']:
+            if r <= 3 and f >= 1:
+                failed_seats |= set(team)
+        if len(g['quests']) >= 3:
+            add('c|cleanRedsAfterR3', sum(1 for s in F.SEATS if red(s) and s not in failed_seats) / 4.0)
     return {k: [n, s / n] for k, (n, s) in acc.items()}
 
 

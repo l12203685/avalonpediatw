@@ -8,9 +8,9 @@ import { HeuristicAgent } from './HeuristicAgent';
 import { buildScenario, observationOf, type ScenarioAsk, type ScenarioFixture } from './scenarios/scenarioSuite';
 import { buildReplayObservation, seatId } from './benchmark/replayObservation';
 import { bayesOptionsOf, bayesRedShare, bayesWorlds } from './belief/BayesBelief';
-import { infoTeam92, LEVEL_K_92, levelKDelta92, missionInfo92, tablePlanTeam92 } from './Round92';
+import { infoTeam92, LEVEL_K_92, levelKDelta92, missionInfo92, redLakePlan92, tablePlanTeam92 } from './Round92';
 
-const KEYS = ['infoValue92', 'infoCont92', 'infoScope92', 'branch92', 'branch92Rule', 'recursiveRead92', 'tablePlan92'] as const;
+const KEYS = ['infoValue92', 'infoCont92', 'infoScope92', 'branch92', 'branch92Rule', 'recursiveRead92', 'tablePlan92', 'redPlan92'] as const;
 
 // 6 刺客、7 莫甘娜、8 莫德雷德、9 奧伯倫、5 派西維爾、1 梅林；2、3、4、0 忠臣。
 const ROLES = '678951';
@@ -172,5 +172,18 @@ describe('tablePlan92', () => {
     const red = obsOf([...R2, '3456', '4567', '5678'], { kind: 'team', seat: '6' });
     const rp = { type: 'team_select' as const, teamIds: ['P6', 'P7', 'P8', 'P1'] };
     expect(tablePlanTeam92(T({ tablePlan92: 0.5 }), red, rp, ok)).toBe(rp);
+  });
+});
+
+describe('redPlan92 bit 1 (red lake: who holds the next lake)', () => {
+  it('off / blue / Oberon: never; on: a fixed hash decision, and a red who just got the lake from a teammate does not wash a teammate', () => {
+    const red = obsOf([...R2, '3456', '4567', '5678'], { kind: 'team', seat: '6' });
+    expect(redLakePlan92(DEFAULT_AGENT_TUNING, red)).toBe(false);
+    const on = T({ redPlan92: 1 });
+    expect(redLakePlan92(on, red)).toBe(redLakePlan92(on, red));
+    const blue = obsOf(R2, { kind: 'team', seat: '3' });
+    expect(redLakePlan92(on, blue)).toBe(false);
+    const fromMate = { ...red, lakeHistory: [{ round: 2, holderId: 'P7', targetId: 'P6', result: 'evil' as const }] };
+    expect(redLakePlan92(on, fromMate)).toBe(true);
   });
 });
