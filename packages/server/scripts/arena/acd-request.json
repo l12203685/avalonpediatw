@@ -1,9 +1,9 @@
 {
-  "note": "ACD 執行請求（只在 claude/acd-openings 分支觸發 .github/workflows/arena-acd.yml）。這一次：預設引擎（引擎自己派）完整 ACD 151,200 局，6 塊、同時 6 台，量真實牆鐘時間。",
-  "lines": "base",
+  "note": "ACD 執行請求（只在 claude/acd-openings 分支觸發 .github/workflows/arena-acd.yml）。這一次：11 條開局線，各打同樣的 25,200 種配置（ACD 的 1/6，位置 0..25,199，和完整 ACD 的對照逐配置成對）；12 塊、同時 6 台。",
+  "lines": "S-F-1,S-F-2,S-F-3,S-N-1,S-N-2,S-F-I,S-O-1,S-E-2,A-N-2,T-N-2,X-F-1",
   "from": 0,
-  "to": 151200,
-  "blocks": 6,
+  "to": 25200,
+  "blocks": 12,
   "max_parallel": 6,
   "seed": "acd-2026-12-01",
   "measure": 1
