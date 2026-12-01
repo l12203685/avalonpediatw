@@ -1,10 +1,10 @@
 {
-  "note": "ACD 執行請求（只在 claude/acd-openings 分支觸發 .github/workflows/arena-acd.yml）。這一次：Actions 試跑。",
-  "lines": "base,S-F-1",
+  "note": "ACD 執行請求（只在 claude/acd-openings 分支觸發 .github/workflows/arena-acd.yml）。這一次：預設引擎（引擎自己派）完整 ACD 151,200 局，6 塊、同時 6 台，量真實牆鐘時間。",
+  "lines": "base",
   "from": 0,
-  "to": 40,
-  "blocks": 2,
-  "max_parallel": 2,
-  "seed": "acd-smoke",
+  "to": 151200,
+  "blocks": 6,
+  "max_parallel": 6,
+  "seed": "acd-2026-12-01",
   "measure": 1
 }
