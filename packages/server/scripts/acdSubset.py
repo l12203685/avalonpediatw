@@ -446,8 +446,8 @@ def model_factors(S, with_pairs=True):
     return fac
 
 
-def fit_ridge(fac, rows, ys, lam):
-    """回傳每個目標的係數（串接所有因子）。"""
+def gram(fac, rows):
+    """類別因子的 X'X（稀疏：每一對因子一個 bincount）。"""
     offs = np.cumsum([0] + [m for _, m in fac])
     P = int(offs[-1])
     G = np.zeros((P, P))
@@ -459,13 +459,20 @@ def fit_ridge(fac, rows, ys, lam):
             G[offs[a]:offs[a + 1], offs[b]:offs[b + 1]] = blk
             if b != a:
                 G[offs[b]:offs[b + 1], offs[a]:offs[a + 1]] = blk.T
-    reg = np.full(P, lam)
+    return G
+
+
+def fit_ridge(fac, rows, ys, lam, G=None):
+    """嶺迴歸（截距不懲罰）；回傳每個目標的係數（串接所有因子）。"""
+    if G is None:
+        G = gram(fac, rows)
+    reg = np.full(G.shape[0], float(lam))
     reg[0] = 0.0
-    G += np.diag(reg)
+    A = G + np.diag(reg)
     coefs = []
     for y in ys:
         rhs = np.concatenate([np.bincount(c[rows], weights=y[rows], minlength=m) for c, m in fac])
-        coefs.append(np.linalg.solve(G, rhs))
+        coefs.append(np.linalg.solve(A, rhs))
     return coefs
 
 
@@ -483,6 +490,398 @@ def corr(a, b):
     if a.std() == 0 or b.std() == 0:
         return 0.0
     return float(np.corrcoef(a, b)[0, 1])
+
+
+# ── 代表性樣本組合 ─────────────────────────────────────────
+
+KS = [100, 300, 1000, 3000]
+LINE_ORDER = ['S-F-1', 'S-F-2', 'S-F-3', 'S-N-1', 'S-N-2', 'S-F-I', 'S-O-1', 'S-E-2', 'A-N-2', 'T-N-2', 'X-F-1', 'R-R-R']
+
+
+def sort_order(pR, pB, base_o, K, rng, by_outcome):
+    """排序：（可選）先按對照局結果分三群，群內按預測三紅分 ≈√K 段、段內按預測三藍活蛇形排列；加一點亂數打散平手。"""
+    n = len(pR)
+    jit = rng.random(n) * 1e-9
+    bins = max(1, int(round(math.sqrt(K))))
+    qR = np.argsort(np.argsort(pR + jit)) * bins // n
+    key_b = np.where(qR % 2 == 0, pB, -pB) + jit
+    grp = base_o if by_outcome else np.zeros(n, dtype=np.int64)
+    return np.lexsort((key_b, qR, grp))
+
+
+def systematic(order, K, u):
+    n = len(order)
+    idx = np.floor((u + np.arange(K)) * n / K).astype(np.int64)
+    return order[np.minimum(idx, n - 1)]
+
+
+def rake(cells_list, targets_list, iters=50):
+    """類別邊際的反覆比例調整：cells_list[j] = 每個樣本的類別代碼，targets_list[j] = 該類別的母體比例。權重和 = 1。"""
+    n = len(cells_list[0])
+    w = np.full(n, 1.0 / n)
+    for _ in range(iters):
+        for cells, tgt in zip(cells_list, targets_list):
+            cur = np.bincount(cells, weights=w, minlength=len(tgt))
+            fac = np.where(cur > 0, tgt / np.where(cur > 0, cur, 1), 1.0)
+            w = w * fac[cells]
+        w = w / w.sum()
+    return w
+
+
+def spearman(a, b):
+    ra = np.argsort(np.argsort(a)).astype(float)
+    rb = np.argsort(np.argsort(b)).astype(float)
+    return corr(ra, rb)
+
+
+def estimate(sel, w, ys):
+    return np.array([[float((w * (y[sel] == j)).sum()) for j in range(3)] for y in ys])
+
+
+DESIGNS = ['srs', 'srs-c', 'sys-f', 'sys-fc', 'sys-fo']
+
+
+def draw(design, K, pR, pB, base_o, shares, rng):
+    """一次抽樣：回傳（樣本索引, 權重）。"""
+    n = len(pR)
+    if design.startswith('srs'):
+        sel = rng.choice(n, size=K, replace=False)
+    else:
+        order = sort_order(pR, pB, base_o, K, rng, by_outcome=(design == 'sys-fo'))
+        sel = systematic(order, K, rng.random())
+    if design in ('srs-c', 'sys-fc', 'sys-fo'):
+        w = rake([base_o[sel]], [shares])
+    else:
+        w = np.full(K, 1.0 / K)
+    return sel, w
+
+
+def design_eval(design, K, pR, pB, base_o, ys, rng, draws, rank=False):
+    """一種抽法、一個 K：draws 次抽樣。誤差 = 估計 − 這個池子的完整值（每條線、每種結局）。
+    成對差 = Σw(這條線 − 對照) − 完整的差（對照也在樣本上重打時用；對照的完整 ACD 已知時，差的誤差就是這條線本身的誤差）。"""
+    L = len(ys)
+    truth = np.array([[float((y == j).mean()) for j in range(3)] for y in ys])
+    shares = np.array([float((base_o == j).mean()) for j in range(3)])
+    tdiff = truth - shares[None, :]
+    errs = np.zeros((draws, L, 3))
+    derrs = np.zeros((draws, L))
+    rho_b, rho_r, xworst, basebest = [], [], 0, 0
+    for d in range(draws):
+        sel, w = draw(design, K, pR, pB, base_o, shares, rng)
+        est = estimate(sel, w, ys)
+        eb = np.array([float((w * (base_o[sel] == j)).sum()) for j in range(3)])
+        errs[d] = est - truth
+        derrs[d] = (est[:, 2] - eb[2]) - tdiff[:, 2]
+        if rank:
+            bd = est[:, 2] - shares[2]
+            rho_b.append(spearman(bd, tdiff[:, 2]))
+            rho_r.append(spearman(est[:, 0], truth[:, 0]))
+            xworst += int(np.argmax(est[:, 0]) == np.argmax(truth[:, 0]))
+            basebest += int((bd < 0).all())
+    rmse = np.sqrt((errs ** 2).mean(axis=0))
+    out = {'design': design, 'K': K, 'draws': draws, 'rmse': rmse.mean(axis=0).tolist(),
+           'diffRmse': float(np.sqrt((derrs ** 2).mean()))}
+    if rank:
+        out.update({'spearmanBlueDiff': float(np.mean(rho_b)), 'spearmanThreeRed': float(np.mean(rho_r)),
+                    'worstThreeRedFound': xworst / draws, 'baseBeatsAll': basebest / draws})
+    return out
+
+
+def select_subset(K, pR, pB, base_o, target_shares):
+    """正式的樣本組合（確定的：固定亂數、起點 0.5）：按特徵模型的預測蛇形排序、系統抽樣（= 很細的分層），
+    再把權重校準到完整 ACD 對照（base）的三紅／三藍死／三藍活比例（同一個 seed 的對照結果當輔助變數）。"""
+    rng = np.random.default_rng([SEED, K])
+    order = sort_order(pR, pB, base_o, K, rng, by_outcome=False)
+    sel = systematic(order, K, 0.5)
+    w = rake([base_o[sel]], [target_shares])
+    o = np.argsort(sel)
+    return sel[o], w[o]
+
+
+def study(args):
+    rng = np.random.default_rng(SEED)
+    seed, lines = load_outcomes(args.outcomes)
+    if 'base' not in lines or lines['base'][0] != 0 or len(lines['base'][1]) != N:
+        raise SystemExit('結果檔裡要有完整的對照（base，151,200 局）')
+    b = lines['base'][1]
+    pos = np.arange(N)
+    cfg = config_at(pos)
+    S = decode_configs(cfg)
+    res = {'schema': 1, 'seed': seed, 'humans': {}, 'bots': {}, 'model': {}, 'subset': {}}
+
+    # 1. 真人局
+    HS, HY, HST = load_humans(args.games)
+    res['humans']['games'] = int(len(HY))
+    res['humans']['strongGames'] = int(HST.sum())
+    res['humans']['split'] = [float((HY == j).mean()) for j in range(3)]
+    res['humans']['strongSplit'] = [float((HY[HST] == j).mean()) for j in range(3)]
+    res['humans']['all'] = feature_study(HS, HY, args.perms, rng)
+    res['humans']['strong'] = feature_study(HS[HST], HY[HST], args.perms, rng)
+    print(f'真人局 {len(HY)}（兩邊都強 {HST.sum()}）', file=sys.stderr)
+
+    # 2. 機器人 ACD（完整對照）
+    res['bots']['games'] = N
+    res['bots']['split'] = [float((b == j).mean()) for j in range(3)]
+    res['bots']['base'] = feature_study(S, b, 0, rng, exact=True)
+    # 同一個配置、不同開局線之間的相關（= 配置本身決定結果的程度的上限）
+    pool_ids = [k for k in LINE_ORDER if k in lines and lines[k][0] == 0]
+    P = min(len(lines[k][1]) for k in pool_ids)
+    line_y = [lines[k][1][:P] for k in pool_ids]
+    base_pool = b[:P]
+    cross = {}
+    for name, f in (('threeRed', lambda y: y == 0), ('merlinKilled', lambda y: y == 1), ('threeBlue', lambda y: y == 2), ('redWin', lambda y: y != 2)):
+        M = np.array([f(y) for y in line_y], dtype=float)
+        C = np.corrcoef(M)
+        Lc = len(M)
+        cross[name] = {'linesMean': float((C.sum() - Lc) / (Lc * (Lc - 1))), 'withBase': float(np.mean([corr(f(base_pool), m) for m in M]))}
+    res['bots']['sameConfigCorr'] = cross
+    # 人機方向：每個特徵各水準「紅勝 − 全體」的加權相關
+    for key in ('all', 'strong'):
+        hrows = res['humans'][key]
+        hsplit = res['humans']['split' if key == 'all' else 'strongSplit']
+        for hr, br in zip(hrows, res['bots']['base']):
+            hx, bx, wts = [], [], []
+            for hl, bl in zip(hr['levels'], br['levels']):
+                if hl.get('n', 0) > 0 and bl.get('n', 0) > 0:
+                    hx.append(hl['redWin'] - (1 - hsplit[2]))
+                    bx.append(bl['redWin'] - (1 - res['bots']['split'][2]))
+                    wts.append(hl['n'])
+            hx, bx, wts = np.array(hx), np.array(bx), np.array(wts, dtype=float)
+            if len(hx) > 2:
+                mh = (wts * hx).sum() / wts.sum()
+                mb = (wts * bx).sum() / wts.sum()
+                cov = (wts * (hx - mh) * (bx - mb)).sum()
+                den = math.sqrt((wts * (hx - mh) ** 2).sum() * (wts * (bx - mb) ** 2).sum())
+                hr['botCorr'] = float(cov / den) if den > 0 else 0.0
+            else:
+                hr['botCorr'] = None
+
+    # 3. 特徵模型：只用對照局位置 P..151,199 訓練（12 條開局線與對照的位置 0..P−1 都沒用到）
+    fac = model_factors(S, with_pairs=True)
+    tr = np.arange(P, N)
+    G = gram(fac, tr)
+    targets = [(b == 0).astype(float), (b == 2).astype(float)]
+    best = None
+    lam_rows = []
+    for lam in (10, 30, 100, 300, 1000):
+        co = fit_ridge(fac, tr, targets, lam, G)
+        pr = [predict(fac, c) for c in co]
+        score = (corr(pr[0][:P], targets[0][:P]) + corr(pr[1][:P], targets[1][:P])) / 2
+        lam_rows.append({'lambda': lam, 'heldoutBaseCorr': score})
+        if best is None or score > best[0]:
+            best = (score, lam, pr)
+    _, lam, (pR_all, pB_all) = best
+    res['model'] = {'lambda': lam, 'grid': lam_rows, 'factors': len(fac), 'columns': int(G.shape[0]),
+                    'trainPositions': [P, N],
+                    'corrLines': {'threeRed': float(np.mean([corr(pR_all[:P], y == 0) for y in line_y])),
+                                  'threeBlue': float(np.mean([corr(pB_all[:P], y == 2) for y in line_y]))},
+                    'corrBasePool': {'threeRed': corr(pR_all[:P], base_pool == 0), 'threeBlue': corr(pB_all[:P], base_pool == 2)},
+                    'sdPred': {'threeRed': float(pR_all.std()), 'threeBlue': float(pB_all.std())}}
+    ctl = load_controls(args.state)
+    if ctl is not None:
+        pc = np.argsort(cfg)  # 配置 → 位置
+        cpos = pc[ctl['configs']]
+        yc = ctl['y']
+        res['model']['controls'] = {
+            'engineHash': ctl['engineHash'], 'games': int(len(yc)),
+            'split': [float((yc == j).mean()) for j in range(3)],
+            'corrModel': {'threeRed': corr(pR_all[cpos], yc == 0), 'threeBlue': corr(pB_all[cpos], yc == 2)},
+            'corrBaseSameConfig': {'threeRed': corr(b[cpos] == 0, yc == 0), 'threeBlue': corr(b[cpos] == 2, yc == 2)},
+        }
+    print(f'特徵模型 λ={lam}：和開局線的相關 三紅 {res["model"]["corrLines"]["threeRed"]:.3f}、三藍活 {res["model"]["corrLines"]["threeBlue"]:.3f}', file=sys.stderr)
+
+    # 4. 驗證：在 12 條開局線（沒用來挑樣本）上比較抽法
+    pR, pB = pR_all[:P], pB_all[:P]
+    base_shares_pool = np.array([float((base_pool == j).mean()) for j in range(3)])
+    evals = []
+    for K in KS:
+        for design in DESIGNS:
+            r = design_eval(design, K, pR, pB, base_pool, line_y, np.random.default_rng([SEED, K, DESIGNS.index(design)]), args.draws, rank=True)
+            evals.append(r)
+            print(f'K={K} {design}: RMSE 三紅 {r["rmse"][0] * 100:.2f} 三藍死 {r["rmse"][1] * 100:.2f} 三藍活 {r["rmse"][2] * 100:.2f}；'
+                  f'成對差 {r["diffRmse"] * 100:.2f}；外灑 {r["worstThreeRedFound"]:.2f} 對照贏 {r["baseBeatsAll"]:.2f}', file=sys.stderr)
+    # 第二組驗證：另一個 seed、現在的引擎（arena/state.json 的全百科對照），池子 = 那些配置
+    if ctl is not None:
+        cev = []
+        cpR, cpB, cb = pR_all[cpos], pB_all[cpos], b[cpos]
+        for K in (100, 300):
+            for design in DESIGNS:
+                r = design_eval(design, K, cpR, cpB, cb, [yc], np.random.default_rng([SEED, 7, K, DESIGNS.index(design)]), args.draws * 5)
+                cev.append(r)
+                print(f'對照池 K={K} {design}: RMSE {r["rmse"][0] * 100:.2f}／{r["rmse"][1] * 100:.2f}／{r["rmse"][2] * 100:.2f}；成對差 {r["diffRmse"] * 100:.2f}', file=sys.stderr)
+        res['subset']['controlEvals'] = cev
+    res['subset']['evals'] = evals
+    res['subset']['pool'] = P
+    res['subset']['lines'] = pool_ids
+    # 排名的上限：池子本身（25,200）分兩半的排名一致程度
+    half = [np.arange(0, P // 2), np.arange(P // 2, P)]  # 位置是雜湊排列：前後兩半都是均勻抽樣（奇偶位置不行：奇偶 = 梅林座位的奇偶）
+    hb = []
+    hr3 = []
+    for h in half:
+        est = np.array([[float((y[h] == j).mean()) for j in range(3)] for y in line_y])
+        eb = np.array([float((base_pool[h] == j).mean()) for j in range(3)])
+        hb.append(est[:, 2] - eb[2])
+        hr3.append(est[:, 0])
+    res['subset']['poolHalfSpearman'] = {'blueDiff': spearman(hb[0], hb[1]), 'threeRed': spearman(hr3[0], hr3[1])}
+    truth = {k: [float((y == j).mean()) for j in range(3)] for k, y in zip(pool_ids, line_y)}
+    res['subset']['truth'] = truth
+    res['subset']['basePool'] = base_shares_pool.tolist()
+
+    # 5. 正式的樣本組合（每個 K 一組；權重校準到完整 ACD 的對照結果比例）
+    full_shares = np.array(res['bots']['split'])
+    subsets = {}
+    actual = []
+    for K in KS:
+        sel, w = select_subset(K, pR, pB, base_pool, full_shares)
+        subsets[K] = (sel, w)
+        est = estimate(sel, w, line_y)
+        eb = np.array([float((w * (base_pool[sel] == j)).sum()) for j in range(3)])
+        tr_ = np.array([truth[k] for k in pool_ids])
+        bd = est[:, 2] - eb[2]
+        tbd = tr_[:, 2] - base_shares_pool[2]
+        actual.append({'K': K, 'baseEst': eb.tolist(), 'maxAbsErr': float(np.abs(est - tr_).max()), 'rmse': np.sqrt(((est - tr_) ** 2).mean(axis=0)).tolist(),
+                       'lineEst': {k: est[i].tolist() for i, k in enumerate(pool_ids)},
+                       'spearmanBlueDiff': spearman(bd, tbd), 'spearmanThreeRed': spearman(est[:, 0], tr_[:, 0]),
+                       'weightRange': [float(w.min() * K), float(w.max() * K)]})
+    res['subset']['actual'] = actual
+
+    out = {'schema': 1, 'format': 'acd-subset', 'seed': seed,
+           'about': 'ACD 代表性樣本組合（docs/ai/acd_subset.md）：每組 = 位置（acdStats.ts configAt：配置 = 位置 × 7919 mod 151200）、配置編號、權重（和 = 1）。'
+                    '用同一個 seed 打這些配置，加權平均 ≈ 完整 151,200 局的結果；權重已校準到完整 ACD 對照（base）的三紅／三藍死／三藍活比例。'
+                    '對照引擎改了以後權重仍可用（樣本是按配置特徵挑的），只是對照結果那一層的校準要用新的對照重算。',
+           'fullBaseSplit': full_shares.tolist(), 'subsets': {}}
+    for K, (sel, w) in subsets.items():
+        out['subsets'][str(K)] = {'positions': sel.tolist(), 'configs': cfg[sel].tolist(), 'weights': [round(float(x), 9) for x in w]}
+    with open(args.subset, 'w') as fh:
+        json.dump(out, fh, ensure_ascii=False, separators=(',', ':'))
+        fh.write('\n')
+    with open(args.json, 'w') as fh:
+        json.dump(res, fh, ensure_ascii=False, indent=1)
+        fh.write('\n')
+    md = tables_md(res)
+    with open(args.md, 'w') as fh:
+        fh.write(md)
+    print(md)
+
+
+# ── 表格 ─────────────────────────────────────────────────
+
+def pc(x, d=1):
+    return f'{x * 100:.{d}f}'
+
+
+def pval(p):
+    if p < 0.001:
+        return '<0.001'
+    return f'{p:.3f}'
+
+
+DESIGN_ZH = {'srs': '隨機抽樣', 'srs-c': '隨機＋對照校準', 'sys-f': '特徵排序', 'sys-fc': '特徵排序＋對照校準', 'sys-fo': '對照分群＋特徵排序＋校準'}
+
+
+def tables_md(res):
+    H = res['humans']
+    B = res['bots']
+    out = []
+    out.append(f'<!-- 由 packages/server/scripts/acdSubset.py study 產生；不要手改 -->')
+    out.append('')
+    out.append(f'### A. 整體（三紅／三藍死／三藍活）')
+    out.append('')
+    out.append('| 資料 | 局數 | 三紅 | 三藍死 | 三藍活 | 紅勝（三紅＋刺中） |')
+    out.append('|---|---|---|---|---|---|')
+    for name, n, sp in (('真人（線瓦／面瓦）', H['games'], H['split']), ('真人兩邊都強', H['strongGames'], H['strongSplit']),
+                        ('機器人 ACD 對照', B['games'], B['split'])):
+        out.append(f'| {name} | {n} | {pc(sp[0])}% | {pc(sp[1])}% | {pc(sp[2])}% | {pc(sp[0] + sp[1])}% |')
+    out.append('')
+    out.append('### B. 哪些配置特徵和結果有關（每個特徵一個檢定）')
+    out.append('')
+    out.append('p = 排列檢定（真人；4,000 次）或卡方（機器人）；q = Benjamini–Hochberg 校正（17 個特徵一起）；Holm = 更嚴的校正。'
+               '機器人 η² = 這個特徵解釋了「紅勝」多少比例的變異（一局一個配置）。人機相關 = 各水準紅勝偏離整體的方向，真人（全部）和機器人的加權相關。')
+    out.append('')
+    out.append('| 特徵 | 真人全部 p／q／Holm | 兩邊都強 p／q | 機器人 p | 機器人 η²（紅勝） | 人機相關 |')
+    out.append('|---|---|---|---|---|---|')
+    for ha, hs, bb in zip(H['all'], H['strong'], B['base']):
+        mark = ' **✓**' if ha['q'] < 0.10 else ''
+        mark2 = ' **✓**' if hs['q'] < 0.10 else ''
+        bc = '—' if ha.get('botCorr') is None else f'{ha["botCorr"]:+.2f}'
+        out.append(f'| {ha["desc"]} | {pval(ha["p"])}／{pval(ha["q"])}／{pval(ha["holm"])}{mark} | {pval(hs["p"])}／{pval(hs["q"])}{mark2} | '
+                   f'{pval(bb["p"])} | {bb["eta2Red"] * 100:.2f}% | {bc} |')
+    out.append('')
+    out.append('### C. 各水準：紅勝（三紅＋刺中）%')
+    out.append('')
+    out.append('格子 = 局數：紅勝% [95% 區間]；▲ = 對紅有利、▼ = 對藍有利（和其他水準比，同一特徵內 Bonferroni 校正，而且整個特徵要先過 q < 0.10）。機器人每格約 1.5 萬局，±0.8 個百分點。')
+    for ha, hs, bb in zip(H['all'], H['strong'], B['base']):
+        out.append('')
+        out.append(f'**{ha["desc"]}**')
+        out.append('')
+        out.append('| 水準 | 真人全部 | 兩邊都強 | 機器人 ACD | 機器人 三紅／三藍死／三藍活 |')
+        out.append('|---|---|---|---|---|')
+        for la, ls, lb in zip(ha['levels'], hs['levels'], bb['levels']):
+            def cell(lv):
+                if not lv.get('n'):
+                    return '—'
+                arrow = ' ▲' if lv['sig'] > 0 else (' ▼' if lv['sig'] < 0 else '')
+                return f'{lv["n"]}：{pc(lv["redWin"], 0)}% [{pc(lv["redLo"], 0)}, {pc(lv["redHi"], 0)}]{arrow}'
+            barrow = ' ▲' if lb.get('sig', 0) > 0 else (' ▼' if lb.get('sig', 0) < 0 else '')
+            bcell = f'{pc(lb["redWin"])}%{barrow}' if lb.get('n') else '—'
+            bsplit = f'{pc(lb["R"])}／{pc(lb["K"])}／{pc(lb["B"])}' if lb.get('n') else '—'
+            out.append(f'| {la["level"]} | {cell(la)} | {cell(ls)} | {bcell} | {bsplit} |')
+    M = res['model']
+    out.append('')
+    out.append('### D. 配置本身決定多少結果（機器人）')
+    out.append('')
+    cc = B['sameConfigCorr']
+    out.append(f'同一個配置、同一個 seed、不同開局線（12 條，位置 0..{res["subset"]["pool"] - 1}）兩局結果的相關：'
+               f'三紅 {cc["threeRed"]["linesMean"]:.3f}、三藍死 {cc["merlinKilled"]["linesMean"]:.3f}、三藍活 {cc["threeBlue"]["linesMean"]:.3f}、紅勝 {cc["redWin"]["linesMean"]:.3f}'
+               f'（和對照比：{cc["threeRed"]["withBase"]:.3f}／{cc["merlinKilled"]["withBase"]:.3f}／{cc["threeBlue"]["withBase"]:.3f}／{cc["redWin"]["withBase"]:.3f}）。')
+    out.append(f'特徵模型（{M["factors"]} 組類別、{M["columns"]} 欄，嶺迴歸 λ = {M["lambda"]}，只用對照的位置 {M["trainPositions"][0]}..{M["trainPositions"][1] - 1} 訓練）'
+               f'和 12 條開局線的相關：三紅 {M["corrLines"]["threeRed"]:.3f}、三藍活 {M["corrLines"]["threeBlue"]:.3f}。')
+    if 'controls' in M:
+        c = M['controls']
+        out.append(f'另一個 seed、較新的引擎（arena/state.json 的全百科對照 {c["games"]} 局，引擎 {c["engineHash"]}）：特徵模型的相關 三紅 {c["corrModel"]["threeRed"]:.3f}、'
+                   f'三藍活 {c["corrModel"]["threeBlue"]:.3f}；同一配置的 ACD 對照局結果的相關 三紅 {c["corrBaseSameConfig"]["threeRed"]:.3f}、三藍活 {c["corrBaseSameConfig"]["threeBlue"]:.3f}。')
+    out.append('')
+    ev = res['subset']['evals']
+    out.append(f'### E. 樣本組合的誤差：12 條開局線（沒用來挑樣本；每格重抽 {ev[0]["draws"]} 次）')
+    out.append('')
+    out.append('RMSE = 估計值和「這條線完整 25,200 局」的差（百分點，12 條線平均）；倍數 = 隨機抽樣的變異 ÷ 這種抽法的變異（= 同樣的誤差少跑幾倍的局）；'
+               '成對差 = 對照也在樣本上重打時，「三藍活差 vs 對照」的 RMSE；外灑認出 = 三紅最高的線（X-F-1）排第一的比例；對照贏全部 = 12 條線的三藍活都估得比對照低的比例（完整結果：是）。')
+    out.append('')
+    out.append('| K | 抽法 | RMSE 三紅／三藍死／三藍活 | 倍數 三紅／三藍死／三藍活 | 成對差 RMSE | 外灑認出 | 對照贏全部 |')
+    out.append('|---|---|---|---|---|---|---|')
+
+    def vrf_row(r, rows):
+        srs = next(x for x in rows if x['K'] == r['K'] and x['design'] == 'srs')
+        return [(srs['rmse'][j] / r['rmse'][j]) ** 2 for j in range(3)]
+    for r in ev:
+        v = vrf_row(r, ev)
+        out.append(f'| {r["K"]} | {DESIGN_ZH[r["design"]]} | {pc(r["rmse"][0], 2)}／{pc(r["rmse"][1], 2)}／{pc(r["rmse"][2], 2)} | '
+                   f'{v[0]:.2f}／{v[1]:.2f}／{v[2]:.2f} | {pc(r["diffRmse"], 2)} | {pc(r["worstThreeRedFound"], 0)}% | {pc(r["baseBeatsAll"], 0)}% |')
+    cev = res['subset'].get('controlEvals')
+    if cev:
+        c = res['model']['controls']
+        out.append('')
+        out.append(f'**另一個 seed、現在的引擎**（arena/state.json 的全百科對照 {c["games"]} 局；池子 = 這 {c["games"]} 個配置；只有一條「線」，所以重抽次數 × 5）：')
+        out.append('')
+        out.append('| K | 抽法 | RMSE 三紅／三藍死／三藍活 | 倍數 三紅／三藍死／三藍活 | 成對差 RMSE |')
+        out.append('|---|---|---|---|---|')
+        for r in cev:
+            v = vrf_row(r, cev)
+            out.append(f'| {r["K"]} | {DESIGN_ZH[r["design"]]} | {pc(r["rmse"][0], 2)}／{pc(r["rmse"][1], 2)}／{pc(r["rmse"][2], 2)} | '
+                       f'{v[0]:.2f}／{v[1]:.2f}／{v[2]:.2f} | {pc(r["diffRmse"], 2)} |')
+    hs = res['subset']['poolHalfSpearman']
+    out.append('')
+    out.append(f'上限：完整的 25,200 局分兩半（各 12,600 局），兩半的排名相關 三藍活差 {hs["blueDiff"]:.2f}、三紅 {hs["threeRed"]:.2f}。')
+    out.append('')
+    out.append('### F. 正式樣本組合（scripts/arena/acd-subset.json）在 12 條線上的實際誤差')
+    out.append('')
+    out.append('| K | 對照估計 三紅／三藍死／三藍活 | 12 條線 RMSE 三紅／三藍死／三藍活 | 最大誤差 | 排名 三藍活差／三紅 | 權重範圍（× 1/K） |')
+    out.append('|---|---|---|---|---|---|')
+    for a in res['subset']['actual']:
+        out.append(f'| {a["K"]} | {pc(a["baseEst"][0])}／{pc(a["baseEst"][1])}／{pc(a["baseEst"][2])} | {pc(a["rmse"][0], 2)}／{pc(a["rmse"][1], 2)}／{pc(a["rmse"][2], 2)} | '
+                   f'{pc(a["maxAbsErr"], 2)} | {a["spearmanBlueDiff"]:.2f}／{a["spearmanThreeRed"]:.2f} | {a["weightRange"][0]:.2f}–{a["weightRange"][1]:.2f} |')
+    out.append('')
+    return '\n'.join(out)
 
 
 # ── 主程式 ───────────────────────────────────────────────
