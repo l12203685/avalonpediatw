@@ -566,6 +566,7 @@ def main():
     ap.add_argument('--json')
     ap.add_argument('--levels', type=int, default=3)
     ap.add_argument('--part', default='levels')
+    ap.add_argument('--bot-only', action='store_true')
     a = ap.parse_args()
     H = [json.loads(l) for l in open(a.human)]
     H = [g for g in H if g['out']]
@@ -583,7 +584,7 @@ def main():
         print(json.dumps(out))
         return
     if a.part == 'describe':
-        for sp, (fit, test) in splits.items():
+        for sp, (fit, test) in ({} if a.bot_only else splits).items():
             cells = Cells(fit)
             Ps = fit_levels(fit, cells, a.levels)
             result[f'human|{sp}'] = describe(test, cells, Ps, 'human')
