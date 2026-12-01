@@ -171,7 +171,8 @@ def fit_team(D, tr, W, folds, threads):
         rows.append(r_); ys.append((o == D.ty[i]).astype(int)); gs.append(len(o)); gw.append(W[i])
     p = dict(objective='lambdarank', learning_rate=0.05, num_leaves=31, min_data_in_leaf=50, feature_fraction=0.8, bagging_fraction=0.8,
              bagging_freq=1, verbose=-1, num_threads=threads, deterministic=True, force_row_wise=True, seed=1, eval_at=[1], lambdarank_truncation_level=10)
-    rb = lgb.train(p, lgb.Dataset(np.vstack(rows).astype(np.float32), np.concatenate(ys), group=gs, weight=np.asarray(gw, dtype=np.float64)),
+    # LightGBM 要每一列一個權重（同一組的列一樣）。
+    rb = lgb.train(p, lgb.Dataset(np.vstack(rows).astype(np.float32), np.concatenate(ys), group=gs, weight=np.repeat(np.asarray(gw, dtype=np.float64), gs)),
                    num_boost_round=v4.RERANK_ROUNDS)
     log('team: rerank trees done')
     return dict(trees=trees, stage2={k: [round(float(x), 5) for x in v] for k, v in pooled.items()}, rerank={'trees': v4.export_trees(rb), 'k': v4.RERANK_K})
