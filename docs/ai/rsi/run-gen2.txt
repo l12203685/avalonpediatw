@@ -1,6 +1,0 @@
-第 2 代（2026-12-01）：在開發分支上觸發 knight-rsi workflow 用的檔案；合併前刪掉。
-search_run=46607807321
-shares=0.25
-kinds=team
-label=20261201-g2team
-retrigger=1

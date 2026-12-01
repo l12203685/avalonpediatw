@@ -17,10 +17,6 @@ name: AI knights self-improvement (expert iteration)
 # 下一代的先驗：prior=auto → repo 裡的 knightModel5.json 是哪一代（rsi.label），archive 裡那一代過了門檻（passed／adopted）就用 v5，否則 v4。
 
 on:
-  # 暫時：第 2 代在開發分支上跑（workflow_dispatch 要先在 main 上才叫得動）。合併前拿掉。
-  push:
-    branches: [claude/knight-rsi-g2]
-    paths: [docs/ai/rsi/run-gen2.txt]
   workflow_dispatch:
     inputs:
       prior:
@@ -41,8 +37,8 @@ on:
         description: '這一代的名字（空白 = 日期）'
         default: ''
       kinds:
-        description: '搜尋哪幾種決定（第 2 代起 team,lake：投票照真人）'
-        default: 'team,lake'
+        description: '搜尋並重擬哪幾種決定（第 2 代過門檻的是 team：投票、湖中照先驗）'
+        default: 'team'
       worlds:
         description: '每個決定看幾個世界（真實的 ＋ 對得上那位玩家資訊的其他身分）'
         default: '4'
@@ -94,13 +90,6 @@ jobs:
           IN_WORLDS: ${{ inputs.worlds }}
           IN_SHARES: ${{ inputs.shares }}
         run: |
-          # 暫時（開發分支上的 push 觸發）：從 run-gen2.txt 讀 KEY=VALUE 當輸入。合併前拿掉。
-          if [ -f docs/ai/rsi/run-gen2.txt ] && [ -z "${IN_PRIOR}" ]; then
-            IN_SEARCH_RUN="$(sed -n 's/^search_run=\([0-9]*\)$/\1/p' docs/ai/rsi/run-gen2.txt)"
-            IN_SHARES="$(sed -n 's/^shares=\([0-9.,]*\)$/\1/p' docs/ai/rsi/run-gen2.txt)"
-            IN_LABEL="$(sed -n 's/^label=\([A-Za-z0-9._-]*\)$/\1/p' docs/ai/rsi/run-gen2.txt)"
-            IN_KINDS="$(sed -n 's/^kinds=\([a-z,]*\)$/\1/p' docs/ai/rsi/run-gen2.txt)"
-          fi
           prior="${IN_PRIOR:-auto}"
           if [ "${prior}" = "auto" ]; then
             prior="$(python3 -c '
@@ -114,7 +103,7 @@ jobs:
           label="${IN_LABEL:-$(TZ=Asia/Taipei date +%Y%m%d-%H%M)}"
           label="$(echo "${label}" | tr -cd 'A-Za-z0-9._-')"
           shards="${IN_SHARDS:-12}"; games="${IN_GAMES:-100}"; branches="${IN_BRANCHES:-6}"; worlds="${IN_WORLDS:-4}"
-          kinds="${IN_KINDS:-team,lake}"; shares="${IN_SHARES:-0.05,0.1,0.25,0.5,1}"
+          kinds="${IN_KINDS:-team}"; shares="${IN_SHARES:-0.05,0.1,0.25,0.5,1}"
           echo "${kinds}" | grep -Eq '^(team|vote|lake)(,(team|vote|lake))*$' || { echo "::error::bad kinds: ${kinds}"; exit 1; }
           echo "${shares}" | grep -Eq '^[0-9.]+(,[0-9.]+)*$' || { echo "::error::bad shares: ${shares}"; exit 1; }
           echo "kinds=${kinds}" >> "$GITHUB_OUTPUT"; echo "worlds=${worlds}" >> "$GITHUB_OUTPUT"; echo "shares=${shares}" >> "$GITHUB_OUTPUT"

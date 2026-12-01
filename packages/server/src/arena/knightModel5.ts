@@ -6,8 +6,8 @@
  *
  * 開關：環境變數 `KNIGHT_MODEL=v5` 才用；預設（沒設、或 v4）照 `knightModel4.json`，和這個檔案不存在時一模一樣。
  * `KNIGHT_MODEL=v3`／`v2` 照舊退回 v3／v2（`knightAgent.ts`）。
- * 現在這份是第 1 代（2026-12-01，`rsi.label` = 20261201-1436），**沒過門檻**（像不像的投票那一格顯著變差、量不出變強；`docs/ai/rsi/README.md`），
- * 只為了讓人可以拿來比較；預設照 v4，下一代的先驗也照 v4。
+ * 現在這份是第 2 代只用派隊的那一版（2026-12-01，`rsi.label` = 20261201-g2team）：過了固定門檻（每一格都沒有顯著變差），
+ * 但擂台量不出變強、三藍率往離真人遠的方向走 4pp（不顯著；`docs/ai/rsi/README.md`）。只換派隊的樹，投票、湖中照 v4。預設照 v4。
  */
 import type { Model4 } from './imitation4';
 import MODEL5 from './knightModel5.json';
