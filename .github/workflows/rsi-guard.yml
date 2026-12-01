@@ -1,0 +1,75 @@
+name: RSI guard
+
+# 自我改進（RSI）的護欄（docs/ai/rsi/README.md）：從 rsi/*、claude/rsi-*、auto/knight-rsi* 分支開的 PR
+#   1. 不能碰 docs/ai/rsi/protected.txt 列的路徑（評估器、門檻、基準資料、遊戲規則）；
+#   2. docs/ai/rsi/META_AGENT.md 只能改「策略」那一段（<!-- STRATEGY:BEGIN --> 到 <!-- STRATEGY:END -->）；
+#   3. docs/ai/rsi/archive.json 只能在後面加列，舊的列一個字都不能改。
+# 用 pull_request_target：這個檔和清單一律照 main 上的版本跑，PR 改了這個檔也沒用；只讀 PR 的檔案內容（git show），不執行 PR 的任何程式。
+# 要當成合併的必要檢查，站長在 branch protection 把「RSI guard / guard」設成 required。
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    if: startsWith(github.head_ref, 'rsi/') || startsWith(github.head_ref, 'claude/rsi-') || startsWith(github.head_ref, 'auto/knight-rsi')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check protected paths, META_AGENT.md strategy section, archive rows
+        env:
+          PR: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch -q origin "pull/${PR}/head:rsi-pr-head"
+          python3 - <<'EOF'
+          import fnmatch, json, os, subprocess, sys
+          base = os.environ['BASE']
+          head = 'rsi-pr-head'
+          mb = subprocess.check_output(['git', 'merge-base', base, head], text=True).strip()
+          changed = subprocess.check_output(['git', 'diff', '--name-only', mb, head], text=True).split()
+          pats = [l.strip() for l in open('docs/ai/rsi/protected.txt', encoding='utf-8') if l.strip() and not l.startswith('#')]
+          bad = []
+          for f in changed:
+              if any(fnmatch.fnmatch(f, p) for p in pats):
+                  bad.append(f'protected path changed: {f}')
+
+          def show(ref, path):
+              try:
+                  return subprocess.check_output(['git', 'show', f'{ref}:{path}'], text=True, stderr=subprocess.DEVNULL)
+              except subprocess.CalledProcessError:
+                  return None
+
+          def outside(text):
+              if text is None:
+                  return None
+              b, e = '<!-- STRATEGY:BEGIN -->', '<!-- STRATEGY:END -->'
+              if text.count(b) != 1 or text.count(e) != 1 or text.index(b) > text.index(e):
+                  return 'MARKERS-BROKEN'
+              return text[:text.index(b)] + text[text.index(e):]
+          m = 'docs/ai/rsi/META_AGENT.md'
+          if m in changed and outside(show(mb, m)) != outside(show(head, m)):
+              bad.append(f'{m}: only the strategy section (between the STRATEGY markers) may change')
+          a = 'docs/ai/rsi/archive.json'
+          if a in changed:
+              try:
+                  old = json.loads(show(mb, a) or '{"variants": []}')['variants']
+                  new = json.loads(show(head, a))['variants']
+                  if new[:len(old)] != old:
+                      bad.append(f'{a}: existing rows were changed or removed (append only)')
+              except Exception as ex:
+                  bad.append(f'{a}: not valid JSON ({ex})')
+          print(f'{len(changed)} files changed')
+          for b in bad:
+              print(f'::error::{b}')
+          sys.exit(1 if bad else 0)
+          EOF

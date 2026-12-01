@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "note": "自我改進（RSI）的固定驗收門檻。改進的一方（scheduled meta agent、rsi 分支）不可以改這個檔；只有站長或人工審過的 PR 可以改（.github/workflows/rsi-guard.yml 會擋）。",
+  "reference": {
+    "source": "雙方都是強者的真人局（both-strong），站長確認的基準",
+    "threeRed": 0.471,
+    "merlinKilled": 0.212,
+    "threeBlue": 0.317,
+    "threeBlueReached": 0.529,
+    "assassinHit": 0.4
+  },
+  "arena": { "games": 600, "seed": "rsi-eval", "players": 10 },
+  "replay": { "games": 400 },
+  "bootstrap": 1000,
+  "fidelityMinPoints": 100,
+  "gates": {
+    "hard": "A0（藍方湖中照實）、A1（紅方聽牌一定出失敗）、藍方任務一定成功：變體的違反次數一定是 0。",
+    "fidelity": "每一格（全部、投票、派隊、湖中……，點數 ≥ fidelityMinPoints）變體 − 母體的 95% 區間上限 < 0（顯著比較不像）→ 不過。只換模型的變體另看時間切分的樣本外比較（fidelityCompare）。",
+    "split": "三種結局對基準的距離（總變異距離）、三藍率對 52.9% 的距離、刺中率對 40.0% 的距離：任一個變體 − 母體的 95% 區間下限 > 0（顯著離基準更遠）→ 不過。",
+    "showBad": "表壞認定規則的違反率：變體 − 母體的 95% 區間下限 > 0 → 不過。"
+  },
+  "score": "選母體用的分數 = 100 × 重播一致度（全部）− 100 × 結局距離（總變異）；只拿來排序，不是門檻。"
+}
