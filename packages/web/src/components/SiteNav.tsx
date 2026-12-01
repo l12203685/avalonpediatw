@@ -16,6 +16,7 @@ import { clearRecordsHash } from './records/recordsLink';
 import { clearAiGamesHash } from './aiGames/aiGamesLink';
 import { clearWikiHash } from './wikiLink';
 import '../i18n/aiKnights';
+import './SiteNav.css';
 import { AI_KNIGHTS_NS } from '../i18n/aiKnights';
 import { isAiKnightsState } from './aiKnights/AiKnightsHub';
 
@@ -24,7 +25,7 @@ import { isAiKnightsState } from './aiKnights/AiKnightsHub';
  * 百科攻略」「YouTube 實戰直播回放本身也是一個頁籤」「LINE／DC／IG／YT 要有文字」「開局 就好」）。
  *
  * 左：五個頁籤，選哪個記在瀏覽器，下次進站直接開那頁。右：開局（外連遊玩頁，最醒目）＋社群連結（原 Linktree）。
- * 寬度不到 1024px 時兩列：上列五個頁籤平分寬度（375px 寬也放得下，不橫向捲動），下列開局＋社群；
+ * 手機頁籤可左右滑動，開局、社群及工具按鈕每列最多五個；平板維持兩列，
  * 1024–1279px 一列時頁籤不顯示圖示、社群連結用短字，1280px 以上才是完整的圖示與文字。
  * 「牌譜紀錄」（Edward 2026-10-30：「百科網站可以直接多一個頁籤是『牌譜紀錄與覆盤』」）= DC 論壇 #牌譜紀錄與覆盤 的牌譜。
  * 「ID認領」（Edward 2026-11-03）不是頁籤：社群連結旁一顆小按鈕，開 ID 認領頁（不用登入）。
@@ -132,7 +133,7 @@ export default function SiteNav({ active }: { active: SiteTab | null }): JSX.Ele
           ) : (
             <img src="/logo.png" alt="" aria-hidden="true" className="h-8 w-8 flex-shrink-0 rounded-full" />
           )}
-          <div role="tablist" className="grid min-w-0 flex-1 grid-cols-5 gap-0.5 rounded-lg bg-zinc-900 p-1 sm:gap-1 lg:flex-none">
+          <div role="tablist" className="site-nav-tabs grid min-w-0 flex-1 grid-cols-5 gap-0.5 rounded-lg bg-zinc-900 p-1 sm:gap-1 lg:flex-none">
             {tabs.map(({ id, label, Icon }) => (
               <button
                 key={id}
@@ -152,7 +153,7 @@ export default function SiteNav({ active }: { active: SiteTab | null }): JSX.Ele
           </div>
         </div>
 
-        <div className="flex items-center gap-0.5 sm:gap-1.5 lg:ml-auto">
+        <div className="site-nav-actions flex items-center gap-0.5 sm:gap-1.5 lg:ml-auto">
           <a
             href={PLAY_PLATFORM_URL}
             target="_blank"
@@ -233,7 +234,7 @@ export default function SiteNav({ active }: { active: SiteTab | null }): JSX.Ele
             <span className="hidden sm:inline lg:hidden">ID認領</span>
             <span className="hidden lg:inline">認領</span>
           </button>
-          <LanguageSwitcher className="flex-shrink-0" />
+          <LanguageSwitcher className="site-nav-language flex-shrink-0" />
           <ForceUpdateButton
             compact
             className="flex h-8 w-[30px] flex-shrink-0 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-900 text-zinc-300 sm:w-8 transition-colors hover:bg-zinc-800 hover:text-white disabled:cursor-wait disabled:opacity-50"

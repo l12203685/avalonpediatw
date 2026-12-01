@@ -1,0 +1,27 @@
+@media (width < 640px) {
+  .site-nav-tabs[role='tablist'] {
+    display: flex;
+    overflow-x: auto;
+  }
+
+  .site-nav-tabs > button {
+    flex: 1 0 auto;
+    min-height: 44px;
+    padding-inline: 0.5rem;
+  }
+
+  nav .site-nav-actions {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.25rem;
+  }
+
+  .site-nav-actions > a,
+  .site-nav-actions > button,
+  .site-nav-language > button {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    justify-content: center;
+  }
+}
