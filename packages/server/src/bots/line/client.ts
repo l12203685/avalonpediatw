@@ -387,7 +387,7 @@ export class LineBotClient {
                 lead.relay = mirrored ? {} : { command: textMessage.text.trim() };
               }
               // 每日小觀念（2026-11-18）：今天的第一則訊息、或對小觀念的回饋，跟著這個 reply_token 一起回。
-              const concept = replyToken && !duplicate ? await this.conceptRepliesFor(groupId, userId, event.message) : [];
+              const concept = replyToken && !duplicate ? await this.conceptRepliesFor(groupId, userId, event.message, lead) : [];
               if (replyToken) await this.drainQueuedReplies(replyToken, lead, concept, quoteTokenOf(event.message));
             });
             continue;
@@ -472,7 +472,7 @@ export class LineBotClient {
               simOnly: true,
               shared: true,
             });
-            const concept = duplicate ? [] : await this.conceptRepliesFor(groupId, userId, messageEvent.message);
+            const concept = duplicate ? [] : await this.conceptRepliesFor(groupId, userId, messageEvent.message, lead);
             if (lead !== null) await this.replyLead(messageEvent.replyToken, lead, false, concept);
             else if (concept.length > 0) await this.replyConcept(messageEvent.replyToken, concept, quoteTokenOf(messageEvent.message));
           });
@@ -883,9 +883,10 @@ export class LineBotClient {
    * 每日小觀念（2026-11-18，bots/conceptDaily）：這則訊息要不要附上今天的小觀念、或對小觀念回饋的確認。
    * 沒開小觀念的群組一律空的；等今天的卡最多 2.5 秒（LINE 要很快回 200）。不會丟錯。
    */
-  private async conceptRepliesFor(groupId: string, userId: string | undefined, message: unknown): Promise<ConceptReply[]> {
+  private async conceptRepliesFor(groupId: string, userId: string | undefined, message: unknown, lead: LeadReply | null = null): Promise<ConceptReply[]> {
     // 每日思考題（2026-11-27，simulation/dailyQuiz.ts）：時段到了之後這個群組的第一則訊息順便回（reply 不算推播則數）。
-    const quiz: ConceptReply[] = SIM_CONFIG.commandsEnabled ? await getDailyQuiz().lineReplies(groupId) : [];
+    // 站長 2026-12-01：不打斷進行中的模擬題——這則本身是模擬瓦指令（例如 /模擬 開新題、/公布）時不附，下一則再看。
+    const quiz: ConceptReply[] = SIM_CONFIG.commandsEnabled ? await getDailyQuiz().lineReplies(groupId, lead?.kind === 'sim') : [];
     const svc = getConceptDaily();
     if (!svc || !conceptDailyEnabledFor('line', groupId)) return quiz;
     const m = (message ?? {}) as { type?: unknown; text?: unknown; quotedMessageId?: unknown };

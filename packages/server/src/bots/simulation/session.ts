@@ -137,7 +137,7 @@ import {
 } from './feedback';
 import { maskOf } from './seats';
 import { selectStart } from './spotValue';
-import { lakeFailsLabel, lakeSpots, lakeTargetIsRed, selectLake, validLakeTargets } from './lakeQuiz';
+import { lakeSpotLabel, lakeSpots, lakeTargetIsRed, selectLake, validLakeTargets } from './lakeQuiz';
 
 export type SimPhase = 'answering' | 'answered' | 'no-more-decisions';
 
@@ -251,6 +251,9 @@ export interface SimReply {
    */
   image?: { game: SimGame; title: string; names?: readonly string[] };
 }
+
+/** 每日思考題開什麼題（dailyQuiz.ts）：2-5（midRound 2）或湖中題（前一局幾張失敗；null = 不限）。 */
+export type QuizStartSpec = { midRound: number } | { lake: { fails: number | null } };
 
 /** 題目的 key：`平台:聊天室:使用者`，聊天室和使用者都是雜湊（存檔裡也是這個）。 */
 export function sessionKeyFor(req: Pick<SimRequest, 'platform' | 'chatId' | 'userId'>): string {
@@ -432,9 +435,13 @@ export class SimSessionStore {
     return newest;
   }
 
-  /** 這個聊天室開著的題目裡，有沒有這個時段的每日思考題。 */
-  hasQuiz(chatKey: string, quizKey: string): boolean {
-    for (const s of this.sessions.values()) if (s.chatKey === chatKey && s.quiz === quizKey) return true;
+  /**
+   * 這個聊天室有沒有還沒公布／結束的題目（任何一種：玩家開的、之前的每日思考題）。`idleMs`：超過這麼久沒人動的不算
+   * （沒給 = 都算）。
+   */
+  hasOpenInChat(chatKey: string, now: number, idleMs = Number.POSITIVE_INFINITY): boolean {
+    this.sweep(now);
+    for (const s of this.sessions.values()) if (s.chatKey === chatKey && now - s.lastActiveAt < idleMs) return true;
     return false;
   }
 
@@ -792,13 +799,18 @@ export class SimEngine {
    */
   /**
    * 每日思考題（dailyQuiz.ts，站長 2026-11-27）：在這個聊天室開一題大家一起答的題目（key 不帶使用者，沒開題的人都能直接作答）。
-   * `spec`：2-5（midRound 2）或湖中題（lake.fails）。這個時段在這個聊天室已經開著 → null。題庫、存檔還沒好 → null（下次再試）。
+   * `spec`：2-5（midRound 2）或湖中題（lake.fails）。題庫、存檔還沒好 → null（下次再試）。
+   * 站長 2026-12-01：「現在每日一題的思考 有時候會打斷目前正在進行的模擬題 所以除非當下的模擬題已經結束/公布 不然不要提供每日一題」
+   * → 這個聊天室還有沒公布／結束的題目（玩家開的、之前的每日題都算）→ null，絕不蓋掉或打斷它。
+   * `idleMs`：超過這麼久沒人動的題目不算開著（沒給 = 都算，照站長的話）。
+   * `quiz.fallback`：題庫裡沒有 `spec` 這種題（例如某種張數的湖中題）時改出的。
    * 跟其他指令一樣：回覆送出去之後才呼叫 commit()；呼叫端用 withLock 包起來。
    */
   async startQuiz(
     req: Pick<SimRequest, 'platform' | 'chatId'>,
-    spec: { midRound: number } | { lake: { fails: number | null } },
-    quiz: { key: string; label: string },
+    spec: QuizStartSpec,
+    quiz: { key: string; label: string; fallback?: { spec: QuizStartSpec; label: string } },
+    idleMs?: number,
   ): Promise<SimReply | null> {
     if (!SIM_CONFIG.commandsEnabled) return null;
     const persistence = this.opts.persistence;
@@ -807,10 +819,14 @@ export class SimEngine {
       if (!persistence.isReady()) return null;
     }
     const full: SimRequest = { platform: req.platform, chatId: req.chatId, shared: true };
-    if (this.store.hasQuiz(chatKeyFor(full), quiz.key)) return null;
-    const key = sessionKeyFor(full);
     const now = this.now();
-    const reply = await this.start({ kind: 'start', ...spec }, full, key, this.store.get(key, now), now, quiz);
+    if (this.store.hasOpenInChat(chatKeyFor(full), now, idleMs)) return null;
+    const key = sessionKeyFor(full);
+    const previous = this.store.get(key, now);
+    let reply = await this.start({ kind: 'start', ...spec }, full, key, previous, now, quiz);
+    if (reply.kind === 'select' && quiz.fallback) {
+      reply = await this.start({ kind: 'start', ...quiz.fallback.spec }, full, key, previous, now, { key: quiz.key, label: quiz.fallback.label });
+    }
     return reply.kind === 'start' ? reply : null;
   }
 
@@ -1080,7 +1096,7 @@ export class SimEngine {
     let text = picked.assassin
       ? formatAssassinStart(common)
       : lakeSpot
-        ? formatLakeStart({ ...common, fails: lakeFailsLabel(lakeSpot.fails), targets: validLakeTargets(game, lakeSpot.lake) })
+        ? formatLakeStart({ ...common, fails: lakeSpotLabel(lakeSpot), targets: validLakeTargets(game, lakeSpot.lake) })
         : formatStart({ ...common, decision: events[cursor] as ProposalEvent });
     if (quiz) text = quizStartText(quiz.label, text, req.platform);
     const role = game.seatRoles[picked.seat - 1];
@@ -1458,7 +1474,7 @@ export interface SimWhyRow {
 function whyKindOf(game: SimGame, session: SimSession): string {
   if (session.lake !== undefined) {
     const spot = lakeSpots(game).find((x) => x.lake === session.lake);
-    return `湖（${spot ? lakeFailsLabel(spot.fails) : '?'}）`;
+    return `湖（${spot ? lakeSpotLabel(spot) : '?'}）`;
   }
   if (session.assassin) return '刺殺';
   const p = game.proposals[session.decision];

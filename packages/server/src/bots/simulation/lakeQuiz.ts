@@ -2,7 +2,12 @@
  * 湖中題（站長 2026-11-27：「我覺得對於理解思考幫助最大的應該會是2-5的選擇跟湖中（沒有失敗/一張失敗/兩張失敗 分別會湖誰）」）。
  *
  * 一題 = 真人局停在某一次湖中女神的當下：你是拿湖的那一家，看得到湖之前的公開紀錄和自己的身分，要湖誰（/湖 座位 為什麼）。
- * 依湖之前出了幾次失敗分三種：沒有失敗／一張失敗／兩張失敗（任務失敗的次數，不是失敗牌的張數）。
+ *
+ * 站長 2026-12-01：「每日一題的湖中 出題根本有問題 湖中怎麼會去考慮兩藍怎麼湖」。改成（站長選的做法）：
+ *   - 湖的當下藍已經兩次任務成功的不出（兩藍之後的湖不是要練的局面）；
+ *   - 其餘依「湖前面那一局的失敗牌張數」分三種：0 張（那一局成功）／1 張／2 張。不再是「出了幾次任務失敗」。
+ *     3 張以上失敗牌的不出（不算進「2 張」——題目上寫「2 張失敗」就要是真的 2 張）。
+ * 題目上同時寫當下比數（例：「1藍1紅，前一局 1 張失敗」）。/模擬 湖0～湖2 的數字也是同一個意思。
  * 公布：真人湖了誰、宣告什麼、那一家其實是好是壞，每位作答者湖誰，AI騎士 會湖的前幾名。
  */
 import type { SimBank } from './bank';
@@ -11,22 +16,34 @@ import { isRed, publicEvents, type PublicEvent, type SelectResult, type SimGame 
 export interface LakeSpot {
   /** game.lakes[] 的索引。 */
   lake: number;
-  /** 湖之前失敗的任務數（0–2）。 */
+  /** 湖前面那一局的失敗牌張數（0–2；0 = 那一局成功）。 */
   fails: number;
+  /** 湖的當下：藍（任務成功）、紅（任務失敗）各幾次。藍一定 ≤ 1。 */
+  blue: number;
+  red: number;
   holderSeat: number;
   /** 這次湖在公開事件裡的位置（它之前的事件 = 當下看得到的）。 */
   cursor: number;
 }
 
-/** 這一局可以出的湖中題（紀錄完整、湖鏈對得上的）。 */
+/** 前一局最多幾張失敗牌還出題（3 張以上不出）。 */
+export const LAKE_MAX_FAIL_CARDS = 2;
+
+/**
+ * 這一局可以出的湖中題（紀錄完整、湖鏈對得上的）：湖的當下藍已經兩次成功的不出、前一局 3 張以上失敗牌的不出
+ * （站長 2026-12-01）。
+ */
 export function lakeSpots(game: SimGame, events: readonly PublicEvent[] = publicEvents(game)): LakeSpot[] {
   if (!game.lakeChainValid) return [];
   const out: LakeSpot[] = [];
   events.forEach((e, cursor) => {
     if (e.kind !== 'lake') return;
-    const fails = game.quests.filter((q) => q.round <= e.round && q.failed).length;
-    if (fails > 2) return;
-    out.push({ lake: e.index, fails, holderSeat: e.holderSeat, cursor });
+    const done = game.quests.filter((q) => q.round <= e.round);
+    const blue = done.filter((q) => !q.failed).length;
+    if (blue >= 2) return;
+    const before = done.find((q) => q.round === e.round);
+    if (!before || before.failCount > LAKE_MAX_FAIL_CARDS) return;
+    out.push({ lake: e.index, fails: before.failCount, blue, red: done.length - blue, holderSeat: e.holderSeat, cursor });
   });
   return out;
 }
@@ -40,7 +57,7 @@ export function lastProposalBefore(events: readonly PublicEvent[], cursor: numbe
   return 0;
 }
 
-/** 選一題湖中題：`fails` = 0／1／2（null = 不限），隨機一局。沒有符合的 → no-lake。 */
+/** 選一題湖中題：`fails` = 前一局 0／1／2 張失敗（null = 不限），隨機一局。沒有符合的 → no-lake。 */
 export function selectLake(bank: Pick<SimBank, 'games'>, fails: number | null, rng: () => number): SelectResult {
   const pool: { game: number; spot: LakeSpot; decision: number }[] = [];
   bank.games.forEach((g, gi) => {
@@ -66,9 +83,14 @@ export function validLakeTargets(game: SimGame, lake: number): number[] {
   return Array.from({ length: 10 }, (_, i) => i + 1).filter((s) => s !== holder && !past.has(s));
 }
 
-/** 湖之前出了幾次失敗 → 白話。 */
+/** 前一局幾張失敗牌 → 白話（每日題的時段標題、/模擬 湖N 用；還不知道比數時）。 */
 export function lakeFailsLabel(fails: number): string {
-  return fails === 0 ? '前面沒有失敗' : fails === 1 ? '前面一次任務失敗' : '前面兩次任務失敗';
+  return `前一局 ${fails} 張失敗`;
+}
+
+/** 這一題：比數＋前一局幾張失敗（例：「1藍1紅，前一局 1 張失敗」）。 */
+export function lakeSpotLabel(spot: Pick<LakeSpot, 'fails' | 'blue' | 'red'>): string {
+  return `${spot.blue}藍${spot.red}紅，${lakeFailsLabel(spot.fails)}`;
 }
 
 export function lakeTargetIsRed(game: SimGame, seat: number): boolean {
