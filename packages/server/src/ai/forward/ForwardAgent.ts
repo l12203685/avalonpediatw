@@ -62,6 +62,7 @@ import { goodCleanLeadTeam } from '../GoodRound5';
 import { goodReuseExactTeam } from '../GoodReuseExact';
 import { enforceObserverRules } from '../ObserverRules';
 import { nearTieTeam91, saveTimeRedLead91, saveTimeVote91 } from '../Realism91';
+import { ai01TwoRedR3White, ai02SplitR1AnchorTeam, ai03ClarifySplitTeam, ai04TwoBlueR3Team, ai04TwoBlueR3Vote } from '../Issue238Exp';
 import { loyalR2ReuseTeam, merlinR2PublicTeam } from '../BlueRound30';
 import { bayesVoteCriteria, r1SpreadTeam } from '../BlueRound33';
 import { loyalFlowPickTeam } from '../BlueRound34';
@@ -919,9 +920,17 @@ export class ForwardAgent implements AvalonAgent {
       // 應該是會選擇嘗試另一邊」): among the teams nearly as clean as the pipeline's, a loyal / Percival leader tests a seat everyone keeps leaving out,
       // or the side of the table this round's proposals have not tried (fixed hash tie-break; off: unchanged).
       if (d.action.type === 'team_select') {
-        const nt = nearTieTeam91(this.baseline.tuning, obs, d.action, (team) => this.repairGateOk39(obs, team)
-          && !lakeBar.some((id) => team.includes(id)) && (!plan39 || percivalThumbPlanAllows(plan39, obs, team)));
+        const allowed238 = (team: readonly string[]): boolean => this.repairGateOk39(obs, team)
+          && !lakeBar.some((id) => team.includes(id)) && (!plan39 || percivalThumbPlanAllows(plan39, obs, team));
+        const nt = nearTieTeam91(this.baseline.tuning, obs, d.action, allowed238);
         if (nt !== d.action) return { ...d, action: nt, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a nearly-as-clean team that tests the other side (round 91)` } };
+        // Issue #238 實驗（全部預設 0 關閉）：AI-04 雙藍 R3 省時照派 → AI-02 防無腦 3+1 → AI-03 拆車意圖明確化。
+        const a04 = ai04TwoBlueR3Team(this.baseline.tuning, obs, d.action, allowed238);
+        if (a04 !== d.action) return { ...d, action: a04, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → double-blue R3 reuse R2 team (issue238 AI-04)` } };
+        const a02 = ai02SplitR1AnchorTeam(this.baseline.tuning, obs, d.action, allowed238);
+        if (a02 !== d.action) return { ...d, action: a02, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → split crowded/failed R1 3+1 anchor (issue238 AI-02)` } };
+        const a03 = ai03ClarifySplitTeam(this.baseline.tuning, obs, d.action, allowed238);
+        if (a03 !== d.action) return { ...d, action: a03, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → multi-seat split to clarify intent (issue238 AI-03)` } };
       }
       if (proven.length > 0) provenRedStats.teams++;
       if (lakeBar.some((id) => d.action.type === 'team_select' && d.action.teamIds.includes(id))) {
@@ -1015,6 +1024,10 @@ export class ForwardAgent implements AvalonAgent {
     if (d.action.type === 'team_vote' && !d.action.vote && (this.baseline.tuning.saveTime91 ?? 0) > 0) {
       const v = saveTimeVote91(this.baseline.tuning, obs, false, () => goodVoteGate(obs, this.gates) === null);
       if (v) return this.ruleDecision(obs, { type: 'team_vote', vote: true }, 'this team cannot fail: approve (save time; round 91)');
+    }
+    if (d.action.type === 'team_vote' && !d.action.vote && ((this.baseline.tuning.issue238Ai04 ?? 0) & 1) !== 0) {
+      const v = ai04TwoBlueR3Vote(this.baseline.tuning, obs, false, () => goodVoteGate(obs, this.gates) === null);
+      if (v) return this.ruleDecision(obs, { type: 'team_vote', vote: true }, 'double-blue R3: approve reused R2 team (issue238 AI-04)');
     }
     return d;
   }
@@ -1254,6 +1267,10 @@ export class ForwardAgent implements AvalonAgent {
     if (earlyGo84(this.baseline.tuning, obs)) {
       const gated = goodVoteGate(obs, this.gates) !== null || (obs.myRole === 'merlin' && merlinVoteFatal(obs, this.baseline.tuning));
       if (!gated) return this.ruleDecision(obs, { type: 'team_vote', vote: true }, `red match point: no later captain sends a cleaner team (round 84, ${(obs.proposedTeam ?? []).includes(obs.myPlayerId) ? 'on the team' : 'outer white'})`);
+    }
+    if (ai01TwoRedR3White(this.baseline.tuning, obs)) {
+      const gated = goodVoteGate(obs, this.gates) !== null || (obs.myRole === 'merlin' && merlinVoteFatal(obs, this.baseline.tuning));
+      if (!gated) return this.ruleDecision(obs, { type: 'team_vote', vote: true }, 'two-red R3 outer white reinforced (issue238 AI-01)');
     }
     // Round 26 (loyal) `loyalTailWhite` (GoodVoteAlt.ts; D3 stage 1, Edward 2026-11-04): a true loyal approves an earlier non-forced
     // proposal — on or off the team, any round — when the forced fifth's leader is likely red and this team is at least as clean as
