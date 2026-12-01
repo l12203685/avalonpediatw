@@ -3,3 +3,4 @@ search_run=46607807321
 shares=0.25
 kinds=team
 label=20261201-g2team
+retrigger=1
