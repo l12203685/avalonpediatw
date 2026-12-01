@@ -41,10 +41,6 @@ on:
         default: ''
   schedule:
     - cron: '23 18 * * *'   # 每天 02:23 台灣時間（GitHub 排程可能晚或掉；手動一定會跑）
-  # 暫時：第 1 代在開發分支上跑（workflow_dispatch 要先在 main 上才叫得動）。合併前拿掉。
-  push:
-    branches: [claude/knight-rsi]
-    paths: [docs/ai/rsi/run-gen1.txt]
 
 permissions:
   contents: write
@@ -80,7 +76,6 @@ jobs:
           IN_BRANCHES: ${{ inputs.branches }}
           IN_LABEL: ${{ inputs.label }}
           IN_SEARCH_RUN: ${{ inputs.search_run }}
-          EVENT: ${{ github.event_name }}
         run: |
           prior="${IN_PRIOR:-auto}"
           if [ "${prior}" = "auto" ]; then
@@ -102,9 +97,6 @@ jobs:
           echo "games=${games}" >> "$GITHUB_OUTPUT"
           echo "branches=${branches}" >> "$GITHUB_OUTPUT"
           search_run="${IN_SEARCH_RUN:-}"
-          if [ "${EVENT}" = "push" ] && [ -f docs/ai/rsi/run-gen1.txt ]; then
-            search_run="$(sed -n 's/^search_run=\([0-9]*\)$/\1/p' docs/ai/rsi/run-gen1.txt | head -1)"
-          fi
           case "${search_run}" in *[!0-9]*) echo "::error::search_run must be a run id"; exit 1;; esac
           echo "search_run=${search_run}" >> "$GITHUB_OUTPUT"
           echo "prior ${prior}, label ${label}, ${shards} shards × ${games} games × ${branches} branches"
