@@ -22,6 +22,8 @@ import STRONG_TABLE from './likelihoods_strong.json';
 import { policyVoteLog } from '../infl/policyRead';
 // Round 33 `beliefRecursive`: the level-1 recursive reader (its level-0 seat views call this module's posterior: `useMix` restores its state).
 import { recursiveLogs, recursiveRoleShares, type RoleShare } from '../infl/recursiveRead';
+// Round 92 `recursiveRead92`: the level-k proposal reader (its own module; it does not import this one).
+import { levelKDelta92, levelKWorldIndex92 } from './levelK92';
 import { percivalRead39 } from '../BlueRound39Percival';
 import { blendThumbSplit74, round74Stats } from '../Round74';
 // Round 50 (`loyalRationality50`, `lakePickSuspicion50`): a circular import (its public loyal views call this module's posterior inside functions only).
@@ -226,6 +228,11 @@ function missionProbIn(t: Table, round: number, reds: number, fails: number): nu
   if (!d) return fails === reds ? 0.9 : 0.1;
   const n = d.slice(0, reds + 1).reduce((a, b) => a + b + 1, 0);
   return ((d[fails] ?? 0) + 1) / n;
+}
+
+/** Round 92: the mission likelihood the posterior uses (P(fail cards | round, reds on the team)), for the information value of a team. */
+export function missionProbPublic(round: number, reds: number, fails: number): number {
+  return missionProb(round, reds, fails);
 }
 
 function missionProb(round: number, reds: number, fails: number): number {
@@ -587,6 +594,8 @@ export interface BayesOptions {
    * term counts (1 − w). Absent = off.
    */
   winWhiten91?: number;
+  /** Round 92 `recursiveRead92` (Round92.ts; `levelK92.ts`): blue seats only. R1–R2 non-forced proposals read through the level-d model (d = 1 / 2): + (level d − level 0) log factor per world. Absent = off. */
+  recursiveRead92?: number;
   /**
    * Round 89 `worldDM89` (Round89.ts; roadmap Phase B): blue seats replace the strict Merlin mixture (loyal) and, with its Percival bit, the strict
    * thumb reads (Percival) by the joint (W, D, M) layer — soft Merlin proposal model, optional soft votes and lake terms. Absent = off.
@@ -918,11 +927,13 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
   // Round 91 `retroWhite91` / `winWhiten91` (Realism91.ts): blue seats only.
   const rw91 = blueSeat ? opts.retroWhite91 ?? 0 : 0;
   const ww91 = blueSeat ? Math.min(1, opts.winWhiten91 ?? 0) : 0;
+  // Round 92 `recursiveRead92` (Round92.ts): blue seats only.
+  const rr92 = blueSeat ? opts.recursiveRead92 ?? 0 : 0;
   // Round 89: the joint layer replaces the loyal mixture (when the mixture would run) and Percival's strict thumbs (level-0 proposals only).
   const dm89Loyal = dm89Mode === 'loyal' && !recMix;
   const dm89Perc = dm89Mode === 'percival' && !recMix && !recProps;
   const dm89 = dm89Loyal || dm89Perc ? opts.worldDM89! : null;
-  const fullKey = `${dm89 ? `|dm${dm89Loyal ? 'L' : 'P'}${dm89.lambda},${dm89.percival ? 1 : 0}${dm89.lake ? 1 : 0}${dm89.lakeFirst ? 1 : 0}${dm89.softVotes ? 1 : 0}${dm89.untempered ? 1 : 0}${dm89.noVotes ? 1 : 0}${dm89.publicViews ? 1 : 0}` : ''}${blueVT > 0 ? `|bvt${blueVT}` : ''}${mr56 ? '|mr' : ''}${ms68 > 0 ? `|ms${ms68}` : ''}${rw91 > 0 ? `|rw${rw91}` : ''}${ww91 > 0 ? `|ww${ww91}` : ''}${copyW !== 1 ? `|cd${copyW}` : ''}${copyRW !== 1 ? `|cr${copyRW}` : ''}${copyFreq ? '|cf' : ''}${copyCap > 0 ? `|cc${copyCap}` : ''}${vp53 ? `|vp${vp53.scale},${vp53.skipForced ? 1 : 0},${vp53.power ?? 1}${vp53.cover ? `,c${vp53.cover.share}r${vp53.cover.rounds}` : ''}` : ''}${key}${rec > 0 ? `|L0${level0Signature(opts.recursiveLevel0)}` : ''}${pending ? '|pend' : ''}${lakeCal !== 1 ? `|lc${lakeCal}` : ''}${lakeIso ? '|iso' : ''}${lakePick > 0 ? `|lp${lakePick}` : ''}${rPow !== 1 ? `|rp${rPow}` : ''}${tremble > 0 ? `|tr${tremble}${trembleMask !== 7 ? `m${trembleMask}` : ''}` : ''}${rat50 > 0 ? `|ra${rat50}${rat50W}` : ''}${susp50 > 0 ? `|ls${susp50}` : ''}`;
+  const fullKey = `${dm89 ? `|dm${dm89Loyal ? 'L' : 'P'}${dm89.lambda},${dm89.percival ? 1 : 0}${dm89.lake ? 1 : 0}${dm89.lakeFirst ? 1 : 0}${dm89.softVotes ? 1 : 0}${dm89.untempered ? 1 : 0}${dm89.noVotes ? 1 : 0}${dm89.publicViews ? 1 : 0}` : ''}${blueVT > 0 ? `|bvt${blueVT}` : ''}${mr56 ? '|mr' : ''}${ms68 > 0 ? `|ms${ms68}` : ''}${rw91 > 0 ? `|rw${rw91}` : ''}${ww91 > 0 ? `|ww${ww91}` : ''}${rr92 > 0 ? `|rr${rr92}` : ''}${copyW !== 1 ? `|cd${copyW}` : ''}${copyRW !== 1 ? `|cr${copyRW}` : ''}${copyFreq ? '|cf' : ''}${copyCap > 0 ? `|cc${copyCap}` : ''}${vp53 ? `|vp${vp53.scale},${vp53.skipForced ? 1 : 0},${vp53.power ?? 1}${vp53.cover ? `,c${vp53.cover.share}r${vp53.cover.rounds}` : ''}` : ''}${key}${rec > 0 ? `|L0${level0Signature(opts.recursiveLevel0)}` : ''}${pending ? '|pend' : ''}${lakeCal !== 1 ? `|lc${lakeCal}` : ''}${lakeIso ? '|iso' : ''}${lakePick > 0 ? `|lp${lakePick}` : ''}${rPow !== 1 ? `|rp${rPow}` : ''}${tremble > 0 ? `|tr${tremble}${trembleMask !== 7 ? `m${trembleMask}` : ''}` : ''}${rat50 > 0 ? `|ra${rat50}${rat50W}` : ''}${susp50 > 0 ? `|ls${susp50}` : ''}`;
   let store = caches.get(fullKey);
   if (!store) { store = new WeakMap(); caches.set(fullKey, store); }
   const hit = store.get(obs);
@@ -1012,6 +1023,10 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
   const recLogs = rec > 0 ? recursiveLogs(obs, opts.recursiveLevel0 ?? {}, rec, (leader) => strict.includes(leader)) : null;
   const policyLog = recVotes ? recLogs?.votes ?? null : policy ? policyVoteLog(obs) : null;
   const recPropLog = recProps ? recLogs?.proposals ?? null : null;
+  // Round 92 `recursiveRead92`: the public level-d − level-0 log factor (indexed by the world over `allPlayerIds` order).
+  const rr92Delta = rr92 > 0 ? levelKDelta92(obs, rr92) : null;
+  const rr92Index = rr92Delta ? levelKWorldIndex92() : null;
+  const rr92Bits = rr92Delta ? ids.map((id) => bit(id)) : [];
   const logW = worlds.map((w) => {
     const red = (id: string): boolean => (w & bit(id)) !== 0;
     // Percival's thumbs: the good one is Merlin, the red one Morgana (in this world). Camp index: good 0, evil 1, merlin 2, morgana 3.
@@ -1156,6 +1171,12 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
     if (conventions) {
       const c = conventions(w);
       lp += c.broken * logEps + c.kept * log1mEps;
+    }
+    if (rr92Delta && rr92Index) {
+      let m = 0;
+      for (let i = 0; i < rr92Bits.length; i++) if ((w & rr92Bits[i]) !== 0) m |= 1 << i;
+      const j = rr92Index.get(m);
+      if (j !== undefined) lp += rr92Delta[j];
     }
     return rPow !== 1 ? rPow * lp : lp;
   });
@@ -1403,6 +1424,7 @@ export function bayesOptionsOf(t: Readonly<Partial<AgentTuning>>): BayesOptions 
     ...((t.missionScore68 ?? 0) > 0 ? { missionScore68: t.missionScore68 } : {}),
     ...((t.retroWhite91 ?? 0) > 0 ? { retroWhite91: t.retroWhite91 } : {}),
     ...((t.winWhiten91 ?? 0) > 0 ? { winWhiten91: t.winWhiten91 } : {}),
+    ...((t.recursiveRead92 ?? 0) > 0 ? { recursiveRead92: t.recursiveRead92 } : {}),
     ...(ml90Cfg(t) ? { ml90: ml90Cfg(t) } : {}),
   }, t.viewpoint53 ?? 0, t.viewpointPow53 ?? 0, t.merlinLoyalStyle === true ? merlinCoverMix77(t) : null);
 }

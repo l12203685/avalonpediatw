@@ -62,6 +62,7 @@ import { goodCleanLeadTeam } from '../GoodRound5';
 import { goodReuseExactTeam } from '../GoodReuseExact';
 import { enforceObserverRules } from '../ObserverRules';
 import { nearTieTeam91, saveTimeRedLead91, saveTimeVote91 } from '../Realism91';
+import { infoTeam92 } from '../Round92';
 import { loyalR2ReuseTeam, merlinR2PublicTeam } from '../BlueRound30';
 import { bayesVoteCriteria, r1SpreadTeam } from '../BlueRound33';
 import { loyalFlowPickTeam } from '../BlueRound34';
@@ -922,6 +923,14 @@ export class ForwardAgent implements AvalonAgent {
         const nt = nearTieTeam91(this.baseline.tuning, obs, d.action, (team) => this.repairGateOk39(obs, team)
           && !lakeBar.some((id) => team.includes(id)) && (!plan39 || percivalThumbPlanAllows(plan39, obs, team)));
         if (nt !== d.action) return { ...d, action: nt, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a nearly-as-clean team that tests the other side (round 91)` } };
+      }
+      // Round 92 `infoValue92` / `infoCont92` / `branch92` (Round92.ts; site owner 12/01「開紅有時候是換取資訊 目前AI騎士 做的都只是把機率最大化」):
+      // an R1–R2 loyal / Percival leader scores teams by P(clean) + λ·expected information of the mission result + μ·continuation, and at branch
+      // points leans to polarizing / smoothing teams (off: unchanged). The same gates as above.
+      if (d.action.type === 'team_select') {
+        const it = infoTeam92(this.baseline.tuning, obs, d.action, (team) => this.repairGateOk39(obs, team)
+          && !lakeBar.some((id) => team.includes(id)) && (!plan39 || percivalThumbPlanAllows(plan39, obs, team)));
+        if (it !== d.action) return { ...d, action: it, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a team chosen for what its result will tell (round 92)` } };
       }
       if (proven.length > 0) provenRedStats.teams++;
       if (lakeBar.some((id) => d.action.type === 'team_select' && d.action.teamIds.includes(id))) {
