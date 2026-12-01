@@ -12,10 +12,22 @@ name: AI knights fidelity daily
 #
 # 不會重新部署：只動 arena/（不在 Render 的 buildFilter，也不在網站部署的 packages/**）；commit 用 GITHUB_TOKEN 推，不會觸發自己。
 # 逐點的錯誤清單（哪一局、哪一家、玩家做了什麼、騎士做了什麼）只留在 runner 的暫存資料夾，不上傳、不 commit。
+# 派隊（完全一樣、前三名）與「全部」只算第 3 局起的每一次派隊，加上第 1、2 局的第 5 次（站長 2026-12-01）。
+#
+# 什麼時候跑（2026-12-01 修）：只靠 schedule 不夠——這個 repo 的 GitHub 排程常常整個掉：11/30 加的 05:41 第一次就沒有跑，
+# AI 擂台一天 4 個 cron 也一天只來 1 次、而且晚 4–6 小時（11/27–11/30 只有 4 次 schedule）。所以三種觸發都留：
+#   1. AI 擂台（arena-tournament.yml）每一批跑完之後（workflow_run；擂台一天會跑好幾批，最可靠）；
+#   2. 原本的 schedule（備用）；
+#   3. 手動（workflow_dispatch，一定會跑）。
+# 1、2 先過「今天（台灣日期）main 上的 arena/fidelity.json 已經是今天、而且是現在的算法」就跳過，所以一天只會真的跑一次。
 
 on:
+  workflow_run:
+    workflows: ['AI arena tournament']
+    types: [completed]
+    branches: [main]
   schedule:
-    - cron: '41 21 * * *'   # 每天 05:41 台灣時間（UTC+8）
+    - cron: '41 21 * * *'   # 每天 05:41 台灣時間（UTC+8；GitHub 可能晚很久或不跑，見上面）
   workflow_dispatch:
 
 permissions:
@@ -30,7 +42,38 @@ defaults:
     shell: bash
 
 jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+    steps:
+      - name: Already ran today?
+        id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ "${EVENT}" = "workflow_dispatch" ]; then
+            echo "Manual run: always run."
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          today="$(TZ=Asia/Taipei date +%F)"
+          info="$(gh api -H 'Accept: application/vnd.github.raw+json' "repos/${REPO}/contents/arena/fidelity.json?ref=main" 2>/dev/null \
+            | python3 -c 'import json, sys, datetime as d; f = json.load(sys.stdin); t = d.datetime.fromisoformat(f["generatedAt"].replace("Z", "+00:00")).astimezone(d.timezone(d.timedelta(hours=8))); print(t.date().isoformat(), f.get("teamScope", "-"))' 2>/dev/null || echo "none -")"
+          echo "Today (Taipei) ${today}; arena/fidelity.json on main: ${info}"
+          if [ "${info}" = "${today} r3+_or_a5" ]; then
+            echo "Already up to date today: skip."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
   fidelity:
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 150
     steps:

@@ -8,7 +8,7 @@ import {
 } from '../imitation';
 import { SEAT_FEATURES, VOTE_FEATURES, seatFeatures, voteFeatures } from '../residual';
 import { fitLogistic3, fitTeam3, lbfgs, logLik, teamRow } from '../imitationFit';
-import { evaluateKnight, predictTeam, predictVote, predictQuest, type Rec3, type TeamRec3, type VoteRec3, type QuestRec3, type Meta3 } from '../fidelityV3';
+import { evaluateKnight, teamInScope, predictTeam, predictVote, predictQuest, type Rec3, type TeamRec3, type VoteRec3, type QuestRec3, type Meta3 } from '../fidelityV3';
 import { KnightAgent, knightLayerOf } from '../knightAgent';
 import { validateProfile, type BotProfile } from '../profile';
 import { formatKnightProfile } from '../styleKnights';
@@ -205,7 +205,7 @@ describe('fidelity evaluation', () => {
 
   it('counts per-action agreement, the anomaly 2×2 and hard-rule overrides', () => {
     const v = (h: 0 | 1, on: 0 | 1, x: 0 | 1): VoteRec3 => ({ t: 'V', j: 0, p: 1, r: 2, a: 1, rf: 0, bw: 1, h, d: x, k: x, x: [], on, ld: 0, tr: 0, to: 0, team: [2, 3, 4, 5], vb: 0 });
-    const records: Rec3[] = [team, v(1, 0, 1), v(1, 0, 0), v(0, 1, 0), v(0, 0, 0)];
+    const records: Rec3[] = [{ ...team, a: 5 }, v(1, 0, 1), v(1, 0, 0), v(0, 1, 0), v(0, 0, 0)];
     const meta = new Map<number, Meta3>([[0, { t: 'M', j: 0, role: 'loyal', thumbs: [], merlin: 5, morgana: 6, killed: 0, winner: 'good' }]]);
     const e = evaluateKnight({
       records, meta, roleOf: () => 'loyal', gameOf: () => 'g1', include: () => true, cols: ['K'], missCol: 'K',
@@ -217,5 +217,25 @@ describe('fidelity evaluation', () => {
     expect(e.confusion['blue｜在隊上'].K).toEqual({ humanOnly: 0, knightOnly: 0, both: 1, neither: 0 });
     expect(e.f1['abn.blue'].K.f1).toBeCloseTo(0.8, 3);
     expect(Object.keys(e.misses)).toEqual(expect.arrayContaining(['派隊', '投票']));
+  });
+
+  it('scores team proposals only from round 3, plus the 5th proposal of rounds 1 and 2 (owner 2026-12-01)', () => {
+    expect([[1, 1], [1, 4], [2, 4], [1, 5], [2, 5], [3, 1], [4, 3], [5, 5]].map(([r, a]) => teamInScope({ r, a }))).toEqual([false, false, false, true, true, true, true, true]);
+    const meta = new Map<number, Meta3>([[0, { t: 'M', j: 0, role: 'merlin', thumbs: [], merlin: 1, morgana: 6, killed: 0, winner: 'good' }]]);
+    const hit = { ...team, k: [1, 2, 3] };
+    const records: Rec3[] = [
+      { ...team, r: 1, a: 1 }, { ...team, r: 1, a: 4 }, { ...team, r: 2, a: 3 }, // 不算：前兩局第 1–4 次（騎士都猜錯）
+      { ...hit, r: 1, a: 5 }, { ...team, r: 2, a: 5 }, { ...hit, r: 3, a: 1 }, { ...team, r: 4, a: 2 },
+    ];
+    const e = evaluateKnight({
+      records, meta, roleOf: () => 'merlin', gameOf: () => 'g1', include: () => true, cols: ['K'], missCol: 'K',
+      predict: (_c, r) => [(r as TeamRec3).k],
+    });
+    expect(e.rates['team.top1'].K).toEqual({ n: 4, v: 0.5 });
+    expect(e.rates['team.top3'].K).toEqual({ n: 4, v: 0.5 });
+    expect(e.rates.overall.K).toEqual({ n: 4, v: 0.5 });
+    expect(Object.keys(e.rates).filter((k) => k.startsWith('team.R')).sort()).toEqual(['team.R1A5', 'team.R2強制', 'team.R3', 'team.R4']);
+    expect(Object.values(e.misses.派隊).reduce((t, n) => t + n, 0)).toBe(2);
+    expect(Object.keys(e.merlin).every((k) => !/第 [12] 局/.test(k))).toBe(true);
   });
 });

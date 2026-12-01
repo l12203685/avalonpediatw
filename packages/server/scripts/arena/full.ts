@@ -35,6 +35,8 @@ const NOT_ENGINE = new Set([
   'packages/server/src/arena/report.ts', 'packages/server/src/arena/daily.ts', 'packages/server/src/arena/rating.ts',
   'packages/server/src/arena/fullBoard.ts', 'packages/server/src/arena/fidelityMetrics.ts', 'packages/server/src/arena/residualFit.ts',
   'packages/server/src/arena/samples.ts', 'packages/server/src/arena/knights.generated.json',
+  // AI騎士「像不像」的評估（只有 scripts/knights/ 讀，上場不用）。
+  'packages/server/src/arena/fidelityV3.ts', 'packages/server/src/arena/fidelityV4.ts',
 ]);
 
 export function engineHash(root = REPO_ROOT): string {

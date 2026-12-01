@@ -167,6 +167,17 @@ export function engineValue(r: Rec3, col: 'D' | 'K'): PredValue {
 
 // ── 評估（每隻騎士、每個動作；多欄並排；依局重抽樣的信賴區間） ──────────────
 
+/**
+ * 派隊的評估範圍（站長 2026-12-01：「派隊組合 可以從第三局後再開始評估 前兩局只要評估 1-5 & 2-5 就好 因為資訊量還不夠
+ * 屬於擴展跟長分支階段」）：第 3 局起的每一次派隊，加上第 1、2 局的第 5 次（強制局）。第 1、2 局的第 1–4 次不算進派隊與「全部」，
+ * 也不進派隊的錯誤分析、梅林的派隊比率與硬規則統計（派西信任照樣用每一次派隊當證據）。擬合照樣用全部的派隊點。
+ */
+export const TEAM_SCOPE = 'r3+_or_a5';
+export const TEAM_SCOPE_NOTE = '派隊只算第 3 局起，前兩局只算第 5 次派隊';
+export function teamInScope(r: { r: number; a: number }): boolean {
+  return r.r >= 3 || r.a >= 5;
+}
+
 /** 每局一組計數（重抽樣用）：key → 欄 → 局 → 計數向量。 */
 class Tally {
   readonly m = new Map<string, Map<string, Map<string, number[]>>>();
@@ -299,13 +310,16 @@ export function evaluateKnight(spec: EvalSpec): KnightEval {
     let missed = false;
     switch (r.t) {
       case 'T': {
-        const top1: Record<string, boolean> = {}; const top3: Record<string, boolean> = {};
-        for (const [c, v] of Object.entries(P)) { const t = v as number[][]; top1[c] = eqSeats(t[0] ?? [], r.h); top3[c] = t.some((x) => eqSeats(x, r.h)); }
-        rate('team.top1', game, top1); rate('team.top3', game, top3); rate('overall', game, top1);
-        rate(`team.${r.r === 1 ? `R1A${Math.min(r.a, 5)}` : r.a >= 5 ? `R${r.r}強制` : `R${r.r}`}`, game, top1);
-        if (r.bm) { const hc = humanCombo(r); ov('team', hc >= 0 && r.bm.includes(hc)); }
-        missed = spec.missCol !== undefined && top1[spec.missCol] === false;
-        if (role === 'merlin') {
+        const scoped = teamInScope(r);
+        if (scoped) {
+          const top1: Record<string, boolean> = {}; const top3: Record<string, boolean> = {};
+          for (const [c, v] of Object.entries(P)) { const t = v as number[][]; top1[c] = eqSeats(t[0] ?? [], r.h); top3[c] = t.some((x) => eqSeats(x, r.h)); }
+          rate('team.top1', game, top1); rate('team.top3', game, top3); rate('overall', game, top1);
+          rate(`team.${r.r === 1 ? `R1A${Math.min(r.a, 5)}` : r.a >= 5 ? `R${r.r}強制` : `R${r.r}`}`, game, top1);
+          if (r.bm) { const hc = humanCombo(r); ov('team', hc >= 0 && r.bm.includes(hc)); }
+          missed = spec.missCol !== undefined && top1[spec.missCol] === false;
+        }
+        if (scoped && role === 'merlin') {
           const self = r.S.findIndex((row) => row[SI('self')] === 1) + 1;
           const vis = (t: readonly number[]): boolean => t.some((s) => r.S[s - 1][SI('knownRed')] === 1);
           const rb = r.a >= 5 ? '強制局' : r.r <= 2 ? `第 ${r.r} 局` : '第 3 局起';
@@ -391,6 +405,7 @@ export function evaluateKnight(spec: EvalSpec): KnightEval {
         break;
       }
       case 'A': {
+        // 刺殺紀錄只有三藍的局才有（`fidelityExtract.ts`；站長 2026-12-01：刺殺只評三藍局）。
         const hits: Record<string, boolean> = {};
         for (const [c, v] of Object.entries(P)) hits[c] = v === r.h;
         rate('assassin', game, hits);

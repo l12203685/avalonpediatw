@@ -18,6 +18,8 @@ AI騎士 v4 擬合（離線、Python；上場是 TypeScript 讀純 JSON：`src/a
 --mode time   time = 0 的局擬合 → DIR/v4_time.json（評估：fidelityFit.ts --mode time --v4 DIR/v4_time.json）
 --mode daily  依局分 5 份，每份用另外 4 份擬合 → DIR/v4_fold{0..4}.json，再用全部 → DIR/v4_full.json
 --mode full   全部 → DIR/v4_full.json（寫進騎士：fidelityFit.ts --write-knights --v4 …）
+--team-train all|scope  派隊的擬合資料：all（預設）= 每一次派隊；scope = 只用評估範圍裡的派隊
+              （第 3 局起的每一次，加上第 1、2 局的第 5 次；站長 2026-12-01，同 fidelityV3.ts 的 teamInScope）。
 
 決定性：LightGBM deterministic、固定執行緒數與種子；同一份資料、同一台機器 → 同一份 JSON。
 輸出含玩家 ID（每人那一層），只放在 repo 外的資料夾。
@@ -137,6 +139,7 @@ class Data:
         T = [r for r in self.T if 'S4' in r]
         self.T = T
         self.tp = self.jf(T, 'p'); self.ttime = self.jf(T, 'time'); self.tfold = self.jf(T, 'fold')
+        self.tscope = np.array([r['r'] >= 3 or r['a'] >= 5 for r in T], dtype=bool)
         self.tg = np.array([tgroup(self.role(r)) for r in T])
         rows = []
         for r, g in zip(T, self.tg):
@@ -591,11 +594,13 @@ def main():
     ap.add_argument('--mode', choices=['time', 'daily', 'full'], default='time')
     ap.add_argument('--inner', type=int, default=3)
     ap.add_argument('--threads', type=int, default=2)
+    ap.add_argument('--team-train', choices=['all', 'scope'], default='all')
     ap.add_argument('--lambdas', help='JSON {vote, team, lake}：固定 λ（每天的評估沿用時間切分挑的）')
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     D = Data(a.inp)
     lams = json.loads(a.lambdas) if a.lambdas else None
+    tsel = D.tscope if a.team_train == 'scope' else np.ones(len(D.T), bool)
 
     def inner_folds(exclude=None):
         # 擬合部分再依局分 inner 份（每份是幾個 0..4 的 fold），每個決策點都有「沒看過那一局」的全體分數。
@@ -608,17 +613,17 @@ def main():
             json.dump(model, fh, separators=(',', ':'))
         log(f'wrote {name}')
     if a.mode == 'time':
-        m = fit_all(D, D.vtime == 0, D.ttime == 0, D.ltime == 0, D.ptime == 0, inner_folds(), a.threads, lams)
+        m = fit_all(D, D.vtime == 0, (D.ttime == 0) & tsel, D.ltime == 0, D.ptime == 0, inner_folds(), a.threads, lams)
         write('v4_time.json', m)
     elif a.mode == 'daily':
         for f in range(5):
-            m = fit_all(D, D.vfold != f, D.tfold != f, D.lfold != f, D.pfold != f, inner_folds(f), a.threads, lams)
+            m = fit_all(D, D.vfold != f, (D.tfold != f) & tsel, D.lfold != f, D.pfold != f, inner_folds(f), a.threads, lams)
             lams = lams or {'vote': m['vote']['lam'], 'team': m['team']['lam'], 'lake': m['lake']['lam']}
             write(f'v4_fold{f}.json', m)
-        m = fit_all(D, np.ones(len(D.vy), bool), np.ones(len(D.T), bool), np.ones(len(D.L), bool), np.ones(len(D.PP), bool), inner_folds(), a.threads, lams)
+        m = fit_all(D, np.ones(len(D.vy), bool), tsel.copy(), np.ones(len(D.L), bool), np.ones(len(D.PP), bool), inner_folds(), a.threads, lams)
         write('v4_full.json', m)
     else:
-        m = fit_all(D, np.ones(len(D.vy), bool), np.ones(len(D.T), bool), np.ones(len(D.L), bool), np.ones(len(D.PP), bool), inner_folds(), a.threads, lams)
+        m = fit_all(D, np.ones(len(D.vy), bool), tsel.copy(), np.ones(len(D.L), bool), np.ones(len(D.PP), bool), inner_folds(), a.threads, lams)
         write('v4_full.json', m)
 
 
