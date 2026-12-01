@@ -1267,7 +1267,7 @@ const HELP_GLOSSARY = [
  * 全部指令，每個一行白話。
  */
 /** 湖中題（站長 2026-11-27）。 */
-const HELP_LAKE_WORDS = '湖中題：拿湖時要湖誰（湖0／1／2 = 前面幾次任務失敗）';
+const HELP_LAKE_WORDS = '湖中題：拿湖時要湖誰（湖0／1／2 = 前一局幾張失敗）';
 
 export const SIM_HELP_TEXT = [
   HELP_TITLE,

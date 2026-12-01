@@ -47,7 +47,7 @@ export function simCommandFromInteraction(interaction: Pick<ChatInputCommandInte
         if (role || seat) return { kind: 'usage', command: 'start' };
         return { kind: 'start', special: stageRaw === '刺殺' ? 'assassin' : 'today' };
       }
-      // 湖中題（2026-11-27）：湖、湖0～湖2（前面沒有／一次／兩次任務失敗）。
+      // 湖中題（2026-11-27）：湖、湖0～湖2（前一局 0／1／2 張失敗，2026-12-01 起，lakeQuiz.ts）。
       const lake = stageRaw ? /^湖([0-2])?$/u.exec(stageRaw) : null;
       if (lake) {
         if (role || seat) return { kind: 'usage', command: 'start' };
