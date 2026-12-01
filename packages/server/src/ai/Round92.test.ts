@@ -8,9 +8,9 @@ import { HeuristicAgent } from './HeuristicAgent';
 import { buildScenario, observationOf, type ScenarioAsk, type ScenarioFixture } from './scenarios/scenarioSuite';
 import { buildReplayObservation, seatId } from './benchmark/replayObservation';
 import { bayesOptionsOf, bayesRedShare, bayesWorlds } from './belief/BayesBelief';
-import { infoTeam92, LEVEL_K_92, levelKDelta92, missionInfo92 } from './Round92';
+import { infoTeam92, LEVEL_K_92, levelKDelta92, missionInfo92, tablePlanTeam92 } from './Round92';
 
-const KEYS = ['infoValue92', 'infoCont92', 'infoScope92', 'branch92', 'branch92Rule', 'recursiveRead92'] as const;
+const KEYS = ['infoValue92', 'infoCont92', 'infoScope92', 'branch92', 'branch92Rule', 'recursiveRead92', 'tablePlan92'] as const;
 
 // 6 刺客、7 莫甘娜、8 莫德雷德、9 奧伯倫、5 派西維爾、1 梅林；2、3、4、0 忠臣。
 const ROLES = '678951';
@@ -152,5 +152,25 @@ describe('recursiveRead92', () => {
     const rb = bayesRedShare(red, bayesOptionsOf(DEFAULT_AGENT_TUNING));
     const rr2 = bayesRedShare(red, bayesOptionsOf(T({ recursiveRead92: 1 })));
     for (const id of rb.keys()) expect(rr2.get(id)).toBeCloseTo(rb.get(id) ?? 0, 12);
+  });
+});
+
+describe('tablePlan92', () => {
+  it('off: the pipeline team is kept; on: a legal, nearly-as-clean team that covers more of the table this round', () => {
+    const obs = obsOf(['123', '234'], { kind: 'team', seat: '3' });
+    const pipe = { type: 'team_select' as const, teamIds: ['P3', 'P1', 'P2'] };
+    expect(tablePlanTeam92(DEFAULT_AGENT_TUNING, obs, pipe, ok)).toBe(pipe);
+    const a = tablePlanTeam92(T({ tablePlan92: 0.5 }), obs, pipe, ok);
+    if (a !== pipe && a.type === 'team_select') {
+      expect(a.teamIds).toContain('P3');
+      expect(a.teamIds.length).toBe(3);
+      const seen = new Set(['P1', 'P2', 'P3', 'P4']);
+      expect(a.teamIds.filter((id) => !seen.has(id)).length).toBeGreaterThan(0);
+    }
+    expect(tablePlanTeam92(T({ tablePlan92: 0.5 }), obs, pipe, () => false)).toBe(pipe);
+    // red seats are left alone
+    const red = obsOf([...R2, '3456', '4567', '5678'], { kind: 'team', seat: '6' });
+    const rp = { type: 'team_select' as const, teamIds: ['P6', 'P7', 'P8', 'P1'] };
+    expect(tablePlanTeam92(T({ tablePlan92: 0.5 }), red, rp, ok)).toBe(rp);
   });
 });

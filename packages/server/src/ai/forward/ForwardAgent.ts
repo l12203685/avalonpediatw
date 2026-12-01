@@ -62,7 +62,7 @@ import { goodCleanLeadTeam } from '../GoodRound5';
 import { goodReuseExactTeam } from '../GoodReuseExact';
 import { enforceObserverRules } from '../ObserverRules';
 import { nearTieTeam91, saveTimeRedLead91, saveTimeVote91 } from '../Realism91';
-import { infoTeam92 } from '../Round92';
+import { infoTeam92, tablePlanTeam92 } from '../Round92';
 import { loyalR2ReuseTeam, merlinR2PublicTeam } from '../BlueRound30';
 import { bayesVoteCriteria, r1SpreadTeam } from '../BlueRound33';
 import { loyalFlowPickTeam } from '../BlueRound34';
@@ -931,6 +931,13 @@ export class ForwardAgent implements AvalonAgent {
         const it = infoTeam92(this.baseline.tuning, obs, d.action, (team) => this.repairGateOk39(obs, team)
           && !lakeBar.some((id) => team.includes(id)) && (!plan39 || percivalThumbPlanAllows(plan39, obs, team)));
         if (it !== d.action) return { ...d, action: it, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a team chosen for what its result will tell (round 92)` } };
+      }
+      // Round 92 `tablePlan92` (Round92.ts; site owner 12/01「現在的AI騎士都沒有大局觀 很像各玩各的」): the leader simulates the next leaders'
+      // public-view teams up to the forced 5th and, among nearly-as-clean teams, covers the seats the round's search would otherwise miss (off: unchanged).
+      if (d.action.type === 'team_select') {
+        const tp = tablePlanTeam92(this.baseline.tuning, obs, d.action, (team) => this.repairGateOk39(obs, team)
+          && !lakeBar.some((id) => team.includes(id)) && (!plan39 || percivalThumbPlanAllows(plan39, obs, team)));
+        if (tp !== d.action) return { ...d, action: tp, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a team that completes the table's search this round (round 92)` } };
       }
       if (proven.length > 0) provenRedStats.teams++;
       if (lakeBar.some((id) => d.action.type === 'team_select' && d.action.teamIds.includes(id))) {
