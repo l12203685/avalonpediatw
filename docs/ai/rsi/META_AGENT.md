@@ -17,7 +17,7 @@
 ## 每次執行的步驟
 
 1. **同步**：`git fetch origin`，從 `origin/main` 讀：`docs/ai/rsi/archive.json`、`docs/ai/rsi/README.md`、`docs/ai/rsi/gates.json`、這一份。
-2. **挑母體**（score ＋ novelty，Darwin Gödel Machine 的做法）：候選 = status 是 `baseline`、`passed`、`adopted` 的列。
+2. **挑母體**（score ＋ novelty，Darwin Gödel Machine 的做法）：同一個 id 有好幾列時以**最後一列**為準；候選 = 最後一列的 status 是 `baseline`、`passed`、`adopted` 的 id。
    對每一個算 `分數 + 新奇加分`（分數 = `metrics.score.variant`；baseline 沒有分數就用它第一個子代的 `metrics.score.parent`；
    新奇加分照下面「策略」的公式）。取最高的；同分取比較新的。母體是 `adopted` 或 `baseline` → 從 `origin/main` 開分支；
    是 `passed`（還沒合併）→ 從那一列的 `ref`（變體分支）開分支。

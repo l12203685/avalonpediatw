@@ -41,7 +41,7 @@
 
 上場：`KNIGHT_MODEL=v5` 才用 `knightModel5.json`（`src/arena/knightModel5.ts`，`imitation4.ts` 建騎士時讀一次環境變數）；
 預設（沒設、或 `v4`）照 `knightModel4.json`，和以前一模一樣。每人那一層照舊用 profile 的 `imitation4`。
-下一代的先驗：`prior=auto` → repo 裡的 `knightModel5.json` 是哪一代（`rsi.label`），`archive.json` 裡那一代過了門檻（passed／adopted）就用 v5，否則 v4（沒過門檻的模型不會被拿來當下一代的起點）。
+下一代的先驗：`prior=auto` → repo 裡的 `knightModel5.json` 是哪一代（`rsi.label`），`archive.json` 裡**那個 id 的最後一列**是 passed／adopted 就用 v5，否則 v4（`scripts/knights/rsi/autoPrior.ts`；archive 只能加列，重評就在後面加一列同 id 的，最後一列沒過的模型不會被拿來當下一代的起點）。
 
 ### 怎麼跑
 
@@ -198,3 +198,8 @@ npx tsx scripts/knights/rsi/fidelityCompare.ts --in /repo外/fid/extract3.json -
 **湖中為什麼還是沒過**（推論）：重擬每人那一層之後湖中仍然變差；在本機用 11/30 的資料比過，沒有搜尋資料、只重擬的版本湖中和 v4 一樣，
 所以不是「每人那一層不配」，是湖中的搜尋目標本身和真人在這些局的選擇不一樣（樣本外只看全體那一層時看不出來）。
 湖中一整場最多三次、真人資料只有 2,576 筆，搜尋 404 筆在份量 0.5 時已經佔很重。`knightModel5.json` 不換（仍是第 2 代只用派隊那一版，預設照 v4）。
+
+### 依新門檻重評第 2 代（2026-12-01）
+
+`rsi-l1-20261201-g2team` 在 archive 最後加了一列同 id 的重評：用原本那次評估（run 46637186651，擂台 600 局）的同一批數字套 #268 的門檻，
+總變異距離 +4.0pp、三藍率距離 +4.0pp（點估計都 > 2pp）→ **failed**。舊的那一列沒改。因為每個 id 以最後一列為準，`prior=auto` 現在會選 v4。
