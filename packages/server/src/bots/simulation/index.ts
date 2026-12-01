@@ -58,13 +58,15 @@ export function getSimEngine(): SimEngine {
       persistence: getSimPersistence(),
       // 站長 2026-11-26：/公布 附「百科AI 會派」的前三種（正式機器人重派，aiRead.aiPicks）。
       // 站長 2026-11-27：/公布 藿藿 → 那一位 AI騎士（開關＋殘差層）。
-      aiPicks: (game, seat, point, knightId): ReturnType<typeof aiPicks> => aiPicks(game, seat, point, knightId ? { knightId } : {}),
+      // 站長 2026-12-01：每一題另外比幾位騎士（session.ts chooseRevealKnights），那幾位各自最多花 budgetMs。
+      aiPicks: (game, seat, point, knightId, budgetMs): ReturnType<typeof aiPicks> =>
+        aiPicks(game, seat, point, { ...(knightId ? { knightId } : {}), ...(budgetMs !== undefined ? { budgetMs } : {}) }),
       // 站長 2026-11-26：玩家說爛局、吐槽的話記到 /意見 同一個地方（管理員頻道），不等它。
       feedbackSink: (record): void => { void getFeedbackService().recordSimFeedback(record); },
       // 站長 2026-11-27 出題學思考：公布時把寫了「為什麼」的答案存進私人那份試算表（answerLog.ts）。
       answerSink: (rows): void => { whyLog ??= createSimWhyLog(); void whyLog?.append(rows); },
-      // 每日思考題公布時另外列的兩位 AI騎士（dailyQuiz.ts）。
-      quizKnights: (): string[] => dailyQuizConfig().knights,
+      // 每一題公布時拿來跟百科比的 AI騎士（先試 SIM_DAILY_QUIZ_KNIGHTS，再照學習樣本多到少；dailyQuiz.ts）。
+      revealKnights: (): string[] => dailyQuizConfig().knights,
     });
   }
   return engine;
@@ -97,7 +99,8 @@ export async function flushSimulation(timeoutMs = 8_000): Promise<void> {
 }
 
 /** 測試用：換掉單例。 */
-export function __setSimForTests(next: { loader?: SimBankLoader | null; engine?: SimEngine | null; persistence?: SimPersistence | null }): void {
+export function __setSimForTests(next: { loader?: SimBankLoader | null; engine?: SimEngine | null; persistence?: SimPersistence | null; dailyQuiz?: DailyQuiz | null }): void {
+  if (next.dailyQuiz !== undefined) dailyQuiz = next.dailyQuiz;
   if (next.loader !== undefined) loader = next.loader;
   if (next.engine !== undefined) engine = next.engine;
   if (next.persistence !== undefined) persistence = next.persistence;

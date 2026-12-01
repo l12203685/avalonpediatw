@@ -26,6 +26,13 @@ export function answerSimTextCommand(text: string, req: SimRequest): Promise<Sim
   return getSimEngine().handleText(text, req);
 }
 
+/** 沒有任何選項的 /模擬（站長 2026-12-01：這時候有每日題還沒出，就開每日題，dailyQuiz.ts lineOnPlainStart）。 */
+export function isPlainSimStart(text: string): boolean {
+  if (!SIM_CONFIG.commandsEnabled) return false;
+  const cmd = parseSimCommand(text);
+  return !!cmd && cmd.kind === 'start' && Object.keys(cmd).length === 1;
+}
+
 /** 開關開著、而且這段文字是模擬指令（含看不懂的 /派西 2）。 */
 export function isActiveSimCommand(text: string): boolean {
   return SIM_CONFIG.commandsEnabled && isSimCommandText(text);

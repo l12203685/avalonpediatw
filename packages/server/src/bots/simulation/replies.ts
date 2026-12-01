@@ -505,9 +505,11 @@ export function noLakeText(): string {
  * 每日思考題（站長 2026-11-27「出題時一天可以多出幾題 … 早（0700）中（1100）午（1500）晚（1900）」）：開題文字前面加一行標題、
  * 後面加一行請大家寫為什麼。
  */
-export function quizStartText(label: string, startText: string, platform: SimPlatform): string {
+export function quizStartText(label: string, startText: string, platform: SimPlatform, asked = false): string {
   const where = platform === 'discord' ? '頻道' : '群組';
-  return `🧠 每日思考題（${label}）\n${startText}\n作答時同一行寫一句「為什麼」（例：/派 135 因為…），${where}裡每個人都可以答，有人 /公布 就對答案`;
+  // 站長 2026-12-01：有每日題還沒出時，沒有選項的 /模擬 開的就是這一題；講明這是每日題。
+  const head = asked ? `🧠 這題是今天的每日思考題（${label}）` : `🧠 每日思考題（${label}）`;
+  return `${head}\n${startText}\n作答時同一行寫一句「為什麼」（例：/派 135 因為…），${where}裡每個人都可以答，有人 /公布 就對答案`;
 }
 
 // ─── /派 之後 ─────────────────────────────────────────────────────────────
@@ -1072,7 +1074,7 @@ export interface RevealInput {
   everyone?: EveryoneAnswer[];
   /** 百科AI 在這題那一刻會派（刺）的前幾種（aiRead.aiPicks，站長 2026-11-26）；沒給就不印那一行。 */
   aiPicks?: AiPicks | null;
-  /** 每日思考題：另外幾位 AI騎士 的前幾名（站長 2026-11-27）。 */
+  /** 另外幾位 AI騎士 的前幾名（每一題都列，跟百科不同的才列；站長 2026-12-01，session.ts chooseRevealKnights）。 */
   moreAiPicks?: AiPicks[];
   /** 湖中題：真人湖誰、宣告什麼、那一家其實是好是壞；1 對 1 時你湖誰。 */
   lake?: { holderSeat: number; realTarget: number; realRed: boolean; claim: 'good' | 'evil' | null; mine: { target: number; red: boolean; coAnswer: boolean } | null };

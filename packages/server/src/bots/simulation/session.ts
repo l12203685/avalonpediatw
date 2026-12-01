@@ -138,6 +138,7 @@ import {
 import { maskOf } from './seats';
 import { selectStart } from './spotValue';
 import { lakeSpotLabel, lakeSpots, lakeTargetIsRed, selectLake, validLakeTargets } from './lakeQuiz';
+import { DEFAULT_KNIGHT_ID } from '../../arena/knights';
 
 export type SimPhase = 'answering' | 'answered' | 'no-more-decisions';
 
@@ -250,6 +251,11 @@ export interface SimReply {
    * `names`：1～0 家的名字（跟文字那一行同一份，seatNames.ts；站長 2026-11-26「公布時的圖上沒有玩家id」）。
    */
   image?: { game: SimGame; title: string; names?: readonly string[] };
+  /**
+   * commit() 會把這一題結束掉（/公布、/結束、沒能接回來的題目）：那一題的 key。每日思考題（dailyQuiz.ts，站長 2026-12-01
+   * 「不可能 因為有人開題你才會出題」）看這個，在同一則回覆裡接著出下一題。
+   */
+  closes?: string;
 }
 
 /** 每日思考題開什麼題（dailyQuiz.ts）：2-5（midRound 2）或湖中題（前一局幾張失敗；null = 不限）。 */
@@ -437,11 +443,11 @@ export class SimSessionStore {
 
   /**
    * 這個聊天室有沒有還沒公布／結束的題目（任何一種：玩家開的、之前的每日思考題）。`idleMs`：超過這麼久沒人動的不算
-   * （沒給 = 都算）。
+   * （沒給 = 都算）。`except`：這一題不算（同一則回覆正要把它公布／結束掉）。
    */
-  hasOpenInChat(chatKey: string, now: number, idleMs = Number.POSITIVE_INFINITY): boolean {
+  hasOpenInChat(chatKey: string, now: number, idleMs = Number.POSITIVE_INFINITY, except?: string): boolean {
     this.sweep(now);
-    for (const s of this.sessions.values()) if (s.chatKey === chatKey && now - s.lastActiveAt < idleMs) return true;
+    for (const s of this.sessions.values()) if (s.chatKey === chatKey && s.key !== except && now - s.lastActiveAt < idleMs) return true;
     return false;
   }
 
@@ -579,7 +585,7 @@ export interface SimEngineOptions {
    * /公布 的「百科AI 會派」那一行（站長 2026-11-26；aiRead.aiPicks：正式機器人在題目那一刻重派很多次）。
    * 正式機（index.ts）給；沒給 = 不印那一行（測試的全題庫掃描不用每題都重派）。丟錯 = 不印，/公布 照常。
    */
-  aiPicks?: (game: SimGame, seat: number, point: AiPickPoint, knightId?: string) => Promise<AiPicks | null>;
+  aiPicks?: (game: SimGame, seat: number, point: AiPickPoint, knightId?: string, budgetMs?: number) => Promise<AiPicks | null>;
   /**
    * 玩家對題目的回饋（feedback.ts，站長 2026-11-26）記到哪裡：正式機（index.ts）交給 /意見 同一個地方（feedback/service.ts，
    * 管理員頻道）。沒給 = 照樣認得、回覆、計數，只是不轉出去。從不等它（不擋回覆），丟錯也不影響回覆。
@@ -589,8 +595,44 @@ export interface SimEngineOptions {
    * 公布時，這題有人寫了「為什麼」：答案＋理由交給這裡存（index.ts 接私人那份試算表，answerLog.ts）。不等它、不丟錯。
    */
   answerSink?: (rows: SimWhyRow[]) => void;
-  /** 每日思考題公布時另外列哪幾位 AI騎士 的前幾名（名冊 id；百科一定列）。 */
-  quizKnights?: () => string[];
+  /**
+   * 每一題 /公布 拿來跟百科比的 AI騎士（名冊 id，先試的在前；站長 2026-12-01，見 chooseRevealKnights）。
+   * 沒給 = 只列百科（測試的全題庫掃描不用每題都重派）。最多看 REVEAL_KNIGHT_SCAN_MAX 位。
+   */
+  revealKnights?: () => string[];
+}
+
+/**
+ * /公布 的 AI騎士 那幾行（站長 2026-12-01：「還有每次出題 除了AI騎士_百科 的決策外 也至少都要有 另外兩個不同 AI騎士_{非百科}
+ * 的決策結果 (如果決策結果都會一樣那只需要輸出 AI騎士_百科 的選擇就好)」）：每一題（玩家開的、每日題，2-5、湖中、刺殺…）
+ * 都照名冊順序（revealKnights）一位一位重派，最多看 REVEAL_KNIGHT_SCAN_MAX 位、另外的騎士加起來最多花 REVEAL_KNIGHT_BUDGET_MS
+ * （每一位最多 REVEAL_KNIGHT_EACH_MS），找到兩位「第一選擇」彼此不同、也跟百科不同的就停。
+ */
+export const REVEAL_KNIGHT_SCAN_MAX = 6;
+export const REVEAL_KNIGHT_BUDGET_MS = 4_000;
+export const REVEAL_KNIGHT_EACH_MS = 1_000;
+export const REVEAL_KNIGHTS_SHOWN = 2;
+
+/** 一位騎士的「決策」＝它最常派（刺、湖）的那一種。 */
+function topPickKey(ai: AiPicks | null | undefined): string {
+  return ai?.picks[0]?.seats.join(',') ?? '';
+}
+
+/**
+ * 百科以外要列哪兩位（照看的順序）：
+ *   - 每一位的第一選擇都跟百科一樣 → 一位都不列（只列百科）；
+ *   - 第一位：第一個跟百科不一樣的；第二位：先找跟百科、跟第一位都不一樣的，沒有就再一個跟百科不一樣的，
+ *     再沒有就一位跟百科一樣的（至少兩位，而且兩位的決策不同）。
+ */
+export function chooseRevealKnights(baike: AiPicks | null, scanned: readonly AiPicks[], shown = REVEAL_KNIGHTS_SHOWN): AiPicks[] {
+  const base = topPickKey(baike);
+  const differ = scanned.filter((k) => topPickKey(k) !== base);
+  if (differ.length === 0 || shown <= 0) return [];
+  const first = differ[0];
+  const second = differ.find((k) => k !== first && topPickKey(k) !== topPickKey(first))
+    ?? differ.find((k) => k !== first)
+    ?? scanned.find((k) => k !== first);
+  return (second ? [first, second] : [first]).slice(0, shown);
 }
 
 /** 記得幾個聊天室最近的 /公布、幾組「已經回過這題的回饋」（只在記憶體，重啟就忘）。 */
@@ -805,12 +847,18 @@ export class SimEngine {
    * `idleMs`：超過這麼久沒人動的題目不算開著（沒給 = 都算，照站長的話）。
    * `quiz.fallback`：題庫裡沒有 `spec` 這種題（例如某種張數的湖中題）時改出的。
    * 跟其他指令一樣：回覆送出去之後才呼叫 commit()；呼叫端用 withLock 包起來。
+   * 站長 2026-12-01：「不可能 因為有人開題你才會出題」→ 題目結束的那一刻接著出（dailyQuiz.ts）：
+   *   - `opts.closing`：同一則回覆裡正要公布／結束的那一題（SimReply.closes）。它不算開著；呼叫端要先 commit 那一則
+   *     （把題目關掉）再 commit 這一題。commit 時這個聊天室還有開著的題目（那一則沒關成）→ 這一題不開，絕不蓋掉。
+   *   - `opts.asked`：玩家打了沒有選項的 /模擬，這一題當作他開的（開頭講明是每日一題）。
+   *   - `opts.eventKey`：LINE 的事件（重送時不再開第二題，跟 handle() 一樣）。
    */
   async startQuiz(
     req: Pick<SimRequest, 'platform' | 'chatId'>,
     spec: QuizStartSpec,
     quiz: { key: string; label: string; fallback?: { spec: QuizStartSpec; label: string } },
     idleMs?: number,
+    opts: { closing?: string; asked?: boolean; eventKey?: string } = {},
   ): Promise<SimReply | null> {
     if (!SIM_CONFIG.commandsEnabled) return null;
     const persistence = this.opts.persistence;
@@ -820,14 +868,34 @@ export class SimEngine {
     }
     const full: SimRequest = { platform: req.platform, chatId: req.chatId, shared: true };
     const now = this.now();
-    if (this.store.hasOpenInChat(chatKeyFor(full), now, idleMs)) return null;
+    const chatKey = chatKeyFor(full);
+    if (this.store.hasOpenInChat(chatKey, now, idleMs, opts.closing)) return null;
     const key = sessionKeyFor(full);
-    const previous = this.store.get(key, now);
-    let reply = await this.start({ kind: 'start', ...spec }, full, key, previous, now, quiz);
+    // 正要結束的那一題剛好是上一題每日題（同一個 key）：不算「蓋掉」。
+    const kept = this.store.get(key, now);
+    const previous = kept && kept.key !== opts.closing ? kept : null;
+    const asked = opts.asked ? { asked: true } : {};
+    let reply = await this.start({ kind: 'start', ...spec }, full, key, previous, now, { ...quiz, ...asked });
     if (reply.kind === 'select' && quiz.fallback) {
-      reply = await this.start({ kind: 'start', ...quiz.fallback.spec }, full, key, previous, now, { key: quiz.key, label: quiz.fallback.label });
+      reply = await this.start({ kind: 'start', ...quiz.fallback.spec }, full, key, previous, now, { key: quiz.key, label: quiz.fallback.label, ...asked });
     }
-    return reply.kind === 'start' ? reply : null;
+    if (reply.kind !== 'start') return null;
+    const commit = reply.commit;
+    const eventKey = opts.eventKey ? simIdHash(opts.eventKey) : undefined;
+    return {
+      ...reply,
+      commit: (): void => {
+        // 那一則沒有把題目關掉（不該發生：呼叫端用 withLock、先 commit 那一則）：不開，絕不蓋掉開著的題目。
+        if (this.store.hasOpenInChat(chatKey, this.now(), idleMs)) return;
+        commit();
+        if (eventKey) this.store.noteAnsweredEvent(eventKey);
+      },
+    };
+  }
+
+  /** LINE 重送：這個事件第一次的回覆已經送出（handle() 也看這個）。 */
+  eventAnswered(eventKey: string): boolean {
+    return this.store.eventAnswered(simIdHash(eventKey));
   }
 
   async handle(cmd: SimCommand, req: SimRequest): Promise<SimReply | null> {
@@ -923,6 +991,7 @@ export class SimEngine {
         text: withCoAnswerMark(endedNoticeText(session.exerciseId, 'lost'), coAnswer),
         kind: 'no-session',
         sessionOpen: false,
+        closes: session.key,
         commit: (): void => {
           if (this.store.get(session.key, this.now())?.version !== session.version) return;
           this.store.delete(session.key);
@@ -971,6 +1040,7 @@ export class SimEngine {
           text: withCoAnswerMark(endedText(session.exerciseId), coAnswer),
           kind: 'end',
           sessionOpen: false,
+          closes: session.key,
           commit: (): void => {
             if (this.store.get(session.key, this.now())?.version !== session.version) return;
             this.store.delete(session.key);
@@ -1053,7 +1123,7 @@ export class SimEngine {
     key: string,
     previous: SimSession | null,
     now: number,
-    quiz?: { key: string; label: string },
+    quiz?: { key: string; label: string; asked?: boolean },
   ): Promise<SimReply> {
     const bank = await this.opts.bank();
     if (!bank || bank.games.length === 0) return { text: BANK_NOT_READY_TEXT, kind: 'bank', commit: NOOP, sessionOpen: !!previous };
@@ -1098,7 +1168,7 @@ export class SimEngine {
       : lakeSpot
         ? formatLakeStart({ ...common, fails: lakeSpotLabel(lakeSpot), targets: validLakeTargets(game, lakeSpot.lake) })
         : formatStart({ ...common, decision: events[cursor] as ProposalEvent });
-    if (quiz) text = quizStartText(quiz.label, text, req.platform);
+    if (quiz) text = quizStartText(quiz.label, text, req.platform, !!quiz.asked);
     const role = game.seatRoles[picked.seat - 1];
     return {
       text,
@@ -1300,8 +1370,8 @@ export class SimEngine {
     return this.reply(text, 'read', t, now, () => { this.counts.aiReads += 1; });
   }
 
-  /** 百科AI 在這題那一刻會派（刺）的前幾種；沒設定、算不出來或丟錯 → null（/公布 照常，只是少那一行）。 */
-  private async revealAiPicks(game: SimGame, session: SimSession, knightId?: string): Promise<AiPicks | null> {
+  /** 百科AI（或 `knightId` 那位）在這題那一刻會派（刺）的前幾種；沒設定、算不出來或丟錯 → null（/公布 照常，只是少那一行）。 */
+  private async revealAiPicks(game: SimGame, session: SimSession, knightId?: string, budgetMs?: number): Promise<AiPicks | null> {
     const fn = this.opts.aiPicks;
     if (!fn) return null;
     try {
@@ -1310,11 +1380,37 @@ export class SimEngine {
         : session.lake !== undefined
           ? { kind: 'lake', lake: session.lake }
           : { kind: 'team_select', proposal: session.decision };
+      if (budgetMs !== undefined) return await fn(game, session.seat, point, knightId, budgetMs);
       return await (knightId ? fn(game, session.seat, point, knightId) : fn(game, session.seat, point));
     } catch (err) {
       console.warn(`[sim] /公布 AI picks failed (${err instanceof Error ? err.name : typeof err})`);
       return null;
     }
+  }
+
+  /**
+   * /公布 的 AI騎士 那幾行（站長 2026-12-01，見 chooseRevealKnights）：百科一定算；名冊裡的騎士照順序最多看
+   * REVEAL_KNIGHT_SCAN_MAX 位，找到兩位決策彼此不同、也跟百科不同的就停。`/公布 藿藿` 指定的那一位排在百科後面一定列，
+   * 不算在那兩位裡。`ai` = 第一行（沒指定 = 百科；指定 = 那一位，百科改列在 more 的第一行）。
+   */
+  private async revealKnightPicks(game: SimGame, session: SimSession, knightId?: string): Promise<{ ai: AiPicks | null; more: AiPicks[] }> {
+    const asked = knightId ? await this.revealAiPicks(game, session, knightId) : null;
+    const baike = knightId ? (this.opts.revealKnights ? await this.revealAiPicks(game, session) : null) : await this.revealAiPicks(game, session);
+    const ids = (this.opts.revealKnights?.() ?? []).filter((id, i, all) => id !== DEFAULT_KNIGHT_ID && id !== knightId && all.indexOf(id) === i);
+    const scanned: AiPicks[] = [];
+    // 花多久看真的時鐘（this.now 在測試裡是固定的）。
+    const t0 = Date.now();
+    for (const id of ids.slice(0, REVEAL_KNIGHT_SCAN_MAX)) {
+      if (Date.now() - t0 > REVEAL_KNIGHT_BUDGET_MS) break;
+      const k = await this.revealAiPicks(game, session, id, REVEAL_KNIGHT_EACH_MS);
+      if (!k || k.picks.length === 0) continue;
+      scanned.push(k);
+      const chosen = chooseRevealKnights(baike, scanned);
+      if (chosen.length === REVEAL_KNIGHTS_SHOWN && new Set([topPickKey(baike), ...chosen.map(topPickKey)]).size === REVEAL_KNIGHTS_SHOWN + 1) break;
+    }
+    const chosen = chooseRevealKnights(baike, scanned);
+    if (!knightId) return { ai: baike, more: chosen };
+    return { ai: asked, more: [...(baike ? [baike] : []), ...chosen] };
   }
 
   private async reveal(
@@ -1326,15 +1422,7 @@ export class SimEngine {
     knightId?: string,
   ): Promise<SimReply> {
     const { session } = t;
-    const ai = await this.revealAiPicks(game, session, knightId);
-    // 每日思考題（站長 2026-11-27「公布像現在一樣，再加 2–3 位 AI騎士 的前三名」）：另外列幾位騎士。
-    const more: AiPicks[] = [];
-    if (session.quiz && !knightId) {
-      for (const id of (this.opts.quizKnights?.() ?? []).slice(0, 2)) {
-        const k = await this.revealAiPicks(game, session, id);
-        if (k) more.push(k);
-      }
-    }
+    const { ai, more } = await this.revealKnightPicks(game, session, knightId);
     const events = publicEvents(game);
     const answers = [...session.answers.entries()]
       .sort((a, b) => a[0] - b[0])
@@ -1366,6 +1454,7 @@ export class SimEngine {
       text,
       kind: 'reveal',
       sessionOpen: false,
+      closes: session.key,
       image: { game, title: session.exerciseId, ...(seatNames ? { names: seatNames } : {}) },
       commit: (): void => {
         const current = this.store.get(session.key, this.now());
