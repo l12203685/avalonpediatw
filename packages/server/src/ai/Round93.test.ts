@@ -6,9 +6,9 @@
 import { describe, expect, it } from 'vitest';
 import { AGENT_TUNING_KEYS, DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, parseTuningFlag, type AgentTuning } from './AgentTuning';
 import { buildScenario, observationOf, type ScenarioAsk, type ScenarioFixture } from './scenarios/scenarioSuite';
-import { BITE_KEEP_93, ironBiteTeam93, isIronBite93, lastOneFailTeam93, redSpreadTeam93 } from './Round93';
+import { BITE_KEEP_93, exactCopyTeam93, ironBiteTeam93, isExactCopy93, isIronBite93, lastOneFailTeam93, redSpreadTeam93, respondClass93 } from './Round93';
 
-const KEYS = ['ironBite93', 'redSpread93'] as const;
+const KEYS = ['ironBite93', 'redSpread93', 'exactCopy93', 'exactCopyRoles93'] as const;
 
 // 6 刺客、7 莫甘娜、8 莫德雷德、9 奧伯倫、5 派西維爾、1 梅林；2、3、4、0 忠臣。
 const ROLES = '678951';
@@ -37,6 +37,9 @@ describe('round 93 switches', () => {
     expect(parseTuningFlag('redSpread93=0.7')).toEqual({ redSpread93: 0.7 });
     expect(() => parseTuningFlag('ironBite93=4')).toThrow();
     expect(() => parseTuningFlag('redSpread93=2')).toThrow();
+    expect(parseTuningFlag('exactCopy93=0.9')).toEqual({ exactCopy93: 0.9 });
+    expect(parseTuningFlag('exactCopyRoles93=1')).toEqual({ exactCopyRoles93: 1 });
+    expect(() => parseTuningFlag('exactCopyRoles93=8')).toThrow();
   });
 
   it('keep rates are human ÷ bot, in (0, 1)', () => {
@@ -101,5 +104,42 @@ describe('redSpreadTeam93', () => {
     const jac = (x: string[], y: string[]): number => { const i = x.filter((v) => y.includes(v)).length; return i / (x.length + y.length - i); };
     const ov = (t: string[]): number => Math.max(...earlier.map((e) => jac(t, e)));
     expect(ov(ids)).toBeLessThan(ov(pipe.teamIds));
+  });
+});
+
+describe('exactCopyTeam93', () => {
+  // 第 1 局：1 家派 145，2 家（忠臣）當隊長。
+  const R1 = ['145'];
+  const prev = { leader: 'P1', team: ['P1', 'P4', 'P5'] };
+
+  it('the pure-copy shape and the wiki-24 classes', () => {
+    expect(isExactCopy93(['P2', 'P4', 'P5'], 'P2', prev)).toBe(true);
+    expect(isExactCopy93(['P2', 'P1', 'P5'], 'P2', prev)).toBe(false);
+    // already on the previous team: re-proposing it whole is not counted
+    expect(isExactCopy93(['P1', 'P4', 'P5'], 'P4', prev)).toBe(false);
+    expect(respondClass93(['P2', 'P4', 'P10'], 'P2', prev)).toBe('respect');
+    expect(respondClass93(['P2', 'P3', 'P10'], 'P2', prev)).toBe('correct');
+    expect(respondClass93(['P2', 'P1', 'P4'], 'P2', prev)).toBe('extend');
+  });
+
+  it('off, a red leader, or a role outside the bits: unchanged (same object)', () => {
+    const obs = obsOf(R1, { kind: 'team', seat: '2' });
+    const copy = sel(['P2', 'P4', 'P5']);
+    expect(exactCopyTeam93(DEFAULT_AGENT_TUNING, obs, copy, ok)).toBe(copy);
+    expect(exactCopyTeam93(T({ exactCopy93: 0.01, exactCopyRoles93: 2 }), obs, copy, ok)).toBe(copy);
+    const fresh = sel(['P2', 'P3', 'P10']);
+    expect(exactCopyTeam93(T({ exactCopy93: 0.01 }), obs, fresh, ok)).toBe(fresh);
+  });
+
+  it('on: a pure copy becomes a respecting team (one of the last team kept), the leader on it, not proposed before', () => {
+    const obs = obsOf(R1, { kind: 'team', seat: '2' });
+    const copy = sel(['P2', 'P4', 'P5']);
+    const a = exactCopyTeam93(T({ exactCopy93: 0.01 }), obs, copy, ok);
+    expect(a).not.toBe(copy);
+    const ids = (a as { teamIds: string[] }).teamIds;
+    expect(ids).toContain('P2');
+    expect(isExactCopy93(ids, 'P2', prev)).toBe(false);
+    expect(respondClass93(ids, 'P2', prev)).toBe('respect');
+    expect(exactCopyTeam93(T({ exactCopy93: 0.01 }), obs, copy, () => false)).toBe(copy);
   });
 });

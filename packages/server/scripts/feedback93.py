@@ -109,6 +109,16 @@ def analyse(games):
                         if x in team or side(role(x)) != 'blue':
                             continue
                         add('3c:base_outblue', x in appr)
+                # ---- 6. 完全照派（站長 12/2 的定義）：上一隊扣掉上一個隊長、換成自己，其他人完全一樣；自己本來就在上一隊上照派不算 ----
+                if prev and not prev[-1][4] and att >= 2:
+                    pl, pt = prev[-1][0], prev[-1][1]
+                    pos = 'a2' if att == 2 else 'a3' if att == 3 else ('a4' if not forced else 'a5')
+                    rk = 'R1' if rnd == 1 else 'R2+'
+                    exact = leader not in pt and pl in pt and team - {leader} == pt - {pl}
+                    for kk in (f'xc:{rk}:{pos}', f'xc:{rk}:{pos}:{lc}', f'xc:{rk}:{pos}:{ls}', f'xc:{pos}:{ls}', f'xc:{ls}:{"forced" if forced else "open"}'):
+                        add(kk, exact)
+                    if leader in pt:
+                        add(f'xcin:{rk}:{ls}', team == pt)
                 # ---- 5. 照派 ---------------------------------------------------------
                 if rnd >= 2 and not forced and prev and not prev[-1][4]:
                     add(f'same:{ls}', team == prev[-1][1])
@@ -234,6 +244,26 @@ ROWS = [
     ('　紅方隊長（第 5 次）', '3b:red:forced'),
     ('3c 隊外藍方贊成這種隊', '3c:outblue'),
     ('　（對照）隊外藍方贊成任何非強制的隊', '3c:base_outblue'),
+    ('完全照派（上一隊 − 上一個隊長 ＋ 自己）：第 1 局第 2 次（2家）', 'xc:R1:a2'),
+    ('　第 1 局第 3 次（3家）', 'xc:R1:a3'),
+    ('　第 1 局第 4 次', 'xc:R1:a4'),
+    ('　第 1 局第 5 次（強制）', 'xc:R1:a5'),
+    ('　第 2 局起第 2 次', 'xc:R2+:a2'),
+    ('　第 2 局起第 3 次', 'xc:R2+:a3'),
+    ('　第 2 局起第 4 次', 'xc:R2+:a4'),
+    ('　第 2 局起第 5 次（強制）', 'xc:R2+:a5'),
+    ('　第 1 局第 2 次：忠臣', 'xc:R1:a2:loyal'),
+    ('　第 1 局第 2 次：派西', 'xc:R1:a2:percival'),
+    ('　第 1 局第 2 次：梅林', 'xc:R1:a2:merlin'),
+    ('　第 1 局第 2 次：紅方', 'xc:R1:a2:red'),
+    ('　第 1 局第 3 次：忠臣', 'xc:R1:a3:loyal'),
+    ('　第 1 局第 3 次：派西', 'xc:R1:a3:percival'),
+    ('　第 1 局第 3 次：梅林', 'xc:R1:a3:merlin'),
+    ('　第 1 局第 3 次：紅方', 'xc:R1:a3:red'),
+    ('　藍方，非強制（全部）', 'xc:blue:open'),
+    ('　紅方，非強制（全部）', 'xc:red:open'),
+    ('　（不算）自己本來在上一隊上、整隊照派：藍方第 1 局', 'xcin:R1:blue'),
+    ('　（不算）同上：藍方第 2 局起', 'xcin:R2+:blue'),
     ('照派：同一局連續兩次完全一樣（第 2 局起）', 'same:all'),
     ('　藍方隊長', 'same:blue'),
     ('　紅方隊長', 'same:red'),

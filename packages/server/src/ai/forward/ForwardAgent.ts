@@ -63,7 +63,7 @@ import { goodReuseExactTeam } from '../GoodReuseExact';
 import { enforceObserverRules } from '../ObserverRules';
 import { nearTieTeam91, saveTimeRedLead91, saveTimeVote91 } from '../Realism91';
 import { infoTeam92, tablePlanTeam92 } from '../Round92';
-import { ironBiteTeam93, redSpreadTeam93 } from '../Round93';
+import { exactCopyTeam93, ironBiteTeam93, redSpreadTeam93 } from '../Round93';
 import { ai01TwoRedR3White, ai02SplitR1AnchorTeam, ai03ClarifySplitTeam, ai04TwoBlueR3Team, ai04TwoBlueR3Vote } from '../Issue238Exp';
 import { loyalR2ReuseTeam, merlinR2PublicTeam } from '../BlueRound30';
 import { bayesVoteCriteria, r1SpreadTeam } from '../BlueRound33';
@@ -957,6 +957,8 @@ export class ForwardAgent implements AvalonAgent {
           && !lakeBar.some((id) => team.includes(id)) && (!plan39 || percivalThumbPlanAllows(plan39, obs, team));
         const ib = ironBiteTeam93(this.baseline.tuning, obs, d.action, allowed93);
         if (ib !== d.action) return { ...d, action: ib, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → not biting just one of the team that failed (round 93)` } };
+        const xc = exactCopyTeam93(this.baseline.tuning, obs, d.action, allowed93);
+        if (xc !== d.action) return { ...d, action: xc, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → not a pure copy of the last team; respect first (round 93)` } };
         const rs = redSpreadTeam93(this.baseline.tuning, obs, d.action, allowed93);
         if (rs !== d.action) return { ...d, action: rs, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a red leader spreads from the round's earlier teams (round 93)` } };
       }

@@ -18,12 +18,20 @@
  * - `redSpread93` = δ（0 關）：紅方隊長第 2 局起非強制，正式流程的隊和同一局前面某一隊幾乎一樣（Jaccard ≥ `SPREAD_HI_93`）→ 在
  *   公開視角乾淨機率 ≥ δ × 原本那一隊、隊上自己認得的紅人數一樣、沒有被派過的隊裡，挑和前面的提議重疊最少的（紅方分散，不跟著收斂；
  *   公開視角的後驗本身讀前面的提議與票，所以也順便讀票）。同分比乾淨機率，再比固定雜湊。
+ * - `exactCopy93` = δ（0 關；站長 2026-12-02 的裁定，這裡是轉述）：「完全照派」= 上一隊扣掉上一個隊長、換成自己，其他人完全一樣
+ *   （例：1 家派 1AB、2 家派 2AB、3 家派 3AB）；自己本來就在上一隊上、整隊照派不算。走分支不影響勝率時，回應上一隊以尊重為主、延伸／修正為輔，
+ *   避免完全照派（特別是第 2、3 家）：場上可選的合理組合越多，梅林越能用自己的資訊在公開的派票裡找到交集。
+ *   藍方隊長非強制、正式流程的隊是完全照派 → 在乾淨機率 ≥ δ × 原本那一隊、不是完全照派、這一局沒派過的隊裡，先挑「尊重」
+ *   （上一隊的人（含上一個隊長）剛好留一個），再挑「延伸／修正」（留兩個以上／一個都不留；wiki-24）；同一類比乾淨機率，再比固定雜湊。
+ *   `exactCopyRoles93`（位元）：1 = 忠臣、2 = 派西、4 = 梅林；0 = 三個都算。梅林用公開視角的後驗算乾淨機率、候選不放他看得到的紅；
+ *   派西第 1 局的候選不放拇指（站長 10/14，D5 拇指疊拇指的例外照舊）。硬規則照舊（`allowed`）。
  */
 import { AVALON_CONFIG } from '@avalon/shared';
 import type { AgentTuning } from './AgentTuning';
 import type { AgentAction, PlayerObservation } from './types';
 import { bayesOptionsOf, bayesWorlds } from './belief/BayesBelief';
 import { hash01 } from './Realism91';
+import { percivalR1IncludedThumb } from './PercivalThumbs';
 
 /** `ironBite93`：保留鐵咬的比例 = 兩邊都強的真人 ÷ 機器人（`scripts/feedback93.py`，現行預設 583001 第 0–2,999 局）。 */
 export const BITE_KEEP_93 = {
@@ -38,7 +46,7 @@ export const BITE_BAND_93 = 0.5;
 export const SPREAD_HI_93 = 0.6;
 
 /** 診斷計數（自我對打拆解用；不影響決策）。 */
-export const round93Stats = { biteSeen: 0, biteKept: 0, biteBlue: 0, biteRed: 0, biteNoAlt: 0, spreadSeen: 0, spread: 0 };
+export const round93Stats = { biteSeen: 0, biteKept: 0, biteBlue: 0, biteRed: 0, biteNoAlt: 0, spreadSeen: 0, spread: 0, copySeen: 0, copyRespect: 0, copyOther: 0, copyNoAlt: 0 };
 
 type Allowed = (team: readonly string[]) => boolean;
 
@@ -182,5 +190,71 @@ export function redSpreadTeam93(tuning: Readonly<AgentTuning>, obs: PlayerObserv
   }
   if (!best) return action;
   round93Stats.spread++;
+  return { type: 'team_select', teamIds: best.team };
+}
+
+/** 這一局上一個（別人的）提議；沒有 = null。 */
+function prevProposal93(obs: PlayerObservation): { leader: string; team: string[] } | null {
+  const round = obs.currentRound ?? 1;
+  const earlier = (obs.voteHistory ?? []).filter((v) => v.round === round && v.team.length > 0);
+  const prev = earlier[earlier.length - 1];
+  return prev && prev.leader !== obs.myPlayerId ? { leader: prev.leader, team: [...prev.team] } : null;
+}
+
+/** 完全照派：自己不在上一隊上、上一個隊長在，這一隊 = 上一隊 − 上一個隊長 ＋ 自己。 */
+export function isExactCopy93(team: readonly string[], me: string, prev: { leader: string; team: readonly string[] }): boolean {
+  if (prev.team.includes(me) || !prev.team.includes(prev.leader) || !team.includes(me) || team.length !== prev.team.length) return false;
+  const rest = prev.team.filter((id) => id !== prev.leader);
+  return team.every((id) => id === me || rest.includes(id));
+}
+
+/** wiki-24 對上一隊的回應：上一隊的人（含上一個隊長、不算自己）留幾個 → 1 = 尊重、0 = 修正、≥ 2 = 延伸。 */
+export function respondClass93(team: readonly string[], me: string, prev: { leader: string; team: readonly string[] }): 'respect' | 'correct' | 'extend' {
+  const kept = team.filter((id) => id !== me && prev.team.includes(id)).length;
+  return kept === 1 ? 'respect' : kept === 0 ? 'correct' : 'extend';
+}
+
+/**
+ * `exactCopy93`：見檔頭。不適用或沒有可換的隊時回傳原本的動作（同一個物件）。
+ */
+export function exactCopyTeam93(tuning: Readonly<AgentTuning>, obs: PlayerObservation, action: AgentAction, allowed: Allowed): AgentAction {
+  const delta = tuning.exactCopy93 ?? 0;
+  if (!(delta > 0) || action.type !== 'team_select' || camp(obs) !== 'good' || obs.publicLoyalView === true) return action;
+  const rb = (tuning.exactCopyRoles93 ?? 0) || 7;
+  const role = obs.myRole;
+  const bit = role === 'loyal' ? 1 : role === 'percival' ? 2 : role === 'merlin' ? 4 : 0;
+  if ((rb & bit) === 0) return action;
+  if ((obs.failCount ?? 0) >= 4) return action;
+  const prev = prevProposal93(obs);
+  const me = obs.myPlayerId;
+  if (!prev || !isExactCopy93(action.teamIds, me, prev)) return action;
+  round93Stats.copySeen++;
+  const round = obs.currentRound ?? 1;
+  const merlin = role === 'merlin';
+  const banned = new Set<string>(merlin ? obs.knownEvils : []);
+  if (role === 'percival' && round === 1 && (obs.knownWizards ?? []).length === 2) {
+    const keep = percivalR1IncludedThumb(obs);
+    for (const id of obs.knownWizards ?? []) if (id !== keep) banned.add(id);
+  }
+  const clean = cleanOf(merlin ? publicView93(obs) : obs, tuning, failsRequired(obs, round));
+  if (!clean) return action;
+  const size = action.teamIds.length;
+  const p0 = clean(action.teamIds);
+  const used = new Set((obs.voteHistory ?? []).filter((v) => v.round === round).map((v) => key(v.team)));
+  let best: { team: string[]; cls: number; p: number; h: number } | null = null;
+  for (const fill of combos(obs.allPlayerIds.filter((id) => id !== me && !banned.has(id)), size - 1)) {
+    const team = [me, ...fill];
+    const k = key(team);
+    if (used.has(k) || isExactCopy93(team, me, prev)) continue;
+    const p = clean(team);
+    if (!(p >= delta * p0)) continue;
+    const cls = respondClass93(team, me, prev) === 'respect' ? 1 : 0;
+    const h = hash01(`${me}|${round}|${obs.failCount ?? 0}|${k}|copy93`);
+    if (best && (cls < best.cls || (cls === best.cls && (p < best.p - 1e-12 || (Math.abs(p - best.p) <= 1e-12 && h >= best.h))))) continue;
+    if (!allowed(team)) continue;
+    best = { team, cls, p, h };
+  }
+  if (!best) { round93Stats.copyNoAlt++; return action; }
+  if (best.cls === 1) round93Stats.copyRespect++; else round93Stats.copyOther++;
   return { type: 'team_select', teamIds: best.team };
 }
