@@ -50,6 +50,37 @@ export interface KnightPolicy {
   teamScores(obs: PlayerObservation, engineTeam: readonly string[], top: number): { team: string[]; z: number }[];
 }
 
+/**
+ * 殘差層的兩道護欄（練習局 §5B〈練習被針對〉PR #263；平常都開，量測腳本 `scripts/knightCopyLake.ts --no-guard` 才關）：
+ *   copy  殘差層／心情不能把引擎的隊換成「同一局上一次提議的隊」的完全照抄（引擎自己的隊已經是照抄時不管）——`residualCopyBreach`；
+ *   lake  殘差層／心情換掉的湖不能湖公開確定的好／紅（還湖除外），不看 `showBadRules` 開關——`pickLakeTarget`。
+ */
+export const knightGuards = { copy: true, lake: true };
+
+const teamKey = (t: readonly string[]): string => [...t].sort().join(',');
+
+/** 同一局上一次提議的隊：只看非強制的第 2–4 次提議（第 1 次、第 5 次 → null）。 */
+export function previousSameRoundTeam(obs: PlayerObservation): readonly string[] | null {
+  const fc = obs.failCount ?? 0;
+  if (fc < 1 || fc >= 4) return null;
+  const v = obs.voteHistory ?? [];
+  const last = v[v.length - 1];
+  return last && last.round === obs.currentRound ? last.team : null;
+}
+
+/**
+ * 照抄護欄（練習局 2026-12-01：6 局玩家說 AI騎士 一直照派／疊票，2 則「這步怪怪的」的決策紀錄寫明是殘差層把引擎的隊換成上一個隊長的隊）：
+ * `team` 和同一局上一次提議的隊完全一樣、而引擎自己的隊不是 → true（殘差層不能這樣換）。兩個陣營都一樣；第 1 次、強制局不管。
+ * 自我對打（`scripts/knightCopyLake.ts`）：藍方 AI騎士 照抄 16.7%，其中引擎自己 7.1%、殘差層換的 10.3%（真人 7.3%）。
+ */
+export function residualCopyBreach(obs: PlayerObservation, team: readonly string[], engineTeam: readonly string[]): boolean {
+  if (!knightGuards.copy) return false;
+  const prev = previousSameRoundTeam(obs);
+  if (!prev || prev.length !== team.length) return false;
+  const k = teamKey(team);
+  return k === teamKey(prev) && teamKey(engineTeam) !== k;
+}
+
 /** 殘差層出錯、退回引擎決定的次數（只記次數）。 */
 export const residualFallbackCounter = { errors: 0 };
 
@@ -96,12 +127,18 @@ export function blueTeamBreach(tuning: Readonly<AgentTuning>, obs: PlayerObserva
   return obs.myRole === 'merlin' && team.some((id) => obs.knownEvils.includes(id));
 }
 
-/** 殘差層的隊：前幾名裡第一個不破藍方硬規則的（引擎的隊本身一定可以）；都不行 → 引擎的隊。 */
-export function residualBlueTeam(r: KnightPolicy, tuning: Readonly<AgentTuning>, obs: PlayerObservation, engineTeam: readonly string[]): string[] {
-  const key = (t: readonly string[]): string => [...t].sort().join(',');
-  const engineKey = key(engineTeam);
+/**
+ * 殘差層的隊：前幾名裡第一個可以用的（引擎的隊本身一定可以）；都不行 → 引擎的隊。
+ * 不能用 = 照抄同一局上一次提議而引擎沒有照抄（`residualCopyBreach`，兩個陣營），或藍方座位破了藍方硬規則（`blueTeamBreach`）。
+ * 紅方座位沒有照抄時和以前一樣是第一名（`applyResidualAction`）。
+ */
+export function residualTeam(r: KnightPolicy, tuning: Readonly<AgentTuning>, obs: PlayerObservation, engineTeam: readonly string[]): string[] {
+  const engineKey = teamKey(engineTeam);
+  const blue = (obs.seatTeam ?? obs.myTeam) === 'good';
   for (const { team } of r.rankTeams(obs, engineTeam, 5)) {
-    if (key(team) === engineKey || !blueTeamBreach(tuning, obs, team, engineTeam)) return team;
+    if (teamKey(team) === engineKey) return team;
+    if (residualCopyBreach(obs, team, engineTeam)) continue;
+    if (!blue || !blueTeamBreach(tuning, obs, team, engineTeam)) return team;
   }
   return [...engineTeam];
 }
@@ -269,8 +306,8 @@ export class KnightAgent extends HeuristicAgent {
     switch (s.type) {
       case 'team_select': {
         if (engine.type !== 'team_select' || s.teamIds.length !== engine.teamIds.length) return null;
-        const same = [...s.teamIds].sort().join(',') === [...engine.teamIds].sort().join(',');
-        return !same && blueTeamBreach(this.tuning, obs, s.teamIds, engine.teamIds) ? null : s;
+        const same = teamKey(s.teamIds) === teamKey(engine.teamIds);
+        return !same && (residualCopyBreach(obs, s.teamIds, engine.teamIds) || blueTeamBreach(this.tuning, obs, s.teamIds, engine.teamIds)) ? null : s;
       }
       case 'team_vote':
         if (engine.type !== 'team_vote' || obs.failCount >= 4) return null;
@@ -287,10 +324,10 @@ export class KnightAgent extends HeuristicAgent {
 
   /** 沒有心情時的決定（引擎 → 殘差層，藍方守硬規則）。 */
   private residualAct(obs: PlayerObservation, a: AgentAction): AgentAction {
-    // 藍方座位的派隊與投票守引擎的硬規則（`blueTeamBreach`）；其他照 `applyResidualAction`。
-    if ((obs.seatTeam ?? obs.myTeam) === 'good') {
-      if (a.type === 'team_select' && !this.residualOff.has('team')) return { type: 'team_select', teamIds: residualBlueTeam(this.residualPolicy, this.tuning, obs, a.teamIds) };
-      if (a.type === 'team_vote' && !this.residualOff.has('vote')) return { type: 'team_vote', vote: residualBlueVote(this.residualPolicy, this.tuning, obs, a.vote) };
+    // 派隊：照抄護欄（兩個陣營）＋藍方座位守引擎的硬規則（`residualTeam`）；藍方的票守投票閘門；其他照 `applyResidualAction`。
+    if (a.type === 'team_select' && !this.residualOff.has('team')) return { type: 'team_select', teamIds: residualTeam(this.residualPolicy, this.tuning, obs, a.teamIds) };
+    if ((obs.seatTeam ?? obs.myTeam) === 'good' && a.type === 'team_vote' && !this.residualOff.has('vote')) {
+      return { type: 'team_vote', vote: residualBlueVote(this.residualPolicy, this.tuning, obs, a.vote) };
     }
     return applyResidualAction(this.residualPolicy, obs, a, this.residualOff);
   }
@@ -311,9 +348,10 @@ export class KnightAgent extends HeuristicAgent {
     switch (a.type) {
       case 'team_select': {
         if (this.residualOff.has('team') || (T <= 0 && !bias)) return this.residualAct(obs, a);
-        const engineKey = [...a.teamIds].sort().join(',');
+        const engineKey = teamKey(a.teamIds);
         const cands = r.teamScores(obs, a.teamIds, 8)
-          .filter(({ team }) => !blue || [...team].sort().join(',') === engineKey || !blueTeamBreach(this.tuning, obs, team, a.teamIds));
+          .filter(({ team }) => teamKey(team) === engineKey
+            || (!residualCopyBreach(obs, team, a.teamIds) && (!blue || !blueTeamBreach(this.tuning, obs, team, a.teamIds))));
         if (cands.length === 0) return a;
         const z = cands.map(({ team, z: s }) => s - MOOD.grudge * maxOver(team, v.grudge) + MOOD.trust * maxOver(team, v.trust));
         return { type: 'team_select', teamIds: [...cands[pickTempered(z, T, this.moodRand)].team] };
@@ -358,13 +396,16 @@ export class KnightAgent extends HeuristicAgent {
   override pickLakeTarget(obs: PlayerObservation, validTargets?: readonly string[]): string {
     const t = super.pickLakeTarget(obs, validTargets);
     const r = this.pickLakeTarget0(obs, validTargets, t);
-    // 表壞認定規則：殘差層／心情的湖不能湖公開確定的紅、不能把湖交給公開確定的好（還湖除外）；已經被公開證明是紅的持湖者不交給公開確定的好人。
-    if (r === t || !((this.tuning.showBadRules ?? 0) > 0)) return r;
+    // 殘差層／心情換掉的湖不能湖公開確定的紅、不能把湖交給公開確定的好（還湖除外）——湖護欄（`knightGuards.lake`）一直守，
+    // 不看 `showBadRules`（練習局 2026-12-01：藍方持湖湖了公開已確定的好人；殘差層不能比引擎多浪費一次湖）。
+    // 表壞認定規則開著時另外：已經被公開證明是紅的持湖者不交給公開確定的好人。
+    const sbr = (this.tuning.showBadRules ?? 0) > 0;
+    if (r === t || !(sbr || knightGuards.lake)) return r;
     return safely(() => {
       const pub = buildPublicCertainty(obs);
       if (pub.worlds('L1*').length === 0) return r;
-      if (exposedRed(obs, pub) ? pub.isCertGood(r) && !pub.isCertGood(t) : observerLakeBreach(obs, obs.myPlayerId, r, pub) !== null) return t;
-      return r;
+      if (exposedRed(obs, pub)) return sbr && pub.isCertGood(r) && !pub.isCertGood(t) ? t : r;
+      return observerLakeBreach(obs, obs.myPlayerId, r, pub) !== null ? t : r;
     }, r);
   }
 
