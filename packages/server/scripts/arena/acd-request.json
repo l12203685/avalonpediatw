@@ -1,0 +1,10 @@
+{
+  "note": "ACD 執行請求（只在 claude/acd-openings 分支觸發 .github/workflows/arena-acd.yml）。這一次：Actions 試跑。",
+  "lines": "base,S-F-1",
+  "from": 0,
+  "to": 40,
+  "blocks": 2,
+  "max_parallel": 2,
+  "seed": "acd-smoke",
+  "measure": 1
+}
