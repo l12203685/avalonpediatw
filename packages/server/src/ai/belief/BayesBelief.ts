@@ -928,7 +928,8 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
   const rw91 = blueSeat ? opts.retroWhite91 ?? 0 : 0;
   const ww91 = blueSeat ? Math.min(1, opts.winWhiten91 ?? 0) : 0;
   // Round 92 `recursiveRead92` (Round92.ts): blue seats only.
-  const rr92 = blueSeat ? opts.recursiveRead92 ?? 0 : 0;
+  // Loyal seats only: Percival's thumb reading and Merlin keep their own (the PG1129 Percival-lake ruling fixture moved with it on).
+  const rr92 = blueSeat && obs.myRole === 'loyal' ? opts.recursiveRead92 ?? 0 : 0;
   // Round 89: the joint layer replaces the loyal mixture (when the mixture would run) and Percival's strict thumbs (level-0 proposals only).
   const dm89Loyal = dm89Mode === 'loyal' && !recMix;
   const dm89Perc = dm89Mode === 'percival' && !recMix && !recProps;

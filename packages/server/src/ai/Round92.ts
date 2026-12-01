@@ -23,7 +23,7 @@
  *   （讓下一湖也在紅方手上），其他照公開視角的忠臣挑；最後一湖 `RED_LAKE_MATE_LAST_92`；剛從隊友手上拿到湖的紅方不再用「紅湖紅」洗隊友
  *   （照公開視角的忠臣挑）。比例照兩邊都強的真人紅方（`scripts/bigPicture92.py`）；座位＋第幾湖＋比分雜湊，不用亂數。
  *   A0（藍方持湖說實話）與表壞認定規則不受影響（只動紅方挑誰；被公開證明是紅的持湖者照舊走表壞規則那一段）。
- * - `recursiveRead92` = d（1／2；0 關）：藍方座位的信念把第 1、2 局每個非強制提議用第 d 層派隊模型讀
+ * - `recursiveRead92` = d（1／2；0 關）：忠臣座位的信念把第 1、2 局每個非強制提議用第 d 層派隊模型讀
  *   （{1-2} 透過 read({1-1}) 讀，{1-3} 透過 read({1-2} & {1-1}) 讀……），加上「第 d 層 − 第 0 層」的對數差；見 `belief/levelK92.ts`。
  */
 import type { AgentTuning } from './AgentTuning';
@@ -31,6 +31,7 @@ import type { AgentAction, PlayerObservation } from './types';
 import { bayesOptionsOf, bayesWorlds, missionProbPublic } from './belief/BayesBelief';
 import { hash01 } from './Realism91';
 import { anotherLakeFollows } from './GoodLakeInfo';
+import { percivalR1IncludedThumb } from './PercivalThumbs';
 
 export { levelKDelta92, LEVEL_K_92 } from './belief/levelK92';
 
@@ -60,6 +61,14 @@ function combos<T>(items: readonly T[], k: number): T[][] {
 }
 
 const popcount = (x: number): number => { let c = 0; while (x) { x &= x - 1; c++; } return c; };
+
+/** 站長 10/14 第 1 局派西不帶拇指（INV-R1NT；D5 拇指疊拇指的例外照舊）：派西第 1 局的候選隊不放這些人。 */
+function percivalR1Banned(obs: PlayerObservation): Set<string> {
+  const thumbs = obs.knownWizards ?? [];
+  if (obs.myRole !== 'percival' || (obs.currentRound ?? 1) !== 1 || thumbs.length !== 2) return new Set();
+  const keep = percivalR1IncludedThumb(obs);
+  return new Set(thumbs.filter((id) => id !== keep));
+}
 const key = (team: readonly string[]): string => [...team].sort().join(',');
 
 function entropyBits(ws: ArrayLike<number>): number {
@@ -121,7 +130,7 @@ export function infoTeam92(tuning: Readonly<AgentTuning>, obs: PlayerObservation
   const size = action.teamIds.length;
   if (size !== SIZE_BY_ROUND[round - 1]) return action;
   const me = obs.myPlayerId;
-  const seen = merlin ? new Set(obs.knownEvils) : new Set<string>();
+  const seen = merlin ? new Set(obs.knownEvils) : percivalR1Banned(obs);
   // 梅林用公開視角的後驗（坐在他位置的忠臣看到的），不用他看得到的紅。
   const view: PlayerObservation = merlin
     ? { ...obs, myRole: 'loyal', myTeam: 'good', knownEvils: [], knownWizards: undefined, allEvilIds: undefined, myLakeResults: [], publicLoyalView: true } as PlayerObservation
@@ -251,7 +260,8 @@ export function tablePlanTeam92(tuning: Readonly<AgentTuning>, obs: PlayerObserv
   const c0 = cover(action.teamIds);
   const curKey = key(action.teamIds);
   let pick: { team: string[]; c: number; p: number; h: number } | null = null;
-  for (const fill of combos(ids.filter((id) => id !== me), size - 1)) {
+  const banned = percivalR1Banned(obs);
+  for (const fill of combos(ids.filter((id) => id !== me && !banned.has(id)), size - 1)) {
     const team = [me, ...fill];
     if (key(team) === curKey) continue;
     const c = cover(team);

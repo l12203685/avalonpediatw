@@ -52,6 +52,9 @@ def analyze(games, cells):
                     continue
                 q = rp[j - 1]
                 ld = p[2]
+                # 練習局回饋（照派／疊票）：藍方隊長（忠臣／派西）的提議和上一個提議（不管誰派的）完全一樣
+                if roles[ld - 1] in BLUE:
+                    add(f'a|R{r}|copyAnyPrev', 1.0 if set(p[3]) == set(q[3]) else 0.0)
                 if roles[ld - 1] not in BLUE or roles[q[2] - 1] not in BLUE:
                     continue
                 jj = jac(p[3], q[3])
