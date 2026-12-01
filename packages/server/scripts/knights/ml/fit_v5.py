@@ -10,6 +10,7 @@ AI騎士 v5 擬合（自我改進第 1 層「專家迭代」的第 2 步；`docs
   搜尋挑出來的動作（search-*.json，`scripts/knights/rsi/expertIter.ts`）= 「變強」的目標，只用有資訊的（dec = 1），
   每筆權重 = min(--search-weight, --search-share × 真人筆數 ÷ 搜尋筆數)（每個動作各算：搜尋最多佔真人的 share 倍）。
 只重擬全體那一層的投票、派隊（座位樹、第二段、第三段重排）、湖中對象；相認紅同隊的任務牌、adopt 照 --base（v4）。
+full 模式：--search-kinds 沒有的動作直接照 --base 那一份（只動有搜尋目標的動作）。
 每人那一層不重擬：上場照舊用 profile 的 imitation4（v4 擬合時對 v4 的全體分數收縮的；換成 v5 之後會有一點點不配，README 有寫）。
 
 --mode time  時間切分（同 fit_v4.py --mode time：time = 0 的真人局 ＋ 全部搜尋資料擬合），寫兩份：
@@ -246,6 +247,13 @@ def main():
         for share in (shares if use else [a.search_share]):
             a.search_share = share
             m = fit_pooled(D, tv, tt, tl, base, a, inner_folds(), tag)
+            if use and a.mode == 'full':
+                # 沒有搜尋資料的動作照先驗那一份（上場的每人那一層是對它擬合的；只重擬有搜尋目標的動作）。
+                # time 模式不這樣做：先驗看過測試局，樣本外比較會不公平；沒有搜尋資料時重擬的結果本來就和對照組一樣。
+                for act, letter in (('vote', 'V'), ('team', 'T'), ('lake', 'L')):
+                    if letter not in kinds:
+                        m[act] = base[act]
+                m['rsi']['keptFromBase'] = [act for act, letter in (('vote', 'V'), ('team', 'T'), ('lake', 'L')) if letter not in kinds]
             m['rsi'].update({'label': a.label, 'mode': a.mode, 'variant': tag, 'searchKinds': a.search_kinds, 'searchShare': share,
                              'search': stats if use else []})
             name = f'{tag}_{a.mode}.json' if (not use or not a.shares or a.mode != 'time') else f'{tag}_{a.mode}_s{share:g}.json'
