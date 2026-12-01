@@ -17,6 +17,10 @@ name: AI knights self-improvement (expert iteration)
 # 下一代的先驗：prior=auto → repo 裡的 knightModel5.json 是哪一代（rsi.label），archive 裡那一代過了門檻（passed／adopted）就用 v5，否則 v4。
 
 on:
+  # 暫時：第 2 代在開發分支上跑（workflow_dispatch 要先在 main 上才叫得動）。合併前拿掉。
+  push:
+    branches: [claude/knight-rsi-g2]
+    paths: [docs/ai/rsi/run-gen2.txt]
   workflow_dispatch:
     inputs:
       prior:
