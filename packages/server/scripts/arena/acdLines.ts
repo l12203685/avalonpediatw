@@ -13,7 +13,7 @@
  * 1-2（2家；wiki-24〈一、延伸、修正與尊重〉、wiki-26〈反邊填空〉）：看 2家挑的人（不算 2家自己）有幾個在 1-1 隊上（k）
  *   延伸   = k ≥ 2（認同 1-1 的隊伍資訊；含照派）
  *   修正   = k = 1（留一個、換掉其他人）
- *   反邊   = k = 0，而且挑的每個人都和 1-1 的某位隊員相鄰（168 → 279 這一型：反邊填空）
+ *   反邊   = k = 0，而且挑的每個人各坐在 1-1 一位隊員（不算 1家、不重複）的隔壁（wiki-26「和 1 家派的兩人都只差一格」：147 → 258、168 → 279）
  *   新分支 = k = 0 的其他情況（另開一條線）
  * 1-3（3家；wiki-205「1-3 轉折點：第一局前半的資訊在這裡第一次被綜合」）：3家挑的人（不算 3家自己）每個標成
  *   只在 1-1 隊上（A）、只在 1-2 隊上（B）、兩隊都有（C）、都沒有（N）
@@ -69,7 +69,24 @@ export function classify12(t1: readonly number[], t2: readonly number[]): Class1
   const k = picks.filter((s) => t1.includes(s)).length;
   if (k >= 2) return '延伸';
   if (k === 1) return '修正';
-  return picks.every((p) => t1.some((x) => adjacent(p, x))) ? '反邊' : '新分支';
+  return oppositeSide(t1.filter((s) => s !== 1), picks) ? '反邊' : '新分支';
+}
+
+/** 反邊：2家挑的每個人各對上 1-1 的一位隊員（不算 1家自己、不重複），而且就坐在他隔壁（147 → 258、168 → 279）。 */
+export function oppositeSide(members: readonly number[], picks: readonly number[]): boolean {
+  if (picks.length === 0 || picks.length > members.length) return false;
+  const used = new Set<number>();
+  const rec = (i: number): boolean => {
+    if (i === picks.length) return true;
+    for (const m of members) {
+      if (used.has(m) || !adjacent(picks[i], m)) continue;
+      used.add(m);
+      if (rec(i + 1)) return true;
+      used.delete(m);
+    }
+    return false;
+  };
+  return rec(0);
 }
 
 export function classify13(t1: readonly number[], t2: readonly number[], t3: readonly number[]): Class13 {
