@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight, Loader2, Target } from 'lucide-react';
 import {
-  TEAM_SCOPE_NOTE, fetchFidelity, fmtFidPct, gapTo90, rateOf, smallSample, sortKnights, trendOf,
+  ASSASSIN_SCOPE_NOTE, TEAM_SCOPE_NOTE, fetchFidelity, fmtFidPct, gapTo90, rateOf, smallSample, sortKnights, trendOf,
   type FidKnight, type FidelityFile,
 } from '../../utils/knightFidelity';
 
@@ -37,7 +37,7 @@ const ACTIONS: Array<{ key: string; label: string; f1?: boolean; weak?: boolean 
   { key: 'abn.blue', label: '└ 藍方異常票（F1）', f1: true },
   { key: 'lake.top1', label: '4 湖中對象' },
   { key: 'claimRed', label: '└ 湖中宣告（紅方）' },
-  { key: 'assassin', label: '5 刺殺對象（參考）', weak: true },
+  { key: 'assassin', label: '5 刺殺對象（只算三藍局，參考）', weak: true },
   { key: 'percival.round', label: '6 派西信任誰' },
 ];
 
@@ -176,7 +176,7 @@ export function KnightFidelityCard({ knightName, toDisplay = same }: { knightNam
         {smallSample(k, file.teamScope) && <span className="ml-1 rounded border border-amber-700/60 px-1 text-amber-300">樣本少，數字會晃</span>}
         <span className="ml-1"><Spark values={trendOf(file.history, k.knight, 'overall', 30, file.teamScope)} /></span>
       </p>
-      {file.teamScope && <p className="text-[11px] text-zinc-500" data-testid="fidelity-team-scope">{toDisplay(TEAM_SCOPE_NOTE)}</p>}
+      <p className="text-[11px] text-zinc-500" data-testid="fidelity-team-scope">{toDisplay(file.teamScope ? `${TEAM_SCOPE_NOTE}；${ASSASSIN_SCOPE_NOTE}。` : `${ASSASSIN_SCOPE_NOTE}。`)}</p>
       <KnightFidelityDetail k={k} file={file} toDisplay={toDisplay} />
     </div>
   );
@@ -215,7 +215,7 @@ export function FidelityBoard({ toDisplay = same }: { toDisplay?: ToDisplay }): 
         <>
           <p className="mb-2 text-[11px] text-zinc-500">
             更新：{file.generatedAt.slice(0, 10)}・{knights.length} 隻
-            {file.teamScope && <span className="block sm:ml-1 sm:inline" data-testid="fidelity-team-scope">{toDisplay(`${TEAM_SCOPE_NOTE}。`)}</span>}
+            {file.teamScope && <span className="block sm:ml-1 sm:inline" data-testid="fidelity-team-scope">{toDisplay(`${TEAM_SCOPE_NOTE}；${ASSASSIN_SCOPE_NOTE}。`)}</span>}
           </p>
           <div className="hidden overflow-x-auto md:block">
             <table className="w-full border-collapse text-xs tabular-nums" data-testid="fidelity-table">

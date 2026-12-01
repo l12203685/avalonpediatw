@@ -13,6 +13,8 @@
 
 /** 網站上的一行說明（有 `teamScope` 的檔才顯示）。 */
 export const TEAM_SCOPE_NOTE = '派隊只算第 3 局起，前兩局只算第 5 次派隊';
+/** 刺殺本來就只有三藍的局才有（站長 2026-12-01：「刺殺對象也可以只評估三藍局」）；新舊檔都成立。 */
+export const ASSASSIN_SCOPE_NOTE = '刺殺只算三藍局';
 
 export const FIDELITY_URL = 'https://raw.githubusercontent.com/l12203685/avalonpediatw/main/arena/fidelity.json';
 

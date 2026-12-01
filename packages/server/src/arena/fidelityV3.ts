@@ -405,6 +405,7 @@ export function evaluateKnight(spec: EvalSpec): KnightEval {
         break;
       }
       case 'A': {
+        // 刺殺紀錄只有三藍的局才有（`fidelityExtract.ts`；站長 2026-12-01：刺殺只評三藍局）。
         const hits: Record<string, boolean> = {};
         for (const [c, v] of Object.entries(P)) hits[c] = v === r.h;
         rate('assassin', game, hits);

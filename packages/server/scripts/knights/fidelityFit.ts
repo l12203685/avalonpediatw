@@ -336,7 +336,7 @@ const ci = (c: { lo?: number | null; hi?: number | null }): string => (c.lo === 
 const RATE_ROWS: Array<[string, string]> = [
   ['overall', '全部（各動作合計）'], ['quest', '1 任務牌（紅方）'], ['team.top1', '2 派隊（完全一樣）'], ['team.top3', '└ 派隊前三名命中'],
   ['vote', '3 投票（全部）'], ['lake.top1', '4 湖中對象'], ['lake.top3', '└ 湖中對象前三名'], ['claimRed', '└ 湖中宣告（紅方）'],
-  ['assassin', '5 刺殺（弱訊號）'], ['percival.round', '6 派西信任（每局結束時信同一根）'], ['percival.game', '└ 派西整場最後信的那根'], ['percival.switch', '└ 派西有沒有換過'],
+  ['assassin', '5 刺殺（只算三藍局，弱訊號）'], ['percival.round', '6 派西信任（每局結束時信同一根）'], ['percival.game', '└ 派西整場最後信的那根'], ['percival.switch', '└ 派西有沒有換過'],
 ];
 
 export function formatKnight(name: string, e: KnightEval, cols: readonly string[], label: string): string {
@@ -611,11 +611,12 @@ async function main(): Promise<void> {
       schema: 2,
       teamScope: TEAM_SCOPE,
       teamScopeNote: TEAM_SCOPE_NOTE,
+      assassinScope: 'three-blue',
       generatedAt: new Date().toISOString(),
       mode: a.mode,
       method: a.mode === 'daily'
-        ? '每位玩家真實牌局的每一個決策點重播一次（只給那個座位當時知道的東西），看 AI騎士 會不會做一樣的事。主數字 V3 = 依局分 5 份交叉，每個決策點都用「沒看過那一局」的模型預測；V3in = 用全部資料擬合後再評同樣的點（看過答案，偏高，只當參考）；D = AI騎士_百科（基準）；NEW = repo 裡騎士現在的權重評擬合之後才進來的新局（純樣本外）。硬規則（A0／A1、藍方的引擎閘門）照上場一樣套在模型之後。派隊（完全一樣、前三名）與「全部」裡的派隊只算第 3 局起的每一次派隊，加上第 1、2 局的第 5 次（前兩局的第 1–4 次資訊還不夠，不評）。'
-        : `時間切分（${ex.cutoff.firstTestDate} 以前的局擬合、之後的局測試；同一局所有座位在同一邊）。D = 百科AI、K = 騎士的開關、V2 = 殘差層（同一份資料重擬）、V3pool = 只有全體那一層、V3 = 全體 ＋ 他自己那一層。括號 = 依局重抽樣的 95% 區間。派隊只算第 3 局起的每一次派隊，加上第 1、2 局的第 5 次。`,
+        ? '每位玩家真實牌局的每一個決策點重播一次（只給那個座位當時知道的東西），看 AI騎士 會不會做一樣的事。主數字 V3 = 依局分 5 份交叉，每個決策點都用「沒看過那一局」的模型預測；V3in = 用全部資料擬合後再評同樣的點（看過答案，偏高，只當參考）；D = AI騎士_百科（基準）；NEW = repo 裡騎士現在的權重評擬合之後才進來的新局（純樣本外）。硬規則（A0／A1、藍方的引擎閘門）照上場一樣套在模型之後。派隊（完全一樣、前三名）與「全部」裡的派隊只算第 3 局起的每一次派隊，加上第 1、2 局的第 5 次（前兩局的第 1–4 次資訊還不夠，不評）；刺殺只算三藍局。'
+        : `時間切分（${ex.cutoff.firstTestDate} 以前的局擬合、之後的局測試；同一局所有座位在同一邊）。D = 百科AI、K = 騎士的開關、V2 = 殘差層（同一份資料重擬）、V3pool = 只有全體那一層、V3 = 全體 ＋ 他自己那一層。括號 = 依局重抽樣的 95% 區間。派隊只算第 3 局起的每一次派隊，加上第 1、2 局的第 5 次；刺殺只算三藍局。`,
       cols, lambda: lambdaV3, cutoff: a.mode === 'time' ? ex.cutoff : undefined,
       ...(Object.keys(pairStats).length ? { pairMissions: pairStats } : {}),
       knights,
