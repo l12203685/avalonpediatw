@@ -30,6 +30,19 @@ name: Signage player
 # 網站「百科AI 對局」頁（#ai-games）也從那裡讀、可以按「這步怪怪的」。用 secret DISCORD_BOT_TOKEN（同記錄員）。
 #
 # 公開 repo：log 只有時間、房號、狀態與局數，不含玩家暱稱、角色或聊天內容（對局紀錄只貼 DC，不印到 log）。
+#
+# 站長 2026-12-02（原話）：「不是 補滿的功能還是要維持 我是指主動加入局內 最多自動加一隻」
+#   「然後注意有沒有被拒絕 有的話一樣詢問場上 只要有人反應不希望AI騎士加入就退出」「派進去的都先用AI騎士_百科 最強最新的」
+#   - 主動加入（每晚規則）：repo variable SIGNAGE_PLAYER_AUTO_JOIN=open 打開（沒設＝關，維持「9 個真人缺 1 人」的原規則）。
+#     open：野團（沒密碼）、還沒開局、SIGNAGE_PLAYER_AUTO_MIN_HUMANS（預設 5）到 9 個真人、全是真人、等 ≥ 3 分鐘 → 坐 1 隻 AI騎士_百科；
+#     已經有 AI騎士 的房不去；一次只去一間房；一晚最多 SIGNAGE_PLAYER_AUTO_MAX_ROOMS（預設 8）間（自己的額度，不佔 /補位 每天 10 次）。
+#   - 坐下時說「觀察期的 AI騎士，不希望它加入就直接說」；開局前、兩局之間任何人反對就走；對局中反對 → 這局打完就走（中途離開整桌會卡住）。
+#     被導回大廳、座位不見、真人全走、有空位卻加入不了 → 記為被拒絕。反對／拒絕的房間 24 小時內不再去（指定房間、每晚規則都一樣；
+#     伺服器的 /補位 也會查，回「這間房 24 小時內有玩家不希望AI騎士加入」）：跑完時存一個 Actions 快取，名字是
+#     seat-filler-refused-v1-{時間}-{房間雜湊}（只有雜湊；packages/server/src/services/seatFillerRefusals.ts）。
+#   - 每局紀錄（房號、日期、騎士、角色、陣營、勝負、真人數；反對與拒絕各一筆；不含暱稱、聊天）：artifact seat-filler-record-{run id}，
+#     保留 90 天。彙總：pnpm --filter @avalon/server exec tsx scripts/seatFillerSummary.ts 下載的資料夾。
+#   - 引擎：每次都 checkout 觸發當下的 main、用原始碼（tsx）跑，和網站／擂台的百科同一個 HeuristicAgent 與預設參數，沒有釘版本或舊的建置。
 on:
   schedule:
     # 同記錄員：GitHub 排程可能延後很久，多排幾個，哪個先開始就跑到 00:15；其餘的在 concurrency 排隊、開始時已過 00:15 就直接結束。
@@ -72,6 +85,8 @@ on:
 
 permissions:
   contents: read
+  # 讀「24 小時內被拒絕過的房間」（Actions 快取的名字；src/services/seatFillerRefusals.ts）
+  actions: read
 
 concurrency:
   # 指定房間：每間房一組（兩次指定同一間房不會同時放兩個機器人進去）；每晚規則一組
@@ -159,6 +174,13 @@ jobs:
           HOURS: ${{ steps.cfg.outputs.hours }}
           PASSWORD: ${{ inputs.password }}
           KNIGHTS: ${{ inputs.knights }}
+          # 主動加入（每晚規則）：open＝有空位、真人在等就坐 1 隻；沒設＝原本的「9 個真人缺 1 人」
+          AUTO_JOIN: ${{ vars.SIGNAGE_PLAYER_AUTO_JOIN }}
+          AUTO_MIN_HUMANS: ${{ vars.SIGNAGE_PLAYER_AUTO_MIN_HUMANS }}
+          AUTO_MAX_ROOMS: ${{ vars.SIGNAGE_PLAYER_AUTO_MAX_ROOMS }}
+          # 讀被拒絕紀錄（permissions: actions: read）
+          GITHUB_TOKEN: ${{ github.token }}
+          RECORD_DIR: ${{ runner.temp }}/seat-filler-record
           # 百科AI 對局紀錄貼 DC 論壇 #牌譜紀錄與覆盤（同 signage-recorder.yml 的機器人 token；沒設就只打不貼）
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           # 刺殺階段紅方討論（docs/BOTS.md）：repo variable RED_ASSASSIN_TALK=off 關掉；沒設 = 開
@@ -176,10 +198,36 @@ jobs:
               WHERE=(--room "$ROOM"); if [ -n "$TITLE" ]; then WHERE=(--title "$TITLE"); fi
               PW=(); if [ -n "$PASSWORD" ]; then PW=(--password "$PASSWORD"); fi
               KN=(); if [ -n "${KNIGHTS:-}" ]; then KN=(--knights "$KNIGHTS"); fi
-              npx tsx scripts/signagePlayer.ts --mode room "${WHERE[@]}" "${PW[@]}" "${KN[@]}" --bots "$BOTS" --games "$GAMES" --hours "$LEFT" --state "$STATE" && break
+              npx tsx scripts/signagePlayer.ts --mode room "${WHERE[@]}" "${PW[@]}" "${KN[@]}" --bots "$BOTS" --games "$GAMES" --hours "$LEFT" --state "$STATE" --record-dir "$RECORD_DIR" && break
             else
-              npx tsx scripts/signagePlayer.ts --mode live --max-games "$GAMES" --hours "$LEFT" --state "$STATE" && break
+              AUTO=(); if [ "${AUTO_JOIN:-}" = open ]; then AUTO=(--auto-join open --min-humans "${AUTO_MIN_HUMANS:-5}" --max-joins "${AUTO_MAX_ROOMS:-8}" --start-min 15); fi
+              npx tsx scripts/signagePlayer.ts --mode live "${AUTO[@]}" --max-games "$GAMES" --hours "$LEFT" --state "$STATE" --record-dir "$RECORD_DIR" && break
             fi
             echo "::warning::第 $attempt 次執行異常結束，重新啟動"
             sleep 5
           done
+      # 反對／拒絕的房間：存一個 Actions 快取當「24 小時不再去」的紀錄（名字裡只有房間雜湊；伺服器 /補位 與下一次機器人都會查）
+      - name: Refusal note
+        id: refusal
+        if: always() && steps.cfg.outputs.run == 'true'
+        working-directory: packages/server
+        env:
+          RECORD_DIR: ${{ runner.temp }}/seat-filler-record
+        run: |
+          mkdir -p "$RECORD_DIR"
+          KEY=$(npx tsx scripts/seatFillerSummary.ts --refusal-key "$RECORD_DIR" || true)
+          echo "key=$KEY" >> "$GITHUB_OUTPUT"
+          if [ -n "$KEY" ]; then echo "這次有房間不希望AI騎士加入，記下來（24 小時不再去）"; fi
+      - uses: actions/cache/save@v4
+        if: always() && steps.refusal.outputs.key != ''
+        with:
+          path: ${{ runner.temp }}/seat-filler-record
+          key: ${{ steps.refusal.outputs.key }}
+      # 每局紀錄（不含暱稱、聊天）：拿來算 AI騎士 對真人的勝率與被拒絕的次數
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.cfg.outputs.run == 'true'
+        with:
+          name: seat-filler-record-${{ github.run_id }}
+          path: ${{ runner.temp }}/seat-filler-record/games.jsonl
+          retention-days: 90
+          if-no-files-found: ignore

@@ -161,9 +161,11 @@ export function eventRow(a: {
   };
 }
 
-/** 紀錄裡的反對／拒絕 → 存成「24 小時不再去」的快取名字（沒有 → null）。 */
-export function refusalKeyOfRows(rows: readonly SeatFillerRow[], at: number): string | null {
-  return refusalCacheKeyFromHashes(rows.flatMap((r) => (r.kind === 'game' ? [] : r.roomHashes ?? [])), at);
+/** 紀錄裡的反對／拒絕 → 存成「24 小時不再去」的快取名字（沒有 → null）。時間取最後一次反對／拒絕（讀不到就用 `fallbackAt`）。 */
+export function refusalKeyOfRows(rows: readonly SeatFillerRow[], fallbackAt: number): string | null {
+  const events = rows.filter((r): r is SeatFillerEventRow => r.kind !== 'game');
+  const times = events.map((r) => Date.parse(r.at)).filter((t) => Number.isFinite(t));
+  return refusalCacheKeyFromHashes(events.flatMap((r) => r.roomHashes ?? []), times.length ? Math.max(...times) : fallbackAt);
 }
 
 /** games.jsonl 的內容 → 紀錄（壞掉的行略過）。 */

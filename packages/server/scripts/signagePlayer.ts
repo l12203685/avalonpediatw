@@ -60,6 +60,11 @@ import { BOT_NICK, TEST_ROOM_PREFIX, botNickOf, isPediaBotName } from './signage
 import {
   AiTraceHub, draftDecision, type AiGameCollector, type DecisionInput, type EndCapture, type SeatStatus,
 } from './signageAiTrace';
+import {
+  JOIN_NOTICE, LEAVE_AFTER_GAME_TEXT, LEAVE_NOW_TEXT, anyObjection, eventRow, gameRow, objectionIntent, openLobbyCandidate, openSeatsCandidate,
+  parseAutoJoinRule, parseMinHumans, type SeatFillerEventRow, type SeatFillerRow,
+} from './signageConsent';
+import { fetchRefusals, refusalRoomHash, roomRefusedAt } from '../src/services/seatFillerRefusals';
 
 const require = createRequire(import.meta.url);
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -172,10 +177,61 @@ const SIGNAGE_ASSASSIN_TIMER_MS: number | null = null;
 /** 本機測試用：只看標題以這個開頭的房間（測每晚補位流程時，避免碰到真人的房間）。 */
 const ONLY_TITLE = arg('only-title', '');
 /**
+ * 每晚自動補位的規則（站長 2026-12-02「我是指主動加入局內 最多自動加一隻」）：
+ *   --auto-join last-seat（預設，原本的規則）：9 個真人、缺 1 人等 ≥ --wait-min 分鐘才坐。
+ *   --auto-join open：野團（沒密碼）、還沒開局、--min-humans（預設 5）到 9 個真人、全是真人（沒有練習台機器人、沒有任何 AI騎士）、
+ *     等 ≥ --wait-min 分鐘就坐 1 隻；一晚最多坐進 --max-joins 間房（預設 8，自己的額度，不佔 /補位 每天 10 次）。
+ *   workflow 用 repo variable SIGNAGE_PLAYER_AUTO_JOIN=open 打開（沒設 = 關，維持原本規則）。每間房一次只有一隻、一次只去一間房。
+ */
+const AUTO_JOIN = parseAutoJoinRule(arg('auto-join', 'last-seat'));
+const MIN_HUMANS = parseMinHumans(arg('min-humans', '5'));
+const MAX_JOINS = Math.max(1, Math.min(30, Number(arg('max-joins', '8')) || 8));
+/**
+ * --record-dir DIR：每局一筆、每次被反對／拒絕一筆，寫進 DIR/games.jsonl（signageConsent.ts；房號、日期、騎士、角色、陣營、勝負；
+ * 不寫暱稱、聊天）。workflow 跑完把它上傳成 artifact，並把反對／拒絕的房間存成「24 小時不再去」的快取名字。
+ */
+const RECORD_DIR = arg('record-dir', '');
+/**
  * --state FILE：坐進房間時記下房號，離開時刪掉。練習台以暱稱認人：對局中斷線（程式掛掉、runner 重開）後，同暱稱從大廳
  * 「加入」同一間房會回到原座位（2026-11-03 實測）；中途離開會讓整桌卡在等這個座位，所以重新啟動時先回去把那局打完。
  */
 const STATE = arg('state', '');
+
+// ── 被拒絕／反對：記下來、24 小時不再去（站長 2026-12-02） ─────────────────────────────────
+/** 這次執行被反對／拒絕的房間雜湊（src/services/seatFillerRefusals.ts）＋ 開跑時讀到的 24 小時內紀錄。 */
+const declinedHashes = new Set<string>();
+let pastRefusals = new Map<string, number>();
+/** 開跑時讀之前的拒絕紀錄（workflow 的 GITHUB_TOKEN，permissions: actions: read）。讀不到就當沒有。 */
+async function loadRefusals(): Promise<void> {
+  const token = (process.env.GITHUB_TOKEN ?? '').trim();
+  const repo = (process.env.GITHUB_REPOSITORY ?? '').trim();
+  if (!token || !repo) return;
+  const r = await fetchRefusals({ token, repo, apiBase: process.env.GITHUB_API_URL });
+  if (r.ok) { pastRefusals = r.refusals; log(`讀到 ${r.refusals.size} 間房的拒絕紀錄（24 小時內的不去）`); }
+  else log(`拒絕紀錄讀不到（${r.status ?? '沒有回應'}），照常`);
+}
+/** 這間房 24 小時內拒絕過 AI騎士（或這次執行裡有人反對過）。 */
+function declined(room: string): boolean {
+  if (!room.trim()) return false;
+  return declinedHashes.has(refusalRoomHash(room)) || roomRefusedAt(pastRefusals, room, Date.now()) !== null;
+}
+/** 寫一筆紀錄（--record-dir）。寫不了不影響打牌。 */
+function record(row: SeatFillerRow): void {
+  if (!RECORD_DIR) return;
+  try {
+    fs.mkdirSync(RECORD_DIR, { recursive: true });
+    fs.appendFileSync(path.join(RECORD_DIR, 'games.jsonl'), `${JSON.stringify(row)}\n`);
+  } catch { /* 紀錄寫不了不影響 */ }
+}
+/** 被反對或拒絕：記一筆（不記名字）、這間房 24 小時不再去。`room` 可以帶 #N（同房多隻）。 */
+function noteDeclined(kind: 'objection' | 'refusal', room: string, extra: Pick<SeatFillerEventRow, 'phase' | 'reason'>): void {
+  const base = roomBase(room);
+  const aliases = MODE === 'room' && ROOM_TITLE ? [ROOM_TITLE] : [];
+  const row = eventRow({ kind, room: base, at: Date.now(), mode: MODE === 'room' ? 'room' : 'live', auto: MODE === 'live', ...extra, aliases });
+  for (const h of row.roomHashes) declinedHashes.add(h);
+  record(row);
+  log(`${base}：${kind === 'objection' ? `有人不希望AI騎士加入（${extra.phase === 'game' ? '對局中' : '開局前／兩局之間'}）` : `被拒絕（${extra.reason}）`}，記下來，24 小時內不再來`);
+}
 /**
  * 每間房的百科機器人數：Edward 2026-11-03 先說「目前先限制B只能有一隻進入」，同晚改成「把每房最多1個全部拿掉
  * 不管私房或公開房」。指定房間（--bots）最多 9 個（自己對 9 個機器人）；每晚補位一次只派 1 個（一個程序一個帳號）。
@@ -210,18 +266,17 @@ const EYES = '開眼階段';
 const ACT_MS = Math.max(0, Number(arg('act-ms', '0')) || 0);
 const actDelay = (): number => ACT_MS * (0.5 + Math.random());
 const POLL_MS = 150;
-const HELLO = '我是AI騎士（阿瓦隆百科的測試機器人），人不夠時來補位；有意見請在 LINE 或 DC 打 /回報';
+/** 坐下時說的一句（站長 2026-12-02：觀察期、有人不要就走；signageConsent.ts）。 */
+const HELLO = JOIN_NOTICE;
 /** 開局前／每局打完後問一次（Edward 11/04）。ASK_SEC 秒內有人回「離開」就走，沒人回或回「留下」就留著。 */
 const ASK_SEC = Number(arg('ask-sec', '40'));
 const ASK_TEXT = `AI騎士：需要我離開嗎？要我走請打「離開」，要我留下請打「留下」；${ASK_SEC} 秒內沒人說離開我就留下`;
-const LEAVE_RE = /離開|走吧|請走|你走|快走|退出|退房|bye|掰/i;
-const STAY_RE = /留下|留著|別走|不要走|不用走|不用離開|不必離開|繼續/;
-/** 一則聊天的意思：留下優先（「不用離開」也含「離開」兩字）。 */
+/**
+ * 一則聊天的意思（開局前／兩局之間）：留下優先（「不用離開」也含「離開」兩字）。
+ * 站長 2026-12-02 起字詞放寬（不要、不希望、不想、走開、踢、no AI、不要機器人…；signageConsent.ts objectionIntent）。
+ */
 export function leaveIntent(msg: string): 'leave' | 'stay' | null {
-  const m = msg.trim();
-  if (!m) return null;
-  if (STAY_RE.test(m)) return 'stay';
-  return LEAVE_RE.test(m) ? 'leave' : null;
+  return objectionIntent(msg, 'lobby');
 }
 interface ChatMsg { set: number; msg: string; name: string }
 /** 房內有人請百科AI離開的房間（同一個程序裡同房的百科AI一起走；房間標籤去掉 #N）。 */
@@ -478,19 +533,23 @@ class Seat {
   }
 }
 
-interface GameResult { status: 'ended' | 'stalled' | 'error' | 'left'; missions: string; winner: string; actions: Record<string, number> }
+interface GameResult {
+  status: 'ended' | 'stalled' | 'error' | 'left'; missions: string; winner: string; actions: Record<string, number>;
+  /** 打完時（ended）才有：自己的角色、陣營，桌上真人幾個、AI騎士幾個（每局紀錄用；不寫暱稱）。 */
+  role?: string; team?: 'good' | 'evil' | null; humans?: number; knights?: number;
+}
 
 /**
  * 打一局：從開局（或已在局中）打到遊戲結束。每 0.8 秒看一次自己的畫面；輪到自己時等 1–3 秒（像真人）再做。
  * 不論怎麼結束，都向對局紀錄收集器報這個座位打完了（同房的百科AI 都報完才組 trace 貼 DC）。
  * `note`：寫進 trace 的補充說明（例：程式中途重啟後回來打完）。
  */
-async function playGame(p: Page, room: string, note = '', knightId: string = DEFAULT_KNIGHT_ID): Promise<GameResult> {
+async function playGame(p: Page, room: string, note = '', knightId: string = DEFAULT_KNIGHT_ID, listen = false): Promise<GameResult> {
   const seat = new Seat(room, knightId);
   let result: GameResult = { status: 'error', missions: '', winner: '', actions: {} };
   const ended: { capture: EndCapture | null } = { capture: null };
   try {
-    result = await playGameInner(p, room, seat, ended);
+    result = await playGameInner(p, room, seat, ended, listen);
     return result;
   } finally {
     const c = seat.collector;
@@ -501,8 +560,14 @@ async function playGame(p: Page, room: string, note = '', knightId: string = DEF
   }
 }
 
-async function playGameInner(p: Page, room: string, seat: Seat, ended: { capture: EndCapture | null }): Promise<GameResult> {
+/**
+ * `listen`（負責打招呼的那隻）：對局中每 3 秒看一次聊天，有人直接對 AI騎士 說不要（signageConsent.ts objectionIntent 'game'）
+ * → 回「這局打完就走」（中途離開整桌會卡住），記一筆，局末 stayAndPlay 就走。
+ */
+async function playGameInner(p: Page, room: string, seat: Seat, ended: { capture: EndCapture | null }, listen = false): Promise<GameResult> {
   const actions: Record<string, number> = {};
+  let chatBase: ChatMsg[] | null = listen ? await chats(p) : null;
+  let chatAt = Date.now();
   const count = (k: string): void => { actions[k] = (actions[k] ?? 0) + 1; };
   let lastChange = Date.now();
   let lastKey = '';
@@ -538,6 +603,16 @@ async function playGameInner(p: Page, room: string, seat: Seat, ended: { capture
         return { status: 'error', missions: '', winner: '', actions };
       }
     }
+    if (chatBase && Date.now() - chatAt > 3000) {
+      chatAt = Date.now();
+      const fresh = newHumanChats(chatBase, await chats(p)).map((c) => String(c.msg ?? ''));
+      if (anyObjection(fresh, 'game') && !leaveRequested.has(roomBase(room))) {
+        leaveRequested.add(roomBase(room));
+        noteDeclined('objection', room, { phase: 'game' });
+        await chat(p, LEAVE_AFTER_GAME_TEXT);
+        chatBase = null; // 已經答應了，不再看
+      }
+    }
     if (seat.started && (s.status === ENDED || !s.gaming)) {
       const missions = s.missions.map((x) => (x ? 'o' : 'x')).join('');
       const logs: string[] = await p.evaluate('(window.app.logs || []).slice(0, 12).map((l) => String(l.msg || ""))').catch(() => []);
@@ -545,7 +620,8 @@ async function playGameInner(p: Page, room: string, seat: Seat, ended: { capture
       plog(`${room} 結束 任務 ${missions} 勝方 ${winner} 我方 ${seat.k.team}`);
       // 對局紀錄：角色公開後的局末資料（抓不到只少紀錄，不影響這局）
       if (seat.collector) ended.capture = await captureEnd(p);
-      return { status: 'ended', missions, winner, actions };
+      const knights = s.users.filter((u) => isPediaBotName(String(u.name ?? ''))).length;
+      return { status: 'ended', missions, winner, actions, role: seat.k.role, team: seat.k.team, humans: signageHumanNames(s.users).length, knights };
     }
     if (Date.now() - lastChange > 15 * 60_000 || Date.now() - t0 > 90 * 60_000) return { status: 'stalled', missions: '', winner: '', actions };
     if (!seat.started) { await sleep(300); continue; }
@@ -812,45 +888,69 @@ async function decide(p: Page, seat: Seat, s: Snap, d: Decision, dkey: string, f
 // ── 房間裡：等開局、打、離開 ─────────────────────────────────────────────────────────────
 /**
  * 已經坐進房間：等開局（檢查設定、人數、房主）、打 `games` 局。回傳打完的局數。
- * live 模式 `strictFull`：開局前有人離開（不再是 10 人）就離開。
+ * live 模式 `strictFull`：開局前有人離開（不再是 10 人）就離開。`minHumans`（open 規則）：開局前真人少於這個數就離開。
+ *
+ * 站長 2026-12-02「只要有人反應不希望AI騎士加入就退出」：負責打招呼的那隻（`greet`）坐下時說 JOIN_NOTICE，兩局之間問 ASK_TEXT；
+ * 開局前、兩局之間整段都在聽，任何一個人反對就走（不只問完那 40 秒）；對局中有人反對 → 回「這局打完就走」，打完就走
+ * （playGame 的 `listen`）。被導回大廳、座位不見、真人全走了（還沒打過）→ 記為被拒絕。都記一筆、24 小時不再來（noteDeclined）。
  */
-async function stayAndPlay(p: Page, room: string, games: number, strictFull: boolean, isHost: boolean, greet = true, knightId: string = DEFAULT_KNIGHT_ID): Promise<number> {
+async function stayAndPlay(p: Page, room: string, games: number, strictFull: boolean, isHost: boolean, greet = true, knightId: string = DEFAULT_KNIGHT_ID, minHumans = 0): Promise<number> {
   let played = 0;
   let greeted = false;
+  const listen = CHAT && greet && !isHost;
   while (played < games) {
     // 等開局
     const t0 = Date.now();
     let started = false;
-    // 開局前／上一局打完後問一次「需要我離開嗎？」（只有負責打招呼的那個機器人問；自己當房主的私房測試不問）
-    let asked: { at: number; before: ChatMsg[] } | null = null;
-    let askDone = !(CHAT && greet && !isHost);
+    // 這一段（開局前／上一局打完後）的聊天基準：之後的新訊息才算
+    let base: ChatMsg[] | null = null;
+    let announced = !listen;
+    let asked: number | null = null;
     while (Date.now() - t0 < START_MIN * 60_000) {
-      if (!inRoom(p)) { log(`${room}：已不在房間`); return played; }
+      if (!inRoom(p)) {
+        log(`${room}：已不在房間`);
+        // 開局前被導回大廳（房間被關掉或被請出；練習台沒有踢真人的按鈕）：當成被拒絕
+        if (greet && !isHost) noteDeclined('refusal', room, { reason: 'bounced' });
+        return played;
+      }
       let s: Snap | null = null;
       try { s = await snap(p); } catch { s = null; }
       if (s) {
         if (s.gaming && s.status !== ENDED) { started = true; break; }
-        if (leaveRequested.has(roomBase(room))) { await leaveRoom(p, '房內有人請AI騎士離開', room); return played; }
-        if (!askDone && !asked) {
-          // 練習台連發兩則時第二則會被吃掉（2026-11-04 實測）：打招呼和提問合成一則，送出後確認聊天室真的有這則
-          const before = await chats(p);
-          const text = !greeted ? `${HELLO}。${ASK_TEXT}` : ASK_TEXT;
-          if (await chatConfirmed(p, text)) {
-            greeted = true;
-            asked = { at: Date.now(), before };
-            log(`${room}：問「需要我離開嗎？」（${played ? `第 ${played} 局打完` : '開局前'}）`);
-          } else askDone = true;
-        } else if (!greeted && CHAT && greet && !isHost) {
-          greeted = await chatConfirmed(p, HELLO); if (greeted) log(`${room}：已在聊天室打招呼`);
-        } else if (!askDone && asked) {
-          const fresh = newHumanChats(asked.before, await chats(p));
-          const intents = fresh.map((c) => leaveIntent(String(c.msg ?? '')));
-          if (intents.includes('leave')) { leaveRequested.add(roomBase(room)); await chat(p, '好，我們先離開，謝謝！'); await leaveRoom(p, '房內有人請AI騎士離開', room); return played; }
-          if (intents.includes('stay') || Date.now() - asked.at > ASK_SEC * 1000) { askDone = true; log(`${room}：沒有人要AI騎士離開，留下`); }
+        if (leaveRequested.has(roomBase(room))) { await leaveRoom(p, '房內有人不希望AI騎士加入', room); return played; }
+        if (!isHost && s.myself.id && !s.users.some((u) => u.id === s.myself.id)) {
+          if (greet) noteDeclined('refusal', room, { reason: 'removed' });
+          await leaveRoom(p, '座位不見了', room); return played;
+        }
+        if (!isHost && played === 0 && s.users.length > 0 && signageHumanNames(s.users).length === 0 && MODE !== 'private-test') {
+          if (greet) noteDeclined('refusal', room, { reason: 'emptied' });
+          await leaveRoom(p, '真人都走了', room); return played;
+        }
+        if (listen) {
+          if (!base) base = await chats(p);
+          if (!announced) {
+            // 練習台連發兩則時第二則會被吃掉（2026-11-04 實測）：一次只送一則，送出後確認聊天室真的有這則
+            const text = !greeted ? HELLO : ASK_TEXT;
+            if (await chatConfirmed(p, text)) {
+              asked = Date.now();
+              log(`${room}：${!greeted ? '坐下打招呼（觀察期，有人不要就走）' : `問「需要我離開嗎？」（第 ${played} 局打完）`}`);
+              greeted = true;
+            }
+            announced = true;
+          }
+          const fresh = newHumanChats(base, await chats(p)).map((c) => String(c.msg ?? ''));
+          if (anyObjection(fresh, 'lobby')) {
+            leaveRequested.add(roomBase(room));
+            noteDeclined('objection', room, { phase: 'lobby' });
+            await chat(p, LEAVE_NOW_TEXT);
+            await leaveRoom(p, '房內有人不希望AI騎士加入', room); return played;
+          }
+          if (asked !== null && Date.now() - asked > ASK_SEC * 1000) { asked = null; log(`${room}：沒有人要AI騎士離開，留下（之後有人反對還是會走）`); }
         }
         // 私房多機器人（--password --bots N）：同房的其他百科機器人是自己人，不算違反「每間房最多 1 個」
         if (!isHost && s.myself.master) { await leaveRoom(p, '變成房主（不佔房主位）', room); return played; }
         if (strictFull && played === 0 && s.users.length < 10) { await leaveRoom(p, `有人離開（剩 ${s.users.length} 人）`, room); return played; }
+        if (minHumans && played === 0 && signageHumanNames(s.users).length < minHumans) { await leaveRoom(p, `真人少於 ${minHumans} 個`, room); return played; }
         // 角色設定跟上人數時才檢查（房主調整中、人還沒到齊時不算）
         const why = s.game_roles?.length === s.users.length ? unsupportedReason(s, s.users.length) : null;
         if (why && !isHost) { await leaveRoom(p, `房間設定機器人打不了（${why}）`, room); return played; }
@@ -863,16 +963,28 @@ async function stayAndPlay(p: Page, room: string, games: number, strictFull: boo
     }
     if (!started) { await leaveRoom(p, `${START_MIN} 分鐘沒有開局`, room); return played; }
     log(`${room}：開局（第 ${played + 1} 局）`);
-    const r = await playGame(p, room, '', knightId);
+    const r = await playGame(p, room, '', knightId, listen);
     const acts = Object.entries(r.actions).map(([k, v]) => `${k}×${v}`).join(' ');
     log(`${room}：${r.status === 'ended' ? `打完，任務 ${r.missions}，${r.winner === 'good' ? '藍方勝' : r.winner === 'evil' ? '紅方勝' : '勝負不明'}` : r.status}（動作 ${acts || '無'}）`);
     if (r.status !== 'ended') { if (inRoom(p)) await leaveRoom(p, r.status === 'stalled' ? '對局卡住' : '機器人出錯', room); return played; }
     played += 1;
     countGame();
+    recordGame(room, knightId, r);
     if (PRIVATE_LOG) fs.appendFileSync(path.join(PRIVATE_LOG, 'results.jsonl'), JSON.stringify({ at: new Date().toISOString(), room, ...r }) + '\n');
+    // 對局中有人反對：這局打完就走（不再問）
+    if (leaveRequested.has(roomBase(room))) { if (inRoom(p)) await leaveRoom(p, '對局中有人不希望AI騎士加入，這局打完離開', room); return played; }
   }
   if (inRoom(p) && !isHost) await leaveRoom(p, `打完 ${played} 局`, room);
   return played;
+}
+
+/** 打完的一局寫進紀錄（房號、日期、騎士、角色、陣營、勝負；不寫暱稱）。私房測試不記。 */
+function recordGame(room: string, knightId: string, r: GameResult): void {
+  if (MODE === 'private-test' || r.status !== 'ended') return;
+  record(gameRow({
+    room: roomBase(room), at: Date.now(), mode: MODE === 'room' ? 'room' : 'live', auto: MODE === 'live', knightId,
+    role: r.role ?? '', team: r.team ?? null, winner: r.winner, humans: r.humans ?? 0, knights: r.knights ?? 0,
+  }));
 }
 
 /** 每個分頁坐進的房間（斷線重連用）。 */
@@ -980,6 +1092,15 @@ async function openWatch(browser: Browser, name: string): Promise<Page | null> {
   }
 }
 
+/**
+ * 加入失敗時：大廳上那間房還是野團、等待中、有空位 → 當成加入被擋（記一筆、24 小時不再來）。
+ * 練習台加入失敗不會說原因（滿了、密碼錯、房間沒了都一樣留在大廳），所以只有「看起來明明進得去」才算。
+ */
+async function noteIfJoinDenied(p: Page, name: string): Promise<void> {
+  const now = (await lobbyRooms(p).catch(() => [] as LobbyRoom[])).find((x) => x.name === name);
+  if (now && now.is_publish_room && !now.gaming && (now.length ?? 10) < 10) noteDeclined('refusal', name, { reason: 'join_denied' });
+}
+
 /** 每晚：找「人不夠」的野團補位。 */
 async function live(browser: Browser, deadline: number, alreadyPlayed = 0): Promise<void> {
   const lobby = await newPage(browser);
@@ -988,15 +1109,20 @@ async function live(browser: Browser, deadline: number, alreadyPlayed = 0): Prom
   const seen = new Map<string, number>();
   const playedIn = new Map<string, number>(); // 房號 → 上次打完的時間
   let played = alreadyPlayed;
-  log(`補位上線：不限局數（每局前後問要不要離開），房間要缺人 ≥ ${WAIT_MIN} 分鐘`);
-  while (Date.now() < deadline && played < MAX_GAMES) {
+  let joins = 0;
+  const open = AUTO_JOIN === 'open';
+  log(open
+    ? `補位上線（主動加入：野團、${MIN_HUMANS}–9 個真人在等 ≥ ${WAIT_MIN} 分鐘就坐 1 隻，今晚最多 ${MAX_JOINS} 間房；有人不要就走）`
+    : `補位上線：不限局數（每局前後問要不要離開），房間要缺人 ≥ ${WAIT_MIN} 分鐘`);
+  const lobbyOk = (r: LobbyRoom): boolean => (open ? openLobbyCandidate(r, MIN_HUMANS) : lobbyCandidate(r)) && !declined(r.name);
+  while (Date.now() < deadline && played < MAX_GAMES && (!open || joins < MAX_JOINS)) {
     let rooms: LobbyRoom[] = [];
     try { rooms = await lobbyRooms(lobby); } catch {
       log('大廳讀取失敗，重新登入');
       await login(lobby, NICK).catch(() => undefined);
       await sleep(10000); continue;
     }
-    const cands = rooms.filter((r) => lobbyCandidate(r) && (!ONLY_TITLE || (r.description_title ?? '').startsWith(ONLY_TITLE))).map((r) => r.name);
+    const cands = rooms.filter((r) => lobbyOk(r) && (!ONLY_TITLE || (r.description_title ?? '').startsWith(ONLY_TITLE))).map((r) => r.name);
     // 觀眾席看座位（同一間房只開一個觀眾席分頁，不反覆進出）
     for (const [name, w] of [...watches]) {
       if (!cands.includes(name)) { await w.page.context().close().catch(() => undefined); watches.delete(name); }
@@ -1009,7 +1135,7 @@ async function live(browser: Browser, deadline: number, alreadyPlayed = 0): Prom
         w = { page, ok: false }; watches.set(name, w);
       }
       const s = await snap(w.page).catch(() => null);
-      w.ok = Boolean(s && inRoom(w.page) && seatsCandidate(s.users, s.gaming));
+      w.ok = Boolean(s && inRoom(w.page) && (open ? openSeatsCandidate(s.users, s.gaming, MIN_HUMANS) : seatsCandidate(s.users, s.gaming)));
     }
     const ready = shortRooms(seen, cands.filter((n) => watches.get(n)?.ok), Date.now(), 0)
       .filter((n) => Date.now() - (seen.get(n) as number) >= (playedIn.has(n) ? REJOIN_MIN : WAIT_MIN) * 60_000);
@@ -1017,19 +1143,21 @@ async function live(browser: Browser, deadline: number, alreadyPlayed = 0): Prom
       const name = ready[0];
       // 加入前最後確認：大廳還是 9 人、還沒開局
       const fresh = (await lobbyRooms(lobby).catch(() => [] as LobbyRoom[])).find((r) => r.name === name);
-      if (fresh && lobbyCandidate(fresh)) {
+      if (fresh && lobbyOk(fresh)) {
         const w = watches.get(name);
         if (w) { await w.page.context().close().catch(() => undefined); watches.delete(name); }
         roomTitles.set(name, fresh.description_title ?? '');
-        log(`${name}：9 個真人等了 ${((Date.now() - (seen.get(name) as number)) / 60000).toFixed(1)} 分鐘，加入`);
+        log(`${name}：${fresh.length ?? '?'} 個真人等了 ${((Date.now() - (seen.get(name) as number)) / 60000).toFixed(1)} 分鐘，加入`);
         seen.delete(name);
+        joins += 1;
         if (await joinRoom(lobby, name, '')) {
-          const n = await stayAndPlay(lobby, name, MAX_GAMES - played, true, false);
+          const n = await stayAndPlay(lobby, name, MAX_GAMES - played, !open, false, true, DEFAULT_KNIGHT_ID, open ? MIN_HUMANS : 0);
           played += n;
           if (n) playedIn.set(name, Date.now());
           log(`今晚已打 ${played}/${MAX_GAMES} 局`);
         } else {
           log(`${name}：沒有坐進去（房間可能滿了），回大廳`);
+          await noteIfJoinDenied(lobby, name);
         }
         if (inRoom(lobby)) await leaveRoom(lobby, '結束', name);
         await lobby.waitForFunction('window.app && Array.isArray(window.app.rooms)', undefined, { timeout: 30000 }).catch(() => login(lobby, NICK));
@@ -1038,7 +1166,7 @@ async function live(browser: Browser, deadline: number, alreadyPlayed = 0): Prom
     await sleep(15000);
   }
   for (const w of watches.values()) await w.page.context().close().catch(() => undefined);
-  log(`補位結束：今晚打了 ${played} 局`);
+  log(`補位結束：今晚打了 ${played} 局${open ? `，坐進 ${joins} 間房` : ''}`);
 }
 
 /** 房號比對：Room-1460、room-1460、1460 都算同一間。 */
@@ -1054,6 +1182,7 @@ export function sameRoom(a: string, b: string): boolean {
  */
 async function roomMode(browser: Browser, deadline: number, alreadyPlayed = 0): Promise<void> {
   if (alreadyPlayed >= MAX_GAMES) { log('重連的那局已打完，結束'); return; }
+  if (declined(ROOM) || declined(ROOM_TITLE)) { log('指定房間結束：這間房 24 小時內有人不希望AI騎士加入，不去'); return; }
   const bots = await loginBots(browser, 1);
   const lobby = bots[0].page;
   log(`指定房間 ${ROOM || '（依房間描述）'}：AI騎士 ${BOTS} 個，打 ${MAX_GAMES} 局`);
@@ -1065,6 +1194,7 @@ async function roomMode(browser: Browser, deadline: number, alreadyPlayed = 0): 
     const rooms = await lobbyRooms(lobby).catch(() => [] as LobbyRoom[]);
     const r = rooms.find((x) => (ROOM ? sameRoom(x.name, ROOM) : Boolean(ROOM_TITLE) && (x.description_title ?? '').includes(ROOM_TITLE)));
     if (!r) { lastLen = -1; await sleep(15000); continue; }
+    if (declined(r.name)) { log(`指定房間結束：${r.name} 24 小時內有人不希望AI騎士加入，不去`); return; }
     // 私房沒給密碼：照慣例試今天的日期 MMDD（Edward 2026-11-05「房間密碼 有時候他們會忘記講 通常是會用日期(MMDD)」）
     const len = r.length ?? 0;
     if (len !== lastLen) { lastLen = len; stableSince = Date.now(); }
@@ -1101,6 +1231,7 @@ async function roomMode(browser: Browser, deadline: number, alreadyPlayed = 0): 
       if (ok) seated.push(b);
       else {
         log(`${r.name}${b.label}：沒有坐進去${!r.is_publish_room && !roomPw ? `（私房密碼不對：${PASSWORD ? '指令給的密碼' : '試了今天日期'}）` : ''}`);
+        if (r.is_publish_room && !seated.length) await noteIfJoinDenied(b.page, r.name);
         if (!r.is_publish_room && !roomPw && !seated.length) { log('指定房間結束：私房密碼不對，登出'); return; }
         break;
       }
@@ -1143,7 +1274,7 @@ async function resume(browser: Browser): Promise<number> {
     if (!sn || !sn.gaming || sn.status === ENDED) { await leaveRoom(p, '那局已經結束', st.room); return playedTotal; }
     const res = await playGame(p, st.room, '程式中途重啟後回到這局打完，重啟前的決定沒有記到');
     log(`${st.room}：${res.status === 'ended' ? `打完，任務 ${res.missions}` : res.status}`);
-    if (res.status === 'ended') countGame();
+    if (res.status === 'ended') { countGame(); recordGame(st.room, DEFAULT_KNIGHT_ID, res); }
     await leaveRoom(p, '重連的那局結束', st.room);
     return playedTotal;
   } finally {
@@ -1159,6 +1290,7 @@ async function main(): Promise<void> {
   try {
     if (MODE === 'private-test') await privateTest(browser);
     else {
+      await loadRefusals();
       const resumed = await resume(browser);
       if (MODE === 'room') { if (!ROOM && !ROOM_TITLE) throw new Error('--room 沒有給房號（或 --title 房間描述）'); await roomMode(browser, deadline, resumed); }
       else await live(browser, deadline, resumed);
