@@ -63,6 +63,7 @@ import { goodReuseExactTeam } from '../GoodReuseExact';
 import { enforceObserverRules } from '../ObserverRules';
 import { nearTieTeam91, saveTimeRedLead91, saveTimeVote91 } from '../Realism91';
 import { infoTeam92, tablePlanTeam92 } from '../Round92';
+import { ironBiteTeam93, redSpreadTeam93 } from '../Round93';
 import { ai01TwoRedR3White, ai02SplitR1AnchorTeam, ai03ClarifySplitTeam, ai04TwoBlueR3Team, ai04TwoBlueR3Vote } from '../Issue238Exp';
 import { loyalR2ReuseTeam, merlinR2PublicTeam } from '../BlueRound30';
 import { bayesVoteCriteria, r1SpreadTeam } from '../BlueRound33';
@@ -947,6 +948,17 @@ export class ForwardAgent implements AvalonAgent {
         const tp = tablePlanTeam92(this.baseline.tuning, obs, d.action, (team) => this.repairGateOk39(obs, team)
           && !lakeBar.some((id) => team.includes(id)) && (!plan39 || percivalThumbPlanAllows(plan39, obs, team)));
         if (tp !== d.action) return { ...d, action: tp, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a team that completes the table's search this round (round 92)` } };
+      }
+      // Round 93 `ironBite93` / `redSpread93` (Round93.ts; practice feedback 12/2「鐵咬 機器人當成很正常」「紅方大家想的都一樣」): a team that keeps all but one
+      // of a one-fail team is kept only at the strong-human rate (in-team / out-of-team apart), and a red leader whose team nearly repeats an earlier
+      // proposal of the round spreads to a plausible team the round has not tried (off: unchanged). The same gates as above.
+      if (d.action.type === 'team_select') {
+        const allowed93 = (team: readonly string[]): boolean => this.repairGateOk39(obs, team)
+          && !lakeBar.some((id) => team.includes(id)) && (!plan39 || percivalThumbPlanAllows(plan39, obs, team));
+        const ib = ironBiteTeam93(this.baseline.tuning, obs, d.action, allowed93);
+        if (ib !== d.action) return { ...d, action: ib, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → not biting just one of the team that failed (round 93)` } };
+        const rs = redSpreadTeam93(this.baseline.tuning, obs, d.action, allowed93);
+        if (rs !== d.action) return { ...d, action: rs, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a red leader spreads from the round's earlier teams (round 93)` } };
       }
       if (proven.length > 0) provenRedStats.teams++;
       if (lakeBar.some((id) => d.action.type === 'team_select' && d.action.teamIds.includes(id))) {
