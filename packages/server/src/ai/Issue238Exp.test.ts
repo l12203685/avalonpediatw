@@ -24,7 +24,9 @@ import type { AgentAction, PlayerObservation } from './types';
 const IDS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
 const KEYS = ['issue238Ai01', 'issue238Ai02', 'issue238Ai03', 'issue238Ai04'] as const;
 
-const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, ...over });
+// `ownView` draws a per-seat prior with Math.random on a game's first proposal (team_select, empty voteHistory: every fixture here),
+// which made these checks flaky in CI (AI-03 failed on Node 22); the fixtures read the belief without it.
+const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, ownView: 0, ...over });
 
 function baseObs(over: Partial<PlayerObservation> = {}): PlayerObservation {
   return {
