@@ -909,8 +909,8 @@ async function stayAndPlay(p: Page, room: string, games: number, strictFull: boo
     while (Date.now() - t0 < START_MIN * 60_000) {
       if (!inRoom(p)) {
         log(`${room}：已不在房間`);
-        // 開局前被導回大廳（房間被關掉或被請出；練習台沒有踢真人的按鈕）：當成被拒絕
-        if (greet && !isHost) noteDeclined('refusal', room, { reason: 'bounced' });
+        // 還沒打過就被導回大廳（房間被關掉或被請出；練習台沒有踢真人的按鈕）：當成被拒絕。打過之後房間關掉是正常散場，不算
+        if (greet && !isHost && played === 0) noteDeclined('refusal', room, { reason: 'bounced' });
         return played;
       }
       let s: Snap | null = null;
@@ -935,7 +935,7 @@ async function stayAndPlay(p: Page, room: string, games: number, strictFull: boo
               asked = Date.now();
               log(`${room}：${!greeted ? '坐下打招呼（觀察期，有人不要就走）' : `問「需要我離開嗎？」（第 ${played} 局打完）`}`);
               greeted = true;
-            }
+            } else log(`${room}：聊天室送不出去（還是會聽，有人反對就走）`);
             announced = true;
           }
           const fresh = newHumanChats(base, await chats(p)).map((c) => String(c.msg ?? ''));
