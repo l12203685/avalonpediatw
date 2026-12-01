@@ -274,6 +274,267 @@
     "樣本外一致度 overall：-0.11pp [-0.2, -0.02]",
     "樣本外一致度 vote：-0.11pp [-0.19, -0.03]"
    ]
+  },
+  {
+   "id": "rsi-l1-20261201-1632",
+   "parent": "rsi-0000-v4",
+   "kind": "model",
+   "ref": "673bbd1daf24bda3705053e25775647a78ec9a5f",
+   "knobs": {
+    "KNIGHT_MODEL": "v5"
+   },
+   "summary": "第 1 層專家迭代 20261201-1632：先驗 v4 ＋ 反事實搜尋的選擇一起重擬全體模型（投票、派隊、湖中對象）",
+   "date": "2026-12-01T10:45:26.668Z",
+   "metrics": {
+    "fidelity": {
+     "replay": {
+      "assassin": {
+       "n": 150,
+       "parent": 42,
+       "variant": 42,
+       "diffPp": {
+        "value": 0,
+        "lo": 0,
+        "hi": 0
+       }
+      },
+      "lake.top1": {
+       "n": 546,
+       "parent": 42.31,
+       "variant": 34.07,
+       "diffPp": {
+        "value": -8.24,
+        "lo": -11.36,
+        "hi": -5.08
+       }
+      },
+      "overall": {
+       "n": 40255,
+       "parent": 89.65,
+       "variant": 89.52,
+       "diffPp": {
+        "value": -0.13,
+        "lo": -0.22,
+        "hi": -0.02
+       }
+      },
+      "team.top1": {
+       "n": 2148,
+       "parent": 30.82,
+       "variant": 31.15,
+       "diffPp": {
+        "value": 0.33,
+        "lo": -0.69,
+        "hi": 1.41
+       }
+      },
+      "vote": {
+       "n": 37411,
+       "parent": 93.91,
+       "variant": 93.88,
+       "diffPp": {
+        "value": -0.03,
+        "lo": -0.11,
+        "hi": 0.04
+       }
+      },
+      "vote.blue": {
+       "n": 22379,
+       "parent": 93.94,
+       "variant": 93.91,
+       "diffPp": {
+        "value": -0.03,
+        "lo": -0.12,
+        "hi": 0.07
+       }
+      },
+      "vote.red": {
+       "n": 15032,
+       "parent": 93.87,
+       "variant": 93.83,
+       "diffPp": {
+        "value": -0.04,
+        "lo": -0.17,
+        "hi": 0.08
+       }
+      }
+     },
+     "oos": {
+      "lake.top1": {
+       "n": 899,
+       "rate": {
+        "ref": 0.3248,
+        "v5": 0.3226
+       },
+       "diff": {
+        "v5": {
+         "pp": -0.22,
+         "lo": -2.79,
+         "hi": 2.1
+        }
+       }
+      },
+      "overall": {
+       "n": 65129,
+       "rate": {
+        "ref": 0.8875,
+        "v5": 0.887
+       },
+       "diff": {
+        "v5": {
+         "pp": -0.04,
+         "lo": -0.1,
+         "hi": 0.01
+        }
+       }
+      },
+      "team.top1": {
+       "n": 3472,
+       "rate": {
+        "ref": 0.2941,
+        "v5": 0.2863
+       },
+       "diff": {
+        "v5": {
+         "pp": -0.78,
+         "lo": -1.67,
+         "hi": 0.12
+        }
+       }
+      },
+      "vote": {
+       "n": 60758,
+       "rate": {
+        "ref": 0.9297,
+        "v5": 0.9297
+       },
+       "diff": {
+        "v5": {
+         "pp": 0,
+         "lo": 0,
+         "hi": 0
+        }
+       }
+      },
+      "vote.blue": {
+       "n": 36552,
+       "rate": {
+        "ref": 0.9297,
+        "v5": 0.9297
+       },
+       "diff": {
+        "v5": {
+         "pp": 0,
+         "lo": 0,
+         "hi": 0
+        }
+       }
+      },
+      "vote.red": {
+       "n": 24206,
+       "rate": {
+        "ref": 0.9298,
+        "v5": 0.9298
+       },
+       "diff": {
+        "v5": {
+         "pp": 0,
+         "lo": 0,
+         "hi": 0
+        }
+       }
+      }
+     }
+    },
+    "arena": {
+     "games": 600,
+     "variant": {
+      "threeRed": 46,
+      "merlinKilled": 23.67,
+      "threeBlue": 30.33,
+      "threeBlueReached": 54,
+      "assassinHit": 43.83
+     },
+     "parent": {
+      "threeRed": 43.17,
+      "merlinKilled": 23.17,
+      "threeBlue": 33.67,
+      "threeBlueReached": 56.83,
+      "assassinHit": 40.76
+     },
+     "distance": {
+      "split": {
+       "value": -1.47,
+       "lo": -5.3,
+       "hi": 3.23
+      },
+      "threeBlue": {
+       "value": -2.83,
+       "lo": -6.33,
+       "hi": 2.17
+      },
+      "assassinHit": {
+       "value": 3.06,
+       "lo": -3.69,
+       "hi": 7.49
+      }
+     },
+     "strength": {
+      "good": {
+       "games": 600,
+       "parentWin": 33.67,
+       "variantWin": 35.17,
+       "diffPp": {
+        "value": 1.5,
+        "lo": -2.17,
+        "hi": 5.33
+       }
+      },
+      "evil": {
+       "games": 600,
+       "parentWin": 66.33,
+       "variantWin": 68.17,
+       "diffPp": {
+        "value": 1.83,
+        "lo": -1.83,
+        "hi": 5.5
+       }
+      }
+     }
+    },
+    "hard": {
+     "a0": 0,
+     "a1": 0,
+     "blueFail": 0,
+     "a0Spots": 667,
+     "a1Spots": 410
+    },
+    "showBad": {
+     "parent": 0.1,
+     "variant": 0.33,
+     "unit": "‰（非強制局的提議／贊成／湖）",
+     "diffPp": {
+      "value": 0.02,
+      "lo": -0.01,
+      "hi": 0.05
+     }
+    },
+    "score": {
+     "parent": 85.72,
+     "variant": 87.06
+    }
+   },
+   "gates": {
+    "hard": true,
+    "fidelity": false,
+    "split": true,
+    "showBad": true
+   },
+   "status": "failed",
+   "why": [
+    "重播一致度 lake.top1：-8.24pp [-11.36, -5.08]",
+    "重播一致度 overall：-0.13pp [-0.22, -0.02]"
+   ]
   }
  ]
 }
