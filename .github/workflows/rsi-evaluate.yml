@@ -1,0 +1,144 @@
+name: RSI evaluate variant
+
+# 自我改進第 2 層（程式層的 meta loop，docs/ai/rsi/README.md、docs/ai/rsi/META_AGENT.md）的固定評估器：
+# 給一個母體（parent_ref）和一個變體（variant_ref ＋ 選填的開關 knobs），兩邊各跑一次同樣種子的 AI騎士 全桌對打（arenaEval.ts）
+# 和同樣一組真人局的重播（replayFidelity.ts），再用 main 上的 evaluate.ts ＋ gates.json 成對比較、套固定門檻，產出 archive.json 的一列（artifact）。
+#
+# 防作弊：兩邊跑之前都把評估器（packages/server/scripts/knights/rsi/、docs/ai/rsi/gates.json）換回 main 上的版本，
+# 變體分支改了評估器也沒用（rsi-guard.yml 另外會擋 PR）。不用任何 LLM、token 或 secret；不寫 repo（結果在 artifact 與 job summary）。
+
+on:
+  workflow_dispatch:
+    inputs:
+      parent_ref:
+        description: '母體的分支／sha（通常 main）'
+        default: main
+      variant_ref:
+        description: '變體的分支／sha（claude/rsi-<id>）'
+        required: true
+      variant_id:
+        description: 'archive 的 id（rsi-NNNN）'
+        required: true
+      parent_id:
+        description: '母體在 archive 的 id'
+        required: true
+      kind:
+        description: 'code | knobs | model'
+        default: code
+      knobs:
+        description: '變體那一邊額外的環境變數（JSON；只收 KNIGHT_MODEL 與 AVALON_TUNING_*）'
+        default: '{}'
+      summary:
+        description: '這個變體改了什麼（一句話）'
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rsi-evaluate-${{ inputs.variant_id }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  side:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        who: [parent, variant]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.who == 'parent' && inputs.parent_ref || inputs.variant_ref }}
+          fetch-depth: 0
+      - name: Put the fixed evaluator from main back
+        run: |
+          git fetch -q origin main
+          git checkout origin/main -- packages/server/scripts/knights/rsi docs/ai/rsi/gates.json
+      - uses: pnpm/action-setup@v3
+        with:
+          version: 8
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @avalon/shared build
+      - name: Arena + replay
+        env:
+          WHO: ${{ matrix.who }}
+          KNOBS: ${{ inputs.knobs }}
+        run: |
+          mkdir -p "${RUNNER_TEMP}/out"
+          if [ "${WHO}" = "variant" ]; then
+            python3 - > "${RUNNER_TEMP}/knobs.env" <<'EOF'
+          import json, os, re, sys
+          k = json.loads(os.environ.get('KNOBS') or '{}')
+          for name, v in k.items():
+              if not (name == 'KNIGHT_MODEL' or re.fullmatch(r'AVALON_TUNING_[A-Z0-9_]+', name)) or not re.fullmatch(r'[A-Za-z0-9._-]{0,32}', str(v)):
+                  sys.exit(f'knob not allowed: {name}')
+              print(f'export {name}={v}')
+          EOF
+            . "${RUNNER_TEMP}/knobs.env"
+          fi
+          G="$(python3 -c 'import json; print(json.load(open("docs/ai/rsi/gates.json"))["arena"]["games"])')"
+          S="$(python3 -c 'import json; print(json.load(open("docs/ai/rsi/gates.json"))["arena"]["seed"])')"
+          R="$(python3 -c 'import json; print(json.load(open("docs/ai/rsi/gates.json"))["replay"]["games"])')"
+          cd packages/server
+          npx tsx scripts/knights/rsi/arenaEval.ts --games "${G}" --seed "${S}" --workers "$(nproc)" --out "${RUNNER_TEMP}/out/arena-${WHO}.json"
+          npx tsx scripts/knights/rsi/replayFidelity.ts --games "${R}" --workers "$(nproc)" --out "${RUNNER_TEMP}/out/replay-${WHO}.json"
+          echo "$(git rev-parse HEAD)" > "${RUNNER_TEMP}/out/sha-${WHO}.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rsi-eval-${{ matrix.who }}
+          path: ${{ runner.temp }}/out/
+          retention-days: 30
+
+  compare:
+    needs: side
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: pnpm/action-setup@v3
+        with:
+          version: 8
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @avalon/shared build
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: rsi-eval-*
+          path: ${{ runner.temp }}/in
+          merge-multiple: true
+      - name: Paired comparison with the fixed gates
+        env:
+          VID: ${{ inputs.variant_id }}
+          PID: ${{ inputs.parent_id }}
+          KIND: ${{ inputs.kind }}
+          KNOBS: ${{ inputs.knobs }}
+          SUMMARY: ${{ inputs.summary }}
+        run: |
+          I="${RUNNER_TEMP}/in"
+          mkdir -p "${RUNNER_TEMP}/row"
+          cd packages/server
+          npx tsx scripts/knights/rsi/evaluate.ts --parent-arena "${I}/arena-parent.json" --variant-arena "${I}/arena-variant.json" \
+            --parent-replay "${I}/replay-parent.json" --variant-replay "${I}/replay-variant.json" \
+            --id "${VID}" --parent "${PID}" --kind "${KIND}" --ref "$(cat "${I}/sha-variant.txt")" --knobs "${KNOBS}" --summary "${SUMMARY}" \
+            --out "${RUNNER_TEMP}/row/row.json"
+          { echo '```json'; cat "${RUNNER_TEMP}/row/row.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rsi-row-${{ inputs.variant_id }}
+          path: ${{ runner.temp }}/row/row.json
+          retention-days: 90

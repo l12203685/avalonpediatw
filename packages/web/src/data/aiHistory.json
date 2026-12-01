@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "generatedAt": "2026-11-30",
+  "generatedAt": "2026-12-01",
   "source": "docs/ai/optimization_loop.md 第 4 節＋docs/ai/ai_history.curated.json（scripts/build_ai_history.ts）",
   "stats": {
-    "rounds": 88,
+    "rounds": 89,
     "adoptedRounds": 48,
-    "notAdoptedRounds": 40,
-    "latestRound": "91"
+    "notAdoptedRounds": 41,
+    "latestRound": "92"
   },
   "headline": [
     {

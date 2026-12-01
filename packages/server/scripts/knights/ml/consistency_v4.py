@@ -10,6 +10,7 @@
 沒有發言紀錄（玩家看得到、我們看不到），所以這是上限的估計，不是證明。
 
 輸出只有彙總（沒有玩家名字）：每個動作的上限、涵蓋多少決策點、各局段的上限。
+teamEval = 只算派隊的評估範圍（站長 2026-12-01：第 3 局起的每一次派隊，加上第 1、2 局的第 5 次派隊）。
 """
 import argparse, json, collections
 import numpy as np
@@ -51,6 +52,10 @@ def main():
                    seatset(S, 11, me), seatset(S, 12, me))
             key = ('team', sig); choice = rel(r['h'], me)
             seg[key] = 'R1' if r['r'] == 1 else 'R2' if r['r'] == 2 else 'R3+'
+            if r['r'] >= 3 or r['a'] >= 5:
+                ekey = ('teamEval', sig)
+                groups['teamEval'][ekey].append(choice)
+                seg[ekey] = 'R1第5次' if r['r'] == 1 else 'R2第5次' if r['r'] == 2 else 'R3+'
         elif t == 'V':
             x = r['x']
             sig = (p, g, r['on'], r['ld'], r['r'], r['a'], r['rf'], r['bw'], rel(r['team'], me), tuple(round(v, 1) for v in x[9:18]))

@@ -204,7 +204,10 @@ function extractSeat(game: ReplayGame, seat: number, j: number, tunD: AgentTunin
       }
     }
   }
-  if (role === 'assassin' && game.assassinTargetSeat !== undefined) {
+  // 刺殺只評三藍局（站長 2026-12-01：「刺殺對象也可以只評估三藍局 (本來就只需要評估三藍局)」）。牌譜解析（sheetsReplay.ts）本來就只有
+  // 三藍的局才有刺殺對象；這裡再明寫一次，資料格式以後變了也不會混進別的局。
+  const threeBlue = game.quests.filter((q) => !q.failed).length >= 3;
+  if (role === 'assassin' && game.assassinTargetSeat !== undefined && threeBlue) {
     const { d, k, obs } = both(() => buildReplayObservation(game, seat, { kind: 'assassination' }), 'assassinate');
     const kT = k.type === 'assassinate' ? k.targetId : '';
     const evil = new Set([...(obs.allEvilIds ?? []), ...obs.knownEvils, me]);

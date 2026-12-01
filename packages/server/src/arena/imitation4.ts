@@ -24,6 +24,7 @@ import {
   TEAM_EXTRA4, matesOnTeam, pairFeatures, seatExtra4, teamExtra4, teamSpot4, voteExtra4, type TeamSpot4,
 } from './imitation4Features';
 import MODEL4 from './knightModel4.json';
+import { POOLED_MODEL5, knightModel5Enabled } from './knightModel5';
 
 export const IMITATION4_VERSION = 4;
 
@@ -66,6 +67,11 @@ export interface Imitation4Layer {
 }
 
 export const POOLED_MODEL4: Model4 = MODEL4 as unknown as Model4;
+
+/** 上場用哪一份全體模型：`KNIGHT_MODEL=v5` → v5（`knightModel5.ts`，自我改進第 1 層）；其他 → v4。建一隻騎士時讀一次。 */
+export function activePooledModel(env: NodeJS.ProcessEnv = process.env): Model4 {
+  return knightModel5Enabled(env) ? POOLED_MODEL5 : POOLED_MODEL4;
+}
 
 const r3 = (x: number): number => Math.round(x * 1000) / 1000;
 const r3m = (m: readonly (readonly number[])[]): number[][] => m.map((row) => row.map(r3));
@@ -250,7 +256,7 @@ export interface Imitation4Bundle {
 export class ImitationPolicy4 extends ImitationPolicy {
   private readonly model: Model4;
 
-  constructor(private readonly bundle: Imitation4Bundle, private readonly tun: Readonly<Partial<AgentTuning>>, model: Model4 = POOLED_MODEL4) {
+  constructor(private readonly bundle: Imitation4Bundle, private readonly tun: Readonly<Partial<AgentTuning>>, model: Model4 = activePooledModel()) {
     super(bundle.v3, tun);
     this.model = model;
   }
