@@ -1,0 +1,7 @@
+| RPX | 3000 | 1218 | 41.9 | 24.8 | 33.3 | 58.1 | 42.7 | +8.47 [+7.25, +9.68] | -12.03 [-13.35, -10.71] |
+wrote 3000 bot games from 2 files → /tmp/claude-0/-home-user/5b2b823c-154e-588a-9e75-3048d66b98b6/scratchpad/r92tmp/b_RPX.jsonl
+關卡：總距離 對真人 -0.0652、對強者 -0.0794 → 過
+{"info":0,"branch":0,"merlin":0,"considered":0,"plan":0,"planConsidered":0,"redLake":776}
+{"info":0,"branch":0,"merlin":0,"considered":0,"plan":0,"planConsidered":0,"redLake":733}
+| 真人局擬合的表（不分層） | 42.3 | 藍方勝率 33.57% |
+| 這一份自我對打重新擬合的表（分 4 份交叉擬合；不分層） | 58.9 | 藍方勝率 23.90% | 派西第一名是真派西 33.1% |
