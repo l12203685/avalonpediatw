@@ -14,13 +14,13 @@ name: AI knights self-improvement (expert iteration)
 #   4. publish（排程與手動才做）：開／更新 PR auto/knight-rsi：一代的彙總寫進 docs/ai/rsi/generations/、archive.json 加一列；
 #      過門檻 → 新模型寫進 packages/server/src/arena/knightModel5.json（只有 KNIGHT_MODEL=v5 才上場，預設照 v4）。
 #      不自動合併：要人看過再合（合併會動到 packages/server/** → 重新部署）。
-# 下一代的先驗：prior=auto → repo 裡的 knightModel5.json 已經是擬合出來的（有 rsi 欄）就用 v5，否則 v4。
+# 下一代的先驗：prior=auto → repo 裡的 knightModel5.json 是哪一代（rsi.label），archive 裡那一代過了門檻（passed／adopted）就用 v5，否則 v4。
 
 on:
   workflow_dispatch:
     inputs:
       prior:
-        description: '先驗模型（auto = repo 裡的 v5 已擬合就用 v5，否則 v4）'
+        description: '先驗模型（auto = repo 裡的 v5 那一代過了門檻就用 v5，否則 v4）'
         type: choice
         options: [auto, v4, v5]
         default: auto
@@ -84,7 +84,13 @@ jobs:
         run: |
           prior="${IN_PRIOR:-auto}"
           if [ "${prior}" = "auto" ]; then
-            prior="$(python3 -c 'import json; m = json.load(open("packages/server/src/arena/knightModel5.json")); print("v5" if m.get("rsi") else "v4")')"
+            prior="$(python3 -c '
+          import json
+          m = json.load(open("packages/server/src/arena/knightModel5.json")).get("rsi") or {}
+          rows = json.load(open("docs/ai/rsi/archive.json"))["variants"]
+          ok = any(r["id"] == "rsi-l1-" + str(m.get("label")) and r.get("status") in ("passed", "adopted") for r in rows)
+          print("v5" if ok else "v4")
+          ')"
           fi
           label="${IN_LABEL:-$(TZ=Asia/Taipei date +%Y%m%d-%H%M)}"
           label="$(echo "${label}" | tr -cd 'A-Za-z0-9._-')"

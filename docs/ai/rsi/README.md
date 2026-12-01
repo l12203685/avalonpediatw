@@ -34,7 +34,7 @@
 
 上場：`KNIGHT_MODEL=v5` 才用 `knightModel5.json`（`src/arena/knightModel5.ts`，`imitation4.ts` 建騎士時讀一次環境變數）；
 預設（沒設、或 `v4`）照 `knightModel4.json`，和以前一模一樣。每人那一層照舊用 profile 的 `imitation4`。
-下一代的先驗：`prior=auto` → repo 裡的 `knightModel5.json` 是擬合出來的（有 `rsi` 欄）就用 v5，否則 v4。
+下一代的先驗：`prior=auto` → repo 裡的 `knightModel5.json` 是哪一代（`rsi.label`），`archive.json` 裡那一代過了門檻（passed／adopted）就用 v5，否則 v4（沒過門檻的模型不會被拿來當下一代的起點）。
 
 ### 怎麼跑
 
