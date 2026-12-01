@@ -99,6 +99,7 @@ jobs:
             IN_SEARCH_RUN="$(sed -n 's/^search_run=\([0-9]*\)$/\1/p' docs/ai/rsi/run-gen2.txt)"
             IN_SHARES="$(sed -n 's/^shares=\([0-9.,]*\)$/\1/p' docs/ai/rsi/run-gen2.txt)"
             IN_LABEL="$(sed -n 's/^label=\([A-Za-z0-9._-]*\)$/\1/p' docs/ai/rsi/run-gen2.txt)"
+            IN_KINDS="$(sed -n 's/^kinds=\([a-z,]*\)$/\1/p' docs/ai/rsi/run-gen2.txt)"
           fi
           prior="${IN_PRIOR:-auto}"
           if [ "${prior}" = "auto" ]; then
