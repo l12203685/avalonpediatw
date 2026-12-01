@@ -669,8 +669,25 @@ def study(args):
         score = (corr(pr[0][:P], targets[0][:P]) + corr(pr[1][:P], targets[1][:P])) / 2
         lam_rows.append({'lambda': lam, 'heldoutBaseCorr': score})
         if best is None or score > best[0]:
-            best = (score, lam, pr)
-    _, lam, (pR_all, pB_all) = best
+            best = (score, lam, pr, co)
+    _, lam, (pR_all, pB_all), best_co = best
+    # 機器人模型套到真人局的配置：機器人認為越對藍有利的配置，真人是不是也越常三藍活？（五等分，切點用完整 ACD 的預測）
+    hfac = model_factors(HS, with_pairs=True)
+    hpB = predict(hfac, best_co[1])
+    cuts = np.quantile(pB_all, [0.2, 0.4, 0.6, 0.8])
+    hq = np.searchsorted(cuts, hpB)
+    byq = []
+    for qi in range(5):
+        lo_hi = [float(np.quantile(pB_all, qi * 0.2)), float(np.quantile(pB_all, (qi + 1) * 0.2))]
+        row = {'quintile': qi + 1, 'botPredBlue': lo_hi, 'botMeanBlue': float(pB_all[np.searchsorted(cuts, pB_all) == qi].mean())}
+        for key, sel in (('all', np.ones(len(HY), dtype=bool)), ('strong', HST)):
+            m = sel & (hq == qi)
+            yy = HY[m]
+            row[key] = {'n': int(m.sum()), 'split': [float((yy == j).mean()) if len(yy) else 0.0 for j in range(3)],
+                        'blueCi': list(wilson(int((yy == 2).sum()), int(len(yy)))[1:])}
+        byq.append(row)
+    res['humans']['byBotPred'] = byq
+    res['humans']['botPredCorr'] = {'all': corr(hpB, HY == 2), 'strong': corr(hpB[HST], HY[HST] == 2)}
     res['model'] = {'lambda': lam, 'grid': lam_rows, 'factors': len(fac), 'columns': int(G.shape[0]),
                     'trainPositions': [P, N],
                     'corrLines': {'threeRed': float(np.mean([corr(pR_all[:P], y == 0) for y in line_y])),
@@ -826,6 +843,25 @@ def tables_md(res):
             bcell = f'{pc(lb["redWin"])}%{barrow}' if lb.get('n') else '—'
             bsplit = f'{pc(lb["R"])}／{pc(lb["K"])}／{pc(lb["B"])}' if lb.get('n') else '—'
             out.append(f'| {la["level"]} | {cell(la)} | {cell(ls)} | {bcell} | {bsplit} |')
+    bq = res['humans'].get('byBotPred')
+    if bq:
+        out.append('')
+        out.append('### C2. 機器人認為的先天優劣，真人局也一樣嗎（整個配置一起看）')
+        out.append('')
+        bc = res['humans']['botPredCorr']
+        out.append(f'把機器人的特徵模型（第 D 節）套到真人局的配置，照「機器人預測的三藍活」分五等分（切點用完整 ACD）。'
+                   f'真人每一局的三藍活和機器人預測的相關：全部 {bc["all"]:+.3f}、兩邊都強 {bc["strong"]:+.3f}。')
+        out.append('')
+        out.append('| 五等分 | 機器人預測三藍活 | 真人全部：局數、三紅／三藍死／三藍活 [三藍活 95%] | 兩邊都強 |')
+        out.append('|---|---|---|---|')
+        for r in bq:
+            def hc(x):
+                if not x['n']:
+                    return '—'
+                sp = x['split']
+                return f'{x["n"]}：{pc(sp[0], 0)}／{pc(sp[1], 0)}／{pc(sp[2], 0)} [{pc(x["blueCi"][0], 0)}, {pc(x["blueCi"][1], 0)}]'
+            name = ['最對紅有利', '偏紅', '中間', '偏藍', '最對藍有利'][r['quintile'] - 1]
+            out.append(f'| {r["quintile"]}（{name}） | {pc(r["botMeanBlue"])}% | {hc(r["all"])} | {hc(r["strong"])} |')
     M = res['model']
     out.append('')
     out.append('### D. 配置本身決定多少結果（機器人）')
