@@ -3,7 +3,7 @@
 AI騎士 v5 擬合（自我改進第 1 層「專家迭代」的第 2 步；`docs/ai/rsi/README.md`）。
 
   python3 -I scripts/knights/ml/fit_v5.py --in DIR/extract3.json --search DIR/search-*.json --base src/arena/knightModel4.json \
-      --out DIR --mode time|full [--search-weight 1.0] [--search-share 0.25] [--threads 2]
+      --out DIR --mode time|full [--search-weight 3.0] [--search-share 0.25] [--threads 2]
 
 和 v4（`fit_v4.py`，這裡直接載入它的特徵、樹的匯出與打分函式）一樣的全體模型格式，只差在擬合資料：
   真人牌譜（extract3.json，`fidelityExtract.ts`）= 「像不像」的錨，權重 1；
@@ -215,7 +215,7 @@ def main():
     ap.add_argument('--base', required=True, help='v4 的全體那一份（pair、adopt 照抄）')
     ap.add_argument('--out', required=True)
     ap.add_argument('--mode', choices=['time', 'full'], default='time')
-    ap.add_argument('--search-weight', type=float, default=1.0)
+    ap.add_argument('--search-weight', type=float, default=3.0)
     ap.add_argument('--search-share', type=float, default=0.25)
     ap.add_argument('--threads', type=int, default=2)
     ap.add_argument('--label', default='')

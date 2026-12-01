@@ -1,0 +1,17 @@
+{
+ "note": "AI騎士 自我改進（RSI）的變體檔案庫：每一列一個變體（母體、改了什麼、固定評估器的數字、門檻、狀態）。evaluate.ts 寫列；meta agent 只能在最後加列，不能改舊的列（rsi-guard.yml 會擋）。status：baseline／passed／failed／adopted（adopted = 人合併了那個 PR）。",
+ "variants": [
+  {
+   "id": "rsi-0000-v4",
+   "parent": null,
+   "kind": "model",
+   "ref": "a86c74375",
+   "knobs": {},
+   "summary": "起點：現在上場的 AI騎士（引擎＋各自的開關＋v4 全體模型 knightModel4.json＋每人那一層）。",
+   "metrics": null,
+   "gates": null,
+   "status": "baseline",
+   "why": []
+  }
+ ]
+}

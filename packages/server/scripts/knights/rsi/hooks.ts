@@ -8,6 +8,7 @@
  *
  * 只在 `scripts/knights/rsi/*` 的行程裡 `installHooks()`；伺服器、擂台、網站都不會載入這個檔。
  */
+import { AVALON_CONFIG } from '@avalon/shared';
 import { HeuristicAgent } from '../../../src/ai/HeuristicAgent';
 import { buildPublicCertainty } from '../../../src/ai/belief/Certainty';
 import { enforceObserverRules, exposedRed, observerLakeBreach, observerTeamBreach, observerVoteBreach } from '../../../src/ai/ObserverRules';
@@ -150,8 +151,12 @@ function countRules(rc: RuleCounts, obs: PlayerObservation, a: AgentAction): voi
   rc.decisions++;
   if (a.type === 'quest_vote') {
     if (obs.myTeam === 'good' && a.vote === 'fail') rc.blueFail++;
-    // A1：紅方已經拿兩局（再一個失敗就贏）、自己在隊上 → 一定出失敗。
-    if (obs.myTeam === 'evil' && fails(obs) >= 2) { rc.a1Spots++; if (a.vote !== 'fail') rc.a1++; }
+    // A1：紅方已經拿兩局、自己知道的紅（自己 ＋ 認得的隊友）夠讓這個任務失敗 → 每一個都出失敗（`explain.ts`）。
+    if (obs.myTeam === 'evil' && fails(obs) >= 2) {
+      const need = AVALON_CONFIG[obs.playerCount]?.questFailsRequired[obs.currentRound - 1] ?? 1;
+      const known = 1 + obs.proposedTeam.filter((id) => id !== obs.myPlayerId && obs.knownEvils.includes(id)).length;
+      if (known >= need) { rc.a1Spots++; if (a.vote !== 'fail') rc.a1++; }
+    }
     return;
   }
   if ((obs.failCount ?? 0) >= 4) return;
