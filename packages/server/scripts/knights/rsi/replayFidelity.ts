@@ -70,7 +70,6 @@ function loadJobs(dataset: string, nGames: number): { jobs: Job[]; profiles: Arr
 
 function scoreSeat(game: ReplayGame, seat: number, agent: HeuristicAgent, c: Counts): void {
   const role = game.seatRoles[seat - 1];
-  const me = seatId(seat);
   const add = (cell: string, hit: boolean): void => { const v = c[cell] ?? [0, 0]; v[0]++; if (hit) v[1]++; c[cell] = v; };
   const seeded = <T>(key: string, fn: () => T): T => withSeededRandom(`${game.id}|${seat}|${key}`, fn);
   agent.onGameStart(buildReplayObservation(game, seat, { kind: 'team_select', proposal: 0 }));

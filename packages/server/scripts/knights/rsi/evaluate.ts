@@ -40,8 +40,13 @@ function quant(xs: number[], p: number): number {
   return s[Math.min(s.length - 1, Math.max(0, Math.floor(p * s.length)))];
 }
 
+interface AStats {
+  threeRed: number; merlinKilled: number; threeBlue: number; threeBlueReached: number; assassinHit: number;
+  distSplit: number; dist3Blue: number; distHit: number; showBadRate: number;
+}
+
 /** 一組局的結局統計。 */
-function arenaStats(rs: ArenaRun['results'], ref: Gates['reference']) {
+function arenaStats(rs: ArenaRun['results'], ref: Gates['reference']): AStats {
   const n = rs.length || 1;
   const red = rs.filter((r) => r.outcome === 'threeRed').length / n;
   const mk = rs.filter((r) => r.outcome === 'merlinKilled').length / n;
@@ -58,8 +63,6 @@ function arenaStats(rs: ArenaRun['results'], ref: Gates['reference']) {
     showBadRate: sbn ? sb / sbn : 0,
   };
 }
-
-type AStats = ReturnType<typeof arenaStats>;
 
 /** 成對（同一個種子）重抽樣：變體 − 母體。 */
 function pairedArena(p: ArenaRun, v: ArenaRun, g: Gates): { parent: AStats; variant: AStats; diff: Record<keyof AStats, Interval> } {
