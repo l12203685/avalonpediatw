@@ -20,6 +20,11 @@
  * --v4 FILE|DIR    v4 的評估欄：time = `v4_time.json`（多 V4pool、V4 兩欄）；daily = 有 v4_fold0..4.json、v4_full.json 的資料夾
  *                  （V3 = 現在上場的模型：--adopt／knightModel4.json 換成 v4 的動作用 v4；V3base = 只有 v3）。
  *
+ * --team-train all|scope  v3 派隊的擬合資料：all（預設）= 每一次派隊；scope = 只用評估範圍裡的派隊（`teamInScope`）。
+ *
+ * 派隊的評估範圍（站長 2026-12-01）：第 3 局起的每一次派隊，加上第 1、2 局的第 5 次（`fidelityV3.ts` 的 `teamInScope`）；
+ * 第 1、2 局的第 1–4 次不算進「派隊」「前三名」與「全部」。
+ *
  * 私人輸出（DIR，含玩家 ID、逐點的錯誤清單）：fidelity3_<mode>.json、PRIVATE_*.md。公開彙總（--summary）：只有一致度與匿名的局面類型。
  */
 import * as fs from 'fs';
@@ -31,7 +36,7 @@ import { TEAM_GROUPS, VOTE_GROUPS, teamGroupOf, type TeamGroup, type VoteGroup }
 import { fitChoice3, fitLogistic3, fitTeam3, logLik, teamRow, type CRow, type LRow, type TRow } from '../../src/arena/imitationFit';
 import { teamScores } from '../../src/arena/imitation';
 import {
-  SIDE_OF, engineValue, evaluateKnight, humanCombo, predictWith, spotOfRec, vectorsOfWeights,
+  SIDE_OF, TEAM_SCOPE, TEAM_SCOPE_NOTE, engineValue, evaluateKnight, humanCombo, predictWith, spotOfRec, teamInScope, vectorsOfWeights,
   type Job3, type KnightEval, type KnightVectors, type Meta3, type PredValue, type Rec3, type VoteRec3,
 } from '../../src/arena/fidelityV3';
 import { abnormalKind } from '../../src/arena/fidelityMetrics';
@@ -55,10 +60,12 @@ interface Args {
   v4Full?: string;
   /** 上場換成 v4 的動作（--write-knights 寫進 knightModel4.json；daily 沒給時照 repo 的 knightModel4.json）。 */
   adopt?: Action4[];
+  /** v3 派隊的擬合資料：all = 每一次派隊；scope = 只用評估範圍裡的。 */
+  teamTrain: 'all' | 'scope';
 }
 
 function parseArgs(argv: string[]): Args {
-  const a: Args = { mode: 'time', writeKnights: false, only: [], bootstrap: 300, profilesOos: false, maxIter: 150, resummarize: false };
+  const a: Args = { mode: 'time', writeKnights: false, only: [], bootstrap: 300, profilesOos: false, maxIter: 150, resummarize: false, teamTrain: 'all' };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     const next = (): string => { const v = argv[++i]; if (v === undefined) throw new Error(`${k} needs a value`); return v; };
@@ -77,6 +84,7 @@ function parseArgs(argv: string[]): Args {
       case '--v4': a.v4 = path.resolve(next()); break;
       case '--v4-full': a.v4Full = path.resolve(next()); break;
       case '--adopt': a.adopt = next().split(',').filter(Boolean) as Action4[]; break;
+      case '--team-train': { const m = next(); if (m !== 'all' && m !== 'scope') throw new Error('--team-train all|scope'); a.teamTrain = m; break; }
       case '--help': case '-h': console.log(fs.readFileSync(__filename, 'utf8').split('*/')[0]); process.exit(0); break;
       default: throw new Error(`unknown argument ${k}`);
     }
@@ -127,9 +135,10 @@ function kindGroup(r: Rec3, role: string): [Kind, string] | null {
   }
 }
 
-function buildSamples(ex: Extract, recs: readonly Rec3[], roleOf: (j: number) => string): Sample[] {
+function buildSamples(ex: Extract, recs: readonly Rec3[], roleOf: (j: number) => string, teamTrain: 'all' | 'scope' = 'all'): Sample[] {
   const out: Sample[] = [];
   for (const r of recs) {
+    if (teamTrain === 'scope' && r.t === 'T' && !teamInScope(r)) continue;
     const kg = kindGroup(r, roleOf(r.j));
     if (!kg) continue;
     const job = ex.jobs[r.j];
@@ -391,6 +400,7 @@ function privateMisses(name: string, recs: readonly Rec3[], ex: Extract, roleOf:
   const show = (v: PredValue | undefined): string => (v === undefined ? '—' : Array.isArray(v) ? (Array.isArray(v[0]) ? (v as number[][]).map((t) => t.join('')).join(' / ') : (v as number[]).join(' / ')) : String(v));
   for (const r of recs) {
     if (!include(r)) continue;
+    if (r.t === 'T' && !teamInScope(r)) continue;
     const p = predict(r);
     if (p === undefined) continue;
     const human = r.t === 'T' ? r.h : r.h;
@@ -433,7 +443,7 @@ async function main(): Promise<void> {
   const allPlayers = ex.players.map((_, i) => i);
   const only = new Set(a.only);
   const players = allPlayers.filter((i) => !only.size || only.has(ex.players[i].id));
-  const samples = a.resummarize ? [] : buildSamples(ex, recs, roleOf);
+  const samples = a.resummarize ? [] : buildSamples(ex, recs, roleOf, a.teamTrain);
   const recsOf = groupBy(recs, (r) => ex.jobs[r.j].p) as Map<number, Rec3[]>;
   console.error(`records ${recs.length}, samples ${samples.length}, players ${players.length} (${((Date.now() - t0) / 1000).toFixed(0)}s)`);
 
@@ -571,9 +581,9 @@ async function main(): Promise<void> {
   if (!a.resummarize) writePrivate();
   function writePrivate(): void {
   const tables = players.filter((p) => results[ex.players[p].id]).map((p) => formatKnight(ex.players[p].id, results[ex.players[p].id], cols, label));
-  fs.writeFileSync(path.join(outDir, `PRIVATE_fidelity3_${a.mode}.md`), `# AI騎士 像不像 v3（私人：含玩家 ID）\n\n${label}\n\n欄：${cols.join('、')}\n\n${tables.join('\n\n')}\n`);
+  fs.writeFileSync(path.join(outDir, `PRIVATE_fidelity3_${a.mode}.md`), `# AI騎士 像不像 v3（私人：含玩家 ID）\n\n${label}\n\n${TEAM_SCOPE_NOTE}（第 1、2 局的第 1–4 次不算進派隊與「全部」）。\n\n欄：${cols.join('、')}\n\n${tables.join('\n\n')}\n`);
   fs.writeFileSync(path.join(outDir, `PRIVATE_misses_${a.mode}.md`), `# 逐點的不一樣（私人）\n\n| 騎士 | 局號 | 座位 | 角色 | 動作 | 局面 | 真人 | 騎士（前三名） |\n|---|---|---|---|---|---|---|---|\n${misses.join('\n')}\n`);
-  fs.writeFileSync(path.join(outDir, `fidelity3_${a.mode}.json`), JSON.stringify({ cols, label, lambda: lambdaV3, cutoff: ex.cutoff, pairStats, results }, null, 1));
+  fs.writeFileSync(path.join(outDir, `fidelity3_${a.mode}.json`), JSON.stringify({ cols, label, teamScope: TEAM_SCOPE, teamTrain: a.teamTrain, lambda: lambdaV3, cutoff: ex.cutoff, pairStats, results }, null, 1));
   }
 
   if (a.summary) {
@@ -592,15 +602,20 @@ async function main(): Promise<void> {
     });
     if (a.mode === 'daily') {
       history = history.filter((h) => (h as { date: string }).date !== today);
-      history.push({ date: today, knights: Object.fromEntries(knights.map((k) => [k.knight, head(k as never)])) });
+      history.push({ date: today, teamScope: TEAM_SCOPE, knights: Object.fromEntries(knights.map((k) => [k.knight, head(k as never)])) });
       history = history.slice(-120);
     }
     const summary = {
+      // schema 2（2026-12-01）：派隊（team.*）與「全部」只算評估範圍裡的派隊（`teamScope`）；欄位名稱不變。
+      // history 裡沒有 teamScope 的日子是舊的算法（每一次派隊都算），網站的走勢不會把兩種接在一起。
+      schema: 2,
+      teamScope: TEAM_SCOPE,
+      teamScopeNote: TEAM_SCOPE_NOTE,
       generatedAt: new Date().toISOString(),
       mode: a.mode,
       method: a.mode === 'daily'
-        ? '每位玩家真實牌局的每一個決策點重播一次（只給那個座位當時知道的東西），看 AI騎士 會不會做一樣的事。主數字 V3 = 依局分 5 份交叉，每個決策點都用「沒看過那一局」的模型預測；V3in = 用全部資料擬合後再評同樣的點（看過答案，偏高，只當參考）；D = AI騎士_百科（基準）；NEW = repo 裡騎士現在的權重評擬合之後才進來的新局（純樣本外）。硬規則（A0／A1、藍方的引擎閘門）照上場一樣套在模型之後。'
-        : `時間切分（${ex.cutoff.firstTestDate} 以前的局擬合、之後的局測試；同一局所有座位在同一邊）。D = 百科AI、K = 騎士的開關、V2 = 殘差層（同一份資料重擬）、V3pool = 只有全體那一層、V3 = 全體 ＋ 他自己那一層。括號 = 依局重抽樣的 95% 區間。`,
+        ? '每位玩家真實牌局的每一個決策點重播一次（只給那個座位當時知道的東西），看 AI騎士 會不會做一樣的事。主數字 V3 = 依局分 5 份交叉，每個決策點都用「沒看過那一局」的模型預測；V3in = 用全部資料擬合後再評同樣的點（看過答案，偏高，只當參考）；D = AI騎士_百科（基準）；NEW = repo 裡騎士現在的權重評擬合之後才進來的新局（純樣本外）。硬規則（A0／A1、藍方的引擎閘門）照上場一樣套在模型之後。派隊（完全一樣、前三名）與「全部」裡的派隊只算第 3 局起的每一次派隊，加上第 1、2 局的第 5 次（前兩局的第 1–4 次資訊還不夠，不評）。'
+        : `時間切分（${ex.cutoff.firstTestDate} 以前的局擬合、之後的局測試；同一局所有座位在同一邊）。D = 百科AI、K = 騎士的開關、V2 = 殘差層（同一份資料重擬）、V3pool = 只有全體那一層、V3 = 全體 ＋ 他自己那一層。括號 = 依局重抽樣的 95% 區間。派隊只算第 3 局起的每一次派隊，加上第 1、2 局的第 5 次。`,
       cols, lambda: lambdaV3, cutoff: a.mode === 'time' ? ex.cutoff : undefined,
       ...(Object.keys(pairStats).length ? { pairMissions: pairStats } : {}),
       knights,
