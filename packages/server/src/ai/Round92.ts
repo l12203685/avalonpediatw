@@ -162,7 +162,7 @@ export function infoTeam92(tuning: Readonly<AgentTuning>, obs: PlayerObservation
     return { team, k: key(team), clean: mi.clean, eig: mi.eig, s: mi.clean + lam * mi.eig + mu * cont, h: hash01(`${me}|${round}|${obs.failCount ?? 0}|${key(team)}`) };
   });
   round92Stats.considered++;
-  const cur = scored.find((x) => x.k === curKey) ?? (() => {
+  const cur = scored.find((x) => x.k === curKey) ?? ((): (typeof scored)[number] => {
     const mi = missionInfo92(round, post.worlds, post.wts, mask(action.teamIds), mu > 0);
     return { team: [...action.teamIds], k: curKey, clean: mi.clean, eig: mi.eig, s: mi.clean + lam * mi.eig + mu * (mu > 0 ? contOf(mi.posts) : 0), h: 1 };
   })();
