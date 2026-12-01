@@ -139,8 +139,16 @@ export function r1Teams(leader: number, selfIn: boolean): number[][] {
   return combos(ALL_SEATS.filter((s) => s !== leader), TEAM_SIZE_R1);
 }
 
+/**
+ * 「任意」：隊長派自己＋任意 2 人（36 隊輪流）。對照用的線（R-R-R）：一樣是不分角色照派，但不挑類別——
+ * 用來分開「大家照同一套慣例派、梅林不會從派隊露餡」和「派成哪一種組合」兩種效果。
+ */
+export const ANY = '任意';
+export type AnyClass = typeof ANY;
+
 /** 第 k 次提議（1..3）這一類的所有具體隊伍（`prev` = 前面幾次實際派出的隊）。1-1 外灑 = 不派自己，其他類都派自己。 */
 export function teamsOfClass(k: 1 | 2 | 3, cls: string, prev: readonly (readonly number[])[]): number[][] {
+  if (cls === ANY) return r1Teams(k, true);
   if (k === 1) {
     const pool = cls === '外灑' ? r1Teams(1, false) : r1Teams(1, true);
     return pool.filter((t) => classify11(t) === cls);
@@ -154,12 +162,12 @@ export interface AcdLine {
   id: string;
   /** 給人看的名字（類別相加）。 */
   name: string;
-  c11: Class11 | null;
-  c12: Class12 | null;
-  c13: Class13 | null;
+  c11: Class11 | AnyClass | null;
+  c12: Class12 | AnyClass | null;
+  c13: Class13 | AnyClass | null;
 }
 
-function line(id: string, c11: Class11 | null, c12: Class12 | null, c13: Class13 | null): AcdLine {
+function line(id: string, c11: Class11 | AnyClass | null, c12: Class12 | AnyClass | null, c13: Class13 | AnyClass | null): AcdLine {
   const name = c11 === null && c12 === null && c13 === null ? '引擎自己派（對照）' : [c11 ?? '自然', c12 ?? '自然', c13 ?? '自然'].join('→');
   return { id, name, c11, c12, c13 };
 }
@@ -167,6 +175,7 @@ function line(id: string, c11: Class11 | null, c12: Class12 | null, c13: Class13
 /**
  * 今天跑的線：真人局（線瓦／面瓦）1-1～1-3 最常見的組合，加一條唯一的「平滑線」（S-E-2，平滑／極化對照）；選法見 docs/ai/gap/acd-openings.md。
  * 1-1 大多固定「自分散」（真人最常見的一類），變 1-2、1-3；另外三條換 1-1 的類別（自相鄰、自碰尾、外灑），接那一類最常見的後續。
+ * R-R-R = 三次都「任意」（不分角色、派自己＋任意 2 人）：分開「不分角色照派」本身的效果。
  * id：第 1 個字母 = 1-1（S 自分散、A 自相鄰、T 自碰尾、X 外灑），第 2 個 = 1-2（F 修正、N 新分支、O 反邊、E 延伸），第 3 個 = 1-3（1 跟1-1、2 跟1-2、3 第三分支、I 交集）。
  */
 export const LINES: readonly AcdLine[] = [
@@ -182,6 +191,7 @@ export const LINES: readonly AcdLine[] = [
   line('A-N-2', '自相鄰', '新分支', '跟1-2'),
   line('T-N-2', '自碰尾', '新分支', '跟1-2'),
   line('X-F-1', '外灑', '修正', '跟1-1'),
+  line('R-R-R', ANY, ANY, ANY),
 ];
 
 export function lineById(id: string): AcdLine {

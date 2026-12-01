@@ -6,7 +6,7 @@ import {
   LINES, breaksHardRule, classify11, classify12, classify13, hashOrder, lineById, pickTeam, r1Teams, shapeOf, teamText, teamsOfClass,
 } from './acdLines';
 import { playAcdGame, type AcdGame } from './acdPlay';
-import { ACD_SCHEMA, blockRange, configAt, emptyColumn, mergeBlocks, pushGame, summarize, type AcdBlockFile } from './acdStats';
+import { ACD_SCHEMA, blockRange, configAt, emptyColumn, leaderGroup, mergeBlocks, pushGame, summarize, type AcdBlockFile } from './acdStats';
 import { parseHumanGames, studyHumans } from './acdHumans';
 
 const seats = (s: string): number[] => [...s].map((c) => (c === '0' ? 10 : Number(c))).sort((a, b) => a - b);
@@ -97,6 +97,11 @@ describe('ACD 開局分類（網站文章的例子）', () => {
     expect(blocked.tries).toBe(11);
   });
 
+  it('任意（R-R-R）：派自己＋任意 2 人，36 隊', () => {
+    expect(teamsOfClass(2, '任意', [[1, 4, 7]])).toHaveLength(36);
+    expect(teamsOfClass(3, '任意', [[1, 4, 7], [2, 4, 8]]).every((t) => t.includes(3))).toBe(true);
+  });
+
   it('lineById 找不到時丟錯', () => {
     expect(lineById('S-F-1').c13).toBe('跟1-1');
     expect(() => lineById('nope')).toThrow();
@@ -108,6 +113,12 @@ describe('ACD 位置與分塊', () => {
     const seen = new Uint8Array(CONFIGS);
     for (let p = 0; p < CONFIGS; p++) seen[configAt(p)] = 1;
     expect(seen.reduce((a, b) => a + b, 0)).toBe(CONFIGS);
+  });
+
+  it('隊長位分組：梅林優先、再看派西', () => {
+    expect(leaderGroup(['loyal', 'merlin', 'percival', 'loyal', 'loyal', 'loyal', 'loyal', 'assassin', 'morgana', 'mordred'])).toBe('梅林在1-3家');
+    expect(leaderGroup(['percival', 'loyal', 'loyal', 'merlin'])).toBe('派西在1-3家');
+    expect(leaderGroup(['assassin', 'loyal', 'loyal', 'merlin', 'percival'])).toBe('其他');
   });
 
   it('分塊剛好蓋滿範圍、不重疊', () => {
@@ -145,6 +156,7 @@ describe('ACD 彙總', () => {
     expect(sx.vsBase!.threeRed.mean).toBe(-0.5);
     expect(sx.sameAsBase).toBe(0.5);
     expect(sx.cls12['修正']).toBe(1);
+    expect(Object.values(sx.vsBase!.blueWinBy).reduce((a, x) => a + x.n, 0)).toBe(2);
   });
 
   it('重複的位置、不同的 seed 會丟錯', () => {

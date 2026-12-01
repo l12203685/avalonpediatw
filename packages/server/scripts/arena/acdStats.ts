@@ -2,7 +2,7 @@
  * 全覆蓋配置（ACD）的分塊檔與彙總（純函式）。配置的順序用一個雜湊排列（`configAt`），所以任何一段連續的位置都是均勻的抽樣
  * （配置編號本身的位數和梅林坐哪裡相關，不能直接切）；整個 0..151,199 就是完整的 ACD。
  */
-import { CONFIGS } from '../../src/arena/fullCoverage';
+import { CONFIGS, decodeConfig } from '../../src/arena/fullCoverage';
 import { CLASSES_11, CLASSES_12, CLASSES_13 } from './acdLines';
 import type { AcdGame } from './acdPlay';
 
@@ -157,8 +157,19 @@ export interface LineSummary {
     missionBlue: MeanCi;
     hR2: MeanCi;
     found: MeanCi;
+    /** 藍勝差按「誰坐 1-1～1-3 的隊長位」分組（`leaderGroup`）。 */
+    blueWinBy: Record<string, MeanCi>;
   };
 }
+
+/** 1家～3家（1-1～1-3 的隊長）坐了誰：有梅林／沒有梅林但有派西／其他。座位 0..9 的角色。 */
+export function leaderGroup(roles: readonly string[]): string {
+  const lead = roles.slice(0, 3);
+  if (lead.includes('merlin')) return '梅林在1-3家';
+  if (lead.includes('percival')) return '派西在1-3家';
+  return '其他';
+}
+export const LEADER_GROUPS = ['梅林在1-3家', '派西在1-3家', '其他'] as const;
 
 function dist(col: LineColumn, offset: number, width: number, names: readonly string[]): Record<string, number> {
   const out: Record<string, number> = Object.fromEntries(names.map((n) => [n, 0]));
@@ -178,7 +189,7 @@ const avgReached = (xs: readonly number[]): number => {
   return r.length ? r.reduce((a, b) => a + b, 0) / r.length : -1;
 };
 
-export function summarize(id: string, m: MergedLine, base?: MergedLine): LineSummary {
+export function summarize(id: string, m: MergedLine, base?: MergedLine, rolesAt: (pos: number) => readonly string[] = (pos) => decodeConfig(configAt(pos))): LineSummary {
   const c = m.col;
   const n = c.o.length;
   const cnt = (ch: string): number => [...c.o].filter((x) => x === ch).length;
@@ -201,6 +212,7 @@ export function summarize(id: string, m: MergedLine, base?: MergedLine): LineSum
   };
   if (base && base !== m) {
     const d = { bw: [] as number[], tr: [] as number[], mk: [] as number[], mb: [] as number[], h: [] as number[], f: [] as number[] };
+    const by: Record<string, number[]> = Object.fromEntries(LEADER_GROUPS.map((g) => [g, [] as number[]]));
     let same = 0;
     m.pos.forEach((pos, i) => {
       const j = base.byPos.get(pos);
@@ -208,6 +220,7 @@ export function summarize(id: string, m: MergedLine, base?: MergedLine): LineSum
       const a = c.o[i]; const b = base.col.o[j];
       if (c.fp[i] === base.col.fp[j]) same++;
       d.bw.push((a === 'B' ? 1 : 0) - (b === 'B' ? 1 : 0));
+      by[leaderGroup(rolesAt(pos))].push(d.bw[d.bw.length - 1]);
       d.tr.push((a === 'R' ? 1 : 0) - (b === 'R' ? 1 : 0));
       d.mk.push((a === 'K' ? 1 : 0) - (b === 'K' ? 1 : 0));
       d.mb.push((a !== 'R' ? 1 : 0) - (b !== 'R' ? 1 : 0));
@@ -215,7 +228,7 @@ export function summarize(id: string, m: MergedLine, base?: MergedLine): LineSum
       if (c.id[i] >= 0 && base.col.id[j] >= 0) d.f.push(c.id[i] - base.col.id[j]);
     });
     s.sameAsBase = d.bw.length ? same / d.bw.length : 0;
-    s.vsBase = { n: d.bw.length, blueWin: meanCi(d.bw), threeRed: meanCi(d.tr), merlinKilled: meanCi(d.mk), missionBlue: meanCi(d.mb), hR2: meanCi(d.h), found: meanCi(d.f) };
+    s.vsBase = { n: d.bw.length, blueWin: meanCi(d.bw), threeRed: meanCi(d.tr), merlinKilled: meanCi(d.mk), missionBlue: meanCi(d.mb), hR2: meanCi(d.h), found: meanCi(d.f), blueWinBy: Object.fromEntries(LEADER_GROUPS.map((g) => [g, meanCi(by[g])])) };
   }
   return s;
 }

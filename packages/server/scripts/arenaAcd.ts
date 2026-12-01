@@ -19,9 +19,9 @@ import { SelfPlayEngine } from '../src/ai/SelfPlayEngine';
 import { quietly } from '../src/arena/table';
 import { CONFIGS } from '../src/arena/fullCoverage';
 import { defaultWorkers, runSharded, stripShardArgs } from './arena/shard';
-import { LINES, lineById } from './arena/acdLines';
+import { ANY, LINES, lineById } from './arena/acdLines';
 import { playAcdGame, type AcdGame } from './arena/acdPlay';
-import { ACD_SCHEMA, blockRange, configAt, emptyColumn, mergeBlocks, pushGame, summarize, type AcdBlockFile, type LineSummary } from './arena/acdStats';
+import { ACD_SCHEMA, LEADER_GROUPS, blockRange, configAt, emptyColumn, mergeBlocks, pushGame, summarize, type AcdBlockFile, type LineSummary } from './arena/acdStats';
 import { parseHumanGames, studyHumans, type HumanStudy, type Tally } from './arena/acdHumans';
 
 const SERVER_ROOT = path.resolve(__dirname, '..');
@@ -107,6 +107,15 @@ export function summaryMarkdown(rows: readonly LineSummary[], humans: HumanStudy
       + `${r.vsBase ? pp(r.vsBase.blueWin) : '—'} | ${r.vsBase ? pp(r.vsBase.threeRed) : '—'} | ${bits(r.h13)}／${bits(r.hR1)}／${bits(r.hR2)} | ${r.found < 0 ? '—' : pct(r.found)} | `
       + `${pct(r.fallbackGames, 2)} | ${r.vsBase ? pct(r.sameAsBase) : '—'} |`);
   }
+  const split = rows.filter((r) => r.vsBase);
+  if (split.length) {
+    out.push('');
+    out.push('藍勝差 vs 對照，按誰坐 1家～3家（1-1～1-3 的隊長）分組 [95%]：');
+    out.push('');
+    out.push(`| 線 | ${LEADER_GROUPS.join(' | ')} |`);
+    out.push(`|---|${LEADER_GROUPS.map(() => '---').join('|')}|`);
+    for (const r of split) out.push(`| ${r.id} | ${LEADER_GROUPS.map((g) => `${pp(r.vsBase!.blueWinBy[g])}（${r.vsBase!.blueWinBy[g].n}）`).join(' | ')} |`);
+  }
   if (humans) {
     out.push('');
     out.push(`真人局（線瓦／面瓦、1-1～1-3 都有派）${humans.games} 局，其中兩邊都強 ${humans.strongGames} 局；格子 = 局數：三紅／三藍死／三藍活。`);
@@ -115,7 +124,7 @@ export function summaryMarkdown(rows: readonly LineSummary[], humans: HumanStudy
     out.push('|---|---|---|---|');
     for (const r of rows) {
       const line = LINES.find((l) => l.id === r.id);
-      if (!line || line.c11 === null) continue;
+      if (!line || line.c11 === null || line.c11 === ANY) continue;
       const key = `${line.c11}→${line.c12}→${line.c13}`;
       const h = humans.combos.find((c) => c.key === key);
       out.push(`| ${r.id} | ${key} | ${h ? tallyText(h.all) : '—'} | ${h ? tallyText(h.strong) : '—'} |`);
