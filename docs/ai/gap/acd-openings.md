@@ -21,6 +21,8 @@
 
 彙總數字（每條線的結局、資訊量、類別分布、成對差、真人組合表）在 `docs/ai/gap/acd-openings.json`。
 
+不想跑完整 151,200 局時，可以改跑代表性樣本組合（K = 100／300／1000／3000，加權後 ≈ 完整 ACD）：見 [`docs/ai/acd_subset.md`](../acd_subset.md)。
+
 - **ACD** = 10 個座位發 10 張角色（4 張忠臣互換算同一種）的全部 10!/4! = **151,200 種發法**，每種一局。10 位都是 AI騎士_百科（現行預設引擎）。
 - 指令：`pnpm --filter @avalon/server arena:acd play|merge|humans|lines`（`packages/server/scripts/arenaAcd.ts`）；
   Actions：`.github/workflows/arena-acd.yml`（只有手動觸發，沒有排程；合併前另有一個只在本分支、只看 `packages/server/scripts/arena/acd-request.json` 的入口）。
