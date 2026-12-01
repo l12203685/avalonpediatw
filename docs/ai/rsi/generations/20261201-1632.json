@@ -1,0 +1,937 @@
+{
+ "label": "20261201-1632",
+ "run": "https://github.com/l12203685/avalonpediatw/actions/runs/46607807321",
+ "settings": {
+  "kinds": "team,lake",
+  "worlds": 4,
+  "shards": 12,
+  "gamesPerShard": 100,
+  "branches": 6,
+  "sharesTried": [
+   "s0.05",
+   "s0.1",
+   "s0.25",
+   "s0.5",
+   "s1"
+  ],
+  "shareChosen": 1.0
+ },
+ "row": {
+  "id": "rsi-l1-20261201-1632",
+  "parent": "rsi-0000-v4",
+  "kind": "model",
+  "ref": "673bbd1daf24bda3705053e25775647a78ec9a5f",
+  "knobs": {
+   "KNIGHT_MODEL": "v5"
+  },
+  "summary": "第 1 層專家迭代 20261201-1632：先驗 v4 ＋ 反事實搜尋的選擇一起重擬全體模型（投票、派隊、湖中對象）",
+  "date": "2026-12-01T10:45:26.668Z",
+  "metrics": {
+   "fidelity": {
+    "replay": {
+     "assassin": {
+      "n": 150,
+      "parent": 42,
+      "variant": 42,
+      "diffPp": {
+       "value": 0,
+       "lo": 0,
+       "hi": 0
+      }
+     },
+     "lake.top1": {
+      "n": 546,
+      "parent": 42.31,
+      "variant": 34.07,
+      "diffPp": {
+       "value": -8.24,
+       "lo": -11.36,
+       "hi": -5.08
+      }
+     },
+     "overall": {
+      "n": 40255,
+      "parent": 89.65,
+      "variant": 89.52,
+      "diffPp": {
+       "value": -0.13,
+       "lo": -0.22,
+       "hi": -0.02
+      }
+     },
+     "team.top1": {
+      "n": 2148,
+      "parent": 30.82,
+      "variant": 31.15,
+      "diffPp": {
+       "value": 0.33,
+       "lo": -0.69,
+       "hi": 1.41
+      }
+     },
+     "vote": {
+      "n": 37411,
+      "parent": 93.91,
+      "variant": 93.88,
+      "diffPp": {
+       "value": -0.03,
+       "lo": -0.11,
+       "hi": 0.04
+      }
+     },
+     "vote.blue": {
+      "n": 22379,
+      "parent": 93.94,
+      "variant": 93.91,
+      "diffPp": {
+       "value": -0.03,
+       "lo": -0.12,
+       "hi": 0.07
+      }
+     },
+     "vote.red": {
+      "n": 15032,
+      "parent": 93.87,
+      "variant": 93.83,
+      "diffPp": {
+       "value": -0.04,
+       "lo": -0.17,
+       "hi": 0.08
+      }
+     }
+    },
+    "oos": {
+     "lake.top1": {
+      "n": 899,
+      "rate": {
+       "ref": 0.3248,
+       "v5": 0.3226
+      },
+      "diff": {
+       "v5": {
+        "pp": -0.22,
+        "lo": -2.79,
+        "hi": 2.1
+       }
+      }
+     },
+     "overall": {
+      "n": 65129,
+      "rate": {
+       "ref": 0.8875,
+       "v5": 0.887
+      },
+      "diff": {
+       "v5": {
+        "pp": -0.04,
+        "lo": -0.1,
+        "hi": 0.01
+       }
+      }
+     },
+     "team.top1": {
+      "n": 3472,
+      "rate": {
+       "ref": 0.2941,
+       "v5": 0.2863
+      },
+      "diff": {
+       "v5": {
+        "pp": -0.78,
+        "lo": -1.67,
+        "hi": 0.12
+       }
+      }
+     },
+     "vote": {
+      "n": 60758,
+      "rate": {
+       "ref": 0.9297,
+       "v5": 0.9297
+      },
+      "diff": {
+       "v5": {
+        "pp": 0,
+        "lo": 0,
+        "hi": 0
+       }
+      }
+     },
+     "vote.blue": {
+      "n": 36552,
+      "rate": {
+       "ref": 0.9297,
+       "v5": 0.9297
+      },
+      "diff": {
+       "v5": {
+        "pp": 0,
+        "lo": 0,
+        "hi": 0
+       }
+      }
+     },
+     "vote.red": {
+      "n": 24206,
+      "rate": {
+       "ref": 0.9298,
+       "v5": 0.9298
+      },
+      "diff": {
+       "v5": {
+        "pp": 0,
+        "lo": 0,
+        "hi": 0
+       }
+      }
+     }
+    }
+   },
+   "arena": {
+    "games": 600,
+    "variant": {
+     "threeRed": 46,
+     "merlinKilled": 23.67,
+     "threeBlue": 30.33,
+     "threeBlueReached": 54,
+     "assassinHit": 43.83
+    },
+    "parent": {
+     "threeRed": 43.17,
+     "merlinKilled": 23.17,
+     "threeBlue": 33.67,
+     "threeBlueReached": 56.83,
+     "assassinHit": 40.76
+    },
+    "distance": {
+     "split": {
+      "value": -1.47,
+      "lo": -5.3,
+      "hi": 3.23
+     },
+     "threeBlue": {
+      "value": -2.83,
+      "lo": -6.33,
+      "hi": 2.17
+     },
+     "assassinHit": {
+      "value": 3.06,
+      "lo": -3.69,
+      "hi": 7.49
+     }
+    },
+    "strength": {
+     "good": {
+      "games": 600,
+      "parentWin": 33.67,
+      "variantWin": 35.17,
+      "diffPp": {
+       "value": 1.5,
+       "lo": -2.17,
+       "hi": 5.33
+      }
+     },
+     "evil": {
+      "games": 600,
+      "parentWin": 66.33,
+      "variantWin": 68.17,
+      "diffPp": {
+       "value": 1.83,
+       "lo": -1.83,
+       "hi": 5.5
+      }
+     }
+    }
+   },
+   "hard": {
+    "a0": 0,
+    "a1": 0,
+    "blueFail": 0,
+    "a0Spots": 667,
+    "a1Spots": 410
+   },
+   "showBad": {
+    "parent": 0.1,
+    "variant": 0.33,
+    "unit": "‰（非強制局的提議／贊成／湖）",
+    "diffPp": {
+     "value": 0.02,
+     "lo": -0.01,
+     "hi": 0.05
+    }
+   },
+   "score": {
+    "parent": 85.72,
+    "variant": 87.06
+   }
+  },
+  "gates": {
+   "hard": true,
+   "fidelity": false,
+   "split": true,
+   "showBad": true
+  },
+  "status": "failed",
+  "why": [
+   "重播一致度 lake.top1：-8.24pp [-11.36, -5.08]",
+   "重播一致度 overall：-0.13pp [-0.22, -0.02]"
+  ]
+ },
+ "shareSweep": {
+  "scope": "r3+_or_a5",
+  "split": "time=1（依日期排的後 30% 真人局）",
+  "games": 649,
+  "models": [
+   "ref",
+   "s0.05",
+   "s0.1",
+   "s0.25",
+   "s0.5",
+   "s1"
+  ],
+  "baseline": "ref",
+  "cells": {
+   "lake.top1": {
+    "n": 899,
+    "rate": {
+     "ref": 0.3248,
+     "s0.05": 0.3248,
+     "s0.1": 0.3237,
+     "s0.25": 0.3393,
+     "s0.5": 0.3259,
+     "s1": 0.3226
+    },
+    "diff": {
+     "s0.05": {
+      "pp": 0,
+      "lo": -1.44,
+      "hi": 1.5
+     },
+     "s0.1": {
+      "pp": -0.11,
+      "lo": -1.71,
+      "hi": 1.43
+     },
+     "s0.25": {
+      "pp": 1.45,
+      "lo": -0.32,
+      "hi": 3.35
+     },
+     "s0.5": {
+      "pp": 0.11,
+      "lo": -1.91,
+      "hi": 1.99
+     },
+     "s1": {
+      "pp": -0.22,
+      "lo": -2.79,
+      "hi": 2.1
+     }
+    }
+   },
+   "overall": {
+    "n": 65129,
+    "rate": {
+     "ref": 0.8875,
+     "s0.05": 0.8875,
+     "s0.1": 0.8874,
+     "s0.25": 0.8876,
+     "s0.5": 0.8874,
+     "s1": 0.887
+    },
+    "diff": {
+     "s0.05": {
+      "pp": 0,
+      "lo": -0.04,
+      "hi": 0.04
+     },
+     "s0.1": {
+      "pp": -0.01,
+      "lo": -0.05,
+      "hi": 0.03
+     },
+     "s0.25": {
+      "pp": 0.01,
+      "lo": -0.03,
+      "hi": 0.06
+     },
+     "s0.5": {
+      "pp": -0.01,
+      "lo": -0.06,
+      "hi": 0.04
+     },
+     "s1": {
+      "pp": -0.04,
+      "lo": -0.1,
+      "hi": 0.01
+     }
+    }
+   },
+   "team.top1": {
+    "n": 3472,
+    "rate": {
+     "ref": 0.2941,
+     "s0.05": 0.2938,
+     "s0.1": 0.2921,
+     "s0.25": 0.2929,
+     "s0.5": 0.2923,
+     "s1": 0.2863
+    },
+    "diff": {
+     "s0.05": {
+      "pp": -0.03,
+      "lo": -0.7,
+      "hi": 0.63
+     },
+     "s0.1": {
+      "pp": -0.2,
+      "lo": -0.94,
+      "hi": 0.46
+     },
+     "s0.25": {
+      "pp": -0.12,
+      "lo": -0.87,
+      "hi": 0.6
+     },
+     "s0.5": {
+      "pp": -0.17,
+      "lo": -1.01,
+      "hi": 0.68
+     },
+     "s1": {
+      "pp": -0.78,
+      "lo": -1.67,
+      "hi": 0.12
+     }
+    }
+   },
+   "vote": {
+    "n": 60758,
+    "rate": {
+     "ref": 0.9297,
+     "s0.05": 0.9297,
+     "s0.1": 0.9297,
+     "s0.25": 0.9297,
+     "s0.5": 0.9297,
+     "s1": 0.9297
+    },
+    "diff": {
+     "s0.05": {
+      "pp": 0,
+      "lo": 0,
+      "hi": 0
+     },
+     "s0.1": {
+      "pp": 0,
+      "lo": 0,
+      "hi": 0
+     },
+     "s0.25": {
+      "pp": 0,
+      "lo": 0,
+      "hi": 0
+     },
+     "s0.5": {
+      "pp": 0,
+      "lo": 0,
+      "hi": 0
+     },
+     "s1": {
+      "pp": 0,
+      "lo": 0,
+      "hi": 0
+     }
+    }
+   },
+   "vote.blue": {
+    "n": 36552,
+    "rate": {
+     "ref": 0.9297,
+     "s0.05": 0.9297,
+     "s0.1": 0.9297,
+     "s0.25": 0.9297,
+     "s0.5": 0.9297,
+     "s1": 0.9297
+    },
+    "diff": {
+     "s0.05": {
+      "pp": 0,
+      "lo": 0,
+      "hi": 0
+     },
+     "s0.1": {
+      "pp": 0,
+      "lo": 0,
+      "hi": 0
+     },
+     "s0.25": {
+      "pp": 0,
+      "lo": 0,
+      "hi": 0
+     },
+     "s0.5": {
+      "pp": 0,
+      "lo": 0,
+      "hi": 0
+     },
+     "s1": {
+      "pp": 0,
+      "lo": 0,
+      "hi": 0
+     }
+    }
+   },
+   "vote.red": {
+    "n": 24206,
+    "rate": {
+     "ref": 0.9298,
+     "s0.05": 0.9298,
+     "s0.1": 0.9298,
+     "s0.25": 0.9298,
+     "s0.5": 0.9298,
+     "s1": 0.9298
+    },
+    "diff": {
+     "s0.05": {
+      "pp": 0,
+      "lo": 0,
+      "hi": 0
+     },
+     "s0.1": {
+      "pp": 0,
+      "lo": 0,
+      "hi": 0
+     },
+     "s0.25": {
+      "pp": 0,
+      "lo": 0,
+      "hi": 0
+     },
+     "s0.5": {
+      "pp": 0,
+      "lo": 0,
+      "hi": 0
+     },
+     "s1": {
+      "pp": 0,
+      "lo": 0,
+      "hi": 0
+     }
+    }
+   }
+  }
+ },
+ "search": [
+  {
+   "prior": "v4",
+   "seed": "rsi-20261201-1632-s0",
+   "games": 100,
+   "branchesPerGame": 6,
+   "worlds": 4,
+   "kinds": [
+    "team",
+    "lake"
+   ],
+   "players": 10,
+   "knights": 30,
+   "outcomes": {
+    "threeRed": 46,
+    "merlinKilled": 24,
+    "threeBlue": 30
+   },
+   "stats": {
+    "seen.team": 1454,
+    "seen.vote": 12190,
+    "seen.lake": 171,
+    "worlds": 2398,
+    "branchGames": 6594,
+    "branched.team": 531,
+    "decisive.team": 376,
+    "changed.team": 206,
+    "branched.lake": 69,
+    "decisive.lake": 36,
+    "changed.lake": 24
+   },
+   "cpuSeconds": 8210
+  },
+  {
+   "prior": "v4",
+   "seed": "rsi-20261201-1632-s1",
+   "games": 100,
+   "branchesPerGame": 6,
+   "worlds": 4,
+   "kinds": [
+    "team",
+    "lake"
+   ],
+   "players": 10,
+   "knights": 30,
+   "outcomes": {
+    "threeRed": 46,
+    "merlinKilled": 25,
+    "threeBlue": 29
+   },
+   "stats": {
+    "seen.team": 1467,
+    "seen.vote": 12340,
+    "seen.lake": 174,
+    "worlds": 2400,
+    "branchGames": 6600,
+    "branched.team": 538,
+    "decisive.team": 375,
+    "branched.lake": 62,
+    "decisive.lake": 34,
+    "changed.team": 213,
+    "changed.lake": 15
+   },
+   "cpuSeconds": 8415
+  },
+  {
+   "prior": "v4",
+   "seed": "rsi-20261201-1632-s10",
+   "games": 100,
+   "branchesPerGame": 6,
+   "worlds": 4,
+   "kinds": [
+    "team",
+    "lake"
+   ],
+   "players": 10,
+   "knights": 30,
+   "outcomes": {
+    "threeRed": 47,
+    "merlinKilled": 22,
+    "threeBlue": 31
+   },
+   "stats": {
+    "seen.team": 1477,
+    "seen.vote": 12430,
+    "seen.lake": 178,
+    "worlds": 2400,
+    "branchGames": 6596,
+    "branched.team": 540,
+    "decisive.team": 370,
+    "changed.team": 194,
+    "branched.lake": 60,
+    "decisive.lake": 33,
+    "changed.lake": 17
+   },
+   "cpuSeconds": 8474
+  },
+  {
+   "prior": "v4",
+   "seed": "rsi-20261201-1632-s11",
+   "games": 100,
+   "branchesPerGame": 6,
+   "worlds": 4,
+   "kinds": [
+    "team",
+    "lake"
+   ],
+   "players": 10,
+   "knights": 30,
+   "outcomes": {
+    "threeRed": 52,
+    "merlinKilled": 28,
+    "threeBlue": 20
+   },
+   "stats": {
+    "seen.team": 1397,
+    "seen.vote": 11750,
+    "seen.lake": 156,
+    "worlds": 2396,
+    "branchGames": 6585,
+    "branched.team": 541,
+    "decisive.team": 361,
+    "changed.team": 197,
+    "branched.lake": 58,
+    "decisive.lake": 28,
+    "changed.lake": 18,
+    "single.team": 1
+   },
+   "cpuSeconds": 11345
+  },
+  {
+   "prior": "v4",
+   "seed": "rsi-20261201-1632-s2",
+   "games": 100,
+   "branchesPerGame": 6,
+   "worlds": 4,
+   "kinds": [
+    "team",
+    "lake"
+   ],
+   "players": 10,
+   "knights": 30,
+   "outcomes": {
+    "threeRed": 42,
+    "merlinKilled": 24,
+    "threeBlue": 34
+   },
+   "stats": {
+    "seen.team": 1449,
+    "seen.vote": 12160,
+    "seen.lake": 173,
+    "worlds": 2400,
+    "branchGames": 6600,
+    "branched.team": 536,
+    "decisive.team": 359,
+    "changed.team": 189,
+    "branched.lake": 64,
+    "decisive.lake": 39,
+    "changed.lake": 24
+   },
+   "cpuSeconds": 11710
+  },
+  {
+   "prior": "v4",
+   "seed": "rsi-20261201-1632-s3",
+   "games": 100,
+   "branchesPerGame": 6,
+   "worlds": 4,
+   "kinds": [
+    "team",
+    "lake"
+   ],
+   "players": 10,
+   "knights": 30,
+   "outcomes": {
+    "threeRed": 40,
+    "merlinKilled": 23,
+    "threeBlue": 37
+   },
+   "stats": {
+    "seen.team": 1439,
+    "seen.vote": 12090,
+    "seen.lake": 180,
+    "worlds": 2400,
+    "branchGames": 6600,
+    "branched.team": 543,
+    "decisive.team": 399,
+    "changed.team": 196,
+    "branched.lake": 57,
+    "decisive.lake": 29,
+    "changed.lake": 16
+   },
+   "cpuSeconds": 7041
+  },
+  {
+   "prior": "v4",
+   "seed": "rsi-20261201-1632-s4",
+   "games": 100,
+   "branchesPerGame": 6,
+   "worlds": 4,
+   "kinds": [
+    "team",
+    "lake"
+   ],
+   "players": 10,
+   "knights": 30,
+   "outcomes": {
+    "threeRed": 48,
+    "merlinKilled": 23,
+    "threeBlue": 29
+   },
+   "stats": {
+    "seen.team": 1429,
+    "seen.vote": 12030,
+    "seen.lake": 168,
+    "worlds": 2400,
+    "branchGames": 6596,
+    "branched.team": 538,
+    "decisive.team": 372,
+    "changed.team": 200,
+    "branched.lake": 62,
+    "decisive.lake": 37,
+    "changed.lake": 18
+   },
+   "cpuSeconds": 11792
+  },
+  {
+   "prior": "v4",
+   "seed": "rsi-20261201-1632-s5",
+   "games": 100,
+   "branchesPerGame": 6,
+   "worlds": 4,
+   "kinds": [
+    "team",
+    "lake"
+   ],
+   "players": 10,
+   "knights": 30,
+   "outcomes": {
+    "threeRed": 43,
+    "merlinKilled": 27,
+    "threeBlue": 30
+   },
+   "stats": {
+    "seen.team": 1451,
+    "seen.vote": 12200,
+    "seen.lake": 180,
+    "worlds": 2400,
+    "branchGames": 6600,
+    "branched.team": 546,
+    "decisive.team": 362,
+    "changed.team": 179,
+    "branched.lake": 54,
+    "decisive.lake": 28,
+    "changed.lake": 15
+   },
+   "cpuSeconds": 11744
+  },
+  {
+   "prior": "v4",
+   "seed": "rsi-20261201-1632-s6",
+   "games": 100,
+   "branchesPerGame": 6,
+   "worlds": 4,
+   "kinds": [
+    "team",
+    "lake"
+   ],
+   "players": 10,
+   "knights": 30,
+   "outcomes": {
+    "threeRed": 41,
+    "merlinKilled": 20,
+    "threeBlue": 39
+   },
+   "stats": {
+    "seen.team": 1477,
+    "seen.vote": 12450,
+    "seen.lake": 181,
+    "worlds": 2400,
+    "branchGames": 6600,
+    "branched.team": 547,
+    "decisive.team": 400,
+    "changed.team": 200,
+    "branched.lake": 53,
+    "decisive.lake": 34,
+    "changed.lake": 17
+   },
+   "cpuSeconds": 7011
+  },
+  {
+   "prior": "v4",
+   "seed": "rsi-20261201-1632-s7",
+   "games": 100,
+   "branchesPerGame": 6,
+   "worlds": 4,
+   "kinds": [
+    "team",
+    "lake"
+   ],
+   "players": 10,
+   "knights": 30,
+   "outcomes": {
+    "threeRed": 43,
+    "merlinKilled": 27,
+    "threeBlue": 30
+   },
+   "stats": {
+    "seen.team": 1440,
+    "seen.vote": 12080,
+    "seen.lake": 175,
+    "worlds": 2398,
+    "branchGames": 6594,
+    "branched.team": 540,
+    "decisive.team": 380,
+    "changed.team": 190,
+    "branched.lake": 60,
+    "decisive.lake": 35,
+    "changed.lake": 16
+   },
+   "cpuSeconds": 11207
+  },
+  {
+   "prior": "v4",
+   "seed": "rsi-20261201-1632-s8",
+   "games": 100,
+   "branchesPerGame": 6,
+   "worlds": 4,
+   "kinds": [
+    "team",
+    "lake"
+   ],
+   "players": 10,
+   "knights": 30,
+   "outcomes": {
+    "threeRed": 39,
+    "merlinKilled": 30,
+    "threeBlue": 31
+   },
+   "stats": {
+    "seen.team": 1464,
+    "seen.vote": 12320,
+    "seen.lake": 179,
+    "worlds": 2400,
+    "branchGames": 6596,
+    "branched.team": 535,
+    "decisive.team": 361,
+    "changed.team": 201,
+    "branched.lake": 65,
+    "decisive.lake": 34,
+    "changed.lake": 19
+   },
+   "cpuSeconds": 6982
+  },
+  {
+   "prior": "v4",
+   "seed": "rsi-20261201-1632-s9",
+   "games": 100,
+   "branchesPerGame": 6,
+   "worlds": 4,
+   "kinds": [
+    "team",
+    "lake"
+   ],
+   "players": 10,
+   "knights": 30,
+   "outcomes": {
+    "threeRed": 44,
+    "merlinKilled": 27,
+    "threeBlue": 29
+   },
+   "stats": {
+    "seen.team": 1475,
+    "seen.vote": 12400,
+    "seen.lake": 178,
+    "worlds": 2400,
+    "branchGames": 6600,
+    "branched.team": 531,
+    "decisive.team": 352,
+    "changed.team": 197,
+    "branched.lake": 69,
+    "decisive.lake": 37,
+    "changed.lake": 23
+   },
+   "cpuSeconds": 6864
+  }
+ ],
+ "model": {
+  "searchWeight": {
+   "vote": 0.0,
+   "team": 4.8261,
+   "lake": 6.3762
+  },
+  "records": {
+   "vote": {
+    "human": 178916,
+    "search": 0
+   },
+   "team": {
+    "human": 21558,
+    "search": 4467
+   },
+   "lake": {
+    "human": 2576,
+    "search": 404
+   }
+  },
+  "label": "20261201-1632",
+  "mode": "full",
+  "variant": "v5",
+  "searchKinds": "team,lake",
+  "searchShare": 1.0
+ }
+}

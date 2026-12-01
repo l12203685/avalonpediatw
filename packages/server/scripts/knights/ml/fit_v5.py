@@ -10,6 +10,7 @@ AI騎士 v5 擬合（自我改進第 1 層「專家迭代」的第 2 步；`docs
   搜尋挑出來的動作（search-*.json，`scripts/knights/rsi/expertIter.ts`）= 「變強」的目標，只用有資訊的（dec = 1），
   每筆權重 = min(--search-weight, --search-share × 真人筆數 ÷ 搜尋筆數)（每個動作各算：搜尋最多佔真人的 share 倍）。
 只重擬全體那一層的投票、派隊（座位樹、第二段、第三段重排）、湖中對象；相認紅同隊的任務牌、adopt 照 --base（v4）。
+full 模式：--search-kinds 沒有的動作直接照 --base 那一份（只動有搜尋目標的動作）。
 每人那一層不重擬：上場照舊用 profile 的 imitation4（v4 擬合時對 v4 的全體分數收縮的；換成 v5 之後會有一點點不配，README 有寫）。
 
 --mode time  時間切分（同 fit_v4.py --mode time：time = 0 的真人局 ＋ 全部搜尋資料擬合），寫兩份：
@@ -32,7 +33,7 @@ log = v4.log
 
 # ── 資料：真人 ＋ 搜尋合在一起（搜尋的 jobs 在後面、p = 假玩家） ─────────────────
 
-def merge(human, searches, use_search):
+def merge(human, searches, use_search, kinds='TVL'):
     players = list(human['players'])
     jobs = list(human['jobs'])
     records = list(human['records'])
@@ -46,7 +47,7 @@ def merge(human, searches, use_search):
             base = len(jobs)
             keep = {}
             for r in s['records']:
-                if r['t'] != 'M' and r.get('dec') == 1:
+                if r['t'] != 'M' and r['t'] in kinds and r.get('dec') == 1:
                     keep.setdefault(r['j'], []).append(r)
             for j, recs in keep.items():
                 job = dict(s['jobs'][j]); job['p'] = sp; job['time'] = 0; job['search'] = 1
@@ -220,6 +221,8 @@ def main():
     ap.add_argument('--search-share', type=float, default=0.25)
     ap.add_argument('--threads', type=int, default=2)
     ap.add_argument('--label', default='')
+    ap.add_argument('--search-kinds', default='team,vote,lake', help='用哪幾種搜尋目標（第 2 代起 team,lake：投票照真人）')
+    ap.add_argument('--shares', default='', help='time 模式：試好幾個 --search-share（逗號分隔），各寫一份 v5_time_s<share>.json')
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     human = json.load(open(a.inp))
@@ -231,17 +234,30 @@ def main():
             json.dump(model, fh, separators=(',', ':'))
         log(f'wrote {name}')
 
+    kinds = ''.join({'team': 'T', 'vote': 'V', 'lake': 'L'}[k.strip()] for k in a.search_kinds.split(',') if k.strip())
+    shares = [float(x) for x in a.shares.split(',') if x.strip()] if (a.mode == 'time' and a.shares) else [a.search_share]
     variants = [('ref', False), ('v5', True)] if a.mode == 'time' else [('v5', True)]
     for tag, use in variants:
-        ex, _, stats = merge(human, searches, use)
+        ex, _, stats = merge(human, searches, use, kinds)
         D = Data(ex)
         if a.mode == 'time':
             tv = (D.vtime == 0); tt = (D.ttime == 0); tl = (D.ltime == 0)
         else:
             tv = np.ones(len(D.vy), bool); tt = np.ones(len(D.T), bool); tl = np.ones(len(D.L), bool)
-        m = fit_pooled(D, tv, tt, tl, base, a, inner_folds(), tag)
-        m['rsi'].update({'label': a.label, 'mode': a.mode, 'variant': tag, 'search': stats if use else []})
-        write(f'{tag}_{a.mode}.json', m)
+        for share in (shares if use else [a.search_share]):
+            a.search_share = share
+            m = fit_pooled(D, tv, tt, tl, base, a, inner_folds(), tag)
+            if use and a.mode == 'full':
+                # 沒有搜尋資料的動作照先驗那一份（上場的每人那一層是對它擬合的；只重擬有搜尋目標的動作）。
+                # time 模式不這樣做：先驗看過測試局，樣本外比較會不公平；沒有搜尋資料時重擬的結果本來就和對照組一樣。
+                for act, letter in (('vote', 'V'), ('team', 'T'), ('lake', 'L')):
+                    if letter not in kinds:
+                        m[act] = base[act]
+                m['rsi']['keptFromBase'] = [act for act, letter in (('vote', 'V'), ('team', 'T'), ('lake', 'L')) if letter not in kinds]
+            m['rsi'].update({'label': a.label, 'mode': a.mode, 'variant': tag, 'searchKinds': a.search_kinds, 'searchShare': share,
+                             'search': stats if use else []})
+            name = f'{tag}_{a.mode}.json' if (not use or not a.shares or a.mode != 'time') else f'{tag}_{a.mode}_s{share:g}.json'
+            write(name, m)
         del D, ex
 
 

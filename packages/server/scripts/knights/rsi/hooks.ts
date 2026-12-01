@@ -3,6 +3,8 @@
  *
  * - 記錄：每一個 AI騎士 的決定（派隊、投票、湖中對象）照順序編號，存下當時的局面（深拷貝）、引擎原本的決定、騎士最後的決定。
  * - 分支：重打同一局（同一個種子 → 前面每一步都一樣），在第 `at` 個決定換成指定的動作，看這一局最後誰贏（反事實）。
+ * - 換世界（第 2 代起）：用另一組身分重打同一局，第 `at` 個決定之前每一步照原本那一局的公開紀錄打（派隊、投票、湖中對象與宣告照抄；
+ *   任務牌照新身分重新分配，失敗張數和原本一樣），之後所有座位照自己新的身分與模型打完。
  * - 換模型：某一邊（或全部）的騎士改用另一份全體模型（v4／v5 對打、成對比較）。
  * - 硬規則計數：藍方任務牌、A1（紅方聽牌出失敗）、A0（藍方湖中照實）、表壞認定規則（ObserverRules）。
  *
@@ -58,10 +60,18 @@ interface Ctx {
   /** 換模型：side = 'good' | 'evil' | 'all' 的騎士用 model。 */
   swap: { side: 'good' | 'evil' | 'all'; model: Model4 } | null;
   rules: RuleCounts | null;
+  /** 記錄模式：這一局每一個 AI騎士 決定（同一個編號）的動作、湖中宣告（用湖中對象那一步的編號）。 */
+  actions: Map<number, AgentAction | string>;
+  claims: Map<number, 'good' | 'evil' | null>;
+  lastLake: number;
+  /** 分支模式、換世界：第 `at` 個決定之前照抄這些動作；任務牌照新身分分配（每一局的失敗張數 = fails）。 */
+  prefix: { actions: ReadonlyMap<number, AgentAction | string>; claims: ReadonlyMap<number, 'good' | 'evil' | null>; fails: ReadonlyMap<number, number>; evil: ReadonlySet<string> } | null;
+  questAssigned: Map<number, number>;
 }
 
 export const ctx: Ctx = {
   mode: 'off', counter: 0, log: [], at: -1, atKey: '', override: null, branchHit: false, branchKeyOk: false, swap: null, rules: null,
+  actions: new Map(), claims: new Map(), lastLake: -1, prefix: null, questAssigned: new Map(),
 };
 
 export function resetGame(): void {
@@ -69,6 +79,26 @@ export function resetGame(): void {
   ctx.log = [];
   ctx.branchHit = false;
   ctx.branchKeyOk = false;
+  ctx.actions = new Map();
+  ctx.claims = new Map();
+  ctx.lastLake = -1;
+  ctx.questAssigned = new Map();
+}
+
+/** 換世界時第 `at` 個決定之前的動作（照抄公開紀錄；任務牌照新身分）。沒有要換 → null。 */
+function forcedAct(i: number, obs: PlayerObservation): AgentAction | null {
+  const p = ctx.prefix;
+  if (ctx.mode !== 'branch' || !p || i >= ctx.at) return null;
+  const rec = p.actions.get(i);
+  if (rec === undefined || typeof rec === 'string') return null;
+  if (rec.type !== 'quest_vote') return rec;
+  const r = obs.currentRound;
+  const done = ctx.questAssigned.get(r) ?? 0;
+  if (p.evil.has(obs.myPlayerId) && done < (p.fails.get(r) ?? 0)) {
+    ctx.questAssigned.set(r, done + 1);
+    return { type: 'quest_vote', vote: 'fail' };
+  }
+  return { type: 'quest_vote', vote: 'success' };
 }
 
 export function obsKey(obs: PlayerObservation, extra = ''): string {
@@ -106,8 +136,10 @@ export function installHooks(): void {
 
   const kAct = KnightAgent.prototype.act;
   KnightAgent.prototype.act = function (this: KnightAgent, obs: PlayerObservation): AgentAction {
-    const a = kAct.call(this, obs);
+    const a0 = kAct.call(this, obs);
     const i = ctx.counter++;
+    const a = forcedAct(i, obs) ?? a0;
+    if (ctx.mode === 'record') ctx.actions.set(i, a);
     const eng = (this as unknown as Stash).__eng ?? a;
     if (ctx.rules) countRules(ctx.rules, obs, a);
     if (ctx.mode === 'record' && (a.type === 'team_select' || (a.type === 'team_vote' && (obs.failCount ?? 0) < 4))) {
@@ -122,8 +154,12 @@ export function installHooks(): void {
   };
   const kLake = KnightAgent.prototype.pickLakeTarget;
   KnightAgent.prototype.pickLakeTarget = function (this: KnightAgent, obs: PlayerObservation, valid?: readonly string[]): string {
-    const t = kLake.call(this, obs, valid);
+    const t0 = kLake.call(this, obs, valid);
     const i = ctx.counter++;
+    ctx.lastLake = i;
+    const rec = ctx.mode === 'branch' && ctx.prefix && i < ctx.at ? ctx.prefix.actions.get(i) : undefined;
+    const t = typeof rec === 'string' ? rec : t0;
+    if (ctx.mode === 'record') ctx.actions.set(i, t);
     const eng = (this as unknown as Stash).__engLake ?? t;
     if (ctx.rules) countLakeRules(ctx.rules, obs, t);
     if (ctx.mode === 'record' && valid && valid.length > 1) {
@@ -138,7 +174,10 @@ export function installHooks(): void {
   };
   const kClaim = KnightAgent.prototype.declareLake;
   KnightAgent.prototype.declareLake = function (this: KnightAgent, obs: PlayerObservation, targetId: string, truth: 'good' | 'evil' | undefined): 'good' | 'evil' | null {
-    const c = kClaim.call(this, obs, targetId, truth);
+    const c0 = kClaim.call(this, obs, targetId, truth);
+    const p = ctx.mode === 'branch' ? ctx.prefix : null;
+    const c = p && ctx.lastLake < ctx.at && p.claims.has(ctx.lastLake) ? p.claims.get(ctx.lastLake)! : c0;
+    if (ctx.mode === 'record') ctx.claims.set(ctx.lastLake, c);
     if (ctx.rules && obs.myTeam === 'good' && truth !== undefined) {
       ctx.rules.a0Spots++;
       if (c !== null && c !== truth) ctx.rules.a0++;
