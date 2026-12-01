@@ -29,6 +29,8 @@ interface Gates {
   reference: { threeRed: number; merlinKilled: number; threeBlue: number; threeBlueReached: number; assassinHit: number };
   bootstrap: number;
   fidelityMinPoints: number;
+  /** 點估計門檻：這幾個距離比母體多超過這麼多（比例）就不過，不管顯不顯著（gates.json v2 起）。 */
+  pointWorseMax?: Partial<Record<'distSplit' | 'dist3Blue' | 'distHit', number>>;
 }
 
 export interface Interval { value: number; lo: number; hi: number }
@@ -141,6 +143,11 @@ function main(): void {
   let gSplit = true;
   for (const k of ['distSplit', 'dist3Blue', 'distHit'] as const) {
     if (arena.diff[k].lo > 0) { gSplit = false; why.push(`離基準更遠 ${k}：+${pct(arena.diff[k].value)}pp [${pct(arena.diff[k].lo)}, ${pct(arena.diff[k].hi)}]`); }
+    const max = g.pointWorseMax?.[k];
+    if (max !== undefined && arena.diff[k].value > max) {
+      gSplit = false;
+      why.push(`離基準更遠 ${k}（點估計）：+${pct(arena.diff[k].value)}pp > ${pct(max)}pp`);
+    }
   }
   const gShow = !(arena.diff.showBadRate.lo > 0);
   if (!gShow) why.push(`表壞認定違反率變高：+${pct(arena.diff.showBadRate.value)}pp`);
