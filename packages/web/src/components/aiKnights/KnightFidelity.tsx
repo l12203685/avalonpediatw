@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight, Loader2, Target } from 'lucide-react';
 import {
-  fetchFidelity, fmtFidPct, gapTo90, rateOf, smallSample, sortKnights, trendOf,
+  TEAM_SCOPE_NOTE, fetchFidelity, fmtFidPct, gapTo90, rateOf, smallSample, sortKnights, trendOf,
   type FidKnight, type FidelityFile,
 } from '../../utils/knightFidelity';
 
@@ -173,9 +173,10 @@ export function KnightFidelityCard({ knightName, toDisplay = same }: { knightNam
     <div className="space-y-2" data-testid="knight-fidelity-card">
       <p className="text-[11px] leading-relaxed text-zinc-500">
         每一個決策點都用「沒看過那一局」的騎士預測，看它會不會做和你一樣的事。更新：{file.generatedAt.slice(0, 10)}
-        {smallSample(k) && <span className="ml-1 rounded border border-amber-700/60 px-1 text-amber-300">樣本少，數字會晃</span>}
-        <span className="ml-1"><Spark values={trendOf(file.history, k.knight)} /></span>
+        {smallSample(k, file.teamScope) && <span className="ml-1 rounded border border-amber-700/60 px-1 text-amber-300">樣本少，數字會晃</span>}
+        <span className="ml-1"><Spark values={trendOf(file.history, k.knight, 'overall', 30, file.teamScope)} /></span>
       </p>
+      {file.teamScope && <p className="text-[11px] text-zinc-500" data-testid="fidelity-team-scope">{toDisplay(TEAM_SCOPE_NOTE)}</p>}
       <KnightFidelityDetail k={k} file={file} toDisplay={toDisplay} />
     </div>
   );
@@ -212,7 +213,10 @@ export function FidelityBoard({ toDisplay = same }: { toDisplay?: ToDisplay }): 
       {status === 'failed' && <p className="text-xs text-zinc-400">{toDisplay('還沒有資料（每日評估跑完後會出現）。')}</p>}
       {status === 'ok' && file && (
         <>
-          <p className="mb-2 text-[11px] text-zinc-500">更新：{file.generatedAt.slice(0, 10)}・{knights.length} 隻</p>
+          <p className="mb-2 text-[11px] text-zinc-500">
+            更新：{file.generatedAt.slice(0, 10)}・{knights.length} 隻
+            {file.teamScope && <span className="block sm:ml-1 sm:inline" data-testid="fidelity-team-scope">{toDisplay(`${TEAM_SCOPE_NOTE}。`)}</span>}
+          </p>
           <div className="hidden overflow-x-auto md:block">
             <table className="w-full border-collapse text-xs tabular-nums" data-testid="fidelity-table">
               <thead className="text-[11px] text-zinc-400">
@@ -237,7 +241,7 @@ export function FidelityBoard({ toDisplay = same }: { toDisplay?: ToDisplay }): 
                   <span className="min-w-0 break-words">
                     <span className="mr-1.5 text-zinc-500">#{i + 1}</span>
                     <span className="font-semibold text-zinc-100">{k.knight}</span>
-                    {smallSample(k) && <span className="ml-1 text-[10px] text-amber-300">樣本少</span>}
+                    {smallSample(k, file.teamScope) && <span className="ml-1 text-[10px] text-amber-300">樣本少</span>}
                   </span>
                   <span className="flex-shrink-0 text-right">
                     <span className="text-base font-bold text-amber-200">{fmtCell(k, 'overall', 'V3')}</span>
@@ -266,8 +270,8 @@ function FragmentRow({ k, rank, open, onToggle, file, toDisplay }: { k: FidKnigh
           <span className="inline-flex items-center gap-1 font-semibold text-zinc-100">
             {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}{k.knight}
           </span>
-          {smallSample(k) && <span className="ml-1 text-[10px] text-amber-300">樣本少</span>}
-          <span className="ml-1"><Spark values={trendOf(file.history, k.knight)} /></span>
+          {smallSample(k, file.teamScope) && <span className="ml-1 text-[10px] text-amber-300">樣本少</span>}
+          <span className="ml-1"><Spark values={trendOf(file.history, k.knight, 'overall', 30, file.teamScope)} /></span>
         </td>
         {BOARD_COLS.map((c) => (
           <td key={c.key} className="px-1.5 py-1.5 text-right">
