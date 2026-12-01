@@ -53,6 +53,11 @@ export interface Model4 {
   lake: { trees: Tree[]; phi: number[] };
   /** 相認紅同隊：類別 1（剛好一張）、2（全部）對類別 0（沒人出）的權重（`PAIR_FEATURES` 的順序）。 */
   pair: { w: number[][] };
+  /**
+   * 這一份全體模型自己的每人那一層（v5 起，`knightModel5.json`）：key = profile 上那一層（v4 的 `imitation4`）的指紋（`layerKey`），
+   * 值 = 對這一份全體模型重擬的每人那一層。有對應 → 取代 profile 那一層；沒有 → 照 profile 的。v4 沒有這一欄。
+   */
+  layers?: Record<string, Imitation4Layer>;
 }
 
 /** 每人那一層（profile 的 `imitation4`）。 */
@@ -203,6 +208,15 @@ export function pairCard(model: Model4, x: readonly number[], engineCard: 'succe
   return c === 0 ? 'success' : c === 2 ? 'fail' : engineCard;
 }
 
+/** profile 上每人那一層的指紋（整理過的 `validateImitation4` 輸出 → JSON → FNV-1a），v5 的 `layers` 用它對到每一隻騎士（不用存玩家 ID）。 */
+export function layerKey(layer: Imitation4Layer): string {
+  const norm = validateImitation4(layer, []) ?? layer;
+  const text = JSON.stringify(norm);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(16).padStart(8, '0');
+}
+
 // ── 檢查（profile.ts 用） ───────────────────────────────────
 
 const LAYER_MAX = 50;
@@ -256,9 +270,19 @@ export interface Imitation4Bundle {
 export class ImitationPolicy4 extends ImitationPolicy {
   private readonly model: Model4;
 
+  private key: string | null = null;
+
   constructor(private readonly bundle: Imitation4Bundle, private readonly tun: Readonly<Partial<AgentTuning>>, model: Model4 = activePooledModel()) {
     super(bundle.v3, tun);
     this.model = model;
+  }
+
+  /** 每人那一層：全體模型有對這一隻騎士重擬的（v5 的 `layers`）就用它，否則照 profile 的。每次用時讀（評估器會換掉 `model`）。 */
+  private layer(): Imitation4Layer {
+    const layers = this.model.layers;
+    if (!layers) return this.bundle.layer;
+    this.key ??= layerKey(this.bundle.layer);
+    return layers[this.key] ?? this.bundle.layer;
   }
 
   private teamCtx(obs: PlayerObservation, engineTeam: readonly string[]): { order: number[]; score: (c: number) => number; combos: number[][] } | null {
@@ -266,7 +290,7 @@ export class ImitationPolicy4 extends ImitationPolicy {
     const n = obs.allPlayerIds.length;
     if (k > n || engineTeam.length !== k) return null;
     const group = teamGroupOf(obs.myRole as string, obs.myTeam);
-    const w = teamWeights4(this.model, this.bundle.layer, group);
+    const w = teamWeights4(this.model, this.layer(), group);
     if (!w) return null;
     const S = r3m(seatFeatures3(obs, engineTeam, this.tun));
     const spot3 = teamSpot3(obs, engineTeam, this.tun);
@@ -306,7 +330,7 @@ export class ImitationPolicy4 extends ImitationPolicy {
     const on = obs.proposedTeam.includes(obs.myPlayerId);
     const group = voteGroupOf(obs.myRole as string, obs.myTeam, on);
     const x3 = voteFeatures3(obs, engineVote, this.tun).map(r3);
-    return voteScore4(this.model, this.bundle.layer, voteRow4(x3, voteExtra4(obs), group), group, x3[1]);
+    return voteScore4(this.model, this.layer(), voteRow4(x3, voteExtra4(obs), group), group, x3[1]);
   }
 
   override approveProb(obs: PlayerObservation, engineVote: boolean): number | null {
@@ -341,7 +365,7 @@ export class ImitationPolicy4 extends ImitationPolicy {
     const S4 = seatExtra4(obs);
     const X4 = c.ids.map((id) => S4[obs.allPlayerIds.indexOf(id)]);
     const rows = lakeRows4(r3m(c.X), X4, { round: obs.currentRound, rf: failsOf(obs), bw: winsOf(obs), group: teamGroupOf(obs.myRole as string, obs.myTeam) });
-    return { ids: c.ids, z: lakeScores4(this.model, this.bundle.layer, rows) };
+    return { ids: c.ids, z: lakeScores4(this.model, this.layer(), rows) };
   }
 
   override lakeTarget(obs: PlayerObservation, valid: readonly string[], engineTarget: string): string {

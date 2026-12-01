@@ -10,7 +10,7 @@
  *       --id rsi-0002 --parent rsi-0001 --kind model|code|knobs --summary "改了什麼" [--ref 分支或 sha] [--knobs '{"KNIGHT_MODEL":"v5"}'] \
  *       --out row.json [--archive ../../docs/ai/rsi/archive.json]
  *
- * --archive：把這一列加進（或換掉同 id 的）archive.json。status 只會寫 passed／failed（「採用」要人合併 PR 才算）。
+ * --archive：把這一列加到 archive.json 最後（只能加列；同一個 id 以最後一列為準）。status 只會寫 passed／failed（「採用」要人合併 PR 才算）。
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -197,7 +197,7 @@ function main(): void {
   const archive = arg('--archive');
   if (archive) {
     const a = JSON.parse(fs.readFileSync(archive, 'utf8')) as { variants: Array<{ id: string }> };
-    a.variants = [...a.variants.filter((x) => x.id !== row.id), row];
+    a.variants = [...a.variants, row]; // 只能加列：同一個 id 以最後一列為準（autoPrior.ts）
     fs.writeFileSync(archive, `${JSON.stringify(a, null, 1)}\n`);
   }
   console.log(JSON.stringify({ id: row.id, status: row.status, gates: row.gates, why }, null, 1));

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { POOLED_MODEL4, activePooledModel, ImitationPolicy4, type Imitation4Bundle, type Model4 } from '../imitation4';
+import { POOLED_MODEL4, activePooledModel, layerKey, ImitationPolicy4, type Imitation4Bundle, type Imitation4Layer, type Model4 } from '../imitation4';
 import { POOLED_MODEL5, knightModel5Enabled } from '../knightModel5';
 import { imitation4Enabled, knightLayerOf } from '../knightAgent';
 
@@ -43,5 +43,22 @@ describe('AI騎士 v5 開關（自我改進第 1 層）', () => {
       expect(tr.l.length).toBe(tr.f.length);
       expect(tr.r.length).toBe(tr.f.length);
     }
+  });
+
+  it('全體模型自己的每人那一層（layers）：照 profile 那一層的指紋對到；沒有對到照 profile 的', () => {
+    const own: Imitation4Layer = { version: 4, lake: [1, 0, 0, 0, 0, 0] };
+    const other: Imitation4Layer = { version: 4, lake: [2, 0, 0, 0, 0, 0] };
+    const refit: Imitation4Layer = { version: 4, lake: [0.5, 0.1, 0, 0, 0, 0] };
+    expect(layerKey(own)).toBe(layerKey({ ...own }));
+    expect(layerKey(own)).not.toBe(layerKey(other));
+    const model = { ...POOLED_MODEL4, layers: { [layerKey(own)]: refit } } as Model4;
+    const layerOf = (l: Imitation4Layer): Imitation4Layer => {
+      const p = new ImitationPolicy4({ version: 4, layer: l, v3: { version: 3 } } as unknown as Imitation4Bundle, {}, model);
+      return (p as unknown as { layer: () => Imitation4Layer }).layer();
+    };
+    expect(layerOf(own)).toBe(refit);
+    expect(layerOf(other)).toBe(other);
+    const plain = new ImitationPolicy4({ version: 4, layer: own, v3: { version: 3 } } as unknown as Imitation4Bundle, {}, POOLED_MODEL4);
+    expect((plain as unknown as { layer: () => Imitation4Layer }).layer()).toBe(own);
   });
 });

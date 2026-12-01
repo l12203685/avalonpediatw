@@ -14,13 +14,13 @@ name: AI knights self-improvement (expert iteration)
 #   4. publish（手動跑才做；站長 2026-12-01 決定不排每天自動跑）：開／更新 PR auto/knight-rsi：一代的彙總寫進 docs/ai/rsi/generations/、archive.json 加一列；
 #      過門檻 → 新模型寫進 packages/server/src/arena/knightModel5.json（只有 KNIGHT_MODEL=v5 才上場，預設照 v4）。
 #      不自動合併：要人看過再合（合併會動到 packages/server/** → 重新部署）。
-# 下一代的先驗：prior=auto → repo 裡的 knightModel5.json 是哪一代（rsi.label），archive 裡那一代過了門檻（passed／adopted）就用 v5，否則 v4。
+# 下一代的先驗：prior=auto → repo 裡的 knightModel5.json 是哪一代（rsi.label），archive 裡那個 id 的最後一列是 passed／adopted 就用 v5，否則 v4（scripts/knights/rsi/autoPrior.ts）。
 
 on:
   workflow_dispatch:
     inputs:
       prior:
-        description: '先驗模型（auto = repo 裡的 v5 那一代過了門檻就用 v5，否則 v4）'
+        description: '先驗模型（auto = repo 裡的 v5 那一代在 archive 的最後一列是 passed／adopted 就用 v5，否則 v4）'
         type: choice
         options: [auto, v4, v5]
         default: auto
@@ -45,6 +45,11 @@ on:
       shares:
         description: '試哪幾個搜尋份量（搜尋總權重 ÷ 真人筆數）；取樣本外一致度沒有顯著變差的最大一個'
         default: '0.05,0.1,0.25,0.5,1'
+      publish:
+        description: '跑完要不要開／更新 auto/knight-rsi 的 PR（false = 只留 artifact）'
+        type: choice
+        options: ['true', 'false']
+        default: 'true'
       search_run:
         description: '沿用某一次 run 的搜尋結果（run id；空白 = 重新搜尋）——只重擬、重評估時用'
         default: ''
@@ -78,6 +83,14 @@ jobs:
       shares: ${{ steps.p.outputs.shares }}
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v3
+        with:
+          version: 8
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
       - id: p
         env:
           IN_PRIOR: ${{ inputs.prior }}
@@ -92,13 +105,8 @@ jobs:
         run: |
           prior="${IN_PRIOR:-auto}"
           if [ "${prior}" = "auto" ]; then
-            prior="$(python3 -c '
-          import json
-          m = json.load(open("packages/server/src/arena/knightModel5.json")).get("rsi") or {}
-          rows = json.load(open("docs/ai/rsi/archive.json"))["variants"]
-          ok = any(r["id"] == "rsi-l1-" + str(m.get("label")) and r.get("status") in ("passed", "adopted") for r in rows)
-          print("v5" if ok else "v4")
-          ')"
+            # 每個 id 以 archive 的最後一列為準；v5 那一代最後一列沒過（或沒有過的）→ v4（scripts/knights/rsi/autoPrior.ts）。
+            prior="$(cd packages/server && npx tsx scripts/knights/rsi/autoPrior.ts prior --archive ../../docs/ai/rsi/archive.json --model src/arena/knightModel5.json)"
           fi
           label="${IN_LABEL:-$(TZ=Asia/Taipei date +%Y%m%d-%H%M)}"
           label="$(echo "${label}" | tr -cd 'A-Za-z0-9._-')"
@@ -231,7 +239,9 @@ jobs:
           echo "${SHARE}" > "${RUNNER_TEMP}/out/search_share.txt"
           NODE_OPTIONS=--max-old-space-size=12000 npx tsx scripts/knights/rsi/fidelityCompare.ts --in "${RUNNER_TEMP}/fid/extract3.json" \
             --model ref="${RUNNER_TEMP}/fit/ref_time.json" --model v5="${RUNNER_TEMP}/fit/v5_time_s${SHARE}.json" --bootstrap 1000 --json "${RUNNER_TEMP}/out/fidelity_oos.json" > /dev/null
-          python3 -I scripts/knights/ml/fit_v5.py "${FIT[@]}" --mode full --search-share "${SHARE}"
+          # 第 3 代起：對新的全體模型重擬每人那一層（只有搜尋過的動作）；玩家 ID → 那一層的檔只留在 runner，接進模型時換成指紋。
+          python3 -I scripts/knights/ml/fit_v5.py "${FIT[@]}" --mode full --search-share "${SHARE}" --layers-out "${RUNNER_TEMP}/fid/v5_layers.json"
+          npx tsx scripts/knights/rsi/attachLayers.ts --model "${RUNNER_TEMP}/fit/v5_full.json" --layers "${RUNNER_TEMP}/fid/v5_layers.json" --kinds "${KINDS}"
           cp "${RUNNER_TEMP}/fit/v5_full.json" "${RUNNER_TEMP}/out/knightModel5.json"
           python3 - "${RUNNER_TEMP}"/search/search-*.json > "${RUNNER_TEMP}/out/search_summary.json" <<'EOF'
           import json, sys
@@ -272,12 +282,7 @@ jobs:
           G="$(python3 -c 'import json; print(json.load(open("docs/ai/rsi/gates.json"))["arena"]["games"])')"
           S="$(python3 -c 'import json; print(json.load(open("docs/ai/rsi/gates.json"))["arena"]["seed"])')"
           R="$(python3 -c 'import json; print(json.load(open("docs/ai/rsi/gates.json"))["replay"]["games"])')"
-          PARENT_ID="$(python3 -c "
-          import json
-          a = json.load(open('docs/ai/rsi/archive.json'))['variants']
-          ok = [v['id'] for v in a if v.get('kind') == 'model' and v.get('status') in ('passed', 'adopted') and v.get('knobs', {}).get('KNIGHT_MODEL') == 'v5']
-          print('rsi-0000-v4' if '${PRIOR}' == 'v4' else (ok[-1] if ok else 'knightModel5'))
-          ")"
+          PARENT_ID="$(cd packages/server && npx tsx scripts/knights/rsi/autoPrior.ts parent --archive ../../docs/ai/rsi/archive.json --model src/arena/knightModel5.json --prior "${PRIOR}")"
           cd packages/server
           if [ "${PRIOR}" = "v5" ]; then export KNIGHT_MODEL=v5; fi
           W="$(nproc)"
@@ -301,7 +306,7 @@ jobs:
 
   publish:
     needs: [plan, eval]
-    if: always() && needs.eval.result == 'success' && github.event_name == 'workflow_dispatch'
+    if: always() && needs.eval.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.publish != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -332,7 +337,7 @@ jobs:
                  'model': json.load(open(os.path.join(o, 'knightModel5.json'))).get('rsi', {})}
           json.dump(gen, open(f'docs/ai/rsi/generations/{label}.json', 'w'), ensure_ascii=False, indent=1)
           a = json.load(open('docs/ai/rsi/archive.json'))
-          a['variants'] = [v for v in a['variants'] if v['id'] != row['id']] + [row]
+          a['variants'] = a['variants'] + [row]  # 只能加列（同一個 id 以最後一列為準）
           json.dump(a, open('docs/ai/rsi/archive.json', 'w'), ensure_ascii=False, indent=1)
           if row['status'] == 'passed':
               m = open(os.path.join(o, 'knightModel5.json')).read().strip()
