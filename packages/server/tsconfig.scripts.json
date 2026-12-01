@@ -19,6 +19,7 @@
     "scripts/arenaKnobs.ts",
     "scripts/knightsGenerate.ts",
     "scripts/arenaDaily.ts",
+    "scripts/arenaAcd.ts",
     "scripts/leagueExploiter.ts",
     "scripts/knights/rsi/**/*.ts"
   ]

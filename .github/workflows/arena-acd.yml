@@ -1,0 +1,208 @@
+name: AI arena ACD openings
+
+# 全覆蓋配置（ACD，all cover distribution）與 1-1～1-3 開局分支（站長 2026-12-01「目前你讓騎士AI_百顆完一輪完整的 151200
+# (以後我們簡稱全覆蓋配置 all cover distribution ACD) 大概要多久? 如果用分支來長 你有辦法在1-1~1-3 先長幾條不同分支出來
+# 然後看看最適當的起手開局是什麼嗎?」；docs/ai/gap/acd-openings.md）。
+#
+# 手動觸發（workflow_dispatch），沒有排程。GitHub 只讓預設分支上的 workflow 被手動觸發，所以合併之前另外留一個入口：
+# 只在 claude/acd-openings 這一個分支、而且只有 packages/server/scripts/arena/acd-request.json 改了的時候跑（內容 = 同樣這些參數）。
+# 合併到 main 之後這個入口不會再觸發（main 不符合分支條件）。不用任何 LLM、不用任何 token、不需要任何 secret：只跑百科AI 引擎。
+# 結果只放在這次執行的 artifact 與 job summary（彙總數字），不會 commit、不會部署。
+#
+#   lines：要跑的線（packages/server/scripts/arena/acdLines.ts 的 LINES；base = 引擎自己派的對照）
+#   from／to：配置的位置範圍（0..151200 = 完整的 ACD；位置經過雜湊排列，所以任何一段都是均勻抽樣）
+#   blocks：切幾塊（一塊一個 job；一塊建議 ≤ 20,000 局，每台每秒約 4 局 → 約 80 分鐘）
+#   max_parallel：同時跑幾塊（1..10）。AI 擂台（arena-tournament.yml）一批用 8 個 job，GitHub 一次最多 20 個 job，所以預設 6。
+
+on:
+  workflow_dispatch:
+    inputs:
+      lines:
+        description: 'Lines (comma separated; base = engine natural)'
+        required: true
+        default: 'base'
+      from:
+        description: 'First config position (0..151199)'
+        required: true
+        default: '0'
+      to:
+        description: 'End config position (exclusive, max 151200)'
+        required: true
+        default: '151200'
+      blocks:
+        description: 'Number of blocks (jobs)'
+        required: true
+        default: '8'
+      max_parallel:
+        description: 'Blocks running at the same time'
+        required: true
+        default: '6'
+      seed:
+        description: 'Seed (same seed = paired with earlier runs)'
+        required: true
+        default: 'acd-2026-12-01'
+      measure:
+        description: 'Measure blue public-view information (1/0)'
+        required: true
+        default: '1'
+
+  push:
+    branches: ['claude/acd-openings']
+    paths: ['packages/server/scripts/arena/acd-request.json']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arena-acd
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      lines: ${{ steps.plan.outputs.lines }}
+      from: ${{ steps.plan.outputs.from }}
+      to: ${{ steps.plan.outputs.to }}
+      blocks: ${{ steps.plan.outputs.blocks }}
+      max_parallel: ${{ steps.plan.outputs.max_parallel }}
+      seed: ${{ steps.plan.outputs.seed }}
+      measure: ${{ steps.plan.outputs.measure }}
+    steps:
+      - uses: actions/checkout@v4
+        if: ${{ github.event_name == 'push' }}
+
+      - name: Read the parameters
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          IN_LINES: ${{ inputs.lines }}
+          IN_FROM: ${{ inputs.from }}
+          IN_TO: ${{ inputs.to }}
+          IN_BLOCKS: ${{ inputs.blocks }}
+          IN_MAXP: ${{ inputs.max_parallel }}
+          IN_SEED: ${{ inputs.seed }}
+          IN_MEASURE: ${{ inputs.measure }}
+        run: |
+          if [ "${EVENT}" = "push" ]; then
+            req=packages/server/scripts/arena/acd-request.json
+            get() { node -e 'const r=require(process.argv[1]); const v=r[process.argv[2]]; console.log(v===undefined?process.argv[3]:v)' "$PWD/${req}" "$1" "$2"; }
+            LINES="$(get lines base)"; FROM="$(get from 0)"; TO="$(get to 151200)"; BLOCKS="$(get blocks 8)"
+            MAXP="$(get max_parallel 6)"; SEED="$(get seed acd-2026-12-01)"; MEASURE="$(get measure 1)"
+          else
+            LINES="${IN_LINES}"; FROM="${IN_FROM}"; TO="${IN_TO}"; BLOCKS="${IN_BLOCKS}"; MAXP="${IN_MAXP}"; SEED="${IN_SEED}"; MEASURE="${IN_MEASURE}"
+          fi
+          num() { [[ "$1" =~ ^[0-9]+$ ]] || { echo "::error::$2 must be a number"; exit 1; }; }
+          num "${FROM}" from; num "${TO}" to; num "${BLOCKS}" blocks; num "${MAXP}" max_parallel; num "${MEASURE}" measure
+          [[ "${LINES}" =~ ^[A-Za-z0-9,-]+$ ]] || { echo "::error::bad lines"; exit 1; }
+          [[ "${SEED}" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::bad seed"; exit 1; }
+          if [ "${BLOCKS}" -lt 1 ] || [ "${BLOCKS}" -gt 200 ]; then echo "::error::blocks must be 1..200"; exit 1; fi
+          if [ "${MAXP}" -lt 1 ] || [ "${MAXP}" -gt 10 ]; then echo "::error::max_parallel must be 1..10"; exit 1; fi
+          {
+            echo "matrix=[$(seq -s, 0 $((BLOCKS - 1)))]"
+            echo "lines=${LINES}"; echo "from=${FROM}"; echo "to=${TO}"; echo "blocks=${BLOCKS}"
+            echo "max_parallel=${MAXP}"; echo "seed=${SEED}"; echo "measure=${MEASURE}"
+          } >> "$GITHUB_OUTPUT"
+          echo "lines=${LINES} from=${FROM} to=${TO} blocks=${BLOCKS} max_parallel=${MAXP} seed=${SEED} measure=${MEASURE}"
+
+  play:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(needs.plan.outputs.max_parallel) }}
+      matrix:
+        block: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 8
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared package
+        run: pnpm --filter @avalon/shared build
+
+      - name: Play this block
+        env:
+          BLOCK: ${{ matrix.block }}
+          BLOCKS: ${{ needs.plan.outputs.blocks }}
+          LINES: ${{ needs.plan.outputs.lines }}
+          FROM: ${{ needs.plan.outputs.from }}
+          TO: ${{ needs.plan.outputs.to }}
+          SEED: ${{ needs.plan.outputs.seed }}
+          MEASURE: ${{ needs.plan.outputs.measure }}
+        run: |
+          pnpm --filter @avalon/server arena:acd play --lines "${LINES}" --from "${FROM}" --to "${TO}" --block "${BLOCK}/${BLOCKS}" \
+            --seed "${SEED}" --measure "${MEASURE}" --workers "$(nproc)" --out "${RUNNER_TEMP}/acd/block-${BLOCK}.json"
+
+      - name: Upload the block
+        uses: actions/upload-artifact@v4
+        with:
+          name: acd-block-${{ matrix.block }}
+          path: ${{ runner.temp }}/acd/block-${{ matrix.block }}.json
+          retention-days: 30
+          if-no-files-found: error
+
+  merge:
+    needs: [plan, play]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 8
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared package
+        run: pnpm --filter @avalon/shared build
+
+      - name: Download the blocks
+        uses: actions/download-artifact@v4
+        with:
+          pattern: acd-block-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/acd-blocks
+
+      - name: Merge
+        run: |
+          mkdir -p "${RUNNER_TEMP}/acd-summary"
+          pnpm --filter @avalon/server arena:acd merge --in "${RUNNER_TEMP}/acd-blocks" --humans packages/server/games_cache.json \
+            --json "${RUNNER_TEMP}/acd-summary/acd-summary.json" --md "${RUNNER_TEMP}/acd-summary/acd-summary.md" --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the summary
+        uses: actions/upload-artifact@v4
+        with:
+          name: acd-summary
+          path: ${{ runner.temp }}/acd-summary
+          retention-days: 30
+          if-no-files-found: error
