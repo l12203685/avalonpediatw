@@ -29,7 +29,7 @@
    只重擬全體那一層的投票、派隊（座位樹＋第二段＋第三段重排）、湖中對象；相認紅同隊的任務牌、`adopt` 照先驗。
 3. **評估**（固定的評估器，見下面「門檻」）：母體 = 先驗，變體 = 新的 v5；同樣的種子、同樣的真人局，成對比較；
    另外看時間切分的樣本外一致度（同一套程式、沒有搜尋資料的對照組 vs v5，`fidelityCompare.ts`）。
-4. **發布**（排程與手動才做）：開／更新 draft PR `auto/knight-rsi`：一代的彙總寫進 `docs/ai/rsi/generations/`、`archive.json` 加一列；
+4. **發布**（只有手動跑才做；站長 2026-12-01 決定不排每天自動跑）：開／更新 draft PR `auto/knight-rsi`：一代的彙總寫進 `docs/ai/rsi/generations/`、`archive.json` 加一列；
    過門檻才把新模型寫進 `packages/server/src/arena/knightModel5.json`。**不自動合併**。
 
 上場：`KNIGHT_MODEL=v5` 才用 `knightModel5.json`（`src/arena/knightModel5.ts`，`imitation4.ts` 建騎士時讀一次環境變數）；

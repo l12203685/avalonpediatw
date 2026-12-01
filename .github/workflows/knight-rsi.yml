@@ -11,7 +11,7 @@ name: AI knights self-improvement (expert iteration)
 #      時間切分的樣本外比較（同一套程式、沒有搜尋資料的對照組 vs v5；fidelityCompare.ts）。
 #   3. eval：固定的評估器（arenaEval.ts、replayFidelity.ts、evaluate.ts、docs/ai/rsi/gates.json）成對比較母體（先驗）與 v5，
 #      套固定門檻（A0／A1、像不像、三種結局對強者真人局的距離、表壞認定）。
-#   4. publish（排程與手動才做）：開／更新 PR auto/knight-rsi：一代的彙總寫進 docs/ai/rsi/generations/、archive.json 加一列；
+#   4. publish（手動跑才做；站長 2026-12-01 決定不排每天自動跑）：開／更新 PR auto/knight-rsi：一代的彙總寫進 docs/ai/rsi/generations/、archive.json 加一列；
 #      過門檻 → 新模型寫進 packages/server/src/arena/knightModel5.json（只有 KNIGHT_MODEL=v5 才上場，預設照 v4）。
 #      不自動合併：要人看過再合（合併會動到 packages/server/** → 重新部署）。
 # 下一代的先驗：prior=auto → repo 裡的 knightModel5.json 是哪一代（rsi.label），archive 裡那一代過了門檻（passed／adopted）就用 v5，否則 v4。
@@ -39,8 +39,6 @@ on:
       search_run:
         description: '沿用某一次 run 的搜尋結果（run id；空白 = 重新搜尋）——只重擬、重評估時用'
         default: ''
-  schedule:
-    - cron: '23 18 * * *'   # 每天 02:23 台灣時間（GitHub 排程可能晚或掉；手動一定會跑）
 
 permissions:
   contents: write
@@ -262,7 +260,7 @@ jobs:
 
   publish:
     needs: [plan, eval]
-    if: always() && needs.eval.result == 'success' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    if: always() && needs.eval.result == 'success' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
