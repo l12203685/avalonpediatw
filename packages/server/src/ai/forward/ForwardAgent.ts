@@ -62,6 +62,7 @@ import { goodCleanLeadTeam } from '../GoodRound5';
 import { goodReuseExactTeam } from '../GoodReuseExact';
 import { enforceObserverRules } from '../ObserverRules';
 import { nearTieTeam91, saveTimeRedLead91, saveTimeVote91 } from '../Realism91';
+import { infoTeam92, tablePlanTeam92 } from '../Round92';
 import { ai01TwoRedR3White, ai02SplitR1AnchorTeam, ai03ClarifySplitTeam, ai04TwoBlueR3Team, ai04TwoBlueR3Vote } from '../Issue238Exp';
 import { loyalR2ReuseTeam, merlinR2PublicTeam } from '../BlueRound30';
 import { bayesVoteCriteria, r1SpreadTeam } from '../BlueRound33';
@@ -931,6 +932,21 @@ export class ForwardAgent implements AvalonAgent {
         if (a02 !== d.action) return { ...d, action: a02, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → split crowded/failed R1 3+1 anchor (issue238 AI-02)` } };
         const a03 = ai03ClarifySplitTeam(this.baseline.tuning, obs, d.action, allowed238);
         if (a03 !== d.action) return { ...d, action: a03, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → multi-seat split to clarify intent (issue238 AI-03)` } };
+      }
+      // Round 92 `infoValue92` / `infoCont92` / `branch92` (Round92.ts; site owner 12/01「開紅有時候是換取資訊 目前AI騎士 做的都只是把機率最大化」):
+      // an R1–R2 loyal / Percival leader scores teams by P(clean) + λ·expected information of the mission result + μ·continuation, and at branch
+      // points leans to polarizing / smoothing teams (off: unchanged). The same gates as above.
+      if (d.action.type === 'team_select') {
+        const it = infoTeam92(this.baseline.tuning, obs, d.action, (team) => this.repairGateOk39(obs, team)
+          && !lakeBar.some((id) => team.includes(id)) && (!plan39 || percivalThumbPlanAllows(plan39, obs, team)));
+        if (it !== d.action) return { ...d, action: it, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a team chosen for what its result will tell (round 92)` } };
+      }
+      // Round 92 `tablePlan92` (Round92.ts; site owner 12/01「現在的AI騎士都沒有大局觀 很像各玩各的」): the leader simulates the next leaders'
+      // public-view teams up to the forced 5th and, among nearly-as-clean teams, covers the seats the round's search would otherwise miss (off: unchanged).
+      if (d.action.type === 'team_select') {
+        const tp = tablePlanTeam92(this.baseline.tuning, obs, d.action, (team) => this.repairGateOk39(obs, team)
+          && !lakeBar.some((id) => team.includes(id)) && (!plan39 || percivalThumbPlanAllows(plan39, obs, team)));
+        if (tp !== d.action) return { ...d, action: tp, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a team that completes the table's search this round (round 92)` } };
       }
       if (proven.length > 0) provenRedStats.teams++;
       if (lakeBar.some((id) => d.action.type === 'team_select' && d.action.teamIds.includes(id))) {
