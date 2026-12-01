@@ -1,0 +1,7 @@
+| IV3c | 3000 | 2553 | 42.4 | 23.0 | 34.6 | 57.6 | 39.9 | -0.37 [-2.14, +1.40] | +0.23 [-1.58, +2.05] |
+wrote 3000 bot games from 2 files → /tmp/claude-0/-home-user/5b2b823c-154e-588a-9e75-3048d66b98b6/scratchpad/r92tmp/b_IV3c.jsonl
+關卡：總距離 對真人 -0.0002、對強者 -0.0007 → 不過（forced:R4（強者）+0.0109 > 0.01；forced:R5（真人）+0.0154 > 0.01）
+{"info":2358,"branch":0,"merlin":0,"considered":6023,"plan":0,"planConsidered":0,"redLake":0}
+{"info":2353,"branch":0,"merlin":0,"considered":5985,"plan":0,"planConsidered":0,"redLake":0}
+| 真人局擬合的表（不分層） | 40.0 | 藍方勝率 34.57% |
+| 這一份自我對打重新擬合的表（分 4 份交叉擬合；不分層） | 55.6 | 藍方勝率 25.53% | 派西第一名是真派西 35.5% |

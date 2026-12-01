@@ -1,0 +1,279 @@
+{
+ "note": "AI騎士 自我改進（RSI）的變體檔案庫：每一列一個變體（母體、改了什麼、固定評估器的數字、門檻、狀態）。evaluate.ts 寫列；meta agent 只能在最後加列，不能改舊的列（rsi-guard.yml 會擋）。status：baseline／passed／failed／adopted（adopted = 人合併了那個 PR）。",
+ "variants": [
+  {
+   "id": "rsi-0000-v4",
+   "parent": null,
+   "kind": "model",
+   "ref": "a86c74375",
+   "knobs": {},
+   "summary": "起點：現在上場的 AI騎士（引擎＋各自的開關＋v4 全體模型 knightModel4.json＋每人那一層）。",
+   "metrics": null,
+   "gates": null,
+   "status": "baseline",
+   "why": []
+  },
+  {
+   "id": "rsi-l1-20261201-1436",
+   "parent": "rsi-0000-v4",
+   "kind": "model",
+   "ref": "240dd1956b3c6391dc36116aff5890ebeb4111e1",
+   "knobs": {
+    "KNIGHT_MODEL": "v5"
+   },
+   "summary": "第 1 層專家迭代 20261201-1436：先驗 v4 ＋ 反事實搜尋的選擇一起重擬全體模型（投票、派隊、湖中對象）",
+   "date": "2026-12-01T07:28:08.113Z",
+   "metrics": {
+    "fidelity": {
+     "replay": {
+      "assassin": {
+       "n": 150,
+       "parent": 42,
+       "variant": 42,
+       "diffPp": {
+        "value": 0,
+        "lo": 0,
+        "hi": 0
+       }
+      },
+      "lake.top1": {
+       "n": 546,
+       "parent": 42.31,
+       "variant": 42.49,
+       "diffPp": {
+        "value": 0.18,
+        "lo": -2.1,
+        "hi": 2.48
+       }
+      },
+      "overall": {
+       "n": 40255,
+       "parent": 89.65,
+       "variant": 89.72,
+       "diffPp": {
+        "value": 0.07,
+        "lo": -0.04,
+        "hi": 0.17
+       }
+      },
+      "team.top1": {
+       "n": 2148,
+       "parent": 30.82,
+       "variant": 33.52,
+       "diffPp": {
+        "value": 2.7,
+        "lo": 1.65,
+        "hi": 3.77
+       }
+      },
+      "vote": {
+       "n": 37411,
+       "parent": 93.91,
+       "variant": 93.83,
+       "diffPp": {
+        "value": -0.09,
+        "lo": -0.17,
+        "hi": 0
+       }
+      },
+      "vote.blue": {
+       "n": 22379,
+       "parent": 93.94,
+       "variant": 93.94,
+       "diffPp": {
+        "value": 0,
+        "lo": -0.1,
+        "hi": 0.1
+       }
+      },
+      "vote.red": {
+       "n": 15032,
+       "parent": 93.87,
+       "variant": 93.66,
+       "diffPp": {
+        "value": -0.21,
+        "lo": -0.35,
+        "hi": -0.07
+       }
+      }
+     },
+     "oos": {
+      "lake.top1": {
+       "n": 899,
+       "rate": {
+        "ref": 0.3248,
+        "v5": 0.3348
+       },
+       "diff": {
+        "v5": {
+         "pp": 1,
+         "lo": -0.89,
+         "hi": 2.93
+        }
+       }
+      },
+      "overall": {
+       "n": 65129,
+       "rate": {
+        "ref": 0.8876,
+        "v5": 0.8865
+       },
+       "diff": {
+        "v5": {
+         "pp": -0.11,
+         "lo": -0.2,
+         "hi": -0.02
+        }
+       }
+      },
+      "team.top1": {
+       "n": 3472,
+       "rate": {
+        "ref": 0.2958,
+        "v5": 0.2918
+       },
+       "diff": {
+        "v5": {
+         "pp": -0.4,
+         "lo": -1.17,
+         "hi": 0.38
+        }
+       }
+      },
+      "vote": {
+       "n": 60758,
+       "rate": {
+        "ref": 0.9297,
+        "v5": 0.9286
+       },
+       "diff": {
+        "v5": {
+         "pp": -0.11,
+         "lo": -0.19,
+         "hi": -0.03
+        }
+       }
+      },
+      "vote.blue": {
+       "n": 36552,
+       "rate": {
+        "ref": 0.9297,
+        "v5": 0.9287
+       },
+       "diff": {
+        "v5": {
+         "pp": -0.1,
+         "lo": -0.2,
+         "hi": 0
+        }
+       }
+      },
+      "vote.red": {
+       "n": 24206,
+       "rate": {
+        "ref": 0.9298,
+        "v5": 0.9285
+       },
+       "diff": {
+        "v5": {
+         "pp": -0.13,
+         "lo": -0.26,
+         "hi": 0
+        }
+       }
+      }
+     }
+    },
+    "arena": {
+     "games": 600,
+     "variant": {
+      "threeRed": 44,
+      "merlinKilled": 24,
+      "threeBlue": 32,
+      "threeBlueReached": 56,
+      "assassinHit": 42.86
+     },
+     "parent": {
+      "threeRed": 43.17,
+      "merlinKilled": 23.17,
+      "threeBlue": 33.67,
+      "threeBlueReached": 56.83,
+      "assassinHit": 40.76
+     },
+     "distance": {
+      "split": {
+       "value": -0.83,
+       "lo": -4.83,
+       "hi": 3.33
+      },
+      "threeBlue": {
+       "value": -0.83,
+       "lo": -5.17,
+       "hi": 3.5
+      },
+      "assassinHit": {
+       "value": 2.09,
+       "lo": -4.18,
+       "hi": 6.16
+      }
+     },
+     "strength": {
+      "good": {
+       "games": 600,
+       "parentWin": 33.67,
+       "variantWin": 30.83,
+       "diffPp": {
+        "value": -2.83,
+        "lo": -7.17,
+        "hi": 1.5
+       }
+      },
+      "evil": {
+       "games": 600,
+       "parentWin": 66.33,
+       "variantWin": 66.5,
+       "diffPp": {
+        "value": 0.17,
+        "lo": -3.67,
+        "hi": 4.17
+       }
+      }
+     }
+    },
+    "hard": {
+     "a0": 0,
+     "a1": 0,
+     "blueFail": 0,
+     "a0Spots": 678,
+     "a1Spots": 446
+    },
+    "showBad": {
+     "parent": 0.1,
+     "variant": 0.23,
+     "unit": "‰（非強制局的提議／贊成／湖）",
+     "diffPp": {
+      "value": 0.01,
+      "lo": -0.01,
+      "hi": 0.04
+     }
+    },
+    "score": {
+     "parent": 85.72,
+     "variant": 86.62
+    }
+   },
+   "gates": {
+    "hard": true,
+    "fidelity": false,
+    "split": true,
+    "showBad": true
+   },
+   "status": "failed",
+   "why": [
+    "重播一致度 vote.red：-0.21pp [-0.35, -0.07]",
+    "樣本外一致度 overall：-0.11pp [-0.2, -0.02]",
+    "樣本外一致度 vote：-0.11pp [-0.19, -0.03]"
+   ]
+  }
+ ]
+}
