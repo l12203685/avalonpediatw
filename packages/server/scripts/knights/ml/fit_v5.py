@@ -176,6 +176,7 @@ def fit_team(D, tr, W, folds, threads):
     rb = lgb.train(p, lgb.Dataset(np.vstack(rows).astype(np.float32), np.concatenate(ys), group=gs, weight=np.repeat(np.asarray(gw, dtype=np.float64), gs)),
                    num_boost_round=v4.RERANK_ROUNDS)
     log('team: rerank trees done')
+    D._oofU, D._stage2 = oofU, pooled  # 每人那一層要用（full 模式）
     return dict(trees=trees, stage2={k: [round(float(x), 5) for x in v] for k, v in pooled.items()}, rerank={'trees': v4.export_trees(rb), 'k': v4.RERANK_K})
 
 
@@ -186,14 +187,94 @@ def seat_w(D, sel, W):
 
 # ── 湖中對象 ───────────────────────────────────────────────
 
-def fit_lake(D, tr, W, threads):
+def fit_lake(D, tr, W, threads, folds=None):
     idx = np.where(tr)[0]
+    if folds is not None:
+        # 沒看過那一局的湖中分數（每人那一層要用）。
+        D._oofL = {}
+        for f in folds:
+            a_ = idx[~np.isin(D.lfold[idx], f)]; b_ = idx[np.isin(D.lfold[idx], f)]
+            Xa = np.vstack([D.lrows[i] for i in a_])
+            ya = np.concatenate([(np.arange(len(D.lrows[i])) == D.ly[i]).astype(float) for i in a_])
+            wa = np.concatenate([np.full(len(D.lrows[i]), W[i]) for i in a_])
+            tr_ = train_w(Xa, ya, wa, v4.LAKE_PARAMS, v4.LAKE_ROUNDS, threads)
+            for i in b_:
+                D._oofL[i] = v4.trees_score(tr_, D.lrows[i])
     X = np.vstack([D.lrows[i] for i in idx])
     y = np.concatenate([(np.arange(len(D.lrows[i])) == D.ly[i]).astype(float) for i in idx])
     w = np.concatenate([np.full(len(D.lrows[i]), W[i]) for i in idx])
     trees = train_w(X, y, w, v4.LAKE_PARAMS, v4.LAKE_ROUNDS, threads)
     log('lake: trees done')
     return dict(trees=trees, phi=v4.LAKE_PHI)
+
+
+LAM_GRID = [1, 4, 16, 64, 256]
+
+
+def pick_lambda(keys, fold_of, fit_layers, score_one, folds, n):
+    """同 fit_v4：依局分份的交叉驗證挑 λ（每人那一層往全體收縮的強度）。"""
+    allidx = np.array(sorted(i for li in keys.values() for i in li))
+    best, best_s = LAM_GRID[0], -math.inf
+    for lam in LAM_GRID:
+        ll = 0.0
+        for f in folds:
+            use = np.zeros(n, bool); use[allidx[~np.isin(fold_of[allidx], f)]] = True
+            layers = fit_layers(lam, use)
+            for i in allidx[np.isin(fold_of[allidx], f)]:
+                ll += score_one(layers, i)
+        if ll > best_s:
+            best, best_s = lam, ll
+    return best
+
+
+def player_layers(D, tt, tl, kinds, folds):
+    """對新的全體模型重擬每人那一層（派隊：第二段權重；湖中：樹分數倍數＋phi 偏移），只用真人的決策點。key = 玩家 ID（只留在 runner）。"""
+    out = {}
+    if 'T' in kinds:
+        idx = [i for i in np.where(tt & (D.ty >= 0) & (D.ts == 0))[0]]
+        Z = {i: v4.stage2_feats(D, i, D._oofU[i]) for i in idx}
+        d = Z[idx[0]].shape[1]
+        keys = {}
+        for i in idx:
+            keys.setdefault((D.tp[i], D.tg[i]), []).append(i)
+
+        def fit_t(lam, use):
+            r = {}
+            for (pp, gi), li in keys.items():
+                li = [i for i in li if use[i]]
+                if len(li) >= 3:
+                    r[(pp, gi)] = v4.listwise_fit([(Z[i], D.ty[i]) for i in li], d, lam, D._stage2[v4.TEAM_GROUPS[gi]])
+            return r
+
+        def score_t(layers, i):
+            w = layers.get((D.tp[i], D.tg[i]), D._stage2[v4.TEAM_GROUPS[D.tg[i]]])
+            z = Z[i] @ w; z = z - z.max()
+            return z[D.ty[i]] - math.log(np.exp(z).sum())
+        lam = pick_lambda(keys, D.tfold, fit_t, score_t, folds, len(D.T))
+        log(f'layers team: λ {lam}')
+        for (pp, gi), w in fit_t(lam, np.ones(len(D.T), bool)).items():
+            out.setdefault(D.players[pp], {}).setdefault('team', {})[v4.TEAM_GROUPS[gi]] = [round(float(x), 5) for x in w]
+    if 'L' in kinds:
+        idx = [i for i in np.where(tl & (D.ls == 0))[0] if i in D._oofL]
+        phi = lambda i: np.hstack([D._oofL[i][:, None], D.lrows[i][:, v4.LAKE_PHI]])
+        dd = 1 + len(v4.LAKE_PHI)
+        prior = np.r_[1.0, np.zeros(dd - 1)]
+        keys = {}
+        for i in idx:
+            keys.setdefault(D.lp[i], []).append(i)
+
+        def fit_l(lam, use):
+            return {pp: v4.listwise_fit([(phi(i), D.ly[i]) for i in li if use[i]], dd, lam, prior) for pp, li in keys.items() if sum(use[i] for i in li) >= 3}
+
+        def score_l(layers, i):
+            w = layers.get(D.lp[i], prior)
+            z = phi(i) @ w; z = z - z.max()
+            return z[D.ly[i]] - math.log(np.exp(z).sum())
+        lam = pick_lambda(keys, D.lfold, fit_l, score_l, folds, len(D.L))
+        log(f'layers lake: λ {lam}')
+        for pp, w in fit_l(lam, np.ones(len(D.L), bool)).items():
+            out.setdefault(D.players[pp], {})['lake'] = [round(float(x), 5) for x in w]
+    return out
 
 
 def fit_pooled(D, tv, tt, tl, base, a, folds, tag):
@@ -203,7 +284,7 @@ def fit_pooled(D, tv, tt, tl, base, a, folds, tag):
     log(f'{tag}: search weight per record vote {wv:.3f} team {wt:.3f} lake {wl:.3f}')
     vote = fit_vote(D, tv, Wv, folds, a.threads)
     team = fit_team(D, tt, Wt, folds, a.threads)
-    lake = fit_lake(D, tl, Wl, a.threads)
+    lake = fit_lake(D, tl, Wl, a.threads, folds if a.mode == 'full' and a.layers_out else None)
     n = lambda s, tr: {'human': int((tr & (s == 0)).sum()), 'search': int((tr & (s == 1)).sum())}
     meta = {'searchWeight': {'vote': round(wv, 4), 'team': round(wt, 4), 'lake': round(wl, 4)},
             'records': {'vote': n(D.vs, tv), 'team': n(D.ts, tt & (D.ty >= 0)), 'lake': n(D.ls, tl)}}
@@ -222,6 +303,7 @@ def main():
     ap.add_argument('--threads', type=int, default=2)
     ap.add_argument('--label', default='')
     ap.add_argument('--search-kinds', default='team,vote,lake', help='用哪幾種搜尋目標（第 2 代起 team,lake：投票照真人）')
+    ap.add_argument('--layers-out', default='', help='full 模式：對新的全體模型重擬每人那一層（只有搜尋過的動作），寫到這個檔（含玩家 ID，只能放 repo 外）')
     ap.add_argument('--shares', default='', help='time 模式：試好幾個 --search-share（逗號分隔），各寫一份 v5_time_s<share>.json')
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
@@ -258,6 +340,11 @@ def main():
                              'search': stats if use else []})
             name = f'{tag}_{a.mode}.json' if (not use or not a.shares or a.mode != 'time') else f'{tag}_{a.mode}_s{share:g}.json'
             write(name, m)
+            if use and a.mode == 'full' and a.layers_out:
+                L = player_layers(D, tt, tl, kinds, inner_folds())
+                with open(a.layers_out, 'w') as fh:
+                    json.dump(L, fh, separators=(',', ':'))
+                log(f'wrote per-player layers for {len(L)} players')
         del D, ex
 
 

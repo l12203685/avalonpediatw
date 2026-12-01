@@ -45,6 +45,11 @@ on:
       shares:
         description: '試哪幾個搜尋份量（搜尋總權重 ÷ 真人筆數）；取樣本外一致度沒有顯著變差的最大一個'
         default: '0.05,0.1,0.25,0.5,1'
+      publish:
+        description: '跑完要不要開／更新 auto/knight-rsi 的 PR（false = 只留 artifact）'
+        type: choice
+        options: ['true', 'false']
+        default: 'true'
       search_run:
         description: '沿用某一次 run 的搜尋結果（run id；空白 = 重新搜尋）——只重擬、重評估時用'
         default: ''
@@ -231,7 +236,9 @@ jobs:
           echo "${SHARE}" > "${RUNNER_TEMP}/out/search_share.txt"
           NODE_OPTIONS=--max-old-space-size=12000 npx tsx scripts/knights/rsi/fidelityCompare.ts --in "${RUNNER_TEMP}/fid/extract3.json" \
             --model ref="${RUNNER_TEMP}/fit/ref_time.json" --model v5="${RUNNER_TEMP}/fit/v5_time_s${SHARE}.json" --bootstrap 1000 --json "${RUNNER_TEMP}/out/fidelity_oos.json" > /dev/null
-          python3 -I scripts/knights/ml/fit_v5.py "${FIT[@]}" --mode full --search-share "${SHARE}"
+          # 第 3 代起：對新的全體模型重擬每人那一層（只有搜尋過的動作）；玩家 ID → 那一層的檔只留在 runner，接進模型時換成指紋。
+          python3 -I scripts/knights/ml/fit_v5.py "${FIT[@]}" --mode full --search-share "${SHARE}" --layers-out "${RUNNER_TEMP}/fid/v5_layers.json"
+          npx tsx scripts/knights/rsi/attachLayers.ts --model "${RUNNER_TEMP}/fit/v5_full.json" --layers "${RUNNER_TEMP}/fid/v5_layers.json" --kinds "${KINDS}"
           cp "${RUNNER_TEMP}/fit/v5_full.json" "${RUNNER_TEMP}/out/knightModel5.json"
           python3 - "${RUNNER_TEMP}"/search/search-*.json > "${RUNNER_TEMP}/out/search_summary.json" <<'EOF'
           import json, sys
@@ -301,7 +308,7 @@ jobs:
 
   publish:
     needs: [plan, eval]
-    if: always() && needs.eval.result == 'success' && github.event_name == 'workflow_dispatch'
+    if: always() && needs.eval.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.publish != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
