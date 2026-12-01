@@ -32,6 +32,7 @@ import type { AgentAction, PlayerObservation } from './types';
 import { bayesOptionsOf, bayesWorlds } from './belief/BayesBelief';
 import { hash01 } from './Realism91';
 import { percivalR1IncludedThumb } from './PercivalThumbs';
+import { observerTeamBreach } from './ObserverRules';
 
 /** `ironBite93`：保留鐵咬的比例 = 兩邊都強的真人 ÷ 機器人（`scripts/feedback93.py`，現行預設 583001 第 0–2,999 局）。 */
 export const BITE_KEEP_93 = {
@@ -113,6 +114,15 @@ function knownReds(obs: PlayerObservation, team: readonly string[]): number {
 }
 
 /**
+ * 紅方隊長換隊時的關卡：隊長自己的閘門（`allowed` 裡的必定失敗／被支配）讀的是隊長自己的確定層——紅方知道自己是紅，含自己的隊在那一層
+ * 都「一定失敗」，所以紅方改用只看公開資訊的表壞認定規則（`ObserverRules.observerTeamBreach`：公開確定一定失敗、公開確定被支配、
+ * 帶公開確定的紅）。`allowed` 其他的部分（忠臣的湖禁區、派西的拇指計畫）只屬於藍方座位。
+ */
+function redAllowed93(obs: PlayerObservation, team: readonly string[]): boolean {
+  return observerTeamBreach(obs, team) === null;
+}
+
+/**
  * `ironBite93`：見檔頭。不適用、抽到保留、或沒有更好的隊時回傳原本的動作（同一個物件）。
  */
 export function ironBiteTeam93(tuning: Readonly<AgentTuning>, obs: PlayerObservation, action: AgentAction, allowed: Allowed): AgentAction {
@@ -145,7 +155,7 @@ export function ironBiteTeam93(tuning: Readonly<AgentTuning>, obs: PlayerObserva
     if (side === 'good' && !(p >= BITE_BAND_93 * p0)) continue;
     const h = hash01(`${me}|${round}|${obs.failCount ?? 0}|${key(team)}`);
     if (best && (p < best.p - 1e-12 || (Math.abs(p - best.p) <= 1e-12 && h >= best.h))) continue;
-    if (!allowed(team)) continue;
+    if (side === 'good' ? !allowed(team) : !redAllowed93(obs, team)) continue;
     best = { team, p, h };
   }
   if (!best) { round93Stats.biteNoAlt++; return action; }
@@ -185,7 +195,7 @@ export function redSpreadTeam93(tuning: Readonly<AgentTuning>, obs: PlayerObserv
     if (!(p >= delta * p0)) continue;
     const h = hash01(`${me}|${round}|${obs.failCount ?? 0}|${k}|spread93`);
     if (best && (ov > best.ov + 1e-9 || (Math.abs(ov - best.ov) <= 1e-9 && (p < best.p - 1e-12 || (Math.abs(p - best.p) <= 1e-12 && h >= best.h))))) continue;
-    if (!allowed(team)) continue;
+    if (!redAllowed93(obs, team)) continue;
     best = { team, ov, p, h };
   }
   if (!best) return action;
