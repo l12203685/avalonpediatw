@@ -164,9 +164,9 @@ export function ironBiteTeam93(tuning: Readonly<AgentTuning>, obs: PlayerObserva
 }
 
 /**
- * `redSpread93`：見檔頭。不適用或沒有更好的隊時回傳原本的動作（同一個物件）。
+ * `redSpread93`：見檔頭。不適用或沒有更好的隊時回傳原本的動作（同一個物件）。關卡用公開的表壞認定規則（`redAllowed93`；`_allowed` 只為了和其他換隊函式同一個簽名）。
  */
-export function redSpreadTeam93(tuning: Readonly<AgentTuning>, obs: PlayerObservation, action: AgentAction, allowed: Allowed): AgentAction {
+export function redSpreadTeam93(tuning: Readonly<AgentTuning>, obs: PlayerObservation, action: AgentAction, _allowed?: Allowed): AgentAction {
   const delta = tuning.redSpread93 ?? 0;
   if (!(delta > 0) || action.type !== 'team_select' || camp(obs) !== 'evil' || obs.publicLoyalView === true) return action;
   const round = obs.currentRound ?? 1;
