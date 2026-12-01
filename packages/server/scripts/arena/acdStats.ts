@@ -160,6 +160,8 @@ export interface LineSummary {
     /** 藍勝差按「誰坐 1-1～1-3 的隊長位」分組（`leaderGroup`）。 */
     blueWinBy: Record<string, MeanCi>;
   };
+  /** 和參考線（R-R-R：不分角色、任意派自己＋2）在同樣配置上的成對差：只看「派成哪一類」的效果。 */
+  vsRef?: LineSummary['vsBase'];
 }
 
 /** 1家～3家（1-1～1-3 的隊長）坐了誰：有梅林／沒有梅林但有派西／其他。座位 0..9 的角色。 */
@@ -189,7 +191,34 @@ const avgReached = (xs: readonly number[]): number => {
   return r.length ? r.reduce((a, b) => a + b, 0) / r.length : -1;
 };
 
-export function summarize(id: string, m: MergedLine, base?: MergedLine, rolesAt: (pos: number) => readonly string[] = (pos) => decodeConfig(configAt(pos))): LineSummary {
+export type PairedDiff = NonNullable<LineSummary['vsBase']>;
+
+/** 這條線 − 參考線，只算兩邊都有的配置；same = 兩局公開紀錄完全相同的比例。 */
+export function pairedDiff(m: MergedLine, base: MergedLine, rolesAt: (pos: number) => readonly string[]): { diff: PairedDiff; same: number } {
+  const c = m.col;
+  const d = { bw: [] as number[], tr: [] as number[], mk: [] as number[], mb: [] as number[], h: [] as number[], f: [] as number[] };
+  const by: Record<string, number[]> = Object.fromEntries(LEADER_GROUPS.map((g) => [g, [] as number[]]));
+  let same = 0;
+  m.pos.forEach((pos, i) => {
+    const j = base.byPos.get(pos);
+    if (j === undefined) return;
+    const a = c.o[i]; const b = base.col.o[j];
+    if (c.fp[i] === base.col.fp[j]) same++;
+    d.bw.push((a === 'B' ? 1 : 0) - (b === 'B' ? 1 : 0));
+    by[leaderGroup(rolesAt(pos))].push(d.bw[d.bw.length - 1]);
+    d.tr.push((a === 'R' ? 1 : 0) - (b === 'R' ? 1 : 0));
+    d.mk.push((a === 'K' ? 1 : 0) - (b === 'K' ? 1 : 0));
+    d.mb.push((a !== 'R' ? 1 : 0) - (b !== 'R' ? 1 : 0));
+    if (c.h2[i] >= 0 && base.col.h2[j] >= 0) d.h.push(c.h2[i] - base.col.h2[j]);
+    if (c.id[i] >= 0 && base.col.id[j] >= 0) d.f.push(c.id[i] - base.col.id[j]);
+  });
+  return {
+    same: d.bw.length ? same / d.bw.length : 0,
+    diff: { n: d.bw.length, blueWin: meanCi(d.bw), threeRed: meanCi(d.tr), merlinKilled: meanCi(d.mk), missionBlue: meanCi(d.mb), hR2: meanCi(d.h), found: meanCi(d.f), blueWinBy: Object.fromEntries(LEADER_GROUPS.map((g) => [g, meanCi(by[g])])) },
+  };
+}
+
+export function summarize(id: string, m: MergedLine, base?: MergedLine, rolesAt: (pos: number) => readonly string[] = (pos) => decodeConfig(configAt(pos)), ref?: MergedLine): LineSummary {
   const c = m.col;
   const n = c.o.length;
   const cnt = (ch: string): number => [...c.o].filter((x) => x === ch).length;
@@ -211,24 +240,10 @@ export function summarize(id: string, m: MergedLine, base?: MergedLine, rolesAt:
     self12: selfRate(0), self13: selfRate(1),
   };
   if (base && base !== m) {
-    const d = { bw: [] as number[], tr: [] as number[], mk: [] as number[], mb: [] as number[], h: [] as number[], f: [] as number[] };
-    const by: Record<string, number[]> = Object.fromEntries(LEADER_GROUPS.map((g) => [g, [] as number[]]));
-    let same = 0;
-    m.pos.forEach((pos, i) => {
-      const j = base.byPos.get(pos);
-      if (j === undefined) return;
-      const a = c.o[i]; const b = base.col.o[j];
-      if (c.fp[i] === base.col.fp[j]) same++;
-      d.bw.push((a === 'B' ? 1 : 0) - (b === 'B' ? 1 : 0));
-      by[leaderGroup(rolesAt(pos))].push(d.bw[d.bw.length - 1]);
-      d.tr.push((a === 'R' ? 1 : 0) - (b === 'R' ? 1 : 0));
-      d.mk.push((a === 'K' ? 1 : 0) - (b === 'K' ? 1 : 0));
-      d.mb.push((a !== 'R' ? 1 : 0) - (b !== 'R' ? 1 : 0));
-      if (c.h2[i] >= 0 && base.col.h2[j] >= 0) d.h.push(c.h2[i] - base.col.h2[j]);
-      if (c.id[i] >= 0 && base.col.id[j] >= 0) d.f.push(c.id[i] - base.col.id[j]);
-    });
-    s.sameAsBase = d.bw.length ? same / d.bw.length : 0;
-    s.vsBase = { n: d.bw.length, blueWin: meanCi(d.bw), threeRed: meanCi(d.tr), merlinKilled: meanCi(d.mk), missionBlue: meanCi(d.mb), hR2: meanCi(d.h), found: meanCi(d.f), blueWinBy: Object.fromEntries(LEADER_GROUPS.map((g) => [g, meanCi(by[g])])) };
+    const p = pairedDiff(m, base, rolesAt);
+    s.sameAsBase = p.same;
+    s.vsBase = p.diff;
   }
+  if (ref && ref !== m) s.vsRef = pairedDiff(m, ref, rolesAt).diff;
   return s;
 }

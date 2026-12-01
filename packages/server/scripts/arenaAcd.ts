@@ -107,6 +107,18 @@ export function summaryMarkdown(rows: readonly LineSummary[], humans: HumanStudy
       + `${r.vsBase ? pp(r.vsBase.blueWin) : '—'} | ${r.vsBase ? pp(r.vsBase.threeRed) : '—'} | ${bits(r.h13)}／${bits(r.hR1)}／${bits(r.hR2)} | ${r.found < 0 ? '—' : pct(r.found)} | `
       + `${pct(r.fallbackGames, 2)} | ${r.vsBase ? pct(r.sameAsBase) : '—'} |`);
   }
+  const refRows = rows.filter((r) => r.vsRef);
+  if (refRows.length) {
+    out.push('');
+    out.push('和 R-R-R（同樣不分角色照派、但 1-1～1-3 任意派自己＋2 人）在同樣配置上的成對差 [95%]：只看「派成哪一類」的效果。');
+    out.push('');
+    out.push('| 線 | 藍勝差 | 三紅差 | 三藍死差 | R2 熵差（位元） | R2 找到全好差 |');
+    out.push('|---|---|---|---|---|---|');
+    for (const r of refRows) {
+      const v = r.vsRef!;
+      out.push(`| ${r.id} | ${pp(v.blueWin)} | ${pp(v.threeRed)} | ${pp(v.merlinKilled)} | ${v.hR2.mean >= 0 ? '+' : ''}${v.hR2.mean.toFixed(3)} [${v.hR2.low.toFixed(3)}, ${v.hR2.high.toFixed(3)}] | ${pp(v.found)} |`);
+    }
+  }
   const split = rows.filter((r) => r.vsBase);
   if (split.length) {
     out.push('');
@@ -139,7 +151,8 @@ function merge(args: Map<string, string>): void {
   const merged = mergeBlocks(files);
   const base = merged.lines.get('base');
   const order = [...merged.lines.keys()].sort((a, b) => (a === 'base' ? -1 : b === 'base' ? 1 : LINES.findIndex((l) => l.id === a) - LINES.findIndex((l) => l.id === b)));
-  const rows = order.map((id) => summarize(id, merged.lines.get(id)!, base));
+  const ref = merged.lines.get('R-R-R');
+  const rows = order.map((id) => summarize(id, merged.lines.get(id)!, base, undefined, ref));
   const humansPath = args.get('humans');
   const humans = humansPath ? studyHumans(parseHumanGames(JSON.parse(fs.readFileSync(resolveArg(humansPath), 'utf8')))) : null;
   const runnerSec = merged.elapsed.reduce((a, b) => a + b, 0);
