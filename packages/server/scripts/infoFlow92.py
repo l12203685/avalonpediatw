@@ -507,6 +507,28 @@ def describe(games, cells, Ps, label):
                         add(base + '|hit', hit)
                     add(base + '|brier3', brier3)
                     add(base + '|hEnd', h_end)
+            # 極化／平滑（藍方隊長出任務的隊）：期望資訊在隊長「合理的隊」（含自己、乾淨機率 ≥ 0.7 × 最乾淨）裡的百分位
+            if camp == 'blue':
+                withself = SELF[n][:, ld - 1] > 0
+                cand = withself & (lc >= 0.7 * lc.max())
+                if cand.sum() >= 3:
+                    pr = float((eig[cand] < eig[ti]).mean())
+                    style = 'pol' if pr >= 0.67 else ('smo' if pr <= 0.33 else 'mid')
+                    l1 = g.get('l1') or 1
+                    rel = (ld - l1) % 10 + 1
+                    states = ['all', 'att' + ('Early' if p[1] <= 3 else 'Late'), 'seat' + ('Early' if rel <= 5 else 'Late')]
+                    if r == 2:
+                        q1 = [q for q in g['quests'] if q[0] == 1]
+                        states.append('r1' + ('Fail' if q1 and q1[0][2] >= 1 else 'Ok'))
+                    for st in states:
+                        base = f'br|R{r}|{style}|{st}'
+                        add(base + '|n', 1.0)
+                        add(base + '|failed', failed)
+                        add(base + '|blueWin', blue_win)
+                        add(base + '|three', three)
+                        if hit is not None:
+                            add(base + '|hit', hit)
+                        add(base + '|brier3', brier3)
             # EIG tercile (blue leaders) -> outcomes
             if camp == 'blue':
                 t = 'eigLo' if e < 0.35 else ('eigHi' if e >= 0.6 else 'eigMid')
