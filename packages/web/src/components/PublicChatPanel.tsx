@@ -17,24 +17,6 @@ import { getSocket } from '../services/socket';
 import { useGameStore } from '../store/gameStore';
 import AuthGateModal from './AuthGateModal';
 
-// 2026-04-23 Edward 指令：鎖頭提示從靜態文字改成可點 CTA，
-// 訪客點擊直接跳「系統設定 → 帳號綁定」區塊。模式與 SettingsPage
-// 的 settings-btn-rename-or-bind 一致。不同點：從 Home 切到 Settings
-// 是跨頁跳轉，SettingsPage 尚未 mount，單次 rAF 找不到 #settings-binding。
-// 這裡用輕量重試（最多 500ms），等 Settings 掛上再 scroll。
-function scrollToSettingsBinding(): void {
-  const deadline = Date.now() + 500;
-  const tick = (): void => {
-    const el = document.getElementById('settings-binding');
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      return;
-    }
-    if (Date.now() < deadline) requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
-}
-
 interface LobbyChatMessage {
   id: string;
   playerId: string;
@@ -99,7 +81,7 @@ const MAX_LEN = 200;
 
 export default function PublicChatPanel(): JSX.Element {
   const { t } = useTranslation();
-  const { currentPlayer, addToast, setGameState } = useGameStore();
+  const { currentPlayer, addToast } = useGameStore();
   const [messages, setMessages] = useState<LobbyChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [gateOpen, setGateOpen] = useState(false);
@@ -120,13 +102,13 @@ export default function PublicChatPanel(): JSX.Element {
       return; // Not connected yet — effect will re-run on player update.
     }
 
-    const onSnapshot = (snapshot: LobbyChatMessage[]) => {
+    const onSnapshot = (snapshot: LobbyChatMessage[]): void => {
       setMessages(snapshot);
     };
-    const onMessage = (msg: LobbyChatMessage) => {
+    const onMessage = (msg: LobbyChatMessage): void => {
       setMessages(prev => [...prev, msg]);
     };
-    const onError = (code: LobbyErrorCode) => {
+    const onError = (code: LobbyErrorCode): void => {
       const key: Record<LobbyErrorCode, string> = {
         'not-authenticated': 'home.lobbyChatErr.notAuth',
         'guest-read-only': 'home.lobbyChatErr.guest',
@@ -141,7 +123,7 @@ export default function PublicChatPanel(): JSX.Element {
     socket.on('lobby:error', onError);
     socket.emit('lobby:join');
 
-    return () => {
+    return (): void => {
       socket?.off('lobby:snapshot', onSnapshot);
       socket?.off('lobby:message-received', onMessage);
       socket?.off('lobby:error', onError);

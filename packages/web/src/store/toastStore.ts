@@ -18,7 +18,7 @@ interface ToastStore {
 export const useToastStore = create<ToastStore>((set) => ({
   toasts: [],
 
-  addToast: (type, message) => {
+  addToast: (type, message): void => {
     const id = uuidv4();
     set((state) => ({ toasts: [...state.toasts, { id, type, message }] }));
     // Auto-dismiss after 4s
@@ -27,15 +27,15 @@ export const useToastStore = create<ToastStore>((set) => ({
     }, 4000);
   },
 
-  removeToast: (id) => {
+  removeToast: (id): void => {
     set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) }));
   },
 }));
 
 /** Convenience helpers — call outside React components */
 export const toast = {
-  success: (msg: string) => useToastStore.getState().addToast('success', msg),
-  error: (msg: string) => useToastStore.getState().addToast('error', msg),
-  info: (msg: string) => useToastStore.getState().addToast('info', msg),
-  warning: (msg: string) => useToastStore.getState().addToast('warning', msg),
+  success: (msg: string): void => useToastStore.getState().addToast('success', msg),
+  error: (msg: string): void => useToastStore.getState().addToast('error', msg),
+  info: (msg: string): void => useToastStore.getState().addToast('info', msg),
+  warning: (msg: string): void => useToastStore.getState().addToast('warning', msg),
 };

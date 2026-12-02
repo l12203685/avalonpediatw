@@ -90,10 +90,10 @@ export function resolveWikiSection(content: string, citation: string): string | 
   if (!c) return null;
   const heads = wikiHeadings(content);
   const tests: ((h: WikiHeading) => boolean)[] = [
-    (h) => squash(h.text) === c,
-    (h) => unnumbered(h.text) === c,
-    (h) => squash(h.text).startsWith(c),
-    (h) => unnumbered(h.text).startsWith(c),
+    (h): boolean => squash(h.text) === c,
+    (h): boolean => unnumbered(h.text) === c,
+    (h): boolean => squash(h.text).startsWith(c),
+    (h): boolean => unnumbered(h.text).startsWith(c),
   ];
   for (const test of tests) {
     const hit = heads.find(test);
