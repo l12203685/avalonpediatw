@@ -41,13 +41,13 @@
 |---|---|---|---|---|
 | R1 | 好人只能出成功 | `forward/ForwardAgent.decideCore` 開頭的防護 | `goodQuestSuccessGuard`（開） | done（INV-Q1） |
 | R2 | 梅林：看得到的紅（莫德雷德以外）是確定紅；派隊不放 | `MerlinLoyalStyle.merlinLoyalStyleTeam`；`belief/Certainty`（L0 視野） | `merlinLoyalStyle`（開） | done（INV-M1） |
-| R3 | 梅林 R3 起：不外白有看得到紅的隊；在隊上照雜魚投（內白），只在「這隊會讓紅方當場拿下」時擋 | `ForwardAgent.decide` 的 `merlinNormalVoteNow` 區塊、`MerlinLoyalStyle.merlinVoteFatal` | `merlinNormalVote`（1） | partial（刻意：裝雜魚；稽核 (h) 梅林那一列就是這個） |
+| R3 | 梅林 R3 起：不外白有看得到紅的隊；在隊上照忠臣投（內白），只在「這隊會讓紅方當場拿下」時擋 | `ForwardAgent.decide` 的 `merlinNormalVoteNow` 區塊、`MerlinLoyalStyle.merlinVoteFatal` | `merlinNormalVote`（1） | partial（刻意：裝忠臣；稽核 (h) 梅林那一列就是這個） |
 | R4 | 派西：兩根拇指恰好一紅；R3 起、一張失敗就夠的非強制提議，兩拇指同隊 → 反對 | `PercivalThumbs.percivalBothThumbsReject`；`ForwardAgent.decideCore` | `percivalLoyalVote`（開） | done（INV-Pe1） |
 | R5 | 派西只硬排除確定紅；兩拇指同分不依座位選邊 | `ForwardAgent.generateTeamSelectCandidates`、`percivalSignalsWithoutTie` | `percivalCertainExclusion`（開） | done（INV-Pe2） |
 | R6 | 派西 R1 沒有資訊時不放拇指（D5 例外） | `PercivalThumbs` | `percivalNoThumbsR1`、`percivalR1ThumbOnThumb`（開） | done |
 | R7 | 好人：自己是藍（P1），這是推理的第一個事實 | `belief/Certainty.enumerateWorlds`（L0 自己的陣營） | `beliefCertainFacts`（開） | done |
 | R8 | 相認紅：自己 + 看得到的隊友 = 已知紅；失敗張數超過自己這邊能出的 ⇒ 奧伯倫在隊上（catalog R1） | `belief/Certainty`（紅方視角也列舉世界） | — | partial：確定性層推得出，但紅方的投票／派隊規則（`RedVoteCamouflage.redVoteCritical`、`RedRound4`）只讀 `knownEvils`，不用推出來的奧伯倫 |
-| R9 | 奧伯倫：只知道自己是紅；「大局觀 = 雜魚」，從別人的行動找隊友（wiki-21） | `forward/RoleStrategy.biasForOberon` | `oberonLakeSeeksTeammates`（關）、`oberonNormalVote`（關） | partial：沒有「找隊友」的推理；投票是固定的參與規則（見 E3、G3） |
+| R9 | 奧伯倫：只知道自己是紅；「大局觀 = 忠臣」，從別人的行動找隊友（wiki-21） | `forward/RoleStrategy.biasForOberon` | `oberonLakeSeeksTeammates`（關）、`oberonNormalVote`（關） | partial：沒有「找隊友」的推理；投票是固定的參與規則（見 E3、G3） |
 
 ## 3. 任務結果
 
@@ -232,7 +232,7 @@
 | 5 | **不照派自己本局內黑過的隊**（(b)、V2、S5） | 開關（勝率協定） | 真人藍 8.5%、紅 4.2%（非強制）——真人也做，不是硬規則；機器人派西 35% 偏離最大 | `TeamReuse.teamReuseGuard` 對「隊長自己內黑過的本局提議」不加 `reject` 權重的分（等於回到舊的 `PRIOR_PENALTY`）；第 1、2 項做完後重量一次（奧伯倫的 92% 主要是 (a) 的後果） |
 | 6 | 紅方持湖者自己的隊漏掉自己宣藍的人（(d) 9.4% vs 真人 6.2%）、紅方持湖者在隊上的宣告一致（K8） | 開關 | 真人也有 5–20% | 檢查 `evilVouchTeamConstraint` 在決勝窗口的豁免與派隊後處理（`redCleanLook` 等）有沒有蓋掉約束 |
 | 7 | 藍方讀「被鐵咬的人投白」（E4）、讀鐵咬派隊（E5） | 開關（信念） | 真人紅方 20% 會認壞，訊號真的存在 | `BayesBelief` 加一格「被鐵咬時不在隊上贊成」，用機器人表擬合後量 |
-| — | 不建議做成規則 | — | (b2) 真人 49–68% 改票；(h) 梅林在隊上內白看得到的紅（刻意裝雜魚，真人梅林 20%）；R1–R2 的必敗隊（D3 定案） | 維持 |
+| — | 不建議做成規則 | — | (b2) 真人 49–68% 改票；(h) 梅林在隊上內白看得到的紅（刻意裝忠臣，真人梅林 20%）；R1–R2 的必敗隊（D3 定案） | 維持 |
 
 第 1、3 項做完，Edward 回報的三個情況中 (1) 的「自己的隊投黑」與 (3) 會直接歸零；(1) 的「照派」與 (2) 要靠第 4、5 項，屬於像真人的比例調整。
 

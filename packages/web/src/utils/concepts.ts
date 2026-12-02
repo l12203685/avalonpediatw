@@ -9,6 +9,8 @@
  * 純函式放這裡，packages/server/src/__tests__/WebConcepts.test.ts 測（web 沒有測試執行器）。
  */
 
+import { canonicalRoleWords } from './roleSlang';
+
 export type ConceptDecision = '派隊' | '投票' | '湖中' | '刺殺' | '出任務';
 export const CONCEPT_DECISIONS: readonly ConceptDecision[] = ['派隊', '投票', '湖中', '刺殺', '出任務'];
 
@@ -115,8 +117,9 @@ export function roundLabel(tag: string): string {
   return m ? `第 ${m[1]} 局` : tag;
 }
 
+/** 搜尋用：NFKC、小寫、去空白，玩家口語的角色叫法換成本站寫法（utils/roleSlang.ts）。 */
 function normalize(s: string): string {
-  return s.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
+  return canonicalRoleWords(s.normalize('NFKC').toLowerCase().replace(/\s+/g, ''));
 }
 
 /** 搜尋（三句、文章標題、章節、卡片 id）＋決策＋局＋階段＋角色。 */

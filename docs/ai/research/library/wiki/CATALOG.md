@@ -15,7 +15,7 @@
 
 ## 派票策略（3 篇）
 
-- [像個正常人就好_雜魚基礎觀念](https://github.com/l12203685/avalonpediatw/blob/main/docs/avalon-wiki/%E6%B4%BE%E7%A5%A8%E7%AD%96%E7%95%A5/%E5%83%8F%E5%80%8B%E6%AD%A3%E5%B8%B8%E4%BA%BA%E5%B0%B1%E5%A5%BD_%E9%9B%9C%E9%AD%9A%E5%9F%BA%E7%A4%8E%E8%A7%80%E5%BF%B5.md) · `docs/avalon-wiki/派票策略/像個正常人就好_雜魚基礎觀念.md`
+- [像個正常人就好_忠臣基礎觀念](https://github.com/l12203685/avalonpediatw/blob/main/docs/avalon-wiki/%E6%B4%BE%E7%A5%A8%E7%AD%96%E7%95%A5/%E5%83%8F%E5%80%8B%E6%AD%A3%E5%B8%B8%E4%BA%BA%E5%B0%B1%E5%A5%BD_%E9%9B%9C%E9%AD%9A%E5%9F%BA%E7%A4%8E%E8%A7%80%E5%BF%B5.md) · `docs/avalon-wiki/派票策略/像個正常人就好_雜魚基礎觀念.md`
 - [外灑相關討論](https://github.com/l12203685/avalonpediatw/blob/main/docs/avalon-wiki/%E6%B4%BE%E7%A5%A8%E7%AD%96%E7%95%A5/%E5%A4%96%E7%81%91%E7%9B%B8%E9%97%9C%E8%A8%8E%E8%AB%96.md) · `docs/avalon-wiki/派票策略/外灑相關討論.md`
 - [視角與區間派票法](https://github.com/l12203685/avalonpediatw/blob/main/docs/avalon-wiki/%E6%B4%BE%E7%A5%A8%E7%AD%96%E7%95%A5/%E8%A6%96%E8%A7%92%E8%88%87%E5%8D%80%E9%96%93%E6%B4%BE%E7%A5%A8%E6%B3%95.md) · `docs/avalon-wiki/派票策略/視角與區間派票法.md`
 
@@ -33,7 +33,7 @@
 
 - [刺殺梅林](https://github.com/l12203685/avalonpediatw/blob/main/docs/avalon-wiki/%E8%A7%92%E8%89%B2/%E5%88%BA%E6%AE%BA%E6%A2%85%E6%9E%97.md) · `docs/avalon-wiki/角色/刺殺梅林.md`
 - [奧伯倫](https://github.com/l12203685/avalonpediatw/blob/main/docs/avalon-wiki/%E8%A7%92%E8%89%B2/%E5%A5%A7%E4%BC%AF%E5%80%AB.md) · `docs/avalon-wiki/角色/奧伯倫.md`
-- [忠臣_雜魚_平民](https://github.com/l12203685/avalonpediatw/blob/main/docs/avalon-wiki/%E8%A7%92%E8%89%B2/%E5%BF%A0%E8%87%A3_%E9%9B%9C%E9%AD%9A_%E5%B9%B3%E6%B0%91.md) · `docs/avalon-wiki/角色/忠臣_雜魚_平民.md`
+- [忠臣_平民](https://github.com/l12203685/avalonpediatw/blob/main/docs/avalon-wiki/%E8%A7%92%E8%89%B2/%E5%BF%A0%E8%87%A3_%E9%9B%9C%E9%AD%9A_%E5%B9%B3%E6%B0%91.md) · `docs/avalon-wiki/角色/忠臣_雜魚_平民.md`
 - [梅林](https://github.com/l12203685/avalonpediatw/blob/main/docs/avalon-wiki/%E8%A7%92%E8%89%B2/%E6%A2%85%E6%9E%97.md) · `docs/avalon-wiki/角色/梅林.md`
 - [派西維爾](https://github.com/l12203685/avalonpediatw/blob/main/docs/avalon-wiki/%E8%A7%92%E8%89%B2/%E6%B4%BE%E8%A5%BF%E7%B6%AD%E7%88%BE.md) · `docs/avalon-wiki/角色/派西維爾.md`
 - [紅方基礎原則](https://github.com/l12203685/avalonpediatw/blob/main/docs/avalon-wiki/%E8%A7%92%E8%89%B2/%E7%B4%85%E6%96%B9%E5%9F%BA%E7%A4%8E%E5%8E%9F%E5%89%87.md) · `docs/avalon-wiki/角色/紅方基礎原則.md`
@@ -78,13 +78,13 @@
 ### 04 梅林問題相關
 
 - [Q：我是梅林尾家，但拇指票很高拔不掉怎麼辦？](https://github.com/l12203685/avalonpediatw/tree/main/docs/avalon-wiki/QnA/04%20%E6%A2%85%E6%9E%97%E5%95%8F%E9%A1%8C%E7%9B%B8%E9%97%9C/Q%EF%BC%9A%E6%88%91%E6%98%AF%E6%A2%85%E6%9E%97%E5%B0%BE%E5%AE%B6%EF%BC%8C%E4%BD%86%E6%8B%87%E6%8C%87%E7%A5%A8%E5%BE%88%E9%AB%98%E6%8B%94%E4%B8%8D%E6%8E%89%E6%80%8E%E9%BA%BC%E8%BE%A6%EF%BC%9F)
-- [Q：梅林派票應該以雜魚視角為主，還是給出資訊為主？](https://github.com/l12203685/avalonpediatw/tree/main/docs/avalon-wiki/QnA/04%20%E6%A2%85%E6%9E%97%E5%95%8F%E9%A1%8C%E7%9B%B8%E9%97%9C/Q%EF%BC%9A%E6%A2%85%E6%9E%97%E6%B4%BE%E7%A5%A8%E6%87%89%E8%A9%B2%E4%BB%A5%E9%9B%9C%E9%AD%9A%E8%A6%96%E8%A7%92%E7%82%BA%E4%B8%BB%EF%BC%8C%E9%82%84%E6%98%AF%E7%B5%A6%E5%87%BA%E8%B3%87%E8%A8%8A%E7%82%BA%E4%B8%BB%EF%BC%9F)
+- [Q：梅林派票應該以忠臣視角為主，還是給出資訊為主？](https://github.com/l12203685/avalonpediatw/tree/main/docs/avalon-wiki/QnA/04%20%E6%A2%85%E6%9E%97%E5%95%8F%E9%A1%8C%E7%9B%B8%E9%97%9C/Q%EF%BC%9A%E6%A2%85%E6%9E%97%E6%B4%BE%E7%A5%A8%E6%87%89%E8%A9%B2%E4%BB%A5%E9%9B%9C%E9%AD%9A%E8%A6%96%E8%A7%92%E7%82%BA%E4%B8%BB%EF%BC%8C%E9%82%84%E6%98%AF%E7%B5%A6%E5%87%BA%E8%B3%87%E8%A8%8A%E7%82%BA%E4%B8%BB%EF%BC%9F)
 - [Ｑ：梅林放資訊的方法？](https://github.com/l12203685/avalonpediatw/tree/main/docs/avalon-wiki/QnA/04%20%E6%A2%85%E6%9E%97%E5%95%8F%E9%A1%8C%E7%9B%B8%E9%97%9C/%EF%BC%B1%EF%BC%9A%E6%A2%85%E6%9E%97%E6%94%BE%E8%B3%87%E8%A8%8A%E7%9A%84%E6%96%B9%E6%B3%95%EF%BC%9F)
 - [Ｑ：梅林是否能躲刺派拇指？](https://github.com/l12203685/avalonpediatw/tree/main/docs/avalon-wiki/QnA/04%20%E6%A2%85%E6%9E%97%E5%95%8F%E9%A1%8C%E7%9B%B8%E9%97%9C/%EF%BC%B1%EF%BC%9A%E6%A2%85%E6%9E%97%E6%98%AF%E5%90%A6%E8%83%BD%E8%BA%B2%E5%88%BA%E6%B4%BE%E6%8B%87%E6%8C%87%EF%BC%9F)
 
 ### 05 派西問題相關
 
-- [Q：我是派西，我應該開能力打還是維持雜魚視角？](https://github.com/l12203685/avalonpediatw/tree/main/docs/avalon-wiki/QnA/05%20%E6%B4%BE%E8%A5%BF%E5%95%8F%E9%A1%8C%E7%9B%B8%E9%97%9C/Q%EF%BC%9A%E6%88%91%E6%98%AF%E6%B4%BE%E8%A5%BF%EF%BC%8C%E6%88%91%E6%87%89%E8%A9%B2%E9%96%8B%E8%83%BD%E5%8A%9B%E6%89%93%E9%82%84%E6%98%AF%E7%B6%AD%E6%8C%81%E9%9B%9C%E9%AD%9A%E8%A6%96%E8%A7%92%EF%BC%9F)
+- [Q：我是派西，我應該開能力打還是維持忠臣視角？](https://github.com/l12203685/avalonpediatw/tree/main/docs/avalon-wiki/QnA/05%20%E6%B4%BE%E8%A5%BF%E5%95%8F%E9%A1%8C%E7%9B%B8%E9%97%9C/Q%EF%BC%9A%E6%88%91%E6%98%AF%E6%B4%BE%E8%A5%BF%EF%BC%8C%E6%88%91%E6%87%89%E8%A9%B2%E9%96%8B%E8%83%BD%E5%8A%9B%E6%89%93%E9%82%84%E6%98%AF%E7%B6%AD%E6%8C%81%E9%9B%9C%E9%AD%9A%E8%A6%96%E8%A7%92%EF%BC%9F)
 - [Q：要怎麼處理_梅林幹事導致我資訊錯亂_的狀況？](https://github.com/l12203685/avalonpediatw/tree/main/docs/avalon-wiki/QnA/05%20%E6%B4%BE%E8%A5%BF%E5%95%8F%E9%A1%8C%E7%9B%B8%E9%97%9C/Q%EF%BC%9A%E8%A6%81%E6%80%8E%E9%BA%BC%E8%99%95%E7%90%86_%E6%A2%85%E6%9E%97%E5%B9%B9%E4%BA%8B%E5%B0%8E%E8%87%B4%E6%88%91%E8%B3%87%E8%A8%8A%E9%8C%AF%E4%BA%82_%E7%9A%84%E7%8B%80%E6%B3%81%EF%BC%9F)
 
 ### 06 湖中問題相關

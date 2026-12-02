@@ -3,7 +3,7 @@
  *
  * 27 hand-drawn images shipped under `web/public/avalon-assets/`:
  *   • role-{merlin,percival,assassin,morgana,mordred,oberon}.jpg → canonical role art
- *   • role-loyal-{1..4}.jpg → 4 雜魚 (generic loyal) avatar variants
+ *   • role-loyal-{1..4}.jpg → 4 忠臣 (generic loyal) avatar variants
  *   • team-{good,evil}.jpg / unknown.jpg → team-alignment indicator art
  *   • cup-{good,evil}.jpg → end-screen winner-side cup
  *   • quest-{success,fail}.png → mission outcome banners
@@ -79,7 +79,7 @@ export const ROLE_AVATAR_IMAGES: Record<Role, string> = {
   minion:   withVersion(`${ASSET_BASE}/role-assassin.jpg`),
 };
 
-/** 4 雜魚 variants used when role is unknown OR when displaying generic 忠臣. */
+/** 4 忠臣 variants used when role is unknown OR when displaying generic 忠臣. */
 export const LOYAL_VARIANT_URLS: readonly string[] = [
   withVersion(`${ASSET_BASE}/role-loyal-1.jpg`),
   withVersion(`${ASSET_BASE}/role-loyal-2.jpg`),
@@ -236,7 +236,7 @@ export function getBoardImage(playerCount: number): string | null {
 }
 
 /**
- * Stable, deterministic 雜魚 variant picker.
+ * Stable, deterministic 忠臣 variant picker.
  *
  * Goal: when several players hide behind the generic 忠臣 avatar in the same
  * room, distribute them across the 4 variant images so the rail doesn't show
@@ -250,7 +250,7 @@ export function getBoardImage(playerCount: number): string | null {
  * spec explicitly accepts this ("avoid duplicate"; not "guarantee unique").
  *
  * @param playerId — the canonical player id (UUID-like string)
- * @returns a public URL pointing at one of the 4 雜魚 variants
+ * @returns a public URL pointing at one of the 4 忠臣 variants
  */
 export function getLoyalVariantUrl(playerId: string): string {
   // Simple FNV-1a-style hash → modulo 4. Avoids importing a hash library.
@@ -270,10 +270,10 @@ export function getLoyalVariantUrl(playerId: string): string {
  *
  * Decision tree:
  *   1. role known + canonical role mapping exists → painted role art
- *   2. role known === 'loyal'                     → deterministic 雜魚 variant
- *   3. role unknown                               → deterministic 雜魚 variant
- *      (we use 雜魚 instead of `unknown.jpg` because Edward's intent is
- *      "rail should show characters", and 雜魚 art reads as a generic
+ *   2. role known === 'loyal'                     → deterministic 忠臣 variant
+ *   3. role unknown                               → deterministic 忠臣 variant
+ *      (we use 忠臣 instead of `unknown.jpg` because Edward's intent is
+ *      "rail should show characters", and 忠臣 art reads as a generic
  *      person, while unknown.jpg is the explicit "?" indicator reserved
  *      for night-info / inspection cases.)
  *
@@ -284,6 +284,6 @@ export function pickAvatarUrl(role: Role | null | undefined, playerId: string): 
   if (role && role !== 'loyal' && role !== 'minion') {
     return ROLE_AVATAR_IMAGES[role];
   }
-  // Both 'loyal' and unknown fall back to a stable 雜魚 variant.
+  // Both 'loyal' and unknown fall back to a stable 忠臣 variant.
   return getLoyalVariantUrl(playerId);
 }

@@ -49,7 +49,7 @@ export const ARENA_KNOBS: readonly Knob[] = [
   },
   {
     key: 'redNormalVote', kind: 'number', side: 'evil', min: 0, max: 1,
-    zh: '第 3 局起不在隊上時，照「只看公開紀錄的忠臣」那樣投票的比例（偽裝成雜魚）。',
+    zh: '第 3 局起不在隊上時，照「只看公開紀錄的忠臣」那樣投票的比例（偽裝成忠臣）。',
     en: 'From round 3, off the team: share of votes cast like a public-info loyal would (camouflage).',
     zhUp: '1（預設）：票看起來像好人，難抓。',
     zhDown: '越低越常照紅方利益投（有隊友的隊投白、沒隊友的投黑），比較衝也比較好認。',
