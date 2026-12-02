@@ -1,6 +1,10 @@
 /**
  * 單機練習局純文字牌譜與角色答案單元測試（Issue #238）。
- * 驗證：
+ *
+ * 預設複製的是牌譜紀錄同一套簡寫（站長 2026-12-02），用一場真的練習局（9 位 AI騎士＋站長，沒有暱稱）當固定題：
+ * 輸出要跟站長給的樣子一行一行對得上，並且能被牌譜解析器（sheetsGameRecordParser）讀回同一局。
+ *
+ * 詳細版（formatPracticeReplayDetailText）驗證：
  * - 第十個座位一律寫「0家」，絕不出現「10家」「10號」
  * - 三藍活／三藍死／三紅 勝負結果
  * - 各局派隊、贊成／反對投票、任務成功／失敗數
@@ -12,10 +16,14 @@ import { describe, expect, it } from 'vitest';
 import type { Player, Role, Room } from '@avalon/shared';
 import {
   buildPracticeReplayFilename,
+  formatPracticeReplayDetailText,
   formatPracticeReplayText,
   formatPracticeSeat,
   getPracticeOutcomeSummary,
+  practiceRecordGame,
 } from '../../../web/src/utils/practiceReplayText';
+import { recordsText } from '../../../web/src/utils/records';
+import { parseSheetsGameCell } from '../services/sheetsGameRecordParser';
 
 const TEN_ROLES: Role[] = [
   'merlin',
@@ -162,21 +170,21 @@ function makeTenPlayerPracticeRoom(overrides: Partial<Room> = {}): Room {
   };
 }
 
-describe('practiceReplayText (Issue #238)', () => {
+describe('practiceReplayText detail version (Issue #238)', () => {
   it('formats seat 10 strictly as 0家 and never emits 10家 or 10號', () => {
     expect(formatPracticeSeat(1)).toBe('1家');
     expect(formatPracticeSeat(9)).toBe('9家');
     expect(formatPracticeSeat(10)).toBe('0家');
 
     const room = makeTenPlayerPracticeRoom();
-    const text = formatPracticeReplayText(room, { currentPlayerId: 'human-1' });
+    const text = formatPracticeReplayDetailText(room, { currentPlayerId: 'human-1' });
     expect(text).not.toMatch(/10\s*(家|號)/);
     expect(text).toContain('0家：奧伯倫（紅方）');
   });
 
   it('outputs full replay sections: outcome, proposals, votes, quests, lady, assassination, and all 10 roles', () => {
     const room = makeTenPlayerPracticeRoom();
-    const text = formatPracticeReplayText(room, {
+    const text = formatPracticeReplayDetailText(room, {
       currentPlayerId: 'human-1',
       seats: [
         { seat: 1 },
@@ -229,7 +237,7 @@ describe('practiceReplayText (Issue #238)', () => {
       assassinTargetId: 'human-1',
     });
     expect(getPracticeOutcomeSummary(deadBlue).shortLabel).toBe('三藍死');
-    const deadText = formatPracticeReplayText(deadBlue);
+    const deadText = formatPracticeReplayDetailText(deadBlue);
     expect(deadText).toContain('結果：三藍死（邪惡方勝・刺中梅林）');
     expect(deadText).toContain('刺客（7家） 刺殺 1家（梅林）→ 刺中梅林（三藍死）');
 
@@ -239,7 +247,7 @@ describe('practiceReplayText (Issue #238)', () => {
       assassinTargetId: undefined,
     });
     expect(getPracticeOutcomeSummary(threeRed).shortLabel).toBe('三紅');
-    const redText = formatPracticeReplayText(threeRed);
+    const redText = formatPracticeReplayDetailText(threeRed);
     expect(redText).toContain('結果：三紅（邪惡方勝・三次任務失敗）');
     expect(redText).not.toContain('【刺殺結果】');
 
@@ -255,7 +263,7 @@ describe('practiceReplayText (Issue #238)', () => {
       endReason: 'assassination_timeout',
       assassinTargetId: undefined,
     });
-    const timeoutText = formatPracticeReplayText(timeout);
+    const timeoutText = formatPracticeReplayDetailText(timeout);
     expect(timeoutText).toContain('結果：三藍活（正義方勝・刺殺逾時）');
     expect(timeoutText).toContain('刺殺逾時（三藍活）');
   });
@@ -264,5 +272,218 @@ describe('practiceReplayText (Issue #238)', () => {
     const room = makeTenPlayerPracticeRoom({ id: 'PRACTICE-9Z8Y' });
     const filename = buildPracticeReplayFilename(room, new Date(2026, 10, 30));
     expect(filename).toBe('avalon-practice-20261130-PRACTICE-9Z8Y.txt');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 簡寫版（預設複製）：真的練習局 PRACTICE-0566EBB7E4
+// ---------------------------------------------------------------------------
+
+/** 座位 1..9、0 → 0-based index。 */
+const seatIdx = (c: string): number => (c === '0' ? 9 : Number(c) - 1);
+
+/**
+ * 從牌局摘要組出 Room：每派 [隊長, 隊伍, 額外的外白座位]；沒寫的人照常（隊內贊成、隊外反對）。
+ * 第 5 派是伺服器補的強制局（全員贊成）。
+ */
+function makeRoomFromSummary(): Room {
+  // 1忠 2德 3派 4忠 5梅 6忠 7刺 8忠 9娜 0奧
+  const roles: Role[] = ['loyal', 'mordred', 'percival', 'loyal', 'merlin', 'loyal', 'assassin', 'loyal', 'morgana', 'oberon'];
+  const players: Record<string, Player> = {};
+  roles.forEach((role, i) => {
+    const pid = `p${i + 1}`;
+    players[pid] = {
+      id: pid,
+      name: i === 9 ? '真人' : `AI騎士_ED_0${i + 1}`,
+      role,
+      team: role === 'merlin' || role === 'percival' || role === 'loyal' ? 'good' : 'evil',
+      status: 'active',
+      isBot: i !== 9,
+      createdAt: 1_700_000_000_000,
+    };
+  });
+  const ids = Object.keys(players);
+  const id = (c: string): string => ids[seatIdx(c)];
+
+  const rounds: Array<{ props: Array<[string, string, string?]>; fails: number }> = [
+    { props: [['1', '168'], ['2', '279'], ['3', '340'], ['4', '460'], ['5', '158']], fails: 0 },
+    { props: [['6', '1568'], ['7', '1578'], ['8', '1568'], ['9', '1589'], ['0', '1580']], fails: 1 },
+    { props: [['1', '1568'], ['2', '2568'], ['3', '1358', '0'], ['4', '1458', '0'], ['5', '1568']], fails: 0 },
+    // 第 4 局的票數摘要沒記；假設隊伍 5 人＋0家贊成（6/4 通過）。
+    { props: [['6', '14568', '0']], fails: 0 },
+  ];
+
+  const voteHistory: Room['voteHistory'] = [];
+  const questHistory: Room['questHistory'] = [];
+  rounds.forEach((r, ri) => {
+    r.props.forEach(([leader, team, white], ai) => {
+      const forced = ai === 4;
+      const votes: Record<string, boolean> = {};
+      for (const pid of ids) votes[pid] = forced;
+      if (!forced) {
+        for (const c of team) votes[id(c)] = true;
+        for (const c of white ?? '') votes[id(c)] = true;
+      }
+      const approved = ai === r.props.length - 1;
+      voteHistory.push({ round: ri + 1, attempt: ai + 1, leader: id(leader), team: [...team].map(id), approved, votes });
+    });
+    const passing = r.props[r.props.length - 1][1];
+    questHistory.push({ round: ri + 1, team: [...passing].map(id), result: r.fails > 0 ? 'fail' : 'success', failCount: r.fails });
+  });
+
+  return {
+    id: 'PRACTICE-0566EBB7E4',
+    name: '練習房',
+    host: ids[9],
+    state: 'ended',
+    players,
+    maxPlayers: 10,
+    currentRound: 4,
+    maxRounds: 5,
+    votes: {},
+    questTeam: [],
+    questResults: ['success', 'fail', 'success', 'success', 'pending'],
+    failCount: 0,
+    evilWins: false,
+    leaderIndex: 5,
+    voteHistory,
+    questHistory,
+    questVotedCount: 0,
+    endReason: 'assassination_failed',
+    assassinTargetId: id('1'),
+    roleOptions: { percival: true, morgana: true, mordred: true, oberon: true, ladyOfTheLake: true },
+    readyPlayerIds: [],
+    ladyOfTheLakeEnabled: true,
+    ladyOfTheLakeHistory: [
+      // 0家（奧伯倫）湖 9家（莫甘娜）：實際紅、宣告藍 → 牌譜寫宣告「o」
+      { round: 2, holderId: id('0'), targetId: id('9'), result: 'evil', declared: true, declaredClaim: 'good' },
+      { round: 3, holderId: id('9'), targetId: id('8'), result: 'good', declared: true, declaredClaim: 'good' },
+    ],
+    createdAt: 1_700_000_000_000,
+    updatedAt: 1_700_000_120_000,
+  };
+}
+
+const EXPECTED_COMPACT = [
+  '練習局 PRACTICE-0566EBB7E4｜10人｜三藍活',
+  '168',
+  '279',
+  '340',
+  '460',
+  '158',
+  'ooo',
+  '1568',
+  '1578',
+  '1568',
+  '1589',
+  '1580',
+  'ooox',
+  '0>9 o',
+  '1568',
+  '2568',
+  '1358 0+',
+  '1458 0+',
+  '1568',
+  'oooo',
+  '9>8 o',
+  '14568 0+',
+  'ooooo',
+  '792035',
+  '刺客刺殺:1',
+];
+
+describe('practiceReplayText compact version (owner 2026-12-02)', () => {
+  it('prints the real practice game exactly in the 牌譜紀錄 notation, no names', () => {
+    const text = formatPracticeReplayText(makeRoomFromSummary());
+    expect(text.split('\n')).toEqual(EXPECTED_COMPACT);
+    expect(text).not.toContain('AI騎士');
+    expect(text).not.toContain('真人');
+    expect(text).not.toMatch(/10\s*(家|號)/);
+  });
+
+  it('is the same text the records page builds (recordsText), plus the one-line header', () => {
+    const room = makeRoomFromSummary();
+    const body = recordsText(practiceRecordGame(room)).split('\n');
+    // 牌譜紀錄頁的完整版多了 10 行「座位.暱稱」；練習局複製不列暱稱。
+    expect(body.slice(0, -10)).toEqual(EXPECTED_COMPACT.slice(1));
+    expect(body.slice(-10)).toEqual(['1.AI騎士_ED_01', '2.AI騎士_ED_02', '3.AI騎士_ED_03', '4.AI騎士_ED_04', '5.AI騎士_ED_05',
+      '6.AI騎士_ED_06', '7.AI騎士_ED_07', '8.AI騎士_ED_08', '9.AI騎士_ED_09', '0.真人']);
+  });
+
+  it('round-trips through the 牌譜 parser: same teams, votes, missions, lake claims, roles and assassination', () => {
+    const room = makeRoomFromSummary();
+    const text = formatPracticeReplayText(room);
+    const lines = text.split('\n');
+    const config = lines[lines.length - 2];
+    const target = /^刺客刺殺:(.*)$/.exec(lines[lines.length - 1])?.[1] ?? '';
+    const v2 = parseSheetsGameCell({
+      gameText: text,
+      roleCode: config,
+      locationCode: '線瓦',
+      playedAtStr: '2026/12/02',
+      gameNumInDay: 1,
+      playerNames: Array(10).fill(''),
+      assassinTargetRaw: target,
+    });
+
+    const ids = Object.keys(room.players);
+    const seatOfId = (pid: string): number => ids.indexOf(pid) + 1;
+    expect(v2.missions).toHaveLength(room.voteHistory.length);
+    v2.missions.forEach((m, i) => {
+      const v = room.voteHistory[i];
+      expect(m.round).toBe(v.round);
+      expect(m.proposalIndex).toBe(v.attempt);
+      expect(m.leaderSeat).toBe(seatOfId(v.leader));
+      expect(m.teamSeats).toEqual(v.team.map(seatOfId).sort((a, b) => a - b));
+      expect(m.passed).toBe(v.approved);
+      if (v.attempt < 5) {
+        expect(m.votes).toEqual(ids.map((pid) => (v.votes[pid] ? 'approve' : 'reject')));
+      }
+      const quest = room.questHistory.find((q) => q.round === v.round);
+      if (v.approved && quest) expect(m.questResult?.failCount).toBe(quest.failCount);
+    });
+    expect(v2.ladyChain?.map((l) => [l.round, l.holderSeat, l.targetSeat, l.declaration, l.actual])).toEqual([
+      [2, 10, 9, 'good', 'evil'],
+      [3, 9, 8, 'good', 'good'],
+    ]);
+    expect(v2.finalResult.roles).toEqual({ assassin: 7, morgana: 9, mordred: 2, oberon: 10, percival: 3, merlin: 5 });
+    expect(v2.finalResult.winReason).toBe('threeBlue_merlinAlive');
+    expect(v2.finalResult.assassinTargetSeat).toBe(1);
+  });
+
+  it('marks in-team rejects with - and writes ? for an undeclared lake and for roles not in the game', () => {
+    const room = makeTenPlayerPracticeRoom();
+    const lines = formatPracticeReplayText(room).split('\n');
+    expect(lines[0]).toBe('練習局 PRACTICE-A1B2｜10人｜三藍活');
+    // 第 1 局第 1 派：隊伍 1、3、0 全贊成，沒有異常
+    expect(lines[1]).toBe('130');
+    // 第 1 局第 2 派：隊伍 1、2、4，外白 3、5、6
+    expect(lines[2]).toBe('124 356+');
+    expect(lines.slice(3, 7)).toEqual(['ooo', '1270 89+', 'ooxx', '0>7 o']);
+    expect(lines).toContain('789021');
+    expect(lines[lines.length - 1]).toBe('刺客刺殺:3');
+
+    const inBlack = makeTenPlayerPracticeRoom({
+      voteHistory: [{ round: 1, attempt: 1, leader: 'human-1', team: ['human-1', 'bot-2', 'bot-4'], approved: false,
+        votes: { 'human-1': true, 'bot-2': false, 'bot-3': true, 'bot-4': false } }],
+      questHistory: [],
+      ladyOfTheLakeHistory: [],
+    });
+    expect(formatPracticeReplayText(inBlack).split('\n')[1]).toBe('124 24- 3+');
+
+    const undeclared = makeTenPlayerPracticeRoom({
+      ladyOfTheLakeHistory: [{ round: 2, holderId: 'bot-10', targetId: 'bot-7', result: 'evil', declared: false }],
+    });
+    expect(formatPracticeReplayText(undeclared).split('\n')).toContain('0>7 ?');
+
+    const sevenPlayers = makeTenPlayerPracticeRoom();
+    const kept = Object.keys(sevenPlayers.players).slice(0, 7);
+    sevenPlayers.players = Object.fromEntries(kept.map((pid) => [pid, sevenPlayers.players[pid]]));
+    sevenPlayers.voteHistory = [];
+    sevenPlayers.questHistory = [];
+    sevenPlayers.ladyOfTheLakeHistory = [];
+    sevenPlayers.assassinTargetId = undefined;
+    sevenPlayers.endReason = 'assassination_timeout';
+    expect(formatPracticeReplayText(sevenPlayers).split('\n')).toEqual(['練習局 PRACTICE-A1B2｜7人｜三藍活', '7???21', '刺客刺殺:']);
   });
 });

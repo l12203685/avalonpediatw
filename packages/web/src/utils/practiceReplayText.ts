@@ -1,8 +1,14 @@
 /**
  * 單機練習局純文字牌譜與角色答案格式化工具（Issue #238）。
  *
+ * 預設複製的是「牌譜紀錄」同一套簡寫（站長 2026-12-02：「我只要簡單的數字就好 你要像牌譜記錄那邊呈現的格式一樣
+ * 這樣大家才能針對牌譜有問題的地方做回應」）：一行標頭（房號、人數、結果），接著直接用 records.ts 的 recordsText
+ * ——每次提議一行隊伍座位（0 = 0家；內黑「7-」、外白「0+」；第 5 次強制局不標）、任務牌一行 o／x、湖「0>9 o」
+ * （o／x = 持湖者宣告的好／壞，沒宣告寫 ?）、六碼配置（刺娜德奧派梅的座位）、「刺客刺殺:X」。不列暱稱。
+ * 舊的逐派列出贊成／反對座位的寫法留在「詳細版」（formatPracticeReplayDetailText）。
+ *
  * 慣例：
- * - 第十個座位一律寫「0家」，絕不寫「10家」「10號」（共用 seatDisplay）。
+ * - 第十個座位一律寫「0家」／「0」，絕不寫「10家」「10號」（共用 seatDisplay）。
  * - 隊伍與投票座位一律照 1 < 2 < ... < 9 < 0 順序排列。
  * - 純函式，不依賴 DOM / browser API，可直接於 Node / Vitest 測試。
  */
@@ -20,6 +26,14 @@ import {
   seatOf,
   sortSeatsForDisplay,
 } from './seatDisplay';
+import {
+  CONFIG_ROLES,
+  recordsText,
+  sortedTeam,
+  type RecordGame,
+  type RecordLake,
+  type RecordRound,
+} from './records';
 
 export interface PracticeReplaySeatMeta {
   seat: number;
@@ -252,10 +266,118 @@ function formatAssassinationSection(room: Room, outcome: PracticeOutcomeSummary)
   return lines;
 }
 
+/** 配置六碼（CONFIG_ROLES 的順序：刺、娜、德、奧、派、梅）對應的角色。 */
+const CONFIG_ROLE_KEYS: Record<(typeof CONFIG_ROLES)[number]['name'], Role> = {
+  刺客: 'assassin',
+  莫甘娜: 'morgana',
+  莫德雷德: 'mordred',
+  奧伯倫: 'oberon',
+  派西維爾: 'percival',
+  梅林: 'merlin',
+};
+
+/** 1-based 座位號 → 牌譜的座位字元（1～9、0）。 */
+const seatChar = (seat: number): string => displaySeatNumber(seat);
+
+function seatChars(playerIds: readonly string[], players: Record<string, Player>): string {
+  return sortedTeam(
+    playerIds
+      .map((id) => seatOf(id, players))
+      .filter((seat) => seat > 0)
+      .map(seatChar)
+      .join(''),
+  );
+}
+
 /**
- * 將結束的練習局 `room` 狀態格式化為繁體中文純文字牌譜與角色答案。
+ * 練習局 → 牌譜紀錄的 RecordGame（records.ts），好直接用 recordsText 印出同一套簡寫。
+ * 投票異常照實際的票標（內黑 -、外白 +）；第 5 次提議是強制局（伺服器補的全員贊成），不標。
+ * 沒有的角色（少於 10 人）在六碼裡寫 ?。
  */
-export function formatPracticeReplayText(
+export function practiceRecordGame(room: Room): RecordGame {
+  const players = room.players;
+  const votes = room.voteHistory ?? [];
+  const quests = room.questHistory ?? [];
+  const lastRound = Math.max(0, ...votes.map((v) => v.round), ...quests.map((q) => q.round));
+  const rounds: RecordRound[] = [];
+  for (let r = 1; r <= lastRound; r++) {
+    const proposals = votes
+      .filter((v) => v.round === r)
+      .sort((a, b) => a.attempt - b.attempt)
+      .map((v) => {
+        const team = seatChars(v.team, players);
+        if (v.attempt >= 5) return { team, votes: [] };
+        const onTeam = new Set(v.team);
+        const black: string[] = [];
+        const white: string[] = [];
+        for (const [pid, approved] of Object.entries(v.votes ?? {})) {
+          if (onTeam.has(pid) && !approved) black.push(pid);
+          if (!onTeam.has(pid) && approved) white.push(pid);
+        }
+        const marks = [
+          black.length ? `${seatChars(black, players)}-` : '',
+          white.length ? `${seatChars(white, players)}+` : '',
+        ].filter(Boolean);
+        return { team, votes: marks };
+      });
+    const quest = quests.find((q) => q.round === r);
+    const fails = quest ? Math.max(0, quest.failCount) : 0;
+    const mission = quest ? 'o'.repeat(Math.max(0, quest.team.length - fails)) + 'x'.repeat(fails) : '';
+    rounds.push({ proposals, mission });
+  }
+
+  const lakes: RecordLake[] = (room.ladyOfTheLakeHistory ?? []).map((l) => ({
+    after: l.round,
+    holder: seatChar(seatOf(l.holderId, players)),
+    target: seatChar(seatOf(l.targetId, players)),
+    claim: l.declaredClaim === 'good' ? 'o' : l.declaredClaim === 'evil' ? 'x' : '?',
+  }));
+
+  const ids = Object.keys(players);
+  const config = CONFIG_ROLES.map((r) => {
+    const idx = ids.findIndex((id) => players[id]?.role === CONFIG_ROLE_KEYS[r.name]);
+    return idx === -1 ? '?' : seatChar(idx + 1);
+  }).join('');
+
+  const short = getPracticeOutcomeSummary(room).shortLabel;
+  const outcome = short === '三紅' || short === '三藍死' || short === '三藍活' ? short : '';
+  const targetSeat = room.assassinTargetId ? seatOf(room.assassinTargetId, players) : 0;
+
+  return {
+    config,
+    names: ids.map((id) => players[id]?.name ?? ''),
+    rounds,
+    lakes,
+    assassination: targetSeat > 0 ? seatChar(targetSeat) : '',
+    outcome,
+    category: '',
+  };
+}
+
+/**
+ * 練習局複製用的文字牌譜（預設）：一行標頭＋牌譜紀錄同一套簡寫（見檔頭）。例：
+ *
+ *   練習局 PRACTICE-0566EBB7E4｜10人｜三藍活
+ *   168
+ *   …
+ *   158
+ *   ooo
+ *   …
+ *   0>9 o
+ *   …
+ *   792035
+ *   刺客刺殺:1
+ */
+export function formatPracticeReplayText(room: Room): string {
+  const outcome = getPracticeOutcomeSummary(room);
+  const header = `練習局 ${room.id}｜${Object.keys(room.players).length}人｜${outcome.shortLabel}`;
+  return `${header}\n${recordsText(practiceRecordGame(room), { names: false })}`;
+}
+
+/**
+ * 詳細版：將結束的練習局 `room` 狀態格式化為逐派列出贊成／反對座位的繁體中文純文字牌譜與角色答案。
+ */
+export function formatPracticeReplayDetailText(
   room: Room,
   options: PracticeReplayTextOptions = {},
 ): string {
