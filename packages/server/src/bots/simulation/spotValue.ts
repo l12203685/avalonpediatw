@@ -19,7 +19,9 @@
  *   - 真人跟百科AI 不一樣：忠臣、派西維爾 = 真人那一隊的全好機率比最安全的隊低多少（相對差，0～1）；
  *           刺殺 = 真人刺的那一家的梅林機率比最高的低多少（相對差）；梅林、紅方 = 0.3。
  * 「百科AI」用的是正式參數（DEFAULT_AGENT_TUNING）的貝氏信念（跟 /區間、Threads 百科AI 答案的 top 同一套），不跑前向推理，
- * 一局幾毫秒；隨機數固定種子，同一局結果一樣。同分照列舉順序。開題從最高分開始，另外附同一局其他題型最高的 1～2 題的題號。
+ * 一局幾毫秒；隨機數固定種子，同一局結果一樣。同分照列舉順序。開題從最高分開始。
+ * （以前另外附同一局其他題型最高的 1～2 題的題號；站長 2026-12-02：「你的值得想 應該是放同樣狀況的其他局 而不是同一局」，
+ * 改成每一題都附「同樣局面的其他局」，見 similarSpots.ts。）
  */
 
 import type { Role } from '@avalon/shared';
@@ -29,6 +31,7 @@ import { seatId, seatOfId } from '../../ai/benchmark/replayObservation';
 import { DEFAULT_AGENT_TUNING } from '../../ai/AgentTuning';
 import { bayesOptionsOf, bayesWorlds } from '../../ai/belief/BayesBelief';
 import { decisionObservation, defaultBot } from './aiRead';
+import { selectLakeById, splitLakeId } from './lakeQuiz';
 import {
   TEAM_SIZES,
   assassinSeat,
@@ -218,14 +221,11 @@ export function rankSpots(game: SimGame): RankedSpot[] {
   });
 }
 
-/** 每個題型只留最高分的那一個（照分數排）：開題和「這局也值得想」用，讓推薦的題型不重複。 */
+/** 每個題型只留最高分的那一個（照分數排）。 */
 export function bestPerKind(ranked: readonly RankedSpot[]): RankedSpot[] {
   const seen = new Set<SpotKind>();
   return ranked.filter((r) => (seen.has(r.spot.kind) ? false : (seen.add(r.spot.kind), true)));
 }
-
-/** 「這局也值得想」附幾題。 */
-export const SPOT_ALSO_WORTH = 2;
 
 type SelectBank = Parameters<typeof selectExercise>[0];
 
@@ -238,7 +238,7 @@ export function isBareStart(req: SelectRequest): boolean {
 const SPOT_DRAWS = 8;
 
 /**
- * 抽一局（有網站牌譜連結的優先），從分數最高的 spot 開始；`alsoWorth` = 其他題型最高的 1～2 題。
+ * 抽一局（有網站牌譜連結的優先），從分數最高的 spot 開始。
  * 抽 SPOT_DRAWS 次都沒有 spot 就 null（呼叫端改用舊的選法）。
  */
 export function selectValueSpot(bank: SelectBank, rng: () => number): SelectResult | null {
@@ -254,26 +254,30 @@ export function selectValueSpot(bank: SelectBank, rng: () => number): SelectResu
   return null;
 }
 
-/** 這一局分數最高的 spot（附其他題型最高的 1～2 題）；這局沒有任何 spot 就 null。 */
+/** 這一局分數最高的 spot；這局沒有任何 spot 就 null。 */
 export function bestSpotOf(bank: SelectBank, gi: number): SelectResult | null {
   const game = bank.games[gi];
-  const ranked = bestPerKind(rankSpots(game));
+  const ranked = rankSpots(game);
   if (ranked.length === 0) return null;
   const top = ranked[0].spot;
-  const alsoWorth = ranked.slice(1, 1 + SPOT_ALSO_WORTH).map((r) => ({ exerciseId: r.spot.exerciseId, label: SPOT_LABEL[r.spot.kind] }));
-  const extra = alsoWorth.length > 0 ? { alsoWorth } : {};
   if (top.proposal === null) {
-    return { ok: true, game: gi, seat: top.seat, decision: game.proposals.length - 1, assassin: true, ...extra };
+    return { ok: true, game: gi, seat: top.seat, decision: game.proposals.length - 1, assassin: true };
   }
   const p = game.proposals[top.proposal];
-  return { ok: true, game: gi, seat: top.seat, decision: top.proposal, stage: { round: p.round, attempt: p.attempt }, ...extra };
+  return { ok: true, game: gi, seat: top.seat, decision: top.proposal, stage: { round: p.round, attempt: p.attempt } };
 }
 
 /**
  * 開題：什麼都沒指定 → 自動選 spot；只有局號（`/模擬 K7Q2M`，2026-11-21）→ 這一局分數最高的 spot
- * （沒有 spot 的局改出 1 家的第一次派票，再沒有就第一個有派票的座位）；其他（指定角色、座位、局面、題號、刺殺、今天）照舊 selectExercise。
+ * （沒有 spot 的局改出 1 家的第一次派票，再沒有就第一個有派票的座位）；湖中題的題號（`K7Q2M-L1`，2026-12-02）→ 那一次湖；
+ * 其他（指定角色、座位、局面、題號、刺殺、今天）照舊 selectExercise。
  */
 export function selectStart(bank: SelectBank, req: SelectRequest, rng: () => number): SelectResult {
+  const lakeId = req.exerciseId ? splitLakeId(req.exerciseId) : null;
+  if (lakeId) {
+    const gi = bank.byId.get(lakeId.gameId);
+    return gi === undefined ? { ok: false, reason: 'unknown-id' } : selectLakeById(bank, gi, lakeId.lake);
+  }
   if (req.gameId) {
     const gi = bank.byId.get(req.gameId);
     if (gi === undefined) return { ok: false, reason: 'unknown-id' };

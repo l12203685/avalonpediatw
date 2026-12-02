@@ -1,5 +1,5 @@
 /**
- * 紅方照雜魚的票型投票（強桌差距 R1，2026-10-30；`AgentTuning.redNormalVote` = 比例 q）。
+ * 紅方照忠臣的票型投票（強桌差距 R1，2026-10-30；`AgentTuning.redNormalVote` = 比例 q）。
  *
  * `docs/ai/strong_table_gap.md`：機器人紅方第 3 局起不在隊上時，有隊友的隊外白 95%、沒有隊友的隊 0.5%——一眼就看得出誰是
  * 誰的隊友；各紅方角色勝率前 1/4 的玩家兩種都約 20–25%。百科〈為什麼不該亂開場外白球〉「紅方場外白被抓出隊友」、〈外白〉
@@ -39,7 +39,7 @@ export function redVoteCritical(obs: PlayerObservation): boolean | null {
 }
 
 /**
- * 第 16 回合 `redCleanWhite`：照雜魚投票的紅方，隊上沒有它看得到的紅、不是關鍵隊，而公開視角的忠臣會投黑時，以比例 q（依座位、
+ * 第 16 回合 `redCleanWhite`：照忠臣投票的紅方，隊上沒有它看得到的紅、不是關鍵隊，而公開視角的忠臣會投黑時，以比例 q（依座位、
  * 回合、第幾次提議雜湊）外白。由 `ForwardAgent.decide` 在算出忠臣那一票之後套用。
  */
 export function redCleanWhiteNow(tuning: Readonly<AgentTuning>, obs: PlayerObservation): boolean {
@@ -83,7 +83,7 @@ export function redKeyWhiteVote(tuning: Readonly<AgentTuning>, obs: PlayerObserv
 }
 
 /**
- * 紅隊長第 1、2 局注定被否決的提議照雜魚派（強桌差距 R2；`AgentTuning.redLoyalLeadEarly`）。
+ * 紅隊長第 1、2 局注定被否決的提議照忠臣派（強桌差距 R2；`AgentTuning.redLoyalLeadEarly`）。
  *
  * 機器人刺客／莫德雷德當隊長，第 2 局派 2 個以上相認紅 91–97%（強者約 40%）；第 1、2 局非強制提議在一般票規則下不會出任務，
  * 疊隊友只會洩漏身分——藍方讀派隊（`beliefBotTables`）後更是如此。百科〈紅方何時要派隊友〉「1-4 以前自然就好，＂刻意＂就

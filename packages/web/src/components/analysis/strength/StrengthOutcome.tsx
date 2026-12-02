@@ -46,7 +46,7 @@ function CurveTip({ active, payload, metric }: { active?: boolean; payload?: Arr
   if (!active || !b) return null;
   const r = b[metric];
   return (
-    <div className="rounded-md border border-zinc-700 bg-zinc-950/95 px-2.5 py-1.5 text-xs text-zinc-200 shadow-lg">
+    <div className="rounded-md border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-200 shadow-lg">
       <div className="text-zinc-400">S {b.lo.toFixed(1)}～{b.hi.toFixed(1)}（平均 {b.mid.toFixed(1)}）· {b.n} 局</div>
       <div><b>{METRICS.find((m) => m.id === metric)?.label} {r.rate.toFixed(0)}%</b>（誤差範圍 {r.lo.toFixed(0)}～{r.hi.toFixed(0)}%）</div>
     </div>

@@ -17,6 +17,7 @@ import {
   type ConceptPhase,
 } from '../utils/concepts';
 import { openWikiArticle } from './wikiLink';
+import ConceptFeedbackLink from './ConceptFeedbackLink';
 
 /**
  * 百科觀念卡（2026-11-18，站長：「百科觀念卡 我希望能公開出去」）：百科攻略的第三個檢視（心智圖／列表／觀念卡）。
@@ -93,6 +94,7 @@ function Card({ card, highlighted }: { card: ConceptCard; highlighted: boolean }
           <span key={r} className="rounded bg-gray-700/30 px-1.5 py-0.5 text-[10px] text-gray-400">{roundLabel(r)}</span>
         ))}
         <span className="flex-1" />
+        <ConceptFeedbackLink card={card} className="rounded-md border border-gray-600 px-2 py-1 text-[11px] text-gray-300 hover:border-yellow-400 hover:text-white" />
         <CopyLink id={card.id} />
         <button
           type="button"

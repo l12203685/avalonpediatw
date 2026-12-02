@@ -189,17 +189,21 @@ export function normalizeGameCode(raw: string): string | null {
  *   - `K7Q2M 3-5`／`K7Q2M-3-5`：第 3 局第 5 次（坐那一次的隊長）；`1-1`～`5-5` 都可以；
  *   - `K7Q2M 4家`／`K7Q2M 4`／`K7Q2M-4`：4 家第一次派票（舊寫法照舊）；
  *   - `K7Q2M 刺殺`／`K7Q2M-A`：刺殺題；
- *   - 只打 `K7Q2M`：這一局最值得想的地方（跟什麼都沒指定的 /模擬 同一套評分），附同一局另外值得想的題號；
+ *   - `K7Q2M L1`／`K7Q2M-L1`／`K7Q2M 湖1`：那一局第 1 次湖的湖中題（2026-12-02）；
+ *   - 只打 `K7Q2M`：這一局最值得想的地方（跟什麼都沒指定的 /模擬 同一套評分）；
  *   - 舊題號後面再接位置（`K7Q2M-4 3-5`）：換到那個位置（同一局）。
  * 回傳：`exerciseId`（正式題號，`K7Q2M-3-5` 這種，Threads 與題庫用的同一個）、`gameId`（只有局號），
  * 或 `problem`（局號看得懂、位置看不懂）。不像題號 → null。
  */
 export type ExerciseRef = { exerciseId: string } | { gameId: string } | { problem: string };
 
-/** 題號後半段（位置）→ 正式題號的尾巴（`4`、`3-5`、`A`），看不懂 null。 */
+/** 題號後半段（位置）→ 正式題號的尾巴（`4`、`3-5`、`A`、`L1`），看不懂 null。 */
 function spotSuffix(raw: string): string | null {
   const t = raw.normalize('NFKC').trim();
   if (/^(?:A|a|刺殺|刺杀|刺殺題|刺)$/u.test(t)) return 'A';
+  // 湖中題（2026-12-02，「同樣局面的其他局」會推薦湖中題）：`K7Q2M L1`（第 1 次湖），`湖1` 也可以。
+  const lake = /^(?:[Ll]|湖中?)\s*([1-3])$/u.exec(t);
+  if (lake) return `L${lake[1]}`;
   const stage = /^([1-5])\s*[-－~～]\s*([1-5])$/u.exec(t);
   if (stage) return `${stage[1]}-${stage[2]}`;
   const seat = /^(10|[0-9])\s*[家號号]?$/u.exec(t);

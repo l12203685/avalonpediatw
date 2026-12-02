@@ -15,6 +15,7 @@
  *       firestore:    { ok: boolean, latency_ms: number, error?: string },
  *       sheets:       { ok: boolean, latency_ms: number, error?: string },
  *       firebaseAuth: { ok: boolean, latency_ms: number, error?: string },
+ *       githubAccounts: { ok: boolean, latency_ms: number, error?: string },  // 帳號庫（GitHub 登入）
  *     },
  *     ts: string  // ISO-8601 UTC
  *   }
@@ -28,6 +29,7 @@ import { Router, Request, Response, IRouter } from 'express';
 import { getSupabaseClient, isSupabaseReady } from '../services/supabase';
 import { isFirebaseAdminReady, getAdminAuth, getAdminFirestore } from '../services/firebase';
 import { isSheetsReady } from '../services/sheetsAnalysis';
+import { probeGitHubAccountsStore } from '../services/githubAuthAccounts';
 
 const router: IRouter = Router();
 
@@ -95,11 +97,12 @@ async function probeFirebaseAuth(): Promise<void> {
 // ── Route ──────────────────────────────────────────────────────────────────
 
 router.get('/health/deep', async (_req: Request, res: Response) => {
-  const [supabase, firestore, sheets, firebaseAuth] = await Promise.allSettled([
+  const [supabase, firestore, sheets, firebaseAuth, githubAccounts] = await Promise.allSettled([
     probe(probeSupabase),
     probe(probeFirestore),
     probe(probeSheets),
     probe(probeFirebaseAuth),
+    probe(() => probeGitHubAccountsStore()),
   ]);
 
   const extract = (r: PromiseSettledResult<ProbeResult>): ProbeResult =>
@@ -112,6 +115,7 @@ router.get('/health/deep', async (_req: Request, res: Response) => {
     firestore:    extract(firestore),
     sheets:       extract(sheets),
     firebaseAuth: extract(firebaseAuth),
+    githubAccounts: extract(githubAccounts),
   };
 
   const allOk      = Object.values(services).every(s => s.ok);

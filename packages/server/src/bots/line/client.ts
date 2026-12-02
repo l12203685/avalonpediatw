@@ -36,12 +36,13 @@ import {
   simQuickReply,
   withSimLock,
 } from '../simulation/textCommands';
-import { SIM_CONFIG, simLineGroupIds } from '../simulation/config';
+import { SIM_CONFIG, isSimMirrorChat, simLineGroupIds } from '../simulation/config';
 import { getDailyQuiz } from '../simulation/index';
 import { conceptDailyEnabledFor } from '../conceptDaily/config';
 import { getConceptDaily, type ConceptReply } from '../conceptDaily/service';
 import { renderRecordPng } from '../simulation/recordImage';
 import type { SimGame } from '../simulation/scenario';
+import type { SimReplyKind } from '../simulation/session';
 import { answerSeatFillerTextCommand } from '../seatFiller/commands';
 import { answerPaipuFixTextCommand } from '../paipuFix/commands';
 import { answerCommunityTextCommand, isCommunityCommandText } from '../reports/commands';
@@ -203,10 +204,28 @@ interface LeadReply {
    * （模擬後續指令）附在回覆前面。只在回覆真的送出之後才送。
    */
   relay?: { command?: string };
+  /** 模擬瓦：引擎回的種類（/派 /刺 /湖 /分析 的回覆不同步，見 PRIVATE_SIM_KINDS）。 */
+  simKind?: SimReplyKind;
+  /**
+   * 模擬瓦 /公布 的整局牌譜圖 PNG（鏡像群才有）：回覆同步到 Discord 時直接附檔（站長 2026-12-02「line/dc單邊觸發的時候
+   * line + dc 同時回應」）。
+   */
+  relayPng?: Buffer;
 }
 
 /** 回覆會同步到 Discord 的種類（/意見 是匿名的、/回報 /認領 機器人自己會貼到 DC，都不同步）。 */
 const RELAYED_LEAD_KINDS: ReadonlySet<LeadReply['kind']> = new Set(['stats', 'sim', 'seatFiller', 'paipuFix', 'dailyQuestion']);
+
+/**
+ * 模擬瓦的作答（/派 /刺 /湖）和 /分析 的回覆不同步到 Discord（2026-12-02）：鏡像群跟同步頻道共用題目，
+ * Discord 那邊的作答只有本人看得到、結果等 /公布 一起列；同步過去會連指令（答案）一起貼出來。
+ */
+const PRIVATE_SIM_KINDS: ReadonlySet<SimReplyKind> = new Set(['propose', 'assassinate', 'analyze']);
+
+function relaysLead(lead: LeadReply): boolean {
+  if (!RELAYED_LEAD_KINDS.has(lead.kind)) return false;
+  return !(lead.kind === 'sim' && lead.simKind && PRIVATE_SIM_KINDS.has(lead.simKind));
+}
 
 /** Where a text came from, for the 模擬瓦 session key and LINE redelivery. */
 interface LeadContext {
@@ -386,7 +405,7 @@ export class LineBotClient {
                 shared: true,
               });
               // 2026-11-17：回覆也同步到 Discord；指令那句沒同步時（模擬後續指令）附在回覆前面。重送的事件不再同步一次。
-              if (lead && !duplicate && RELAYED_LEAD_KINDS.has(lead.kind)) {
+              if (lead && !duplicate && relaysLead(lead)) {
                 lead.relay = mirrored ? {} : { command: textMessage.text.trim() };
               }
               // 每日小觀念（2026-11-18）：今天的第一則訊息、或對小觀念的回饋，跟著這個 reply_token 一起回。
@@ -610,11 +629,19 @@ export class LineBotClient {
     // Outside the try (2026-10-14 review fix): a throwing commit must never
     // re-queue mirror messages that were already delivered.
     if (delivered && leadReply) this.leadDelivered(leadReply);
-    if (sentRes !== undefined) this.settleConcept(sending, true, sentRes, lead.length);
+    // 先同步指令的回覆（文字＋牌譜圖，同步排上 Discord 送出鏈），再 settle 後面的每日思考題（它也會同步過去）：Discord 那邊的順序跟 LINE 一樣。
     if (delivered && leadReply?.relay) {
       const mirror2 = getChatMirror();
-      if (mirror2) void mirror2.relayBotReply({ origin: 'line', reply: leadReply.text, command: leadReply.relay.command });
+      if (mirror2) {
+        void mirror2.relayBotReply({
+          origin: 'line',
+          reply: leadReply.text,
+          command: leadReply.relay.command,
+          ...(leadReply.relayPng ? { image: leadReply.relayPng } : {}),
+        });
+      }
     }
+    if (sentRes !== undefined) this.settleConcept(sending, true, sentRes, lead.length);
   }
 
   /** Stats answer for a typed command, or null (not a command / flag off). Never throws. */
@@ -758,11 +785,15 @@ export class LineBotClient {
         shared: ctx.shared,
       });
       if (!reply) return null;
-      const lead: LeadReply = { kind: 'sim', text: reply.text, commit: reply.commit, quoteToken: ctx.quoteToken, quickReply: reply.sessionOpen };
+      const lead: LeadReply = { kind: 'sim', text: reply.text, commit: reply.commit, quoteToken: ctx.quoteToken, quickReply: reply.sessionOpen, simKind: reply.kind };
       if (reply.closes) lead.closes = reply.closes;
       if (reply.image) {
-        const image = this.simRecordImage(reply.image.game, reply.image.title, reply.text, reply.image.names);
+        // 鏡像群：同一張圖也要附到 Discord（回覆同步時）；其他群只有中繼開著才畫。
+        const mirrored = !!ctx.shared && isSimMirrorChat({ platform: 'line', chatId: ctx.chatId });
+        const png = this.simRecordPng(reply.image.game, reply.image.title, reply.image.names, mirrored);
+        const image = png ? this.simRecordImage(png, `simrecord:${reply.image.game.id}|${reply.image.title}`, reply.text) : null;
         if (image) lead.image = image;
+        if (png && mirrored) lead.relayPng = png;
       }
       return lead;
     } catch (error) {
@@ -772,14 +803,27 @@ export class LineBotClient {
   }
 
   /**
-   * /公布 的整局牌譜圖（2026-11-17）：畫成 PNG、放進同步的圖片中繼拿公開網址（跟 /排行 的圖表同一條路）。
-   * 中繼沒開（沒有免費的圖片路）或畫圖失敗就回 null，只送文字。從不丟錯。
+   * /公布 的整局牌譜圖（2026-11-17）PNG：中繼開著（LINE 這邊附得上）或 `forRelay`（鏡像群，要附到 Discord）才畫。
+   * 畫圖失敗回 null（只送文字）。從不丟錯。
    */
-  private simRecordImage(game: SimGame, title: string, caption: string, names?: readonly string[]): LeadReply['image'] | null {
+  private simRecordPng(game: SimGame, title: string, names: readonly string[] | undefined, forRelay: boolean): Buffer | null {
+    if (!forRelay && !getChatMirror()?.lineImageRelay()) return null;
+    try {
+      return renderRecordPng(game, title, names ? { names } : {});
+    } catch (error) {
+      console.error(`[LINE sim] record image failed, answering with text (${describeError(error)})`);
+      return null;
+    }
+  }
+
+  /**
+   * 牌譜圖放進同步的圖片中繼拿公開網址（跟 /排行 的圖表同一條路）。中繼沒開（沒有免費的圖片路）就回 null，只送文字。從不丟錯。
+   */
+  private simRecordImage(png: Buffer, key: string, caption: string): LeadReply['image'] | null {
     const mirror = getChatMirror();
     if (!mirror || !mirror.lineImageRelay()) return null;
     try {
-      const url = mirror.relayReplyPngUrl(renderRecordPng(game, title, names ? { names } : {}), `simrecord:${game.id}|${title}`);
+      const url = mirror.relayReplyPngUrl(png, key);
       return url ? { url, caption } : null;
     } catch (error) {
       console.error(`[LINE sim] record image failed, answering with text (${describeError(error)})`);

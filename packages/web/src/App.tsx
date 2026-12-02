@@ -7,6 +7,7 @@ import {
   initializeAuth,
   onAuthStateChange,
   extractOAuthTokenFromUrl,
+  extractOAuthErrorFromUrl,
   stashLinkedProviderToken,
   consumeLinkedProviderToken,
 } from './services/auth';
@@ -15,7 +16,7 @@ import { startGuestSession } from './services/siteSession';
 import { startVersionCheck } from './services/versionCheck';
 import { forceRefresh } from './utils/forceRefresh';
 import SiteNav from './components/SiteNav';
-import { lastSitePage, showsFeedbackButton, siteTabOf } from './utils/siteNav';
+import { hasSiteNav, lastSitePage } from './utils/siteNav';
 import StreamsPage from './pages/StreamsPage';
 import RecordsPage from './pages/RecordsPage';
 import IdClaimPage from './pages/IdClaimPage';
@@ -24,6 +25,7 @@ import AiGamesPage from './pages/AiGamesPage';
 import ReportsPage from './pages/ReportsPage';
 import RoomPage from './pages/RoomPage';
 import LoginPage from './pages/LoginPage';
+import { describeGitHubLinkError } from './utils/githubAccount';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
 import WikiPage from './pages/WikiPage';
@@ -44,12 +46,12 @@ import CollabPage from './pages/CollabPage';
 import ArenaPage from './pages/ArenaPage';
 import MyKnightPage from './pages/MyKnightPage';
 import ReplayQuizPage from './pages/ReplayQuizPage';
-import SiteConsolePage from './pages/SiteConsolePage';
+import ConsoleMovedPage from './pages/ConsoleMovedPage';
+import { openCrosstabAnalysis } from './components/analysis/crosstab/crosstabLink';
 import StartPage from './pages/StartPage';
 import PlayPage from './pages/PlayPage';
 import ContributePage from './pages/ContributePage';
 import AiKnightsHub, { isAiKnightsState } from './components/aiKnights/AiKnightsHub';
-import FeedbackButton from './components/FeedbackButton';
 import ToastContainer from './components/ToastContainer';
 import { submitError } from './services/api';
 import { PUBLIC_STATS_STATES, parseStatsHash, type StatsLink } from './utils/statsLinks';
@@ -62,6 +64,7 @@ function stateOfLink(link: StatsLink | null): GameState | null {
   switch (link.kind) {
     case 'player':
     case 'study':
+    case 'crosstab':
       return 'analysis';
     case 'claim':
       return 'idClaim';
@@ -95,6 +98,15 @@ function stateOfLink(link: StatsLink | null): GameState | null {
     default:
       return 'analytics';
   }
+}
+
+/** ?provider= 的值 → 顯示用的名字；不認得 → 空字串。 */
+function oauthProviderLabel(provider: string): string {
+  return provider === 'github'  ? 'GitHub'
+       : provider === 'discord' ? 'Discord'
+       : provider === 'line'    ? 'LINE'
+       : provider === 'google'  ? 'Google'
+       : '';
 }
 
 function App(): JSX.Element {
@@ -136,6 +148,7 @@ function App(): JSX.Element {
       else if (link.kind === 'myKnight') store.setGameState('myKnight');
       else if (link.kind === 'replayQuiz') store.setGameState('replayQuiz');
       else if (link.kind === 'siteConsole') store.setGameState('siteConsole');
+      else if (link.kind === 'crosstab') openCrosstabAnalysis();
       else if (link.kind === 'start' || link.kind === 'play' || link.kind === 'contribute') store.setGameState(link.kind);
       else if (link.kind === 'wiki' || link.kind === 'concepts') store.setGameState('wiki');
       else if (link.kind === 'records') {
@@ -246,6 +259,18 @@ function App(): JSX.Element {
     // mount 的最前面讀 query，flag 一筆 pendingLinkNotice 到 localStorage，等
     // socket init / Firebase auth 回來之後再由下一個 useEffect 撈出來 toast +
     // setGameState('settings')，把使用者帶回他原本按「綁定」那頁。
+    // 登入失敗（?auth_error=...）：以前只有舊的登入頁會讀，現在進站直接當訪客、登入頁不會出現，錯誤就整個被吞掉
+    // （站長 2026-12-02「我點登入後畫面沒有顯示我登入的狀態」）。先記下來，等訪客身分接上後跳一則提示。
+    {
+      const authError = extractOAuthErrorFromUrl();
+      if (authError) {
+        try {
+          localStorage.setItem('pendingLinkNotice', JSON.stringify({ kind: 'auth_error', reason: authError }));
+        } catch {
+          // private mode / quota — no stash, user just won't see toast
+        }
+      }
+    }
     {
       const params = new URLSearchParams(window.location.search);
       const linkOk     = params.get('link_ok');
@@ -285,10 +310,20 @@ function App(): JSX.Element {
         window.location.reload();
         return;
       }
-      const { setGameState } = useGameStore.getState();
+      const { setGameState, addToast } = useGameStore.getState();
+      const label = oauthProviderLabel(oauthResult.provider);
       initializeSocket(oauthResult.token)
-        .then(() => { setGameState('home'); setIsLoading(false); })
-        .catch(() => { setIsLoading(false); });
+        .then(() => {
+          setIsAuthenticated(true);
+          setGameState('home');
+          setIsLoading(false);
+          // 登入成功要看得到（站長 2026-12-02）：右上角帳號鈕會換成名字，這裡再跳一則提示。
+          addToast(label ? `已用 ${label} 登入` : '登入成功', 'success');
+        })
+        .catch(() => {
+          setIsLoading(false);
+          addToast(label ? `${label} 登入完成，但連不上伺服器，請重新整理再試` : '登入完成，但連不上伺服器，請重新整理再試', 'error');
+        });
       return;
     }
 
@@ -370,23 +405,27 @@ function App(): JSX.Element {
   // 頁繼續看「已綁定 LINE」的狀態。currentPlayer 變化時才檢查，避免還沒
   // 登入就亂跳。
   useEffect(() => {
-    if (!currentPlayer) return;
+    // 登入失敗的提示（kind 'auth_error'）不用等登入：載入完就顯示（伺服器連不上、退回登入頁時也看得到）。
+    if (!currentPlayer && isLoading) return;
     let raw: string | null = null;
     try { raw = localStorage.getItem('pendingLinkNotice'); } catch { return; }
     if (!raw) return;
-    try { localStorage.removeItem('pendingLinkNotice'); } catch { /* noop */ }
 
     let parsed: { kind?: string; provider?: string; reason?: string };
     try {
       parsed = JSON.parse(raw) as { kind?: string; provider?: string; reason?: string };
     } catch {
+      try { localStorage.removeItem('pendingLinkNotice'); } catch { /* noop */ }
       return;
     }
+    if (!currentPlayer && parsed.kind !== 'auth_error') return;
+    try { localStorage.removeItem('pendingLinkNotice'); } catch { /* noop */ }
     const { addToast, setGameState } = useGameStore.getState();
     const providerLabel =
       parsed.provider === 'line'    ? 'LINE'    :
       parsed.provider === 'discord' ? 'Discord' :
       parsed.provider === 'google'  ? 'Google'  :
+      parsed.provider === 'github'  ? 'GitHub'  :
       '';
     if (parsed.kind === 'ok') {
       addToast(
@@ -404,24 +443,26 @@ function App(): JSX.Element {
         'success',
       );
       setGameState('settings');
+    } else if (parsed.kind === 'auth_error') {
+      addToast(parsed.reason || '登入失敗，請再試一次', 'error');
     } else if (parsed.kind === 'error') {
       addToast(
         providerLabel
-          ? t('settings.bindError', { defaultValue: '{{provider}} 綁定失敗（{{reason}}）', provider: providerLabel, reason: parsed.reason })
+          ? t('settings.bindError', { defaultValue: '{{provider}} 綁定失敗（{{reason}}）', provider: providerLabel, reason: describeGitHubLinkError(parsed.reason ?? '') })
           : t('settings.bindError', { defaultValue: '綁定失敗' }),
         'error',
       );
       setGameState('settings');
     }
-  }, [currentPlayer, t]);
+  }, [currentPlayer, isLoading, t]);
 
   const publicStatsPage = PUBLIC_STATS_STATES.has(gameState);
 
   // 'home'（進站）開上次自己選的頁面，沒有就首頁（站長 2026-12-02：引導大家 1 加入群組來玩 2 用 AI 協助這個系統發展；
   // 2026-10-30 的「不要有首頁」改成首頁本身就是內容：兩個入口＋新手文章＋即時的任務與近況）。內容頁不等登入就顯示。
   const shownState = gameState === 'home' ? (bootState ?? lastSitePage()) : gameState;
-  // 上層四頁和「更多」裡的頁面（戰績、數據、牌譜、直播、AI騎士團、主控台、回報、ID 認領）都掛導覽列與背景（utils/siteNav.ts）
-  const withSiteNav = siteTabOf(shownState) !== null;
+  // 上層六格的頁面（含從首頁進去的直播回放、AI騎士團，牌譜紀錄的 ID 認領）和 #console 的搬家說明都掛導覽列與背景（utils/siteNav.ts）
+  const withSiteNav = hasSiteNav(shownState);
 
   if (isLoading && !(statsFirst || publicStatsPage)) {
     return (
@@ -573,7 +614,8 @@ function App(): JSX.Element {
           {shownState === 'arena' && <ArenaPage />}
           {shownState === 'myKnight' && <MyKnightPage />}
           {shownState === 'replayQuiz' && <ReplayQuizPage />}
-          {shownState === 'siteConsole' && <SiteConsolePage />}
+          {/* 百科主控台搬到 GitHub（站長 2026-12-02）：#console 只剩說明和連結 */}
+          {shownState === 'siteConsole' && <ConsoleMovedPage />}
           {gameState === 'settings' && <SettingsPage />}
           {gameState === 'personalStats' && <PersonalStatsPage />}
           {/* P0 fix 2026-04-25: PersonalStatsPage timeline grid + ProfilePage
@@ -595,8 +637,8 @@ function App(): JSX.Element {
           </main>
         </div>
       )}
-      {/* 問題回報（Edward 2026-11-02）：內容頁右下角，送出後貼到 LINE 群組＋DC #同步閒聊（2026-11-09 起） */}
-      {showsFeedbackButton(shownState) && (isAuthenticated || currentPlayer || publicStatsPage) && <FeedbackButton />}
+      {/* 問題回報（Edward 2026-11-02）原本是內容頁右下角的浮動按鈕；站長 2026-12-02「問題回報可以放在最上方列表」：
+          搬到導覽列，打開「回報與修正」頁（同一份表單，送出後一樣貼到 LINE 群組＋DC #同步閒聊）。 */}
       <ToastContainer />
     </div>
   );

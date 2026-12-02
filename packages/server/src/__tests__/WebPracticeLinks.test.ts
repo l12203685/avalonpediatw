@@ -71,9 +71,11 @@ describe('isPracticeLink 格式驗證', () => {
     expect(isPracticeLink({ gameId: VALID_ID, key: VALID_KEY, endedAt: '100' })).toBe(false);
   });
 
-  it('現行行為：NaN 與 Infinity 因 typeof 為 number 仍通過驗證', () => {
-    expect(isPracticeLink({ gameId: VALID_ID, key: VALID_KEY, endedAt: NaN })).toBe(true);
-    expect(isPracticeLink({ gameId: VALID_ID, key: VALID_KEY, endedAt: Infinity })).toBe(true);
+  it('endedAt 要是有限數字：NaN、Infinity、-Infinity 都不算（#353）', () => {
+    expect(isPracticeLink({ gameId: VALID_ID, key: VALID_KEY, endedAt: NaN })).toBe(false);
+    expect(isPracticeLink({ gameId: VALID_ID, key: VALID_KEY, endedAt: Infinity })).toBe(false);
+    expect(isPracticeLink({ gameId: VALID_ID, key: VALID_KEY, endedAt: -Infinity })).toBe(false);
+    expect(isPracticeLink({ gameId: VALID_ID, key: VALID_KEY, endedAt: 1733100000000 })).toBe(true);
   });
 });
 

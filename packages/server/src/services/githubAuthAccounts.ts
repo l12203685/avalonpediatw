@@ -57,6 +57,22 @@ export interface AccountRecord {
   emailsVerified: string[];
   displayName:    string;
   photoUrl:       string | null;
+  /** 綁定的 GitHub 帳號（數字 id = 唯一對應；login 只是顯示用，每次登入更新）；沒綁 → null。 */
+  github?:        { id: number; login: string } | null;
+}
+
+/**
+ * 帳號上記的 GitHub 身分（站長 2026-12-02「用 github 帳號/信箱 來作唯一對應」）。
+ * `id` 是 GitHub 的數字 user id，永遠不變，是唯一對應的鍵；`login`、`email` 會變，只當顯示／查詢欄位，
+ * 每次用 GitHub 登入都重寫。這些只存在 private 帳號庫，不進公開 repo。
+ */
+interface StoredGitHubIdentity {
+  id:        number;
+  login:     string;
+  /** 最近一次登入時 GitHub 回的「已驗證主要信箱」；沒有 → null。 */
+  email:     string | null;
+  linkedAt:  number;
+  updatedAt: number;
 }
 
 /** repo 內持久化的帳號形狀（比 AccountRecord 多 passwordHash / timestamps）。 */
@@ -72,6 +88,7 @@ interface StoredAccount {
   emailsVerified: string[];
   createdAt:      number;
   updatedAt:      number;
+  github?:        StoredGitHubIdentity;
 }
 
 interface StoredResetSession {
@@ -80,6 +97,50 @@ interface StoredResetSession {
   accountName: string;
   expiresAt:   number;
   consumedAt?: number;
+}
+
+// ── 帳號庫最近一次失敗（站長 2026-12-02「我點登入後畫面沒有顯示我登入的狀態」）────────
+// 登入失敗時只會回「自動建立帳號失敗」，看不出是哪一步。這裡只記「讀或寫、HTTP 狀態碼、時間」——
+// 不記路徑（路徑是信箱雜湊）、不記內容——給 /api/health/deep 顯示，查得出是 repo 不存在、權杖沒權限還是 repo 是空的。
+export interface AccountsStoreFailure { op: 'read' | 'write'; status: number; at: string }
+let lastStoreFailure: AccountsStoreFailure | null = null;
+
+function noteStoreFailure(op: AccountsStoreFailure['op'], status: number): void {
+  lastStoreFailure = { op, status, at: new Date().toISOString() };
+  console.error(`[githubAuthAccounts] ${op} failed: HTTP ${status}`);
+}
+
+/** 最近一次讀寫失敗（沒有 → null）。 */
+export function lastAccountsStoreFailure(): AccountsStoreFailure | null {
+  return lastStoreFailure;
+}
+
+/** 測試用：清掉最近一次失敗。 */
+export function resetAccountsStoreFailureForTests(): void {
+  lastStoreFailure = null;
+}
+
+/**
+ * 帳號庫健康檢查（只讀，不寫任何檔）：repo 讀得到嗎、是不是空的、最近一次寫入有沒有失敗。
+ * 有問題 → throw 一句短的原因（不含網址或權杖）。
+ */
+export async function probeGitHubAccountsStore(fetchImpl: typeof fetch = fetch): Promise<void> {
+  if (!isGitHubAccountsConfigured()) throw new Error('not configured');
+  const repoRes = await fetchImpl(`${API}/repos/${REPO}`, { headers: ghHeaders() });
+  if (repoRes.status === 404 || repoRes.status === 403 || repoRes.status === 401) {
+    throw new Error(`repo not reachable (HTTP ${repoRes.status}): repo missing or token has no access to it`);
+  }
+  if (!repoRes.ok) throw new Error(`repo check failed (HTTP ${repoRes.status})`);
+  const commitsRes = await fetchImpl(`${API}/repos/${REPO}/commits?per_page=1&sha=${encodeURIComponent(BRANCH)}`, { headers: ghHeaders() });
+  if (commitsRes.status === 409) throw new Error('repo is empty: add one commit (e.g. a README)');
+  if (commitsRes.status === 404) throw new Error(`branch ${BRANCH} not found`);
+  if (!commitsRes.ok) throw new Error(`branch check failed (HTTP ${commitsRes.status})`);
+  if (lastStoreFailure) {
+    const hint = lastStoreFailure.op === 'write' && (lastStoreFailure.status === 403 || lastStoreFailure.status === 404)
+      ? ' — token likely lacks Contents: Read and write on this repo'
+      : '';
+    throw new Error(`last ${lastStoreFailure.op} failed HTTP ${lastStoreFailure.status} at ${lastStoreFailure.at}${hint}`);
+  }
 }
 
 // ── GitHub Contents API helpers ─────────────────────────────
@@ -132,7 +193,10 @@ async function ghGetJson<T>(path: string): Promise<{ data: T; sha: string } | nu
   const url = `${API}/repos/${REPO}/contents/${encodeURI(path)}?ref=${encodeURIComponent(BRANCH)}`;
   const res = await fetch(url, { headers: ghHeaders() });
   if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`GET ${path} → ${res.status}`);
+  if (!res.ok) {
+    noteStoreFailure('read', res.status);
+    throw new Error(`GET ${path} → ${res.status}`);
+  }
   const body = (await res.json()) as { content?: string; sha: string };
   const json = Buffer.from(body.content ?? '', 'base64').toString('utf8');
   return { data: JSON.parse(json) as T, sha: body.sha };
@@ -154,6 +218,9 @@ async function ghPutJson(path: string, obj: unknown, message: string, sha?: stri
     headers: { ...ghHeaders(), 'Content-Type': 'application/json' },
     body:    JSON.stringify(body),
   }));
+  // 422 = 建檔撞到已存在（唯一索引正常的「已經有了」），不算故障。
+  if (res.status !== 200 && res.status !== 201 && res.status !== 422) noteStoreFailure('write', res.status);
+  else if (lastStoreFailure?.op === 'write') lastStoreFailure = null;
   return res.status;
 }
 
@@ -166,6 +233,9 @@ function toAccountRecord(a: StoredAccount): AccountRecord {
     emailsVerified: Array.isArray(a.emailsVerified) ? a.emailsVerified : [],
     displayName:    a.displayName,
     photoUrl:       a.photoUrl ?? null,
+    github:         a.github && typeof a.github.id === 'number'
+      ? { id: a.github.id, login: a.github.login }
+      : null,
   };
 }
 
@@ -379,16 +449,234 @@ export async function consumePasswordResetAndSet(params: {
 }
 
 /**
- * OAuth 自動建帳 — GitHub-only 架構下 OAuth 已停用（無 UI 入口）。保留簽名讓
- * routes/auth.ts 的 OAuth handler 仍可編譯，呼叫一律回 no_store（優雅失敗）。
+ * OAuth 自動建帳。GitHub-only 架構下 Discord／LINE／Google 已停用（無 UI 入口），呼叫一律回 no_store（優雅失敗）。
+ *
+ * `github`（站長 2026-12-02 開放「用 GitHub 登入」）：依「已驗證的 email」找帳號，找不到就建一個（密碼存隨機雜湊，
+ * 之後要用信箱＋密碼登入可走「忘記密碼」）。**只負責「這個 email 的帳號」**——GitHub 數字 id 的唯一對應由
+ * `loginOrRegisterWithGitHub` / `linkGitHubToAccount` 在這之後綁上（identities/github/{id}.json）。
  */
-export async function ensureAccountByOAuthEmail(_params: {
-  provider:           'discord' | 'line' | 'google';
+export async function ensureAccountByOAuthEmail(params: {
+  provider:           'discord' | 'line' | 'google' | 'github';
   providerExternalId: string;
   email:              string;
   displayName:        string;
 }): Promise<AccountOpResult<{ account: AccountRecord; created: boolean }>> {
-  return { ok: false, code: 'no_store', reason: 'OAuth 已停用（GitHub-only）' };
+  if (params.provider !== 'github') {
+    return { ok: false, code: 'no_store', reason: 'OAuth 已停用（GitHub-only）' };
+  }
+  if (!isGitHubAccountsConfigured()) {
+    return { ok: false, code: 'no_store', reason: '帳戶資料庫未配置' };
+  }
+  const emailTrim  = params.email.trim();
+  if (!emailTrim.includes('@')) return { ok: false, code: 'missing_email', reason: '沒有 email' };
+  const emailLower = normalizeEmail(emailTrim);
+  const path       = accountPath(emailLower);
+  try {
+    const existing = await ghGetJson<StoredAccount>(path);
+    if (existing) return { ok: true, data: { account: toAccountRecord(existing.data), created: false } };
+
+    const userId  = randomBytes(16).toString('hex');
+    const display = params.displayName.trim() || emailLocalPart(emailTrim);
+    const now     = Date.now();
+    const record: StoredAccount = {
+      userId,
+      emailLower,
+      primaryEmail:   emailTrim,
+      accountName:    emailLocalPart(emailTrim),
+      displayName:    display,
+      photoUrl:       null,
+      // 沒有人知道的隨機密碼：這個帳號只能用 GitHub 登入，直到本人用「忘記密碼」設一個。
+      passwordHash:   await hashPassword(randomBytes(24).toString('hex')),
+      emails:         [emailTrim],
+      // GitHub 回的是「已驗證」的主要信箱。
+      emailsVerified: [emailTrim],
+      createdAt:      now,
+      updatedAt:      now,
+    };
+    const status = await ghPutJson(path, record, `account: register ${userId} (${params.provider})`);
+    if (status === 422) {
+      // GET 與 PUT 之間有人用同一個 email 註冊 → 用那個帳號。
+      const racer = await ghGetJson<StoredAccount>(path);
+      if (racer) return { ok: true, data: { account: toAccountRecord(racer.data), created: false } };
+    }
+    if (status !== 200 && status !== 201) {
+      return { ok: false, code: 'write_failed', reason: `帳號寫入失敗 (${status})` };
+    }
+    try {
+      await ghPutJson(userIndexPath(userId), { emailLower }, `account: index ${userId}`);
+    } catch (err) {
+      console.error('[githubAuthAccounts] write user index failed:', err instanceof Error ? err.message : err);
+    }
+    return { ok: true, data: { account: toAccountRecord(record), created: true } };
+  } catch (err) {
+    console.error('[githubAuthAccounts] ensureAccountByOAuthEmail error:', err instanceof Error ? err.message : err);
+    return { ok: false, code: 'store_error', reason: '帳戶資料庫錯誤' };
+  }
+}
+
+// ── GitHub 身分：一個 GitHub 帳號只對應一個站上帳號 ─────────────
+//
+// 唯一性（= 資料庫的 unique index）：`identities/github/{GitHub 數字 id}.json` → { userId }。
+// 建這個檔用 Contents API 的「建檔」語意（PUT 不帶 sha），路徑已存在時 GitHub 回 422 —— 兩個站上帳號同時
+// 搶同一個 GitHub id 也只有一個會成功。另一邊（帳號檔裡的 `github.id`）保證一個站上帳號只綁一個 GitHub。
+
+/** GitHub 身分索引檔路徑（只用數字 id；不用 login，login 會改名）。 */
+export function githubIdentityPath(githubId: number): string {
+  return `identities/github/${githubId}.json`;
+}
+
+export interface GitHubIdentityInput {
+  id:            number;
+  login:         string;
+  verifiedEmail: string | null;
+  displayName:   string;
+}
+
+export type GitHubBindCode =
+  | 'no_store'
+  | 'missing_email'
+  | 'github_already_linked'
+  | 'account_has_other_github'
+  | 'not_found'
+  | 'write_failed'
+  | 'store_error';
+
+function isValidGitHubId(id: unknown): id is number {
+  return typeof id === 'number' && Number.isSafeInteger(id) && id > 0;
+}
+
+async function readGitHubIndex(githubId: number): Promise<{ userId: string } | null> {
+  const found = await ghGetJson<{ userId?: unknown }>(githubIdentityPath(githubId));
+  if (!found || typeof found.data.userId !== 'string' || found.data.userId.length === 0) return null;
+  return { userId: found.data.userId };
+}
+
+/** 用 GitHub 數字 id 找站上帳號；沒綁、未配置或讀不到 → null。 */
+export async function findAccountByGitHubId(githubId: number): Promise<AccountRecord | null> {
+  if (!isGitHubAccountsConfigured() || !isValidGitHubId(githubId)) return null;
+  try {
+    const idx = await readGitHubIndex(githubId);
+    if (!idx) return null;
+    const found = await resolveAccountByUserId(idx.userId);
+    return found ? toAccountRecord(found.data) : null;
+  } catch (err) {
+    console.error('[githubAuthAccounts] findAccountByGitHubId error:', err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
+/** 把帳號檔上的 github 欄位寫成這次的 login / email（id 不變）。 */
+async function writeGitHubFields(
+  found: { data: StoredAccount; sha: string; path: string },
+  identity: GitHubIdentityInput,
+): Promise<{ ok: true; account: StoredAccount } | { ok: false; status: number }> {
+  const now = Date.now();
+  const prev = found.data.github;
+  const updated: StoredAccount = {
+    ...found.data,
+    github: {
+      id:        identity.id,
+      login:     identity.login,
+      email:     identity.verifiedEmail,
+      linkedAt:  prev && prev.id === identity.id ? prev.linkedAt : now,
+      updatedAt: now,
+    },
+    updatedAt: now,
+  };
+  const status = await ghPutJson(found.path, updated, `account: github ${found.data.userId}`, found.sha);
+  if (status !== 200 && status !== 201) return { ok: false, status };
+  return { ok: true, account: updated };
+}
+
+/**
+ * 把 GitHub 身分綁到指定站上帳號（已登入的人按「綁定 GitHub」，或 GitHub 登入第一次建帳之後）。
+ *   - 這個 GitHub id 已綁給**別的**站上帳號 → `github_already_linked`（不會偷偷改綁、也不合併）
+ *   - 這個站上帳號已綁**另一個** GitHub → `account_has_other_github`
+ *   - 已經綁好同一組 → 只更新 login / email
+ */
+export async function linkGitHubToAccount(
+  userId: string,
+  identity: GitHubIdentityInput,
+): Promise<AccountOpResult<{ account: AccountRecord }> & { code?: GitHubBindCode }> {
+  if (!isGitHubAccountsConfigured()) return { ok: false, code: 'no_store', reason: '帳戶資料庫未配置' };
+  if (!isValidGitHubId(identity.id)) return { ok: false, code: 'store_error', reason: 'GitHub id 不正確' };
+  try {
+    const found = await resolveAccountByUserId(userId);
+    if (!found) return { ok: false, code: 'not_found', reason: '找不到帳號' };
+    if (found.data.github && found.data.github.id !== identity.id) {
+      return {
+        ok: false,
+        code: 'account_has_other_github',
+        reason: `這個帳號已綁定 GitHub @${found.data.github.login}，要換請先找站長解除`,
+      };
+    }
+
+    const idxPath = githubIdentityPath(identity.id);
+    const idx = await readGitHubIndex(identity.id);
+    if (idx && idx.userId !== userId) {
+      return { ok: false, code: 'github_already_linked', reason: `GitHub @${identity.login} 已綁定另一個站上帳號` };
+    }
+    if (!idx) {
+      const status = await ghPutJson(idxPath, { userId }, `identity: github ${identity.id} -> ${userId}`);
+      if (status === 422) {
+        // 有人同時搶同一個 GitHub id：看是不是自己。
+        const again = await readGitHubIndex(identity.id);
+        if (!again || again.userId !== userId) {
+          return { ok: false, code: 'github_already_linked', reason: `GitHub @${identity.login} 已綁定另一個站上帳號` };
+        }
+      } else if (status !== 200 && status !== 201) {
+        return { ok: false, code: 'write_failed', reason: `GitHub 綁定寫入失敗 (${status})` };
+      }
+    }
+
+    const written = await writeGitHubFields(found, identity);
+    if (!written.ok) return { ok: false, code: 'write_failed', reason: `GitHub 綁定寫入失敗 (${written.status})` };
+    return { ok: true, data: { account: toAccountRecord(written.account) } };
+  } catch (err) {
+    console.error('[githubAuthAccounts] linkGitHubToAccount error:', err instanceof Error ? err.message : err);
+    return { ok: false, code: 'store_error', reason: '帳戶資料庫錯誤' };
+  }
+}
+
+/**
+ * 「用 GitHub 登入」：
+ *   1. GitHub 數字 id 已綁站上帳號 → 登入那個帳號（更新 login / email；這時 GitHub 沒給 email 也可以）
+ *   2. 沒綁 → 要有已驗證的 email：`ensureAccountByOAuthEmail` 找到或建立該 email 的帳號，再綁上這個 GitHub id
+ *      （那個帳號已綁另一個 GitHub → `account_has_other_github`，不覆蓋）
+ */
+export async function loginOrRegisterWithGitHub(
+  identity: GitHubIdentityInput,
+): Promise<AccountOpResult<{ account: AccountRecord; created: boolean }> & { code?: GitHubBindCode }> {
+  if (!isGitHubAccountsConfigured()) return { ok: false, code: 'no_store', reason: '帳戶資料庫未配置' };
+  if (!isValidGitHubId(identity.id)) return { ok: false, code: 'store_error', reason: 'GitHub id 不正確' };
+  try {
+    const idx = await readGitHubIndex(identity.id);
+    if (idx) {
+      const found = await resolveAccountByUserId(idx.userId);
+      if (!found) return { ok: false, code: 'not_found', reason: '找不到 GitHub 綁定的帳號' };
+      const written = await writeGitHubFields(found, identity);
+      // 更新 login / email 失敗不擋登入（下次登入再寫）。
+      const account = written.ok ? written.account : found.data;
+      return { ok: true, data: { account: toAccountRecord(account), created: false } };
+    }
+
+    if (!identity.verifiedEmail) return { ok: false, code: 'missing_email', reason: 'GitHub 沒有已驗證的主要信箱' };
+    const ensured = await ensureAccountByOAuthEmail({
+      provider:           'github',
+      providerExternalId: String(identity.id),
+      email:              identity.verifiedEmail,
+      displayName:        identity.displayName,
+    });
+    if (!ensured.ok || !ensured.data) {
+      return { ok: false, code: (ensured.code as GitHubBindCode | undefined) ?? 'store_error', reason: ensured.reason };
+    }
+    const linked = await linkGitHubToAccount(ensured.data.account.userId, identity);
+    if (!linked.ok || !linked.data) return { ok: false, code: linked.code ?? 'store_error', reason: linked.reason };
+    return { ok: true, data: { account: linked.data.account, created: ensured.data.created } };
+  } catch (err) {
+    console.error('[githubAuthAccounts] loginOrRegisterWithGitHub error:', err instanceof Error ? err.message : err);
+    return { ok: false, code: 'store_error', reason: '帳戶資料庫錯誤' };
+  }
 }
 
 /** 用 userId（JWT sub）查帳號；找不到或未配置 → null。供 /api/user/me 補 email 顯示。 */

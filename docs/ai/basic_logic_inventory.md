@@ -41,13 +41,13 @@
 |---|---|---|---|---|
 | R1 | 好人只能出成功 | `forward/ForwardAgent.decideCore` 開頭的防護 | `goodQuestSuccessGuard`（開） | done（INV-Q1） |
 | R2 | 梅林：看得到的紅（莫德雷德以外）是確定紅；派隊不放 | `MerlinLoyalStyle.merlinLoyalStyleTeam`；`belief/Certainty`（L0 視野） | `merlinLoyalStyle`（開） | done（INV-M1） |
-| R3 | 梅林 R3 起：不外白有看得到紅的隊；在隊上照雜魚投（內白），只在「這隊會讓紅方當場拿下」時擋 | `ForwardAgent.decide` 的 `merlinNormalVoteNow` 區塊、`MerlinLoyalStyle.merlinVoteFatal` | `merlinNormalVote`（1） | partial（刻意：裝雜魚；稽核 (h) 梅林那一列就是這個） |
+| R3 | 梅林 R3 起：不外白有看得到紅的隊；在隊上照忠臣投（內白），只在「這隊會讓紅方當場拿下」時擋 | `ForwardAgent.decide` 的 `merlinNormalVoteNow` 區塊、`MerlinLoyalStyle.merlinVoteFatal` | `merlinNormalVote`（1） | partial（刻意：裝忠臣；稽核 (h) 梅林那一列就是這個） |
 | R4 | 派西：兩根拇指恰好一紅；R3 起、一張失敗就夠的非強制提議，兩拇指同隊 → 反對 | `PercivalThumbs.percivalBothThumbsReject`；`ForwardAgent.decideCore` | `percivalLoyalVote`（開） | done（INV-Pe1） |
 | R5 | 派西只硬排除確定紅；兩拇指同分不依座位選邊 | `ForwardAgent.generateTeamSelectCandidates`、`percivalSignalsWithoutTie` | `percivalCertainExclusion`（開） | done（INV-Pe2） |
 | R6 | 派西 R1 沒有資訊時不放拇指（D5 例外） | `PercivalThumbs` | `percivalNoThumbsR1`、`percivalR1ThumbOnThumb`（開） | done |
 | R7 | 好人：自己是藍（P1），這是推理的第一個事實 | `belief/Certainty.enumerateWorlds`（L0 自己的陣營） | `beliefCertainFacts`（開） | done |
 | R8 | 相認紅：自己 + 看得到的隊友 = 已知紅；失敗張數超過自己這邊能出的 ⇒ 奧伯倫在隊上（catalog R1） | `belief/Certainty`（紅方視角也列舉世界） | — | partial：確定性層推得出，但紅方的投票／派隊規則（`RedVoteCamouflage.redVoteCritical`、`RedRound4`）只讀 `knownEvils`，不用推出來的奧伯倫 |
-| R9 | 奧伯倫：只知道自己是紅；「大局觀 = 雜魚」，從別人的行動找隊友（wiki-21） | `forward/RoleStrategy.biasForOberon` | `oberonLakeSeeksTeammates`（關）、`oberonNormalVote`（關） | partial：沒有「找隊友」的推理；投票是固定的參與規則（見 E3、G3） |
+| R9 | 奧伯倫：只知道自己是紅；「大局觀 = 忠臣」，從別人的行動找隊友（wiki-21） | `forward/RoleStrategy.biasForOberon` | `oberonLakeSeeksTeammates`（關）、`oberonNormalVote`（關） | partial：沒有「找隊友」的推理；投票是固定的參與規則（見 E3、G3） |
 
 ## 3. 任務結果
 
@@ -232,7 +232,7 @@
 | 5 | **不照派自己本局內黑過的隊**（(b)、V2、S5） | 開關（勝率協定） | 真人藍 8.5%、紅 4.2%（非強制）——真人也做，不是硬規則；機器人派西 35% 偏離最大 | `TeamReuse.teamReuseGuard` 對「隊長自己內黑過的本局提議」不加 `reject` 權重的分（等於回到舊的 `PRIOR_PENALTY`）；第 1、2 項做完後重量一次（奧伯倫的 92% 主要是 (a) 的後果） |
 | 6 | 紅方持湖者自己的隊漏掉自己宣藍的人（(d) 9.4% vs 真人 6.2%）、紅方持湖者在隊上的宣告一致（K8） | 開關 | 真人也有 5–20% | 檢查 `evilVouchTeamConstraint` 在決勝窗口的豁免與派隊後處理（`redCleanLook` 等）有沒有蓋掉約束 |
 | 7 | 藍方讀「被鐵咬的人投白」（E4）、讀鐵咬派隊（E5） | 開關（信念） | 真人紅方 20% 會認壞，訊號真的存在 | `BayesBelief` 加一格「被鐵咬時不在隊上贊成」，用機器人表擬合後量 |
-| — | 不建議做成規則 | — | (b2) 真人 49–68% 改票；(h) 梅林在隊上內白看得到的紅（刻意裝雜魚，真人梅林 20%）；R1–R2 的必敗隊（D3 定案） | 維持 |
+| — | 不建議做成規則 | — | (b2) 真人 49–68% 改票；(h) 梅林在隊上內白看得到的紅（刻意裝忠臣，真人梅林 20%）；R1–R2 的必敗隊（D3 定案） | 維持 |
 
 第 1、3 項做完，Edward 回報的三個情況中 (1) 的「自己的隊投黑」與 (3) 會直接歸零；(1) 的「照派」與 (2) 要靠第 4、5 項，屬於像真人的比例調整。
 
@@ -283,3 +283,46 @@ npx vitest run scripts/logicAudit.test.ts
 | E3、S9 | 奧伯倫被鐵咬投白 | 沒有改（`redHumanVote=2` 第 1 階段再次沒通過） | 49.0% → 50.5% | 23.0% |
 
 紅方仍然標 contradicted 的只剩 E3；partial：G1（`redHideR4Solo` 例外）、R8（相認紅不用推出來的奧伯倫）、K12（奧伯倫湖到紅＝找到隊友）。
+
+## 16. 鐵邏輯閘門的鎖（2026-12-02，AI騎士 每一層都守）
+
+站長 2026-12-02（原話）：「0>5 o 怎麼會派0沒派5 HAO AI 这很基本的錯誤」「0>5 o 這種都是很基本的 鐵邏輯規則 不能犯的」。
+模擬瓦 FPPNS-4-1：自己是 6家（忠臣），第 4 局第 1 次自己當隊長；公開的湖 0家 驗 5家 說好人。AI騎士（百科）派 2、5、6、7、0；
+AI騎士_HAO 派 2、6、7、8、0——帶了湖主 0家、沒帶 0家 說是好人的 5家（相信 0家 就要帶 5家；不相信 0家 就不要帶 0家）。
+
+**原因**：模擬瓦 /公布 的騎士作答（`bots/simulation/aiRead.ts`）直接用殘差層的第一名，沒有經過擂台、練習局 `KnightAgent` 用的護欄
+（`residualTeam`）；護欄本身的閘門又看騎士自己的開關（開關關掉就不擋）。
+
+**現在**（`ai/IronLogic.ts`、`arena/knightAgent.blueGateBreach`）：鐵邏輯閘門和 A0／A1 同一級，下面每一層都關不掉、都要過：
+引擎（正式預設＋環境變數）、真人桌的讀法、AI騎士 的開關（profile、陣營、角色、網站上即時調的第 2 層）、`createKnightAgent`（練習局、房間、補位）、
+殘差層／模仿層、心情層、模擬瓦「AI騎士 會派」。候選隊不過 → 換下一名；都不過 → 引擎的隊。
+
+| 閘門 | 派隊（藍方隊長） | 投票（藍方，R3 起、非強制） | 不變量 |
+|---|---|---|---|
+| 湖鏈支配（`teamDominanceGate`）：隊上有 A、A 宣告好人的 B（或沿著宣告好人的鏈）不在隊上、隊上另一個人可能是唯一的紅 | 不派 | 不贊成 | INV-K1、INV-K1V、INV-KN-T／V |
+| 一定失敗（`mustFailGate`）：自己的確定層證明失敗張數夠（指控自己是紅的人算確定的紅） | 不派 | 不贊成 | INV-T1、INV-V1、INV-KN-T／V |
+| 一張失敗就決定的局，隊上有自己湖過宣告紅的人 | 不派 | 不贊成 | INV-K2、INV-L1、INV-KN-T／V |
+| 自己證明是紅的人（`ProvenRed`） | 不派 | — | INV-PR1、INV-KN-T |
+| 梅林看得到的紅（殘差層不能換進來；引擎照站長裁定的梅林例外不變） | 不派 | R3 起不改成贊成 | INV-M1、INV-KN-T |
+| 正式參數的開關都開著 | — | — | INV-LOCK |
+
+梅林照站長裁定的例外（第 1–2 局一定被否決的提議、照派成功的隊、第 83 回合的拇指、在隊上的「正常票內白」）是引擎自己的決定，
+INV-KN-T／V 照 INV-T1／M1／V1 登記成例外，不算違反；殘差層不能另外換出這種隊。
+
+**稽核**（`scripts/knightGateAudit.ts --games 80 --points 60 --votes 40`：擂台 80 局 31 位騎士隨機上桌；題庫藍方隊長第 3 局起 60 題＋FPPNS-4-1、藍方投票 40 題，
+每一位騎士都走練習局那條路和模擬瓦「AI騎士 會派」）：
+
+| | 修正前 | 修正後 |
+|---|---|---|
+| 擂台藍方提議破閘門（712 次） | 0 | 0 |
+| 擂台藍方投票破閘門（5,898 票） | 0 | 0 |
+| 練習局那條路藍方提議（1,891 次） | 0 | 0 |
+| 練習局那條路藍方投票（1,240 票） | 0 | 0 |
+| 模擬瓦「AI騎士 會派」藍方提議（1,891 次） | **36**（全部是湖鏈支配） | **0** |
+| 殘差層把引擎的隊換成破閘門的隊／把閘門要的反對改成贊成 | 0／0 | 0／0 |
+
+（另外引擎自己照梅林例外的決定：提議 26＋31、投票 9＋8，修正前後一樣，登記成例外。）FPPNS-4-1 的 AI騎士_HAO 現在派 2、4、6、7、8（不帶 0家）。
+
+CI：`src/ai/invariants/invariants.ci.test.ts` 的「AI騎士 iron-logic gates」（INV-LOCK、INV-KN-T、INV-KN-V，0 違反）；
+把模擬瓦那一行改回殘差層第一名，這一條就失敗（12 個 INV-KN-T 違反）。完整量測：`scripts/invariantHarness.ts --knights N`。
+回歸測試：`src/arena/__tests__/knightIronLogic.test.ts`（FPPNS-4-1，加上每一位騎士的對抗排序）。

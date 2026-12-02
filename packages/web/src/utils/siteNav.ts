@@ -1,79 +1,91 @@
 /**
  * 全站導覽列的結構（純函式；packages/server/src/__tests__/WebSiteNav.test.ts 測，web 沒有測試執行器）。
  *
- * 站長 2026-12-02：「百科頁面的內容看起來很豐富 但太雜亂無章了 … 我們最終目標是要引導他們 1 加入群組來玩阿瓦隆
- * 2 用AI協助這個系統發展 主要是這兩個 後續的細節 比如策略優化 AI騎士優化 數據分細 勝率展示等等的 那都是其次」。
+ * 站長 2026-12-02：「我們最終目標是要引導他們 1 加入群組來玩阿瓦隆 2 用AI協助這個系統發展」。
+ * 第二輪（#373）：首頁｜戰績統計｜更多內容｜問題回報。第三輪：「百科 => 百科攻略 / 更多內容是不是其實可以全部放到列表上?
+ * 社群的 IG/YT直撥回放 現在還有 threads 可以放到 [一起玩阿瓦隆] 這個區塊下 / [有問題的局] & [ID認領] 併到 [牌譜紀錄] 裡面 /
+ * [數據分析]拿出來 / 百科主控台全部搬到 github 上吧」。
  *
- * 所以上層只剩五格：首頁｜來玩｜一起做｜百科｜更多。原本的頁籤與按鈕（戰績排行、數據分析、牌譜紀錄、直播回放、
- * AI騎士團、百科主控台、回報與修正、ID 認領…）都收進「更多」，頁面本身、gameState 與舊網址（#stats、#records、
- * #ai-knights、#console…）都不變，舊連結照樣打開同一頁。
+ * 所以上層六格，沒有下拉選單：首頁｜戰績統計｜數據分析｜牌譜紀錄｜百科攻略｜問題回報。
+ *  - 首頁：「一起玩阿瓦隆」（含社群連結、直播回放）「一起做AI研究」（含 AI騎士團、AI 擂台）。從這兩塊進去的頁面
+ *    （直播回放、AI騎士團的各分頁、與 AI 練習）導覽列亮「首頁」；舊網址 #play、#join 打開首頁並捲到那一塊。
+ *  - 牌譜紀錄：分頁 全部牌譜｜有問題的局｜ID 認領（ID 認領還是 gameState 'idClaim'，#id-claim 照樣打開它）。
+ *  - 百科主控台搬到 GitHub：#console 只剩一段說明和 GitHub 連結（pages/ConsoleMovedPage.tsx），不掛在任何一格。
+ * 頁面本身、gameState 與舊網址都不變。
  */
 import type { GameState } from '../store/gameStore';
 
-/** 上層的五格。'more' 不是頁面，是一個選單；選單裡的頁面打開時「更多」是按下的樣子。 */
-export type SiteTab = 'start' | 'play' | 'contribute' | 'wiki' | 'more';
+/** 上層的六格。 */
+export type SiteTab = 'start' | 'stats' | 'analysis' | 'records' | 'wiki' | 'reports';
 
-export const TOP_TABS: readonly SiteTab[] = ['start', 'play', 'contribute', 'wiki', 'more'];
+export const TOP_TABS: readonly SiteTab[] = ['start', 'stats', 'analysis', 'records', 'wiki', 'reports'];
 
-/** 「更多」選單的分組（站長：戰績、數據、AI騎士 這些都是其次，但都還在、找得到）。 */
-export type MoreGroup = 'data' | 'knights' | 'help';
-
-export interface MoreItem {
-  /** data-testid 的尾巴；沿用舊頁籤／按鈕的名字（site-tab-analytics、site-ai-knights…），舊的自動測試與說明找得到。 */
-  id: string;
-  state: GameState;
-  group: MoreGroup;
-  /** 打開牌譜紀錄的「有問題的局」篩選。 */
-  problems?: true;
-}
-
-export const MORE_ITEMS: readonly MoreItem[] = [
-  { id: 'analytics', state: 'analytics', group: 'data' },
-  { id: 'analysis', state: 'analysis', group: 'data' },
-  { id: 'records', state: 'records', group: 'data' },
-  { id: 'problems', state: 'records', group: 'data', problems: true },
-  { id: 'streams', state: 'streams', group: 'data' },
-  { id: 'ai-knights', state: 'aiGames', group: 'knights' },
-  { id: 'arena', state: 'arena', group: 'knights' },
-  { id: 'console', state: 'siteConsole', group: 'help' },
-  { id: 'reports', state: 'reports', group: 'help' },
-  { id: 'id-claim', state: 'idClaim', group: 'help' },
-];
+/** 上層按下去打開的頁面。 */
+export const TOP_TAB_STATE: Readonly<Record<SiteTab, GameState>> = {
+  start: 'start',
+  stats: 'analytics',
+  analysis: 'analysis',
+  records: 'records',
+  wiki: 'wiki',
+  reports: 'reports',
+};
 
 /** AI騎士團的六個分頁（components/aiKnights/AiKnightsHub.tsx 的 AI_KNIGHTS_TABS；這裡不 import 元件，測試才讀得到）。 */
 const AI_KNIGHTS_STATES: ReadonlySet<GameState> = new Set<GameState>(['aiGames', 'aiHistory', 'arena', 'myKnight', 'practice', 'collab']);
 
-/** 收在「更多」裡、掛導覽列的頁面。'leaderboard' 是舊路由（併進戰績排行）。 */
-const MORE_STATES: ReadonlySet<GameState> = new Set<GameState>([
-  'analytics', 'analysis', 'leaderboard', 'streams', 'records', 'siteConsole', 'reports', 'idClaim', ...AI_KNIGHTS_STATES,
-]);
+/** 從首頁兩塊進去的頁面：導覽列亮「首頁」。 */
+const FROM_START: ReadonlySet<GameState> = new Set<GameState>(['start', 'play', 'contribute', 'streams', ...AI_KNIGHTS_STATES]);
 
-/** 這一頁在導覽列上算哪一格；不掛導覽列的頁面（登入、對局、設定、管理…）是 null。 */
+/** 這一頁在導覽列上算哪一格；不亮任何一格的頁面是 null（#console 的搬家說明、登入、對局、設定、管理…）。 */
 export function siteTabOf(state: GameState): SiteTab | null {
-  if (state === 'start' || state === 'play' || state === 'contribute' || state === 'wiki') return state;
-  // 「與 AI 練習」是 AI騎士團的一個分頁，但新手是從「來玩」進去的：導覽列亮「來玩」
-  if (state === 'practice') return 'play';
-  return MORE_STATES.has(state) ? 'more' : null;
+  if (FROM_START.has(state)) return 'start';
+  if (state === 'analytics' || state === 'leaderboard') return 'stats';
+  if (state === 'analysis') return 'analysis';
+  if (state === 'records' || state === 'idClaim') return 'records';
+  if (state === 'wiki') return 'wiki';
+  if (state === 'reports') return 'reports';
+  return null;
 }
 
-/** 「更多」選單裡哪一項是現在這頁（AI騎士團的其他分頁算 AI騎士團；有問題的局看牌譜紀錄的篩選）。 */
-export function activeMoreItem(state: GameState, problemsOn: boolean): string | null {
-  if (state === 'leaderboard') return 'analytics';
-  if (state === 'records') return problemsOn ? 'problems' : 'records';
-  if (state === 'arena') return 'arena';
-  if (AI_KNIGHTS_STATES.has(state) && state !== 'practice') return 'ai-knights';
-  return MORE_ITEMS.find((m) => m.state === state)?.id ?? null;
+/** 掛導覽列與網站背景的頁面：六格裡的頁面，加上 #console 的搬家說明。 */
+export function hasSiteNav(state: GameState): boolean {
+  return siteTabOf(state) !== null || state === 'siteConsole';
 }
+
+/** 牌譜紀錄的分頁（站長：「[有問題的局] & [ID認領] 併到 [牌譜紀錄] 裡面」）。 */
+export type RecordsTab = 'all' | 'problems' | 'claim';
+
+export const RECORDS_TABS: readonly RecordsTab[] = ['all', 'problems', 'claim'];
+
+/** 現在是牌譜紀錄的哪個分頁；不是牌譜紀錄的頁面是 null。 */
+export function recordsTabOf(state: GameState, problemsOn: boolean): RecordsTab | null {
+  if (state === 'idClaim') return 'claim';
+  if (state === 'records') return problemsOn ? 'problems' : 'all';
+  return null;
+}
+
+/** 首頁要捲到哪一塊：#play → 一起玩阿瓦隆、#join → 一起做AI研究；其他是 null（從最上面開始）。 */
+export type StartFocus = 'play' | 'contribute';
+
+export function startFocusOf(state: GameState): StartFocus | null {
+  return state === 'play' || state === 'contribute' ? state : null;
+}
+
+/** 首頁兩塊的 id（scrollIntoView 用；components/start/PlayBlock.tsx、ContributeBlock.tsx）。 */
+export const START_BLOCK_ID: Readonly<Record<StartFocus, string>> = {
+  play: 'play-block',
+  contribute: 'contribute-block',
+};
 
 /**
  * 進站時（gameState 'home'）打開哪一頁：上次自己選的，沒有就首頁。
- * 鍵換成 v2：改版前記住的頁籤（多半是預設的戰績排行）不沿用，大家先看一次新的首頁，之後再記自己選的。
+ * 鍵是 v2：#342 改版前記住的頁籤（多半是預設的戰績排行）不沿用。
  */
 export const SITE_PAGE_KEY = 'avalon.site.tab.v2';
 
-/** 會被記住、下次進站直接打開的頁面（上層四頁＋原本五個頁籤）。 */
+/** 會被記住、下次進站直接打開的頁面（#play、#join 是首頁的一塊，不另外記）。 */
 const REMEMBERED: ReadonlySet<GameState> = new Set<GameState>([
-  'start', 'play', 'contribute', 'wiki', 'analytics', 'analysis', 'streams', 'records',
+  'start', 'wiki', 'analytics', 'analysis', 'streams', 'records',
 ]);
 
 export interface KeyValueStore {
@@ -101,13 +113,4 @@ export function lastSitePage(store: KeyValueStore | null = browserStore()): Game
 export function rememberSitePage(state: GameState, store: KeyValueStore | null = browserStore()): void {
   if (!REMEMBERED.has(state)) return;
   try { store?.setItem(SITE_PAGE_KEY, state); } catch { /* 無痕／封鎖儲存：只是不記住 */ }
-}
-
-/** 右下角「問題回報」出現的頁面（原本五個頁籤＋新的三頁）。 */
-const FEEDBACK_STATES: ReadonlySet<GameState> = new Set<GameState>([
-  'start', 'play', 'contribute', 'wiki', 'analytics', 'analysis', 'leaderboard', 'streams', 'records',
-]);
-
-export function showsFeedbackButton(state: GameState): boolean {
-  return FEEDBACK_STATES.has(state);
 }

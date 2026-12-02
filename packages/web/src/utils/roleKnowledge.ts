@@ -142,7 +142,7 @@ export function getKnowledgeList(role: Role, room: Room, currentPlayer: Player):
   // Percival 的兩位 candidate (梅林|莫甘娜) 由 server 設 revealedCandidates 欄位.
   switch (role) {
     case 'merlin': {
-      // Merlin 看到紅方 (server 已 strip Mordred/Oberon, 並把 role mask 成 null)
+      // Merlin 看到莫德雷德以外的紅方（含奧伯倫）：server 已 strip Mordred，並把 role mask 成 null
       const evilPeers = players.filter(p => p.id !== currentPlayer.id && p.team === 'evil');
       if (evilPeers.length === 0) return ['(無邪惡方玩家)'];
       return evilPeers.map(p => `${seatLabel(p.id, room.players)} — 邪惡方`);

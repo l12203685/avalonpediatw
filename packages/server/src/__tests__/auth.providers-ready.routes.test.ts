@@ -53,7 +53,7 @@ describe('GET /auth/providers (all configured)', () => {
   it('reports discord, line and google as ready', async () => {
     const res = await request(app).get('/auth/providers');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ discord: true, line: true, google: true });
+    expect(res.body).toEqual({ discord: true, line: true, google: true, github: false });
   });
 
   it('LINE login redirects to LINE once the secret is there', async () => {

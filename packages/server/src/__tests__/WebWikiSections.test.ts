@@ -16,7 +16,7 @@ import {
 describe('wikiHeadingSlug', () => {
   it('keeps Chinese text and full-width punctuation, drops markup, layer marks and ASCII punctuation', () => {
     expect(wikiHeadingSlug('四、內黑的用途')).toBe('四、內黑的用途');
-    expect(wikiHeadingSlug('牌局範例二：派西與雜魚怎麼讀 1 家的外灑')).toBe('牌局範例二：派西與雜魚怎麼讀-1-家的外灑');
+    expect(wikiHeadingSlug('牌局範例二：派西與忠臣怎麼讀 1 家的外灑')).toBe('牌局範例二：派西與忠臣怎麼讀-1-家的外灑');
     expect(wikiHeadingSlug('覆盤（【經驗】解讀）')).toBe('覆盤（解讀）');
     expect(wikiHeadingSlug('**粗體** 與 [連結](wiki:wiki-1) `code`')).toBe('粗體-與-連結-code');
     expect(wikiHeadingSlug('(1) 資訊過度超前者 ☆☆')).toBe('1-資訊過度超前者-☆☆');
@@ -71,12 +71,12 @@ describe('rehypeWikiHeadingIds', () => {
         el('p', [text('內文')]),
         el('h3', [el('strong', [text('結論')])]),
         el('h3', [el('a', [], { href: 'wiki-tag:exp' }), text('結論')]),
-        el('h4', [text('牌局範例二：派西與雜魚怎麼讀 1 家的外灑')]),
+        el('h4', [text('牌局範例二：派西與忠臣怎麼讀 1 家的外灑')]),
       ],
     };
     rehypeWikiHeadingIds()(tree as never);
     const ids = tree.children.filter((c) => /^h\d$/.test(c.tagName)).map((c) => (c.properties as { id?: string }).id);
-    const md = '## 四、內黑的用途\n內文\n### **結論**\n### 【經驗】結論\n#### 牌局範例二：派西與雜魚怎麼讀 1 家的外灑';
+    const md = '## 四、內黑的用途\n內文\n### **結論**\n### 【經驗】結論\n#### 牌局範例二：派西與忠臣怎麼讀 1 家的外灑';
     expect(ids).toEqual(wikiHeadings(md).map((h) => h.slug));
     expect((tree.children[1].properties as { id?: string }).id).toBeUndefined();
   });

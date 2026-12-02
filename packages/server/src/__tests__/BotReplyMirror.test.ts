@@ -257,13 +257,22 @@ describe('LINE mirror group → Discord', () => {
     expect(h.lobby.map((m) => m.message)).toEqual(['/模擬 忠臣 4']);
   });
 
-  it('a follow-up that is not mirrored (/派) carries its command in front of the answer', async () => {
+  it('a follow-up that is not mirrored (/區間) carries its command in front of the answer', async () => {
+    const h = setup();
+    await deliver(h, groupText('/模擬 忠臣 4', 'm1', 'rt1'));
+    await deliver(h, groupText('/區間', 'm2', 'rt2'));
+    await vi.waitFor(() => expect(botLines(h)).toHaveLength(2));
+    expect(botLines(h)[1]).toMatch(/\[百科機器人\] （\/區間）\n/);
+    expect(h.discordSent.filter((m) => m.includes('[LineUser-U1] /區間'))).toEqual([]); // the command line itself stays hidden
+  });
+
+  it('an answer (/派) is not relayed (2026-12-02: Discord answers are private until /公布; the command would show the answer)', async () => {
     const h = setup();
     await deliver(h, groupText('/模擬 忠臣 4', 'm1', 'rt1'));
     await deliver(h, groupText('/派 469', 'm2', 'rt2'));
-    await vi.waitFor(() => expect(botLines(h)).toHaveLength(2));
-    expect(botLines(h)[1]).toMatch(/\[百科機器人\] （\/派 469）\n/);
-    expect(h.discordSent.filter((m) => m.includes('[LineUser-U1] /派'))).toEqual([]); // the command line itself stays hidden
+    await settle();
+    expect(botLines(h)).toHaveLength(1);
+    expect(h.discordSent.join('\n')).not.toContain('469');
   });
 
   it('a failed reply is not relayed', async () => {

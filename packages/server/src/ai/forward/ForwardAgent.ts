@@ -64,6 +64,8 @@ import { enforceObserverRules } from '../ObserverRules';
 import { nearTieTeam91, saveTimeRedLead91, saveTimeVote91 } from '../Realism91';
 import { infoTeam92, tablePlanTeam92 } from '../Round92';
 import { exactCopyTeam93, ironBiteTeam93, redSpreadTeam93 } from '../Round93';
+import { r12MixTeam94, r12RespectTeam94, redBreakTeam94 } from '../Round94';
+import { neiHeiConsistencyTeam95 } from '../Round95';
 import { ai01TwoRedR3White, ai02SplitR1AnchorTeam, ai03ClarifySplitTeam, ai04TwoBlueR3Team, ai04TwoBlueR3Vote } from '../Issue238Exp';
 import { loyalR2ReuseTeam, merlinR2PublicTeam } from '../BlueRound30';
 import { bayesVoteCriteria, r1SpreadTeam } from '../BlueRound33';
@@ -193,6 +195,12 @@ function bannedComboSetFor5p(playerCount: number): ReadonlySet<string> {
   if (playerCount === 5) return FORWARD_BANNED_5P;
   if (playerCount === 10) return FORWARD_BANNED_10P;
   return new Set<string>();
+}
+
+/** 第 1 局第 1 次提議不是固定的「無腦組合」（其他時候都 true）。 */
+function r1p1ComboOk(obs: PlayerObservation, team: readonly string[]): boolean {
+  if ((obs.currentRound ?? 1) !== 1 || obs.voteHistory.length !== 0) return true;
+  return !bannedComboSetFor5p(obs.playerCount).has(canonicalSeatStringForward(team, obs.allPlayerIds));
 }
 
 /**
@@ -816,7 +824,22 @@ export class ForwardAgent implements AvalonAgent {
       if (goLike56Applies(this.baseline.tuning, obs)) {
         const alt = this.decide(goLike56Obs(obs, ((this.baseline.tuning.goLike56 ?? 0) & 16) !== 0));
         if (alt.action.type === 'team_select' && this.repairGateOk39(obs, alt.action.teamIds)) {
-          return this.post56(obs, { ...alt, reasoningTrace: { ...alt.reasoningTrace, summary: `${alt.reasoningTrace.summary} → picked as if it goes (round 56)` } });
+          // 站長裁定 2026-12-02（#302 第 1 題、#303）：`infoValue92`、`exactCopy93` 真人桌也要開——照第 5 次派的那一次決策把這一次當成強制的，
+          // 兩個開關在裡面碰不到，所以在這裡用真的這一次再看一次（同樣的關卡；關著時回傳同一個動作）。
+          const allowed = (team: readonly string[]): boolean => this.repairGateOk39(obs, team)
+            && !lakeBar.some((id) => team.includes(id)) && (!plan39 || percivalThumbPlanAllows(plan39, obs, team)) && r1p1ComboOk(obs, team);
+          let act = infoTeam92(this.baseline.tuning, obs, alt.action, allowed);
+          if (act === alt.action) act = exactCopyTeam93(this.baseline.tuning, obs, alt.action, allowed);
+          let summary = act === alt.action ? `${alt.reasoningTrace.summary} → picked as if it goes (round 56)` : `${alt.reasoningTrace.summary} → picked as if it goes (round 56) → re-read on the real proposal (rounds 92/93)`;
+          // Round 94 `r12Mix94` / `r12Respect94` (default off): the as-if-forced pick reads failCount 4, so the R1 1-2 / 1-3 choice is applied here with the real record.
+          const mx = r12MixTeam94(this.baseline.tuning, obs, act, allowed);
+          if (mx !== act) { act = mx; summary = `${summary} → a 1-2 choice drawn at the human rate (round 94)`; }
+          const rr = r12RespectTeam94(this.baseline.tuning, obs, act, allowed);
+          if (rr !== act) { act = rr; summary = `${summary} → keeps one of the earlier R1 teams (round 94)`; }
+          // Round 95 `neiHeiConsistency95` (default off): not the in-team rejecter together with all the others of the team he rejected.
+          const nc = neiHeiConsistencyTeam95(this.baseline.tuning, obs, act, allowed);
+          if (nc !== act) { act = nc; summary = `${summary} → consistent with an in-team reject (round 95)`; }
+          return this.post56(obs, { ...alt, action: act, reasoningTrace: { ...alt.reasoningTrace, summary } });
         }
       }
       return this.post56(obs, this.decideFlow(obs, plan39, lakeBar, proven));
@@ -938,8 +961,9 @@ export class ForwardAgent implements AvalonAgent {
       // an R1–R2 loyal / Percival leader scores teams by P(clean) + λ·expected information of the mission result + μ·continuation, and at branch
       // points leans to polarizing / smoothing teams (off: unchanged). The same gates as above.
       if (d.action.type === 'team_select') {
+        // 站長裁定 2026-12-02 開成預設時補上：第 1 局第 1 次提議的固定座位組合禁令（Edward 2026-04-24／05-06「無腦組合」）也要守。
         const it = infoTeam92(this.baseline.tuning, obs, d.action, (team) => this.repairGateOk39(obs, team)
-          && !lakeBar.some((id) => team.includes(id)) && (!plan39 || percivalThumbPlanAllows(plan39, obs, team)));
+          && !lakeBar.some((id) => team.includes(id)) && (!plan39 || percivalThumbPlanAllows(plan39, obs, team)) && r1p1ComboOk(obs, team));
         if (it !== d.action) return { ...d, action: it, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a team chosen for what its result will tell (round 92)` } };
       }
       // Round 92 `tablePlan92` (Round92.ts; site owner 12/01「現在的AI騎士都沒有大局觀 很像各玩各的」): the leader simulates the next leaders'
@@ -961,6 +985,19 @@ export class ForwardAgent implements AvalonAgent {
         if (xc !== d.action) return { ...d, action: xc, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → not a pure copy of the last team; respect first (round 93)` } };
         const rs = redSpreadTeam93(this.baseline.tuning, obs, d.action, allowed93);
         if (rs !== d.action) return { ...d, action: rs, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a red leader spreads from the round's earlier teams (round 93)` } };
+        // Round 94 `redBreak94` / `r12Respect94` (Round94.ts; practice feedback 12/2「至少要有一個紅拆出去」「不照派不代表要完全打對立」): once a teammate has
+        // ridden the publicly clean core this round, this red leader breaks away with one partner; a blue R1 leader whose team holds nobody of the
+        // earlier R1 teams keeps exactly one of them (respect) when that costs little (off: unchanged).
+        const rb = redBreakTeam94(this.baseline.tuning, obs, d.action);
+        if (rb !== d.action) return { ...d, action: rb, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a red breaks away from the clean core with a partner (round 94)` } };
+        const mx = r12MixTeam94(this.baseline.tuning, obs, d.action, allowed93);
+        if (mx !== d.action) return { ...d, action: mx, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a 1-2 choice drawn at the human rate for this role and private information (round 94)` } };
+        const rr = r12RespectTeam94(this.baseline.tuning, obs, d.action, allowed93);
+        if (rr !== d.action) return { ...d, action: rr, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → keeps one of the earlier R1 teams (respect; round 94)` } };
+        // Round 95 `neiHeiConsistency95` (Round95.ts; practice feedback 12/2「不吃我資訊就別派我」): a loyal / Percival leader does not send the seat that
+        // rejected a team it was on together with all the others of that team (believe him: drop them; doubt him: drop him). Off: unchanged.
+        const nc = neiHeiConsistencyTeam95(this.baseline.tuning, obs, d.action, allowed93);
+        if (nc !== d.action) return { ...d, action: nc, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → consistent with an in-team reject (round 95)` } };
       }
       if (proven.length > 0) provenRedStats.teams++;
       if (lakeBar.some((id) => d.action.type === 'team_select' && d.action.teamIds.includes(id))) {
@@ -1421,7 +1458,7 @@ export class ForwardAgent implements AvalonAgent {
         return this.ruleDecision(obs, { type: 'team_vote', vote }, `merlin normal vote (as a loyal${vote !== asLoyal.action.vote ? '; gated team blocked' : ''})`);
       }
     }
-    // Round 7 (Merlin) candidate `merlinVoteCover` (MerlinLoyalStyle.ts): 梅林只想裝雜魚 — approve a red team the
+    // Round 7 (Merlin) candidate `merlinVoteCover` (MerlinLoyalStyle.ts): 梅林只想裝忠臣 — approve a red team the
     // public reads as clean at rate q, while a fail is not yet fatal — never past the good vote gates (INV-V1).
     if (merlinVoteCoverApprove(this.baseline.tuning, obs) && goodVoteGate(obs, this.gates) === null) {
       return this.ruleDecision(obs, { type: 'team_vote', vote: true }, 'merlin vote cover (loyal-looking approve)');

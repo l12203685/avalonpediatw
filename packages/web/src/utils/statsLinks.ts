@@ -16,7 +16,7 @@
  *      #records                                     → 牌譜紀錄頁籤
  *      #records=<Discord 貼文 id>                    → 牌譜紀錄，打開那一局（同 #study：打開時留在網址列、
  *        關閉時由 RecordsPage 清掉）
- *      #id-claim (#claim)                           → ID 認領（Edward 2026-11-03；不用登入）
+ *      #id-claim (#claim)                           → ID 認領（Edward 2026-11-03；不用登入。2026-12-02 起是牌譜紀錄的分頁）
  *      #practice                                    → 與機器人練習（自己 + 9 個機器人；不用登入，背景自動拿訪客身分）
  *      #my-practice (#我的練習局)                     → 與機器人練習的「我的練習局」：自己打過的練習局（站長 2026-11-30）
  *      #my-practice=<局號>.<讀取碼>                   → 打開那一局（局後回顧給的連結；見 utils/practiceLinks.ts）
@@ -25,15 +25,16 @@
  *      #ai-history (#ai-progress)                    → 百科AI 優化歷程（站長 2026-11-20；不用登入。見 utils/aiHistory.ts）
  *      #seat-filler (#fill、#補位)                   → 百科AI 對局頁（最上面是「叫百科AI 補位」表單；站長 2026-11-19，不用登入）
  *      #reports (#feedback、#fixes、#回報)            → 回報與修正（站長 2026-11-19：回報的處理狀態公開在網站上；不用登入）
- *      #console (#主控台)                            → 百科主控台（站長 2026-12-02；公開、不用登入。見 pages/SiteConsolePage.tsx）
+ *      #crosstab (#1-1、#派法交叉表)                  → 數據分析 › 派隊與投票 › 1-1 派法交叉表（2026-12-02 從百科主控台搬來）
+ *      #console (#主控台)                            → 百科主控台搬到 GitHub 的說明＋連結（站長 2026-12-02；見 pages/ConsoleMovedPage.tsx）
  *      #collab (#ai-collab、#external-ai)            → 用你的 AI 一起改百科（站長 2026-11-26；不用登入。見 pages/CollabPage.tsx）
  *      #arena (#ai-arena、#bots、#擂台)               → AI 擂台：自建機器人與排行榜（站長 2026-11-26；不用登入。見 pages/ArenaPage.tsx）
  *      #ai-knights (#knights、#AI騎士團)              → AI騎士團（站長 2026-11-26：AI騎士 相關的都在一頁，開「對局」分頁；
  *                                                    上面 #ai-games／#ai-history／#arena／#collab／#practice 是它的各分頁）
  *      #my-knight (#我的騎士)                        → AI騎士團「我的騎士」分頁（代理騎士還在做）
- *      #home (#start、#首頁)                         → 首頁（站長 2026-12-02：兩個入口——來玩、一起做。見 pages/StartPage.tsx）
- *      #play (#來玩)                                 → 來玩：加入群組、怎麼開局、每日一題、先跟 AI 練習、新手先讀
- *      #join (#contribute、#一起做)                   → 一起做：三步驟＋貼給 AI 的那段話、等人領的任務、最近大家做了什麼
+ *      #home (#start、#首頁)                         → 首頁（站長 2026-12-02：一起玩阿瓦隆、一起做AI研究兩塊。見 pages/StartPage.tsx）
+ *      #play (#來玩)                                 → 首頁，捲到「一起玩阿瓦隆」：群組、開局、AI騎士補位、跟AI練習、每日一題、新手先讀
+ *      #join (#contribute、#一起做)                   → 首頁，捲到「一起做AI研究」：三步驟＋貼給 AI 的那段話、AI騎士團、AI 擂台、任務、近況
  *      #wiki                                        → 百科攻略（Edward 2026-11-11：文章要發到 Threads）
  *      #wiki=<文章 id> (#wiki/<id>)                   → 百科攻略，打開那篇文章（同 #records=：打開時留在網址列、
  *        換文章時跟著換、關閉時由 WikiContent 清掉；不認得的 id 只開百科攻略。見 utils/wikiHash.ts）
@@ -97,6 +98,7 @@ export type StatsLink =
   | { kind: 'myKnight' }
   | { kind: 'replayQuiz' }
   | { kind: 'siteConsole' }
+  | { kind: 'crosstab' }
   | { kind: 'start' }
   | { kind: 'play' }
   | { kind: 'contribute' }
@@ -144,6 +146,7 @@ export function parseStatsHash(hash: string | null | undefined): StatsLink | nul
   if (/^(?:ai-?knights?|knights|AI%E9%A8%8E%E5%A3%AB%E5%9C%98|AI騎士團)$/i.test(raw)) return { kind: 'aiGames', id: null };
   if (/^(?:my-?knight|%E6%88%91%E7%9A%84%E9%A8%8E%E5%A3%AB|我的騎士)$/i.test(raw)) return { kind: 'myKnight' };
   if (/^(?:console|site-?console|%E4%B8%BB%E6%8E%A7%E5%8F%B0|主控台)$/i.test(raw)) return { kind: 'siteConsole' };
+  if (/^(?:crosstab|1-1|%E6%B4%BE%E6%B3%95%E4%BA%A4%E5%8F%89%E8%A1%A8|派法交叉表)$/i.test(raw)) return { kind: 'crosstab' };
   // 首頁／來玩／一起做（站長 2026-12-02）
   if (/^(?:home|start|%E9%A6%96%E9%A0%81|首頁)$/i.test(raw)) return { kind: 'start' };
   if (/^(?:play|%E4%BE%86%E7%8E%A9|來玩)$/i.test(raw)) return { kind: 'play' };

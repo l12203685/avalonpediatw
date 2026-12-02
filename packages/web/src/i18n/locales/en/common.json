@@ -792,7 +792,8 @@
           "assassination": "Assassination",
           "votes": "Votes",
           "teams": "Team picks",
-          "twoRed": "Teams after two reds"
+          "twoRed": "Teams after two reds",
+          "crosstab": "1-1 team crosstab"
         },
         "actionLabel": "What to do: ",
         "details": "See details",

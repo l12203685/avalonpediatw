@@ -26,7 +26,7 @@ export const CORE_PERSIST: Readonly<Record<'missions' | 'teamsVotes' | 'advanced
 };
 
 export type MissionsSub = 'missions' | 'stateTree' | 'paths' | 'assassination';
-export type TeamsVotesSub = 'teams' | 'votes' | 'twoRed' | 'decisive';
+export type TeamsVotesSub = 'teams' | 'votes' | 'twoRed' | 'decisive' | 'crosstab';
 export type AdvancedSub = 'discovery' | 'position' | 'roles' | 'strength' | 'players';
 
 export interface CoreTarget {

@@ -36,6 +36,7 @@ import {
   LinkProvider,
 } from '../services/api';
 import { forceRefresh } from '../utils/forceRefresh';
+import { GitHubBindRow } from '../components/GitHubLogin';
 
 type SectionId = 'basic' | 'password' | 'email' | 'binding';
 
@@ -607,7 +608,10 @@ export default function SettingsPage(): JSX.Element {
                       </div>
                     )}
 
-                    {isGuest && providers !== null && !providers.discord && !providers.line && (
+                    {/* 2026-12-02 用 GitHub 登入／綁定 GitHub（server 沒設定 → 不出現） */}
+                    <GitHubBindRow isGuest={isGuest} />
+
+                    {isGuest && providers !== null && !providers.discord && !providers.line && !providers.github && (
                       <p className="text-[11px] text-zinc-400">
                         {t('gate.oauthClosed')} {t('gate.statsNoLogin')}
                       </p>

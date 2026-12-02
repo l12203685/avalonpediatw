@@ -48,7 +48,7 @@ function RiverTip({ active, payload, mode }: { active?: boolean; payload?: Array
   if (!active || !d) return null;
   const f = (v: number): string => (mode === 'elo' ? v.toFixed(0) : v.toFixed(0));
   return (
-    <div className="rounded-md border border-zinc-700 bg-zinc-950/95 px-2.5 py-1.5 text-xs text-zinc-200 shadow-lg">
+    <div className="rounded-md border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-200 shadow-lg">
       <div className="font-mono text-zinc-400">{d.date} 前後 · {d.n} 局</div>
       <div>{mode === 'elo' ? '桌上 Elo' : '桌上 PR'}：最高 {f(d.max)}、Q3 {f(d.q3)}、<b>中位 {f(d.median)}</b>、平均 {mode === 'elo' ? d.mean.toFixed(1) : d.mean.toFixed(1)}、Q1 {f(d.q1)}、最低 {f(d.min)}</div>
       <div>S（中位數）{d.s.toFixed(1)}</div>

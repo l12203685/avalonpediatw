@@ -5,6 +5,7 @@ import { useGameStore } from '../store/gameStore';
 import { initializeSocket } from '../services/socket';
 import BrandHeader from '../components/BrandHeader';
 import StatsNoLoginNote from '../components/StatsNoLoginNote';
+import { GitHubLoginButton } from '../components/GitHubLogin';
 
 /**
  * 純帳密登入頁（2026-06-25 Edward「外部協作部份全部拿掉，只保留 github；
@@ -13,6 +14,9 @@ import StatsNoLoginNote from '../components/StatsNoLoginNote';
  * 帳號 = 信箱。沿用既有 `loginOrRegister`：不存在的信箱 → 自動註冊；
  * 已註冊 → 驗密碼登入。OAuth（Google / LINE / Discord）入口已移除；
  * 訪客快速入口仍由 App.tsx 的 lazy-guest 流程處理，需要時走完整版。
+ *
+ * 2026-12-02 站長「把github 登入的功能跟這個網站整併」：多一顆「用 GitHub 登入」，只在 server 設定好
+ * GitHub OAuth（GET /auth/providers → github:true）時出現。
  */
 export default function LoginPage(): JSX.Element {
   const { setGameState } = useGameStore();
@@ -70,6 +74,8 @@ export default function LoginPage(): JSX.Element {
               帳號就是信箱。不存在的信箱會自動建立帳號；已註冊則輸入密碼即登入。
             </p>
           </div>
+
+          <GitHubLoginButton mode="login" testId="login-btn-github" />
 
           {/* Email */}
           <div className="space-y-1.5">
