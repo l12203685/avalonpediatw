@@ -758,6 +758,36 @@ const token = 'secret_token'
 - **文件有、原始碼未直接使用**：早期 `DEPLOYMENT.md` 提及 `DATABASE_URL`、`FIREBASE_PRIVATE_KEY`、`FIREBASE_CLIENT_EMAIL`，`BOT_SETUP.md` 提及 `GAME_SERVER_URL`；這些在已掃描的 `packages/server/src` 中未發現同名的直接 `process.env.KEY` 讀取，可能是歷史部署示例或 SDK 的間接設定，**不表示可以無條件刪除**。
 - **程式有、舊文件沒寫**：SMTP 郵件、版本資訊、AI 自我對打資源限制、模擬瓦開關、GitHub API 位址以及部分備援名稱均已列入上述表格。敏感憑證、服務帳號 JSON 與雜湊用鹽只放正式的 Secrets／Environment，禁止提交值。
 
+### 腳本專用環境變數補充（2026-12-02）
+
+上述 128 項主要依 `packages/server/src/` 的執行程式建立。另掃描 `packages/server/scripts/` 下 **138 個非測試 JS／TS 腳本**的直接 `process.env.KEY` 存取，發現以下 21 個尚未列入主表的設定。**這些不是 Render 正式伺服器必填欄位**；除非執行對應工具／研究流程，勿任意加入正式環境。表中的機密分類只標記需保護的認證值，非機密 ID 也應遵守專案存取政策。
+
+| 變數 | 腳本讀取位置 | 用途／預設（未另設定時） | 機密 |
+|---|---|---|---|
+| `AVALON_VOUCH_FOLLOW_UP_VARIANT` | [`agreementBenchmark.ts`](../packages/server/scripts/agreementBenchmark.ts) | 研究比較用；無值時不啟用指定權重 | 否 |
+| `AVALON_GOOD_VOUCH_VARIANT` | [`agreementBenchmark.ts`](../packages/server/scripts/agreementBenchmark.ts) | 研究比較用；實際格式依 AI 核心解析 | 否 |
+| `AVALON_RED_R1_TEAMMATE_VARIANT` | [`agreementBenchmark.ts`](../packages/server/scripts/agreementBenchmark.ts) | 研究比較用；實際格式依策略模組 | 否 |
+| `AVALON_EVIL_LAKE_HUMAN_VARIANT` | [`redLakeDiagnosis.ts`](../packages/server/scripts/redLakeDiagnosis.ts) | 湖中策略診斷變體；預設配置為程式常數 | 否 |
+| `KNIGHT_MODEL` | [`knights/rsi/arenaEval.ts`](../packages/server/scripts/knights/rsi/arenaEval.ts) | default；RSI 評估紀錄的模型選擇 | 否 |
+| `INIT_CWD` | [`arenaCheck.ts`](../packages/server/scripts/arenaCheck.ts) | 未設使用 process.cwd()；協助解析 CLI 相對路徑 | 否 |
+| `GITHUB_ACTIONS` | [`arenaCheck.ts`](../packages/server/scripts/arenaCheck.ts) | GitHub Actions 通常注入 true；控制工作流程註記 | 否 |
+| `GITHUB_STEP_SUMMARY` | [`threadsPublish.ts`](../packages/server/scripts/threadsPublish.ts) | GitHub Actions 注入 summary 檔案路徑；未設不寫 | 否 |
+| `ADMIN_DISCORD_IDS` | [`listCommunityReports.ts`](../packages/server/scripts/listCommunityReports.ts) | 逗號分隔的管理員 Discord ID；未設由腳本解析為空集合 | 否 |
+| `DISCORD_PAIPU_CHANNEL_ID` | [`signagePaipu.ts`](../packages/server/scripts/signagePaipu.ts) | 預設程式定義的牌譜論壇頻道 | 否 |
+| `DISCORD_PAIPU_WEBHOOK_URL` | [`signagePaipu.ts`](../packages/server/scripts/signagePaipu.ts) | 未設不使用 webhook 後備轉送 | 是 |
+| `THREADS_USER_ID` | [`threadsPublish.ts`](../packages/server/scripts/threadsPublish.ts) | 未設以 API 認證的 me 帳號查詢 | 否 |
+| `THREADS_ACCESS_TOKEN` | [`threadsPublish.ts`](../packages/server/scripts/threadsPublish.ts) | 發布模式必需；未設拒絕執行平台 API | 是 |
+| `IG_PREVIEW` | [`threadsPublish.ts`](../packages/server/scripts/threadsPublish.ts) | 1 才輸出 Instagram 預覽 | 否 |
+| `INSTAGRAM_USER_ID` | [`threadsPublish.ts`](../packages/server/scripts/threadsPublish.ts) | 未設以 API 認證的 me 帳號查詢 | 否 |
+| `INSTAGRAM_ACCESS_TOKEN` | [`threadsPublish.ts`](../packages/server/scripts/threadsPublish.ts) | IG 發布模式必需；未設拒絕執行平台 API | 是 |
+| `THREADS_DATE` | [`threadsPublish.ts`](../packages/server/scripts/threadsPublish.ts) | 未設使用台北今日日期 | 否 |
+| `THREADS_MODE` | [`threadsPublish.ts`](../packages/server/scripts/threadsPublish.ts) | prepare | 否 |
+| `IMAGE_URLS` | [`threadsPublish.ts`](../packages/server/scripts/threadsPublish.ts) | Threads 多圖來源，逗號分隔 | 否 |
+| `IMAGE_URL` | [`threadsPublish.ts`](../packages/server/scripts/threadsPublish.ts) | Threads 單圖後備來源 | 否 |
+| `IG_IMAGE_URLS` | [`threadsPublish.ts`](../packages/server/scripts/threadsPublish.ts) | Instagram 多圖來源，逗號分隔 | 否 |
+
+注意：`THREADS_LIVE_FROM`、`THREADS_START_DATE`、`DISCORD_BOT_TOKEN`、`NODE_ENV`、`WEB_BASE_URL` 等同時被服務或腳本使用的變數已收於主表，不在此重複計數；`INIT_CWD`、`GITHUB_ACTIONS`、`GITHUB_STEP_SUMMARY` 通常是工具或執行平台上下文。CLI 專屬設定由啟動參數覆蓋時，請以實際腳本程式為準。
+
 ### 重現對帳的方法
 
 ```bash
