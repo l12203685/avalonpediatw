@@ -71,6 +71,23 @@ export function selectLake(bank: Pick<SimBank, 'games'>, fails: number | null, r
   return { ok: true, game: pick.game, seat: pick.spot.holderSeat, decision: pick.decision, lake: pick.spot.lake };
 }
 
+/** 湖中題的題號 `K7Q2M-L1` → 局號、game.lakes[] 的索引；不是就 null。 */
+export function splitLakeId(id: string): { gameId: string; lake: number } | null {
+  const m = /^([0-9A-Z]+)-L([1-3])$/.exec(id);
+  return m ? { gameId: m[1], lake: Number(m[2]) - 1 } : null;
+}
+
+/**
+ * 指定湖中題（`/模擬 K7Q2M L1`，2026-12-02：「同樣局面的其他局」會推薦湖中題）：這一局的這一次湖要能出題（lakeSpots），不然 unknown-id。
+ */
+export function selectLakeById(bank: Pick<SimBank, 'games'>, gi: number, lake: number): SelectResult {
+  const g = bank.games[gi];
+  const events = publicEvents(g);
+  const spot = lakeSpots(g, events).find((s) => s.lake === lake);
+  if (!spot) return { ok: false, reason: 'unknown-id' };
+  return { ok: true, game: gi, seat: spot.holderSeat, decision: lastProposalBefore(events, spot.cursor), lake: spot.lake };
+}
+
 /** 以前拿過湖的座位（不能再被湖）：開局的 0家，加上這次之前每一次被湖的人。 */
 export function pastLakeHolders(game: SimGame, lake: number): number[] {
   return [10, ...game.lakes.slice(0, lake).map((l) => l.targetSeat)];

@@ -139,6 +139,7 @@ import {
 } from './feedback';
 import { maskOf } from './seats';
 import { selectStart } from './spotValue';
+import { similarSpots } from './similarSpots';
 import { lakeSpotLabel, lakeSpots, lakeTargetIsRed, selectLake, validLakeTargets } from './lakeQuiz';
 import { DEFAULT_KNIGHT_ID } from '../../arena/knights';
 
@@ -1164,6 +1165,10 @@ export class SimEngine {
     const cursor = picked.assassin ? events.length : lakeSpot ? lakeSpot.cursor : eventIndexOfProposal(events, picked.decision);
     const view = viewAt(game, picked.seat, cursor, events);
     const exerciseId = exerciseIdOf(game.id, picked.seat, picked.stage, picked.assassin, lakeSpot?.lake);
+    // 同樣局面的其他局（站長 2026-12-02）：題庫裡別的局、同一個位置和比數的 2～3 題，只列題號（similarSpots.ts）。
+    const similar = similarSpots(bank, picked.game, picked.assassin
+      ? { kind: 'assassin' }
+      : lakeSpot ? { kind: 'lake', lake: lakeSpot.lake } : { kind: 'proposal', proposal: picked.decision });
     // 同一題還開著又開一次（2026-12-01 群組：重開 2JQTY-3-5，前面 4 位的作答都沒了）：題目留著，只再貼一次題目。
     const sameOpen = previous !== null && previous.exerciseId === exerciseId && previous.phase !== 'no-more-decisions';
     const common = {
@@ -1178,7 +1183,7 @@ export class SimEngine {
       // Discord 公開頻道的 /派 /刺 /分析 只回給本人（discordCommand.simAnswerIsPrivate）；LINE 群組只回收到。
       ...(req.shared ? { resultsPrivate: req.platform === 'discord' } : {}),
       ...(picked.theme ? { theme: picked.theme } : {}),
-      ...(picked.alsoWorth?.length ? { alsoWorth: picked.alsoWorth } : {}),
+      ...(similar.length > 0 ? { similar } : {}),
     };
     let text = picked.assassin
       ? formatAssassinStart(common)
