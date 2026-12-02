@@ -49,8 +49,8 @@ export const ROLE_INFO: Record<Role, RoleInfo> = {
     color: 'text-blue-300',
     bg: 'from-blue-900/80 to-blue-800/60',
     border: 'border-blue-500',
-    description: '你是好人的精神領袖。你知道誰是邪惡方,但必須隱藏這個秘密。',
-    knowledge: '你能看到所有邪惡方成員(除了奧伯倫)。小心刺客的注目!',
+    description: '你是好人的精神領袖。你能辨認出除了莫德雷德以外的邪惡方座位，但必須隱藏這個秘密。',
+    knowledge: '你能看到除了莫德雷德以外的邪惡方座位（包括奧伯倫），但只知道陣營，不知道他們各自的角色。小心被刺客認出！',
   },
   percival: {
     name: '派西維爾',
