@@ -3083,7 +3083,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   loyalRationality50: 3,
   lakePickSuspicion50: 0,
   assassinDerivability50: 0,
-  redLakeDisguise50: 0,
+  redLakeDisguise50: 0.5, // 站長裁定 2026-12-02（#302 第 4 題：真人桌、機器人桌都開；值照第 86 回合）
   r1ReuseRate49: 0,
   goodCleanLeadR4Fix49: 0,
   earlyWhite49: 0.5, // round 49, adopted by the site owner 2026-11-19 (100% version)
@@ -3193,10 +3193,10 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   ironBite91: 0,
   branch91: 0,
   saveTime91: 1,
-  retroWhite91: 0,
+  retroWhite91: 2.5, // 站長裁定 2026-12-02（#302 第 2 題：真人桌、機器人桌都開；值照第 91 回合）
   winWhiten91: 0,
   loyalReuse91: 0,
-  infoValue92: 0,
+  infoValue92: 0.3, // 站長裁定 2026-12-02（#302 第 1 題：真人桌、機器人桌都開；值照第 92 回合）
   infoCont92: 0,
   infoScope92: 0,
   branch92: 0,
@@ -3204,7 +3204,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   recursiveRead92: 0,
   r1HideBelief92: 0,
   tablePlan92: 0,
-  redPlan92: 0,
+  redPlan92: 1, // 站長裁定 2026-12-02（#301 選 C：真人桌、機器人桌都開）
   ironBite93: 0,
   redSpread93: 0,
   exactCopy93: 0,

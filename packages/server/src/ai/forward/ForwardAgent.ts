@@ -816,7 +816,14 @@ export class ForwardAgent implements AvalonAgent {
       if (goLike56Applies(this.baseline.tuning, obs)) {
         const alt = this.decide(goLike56Obs(obs, ((this.baseline.tuning.goLike56 ?? 0) & 16) !== 0));
         if (alt.action.type === 'team_select' && this.repairGateOk39(obs, alt.action.teamIds)) {
-          return this.post56(obs, { ...alt, reasoningTrace: { ...alt.reasoningTrace, summary: `${alt.reasoningTrace.summary} → picked as if it goes (round 56)` } });
+          // 站長裁定 2026-12-02（#302 第 1 題、#303）：`infoValue92`、`exactCopy93` 真人桌也要開——照第 5 次派的那一次決策把這一次當成強制的，
+          // 兩個開關在裡面碰不到，所以在這裡用真的這一次再看一次（同樣的關卡；關著時回傳同一個動作）。
+          const allowed = (team: readonly string[]): boolean => this.repairGateOk39(obs, team)
+            && !lakeBar.some((id) => team.includes(id)) && (!plan39 || percivalThumbPlanAllows(plan39, obs, team));
+          let act = infoTeam92(this.baseline.tuning, obs, alt.action, allowed);
+          if (act === alt.action) act = exactCopyTeam93(this.baseline.tuning, obs, alt.action, allowed);
+          const summary = act === alt.action ? `${alt.reasoningTrace.summary} → picked as if it goes (round 56)` : `${alt.reasoningTrace.summary} → picked as if it goes (round 56) → re-read on the real proposal (rounds 92/93)`;
+          return this.post56(obs, { ...alt, action: act, reasoningTrace: { ...alt.reasoningTrace, summary } });
         }
       }
       return this.post56(obs, this.decideFlow(obs, plan39, lakeBar, proven));
