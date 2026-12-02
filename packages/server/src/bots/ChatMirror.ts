@@ -758,11 +758,14 @@ export class ChatMirror {
       let body = command && !asker ? `（${command}）\n${reply}` : reply;
       if (image && params.origin === 'discord' && !lineImage) body = `${body}\n${MIRROR_BOT_IMAGE_ON_DISCORD}`;
       const botMsg: LobbyChatMessage = { id: `bot-reply-${now}`, playerId: `${params.origin}:bot`, playerName: MIRROR_BOT_NAME, message: body, timestamp: now, source: params.origin };
-      await send(botMsg);
       if (image && params.origin === 'line') {
-        await this.sendBotImageToDiscord({ ...botMsg, id: `bot-image-${now}`, message: MIRROR_BOT_IMAGE_LABEL }, image);
-      } else if (image && lineImage && !this.enqueueLineReplyImage(image, MIRROR_BOT_IMAGE_ON_DISCORD)) {
-        this.enqueueLineReplyText(MIRROR_BOT_IMAGE_ON_DISCORD);
+        // Both go on the Discord send chain right now (no await in between), so a later post (the daily quiz) never lands between them.
+        await Promise.all([send(botMsg), this.sendBotImageToDiscord({ ...botMsg, id: `bot-image-${now}`, message: MIRROR_BOT_IMAGE_LABEL }, image)]);
+      } else {
+        await send(botMsg);
+        if (image && lineImage && !this.enqueueLineReplyImage(image, MIRROR_BOT_IMAGE_ON_DISCORD)) {
+          this.enqueueLineReplyText(MIRROR_BOT_IMAGE_ON_DISCORD);
+        }
       }
       this.botRepliesRelayed += 1;
       return true;

@@ -64,6 +64,8 @@ interface Harness {
   pushes: unknown[];
   discordSent: string[];
   discordFiles: { content: string; files: DiscordFile[] }[];
+  /** Every Discord post in order (`file:` for an upload). */
+  discordAll: string[];
   lobby: LobbyChatMessage[];
   mirror: ReturnType<typeof initializeChatMirror>;
 }
@@ -73,6 +75,7 @@ function setup(opts: { images?: boolean } = {}): Harness {
   const pushes: unknown[] = [];
   const discordSent: string[] = [];
   const discordFiles: Harness['discordFiles'] = [];
+  const discordAll: string[] = [];
   const client = {
     replyMessage: async (token: string, messages: LineReply['messages']) => {
       replies.push({ token, messages });
@@ -87,10 +90,12 @@ function setup(opts: { images?: boolean } = {}): Harness {
   const channel: DiscordChannelAdapter = {
     send: async (content: string) => {
       discordSent.push(content);
+      discordAll.push(content);
       return {};
     },
     sendFiles: async (content: string, files: DiscordFile[]) => {
       discordFiles.push({ content, files });
+      discordAll.push(`file:${files.map((f) => f.name).join(',')}`);
       return {};
     },
   };
@@ -107,7 +112,7 @@ function setup(opts: { images?: boolean } = {}): Harness {
   const lobby: LobbyChatMessage[] = [];
   mirror.setLobbyIngest((m) => lobby.push(m));
   const bot = new LineBotClient({ channelSecret: SECRET, channelAccessToken: 'tok', client });
-  return { bot, replies, pushes, discordSent, discordFiles, lobby, mirror };
+  return { bot, replies, pushes, discordSent, discordFiles, discordAll, lobby, mirror };
 }
 
 function signed(events: unknown[]): { req: Request; res: Response } {
@@ -380,6 +385,22 @@ describe('daily quiz on both sides', () => {
     expect(lineTexts(h).some((t) => t.startsWith('🧠 每日思考題'))).toBe(true);
     await vi.waitFor(() => expect(botLines(h).filter((t) => t.includes('🧠 每日思考題'))).toHaveLength(1));
     expect(await quiz.discordTick(async () => true)).toBe(0);
+  });
+
+  it('LINE /公布 with the daily quiz in the same reply: Discord gets the reveal, its image, then the quiz (same order as LINE)', async () => {
+    const h = setup();
+    const quiz = new DailyQuiz(() => engine, () => cfg, () => at, (origin, chatId, text) => { void relaySimToPeer({ origin, chatId, text }); });
+    __setSimForTests({ dailyQuiz: quiz });
+    await lineSays(h, '/模擬 忠臣 4');
+    await lineSays(h, '/公布');
+    expect(lineTexts(h).some((t) => t.startsWith('🧠 每日思考題'))).toBe(true);
+    await vi.waitFor(() => expect(h.discordAll.filter((t) => t.includes('🧠 每日思考題'))).toHaveLength(1));
+    const order = h.discordAll.filter((t) => t.includes('[百科機器人]') || t.startsWith('file:'));
+    expect(order).toHaveLength(4);
+    expect(order[0]).toContain('【模擬瓦 W0000-4】');
+    expect(order[1]).toContain('【W0000-4 公布】');
+    expect(order[2]).toBe('file:record.png');
+    expect(order[3]).toContain('🧠 每日思考題');
   });
 
   it('getDailyQuiz() is wired to relay', () => {

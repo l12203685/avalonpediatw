@@ -629,7 +629,7 @@ export class LineBotClient {
     // Outside the try (2026-10-14 review fix): a throwing commit must never
     // re-queue mirror messages that were already delivered.
     if (delivered && leadReply) this.leadDelivered(leadReply);
-    if (sentRes !== undefined) this.settleConcept(sending, true, sentRes, lead.length);
+    // 先同步指令的回覆（文字＋牌譜圖，同步排上 Discord 送出鏈），再 settle 後面的每日思考題（它也會同步過去）：Discord 那邊的順序跟 LINE 一樣。
     if (delivered && leadReply?.relay) {
       const mirror2 = getChatMirror();
       if (mirror2) {
@@ -641,6 +641,7 @@ export class LineBotClient {
         });
       }
     }
+    if (sentRes !== undefined) this.settleConcept(sending, true, sentRes, lead.length);
   }
 
   /** Stats answer for a typed command, or null (not a command / flag off). Never throws. */
