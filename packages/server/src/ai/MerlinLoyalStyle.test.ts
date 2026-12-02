@@ -57,7 +57,7 @@ describe('percivalLoyalStyle (Edward 10/29: 信A/信B ± 派, or the AB intersec
   });
 });
 
-describe('merlinVoteCover (梅林只想裝雜魚)', () => {
+describe('merlinVoteCover (梅林只想裝忠臣)', () => {
   // R1 P2 P3 P5 and R2 P2 P3 P5 P7 both succeeded: in public the R2 team looks clean, but Merlin sees P7.
   const vobs = {
     myPlayerId: 'P1', myRole: 'merlin', myTeam: 'good', playerCount: 10, allPlayerIds: IDS, knownEvils: ['P4', 'P6', 'P7'],

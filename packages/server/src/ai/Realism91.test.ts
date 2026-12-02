@@ -36,8 +36,8 @@ describe('round 91 switches', () => {
   it('exist, default off (saveTime91 = 1 since round 91) and off in the legacy set, parse', () => {
     for (const k of KEYS) {
       expect(AGENT_TUNING_KEYS).toContain(k);
-      // 第 91 回合採用 saveTime91=1（藍方贊成一定過的隊）；其他預設關。
-      expect(DEFAULT_AGENT_TUNING[k]).toBe(k === 'saveTime91' ? 1 : 0);
+      // 第 91 回合採用 saveTime91=1（藍方贊成一定過的隊）；站長裁定 2026-12-02 retroWhite91=2.5（#302 第 2 題）；其他預設關。
+      expect(DEFAULT_AGENT_TUNING[k]).toBe(k === 'saveTime91' ? 1 : k === 'retroWhite91' ? 2.5 : 0);
       expect(LEGACY_AGENT_TUNING[k]).toBe(0);
     }
     expect(parseTuningFlag('ironBite91=0.9')).toEqual({ ironBite91: 0.9 });
@@ -133,7 +133,7 @@ describe('loyalReuse91 / retroWhite91 / winWhiten91', () => {
     const rec = ['123', '234', '345', '456', '567', 'oox', '6789', '7890', '1890', '1290', '5678', 'ooxx', '1234 5+ 0+', 'oooo'];
     const { obs } = setup(rec, { kind: 'team', seat: '2' }, DEFAULT_AGENT_TUNING);
     const loyal = { ...obs, myPlayerId: 'P2', myRole: 'loyal' as const, myTeam: 'good' as const, seatTeam: 'good' as const, knownEvils: [], knownWizards: undefined };
-    const b0 = bayesRedShare(loyal, bayesOptionsOf(DEFAULT_AGENT_TUNING));
+    const b0 = bayesRedShare(loyal, bayesOptionsOf(T({ retroWhite91: 0 })));
     const b1 = bayesRedShare(loyal, bayesOptionsOf(T({ retroWhite91: 1 })));
     expect(b1.get('P5')!).toBeLessThan(b0.get('P5')!);
     expect(b1.get('P7')!).toBeGreaterThan(b0.get('P7')!);

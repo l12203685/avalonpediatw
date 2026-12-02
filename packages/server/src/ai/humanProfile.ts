@@ -20,6 +20,7 @@
  */
 import { DEFAULT_COHORT_CUTS } from '@avalon/shared/stats';
 import { getDefaultAgentTuning, type AgentTuning, type AgentTuningKey } from './AgentTuning';
+import { stripIronLogic } from './IronLogic';
 
 export type OpponentType = 'ai' | 'weakHuman' | 'avgHuman' | 'strongHuman';
 export type StrengthTier = 'weak' | 'avg' | 'strong';
@@ -210,7 +211,8 @@ export function opponentTypeOfTable(table: { humans: number; tableS?: number | n
 
 /** 基準線（預設＋環境變數，或傳進來的 base）加上這個對手類型的開關。 */
 export function tuningForOpponent(type: OpponentType, base: Readonly<AgentTuning> = getDefaultAgentTuning()): AgentTuning {
-  return { ...base, ...PROFILE_OVERRIDES[type] };
+  // 真人桌的讀法不能動鐵邏輯閘門（`IronLogic.ts`，站長 2026-12-02）。
+  return { ...base, ...stripIronLogic(PROFILE_OVERRIDES[type]) };
 }
 
 /** 文字名稱（命令列、環境變數）→ 對手類型；認不得回 null。接受 ai／weak／avg／strong 與完整名稱。 */

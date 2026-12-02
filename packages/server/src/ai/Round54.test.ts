@@ -17,7 +17,7 @@ import type { ReplayGame, ReplayProposal } from './benchmark/sheetsReplay';
 
 const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
 // The default holds merlinKnownRed54=7 (site owner 2026-11-19); these tests start from the switch off.
-const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, merlinKnownRed54: 0, ...over });
+const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, merlinKnownRed54: 0, exactCopy93: 0, ...over });
 
 /** 回報的那一局在第 3 局的局面：第 1 局 P4 P5 P7 成功、第 2 局 P4 P5 P7 P10 失敗一張；梅林 P2 看得到 P3 P5 P8（P7 是莫德雷德）。 */
 function r3(over: Partial<PlayerObservation> = {}): PlayerObservation {

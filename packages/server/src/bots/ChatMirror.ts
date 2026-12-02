@@ -155,6 +155,12 @@ export interface DiscordFile {
 export const MIRROR_BOT_NAME = '百科機器人';
 
 /** MIRROR_BOT_REPLIES：機器人指令的回覆要不要同步到另一邊（預設開，`false` 關）。 */
+/** 機器人回覆附的圖在另一邊的說明（Discord 那邊附檔的說明字）。 */
+export const MIRROR_BOT_IMAGE_LABEL = '（完整牌譜圖）';
+
+/** 機器人回覆附的圖沒辦法免費送到 LINE：LINE 那邊的文字後面加這一行。 */
+export const MIRROR_BOT_IMAGE_ON_DISCORD = '（附圖在 Discord）';
+
 export function mirrorBotRepliesEnabled(): boolean {
   return (process.env.MIRROR_BOT_REPLIES ?? '').trim().toLowerCase() !== 'false';
 }
@@ -724,8 +730,13 @@ export class ChatMirror {
    * 只有 `command`：回覆前面加一行「（指令）」（LINE 沒同步的模擬後續指令）。回覆的說話人是 MIRROR_BOT_NAME、
    * playerId `<origin>:bot`；兩邊的機器人都不會把同步過來的文字當指令（Discord 忽略機器人的貼文，LINE 沒有 webhook 事件）。
    * 開關 MIRROR_BOT_REPLIES（預設開，`false` 關）。Fire-and-forget，從不丟錯。
+   *
+   * `image`（模擬瓦 /公布 的整局牌譜圖 PNG，站長 2026-12-02「line/dc單邊觸發的時候 line + dc 同時回應」）：放在回覆文字後面。
+   *   → Discord：同一條送出鏈直接附檔（傳不上去就只有文字）；
+   *   → LINE：跟 LINE 的 /公布 同一條圖片中繼，排進回覆佇列（enqueueLineReplyImage，不用 push）；沒有免費的圖片路
+   *     （listen-bot、沒有 https 網址、CHAT_MIRROR_IMAGES=false）就在文字後面加 MIRROR_BOT_IMAGE_ON_DISCORD。
    */
-  public async relayBotReply(params: { origin: 'line' | 'discord'; reply: string; command?: string; asker?: string }): Promise<boolean> {
+  public async relayBotReply(params: { origin: 'line' | 'discord'; reply: string; command?: string; asker?: string; image?: Buffer }): Promise<boolean> {
     if (!mirrorBotRepliesEnabled()) return false;
     const reply = (params.reply ?? '').trim();
     if (!reply) return false;
@@ -734,6 +745,9 @@ export class ChatMirror {
     const now = Date.now();
     const command = (params.command ?? '').trim();
     const asker = (params.asker ?? '').trim();
+    const image = params.image && params.image.length > 0 ? params.image : null;
+    // Discord → LINE: the picture rides the reply queue only when it can be served for free; else a note on the text.
+    const lineImage = params.origin === 'discord' && !!image && !!this.lineImageRelay();
     // Never crossFanout here: its LINE leg falls back to paid push when the listen-bot is down (Codex P1, 2026-11-17).
     const send = (msg: LobbyChatMessage): Promise<void> =>
       params.origin === 'line' ? this.pushDiscord(msg) : this.pushLine(msg, { freeOnly: true });
@@ -741,14 +755,42 @@ export class ChatMirror {
       if (command && asker) {
         await send({ id: `bot-cmd-${now}`, playerId: `${params.origin}:asker`, playerName: asker, message: command, timestamp: now, source: params.origin });
       }
-      const body = command && !asker ? `（${command}）\n${reply}` : reply;
-      await send({ id: `bot-reply-${now}`, playerId: `${params.origin}:bot`, playerName: MIRROR_BOT_NAME, message: body, timestamp: now, source: params.origin });
+      let body = command && !asker ? `（${command}）\n${reply}` : reply;
+      if (image && params.origin === 'discord' && !lineImage) body = `${body}\n${MIRROR_BOT_IMAGE_ON_DISCORD}`;
+      const botMsg: LobbyChatMessage = { id: `bot-reply-${now}`, playerId: `${params.origin}:bot`, playerName: MIRROR_BOT_NAME, message: body, timestamp: now, source: params.origin };
+      if (image && params.origin === 'line') {
+        // Both go on the Discord send chain right now (no await in between), so a later post (the daily quiz) never lands between them.
+        await Promise.all([send(botMsg), this.sendBotImageToDiscord({ ...botMsg, id: `bot-image-${now}`, message: MIRROR_BOT_IMAGE_LABEL }, image)]);
+      } else {
+        await send(botMsg);
+        if (image && lineImage && !this.enqueueLineReplyImage(image, MIRROR_BOT_IMAGE_ON_DISCORD)) {
+          this.enqueueLineReplyText(MIRROR_BOT_IMAGE_ON_DISCORD);
+        }
+      }
       this.botRepliesRelayed += 1;
       return true;
     } catch (err) {
       this.logger.error(`bot reply relay failed (${describeError(err)})`);
       return false;
     }
+  }
+
+  /**
+   * 機器人回覆附的圖（模擬瓦的牌譜圖）貼到 Discord 同步頻道：同一條送出鏈、`msg` 的說話人前綴當說明。
+   * 頻道不能附檔、圖太大、上傳失敗或逾時 → 不送（文字已經到了）。從不丟錯；log 只有錯誤代碼。
+   */
+  private async sendBotImageToDiscord(msg: LobbyChatMessage, png: Buffer): Promise<void> {
+    const discord = this.discord;
+    if (!discord || !this.discordChannelId) return;
+    await this.onDiscordSendChain(async () => {
+      const found = await this.discordCall(() => discord.fetchChannel(this.discordChannelId));
+      if (!found || found === DISCORD_CALL_TIMED_OUT) return;
+      const sendFiles = found.sendFiles?.bind(found);
+      const limit = found.maxUploadBytes && found.maxUploadBytes > 0 ? found.maxUploadBytes : DISCORD_DEFAULT_UPLOAD_BYTES;
+      if (!sendFiles || png.length > limit) return;
+      const sent = await this.discordCall(() => sendFiles(formatOutgoing(msg), [{ name: 'record.png', data: png }]));
+      if (sent === DISCORD_CALL_TIMED_OUT) this.logger.warn('bot reply picture to Discord timed out — continuing with the next message');
+    });
   }
 
   /** 已同步到另一邊的機器人回覆數（狀態頁）。 */

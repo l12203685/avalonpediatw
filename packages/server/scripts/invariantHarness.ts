@@ -23,6 +23,11 @@
  *                      size-changing options are not offered either
  *   --flag NAME[=V]    AgentTuning switch on top of the production default
  *                      (or of legacy with --legacy); repeatable
+ *   --knights N        AI騎士 iron-logic gates (INV-LOCK, INV-KN-T, INV-KN-V,
+ *                      2026-12-02): N arena games of random AI騎士 tables, and
+ *                      every knight at N blue-leader / N blue-voter 模擬瓦 bank
+ *                      spots on the practice-room path and the 「AI騎士 會派」
+ *                      answer (default 0 = only the INV-LOCK check)
  *   --json / --md      write the full result
  *   --diag             also print the diagnostic counters (the logic audit's
  *                      names, for line-by-line comparison)
@@ -53,6 +58,7 @@ import {
   type RoleToggles,
 } from '../src/ai/invariants/sources';
 import { staticResultReads } from '../src/ai/invariants/staticScan';
+import { auditKnightBank, auditKnightSelfPlay, checkIronLogicLock } from '../src/ai/invariants/knightSources';
 
 interface Args {
   replays: number | 'all';
@@ -68,12 +74,13 @@ interface Args {
   md?: string;
   diag: boolean;
   cache: string;
+  knights: number;
 }
 
 function parseArgs(argv: string[]): Args {
   const a: Args = {
     replays: 'all', probe: true, observations: true, selfplay: 0, seeds: [], players: [], roles: [],
-    flags: {}, legacy: false, diag: false, cache: path.resolve(__dirname, '../sheets_cache.json'),
+    flags: {}, legacy: false, diag: false, cache: path.resolve(__dirname, '../sheets_cache.json'), knights: 0,
   };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
@@ -96,6 +103,7 @@ function parseArgs(argv: string[]): Args {
       case '--md': a.md = next(); break;
       case '--diag': a.diag = true; break;
       case '--cache': a.cache = next(); break;
+      case '--knights': a.knights = Number.parseInt(next(), 10); break;
       case '--help': case '-h':
         console.log(fs.readFileSync(__filename, 'utf8').split('*/')[0]);
         process.exit(0);
@@ -149,6 +157,15 @@ async function main(): Promise<void> {
   }
   if (args.selfplay > 0) {
     out.push(`self-play: ${args.selfplay} games × seeds [${args.seeds.join(', ')}] × players [${args.players.join(', ')}] × roles [${args.roles.map(roleTogglesLabel).join(', ')}]`);
+  }
+
+  // INV-LOCK / INV-KN-T / INV-KN-V (2026-12-02): the iron-logic gates on every production tuning and every AI騎士 layer.
+  checkIronLogicLock(result.selfplay);
+  if (args.knights > 0) {
+    await auditKnightSelfPlay({ seed: 'inv-knights', games: args.knights }, result.selfplay);
+    await auditKnightBank({ seed: 'inv-knights', leads: args.knights, votes: args.knights, reveal: true }, result.selfplay);
+    out.push(`AI騎士: ${args.knights} arena games + ${args.knights} blue-leader / ${args.knights} blue-voter bank spots per knight`);
+    process.stderr.write(`  knights: ${((Date.now() - started) / 1000).toFixed(0)}s\n`);
   }
 
   // INV-B3 (static): belief code reading a mission result without its fail count.

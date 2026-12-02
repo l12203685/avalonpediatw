@@ -23,6 +23,7 @@ import { rehypeWikiHeadingIds } from '../utils/wikiSections';
 import { clearWikiHash, closeWikiArticle, currentWikiTarget, openWikiArticle, useOpenWiki } from './wikiLink';
 import ConceptCards from './ConceptCards';
 import { conceptsHash, parseConceptsHash } from '../utils/concepts';
+import { canonicalRoleWords } from '../utils/roleSlang';
 
 /** 舊資料的標籤常是分類代號（roles、strategies…），和現在的分類對不上，不顯示。 */
 const CATEGORY_IDS = new Set(WIKI_CATEGORIES.map(c => c.id.toLowerCase()));
@@ -353,12 +354,14 @@ export default function WikiContent({ selectedCategory, onPublishedCountChange }
   const matchesFilters = useCallback(
     (article: WikiArticle): boolean => {
       const matchesCategory = !activeCategory || article.category === activeCategory;
+      // 玩家口語的角色叫法也找得到（站長 2026-12-02；utils/roleSlang.ts）。
+      const q = canonicalRoleWords(searchQuery.toLowerCase());
       const matchesSearch =
-        !searchQuery ||
-        article.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        article.excerpt.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        article.content.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        article.tags.some((tag) => tag.toLowerCase().includes(searchQuery.toLowerCase()));
+        !q ||
+        article.title.toLowerCase().includes(q) ||
+        article.excerpt.toLowerCase().includes(q) ||
+        article.content.toLowerCase().includes(q) ||
+        article.tags.some((tag) => tag.toLowerCase().includes(q));
 
       return matchesCategory && matchesSearch;
     },

@@ -21,10 +21,11 @@ import { saveTimeKeepsApprove91 } from '../ai/Realism91';
 import type { AgentTuning } from '../ai/AgentTuning';
 import type { AgentAction, PlayerObservation } from '../ai/types';
 import { deriveValidLakeTargets } from '../ai/LakePolicy';
-import { anyGate, certaintyFor, gateOptionsFrom, goodVoteGate, teamGateBreach } from '../ai/LogicGates';
+import { certaintyFor, goodVoteGate, teamGateBreach, type GateOptions } from '../ai/LogicGates';
+import { ownDeclaredRedOnTeam } from '../ai/GoodLakeFollowUp';
 import { provenReds } from '../ai/ProvenRed';
 import { knightRideBreach94 } from '../ai/Round94';
-import { chatMoodActive, type ChatMoodConfig } from '@avalon/shared';
+import { AVALON_CONFIG, chatMoodActive, type ChatMoodConfig } from '@avalon/shared';
 import { RESIDUAL_VERSION, ResidualPolicy, sigmoid, softmax, topK, type RankedTeam, type ResidualWeights } from './residual';
 import { ImitationPolicy, type ImitationWeights } from './imitation';
 import { ImitationPolicy4, type Imitation4Bundle, type Imitation4Layer } from './imitation4';
@@ -113,19 +114,44 @@ function safely<T>(fn: () => T, fallback: T): T {
 }
 
 /**
- * 藍方座位的隊伍硬規則（練習局 2026-11-29：殘差層讓派西第 2 局第 5 次派了兩根拇指都在上面的 1、5、7、0——一定有紅的隊）。
- * 殘差層換掉的隊／票不能比引擎原本的決定多破一條引擎自己守的硬規則：必敗隊、被支配的隊（`LogicGates.teamGateBreach`）、
- * 自己證明是紅的人（`ProvenRed`）、梅林看得到的紅；有引擎的隊可以比的時候，也不能比它多一個自己的確定層證明的紅
- * （第 4 局第 5 次派西照派 1、4、5、8＋自己：兩根拇指都在上面，一定有紅；引擎自己的隊沒有）。紅方座位不檢查（回傳 false）。
+ * 藍方座位一律守的邏輯閘門（站長 2026-12-02 模擬瓦 FPPNS-4-1「0>5 o 怎麼會派0沒派5」）：湖鏈支配（`teamDominanceGate`）和
+ * 一定失敗（`mustFailGate`）兩個都開，不看騎士自己（或這一桌）的開關——A0 硬規則，殘差層、心情層換出來的隊／票都要過。
  */
-export function blueTeamBreach(tuning: Readonly<AgentTuning>, obs: PlayerObservation, team: readonly string[], engineTeam?: readonly string[]): boolean {
+export const BLUE_LOGIC_GATES: Readonly<GateOptions> = Object.freeze({ teamDominance: true, mustFail: true });
+
+export type BlueGateBreach = 'mustFail' | 'dominated' | 'ownDeclaredRed' | 'provenRed' | 'merlinRed';
+
+/**
+ * 藍方隊長派 `team` 破了哪一條引擎的邏輯閘門（null = 都守；紅方座位一律 null）：
+ *   mustFail       自己的確定層證明一定失敗；
+ *   dominated      湖鏈支配（隊上有 A、A 宣告好人的 B——或沿著宣告好人的鏈——不在隊上，而隊上另一個人可能是唯一的紅：換成 B 嚴格比較好）；
+ *   ownDeclaredRed 一張失敗就決定的局，隊上有自己湖過宣告紅的人（投票閘門 P2 的派隊版）；
+ *   provenRed      自己證明是紅的人（`ProvenRed`）；
+ *   merlinRed      梅林看得到的紅。
+ */
+export function blueGateBreach(obs: PlayerObservation, team: readonly string[]): BlueGateBreach | null {
+  if ((obs.seatTeam ?? obs.myTeam) !== 'good') return null;
+  const round = obs.currentRound ?? 1;
+  const g = teamGateBreach(obs, certaintyFor(obs), team, round, BLUE_LOGIC_GATES);
+  if (g) return g;
+  if ((AVALON_CONFIG[obs.playerCount]?.questFailsRequired[round - 1] ?? 1) === 1 && ownDeclaredRedOnTeam(obs, team)) return 'ownDeclaredRed';
+  if (provenReds(obs).some((id) => team.includes(id))) return 'provenRed';
+  if (obs.myRole === 'merlin' && team.some((id) => obs.knownEvils.includes(id))) return 'merlinRed';
+  return null;
+}
+
+/**
+ * 藍方座位的隊伍硬規則（練習局 2026-11-29：殘差層讓派西第 2 局第 5 次派了兩根拇指都在上面的 1、5、7、0——一定有紅的隊）。
+ * 殘差層換掉的隊／票不能破引擎的邏輯閘門（`blueGateBreach`，一律開，不看 `tuning` 的開關——2026-12-02 FPPNS-4-1）；
+ * 有引擎的隊可以比的時候，也不能比它多一個自己的確定層證明的紅
+ * （第 4 局第 5 次派西照派 1、4、5、8＋自己：兩根拇指都在上面，一定有紅；引擎自己的隊沒有）。紅方座位不檢查（回傳 false）。
+ * `tuning` 留著是為了相容（閘門不再看它）。
+ */
+export function blueTeamBreach(_tuning: Readonly<AgentTuning>, obs: PlayerObservation, team: readonly string[], engineTeam?: readonly string[]): boolean {
   if ((obs.seatTeam ?? obs.myTeam) !== 'good') return false;
+  if (blueGateBreach(obs, team) !== null) return true;
   const view = certaintyFor(obs);
-  const gates = gateOptionsFrom(tuning);
-  if (anyGate(gates) && teamGateBreach(obs, view, team, obs.currentRound ?? 1, gates) !== null) return true;
-  if (engineTeam && view.minReds(team, 'L1*') > view.minReds(engineTeam, 'L1*')) return true;
-  if (provenReds(obs).some((id) => team.includes(id))) return true;
-  return obs.myRole === 'merlin' && team.some((id) => obs.knownEvils.includes(id));
+  return !!engineTeam && view.minReds(team, 'L1*') > view.minReds(engineTeam, 'L1*');
 }
 
 /**
@@ -225,11 +251,44 @@ function redCardLocked(obs: PlayerObservation): boolean {
   return failsOf(obs) >= 2 || winsOf(obs) >= 2 || obs.proposedTeam.some((id) => id !== obs.myPlayerId && obs.knownEvils.includes(id));
 }
 
-/** 藍方把引擎的反對改成贊成時要過的閘門（同 `residualBlueVote`）；不過 → true。 */
-function blueApproveBlocked(tuning: Readonly<AgentTuning>, obs: PlayerObservation): boolean {
-  if (goodVoteGate(obs, gateOptionsFrom(tuning)) !== null) return true;
+/** 藍方把引擎的反對改成贊成時要過的閘門（同 `residualBlueVote`；閘門一律開，`BLUE_LOGIC_GATES`）；不過 → true。 */
+function blueApproveBlocked(_tuning: Readonly<AgentTuning>, obs: PlayerObservation): boolean {
+  if (goodVoteGate(obs, BLUE_LOGIC_GATES) !== null) return true;
   const team = obs.proposedTeam ?? [];
   return (obs.currentRound ?? 1) >= 3 && obs.failCount < 4 && obs.myRole === 'merlin' && team.some((id) => obs.knownEvils.includes(id));
+}
+
+/**
+ * 殘差層／心情換掉的湖（`r`，引擎原本湖 `t`）：不能湖公開確定的紅、不能把湖交給公開確定的好（還湖除外）——湖護欄（`knightGuards.lake`）
+ * 一直守，不看 `showBadRules`（練習局 2026-12-01：藍方持湖湖了公開已確定的好人；殘差層不能比引擎多浪費一次湖）。
+ * 表壞認定規則開著時另外：已經被公開證明是紅的持湖者不交給公開確定的好人。擂台、正式對局、模擬瓦騎士作答共用。
+ */
+export function guardedLakeTarget(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, t: string, r: string): string {
+  const sbr = (tuning.showBadRules ?? 0) > 0;
+  if (r === t || !(sbr || knightGuards.lake)) return r;
+  return safely(() => {
+    const pub = buildPublicCertainty(obs);
+    if (pub.worlds('L1*').length === 0) return r;
+    if (exposedRed(obs, pub)) return sbr && pub.isCertGood(r) && !pub.isCertGood(t) ? t : r;
+    return observerLakeBreach(obs, obs.myPlayerId, r, pub) !== null ? t : r;
+  }, r);
+}
+
+/**
+ * 模擬瓦騎士作答（/公布 某位 AI騎士，`bots/simulation/aiRead.ts`）的隊：引擎（正式機器人）派 `engineTeam` 之後，和擂台、正式對局的
+ * `KnightAgent` 一樣過殘差層的護欄（`residualTeam`：照抄護欄＋藍方邏輯閘門），再套表壞認定規則（`showBadRules` 開著時）。
+ * 2026-12-02 FPPNS-4-1：以前這裡直接用殘差層的第一名，AI騎士_HAO 派了湖主 0家、沒派 0家 驗過是好人的 5家。
+ */
+export function guardedKnightTeam(r: KnightPolicy, tuning: Readonly<AgentTuning>, obs: PlayerObservation, engineTeam: readonly string[]): string[] {
+  const team = safely(() => residualTeam(r, tuning, obs, engineTeam), [...engineTeam]);
+  if ((tuning.showBadRules ?? 0) <= 0) return team;
+  const a = enforceObserverRules(obs, { type: 'team_select', teamIds: team });
+  return a.type === 'team_select' ? [...a.teamIds] : team;
+}
+
+/** 模擬瓦騎士作答的湖：殘差層重新打分之後過湖護欄（`guardedLakeTarget`，同 `KnightAgent.pickLakeTarget`）。 */
+export function guardedKnightLake(r: KnightPolicy, tuning: Readonly<AgentTuning>, obs: PlayerObservation, valid: readonly string[], t: string): string {
+  return guardedLakeTarget(tuning, obs, t, safely(() => r.lakeTarget(obs, valid, t), t));
 }
 
 export class KnightAgent extends HeuristicAgent {
@@ -398,18 +457,7 @@ export class KnightAgent extends HeuristicAgent {
 
   override pickLakeTarget(obs: PlayerObservation, validTargets?: readonly string[]): string {
     const t = super.pickLakeTarget(obs, validTargets);
-    const r = this.pickLakeTarget0(obs, validTargets, t);
-    // 殘差層／心情換掉的湖不能湖公開確定的紅、不能把湖交給公開確定的好（還湖除外）——湖護欄（`knightGuards.lake`）一直守，
-    // 不看 `showBadRules`（練習局 2026-12-01：藍方持湖湖了公開已確定的好人；殘差層不能比引擎多浪費一次湖）。
-    // 表壞認定規則開著時另外：已經被公開證明是紅的持湖者不交給公開確定的好人。
-    const sbr = (this.tuning.showBadRules ?? 0) > 0;
-    if (r === t || !(sbr || knightGuards.lake)) return r;
-    return safely(() => {
-      const pub = buildPublicCertainty(obs);
-      if (pub.worlds('L1*').length === 0) return r;
-      if (exposedRed(obs, pub)) return sbr && pub.isCertGood(r) && !pub.isCertGood(t) ? t : r;
-      return observerLakeBreach(obs, obs.myPlayerId, r, pub) !== null ? t : r;
-    }, r);
+    return guardedLakeTarget(this.tuning, obs, t, this.pickLakeTarget0(obs, validTargets, t));
   }
 
   private pickLakeTarget0(obs: PlayerObservation, validTargets: readonly string[] | undefined, t: string): string {

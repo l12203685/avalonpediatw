@@ -163,6 +163,7 @@
 
 import { AVALON_CONFIG } from '@avalon/shared';
 import type { PlayerObservation } from './types';
+import { lockIronLogic } from './IronLogic';
 
 export interface AgentTuning {
   /** R3+ 正常票先驗：加到正常票候選的分數；0 = 關閉。 */
@@ -493,8 +494,8 @@ export interface AgentTuning {
    */
   assassinLeadRead: number;
   /**
-   * 第 7 回合梅林（`MerlinLoyalStyle.merlinVoteCoverApprove`；百科〈忠臣〉「梅林只想裝雜魚」）：第 3 局起、非強制、
-   * 隊上有看得到的紅但公開看起來乾淨（雜魚會贊成）、紅方還沒聽牌時，以這個比例照雜魚投白（0 = 關）。
+   * 第 7 回合梅林（`MerlinLoyalStyle.merlinVoteCoverApprove`；百科〈忠臣〉「梅林只想裝忠臣」）：第 3 局起、非強制、
+   * 隊上有看得到的紅但公開看起來乾淨（忠臣會贊成）、紅方還沒聽牌時，以這個比例照忠臣投白（0 = 關）。
    */
   merlinVoteCover: number;
   /**
@@ -517,12 +518,12 @@ export interface AgentTuning {
    */
   beliefBotTablesNext: boolean;
   /**
-   * 梅林照雜魚的票型投票的比例（強桌差距 B1，`MerlinLoyalStyle.merlinNormalVoteNow`；0 = 關）：第 3 局起、非強制，照
+   * 梅林照忠臣的票型投票的比例（強桌差距 B1，`MerlinLoyalStyle.merlinNormalVoteNow`；0 = 關）：第 3 局起、非強制，照
    * 「坐在這個位置、只看公開紀錄的忠臣」會投的票投，只在致命時（看得到的紅會讓紅方當場拿下）擋。
    */
   merlinNormalVote: number;
   /**
-   * 紅方照雜魚的票型投票的比例（強桌差距 R1，`RedVoteCamouflage.ts`；0 = 關）：第 3 局起、非強制、不在隊上時照公開視角的忠臣
+   * 紅方照忠臣的票型投票的比例（強桌差距 R1，`RedVoteCamouflage.ts`；0 = 關）：第 3 局起、非強制、不在隊上時照公開視角的忠臣
    * 投票，只在這隊會讓紅方三紅（有隊友、已兩紅 → 白）或藍方三藍（沒隊友、已兩藍 → 黑）時照紅方利益投。
    */
   redNormalVote: number;
@@ -642,7 +643,7 @@ export interface AgentTuning {
    */
   redHideR1Who: number;
   /**
-   * 第 16 回合紅方（`RedVoteCamouflage.redKeyWhiteNow`）：紅方照雜魚投票（`redNormalVote`）時，關鍵隊（隊上有隊友、紅方已兩紅）
+   * 第 16 回合紅方（`RedVoteCamouflage.redKeyWhiteNow`）：紅方照忠臣投票（`redNormalVote`）時，關鍵隊（隊上有隊友、紅方已兩紅）
    * 的外白。0 = 照舊一律外白；1 = 只在這隊過得了時外白（公開視角估這隊乾淨的機率 ≥ `goodKeyVote`，隊上的藍方會贊成），
    * 否則照忠臣投；2 = 同 1，而且只派需要的人數外白（依座位排序，多留一票餘裕）。第 15 回合重新擬合的表把「不在隊上贊成有紅的隊」
    * 讀成很像紅（藍方 4.5%、紅方 32%），被否決的關鍵隊的外白只會讓紅方曝光。
@@ -650,7 +651,7 @@ export interface AgentTuning {
    */
   redKeyWhite: number;
   /**
-   * 第 16 回合紅方（`RedVoteCamouflage.redCleanWhiteNow`；0 = 關，否則為比例 q）：紅方照雜魚投票（`redNormalVote`）、不在隊上、
+   * 第 16 回合紅方（`RedVoteCamouflage.redCleanWhiteNow`；0 = 關，否則為比例 q）：紅方照忠臣投票（`redNormalVote`）、不在隊上、
    * 隊上沒有它看得到的紅、不是關鍵隊，而公開視角的忠臣會投黑時，以比例 q 外白。紅方的忠臣視角把自己當成好人，乾淨的隊估起來
    * 比真的藍方髒（自我對打第 3 局起不在隊上贊成乾淨的隊：紅方 3.5%、藍方 28%），機器人表讀得出這一格。
    */
@@ -1287,7 +1288,7 @@ export interface AgentTuning {
   assassinDerivability50: number;
   /**
    * 第 50 回合（紅方持湖，湖的均衡疊代用，只測）：紅方持湖者以這個比例（照局面雜湊）改照公開視角的忠臣挑目標（`redLakeLoyal` 的挑法），
-   * 其餘照 10/13 裁定（盡量湖隊友）。宣告照舊。紅方開關，採用要站長決定。0 = 關。
+   * 其餘照 10/13 裁定（盡量湖隊友）。宣告照舊。0 = 關。站長裁定 2026-12-02（#302 第 4 題）：預設 0.5（第 86 回合的值），真人桌、機器人桌都開。
    */
   redLakeDisguise50: number;
   /** 第 49 回合（藍方，`BlueRound49.ts`）：第 1 局成功後，忠臣／派西第 2 局的提議整隊包含第 1 局任務隊的比例（照局面雜湊；其餘換掉一個第 1 局隊員）。真人忠臣 75.6%、強者 78.7%，機器人 100%。0 = 關。 */
@@ -1429,7 +1430,7 @@ export interface AgentTuning {
   merlinForcedThumbGate64: number;
   /** 第 64 回合 G7（`Round64.ts`；Gemini 問題五，站長「只在真人桌測」）：奧伯倫第 1 局上任務一律出失敗。0 = 關。 */
   oberonR1AlwaysFail64: number;
-  /** 第 65 回合（`Round65.ts`；紅方外白）：照雜魚投票的紅方要反對時，估「不算自己這隊也過得了」就跟著外白；值 = 公開視角「這隊沒有紅」算贊成的門檻 τ。0 = 關。 */
+  /** 第 65 回合（`Round65.ts`；紅方外白）：照忠臣投票的紅方要反對時，估「不算自己這隊也過得了」就跟著外白；值 = 公開視角「這隊沒有紅」算贊成的門檻 τ。0 = 關。 */
   redCrowdWhite65: number;
   /** 第 65 回合（`Round65.ts`；Gemini G6 紅方派隊太好認）：第 3、5 局非強制的紅隊長只在雜湊 < p 時照 `redStackRatio` 多帶一個隊友。0 = 關。 */
   redStackRate65: number;
@@ -1690,7 +1691,7 @@ export interface AgentTuning {
   branch91: number;
   /** 第 91 回合 `saveTime91`（位元）：1 = 藍方贊成自己確定層證明不可能失敗的隊（基準線 1，第 91 回合採用）；2 = 紅方隊長派公開確定不可能失敗、含自己的隊；4 = 紅方贊成公開確定不可能失敗的隊（2、4 量尺負，不採用）。 */
   saveTime91: number;
-  /** 第 91 回合 `retroWhite91` = s：藍方信念讀「出任務而且成功」的提議上隊外的票（贊成的人在紅的世界 × e^(−0.36s)、反對的 × e^(+0.23s)）。 */
+  /** 第 91 回合 `retroWhite91` = s：藍方信念讀「出任務而且成功」的提議上隊外的票（贊成的人在紅的世界 × e^(−0.36s)、反對的 × e^(+0.23s)）。站長裁定 2026-12-02（#302 第 2 題）：預設 2.5，真人桌、機器人桌都開。 */
   retroWhite91: number;
   /** 第 91 回合 `winWhiten91` = w：藍方信念裡，自己證明有紅的成功任務，那一次任務的機率項只算 (1 − w)。 */
   winWhiten91: number;
@@ -1707,7 +1708,7 @@ export interface AgentTuning {
   /**
    * 第 92 回合（第 1、2 局的資訊流；`Round92.ts`；站長 2026-12-01「開紅有時候是換取資訊 目前AI騎士 做的都只是把機率最大化」）。全部預設 0（關）。
    * `infoValue92` = λ：忠臣／派西隊長第 1、2 局非強制的隊照「P(乾淨) + λ × 任務結果的期望資訊（bits）+ μ × 延續價值」挑。
-   */
+   * 站長裁定 2026-12-02（#302 第 1 題）：預設 0.3，真人桌、機器人桌都開（真人桌照第 5 次派的那一步也看，`ForwardAgent`）。 */
   infoValue92: number;
   /** 第 92 回合 `infoCont92` = μ：延續價值（任務結果之後下一局最乾淨的隊的乾淨機率期望值）的權重。 */
   infoCont92: number;
@@ -1719,13 +1720,13 @@ export interface AgentTuning {
   branch92Rule: number;
   /** 第 92 回合 `tablePlan92` = δ（站長 12/01「沒有大局觀 很像各玩各的」）：忠臣／派西隊長第 1–3 局第 1–4 次提議，模擬接下來到第 5 次的隊長公開視角的隊，在乾淨機率 ≥ δ × 原本的隊裡挑整局合起來看過最多座位的。 */
   tablePlan92: number;
-  /** 第 92 回合 `redPlan92`（位元；紅方大局觀，站長 12/01「紅方也要有大局觀」「紅方湖中也要考慮下一湖交給誰」）：1 = 紅方持湖把下一個持湖者算進去（照兩邊都強的真人比例交給隊友，其他照公開視角的忠臣挑）。 */
+  /** 第 92 回合 `redPlan92`（位元；紅方大局觀，站長 12/01「紅方也要有大局觀」「紅方湖中也要考慮下一湖交給誰」）：1 = 紅方持湖把下一個持湖者算進去（照兩邊都強的真人比例交給隊友，其他照公開視角的忠臣挑）。 站長裁定 2026-12-02（#301 選 C）：預設 1，真人桌、機器人桌都開（取代 10/13「盡量湖隊友」；和 `redLakeDisguise50` 任一個成立就照忠臣挑）。 */
   redPlan92: number;
   /** 第 93 回合 `ironBite93`（位元；練習局回饋 12/2「鐵咬 機器人當成很正常」）：1 = 忠臣／派西隊長、2 = 紅方隊長；上一局 1 張失敗的隊留下 |T|−1 人（鐵咬）時照真人比例（隊長在 T 裡／不在 T 裡分開）保留，其他時候改派不是鐵咬的隊。 */
   ironBite93: number;
-  /** 第 93 回合 `redSpread93` = δ（練習局回饋 12/2「紅方大家想的都一樣」）：紅方隊長第 2 局起非強制、隊和同一局前面某一隊幾乎一樣時，在公開視角乾淨機率 ≥ δ × 原本的隊裡挑和前面重疊最少的。 */
+  /** 第 93 回合 `redSpread93` = δ（練習局回饋 12/2「紅方大家想的都一樣」）：紅方隊長第 2 局起非強制、隊和同一局前面某一隊幾乎一樣時，在公開視角乾淨機率 ≥ δ × 原本的隊裡挑和前面重疊最少的。 站長裁定 2026-12-02（#303 選 C）：預設 0.95（第 93 回合量的 0.8 紅方 −1.6pp；0.95 在擂台、練習房都中性），真人桌、機器人桌都開。 */
   redSpread93: number;
-  /** 第 93 回合 `exactCopy93` = δ（站長 12/02 的裁定）：藍方隊長非強制、隊 = 上一隊 − 上一個隊長 ＋ 自己（完全照派）時，在乾淨機率 ≥ δ × 原本的隊裡先挑尊重、再挑延伸／修正。 */
+  /** 第 93 回合 `exactCopy93` = δ（站長 12/02 的裁定）：藍方隊長非強制、隊 = 上一隊 − 上一個隊長 ＋ 自己（完全照派）時，在乾淨機率 ≥ δ × 原本的隊裡先挑尊重、再挑延伸／修正。 站長裁定 2026-12-02（#303 選 C）：預設 0.6、三個角色，真人桌、機器人桌都開（真人桌照第 5 次派的那一步也看，`ForwardAgent`）。 */
   exactCopy93: number;
   /** 第 93 回合 `exactCopyRoles93`（位元）：1 = 忠臣、2 = 派西、4 = 梅林；0 = 三個都算。 */
   exactCopyRoles93: number;
@@ -3115,7 +3116,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   loyalRationality50: 3,
   lakePickSuspicion50: 0,
   assassinDerivability50: 0,
-  redLakeDisguise50: 0,
+  redLakeDisguise50: 0.5, // 站長裁定 2026-12-02（#302 第 4 題：真人桌、機器人桌都開；值照第 86 回合）
   r1ReuseRate49: 0,
   goodCleanLeadR4Fix49: 0,
   earlyWhite49: 0.5, // round 49, adopted by the site owner 2026-11-19 (100% version)
@@ -3225,10 +3226,10 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   ironBite91: 0,
   branch91: 0,
   saveTime91: 1,
-  retroWhite91: 0,
+  retroWhite91: 2.5, // 站長裁定 2026-12-02（#302 第 2 題：真人桌、機器人桌都開；值照第 91 回合）
   winWhiten91: 0,
   loyalReuse91: 0,
-  infoValue92: 0,
+  infoValue92: 0.3, // 站長裁定 2026-12-02（#302 第 1 題：真人桌、機器人桌都開；值照第 92 回合）
   infoCont92: 0,
   infoScope92: 0,
   branch92: 0,
@@ -3236,10 +3237,10 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   recursiveRead92: 0,
   r1HideBelief92: 0,
   tablePlan92: 0,
-  redPlan92: 0,
+  redPlan92: 1, // 站長裁定 2026-12-02（#301 選 C：真人桌、機器人桌都開）
   ironBite93: 0,
-  redSpread93: 0,
-  exactCopy93: 0,
+  redSpread93: 0.95, // 站長裁定 2026-12-02（#303 選 C：照派兩種桌都大幅減少；紅方隊長跟著前面的隊 16.5% → 約 7.5%，真人 11%；紅方勝率中性）
+  exactCopy93: 0.6, // 站長裁定 2026-12-02（#303 選 C：照派真人桌、機器人桌都大幅減少；藍方三個角色，完全照派 12.3% → 約 5%，真人 4.5%）
   exactCopyRoles93: 0,
   redBreak94: 0,
   redBreakScope94: 0,
@@ -4932,9 +4933,12 @@ export function tuningFromEnv(env: NodeJS.ProcessEnv = process.env): Partial<Age
   return out;
 }
 
-/** 正式預設 + 環境變數覆寫。 */
+/**
+ * 正式預設 + 環境變數覆寫。鐵邏輯閘門（`IronLogic.ts`：`teamDominanceGate`、`mustFailGate`）環境變數關不掉
+ * （站長 2026-12-02「這種都是很基本的 鐵邏輯規則 不能犯的」）；`tuningFromEnv` 照樣讀得到，量測腳本明確傳入時才用。
+ */
 export function getDefaultAgentTuning(env: NodeJS.ProcessEnv = process.env): AgentTuning {
-  return { ...DEFAULT_AGENT_TUNING, ...tuningFromEnv(env) };
+  return lockIronLogic({ ...DEFAULT_AGENT_TUNING, ...tuningFromEnv(env) });
 }
 
 /** 合併成完整物件：`base`（預設 = 正式預設 + 環境變數）再套 `overrides`。 */

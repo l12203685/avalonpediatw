@@ -7,6 +7,7 @@
  */
 import { validateChatMood, type ChatMoodConfig } from '@avalon/shared';
 import { DEFAULT_AGENT_TUNING, type AgentTuning } from '../ai/AgentTuning';
+import { isIronLogicKey } from '../ai/IronLogic';
 import { ARENA_KNOBS, knobFor } from './knobs';
 import { validateResidual, type ResidualWeights } from './residual';
 import { validateImitation, type ImitationWeights } from './imitation';
@@ -434,7 +435,8 @@ export function resolveProfileTuning(profile: BotProfile | null, role: string, t
     if (!layer) continue;
     for (const [k, v] of Object.entries(layer)) {
       // 防禦：只套白名單（profile 應該已經過 validateProfile）。
-      if (!knobFor(k) || v === undefined) continue;
+      // 鐵邏輯閘門（`IronLogic.ts`）不能被 profile 關掉。
+      if (!knobFor(k) || v === undefined || isIronLogicKey(k)) continue;
       (t as unknown as Record<string, unknown>)[k] = v;
     }
   }

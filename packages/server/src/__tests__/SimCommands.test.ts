@@ -69,6 +69,12 @@ describe('/模擬', () => {
     ['/模擬 3-5派西', { kind: 'start', role: 'percival', midRound: 3 }],
     ['/模擬 4局梅林', { kind: 'start', role: 'merlin', midRound: 4, anyAttempt: true }],
     ['/模擬 0雜', { kind: 'start', role: 'loyal', seat: 10 }],
+    // 2026-12-02 站長「不要出現"雜魚" 一律 都稱"忠臣" (但其他人口語習慣你要聽的懂 雜魚 = 忠臣)」：回覆寫忠臣，打雜魚照樣聽得懂。
+    ['/模擬 0雜魚', { kind: 'start', role: 'loyal', seat: 10 }],
+    ['/模擬 雜魚5', { kind: 'start', role: 'loyal', seat: 5 }],
+    ['/模擬 杂鱼 3', { kind: 'start', role: 'loyal', seat: 3 }],
+    ['/模擬 4局雜魚', { kind: 'start', role: 'loyal', midRound: 4, anyAttempt: true }],
+    ['/模擬 2-5 雜魚', { kind: 'start', role: 'loyal', midRound: 2 }],
     // 2026-11-21（玩家回饋）：題號 = 局號＋位置，空白或 - 隔開；只打局號 = 這局最值得想的地方。
     ['/模擬 AFZE4 3-5', { kind: 'start', exerciseId: 'AFZE4-3-5' }],
     ['/模擬 afze4 3－5', { kind: 'start', exerciseId: 'AFZE4-3-5' }],
@@ -254,6 +260,9 @@ describe('the other commands and plain chat', () => {
   it('role words and exercise ids', () => {
     expect(parseRoleChoice('派西維爾')).toBe('percival');
     expect(parseRoleChoice('奧伯倫')).toBe('oberon');
+    expect(parseRoleChoice('雜魚')).toBe('loyal');
+    expect(parseRoleChoice('杂鱼')).toBe('loyal');
+    expect(parseRoleChoice('雜')).toBe('loyal');
     expect(parseRoleChoice('路人')).toBeNull();
     expect(normalizeExerciseId('n35hj-0')).toBe('N35HJ-0');
     expect(normalizeExerciseId('N35HJ')).toBeNull();

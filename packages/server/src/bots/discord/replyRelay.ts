@@ -7,20 +7,14 @@
  */
 import { MessageFlags, type ChatInputCommandInteraction } from 'discord.js';
 import { COMMANDS } from './config';
-import type { ChatMirror } from '../ChatMirror';
+import { MIRROR_BOT_IMAGE_ON_DISCORD, type ChatMirror } from '../ChatMirror';
 
 export const RELAYED_DISCORD_COMMANDS: ReadonlySet<string> = new Set([
   COMMANDS.STATS,
   COMMANDS.LEADERBOARD,
   COMMANDS.CHEMISTRY,
-  COMMANDS.SIM,
-  COMMANDS.SIM_PROPOSE,
-  COMMANDS.SIM_INTERVAL,
-  COMMANDS.SIM_ANALYSIS,
-  COMMANDS.SIM_ASSASSINATE,
-  COMMANDS.SIM_LAKE,
-  COMMANDS.SIM_REVEAL,
-  COMMANDS.SIM_END,
+  // 模擬瓦的指令（/模擬 /派 /區間 /公布…）不在這裡：2026-12-02 起在 simulation/discordCommand.ts 送出回覆的同時同步
+  // （牌譜圖、每日題的順序才對；simulation/mirrorRelay.ts），這裡再送一次就會重複。
   COMMANDS.SEAT_FILLER,
   COMMANDS.SEAT_FILLER_ZH,
   COMMANDS.PAIPU_FIX,
@@ -28,7 +22,7 @@ export const RELAYED_DISCORD_COMMANDS: ReadonlySet<string> = new Set([
 ]);
 
 /** 回覆附了圖（/排行 的圖表）：LINE 那邊只有文字，加一行說明。 */
-export const RELAY_ATTACHMENT_NOTE = '（附圖在 Discord）';
+export const RELAY_ATTACHMENT_NOTE = MIRROR_BOT_IMAGE_ON_DISCORD;
 
 /** Discord 的 code block 圍欄與粗體記號在 LINE 只會變成雜字：拿掉。 */
 export function plainForLine(text: string): string {
@@ -42,7 +36,8 @@ export function plainForLine(text: string): string {
 
 type RelayInteraction = Pick<ChatInputCommandInteraction, 'commandName' | 'channelId' | 'deferred' | 'replied' | 'fetchReply' | 'toString' | 'user' | 'member'>;
 
-function askerName(interaction: RelayInteraction): string {
+/** 打指令的人在伺服器裡的名字（暱稱 → 顯示名稱 → 帳號）。 */
+export function askerName(interaction: Pick<ChatInputCommandInteraction, 'user' | 'member'>): string {
   const member = interaction.member as { displayName?: unknown; nick?: unknown } | null;
   const fromMember = typeof member?.displayName === 'string' ? member.displayName : typeof member?.nick === 'string' ? member.nick : '';
   const user = interaction.user as { globalName?: string | null; username?: string };
