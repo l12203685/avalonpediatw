@@ -56,7 +56,7 @@ const TEMPLATE_DIR = join(__dirname, '../../../../.github/ISSUE_TEMPLATE');
 /** 表單裡某個 dropdown 的選項（不靠 yaml 套件：照我們自己寫的縮排讀）。 */
 function dropdownOptions(file: string, id: string): string[] {
   const src = readFileSync(join(TEMPLATE_DIR, file), 'utf8');
-  const block = src.split(/\n  - type: /).find((b) => new RegExp(`\\n\\s+id: ${id}\\n`).test(b)) ?? '';
+  const block = src.split(/\n {2}- type: /).find((b) => new RegExp(`\\n\\s+id: ${id}\\n`).test(b)) ?? '';
   const opts = block.split('options:')[1]?.split('validations:')[0] ?? '';
   return [...opts.matchAll(/^\s+- (.+)$/gm)].map((m) => m[1].trim());
 }
