@@ -1,9 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  BookOpen, ChevronDown, ExternalLink, Home, Play, Shield, Sparkles, Users,
-} from 'lucide-react';
-import { PLAY_PLATFORM_URL } from '@avalon/shared';
+import { BarChart3, ChevronDown, Flag, Home, Shield } from 'lucide-react';
 import { useGameStore, type GameState } from '../store/gameStore';
 import { fetchAdminMe } from '../services/api';
 import { getStoredToken } from '../services/socket';
@@ -12,24 +9,43 @@ import IOSInstallGuide from './IOSInstallGuide';
 import ForceUpdateButton from './ForceUpdateButton';
 import LanguageSwitcher from './LanguageSwitcher';
 import { COMMUNITY_LINKS, RECORDS_PROBLEMS_KEY, goSitePage } from './start/siteGo';
-import { MORE_ITEMS, activeMoreItem, siteTabOf, type MoreGroup, type SiteTab } from '../utils/siteNav';
+import { MORE_ITEMS, TOP_TAB_STATE, activeMoreItem, siteTabOf, type MoreGroup } from '../utils/siteNav';
 import '../i18n/start';
 import { START_NS } from '../i18n/start';
 
 /**
- * 全站頂端導覽列。
+ * 全站頂端導覽列（結構在 utils/siteNav.ts）。
  *
- * 站長 2026-12-02：「百科頁面的內容看起來很豐富 但太雜亂無章了 … 我們最終目標是要引導他們 1 加入群組來玩阿瓦隆
- * 2 用AI協助這個系統發展 … 策略優化 AI騎士優化 數據分細 勝率展示等等的 那都是其次」。
- * 所以上層只剩五格：首頁｜來玩｜一起做｜百科｜更多（結構在 utils/siteNav.ts）。原本的五個頁籤（戰績排行、數據分析、
- * 百科攻略、直播回放、牌譜紀錄）與「AI騎士團」「ID認領」按鈕，連同百科主控台、回報與修正、有問題的局，都收進「更多」；
- * 頁面和舊網址都還在。
+ * 站長 2026-12-02：「上方列表 [首頁] 就包含了 [一起玩] & [一起做] 所以不用重複顯示這兩塊 反而我希望首頁的下一個就是
+ * [戰績統計] 再下一個是 [更多內容]」，又「右上角的 [開局] [LINE] [DC] 應該都可以拿掉 因為首頁就有了 語言切換跟重新整理
+ * 可以留著 問題回報可以放在最上方列表」。所以：首頁｜戰績統計｜更多內容｜問題回報，右邊只留語言＋更新。
+ * 開局、LINE、DC 在首頁「一起玩阿瓦隆」；社群連結（LINE、DC、IG、YT）也在「更多內容」裡。
  *
- * 右邊：開局（外連遊玩頁，最醒目）＋ LINE／DC（加入群組）＋語言＋更新；IG／YT 在 1280px 以上才放在列上，其他寬度在「更多」裡。
- * 寬度不到 1024px 時兩列：上列五格平分寬度（360px 也放得下），下列開局＋LINE＋DC＋語言＋更新，不橫向捲動（#274）。
+ * 寬度不到 1024px 時兩列：上列 logo＋站名＋語言＋更新，下列四格平分寬度（360px 也放得下），不橫向捲動（#274）。
  */
 
-const GROUPS: readonly MoreGroup[] = ['data', 'knights', 'help'];
+const GROUPS: readonly MoreGroup[] = ['data', 'wiki'];
+
+const tabCls = (on: boolean): string =>
+  `flex min-w-0 items-center justify-center gap-1 whitespace-nowrap rounded-md px-0.5 py-2 text-[13px] font-bold transition-colors min-[400px]:text-sm sm:gap-1.5 sm:px-3 ${
+    on ? 'bg-white text-black' : 'text-zinc-300 hover:bg-zinc-800 hover:text-white'
+  }`;
+
+/** 上層按下去就換頁的一格（首頁、戰績統計、問題回報）。 */
+function TopTab({ id, Icon, on, label }: { id: keyof typeof TOP_TAB_STATE; Icon: typeof Home; on: boolean; label: string }): JSX.Element {
+  return (
+    <button
+      type="button"
+      aria-current={on ? 'page' : undefined}
+      data-testid={`site-tab-${id}`}
+      onClick={() => goSitePage(TOP_TAB_STATE[id])}
+      className={tabCls(on)}
+    >
+      <Icon size={15} aria-hidden="true" className="hidden flex-shrink-0 min-[480px]:block" />
+      {label}
+    </button>
+  );
+}
 
 function problemsOn(): boolean {
   try { return window.localStorage.getItem(RECORDS_PROBLEMS_KEY) === '1'; } catch { return false; }
@@ -87,16 +103,6 @@ export default function SiteNav({ active }: { active: GameState }): JSX.Element 
     };
   }, [moreOpen]);
 
-  const tabs: { id: Exclude<SiteTab, 'more'>; Icon: typeof Home }[] = [
-    { id: 'start', Icon: Home },
-    { id: 'play', Icon: Users },
-    { id: 'contribute', Icon: Sparkles },
-    { id: 'wiki', Icon: BookOpen },
-  ];
-  const tabCls = (on: boolean): string =>
-    `flex min-w-0 items-center justify-center gap-1 whitespace-nowrap rounded-md px-0.5 py-2 text-[13px] font-bold transition-colors min-[400px]:text-sm sm:gap-1.5 sm:px-3 ${
-      on ? 'bg-white text-black' : 'text-zinc-300 hover:bg-zinc-800 hover:text-white'
-    }`;
   const chip = 'flex h-9 flex-shrink-0 items-center justify-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2 text-xs font-semibold text-zinc-200 transition-colors hover:bg-zinc-800 hover:text-white';
   const current = moreOpen ? activeMoreItem(active, problemsOn()) : null;
 
@@ -107,7 +113,7 @@ export default function SiteNav({ active }: { active: GameState }): JSX.Element 
       className={`sticky top-0 border-b border-zinc-800 bg-black/90 backdrop-blur pt-safe ${moreOpen ? 'z-[55]' : 'z-40'}`}
     >
       <div className="mx-auto flex max-w-6xl flex-col gap-2 px-3 py-2 sm:px-4 lg:flex-row lg:items-center lg:gap-3 xl:max-w-7xl">
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2 lg:contents">
           {installable ? (
             <button
               type="button"
@@ -123,68 +129,32 @@ export default function SiteNav({ active }: { active: GameState }): JSX.Element 
           ) : (
             <img src="/logo.png" alt="" aria-hidden="true" className="h-8 w-8 flex-shrink-0 rounded-full" />
           )}
-          <div className="grid min-w-0 flex-1 grid-cols-5 gap-0.5 rounded-lg bg-zinc-900 p-1 sm:gap-1 lg:flex-none">
-            {tabs.map(({ id, Icon }) => (
-              <button
-                key={id}
-                type="button"
-                aria-current={tab === id ? 'page' : undefined}
-                data-testid={`site-tab-${id}`}
-                onClick={() => goSitePage(id)}
-                className={tabCls(tab === id)}
-              >
-                <Icon size={15} aria-hidden="true" className="hidden flex-shrink-0 min-[480px]:block" />
-                {ts(`nav.${id}`)}
-              </button>
-            ))}
-            <button
-              type="button"
-              data-testid="site-tab-more"
-              aria-haspopup="true"
-              aria-expanded={moreOpen}
-              aria-controls="site-more-menu"
-              onClick={() => setMoreOpen((v) => !v)}
-              className={tabCls(tab === 'more' || moreOpen)}
-            >
-              {ts('nav.more')}
-              <ChevronDown size={14} aria-hidden="true" className={`flex-shrink-0 transition-transform ${moreOpen ? 'rotate-180' : ''}`} />
-            </button>
+          <span className="min-w-0 flex-1 truncate text-sm font-bold text-zinc-100 lg:hidden">{ts('hello')}</span>
+          <div className="flex flex-shrink-0 items-center gap-1 sm:gap-1.5 lg:order-last lg:ml-auto">
+            <LanguageSwitcher className="flex-shrink-0" />
+            <ForceUpdateButton
+              compact
+              className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-900 text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white disabled:cursor-wait disabled:opacity-50"
+            />
           </div>
         </div>
 
-        <div className="flex min-w-0 items-center gap-1 sm:gap-1.5 lg:ml-auto">
-          <a
-            href={PLAY_PLATFORM_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            data-testid="site-play"
-            title={t('home.playOnPlatform')}
-            className="flex h-9 min-w-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-amber-400 px-2 text-sm font-bold text-black transition-colors hover:bg-amber-300 sm:gap-1.5 sm:px-3 lg:flex-none"
+        <div className="grid min-w-0 grid-cols-4 gap-0.5 rounded-lg bg-zinc-900 p-1 sm:gap-1 lg:flex-none">
+          <TopTab id="start" Icon={Home} on={tab === 'start'} label={ts('nav.start')} />
+          <TopTab id="stats" Icon={BarChart3} on={tab === 'stats'} label={ts('nav.stats')} />
+          <button
+            type="button"
+            data-testid="site-tab-more"
+            aria-haspopup="true"
+            aria-expanded={moreOpen}
+            aria-controls="site-more-menu"
+            onClick={() => setMoreOpen((v) => !v)}
+            className={tabCls(tab === 'more' || moreOpen)}
           >
-            <Play size={16} aria-hidden="true" className="flex-shrink-0" />
-            {t('home.playShort', { defaultValue: '開局' })}
-            <ExternalLink size={13} aria-hidden="true" className="flex-shrink-0" />
-          </a>
-          {COMMUNITY_LINKS.map(({ key, label, short, href, Icon }) => (
-            <a
-              key={key}
-              href={href}
-              target="_blank"
-              rel="noopener noreferrer"
-              data-testid={`site-link-${key}`}
-              title={label}
-              className={`${chip} ${key === 'instagram' || key === 'youtube' ? 'hidden xl:flex' : ''}`}
-            >
-              <Icon size={15} aria-hidden="true" className="hidden flex-shrink-0 min-[400px]:block" />
-              <span className="xl:hidden">{short}</span>
-              <span className="hidden xl:inline">{label}</span>
-            </a>
-          ))}
-          <LanguageSwitcher className="flex-shrink-0" />
-          <ForceUpdateButton
-            compact
-            className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-900 text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white disabled:cursor-wait disabled:opacity-50"
-          />
+            {ts('nav.more')}
+            <ChevronDown size={14} aria-hidden="true" className={`flex-shrink-0 transition-transform ${moreOpen ? 'rotate-180' : ''}`} />
+          </button>
+          <TopTab id="reports" Icon={Flag} on={tab === 'reports'} label={ts('nav.reports')} />
         </div>
       </div>
 

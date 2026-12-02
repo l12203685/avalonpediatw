@@ -31,9 +31,9 @@
  *      #ai-knights (#knights、#AI騎士團)              → AI騎士團（站長 2026-11-26：AI騎士 相關的都在一頁，開「對局」分頁；
  *                                                    上面 #ai-games／#ai-history／#arena／#collab／#practice 是它的各分頁）
  *      #my-knight (#我的騎士)                        → AI騎士團「我的騎士」分頁（代理騎士還在做）
- *      #home (#start、#首頁)                         → 首頁（站長 2026-12-02：兩個入口——來玩、一起做。見 pages/StartPage.tsx）
- *      #play (#來玩)                                 → 來玩：加入群組、怎麼開局、每日一題、先跟 AI 練習、新手先讀
- *      #join (#contribute、#一起做)                   → 一起做：三步驟＋貼給 AI 的那段話、等人領的任務、最近大家做了什麼
+ *      #home (#start、#首頁)                         → 首頁（站長 2026-12-02：一起玩阿瓦隆、一起做AI研究兩塊。見 pages/StartPage.tsx）
+ *      #play (#來玩)                                 → 首頁，捲到「一起玩阿瓦隆」：群組、開局、AI騎士補位、跟AI練習、每日一題、新手先讀
+ *      #join (#contribute、#一起做)                   → 首頁，捲到「一起做AI研究」：三步驟＋貼給 AI 的那段話、AI騎士團、AI 擂台、任務、近況
  *      #wiki                                        → 百科攻略（Edward 2026-11-11：文章要發到 Threads）
  *      #wiki=<文章 id> (#wiki/<id>)                   → 百科攻略，打開那篇文章（同 #records=：打開時留在網址列、
  *        換文章時跟著換、關閉時由 WikiContent 清掉；不認得的 id 只開百科攻略。見 utils/wikiHash.ts）

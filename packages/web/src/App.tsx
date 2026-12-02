@@ -15,7 +15,7 @@ import { startGuestSession } from './services/siteSession';
 import { startVersionCheck } from './services/versionCheck';
 import { forceRefresh } from './utils/forceRefresh';
 import SiteNav from './components/SiteNav';
-import { lastSitePage, showsFeedbackButton, siteTabOf } from './utils/siteNav';
+import { lastSitePage, siteTabOf } from './utils/siteNav';
 import StreamsPage from './pages/StreamsPage';
 import RecordsPage from './pages/RecordsPage';
 import IdClaimPage from './pages/IdClaimPage';
@@ -49,7 +49,6 @@ import StartPage from './pages/StartPage';
 import PlayPage from './pages/PlayPage';
 import ContributePage from './pages/ContributePage';
 import AiKnightsHub, { isAiKnightsState } from './components/aiKnights/AiKnightsHub';
-import FeedbackButton from './components/FeedbackButton';
 import ToastContainer from './components/ToastContainer';
 import { submitError } from './services/api';
 import { PUBLIC_STATS_STATES, parseStatsHash, type StatsLink } from './utils/statsLinks';
@@ -595,8 +594,8 @@ function App(): JSX.Element {
           </main>
         </div>
       )}
-      {/* 問題回報（Edward 2026-11-02）：內容頁右下角，送出後貼到 LINE 群組＋DC #同步閒聊（2026-11-09 起） */}
-      {showsFeedbackButton(shownState) && (isAuthenticated || currentPlayer || publicStatsPage) && <FeedbackButton />}
+      {/* 問題回報（Edward 2026-11-02）原本是內容頁右下角的浮動按鈕；站長 2026-12-02「問題回報可以放在最上方列表」：
+          搬到導覽列，打開「回報與修正」頁（同一份表單，送出後一樣貼到 LINE 群組＋DC #同步閒聊）。 */}
       <ToastContainer />
     </div>
   );

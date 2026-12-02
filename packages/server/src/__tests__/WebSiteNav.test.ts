@@ -8,7 +8,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { GameState } from '../../../web/src/store/gameStore';
 import {
-  MORE_ITEMS, SITE_PAGE_KEY, TOP_TABS, activeMoreItem, lastSitePage, rememberSitePage, showsFeedbackButton, siteTabOf,
+  MORE_ITEMS, SITE_PAGE_KEY, START_BLOCK_ID, TOP_TABS, TOP_TAB_STATE, activeMoreItem, lastSitePage, rememberSitePage, siteTabOf,
+  startFocusOf,
 } from '../../../web/src/utils/siteNav';
 import {
   BEGINNER_READS, CACHE_TTL_MS, isOpenAiTask, monthStats, openTasks, prAttribution, readCached, recentMerged, taipeiMonth,
@@ -24,27 +25,29 @@ function memStore(init: Record<string, string> = {}): { getItem(k: string): stri
   return { data, getItem: (k) => data[k] ?? null, setItem: (k, v) => { data[k] = v; } };
 }
 
-describe('導覽列：上層五格、其他收進「更多」', () => {
-  it('上層只有 首頁／來玩／一起做／百科／更多', () => {
-    expect(TOP_TABS).toEqual(['start', 'play', 'contribute', 'wiki', 'more']);
+describe('導覽列：首頁｜戰績統計｜更多內容｜問題回報（站長 2026-12-02 第二輪）', () => {
+  it('上層四格，順序是 首頁 → 戰績統計 → 更多內容 → 問題回報；來玩、一起做、百科不再是上層的格子', () => {
+    expect(TOP_TABS).toEqual(['start', 'stats', 'more', 'reports']);
+    expect(TOP_TAB_STATE).toEqual({ start: 'start', stats: 'analytics', reports: 'reports' });
   });
 
-  it('原本的頁籤與按鈕都在「更多」裡，頁面（gameState）不變', () => {
+  it('「更多內容」：牌譜紀錄、數據分析在前；百科在裡面；戰績、問題回報、AI騎士團、AI 擂台不重複放', () => {
+    expect(MORE_ITEMS.map((m) => m.id)).toEqual(['records', 'analysis', 'problems', 'streams', 'wiki', 'console', 'id-claim']);
     const states = new Set(MORE_ITEMS.map((m) => m.state));
-    for (const s of ['analytics', 'analysis', 'records', 'streams', 'aiGames', 'arena', 'siteConsole', 'reports', 'idClaim'] as GameState[]) {
-      expect(states.has(s)).toBe(true);
-    }
+    for (const s of ['records', 'analysis', 'streams', 'wiki', 'siteConsole', 'idClaim'] as GameState[]) expect(states.has(s)).toBe(true);
+    for (const s of ['analytics', 'reports', 'aiGames', 'arena', 'start', 'play', 'contribute'] as GameState[]) expect(states.has(s)).toBe(false);
     expect(MORE_ITEMS.find((m) => m.id === 'problems')).toMatchObject({ state: 'records', problems: true });
     expect(new Set(MORE_ITEMS.map((m) => m.id)).size).toBe(MORE_ITEMS.length);
   });
 
   it('每一頁在導覽列上算哪一格', () => {
-    expect(siteTabOf('start')).toBe('start');
-    expect(siteTabOf('play')).toBe('play');
-    expect(siteTabOf('practice')).toBe('play');
-    expect(siteTabOf('contribute')).toBe('contribute');
-    expect(siteTabOf('wiki')).toBe('wiki');
-    for (const s of ['analytics', 'analysis', 'leaderboard', 'streams', 'records', 'aiGames', 'aiHistory', 'arena', 'myKnight', 'collab', 'siteConsole', 'reports', 'idClaim'] as GameState[]) {
+    for (const s of ['start', 'play', 'contribute', 'practice', 'aiGames', 'aiHistory', 'arena', 'myKnight', 'collab'] as GameState[]) {
+      expect(siteTabOf(s)).toBe('start');
+    }
+    expect(siteTabOf('analytics')).toBe('stats');
+    expect(siteTabOf('leaderboard')).toBe('stats');
+    expect(siteTabOf('reports')).toBe('reports');
+    for (const s of ['analysis', 'streams', 'records', 'wiki', 'siteConsole', 'idClaim'] as GameState[]) {
       expect(siteTabOf(s)).toBe('more');
     }
     for (const s of ['home', 'lobby', 'playing', 'settings', 'adminClaims', 'replayQuiz', 'resetPassword'] as GameState[]) {
@@ -52,14 +55,26 @@ describe('導覽列：上層五格、其他收進「更多」', () => {
     }
   });
 
-  it('「更多」選單亮哪一項', () => {
-    expect(activeMoreItem('leaderboard', false)).toBe('analytics');
+  it('「更多內容」選單亮哪一項', () => {
     expect(activeMoreItem('records', false)).toBe('records');
     expect(activeMoreItem('records', true)).toBe('problems');
-    expect(activeMoreItem('aiHistory', false)).toBe('ai-knights');
-    expect(activeMoreItem('arena', false)).toBe('arena');
+    expect(activeMoreItem('wiki', false)).toBe('wiki');
     expect(activeMoreItem('siteConsole', false)).toBe('console');
+    expect(activeMoreItem('analytics', false)).toBeNull();
+    expect(activeMoreItem('aiHistory', false)).toBeNull();
     expect(activeMoreItem('start', false)).toBeNull();
+  });
+
+  it('#play／#join 打開首頁並捲到那一塊', () => {
+    expect(startFocusOf('play')).toBe('play');
+    expect(startFocusOf('contribute')).toBe('contribute');
+    expect(startFocusOf('start')).toBeNull();
+    expect(START_BLOCK_ID).toEqual({ play: 'play-block', contribute: 'contribute-block' });
+    for (const [f, id] of [['PlayBlock.tsx', 'play-block'], ['ContributeBlock.tsx', 'contribute-block']]) {
+      expect(readFileSync(join(WEB, 'components', 'start', f), 'utf8')).toContain(`id="${id}"`);
+    }
+    expect(readFileSync(join(WEB, 'pages', 'PlayPage.tsx'), 'utf8')).toMatch(/<StartPage focus="play" \/>/);
+    expect(readFileSync(join(WEB, 'pages', 'ContributePage.tsx'), 'utf8')).toMatch(/<StartPage focus="contribute" \/>/);
   });
 
   it('進站：沒記過就是首頁；改版前記住的頁籤不沿用；之後記自己選的', () => {
@@ -70,19 +85,26 @@ describe('導覽列：上層五格、其他收進「更多」', () => {
     expect(store.data[SITE_PAGE_KEY]).toBe('records');
     expect(lastSitePage(store)).toBe('records');
     rememberSitePage('idClaim', store); // 不記
+    rememberSitePage('play', store); // 首頁的一塊，不另外記
     expect(lastSitePage(store)).toBe('records');
     expect(lastSitePage(memStore({ [SITE_PAGE_KEY]: 'adminClaims' }))).toBe('start');
+    expect(lastSitePage(memStore({ [SITE_PAGE_KEY]: 'contribute' }))).toBe('start');
     const broken = { getItem: (): string | null => { throw new Error('blocked'); }, setItem: (): void => { throw new Error('blocked'); } };
     expect(lastSitePage(broken)).toBe('start');
     expect(() => rememberSitePage('wiki', broken)).not.toThrow();
     expect(lastSitePage(null)).toBe('start');
   });
 
-  it('右下角「問題回報」只在內容頁', () => {
-    expect(showsFeedbackButton('start')).toBe(true);
-    expect(showsFeedbackButton('records')).toBe(true);
-    expect(showsFeedbackButton('siteConsole')).toBe(false);
-    expect(showsFeedbackButton('lobby')).toBe(false);
+  it('導覽列右邊只留語言與更新（開局、LINE、DC 在首頁）；右下角的浮動「問題回報」搬到導覽列', () => {
+    const nav = readFileSync(join(WEB, 'components', 'SiteNav.tsx'), 'utf8');
+    expect(nav).not.toMatch(/PLAY_PLATFORM_URL|data-testid="site-play"|site-link-/);
+    expect(nav).toMatch(/<LanguageSwitcher/);
+    expect(nav).toMatch(/<ForceUpdateButton/);
+    expect(readFileSync(join(WEB, 'App.tsx'), 'utf8')).not.toMatch(/<FeedbackButton/);
+    const play = readFileSync(join(WEB, 'components', 'start', 'PlayBlock.tsx'), 'utf8');
+    expect(play).toMatch(/PLAY_PLATFORM_URL/);
+    expect(play).toMatch(/LINE_GROUP_URL/);
+    expect(play).toMatch(/DISCORD_URL/);
   });
 
   it('新網址 #home／#play／#join，舊網址照舊', () => {
@@ -101,7 +123,49 @@ describe('導覽列：上層五格、其他收進「更多」', () => {
   });
 });
 
-describe('首頁「來玩」：新手先讀', () => {
+describe('首頁兩塊：一起玩阿瓦隆、一起做AI研究（站長 2026-12-02 第二輪）', () => {
+  const src = (...p: string[]): string => readFileSync(join(WEB, ...p), 'utf8');
+
+  it('「跟AI練習」只有一個入口（在一起玩阿瓦隆裡），說明是「你對上AI，隨時開局，不用登入」', () => {
+    const all = [src('pages', 'StartPage.tsx'), src('components', 'start', 'PlayBlock.tsx'), src('components', 'start', 'ContributeBlock.tsx')].join('\n');
+    expect(all.split("goSitePage('practice')").length - 1).toBe(1);
+    const i18n = src('i18n', 'start.ts');
+    expect(i18n).toContain("practiceTitle: '跟AI練習'");
+    expect(i18n).toContain("practiceBody: '你對上AI，隨時開局，不用登入'");
+    expect(i18n).toContain("practiceTitle: 'Play with AI'");
+  });
+
+  it('一起玩阿瓦隆：群組、開局、AI騎士補位、跟AI練習 四張在前', () => {
+    const play = src('components', 'start', 'PlayBlock.tsx');
+    const at = (needle: string): number => {
+      const i = play.indexOf(needle);
+      expect(i).toBeGreaterThan(-1);
+      return i;
+    };
+    const order = ['start-play-groups', 'start-play-how', 'start-seat-fill', 'start-practice', "t('dailyTitle')", 'start-beginner-reads'].map(at);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
+
+  it('一起做AI研究：三步驟＋那段話之外，有 AI騎士團、AI 擂台的入口', () => {
+    const c = src('components', 'start', 'ContributeBlock.tsx');
+    expect(c).toMatch(/<JoinPromptBox/);
+    expect(c).toMatch(/t\('step1'\)[\s\S]*t\('step2'\)[\s\S]*t\('step3'\)/);
+    expect(c).toMatch(/id: 'ai-knights', state: 'aiGames'/);
+    expect(c).toMatch(/id: 'arena', state: 'arena'/);
+    expect(c).toMatch(/<TasksCard \/>/);
+    expect(c).toMatch(/<RecentCard \/>/);
+  });
+
+  it('標題的繁中與英文', () => {
+    const i18n = src('i18n', 'start.ts');
+    for (const s of ["playTitle: '一起玩阿瓦隆'", "contributeTitle: '一起做AI研究'", "playTitle: 'Play Avalon together'", "contributeTitle: 'Research AI with us'",
+      "stats: '戰績統計'", "more: '更多內容'", "reports: '問題回報'", "start: 'Home'", "stats: 'Stats'", "more: 'More'"]) {
+      expect(i18n).toContain(s);
+    }
+  });
+});
+
+describe('首頁「一起玩阿瓦隆」：新手先讀', () => {
   it('五篇都是百科裡現有、沒有被併到別篇的文章', () => {
     const articles = JSON.parse(readFileSync(join(__dirname, '..', '..', 'wiki_data.json'), 'utf8')) as { id: string }[];
     const ids = new Set(articles.map((a) => a.id));
@@ -122,7 +186,7 @@ const issue = (n: number, title: string, labels: string[] = [], body = ''): GhTa
   number: n, title, body, html_url: `https://github.com/x/y/issues/${n}`, created_at: '2026-12-01T00:00:00Z', labels: labels.map((name) => ({ name })),
 });
 
-describe('首頁「一起做」：等人領的任務', () => {
+describe('首頁「一起做AI研究」：等人領的任務', () => {
   it('只算開著、沒人領的 [外部AI] 任務', () => {
     expect(isOpenAiTask(issue(1, '[外部AI][Web][P2] 修一個東西'))).toBe(true);
     expect(isOpenAiTask(issue(2, '[外部AI][Web][P2] 修一個東西', ['已認領']))).toBe(false);
@@ -160,7 +224,7 @@ const pull = (n: number, mergedAt: string | null, body: string, login = 'someone
   number: n, title: `PR ${n}`, body, html_url: `https://github.com/x/y/pull/${n}`, merged_at: mergedAt, user: { login, type },
 });
 
-describe('首頁「一起做」：最近大家做了什麼、這個月參與的人數', () => {
+describe('首頁「一起做AI研究」：最近大家做了什麼、這個月參與的人數', () => {
   it('第一行的 AI／掛名；Claude Code 的署名；機器人帳號不算人', () => {
     expect(prAttribution(pull(1, null, 'AI: ChatGPT / sponsor: @alice\n\n內文'))).toEqual({ ai: 'ChatGPT', sponsor: 'alice' });
     expect(prAttribution(pull(2, null, '\nAI：Gemini / sponsor：bob-2'))).toEqual({ ai: 'Gemini', sponsor: 'bob-2' });
