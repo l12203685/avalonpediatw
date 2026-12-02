@@ -12,6 +12,8 @@ export const LEADERBOARD_URL = 'https://raw.githubusercontent.com/l12203685/aval
 export const BOTS_README_URL = `${REPO_URL}/blob/main/community-bots/README.md`;
 export const TEMPLATE_URL = `${REPO_URL}/tree/main/community-bots/_template`;
 export const BOTS_FOLDER_URL = `${REPO_URL}/tree/main/community-bots`;
+/** 「想做自己的 AI騎士？」：一段話貼給你的 AI，它會帶你做（站長 2026-12-02）。 */
+export const JOIN_PROMPT_URL = `${REPO_URL}/blob/main/docs/JOIN_PROMPT.md`;
 
 export interface SideRating { rating: number; low: number; high: number }
 
@@ -251,4 +253,24 @@ export function fmtDiff(x: number): string {
   const r = Math.round(x * 10) / 10;
   if (r === 0) return '0.0';
   return `${r > 0 ? '+' : '−'}${Math.abs(r).toFixed(1)}`;
+}
+
+/**
+ * 擂台頁的一句強弱（站長 2026-12-02 收攏：不放原始數字表，只說強還是弱）：
+ * 基準＝AI騎士_百科；還沒打過＝還在排；95% 區間整個高於／低於 1500 才說「比百科強／弱」，其他「差不多」。
+ */
+export type KnightStrength = 'baseline' | 'unrated' | 'stronger' | 'weaker' | 'even';
+
+export function knightStrength(bot: Pick<ArenaBot, 'source' | 'seats' | 'rating'>): KnightStrength {
+  if (bot.source === 'reference') return 'baseline';
+  if (!(Number(bot.seats) > 0)) return 'unrated';
+  const { low, high } = bot.rating.overall;
+  if (typeof low === 'number' && low > 1500) return 'stronger';
+  if (typeof high === 'number' && high < 1500) return 'weaker';
+  return 'even';
+}
+
+/** 練習台能指定的騎士 = 伺服器名冊（knights.generated.json，由擂台的官方騎士產生）＋ AI騎士_百科。示範對手、社群機器人不在名冊。 */
+export function canPracticeWith(bot: Pick<ArenaBot, 'source'>): boolean {
+  return bot.source === 'reference' || bot.source === 'house';
 }
