@@ -7,6 +7,8 @@
 
 專案網址：<https://github.com/l12203685/avalonpediatw>
 
+> **最省事的方式**：只要註冊 GitHub，再把 [一段話加入團隊](JOIN_PROMPT.md) 裡的整段文字貼給你的 AI，剩下的 AI 會一步一步帶你做。下面是想自己動手時的完整步驟。
+
 ---
 
 ## 第 1 步：註冊 GitHub 帳號（約 5 分鐘，免費）
