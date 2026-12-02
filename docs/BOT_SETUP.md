@@ -624,3 +624,196 @@ const token = 'secret_token'
 ---
 
 **Last Updated**: 2025-03-25
+
+---
+
+## 環境變數與部署文件對帳（2026-12-02，Issue #282）
+
+> 基準：`main` `c0c3cccfd57fa4d64cc3c9b05a71d6033fbc3282`。逐檔檢查 `packages/server/src/` 的非測試 TypeScript 模組，並對照 `env.KEY` 設定函式、原始 [`render.yaml`](../render.yaml)、[`packages/server/.env.example`](../packages/server/.env.example)、本文件與 [部署文件](DEPLOYMENT.md)。表格只列變數名稱，**絕不列密鑰值**。
+
+「原文件」僅表示修改前兩份文件有無出現該名稱，不代表解釋正確；「程式預設／未設」欄若寫「請依模組核對」，即未確認精確 fallback，不能視為必填。相同變數可能由多個模組讀取，這裡只列主要讀取位置。
+
+| 變數 | 主要程式來源 | 程式預設／未設效果 | 機密 | 舊文件對帳 |
+|---|---|---|---|---|
+| `NODE_ENV` | [`index.ts`](../packages/server/src/index.ts) | development | 否 | 原文件已提及 |
+| `PORT` | [`index.ts`](../packages/server/src/index.ts) | 3001 | 否 | 原文件已提及 |
+| `CORS_ORIGIN` | [`index.ts`](../packages/server/src/index.ts) | 未設：程式允許所有 Origin，正式機以 render.yaml 限制 | 否 | **原文件未提及** |
+| `JWT_SECRET` | [`index.ts`](../packages/server/src/index.ts) | 必填；缺少時拒絕啟動 | 是 | **原文件未提及** |
+| `WEB_BASE_URL` | [`index.ts`](../packages/server/src/index.ts) | 依通知模組回退前端網址 | 否 | **原文件未提及** |
+| `LISTEN_BOT_TARGET` | [`index.ts`](../packages/server/src/index.ts) | http://localhost:5678 | 否 | **原文件未提及** |
+| `JWT_EXPIRES_IN` | [`routes/auth.ts`](../packages/server/src/routes/auth.ts) | 7d | 否 | **原文件未提及** |
+| `FRONTEND_URL` | [`routes/auth.ts`](../packages/server/src/routes/auth.ts) | http://localhost:5173 | 否 | **原文件未提及** |
+| `DISCORD_CLIENT_ID` | [`routes/auth.ts`](../packages/server/src/routes/auth.ts) | 未設：空字串 | 否 | 原文件已提及 |
+| `DISCORD_CLIENT_SECRET` | [`routes/auth.ts`](../packages/server/src/routes/auth.ts) | 未設：OAuth 不可用 | 是 | **原文件未提及** |
+| `DISCORD_REDIRECT_URI` | [`routes/auth.ts`](../packages/server/src/routes/auth.ts) | 未設：本機 callback | 否 | **原文件未提及** |
+| `LINE_CHANNEL_ID` | [`routes/auth.ts`](../packages/server/src/routes/auth.ts) | 選填；未設行為請依模組源碼核對 | 否 | **原文件未提及** |
+| `LINE_CHANNEL_SECRET` | [`routes/auth.ts`](../packages/server/src/routes/auth.ts) | LINE Bot 舊名稱／OAuth 仍用 | 是 | 原文件已提及 |
+| `LINE_REDIRECT_URI` | [`routes/auth.ts`](../packages/server/src/routes/auth.ts) | 未設：本機 callback | 否 | **原文件未提及** |
+| `GUEST_LEGACY_CUTOFF` | [`middleware/guestAuth.ts`](../packages/server/src/middleware/guestAuth.ts) | 未設：內建截止日 | 否 | **原文件未提及** |
+| `ADMIN_SECRET` | [`routes/api.ts`](../packages/server/src/routes/api.ts) | 選填；未設行為請依模組源碼核對 | 是 | **原文件未提及** |
+| `DISCORD_WEBHOOK_URL` | [`routes/feedback.ts`](../packages/server/src/routes/feedback.ts) | 未設：空字串 | 否 | 原文件已提及 |
+| `GITHUB_ACCOUNTS_TOKEN` | [`services/githubAuthAccounts.ts`](../packages/server/src/services/githubAuthAccounts.ts) | 未設：帳號庫不可用 | 是 | 原文件已提及 |
+| `GITHUB_ACCOUNTS_REPO` | [`services/githubAuthAccounts.ts`](../packages/server/src/services/githubAuthAccounts.ts) | 未設：空字串 | 否 | 原文件已提及 |
+| `GITHUB_ACCOUNTS_BRANCH` | [`services/githubAuthAccounts.ts`](../packages/server/src/services/githubAuthAccounts.ts) | main | 否 | 原文件已提及 |
+| `GITHUB_API_BASE` | [`services/githubAuthAccounts.ts`](../packages/server/src/services/githubAuthAccounts.ts) | https://api.github.com | 否 | **原文件未提及** |
+| `GITHUB_RECORDS_TOKEN` | [`services/GitHubGameArchive.ts`](../packages/server/src/services/GitHubGameArchive.ts) | 未設：戰績 GitHub 歸檔不啟用 | 是 | **原文件未提及** |
+| `GITHUB_RECORDS_REPO` | [`services/GitHubGameArchive.ts`](../packages/server/src/services/GitHubGameArchive.ts) | 未設：空字串；現行 Render 指向 monorepo | 否 | **原文件未提及** |
+| `GITHUB_RECORDS_BRANCH` | [`services/GitHubGameArchive.ts`](../packages/server/src/services/GitHubGameArchive.ts) | main | 否 | **原文件未提及** |
+| `DISCORD_BOT_TOKEN` | [`bots/discord/config.ts`](../packages/server/src/bots/discord/config.ts) | 未設：不啟動 Discord Bot | 是 | 原文件已提及 |
+| `DISCORD_GUILD_ID` | [`bots/discord/config.ts`](../packages/server/src/bots/discord/config.ts) | 未設：由 Bot 模組處理預設伺服器 | 否 | 原文件已提及 |
+| `LINE_BOT_CHANNEL_ACCESS_TOKEN` | [`bots/line/config.ts`](../packages/server/src/bots/line/config.ts) | 優先讀；未設回退 LINE_CHANNEL_ACCESS_TOKEN | 是 | **原文件未提及** |
+| `LINE_CHANNEL_ACCESS_TOKEN` | [`bots/line/config.ts`](../packages/server/src/bots/line/config.ts) | 舊名稱備援 | 是 | 原文件已提及 |
+| `LINE_BOT_CHANNEL_SECRET` | [`bots/line/config.ts`](../packages/server/src/bots/line/config.ts) | 優先讀；未設回退 LINE_CHANNEL_SECRET | 是 | **原文件未提及** |
+| `LINE_BOT_COMMANDS_ENABLED` | [`bots/line/config.ts`](../packages/server/src/bots/line/config.ts) | 預設關；true/1/yes/on 啟用 | 否 | **原文件未提及** |
+| `LINE_STATS_COMMANDS_ENABLED` | [`bots/line/config.ts`](../packages/server/src/bots/line/config.ts) | 預設開；false/0/no/off 停用 | 否 | **原文件未提及** |
+| `LINE_GROUP_ID` | [`bots/line/config.ts`](../packages/server/src/bots/line/config.ts) | 未設：空字串 | 否 | **原文件未提及** |
+| `LINE_USER_ID` | [`bots/line/config.ts`](../packages/server/src/bots/line/config.ts) | 未設：空字串 | 否 | **原文件未提及** |
+| `LINE_NOTIFY_CLIENT_ID` | [`bots/line/config.ts`](../packages/server/src/bots/line/config.ts) | 未設：空字串 | 否 | **原文件未提及** |
+| `LINE_NOTIFY_CLIENT_SECRET` | [`bots/line/config.ts`](../packages/server/src/bots/line/config.ts) | 未設：空字串 | 是 | **原文件未提及** |
+| `LOBBY_MIRROR_LINE_GROUP_ID` | [`bots/index.ts`](../packages/server/src/bots/index.ts) | 未設：不啟用 LINE 群端鏡像 | 否 | 原文件已提及 |
+| `LOBBY_MIRROR_DISCORD_CHANNEL_ID` | [`bots/index.ts`](../packages/server/src/bots/index.ts) | 未設：不啟用 Discord 頻道端鏡像 | 否 | 原文件已提及 |
+| `LISTEN_BOT_ENQUEUE_URL` | [`bots/index.ts`](../packages/server/src/bots/index.ts) | 未設回退 LOBBY_MIRROR_LISTEN_BOT_URL | 否 | **原文件未提及** |
+| `LOBBY_MIRROR_LISTEN_BOT_URL` | [`bots/index.ts`](../packages/server/src/bots/index.ts) | 舊入口備援 | 否 | **原文件未提及** |
+| `LISTEN_BOT_PUSH_API_KEY` | [`bots/index.ts`](../packages/server/src/bots/index.ts) | 未設：空 | 是 | **原文件未提及** |
+| `LISTEN_BOT_KEY` | [`bots/index.ts`](../packages/server/src/bots/index.ts) | avalon | 否 | **原文件未提及** |
+| `MIRROR_BOT_REPLIES` | [`bots/ChatMirror.ts`](../packages/server/src/bots/ChatMirror.ts) | 選填；未設行為請依模組源碼核對 | 否 | **原文件未提及** |
+| `CHAT_MIRROR_USE_LEGACY_FORMAT` | [`bots/ChatMirror.ts`](../packages/server/src/bots/ChatMirror.ts) | 選填；未設行為請依模組源碼核對 | 否 | **原文件未提及** |
+| `SIM_COMMANDS_ENABLED` | [`bots/simulation/config.ts`](../packages/server/src/bots/simulation/config.ts) | 預設開；false/0/no/off 關閉 | 否 | **原文件未提及** |
+| `SIM_SESSION_TTL_MINUTES` | [`bots/simulation/config.ts`](../packages/server/src/bots/simulation/config.ts) | 0（閒置不結束）；1–10080 啟用期限 | 否 | **原文件未提及** |
+| `SIM_DISCORD_PUBLIC_CHANNEL_IDS` | [`bots/simulation/config.ts`](../packages/server/src/bots/simulation/config.ts) | 未設：不限定頻道 | 否 | **原文件未提及** |
+| `SIM_LINE_GROUP_IDS` | [`bots/simulation/config.ts`](../packages/server/src/bots/simulation/config.ts) | 未設：不加開其他 LINE 群 | 否 | **原文件未提及** |
+| `SIM_MIRROR_FOLLOWUPS` | [`bots/simulation/config.ts`](../packages/server/src/bots/simulation/config.ts) | 預設不鏡像後續指令 | 否 | **原文件未提及** |
+| `SIM_BELIEF_MODEL` | [`bots/simulation/config.ts`](../packages/server/src/bots/simulation/config.ts) | logic；belief 仍須查實際功能狀態 | 否 | **原文件未提及** |
+| `SIM_BANK_PATH` | [`bots/simulation/bank.ts`](../packages/server/src/bots/simulation/bank.ts) | 選填；未設行為請依模組源碼核對 | 否 | **原文件未提及** |
+| `CHAT_EXPORT_ENABLED` | [`bots/chatExport/config.ts`](../packages/server/src/bots/chatExport/config.ts) | 預設開 | 否 | **原文件未提及** |
+| `CHAT_EXPORT_SHEET_ID` | [`bots/chatExport/config.ts`](../packages/server/src/bots/chatExport/config.ts) | 預設百科試算表；off 關閉 | 否 | **原文件未提及** |
+| `CHAT_EXPORT_ALLOW_PUBLIC_SHEET` | [`bots/chatExport/config.ts`](../packages/server/src/bots/chatExport/config.ts) | 未設／on 類：允許；其餘值拒絕公開目的地 | 否 | **原文件未提及** |
+| `CHAT_EXPORT_EXTRA_SOURCE_IDS` | [`bots/chatExport/config.ts`](../packages/server/src/bots/chatExport/config.ts) | 未設：空清單 | 否 | **原文件未提及** |
+| `CHAT_EXPORT_SOURCE_CHANNEL_IDS` | [`bots/chatExport/config.ts`](../packages/server/src/bots/chatExport/config.ts) | 未設：預設來源 | 否 | **原文件未提及** |
+| `CHAT_EXPORT_EXCLUDE_CHANNEL_IDS` | [`bots/chatExport/config.ts`](../packages/server/src/bots/chatExport/config.ts) | 未設：安全排除清單 | 否 | **原文件未提及** |
+| `CHAT_EXPORT_READING_COPY_SHEET_ID` | [`bots/chatExport/config.ts`](../packages/server/src/bots/chatExport/config.ts) | 預設私人閱讀副本；off 停用 | 否 | **原文件未提及** |
+| `GOOGLE_SERVICE_ACCOUNT_JSON` | [`bots/chatExport/config.ts`](../packages/server/src/bots/chatExport/config.ts) | 選填；未設行為請依模組源碼核對 | 否 | **原文件未提及** |
+| `CONCEPT_DAILY_LINE` | [`bots/conceptDaily/config.ts`](../packages/server/src/bots/conceptDaily/config.ts) | 預設關 | 否 | 原文件已提及 |
+| `CONCEPT_DAILY_LINE_GROUP_IDS` | [`bots/conceptDaily/config.ts`](../packages/server/src/bots/conceptDaily/config.ts) | 選填；未設行為請依模組源碼核對 | 否 | 原文件已提及 |
+| `CONCEPT_DAILY_DISCORD` | [`bots/conceptDaily/config.ts`](../packages/server/src/bots/conceptDaily/config.ts) | 預設關 | 否 | 原文件已提及 |
+| `CONCEPT_DAILY_DISCORD_CHANNEL_IDS` | [`bots/conceptDaily/config.ts`](../packages/server/src/bots/conceptDaily/config.ts) | 選填；未設行為請依模組源碼核對 | 否 | 原文件已提及 |
+| `CONCEPT_DAILY_START` | [`bots/conceptDaily/config.ts`](../packages/server/src/bots/conceptDaily/config.ts) | 06:00（台北） | 否 | 原文件已提及 |
+| `CONCEPT_FEEDBACK` | [`bots/conceptDaily/config.ts`](../packages/server/src/bots/conceptDaily/config.ts) | 預設開 | 否 | 原文件已提及 |
+| `CONCEPT_DAILY_STATE_TOKEN` | [`bots/conceptDaily/config.ts`](../packages/server/src/bots/conceptDaily/config.ts) | 未設回退 GITHUB_ACCOUNTS_TOKEN | 是 | **原文件未提及** |
+| `CONCEPT_DAILY_STATE_REPO` | [`bots/conceptDaily/config.ts`](../packages/server/src/bots/conceptDaily/config.ts) | 未設回退 GITHUB_ACCOUNTS_REPO | 否 | 原文件已提及 |
+| `CONCEPT_DAILY_STATE_BRANCH` | [`bots/conceptDaily/config.ts`](../packages/server/src/bots/conceptDaily/config.ts) | 未設回退 GITHUB_ACCOUNTS_BRANCH 或 main | 否 | **原文件未提及** |
+| `CONCEPT_DAILY_STATE_PATH` | [`bots/conceptDaily/config.ts`](../packages/server/src/bots/conceptDaily/config.ts) | bot-state/concept-daily.json | 否 | **原文件未提及** |
+| `AI_CORPUS_ID_SALT` | [`services/aiLearningCorpus.ts`](../packages/server/src/services/aiLearningCorpus.ts) | 未設回退 CONCEPT_ID_SALT 或內建值 | 是 | **原文件未提及** |
+| `CONCEPT_ID_SALT` | [`services/aiLearningCorpus.ts`](../packages/server/src/services/aiLearningCorpus.ts) | 選填；未設行為請依模組源碼核對 | 是 | 原文件已提及 |
+| `AI_CORPUS_MAX_MEMORY_RECORDS` | [`services/aiLearningCorpus.ts`](../packages/server/src/services/aiLearningCorpus.ts) | 200 | 否 | **原文件未提及** |
+| `AI_CORPUS_MAX_WRITES_PER_HOUR` | [`services/aiLearningCorpus.ts`](../packages/server/src/services/aiLearningCorpus.ts) | 400 | 否 | **原文件未提及** |
+| `AI_CORPUS_MAX_WRITES_PER_DAY` | [`services/aiLearningCorpus.ts`](../packages/server/src/services/aiLearningCorpus.ts) | 4000 | 否 | **原文件未提及** |
+| `AVALON_USE_SMART_LAKE` | [`ai/LakePolicy.ts`](../packages/server/src/ai/LakePolicy.ts) | 預設開；0 關閉 | 否 | **原文件未提及** |
+| `AVALON_EVIL_LAKE_BRING_FRIEND` | [`ai/LakePolicy.ts`](../packages/server/src/ai/LakePolicy.ts) | 預設開；0 關閉 | 否 | **原文件未提及** |
+| `USE_HISTORICAL_PRIOR` | [`ai/priors/PriorLookup.ts`](../packages/server/src/ai/priors/PriorLookup.ts) | 預設 true；false/0 關閉 | 否 | **原文件未提及** |
+| `USE_EV_ACTION_PRIORS` | [`ai/priors/EvActionPriors.ts`](../packages/server/src/ai/priors/EvActionPriors.ts) | 預設 true；false/0 關閉 | 否 | **原文件未提及** |
+| `SELFPLAY_ENABLED` | [`ai/SelfPlayScheduler.ts`](../packages/server/src/ai/SelfPlayScheduler.ts) | production 預設開；明設 false 關 | 否 | **原文件未提及** |
+| `SELFPLAY_GAMES_PER_BATCH` | [`ai/SelfPlayScheduler.ts`](../packages/server/src/ai/SelfPlayScheduler.ts) | 3 | 否 | **原文件未提及** |
+| `SELFPLAY_STARTUP_DELAY_MS` | [`ai/SelfPlayScheduler.ts`](../packages/server/src/ai/SelfPlayScheduler.ts) | 45000 | 否 | **原文件未提及** |
+| `SELFPLAY_INTER_GAME_DELAY_MS` | [`ai/SelfPlayScheduler.ts`](../packages/server/src/ai/SelfPlayScheduler.ts) | 50 | 否 | **原文件未提及** |
+| `SELFPLAY_BATCH_COOLDOWN_MS` | [`ai/SelfPlayScheduler.ts`](../packages/server/src/ai/SelfPlayScheduler.ts) | 15000 | 否 | **原文件未提及** |
+| `SELFPLAY_YIELD_RETRY_MS` | [`ai/SelfPlayScheduler.ts`](../packages/server/src/ai/SelfPlayScheduler.ts) | 10000 | 否 | **原文件未提及** |
+| `SELFPLAY_MEMORY_COOLDOWN_MS` | [`ai/SelfPlayScheduler.ts`](../packages/server/src/ai/SelfPlayScheduler.ts) | 30000 | 否 | **原文件未提及** |
+| `SELFPLAY_QUOTA_RETRY_MS` | [`ai/SelfPlayScheduler.ts`](../packages/server/src/ai/SelfPlayScheduler.ts) | 60000 | 否 | **原文件未提及** |
+| `SELFPLAY_BACKOFF_BASE_MS` | [`ai/SelfPlayScheduler.ts`](../packages/server/src/ai/SelfPlayScheduler.ts) | 15000 | 否 | **原文件未提及** |
+| `SELFPLAY_BACKOFF_MAX_MS` | [`ai/SelfPlayScheduler.ts`](../packages/server/src/ai/SelfPlayScheduler.ts) | 600000 | 否 | **原文件未提及** |
+| `SELFPLAY_MAX_RSS_MB` | [`ai/SelfPlayScheduler.ts`](../packages/server/src/ai/SelfPlayScheduler.ts) | 380 | 否 | **原文件未提及** |
+| `SELFPLAY_MAX_GAMES_PER_HOUR` | [`ai/SelfPlayScheduler.ts`](../packages/server/src/ai/SelfPlayScheduler.ts) | 60 | 否 | **原文件未提及** |
+| `SELFPLAY_MAX_GAMES_PER_DAY` | [`ai/SelfPlayScheduler.ts`](../packages/server/src/ai/SelfPlayScheduler.ts) | 600 | 否 | **原文件未提及** |
+| `GMAIL_SMTP_USER` | [`services/mailer.ts`](../packages/server/src/services/mailer.ts) | 未設回退 GMAIL_USER | 否 | **原文件未提及** |
+| `GMAIL_USER` | [`services/mailer.ts`](../packages/server/src/services/mailer.ts) | SMTP 使用者舊名稱 | 否 | **原文件未提及** |
+| `GMAIL_APP_PASSWORD` | [`services/mailer.ts`](../packages/server/src/services/mailer.ts) | 未設：不建立 SMTP 認證 | 是 | **原文件未提及** |
+| `MAIL_FROM` | [`services/mailer.ts`](../packages/server/src/services/mailer.ts) | 未設回退 GMAIL_FROM／內建寄件位址 | 否 | **原文件未提及** |
+| `GMAIL_FROM` | [`services/mailer.ts`](../packages/server/src/services/mailer.ts) | 寄件地址舊名稱 | 否 | **原文件未提及** |
+| `FIREBASE_API_KEY` | [`services/firebase.ts`](../packages/server/src/services/firebase.ts) | 未設：功能視設定而不可用 | 是 | 原文件已提及 |
+| `FIREBASE_AUTH_DOMAIN` | [`services/firebase.ts`](../packages/server/src/services/firebase.ts) | 選填；未設行為請依模組源碼核對 | 否 | 原文件已提及 |
+| `FIREBASE_PROJECT_ID` | [`services/firebase.ts`](../packages/server/src/services/firebase.ts) | 選填；未設行為請依模組源碼核對 | 否 | 原文件已提及 |
+| `FIREBASE_STORAGE_BUCKET` | [`services/firebase.ts`](../packages/server/src/services/firebase.ts) | 選填；未設行為請依模組源碼核對 | 否 | 原文件已提及 |
+| `FIREBASE_MESSAGING_SENDER_ID` | [`services/firebase.ts`](../packages/server/src/services/firebase.ts) | 選填；未設行為請依模組源碼核對 | 否 | 原文件已提及 |
+| `FIREBASE_APP_ID` | [`services/firebase.ts`](../packages/server/src/services/firebase.ts) | 選填；未設行為請依模組源碼核對 | 否 | 原文件已提及 |
+| `FIREBASE_SERVICE_ACCOUNT_JSON` | [`services/firebase.ts`](../packages/server/src/services/firebase.ts) | 未設：依 SDK 認證路徑 | 否 | **原文件未提及** |
+| `GOOGLE_APPLICATION_CREDENTIALS` | [`services/firebase.ts`](../packages/server/src/services/firebase.ts) | 選填；未設行為請依模組源碼核對 | 是 | **原文件未提及** |
+| `DEBUG_FIREBASE_AUTH` | [`services/firebase.ts`](../packages/server/src/services/firebase.ts) | 選填；未設行為請依模組源碼核對 | 否 | **原文件未提及** |
+| `SUPABASE_URL` | [`services/supabase.ts`](../packages/server/src/services/supabase.ts) | 未設：不啟用 | 否 | **原文件未提及** |
+| `SUPABASE_SERVICE_KEY` | [`services/supabase.ts`](../packages/server/src/services/supabase.ts) | 未設：不啟用 | 是 | **原文件未提及** |
+| `KEEP_ALIVE` | [`services/keepAlive.ts`](../packages/server/src/services/keepAlive.ts) | 未明確關閉時仍需合法 HTTPS URL | 否 | **原文件未提及** |
+| `KEEP_ALIVE_URL` | [`services/keepAlive.ts`](../packages/server/src/services/keepAlive.ts) | 未設回退 RENDER_EXTERNAL_URL/health | 否 | **原文件未提及** |
+| `KEEP_ALIVE_INTERVAL_MIN` | [`services/keepAlive.ts`](../packages/server/src/services/keepAlive.ts) | 10；限制 1–14 分鐘 | 否 | **原文件未提及** |
+| `RENDER_EXTERNAL_URL` | [`services/keepAlive.ts`](../packages/server/src/services/keepAlive.ts) | Render 平台自動注入 | 否 | 原文件已提及 |
+| `BUILD_HASH` | [`routes/version.ts`](../packages/server/src/routes/version.ts) | 未設回退 RENDER_GIT_COMMIT | 否 | **原文件未提及** |
+| `RENDER_GIT_COMMIT` | [`routes/version.ts`](../packages/server/src/routes/version.ts) | 未設回退 SOURCE_COMMIT | 否 | **原文件未提及** |
+| `SOURCE_COMMIT` | [`routes/version.ts`](../packages/server/src/routes/version.ts) | 未設回退程式推導 | 否 | **原文件未提及** |
+| `BUILD_TIMESTAMP` | [`routes/version.ts`](../packages/server/src/routes/version.ts) | 選填；未設行為請依模組源碼核對 | 否 | **原文件未提及** |
+| `WIKI_CONTENT_DIR` | [`services/WikiContentLoader.ts`](../packages/server/src/services/WikiContentLoader.ts) | 選填；未設行為請依模組源碼核對 | 否 | **原文件未提及** |
+| `STATS_LEADERBOARD_CHART` | [`bots/stats/statsQueries.ts`](../packages/server/src/bots/stats/statsQueries.ts) | 選填；未設行為請依模組源碼核對 | 否 | **原文件未提及** |
+| `THREADS_STATE_REPO` | [`bots/conceptDaily/threadsToday.ts`](../packages/server/src/bots/conceptDaily/threadsToday.ts) | 選填；未設行為請依模組源碼核對 | 否 | **原文件未提及** |
+| `THREADS_LIVE_FROM` | [`bots/conceptDaily/threadsToday.ts`](../packages/server/src/bots/conceptDaily/threadsToday.ts) | 選填；未設行為請依模組源碼核對 | 否 | 原文件已提及 |
+| `THREADS_START_DATE` | [`bots/conceptDaily/threadsToday.ts`](../packages/server/src/bots/conceptDaily/threadsToday.ts) | 選填；未設行為請依模組源碼核對 | 否 | **原文件未提及** |
+| `FEEDBACK_COMMAND_ENABLED` | [`bots/feedback/config.ts`](../packages/server/src/bots/feedback/config.ts) | 選填；未設行為請依模組源碼核對 | 否 | **原文件未提及** |
+| `FEEDBACK_DISCORD_CHANNEL_ID` | [`bots/feedback/config.ts`](../packages/server/src/bots/feedback/config.ts) | 選填；未設行為請依模組源碼核對 | 否 | 原文件已提及 |
+| `GITHUB_DISPATCH_TOKEN` | [`services/signagePlayerDispatch.ts`](../packages/server/src/services/signagePlayerDispatch.ts) | 選填；未設行為請依模組源碼核對 | 是 | 原文件已提及 |
+| `SIGNAGE_PLAYER_WORKFLOW` | [`services/signagePlayerDispatch.ts`](../packages/server/src/services/signagePlayerDispatch.ts) | 選填；未設行為請依模組源碼核對 | 否 | 原文件已提及 |
+| `GITHUB_DISPATCH_REPO` | [`services/signagePlayerDispatch.ts`](../packages/server/src/services/signagePlayerDispatch.ts) | 選填；未設行為請依模組源碼核對 | 否 | 原文件已提及 |
+| `NIGHTLY_DISPATCH` | [`services/nightlyDispatch.ts`](../packages/server/src/services/nightlyDispatch.ts) | 選填；未設行為請依模組源碼核對 | 否 | 原文件已提及 |
+| `NIGHTLY_DISPATCH_AT` | [`services/nightlyDispatch.ts`](../packages/server/src/services/nightlyDispatch.ts) | 選填；未設行為請依模組源碼核對 | 否 | 原文件已提及 |
+| `THREADS_DISPATCH` | [`services/threadsDispatch.ts`](../packages/server/src/services/threadsDispatch.ts) | 選填；未設行為請依模組源碼核對 | 否 | 原文件已提及 |
+| `THREADS_POST_HOUR` | [`services/threadsDispatch.ts`](../packages/server/src/services/threadsDispatch.ts) | 選填；未設行為請依模組源碼核對 | 否 | 原文件已提及 |
+
+### 發現的主要落差
+
+- **LINE Bot 雙名稱**：`LINE_BOT_CHANNEL_ACCESS_TOKEN`、`LINE_BOT_CHANNEL_SECRET` 優先；`LINE_CHANNEL_ACCESS_TOKEN`、`LINE_CHANNEL_SECRET` 是 Bot 備援名稱。LINE OAuth 自身仍讀 `LINE_CHANNEL_SECRET`，不能假設兩個模組使用完全相同的命名慣例。
+- **正式部署來源**：目前用 `render.yaml` 的 Render 後端，本文早期的 Railway／Vercel 後端示例屬歷史作法。Render 的 `PORT` 自動注入，`JWT_SECRET` 必填；變更伺服器執行檔會有重啟風險。
+- **戰績倉庫示例過時**：`.env.example` 的 `GITHUB_RECORDS_REPO` 仍是舊獨立倉庫示例；`render.yaml` 現行指向本 monorepo。以部署平台實際設定為準。
+- **文件有、原始碼未直接使用**：早期 `DEPLOYMENT.md` 提及 `DATABASE_URL`、`FIREBASE_PRIVATE_KEY`、`FIREBASE_CLIENT_EMAIL`，`BOT_SETUP.md` 提及 `GAME_SERVER_URL`；這些在已掃描的 `packages/server/src` 中未發現同名的直接 `process.env.KEY` 讀取，可能是歷史部署示例或 SDK 的間接設定，**不表示可以無條件刪除**。
+- **程式有、舊文件沒寫**：SMTP 郵件、版本資訊、AI 自我對打資源限制、模擬瓦開關、GitHub API 位址以及部分備援名稱均已列入上述表格。敏感憑證、服務帳號 JSON 與雜湊用鹽只放正式的 Secrets／Environment，禁止提交值。
+
+### 腳本專用環境變數補充（2026-12-02）
+
+上述 128 項主要依 `packages/server/src/` 的執行程式建立。另掃描 `packages/server/scripts/` 下 **138 個非測試 JS／TS 腳本**的直接 `process.env.KEY` 存取，發現以下 21 個尚未列入主表的設定。**這些不是 Render 正式伺服器必填欄位**；除非執行對應工具／研究流程，勿任意加入正式環境。表中的機密分類只標記需保護的認證值，非機密 ID 也應遵守專案存取政策。
+
+| 變數 | 腳本讀取位置 | 用途／預設（未另設定時） | 機密 |
+|---|---|---|---|
+| `AVALON_VOUCH_FOLLOW_UP_VARIANT` | [`agreementBenchmark.ts`](../packages/server/scripts/agreementBenchmark.ts) | 研究比較用；無值時不啟用指定權重 | 否 |
+| `AVALON_GOOD_VOUCH_VARIANT` | [`agreementBenchmark.ts`](../packages/server/scripts/agreementBenchmark.ts) | 研究比較用；實際格式依 AI 核心解析 | 否 |
+| `AVALON_RED_R1_TEAMMATE_VARIANT` | [`agreementBenchmark.ts`](../packages/server/scripts/agreementBenchmark.ts) | 研究比較用；實際格式依策略模組 | 否 |
+| `AVALON_EVIL_LAKE_HUMAN_VARIANT` | [`redLakeDiagnosis.ts`](../packages/server/scripts/redLakeDiagnosis.ts) | 湖中策略診斷變體；預設配置為程式常數 | 否 |
+| `KNIGHT_MODEL` | [`knights/rsi/arenaEval.ts`](../packages/server/scripts/knights/rsi/arenaEval.ts) | default；RSI 評估紀錄的模型選擇 | 否 |
+| `INIT_CWD` | [`arenaCheck.ts`](../packages/server/scripts/arenaCheck.ts) | 未設使用 process.cwd()；協助解析 CLI 相對路徑 | 否 |
+| `GITHUB_ACTIONS` | [`arenaCheck.ts`](../packages/server/scripts/arenaCheck.ts) | GitHub Actions 通常注入 true；控制工作流程註記 | 否 |
+| `GITHUB_STEP_SUMMARY` | [`threadsPublish.ts`](../packages/server/scripts/threadsPublish.ts) | GitHub Actions 注入 summary 檔案路徑；未設不寫 | 否 |
+| `ADMIN_DISCORD_IDS` | [`listCommunityReports.ts`](../packages/server/scripts/listCommunityReports.ts) | 逗號分隔的管理員 Discord ID；未設由腳本解析為空集合 | 否 |
+| `DISCORD_PAIPU_CHANNEL_ID` | [`signagePaipu.ts`](../packages/server/scripts/signagePaipu.ts) | 預設程式定義的牌譜論壇頻道 | 否 |
+| `DISCORD_PAIPU_WEBHOOK_URL` | [`signagePaipu.ts`](../packages/server/scripts/signagePaipu.ts) | 未設不使用 webhook 後備轉送 | 是 |
+| `THREADS_USER_ID` | [`threadsPublish.ts`](../packages/server/scripts/threadsPublish.ts) | 未設以 API 認證的 me 帳號查詢 | 否 |
+| `THREADS_ACCESS_TOKEN` | [`threadsPublish.ts`](../packages/server/scripts/threadsPublish.ts) | 發布模式必需；未設拒絕執行平台 API | 是 |
+| `IG_PREVIEW` | [`threadsPublish.ts`](../packages/server/scripts/threadsPublish.ts) | 1 才輸出 Instagram 預覽 | 否 |
+| `INSTAGRAM_USER_ID` | [`threadsPublish.ts`](../packages/server/scripts/threadsPublish.ts) | 未設以 API 認證的 me 帳號查詢 | 否 |
+| `INSTAGRAM_ACCESS_TOKEN` | [`threadsPublish.ts`](../packages/server/scripts/threadsPublish.ts) | IG 發布模式必需；未設拒絕執行平台 API | 是 |
+| `THREADS_DATE` | [`threadsPublish.ts`](../packages/server/scripts/threadsPublish.ts) | 未設使用台北今日日期 | 否 |
+| `THREADS_MODE` | [`threadsPublish.ts`](../packages/server/scripts/threadsPublish.ts) | prepare | 否 |
+| `IMAGE_URLS` | [`threadsPublish.ts`](../packages/server/scripts/threadsPublish.ts) | Threads 多圖來源，逗號分隔 | 否 |
+| `IMAGE_URL` | [`threadsPublish.ts`](../packages/server/scripts/threadsPublish.ts) | Threads 單圖後備來源 | 否 |
+| `IG_IMAGE_URLS` | [`threadsPublish.ts`](../packages/server/scripts/threadsPublish.ts) | Instagram 多圖來源，逗號分隔 | 否 |
+
+注意：`THREADS_LIVE_FROM`、`THREADS_START_DATE`、`DISCORD_BOT_TOKEN`、`NODE_ENV`、`WEB_BASE_URL` 等同時被服務或腳本使用的變數已收於主表，不在此重複計數；`INIT_CWD`、`GITHUB_ACTIONS`、`GITHUB_STEP_SUMMARY` 通常是工具或執行平台上下文。CLI 專屬設定由啟動參數覆蓋時，請以實際腳本程式為準。
+
+### 重現對帳的方法
+
+```bash
+# 在 repo 根執行；列出「直接」process.env.KEY 存取，排除測試。
+rg --no-filename -o 'process\.env\.[A-Z][A-Z0-9_]*' packages/server/src \
+  --glob '*.{ts,tsx,js,mjs,cjs}' --glob '!**/*.test.*' --glob '!**/__tests__/**' \
+  | sed 's/^process\.env\.//' | sort -u
+
+# 另查動態欄位、傳參 env.KEY、舊名稱及 scripts。
+rg -n 'process\.env\[|env\.[A-Z][A-Z0-9_]*|process\.env\.' packages/server/src packages/server/scripts
+git diff --check main...HEAD
+```
+
+掃描不含 SDK 內部環境變數，也不等於已登入 Render 查看正式環境，更不保證 `packages/server/scripts` 裡的工具專用變數皆有列入。跨模組別名與動態鍵應依上述指令與來源檔再核查。
+
