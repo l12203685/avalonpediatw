@@ -9,9 +9,10 @@
  *   - 只收原始基本局（梅林、派西、莫甘娜、刺客、莫德雷德、奧伯倫、忠臣、爪牙，可開湖）；其他角色或卡的房間不看、不記、不玩。
  *   - 全程只開一條連線（網站限制每個 IP 每分鐘 60 次連線）；斷線重連至少隔 5 秒，每分鐘最多 6 次。
  *   - 不註冊帳號、不碰驗證碼。record 模式不登入（匿名旁觀公開房間，只讀，不送任何遊戲動作、不說話）。
- *   - play 模式用站長自己註冊的帳號（AVALONGAME_USERNAME／AVALONGAME_PASSWORD）；沒有就不開。暱稱要有「AI騎士」，
- *     坐下就說一句自己是機器人；開局前有人反對就走，對局中有人反對就說「這局打完就走」（網站不讓中途離開）；
- *     每間房只去一隻、桌上至少 4 個真人；房裡有站長自己的帳號（同一個帳號、或 AVALONGAME_AVOID_IDS 列的帳號）就不去。
+ *   - play 模式用站長自己註冊的帳號（AVALONGAME_USERNAME／AVALONGAME_PASSWORD；就是站長本人的帳號）；沒有就不開，登入失敗就停
+ *     （不重試）。不改站長的暱稱：暱稱看不出是 AI騎士 時，坐下那句說明一定要講（本來每次都講）；開局前有人反對就走，對局中有人反對就說「這局打完就走」（網站不讓中途離開）；
+ *     每間房只去一隻、桌上至少 4 個真人；房裡有站長自己的另一個連線（同一個帳號已經坐在房裡、或聊天室出現不是程式送的
+ *     同帳號訊息）、或 AVALONGAME_AVOID_IDS 列的帳號，就不去／開局前離開。
  *   - 存的只有遊戲動作、結果與座號（scripts/avalonGameAdapter.ts gameFile）：不存使用者 id、暱稱、聊天。存檔目錄由 workflow
  *     加密成 artifact（同 RECORDER_ARCHIVE_KEY），不進 repo。
  *   - 公開 log 只有時間、房間雜湊、狀態與數量。
@@ -58,6 +59,8 @@ const log = (msg: string): void => console.log(`[${ts()}] ${msg}`);
 class Conn {
   sock: Sock | null = null;
   private connects: number[] = [];
+  /** 網站回的錯誤（例：動作不合規則、被限流）次數。 */
+  serverErrors = 0;
   constructor(private token?: string) {}
 
   /** 連上（或重連）。每分鐘最多 6 次、至少隔 5 秒（網站：每 IP 每分鐘 60 次）。 */
@@ -74,7 +77,7 @@ class Conn {
         sock.once('connect', () => resolve(true));
         sock.once('connect_error', () => resolve(false));
       });
-      if (ok) { this.sock = sock; return; }
+      if (ok) { sock.on('serverError', () => { this.serverErrors++; }); this.sock = sock; return; }
       sock.close();
       log('連線失敗，稍後再試');
       if (Date.now() > END_AT) throw new Error('time is up');
@@ -190,15 +193,9 @@ async function login(c: Conn, user: string, pass: string): Promise<Me | null> {
   if (!res || res.error || !res.token || !res.id) { log('登入失敗（帳密錯誤或被限制）'); return null; }
   c.setToken(res.token);
   await c.open();
-  let name = String(res.name ?? '');
-  if (!hasBotMark(name)) {
-    // 暱稱要看得出是 AI騎士（不假裝真人）：改成 AI騎士_百科；改不了就不下場
-    const ok = await c.ask<true | { error: string }>('updateUserName', BOT_DISPLAY_NAME);
-    const prof = await c.ask<{ name?: string }>('getMyProfile');
-    name = String(prof?.name ?? (ok === true ? BOT_DISPLAY_NAME : name));
-    log(`暱稱沒有「AI騎士」，改名${hasBotMark(name) ? '成功' : '失敗'}`);
-  }
-  if (!hasBotMark(name)) return null;
+  const name = String(res.name ?? '');
+  // 帳號是站長自己的（站長 12/02：同一個帳號），不改他的暱稱；暱稱看不出是 AI騎士 時，坐下那句說明一定要講（本來就每次都講）
+  log(`暱稱${hasBotMark(name) ? '有' : '沒有'}「AI騎士」標記；坐下一定先說明自己是 AI 機器人`);
   return { id: res.id, name };
 }
 
@@ -339,13 +336,17 @@ async function act(c: Conn, uuid: string, seat: PlaySeat, g: AgcGame, d: AgcDeci
 }
 
 /** 房裡有沒有不能同房的人（同一個帳號已經在房裡＝站長自己正在用；或站長其他帳號）。 */
+let objections = 0;
+let joins = 0;
+let actionErrors = 0;
 const ownerPresent = (st: AgcRoomState, me: Me): boolean => st.players.some((p) => (p.id === me.id) || AVOID_IDS.has(p.id));
 
 /** 坐進一間房打一局；回傳 'played' | 'left'。 */
 async function playRoom(c: Conn, me: Me, uuid: string): Promise<'played' | 'left'> {
   const ref = roomRef(uuid);
   let st = await roomState(c, uuid);
-  if (!st || st.stage !== 'created' || ownerPresent(st, me)) { c.emit('leaveRoom', uuid); return 'left'; }
+  // 站長本人（同一個帳號）坐在房裡、或聊天室有這個帳號說過話（他在這間房）→ 不去
+  if (!st || st.stage !== 'created' || ownerPresent(st, me) || (st.chat ?? []).some((m) => m.userID === me.id)) { c.emit('leaveRoom', uuid); return 'left'; }
   const humans0 = st.players.length;
   if (!humansOutnumberBots(humans0, 1) || humans0 < 4 || roomSetupReason(st.options, humans0 + 1)) { c.emit('leaveRoom', uuid); return 'left'; }
   c.emit('joinGame', uuid);
@@ -353,8 +354,16 @@ async function playRoom(c: Conn, me: Me, uuid: string): Promise<'played' | 'left
   st = await roomState(c, uuid);
   if (!st || !st.players.some((p) => p.id === me.id)) { log(`${ref} 加入不了`); c.emit('leaveRoom', uuid); return 'left'; }
   const seenChat = new Set<string>((st.chat ?? []).map((m) => `${m.timestamp}|${m.userID}`));
-  const sentAt = Date.now();
-  await c.ask('sendMessage', uuid, DISCLOSURE_LINE, `agc-${sentAt}`);
+  /** 自己送出的聊天（requestID）；同一個帳號、不是自己送的 → 站長本人的另一個連線也在這間房。 */
+  const mine = new Set<string>();
+  let ownerSession = false;
+  const say = async (text: string): Promise<void> => {
+    const rid = `agc-${Date.now()}-${mine.size}`;
+    mine.add(text);
+    await c.ask('sendMessage', uuid, text, rid);
+  };
+  await say(DISCLOSURE_LINE);
+  joins++;
   log(`${ref} 坐下（${humans0} 個真人），已說明自己是 AI 機器人`);
   const newChats = (s: AgcRoomState): string[] => {
     const out: string[] = [];
@@ -362,13 +371,14 @@ async function playRoom(c: Conn, me: Me, uuid: string): Promise<'played' | 'left
       const k = `${m.timestamp}|${m.userID}`;
       if (seenChat.has(k)) continue;
       seenChat.add(k);
-      if (m.userID !== me.id && m.kind !== 'sticker' && m.message) out.push(m.message);
+      if (m.userID === me.id) { if (m.message && !mine.has(m.message)) ownerSession = true; continue; }
+      if (m.kind !== 'sticker' && m.message) out.push(m.message);
     }
     return out;
   };
   const leaveNow = async (why: string): Promise<'left'> => {
     log(`${ref} 離開：${why}`);
-    await c.ask('sendMessage', uuid, LEAVE_NOW_LINE, `agc-${Date.now()}`);
+    await say(LEAVE_NOW_LINE);
     c.emit('leaveGame', uuid); c.emit('leaveRoom', uuid);
     return 'left';
   };
@@ -379,7 +389,8 @@ async function playRoom(c: Conn, me: Me, uuid: string): Promise<'played' | 'left
     await c.ensure();
     st = await roomState(c, uuid);
     if (!st) return 'left';
-    if (newChats(st).some((m) => isObjection(m, 'lobby'))) return leaveNow('有人不希望機器人加入');
+    if (newChats(st).some((m) => isObjection(m, 'lobby'))) { objections++; return leaveNow('有人不希望機器人加入'); }
+    if (ownerSession) return leaveNow('同一個帳號的另一個連線（站長本人）也在這間房');
     if (st.stage === 'started' && st.game) break;
     const humans = st.players.filter((p) => p.id !== me.id).length;
     if (!st.players.some((p) => p.id === me.id)) { log(`${ref} 座位不見了（被請出），不再回來`); c.emit('leaveRoom', uuid); return 'left'; }
@@ -409,14 +420,15 @@ async function playRoom(c: Conn, me: Me, uuid: string): Promise<'played' | 'left
     if (fresh?.game) game = fresh.game;
     if (fresh && !objected && newChats(fresh).some((m) => isObjection(m, 'game'))) {
       objected = true;
-      await c.ask('sendMessage', uuid, LEAVE_AFTER_GAME_LINE, `agc-${Date.now()}`);
+      objections++;
+      await say(LEAVE_AFTER_GAME_LINE);
       log(`${ref} 對局中有人反對：這局打完就走`);
     }
     const key = `${game.stage}|${game.history?.length ?? 0}|${game.vote}`;
     if (key !== lastKey) { lastKey = key; last = Date.now(); }
     if (Date.now() - last > 20 * 60_000) { log(`${ref} 整桌 20 分鐘沒動，放棄`); break; }
     const d = pendingDecisionAgc(game, me.id);
-    if (d) { try { await act(c, uuid, seat, game, d); } catch (e) { log(`動作失敗：${String(e).slice(0, 60)}`); } }
+    if (d) { try { await act(c, uuid, seat, game, d); } catch (e) { actionErrors++; log(`動作失敗：${String(e).slice(0, 60)}`); } }
   }
   const f = finishedGame(game);
   if (f && !why) {
@@ -426,7 +438,7 @@ async function playRoom(c: Conn, me: Me, uuid: string): Promise<'played' | 'left
   }
   // 房主按「再來一局」時，網站會把整桌（含自己）搬進新房間：收到就離開新房間
   c.on('restartGame', (next: string) => { c.emit('leaveGame', next); c.emit('leaveRoom', next); });
-  await c.ask('sendMessage', uuid, objected ? LEAVE_NOW_LINE : 'AI騎士：謝謝大家，我先離開 / Thanks for the game!', `agc-${Date.now()}`);
+  await say(objected ? LEAVE_NOW_LINE : 'AI騎士：謝謝大家，我先離開 / Thanks for the game!');
   await sleep(3000);
   c.emit('leaveRoom', uuid);
   return f ? 'played' : 'left';
@@ -453,7 +465,7 @@ async function play(): Promise<void> {
     await sleep(10_000);
   }
   c.close();
-  log(`play 結束：打完 ${played} 局`);
+  log(`play 結束：坐下 ${joins} 次、打完 ${played} 局、被反對 ${objections} 次、動作錯誤 ${actionErrors} 次、網站回錯誤 ${c.serverErrors} 次`);
 }
 
 async function main(): Promise<void> {
