@@ -79,21 +79,21 @@ export default function ArenaPage(): JSX.Element {
   return (
     <div className="relative z-10 mx-auto max-w-4xl space-y-4 overflow-x-hidden px-3 py-4 text-white sm:px-4" data-testid="arena-page">
       <header className="space-y-1">
-        <h1 className="flex items-center gap-2 text-lg font-bold"><Swords size={20} className="flex-shrink-0 text-rose-300" />{t('title')}</h1>
+        <h1 className="flex items-center gap-2 text-lg font-bold"><Swords size={20} aria-hidden="true" className="flex-shrink-0 text-rose-300" />{t('title')}</h1>
         <p className="text-xs leading-relaxed text-zinc-300">{t('intro')}</p>
       </header>
 
       <section className={cardCls} aria-label={t('boardTitle')} data-testid="arena-board">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="flex min-w-0 items-center gap-1.5 text-sm font-bold"><Trophy size={16} className="flex-shrink-0 text-amber-300" />{t('boardTitle')}</h2>
+          <h2 className="flex min-w-0 items-center gap-1.5 text-sm font-bold"><Trophy size={16} aria-hidden="true" className="flex-shrink-0 text-amber-300" />{t('boardTitle')}</h2>
           {status !== 'loading' && (
             <button type="button" onClick={() => { setStatus('loading'); load(); }} className="inline-flex min-h-[36px] flex-shrink-0 items-center gap-1 rounded-md px-2 py-1.5 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-white">
-              <RefreshCw size={12} className="flex-shrink-0" />{t('retry')}
+              <RefreshCw size={12} aria-hidden="true" className="flex-shrink-0" />{t('retry')}
             </button>
           )}
         </div>
         <p className="text-xs leading-relaxed text-zinc-400">{t('boardHint')}</p>
-        {status === 'loading' && <p className="mt-2 flex items-center gap-2 text-xs text-zinc-400"><Loader2 size={14} className="animate-spin" />{t('loading')}</p>}
+        {status === 'loading' && <p className="mt-2 flex items-center gap-2 text-xs text-zinc-400"><Loader2 size={14} aria-hidden="true" className="animate-spin" />{t('loading')}</p>}
         {status === 'failed' && <p className="mt-2 text-xs text-zinc-400">{t('loadFailed')}</p>}
         {status === 'ok' && board && (
           <>
@@ -117,7 +117,7 @@ export default function ArenaPage(): JSX.Element {
 
       <section className={`${cardCls} flex flex-wrap items-center justify-between gap-2`} data-testid="arena-practice">
         <div className="min-w-0 flex-1 basis-60">
-          <h2 className="flex items-center gap-1.5 text-sm font-bold"><Bot size={16} className="flex-shrink-0 text-sky-300" />{t('practiceTitle')}</h2>
+          <h2 className="flex items-center gap-1.5 text-sm font-bold"><Bot size={16} aria-hidden="true" className="flex-shrink-0 text-sky-300" />{t('practiceTitle')}</h2>
           <p className="mt-0.5 text-xs leading-relaxed text-zinc-400">{t('practiceBody')}</p>
         </div>
         <button
@@ -126,7 +126,7 @@ export default function ArenaPage(): JSX.Element {
           data-testid="arena-practice-go"
           className="inline-flex min-h-[36px] flex-shrink-0 items-center gap-1 rounded-lg border border-sky-500/60 bg-sky-950/40 px-3 py-1.5 text-xs font-bold text-sky-100 hover:bg-sky-900/50"
         >
-          {t('practiceGo')}<ChevronRight size={14} className="flex-shrink-0" />
+          {t('practiceGo')}<ChevronRight size={14} aria-hidden="true" className="flex-shrink-0" />
         </button>
       </section>
 

@@ -49,20 +49,20 @@ function StatusBadge({ status }: { status: 'pending' | 'approved' | 'rejected' }
   if (status === 'approved') {
     return (
       <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/50 bg-emerald-950/60 px-2 py-0.5 text-[11px] font-semibold text-emerald-200">
-        <CheckCircle2 size={12} />已核准
+        <CheckCircle2 size={12} aria-hidden="true" />已核准
       </span>
     );
   }
   if (status === 'rejected') {
     return (
       <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/50 bg-rose-950/60 px-2 py-0.5 text-[11px] font-semibold text-rose-200">
-        <XCircle size={12} />已退回
+        <XCircle size={12} aria-hidden="true" />已退回
       </span>
     );
   }
   return (
     <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/50 bg-amber-950/60 px-2 py-0.5 text-[11px] font-semibold text-amber-200">
-      <Clock size={12} />待站長審核
+      <Clock size={12} aria-hidden="true" />待站長審核
     </span>
   );
 }
@@ -204,11 +204,11 @@ export default function MyKnightPage(): JSX.Element {
       <section className={cardCls}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="flex flex-wrap items-center gap-2 text-lg font-bold">
-            <Shield size={20} className="text-amber-300" />
+            <Shield size={20} aria-hidden="true" className="text-amber-300" />
             {t('mine.title')}
             {data?.user.isAdmin && (
               <span className="inline-flex items-center gap-1 rounded-full border border-sky-400/50 bg-sky-950/60 px-2 py-0.5 text-[11px] font-semibold text-sky-200">
-                <ShieldCheck size={12} />站長
+                <ShieldCheck size={12} aria-hidden="true" />站長
               </span>
             )}
           </h1>
@@ -219,7 +219,7 @@ export default function MyKnightPage(): JSX.Element {
               disabled={loading}
               className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-300 hover:bg-zinc-800 hover:text-white"
             >
-              <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />重新整理
+              <RefreshCw size={12} aria-hidden="true" className={loading ? 'animate-spin' : ''} />重新整理
             </button>
           )}
         </div>
@@ -228,7 +228,7 @@ export default function MyKnightPage(): JSX.Element {
 
       {loading && (
         <div className={`${cardCls} flex items-center gap-2 text-sm text-zinc-300`}>
-          <Loader2 size={16} className="animate-spin text-amber-300" />載入我的騎士資料中…
+          <Loader2 size={16} aria-hidden="true" className="animate-spin text-amber-300" />載入我的騎士資料中…
         </div>
       )}
 
@@ -242,7 +242,7 @@ export default function MyKnightPage(): JSX.Element {
       {!loading && authRequired && (
         <section className={cardCls} data-testid="my-knight-login-required">
           <h2 className="flex items-center gap-2 text-sm font-bold text-amber-200">
-            <LogIn size={16} />{t('mine.loginTitle')}
+            <LogIn size={16} aria-hidden="true" />{t('mine.loginTitle')}
           </h2>
           <p className="text-xs leading-relaxed text-zinc-300">{t('mine.loginBody')}</p>
           <button
@@ -251,7 +251,7 @@ export default function MyKnightPage(): JSX.Element {
             className="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-4 py-2 text-sm font-bold text-black hover:bg-amber-300"
             data-testid="my-knight-go-login"
           >
-            <LogIn size={15} />{t('mine.loginGo')}
+            <LogIn size={15} aria-hidden="true" />{t('mine.loginGo')}
           </button>
         </section>
       )}
@@ -263,7 +263,7 @@ export default function MyKnightPage(): JSX.Element {
           {data.knight && (
             <section className={cardCls} data-testid="my-knight-card">
               <h2 className="flex flex-wrap items-center gap-2 break-all text-sm font-bold text-amber-200">
-                <Shield size={16} className="flex-shrink-0" />{data.knight.displayName}
+                <Shield size={16} aria-hidden="true" className="flex-shrink-0" />{data.knight.displayName}
               </h2>
               {knightStyle && <p className="text-xs leading-relaxed text-zinc-300">{knightStyle}</p>}
               <p className="text-xs text-zinc-400">{t('mine.practiceHint')}</p>
@@ -274,7 +274,7 @@ export default function MyKnightPage(): JSX.Element {
           <section className={cardCls} data-testid="my-knight-claim-section">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="flex items-center gap-1.5 text-sm font-bold text-zinc-100">
-                <UserCheck size={16} className="text-amber-300" />帳號 ↔ 玩家 ID 認領（「這個 ID 是我」）
+                <UserCheck size={16} aria-hidden="true" className="text-amber-300" />帳號 ↔ 玩家 ID 認領（「這個 ID 是我」）
               </h2>
               <span className="text-xs text-zinc-400">登入帳號：{data.user.displayName}</span>
             </div>
@@ -329,7 +329,7 @@ export default function MyKnightPage(): JSX.Element {
                   className="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-3.5 py-1.5 text-xs font-bold text-black hover:bg-amber-300 disabled:opacity-50"
                   data-testid="my-knight-claim-submit"
                 >
-                  {claimBusy ? <Loader2 size={14} className="animate-spin" /> : <UserCheck size={14} />}
+                  {claimBusy ? <Loader2 size={14} aria-hidden="true" className="animate-spin" /> : <UserCheck size={14} aria-hidden="true" />}
                   送出「這個 ID 是我」
                 </button>
                 {claimMsg && (
@@ -370,7 +370,7 @@ export default function MyKnightPage(): JSX.Element {
             <section className="space-y-3 rounded-xl border border-sky-700/50 bg-sky-950/20 p-3 sm:p-4" data-testid="my-knight-admin-panel">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="flex items-center gap-1.5 text-sm font-bold text-sky-200">
-                  <ShieldCheck size={16} />站長審核介面（待審核 {pendingAdminCount} 筆）
+                  <ShieldCheck size={16} aria-hidden="true" />站長審核介面（待審核 {pendingAdminCount} 筆）
                 </h2>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
@@ -382,7 +382,7 @@ export default function MyKnightPage(): JSX.Element {
                     className="inline-flex items-center gap-1 rounded-md border border-amber-500/60 bg-amber-950/50 px-2.5 py-1 text-xs font-semibold text-amber-200 hover:bg-amber-900/50"
                     data-testid="my-knight-replay-quiz-link"
                   >
-                    <Sparkles size={12} />站長重玩測驗
+                    <Sparkles size={12} aria-hidden="true" />站長重玩測驗
                   </button>
                   <button
                     type="button"
@@ -396,7 +396,7 @@ export default function MyKnightPage(): JSX.Element {
               {adminMsg && <p className="text-xs text-emerald-300">{adminMsg}</p>}
               {adminLoading ? (
                 <p className="flex items-center gap-2 text-xs text-zinc-400">
-                  <Loader2 size={14} className="animate-spin" />讀取認領申請中…
+                  <Loader2 size={14} aria-hidden="true" className="animate-spin" />讀取認領申請中…
                 </p>
               ) : visibleAdminClaims.length === 0 ? (
                 <p className="text-xs text-zinc-400">目前沒有{adminShowAll ? '' : '待審核的'}認領申請。</p>
@@ -431,7 +431,7 @@ export default function MyKnightPage(): JSX.Element {
                             onClick={() => void handleAdminReview(c.id, 'approved')}
                             className="inline-flex items-center gap-1 rounded-md bg-emerald-500 px-3 py-1 text-xs font-bold text-black hover:bg-emerald-400 disabled:opacity-50"
                           >
-                            <Check size={13} />核准
+                            <Check size={13} aria-hidden="true" />核准
                           </button>
                           <button
                             type="button"
@@ -439,7 +439,7 @@ export default function MyKnightPage(): JSX.Element {
                             onClick={() => void handleAdminReview(c.id, 'rejected')}
                             className="inline-flex items-center gap-1 rounded-md border border-rose-500/60 bg-rose-950/60 px-3 py-1 text-xs font-bold text-rose-200 hover:bg-rose-900/60 disabled:opacity-50"
                           >
-                            <XCircle size={13} />退回
+                            <XCircle size={13} aria-hidden="true" />退回
                           </button>
                         </div>
                       ) : (
@@ -460,9 +460,9 @@ export default function MyKnightPage(): JSX.Element {
       <JoinKnightBlock />
 
       <button type="button" className={linkCls} onClick={() => openAiKnightsTab('practice')} data-testid="my-knight-practice">
-        <Bot size={16} className="flex-shrink-0 text-sky-300" />
+        <Bot size={16} aria-hidden="true" className="flex-shrink-0 text-sky-300" />
         <span className="min-w-0 flex-1">{t('mine.practiceGo')}</span>
-        <ChevronRight size={16} className="flex-shrink-0 text-zinc-500" />
+        <ChevronRight size={16} aria-hidden="true" className="flex-shrink-0 text-zinc-500" />
       </button>
     </div>
   );

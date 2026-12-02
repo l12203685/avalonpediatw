@@ -14,7 +14,7 @@ export default function JoinKnightBlock({ advanced = false }: { advanced?: boole
   return (
     <section className="rounded-xl border border-amber-500/40 bg-amber-950/20 p-3 sm:p-4" data-testid="join-knight">
       <h2 className="flex items-center gap-1.5 text-sm font-bold text-amber-100">
-        <Sparkles size={16} className="flex-shrink-0 text-amber-300" />{t('join.title')}
+        <Sparkles size={16} aria-hidden="true" className="flex-shrink-0 text-amber-300" />{t('join.title')}
       </h2>
       <p className="mt-1 text-xs leading-relaxed text-zinc-200">{t('join.body')}</p>
       <a
@@ -24,7 +24,7 @@ export default function JoinKnightBlock({ advanced = false }: { advanced?: boole
         data-testid="join-knight-prompt"
         className="mt-2.5 inline-flex min-h-[40px] max-w-full items-center gap-1.5 rounded-lg bg-amber-400 px-4 py-2 text-sm font-bold text-black hover:bg-amber-300"
       >
-        <ExternalLink size={15} className="flex-shrink-0" />
+        <ExternalLink size={15} aria-hidden="true" className="flex-shrink-0" />
         <span className="min-w-0">{t('join.button')}</span>
       </a>
       {advanced && (
