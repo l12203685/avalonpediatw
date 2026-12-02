@@ -107,7 +107,7 @@ export default function PracticeReplayExportCard({
   const replayText = useMemo(
     () => (detailed
       ? formatPracticeReplayDetailText(room, { currentPlayerId, seats })
-      : formatPracticeReplayText(room)),
+      : formatPracticeReplayText(room, { currentPlayerId })),
     [room, currentPlayerId, seats, detailed],
   );
 

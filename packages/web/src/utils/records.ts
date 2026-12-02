@@ -221,11 +221,8 @@ export function sortedTeam(team: string): string {
   return [...team].sort((a, b) => RECORDS_SEATS.indexOf(a as never) - RECORDS_SEATS.indexOf(b as never)).join('');
 }
 
-/**
- * 照 DC 牌譜頻道的格式重組文字（牌譜各行 → 六碼 → 刺客刺殺:X → 1.暱稱 … 0.暱稱），可複製貼回 DC。
- * names: false = 不列暱稱（練習局複製用，站長 2026-12-02「我只要簡單的數字就好」）。
- */
-export function recordsText(game: RecordGame, opts: { names?: boolean } = {}): string {
+/** 照 DC 牌譜頻道的格式重組文字（牌譜各行 → 六碼 → 刺客刺殺:X → 1.暱稱 … 0.暱稱），可複製貼回 DC。 */
+export function recordsText(game: RecordGame): string {
   const lakes = new Map(game.lakes.map((l) => [l.after, l]));
   const lines: string[] = [];
   game.rounds.forEach((round, i) => {
@@ -236,7 +233,7 @@ export function recordsText(game: RecordGame, opts: { names?: boolean } = {}): s
   });
   lines.push(game.config);
   lines.push(`刺客刺殺:${game.outcome === '三紅' ? '' : game.assassination}`);
-  if (opts.names !== false) RECORDS_SEATS.forEach((seat, i) => lines.push(`${seat}.${game.names[i] ?? ''}`));
+  RECORDS_SEATS.forEach((seat, i) => lines.push(`${seat}.${game.names[i] ?? ''}`));
   return lines.join('\n');
 }
 

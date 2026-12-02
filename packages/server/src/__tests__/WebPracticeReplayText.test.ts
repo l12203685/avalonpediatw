@@ -2,7 +2,8 @@
  * 單機練習局純文字牌譜與角色答案單元測試（Issue #238）。
  *
  * 預設複製的是牌譜紀錄同一套簡寫（站長 2026-12-02），用一場真的練習局（9 位 AI騎士＋站長，沒有暱稱）當固定題：
- * 輸出要跟站長給的樣子一行一行對得上，並且能被牌譜解析器（sheetsGameRecordParser）讀回同一局。
+ * 輸出要跟站長給的樣子一行一行對得上（結尾「刺殺對象」「遊戲結果」、座位.暱稱），並且能被牌譜解析器
+ * （sheetsGameRecordParser）讀回同一局。
  *
  * 詳細版（formatPracticeReplayDetailText）驗證：
  * - 第十個座位一律寫「0家」，絕不出現「10家」「10號」
@@ -364,8 +365,10 @@ function makeRoomFromSummary(): Room {
   };
 }
 
+const EXPECTED_NAMES = ['1.AI騎士_ED_01', '2.AI騎士_ED_02', '3.AI騎士_ED_03', '4.AI騎士_ED_04', '5.AI騎士_ED_05',
+  '6.AI騎士_ED_06', '7.AI騎士_ED_07', '8.AI騎士_ED_08', '9.AI騎士_ED_09'];
+
 const EXPECTED_COMPACT = [
-  '練習局 PRACTICE-0566EBB7E4｜10人｜三藍活',
   '168',
   '279',
   '340',
@@ -389,33 +392,39 @@ const EXPECTED_COMPACT = [
   '14568 0+',
   'ooooo',
   '792035',
-  '刺客刺殺:1',
+  '刺殺對象: 1',
+  '遊戲結果: 三藍活',
+  ...EXPECTED_NAMES,
+  '0.你',
 ];
 
 describe('practiceReplayText compact version (owner 2026-12-02)', () => {
-  it('prints the real practice game exactly in the 牌譜紀錄 notation, no names', () => {
-    const text = formatPracticeReplayText(makeRoomFromSummary());
+  it('prints the real practice game exactly in the 牌譜紀錄 notation, the viewer as 你', () => {
+    const text = formatPracticeReplayText(makeRoomFromSummary(), { currentPlayerId: 'p10' });
     expect(text.split('\n')).toEqual(EXPECTED_COMPACT);
-    expect(text).not.toContain('AI騎士');
     expect(text).not.toContain('真人');
     expect(text).not.toMatch(/10\s*(家|號)/);
+    // 沒給自己是誰：照座位名
+    expect(formatPracticeReplayText(makeRoomFromSummary()).split('\n').slice(-1)).toEqual(['0.真人']);
   });
 
-  it('is the same text the records page builds (recordsText), plus the one-line header', () => {
+  it('is the same text the records page builds (recordsText), only the 刺客刺殺 line becomes 刺殺對象＋遊戲結果', () => {
     const room = makeRoomFromSummary();
-    const body = recordsText(practiceRecordGame(room)).split('\n');
-    // 牌譜紀錄頁的完整版多了 10 行「座位.暱稱」；練習局複製不列暱稱。
-    expect(body.slice(0, -10)).toEqual(EXPECTED_COMPACT.slice(1));
-    expect(body.slice(-10)).toEqual(['1.AI騎士_ED_01', '2.AI騎士_ED_02', '3.AI騎士_ED_03', '4.AI騎士_ED_04', '5.AI騎士_ED_05',
-      '6.AI騎士_ED_06', '7.AI騎士_ED_07', '8.AI騎士_ED_08', '9.AI騎士_ED_09', '0.真人']);
+    const records = recordsText(practiceRecordGame(room)).split('\n');
+    const end = EXPECTED_COMPACT.indexOf('792035') + 1;
+    expect(records.slice(0, end)).toEqual(EXPECTED_COMPACT.slice(0, end));
+    expect(records[end]).toBe('刺客刺殺:1');
+    expect(records.slice(end + 1)).toEqual([...EXPECTED_NAMES, '0.真人']);
   });
 
   it('round-trips through the 牌譜 parser: same teams, votes, missions, lake claims, roles and assassination', () => {
     const room = makeRoomFromSummary();
-    const text = formatPracticeReplayText(room);
+    const text = formatPracticeReplayText(room, { currentPlayerId: 'p10' });
     const lines = text.split('\n');
-    const config = lines[lines.length - 2];
-    const target = /^刺客刺殺:(.*)$/.exec(lines[lines.length - 1])?.[1] ?? '';
+    const at = lines.findIndex((line) => line.startsWith('刺殺對象: '));
+    const config = lines[at - 1];
+    const target = lines[at].slice('刺殺對象: '.length);
+    expect(lines[at + 1]).toBe('遊戲結果: 三藍活');
     const v2 = parseSheetsGameCell({
       gameText: text,
       roleCode: config,
@@ -453,15 +462,13 @@ describe('practiceReplayText compact version (owner 2026-12-02)', () => {
 
   it('marks in-team rejects with - and writes ? for an undeclared lake and for roles not in the game', () => {
     const room = makeTenPlayerPracticeRoom();
-    const lines = formatPracticeReplayText(room).split('\n');
-    expect(lines[0]).toBe('練習局 PRACTICE-A1B2｜10人｜三藍活');
+    const lines = formatPracticeReplayText(room, { currentPlayerId: 'human-1' }).split('\n');
     // 第 1 局第 1 派：隊伍 1、3、0 全贊成，沒有異常
-    expect(lines[1]).toBe('130');
+    expect(lines[0]).toBe('130');
     // 第 1 局第 2 派：隊伍 1、2、4，外白 3、5、6
-    expect(lines[2]).toBe('124 356+');
-    expect(lines.slice(3, 7)).toEqual(['ooo', '1270 89+', 'ooxx', '0>7 o']);
-    expect(lines).toContain('789021');
-    expect(lines[lines.length - 1]).toBe('刺客刺殺:3');
+    expect(lines[1]).toBe('124 356+');
+    expect(lines.slice(2, 10)).toEqual(['ooo', '1270 89+', 'ooxx', '0>7 o', '789021', '刺殺對象: 3', '遊戲結果: 三藍活', '1.你']);
+    expect(lines[lines.length - 1]).toBe('0.AI騎士_百科_09');
 
     const inBlack = makeTenPlayerPracticeRoom({
       voteHistory: [{ round: 1, attempt: 1, leader: 'human-1', team: ['human-1', 'bot-2', 'bot-4'], approved: false,
@@ -469,7 +476,7 @@ describe('practiceReplayText compact version (owner 2026-12-02)', () => {
       questHistory: [],
       ladyOfTheLakeHistory: [],
     });
-    expect(formatPracticeReplayText(inBlack).split('\n')[1]).toBe('124 24- 3+');
+    expect(formatPracticeReplayText(inBlack).split('\n')[0]).toBe('124 24- 3+');
 
     const undeclared = makeTenPlayerPracticeRoom({
       ladyOfTheLakeHistory: [{ round: 2, holderId: 'bot-10', targetId: 'bot-7', result: 'evil', declared: false }],
@@ -484,6 +491,11 @@ describe('practiceReplayText compact version (owner 2026-12-02)', () => {
     sevenPlayers.ladyOfTheLakeHistory = [];
     sevenPlayers.assassinTargetId = undefined;
     sevenPlayers.endReason = 'assassination_timeout';
-    expect(formatPracticeReplayText(sevenPlayers).split('\n')).toEqual(['練習局 PRACTICE-A1B2｜7人｜三藍活', '7???21', '刺客刺殺:']);
+    expect(formatPracticeReplayText(sevenPlayers, { currentPlayerId: 'human-1' }).split('\n')).toEqual(['7???21', '刺殺對象: 無', '遊戲結果: 三藍活', '1.你',
+      '2.AI騎士_百科_01', '3.AI騎士_百科_02', '4.AI騎士_百科_03', '5.AI騎士_百科_04', '6.AI騎士_百科_05', '7.AI騎士_百科_06']);
+
+    const threeRed = makeTenPlayerPracticeRoom({ evilWins: true, endReason: 'failed_quests', assassinTargetId: undefined });
+    expect(formatPracticeReplayText(threeRed).split('\n')).toContain('遊戲結果: 三紅');
+    expect(formatPracticeReplayText(threeRed).split('\n')).toContain('刺殺對象: 無');
   });
 });

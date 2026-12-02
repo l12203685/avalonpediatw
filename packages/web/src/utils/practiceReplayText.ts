@@ -2,9 +2,10 @@
  * 單機練習局純文字牌譜與角色答案格式化工具（Issue #238）。
  *
  * 預設複製的是「牌譜紀錄」同一套簡寫（站長 2026-12-02：「我只要簡單的數字就好 你要像牌譜記錄那邊呈現的格式一樣
- * 這樣大家才能針對牌譜有問題的地方做回應」）：一行標頭（房號、人數、結果），接著直接用 records.ts 的 recordsText
- * ——每次提議一行隊伍座位（0 = 0家；內黑「7-」、外白「0+」；第 5 次強制局不標）、任務牌一行 o／x、湖「0>9 o」
- * （o／x = 持湖者宣告的好／壞，沒宣告寫 ?）、六碼配置（刺娜德奧派梅的座位）、「刺客刺殺:X」。不列暱稱。
+ * 這樣大家才能針對牌譜有問題的地方做回應」），直接用 records.ts 的 recordsText 印：每次提議一行隊伍座位
+ * （0 = 0家；內黑「7-」、外白「0+」；第 5 次強制局不標）、任務牌一行 o／x、湖「0>9 o」（o／x = 持湖者宣告的
+ * 好／壞，沒宣告寫 ?）、六碼配置（刺娜德奧派梅的座位）。結尾照站長指定（同日）：「刺殺對象: 1」「遊戲結果: 三藍活」，
+ * 下面跟牌譜一樣每個座位一行「1.暱稱」（機器人是 AI騎士 的座位名，自己寫「你」）。
  * 舊的逐派列出贊成／反對座位的寫法留在「詳細版」（formatPracticeReplayDetailText）。
  *
  * 慣例：
@@ -355,9 +356,8 @@ export function practiceRecordGame(room: Room): RecordGame {
 }
 
 /**
- * 練習局複製用的文字牌譜（預設）：一行標頭＋牌譜紀錄同一套簡寫（見檔頭）。例：
+ * 練習局複製用的文字牌譜（預設，見檔頭）。例：
  *
- *   練習局 PRACTICE-0566EBB7E4｜10人｜三藍活
  *   168
  *   …
  *   158
@@ -366,12 +366,33 @@ export function practiceRecordGame(room: Room): RecordGame {
  *   0>9 o
  *   …
  *   792035
- *   刺客刺殺:1
+ *   刺殺對象: 1
+ *   遊戲結果: 三藍活
+ *   1.AI騎士_ED_01
+ *   …
+ *   0.你
  */
-export function formatPracticeReplayText(room: Room): string {
-  const outcome = getPracticeOutcomeSummary(room);
-  const header = `練習局 ${room.id}｜${Object.keys(room.players).length}人｜${outcome.shortLabel}`;
-  return `${header}\n${recordsText(practiceRecordGame(room), { names: false })}`;
+export function formatPracticeReplayText(
+  room: Room,
+  options: Pick<PracticeReplayTextOptions, 'currentPlayerId'> = {},
+): string {
+  const game = practiceRecordGame(room);
+  const ids = Object.keys(room.players);
+  if (options.currentPlayerId) {
+    const me = ids.indexOf(options.currentPlayerId);
+    if (me !== -1) game.names[me] = '你';
+  }
+  // recordsText 的結尾固定是「六碼、刺客刺殺:X、10 行座位.暱稱」：刺客刺殺那行換成站長指定的兩行，
+  // 不到 10 人時沒人的座位（「8.」這種空行）拿掉。
+  const lines = recordsText(game).split('\n');
+  const names = lines.slice(-10).filter((line) => !/^[0-9]\.$/.test(line));
+  const body = lines.slice(0, -11);
+  return [
+    ...body,
+    `刺殺對象: ${game.assassination || '無'}`,
+    `遊戲結果: ${getPracticeOutcomeSummary(room).shortLabel}`,
+    ...names,
+  ].join('\n');
 }
 
 /**
