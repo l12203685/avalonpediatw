@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { BookOpen, ChevronDown, ChevronRight, Copy, ExternalLink, Gavel, RotateCw, Search, Table2, Users } from 'lucide-react';
+import { BookOpen, ChevronDown, ChevronRight, ExternalLink, Gavel, RotateCw, Search, Table2, Users } from 'lucide-react';
 import SuggestBox from '../components/console/SuggestBox';
+import JoinPromptBox, { JOIN_PROMPT_URL } from '../components/console/JoinPromptBox';
 import { conceptsHash, type ConceptCard } from '../utils/concepts';
 import {
   CONCEPT_FIELDS,
@@ -24,7 +25,7 @@ import {
   type GhComment,
   type GhIssue,
 } from '../utils/siteConsole';
-import { fetchDecisionIssues, fetchFeedbackIssues, fetchIssueComments, fetchJoinPrompt } from '../services/siteConsole';
+import { fetchDecisionIssues, fetchFeedbackIssues, fetchIssueComments } from '../services/siteConsole';
 import crosstab from '../data/opening11Crosstab.json';
 
 /**
@@ -323,38 +324,10 @@ function ConceptsTab(): JSX.Element {
 
 // ── 怎麼參與 ──────────────────────────────────────────────
 
-const JOIN_PROMPT = `${REPO_URL}/blob/main/docs/JOIN_PROMPT.md`;
 const HOW_TO_JOIN = `${REPO_URL}/blob/main/docs/HOW_TO_JOIN.md`;
 const ext = (href: string, label: string): JSX.Element => (
   <a href={href} target="_blank" rel="noopener noreferrer" className="text-indigo-300 underline">{label}</a>
 );
-
-/** 「貼給 AI 的整段文字」：即時讀 docs/JOIN_PROMPT.md（網站不另存一份），附複製按鈕；讀不到就只留連結。 */
-function JoinPromptBox(): JSX.Element {
-  const [prompt, setPrompt] = useState<string | null | undefined>(undefined);
-  const [copied, setCopied] = useState<'ok' | 'fail' | null>(null);
-  const box = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => { fetchJoinPrompt().then(setPrompt); }, []);
-  if (prompt === undefined) return <p className="text-xs text-zinc-500">讀取要貼給 AI 的那段話…</p>;
-  if (prompt === null) return <p className="text-xs text-zinc-400">讀不到那段話，請按上面的「三步驟加入」打開來複製。</p>;
-  const copy = (): void => {
-    const fail = (): void => { setCopied('fail'); box.current?.select(); };
-    try { void navigator.clipboard.writeText(prompt).then(() => setCopied('ok'), fail); } catch { fail(); }
-  };
-  return (
-    <div className="space-y-1.5">
-      <textarea ref={box} readOnly value={prompt} rows={7} onFocus={(e) => e.currentTarget.select()} aria-label="貼給 AI 的整段文字"
-        className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs leading-relaxed text-zinc-200" />
-      <div className="flex flex-wrap items-center gap-2">
-        <button type="button" onClick={copy} className="inline-flex items-center gap-1 rounded-md bg-amber-500 px-3 py-1.5 text-xs font-semibold text-black hover:bg-amber-400">
-          <Copy size={12} />複製這段話
-        </button>
-        {copied === 'ok' && <span className="text-xs text-emerald-300" role="status">已複製，貼給你的 AI 就好</span>}
-        {copied === 'fail' && <span className="text-xs text-amber-300" role="status">沒辦法自動複製，字已選好，請自己複製</span>}
-      </div>
-    </div>
-  );
-}
 
 function JoinTab(): JSX.Element {
   const [issues, setIssues] = useState<GhIssue[] | null>(null);
@@ -372,7 +345,7 @@ function JoinTab(): JSX.Element {
           <li>在你平常用的 AI（ChatGPT、Claude、Gemini…）設定裡連上你的 GitHub。找不到也沒關係，AI 會告訴你要貼什麼、貼到哪裡。</li>
           <li>把下面這段話複製貼給你的 AI，跟它說你想幫什麼忙。</li>
         </ol>
-        <a href={JOIN_PROMPT} target="_blank" rel="noopener noreferrer"
+        <a href={JOIN_PROMPT_URL} target="_blank" rel="noopener noreferrer"
           className="inline-flex items-center gap-1 rounded-md bg-amber-500 px-4 py-2 text-sm font-bold text-black hover:bg-amber-400">
           三步驟加入（新手）<ExternalLink size={13} />
         </a>
