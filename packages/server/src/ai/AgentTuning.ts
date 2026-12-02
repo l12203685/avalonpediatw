@@ -1746,6 +1746,12 @@ export interface AgentTuning {
   r12Mix94: number;
   /** 第 94 回合 `r12MixSide94`（位元）：1 = 藍方、2 = 紅方；0 = 兩邊。 */
   r12MixSide94: number;
+  /** 第 95 回合 `neiHeiRead95` = λ（練習局回饋 12/2「不吃我資訊就別派我」）：藍方信念把別人（不是隊長）在隊上的反對票（內黑）多算 λ 次、不打折（讀成「他覺得這隊有紅」）。 */
+  neiHeiRead95: number;
+  /** 第 95 回合 `neiHeiConsistency95` = δ：忠臣／派西隊長不派「放了內黑的人、又放了他內黑過的那一隊其他人全部」的隊（不信他就別派他）；換成乾淨機率 ≥ δ × 原本的隊裡最好的。殘差層也不能換成這種隊。 */
+  neiHeiConsistency95: number;
+  /** 第 95 回合 `knightCopyAny95`（0／1）：AI騎士 殘差層的照抄護欄看同一局前面每一次非強制提議（現行只看上一次）。 */
+  knightCopyAny95: number;
   /** 第 92 回合 `recursiveRead92` = d（1／2）：藍方信念把第 1、2 局的提議用第 d 層派隊模型遞迴讀（`belief/levelK92.ts`）。 */
   recursiveRead92: number;
   /** 第 92 回合 `r1HideBelief92`（0–1，0 = 關）：藍方貝氏信念在第 1 局任務成功（0 失敗）時，紅方藏牌的最低似然權重 P(0失敗 | R1, 1紅) ≥ h（2紅以上按比例放大且不超過 h），避免過度低估 R1 藏紅並把 R2 失敗全灌到 0家。 */
@@ -2297,6 +2303,9 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'r12RespectScope94',
   'r12Mix94',
   'r12MixSide94',
+  'neiHeiRead95',
+  'neiHeiConsistency95',
+  'knightCopyAny95',
   'issue238Ai01',
   'issue238Ai02',
   'issue238Ai03',
@@ -2699,6 +2708,9 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   r12RespectScope94: 0,
   r12Mix94: 0,
   r12MixSide94: 0,
+  neiHeiRead95: 0,
+  neiHeiConsistency95: 0,
+  knightCopyAny95: 0,
   issue238Ai01: 0,
   issue238Ai02: 0,
   issue238Ai03: 0,
@@ -3250,6 +3262,9 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   r12RespectScope94: 0,
   r12Mix94: 0,
   r12MixSide94: 0,
+  neiHeiRead95: 0,
+  neiHeiConsistency95: 0,
+  knightCopyAny95: 0,
   issue238Ai01: 0,
   issue238Ai02: 0,
   issue238Ai03: 0,
@@ -3652,6 +3667,9 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   r12RespectScope94: 'AVALON_TUNING_R12_RESPECT_SCOPE_94',
   r12Mix94: 'AVALON_TUNING_R12_MIX_94',
   r12MixSide94: 'AVALON_TUNING_R12_MIX_SIDE_94',
+  neiHeiRead95: 'AVALON_TUNING_NEI_HEI_READ_95',
+  neiHeiConsistency95: 'AVALON_TUNING_NEI_HEI_CONSISTENCY_95',
+  knightCopyAny95: 'AVALON_TUNING_KNIGHT_COPY_ANY_95',
   issue238Ai01: 'AVALON_TUNING_ISSUE_238_AI_01',
   issue238Ai02: 'AVALON_TUNING_ISSUE_238_AI_02',
   issue238Ai03: 'AVALON_TUNING_ISSUE_238_AI_03',
@@ -4413,6 +4431,21 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     const value = raw === undefined ? 0 : Number.parseInt(raw, 10);
     if (!Number.isInteger(value) || value < 0 || value > 3) throw new Error(`${name} needs an integer 0–3, got "${raw}"`);
     return { [name]: value } as Partial<AgentTuning>;
+  }
+  if (name === 'neiHeiRead95') {
+    const value = raw === undefined ? 1 : Number.parseFloat(raw);
+    if (!Number.isFinite(value) || value < 0 || value > 5) throw new Error(`neiHeiRead95 needs a number in [0, 5], got "${raw}"`);
+    return { neiHeiRead95: value };
+  }
+  if (name === 'neiHeiConsistency95') {
+    const value = raw === undefined ? 0.5 : Number.parseFloat(raw);
+    if (!Number.isFinite(value) || value < 0 || value > 1) throw new Error(`neiHeiConsistency95 needs a number in [0, 1], got "${raw}"`);
+    return { neiHeiConsistency95: value };
+  }
+  if (name === 'knightCopyAny95') {
+    const value = raw === undefined ? 1 : Number.parseInt(raw, 10);
+    if (value !== 0 && value !== 1) throw new Error(`knightCopyAny95 needs 0 or 1, got "${raw}"`);
+    return { knightCopyAny95: value };
   }
   if (name === 'knightRideGuard94') {
     const value = raw === undefined ? 1 : Number.parseInt(raw, 10);

@@ -590,6 +590,12 @@ export interface BayesOptions {
    */
   retroWhite91?: number;
   /**
+   * Round 95 `neiHeiRead95` (Round95.ts; practice feedback 12/2「不吃我資訊就別派我」): blue seats only. An in-team reject (內黑) by another seat
+   * (not the leader) on a non-forced proposal counts λ more times, untempered: + λ·log P(reject | voter's camp, on the team, team has red).
+   * Absent = off.
+   */
+  neiHeiRead95?: number;
+  /**
    * Round 91 `winWhiten91` (Realism91.ts): blue seats only. A successful mission whose team the viewer's own certainty proves holds a red: that mission's
    * term counts (1 − w). Absent = off.
    */
@@ -766,7 +772,7 @@ function posterior(obs: PlayerObservation, opts: Readonly<BayesOptions>): Poster
   // (λ·recursive + (1 − λ)·level 0; same L1* worlds) — the pick stays near the current one and only leans toward the recursive read.
   const blend = opts.leadBlend ?? 0;
   if (blend > 0 && blend < 1 && (opts.leadRecursive ?? 0) > 0 && obs.gamePhase === 'team_select' && recursiveLeadInScope(obs, opts.recursiveLeadScope ?? 0)) {
-    const blendKey = `${(opts.blueVoteTemper ?? 0) > 0 ? `bvt${opts.blueVoteTemper}|` : ''}${(opts.copyWeight55 ?? 1) !== 1 ? `cd${opts.copyWeight55}|` : ''}${(opts.copyRepeatWeight55b ?? 1) !== 1 ? `cr${opts.copyRepeatWeight55b}|` : ''}${opts.copyFreq55b ? 'cf|' : ''}${(opts.copyCap63 ?? 0) > 0 ? `cc${opts.copyCap63}|` : ''}${opts.missionRole56 ? 'mr|' : ''}${(opts.missionScore68 ?? 0) > 0 ? `ms${opts.missionScore68}|` : ''}${(opts.retroWhite91 ?? 0) > 0 ? `rw${opts.retroWhite91}|` : ''}${(opts.winWhiten91 ?? 0) > 0 ? `ww${opts.winWhiten91}|` : ''}${(opts.r1HideBelief92 ?? 0) > 0 ? `r1h${opts.r1HideBelief92}|` : ''}${opts.viewpoint53 ? `vp${opts.viewpoint53.scale},${opts.viewpoint53.skipForced ? 1 : 0},${opts.viewpoint53.power ?? 1}|` : ''}${blend}|${opts.lakeCal ?? 1}|${opts.lakeIso === true ? 1 : 0}|${opts.pendingProposal === true ? 1 : 0}${(opts.lakePick ?? 0) > 0 ? `|lp${opts.lakePick}` : ''}${opts.rationality50 ? `|ra${opts.rationality50.scale}${opts.rationality50.noVote ? 'n' : ''}${opts.rationality50.weights === 'all' ? 'A' : ''}` : ''}${(opts.lakeSusp50 ?? 0) > 0 ? `|ls${opts.lakeSusp50}` : ''}`;
+    const blendKey = `${(opts.blueVoteTemper ?? 0) > 0 ? `bvt${opts.blueVoteTemper}|` : ''}${(opts.copyWeight55 ?? 1) !== 1 ? `cd${opts.copyWeight55}|` : ''}${(opts.copyRepeatWeight55b ?? 1) !== 1 ? `cr${opts.copyRepeatWeight55b}|` : ''}${opts.copyFreq55b ? 'cf|' : ''}${(opts.copyCap63 ?? 0) > 0 ? `cc${opts.copyCap63}|` : ''}${opts.missionRole56 ? 'mr|' : ''}${(opts.missionScore68 ?? 0) > 0 ? `ms${opts.missionScore68}|` : ''}${(opts.retroWhite91 ?? 0) > 0 ? `rw${opts.retroWhite91}|` : ''}${(opts.neiHeiRead95 ?? 0) > 0 ? `nh${opts.neiHeiRead95}|` : ''}${(opts.winWhiten91 ?? 0) > 0 ? `ww${opts.winWhiten91}|` : ''}${(opts.r1HideBelief92 ?? 0) > 0 ? `r1h${opts.r1HideBelief92}|` : ''}${opts.viewpoint53 ? `vp${opts.viewpoint53.scale},${opts.viewpoint53.skipForced ? 1 : 0},${opts.viewpoint53.power ?? 1}|` : ''}${blend}|${opts.lakeCal ?? 1}|${opts.lakeIso === true ? 1 : 0}|${opts.pendingProposal === true ? 1 : 0}${(opts.lakePick ?? 0) > 0 ? `|lp${opts.lakePick}` : ''}${opts.rationality50 ? `|ra${opts.rationality50.scale}${opts.rationality50.noVote ? 'n' : ''}${opts.rationality50.weights === 'all' ? 'A' : ''}` : ''}${(opts.lakeSusp50 ?? 0) > 0 ? `|ls${opts.lakeSusp50}` : ''}`;
     let store = blendCaches.get(blendKey);
     if (!store) { store = new WeakMap(); blendCaches.set(blendKey, store); }
     const hit = store.get(obs);
@@ -928,6 +934,8 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
   const ms68 = blueSeat && obs.allPlayerIds.length === 10 ? opts.missionScore68 ?? 0 : 0;
   // Round 91 `retroWhite91` / `winWhiten91` (Realism91.ts): blue seats only.
   const rw91 = blueSeat ? opts.retroWhite91 ?? 0 : 0;
+  // Round 95 `neiHeiRead95` (Round95.ts): blue seats only.
+  const nh95 = blueSeat ? Math.max(0, opts.neiHeiRead95 ?? 0) : 0;
   const ww91 = blueSeat ? Math.min(1, opts.winWhiten91 ?? 0) : 0;
   // Round 92 `recursiveRead92` (Round92.ts): blue seats only.
   // Loyal seats only: Percival's thumb reading and Merlin keep their own (the PG1129 Percival-lake ruling fixture moved with it on).
@@ -944,7 +952,7 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
   const dm89Loyal = dm89Mode === 'loyal' && !recMix;
   const dm89Perc = dm89Mode === 'percival' && !recMix && !recProps;
   const dm89 = dm89Loyal || dm89Perc ? opts.worldDM89! : null;
-  const fullKey = `${dm89 ? `|dm${dm89Loyal ? 'L' : 'P'}${dm89.lambda},${dm89.percival ? 1 : 0}${dm89.lake ? 1 : 0}${dm89.lakeFirst ? 1 : 0}${dm89.softVotes ? 1 : 0}${dm89.untempered ? 1 : 0}${dm89.noVotes ? 1 : 0}${dm89.publicViews ? 1 : 0}` : ''}${blueVT > 0 ? `|bvt${blueVT}` : ''}${mr56 ? '|mr' : ''}${ms68 > 0 ? `|ms${ms68}` : ''}${rw91 > 0 ? `|rw${rw91}` : ''}${ww91 > 0 ? `|ww${ww91}` : ''}${rr92 > 0 ? `|rr${rr92}` : ''}${r1Hide92 > 0 ? `|r1h${r1Hide92}` : ''}${copyW !== 1 ? `|cd${copyW}` : ''}${copyRW !== 1 ? `|cr${copyRW}` : ''}${copyFreq ? '|cf' : ''}${copyCap > 0 ? `|cc${copyCap}` : ''}${vp53 ? `|vp${vp53.scale},${vp53.skipForced ? 1 : 0},${vp53.power ?? 1}${vp53.cover ? `,c${vp53.cover.share}r${vp53.cover.rounds}` : ''}` : ''}${key}${rec > 0 ? `|L0${level0Signature(opts.recursiveLevel0)}` : ''}${pending ? '|pend' : ''}${lakeCal !== 1 ? `|lc${lakeCal}` : ''}${lakeIso ? '|iso' : ''}${lakePick > 0 ? `|lp${lakePick}` : ''}${rPow !== 1 ? `|rp${rPow}` : ''}${tremble > 0 ? `|tr${tremble}${trembleMask !== 7 ? `m${trembleMask}` : ''}` : ''}${rat50 > 0 ? `|ra${rat50}${rat50W}` : ''}${susp50 > 0 ? `|ls${susp50}` : ''}`;
+  const fullKey = `${dm89 ? `|dm${dm89Loyal ? 'L' : 'P'}${dm89.lambda},${dm89.percival ? 1 : 0}${dm89.lake ? 1 : 0}${dm89.lakeFirst ? 1 : 0}${dm89.softVotes ? 1 : 0}${dm89.untempered ? 1 : 0}${dm89.noVotes ? 1 : 0}${dm89.publicViews ? 1 : 0}` : ''}${blueVT > 0 ? `|bvt${blueVT}` : ''}${mr56 ? '|mr' : ''}${ms68 > 0 ? `|ms${ms68}` : ''}${rw91 > 0 ? `|rw${rw91}` : ''}${nh95 > 0 ? `|nh${nh95}` : ''}${ww91 > 0 ? `|ww${ww91}` : ''}${rr92 > 0 ? `|rr${rr92}` : ''}${r1Hide92 > 0 ? `|r1h${r1Hide92}` : ''}${copyW !== 1 ? `|cd${copyW}` : ''}${copyRW !== 1 ? `|cr${copyRW}` : ''}${copyFreq ? '|cf' : ''}${copyCap > 0 ? `|cc${copyCap}` : ''}${vp53 ? `|vp${vp53.scale},${vp53.skipForced ? 1 : 0},${vp53.power ?? 1}${vp53.cover ? `,c${vp53.cover.share}r${vp53.cover.rounds}` : ''}` : ''}${key}${rec > 0 ? `|L0${level0Signature(opts.recursiveLevel0)}` : ''}${pending ? '|pend' : ''}${lakeCal !== 1 ? `|lc${lakeCal}` : ''}${lakeIso ? '|iso' : ''}${lakePick > 0 ? `|lp${lakePick}` : ''}${rPow !== 1 ? `|rp${rPow}` : ''}${tremble > 0 ? `|tr${tremble}${trembleMask !== 7 ? `m${trembleMask}` : ''}` : ''}${rat50 > 0 ? `|ra${rat50}${rat50W}` : ''}${susp50 > 0 ? `|ls${susp50}` : ''}`;
   let store = caches.get(fullKey);
   if (!store) { store = new WeakMap(); caches.set(fullKey, store); }
   const hit = store.get(obs);
@@ -1120,6 +1128,7 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
         }
         if (tempered) lv += voteLogIx(campIx(x.b), x.on, hasRed, p.r3, x.yes, p.keyRound); else lp += voteLogIx(campIx(x.b), x.on, hasRed, p.r3, x.yes, p.keyRound);
         if (p.retro91 && !x.on && (w & x.b) !== 0) { const r = rw91 * (x.yes ? -RETRO_A : RETRO_R); if (tempered) lv += r; else lp += r; }
+        if (nh95 > 0 && x.on && !x.yes && x.b !== p.leaderBit) lp += nh95 * voteLogIx(campIx(x.b), true, hasRed, p.r3, false, p.keyRound);
       }
       if (p.copyW !== 1) { lp = lp0 + p.copyW * (lp - lp0); lpp = lpp0 + p.copyW * (lpp - lpp0); lv = lv0 + p.copyW * (lv - lv0); }
     }
@@ -1436,6 +1445,7 @@ export function bayesOptionsOf(t: Readonly<Partial<AgentTuning>>): BayesOptions 
     ...((t.missionRole56 ?? 0) > 0 ? { missionRole56: true } : {}),
     ...((t.missionScore68 ?? 0) > 0 ? { missionScore68: t.missionScore68 } : {}),
     ...((t.retroWhite91 ?? 0) > 0 ? { retroWhite91: t.retroWhite91 } : {}),
+    ...((t.neiHeiRead95 ?? 0) > 0 ? { neiHeiRead95: t.neiHeiRead95 } : {}),
     ...((t.winWhiten91 ?? 0) > 0 ? { winWhiten91: t.winWhiten91 } : {}),
     ...((t.recursiveRead92 ?? 0) > 0 ? { recursiveRead92: t.recursiveRead92 } : {}),
     ...((t.r1HideBelief92 ?? 0) > 0 ? { r1HideBelief92: t.r1HideBelief92 } : {}),

@@ -65,6 +65,7 @@ import { nearTieTeam91, saveTimeRedLead91, saveTimeVote91 } from '../Realism91';
 import { infoTeam92, tablePlanTeam92 } from '../Round92';
 import { exactCopyTeam93, ironBiteTeam93, redSpreadTeam93 } from '../Round93';
 import { r12MixTeam94, r12RespectTeam94, redBreakTeam94 } from '../Round94';
+import { neiHeiConsistencyTeam95 } from '../Round95';
 import { ai01TwoRedR3White, ai02SplitR1AnchorTeam, ai03ClarifySplitTeam, ai04TwoBlueR3Team, ai04TwoBlueR3Vote } from '../Issue238Exp';
 import { loyalR2ReuseTeam, merlinR2PublicTeam } from '../BlueRound30';
 import { bayesVoteCriteria, r1SpreadTeam } from '../BlueRound33';
@@ -835,6 +836,9 @@ export class ForwardAgent implements AvalonAgent {
           if (mx !== act) { act = mx; summary = `${summary} → a 1-2 choice drawn at the human rate (round 94)`; }
           const rr = r12RespectTeam94(this.baseline.tuning, obs, act, allowed);
           if (rr !== act) { act = rr; summary = `${summary} → keeps one of the earlier R1 teams (round 94)`; }
+          // Round 95 `neiHeiConsistency95` (default off): not the in-team rejecter together with all the others of the team he rejected.
+          const nc = neiHeiConsistencyTeam95(this.baseline.tuning, obs, act, allowed);
+          if (nc !== act) { act = nc; summary = `${summary} → consistent with an in-team reject (round 95)`; }
           return this.post56(obs, { ...alt, action: act, reasoningTrace: { ...alt.reasoningTrace, summary } });
         }
       }
@@ -990,6 +994,10 @@ export class ForwardAgent implements AvalonAgent {
         if (mx !== d.action) return { ...d, action: mx, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a 1-2 choice drawn at the human rate for this role and private information (round 94)` } };
         const rr = r12RespectTeam94(this.baseline.tuning, obs, d.action, allowed93);
         if (rr !== d.action) return { ...d, action: rr, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → keeps one of the earlier R1 teams (respect; round 94)` } };
+        // Round 95 `neiHeiConsistency95` (Round95.ts; practice feedback 12/2「不吃我資訊就別派我」): a loyal / Percival leader does not send the seat that
+        // rejected a team it was on together with all the others of that team (believe him: drop them; doubt him: drop him). Off: unchanged.
+        const nc = neiHeiConsistencyTeam95(this.baseline.tuning, obs, d.action, allowed93);
+        if (nc !== d.action) return { ...d, action: nc, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → consistent with an in-team reject (round 95)` } };
       }
       if (proven.length > 0) provenRedStats.teams++;
       if (lakeBar.some((id) => d.action.type === 'team_select' && d.action.teamIds.includes(id))) {
