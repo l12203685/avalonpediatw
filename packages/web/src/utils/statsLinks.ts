@@ -25,6 +25,7 @@
  *      #ai-history (#ai-progress)                    → 百科AI 優化歷程（站長 2026-11-20；不用登入。見 utils/aiHistory.ts）
  *      #seat-filler (#fill、#補位)                   → 百科AI 對局頁（最上面是「叫百科AI 補位」表單；站長 2026-11-19，不用登入）
  *      #reports (#feedback、#fixes、#回報)            → 回報與修正（站長 2026-11-19：回報的處理狀態公開在網站上；不用登入）
+ *      #console (#主控台)                            → 百科主控台（站長 2026-12-02；公開、不用登入。見 pages/SiteConsolePage.tsx）
  *      #collab (#ai-collab、#external-ai)            → 用你的 AI 一起改百科（站長 2026-11-26；不用登入。見 pages/CollabPage.tsx）
  *      #arena (#ai-arena、#bots、#擂台)               → AI 擂台：自建機器人與排行榜（站長 2026-11-26；不用登入。見 pages/ArenaPage.tsx）
  *      #ai-knights (#knights、#AI騎士團)              → AI騎士團（站長 2026-11-26：AI騎士 相關的都在一頁，開「對局」分頁；
@@ -72,6 +73,8 @@ export const PUBLIC_STATS_STATES: ReadonlySet<GameState> = new Set<GameState>([
   'myKnight',
   // 站長私人重玩測驗（統一 AI騎士 C；頁內由後端嚴格驗證站長身分）
   'replayQuiz',
+  // 百科主控台（站長 2026-12-02：把主控台 artifact 放到網站上、公開、不用登入）
+  'siteConsole',
 ]);
 
 export type StatsLink =
@@ -88,6 +91,7 @@ export type StatsLink =
   | { kind: 'arena' }
   | { kind: 'myKnight' }
   | { kind: 'replayQuiz' }
+  | { kind: 'siteConsole' }
   | { kind: 'wiki'; id: string | null }
   | { kind: 'concepts'; id: string | null };
 
@@ -131,6 +135,7 @@ export function parseStatsHash(hash: string | null | undefined): StatsLink | nul
   // AI騎士團（站長 2026-11-26：AI騎士 相關的都在一頁）：#ai-knights 開第一個分頁「對局」；#my-knight 開「我的騎士」
   if (/^(?:ai-?knights?|knights|AI%E9%A8%8E%E5%A3%AB%E5%9C%98|AI騎士團)$/i.test(raw)) return { kind: 'aiGames', id: null };
   if (/^(?:my-?knight|%E6%88%91%E7%9A%84%E9%A8%8E%E5%A3%AB|我的騎士)$/i.test(raw)) return { kind: 'myKnight' };
+  if (/^(?:console|site-?console|%E4%B8%BB%E6%8E%A7%E5%8F%B0|主控台)$/i.test(raw)) return { kind: 'siteConsole' };
   if (/^(?:replay-?quiz|%E9%87%8D%E7%8E%A9%E6%B8%AC%E9%A9%97|重玩測驗)$/i.test(raw)) return { kind: 'replayQuiz' };
   const aiGames = parseAiGamesHash(raw);
   if (aiGames) return { kind: 'aiGames', id: aiGames.id };

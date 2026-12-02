@@ -43,6 +43,7 @@ import CollabPage from './pages/CollabPage';
 import ArenaPage from './pages/ArenaPage';
 import MyKnightPage from './pages/MyKnightPage';
 import ReplayQuizPage from './pages/ReplayQuizPage';
+import SiteConsolePage from './pages/SiteConsolePage';
 import AiKnightsHub, { isAiKnightsState } from './components/aiKnights/AiKnightsHub';
 import FeedbackButton from './components/FeedbackButton';
 import ToastContainer from './components/ToastContainer';
@@ -76,6 +77,8 @@ function stateOfLink(link: StatsLink | null): GameState | null {
       return 'myKnight';
     case 'replayQuiz':
       return 'replayQuiz';
+    case 'siteConsole':
+      return 'siteConsole';
     case 'wiki':
     case 'concepts':
       return 'wiki';
@@ -124,6 +127,7 @@ function App(): JSX.Element {
       else if (link.kind === 'arena') store.setGameState('arena');
       else if (link.kind === 'myKnight') store.setGameState('myKnight');
       else if (link.kind === 'replayQuiz') store.setGameState('replayQuiz');
+      else if (link.kind === 'siteConsole') store.setGameState('siteConsole');
       else if (link.kind === 'wiki' || link.kind === 'concepts') store.setGameState('wiki');
       else if (link.kind === 'records') {
         store.setGameState('records');
@@ -556,6 +560,7 @@ function App(): JSX.Element {
           {shownState === 'arena' && <ArenaPage />}
           {shownState === 'myKnight' && <MyKnightPage />}
           {shownState === 'replayQuiz' && <ReplayQuizPage />}
+          {shownState === 'siteConsole' && <SiteConsolePage />}
           {gameState === 'settings' && <SettingsPage />}
           {gameState === 'personalStats' && <PersonalStatsPage />}
           {/* P0 fix 2026-04-25: PersonalStatsPage timeline grid + ProfilePage
