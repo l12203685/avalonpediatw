@@ -105,7 +105,7 @@ export function humanCombo(r: TeamRec3): number {
 const dot = (w: ArrayLike<number>, x: ArrayLike<number>): number => { let s = 0; for (let i = 0; i < x.length; i++) if (x[i] !== 0) s += w[i] * x[i]; return s; };
 const rankIdx = (z: ArrayLike<number>): number[] => Array.from(z, (v, i) => [v, i] as const).sort((a, b) => b[0] - a[0] || a[1] - b[1]).map(([, i]) => i);
 
-/** 派隊：前三名（第一名 = 會派的隊）。藍方：前 5 名裡第一個不被硬規則擋下的；都被擋 → 引擎的隊（同 `residualBlueTeam`）。 */
+/** 派隊：前三名（第一名 = 會派的隊）。藍方：前 5 名裡第一個不被硬規則擋下的；都被擋 → 引擎的隊（同 `residualTeam`；照抄護欄 `residualCopyBreach` 這裡還沒算進來）。 */
 export function predictTeam(r: TeamRec3, w: ArrayLike<number> | undefined, spot?: TeamSpot3): number[][] {
   if (!w) return [r.k];
   const s = spot ?? spotOfRec(r);
