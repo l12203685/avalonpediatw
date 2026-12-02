@@ -26,7 +26,7 @@ GitHub-only 架構**不需要 Firebase / Supabase**——全部留空即可。�
 | 變數 | 說明 |
 |---|---|
 | `JWT_SECRET` | **必填**！缺了 server 拒絕啟動、一直重啟。`openssl rand -hex 32` |
-| `GITHUB_ACCOUNTS_TOKEN` | 帳號庫 token（PRIVATE repo，Contents R/W）。缺了登入回 no_store |
+| `GITHUB_ACCOUNTS_TOKEN` | 帳號庫 token（PRIVATE repo，Contents R/W）。**目前不設**（站長 #306 裁定：等每日小觀念或帳號庫重開再補）；`render_ops.py apply` 不會刪它。缺了登入回 no_store |
 | `GITHUB_RECORDS_TOKEN` | 戰績歸檔 token（public repo 可） |
 | `ADMIN_SECRET` | `/api/ai/selfplay` 用，隨意一組 |
 | `DISCORD_BOT_TOKEN` | Discord 同步腿。缺 → 只少這條腿 |
