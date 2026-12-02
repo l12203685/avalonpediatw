@@ -270,6 +270,8 @@ describe('committed sim_bank.json (property test over the real bank)', () => {
       '1459 6+', '1359 7+', '1359 8+', '1590', '1590', 'ooox',
       '0>9 x',
       '1237', '1267 6-', '1356', '1456 3+',
+      // 2026-12-02（站長：「你的值得想 應該是放同樣狀況的其他局 而不是同一局」）：別的局、同一個位置和比數，只列題號。
+      '同樣局面的其他局：/模擬 FH4SN 3-5、/模擬 5X11S 3-5、/模擬 ZT1N6 3-5',
       '',
       '/派 座位 作答 (沒開題的人也能作答，結果 /公布 時一起看)',
       '/區間 (AI騎士 怎麼讀)',
@@ -310,7 +312,7 @@ describe('committed sim_bank.json (property test over the real bank)', () => {
     (await engine.handleText('/模擬 題 QRSZY-3-5', req))?.commit();
     const r = await engine.handleText('/公布', req);
     const lines = (r?.text ?? '').split('\n');
-    expect(lines.slice(0, 2)).toEqual(['【QRSZY-3-5 公布】配置: 刺娜莫奧派梅 893270', '1忠 2奧 3莫 4忠 5忠 6忠 7派 8刺 9娜 0梅']);
+    expect(lines.slice(0, 2)).toEqual(['【QRSZY-3-5 公布】配置: 刺娜德奧派梅 893270', '1忠 2奧 3德 4忠 5忠 6忠 7派 8刺 9娜 0梅']);
     expect(lines[2]).toBe('原始結果: 三藍活');
     expect(lines[3]).toMatch(/^完整牌譜(: https:\/\/avalon-game-platform\.web\.app\/#records=\S+|（網站上沒有這一局）:)$/u);
     expect(r?.text).not.toContain('/模擬 再來一題');

@@ -11,7 +11,7 @@ import { withKnightNames } from '../../../web/src/services/api';
 import type { RecordList } from '../../../web/src/utils/records';
 import { PUBLIC_STATS_STATES, parseStatsHash } from '../../../web/src/utils/statsLinks';
 import { parseAiGameName } from '../../../web/src/utils/aiGames';
-import { parseLeaderboard } from '../../../web/src/utils/arena';
+import { canPracticeWith, JOIN_PROMPT_URL, knightStrength, parseLeaderboard } from '../../../web/src/utils/arena';
 import { publicTrace } from '../routes/aiGames';
 import { recordNameRenames, renameRecordNames } from '../services/recordsList';
 import { isAiGameThread } from '../services/aiGameForum';
@@ -97,5 +97,30 @@ describe('old bot names show as new names (stored records unchanged)', () => {
     const bot = (id: string, name: string): object => ({ id, name, rating: { overall: { rating: 1500 } }, red: { winRate: 0.4 }, blue: { winRate: 0.6 } });
     const board = parseLeaderboard({ schema: 1, bots: [bot('baike', '百科AI'), bot('x', '百科AI迷')] });
     expect(board?.bots.map((b) => b.name)).toEqual(['AI騎士_百科', '百科AI迷']);
+  });
+});
+
+describe('擂台頁（站長 2026-12-02 收攏：一句強弱、可練習、一段話做自己的騎士）', () => {
+  const r = (rating: number, low: number, high: number): { overall: { rating: number; low: number; high: number } } => ({ overall: { rating, low, high } });
+  type Bot = Parameters<typeof knightStrength>[0];
+  const bot = (source: Bot['source'], seats: number, rating: Bot['rating']['overall']): Bot => ({ source, seats, rating: { overall: rating, red: rating, blue: rating } });
+
+  it('strength is one plain word: baseline / not ranked yet / stronger / weaker / about even', () => {
+    expect(knightStrength(bot('reference', 100, r(1500, 1500, 1500).overall))).toBe('baseline');
+    expect(knightStrength(bot('house', 0, r(1500, 805, 2195).overall))).toBe('unrated');
+    expect(knightStrength(bot('house', 100, r(1540, 1510, 1570).overall))).toBe('stronger');
+    expect(knightStrength(bot('house', 100, r(1460, 1430, 1490).overall))).toBe('weaker');
+    expect(knightStrength(bot('example', 100, r(1508, 1450, 1566).overall))).toBe('even');
+  });
+
+  it('only the official knights and AI騎士_百科 are marked as practice opponents', () => {
+    expect(canPracticeWith({ source: 'reference' })).toBe(true);
+    expect(canPracticeWith({ source: 'house' })).toBe(true);
+    for (const source of ['example', 'community', 'extra'] as const) expect(canPracticeWith({ source })).toBe(false);
+  });
+
+  it('the join button points at docs/JOIN_PROMPT.md, which exists', () => {
+    expect(JOIN_PROMPT_URL).toBe('https://github.com/l12203685/avalonpediatw/blob/main/docs/JOIN_PROMPT.md');
+    expect(fs.existsSync(path.join(__dirname, '..', '..', '..', '..', 'docs', 'JOIN_PROMPT.md'))).toBe(true);
   });
 });

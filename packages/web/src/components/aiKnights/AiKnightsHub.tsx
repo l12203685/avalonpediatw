@@ -14,8 +14,8 @@ import { AI_KNIGHTS_NS } from '../../i18n/aiKnights';
  * #practice、#seat-filler 照樣打開對的分頁，新連結 #ai-knights 開「對局」。導覽列只剩一顆「AI騎士團」。
  *   對局     = 'aiGames'（AI騎士 在遊玩頁打的局＋每一步的理由、叫 AI騎士 補位）
  *   優化歷程 = 'aiHistory'
- *   擂台     = 'arena'（排行榜＋怎麼做自己的機器人）
- *   我的騎士 = 'myKnight'（代理騎士還在做：先放說明和連結）
+ *   擂台     = 'arena'（有哪些騎士＋精簡排行榜＋哪些能練習；做自己的騎士＝一段話貼給你的 AI。站長 2026-12-02 收攏，不放開關細項）
+ *   我的騎士 = 'myKnight'（認領自己的 ID、看自己的騎士）
  *   練習     = 'practice'（與 AI騎士 練習）
  *   一起改   = 'collab'（用你的 AI 一起改百科）
  */

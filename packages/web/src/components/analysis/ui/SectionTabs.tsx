@@ -82,6 +82,11 @@ export function rememberSectionTab(persistKey: string, id: string): void {
   writeStoredTab(persistKey, id);
 }
 
+/** 某組小分頁記著哪一頁（沒有 = null）。 */
+export function storedSectionTab(persistKey: string): string | null {
+  return readStoredTab(persistKey);
+}
+
 function isSelectable<T extends string>(items: readonly SectionTabItem<T>[], id: unknown): id is T {
   return typeof id === 'string' && items.some(i => i.id === id && !i.disabled);
 }

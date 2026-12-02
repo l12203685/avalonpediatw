@@ -31,6 +31,9 @@
  *      #ai-knights (#knights、#AI騎士團)              → AI騎士團（站長 2026-11-26：AI騎士 相關的都在一頁，開「對局」分頁；
  *                                                    上面 #ai-games／#ai-history／#arena／#collab／#practice 是它的各分頁）
  *      #my-knight (#我的騎士)                        → AI騎士團「我的騎士」分頁（代理騎士還在做）
+ *      #home (#start、#首頁)                         → 首頁（站長 2026-12-02：兩個入口——來玩、一起做。見 pages/StartPage.tsx）
+ *      #play (#來玩)                                 → 來玩：加入群組、怎麼開局、每日一題、先跟 AI 練習、新手先讀
+ *      #join (#contribute、#一起做)                   → 一起做：三步驟＋貼給 AI 的那段話、等人領的任務、最近大家做了什麼
  *      #wiki                                        → 百科攻略（Edward 2026-11-11：文章要發到 Threads）
  *      #wiki=<文章 id> (#wiki/<id>)                   → 百科攻略，打開那篇文章（同 #records=：打開時留在網址列、
  *        換文章時跟著換、關閉時由 WikiContent 清掉；不認得的 id 只開百科攻略。見 utils/wikiHash.ts）
@@ -75,6 +78,8 @@ export const PUBLIC_STATS_STATES: ReadonlySet<GameState> = new Set<GameState>([
   'replayQuiz',
   // 百科主控台（站長 2026-12-02：把主控台 artifact 放到網站上、公開、不用登入）
   'siteConsole',
+  // 首頁、來玩、一起做（站長 2026-12-02：引導大家 1 加入群組來玩 2 用 AI 協助這個系統發展）
+  'start', 'play', 'contribute',
 ]);
 
 export type StatsLink =
@@ -92,6 +97,9 @@ export type StatsLink =
   | { kind: 'myKnight' }
   | { kind: 'replayQuiz' }
   | { kind: 'siteConsole' }
+  | { kind: 'start' }
+  | { kind: 'play' }
+  | { kind: 'contribute' }
   | { kind: 'wiki'; id: string | null }
   | { kind: 'concepts'; id: string | null };
 
@@ -136,6 +144,10 @@ export function parseStatsHash(hash: string | null | undefined): StatsLink | nul
   if (/^(?:ai-?knights?|knights|AI%E9%A8%8E%E5%A3%AB%E5%9C%98|AI騎士團)$/i.test(raw)) return { kind: 'aiGames', id: null };
   if (/^(?:my-?knight|%E6%88%91%E7%9A%84%E9%A8%8E%E5%A3%AB|我的騎士)$/i.test(raw)) return { kind: 'myKnight' };
   if (/^(?:console|site-?console|%E4%B8%BB%E6%8E%A7%E5%8F%B0|主控台)$/i.test(raw)) return { kind: 'siteConsole' };
+  // 首頁／來玩／一起做（站長 2026-12-02）
+  if (/^(?:home|start|%E9%A6%96%E9%A0%81|首頁)$/i.test(raw)) return { kind: 'start' };
+  if (/^(?:play|%E4%BE%86%E7%8E%A9|來玩)$/i.test(raw)) return { kind: 'play' };
+  if (/^(?:join|contribute|%E4%B8%80%E8%B5%B7%E5%81%9A|一起做)$/i.test(raw)) return { kind: 'contribute' };
   if (/^(?:replay-?quiz|%E9%87%8D%E7%8E%A9%E6%B8%AC%E9%A9%97|重玩測驗)$/i.test(raw)) return { kind: 'replayQuiz' };
   const aiGames = parseAiGamesHash(raw);
   if (aiGames) return { kind: 'aiGames', id: aiGames.id };

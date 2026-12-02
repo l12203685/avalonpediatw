@@ -559,7 +559,7 @@ function deriveActualCamp(seat: number, roles: RolesV2): CampV2 {
  * 2) Replace period-as-separator with space (e.g. `"190.4+"` → `"190 4+"`)
  *    when the period sits between a seat digit and a +/- anomaly digit.
  * 3) Collapse lingering tabs/double-spaces.
- * 4) Truncate at assassination footer (lines starting with `刺客刺殺`,
+ * 4) Truncate at assassination footer (lines starting with `刺客刺殺` / `刺殺對象` / `遊戲結果`,
  *    `1.` / `2.` / …  numbered player listings, or isolated 6-digit cfg
  *    that matches the roleCode value). These are metadata, not gameplay.
  * (Upper-case O/X are accepted by the quest/lady line matchers directly.)
@@ -567,7 +567,8 @@ function deriveActualCamp(seat: number, roles: RolesV2): CampV2 {
 export function normalizeGameTextLines(gameText: string, roleCode: string): string[] {
   const rawLines = gameText.split(/\r?\n/);
   const lines: string[] = [];
-  const footerStart = /^(?:刺客刺殺|刺殺|結果[:：])/;
+  // 練習局的複製文字結尾是「刺殺對象: N」「遊戲結果: 三藍活」（站長 2026-12-02）；「刺殺」開頭已涵蓋前者。
+  const footerStart = /^(?:刺客刺殺|刺殺|(?:遊戲)?結果\s*[:：])/;
   const numberedPlayerLine = /^[0-9]\s*[.．、]\s*\S/;
   const assassinCfgMatch = roleCode.trim();
   for (const raw of rawLines) {
