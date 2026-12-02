@@ -72,6 +72,17 @@ function common(game: SimGame, done: SimGame['quests'], seat: number, prev: SimG
   };
 }
 
+/** 每一局能出的湖中題（lakeSpots 要先算公開事件；題庫的局不會變，記住，推薦湖中題時才不用每次重算 2,000 局）。 */
+const lakeSpotCache = new WeakMap<SimGame, LakeSpot[]>();
+function lakeSpotsOf(game: SimGame): LakeSpot[] {
+  let spots = lakeSpotCache.get(game);
+  if (!spots) {
+    spots = lakeSpots(game);
+    lakeSpotCache.set(game, spots);
+  }
+  return spots;
+}
+
 function lakeSituation(game: SimGame, spot: LakeSpot): Situation | null {
   const lake = game.lakes[spot.lake];
   if (!lake) return null;
@@ -98,7 +109,7 @@ export function situationOf(game: SimGame, ref: SpotRef): Situation | null {
     };
   }
   if (ref.kind === 'lake') {
-    const spot = lakeSpots(game).find((s) => s.lake === ref.lake);
+    const spot = lakeSpotsOf(game).find((s) => s.lake === ref.lake);
     return spot ? lakeSituation(game, spot) : null;
   }
   const seat = assassinSeat(game);
@@ -119,7 +130,7 @@ export function samePositionIn(game: SimGame, target: Situation): Situation | nu
     return d === null ? null : situationOf(game, { kind: 'proposal', proposal: d });
   }
   if (target.kind === 'lake') {
-    for (const spot of lakeSpots(game)) {
+    for (const spot of lakeSpotsOf(game)) {
       const s = lakeSituation(game, spot);
       if (s && s.position === target.position) return s;
     }
