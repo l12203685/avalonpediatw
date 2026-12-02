@@ -45,7 +45,7 @@ export default function WikiMindMapTree({ graph, onOpen }: WikiMindMapTreeProps)
       <div className="flex items-center gap-2 px-1 pb-2 border-b border-zinc-800">
         <Network size={16} className="text-yellow-400 shrink-0" />
         <span className="font-bold text-white text-sm">{graph.rootLabel}</span>
-        <span className="text-[11px] text-zinc-500 tabular-nums">
+        <span className="text-[11px] text-zinc-400 tabular-nums">
           {Object.keys(graph.articles).length} 篇・{graph.edges.length} 條關聯
         </span>
         <button
@@ -57,7 +57,7 @@ export default function WikiMindMapTree({ graph, onOpen }: WikiMindMapTreeProps)
           {allOpen ? '全部收合' : '全部展開'}
         </button>
       </div>
-      <p className="px-1 pt-1.5 pb-1 text-[11px] text-zinc-500 leading-snug">
+      <p className="px-1 pt-1.5 pb-1 text-[11px] text-zinc-400 leading-snug">
         點標題開文章；點 <Link2 size={11} className="inline -mt-0.5" /> 看這篇和哪些文章互相引用。
       </p>
 
@@ -77,7 +77,7 @@ export default function WikiMindMapTree({ graph, onOpen }: WikiMindMapTreeProps)
               >
                 <span className="shrink-0">{branch.icon}</span>
                 <span className="font-semibold text-sm text-zinc-100">{branch.name}</span>
-                <span className="text-[11px] text-zinc-500 tabular-nums">{branch.articleCount}</span>
+                <span className="text-[11px] text-zinc-400 tabular-nums">{branch.articleCount}</span>
                 {relatedHere > 0 && (
                   <span className="text-[10px] text-amber-300 border border-amber-500/40 rounded px-1 leading-4">{relatedHere} 篇相關</span>
                 )}
@@ -154,7 +154,7 @@ function TreeLeaf({ leaf, graph, selected, isActive, kind, dimmed, homeLabel, on
           className={`flex-1 min-w-0 text-left text-sm leading-snug break-words hover:underline ${titleClass}`}
         >
           {leaf.title}
-          {homeLabel && <span className="ml-1 text-[10px] text-zinc-500 whitespace-nowrap">→ {homeLabel}</span>}
+          {homeLabel && <span className="ml-1 text-[10px] text-zinc-400 whitespace-nowrap">→ {homeLabel}</span>}
           {leaf.pending && (
             <span className="ml-1 text-[10px] text-amber-300/80 border border-amber-500/40 rounded px-1 whitespace-nowrap">待完成</span>
           )}
@@ -164,12 +164,12 @@ function TreeLeaf({ leaf, graph, selected, isActive, kind, dimmed, homeLabel, on
             type="button"
             onClick={onToggle}
             aria-expanded={selected}
-            aria-label={`${leaf.title} 的相關文章（${count}）`}
+            aria-label={`${leaf.title} 的相關文章 ${count} 篇`}
             className={`shrink-0 inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5 text-[11px] tabular-nums transition-colors ${
               selected ? 'border-yellow-400 bg-yellow-500 text-black' : 'border-zinc-700 text-zinc-300 hover:border-zinc-500'
             }`}
           >
-            <Link2 size={12} />
+            <Link2 size={12} aria-hidden="true" />
             {count}
           </button>
         )}
@@ -200,7 +200,7 @@ function RelatedChips({
   if (ids.length === 0) return null;
   return (
     <div>
-      <div className="text-[10px] text-zinc-500 mb-0.5">
+      <div className="text-[10px] text-zinc-400 mb-0.5">
         {title}（{ids.length}）
       </div>
       <div className="flex flex-wrap gap-1">

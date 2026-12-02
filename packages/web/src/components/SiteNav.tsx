@@ -145,7 +145,7 @@ export default function SiteNav({ active }: { active: SiteTab | null }): JSX.Ele
                   active === id ? 'bg-white text-black' : 'text-zinc-300 hover:bg-zinc-800 hover:text-white'
                 }`}
               >
-                <Icon size={15} className="hidden flex-shrink-0 min-[480px]:block lg:hidden xl:block" />
+                <Icon size={15} aria-hidden="true" className="hidden flex-shrink-0 min-[480px]:block lg:hidden xl:block" />
                 {label}
               </button>
             ))}
@@ -161,10 +161,10 @@ export default function SiteNav({ active }: { active: SiteTab | null }): JSX.Ele
             title={t('home.playOnPlatform')}
             className="flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-amber-400 px-1.5 py-1.5 min-[400px]:px-2 sm:gap-1.5 sm:px-3 text-sm font-bold text-black transition-colors hover:bg-amber-300 lg:flex-none"
           >
-            <Play size={16} className="flex-shrink-0" />
+            <Play size={16} aria-hidden="true" className="flex-shrink-0" />
             {t('home.playShort', { defaultValue: '開局' })}
             {/* 400px 以下省掉外連小圖示，讓出「ID認領」按鈕的位置（375px 不橫向捲動） */}
-            <ExternalLink size={13} className="hidden flex-shrink-0 min-[400px]:block" />
+            <ExternalLink size={13} aria-hidden="true" className="hidden flex-shrink-0 min-[400px]:block" />
           </a>
           {COMMUNITY_LINKS.map(({ key, label, short, href, Icon }) => (
             <a
@@ -176,7 +176,7 @@ export default function SiteNav({ active }: { active: SiteTab | null }): JSX.Ele
               title={label}
               className="flex h-8 flex-shrink-0 items-center justify-center gap-px rounded-lg border border-zinc-700 bg-zinc-900 px-1 text-xs font-semibold min-[420px]:gap-0.5 min-[420px]:px-1.5 sm:gap-1 sm:px-2 text-zinc-200 transition-colors hover:bg-zinc-800 hover:text-white"
             >
-              <Icon size={15} className="flex-shrink-0" />
+              <Icon size={15} aria-hidden="true" className="hidden flex-shrink-0 min-[440px]:block" />
               <span className="xl:hidden">{short}</span>
               <span className="hidden xl:inline">{label}</span>
             </a>
@@ -203,7 +203,7 @@ export default function SiteNav({ active }: { active: SiteTab | null }): JSX.Ele
                 : 'border-amber-500/60 bg-zinc-900 text-amber-100 hover:bg-zinc-800 hover:text-white'
             }`}
           >
-            <Bot size={15} className="flex-shrink-0 min-[360px]:hidden sm:block xl:hidden" />
+            <Bot size={15} aria-hidden="true" className="flex-shrink-0 min-[360px]:hidden sm:block xl:hidden" />
             <span className="hidden min-[360px]:inline sm:hidden">{tk('navShort')}</span>
             <span className="hidden sm:inline lg:hidden">{tk('navLabel')}</span>
             <span className="hidden xl:inline">{tk('navLabel')}</span>
@@ -229,7 +229,7 @@ export default function SiteNav({ active }: { active: SiteTab | null }): JSX.Ele
           >
             {/* 640px 以下只有圖示（手機上第二列放不下字）；1024px 以上一列時用短字「認領」，1280px 以上社群連結變長字，
                 這顆改成只有字，免得擠到頁籤 */}
-            <UserCheck size={15} className="flex-shrink-0 xl:hidden" />
+            <UserCheck size={15} aria-hidden="true" className="flex-shrink-0 xl:hidden" />
             <span className="hidden sm:inline lg:hidden">ID認領</span>
             <span className="hidden lg:inline">認領</span>
           </button>
@@ -246,7 +246,7 @@ export default function SiteNav({ active }: { active: SiteTab | null }): JSX.Ele
               aria-label={t('nav.admin')}
               className="flex h-8 w-9 flex-shrink-0 items-center justify-center rounded-lg border border-zinc-800 text-zinc-500 transition-colors hover:text-white"
             >
-              <Shield size={16} />
+              <Shield size={16} aria-hidden="true" />
             </button>
           )}
         </div>

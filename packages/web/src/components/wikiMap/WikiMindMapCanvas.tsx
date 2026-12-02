@@ -371,9 +371,6 @@ export default function WikiMindMapCanvas({ graph, articlesById, onOpen }: WikiM
               onClick={() => {
                 if (!draggedRef.current) toggleBranch(b.branch.id);
               }}
-              role="button"
-              aria-expanded={!b.collapsed}
-              aria-label={`${b.branch.name}（${b.branch.articleCount} 篇）${b.collapsed ? '，已收合' : ''}`}
             >
               <title>{b.collapsed ? '點一下展開' : '點一下收合'}</title>
               <rect
@@ -386,12 +383,22 @@ export default function WikiMindMapCanvas({ graph, articlesById, onOpen }: WikiM
                 stroke={b.collapsed ? '#71717a' : '#ca8a04'}
                 strokeWidth={1.5}
                 strokeDasharray={b.collapsed ? '4 3' : undefined}
+                tabIndex={0}
+                role="button"
+                aria-expanded={!b.collapsed}
+                aria-label={`${b.branch.name}（${b.branch.articleCount} 篇）${b.collapsed ? '，已收合' : ''}`}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    toggleBranch(b.branch.id);
+                  }
+                }}
               />
-              <text textAnchor="middle" dominantBaseline="central" fontSize={fs.branchFont} fontWeight={600} fill="#f4f4f5">
+              <text aria-hidden="true" className="pointer-events-none" textAnchor="middle" dominantBaseline="central" fontSize={fs.branchFont} fontWeight={600} fill="#f4f4f5">
                 {b.label}
               </text>
               {/* collapse handle on the outer side */}
-              <g transform={`translate(${b.side * (b.width / 2 + 9)},0)`}>
+              <g aria-hidden="true" className="pointer-events-none" transform={`translate(${b.side * (b.width / 2 + 9)},0)`}>
                 <circle r={7} fill="#27272a" stroke="#52525b" />
                 <text textAnchor="middle" dominantBaseline="central" fontSize={11} fontWeight={700} fill="#d4d4d8">
                   {b.collapsed ? '+' : '−'}
@@ -463,17 +470,17 @@ export default function WikiMindMapCanvas({ graph, articlesById, onOpen }: WikiM
         >
           <ListOrdered size={15} />
         </CanvasButton>
-        <span className="ml-1 text-[11px] text-zinc-500 tabular-nums">{Math.round(view.k * 100)}%</span>
+        <span className="ml-1 text-[11px] text-zinc-400 tabular-nums">{Math.round(view.k * 100)}%</span>
         <span className="ml-auto min-w-0 truncate pl-2 text-[12px]" data-testid="wiki-mindmap-hover">
           {hovered ? (
             <>
               <span className="text-zinc-100 font-semibold">{hovered.title}</span>
-              <span className="text-zinc-500">
+              <span className="text-zinc-400">
                 {'　'}引用 {graph.outgoing[hovered.id]?.length ?? 0}・被引用 {graph.incoming[hovered.id]?.length ?? 0}・點一下看相關文章、雙擊開啟
               </span>
             </>
           ) : (
-            <span className="text-zinc-500">滑過文章看關聯・點一下固定・雙擊開啟・點分類收合・滾輪捲動・Ctrl／⌘＋滾輪縮放・拖曳移動</span>
+            <span className="text-zinc-400">滑過文章看關聯・點一下固定・雙擊開啟・點分類收合・滾輪捲動・Ctrl／⌘＋滾輪縮放・拖曳移動</span>
           )}
         </span>
       </div>
@@ -593,18 +600,6 @@ function LeafNode({ node, isActive, isPinned, kind, opacity, homeIcon, onHover, 
       onMouseLeave={() => onHover(null)}
       onClick={() => onClick(id, node.key)}
       onDoubleClick={() => onOpen(id)}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') onOpen(id);
-        else if (e.key === ' ') {
-          e.preventDefault();
-          onClick(id, node.key);
-        }
-      }}
-      onFocus={() => onHover(id, node.key)}
-      onBlur={() => onHover(null)}
-      tabIndex={0}
-      role="button"
-      aria-label={`${leaf.title}${leaf.pending ? '（待完成）' : ''}`}
     >
       <title>{`${leaf.title}${leaf.pending ? '（待完成）' : ''}${leaf.alias ? '（新手閱讀順序捷徑）' : ''}\n點一下固定・雙擊開啟`}</title>
       <rect
@@ -615,14 +610,26 @@ function LeafNode({ node, isActive, isPinned, kind, opacity, homeIcon, onHover, 
         rx={6}
         fill={isActive ? 'rgba(234,179,8,0.16)' : 'transparent'}
         stroke={isPinned ? 'rgba(234,179,8,0.7)' : 'none'}
+        tabIndex={0}
+        role="button"
+        aria-label={`${leaf.title}${leaf.pending ? '（待完成）' : ''}`}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') onOpen(id);
+          else if (e.key === ' ') {
+            e.preventDefault();
+            onClick(id, node.key);
+          }
+        }}
+        onFocus={() => onHover(id, node.key)}
+        onBlur={() => onHover(null)}
       />
       {leaf.pending ? (
-        <circle cx={x} cy={y} r={3.5} fill="#000" stroke="#71717a" strokeDasharray="2 1.5" />
+        <circle aria-hidden="true" className="pointer-events-none" cx={x} cy={y} r={3.5} fill="#000" stroke="#71717a" strokeDasharray="2 1.5" />
       ) : (
-        <circle cx={x} cy={y} r={leaf.guide ? 5 : 3.5} fill={leaf.guide ? '#eab308' : kind ? RELATION_STROKE[kind] : '#71717a'} />
+        <circle aria-hidden="true" className="pointer-events-none" cx={x} cy={y} r={leaf.guide ? 5 : 3.5} fill={leaf.guide ? '#eab308' : kind ? RELATION_STROKE[kind] : '#71717a'} />
       )}
       {leaf.readingStep !== undefined && (
-        <g transform={`translate(${x + side * 14},${y})`}>
+        <g aria-hidden="true" className="pointer-events-none" transform={`translate(${x + side * 14},${y})`}>
           <circle r={8} fill="rgba(245,158,11,0.18)" stroke="#f59e0b" strokeWidth={1} />
           <text textAnchor="middle" dominantBaseline="central" fontSize={9} fontWeight={700} fill="#fde68a">
             {leaf.readingStep}
@@ -630,6 +637,8 @@ function LeafNode({ node, isActive, isPinned, kind, opacity, homeIcon, onHover, 
         </g>
       )}
       <text
+        aria-hidden="true"
+        className="pointer-events-none"
         x={labelX}
         y={y}
         textAnchor={side === 1 ? 'start' : 'end'}
@@ -673,7 +682,7 @@ function MapPanel({ graph, articlesById, activeId, left, onSelect, onOpen, onClo
       data-testid="wiki-mindmap-panel"
     >
       <div className="flex justify-end -mb-1">
-        <button type="button" onClick={onClose} aria-label="關閉面板" title="關閉（取消選取）" className="p-1 text-zinc-500 hover:text-white">
+        <button type="button" onClick={onClose} aria-label="關閉面板" title="關閉（取消選取）" className="p-1 text-zinc-400 hover:text-white">
           <X size={16} />
         </button>
       </div>
@@ -734,7 +743,7 @@ function MapPanel({ graph, articlesById, activeId, left, onSelect, onOpen, onClo
 
           <div className="pt-1 border-t border-zinc-800 space-y-2.5">
             <div className="text-xs font-semibold text-zinc-300">相關文章</div>
-            {out.length === 0 && inc.length === 0 && <p className="text-xs text-zinc-500">這篇還沒有和其他文章互相連結。</p>}
+            {out.length === 0 && inc.length === 0 && <p className="text-xs text-zinc-400">這篇還沒有和其他文章互相連結。</p>}
             <PanelChips title={RELATION_LABEL.out} ids={out} kindOf={(id) => (inc.includes(id) ? 'both' : 'out')} graph={graph} onSelect={onSelect} onOpen={onOpen} />
             <PanelChips title={RELATION_LABEL.in} ids={inc} kindOf={(id) => (out.includes(id) ? 'both' : 'in')} graph={graph} onSelect={onSelect} onOpen={onOpen} />
           </div>
@@ -792,7 +801,7 @@ function PanelChips({
   if (ids.length === 0) return null;
   return (
     <div>
-      <div className="text-[11px] text-zinc-500 mb-1">
+      <div className="text-[11px] text-zinc-400 mb-1">
         {title}（{ids.length}）
       </div>
       <div className="flex flex-wrap gap-1">
