@@ -1,7 +1,36 @@
 export type TextConverter = (text: string) => string;
 
 let loadedConverter: TextConverter | null = null;
-let pendingPromise: Promise<TextConverter> | null = null;
+
+/**
+ * 成功時共用已載入的 Promise，失敗時清除快取，以便網路恢復後重試。
+ * 將載入函式抽出來，讓重試與同時請求的行為可以用虛構載入器測試。
+ */
+export function createRetryableLoader<T>(load: () => Promise<T>): () => Promise<T> {
+  let pending: Promise<T> | null = null;
+  return () => {
+    if (!pending) {
+      pending = Promise.resolve()
+        .then(load)
+        .catch((error: unknown) => {
+          pending = null;
+          throw error;
+        });
+    }
+    return pending;
+  };
+}
+
+const loadConverterOnce = createRetryableLoader(async (): Promise<TextConverter> => {
+  const mod = await import('opencc-js');
+  const factory = mod.Converter ?? (mod as unknown as { default?: { Converter?: typeof mod.Converter } }).default?.Converter;
+  if (!factory) {
+    throw new Error('opencc-js Converter export not found');
+  }
+  const convert = factory({ from: 'tw', to: 'cn' });
+  loadedConverter = convert;
+  return convert;
+});
 
 /** 是否已載入簡繁轉換表（未選簡體前應維持 false，避免無謂增加初始 bundle）。 */
 export function isTwToCnLoaded(): boolean {
@@ -16,18 +45,7 @@ export function getLoadedTwToCnConverter(): TextConverter | null {
 /** 僅在切換到簡體中文（zh-CN）時才動態載入 opencc-js（tw → cn）。 */
 export function loadTwToCnConverter(): Promise<TextConverter> {
   if (loadedConverter) return Promise.resolve(loadedConverter);
-  if (!pendingPromise) {
-    pendingPromise = import('opencc-js').then((mod) => {
-      const factory = mod.Converter ?? (mod as unknown as { default?: { Converter?: typeof mod.Converter } }).default?.Converter;
-      if (!factory) {
-        throw new Error('opencc-js Converter export not found');
-      }
-      const convert = factory({ from: 'tw', to: 'cn' });
-      loadedConverter = convert;
-      return convert;
-    });
-  }
-  return pendingPromise;
+  return loadConverterOnce();
 }
 
 const INTERPOLATION_RE = /(\{\{[^}]+\}\})/g;
