@@ -59,6 +59,9 @@ describe('原始基本局檢查（外站共用）', () => {
     expect(spectateCandidate({ ...base, state: 'started' })).toBe(true);
     expect(spectateCandidate({ ...base, state: 'started', result: { winner: 'good', reason: 'missMerlin' } })).toBe(false);
     expect(spectateCandidate({ ...base, state: 'started', ai: true })).toBe(false);
+    const now = Date.parse('2026-12-02T12:00:00Z');
+    expect(spectateCandidate({ ...base, state: 'started', startAt: '2026-12-02T11:30:00Z' }, now)).toBe(true);
+    expect(spectateCandidate({ ...base, state: 'started', startAt: '2026-12-02T09:00:00Z' }, now)).toBe(false);
     expect(spectateCandidate({ ...base, state: 'started', options: { ...classic, addons: { excalibur: true } } })).toBe(false);
     expect(joinCandidate({ ...base, state: 'created' })).toBe(true);
     expect(joinCandidate({ ...base, state: 'created', players: 3 })).toBe(false);

@@ -148,7 +148,7 @@ async function record(): Promise<void> {
       drop(uuid);
       return;
     }
-    if (Date.now() - w.lastChange > 20 * 60_000 || Date.now() - w.since > 120 * 60_000) { log(`${roomRef(uuid)} 太久沒有進展，放棄`); drop(uuid); }
+    if (Date.now() - w.lastChange > 15 * 60_000 || Date.now() - w.since > 120 * 60_000) { log(`${roomRef(uuid)} 太久沒有進展，放棄`); drop(uuid); }
   };
   const drop = (uuid: string): void => { watching.delete(uuid); done.add(uuid); c.emit('leaveRoom', uuid); };
   const listen = (): void => {

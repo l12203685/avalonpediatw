@@ -15,6 +15,10 @@ name: avalon-game.com
 # 公開 repo：log 只有時間、房間雜湊、狀態與數量；不寫使用者 id、暱稱、聊天。存檔只在有 secret RECORDER_ARCHIVE_KEY 時
 # 加密成 artifact 保留 30 天（同 signage-recorder.yml：openssl aes-256-cbc -pbkdf2，用這把鑰匙解），不進 repo。
 on:
+  # TEMP（測試用，PR 合併前拿掉）：這個分支推送就跑一次 record
+  push:
+    branches: [claude/avalon-game-com-adapter]
+    paths: [.github/workflows/avalon-game-com.yml]
   workflow_dispatch:
     inputs:
       mode:
@@ -61,7 +65,7 @@ jobs:
         env:
           MODE: ${{ inputs.mode || 'record' }}
           MAX_GAMES: ${{ inputs.max_games || '2' }}
-          HOURS: ${{ inputs.hours || '1.5' }}
+          HOURS: ${{ github.event_name == 'push' && '3' || inputs.hours || '1.5' }}
           AVALONGAME_USERNAME: ${{ secrets.AVALONGAME_USERNAME }}
           AVALONGAME_PASSWORD: ${{ secrets.AVALONGAME_PASSWORD }}
           AVALONGAME_AVOID_IDS: ${{ secrets.AVALONGAME_AVOID_IDS }}

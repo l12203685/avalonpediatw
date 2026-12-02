@@ -430,8 +430,13 @@ export function countsOf(f: AgcFinished): string {
 }
 
 // ── 大廳 ──────────────────────────────────────────────────────────────────────────────
-/** 旁觀：進行中、不是網站自己的 AI 房、原始基本局。 */
-export function spectateCandidate(r: AgcRoomInfo): boolean {
+/** 開局超過這麼久還沒結束的房間多半是大家走光、卡住的桌子（網站留在大廳最多 10 小時），不去看。 */
+export const STALE_GAME_MS = 90 * 60_000;
+
+/** 旁觀：進行中（開局不到 90 分鐘）、不是網站自己的 AI 房、原始基本局。 */
+export function spectateCandidate(r: AgcRoomInfo, now = Date.now()): boolean {
+  const started = r.startAt ? Date.parse(r.startAt) : NaN;
+  if (Number.isFinite(started) && now - started > STALE_GAME_MS) return false;
   return r.state === 'started' && !r.result && !r.ai && roomSetupReason(r.options, r.players) === null;
 }
 
