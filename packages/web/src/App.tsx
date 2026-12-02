@@ -536,6 +536,7 @@ function App(): JSX.Element {
       ) : (
         <div className="relative z-10 h-full">
           {withSiteNav && <SiteNav active={siteTab} />}
+          <main className={fullViewportRoute ? 'h-full' : undefined}>
           {/* AI騎士團（站長 2026-11-26）：AI騎士 相關的頁面上面都有同一排分頁 */}
           {withSiteNav && isAiKnightsState(shownState) && <AiKnightsHub active={shownState} />}
           {/* Edward 2026-04-25 23:39 — Lobby + Game 共用 RoomPage. RoomPage
@@ -579,6 +580,7 @@ function App(): JSX.Element {
           {/* Phase C 簡化：保留 forgot/reset 兩頁給密碼重設流程；註冊頁已併入 LoginPage */}
           {gameState === 'forgotPassword'   && <ForgotPasswordPage />}
           {gameState === 'resetPassword'    && <ResetPasswordPage />}
+          </main>
         </div>
       )}
       {/* 問題回報（Edward 2026-11-02）：內容頁右下角，送出後貼到 LINE 群組＋DC #同步閒聊（2026-11-09 起） */}

@@ -365,7 +365,7 @@ export default function GameBoard({
           : '[--rail-pad:4px] sm:[--rail-pad:8px] [--rail-gap:4px] sm:[--rail-gap:8px]'
       }`}
     >
-      <main
+      <div
         className="grid gap-[var(--board-gap)] w-full h-full min-h-0 px-1"
         style={{ gridTemplateColumns: gridColumns }}
       >
@@ -398,7 +398,7 @@ export default function GameBoard({
         <aside className="flex flex-col gap-[var(--rail-gap)] bg-avalon-card/30 border border-gray-700/60 rounded-lg sm:rounded-xl p-[var(--rail-pad)] overflow-y-auto min-h-0 min-w-0">
           {rightRail.map(({ player, seatIndex }) => renderPlayerCard(player, seatIndex, 'right'))}
         </aside>
-      </main>
+      </div>
     </div>
   );
 }
