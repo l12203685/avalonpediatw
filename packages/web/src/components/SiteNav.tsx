@@ -104,7 +104,7 @@ export default function SiteNav({ active }: { active: GameState }): JSX.Element 
     <nav
       ref={navRef}
       data-testid="site-nav"
-      className="sticky top-0 z-40 border-b border-zinc-800 bg-black/90 backdrop-blur pt-safe"
+      className={`sticky top-0 border-b border-zinc-800 bg-black/90 backdrop-blur pt-safe ${moreOpen ? 'z-[55]' : 'z-40'}`}
     >
       <div className="mx-auto flex max-w-6xl flex-col gap-2 px-3 py-2 sm:px-4 lg:flex-row lg:items-center lg:gap-3 xl:max-w-7xl">
         <div className="flex min-w-0 items-center gap-2">

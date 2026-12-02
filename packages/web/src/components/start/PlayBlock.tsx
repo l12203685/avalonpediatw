@@ -30,20 +30,27 @@ export function JoinGroupButtons({ size = 'md' }: { size?: 'md' | 'lg' }): JSX.E
   );
 }
 
-export default function PlayBlock({ heading = true }: { heading?: boolean }): JSX.Element {
+/**
+ * onHome：首頁上面的大入口已經有標題和加入群組的按鈕，這裡不再重複（標題只在手機上留一個小的，桌機排在入口正下方）。
+ */
+export default function PlayBlock({ onHome = false }: { onHome?: boolean }): JSX.Element {
   const { t } = useTranslation(START_NS);
   return (
     <section id="play-block" data-testid="play-block" className="min-w-0 scroll-mt-28 space-y-3" aria-labelledby="play-block-title">
-      {heading ? (
+      {onHome ? (
+        <h2 id="play-block-title" className="flex items-center gap-2 text-base font-bold text-emerald-200 lg:sr-only">
+          <Users size={18} aria-hidden="true" />{t('playTitle')}
+        </h2>
+      ) : (
         <header className="space-y-1">
           <h2 id="play-block-title" className="flex items-center gap-2 text-lg font-bold text-white">
             <Users size={20} className="text-emerald-300" aria-hidden="true" />{t('playTitle')}
           </h2>
           <p className="text-sm leading-relaxed text-zinc-300">{t('playLine')}</p>
         </header>
-      ) : <h2 id="play-block-title" className="sr-only">{t('playTitle')}</h2>}
+      )}
 
-      <JoinGroupButtons size="lg" />
+      {!onHome && <JoinGroupButtons size="lg" />}
 
       <div className="grid gap-3 sm:grid-cols-2">
         <div className={cardCls}>

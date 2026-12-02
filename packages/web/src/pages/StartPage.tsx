@@ -50,16 +50,16 @@ export default function StartPage(): JSX.Element {
             <li>{t('step3')}</li>
           </ol>
           {tasks && tasks.total > 0 && <p className="text-xs text-amber-200" data-testid="start-entrance-tasks">{t('tasksCount', { count: tasks.total })}</p>}
-          <button type="button" onClick={() => scrollToBlock('contribute-block')} data-testid="start-entrance-steps"
+          <button type="button" onClick={() => scrollToBlock('join-prompt')} data-testid="start-entrance-steps"
             className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg bg-amber-400 px-3 py-2 text-sm font-bold text-black hover:bg-amber-300">
-            {t('goContribute')}<ChevronDown size={15} aria-hidden="true" />
+            {t('goPrompt')}<ChevronDown size={15} aria-hidden="true" />
           </button>
         </div>
       </div>
 
       <div className="grid gap-8 lg:grid-cols-2 lg:gap-6">
-        <PlayBlock />
-        <ContributeBlock promptRows={5} />
+        <PlayBlock onHome />
+        <ContributeBlock onHome />
       </div>
     </div>
   );

@@ -97,21 +97,27 @@ function RecentCard(): JSX.Element | null {
   );
 }
 
-export default function ContributeBlock({ heading = true, promptRows = 7 }: { heading?: boolean; promptRows?: number }): JSX.Element {
+/** onHome：首頁上面的大入口已經有標題和三個步驟，這裡只放那段話（＋複製）與下面的即時資料。 */
+export default function ContributeBlock({ onHome = false }: { onHome?: boolean }): JSX.Element {
   const { t } = useTranslation(START_NS);
   return (
     <section id="contribute-block" data-testid="contribute-block" className="min-w-0 scroll-mt-28 space-y-3" aria-labelledby="contribute-block-title">
-      {heading ? (
+      {onHome ? (
+        <h2 id="contribute-block-title" className="flex items-center gap-2 text-base font-bold text-amber-200 lg:sr-only">
+          <Sparkles size={18} aria-hidden="true" />{t('contributeTitle')}
+        </h2>
+      ) : (
         <header className="space-y-1">
           <h2 id="contribute-block-title" className="flex items-center gap-2 text-lg font-bold text-white">
             <Sparkles size={20} className="text-amber-300" aria-hidden="true" />{t('contributeTitle')}
           </h2>
           <p className="text-sm leading-relaxed text-zinc-300">{t('contributeLine')}</p>
         </header>
-      ) : <h2 id="contribute-block-title" className="sr-only">{t('contributeTitle')}</h2>}
+      )}
 
-      <div className={`${cardCls} space-y-2.5 border-amber-500/40`} data-testid="how-to-join">
-        <h3 className="text-sm font-bold text-white">{t('stepsTitle')}</h3>
+      <div id="join-prompt" className={`${cardCls} scroll-mt-28 space-y-2.5 border-amber-500/40`} data-testid="how-to-join">
+        <h3 className="text-sm font-bold text-white">{onHome ? t('promptTitle') : t('stepsTitle')}</h3>
+        {!onHome && (
         <ol className="list-decimal space-y-1 pl-5 text-sm leading-relaxed text-zinc-300">
           <li>
             {t('step1')}{' '}
@@ -120,7 +126,8 @@ export default function ContributeBlock({ heading = true, promptRows = 7 }: { he
           <li>{t('step2')}</li>
           <li>{t('step3')}</li>
         </ol>
-        <JoinPromptBox rows={promptRows} />
+        )}
+        <JoinPromptBox rows={onHome ? 5 : 7} />
         <p className="text-xs leading-relaxed text-zinc-400">{t('rulesNote')}</p>
       </div>
 
