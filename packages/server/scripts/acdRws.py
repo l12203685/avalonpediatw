@@ -16,6 +16,8 @@
   python3 scripts/acdRws.py validate [--draws 200] [--fresh 分塊資料夾[,…]] [--json ../../docs/ai/gap/rws-study.json] [--md ../../docs/ai/gap/rws-tables.md]
       在 12 條沒用來挑樣本的開局線（位置 0..25,199）上重抽驗證每一層的效果；有 --fresh 時另外用新跑的引擎變體
       （arena-acd.yml 的分塊：base、變體、另一個 seed 的 base）算成對差的誤差。全部確定（固定的亂數種子）、只有合計數字。
+  python3 scripts/acdRws.py pack --in 分塊資料夾[,…] --out ../../docs/ai/gap/rws-fresh/名稱.json
+      把分塊檔縮成一個檔（位置、結局、類別、第一局派隊），放進 repo，validate --fresh 與 acdTrajectory.py --traj 讀它（只有機器人局）。
 
 座位 0..9 = 1家..0家。位置 → 配置 = 位置 × 7919 mod 151,200（scripts/arena/acdStats.ts configAt）。
 """

@@ -1,5 +1,7 @@
 # 配置的先天優劣，與 ACD 的代表性樣本組合
 
+> 後續：[有代表性的權重樣本（RWS）](rws.md)——精確的層權重、同一個 seed 成對比較、ACD 對照校正，以及「第一局派隊當層」的評估。
+
 站長 2026-12-02：「你有辦法順便研究一下 真人局不同配置 的遊戲結果分布情形嗎 代表哪些配置是對紅方天生有利/哪些是對藍方天生有利 哪些則是紅藍雙方均衡的 進而找出替代ACD的有效樣本組合(跟撲克軟體piosolver 一樣 他不會全跑 而是先以最有代表性的幾個flop 來衡量EV)」
 
 只有彙總數字，沒有玩家名、對話或單局紀錄。完整表格（每個特徵、每個水準）在 [`docs/ai/gap/acd-subset-tables.md`](gap/acd-subset-tables.md)，數字在 [`docs/ai/gap/acd-subset-study.json`](gap/acd-subset-study.json)。

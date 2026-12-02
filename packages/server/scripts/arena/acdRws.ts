@@ -42,8 +42,9 @@ export function parseRws(raw: unknown, k: number): RwsDesign {
     if (configAt(pos) !== s.configs[i]) throw new Error(`位置 ${pos} 的配置應該是 ${configAt(pos)}，檔案寫 ${s.configs[i]}`);
   });
   if (new Set(s.positions).size !== k) throw new Error('RWS 有重複的位置');
+  const pop = d.population;
   const totalN = s.strata.reduce((a, h) => a + h.N, 0);
-  if (totalN !== d.population) throw new Error(`層的大小加起來 ${totalN}，應該是 ${d.population}`);
+  if (totalN !== pop) throw new Error(`層的大小加起來 ${totalN}，應該是 ${d.population}`);
   const nh = new Array(s.strata.length).fill(0);
   for (const h of s.stratum) {
     if (!(h >= 0 && h < s.strata.length)) throw new Error(`層的編號不對：${h}`);
@@ -52,11 +53,11 @@ export function parseRws(raw: unknown, k: number): RwsDesign {
   if (nh.some((x) => x === 0)) throw new Error('有一層沒有抽到任何配置');
   s.weights.forEach((w, i) => {
     const h = s.stratum[i];
-    const want = s.strata[h].N / d.population / nh[h];
+    const want = s.strata[h].N / pop / nh[h];
     if (Math.abs(w - want) > 1e-9) throw new Error(`第 ${i} 個樣本的權重應該是 ${want}`);
   });
   if ([...s.control].some((c) => !(c in CODE))) throw new Error('對照結果只能是 R／K／B');
-  return { k, seed: d.seed, population: d.population, strata: s.strata, positions: [...s.positions], stratum: [...s.stratum], control: s.control, weights: [...s.weights] };
+  return { k, seed: d.seed, population: pop, strata: s.strata, positions: [...s.positions], stratum: [...s.stratum], control: s.control, weights: [...s.weights] };
 }
 
 export function rwsAsSubset(r: RwsDesign): AcdSubset {
