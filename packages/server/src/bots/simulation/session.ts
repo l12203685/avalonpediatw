@@ -56,6 +56,7 @@ import {
   SIM_RESTORE_WAIT_MS,
   SIM_SESSION_HARD_CAP_MS,
   simBeliefModelId,
+  simRoomOf,
   simSessionTtlMs,
 } from './config';
 import { campShares, humanAggFor, proposalFeatures } from './human';
@@ -272,14 +273,21 @@ export interface SimReply {
 /** 每日思考題開什麼題（dailyQuiz.ts）：2-5（midRound 2）或湖中題（前一局幾張失敗；null = 不限）。 */
 export type QuizStartSpec = { midRound: number } | { lake: { fails: number | null } };
 
-/** 題目的 key：`平台:聊天室:使用者`，聊天室和使用者都是雜湊（存檔裡也是這個）。 */
+/**
+ * 題目的 key：`平台:聊天室:使用者`，聊天室和使用者都是雜湊（存檔裡也是這個）。
+ * LINE 鏡像群 ↔ Discord 同步頻道是同一間（站長 2026-12-02，config.ts simRoomOf）：聊天室那一段都是 LINE 鏡像群；
+ * Discord 的人在使用者那一段前面加 `discord.`（玩家照舊各平台各自算）。LINE 鏡像群原本的 key 不變。
+ */
 export function sessionKeyFor(req: Pick<SimRequest, 'platform' | 'chatId' | 'userId'>): string {
-  return `${req.platform}:${simIdHash(req.chatId)}:${req.userId ? simIdHash(req.userId) : '*'}`;
+  const room = simRoomOf(req);
+  const user = !req.userId ? '*' : room.platform === req.platform ? simIdHash(req.userId) : `${req.platform}.${simIdHash(req.userId)}`;
+  return `${room.platform}:${simIdHash(room.chatId)}:${user}`;
 }
 
-/** `平台:聊天室`（雜湊）。 */
+/** `平台:聊天室`（雜湊）；鏡像的那一對是同一個（LINE 鏡像群那一間）。 */
 export function chatKeyFor(req: Pick<SimRequest, 'platform' | 'chatId'>): string {
-  return `${req.platform}:${simIdHash(req.chatId)}`;
+  const room = simRoomOf(req);
+  return `${room.platform}:${simIdHash(room.chatId)}`;
 }
 
 /** `平台:使用者`（雜湊）；沒有使用者 id 時是 `平台:*`。 */
