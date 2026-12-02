@@ -316,6 +316,42 @@
       "by": "站長",
       "date": "2026-11-20",
       "note": "主控台更正（2026-11-21 同步；站長 2026-11-20 重打整局紀錄）。原本第 4 局失敗張數比隊上的紅方多；重打的紀錄第 4 局全成功，三藍死"
+    },
+    "S515": {
+      "set": {
+        "config": "587903",
+        "rounds": [{"proposals":[{"team":"890","votes":["15+"]},{"team":"234","votes":["56+"]},{"team":"180","votes":["35+"]},{"team":"240","votes":["0-"]},{"team":"560","votes":[]}],"mission":"oox"},{"proposals":[{"team":"3468","votes":[]},{"team":"1780","votes":[]},{"team":"3678","votes":[]},{"team":"3490","votes":["3-"]},{"team":"1470","votes":[]}],"mission":"ooox"},{"proposals":[{"team":"1380","votes":["0-"]},{"team":"2346","votes":[]},{"team":"2346","votes":[]},{"team":"2346","votes":["0+"]},{"team":"5789","votes":[]}],"mission":"xxxx"}],
+        "lakes": [{"after":2,"holder":"0","target":"3","claim":"o"}],
+        "assassination": "",
+        "outcome": "三紅"
+      },
+      "by": "站長",
+      "date": "2026-12-02",
+      "note": "主控台更正（2026-12-02 同步；站長 2026-12-02 重打整局紀錄）。原本第 3 局失敗張數比隊上的紅方多；重打的紀錄第 3 局 5789 出任務四張失敗，三局後三紅"
+    },
+    "S2006": {
+      "set": {
+        "config": "183407",
+        "rounds": [{"proposals":[{"team":"189","votes":[]},{"team":"136","votes":["2+"]},{"team":"390","votes":[]},{"team":"469","votes":[]},{"team":"459","votes":[]}],"mission":"oox"},{"proposals":[{"team":"1689","votes":[]},{"team":"3790","votes":[]},{"team":"3468","votes":[]},{"team":"3690","votes":[]},{"team":"1560","votes":[]}],"mission":"ooox"},{"proposals":[{"team":"1269","votes":[]},{"team":"2569","votes":["5-","0+"]},{"team":"2350","votes":[]},{"team":"1456","votes":["5-"]},{"team":"2560","votes":[]}],"mission":"oooo"},{"proposals":[{"team":"25690","votes":[]}],"mission":"ooooo"},{"proposals":[{"team":"25690","votes":[]}],"mission":"ooooo"}],
+        "lakes": [{"after":2,"holder":"0","target":"2","claim":"o"},{"after":3,"holder":"2","target":"9","claim":"o"},{"after":4,"holder":"9","target":"5","claim":"o"}],
+        "assassination": "",
+        "outcome": "三藍活"
+      },
+      "by": "站長",
+      "date": "2026-12-02",
+      "note": "主控台更正（2026-12-02 同步；站長 2026-12-02 重打整局紀錄）。原本第 3 局已分出勝負後還有第 4 局、第 3 局失敗張數比隊上的紅方多；重打的紀錄第 3 局 2560 全成功、第 4、5 局 25690 全成功，三藍活（沒寫刺殺目標）"
+    },
+    "S1035": {
+      "set": {
+        "config": "810965",
+        "rounds": [{"proposals":[{"team":"158","votes":[]},{"team":"260","votes":[]},{"team":"378","votes":[]},{"team":"470","votes":[]},{"team":"560","votes":[]}],"mission":"oox"},{"proposals":[{"team":"2679","votes":[]},{"team":"3790","votes":[]},{"team":"3890","votes":[]},{"team":"2890","votes":[]},{"team":"3890","votes":[]}],"mission":"ooxx"},{"proposals":[{"team":"1458","votes":[]},{"team":"1260","votes":["160-"]},{"team":"3457","votes":[]},{"team":"4570","votes":[]},{"team":"3457","votes":[]}],"mission":"oooo"},{"proposals":[{"team":"23457","votes":[]}],"mission":"ooooo"},{"proposals":[{"team":"23457","votes":[]}],"mission":"ooooo"}],
+        "lakes": [{"after":2,"holder":"0","target":"5","claim":"o"},{"after":3,"holder":"5","target":"2","claim":"o"},{"after":4,"holder":"2","target":"3","claim":"o"}],
+        "assassination": "4",
+        "outcome": "三藍活"
+      },
+      "by": "站長",
+      "date": "2026-12-02",
+      "note": "主控台更正（2026-12-02 同步；站長 2026-12-02 重打整局紀錄）。原本紀錄停在第 3 局；重打的紀錄補上第 3～5 局與第 2、3 湖，刺客刺 4家，三藍活"
     }
   }
 }
