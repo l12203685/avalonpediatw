@@ -72,6 +72,8 @@ describe('selection', () => {
       '460 1+',
       '279',
       '370',
+      // 2026-12-02：同樣局面的其他局（別的局、同一個位置和比數；固定種子，同一題每次一樣）。
+      '同樣局面的其他局：/模擬 W0011 1-4、/模擬 W0014 1-4、/模擬 W0021 1-4',
       '',
       '/派 座位 作答',
       '/區間 (AI騎士 怎麼讀)',
@@ -97,8 +99,9 @@ describe('selection', () => {
     expect(await say(e, '/模擬')).toMatch(/【模擬瓦 S0000-A】/u);
     const bare = (await say(engine(), '/模擬')) ?? '';
     expect(bare).toMatch(/【模擬瓦 W0000-(?:[1-5]-[1-5]|A)】/u);
-    // 2026-11-21：同一局另外值得想的題寫成照打就能開的「/模擬 局號 位置」。
-    expect(bare).toMatch(/\n這局也值得想：\/模擬 W0000 [^\n]*\n\n\/(?:派|刺) 座位 作答/u);
+    // 2026-12-02（站長：「你的值得想 應該是放同樣狀況的其他局 而不是同一局」）：推薦別的局，照打就能開的「/模擬 局號 位置」。
+    expect(bare).toMatch(/\n同樣局面的其他局：\/模擬 W(?!0000)\d{4} [^\n]*\n\n\/(?:派|刺) 座位 作答/u);
+    expect(bare).not.toContain('這局也值得想');
     expect(await say(e, '/模擬 1')).toMatch(/-1】你是 1家・/);
     expect(await say(e, '/模擬 梅林 1')).toContain('第 1 局第一個隊長，前面沒有派票');
   });
@@ -106,7 +109,7 @@ describe('selection', () => {
   it('seats 6–0 start at their first R2 proposal, after the R1 mission', async () => {
     const text = (await say(engine(), '/模擬 6')) ?? '';
     // 精簡牌譜（Edward 2026-11-17）：出發的那次後面單獨一行任務牌。
-    expect(text).toContain('\n469\n157\noox\n\n/派 座位 作答');
+    expect(text).toMatch(/\n469\n157\noox\n同樣局面的其他局：[^\n]*\n\n\/派 座位 作答/u);
     expect(text).not.toContain('確定的事');
   });
 
@@ -164,7 +167,7 @@ describe('2-5 and 3-5 starts, linked games first (Edward 2026-11-16)', () => {
     expect(await say(e, '/模擬 題 m0002-3-5')).toContain('【模擬瓦 M0002-3-5】');
     expect(await say(e, '/模擬 題 S0000-2-5')).toBe('這一局沒有第 2 局第 5 次派票，換一題吧。');
     // An old id keeps meaning the seat's first decision.
-    expect(await say(e, '/模擬 題 M0000-4')).toMatch(/【模擬瓦 M0000-4】你是 4家・[^\n]*\n460 1\+\n279\n370\n\n/u);
+    expect(await say(e, '/模擬 題 M0000-4')).toMatch(/【模擬瓦 M0000-4】你是 4家・[^\n]*\n460 1\+\n279\n370\n同樣局面的其他局：[^\n]*\n\n/u);
   });
 
   it('a role-only /模擬 (no seat) is occasionally a 2-5 or 3-5 (the high end of the roll); with a seat never', async () => {
@@ -181,7 +184,7 @@ describe('2-5 and 3-5 starts, linked games first (Edward 2026-11-16)', () => {
     const e = engine({ bank: async () => MID });
     const one = (await say(e, '/模擬 1-5')) ?? '';
     expect(one.split('\n')[0]).toBe('【模擬瓦 W0000-1-5】你是 5家・莫甘娜，隊友 3 7');
-    expect(one).toContain('\n460 1+\n279\n370\n469\n\n/派 座位 作答');
+    expect(one).toMatch(/\n460 1\+\n279\n370\n469\n同樣局面的其他局：[^\n]*\n\n\/派 座位 作答/u);
     expect(await say(e, '/模擬 4-5')).toBe('題庫裡沒有符合的4-5題目，換個角色或座位試試。');
     const five = (await say(e, '/模擬 5局')) ?? '';
     expect(five).toContain('【模擬瓦 M0000-5-1】你是 7家・刺客，隊友 3 5');
@@ -195,7 +198,9 @@ describe('2-5 and 3-5 starts, linked games first (Edward 2026-11-16)', () => {
     const start = (await say(e, '/模擬 刺殺')) ?? '';
     expect(start.split('\n')[0]).toBe('【模擬瓦 W0000-A】你是 7家・刺客，隊友 3 5');
     expect(start).toContain('\n13579\n12468 0+\nooooo\n');
-    expect(start.split('\n').slice(-5)).toEqual(['三藍，輪到你刺', '', '/刺 座位 作答', '/help 模擬', '/公布 (結束這題)']);
+    expect(start.split('\n').slice(-6)).toEqual([
+      '三藍，輪到你刺', '同樣局面的其他局：/模擬 W0010 刺殺、/模擬 W0021 刺殺、/模擬 W0018 刺殺', '', '/刺 座位 作答', '/help 模擬', '/公布 (結束這題)',
+    ]);
     for (const t of ['/派 123', '/分析', '/區間', '/區間 12=1']) expect(await say(e, t)).toBe('W0000-A 是刺殺題：用 /刺 座位 作答，/公布 看結果');
     expect(await say(e, '/刺 3')).toBe('3家 是你的隊友，換一個座位。');
     expect(await say(e, '/刺 7')).toBe('你就是刺客，換一個座位。');
@@ -220,7 +225,7 @@ describe('2-5 and 3-5 starts, linked games first (Edward 2026-11-16)', () => {
     const e = engine();
     const top = (await say(e, '/模擬 W0000')) ?? '';
     expect(top).toMatch(/【模擬瓦 W0000-(?:[1-5]-[1-5]|A)】/u);
-    expect(top).toMatch(/\n這局也值得想：\/模擬 W0000 /u);
+    expect(top).toMatch(/\n同樣局面的其他局：\/模擬 W(?!0000)\d{4} /u);
     expect(await say(e, '/模擬 W0000 4家')).toMatch(/^（上一題 [^\n]*\n【模擬瓦 W0000-4】你是 4家・/u);
     expect(await say(e, '/模擬 w0000 1-2')).toMatch(/【模擬瓦 W0000-1-2】/u);
     expect(await say(e, '/模擬 題 W0000-4 1-3')).toMatch(/【模擬瓦 W0000-1-3】/u);
@@ -919,15 +924,11 @@ describe('/公布 題號 and re-opening the same exercise (group, 2026-12-01)', 
   });
 });
 
-describe('alsoWorthLine 不洩漏角色（站長 2026-12-02）', () => {
+describe('similarSpotsLine 不洩漏角色（站長 2026-12-02）', () => {
   it('只列題號，不帶角色名稱', async () => {
-    const { alsoWorthLine } = await import('../bots/simulation/replies');
-    const line = alsoWorthLine([
-      { exerciseId: 'FPPNS-3-2', label: '派西' },
-      { exerciseId: 'FPPNS-3-5', label: '3-5' },
-      { exerciseId: 'FPPNS-A', label: '刺殺' },
-    ]);
-    expect(line).toBe('這局也值得想：/模擬 FPPNS 3-2、/模擬 FPPNS 3-5、/模擬 FPPNS 刺殺');
+    const { similarSpotsLine } = await import('../bots/simulation/replies');
+    const line = similarSpotsLine(['FPPNS-3-2', 'K7Q2M-3-2', 'W0000-A', 'W0001-L1']);
+    expect(line).toBe('同樣局面的其他局：/模擬 FPPNS 3-2、/模擬 K7Q2M 3-2、/模擬 W0000 刺殺、/模擬 W0001 L1');
     expect(line).not.toMatch(/梅林|派西|莫甘娜|刺客|莫德雷德|奧伯倫|忠臣/u);
   });
 });
