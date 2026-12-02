@@ -337,7 +337,7 @@ export default function SettingsPage(): JSX.Element {
                 {section.id === 'basic' && (
                   <div className="text-sm text-zinc-400 space-y-3">
                     <p>
-                      <span className="text-zinc-500">{t('settings.currentName')}: </span>
+                      <span className="text-zinc-400">{t('settings.currentName')}: </span>
                       <span className="text-white font-semibold">
                         {currentPlayer?.name ?? t('auth.guest')}
                       </span>
@@ -346,7 +346,7 @@ export default function SettingsPage(): JSX.Element {
                     {/* 2026-04-23 Edward：基本資料區加 uuid 顯示 + 複製按鈕 */}
                     {currentPlayer?.id && (
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-zinc-500">UUID: </span>
+                        <span className="text-zinc-400">UUID: </span>
                         <code
                           className="text-[11px] bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-300 font-mono break-all"
                           data-testid="settings-uuid-value"
@@ -384,7 +384,7 @@ export default function SettingsPage(): JSX.Element {
                           {renameError && (
                             <p className="text-xs text-red-400">{renameError}</p>
                           )}
-                          <p className="text-[11px] text-zinc-500">{t('guest.renameLimit')}</p>
+                          <p className="text-[11px] text-zinc-400">{t('guest.renameLimit')}</p>
                           <div className="flex gap-2">
                             <button
                               onClick={handleRenameSubmit}
@@ -430,11 +430,11 @@ export default function SettingsPage(): JSX.Element {
                             <Link2 size={14} />
                             {t('guest.renameOrBind')}
                           </button>
-                          <p className="text-[11px] text-zinc-500">{t('guest.renameOrBindHint')}</p>
+                          <p className="text-[11px] text-zinc-400">{t('guest.renameOrBindHint')}</p>
                         </div>
                       )
                     ) : (
-                      <p className="text-zinc-500 text-xs">{t('settings.comingSoon')}</p>
+                      <p className="text-zinc-400 text-xs">{t('settings.comingSoon')}</p>
                     )}
                   </div>
                 )}
@@ -442,14 +442,14 @@ export default function SettingsPage(): JSX.Element {
                 {section.id === 'password' && (
                   <div className="text-sm space-y-3">
                     {!isPasswordAccount ? (
-                      <p className="text-zinc-500 text-xs" data-testid="settings-password-unavailable">
+                      <p className="text-zinc-400 text-xs" data-testid="settings-password-unavailable">
                         {t('settings.pwOnlyForPasswordAccount', {
                           defaultValue: '僅密碼帳號可修改密碼。社群登入帳號請到對應平台更改。',
                         })}
                       </p>
                     ) : (
                       <div className="space-y-3">
-                        <p className="text-zinc-500 text-xs">
+                        <p className="text-zinc-400 text-xs">
                           {t('settings.pwHint', { defaultValue: '至少 8 字，含英文字母 + 數字' })}
                         </p>
                         {pwError && (
@@ -472,7 +472,7 @@ export default function SettingsPage(): JSX.Element {
                               type="button"
                               onClick={() => setPwShow(v => !v)}
                               aria-label={pwShow ? '隱藏密碼' : '顯示密碼'}
-                              className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300"
+                              className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-300"
                             >
                               {pwShow ? <EyeOff size={14} /> : <Eye size={14} />}
                             </button>
@@ -531,7 +531,7 @@ export default function SettingsPage(): JSX.Element {
 
                 {section.id === 'email' && (
                   <div className="text-sm space-y-3">
-                    <p className="text-zinc-500 text-xs">
+                    <p className="text-zinc-400 text-xs">
                       {t('settings.emailHint', { defaultValue: '主要信箱用於忘密重設與帳號通知' })}
                     </p>
                     {(() => {
@@ -550,12 +550,12 @@ export default function SettingsPage(): JSX.Element {
                           </span>
                         </div>
                       ) : (
-                        <p className="text-zinc-500 text-xs" data-testid="settings-email-empty">
+                        <p className="text-zinc-400 text-xs" data-testid="settings-email-empty">
                           {t('settings.noPrimaryEmail', { defaultValue: '尚未設定主要信箱' })}
                         </p>
                       );
                     })()}
-                    <p className="text-[11px] text-zinc-600">
+                    <p className="text-[11px] text-zinc-400">
                       {t('settings.emailManageHint', {
                         defaultValue: '主要信箱來自登入時使用的 Google / Discord / Email 帳號；如需更換請重新綁定對應帳號。',
                       })}
@@ -565,7 +565,7 @@ export default function SettingsPage(): JSX.Element {
 
                 {section.id === 'binding' && (
                   <div className="text-sm space-y-3">
-                    <p className="text-zinc-500">{t('settings.upgradeGuest')}</p>
+                    <p className="text-zinc-400">{t('settings.upgradeGuest')}</p>
 
                     {/* 訪客模式 — 三顆綁定按鈕（原本行為） */}
                     {isGuest && (
@@ -608,7 +608,7 @@ export default function SettingsPage(): JSX.Element {
                     )}
 
                     {isGuest && providers !== null && !providers.discord && !providers.line && (
-                      <p className="text-[11px] text-zinc-500">
+                      <p className="text-[11px] text-zinc-400">
                         {t('gate.oauthClosed')} {t('gate.statsNoLogin')}
                       </p>
                     )}
@@ -617,7 +617,7 @@ export default function SettingsPage(): JSX.Element {
                     {!isGuest && (
                       <div className="space-y-2">
                         {linkedLoading && (
-                          <p className="text-xs text-zinc-500 flex items-center gap-1.5">
+                          <p className="text-xs text-zinc-400 flex items-center gap-1.5">
                             <Loader size={12} className="animate-spin" />
                             {t('settings.loadingBindings', { defaultValue: '載入綁定狀態...' })}
                           </p>
@@ -637,7 +637,7 @@ export default function SettingsPage(): JSX.Element {
                       </div>
                     )}
 
-                    <p className="text-xs text-zinc-600">{t('settings.upgradeHint')}</p>
+                    <p className="text-xs text-zinc-400">{t('settings.upgradeHint')}</p>
                   </div>
                 )}
 
@@ -653,7 +653,7 @@ export default function SettingsPage(): JSX.Element {
             <h2 className="text-lg font-bold text-white mb-3">
               {t('settings.advanced.title', { defaultValue: '進階' })}
             </h2>
-            <p className="text-sm text-zinc-500 mb-3">
+            <p className="text-sm text-zinc-400 mb-3">
               {t('settings.advanced.clearWarning', {
                 defaultValue: '此動作會清除本機儲存的登入狀態與快取，完成後需重新登入',
               })}
@@ -715,7 +715,7 @@ function LinkedProviderRow({ account, busy, onBind, onUnbind }: LinkedProviderRo
             )}
           </p>
         ) : (
-          <p className="text-[11px] text-zinc-500">
+          <p className="text-[11px] text-zinc-400">
             {t('settings.notLinked', { defaultValue: '尚未綁定' })}
           </p>
         )}

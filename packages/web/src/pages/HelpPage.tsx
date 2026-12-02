@@ -300,7 +300,7 @@ export default function HelpPage(): JSX.Element {
               <h2 className="text-lg md:text-xl font-bold text-white">
                 {section.title}
               </h2>
-              <span className="text-xs text-zinc-500">
+              <span className="text-xs text-zinc-400">
                 ({section.items.length})
               </span>
             </div>
@@ -389,7 +389,7 @@ export default function HelpPage(): JSX.Element {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 0.35 }}
-          className="text-xs text-zinc-500 pt-4 border-t border-zinc-800 text-center"
+          className="text-xs text-zinc-400 pt-4 border-t border-zinc-800 text-center"
         >
           <p>
             本頁最後更新：2026-04-21 · 若條款異動，以本頁為準。

@@ -150,12 +150,12 @@ function GameRow({ game, onReplay, roleNames, t, locale }: GameRowProps): JSX.El
         <span className={`text-sm font-semibold ${ROLE_COLORS[game.role] ?? 'text-gray-300'}`}>
           {roleNames[game.role] ?? game.role}
         </span>
-        <span className="text-xs text-gray-500 ml-2">{t('profile:record.playerCount', { count: game.player_count })}</span>
+        <span className="text-xs text-gray-400 ml-2">{t('profile:record.playerCount', { count: game.player_count })}</span>
       </div>
-      <div className="text-xs text-gray-600 w-14 text-right">{formatDate(game.created_at, locale)}</div>
+      <div className="text-xs text-gray-400 w-14 text-right">{formatDate(game.created_at, locale)}</div>
       <button
         onClick={() => onReplay(game.room_id, game)}
-        className="p-1 text-gray-600 hover:text-blue-400 transition-colors"
+        className="p-1 text-gray-400 hover:text-blue-400 transition-colors"
         title={t('profile:viewReplay')}
       >
         <ExternalLink size={12} />
@@ -451,7 +451,7 @@ export default function PersonalStatsPage(): JSX.Element {
                 className="bg-zinc-900/60 border border-zinc-700 rounded-xl p-4 space-y-3"
               >
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-xs text-zinc-500">UUID:</span>
+                  <span className="text-xs text-zinc-400">UUID:</span>
                   <code
                     className="text-[11px] bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-300 font-mono break-all"
                     data-testid="personal-stats-uuid-value"
@@ -491,7 +491,7 @@ export default function PersonalStatsPage(): JSX.Element {
                       })}
                     </p>
                     <div className="relative">
-                      <UserCircle size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500" />
+                      <UserCircle size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
                       <input
                         type="text"
                         value={claimUuid}
@@ -503,7 +503,7 @@ export default function PersonalStatsPage(): JSX.Element {
                       />
                     </div>
                     <div className="relative">
-                      <Mail size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500" />
+                      <Mail size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
                       <input
                         type="email"
                         value={claimEmail}
@@ -514,7 +514,7 @@ export default function PersonalStatsPage(): JSX.Element {
                       />
                     </div>
                     <div className="relative">
-                      <Lock size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500" />
+                      <Lock size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
                       <input
                         type={claimShowPw ? 'text' : 'password'}
                         value={claimPassword}
@@ -528,7 +528,7 @@ export default function PersonalStatsPage(): JSX.Element {
                         type="button"
                         onClick={() => setClaimShowPw(v => !v)}
                         aria-label={claimShowPw ? '隱藏' : '顯示'}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-300"
                       >
                         {claimShowPw ? <EyeOff size={12} /> : <Eye size={12} />}
                       </button>
@@ -576,7 +576,7 @@ export default function PersonalStatsPage(): JSX.Element {
                   </button>
                 ) : (
                   <div className="space-y-2 bg-zinc-950/40 border border-zinc-800 rounded-lg p-3">
-                    <p className="text-[11px] text-zinc-500">
+                    <p className="text-[11px] text-zinc-400">
                       {t('common:stats.mergeUuidHint', {
                         defaultValue: '輸入另一個帳號的 UUID，戰績/徽章/好友會併入當前帳號，原帳號將刪除。',
                       })}
@@ -633,7 +633,7 @@ export default function PersonalStatsPage(): JSX.Element {
                       <>
                         <TrendingUp size={16} className="text-blue-400" />
                         <span className="text-blue-300 font-bold text-lg" data-testid="personal-stats-elo">{profile.elo_rating}</span>
-                        <span className="text-gray-500 text-sm">Elo</span>
+                        <span className="text-gray-400 text-sm">Elo</span>
                       </>
                     )}
                     {(() => {
@@ -687,7 +687,7 @@ export default function PersonalStatsPage(): JSX.Element {
                 {/* 陣營勝率 (good/evil) */}
                 {teamStats && (teamStats.good.total > 0 || teamStats.evil.total > 0) && (
                   <div className="bg-avalon-card/40 border border-gray-700 rounded-xl p-4">
-                    <p className="text-xs font-bold text-gray-400 mb-3 uppercase tracking-wider">{t('profile:stats.teamWinRates')} <span className="font-normal text-gray-500">{t('profile:stats.recentGamesSuffix', { count: profile.recent_games.length })}</span></p>
+                    <p className="text-xs font-bold text-gray-400 mb-3 uppercase tracking-wider">{t('profile:stats.teamWinRates')} <span className="font-normal text-gray-400">{t('profile:stats.recentGamesSuffix', { count: profile.recent_games.length })}</span></p>
                     <div className="grid grid-cols-2 gap-3">
                       {(['good', 'evil'] as const).map(team => {
                         const { wins: tWins, total: tTotal } = teamStats[team];
@@ -702,7 +702,7 @@ export default function PersonalStatsPage(): JSX.Element {
                               <CampDisc team={isGood ? 'good' : 'evil'} className="w-3 h-3" />
                               {isGood ? t('profile:stats.good') : t('profile:stats.evil')}
                             </div>
-                            {tTotal > 0 && <div className="text-xs text-gray-600 mt-0.5">{tWins}/{tTotal}</div>}
+                            {tTotal > 0 && <div className="text-xs text-gray-400 mt-0.5">{tWins}/{tTotal}</div>}
                           </div>
                         );
                       })}
@@ -713,7 +713,7 @@ export default function PersonalStatsPage(): JSX.Element {
                 {/* 角色勝率 */}
                 {roleStats.length > 0 && (
                   <div className="bg-avalon-card/40 border border-gray-700 rounded-xl p-4">
-                    <h3 className="text-sm font-bold text-gray-300 mb-3">{t('profile:stats.roleWinRates')} <span className="text-gray-500 font-normal">{t('profile:stats.recentGamesSuffix', { count: profile.recent_games.length })}</span></h3>
+                    <h3 className="text-sm font-bold text-gray-300 mb-3">{t('profile:stats.roleWinRates')} <span className="text-gray-400 font-normal">{t('profile:stats.recentGamesSuffix', { count: profile.recent_games.length })}</span></h3>
                     <div className="space-y-2">
                       {roleStats.map(([role, { wins: rWins, total: rTotal }]) => {
                         const pct = Math.round((rWins / rTotal) * 100);
@@ -732,7 +732,7 @@ export default function PersonalStatsPage(): JSX.Element {
                             <span className={`text-xs font-bold w-10 text-right ${pct >= 50 ? 'text-blue-400' : 'text-red-400'}`}>
                               {pct}%
                             </span>
-                            <span className="text-xs text-gray-600 w-10 text-right">{rWins}/{rTotal}</span>
+                            <span className="text-xs text-gray-400 w-10 text-right">{rWins}/{rTotal}</span>
                           </div>
                         );
                       })}
@@ -743,7 +743,7 @@ export default function PersonalStatsPage(): JSX.Element {
                 {/* 人數勝率 */}
                 {playerCountStats.length > 0 && (
                   <div className="bg-avalon-card/40 border border-gray-700 rounded-xl p-4">
-                    <h3 className="text-sm font-bold text-gray-300 mb-3">{t('profile:stats.playerCountWinRates')} <span className="text-gray-500 font-normal">{t('profile:stats.recentGamesSuffix', { count: profile.recent_games.length })}</span></h3>
+                    <h3 className="text-sm font-bold text-gray-300 mb-3">{t('profile:stats.playerCountWinRates')} <span className="text-gray-400 font-normal">{t('profile:stats.recentGamesSuffix', { count: profile.recent_games.length })}</span></h3>
                     <div className="space-y-2">
                       {playerCountStats.map(({ count, wins: pWins, total: pTotal }) => {
                         const pct = Math.round((pWins / pTotal) * 100);
@@ -761,7 +761,7 @@ export default function PersonalStatsPage(): JSX.Element {
                             <span className={`text-xs font-bold w-10 text-right ${pct >= 50 ? 'text-blue-400' : 'text-red-400'}`}>
                               {pct}%
                             </span>
-                            <span className="text-xs text-gray-600 w-10 text-right">{pWins}/{pTotal}</span>
+                            <span className="text-xs text-gray-400 w-10 text-right">{pWins}/{pTotal}</span>
                           </div>
                         );
                       })}
@@ -787,7 +787,7 @@ export default function PersonalStatsPage(): JSX.Element {
                 <div className="bg-avalon-card/40 border border-gray-700 rounded-xl p-4">
                   <h3 className="text-sm font-bold text-gray-300 mb-3">{t('profile:stats.recentNGames', { count: profile.recent_games.length })}</h3>
                   {profile.recent_games.length === 0 ? (
-                    <p className="text-center text-gray-500 text-sm py-4">{t('profile:noGamesShort')}</p>
+                    <p className="text-center text-gray-400 text-sm py-4">{t('profile:noGamesShort')}</p>
                   ) : (
                     <div>
                       {profile.recent_games.map(g => (
@@ -825,7 +825,7 @@ export default function PersonalStatsPage(): JSX.Element {
                 <p className="text-sm text-amber-400 py-4">無法載入時間序列：{timelineErr}</p>
               )}
               {!timelineLoading && !timelineErr && timeline.length === 0 && (
-                <p className="text-sm text-zinc-500 py-4 text-center">還沒有戰績紀錄</p>
+                <p className="text-sm text-zinc-400 py-4 text-center">還沒有戰績紀錄</p>
               )}
               {!timelineLoading && !timelineErr && timeline.length > 0 && (
                 <TimelineGrid timeline={timeline} onClick={gameId => navigateToReplay(gameId)} />
@@ -857,7 +857,7 @@ export default function PersonalStatsPage(): JSX.Element {
               )}
               {!watchlistLoading && !watchlistErr && watchlist.length === 0 && (
                 <div className="py-6 text-center">
-                  <p className="text-sm text-zinc-500 mb-2">還沒有追蹤玩家</p>
+                  <p className="text-sm text-zinc-400 mb-2">還沒有追蹤玩家</p>
                   <button
                     onClick={() => setGameState('friends')}
                     className="text-xs px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-300 hover:text-white transition-colors"
@@ -869,7 +869,7 @@ export default function PersonalStatsPage(): JSX.Element {
 
               {!watchlistLoading && watchlist.length > 0 && (
                 <div className="space-y-2">
-                  <div className="flex items-center gap-2 text-[11px] text-zinc-500 px-1">
+                  <div className="flex items-center gap-2 text-[11px] text-zinc-400 px-1">
                     <Swords size={12} />
                     <span className="flex-1">對戰歷史（同贏率 / 同敗率 / 獨立勝率）</span>
                     {pairsLoading && <Loader size={12} className="animate-spin" />}
@@ -885,7 +885,7 @@ export default function PersonalStatsPage(): JSX.Element {
                       />
                     );
                   })}
-                  <p className="text-[11px] text-zinc-500 pt-2">
+                  <p className="text-[11px] text-zinc-400 pt-2">
                     獨立勝率 = 排除與對方同場後，我自己那批場次的勝率
                   </p>
                 </div>
@@ -909,7 +909,7 @@ export default function PersonalStatsPage(): JSX.Element {
                   onClick={e => e.stopPropagation()}>
                   <div className="flex justify-between items-center mb-4">
                     <h3 className="font-bold text-white">{t('profile:replay.title')} <span className="font-mono text-yellow-400 text-sm">{replay?.roomId}</span></h3>
-                    <button onClick={() => setReplay(null)} className="text-gray-500 hover:text-white">✕</button>
+                    <button onClick={() => setReplay(null)} className="text-gray-400 hover:text-white">✕</button>
                   </div>
                   {replayLoading && <div className="flex justify-center py-8"><Loader size={24} className="animate-spin text-blue-400" /></div>}
                   {replay && replay.events.length === 0 && (
@@ -919,7 +919,7 @@ export default function PersonalStatsPage(): JSX.Element {
                           <div className="bg-gray-800/60 rounded-xl p-4 space-y-2.5">
                             <p className="text-xs text-gray-400">{t('profile:replay.playerCount', { count: replay.game.player_count })}</p>
                             <div className="flex items-center gap-2">
-                              <span className="text-xs text-gray-500">{t('profile:replay.yourRole')}</span>
+                              <span className="text-xs text-gray-400">{t('profile:replay.yourRole')}</span>
                               <span className={`text-sm font-semibold ${ROLE_COLORS[replay.game.role] ?? 'text-gray-300'}`}>
                                 {roleNames[replay.game.role] ?? replay.game.role}
                               </span>
@@ -940,17 +940,17 @@ export default function PersonalStatsPage(): JSX.Element {
                                 <CampDisc team={replay.game.won ? 'good' : 'evil'} className="w-4 h-4" />
                                 {replay.game.won ? t('profile:replay.win') : t('profile:replay.loss')}
                               </div>
-                              <div className="text-xs text-gray-500 ml-auto">
+                              <div className="text-xs text-gray-400 ml-auto">
                                 {formatDate(replay.game.created_at, locale)}
                               </div>
                             </div>
                           </div>
-                          <p className="text-xs text-center text-gray-600 pt-1">
+                          <p className="text-xs text-center text-gray-400 pt-1">
                             {t('profile:replay.legacyNote')}
                           </p>
                         </>
                       ) : (
-                        <p className="text-center text-gray-500 py-4">{t('profile:replay.noData')}</p>
+                        <p className="text-center text-gray-400 py-4">{t('profile:replay.noData')}</p>
                       )}
                     </div>
                   )}
@@ -970,7 +970,7 @@ export default function PersonalStatsPage(): JSX.Element {
                           )}
                           {questResults.length > 0 && (
                             <div>
-                              <p className="text-xs text-gray-500 mb-2">{t('profile:replay.questResults')}</p>
+                              <p className="text-xs text-gray-400 mb-2">{t('profile:replay.questResults')}</p>
                               <div className="flex gap-2">
                                 {questResults.map((r, i) => (
                                   <div key={i} className={`w-9 h-9 rounded-full flex items-center justify-center text-sm font-black border-2 ${
@@ -1003,7 +1003,7 @@ export default function PersonalStatsPage(): JSX.Element {
                             <div key={ev.seq} className={`flex gap-2 py-1.5 border-b border-gray-700/30 text-sm items-start ${
                               ev.event_type === 'round_ended' || ev.event_type === 'game_ended' ? 'bg-gray-700/20' : ''
                             }`}>
-                              <span className="text-gray-600 w-5 text-right flex-shrink-0 text-xs pt-0.5">{ev.seq}</span>
+                              <span className="text-gray-400 w-5 text-right flex-shrink-0 text-xs pt-0.5">{ev.seq}</span>
                               <span className="flex-shrink-0">{EVENT_ICONS[ev.event_type] ?? '•'}</span>
                               <span className="text-gray-300">{formatReplayEvent(ev, t)}</span>
                             </div>
@@ -1051,7 +1051,7 @@ function TimelineGrid({
           );
         })}
       </div>
-      <p className="text-[10px] text-zinc-500 pt-1">點方塊可查看牌譜</p>
+      <p className="text-[10px] text-zinc-400 pt-1">點方塊可查看牌譜</p>
     </div>
   );
 }
@@ -1077,7 +1077,7 @@ function PairRow({
       )}
       <div className="flex-1 min-w-0">
         <p className="font-semibold text-white text-sm truncate">{friend.display_name}</p>
-        <p className="text-[11px] text-zinc-500">
+        <p className="text-[11px] text-zinc-400">
           {pair ? `同場 ${pair.sharedGames}/${pair.totalGames}` : '—'}
         </p>
       </div>
@@ -1096,7 +1096,7 @@ function RateCell({
   const display = value === undefined ? '—' : value === null ? 'N/A' : `${value.toFixed(1)}%`;
   return (
     <div className="min-w-[44px]">
-      <p className="text-[9px] text-zinc-500 leading-none mb-0.5">{label}</p>
+      <p className="text-[9px] text-zinc-400 leading-none mb-0.5">{label}</p>
       <p className={`text-xs font-bold ${color}`}>{display}</p>
     </div>
   );

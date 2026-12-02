@@ -561,10 +561,12 @@ export default function ProfilePage(): JSX.Element {
             ProfilePage 只負責帳號管理，不再放戰績相關入口。 */}
         <div className="flex items-center gap-3">
           <button
+            type="button"
             onClick={() => setGameState('home')}
+            aria-label={t('common:back', { defaultValue: '返回' })}
             className="p-2 rounded-lg text-gray-400 hover:text-white hover:bg-avalon-card/50 transition-all"
           >
-            <ArrowLeft size={20} />
+            <ArrowLeft size={20} aria-hidden="true" />
           </button>
           <h1 className="text-2xl font-black text-white flex-1">{t('profile:headerTitle')}</h1>
         </div>
@@ -663,12 +665,12 @@ export default function ProfilePage(): JSX.Element {
                             : 'bg-blue-600 hover:bg-blue-500 hover:scale-110'
                         }`}
                         title={avatarUploading ? t('profile:saving') : t('profile:avatarUpload.button')}
-                        aria-label={t('profile:avatarUpload.button')}
                       >
+                        <span className="sr-only">{t('profile:avatarUpload.button')}</span>
                         {avatarUploading ? (
-                          <Loader size={14} className="animate-spin text-white" />
+                          <Loader size={14} className="animate-spin text-white" aria-hidden="true" />
                         ) : (
-                          <Camera size={14} className="text-white" />
+                          <Camera size={14} className="text-white" aria-hidden="true" />
                         )}
                         <input
                           type="file"
@@ -752,12 +754,12 @@ export default function ProfilePage(): JSX.Element {
                             : 'bg-blue-600 hover:bg-blue-500 hover:scale-110'
                         }`}
                         title={avatarUploading ? t('profile:saving') : t('profile:avatarUpload.button')}
-                        aria-label={t('profile:avatarUpload.button')}
                       >
+                        <span className="sr-only">{t('profile:avatarUpload.button')}</span>
                         {avatarUploading ? (
-                          <Loader size={14} className="animate-spin text-white" />
+                          <Loader size={14} className="animate-spin text-white" aria-hidden="true" />
                         ) : (
-                          <Camera size={14} className="text-white" />
+                          <Camera size={14} className="text-white" aria-hidden="true" />
                         )}
                         <input
                           type="file"
