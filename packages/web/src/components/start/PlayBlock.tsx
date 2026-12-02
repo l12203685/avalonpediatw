@@ -17,8 +17,8 @@ export const cardCls = 'rounded-xl border border-zinc-800 bg-zinc-900/85 p-3 sm:
 export const outBtn = 'inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-bold transition-colors';
 const h3Cls = 'mb-2 flex items-center gap-1.5 text-sm font-bold text-white';
 const chip = 'inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 text-xs font-semibold text-zinc-200 transition-colors hover:bg-zinc-800 hover:text-white';
-/** LINE、Discord 已經是上面的大按鈕；這裡是 IG、YT（Threads 官方帳號的網址 repo 裡還沒有，先不放）。 */
-const FOLLOW_LINKS = COMMUNITY_LINKS.filter((l) => l.key === 'instagram' || l.key === 'youtube');
+/** LINE、Discord 已經是上面的大按鈕；這裡是 IG、YT、Threads（站長 2026-12-02 給了 Threads 官方帳號）。 */
+const FOLLOW_LINKS = COMMUNITY_LINKS.filter((l) => l.key === 'instagram' || l.key === 'youtube' || l.key === 'threads');
 
 function JoinGroupButtons(): JSX.Element {
   return (

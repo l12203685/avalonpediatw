@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import '../i18n/start';
+import { START_NS } from '../i18n/start';
 import { ChevronRight, ExternalLink, RotateCw, ScrollText, Search, X } from 'lucide-react';
 import { fetchRecordsList, isAnalysisNotGenerated, isAnalysisRouteMissing } from '../services/api';
 import RecordsGameView, { OUTCOME_STYLE } from '../components/records/RecordsGameView';
@@ -167,6 +170,7 @@ function PostRow({ post, query, prefs, onOpen }: {
 }
 
 export default function RecordsPage(): JSX.Element {
+  const { t: ts } = useTranslation(START_NS);
   const [state, setState] = useState<ListState>({ status: 'loading' });
   const [filter, setFilter] = useState<RecordFilter>(storedFilter);
   const [shown, setShown] = useState(PAGE_SIZE);
@@ -285,7 +289,8 @@ export default function RecordsPage(): JSX.Element {
             enterKeyHint="search"
             value={filter.query}
             onChange={(e) => updateFilter((f) => ({ ...f, query: e.target.value }))}
-            placeholder="搜尋暱稱、標題、配置（例 870563）或局號"
+            placeholder={ts('recordsTabs.search')}
+            aria-label={ts('recordsTabs.search')}
             data-testid="records-search"
             className="w-full rounded-md border border-zinc-700 bg-zinc-900 py-1.5 pl-8 pr-8 text-sm text-white placeholder-zinc-500 focus:border-amber-400 focus:outline-none"
           />

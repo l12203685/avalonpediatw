@@ -142,11 +142,12 @@ describe('導覽列：六格、沒有下拉選單（站長 2026-12-02 第三輪�
     expect(play).toMatch(/DISCORD_URL/);
   });
 
-  it('社群連結（IG、YT）和直播回放在首頁「一起玩阿瓦隆」；Threads 官方帳號網址 repo 裡還沒有，先不放', () => {
+  it('社群連結（IG、YT、Threads）和直播回放在首頁「一起玩阿瓦隆」', () => {
     const play = readFileSync(join(WEB, 'components', 'start', 'PlayBlock.tsx'), 'utf8');
-    expect(play).toMatch(/l\.key === 'instagram' \|\| l\.key === 'youtube'/);
+    expect(play).toMatch(/l\.key === 'instagram' \|\| l\.key === 'youtube' \|\| l\.key === 'threads'/);
     expect(play).toMatch(/goSitePage\('streams'\)/);
-    expect(play).not.toMatch(/threads\.(net|com)/);
+    const go = readFileSync(join(WEB, 'components', 'start', 'siteGo.ts'), 'utf8');
+    expect(go).toContain("{ key: 'threads', label: 'Threads', short: 'Threads', href: 'https://www.threads.com/@avalonpediatw'");
   });
 
   it('新網址 #home／#play／#join，舊網址照舊', () => {

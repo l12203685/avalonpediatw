@@ -1,4 +1,4 @@
-import { Instagram, MessageCircle, MessageSquare, Youtube } from 'lucide-react';
+import { AtSign, Instagram, MessageCircle, MessageSquare, Youtube } from 'lucide-react';
 import { useGameStore, type GameState } from '../../store/gameStore';
 import { rememberSitePage } from '../../utils/siteNav';
 import { clearRecordsHash } from '../records/recordsLink';
@@ -32,6 +32,8 @@ export const COMMUNITY_LINKS = [
   { key: 'discord', label: 'Discord', short: 'DC', href: 'https://discord.com/invite/mBqFqM2TXs', Icon: MessageSquare },
   { key: 'instagram', label: 'Instagram', short: 'IG', href: 'https://www.instagram.com/avalonpediatw/', Icon: Instagram },
   { key: 'youtube', label: 'YouTube', short: 'YT', href: 'https://www.youtube.com/@AvalonPediaTW', Icon: Youtube },
+  // 站長 2026-12-02 給的官方帳號（lucide 0.294 沒有 Threads 圖示，用 @ 代替）
+  { key: 'threads', label: 'Threads', short: 'Threads', href: 'https://www.threads.com/@avalonpediatw', Icon: AtSign },
 ] as const;
 
 export const LINE_GROUP_URL = COMMUNITY_LINKS[0].href;
