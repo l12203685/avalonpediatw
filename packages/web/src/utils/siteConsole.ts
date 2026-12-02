@@ -258,14 +258,19 @@ export function issueForGame(gameId: string, issues: Pick<GhIssue, 'number' | 't
   return hits[0] ?? null;
 }
 
-/** 觀念卡修改意見：開 feedback.yml，帶入卡號、改了哪幾欄與新的三句（卡庫本來就公開）。 */
+/** 觀念卡修改意見的內文：改了哪幾欄的原本／改成，加上為什麼（卡庫本來就公開）。 */
+export function conceptFeedbackText(base: ConceptText, next: ConceptText, reason = ''): string {
+  const lines = changedConceptFields(base, next).map((f) => `${f}\n- 原本：${base[f].trim()}\n- 改成：${next[f].trim()}`);
+  const why = cleanSuggestion(reason);
+  return [lines.join('\n\n'), why ? `為什麼：${why}` : ''].filter(Boolean).join('\n\n');
+}
+
+/** 觀念卡修改意見：開 feedback.yml，帶入卡號、改了哪幾欄與新的三句。 */
 export function conceptFeedbackIssue(id: string, base: ConceptText, next: ConceptText, reason = ''): { url: string; dropped: string[] } {
-  const changed = changedConceptFields(base, next);
-  const lines = changed.map((f) => `${f}\n- 原本：${base[f].trim()}\n- 改成：${next[f].trim()}`);
-  return newIssueUrl('feedback.yml', `觀念卡 ${id}：改${changed.join('、')}`, {
+  return newIssueUrl('feedback.yml', `觀念卡 ${id}：改${changedConceptFields(base, next).join('、')}`, {
     area: '觀念卡',
     target: `觀念卡 ${id}`,
-    details: [lines.join('\n\n'), cleanSuggestion(reason) ? `為什麼：${cleanSuggestion(reason)}` : ''].filter(Boolean).join('\n\n'),
+    details: conceptFeedbackText(base, next, reason),
   });
 }
 

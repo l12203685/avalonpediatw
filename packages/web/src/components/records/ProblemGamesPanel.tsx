@@ -54,13 +54,13 @@ const HANDLED_LABEL: Record<HandledGame['kind'], string> = {
   other: '已處理',
 };
 
-const ACTIONS: { id: GameFixAction; label: string; hint: string }[] = [
-  { id: 'retype', label: '重打紀錄', hint: '下面是目前的紀錄，有錯的地方直接改（DC 牌譜格式）。' },
-  { id: 'exclude', label: '這局不要記', hint: '說明為什麼這局不該算進戰績。' },
-  { id: 'same', label: '是同一局', hint: '跟哪一局是同一局？填另一個局號（例如 S1234、D…、Discord 貼文編號）。' },
-  { id: 'sheet', label: '以試算表為準', hint: '試算表的紀錄才對，Discord 那筆不算。' },
-  { id: 'seat', label: '座位寫錯', hint: '哪一家寫錯？只用局號和座位說：這一家其實是另一局的哪一家那位（不用打名字，這頁是公開的）。' },
-  { id: 'other', label: '其他', hint: '其他看法。' },
+const ACTIONS: { id: GameFixAction; hint: string }[] = [
+  { id: 'retype', hint: '下面是目前的紀錄，有錯的地方直接改（DC 牌譜格式）。' },
+  { id: 'exclude', hint: '說明為什麼這局不該算進戰績。' },
+  { id: 'same', hint: '跟哪一局是同一局？填另一個局號（例如 S1234、D…、Discord 貼文編號）。' },
+  { id: 'sheet', hint: '試算表的紀錄才對，Discord 那筆不算。' },
+  { id: 'seat', hint: '哪一家寫錯？只用局號和座位說：這一家其實是另一局的哪一家那位（不用打名字，這頁是公開的）。' },
+  { id: 'other', hint: '其他看法。' },
 ];
 
 type Status = 'open' | 'handled';
@@ -108,7 +108,7 @@ function FixPanel({ game, sources, issue }: { game: ProblemGame; sources: Proble
             onClick={() => setAction(action === a.id ? null : a.id)}
             className={`rounded-md border px-2 py-1 text-xs font-semibold ${action === a.id ? 'border-amber-400 bg-amber-400 text-black' : 'border-zinc-700 text-zinc-200 hover:border-amber-400'}`}
           >
-            {a.label}
+            {GAME_FIX_OPTION[a.id]}
           </button>
         ))}
       </div>

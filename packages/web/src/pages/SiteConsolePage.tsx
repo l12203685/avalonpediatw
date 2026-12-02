@@ -12,6 +12,7 @@ import {
   changedConceptFields,
   conceptConflict,
   conceptFeedbackIssue,
+  conceptFeedbackText,
   feedbackIssue,
   isOwnerRuling,
   issueComment,
@@ -265,7 +266,7 @@ function ConceptEditor({ card }: { card: ConceptCard }): JSX.Element {
         canSend={changed.length > 0 && conflict.length === 0}
         placeholder="為什麼這樣改（選填）"
         sendLabel="到 GitHub 開修改意見"
-        target={{ kind: 'new', open: (t) => conceptFeedbackIssue(card.id, base, next, t), copy: (t) => t }}
+        target={{ kind: 'new', open: (t) => conceptFeedbackIssue(card.id, base, next, t), copy: (t) => conceptFeedbackText(base, next, t) }}
       />
     </div>
   );

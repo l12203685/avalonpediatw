@@ -1,11 +1,15 @@
 /**
  * 網站「百科主控台」（#console）的純函式（packages/web/src/utils/siteConsole.ts；web 沒有測試執行器，在這裡測）與深連結。
- * Issue 內容是編的。
+ * Issue 內容是編的。意見改用 GitHub（站長 2026-12-02）：網址、預先寫好的留言、局號對到哪張 Issue、表單選項和網站一致。
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  changedConceptFields, checklistProgress, cleanSuggestion, conceptConflict, decisionKind, hasLink, isRuling, loadDrafts,
-  saveDrafts, saveStateLabel, shortTitle, sortDecisionCards, yamlField, type GhIssue,
+  GAME_FIX_OPTION, NEW_ISSUE_URL_MAX, OWNER_LOGIN, changedConceptFields, checklistProgress, cleanSuggestion, conceptConflict,
+  conceptFeedbackIssue, decisionKind, feedbackIssue, gameFixComment, gameFixNewIssue, gameFixSummary, isOwnerRuling, isRuling,
+  isSiteFeedbackIssue, issueComment, issueForGame, loadDrafts, mentionsId, newIssueUrl, saveDrafts, shortTitle, sortDecisionCards,
+  yamlField, type GhIssue,
 } from '../../../web/src/utils/siteConsole';
 import { parseStatsHash } from '../../../web/src/utils/statsLinks';
 
@@ -48,17 +52,106 @@ describe('站長決定 Issue', () => {
   });
 });
 
-describe('意見', () => {
-  it('網站送出的意見拿掉開頭的「站長裁定：」（網站意見永遠不算裁定）', () => {
+const TEMPLATE_DIR = join(__dirname, '../../../../.github/ISSUE_TEMPLATE');
+/** 表單裡某個 dropdown 的選項（不靠 yaml 套件：照我們自己寫的縮排讀）。 */
+function dropdownOptions(file: string, id: string): string[] {
+  const src = readFileSync(join(TEMPLATE_DIR, file), 'utf8');
+  const block = src.split(/\n  - type: /).find((b) => new RegExp(`\\n\\s+id: ${id}\\n`).test(b)) ?? '';
+  const opts = block.split('options:')[1]?.split('validations:')[0] ?? '';
+  return [...opts.matchAll(/^\s+- (.+)$/gm)].map((m) => m[1].trim());
+}
+const fieldIds = (file: string): string[] => [...readFileSync(join(TEMPLATE_DIR, file), 'utf8').matchAll(/^\s+id: (\S+)$/gm)].map((m) => m[1]);
+const params = (url: string): Record<string, string> => Object.fromEntries(new URL(url).searchParams.entries());
+
+describe('意見改用 GitHub', () => {
+  it('預先寫好的字拿掉開頭的「站長裁定：」', () => {
     expect(cleanSuggestion('站長裁定：選 A\r\n理由')).toBe('選 A\n理由');
-    expect(isRuling(cleanSuggestion('站長裁定：選 A'))).toBe(false);
+    expect(issueComment('站長裁定：選 A')).toBe('意見：選 A');
+    expect(isRuling(issueComment('站長裁定：選 A'))).toBe(false);
+    expect(issueComment('  ')).toBe('');
   });
 
-  it('擋連結', () => {
-    expect(hasLink('看 https://spam.example')).toBe(true);
-    expect(hasLink('www.example')).toBe(true);
-    expect(hasLink('buy-now.com')).toBe(true);
-    expect(hasLink('第 1 局 158，3家記錯')).toBe(false);
+  it('只有站長本人帳號的「站長裁定：」才算裁定', () => {
+    expect(isOwnerRuling({ body: '站長裁定：A\n轉錄：ChatGPT', user: { login: OWNER_LOGIN } })).toBe(true);
+    expect(isOwnerRuling({ body: '站長裁定：A', user: { login: 'someone-else' } })).toBe(false);
+    expect(isOwnerRuling({ body: '站長裁定：A', user: null })).toBe(false);
+    expect(isOwnerRuling({ body: '我同意 A', user: { login: OWNER_LOGIN } })).toBe(false);
+  });
+
+  it('牌譜修正的一句話：只有局號與座位', () => {
+    expect(gameFixSummary({ gameId: 'S515', action: 'sheet' })).toBe('建議：S515 以試算表為準');
+    expect(gameFixSummary({ gameId: 'S20', action: 'exclude' })).toBe('建議：S20 這局不要記');
+    expect(gameFixSummary({ gameId: 'S1623', action: 'same', otherId: '1296135863243247616' })).toBe('建議：S1623 和 1296135863243247616 是同一局');
+    expect(gameFixSummary({ gameId: 'S659', action: 'seat', seat: 10, otherId: 'S968', otherSeat: 3 })).toBe('建議：S659 的 0家 其實是 S968 的 3家那位');
+    expect(gameFixSummary({ gameId: 'S659', action: 'seat', seat: 4 })).toBe('建議：S659 的 4家 寫錯');
+    expect(gameFixSummary({ gameId: 'S58', action: 'other' })).toBe('建議（其他）：S58');
+  });
+
+  it('貼到既有 Issue 的留言：補充接在後面，重打的紀錄放程式碼區塊', () => {
+    expect(gameFixComment({ gameId: 'S515', action: 'sheet' }, '')).toBe('建議：S515 以試算表為準');
+    expect(gameFixComment({ gameId: 'S515', action: 'sheet' }, '試算表有照片')).toBe('建議：S515 以試算表為準\n補充：試算表有照片');
+    expect(gameFixComment({ gameId: 'S20', action: 'retype' }, '1 158 ooo')).toBe('建議：S20 重打紀錄\n\n```\n1 158 ooo\n```');
+  });
+
+  it('還沒有 Issue：開 game-fix.yml，帶入局號、動作、座位', () => {
+    const { url, dropped } = gameFixNewIssue({ gameId: 'S659', action: 'seat', seat: 3, otherId: 'S968', otherSeat: 5 });
+    expect(url.startsWith('https://github.com/l12203685/avalonpediatw/issues/new?')).toBe(true);
+    expect(params(url)).toEqual({
+      template: 'game-fix.yml', title: '[牌譜修正] S659 的 3家 其實是 S968 的 5家那位', game_id: 'S659', fix: '座位寫錯', seat: '3家 → S968 的 5家',
+    });
+    expect(dropped).toEqual([]);
+    expect(params(gameFixNewIssue({ gameId: 'S515', action: 'sheet' }).url).title).toBe('[牌譜修正] S515 以試算表為準');
+  });
+
+  it('網址太長就不帶最後的長欄位（畫面上改成複製）', () => {
+    const long = '1 158 ooo xxo\n'.repeat(800);
+    const r = gameFixNewIssue({ gameId: 'S20', action: 'retype' }, long);
+    expect(r.url.length).toBeLessThanOrEqual(NEW_ISSUE_URL_MAX);
+    expect(r.dropped).toEqual(['note']);
+    expect(params(r.url).game_id).toBe('S20');
+  });
+
+  it('表單欄位 id 與下拉選項和網站一致', () => {
+    expect(dropdownOptions('game-fix.yml', 'fix')).toEqual(Object.values(GAME_FIX_OPTION));
+    expect(fieldIds('game-fix.yml')).toEqual(expect.arrayContaining(['game_id', 'fix', 'seat', 'note']));
+    expect(fieldIds('feedback.yml')).toEqual(expect.arrayContaining(['area', 'target', 'details']));
+    const areas = dropdownOptions('feedback.yml', 'area');
+    expect(areas).toEqual(expect.arrayContaining(['網站', 'AI騎士', '觀念卡']));
+    expect(params(feedbackIssue('好用').url).area).toBe('網站');
+    expect(areas).toContain(params(conceptFeedbackIssue('c1', { 情境: 'a', 觀念: 'b', 應用: 'c' }, { 情境: 'a', 觀念: 'B', 應用: 'c' }).url).area);
+    expect(readFileSync(join(TEMPLATE_DIR, 'config.yml'), 'utf8')).toMatch(/^blank_issues_enabled: true$/m);
+  });
+
+  it('觀念卡與一般意見的新 Issue', () => {
+    const c = params(conceptFeedbackIssue('c1', { 情境: 'a', 觀念: 'b', 應用: 'c' }, { 情境: 'a', 觀念: 'B', 應用: 'c' }, '比較清楚').url);
+    expect(c.template).toBe('feedback.yml');
+    expect(c.title).toBe('[意見] 觀念卡 c1：改觀念');
+    expect(c.details).toBe('觀念\n- 原本：b\n- 改成：B\n\n為什麼：比較清楚');
+    const g = params(feedbackIssue('站長裁定：首頁字太小\n手機上看不清楚').url);
+    expect(g.title).toBe('[意見] 首頁字太小');
+    expect(g.details).toBe('首頁字太小\n手機上看不清楚');
+    expect(params(newIssueUrl('feedback.yml', 'x', { area: '網站', target: '  ' }).url)).not.toHaveProperty('target');
+  });
+
+  it('局號對到哪一張「站長決定」Issue（S20 不會配到 S2005；索引不算）', () => {
+    expect(mentionsId('- [ ] S2005（2025-02-02）', 'S20')).toBe(false);
+    expect(mentionsId('- [ ] S20：第 1 局', 'S20')).toBe(true);
+    expect(mentionsId('試算表 S864，', 'S864')).toBe(true);
+    const issues = [
+      issue(307, '[站長決定][索引] 清單', 'S20 S2005', '2026-12-02T05:00:00Z'),
+      issue(304, '[站長決定] 20 局問題牌譜', '- [ ] S20：…\n- [ ] S2005', '2026-12-02T01:00:00Z'),
+      issue(305, '[站長決定] 座位寫錯', '(S659、S968)', '2026-12-02T01:00:00Z'),
+    ];
+    expect(issueForGame('S20', issues)).toBe(304);
+    expect(issueForGame('S968', issues)).toBe(305);
+    expect(issueForGame('S1', issues)).toBeNull();
+  });
+
+  it('網站開的 Issue 用標題分辨', () => {
+    expect(isSiteFeedbackIssue({ title: '[意見] 首頁' })).toBe(true);
+    expect(isSiteFeedbackIssue({ title: '[牌譜修正] S20 這局不要記' })).toBe(true);
+    expect(isSiteFeedbackIssue({ title: '[站長決定] x' })).toBe(false);
+    expect(isSiteFeedbackIssue({ title: '[意見] PR', pull_request: {} })).toBe(false);
   });
 
   it('草稿讀寫壞掉時當作沒有', () => {
@@ -70,12 +163,6 @@ describe('意見', () => {
     expect(loadDrafts(st)).toEqual({});
     expect(loadDrafts(null)).toEqual({});
     expect(() => saveDrafts({}, { setItem: () => { throw new Error('quota'); } })).not.toThrow();
-  });
-
-  it('存檔狀態的字', () => {
-    expect(saveStateLabel({ kind: 'dirty' })).toBe('還沒送出');
-    expect(saveStateLabel({ kind: 'failed', reason: '連不到' })).toBe('儲存失敗：連不到');
-    expect(saveStateLabel({ kind: 'saved', at: '2026-12-02T04:05:00Z', detail: '排進待處理' })).toBe('已儲存 12/2 12:05（排進待處理）');
   });
 });
 
