@@ -4,7 +4,7 @@
  * （站長 2026-12-01；docs/ai/gap/acd-openings.md；.github/workflows/arena-acd.yml 用）。只跑百科AI 引擎，不用任何 token。
  *
  *   arena:acd play  --lines base,S-F-1,... [--from 0] [--to 151200] [--block i/k] [--seed acd-1] [--measure 1]
- *                   [--subset scripts/arena/acd-subset.json --k 1000] [--workers 2] --out block.json
+ *                   [--subset scripts/arena/acd-subset.json --k 1000] [--workers 2] [--flags "k=v red.k=v"] --out block.json
  *     跑位置 [from, to) 的第 i 塊（共 k 塊）：每個位置一種配置（acdStats.ts `configAt`），每條線各打一局（同一個 seed：成對）。
  *     有 --subset 時改跑代表性樣本組合的第 K 組（docs/ai/acd_subset.md；忽略 from／to），seed 要用 acd-2026-12-01 權重才準。
  *   arena:acd merge --in 資料夾[,資料夾…] [--json out.json] [--md out.md] [--summary 檔案] [--humans games_cache.json]
@@ -57,6 +57,8 @@ async function play(args: Map<string, string>): Promise<void> {
   const start = subset ? 0 : positions[0] ?? from;
   const end = subset ? 0 : start + positions.length;
   const seed = args.get('seed') ?? 'acd-1';
+  // 第 93 回合：引擎變體的開關（`k=v` 藍方、`red.k=v` 紅方；分片的子行程從環境變數繼承，見 acdPlay.ts `acdVariantTuning`）
+  if (args.has('flags')) process.env.ACD_FLAGS = args.get('flags');
   const measure = (args.get('measure') ?? '1') !== '0';
   const workers = args.has('workers') ? Number.parseInt(args.get('workers')!, 10) : defaultWorkers();
   const out = resolveArg(args.get('out') ?? 'acd-block.json');

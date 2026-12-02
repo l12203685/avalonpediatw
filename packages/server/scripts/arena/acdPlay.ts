@@ -17,6 +17,7 @@ import type { AgentAction, AvalonAgent, PlayerObservation } from '../../src/ai/t
 import { bayesOptionsOf, bayesWorlds, type BayesOptions } from '../../src/ai/belief/BayesBelief';
 import { loyalViewOf } from '../../src/ai/RedR1Teammate';
 import { resolveProfileTuning } from '../../src/arena/profile';
+import { parseTuningFlag, type AgentTuning } from '../../src/ai/AgentTuning';
 import { buildKnightAgent } from '../../src/arena/knightAgent';
 import { decodeConfig, setupDraws } from '../../src/arena/fullCoverage';
 import { CLASSES_11, CLASSES_12, CLASSES_13, classify11, classify12, classify13, pickTeam, type AcdLine, type LeaderView } from './acdLines';
@@ -69,6 +70,20 @@ export function r1Proposals(obs: PlayerObservation): number {
   return obs.voteHistory.filter((v) => v.round === 1).length;
 }
 
+/**
+ * 變體的開關（第 93 回合起；優化回合用 ACD 代表性樣本評估引擎變體）：環境變數 `ACD_FLAGS`（`arena:acd play --flags "k=v red.k=v"` 會設定它，
+ * 分片的子行程繼承）。`k=v` 加在藍方座位、`red.k=v` 加在紅方座位；沒有設定 = 現行預設（和原本逐局相同）。
+ */
+export function acdVariantTuning(env: NodeJS.ProcessEnv = process.env): { good: Partial<AgentTuning>; evil: Partial<AgentTuning> } {
+  const out = { good: {} as Partial<AgentTuning>, evil: {} as Partial<AgentTuning> };
+  for (const f of (env.ACD_FLAGS ?? '').split(/\s+/).filter(Boolean)) {
+    if (f.startsWith('red.')) Object.assign(out.evil, parseTuningFlag(f.slice(4)));
+    else Object.assign(out.good, parseTuningFlag(f));
+  }
+  return out;
+}
+let variant: ReturnType<typeof acdVariantTuning> | null = null;
+
 class AcdSeat implements AvalonAgent {
   readonly agentType = 'heuristic' as const;
   private inner: HeuristicAgent | null = null;
@@ -92,7 +107,8 @@ class AcdSeat implements AvalonAgent {
     this.role = obs.myRole as string;
     this.team = obs.myTeam === 'evil' ? 'evil' : 'good';
     this.seatOrder = [...obs.allPlayerIds];
-    this.inner = buildKnightAgent(this.agentId, resolveProfileTuning(null, this.role, this.team), undefined, undefined);
+    variant ??= acdVariantTuning();
+    this.inner = buildKnightAgent(this.agentId, { ...resolveProfileTuning(null, this.role, this.team), ...variant[this.team] }, undefined, undefined);
     this.inner.onGameStart(obs);
   }
 
