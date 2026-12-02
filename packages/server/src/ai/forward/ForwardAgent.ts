@@ -64,6 +64,7 @@ import { enforceObserverRules } from '../ObserverRules';
 import { nearTieTeam91, saveTimeRedLead91, saveTimeVote91 } from '../Realism91';
 import { infoTeam92, tablePlanTeam92 } from '../Round92';
 import { exactCopyTeam93, ironBiteTeam93, redSpreadTeam93 } from '../Round93';
+import { r12MixTeam94, r12RespectTeam94, redBreakTeam94 } from '../Round94';
 import { ai01TwoRedR3White, ai02SplitR1AnchorTeam, ai03ClarifySplitTeam, ai04TwoBlueR3Team, ai04TwoBlueR3Vote } from '../Issue238Exp';
 import { loyalR2ReuseTeam, merlinR2PublicTeam } from '../BlueRound30';
 import { bayesVoteCriteria, r1SpreadTeam } from '../BlueRound33';
@@ -828,7 +829,12 @@ export class ForwardAgent implements AvalonAgent {
             && !lakeBar.some((id) => team.includes(id)) && (!plan39 || percivalThumbPlanAllows(plan39, obs, team)) && r1p1ComboOk(obs, team);
           let act = infoTeam92(this.baseline.tuning, obs, alt.action, allowed);
           if (act === alt.action) act = exactCopyTeam93(this.baseline.tuning, obs, alt.action, allowed);
-          const summary = act === alt.action ? `${alt.reasoningTrace.summary} → picked as if it goes (round 56)` : `${alt.reasoningTrace.summary} → picked as if it goes (round 56) → re-read on the real proposal (rounds 92/93)`;
+          let summary = act === alt.action ? `${alt.reasoningTrace.summary} → picked as if it goes (round 56)` : `${alt.reasoningTrace.summary} → picked as if it goes (round 56) → re-read on the real proposal (rounds 92/93)`;
+          // Round 94 `r12Mix94` / `r12Respect94` (default off): the as-if-forced pick reads failCount 4, so the R1 1-2 / 1-3 choice is applied here with the real record.
+          const mx = r12MixTeam94(this.baseline.tuning, obs, act, allowed);
+          if (mx !== act) { act = mx; summary = `${summary} → a 1-2 choice drawn at the human rate (round 94)`; }
+          const rr = r12RespectTeam94(this.baseline.tuning, obs, act, allowed);
+          if (rr !== act) { act = rr; summary = `${summary} → keeps one of the earlier R1 teams (round 94)`; }
           return this.post56(obs, { ...alt, action: act, reasoningTrace: { ...alt.reasoningTrace, summary } });
         }
       }
@@ -975,6 +981,15 @@ export class ForwardAgent implements AvalonAgent {
         if (xc !== d.action) return { ...d, action: xc, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → not a pure copy of the last team; respect first (round 93)` } };
         const rs = redSpreadTeam93(this.baseline.tuning, obs, d.action, allowed93);
         if (rs !== d.action) return { ...d, action: rs, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a red leader spreads from the round's earlier teams (round 93)` } };
+        // Round 94 `redBreak94` / `r12Respect94` (Round94.ts; practice feedback 12/2「至少要有一個紅拆出去」「不照派不代表要完全打對立」): once a teammate has
+        // ridden the publicly clean core this round, this red leader breaks away with one partner; a blue R1 leader whose team holds nobody of the
+        // earlier R1 teams keeps exactly one of them (respect) when that costs little (off: unchanged).
+        const rb = redBreakTeam94(this.baseline.tuning, obs, d.action);
+        if (rb !== d.action) return { ...d, action: rb, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a red breaks away from the clean core with a partner (round 94)` } };
+        const mx = r12MixTeam94(this.baseline.tuning, obs, d.action, allowed93);
+        if (mx !== d.action) return { ...d, action: mx, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a 1-2 choice drawn at the human rate for this role and private information (round 94)` } };
+        const rr = r12RespectTeam94(this.baseline.tuning, obs, d.action, allowed93);
+        if (rr !== d.action) return { ...d, action: rr, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → keeps one of the earlier R1 teams (respect; round 94)` } };
       }
       if (proven.length > 0) provenRedStats.teams++;
       if (lakeBar.some((id) => d.action.type === 'team_select' && d.action.teamIds.includes(id))) {

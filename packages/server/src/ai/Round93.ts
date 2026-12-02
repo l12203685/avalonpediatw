@@ -51,7 +51,7 @@ export const round93Stats = { biteSeen: 0, biteKept: 0, biteBlue: 0, biteRed: 0,
 
 type Allowed = (team: readonly string[]) => boolean;
 
-function combos<T>(items: readonly T[], k: number): T[][] {
+export function combos<T>(items: readonly T[], k: number): T[][] {
   const out: T[][] = [];
   const pick = (start: number, acc: T[]): void => {
     if (acc.length === k) { out.push([...acc]); return; }
@@ -61,7 +61,7 @@ function combos<T>(items: readonly T[], k: number): T[][] {
   return out;
 }
 
-const key = (team: readonly string[]): string => [...team].sort().join(',');
+export const key = (team: readonly string[]): string => [...team].sort().join(',');
 const jaccard = (a: readonly string[], b: readonly string[]): number => {
   const sb = new Set(b);
   const inter = a.filter((x) => sb.has(x)).length;
@@ -69,17 +69,17 @@ const jaccard = (a: readonly string[], b: readonly string[]): number => {
 };
 const popcount = (x: number): number => { let c = 0; while (x) { x &= x - 1; c++; } return c; };
 
-function failsRequired(obs: PlayerObservation, round: number): number {
+export function failsRequired(obs: PlayerObservation, round: number): number {
   return AVALON_CONFIG[obs.playerCount]?.questFailsRequired[round - 1] ?? 1;
 }
 
 /** 公開視角：坐在自己位置的忠臣只看公開紀錄（沒有自己的先驗、沒有私人資訊）。 */
-function publicView93(obs: PlayerObservation): PlayerObservation {
+export function publicView93(obs: PlayerObservation): PlayerObservation {
   return { ...obs, myRole: 'loyal', myTeam: 'good', seatTeam: 'good', knownEvils: [], knownWizards: undefined, allEvilIds: undefined, myLakeResults: [], publicLoyalView: true, gamePhase: 'team_vote' } as PlayerObservation;
 }
 
 /** 乾淨機率的計算器（一個後驗、很多支隊）。沒有世界 = null。 */
-function cleanOf(view: PlayerObservation, tuning: Readonly<AgentTuning>, need: number): ((team: readonly string[]) => number) | null {
+export function cleanOf(view: PlayerObservation, tuning: Readonly<AgentTuning>, need: number): ((team: readonly string[]) => number) | null {
   const post = bayesWorlds(view, bayesOptionsOf(tuning));
   if (post.worlds.length === 0) return null;
   return (team) => {
@@ -103,12 +103,12 @@ export function isIronBite93(team: readonly string[], failed: readonly string[])
   return team.filter((id) => failed.includes(id)).length === failed.length - 1;
 }
 
-function camp(obs: PlayerObservation): 'good' | 'evil' {
+export function camp(obs: PlayerObservation): 'good' | 'evil' {
   return (obs.seatTeam ?? obs.myTeam) === 'evil' ? 'evil' : 'good';
 }
 
 /** 隊上自己認得的紅人數（自己＋看得到的隊友）。 */
-function knownReds(obs: PlayerObservation, team: readonly string[]): number {
+export function knownReds(obs: PlayerObservation, team: readonly string[]): number {
   const known = new Set([obs.myPlayerId, ...obs.knownEvils]);
   return team.filter((id) => known.has(id)).length;
 }
@@ -118,7 +118,7 @@ function knownReds(obs: PlayerObservation, team: readonly string[]): number {
  * 都「一定失敗」，所以紅方改用只看公開資訊的表壞認定規則（`ObserverRules.observerTeamBreach`：公開確定一定失敗、公開確定被支配、
  * 帶公開確定的紅）。`allowed` 其他的部分（忠臣的湖禁區、派西的拇指計畫）只屬於藍方座位。
  */
-function redAllowed93(obs: PlayerObservation, team: readonly string[]): boolean {
+export function redAllowed93(obs: PlayerObservation, team: readonly string[]): boolean {
   return observerTeamBreach(obs, team) === null;
 }
 
