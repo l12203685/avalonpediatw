@@ -28,11 +28,6 @@ export default function MissionTrack({ room, variant = 'combined' }: MissionTrac
   const teamSizes = config.questTeams; // [2,3,2,3,3] for 5p, etc.
   const failsRequired = config.questFailsRequired;
 
-  // Track how many times votes have been rejected to show the fail-vote track
-  const rejectTrack = Array.from({ length: 5 }, (_, i) => {
-    return room.failCount > i;
-  });
-
   // Rejection-only render — compact chip used by GamePage header above the
   // mission circles. Mirrors the diamond row from the combined variant but
   // wraps it in its own root so callers can place it independently.
@@ -70,8 +65,6 @@ export default function MissionTrack({ room, variant = 'combined' }: MissionTrac
           const roundNum = i + 1;
           const result = room.questResults[i]; // 'success' | 'fail' | undefined
           const isCurrent = roundNum === room.currentRound && room.state !== 'ended';
-          const isPast = roundNum < room.currentRound || result !== undefined;
-          const isFuture = !isCurrent && !isPast;
 
           let ringClass = '';
           let bgClass = '';
