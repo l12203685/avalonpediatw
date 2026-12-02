@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # 一行原文只能有這些（牌譜記號）；其他字（暱稱、聊天）一律略過。
 _SAFE_LINE = re.compile(r"^[0-9oxOX+\-?>: ,./()\s]*$")
-_SAFE_PREFIX = re.compile(r"^(刺客刺殺|刺殺|結果)\s*[:：]\s*[0-9三藍紅死活躲刺被刀\s]*$")
+_SAFE_PREFIX = re.compile(r"^(刺客刺殺|刺殺對象|刺殺|遊戲結果|結果)\s*[:：]\s*[0-9三藍紅死活躲刺被刀無xX\s]*$")
 _LINK = re.compile(r"(https?://|www\.)", re.I)
 
 

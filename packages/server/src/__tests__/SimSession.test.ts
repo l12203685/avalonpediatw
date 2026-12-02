@@ -148,7 +148,7 @@ describe('2-5 and 3-5 starts, linked games first (Edward 2026-11-16)', () => {
     expect(text).not.toContain('第 2 局');
     expect(text).not.toContain('確定的事');
     expect(await say(e, '/派 1458')).toBe('【M0000-3-5】你派 1458：3 好 1 壞\n/分析 看完整解讀｜/區間 AI騎士 怎麼讀｜/公布');
-    expect(await say(e, '/公布')).toContain('【M0000-3-5 公布】配置: 刺娜莫奧派梅 ');
+    expect(await say(e, '/公布')).toContain('【M0000-3-5 公布】配置: 刺娜德奧派梅 ');
     expect(e.counts.midStarts).toBe(1);
   });
 
@@ -202,7 +202,7 @@ describe('2-5 and 3-5 starts, linked games first (Edward 2026-11-16)', () => {
     expect(await say(e, '/刺 2')).toBe('【W0000-A】你刺 2家（可以再刺一次改答案）\n/公布 看結果｜/結束');
     const miss = (await say(e, '/公布')) ?? '';
     // Edward 2026-11-17：公布＝配置、（刺殺題多一行刺中沒有）、原始結果、完整牌譜。
-    expect(miss.split('\n').slice(0, 3)).toEqual(['【W0000-A 公布】配置: 刺娜莫奧派梅 753921', '1梅 2派 3莫 4忠 5娜 6忠 7刺 8忠 9奧 0忠', '你刺 2家：沒刺中 ✗']);
+    expect(miss.split('\n').slice(0, 3)).toEqual(['【W0000-A 公布】配置: 刺娜德奧派梅 753921', '1梅 2派 3德 4忠 5娜 6忠 7刺 8忠 9奧 0忠', '你刺 2家：沒刺中 ✗']);
     await say(e, '/模擬 題 W0001-A');
     await say(e, '/刺 2');
     await say(e, '/刺 1'); // the last one counts
@@ -332,8 +332,8 @@ describe('a whole exercise', () => {
     const reveal = (await say(e, '/公布')) ?? '';
     // Edward 2026-11-17：只有三行（配置、原始結果、完整牌譜）；fixture 的局在網站上沒有那一篇 → 附文字牌譜。整局牌譜圖另外附（reply.image）。
     expect(reveal.split('\n')).toEqual([
-      '【W0000-4 公布】配置: 刺娜莫奧派梅 753921',
-      '1梅 2派 3莫 4忠 5娜 6忠 7刺 8忠 9奧 0忠',
+      '【W0000-4 公布】配置: 刺娜德奧派梅 753921',
+      '1梅 2派 3德 4忠 5娜 6忠 7刺 8忠 9奧 0忠',
       '原始結果: 三藍死',
       '完整牌譜（網站上沒有這一局）:',
       '460 1+', '279', '370', '469', '157', 'oox',
@@ -369,8 +369,8 @@ describe('a whole exercise', () => {
     await say(e, '/模擬 忠臣 4');
     const reveal = ((await say(e, '/公布')) ?? '').split('\n');
     expect(reveal.slice(0, 4)).toEqual([
-      '【W0000-4 公布】配置: 刺娜莫奧派梅 753921',
-      '1梅 2派 3莫 4忠 5娜 6忠 7刺 8忠 9奧 0忠',
+      '【W0000-4 公布】配置: 刺娜德奧派梅 753921',
+      '1梅 2派 3德 4忠 5娜 6忠 7刺 8忠 9奧 0忠',
       '1.甲蟲 2.乙鳥 3. 4.丁香 5.戊己 6.庚辛 7.壬癸 8.子丑 9.Nova Two 0.辰巳',
       '原始結果: 三藍死',
     ]);
@@ -379,7 +379,7 @@ describe('a whole exercise', () => {
     await say(k, '/模擬 刺殺');
     await say(k, '/刺 2');
     expect(((await say(k, '/公布')) ?? '').split('\n').slice(1, 4)).toEqual([
-      '1梅 2派 3莫 4忠 5娜 6忠 7刺 8忠 9奧 0忠',
+      '1梅 2派 3德 4忠 5娜 6忠 7刺 8忠 9奧 0忠',
       '1.甲蟲 2.乙鳥 3. 4.丁香 5.戊己 6.庚辛 7.壬癸 8.子丑 9.Nova Two 0.辰巳',
       '你刺 2家：沒刺中 ✗',
     ]);
@@ -459,7 +459,7 @@ describe('a whole exercise', () => {
     await say(e, '/模擬 忠臣 4', { platform: 'discord', chatId: 'G1', userId: 'U1' });
     expect(e.activeSessions()).toBe(4);
     await say(e, '/派 469', { platform: 'line', chatId: 'G1', userId: 'U1' });
-    expect(await say(e, '/公布', { platform: 'line', chatId: 'G1', userId: 'U2' })).toContain('公布】配置: 刺娜莫奧派梅 ');
+    expect(await say(e, '/公布', { platform: 'line', chatId: 'G1', userId: 'U2' })).toContain('公布】配置: 刺娜德奧派梅 ');
     await say(e, '/模擬 忠臣 4', { platform: 'line', chatId: 'G3' });
     expect(await say(e, '/區間', { platform: 'line', chatId: 'G3' })).toContain('AI騎士 怎麼讀】');
   });
@@ -525,7 +525,7 @@ describe('help and co-answering (2026-10-22, first real players)', () => {
     // (3) /公布 by a co-answerer ends the exercise and lists every answerer's answers with the result (no names).
     const reveal = (await say(e, '/公布', C)) ?? '';
     expect(reveal.split('\n')[0]).toBe(CO_ANSWER_MARK);
-    expect(reveal.split('\n')[1]).toBe('【W0000-4 公布】配置: 刺娜莫奧派梅 753921');
+    expect(reveal.split('\n')[1]).toBe('【W0000-4 公布】配置: 刺娜德奧派梅 753921');
     expect(reveal).toMatch(/\n作答（2 位）：\n第1位：468 3好0壞(?:＝真人)?｜459 \d好\d壞(?:＝真人)?\n第2位：469 2好1壞(?:＝真人)?\n/u);
     expect(reveal).not.toMatch(/[ABC]\b/u);
     expect(e.activeSessions()).toBe(0);
@@ -563,7 +563,7 @@ describe('help and co-answering (2026-10-22, first real players)', () => {
     expect(own).toMatch(/・照你寫的區間（24 種）/u);
     // The owner's own /公布 carries no 代答 mark.
     const reveal = (await say(e, '/公布', D('A'))) ?? '';
-    expect(reveal.split('\n')[0]).toBe('【W0000-4 公布】配置: 刺娜莫奧派梅 753921');
+    expect(reveal.split('\n')[0]).toBe('【W0000-4 公布】配置: 刺娜德奧派梅 753921');
   });
 
   it('a co-answerer\'s /公布 is marked 代答 and reveals the owner\'s exercise', async () => {
@@ -572,7 +572,7 @@ describe('help and co-answering (2026-10-22, first real players)', () => {
     await say(e, '/區間 789=2 460=1', G('A'));
     const reveal = (await say(e, '/公布', G('B'))) ?? '';
     expect(reveal.split('\n')[0]).toBe(CO_ANSWER_MARK);
-    expect(reveal.split('\n')[1]).toBe('【W0000-4 公布】配置: 刺娜莫奧派梅 753921');
+    expect(reveal.split('\n')[1]).toBe('【W0000-4 公布】配置: 刺娜德奧派梅 753921');
   });
 
   it('co-answering only where everyone sees the replies: never without `shared` (1:1 chats, Discord channels whose replies are only-you)', async () => {
@@ -583,7 +583,7 @@ describe('help and co-answering (2026-10-22, first real players)', () => {
       expect(e.answersFollowUp({ platform: 'line', chatId: 'G', userId: 'B' }, parseSimCommand(t) as SimCommand)).toBe(false);
     }
     expect(e.activeSessions()).toBe(1);
-    expect(await say(e, '/公布', G('A'))).toContain('公布】配置: 刺娜莫奧派梅 ');
+    expect(await say(e, '/公布', G('A'))).toContain('公布】配置: 刺娜德奧派梅 ');
     // A start outside a group says nothing about co-answering.
     expect(await say(e, '/模擬 忠臣 4', LINE_USER)).not.toContain('幫忙答');
     expect(await say(e, '/派 469', LINE_USER)).not.toContain('幫忙答');
@@ -787,7 +787,7 @@ describe('commit after delivery, LINE redelivery', () => {
     expect(lost?.text).toContain('你派 469');
     const lostRead = await e.handleText('/區間', LINE_USER);
     expect(lostRead?.text).toContain('AI騎士 怎麼讀】');
-    expect(await say(e, '/公布')).toContain('公布】配置: 刺娜莫奧派梅 ');
+    expect(await say(e, '/公布')).toContain('公布】配置: 刺娜德奧派梅 ');
     expect(e.counts.answers).toBe(0);
     expect(e.counts.aiReads).toBe(0);
   });
@@ -916,5 +916,18 @@ describe('/公布 題號 and re-opening the same exercise (group, 2026-12-01)', 
     expect(again).toContain('【模擬瓦 W0000-4】');
     expect(again).not.toContain('上一題');
     expect((await say(e, '/公布', G('owner'))) ?? '').toContain('作答（2 位）');
+  });
+});
+
+describe('alsoWorthLine 不洩漏角色（站長 2026-12-02）', () => {
+  it('只列題號，不帶角色名稱', async () => {
+    const { alsoWorthLine } = await import('../bots/simulation/replies');
+    const line = alsoWorthLine([
+      { exerciseId: 'FPPNS-3-2', label: '派西' },
+      { exerciseId: 'FPPNS-3-5', label: '3-5' },
+      { exerciseId: 'FPPNS-A', label: '刺殺' },
+    ]);
+    expect(line).toBe('這局也值得想：/模擬 FPPNS 3-2、/模擬 FPPNS 3-5、/模擬 FPPNS 刺殺');
+    expect(line).not.toMatch(/梅林|派西|莫甘娜|刺客|莫德雷德|奧伯倫|忠臣/u);
   });
 });
