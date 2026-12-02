@@ -426,6 +426,88 @@ class ParserTest(unittest.TestCase):
 # Which line a skip points at (for the Discord reply)
 # ---------------------------------------------------------------------------
 
+# ---------------------------------------------------------------------------
+# 練習局的複製文字（網站 practiceReplayText.ts，站長 2026-12-02）：結尾「刺殺對象: N」「遊戲結果: X」
+# ---------------------------------------------------------------------------
+
+# 真的一局練習局（9 位 AI騎士＋站長坐 0 家，沒有暱稱）：網站複製出來的原樣。
+# 配置 792035：刺 7、娜 9、德 2、奧 0、派 3、梅 5。藍方拿下第 1、3、4 輪，刺客刺 1 家（忠臣）。
+PRACTICE_RECORD = """168
+279
+340
+460
+158
+ooo
+1568
+1578
+1568
+1589
+1580
+ooox
+0>9 o
+1568
+2568
+1358 0+
+1458 0+
+1568
+oooo
+9>8 o
+14568 0+
+ooooo
+792035"""
+PRACTICE_NAMES = "\n".join([*(f"{i}.AI騎士_ED_0{i}" for i in range(1, 10)), "0.你"])
+
+
+def practice_body(target: str = "1", result: str = "三藍活") -> str:
+    return f"{PRACTICE_RECORD}\n刺殺對象: {target}\n遊戲結果: {result}\n{PRACTICE_NAMES}"
+
+
+class PracticeExportLinesTest(unittest.TestCase):
+    def test_practice_export_parses_without_a_result_tag(self) -> None:
+        game = dri.parse_post(post(title="1202練習局1", tags=()), practice_body())
+        self.assertEqual((game.config, game.outcome, game.kill), ("792035", "三藍活", "1"))
+        self.assertEqual(game.text(), PRACTICE_RECORD.rsplit("\n", 1)[0])
+        self.assertEqual(game.names["0"], "你")
+        self.assertEqual(game.category, gc.BOT_CATEGORY)  # AI騎士 seats: counted apart, as with 百科AI
+
+    def test_three_blue_dead_from_the_lines(self) -> None:
+        game = dri.parse_post(post(title="1202練習局2", tags=()), practice_body(target="5", result="三藍死"))
+        self.assertEqual((game.outcome, game.kill), ("三藍死", "5"))  # Merlin = seat 5
+        # the tag spellings work in the line too
+        game = dri.parse_post(post(title="1202練習局2", tags=()), practice_body(target="5", result="三藍被刀"))
+        self.assertEqual(game.outcome, "三藍死")
+
+    def test_three_red_with_no_target(self) -> None:
+        body = RED_BODY.replace("刺客刺殺：x", "刺殺對象: 無\n遊戲結果: 三紅")
+        game = dri.parse_post(post(tags=()), body)
+        self.assertEqual((game.outcome, game.kill), ("三紅", ""))
+        self.assertEqual(dri.classify_line("刺殺對象：無").kind, "assassin")
+
+    def test_line_disagreeing_with_missions_or_target_is_skipped_at_that_line(self) -> None:
+        for target, result in (("1", "三藍死"), ("5", "三藍活"), ("1", "三紅")):
+            with self.subTest(result=result, target=target):
+                body = practice_body(target=target, result=result)
+                self.assertEqual(skip_reason(post(tags=()), body), dri.SKIP_RESULT_LINE_MISMATCH)
+                self.assertEqual(locate(body, tags=())[:2], (dri.SKIP_RESULT_LINE_MISMATCH, 25))
+        two = practice_body().replace("遊戲結果: 三藍活", "遊戲結果: 三藍活\n遊戲結果: 三藍死")
+        self.assertEqual(skip_reason(post(tags=()), two), dri.SKIP_BAD_RESULT_LINE)
+
+    def test_tag_wins_over_the_line_with_a_warning(self) -> None:
+        body = practice_body(target="5", result="三藍活")
+        with self.assertLogs(dri._LOG, level="WARNING") as logs:
+            game = dri.parse_post(post(tags=("三藍被刀",)), body)
+        self.assertEqual(game.outcome, "三藍死")
+        self.assertEqual(logs.output, ["WARNING:discord_records_import:遊戲結果 line disagrees with the result tag; the tag is used"])
+        # agreeing tag and line: no warning
+        with self.assertNoLogs(dri._LOG, level="WARNING"):
+            self.assertEqual(dri.parse_post(post(tags=("三藍躲刺",)), practice_body()).outcome, "三藍活")
+
+    def test_other_result_words_stay_plain_text(self) -> None:
+        self.assertEqual(dri.classify_line("遊戲結果: 藍方勝").kind, "text")
+        game = dri.parse_post(post(tags=()), practice_body(result="藍方勝"))
+        self.assertEqual(game.outcome, "三藍活")  # from the target (1 is not Merlin), as before
+
+
 def locate(body: str | None, tags: tuple[str, ...] = ("三藍被刀",), title: str = "1009一般場4") -> tuple:
     try:
         dri.parse_post(post(title=title, tags=tags), body)
