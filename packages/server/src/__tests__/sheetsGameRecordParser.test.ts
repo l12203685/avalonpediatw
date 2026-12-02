@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  normalizeGameTextLines,
   parseSheetsGameCell,
   SHEETS_UNKNOWN_PLAYER_ID,
   __internal,
@@ -724,5 +725,14 @@ oox`;
     expect(parsed.finalResult.winReason).toBe('threeRed');
     expect(parsed.finalResult.assassinTargetSeat).toBeUndefined();
     expect(parsed.finalResult.assassinCorrect).toBeUndefined();
+  });
+});
+
+describe('normalizeGameTextLines — 練習局複製文字的結尾（站長 2026-12-02）', () => {
+  it('stops at 刺殺對象 / 遊戲結果 and the seat list', () => {
+    const text = ['168', 'ooo', '792035', '刺殺對象: 1', '遊戲結果: 三藍活', '1.AI騎士_ED_01', '0.你'].join('\n');
+    expect(normalizeGameTextLines(text, '')).toEqual(['168', 'ooo', '792035']);
+    expect(normalizeGameTextLines(text, '792035')).toEqual(['168', 'ooo']);
+    expect(normalizeGameTextLines(['168', 'ooo', '遊戲結果：三紅', '9>8 o'].join('\n'), '')).toEqual(['168', 'ooo']);
   });
 });
