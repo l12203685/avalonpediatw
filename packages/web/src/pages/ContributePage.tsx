@@ -1,10 +1,9 @@
-import ContributeBlock from '../components/start/ContributeBlock';
+import StartPage from './StartPage';
 
-/** 一起做（#join）：首頁右邊那一塊自己一頁，方便分享給想幫忙的人。 */
+/**
+ * #join（#contribute、#一起做）：站長 2026-12-02「上方列表 [首頁] 就包含了 [一起玩] & [一起做] 所以不用重複顯示這兩塊」——
+ * 不再是另一頁，打開首頁並捲到「一起做AI研究」那一塊。舊連結照樣能用。
+ */
 export default function ContributePage(): JSX.Element {
-  return (
-    <div className="relative z-10 mx-auto max-w-4xl overflow-x-hidden px-4 pb-24 pt-4 text-white" data-testid="contribute-page">
-      <ContributeBlock />
-    </div>
-  );
+  return <StartPage focus="contribute" />;
 }

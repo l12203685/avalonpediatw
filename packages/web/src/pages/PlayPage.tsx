@@ -1,10 +1,9 @@
-import PlayBlock from '../components/start/PlayBlock';
+import StartPage from './StartPage';
 
-/** 來玩（#play）：首頁左邊那一塊自己一頁，方便在群組裡分享。 */
+/**
+ * #play（#來玩）：站長 2026-12-02「上方列表 [首頁] 就包含了 [一起玩] & [一起做] 所以不用重複顯示這兩塊」——
+ * 不再是另一頁，打開首頁並捲到「一起玩阿瓦隆」那一塊。舊連結照樣能用。
+ */
 export default function PlayPage(): JSX.Element {
-  return (
-    <div className="relative z-10 mx-auto max-w-4xl overflow-x-hidden px-4 pb-24 pt-4 text-white" data-testid="play-page">
-      <PlayBlock />
-    </div>
-  );
+  return <StartPage focus="play" />;
 }
