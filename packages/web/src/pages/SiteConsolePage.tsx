@@ -226,7 +226,7 @@ function CrosstabTab(): JSX.Element {
       <p className="text-[11px] leading-relaxed text-zinc-500">
         {src === 'selfplay'
           ? '自我對打：忠臣 1家，1-1 從 120 種隊隨機挑一種，和同一手牌的預設逐局配對；「對預設」是三藍活率的配對差（百分點 ±95%）。只是量到的差，沒有推論原因。'
-          : '真人局：牌譜總庫 2,270 局（狀態 ok／warn）。滑過格子看三藍活率 95% 區間。'}
+          : `真人局：這一組共 ${Object.values(CT.defaults[src]).reduce((n, d) => n + d.n, 0).toLocaleString()} 局（牌譜總庫，狀態 ok／warn；四張表加總）。滑過格子看三藍活率 95% 區間。`}
         {' '}分析的來龍去脈見 docs/ai/optimization_loop.md〈第 44c 回合〉。
       </p>
     </div>
