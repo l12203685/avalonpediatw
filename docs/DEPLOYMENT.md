@@ -1,5 +1,8 @@
 # 🚀 Deployment Guide - Avalon Pedia
 
+> **2026-12-02 現況提醒（Issue #282）**：這篇含早期 Vercel／Railway 的部署示例；**現行後端以 [`render.yaml`](../render.yaml)、[BOTS.md](BOTS.md) 的重啟規範與 Render Dashboard 實際環境為準**。完整 [環境變數來源對帳表](BOT_SETUP.md#環境變數與部署文件對帳2026-12-02issue-282) 已新增。切勿將舊模板當作正式機必填清單。Render 會注入 `PORT`、後端要求 `JWT_SECRET`、LINE Bot 優先使用 `LINE_BOT_CHANNEL_ACCESS_TOKEN`／`LINE_BOT_CHANNEL_SECRET`；機密值不得寫到 GitHub。修改 `packages/server/**`／`packages/shared/**` 的執行檔可能重啟正式機。
+
+
 Complete guide for deploying Avalon Pedia to production.
 
 ## Table of Contents
