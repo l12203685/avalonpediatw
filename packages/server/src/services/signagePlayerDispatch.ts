@@ -1,4 +1,5 @@
 import { resolveKnightRef } from '../arena/knights';
+import { REFUSAL_BLOCK_MS, fetchRefusals, roomRefusedAt } from './seatFillerRefusals';
 /**
  * 補位機器人（signage-cloud seat filler, 2026-11-03）— dispatch service.
  *
@@ -23,7 +24,12 @@ import { resolveKnightRef } from '../arena/knights';
  * Limits (in memory, per process — Render runs one instance):
  *   - global cooldown: one dispatch per 3 minutes;
  *   - at most 10 dispatches per Taipei (+08) calendar day;
- *   - the same room again within 15 minutes is rejected.
+ *   - the same room again within 15 minutes is rejected;
+ *   - a room where players declined AI騎士 in the last 24 hours is not dispatched again
+ *     (站長 2026-12-02：「然後注意有沒有被拒絕 有的話一樣詢問場上 只要有人反應不希望AI騎士加入就退出」;
+ *     the bot leaves on any objection and leaves a note in the Actions cache names — services/seatFillerRefusals.ts.
+ *     The process-wide singleton looks it up with the same token; SEAT_FILLER_REFUSAL_CHECK=off skips it;
+ *     no answer from GitHub = no record, dispatch as usual).
  * A slot is reserved before the request (two commands can arrive together) and
  * given back when GitHub answers with an error status, so a misconfiguration
  * never eats the day's quota. A network error / timeout keeps the slot: GitHub
@@ -58,7 +64,11 @@ export const SEAT_FILLER_LIMITS: SeatFillerLimits = {
   sameRoomMs: 15 * 60 * 1000,
 };
 
-/** 一次派幾個百科AI（Edward 2026-11-04「一次補滿缺位」：「補滿」= 9，坐到 10 人為止）。 */
+/**
+ * 一次派幾個百科AI（Edward 2026-11-04「一次補滿缺位」：「補滿」= 9，坐到 10 人為止）。
+ * 站長 2026-12-02「不是 補滿的功能還是要維持 我是指主動加入局內 最多自動加一隻」：玩家叫的照舊 1–9；
+ * 「最多一隻」只管每晚主動加入（signage-player.yml 每晚規則，scripts/signagePlayer.ts --auto-join）。
+ */
 export const SEAT_FILLER_BOTS = { min: 1, max: 9, default: 1 } as const;
 
 /** GitHub request timeout: LINE answers after this call, and its webhook must return promptly. */
@@ -182,6 +192,8 @@ export type SeatFillerOutcome =
   | { kind: 'cooldown'; retryAfterMs: number }
   | { kind: 'daily_cap'; max: number }
   | { kind: 'duplicate_room'; room: string; retryAfterMs: number }
+  /** Players in this room declined AI騎士 within the last 24 hours (seatFillerRefusals.ts). */
+  | { kind: 'refused_room'; room: string; retryAfterMs: number }
   /** status null = no HTTP answer (network error / timeout). */
   | { kind: 'github_error'; status: number | null };
 
@@ -203,6 +215,12 @@ export interface SeatFillerDispatcherOptions {
   timeoutMs?: number;
   /** Receives fixed words and status codes only. */
   logger?: { info: (msg: string) => void; warn: (msg: string) => void };
+  /**
+   * Look up the 24-hour refusal notes before dispatching (seatFillerRefusals.ts). Off by default (tests);
+   * the process-wide singleton turns it on. `refusalFetch` defaults to the global fetch.
+   */
+  refusalCheck?: boolean;
+  refusalFetch?: Parameters<typeof fetchRefusals>[0]['fetch'];
 }
 
 interface DispatchTarget {
@@ -222,6 +240,8 @@ export class SignagePlayerDispatcher {
   private readonly limits: SeatFillerLimits;
   private readonly timeoutMs: number;
   private readonly logger: NonNullable<SeatFillerDispatcherOptions['logger']>;
+  private readonly refusalCheck: boolean;
+  private readonly refusalFetch: SeatFillerDispatcherOptions['refusalFetch'];
 
   /** Epoch ms of the latest dispatch (reserved or sent). */
   private lastAt: number | null = null;
@@ -240,6 +260,8 @@ export class SignagePlayerDispatcher {
       info: (m): void => console.log(`[seat-filler] ${m}`),
       warn: (m): void => console.warn(`[seat-filler] ${m}`),
     };
+    this.refusalCheck = opts.refusalCheck ?? false;
+    this.refusalFetch = opts.refusalFetch;
   }
 
   /** True when a token is set (repo / workflow fall back to their defaults). */
@@ -272,6 +294,14 @@ export class SignagePlayerDispatcher {
       if (rejected.kind !== 'not_configured') this.logger.info(`refused (${rejected.kind})`);
       else this.logger.warn('refused (GITHUB_DISPATCH_TOKEN not set)');
       return rejected;
+    }
+    const declined = await this.declinedRecently(req.room);
+    if (declined) return declined;
+    // The lookup awaited: another command may have taken the slot meanwhile.
+    const again = this.check(req);
+    if (again) {
+      this.logger.info(`refused (${again.kind})`);
+      return again;
     }
     const target = this.target() as DispatchTarget;
     const at = this.now();
@@ -310,6 +340,27 @@ export class SignagePlayerDispatcher {
     }
     this.logger.info(`dispatched (status=${status}, bots=${req.bots}${req.password ? ', private' : ''})`);
     return { kind: 'dispatched', room: req.room, bots: req.bots, ...(req.knights?.length ? { knights: req.knights } : {}) };
+  }
+
+  /** A refusal note for this room within 24 hours → the refusal outcome; otherwise (or unreadable) null. */
+  private async declinedRecently(room: string): Promise<SeatFillerOutcome | null> {
+    const env = this.env();
+    if (!this.refusalCheck || ['off', 'false', '0', 'no'].includes((env.SEAT_FILLER_REFUSAL_CHECK ?? '').trim().toLowerCase())) return null;
+    const token = (env.GITHUB_DISPATCH_TOKEN ?? '').trim();
+    const repo = (env.GITHUB_DISPATCH_REPO ?? '').trim() || SEAT_FILLER_DEFAULTS.repo;
+    if (!token || !/^[\w.-]+\/[\w.-]+$/.test(repo)) return null;
+    const r = await fetchRefusals({
+      token, repo, apiBase: (env.GITHUB_API_BASE ?? '').trim() || SEAT_FILLER_DEFAULTS.apiBase, fetch: this.refusalFetch,
+    });
+    if (!r.ok) {
+      this.logger.warn(`refusal notes unreadable (status=${r.status ?? 'none'}); dispatching anyway`);
+      return null;
+    }
+    const now = this.now();
+    const at = roomRefusedAt(r.refusals, room, now);
+    if (at === null) return null;
+    this.logger.info('refused (players declined AI騎士 in this room within 24h)');
+    return { kind: 'refused_room', room, retryAfterMs: REFUSAL_BLOCK_MS - (now - at) };
   }
 
   /** Dispatches counted for the Taipei day of `now`. */
@@ -369,7 +420,7 @@ let instance: SignagePlayerDispatcher | null = null;
 
 /** Process-wide dispatcher (one set of limits shared by Discord, LINE and the website form). */
 export function getSignagePlayerDispatcher(): SignagePlayerDispatcher {
-  if (!instance) instance = new SignagePlayerDispatcher();
+  if (!instance) instance = new SignagePlayerDispatcher({ refusalCheck: true });
   return instance;
 }
 

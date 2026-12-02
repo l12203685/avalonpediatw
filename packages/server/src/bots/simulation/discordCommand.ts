@@ -16,7 +16,7 @@ import { DEFAULT_KNIGHT_ID } from '../../arena/knights';
 import { describeError } from '../media/bytes';
 import { clipWhy as whyOf, parseExerciseRef, parseInterval, parseRoleChoice, parseTeam, refCommand, type SimCommand } from './commands';
 import { SIM_CONFIG, simDiscordPublicChannelIds } from './config';
-import { getSimEngine } from './index';
+import { getDailyQuiz, getSimEngine } from './index';
 import { resolveSimKnight } from './knightChoice';
 import { renderRecordPng } from './recordImage';
 
@@ -47,7 +47,7 @@ export function simCommandFromInteraction(interaction: Pick<ChatInputCommandInte
         if (role || seat) return { kind: 'usage', command: 'start' };
         return { kind: 'start', special: stageRaw === '刺殺' ? 'assassin' : 'today' };
       }
-      // 湖中題（2026-11-27）：湖、湖0～湖2（前面沒有／一次／兩次任務失敗）。
+      // 湖中題（2026-11-27）：湖、湖0～湖2（前一局 0／1／2 張失敗，2026-12-01 起，lakeQuiz.ts）。
       const lake = stageRaw ? /^湖([0-2])?$/u.exec(stageRaw) : null;
       if (lake) {
         if (role || seat) return { kind: 'usage', command: 'start' };
@@ -198,6 +198,19 @@ async function runSimCommand(interaction: ChatInputCommandInteraction): Promise<
       reply.commit();
     } catch (err) {
       console.error(`[sim] Discord commit failed (${describeError(err)})`);
+    }
+    // 每日思考題（站長 2026-12-01「不可能 因為有人開題你才會出題」）：/公布、/結束 把題目關掉之後，這個頻道的每日題還沒出
+    // 就馬上貼（不等下一分鐘）；還有別的題目開著就照舊等。還在同一個 withLock 裡。
+    if (reply.closes && interaction.channelId) {
+      await getDailyQuiz().discordAfterClose(interaction.channelId, async (text) => {
+        try {
+          await interaction.followUp({ content: text, allowedMentions: { parse: [] } });
+          return true;
+        } catch (err) {
+          console.warn(`[sim] daily quiz follow-up failed (${describeError(err)})`);
+          return false;
+        }
+      });
     }
   });
 }

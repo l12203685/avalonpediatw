@@ -6,7 +6,9 @@ import {
   LINES, breaksHardRule, classify11, classify12, classify13, hashOrder, lineById, pickTeam, r1Teams, shapeOf, teamText, teamsOfClass,
 } from './acdLines';
 import { playAcdGame, type AcdGame } from './acdPlay';
-import { ACD_SCHEMA, blockRange, configAt, emptyColumn, leaderGroup, mergeBlocks, pushGame, summarize, type AcdBlockFile } from './acdStats';
+import * as fs from 'fs';
+import * as path from 'path';
+import { ACD_SCHEMA, blockPositions, blockRange, configAt, emptyColumn, leaderGroup, mergeBlocks, parseSubset, pushGame, summarize, weightedSplit, type AcdBlockFile } from './acdStats';
 import { parseHumanGames, studyHumans } from './acdHumans';
 
 const seats = (s: string): number[] => [...s].map((c) => (c === '0' ? 10 : Number(c))).sort((a, b) => a - b);
@@ -163,6 +165,52 @@ describe('ACD 彙總', () => {
     const a = file(0, { base: [game('R', 'a'), game('B', 'b')] });
     expect(() => mergeBlocks([a, a])).toThrow();
     expect(() => mergeBlocks([a, { ...file(2, { base: [game('R', 'a'), game('B', 'b')] }), seed: 't' }])).toThrow();
+  });
+});
+
+describe('代表性樣本組合（acd-subset.json）', () => {
+  const raw = JSON.parse(fs.readFileSync(path.join(__dirname, 'acd-subset.json'), 'utf8'));
+
+  it('四組 K 都在：位置和配置一致、不重複、權重為正而且加起來 = 1', () => {
+    for (const k of [100, 300, 1000, 3000]) {
+      const s = parseSubset(raw, k);
+      expect(s.positions).toHaveLength(k);
+      for (const pos of s.positions) expect(pos).toBeLessThan(25200); // 12 條開局線都有的位置（驗證用）
+    }
+    expect(() => parseSubset(raw, 500)).toThrow();
+    const bad = JSON.parse(JSON.stringify(raw));
+    bad.subsets['100'].configs[0] = (bad.subsets['100'].configs[0] + 1) % CONFIGS;
+    expect(() => parseSubset(bad, 100)).toThrow();
+  });
+
+  it('樣本組合的特徵分布接近完整 ACD（梅林、派西各座位約 10%）', () => {
+    const s = parseSubset(raw, 3000);
+    for (const role of ['merlin', 'percival'] as const) {
+      const share = new Array(10).fill(0);
+      s.positions.forEach((pos, i) => { share[decodeConfig(configAt(pos)).indexOf(role)] += s.weights[i]; });
+      for (const x of share) expect(Math.abs(x - 0.1)).toBeLessThan(0.02);
+    }
+  });
+
+  it('分塊：有樣本組合時切樣本的位置，沒有時切 [from, to)', () => {
+    const s = { k: 5, positions: [9, 3, 7, 1, 4], weights: [0.2, 0.2, 0.2, 0.2, 0.2] };
+    expect([0, 1].flatMap((i) => blockPositions(0, 0, i, 2, s))).toEqual(s.positions);
+    expect(blockPositions(10, 20, 1, 2, null)).toEqual([15, 16, 17, 18, 19]);
+  });
+
+  it('分塊檔帶位置清單時照清單合併，加權估計只算有打到的位置', () => {
+    const game = (o: 'R' | 'K' | 'B'): AcdGame => ({ o, h: [-1, -1, -1], id: [-1, -1], cls: [0, 0, 0], self: [1, 1], fb: 0, sw: 0, fp: o });
+    const col = emptyColumn();
+    [game('R'), game('B'), game('K')].forEach((g) => pushGame(col, g));
+    const f: AcdBlockFile = { schema: ACD_SCHEMA, format: 'acd-block', seed: 's', measure: false, start: 0, end: 0, elapsedSec: 1, workers: 1, positions: [40, 7, 900], lines: { base: col } };
+    const m = mergeBlocks([f]).lines.get('base')!;
+    expect(m.pos).toEqual([40, 7, 900]);
+    const w = weightedSplit(m, { k: 4, positions: [7, 40, 900, 5], weights: [0.5, 0.25, 0.15, 0.1] });
+    expect(w.games).toBe(3);
+    expect(w.coverage).toBeCloseTo(0.9);
+    expect(w.threeBlue).toBeCloseTo(0.5 / 0.9);
+    expect(w.threeRed).toBeCloseTo(0.25 / 0.9);
+    expect(w.merlinKilled).toBeCloseTo(0.15 / 0.9);
   });
 });
 

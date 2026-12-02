@@ -16,6 +16,8 @@
  *     no answer (rate limited) never falls through to the legacy 「未知指令」 handler;
  *   - other groups stay silent unless allow-listed in SIM_LINE_GROUP_IDS (then 模擬 and /指令 only, own token);
  *   - SIM_COMMANDS_ENABLED off → plain chat; /意見 topic counting skips 模擬 commands;
+ *   - 每日思考題（站長 2026-12-01「不可能 因為有人開題你才會出題」）：/公布、/結束 的回覆後面接每日題（同一個 reply token，
+ *     最多 5 則）；沒有選項的 /模擬 開每日題；回覆沒送出去什麼都不動；
  *   - the bot never echoes what was typed (a name next to a role claim); nothing anyone typed reaches a log.
  * Real ChatMirror + LineReplyQueue + LineBotClient; mocked LINE SDK and Discord; invented bank.
  */
@@ -37,6 +39,7 @@ import { SimBankLoader } from '../bots/simulation/bank';
 import { SIM_CONFIG } from '../bots/simulation/config';
 import { __setSimForTests, getSimEngine } from '../bots/simulation';
 import { SimEngine } from '../bots/simulation/session';
+import { DailyQuiz, type DailyQuizConfig } from '../bots/simulation/dailyQuiz';
 import { CO_ANSWER_MARK, NO_SESSION_TEXT, RATE_LIMITED_TEXT, SIM_HELP_TEXT, sharedNote } from '../bots/simulation/replies';
 import { __resetFeedbackForTests, getFeedbackService } from '../bots/feedback/service';
 import type { LobbyChatMessage } from '../socket/LobbyChatBuffer';
@@ -175,7 +178,7 @@ afterEach(() => {
   delete process.env.SIM_LINE_GROUP_IDS;
   delete process.env.SIM_MIRROR_FOLLOWUPS;
   LINE_CONFIG.commandsEnabled = false;
-  __setSimForTests({ loader: null, engine: null });
+  __setSimForTests({ loader: null, engine: null, dailyQuiz: null });
 });
 
 const typed = (t: string): string => { TYPED.push(t); return t; };
@@ -425,6 +428,68 @@ describe('mirror group', () => {
     expect(getFeedbackService().observe('line', '/派 469')).toEqual([]);
     expect(getFeedbackService().observe('line', '/區間 789=2 排行')).toEqual([]);
     expect(getFeedbackService().observe('discord', '／模擬 派西 排行')).toEqual([]);
+  });
+});
+
+describe('daily question rides the reveal (站長 2026-12-01「不可能 因為有人開題你才會出題」)', () => {
+  /** 台北 2026-11-30 11:30：11:00 的湖中題時段。 */
+  const AT = Date.parse('2026-11-30T03:30:00Z');
+  const useQuiz = (): void => {
+    const loader = new SimBankLoader(() => BANK);
+    const engine = new SimEngine({ bank: () => loader.get(), random: () => () => 0, now: () => AT });
+    const cfg: DailyQuizConfig = { enabled: true, times: [420, 660, 900, 1140], lineGroupIds: new Set([GROUP]), discordChannelIds: new Set(), knights: [] };
+    __setSimForTests({ loader, engine, dailyQuiz: new DailyQuiz(() => engine, () => cfg, () => AT) });
+  };
+
+  it('/公布 → ONE reply: the reveal, then the daily question, then the queue; answers after it go to the daily question', async () => {
+    useQuiz();
+    const h = setup();
+    await deliver(h, groupText('/模擬 忠臣 4', 'd1', 'rd1'));
+    expect(h.replies[0].messages).toHaveLength(1); // 開著題目：不附
+    await queueMirrorMessages(h.mirror, 7);
+    await deliver(h, groupText('/公布', 'd2', 'rd2'));
+    expect(h.replies).toHaveLength(2);
+    const [reveal, quiz, ...rest] = h.replies[1].messages;
+    expect(reveal.text.split('\n')[0]).toBe('【W0000-4 公布】配置: 刺娜莫奧派梅 753921');
+    expect(quiz.text).toMatch(/^🧠 每日思考題（11:00・湖中/u);
+    expect(rest.map((m) => bodyOf(m.text))).toEqual(['msg0', 'msg1', 'msg2']); // 一則回覆最多 5 則
+    expect(h.replies[1].messages).toHaveLength(5);
+    await deliver(h, groupText('/湖 2', 'd3', 'rd3'));
+    expect(h.replies.at(-1)?.messages[0].text).toContain('收到');
+    await deliver(h, groupText('/公布', 'd4', 'rd4'));
+    expect(h.replies.at(-1)?.messages[0].text).toMatch(/真人：\d家 湖 \d家/u);
+    expect(h.replies.at(-1)?.messages.some((m) => m.text?.includes('每日思考題'))).toBe(false); // 這個時段出過了
+  });
+
+  it('a failed reveal reply applies nothing: the question stays open and the daily question is not opened', async () => {
+    useQuiz();
+    const h = setup();
+    await deliver(h, groupText('/模擬 忠臣 4', 'f1', 'rf1'));
+    h.setReplyFails(true);
+    await deliver(h, groupText('/公布', 'f2', 'rf2'));
+    h.setReplyFails(false);
+    expect(getSimEngine().hasSession({ platform: 'line', chatId: GROUP, userId: 'U1' })).toBe(true);
+    await deliver(h, groupText('/公布', 'f3', 'rf3'));
+    expect(h.replies.at(-1)?.messages[1]?.text).toMatch(/^🧠 每日思考題/u);
+  });
+
+  it('plain /模擬 with a pending slot opens the daily question; /模擬 with options opens theirs', async () => {
+    useQuiz();
+    const h = setup();
+    await deliver(h, groupText('/模擬 忠臣 4', 'p1', 'rp1'));
+    expect(h.replies[0].messages[0].text.split('\n')[0]).toBe('【模擬瓦 W0000-4】你是 4家・忠臣');
+    await deliver(h, groupText('/結束', 'p2', 'rp2'));
+    // /結束 也一樣：結束的回覆後面接每日題。
+    expect(h.replies[1].messages[1]?.text).toMatch(/^🧠 每日思考題/u);
+
+    // 新的引擎（沒有開過題）：沒有選項的 /模擬 開的就是每日題。
+    useQuiz();
+    const h2 = setup();
+    await deliver(h2, groupText('/模擬', 'p3', 'rp3'));
+    expect(h2.replies[0].messages).toHaveLength(1);
+    expect(h2.replies[0].messages[0].text).toMatch(/^🧠 這題是今天的每日思考題（11:00・湖中/u);
+    await deliver(h2, groupText('/模擬', 'p4', 'rp4')); // 每日題開著：照一般 /模擬（自己的題）
+    expect(h2.replies[1].messages[0].text).not.toContain('每日思考題');
   });
 });
 

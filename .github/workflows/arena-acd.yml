@@ -13,6 +13,12 @@ name: AI arena ACD openings
 #   from／to：配置的位置範圍（0..151200 = 完整的 ACD；位置經過雜湊排列，所以任何一段都是均勻抽樣）
 #   blocks：切幾塊（一塊一個 job；一塊建議 ≤ 20,000 局，每台每秒約 4 局 → 約 80 分鐘）
 #   max_parallel：同時跑幾塊（1..10）。AI 擂台（arena-tournament.yml）一批用 8 個 job，GitHub 一次最多 20 個 job，所以預設 6。
+#   subset_k：0 = 照 from／to 跑；100／300／1000／3000 = 改跑代表性樣本組合（packages/server/scripts/arena/acd-subset.json 的第 K 組，
+#             加權後 ≈ 完整 ACD；docs/ai/acd_subset.md）。seed 要用 acd-2026-12-01，權重的校準才對得上。
+#   rws_k：0 = 不用；300／1000／3000／20000 = 改跑有代表性的權重樣本（packages/server/scripts/arena/acd-rws.json 的第 K 組；docs/ai/rws.md）。
+#          和 subset_k 只能選一個。seed 用 acd-2026-12-01 時迴歸校正（同一配置的 ACD 對照）的好處最大。
+#   variants：引擎變體（逗號分開，代號:開關=值+開關=值；seed=… = 這個變體改用另一個 seed），lines 裡寫代號就會打。
+#             例：lines = base,IV、variants = IV:infoValue92=0.3 → 同一批配置、同一個 seed 的成對比較（共同亂數）。
 
 on:
   workflow_dispatch:
@@ -45,6 +51,18 @@ on:
         description: 'Measure blue public-view information (1/0)'
         required: true
         default: '1'
+      subset_k:
+        description: 'Representative subset size (0 = use from/to; 100, 300, 1000 or 3000)'
+        required: true
+        default: '0'
+      rws_k:
+        description: 'Representative weighted sample size (0 = off; 300, 1000, 3000 or 20000)'
+        required: false
+        default: '0'
+      variants:
+        description: 'Engine variants (ID:flag=value+flag=value, comma separated; empty = none)'
+        required: false
+        default: ''
 
   push:
     branches: ['claude/acd-openings']
@@ -74,6 +92,9 @@ jobs:
       max_parallel: ${{ steps.plan.outputs.max_parallel }}
       seed: ${{ steps.plan.outputs.seed }}
       measure: ${{ steps.plan.outputs.measure }}
+      subset_k: ${{ steps.plan.outputs.subset_k }}
+      rws_k: ${{ steps.plan.outputs.rws_k }}
+      variants: ${{ steps.plan.outputs.variants }}
     steps:
       - uses: actions/checkout@v4
         if: ${{ github.event_name == 'push' }}
@@ -89,17 +110,27 @@ jobs:
           IN_MAXP: ${{ inputs.max_parallel }}
           IN_SEED: ${{ inputs.seed }}
           IN_MEASURE: ${{ inputs.measure }}
+          IN_SUBSET_K: ${{ inputs.subset_k }}
+          IN_RWS_K: ${{ inputs.rws_k }}
+          IN_VARIANTS: ${{ inputs.variants }}
         run: |
           if [ "${EVENT}" = "push" ]; then
             req=packages/server/scripts/arena/acd-request.json
             get() { node -e 'const r=require(process.argv[1]); const v=r[process.argv[2]]; console.log(v===undefined?process.argv[3]:v)' "$PWD/${req}" "$1" "$2"; }
             LINES="$(get lines base)"; FROM="$(get from 0)"; TO="$(get to 151200)"; BLOCKS="$(get blocks 8)"
-            MAXP="$(get max_parallel 6)"; SEED="$(get seed acd-2026-12-01)"; MEASURE="$(get measure 1)"
+            MAXP="$(get max_parallel 6)"; SEED="$(get seed acd-2026-12-01)"; MEASURE="$(get measure 1)"; SUBSET_K="$(get subset_k 0)"
+            RWS_K="$(get rws_k 0)"; VARIANTS="$(get variants '')"
           else
             LINES="${IN_LINES}"; FROM="${IN_FROM}"; TO="${IN_TO}"; BLOCKS="${IN_BLOCKS}"; MAXP="${IN_MAXP}"; SEED="${IN_SEED}"; MEASURE="${IN_MEASURE}"
+            SUBSET_K="${IN_SUBSET_K:-0}"; RWS_K="${IN_RWS_K:-0}"; VARIANTS="${IN_VARIANTS:-}"
           fi
           num() { [[ "$1" =~ ^[0-9]+$ ]] || { echo "::error::$2 must be a number"; exit 1; }; }
           num "${FROM}" from; num "${TO}" to; num "${BLOCKS}" blocks; num "${MAXP}" max_parallel; num "${MEASURE}" measure
+          num "${SUBSET_K}" subset_k
+          case "${SUBSET_K}" in 0|100|300|1000|3000) ;; *) echo "::error::subset_k must be 0, 100, 300, 1000 or 3000"; exit 1 ;; esac
+          case "${RWS_K}" in 0|300|1000|3000|20000) ;; *) echo "::error::rws_k must be 0, 300, 1000, 3000 or 20000"; exit 1 ;; esac
+          if [ "${RWS_K}" != "0" ] && [ "${SUBSET_K}" != "0" ]; then echo "::error::use subset_k or rws_k, not both"; exit 1; fi
+          [[ "${VARIANTS}" =~ ^[A-Za-z0-9,:=.+_-]*$ ]] || { echo "::error::bad variants"; exit 1; }
           [[ "${LINES}" =~ ^[A-Za-z0-9,-]+$ ]] || { echo "::error::bad lines"; exit 1; }
           [[ "${SEED}" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::bad seed"; exit 1; }
           if [ "${BLOCKS}" -lt 1 ] || [ "${BLOCKS}" -gt 200 ]; then echo "::error::blocks must be 1..200"; exit 1; fi
@@ -107,9 +138,10 @@ jobs:
           {
             echo "matrix=[$(seq -s, 0 $((BLOCKS - 1)))]"
             echo "lines=${LINES}"; echo "from=${FROM}"; echo "to=${TO}"; echo "blocks=${BLOCKS}"
-            echo "max_parallel=${MAXP}"; echo "seed=${SEED}"; echo "measure=${MEASURE}"
+            echo "max_parallel=${MAXP}"; echo "seed=${SEED}"; echo "measure=${MEASURE}"; echo "subset_k=${SUBSET_K}"
+            echo "rws_k=${RWS_K}"; echo "variants=${VARIANTS}"
           } >> "$GITHUB_OUTPUT"
-          echo "lines=${LINES} from=${FROM} to=${TO} blocks=${BLOCKS} max_parallel=${MAXP} seed=${SEED} measure=${MEASURE}"
+          echo "lines=${LINES} from=${FROM} to=${TO} blocks=${BLOCKS} max_parallel=${MAXP} seed=${SEED} measure=${MEASURE} subset_k=${SUBSET_K} rws_k=${RWS_K} variants=${VARIANTS}"
 
   play:
     needs: plan
@@ -149,9 +181,16 @@ jobs:
           TO: ${{ needs.plan.outputs.to }}
           SEED: ${{ needs.plan.outputs.seed }}
           MEASURE: ${{ needs.plan.outputs.measure }}
+          SUBSET_K: ${{ needs.plan.outputs.subset_k }}
+          RWS_K: ${{ needs.plan.outputs.rws_k }}
+          VARIANTS: ${{ needs.plan.outputs.variants }}
         run: |
+          subset=()
+          if [ "${SUBSET_K}" != "0" ]; then subset=(--subset packages/server/scripts/arena/acd-subset.json --k "${SUBSET_K}"); fi
+          if [ "${RWS_K}" != "0" ]; then subset=(--rws packages/server/scripts/arena/acd-rws.json --k "${RWS_K}"); fi
+          if [ -n "${VARIANTS}" ]; then subset+=(--variants "${VARIANTS}"); fi
           pnpm --filter @avalon/server arena:acd play --lines "${LINES}" --from "${FROM}" --to "${TO}" --block "${BLOCK}/${BLOCKS}" \
-            --seed "${SEED}" --measure "${MEASURE}" --workers "$(nproc)" --out "${RUNNER_TEMP}/acd/block-${BLOCK}.json"
+            --seed "${SEED}" --measure "${MEASURE}" "${subset[@]}" --workers "$(nproc)" --out "${RUNNER_TEMP}/acd/block-${BLOCK}.json"
 
       - name: Upload the block
         uses: actions/upload-artifact@v4
@@ -194,9 +233,15 @@ jobs:
           path: ${{ runner.temp }}/acd-blocks
 
       - name: Merge
+        env:
+          SUBSET_K: ${{ needs.plan.outputs.subset_k }}
+          RWS_K: ${{ needs.plan.outputs.rws_k }}
         run: |
           mkdir -p "${RUNNER_TEMP}/acd-summary"
-          pnpm --filter @avalon/server arena:acd merge --in "${RUNNER_TEMP}/acd-blocks" --humans packages/server/games_cache.json \
+          subset=()
+          if [ "${SUBSET_K}" != "0" ]; then subset=(--subset packages/server/scripts/arena/acd-subset.json --k "${SUBSET_K}"); fi
+          if [ "${RWS_K}" != "0" ]; then subset=(--rws packages/server/scripts/arena/acd-rws.json --k "${RWS_K}"); fi
+          pnpm --filter @avalon/server arena:acd merge --in "${RUNNER_TEMP}/acd-blocks" --humans packages/server/games_cache.json "${subset[@]}" \
             --json "${RUNNER_TEMP}/acd-summary/acd-summary.json" --md "${RUNNER_TEMP}/acd-summary/acd-summary.md" --summary "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the summary

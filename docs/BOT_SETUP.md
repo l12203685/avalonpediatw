@@ -206,6 +206,20 @@ vote reject    - Vote reject
 - **限制**（LINE、DC、網站三個入口共用一份，存在伺服器記憶體，重啟會歸零）：全站每 3 分鐘最多叫一次；每天（台北時間）最多 10 次；同一間房 15 分鐘內不重複叫。GitHub 回錯誤時不扣次數；連不到 GitHub（逾時）時仍算一次，避免同一房進兩隻。
 - **網站入口**（站長 2026-11-19：讓不在 LINE／DC 群組的人也能補）：`POST /api/seat-filler`，body `{ room, bots?, password? }`（`packages/server/src/routes/seatFiller.ts`；表單 `packages/web/src/components/aiGames/SeatFillerCard.tsx`）。驗證、回覆文字跟指令一樣，另外每個 IP 每小時最多 3 次（只算真的送出去的；格式錯、被全站限制擋下、GitHub 回錯誤都不算）、每分鐘最多 10 個請求。IP 只以加鹽雜湊存在記憶體，不寫 log；密碼只送給 workflow，不回傳、不記錄。狀態碼：200 已送出、400 格式錯、429 限制、503 還沒設定好、502 GitHub 錯誤、202 連不到 GitHub（可能已送出）。
 - 兩個指令都列在 `/help`（Discord）與 `/指令`（LINE）裡，也不算進意見主題計數與聊天匯出。
+- **有人不要就走、被拒絕就不再去**（站長 2026-12-02：「然後注意有沒有被拒絕 有的話一樣詢問場上 只要有人反應不希望AI騎士加入就退出」）：
+  AI騎士 坐下時說一句「AI騎士（觀察期的測試機器人）來補位。有人不希望AI騎士加入，直接說一聲（例如「不要AI」「離開」），我就離開」；
+  開局前、兩局之間任何一個人說不要（離開、不要、不希望、不想、走開、退出、踢、no AI、不要機器人…）就馬上走；
+  對局中有人直接對 AI 說不要 → 回「這局打完我就離開」，打完就走（練習台中途離開整桌會卡住）。被導回大廳、座位不見、真人全走、
+  有空位卻加入不了 → 記為被拒絕。被反對／拒絕的房間 **24 小時內不再去**：`/補位` 會回「這 24 小時內有玩家不希望AI騎士加入，先不派」（網站 409），
+  每晚規則也跳過。紀錄存在 GitHub Actions 快取的名字裡（只有房間雜湊；`packages/server/src/services/seatFillerRefusals.ts`），
+  伺服器用同一把 `GITHUB_DISPATCH_TOKEN` 讀（Actions 讀就夠）；讀不到就照常派。`SEAT_FILLER_REFUSAL_CHECK=off` 可關掉伺服器這一步。
+- **主動加入（每晚規則）**（站長 2026-12-02：「不是 補滿的功能還是要維持 我是指主動加入局內 最多自動加一隻」）：每晚 18:35–00:15
+  伺服器觸發 `signage-player.yml`（空輸入＝每晚規則）。原本只在「9 個真人、缺 1 人等 ≥ 3 分鐘」才坐，11-12 以來幾乎每晚 0 局。
+  新規則預設開（站長 2026-12-02）；要關掉設 repo variable `SIGNAGE_PLAYER_AUTO_JOIN=off`：野團（沒密碼）、還沒開局、`SIGNAGE_PLAYER_AUTO_MIN_HUMANS`（預設 5）到 9 個真人、
+  全是真人（沒有練習台機器人、沒有任何 AI騎士）、等 ≥ 3 分鐘 → 坐 1 隻 AI騎士_百科（每間房最多 1 隻、一次只去一間房）；等開局最多 15 分鐘；
+  開局前真人少於下限就走；一晚最多坐進 `SIGNAGE_PLAYER_AUTO_MAX_ROOMS`（預設 8）間房（自己的額度，不佔 `/補位` 每天 10 次）。
+- **每局紀錄**（量 AI騎士 對真人的勝率）：每局一筆（房號、台灣日期、騎士、角色、陣營、勝負、真人數），反對與拒絕各一筆；不含暱稱、聊天。
+  每次執行上傳成 artifact `seat-filler-record-{run id}`（保留 90 天）；彙總：`pnpm --filter @avalon/server exec tsx scripts/seatFillerSummary.ts 下載的資料夾`。
 - 運作方式：伺服器（三個入口都一樣）呼叫 GitHub Actions 的 workflow_dispatch，跑 `.github/workflows/signage-player.yml`（輸入 `room`、`bots`、`password`，ref `main`）。程式在 `packages/server/src/services/signagePlayerDispatch.ts`、`packages/server/src/bots/seatFiller/`。Log 只記狀態碼，不記玩家名字、訊息內容或 token。
 
 ### 管理者要做的設定：GITHUB_DISPATCH_TOKEN

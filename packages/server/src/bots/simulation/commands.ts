@@ -51,7 +51,10 @@ export type SimUsageCommand = 'start' | 'propose' | 'interval' | 'assassinate' |
 export type SimCommand =
   | {
     kind: 'start'; role?: SimRoleChoice; seat?: number; exerciseId?: string; midRound?: number; anyAttempt?: boolean; special?: 'assassin' | 'today';
-    /** 湖中題（`/模擬 湖`、`/模擬 湖1`，站長 2026-11-27）：拿湖的人要湖誰；`fails` = 湖之前出了幾次失敗（0／1／2；null = 不限）。 */
+    /**
+     * 湖中題（`/模擬 湖`、`/模擬 湖1`，站長 2026-11-27）：拿湖的人要湖誰；`fails` = 湖前面那一局幾張失敗牌（0／1／2；null = 不限；
+     * 站長 2026-12-01 改成張數，藍已經兩次成功的湖不出，見 lakeQuiz.ts）。
+     */
     lake?: { fails: number | null };
     /** 只有局號（`/模擬 K7Q2M`，2026-11-21）：這一局最值得想的地方。 */
     gameId?: string;
@@ -336,7 +339,7 @@ function parseStartArgs(rest: string): SimCommand | null {
     if (ref) return refCommand(ref);
   }
 
-  // 湖中題（站長 2026-11-27）：/模擬 湖、/模擬 湖0（沒有失敗）、湖1（一張失敗）、湖2（兩張失敗）。
+  // 湖中題（站長 2026-11-27）：/模擬 湖、/模擬 湖0、湖1、湖2 = 前一局 0／1／2 張失敗（2026-12-01 起是失敗牌張數，lakeQuiz.ts）。
   const lake = /^湖中?\s*(?:([0-2])\s*(?:張|张)?\s*(?:失敗|失败|敗)?)?$/u.exec(t);
   if (lake) return { kind: 'start', lake: { fails: lake[1] === undefined ? null : Number(lake[1]) } };
 

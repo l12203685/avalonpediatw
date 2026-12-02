@@ -4,20 +4,35 @@
  *
  * 每天幾個時段（台北），在已經能玩模擬瓦的群組／頻道各開一題大家一起答的模擬瓦題目（session.ts startQuiz）：
  *   - 偶數個時段（預設 07:00、15:00）：2-5（第 2 局第 5 次、強制出發，派誰）；
- *   - 奇數個時段（預設 11:00、19:00）：湖中題，湖之前「沒有失敗／一次失敗／兩次失敗」每天輪流。
+ *   - 奇數個時段（預設 11:00、19:00）：湖中題，「前一局 0／1／2 張失敗」每天輪流（站長 2026-12-01 改，見 lakeQuiz.ts：
+ *     湖的當下藍已經兩次成功的不出；分組看湖前面那一局的失敗牌張數，不是出了幾次任務失敗）。題庫裡剛好沒有那一種 → 改出不限張數的湖中題。
  * 題目從真人局挑（名字只在公布時照網站寫法列，跟一般 /模擬 一樣）；作答時同一行寫一句為什麼，公布時存進私人那份試算表（answerLog.ts）。
- * 公布：照一般 /公布，再加 2 位 AI騎士 的前幾名（SimEngine 的 quizKnights）。玩家自己開題照舊。
+ * 公布：照一般 /公布（百科＋最多兩位決策跟百科不同的 AI騎士，每一題都一樣，見 session.ts chooseRevealKnights）。
  *
  * 怎麼送出去（不用新的付費服務）：
- *   - Discord：時間到就直接貼在頻道（伺服器每分鐘看一次）。
- *   - LINE：主動推播（push）有每月則數上限，所以跟每日小觀念一樣，時間到之後群組裡的第一則訊息才順便回這一題（reply 不算則數）。
+ *   - Discord：時間到就直接貼在頻道（伺服器每分鐘看一次）；開著的題目一 /公布、/結束 就馬上貼（discordAfterClose）。
+ *   - LINE：主動推播（push）有每月則數上限，所以跟每日小觀念一樣，只跟著群組訊息的回覆一起送（reply 不算則數）。
+ *
+ * 不打斷正在進行的題目（站長 2026-12-01：「現在每日一題的思考 有時候會打斷目前正在進行的模擬題 所以除非當下的模擬題已經結束/公布
+ * 不然不要提供每日一題」）：聊天室裡還有沒公布／結束的題目（玩家開的、之前的每日題都算）就先不出、也不記成出過，絕不蓋掉或打斷它。
+ * 時段已經過了就只出「現在這個時段」的，不補前面的。
+ *
+ * 題目一結束就出（站長 2026-12-01：「不可能 因為有人開題你才會出題」——群組裡大家一題接一題開，上面那條規則讓每日題幾乎出不去）：
+ *   - LINE：/公布、/結束（以及其他會把題目關掉的指令，SimReply.closes）的那一則回覆，先放公布、再接著放每日題，
+ *     同一個 reply token、不用推播。先 commit 公布（題目關掉）再 commit 每日題（line/client.ts）；
+ *     每日題排在每日小觀念前面（一則回覆最多 5 則訊息，放不下的小觀念下一則再送）。
+ *   - LINE：聊天室裡沒有開著的題目、這個時段的每日題還沒出，有人打沒有選項的 /模擬 → 開的就是每日題（開頭講明）；
+ *     有選項（/模擬 湖、/模擬 3家、/模擬 題號…）照他要的開，每日題等下一次公布。
+ *   - 其他訊息照舊：沒有開著的題目時，時段到了之後的第一則一般訊息順便回這一題。
+ *   - Discord：照舊每分鐘看一次；另外 /公布、/結束 之後馬上貼。
  *
  * 環境變數（都不是機密，都不用設）：
  *   SIM_DAILY_QUIZ=off                        關掉（預設開）
  *   SIM_DAILY_QUIZ_TIMES=07:00,11:00,15:00,19:00  時段（台北，逗號分隔）
  *   SIM_DAILY_QUIZ_LINE_GROUP_IDS=…           LINE 群組；沒設 = 能玩模擬瓦的群（鏡像群 LOBBY_MIRROR_LINE_GROUP_ID ＋ SIM_LINE_GROUP_IDS）
  *   SIM_DAILY_QUIZ_DISCORD_CHANNEL_IDS=…      Discord 頻道；沒設 = SIM_DISCORD_PUBLIC_CHANNEL_IDS（模擬瓦回覆公開的頻道）
- *   SIM_DAILY_QUIZ_KNIGHTS=ED,藿藿            公布時另外列哪兩位 AI騎士；沒設 = 學習樣本最多的兩位
+ *   SIM_DAILY_QUIZ_KNIGHTS=ED,藿藿            每一題公布時先拿哪幾位 AI騎士 跟百科比（之後照學習樣本多到少，最多看 6 位）
+ *   SIM_DAILY_QUIZ_IDLE_HOURS=…               開著的題目超過幾小時沒人動就不再擋每日題（1–720）；沒設 = 一律擋（照站長的話）
  */
 import { listKnights, resolveKnightRef } from '../../arena/knights';
 import { parseStartTime } from '../conceptDaily/config';
@@ -25,7 +40,7 @@ import { taipeiNow } from '../conceptDaily/schedule';
 import { simDiscordPublicChannelIds, simLineGroupIds } from './config';
 import { lakeFailsLabel } from './lakeQuiz';
 import type { SimPlatform } from './replies';
-import type { SimEngine, SimReply } from './session';
+import type { QuizStartSpec, SimEngine, SimReply } from './session';
 
 export const DAILY_QUIZ_DEFAULT_TIMES = '07:00,11:00,15:00,19:00';
 const OFF = ['off', 'false', '0', 'no'];
@@ -40,16 +55,17 @@ export interface DailyQuizConfig {
   times: number[];
   lineGroupIds: Set<string>;
   discordChannelIds: Set<string>;
-  /** 公布時另外列的騎士（名冊 id）。 */
+  /** 公布時拿來跟百科比的騎士（名冊 id，先試的在前；session.ts chooseRevealKnights 挑兩位決策不同的列）。 */
   knights: string[];
+  /** 開著的題目超過這麼久沒人動就不再擋（毫秒）；沒有 = 一律擋。 */
+  idleMs?: number;
 }
 
-/** 學習樣本最多的兩位官方騎士。 */
-function defaultQuizKnights(): string[] {
+/** 有學習樣本的官方騎士，樣本多的在前。 */
+function knightsBySamples(): string[] {
   return listKnights()
     .filter((k) => k.profile?.samples)
     .sort((a, b) => (b.profile!.samples!.games - a.profile!.samples!.games) || a.id.localeCompare(b.id))
-    .slice(0, 2)
     .map((k) => k.id);
 }
 
@@ -61,33 +77,37 @@ export function dailyQuizConfig(env: NodeJS.ProcessEnv = process.env): DailyQuiz
     ? idList(env.SIM_DAILY_QUIZ_LINE_GROUP_IDS)
     : new Set([...simLineGroupIds(env), ...(mirror ? [mirror] : [])]);
   const discord = env.SIM_DAILY_QUIZ_DISCORD_CHANNEL_IDS !== undefined ? idList(env.SIM_DAILY_QUIZ_DISCORD_CHANNEL_IDS) : simDiscordPublicChannelIds(env);
+  const idleHours = Number.parseInt((env.SIM_DAILY_QUIZ_IDLE_HOURS || '').trim(), 10);
   const named = [...idList(env.SIM_DAILY_QUIZ_KNIGHTS)].map((w) => resolveKnightRef(w)).filter((id): id is string => !!id && id !== 'baike');
   return {
     enabled: !OFF.includes((env.SIM_DAILY_QUIZ || '').trim().toLowerCase()) && times.length > 0,
     times,
     lineGroupIds: line,
     discordChannelIds: discord,
-    knights: named.length ? named.slice(0, 2) : defaultQuizKnights(),
+    knights: [...new Set([...named, ...knightsBySamples()])],
+    ...(Number.isFinite(idleHours) && idleHours >= 1 && idleHours <= 720 ? { idleMs: idleHours * 3_600_000 } : {}),
   };
 }
 
-export type QuizSpec = { midRound: number } | { lake: { fails: number } };
+export type QuizSpec = QuizStartSpec;
 
 export interface QuizSlot {
   /** `2026-11-30#1`：哪一天第幾個時段。 */
   key: string;
   index: number;
   spec: QuizSpec;
-  /** 標題裡的字：`11:00・湖中（前面沒有失敗）`。 */
+  /** 標題裡的字：`11:00・湖中（前一局 1 張失敗，湖誰）`。 */
   label: string;
+  /** 湖中題：題庫裡沒有這種張數時改出的（不限張數）。 */
+  fallback?: { spec: QuizSpec; label: string };
 }
 
 function hhmm(minute: number): string {
   return `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
 }
 
-/** 第 `index` 個時段出什麼：偶數 2-5，奇數湖中（失敗數每天輪：0、1、2）。 */
-export function slotSpec(date: string, index: number, slotsPerDay: number): QuizSpec {
+/** 第 `index` 個時段出什麼：偶數 2-5，奇數湖中（前一局幾張失敗每天輪：0、1、2）。 */
+export function slotSpec(date: string, index: number, slotsPerDay: number): { midRound: number } | { lake: { fails: number } } {
   if (index % 2 === 0) return { midRound: 2 };
   const day = Math.floor(Date.parse(`${date}T00:00:00Z`) / 86_400_000);
   const lakesPerDay = Math.floor(slotsPerDay / 2);
@@ -102,8 +122,16 @@ export function currentQuizSlot(now: number, cfg: DailyQuizConfig): QuizSlot | n
   cfg.times.forEach((m, i) => { if (m <= t.minute) index = i; });
   if (index < 0) return null;
   const spec = slotSpec(t.date, index, cfg.times.length);
-  const what = 'midRound' in spec ? '2-5（第 2 局第 5 次，派誰）' : `湖中（${lakeFailsLabel(spec.lake.fails)}，湖誰）`;
-  return { key: `${t.date}#${index}`, index, spec, label: `${hhmm(cfg.times[index])}・${what}` };
+  const at = hhmm(cfg.times[index]);
+  const key = `${t.date}#${index}`;
+  if ('midRound' in spec) return { key, index, spec, label: `${at}・2-5（第 2 局第 5 次，派誰）` };
+  return {
+    key,
+    index,
+    spec,
+    label: `${at}・湖中（${lakeFailsLabel(spec.lake.fails)}，湖誰）`,
+    fallback: { spec: { lake: { fails: null } }, label: `${at}・湖中（湖誰）` },
+  };
 }
 
 /** 給 LINE 的回覆清單用（跟每日小觀念的 ConceptReply 同一個形狀）。 */
@@ -115,7 +143,7 @@ export interface QuizReply {
 }
 
 /**
- * 每個聊天室、每個時段只開一次。記在記憶體（重啟會忘），再加上 SimEngine 存檔裡開著的題目（重啟後讀回來的題目也算開過）。
+ * 每個聊天室、每個時段只開一次。記在記憶體（重啟會忘）；聊天室裡有開著的題目（包括重啟後讀回來的）時先不出（SimEngine.startQuiz）。
  */
 export class DailyQuiz {
   private readonly posted = new Map<string, string>();
@@ -134,17 +162,18 @@ export class DailyQuiz {
     return platform === 'line' ? cfg.lineGroupIds : cfg.discordChannelIds;
   }
 
-  /** 這個聊天室現在該開的那一題（已經開過、不在名單、關掉 → null）。回覆送出去之後呼叫 commit()。 */
-  async startFor(platform: SimPlatform, chatId: string): Promise<SimReply | null> {
+  /**
+   * 這個聊天室現在該開的那一題（已經開過、不在名單、關掉 → null）。回覆送出去之後呼叫 commit()。
+   * 聊天室裡還有沒公布／結束的題目 → null，而且不記成出過（下次再看；站長 2026-12-01）。
+   */
+  async startFor(platform: SimPlatform, chatId: string, opts: { closing?: string; asked?: boolean; eventKey?: string } = {}): Promise<SimReply | null> {
     const cfg = this.config();
     if (!this.targets(platform, cfg).has(chatId)) return null;
     const slot = currentQuizSlot(this.now(), cfg);
     if (!slot || this.posted.get(this.chatOf(platform, chatId)) === slot.key) return null;
-    const reply = await this.engine().startQuiz({ platform, chatId }, slot.spec, { key: slot.key, label: slot.label });
-    if (!reply) {
-      // 已經開著（重啟後讀回來的）也記下來，不再問。
-      return null;
-    }
+    const quiz = { key: slot.key, label: slot.label, ...(slot.fallback ? { fallback: slot.fallback } : {}) };
+    const reply = await this.engine().startQuiz({ platform, chatId }, slot.spec, quiz, cfg.idleMs, opts);
+    if (!reply) return null;
     const commit = reply.commit;
     return {
       ...reply,
@@ -155,15 +184,50 @@ export class DailyQuiz {
     };
   }
 
-  /** LINE：時間到之後群組裡的第一則訊息，順便回這一題（reply 不算推播則數）。不會丟錯。 */
-  async lineReplies(groupId: string): Promise<QuizReply[]> {
+  /**
+   * LINE：跟著這則群組訊息的回覆一起送這一題（reply 不算推播則數）。不會丟錯。呼叫端已經在這個聊天室的 withLock 裡。
+   * `lead`：這則訊息本身的模擬瓦回覆（還沒送出、還沒 commit）。
+   *   - 會把開著的題目關掉（/公布、/結束，`closes`）→ 那一題不算開著，每日題接在公布後面（呼叫端先 commit 公布再 commit 這一題）；
+   *   - 其他模擬瓦指令（例如 /模擬 開新題、/派）→ 不附，免得跟玩家剛開的題目一起出、或打斷作答。
+   */
+  async lineReplies(groupId: string, lead: { sim?: boolean; closes?: string } = {}): Promise<QuizReply[]> {
+    if (lead.sim && !lead.closes) return [];
     try {
-      const r = await this.startFor('line', groupId);
+      const r = await this.startFor('line', groupId, lead.closes ? { closing: lead.closes } : {});
       if (!r) return [];
       return [{ kind: 'daily', text: r.text, delivered: (): void => r.commit(), failed: (): void => undefined }];
     } catch (err) {
       console.warn(`[sim] daily quiz (line) failed (${err instanceof Error ? err.name : typeof err})`);
       return [];
+    }
+  }
+
+  /**
+   * LINE：有人打了沒有選項的 /模擬，而聊天室裡沒有開著的題目、這個時段的每日題還沒出 → 開的就是每日題（開頭講明，站長 2026-12-01）。
+   * 不是 → null（照一般 /模擬）。呼叫端已經在 withLock 裡；回覆送出去之後呼叫 commit()。不會丟錯。
+   */
+  async lineOnPlainStart(groupId: string, eventKey?: string): Promise<SimReply | null> {
+    try {
+      return await this.startFor('line', groupId, { asked: true, ...(eventKey ? { eventKey } : {}) });
+    } catch (err) {
+      console.warn(`[sim] daily quiz (line /模擬) failed (${err instanceof Error ? err.name : typeof err})`);
+      return null;
+    }
+  }
+
+  /**
+   * Discord：/公布、/結束 的回覆送出去、commit 之後（題目已經關掉），這個頻道的每日題還沒出就馬上貼，不等下一分鐘。
+   * 呼叫端已經在這個頻道的 withLock 裡。`send` 回 true = 送出去了。回 true = 貼了。不會丟錯。
+   */
+  async discordAfterClose(channelId: string, send: (text: string) => Promise<boolean>): Promise<boolean> {
+    try {
+      const r = await this.startFor('discord', channelId);
+      if (!r || !(await send(r.text))) return false;
+      r.commit();
+      return true;
+    } catch (err) {
+      console.warn(`[sim] daily quiz (discord after reveal) failed (${err instanceof Error ? err.name : typeof err})`);
+      return false;
     }
   }
 

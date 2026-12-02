@@ -20,6 +20,23 @@
                                                  主控台 artifact：鏡像檔（files）＋ 自己的 db（編輯收件匣）
 ```
 
+## 0. 站長決定改走 GitHub Issue（2026-12-02 起是主要管道）
+
+站長 2026-12-02：「主控台上的所有內容是不是也可以盡可能丟到github上 我可以透過其他AI去做回應 不然我覺得主控台上有些我回了你好像也沒收到?」、
+「我的意思是 你還不如請其他AI(例如gemini or chatgpt 看誰有空) 專門讓我在上面回覆這些問題 然後回寫到github 上」。
+
+- **等站長決定的事，一律開成標籤「站長決定」的 Issue**，標題 `[站長決定] <白話的問題>`；索引是 #307（`[站長決定][索引] 待站長決定清單`，裡面有「給決策秘書 AI 的 prompt」）。
+  每張寫成另一個 AI 能用兩三句講給站長聽的樣子：背景、選項（建議的放第一個）、每個選項會改什麼，最後一段 yaml `{decision_id, status, recommended}`，`decision_id` 是主控台 db 的集合／文件 id。
+  同一種的小題併成一張（例如問題牌譜分組列局號），不要一題一張。
+- **站長不一定自己上 GitHub**：另一個 AI（ChatGPT 或 Gemini）當「決策秘書」，在它自己的對話問站長，再把回答留言在 Issue。
+  認得的回答格式：第一行 `站長裁定：…`、第二行 `轉錄：<AI 名字>（站長口述，<時間>）`。沒有 `站長裁定：` 的留言當討論，不照做。
+  站長的新指示開成 `[站長指示] …`，同樣標「站長決定」。
+- **Claude 每次例行同步**（08:00 與其他例行）：掃開著的「站長決定」Issue（兩種標題）上次之後的新留言，照做（可逆的改 repo 就開 PR，照下面〈4. 編輯佇列〉的合約），
+  在 Issue 回覆 PR／commit，套用完成就關閉；主控台對應的文件記 `githubIssue`（Issue 號碼），套用後照舊寫 `appliedSha`／`appliedAt`。
+- **公開 repo**：Issue 裡不寫玩家名字、暱稱、聊天內容、私人牌譜細節，只寫局號、座位（N家）、日期；需要細節就寫「細節在主控台 `<集合>/<id>`」。
+- **主控台照舊**：私人的東西（草稿、圖、問題牌譜的原文與座位名字、同名不同人）留在主控台；站長在主控台按的編輯照樣有效、照樣由例行同步套用。
+  兩邊有同一題時以比較新的回答為準，Claude 套用後兩邊都回寫。
+
 ## 1. 來源
 
 完整的來源與衍生檔清單在 [`docs/architecture/sources.json`](architecture/sources.json)；主控台用到的是這些：
@@ -134,6 +151,7 @@ pnpm --filter @avalon/server console:export -- --out <repo 外面的資料夾> [
 | 玩家別名：`aliasDecisions/<key>` | `packages/server/player_aliases.json` | Claude 手動 | 每晚的快取更新合併那位玩家 |
 | 同名不同人：`nameSplits/<id>`（`status: 'confirmed'`；每天 08:00 的例行同步套用） | `packages/server/player_aliases.json` 的 `splits`：在 `name` 那一筆（沒有就新增）加一條規則 `{"as": as, "games": games}`，有 `seat` 就帶上，`note` 寫 `nameSplits/<id>` 與站長的說明；格式與驗證見 docs/stats/two_stage_outcome.md〈玩家別名〉的「拆分」。再跑 `python packages/server/generate_cache.py --compare`（本機）確認那幾局改算 `as`、守門通過 | Claude 手動（`parse_player_splits` 會驗證） | 下一次 export 的 `name_collisions.json` 不再列這一筆（那幾局已是 `as` 的名字）；報告〈同名不同人〉的「已拆開」局數 |
 | 收件匣：`items/<id>` 的 `reply`、`status` | 看內容：多半是開 issue 或 PR | Claude 判斷 | 回寫 `appliedSha` 或關聯的 PR |
+| GitHub「站長決定」Issue 的 `站長裁定：` 留言（2026-12-02 起） | 看題目：照那張 Issue 的 `decision_id` 找到上面對應的一列，照那一列寫回 repo | Claude（例行同步） | 在 Issue 回覆 PR／commit 並關閉；主控台文件記 `githubIssue` 與 `appliedSha` |
 
 `nameSplits/<id>` 的文件格式（站長確認拆分；id 是 `name_collisions.json` 給的 `ns_<12 hex>`，同樣的名字＋局號＋座位每次匯出都是同一個 id，所以已經回答過的不會重複出現）：
 
@@ -155,6 +173,23 @@ pnpm --filter @avalon/server console:export -- --out <repo 外面的資料夾> [
 - 隱私：`player_aliases.json` 是站長的檔，名字只寫在那裡；PR 標題與內文、commit 訊息只寫「拆分 N 筆」與局號，不寫名字。
 
 主控台唯讀、由 Claude 同步時照 repo 寫的：`meta/gameCounts`（＝ `game_counts.json`）、`meta/summary`、`posted/<日期>`（＝ `threads-state` 的發文紀錄）。
+
+### 寫入規則：不蓋掉站長打的字（2026-12-02）
+
+站長 2026-11-20 在 `decisions/eval-human-vs-selfplay` 寫：「我前面原本有輸入很多內容好像被蓋掉了」。
+查到的原因在主控台頁面：回覆框每次都是空的，按「送出」會用新打的字**整欄取代** `answerText`，之前送過的字就沒了；
+另外處理完（`done`）的卡會收起來，還沒送出的字跟著看不到。2026-12-02 起頁面和例行同步都照下面的規則：
+
+- **站長的欄位只由頁面寫**（`answer`、`answerText`、`correctedRecord`、`reply`、`note`、`postEdit`、`commentEdit`、`text`、`tags`、`status` 的回答值、`exerciseId` 等）。
+  Claude 同步只寫自己的欄位：`handledAt`、`syncedAt`、`appliedSha`、`appliedAt`、`appliedNote`、`applyError`、`syncError`、`resolution`、`answer`（收件匣 `items` 的 Claude 處理說明）、`githubIssue`，以及把 `status` 改成 `done`／`applied`／`noted`。
+- **Claude 寫主控台 db 一律用 `update`（只帶自己的欄位）＋ `if_version`**（ArtifactData 的 `update`／`batch`，帶讀到的 `version`）。
+  不對已經存在的文件用 `set`；版本對不上就重讀、重做，不硬寫。不刪文件。
+- **頁面**：回覆（`answerText`）只往後加（「（M/D HH:mm 補充）」接在原本的後面），送出前先讀最新的那份；
+  整欄取代的欄位（`correctedRecord`、`items.reply`、`drafts` 的意見、`aiReview.text`）送出前比對「開始改時的值」，別的分頁或裝置改過就不寫、顯示「儲存失敗」、字留著；
+  已存在的文件只用 `update`；還沒送出的字存在那台裝置的 localStorage，重新整理還在；處理完的卡如果還有沒送出的字，不收起來。每張卡顯示「已儲存 hh:mm」／「儲存失敗」／「還沒送出」。
+- **頁面原始碼不在 repo**：正本是已發佈的主控台 `index.html`。重新發佈（例行同步的 root＋files）前，先用 Artifact `read` 拿線上最新版當底，
+  只換資料檔；不要拿舊的本機副本蓋回去，不然上面的修正會被還原。
+- 例行同步判斷「站長有新編輯」以 `answeredAt`／`repliedAt`／`correctedAt`／`updatedAt` 晚於 `handledAt`／`syncedAt`／`appliedAt` 為準（同〈0.〉）；同一題的 `answerText` 變長了，要讀新加的那一段。
 
 ## 5. 驗證
 
