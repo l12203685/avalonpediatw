@@ -18,7 +18,7 @@ const KEY_RE = /^[A-Za-z0-9_-]{16,64}$/;
 export function isPracticeLink(v: unknown): v is PracticeLink {
   const l = v as PracticeLink;
   return typeof l === 'object' && l !== null && typeof l.gameId === 'string' && GAME_ID_RE.test(l.gameId)
-    && typeof l.key === 'string' && KEY_RE.test(l.key) && typeof l.endedAt === 'number';
+    && typeof l.key === 'string' && KEY_RE.test(l.key) && Number.isFinite(l.endedAt);
 }
 
 /** 瀏覽器記得的連結（新的在前）；讀不到 → 空的。 */

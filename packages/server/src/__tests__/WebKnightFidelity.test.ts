@@ -70,6 +70,7 @@ describe('常數與 parseFidelity 解析', () => {
         { knight: 123, rates: {} },
         { knight: '缺rates的騎士', games: 5 },
         { knight: 'rates是null的騎士', games: 5, rates: null },
+        { knight: 'rates是陣列的騎士', games: 5, rates: [] },
       ],
       history: 'not-an-array',
     };
@@ -81,8 +82,9 @@ describe('常數與 parseFidelity 解析', () => {
     expect(parsed!.teamScope).toBe('r3_plus_5th');
     expect(parsed!.cols).toEqual(['V3', 'D']);
     expect(parsed!.history).toEqual([]);
-    // 現行行為：typeof null === 'object'，所以 rates: null 的項目也會通過過濾
-    expect(parsed!.knights.map((k) => k.knight)).toEqual(['AI騎士_甲', 'rates是null的騎士']);
+    // rates 是 null（typeof null === 'object'）或陣列的騎士也要擋掉，不然 rateOf 會讀 null[key] 當掉（#353）
+    expect(parsed!.knights.map((k) => k.knight)).toEqual(['AI騎士_甲']);
+    expect(() => sortKnights(parsed!.knights)).not.toThrow();
     expect(parsed!.knights[0]).toMatchObject({
       f1: {},
       confusion: {},
@@ -232,7 +234,11 @@ describe('smallSample、sortKnights 與 trendOf', () => {
     // history 為 undefined 或空陣列
     expect(trendOf(undefined, 'K1')).toEqual([]);
     expect(trendOf([], 'K1')).toEqual([]);
-    // 現行行為：days=0 時 slice(-0) 等同 slice(0)，回傳全部符合的日子
-    expect(trendOf(history, 'K1', 'overall', 0, 'r3_plus_5th')).toEqual([0.81, null, 0.86, null]);
+    // 0 天、不到 1 天、負的、NaN 都回空的（slice(-0) 會拿全部，#353）；小數天數往下取整
+    expect(trendOf(history, 'K1', 'overall', 0, 'r3_plus_5th')).toEqual([]);
+    expect(trendOf(history, 'K1', 'overall', 0.5, 'r3_plus_5th')).toEqual([]);
+    expect(trendOf(history, 'K1', 'overall', -2, 'r3_plus_5th')).toEqual([]);
+    expect(trendOf(history, 'K1', 'overall', Number.NaN, 'r3_plus_5th')).toEqual([]);
+    expect(trendOf(history, 'K1', 'overall', 2.9, 'r3_plus_5th')).toEqual([0.86, null]);
   });
 });
