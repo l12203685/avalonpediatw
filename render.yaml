@@ -71,6 +71,15 @@ services:
       - key: GITHUB_ACCOUNTS_BRANCH
         value: main
 
+      # ── 用 GitHub 登入（2026-12-02；docs/GITHUB_LOGIN_SETUP.md）────────────
+      # GitHub → Settings → Developer settings → OAuth Apps 建的 App。兩個都要有，再加上上面的
+      # GITHUB_ACCOUNTS_TOKEN（帳號庫），網站才會出現「用 GitHub 登入」；缺一個就不顯示、其他功能照舊。
+      # Callback URL 由 code 從 RENDER_EXTERNAL_URL 組：<服務網址>/auth/github/callback。
+      - key: GITHUB_OAUTH_CLIENT_ID            # OAuth App 的 Client ID（公開值，但照樣在 Dashboard 填）
+        sync: false
+      - key: GITHUB_OAUTH_CLIENT_SECRET        # OAuth App 的 Client secret（機密：只貼在 Render，不進 repo、不貼聊天）
+        sync: false
+
       # ── GitHub 完賽歸檔（戰績；public repo 可）────────────────────────────
       # 2026-07-08：avalon-game-records 已併入本 monorepo（avalon-game-records/
       # 目錄），改寫回本 repo；GITHUB_RECORDS_TOKEN 需重新核發／擴權到這個 repo

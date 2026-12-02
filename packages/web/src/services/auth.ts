@@ -257,6 +257,47 @@ export function signInWithLine(mode: 'login' | 'bind' = 'login', jwt?: string): 
 }
 
 /**
+ * 「用 GitHub 登入」（2026-12-02）。整頁導到 server，GitHub 授權完 server 再導回網站：
+ *   - `'login'` → `/auth/github`：第一次用的人自動建帳號，之後用 GitHub 的數字 id 認人
+ *   - `'bind'` + `jwt` → `/auth/link/github?token=<jwt>`：把 GitHub 綁到目前帳號
+ * 權限只有讀個人資料與已驗證信箱（read:user user:email），不會代你在 GitHub 發文或改 repo。
+ */
+export function signInWithGitHub(mode: 'login' | 'bind' = 'login', jwt?: string): void {
+  if (mode === 'bind' && jwt) {
+    const q = new URLSearchParams({ token: jwt }).toString();
+    window.location.href = `${SERVER_URL}/auth/link/github?${q}`;
+    return;
+  }
+  window.location.href = `${SERVER_URL}/auth/github`;
+}
+
+export interface GitHubStatus {
+  linked: boolean;
+  login: string | null;
+  /** 這次是用 GitHub 登入的（不是綁在別的登入方式上）。 */
+  signedInWithGitHub: boolean;
+}
+
+export const NO_GITHUB: GitHubStatus = { linked: false, login: null, signedInWithGitHub: false };
+
+/** GET /auth/github/me：目前帳號綁的 GitHub login。任何錯誤（舊 server、未登入）→ 沒綁。 */
+export async function fetchGitHubStatus(token: string): Promise<GitHubStatus> {
+  try {
+    const res = await fetch(`${SERVER_URL}/auth/github/me`, { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) return NO_GITHUB;
+    const body = await res.json() as Partial<GitHubStatus>;
+    const login = typeof body.login === 'string' && body.login ? body.login : null;
+    return {
+      linked: body.linked === true && login !== null,
+      login,
+      signedInWithGitHub: body.signedInWithGitHub === true && login !== null,
+    };
+  } catch {
+    return NO_GITHUB;
+  }
+}
+
+/**
  * 處理 OAuth callback：從 URL 讀取 ?oauth_token=...
  *
  * 回傳 token + provider + `linkMerged`（`?link_merged=1` 代表是訪客綁定完成 flow），
@@ -324,9 +365,13 @@ export function extractOAuthErrorFromUrl(): string | null {
   const providerLabel = provider === 'discord' ? 'Discord'
                       : provider === 'line'    ? 'LINE'
                       : provider === 'google'  ? 'Google'
+                      : provider === 'github'  ? 'GitHub'
                       : '第三方';
   // 2026-04-23 OAuth-primary：provider_not_linked 已由後端 auto-register 取代；
   // 下面兩個是新增的 defensive 錯誤（provider 沒授權 email / Firestore 寫入失敗）。
+  if (error === 'provider_no_email' && provider === 'github') {
+    return 'GitHub 帳號沒有「已驗證的主要信箱」，無法建立帳號。請到 GitHub 設定 → Emails 驗證主要信箱後再試，或改用 email 註冊';
+  }
   if (error === 'provider_no_email') {
     return `${providerLabel} 沒提供 email，無法自動建立帳號。請改用 email 註冊，或回到 ${providerLabel} 授權 email 存取後再試`;
   }
@@ -343,6 +388,9 @@ export function extractOAuthErrorFromUrl(): string | null {
     line_denied:     'Line 登入已取消',
     line_failed:     'Line 登入失敗，請再試一次',
     invalid_state:   '登入驗證失敗（CSRF），請重新嘗試',
+    github_denied:   'GitHub 登入已取消',
+    github_failed:   'GitHub 登入失敗，請再試一次',
+    github_conflict: '這個信箱的站上帳號已經綁定另一個 GitHub 帳號，一個帳號只能對應一個 GitHub',
   };
   return messages[error] || '登入失敗，請再試一次';
 }

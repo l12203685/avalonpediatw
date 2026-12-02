@@ -37,7 +37,24 @@ import {
   createPasswordResetSession,
   consumePasswordResetAndSet,
   PASSWORD_RESET_TTL_MS,
+  isGitHubAccountsConfigured,
+  findAccountByUserId,
+  loginOrRegisterWithGitHub,
+  linkGitHubToAccount,
+  type GitHubIdentityInput,
 } from '../services/githubAuthAccounts';
+import {
+  githubOAuthConfig,
+  buildGitHubAuthorizeUrl,
+  newStateNonce,
+  signGitHubState,
+  verifyGitHubState,
+  stateCookie,
+  clearStateCookie,
+  readStateCookie,
+  fetchGitHubIdentityFromCode,
+  type GitHubOAuthMode,
+} from '../services/githubOAuth';
 import { isFirestoreReady } from '../services/firestoreAccounts';
 import { verifyIdToken, isFirebaseAdminReady } from '../services/firebase';
 import {
@@ -52,7 +69,9 @@ const router: IRouter = Router();
 
 const JWT_SECRET   = process.env.JWT_SECRET as string;
 const JWT_EXPIRES  = process.env.JWT_EXPIRES_IN || '7d';
-const FRONTEND_URL = process.env.FRONTEND_URL  || 'http://localhost:5173';
+// 登入完導回哪個網站。沒設 FRONTEND_URL 時用 render.yaml 已經有的 WEB_BASE_URL（玩家前端），
+// 不然正式機會把剛登入的人導到 localhost（2026-12-02 加 GitHub 登入時補上）。
+const FRONTEND_URL = (process.env.FRONTEND_URL || process.env.WEB_BASE_URL || 'http://localhost:5173').replace(/\/+$/, '');
 
 // Discord OAuth
 const DISCORD_CLIENT_ID     = process.env.DISCORD_CLIENT_ID     || '';
@@ -75,6 +94,12 @@ const LINE_REDIRECT_URI     = process.env.LINE_REDIRECT_URI     ||
 // too, so without both the routes answer 503 instead of sending users through
 // LINE's consent screen to a guaranteed failure (2026-10-13).
 const LINE_OAUTH_READY = LINE_CHANNEL_ID !== '' && LINE_CHANNEL_SECRET !== '';
+
+// GitHub OAuth（站長 2026-12-02「把github 登入的功能跟這個網站整併」；services/githubOAuth.ts）。
+// 跟 Discord / LINE 同一條規則：Client ID 與 secret 都要有；另外還要有帳號庫（GITHUB_ACCOUNTS_TOKEN／REPO），
+// 不然 callback 一定建不了帳號。缺任何一個 → 不顯示按鈕、路由回 503，其他功能不受影響。
+const GITHUB_OAUTH = githubOAuthConfig();
+const GITHUB_OAUTH_READY = GITHUB_OAUTH !== null && isGitHubAccountsConfigured();
 
 // ── Helpers ─────────────────────────────────────────────────
 
@@ -137,7 +162,7 @@ const forgotLimiter = createKeyedRateLimit({
 /** provider email 缺失（使用者在 Discord/LINE 未授權 email scope）→ 回錯誤 redirect。 */
 function respondAutoRegisterMissingEmail(
   res:      Response,
-  provider: 'discord' | 'line' | 'google',
+  provider: 'discord' | 'line' | 'google' | 'github',
 ): void {
   const qs = new URLSearchParams({
     auth_error: 'provider_no_email',
@@ -149,7 +174,7 @@ function respondAutoRegisterMissingEmail(
 /** provider 自動建帳失敗（Firestore 未配置 / 寫入錯）→ 回錯誤 redirect。 */
 function respondAutoRegisterFailed(
   res:      Response,
-  provider: 'discord' | 'line' | 'google',
+  provider: 'discord' | 'line' | 'google' | 'github',
 ): void {
   const qs = new URLSearchParams({
     auth_error: 'oauth_autoregister_failed',
@@ -585,8 +610,13 @@ router.post('/reset-password', async (req: Request, res: Response) => {
 // buttons — players took the failing LINE / Discord buttons for "the stats need
 // a login" (2026-10-13). Public, read-only, no OAuth session is created.
 // Email / password login is always offered and is not listed here.
-export function loginProviders(): { discord: boolean; line: boolean; google: boolean } {
-  return { discord: DISCORD_OAUTH_READY, line: LINE_OAUTH_READY, google: isFirebaseAdminReady() };
+export function loginProviders(): { discord: boolean; line: boolean; google: boolean; github: boolean } {
+  return {
+    discord: DISCORD_OAUTH_READY,
+    line:    LINE_OAUTH_READY,
+    google:  isFirebaseAdminReady(),
+    github:  GITHUB_OAUTH_READY,
+  };
 }
 
 router.get('/providers', (_req: Request, res: Response) => {
@@ -866,6 +896,152 @@ router.get('/link/line', async (req: Request, res: Response) => {
     scope:         'profile openid email',
   });
   return res.redirect(`https://access.line.me/oauth2/v2.1/authorize?${params}`);
+});
+
+// ── GitHub OAuth（2026-12-02）────────────────────────────────
+//
+//   GET /auth/github                 302 到 GitHub（登入；第一次用的人自動建帳）
+//   GET /auth/oauth/login/github     同上（跟 Discord / LINE 的快速登入同一個網址樣式）
+//   GET /auth/link/github?token=JWT  已登入的人把 GitHub 綁到目前帳號（訪客 = 改走登入）
+//   GET /auth/github/callback        GitHub 導回來：驗 state → 換 token → 讀個人資料＋已驗證信箱 → 丟掉 token
+//   GET /auth/github/me              Bearer JWT → { linked, login }（網站顯示「已用 GitHub 帳號 @login 登入」）
+//
+// 身分 = GitHub 數字 id（identities/github/{id}.json，一個 GitHub 只對應一個站上帳號）；權限只有
+// read:user user:email；state 不靠資料庫（簽章 token ＋ HttpOnly cookie，見 services/githubOAuth.ts）。
+
+function githubCookieSecure(): boolean {
+  return (GITHUB_OAUTH?.redirectUri ?? '').startsWith('https://');
+}
+
+function redirectToGitHub(res: Response, mode: GitHubOAuthMode, linkUserId?: string): void {
+  if (!GITHUB_OAUTH) return;
+  const nonce = newStateNonce();
+  const state = signGitHubState({ nonce, mode, ...(linkUserId ? { linkUserId } : {}) }, JWT_SECRET);
+  res.append('Set-Cookie', stateCookie(nonce, githubCookieSecure()));
+  res.redirect(buildGitHubAuthorizeUrl(GITHUB_OAUTH, state));
+}
+
+function startGitHubLogin(_req: Request, res: Response): void {
+  if (!GITHUB_OAUTH_READY) {
+    res.status(503).json({ error: 'GitHub 登入未設定' });
+    return;
+  }
+  redirectToGitHub(res, 'login');
+}
+
+router.get('/github', startGitHubLogin);
+router.get('/oauth/login/github', startGitHubLogin);
+
+router.get('/link/github', async (req: Request, res: Response) => {
+  if (!GITHUB_OAUTH_READY) {
+    return res.status(503).json({ error: 'GitHub 登入未設定' });
+  }
+  const queryToken = (req.query.token as string | undefined) ?? undefined;
+  const identity = await parseBearerUserId(req.headers.authorization, queryToken);
+  if (!identity) {
+    return res.status(401).json({ error: 'Unauthorized — login first' });
+  }
+  // 訪客沒有站上帳號可以綁 → 當成「用 GitHub 登入」。
+  if (identity.isGuest) {
+    redirectToGitHub(res, 'login');
+    return;
+  }
+  redirectToGitHub(res, 'link', identity.userId);
+});
+
+router.get('/github/callback', async (req: Request, res: Response) => {
+  const { code, state, error } = req.query as Record<string, string | undefined>;
+  const cookieNonce = readStateCookie(req.headers.cookie);
+  // state cookie 一次性：不管成功失敗都清掉。
+  res.append('Set-Cookie', clearStateCookie(githubCookieSecure()));
+
+  if (!GITHUB_OAUTH_READY || !GITHUB_OAUTH) {
+    return res.redirect(`${FRONTEND_URL}?auth_error=github_failed&provider=github`);
+  }
+  if (error || !code) {
+    return res.redirect(`${FRONTEND_URL}?auth_error=github_denied&provider=github`);
+  }
+  const parsedState = verifyGitHubState(state, cookieNonce, JWT_SECRET);
+  if (!parsedState) {
+    return res.redirect(`${FRONTEND_URL}?auth_error=invalid_state&provider=github`);
+  }
+
+  let ghIdentity: GitHubIdentityInput;
+  try {
+    // access token 只活在 fetchGitHubIdentityFromCode 裡面：不存、不寫 log。
+    const fetched = await fetchGitHubIdentityFromCode(GITHUB_OAUTH, code);
+    ghIdentity = {
+      id:            fetched.id,
+      login:         fetched.login,
+      verifiedEmail: fetched.verifiedEmail,
+      displayName:   fetched.name || fetched.login,
+    };
+  } catch (err) {
+    console.error('[github-oauth]', err instanceof Error ? err.message : 'failed');
+    return res.redirect(`${FRONTEND_URL}?auth_error=github_failed&provider=github`);
+  }
+
+  if (parsedState.mode === 'link' && parsedState.linkUserId) {
+    const linked = await linkGitHubToAccount(parsedState.linkUserId, ghIdentity);
+    if (!linked.ok) {
+      const reason = linked.code === 'github_already_linked' || linked.code === 'account_has_other_github'
+        ? linked.code
+        : 'link_failed';
+      return res.redirect(`${FRONTEND_URL}?link_error=${reason}&provider=github`);
+    }
+    return res.redirect(`${FRONTEND_URL}?link_ok=1&provider=github`);
+  }
+
+  const outcome = await loginOrRegisterWithGitHub(ghIdentity);
+  if (!outcome.ok || !outcome.data) {
+    if (outcome.code === 'missing_email') {
+      respondAutoRegisterMissingEmail(res, 'github');
+      return;
+    }
+    if (outcome.code === 'account_has_other_github') {
+      return res.redirect(`${FRONTEND_URL}?auth_error=github_conflict&provider=github`);
+    }
+    respondAutoRegisterFailed(res, 'github');
+    return;
+  }
+  const { account, created } = outcome.data;
+  const token = issueJwt({
+    sub:         account.userId,
+    displayName: account.displayName || ghIdentity.login,
+    provider:    'github',
+  });
+  const qs = new URLSearchParams({
+    oauth_token: token,
+    provider:    'github',
+    quick_login: '1',
+    ...(created ? { oauth_created: '1' } : {}),
+  });
+  return res.redirect(`${FRONTEND_URL}?${qs}`);
+});
+
+router.get('/github/me', async (req: Request, res: Response) => {
+  res.set('Cache-Control', 'no-store');
+  const header = req.headers.authorization;
+  const token = header?.startsWith('Bearer ') ? header.slice(7) : '';
+  let sub = '';
+  let provider = '';
+  try {
+    const payload = verify(token, JWT_SECRET) as JwtPayload & { sub?: string; provider?: string };
+    sub = payload.sub ?? '';
+    provider = payload.provider ?? '';
+  } catch {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+  if (!sub || provider === 'guest') {
+    return res.json({ linked: false, login: null, signedInWithGitHub: false });
+  }
+  const account = await findAccountByUserId(sub);
+  const gh = account?.github ?? null;
+  return res.json({
+    linked:             gh !== null,
+    login:              gh ? gh.login : null,
+    signedInWithGitHub: provider === 'github' && gh !== null,
+  });
 });
 
 // ── OAuth quick-login entry points (2026-04-23 Edward) ───────
