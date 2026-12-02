@@ -761,10 +761,10 @@ export default function PlayerCard({
       transition={{ duration: 0.18 }}
       className={
         compact
-          ? `pointer-events-none fixed z-40 max-w-[min(240px,30vw)] truncate rounded-xl bg-slate-900/90 backdrop-blur-sm border border-white/25 px-2 py-1 text-[11px] leading-tight text-white shadow-lg ${
+          ? `pointer-events-none fixed z-40 max-w-[min(240px,30vw)] truncate rounded-xl bg-slate-900 border border-white/25 px-2 py-1 text-[11px] leading-tight text-white shadow-lg ${
               side === 'left' ? 'rounded-tl-none' : 'rounded-tr-none'
             }`
-          : `pointer-events-none fixed z-40 w-max max-w-[140px] truncate rounded-xl bg-slate-900/90 backdrop-blur-sm border border-white/20 px-2 py-1 text-[10px] leading-tight text-white shadow-md ${
+          : `pointer-events-none fixed z-40 w-max max-w-[140px] truncate rounded-xl bg-slate-900 border border-white/20 px-2 py-1 text-[10px] leading-tight text-white shadow-md ${
               side === 'left' ? 'rounded-tr-none' : 'rounded-tl-none'
             }`
       }

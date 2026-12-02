@@ -5,6 +5,7 @@ import {
 import { loadClaimData } from '../stats/statsEngine';
 import { submitIdClaim, IdClaimError } from '../services/api';
 import { SYNC_CHANNEL_URL } from '../components/FeedbackButton';
+import RecordsTabs from '../components/records/RecordsTabs';
 import {
   buildIdIndex, dateRange, gameLabel, idGameRow, mergedInto, nameKey, sameGameConflicts, searchIds,
   type ClaimData, type IdSummary, type SearchHit,
@@ -91,6 +92,8 @@ export default function IdClaimPage(): JSX.Element {
 
   return (
     <div className="relative mx-auto max-w-3xl px-4 pb-16 pt-4" data-testid="id-claim-page">
+      {/* 站長 2026-12-02：ID 認領併進牌譜紀錄（分頁 全部牌譜｜有問題的局｜ID 認領） */}
+      <RecordsTabs active="claim" />
       <h1 className="flex items-center gap-2 text-xl font-bold text-white">
         <UserCheck size={22} className="text-emerald-400" /> ID 認領
       </h1>
