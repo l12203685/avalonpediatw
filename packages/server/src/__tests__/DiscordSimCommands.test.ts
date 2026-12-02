@@ -233,7 +233,7 @@ describe('handlers', () => {
     await handleSimCommand(revealIt as never);
     const revealArg = revealIt.editReply.mock.calls.at(-1)?.[0] as { content: string; files?: unknown[] };
     const reveal = revealArg.content;
-    expect(reveal.split('\n').slice(0, 2)).toEqual(['【W0000-4 公布】配置: 刺娜莫奧派梅 753921', '1梅 2派 3莫 4忠 5娜 6忠 7刺 8忠 9奧 0忠']);
+    expect(reveal.split('\n').slice(0, 2)).toEqual(['【W0000-4 公布】配置: 刺娜德奧派梅 753921', '1梅 2派 3德 4忠 5娜 6忠 7刺 8忠 9奧 0忠']);
     expect(revealIt.deferReply.mock.calls[0][0]).toBeUndefined(); // /公布 is public, with everyone's answers
     expect(reveal).toMatch(/\n作答（1 位）：\n第1位：469 2好1壞/u);
     // 網站上沒有這一局：文字牌譜放在 code block；整局牌譜圖附檔（Edward 2026-11-17）。
@@ -255,7 +255,7 @@ describe('handlers', () => {
     await handleSimCommand(revealIt as never);
     const arg = revealIt.editReply.mock.calls.at(-1)?.[0] as { content: string; allowedMentions: unknown };
     expect(arg.content.split('\n').slice(1, 3)).toEqual([
-      '1梅 2派 3莫 4忠 5娜 6忠 7刺 8忠 9奧 0忠',
+      '1梅 2派 3德 4忠 5娜 6忠 7刺 8忠 9奧 0忠',
       '1.\\_甲蟲\\_ 2.乙鳥 3. 4.丁香 5.戊己 6.庚辛 7.壬癸 8.子丑 9.@everyone 0.辰\\*巳',
     ]);
     expect(arg.allowedMentions).toEqual({ parse: [] });
