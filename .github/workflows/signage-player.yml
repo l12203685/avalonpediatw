@@ -33,7 +33,7 @@ name: Signage player
 #
 # 站長 2026-12-02（原話）：「不是 補滿的功能還是要維持 我是指主動加入局內 最多自動加一隻」
 #   「然後注意有沒有被拒絕 有的話一樣詢問場上 只要有人反應不希望AI騎士加入就退出」「派進去的都先用AI騎士_百科 最強最新的」
-#   - 主動加入（每晚規則）：repo variable SIGNAGE_PLAYER_AUTO_JOIN=open 打開（沒設＝關，維持「9 個真人缺 1 人」的原規則）。
+#   - 主動加入（每晚規則）：預設開（站長 2026-12-02「合併後直接打開主動加入」）；repo variable SIGNAGE_PLAYER_AUTO_JOIN=off 關掉（回到「9 個真人缺 1 人」的原規則）。
 #     open：野團（沒密碼）、還沒開局、SIGNAGE_PLAYER_AUTO_MIN_HUMANS（預設 5）到 9 個真人、全是真人、等 ≥ 3 分鐘 → 坐 1 隻 AI騎士_百科；
 #     已經有 AI騎士 的房不去；一次只去一間房；一晚最多 SIGNAGE_PLAYER_AUTO_MAX_ROOMS（預設 8）間（自己的額度，不佔 /補位 每天 10 次）。
 #   - 坐下時說「觀察期的 AI騎士，不希望它加入就直接說」；開局前、兩局之間任何人反對就走；對局中反對 → 這局打完就走（中途離開整桌會卡住）。
@@ -175,7 +175,7 @@ jobs:
           PASSWORD: ${{ inputs.password }}
           KNIGHTS: ${{ inputs.knights }}
           # 主動加入（每晚規則）：open＝有空位、真人在等就坐 1 隻；沒設＝原本的「9 個真人缺 1 人」
-          AUTO_JOIN: ${{ vars.SIGNAGE_PLAYER_AUTO_JOIN }}
+          AUTO_JOIN: ${{ vars.SIGNAGE_PLAYER_AUTO_JOIN || 'open' }}
           AUTO_MIN_HUMANS: ${{ vars.SIGNAGE_PLAYER_AUTO_MIN_HUMANS }}
           AUTO_MAX_ROOMS: ${{ vars.SIGNAGE_PLAYER_AUTO_MAX_ROOMS }}
           # 讀被拒絕紀錄（permissions: actions: read）

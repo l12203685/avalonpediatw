@@ -215,7 +215,7 @@ vote reject    - Vote reject
   伺服器用同一把 `GITHUB_DISPATCH_TOKEN` 讀（Actions 讀就夠）；讀不到就照常派。`SEAT_FILLER_REFUSAL_CHECK=off` 可關掉伺服器這一步。
 - **主動加入（每晚規則）**（站長 2026-12-02：「不是 補滿的功能還是要維持 我是指主動加入局內 最多自動加一隻」）：每晚 18:35–00:15
   伺服器觸發 `signage-player.yml`（空輸入＝每晚規則）。原本只在「9 個真人、缺 1 人等 ≥ 3 分鐘」才坐，11-12 以來幾乎每晚 0 局。
-  repo variable `SIGNAGE_PLAYER_AUTO_JOIN=open` 打開新規則（沒設＝關）：野團（沒密碼）、還沒開局、`SIGNAGE_PLAYER_AUTO_MIN_HUMANS`（預設 5）到 9 個真人、
+  新規則預設開（站長 2026-12-02）；要關掉設 repo variable `SIGNAGE_PLAYER_AUTO_JOIN=off`：野團（沒密碼）、還沒開局、`SIGNAGE_PLAYER_AUTO_MIN_HUMANS`（預設 5）到 9 個真人、
   全是真人（沒有練習台機器人、沒有任何 AI騎士）、等 ≥ 3 分鐘 → 坐 1 隻 AI騎士_百科（每間房最多 1 隻、一次只去一間房）；等開局最多 15 分鐘；
   開局前真人少於下限就走；一晚最多坐進 `SIGNAGE_PLAYER_AUTO_MAX_ROOMS`（預設 8）間房（自己的額度，不佔 `/補位` 每天 10 次）。
 - **每局紀錄**（量 AI騎士 對真人的勝率）：每局一筆（房號、台灣日期、騎士、角色、陣營、勝負、真人數），反對與拒絕各一筆；不含暱稱、聊天。
