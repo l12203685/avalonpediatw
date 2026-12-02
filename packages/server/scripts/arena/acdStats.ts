@@ -38,6 +38,8 @@ export interface LineColumn {
   fb: string;
   sw: number;
   fp: string[];
+  /** 第一局前 3 次派隊與贊成的座位（acdPlay.ts AcdGame.r1；舊的分塊檔沒有）。 */
+  r1?: string[];
 }
 
 export interface AcdBlockFile {
@@ -59,7 +61,7 @@ export interface AcdBlockFile {
 const dig = (x: number): string => (x < 0 ? '-' : String(x));
 
 export function emptyColumn(): LineColumn {
-  return { o: '', h0: [], h1: [], h2: [], id: [], ip: [], cls: '', self: '', fb: '', sw: 0, fp: [] };
+  return { o: '', h0: [], h1: [], h2: [], id: [], ip: [], cls: '', self: '', fb: '', sw: 0, fp: [], r1: [] };
 }
 
 export function pushGame(col: LineColumn, g: AcdGame): void {
@@ -74,6 +76,7 @@ export function pushGame(col: LineColumn, g: AcdGame): void {
   col.fb += String(Math.min(g.fb, 9));
   col.sw += g.sw;
   col.fp.push(g.fp);
+  (col.r1 ??= []).push(g.r1);
 }
 
 /** 多塊合成「位置 → 一局」，同一個位置出現兩次就丟錯（不同 seed、不同量法也丟錯）。 */
@@ -108,6 +111,7 @@ export function mergeBlocks(files: readonly AcdBlockFile[]): { seed: string; mea
         c.self += col.self.slice(2 * k, 2 * k + 2);
         c.fb += col.fb[k];
         c.fp.push(col.fp[k]);
+        if (col.r1) (c.r1 ??= []).push(col.r1[k]);
       }
       m.col.sw += col.sw;
     }

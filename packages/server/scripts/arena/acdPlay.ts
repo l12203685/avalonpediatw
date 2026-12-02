@@ -41,6 +41,8 @@ export interface AcdGame {
   sw: number;
   /** 整局公開紀錄的雜湊（核對兩邊打法是否相同）。 */
   fp: string;
+  /** 第一局前 3 次有投票的派隊：「隊伍座位.贊成的座位」，用 | 隔開（座位 1..9、0 = 0家；和真人 games_cache.json 的 votes 同一種寫法；RWS 第 5 層）。 */
+  r1: string;
 }
 
 function fnv1a(text: string): string {
@@ -269,5 +271,8 @@ export async function playAcdGame(engine: SelfPlayEngine, seed: string, c: numbe
   const self: [number, number] = [r1.length >= 2 ? (r1[1].includes(2) ? 1 : 0) : -1, r1.length >= 3 ? (r1[2].includes(3) ? 1 : 0) : -1];
   const fp = fnv1a(JSON.stringify([final.voteHistory, final.questHistory, final.lakeHistory ?? [], agents.map((a) => a.assassinated ?? '')]));
   const o: OutcomeCode = !result.threeBlue ? 'R' : result.merlinKilled ? 'K' : 'B';
-  return { o, h: [...g.h] as [number, number, number], id: g.id, cls, self, fb: g.fallbacks, sw: g.switched, fp };
+  const seatCh = (id: string): string => String(seatOf(id) % 10);
+  const r1Text = final.voteHistory.filter((v) => v.round === 1).slice(0, 3)
+    .map((v) => `${v.team.map(seatCh).join('')}.${Object.entries(v.votes).filter(([, yes]) => yes).map(([id]) => seatCh(id)).sort().join('')}`).join('|');
+  return { o, h: [...g.h] as [number, number, number], id: g.id, cls, self, fb: g.fallbacks, sw: g.switched, fp, r1: r1Text };
 }
