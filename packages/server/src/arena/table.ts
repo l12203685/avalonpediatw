@@ -50,6 +50,9 @@ function fnv1a(text: string): string {
   return h.toString(16).padStart(8, '0');
 }
 
+/** 每一個座位的每一個決定（引擎＋開關＋殘差層／心情之後）出手後呼叫：不變量檢查用（`ai/invariants/knightSources.ts`）。 */
+export type TableDecisionHook = (obs: PlayerObservation, action: AgentAction, entrantId: string) => void;
+
 class ArenaSeat implements AvalonAgent {
   readonly agentType = 'heuristic' as const;
   /** 引擎＋開關；官方 AI騎士 帶殘差層（schema 2 的 `residual`）或 v3 模仿層（`imitation`）時是 KnightAgent（`knightAgent.ts`，正式對局同一個類別）。 */
@@ -61,7 +64,12 @@ class ArenaSeat implements AvalonAgent {
   /** 開局時的座位順序（`allPlayerIds`）：指定發牌時核對用。 */
   seatOrder: string[] = [];
 
-  constructor(readonly agentId: string, readonly entrant: Entrant, private readonly gameSeed: string) {}
+  constructor(
+    readonly agentId: string,
+    readonly entrant: Entrant,
+    private readonly gameSeed: string,
+    private readonly onDecision?: TableDecisionHook,
+  ) {}
 
   private seedFor(obs: PlayerObservation, extra = ''): string {
     return [
@@ -83,6 +91,7 @@ class ArenaSeat implements AvalonAgent {
   act(obs: PlayerObservation): AgentAction {
     const a = withSeededRandom(this.seedFor(obs), () => this.inner!.act(obs));
     if (a.type === 'assassinate') this.assassinated = a.targetId;
+    this.onDecision?.(obs, a, this.entrant.id);
     return a;
   }
 
@@ -107,8 +116,14 @@ class ArenaSeat implements AvalonAgent {
  * `forcedRoles`（全配置大賽，fullCoverage.ts）：第 i 位就坐 i+1 家、拿 `forcedRoles[i]`。開局的兩次洗牌改用
  * `setupDraws` 算好的亂數，之後的亂數照常由 seed 決定；開局後核對每個座位，對不上就丟錯。
  */
-export async function playTable(engine: SelfPlayEngine, seats: readonly Entrant[], gameSeed: string, forcedRoles?: readonly string[]): Promise<TableResult> {
-  const agents = seats.map((e, i) => new ArenaSeat(`P${i + 1}`, e, gameSeed));
+export async function playTable(
+  engine: SelfPlayEngine,
+  seats: readonly Entrant[],
+  gameSeed: string,
+  forcedRoles?: readonly string[],
+  onDecision?: TableDecisionHook,
+): Promise<TableResult> {
+  const agents = seats.map((e, i) => new ArenaSeat(`P${i + 1}`, e, gameSeed, onDecision));
   const originalRandom = Math.random;
   const rest = seededRandom(`${gameSeed}|setup`);
   if (forcedRoles) {

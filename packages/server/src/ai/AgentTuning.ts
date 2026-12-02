@@ -163,6 +163,7 @@
 
 import { AVALON_CONFIG } from '@avalon/shared';
 import type { PlayerObservation } from './types';
+import { lockIronLogic } from './IronLogic';
 
 export interface AgentTuning {
   /** R3+ 正常票先驗：加到正常票候選的分數；0 = 關閉。 */
@@ -4864,9 +4865,12 @@ export function tuningFromEnv(env: NodeJS.ProcessEnv = process.env): Partial<Age
   return out;
 }
 
-/** 正式預設 + 環境變數覆寫。 */
+/**
+ * 正式預設 + 環境變數覆寫。鐵邏輯閘門（`IronLogic.ts`：`teamDominanceGate`、`mustFailGate`）環境變數關不掉
+ * （站長 2026-12-02「這種都是很基本的 鐵邏輯規則 不能犯的」）；`tuningFromEnv` 照樣讀得到，量測腳本明確傳入時才用。
+ */
 export function getDefaultAgentTuning(env: NodeJS.ProcessEnv = process.env): AgentTuning {
-  return { ...DEFAULT_AGENT_TUNING, ...tuningFromEnv(env) };
+  return lockIronLogic({ ...DEFAULT_AGENT_TUNING, ...tuningFromEnv(env) });
 }
 
 /** 合併成完整物件：`base`（預設 = 正式預設 + 環境變數）再套 `overrides`。 */
