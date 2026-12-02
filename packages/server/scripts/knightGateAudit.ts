@@ -22,14 +22,11 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
-import { AVALON_CONFIG } from '@avalon/shared';
 import { SelfPlayEngine } from '../src/ai/SelfPlayEngine';
 import { seededRandom, withSeededRandom } from '../src/ai/benchmark/agreement';
 import { seatId, seatOfId } from '../src/ai/benchmark/replayObservation';
 import { HeuristicAgent } from '../src/ai/HeuristicAgent';
-import { certaintyFor, goodVoteGate, teamGateBreach, type GateOptions } from '../src/ai/LogicGates';
-import { ownDeclaredRedOnTeam } from '../src/ai/GoodLakeFollowUp';
-import { provenReds } from '../src/ai/ProvenRed';
+import { knightTeamVerdict, knightVoteVerdict } from '../src/ai/invariants/knightSources';
 import type { AgentAction, PlayerObservation } from '../src/ai/types';
 import { createKnightAgent, listKnights } from '../src/arena/knights';
 import { KnightAgent } from '../src/arena/knightAgent';
@@ -43,24 +40,17 @@ const arg = (name: string): string | undefined => { const i = argv.indexOf(name)
 const C: Record<string, number> = {};
 const inc = (k: string, n = 1): void => { C[k] = (C[k] ?? 0) + n; };
 const key = (t: readonly string[]): string => [...t].sort().join(',');
-const ALL_GATES: GateOptions = { teamDominance: true, mustFail: true };
 
-/** 藍方隊長派這一隊破了哪一條閘門（null = 都守）。 */
+/** 藍方隊長派這一隊破了哪一條閘門（null = 都守；站長裁定的梅林例外 → 'exempt:…'）。 */
 function auditTeam(obs: PlayerObservation, team: readonly string[]): string | null {
-  if ((obs.seatTeam ?? obs.myTeam) !== 'good') return null;
-  const round = obs.currentRound ?? 1;
-  const g = teamGateBreach(obs, certaintyFor(obs), team, round, ALL_GATES);
-  if (g) return g;
-  if ((AVALON_CONFIG[obs.playerCount]?.questFailsRequired[round - 1] ?? 1) === 1 && ownDeclaredRedOnTeam(obs, team)) return 'ownDeclaredRed';
-  if (provenReds(obs).some((id) => team.includes(id))) return 'provenRed';
-  if (obs.myRole === 'merlin' && team.some((id) => obs.knownEvils.includes(id))) return 'merlinRed';
-  return null;
+  const v = knightTeamVerdict(obs, team);
+  return v.breach && v.exempt ? `exempt.${v.breach}` : v.breach;
 }
 
-/** 藍方這一票破了投票閘門（R3 起、非強制、閘門說反對而贊成）。 */
+/** 藍方這一票破了投票閘門（R3 起、非強制、閘門說反對而贊成；梅林在隊上的正常票內白 → 'exempt:…'）。 */
 function auditVote(obs: PlayerObservation, vote: boolean): string | null {
-  if (!vote || (obs.seatTeam ?? obs.myTeam) !== 'good') return null;
-  return goodVoteGate(obs, ALL_GATES);
+  const v = knightVoteVerdict(obs, vote);
+  return v.breach && v.exempt ? `exempt.${v.breach}` : v.breach;
 }
 
 // ── selfplay：記下引擎的決定（KnightAgent.act 先呼叫 HeuristicAgent.prototype.act）──
@@ -87,7 +77,7 @@ function tally(s: string, obs: PlayerObservation, e: AgentAction | undefined, a:
     const fb = auditTeam(obs, a.teamIds);
     const eb = e?.type === 'team_select' ? auditTeam(obs, e.teamIds) : null;
     if (eb) inc(`${s}.team.engineBreach.${eb}`);
-    if (fb) inc(`${s}.team.finalBreach.${fb}`);
+    if (fb) inc(`${s}.team.finalBreach.${fb}${fb.startsWith('exempt') ? '' : `.${obs.myRole}`}`);
     if (fb && e?.type === 'team_select' && key(e.teamIds) !== key(a.teamIds)) inc(`${s}.team.residualBreach.${fb}`);
   }
   if (a.type === 'team_vote' && obs.gamePhase === 'team_vote') {
@@ -95,7 +85,7 @@ function tally(s: string, obs: PlayerObservation, e: AgentAction | undefined, a:
     const fb = auditVote(obs, a.vote);
     const eb = e?.type === 'team_vote' ? auditVote(obs, e.vote) : null;
     if (eb) inc(`${s}.vote.engineBreach.${eb}`);
-    if (fb) inc(`${s}.vote.finalBreach.${fb}`);
+    if (fb) inc(`${s}.vote.finalBreach.${fb}${fb.startsWith('exempt') ? '' : `.${obs.myRole}`}`);
     if (fb && e?.type === 'team_vote' && e.vote !== a.vote) inc(`${s}.vote.residualFlip.${fb}`);
   }
 }
@@ -180,13 +170,15 @@ async function main(): Promise<void> {
   const t0 = Date.now();
   if (games > 0) await selfplay(games, seed);
   if (points > 0 || votes > 0) await bank(points, votes, seed);
-  const sum = (prefix: string): number => Object.entries(C).filter(([k]) => k.startsWith(prefix)).reduce((n, [, v]) => n + v, 0);
+  const sum = (prefix: string): number => Object.entries(C).filter(([k]) => k.startsWith(prefix) && !k.slice(prefix.length).startsWith('exempt.')).reduce((n, [, v]) => n + v, 0);
   const summary = {
     'selfplay blue teams breaching a gate after residual': sum('selfplay.team.finalBreach.'),
     'selfplay blue votes breaching a gate after residual': sum('selfplay.vote.finalBreach.'),
     'bank practice-path blue teams breaching a gate': sum('bank.practice.team.finalBreach.'),
     'bank practice-path blue votes breaching a gate': sum('bank.practice.vote.finalBreach.'),
     'bank reveal-path blue teams breaching a gate': sum('bank.reveal.team.finalBreach.'),
+    'residual layer changed the engine team into a breaching one (selfplay + practice)': sum('selfplay.team.residualBreach.') + sum('bank.practice.team.residualBreach.'),
+    'residual layer flipped a gate-mandated vote (selfplay + practice)': sum('selfplay.vote.residualFlip.') + sum('bank.practice.vote.residualFlip.'),
   };
   console.log(JSON.stringify({ games, points, votes, seed, seconds: Math.round((Date.now() - t0) / 1000), summary, counts: C }, null, 1));
 }
