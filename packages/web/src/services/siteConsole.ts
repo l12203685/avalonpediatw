@@ -4,7 +4,7 @@
  *   - 問題牌譜：repo main 的 docs/data/problem_games.json（每晚 workflow 重建；raw.githubusercontent.com，不用等網站重新部署）。
  *   - 意見：網站不收。按鈕打開 GitHub，用對方自己的帳號留言或開 Issue（utils/siteConsole.ts 的 newIssueUrl／gameFixComment）。
  */
-import { DECISION_LABEL, REPO, isSiteFeedbackIssue, type GhComment, type GhIssue } from '../utils/siteConsole';
+import { DECISION_LABEL, REPO, extractJoinPrompt, isSiteFeedbackIssue, type GhComment, type GhIssue } from '../utils/siteConsole';
 
 const GITHUB_API = 'https://api.github.com';
 const RAW_MAIN = `https://raw.githubusercontent.com/${REPO}/main`;
@@ -103,4 +103,17 @@ export function fetchPublicProblemGames(force = false): Promise<PublicProblemGam
     problemsPromise.catch(() => { problemsPromise = null; });
   }
   return problemsPromise;
+}
+
+let joinPromise: Promise<string | null> | null = null;
+
+/** docs/JOIN_PROMPT.md 裡「貼給 AI 的整段文字」（即時讀 repo main，跟文件同步；讀不到回 null，畫面只留連結）。 */
+export function fetchJoinPrompt(): Promise<string | null> {
+  if (!joinPromise) {
+    joinPromise = fetch(`${RAW_MAIN}/docs/JOIN_PROMPT.md`)
+      .then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
+      .then(extractJoinPrompt)
+      .catch(() => { joinPromise = null; return null; });
+  }
+  return joinPromise;
 }

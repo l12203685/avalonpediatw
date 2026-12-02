@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   GAME_FIX_OPTION, NEW_ISSUE_URL_MAX, OWNER_LOGIN, changedConceptFields, checklistProgress, cleanSuggestion, conceptConflict,
-  conceptFeedbackIssue, decisionKind, feedbackIssue, gameFixComment, gameFixNewIssue, gameFixSummary, isOwnerRuling, isRuling,
+  conceptFeedbackIssue, decisionKind, extractJoinPrompt, feedbackIssue, gameFixComment, gameFixNewIssue, gameFixSummary, isOwnerRuling, isRuling,
   isSiteFeedbackIssue, issueComment, issueForGame, loadDrafts, mentionsId, newIssueUrl, saveDrafts, shortTitle, sortDecisionCards,
   yamlField, type GhIssue,
 } from '../../../web/src/utils/siteConsole';
@@ -163,6 +163,20 @@ describe('意見改用 GitHub', () => {
     expect(loadDrafts(st)).toEqual({});
     expect(loadDrafts(null)).toEqual({});
     expect(() => saveDrafts({}, { setItem: () => { throw new Error('quota'); } })).not.toThrow();
+  });
+});
+
+describe('三步驟加入：網站即時讀 docs/JOIN_PROMPT.md 的那段話', () => {
+  it('拿「貼給 AI」標題底下的第一段程式碼區塊', () => {
+    const md = '# x\n\n```\n不是這段\n```\n\n## 貼給 AI 的整段文字\n\n```\n第一行\n第二行 `code`\n```\n\n```\n也不是\n```\n';
+    expect(extractJoinPrompt(md)).toBe('第一行\n第二行 `code`');
+    expect(extractJoinPrompt('沒有區塊')).toBeNull();
+  });
+  it('repo 裡的 JOIN_PROMPT.md 拿得到，內容提到 repo 與站長裁定', () => {
+    const p = extractJoinPrompt(readFileSync(join(__dirname, '../../../../docs/JOIN_PROMPT.md'), 'utf8'));
+    expect(p).toContain('github.com/l12203685/avalonpediatw');
+    expect(p).toContain('站長裁定');
+    expect(p).not.toContain('```');
   });
 });
 

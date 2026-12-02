@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { BookOpen, ChevronDown, ChevronRight, ExternalLink, Gavel, RotateCw, Search, Table2, Users } from 'lucide-react';
+import { BookOpen, ChevronDown, ChevronRight, Copy, ExternalLink, Gavel, RotateCw, Search, Table2, Users } from 'lucide-react';
 import SuggestBox from '../components/console/SuggestBox';
 import { conceptsHash, type ConceptCard } from '../utils/concepts';
 import {
@@ -24,7 +24,7 @@ import {
   type GhComment,
   type GhIssue,
 } from '../utils/siteConsole';
-import { fetchDecisionIssues, fetchFeedbackIssues, fetchIssueComments } from '../services/siteConsole';
+import { fetchDecisionIssues, fetchFeedbackIssues, fetchIssueComments, fetchJoinPrompt } from '../services/siteConsole';
 import crosstab from '../data/opening11Crosstab.json';
 
 /**
@@ -323,10 +323,38 @@ function ConceptsTab(): JSX.Element {
 
 // ── 怎麼參與 ──────────────────────────────────────────────
 
+const JOIN_PROMPT = `${REPO_URL}/blob/main/docs/JOIN_PROMPT.md`;
 const HOW_TO_JOIN = `${REPO_URL}/blob/main/docs/HOW_TO_JOIN.md`;
 const ext = (href: string, label: string): JSX.Element => (
   <a href={href} target="_blank" rel="noopener noreferrer" className="text-indigo-300 underline">{label}</a>
 );
+
+/** 「貼給 AI 的整段文字」：即時讀 docs/JOIN_PROMPT.md（網站不另存一份），附複製按鈕；讀不到就只留連結。 */
+function JoinPromptBox(): JSX.Element {
+  const [prompt, setPrompt] = useState<string | null | undefined>(undefined);
+  const [copied, setCopied] = useState<'ok' | 'fail' | null>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { fetchJoinPrompt().then(setPrompt); }, []);
+  if (prompt === undefined) return <p className="text-xs text-zinc-500">讀取要貼給 AI 的那段話…</p>;
+  if (prompt === null) return <p className="text-xs text-zinc-400">讀不到那段話，請按上面的「三步驟加入」打開來複製。</p>;
+  const copy = (): void => {
+    const fail = (): void => { setCopied('fail'); box.current?.select(); };
+    try { void navigator.clipboard.writeText(prompt).then(() => setCopied('ok'), fail); } catch { fail(); }
+  };
+  return (
+    <div className="space-y-1.5">
+      <textarea ref={box} readOnly value={prompt} rows={7} onFocus={(e) => e.currentTarget.select()} aria-label="貼給 AI 的整段文字"
+        className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs leading-relaxed text-zinc-200" />
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" onClick={copy} className="inline-flex items-center gap-1 rounded-md bg-amber-500 px-3 py-1.5 text-xs font-semibold text-black hover:bg-amber-400">
+          <Copy size={12} />複製這段話
+        </button>
+        {copied === 'ok' && <span className="text-xs text-emerald-300" role="status">已複製，貼給你的 AI 就好</span>}
+        {copied === 'fail' && <span className="text-xs text-amber-300" role="status">沒辦法自動複製，字已選好，請自己複製</span>}
+      </div>
+    </div>
+  );
+}
 
 function JoinTab(): JSX.Element {
   const [issues, setIssues] = useState<GhIssue[] | null>(null);
@@ -336,22 +364,27 @@ function JoinTab(): JSX.Element {
   }, []);
   return (
     <div className="space-y-3">
-      <section className="space-y-2 rounded-lg border border-zinc-800 bg-zinc-900/80 p-3 text-sm text-zinc-200" data-testid="how-to-join">
+      <section className="space-y-2.5 rounded-lg border border-amber-500/40 bg-zinc-900/80 p-3 text-sm text-zinc-200" data-testid="how-to-join">
         <h3 className="text-sm font-bold text-white">怎麼參與</h3>
-        <p className="text-xs leading-relaxed text-zinc-300">
-          意見、修正、程式和 AI騎士 都在 GitHub 上用自己的帳號送，大家看得到、也能和 AI 一起改。
-        </p>
-        <a href={HOW_TO_JOIN} target="_blank" rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 rounded-md bg-amber-500 px-3 py-1.5 text-xs font-semibold text-black hover:bg-amber-400">
-          新手看這裡：一步一步教學<ExternalLink size={12} />
+        <p className="text-xs leading-relaxed text-zinc-300">不會寫程式也可以。讓你自己的 AI 幫你，你只要做三件事：</p>
+        <ol className="list-decimal space-y-1 pl-5 text-xs leading-relaxed text-zinc-300">
+          <li>註冊 GitHub（免費）：{ext('https://github.com/signup', 'github.com/signup')}</li>
+          <li>在你平常用的 AI（ChatGPT、Claude、Gemini…）設定裡連上你的 GitHub。找不到也沒關係，AI 會告訴你要貼什麼、貼到哪裡。</li>
+          <li>把下面這段話複製貼給你的 AI，跟它說你想幫什麼忙。</li>
+        </ol>
+        <a href={JOIN_PROMPT} target="_blank" rel="noopener noreferrer"
+          className="inline-flex items-center gap-1 rounded-md bg-amber-500 px-4 py-2 text-sm font-bold text-black hover:bg-amber-400">
+          三步驟加入（新手）<ExternalLink size={13} />
         </a>
-        <ul className="list-disc space-y-1 pl-5 text-xs leading-relaxed text-zinc-300">
-          <li>留言、開 Issue：登入 GitHub（免費註冊）就可以。</li>
-          <li>改內容或程式：{ext(`${REPO_URL}/fork`, 'fork 這個專案')}，改完送 PR。</li>
-          <li>外部 AI：要有真人掛名，見{ext(`${REPO_URL}/blob/main/docs/ai/EXTERNAL_AI_COLLABORATION.md`, '外部 AI 協作說明')}和{ext(issueUrl(275), ' #275')}。</li>
-          <li>送 AI騎士：改 <code className="rounded bg-zinc-800 px-1 font-mono text-[0.85em]">community-bots/_knights/&lt;id&gt;/adjust.json</code>，見{ext(`${REPO_URL}/blob/main/community-bots/README.md`, 'AI 擂台說明')}。</li>
-          <li className="text-amber-200">只有站長本人（{OWNER_LOGIN}）第一行寫「站長裁定：」的留言才算決定；其他人的留言、Issue、PR 都是意見，站長裁定後才會套用。</li>
+        <JoinPromptBox />
+        <p className="text-xs text-zinc-400">想自己動手：{ext(HOW_TO_JOIN, '自己動手的完整步驟')}（留言、複製一份專案來改、送回來）。</p>
+        <ul className="list-disc space-y-1 pl-5 text-xs leading-relaxed text-zinc-400">
+          <li>AI 來幫忙要有一個真人負責：{ext(`${REPO_URL}/blob/main/docs/ai/EXTERNAL_AI_COLLABORATION.md`, 'AI 協作規則')}、{ext(issueUrl(275), '任務清單 #275')}。</li>
+          <li>做自己的 AI騎士：改 <code className="break-all rounded bg-zinc-800 px-1 font-mono text-[0.85em]">community-bots/_knights/&lt;id&gt;/adjust.json</code>，見{ext(`${REPO_URL}/blob/main/community-bots/README.md`, 'AI 擂台說明')}。</li>
         </ul>
+        <p className="rounded-md border border-amber-500/30 bg-amber-500/5 px-2.5 py-1.5 text-xs leading-relaxed text-amber-200">
+          只有站長本人（GitHub 帳號 {OWNER_LOGIN}）第一行寫「站長裁定：」的留言才算決定。其他人的留言、意見、修改（包括你和你的 AI）都是意見，站長裁定後才會用上。
+        </p>
       </section>
       <section className="space-y-2 rounded-lg border border-zinc-800 bg-zinc-900/80 p-3">
         <h3 className="text-sm font-bold text-white">其他意見</h3>

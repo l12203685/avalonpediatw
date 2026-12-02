@@ -336,3 +336,17 @@ export function changedConceptFields(base: ConceptText, next: ConceptText): Conc
 export function conceptConflict(base: ConceptText, current: ConceptText): ConceptField[] {
   return CONCEPT_FIELDS.filter((f) => base[f] !== current[f]);
 }
+
+// ── 三步驟加入（docs/JOIN_PROMPT.md） ──────────────────────────────────
+
+/**
+ * 從 docs/JOIN_PROMPT.md 拿出「貼給 AI 的整段文字」（那個標題底下的第一段 ``` 區塊；沒有那個標題就拿第一段）。
+ * 網站執行時讀 repo main 的檔，不在網站裡另存一份（站長 2026-12-02：「讓人手動要做的事情越少越好」）。
+ */
+export function extractJoinPrompt(md: string): string | null {
+  const text = md.replace(/\r\n/g, '\n');
+  const at = text.search(/^#{1,6}\s*貼給 AI/m);
+  const from = at >= 0 ? text.slice(at) : text;
+  const m = /^(`{3,})[^\n]*\n([\s\S]*?)\n\1\s*$/m.exec(from);
+  return m ? m[2].trim() || null : null;
+}

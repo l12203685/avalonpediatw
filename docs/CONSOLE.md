@@ -49,7 +49,7 @@
 | `#console` 百科主控台 →「待站長決定」 | 開著的「站長決定」Issue（內文、勾選進度、留言；站長本人的 `站長裁定：` 留言綠框）＋「複製並打開 #N 留言」 | 瀏覽器直接讀 GitHub REST |
 | `#console` →「1-1 派法交叉表」 | 第 44c 回合的變體交叉表（彙總數字） | `packages/web/src/data/opening11Crosstab.json` |
 | `#console` →「觀念卡」 | 搜尋觀念卡；改完三句按「到 GitHub 開修改意見」（別處改過就不開） | repo main 的 `concepts.json`（raw）；觀念卡本身在百科攻略 `#concepts` |
-| `#console` →「怎麼參與」 | 新手教學 [`docs/HOW_TO_JOIN.md`](HOW_TO_JOIN.md) 的入口、fork／外部 AI／AI騎士 的連結、其他意見（開新 Issue）、GitHub 上開著的 `[意見]`／`[牌譜修正]` Issue | GitHub REST |
+| `#console` →「怎麼參與」 | 「三步驟加入（新手）」→ [`docs/JOIN_PROMPT.md`](JOIN_PROMPT.md)，頁面上直接顯示「貼給 AI 的整段文字」＋複製（執行時讀 repo main 的檔，不另存）；次要連結「自己動手的完整步驟」→ [`docs/HOW_TO_JOIN.md`](HOW_TO_JOIN.md)；外部 AI／AI騎士 的連結、其他意見（開新 Issue）、GitHub 上開著的 `[意見]`／`[牌譜修正]` Issue | GitHub REST |
 | 牌譜紀錄 →「有問題的局」 | 問題牌譜（待處理：規則矛盾／來源不一致／疑似重複／黏局／錯誤局；已處理）＋每局的修正動作：重打紀錄、這局不要記、是同一局、以試算表為準、座位寫錯、其他 | repo main 的 `docs/data/problem_games.json`（每晚 `scripts/public_problem_games.py` 重建：只有局號、座位號碼與記號，沒有名字） |
 
 **網站不收意見**（沒有伺服器金鑰、沒有 OAuth、沒有匿名表單；原本的 `/api/console/suggestions` 不上線）：每個「送意見／修正」按鈕都在新分頁打開 GitHub，用對方自己的帳號送。
