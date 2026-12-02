@@ -26,7 +26,7 @@ export const CORE_PERSIST: Readonly<Record<'missions' | 'teamsVotes' | 'advanced
 };
 
 export type MissionsSub = 'missions' | 'stateTree' | 'paths' | 'assassination';
-export type TeamsVotesSub = 'teams' | 'votes' | 'twoRed';
+export type TeamsVotesSub = 'teams' | 'votes' | 'twoRed' | 'decisive' | 'crosstab';
 export type AdvancedSub = 'discovery' | 'position' | 'roles' | 'strength' | 'players';
 
 export interface CoreTarget {
@@ -65,4 +65,26 @@ export function rememberTarget(target: CoreTarget): void {
   if (!target.sub) return;
   const key = (CORE_PERSIST as Record<string, string>)[target.tab];
   if (key) rememberSectionTab(key, target.sub);
+}
+
+/**
+ * 從別頁跳進數據分析時要打開的分頁（例：「決定性票／關鍵外白內黑」）。數據分析還沒掛載時，AnalysisSection 第一次掛載就打開它；
+ * 已經開著時改由 discoveryNav 切換，並把這裡清掉（takePendingTarget）。
+ */
+let pendingTarget: CoreTarget | null = null;
+
+export function requestCoreTarget(target: CoreTarget): void {
+  pendingTarget = target;
+  rememberTarget(target);
+}
+
+/** 看一下（不清掉；開發模式的 StrictMode 會呼叫 useState 的初始函式兩次）。 */
+export function peekPendingTarget(): CoreTarget | null {
+  return pendingTarget;
+}
+
+export function takePendingTarget(): CoreTarget | null {
+  const t = pendingTarget;
+  pendingTarget = null;
+  return t;
 }

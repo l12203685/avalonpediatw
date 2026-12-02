@@ -590,6 +590,15 @@ export interface BayesOptions {
    */
   retroWhite91?: number;
   /**
+   * Round 95 `neiHeiRead95` (Round95.ts; practice feedback 12/2「不吃我資訊就別派我」): blue seats only. An in-team reject (內黑) by another seat
+   * (not the leader) on a non-forced proposal counts λ more times, with the same temper as the other votes: + λ·log P(reject | voter's camp,
+   * on the team, team has red). (A first version added it untempered: blue −11.4 pp in self-play — far too strong; round 95.)
+   * Absent = off.
+   */
+  neiHeiRead95?: number;
+  /** Round 95 `neiHeiRounds95`: 3 = `neiHeiRead95` reads R3+ in-team rejects only. */
+  neiHeiRounds95?: number;
+  /**
    * Round 91 `winWhiten91` (Realism91.ts): blue seats only. A successful mission whose team the viewer's own certainty proves holds a red: that mission's
    * term counts (1 − w). Absent = off.
    */
@@ -766,7 +775,7 @@ function posterior(obs: PlayerObservation, opts: Readonly<BayesOptions>): Poster
   // (λ·recursive + (1 − λ)·level 0; same L1* worlds) — the pick stays near the current one and only leans toward the recursive read.
   const blend = opts.leadBlend ?? 0;
   if (blend > 0 && blend < 1 && (opts.leadRecursive ?? 0) > 0 && obs.gamePhase === 'team_select' && recursiveLeadInScope(obs, opts.recursiveLeadScope ?? 0)) {
-    const blendKey = `${(opts.blueVoteTemper ?? 0) > 0 ? `bvt${opts.blueVoteTemper}|` : ''}${(opts.copyWeight55 ?? 1) !== 1 ? `cd${opts.copyWeight55}|` : ''}${(opts.copyRepeatWeight55b ?? 1) !== 1 ? `cr${opts.copyRepeatWeight55b}|` : ''}${opts.copyFreq55b ? 'cf|' : ''}${(opts.copyCap63 ?? 0) > 0 ? `cc${opts.copyCap63}|` : ''}${opts.missionRole56 ? 'mr|' : ''}${(opts.missionScore68 ?? 0) > 0 ? `ms${opts.missionScore68}|` : ''}${(opts.retroWhite91 ?? 0) > 0 ? `rw${opts.retroWhite91}|` : ''}${(opts.winWhiten91 ?? 0) > 0 ? `ww${opts.winWhiten91}|` : ''}${(opts.r1HideBelief92 ?? 0) > 0 ? `r1h${opts.r1HideBelief92}|` : ''}${opts.viewpoint53 ? `vp${opts.viewpoint53.scale},${opts.viewpoint53.skipForced ? 1 : 0},${opts.viewpoint53.power ?? 1}|` : ''}${blend}|${opts.lakeCal ?? 1}|${opts.lakeIso === true ? 1 : 0}|${opts.pendingProposal === true ? 1 : 0}${(opts.lakePick ?? 0) > 0 ? `|lp${opts.lakePick}` : ''}${opts.rationality50 ? `|ra${opts.rationality50.scale}${opts.rationality50.noVote ? 'n' : ''}${opts.rationality50.weights === 'all' ? 'A' : ''}` : ''}${(opts.lakeSusp50 ?? 0) > 0 ? `|ls${opts.lakeSusp50}` : ''}`;
+    const blendKey = `${(opts.blueVoteTemper ?? 0) > 0 ? `bvt${opts.blueVoteTemper}|` : ''}${(opts.copyWeight55 ?? 1) !== 1 ? `cd${opts.copyWeight55}|` : ''}${(opts.copyRepeatWeight55b ?? 1) !== 1 ? `cr${opts.copyRepeatWeight55b}|` : ''}${opts.copyFreq55b ? 'cf|' : ''}${(opts.copyCap63 ?? 0) > 0 ? `cc${opts.copyCap63}|` : ''}${opts.missionRole56 ? 'mr|' : ''}${(opts.missionScore68 ?? 0) > 0 ? `ms${opts.missionScore68}|` : ''}${(opts.retroWhite91 ?? 0) > 0 ? `rw${opts.retroWhite91}|` : ''}${(opts.neiHeiRead95 ?? 0) > 0 ? `nh${opts.neiHeiRead95}${opts.neiHeiRounds95 === 3 ? 'r3' : ''}|` : ''}${(opts.winWhiten91 ?? 0) > 0 ? `ww${opts.winWhiten91}|` : ''}${(opts.r1HideBelief92 ?? 0) > 0 ? `r1h${opts.r1HideBelief92}|` : ''}${opts.viewpoint53 ? `vp${opts.viewpoint53.scale},${opts.viewpoint53.skipForced ? 1 : 0},${opts.viewpoint53.power ?? 1}|` : ''}${blend}|${opts.lakeCal ?? 1}|${opts.lakeIso === true ? 1 : 0}|${opts.pendingProposal === true ? 1 : 0}${(opts.lakePick ?? 0) > 0 ? `|lp${opts.lakePick}` : ''}${opts.rationality50 ? `|ra${opts.rationality50.scale}${opts.rationality50.noVote ? 'n' : ''}${opts.rationality50.weights === 'all' ? 'A' : ''}` : ''}${(opts.lakeSusp50 ?? 0) > 0 ? `|ls${opts.lakeSusp50}` : ''}`;
     let store = blendCaches.get(blendKey);
     if (!store) { store = new WeakMap(); blendCaches.set(blendKey, store); }
     const hit = store.get(obs);
@@ -928,6 +937,9 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
   const ms68 = blueSeat && obs.allPlayerIds.length === 10 ? opts.missionScore68 ?? 0 : 0;
   // Round 91 `retroWhite91` / `winWhiten91` (Realism91.ts): blue seats only.
   const rw91 = blueSeat ? opts.retroWhite91 ?? 0 : 0;
+  // Round 95 `neiHeiRead95` (Round95.ts): blue seats only.
+  const nh95 = blueSeat ? Math.max(0, opts.neiHeiRead95 ?? 0) : 0;
+  const nh95r3 = nh95 > 0 && opts.neiHeiRounds95 === 3;
   const ww91 = blueSeat ? Math.min(1, opts.winWhiten91 ?? 0) : 0;
   // Round 92 `recursiveRead92` (Round92.ts): blue seats only.
   // Loyal seats only: Percival's thumb reading and Merlin keep their own (the PG1129 Percival-lake ruling fixture moved with it on).
@@ -944,7 +956,7 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
   const dm89Loyal = dm89Mode === 'loyal' && !recMix;
   const dm89Perc = dm89Mode === 'percival' && !recMix && !recProps;
   const dm89 = dm89Loyal || dm89Perc ? opts.worldDM89! : null;
-  const fullKey = `${dm89 ? `|dm${dm89Loyal ? 'L' : 'P'}${dm89.lambda},${dm89.percival ? 1 : 0}${dm89.lake ? 1 : 0}${dm89.lakeFirst ? 1 : 0}${dm89.softVotes ? 1 : 0}${dm89.untempered ? 1 : 0}${dm89.noVotes ? 1 : 0}${dm89.publicViews ? 1 : 0}` : ''}${blueVT > 0 ? `|bvt${blueVT}` : ''}${mr56 ? '|mr' : ''}${ms68 > 0 ? `|ms${ms68}` : ''}${rw91 > 0 ? `|rw${rw91}` : ''}${ww91 > 0 ? `|ww${ww91}` : ''}${rr92 > 0 ? `|rr${rr92}` : ''}${r1Hide92 > 0 ? `|r1h${r1Hide92}` : ''}${copyW !== 1 ? `|cd${copyW}` : ''}${copyRW !== 1 ? `|cr${copyRW}` : ''}${copyFreq ? '|cf' : ''}${copyCap > 0 ? `|cc${copyCap}` : ''}${vp53 ? `|vp${vp53.scale},${vp53.skipForced ? 1 : 0},${vp53.power ?? 1}${vp53.cover ? `,c${vp53.cover.share}r${vp53.cover.rounds}` : ''}` : ''}${key}${rec > 0 ? `|L0${level0Signature(opts.recursiveLevel0)}` : ''}${pending ? '|pend' : ''}${lakeCal !== 1 ? `|lc${lakeCal}` : ''}${lakeIso ? '|iso' : ''}${lakePick > 0 ? `|lp${lakePick}` : ''}${rPow !== 1 ? `|rp${rPow}` : ''}${tremble > 0 ? `|tr${tremble}${trembleMask !== 7 ? `m${trembleMask}` : ''}` : ''}${rat50 > 0 ? `|ra${rat50}${rat50W}` : ''}${susp50 > 0 ? `|ls${susp50}` : ''}`;
+  const fullKey = `${dm89 ? `|dm${dm89Loyal ? 'L' : 'P'}${dm89.lambda},${dm89.percival ? 1 : 0}${dm89.lake ? 1 : 0}${dm89.lakeFirst ? 1 : 0}${dm89.softVotes ? 1 : 0}${dm89.untempered ? 1 : 0}${dm89.noVotes ? 1 : 0}${dm89.publicViews ? 1 : 0}` : ''}${blueVT > 0 ? `|bvt${blueVT}` : ''}${mr56 ? '|mr' : ''}${ms68 > 0 ? `|ms${ms68}` : ''}${rw91 > 0 ? `|rw${rw91}` : ''}${nh95 > 0 ? `|nh${nh95}${nh95r3 ? 'r3' : ''}` : ''}${ww91 > 0 ? `|ww${ww91}` : ''}${rr92 > 0 ? `|rr${rr92}` : ''}${r1Hide92 > 0 ? `|r1h${r1Hide92}` : ''}${copyW !== 1 ? `|cd${copyW}` : ''}${copyRW !== 1 ? `|cr${copyRW}` : ''}${copyFreq ? '|cf' : ''}${copyCap > 0 ? `|cc${copyCap}` : ''}${vp53 ? `|vp${vp53.scale},${vp53.skipForced ? 1 : 0},${vp53.power ?? 1}${vp53.cover ? `,c${vp53.cover.share}r${vp53.cover.rounds}` : ''}` : ''}${key}${rec > 0 ? `|L0${level0Signature(opts.recursiveLevel0)}` : ''}${pending ? '|pend' : ''}${lakeCal !== 1 ? `|lc${lakeCal}` : ''}${lakeIso ? '|iso' : ''}${lakePick > 0 ? `|lp${lakePick}` : ''}${rPow !== 1 ? `|rp${rPow}` : ''}${tremble > 0 ? `|tr${tremble}${trembleMask !== 7 ? `m${trembleMask}` : ''}` : ''}${rat50 > 0 ? `|ra${rat50}${rat50W}` : ''}${susp50 > 0 ? `|ls${susp50}` : ''}`;
   let store = caches.get(fullKey);
   if (!store) { store = new WeakMap(); caches.set(fullKey, store); }
   const hit = store.get(obs);
@@ -1120,6 +1132,7 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
         }
         if (tempered) lv += voteLogIx(campIx(x.b), x.on, hasRed, p.r3, x.yes, p.keyRound); else lp += voteLogIx(campIx(x.b), x.on, hasRed, p.r3, x.yes, p.keyRound);
         if (p.retro91 && !x.on && (w & x.b) !== 0) { const r = rw91 * (x.yes ? -RETRO_A : RETRO_R); if (tempered) lv += r; else lp += r; }
+        if (nh95 > 0 && x.on && !x.yes && x.b !== p.leaderBit && (!nh95r3 || p.r3)) { const r = nh95 * voteLogIx(campIx(x.b), true, hasRed, p.r3, false, p.keyRound); if (tempered) lv += r; else lp += r; }
       }
       if (p.copyW !== 1) { lp = lp0 + p.copyW * (lp - lp0); lpp = lpp0 + p.copyW * (lpp - lpp0); lv = lv0 + p.copyW * (lv - lv0); }
     }
@@ -1436,6 +1449,7 @@ export function bayesOptionsOf(t: Readonly<Partial<AgentTuning>>): BayesOptions 
     ...((t.missionRole56 ?? 0) > 0 ? { missionRole56: true } : {}),
     ...((t.missionScore68 ?? 0) > 0 ? { missionScore68: t.missionScore68 } : {}),
     ...((t.retroWhite91 ?? 0) > 0 ? { retroWhite91: t.retroWhite91 } : {}),
+    ...((t.neiHeiRead95 ?? 0) > 0 ? { neiHeiRead95: t.neiHeiRead95, ...(t.neiHeiRounds95 === 3 ? { neiHeiRounds95: 3 } : {}) } : {}),
     ...((t.winWhiten91 ?? 0) > 0 ? { winWhiten91: t.winWhiten91 } : {}),
     ...((t.recursiveRead92 ?? 0) > 0 ? { recursiveRead92: t.recursiveRead92 } : {}),
     ...((t.r1HideBelief92 ?? 0) > 0 ? { r1HideBelief92: t.r1HideBelief92 } : {}),
@@ -1552,6 +1566,12 @@ interface MixPre {
   anyByLen: Map<number, number>;
   earlyMix: number;
   mixRound: number;
+  /**
+   * The vote terms of `merlinMixtureLog` (2026-12-02), filled as they are met: index (on ? 8 : 0) | (hasRed ? 4 : 0) | (approve ? 2 : 0) |
+   * (seen red ? 1 : 0). Only R3+ votes are read and `voteProb` depends on the round only through R1–R2 vs R3+, so within one posterior
+   * (one table choice) a term is fixed by those four flags.
+   */
+  voteTerms: Float64Array;
 }
 
 function merlinMixturePre(obs: PlayerObservation, view: ReturnType<typeof buildCertainty>, mode: number, zone: boolean, earlyStrict: boolean, earlyMix = 1, mixRound = 0, skipVotes = false): MixPre {
@@ -1563,8 +1583,16 @@ function merlinMixturePre(obs: PlayerObservation, view: ReturnType<typeof buildC
   const early = zone ? obs.voteHistory.filter((v) => v.round <= 2 && v.attempt < 5).map((v) => ({ v, teamMask: view.maskOf(v.team), prior: priorOf(obs, v) })) : [];
   const anyByLen = new Map<number, number>();
   for (const v of obs.voteHistory) anyByLen.set(v.team.length, choose(ids.length - 1, v.team.length - 1));
-  return { ids, me, all: view.maskOf(ids), mode, bits: ids.map((id) => ({ id, b: view.bitOf(id) })), late, early, anyByLen, earlyMix, mixRound };
+  return { ids, me, all: view.maskOf(ids), mode, bits: ids.map((id) => ({ id, b: view.bitOf(id) })), late, early, anyByLen, earlyMix, mixRound, voteTerms: new Float64Array(16).fill(NaN) };
 }
+
+/**
+ * Per-candidate scratch of `merlinMixtureLog` (2026-12-02): for each R3+ record, Merlin candidate m's vote term and proposal term with
+ * "m sees a red on the team" false / true. A term depends on Mordred d only through that flag, so it is computed once per (m, record)
+ * instead of once per (m, d, record) — the same expressions, added in the same order, so the same numbers.
+ */
+let mixScratch = new Float64Array(0);
+let mixFlags = new Uint8Array(0);
 
 /**
  * log Σ_{Merlin m, Mordred d} P(m) P(d) Π (Merlin model / generic blue model) over m's R3+ votes (and, strict, its
@@ -1576,11 +1604,65 @@ function merlinMixtureLog(pre: MixPre, w: number): number {
   const blues = pre.bits.filter((x) => x.id !== me && (w & x.b) === 0);
   const reds = pre.bits.filter((x) => (w & x.b) !== 0);
   if (blues.length === 0 || reds.length === 0) return 0;
+  const late = pre.late;
+  const nl = late.length;
+  if (mixScratch.length < 4 * nl) { mixScratch = new Float64Array(4 * nl); mixFlags = new Uint8Array(nl); }
+  const terms = mixScratch;
+  const flags = mixFlags;
+  const vt = pre.voteTerms;
   let sum = 0;
   for (const m of blues) {
     const others = all & ~m.b;
     const redsAvail = sizeOf(w & others);
     const goodsAvail = sizeOf(others) - redsAvail;
+    // Bit 1: a vote term; bit 2: a proposal term. terms[4i + 0/1] = vote term (seen-red false/true), [4i + 2/3] = proposal term.
+    for (let i = 0; i < nl; i++) {
+      const x = late[i];
+      const v = x.v;
+      const teamMask = x.teamMask;
+      const hasRed = (w & teamMask) !== 0;
+      const on = (teamMask & m.b) !== 0;
+      const vote = x.votes[m.id];
+      let f = 0;
+      if (x.voted && vote !== undefined) {
+        const at = (on ? 8 : 0) | (hasRed ? 4 : 0) | (vote ? 2 : 0);
+        if (Number.isNaN(vt[at])) {
+          const pg = voteProb('good', on, hasRed, v.round, true);
+          for (let s = 0; s < 2; s++) {
+            const seenRed = s === 1;
+            let pm: number;
+            if (mode >= 2) {
+              pm = seenRed ? STRICT_EPS : voteProb('good', on, false, v.round, true);
+            } else {
+              pm = voteProb('merlin', on, seenRed, v.round, true);
+            }
+            pm = Math.min(Math.max(pm, STRICT_EPS), 1 - STRICT_EPS);
+            vt[at | s] = Math.log(vote ? pm / pg : (1 - pm) / (1 - pg));
+          }
+        }
+        terms[4 * i] = vt[at];
+        terms[4 * i + 1] = vt[at | 1];
+        f |= 1;
+      }
+      if (mode >= 2 && v.leader === m.id && on) {
+        // Generic blue proposal vs the strict Merlin pick from the seen-clean pool (the blues + Mordred d).
+        const k = sizeOf(w & teamMask & ~m.b);
+        const n = choose(redsAvail, k) * choose(goodsAvail, v.team.length - 1 - k);
+        if (n > 0) {
+          const generic = proposalProb('good', v.round, k) / n;
+          const pool = goodsAvail + 1;
+          // `merlinEarlyMix`: the doomed R1–R2 proposals mix the strict pick with the generic one.
+          const mixed = pre.earlyMix < 1 && v.round <= 2 && v.attempt < 5 && (pre.mixRound === 0 || v.round === pre.mixRound);
+          for (let s = 0; s < 2; s++) {
+            const seenRed = s === 1;
+            const strict = seenRed ? STRICT_EPS / (pre.anyByLen.get(v.team.length) ?? choose(ids.length - 1, v.team.length - 1)) : 1 / choose(pool, v.team.length - 1);
+            terms[4 * i + 2 + s] = Math.log(mixed ? pre.earlyMix * strict / generic + (1 - pre.earlyMix) : strict / generic);
+          }
+          f |= 2;
+        }
+      }
+      flags[i] = f;
+    }
     for (const d of reds) {
       let lr = 0;
       // Zone-cutting Merlin's R1–R2 non-forced proposals vs the generic blue proposal.
@@ -1593,36 +1675,12 @@ function merlinMixtureLog(pre: MixPre, w: number): number {
         const generic = proposalProb('good', v.round, k) / n;
         lr += zoneLog(ids, m.id, v.team, new Set(reds.filter((r) => r.id !== d.id).map((r) => r.id)), e.prior) - Math.log(generic);
       }
-      for (const x of pre.late) {
-        const v = x.v;
-        const teamMask = x.teamMask;
-        const seenRed = (w & teamMask & ~d.b) !== 0;
-        const hasRed = (w & teamMask) !== 0;
-        const on = (teamMask & m.b) !== 0;
-        const vote = x.votes[m.id];
-        if (x.voted && vote !== undefined) {
-          const pg = voteProb('good', on, hasRed, v.round, true);
-          let pm: number;
-          if (mode >= 2) {
-            pm = seenRed ? STRICT_EPS : voteProb('good', on, false, v.round, true);
-          } else {
-            pm = voteProb('merlin', on, seenRed, v.round, true);
-          }
-          pm = Math.min(Math.max(pm, STRICT_EPS), 1 - STRICT_EPS);
-          lr += Math.log(vote ? pm / pg : (1 - pm) / (1 - pg));
-        }
-        if (mode >= 2 && v.leader === m.id && on) {
-          // Generic blue proposal vs the strict Merlin pick from the seen-clean pool (the blues + Mordred d).
-          const k = sizeOf(w & teamMask & ~m.b);
-          const n = choose(redsAvail, k) * choose(goodsAvail, v.team.length - 1 - k);
-          if (n <= 0) continue;
-          const generic = proposalProb('good', v.round, k) / n;
-          const pool = goodsAvail + 1;
-          const strict = seenRed ? STRICT_EPS / (pre.anyByLen.get(v.team.length) ?? choose(ids.length - 1, v.team.length - 1)) : 1 / choose(pool, v.team.length - 1);
-          // `merlinEarlyMix`: the doomed R1–R2 proposals mix the strict pick with the generic one.
-          const mixed = pre.earlyMix < 1 && v.round <= 2 && v.attempt < 5 && (pre.mixRound === 0 || v.round === pre.mixRound);
-          lr += Math.log(mixed ? pre.earlyMix * strict / generic + (1 - pre.earlyMix) : strict / generic);
-        }
+      for (let i = 0; i < nl; i++) {
+        const f = flags[i];
+        if (f === 0) continue;
+        const s = (w & late[i].teamMask & ~d.b) !== 0 ? 1 : 0;
+        if ((f & 1) !== 0) lr += terms[4 * i + s];
+        if ((f & 2) !== 0) lr += terms[4 * i + 2 + s];
       }
       sum += Math.exp(lr);
     }

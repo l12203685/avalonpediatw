@@ -3,7 +3,7 @@
  *
  * > 梅林派票並非「只能切區間」或是「只能派可見紅方躲刺」——梅林應該是隨著局勢發展，跟場上所有忠臣做一樣的事。
  *
- * 〈梅林資訊與雜魚視角的同步〉：先透過雜魚視角找出合理的故事線，再配合內建視角選出最能符合雜魚視角的那一條。
+ * 〈梅林資訊與忠臣視角的同步〉：先透過忠臣視角找出合理的故事線，再配合內建視角選出最能符合忠臣視角的那一條。
  * 實作：梅林當隊長時，用「只看公開紀錄的忠臣」（自己的座位、沒有私人資訊）的貝氏信念算每支隊「沒有紅」的機率，
  * 在隊上沒有他看得到的紅的隊伍裡挑最高的那支；同分時看延伸／修正與切區間（`ZoneModel`）。
  * 忠臣、派西讀「可能是梅林的人」的派票：一支合理的隊、而且不會有他看得到的紅（`BayesOptions.merlinEarlyStrict`）。
@@ -446,12 +446,12 @@ export function percivalLoyalStyleTeam(
 }
 
 /**
- * 梅林投票雜魚化（優化迴圈第 7 回合・梅林候選，2026-10-29；`AgentTuning.merlinVoteCover`）。
+ * 梅林投票忠臣化（優化迴圈第 7 回合・梅林候選，2026-10-29；`AgentTuning.merlinVoteCover`）。
  *
- * 百科〈忠臣〉遊戲心態「梅林只想裝雜魚」；〈異常票基礎篇〉內黑外白都在釋放視角，「梅林被刺可能性變高」。
+ * 百科〈忠臣〉遊戲心態「梅林只想裝忠臣」；〈異常票基礎篇〉內黑外白都在釋放視角，「梅林被刺可能性變高」。
  * 機器人梅林第 3 局起對有他看得到的紅的隊贊成 0%（真人 25.7%），刺客一讀投票（`assassinMerlinVotes`）就抓得到。
  * 規則：第 3 局起、非強制、隊上有看得到的紅、紅方還沒聽牌（失敗 < 2）、而且只看公開紀錄的忠臣會覺得這隊乾淨
- * （P 不低於忠臣投黑門檻 `goodCleanVote`，雜魚會贊成的隊）→ 以比例 q 照雜魚投白（同一局同一次提議的結果固定，用雜湊決定）。
+ * （P 不低於忠臣投黑門檻 `goodCleanVote`，忠臣會贊成的隊）→ 以比例 q 照忠臣投白（同一局同一次提議的結果固定，用雜湊決定）。
  * 回傳 true = 這一票改投白。
  */
 export function merlinVoteCoverApprove(tuning: Readonly<AgentTuning>, obs: PlayerObservation): boolean {
@@ -472,13 +472,13 @@ export function merlinVoteCoverApprove(tuning: Readonly<AgentTuning>, obs: Playe
 }
 
 /**
- * 梅林照雜魚的票型投票（強桌差距 B1，2026-10-30；`AgentTuning.merlinNormalVote` = 比例 q）。
+ * 梅林照忠臣的票型投票（強桌差距 B1，2026-10-30；`AgentTuning.merlinNormalVote` = 比例 q）。
  *
  * `docs/ai/strong_table_gap.md`：機器人梅林第 3 局起在隊上、隊裡有他看得到的紅時贊成 0%（梅林勝率前 1/4 的玩家 48%），
- * 不在隊上、看得到的都乾淨時贊成 97%（強者 41%）——票型直接報出拇指。百科〈忠臣〉「梅林只想裝雜魚」、〈外白〉「梅林亂外白
+ * 不在隊上、看得到的都乾淨時贊成 97%（強者 41%）——票型直接報出拇指。百科〈忠臣〉「梅林只想裝忠臣」、〈外白〉「梅林亂外白
  * 被紅方抓到容易死」。規則：第 3 局起、非強制，以比例 q（依座位、回合、第幾次提議雜湊）照「坐在這個位置、只看公開紀錄的
  * 忠臣」會投的票投；只有致命時才用自己的資訊擋：隊上有看得到的紅而且紅方已兩紅，或第 4 局隊上有兩個以上看得到的紅。
- * 回傳 true = 這一票改照雜魚投（由 `ForwardAgent.decide` 算出那一票）。
+ * 回傳 true = 這一票改照忠臣投（由 `ForwardAgent.decide` 算出那一票）。
  */
 export function merlinNormalVoteNow(tuning: Readonly<AgentTuning>, obs: PlayerObservation): boolean {
   const q = tuning.merlinNormalVote ?? 0;

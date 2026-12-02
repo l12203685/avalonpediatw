@@ -82,8 +82,8 @@ describe('web: parseStatsHash', () => {
 
 describe('web: parseLoginProviders', () => {
   it('shows only the flows the server reports as ready', () => {
-    expect(parseLoginProviders({ discord: true, line: false, google: true }, true)).toEqual({ discord: true, line: false, google: true });
-    expect(parseLoginProviders({ discord: false, line: true, google: false }, true)).toEqual({ discord: false, line: true, google: false });
+    expect(parseLoginProviders({ discord: true, line: false, google: true }, true)).toEqual({ discord: true, line: false, google: true, github: false });
+    expect(parseLoginProviders({ discord: false, line: true, google: false }, true)).toEqual({ discord: false, line: true, google: false, github: false });
   });
 
   it('needs the Firebase web config for Google', () => {

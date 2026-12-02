@@ -33,7 +33,8 @@ describe('round 92 switches', () => {
   it('exist, default off and off in the legacy set, parse', () => {
     for (const k of KEYS) {
       expect(AGENT_TUNING_KEYS).toContain(k);
-      expect(DEFAULT_AGENT_TUNING[k]).toBe(0);
+      // 站長裁定 2026-12-02：infoValue92=0.3（#302 第 1 題）、redPlan92=1（#301 選 C）；其他預設關。
+      expect(DEFAULT_AGENT_TUNING[k]).toBe(k === 'infoValue92' ? 0.3 : k === 'redPlan92' ? 1 : 0);
       expect(LEGACY_AGENT_TUNING[k]).toBe(0);
     }
     expect(parseTuningFlag('infoValue92=0.2')).toEqual({ infoValue92: 0.2 });
@@ -70,7 +71,7 @@ describe('infoTeam92', () => {
   it('off: the pipeline team is kept (same object)', () => {
     const obs = obsOf(R2, { kind: 'team', seat: '3' });
     const pipe = { type: 'team_select' as const, teamIds: ['P3', 'P4', 'P5', 'P10'] };
-    expect(infoTeam92(DEFAULT_AGENT_TUNING, obs, pipe, ok)).toBe(pipe);
+    expect(infoTeam92(T({ infoValue92: 0 }), obs, pipe, ok)).toBe(pipe);
   });
 
   it('a large λ moves the R2 loyal leader to a legal team with the leader on it and more information', () => {
@@ -178,7 +179,7 @@ describe('tablePlan92', () => {
 describe('redPlan92 bit 1 (red lake: who holds the next lake)', () => {
   it('off / blue / Oberon: never; on: a fixed hash decision, and a red who just got the lake from a teammate does not wash a teammate', () => {
     const red = obsOf([...R2, '3456', '4567', '5678'], { kind: 'team', seat: '6' });
-    expect(redLakePlan92(DEFAULT_AGENT_TUNING, red)).toBe(false);
+    expect(redLakePlan92(T({ redPlan92: 0 }), red)).toBe(false);
     const on = T({ redPlan92: 1 });
     expect(redLakePlan92(on, red)).toBe(redLakePlan92(on, red));
     const blue = obsOf(R2, { kind: 'team', seat: '3' });

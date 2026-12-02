@@ -112,3 +112,51 @@ export type SimBeliefModelId = 'logic' | 'belief';
 export function simBeliefModelId(env: NodeJS.ProcessEnv = process.env): SimBeliefModelId {
   return (env.SIM_BELIEF_MODEL || '').trim().toLowerCase() === 'belief' ? 'belief' : 'logic';
 }
+
+/**
+ * LINE 鏡像群 ↔ Discord 同步頻道是同一個模擬瓦的聊天室（站長 2026-12-02：「還有 AI出題的時候 DC那邊看不到
+ * 應該指令要雙向觸發 (line/dc單邊觸發的時候 line + dc 同時回應)」）：
+ *   - 兩邊共用題目（開題、作答、/公布 都算同一題；玩家照舊各平台各自算，題目的 key 見 session.ts sessionKeyFor）；
+ *   - 一邊的指令回覆也貼到另一邊（mirrorRelay.ts）。
+ * 要 LOBBY_MIRROR_LINE_GROUP_ID、LOBBY_MIRROR_DISCORD_CHANNEL_ID 都有設，而且 MIRROR_BOT_REPLIES 沒關（`false`）；
+ * 其他 LINE 群、Discord 頻道照舊各自一間。
+ */
+export interface SimMirrorPair {
+  lineGroupId: string;
+  discordChannelId: string;
+}
+
+export function simMirrorPair(env: NodeJS.ProcessEnv = process.env): SimMirrorPair | null {
+  const lineGroupId = (env.LOBBY_MIRROR_LINE_GROUP_ID || '').trim();
+  const discordChannelId = (env.LOBBY_MIRROR_DISCORD_CHANNEL_ID || '').trim();
+  if (!lineGroupId || !discordChannelId) return null;
+  if ((env.MIRROR_BOT_REPLIES ?? '').trim().toLowerCase() === 'false') return null;
+  return { lineGroupId, discordChannelId };
+}
+
+type SimChat = { platform: 'line' | 'discord'; chatId: string };
+
+/** 這個聊天室是不是鏡像的那一對（LINE 鏡像群或 Discord 同步頻道）。 */
+export function isSimMirrorChat(chat: SimChat, env: NodeJS.ProcessEnv = process.env): boolean {
+  const pair = simMirrorPair(env);
+  if (!pair) return false;
+  return chat.platform === 'line' ? chat.chatId === pair.lineGroupId : chat.chatId === pair.discordChannelId;
+}
+
+/**
+ * 題目、排隊、每日題算在哪一間：鏡像的那一對都算 LINE 鏡像群那一間（重啟前存的 LINE 鏡像群題目 key 不變）；其他照舊。
+ */
+export function simRoomOf(chat: SimChat, env: NodeJS.ProcessEnv = process.env): SimChat {
+  const pair = simMirrorPair(env);
+  if (pair && chat.platform === 'discord' && chat.chatId === pair.discordChannelId) return { platform: 'line', chatId: pair.lineGroupId };
+  return { platform: chat.platform, chatId: chat.chatId };
+}
+
+/** 鏡像那一對的另一邊；不是鏡像的聊天室 → null。 */
+export function simMirrorPeer(chat: SimChat, env: NodeJS.ProcessEnv = process.env): SimChat | null {
+  const pair = simMirrorPair(env);
+  if (!pair) return null;
+  if (chat.platform === 'line' && chat.chatId === pair.lineGroupId) return { platform: 'discord', chatId: pair.discordChannelId };
+  if (chat.platform === 'discord' && chat.chatId === pair.discordChannelId) return { platform: 'line', chatId: pair.lineGroupId };
+  return null;
+}

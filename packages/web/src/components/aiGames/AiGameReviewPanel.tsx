@@ -11,6 +11,7 @@ import {
   type AiDecision, type AiDecisionKind, type AiGameSeat, type AiGameTrace,
 } from '../../utils/aiGames';
 import { aiGamesErrorText, flagAiDecision } from '../../services/aiGames';
+import { displayRoleName } from '../../utils/roleSlang';
 
 const NAME_KEY = 'avalon.aiGames.name';
 const NOTE_MAX = 500;
@@ -91,7 +92,7 @@ export default function AiGameReviewPanel({ threadId, trace, discordUrl }: Props
           <FilterChip active={aiSeat === null} onClick={() => setAiSeat(null)}>全部AI騎士</FilterChip>
           {aiSeats.map((s) => (
             <FilterChip key={s.seat} active={aiSeat === s.seat} onClick={() => setAiSeat(aiSeat === s.seat ? null : s.seat)} team={s.team}>
-              {seatText(s.seat)} {s.role}
+              {seatText(s.seat)} {displayRoleName(s.role)}
             </FilterChip>
           ))}
         </div>
@@ -136,7 +137,7 @@ function SeatChip({ seat }: { seat: AiGameSeat }): JSX.Element {
   return (
     <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] ${teamTone(seat.team)} ${seat.ai ? 'ring-2 ring-amber-400' : ''}`}>
       <span className="font-mono font-bold">{seat.seat === 10 ? '0' : seat.seat}</span>
-      <span>{seat.role || '?'}</span>
+      <span>{displayRoleName(seat.role) || '?'}</span>
       {seat.ai && <span className="font-semibold text-amber-300">AI騎士</span>}
     </span>
   );

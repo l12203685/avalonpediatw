@@ -156,7 +156,7 @@ describe('spot value', () => {
     expect(new Set(best.map((r) => r.spot.kind)).size).toBe(best.length);
   });
 
-  it('a bare /模擬 starts at the top spot of the drawn game and names up to two more (other kinds); linked games first', () => {
+  it('a bare /模擬 starts at the top spot of the drawn game; linked games first', () => {
     const bank = bankOf([[MID, 'MID01'], [WIKI, 'WIK01']]);
     const r = selectValueSpot(bank, () => 0);
     expect(r?.ok).toBe(true);
@@ -164,7 +164,8 @@ describe('spot value', () => {
     const top = bestPerKind(rankSpots(bank.games[0]));
     expect(r.game).toBe(0);
     expect(r.seat).toBe(top[0].spot.seat);
-    expect(r.alsoWorth?.map((x) => x.exerciseId)).toEqual(top.slice(1, 3).map((x) => x.spot.exerciseId));
+    // 2026-12-02：不再附同一局的其他題（改成每一題都附「同樣局面的其他局」，SimSimilarSpots.test.ts）。
+    expect(r).not.toHaveProperty('alsoWorth');
     // Seeded rng: same seed, same pick.
     expect(selectValueSpot(bank, seededRandom('k'))).toEqual(selectValueSpot(bank, seededRandom('k')));
     // With a records index, only linked games are drawn.

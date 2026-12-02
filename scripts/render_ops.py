@@ -20,7 +20,8 @@ Actions
            copy the optional chat-export secret when present (the Google service-account
            JSON → GOOGLE_SERVICE_ACCOUNT_JSON), fill LOBBY_MIRROR_LINE_GROUP_ID from the
            "[LINE] event from group" log line when unset, delete retired keys (including
-           ANTHROPIC_API_KEY of the removed paid digest), optionally rotate JWT_SECRET/ADMIN_SECRET,
+           ANTHROPIC_API_KEY of the removed paid digest; dormant keys such as
+           GITHUB_ACCOUNTS_TOKEN are left alone), optionally rotate JWT_SECRET/ADMIN_SECRET,
            optionally suspend the duplicate, then deploy if anything changed and wait.
 
 Stdlib only. RENDER_API_BASE overrides the API URL (tests run against a fake server).
@@ -66,7 +67,12 @@ GITHUB_SECRET_NAMES = BOT_SECRET_KEYS + tuple(
 # COMMUNITY_DIGEST_SHEET_ID is that digest's sheet: still read by the chat export as an old
 # name, it would override the owner's choice of the 阿瓦隆百科 sheet (2026-10-13) — removed.
 # (Its _SOURCE / _EXCLUDE_CHANNEL_IDS siblings are NOT retired: an exclusion must never vanish.)
-RETIRED_KEYS = ("GITHUB_ACCOUNTS_TOKEN", "GITHUB_RECORDS_TOKEN", "ANTHROPIC_API_KEY", "COMMUNITY_DIGEST_SHEET_ID")
+RETIRED_KEYS = ("GITHUB_RECORDS_TOKEN", "ANTHROPIC_API_KEY", "COMMUNITY_DIGEST_SHEET_ID")
+# Dormant, not retired (owner ruling, Issue #306, 2026-12-02: 「暫不設定 Render 的 GITHUB_ACCOUNTS_TOKEN／REPO，
+# 等相關功能重新啟用時再處理」). Nobody sets it now — sim state and saves live in the private sheet — but
+# 每日小觀念's state file, the private knight/quiz stores and the account store still read it, so the
+# owner may set it again when one of those reopens. `apply` must not delete it then; `status` only reports it.
+DORMANT_KEYS = ("GITHUB_ACCOUNTS_TOKEN",)
 ROTATE_KEYS = ("JWT_SECRET", "ADMIN_SECRET")
 REQUIRED_KEYS = ("JWT_SECRET",) + BOT_SECRET_KEYS
 
@@ -234,6 +240,8 @@ def status(api: Render, github_env: dict[str, str]) -> int:
     for key in RETIRED_KEYS:
         if key in env:
             print(f"  {key}: still on Render (retired — `apply` removes it)")
+    for key in DORMANT_KEYS:
+        print(f"  {key} (dormant, Issue #306): {'set' if env.get(key) else 'not set'} on Render — `apply` leaves it alone")
     ids = api.line_group_ids(target)
     print(f"LINE groups seen in the last 6 days of logs: {len(ids)}" + (f" ({', '.join(short(i) for i in ids)})" if ids else ""))
     return 0

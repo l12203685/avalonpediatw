@@ -49,7 +49,8 @@ export function parseFidelity(raw: unknown): FidelityFile | null {
   if (!raw || typeof raw !== 'object') return null;
   const f = raw as Partial<FidelityFile>;
   if (!Array.isArray(f.knights) || !Array.isArray(f.cols) || typeof f.generatedAt !== 'string') return null;
-  const knights = f.knights.filter((k): k is FidKnight => !!k && typeof k === 'object' && typeof (k as FidKnight).knight === 'string' && typeof (k as FidKnight).rates === 'object')
+  const knights = f.knights.filter((k): k is FidKnight => !!k && typeof k === 'object' && typeof (k as FidKnight).knight === 'string'
+    && !!(k as FidKnight).rates && typeof (k as FidKnight).rates === 'object' && !Array.isArray((k as FidKnight).rates))
     .map((k) => ({ ...k, f1: k.f1 ?? {}, confusion: k.confusion ?? {}, where: k.where ?? {}, overrides: k.overrides ?? {}, misses: Array.isArray(k.misses) ? k.misses : [] }));
   return {
     generatedAt: f.generatedAt, method: typeof f.method === 'string' ? f.method : '', cols: f.cols, knights, history: Array.isArray(f.history) ? f.history : [],
@@ -90,5 +91,7 @@ export function sortKnights(ks: readonly FidKnight[]): FidKnight[] {
 
 /** 這隻騎士最近幾天「全部」的走勢（主數字）。只接和現在同一種派隊算法（`teamScope`）的日子。 */
 export function trendOf(history: readonly FidHistoryDay[] | undefined, knight: string, key = 'overall', days = 30, teamScope?: string): Array<number | null> {
-  return (history ?? []).filter((d) => (d.teamScope ?? undefined) === teamScope).slice(-days).map((d) => d.knights[knight]?.[key] ?? null);
+  const n = Math.floor(days);
+  if (!(n > 0)) return []; // slice(-0) 會拿全部：0 天（不到 1 天、壞的天數）直接回空的
+  return (history ?? []).filter((d) => (d.teamScope ?? undefined) === teamScope).slice(-n).map((d) => d.knights[knight]?.[key] ?? null);
 }

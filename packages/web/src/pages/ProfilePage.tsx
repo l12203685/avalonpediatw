@@ -13,6 +13,7 @@ import { fetchMyProfile, fetchUserProfile, fetchGameReplay, UserProfile, RecentG
 import { fetchLinkedAccounts, unlinkAccount, buildLinkProviderUrl, type LinkedAccount, type LinkProvider } from '../services/api';
 import { getStoredToken } from '../services/socket';
 import { changePassword, estimatePasswordStrength } from '../services/auth';
+import { GitHubPlayerMapping } from '../components/GitHubLogin';
 import { forceRefresh } from '../utils/forceRefresh';
 
 const ROLE_COLORS: Record<string, string> = {
@@ -568,6 +569,9 @@ export default function ProfilePage(): JSX.Element {
           </button>
           <h1 className="text-2xl font-black text-white flex-1">{t('profile:headerTitle')}</h1>
         </div>
+
+        {/* 2026-12-02「用 github 帳號/信箱 來作唯一對應」：GitHub @login ↔ 玩家 ID（自己的頁、綁了 GitHub 才出現） */}
+        {isMe && <GitHubPlayerMapping />}
 
         {loading && (
           <div className="flex justify-center pt-10">

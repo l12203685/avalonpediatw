@@ -3,10 +3,10 @@
   "generatedAt": "2026-12-02",
   "source": "docs/ai/optimization_loop.md 第 4 節＋docs/ai/ai_history.curated.json（scripts/build_ai_history.ts）",
   "stats": {
-    "rounds": 90,
+    "rounds": 91,
     "adoptedRounds": 48,
-    "notAdoptedRounds": 42,
-    "latestRound": "93"
+    "notAdoptedRounds": 43,
+    "latestRound": "94"
   },
   "headline": [
     {

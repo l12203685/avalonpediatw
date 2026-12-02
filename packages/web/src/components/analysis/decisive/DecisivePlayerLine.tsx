@@ -1,6 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { useGameStore } from '../../../store/gameStore';
-import { rememberDecisiveBoard } from './decisiveLayout';
+import { openDecisiveAnalysis } from './decisiveLayout';
 import { useDecisiveReport } from './useDecisiveReport';
 
 /** 0..1 → 整數百分比（只四捨五入一次）；null → —。 */
@@ -8,7 +7,7 @@ const pct = (x: number | null): string => (x === null ? '—' : `${Math.round(x 
 
 /**
  * 玩家雷達「兩紅之後」最上面的一行：這位玩家在兩紅之後的關鍵票（張數、正確率、外白與內黑的對錯）＋「看排行」
- * （數據排行打開「關鍵外白／內黑」、範圍切到兩紅之後）。跟著篩選；算不出來時不顯示（不擋派隊表）。
+ * （數據分析 › 派隊與投票 打開「決定性票／關鍵外白內黑」、範圍切到兩紅之後）。跟著篩選；算不出來時不顯示（不擋派隊表）。
  */
 export default function DecisivePlayerLine({ name }: { name: string }): JSX.Element | null {
   const { t } = useTranslation('common');
@@ -17,12 +16,7 @@ export default function DecisivePlayerLine({ name }: { name: string }): JSX.Elem
   const { report } = state;
   const row = report.players.find((p) => p.name === name);
   const k = 'analytics.decisive.player';
-  const open = (): void => {
-    rememberDecisiveBoard('twoRed');
-    // 要清掉 statsFocus：戰績排行看到 statsFocus 會再跳回玩家雷達（AnalyticsPage）
-    useGameStore.setState({ gameState: 'analytics', statsFocus: null });
-    window.scrollTo({ top: 0 });
-  };
+  const open = (): void => { openDecisiveAnalysis('twoRed'); };
   return (
     <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-zinc-400" data-testid="decisive-player-line">
       <span>

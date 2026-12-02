@@ -196,6 +196,10 @@ async function resolveSupabaseUserId(auth: ResolvedAuth): Promise<string | null>
   if (auth.provider === 'password') {
     return auth.playerId;
   }
+  // GitHub 登入（2026-12-02）發的 JWT，sub 一樣是帳號庫的 userId。
+  if (auth.provider === 'github') {
+    return auth.playerId;
+  }
   return null;
 }
 
@@ -707,8 +711,8 @@ router.get('/user/me', publicLimiter, async (req: Request, res: Response) => {
       displayName:  string | null;
     } | null> => {
       if (!isFirestoreReady()) {
-        // GitHub-only 退路：password 帳號的 email 存在帳號庫裡，不在 Firestore。
-        if (auth.provider === 'password' && isGitHubAccountsConfigured()) {
+        // GitHub-only 退路：password／GitHub 登入帳號的 email 存在帳號庫裡，不在 Firestore。
+        if ((auth.provider === 'password' || auth.provider === 'github') && isGitHubAccountsConfigured()) {
           const { findAccountByUserId } = await import('../services/githubAuthAccounts');
           const acct = await findAccountByUserId(supabaseId);
           if (!acct) return null;

@@ -3,11 +3,11 @@
  *
  * 真人局同一批決策點（`scripts/redSideStudy65.ts`）：
  * - 相認紅（刺客、莫甘娜、莫德雷德）第 3 局起不在隊上，真人外白 22.4%（高端桌 19.3%），機器人 5.3%。真人的外白跟著桌上其他人的票走——
- *   其他 9 人贊成 ≤ 4 票時真人外白約 10%，7、8、9 票時 49%、69%、87%；機器人在每一格都是 3–13%（照雜魚投票 `redNormalVote`
+ *   其他 9 人贊成 ≤ 4 票時真人外白約 10%，7、8、9 票時 49%、69%、87%；機器人在每一格都是 3–13%（照忠臣投票 `redNormalVote`
  *   用的是機器人忠臣的票型，機器人忠臣不在隊上幾乎不外白）。
  * - 紅方隊長第 3、5 局非強制的提議，隊上看得到的紅（含自己）≥ 2 的比例真人 34.5%、機器人 57.2%（第 4 回合 `redStackRatio=0.8` 的疊隊友）。
  *
- * `redCrowdWhite65`（值 = 門檻 τ；0 = 關）：照雜魚投票的紅方（第 3 局起、非強制、不在隊上；`redNormalVote` 的範圍，奧伯倫只在
+ * `redCrowdWhite65`（值 = 門檻 τ；0 = 關）：照忠臣投票的紅方（第 3 局起、非強制、不在隊上；`redNormalVote` 的範圍，奧伯倫只在
  *   `oberonNormalVote` 開著時）要投反對時——不管是照忠臣的反對，還是藍方聽牌、隊上沒有隊友的「關鍵隊」反對——先估「不算自己，這隊過不過得了」：
  *   隊上的人都算贊成；不在隊上、它看不到是紅的人，站在那個座位（同一份公開紀錄，用藍方的讀法 `bayesTeamClean`）估「這隊沒有紅」≥ τ 的算贊成；
  *   不在隊上的隊友不算。贊成數已經過半（10 人局 6 票）→ 自己的反對擋不下來，只會被看到，改投贊成（跟著大家外白）。
@@ -50,7 +50,7 @@ export function crowdApprovals65(tuning: Readonly<AgentTuning>, obs: PlayerObser
 }
 
 /**
- * `redCrowdWhite65`：照雜魚投票的紅方要反對時，這隊不算自己也過得了 → true（改投贊成）。呼叫的地方已經在 `redNormalVoteNow` 的範圍內
+ * `redCrowdWhite65`：照忠臣投票的紅方要反對時，這隊不算自己也過得了 → true（改投贊成）。呼叫的地方已經在 `redNormalVoteNow` 的範圍內
  * （第 3 局起、非強制、不在隊上、紅方）。
  */
 export function redCrowdWhite65(tuning: Readonly<AgentTuning>, obs: PlayerObservation): boolean {

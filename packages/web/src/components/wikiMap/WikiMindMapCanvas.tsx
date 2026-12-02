@@ -563,7 +563,7 @@ function CanvasButton({
       className={`w-7 h-7 inline-flex items-center justify-center rounded-md border transition-colors ${
         active
           ? 'border-yellow-500 bg-yellow-500 text-black'
-          : 'border-zinc-700 bg-zinc-900/90 text-zinc-300 hover:text-white hover:border-yellow-500'
+          : 'border-zinc-700 bg-zinc-900 text-zinc-300 hover:text-white hover:border-yellow-500'
       }`}
     >
       {children}
@@ -678,7 +678,7 @@ function MapPanel({ graph, articlesById, activeId, left, onSelect, onOpen, onClo
 
   return (
     <aside
-      className={`absolute top-2 bottom-2 ${left ? 'left-2' : 'right-2'} w-72 overflow-y-auto rounded-lg border border-zinc-700 bg-zinc-950/95 p-3 pt-2 text-sm shadow-2xl shadow-black/60 backdrop-blur-sm`}
+      className={`absolute top-2 bottom-2 ${left ? 'left-2' : 'right-2'} w-72 overflow-y-auto rounded-lg border border-zinc-700 bg-zinc-950 p-3 pt-2 text-sm shadow-2xl shadow-black/60`}
       data-testid="wiki-mindmap-panel"
     >
       <div className="flex justify-end -mb-1">

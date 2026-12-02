@@ -1,0 +1,92 @@
+name: avalon-game.com
+# AI騎士 去 avalon-game.com（開源 MIT 的阿瓦隆網站）收對局資料——站長：想讓 AI騎士 去別的網站玩、收資料，不用寫信給站方。
+# 程式：packages/server/scripts/avalonGameCom.ts（連線）、avalonGameAdapter.ts（資料轉換）、externalSiteRules.ts（外站共用規矩）。
+#
+# 模式（只能手動觸發，還沒有排程）：
+#   - record（預設）：匿名旁觀大廳上進行中的「原始基本局」（梅林、派西、莫甘娜、刺客、莫德雷德、奧伯倫、忠臣、爪牙，可開湖；
+#     站長：「我只想玩原始設定基本局就好」），只讀、不說話；打完一局存成牌譜＋trace（只有座號、動作、結果）。
+#   - play：用站長自己註冊的帳號下場（程式不註冊帳號、不碰驗證碼）。帳密是 repo secrets AVALONGAME_USERNAME／AVALONGAME_PASSWORD；
+#     沒設就不開（log 只寫 credentials present: yes/no，不印值）。之後的 ProAvalon 先讀 PROAVALON_USERNAME／PROAVALON_PASSWORD，
+#     沒有就用同一組 AVALONGAME_*（站長兩邊用同一組帳密）。選填 secret AVALONGAME_AVOID_IDS：站長自己其他帳號的使用者 id
+#     （逗號分隔），同房就不去；同一個帳號已經在房裡（站長自己正在用）也不去。
+#     這個帳號就是站長本人的：不改暱稱，坐下一定先說自己是 AI 機器人；有人反對就走（對局中：這局打完就走）；每間房只去一隻；
+#     房裡有同一個帳號的另一個連線（站長本人）就不去。登入失敗就停，不重試。
+#
+# 規矩：全程只開一條連線（網站限制每 IP 每分鐘 60 次連線、每小時 5 次註冊；程式不註冊）。
+# 公開 repo：log 只有時間、房間雜湊、狀態與數量；不寫使用者 id、暱稱、聊天。存檔只在有 secret RECORDER_ARCHIVE_KEY 時
+# 加密成 artifact 保留 30 天（同 signage-recorder.yml：openssl aes-256-cbc -pbkdf2，用這把鑰匙解），不進 repo。
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'record = 匿名旁觀記錄；play = AI騎士 下場（要先設帳密 secrets）'
+        type: choice
+        options: [record, play]
+        default: record
+      max_games:
+        description: '最多幾局（1–20）'
+        required: false
+        default: '2'
+      hours:
+        description: '最多跑幾小時（0.1–5.7）'
+        required: false
+        default: '1.5'
+
+permissions:
+  contents: read
+
+concurrency:
+  # 同一時間只跑一個（一條連線）
+  group: avalon-game-com
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v3
+        with:
+          version: 8
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - name: Install
+        run: |
+          pnpm install --frozen-lockfile --filter @avalon/server...
+          pnpm --filter @avalon/shared build
+      - name: Run
+        working-directory: packages/server
+        env:
+          MODE: ${{ inputs.mode || 'record' }}
+          MAX_GAMES: ${{ inputs.max_games || '2' }}
+          HOURS: ${{ inputs.hours || '1.5' }}
+          AVALONGAME_USERNAME: ${{ secrets.AVALONGAME_USERNAME }}
+          AVALONGAME_PASSWORD: ${{ secrets.AVALONGAME_PASSWORD }}
+          AVALONGAME_AVOID_IDS: ${{ secrets.AVALONGAME_AVOID_IDS }}
+          OUT: ${{ runner.temp }}/agc-records
+        run: |
+          case "$MODE" in record|play) ;; *) echo "mode 只能是 record 或 play"; exit 1;; esac
+          if ! [[ "$MAX_GAMES" =~ ^[0-9]{1,2}$ ]]; then echo "max_games 要是數字"; exit 1; fi
+          if ! [[ "$HOURS" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then echo "hours 要是數字"; exit 1; fi
+          if [ "$MODE" = record ]; then unset AVALONGAME_USERNAME AVALONGAME_PASSWORD AVALONGAME_AVOID_IDS; fi
+          mkdir -p "$OUT"
+          npx tsx scripts/avalonGameCom.ts --mode "$MODE" --max-games "$MAX_GAMES" --hours "$HOURS" --out "$OUT"
+          echo "avalon-game.com（$MODE）：存了 $(ls "$OUT" | grep -c '\.json$') 局" >> "$GITHUB_STEP_SUMMARY"
+      - name: Encrypt records
+        if: always()
+        env:
+          KEY: ${{ secrets.RECORDER_ARCHIVE_KEY }}
+          OUT: ${{ runner.temp }}/agc-records
+        run: |
+          if [ -z "$(ls "$OUT" 2>/dev/null)" ]; then echo "沒有存檔"; exit 0; fi
+          if [ -z "$KEY" ]; then echo "::warning::沒有 RECORDER_ARCHIVE_KEY，存檔不保留"; exit 0; fi
+          tar czf - -C "$(dirname "$OUT")" "$(basename "$OUT")" | openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:KEY -out agc-records.tgz.enc
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('agc-records.tgz.enc') != ''
+        with:
+          name: avalon-game-com-${{ github.run_id }}
+          path: agc-records.tgz.enc
+          retention-days: 30

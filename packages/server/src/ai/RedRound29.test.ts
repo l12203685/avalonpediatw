@@ -183,7 +183,7 @@ describe('redLakeHuman', () => {
     expect(redLakeHumanTarget(T({ redLakeHuman: 0 }), lake(), valid, 'P3')).toBeNull();
   });
   it('the lake policy applies it after the 10/13 rule', () => {
-    const t = T({ redLakeHuman: 1 });
+    const t = T({ redLakeHuman: 1, redPlan92: 0, redLakeDisguise50: 0 }); // 10/13 的紅方湖（站長 12/02 起預設改了，這裡釘住舊的）
     expect(pickLakeTargetForTeam('evil', lake(), valid, t)).toBe(redLakeArgmax(lake(), valid));
   });
 });

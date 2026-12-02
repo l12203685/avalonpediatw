@@ -92,7 +92,7 @@ interface PlayerCardProps {
   /**
    * 忠臣視角 (#107 Edward 2026-04-25 right-top eye toggle). When true:
    *   - Self & others render as a generic loyal silhouette: avatar uses the
-   *     unknown / 雜魚 portrait, border drops the team-coloured gradient.
+   *     unknown / 忠臣 portrait, border drops the team-coloured gradient.
    *   - Own inline role badge (RoleAvatar + 角色名 + 陣營 chip) is hidden.
    * Server data isn't mutated — it's a UI-only blindfold so the viewer is
    * forced to read public behaviour like a vanilla 忠臣. Toggling off restores
@@ -233,7 +233,7 @@ export default function PlayerCard({
   // 忠臣視角 — derive the displayed role for the bg portrait. We never mutate
   // the player prop; we just compute the view-only role used to pick avatar
   // art. `effectiveRole === null` forces pickAvatarUrl to return the generic
-  // 雜魚 silhouette so loyal-view collapses to the same UI as unknown roles.
+  // 忠臣 silhouette so loyal-view collapses to the same UI as unknown roles.
   const effectiveRole = loyalView ? null : (player.role ?? null);
   const effectiveTeam = loyalView ? null : (player.team ?? null);
 

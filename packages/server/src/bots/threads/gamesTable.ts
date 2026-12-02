@@ -18,7 +18,7 @@ import { HIGH_LINEUP_S, lineupOf } from './strength';
 
 /** 角色代碼字（百科的「刺7娜5莫3奧9派2梅1」）。 */
 export const ROLE_CHAR: Readonly<Record<Role, string>> = {
-  merlin: '梅', percival: '派', loyal: '忠', assassin: '刺', morgana: '娜', mordred: '莫', oberon: '奧', minion: '爪',
+  merlin: '梅', percival: '派', loyal: '忠', assassin: '刺', morgana: '娜', mordred: '德', oberon: '奧', minion: '爪',
 };
 
 /** 池子 → 表上的題型名稱。 */

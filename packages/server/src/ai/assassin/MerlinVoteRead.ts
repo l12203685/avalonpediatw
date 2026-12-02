@@ -15,7 +15,7 @@ const EPS = 0.05;
 const EPS13 = 0.01;
 
 /**
- * 第 12 回合紅方候選 `assassinVoteModel`（`model = 'normal'`）：第 11 回合起梅林照雜魚投票（`merlinNormalVote`；Edward 10/30
+ * 第 12 回合紅方候選 `assassinVoteModel`（`model = 'normal'`）：第 11 回合起梅林照忠臣投票（`merlinNormalVote`；Edward 10/30
  * 裁定）——在隊上照忠臣投（內白沒有資訊），只有紅方已兩紅、隊上有他看得到的紅時內黑；不在隊上時有看得到的紅就不外白，
  * 看得到的都乾淨時照忠臣投。舊模型（`'strict'`）把「在隊上贊成有可見紅的隊」當成「不是梅林」的強烈證據，正好讀反了
  * 第 11 回合的梅林。誰是莫德雷德：刺殺階段紅方開牌相認（`allEvilRoles`），有就用，否則對每個紅方取平均。

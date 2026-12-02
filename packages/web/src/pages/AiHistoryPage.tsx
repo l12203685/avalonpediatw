@@ -231,7 +231,7 @@ function TrendChart({ series, human }: { series: AiSeriesPoint[]; human: HumanRe
         </div>
         {hp && (
           <div
-            className="pointer-events-none absolute top-2 max-w-[calc(100%-3.5rem)] break-words rounded-md border border-zinc-700 bg-zinc-950/95 px-2 py-1 text-[11px] leading-snug text-zinc-200 shadow"
+            className="pointer-events-none absolute top-2 max-w-[calc(100%-3.5rem)] break-words rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1 text-[11px] leading-snug text-zinc-200 shadow"
             style={hp.x / BOX.width > 0.6 ? { right: '0.75rem' } : { left: '3rem' }}
           >
             <div className="font-semibold text-white">第 {hp.p.round} 回合{hp.p.side ? `（改${hp.p.side === 'blue' ? '藍' : '紅'}方）` : ''}</div>

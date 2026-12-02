@@ -29,9 +29,9 @@ const C = {
   line: '#3f3f46',
 };
 
-/** 欄名的角色字（刺娜莫奧派梅忠）。 */
+/** 欄名的角色字（刺娜德奧派梅忠）。 */
 const ROLE_CHAR: Record<string, string> = {
-  assassin: '刺', morgana: '娜', mordred: '莫', oberon: '奧', percival: '派', merlin: '梅', loyal: '忠',
+  assassin: '刺', morgana: '娜', mordred: '德', oberon: '奧', percival: '派', merlin: '梅', loyal: '忠',
 };
 
 type Seg = { t: string; fill?: string; weight?: boolean };
