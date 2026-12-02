@@ -111,7 +111,7 @@ function loadRwsDesign(args: Map<string, string>): RwsDesign | null {
   if (!args.has('rws')) return null;
   if (args.has('subset')) throw new Error('--rws 和 --subset 只能選一個');
   const k = Number.parseInt(args.get('k') ?? '', 10);
-  if (!(k > 0)) throw new Error('--rws 要配 --k（300、1000 或 3000）');
+  if (!(k > 0)) throw new Error('--rws 要配 --k（300、1000、3000 或 20000）');
   return parseRws(JSON.parse(fs.readFileSync(resolveArg(args.get('rws')!), 'utf8')), k);
 }
 

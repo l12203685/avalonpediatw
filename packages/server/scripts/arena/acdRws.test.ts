@@ -12,8 +12,8 @@ const RWS = JSON.parse(fs.readFileSync(path.join(__dirname, 'acd-rws.json'), 'ut
 const onehot = (c: number): number[] => [0, 1, 2].map((j) => (j === c ? 1 : 0));
 
 describe('RWS 樣本檔（scripts/acdRws.py build）', () => {
-  it('三組 K 都過核對：位置 → 配置、層的大小加起來 = 151,200、權重 = 層權重 ÷ 層內局數', () => {
-    for (const k of [300, 1000, 3000]) {
+  it('四組 K 都過核對：位置 → 配置、層的大小加起來 = 151,200、權重 = 層權重 ÷ 層內局數', () => {
+    for (const k of [300, 1000, 3000, 20000]) {
       const d = parseRws(RWS, k);
       expect(d.positions).toHaveLength(k);
       expect(d.seed).toBe('acd-2026-12-01');

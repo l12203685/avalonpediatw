@@ -15,7 +15,7 @@ name: AI arena ACD openings
 #   max_parallel：同時跑幾塊（1..10）。AI 擂台（arena-tournament.yml）一批用 8 個 job，GitHub 一次最多 20 個 job，所以預設 6。
 #   subset_k：0 = 照 from／to 跑；100／300／1000／3000 = 改跑代表性樣本組合（packages/server/scripts/arena/acd-subset.json 的第 K 組，
 #             加權後 ≈ 完整 ACD；docs/ai/acd_subset.md）。seed 要用 acd-2026-12-01，權重的校準才對得上。
-#   rws_k：0 = 不用；300／1000／3000 = 改跑有代表性的權重樣本（packages/server/scripts/arena/acd-rws.json 的第 K 組；docs/ai/rws.md）。
+#   rws_k：0 = 不用；300／1000／3000／20000 = 改跑有代表性的權重樣本（packages/server/scripts/arena/acd-rws.json 的第 K 組；docs/ai/rws.md）。
 #          和 subset_k 只能選一個。seed 用 acd-2026-12-01 時迴歸校正（同一配置的 ACD 對照）的好處最大。
 #   variants：引擎變體（逗號分開，代號:開關=值+開關=值；seed=… = 這個變體改用另一個 seed），lines 裡寫代號就會打。
 #             例：lines = base,IV、variants = IV:infoValue92=0.3 → 同一批配置、同一個 seed 的成對比較（共同亂數）。
@@ -56,7 +56,7 @@ on:
         required: true
         default: '0'
       rws_k:
-        description: 'Representative weighted sample size (0 = off; 300, 1000 or 3000)'
+        description: 'Representative weighted sample size (0 = off; 300, 1000, 3000 or 20000)'
         required: false
         default: '0'
       variants:
@@ -128,7 +128,7 @@ jobs:
           num "${FROM}" from; num "${TO}" to; num "${BLOCKS}" blocks; num "${MAXP}" max_parallel; num "${MEASURE}" measure
           num "${SUBSET_K}" subset_k
           case "${SUBSET_K}" in 0|100|300|1000|3000) ;; *) echo "::error::subset_k must be 0, 100, 300, 1000 or 3000"; exit 1 ;; esac
-          case "${RWS_K}" in 0|300|1000|3000) ;; *) echo "::error::rws_k must be 0, 300, 1000 or 3000"; exit 1 ;; esac
+          case "${RWS_K}" in 0|300|1000|3000|20000) ;; *) echo "::error::rws_k must be 0, 300, 1000, 3000 or 20000"; exit 1 ;; esac
           if [ "${RWS_K}" != "0" ] && [ "${SUBSET_K}" != "0" ]; then echo "::error::use subset_k or rws_k, not both"; exit 1; fi
           [[ "${VARIANTS}" =~ ^[A-Za-z0-9,:=.+_-]*$ ]] || { echo "::error::bad variants"; exit 1; }
           [[ "${LINES}" =~ ^[A-Za-z0-9,-]+$ ]] || { echo "::error::bad lines"; exit 1; }

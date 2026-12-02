@@ -36,6 +36,7 @@ import acdSubset as A  # noqa: E402  同一個資料夾：配置解碼、特徵�
 N = A.N
 SEED = 20261203
 KS = [300, 1000, 3000]
+BUILD_KS = [300, 1000, 3000, 20000]  # 20,000：要看 ±0.5 個百分點的成對差時（docs/ai/rws.md 第 3 節）
 HERE = A.HERE
 REPO = A.REPO
 ROLE_ZH = A.ROLE_ZH
@@ -268,7 +269,7 @@ def build(args):
         'controlSplit': [float((b == j).mean()) for j in range(3)],
         'designs': {},
     }
-    for K in KS:
+    for K in BUILD_KS:
         h, members, Nh, sig, p = design_strata(cells, b, K)
         nh = allocate(Nh, sig, K)
         sel = systematic_in_strata(h, key, nh, 0.5)
