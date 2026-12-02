@@ -139,6 +139,9 @@ export function formatSeatFillerOutcome(outcome: SeatFillerOutcome): string {
       return `今天的補位次數已經用完（每天最多 ${outcome.max} 次，台北時間午夜重置）。`;
     case 'duplicate_room':
       return `${outcome.room} 在 ${SEAT_FILLER_LIMITS.sameRoomMs / 60000} 分鐘內已經叫過補位機器人了，請 ${formatWait(outcome.retryAfterMs)}後再試。`;
+    case 'refused_room':
+      // 站長 2026-12-02：有人不希望AI騎士加入就退出；那間房 24 小時內不再去（services/seatFillerRefusals.ts）
+      return `${outcome.room} 這 24 小時內有玩家不希望AI騎士加入，先不派（約 ${Math.max(1, Math.ceil(outcome.retryAfterMs / 3_600_000))} 小時後才能再叫）。`;
     case 'github_error':
       return outcome.status === null
         ? '叫補位機器人時連不到 GitHub（可能已經送出），請等 2 分鐘看機器人有沒有進房，沒有再重試。'

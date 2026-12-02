@@ -10,6 +10,7 @@
  *
  * 回應都是 { ok, code, message }，message 就是要顯示給玩家的中文：
  *   200 dispatched │ 400 usage/room/bots/password │ 429 cooldown/daily_cap/duplicate_room/ip_limit
+ *   409 refused_room（這間房 24 小時內有玩家不希望AI騎士加入，站長 2026-12-02）
  *   503 not_configured │ 502 github_error（連不到 GitHub 時 202：可能已經送出）
  *
  * docs/BOT_SETUP.md「補位機器人」.
@@ -75,6 +76,7 @@ const OUTCOME_STATUS: Record<SeatFillerOutcome['kind'], number> = {
   cooldown: 429,
   daily_cap: 429,
   duplicate_room: 429,
+  refused_room: 409,
   github_error: 502,
 };
 
