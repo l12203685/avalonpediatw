@@ -3,8 +3,19 @@ import { ChevronDown, ChevronRight, RotateCw } from 'lucide-react';
 import SuggestBox from '../console/SuggestBox';
 import { openRecords } from './recordsLink';
 import {
-  fetchPublicProblemGames,
+  GAME_FIX_OPTION,
+  gameFixComment,
+  gameFixNewIssue,
+  issueForGame,
+  issueUrl,
+  seatText,
+  type GameFix,
   type GameFixAction,
+  type GhIssue,
+} from '../../utils/siteConsole';
+import {
+  fetchDecisionIssues,
+  fetchPublicProblemGames,
   type HandledGame,
   type ProblemGame,
   type ProblemGroup,
@@ -16,7 +27,9 @@ import {
  * 牌譜紀錄的「有問題的局」（站長 2026-12-02：「有問題的局也可以直接跟牌譜記錄合在一起 修正按鈕那些也一起放過去
  * 可以用篩選的把牌譜篩出來就好」）。資料是 repo main 的 docs/data/problem_games.json（每晚重建，只有局號、座位號碼與記號）。
  * 每一局的修正按鈕同私人主控台與「牌譜除錯」頁：重打紀錄、這局不要記、是同一局、以試算表為準、座位寫錯；
- * 送出的是意見（排進待處理，或留言到對應的「站長決定」Issue），站長裁定後由例行同步寫進 game_db_corrections.json／player_aliases.json。
+ * 按鈕打開 GitHub（站長 2026-12-02 改用 GitHub）：這一局已經在某張「站長決定」Issue（#304 那種）→ 打開那張＋複製預先寫好的留言
+ * （例如「建議：S515 以試算表為準」）；還沒有 → 打開帶入好的「牌譜修正」新 Issue 表單（game-fix.yml，只有局號與座位）。
+ * 站長裁定後由例行同步寫進 game_db_corrections.json／player_aliases.json。
  */
 
 const GROUP_ORDER: ProblemGroup[] = ['error', 'conflict', 'dup', 'stuck', 'excluded'];
@@ -50,10 +63,6 @@ const ACTIONS: { id: GameFixAction; label: string; hint: string }[] = [
   { id: 'other', label: '其他', hint: '其他看法。' },
 ];
 
-const ACTION_TEXT: Record<GameFixAction, string> = {
-  retype: '重打紀錄', exclude: '這局不要記', same: '是同一局', sheet: '以試算表為準', seat: '座位寫錯', other: '其他',
-};
-
 type Status = 'open' | 'handled';
 
 function SourceText({ s }: { s: ProblemSource }): JSX.Element {
@@ -71,7 +80,7 @@ function SourceText({ s }: { s: ProblemSource }): JSX.Element {
   );
 }
 
-function FixPanel({ game, sources }: { game: ProblemGame; sources: ProblemSource[] }): JSX.Element {
+function FixPanel({ game, sources, issue }: { game: ProblemGame; sources: ProblemSource[]; issue: number | null }): JSX.Element {
   const [action, setAction] = useState<GameFixAction | null>(null);
   const [otherId, setOtherId] = useState('');
   const [seat, setSeat] = useState(0);
@@ -82,10 +91,12 @@ function FixPanel({ game, sources }: { game: ProblemGame; sources: ProblemSource
   const needsSeat = action === 'seat';
   const idOk = /^[A-Za-z0-9_-]{2,40}$/.test(otherId.trim());
   const ready = action !== null && (!needsOther || idOk) && (!needsSeat || (seat > 0 && (!otherId.trim() || (idOk && otherSeat > 0))));
-  const seatText = (n: number): string => `${n === 10 ? 0 : n}家`;
-  const extra = action
-    ? `動作：${ACTION_TEXT[action]}（${game.id}）${needsOther && otherId.trim() ? `；另一局：${otherId.trim()}` : ''}${needsSeat && seat ? `；座位：${seatText(seat)}` : ''}${needsSeat && seat && idOk && otherSeat ? `；其實是 ${otherId.trim()} 的 ${seatText(otherSeat)}那位` : ''}`
-    : '';
+  const fix: GameFix | null = action ? {
+    gameId: game.id,
+    action,
+    ...(needsOther || (needsSeat && idOk) ? { otherId: otherId.trim() } : {}),
+    ...(needsSeat ? { seat, ...(idOk && otherSeat ? { otherSeat } : {}) } : {}),
+  } : null;
   return (
     <div className="space-y-2 rounded-md border border-amber-500/40 bg-amber-500/5 p-2.5">
       <div className="flex flex-wrap gap-1" role="group" aria-label="修正動作">
@@ -118,7 +129,7 @@ function FixPanel({ game, sources }: { game: ProblemGame; sources: ProblemSource
           aria-label="哪一家"
         >
           <option value={0}>選座位</option>
-          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => <option key={n} value={n}>{n === 10 ? 0 : n}家</option>)}
+          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => <option key={n} value={n}>{seatText(n)}</option>)}
         </select>
       )}
       {needsSeat && (
@@ -138,34 +149,35 @@ function FixPanel({ game, sources }: { game: ProblemGame; sources: ProblemSource
             aria-label="另一局的哪一家"
           >
             <option value={0}>幾家</option>
-            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => <option key={n} value={n}>{n === 10 ? 0 : n}家</option>)}
+            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => <option key={n} value={n}>{seatText(n)}</option>)}
           </select>
           <span>那位</span>
         </div>
       )}
-      {action && (
-        <SuggestBox
-          key={`${game.id}:${action}`}
-          draftKey={`game:${game.id}:${action}`}
-          canSend={ready}
-          allowText={!needsSeat}
-          extraText={extra}
-          placeholder={action === 'retype' ? (base || '正確的紀錄') : '補充說明（選填）'}
-          sendLabel="送出修正意見"
-          target={() => (action ? {
-            kind: 'game',
-            gameId: game.id,
-            action,
-            ...(needsOther || (needsSeat && idOk) ? { otherId: otherId.trim() } : {}),
-            ...(needsSeat ? { seat, ...(idOk && otherSeat ? { otherSeat } : {}) } : {}),
-          } : null)}
-        />
+      {fix && (
+        <>
+          <p className="text-[11px] text-zinc-400">
+            {issue
+              ? <>這一局在 <a href={issueUrl(issue)} target="_blank" rel="noopener noreferrer" className="text-indigo-300 underline">#{issue}</a> 等站長決定，請在那張留言。</>
+              : '這一局還沒有 Issue，按下面開一張「牌譜修正」（局號、動作、座位會先幫你填好）。'}
+          </p>
+          <SuggestBox
+            key={`${game.id}:${action}`}
+            draftKey={`game:${game.id}:${action}`}
+            canSend={ready}
+            allowText={!needsSeat}
+            placeholder={action === 'retype' ? (base || '正確的紀錄') : '補充說明（選填；不要寫名字）'}
+            target={issue
+              ? { kind: 'comment', issue, comment: (t) => gameFixComment(fix, t) }
+              : { kind: 'new', open: (t) => gameFixNewIssue(fix, t), copy: (t) => gameFixComment(fix, t) }}
+          />
+        </>
       )}
     </div>
   );
 }
 
-function ProblemCard({ game, sources, inList }: { game: ProblemGame; sources: ProblemSource[]; inList: boolean }): JSX.Element {
+function ProblemCard({ game, sources, inList, issue }: { game: ProblemGame; sources: ProblemSource[]; inList: boolean; issue: number | null }): JSX.Element {
   const [open, setOpen] = useState(false);
   return (
     <article className="space-y-1.5 rounded-lg border border-zinc-800 bg-zinc-900/80 p-3" data-testid="problem-game">
@@ -191,7 +203,7 @@ function ProblemCard({ game, sources, inList }: { game: ProblemGame; sources: Pr
           {sources.length > 0 ? (
             <div className="grid gap-2 sm:grid-cols-2">{sources.map((s) => <SourceText key={`${s.id}:${s.label}`} s={s} />)}</div>
           ) : <p className="text-xs text-zinc-500">這一局沒有可以顯示的紀錄文字。</p>}
-          <FixPanel game={game} sources={sources} />
+          <FixPanel game={game} sources={sources} issue={issue} />
         </div>
       )}
     </article>
@@ -203,6 +215,9 @@ export default function ProblemGamesPanel({ postIds }: { postIds: Set<string> })
   const [error, setError] = useState<string | null>(null);
   const [group, setGroup] = useState<ProblemGroup | 'all'>('all');
   const [status, setStatus] = useState<Status>('open');
+  // 每一局在哪一張「站長決定」Issue（讀不到就當沒有：改成開新的「牌譜修正」Issue）。
+  const [issues, setIssues] = useState<GhIssue[]>([]);
+  useEffect(() => { fetchDecisionIssues().then(setIssues).catch(() => setIssues([])); }, []);
 
   const fetchData = (force: boolean): void => {
     fetchPublicProblemGames(force).then((d) => { setError(null); setData(d); }).catch((e: unknown) => setError(e instanceof Error ? e.message : '讀不到問題牌譜'));
@@ -233,7 +248,7 @@ export default function ProblemGamesPanel({ postIds }: { postIds: Set<string> })
   return (
     <div className="space-y-3" data-testid="problem-games">
       <p className="text-xs leading-relaxed text-zinc-400">
-        牌譜總庫逐局檢查後有問題的局（每天凌晨更新）。打過或記得的話，按「看紀錄、送修正」選一個動作送出意見；站長看過、裁定後才會改。
+        牌譜總庫逐局檢查後有問題的局（每天凌晨更新）。打過或記得的話，按「看紀錄、送修正」選一個動作，到 GitHub 用自己的帳號留言（要先登入 GitHub）；站長看過、裁定後才會改。
         這裡只顯示局號與座位號碼，名字請點「看這局」。
       </p>
       <div className="flex flex-wrap gap-1" role="group" aria-label="處理狀態">
@@ -256,7 +271,7 @@ export default function ProblemGamesPanel({ postIds }: { postIds: Set<string> })
             {rows.map((g) => {
               const rec = data.records[g.id] ?? {};
               const sources = [...(rec.sources ?? []), ...(rec.pairSources ?? [])];
-              return <ProblemCard key={g.id} game={g} sources={sources} inList={postIds.has(g.id)} />;
+              return <ProblemCard key={g.id} game={g} sources={sources} inList={postIds.has(g.id)} issue={issueForGame(g.id, issues)} />;
             })}
           </div>
         ) : <p className="py-6 text-center text-sm text-zinc-400">這一類目前沒有問題局。</p>

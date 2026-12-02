@@ -1,0 +1,54 @@
+name: 牌譜修正
+description: 某一局的紀錄有錯（局號、要怎麼修正、哪一家）。網站「牌譜紀錄 → 有問題的局」會先幫你填好
+title: "[牌譜修正] "
+labels: ["牌譜修正"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        這是公開 repo。**只用局號和座位說**（座位寫「N家」，第十個座位寫「0家」），**不要寫**玩家名字、聊天紀錄、密鑰。
+        這一局如果已經在某張「站長決定」Issue（例如 #304、#305）裡，請直接在那張留言，不用開新的。
+        這是**意見**：只有站長本人帳號第一行寫「站長裁定：」的留言才算決定，裁定後才會寫進更正檔。
+  - type: input
+    id: game_id
+    attributes:
+      label: 局號
+      description: 例如 S515、M536，或 Discord 貼文編號
+      placeholder: "S515"
+    validations:
+      required: true
+  - type: dropdown
+    id: fix
+    attributes:
+      label: 要怎麼修正
+      options:
+        - 重打紀錄
+        - 這局不要記
+        - 是同一局
+        - 以試算表為準
+        - 座位寫錯
+        - 其他
+    validations:
+      required: true
+  - type: input
+    id: seat
+    attributes:
+      label: 座位或另一局（選填）
+      description: 座位寫錯：哪一家，其實是另一局的哪一家（例如「3家 → S968 的 5家」）；是同一局：另一個局號
+      placeholder: "3家 → S968 的 5家"
+    validations:
+      required: false
+  - type: textarea
+    id: note
+    attributes:
+      label: 補充
+      description: 為什麼；重打紀錄就照 DC 牌譜格式整局貼上（只有座位號碼與記號）。
+    validations:
+      required: false
+  - type: checkboxes
+    id: data_rules
+    attributes:
+      label: 資料規則確認
+      options:
+        - label: 我確認只用局號和座位，不含玩家名字、聊天紀錄、密鑰。
+          required: true

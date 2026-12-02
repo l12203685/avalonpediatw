@@ -1,120 +1,116 @@
-import { useEffect, useState } from 'react';
-import { ExternalLink, Send } from 'lucide-react';
-import { SiteConsoleError, postSuggestion, type Suggestion, type SuggestionTarget } from '../../services/siteConsole';
-import {
-  SUGGESTION_MAX_CHARS,
-  cleanSuggestion,
-  hasLink,
-  loadDrafts,
-  saveDrafts,
-  saveStateLabel,
-  type SaveState,
-} from '../../utils/siteConsole';
+import { useEffect, useRef, useState } from 'react';
+import { Copy, ExternalLink } from 'lucide-react';
+import { OWNER_LOGIN, issueUrl, loadDrafts, saveDrafts } from '../../utils/siteConsole';
 
 /**
- * 送意見的小框（百科主控台、牌譜紀錄的「有問題的局」共用）。
- * 寫入規則（同主控台 v38）：每次送出是新的一則（只往後加）；還沒送出的字存在這台裝置，重新整理還在；
- * 顯示「還沒送出／已儲存 hh:mm／儲存失敗」。送出的一律是意見，不會直接改資料，也不算站長裁定。
+ * 送意見到 GitHub 的小框（百科主控台、牌譜紀錄的「有問題的局」共用）。網站自己不收意見、沒有伺服器金鑰：
+ * 站長 2026-12-02：「我覺得這樣好了 要回覆意見的可以登入 github 這樣就可以跟AI協作/AI騎士 全部綁定在一起 對方也可以fork 這個專案?」
+ *
+ *   - 已經有 Issue（站長決定、問題牌譜那組）：打開那張 Issue＋給人複製預先寫好的留言（GitHub 不能預先帶入留言）。
+ *   - 還沒有 Issue：打開帶入好的新 Issue 表單（.github/ISSUE_TEMPLATE）；網址太長帶不進去的欄位，畫面上給人複製。
+ *
+ * 還沒送出的字存在這台裝置（重新整理還在）；開了 GitHub 不代表送出了，所以字不會自動清掉。
  */
+export type GithubTarget =
+  | { kind: 'comment'; issue: number; comment: (text: string) => string }
+  | { kind: 'new'; open: (text: string) => { url: string; dropped: string[] }; copy: (text: string) => string };
+
 export default function SuggestBox({
   draftKey,
   target,
   placeholder,
-  githubUrl,
-  extraText,
   canSend = true,
   allowText = true,
-  sendLabel = '送出意見',
-  onSent,
+  sendLabel,
 }: {
   /** 草稿的鍵（同一個鍵 = 同一份草稿）。 */
   draftKey: string;
-  /** 送出時才算（例如修正動作、另一個局號）。 */
-  target: () => SuggestionTarget | null;
+  target: GithubTarget;
   placeholder?: string;
-  /** 後端還沒上線時改到這裡留言。 */
-  githubUrl?: string;
-  /** 加在內文前面的說明（例如「動作：這局不要記」）；可以沒有內文只送這個。 */
-  extraText?: string;
   canSend?: boolean;
-  /** false = 只送 `extraText`（例如座位寫錯：只用局號與座位，不讓人打名字）。 */
+  /** false = 不給打字（例如座位寫錯：只用局號與座位，不讓人在公開的地方打名字）。 */
   allowText?: boolean;
   sendLabel?: string;
-  onSent?: (s: Suggestion) => void;
 }): JSX.Element {
-  const [text, setText] = useState<string>(() => loadDrafts()[draftKey] ?? '');
-  const [state, setState] = useState<SaveState>(() => (loadDrafts()[draftKey] ? { kind: 'dirty' } : { kind: 'idle' }));
-  const [fallback, setFallback] = useState(false);
-  const [posted, setPosted] = useState<string | null>(null);
+  const [text, setText] = useState<string>(() => (allowText ? loadDrafts()[draftKey] ?? '' : ''));
+  const [copied, setCopied] = useState<'ok' | 'fail' | null>(null);
+  const preview = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
+    if (!allowText) return;
     const drafts = loadDrafts();
     if (text) drafts[draftKey] = text; else delete drafts[draftKey];
     saveDrafts(drafts);
-  }, [draftKey, text]);
+  }, [draftKey, text, allowText]);
 
-  const body = [extraText?.trim(), allowText ? cleanSuggestion(text) : ''].filter(Boolean).join('\n');
-  const tooLong = body.length > SUGGESTION_MAX_CHARS;
-  const link = allowText && hasLink(text);
+  const isComment = target.kind === 'comment';
+  const issueNo = target.kind === 'comment' ? target.issue : 0;
+  const opened = target.kind === 'new' ? target.open(text) : null;
+  const copyText = target.kind === 'comment' ? target.comment(text) : opened && opened.dropped.length ? target.copy(text) : '';
+  const href = target.kind === 'comment' ? issueUrl(target.issue) : opened?.url ?? '';
+  const ready = canSend && (!isComment || Boolean(copyText));
 
-  const send = async (): Promise<void> => {
-    const t = target();
-    if (!t || !body || tooLong || link || state.kind === 'saving') return;
-    setState({ kind: 'saving' });
+  const copy = (): void => {
+    if (!copyText) return;
+    const fail = (): void => { setCopied('fail'); preview.current?.select(); };
     try {
-      const s = await postSuggestion({ target: t, text: body, clientId: `${draftKey}:${Date.now()}` });
-      if (allowText) setText('');
-      setPosted(s.commentUrl ?? null);
-      setState({ kind: 'saved', at: s.createdAt, detail: s.commentUrl ? '已留言到 GitHub' : '排進待處理' });
-      setFallback(false);
-      onSent?.(s);
-    } catch (err) {
-      const e = err instanceof SiteConsoleError ? err : null;
-      setState({ kind: 'failed', reason: e?.message ?? '請再試一次' });
-      setFallback(Boolean(githubUrl) && (!e || e.status === 0 || e.status === 404 || e.status >= 500));
+      void navigator.clipboard.writeText(copyText).then(() => setCopied('ok'), fail);
+    } catch {
+      fail();
     }
   };
 
-  const label = saveStateLabel(state);
+  const btn = 'inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-xs font-semibold';
   return (
-    <div className="space-y-1.5">
-      {allowText && <textarea
-        value={text}
-        onChange={(e) => { setText(e.target.value); setState({ kind: e.target.value ? 'dirty' : 'idle' }); }}
-        rows={3}
-        maxLength={SUGGESTION_MAX_CHARS + 200}
-        placeholder={placeholder ?? '你的意見（例如：建議選哪個、為什麼）'}
-        className="w-full rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:border-amber-400 focus:outline-none"
-      />}
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => { void send(); }}
-          disabled={!canSend || !body || tooLong || link || state.kind === 'saving'}
-          className="inline-flex items-center gap-1 rounded-md bg-amber-500 px-3 py-1.5 text-xs font-semibold text-black hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          <Send size={12} />{sendLabel}
-        </button>
-        {label && (
-          <span className={`text-xs ${state.kind === 'failed' ? 'text-rose-300' : state.kind === 'saved' ? 'text-emerald-300' : 'text-zinc-400'}`} role="status">
-            {label}
-          </span>
-        )}
-        {posted && (
-          <a href={posted} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 text-xs text-indigo-300 underline">
-            看留言<ExternalLink size={11} />
-          </a>
-        )}
-        {tooLong && <span className="text-xs text-rose-300">太長了（最多 {SUGGESTION_MAX_CHARS} 字）</span>}
-        {link && <span className="text-xs text-rose-300">請不要貼連結</span>}
-      </div>
-      {fallback && githubUrl && (
-        <p className="text-xs text-zinc-400">
-          也可以把上面的字複製到 GitHub 留言：
-          <a href={githubUrl} target="_blank" rel="noopener noreferrer" className="ml-1 text-indigo-300 underline">打開這張 Issue</a>
-        </p>
+    <div className="space-y-1.5" data-testid="github-feedback">
+      {allowText && (
+        <textarea
+          value={text}
+          onChange={(e) => { setText(e.target.value); setCopied(null); }}
+          rows={3}
+          maxLength={3000}
+          placeholder={placeholder ?? '你的意見（例如：建議選哪個、為什麼）'}
+          className="w-full rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:border-amber-400 focus:outline-none"
+        />
       )}
-      <p className="text-[11px] leading-relaxed text-zinc-500">送出的是意見，不會直接改資料；站長看過、裁定後才會套用。</p>
+      {copyText && (
+        <div className="space-y-1">
+          <p className="text-[11px] text-zinc-400">
+            {isComment ? `要貼到 #${issueNo} 的留言（GitHub 不能先幫你填好，請複製後貼上）：` : '這段太長、帶不進表單，請複製後貼到表單的「補充」：'}
+          </p>
+          <textarea
+            ref={preview}
+            readOnly
+            value={copyText}
+            rows={Math.min(6, copyText.split('\n').length + 1)}
+            onFocus={(e) => e.currentTarget.select()}
+            aria-label="預先寫好的留言"
+            className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-200"
+          />
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        {copyText && (
+          <button type="button" onClick={copy} disabled={!ready} className={`${btn} border border-zinc-600 text-zinc-100 hover:border-amber-400 disabled:cursor-not-allowed disabled:opacity-40`}>
+            <Copy size={12} />複製
+          </button>
+        )}
+        <a
+          href={ready ? href : undefined}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-disabled={!ready}
+          onClick={(e) => { if (!ready) { e.preventDefault(); return; } copy(); }}
+          className={`${btn} bg-amber-500 text-black hover:bg-amber-400 ${ready ? '' : 'pointer-events-none opacity-40'}`}
+        >
+          <ExternalLink size={12} />{sendLabel ?? (isComment ? `複製並打開 #${issueNo} 留言` : '到 GitHub 開新 Issue')}
+        </a>
+        {copied === 'ok' && <span className="text-xs text-emerald-300" role="status">已複製，到 GitHub 貼上就好</span>}
+        {copied === 'fail' && <span className="text-xs text-amber-300" role="status">沒辦法自動複製，上面的字已選好，請自己複製</span>}
+      </div>
+      <p className="text-[11px] leading-relaxed text-zinc-500">
+        要先登入 GitHub（免費註冊）。用你自己的帳號送，大家都看得到，請不要寫玩家名字。這是意見：只有站長本人（{OWNER_LOGIN}）寫「站長裁定：」的留言才算決定。
+      </p>
     </div>
   );
 }

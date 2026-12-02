@@ -1,0 +1,44 @@
+name: 網站／AI騎士 意見
+description: 對百科網站、百科內容、觀念卡、AI騎士 的意見或建議（用你自己的 GitHub 帳號送）
+title: "[意見] "
+labels: ["網站意見"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        謝謝你！這是公開 repo，貼上去就是永遠公開。**不要寫**玩家名字、聊天紀錄、原始私人牌譜、密鑰。座位寫「N家」（第十個座位寫「0家」）。
+        這是**意見**：只有站長本人帳號第一行寫「站長裁定：」的留言才算決定，裁定後才會套用。新手說明見 `docs/HOW_TO_JOIN.md`。
+  - type: dropdown
+    id: area
+    attributes:
+      label: 哪一方面
+      options:
+        - 網站
+        - AI騎士
+        - 百科內容
+        - 觀念卡
+        - 其他
+    validations:
+      required: true
+  - type: input
+    id: target
+    attributes:
+      label: 對象（選填）
+      description: 例如 Issue 號碼、局號、觀念卡編號、騎士 id、網址的 #分頁
+      placeholder: "觀念卡 c-012、#304、S515、#records"
+    validations:
+      required: false
+  - type: textarea
+    id: details
+    attributes:
+      label: 你的意見
+      description: 哪裡怪、你覺得應該怎樣、為什麼。對 AI騎士 的意見可以整局或整體說（例如「從第幾局開始覺得不對、它應該怎麼打」），不用只講一個決策點。
+    validations:
+      required: true
+  - type: checkboxes
+    id: data_rules
+    attributes:
+      label: 資料規則確認
+      options:
+        - label: 我確認內容不含玩家名字、聊天紀錄、原始私人牌譜、密鑰；座位寫「N家」。
+          required: true

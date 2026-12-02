@@ -1,10 +1,11 @@
 /**
- * 百科主控台（網站版，#console，公開、不用登入）的純函式：GitHub「站長決定」Issue 的整理、意見的檢查、草稿與「別處改過就不寫」。
+ * 百科主控台（網站版，#console，公開、不用登入）的純函式：GitHub「站長決定」Issue 的整理、開到 GitHub 的意見（網址與預先寫好的留言）、草稿與「別處改過就不寫」。
  *
  * 站長 2026-12-02：「百科網站能不能做成即看即改 就是把現行的artifact 放到網站上面」、
  * 「其實不用讓我登入啊 你就列在那邊 反正github 也大家都可以看到也可以送出修改或調整意見」。
- * 寫入規則照主控台 v38（docs/CONSOLE.md〈寫入規則〉）：意見只往後加（每次送出是新的一則，不改舊的）、
- * 整欄取代的欄位送出前比對「開始改時的值」，別處改過就不寫、顯示「儲存失敗」、字留著；還沒送出的字存在這台裝置。
+ * 站長 2026-12-02（改用 GitHub）：「我覺得這樣好了 要回覆意見的可以登入 github 這樣就可以跟AI協作/AI騎士 全部綁定在一起 對方也可以fork 這個專案?」
+ * 網站自己不收意見：按鈕打開 GitHub（既有 Issue → 那張的頁面＋給人複製的留言；還沒有 Issue → 帶入好的新 Issue 表單），用對方自己的帳號送。
+ * 觀念卡：開始改之後卡庫被別處改過就不開（請重新整理）；還沒送出的字存在這台裝置。
  */
 
 export const REPO = 'l12203685/avalonpediatw';
@@ -125,20 +126,160 @@ export function taipeiStamp(iso: string | number | Date): string {
 }
 
 /**
- * 網站上送出的意見一律是「意見」，不是站長裁定（站長 2026-12-02：「其實不用讓我登入啊 你就列在那邊 反正github 也大家都可以看到也可以送出修改或調整意見」）。
- * 開頭打了 `站長裁定：` 也拿掉，例行同步只認決策秘書流程轉錄的 `站長裁定：` 留言。
+ * 網站不收意見，意見一律用自己的 GitHub 帳號留在 GitHub（站長 2026-12-02：「我覺得這樣好了 要回覆意見的可以登入 github
+ * 這樣就可以跟AI協作/AI騎士 全部綁定在一起 對方也可以fork 這個專案?」）。
+ * 預先寫好的留言開頭打了 `站長裁定：` 也拿掉；站長裁定只認站長本人帳號（OWNER_LOGIN）的留言。
  */
 export function cleanSuggestion(text: string): string {
   return text.replace(/\r\n/g, '\n').replace(/^\s*站長裁定[:：]\s*/, '').trim();
 }
 
-/** 意見裡不能有連結（防廣告；後端同樣擋）。 */
-export function hasLink(text: string): boolean {
-  return /(https?:\/\/|www\.|\b[a-z0-9-]+\.(com|net|org|io|tw|cc|me|xyz|app|dev)\b)/i.test(text);
+// ── 用 GitHub 送意見（網站不經手；不用伺服器金鑰、不用 OAuth） ─────────────────────
+
+/** 站長本人的 GitHub 帳號：只有這個帳號第一行是 `站長裁定：` 的留言才算裁定（決策秘書轉錄也用這個帳號貼）。 */
+export const OWNER_LOGIN = 'l12203685';
+export const REPO_URL = `https://github.com/${REPO}`;
+
+/** 只有站長本人帳號、第一行是 `站長裁定：` 的留言才是裁定；別人打同樣的字只是意見。 */
+export function isOwnerRuling(c: Pick<GhComment, 'body' | 'user'>): boolean {
+  return isRuling(c.body) && (c.user?.login ?? '').toLowerCase() === OWNER_LOGIN;
 }
 
-/** 意見最多幾個字（後端同樣擋）。 */
-export const SUGGESTION_MAX_CHARS = 2000;
+export const issueUrl = (n: number): string => `${REPO_URL}/issues/${n}`;
+
+/** 網站上的兩張 Issue 表單（.github/ISSUE_TEMPLATE/）。 */
+export type IssueTemplate = 'feedback.yml' | 'game-fix.yml';
+export const TEMPLATE_TITLE: Record<IssueTemplate, string> = { 'feedback.yml': '[意見] ', 'game-fix.yml': '[牌譜修正] ' };
+
+/** 帶入網址太長時 GitHub 會拒絕（414）；超過就不帶長的欄位，改成畫面上複製。 */
+export const NEW_ISSUE_URL_MAX = 7000;
+
+/**
+ * 開新 Issue 的網址（自動帶入標題與表單欄位）。Issue 表單用欄位 id 當網址參數帶值（markdown 範本才用 body）。
+ * 太長時從最後一個欄位開始拿掉，回傳拿掉了哪些（畫面上請對方自己貼）。
+ */
+export function newIssueUrl(template: IssueTemplate, title: string, fields: Record<string, string> = {}): { url: string; dropped: string[] } {
+  const entries = Object.entries(fields).filter(([, v]) => v.trim());
+  const dropped: string[] = [];
+  const build = (): string => {
+    const q = new URLSearchParams({ template, title: `${TEMPLATE_TITLE[template]}${title}`.trim() });
+    for (const [k, v] of entries) q.set(k, v);
+    return `${REPO_URL}/issues/new?${q.toString()}`;
+  };
+  let url = build();
+  while (url.length > NEW_ISSUE_URL_MAX && entries.length) {
+    dropped.unshift(entries.pop()![0]);
+    url = build();
+  }
+  return { url, dropped };
+}
+
+/** 牌譜的修正動作（同私人主控台與「牌譜除錯」頁的選項）。 */
+export type GameFixAction = 'retype' | 'exclude' | 'same' | 'sheet' | 'seat' | 'other';
+
+/** game-fix.yml「要怎麼修正」下拉選單的選項（字要和表單一模一樣）。 */
+export const GAME_FIX_OPTION: Record<GameFixAction, string> = {
+  retype: '重打紀錄',
+  exclude: '這局不要記',
+  same: '是同一局',
+  sheet: '以試算表為準',
+  seat: '座位寫錯',
+  other: '其他',
+};
+
+/** 座位寫法：10 號位寫「0家」。 */
+export const seatText = (n: number): string => `${n === 10 ? 0 : n}家`;
+
+export interface GameFix {
+  gameId: string;
+  action: GameFixAction;
+  /** 是同一局：另一個局號；座位寫錯：其實是另一局（選填）。 */
+  otherId?: string;
+  /** 座位寫錯：這一局的哪一家（1–10）。 */
+  seat?: number;
+  /** 座位寫錯：其實是另一局的哪一家。 */
+  otherSeat?: number;
+}
+
+/** 一句話的修正建議，例如「建議：S515 以試算表為準」。只有局號與座位，沒有名字。 */
+export function gameFixSummary(f: GameFix): string {
+  const other = f.otherId?.trim();
+  switch (f.action) {
+    case 'same': return `建議：${f.gameId} 和 ${other || '（另一局）'} 是同一局`;
+    case 'seat': {
+      const who = f.seat ? `${f.gameId} 的 ${seatText(f.seat)}` : `${f.gameId} 有一家`;
+      const real = other && f.otherSeat ? `其實是 ${other} 的 ${seatText(f.otherSeat)}那位` : '寫錯';
+      return `建議：${who} ${real}`;
+    }
+    case 'other': return `建議（其他）：${f.gameId}`;
+    default: return `建議：${f.gameId} ${GAME_FIX_OPTION[f.action]}`;
+  }
+}
+
+/** 貼到既有 Issue 的留言（GitHub 不能預先帶入留言，所以給人複製）。補充說明照打，紀錄放程式碼區塊。 */
+export function gameFixComment(f: GameFix, note = ''): string {
+  const n = cleanSuggestion(note);
+  if (!n) return gameFixSummary(f);
+  return f.action === 'retype' ? `${gameFixSummary(f)}\n\n\`\`\`\n${n}\n\`\`\`` : `${gameFixSummary(f)}\n補充：${n}`;
+}
+
+/** 這一局還沒有 Issue 時：開 game-fix.yml，帶入局號、動作、座位、補充。 */
+export function gameFixNewIssue(f: GameFix, note = ''): { url: string; dropped: string[] } {
+  const seat = f.action === 'seat' && f.seat
+    ? `${seatText(f.seat)}${f.otherId?.trim() && f.otherSeat ? ` → ${f.otherId.trim()} 的 ${seatText(f.otherSeat)}` : ''}`
+    : f.action === 'same' && f.otherId?.trim() ? `另一局：${f.otherId.trim()}` : '';
+  return newIssueUrl('game-fix.yml', gameFixSummary(f).replace(/^建議(（其他）)?：/, ''), {
+    game_id: f.gameId,
+    fix: GAME_FIX_OPTION[f.action],
+    seat,
+    note: cleanSuggestion(note),
+  });
+}
+
+/** 對既有 Issue 的一般意見（留言給人複製）。 */
+export function issueComment(text: string): string {
+  const t = cleanSuggestion(text);
+  return t ? `意見：${t}` : '';
+}
+
+/** 局號在 Issue 內文裡（前後不是英數字，S20 不會配到 S2005）。 */
+export function mentionsId(body: string, id: string): boolean {
+  if (!id) return false;
+  const esc = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(^|[^A-Za-z0-9])${esc}(?![A-Za-z0-9])`).test(body);
+}
+
+/** 這一局有沒有開著的「站長決定」Issue（索引不算；有好幾張取號碼小的，通常是原本那張）。 */
+export function issueForGame(gameId: string, issues: Pick<GhIssue, 'number' | 'title' | 'body' | 'pull_request'>[]): number | null {
+  const hits = issues
+    .filter((i) => !i.pull_request && decisionKind(i.title) !== 'index' && mentionsId(i.body ?? '', gameId))
+    .map((i) => i.number)
+    .sort((a, b) => a - b);
+  return hits[0] ?? null;
+}
+
+/** 觀念卡修改意見：開 feedback.yml，帶入卡號、改了哪幾欄與新的三句（卡庫本來就公開）。 */
+export function conceptFeedbackIssue(id: string, base: ConceptText, next: ConceptText, reason = ''): { url: string; dropped: string[] } {
+  const changed = changedConceptFields(base, next);
+  const lines = changed.map((f) => `${f}\n- 原本：${base[f].trim()}\n- 改成：${next[f].trim()}`);
+  return newIssueUrl('feedback.yml', `觀念卡 ${id}：改${changed.join('、')}`, {
+    area: '觀念卡',
+    target: `觀念卡 ${id}`,
+    details: [lines.join('\n\n'), cleanSuggestion(reason) ? `為什麼：${cleanSuggestion(reason)}` : ''].filter(Boolean).join('\n\n'),
+  });
+}
+
+/** 一般意見：開 feedback.yml。 */
+export function feedbackIssue(text: string, area = '網站'): { url: string; dropped: string[] } {
+  const t = cleanSuggestion(text);
+  const first = t.split('\n')[0].slice(0, 40);
+  return newIssueUrl('feedback.yml', first, { area, details: t });
+}
+
+/** 網站開的意見與牌譜修正 Issue（標題開頭 `[意見]`、`[牌譜修正]`）。 */
+export function isSiteFeedbackIssue(i: Pick<GhIssue, 'title' | 'pull_request'>): boolean {
+  return !i.pull_request && /^\s*\[(意見|牌譜修正)\]/.test(i.title);
+}
 
 // ── 草稿（這台裝置的 localStorage；讀寫失敗當作沒有） ─────────────────────────
 
@@ -189,22 +330,4 @@ export function changedConceptFields(base: ConceptText, next: ConceptText): Conc
 /** 開始改之後，卡庫（網站上的那一版）的這幾欄有沒有被別人改過。 */
 export function conceptConflict(base: ConceptText, current: ConceptText): ConceptField[] {
   return CONCEPT_FIELDS.filter((f) => base[f] !== current[f]);
-}
-
-/** 存檔狀態（每張卡顯示）：還沒送出／送出中／已儲存 hh:mm／儲存失敗（原因）。 */
-export type SaveState =
-  | { kind: 'idle' }
-  | { kind: 'dirty' }
-  | { kind: 'saving' }
-  | { kind: 'saved'; at: string; detail?: string }
-  | { kind: 'failed'; reason: string };
-
-export function saveStateLabel(s: SaveState): string {
-  switch (s.kind) {
-    case 'idle': return '';
-    case 'dirty': return '還沒送出';
-    case 'saving': return '送出中…';
-    case 'saved': return `已儲存 ${taipeiStamp(s.at)}${s.detail ? `（${s.detail}）` : ''}`;
-    case 'failed': return `儲存失敗：${s.reason}`;
-  }
 }
