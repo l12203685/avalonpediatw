@@ -48,15 +48,17 @@ export function useGitHubStatus(): GitHubStatus {
  * 「用 GitHub 登入」／「綁定 GitHub」按鈕。server 沒設定 GitHub OAuth → 不渲染（不給一顆按了會 503 的按鈕）。
  * mode='bind' 需要目前的站上 JWT；拿不到就退回登入。
  */
-export function GitHubLoginButton({ mode = 'login', testId, className }: {
+export function GitHubLoginButton({ mode = 'login', testId, className, label: labelOverride }: {
   mode?: 'login' | 'bind';
   testId?: string;
   className?: string;
+  /** 換掉按鈕上的字（例：英文介面）；沒給用預設的繁中。 */
+  label?: string;
 }): JSX.Element | null {
   const providers = useLoginProviders();
   const [busy, setBusy] = useState(false);
   if (!gitHubLoginVisible(providers)) return null;
-  const label = mode === 'bind' ? '綁定 GitHub 帳號' : '用 GitHub 登入';
+  const label = labelOverride ?? (mode === 'bind' ? '綁定 GitHub 帳號' : '用 GitHub 登入');
   return (
     <button
       type="button"
@@ -72,6 +74,27 @@ export function GitHubLoginButton({ mode = 'login', testId, className }: {
       {busy ? <Loader size={16} className="animate-spin" /> : <GitHubMark />}
       {label}
     </button>
+  );
+}
+
+/**
+ * 給訪客的「用 GitHub 登入」＋一句為什麼（首頁「一起做AI研究」、ID 認領、問題回報；站長 2026-12-02「網站哪邊有用 github 登入?」）。
+ * 已登入（不是訪客）或 server 沒設定 GitHub → 不渲染。
+ */
+export function GuestGitHubLogin({ hint, testId, label }: { hint?: string; testId: string; label?: string }): JSX.Element | null {
+  const provider = useGameStore((s) => s.currentPlayer?.provider);
+  const providers = useLoginProviders();
+  if ((provider && provider !== 'guest') || !gitHubLoginVisible(providers)) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5" data-testid={`${testId}-wrap`}>
+      <GitHubLoginButton
+        mode="login"
+        testId={testId}
+        label={label}
+        className="inline-flex items-center justify-center gap-2 rounded-lg border border-zinc-600 bg-[#24292f] px-3 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-[#32383f] disabled:opacity-50"
+      />
+      {hint && <span className="text-xs leading-relaxed text-zinc-400">{hint}</span>}
+    </div>
   );
 }
 

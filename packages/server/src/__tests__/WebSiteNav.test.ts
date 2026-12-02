@@ -17,6 +17,8 @@ import {
 } from '../../../web/src/utils/startPage';
 import { parseStatsHash } from '../../../web/src/utils/statsLinks';
 import { conceptCardIssue } from '../../../web/src/utils/siteConsole';
+import { accountChip } from '../../../web/src/utils/accountChip';
+import { NO_OAUTH_PROVIDERS } from '../../../web/src/utils/loginProviders';
 import { resolveWikiRedirect } from '../../../web/src/data/wikiRedirects';
 
 const WEB = join(__dirname, '..', '..', '..', 'web', 'src');
@@ -389,5 +391,43 @@ describe('觀念卡修改意見（標籤 觀念卡、表單 concept-card.yml）'
     for (const f of ['ConceptCards.tsx', 'WikiConceptCards.tsx']) {
       expect(readFileSync(join(WEB, 'components', f), 'utf8')).toMatch(/<ConceptFeedbackLink card=\{c(ard)?\}/);
     }
+  });
+});
+
+describe('導覽列的帳號鈕（站長 2026-12-02「網站哪邊有用 github 登入?」）', () => {
+  const gh = { ...NO_OAUTH_PROVIDERS, github: true };
+
+  it('訪客或還沒有身分 →「登入」；server 設定好 GitHub 才有「用 GitHub 登入」', () => {
+    expect(accountChip({ provider: 'guest', name: 'Guest_123456', githubLogin: null }, gh)).toEqual({ kind: 'guest', showGitHub: true });
+    expect(accountChip({ provider: undefined, name: null, githubLogin: null }, gh)).toEqual({ kind: 'guest', showGitHub: true });
+    expect(accountChip({ provider: 'guest', name: 'x', githubLogin: null }, NO_OAUTH_PROVIDERS)).toEqual({ kind: 'guest', showGitHub: false });
+    expect(accountChip({ provider: 'guest', name: 'x', githubLogin: null }, null)).toEqual({ kind: 'guest', showGitHub: false });
+  });
+
+  it('已登入 → GitHub @login（綁了 GitHub）或暱稱', () => {
+    expect(accountChip({ provider: 'github', name: '暱稱', githubLogin: 'octo' }, gh)).toEqual({ kind: 'user', label: '@octo', github: true });
+    expect(accountChip({ provider: 'email', name: ' 暱稱 ', githubLogin: null }, gh)).toEqual({ kind: 'user', label: '暱稱', github: false });
+    expect(accountChip({ provider: 'google', name: '暱稱', githubLogin: 'octo' }, NO_OAUTH_PROVIDERS)).toEqual({ kind: 'user', label: '@octo', github: true });
+  });
+
+  it('導覽列有帳號鈕；訪客選單：用 GitHub 登入（showGitHub 才有）＋其他登入方式；已登入選單：個人頁、設定；選單不透明', () => {
+    expect(readFileSync(join(WEB, 'components', 'SiteNav.tsx'), 'utf8')).toMatch(/<LanguageSwitcher[\s\S]*<ForceUpdateButton[\s\S]*<AccountMenu \/>/);
+    const menu = readFileSync(join(WEB, 'components', 'AccountMenu.tsx'), 'utf8');
+    expect(menu).toMatch(/\{chip\.showGitHub && \(\s*<GitHubLoginButton mode="login" testId="account-github-login"/);
+    expect(menu).toMatch(/data-testid="account-other-login"/);
+    expect(menu).toMatch(/<AuthGateModal /);
+    expect(menu).toMatch(/go\('profile'\)/);
+    expect(menu).toMatch(/go\('settings'\)/);
+    expect(menu).toMatch(/data-testid="account-popover"\s*className="[^"]*bg-zinc-900 /);
+    expect(menu).not.toMatch(/bg-zinc-9\d0\/\d+|backdrop-blur/);
+  });
+
+  it('給訪客的「用 GitHub 登入」：首頁一起做AI研究、ID 認領、問題回報（已登入或 server 沒設定 → 不出現）', () => {
+    const gl = readFileSync(join(WEB, 'components', 'GitHubLogin.tsx'), 'utf8');
+    expect(gl).toMatch(/if \(\(provider && provider !== 'guest'\) \|\| !gitHubLoginVisible\(providers\)\) return null;/);
+    for (const f of [['components', 'start', 'ContributeBlock.tsx'], ['pages', 'IdClaimPage.tsx'], ['components', 'FeedbackForm.tsx']]) {
+      expect(readFileSync(join(WEB, ...f), 'utf8')).toMatch(/<GuestGitHubLogin testId="/);
+    }
+    expect(readFileSync(join(WEB, 'components', 'start', 'ContributeBlock.tsx'), 'utf8')).toMatch(/<GitHubSignedInNote testId="start-github-signed-in" \/>/);
   });
 });
