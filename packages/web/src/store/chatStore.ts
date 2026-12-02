@@ -38,7 +38,7 @@ interface ChatStore {
 export const useChatStore = create<ChatStore>((set) => ({
   latestByPlayer: {},
 
-  setLatestMessage: (playerId, text, timestamp) =>
+  setLatestMessage: (playerId, text, timestamp): void =>
     set((state) => ({
       latestByPlayer: {
         ...state.latestByPlayer,
@@ -46,5 +46,5 @@ export const useChatStore = create<ChatStore>((set) => ({
       },
     })),
 
-  clear: () => set({ latestByPlayer: {} }),
+  clear: (): void => set({ latestByPlayer: {} }),
 }));
