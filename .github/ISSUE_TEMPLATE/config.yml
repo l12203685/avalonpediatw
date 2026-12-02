@@ -4,6 +4,6 @@ contact_links:
   - name: 新手看這裡：怎麼參與（註冊 GitHub、留言、fork、送 PR、送 AI騎士）
     url: https://github.com/l12203685/avalonpediatw/blob/main/docs/HOW_TO_JOIN.md
     about: 一步一步教學。只有站長本人帳號第一行寫「站長裁定：」的留言才算決定。
-  - name: 百科網站的主控台（待站長決定、觀念卡、怎麼參與）
-    url: https://avalon-game-platform.web.app/#console
-    about: 看等站長決定的事，按鈕會帶你回到 GitHub 對應的 Issue 留言。
+  - name: 待站長決定（百科主控台 2026-12-02 搬到 GitHub）
+    url: https://github.com/l12203685/avalonpediatw/issues?q=is%3Aissue+is%3Aopen+label%3A%E7%AB%99%E9%95%B7%E6%B1%BA%E5%AE%9A
+    about: 等站長決定的事都是標籤「站長決定」的 Issue（索引 #307），直接在那張留言。

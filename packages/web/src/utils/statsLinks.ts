@@ -25,6 +25,7 @@
  *      #ai-history (#ai-progress)                    → 百科AI 優化歷程（站長 2026-11-20；不用登入。見 utils/aiHistory.ts）
  *      #seat-filler (#fill、#補位)                   → 百科AI 對局頁（最上面是「叫百科AI 補位」表單；站長 2026-11-19，不用登入）
  *      #reports (#feedback、#fixes、#回報)            → 回報與修正（站長 2026-11-19：回報的處理狀態公開在網站上；不用登入）
+ *      #crosstab (#1-1、#派法交叉表)                  → 數據分析 › 派隊與投票 › 1-1 派法交叉表（2026-12-02 從百科主控台搬來）
  *      #console (#主控台)                            → 百科主控台搬到 GitHub 的說明＋連結（站長 2026-12-02；見 pages/ConsoleMovedPage.tsx）
  *      #collab (#ai-collab、#external-ai)            → 用你的 AI 一起改百科（站長 2026-11-26；不用登入。見 pages/CollabPage.tsx）
  *      #arena (#ai-arena、#bots、#擂台)               → AI 擂台：自建機器人與排行榜（站長 2026-11-26；不用登入。見 pages/ArenaPage.tsx）
@@ -97,6 +98,7 @@ export type StatsLink =
   | { kind: 'myKnight' }
   | { kind: 'replayQuiz' }
   | { kind: 'siteConsole' }
+  | { kind: 'crosstab' }
   | { kind: 'start' }
   | { kind: 'play' }
   | { kind: 'contribute' }
@@ -144,6 +146,7 @@ export function parseStatsHash(hash: string | null | undefined): StatsLink | nul
   if (/^(?:ai-?knights?|knights|AI%E9%A8%8E%E5%A3%AB%E5%9C%98|AI騎士團)$/i.test(raw)) return { kind: 'aiGames', id: null };
   if (/^(?:my-?knight|%E6%88%91%E7%9A%84%E9%A8%8E%E5%A3%AB|我的騎士)$/i.test(raw)) return { kind: 'myKnight' };
   if (/^(?:console|site-?console|%E4%B8%BB%E6%8E%A7%E5%8F%B0|主控台)$/i.test(raw)) return { kind: 'siteConsole' };
+  if (/^(?:crosstab|1-1|%E6%B4%BE%E6%B3%95%E4%BA%A4%E5%8F%89%E8%A1%A8|派法交叉表)$/i.test(raw)) return { kind: 'crosstab' };
   // 首頁／來玩／一起做（站長 2026-12-02）
   if (/^(?:home|start|%E9%A6%96%E9%A0%81|首頁)$/i.test(raw)) return { kind: 'start' };
   if (/^(?:play|%E4%BE%86%E7%8E%A9|來玩)$/i.test(raw)) return { kind: 'play' };

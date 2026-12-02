@@ -46,6 +46,7 @@ import ArenaPage from './pages/ArenaPage';
 import MyKnightPage from './pages/MyKnightPage';
 import ReplayQuizPage from './pages/ReplayQuizPage';
 import ConsoleMovedPage from './pages/ConsoleMovedPage';
+import { openCrosstabAnalysis } from './components/analysis/crosstab/crosstabLink';
 import StartPage from './pages/StartPage';
 import PlayPage from './pages/PlayPage';
 import ContributePage from './pages/ContributePage';
@@ -62,6 +63,7 @@ function stateOfLink(link: StatsLink | null): GameState | null {
   switch (link.kind) {
     case 'player':
     case 'study':
+    case 'crosstab':
       return 'analysis';
     case 'claim':
       return 'idClaim';
@@ -136,6 +138,7 @@ function App(): JSX.Element {
       else if (link.kind === 'myKnight') store.setGameState('myKnight');
       else if (link.kind === 'replayQuiz') store.setGameState('replayQuiz');
       else if (link.kind === 'siteConsole') store.setGameState('siteConsole');
+      else if (link.kind === 'crosstab') openCrosstabAnalysis();
       else if (link.kind === 'start' || link.kind === 'play' || link.kind === 'contribute') store.setGameState(link.kind);
       else if (link.kind === 'wiki' || link.kind === 'concepts') store.setGameState('wiki');
       else if (link.kind === 'records') {

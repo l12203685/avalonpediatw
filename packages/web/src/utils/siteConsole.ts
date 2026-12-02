@@ -147,9 +147,11 @@ export function isOwnerRuling(c: Pick<GhComment, 'body' | 'user'>): boolean {
 
 export const issueUrl = (n: number): string => `${REPO_URL}/issues/${n}`;
 
-/** 網站上的兩張 Issue 表單（.github/ISSUE_TEMPLATE/）。 */
-export type IssueTemplate = 'feedback.yml' | 'game-fix.yml';
-export const TEMPLATE_TITLE: Record<IssueTemplate, string> = { 'feedback.yml': '[意見] ', 'game-fix.yml': '[牌譜修正] ' };
+/** 網站上的三張 Issue 表單（.github/ISSUE_TEMPLATE/）。 */
+export type IssueTemplate = 'feedback.yml' | 'game-fix.yml' | 'concept-card.yml';
+export const TEMPLATE_TITLE: Record<IssueTemplate, string> = {
+  'feedback.yml': '[意見] ', 'game-fix.yml': '[牌譜修正] ', 'concept-card.yml': '[觀念卡] ',
+};
 
 /** 帶入網址太長時 GitHub 會拒絕（414）；超過就不帶長的欄位，改成畫面上複製。 */
 export const NEW_ISSUE_URL_MAX = 7000;
@@ -271,6 +273,16 @@ export function conceptFeedbackIssue(id: string, base: ConceptText, next: Concep
     area: '觀念卡',
     target: `觀念卡 ${id}`,
     details: conceptFeedbackText(base, next, reason),
+  });
+}
+
+/**
+ * 觀念卡上的「提修改意見」：開 concept-card.yml（標籤 觀念卡＋網站意見），帶入卡號和原本的三句；建議改法、理由由對方填。
+ */
+export function conceptCardIssue(card: { id: string } & ConceptText): { url: string; dropped: string[] } {
+  return newIssueUrl('concept-card.yml', `${card.id}`, {
+    card: card.id,
+    original: CONCEPT_FIELDS.map((f) => `${f}：${card[f].trim()}`).join('\n'),
   });
 }
 

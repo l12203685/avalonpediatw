@@ -23,6 +23,7 @@ const zhTW = {
     all: '全部牌譜',
     problems: '有問題的局',
     claim: 'ID 認領',
+    search: '玩家、配置或局號，空格／逗號可組合',
   },
   hello: '阿瓦隆百科',
   helloLine: '台灣阿瓦隆玩家的社群和百科。你可以從這兩件事開始：',
@@ -92,10 +93,11 @@ const zhTW = {
     links: {
       decisions: { title: '待站長決定', body: '標籤「站長決定」的 Issue' },
       index: { title: '待站長決定清單（索引 #307）', body: '所有待決定的事整理在這一張' },
-      concepts: { title: '觀念卡修改意見', body: '開「意見」表單，類別選「觀念卡」，寫卡號和改法；觀念卡本身在百科攻略的觀念卡檢視' },
+      concepts: { title: '觀念卡修改意見', body: '標籤「觀念卡」的 Issue' },
+      conceptForm: { title: '提觀念卡修改意見', body: '觀念卡修改意見表單；百科攻略的每張觀念卡上也有「提修改意見」，卡號和原文會帶好' },
       feedback: { title: '網站意見', body: '標籤「網站意見」的 Issue' },
       gameFix: { title: '牌譜修正', body: '標籤「牌譜修正」的 Issue；有問題的局在牌譜紀錄' },
-      crosstab: { title: '1-1 派法交叉表', body: '分析寫在 docs/ai/optimization_loop.md〈第 44c 回合〉' },
+      crosstab: { title: '1-1 派法交叉表', body: '搬到數據分析 › 派隊與投票（這是分析，不是主控台）' },
     },
   },
 };
@@ -117,6 +119,7 @@ const en: Bundle = {
     all: 'All games',
     problems: 'Games to check',
     claim: 'Claim your ID',
+    search: 'Player, config or game id; combine with spaces / commas',
   },
   hello: 'AvalonPedia TW',
   helloLine: 'A community wiki for Avalon players in Taiwan. Start with one of these:',
@@ -186,10 +189,11 @@ const en: Bundle = {
     links: {
       decisions: { title: 'Owner decisions', body: 'Issues labelled 「站長決定」' },
       index: { title: 'Decision index (#307)', body: 'Every open decision in one issue' },
-      concepts: { title: 'Concept-card suggestions', body: 'Open the feedback form and pick 「觀念卡」; the cards themselves are in the Strategy Wiki' },
+      concepts: { title: 'Concept-card suggestions', body: 'Issues labelled 「觀念卡」' },
+      conceptForm: { title: 'Suggest a concept-card change', body: 'The concept-card form; every card in the Strategy Wiki also has a 「提修改意見」 link that fills in the card and its text' },
       feedback: { title: 'Site feedback', body: 'Issues labelled 「網站意見」' },
       gameFix: { title: 'Game record fixes', body: 'Issues labelled 「牌譜修正」; games to check are under Records' },
-      crosstab: { title: '1-1 team crosstab', body: 'Write-up in docs/ai/optimization_loop.md (round 44c)' },
+      crosstab: { title: '1-1 team crosstab', body: 'Now under Analysis › Teams & votes (it is analysis, not console)' },
     },
   },
 };

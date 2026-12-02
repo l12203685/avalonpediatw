@@ -792,7 +792,8 @@
           "assassination": "刺殺",
           "votes": "投票（黑白球）",
           "teams": "派隊",
-          "twoRed": "兩紅之後的派隊"
+          "twoRed": "兩紅之後的派隊",
+          "crosstab": "1-1 派法交叉表"
         },
         "actionLabel": "可以怎麼做：",
         "details": "看細節",

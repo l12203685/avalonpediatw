@@ -386,12 +386,28 @@ export function matchesRecords(post: RecordPost, filter: RecordFilter): boolean 
   }
   if (filter.from && post.date < filter.from) return false;
   if (filter.to && post.date > filter.to) return false;
-  const q = playerNameKey(filter.query);
-  if (q) {
-    const names = post.game?.names ?? [];
-    if (!names.some((n) => playerNameKey(n).includes(q)) && !playerNameKey(post.title).includes(q) && !matchesRecordIds(post, filter.query)) return false;
+  // 複合搜尋（站長 2026-12-02「搜尋可以用空格或逗號進行複合條件搜尋篩選嗎」）：每一個詞都要符合
+  return recordsQueryTerms(filter.query).every((term) => matchesRecordsTerm(post, term));
+}
+
+/**
+ * 搜尋框拆成幾個詞：空格（含全形空格）、半形／全形逗號（, ，）、頓號（、）分開；"雙引號" 裡的空格保留（暱稱有空格時用）。
+ * 空的詞不算；暱稱比對用不到字的詞（例如只有標點）也不算。
+ */
+export function recordsQueryTerms(query: string): string[] {
+  const terms: string[] = [];
+  for (const m of query.matchAll(/"([^"]*)"?|“([^”]*)”?|([^\s,，、"“”]+)/g)) {
+    const t = (m[1] ?? m[2] ?? m[3] ?? '').trim();
+    if (t && playerNameKey(t)) terms.push(t);
   }
-  return true;
+  return terms;
+}
+
+/** 一個詞：暱稱（含）、標題（含）、配置六碼（開頭）或局號，符合任一種就算。 */
+function matchesRecordsTerm(post: RecordPost, term: string): boolean {
+  const q = playerNameKey(term);
+  const names = post.game?.names ?? [];
+  return names.some((n) => playerNameKey(n).includes(q)) || playerNameKey(post.title).includes(q) || matchesRecordIds(post, term);
 }
 
 /**
@@ -406,11 +422,14 @@ export function matchesRecordIds(post: RecordPost, query: string): boolean {
   return q.length >= 3 && ids.some((x) => x === q || (q.length >= 6 && x.includes(q)));
 }
 
-/** 牌譜裡暱稱符合關鍵字的座位（清單上標出來）。 */
+/** 牌譜裡暱稱符合任一個搜尋詞的座位（清單上標出來；複合搜尋時每個暱稱詞的座位都標）。 */
 export function matchingSeats(post: RecordPost, query: string): string[] {
-  const q = playerNameKey(query);
-  if (!q || !post.game) return [];
-  return RECORDS_SEATS.filter((_, i) => playerNameKey(post.game?.names[i] ?? '').includes(q));
+  const keys = recordsQueryTerms(query).map(playerNameKey);
+  if (keys.length === 0 || !post.game) return [];
+  return RECORDS_SEATS.filter((_, i) => {
+    const name = playerNameKey(post.game?.names[i] ?? '');
+    return keys.some((q) => name.includes(q));
+  });
 }
 
 /**
