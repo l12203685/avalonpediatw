@@ -884,3 +884,37 @@ describe('status', () => {
     __setSimForTests({ loader: null, engine: null });
   });
 });
+
+describe('/公布 題號 and re-opening the same exercise (group, 2026-12-01)', () => {
+  it('/公布 W0000-4, /公布 W0000 4家, /公布 W0000: publish the open exercise of that game', async () => {
+    for (const form of ['/公布 W0000-4', '/公布 W0000 4家', '/公布 w0000', '/解答 W0000-4']) {
+      const e = engine();
+      await say(e, '/模擬 題 W0000-4', G('owner'));
+      await say(e, '/派 469', G('u2'));
+      const text = (await say(e, form, G('u3'))) ?? '';
+      expect(text).toContain('【W0000-4 公布】');
+      expect(text).toContain('作答（1 位）');
+      expect(e.activeSessions()).toBe(0);
+    }
+  });
+
+  it('/公布 with another game code keeps the exercise open and says which one is open', async () => {
+    const e = engine();
+    await say(e, '/模擬 題 W0000-4', G('owner'));
+    const text = await say(e, '/公布 S0000-A', G('owner'));
+    expect(text).toBe('現在進行中的是 W0000-4，不是 S0000。要公布現在這題：/公布');
+    expect(e.activeSessions()).toBe(1);
+  });
+
+  it('re-opening the exercise that is still open keeps the answers already given', async () => {
+    const e = engine();
+    await say(e, '/模擬 題 W0000-4', G('owner'));
+    await say(e, '/派 469', G('u2'));
+    await say(e, '/派 459', G('u3'));
+    const again = (await say(e, '/模擬 W0000 4家', G('owner'))) ?? '';
+    expect(again.split('\n')[0]).toBe('（W0000-4 還在進行中，已收到的 2 位作答都留著；要看結果打 /公布）');
+    expect(again).toContain('【模擬瓦 W0000-4】');
+    expect(again).not.toContain('上一題');
+    expect((await say(e, '/公布', G('owner'))) ?? '').toContain('作答（2 位）');
+  });
+});

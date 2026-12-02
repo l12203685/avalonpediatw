@@ -73,7 +73,8 @@ export type SimCommand =
   /** 拿掉的指令（/下一步）：回一行說明。 */
   | { kind: 'removed'; command: string }
   /** `knightId`：/公布 藿藿 這類，看那一位 AI騎士 會派什麼（名冊 id；沒有 = 預設 AI騎士_百科）。 */
-  | { kind: 'reveal'; knightId?: string }
+  /** `gameId`：/公布 2JQTY-3-5 這類帶題號的（2026-12-01 群組）：只公布那一局的題目，現在這題不是那一局就講明。 */
+  | { kind: 'reveal'; knightId?: string; gameId?: string }
   | { kind: 'end' }
   /** /模擬 說明：全部指令的白話說明。 */
   | { kind: 'help' }
@@ -441,6 +442,9 @@ export function parseSimCommand(text: string): SimCommand | null {
       if (!/^\s/u.test(rest)) return null;
       const id = resolveSimKnight(word);
       if (id) return id === DEFAULT_KNIGHT_ID ? { kind: 'reveal' } : { kind: 'reveal', knightId: id };
+      // 2026-12-01 群組打 /公布 2JQTY-3-5 回了「不認得這位 AI騎士」，重開那題後前面 4 位的作答都沒了：題號也看得懂。
+      const byId = revealByExercise(word);
+      if (byId) return byId;
       return /^\S{1,16}$/u.test(word) ? { kind: 'usage', command: 'reveal', problem: '不認得這位 AI騎士。' } : null;
     }
     case '結束':
@@ -449,6 +453,23 @@ export function parseSimCommand(text: string): SimCommand | null {
     default:
       return null;
   }
+}
+
+/**
+ * `/公布 2JQTY-3-5`、`/公布 2JQTY 3-5`、`/公布 2JQTY`、`/公布 2JQTY 藿藿`：題號（可以接位置）＋可選的 AI騎士 名字。
+ * 開頭不像題號 → null（照舊當騎士名字或聊天）。
+ */
+function revealByExercise(word: string): SimCommand | null {
+  const tokens = word.split(/\s+/u).filter(Boolean);
+  const first = tokens[0] ?? '';
+  const code = normalizeExerciseId(first)?.split('-')[0] ?? normalizeGameCode(first);
+  if (!code) return null;
+  const restAt = tokens[1] !== undefined && spotSuffix(tokens[1]) !== null ? 2 : 1;
+  const knightWord = tokens.slice(restAt).join(' ');
+  if (!knightWord) return { kind: 'reveal', gameId: code };
+  const knight = resolveSimKnight(knightWord);
+  if (!knight) return { kind: 'usage', command: 'reveal', problem: '不認得這位 AI騎士。' };
+  return knight === DEFAULT_KNIGHT_ID ? { kind: 'reveal', gameId: code } : { kind: 'reveal', gameId: code, knightId: knight };
 }
 
 /** 是不是模擬指令（含看不懂的 /派西 2 這種）：意見計數、聊天匯出跳過它。 */

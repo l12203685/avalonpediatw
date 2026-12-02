@@ -1336,6 +1336,18 @@ export function noMoreDecisionsText(exerciseId: string): string {
   return `${exerciseId}：你在這局已經沒有下一次派票了。/公布 看角色和你的答案｜/結束`;
 }
 
+/** /公布 題號，但現在這題不是那一局（2026-12-01）：不公布，講明現在是哪一題。 */
+export function revealOtherIdText(currentId: string, askedGameId: string): string {
+  return `現在進行中的是 ${currentId}，不是 ${askedGameId}。要公布現在這題：/公布`;
+}
+
+/** 同一題還開著又開一次：題目留著，已經收到的作答不會不見（2026-12-01）。 */
+export function stillOpenText(exerciseId: string, answered: number): string {
+  return answered > 0
+    ? `（${exerciseId} 還在進行中，已收到的 ${answered} 位作答都留著；要看結果打 /公布）`
+    : `（${exerciseId} 還在進行中，題目再貼一次）`;
+}
+
 export function endedText(exerciseId: string): string {
   return `已結束 ${exerciseId}（沒有公布）。再來一題：/模擬`;
 }
