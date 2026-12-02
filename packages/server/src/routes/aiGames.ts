@@ -1,7 +1,7 @@
 /**
  * 網站「百科AI 對局」頁的 API（Edward 2026-11-05：「只要有百科AI參與的牌局就自動記錄在網站&DC上 我們可以直接針對AI的動作作反饋」）。
  *
- *   GET  /api/ai-games              最近的百科AI對局（DC 論壇 #牌譜紀錄與覆盤、標題「百科AI對局」或「含百科機器人」的討論串）
+ *   GET  /api/ai-games              最近的 AI騎士 對局（DC 論壇 #牌譜紀錄與覆盤、標題「AI騎士對局」或「含AI騎士」的討論串；舊的「百科AI對局」「含百科機器人」也認）
  *   GET  /api/ai-games/:id          一局的 trace（那篇起始訊息附的 trace.json）
  *   POST /api/ai-games/:id/flag     「這步怪怪的」：{ decisionId, note, name? } → 貼成那篇討論串的回覆（不用登入）
  *
