@@ -25,7 +25,7 @@ import { SelfPlayEngine } from '../SelfPlayEngine';
 import type { AgentAction, PlayerObservation } from '../types';
 import { HeuristicAgent } from '../HeuristicAgent';
 import { BLUE_LOGIC_GATES, blueGateBreach } from '../../arena/knightAgent';
-import { createKnightAgent, knightTuningOverrides, listKnights, setLiveKnightAdjustProvider, type Knight } from '../../arena/knights';
+import { createKnightAgent, knightTuningOverrides, listKnights, setLiveKnightAdjustProvider, type Knight, type LiveKnightAdjustOverlay } from '../../arena/knights';
 import { ARENA_ROLES, resolveProfileTuning, type ArenaSide } from '../../arena/profile';
 import { playTable, quietly, type Entrant } from '../../arena/table';
 import { buildSimBank, type SimBank } from '../../bots/simulation/bank';
@@ -215,7 +215,7 @@ export function checkIronLogicLock(L: Ledger): void {
   // 網站上即時調的第 2 層想把閘門關掉。
   const off = Object.fromEntries(IRON_LOGIC_GATE_KEYS.map((k) => [k, false]));
   for (const live of [false, true]) {
-    setLiveKnightAdjustProvider(live ? () => ({ overrides: off, sides: { good: off, evil: off } }) : null);
+    setLiveKnightAdjustProvider(live ? (): LiveKnightAdjustOverlay => ({ overrides: off, sides: { good: off, evil: off } }) : null);
     try {
       for (const k of listKnights()) {
         for (const side of SIDES) {
