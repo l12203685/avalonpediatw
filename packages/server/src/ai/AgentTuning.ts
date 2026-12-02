@@ -1733,6 +1733,8 @@ export interface AgentTuning {
   redBreak94: number;
   /** 第 94 回合 `redBreakScope94`（位元）：1 = 相認的隊友、2 = 自己的後驗確定的奧伯倫也算夥伴；0 = 兩個都算。 */
   redBreakScope94: number;
+  /** 第 94 回合 `knightRideGuard94`（0／1）：AI騎士 紅方座位的殘差層不把引擎沒騎著的公開乾淨核心換成騎著核心的隊。 */
+  knightRideGuard94: number;
   /** 第 94 回合 `r12Respect94` = δ（練習局回饋 12/2「不照派不代表要完全打對立」）：藍方第 1 局 1-2 的隊和 1-1 完全相反（或 1-3 走第三條路）時，在乾淨機率 ≥ δ × 原本的隊裡改派剛好留一個前面隊上的人（尊重）的隊。 */
   r12Respect94: number;
   /** 第 94 回合 `r12RespectRoles94`（位元）：1 = 忠臣、2 = 派西、4 = 梅林；0 = 三個都算。 */
@@ -2288,6 +2290,7 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'exactCopyRoles93',
   'redBreak94',
   'redBreakScope94',
+  'knightRideGuard94',
   'r12Respect94',
   'r12RespectRoles94',
   'r12RespectScope94',
@@ -2689,6 +2692,7 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   exactCopyRoles93: 0,
   redBreak94: 0,
   redBreakScope94: 0,
+  knightRideGuard94: 0,
   r12Respect94: 0,
   r12RespectRoles94: 0,
   r12RespectScope94: 0,
@@ -3239,6 +3243,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   exactCopyRoles93: 0,
   redBreak94: 0,
   redBreakScope94: 0,
+  knightRideGuard94: 0,
   r12Respect94: 0,
   r12RespectRoles94: 0,
   r12RespectScope94: 0,
@@ -3640,6 +3645,7 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   exactCopyRoles93: 'AVALON_TUNING_EXACT_COPY_ROLES_93',
   redBreak94: 'AVALON_TUNING_RED_BREAK_94',
   redBreakScope94: 'AVALON_TUNING_RED_BREAK_SCOPE_94',
+  knightRideGuard94: 'AVALON_TUNING_KNIGHT_RIDE_GUARD_94',
   r12Respect94: 'AVALON_TUNING_R12_RESPECT_94',
   r12RespectRoles94: 'AVALON_TUNING_R12_RESPECT_ROLES_94',
   r12RespectScope94: 'AVALON_TUNING_R12_RESPECT_SCOPE_94',
@@ -4406,6 +4412,11 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     const value = raw === undefined ? 0 : Number.parseInt(raw, 10);
     if (!Number.isInteger(value) || value < 0 || value > 3) throw new Error(`${name} needs an integer 0–3, got "${raw}"`);
     return { [name]: value } as Partial<AgentTuning>;
+  }
+  if (name === 'knightRideGuard94') {
+    const value = raw === undefined ? 1 : Number.parseInt(raw, 10);
+    if (value !== 0 && value !== 1) throw new Error(`knightRideGuard94 needs 0 or 1, got "${raw}"`);
+    return { knightRideGuard94: value };
   }
   if (name === 'r12RespectRoles94') {
     const value = raw === undefined ? 0 : Number.parseInt(raw, 10);

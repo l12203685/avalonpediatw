@@ -6,7 +6,7 @@ import { DEFAULT_AGENT_TUNING, parseTuningFlag, type AgentTuning } from './Agent
 import { buildScenario, observationOf, type ScenarioAsk, type ScenarioFixture } from './scenarios/scenarioSuite';
 import { withSeededRandom } from './benchmark/agreement';
 import { bayesOptionsOf, bayesRedShare } from './belief/BayesBelief';
-import { R12_MIX_94, cleanCore94, r12Cell94, r12Class94, r12MixTeam94, r12RespectTeam94, redBreakTeam94 } from './Round94';
+import { R12_MIX_94, cleanCore94, knightRideBreach94, r12Cell94, r12Class94, r12MixTeam94, r12RespectTeam94, redBreakTeam94 } from './Round94';
 
 // 練習局 12/2（匿名）：1 忠、2 莫德雷德、3 派西、4 忠、5 梅林、6 忠、7 刺客、8 忠、9 莫甘娜、0 奧伯倫
 const ROLES = '792035';
@@ -24,7 +24,7 @@ const ALLOW = (): boolean => true;
 
 describe('round 94 knobs', () => {
   it('default off and parse', () => {
-    for (const k of ['redBreak94', 'redBreakScope94', 'r12Respect94', 'r12RespectRoles94', 'r12RespectScope94', 'r12Mix94', 'r12MixSide94'] as const) expect(DEFAULT_AGENT_TUNING[k]).toBe(0);
+    for (const k of ['redBreak94', 'redBreakScope94', 'knightRideGuard94', 'r12Respect94', 'r12RespectRoles94', 'r12RespectScope94', 'r12Mix94', 'r12MixSide94'] as const) expect(DEFAULT_AGENT_TUNING[k]).toBe(0);
     expect(parseTuningFlag('redBreak94')).toEqual({ redBreak94: 0.5 });
     expect(parseTuningFlag('r12Mix94=0.7')).toEqual({ r12Mix94: 0.7 });
     expect(() => parseTuningFlag('r12MixSide94=4')).toThrow();
@@ -63,6 +63,16 @@ describe('redBreak94', () => {
     const obs = obsAt([...R1, ...R2.slice(0, 1)], { kind: 'team', seat: '7' });
     const ride = { type: 'team_select' as const, teamIds: team('1578') };
     expect(redBreakTeam94(T({ redBreak94: 0.3 }), obs, ride)).toBe(ride);
+  });
+});
+
+describe('knightRideGuard94', () => {
+  it('a red knight cannot swap a non-riding engine team for one riding the clean core 158', () => {
+    const obs = obsAt([...R1, ...R2.slice(0, 3)], { kind: 'team', seat: '9' });
+    expect(knightRideBreach94(T({}), obs, team('1589'), team('2579'))).toBe(false);
+    expect(knightRideBreach94(T({ knightRideGuard94: 1 }), obs, team('1589'), team('2579'))).toBe(true);
+    expect(knightRideBreach94(T({ knightRideGuard94: 1 }), obs, team('1589'), team('1579'))).toBe(true);
+    expect(knightRideBreach94(T({ knightRideGuard94: 1 }), obs, team('1589'), team('1578'))).toBe(false);
   });
 });
 

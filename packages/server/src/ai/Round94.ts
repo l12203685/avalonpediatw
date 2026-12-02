@@ -14,6 +14,8 @@
  *   在「自己＋剛好一個夥伴（`redBreakScope94`）＋其他人、不包含整個核心、這一局沒派過」的隊裡，挑公開視角乾淨機率最高、
  *   而且 ≥ δ × 原本那一隊的（同分比固定雜湊）；關卡用公開的表壞認定規則（`Round93.redAllowed93`）。
  *   `redBreakScope94`（位元）：1 = 相認的隊友、2 = 自己的後驗確定（P(紅) ≥ 0.99）的奧伯倫也算夥伴；0 = 兩個都算。
+ * - `knightRideGuard94`（0／1；練習房的 AI騎士 那一層）：紅方座位的殘差層／模仿層不能把引擎「沒有騎著核心」的隊換成騎著核心的隊
+ *   （練習房兩個以上相認的紅當隊長的局，全部騎著核心 84–85%、真人 16–20%、引擎 17.5%；`arena/knightAgent.ts` 的 `residualTeam` 用）。
  * - `r12Respect94` = δ：藍方隊長第 1 局非強制；1-2 的隊和 1-1 的隊沒有共同的人（完全相反；`r12RespectScope94` 位元 1），
  *   或 1-3 的隊和 1-1、1-2 都沒有共同的人（第三條路；位元 2）→ 在「剛好留一個前面隊上的人（尊重）、這一局沒派過」的隊裡，
  *   挑乾淨機率最高、而且 ≥ δ × 原本那一隊的（1-1 的隊在自己的後驗裡看起來不紅時才換得到；百科 wiki-24 的尊重／延伸）。
@@ -195,6 +197,14 @@ export function cleanCore94(obs: PlayerObservation): string[] | null {
 }
 
 const holdsAll = (team: readonly string[], core: readonly string[]): boolean => core.every((id) => team.includes(id));
+
+/** `knightRideGuard94`：紅方座位的殘差層換出來的隊騎著核心、引擎原本的隊沒有 → true（這一隊不能用）。 */
+export function knightRideBreach94(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, team: readonly string[], engineTeam: readonly string[]): boolean {
+  if (!((tuning.knightRideGuard94 ?? 0) > 0) || camp(obs) !== 'evil' || obs.myRole === 'oberon') return false;
+  if ((obs.currentRound ?? 1) < 2 || (obs.failCount ?? 0) >= 4) return false;
+  const core = cleanCore94(obs);
+  return core !== null && holdsAll(team, core) && !holdsAll(engineTeam, core);
+}
 
 /** 紅方的夥伴：相認的隊友（位元 1）、自己的後驗確定的奧伯倫（位元 2）。 */
 export function breakPartners94(tuning: Readonly<AgentTuning>, obs: PlayerObservation): { mates: string[]; oberon: string[] } {

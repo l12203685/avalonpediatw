@@ -23,6 +23,7 @@ import type { AgentAction, PlayerObservation } from '../ai/types';
 import { deriveValidLakeTargets } from '../ai/LakePolicy';
 import { anyGate, certaintyFor, gateOptionsFrom, goodVoteGate, teamGateBreach } from '../ai/LogicGates';
 import { provenReds } from '../ai/ProvenRed';
+import { knightRideBreach94 } from '../ai/Round94';
 import { chatMoodActive, type ChatMoodConfig } from '@avalon/shared';
 import { RESIDUAL_VERSION, ResidualPolicy, sigmoid, softmax, topK, type RankedTeam, type ResidualWeights } from './residual';
 import { ImitationPolicy, type ImitationWeights } from './imitation';
@@ -138,6 +139,8 @@ export function residualTeam(r: KnightPolicy, tuning: Readonly<AgentTuning>, obs
   for (const { team } of r.rankTeams(obs, engineTeam, 5)) {
     if (teamKey(team) === engineKey) return team;
     if (residualCopyBreach(obs, team, engineTeam)) continue;
+    // 第 94 回合 `knightRideGuard94`（預設關）：紅方座位不把引擎沒騎著的公開乾淨核心換成騎著核心的隊。
+    if (!blue && knightRideBreach94(tuning, obs, team, engineTeam)) continue;
     if (!blue || !blueTeamBreach(tuning, obs, team, engineTeam)) return team;
   }
   return [...engineTeam];

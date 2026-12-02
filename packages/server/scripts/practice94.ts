@@ -1,3 +1,4 @@
+/* eslint-disable no-console -- CLI script: stdout is the interface */
 /**
  * 第 94 回合：練習局回饋 12/2（站長坐 0家 奧伯倫、其他 9 家都是同一位 AI騎士）的關鍵時刻重播。只有座位，沒有名字、沒有對話。
  *
