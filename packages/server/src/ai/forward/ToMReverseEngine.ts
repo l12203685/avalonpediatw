@@ -33,6 +33,7 @@ import type { PlayerObservation } from '../types';
 import type { Role } from '@avalon/shared';
 import {
   computePyramidScores,
+  type PyramidScores,
   PYRAMID_HARD_RED,
   PYRAMID_HARD_BLUE,
   PYRAMID_VIOLATOR_FLOOR,
@@ -154,6 +155,48 @@ function projectObsFromSeat(
   };
 }
 
+// ── Shared projections (2026-12-02) ─────────────────────────────
+/**
+ * A projected seat reads only the public substrate above, so two projections with the same content are the same input. They are
+ * interned by content: every later projection with that content gets the same (cloned, cache-owned) object, and the belief caches
+ * downstream (keyed by the observation object: `BayesBelief` posteriors, ToM pyramids' worlds) are reused instead of recomputed —
+ * the same public view projected by another seat's agent at the same moment, a replay of the same exercise, /區間 asked twice.
+ * Pure cache: the pyramid of a projection is a function of its content (no RNG, no IO), so the numbers are the same as without it.
+ * The key is the projection's full JSON (all of its fields, every record field included), so different content never shares.
+ */
+const PROJECTION_CACHE_MAX = 256;
+const projections = new Map<string, PlayerObservation>();
+
+function sharedProjection(o: PlayerObservation): PlayerObservation {
+  const key = JSON.stringify(o);
+  const hit = projections.get(key);
+  if (hit) {
+    // Most recently used last (oldest evicted first).
+    projections.delete(key);
+    projections.set(key, hit);
+    return hit;
+  }
+  // Own copy: the caller's records (live game arrays) may grow later; the cached object must keep the content of its key.
+  const own = structuredClone(o);
+  projections.set(key, own);
+  if (projections.size > PROJECTION_CACHE_MAX) {
+    const oldest = projections.keys().next();
+    if (!oldest.done) projections.delete(oldest.value);
+  }
+  return own;
+}
+
+/** The agent's own pyramid per observation and options (`predictRoleDist` reads it once per target; it is the same each time). */
+const ownPyramids = new WeakMap<PlayerObservation, WeakMap<Readonly<BeliefOptions>, PyramidScores>>();
+
+function ownPyramid(obs: PlayerObservation, opts: Readonly<BeliefOptions>): PyramidScores {
+  let byOpts = ownPyramids.get(obs);
+  if (!byOpts) { byOpts = new WeakMap(); ownPyramids.set(obs, byOpts); }
+  let p = byOpts.get(opts);
+  if (!p) { p = computePyramidScores(obs, opts); byOpts.set(opts, p); }
+  return p;
+}
+
 // ── Predicted role distribution ────────────────────────────────
 /**
  * Map the target's public-baseline suspicion (own self-score in their
@@ -182,7 +225,7 @@ function predictRoleDist(
   targetId: string,
   opts: Readonly<BeliefOptions> = defaultBeliefOptions(),
 ): RoleProbDistribution {
-  const myPyramid = computePyramidScores(obs, opts);
+  const myPyramid = ownPyramid(obs, opts);
   const targetScore = myPyramid.scores.get(targetId) ?? 0.5;
 
   const raw = new Map<Role, number>();
@@ -330,7 +373,7 @@ export function reverseEngineerMind(
   opts: Readonly<BeliefOptions> = defaultBeliefOptions(),
 ): MindState {
   // Pyramid from the target's POV (public-only seat).
-  const targetObs = projectObsFromSeat(obs, targetId);
+  const targetObs = sharedProjection(projectObsFromSeat(obs, targetId));
   const targetPyramid = computePyramidScores(targetObs, opts);
 
   // The target's interpretation = their pyramid suspicion map.
