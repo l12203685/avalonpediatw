@@ -37,6 +37,35 @@
 - **主控台照舊**：私人的東西（草稿、圖、問題牌譜的原文與座位名字、同名不同人）留在主控台；站長在主控台按的編輯照樣有效、照樣由例行同步套用。
   兩邊有同一題時以比較新的回答為準，Claude 套用後兩邊都回寫。
 
+## 0b. 網站版主控台（2026-12-02 起；公開、不用登入）
+
+站長 2026-12-02：「百科網站能不能做成即看即改 就是把現行的artifact 放到網站上面 然後舊的紙要確認都有放到網站或github 上就都可以刪了」、
+「其實不用讓我登入啊 你就列在那邊 反正github 也大家都可以看到也可以送出修改或調整意見」、
+「有問題的局也可以直接跟牌譜記錄合在一起 修正按鈕那些也一起放過去 可以用篩選的把牌譜篩出來就好」。
+
+| 網站上的位置 | 內容 | 資料從哪裡來（即時，不用重新發佈） |
+|---|---|---|
+| `#console` 百科主控台 →「待站長決定」 | 開著的「站長決定」Issue（內文、勾選進度、留言；`站長裁定：` 的留言綠框）＋送意見 | 瀏覽器直接讀 GitHub REST |
+| `#console` →「1-1 派法交叉表」 | 第 44c 回合的變體交叉表（彙總數字） | `packages/web/src/data/opening11Crosstab.json` |
+| `#console` →「觀念卡」 | 搜尋觀念卡、對某一張送修改意見（三句；別處改過就不送，409） | repo main 的 `concepts.json`（raw）；觀念卡本身在百科攻略 `#concepts` |
+| `#console` →「收到的意見」 | 網站送出的意見清單＋一般意見 | `GET /api/console/suggestions` |
+| 牌譜紀錄 →「有問題的局」 | 問題牌譜（待處理：規則矛盾／來源不一致／疑似重複／黏局／錯誤局；已處理）＋每局的修正按鈕：重打紀錄、這局不要記、是同一局、以試算表為準、座位寫錯 | repo main 的 `docs/data/problem_games.json`（每晚 `scripts/public_problem_games.py` 重建：只有局號、座位號碼與記號，沒有名字） |
+
+**意見不是裁定**：網站上任何人都能送意見（`POST /api/console/suggestions`），一律只是意見——不直接改資料；開頭打了 `站長裁定：` 也會被拿掉。
+只有決策秘書流程轉錄、第一行是 `站長裁定：` 的 Issue 留言才算站長裁定（〈0.〉）。防濫用：最多 2,000 字、不能有連結或 HTML、每個 IP 10 分鐘 5 則／一天 30 則；
+座位寫錯只收局號與座位（`N家`、另一局的局號與座位），不收自由文字（公開頁不讓人打名字）。
+意見存在伺服器暫存（「伺服器暫存」分頁第 4 列 `suggest`，加密）；後端有 `CONSOLE_FEEDBACK_GITHUB_TOKEN`（Issues: write）時，對 Issue 的意見直接留言到那張 Issue（第一行「網站意見（…不是站長裁定）」、內文引用）。
+
+**例行同步怎麼讀**（取代讀主控台 artifact 的 db）：
+1. `curl -s https://avalon-server-z6c0-cs0s.onrender.com/api/console/suggestions`，只看 `createdAt` 晚於 scratchpad `console_gh_state.json` 的 `suggestionsChecked` 的。
+2. 每則照 `target` 處理：`issue` → 還沒 `posted` 的由 Claude 用 `gh api` 貼到那張 Issue（同樣的「網站意見」格式，內文引用）；
+   `game` → 併進那一組的問題牌譜 Issue（#304／#305 那種；沒有就開一張 `[站長決定]`），站長裁定後照〈4.〉寫 `game_db_corrections.json`（座位寫錯 → `player_aliases.json` 的 splits）；
+   `concept` → 收成 `concepts:apply` 的編輯檔，站長裁定（或站長原本就說過的規則）後開 PR；`general` → 照〈回饋〉的方式整理。
+3. 公開 repo 照舊：Issue、PR 不寫名字。意見內容本來就是公開的；裡面如果有人寫了名字，貼到 GitHub 前改成座位。
+4. 意見的狀態目前只有網站看得到的 `queued`／`posted`（後端還沒有給例行同步改狀態的入口）；處理過的記在 `console_gh_state.json`。
+
+主控台 artifact 的 db 在網站版上線、站長確認刪除前照舊讀（〈0.〉〈4.〉）；兩邊有同一題時以比較新的為準。
+
 ## 1. 來源
 
 完整的來源與衍生檔清單在 [`docs/architecture/sources.json`](architecture/sources.json)；主控台用到的是這些：
