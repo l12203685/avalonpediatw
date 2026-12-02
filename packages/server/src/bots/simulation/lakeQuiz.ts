@@ -80,7 +80,7 @@ export function splitLakeId(id: string): { gameId: string; lake: number } | null
 /**
  * 指定湖中題（`/模擬 K7Q2M L1`，2026-12-02：「同樣局面的其他局」會推薦湖中題）：這一局的這一次湖要能出題（lakeSpots），不然 unknown-id。
  */
-export function selectLakeById(bank: Pick<SimBank, 'games'>, gi: number, lake: number): SelectResult {
+export function selectLakeById(bank: { games: readonly SimGame[] }, gi: number, lake: number): SelectResult {
   const g = bank.games[gi];
   const events = publicEvents(g);
   const spot = lakeSpots(g, events).find((s) => s.lake === lake);
