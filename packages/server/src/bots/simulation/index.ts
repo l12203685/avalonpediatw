@@ -15,7 +15,7 @@ import { SimBankLoader, type SimBank } from './bank';
 import { SIM_CONFIG } from './config';
 import type { SimulationStatus } from './metrics';
 import { getLiveStateStore } from '../../services/liveStateStore';
-import { GitHubSimBackend, SheetsSimBackend, SimPersistence, simStateRepoConfig } from './persist';
+import { GitHubSimBackend, SheetsSimBackend, SimPersistence, simStateRepoConfig, type SimStateBackend } from './persist';
 import { SimEngine } from './session';
 import { createSimWhyLog, type SimWhyLog } from './answerLog';
 import { DailyQuiz, dailyQuizConfig } from './dailyQuiz';
@@ -37,14 +37,23 @@ export function getDailyQuiz(): DailyQuiz {
 }
 
 /**
- * 進行中的題目存檔（persist.ts）：有設定 private repo 就存 GitHub；沒有就存私人那份試算表的「伺服器暫存」分頁
- * （2026-11-26，services/liveStateStore.ts）；兩個都沒有才只在記憶體。
+ * 進行中的題目存檔（persist.ts）：先存私人那份試算表的「伺服器暫存」分頁（2026-11-26，services/liveStateStore.ts，
+ * 跟對局房間同一個地方）；試算表沒有設定才存 private repo（GitHub）；兩個都沒有才只在記憶體。
+ * 2026-12-03：站長為了用 GitHub 登入補上 GITHUB_ACCOUNTS_TOKEN 之後，原本「有 repo 就存 GitHub」讓存檔從試算表
+ * 換到帳號庫 repo、而且寫入一直失敗（writes 0／writeFailures 3）。存檔位置不該跟著帳號庫權杖變，所以改成試算表優先。
  */
+export function pickSimBackend(
+  sheet: ConstructorParameters<typeof SheetsSimBackend>[0] | null,
+  repo: ReturnType<typeof simStateRepoConfig>,
+): SimStateBackend | null {
+  if (sheet) return new SheetsSimBackend(sheet);
+  if (repo) return new GitHubSimBackend(repo);
+  return null;
+}
+
 export function getSimPersistence(): SimPersistence {
   if (!persistence) {
-    const repo = simStateRepoConfig();
-    const sheet = repo ? null : getLiveStateStore().store;
-    persistence = new SimPersistence({ backend: repo ? new GitHubSimBackend(repo) : sheet ? new SheetsSimBackend(sheet) : null });
+    persistence = new SimPersistence({ backend: pickSimBackend(getLiveStateStore().store, simStateRepoConfig()) });
   }
   return persistence;
 }
