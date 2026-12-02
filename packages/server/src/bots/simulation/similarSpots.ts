@@ -122,8 +122,7 @@ export function situationOf(game: SimGame, ref: SpotRef): Situation | null {
   };
 }
 
-/** 另一局裡同一個位置的題（派票：同一局同一次；湖：同一局後面、同一種失敗張數；刺殺）；沒有就 null。 */
-export function samePositionIn(game: SimGame, target: Situation): Situation | null {
+function computeSamePosition(game: SimGame, target: Situation): Situation | null {
   if (target.kind === 'proposal') {
     const [round, attempt] = target.position.split('-').map(Number);
     const d = stageDecision(game, { round, attempt });
@@ -137,6 +136,21 @@ export function samePositionIn(game: SimGame, target: Situation): Situation | nu
     return null;
   }
   return situationOf(game, { kind: 'assassin' });
+}
+
+/** 每一局各個位置的局面（題庫的局不會變；照局物件記，換掉的局自然重算）。 */
+const positionCache = new WeakMap<SimGame, Map<string, Situation | null>>();
+
+/** 另一局裡同一個位置的題（派票：同一局同一次；湖：同一局後面、同一種失敗張數；刺殺）；沒有就 null。 */
+export function samePositionIn(game: SimGame, target: Situation): Situation | null {
+  let byPos = positionCache.get(game);
+  if (!byPos) {
+    byPos = new Map();
+    positionCache.set(game, byPos);
+  }
+  const key = `${target.kind}|${target.position}`;
+  if (!byPos.has(key)) byPos.set(key, computeSamePosition(game, target));
+  return byPos.get(key) ?? null;
 }
 
 /** 兩題有多像：一定要一樣的不一樣 → null；否則加分（見檔頭）。 */
@@ -170,8 +184,13 @@ export function similarSpots(
     if (i === gi || g.id === game.id) return;
     const s = samePositionIn(g, target);
     const points = s ? similarity(target, s) : null;
-    if (s && points !== null) scored.push({ id: s.exerciseId, points, tie: seededRandom(`${target.exerciseId}|${s.exerciseId}`)() });
+    if (s && points !== null) scored.push({ id: s.exerciseId, points, tie: 0 });
   });
-  scored.sort((a, b) => b.points - a.points || a.tie - b.tie);
-  return scored.slice(0, max).map((x) => x.id);
+  scored.sort((a, b) => b.points - a.points);
+  // 固定種子的同分排序只需要算到第 max 名那一個分數為止。
+  const cut = scored[Math.min(max, scored.length) - 1]?.points ?? 0;
+  const top = scored.filter((x) => x.points >= cut);
+  for (const x of top) x.tie = seededRandom(`${target.exerciseId}|${x.id}`)();
+  top.sort((a, b) => b.points - a.points || a.tie - b.tie);
+  return top.slice(0, max).map((x) => x.id);
 }
