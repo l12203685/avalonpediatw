@@ -457,11 +457,22 @@ async function play(): Promise<void> {
   log(`play 模式：最多 ${MAX_GAMES} 局、${HOURS} 小時`);
   const tried = new Set<string>();
   let played = 0;
+  let lastLobbyLog = 0;
   while (played < MAX_GAMES && Date.now() < END_AT) {
     await c.ensure();
     const list = await rooms(c);
     const pick = list.filter((r) => joinCandidate(r) && !tried.has(r.uuid)).sort((a, b) => b.players - a.players)[0];
-    if (!pick) { await sleep(30_000); continue; }
+    if (!pick) {
+      // 每 10 分鐘寫一次大廳的情況（只有數量）
+      if (Date.now() - lastLobbyLog > 10 * 60_000) {
+        lastLobbyLog = Date.now();
+        const waiting = list.filter((r) => r.state === 'created' && !r.ai);
+        const base = waiting.filter((r) => roomSetupReason(r.options, Math.max(5, r.players + 1)) === null);
+        log(`大廳 ${list.length} 間：等待中 ${waiting.length} 間、其中基本局 ${base.length} 間、基本局而且有 4 人以上在等 ${base.filter((r) => r.players >= 4 && r.players <= 9).length} 間`);
+      }
+      await sleep(30_000);
+      continue;
+    }
     tried.add(pick.uuid);
     if ((await playRoom(c, me, pick.uuid)) === 'played') played++;
     await sleep(10_000);
