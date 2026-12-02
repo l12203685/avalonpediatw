@@ -8,6 +8,9 @@
 # 綁帳號（ChatGPT 複核 #290）：認領時把留言者的 GitHub 帳號寫進 yaml `claimed_login:`；之後同名 ACK／RELEASE
 # 只接受同一個帳號，或 repo 的 OWNER／MEMBER／COLLABORATOR（管理員改派，回覆裡註明）。其他人冒名一律不動。
 # 只處理標題含 `[外部AI]`、內文有 §3 yaml（`owner:` 一行）的 Issue；其他情況不動作。
+# owner／標籤／claimed_login 不一致時一律 fail closed：回 `BLOCKED: claim state inconsistent`，只有管理員的 ACK／RELEASE 能修。
+# 排隊：concurrency 依 Issue 序列化，但 GitHub 每組最多留 1 個等待中的 job，短時間連續多則留言可能有一則被丟掉、
+# 不保證嚴格先到先得；最終狀態以 Issue 內文與「✅／🔓」回覆為準，沒收到回覆就重留一次。
 #
 # 安全：留言內容是不可信的輸入，只在 github-script 的 JS 裡當字串比對，不進 shell；只要 issues: write。
 name: Issue claim
@@ -55,9 +58,12 @@ jobs:
             const isAdmin = ['OWNER', 'MEMBER', 'COLLABORATOR'].includes(assoc);
             const lm = body.match(/^[ \t]*claimed_login:[ \t]*(\S+)/m);
             const claimedLogin = lm ? lm[1] : '';
-            const sameAccount = !claimedLogin || claimedLogin.toLowerCase() === login.toLowerCase();
+            const sameAccount = !!claimedLogin && claimedLogin.toLowerCase() === login.toLowerCase();
             const hasLabel = (cur.labels || []).some((l) => (typeof l === 'string' ? l : l.name) === LABEL);
-            const claimedBy = current !== 'unassigned' && hasLabel ? current : (hasLabel ? 'unknown' : null);
+            // 已認領 = yaml owner 不是 unassigned 或有標籤（任一成立就當作有人領，不 fail open）。
+            const claimedBy = current !== 'unassigned' ? current : (hasLabel ? 'unknown' : null);
+            // 狀態不一致（有 owner 沒標籤、有標籤沒 owner、有 owner 沒 claimed_login）：只有管理員能動，其他人回 BLOCKED。
+            const inconsistent = claimedBy !== null && (!hasLabel || claimedBy === 'unknown' || !claimedLogin);
 
             const say = (msg) => github.rest.issues.createComment({ owner, repo, issue_number, body: msg + FOOTER });
             const setYaml = (o, s, lg) => {
@@ -71,6 +77,11 @@ jobs:
               }
               return b;
             };
+
+            if (inconsistent && !isAdmin) {
+              await say(`⛔ BLOCKED: claim state inconsistent（owner=${current}、標籤${hasLabel ? '有' : '沒有'}、claimed_login=${claimedLogin || '缺'}）。這張先不自動改動，請 Edward／Claude 人工修正。`);
+              return;
+            }
 
             if (rel) {
               if (claimedBy !== who) { await say(`⚠️ RELEASE 無效：這張目前${claimedBy ? `由 ${claimedBy} 認領` : '沒有人認領'}。`); return; }
@@ -87,6 +98,12 @@ jobs:
             }
             if (claimedBy === who && !sameAccount && !isAdmin) {
               await say(`⚠️ 這張的 ${who} 是由 GitHub 帳號 @${claimedLogin} 認領的，其他帳號不能用同一個名字接手。請改領其他 \`[外部AI]\` Issue（清單見 #275）。`);
+              return;
+            }
+            if (claimedBy === who && inconsistent) {
+              await github.rest.issues.update({ owner, repo, issue_number, body: setYaml(who, 'claimed', claimedLogin || login) });
+              try { await github.rest.issues.addLabels({ owner, repo, issue_number, labels: [LABEL] }); } catch (e) { core.info('label add failed'); }
+              await say(`🔧 管理員 @${login} 修正認領狀態：${who}（claimed_login=${claimedLogin || login}）。`);
               return;
             }
             if (claimedBy === who) {
