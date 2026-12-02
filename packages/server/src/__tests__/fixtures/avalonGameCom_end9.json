@@ -1,0 +1,629 @@
+{
+ "roomID": "room-test-0001",
+ "stage": "started",
+ "leaderID": "uid-test-01",
+ "players": [
+  {
+   "id": "uid-test-01",
+   "isLeader": true
+  },
+  {
+   "id": "uid-test-02",
+   "isLeader": false
+  },
+  {
+   "id": "uid-test-03",
+   "isLeader": false
+  },
+  {
+   "id": "uid-test-04",
+   "isLeader": false
+  },
+  {
+   "id": "uid-test-05",
+   "isLeader": false
+  },
+  {
+   "id": "uid-test-06",
+   "isLeader": false
+  },
+  {
+   "id": "uid-test-07",
+   "isLeader": false
+  },
+  {
+   "id": "uid-test-08",
+   "isLeader": false
+  },
+  {
+   "id": "uid-test-09",
+   "isLeader": false
+  }
+ ],
+ "options": {
+  "roles": {
+   "merlin": 1,
+   "percival": 1,
+   "morgana": 1,
+   "mordred": 1
+  },
+  "addons": {
+   "ladyOfLake": true
+  },
+  "features": {
+   "displayIndex": true
+  }
+ },
+ "chat": [],
+ "game": {
+  "uuid": "room-test-0001",
+  "stage": "end",
+  "vote": 0,
+  "mission": 3,
+  "result": {
+   "winner": "good",
+   "reason": "missMerlin"
+  },
+  "settings": {
+   "total": 9,
+   "roles": {
+    "evil": [
+     "morgana",
+     "mordred",
+     "minion"
+    ],
+    "good": [
+     "merlin",
+     "percival",
+     "servant",
+     "servant",
+     "servant",
+     "servant"
+    ]
+   },
+   "players": {
+    "good": 6,
+    "evil": 3
+   }
+  },
+  "missionState": [
+   {
+    "players": 3,
+    "failsRequired": 1,
+    "result": "success",
+    "fails": 0
+   },
+   {
+    "players": 4,
+    "failsRequired": 1,
+    "result": "success",
+    "fails": 0
+   },
+   {
+    "players": 4,
+    "failsRequired": 1,
+    "result": "fail",
+    "fails": 1
+   },
+   {
+    "players": 5,
+    "failsRequired": 2,
+    "result": "success",
+    "fails": 1
+   },
+   {
+    "players": 5,
+    "failsRequired": 1
+   }
+  ],
+  "history": [
+   {
+    "type": "vote",
+    "anonymous": false,
+    "index": 0,
+    "result": "approve",
+    "leaderID": "uid-test-09",
+    "team": [
+     {
+      "id": "uid-test-05"
+     },
+     {
+      "id": "uid-test-08"
+     },
+     {
+      "id": "uid-test-09"
+     }
+    ],
+    "forced": false,
+    "votes": [
+     {
+      "playerID": "uid-test-01",
+      "value": "reject",
+      "onMission": false
+     },
+     {
+      "playerID": "uid-test-02",
+      "value": "approve",
+      "onMission": false
+     },
+     {
+      "playerID": "uid-test-03",
+      "value": "reject",
+      "onMission": false
+     },
+     {
+      "playerID": "uid-test-04",
+      "value": "reject",
+      "onMission": false
+     },
+     {
+      "playerID": "uid-test-05",
+      "value": "approve",
+      "onMission": true
+     },
+     {
+      "playerID": "uid-test-06",
+      "value": "approve",
+      "onMission": false
+     },
+     {
+      "playerID": "uid-test-07",
+      "value": "reject",
+      "onMission": false
+     },
+     {
+      "playerID": "uid-test-08",
+      "value": "approve",
+      "onMission": true
+     },
+     {
+      "playerID": "uid-test-09",
+      "value": "approve",
+      "onMission": true
+     }
+    ]
+   },
+   {
+    "type": "mission",
+    "hidden": false,
+    "index": 0,
+    "settings": {
+     "players": 3,
+     "failsRequired": 1
+    },
+    "leaderID": "uid-test-09",
+    "actions": [
+     {
+      "playerID": "uid-test-05",
+      "value": "success"
+     },
+     {
+      "playerID": "uid-test-08",
+      "value": "success"
+     },
+     {
+      "playerID": "uid-test-09",
+      "value": "success"
+     }
+    ],
+    "result": "success",
+    "fails": 0
+   },
+   {
+    "type": "vote",
+    "anonymous": false,
+    "index": 0,
+    "result": "approve",
+    "leaderID": "uid-test-01",
+    "team": [
+     {
+      "id": "uid-test-01"
+     },
+     {
+      "id": "uid-test-05"
+     },
+     {
+      "id": "uid-test-08"
+     },
+     {
+      "id": "uid-test-09"
+     }
+    ],
+    "forced": false,
+    "votes": [
+     {
+      "playerID": "uid-test-01",
+      "value": "approve",
+      "onMission": true
+     },
+     {
+      "playerID": "uid-test-02",
+      "value": "approve",
+      "onMission": false
+     },
+     {
+      "playerID": "uid-test-03",
+      "value": "reject",
+      "onMission": false
+     },
+     {
+      "playerID": "uid-test-04",
+      "value": "reject",
+      "onMission": false
+     },
+     {
+      "playerID": "uid-test-05",
+      "value": "approve",
+      "onMission": true
+     },
+     {
+      "playerID": "uid-test-06",
+      "value": "approve",
+      "onMission": false
+     },
+     {
+      "playerID": "uid-test-07",
+      "value": "reject",
+      "onMission": false
+     },
+     {
+      "playerID": "uid-test-08",
+      "value": "approve",
+      "onMission": true
+     },
+     {
+      "playerID": "uid-test-09",
+      "value": "approve",
+      "onMission": true
+     }
+    ]
+   },
+   {
+    "type": "mission",
+    "hidden": false,
+    "index": 1,
+    "settings": {
+     "players": 4,
+     "failsRequired": 1
+    },
+    "leaderID": "uid-test-01",
+    "actions": [
+     {
+      "playerID": "uid-test-01",
+      "value": "success"
+     },
+     {
+      "playerID": "uid-test-05",
+      "value": "success"
+     },
+     {
+      "playerID": "uid-test-08",
+      "value": "success"
+     },
+     {
+      "playerID": "uid-test-09",
+      "value": "success"
+     }
+    ],
+    "result": "success",
+    "fails": 0
+   },
+   {
+    "type": "checkLoyalty",
+    "validatorID": "uid-test-08",
+    "inspectedID": "uid-test-06"
+   },
+   {
+    "type": "announceLoyalty",
+    "announcerID": "uid-test-08",
+    "targetID": "uid-test-06",
+    "announced": "good",
+    "actual": "good"
+   },
+   {
+    "type": "vote",
+    "anonymous": false,
+    "index": 0,
+    "result": "approve",
+    "leaderID": "uid-test-02",
+    "team": [
+     {
+      "id": "uid-test-01"
+     },
+     {
+      "id": "uid-test-05"
+     },
+     {
+      "id": "uid-test-08"
+     },
+     {
+      "id": "uid-test-09"
+     }
+    ],
+    "forced": false,
+    "votes": [
+     {
+      "playerID": "uid-test-01",
+      "value": "approve",
+      "onMission": true
+     },
+     {
+      "playerID": "uid-test-02",
+      "value": "approve",
+      "onMission": false
+     },
+     {
+      "playerID": "uid-test-03",
+      "value": "reject",
+      "onMission": false
+     },
+     {
+      "playerID": "uid-test-04",
+      "value": "approve",
+      "onMission": false
+     },
+     {
+      "playerID": "uid-test-05",
+      "value": "approve",
+      "onMission": true
+     },
+     {
+      "playerID": "uid-test-06",
+      "value": "approve",
+      "onMission": false
+     },
+     {
+      "playerID": "uid-test-07",
+      "value": "approve",
+      "onMission": false
+     },
+     {
+      "playerID": "uid-test-08",
+      "value": "approve",
+      "onMission": true
+     },
+     {
+      "playerID": "uid-test-09",
+      "value": "approve",
+      "onMission": true
+     }
+    ]
+   },
+   {
+    "type": "mission",
+    "hidden": false,
+    "index": 2,
+    "settings": {
+     "players": 4,
+     "failsRequired": 1
+    },
+    "leaderID": "uid-test-02",
+    "actions": [
+     {
+      "playerID": "uid-test-01",
+      "value": "fail"
+     },
+     {
+      "playerID": "uid-test-05",
+      "value": "success"
+     },
+     {
+      "playerID": "uid-test-08",
+      "value": "success"
+     },
+     {
+      "playerID": "uid-test-09",
+      "value": "success"
+     }
+    ],
+    "result": "fail",
+    "fails": 1
+   },
+   {
+    "type": "checkLoyalty",
+    "validatorID": "uid-test-06",
+    "inspectedID": "uid-test-01"
+   },
+   {
+    "type": "announceLoyalty",
+    "announcerID": "uid-test-06",
+    "targetID": "uid-test-01",
+    "announced": "evil",
+    "actual": "evil"
+   },
+   {
+    "type": "vote",
+    "anonymous": false,
+    "index": 0,
+    "result": "approve",
+    "leaderID": "uid-test-03",
+    "team": [
+     {
+      "id": "uid-test-01"
+     },
+     {
+      "id": "uid-test-05"
+     },
+     {
+      "id": "uid-test-06"
+     },
+     {
+      "id": "uid-test-08"
+     },
+     {
+      "id": "uid-test-09"
+     }
+    ],
+    "forced": false,
+    "votes": [
+     {
+      "playerID": "uid-test-01",
+      "value": "reject",
+      "onMission": true
+     },
+     {
+      "playerID": "uid-test-02",
+      "value": "approve",
+      "onMission": false
+     },
+     {
+      "playerID": "uid-test-03",
+      "value": "approve",
+      "onMission": false
+     },
+     {
+      "playerID": "uid-test-04",
+      "value": "reject",
+      "onMission": false
+     },
+     {
+      "playerID": "uid-test-05",
+      "value": "approve",
+      "onMission": true
+     },
+     {
+      "playerID": "uid-test-06",
+      "value": "approve",
+      "onMission": true
+     },
+     {
+      "playerID": "uid-test-07",
+      "value": "approve",
+      "onMission": false
+     },
+     {
+      "playerID": "uid-test-08",
+      "value": "approve",
+      "onMission": true
+     },
+     {
+      "playerID": "uid-test-09",
+      "value": "approve",
+      "onMission": true
+     }
+    ]
+   },
+   {
+    "type": "mission",
+    "hidden": false,
+    "index": 3,
+    "settings": {
+     "players": 5,
+     "failsRequired": 2
+    },
+    "leaderID": "uid-test-03",
+    "actions": [
+     {
+      "playerID": "uid-test-01",
+      "value": "fail"
+     },
+     {
+      "playerID": "uid-test-05",
+      "value": "success"
+     },
+     {
+      "playerID": "uid-test-06",
+      "value": "success"
+     },
+     {
+      "playerID": "uid-test-08",
+      "value": "success"
+     },
+     {
+      "playerID": "uid-test-09",
+      "value": "success"
+     }
+    ],
+    "result": "success",
+    "fails": 1
+   },
+   {
+    "type": "assassinate",
+    "result": "miss",
+    "assassinID": "uid-test-03",
+    "assassinateType": "merlin",
+    "killedIDs": [
+     "uid-test-02"
+    ]
+   }
+  ],
+  "players": [
+   {
+    "index": 2,
+    "id": "uid-test-01",
+    "role": "morgana",
+    "features": {
+     "ladyOfLake": "has"
+    }
+   },
+   {
+    "index": 3,
+    "id": "uid-test-02",
+    "role": "servant",
+    "features": {
+     "isSelected": true
+    }
+   },
+   {
+    "index": 4,
+    "id": "uid-test-03",
+    "role": "minion",
+    "features": {
+     "isAssassin": true,
+     "isLeader": true
+    }
+   },
+   {
+    "index": 5,
+    "id": "uid-test-04",
+    "role": "mordred",
+    "features": {}
+   },
+   {
+    "index": 6,
+    "id": "uid-test-05",
+    "role": "servant",
+    "features": {}
+   },
+   {
+    "index": 7,
+    "id": "uid-test-06",
+    "role": "percival",
+    "features": {
+     "ladyOfLake": "used"
+    }
+   },
+   {
+    "index": 8,
+    "id": "uid-test-07",
+    "role": "servant",
+    "features": {}
+   },
+   {
+    "index": 9,
+    "id": "uid-test-08",
+    "role": "servant",
+    "features": {
+     "ladyOfLake": "used"
+    }
+   },
+   {
+    "index": 1,
+    "id": "uid-test-09",
+    "role": "merlin",
+    "features": {}
+   }
+  ],
+  "addonsData": {
+   "assassin": {
+    "assassinateTargets": [
+     "merlin"
+    ]
+   }
+  },
+  "features": {},
+  "timer": {
+   "active": false
+  }
+ }
+}
