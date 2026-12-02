@@ -4,10 +4,13 @@
  * （站長 2026-12-01；docs/ai/gap/acd-openings.md；.github/workflows/arena-acd.yml 用）。只跑百科AI 引擎，不用任何 token。
  *
  *   arena:acd play  --lines base,S-F-1,... [--from 0] [--to 151200] [--block i/k] [--seed acd-1] [--measure 1]
- *                   [--workers 2] --out block.json
+ *                   [--subset scripts/arena/acd-subset.json --k 1000] [--workers 2] --out block.json
  *     跑位置 [from, to) 的第 i 塊（共 k 塊）：每個位置一種配置（acdStats.ts `configAt`），每條線各打一局（同一個 seed：成對）。
+ *     有 --subset 時改跑代表性樣本組合的第 K 組（docs/ai/acd_subset.md；忽略 from／to），seed 要用 acd-2026-12-01 權重才準。
  *   arena:acd merge --in 資料夾[,資料夾…] [--json out.json] [--md out.md] [--summary 檔案] [--humans games_cache.json]
+ *                   [--subset scripts/arena/acd-subset.json --k 1000]
  *     合併分塊，算每條線的三種結局、藍勝、任務三藍、刺中率、資訊量，以及和對照（base）在同樣配置上的成對差（95% 區間）。
+ *     有 --subset 時另外印加權估計（≈ 完整 151,200 局的三紅／三藍死／三藍活）。
  *   arena:acd humans [--games games_cache.json]
  *     真人局 1-1～1-3 的類別與組合（只有合計數字）。
  *   arena:acd lines
@@ -21,7 +24,7 @@ import { CONFIGS } from '../src/arena/fullCoverage';
 import { defaultWorkers, runSharded, stripShardArgs } from './arena/shard';
 import { ANY, LINES, lineById } from './arena/acdLines';
 import { playAcdGame, type AcdGame } from './arena/acdPlay';
-import { ACD_SCHEMA, LEADER_GROUPS, blockRange, configAt, emptyColumn, mergeBlocks, pushGame, summarize, type AcdBlockFile, type LineSummary } from './arena/acdStats';
+import { ACD_SCHEMA, LEADER_GROUPS, blockPositions, configAt, emptyColumn, mergeBlocks, parseSubset, pushGame, summarize, weightedSplit, type AcdBlockFile, type AcdSubset, type LineSummary } from './arena/acdStats';
 import { parseHumanGames, studyHumans, type HumanStudy, type Tally } from './arena/acdHumans';
 
 const SERVER_ROOT = path.resolve(__dirname, '..');
@@ -49,22 +52,28 @@ async function play(args: Map<string, string>): Promise<void> {
   const from = Number.parseInt(args.get('from') ?? '0', 10);
   const to = Number.parseInt(args.get('to') ?? String(CONFIGS), 10);
   const [bi, bk] = (args.get('block') ?? '0/1').split('/').map((x) => Number.parseInt(x, 10));
-  const { start, end } = blockRange(from, to, bi, bk);
+  const subset = loadSubsetArg(args);
+  const positions = blockPositions(from, to, bi, bk, subset);
+  const start = subset ? 0 : positions[0] ?? from;
+  const end = subset ? 0 : start + positions.length;
   const seed = args.get('seed') ?? 'acd-1';
   const measure = (args.get('measure') ?? '1') !== '0';
   const workers = args.has('workers') ? Number.parseInt(args.get('workers')!, 10) : defaultWorkers();
   const out = resolveArg(args.get('out') ?? 'acd-block.json');
-  console.log(`ACD 位置 ${start}..${end - 1}（${end - start} 種配置 × ${lines.length} 條線 = ${(end - start) * lines.length} 局）；seed ${seed}；${measure ? '量' : '不量'}資訊量；${workers} 個行程`);
+  const n = positions.length;
+  const where = subset ? `代表性樣本 K = ${subset.k} 的第 ${bi + 1}／${bk} 段` : `ACD 位置 ${start}..${end - 1}`;
+  console.log(`${where}（${n} 種配置 × ${lines.length} 條線 = ${n * lines.length} 局）；seed ${seed}；${measure ? '量' : '不量'}資訊量；${workers} 個行程`);
   const engine = new SelfPlayEngine();
   const started = Date.now();
-  const games = await runSharded<Record<string, AcdGame>>(end - start, async (k) => {
-    const c = configAt(start + k);
+  const games = await runSharded<Record<string, AcdGame>>(n, async (k) => {
+    const c = configAt(positions[k]);
     const rec: Record<string, AcdGame> = {};
     for (const l of lines) rec[l.id] = await quietly(() => playAcdGame(engine, seed, c, l.line, { measure }));
     return rec;
   }, workers, `arena:acd ${bi + 1}/${bk}`);
   const elapsedSec = Math.round((Date.now() - started) / 100) / 10;
   const file: AcdBlockFile = { schema: ACD_SCHEMA, format: 'acd-block', seed, measure, start, end, elapsedSec, workers, lines: {} };
+  if (subset) file.positions = positions;
   for (const l of lines) {
     const col = emptyColumn();
     for (const g of games) pushGame(col, g[l.id]);
@@ -72,8 +81,15 @@ async function play(args: Map<string, string>): Promise<void> {
   }
   fs.mkdirSync(path.dirname(out), { recursive: true });
   fs.writeFileSync(out, JSON.stringify(file));
-  const n = (end - start) * lines.length;
-  console.log(`完成 ${n} 局，${elapsedSec} 秒（這台每秒 ${(n / Math.max(elapsedSec, 0.1)).toFixed(2)} 局）→ ${out}`);
+  const total = n * lines.length;
+  console.log(`完成 ${total} 局，${elapsedSec} 秒（這台每秒 ${(total / Math.max(elapsedSec, 0.1)).toFixed(2)} 局）→ ${out}`);
+}
+
+function loadSubsetArg(args: Map<string, string>): AcdSubset | null {
+  if (!args.has('subset')) return null;
+  const k = Number.parseInt(args.get('k') ?? '', 10);
+  if (!(k > 0)) throw new Error('--subset 要配 --k（100、300、1000 或 3000）');
+  return parseSubset(JSON.parse(fs.readFileSync(resolveArg(args.get('subset')!), 'utf8')), k);
 }
 
 function listJson(dir: string): string[] {
@@ -145,6 +161,19 @@ export function summaryMarkdown(rows: readonly LineSummary[], humans: HumanStudy
   return out.join('\n');
 }
 
+export function weightedMarkdown(rows: readonly ({ id: string } & ReturnType<typeof weightedSplit>)[], k: number): string {
+  const out = [
+    `代表性樣本 K = ${k} 的加權估計（≈ 完整 151,200 局；docs/ai/acd_subset.md）：`,
+    '',
+    '| 線 | 局數 | 權重覆蓋 | 三紅／三藍死／三藍活（加權） | 任務三藍 |',
+    '|---|---|---|---|---|',
+  ];
+  for (const r of rows) {
+    out.push(`| ${r.id} | ${r.games} | ${pct(r.coverage)} | ${pct(r.threeRed)}／${pct(r.merlinKilled)}／${pct(r.threeBlue)} | ${pct(r.merlinKilled + r.threeBlue)} |`);
+  }
+  return out.join('\n');
+}
+
 function merge(args: Map<string, string>): void {
   const dirs = (args.get('in') ?? '').split(',').filter(Boolean).map(resolveArg);
   const files = dirs.flatMap(listJson).map((f) => JSON.parse(fs.readFileSync(f, 'utf8')) as AcdBlockFile).filter((f) => f && f.format === 'acd-block');
@@ -163,11 +192,15 @@ function merge(args: Map<string, string>): void {
     gamesPerRunnerSec: runnerSec > 0 ? Math.round((games / runnerSec) * 100) / 100 : 0,
     lines: rows, humans,
   };
+  const subset = loadSubsetArg(args);
+  const weighted = subset ? order.map((id) => ({ id, ...weightedSplit(merged.lines.get(id)!, subset) })) : null;
+  if (weighted) Object.assign(result, { subsetK: subset!.k, weighted });
   const md = [
     `### ACD 開局分支（seed \`${merged.seed}\`，${files.length} 塊、${games.toLocaleString('en-US')} 局）`,
     '',
     `runner 時間合計 ${(runnerSec / 3600).toFixed(2)} 小時；每台每秒 ${result.gamesPerRunnerSec} 局；最慢的一塊 ${(result.slowestBlockSec / 60).toFixed(1)} 分鐘。`,
     '',
+    ...(weighted ? [weightedMarkdown(weighted, subset!.k), ''] : []),
     summaryMarkdown(rows, humans),
     '',
   ].join('\n');
