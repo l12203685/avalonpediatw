@@ -29,7 +29,8 @@ describe('round 93 switches', () => {
   it('exist, default off and off in the legacy set, parse', () => {
     for (const k of KEYS) {
       expect(AGENT_TUNING_KEYS).toContain(k);
-      expect(DEFAULT_AGENT_TUNING[k]).toBe(0);
+      // 站長裁定 2026-12-02（#303 選 C）：exactCopy93=0.6、redSpread93=0.95；其他預設關。
+      expect(DEFAULT_AGENT_TUNING[k]).toBe(k === 'exactCopy93' ? 0.6 : k === 'redSpread93' ? 0.95 : 0);
       expect(LEGACY_AGENT_TUNING[k]).toBe(0);
     }
     expect(parseTuningFlag('ironBite93=1')).toEqual({ ironBite93: 1 });
@@ -86,7 +87,7 @@ describe('redSpreadTeam93', () => {
   it('off or a blue leader: unchanged', () => {
     const red = obsOf(R2RED, { kind: 'team', seat: '6' });
     const pipe = sel(['P6', 'P5', 'P4', 'P10']);
-    expect(redSpreadTeam93(DEFAULT_AGENT_TUNING, red, pipe, ok)).toBe(pipe);
+    expect(redSpreadTeam93(T({ redSpread93: 0 }), red, pipe, ok)).toBe(pipe);
     const blue = obsOf(R2, { kind: 'team', seat: '3' });
     const bp = sel(['P3', 'P4', 'P5', 'P10']);
     expect(redSpreadTeam93(T({ redSpread93: 0.01 }), blue, bp, ok)).toBe(bp);
@@ -125,7 +126,7 @@ describe('exactCopyTeam93', () => {
   it('off, a red leader, or a role outside the bits: unchanged (same object)', () => {
     const obs = obsOf(R1, { kind: 'team', seat: '2' });
     const copy = sel(['P2', 'P4', 'P5']);
-    expect(exactCopyTeam93(DEFAULT_AGENT_TUNING, obs, copy, ok)).toBe(copy);
+    expect(exactCopyTeam93(T({ exactCopy93: 0 }), obs, copy, ok)).toBe(copy);
     expect(exactCopyTeam93(T({ exactCopy93: 0.01, exactCopyRoles93: 2 }), obs, copy, ok)).toBe(copy);
     const fresh = sel(['P2', 'P3', 'P10']);
     expect(exactCopyTeam93(T({ exactCopy93: 0.01 }), obs, fresh, ok)).toBe(fresh);
