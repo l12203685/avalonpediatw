@@ -594,7 +594,7 @@ def tables_md(res):
     o.append('|---|---|---|---|---|---|')
     for K, s in res['strata'].items():
         o.append(f"| {K} | {s['count']} | {s['minN']:,}–{s['maxN']:,} | {s['minN_h']}–{s['maxN_h']} | "
-                 f"{'／'.join(pp(e, 1) + '%' for e in s['eta2Base'])} | {(1 / s['neymanVsProp'] - 1) * -100:.1f}% |")
+                 f"{'／'.join(pp(e, 1) + '%' for e in s['eta2Base'])} | {(1 - s['neymanVsProp']) * 100:.1f}% |")
     L = res['lines']
     o.append('')
     o.append(f"## 12 條開局線（位置 0..{L['pool'] - 1:,}，每條 {L['pool']:,} 局；沒有用來挑樣本；每格重抽 {res['draws']} 次）")
@@ -666,7 +666,7 @@ def main():
     p.add_argument('--out', default=os.path.join(HERE, 'arena/acd-rws.json'))
     p = sub.add_parser('validate')
     p.add_argument('--outcomes', default=os.path.join(REPO, 'docs/ai/gap/acd-outcomes.json'))
-    p.add_argument('--draws', type=int, default=200)
+    p.add_argument('--draws', type=int, default=1000)
     p.add_argument('--fresh', default='')
     p.add_argument('--json', default=os.path.join(REPO, 'docs/ai/gap/rws-study.json'))
     p.add_argument('--md', default=os.path.join(REPO, 'docs/ai/gap/rws-tables.md'))
