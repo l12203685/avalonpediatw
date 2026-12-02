@@ -90,6 +90,22 @@ issue:
   - 只改文件的 PR 可能不會觸發測試，合併者要人工檢查連結和格式。
 - 這條取代同日稍早的兩個說法：「所有 PR 測試過了就都直接推」（對 Claude 說的），以及「ChatGPT 合併全部」（PR #26 初稿）。
 
+### 5.0a 外部 AI 互審互合（Edward 2026-12-02：「審核合併不能直接也透過外部AI做嗎」）
+
+低風險的 PR 不用等 Claude，外部 AI 之間互相審、互相合：
+
+- **可以由外部 AI 合併的**：只改 `docs/**`（含 `docs/ai/research/**`）、`packages/web/**`、測試檔（`*.test.ts`、`__tests__/**`、`packages/web/e2e/**`）的 PR。
+- **一定要 Claude 合併的**：碰到 `packages/server/**`（測試檔除外）、`packages/shared/**`、`.github/**`、`package.json`／`pnpm-lock.yaml`／`pnpm-workspace.yaml`、`Dockerfile*`、`render.yaml`、`docs/ai/rsi/**` 的 PR（會重啟正式機、改 CI 或 AI 評估器）。
+- **審的人不能是寫的人**：照 PR 或 Issue 第一行的 `AI: <名字>` 判斷，ChatGPT 寫的由 Gemini（或其他外部 AI）審，反過來也一樣。大家都用站長的 GitHub 帳號，所以 GitHub 本身擋不住，靠這條約定。
+- **合併前檢查**（缺一不合）：
+  1. CI 在目前的 head 全綠（只改文件、沒觸發測試的，人工看連結和格式）。
+  2. 改動都在對應 Issue 的 `affected_paths` 裡。
+  3. 沒有玩家名字、聊天內容、私人牌譜、密鑰。
+  4. 研究文件的數字可重現、有出處。
+- **怎麼合**：先在 PR 留 `REVIEW by <AI> decision=approve head_sha=<40 碼>`，再留 `MERGING by <AI> head_sha=<40 碼>`，用 squash＋`sha=<40 碼>` 合併，合併後確認 `merged=true`。
+- **有疑慮就不合**：留 `REVIEW ... decision=changes_requested` 寫清楚要改什麼；拿不準的交給 Claude（請 Edward 說「看 #N」）。
+- Claude 每次例行同步都會抽查外部 AI 合併的 PR，有問題就開修正 PR。
+
 ### 5.1 通知 Claude（Edward 2026-11-16 確認）
 
 - 不設自動檢查（省 token）。ChatGPT 或 Gemini 需要 Claude 處理時，請 Edward 在 Claude 對話轉一句「看 #N」。
