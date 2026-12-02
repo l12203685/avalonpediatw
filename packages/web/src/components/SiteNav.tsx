@@ -8,6 +8,7 @@ import { useInstallPrompt } from '../hooks/useInstallPrompt';
 import IOSInstallGuide from './IOSInstallGuide';
 import ForceUpdateButton from './ForceUpdateButton';
 import LanguageSwitcher from './LanguageSwitcher';
+import AccountMenu from './AccountMenu';
 import { goSitePage } from './start/siteGo';
 import { TOP_TABS, TOP_TAB_STATE, siteTabOf, type SiteTab } from '../utils/siteNav';
 import '../i18n/start';
@@ -17,8 +18,9 @@ import { START_NS } from '../i18n/start';
  * 全站頂端導覽列（結構在 utils/siteNav.ts）。
  *
  * 站長 2026-12-02 第三輪：「更多內容是不是其實可以全部放到列表上?」——沒有下拉選單了，六格都在列上：
- * 首頁｜戰績統計｜數據分析｜牌譜紀錄｜百科攻略｜問題回報。右邊只留語言＋更新（第二輪：「右上角的 [開局] [LINE] [DC]
+ * 首頁｜戰績統計｜數據分析｜牌譜紀錄｜百科攻略｜問題回報。右邊是帳號鈕＋語言＋更新（第二輪：「右上角的 [開局] [LINE] [DC]
  * 應該都可以拿掉 因為首頁就有了」），管理員多一顆「管理」。社群連結、直播回放在首頁「一起玩阿瓦隆」。
+ * 帳號鈕（站長 2026-12-02「網站哪邊有用 github 登入?」）：訪客「登入」→ 用 GitHub 登入／其他登入方式；已登入 → 個人頁、設定。
  *
  * 寬度：<640px 上列 logo＋站名＋語言＋更新，下面六格排 3×2（360px 也放得下）；640～1023px 六格排一列；
  * 1024px 以上全部一列。底色不透明（站長截圖裡半透明的選單會透出後面的字），不橫向捲動（#274）。
@@ -99,6 +101,8 @@ export default function SiteNav({ active }: { active: GameState }): JSX.Element 
               compact
               className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-900 text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white disabled:cursor-wait disabled:opacity-50"
             />
+            {/* 帳號鈕放最右邊：選單靠右對齊畫面，360px 也不會超出左邊 */}
+            <AccountMenu />
           </div>
         </div>
 

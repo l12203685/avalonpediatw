@@ -5,7 +5,7 @@ import { submitFeedback } from '../services/api';
 import { getStoredToken } from '../services/socket';
 import { feedbackPage, rememberMyReport } from '../utils/reports';
 import { feedbackIssueUrl } from '../utils/githubAccount';
-import { GitHubMark, useGitHubStatus } from './GitHubLogin';
+import { GitHubMark, GuestGitHubLogin, useGitHubStatus } from './GitHubLogin';
 
 /**
  * 問題回報的表單（右下角「問題回報」與「回報與修正」頁共用；站長 2026-11-19 把回報頁做成留言板）。
@@ -94,6 +94,8 @@ export default function FeedbackForm({ onSent, extra }: {
         內容會貼到 LINE 群組和 DC 的「同步閒聊」（群組成員看得到暱稱），也會公開在網站「回報與修正」頁（不顯示暱稱）。
         請不要寫別人的名字或個人資料。管理者每天處理，修好會在那頁寫怎麼改的。也可以在 LINE 或 DC 打 /回報 內容。
       </p>
+      {/* 訪客：可以先用 GitHub 登入（站長 2026-12-02「網站哪邊有用 github 登入?」）；不登入也能回報 */}
+      <GuestGitHubLogin testId="feedback-github-login" hint="不登入也能回報；登入後可以改用自己的 GitHub 帳號開 Issue。" />
       {gh.linked && gh.login && (
         <a
           href={feedbackIssueUrl(message, current.label)}

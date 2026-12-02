@@ -11,7 +11,7 @@ import {
   type ClaimData, type IdSummary, type SearchHit,
 } from '../components/idClaim/claimIndex';
 import { displaySeatNumber } from '../utils/seatDisplay';
-import { GitHubMark, useGitHubStatus } from '../components/GitHubLogin';
+import { GitHubMark, GuestGitHubLogin, useGitHubStatus } from '../components/GitHubLogin';
 import { getStoredToken } from '../services/socket';
 import { submitKnightClaim, KnightApiError } from '../services/myKnight';
 
@@ -214,6 +214,10 @@ export default function IdClaimPage(): JSX.Element {
         </label>
       </Section>
 
+      {/* 訪客：先用 GitHub 登入，主 ID 就能同時綁到自己的帳號（站長 2026-12-02「網站哪邊有用 github 登入?」） */}
+      <div className="mt-3">
+        <GuestGitHubLogin testId="id-claim-github-login" hint="不登入也能送認領；用 GitHub 登入後，主 ID 可以同時綁到你的帳號。" />
+      </div>
       {gh.linked && gh.login && (
         <label className="mt-3 flex items-start gap-2 rounded-lg border border-zinc-700 bg-zinc-900/70 p-3 text-xs leading-relaxed text-zinc-300" data-testid="id-claim-bind-account">
           <input type="checkbox" checked={bindToAccount} onChange={(e) => setBindToAccount(e.target.checked)} className="mt-0.5" />

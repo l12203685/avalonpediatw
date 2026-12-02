@@ -9,7 +9,7 @@ import { REPO_URL, taipeiStamp } from '../../utils/siteConsole';
 import type { OpenTasks } from '../../utils/startPage';
 import { cardCls } from './PlayBlock';
 import { goSitePage } from './siteGo';
-import { GitHubSignedInNote } from '../GitHubLogin';
+import { GitHubSignedInNote, GuestGitHubLogin } from '../GitHubLogin';
 
 /**
  * 首頁「一起做AI研究」（站長 2026-12-02 目標 2：用 AI 協助這個系統發展）：docs/JOIN_PROMPT.md 的三步驟＋那段話（即時讀、可複製）、
@@ -126,6 +126,10 @@ export default function ContributeBlock(): JSX.Element {
           <li>
             {t('step1')}{' '}
             <a href="https://github.com/signup" target="_blank" rel="noopener noreferrer" className="text-indigo-300 underline">github.com/signup</a>
+            {/* 訪客、server 設定好 GitHub 時：註冊完直接在這裡用 GitHub 登入（已登入就看上面那行「已用 GitHub 帳號 @login 登入」） */}
+            <div className="mt-1.5">
+              <GuestGitHubLogin testId="start-github-login" label={t('account.github')} hint={t('githubLoginHint')} />
+            </div>
           </li>
           <li>{t('step2')}</li>
           <li>{t('step3')}</li>
