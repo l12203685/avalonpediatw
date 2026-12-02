@@ -33,7 +33,8 @@ const proposal = (id: string, round: number, attempt: number) =>
   ({ kind: 'proposal' as const, proposal: stageDecision(BANK.games[gi(id)], { round, attempt }) as number });
 const gameOf = (exerciseId: string): string => exerciseId.split('-')[0];
 
-const ROLE_WORDS = /梅林|派西|莫甘娜|刺客|莫德雷德|莫德|奧伯倫|忠臣|紅方|藍方|好人|壞人/u;
+// 全名和牌譜簡寫（梅 派 娜 德 奧 忠；#343 起莫德雷德簡寫「德」）。
+const ROLE_WORDS = /梅林|派西|莫甘娜|刺客|莫德雷德|莫德|奧伯倫|忠臣|紅方|藍方|好人|壞人|[梅派娜德奧忠]/u;
 
 describe('similarSpots', () => {
   it('suggests spots from other games only, never the current one', () => {
