@@ -14,6 +14,7 @@ import type { HeuristicAgent } from '../../src/ai/HeuristicAgent';
 import type { SelfPlayEngine } from '../../src/ai/SelfPlayEngine';
 import { seededRandom, withSeededRandom } from '../../src/ai/benchmark/agreement';
 import type { AgentAction, AvalonAgent, PlayerObservation } from '../../src/ai/types';
+import type { AgentTuning } from '../../src/ai/AgentTuning';
 import { bayesOptionsOf, bayesWorlds, type BayesOptions } from '../../src/ai/belief/BayesBelief';
 import { loyalViewOf } from '../../src/ai/RedR1Teammate';
 import { resolveProfileTuning } from '../../src/arena/profile';
@@ -62,7 +63,7 @@ class GameState {
   readonly h: [number, number, number] = [-1, -1, -1];
   id: [number, number] = [-1, -1];
   roles: string[] = [];
-  constructor(readonly line: AcdLine | null, readonly c: number, readonly measure: boolean, readonly opts: BayesOptions) {}
+  constructor(readonly line: AcdLine | null, readonly c: number, readonly measure: boolean, readonly opts: BayesOptions, readonly tuning: Partial<AgentTuning> | null = null) {}
 }
 
 export function r1Proposals(obs: PlayerObservation): number {
@@ -92,7 +93,9 @@ class AcdSeat implements AvalonAgent {
     this.role = obs.myRole as string;
     this.team = obs.myTeam === 'evil' ? 'evil' : 'good';
     this.seatOrder = [...obs.allPlayerIds];
-    this.inner = buildKnightAgent(this.agentId, resolveProfileTuning(null, this.role, this.team), undefined, undefined);
+    // 變體（--variants）：預設引擎再套開關覆寫；沒有覆寫時和原本逐局相同。
+    const base = resolveProfileTuning(null, this.role, this.team);
+    this.inner = buildKnightAgent(this.agentId, this.g.tuning ? { ...base, ...this.g.tuning } : base, undefined, undefined);
     this.inner.onGameStart(obs);
   }
 
@@ -225,6 +228,8 @@ export function bestTeam(view: PlayerObservation, post: { worlds: readonly numbe
 export interface PlayOptions {
   /** 量資訊量（慢一些）。 */
   measure?: boolean;
+  /** 引擎變體：預設引擎再套這些開關（RWS 的成對比較；同一個 seed = 共同亂數，docs/ai/rws.md）。 */
+  tuning?: Partial<AgentTuning> | null;
 }
 
 let loyalOpts: BayesOptions | null = null;
@@ -237,7 +242,7 @@ function measureOptions(): BayesOptions {
 export async function playAcdGame(engine: SelfPlayEngine, seed: string, c: number, line: AcdLine | null, opts: PlayOptions = {}): Promise<AcdGame> {
   const roles = decodeConfig(c);
   const gameSeed = `${seed}|c${c}`;
-  const g = new GameState(line, c, opts.measure === true, opts.measure ? measureOptions() : {});
+  const g = new GameState(line, c, opts.measure === true, opts.measure ? measureOptions() : {}, opts.tuning ?? null);
   g.roles = [...roles];
   const agents = roles.map((_, i) => new AcdSeat(idOf(i + 1), gameSeed, g));
   const originalRandom = Math.random;

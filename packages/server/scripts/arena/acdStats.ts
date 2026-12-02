@@ -51,6 +51,8 @@ export interface AcdBlockFile {
   workers: number;
   /** 代表性樣本（--subset）：第 k 局是位置 positions[k]（沒有這個欄位 = 連續的 start..end−1）。 */
   positions?: number[];
+  /** 引擎變體（--variants）：代號 → 寫法（arena/acdVariants.ts）。 */
+  variants?: Record<string, string>;
   lines: Record<string, LineColumn>;
 }
 
