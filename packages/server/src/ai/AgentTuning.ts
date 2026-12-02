@@ -3207,7 +3207,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   redPlan92: 1, // 站長裁定 2026-12-02（#301 選 C：真人桌、機器人桌都開）
   ironBite93: 0,
   redSpread93: 0,
-  exactCopy93: 0,
+  exactCopy93: 0.6, // 站長裁定 2026-12-02（#303 選 C：照派真人桌、機器人桌都大幅減少；藍方三個角色，完全照派 12.3% → 約 5%，真人 4.5%）
   exactCopyRoles93: 0,
   issue238Ai01: 0,
   issue238Ai02: 0,

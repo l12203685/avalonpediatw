@@ -125,7 +125,7 @@ describe('exactCopyTeam93', () => {
   it('off, a red leader, or a role outside the bits: unchanged (same object)', () => {
     const obs = obsOf(R1, { kind: 'team', seat: '2' });
     const copy = sel(['P2', 'P4', 'P5']);
-    expect(exactCopyTeam93(DEFAULT_AGENT_TUNING, obs, copy, ok)).toBe(copy);
+    expect(exactCopyTeam93(T({ exactCopy93: 0 }), obs, copy, ok)).toBe(copy);
     expect(exactCopyTeam93(T({ exactCopy93: 0.01, exactCopyRoles93: 2 }), obs, copy, ok)).toBe(copy);
     const fresh = sel(['P2', 'P3', 'P10']);
     expect(exactCopyTeam93(T({ exactCopy93: 0.01 }), obs, fresh, ok)).toBe(fresh);
