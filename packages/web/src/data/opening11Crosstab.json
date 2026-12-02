@@ -1,0 +1,2814 @@
+{
+ "note": "1-1 派法交叉表（第 44c 回合的變體：忠臣 1家 1-1 派 3 人，依 5家／0家 陣營分四張；列＝派自己／外灑 × 2～4家幾人，欄＝6～9家幾人）。從站長的 claude.ai artifact「1-1 派法交叉表」搬來（2026-12-02），只有彙總數字，沒有玩家名字。見 docs/ai/optimization_loop.md〈第 44c 回合〉。",
+ "sources": {
+  "selfplay": "自我對打（35.9 萬局）",
+  "real": "真人局（全部 2,270）",
+  "realLoyal1": "真人局（1家 是忠臣 944）"
+ },
+ "selfplay": {
+  "5藍0藍": [
+   {
+    "self": "派自己",
+    "a": 0,
+    "b": 0,
+    "n50": 2,
+    "n": 835,
+    "missionRate": 89.0,
+    "winRate": 75.3,
+    "winDiffVsDefault": 26.7,
+    "winDiffCI95": 4.3
+   },
+   {
+    "self": "派自己",
+    "a": 0,
+    "b": 1,
+    "n50": 1,
+    "n": 6744,
+    "missionRate": 75.7,
+    "winRate": 53.3,
+    "winDiffVsDefault": 5.1,
+    "winDiffCI95": 1.5
+   },
+   {
+    "self": "派自己",
+    "a": 0,
+    "b": 2,
+    "n50": 0,
+    "n": 4987,
+    "missionRate": 73.2,
+    "winRate": 41.3,
+    "winDiffVsDefault": -6.0,
+    "winDiffCI95": 1.8
+   },
+   {
+    "self": "派自己",
+    "a": 1,
+    "b": 0,
+    "n50": 1,
+    "n": 4846,
+    "missionRate": 77.1,
+    "winRate": 52.6,
+    "winDiffVsDefault": 5.3,
+    "winDiffCI95": 1.8
+   },
+   {
+    "self": "派自己",
+    "a": 1,
+    "b": 1,
+    "n50": 0,
+    "n": 9951,
+    "missionRate": 73.5,
+    "winRate": 42.6,
+    "winDiffVsDefault": -4.7,
+    "winDiffCI95": 1.3
+   },
+   {
+    "self": "派自己",
+    "a": 2,
+    "b": 0,
+    "n50": 0,
+    "n": 2479,
+    "missionRate": 73.8,
+    "winRate": 43.8,
+    "winDiffVsDefault": -4.1,
+    "winDiffCI95": 2.4
+   },
+   {
+    "self": "外灑",
+    "a": 0,
+    "b": 1,
+    "n50": 2,
+    "n": 3236,
+    "missionRate": 75.0,
+    "winRate": 57.1,
+    "winDiffVsDefault": 8.7,
+    "winDiffCI95": 2.3
+   },
+   {
+    "self": "外灑",
+    "a": 0,
+    "b": 2,
+    "n50": 1,
+    "n": 9984,
+    "missionRate": 70.0,
+    "winRate": 40.5,
+    "winDiffVsDefault": -6.9,
+    "winDiffCI95": 1.3
+   },
+   {
+    "self": "外灑",
+    "a": 0,
+    "b": 3,
+    "n50": 0,
+    "n": 3330,
+    "missionRate": 66.8,
+    "winRate": 32.4,
+    "winDiffVsDefault": -14.8,
+    "winDiffCI95": 2.2
+   },
+   {
+    "self": "外灑",
+    "a": 1,
+    "b": 0,
+    "n50": 2,
+    "n": 2451,
+    "missionRate": 83.8,
+    "winRate": 61.7,
+    "winDiffVsDefault": 14.6,
+    "winDiffCI95": 2.6
+   },
+   {
+    "self": "外灑",
+    "a": 1,
+    "b": 1,
+    "n50": 1,
+    "n": 19947,
+    "missionRate": 71.2,
+    "winRate": 41.7,
+    "winDiffVsDefault": -5.1,
+    "winDiffCI95": 0.9
+   },
+   {
+    "self": "外灑",
+    "a": 1,
+    "b": 2,
+    "n50": 0,
+    "n": 15035,
+    "missionRate": 67.5,
+    "winRate": 31.8,
+    "winDiffVsDefault": -15.6,
+    "winDiffCI95": 1.0
+   },
+   {
+    "self": "外灑",
+    "a": 2,
+    "b": 0,
+    "n50": 1,
+    "n": 4934,
+    "missionRate": 73.9,
+    "winRate": 44.5,
+    "winDiffVsDefault": -1.7,
+    "winDiffCI95": 1.9
+   },
+   {
+    "self": "外灑",
+    "a": 2,
+    "b": 1,
+    "n50": 0,
+    "n": 9935,
+    "missionRate": 69.7,
+    "winRate": 34.4,
+    "winDiffVsDefault": -12.3,
+    "winDiffCI95": 1.3
+   },
+   {
+    "self": "外灑",
+    "a": 3,
+    "b": 0,
+    "n50": 0,
+    "n": 844,
+    "missionRate": 69.7,
+    "winRate": 37.2,
+    "winDiffVsDefault": -11.0,
+    "winDiffCI95": 4.6
+   }
+  ],
+  "5藍0紅": [
+   {
+    "self": "派自己",
+    "a": 0,
+    "b": 0,
+    "n50": 2,
+    "n": 849,
+    "missionRate": 32.5,
+    "winRate": 15.9,
+    "winDiffVsDefault": -7.8,
+    "winDiffCI95": 3.6
+   },
+   {
+    "self": "派自己",
+    "a": 0,
+    "b": 1,
+    "n50": 1,
+    "n": 6586,
+    "missionRate": 47.3,
+    "winRate": 24.5,
+    "winDiffVsDefault": 0.0,
+    "winDiffCI95": 1.3
+   },
+   {
+    "self": "派自己",
+    "a": 0,
+    "b": 2,
+    "n50": 0,
+    "n": 5010,
+    "missionRate": 49.7,
+    "winRate": 26.2,
+    "winDiffVsDefault": 1.0,
+    "winDiffCI95": 1.6
+   },
+   {
+    "self": "派自己",
+    "a": 1,
+    "b": 0,
+    "n50": 1,
+    "n": 4908,
+    "missionRate": 45.6,
+    "winRate": 23.7,
+    "winDiffVsDefault": -1.3,
+    "winDiffCI95": 1.5
+   },
+   {
+    "self": "派自己",
+    "a": 1,
+    "b": 1,
+    "n50": 0,
+    "n": 9920,
+    "missionRate": 47.7,
+    "winRate": 25.1,
+    "winDiffVsDefault": 0.0,
+    "winDiffCI95": 1.1
+   },
+   {
+    "self": "派自己",
+    "a": 2,
+    "b": 0,
+    "n50": 0,
+    "n": 2422,
+    "missionRate": 46.8,
+    "winRate": 25.2,
+    "winDiffVsDefault": 0.0,
+    "winDiffCI95": 2.2
+   },
+   {
+    "self": "外灑",
+    "a": 0,
+    "b": 1,
+    "n50": 2,
+    "n": 3308,
+    "missionRate": 30.8,
+    "winRate": 11.7,
+    "winDiffVsDefault": -13.3,
+    "winDiffCI95": 1.7
+   },
+   {
+    "self": "外灑",
+    "a": 0,
+    "b": 2,
+    "n50": 1,
+    "n": 10058,
+    "missionRate": 41.7,
+    "winRate": 21.8,
+    "winDiffVsDefault": -2.5,
+    "winDiffCI95": 1.1
+   },
+   {
+    "self": "外灑",
+    "a": 0,
+    "b": 3,
+    "n50": 0,
+    "n": 3385,
+    "missionRate": 44.6,
+    "winRate": 21.7,
+    "winDiffVsDefault": -4.3,
+    "winDiffCI95": 1.9
+   },
+   {
+    "self": "外灑",
+    "a": 1,
+    "b": 0,
+    "n50": 2,
+    "n": 2478,
+    "missionRate": 33.5,
+    "winRate": 13.4,
+    "winDiffVsDefault": -10.1,
+    "winDiffCI95": 2.0
+   },
+   {
+    "self": "外灑",
+    "a": 1,
+    "b": 1,
+    "n50": 1,
+    "n": 19940,
+    "missionRate": 40.7,
+    "winRate": 21.1,
+    "winDiffVsDefault": -3.3,
+    "winDiffCI95": 0.8
+   },
+   {
+    "self": "外灑",
+    "a": 1,
+    "b": 2,
+    "n50": 0,
+    "n": 14820,
+    "missionRate": 45.5,
+    "winRate": 22.4,
+    "winDiffVsDefault": -3.0,
+    "winDiffCI95": 0.9
+   },
+   {
+    "self": "外灑",
+    "a": 2,
+    "b": 0,
+    "n50": 1,
+    "n": 5030,
+    "missionRate": 39.7,
+    "winRate": 20.5,
+    "winDiffVsDefault": -2.9,
+    "winDiffCI95": 1.5
+   },
+   {
+    "self": "外灑",
+    "a": 2,
+    "b": 1,
+    "n50": 0,
+    "n": 9790,
+    "missionRate": 44.2,
+    "winRate": 22.3,
+    "winDiffVsDefault": -1.9,
+    "winDiffCI95": 1.1
+   },
+   {
+    "self": "外灑",
+    "a": 3,
+    "b": 0,
+    "n50": 0,
+    "n": 825,
+    "missionRate": 44.7,
+    "winRate": 22.7,
+    "winDiffVsDefault": -2.2,
+    "winDiffCI95": 3.9
+   }
+  ],
+  "5紅0藍": [
+   {
+    "self": "派自己",
+    "a": 0,
+    "b": 0,
+    "n50": 2,
+    "n": 803,
+    "missionRate": 43.8,
+    "winRate": 24.2,
+    "winDiffVsDefault": -6.0,
+    "winDiffCI95": 3.8
+   },
+   {
+    "self": "派自己",
+    "a": 0,
+    "b": 1,
+    "n50": 1,
+    "n": 6579,
+    "missionRate": 46.1,
+    "winRate": 29.1,
+    "winDiffVsDefault": -1.2,
+    "winDiffCI95": 1.4
+   },
+   {
+    "self": "派自己",
+    "a": 0,
+    "b": 2,
+    "n50": 0,
+    "n": 4938,
+    "missionRate": 47.9,
+    "winRate": 30.1,
+    "winDiffVsDefault": 0.7,
+    "winDiffCI95": 1.6
+   },
+   {
+    "self": "派自己",
+    "a": 1,
+    "b": 0,
+    "n50": 1,
+    "n": 4893,
+    "missionRate": 46.9,
+    "winRate": 28.7,
+    "winDiffVsDefault": -0.9,
+    "winDiffCI95": 1.6
+   },
+   {
+    "self": "派自己",
+    "a": 1,
+    "b": 1,
+    "n50": 0,
+    "n": 10113,
+    "missionRate": 48.0,
+    "winRate": 29.6,
+    "winDiffVsDefault": 0.5,
+    "winDiffCI95": 1.1
+   },
+   {
+    "self": "派自己",
+    "a": 2,
+    "b": 0,
+    "n50": 0,
+    "n": 2504,
+    "missionRate": 47.4,
+    "winRate": 29.3,
+    "winDiffVsDefault": 0.6,
+    "winDiffCI95": 2.2
+   },
+   {
+    "self": "外灑",
+    "a": 0,
+    "b": 1,
+    "n50": 2,
+    "n": 3367,
+    "missionRate": 43.5,
+    "winRate": 24.1,
+    "winDiffVsDefault": -5.2,
+    "winDiffCI95": 2.0
+   },
+   {
+    "self": "外灑",
+    "a": 0,
+    "b": 2,
+    "n50": 1,
+    "n": 9933,
+    "missionRate": 45.6,
+    "winRate": 27.3,
+    "winDiffVsDefault": -2.0,
+    "winDiffCI95": 1.2
+   },
+   {
+    "self": "外灑",
+    "a": 0,
+    "b": 3,
+    "n50": 0,
+    "n": 3290,
+    "missionRate": 45.0,
+    "winRate": 26.8,
+    "winDiffVsDefault": -2.3,
+    "winDiffCI95": 2.0
+   },
+   {
+    "self": "外灑",
+    "a": 1,
+    "b": 0,
+    "n50": 2,
+    "n": 2585,
+    "missionRate": 42.4,
+    "winRate": 22.5,
+    "winDiffVsDefault": -7.1,
+    "winDiffCI95": 2.3
+   },
+   {
+    "self": "外灑",
+    "a": 1,
+    "b": 1,
+    "n50": 1,
+    "n": 20171,
+    "missionRate": 44.5,
+    "winRate": 26.3,
+    "winDiffVsDefault": -2.6,
+    "winDiffCI95": 0.8
+   },
+   {
+    "self": "外灑",
+    "a": 1,
+    "b": 2,
+    "n50": 0,
+    "n": 14821,
+    "missionRate": 45.5,
+    "winRate": 26.3,
+    "winDiffVsDefault": -2.9,
+    "winDiffCI95": 1.0
+   },
+   {
+    "self": "外灑",
+    "a": 2,
+    "b": 0,
+    "n50": 1,
+    "n": 5076,
+    "missionRate": 44.8,
+    "winRate": 24.8,
+    "winDiffVsDefault": -4.7,
+    "winDiffCI95": 1.6
+   },
+   {
+    "self": "外灑",
+    "a": 2,
+    "b": 1,
+    "n50": 0,
+    "n": 10046,
+    "missionRate": 44.4,
+    "winRate": 25.6,
+    "winDiffVsDefault": -3.8,
+    "winDiffCI95": 1.2
+   },
+   {
+    "self": "外灑",
+    "a": 3,
+    "b": 0,
+    "n50": 0,
+    "n": 822,
+    "missionRate": 45.4,
+    "winRate": 25.4,
+    "winDiffVsDefault": -2.3,
+    "winDiffCI95": 4.2
+   }
+  ],
+  "5紅0紅": [
+   {
+    "self": "派自己",
+    "a": 0,
+    "b": 0,
+    "n50": 2,
+    "n": 477,
+    "missionRate": 13.6,
+    "winRate": 6.3,
+    "winDiffVsDefault": -0.4,
+    "winDiffCI95": 2.8
+   },
+   {
+    "self": "派自己",
+    "a": 0,
+    "b": 1,
+    "n50": 1,
+    "n": 3982,
+    "missionRate": 12.0,
+    "winRate": 6.1,
+    "winDiffVsDefault": -0.7,
+    "winDiffCI95": 0.9
+   },
+   {
+    "self": "派自己",
+    "a": 0,
+    "b": 2,
+    "n50": 0,
+    "n": 3021,
+    "missionRate": 12.5,
+    "winRate": 7.2,
+    "winDiffVsDefault": -0.1,
+    "winDiffCI95": 1.2
+   },
+   {
+    "self": "派自己",
+    "a": 1,
+    "b": 0,
+    "n50": 1,
+    "n": 3107,
+    "missionRate": 10.0,
+    "winRate": 4.2,
+    "winDiffVsDefault": -2.2,
+    "winDiffCI95": 1.0
+   },
+   {
+    "self": "派自己",
+    "a": 1,
+    "b": 1,
+    "n50": 0,
+    "n": 6078,
+    "missionRate": 11.8,
+    "winRate": 6.3,
+    "winDiffVsDefault": -0.7,
+    "winDiffCI95": 0.8
+   },
+   {
+    "self": "派自己",
+    "a": 2,
+    "b": 0,
+    "n50": 0,
+    "n": 1400,
+    "missionRate": 13.0,
+    "winRate": 7.6,
+    "winDiffVsDefault": 1.1,
+    "winDiffCI95": 1.6
+   },
+   {
+    "self": "外灑",
+    "a": 0,
+    "b": 1,
+    "n50": 2,
+    "n": 1967,
+    "missionRate": 10.6,
+    "winRate": 4.7,
+    "winDiffVsDefault": -2.2,
+    "winDiffCI95": 1.4
+   },
+   {
+    "self": "外灑",
+    "a": 0,
+    "b": 2,
+    "n50": 1,
+    "n": 6038,
+    "missionRate": 11.2,
+    "winRate": 5.1,
+    "winDiffVsDefault": -1.3,
+    "winDiffCI95": 0.8
+   },
+   {
+    "self": "外灑",
+    "a": 0,
+    "b": 3,
+    "n50": 0,
+    "n": 1945,
+    "missionRate": 13.7,
+    "winRate": 7.6,
+    "winDiffVsDefault": 0.6,
+    "winDiffCI95": 1.6
+   },
+   {
+    "self": "外灑",
+    "a": 1,
+    "b": 0,
+    "n50": 2,
+    "n": 1510,
+    "missionRate": 9.9,
+    "winRate": 4.1,
+    "winDiffVsDefault": -2.9,
+    "winDiffCI95": 1.5
+   },
+   {
+    "self": "外灑",
+    "a": 1,
+    "b": 1,
+    "n50": 1,
+    "n": 12020,
+    "missionRate": 11.4,
+    "winRate": 5.4,
+    "winDiffVsDefault": -1.2,
+    "winDiffCI95": 0.6
+   },
+   {
+    "self": "外灑",
+    "a": 1,
+    "b": 2,
+    "n50": 0,
+    "n": 8925,
+    "missionRate": 14.1,
+    "winRate": 8.2,
+    "winDiffVsDefault": 2.1,
+    "winDiffCI95": 0.7
+   },
+   {
+    "self": "外灑",
+    "a": 2,
+    "b": 0,
+    "n50": 1,
+    "n": 2951,
+    "missionRate": 11.3,
+    "winRate": 4.9,
+    "winDiffVsDefault": -1.3,
+    "winDiffCI95": 1.1
+   },
+   {
+    "self": "外灑",
+    "a": 2,
+    "b": 1,
+    "n50": 0,
+    "n": 5991,
+    "missionRate": 13.7,
+    "winRate": 8.2,
+    "winDiffVsDefault": 2.1,
+    "winDiffCI95": 0.9
+   },
+   {
+    "self": "外灑",
+    "a": 3,
+    "b": 0,
+    "n50": 0,
+    "n": 501,
+    "missionRate": 13.4,
+    "winRate": 7.8,
+    "winDiffVsDefault": 2.0,
+    "winDiffCI95": 3.1
+   }
+  ]
+ },
+ "real": {
+  "5藍0藍": [
+   {
+    "self": "派自己",
+    "a": 0,
+    "b": 0,
+    "n50": 2,
+    "n": 5,
+    "missionRate": 60.0,
+    "missionCI": [
+     23.1,
+     88.2
+    ],
+    "winRate": 40.0,
+    "winCI": [
+     11.8,
+     76.9
+    ],
+    "small": true
+   },
+   {
+    "self": "派自己",
+    "a": 0,
+    "b": 1,
+    "n50": 1,
+    "n": 102,
+    "missionRate": 62.7,
+    "missionCI": [
+     53.1,
+     71.5
+    ],
+    "winRate": 32.4,
+    "winCI": [
+     24.1,
+     41.9
+    ],
+    "small": false
+   },
+   {
+    "self": "派自己",
+    "a": 0,
+    "b": 2,
+    "n50": 0,
+    "n": 249,
+    "missionRate": 64.7,
+    "missionCI": [
+     58.5,
+     70.3
+    ],
+    "winRate": 36.9,
+    "winCI": [
+     31.2,
+     43.1
+    ],
+    "small": false
+   },
+   {
+    "self": "派自己",
+    "a": 1,
+    "b": 0,
+    "n50": 1,
+    "n": 25,
+    "missionRate": 72.0,
+    "missionCI": [
+     52.4,
+     85.7
+    ],
+    "winRate": 32.0,
+    "winCI": [
+     17.2,
+     51.6
+    ],
+    "small": true
+   },
+   {
+    "self": "派自己",
+    "a": 1,
+    "b": 1,
+    "n50": 0,
+    "n": 276,
+    "missionRate": 66.3,
+    "missionCI": [
+     60.5,
+     71.6
+    ],
+    "winRate": 37.7,
+    "winCI": [
+     32.2,
+     43.5
+    ],
+    "small": false
+   },
+   {
+    "self": "派自己",
+    "a": 2,
+    "b": 0,
+    "n50": 0,
+    "n": 25,
+    "missionRate": 64.0,
+    "missionCI": [
+     44.5,
+     79.8
+    ],
+    "winRate": 44.0,
+    "winCI": [
+     26.7,
+     62.9
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 0,
+    "b": 1,
+    "n50": 2,
+    "n": 1,
+    "missionRate": 100.0,
+    "missionCI": [
+     20.7,
+     100.0
+    ],
+    "winRate": 100.0,
+    "winCI": [
+     20.7,
+     100.0
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 0,
+    "b": 2,
+    "n50": 1,
+    "n": 8,
+    "missionRate": 62.5,
+    "missionCI": [
+     30.6,
+     86.3
+    ],
+    "winRate": 37.5,
+    "winCI": [
+     13.7,
+     69.4
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 0,
+    "b": 3,
+    "n50": 0,
+    "n": 10,
+    "missionRate": 70.0,
+    "missionCI": [
+     39.7,
+     89.2
+    ],
+    "winRate": 60.0,
+    "winCI": [
+     31.3,
+     83.2
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 1,
+    "b": 0,
+    "n": 0
+   },
+   {
+    "self": "外灑",
+    "a": 1,
+    "b": 1,
+    "n50": 1,
+    "n": 14,
+    "missionRate": 71.4,
+    "missionCI": [
+     45.4,
+     88.3
+    ],
+    "winRate": 42.9,
+    "winCI": [
+     21.4,
+     67.4
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 1,
+    "b": 2,
+    "n50": 0,
+    "n": 33,
+    "missionRate": 72.7,
+    "missionCI": [
+     55.8,
+     84.9
+    ],
+    "winRate": 39.4,
+    "winCI": [
+     24.7,
+     56.3
+    ],
+    "small": false
+   },
+   {
+    "self": "外灑",
+    "a": 2,
+    "b": 0,
+    "n50": 1,
+    "n": 3,
+    "missionRate": 100.0,
+    "missionCI": [
+     43.8,
+     100.0
+    ],
+    "winRate": 66.7,
+    "winCI": [
+     20.8,
+     93.9
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 2,
+    "b": 1,
+    "n50": 0,
+    "n": 10,
+    "missionRate": 90.0,
+    "missionCI": [
+     59.6,
+     98.2
+    ],
+    "winRate": 40.0,
+    "winCI": [
+     16.8,
+     68.7
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 3,
+    "b": 0,
+    "n": 0
+   }
+  ],
+  "5藍0紅": [
+   {
+    "self": "派自己",
+    "a": 0,
+    "b": 0,
+    "n50": 2,
+    "n": 3,
+    "missionRate": 33.3,
+    "missionCI": [
+     6.1,
+     79.2
+    ],
+    "winRate": 0.0,
+    "winCI": [
+     0.0,
+     56.2
+    ],
+    "small": true
+   },
+   {
+    "self": "派自己",
+    "a": 0,
+    "b": 1,
+    "n50": 1,
+    "n": 68,
+    "missionRate": 55.9,
+    "missionCI": [
+     44.1,
+     67.1
+    ],
+    "winRate": 32.4,
+    "winCI": [
+     22.4,
+     44.2
+    ],
+    "small": false
+   },
+   {
+    "self": "派自己",
+    "a": 0,
+    "b": 2,
+    "n50": 0,
+    "n": 156,
+    "missionRate": 55.1,
+    "missionCI": [
+     47.3,
+     62.7
+    ],
+    "winRate": 26.3,
+    "winCI": [
+     20.0,
+     33.7
+    ],
+    "small": false
+   },
+   {
+    "self": "派自己",
+    "a": 1,
+    "b": 0,
+    "n50": 1,
+    "n": 24,
+    "missionRate": 58.3,
+    "missionCI": [
+     38.8,
+     75.5
+    ],
+    "winRate": 41.7,
+    "winCI": [
+     24.5,
+     61.2
+    ],
+    "small": true
+   },
+   {
+    "self": "派自己",
+    "a": 1,
+    "b": 1,
+    "n50": 0,
+    "n": 214,
+    "missionRate": 53.7,
+    "missionCI": [
+     47.1,
+     60.3
+    ],
+    "winRate": 30.8,
+    "winCI": [
+     25.0,
+     37.3
+    ],
+    "small": false
+   },
+   {
+    "self": "派自己",
+    "a": 2,
+    "b": 0,
+    "n50": 0,
+    "n": 24,
+    "missionRate": 75.0,
+    "missionCI": [
+     55.1,
+     88.0
+    ],
+    "winRate": 54.2,
+    "winCI": [
+     35.1,
+     72.1
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 0,
+    "b": 1,
+    "n50": 2,
+    "n": 1,
+    "missionRate": 100.0,
+    "missionCI": [
+     20.7,
+     100.0
+    ],
+    "winRate": 0.0,
+    "winCI": [
+     0.0,
+     79.3
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 0,
+    "b": 2,
+    "n50": 1,
+    "n": 10,
+    "missionRate": 60.0,
+    "missionCI": [
+     31.3,
+     83.2
+    ],
+    "winRate": 40.0,
+    "winCI": [
+     16.8,
+     68.7
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 0,
+    "b": 3,
+    "n50": 0,
+    "n": 8,
+    "missionRate": 50.0,
+    "missionCI": [
+     21.5,
+     78.5
+    ],
+    "winRate": 25.0,
+    "winCI": [
+     7.1,
+     59.1
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 1,
+    "b": 0,
+    "n": 0
+   },
+   {
+    "self": "外灑",
+    "a": 1,
+    "b": 1,
+    "n50": 1,
+    "n": 12,
+    "missionRate": 41.7,
+    "missionCI": [
+     19.3,
+     68.0
+    ],
+    "winRate": 16.7,
+    "winCI": [
+     4.7,
+     44.8
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 1,
+    "b": 2,
+    "n50": 0,
+    "n": 35,
+    "missionRate": 45.7,
+    "missionCI": [
+     30.5,
+     61.8
+    ],
+    "winRate": 31.4,
+    "winCI": [
+     18.6,
+     48.0
+    ],
+    "small": false
+   },
+   {
+    "self": "外灑",
+    "a": 2,
+    "b": 0,
+    "n50": 1,
+    "n": 4,
+    "missionRate": 75.0,
+    "missionCI": [
+     30.1,
+     95.4
+    ],
+    "winRate": 50.0,
+    "winCI": [
+     15.0,
+     85.0
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 2,
+    "b": 1,
+    "n50": 0,
+    "n": 7,
+    "missionRate": 85.7,
+    "missionCI": [
+     48.7,
+     97.4
+    ],
+    "winRate": 42.9,
+    "winCI": [
+     15.8,
+     75.0
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 3,
+    "b": 0,
+    "n50": 0,
+    "n": 3,
+    "missionRate": 66.7,
+    "missionCI": [
+     20.8,
+     93.9
+    ],
+    "winRate": 66.7,
+    "winCI": [
+     20.8,
+     93.9
+    ],
+    "small": true
+   }
+  ],
+  "5紅0藍": [
+   {
+    "self": "派自己",
+    "a": 0,
+    "b": 0,
+    "n50": 2,
+    "n": 7,
+    "missionRate": 85.7,
+    "missionCI": [
+     48.7,
+     97.4
+    ],
+    "winRate": 28.6,
+    "winCI": [
+     8.2,
+     64.1
+    ],
+    "small": true
+   },
+   {
+    "self": "派自己",
+    "a": 0,
+    "b": 1,
+    "n50": 1,
+    "n": 86,
+    "missionRate": 47.7,
+    "missionCI": [
+     37.4,
+     58.1
+    ],
+    "winRate": 22.1,
+    "winCI": [
+     14.6,
+     31.9
+    ],
+    "small": false
+   },
+   {
+    "self": "派自己",
+    "a": 0,
+    "b": 2,
+    "n50": 0,
+    "n": 176,
+    "missionRate": 48.9,
+    "missionCI": [
+     41.6,
+     56.2
+    ],
+    "winRate": 29.5,
+    "winCI": [
+     23.3,
+     36.7
+    ],
+    "small": false
+   },
+   {
+    "self": "派自己",
+    "a": 1,
+    "b": 0,
+    "n50": 1,
+    "n": 17,
+    "missionRate": 41.2,
+    "missionCI": [
+     21.6,
+     64.0
+    ],
+    "winRate": 29.4,
+    "winCI": [
+     13.3,
+     53.1
+    ],
+    "small": true
+   },
+   {
+    "self": "派自己",
+    "a": 1,
+    "b": 1,
+    "n50": 0,
+    "n": 240,
+    "missionRate": 50.8,
+    "missionCI": [
+     44.5,
+     57.1
+    ],
+    "winRate": 28.8,
+    "winCI": [
+     23.4,
+     34.8
+    ],
+    "small": false
+   },
+   {
+    "self": "派自己",
+    "a": 2,
+    "b": 0,
+    "n50": 0,
+    "n": 23,
+    "missionRate": 52.2,
+    "missionCI": [
+     33.0,
+     70.8
+    ],
+    "winRate": 13.0,
+    "winCI": [
+     4.5,
+     32.1
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 0,
+    "b": 1,
+    "n": 0
+   },
+   {
+    "self": "外灑",
+    "a": 0,
+    "b": 2,
+    "n50": 1,
+    "n": 8,
+    "missionRate": 37.5,
+    "missionCI": [
+     13.7,
+     69.4
+    ],
+    "winRate": 25.0,
+    "winCI": [
+     7.1,
+     59.1
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 0,
+    "b": 3,
+    "n50": 0,
+    "n": 5,
+    "missionRate": 60.0,
+    "missionCI": [
+     23.1,
+     88.2
+    ],
+    "winRate": 0.0,
+    "winCI": [
+     -0.0,
+     43.4
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 1,
+    "b": 0,
+    "n": 0
+   },
+   {
+    "self": "外灑",
+    "a": 1,
+    "b": 1,
+    "n50": 1,
+    "n": 14,
+    "missionRate": 64.3,
+    "missionCI": [
+     38.8,
+     83.7
+    ],
+    "winRate": 57.1,
+    "winCI": [
+     32.6,
+     78.6
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 1,
+    "b": 2,
+    "n50": 0,
+    "n": 39,
+    "missionRate": 53.8,
+    "missionCI": [
+     38.6,
+     68.4
+    ],
+    "winRate": 38.5,
+    "winCI": [
+     24.9,
+     54.1
+    ],
+    "small": false
+   },
+   {
+    "self": "外灑",
+    "a": 2,
+    "b": 0,
+    "n50": 1,
+    "n": 4,
+    "missionRate": 75.0,
+    "missionCI": [
+     30.1,
+     95.4
+    ],
+    "winRate": 50.0,
+    "winCI": [
+     15.0,
+     85.0
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 2,
+    "b": 1,
+    "n50": 0,
+    "n": 7,
+    "missionRate": 28.6,
+    "missionCI": [
+     8.2,
+     64.1
+    ],
+    "winRate": 0.0,
+    "winCI": [
+     0.0,
+     35.4
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 3,
+    "b": 0,
+    "n": 0
+   }
+  ],
+  "5紅0紅": [
+   {
+    "self": "派自己",
+    "a": 0,
+    "b": 0,
+    "n50": 2,
+    "n": 4,
+    "missionRate": 0.0,
+    "missionCI": [
+     0.0,
+     49.0
+    ],
+    "winRate": 0.0,
+    "winCI": [
+     0.0,
+     49.0
+    ],
+    "small": true
+   },
+   {
+    "self": "派自己",
+    "a": 0,
+    "b": 1,
+    "n50": 1,
+    "n": 42,
+    "missionRate": 35.7,
+    "missionCI": [
+     23.0,
+     50.8
+    ],
+    "winRate": 16.7,
+    "winCI": [
+     8.3,
+     30.6
+    ],
+    "small": false
+   },
+   {
+    "self": "派自己",
+    "a": 0,
+    "b": 2,
+    "n50": 0,
+    "n": 96,
+    "missionRate": 32.3,
+    "missionCI": [
+     23.8,
+     42.2
+    ],
+    "winRate": 15.6,
+    "winCI": [
+     9.7,
+     24.2
+    ],
+    "small": false
+   },
+   {
+    "self": "派自己",
+    "a": 1,
+    "b": 0,
+    "n50": 1,
+    "n": 11,
+    "missionRate": 27.3,
+    "missionCI": [
+     9.7,
+     56.6
+    ],
+    "winRate": 9.1,
+    "winCI": [
+     1.6,
+     37.7
+    ],
+    "small": true
+   },
+   {
+    "self": "派自己",
+    "a": 1,
+    "b": 1,
+    "n50": 0,
+    "n": 115,
+    "missionRate": 37.4,
+    "missionCI": [
+     29.1,
+     46.5
+    ],
+    "winRate": 20.9,
+    "winCI": [
+     14.4,
+     29.2
+    ],
+    "small": false
+   },
+   {
+    "self": "派自己",
+    "a": 2,
+    "b": 0,
+    "n50": 0,
+    "n": 7,
+    "missionRate": 14.3,
+    "missionCI": [
+     2.6,
+     51.3
+    ],
+    "winRate": 14.3,
+    "winCI": [
+     2.6,
+     51.3
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 0,
+    "b": 1,
+    "n50": 2,
+    "n": 1,
+    "missionRate": 100.0,
+    "missionCI": [
+     20.7,
+     100.0
+    ],
+    "winRate": 100.0,
+    "winCI": [
+     20.7,
+     100.0
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 0,
+    "b": 2,
+    "n50": 1,
+    "n": 1,
+    "missionRate": 0.0,
+    "missionCI": [
+     0.0,
+     79.3
+    ],
+    "winRate": 0.0,
+    "winCI": [
+     0.0,
+     79.3
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 0,
+    "b": 3,
+    "n50": 0,
+    "n": 3,
+    "missionRate": 0.0,
+    "missionCI": [
+     0.0,
+     56.2
+    ],
+    "winRate": 0.0,
+    "winCI": [
+     0.0,
+     56.2
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 1,
+    "b": 0,
+    "n": 0
+   },
+   {
+    "self": "外灑",
+    "a": 1,
+    "b": 1,
+    "n50": 1,
+    "n": 6,
+    "missionRate": 16.7,
+    "missionCI": [
+     3.0,
+     56.4
+    ],
+    "winRate": 16.7,
+    "winCI": [
+     3.0,
+     56.4
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 1,
+    "b": 2,
+    "n50": 0,
+    "n": 19,
+    "missionRate": 31.6,
+    "missionCI": [
+     15.4,
+     54.0
+    ],
+    "winRate": 21.1,
+    "winCI": [
+     8.5,
+     43.3
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 2,
+    "b": 0,
+    "n50": 1,
+    "n": 1,
+    "missionRate": 100.0,
+    "missionCI": [
+     20.7,
+     100.0
+    ],
+    "winRate": 100.0,
+    "winCI": [
+     20.7,
+     100.0
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 2,
+    "b": 1,
+    "n50": 0,
+    "n": 7,
+    "missionRate": 14.3,
+    "missionCI": [
+     2.6,
+     51.3
+    ],
+    "winRate": 14.3,
+    "winCI": [
+     2.6,
+     51.3
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 3,
+    "b": 0,
+    "n50": 0,
+    "n": 1,
+    "missionRate": 0.0,
+    "missionCI": [
+     0.0,
+     79.3
+    ],
+    "winRate": 0.0,
+    "winCI": [
+     0.0,
+     79.3
+    ],
+    "small": true
+   }
+  ]
+ },
+ "realLoyal1": {
+  "5藍0藍": [
+   {
+    "self": "派自己",
+    "a": 0,
+    "b": 0,
+    "n50": 2,
+    "n": 3,
+    "missionRate": 66.7,
+    "missionCI": [
+     20.8,
+     93.9
+    ],
+    "winRate": 33.3,
+    "winCI": [
+     6.1,
+     79.2
+    ],
+    "small": true
+   },
+   {
+    "self": "派自己",
+    "a": 0,
+    "b": 1,
+    "n50": 1,
+    "n": 26,
+    "missionRate": 53.8,
+    "missionCI": [
+     35.5,
+     71.2
+    ],
+    "winRate": 30.8,
+    "winCI": [
+     16.5,
+     50.0
+    ],
+    "small": true
+   },
+   {
+    "self": "派自己",
+    "a": 0,
+    "b": 2,
+    "n50": 0,
+    "n": 71,
+    "missionRate": 71.8,
+    "missionCI": [
+     60.5,
+     81.0
+    ],
+    "winRate": 40.8,
+    "winCI": [
+     30.2,
+     52.5
+    ],
+    "small": false
+   },
+   {
+    "self": "派自己",
+    "a": 1,
+    "b": 0,
+    "n50": 1,
+    "n": 12,
+    "missionRate": 75.0,
+    "missionCI": [
+     46.8,
+     91.1
+    ],
+    "winRate": 41.7,
+    "winCI": [
+     19.3,
+     68.0
+    ],
+    "small": true
+   },
+   {
+    "self": "派自己",
+    "a": 1,
+    "b": 1,
+    "n50": 0,
+    "n": 93,
+    "missionRate": 63.4,
+    "missionCI": [
+     53.3,
+     72.5
+    ],
+    "winRate": 34.4,
+    "winCI": [
+     25.5,
+     44.5
+    ],
+    "small": false
+   },
+   {
+    "self": "派自己",
+    "a": 2,
+    "b": 0,
+    "n50": 0,
+    "n": 8,
+    "missionRate": 75.0,
+    "missionCI": [
+     40.9,
+     92.9
+    ],
+    "winRate": 50.0,
+    "winCI": [
+     21.5,
+     78.5
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 0,
+    "b": 1,
+    "n50": 2,
+    "n": 1,
+    "missionRate": 100.0,
+    "missionCI": [
+     20.7,
+     100.0
+    ],
+    "winRate": 100.0,
+    "winCI": [
+     20.7,
+     100.0
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 0,
+    "b": 2,
+    "n50": 1,
+    "n": 4,
+    "missionRate": 75.0,
+    "missionCI": [
+     30.1,
+     95.4
+    ],
+    "winRate": 50.0,
+    "winCI": [
+     15.0,
+     85.0
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 0,
+    "b": 3,
+    "n50": 0,
+    "n": 4,
+    "missionRate": 75.0,
+    "missionCI": [
+     30.1,
+     95.4
+    ],
+    "winRate": 50.0,
+    "winCI": [
+     15.0,
+     85.0
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 1,
+    "b": 0,
+    "n": 0
+   },
+   {
+    "self": "外灑",
+    "a": 1,
+    "b": 1,
+    "n50": 1,
+    "n": 9,
+    "missionRate": 77.8,
+    "missionCI": [
+     45.3,
+     93.7
+    ],
+    "winRate": 44.4,
+    "winCI": [
+     18.9,
+     73.3
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 1,
+    "b": 2,
+    "n50": 0,
+    "n": 19,
+    "missionRate": 73.7,
+    "missionCI": [
+     51.2,
+     88.2
+    ],
+    "winRate": 36.8,
+    "winCI": [
+     19.1,
+     59.0
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 2,
+    "b": 0,
+    "n50": 1,
+    "n": 2,
+    "missionRate": 100.0,
+    "missionCI": [
+     34.2,
+     100.0
+    ],
+    "winRate": 100.0,
+    "winCI": [
+     34.2,
+     100.0
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 2,
+    "b": 1,
+    "n50": 0,
+    "n": 4,
+    "missionRate": 100.0,
+    "missionCI": [
+     51.0,
+     100.0
+    ],
+    "winRate": 75.0,
+    "winCI": [
+     30.1,
+     95.4
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 3,
+    "b": 0,
+    "n": 0
+   }
+  ],
+  "5藍0紅": [
+   {
+    "self": "派自己",
+    "a": 0,
+    "b": 0,
+    "n50": 2,
+    "n": 2,
+    "missionRate": 50.0,
+    "missionCI": [
+     9.5,
+     90.5
+    ],
+    "winRate": 0.0,
+    "winCI": [
+     0.0,
+     65.8
+    ],
+    "small": true
+   },
+   {
+    "self": "派自己",
+    "a": 0,
+    "b": 1,
+    "n50": 1,
+    "n": 29,
+    "missionRate": 51.7,
+    "missionCI": [
+     34.4,
+     68.6
+    ],
+    "winRate": 44.8,
+    "winCI": [
+     28.4,
+     62.5
+    ],
+    "small": true
+   },
+   {
+    "self": "派自己",
+    "a": 0,
+    "b": 2,
+    "n50": 0,
+    "n": 72,
+    "missionRate": 51.4,
+    "missionCI": [
+     40.1,
+     62.6
+    ],
+    "winRate": 22.2,
+    "winCI": [
+     14.2,
+     33.1
+    ],
+    "small": false
+   },
+   {
+    "self": "派自己",
+    "a": 1,
+    "b": 0,
+    "n50": 1,
+    "n": 13,
+    "missionRate": 61.5,
+    "missionCI": [
+     35.5,
+     82.3
+    ],
+    "winRate": 46.2,
+    "winCI": [
+     23.2,
+     70.9
+    ],
+    "small": true
+   },
+   {
+    "self": "派自己",
+    "a": 1,
+    "b": 1,
+    "n50": 0,
+    "n": 83,
+    "missionRate": 53.0,
+    "missionCI": [
+     42.4,
+     63.4
+    ],
+    "winRate": 32.5,
+    "winCI": [
+     23.4,
+     43.2
+    ],
+    "small": false
+   },
+   {
+    "self": "派自己",
+    "a": 2,
+    "b": 0,
+    "n50": 0,
+    "n": 15,
+    "missionRate": 66.7,
+    "missionCI": [
+     41.7,
+     84.8
+    ],
+    "winRate": 53.3,
+    "winCI": [
+     30.1,
+     75.2
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 0,
+    "b": 1,
+    "n50": 2,
+    "n": 1,
+    "missionRate": 100.0,
+    "missionCI": [
+     20.7,
+     100.0
+    ],
+    "winRate": 0.0,
+    "winCI": [
+     0.0,
+     79.3
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 0,
+    "b": 2,
+    "n50": 1,
+    "n": 6,
+    "missionRate": 50.0,
+    "missionCI": [
+     18.8,
+     81.2
+    ],
+    "winRate": 16.7,
+    "winCI": [
+     3.0,
+     56.4
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 0,
+    "b": 3,
+    "n50": 0,
+    "n": 4,
+    "missionRate": 50.0,
+    "missionCI": [
+     15.0,
+     85.0
+    ],
+    "winRate": 25.0,
+    "winCI": [
+     4.6,
+     69.9
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 1,
+    "b": 0,
+    "n": 0
+   },
+   {
+    "self": "外灑",
+    "a": 1,
+    "b": 1,
+    "n50": 1,
+    "n": 4,
+    "missionRate": 25.0,
+    "missionCI": [
+     4.6,
+     69.9
+    ],
+    "winRate": 25.0,
+    "winCI": [
+     4.6,
+     69.9
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 1,
+    "b": 2,
+    "n50": 0,
+    "n": 18,
+    "missionRate": 38.9,
+    "missionCI": [
+     20.3,
+     61.4
+    ],
+    "winRate": 16.7,
+    "winCI": [
+     5.8,
+     39.2
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 2,
+    "b": 0,
+    "n50": 1,
+    "n": 3,
+    "missionRate": 66.7,
+    "missionCI": [
+     20.8,
+     93.9
+    ],
+    "winRate": 66.7,
+    "winCI": [
+     20.8,
+     93.9
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 2,
+    "b": 1,
+    "n50": 0,
+    "n": 4,
+    "missionRate": 75.0,
+    "missionCI": [
+     30.1,
+     95.4
+    ],
+    "winRate": 25.0,
+    "winCI": [
+     4.6,
+     69.9
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 3,
+    "b": 0,
+    "n": 0
+   }
+  ],
+  "5紅0藍": [
+   {
+    "self": "派自己",
+    "a": 0,
+    "b": 0,
+    "n50": 2,
+    "n": 2,
+    "missionRate": 50.0,
+    "missionCI": [
+     9.5,
+     90.5
+    ],
+    "winRate": 0.0,
+    "winCI": [
+     0.0,
+     65.8
+    ],
+    "small": true
+   },
+   {
+    "self": "派自己",
+    "a": 0,
+    "b": 1,
+    "n50": 1,
+    "n": 45,
+    "missionRate": 44.4,
+    "missionCI": [
+     30.9,
+     58.8
+    ],
+    "winRate": 24.4,
+    "winCI": [
+     14.2,
+     38.7
+    ],
+    "small": false
+   },
+   {
+    "self": "派自己",
+    "a": 0,
+    "b": 2,
+    "n50": 0,
+    "n": 63,
+    "missionRate": 61.9,
+    "missionCI": [
+     49.6,
+     72.9
+    ],
+    "winRate": 38.1,
+    "winCI": [
+     27.1,
+     50.4
+    ],
+    "small": false
+   },
+   {
+    "self": "派自己",
+    "a": 1,
+    "b": 0,
+    "n50": 1,
+    "n": 7,
+    "missionRate": 42.9,
+    "missionCI": [
+     15.8,
+     75.0
+    ],
+    "winRate": 28.6,
+    "winCI": [
+     8.2,
+     64.1
+    ],
+    "small": true
+   },
+   {
+    "self": "派自己",
+    "a": 1,
+    "b": 1,
+    "n50": 0,
+    "n": 88,
+    "missionRate": 56.8,
+    "missionCI": [
+     46.4,
+     66.7
+    ],
+    "winRate": 31.8,
+    "winCI": [
+     23.0,
+     42.1
+    ],
+    "small": false
+   },
+   {
+    "self": "派自己",
+    "a": 2,
+    "b": 0,
+    "n50": 0,
+    "n": 6,
+    "missionRate": 33.3,
+    "missionCI": [
+     9.7,
+     70.0
+    ],
+    "winRate": 16.7,
+    "winCI": [
+     3.0,
+     56.4
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 0,
+    "b": 1,
+    "n": 0
+   },
+   {
+    "self": "外灑",
+    "a": 0,
+    "b": 2,
+    "n50": 1,
+    "n": 6,
+    "missionRate": 50.0,
+    "missionCI": [
+     18.8,
+     81.2
+    ],
+    "winRate": 33.3,
+    "winCI": [
+     9.7,
+     70.0
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 0,
+    "b": 3,
+    "n50": 0,
+    "n": 2,
+    "missionRate": 100.0,
+    "missionCI": [
+     34.2,
+     100.0
+    ],
+    "winRate": 0.0,
+    "winCI": [
+     0.0,
+     65.8
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 1,
+    "b": 0,
+    "n": 0
+   },
+   {
+    "self": "外灑",
+    "a": 1,
+    "b": 1,
+    "n50": 1,
+    "n": 10,
+    "missionRate": 60.0,
+    "missionCI": [
+     31.3,
+     83.2
+    ],
+    "winRate": 50.0,
+    "winCI": [
+     23.7,
+     76.3
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 1,
+    "b": 2,
+    "n50": 0,
+    "n": 21,
+    "missionRate": 57.1,
+    "missionCI": [
+     36.5,
+     75.5
+    ],
+    "winRate": 38.1,
+    "winCI": [
+     20.8,
+     59.1
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 2,
+    "b": 0,
+    "n50": 1,
+    "n": 4,
+    "missionRate": 75.0,
+    "missionCI": [
+     30.1,
+     95.4
+    ],
+    "winRate": 50.0,
+    "winCI": [
+     15.0,
+     85.0
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 2,
+    "b": 1,
+    "n50": 0,
+    "n": 4,
+    "missionRate": 50.0,
+    "missionCI": [
+     15.0,
+     85.0
+    ],
+    "winRate": 0.0,
+    "winCI": [
+     0.0,
+     49.0
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 3,
+    "b": 0,
+    "n": 0
+   }
+  ],
+  "5紅0紅": [
+   {
+    "self": "派自己",
+    "a": 0,
+    "b": 0,
+    "n50": 2,
+    "n": 2,
+    "missionRate": 0.0,
+    "missionCI": [
+     0.0,
+     65.8
+    ],
+    "winRate": 0.0,
+    "winCI": [
+     0.0,
+     65.8
+    ],
+    "small": true
+   },
+   {
+    "self": "派自己",
+    "a": 0,
+    "b": 1,
+    "n50": 1,
+    "n": 26,
+    "missionRate": 30.8,
+    "missionCI": [
+     16.5,
+     50.0
+    ],
+    "winRate": 19.2,
+    "winCI": [
+     8.5,
+     37.9
+    ],
+    "small": true
+   },
+   {
+    "self": "派自己",
+    "a": 0,
+    "b": 2,
+    "n50": 0,
+    "n": 53,
+    "missionRate": 30.2,
+    "missionCI": [
+     19.5,
+     43.5
+    ],
+    "winRate": 17.0,
+    "winCI": [
+     9.2,
+     29.2
+    ],
+    "small": false
+   },
+   {
+    "self": "派自己",
+    "a": 1,
+    "b": 0,
+    "n50": 1,
+    "n": 6,
+    "missionRate": 16.7,
+    "missionCI": [
+     3.0,
+     56.4
+    ],
+    "winRate": 0.0,
+    "winCI": [
+     0.0,
+     39.0
+    ],
+    "small": true
+   },
+   {
+    "self": "派自己",
+    "a": 1,
+    "b": 1,
+    "n50": 0,
+    "n": 60,
+    "missionRate": 36.7,
+    "missionCI": [
+     25.6,
+     49.3
+    ],
+    "winRate": 21.7,
+    "winCI": [
+     13.1,
+     33.6
+    ],
+    "small": false
+   },
+   {
+    "self": "派自己",
+    "a": 2,
+    "b": 0,
+    "n50": 0,
+    "n": 5,
+    "missionRate": 20.0,
+    "missionCI": [
+     3.6,
+     62.4
+    ],
+    "winRate": 20.0,
+    "winCI": [
+     3.6,
+     62.4
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 0,
+    "b": 1,
+    "n50": 2,
+    "n": 1,
+    "missionRate": 100.0,
+    "missionCI": [
+     20.7,
+     100.0
+    ],
+    "winRate": 100.0,
+    "winCI": [
+     20.7,
+     100.0
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 0,
+    "b": 2,
+    "n50": 1,
+    "n": 1,
+    "missionRate": 0.0,
+    "missionCI": [
+     0.0,
+     79.3
+    ],
+    "winRate": 0.0,
+    "winCI": [
+     0.0,
+     79.3
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 0,
+    "b": 3,
+    "n50": 0,
+    "n": 1,
+    "missionRate": 0.0,
+    "missionCI": [
+     0.0,
+     79.3
+    ],
+    "winRate": 0.0,
+    "winCI": [
+     0.0,
+     79.3
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 1,
+    "b": 0,
+    "n": 0
+   },
+   {
+    "self": "外灑",
+    "a": 1,
+    "b": 1,
+    "n50": 1,
+    "n": 4,
+    "missionRate": 25.0,
+    "missionCI": [
+     4.6,
+     69.9
+    ],
+    "winRate": 25.0,
+    "winCI": [
+     4.6,
+     69.9
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 1,
+    "b": 2,
+    "n50": 0,
+    "n": 9,
+    "missionRate": 44.4,
+    "missionCI": [
+     18.9,
+     73.3
+    ],
+    "winRate": 33.3,
+    "winCI": [
+     12.1,
+     64.6
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 2,
+    "b": 0,
+    "n50": 1,
+    "n": 1,
+    "missionRate": 100.0,
+    "missionCI": [
+     20.7,
+     100.0
+    ],
+    "winRate": 100.0,
+    "winCI": [
+     20.7,
+     100.0
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 2,
+    "b": 1,
+    "n50": 0,
+    "n": 6,
+    "missionRate": 16.7,
+    "missionCI": [
+     3.0,
+     56.4
+    ],
+    "winRate": 16.7,
+    "winCI": [
+     3.0,
+     56.4
+    ],
+    "small": true
+   },
+   {
+    "self": "外灑",
+    "a": 3,
+    "b": 0,
+    "n50": 0,
+    "n": 1,
+    "missionRate": 0.0,
+    "missionCI": [
+     0.0,
+     79.3
+    ],
+    "winRate": 0.0,
+    "winCI": [
+     0.0,
+     79.3
+    ],
+    "small": true
+   }
+  ]
+ },
+ "defaults": {
+  "selfplay": {
+   "5藍0藍": {
+    "n": 99304,
+    "missionRate": 74.47,
+    "winRate": 47.22,
+    "note": "default = same deals under the default policy (paired)"
+   },
+   "5藍0紅": {
+    "n": 99129,
+    "missionRate": 47.2,
+    "winRate": 24.69,
+    "note": "default = same deals under the default policy (paired)"
+   },
+   "5紅0藍": {
+    "n": 99707,
+    "missionRate": 47.29,
+    "winRate": 29.27,
+    "note": "default = same deals under the default policy (paired)"
+   },
+   "5紅0紅": {
+    "n": 59800,
+    "missionRate": 12.48,
+    "winRate": 6.54,
+    "note": "default = same deals under the default policy (paired)"
+   }
+  },
+  "real": {
+   "5藍0藍": {
+    "n": 761,
+    "missionRate": 66.2,
+    "missionCI": [
+     62.8,
+     69.5
+    ],
+    "winRate": 37.5,
+    "winCI": [
+     34.1,
+     40.9
+    ]
+   },
+   "5藍0紅": {
+    "n": 569,
+    "missionRate": 55.4,
+    "missionCI": [
+     51.3,
+     59.4
+    ],
+    "winRate": 31.3,
+    "winCI": [
+     27.6,
+     35.2
+    ]
+   },
+   "5紅0藍": {
+    "n": 626,
+    "missionRate": 50.3,
+    "missionCI": [
+     46.4,
+     54.2
+    ],
+    "winRate": 28.3,
+    "winCI": [
+     24.9,
+     31.9
+    ]
+   },
+   "5紅0紅": {
+    "n": 314,
+    "missionRate": 32.8,
+    "missionCI": [
+     27.8,
+     38.2
+    ],
+    "winRate": 17.8,
+    "winCI": [
+     14.0,
+     22.4
+    ]
+   }
+  },
+  "realLoyal1": {
+   "5藍0藍": {
+    "n": 256,
+    "missionRate": 68.4,
+    "missionCI": [
+     62.4,
+     73.7
+    ],
+    "winRate": 39.1,
+    "winCI": [
+     33.3,
+     45.2
+    ]
+   },
+   "5藍0紅": {
+    "n": 254,
+    "missionRate": 52.8,
+    "missionCI": [
+     46.6,
+     58.8
+    ],
+    "winRate": 31.1,
+    "winCI": [
+     25.7,
+     37.0
+    ]
+   },
+   "5紅0藍": {
+    "n": 258,
+    "missionRate": 55.4,
+    "missionCI": [
+     49.3,
+     61.4
+    ],
+    "winRate": 32.2,
+    "winCI": [
+     26.8,
+     38.1
+    ]
+   },
+   "5紅0紅": {
+    "n": 176,
+    "missionRate": 31.8,
+    "missionCI": [
+     25.4,
+     39.0
+    ],
+    "winRate": 19.9,
+    "winCI": [
+     14.7,
+     26.4
+    ]
+   }
+  }
+ }
+}

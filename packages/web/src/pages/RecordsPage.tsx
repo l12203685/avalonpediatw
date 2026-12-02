@@ -7,6 +7,7 @@ import { useRecordsPrefs } from '../components/records/recordsPrefs';
 import LineupFilterEditor from '../components/lineup/LineupFilterEditor';
 import { branchLabel } from '../components/analysis/stateTree/recordBranch';
 import { LineupBadge, MistakeChips } from '../components/records/RecordsLineup';
+import ProblemGamesPanel from '../components/records/ProblemGamesPanel';
 import {
   EMPTY_RECORDS_FILTER,
   RECORDS_FILTER_KEY,
@@ -87,6 +88,16 @@ function saveFilter(filter: RecordFilter): void {
   } catch { /* 無痕／封鎖儲存：只是不記住 */ }
 }
 
+const PROBLEMS_KEY = 'records-problems-v1';
+
+function storedProblems(): boolean {
+  try { return window.localStorage.getItem(PROBLEMS_KEY) === '1'; } catch { return false; }
+}
+
+function saveProblems(on: boolean): void {
+  try { window.localStorage.setItem(PROBLEMS_KEY, on ? '1' : '0'); } catch { /* 私密視窗：只記在這次 */ }
+}
+
 function shortDate(date: string): string {
   const [y, m, d] = date.split('-');
   return y && m && d ? `${y}/${m}/${d}` : date || '沒寫日期';
@@ -157,6 +168,8 @@ export default function RecordsPage(): JSX.Element {
   const [state, setState] = useState<ListState>({ status: 'loading' });
   const [filter, setFilter] = useState<RecordFilter>(storedFilter);
   const [shown, setShown] = useState(PAGE_SIZE);
+  // 「有問題的局」（站長 2026-12-02：有問題的局跟牌譜紀錄合在一起、修正按鈕一起放過去、用篩選把牌譜篩出來）
+  const [problems, setProblems] = useState<boolean>(storedProblems);
   const openId = useOpenRecords();
   const cut = useRecordsCut();
   const [prefs] = useRecordsPrefs();
@@ -182,10 +195,12 @@ export default function RecordsPage(): JSX.Element {
 
   useEffect(() => { window.scrollTo({ top: 0 }); }, [openId]);
   useEffect(() => { saveFilter(filter); }, [filter]);
+  useEffect(() => { saveProblems(problems); }, [problems]);
 
   const posts = useMemo(() => (state.status === 'ok' ? state.data.posts : []), [state]);
   const filtered = useMemo(() => posts.filter((p) => matchesRecords(p, filter)), [posts, filter]);
   const filterActive = recordsFilterActive(filter);
+  const postIds = useMemo(() => new Set(posts.flatMap((p) => [p.id, ...(p.aka ?? [])])), [posts]);
   const forumUrl = state.status === 'ok'
     ? `https://discord.com/channels/${state.data.guildId}/${state.data.forumId}`
     : 'https://discord.com/invite/mBqFqM2TXs';
@@ -240,10 +255,10 @@ export default function RecordsPage(): JSX.Element {
             <button
               key={chip.id}
               type="button"
-              aria-pressed={filter.kind === chip.id}
-              onClick={() => updateFilter((f) => ({ ...f, kind: chip.id }))}
+              aria-pressed={!problems && filter.kind === chip.id}
+              onClick={() => { setProblems(false); updateFilter((f) => ({ ...f, kind: chip.id })); }}
               className={`rounded-md border px-2.5 py-1 text-xs font-bold transition-colors ${
-                filter.kind === chip.id
+                !problems && filter.kind === chip.id
                   ? 'border-violet-400 bg-violet-500 text-white'
                   : 'border-zinc-700 text-zinc-300 hover:border-zinc-500 hover:text-white'
               }`}
@@ -251,7 +266,19 @@ export default function RecordsPage(): JSX.Element {
               {chip.label}
             </button>
           ))}
+          <button
+            type="button"
+            aria-pressed={problems}
+            onClick={() => setProblems(!problems)}
+            data-testid="records-problems-chip"
+            className={`rounded-md border px-2.5 py-1 text-xs font-bold transition-colors ${
+              problems ? 'border-rose-400 bg-rose-500 text-white' : 'border-zinc-700 text-zinc-300 hover:border-zinc-500 hover:text-white'
+            }`}
+          >
+            有問題的局
+          </button>
         </div>
+        {!problems && (<>
         <div className="relative">
           <Search size={16} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500" />
           <input
@@ -362,10 +389,13 @@ export default function RecordsPage(): JSX.Element {
             </button>
           )}
         </div>
+        </>)}
       </div>
 
-      {state.status === 'loading' && <p className="py-8 text-center text-sm text-zinc-400">載入牌譜紀錄中…</p>}
-      {state.status === 'error' && (
+      {problems && <ProblemGamesPanel postIds={postIds} />}
+
+      {!problems && state.status === 'loading' && <p className="py-8 text-center text-sm text-zinc-400">載入牌譜紀錄中…</p>}
+      {!problems && state.status === 'error' && (
         <div className="space-y-2 py-8 text-center text-sm text-zinc-300">
           <p>{state.message}</p>
           <button
@@ -377,7 +407,7 @@ export default function RecordsPage(): JSX.Element {
           </button>
         </div>
       )}
-      {state.status === 'ok' && (
+      {!problems && state.status === 'ok' && (
         <>
           <p className="mb-1.5 text-xs text-zinc-500">
             {filterActive
