@@ -5,7 +5,7 @@
  * 都寫這個）：Firestore／Supabase 沒有設定，GitHub 的 private 狀態 repo（GITHUB_ACCOUNTS_TOKEN）也沒有設定。所以：
  * 私人那份試算表（預設跟「練習回報」同一份）多一個分頁「伺服器暫存」，一個用途一列：
  *
- *   A 用途（rooms＝對局房間、sim＝模擬瓦題目）  B 版本（每寫一次換一個）  C 存的時間（+08）  D 幾段  E… 內容
+ *   A 用途（rooms＝對局房間、sim＝模擬瓦題目、suggest＝網站主控台收到的意見）  B 版本（每寫一次換一個）  C 存的時間（+08）  D 幾段  E… 內容
  *
  * 內容先 gzip、再用 AES-256-GCM 加密（金鑰從伺服器本來就有的 JWT_SECRET 導出，HKDF），最後 base64、每 45,000 字
  * 切一段（一格最多 50,000 字）。所以看得到那份試算表的人也看不到進行中對局的角色、名字或任何內容；JWT_SECRET 換了
@@ -28,8 +28,9 @@ const DATA_COLUMNS = COLUMNS - 4;
 /** 一個用途最多存多少字（加密、base64 之後）。 */
 export const LIVE_STATE_MAX_CHARS = CHUNK_CHARS * DATA_COLUMNS;
 
-export type LiveSlot = 'rooms' | 'sim';
-const SLOT_ROW: Record<LiveSlot, number> = { rooms: 2, sim: 3 };
+export type LiveSlot = 'rooms' | 'sim' | 'suggest';
+/** suggest＝網站百科主控台收到的意見（services/consoleSuggestions.ts；不是暫存，一直留著）。 */
+const SLOT_ROW: Record<LiveSlot, number> = { rooms: 2, sim: 3, suggest: 4 };
 
 /** 試算表裡用得到的幾個動作（GoogleSheetsClient，或測試用的假的）。 */
 export interface LiveStateSheets {

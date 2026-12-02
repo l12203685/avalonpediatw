@@ -19,6 +19,7 @@ import { spotQuizRouter } from './routes/spotQuiz';
 import { setLiveKnightAdjustProvider } from './arena/knights';
 import { getPlayerKnightsStore } from './services/playerKnightsStore';
 import { reportsRouter } from './routes/reports';
+import { consoleRouter } from './routes/consoleSuggestions';
 import { seatFillerRouter } from './routes/seatFiller';
 import { analysisRouter } from './routes/analysis';
 import { statsRouter } from './routes/stats';
@@ -114,6 +115,8 @@ app.use('/api/replay-quiz', replayQuizRouter);
 app.use('/api/spot-quiz', spotQuizRouter);
 // 網站「回報與修正」：百科回報與處理狀態（DC 同步閒聊裡 bot 貼的【百科回報】＋狀態行；站長 2026-11-19）
 app.use('/api/reports', reportsRouter);
+// 網站「百科主控台」與牌譜紀錄「有問題的局」的意見（公開、不用登入；站長 2026-12-02）
+app.use('/api/console', consoleRouter);
 // 網站「叫百科AI 補位」：不在 LINE／DC 群組的人也能叫補位機器人（站長 2026-11-19；限制跟 LINE／DC 共用）
 app.use('/api/seat-filler', seatFillerRouter);
 app.use('/api/analysis', analysisRouter);
