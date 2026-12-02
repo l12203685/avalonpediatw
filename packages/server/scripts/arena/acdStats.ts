@@ -49,6 +49,8 @@ export interface AcdBlockFile {
   end: number;
   elapsedSec: number;
   workers: number;
+  /** 代表性樣本（--subset）：第 k 局是位置 positions[k]（沒有這個欄位 = 連續的 start..end−1）。 */
+  positions?: number[];
   lines: Record<string, LineColumn>;
 }
 
@@ -92,7 +94,7 @@ export function mergeBlocks(files: readonly AcdBlockFile[]): { seed: string; mea
       let m = lines.get(id);
       if (!m) { m = { pos: [], byPos: new Map(), col: emptyColumn() }; lines.set(id, m); }
       for (let k = 0; k < col.o.length; k++) {
-        const pos = f.start + k;
+        const pos = f.positions ? f.positions[k] : f.start + k;
         if (m.byPos.has(pos)) throw new Error(`${id}：位置 ${pos} 重複`);
         m.byPos.set(pos, m.pos.length);
         m.pos.push(pos);
@@ -109,6 +111,66 @@ export function mergeBlocks(files: readonly AcdBlockFile[]): { seed: string; mea
     }
   }
   return { seed, measure, lines, elapsed: files.map((f) => f.elapsedSec), workers: files.map((f) => f.workers) };
+}
+
+// ── 代表性樣本組合（scripts/acdSubset.py 產生的 scripts/arena/acd-subset.json；docs/ai/acd_subset.md） ──
+
+export interface AcdSubset {
+  k: number;
+  positions: number[];
+  weights: number[];
+}
+
+/** 讀樣本組合檔的第 K 組：核對位置 → 配置一致、權重為正而且加起來是 1。 */
+export function parseSubset(raw: unknown, k: number): AcdSubset {
+  const d = raw as { format?: string; subsets?: Record<string, { positions: number[]; configs: number[]; weights: number[] }> };
+  if (!d || d.format !== 'acd-subset' || !d.subsets) throw new Error('看不懂的樣本組合檔');
+  const s = d.subsets[String(k)];
+  if (!s) throw new Error(`樣本組合檔沒有 K = ${k}（有 ${Object.keys(d.subsets).join('、')}）`);
+  if (s.positions.length !== k || s.weights.length !== k || s.configs.length !== k) throw new Error(`K = ${k} 的長度不對`);
+  s.positions.forEach((pos, i) => {
+    if (configAt(pos) !== s.configs[i]) throw new Error(`位置 ${pos} 的配置應該是 ${configAt(pos)}，檔案寫 ${s.configs[i]}`);
+  });
+  if (new Set(s.positions).size !== k) throw new Error('樣本組合有重複的位置');
+  const tot = s.weights.reduce((a, b) => a + b, 0);
+  if (s.weights.some((w) => !(w > 0)) || Math.abs(tot - 1) > 1e-6) throw new Error('權重要為正、加起來 = 1');
+  return { k, positions: [...s.positions], weights: [...s.weights] };
+}
+
+/** 這一塊要打的位置：有樣本組合時是樣本的第 i 段，否則是 [from, to) 的第 i 段。 */
+export function blockPositions(from: number, to: number, i: number, k: number, subset: AcdSubset | null): number[] {
+  if (!subset) {
+    const { start, end } = blockRange(from, to, i, k);
+    return Array.from({ length: end - start }, (_, j) => start + j);
+  }
+  const { start, end } = blockRange(0, subset.positions.length, i, k);
+  return subset.positions.slice(start, end);
+}
+
+export interface WeightedSplit {
+  /** 樣本裡有打到的局數、權重覆蓋（1 = 全部打完）。 */
+  games: number;
+  coverage: number;
+  threeRed: number;
+  merlinKilled: number;
+  threeBlue: number;
+}
+
+/** 加權估計完整 ACD 的三種結局（權重只算有打到的位置，再除以覆蓋）。 */
+export function weightedSplit(m: MergedLine, subset: AcdSubset): WeightedSplit {
+  let cov = 0;
+  let games = 0;
+  const acc = { R: 0, K: 0, B: 0 } as Record<string, number>;
+  subset.positions.forEach((pos, i) => {
+    const j = m.byPos.get(pos);
+    if (j === undefined) return;
+    const w = subset.weights[i];
+    cov += w;
+    games++;
+    acc[m.col.o[j]] += w;
+  });
+  const d = cov > 0 ? cov : 1;
+  return { games, coverage: cov, threeRed: acc.R / d, merlinKilled: acc.K / d, threeBlue: acc.B / d };
 }
 
 const Z = 1.959964;
