@@ -156,7 +156,7 @@ describe('draft texts', () => {
         if (d.continuesYesterday) {
           expect([4, 6]).toContain(d.weekday);
           expect(ans.text).not.toMatch(/\d 好 \d 壞/);
-          expect(ans.text).not.toMatch(/角色 [刺娜莫奧派梅]/);
+          expect(ans.text).not.toMatch(/角色 [刺娜德奧派梅]/);
           expect(ans.text).toContain('明天公布');
         }
       }
@@ -183,7 +183,7 @@ describe('draft texts', () => {
     const thuPv = pickView(gameOf(thu), thu);
     const partial = answerText({ yesterday: wedPv, todayContinues: true });
     expect(partial).not.toMatch(/好 \d 壞/);
-    expect(partial).not.toMatch(/角色 [刺娜莫奧派梅]/);
+    expect(partial).not.toMatch(/角色 [刺娜德奧派梅]/);
     expect(partial).toContain('理由');
     expect(partial).toContain('明天公布');
     const full = answerText({ yesterday: thuPv, earlier: wedPv, todayContinues: false, recordId: 'abc123' });

@@ -1552,6 +1552,12 @@ interface MixPre {
   anyByLen: Map<number, number>;
   earlyMix: number;
   mixRound: number;
+  /**
+   * The vote terms of `merlinMixtureLog` (2026-12-02), filled as they are met: index (on ? 8 : 0) | (hasRed ? 4 : 0) | (approve ? 2 : 0) |
+   * (seen red ? 1 : 0). Only R3+ votes are read and `voteProb` depends on the round only through R1–R2 vs R3+, so within one posterior
+   * (one table choice) a term is fixed by those four flags.
+   */
+  voteTerms: Float64Array;
 }
 
 function merlinMixturePre(obs: PlayerObservation, view: ReturnType<typeof buildCertainty>, mode: number, zone: boolean, earlyStrict: boolean, earlyMix = 1, mixRound = 0, skipVotes = false): MixPre {
@@ -1563,8 +1569,16 @@ function merlinMixturePre(obs: PlayerObservation, view: ReturnType<typeof buildC
   const early = zone ? obs.voteHistory.filter((v) => v.round <= 2 && v.attempt < 5).map((v) => ({ v, teamMask: view.maskOf(v.team), prior: priorOf(obs, v) })) : [];
   const anyByLen = new Map<number, number>();
   for (const v of obs.voteHistory) anyByLen.set(v.team.length, choose(ids.length - 1, v.team.length - 1));
-  return { ids, me, all: view.maskOf(ids), mode, bits: ids.map((id) => ({ id, b: view.bitOf(id) })), late, early, anyByLen, earlyMix, mixRound };
+  return { ids, me, all: view.maskOf(ids), mode, bits: ids.map((id) => ({ id, b: view.bitOf(id) })), late, early, anyByLen, earlyMix, mixRound, voteTerms: new Float64Array(16).fill(NaN) };
 }
+
+/**
+ * Per-candidate scratch of `merlinMixtureLog` (2026-12-02): for each R3+ record, Merlin candidate m's vote term and proposal term with
+ * "m sees a red on the team" false / true. A term depends on Mordred d only through that flag, so it is computed once per (m, record)
+ * instead of once per (m, d, record) — the same expressions, added in the same order, so the same numbers.
+ */
+let mixScratch = new Float64Array(0);
+let mixFlags = new Uint8Array(0);
 
 /**
  * log Σ_{Merlin m, Mordred d} P(m) P(d) Π (Merlin model / generic blue model) over m's R3+ votes (and, strict, its
@@ -1576,11 +1590,65 @@ function merlinMixtureLog(pre: MixPre, w: number): number {
   const blues = pre.bits.filter((x) => x.id !== me && (w & x.b) === 0);
   const reds = pre.bits.filter((x) => (w & x.b) !== 0);
   if (blues.length === 0 || reds.length === 0) return 0;
+  const late = pre.late;
+  const nl = late.length;
+  if (mixScratch.length < 4 * nl) { mixScratch = new Float64Array(4 * nl); mixFlags = new Uint8Array(nl); }
+  const terms = mixScratch;
+  const flags = mixFlags;
+  const vt = pre.voteTerms;
   let sum = 0;
   for (const m of blues) {
     const others = all & ~m.b;
     const redsAvail = sizeOf(w & others);
     const goodsAvail = sizeOf(others) - redsAvail;
+    // Bit 1: a vote term; bit 2: a proposal term. terms[4i + 0/1] = vote term (seen-red false/true), [4i + 2/3] = proposal term.
+    for (let i = 0; i < nl; i++) {
+      const x = late[i];
+      const v = x.v;
+      const teamMask = x.teamMask;
+      const hasRed = (w & teamMask) !== 0;
+      const on = (teamMask & m.b) !== 0;
+      const vote = x.votes[m.id];
+      let f = 0;
+      if (x.voted && vote !== undefined) {
+        const at = (on ? 8 : 0) | (hasRed ? 4 : 0) | (vote ? 2 : 0);
+        if (Number.isNaN(vt[at])) {
+          const pg = voteProb('good', on, hasRed, v.round, true);
+          for (let s = 0; s < 2; s++) {
+            const seenRed = s === 1;
+            let pm: number;
+            if (mode >= 2) {
+              pm = seenRed ? STRICT_EPS : voteProb('good', on, false, v.round, true);
+            } else {
+              pm = voteProb('merlin', on, seenRed, v.round, true);
+            }
+            pm = Math.min(Math.max(pm, STRICT_EPS), 1 - STRICT_EPS);
+            vt[at | s] = Math.log(vote ? pm / pg : (1 - pm) / (1 - pg));
+          }
+        }
+        terms[4 * i] = vt[at];
+        terms[4 * i + 1] = vt[at | 1];
+        f |= 1;
+      }
+      if (mode >= 2 && v.leader === m.id && on) {
+        // Generic blue proposal vs the strict Merlin pick from the seen-clean pool (the blues + Mordred d).
+        const k = sizeOf(w & teamMask & ~m.b);
+        const n = choose(redsAvail, k) * choose(goodsAvail, v.team.length - 1 - k);
+        if (n > 0) {
+          const generic = proposalProb('good', v.round, k) / n;
+          const pool = goodsAvail + 1;
+          // `merlinEarlyMix`: the doomed R1–R2 proposals mix the strict pick with the generic one.
+          const mixed = pre.earlyMix < 1 && v.round <= 2 && v.attempt < 5 && (pre.mixRound === 0 || v.round === pre.mixRound);
+          for (let s = 0; s < 2; s++) {
+            const seenRed = s === 1;
+            const strict = seenRed ? STRICT_EPS / (pre.anyByLen.get(v.team.length) ?? choose(ids.length - 1, v.team.length - 1)) : 1 / choose(pool, v.team.length - 1);
+            terms[4 * i + 2 + s] = Math.log(mixed ? pre.earlyMix * strict / generic + (1 - pre.earlyMix) : strict / generic);
+          }
+          f |= 2;
+        }
+      }
+      flags[i] = f;
+    }
     for (const d of reds) {
       let lr = 0;
       // Zone-cutting Merlin's R1–R2 non-forced proposals vs the generic blue proposal.
@@ -1593,36 +1661,12 @@ function merlinMixtureLog(pre: MixPre, w: number): number {
         const generic = proposalProb('good', v.round, k) / n;
         lr += zoneLog(ids, m.id, v.team, new Set(reds.filter((r) => r.id !== d.id).map((r) => r.id)), e.prior) - Math.log(generic);
       }
-      for (const x of pre.late) {
-        const v = x.v;
-        const teamMask = x.teamMask;
-        const seenRed = (w & teamMask & ~d.b) !== 0;
-        const hasRed = (w & teamMask) !== 0;
-        const on = (teamMask & m.b) !== 0;
-        const vote = x.votes[m.id];
-        if (x.voted && vote !== undefined) {
-          const pg = voteProb('good', on, hasRed, v.round, true);
-          let pm: number;
-          if (mode >= 2) {
-            pm = seenRed ? STRICT_EPS : voteProb('good', on, false, v.round, true);
-          } else {
-            pm = voteProb('merlin', on, seenRed, v.round, true);
-          }
-          pm = Math.min(Math.max(pm, STRICT_EPS), 1 - STRICT_EPS);
-          lr += Math.log(vote ? pm / pg : (1 - pm) / (1 - pg));
-        }
-        if (mode >= 2 && v.leader === m.id && on) {
-          // Generic blue proposal vs the strict Merlin pick from the seen-clean pool (the blues + Mordred d).
-          const k = sizeOf(w & teamMask & ~m.b);
-          const n = choose(redsAvail, k) * choose(goodsAvail, v.team.length - 1 - k);
-          if (n <= 0) continue;
-          const generic = proposalProb('good', v.round, k) / n;
-          const pool = goodsAvail + 1;
-          const strict = seenRed ? STRICT_EPS / (pre.anyByLen.get(v.team.length) ?? choose(ids.length - 1, v.team.length - 1)) : 1 / choose(pool, v.team.length - 1);
-          // `merlinEarlyMix`: the doomed R1–R2 proposals mix the strict pick with the generic one.
-          const mixed = pre.earlyMix < 1 && v.round <= 2 && v.attempt < 5 && (pre.mixRound === 0 || v.round === pre.mixRound);
-          lr += Math.log(mixed ? pre.earlyMix * strict / generic + (1 - pre.earlyMix) : strict / generic);
-        }
+      for (let i = 0; i < nl; i++) {
+        const f = flags[i];
+        if (f === 0) continue;
+        const s = (w & late[i].teamMask & ~d.b) !== 0 ? 1 : 0;
+        if ((f & 1) !== 0) lr += terms[4 * i + s];
+        if ((f & 2) !== 0) lr += terms[4 * i + 2 + s];
       }
       sum += Math.exp(lr);
     }

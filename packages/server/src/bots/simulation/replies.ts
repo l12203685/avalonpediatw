@@ -92,7 +92,7 @@ export function roleShort(role: Role): string {
 
 /** 百科的角色代碼字（「刺7娜5莫3奧9派2梅1」）。 */
 const ROLE_CODE: Readonly<Record<Role, string>> = {
-  merlin: '梅', percival: '派', loyal: '忠', assassin: '刺', morgana: '娜', mordred: '莫', oberon: '奧', minion: '爪',
+  merlin: '梅', percival: '派', loyal: '忠', assassin: '刺', morgana: '娜', mordred: '德', oberon: '奧', minion: '爪',
 };
 
 /** 紅數：`2 紅`、`1-3 紅`。 */
@@ -1142,7 +1142,7 @@ export function resultText(g: SimGame): string {
   return g.assassinTargetSeat ? `三藍活（刺 ${seatLabel(g.assassinTargetSeat)}，沒刺中）` : '三藍活';
 }
 
-/** 「1梅 2派 3莫 4忠 5娜 6忠 7刺 8忠 9奧 0忠」：1～0 家各是什麼角色（Edward 2026-11-19）。 */
+/** 「1梅 2派 3德 4忠 5娜 6忠 7刺 8忠 9奧 0忠」：1～0 家各是什麼角色（Edward 2026-11-19）。 */
 export function seatRolesLine(game: Pick<SimGame, 'seatRoles'>): string {
   return game.seatRoles.map((r, i) => `${seatChar(i + 1)}${ROLE_CODE[r] ?? '?'}`).join(' ');
 }
@@ -1177,7 +1177,7 @@ export function formatReveal(input: RevealInput): string {
     const i = g.seatRoles.indexOf(r);
     return i < 0 ? '?' : seatChar(i + 1);
   }).join('');
-  parts.push({ text: `【${input.exerciseId} 公布】配置: 刺娜莫奧派梅 ${seats}` });
+  parts.push({ text: `【${input.exerciseId} 公布】配置: 刺娜德奧派梅 ${seats}` });
   // Edward 2026-11-19：公布時把 1～0 家各是什麼角色也列出來。
   parts.push({ text: seatRolesLine(g) });
   // Edward 2026-11-20：座位下面再列 1～0 家是誰（名字從網站的牌譜紀錄對來，對不到就不印）。
@@ -1397,12 +1397,13 @@ export function spacedExerciseId(exerciseId: string): string {
   return `${m[1]} ${pos}`;
 }
 
-/** 自動選 spot 時同一局另外值得想的題（一行，照打就能開：/模擬 K7Q2M 刺殺）。 */
-export function alsoWorthLine(items: readonly { exerciseId: string; label: string }[]): string {
-  return `這局也值得想：${items.map((i) => {
-    const typed = spacedExerciseId(i.exerciseId);
-    return typed.endsWith(` ${i.label}`) ? `/模擬 ${typed}` : `/模擬 ${typed}（${i.label}）`;
-  }).join('、')}`;
+/**
+ * 自動選 spot 時同一局另外值得想的題（一行，照打就能開：/模擬 K7Q2M 刺殺）。
+ * 站長 2026-12-02：「你這種出題 直接讓大家知道3-2是派西」——推薦題只列題號（局號＋位置），不帶角色或任何隱藏資訊；
+ * `label` 參數保留給呼叫端相容，這裡不再輸出。
+ */
+export function alsoWorthLine(items: readonly { exerciseId: string; label?: string }[]): string {
+  return `這局也值得想：${items.map((i) => `/模擬 ${spacedExerciseId(i.exerciseId)}`).join('、')}`;
 }
 
 export function noAssassinText(): string {

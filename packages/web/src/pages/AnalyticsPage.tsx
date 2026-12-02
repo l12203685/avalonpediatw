@@ -12,7 +12,7 @@ import { STUDY_HOME_TAB, studyInLocation } from '../components/analytics/studyLi
 import StatsFilterBar from '../components/analysis/filter/StatsFilterBar';
 import { useStatsFilter } from '../stats/statsFilter';
 import { useFilterHashSync } from '../stats/sharedFilter';
-import { rememberTarget, resolveTab, type CoreTab, type CoreTarget } from '../components/analysis/core/coreTabs';
+import { peekPendingTarget, rememberTarget, resolveTab, takePendingTarget, type CoreTab, type CoreTarget } from '../components/analysis/core/coreTabs';
 import {
   AdvancedCoreTab, LakeCoreTab, MissionsCoreTab, OverviewCoreTab, TeamsVotesCoreTab,
 } from '../components/analysis/core/CoreTabViews';
@@ -119,6 +119,9 @@ export default function AnalyticsPage(): JSX.Element {
 /** 初始分頁：排行點名字 → 進階 › 玩家雷達；#study= → 那項研究所在的舊分頁對應的新分頁；其他 → 總覽。 */
 function initialTarget(focus: { name: string; seq: number } | null): CoreTarget {
   if (focus) return resolveTab('players') as CoreTarget;
+  // 從別頁跳過來指定的分頁（例：決定性票／關鍵外白內黑，decisiveLayout.openDecisiveAnalysis）
+  const pending = peekPendingTarget();
+  if (pending) return pending;
   const study = studyInLocation();
   return resolveTab(study ? STUDY_HOME_TAB[study] : null) ?? { tab: 'overview' };
 }
@@ -130,6 +133,8 @@ function AnalysisSection({ focus }: { focus: { name: string; seq: number } | nul
     rememberTarget(target);
     return target.tab;
   });
+  // 指定的分頁用掉了（initialTarget 只看不清）
+  useEffect(() => { takePendingTarget(); }, []);
   // 同一個分頁內換小分頁時，要重新掛載才會讀到記下的小分頁
   const [jump, setJump] = useState(0);
   const goTo = (target: CoreTarget | null): void => {
@@ -149,7 +154,10 @@ function AnalysisSection({ focus }: { focus: { name: string; seq: number } | nul
   const [seenNav, setSeenNav] = useState(navNonce);
   if (navNonce !== seenNav) {
     setSeenNav(navNonce);
-    if (navTab) setTab(navTab);
+    if (navTab) {
+      takePendingTarget();
+      setTab(navTab);
+    }
   }
   const { overview } = useAnalysisOverview();
   const totalGames = overview?.totalGames;
