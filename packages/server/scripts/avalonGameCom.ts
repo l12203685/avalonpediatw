@@ -211,7 +211,14 @@ class PlaySeat {
   lobbyRoles!: ReturnType<typeof lobbyRolesOfGame>;
   plan: number[] | null = null;
   planKey = '';
-  acted = new Set<string>();
+  /** 送過的決定（key → 時間）：網站沒收到（同一步 20 秒後還輪到自己）就再送一次。 */
+  acted = new Map<string, number>();
+  claim(key: string): boolean {
+    const at = this.acted.get(key);
+    if (at !== undefined && Date.now() - at < 20_000) return false;
+    this.acted.set(key, Date.now());
+    return true;
+  }
   lake: { targetId: string; result: 'good' | 'evil' } | null = null;
   decisions: AiDecision[] = [];
   lastToggle: { id: string; at: number } | null = null;
@@ -252,22 +259,22 @@ async function act(c: Conn, uuid: string, seat: PlaySeat, g: AgcGame, d: AgcDeci
       seat.note({ kind: 'team', teamIds: seat.plan.map(sidOfSeat) }, o, g, good ? a.src : 'fallback');
     }
     const step = nextSelectStep(g, seat.plan ?? []);
-    if (step === 'done') { if (!seat.acted.has(key)) { seat.acted.add(key); c.emit('sentSelectedPlayers', uuid); } return; }
+    if (step === 'done') { if (seat.claim(`send|${key}`)) c.emit('sentSelectedPlayers', uuid); return; }
     // 同一個人 3 秒內不重點（畫面還沒更新時避免點兩次又取消）
     if (seat.lastToggle && seat.lastToggle.id === step && Date.now() - seat.lastToggle.at < 3000) return;
     seat.lastToggle = { id: step, at: Date.now() };
     c.emit('selectPlayer', uuid, step);
     return;
   }
-  if (seat.acted.has(key)) return;
-  seat.acted.add(key);
-  await sleep(actDelayMs(d, msLeft(g, Date.now())));
+  const retry = seat.acted.has(key);
+  if (!seat.claim(key)) return;
+  if (!retry) await sleep(actDelayMs(d, msLeft(g, Date.now())));
   switch (d) {
     case 'vote': {
       const o = seat.obs(g, 'team_vote');
       const a = safe(() => seat.agent.act(o), { type: 'team_vote' as const, vote: true });
       const yes = a.v.type === 'team_vote' ? a.v.vote : true;
-      seat.note({ kind: 'vote', vote: yes, team: o.proposedTeam }, o, g, a.src);
+      if (!retry) seat.note({ kind: 'vote', vote: yes, team: o.proposedTeam }, o, g, a.src);
       c.emit('voteForMission', uuid, yes ? 'approve' : 'reject');
       return;
     }
@@ -275,7 +282,7 @@ async function act(c: Conn, uuid: string, seat: PlaySeat, g: AgcGame, d: AgcDeci
       const o = seat.obs(g, 'quest_vote');
       const a = safe(() => seat.agent.act(o), { type: 'quest_vote' as const, vote: 'success' as const });
       const card = missionCardAgc(seat.k.team, a.v.type === 'quest_vote' ? a.v.vote : undefined);
-      seat.note({ kind: 'mission', card }, o, g, a.src);
+      if (!retry) seat.note({ kind: 'mission', card }, o, g, a.src);
       c.emit('actionOnMission', uuid, card);
       return;
     }
@@ -284,7 +291,7 @@ async function act(c: Conn, uuid: string, seat: PlaySeat, g: AgcGame, d: AgcDeci
       const o = seat.obs(g, 'team_select');
       const a = safe(() => seat.agent.pickLakeTarget(o, valid), valid[0]);
       const pick = valid.includes(a.v) ? a.v : valid[0];
-      seat.note({ kind: 'lake', targetId: pick, eligible: valid }, o, g, a.src);
+      if (!retry) seat.note({ kind: 'lake', targetId: pick, eligible: valid }, o, g, a.src);
       for (let i = 0; i < 4; i++) {
         const st = await roomState(c, uuid);
         const cur = st?.game;
@@ -306,7 +313,7 @@ async function act(c: Conn, uuid: string, seat: PlaySeat, g: AgcGame, d: AgcDeci
       const a = safe(() => seat.agent.declareLake(o, sidOfSeat(target), actual), actual);
       // 網站一定要宣告（不能不說）：AI 選不宣告時照實說
       const claim = a.v ?? actual;
-      seat.note({ kind: 'declare', targetId: sidOfSeat(target), claim, actual }, o, g, a.src);
+      if (!retry) seat.note({ kind: 'declare', targetId: sidOfSeat(target), claim, actual }, o, g, a.src);
       c.emit('announceLoyalty', uuid, claim);
       return;
     }
@@ -316,7 +323,7 @@ async function act(c: Conn, uuid: string, seat: PlaySeat, g: AgcGame, d: AgcDeci
       const o = seat.obs(g, 'assassination', { allEvilIds: Object.keys(allEvilRoles), allEvilRoles });
       const a = safe(() => seat.agent.act(o), { type: 'assassinate' as const, targetId: goods[0] });
       const target = a.v.type === 'assassinate' && goods.includes(a.v.targetId) ? a.v.targetId : goods[0];
-      seat.note({ kind: 'assassinate', targetId: target }, o, g, a.src);
+      if (!retry) seat.note({ kind: 'assassinate', targetId: target }, o, g, a.src);
       for (let i = 0; i < 4; i++) {
         const st = await roomState(c, uuid);
         const cur = st?.game;
