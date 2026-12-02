@@ -174,6 +174,23 @@ pnpm --filter @avalon/server console:export -- --out <repo 外面的資料夾> [
 
 主控台唯讀、由 Claude 同步時照 repo 寫的：`meta/gameCounts`（＝ `game_counts.json`）、`meta/summary`、`posted/<日期>`（＝ `threads-state` 的發文紀錄）。
 
+### 寫入規則：不蓋掉站長打的字（2026-12-02）
+
+站長 2026-11-20 在 `decisions/eval-human-vs-selfplay` 寫：「我前面原本有輸入很多內容好像被蓋掉了」。
+查到的原因在主控台頁面：回覆框每次都是空的，按「送出」會用新打的字**整欄取代** `answerText`，之前送過的字就沒了；
+另外處理完（`done`）的卡會收起來，還沒送出的字跟著看不到。2026-12-02 起頁面和例行同步都照下面的規則：
+
+- **站長的欄位只由頁面寫**（`answer`、`answerText`、`correctedRecord`、`reply`、`note`、`postEdit`、`commentEdit`、`text`、`tags`、`status` 的回答值、`exerciseId` 等）。
+  Claude 同步只寫自己的欄位：`handledAt`、`syncedAt`、`appliedSha`、`appliedAt`、`appliedNote`、`applyError`、`syncError`、`resolution`、`answer`（收件匣 `items` 的 Claude 處理說明）、`githubIssue`，以及把 `status` 改成 `done`／`applied`／`noted`。
+- **Claude 寫主控台 db 一律用 `update`（只帶自己的欄位）＋ `if_version`**（ArtifactData 的 `update`／`batch`，帶讀到的 `version`）。
+  不對已經存在的文件用 `set`；版本對不上就重讀、重做，不硬寫。不刪文件。
+- **頁面**：回覆（`answerText`）只往後加（「（M/D HH:mm 補充）」接在原本的後面），送出前先讀最新的那份；
+  整欄取代的欄位（`correctedRecord`、`items.reply`、`drafts` 的意見、`aiReview.text`）送出前比對「開始改時的值」，別的分頁或裝置改過就不寫、顯示「儲存失敗」、字留著；
+  已存在的文件只用 `update`；還沒送出的字存在那台裝置的 localStorage，重新整理還在；處理完的卡如果還有沒送出的字，不收起來。每張卡顯示「已儲存 hh:mm」／「儲存失敗」／「還沒送出」。
+- **頁面原始碼不在 repo**：正本是已發佈的主控台 `index.html`。重新發佈（例行同步的 root＋files）前，先用 Artifact `read` 拿線上最新版當底，
+  只換資料檔；不要拿舊的本機副本蓋回去，不然上面的修正會被還原。
+- 例行同步判斷「站長有新編輯」以 `answeredAt`／`repliedAt`／`correctedAt`／`updatedAt` 晚於 `handledAt`／`syncedAt`／`appliedAt` 為準（同〈0.〉）；同一題的 `answerText` 變長了，要讀新加的那一段。
+
 ## 5. 驗證
 
 - `python packages/server/test_console_export.py`：牌譜這一半在 fixture 上跟舊整理腳本一致、重跑一字不差、fixture 沒有玩家名字。
