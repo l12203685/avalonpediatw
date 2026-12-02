@@ -658,6 +658,42 @@ def tables_md(res):
     return '\n'.join(o)
 
 
+def pack(args):
+    """把 arena-acd.yml 的分塊檔縮成一個檔（只留位置、結局、類別、第一局派隊；沒有資訊量欄位），給 validate --fresh 與 acdTrajectory.py --traj 用。"""
+    files = []
+    for d in args.inp.split(','):
+        files += sorted(glob.glob(os.path.join(d, '**', '*.json'), recursive=True))
+    seed = None
+    variants = {}
+    lines = {}
+    for f in files:
+        blk = json.load(open(f))
+        if blk.get('format') != 'acd-block':
+            continue
+        if seed and blk['seed'] != seed:
+            raise SystemExit('分塊的 seed 不同')
+        seed = blk['seed']
+        variants.update(blk.get('variants') or {})
+        for lid, col in blk['lines'].items():
+            m = lines.setdefault(lid, {})
+            for k, ch in enumerate(col['o']):
+                pos = blk['positions'][k] if blk.get('positions') else blk['start'] + k
+                m[pos] = (ch, col['cls'][3 * k:3 * k + 3], (col.get('r1') or [None] * len(col['o']))[k])
+    allpos = sorted(set().union(*[set(m) for m in lines.values()]))
+    out = {'schema': 1, 'format': 'acd-block', 'packed': True, 'seed': seed, 'variants': variants, 'start': 0, 'positions': allpos, 'lines': {}}
+    for lid, m in lines.items():
+        if set(m) != set(allpos):
+            raise SystemExit(f'{lid} 的位置和其他線不同')
+        col = {'o': ''.join(m[p][0] for p in allpos), 'cls': ''.join(m[p][1] for p in allpos)}
+        if all(m[p][2] is not None for p in allpos):
+            col['r1'] = [m[p][2] for p in allpos]
+        out['lines'][lid] = col
+    with open(args.out, 'w') as f:
+        json.dump(out, f, ensure_ascii=False, separators=(',', ':'))
+        f.write('\n')
+    print(f'{len(allpos)} 個位置 × {len(lines)} 條線 → {args.out}', file=sys.stderr)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='cmd', required=True)
@@ -670,9 +706,14 @@ def main():
     p.add_argument('--fresh', default='')
     p.add_argument('--json', default=os.path.join(REPO, 'docs/ai/gap/rws-study.json'))
     p.add_argument('--md', default=os.path.join(REPO, 'docs/ai/gap/rws-tables.md'))
+    p = sub.add_parser('pack')
+    p.add_argument('--in', dest='inp', required=True)
+    p.add_argument('--out', required=True)
     args = ap.parse_args()
     if args.cmd == 'build':
         build(args)
+    elif args.cmd == 'pack':
+        pack(args)
     else:
         validate(args)
 
