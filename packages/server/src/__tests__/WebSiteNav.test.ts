@@ -16,6 +16,7 @@ import {
   taskSummary, taskTitle, writeCached, type GhPull, type GhTaskIssue,
 } from '../../../web/src/utils/startPage';
 import { parseStatsHash } from '../../../web/src/utils/statsLinks';
+import { conceptCardIssue } from '../../../web/src/utils/siteConsole';
 import { resolveWikiRedirect } from '../../../web/src/data/wikiRedirects';
 
 const WEB = join(__dirname, '..', '..', '..', 'web', 'src');
@@ -89,7 +90,8 @@ describe('導覽列：六格、沒有下拉選單（站長 2026-12-02 第三輪�
     const moved = readFileSync(join(WEB, 'pages', 'ConsoleMovedPage.tsx'), 'utf8');
     expect(moved).toMatch(/q\(DECISION_LABEL\)/);
     expect(moved).toMatch(/issueUrl\(307\)/);
-    expect(moved).toMatch(/template=feedback\.yml/);
+    expect(moved).toMatch(/template=concept-card\.yml/);
+    expect(moved).toMatch(/q\('觀念卡'\)/);
     expect(moved).toMatch(/q\('網站意見'\)/);
     expect(moved).toMatch(/q\('牌譜修正'\)/);
     // 標籤都是 .github/ISSUE_TEMPLATE 裡真的有的
@@ -329,6 +331,62 @@ describe('決定性票／關鍵外白內黑 搬到數據分析（站長 2026-12-
       const src = readFileSync(join(WEB, 'components', 'analysis', ...f), 'utf8');
       expect(src).toMatch(/openDecisiveAnalysis\(/);
       expect(src).not.toMatch(/gameState: 'analytics'/);
+    }
+  });
+});
+
+describe('1-1 派法交叉表搬到數據分析（2026-12-02：它是分析，不是主控台）', () => {
+  it('#crosstab／#1-1／#派法交叉表 打開 數據分析 › 派隊與投票 › 1-1 派法交叉表', () => {
+    for (const h of ['#crosstab', '#1-1', '#派法交叉表', '#%E6%B4%BE%E6%B3%95%E4%BA%A4%E5%8F%89%E8%A1%A8']) expect(parseStatsHash(h)).toEqual({ kind: 'crosstab' });
+    const views = readFileSync(join(WEB, 'components', 'analysis', 'core', 'CoreTabViews.tsx'), 'utf8');
+    expect(views).toMatch(/\{ id: 'crosstab', label: t\(`\$\{K\}\.sub\.crosstab`\) \}/);
+    expect(views).toMatch(/v === 'crosstab'\) return <OpeningCrosstab \/>/);
+    const link = readFileSync(join(WEB, 'components', 'analysis', 'crosstab', 'crosstabLink.ts'), 'utf8');
+    expect(link).toMatch(/requestCoreTarget\(\{ tab: 'teamsVotes', sub: CROSSTAB_SUB \}\)/);
+    expect(readFileSync(join(WEB, 'App.tsx'), 'utf8')).toMatch(/link\.kind === 'crosstab'\) openCrosstabAnalysis\(\)/);
+  });
+
+  it('三種資料來源、四張表都在 opening11Crosstab.json；表格滑過看三藍活 95% 區間', () => {
+    const ct = JSON.parse(readFileSync(join(WEB, 'data', 'opening11Crosstab.json'), 'utf8')) as Record<string, Record<string, unknown>>;
+    expect(Object.keys(ct.sources).sort()).toEqual(['real', 'realLoyal1', 'selfplay']);
+    for (const src of ['selfplay', 'real', 'realLoyal1']) {
+      for (const cell of ['5藍0藍', '5藍0紅', '5紅0藍', '5紅0紅']) expect(Array.isArray(ct[src][cell])).toBe(true);
+    }
+    const view = readFileSync(join(WEB, 'components', 'analysis', 'crosstab', 'OpeningCrosstab.tsx'), 'utf8');
+    expect(view).toMatch(/opening11Crosstab\.json/);
+    expect(view).toMatch(/三藍活 95%/);
+    expect(view).toMatch(/id=\{CROSSTAB_ANCHOR_ID\}/);
+    for (const loc of ['zh-TW', 'en']) {
+      const common = JSON.parse(readFileSync(join(WEB, 'i18n', 'locales', loc, 'common.json'), 'utf8'));
+      expect(common.analytics.analysis.core.sub.crosstab).toBeTruthy();
+    }
+  });
+});
+
+describe('觀念卡修改意見（標籤 觀念卡、表單 concept-card.yml）', () => {
+  const tpl = readFileSync(join(__dirname, '..', '..', '..', '..', '.github', 'ISSUE_TEMPLATE', 'concept-card.yml'), 'utf8');
+
+  it('表單自動套用 觀念卡＋網站意見，欄位是 卡片名稱或 id／原文／建議改法／理由', () => {
+    expect(tpl).toMatch(/^labels: \["觀念卡", "網站意見"\]$/m);
+    expect(tpl).toMatch(/^title: "\[觀念卡\] "$/m);
+    const ids = [...tpl.matchAll(/^\s+id: (\S+)$/gm)].map((m) => m[1]);
+    expect(ids).toEqual(['card', 'original', 'suggestion', 'reason', 'data_rules']);
+  });
+
+  it('「提修改意見」帶入卡號和原本的三句', () => {
+    const { url, dropped } = conceptCardIssue({ id: 'c-012', 情境: '甲', 觀念: '乙', 應用: '丙' });
+    const q = new URL(url).searchParams;
+    expect(url.startsWith('https://github.com/l12203685/avalonpediatw/issues/new?')).toBe(true);
+    expect(q.get('template')).toBe('concept-card.yml');
+    expect(q.get('title')).toBe('[觀念卡] c-012');
+    expect(q.get('card')).toBe('c-012');
+    expect(q.get('original')).toBe('情境：甲\n觀念：乙\n應用：丙');
+    expect(dropped).toEqual([]);
+  });
+
+  it('觀念卡檢視和文章的「本篇觀念卡」每張卡都有「提修改意見」', () => {
+    for (const f of ['ConceptCards.tsx', 'WikiConceptCards.tsx']) {
+      expect(readFileSync(join(WEB, 'components', f), 'utf8')).toMatch(/<ConceptFeedbackLink card=\{c(ard)?\}/);
     }
   });
 });

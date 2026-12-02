@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Lightbulb, CornerDownRight, Layers } from 'lucide-react';
 import { conceptsHash, type ConceptCard } from '../utils/concepts';
 import { articleConceptGroups, articleConceptAnchorId } from '../utils/conceptLinks';
+import ConceptFeedbackLink from './ConceptFeedbackLink';
 import { openWikiArticle } from './wikiLink';
 
 /**
@@ -103,6 +104,7 @@ export default function WikiConceptCards({ articleId, content, cards }: WikiConc
                       <Layers size={11} aria-hidden="true" />
                       觀念卡頁
                     </a>
+                    <ConceptFeedbackLink card={c} className="text-gray-300 hover:text-white" />
                   </div>
                 </li>
               ))}

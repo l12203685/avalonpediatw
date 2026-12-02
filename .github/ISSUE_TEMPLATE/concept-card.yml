@@ -1,0 +1,47 @@
+name: 觀念卡修改意見
+description: 對某一張觀念卡（情境／觀念／應用三句）提修改意見（用你自己的 GitHub 帳號送）
+title: "[觀念卡] "
+labels: ["觀念卡", "網站意見"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        謝謝你！這是公開 repo，貼上去就是永遠公開。**不要寫**玩家名字、聊天紀錄、原始私人牌譜、密鑰。座位寫「N家」（第十個座位寫「0家」）。
+        從網站觀念卡上的「提修改意見」打開時，卡號和原文已經帶好了；只要寫建議改法和理由。
+        這是**意見**：只有站長本人帳號第一行寫「站長裁定：」的留言才算決定，裁定後由例行同步寫進卡庫（`packages/server/src/bots/threads/concepts.json`）。
+  - type: input
+    id: card
+    attributes:
+      label: 卡片名稱或 id
+      description: 觀念卡的 id（例如 c-012），或卡片的觀念那一句
+      placeholder: "c-012"
+    validations:
+      required: true
+  - type: textarea
+    id: original
+    attributes:
+      label: 原文
+      description: 現在卡片上的三句（情境／觀念／應用）
+    validations:
+      required: false
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: 建議改法
+      description: 改哪一句、改成什麼（可以只改一句）
+    validations:
+      required: true
+  - type: textarea
+    id: reason
+    attributes:
+      label: 理由
+      description: 為什麼這樣改比較好（選填）
+    validations:
+      required: false
+  - type: checkboxes
+    id: data_rules
+    attributes:
+      label: 資料規則確認
+      options:
+        - label: 我確認內容不含玩家名字、聊天紀錄、原始私人牌譜、密鑰；座位寫「N家」。
+          required: true
