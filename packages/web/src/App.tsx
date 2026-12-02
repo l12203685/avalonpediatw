@@ -14,7 +14,8 @@ import { initializeSocket, disconnectSocket, getStoredToken } from './services/s
 import { startGuestSession } from './services/siteSession';
 import { startVersionCheck } from './services/versionCheck';
 import { forceRefresh } from './utils/forceRefresh';
-import SiteNav, { lastSiteTab, siteTabOf } from './components/SiteNav';
+import SiteNav from './components/SiteNav';
+import { lastSitePage, showsFeedbackButton, siteTabOf } from './utils/siteNav';
 import StreamsPage from './pages/StreamsPage';
 import RecordsPage from './pages/RecordsPage';
 import IdClaimPage from './pages/IdClaimPage';
@@ -44,6 +45,9 @@ import ArenaPage from './pages/ArenaPage';
 import MyKnightPage from './pages/MyKnightPage';
 import ReplayQuizPage from './pages/ReplayQuizPage';
 import SiteConsolePage from './pages/SiteConsolePage';
+import StartPage from './pages/StartPage';
+import PlayPage from './pages/PlayPage';
+import ContributePage from './pages/ContributePage';
 import AiKnightsHub, { isAiKnightsState } from './components/aiKnights/AiKnightsHub';
 import FeedbackButton from './components/FeedbackButton';
 import ToastContainer from './components/ToastContainer';
@@ -79,6 +83,10 @@ function stateOfLink(link: StatsLink | null): GameState | null {
       return 'replayQuiz';
     case 'siteConsole':
       return 'siteConsole';
+    case 'start':
+    case 'play':
+    case 'contribute':
+      return link.kind;
     case 'wiki':
     case 'concepts':
       return 'wiki';
@@ -100,7 +108,7 @@ function App(): JSX.Element {
   // shows them right away; they also stay reachable when the guest session fails.
   const [statsFirst, setStatsFirst] = useState<boolean>(() => parseStatsHash(window.location.hash) !== null);
   // The store only switches pages in the effect below (after the first commit); until then show the linked page,
-  // not lastSiteTab(), so a visitor from a share link (#wiki=<id>) does not mount the stats page first.
+  // not lastSitePage(), so a visitor from a share link (#wiki=<id>) does not mount the stats page first.
   const [bootState, setBootState] = useState<GameState | null>(() => stateOfLink(parseStatsHash(window.location.hash)));
   // The link as opened, read during the first render: the stats page's hash sync (useFilterHashSync) runs its effect
   // before this component's effect and rewrites the hash to the current filter/cuts, which would drop a shared
@@ -128,6 +136,7 @@ function App(): JSX.Element {
       else if (link.kind === 'myKnight') store.setGameState('myKnight');
       else if (link.kind === 'replayQuiz') store.setGameState('replayQuiz');
       else if (link.kind === 'siteConsole') store.setGameState('siteConsole');
+      else if (link.kind === 'start' || link.kind === 'play' || link.kind === 'contribute') store.setGameState(link.kind);
       else if (link.kind === 'wiki' || link.kind === 'concepts') store.setGameState('wiki');
       else if (link.kind === 'records') {
         store.setGameState('records');
@@ -408,11 +417,11 @@ function App(): JSX.Element {
 
   const publicStatsPage = PUBLIC_STATS_STATES.has(gameState);
 
-  // Edward 2026-10-30：沒有首頁 — 'home' 直接開上次的分頁（數據排行／百科攻略），內容頁不等登入就顯示。
-  const shownState = gameState === 'home' ? (bootState ?? lastSiteTab()) : gameState;
-  const siteTab = siteTabOf(shownState);
-  // ID 認領、AI騎士團（對局、優化歷程、擂台、我的騎士、練習、一起改）、回報與修正不是頁籤，但同樣掛導覽列與背景（從導覽列的按鈕、右下角「問題回報」進來）
-  const withSiteNav = siteTab !== null || shownState === 'idClaim' || shownState === 'reports' || isAiKnightsState(shownState);
+  // 'home'（進站）開上次自己選的頁面，沒有就首頁（站長 2026-12-02：引導大家 1 加入群組來玩 2 用 AI 協助這個系統發展；
+  // 2026-10-30 的「不要有首頁」改成首頁本身就是內容：兩個入口＋新手文章＋即時的任務與近況）。內容頁不等登入就顯示。
+  const shownState = gameState === 'home' ? (bootState ?? lastSitePage()) : gameState;
+  // 上層四頁和「更多」裡的頁面（戰績、數據、牌譜、直播、AI騎士團、主控台、回報、ID 認領）都掛導覽列與背景（utils/siteNav.ts）
+  const withSiteNav = siteTabOf(shownState) !== null;
 
   if (isLoading && !(statsFirst || publicStatsPage)) {
     return (
@@ -535,7 +544,7 @@ function App(): JSX.Element {
         : <LoginPage />
       ) : (
         <div className="relative z-10 h-full">
-          {withSiteNav && <SiteNav active={siteTab} />}
+          {withSiteNav && <SiteNav active={shownState} />}
           <main className={fullViewportRoute ? 'h-full' : undefined}>
           {/* AI騎士團（站長 2026-11-26）：AI騎士 相關的頁面上面都有同一排分頁 */}
           {withSiteNav && isAiKnightsState(shownState) && <AiKnightsHub active={shownState} />}
@@ -543,6 +552,9 @@ function App(): JSX.Element {
               internally branches on `room.state` to swap top section + toolbar
               while keeping the rails+chat layout phase-agnostic. */}
           {(gameState === 'lobby' || gameState === 'playing' || gameState === 'voting' || gameState === 'ended') && <RoomPage />}
+          {shownState === 'start' && <StartPage />}
+          {shownState === 'play' && <PlayPage />}
+          {shownState === 'contribute' && <ContributePage />}
           {shownState === 'wiki' && <WikiPage />}
           {gameState === 'profile' && <ProfilePage />}
           {gameState === 'friends' && <FriendsPage />}
@@ -584,7 +596,7 @@ function App(): JSX.Element {
         </div>
       )}
       {/* 問題回報（Edward 2026-11-02）：內容頁右下角，送出後貼到 LINE 群組＋DC #同步閒聊（2026-11-09 起） */}
-      {siteTab && (isAuthenticated || currentPlayer || publicStatsPage) && <FeedbackButton />}
+      {showsFeedbackButton(shownState) && (isAuthenticated || currentPlayer || publicStatsPage) && <FeedbackButton />}
       <ToastContainer />
     </div>
   );

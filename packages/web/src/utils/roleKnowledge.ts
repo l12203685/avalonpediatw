@@ -49,8 +49,8 @@ export const ROLE_INFO: Record<Role, RoleInfo> = {
     color: 'text-blue-300',
     bg: 'from-blue-900/80 to-blue-800/60',
     border: 'border-blue-500',
-    description: '你是好人的精神領袖。你知道誰是邪惡方,但必須隱藏這個秘密。',
-    knowledge: '你能看到所有邪惡方成員(除了奧伯倫)。小心刺客的注目!',
+    description: '你是好人的精神領袖。你能辨認出除了莫德雷德以外的邪惡方座位，但必須隱藏這個秘密。',
+    knowledge: '你能看到除了莫德雷德以外的邪惡方座位（包括奧伯倫），但只知道陣營，不知道他們各自的角色。小心被刺客認出！',
   },
   percival: {
     name: '派西維爾',
@@ -142,7 +142,7 @@ export function getKnowledgeList(role: Role, room: Room, currentPlayer: Player):
   // Percival 的兩位 candidate (梅林|莫甘娜) 由 server 設 revealedCandidates 欄位.
   switch (role) {
     case 'merlin': {
-      // Merlin 看到紅方 (server 已 strip Mordred/Oberon, 並把 role mask 成 null)
+      // Merlin 看到莫德雷德以外的紅方（含奧伯倫）：server 已 strip Mordred，並把 role mask 成 null
       const evilPeers = players.filter(p => p.id !== currentPlayer.id && p.team === 'evil');
       if (evilPeers.length === 0) return ['(無邪惡方玩家)'];
       return evilPeers.map(p => `${seatLabel(p.id, room.players)} — 邪惡方`);

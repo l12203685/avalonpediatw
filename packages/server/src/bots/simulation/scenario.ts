@@ -416,8 +416,6 @@ export type SelectResult =
     /** 湖中題：game.lakes[] 的索引（seat = 拿湖的人）。 */
     lake?: number;
     theme?: string;
-    /** 自動選 spot（什麼都沒指定的 /模擬）：同一局接下來值得想的 1～2 題（題號＋題型）。 */
-    alsoWorth?: { exerciseId: string; label: string }[];
   }
   | { ok: false; reason: 'unknown-id' }
   | { ok: false; reason: 'no-decision'; seat: number }
