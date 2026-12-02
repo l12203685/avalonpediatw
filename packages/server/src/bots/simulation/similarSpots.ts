@@ -57,7 +57,9 @@ function questsBefore(game: SimGame, round: number): SimGame['quests'] {
   return game.quests.filter((q) => q.round < round);
 }
 
-function common(game: SimGame, done: SimGame['quests'], seat: number, prev: SimGame['proposals'][number] | undefined) {
+type Common = Omit<Situation, 'kind' | 'position' | 'exerciseId'>;
+
+function common(game: SimGame, done: SimGame['quests'], seat: number, prev: SimGame['proposals'][number] | undefined): Common {
   const red = done.filter((q) => q.failed).length;
   const last = done[done.length - 1];
   return {

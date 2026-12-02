@@ -1252,7 +1252,7 @@ const HELP_END = '/結束\u3000不公布，直接結束';
 const HELP_ANALYSIS_WORDS = '剛剛那次 /派 的完整解讀（真人怎麼派、你放出的資訊、邏輯、同位置真人）';
 const HELP_MID_WORDS = '從那一局第 5 次（尾派）或第 5 局開始，坐那次的隊長（2-5、3-5 有篩；4局＝第 4 局忠臣當隊長的任何一次；可以加角色、座位）';
 /** 什麼都沒指定的 /模擬（2026-11-19：抽一局，從最值得想的 spot 開始，見 spotValue.ts）。 */
-const HELP_RANDOM_WORDS = '抽一局，從這局最值得想的地方開始（附同一局另外值得想的題號）';
+const HELP_RANDOM_WORDS = '抽一局，從這局最值得想的地方開始（最後附同樣局面的其他局）';
 const HELP_KILL_WORDS = '刺殺題：你是刺客，看完整局後 /刺 座位';
 const HELP_TODAY_WORDS = '每週主題：一刺殺 二派西 三1-5 四3-5 五2-5 六第4局忠臣 日第5局';
 
