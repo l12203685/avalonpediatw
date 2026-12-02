@@ -524,12 +524,12 @@ def tables_md(res):
             o.append('')
             o.append(f"和 ACD 同結局 {pp(R['sameAsAcd'])}%；r1 算出來的類別和分塊檔的類別一致 {pp(R['classAgree'])}%。")
         o.append('')
-        o.append('| 派隊粒度 | 派隊格子 | 只有 1 局的格子占的局數 | 配置×派隊格子 | 只有 1 局（配置×派隊） | 只看派隊 | 配置 | ＋派隊（加） | ＋派隊（交叉） |')
+        o.append('| 派隊粒度 | 派隊格子 | 只有 1 局的格子占的局數 | 配置×派隊格子 | 只有 1 局（配置×派隊） | 只看派隊（比全體平均多的） | 配置 | ＋派隊（加） | ＋派隊（交叉） |')
         o.append('|---|---|---|---|---|---|---|---|---|')
         for g, name in GRAN:
             r = R['gran'][g]
             o.append(f"| {name} | {r['traj']['cells']:,} | {pp(r['traj']['gamesInSingletons'])}% | {r['cross']['cells']:,} | {pp(r['cross']['gamesInSingletons'])}% | "
-                     f"{pp(r['r2TrajOnly'], 2)} | {pp(r['r2Config'], 2)} | {pp(r['r2ConfigTrajAdd'], 2)} | {pp(r['r2ConfigTrajCross'], 2)} |")
+                     f"{pp(r['r2TrajOnly'] - r['base'], 2)} | {pp(r['r2Config'], 2)} | {pp(r['r2ConfigTrajAdd'], 2)} | {pp(r['r2ConfigTrajCross'], 2)} |")
     if 'botTraj' in res and res['botTraj'].get('ab'):
         o.append('')
         o.append('## A/B：成對差（變體 − 母體）的每局變異（×10⁴，三紅／三藍死／三藍活）')
@@ -559,14 +559,18 @@ def tables_md(res):
     o.append('')
     o.append('## 每條開局分支：真人桌 vs 機器人桌（真人 ≥ 30 局的分支）')
     o.append('')
+    o.append('紅勝 = 三紅＋三藍死。真人每條分支只有 30–180 局，紅勝的 95% 區間約 ±7～±17 個百分點；差距超過區間的標 *（26 條一起看，偶然出現 1–2 個是正常的）。')
+    o.append('')
     o.append('| 1-1 → 1-2 → 1-3 | 真人局數（占比） | 真人 三紅／三藍死／三藍活 | 機器人局數（占比） | 機器人 三紅／三藍死／三藍活 | 紅勝差（機器人 − 真人） |')
     o.append('|---|---|---|---|---|---|')
     for r in res['branches']:
         hs = r['humanSplit']
         bs = r['botSplit']
         gap = (1 - bs[2]) - (1 - hs[2]) if bs else None
+        half = 1.96 * ((1 - hs[2]) * hs[2] / r['human']) ** 0.5
+        star = '*' if gap is not None and abs(gap) > half else ''
         o.append(f"| {r['branch']} | {r['human']}（{pp(r['humanShare'])}%） | {'／'.join(pp(x, 0) for x in hs)} | {r['bot']:,}（{pp(r['botShare'])}%） | "
-                 f"{'／'.join(pp(x, 0) for x in bs) if bs else '—'} | {('+' if gap >= 0 else '') + pp(gap) if gap is not None else '—'} |")
+                 f"{'／'.join(pp(x, 0) for x in bs) if bs else '—'} | {('+' if gap >= 0 else '') + pp(gap) + star if gap is not None else '—'} |")
     o.append('')
     return '\n'.join(o)
 
