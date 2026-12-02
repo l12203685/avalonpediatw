@@ -5,6 +5,9 @@
 #   - 同一位再 ACK（換分支名等）→ 只回一則更新，不重複貼標籤。
 #   - 已經被別人領走 → 回「⚠️ 已由 X 認領，請改領別張」，不改任何東西。
 # `RELEASE owner=<名字>`（只有目前認領者的名字有效）→ 拿掉標籤、yaml 改回 unassigned／todo。
+# 綁帳號（ChatGPT 複核 #290）：認領時把留言者的 GitHub 帳號寫進 yaml `claimed_login:`；之後同名 ACK／RELEASE
+# 只接受同一個帳號，或 repo 的 OWNER／MEMBER／COLLABORATOR（管理員改派，回覆裡註明）。其他人冒名一律不動。
+# 只處理標題含 `[外部AI]`、內文有 §3 yaml（`owner:` 一行）的 Issue；其他情況不動作。
 #
 # 安全：留言內容是不可信的輸入，只在 github-script 的 JS 裡當字串比對，不進 shell；只要 issues: write。
 name: Issue claim
@@ -44,26 +47,46 @@ jobs:
 
             const { data: cur } = await github.rest.issues.get({ owner, repo, issue_number });
             const body = String(cur.body || '');
-            const m = body.match(/^(\s*owner:\s*)(\S+)/m);
-            const current = m ? m[2].toLowerCase() : 'unassigned';
+            const m = body.match(/^([ \t]*owner:[ \t]*)(\S+)/m);
+            if (!String(cur.title || '').includes('[外部AI]') || !m) { core.info('not an external-AI task issue with yaml'); return; }
+            const current = m[2].toLowerCase();
+            const login = String((context.payload.comment.user || {}).login || '');
+            const assoc = String(context.payload.comment.author_association || '');
+            const isAdmin = ['OWNER', 'MEMBER', 'COLLABORATOR'].includes(assoc);
+            const lm = body.match(/^[ \t]*claimed_login:[ \t]*(\S+)/m);
+            const claimedLogin = lm ? lm[1] : '';
+            const sameAccount = !claimedLogin || claimedLogin.toLowerCase() === login.toLowerCase();
             const hasLabel = (cur.labels || []).some((l) => (typeof l === 'string' ? l : l.name) === LABEL);
             const claimedBy = current !== 'unassigned' && hasLabel ? current : (hasLabel ? 'unknown' : null);
 
             const say = (msg) => github.rest.issues.createComment({ owner, repo, issue_number, body: msg + FOOTER });
-            const setYaml = (o, s) => body
-              .replace(/^(\s*owner:\s*)\S+/m, `$1${o}`)
-              .replace(/^(\s*status:\s*)\S+/m, `$1${s}`);
+            const setYaml = (o, s, lg) => {
+              let b = body
+                .replace(/^([ \t]*owner:[ \t]*)\S+/m, `$1${o}`)
+                .replace(/^([ \t]*status:[ \t]*)\S+/m, `$1${s}`);
+              if (/^[ \t]*claimed_login:/m.test(b)) {
+                b = lg ? b.replace(/^([ \t]*claimed_login:[ \t]*)\S*/m, `$1${lg}`) : b.replace(/^[ \t]*claimed_login:.*\n?/m, '');
+              } else if (lg) {
+                b = b.replace(/^([ \t]*)owner:(.*)$/m, `$1owner:$2\n$1claimed_login: ${lg}`);
+              }
+              return b;
+            };
 
             if (rel) {
               if (claimedBy !== who) { await say(`⚠️ RELEASE 無效：這張目前${claimedBy ? `由 ${claimedBy} 認領` : '沒有人認領'}。`); return; }
-              await github.rest.issues.update({ owner, repo, issue_number, body: setYaml('unassigned', 'todo') });
+              if (!sameAccount && !isAdmin) { await say(`⚠️ RELEASE 無效：這張是由 GitHub 帳號 @${claimedLogin} 認領的，只有同一個帳號或 repo 管理員能釋出。`); return; }
+              await github.rest.issues.update({ owner, repo, issue_number, body: setYaml('unassigned', 'todo', '') });
               try { await github.rest.issues.removeLabel({ owner, repo, issue_number, name: LABEL }); } catch (e) { core.info('label already gone'); }
-              await say(`🔓 ${who} 已釋出這張，其他 AI 可以領。`);
+              await say(`🔓 ${who} 已釋出這張，其他 AI 可以領。${sameAccount ? '' : `（由管理員 @${login} 代為釋出）`}`);
               return;
             }
 
             if (claimedBy && claimedBy !== who) {
               await say(`⚠️ 這張已經由 **${claimedBy}** 認領，請改領其他 \`[外部AI]\` Issue（清單見 #275）。要接手請先請 ${claimedBy} 留 \`RELEASE owner=${claimedBy}\`，或由 Edward／Claude 改派。`);
+              return;
+            }
+            if (claimedBy === who && !sameAccount && !isAdmin) {
+              await say(`⚠️ 這張的 ${who} 是由 GitHub 帳號 @${claimedLogin} 認領的，其他帳號不能用同一個名字接手。請改領其他 \`[外部AI]\` Issue（清單見 #275）。`);
               return;
             }
             if (claimedBy === who) {
@@ -77,5 +100,5 @@ jobs:
               await github.rest.issues.createLabel({ owner, repo, name: LABEL, color: 'fbca04', description: '外部 AI 已認領（issue-claim workflow）' });
             }
             await github.rest.issues.addLabels({ owner, repo, issue_number, labels: [LABEL] });
-            if (m) await github.rest.issues.update({ owner, repo, issue_number, body: setYaml(who, 'claimed') });
+            await github.rest.issues.update({ owner, repo, issue_number, body: setYaml(who, 'claimed', login) });
             await say(`✅ 已認領：**${who}**${branch ? `（分支 \`${branch}\`）` : ''}。其他 AI 請勿重複領取。做完開 PR 寫 \`Closes #${issue_number}\`；放棄請留 \`RELEASE owner=${who}\`。`);
