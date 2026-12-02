@@ -15,14 +15,16 @@
  *   X 是自己時也算（自己內黑過的隊，不再把那一隊其他人全部派出去）。AI騎士 的殘差層也不能把引擎前後一致的隊換成不一致的（`neiHeiResidualBreach95`）。
  * - `knightCopyAny95`（0／1；AI騎士 那一層）：殘差層的照抄護欄（`arena/knightAgent.residualCopyBreach`，PR #263）現在只看同一局「上一次」的提議；
  *   練習局 A 的 9家（紅）照抄第 2-1／2-2 次的 2679、局 B 的 8家 照抄第 2-1 次的 3680，前面一次都是別的隊，所以擋不到。開著時看這一局前面每一次非強制提議。
+ * - `knightExactCopy95`（0／1；AI騎士 那一層）：殘差層不能把引擎「不是完全照派」的隊換成完全照派（上一隊 − 上一個隊長 ＋ 自己；站長 12/02 #303 的定義、
+ *   `Round93.isExactCopy93`）。#369 的 `exactCopy93` 只管引擎；練習房（每座隨機 AI騎士）第 1 局 2家 完全照派在 #369 之後還是 27.7%（真人 1.0%）。兩個陣營都看；強制局不管。
  */
 import type { AgentTuning } from './AgentTuning';
 import type { AgentAction, PlayerObservation } from './types';
-import { camp, cleanOf, combos, failsRequired, key } from './Round93';
+import { camp, cleanOf, combos, failsRequired, isExactCopy93, key, prevProposal93 } from './Round93';
 import { hash01 } from './Realism91';
 
 /** 診斷計數（自我對打拆解用；不影響決策）。 */
-export const round95Stats = { consSeen: 0, consSwap: 0, consNoAlt: 0, consResidual: 0, copyAnyResidual: 0 };
+export const round95Stats = { consSeen: 0, consSwap: 0, consNoAlt: 0, consResidual: 0, copyAnyResidual: 0, exactCopyResidual: 0 };
 
 type Allowed = (team: readonly string[]) => boolean;
 
@@ -115,5 +117,16 @@ export function knightCopyAnyBreach95(tuning: Readonly<Partial<AgentTuning>>, ob
   if (key(engineTeam) === k) return false;
   const bad = earlierSameRoundTeams95(obs).some((t) => t.length === team.length && key(t) === k);
   if (bad) round95Stats.copyAnyResidual++;
+  return bad;
+}
+
+/** `knightExactCopy95`：殘差層換出來的隊是完全照派、引擎原本的隊不是 → true（這一隊不能用）。 */
+export function knightExactCopyBreach95(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, team: readonly string[], engineTeam: readonly string[]): boolean {
+  if (!((tuning.knightExactCopy95 ?? 0) > 0) || (obs.failCount ?? 0) >= 4) return false;
+  const prev = prevProposal93(obs);
+  if (!prev) return false;
+  const me = obs.myPlayerId;
+  const bad = isExactCopy93(team, me, prev) && !isExactCopy93(engineTeam, me, prev);
+  if (bad) round95Stats.exactCopyResidual++;
   return bad;
 }

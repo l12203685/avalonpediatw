@@ -175,9 +175,9 @@ const A = {
       if (perc === 10) tally(v0, actVote(roles, [...pre3, tt(t1)], '0', '1279', sd('v0')));
     }
   }
-  res['2-2（7 忠臣，6 剛派 2679）'] = `${show(r2_7)}　（照抄 2679：${r2_7same[0]}／${r2_7same[1]}）`;
+  res['2-2（7 忠臣，6 剛派 2679）'] = `${show(r2_7)}  （照抄 2679：${r2_7same[0]}／${r2_7same[1]}）`;
   res['2-3（8 忠臣）'] = show(r2_8);
-  res['2-4（9 紅，6、7 都派過 2679）'] = `${show(r2_9)}　（照抄 2679：${r2_9same[0]}／${r2_9same[1]}）`;
+  res['2-4（9 紅，6、7 都派過 2679）'] = `${show(r2_9)}  （照抄 2679：${r2_9same[0]}／${r2_9same[1]}）`;
   res['3-1（1 家）'] = show(r31, 8);
   res['3-1 派西 1：帶 4／帶 9'] = `${r31P[0]}／${r31P[2]}、${r31P[1]}／${r31P[2]}`;
   res['3-2（2 忠臣）'] = show(r32, 8);
@@ -219,7 +219,7 @@ const B = {
         if (blue) { nBlue++; keep3Blue += has3 ? 1 : 0; inconsBlue += inc ? 1 : 0; }
       }
     }
-    res[`2-${k + 1}（${seat} 家）`] = `${show(m)}　放 3：${keep3}／${n}（藍方隊長 ${keep3Blue}／${nBlue}）；前後不一致 ${incons}／${n}（藍方 ${inconsBlue}／${nBlue}）`;
+    res[`2-${k + 1}（${seat} 家）`] = `${show(m)}  放 3：${keep3}／${n}（藍方隊長 ${keep3Blue}／${nBlue}）；前後不一致 ${incons}／${n}（藍方 ${inconsBlue}／${nBlue}）`;
   }
   // 讀不讀 3 的內黑：藍方座位（7 家，當它是忠臣的那幾種）在 2-1 之前／之後的 P(3 紅)、P(0 紅)
   const loyal7 = rolesB.find((r) => rolesMap(r).get(7) === 'loyal');

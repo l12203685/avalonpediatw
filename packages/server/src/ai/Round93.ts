@@ -204,7 +204,7 @@ export function redSpreadTeam93(tuning: Readonly<AgentTuning>, obs: PlayerObserv
 }
 
 /** 這一局上一個（別人的）提議；沒有 = null。 */
-function prevProposal93(obs: PlayerObservation): { leader: string; team: string[] } | null {
+export function prevProposal93(obs: PlayerObservation): { leader: string; team: string[] } | null {
   const round = obs.currentRound ?? 1;
   const earlier = (obs.voteHistory ?? []).filter((v) => v.round === round && v.team.length > 0);
   const prev = earlier[earlier.length - 1];

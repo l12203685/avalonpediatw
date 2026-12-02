@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_AGENT_TUNING, parseTuningFlag, type AgentTuning } from './AgentTuning';
 import { buildScenario, observationOf, type ScenarioAsk, type ScenarioFixture } from './scenarios/scenarioSuite';
 import { bayesOptionsOf, bayesRedShare } from './belief/BayesBelief';
-import { earlierSameRoundTeams95, knightCopyAnyBreach95, neiHeiConsistencyTeam95, neiHeiEvents95, neiHeiInconsistent95, neiHeiResidualBreach95 } from './Round95';
+import { earlierSameRoundTeams95, knightCopyAnyBreach95, knightExactCopyBreach95, neiHeiConsistencyTeam95, neiHeiEvents95, neiHeiInconsistent95, neiHeiResidualBreach95 } from './Round95';
 
 // 局 B（推定）：3 梅林（真人）、0 刺客、1 莫甘娜、2 德、7 奧伯倫、5 派西，其他忠臣
 const ROLES_B = '012753';
@@ -32,6 +32,8 @@ describe('round 95 knobs', () => {
     expect(parseTuningFlag('knightCopyAny95')).toEqual({ knightCopyAny95: 1 });
     expect(() => parseTuningFlag('knightCopyAny95=2')).toThrow();
     expect(() => parseTuningFlag('neiHeiConsistency95=1.5')).toThrow();
+    expect(parseTuningFlag('neiHeiRounds95')).toEqual({ neiHeiRounds95: 3 });
+    expect(() => parseTuningFlag('neiHeiRounds95=2')).toThrow();
   });
 });
 
@@ -82,5 +84,18 @@ describe('neiHeiRead95 (belief)', () => {
     expect(on.get('P3')!).toBeLessThan(off.get('P3')!);
     const others = (m: Map<string, number>): number => ['P6', 'P8', 'P10'].reduce((a, id) => a + (m.get(id) ?? 0), 0);
     expect(others(on)).toBeGreaterThan(others(off));
+    // 只讀第 3 局起：第 2 局的內黑不多讀
+    const r3 = bayesRedShare(obs, bayesOptionsOf(T({ neiHeiRead95: 1, neiHeiRounds95: 3 })));
+    expect(r3.get('P3')!).toBeCloseTo(off.get('P3')!, 9);
+  });
+});
+
+describe('knightExactCopy95', () => {
+  it('1-2 by 2: 1-1 is 178 (leader 1) → 278 is a pure copy; blocked only with the knob and only when the engine team is not one', () => {
+    const obs = obsAt(ROLES_A, [A1[0]], { kind: 'team', seat: '2' });
+    expect(knightExactCopyBreach95(T({}), obs, team('278'), team('269'))).toBe(false);
+    expect(knightExactCopyBreach95(T({ knightExactCopy95: 1 }), obs, team('278'), team('269'))).toBe(true);
+    expect(knightExactCopyBreach95(T({ knightExactCopy95: 1 }), obs, team('278'), team('278'))).toBe(false);
+    expect(knightExactCopyBreach95(T({ knightExactCopy95: 1 }), obs, team('127'), team('269'))).toBe(false);
   });
 });
