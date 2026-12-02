@@ -97,6 +97,8 @@ import {
   formatInterval,
   formatAiRead,
   removedCommandText,
+  revealOtherIdText,
+  stillOpenText,
   formatProposeResult,
   formatReveal,
   formatStart,
@@ -165,6 +167,15 @@ export interface SimKill {
   /** 同一行寫的「為什麼」（湖中題、刺殺題）。 */
   why?: string;
   by?: string;
+}
+
+/** 這題已經有幾個人作答（派、刺、湖都算；同一個人算一次）。 */
+function answererCount(session: SimSession): number {
+  const by = new Set<string>();
+  let anonymous = 0;
+  for (const list of session.answers.values()) for (const a of list) a.by ? by.add(a.by) : (anonymous += 1);
+  for (const k of session.kills ?? []) k.by ? by.add(k.by) : (anonymous += 1);
+  return by.size + (anonymous > 0 && by.size === 0 ? 1 : 0);
 }
 
 export interface SimSession {
@@ -1034,6 +1045,10 @@ export class SimEngine {
       case 'read':
         return this.read(game, target, now);
       case 'reveal':
+        // /公布 題號：現在這題不是那一局 → 講明，題目留著（不要公布錯題）。
+        if (cmd.gameId && session.exerciseId.split('-')[0] !== cmd.gameId) {
+          return this.reply(withCoAnswerMark(revealOtherIdText(session.exerciseId, cmd.gameId), coAnswer), 'usage', t, now, () => { this.counts.usage += 1; });
+        }
         return this.reveal(game, target, bank.records.get(session.game), req, bank.names?.get(session.game), cmd.knightId);
       case 'end':
         return {
@@ -1149,6 +1164,8 @@ export class SimEngine {
     const cursor = picked.assassin ? events.length : lakeSpot ? lakeSpot.cursor : eventIndexOfProposal(events, picked.decision);
     const view = viewAt(game, picked.seat, cursor, events);
     const exerciseId = exerciseIdOf(game.id, picked.seat, picked.stage, picked.assassin, lakeSpot?.lake);
+    // 同一題還開著又開一次（2026-12-01 群組：重開 2JQTY-3-5，前面 4 位的作答都沒了）：題目留著，只再貼一次題目。
+    const sameOpen = previous !== null && previous.exerciseId === exerciseId && previous.phase !== 'no-more-decisions';
     const common = {
       exerciseId,
       game,
@@ -1156,7 +1173,7 @@ export class SimEngine {
       sight: view.sight,
       shown: view.events,
       platform: req.platform,
-      replacedId: previous?.exerciseId,
+      replacedId: sameOpen ? undefined : previous?.exerciseId,
       shared: !!req.shared,
       // Discord 公開頻道的 /派 /刺 /分析 只回給本人（discordCommand.simAnswerIsPrivate）；LINE 群組只回收到。
       ...(req.shared ? { resultsPrivate: req.platform === 'discord' } : {}),
@@ -1169,6 +1186,9 @@ export class SimEngine {
         ? formatLakeStart({ ...common, fails: lakeSpotLabel(lakeSpot), targets: validLakeTargets(game, lakeSpot.lake) })
         : formatStart({ ...common, decision: events[cursor] as ProposalEvent });
     if (quiz) text = quizStartText(quiz.label, text, req.platform, !!quiz.asked);
+    if (sameOpen && previous) {
+      return { text: `${stillOpenText(exerciseId, answererCount(previous))}\n${text}`, kind: 'start', sessionOpen: true, commit: NOOP };
+    }
     const role = game.seatRoles[picked.seat - 1];
     return {
       text,
