@@ -56,9 +56,9 @@ const MD_COMPONENTS: Components = {
   ul: ({ children }) => <ul className="my-1.5 list-disc space-y-0.5 pl-5">{children}</ul>,
   ol: ({ children }) => <ol className="my-1.5 list-decimal space-y-0.5 pl-5">{children}</ol>,
   blockquote: ({ children }) => <blockquote className="my-1.5 border-l-2 border-zinc-600 pl-2 text-zinc-400">{children}</blockquote>,
-  pre: ({ children }) => <pre className="my-1.5 overflow-x-auto rounded bg-zinc-950 p-2 text-xs">{children}</pre>,
+  pre: ({ children }) => <pre tabIndex={0} className="my-1.5 overflow-x-auto rounded bg-zinc-950 p-2 text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400">{children}</pre>,
   code: ({ children }) => <code className="rounded bg-zinc-800 px-1 font-mono text-[0.85em]">{children}</code>,
-  table: ({ children }) => <div className="my-1.5 overflow-x-auto"><table className="min-w-full border-collapse text-xs">{children}</table></div>,
+  table: ({ children }) => <div tabIndex={0} className="my-1.5 overflow-x-auto rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"><table className="min-w-full border-collapse text-xs">{children}</table></div>,
   th: ({ children }) => <th className="border border-zinc-700 px-1.5 py-1 text-left font-semibold">{children}</th>,
   td: ({ children }) => <td className="border border-zinc-800 px-1.5 py-1 align-top">{children}</td>,
 };
@@ -193,7 +193,7 @@ function CrosstabTab(): JSX.Element {
               <span><span className={camp(cell.a)}>{cell.a}</span> <span className={camp(cell.b)}>{cell.b}</span></span>
               {def && <span className="font-mono text-[11px] font-normal text-zinc-400">預設：任務三藍 {pct(def.missionRate)}・三藍活 {pct(def.winRate)}・{def.n.toLocaleString()} 局</span>}
             </h3>
-            <div className="overflow-x-auto">
+            <div tabIndex={0} className="overflow-x-auto rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400">
               <table className="w-full min-w-[520px] border-collapse text-center font-mono text-xs tabular-nums">
                 <thead>
                   <tr className="text-[11px] text-zinc-400">
@@ -297,7 +297,7 @@ function ConceptsTab(): JSX.Element {
       </p>
       <div className="relative">
         <Search size={15} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500" />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜尋觀念卡（例如 尾家、拇指、刺客）"
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜尋觀念卡（例如 尾家、拇指、刺客）" aria-label="搜尋觀念卡"
           className="w-full rounded-lg border border-zinc-700 bg-zinc-900 py-2 pl-8 pr-2 text-sm text-zinc-100 placeholder-zinc-500 focus:border-amber-400 focus:outline-none" />
       </div>
       {!cards && <p className="py-6 text-center text-sm text-zinc-400">讀取中…</p>}

@@ -701,7 +701,7 @@ export default function MyKnightPage(): JSX.Element {
                 <div className="space-y-1.5 pt-1">
                   <h3 className="text-xs font-bold text-zinc-200">上一版的逐動作精準度（v2，每週）</h3>
                   {fidelityRows.length > 0 ? (
-                    <div className="overflow-x-auto rounded-lg border border-zinc-800">
+                    <div tabIndex={0} className="overflow-x-auto rounded-lg border border-zinc-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400">
                       <table className="w-full text-left text-xs tabular-nums">
                         <thead className="bg-zinc-950 text-zinc-400">
                           <tr>
@@ -1030,7 +1030,7 @@ export default function MyKnightPage(): JSX.Element {
                 </div>
 
                 {showPromptPreview && (
-                  <pre className="max-h-56 overflow-auto whitespace-pre-wrap rounded-lg border border-zinc-800 bg-zinc-950 p-2.5 text-[11px] leading-relaxed text-zinc-300">
+                  <pre tabIndex={0} className="max-h-56 overflow-auto whitespace-pre-wrap rounded-lg border border-zinc-800 bg-zinc-950 p-2.5 text-[11px] leading-relaxed text-zinc-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400">
                     {externalPrompt}
                   </pre>
                 )}
@@ -1102,7 +1102,7 @@ export default function MyKnightPage(): JSX.Element {
                               {validationResult.warnings.map((w) => <li key={w}>{w}</li>)}
                             </ul>
                           )}
-                          <pre className="max-h-40 overflow-auto rounded bg-zinc-950/80 p-2 font-mono text-[11px] text-zinc-200">
+                          <pre tabIndex={0} className="max-h-40 overflow-auto rounded bg-zinc-950/80 p-2 font-mono text-[11px] text-zinc-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400">
                             {JSON.stringify(validationResult.adjust, null, 2)}
                           </pre>
                         </>

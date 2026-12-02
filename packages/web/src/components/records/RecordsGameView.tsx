@@ -354,7 +354,7 @@ function Scoresheet({ game, prefs, fit, lineup }: {
 
   return (
     <div ref={boxRef} className="flex min-h-0 w-full flex-col lg:h-full" data-testid="records-scoresheet">
-      <div className={fit ? 'min-h-0 flex-1 overflow-auto' : ''}>
+      <div tabIndex={fit ? 0 : undefined} className={fit ? 'min-h-0 flex-1 overflow-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400' : ''}>
         <table className={`w-full table-fixed border-collapse ${text}`}>
           <colgroup>
             <col className="w-[24px] sm:w-[34px]" />
@@ -647,7 +647,7 @@ export default function RecordsGameView({ post, guildId, onBack, cut, onShowFull
           <details className="flex-shrink-0 rounded-lg border border-zinc-800 bg-zinc-950/70 px-3 py-1.5">
             <summary className="cursor-pointer text-xs font-semibold text-zinc-300">DC 牌譜格式（文字）</summary>
             <div className="mt-1 flex justify-end"><CopyText text={text} /></div>
-            <pre className="mt-1 max-h-48 overflow-auto whitespace-pre font-mono text-xs leading-5 text-zinc-200"><RecordTextBlock text={text} /></pre>
+            <pre tabIndex={0} className="mt-1 max-h-48 overflow-auto whitespace-pre font-mono text-xs leading-5 text-zinc-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"><RecordTextBlock text={text} /></pre>
           </details>
         )}
         {discord && <Replies key={post.id} id={post.id} url={url} fit={fit} />}

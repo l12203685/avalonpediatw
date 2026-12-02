@@ -287,7 +287,7 @@ function BoardTable({
   const th = 'px-2 py-1.5 text-left font-semibold text-zinc-400 whitespace-nowrap';
   const td = 'px-2 py-1.5 align-top whitespace-nowrap tabular-nums';
   return (
-    <div className="hidden overflow-x-auto md:block">
+    <div tabIndex={0} className="hidden overflow-x-auto rounded md:block focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400">
       <table className="w-full border-collapse text-xs" data-testid="arena-table">
         <thead>
           <tr className="border-b border-zinc-800">
@@ -413,7 +413,7 @@ function AllKnightsView({ data, toDisplay }: { data: ArenaAllKnights; toDisplay:
         <p className="text-xs text-zinc-400">{t('allEmpty')}</p>
       ) : (
         <>
-          <div className="hidden overflow-x-auto md:block">
+          <div tabIndex={0} className="hidden overflow-x-auto rounded md:block focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400">
             <table className="w-full border-collapse text-xs">
               <thead>
                 <tr className="border-b border-zinc-800">

@@ -259,7 +259,7 @@ export default function RecordsPage(): JSX.Element {
               onClick={() => { setProblems(false); updateFilter((f) => ({ ...f, kind: chip.id })); }}
               className={`rounded-md border px-2.5 py-1 text-xs font-bold transition-colors ${
                 !problems && filter.kind === chip.id
-                  ? 'border-violet-400 bg-violet-500 text-white'
+                  ? 'border-violet-400 bg-violet-600 text-white'
                   : 'border-zinc-700 text-zinc-300 hover:border-zinc-500 hover:text-white'
               }`}
             >
@@ -272,7 +272,7 @@ export default function RecordsPage(): JSX.Element {
             onClick={() => setProblems(!problems)}
             data-testid="records-problems-chip"
             className={`rounded-md border px-2.5 py-1 text-xs font-bold transition-colors ${
-              problems ? 'border-rose-400 bg-rose-500 text-white' : 'border-zinc-700 text-zinc-300 hover:border-zinc-500 hover:text-white'
+              problems ? 'border-rose-400 bg-rose-600 text-white' : 'border-zinc-700 text-zinc-300 hover:border-zinc-500 hover:text-white'
             }`}
           >
             有問題的局
@@ -288,6 +288,7 @@ export default function RecordsPage(): JSX.Element {
             value={filter.query}
             onChange={(e) => updateFilter((f) => ({ ...f, query: e.target.value }))}
             placeholder="搜尋暱稱、標題、配置（例 870563）或局號"
+            aria-label="搜尋牌譜紀錄"
             data-testid="records-search"
             className="w-full rounded-md border border-zinc-700 bg-zinc-900 py-1.5 pl-8 pr-8 text-sm text-white placeholder-zinc-500 focus:border-amber-400 focus:outline-none"
           />
