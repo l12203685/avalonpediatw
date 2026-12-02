@@ -398,7 +398,7 @@ export default function WikiMindMapCanvas({ graph, articlesById, onOpen }: WikiM
                 {b.label}
               </text>
               {/* collapse handle on the outer side */}
-              <g aria-hidden="true" className="pointer-events-none" transform={`translate(${b.side * (b.width / 2 + 9)},0)`}>
+              <g aria-hidden="true" transform={`translate(${b.side * (b.width / 2 + 9)},0)`}>
                 <circle r={7} fill="#27272a" stroke="#52525b" />
                 <text textAnchor="middle" dominantBaseline="central" fontSize={11} fontWeight={700} fill="#d4d4d8">
                   {b.collapsed ? '+' : '−'}
