@@ -55,6 +55,7 @@ import {
   SIM_RATE_LIMIT_WINDOW_MS,
   SIM_RESTORE_WAIT_MS,
   SIM_SESSION_HARD_CAP_MS,
+  isSimMirrorChat,
   simBeliefModelId,
   simRoomOf,
   simSessionTtlMs,
@@ -1184,7 +1185,8 @@ export class SimEngine {
       replacedId: sameOpen ? undefined : previous?.exerciseId,
       shared: !!req.shared,
       // Discord 公開頻道的 /派 /刺 /分析 只回給本人（discordCommand.simAnswerIsPrivate）；LINE 群組只回收到。
-      ...(req.shared ? { resultsPrivate: req.platform === 'discord' } : {}),
+      // 鏡像的那一對（兩邊都會看到這段開題）寫兩邊都對的「結果 /公布 時一起看」。
+      ...(req.shared ? { resultsPrivate: req.platform === 'discord' && !isSimMirrorChat(req) } : {}),
       ...(picked.theme ? { theme: picked.theme } : {}),
       ...(picked.alsoWorth?.length ? { alsoWorth: picked.alsoWorth } : {}),
     };

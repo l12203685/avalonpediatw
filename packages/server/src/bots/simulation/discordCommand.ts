@@ -7,6 +7,7 @@
  * 有設 = 只有那些頻道公開。代答（2026-10-22）只在回覆公開的頻道（request 的 `shared`）。
  * slash 指令不會產生使用者訊息、機器人回覆是 bot 發的，
  * 所以同步（mirrorInbound 不收 bot）和聊天匯出都碰不到 Discord 的模擬。
+ * 例外（站長 2026-12-02）：同步頻道跟 LINE 鏡像群共用題目（config.ts simMirrorPair），公開的回覆送出後排進 LINE 回覆佇列（mirrorRelay.ts）。
  * 只有固定文字和錯誤代碼會進 log。
  */
 
