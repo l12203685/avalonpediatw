@@ -23,6 +23,7 @@ export default function SuggestBox({
   githubUrl,
   extraText,
   canSend = true,
+  allowText = true,
   sendLabel = '送出意見',
   onSent,
 }: {
@@ -36,6 +37,8 @@ export default function SuggestBox({
   /** 加在內文前面的說明（例如「動作：這局不要記」）；可以沒有內文只送這個。 */
   extraText?: string;
   canSend?: boolean;
+  /** false = 只送 `extraText`（例如座位寫錯：只用局號與座位，不讓人打名字）。 */
+  allowText?: boolean;
   sendLabel?: string;
   onSent?: (s: Suggestion) => void;
 }): JSX.Element {
@@ -50,9 +53,9 @@ export default function SuggestBox({
     saveDrafts(drafts);
   }, [draftKey, text]);
 
-  const body = [extraText?.trim(), cleanSuggestion(text)].filter(Boolean).join('\n');
+  const body = [extraText?.trim(), allowText ? cleanSuggestion(text) : ''].filter(Boolean).join('\n');
   const tooLong = body.length > SUGGESTION_MAX_CHARS;
-  const link = hasLink(text);
+  const link = allowText && hasLink(text);
 
   const send = async (): Promise<void> => {
     const t = target();
@@ -60,7 +63,7 @@ export default function SuggestBox({
     setState({ kind: 'saving' });
     try {
       const s = await postSuggestion({ target: t, text: body, clientId: `${draftKey}:${Date.now()}` });
-      setText('');
+      if (allowText) setText('');
       setPosted(s.commentUrl ?? null);
       setState({ kind: 'saved', at: s.createdAt, detail: s.commentUrl ? '已留言到 GitHub' : '排進待處理' });
       setFallback(false);
@@ -75,14 +78,14 @@ export default function SuggestBox({
   const label = saveStateLabel(state);
   return (
     <div className="space-y-1.5">
-      <textarea
+      {allowText && <textarea
         value={text}
         onChange={(e) => { setText(e.target.value); setState({ kind: e.target.value ? 'dirty' : 'idle' }); }}
         rows={3}
         maxLength={SUGGESTION_MAX_CHARS + 200}
         placeholder={placeholder ?? '你的意見（例如：建議選哪個、為什麼）'}
         className="w-full rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:border-amber-400 focus:outline-none"
-      />
+      />}
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"

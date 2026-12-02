@@ -46,7 +46,7 @@ const ACTIONS: { id: GameFixAction; label: string; hint: string }[] = [
   { id: 'exclude', label: '這局不要記', hint: '說明為什麼這局不該算進戰績。' },
   { id: 'same', label: '是同一局', hint: '跟哪一局是同一局？填另一個局號（例如 S1234、D…、Discord 貼文編號）。' },
   { id: 'sheet', label: '以試算表為準', hint: '試算表的紀錄才對，Discord 那筆不算。' },
-  { id: 'seat', label: '座位寫錯', hint: '哪一家的名字寫錯？這則意見只給站長看，不會公開名字。' },
+  { id: 'seat', label: '座位寫錯', hint: '哪一家寫錯？只用局號和座位說：這一家其實是另一局的哪一家那位（不用打名字，這頁是公開的）。' },
   { id: 'other', label: '其他', hint: '其他看法。' },
 ];
 
@@ -75,13 +75,16 @@ function FixPanel({ game, sources }: { game: ProblemGame; sources: ProblemSource
   const [action, setAction] = useState<GameFixAction | null>(null);
   const [otherId, setOtherId] = useState('');
   const [seat, setSeat] = useState(0);
+  const [otherSeat, setOtherSeat] = useState(0);
   const base = sources.find((s) => s.text)?.text ?? '';
   const current = ACTIONS.find((a) => a.id === action);
   const needsOther = action === 'same';
   const needsSeat = action === 'seat';
-  const ready = action !== null && (!needsOther || /^[A-Za-z0-9_-]{2,40}$/.test(otherId.trim())) && (!needsSeat || seat > 0);
+  const idOk = /^[A-Za-z0-9_-]{2,40}$/.test(otherId.trim());
+  const ready = action !== null && (!needsOther || idOk) && (!needsSeat || (seat > 0 && (!otherId.trim() || (idOk && otherSeat > 0))));
+  const seatText = (n: number): string => `${n === 10 ? 0 : n}家`;
   const extra = action
-    ? `動作：${ACTION_TEXT[action]}（${game.id}）${needsOther && otherId.trim() ? `；另一局：${otherId.trim()}` : ''}${needsSeat && seat ? `；座位：${seat === 10 ? 0 : seat}家` : ''}`
+    ? `動作：${ACTION_TEXT[action]}（${game.id}）${needsOther && otherId.trim() ? `；另一局：${otherId.trim()}` : ''}${needsSeat && seat ? `；座位：${seatText(seat)}` : ''}${needsSeat && seat && idOk && otherSeat ? `；其實是 ${otherId.trim()} 的 ${seatText(otherSeat)}那位` : ''}`
     : '';
   return (
     <div className="space-y-2 rounded-md border border-amber-500/40 bg-amber-500/5 p-2.5">
@@ -118,20 +121,43 @@ function FixPanel({ game, sources }: { game: ProblemGame; sources: ProblemSource
           {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => <option key={n} value={n}>{n === 10 ? 0 : n}家</option>)}
         </select>
       )}
+      {needsSeat && (
+        <div className="flex flex-wrap items-center gap-1.5 text-xs text-zinc-300">
+          <span>其實是</span>
+          <input
+            value={otherId}
+            onChange={(e) => setOtherId(e.target.value)}
+            placeholder="另一局的局號（選填）"
+            className="w-40 rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-sm text-zinc-100"
+          />
+          <span>的</span>
+          <select
+            value={otherSeat}
+            onChange={(e) => setOtherSeat(Number(e.target.value))}
+            className="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-sm text-zinc-100"
+            aria-label="另一局的哪一家"
+          >
+            <option value={0}>幾家</option>
+            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => <option key={n} value={n}>{n === 10 ? 0 : n}家</option>)}
+          </select>
+          <span>那位</span>
+        </div>
+      )}
       {action && (
         <SuggestBox
           key={`${game.id}:${action}`}
           draftKey={`game:${game.id}:${action}`}
           canSend={ready}
+          allowText={!needsSeat}
           extraText={extra}
-          placeholder={action === 'retype' ? (base || '正確的紀錄') : action === 'seat' ? '正確的名字、你怎麼知道的' : '補充說明（選填）'}
+          placeholder={action === 'retype' ? (base || '正確的紀錄') : '補充說明（選填）'}
           sendLabel="送出修正意見"
           target={() => (action ? {
             kind: 'game',
             gameId: game.id,
             action,
-            ...(needsOther ? { otherId: otherId.trim() } : {}),
-            ...(needsSeat ? { seat } : {}),
+            ...(needsOther || (needsSeat && idOk) ? { otherId: otherId.trim() } : {}),
+            ...(needsSeat ? { seat, ...(idOk && otherSeat ? { otherSeat } : {}) } : {}),
           } : null)}
         />
       )}

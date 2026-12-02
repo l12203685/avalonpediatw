@@ -101,14 +101,13 @@ export type GameFixAction = 'retype' | 'exclude' | 'same' | 'sheet' | 'seat' | '
 
 export type SuggestionTarget =
   | { kind: 'issue'; issue: number }
-  | { kind: 'game'; gameId: string; action: GameFixAction; otherId?: string; seat?: number }
+  | { kind: 'game'; gameId: string; action: GameFixAction; otherId?: string; seat?: number; otherSeat?: number }
   | { kind: 'concept'; conceptId: string; base: ConceptText; next: ConceptText }
   | { kind: 'general' };
 
 export interface Suggestion {
   id: string;
   target: SuggestionTarget;
-  /** 座位改名的意見含名字：公開清單不顯示內文（只給例行同步讀）。 */
   text: string;
   createdAt: string;
   status: 'queued' | 'posted' | 'applied' | 'rejected';
