@@ -2,7 +2,7 @@
  * 單機練習局完場「文字牌譜與角色答案」匯出與 AI 學習紀錄狀態卡（Issue #238）。
  *
  * 功能：
- * - 一鍵複製繁體中文純文字牌譜與完整角色答案（1家～9家、0家）
+ * - 一鍵複製文字牌譜：預設是牌譜紀錄同一套簡寫（站長 2026-12-02），可切到「詳細版」（逐派贊成／反對）
  * - 下載 `.txt` 保存本局紀錄
  * - 可展開／收合純文字預覽（390px 手機版自動換行不溢位）
  * - 明確顯示「已收錄至 AI 學習紀錄」狀態與檢視連結（前往 AI 騎士團對局頁）
@@ -28,6 +28,7 @@ import { usePracticeStore } from '../../store/practiceStore';
 import { practiceHistoryHash } from '../../utils/practiceLinks';
 import {
   buildPracticeReplayFilename,
+  formatPracticeReplayDetailText,
   formatPracticeReplayText,
   getPracticeOutcomeSummary,
 } from '../../utils/practiceReplayText';
@@ -91,6 +92,7 @@ export default function PracticeReplayExportCard({
 }: Props): JSX.Element {
   const { t } = useTranslation(PRACTICE_NS);
   const [expanded, setExpanded] = useState(false);
+  const [detailed, setDetailed] = useState(false);
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [saved, setSaved] = useState(false);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -103,8 +105,10 @@ export default function PracticeReplayExportCard({
 
   const outcome = useMemo(() => getPracticeOutcomeSummary(room), [room]);
   const replayText = useMemo(
-    () => formatPracticeReplayText(room, { currentPlayerId, seats }),
-    [room, currentPlayerId, seats],
+    () => (detailed
+      ? formatPracticeReplayDetailText(room, { currentPlayerId, seats })
+      : formatPracticeReplayText(room, { currentPlayerId })),
+    [room, currentPlayerId, seats, detailed],
   );
 
   const handleCopy = async (): Promise<void> => {
@@ -207,6 +211,20 @@ export default function PracticeReplayExportCard({
         >
           <span>{expanded ? t('replayExport.hidePreview') : t('replayExport.showPreview')}</span>
           {expanded ? <ChevronUp size={14} className="shrink-0" /> : <ChevronDown size={14} className="shrink-0" />}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setDetailed((v) => !v)}
+          aria-pressed={detailed}
+          data-testid="practice-toggle-replay-detail"
+          className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${
+            detailed
+              ? 'border-emerald-600/70 bg-emerald-950/50 text-emerald-100'
+              : 'border-zinc-700 bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
+          }`}
+        >
+          {detailed ? t('replayExport.compactToggle') : t('replayExport.detailToggle')}
         </button>
       </div>
 

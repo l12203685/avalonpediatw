@@ -48,12 +48,12 @@ export default function LanguageSwitcher({
         whileHover={{ scale: 1.04 }}
         whileTap={{ scale: 0.96 }}
         onClick={() => setOpen((v) => !v)}
-        className="flex h-8 items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2 text-xs font-semibold text-zinc-200 transition-colors hover:border-white hover:bg-zinc-800 hover:text-white"
+        className="flex h-8 items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 px-1.5 sm:px-2 text-xs font-semibold text-zinc-200 transition-colors hover:border-white hover:bg-zinc-800 hover:text-white"
         title={t('language.label')}
-        aria-label={t('language.label')}
+        aria-label={`${t('language.label')}: ${currentLabel}`}
         aria-expanded={open}
       >
-        <Languages size={14} className="flex-shrink-0" />
+        <Languages size={14} aria-hidden="true" className="flex-shrink-0" />
         {variant === 'full' ? (
           <span>{currentLabel}</span>
         ) : (

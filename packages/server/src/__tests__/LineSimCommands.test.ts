@@ -220,7 +220,7 @@ describe('mirror group', () => {
     h.setReplyFails(false);
     expect(getSimEngine().counts.answers).toBe(0); // the failed reply applied nothing
     await deliver(h, groupText('/公布', 'm3', 'rt3'));
-    expect(h.replies.at(-1)?.messages[0].text).toContain('【W0000-4 公布】配置: 刺娜莫奧派梅 753921');
+    expect(h.replies.at(-1)?.messages[0].text).toContain('【W0000-4 公布】配置: 刺娜德奧派梅 753921');
   });
 
   it('a redelivery of an event whose answer already went out gets no second copy and advances nothing', async () => {
@@ -243,7 +243,7 @@ describe('mirror group', () => {
     await deliver(h, groupText('/公布', 'r2', 'rr2'));
     const [text, image] = h.replies.at(-1)?.messages ?? [];
     expect(text.type).toBe('text');
-    expect(text.text.split('\n')[0]).toBe('【W0000-4 公布】配置: 刺娜莫奧派梅 753921');
+    expect(text.text.split('\n')[0]).toBe('【W0000-4 公布】配置: 刺娜德奧派梅 753921');
     expect(image.type).toBe('image');
     expect(image.originalContentUrl).toMatch(/^https:\/\/example\.invalid\//u);
   });
@@ -257,8 +257,8 @@ describe('mirror group', () => {
     await deliver(h, groupText('/模擬 忠臣 4', 'n1', 'rn1'));
     await deliver(h, groupText('/公布', 'n2', 'rn2'));
     expect(h.replies.at(-1)?.messages[0].text.split('\n').slice(0, 3)).toEqual([
-      '【W0000-4 公布】配置: 刺娜莫奧派梅 753921',
-      '1梅 2派 3莫 4忠 5娜 6忠 7刺 8忠 9奧 0忠',
+      '【W0000-4 公布】配置: 刺娜德奧派梅 753921',
+      '1梅 2派 3德 4忠 5娜 6忠 7刺 8忠 9奧 0忠',
       '1._甲蟲_ 2.乙鳥 3.丙丁 4.丁香 5.戊己 6.庚辛 7.壬癸 8.子丑 9.Nova Two 0.辰巳',
     ]);
   });
@@ -407,7 +407,7 @@ describe('mirror group', () => {
     expect(h.lobby.map((m) => m.message)).toEqual(['/模擬 忠臣 4']);
     // The owner continues on the same exercise (now answered); the co-answered /派 is marked in the listing.
     await deliver(h, groupText('/公布', 'k3', 'rk3'));
-    expect(h.replies.at(-1)?.messages[0].text).toContain('【W0000-4 公布】配置: 刺娜莫奧派梅 753921');
+    expect(h.replies.at(-1)?.messages[0].text).toContain('【W0000-4 公布】配置: 刺娜德奧派梅 753921');
     // /公布 lists every answer with its result, numbered, no names.
     expect(h.replies.at(-1)?.messages[0].text).toMatch(/\n作答（1 位）：\n第1位：469 2好1壞(?:＝真人)?\n/u);
 
@@ -450,7 +450,7 @@ describe('daily question rides the reveal (站長 2026-12-01「不可能 因為�
     await deliver(h, groupText('/公布', 'd2', 'rd2'));
     expect(h.replies).toHaveLength(2);
     const [reveal, quiz, ...rest] = h.replies[1].messages;
-    expect(reveal.text.split('\n')[0]).toBe('【W0000-4 公布】配置: 刺娜莫奧派梅 753921');
+    expect(reveal.text.split('\n')[0]).toBe('【W0000-4 公布】配置: 刺娜德奧派梅 753921');
     expect(quiz.text).toMatch(/^🧠 每日思考題（11:00・湖中/u);
     expect(rest.map((m) => bodyOf(m.text))).toEqual(['msg0', 'msg1', 'msg2']); // 一則回覆最多 5 則
     expect(h.replies[1].messages).toHaveLength(5);

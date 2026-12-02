@@ -2,16 +2,15 @@
  * 百科主控台（#console）與「牌譜紀錄 → 有問題的局」的資料來源（都公開、不用登入）：
  *   - GitHub「站長決定」Issue：瀏覽器直接讀 GitHub REST（公開 repo；每個 IP 每小時 60 次）。
  *   - 問題牌譜：repo main 的 docs/data/problem_games.json（每晚 workflow 重建；raw.githubusercontent.com，不用等網站重新部署）。
- *   - 意見：後端 `/api/console/suggestions`。網站送出的一律是「意見」，不會直接改資料，也不算站長裁定。
+ *   - 意見：網站不收。按鈕打開 GitHub，用對方自己的帳號留言或開 Issue（utils/siteConsole.ts 的 newIssueUrl／gameFixComment）。
  */
-import { DECISION_LABEL, REPO, type ConceptText, type GhComment, type GhIssue } from '../utils/siteConsole';
+import { DECISION_LABEL, REPO, extractJoinPrompt, isSiteFeedbackIssue, type GhComment, type GhIssue } from '../utils/siteConsole';
 
-const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:3001';
 const GITHUB_API = 'https://api.github.com';
 const RAW_MAIN = `https://raw.githubusercontent.com/${REPO}/main`;
 
 export class SiteConsoleError extends Error {
-  constructor(message: string, readonly status: number, readonly code?: string, readonly fields?: string[]) {
+  constructor(message: string, readonly status: number) {
     super(message);
     this.name = 'SiteConsoleError';
   }
@@ -31,9 +30,21 @@ async function getJson<T>(url: string, what: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-/** 開著的「站長決定」Issue（`[站長決定] …`、`[站長指示] …`、索引）。 */
-export function fetchDecisionIssues(): Promise<GhIssue[]> {
-  return getJson<GhIssue[]>(`${GITHUB_API}/repos/${REPO}/issues?labels=${encodeURIComponent(DECISION_LABEL)}&state=open&per_page=100`, '站長決定清單');
+let decisionsPromise: Promise<GhIssue[]> | null = null;
+
+/** 開著的「站長決定」Issue（`[站長決定] …`、`[站長指示] …`、索引）。主控台和「有問題的局」共用一次讀取（GitHub 每小時 60 次）。 */
+export function fetchDecisionIssues(force = false): Promise<GhIssue[]> {
+  if (!decisionsPromise || force) {
+    decisionsPromise = getJson<GhIssue[]>(`${GITHUB_API}/repos/${REPO}/issues?labels=${encodeURIComponent(DECISION_LABEL)}&state=open&per_page=100`, '站長決定清單');
+    decisionsPromise.catch(() => { decisionsPromise = null; });
+  }
+  return decisionsPromise;
+}
+
+/** 開著的網站意見與牌譜修正 Issue（標題 `[意見]`、`[牌譜修正]`，從 .github/ISSUE_TEMPLATE 的兩張表單開的）。 */
+export async function fetchFeedbackIssues(): Promise<GhIssue[]> {
+  const all = await getJson<GhIssue[]>(`${GITHUB_API}/repos/${REPO}/issues?state=open&sort=created&direction=desc&per_page=100`, '意見清單');
+  return all.filter(isSiteFeedbackIssue);
 }
 
 export function fetchIssueComments(issue: number): Promise<GhComment[]> {
@@ -94,56 +105,15 @@ export function fetchPublicProblemGames(force = false): Promise<PublicProblemGam
   return problemsPromise;
 }
 
-// ── 意見（後端） ────────────────────────────────────────────────
+let joinPromise: Promise<string | null> | null = null;
 
-/** 牌譜的修正動作（同私人主控台與「牌譜除錯」頁的選項）。 */
-export type GameFixAction = 'retype' | 'exclude' | 'same' | 'sheet' | 'seat' | 'other';
-
-export type SuggestionTarget =
-  | { kind: 'issue'; issue: number }
-  | { kind: 'game'; gameId: string; action: GameFixAction; otherId?: string; seat?: number; otherSeat?: number }
-  | { kind: 'concept'; conceptId: string; base: ConceptText; next: ConceptText }
-  | { kind: 'general' };
-
-export interface Suggestion {
-  id: string;
-  target: SuggestionTarget;
-  text: string;
-  createdAt: string;
-  status: 'queued' | 'posted' | 'applied' | 'rejected';
-  commentUrl?: string;
-}
-
-export interface SuggestionList {
-  suggestions: Suggestion[];
-  /** 'sheet' = 存在伺服器的私人試算表（重啟還在）；'memory' = 只在記憶體（重啟就不見）。 */
-  store: 'sheet' | 'memory';
-  /** 後端會不會把意見直接留言到 GitHub Issue。 */
-  issuePosting: boolean;
-}
-
-async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
-  let res: Response;
-  try {
-    res = await fetch(`${SERVER_URL}/api/console${path}`, { ...init, headers: { 'Content-Type': 'application/json', ...(init.headers ?? {}) } });
-  } catch {
-    throw new SiteConsoleError('連不到伺服器（可能正在喚醒），稍後再試', 0);
+/** docs/JOIN_PROMPT.md 裡「貼給 AI 的整段文字」（即時讀 repo main，跟文件同步；讀不到回 null，畫面只留連結）。 */
+export function fetchJoinPrompt(): Promise<string | null> {
+  if (!joinPromise) {
+    joinPromise = fetch(`${RAW_MAIN}/docs/JOIN_PROMPT.md`)
+      .then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
+      .then(extractJoinPrompt)
+      .catch(() => { joinPromise = null; return null; });
   }
-  const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string; fields?: string[] } & T;
-  if (!res.ok) {
-    const msg = res.status === 404 ? '伺服器還沒有收意見的功能（等伺服器更新）'
-      : res.status === 429 ? '送太多次了，請過幾分鐘再送'
-        : data.error || `伺服器回 ${res.status}`;
-    throw new SiteConsoleError(msg, res.status, data.code, data.fields);
-  }
-  return data;
-}
-
-export function fetchSuggestions(): Promise<SuggestionList> {
-  return api<SuggestionList>('/suggestions');
-}
-
-/** 送出一則意見（只往後加；不改、不刪舊的）。觀念卡：卡庫已經不是 `base`（別處改過）→ 409，`fields` 是被改過的欄位。 */
-export async function postSuggestion(input: { target: SuggestionTarget; text: string; clientId: string }): Promise<Suggestion> {
-  return (await api<{ suggestion: Suggestion }>('/suggestions', { method: 'POST', body: JSON.stringify(input) })).suggestion;
+  return joinPromise;
 }

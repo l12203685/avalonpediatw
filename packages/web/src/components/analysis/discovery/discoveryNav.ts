@@ -11,14 +11,14 @@ import type { DiscoveryPage, StrengthGrouping } from '@avalon/shared/stats';
 export interface DiscoveryNavState {
   /** 要切到的分頁（2026-11-17 改版後的 id，coreTabs.ts）：自動發現清單、組成比較在「進階」，兩紅派隊分組在「派隊與投票」。 */
   tab: 'advanced' | 'teamsVotes' | null;
-  view: 'compare' | 'discovery' | 'twoRedCohort' | null;
+  view: 'compare' | 'discovery' | 'twoRedCohort' | 'decisive' | null;
   grouping: StrengthGrouping | null;
   page: DiscoveryPage | null;
   nonce: number;
   openList: (page: DiscoveryPage | null) => void;
   openGrouping: (grouping: StrengthGrouping) => void;
-  /** 打開「發現與策略」的兩紅派隊分組（例：玩家雷達「兩紅之後」的「看各組」）。 */
-  openView: (view: 'twoRedCohort') => void;
+  /** 打開「派隊與投票」的兩紅派隊分組（例：玩家雷達「兩紅之後」的「看各組」）或決定性票／關鍵外白內黑。 */
+  openView: (view: 'twoRedCohort' | 'decisive') => void;
   consumed: () => void;
   /** 目標分頁已經切到要求的小分頁。 */
   consumeView: () => void;

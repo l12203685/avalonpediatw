@@ -1,32 +1,49 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, Copy, ExternalLink, Loader2, RefreshCw, Swords, Trophy } from 'lucide-react';
+import { Bot, ChevronRight, Loader2, RefreshCw, Swords, Trophy } from 'lucide-react';
 import '../i18n/arena';
 import { ARENA_NS } from '../i18n/arena';
 import { normalizeLocale } from '../i18n';
 import { loadTwToCnConverter, type TextConverter } from '../i18n/opencc';
 import {
-  BOTS_FOLDER_URL, BOTS_README_URL, TEMPLATE_URL, fetchLeaderboard, fmtCount, fmtDiff, fmtInterval, fmtPct, fmtRating, fmtTaipeiTime,
-  knobLines, sparkPoints, type ArenaAllKnights, type ArenaBot, type ArenaLeaderboard, type ArenaPaired, type ArenaTrend,
-  type ArenaSamples,
+  canPracticeWith, fetchLeaderboard, fmtRating, fmtTaipeiTime, knightStrength,
+  type ArenaBot, type ArenaLeaderboard, type KnightStrength,
 } from '../utils/arena';
-import { FidelityBoard } from '../components/aiKnights/KnightFidelity';
-import { stripStyleTitle } from '../services/knights';
+import { knightBlurb } from '../services/knights';
+import { openAiKnightsTab } from '../components/aiKnights/AiKnightsHub';
+import JoinKnightBlock from '../components/aiKnights/JoinKnightBlock';
 
 /**
- * AI 擂台（#arena；站長 2026-11-26「提供個人AI的雛形 … 以後就可以是一堆自建AI對戰」）。不用登入。
- * 排行榜在瀏覽器裡讀 GitHub main 上的 arena/leaderboard.json（每天由 arena-tournament workflow 產生）。
- * 說明文件：community-bots/README.md、docs/BOTS.md〈AI 擂台〉。
+ * 擂台（AI騎士團的分頁，#arena）。不用登入。排行榜在瀏覽器裡讀 GitHub main 上的 arena/leaderboard.json
+ * （每天由 arena-tournament workflow 產生）。
+ *
+ * 站長 2026-12-02 收攏：「現在的AI騎士頁有點太過複雜的 收攏精簡一點 不用給太多細項參數 反正想訓練/建立/創造自己AI騎士的
+ * 就直接透過自己的 github & AI 來進行就好」。所以這頁只留一般玩家要的：
+ *   1. 有哪些騎士：名字、一句打法、強弱（精簡排行榜，先列前幾名）。
+ *   2. 哪些能在練習台對打（「可練習」）＋ 去練習。
+ *   3. 想做自己的 AI騎士：一段話貼給你的 AI（JoinKnightBlock）。
+ * 開關表、紅藍分、區間、樣本數、全騎士桌、「像不像」表都不放在頁面上（資料和 leaderboard.json 照舊）；
+ * 細節見 community-bots/README.md、docs/BOTS.md（頁面最下面一個「進階（開發者）」連結）。
  */
+
+/** 先列幾位，其他按「顯示全部」。 */
+const TOP_N = 10;
+
+const STRENGTH_CLS: Record<KnightStrength, string> = {
+  baseline: 'text-zinc-400',
+  unrated: 'text-zinc-500',
+  stronger: 'text-emerald-300',
+  weaker: 'text-rose-300',
+  even: 'text-zinc-300',
+};
+
 export default function ArenaPage(): JSX.Element {
   const { t, i18n } = useTranslation(ARENA_NS);
   const activeLocale = normalizeLocale(i18n.resolvedLanguage ?? i18n.language);
-  const lang: 'zh' | 'en' = activeLocale === 'en' ? 'en' : 'zh';
   const [twToCn, setTwToCn] = useState<TextConverter | null>(null);
   const [board, setBoard] = useState<ArenaLeaderboard | null>(null);
   const [status, setStatus] = useState<'loading' | 'ok' | 'failed'>('loading');
-  const [copy, setCopy] = useState<'idle' | 'done' | 'failed'>('idle');
-  const [tab, setTab] = useState<'main' | 'all'>('main');
+  const [showAll, setShowAll] = useState(false);
 
   useEffect(() => {
     if (activeLocale !== 'zh-CN') return;
@@ -38,8 +55,7 @@ export default function ArenaPage(): JSX.Element {
   }, [activeLocale]);
 
   const toDisplay = useCallback(
-    // 舊排行榜的說明可能還帶著風格稱號（站長 2026-11-30 拿掉了）：顯示前去掉。
-    (text: string): string => { const plain = stripStyleTitle(text); return activeLocale === 'zh-CN' && twToCn ? twToCn(plain) : plain; },
+    (text: string): string => (activeLocale === 'zh-CN' && twToCn ? twToCn(text) : text),
     [activeLocale, twToCn],
   );
 
@@ -56,406 +72,96 @@ export default function ArenaPage(): JSX.Element {
     return (): void => ctrl.abort();
   }, [load]);
 
-  const rawKnobs = knobLines(board?.knobCatalog, lang);
-  const knobs = rawKnobs ? toDisplay(rawKnobs) : '';
-  const promptText = knobs ? `${t('prompt')}\n${knobs}` : t('prompt');
-
-  const copyPrompt = (): void => {
-    const done = (ok: boolean): void => {
-      setCopy(ok ? 'done' : 'failed');
-      window.setTimeout(() => setCopy('idle'), 2000);
-    };
-    const clip = navigator.clipboard;
-    if (!clip) { done(false); return; }
-    clip.writeText(promptText).then(() => done(true), () => done(false));
-  };
-
-  const linkCls = 'inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-200 hover:bg-zinc-800 hover:text-white';
+  const bots = board?.bots ?? [];
+  const shown = showAll ? bots : bots.slice(0, TOP_N);
   const cardCls = 'rounded-xl border border-zinc-800 bg-zinc-900/80 p-3 sm:p-4';
 
   return (
     <div className="relative z-10 mx-auto max-w-4xl space-y-4 overflow-x-hidden px-3 py-4 text-white sm:px-4" data-testid="arena-page">
       <header className="space-y-1">
-        <h1 className="flex items-center gap-2 text-lg font-bold"><Swords size={20} className="flex-shrink-0 text-rose-300" />{t('title')}</h1>
+        <h1 className="flex items-center gap-2 text-lg font-bold"><Swords size={20} aria-hidden="true" className="flex-shrink-0 text-rose-300" />{t('title')}</h1>
         <p className="text-xs leading-relaxed text-zinc-300">{t('intro')}</p>
       </header>
 
       <section className={cardCls} aria-label={t('boardTitle')} data-testid="arena-board">
-        <div className="mb-1 flex items-center justify-between gap-2">
-          <h2 className="flex min-w-0 items-center gap-1.5 text-sm font-bold"><Trophy size={16} className="flex-shrink-0 text-amber-300" />{t('boardTitle')}</h2>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="flex min-w-0 items-center gap-1.5 text-sm font-bold"><Trophy size={16} aria-hidden="true" className="flex-shrink-0 text-amber-300" />{t('boardTitle')}</h2>
           {status !== 'loading' && (
             <button type="button" onClick={() => { setStatus('loading'); load(); }} className="inline-flex min-h-[36px] flex-shrink-0 items-center gap-1 rounded-md px-2 py-1.5 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-white">
-              <RefreshCw size={12} className="flex-shrink-0" />{t('retry')}
+              <RefreshCw size={12} aria-hidden="true" className="flex-shrink-0" />{t('retry')}
             </button>
           )}
         </div>
-        <p className="mb-2 text-xs leading-relaxed text-zinc-400">{t('boardHint')}</p>
-        {status === 'loading' && <p className="flex items-center gap-2 text-xs text-zinc-400"><Loader2 size={14} className="animate-spin" />{t('loading')}</p>}
-        {status === 'failed' && <p className="text-xs text-zinc-400">{t('loadFailed')}</p>}
+        <p className="text-xs leading-relaxed text-zinc-400">{t('boardHint')}</p>
+        {status === 'loading' && <p className="mt-2 flex items-center gap-2 text-xs text-zinc-400"><Loader2 size={14} aria-hidden="true" className="animate-spin" />{t('loading')}</p>}
+        {status === 'failed' && <p className="mt-2 text-xs text-zinc-400">{t('loadFailed')}</p>}
         {status === 'ok' && board && (
           <>
-            {board.daily ? (
-              <div className="mb-2 space-y-1" data-testid="arena-daily">
-                <div className="flex flex-wrap gap-1.5 text-[11px] tabular-nums">
-                  <span className="rounded-md border border-emerald-800/70 bg-emerald-950/40 px-2 py-0.5 text-emerald-200">{t('gamesToday', { today: fmtCount(board.daily.gamesToday) })}</span>
-                  <span className="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-zinc-200">{t('gamesTotal', { total: fmtCount(board.daily.gamesTotal) })}</span>
-                  <span className="px-0.5 py-0.5 text-zinc-500">{t('updatedDaily', { time: fmtTaipeiTime(board.generatedAt) })}</span>
-                </div>
-                {board.coverage && (
-                  <div className="flex flex-wrap gap-1.5 text-[11px] tabular-nums" data-testid="arena-coverage">
-                    <span className="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-zinc-200">{t('covSweep', { done: board.coverage.sweep.complete, total: board.coverage.sweep.knights })}</span>
-                    <span className="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-zinc-200">{t('covA', { games: fmtCount(board.coverage.typeA.games), pct: board.coverage.typeA.pct })}</span>
-                    <span className="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-zinc-200">{t('covB', { games: fmtCount(board.coverage.typeB.games), pct: board.coverage.typeB.pct })}</span>
-                  </div>
-                )}
-                <p className="text-[11px] leading-relaxed text-zinc-500">
-                  {board.coverage
-                    ? t(board.coverage.mode === 'full' ? 'fullHintFull' : 'fullHint', { perKnight: fmtCount(board.coverage.sweep.gamesPerKnight) })
-                    : t('dailyHint')}
-                </p>
-              </div>
-            ) : (
-              <p className="mb-2 text-[11px] text-zinc-500">
-                {t('updated', { date: board.generatedAt.slice(0, 10), games: board.games, sizes: board.sizes.join('/') })}
-              </p>
-            )}
-            {board.allKnights && (
-              <div className="mb-2 flex gap-1.5" role="tablist" data-testid="arena-tabs">
-                {(['main', 'all'] as const).map((k) => (
-                  <button
-                    key={k}
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === k}
-                    onClick={() => setTab(k)}
-                    className={`min-h-[36px] rounded-lg border px-3 py-1.5 text-xs font-semibold ${tab === k ? 'border-amber-500/70 bg-amber-950/40 text-amber-100' : 'border-zinc-700 bg-zinc-900 text-zinc-300 hover:bg-zinc-800'}`}
-                  >
-                    {t(k === 'main' ? 'tabMain' : 'tabAll')}
-                  </button>
-                ))}
-              </div>
-            )}
-            {tab === 'all' && board.allKnights ? (
-              <AllKnightsView data={board.allKnights} toDisplay={toDisplay} />
-            ) : (
-              <>
-                <BoardTable bots={board.bots} trend={board.trend} toDisplay={toDisplay} />
-                <ul className="space-y-2 md:hidden">
-                  {board.bots.map((b) => <BotCard key={b.id} bot={b} trend={board.trend} toDisplay={toDisplay} />)}
-                </ul>
-              </>
+            {board.generatedAt && <p className="mt-1 text-[11px] text-zinc-500 tabular-nums">{t('updatedDaily', { time: fmtTaipeiTime(board.generatedAt) })}</p>}
+            <ol className="mt-2 divide-y divide-zinc-800/80" data-testid="arena-list">
+              {shown.map((b) => <KnightRow key={b.id} bot={b} toDisplay={toDisplay} />)}
+            </ol>
+            {bots.length > TOP_N && (
+              <button
+                type="button"
+                onClick={() => setShowAll((v) => !v)}
+                data-testid="arena-show-all"
+                className="mt-2 min-h-[36px] w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-300 hover:bg-zinc-800 hover:text-white"
+              >
+                {showAll ? t('showLess') : t('showAll', { n: bots.length })}
+              </button>
             )}
           </>
         )}
       </section>
 
-      <FidelityBoard toDisplay={toDisplay} />
-
-      <section className={cardCls}>
-        <h2 className="mb-2 text-sm font-bold">{t('howTitle')}</h2>
-        <ol className="list-decimal space-y-1 break-words pl-5 text-xs leading-relaxed text-zinc-300">
-          <li>{t('how1')}</li>
-          <li>{t('how2')}</li>
-          <li>{t('how3')}</li>
-          <li>{t('how4')}</li>
-        </ol>
-      </section>
-
-      <section className={cardCls}>
-        <h2 className="mb-1 text-sm font-bold">{t('rulesTitle')}</h2>
-        <p className="text-xs leading-relaxed text-zinc-300">{t('rulesBody')}</p>
-      </section>
-
-      <section className={cardCls} aria-label={t('promptTitle')}>
-        <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
-          <div className="min-w-0 flex-1">
-            <h2 className="text-sm font-bold">{t('promptTitle')}</h2>
-            <p className="text-xs text-zinc-400">{t('promptHint')}</p>
-          </div>
-          <button
-            type="button"
-            onClick={copyPrompt}
-            data-testid="arena-copy"
-            className="inline-flex min-h-[36px] flex-shrink-0 items-center gap-1.5 rounded-lg border border-zinc-600 bg-zinc-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-zinc-700"
-          >
-            {copy === 'done' ? <Check size={14} className="flex-shrink-0 text-emerald-300" /> : <Copy size={14} className="flex-shrink-0" />}
-            {copy === 'done' ? t('copied') : copy === 'failed' ? t('copyFailed') : t('copy')}
-          </button>
+      <section className={`${cardCls} flex flex-wrap items-center justify-between gap-2`} data-testid="arena-practice">
+        <div className="min-w-0 flex-1 basis-60">
+          <h2 className="flex items-center gap-1.5 text-sm font-bold"><Bot size={16} aria-hidden="true" className="flex-shrink-0 text-sky-300" />{t('practiceTitle')}</h2>
+          <p className="mt-0.5 text-xs leading-relaxed text-zinc-400">{t('practiceBody')}</p>
         </div>
-        <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-zinc-800 bg-black/60 p-3 text-xs leading-relaxed text-zinc-200">
-          <code>{promptText}</code>
-        </pre>
+        <button
+          type="button"
+          onClick={() => openAiKnightsTab('practice')}
+          data-testid="arena-practice-go"
+          className="inline-flex min-h-[36px] flex-shrink-0 items-center gap-1 rounded-lg border border-sky-500/60 bg-sky-950/40 px-3 py-1.5 text-xs font-bold text-sky-100 hover:bg-sky-900/50"
+        >
+          {t('practiceGo')}<ChevronRight size={14} aria-hidden="true" className="flex-shrink-0" />
+        </button>
       </section>
 
-      <section className={cardCls}>
-        <h2 className="mb-2 text-sm font-bold">{t('linksTitle')}</h2>
-        <div className="flex flex-wrap gap-2">
-          <a href={BOTS_README_URL} target="_blank" rel="noopener noreferrer" className={linkCls}><ExternalLink size={13} className="flex-shrink-0" />{t('linkReadme')}</a>
-          <a href={TEMPLATE_URL} target="_blank" rel="noopener noreferrer" className={linkCls}><ExternalLink size={13} className="flex-shrink-0" />{t('linkTemplate')}</a>
-          <a href={BOTS_FOLDER_URL} target="_blank" rel="noopener noreferrer" className={linkCls}><ExternalLink size={13} className="flex-shrink-0" />{t('linkFolder')}</a>
-        </div>
-        <p className="mt-2 text-xs leading-relaxed text-zinc-500">{t('phase2')}</p>
-      </section>
+      <JoinKnightBlock advanced />
     </div>
   );
 }
 
-function BotName({ bot, toDisplay }: { bot: ArenaBot; toDisplay: (text: string) => string }): JSX.Element {
+/** 一位騎士一列：名次、名字（示範／可練習）、一句打法、分數＋強弱。 */
+function KnightRow({ bot: b, toDisplay }: { bot: ArenaBot; toDisplay: (text: string) => string }): JSX.Element {
   const { t } = useTranslation(ARENA_NS);
-  const tag = bot.source === 'reference'
-    ? t('reference')
-    : bot.source === 'example'
-      ? t('example')
-      : bot.title
-        ? toDisplay(bot.title)
-        : null;
+  const strength = knightStrength(b);
+  const style = b.source === 'reference'
+    ? t('referenceStyle')
+    : toDisplay(knightBlurb(b.style.replace(/^示範對手[。：:]\s*/, '')));
   return (
-    <span className="inline-flex min-w-0 flex-wrap items-center gap-1 break-words">
-      <span className="break-words font-semibold text-white">{toDisplay(bot.name)}</span>
-      {tag && <span className="rounded border border-zinc-700 px-1 text-[10px] text-zinc-400">{tag}</span>}
-      {bot.author && (
-        <a href={`https://github.com/${encodeURIComponent(bot.author)}`} target="_blank" rel="noopener noreferrer" className="break-all text-[11px] text-sky-300 hover:underline">
-          {t('by')} {bot.author}
-        </a>
-      )}
-    </span>
-  );
-}
-
-/** 官方 AI騎士 的學習樣本數（站長 2026-11-27）：一行摘要，點開看依座位／角色／任務結果／遊戲結果的表。 */
-function SamplesLine({ samples }: { samples?: ArenaSamples | null }): JSX.Element | null {
-  const { t } = useTranslation(ARENA_NS);
-  // 舊的排行榜、格式壞掉的不顯示（不要整頁壞掉）。
-  if (!samples || !(samples.games > 0) || !Array.isArray(samples.bySeat) || !samples.byRole || !samples.byMissions || !samples.byResult) return null;
-  const row = (title: string, labels: string[], values: number[]): JSX.Element => (
-    <div className="flex flex-wrap gap-x-2">
-      <span className="text-zinc-500">{title}</span>
-      {labels.map((l, i) => <span key={l} className="tabular-nums">{l} {values[i] ?? 0}</span>)}
-    </div>
-  );
-  const seatLabels = samples.bySeat.map((_, i) => `${(i + 1) % 10}家`);
-  const r = samples.byRole;
-  const d = samples.decisions;
-  return (
-    <details className="mt-0.5 max-w-md text-[10px] text-zinc-400" data-testid="arena-samples">
-      <summary className="cursor-pointer select-none text-emerald-200/90 hover:underline">{t('samplesLine', { games: samples.games, seats: samples.seats })}</summary>
-      <div className="mt-1 space-y-0.5 whitespace-normal rounded border border-zinc-800 bg-black/30 p-1.5">
-        {row(t('samplesSeat'), seatLabels, samples.bySeat)}
-        {row(t('samplesRole'), t('samplesRoles').split(','), [r.merlin, r.percival, r.loyal, r.morgana, r.assassin, r.mordred, r.oberon])}
-        {row(t('samplesMissions'), t('samplesMissionLabels').split(','), [samples.byMissions.blue3, samples.byMissions.red3])}
-        {row(t('samplesResult'), t('samplesResultLabels').split(','), [samples.byResult.red3, samples.byResult.merlinKilled, samples.byResult.blueWin])}
-        {d && row(t('samplesDecisions'), t('samplesDecisionLabels').split(','), [d.propose, d.vote, d.quest, d.lake, d.assassinate])}
-        <p className="text-zinc-500">{t('samplesNote')}</p>
-      </div>
-    </details>
-  );
-}
-
-/** 一隻機器人最近幾天的總分走勢（小折線，至少兩天有分數才畫）。 */
-function Spark({ trend, id }: { trend?: ArenaTrend; id: string }): JSX.Element | null {
-  const { t } = useTranslation(ARENA_NS);
-  const values = trend?.ratings[id];
-  if (!trend || !values) return null;
-  const w = 64; const h = 18;
-  const points = sparkPoints(values, w, h);
-  if (!points) return null;
-  const known = values.filter((v): v is number => v !== null);
-  const first = known[0]; const last = known[known.length - 1];
-  const color = last > first + 5 ? 'text-emerald-300' : last < first - 5 ? 'text-rose-300' : 'text-zinc-400';
-  const label = t('trendAria', { days: trend.dates.length, values: known.map((v) => Math.round(v)).join(' → ') });
-  return (
-    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} className={`inline-block align-middle ${color}`} role="img" aria-label={label} data-testid="arena-spark">
-      <title>{label}</title>
-      <polyline points={points} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function BoardTable({
-  bots,
-  trend,
-  toDisplay,
-}: {
-  bots: ArenaBot[];
-  trend?: ArenaTrend;
-  toDisplay: (text: string) => string;
-}): JSX.Element {
-  const { t } = useTranslation(ARENA_NS);
-  const showTrend = !!trend && trend.dates.length >= 2;
-  const showDiff = bots.some((b) => b.paired);
-  const sep = t('listSep');
-  const th = 'px-2 py-1.5 text-left font-semibold text-zinc-400 whitespace-nowrap';
-  const td = 'px-2 py-1.5 align-top whitespace-nowrap tabular-nums';
-  return (
-    <div className="hidden overflow-x-auto md:block">
-      <table className="w-full border-collapse text-xs" data-testid="arena-table">
-        <thead>
-          <tr className="border-b border-zinc-800">
-            <th className={th}>{t('colRank')}</th>
-            <th className={th}>{t('colBot')}</th>
-            <th className={th} title={t('ci')}>{t('colRating')}</th>
-            {showDiff && <th className={th} title={t('diffTitle')}>{t('colDiff')}</th>}
-            <th className={th}>{t('colRed')}</th>
-            <th className={th}>{t('colBlue')}</th>
-            <th className={th}>{t('colRedWin')}</th>
-            <th className={th}>{t('colBlueWin')}</th>
-            <th className={th}>{t('colSeats')}</th>
-            {showTrend && <th className={th}>{t('colTrend')}</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {bots.map((b) => (
-            <tr key={b.id} className="border-b border-zinc-800/60">
-              <td className={td}>{b.rank}</td>
-              <td className="px-2 py-1.5 align-top">
-                <BotName bot={b} toDisplay={toDisplay} />
-                <p className="mt-0.5 max-w-md break-words text-[11px] leading-relaxed text-zinc-400">
-                  {b.source === 'reference' ? t('referenceStyle') : toDisplay(b.style)}
-                </p>
-                <p className="mt-0.5 max-w-md break-words text-[10px] text-zinc-500">{b.knobs.length ? b.knobs.join(sep) : t('noKnobs')}</p>
-                <SamplesLine samples={b.samples} />
-                {b.today && <p className="mt-0.5 text-[10px] text-zinc-500 tabular-nums">{t('todayLine', { a: fmtCount(b.today.typeA), b: fmtCount(b.today.typeB) })}</p>}
-                {b.chatMood && <p className="mt-0.5 max-w-md break-words text-[10px] text-amber-200/90">{toDisplay(b.chatMood)}</p>}
-              </td>
-              <td className={td}>
-                <span className="font-semibold text-white">{fmtRating(b.rating.overall)}</span>
-                {b.source !== 'reference' && <span className="block text-[10px] text-zinc-500">{fmtInterval(b.rating.overall)}</span>}
-              </td>
-              {showDiff && <td className={td}><DiffCell paired={b.paired} /></td>}
-              <td className={`${td} text-rose-200`}>{fmtRating(b.rating.red)}</td>
-              <td className={`${td} text-sky-200`}>{fmtRating(b.rating.blue)}</td>
-              <td className={td}>{fmtPct(b.red.winRate)}</td>
-              <td className={td}>{fmtPct(b.blue.winRate)}</td>
-              <td className={td}>{b.seats}</td>
-              {showTrend && <td className={td}>{b.source !== 'reference' && <Spark trend={trend} id={b.id} />}</td>}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function BotCard({
-  bot: b,
-  trend,
-  toDisplay,
-}: {
-  bot: ArenaBot;
-  trend?: ArenaTrend;
-  toDisplay: (text: string) => string;
-}): JSX.Element {
-  const { t } = useTranslation(ARENA_NS);
-  const sep = t('listSep');
-  return (
-    <li className="rounded-lg border border-zinc-800 bg-black/30 p-2.5 text-xs">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <span className="mr-1.5 text-zinc-500">#{b.rank}</span>
-          <BotName bot={b} toDisplay={toDisplay} />
+    <li className="flex items-start gap-2 py-2 text-xs" data-testid="arena-row">
+      <span className="w-6 flex-shrink-0 pt-px text-right tabular-nums text-zinc-500">{strength === 'unrated' ? '—' : b.rank}</span>
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 flex-wrap items-center gap-1">
+          <span className="break-all font-semibold text-white">{toDisplay(b.name)}</span>
+          {b.source === 'example' && <span className="rounded border border-zinc-700 px-1 text-[10px] text-zinc-400">{t('example')}</span>}
+          {canPracticeWith(b) && <span className="rounded border border-sky-700/70 bg-sky-950/40 px-1 text-[10px] text-sky-200" data-testid="arena-practiceable">{t('practiceable')}</span>}
+          {b.author && (
+            <a href={`https://github.com/${encodeURIComponent(b.author)}`} target="_blank" rel="noopener noreferrer" className="break-all text-[10px] text-sky-300 hover:underline">
+              {t('by')} {b.author}
+            </a>
+          )}
         </div>
-        <div className="flex-shrink-0 text-right">
-          <span className="flex items-center justify-end gap-1.5">
-            {b.source !== 'reference' && <Spark trend={trend} id={b.id} />}
-            <span className="text-base font-bold tabular-nums">{fmtRating(b.rating.overall)}</span>
-          </span>
-          {b.source !== 'reference' && <span className="block text-[10px] text-zinc-500 tabular-nums">{fmtInterval(b.rating.overall)}</span>}
-        </div>
+        <p className="mt-0.5 line-clamp-2 break-words leading-relaxed text-zinc-400 sm:line-clamp-1" title={style}>{style}</p>
       </div>
-      <p className="mt-1 break-words leading-relaxed text-zinc-400">
-        {b.source === 'reference' ? t('referenceStyle') : toDisplay(b.style)}
-      </p>
-      <div className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-0.5 tabular-nums text-zinc-300">
-        <span>{t('colRed')} <span className="text-rose-200">{fmtRating(b.rating.red)}</span></span>
-        <span>{t('colBlue')} <span className="text-sky-200">{fmtRating(b.rating.blue)}</span></span>
-        <span>{t('colRedWin')} {fmtPct(b.red.winRate)}</span>
-        <span>{t('colBlueWin')} {fmtPct(b.blue.winRate)}</span>
-        <span>{t('colSeats')} {b.seats}</span>
-        {b.paired && <span>{t('colDiff')} <DiffCell paired={b.paired} inline /></span>}
+      <div className="flex-shrink-0 text-right">
+        <span className="block text-sm font-bold tabular-nums">{strength === 'unrated' ? '—' : fmtRating(b.rating.overall)}</span>
+        <span className={`block text-[10px] ${STRENGTH_CLS[strength]}`}>{t(strength)}</span>
       </div>
-      {b.today && <p className="mt-1 text-[10px] text-zinc-500 tabular-nums">{t('todayLine', { a: fmtCount(b.today.typeA), b: fmtCount(b.today.typeB) })}</p>}
-      <p className="mt-1 break-words text-[10px] text-zinc-500">
-        {t('knobsLine', { list: b.knobs.length ? b.knobs.join(sep) : t('noKnobs') })}
-      </p>
-      <SamplesLine samples={b.samples} />
-      {b.chatMood && <p className="mt-1 break-words text-[10px] text-amber-200/90">{toDisplay(b.chatMood)}</p>}
     </li>
-  );
-}
-
-/** 勝率差（百分點）＋ 95% 區間；騎士重跑到一半時標出來。 */
-function DiffCell({ paired, inline = false }: { paired?: ArenaPaired; inline?: boolean }): JSX.Element | null {
-  const { t } = useTranslation(ARENA_NS);
-  if (!paired) return <span className="text-zinc-600">—</span>;
-  const color = paired.low > 0 ? 'text-emerald-300' : paired.high < 0 ? 'text-rose-300' : 'text-zinc-200';
-  const range = `${fmtDiff(paired.low)} ~ ${fmtDiff(paired.high)}`;
-  return (
-    <span className={inline ? '' : 'inline-block'}>
-      <span className={`font-semibold ${color}`}>{fmtDiff(paired.diff)}</span>
-      {inline ? <span className="text-[10px] text-zinc-500"> [{range}]</span> : <span className="block text-[10px] text-zinc-500">{range}</span>}
-      {!paired.complete && <span className={`${inline ? 'ml-1' : 'block'} text-[10px] text-amber-300/80`}>{t('partial')}</span>}
-    </span>
-  );
-}
-
-/** 全騎士桌：10 位都是風格騎士；勝率差 = 那一邊勝率 − 同角色同座位的平均。 */
-function AllKnightsView({ data, toDisplay }: { data: ArenaAllKnights; toDisplay: (text: string) => string }): JSX.Element {
-  const { t } = useTranslation(ARENA_NS);
-  const th = 'px-2 py-1.5 text-left font-semibold text-zinc-400 whitespace-nowrap';
-  const td = 'px-2 py-1.5 align-top whitespace-nowrap tabular-nums';
-  const diff = (r: ArenaAllKnights['rows'][number]): JSX.Element => (
-    <DiffCell paired={{ n: r.n, diff: r.diff, low: r.low, high: r.high, complete: true }} inline />
-  );
-  return (
-    <div data-testid="arena-all-knights">
-      <p className="mb-2 text-[11px] leading-relaxed text-zinc-500">{t('allHint', { games: fmtCount(data.games) })}</p>
-      {data.rows.length === 0 ? (
-        <p className="text-xs text-zinc-400">{t('allEmpty')}</p>
-      ) : (
-        <>
-          <div className="hidden overflow-x-auto md:block">
-            <table className="w-full border-collapse text-xs">
-              <thead>
-                <tr className="border-b border-zinc-800">
-                  <th className={th}>{t('colRank')}</th>
-                  <th className={th}>{t('colBot')}</th>
-                  <th className={th} title={t('ci')}>{t('colDiff')}</th>
-                  <th className={th}>{t('colWin')}</th>
-                  <th className={th}>{t('colExpected')}</th>
-                  <th className={th}>{t('colTimes')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.rows.map((r) => (
-                  <tr key={r.id} className="border-b border-zinc-800/60">
-                    <td className={td}>{r.rank}</td>
-                    <td className="px-2 py-1.5 align-top font-semibold text-white">{toDisplay(r.name)}</td>
-                    <td className={td}>{diff(r)}</td>
-                    <td className={td}>{r.winRate.toFixed(1)}%</td>
-                    <td className={td}>{r.expected.toFixed(1)}%</td>
-                    <td className={td}>{fmtCount(r.n)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <ul className="space-y-1.5 md:hidden">
-            {data.rows.map((r) => (
-              <li key={r.id} className="rounded-lg border border-zinc-800 bg-black/30 p-2.5 text-xs">
-                <div className="flex items-start justify-between gap-2">
-                  <span className="min-w-0 break-words"><span className="mr-1.5 text-zinc-500">#{r.rank}</span><span className="font-semibold text-white">{toDisplay(r.name)}</span></span>
-                  <span className="flex-shrink-0 tabular-nums">{diff(r)}</span>
-                </div>
-                <div className="mt-1 flex flex-wrap gap-x-3 tabular-nums text-zinc-400">
-                  <span>{t('colWin')} {r.winRate.toFixed(1)}%</span>
-                  <span>{t('colExpected')} {r.expected.toFixed(1)}%</span>
-                  <span>{t('colTimes')} {fmtCount(r.n)}</span>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-    </div>
   );
 }

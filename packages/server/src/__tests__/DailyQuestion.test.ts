@@ -428,7 +428,7 @@ describe('/每日一題 昨天 with the real question bank (no network)', () => 
         expect(lines[2]).toMatch(/^你是 [0-9]家 (梅林|派西維爾|忠臣|刺客|莫甘娜|莫德雷德|奧伯倫)｜題號 [0-9A-Z]{5,8}-(?:A|[1-5]-[1-5])$/u);
         expect(lines[3]).toMatch(assassin ? FULL_ASSASSIN : FULL_PROPOSAL);
         expect(lines[4]).toMatch(/^三個選項：A .+｜B .+｜C .+$/u);
-        expect(lines[5]).toMatch(/^角色 刺[0-9]娜[0-9]莫[0-9]奧[0-9]派[0-9]梅[0-9]（紅 [0-9] [0-9] [0-9] [0-9]）｜三(?:紅|藍死|藍活)/u);
+        expect(lines[5]).toMatch(/^角色 刺[0-9]娜[0-9]德[0-9]奧[0-9]派[0-9]梅[0-9]（紅 [0-9] [0-9] [0-9] [0-9]）｜三(?:紅|藍死|藍活)/u);
         expect(lines[6]).toMatch(/^牌譜：https:\/\/avalon-game-platform\.web\.app\/#records=[0-9A-Za-z]+$|^（網站上還沒有這一局的牌譜頁）$/u);
         expect(lines[7]).toBe('今天的題目：/每日一題');
         expect(lines).toHaveLength(8);

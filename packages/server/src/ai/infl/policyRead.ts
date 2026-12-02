@@ -11,7 +11,7 @@
 import type { PlayerObservation } from '../types';
 import { flowOfObs, maskOf } from './flow';
 import { FEATURE_NAMES, FlowFeatures, ROLE_CLASSES, type RoleClass } from './voteFeatures';
-import { PolicyVoteReader, type PolicyModel } from './policyModel';
+import { readerFor, type PolicyModel } from './policyModel';
 import MODEL from './policy_strong.json';
 
 interface ModelFile { features: string[]; beta: Record<string, number[]> }
@@ -65,7 +65,7 @@ function featuresOf(obs: PlayerObservation): FlowFeatures {
 export function policyVoteLog(obs: PlayerObservation): ((w: number) => number) | null {
   if (obs.voteHistory.every((v) => v.attempt >= 5)) return null;
   const ff = featuresOf(obs);
-  const reader = new PolicyVoteReader(strongModel(), ff);
+  const reader = readerFor(strongModel(), ff);
   const n = ff.flow.votes.length;
   const sees = obs.myRole === 'merlin' ? maskOf(ff.flow, obs.knownEvils) : null;
   const me = obs.myPlayerId;
