@@ -259,6 +259,14 @@ jobs:
           python packages/server/game_db.py --output "${GAME_DB_PATH}" --check-report "${GAME_DB_REPORT}" || \
             echo "::warning title=Game database not rebuilt::game_db.py failed; game_db.json and its report keep the previous version."
 
+      - name: Rebuild the public problem-games list (public_problem_games.py)
+        if: steps.creds.outputs.secret != ''
+        run: |
+          # 網站「牌譜紀錄 → 有問題的局」讀這份（站長 2026-12-02：有問題的局跟牌譜紀錄合在一起、用篩選）。
+          # 跟私人主控台的 problem_games.json 同一套分組，但只有局號、座位號碼與牌譜記號，沒有名字。失敗時保留舊檔。
+          python scripts/public_problem_games.py --out docs/data/problem_games.json || \
+            echo "::warning title=Public problem games not rebuilt::public_problem_games.py failed; the site keeps the previous list."
+
       - name: Refresh the wiki's 牌譜 numbers (wiki_stats.py)
         if: steps.creds.outputs.secret != ''
         run: |
@@ -297,7 +305,7 @@ jobs:
           GAMES_DATASET: ${{ steps.regen.outputs.games_dataset }}
         run: |
           # 首次產生的資料集／牌譜紀錄清單尚未追蹤，須以 git status 判斷有無變動。
-          if [ -z "$(git status --porcelain -- "${CACHE_PATH}" "${GAMES_PATH}" "${RECORDS_PATH}" "${GAME_DB_PATH}" "${GAME_DB_REPORT}" "${WIKI_PATH}" "${WIKI_DOCS_DIR}" "${SIM_BANK_PATH}" "${THREADS_PICKS_PATH}")" ]; then
+          if [ -z "$(git status --porcelain -- "${CACHE_PATH}" "${GAMES_PATH}" "${RECORDS_PATH}" "${GAME_DB_PATH}" "${GAME_DB_REPORT}" "${WIKI_PATH}" "${WIKI_DOCS_DIR}" "${SIM_BANK_PATH}" "${THREADS_PICKS_PATH}" docs/data/problem_games.json)" ]; then
             echo "analysis_cache.json, games_cache.json and records_cache.json are unchanged; nothing to commit."
             echo "- 結果：快取無變動，未 commit" >> "$GITHUB_STEP_SUMMARY"
             exit 0
@@ -330,7 +338,7 @@ jobs:
           if [ -f "${RECORDS_PATH}" ]; then
             git add -- "${RECORDS_PATH}"
           fi
-          for f in "${GAME_DB_PATH}" "${GAME_DB_REPORT}" "${WIKI_PATH}" "${SIM_BANK_PATH}" "${THREADS_PICKS_PATH}"; do
+          for f in "${GAME_DB_PATH}" "${GAME_DB_REPORT}" "${WIKI_PATH}" "${SIM_BANK_PATH}" "${THREADS_PICKS_PATH}" docs/data/problem_games.json; do
             if [ -f "${f}" ]; then
               git add -- "${f}"
             fi
