@@ -591,7 +591,8 @@ export interface BayesOptions {
   retroWhite91?: number;
   /**
    * Round 95 `neiHeiRead95` (Round95.ts; practice feedback 12/2「不吃我資訊就別派我」): blue seats only. An in-team reject (內黑) by another seat
-   * (not the leader) on a non-forced proposal counts λ more times, untempered: + λ·log P(reject | voter's camp, on the team, team has red).
+   * (not the leader) on a non-forced proposal counts λ more times, with the same temper as the other votes: + λ·log P(reject | voter's camp,
+   * on the team, team has red). (A first version added it untempered: blue −11.4 pp in self-play — far too strong; round 95.)
    * Absent = off.
    */
   neiHeiRead95?: number;
@@ -1128,7 +1129,7 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
         }
         if (tempered) lv += voteLogIx(campIx(x.b), x.on, hasRed, p.r3, x.yes, p.keyRound); else lp += voteLogIx(campIx(x.b), x.on, hasRed, p.r3, x.yes, p.keyRound);
         if (p.retro91 && !x.on && (w & x.b) !== 0) { const r = rw91 * (x.yes ? -RETRO_A : RETRO_R); if (tempered) lv += r; else lp += r; }
-        if (nh95 > 0 && x.on && !x.yes && x.b !== p.leaderBit) lp += nh95 * voteLogIx(campIx(x.b), true, hasRed, p.r3, false, p.keyRound);
+        if (nh95 > 0 && x.on && !x.yes && x.b !== p.leaderBit) { const r = nh95 * voteLogIx(campIx(x.b), true, hasRed, p.r3, false, p.keyRound); if (tempered) lv += r; else lp += r; }
       }
       if (p.copyW !== 1) { lp = lp0 + p.copyW * (lp - lp0); lpp = lpp0 + p.copyW * (lpp - lpp0); lv = lv0 + p.copyW * (lv - lv0); }
     }
