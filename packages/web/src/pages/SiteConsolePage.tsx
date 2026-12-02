@@ -130,11 +130,11 @@ function DecisionItem({ card }: { card: DecisionCard }): JSX.Element {
 function DecideTab(): JSX.Element {
   const [cards, setCards] = useState<DecisionCard[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const load = (): void => {
-    setErr(null);
-    fetchDecisionIssues().then((i) => setCards(sortDecisionCards(i))).catch((e: unknown) => setErr(e instanceof Error ? e.message : '讀不到'));
+  const fetchCards = (): void => {
+    fetchDecisionIssues().then((i) => { setErr(null); setCards(sortDecisionCards(i)); }).catch((e: unknown) => setErr(e instanceof Error ? e.message : '讀不到'));
   };
-  useEffect(load, []);
+  const load = (): void => { setErr(null); fetchCards(); };
+  useEffect(fetchCards, []);
   return (
     <div className="space-y-2">
       <p className="text-xs leading-relaxed text-zinc-400">

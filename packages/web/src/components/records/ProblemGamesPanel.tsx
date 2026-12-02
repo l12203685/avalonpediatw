@@ -178,11 +178,11 @@ export default function ProblemGamesPanel({ postIds }: { postIds: Set<string> })
   const [group, setGroup] = useState<ProblemGroup | 'all'>('all');
   const [status, setStatus] = useState<Status>('open');
 
-  const load = (force: boolean): void => {
-    setError(null);
-    fetchPublicProblemGames(force).then(setData).catch((e: unknown) => setError(e instanceof Error ? e.message : '讀不到問題牌譜'));
+  const fetchData = (force: boolean): void => {
+    fetchPublicProblemGames(force).then((d) => { setError(null); setData(d); }).catch((e: unknown) => setError(e instanceof Error ? e.message : '讀不到問題牌譜'));
   };
-  useEffect(() => { load(false); }, []);
+  const load = (force: boolean): void => { setError(null); fetchData(force); };
+  useEffect(() => { fetchData(false); }, []);
 
   const counts = useMemo(() => {
     const c: Record<string, number> = { all: data?.games.length ?? 0 };
