@@ -8,6 +8,7 @@ import LineupFilterEditor from '../components/lineup/LineupFilterEditor';
 import { branchLabel } from '../components/analysis/stateTree/recordBranch';
 import { LineupBadge, MistakeChips } from '../components/records/RecordsLineup';
 import ProblemGamesPanel from '../components/records/ProblemGamesPanel';
+import { RECORDS_PROBLEMS_EVENT, RECORDS_PROBLEMS_KEY } from '../components/start/siteGo';
 import {
   EMPTY_RECORDS_FILTER,
   RECORDS_FILTER_KEY,
@@ -88,7 +89,7 @@ function saveFilter(filter: RecordFilter): void {
   } catch { /* 無痕／封鎖儲存：只是不記住 */ }
 }
 
-const PROBLEMS_KEY = 'records-problems-v1';
+const PROBLEMS_KEY = RECORDS_PROBLEMS_KEY;
 
 function storedProblems(): boolean {
   try { return window.localStorage.getItem(PROBLEMS_KEY) === '1'; } catch { return false; }
@@ -196,6 +197,12 @@ export default function RecordsPage(): JSX.Element {
   useEffect(() => { window.scrollTo({ top: 0 }); }, [openId]);
   useEffect(() => { saveFilter(filter); }, [filter]);
   useEffect(() => { saveProblems(problems); }, [problems]);
+  // 導覽列「更多 → 有問題的局／牌譜紀錄」在這頁開著時也要切換篩選（components/start/siteGo.ts）
+  useEffect(() => {
+    const onToggle = (e: Event): void => { setProblems(Boolean((e as CustomEvent<boolean>).detail)); };
+    window.addEventListener(RECORDS_PROBLEMS_EVENT, onToggle);
+    return (): void => window.removeEventListener(RECORDS_PROBLEMS_EVENT, onToggle);
+  }, []);
 
   const posts = useMemo(() => (state.status === 'ok' ? state.data.posts : []), [state]);
   const filtered = useMemo(() => posts.filter((p) => matchesRecords(p, filter)), [posts, filter]);

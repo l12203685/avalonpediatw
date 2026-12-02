@@ -17,6 +17,7 @@ import DiscoveryList from '../discovery/DiscoveryList';
 import DiscoveryBlock from '../discovery/DiscoveryBlock';
 import { useDiscoveryNav } from '../discovery/discoveryNav';
 import TwoRedCohortView from '../cohort/TwoRedCohortView';
+import DecisiveBoard from '../decisive/DecisiveBoard';
 import { MoreDetails, SectionTabs, useSectionTab } from '../ui';
 import { useMinCellGames } from '../OutcomeBlocksTable';
 import CoreHeadlines, { LakeHeadline, MissionsHeadline, TeamsVotesHeadline } from './CoreHeadlines';
@@ -100,6 +101,8 @@ export function TeamsVotesCoreTab(): JSX.Element {
     { id: 'votes', label: t(`${K}.sub.votes`) },
     { id: 'teams', label: t(`${K}.sub.teams`) },
     { id: 'twoRed', label: t(`${K}.sub.twoRed`) },
+    // 站長 2026-12-02：「關鍵內黑外白應該放到數據分析區才對 不是勝率統計」（原本在戰績排行）
+    { id: 'decisive', label: t('analytics.decisive.tab') },
   ];
   const [active, setView] = useSectionTab<TeamsVotesSub>(items, { defaultValue: 'votes', persistKey: CORE_PERSIST.teamsVotes });
   const view: TeamsVotesSub = active ?? 'votes';
@@ -108,8 +111,8 @@ export function TeamsVotesCoreTab(): JSX.Element {
   const [detailOpen, setDetailOpen] = useState(false);
   if (nav.view === 'twoRedCohort' && !detailOpen) setDetailOpen(true);
   useEffect(() => {
-    if (nav.view !== 'twoRedCohort') return;
-    setView('twoRed');
+    if (nav.view !== 'twoRedCohort' && nav.view !== 'decisive') return;
+    setView(nav.view === 'decisive' ? 'decisive' : 'twoRed');
     nav.consumeView();
   }, [nav.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
@@ -119,6 +122,7 @@ export function TeamsVotesCoreTab(): JSX.Element {
         {(v) => {
           if (v === 'teams') return <><TeamsTab /><DiscoveryBlock page="teams" /></>;
           if (v === 'twoRed') return <TwoRedCohortView key={detailOpen ? 'open' : 'glance'} detailOpen={detailOpen} />;
+          if (v === 'decisive') return <DecisiveBoard />;
           return <><VotesTab /><DiscoveryBlock page="votes" /></>;
         }}
       </SectionTabs>
