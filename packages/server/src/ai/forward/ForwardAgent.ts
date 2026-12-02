@@ -195,6 +195,12 @@ function bannedComboSetFor5p(playerCount: number): ReadonlySet<string> {
   return new Set<string>();
 }
 
+/** 第 1 局第 1 次提議不是固定的「無腦組合」（其他時候都 true）。 */
+function r1p1ComboOk(obs: PlayerObservation, team: readonly string[]): boolean {
+  if ((obs.currentRound ?? 1) !== 1 || obs.voteHistory.length !== 0) return true;
+  return !bannedComboSetFor5p(obs.playerCount).has(canonicalSeatStringForward(team, obs.allPlayerIds));
+}
+
 /**
  * Render a team's canonical ascending seat-digit string. Mirrors
  * HeuristicAgent.canonicalSeatString — see there for full convention.
@@ -819,7 +825,7 @@ export class ForwardAgent implements AvalonAgent {
           // 站長裁定 2026-12-02（#302 第 1 題、#303）：`infoValue92`、`exactCopy93` 真人桌也要開——照第 5 次派的那一次決策把這一次當成強制的，
           // 兩個開關在裡面碰不到，所以在這裡用真的這一次再看一次（同樣的關卡；關著時回傳同一個動作）。
           const allowed = (team: readonly string[]): boolean => this.repairGateOk39(obs, team)
-            && !lakeBar.some((id) => team.includes(id)) && (!plan39 || percivalThumbPlanAllows(plan39, obs, team));
+            && !lakeBar.some((id) => team.includes(id)) && (!plan39 || percivalThumbPlanAllows(plan39, obs, team)) && r1p1ComboOk(obs, team);
           let act = infoTeam92(this.baseline.tuning, obs, alt.action, allowed);
           if (act === alt.action) act = exactCopyTeam93(this.baseline.tuning, obs, alt.action, allowed);
           const summary = act === alt.action ? `${alt.reasoningTrace.summary} → picked as if it goes (round 56)` : `${alt.reasoningTrace.summary} → picked as if it goes (round 56) → re-read on the real proposal (rounds 92/93)`;
@@ -945,8 +951,9 @@ export class ForwardAgent implements AvalonAgent {
       // an R1–R2 loyal / Percival leader scores teams by P(clean) + λ·expected information of the mission result + μ·continuation, and at branch
       // points leans to polarizing / smoothing teams (off: unchanged). The same gates as above.
       if (d.action.type === 'team_select') {
+        // 站長裁定 2026-12-02 開成預設時補上：第 1 局第 1 次提議的固定座位組合禁令（Edward 2026-04-24／05-06「無腦組合」）也要守。
         const it = infoTeam92(this.baseline.tuning, obs, d.action, (team) => this.repairGateOk39(obs, team)
-          && !lakeBar.some((id) => team.includes(id)) && (!plan39 || percivalThumbPlanAllows(plan39, obs, team)));
+          && !lakeBar.some((id) => team.includes(id)) && (!plan39 || percivalThumbPlanAllows(plan39, obs, team)) && r1p1ComboOk(obs, team));
         if (it !== d.action) return { ...d, action: it, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a team chosen for what its result will tell (round 92)` } };
       }
       // Round 92 `tablePlan92` (Round92.ts; site owner 12/01「現在的AI騎士都沒有大局觀 很像各玩各的」): the leader simulates the next leaders'

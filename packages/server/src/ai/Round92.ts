@@ -31,7 +31,7 @@ import type { AgentAction, PlayerObservation } from './types';
 import { bayesOptionsOf, bayesWorlds, missionProbPublic } from './belief/BayesBelief';
 import { hash01 } from './Realism91';
 import { anotherLakeFollows } from './GoodLakeInfo';
-import { percivalR1IncludedThumb } from './PercivalThumbs';
+import { percivalNoThumbsR1Active, percivalR1ThumbException } from './PercivalThumbs';
 
 export { levelKDelta92, LEVEL_K_92 } from './belief/levelK92';
 
@@ -62,12 +62,14 @@ function combos<T>(items: readonly T[], k: number): T[][] {
 
 const popcount = (x: number): number => { let c = 0; while (x) { x &= x - 1; c++; } return c; };
 
-/** 站長 10/14 第 1 局派西不帶拇指（INV-R1NT；D5 拇指疊拇指的例外照舊）：派西第 1 局的候選隊不放這些人。 */
-function percivalR1Banned(obs: PlayerObservation): Set<string> {
-  const thumbs = obs.knownWizards ?? [];
-  if (obs.myRole !== 'percival' || (obs.currentRound ?? 1) !== 1 || thumbs.length !== 2) return new Set();
-  const keep = percivalR1IncludedThumb(obs);
-  return new Set(thumbs.filter((id) => id !== keep));
+/**
+ * 站長 10/14 第 1 局派西不帶拇指（INV-R1NT；D5 拇指疊拇指的例外照舊）：派西第 1 局的候選隊不放這些人。
+ * 照這一桌的開關（`percivalNoThumbsR1`、`percivalR1ThumbOnThumb`），和正式流程一樣（站長裁定 2026-12-02 開成預設時補上）。
+ */
+function percivalR1Banned(obs: PlayerObservation, tuning: Readonly<AgentTuning>): Set<string> {
+  if (!percivalNoThumbsR1Active(tuning, obs)) return new Set();
+  const keep = percivalR1ThumbException(tuning, obs);
+  return new Set((obs.knownWizards ?? []).filter((id) => id !== keep));
 }
 const key = (team: readonly string[]): string => [...team].sort().join(',');
 
@@ -130,7 +132,7 @@ export function infoTeam92(tuning: Readonly<AgentTuning>, obs: PlayerObservation
   const size = action.teamIds.length;
   if (size !== SIZE_BY_ROUND[round - 1]) return action;
   const me = obs.myPlayerId;
-  const seen = merlin ? new Set(obs.knownEvils) : percivalR1Banned(obs);
+  const seen = merlin ? new Set(obs.knownEvils) : percivalR1Banned(obs, tuning);
   // 梅林用公開視角的後驗（坐在他位置的忠臣看到的），不用他看得到的紅。
   const view: PlayerObservation = merlin
     ? { ...obs, myRole: 'loyal', myTeam: 'good', knownEvils: [], knownWizards: undefined, allEvilIds: undefined, myLakeResults: [], publicLoyalView: true } as PlayerObservation
@@ -260,7 +262,7 @@ export function tablePlanTeam92(tuning: Readonly<AgentTuning>, obs: PlayerObserv
   const c0 = cover(action.teamIds);
   const curKey = key(action.teamIds);
   let pick: { team: string[]; c: number; p: number; h: number } | null = null;
-  const banned = percivalR1Banned(obs);
+  const banned = percivalR1Banned(obs, tuning);
   for (const fill of combos(ids.filter((id) => id !== me && !banned.has(id)), size - 1)) {
     const team = [me, ...fill];
     if (key(team) === curKey) continue;
