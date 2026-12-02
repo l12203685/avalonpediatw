@@ -918,3 +918,16 @@ describe('/公布 題號 and re-opening the same exercise (group, 2026-12-01)', 
     expect((await say(e, '/公布', G('owner'))) ?? '').toContain('作答（2 位）');
   });
 });
+
+describe('alsoWorthLine 不洩漏角色（站長 2026-12-02）', () => {
+  it('只列題號，不帶角色名稱', async () => {
+    const { alsoWorthLine } = await import('../bots/simulation/replies');
+    const line = alsoWorthLine([
+      { exerciseId: 'FPPNS-3-2', label: '派西' },
+      { exerciseId: 'FPPNS-3-5', label: '3-5' },
+      { exerciseId: 'FPPNS-A', label: '刺殺' },
+    ]);
+    expect(line).toBe('這局也值得想：/模擬 FPPNS 3-2、/模擬 FPPNS 3-5、/模擬 FPPNS 刺殺');
+    expect(line).not.toMatch(/梅林|派西|莫甘娜|刺客|莫德雷德|奧伯倫|忠臣/u);
+  });
+});

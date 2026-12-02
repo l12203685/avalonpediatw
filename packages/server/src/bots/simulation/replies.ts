@@ -1397,12 +1397,13 @@ export function spacedExerciseId(exerciseId: string): string {
   return `${m[1]} ${pos}`;
 }
 
-/** 自動選 spot 時同一局另外值得想的題（一行，照打就能開：/模擬 K7Q2M 刺殺）。 */
-export function alsoWorthLine(items: readonly { exerciseId: string; label: string }[]): string {
-  return `這局也值得想：${items.map((i) => {
-    const typed = spacedExerciseId(i.exerciseId);
-    return typed.endsWith(` ${i.label}`) ? `/模擬 ${typed}` : `/模擬 ${typed}（${i.label}）`;
-  }).join('、')}`;
+/**
+ * 自動選 spot 時同一局另外值得想的題（一行，照打就能開：/模擬 K7Q2M 刺殺）。
+ * 站長 2026-12-02：「你這種出題 直接讓大家知道3-2是派西」——推薦題只列題號（局號＋位置），不帶角色或任何隱藏資訊；
+ * `label` 參數保留給呼叫端相容，這裡不再輸出。
+ */
+export function alsoWorthLine(items: readonly { exerciseId: string; label?: string }[]): string {
+  return `這局也值得想：${items.map((i) => `/模擬 ${spacedExerciseId(i.exerciseId)}`).join('、')}`;
 }
 
 export function noAssassinText(): string {
