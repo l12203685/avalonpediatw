@@ -24,6 +24,7 @@ import AiGamesPage from './pages/AiGamesPage';
 import ReportsPage from './pages/ReportsPage';
 import RoomPage from './pages/RoomPage';
 import LoginPage from './pages/LoginPage';
+import { describeGitHubLinkError } from './utils/githubAccount';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
 import WikiPage from './pages/WikiPage';
@@ -386,6 +387,7 @@ function App(): JSX.Element {
       parsed.provider === 'line'    ? 'LINE'    :
       parsed.provider === 'discord' ? 'Discord' :
       parsed.provider === 'google'  ? 'Google'  :
+      parsed.provider === 'github'  ? 'GitHub'  :
       '';
     if (parsed.kind === 'ok') {
       addToast(
@@ -406,7 +408,7 @@ function App(): JSX.Element {
     } else if (parsed.kind === 'error') {
       addToast(
         providerLabel
-          ? t('settings.bindError', { defaultValue: '{{provider}} 綁定失敗（{{reason}}）', provider: providerLabel, reason: parsed.reason })
+          ? t('settings.bindError', { defaultValue: '{{provider}} 綁定失敗（{{reason}}）', provider: providerLabel, reason: describeGitHubLinkError(parsed.reason ?? '') })
           : t('settings.bindError', { defaultValue: '綁定失敗' }),
         'error',
       );

@@ -9,6 +9,7 @@ import { REPO_URL, taipeiStamp } from '../../utils/siteConsole';
 import type { OpenTasks } from '../../utils/startPage';
 import { cardCls } from './PlayBlock';
 import { goSitePage } from './siteGo';
+import { GitHubSignedInNote } from '../GitHubLogin';
 
 /**
  * 首頁「一起做AI研究」（站長 2026-12-02 目標 2：用 AI 協助這個系統發展）：docs/JOIN_PROMPT.md 的三步驟＋那段話（即時讀、可複製）、
@@ -113,6 +114,8 @@ export default function ContributeBlock(): JSX.Element {
           <Sparkles size={22} className="flex-shrink-0 text-amber-300" aria-hidden="true" />{t('contributeTitle')}
         </h2>
         <p className="text-sm leading-relaxed text-zinc-200">{t('contributeLine')}</p>
+        {/* 2026-12-02 用 GitHub 登入的人：「已用 GitHub 帳號 @login 登入」（沒綁就不顯示） */}
+        <GitHubSignedInNote testId="start-github-signed-in" />
       </header>
 
       <div id="join-prompt" className={`${cardCls} scroll-mt-28 space-y-2.5 border-amber-500/40`} data-testid="how-to-join">
