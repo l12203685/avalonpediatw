@@ -5,7 +5,7 @@ import { playTable, quietly } from '../../src/arena/table';
 import {
   LINES, breaksHardRule, classify11, classify12, classify13, hashOrder, lineById, pickTeam, r1Teams, shapeOf, teamText, teamsOfClass,
 } from './acdLines';
-import { playAcdGame, type AcdGame } from './acdPlay';
+import { acdVariantTuning, playAcdGame, type AcdGame } from './acdPlay';
 import * as fs from 'fs';
 import * as path from 'path';
 import { ACD_SCHEMA, blockPositions, blockRange, configAt, emptyColumn, leaderGroup, mergeBlocks, parseSubset, pushGame, summarize, weightedSplit, type AcdBlockFile } from './acdStats';
@@ -258,4 +258,12 @@ describe('ACD 一局（真的打）', () => {
       if (g.cls[2] >= 0) expect(g.cls[2]).toBe(2);
     }
   }, 120_000);
+});
+
+describe('引擎變體的開關（ACD_FLAGS，第 93 回合）', () => {
+  it('沒有設定 = 空；k=v 給藍方、red.k=v 給紅方', () => {
+    expect(acdVariantTuning({})).toEqual({ good: {}, evil: {} });
+    expect(acdVariantTuning({ ACD_FLAGS: 'exactCopy93=0.9 red.ironBite93=2' })).toEqual({ good: { exactCopy93: 0.9 }, evil: { ironBite93: 2 } });
+    expect(() => acdVariantTuning({ ACD_FLAGS: 'exactCopy93=7' })).toThrow();
+  });
 });
