@@ -1421,7 +1421,7 @@ export class ForwardAgent implements AvalonAgent {
         return this.ruleDecision(obs, { type: 'team_vote', vote }, `merlin normal vote (as a loyal${vote !== asLoyal.action.vote ? '; gated team blocked' : ''})`);
       }
     }
-    // Round 7 (Merlin) candidate `merlinVoteCover` (MerlinLoyalStyle.ts): 梅林只想裝雜魚 — approve a red team the
+    // Round 7 (Merlin) candidate `merlinVoteCover` (MerlinLoyalStyle.ts): 梅林只想裝忠臣 — approve a red team the
     // public reads as clean at rate q, while a fail is not yet fatal — never past the good vote gates (INV-V1).
     if (merlinVoteCoverApprove(this.baseline.tuning, obs) && goodVoteGate(obs, this.gates) === null) {
       return this.ruleDecision(obs, { type: 'team_vote', vote: true }, 'merlin vote cover (loyal-looking approve)');

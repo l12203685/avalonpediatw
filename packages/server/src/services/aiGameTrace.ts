@@ -207,10 +207,18 @@ export function configText(seats: readonly AiGameSeat[]): string {
     .filter(Boolean).join('、');
 }
 
+/**
+ * 練習台的角色名 → 顯示用：練習台把忠臣寫成「雜魚1」「雜魚2」…，本站一律寫「忠臣」（站長 2026-12-02「不要出現"雜魚" 一律
+ * 都稱"忠臣"」）；其他角色名照舊。
+ */
+export function seatRoleText(role: string): string {
+  return /^(?:雜魚|杂鱼|忠臣)\d*$/u.test((role ?? '').trim()) ? '忠臣' : role;
+}
+
 /** 一位百科AI 座位的介紹：「3家 派西維爾（百科AI_21）」。 */
 function aiSeatText(t: AiGameTrace, seat: AiGameSeat): string {
   const d = t.decisions.find((x) => x.seat === seat.seat);
-  const role = seat.role || (d ? roleZh(d.role) : '?');
+  const role = seatRoleText(seat.role) || (d ? roleZh(d.role) : '?');
   return `${seatZh(seat.seat)} ${role}（${seat.name || d?.nick || 'AI騎士'}）`;
 }
 
@@ -386,7 +394,7 @@ export function aiGameFollowups(t: AiGameTrace, siteUrl?: string): string[] {
 
 /** trace.txt：完整的可讀版（摘要、座位、每一局的公開紀錄與百科AI 的決定，含嫌疑與夜晚資訊）。 */
 export function aiGameText(t: AiGameTrace): string {
-  const seats = t.seats.map((s) => `${seatZh(s.seat)} ${s.role || '?'}${s.team ? `（${s.team === 'good' ? '藍' : '紅'}）` : ''} ${s.name}${s.ai ? '【AI騎士】' : ''}`);
+  const seats = t.seats.map((s) => `${seatZh(s.seat)} ${seatRoleText(s.role) || '?'}${s.team ? `（${s.team === 'good' ? '藍' : '紅'}）` : ''} ${s.name}${s.ai ? '【AI騎士】' : ''}`);
   const body = [
     aiGameThreadName(t),
     `房間：${[oneLine(t.title), t.room].filter(Boolean).join('／')}`,

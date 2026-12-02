@@ -493,8 +493,8 @@ export interface AgentTuning {
    */
   assassinLeadRead: number;
   /**
-   * 第 7 回合梅林（`MerlinLoyalStyle.merlinVoteCoverApprove`；百科〈忠臣〉「梅林只想裝雜魚」）：第 3 局起、非強制、
-   * 隊上有看得到的紅但公開看起來乾淨（雜魚會贊成）、紅方還沒聽牌時，以這個比例照雜魚投白（0 = 關）。
+   * 第 7 回合梅林（`MerlinLoyalStyle.merlinVoteCoverApprove`；百科〈忠臣〉「梅林只想裝忠臣」）：第 3 局起、非強制、
+   * 隊上有看得到的紅但公開看起來乾淨（忠臣會贊成）、紅方還沒聽牌時，以這個比例照忠臣投白（0 = 關）。
    */
   merlinVoteCover: number;
   /**
@@ -517,12 +517,12 @@ export interface AgentTuning {
    */
   beliefBotTablesNext: boolean;
   /**
-   * 梅林照雜魚的票型投票的比例（強桌差距 B1，`MerlinLoyalStyle.merlinNormalVoteNow`；0 = 關）：第 3 局起、非強制，照
+   * 梅林照忠臣的票型投票的比例（強桌差距 B1，`MerlinLoyalStyle.merlinNormalVoteNow`；0 = 關）：第 3 局起、非強制，照
    * 「坐在這個位置、只看公開紀錄的忠臣」會投的票投，只在致命時（看得到的紅會讓紅方當場拿下）擋。
    */
   merlinNormalVote: number;
   /**
-   * 紅方照雜魚的票型投票的比例（強桌差距 R1，`RedVoteCamouflage.ts`；0 = 關）：第 3 局起、非強制、不在隊上時照公開視角的忠臣
+   * 紅方照忠臣的票型投票的比例（強桌差距 R1，`RedVoteCamouflage.ts`；0 = 關）：第 3 局起、非強制、不在隊上時照公開視角的忠臣
    * 投票，只在這隊會讓紅方三紅（有隊友、已兩紅 → 白）或藍方三藍（沒隊友、已兩藍 → 黑）時照紅方利益投。
    */
   redNormalVote: number;
@@ -642,7 +642,7 @@ export interface AgentTuning {
    */
   redHideR1Who: number;
   /**
-   * 第 16 回合紅方（`RedVoteCamouflage.redKeyWhiteNow`）：紅方照雜魚投票（`redNormalVote`）時，關鍵隊（隊上有隊友、紅方已兩紅）
+   * 第 16 回合紅方（`RedVoteCamouflage.redKeyWhiteNow`）：紅方照忠臣投票（`redNormalVote`）時，關鍵隊（隊上有隊友、紅方已兩紅）
    * 的外白。0 = 照舊一律外白；1 = 只在這隊過得了時外白（公開視角估這隊乾淨的機率 ≥ `goodKeyVote`，隊上的藍方會贊成），
    * 否則照忠臣投；2 = 同 1，而且只派需要的人數外白（依座位排序，多留一票餘裕）。第 15 回合重新擬合的表把「不在隊上贊成有紅的隊」
    * 讀成很像紅（藍方 4.5%、紅方 32%），被否決的關鍵隊的外白只會讓紅方曝光。
@@ -650,7 +650,7 @@ export interface AgentTuning {
    */
   redKeyWhite: number;
   /**
-   * 第 16 回合紅方（`RedVoteCamouflage.redCleanWhiteNow`；0 = 關，否則為比例 q）：紅方照雜魚投票（`redNormalVote`）、不在隊上、
+   * 第 16 回合紅方（`RedVoteCamouflage.redCleanWhiteNow`；0 = 關，否則為比例 q）：紅方照忠臣投票（`redNormalVote`）、不在隊上、
    * 隊上沒有它看得到的紅、不是關鍵隊，而公開視角的忠臣會投黑時，以比例 q 外白。紅方的忠臣視角把自己當成好人，乾淨的隊估起來
    * 比真的藍方髒（自我對打第 3 局起不在隊上贊成乾淨的隊：紅方 3.5%、藍方 28%），機器人表讀得出這一格。
    */
@@ -1429,7 +1429,7 @@ export interface AgentTuning {
   merlinForcedThumbGate64: number;
   /** 第 64 回合 G7（`Round64.ts`；Gemini 問題五，站長「只在真人桌測」）：奧伯倫第 1 局上任務一律出失敗。0 = 關。 */
   oberonR1AlwaysFail64: number;
-  /** 第 65 回合（`Round65.ts`；紅方外白）：照雜魚投票的紅方要反對時，估「不算自己這隊也過得了」就跟著外白；值 = 公開視角「這隊沒有紅」算贊成的門檻 τ。0 = 關。 */
+  /** 第 65 回合（`Round65.ts`；紅方外白）：照忠臣投票的紅方要反對時，估「不算自己這隊也過得了」就跟著外白；值 = 公開視角「這隊沒有紅」算贊成的門檻 τ。0 = 關。 */
   redCrowdWhite65: number;
   /** 第 65 回合（`Round65.ts`；Gemini G6 紅方派隊太好認）：第 3、5 局非強制的紅隊長只在雜湊 < p 時照 `redStackRatio` 多帶一個隊友。0 = 關。 */
   redStackRate65: number;

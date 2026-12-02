@@ -12,7 +12,7 @@ import {
 } from '../../scripts/signageAiTrace';
 import {
   AI_GAME_FORMAT, AI_GAME_MAX_FOLLOWUPS, DISCORD_MESSAGE_MAX, aiGameFollowups, aiGameSummary, aiGameText, aiGameThreadName,
-  decisionWhere, formatFlagReply, parseAiGameTrace, roundBlocks, splitMessages, type AiGameTrace,
+  decisionWhere, formatFlagReply, parseAiGameTrace, roundBlocks, seatRoleText, splitMessages, type AiGameTrace,
 } from '../services/aiGameTrace';
 
 // 標準 10 人：1 梅林、2 刺客、3 派西維爾、4 雜魚1、5 莫甘娜、6 雜魚2、7 莫德雷德、8 雜魚3、9 雜魚4、10 奧伯倫
@@ -164,6 +164,11 @@ describe('組 trace（虛構的一局）', () => {
     expect(campOfRoleName('莫德雷德')).toBe('evil');
     expect(campOfRoleName('雜魚3')).toBe('good');
     expect(campOfRoleName('unknown')).toBeNull();
+    // 顯示用（站長 2026-12-02「不要出現"雜魚" 一律 都稱"忠臣"」）
+    expect(seatRoleText('雜魚3')).toBe('忠臣');
+    expect(seatRoleText('杂鱼')).toBe('忠臣');
+    expect(seatRoleText('派西維爾')).toBe('派西維爾');
+    expect(seatRoleText('')).toBe('');
     expect(campOfRoleName('bad')).toBeNull();
   });
 });
@@ -247,6 +252,10 @@ describe('DC 訊息與文字', () => {
     const t = syntheticTrace();
     const txt = aiGameText(t);
     expect(txt).toContain('夜晚資訊：派西維爾');
+    // 練習台把忠臣寫成「雜魚1」…；本站顯示一律寫忠臣（站長 2026-12-02）
+    expect(txt).toContain('4家 忠臣（藍）');
+    expect(txt).not.toContain('雜魚');
+    expect(aiGameSummary(t)).not.toContain('雜魚');
     expect(txt).not.toContain('**');
     expect(parseAiGameTrace(JSON.parse(JSON.stringify(t)))).toEqual(t);
     expect(parseAiGameTrace({ ...t, format: 'x' })).toBeNull();
