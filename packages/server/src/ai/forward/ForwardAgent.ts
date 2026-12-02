@@ -817,7 +817,14 @@ export class ForwardAgent implements AvalonAgent {
       if (goLike56Applies(this.baseline.tuning, obs)) {
         const alt = this.decide(goLike56Obs(obs, ((this.baseline.tuning.goLike56 ?? 0) & 16) !== 0));
         if (alt.action.type === 'team_select' && this.repairGateOk39(obs, alt.action.teamIds)) {
-          return this.post56(obs, { ...alt, reasoningTrace: { ...alt.reasoningTrace, summary: `${alt.reasoningTrace.summary} → picked as if it goes (round 56)` } });
+          let d56: ForwardDecision = { ...alt, reasoningTrace: { ...alt.reasoningTrace, summary: `${alt.reasoningTrace.summary} → picked as if it goes (round 56)` } };
+          // Round 94 `r12Mix94` / `r12Respect94`: the as-if-forced pick reads failCount 4, so the R1 1-2 / 1-3 choice is applied here with the real record.
+          const allowed94 = (team: readonly string[]): boolean => this.repairGateOk39(obs, team) && (!plan39 || percivalThumbPlanAllows(plan39, obs, team));
+          const mx = r12MixTeam94(this.baseline.tuning, obs, d56.action, allowed94);
+          if (mx !== d56.action) d56 = { ...d56, action: mx, reasoningTrace: { ...d56.reasoningTrace, summary: `${d56.reasoningTrace.summary} → a 1-2 choice drawn at the human rate (round 94)` } };
+          const rr = r12RespectTeam94(this.baseline.tuning, obs, d56.action, allowed94);
+          if (rr !== d56.action) d56 = { ...d56, action: rr, reasoningTrace: { ...d56.reasoningTrace, summary: `${d56.reasoningTrace.summary} → keeps one of the earlier R1 teams (round 94)` } };
+          return this.post56(obs, d56);
         }
       }
       return this.post56(obs, this.decideFlow(obs, plan39, lakeBar, proven));
