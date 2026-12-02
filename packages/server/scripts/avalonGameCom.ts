@@ -436,10 +436,12 @@ async function playRoom(c: Conn, me: Me, uuid: string): Promise<'played' | 'left
     const win = f.winner ? (f.winner === seat.k.team ? '贏' : '輸') : '沒有勝負';
     log(`${ref} 打完：${win}；${countsOf(f)}；存成 ${name}`);
   }
-  // 房主按「再來一局」時，網站會把整桌（含自己）搬進新房間：收到就離開新房間
-  c.on('restartGame', (next: string) => { c.emit('leaveGame', next); c.emit('leaveRoom', next); });
   await say(objected ? LEAVE_NOW_LINE : 'AI騎士：謝謝大家，我先離開 / Thanks for the game!');
-  await sleep(3000);
+  // 房主按「再來一局」時，網站會把整桌（含自己）搬進新房間，只通知還在舊房間的人：留著聽 3 分鐘，收到就離開新房間，
+  // 免得新的一局有一個不會動的座位
+  let moved = false;
+  c.on('restartGame', (next: string) => { moved = true; c.emit('leaveGame', next); c.emit('leaveRoom', next); log(`${ref} 房主開了下一局，已退出新房間`); });
+  for (let i = 0; i < 36 && !moved; i++) await sleep(5000);
   c.emit('leaveRoom', uuid);
   return f ? 'played' : 'left';
 }
