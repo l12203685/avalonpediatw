@@ -24,7 +24,7 @@
  * - `r12Mix94` = δ（站長 12/2：「從真人牌譜裡 1-1 => 1-2 這段的選法去分類分組，還有根據 1家跟 2家的角色＆內建資訊去思考為什麼這樣派」的轉述）：
  *   1-2 的隊長（2家）先照「真人同一種角色、同一種私人資訊」的分類比例抽一類（`R12_MIX_94`，`scripts/r12classes94.py`，全部真人 2,223 局），
  *   引擎的隊已經是這一類就不換；不是 → 這一類裡最好的隊（藍方：自己的後驗乾淨機率最高、≥ δ × 原本那一隊；梅林用公開視角、不放看得到的紅；
- *   派西不放兩根拇指；紅方：公開視角乾淨機率最高、隊友只在這一類要留的 1-1 的人裡）。分類（`r12Class94`）：
+ *   派西不放兩根拇指；紅方：公開視角乾淨機率最高、隊上有沒有一個隊友照真人的比例另外抽（`R12_RED_MATE_94`））。分類（`r12Class94`）：
  *   a1 留 1家、a2 留 1-1 的一個人選（紅方 a2m = 留的是隊友）、a+ 留兩個以上、b 一個都不留而且挑的人在同一「塊」
  *   （1-1 的人選把其他座位切成幾段；5家、0家 另成一塊；緊鄰人選兩側的座位另成一塊；例：178 → 34／50／69）、c 挑的人相鄰、d 其他。
  *   私人資訊：梅林 = 1-1 隊上看得到的紅 0／1／2+；派西 = 1-1 隊上的拇指 0／1+；相認的紅 = 1-1 的人選有隊友／1家是隊友／都沒有；忠臣、奧伯倫 = 沒有。
@@ -66,6 +66,11 @@ export const R12_MIX_94: Readonly<Record<string, readonly number[]>> = {
 };
 /** 紅方「1-1 的人選有隊友」、a2 時留的是隊友的比例（真人 79／166）。 */
 export const R12_MATE_KEEP_94 = 0.476;
+/**
+ * 紅方 1-2 的隊上（不算自己）有隊友的比例：真人 49%（320／650），每一類都差不多（47–57%）；引擎 48%。
+ * 第一版沒有這一條，隊友只能是這一類要留的 1-1 的人 → 紅方 1-2 帶隊友掉到 19%（自我對打 MXR）；補上之後每一類都照這個比例抽。
+ */
+export const R12_RED_MATE_94 = 0.49;
 
 /**
  * 1-2 的隊 `t2`（隊長 `me`）對 1-1 的隊 `t1`（隊長 `l1`）的分類。座位照 `allPlayerIds` 的順序排成一圈；
@@ -152,9 +157,13 @@ export function r12MixTeam94(tuning: Readonly<AgentTuning>, obs: PlayerObservati
   const me = obs.myPlayerId;
   const mates = side === 'evil' ? obs.knownEvils : [];
   const want = drawClass94(cell);
+  // 紅方：隊上（不算自己）有沒有隊友，照真人的比例另外抽（a2m 一定有）
+  const mateWant = side === 'evil' && (obs.knownEvils.length > 0) ? (want === 'a2m' || Math.random() < R12_RED_MATE_94 ? 1 : 0) : -1;
   round94Stats.mixSeen++;
   const cls0 = r12Class94(obs.allPlayerIds, l1, t1, me, action.teamIds, mates);
-  if (action.teamIds.includes(me) && cls0 === want) { round94Stats.mixSame++; return action; }
+  const mateCount = (team: readonly string[]): number => team.filter((id) => id !== me && obs.knownEvils.includes(id)).length;
+  const mateOk = (team: readonly string[]): boolean => mateWant < 0 || Math.min(mateCount(team), 1) === mateWant;
+  if (action.teamIds.includes(me) && cls0 === want && mateOk(action.teamIds)) { round94Stats.mixSame++; return action; }
   const role = obs.myRole;
   const merlin = role === 'merlin';
   const banned = new Set<string>(merlin ? obs.knownEvils : []);
@@ -171,8 +180,8 @@ export function r12MixTeam94(tuning: Readonly<AgentTuning>, obs: PlayerObservati
   for (const fill of combos(obs.allPlayerIds.filter((id) => id !== me && !banned.has(id)), size - 1)) {
     const team = [me, ...fill];
     if (r12Class94(obs.allPlayerIds, l1, t1, me, team, mates) !== want) continue;
-    // 紅方：隊友只在這一類要留的 1-1 的人裡
-    if (side === 'evil' && fill.some((id) => obs.knownEvils.includes(id) && !t1.includes(id))) continue;
+    // 紅方：隊上最多一個隊友，有沒有隊友照上面抽的
+    if (side === 'evil' && (mateCount(team) > 1 || !mateOk(team))) continue;
     const k = key(team);
     if (used.has(k)) continue;
     const p = clean(team);
