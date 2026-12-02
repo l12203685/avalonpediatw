@@ -9,16 +9,13 @@ name: avalon-game.com
 #     沒設就不開（log 只寫 credentials present: yes/no，不印值）。之後的 ProAvalon 先讀 PROAVALON_USERNAME／PROAVALON_PASSWORD，
 #     沒有就用同一組 AVALONGAME_*（站長兩邊用同一組帳密）。選填 secret AVALONGAME_AVOID_IDS：站長自己其他帳號的使用者 id
 #     （逗號分隔），同房就不去；同一個帳號已經在房裡（站長自己正在用）也不去。
-#     暱稱要有「AI騎士」（沒有會改成 AI騎士_百科），坐下就說自己是機器人，有人反對就走（對局中：這局打完就走），每間房只去一隻。
+#     這個帳號就是站長本人的：不改暱稱，坐下一定先說自己是 AI 機器人；有人反對就走（對局中：這局打完就走）；每間房只去一隻；
+#     房裡有同一個帳號的另一個連線（站長本人）就不去。登入失敗就停，不重試。
 #
 # 規矩：全程只開一條連線（網站限制每 IP 每分鐘 60 次連線、每小時 5 次註冊；程式不註冊）。
 # 公開 repo：log 只有時間、房間雜湊、狀態與數量；不寫使用者 id、暱稱、聊天。存檔只在有 secret RECORDER_ARCHIVE_KEY 時
 # 加密成 artifact 保留 30 天（同 signage-recorder.yml：openssl aes-256-cbc -pbkdf2，用這把鑰匙解），不進 repo。
 on:
-  # TEMP（測試用，PR 合併前拿掉）：這個分支推送就跑一次 record
-  push:
-    branches: [claude/avalon-game-com-adapter]
-    paths: [.github/workflows/avalon-game-com.yml]
   workflow_dispatch:
     inputs:
       mode:
@@ -65,7 +62,7 @@ jobs:
         env:
           MODE: ${{ inputs.mode || 'record' }}
           MAX_GAMES: ${{ inputs.max_games || '2' }}
-          HOURS: ${{ github.event_name == 'push' && '3' || inputs.hours || '1.5' }}
+          HOURS: ${{ inputs.hours || '1.5' }}
           AVALONGAME_USERNAME: ${{ secrets.AVALONGAME_USERNAME }}
           AVALONGAME_PASSWORD: ${{ secrets.AVALONGAME_PASSWORD }}
           AVALONGAME_AVOID_IDS: ${{ secrets.AVALONGAME_AVOID_IDS }}
