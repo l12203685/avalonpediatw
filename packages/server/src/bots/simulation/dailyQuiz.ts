@@ -26,6 +26,10 @@
  *   - 其他訊息照舊：沒有開著的題目時，時段到了之後的第一則一般訊息順便回這一題。
  *   - Discord：照舊每分鐘看一次；另外 /公布、/結束 之後馬上貼。
  *
+ * LINE 鏡像群 ↔ Discord 同步頻道（站長 2026-12-02：「還有 AI出題的時候 DC那邊看不到」）：兩邊是同一間（config.ts simRoomOf），
+ * 一個時段只開一題、兩邊都看得到。其中一邊在名單上就算；Discord 照舊時間到就貼，同一題排進 LINE 回覆佇列（不花推播）；
+ * 先在 LINE 開的（跟著回覆送出的）也貼到 Discord（`relay`，mirrorRelay.ts）。
+ *
  * 環境變數（都不是機密，都不用設）：
  *   SIM_DAILY_QUIZ=off                        關掉（預設開）
  *   SIM_DAILY_QUIZ_TIMES=07:00,11:00,15:00,19:00  時段（台北，逗號分隔）
@@ -37,7 +41,7 @@
 import { listKnights, resolveKnightRef } from '../../arena/knights';
 import { parseStartTime } from '../conceptDaily/config';
 import { taipeiNow } from '../conceptDaily/schedule';
-import { simDiscordPublicChannelIds, simLineGroupIds } from './config';
+import { simDiscordPublicChannelIds, simLineGroupIds, simMirrorPair, simMirrorPeer, simRoomOf } from './config';
 import { lakeFailsLabel } from './lakeQuiz';
 import type { SimPlatform } from './replies';
 import type { QuizStartSpec, SimEngine, SimReply } from './session';
@@ -152,14 +156,41 @@ export class DailyQuiz {
     private readonly engine: () => SimEngine,
     private readonly config: () => DailyQuizConfig = dailyQuizConfig,
     private readonly now: () => number = Date.now,
+    /** 題目已經在 `origin` 這一邊送出：貼到鏡像的另一邊（不是鏡像的聊天室什麼都不做；mirrorRelay.ts）。不會丟錯。 */
+    private readonly relay: (origin: SimPlatform, chatId: string, text: string) => void = () => undefined,
   ) {}
 
+  /** 「出過了」記在哪一間：鏡像的那一對是同一間。 */
   private chatOf(platform: SimPlatform, chatId: string): string {
-    return `${platform}:${chatId}`;
+    const room = simRoomOf({ platform, chatId });
+    return `${room.platform}:${room.chatId}`;
   }
 
   private targets(platform: SimPlatform, cfg: DailyQuizConfig): Set<string> {
     return platform === 'line' ? cfg.lineGroupIds : cfg.discordChannelIds;
+  }
+
+  /** 這個聊天室要出每日題：在名單上，或是鏡像的那一對、另一邊在名單上。 */
+  private targeted(platform: SimPlatform, chatId: string, cfg: DailyQuizConfig): boolean {
+    if (this.targets(platform, cfg).has(chatId)) return true;
+    const peer = simMirrorPeer({ platform, chatId });
+    return !!peer && this.targets(peer.platform, cfg).has(peer.chatId);
+  }
+
+  /** Discord 計時器要看的頻道：名單上的，加上鏡像那一對（LINE 那邊在名單上時）。 */
+  private discordTargets(cfg: DailyQuizConfig): string[] {
+    const ids = new Set(cfg.discordChannelIds);
+    const pair = simMirrorPair();
+    if (pair && this.targeted('discord', pair.discordChannelId, cfg)) ids.add(pair.discordChannelId);
+    return [...ids];
+  }
+
+  private relayed(origin: SimPlatform, chatId: string, text: string): void {
+    try {
+      this.relay(origin, chatId, text);
+    } catch {
+      // 另一邊送不出去不影響這一邊。
+    }
   }
 
   /**
@@ -168,7 +199,7 @@ export class DailyQuiz {
    */
   async startFor(platform: SimPlatform, chatId: string, opts: { closing?: string; asked?: boolean; eventKey?: string } = {}): Promise<SimReply | null> {
     const cfg = this.config();
-    if (!this.targets(platform, cfg).has(chatId)) return null;
+    if (!this.targeted(platform, chatId, cfg)) return null;
     const slot = currentQuizSlot(this.now(), cfg);
     if (!slot || this.posted.get(this.chatOf(platform, chatId)) === slot.key) return null;
     const quiz = { key: slot.key, label: slot.label, ...(slot.fallback ? { fallback: slot.fallback } : {}) };
@@ -195,7 +226,15 @@ export class DailyQuiz {
     try {
       const r = await this.startFor('line', groupId, lead.closes ? { closing: lead.closes } : {});
       if (!r) return [];
-      return [{ kind: 'daily', text: r.text, delivered: (): void => r.commit(), failed: (): void => undefined }];
+      return [{
+        kind: 'daily',
+        text: r.text,
+        delivered: (): void => {
+          r.commit();
+          this.relayed('line', groupId, r.text);
+        },
+        failed: (): void => undefined,
+      }];
     } catch (err) {
       console.warn(`[sim] daily quiz (line) failed (${err instanceof Error ? err.name : typeof err})`);
       return [];
@@ -224,6 +263,7 @@ export class DailyQuiz {
       const r = await this.startFor('discord', channelId);
       if (!r || !(await send(r.text))) return false;
       r.commit();
+      this.relayed('discord', channelId, r.text);
       return true;
     } catch (err) {
       console.warn(`[sim] daily quiz (discord after reveal) failed (${err instanceof Error ? err.name : typeof err})`);
@@ -234,13 +274,14 @@ export class DailyQuiz {
   /** Discord：每分鐘看一次，時間到就貼到每個頻道。`send` 回 true = 送出去了。不會丟錯。 */
   async discordTick(send: (channelId: string, text: string) => Promise<boolean>): Promise<number> {
     let sent = 0;
-    for (const channelId of this.config().discordChannelIds) {
+    for (const channelId of this.discordTargets(this.config())) {
       try {
         await this.engine().withLock({ platform: 'discord', chatId: channelId }, async () => {
           const r = await this.startFor('discord', channelId);
           if (r && (await send(channelId, r.text))) {
             r.commit();
             sent += 1;
+            this.relayed('discord', channelId, r.text);
           }
         });
       } catch (err) {

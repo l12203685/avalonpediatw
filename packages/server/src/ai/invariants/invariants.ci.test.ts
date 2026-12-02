@@ -29,6 +29,8 @@ import { parseReplayGame, rowsFromSheet, type ReplayGame } from '../benchmark/sh
 import { INVARIANTS } from './catalog';
 import { auditReplayGame, auditSelfPlay, emptyResult, type HarnessResult } from './sources';
 import { staticResultReads } from './staticScan';
+import { Ledger } from './ledger';
+import { auditKnightBank, auditKnightSelfPlay, checkIronLogicLock } from './knightSources';
 
 /**
  * Bot violations of the pending invariants on this sample at the 2026-10-22
@@ -150,5 +152,22 @@ describe('invariant harness — CI sample', () => {
     expect((pe2?.opportunities ?? 0) - Object.values(pe2?.exempt ?? {}).reduce((a, b) => a + b, 0), 'replay INV-Pe2 non-exempt').toBeGreaterThan(0);
     // INV-B3 (static), enforced since batch 1C: no agent code reads a mission result without its fail count.
     expect(staticResultReads(path.resolve(__dirname, '..'))).toEqual([]);
+  }, 300_000);
+
+  // 2026-12-02（站長「0>5 o 這種都是很基本的 鐵邏輯規則 不能犯的」，模擬瓦 FPPNS-4-1）：鐵邏輯閘門在每一份正式參數都開著（INV-LOCK），
+  // 每一位 AI騎士 的殘差層／模仿層之後，藍方的提議（擂台、練習局那條路、模擬瓦「AI騎士 會派」）和投票都過引擎的邏輯閘門（INV-KN-T／V）。
+  // 新的開關、新的騎士、網站上即時調的第 2 層要是讓任何一條路破了閘門，這裡就失敗。
+  it('AI騎士 iron-logic gates hold on every layer (INV-LOCK, INV-KN-T, INV-KN-V)', async () => {
+    const L = new Ledger();
+    checkIronLogicLock(L);
+    await auditKnightSelfPlay({ seed: 'ci-knights', games: 4 }, L);
+    await auditKnightBank({ seed: 'ci-knights', leads: 3, votes: 3, reveal: true }, L);
+    process.stdout.write(`${L.formatTable('CI AI騎士 iron-logic gates', false)}\n`);
+    for (const id of ['INV-LOCK', 'INV-KN-T', 'INV-KN-V']) {
+      const t = L.tallies.get(id);
+      expect(t?.opportunities ?? 0, `${id} opportunities`).toBeGreaterThan(0);
+      expect({ id, violations: t?.violations ?? -1 }).toEqual({ id, violations: 0 });
+    }
+    expect(L.get('games.knights')).toBe(4);
   }, 300_000);
 });

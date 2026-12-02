@@ -1,18 +1,18 @@
 /**
  * 百科AI 對局 ⇄ DC 論壇（2026-11-09 起 #牌譜紀錄與覆盤；舊的 #百科問題回報 已刪除）（Edward 2026-11-05：「只要有百科AI參與的牌局就自動記錄在網站&DC上 我們可以直接針對AI的動作作反饋」）。
  *
- * 寫（scripts/signagePlayer.ts，GitHub Actions）：postAiGameTrace —— 一局開一篇討論串，標籤「百科AI對局」（論壇沒有這個標籤時用
+ * 寫（scripts/signagePlayer.ts，GitHub Actions）：postAiGameTrace —— 一局開一篇討論串，標籤「AI騎士對局」（2026-12-02 以前「百科AI對局」；論壇沒有這個標籤時用
  * API 加上去；加不了就不掛標籤照貼），起始訊息＝摘要＋回饋方式，附 trace.json＋trace.txt；後面幾則＝依局分組的決定
  * （每則 2000 字以內，貼太快被 429 時照 retry_after 等一下再送）。
  *
  * 讀（伺服器，routes/aiGames.ts）：createAiGameService —— 列出最近的百科AI對局討論串、讀某一篇起始訊息附的 trace.json、
  * 把網站的「這步怪怪的」貼成那篇的回覆。都用 DISCORD_BOT_TOKEN（Render 與 GitHub Actions 都已設定），記憶體快取 5 分鐘。
- * 只認這個論壇裡、標題以「百科AI對局」開頭、起始訊息是機器人發的討論串，附件只從 Discord 的 CDN 讀。
+ * 只認這個論壇裡、標題以「AI騎士對局」（舊的「百科AI對局」）開頭或有「含AI騎士」（舊的「含百科機器人」）、起始訊息是機器人發的討論串，附件只從 Discord 的 CDN 讀。
  *
  * 不丟錯：沒有 token／論壇關掉 → skipped；DC 失敗 → failed（只記狀態碼）。log 只寫狀態碼與數量，不寫標題、暱稱或內容。
  */
 import {
-  AI_GAME_TAG_NAME, AI_GAME_TITLE_MARKS, formatFlagReply, paipuPostBody, paipuResultTag, paipuThreadNameOf, parseAiGameTrace,
+  AI_GAME_TAG_NAME, AI_GAME_TAG_NAME_OLD, AI_GAME_TITLE_MARKS, formatFlagReply, paipuPostBody, paipuResultTag, paipuThreadNameOf, parseAiGameTrace,
   type AiGameTrace,
 } from './aiGameTrace';
 
@@ -45,12 +45,14 @@ export function resolveAiGameForumId(env: NodeJS.ProcessEnv = process.env): stri
 }
 
 /** 論壇裡這些名字的標籤 id（找不到的略過）。 */
-async function tagIdsByName(opts: { token: string; forumId: string; fetchImpl: Fetch }, names: readonly string[]): Promise<string[]> {
+/** 論壇上已經有的標籤 → id（不新增）。一項可以是幾個名字（新、舊）：第一個找得到的。 */
+async function tagIdsByName(opts: { token: string; forumId: string; fetchImpl: Fetch }, names: readonly (string | readonly string[])[]): Promise<string[]> {
   try {
     const res = await opts.fetchImpl(`${DISCORD_API}/channels/${opts.forumId}`, { headers: botHeaders(opts.token) });
     if (!res.ok) return [];
     const tags = (((await res.json()) as { available_tags?: { id: string; name: string }[] }).available_tags ?? []);
-    return names.map((n) => tags.find((t) => t.name === n)?.id).filter((x): x is string => Boolean(x));
+    const idOf = (n: string): string | undefined => tags.find((t) => t.name === n)?.id;
+    return names.map((n) => (typeof n === 'string' ? idOf(n) : n.map(idOf).find(Boolean))).filter((x): x is string => Boolean(x));
   } catch {
     return [];
   }
@@ -92,7 +94,7 @@ const botHeaders = (token: string): Record<string, string> => ({
 interface ForumTag { id: string; name: string; moderated?: boolean; emoji_id?: string | null; emoji_name?: string | null }
 
 /**
- * 論壇標籤「百科AI對局」的 id；沒有就加上去（PATCH available_tags，要「管理頻道」權限）。加不了回傳 null（照樣貼，只是不掛標籤）。
+ * 論壇標籤「AI騎士對局」的 id（沒有時認舊的「百科AI對局」）；都沒有就加上新的（PATCH available_tags，要「管理頻道」權限）。加不了回傳 null（照樣貼，只是不掛標籤）。
  */
 export async function ensureAiGameTag(opts: { token: string; forumId: string; fetchImpl?: Fetch; log?: (m: string) => void }): Promise<string | null> {
   const f = opts.fetchImpl ?? fetch;
@@ -102,7 +104,7 @@ export async function ensureAiGameTag(opts: { token: string; forumId: string; fe
     const res = await f(`${DISCORD_API}/channels/${opts.forumId}`, { headers });
     if (!res.ok) { log(`讀論壇標籤失敗：HTTP ${res.status}`); return null; }
     const tags = ((await res.json()) as { available_tags?: ForumTag[] }).available_tags ?? [];
-    const found = tags.find((t) => t.name === AI_GAME_TAG_NAME);
+    const found = tags.find((t) => t.name === AI_GAME_TAG_NAME) ?? tags.find((t) => t.name === AI_GAME_TAG_NAME_OLD);
     if (found) return found.id;
     if (tags.length >= 20) { log('論壇標籤已滿 20 個，不掛標籤'); return null; }
     const next = [
@@ -173,7 +175,8 @@ export async function postAiGameTrace(trace: AiGameTrace, opts: AiGamePostOption
   const sleep = opts.sleep ?? defaultSleep;
   const gap = opts.gapMs ?? 1100;
   if (!token || !forumId) return { outcome: 'skipped', followups: 0, tagged: false };
-  const tags = await tagIdsByName({ token, forumId, fetchImpl: f }, [...PAIPU_TAG_NAMES, paipuResultTag(trace)].filter(Boolean));
+  // 站長裁定 2026-12-02（#306）：論壇上有「AI騎士對局」（或舊的「百科AI對局」）標籤時一起掛上；沒有就不掛（不自己新增）。
+  const tags = await tagIdsByName({ token, forumId, fetchImpl: f }, [...PAIPU_TAG_NAMES, [AI_GAME_TAG_NAME, AI_GAME_TAG_NAME_OLD], paipuResultTag(trace)].filter((n) => n.length > 0));
   let threadId = '';
   try {
     const res = await f(`${DISCORD_API}/channels/${forumId}/threads`, {

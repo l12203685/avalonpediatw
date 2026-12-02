@@ -7,6 +7,7 @@
  * 有設 = 只有那些頻道公開。代答（2026-10-22）只在回覆公開的頻道（request 的 `shared`）。
  * slash 指令不會產生使用者訊息、機器人回覆是 bot 發的，
  * 所以同步（mirrorInbound 不收 bot）和聊天匯出都碰不到 Discord 的模擬。
+ * 例外（站長 2026-12-02）：同步頻道跟 LINE 鏡像群共用題目（config.ts simMirrorPair），公開的回覆送出後排進 LINE 回覆佇列（mirrorRelay.ts）。
  * 只有固定文字和錯誤代碼會進 log。
  */
 
@@ -15,10 +16,12 @@ import { COMMANDS, SIM_OPTIONS } from '../discord/config';
 import { DEFAULT_KNIGHT_ID } from '../../arena/knights';
 import { describeError } from '../media/bytes';
 import { clipWhy as whyOf, parseExerciseRef, parseInterval, parseRoleChoice, parseTeam, refCommand, type SimCommand } from './commands';
-import { SIM_CONFIG, simDiscordPublicChannelIds } from './config';
+import { SIM_CONFIG, isSimMirrorChat, simDiscordPublicChannelIds } from './config';
 import { getDailyQuiz, getSimEngine } from './index';
 import { resolveSimKnight } from './knightChoice';
 import { renderRecordPng } from './recordImage';
+import { relaySimToPeer } from './mirrorRelay';
+import { askerName } from '../discord/replyRelay';
 
 export const SIM_DISABLED_TEXT = '模擬瓦目前停用。';
 
@@ -106,10 +109,14 @@ export function simCommandFromInteraction(interaction: Pick<ChatInputCommandInte
   }
 }
 
-/** 這個頻道的模擬回覆要不要公開。 */
+/**
+ * 這個頻道的模擬回覆要不要公開。同步頻道（跟 LINE 鏡像群共用題目，config.ts simMirrorPair）一律公開：
+ * LINE 那邊本來就看得到，回覆也要貼過去（站長 2026-12-02）。
+ */
 export function simReplyIsPublic(channelId: string | null | undefined, env: NodeJS.ProcessEnv = process.env): boolean {
   const ids = simDiscordPublicChannelIds(env);
-  return ids.size === 0 || (!!channelId && ids.has(channelId));
+  if (ids.size === 0) return true;
+  return !!channelId && (ids.has(channelId) || isSimMirrorChat({ platform: 'discord', chatId: channelId }, env));
 }
 
 /**
@@ -185,9 +192,11 @@ async function runSimCommand(interaction: ChatInputCommandInteraction): Promise<
     }
     // /公布（2026-11-17）：附整局牌譜圖；畫不出來就只送文字。
     let files: AttachmentBuilder[] | undefined;
+    let png: Buffer | undefined;
     if (reply.image) {
       try {
-        files = [new AttachmentBuilder(renderRecordPng(reply.image.game, reply.image.title, reply.image.names ? { names: reply.image.names } : {}), { name: 'record.png', description: '完整牌譜' })];
+        png = renderRecordPng(reply.image.game, reply.image.title, reply.image.names ? { names: reply.image.names } : {});
+        files = [new AttachmentBuilder(png, { name: 'record.png', description: '完整牌譜' })];
       } catch (err) {
         console.error(`[sim] record image failed, answering with text (${describeError(err)})`);
       }
@@ -198,6 +207,18 @@ async function runSimCommand(interaction: ChatInputCommandInteraction): Promise<
       reply.commit();
     } catch (err) {
       console.error(`[sim] Discord commit failed (${describeError(err)})`);
+    }
+    // 同步頻道（站長 2026-12-02「line/dc單邊觸發的時候 line + dc 同時回應」）：公開的回覆也排進 LINE 鏡像群
+    // （回覆佇列，不花推播；牌譜圖走同一條圖片中繼）。只有本人看得到的 /派 /刺 /分析 不送。在 withLock 裡、每日題之前，順序才對。
+    if (!ephemeral && interaction.channelId) {
+      await relaySimToPeer({
+        origin: 'discord',
+        chatId: interaction.channelId,
+        text: reply.text,
+        command: interaction.toString(),
+        asker: askerName(interaction),
+        ...(png ? { png } : {}),
+      });
     }
     // 每日思考題（站長 2026-12-01「不可能 因為有人開題你才會出題」）：/公布、/結束 把題目關掉之後，這個頻道的每日題還沒出
     // 就馬上貼（不等下一分鐘）；還有別的題目開著就照舊等。還在同一個 withLock 裡。

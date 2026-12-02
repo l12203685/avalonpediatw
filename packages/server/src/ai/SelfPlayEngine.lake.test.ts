@@ -51,7 +51,10 @@ const PREVIOUS_DEFAULT = {
   evilVouchFollowUp: false,
   evilLakeFrameHumanRate: false,
 };
-const HUMAN_STRATEGY = { ...DEFAULT_AGENT_TUNING, evilLakeHumanStrategy: true, evilLakeFrameHumanRate: false };
+// 站長裁定 2026-12-02（#301 選 C、#302 第 4 題）：預設的紅方持湖改成把下一湖算進去（`redPlan92`）並混合（`redLakeDisguise50`），
+// 這裡的「10/13 盡量湖隊友」照舊用那兩個關掉的設定釘住。
+const RULING_1013 = { ...DEFAULT_AGENT_TUNING, redPlan92: 0, redLakeDisguise50: 0 };
+const HUMAN_STRATEGY = { ...RULING_1013, evilLakeHumanStrategy: true, evilLakeFrameHumanRate: false };
 
 function makeObs(partial: Partial<PlayerObservation> & {
   allPlayerIds: string[];
@@ -231,9 +234,9 @@ describe('SelfPlayEngine — pickLadyTarget (smart path)', () => {
     expect(target).toBe('P3'); // pressured ally washed, not filtered out
     // Declaration hook → publicly claim ally is "good".
     expect(engine.decideLakeAnnouncement('evil', 'P3', obs, 'evil', LEGACY)).toBe('good');
-    // Same wash under the production default and under the opt-in human
+    // Same wash under the 10/13 ruling and under the opt-in human
     // strategy (the pressured ally is also the one P1 never left off a team).
-    expect(engine.pickLadyTarget('evil', obs, validTargets, PRODUCTION)).toBe('P3');
+    expect(engine.pickLadyTarget('evil', obs, validTargets, RULING_1013)).toBe('P3');
     expect(engine.pickLadyTarget('evil', obs, validTargets, HUMAN_STRATEGY)).toBe('P3');
     expect(engine.decideLakeAnnouncement('evil', 'P3', obs, 'evil', HUMAN_STRATEGY)).toBe('good');
   });

@@ -15,7 +15,7 @@ import { canPracticeWith, JOIN_PROMPT_URL, knightStrength, parseLeaderboard } fr
 import { publicTrace } from '../routes/aiGames';
 import { recordNameRenames, renameRecordNames } from '../services/recordsList';
 import { isAiGameThread } from '../services/aiGameForum';
-import { aiGameThreadName, AI_GAME_TAG_NAME, type AiGameTrace } from '../services/aiGameTrace';
+import { aiGameThreadName, AI_GAME_TAG_NAME, AI_GAME_TAG_NAME_OLD, type AiGameTrace } from '../services/aiGameTrace';
 
 describe('AI騎士團 deep links', () => {
   it('new links open the hub; old links still open their tab', () => {
@@ -43,7 +43,8 @@ describe('AI騎士 對局 titles', () => {
     expect(parseAiGameName('百科AI對局 20261105_2105 週四練習團／Room-1460')).toEqual({ when: '2026-11-05 21:05', where: '週四練習團／Room-1460' });
     expect(parseAiGameName('【待檢視】含百科機器人_20261105_2105_Room-1460').where).toBe('【待檢視】含AI騎士_20261105_2105_Room-1460');
     // DC 上已經建好的標籤名字不改
-    expect(AI_GAME_TAG_NAME).toBe('百科AI對局');
+    expect(AI_GAME_TAG_NAME).toBe('AI騎士對局'); // 站長裁定 2026-12-02（#306）
+    expect(AI_GAME_TAG_NAME_OLD).toBe('百科AI對局');
   });
 
   it('the forum reader accepts old and new thread titles', () => {

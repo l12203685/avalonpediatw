@@ -43,7 +43,7 @@ describe('flags', () => {
   it('exist, are off in the legacy table, off in the default except loyalRationality50 (3), and parse their ranges', () => {
     for (const k of KEYS) {
       expect(LEGACY_AGENT_TUNING[k]).toBe(0);
-      expect(DEFAULT_AGENT_TUNING[k]).toBe(k === 'loyalRationality50' ? 3 : 0); // round 50 loyalRationality50=3 adopted (site owner 2026-11-19: all-human weights; confirmation +0.56 [+0.51, +0.61])
+      expect(DEFAULT_AGENT_TUNING[k]).toBe(k === 'loyalRationality50' ? 3 : k === 'redLakeDisguise50' ? 0.5 : 0); // 站長裁定 2026-12-02 redLakeDisguise50=0.5（#302 第 4 題） // round 50 loyalRationality50=3 adopted (site owner 2026-11-19: all-human weights; confirmation +0.56 [+0.51, +0.61])
     }
     expect(parseTuningFlag('loyalRationality50')).toEqual({ loyalRationality50: 1 });
     expect(parseTuningFlag('loyalRationality50=2')).toEqual({ loyalRationality50: 2 });

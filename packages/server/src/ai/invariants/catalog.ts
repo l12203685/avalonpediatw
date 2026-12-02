@@ -152,6 +152,14 @@ export const INVARIANTS: readonly InvariantSpec[] = [
     rule: 'no lake holder (any role) inspects a seat the public record proves good, except 還湖 (the previous lake declared the holder red: A2) — exempt: a holder already publicly proven red' },
   { id: 'INV-OBS', refs: ['T1'], kind: 'metamorphic', status: 'enforced', side: 'all',
     rule: 'no private field (role sight, own lake results, the assassin roster) reaches a seat that may not see it' },
+  // 2026-12-02（站長「0>5 o 這種都是很基本的 鐵邏輯規則 不能犯的」，模擬瓦 FPPNS-4-1）：鐵邏輯閘門和 A0／A1 同一級，
+  // 每一層會改決定的地方都要守（`IronLogic.ts`、`arena/knightAgent.blueGateBreach`；`knightSources.ts` 檢查）。
+  { id: 'INV-LOCK', refs: ['owner 2026-12-02', 'K1′', 'C2'], kind: 'structural', status: 'enforced', side: 'good',
+    rule: 'the iron-logic gates (teamDominanceGate, mustFailGate) are on in every production tuning: the default with any AVALON_TUNING_* environment, every human-table profile, every AI騎士 knob layer (profile, side, role, the website\'s live layer) and the agent createKnightAgent builds on each of them' },
+  { id: 'INV-KN-T', refs: ['owner 2026-12-02', 'K1′', 'K3', 'X4', 'C2', 'P2'], kind: 'hard', status: 'enforced', side: 'good',
+    rule: 'an AI騎士 good leader\'s proposal, after the residual / imitation layer (and the mood layer), passes every engine logic gate: not strictly dominated along the lake chain (A in ⇒ everyone A declared good in, or A out), not must-fail, no seat it declared red itself when one fail decides, no seat it proved red, no red Merlin sees — on the arena / practice-room path (KnightAgent) and on the 模擬瓦 「AI騎士 會派」 answer' },
+  { id: 'INV-KN-V', refs: ['owner 2026-12-02', 'K1′', 'C2', 'P2'], kind: 'hard', status: 'enforced', side: 'good',
+    rule: 'an AI騎士 good voter never approves, after the residual / imitation layer (and the mood layer), a non-forced R3+ team the engine\'s vote gate rejects (dominated, must-fail, own declared red on a one-fail team)' },
 ];
 
 export function invariantById(id: string): InvariantSpec {
