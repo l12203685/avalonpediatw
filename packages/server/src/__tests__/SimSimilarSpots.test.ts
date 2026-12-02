@@ -99,6 +99,34 @@ describe('similarSpots', () => {
     expect(similarSpots(big, 1, q('W0001'))).not.toEqual(x);
   });
 
+  it('information-set invariance: only the viewpoint seat\'s role is read, so other seats\' hidden roles change nothing', () => {
+    // 同一局、同一個公開紀錄、作答那一家的角色一樣，只換別的座位的角色（每一種換法都試）→ 推薦的題號和順序完全一樣。
+    // 作答那一家的角色在題目第一行就寫給大家看（「你是 2家・派西維爾」），不是隱藏資訊。
+    const cases: Array<[string, (g: SimGame) => { kind: 'proposal'; proposal: number } | { kind: 'lake'; lake: number } | { kind: 'assassin' }, number]> = [
+      ['3-2', (g) => ({ kind: 'proposal', proposal: stageDecision(g, { round: 3, attempt: 2 }) as number }), 2],
+      ['1-4', (g) => ({ kind: 'proposal', proposal: stageDecision(g, { round: 1, attempt: 4 }) as number }), 4],
+      ['L1', () => ({ kind: 'lake', lake: 0 }), 10],
+      ['A', () => ({ kind: 'assassin' }), 7],
+    ];
+    const real = BANK.games[gi('W0000')];
+    for (const [, ref, viewer] of cases) {
+      expect(real.proposals.length).toBeGreaterThan(0);
+      const expected = similarSpots(BANK, gi('W0000'), ref(real), 10);
+      expect(expected.length).toBeGreaterThan(0);
+      const others = Array.from({ length: 10 }, (_, i) => i + 1).filter((s) => s !== viewer);
+      for (let k = 1; k < others.length; k++) {
+        // rotate the other seats' roles by k (red and good mixed: sides change too)
+        const roles = [...real.seatRoles];
+        others.forEach((s, i) => { roles[s - 1] = real.seatRoles[others[(i + k) % others.length] - 1]; });
+        expect(roles[viewer - 1]).toBe(real.seatRoles[viewer - 1]);
+        const variant: SimGame = { ...real, seatRoles: roles };
+        const games = [...BANK.games];
+        games[gi('W0000')] = variant;
+        expect(similarSpots({ games }, gi('W0000'), ref(variant), 10)).toEqual(expected);
+      }
+    }
+  });
+
   it('no similar spot → nothing to show', () => {
     const solo = bankOf([[WIKI, 'W0000'], [SHORT, 'S0000']]);
     expect(similarSpots(solo, 0, { kind: 'assassin' })).toEqual([]);
