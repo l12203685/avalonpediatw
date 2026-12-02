@@ -1729,6 +1729,20 @@ export interface AgentTuning {
   exactCopy93: number;
   /** 第 93 回合 `exactCopyRoles93`（位元）：1 = 忠臣、2 = 派西、4 = 梅林；0 = 三個都算。 */
   exactCopyRoles93: number;
+  /** 第 94 回合 `redBreak94` = δ（練習局回饋 12/2「至少要有一個紅拆出去」）：相認的紅當隊長、正式流程的隊騎著公開乾淨的核心（最近一個 0 張失敗的成功隊），而且這一局已經有隊友騎過 → 在公開視角乾淨機率 ≥ δ × 原本的隊裡改派「自己＋剛好一個夥伴、不含整個核心」的隊。 */
+  redBreak94: number;
+  /** 第 94 回合 `redBreakScope94`（位元）：1 = 相認的隊友、2 = 自己的後驗確定的奧伯倫也算夥伴；0 = 兩個都算。 */
+  redBreakScope94: number;
+  /** 第 94 回合 `r12Respect94` = δ（練習局回饋 12/2「不照派不代表要完全打對立」）：藍方第 1 局 1-2 的隊和 1-1 完全相反（或 1-3 走第三條路）時，在乾淨機率 ≥ δ × 原本的隊裡改派剛好留一個前面隊上的人（尊重）的隊。 */
+  r12Respect94: number;
+  /** 第 94 回合 `r12RespectRoles94`（位元）：1 = 忠臣、2 = 派西、4 = 梅林；0 = 三個都算。 */
+  r12RespectRoles94: number;
+  /** 第 94 回合 `r12RespectScope94`（位元）：1 = 1-2、2 = 1-3；0 = 只有 1-2。 */
+  r12RespectScope94: number;
+  /** 第 94 回合 `r12Mix94` = δ（站長 12/02 的 1-2 模型）：1-2 的隊長照真人同角色、同私人資訊的分類比例抽一類，引擎的隊不是這一類就換成這一類裡最好的隊（藍方乾淨機率 ≥ δ × 原本的隊）。 */
+  r12Mix94: number;
+  /** 第 94 回合 `r12MixSide94`（位元）：1 = 藍方、2 = 紅方；0 = 兩邊。 */
+  r12MixSide94: number;
   /** 第 92 回合 `recursiveRead92` = d（1／2）：藍方信念把第 1、2 局的提議用第 d 層派隊模型遞迴讀（`belief/levelK92.ts`）。 */
   recursiveRead92: number;
   /** 第 92 回合 `r1HideBelief92`（0–1，0 = 關）：藍方貝氏信念在第 1 局任務成功（0 失敗）時，紅方藏牌的最低似然權重 P(0失敗 | R1, 1紅) ≥ h（2紅以上按比例放大且不超過 h），避免過度低估 R1 藏紅並把 R2 失敗全灌到 0家。 */
@@ -2272,6 +2286,13 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'redSpread93',
   'exactCopy93',
   'exactCopyRoles93',
+  'redBreak94',
+  'redBreakScope94',
+  'r12Respect94',
+  'r12RespectRoles94',
+  'r12RespectScope94',
+  'r12Mix94',
+  'r12MixSide94',
   'issue238Ai01',
   'issue238Ai02',
   'issue238Ai03',
@@ -2666,6 +2687,13 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   redSpread93: 0,
   exactCopy93: 0,
   exactCopyRoles93: 0,
+  redBreak94: 0,
+  redBreakScope94: 0,
+  r12Respect94: 0,
+  r12RespectRoles94: 0,
+  r12RespectScope94: 0,
+  r12Mix94: 0,
+  r12MixSide94: 0,
   issue238Ai01: 0,
   issue238Ai02: 0,
   issue238Ai03: 0,
@@ -3209,6 +3237,13 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   redSpread93: 0,
   exactCopy93: 0,
   exactCopyRoles93: 0,
+  redBreak94: 0,
+  redBreakScope94: 0,
+  r12Respect94: 0,
+  r12RespectRoles94: 0,
+  r12RespectScope94: 0,
+  r12Mix94: 0,
+  r12MixSide94: 0,
   issue238Ai01: 0,
   issue238Ai02: 0,
   issue238Ai03: 0,
@@ -3603,6 +3638,13 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   redSpread93: 'AVALON_TUNING_RED_SPREAD_93',
   exactCopy93: 'AVALON_TUNING_EXACT_COPY_93',
   exactCopyRoles93: 'AVALON_TUNING_EXACT_COPY_ROLES_93',
+  redBreak94: 'AVALON_TUNING_RED_BREAK_94',
+  redBreakScope94: 'AVALON_TUNING_RED_BREAK_SCOPE_94',
+  r12Respect94: 'AVALON_TUNING_R12_RESPECT_94',
+  r12RespectRoles94: 'AVALON_TUNING_R12_RESPECT_ROLES_94',
+  r12RespectScope94: 'AVALON_TUNING_R12_RESPECT_SCOPE_94',
+  r12Mix94: 'AVALON_TUNING_R12_MIX_94',
+  r12MixSide94: 'AVALON_TUNING_R12_MIX_SIDE_94',
   issue238Ai01: 'AVALON_TUNING_ISSUE_238_AI_01',
   issue238Ai02: 'AVALON_TUNING_ISSUE_238_AI_02',
   issue238Ai03: 'AVALON_TUNING_ISSUE_238_AI_03',
@@ -4354,6 +4396,21 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     const value = raw === undefined ? 0.1 : Number.parseFloat(raw);
     if (!Number.isFinite(value) || value < 0 || value > 5) throw new Error(`${name} needs a number in [0, 5], got "${raw}"`);
     return { [name]: value } as Partial<AgentTuning>;
+  }
+  if (name === 'redBreak94' || name === 'r12Respect94' || name === 'r12Mix94') {
+    const value = raw === undefined ? 0.5 : Number.parseFloat(raw);
+    if (!Number.isFinite(value) || value < 0 || value > 1) throw new Error(`${name} needs a number in [0, 1], got "${raw}"`);
+    return { [name]: value } as Partial<AgentTuning>;
+  }
+  if (name === 'redBreakScope94' || name === 'r12RespectScope94' || name === 'r12MixSide94') {
+    const value = raw === undefined ? 0 : Number.parseInt(raw, 10);
+    if (!Number.isInteger(value) || value < 0 || value > 3) throw new Error(`${name} needs an integer 0–3, got "${raw}"`);
+    return { [name]: value } as Partial<AgentTuning>;
+  }
+  if (name === 'r12RespectRoles94') {
+    const value = raw === undefined ? 0 : Number.parseInt(raw, 10);
+    if (!Number.isInteger(value) || value < 0 || value > 7) throw new Error(`r12RespectRoles94 needs an integer 0–7, got "${raw}"`);
+    return { r12RespectRoles94: value };
   }
   if (name === 'ironBite93') {
     const value = raw === undefined ? 3 : Number.parseInt(raw, 10);
