@@ -7,7 +7,7 @@ export const JOIN_PROMPT_URL = `${REPO_URL}/blob/main/docs/JOIN_PROMPT.md`;
 
 /**
  * 「貼給 AI 的整段文字」：即時讀 docs/JOIN_PROMPT.md（網站不另存一份），附複製按鈕；讀不到就只留連結。
- * 百科主控台「怎麼參與」與首頁／一起做共用（原本在 pages/SiteConsolePage.tsx）。
+ * 首頁「一起做AI研究」用（原本也在百科主控台 pages/SiteConsolePage.tsx；主控台 2026-12-02 搬到 GitHub）。
  */
 export default function JoinPromptBox({ rows = 7 }: { rows?: number }): JSX.Element {
   const [prompt, setPrompt] = useState<string | null | undefined>(undefined);

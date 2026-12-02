@@ -3,11 +3,12 @@ import { BookOpen, Bot, ChevronRight, ExternalLink, HelpCircle, Play, Shield, Tv
 import { PLAY_PLATFORM_URL } from '@avalon/shared';
 import '../../i18n/start';
 import { BEGINNER_READS, START_NS } from '../../i18n/start';
-import { DISCORD_URL, LINE_GROUP_URL, goSitePage } from './siteGo';
+import { COMMUNITY_LINKS, DISCORD_URL, LINE_GROUP_URL, goSitePage } from './siteGo';
 
 /**
  * 首頁「一起玩阿瓦隆」（站長 2026-12-02 目標 1：加入群組來玩阿瓦隆）。第二輪：「[一起玩阿瓦隆] => 就應該包含
  * 群組(line/dc), 開局, AI騎士補位, AI練習局」——這四張在前，後面是每日一題、新手先讀。
+ * 第三輪：「社群的 IG/YT直撥回放 現在還有 threads 可以放到 [一起玩阿瓦隆] 這個區塊下」——群組那張多一排 IG、YT、直播回放。
  * 與 AI 練習只有這一個入口（「跟AI練習 (你對上AI，隨時開局，不用登入)」，整張卡都可以按）。
  * 新手文章是百科裡現有的（i18n/start.ts 的 BEGINNER_READS），這裡不寫新的攻略。
  */
@@ -15,6 +16,9 @@ import { DISCORD_URL, LINE_GROUP_URL, goSitePage } from './siteGo';
 export const cardCls = 'rounded-xl border border-zinc-800 bg-zinc-900/85 p-3 sm:p-4';
 export const outBtn = 'inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-bold transition-colors';
 const h3Cls = 'mb-2 flex items-center gap-1.5 text-sm font-bold text-white';
+const chip = 'inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 text-xs font-semibold text-zinc-200 transition-colors hover:bg-zinc-800 hover:text-white';
+/** LINE、Discord 已經是上面的大按鈕；這裡是 IG、YT（Threads 官方帳號的網址 repo 裡還沒有，先不放）。 */
+const FOLLOW_LINKS = COMMUNITY_LINKS.filter((l) => l.key === 'instagram' || l.key === 'youtube');
 
 function JoinGroupButtons(): JSX.Element {
   return (
@@ -35,7 +39,7 @@ export default function PlayBlock(): JSX.Element {
   const { t } = useTranslation(START_NS);
   return (
     <section id="play-block" data-testid="play-block" aria-labelledby="play-block-title"
-      className="min-w-0 scroll-mt-28 space-y-3 rounded-2xl border border-emerald-500/50 bg-emerald-950/40 p-3 sm:p-4 lg:scroll-mt-20">
+      className="min-w-0 scroll-mt-40 space-y-3 rounded-2xl border border-emerald-500/50 bg-emerald-950/40 p-3 sm:p-4 lg:scroll-mt-20">
       <header className="space-y-1">
         <h2 id="play-block-title" className="flex items-center gap-2 text-lg font-bold text-white sm:text-xl">
           <Users size={22} className="flex-shrink-0 text-emerald-300" aria-hidden="true" />{t('playTitle')}
@@ -48,6 +52,17 @@ export default function PlayBlock(): JSX.Element {
           <h3 className={h3Cls}><Users size={15} className="text-emerald-300" aria-hidden="true" />{t('groupTitle')}</h3>
           <p className="mb-2.5 text-sm leading-relaxed text-zinc-300">{t('groupBody')}</p>
           <JoinGroupButtons />
+          <p className="mb-1.5 mt-3 text-xs font-semibold text-zinc-400">{t('followTitle')}</p>
+          <div className="flex flex-wrap gap-1.5" data-testid="start-follow">
+            {FOLLOW_LINKS.map(({ key, label, href, Icon }) => (
+              <a key={key} href={href} target="_blank" rel="noopener noreferrer" data-testid={`start-follow-${key}`} className={chip}>
+                <Icon size={14} aria-hidden="true" className="flex-shrink-0" />{label}
+              </a>
+            ))}
+            <button type="button" onClick={() => goSitePage('streams')} data-testid="start-streams" className={chip}>
+              <Tv size={14} aria-hidden="true" className="flex-shrink-0" />{t('streamsLink')}
+            </button>
+          </div>
         </div>
 
         <div className={cardCls} data-testid="start-play-how">
@@ -100,12 +115,7 @@ export default function PlayBlock(): JSX.Element {
               </li>
             ))}
           </ul>
-          <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs">
-            <button type="button" onClick={() => goSitePage('wiki')} className="text-amber-300 underline underline-offset-2">{t('allArticles')}</button>
-            <button type="button" onClick={() => goSitePage('streams')} className="inline-flex items-center gap-1 text-zinc-300 underline underline-offset-2">
-              <Tv size={12} aria-hidden="true" />{t('watchStreams')}
-            </button>
-          </div>
+          <button type="button" onClick={() => goSitePage('wiki')} className="mt-2 text-xs text-amber-300 underline underline-offset-2">{t('allArticles')}</button>
         </div>
       </div>
     </section>

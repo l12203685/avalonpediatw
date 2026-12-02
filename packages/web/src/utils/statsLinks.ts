@@ -16,7 +16,7 @@
  *      #records                                     → 牌譜紀錄頁籤
  *      #records=<Discord 貼文 id>                    → 牌譜紀錄，打開那一局（同 #study：打開時留在網址列、
  *        關閉時由 RecordsPage 清掉）
- *      #id-claim (#claim)                           → ID 認領（Edward 2026-11-03；不用登入）
+ *      #id-claim (#claim)                           → ID 認領（Edward 2026-11-03；不用登入。2026-12-02 起是牌譜紀錄的分頁）
  *      #practice                                    → 與機器人練習（自己 + 9 個機器人；不用登入，背景自動拿訪客身分）
  *      #my-practice (#我的練習局)                     → 與機器人練習的「我的練習局」：自己打過的練習局（站長 2026-11-30）
  *      #my-practice=<局號>.<讀取碼>                   → 打開那一局（局後回顧給的連結；見 utils/practiceLinks.ts）
@@ -25,7 +25,7 @@
  *      #ai-history (#ai-progress)                    → 百科AI 優化歷程（站長 2026-11-20；不用登入。見 utils/aiHistory.ts）
  *      #seat-filler (#fill、#補位)                   → 百科AI 對局頁（最上面是「叫百科AI 補位」表單；站長 2026-11-19，不用登入）
  *      #reports (#feedback、#fixes、#回報)            → 回報與修正（站長 2026-11-19：回報的處理狀態公開在網站上；不用登入）
- *      #console (#主控台)                            → 百科主控台（站長 2026-12-02；公開、不用登入。見 pages/SiteConsolePage.tsx）
+ *      #console (#主控台)                            → 百科主控台搬到 GitHub 的說明＋連結（站長 2026-12-02；見 pages/ConsoleMovedPage.tsx）
  *      #collab (#ai-collab、#external-ai)            → 用你的 AI 一起改百科（站長 2026-11-26；不用登入。見 pages/CollabPage.tsx）
  *      #arena (#ai-arena、#bots、#擂台)               → AI 擂台：自建機器人與排行榜（站長 2026-11-26；不用登入。見 pages/ArenaPage.tsx）
  *      #ai-knights (#knights、#AI騎士團)              → AI騎士團（站長 2026-11-26：AI騎士 相關的都在一頁，開「對局」分頁；

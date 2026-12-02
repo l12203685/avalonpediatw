@@ -272,7 +272,7 @@ function EloChart({ data, view, perGame }: { data: PlayerRatingData; view: Trend
       </svg>
       {hp && (
         <div
-          className="pointer-events-none absolute top-1 z-10 w-[140px] rounded-md border border-zinc-700 bg-zinc-900/95 px-2 py-1 text-[11px] text-zinc-300 shadow"
+          className="pointer-events-none absolute top-1 z-10 w-[140px] rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-300 shadow"
           style={{ left: tipLeft }}
         >
           <div className="text-zinc-400">

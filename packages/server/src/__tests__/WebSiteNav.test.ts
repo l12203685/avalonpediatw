@@ -3,13 +3,13 @@
  * 純函式在 packages/web/src/utils/siteNav.ts、utils/startPage.ts（web 沒有測試執行器，在這裡測）。
  * GitHub 的 Issue／PR 內容是編的。
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { GameState } from '../../../web/src/store/gameStore';
 import {
-  MORE_ITEMS, SITE_PAGE_KEY, START_BLOCK_ID, TOP_TABS, TOP_TAB_STATE, activeMoreItem, lastSitePage, rememberSitePage, siteTabOf,
-  startFocusOf,
+  RECORDS_TABS, SITE_PAGE_KEY, START_BLOCK_ID, TOP_TABS, TOP_TAB_STATE, hasSiteNav, lastSitePage, recordsTabOf, rememberSitePage,
+  siteTabOf, startFocusOf,
 } from '../../../web/src/utils/siteNav';
 import {
   BEGINNER_READS, CACHE_TTL_MS, isOpenAiTask, monthStats, openTasks, prAttribution, readCached, recentMerged, taipeiMonth,
@@ -25,44 +25,77 @@ function memStore(init: Record<string, string> = {}): { getItem(k: string): stri
   return { data, getItem: (k) => data[k] ?? null, setItem: (k, v) => { data[k] = v; } };
 }
 
-describe('導覽列：首頁｜戰績統計｜更多內容｜問題回報（站長 2026-12-02 第二輪）', () => {
-  it('上層四格，順序是 首頁 → 戰績統計 → 更多內容 → 問題回報；來玩、一起做、百科不再是上層的格子', () => {
-    expect(TOP_TABS).toEqual(['start', 'stats', 'more', 'reports']);
-    expect(TOP_TAB_STATE).toEqual({ start: 'start', stats: 'analytics', reports: 'reports' });
-  });
-
-  it('「更多內容」：牌譜紀錄、數據分析在前；百科在裡面；戰績、問題回報、AI騎士團、AI 擂台不重複放', () => {
-    expect(MORE_ITEMS.map((m) => m.id)).toEqual(['records', 'analysis', 'problems', 'streams', 'wiki', 'console', 'id-claim']);
-    const states = new Set(MORE_ITEMS.map((m) => m.state));
-    for (const s of ['records', 'analysis', 'streams', 'wiki', 'siteConsole', 'idClaim'] as GameState[]) expect(states.has(s)).toBe(true);
-    for (const s of ['analytics', 'reports', 'aiGames', 'arena', 'start', 'play', 'contribute'] as GameState[]) expect(states.has(s)).toBe(false);
-    expect(MORE_ITEMS.find((m) => m.id === 'problems')).toMatchObject({ state: 'records', problems: true });
-    expect(new Set(MORE_ITEMS.map((m) => m.id)).size).toBe(MORE_ITEMS.length);
+describe('導覽列：六格、沒有下拉選單（站長 2026-12-02 第三輪）', () => {
+  it('順序是 首頁 → 戰績統計 → 數據分析 → 牌譜紀錄 → 百科攻略 → 問題回報', () => {
+    expect(TOP_TABS).toEqual(['start', 'stats', 'analysis', 'records', 'wiki', 'reports']);
+    expect(TOP_TAB_STATE).toEqual({ start: 'start', stats: 'analytics', analysis: 'analysis', records: 'records', wiki: 'wiki', reports: 'reports' });
   });
 
   it('每一頁在導覽列上算哪一格', () => {
-    for (const s of ['start', 'play', 'contribute', 'practice', 'aiGames', 'aiHistory', 'arena', 'myKnight', 'collab'] as GameState[]) {
+    for (const s of ['start', 'play', 'contribute', 'streams', 'practice', 'aiGames', 'aiHistory', 'arena', 'myKnight', 'collab'] as GameState[]) {
       expect(siteTabOf(s)).toBe('start');
     }
     expect(siteTabOf('analytics')).toBe('stats');
     expect(siteTabOf('leaderboard')).toBe('stats');
+    expect(siteTabOf('analysis')).toBe('analysis');
+    expect(siteTabOf('records')).toBe('records');
+    expect(siteTabOf('idClaim')).toBe('records');
+    expect(siteTabOf('wiki')).toBe('wiki');
     expect(siteTabOf('reports')).toBe('reports');
-    for (const s of ['analysis', 'streams', 'records', 'wiki', 'siteConsole', 'idClaim'] as GameState[]) {
-      expect(siteTabOf(s)).toBe('more');
-    }
-    for (const s of ['home', 'lobby', 'playing', 'settings', 'adminClaims', 'replayQuiz', 'resetPassword'] as GameState[]) {
+    for (const s of ['siteConsole', 'home', 'lobby', 'playing', 'settings', 'adminClaims', 'replayQuiz', 'resetPassword'] as GameState[]) {
       expect(siteTabOf(s)).toBeNull();
     }
   });
 
-  it('「更多內容」選單亮哪一項', () => {
-    expect(activeMoreItem('records', false)).toBe('records');
-    expect(activeMoreItem('records', true)).toBe('problems');
-    expect(activeMoreItem('wiki', false)).toBe('wiki');
-    expect(activeMoreItem('siteConsole', false)).toBe('console');
-    expect(activeMoreItem('analytics', false)).toBeNull();
-    expect(activeMoreItem('aiHistory', false)).toBeNull();
-    expect(activeMoreItem('start', false)).toBeNull();
+  it('掛導覽列的頁面：六格裡的頁面＋#console 的搬家說明', () => {
+    for (const s of ['start', 'analytics', 'analysis', 'records', 'idClaim', 'wiki', 'reports', 'streams', 'arena', 'siteConsole'] as GameState[]) {
+      expect(hasSiteNav(s)).toBe(true);
+    }
+    for (const s of ['home', 'lobby', 'playing', 'settings', 'adminClaims'] as GameState[]) expect(hasSiteNav(s)).toBe(false);
+  });
+
+  it('沒有「更多內容」下拉選單；導覽列不透明', () => {
+    const nav = readFileSync(join(WEB, 'components', 'SiteNav.tsx'), 'utf8');
+    expect(nav).not.toMatch(/site-tab-more|site-more-menu|aria-haspopup/);
+    expect(nav).not.toMatch(/bg-black\/\d+|backdrop-blur/);
+  });
+
+  it('浮在頁面上的選單、提示框底色不透明（站長截圖：半透明的選單透出後面的字）', () => {
+    const files = [
+      ['components', 'wikiMap', 'WikiMindMapCanvas.tsx'], ['components', 'PlayerCard.tsx'], ['components', 'analysis', 'radar', 'EloPanel.tsx'],
+      ['components', 'analysis', 'radar', 'TheoryTrendPanel.tsx'], ['components', 'analysis', 'strength', 'StrengthOutcome.tsx'],
+      ['components', 'analysis', 'strength', 'StrengthTrend.tsx'], ['pages', 'AiHistoryPage.tsx'],
+    ];
+    for (const f of files) expect(readFileSync(join(WEB, ...f), 'utf8')).not.toMatch(/bg-(zinc|slate)-9\d0\/9\d/);
+  });
+
+  it('牌譜紀錄的分頁：全部牌譜｜有問題的局｜ID 認領', () => {
+    expect(RECORDS_TABS).toEqual(['all', 'problems', 'claim']);
+    expect(recordsTabOf('records', false)).toBe('all');
+    expect(recordsTabOf('records', true)).toBe('problems');
+    expect(recordsTabOf('idClaim', false)).toBe('claim');
+    expect(recordsTabOf('wiki', false)).toBeNull();
+    expect(parseStatsHash('#id-claim')).toEqual({ kind: 'claim' });
+    expect(parseStatsHash('#claim')).toEqual({ kind: 'claim' });
+    expect(readFileSync(join(WEB, 'pages', 'RecordsPage.tsx'), 'utf8')).toMatch(/<RecordsTabs active=\{problems \? 'problems' : 'all'\} \/>/);
+    expect(readFileSync(join(WEB, 'pages', 'IdClaimPage.tsx'), 'utf8')).toMatch(/<RecordsTabs active="claim" \/>/);
+  });
+
+  it('百科主控台搬到 GitHub：#console 只剩說明和 GitHub 連結（站長決定、索引 #307、觀念卡意見、網站意見、牌譜修正）', () => {
+    expect(parseStatsHash('#console')).toEqual({ kind: 'siteConsole' });
+    expect(existsSync(join(WEB, 'pages', 'SiteConsolePage.tsx'))).toBe(false);
+    const app = readFileSync(join(WEB, 'App.tsx'), 'utf8');
+    expect(app).toMatch(/shownState === 'siteConsole' && <ConsoleMovedPage \/>/);
+    const moved = readFileSync(join(WEB, 'pages', 'ConsoleMovedPage.tsx'), 'utf8');
+    expect(moved).toMatch(/q\(DECISION_LABEL\)/);
+    expect(moved).toMatch(/issueUrl\(307\)/);
+    expect(moved).toMatch(/template=feedback\.yml/);
+    expect(moved).toMatch(/q\('網站意見'\)/);
+    expect(moved).toMatch(/q\('牌譜修正'\)/);
+    // 標籤都是 .github/ISSUE_TEMPLATE 裡真的有的
+    const tpl = (f: string): string => readFileSync(join(__dirname, '..', '..', '..', '..', '.github', 'ISSUE_TEMPLATE', f), 'utf8');
+    expect(tpl('feedback.yml')).toMatch(/labels: \["網站意見"\]/);
+    expect(tpl('game-fix.yml')).toMatch(/labels: \["牌譜修正"\]/);
   });
 
   it('#play／#join 打開首頁並捲到那一塊', () => {
@@ -95,7 +128,7 @@ describe('導覽列：首頁｜戰績統計｜更多內容｜問題回報（站�
     expect(lastSitePage(null)).toBe('start');
   });
 
-  it('導覽列右邊只留語言與更新（開局、LINE、DC 在首頁）；右下角的浮動「問題回報」搬到導覽列', () => {
+  it('導覽列右邊只留語言與更新（開局、LINE、DC 在首頁）；右下角沒有浮動的「問題回報」', () => {
     const nav = readFileSync(join(WEB, 'components', 'SiteNav.tsx'), 'utf8');
     expect(nav).not.toMatch(/PLAY_PLATFORM_URL|data-testid="site-play"|site-link-/);
     expect(nav).toMatch(/<LanguageSwitcher/);
@@ -105,6 +138,13 @@ describe('導覽列：首頁｜戰績統計｜更多內容｜問題回報（站�
     expect(play).toMatch(/PLAY_PLATFORM_URL/);
     expect(play).toMatch(/LINE_GROUP_URL/);
     expect(play).toMatch(/DISCORD_URL/);
+  });
+
+  it('社群連結（IG、YT）和直播回放在首頁「一起玩阿瓦隆」；Threads 官方帳號網址 repo 裡還沒有，先不放', () => {
+    const play = readFileSync(join(WEB, 'components', 'start', 'PlayBlock.tsx'), 'utf8');
+    expect(play).toMatch(/l\.key === 'instagram' \|\| l\.key === 'youtube'/);
+    expect(play).toMatch(/goSitePage\('streams'\)/);
+    expect(play).not.toMatch(/threads\.(net|com)/);
   });
 
   it('新網址 #home／#play／#join，舊網址照舊', () => {
@@ -123,7 +163,7 @@ describe('導覽列：首頁｜戰績統計｜更多內容｜問題回報（站�
   });
 });
 
-describe('首頁兩塊：一起玩阿瓦隆、一起做AI研究（站長 2026-12-02 第二輪）', () => {
+describe('首頁兩塊：一起玩阿瓦隆、一起做AI研究（站長 2026-12-02 第二、三輪）', () => {
   const src = (...p: string[]): string => readFileSync(join(WEB, ...p), 'utf8');
 
   it('「跟AI練習」只有一個入口（在一起玩阿瓦隆裡），說明是「你對上AI，隨時開局，不用登入」', () => {
@@ -159,7 +199,8 @@ describe('首頁兩塊：一起玩阿瓦隆、一起做AI研究（站長 2026-12
   it('標題的繁中與英文', () => {
     const i18n = src('i18n', 'start.ts');
     for (const s of ["playTitle: '一起玩阿瓦隆'", "contributeTitle: '一起做AI研究'", "playTitle: 'Play Avalon together'", "contributeTitle: 'Research AI with us'",
-      "stats: '戰績統計'", "more: '更多內容'", "reports: '問題回報'", "start: 'Home'", "stats: 'Stats'", "more: 'More'"]) {
+      "stats: '戰績統計'", "analysis: '數據分析'", "records: '牌譜紀錄'", "wiki: '百科攻略'", "reports: '問題回報'",
+      "start: 'Home'", "stats: 'Stats'", "analysis: 'Analysis'", "records: 'Records'", "wiki: 'Strategy Wiki'", "reports: 'Report'"]) {
       expect(i18n).toContain(s);
     }
   });

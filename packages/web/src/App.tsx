@@ -15,7 +15,7 @@ import { startGuestSession } from './services/siteSession';
 import { startVersionCheck } from './services/versionCheck';
 import { forceRefresh } from './utils/forceRefresh';
 import SiteNav from './components/SiteNav';
-import { lastSitePage, siteTabOf } from './utils/siteNav';
+import { hasSiteNav, lastSitePage } from './utils/siteNav';
 import StreamsPage from './pages/StreamsPage';
 import RecordsPage from './pages/RecordsPage';
 import IdClaimPage from './pages/IdClaimPage';
@@ -44,7 +44,7 @@ import CollabPage from './pages/CollabPage';
 import ArenaPage from './pages/ArenaPage';
 import MyKnightPage from './pages/MyKnightPage';
 import ReplayQuizPage from './pages/ReplayQuizPage';
-import SiteConsolePage from './pages/SiteConsolePage';
+import ConsoleMovedPage from './pages/ConsoleMovedPage';
 import StartPage from './pages/StartPage';
 import PlayPage from './pages/PlayPage';
 import ContributePage from './pages/ContributePage';
@@ -419,8 +419,8 @@ function App(): JSX.Element {
   // 'home'（進站）開上次自己選的頁面，沒有就首頁（站長 2026-12-02：引導大家 1 加入群組來玩 2 用 AI 協助這個系統發展；
   // 2026-10-30 的「不要有首頁」改成首頁本身就是內容：兩個入口＋新手文章＋即時的任務與近況）。內容頁不等登入就顯示。
   const shownState = gameState === 'home' ? (bootState ?? lastSitePage()) : gameState;
-  // 上層四頁和「更多」裡的頁面（戰績、數據、牌譜、直播、AI騎士團、主控台、回報、ID 認領）都掛導覽列與背景（utils/siteNav.ts）
-  const withSiteNav = siteTabOf(shownState) !== null;
+  // 上層六格的頁面（含從首頁進去的直播回放、AI騎士團，牌譜紀錄的 ID 認領）和 #console 的搬家說明都掛導覽列與背景（utils/siteNav.ts）
+  const withSiteNav = hasSiteNav(shownState);
 
   if (isLoading && !(statsFirst || publicStatsPage)) {
     return (
@@ -572,7 +572,8 @@ function App(): JSX.Element {
           {shownState === 'arena' && <ArenaPage />}
           {shownState === 'myKnight' && <MyKnightPage />}
           {shownState === 'replayQuiz' && <ReplayQuizPage />}
-          {shownState === 'siteConsole' && <SiteConsolePage />}
+          {/* 百科主控台搬到 GitHub（站長 2026-12-02）：#console 只剩說明和連結 */}
+          {shownState === 'siteConsole' && <ConsoleMovedPage />}
           {gameState === 'settings' && <SettingsPage />}
           {gameState === 'personalStats' && <PersonalStatsPage />}
           {/* P0 fix 2026-04-25: PersonalStatsPage timeline grid + ProfilePage

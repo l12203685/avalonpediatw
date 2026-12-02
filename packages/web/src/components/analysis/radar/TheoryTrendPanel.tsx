@@ -129,7 +129,7 @@ function TrendTip({ active, payload }: { active?: boolean; payload?: Array<{ pay
   const d = payload?.[0]?.payload;
   if (!active || !d) return null;
   return (
-    <div className="rounded-md border border-zinc-700 bg-zinc-950/95 px-2.5 py-1.5 text-xs text-zinc-200 shadow-lg">
+    <div className="rounded-md border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-200 shadow-lg">
       <div className="font-mono text-zinc-400">
         {d.date || t('analytics.trendView.undated')}{d.current ? ` · ${t('analytics.theoryTrend.current')}` : ''}
         {' · '}{t('analytics.theoryTrend.gamesSoFar', { count: d.games })}

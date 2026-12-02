@@ -8,6 +8,7 @@ import LineupFilterEditor from '../components/lineup/LineupFilterEditor';
 import { branchLabel } from '../components/analysis/stateTree/recordBranch';
 import { LineupBadge, MistakeChips } from '../components/records/RecordsLineup';
 import ProblemGamesPanel from '../components/records/ProblemGamesPanel';
+import RecordsTabs from '../components/records/RecordsTabs';
 import { RECORDS_PROBLEMS_EVENT, RECORDS_PROBLEMS_KEY } from '../components/start/siteGo';
 import {
   EMPTY_RECORDS_FILTER,
@@ -197,7 +198,7 @@ export default function RecordsPage(): JSX.Element {
   useEffect(() => { window.scrollTo({ top: 0 }); }, [openId]);
   useEffect(() => { saveFilter(filter); }, [filter]);
   useEffect(() => { saveProblems(problems); }, [problems]);
-  // 導覽列「更多 → 有問題的局／牌譜紀錄」在這頁開著時也要切換篩選（components/start/siteGo.ts）
+  // 分頁「全部牌譜／有問題的局」、導覽列「牌譜紀錄」在這頁開著時也要切換篩選（components/start/siteGo.ts）
   useEffect(() => {
     const onToggle = (e: Event): void => { setProblems(Boolean((e as CustomEvent<boolean>).detail)); };
     window.addEventListener(RECORDS_PROBLEMS_EVENT, onToggle);
@@ -236,6 +237,7 @@ export default function RecordsPage(): JSX.Element {
 
   return (
     <div className="mx-auto max-w-4xl overflow-x-hidden px-3 pb-10 pt-3 sm:px-4" data-testid="records-page">
+      <RecordsTabs active={problems ? 'problems' : 'all'} />
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <div className="flex items-center gap-1.5">
           <ScrollText size={20} className="text-amber-300" />
@@ -256,16 +258,17 @@ export default function RecordsPage(): JSX.Element {
         點一局看座位、角色、每次提議的投票與湖；發牌譜、留言請到 DC。
       </p>
 
+      {!problems && (
       <div className="mb-3 space-y-2 rounded-lg border border-zinc-800 bg-zinc-950/80 p-2">
         <div className="flex flex-wrap gap-1" role="group" aria-label="實戰或模擬" data-testid="records-kind">
           {KIND_CHIPS.map((chip) => (
             <button
               key={chip.id}
               type="button"
-              aria-pressed={!problems && filter.kind === chip.id}
-              onClick={() => { setProblems(false); updateFilter((f) => ({ ...f, kind: chip.id })); }}
+              aria-pressed={filter.kind === chip.id}
+              onClick={() => updateFilter((f) => ({ ...f, kind: chip.id }))}
               className={`rounded-md border px-2.5 py-1 text-xs font-bold transition-colors ${
-                !problems && filter.kind === chip.id
+                filter.kind === chip.id
                   ? 'border-violet-400 bg-violet-500 text-white'
                   : 'border-zinc-700 text-zinc-300 hover:border-zinc-500 hover:text-white'
               }`}
@@ -273,19 +276,7 @@ export default function RecordsPage(): JSX.Element {
               {chip.label}
             </button>
           ))}
-          <button
-            type="button"
-            aria-pressed={problems}
-            onClick={() => setProblems(!problems)}
-            data-testid="records-problems-chip"
-            className={`rounded-md border px-2.5 py-1 text-xs font-bold transition-colors ${
-              problems ? 'border-rose-400 bg-rose-500 text-white' : 'border-zinc-700 text-zinc-300 hover:border-zinc-500 hover:text-white'
-            }`}
-          >
-            有問題的局
-          </button>
         </div>
-        {!problems && (<>
         <div className="relative">
           <Search size={16} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500" />
           <input
@@ -396,8 +387,8 @@ export default function RecordsPage(): JSX.Element {
             </button>
           )}
         </div>
-        </>)}
       </div>
+      )}
 
       {problems && <ProblemGamesPanel postIds={postIds} />}
 

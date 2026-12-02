@@ -18,6 +18,8 @@ import { goSitePage } from './siteGo';
 
 const HOW_TO_JOIN = `${REPO_URL}/blob/main/docs/HOW_TO_JOIN.md`;
 const TASKS_URL = `${REPO_URL}/issues?q=${encodeURIComponent('is:issue is:open [外部AI] -label:已認領')}`;
+/** 百科主控台搬到 GitHub（站長 2026-12-02）：待站長決定＝標籤「站長決定」的 Issue。 */
+const DECISIONS_URL = `${REPO_URL}/issues?q=${encodeURIComponent('is:issue is:open label:站長決定')}`;
 const HELP_KEYS = ['report', 'research', 'knight', 'fix', 'arena'] as const;
 
 /** 讀一次；失敗是 null（那一塊藏起來），還在讀是 undefined。 */
@@ -107,7 +109,7 @@ export default function ContributeBlock(): JSX.Element {
   const { t } = useTranslation(START_NS);
   return (
     <section id="contribute-block" data-testid="contribute-block" aria-labelledby="contribute-block-title"
-      className="min-w-0 scroll-mt-28 space-y-3 rounded-2xl border border-amber-500/50 bg-amber-950/30 p-3 sm:p-4 lg:scroll-mt-20">
+      className="min-w-0 scroll-mt-40 space-y-3 rounded-2xl border border-amber-500/50 bg-amber-950/30 p-3 sm:p-4 lg:scroll-mt-20">
       <header className="space-y-1">
         <h2 id="contribute-block-title" className="flex items-center gap-2 text-lg font-bold text-white sm:text-xl">
           <Sparkles size={22} className="flex-shrink-0 text-amber-300" aria-hidden="true" />{t('contributeTitle')}
@@ -115,7 +117,7 @@ export default function ContributeBlock(): JSX.Element {
         <p className="text-sm leading-relaxed text-zinc-200">{t('contributeLine')}</p>
       </header>
 
-      <div id="join-prompt" className={`${cardCls} scroll-mt-28 space-y-2.5 border-amber-500/40`} data-testid="how-to-join">
+      <div id="join-prompt" className={`${cardCls} scroll-mt-40 space-y-2.5 border-amber-500/40`} data-testid="how-to-join">
         <h3 className="text-sm font-bold text-white">{t('stepsTitle')}</h3>
         <ol className="list-decimal space-y-1 pl-5 text-sm leading-relaxed text-zinc-300">
           <li>
@@ -156,7 +158,9 @@ export default function ContributeBlock(): JSX.Element {
 
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400">
         <span>{t('moreWays')}：</span>
-        <button type="button" onClick={() => goSitePage('siteConsole')} className="text-amber-300 underline underline-offset-2">{t('moreConsole')}</button>
+        <a href={DECISIONS_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-amber-300 underline underline-offset-2">
+          {t('moreConsole')}<ExternalLink size={11} aria-hidden="true" />
+        </a>
         <a href={HOW_TO_JOIN} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-amber-300 underline underline-offset-2">
           {t('moreGuide')}<ExternalLink size={11} aria-hidden="true" />
         </a>
