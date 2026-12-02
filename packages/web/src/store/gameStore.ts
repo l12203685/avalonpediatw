@@ -52,25 +52,25 @@ export const useGameStore = create<GameStore>((set) => ({
 
   // Leaving the stats page forgets the player it was opened on (statsFocus), so the next
   // visit from the lobby starts on 排行 again instead of that player's radar.
-  setGameState: (state: GameState) =>
+  setGameState: (state: GameState): void =>
     set(state === 'analytics' || state === 'analysis' ? { gameState: state } : { gameState: state, statsFocus: null }),
-  navigateToProfile: (userId) => set({ gameState: 'profile', profileUserId: userId }),
+  navigateToProfile: (userId): void => set({ gameState: 'profile', profileUserId: userId }),
   openPlayerStats: (name): void => set((s) => ({
     gameState: 'analysis',
     statsFocus: { name, seq: (s.statsFocus?.seq ?? 0) + 1 },
   })),
-  navigateToReplay: (roomId) => set({ gameState: 'replay', replayRoomId: roomId }),
-  setSocketStatus: (status: SocketStatus) => set({ socketStatus: status }),
-  setSpectating: (value: boolean) => set({ isSpectator: value }),
+  navigateToReplay: (roomId): void => set({ gameState: 'replay', replayRoomId: roomId }),
+  setSocketStatus: (status: SocketStatus): void => set({ socketStatus: status }),
+  setSpectating: (value: boolean): void => set({ isSpectator: value }),
 
-  setRoom: (room: Room | null) => {
+  setRoom: (room: Room | null): void => {
     if (!room) localStorage.removeItem('avalon_room');
     set({ room });
   },
 
-  setCurrentPlayer: (player: Player | null) => set({ currentPlayer: player }),
+  setCurrentPlayer: (player: Player | null): void => set({ currentPlayer: player }),
 
-  addToast: (message, type = 'error') => {
+  addToast: (message, type = 'error'): void => {
     const id = Math.random().toString(36).slice(2);
     set((s) => ({ toasts: [...s.toasts, { id, message, type }] }));
     setTimeout(() => {
@@ -78,9 +78,9 @@ export const useGameStore = create<GameStore>((set) => ({
     }, 4000);
   },
 
-  removeToast: (id) => set((s) => ({ toasts: s.toasts.filter(t => t.id !== id) })),
+  removeToast: (id): void => set((s) => ({ toasts: s.toasts.filter(t => t.id !== id) })),
 
-  updateRoom: (room: Room) => set((s) => {
+  updateRoom: (room: Room): void => set((s) => {
     // Persist room ID for auto-rejoin on page refresh — skip for spectators
     if (!s.isSpectator) {
       if (room.state === 'ended') {
