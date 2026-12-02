@@ -29,7 +29,7 @@ import type { BayesOptions } from '../belief/BayesBelief';
 import { missionFailed } from '../missionFacts';
 import { bitOf, flowOfObs, maskOf, popcount, questsBefore, type Flow } from './flow';
 import { FEATURE_NAMES, FlowFeatures, N_BASE, N_EXTRA, ROLE_CLASSES, type RoleClass } from './voteFeatures';
-import { P_CLIP, PolicyVoteReader, type PolicyModel } from './policyModel';
+import { P_CLIP, readerFor, type PolicyModel } from './policyModel';
 import { sigmoid } from './logistic';
 import MODEL from './recursive_strong.json';
 
@@ -700,7 +700,7 @@ export function recursiveLogs(
   const me = obs.myPlayerId;
   let votes: ((w: number) => number) | null = null;
   if (mode !== 3 && obs.voteHistory.some((v) => v.attempt < 5)) {
-    const reader = new PolicyVoteReader(m.vote, ff);
+    const reader = readerFor(m.vote, ff);
     const sees = obs.myRole === 'merlin' ? maskOf(ff.flow, obs.knownEvils) : null;
     votes = (w: number) => reader.worldLog(me, n, w, sees);
   }

@@ -102,6 +102,20 @@ function logSumExp(xs: readonly number[]): number {
   return mx + Math.log(s);
 }
 
+const readers = new WeakMap<FlowFeatures, Map<PolicyModel, PolicyVoteReader>>();
+
+/**
+ * 這份資訊流特徵、這個模型的讀者（2026-12-02）：同一局的每個觀察者共用，`baseDots` 與 `seatLog` 的快取跟著留下來
+ * （以前每次後驗都開一個新的，十個視角各算一次同樣的票）。
+ */
+export function readerFor(model: PolicyModel, features: FlowFeatures): PolicyVoteReader {
+  let byModel = readers.get(features);
+  if (!byModel) { byModel = new Map(); readers.set(features, byModel); }
+  let r = byModel.get(model);
+  if (!r) { r = new PolicyVoteReader(model, features); byModel.set(model, r); }
+  return r;
+}
+
 /** 三個角色排到三個人的六種排列。 */
 const PERMS3: readonly (readonly number[])[] = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
 
@@ -114,6 +128,11 @@ export class PolicyVoteReader {
   /** 不隨世界變的 (提議, 座位) 內積：索引 i · 人數 + 座位；undefined = 還沒算，null = 會隨世界變（走 dotCache）。 */
   private readonly flat: (Float64Array | null | undefined)[] = [];
   private readonly extra = new Float64Array(N_EXTRA);
+  /**
+   * `seatLog` 的結果（2026-12-02）：只看 (j, upTo, w, 角色類別, 莫德雷德位元) 和這份資訊流特徵，跟觀察者無關；同一局每個觀察者
+   * （ToM 的十個視角、/區間 的每個後驗）共用同一個讀者（`readerFor`），所以算過的直接拿。純快取：數字跟沒有快取時一模一樣。
+   */
+  private readonly seatMemo = new Map<number, number>();
 
   constructor(readonly model: PolicyModel, readonly features: FlowFeatures) {}
 
@@ -148,6 +167,16 @@ export class PolicyVoteReader {
   seatLog(j: string, upTo: number, w: number, cls: RoleClass, mordredBit = 0): number {
     const f = this.features;
     const ci = ROLE_CLASSES.indexOf(cls);
+    const n = f.flow.ids.length;
+    const jk = f.flow.ids.indexOf(j);
+    // 莫德雷德位元是 0 或某一個座位的位元（1 << k）：存成 0 或 k + 1。
+    const mk = mordredBit > 0 ? Math.log2(mordredBit) + 1 : 0;
+    const memoOk = jk >= 0 && ci >= 0 && n <= 16 && Number.isInteger(mk) && mk <= n && w >= 0 && w < 2 ** n && upTo >= 0;
+    const key = memoOk ? ((((upTo * 8 + ci) * 32 + jk) * 32 + mk) * 2 ** n) + w : -1;
+    if (memoOk) {
+      const hit = this.seatMemo.get(key);
+      if (hit !== undefined) return hit;
+    }
     const b = this.model.beta[cls];
     let lp = 0;
     for (let i = 0; i < upTo; i++) {
@@ -160,6 +189,7 @@ export class PolicyVoteReader {
       const p = Math.min(1 - P_CLIP, Math.max(P_CLIP, sigmoid(z)));
       lp += Math.log(vote ? p : 1 - p);
     }
+    if (memoOk) this.seatMemo.set(key, lp);
     return lp;
   }
 
