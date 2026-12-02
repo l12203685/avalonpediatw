@@ -14,10 +14,10 @@ import type { HeuristicAgent } from '../../src/ai/HeuristicAgent';
 import type { SelfPlayEngine } from '../../src/ai/SelfPlayEngine';
 import { seededRandom, withSeededRandom } from '../../src/ai/benchmark/agreement';
 import type { AgentAction, AvalonAgent, PlayerObservation } from '../../src/ai/types';
+import type { AgentTuning } from '../../src/ai/AgentTuning';
 import { bayesOptionsOf, bayesWorlds, type BayesOptions } from '../../src/ai/belief/BayesBelief';
 import { loyalViewOf } from '../../src/ai/RedR1Teammate';
 import { resolveProfileTuning } from '../../src/arena/profile';
-import { parseTuningFlag, type AgentTuning } from '../../src/ai/AgentTuning';
 import { buildKnightAgent } from '../../src/arena/knightAgent';
 import { decodeConfig, setupDraws } from '../../src/arena/fullCoverage';
 import { CLASSES_11, CLASSES_12, CLASSES_13, classify11, classify12, classify13, pickTeam, type AcdLine, type LeaderView } from './acdLines';
@@ -41,6 +41,8 @@ export interface AcdGame {
   sw: number;
   /** 整局公開紀錄的雜湊（核對兩邊打法是否相同）。 */
   fp: string;
+  /** 第一局前 3 次有投票的派隊：「隊伍座位.贊成的座位」，用 | 隔開（座位 1..9、0 = 0家；和真人 games_cache.json 的 votes 同一種寫法；RWS 第 5 層）。 */
+  r1: string;
 }
 
 function fnv1a(text: string): string {
@@ -63,26 +65,12 @@ class GameState {
   readonly h: [number, number, number] = [-1, -1, -1];
   id: [number, number] = [-1, -1];
   roles: string[] = [];
-  constructor(readonly line: AcdLine | null, readonly c: number, readonly measure: boolean, readonly opts: BayesOptions) {}
+  constructor(readonly line: AcdLine | null, readonly c: number, readonly measure: boolean, readonly opts: BayesOptions, readonly tuning: Partial<AgentTuning> | null = null) {}
 }
 
 export function r1Proposals(obs: PlayerObservation): number {
   return obs.voteHistory.filter((v) => v.round === 1).length;
 }
-
-/**
- * 變體的開關（第 93 回合起；優化回合用 ACD 代表性樣本評估引擎變體）：環境變數 `ACD_FLAGS`（`arena:acd play --flags "k=v red.k=v"` 會設定它，
- * 分片的子行程繼承）。`k=v` 加在藍方座位、`red.k=v` 加在紅方座位；沒有設定 = 現行預設（和原本逐局相同）。
- */
-export function acdVariantTuning(env: NodeJS.ProcessEnv = process.env): { good: Partial<AgentTuning>; evil: Partial<AgentTuning> } {
-  const out = { good: {} as Partial<AgentTuning>, evil: {} as Partial<AgentTuning> };
-  for (const f of (env.ACD_FLAGS ?? '').split(/\s+/).filter(Boolean)) {
-    if (f.startsWith('red.')) Object.assign(out.evil, parseTuningFlag(f.slice(4)));
-    else Object.assign(out.good, parseTuningFlag(f));
-  }
-  return out;
-}
-let variant: ReturnType<typeof acdVariantTuning> | null = null;
 
 class AcdSeat implements AvalonAgent {
   readonly agentType = 'heuristic' as const;
@@ -107,8 +95,9 @@ class AcdSeat implements AvalonAgent {
     this.role = obs.myRole as string;
     this.team = obs.myTeam === 'evil' ? 'evil' : 'good';
     this.seatOrder = [...obs.allPlayerIds];
-    variant ??= acdVariantTuning();
-    this.inner = buildKnightAgent(this.agentId, { ...resolveProfileTuning(null, this.role, this.team), ...variant[this.team] }, undefined, undefined);
+    // 變體（--variants）：預設引擎再套開關覆寫；沒有覆寫時和原本逐局相同。
+    const base = resolveProfileTuning(null, this.role, this.team);
+    this.inner = buildKnightAgent(this.agentId, this.g.tuning ? { ...base, ...this.g.tuning } : base, undefined, undefined);
     this.inner.onGameStart(obs);
   }
 
@@ -241,6 +230,8 @@ export function bestTeam(view: PlayerObservation, post: { worlds: readonly numbe
 export interface PlayOptions {
   /** 量資訊量（慢一些）。 */
   measure?: boolean;
+  /** 引擎變體：預設引擎再套這些開關（RWS 的成對比較；同一個 seed = 共同亂數，docs/ai/rws.md）。 */
+  tuning?: Partial<AgentTuning> | null;
 }
 
 let loyalOpts: BayesOptions | null = null;
@@ -253,7 +244,7 @@ function measureOptions(): BayesOptions {
 export async function playAcdGame(engine: SelfPlayEngine, seed: string, c: number, line: AcdLine | null, opts: PlayOptions = {}): Promise<AcdGame> {
   const roles = decodeConfig(c);
   const gameSeed = `${seed}|c${c}`;
-  const g = new GameState(line, c, opts.measure === true, opts.measure ? measureOptions() : {});
+  const g = new GameState(line, c, opts.measure === true, opts.measure ? measureOptions() : {}, opts.tuning ?? null);
   g.roles = [...roles];
   const agents = roles.map((_, i) => new AcdSeat(idOf(i + 1), gameSeed, g));
   const originalRandom = Math.random;
@@ -280,5 +271,8 @@ export async function playAcdGame(engine: SelfPlayEngine, seed: string, c: numbe
   const self: [number, number] = [r1.length >= 2 ? (r1[1].includes(2) ? 1 : 0) : -1, r1.length >= 3 ? (r1[2].includes(3) ? 1 : 0) : -1];
   const fp = fnv1a(JSON.stringify([final.voteHistory, final.questHistory, final.lakeHistory ?? [], agents.map((a) => a.assassinated ?? '')]));
   const o: OutcomeCode = !result.threeBlue ? 'R' : result.merlinKilled ? 'K' : 'B';
-  return { o, h: [...g.h] as [number, number, number], id: g.id, cls, self, fb: g.fallbacks, sw: g.switched, fp };
+  const seatCh = (id: string): string => String(seatOf(id) % 10);
+  const r1Text = final.voteHistory.filter((v) => v.round === 1).slice(0, 3)
+    .map((v) => `${v.team.map(seatCh).join('')}.${Object.entries(v.votes).filter(([, yes]) => yes).map(([id]) => seatCh(id)).sort().join('')}`).join('|');
+  return { o, h: [...g.h] as [number, number, number], id: g.id, cls, self, fb: g.fallbacks, sw: g.switched, fp, r1: r1Text };
 }
