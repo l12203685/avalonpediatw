@@ -99,6 +99,50 @@ interface StoredResetSession {
   consumedAt?: number;
 }
 
+// ── 帳號庫最近一次失敗（站長 2026-12-02「我點登入後畫面沒有顯示我登入的狀態」）────────
+// 登入失敗時只會回「自動建立帳號失敗」，看不出是哪一步。這裡只記「讀或寫、HTTP 狀態碼、時間」——
+// 不記路徑（路徑是信箱雜湊）、不記內容——給 /api/health/deep 顯示，查得出是 repo 不存在、權杖沒權限還是 repo 是空的。
+export interface AccountsStoreFailure { op: 'read' | 'write'; status: number; at: string }
+let lastStoreFailure: AccountsStoreFailure | null = null;
+
+function noteStoreFailure(op: AccountsStoreFailure['op'], status: number): void {
+  lastStoreFailure = { op, status, at: new Date().toISOString() };
+  console.error(`[githubAuthAccounts] ${op} failed: HTTP ${status}`);
+}
+
+/** 最近一次讀寫失敗（沒有 → null）。 */
+export function lastAccountsStoreFailure(): AccountsStoreFailure | null {
+  return lastStoreFailure;
+}
+
+/** 測試用：清掉最近一次失敗。 */
+export function resetAccountsStoreFailureForTests(): void {
+  lastStoreFailure = null;
+}
+
+/**
+ * 帳號庫健康檢查（只讀，不寫任何檔）：repo 讀得到嗎、是不是空的、最近一次寫入有沒有失敗。
+ * 有問題 → throw 一句短的原因（不含網址或權杖）。
+ */
+export async function probeGitHubAccountsStore(fetchImpl: typeof fetch = fetch): Promise<void> {
+  if (!isGitHubAccountsConfigured()) throw new Error('not configured');
+  const repoRes = await fetchImpl(`${API}/repos/${REPO}`, { headers: ghHeaders() });
+  if (repoRes.status === 404 || repoRes.status === 403 || repoRes.status === 401) {
+    throw new Error(`repo not reachable (HTTP ${repoRes.status}): repo missing or token has no access to it`);
+  }
+  if (!repoRes.ok) throw new Error(`repo check failed (HTTP ${repoRes.status})`);
+  const commitsRes = await fetchImpl(`${API}/repos/${REPO}/commits?per_page=1&sha=${encodeURIComponent(BRANCH)}`, { headers: ghHeaders() });
+  if (commitsRes.status === 409) throw new Error('repo is empty: add one commit (e.g. a README)');
+  if (commitsRes.status === 404) throw new Error(`branch ${BRANCH} not found`);
+  if (!commitsRes.ok) throw new Error(`branch check failed (HTTP ${commitsRes.status})`);
+  if (lastStoreFailure) {
+    const hint = lastStoreFailure.op === 'write' && (lastStoreFailure.status === 403 || lastStoreFailure.status === 404)
+      ? ' — token likely lacks Contents: Read and write on this repo'
+      : '';
+    throw new Error(`last ${lastStoreFailure.op} failed HTTP ${lastStoreFailure.status} at ${lastStoreFailure.at}${hint}`);
+  }
+}
+
 // ── GitHub Contents API helpers ─────────────────────────────
 function ghHeaders(): Record<string, string> {
   return {
@@ -149,7 +193,10 @@ async function ghGetJson<T>(path: string): Promise<{ data: T; sha: string } | nu
   const url = `${API}/repos/${REPO}/contents/${encodeURI(path)}?ref=${encodeURIComponent(BRANCH)}`;
   const res = await fetch(url, { headers: ghHeaders() });
   if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`GET ${path} → ${res.status}`);
+  if (!res.ok) {
+    noteStoreFailure('read', res.status);
+    throw new Error(`GET ${path} → ${res.status}`);
+  }
   const body = (await res.json()) as { content?: string; sha: string };
   const json = Buffer.from(body.content ?? '', 'base64').toString('utf8');
   return { data: JSON.parse(json) as T, sha: body.sha };
@@ -171,6 +218,9 @@ async function ghPutJson(path: string, obj: unknown, message: string, sha?: stri
     headers: { ...ghHeaders(), 'Content-Type': 'application/json' },
     body:    JSON.stringify(body),
   }));
+  // 422 = 建檔撞到已存在（唯一索引正常的「已經有了」），不算故障。
+  if (res.status !== 200 && res.status !== 201 && res.status !== 422) noteStoreFailure('write', res.status);
+  else if (lastStoreFailure?.op === 'write') lastStoreFailure = null;
   return res.status;
 }
 

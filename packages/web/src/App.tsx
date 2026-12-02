@@ -7,6 +7,7 @@ import {
   initializeAuth,
   onAuthStateChange,
   extractOAuthTokenFromUrl,
+  extractOAuthErrorFromUrl,
   stashLinkedProviderToken,
   consumeLinkedProviderToken,
 } from './services/auth';
@@ -97,6 +98,15 @@ function stateOfLink(link: StatsLink | null): GameState | null {
     default:
       return 'analytics';
   }
+}
+
+/** ?provider= 的值 → 顯示用的名字；不認得 → 空字串。 */
+function oauthProviderLabel(provider: string): string {
+  return provider === 'github'  ? 'GitHub'
+       : provider === 'discord' ? 'Discord'
+       : provider === 'line'    ? 'LINE'
+       : provider === 'google'  ? 'Google'
+       : '';
 }
 
 function App(): JSX.Element {
@@ -249,6 +259,18 @@ function App(): JSX.Element {
     // mount 的最前面讀 query，flag 一筆 pendingLinkNotice 到 localStorage，等
     // socket init / Firebase auth 回來之後再由下一個 useEffect 撈出來 toast +
     // setGameState('settings')，把使用者帶回他原本按「綁定」那頁。
+    // 登入失敗（?auth_error=...）：以前只有舊的登入頁會讀，現在進站直接當訪客、登入頁不會出現，錯誤就整個被吞掉
+    // （站長 2026-12-02「我點登入後畫面沒有顯示我登入的狀態」）。先記下來，等訪客身分接上後跳一則提示。
+    {
+      const authError = extractOAuthErrorFromUrl();
+      if (authError) {
+        try {
+          localStorage.setItem('pendingLinkNotice', JSON.stringify({ kind: 'auth_error', reason: authError }));
+        } catch {
+          // private mode / quota — no stash, user just won't see toast
+        }
+      }
+    }
     {
       const params = new URLSearchParams(window.location.search);
       const linkOk     = params.get('link_ok');
@@ -288,10 +310,20 @@ function App(): JSX.Element {
         window.location.reload();
         return;
       }
-      const { setGameState } = useGameStore.getState();
+      const { setGameState, addToast } = useGameStore.getState();
+      const label = oauthProviderLabel(oauthResult.provider);
       initializeSocket(oauthResult.token)
-        .then(() => { setGameState('home'); setIsLoading(false); })
-        .catch(() => { setIsLoading(false); });
+        .then(() => {
+          setIsAuthenticated(true);
+          setGameState('home');
+          setIsLoading(false);
+          // 登入成功要看得到（站長 2026-12-02）：右上角帳號鈕會換成名字，這裡再跳一則提示。
+          addToast(label ? `已用 ${label} 登入` : '登入成功', 'success');
+        })
+        .catch(() => {
+          setIsLoading(false);
+          addToast(label ? `${label} 登入完成，但連不上伺服器，請重新整理再試` : '登入完成，但連不上伺服器，請重新整理再試', 'error');
+        });
       return;
     }
 
@@ -373,18 +405,21 @@ function App(): JSX.Element {
   // 頁繼續看「已綁定 LINE」的狀態。currentPlayer 變化時才檢查，避免還沒
   // 登入就亂跳。
   useEffect(() => {
-    if (!currentPlayer) return;
+    // 登入失敗的提示（kind 'auth_error'）不用等登入：載入完就顯示（伺服器連不上、退回登入頁時也看得到）。
+    if (!currentPlayer && isLoading) return;
     let raw: string | null = null;
     try { raw = localStorage.getItem('pendingLinkNotice'); } catch { return; }
     if (!raw) return;
-    try { localStorage.removeItem('pendingLinkNotice'); } catch { /* noop */ }
 
     let parsed: { kind?: string; provider?: string; reason?: string };
     try {
       parsed = JSON.parse(raw) as { kind?: string; provider?: string; reason?: string };
     } catch {
+      try { localStorage.removeItem('pendingLinkNotice'); } catch { /* noop */ }
       return;
     }
+    if (!currentPlayer && parsed.kind !== 'auth_error') return;
+    try { localStorage.removeItem('pendingLinkNotice'); } catch { /* noop */ }
     const { addToast, setGameState } = useGameStore.getState();
     const providerLabel =
       parsed.provider === 'line'    ? 'LINE'    :
@@ -408,6 +443,8 @@ function App(): JSX.Element {
         'success',
       );
       setGameState('settings');
+    } else if (parsed.kind === 'auth_error') {
+      addToast(parsed.reason || '登入失敗，請再試一次', 'error');
     } else if (parsed.kind === 'error') {
       addToast(
         providerLabel
@@ -417,7 +454,7 @@ function App(): JSX.Element {
       );
       setGameState('settings');
     }
-  }, [currentPlayer, t]);
+  }, [currentPlayer, isLoading, t]);
 
   const publicStatsPage = PUBLIC_STATS_STATES.has(gameState);
 
