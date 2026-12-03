@@ -7,6 +7,7 @@
  *       內黑多讀（`neiHeiRead95`）；值照真人局樣本外的對數損失挑（`scripts/infoCore97.ts --part read`），見 `READ97`。
  *   2 = 藍方隊長的隊（理論 b、c、d）：在引擎原本的關卡（鐵邏輯、表壞認定規則、湖禁區、拇指計畫）裡，挑
  *       U = −risk + α·eig + αv·eigVotes + β·signal − ρ·robust − γ·leak 最大的隊（梅林才有 leak）；權重 = 真人反推（`entropy*97`）。
+ *       忠臣、派西維爾；梅林只在 γ > 0 時（預設 0 → 梅林不動，梅林走 `merlinCK97`）。
  *   4 = 紅方任務牌：相認的紅不出比需要更多的失敗（照座位順序前 need 個出；紅方已兩勝時照舊）。
  *   8 = 每一個決定都把各項寫進「最後一個決定的分解」（決定紀錄用；`lastInfo97`）。不改任何決定。
  *   16 = 位元 2 再加瀑布項（E8，文獻 PR #390）：瀑布中、自己有私有資訊時，扣 ρc ×「核心裡自己最懷疑的那一家是紅時這一隊會失敗的機率」（`entropyCascade97`）。
@@ -74,6 +75,8 @@ export function entropyCoreTeam97(tuning: Readonly<AgentTuning>, obs: PlayerObse
   if ((obs.failCount ?? 0) >= 4 || obs.allPlayerIds.length !== 10) return action;
   if (ck) return merlinCKTeam97(tuning, obs, action, allowed);
   const w = weights97(tuning);
+  // 梅林只有在 γ > 0（曝光有代價）時才走一般的目標；γ = 0 時梅林不動（第一輪量測：梅林照一般的目標派隊，刺中率 43 → 53%）。梅林另走 `merlinCK97`。
+  if (obs.myRole === 'merlin' && !(w.gamma > 0)) return action;
   const size = action.teamIds.length;
   const c = teamCtx97(obs, opts97(tuning), size, w, { factor: (mode & 32) !== 0 });
   if (!c) return action;

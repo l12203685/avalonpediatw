@@ -104,6 +104,12 @@ describe('entropyCoreTeam97', () => {
     expect(b.chosen).toBeDefined();
     expect(infoText97(b)).toContain('資訊核心');
   });
+  it('Merlin is left alone by bit 2 unless leaking has a price (γ > 0)', () => {
+    const merlin = { ...obs, myPlayerId: P('3'), myRole: 'merlin', knownEvils: team('076') } as PlayerObservation;
+    const ma = { type: 'team_select' as const, teamIds: team('3590') };
+    expect(entropyCoreTeam97(T({ entropyCore97: 2 }), merlin, ma, ALLOW)).toBe(ma);
+    expect(entropyCoreTeam97(T({ entropyCore97: 2, entropyGamma97: 0.5 }), merlin, ma, ALLOW).type).toBe('team_select');
+  });
   it('red seats and the forced fifth proposal are not touched', () => {
     const red = { ...obs, myPlayerId: P('7'), myRole: 'morgana', myTeam: 'evil', seatTeam: 'evil', knownEvils: [P('0'), P('8')] } as PlayerObservation;
     expect(entropyCoreTeam97(T({ entropyCore97: 2 }), red, act, ALLOW)).toBe(act);
