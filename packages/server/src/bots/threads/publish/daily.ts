@@ -170,6 +170,9 @@ export function draftNeedsImage(draft: Pick<ThreadsDraft, 'post' | 'parts'>): bo
   return record !== undefined && (record === SEE_IMAGE_LINE || !text.includes(record));
 }
 
+/** 角色名與陣營用語：玩家暱稱撞到時不算名字。 */
+const ROLE_WORDS: readonly string[] = ['梅林', '派西維爾', '派西', '莫甘娜', '莫德雷德', '奧伯倫', '刺客', '忠臣', '亞瑟的忠臣'];
+
 /** 玩家名字（只拿來擋，不輸出）：games_cache.json 的 players 加上 player_aliases.json 兩邊（別名的左右、拆分的名字與 as）。 */
 export function loadPlayerNames(serverRoot: string): string[] {
   const names = new Set<string>();
@@ -195,6 +198,8 @@ export function loadPlayerNames(serverRoot: string): string[] {
   } catch {
     /* ignore */
   }
+  // 有玩家用角色名當暱稱（11/23 DC 牌譜有「奧伯倫」）：角色名在貼文裡是遊戲用語，不能因此擋掉每一則提到這個角色的草稿
+  for (const r of ROLE_WORDS) names.delete(r);
   return [...names];
 }
 
