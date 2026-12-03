@@ -103,12 +103,17 @@ describe('currentWikiTarget', () => {
 
   it('網址明確帶了 &sec= 時優先於轉址預設章節，並一併套用章節別名', () => {
     const oldSec = '後置位梅林：給資訊，還是派雜魚認得下的組合？';
-    const newSec = '後半區梅林：給資訊，還是派雜魚認得下的組合？';
+    const newSec = '後半區梅林：給資訊，還是派忠臣認得下的組合？';
 
     stubBrowser({ hash: wikiHash('wiki-33', oldSec) });
     expect(currentWikiTarget()).toEqual({ id: 'wiki-175', section: newSec });
 
     stubBrowser({ hash: wikiHash('wiki-175', oldSec) });
+    expect(currentWikiTarget()).toEqual({ id: 'wiki-175', section: newSec });
+
+    // 第一次改名後的舊連結（已是「後半區」，仍使用已廢止的「雜魚」）也必須轉到最新版。
+    const intermediateSec = '後半區梅林：給資訊，還是派雜魚認得下的組合？';
+    stubBrowser({ hash: wikiHash('wiki-175', intermediateSec) });
     expect(currentWikiTarget()).toEqual({ id: 'wiki-175', section: newSec });
   });
 });
@@ -148,12 +153,22 @@ describe('canonicalizeWikiHash', () => {
 
   it('舊章節別名會換成新章節，且外連進來無 state 時保持 state 為 null', () => {
     const oldSec = '後置位梅林：給資訊，還是派雜魚認得下的組合？';
-    const newSec = '後半區梅林：給資訊，還是派雜魚認得下的組合？';
+    const newSec = '後半區梅林：給資訊，還是派忠臣認得下的組合？';
     const env = stubBrowser({ hash: wikiHash('wiki-175', oldSec), state: null });
 
     canonicalizeWikiHash();
 
     expect(env.history.replaceState).toHaveBeenCalledWith(
+      null,
+      '',
+      `/pedia${wikiHash('wiki-175', newSec)}`,
+    );
+
+    // 另一條已分享出去的中間版本網址，也需被 canonicalize（非只在讀取時解別名）。
+    const intermediateSec = '後半區梅林：給資訊，還是派雜魚認得下的組合？';
+    const intermediate = stubBrowser({ hash: wikiHash('wiki-175', intermediateSec), state: null });
+    canonicalizeWikiHash();
+    expect(intermediate.history.replaceState).toHaveBeenCalledWith(
       null,
       '',
       `/pedia${wikiHash('wiki-175', newSec)}`,
