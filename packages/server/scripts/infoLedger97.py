@@ -27,7 +27,7 @@ from collections import defaultdict
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from realism91 import RED, NEED, load  # noqa: E402
 
-SEEN = ('assassin', 'morgana', 'oberon')  # 梅林看得到的紅（莫德雷得看不到）
+SEEN = ('assassin', 'morgana', 'oberon')  # 梅林看得到的紅（莫德雷德看不到）
 
 
 def strong_of(g):

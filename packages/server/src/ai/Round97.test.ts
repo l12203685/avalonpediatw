@@ -10,7 +10,7 @@ import { READ97, readTuning97 } from './info/read97';
 import { clearInfo97, entropyBits, infoText97, lastInfo97, priorEntropy97, teamCtx97, teamTerms97, views97 } from './info/core97';
 import type { PlayerObservation } from './types';
 
-// 0 刺客、7 莫甘娜、8 莫德雷得、6 奧伯倫、4 派西、3 梅林
+// 0 刺客、7 莫甘娜、8 莫德雷德、6 奧伯倫、4 派西、3 梅林
 const ROLES = '078643';
 const REC = ['134', '245', '356', '467', '159', 'ooo', '6789', '7890', '8901', '1590 23+', 'ooox', '0>4 o', '0234'];
 const P = (s: string): string => `P${s === '0' ? 10 : s}`;
@@ -109,7 +109,7 @@ describe('entropyCoreTeam97', () => {
 });
 
 describe('entropyCard97 (no more fail cards than needed)', () => {
-  // 第 2 局 4 人任務：7（莫甘娜）、8（莫德雷得）、0（刺客）都在隊上（練習局 12/03 匿名：一支 4 人任務出了 3 張失敗）
+  // 第 2 局 4 人任務：7（莫甘娜）、8（莫德雷德）、0（刺客）都在隊上（練習局 12/03 匿名：一支 4 人任務出了 3 張失敗）
   const base = obsAt(['134', '245', '356', '467', '159', 'ooo'], { kind: 'team', seat: '6' });
   const quest = (seat: string): PlayerObservation => ({
     ...base, myPlayerId: P(seat), myRole: seat === '0' ? 'assassin' : seat === '7' ? 'morgana' : 'mordred', myTeam: 'evil', seatTeam: 'evil',
