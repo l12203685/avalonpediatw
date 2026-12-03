@@ -190,7 +190,7 @@ const READING_LINES: Record<string, string[]> = {
   voting: wiki(148, 38, 147),
   advanced: wiki(26, 27, 109),
   // 2026-12-03 站長：新增「資訊與賽局」（資訊不對稱的團隊遊戲、資訊理論）
-  theory: wiki(220, 221, 222, 223, 224, 225),
+  theory: wiki(220, 221, 222, 223, 224, 226, 225),
   replays: wiki(156, 32, 56, 41, 182),
   data: wiki(209, 40),
   about: wiki(153),
@@ -624,8 +624,8 @@ describe('wiki consolidation (2026-11-11 站長: 文章數量有點多，值得�
     for (const old of Object.keys(MERGED_INTO_1111).filter((k) => k !== 'wiki-211')) expect(WIKI_MERGED_INTO_1111[old].section, old).toBeTruthy();
   });
 
-  it('57 articles became 40 (46 with 資訊與賽局, 2026-12-03); each category keeps its reading line, and every 系列 footer follows it', () => {
-    expect(jsonArticles).toHaveLength(46);
+  it('57 articles became 40 (47 with 資訊與賽局, 2026-12-03); each category keeps its reading line, and every 系列 footer follows it', () => {
+    expect(jsonArticles).toHaveLength(47);
     for (const c of WIKI_CATEGORIES) {
       expect(jsonArticles.filter((a) => a.category === c.id).map((a) => a.id), c.id).toEqual(READING_LINES[c.id]);
     }

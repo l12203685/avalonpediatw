@@ -174,8 +174,8 @@ describe('the real wiki_data.json', () => {
       // strategies：開藍後三加一併進開局（wiki-205）；voting：內黑的用途併進黑白球（wiki-148）、湖中進階併進湖中女神（wiki-147）；
       // advanced：大局觀併進思考原理（wiki-26）、社群問答併進心法語錄（wiki-72，beginner）；replays：三篇第一局模擬題合成 wiki-32、
       // 1 家外灑的覆盤併進外灑（wiki-18，strategies）
-      // 2026-12-03 站長：新增「資訊與賽局」（theory，wiki-220～225），40 → 46 篇
-      ['beginner', 6], ['rules', 4], ['roles', 9], ['strategies', 7], ['voting', 3], ['advanced', 3], ['theory', 6], ['replays', 5], ['data', 2], ['about', 1],
+      // 2026-12-03 站長：新增「資訊與賽局」（theory，wiki-220～226），40 → 47 篇
+      ['beginner', 6], ['rules', 4], ['roles', 9], ['strategies', 7], ['voting', 3], ['advanced', 3], ['theory', 7], ['replays', 5], ['data', 2], ['about', 1],
     ]);
     // 2026-10-30：部分文章連到寫死的〈角色數據〉（strategy-*-data），它們不在 wiki_data.json，這張圖只算 JSON 裡的文章。
     const ids = new Set(data.map((a) => a.id));
