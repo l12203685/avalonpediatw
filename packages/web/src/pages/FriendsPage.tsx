@@ -214,7 +214,7 @@ export default function FriendsPage(): JSX.Element {
         >
           <div className="font-semibold text-white truncate">{user.display_name}</div>
           <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-            <span className="text-[10px] text-gray-500 font-mono">#{user.short_code}</span>
+            <span className="text-[10px] text-gray-400 font-mono">#{user.short_code}</span>
           </div>
         </button>
 
@@ -249,16 +249,18 @@ export default function FriendsPage(): JSX.Element {
         {/* Header */}
         <div className="flex items-center gap-3">
           <button
+            type="button"
             onClick={() => setGameState('home')}
+            aria-label="返回"
             className="p-2 rounded-lg text-gray-400 hover:text-white hover:bg-avalon-card/50 transition-all"
           >
-            <ArrowLeft size={20} />
+            <ArrowLeft size={20} aria-hidden="true" />
           </button>
           <div className="flex items-center gap-2">
             <Users size={22} className="text-blue-400" />
             <h1 className="text-2xl font-black text-white">好友 / 追蹤</h1>
           </div>
-          <span className="ml-auto text-xs text-gray-500 bg-gray-800 px-2 py-1 rounded-full">
+          <span className="ml-auto text-xs text-gray-300 bg-gray-800 px-2 py-1 rounded-full">
             {friendsLoading ? '…' : `${friends.length} 人`}
           </span>
         </div>
@@ -355,7 +357,7 @@ export default function FriendsPage(): JSX.Element {
                 )}
 
                 {!searchLoading && !searchError && searchResults.length === 0 && (
-                  <div className="text-center py-12 text-gray-500 space-y-2">
+                  <div className="text-center py-12 text-gray-400 space-y-2">
                     <Users size={40} className="mx-auto opacity-30" />
                     <p className="text-sm">
                       {query.trim() === '' ? '輸入關鍵字開始搜尋' : '找不到符合的玩家'}
@@ -387,10 +389,10 @@ export default function FriendsPage(): JSX.Element {
                 )}
 
                 {!friendsLoading && !friendsError && friends.length === 0 && (
-                  <div className="text-center py-16 text-gray-500 space-y-3">
+                  <div className="text-center py-16 text-gray-400 space-y-3">
                     <Users size={48} className="mx-auto opacity-30" />
                     <p>還沒有追蹤任何玩家</p>
-                    <p className="text-sm text-gray-600">
+                    <p className="text-sm text-gray-400">
                       切到「搜尋玩家」分頁，找對手並按「追蹤」加入清單
                     </p>
                     <button
@@ -435,7 +437,7 @@ export default function FriendsPage(): JSX.Element {
                                   </span>
                                 ))}
                                 {friend.badges.length > 3 && (
-                                  <span className="text-xs text-gray-600">+{friend.badges.length - 3}</span>
+                                  <span className="text-xs text-gray-400">+{friend.badges.length - 3}</span>
                                 )}
                               </div>
                             )}
