@@ -103,6 +103,8 @@ export interface InfoBreakdown97 {
   factorKl?: number;
   /** 梅林的共同知識項（`merlinCK97`）：忠臣會派的隊、那一隊照梅林的看法會失敗的機率（共識錯的程度）、關鍵程度、比忠臣的隊多曝光幾位元。 */
   merlinCK?: { loyalTeam: string[]; ckErr: number; stake: number; extraLeak: number; rideAlong: boolean };
+  /** `roleCK97`：派西維爾（ck = 共識錯的程度）／紅方隊長（ck = 共識對的程度）；比忠臣的隊多幾位元「不像忠臣」。 */
+  role?: { kind: 'percival' | 'red'; loyalTeam: string[]; ck: number; stake: number; extraBits: number; rideAlong: boolean; chosen: string[] };
   chosen?: TeamTerms97;
   engine?: TeamTerms97;
   /** 票：贊成的那一邊、反對的那一邊。 */
@@ -421,6 +423,11 @@ export function clearInfo97(seat?: string): void {
 export function infoText97(b: InfoBreakdown97): string {
   const f = (x: number, d = 2): string => (Number.isFinite(x) ? x.toFixed(d) : '—');
   const head = `資訊核心：自己已讀進 ${f(b.readBits, 1)} 位元（公開 ${f(b.readBitsPublic, 1)}），自己和公開看法平均差 ${f(b.divergence)}`;
+  if (b.kind === 'team' && b.role) {
+    const r = b.role;
+    const who = r.kind === 'percival' ? '派西維爾：忠臣會派的隊照我的看法失敗機率' : '紅方：共識對的程度';
+    return `資訊核心：${who} ${f(r.ck)}（關鍵程度 ${r.stake}）${r.rideAlong ? '，跟著忠臣的隊（不多放）' : `，多放 ${f(r.extraBits)} 位元「不像忠臣」`}`;
+  }
   if (b.kind === 'team' && b.chosen && b.merlinCK) {
     const m = b.merlinCK;
     return `${head}；梅林：忠臣會派的隊照我的看法失敗機率 ${f(m.ckErr)}（關鍵程度 ${m.stake}）${m.rideAlong ? '，共識對，照忠臣的隊（不多放資訊）' : `，共識錯，多放 ${f(m.extraLeak)} 位元換這一隊（失敗機率 ${f(b.chosen.pDirty)}）`}`;

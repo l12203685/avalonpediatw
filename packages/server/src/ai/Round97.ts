@@ -17,13 +17,20 @@
  * 否則每一隊 −P_梅林(失敗) − γ0 ÷（ckErr × 關鍵程度）× 比忠臣的隊多曝光的位元（刺客世界線模型；曝光就是「忠臣、派西做不到的事」的對數概似比；
  * 梅林不需要再學東西，所以不算任務／票的資訊，傳達項就是曝光項），
  * 關鍵程度 = 任一方已兩勝時 2、其他 1。只改派隊（票、湖不經過這裡）。一定要配刺客重新擬合。
+ * `roleCK97`（站長同日把這個原則擴充到每一個角色；位元組合，預設 0）。共同原則：每個人都想被認成藍方；「做了忠臣在共同知識＋忠臣可能有的私有資訊下做不到的事」
+ * 就是放出能力（不像忠臣的位元 = 忠臣模型給這個動作的 −log2 機率比忠臣最可能的動作多幾位元；忠臣模型 = 同一個 U、公開看法、溫度 = 真人擬合的尺度 `LOYAL_SCALE97`）。
+ *   1 = 派西維爾隊長：共識對（忠臣會派的隊照派西的看法失敗機率 < 0.1）→ 照忠臣的隊；共識錯 → 用拇指視野換隊，每多 1 位元不像忠臣付 γ ÷（共識錯 × 關鍵程度）
+ *       （不像忠臣的動作會讓刺客追到資訊來源＝拇指＝梅林）。
+ *   2 = 紅方隊長（相認的紅；奧伯倫不動）：共識越對（帶紅的隊在公開看法裡都不乾淨）紅方越要出手——忠臣會派的隊已經帶到足夠的紅 → 跟著走；
+ *       否則每一隊 = [帶到需要的紅] × 公開乾淨機率 − γ ÷（共識對的程度 × 關鍵程度）× 不像忠臣的位元。
+ *   派西的讀法（除了自己和兩個拇指，誰做了忠臣做不到的事就是紅方能力者）：這回合只量（`fit.md` 的「每個角色」表），沒有接進信念。
  * 權重：`entropyDirty97`、`entropyKappa97`、`entropyAlpha97`、`entropyAlphaVotes97`、`entropyBeta97`、`entropyRho97`、`entropyGamma97`、`entropyTau97`
  * （預設 = 兩邊都強的真人局條件 logit 擬合的值，`scripts/infoCore97Fit.py`；`docs/ai/gap/r97/fit.md`）。
  */
 import type { AgentTuning } from './AgentTuning';
 import type { AgentAction, PlayerObservation } from './types';
 import { bayesOptionsOf, type BayesOptions } from './belief/BayesBelief';
-import { camp, failsRequired, key, publicView93 } from './Round93';
+import { camp, failsRequired, key, knownReds, publicView93 } from './Round93';
 import { hash01 } from './Realism91';
 import {
   breakdownBase97, merlinLeak97, recordInfo97, teamCtx97, teamTerms97, teamsWithMe97, views97,
@@ -31,10 +38,15 @@ import {
 } from './info/core97';
 
 /** 診斷計數（自我對打拆解用；不影響決策）。 */
-export const round97Stats = { teamSeen: 0, teamSwap: 0, merlinSeen: 0, cardSeen: 0, cardCap: 0, cascadeSeen: 0, ckSeen: 0, ckRide: 0, ckRelease: 0, ckSwap: 0 };
+export const round97Stats = {
+  teamSeen: 0, teamSwap: 0, merlinSeen: 0, cardSeen: 0, cardCap: 0, cascadeSeen: 0, ckSeen: 0, ckRide: 0, ckRelease: 0, ckSwap: 0, pvSeen: 0, pvRelease: 0, rsSeen: 0, rsRelease: 0,
+};
 
 /** 共識對的門檻：忠臣會派的隊照梅林的看法失敗機率低於這個 → 梅林跟著走。 */
 export const CK_OK97 = 0.1;
+
+/** 忠臣模型的溫度：U 的一個單位（多一個紅）在真人條件 logit 裡是 k = −(θ_pDirty + θ_eReds) = 1.55（兩邊都強、full；`fit.md`）。 */
+export const LOYAL_SCALE97 = 1.55;
 
 export { READ97, readTuning97 } from './info/read97';
 
@@ -69,11 +81,18 @@ const LEAK_TOP = 12;
 export function entropyCoreTeam97(tuning: Readonly<AgentTuning>, obs: PlayerObservation, action: AgentAction, allowed: Allowed): AgentAction {
   const mode = entropyMode97(tuning);
   const ck = (tuning.merlinCK97 ?? 0) > 0 && obs.myRole === 'merlin';
-  if (((mode & 2) === 0 && !ck) || action.type !== 'team_select') return action;
+  const rk = Math.floor(tuning.roleCK97 ?? 0);
+  const pv = (rk & 1) !== 0 && obs.myRole === 'percival';
+  const rs = (rk & 2) !== 0 && camp(obs) === 'evil' && obs.myRole !== 'oberon';
+  if (((mode & 2) === 0 && !ck && !pv && !rs) || action.type !== 'team_select') return action;
+  if (rs && obs.publicLoyalView !== true && obs.redLoyalView !== true && (obs.failCount ?? 0) < 4 && obs.allPlayerIds.length === 10) {
+    return roleReleaseTeam97(tuning, obs, action, allowed, 'red');
+  }
   if (camp(obs) !== 'good' || obs.publicLoyalView === true || obs.redLoyalView === true) return action;
   if (obs.myRole !== 'loyal' && obs.myRole !== 'percival' && obs.myRole !== 'merlin') return action;
   if ((obs.failCount ?? 0) >= 4 || obs.allPlayerIds.length !== 10) return action;
   if (ck) return merlinCKTeam97(tuning, obs, action, allowed);
+  if (pv) return roleReleaseTeam97(tuning, obs, action, allowed, 'percival');
   const w = weights97(tuning);
   // 梅林只有在 γ > 0（曝光有代價）時才走一般的目標；γ = 0 時梅林不動（第一輪量測：梅林照一般的目標派隊，刺中率 43 → 53%）。梅林另走 `merlinCK97`。
   if (obs.myRole === 'merlin' && !(w.gamma > 0)) return action;
@@ -179,6 +198,87 @@ function merlinCKTeam97(tuning: Readonly<AgentTuning>, obs: PlayerObservation, a
   if (!changed) return action;
   round97Stats.ckSwap++;
   return { type: 'team_select', teamIds: best.team };
+}
+
+/** 忠臣模型：每一隊「不像忠臣」的位元（比忠臣最可能的那一隊多幾位元的 −log2 機率）與忠臣最可能的那一隊。 */
+function loyalPolicy97(cl: NonNullable<ReturnType<typeof teamCtx97>>, teams: readonly (readonly string[])[], w: InfoWeights97): { best: readonly string[]; bits: Map<string, number> } {
+  const us = teams.map((t) => teamTerms97(cl, t, w).u);
+  let bi = 0;
+  us.forEach((u, i) => { if (u > us[bi] + 1e-12) bi = i; });
+  const bits = new Map<string, number>();
+  teams.forEach((t, i) => bits.set(key(t), (LOYAL_SCALE97 * (us[bi] - us[i])) / Math.LN2));
+  return { best: teams[bi], bits };
+}
+
+/** `roleCK97`：派西維爾、紅方隊長照共同知識決定放多少能力（見檔頭）。 */
+function roleReleaseTeam97(tuning: Readonly<AgentTuning>, obs: PlayerObservation, action: AgentAction & { type: 'team_select' }, allowed: Allowed, kind: 'percival' | 'red'): AgentAction {
+  const w = { ...weights97(tuning), gamma: 0 };
+  const size = action.teamIds.length;
+  const opts = opts97(tuning);
+  const cl = teamCtx97(publicView93(obs), opts, size, w);
+  if (!cl) return action;
+  const me = obs.myPlayerId;
+  const round = obs.currentRound ?? 1;
+  const k0 = key(action.teamIds);
+  const teams = teamsWithMe97(obs, size).filter((t) => key(t) === k0 || allowed(t));
+  if (teams.length === 0) return action;
+  const lp = loyalPolicy97(cl, teams, w);
+  const qr = obs.questResults ?? [];
+  const stake = qr.filter((r) => r === 'fail').length >= 2 || qr.filter((r) => r === 'success').length >= 2 ? 2 : 1;
+  const g0 = tuning.roleCKPrice97 ?? 0.25;
+  const need = failsRequired(obs, round);
+  let best: readonly string[] = lp.best;
+  let ckErr: number;
+  let ride: boolean;
+  let extra = 0;
+  if (kind === 'percival') {
+    const c = teamCtx97(obs, opts, size, w);
+    if (!c) return action;
+    const own = teams.map((t) => teamTerms97(c, t, w));
+    const lt = own.find((t) => key(t.team) === key(lp.best))!;
+    ckErr = lt.pDirty;
+    ride = ckErr < CK_OK97;
+    if (!ride) {
+      const price = g0 / Math.max(1e-3, ckErr * stake);
+      let bs = -Infinity;
+      let bh = 2;
+      for (const t of own) {
+        const x = lp.bits.get(key(t.team)) ?? 0;
+        const sc = -t.pDirty - price * x;
+        const h = hash01(`${me}|${round}|${obs.failCount ?? 0}|${key(t.team)}|pv97`);
+        if (sc > bs + 1e-12 || (Math.abs(sc - bs) <= 1e-12 && h < bh)) { bs = sc; bh = h; best = t.team; extra = x; }
+      }
+    }
+  } else {
+    // 紅方：帶到需要的紅（自己＋相認的隊友）、公開看起來乾淨
+    const carry = (t: readonly string[]): boolean => knownReds(obs, t) >= need;
+    const pubClean = (t: readonly string[]): number => teamTerms97(cl, t, w).cleanPub;
+    let bestCarry = 0;
+    for (const t of teams) if (carry(t)) bestCarry = Math.max(bestCarry, pubClean(t));
+    // 共識對的程度 = 1 − 帶紅的隊在公開看法裡最乾淨的那一隊的乾淨機率
+    ckErr = 1 - bestCarry;
+    ride = carry(lp.best) || bestCarry <= 0;
+    if (!ride) {
+      const price = g0 / Math.max(1e-3, ckErr * stake);
+      let bs = 0; // 忠臣的隊（沒帶到紅）= 0
+      let bh = 2;
+      for (const t of teams) {
+        if (!carry(t)) continue;
+        const x = lp.bits.get(key(t)) ?? 0;
+        const sc = pubClean(t) - price * x;
+        const h = hash01(`${me}|${round}|${obs.failCount ?? 0}|${key(t)}|rs97`);
+        if (sc > bs + 1e-12 || (Math.abs(sc - bs) <= 1e-12 && h < bh)) { bs = sc; bh = h; best = t; extra = x; }
+      }
+    }
+  }
+  if (kind === 'percival') { round97Stats.pvSeen++; if (!ride) round97Stats.pvRelease++; } else { round97Stats.rsSeen++; if (!ride) round97Stats.rsRelease++; }
+  const changed = key(best) !== k0;
+  recordInfo97(me, {
+    ...breakdownBase97(obs, 'team', null), changed,
+    role: { kind, loyalTeam: [...lp.best], ck: ckErr, stake, extraBits: extra, rideAlong: ride, chosen: [...best] },
+  });
+  if (!changed) return action;
+  return { type: 'team_select', teamIds: [...best] };
 }
 
 /** 位元 4：紅方任務牌不多出失敗。`vote` = 引擎原本的牌；回傳要出的牌。 */

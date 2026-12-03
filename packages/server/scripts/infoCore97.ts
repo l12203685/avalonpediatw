@@ -117,7 +117,16 @@ function partFeatures(games: G[], sk: number, sn: number, out: string): void {
       const redIds = new Set(g.seatRoles.map((r0, i) => (RED.has(r0) ? seatId(i + 1) : '')).filter(Boolean));
       const extra = core ? { cas: 1, keep: core.every((id) => actual.includes(id)) ? 1 : 0, coreRed: core.some((id) => redIds.has(id)) ? 1 : 0 } : { cas: 0 };
       const fv = red ? null : factorView97(obs, c.views);
-      fs.writeSync(fd, JSON.stringify({ gi, s: d.strong ? 1 : 0, hb: d.hb, role, camp: red ? 'evil' : 'good', r: p.round, a: p.attempt, y: idx, div: r4(c.views.divergence), priv: hasPrivateInfo97(obs) ? 1 : 0, ...extra, ...(fv ? { kl: r4(fv.klBits) } : {}), x: rows }) + '\n');
+      // 共同知識對不對（真相）：公開最看好的那一隊（公開乾淨機率最高）真的有沒有紅、實際選的那一隊真的有沒有紅、公開看法給真正的紅方集合多少位元
+      const need = c.need;
+      const dirtyT = (t: readonly string[]): number => (t.filter((id) => redIds.has(id)).length >= need ? 1 : 0);
+      let fav = 0;
+      rows.forEach((r0, i) => { if (r0[3] > rows[fav][3]) fav = i; });
+      const tm = [...redIds].reduce((m, id) => m | c.views.pub.bitOf(id), 0);
+      let pTrue = 0;
+      c.views.pub.worlds.forEach((wd, j) => { if (wd === tm) pTrue += c.views.pub.wts[j]; });
+      const ck = { favDirty: dirtyT(teams[fav]), chDirty: dirtyT(actual), ...(red ? {} : { pubBits: r4(-Math.log2(Math.max(pTrue, 1e-12))) }) };
+      fs.writeSync(fd, JSON.stringify({ gi, s: d.strong ? 1 : 0, hb: d.hb, role, camp: red ? 'evil' : 'good', r: p.round, a: p.attempt, y: idx, div: r4(c.views.divergence), priv: hasPrivateInfo97(obs) ? 1 : 0, ...extra, ...(fv ? { kl: r4(fv.klBits) } : {}), ...ck, x: rows }) + '\n');
       n++;
     }
   });

@@ -248,3 +248,43 @@ describe('merlinCK97 (Merlin releases information only when the common knowledge
     expect(round97Stats.ckSeen).toBeGreaterThan(0);
   });
 });
+
+describe('roleCK97 (every role: release only what the common knowledge calls for)', () => {
+  it('default off, parse', () => {
+    expect(DEFAULT_AGENT_TUNING.roleCK97).toBe(0);
+    expect(parseTuningFlag('roleCK97')).toEqual({ roleCK97: 3 });
+    expect(parseTuningFlag('roleCKPrice97=0.1')).toEqual({ roleCKPrice97: 0.1 });
+    expect(() => parseTuningFlag('roleCK97=4')).toThrow();
+  });
+  it('Percival: off = the same object; on = rides along or records how many bits beyond a 忠臣 it spends', () => {
+    const base = obsAt(REC, { kind: 'team', seat: '1' });
+    const pv = { ...base, myRole: 'percival', knownWizards: team('37') } as PlayerObservation;
+    const act = { type: 'team_select' as const, teamIds: team('1590') };
+    expect(entropyCoreTeam97(T({}), pv, act, ALLOW)).toBe(act);
+    expect(entropyCoreTeam97(T({ roleCK97: 2 }), pv, act, ALLOW)).toBe(act);
+    clearInfo97();
+    const out = entropyCoreTeam97(T({ roleCK97: 1 }), pv, act, ALLOW);
+    expect(out.type).toBe('team_select');
+    const b = lastInfo97(pv.myPlayerId)!;
+    expect(b.role?.kind).toBe('percival');
+    if (b.role!.rideAlong) expect(b.role!.extraBits).toBe(0);
+    else expect(b.role!.extraBits).toBeGreaterThanOrEqual(0);
+    expect(infoText97(b)).toContain('派西維爾');
+  });
+  it('red leader: carries enough known reds when the common knowledge would keep them out; Oberon untouched', () => {
+    const base = obsAt(REC, { kind: 'team', seat: '1' });
+    const red = { ...base, myPlayerId: P('7'), myRole: 'morgana', myTeam: 'evil', seatTeam: 'evil', knownEvils: team('08') } as PlayerObservation;
+    const act = { type: 'team_select' as const, teamIds: team('7159') };
+    expect(entropyCoreTeam97(T({ roleCK97: 1 }), red, act, ALLOW)).toBe(act);
+    clearInfo97();
+    const out = entropyCoreTeam97(T({ roleCK97: 2 }), red, act, ALLOW);
+    const b = lastInfo97(red.myPlayerId)!;
+    expect(b.role?.kind).toBe('red');
+    if (out.type === 'team_select' && !b.role!.rideAlong && out !== act) {
+      // 換了隊 → 新的隊帶到需要的紅
+      expect(out.teamIds.some((id) => [P('7'), P('0'), P('8')].includes(id))).toBe(true);
+    }
+    const ob = { ...red, myRole: 'oberon', knownEvils: [] } as PlayerObservation;
+    expect(entropyCoreTeam97(T({ roleCK97: 2 }), ob, act, ALLOW)).toBe(act);
+  });
+});
