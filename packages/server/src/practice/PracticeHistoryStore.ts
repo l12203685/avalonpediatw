@@ -24,6 +24,7 @@ import { openJson, sealJson } from '../services/liveStateStore';
 import { DEFAULT_PRACTICE_REPORT_SHEET_ID, formatTaipeiTime } from './PracticeReportWriter';
 import type { PracticeExploitState, PracticeSession } from './PracticeSessions';
 import type { PracticeSeatInfo, PracticeTraceEntry } from './types';
+import type { DuoGameSummary } from './duo';
 
 export const PRACTICE_HISTORY_TAB = '練習局紀錄';
 export const PRACTICE_HISTORY_HEADER = [
@@ -60,6 +61,8 @@ export interface PracticeGameSummary {
   knights: string[];
   decisionCount: number;
   flaggedCount: number;
+  /** 雙人瓦的局（列表上標出來）。 */
+  duo?: boolean;
 }
 
 /** 一個座位的 id 在紀錄裡寫成 `s1`…`s10`（不存帳號 id）。 */
@@ -88,6 +91,8 @@ export interface PracticeGameRecord {
   /** 局後回饋的狀態（同 PracticeSession.exploit；`pending` 一律 null）。 */
   exploit: PracticeExploitState | null;
   decisionsWritten: boolean;
+  /** 雙人瓦：這一局兩邊各自的結果（這份紀錄主人的角度；practice/duo.ts）。 */
+  duo?: DuoGameSummary;
 }
 
 export function summarizeRecord(rec: PracticeGameRecord): PracticeGameSummary {
@@ -104,6 +109,7 @@ export function summarizeRecord(rec: PracticeGameRecord): PracticeGameSummary {
     knights,
     decisionCount: rec.entries.length,
     flaggedCount: rec.flaggedEntryIds.length,
+    ...(rec.duo ? { duo: true } : {}),
   };
 }
 

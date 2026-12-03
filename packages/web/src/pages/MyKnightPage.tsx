@@ -19,6 +19,7 @@ import '../i18n/aiKnights';
 import { AI_KNIGHTS_NS } from '../i18n/aiKnights';
 import { openAiKnightsTab } from '../components/aiKnights/AiKnightsHub';
 import JoinKnightBlock from '../components/aiKnights/JoinKnightBlock';
+import PracticeTrainCard from '../components/aiKnights/PracticeTrainCard';
 import { getStoredToken } from '../services/socket';
 import { knightBlurb } from '../services/knights';
 import { useGameStore } from '../store/gameStore';
@@ -74,7 +75,7 @@ function StatusBadge({ status }: { status: 'pending' | 'approved' | 'rejected' }
  * 就直接透過自己的 github & AI 來進行就好」。頁面只留：
  *   1. 登入後送出「這個 ID 是我」認領申請（站長逐筆核准才生效）。
  *   2. 站長審核介面（後端透過帳號庫 email 比對 SEED_ADMIN_EMAILS 驗證；只有站長看得到）。
- *   3. 已核准後顯示自己的騎士：名字＋一句打法＋去練習。
+ *   3. 已核准後顯示自己的騎士：名字＋一句打法＋去練習；下面是「用我的練習局訓練我的 AI騎士」（預設關，PracticeTrainCard）。
  *   4. 想調整或做一隻自己的：一段話貼給你的 AI（JoinKnightBlock）。
  * 第 2 層開關表、滑桿、殘差停用、發言狀態、JSON 貼回、精準度表、出題學思考都不放在頁面上了；伺服器的
  * /api/knights/me/adjust、spot-quiz 等端點與資料照舊（services/myKnight.ts、components/aiKnights/ChatMoodEditor.tsx、
@@ -269,6 +270,9 @@ export default function MyKnightPage(): JSX.Element {
               <p className="text-xs text-zinc-400">{t('mine.practiceHint')}</p>
             </section>
           )}
+
+          {/* 用我的練習局訓練我的 AI騎士（預設關；站長 2026-12-03） */}
+          {data.knight?.practice && <PracticeTrainCard initial={data.knight.practice} />}
 
           {/* 1. 帳號 ↔ 玩家 ID 認領 */}
           <section className={cardCls} data-testid="my-knight-claim-section">

@@ -2,7 +2,7 @@
  * 第 95 回合（Round95.ts）：練習局 12/2 的內黑讀法、前後一致、殘差層照抄護欄。只有座位（0 = 10家）；牌譜是照回饋重建的匿名局面。
  */
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_AGENT_TUNING, parseTuningFlag, type AgentTuning } from './AgentTuning';
+import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, parseTuningFlag, type AgentTuning } from './AgentTuning';
 import { buildScenario, observationOf, type ScenarioAsk, type ScenarioFixture } from './scenarios/scenarioSuite';
 import { bayesOptionsOf, bayesRedShare } from './belief/BayesBelief';
 import { earlierSameRoundTeams95, knightCopyAnyBreach95, knightExactCopyBreach95, neiHeiConsistencyTeam95, neiHeiEvents95, neiHeiInconsistent95, neiHeiResidualBreach95 } from './Round95';
@@ -25,8 +25,11 @@ const T = (over: Partial<AgentTuning>): AgentTuning => ({ ...DEFAULT_AGENT_TUNIN
 const ALLOW = (): boolean => true;
 
 describe('round 95 knobs', () => {
-  it('default off and parse', () => {
-    for (const k of ['neiHeiRead95', 'neiHeiConsistency95', 'knightCopyAny95'] as const) expect(DEFAULT_AGENT_TUNING[k]).toBe(0);
+  it('defaults and parse', () => {
+    for (const k of ['neiHeiRead95', 'neiHeiConsistency95'] as const) expect(DEFAULT_AGENT_TUNING[k]).toBe(0);
+    // 站長 12/02 少照派（#303/#369）延伸到 AI騎士 那一層，12/03 練習房回饋：兩道照抄護欄預設開（兩個陣營）。
+    for (const k of ['knightCopyAny95', 'knightExactCopy95'] as const) expect(DEFAULT_AGENT_TUNING[k]).toBe(1);
+    for (const k of ['knightCopyAny95', 'knightExactCopy95'] as const) expect(LEGACY_AGENT_TUNING[k]).toBe(0);
     expect(parseTuningFlag('neiHeiRead95')).toEqual({ neiHeiRead95: 1 });
     expect(parseTuningFlag('neiHeiConsistency95=0.7')).toEqual({ neiHeiConsistency95: 0.7 });
     expect(parseTuningFlag('knightCopyAny95')).toEqual({ knightCopyAny95: 1 });
@@ -69,7 +72,8 @@ describe('knightCopyAny95', () => {
   it('9 (red) copying 2679 from 2-1 / 2-2 after 8 proposed 1389: blocked only with the knob', () => {
     const obs = obsAt(ROLES_A, [...A1, ...A2.slice(0, 3)], { kind: 'team', seat: '9' });
     expect(earlierSameRoundTeams95(obs)).toHaveLength(3);
-    expect(knightCopyAnyBreach95(T({}), obs, team('2679'), team('2359'))).toBe(false);
+    expect(knightCopyAnyBreach95(T({ knightCopyAny95: 0 }), obs, team('2679'), team('2359'))).toBe(false);
+    expect(knightCopyAnyBreach95(T({}), obs, team('2679'), team('2359'))).toBe(true); // 12/03 起預設開
     expect(knightCopyAnyBreach95(T({ knightCopyAny95: 1 }), obs, team('2679'), team('2359'))).toBe(true);
     // 引擎自己就派 2679 → 不是殘差層換的，不擋
     expect(knightCopyAnyBreach95(T({ knightCopyAny95: 1 }), obs, team('2679'), team('2679'))).toBe(false);
@@ -93,7 +97,8 @@ describe('neiHeiRead95 (belief)', () => {
 describe('knightExactCopy95', () => {
   it('1-2 by 2: 1-1 is 178 (leader 1) → 278 is a pure copy; blocked only with the knob and only when the engine team is not one', () => {
     const obs = obsAt(ROLES_A, [A1[0]], { kind: 'team', seat: '2' });
-    expect(knightExactCopyBreach95(T({}), obs, team('278'), team('269'))).toBe(false);
+    expect(knightExactCopyBreach95(T({ knightExactCopy95: 0 }), obs, team('278'), team('269'))).toBe(false);
+    expect(knightExactCopyBreach95(T({}), obs, team('278'), team('269'))).toBe(true); // 12/03 起預設開
     expect(knightExactCopyBreach95(T({ knightExactCopy95: 1 }), obs, team('278'), team('269'))).toBe(true);
     expect(knightExactCopyBreach95(T({ knightExactCopy95: 1 }), obs, team('278'), team('278'))).toBe(false);
     expect(knightExactCopyBreach95(T({ knightExactCopy95: 1 }), obs, team('127'), team('269'))).toBe(false);

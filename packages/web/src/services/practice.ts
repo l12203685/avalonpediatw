@@ -9,6 +9,7 @@ import { getSocket } from './socket';
 import { practiceLinkKey, readPracticeLinks } from '../utils/practiceLinks';
 import { useGameStore } from '../store/gameStore';
 import { usePracticeStore } from '../store/practiceStore';
+import type { DuoGameSummary } from './duo';
 
 export const PRACTICE_ROOM_PREFIX = 'PRACTICE-';
 
@@ -83,6 +84,8 @@ export interface PracticeSeatInfo {
 }
 
 export interface PracticeTracePayload {
+  /** 雙人瓦（services/duo.ts）：這一局兩邊各自的結果（看的人的角度）。 */
+  duo?: DuoGameSummary;
   roomId: string;
   ownerId: string;
   winner: 'good' | 'evil' | null;
