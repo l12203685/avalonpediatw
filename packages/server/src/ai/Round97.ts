@@ -74,6 +74,16 @@ function opts97(t: Readonly<AgentTuning>): BayesOptions {
 
 type Allowed = (team: readonly string[]) => boolean;
 
+/**
+ * 照派守門（三條路共用）：引擎原本的隊不是完全照派時，候選裡拿掉完全照派的隊。
+ * 第一輪量測：忠臣模型最可能的那一隊常常就是照派（公開看法裡最「好讀」），跟著它走的派西、梅林第 1 局完全照派 5.2 → 8–12%（真人 1.6%）。
+ */
+function noNewCopy97(c: NonNullable<ReturnType<typeof teamCtx97>>, teams: readonly (readonly string[])[], engineTeam: readonly string[], w: InfoWeights97): (readonly string[])[] {
+  if (teamTerms97(c, engineTeam, w).copy === 1) return [...teams];
+  const k0 = key(engineTeam);
+  return teams.filter((t) => key(t) === k0 || teamTerms97(c, t, w).copy !== 1);
+}
+
 /** 梅林的 leak 只算分數最前面的幾隊（＋引擎原本那一隊）。 */
 const LEAK_TOP = 12;
 
@@ -158,7 +168,7 @@ function merlinCKTeam97(tuning: Readonly<AgentTuning>, obs: PlayerObservation, a
   const me = obs.myPlayerId;
   const round = obs.currentRound ?? 1;
   const k0 = key(action.teamIds);
-  const teams = teamsWithMe97(obs, size).filter((t) => key(t) === k0 || allowed(t));
+  const teams = noNewCopy97(cl, teamsWithMe97(obs, size).filter((t) => key(t) === k0 || allowed(t)), action.teamIds, w);
   // 忠臣會派的隊：同一個 U、公開看法
   let loyal = action.teamIds as readonly string[];
   let lu = -Infinity;
@@ -223,7 +233,7 @@ function roleReleaseTeam97(tuning: Readonly<AgentTuning>, obs: PlayerObservation
   const me = obs.myPlayerId;
   const round = obs.currentRound ?? 1;
   const k0 = key(action.teamIds);
-  const teams = teamsWithMe97(obs, size).filter((t) => key(t) === k0 || allowed(t));
+  const teams = noNewCopy97(cl, teamsWithMe97(obs, size).filter((t) => key(t) === k0 || allowed(t)), action.teamIds, w);
   if (teams.length === 0) return action;
   const lp = loyalPolicy97(cl, teams, w);
   const qr = obs.questResults ?? [];

@@ -291,3 +291,29 @@ describe('roleCK97 (every role: release only what the common knowledge calls for
     expect(entropyCoreTeam97(T({ roleCK97: 2 }), ob, act, ALLOW)).toBe(act);
   });
 });
+
+describe('copy guard on every path (bit 2, merlinCK97, roleCK97)', () => {
+  it('never switches to an exact copy of the previous proposal when the engine team was not one', () => {
+    const base = obsAt(REC, { kind: 'team', seat: '1' });
+    const cases: [PlayerObservation, Partial<AgentTuning>][] = [
+      [{ ...base, myPlayerId: P('3'), myRole: 'merlin', knownEvils: team('076') } as PlayerObservation, { merlinCK97: 0.25 }],
+      [{ ...base, myPlayerId: P('3'), myRole: 'merlin', knownEvils: team('076') } as PlayerObservation, { merlinCK97: 5 }],
+      [{ ...base, myRole: 'percival', knownWizards: team('37') } as PlayerObservation, { roleCK97: 1 }],
+      [{ ...base, myRole: 'percival', knownWizards: team('37') } as PlayerObservation, { roleCK97: 1, roleCKPrice97: 0.01 }],
+      [{ ...base, myPlayerId: P('7'), myRole: 'morgana', myTeam: 'evil', seatTeam: 'evil', knownEvils: team('08') } as PlayerObservation, { roleCK97: 2, roleCKPrice97: 0.01 }],
+    ];
+    for (const [o, over] of cases) {
+      const t = T(over);
+      const w = weights97(t);
+      const c = teamCtx97(o, bayesOptionsOf(t), 4, w)!;
+      for (const ts of ['1590', '1593', '1597', '1234', '1678']) {
+        const me = o.myPlayerId;
+        const engineTeam = team(ts).includes(me) ? team(ts) : [me, ...team(ts).slice(1)];
+        const act = { type: 'team_select' as const, teamIds: engineTeam };
+        if (teamTerms97(c, engineTeam, w).copy !== 0) continue;
+        const out = entropyCoreTeam97(t, o, act, ALLOW);
+        if (out.type === 'team_select') expect(teamTerms97(c, out.teamIds, w).copy).toBe(0);
+      }
+    }
+  });
+});
