@@ -6010,8 +6010,91 @@ def distinct_players(cache: Mapping[str, Any] | None, aliases: PlayerAliases = N
     return len(by_player) if by_player else _count(cache, "overview", "totalPlayers")
 
 
+def _dataset_seats(doc: Mapping[str, Any] | None) -> dict[tuple[str, int], str] | None:
+    """{(game id, seat index): player name} of a games dataset (encode_games_dataset), or None when
+    `doc` is not one (missing file, other format, rows that do not have the expected shape)."""
+    if not isinstance(doc, Mapping) or doc.get("format") != GAMES_DATASET_FORMAT:
+        return None
+    fields, names, rows = doc.get("fields"), doc.get("players"), doc.get("games")
+    if not isinstance(fields, list) or not isinstance(names, list) or not isinstance(rows, list):
+        return None
+    try:
+        i_id, i_seats = fields.index("id"), fields.index("seats")
+    except ValueError:
+        return None
+    out: dict[tuple[str, int], str] = {}
+    for row in rows:
+        if not isinstance(row, list) or len(row) <= max(i_id, i_seats):
+            return None
+        gid, seats = row[i_id], row[i_seats]
+        if not isinstance(gid, str) or not isinstance(seats, list):
+            return None
+        for s, p in enumerate(seats):
+            if isinstance(p, int) and not isinstance(p, bool) and 0 <= p < len(names) and isinstance(names[p], str):
+                out[(gid, s)] = names[p]
+    return out
+
+
+def split_renames(
+    previous_games: Mapping[str, Any] | None, games: Mapping[str, Any] | None, aliases: PlayerAliases = NO_ALIASES,
+) -> dict[str, str]:
+    """{old player_name_key: new identity key} of the names a split rule of `aliases` (player_aliases.json,
+    as this run reads it) renamed since `previous_games` (the committed games dataset) -- e.g. the owner
+    renaming a rule's "as" name: the old cache has the old "as" name, the new one the new name, no alias
+    links them, and the guard would see a lost player.
+
+    Seat by seat, so a genuine loss still shows: an old name counts as renamed only when EVERY seat it
+    has in `previous_games` (game id + seat) is still in `games` (the new dataset) and is now held by one
+    player, that player is a split rule's "as" name (identity key), the rule picks that game (its game ids
+    or its filter; with "seat", only that seat) and the old name is not that player already. A deleted
+    game, a seat retyped to anybody else, or a rename the file does not make keep the old name out. Either
+    dataset unreadable -> {} (the guard stays as strict as before)."""
+    if not aliases.splits:
+        return {}
+    old_seats, new_seats = _dataset_seats(previous_games), _dataset_seats(games)
+    if not old_seats or not new_seats:
+        return {}
+    rules_by_target: dict[str, list[PlayerSplit]] = defaultdict(list)
+    for rule in aliases.splits:
+        rules_by_target[aliases.identity_key(rule.as_name)].append(rule)
+
+    def picked(rule: PlayerSplit, gid: str, seat: int) -> bool:
+        if rule.seat and SEATS[seat] != rule.seat:
+            return False
+        split_id = "S" + gid if gid.isascii() and gid.isdigit() else gid
+        return split_id in rule.games or rule.has_filter
+
+    by_old: dict[str, list[tuple[str, int]]] = defaultdict(list)
+    for (gid, seat), name in old_seats.items():
+        by_old[player_name_key(name)].append((gid, seat))
+    out: dict[str, str] = {}
+    for old_key, seats in by_old.items():
+        targets = {aliases.identity_key(new_seats[at]) if at in new_seats else "" for at in seats}
+        if len(targets) != 1:
+            continue
+        (target,) = targets
+        if not target or target not in rules_by_target or target == aliases.identity_key(old_key):
+            continue
+        if all(any(picked(r, gid, seat) for r in rules_by_target[target]) for gid, seat in seats):
+            out[old_key] = target
+    return out
+
+
+def with_renames(aliases: PlayerAliases, renames: Mapping[str, str] | None) -> PlayerAliases:
+    """`aliases` (cache_aliases) where every old name of `renames` (split_renames) has the identity of
+    the name that took over its seats, so the guards compare it with that player's row."""
+    if not renames:
+        return aliases
+    keys = dict(aliases.keys)
+    for old_key, target in renames.items():
+        root = aliases.identity_key(target)
+        if old_key != root:
+            keys[old_key] = root
+    return dataclasses.replace(aliases, keys=keys)
+
+
 def games_regressions(
-    cache: Mapping[str, Any], previous: Mapping[str, Any] | None,
+    cache: Mapping[str, Any], previous: Mapping[str, Any] | None, renames: Mapping[str, str] | None = None,
 ) -> list[tuple[str, float, float | None]]:
     """(name, old totalGames, new totalGames or None if gone) for every existing player
     whose game count went down, biggest drop first.
@@ -6025,8 +6108,10 @@ def games_regressions(
     does, a game row was deleted or became unreadable, or a 玩1..玩0 name was
     retyped (the old spelling loses games, the new one gains them) -- in 牌譜 by hand, or in a
     Discord匯入 row rewritten from an edited post (explained_by_rewrites).
+    `renames` (split_renames): old names whose every seat a split rule of player_aliases.json now
+    gives to another name (a renamed "as" name) are matched with that name's row.
     """
-    aliases = cache_aliases(previous, cache)
+    aliases = with_renames(cache_aliases(previous, cache), renames)
     new = _games_by_player(cache, aliases)
     out = [
         (name, before, new[key][1] if key in new else None)
@@ -6091,8 +6176,13 @@ def validate_new_cache(
     show_names: bool = True,
     rewritten_duplicates: int = 0,
     split_moves: Mapping[str, int] | None = None,
+    renames: Mapping[str, str] | None = None,
 ) -> list[str]:
     """Problems that make `cache` unfit to replace `previous` ([] = OK to write).
+
+    `renames`: split_renames of this run (an old name whose every seat a split rule now gives to another
+    name, e.g. a renamed "as" name): compared with that name's row, so the rename is no lost player while
+    that row has at least the games of both (a genuine loss still fails).
 
     `split_moves`: SplitResult.moves of this run (player_aliases.json "splits": split name -> seats now
     counted for another person). A player may drop by up to that many games (explained_by_splits).
@@ -6145,8 +6235,8 @@ def validate_new_cache(
                 "games are only ever appended to 牌譜, so rows were deleted or became unreadable "
                 "(流水號 blank or 配置 not 6 characters?); if that is intended, re-run with --allow-shrink"
             )
-        regressions = explained_by_splits(games_regressions(cache, previous), split_moves,
-                                          cache_aliases(previous, cache))
+        guard_aliases = with_renames(cache_aliases(previous, cache), renames)
+        regressions = explained_by_splits(games_regressions(cache, previous, renames), split_moves, guard_aliases)
         explained = explained_by_rewrites(regressions, rewritten_rows)
         if not explained:
             if show_names:
@@ -6168,7 +6258,7 @@ def validate_new_cache(
             )
         # Names that differ only by case / width, or that an alias merges, count once in the old
         # cache too (they are one player now).
-        old_players = distinct_players(previous, cache_aliases(previous, cache))
+        old_players = distinct_players(previous, guard_aliases)
         new_players = _count(cache, "overview", "totalPlayers")
         if old_players is not None and new_players is not None:
             # A player whose every game was a corrected spelling is gone: that is no lost player.
@@ -6481,8 +6571,20 @@ def run(
     )
 
     show_names = not _in_github_actions()  # the Actions log and job summary are public
+    # A split rule's renamed "as" name (or a split that now gives all of a name's seats to another name):
+    # matched seat by seat against the committed games dataset, only when that dataset is the one the
+    # existing cache was written with (overview.gamesKey).
+    previous_games = load_previous_games(games_output) if previous else None
+    previous_overview = previous.get("overview") if isinstance(previous, Mapping) else None
+    previous_key = previous_overview.get("gamesKey") if isinstance(previous_overview, Mapping) else None
+    if previous_games is not None and (not previous_key or previous_games.get("key") != previous_key):
+        previous_games = None
+    renames = split_renames(previous_games, dataset, aliases) if previous and not allow_shrink else {}
+    if renames:  # counts only
+        name_lines.append(f"- {ALIASES_PATH.name} 的拆分改名：{len(renames)} 個舊名字的每個座位都改由新名字承接"
+                          "（守門比對新名字的局數）")
     problems = validate_new_cache(cache, previous, allow_shrink, allow_field_loss, rewritten, show_names, rewritten_dups,
-                                  split_moves=split_moves)
+                                  split_moves=split_moves, renames=renames)
     refusal = f"Refusing to overwrite {output_path.name}:\n- " + "\n- ".join(problems)
     # 不論本機或 CI，資料集檢查均只回報計數與欄位路徑。
     dataset_problems = [] if problems else games_dataset_problems(dataset, cache, games, as_of)
@@ -6495,7 +6597,7 @@ def run(
     same_but_day = f"與現有快取（asOf {previous_as_of(previous)}）只差 asOf 日期，內容相同"
     note_lines = [f"- 日期在 asOf 之後的局：{future_dated}（日期時間打錯？已當作無日期）"] if future_dated else []
     # Counts only: which players a correction took games from stays out of the public log.
-    corrected = games_regressions(cache, previous) if previous and rewritten and not allow_shrink else []
+    corrected = games_regressions(cache, previous, renames) if previous and rewritten and not allow_shrink else []
     if corrected and explained_by_rewrites(corrected, rewritten):
         name_lines.append(f"- {DISCORD_IMPORT_TAB} 有 {rewritten} 列因貼文修改而改寫：{len(corrected)} 個名字的局數"
                           "因此減少（例如改正打錯的玩家 id），不算資料遺失")

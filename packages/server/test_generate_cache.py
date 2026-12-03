@@ -1550,6 +1550,28 @@ class EndToEndTest(unittest.TestCase):
     def files(self) -> list[str]:
         return sorted(p for p in os.listdir(self.tmp.name) if p != self.summary.name)
 
+    def test_renamed_split_name_passes_the_guard_and_a_retyped_seat_does_not(self) -> None:
+        """The nightly refresh after the owner renamed a split rule's "as" name: the dry run passes (it used
+        to exit 4 with "1 of them gone"); a seat of that player retyped to another name still exits 4."""
+        aliases_path = gc.ALIASES_PATH
+        aliases_path.parent.mkdir(parents=True)
+        self.tabs["牌譜"] = split_log()
+        aliases_path.write_text(json.dumps(SPLIT_DOC), encoding="utf-8")
+        rc, log = self.run_main()
+        self.assertEqual(rc, 0, log)
+        aliases_path.write_text(json.dumps(RENAMED_SPLIT_DOC), encoding="utf-8")
+        rc, log = self.run_main("--compare", actions=True, summary=True)
+        self.assertEqual(rc, 0, log)
+        self.assertIn("拆分改名：1 個舊名字", log)
+        self.assertIn("守門：通過", log)
+        self.assertNotRegex(log + self.summary.read_text(encoding="utf-8"), "Orla|Wynn|Ilse|Tovo")
+        self.tabs["牌譜"][4][LOG_HEADERS.index(gc.PLAYER_COLUMNS["1"])] = "Zed Moss"
+        rc, log = self.run_main("--compare", actions=True)
+        self.assertEqual(rc, gc.EXIT_DATA, log)
+        self.assertIn("1 existing player(s) would have fewer games", log)
+        self.assertNotIn("拆分改名", log)
+        self.assertNotRegex(log, "Orla|Wynn|Ilse|Tovo|Zed")
+
     def test_raw_export_uses_current_merged_rows_even_when_cache_unchanged(self) -> None:
         self.assertEqual(self.run_main()[0], 0)
         first = self.out.read_bytes()
@@ -2982,6 +3004,30 @@ def seat1(games: list) -> dict[str, str]:
     return {g.id: g.seat_players["1"] for g in games}
 
 
+# SPLIT_DOC with only the rule's "as" name changed (Orla Pike -> Wynn Hale): the same games, a new name.
+RENAMED_SPLIT_DOC = {**SPLIT_DOC, "splits": {"Tovo Wren": [{**SPLIT_DOC["splits"]["Tovo Wren"][0], "as": "Wynn Hale"}]}}
+
+
+def split_dataset(doc: dict, log: list[list[str]]) -> dict:
+    """The games dataset a refresh writes for `log` with `doc` as player_aliases.json."""
+    games, names = gc.canonicalize_player_names(gc.parse_game_log(log), gc.parse_player_aliases(doc))
+    return gc.encode_games_dataset(games, names.aliases)
+
+
+def split_rename_caches(new_games: float) -> tuple[dict, dict]:
+    """(existing, new) caches around a renamed split "as" name: Orla Pike's 3 games before, `new_games`
+    under Wynn Hale after; Ilse Marr keeps her 37."""
+    prev = fake_cache(players=3)
+    prev["players"]["players"] += [{"name": "Ilse Marr", "totalGames": 37.0}, {"name": "Orla Pike", "totalGames": 3.0}]
+    prev["players"]["aliases"] = {"Tovo Wren": "Ilse Marr"}
+    prev["overview"]["totalPlayers"] = prev["players"]["total"] = 5
+    new = fake_cache(players=3)
+    new["players"]["players"] += [{"name": "Ilse Marr", "totalGames": 37.0}, {"name": "Wynn Hale", "totalGames": new_games}]
+    new["players"]["aliases"] = {"Tovo Wren": "Ilse Marr"}
+    new["overview"]["totalPlayers"] = new["players"]["total"] = 5
+    return prev, new
+
+
 class PlayerSplitTest(unittest.TestCase):
     def test_parse(self) -> None:
         aliases = gc.parse_player_aliases(SPLIT_DOC)
@@ -3139,6 +3185,54 @@ class PlayerSplitTest(unittest.TestCase):
         self.assertEqual(result.seats, 2)
         self.assertEqual(result.unknown_ids, ["1571000000000000002"])
         self.assertIs(gc.resolve_split_post_ids(gc.NO_ALIASES, db), gc.NO_ALIASES)
+
+    def test_guard_follows_a_renamed_split_name(self) -> None:
+        """The owner renames a split rule's "as" name (and nothing else): the existing cache has the old
+        name, the new one the new name with the same games, and no alias links the two. The guard matches
+        them seat by seat through the committed games dataset (split_renames) instead of seeing a lost player."""
+        prev_ds = split_dataset(SPLIT_DOC, split_log())
+        new_ds = split_dataset(RENAMED_SPLIT_DOC, split_log())
+        renamed = gc.parse_player_aliases(RENAMED_SPLIT_DOC)
+        self.assertEqual(gc.split_renames(prev_ds, new_ds, renamed), {"orla pike": "wynn hale"})
+        prev, new = split_rename_caches(new_games=3.0)
+        refused = gc.validate_new_cache(new, prev, show_names=False)
+        self.assertEqual(len(refused), 1)
+        self.assertIn("1 existing player(s) would have fewer games", refused[0])
+        self.assertIn("1 of them gone; biggest drop 3 game(s)", refused[0])
+        renames = gc.split_renames(prev_ds, new_ds, renamed)
+        self.assertEqual(gc.games_regressions(new, prev, renames), [])
+        self.assertEqual(gc.validate_new_cache(new, prev, renames=renames), [])
+        self.assertEqual(gc.validate_new_cache(new, prev, show_names=False, renames=renames), [])
+        new["players"]["players"][-1]["totalGames"] = 4.0  # a game more under the new name: fine
+        self.assertEqual(gc.validate_new_cache(new, prev, renames=renames), [])
+        self.assertEqual(gc.split_renames(prev_ds, prev_ds, gc.parse_player_aliases(SPLIT_DOC)), {})  # no change
+
+    def test_a_renamed_split_name_still_refuses_a_real_loss(self) -> None:
+        renamed = gc.parse_player_aliases(RENAMED_SPLIT_DOC)
+        prev_ds = split_dataset(SPLIT_DOC, split_log())
+        new_ds = split_dataset(RENAMED_SPLIT_DOC, split_log())
+        renames = gc.split_renames(prev_ds, new_ds, renamed)
+        # The new name has fewer games than the old one had: the drop shows under the old name.
+        prev, new = split_rename_caches(new_games=2.0)
+        self.assertEqual(gc.games_regressions(new, prev, renames), [("Orla Pike", 3.0, 2.0)])
+        problem = next(p for p in gc.validate_new_cache(new, prev, renames=renames) if "existing player" in p)
+        self.assertIn("Orla Pike 3→2", problem)
+        # A game of the rule is gone from the new dataset: no rename, the old name is a lost player.
+        log = split_log()
+        del log[4]  # 流水號 4
+        self.assertEqual(gc.split_renames(prev_ds, split_dataset(RENAMED_SPLIT_DOC, log), renamed), {})
+        # One of the old name's seats is retyped to somebody else: the seats no longer go to one player.
+        log = split_log()
+        log[4][LOG_HEADERS.index(gc.PLAYER_COLUMNS["1"])] = "Zed Moss"
+        self.assertEqual(gc.split_renames(prev_ds, split_dataset(RENAMED_SPLIT_DOC, log), renamed), {})
+        # The new name is no "as" name of the file as this run reads it: not a rename the owner made.
+        self.assertEqual(gc.split_renames(prev_ds, new_ds, gc.parse_player_aliases(SPLIT_DOC)), {})
+        self.assertEqual(gc.split_renames(prev_ds, new_ds, gc.NO_ALIASES), {})
+        # Either dataset unreadable: nothing is matched, the guard stays as strict as before.
+        for bad in (None, {}, {"format": "other"}, {**prev_ds, "games": [["1"]]}):
+            with self.subTest(bad=str(bad)[:40]):
+                self.assertEqual(gc.split_renames(bad, new_ds, renamed), {})
+                self.assertEqual(gc.split_renames(prev_ds, bad, renamed), {})
 
     def test_the_repo_file_has_a_splits_section(self) -> None:
         doc = json.loads(gc.ALIASES_PATH.read_text(encoding="utf-8"))
