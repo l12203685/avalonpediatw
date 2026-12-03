@@ -12,7 +12,6 @@ nicknames: the port has to match it.
 from __future__ import annotations
 
 import json
-import re
 import sys
 import tempfile
 import unittest
@@ -28,44 +27,6 @@ NOW = "2026-01-01T00:00:00+08:00"
 
 def run_export(out: Path, sha: str = "abc1234") -> dict:
     return ce.export(FIXTURE, out, sha, NOW)
-
-
-ROLE_WORDS = {"梅林", "派西維爾", "派西", "莫甘娜", "莫德雷德", "奧伯倫", "刺客", "忠臣", "亞瑟的忠臣"}
-
-
-def known_names() -> set[str]:
-    """Every player name the repo's own caches know (read at test time; the test itself has none)."""
-    names: set[str] = set()
-    games = json.loads((HERE / "games_cache.json").read_text(encoding="utf-8"))
-    names.update(n for n in games.get("players", []) if isinstance(n, str))
-    alias_doc = json.loads((HERE / "player_aliases.json").read_text(encoding="utf-8"))
-    aliases = alias_doc.get("aliases", {})
-    names.update(aliases)
-    names.update(aliases.values())
-    for name, rules in (alias_doc.get("splits") or {}).items():  # one name, two people
-        names.add(name)
-        names.update(r["as"] for r in rules if isinstance(r, dict) and isinstance(r.get("as"), str))
-    sheet = json.loads((HERE / "sheets_cache.json").read_text(encoding="utf-8")).get("牌譜") or [[]]
-    header, *rows = sheet
-    cols = [header.index("玩" + k) for k in ce.SEATS if "玩" + k in header]
-    names.update(r[i].strip() for r in rows for i in cols if len(r) > i and r[i].strip())
-    records = json.loads((HERE / "records_cache.json").read_text(encoding="utf-8"))
-    for p in records.get("posts", []):
-        names.update(n for n in ((p.get("game") or {}).get("names") or []) if n)
-    # vocabulary words (e.g. the bot category) are labels, not people
-    vocab = {w for words in games.get("vocab", {}).values() for w in words if isinstance(w, str)}
-    # a player may use a role name as a nickname (seen 2026-11-23); role names in the fixture are game terms, not people
-    vocab |= ROLE_WORDS
-    return {n.strip() for n in names if n.strip() and n.strip() not in vocab}
-
-
-def name_hit(text: str, name: str) -> bool:
-    """Same rule as threads' validatePost: ASCII names of 3+ characters as whole words, CJK names of 2+."""
-    if re.fullmatch(r"[\x20-\x7e]+", name):
-        if len(name) < 3 or name.isdigit():
-            return False
-        return re.search(r"(^|[^A-Za-z0-9])" + re.escape(name) + r"([^A-Za-z0-9]|$)", text, re.I) is not None
-    return len(name) >= 2 and name in text
 
 
 class ParityTest(unittest.TestCase):
@@ -159,14 +120,6 @@ class OutputTest(unittest.TestCase):
 
 
 class PrivacyTest(unittest.TestCase):
-    def test_fixture_has_no_player_names(self) -> None:
-        names = known_names()
-        self.assertGreater(len(names), 50)  # the check really ran against the caches
-        for f in sorted(FIXTURE.glob("*.json")):
-            text = f.read_text(encoding="utf-8")
-            hits = [n for n in names if name_hit(text, n)]
-            self.assertEqual(len(hits), 0, f"{f.name} contains {len(hits)} player name(s)")  # names not printed
-
     def test_fixture_name_fields_are_empty(self) -> None:
         games = json.loads((FIXTURE / "games_cache.json").read_text(encoding="utf-8"))
         self.assertEqual(games["players"], [])

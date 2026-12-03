@@ -67,6 +67,9 @@ import { exactCopyTeam93, ironBiteTeam93, redSpreadTeam93 } from '../Round93';
 import { r12MixTeam94, r12RespectTeam94, redBreakTeam94 } from '../Round94';
 import { neiHeiConsistencyTeam95 } from '../Round95';
 import { ownViewRiskTeam96, signalTeam96 } from '../Round96';
+import { engineCopyGuardTeam98, overFailPairCard98 } from '../Round98';
+import { entropyAssassinInfo97, entropyCard97, entropyCoreTeam97, entropyVoteInfo97 } from '../Round97';
+import { worldLineReadout75 } from '../Round75';
 import { ai01TwoRedR3White, ai02SplitR1AnchorTeam, ai03ClarifySplitTeam, ai04TwoBlueR3Team, ai04TwoBlueR3Vote } from '../Issue238Exp';
 import { loyalR2ReuseTeam, merlinR2PublicTeam } from '../BlueRound30';
 import { bayesVoteCriteria, r1SpreadTeam } from '../BlueRound33';
@@ -797,8 +800,20 @@ export class ForwardAgent implements AvalonAgent {
     const d = this.decide0(obs);
     // 表壞認定規則（ObserverRules.ts；站長 2026-11-30「不論怎麼樣只要做了就會被當成紅方的 => 這種行動應該是所有角色都不會做」）：所有角色、
     // 非強制的提議與投票；已經被公開證明是紅的座位不管。最後一步，任何一條路徑挑出來的動作都要過。
-    const a = (this.baseline.tuning.showBadRules ?? 0) > 0 ? enforceObserverRules(obs, d.action) : d.action;
-    return a === d.action ? d : { ...d, action: a, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → 表壞認定規則（公開確定）` } };
+    let a = (this.baseline.tuning.showBadRules ?? 0) > 0 ? enforceObserverRules(obs, d.action) : d.action;
+    // Round 97 `entropyCore97` (Round97.ts): bit 4 = the recognised reds never put in more fail cards than the mission needs; bit 8 = the
+    // per-term breakdown of votes / assassinations for the decision trace (does not change them). Off: unchanged.
+    if ((this.baseline.tuning.entropyCore97 ?? 0) > 0) {
+      if (a.type === 'quest_vote') {
+        const card = entropyCard97(this.baseline.tuning, obs, a.vote);
+        if (card !== a.vote) a = { type: 'quest_vote', vote: card };
+      } else if (a.type === 'team_vote') {
+        entropyVoteInfo97(this.baseline.tuning, obs, a.vote);
+      } else if (a.type === 'assassinate' && ((this.baseline.tuning.entropyCore97 ?? 0) & 8) !== 0) {
+        entropyAssassinInfo97(this.baseline.tuning, obs, worldLineReadout75(this.baseline.tuning, obs)?.merlin ?? null);
+      }
+    }
+    return a === d.action ? d : { ...d, action: a, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → ${a.type === 'quest_vote' ? 'information core: no more fail cards than needed (round 97)' : '表壞認定規則（公開確定）'}` } };
   }
 
   private decide0(obs: PlayerObservation): ForwardDecision {
@@ -846,6 +861,20 @@ export class ForwardAgent implements AvalonAgent {
           if (ov !== act) { act = ov; summary = `${summary} → own-view risk-averse pick (round 96)`; }
           const sg = signalTeam96(this.baseline.tuning, obs, act, allowed);
           if (sg !== act) { act = sg; summary = `${summary} → a team that shows the table where I think the good players are (round 96)`; }
+          // Round 98 `r1ReuseRate49` here too (default off): on human tables the R2 proposal comes from this as-if-forced path, which skipped it.
+          if (act.type === 'team_select' && (this.baseline.tuning.r1ReuseRate49 ?? 0) > 0) {
+            const share = bayesRedShare39(obs, bayesOptionsOf39(this.baseline.tuning));
+            const ids = act.teamIds;
+            const outs = (): string[] => this.cleanestFirst39(obs.allPlayerIds.filter((id) => !ids.includes(id) && !lakeBar.includes(id) && !obs.knownEvils.includes(id)), share);
+            const thin = r1ReuseThinTeam49(this.baseline.tuning, obs, ids, share, outs, allowed);
+            if (thin) { act = { type: 'team_select', teamIds: thin }; summary = `${summary} → not the whole R1 team every time (round 49)`; }
+          }
+          // Round 97 `entropyCore97` bit 2 (Round97.ts, info/core97.ts): the information-theoretic objective picks among the allowed teams. Off: unchanged.
+          const ec = entropyCoreTeam97(this.baseline.tuning, obs, act, allowed);
+          if (ec !== act) { act = ec; summary = `${summary} → information core: lower risk / more information / clearer signal (round 97)`; }
+          // Round 98 `engineCopyGuard98` (default off): not exactly an earlier proposal of this round unless the alternatives are clearly riskier.
+          const cg = engineCopyGuardTeam98(this.baseline.tuning, obs, act, allowed);
+          if (cg !== act) { act = cg; summary = `${summary} → not a repeat of an earlier team this round (round 98)`; }
           return this.post56(obs, { ...alt, action: act, reasoningTrace: { ...alt.reasoningTrace, summary } });
         }
       }
@@ -1012,6 +1041,14 @@ export class ForwardAgent implements AvalonAgent {
         if (ov !== d.action) return { ...d, action: ov, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → own-view risk-averse pick (round 96)` } };
         const sg = signalTeam96(this.baseline.tuning, obs, d.action, allowed93);
         if (sg !== d.action) return { ...d, action: sg, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a team that shows the table where I think the good players are (round 96)` } };
+        // Round 97 `entropyCore97` bit 2 (Round97.ts; site owner 12/03「以資訊理論／熵為核心」): U = −risk + α·EIG + αv·vote EIG + β·signal − ρ·cascade
+        // robustness − γ·Merlin leak, weights fitted on strong humans' choices, among the same allowed teams. Off: unchanged.
+        const ec = entropyCoreTeam97(this.baseline.tuning, obs, d.action, allowed93);
+        if (ec !== d.action) return { ...d, action: ec, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → information core: lower risk / more information / clearer signal (round 97)` } };
+        // Round 98 `engineCopyGuard98` (Round98.ts; practice 12/03: the engine itself re-proposes an earlier team of the round): a blue leader's
+        // non-forced team that repeats an earlier proposal of this round → the cleanest unused team within δ of it (off: unchanged).
+        const cg = engineCopyGuardTeam98(this.baseline.tuning, obs, d.action, allowed93);
+        if (cg !== d.action) return { ...d, action: cg, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → not a repeat of an earlier team this round (round 98)` } };
       }
       if (proven.length > 0) provenRedStats.teams++;
       if (lakeBar.some((id) => d.action.type === 'team_select' && d.action.teamIds.includes(id))) {
@@ -1263,6 +1300,9 @@ export class ForwardAgent implements AvalonAgent {
     // seat fails (or this red always does). Off, or another cell: null, the rank order below decides as before.
     if (obs.gamePhase === 'quest_vote' && obs.myTeam === 'evil'
       && !(this.baseline.tuning.humanQuestCardRules && humanQuestCardRule(obs) !== null)) {
+      // Round 98 `overFail98a` (Round98.ts): two or more recognised reds, more than the fails needed — the seat-first ones fail (off: null).
+      const pair98 = overFailPairCard98(this.baseline.tuning, obs);
+      if (pair98) return this.ruleDecision(obs, { type: 'quest_vote', vote: pair98 }, `recognised reds on the team agree by seat order (round 98) ${pair98}`);
       const pair78 = pairCard78(this.baseline.tuning, obs);
       if (pair78) return this.ruleDecision(obs, { type: 'quest_vote', vote: pair78 }, `two recognised reds on a one-fail mission (round 78) ${pair78}`);
     }

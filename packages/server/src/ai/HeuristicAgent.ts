@@ -9,6 +9,7 @@
  * - All roles: use vote history to build suspicion scores
  */
 
+import { loneRedCard98 } from './Round98';
 import { assassinSight71 } from './Round71';
 import { worldLineParts75 } from './Round75';
 import { softTierScores86 } from './Round86';
@@ -911,13 +912,14 @@ export class HeuristicAgent implements AvalonAgent {
     if (forwardReasoningEnabled()) {
       const fa = createForwardAgent(this.agentId, this);
       // Round 53 `exactPick53` (Round53.ts): a loyal / Percival leader's final team → the highest P(no red) team (off by default).
-      if (fa) return exactPick53Team(this.tuning, obs, fa.act(obs));
+      // Round 98 `overFail98c` (Round98.ts): a lone red's fail card may turn into a success when a red it cannot see may be on the team (off: unchanged).
+      if (fa) return loneRedCard98(this.tuning, obs, exactPick53Team(this.tuning, obs, fa.act(obs)));
     }
 
     switch (obs.gamePhase) {
       case 'team_select':  return exactPick53Team(this.tuning, obs, this.selectTeam(obs));
       case 'team_vote':    return this.voteOnTeam(obs);
-      case 'quest_vote':   return this.voteOnQuest(obs);
+      case 'quest_vote':   return loneRedCard98(this.tuning, obs, this.voteOnQuest(obs));
       case 'assassination': return this.assassinate(obs);
     }
   }

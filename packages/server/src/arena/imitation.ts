@@ -13,6 +13,7 @@
  *
  * 硬規則照 v2：模型挑「最像他」的合法動作，之後才套硬規則（`knightAgent.ts`：藍方隊伍與投票的引擎閘門、A0、A1……）。
  */
+import { sampledQuestCard98 } from '../ai/Round98';
 import { AVALON_CONFIG } from '@avalon/shared';
 import type { AgentTuning } from '../ai/AgentTuning';
 import type { PlayerObservation } from '../ai/types';
@@ -424,7 +425,9 @@ export class ImitationPolicy {
     if (questCardForced(obs)) return engineCard;
     const w = this.weights.quest;
     if (!w) return engineCard;
-    return sigmoid(dotv(vectorOf(w, QUEST3), questFeatures3(obs, engineCard))) >= 0.5 ? 'fail' : 'success';
+    const p = sigmoid(dotv(vectorOf(w, QUEST3), questFeatures3(obs, engineCard)));
+    // 第 98 回合 `overFail98b`：照機率抽（固定雜湊），不取最大值（關著 → null）。
+    return sampledQuestCard98(this.tuning, obs, p) ?? (p >= 0.5 ? 'fail' : 'success');
   }
 
   lakeTarget(obs: PlayerObservation, valid: readonly string[], engineTarget: string): string {
