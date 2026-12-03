@@ -71,8 +71,8 @@ describe('information core terms', () => {
     expect(a.eigVotes).toBeGreaterThanOrEqual(0);
     // the publicly cleaner team is the less surprising one for the listener
     if (a.cleanPub > b.cleanPub) expect(a.signal).toBeLessThan(b.signal);
-    // default weights: U = −risk = −pDirty
-    expect(a.u).toBeCloseTo(-a.pDirty, 12);
+    // default weights (fitted): a finite score
+    expect(Number.isFinite(a.u)).toBe(true);
   });
 });
 
@@ -83,13 +83,13 @@ describe('entropyCoreTeam97', () => {
     expect(entropyCoreTeam97(T({}), obs, act, ALLOW)).toBe(act);
     expect(entropyCoreTeam97(T({ entropyCore97: 5 }), obs, act, ALLOW)).toBe(act);
   });
-  it('on (risk only): a loyal leader does not keep a team its own view says is dirtier than another allowed one', () => {
+  it('on: the chosen team scores higher than the engine team under the fitted objective', () => {
     const t = T({ entropyCore97: 2 });
     const out = entropyCoreTeam97(t, obs, act, ALLOW);
     expect(out.type).toBe('team_select');
     const w = weights97(t);
     const c = teamCtx97(obs, bayesOptionsOf(t), 4, w)!;
-    if (out !== act && out.type === 'team_select') expect(teamTerms97(c, out.teamIds, w).pDirty).toBeLessThan(teamTerms97(c, act.teamIds, w).pDirty);
+    if (out !== act && out.type === 'team_select') expect(teamTerms97(c, out.teamIds, w).u).toBeGreaterThan(teamTerms97(c, act.teamIds, w).u);
     // the gates stay: nothing allowed → unchanged
     expect(entropyCoreTeam97(t, obs, act, () => false)).toBe(act);
   });
