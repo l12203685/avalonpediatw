@@ -14,6 +14,8 @@ Each forum post is one game; its starter message holds the record:
     0>8 o               Lady of the Lake: holder>target, declared o / x / ?
     ...
     刺客刺殺:            (or ：) optionally followed by the target seat, or x
+                        (also 「刺殺對象: 1」 / 「刺殺對象: 無」, the practice-room export)
+    遊戲結果: 三藍活      optional result line (三紅 / 三藍死 / 三藍活, or the tag names)
     936758              配置: seats of 刺 娜 德 奧 派 梅
     1.小米              player names, seats 1..9, then 0 (= seat 10)
     ...
@@ -22,8 +24,10 @@ Each forum post is one game; its starter message holds the record:
 Older posts (2023) put the mission result on the team's line ("569 OOX"), write the
 lake as "04O" and carry the 配置 as the post title. Posts that cannot be read
 completely and unambiguously are skipped with a reason; nothing is guessed. The
-result comes from the post's tag (三紅 / 三藍被刀 / 三藍躲刺) and must agree with the
-mission results (the 4th mission of a 10-player game needs two fails).
+result comes from the post's tag (三紅 / 三藍被刀 / 三藍躲刺), or without a tag from a
+「遊戲結果:」 line (站長 2026-12-02: the practice room's copy text ends with 「刺殺對象: N」 and
+「遊戲結果: 三藍活」); a tag wins over a disagreeing line (a warning is logged). Either must
+agree with the mission results (the 4th mission of a 10-player game needs two fails).
 
 What this script does and does not do:
   * reads Discord (bot token) and the 牌譜 / Discord匯入 tabs; writes to Discord匯入 (created
@@ -129,6 +133,7 @@ import argparse
 import datetime as dt
 import hashlib
 import json
+import logging
 import os
 import re
 import sys
@@ -172,6 +177,14 @@ TAG_SIMULATION = "模擬"
 # 錯的或沒意義的他會刪）。標題有這幾個字的貼文不匯入、不回覆、不掛待修正；人工檢視後把標題的「【待檢視】」拿掉才收錄。
 TITLE_UNVERIFIED = "待檢視"
 RESULT_TAGS = {"三紅": gc.OUTCOME_THREE_RED, "三藍被刀": gc.OUTCOME_BLUE_DEAD, "三藍躲刺": gc.OUTCOME_BLUE_ALIVE}
+# 「遊戲結果: X」 line in the body (練習局的複製文字，站長 2026-12-02): the outcome names and the tag names.
+RESULT_LINE_WORDS = {
+    gc.OUTCOME_THREE_RED: gc.OUTCOME_THREE_RED,
+    gc.OUTCOME_BLUE_DEAD: gc.OUTCOME_BLUE_DEAD,
+    gc.OUTCOME_BLUE_ALIVE: gc.OUTCOME_BLUE_ALIVE,
+    **RESULT_TAGS,
+}
+_LOG = logging.getLogger(__name__)
 CATEGORY_TAGS = ("線瓦", "面瓦")  # -> 分類
 EXPECTED_TAGS = (TAG_RECORDED, TAG_SIMULATION, *RESULT_TAGS, *CATEGORY_TAGS)
 # Tags that decide whether a post gets a --reply (已收錄 / 模擬 exclude it; a result tag is how a
@@ -247,6 +260,8 @@ SKIP_RESULT_TAGS = "more than one result tag"
 SKIP_RESULT_MISMATCH = "result tag disagrees with the mission results"
 SKIP_ASSASSIN_MISMATCH = "assassination target disagrees with the result tag"
 SKIP_NO_RESULT = "three blue missions but neither a result tag nor an assassination target"
+SKIP_BAD_RESULT_LINE = "contradictory 遊戲結果 lines (two different results)"
+SKIP_RESULT_LINE_MISMATCH = "遊戲結果 line disagrees with the mission results or the assassination target"
 SKIP_NAMES_MISSING = "player names missing or incomplete (need seats 1..9 and 0)"
 SKIP_NAMES_MALFORMED = "player name list malformed (seat listed twice, same name twice, or several per line)"
 SKIP_INTERNAL = "internal parser error"
@@ -303,6 +318,8 @@ SKIP_EXPLANATIONS = {
     SKIP_RESULT_MISMATCH: "結果標籤和任務結果對不起來",
     SKIP_ASSASSIN_MISMATCH: "刺殺目標和結果標籤對不起來（三藍被刀的刺殺目標要是梅林的座號）",
     SKIP_NO_RESULT: "三藍但沒有結果標籤也沒有刺殺目標，不知道梅林有沒有被刺中",
+    SKIP_BAD_RESULT_LINE: "遊戲結果前後矛盾（寫了兩個不同的結果）",
+    SKIP_RESULT_LINE_MISMATCH: "遊戲結果和任務結果或刺殺目標對不起來（三藍死的刺殺對象要是梅林的座號）",
     SKIP_NAMES_MISSING: "玩家名單不完整（要有 1～9 家和 0 家，每個座位一行：1.名字）",
     SKIP_NAMES_MALFORMED: "玩家名單有問題（同一座位出現兩次、同一名字兩個座位、或一行寫了好幾個人）",
     SKIP_INTERNAL: "程式內部錯誤",
@@ -321,7 +338,7 @@ FORMAT_HINT = "\n".join([
     "・湖：持湖者>目標 宣告，例如 0>8 o（o = 宣告藍、x = 宣告紅）",
     "・牌譜之後：刺客刺殺：座號或 x；配置 6 碼（刺、娜、德、奧、派、梅的座號，例如 936758）；"
     "玩家名單每人一行：1.名字 … 9.名字、0.名字",
-    "・貼文標籤擇一：三紅／三藍被刀／三藍躲刺",
+    "・貼文標籤擇一：三紅／三藍被刀／三藍躲刺（沒掛標籤也可以在本文寫一行：遊戲結果: 三藍活）",
 ])
 REPLY_FOOTER = "修正起始訊息後不用做別的，下次排程（每天凌晨）會自動重新讀取並收錄。"
 REPLY_LINE_MAX = 60  # quoted line text is cut here (the poster can see the whole line anyway)
@@ -451,6 +468,8 @@ _OLD_LAKE_RE = re.compile(r"^([0-9])([0-9]) ?([oxOX])$")  # 2023 style "04O"
 _PROPOSAL_RE = re.compile(r"^([0-9]{1,10})((?:[+\-][0-9]+)*)((?: [0-9+\-]+)*)(?: ?([oxOX]{1,5}))?$")
 _CONFIG_RE = re.compile(r"^[0-9]{6}$")
 _ASSASSIN_RE = re.compile(r"^刺客?刺殺 ?:? ?(.*)$")
+_TARGET_LINE_RE = re.compile(r"^刺殺對象 ?:? ?(.*)$")  # 練習局：「刺殺對象: 1」「刺殺對象: 無」
+_RESULT_LINE_RE = re.compile(r"^遊戲結果 ?:? ?(.*)$")  # 練習局：「遊戲結果: 三藍活」
 _TARGET_RE = re.compile(r"^(10|[0-9]) ?號?$")
 _NO_TARGET_RE = re.compile(r"^(?:[xX]|無|-)$")
 _SUFFIX_TOKEN_RE = re.compile(r"^(?:[0-9]+[+\-])+$")  # 7+  57-6+  5-1467+
@@ -493,7 +512,7 @@ class Lake:
 
 @dataclass(frozen=True)
 class Item:
-    kind: str  # proposal mission lake config assassin name text
+    kind: str  # proposal mission lake config assassin result name text
     text: str  # the normalized line
     data: Any = None
     line_no: int = 0  # 1-based line of the post (0 = unknown)
@@ -512,9 +531,12 @@ def classify_line(raw: str, line_no: int = 0) -> Item | None:
     s = normalize_line(raw)
     if not s:
         return None
-    m = _ASSASSIN_RE.match(s)
+    m = _ASSASSIN_RE.match(s) or _TARGET_LINE_RE.match(s)
     if m:
         return Item("assassin", s, m.group(1).strip(), line_no)
+    m = _RESULT_LINE_RE.match(s)
+    if m and m.group(1).strip() in RESULT_LINE_WORDS:  # other words (遊戲結果: 藍方勝…) stay plain text, as before
+        return Item("result", s, m.group(1).strip(), line_no)
     m = _NAME_LINE_RE.match(gc._INVISIBLE_CHARS_RE.sub("", raw).strip().strip("`*|~"))
     if m:
         seat = unicodedata.normalize("NFKC", m.group(1))
@@ -735,14 +757,46 @@ def _assassination(footer: list[Item]) -> tuple[str | None, bool, int | None]:
     return (None, True, line_no) if value == "x" else (value, False, line_no)
 
 
+def _result_line(footer: list[Item]) -> tuple[str | None, int | None]:
+    """(outcome of the 「遊戲結果:」 line(s), or None; its line). Two different results: skip."""
+    found: list[tuple[str, int]] = []
+    for item in footer:
+        if item.kind != "result":
+            continue
+        outcome = RESULT_LINE_WORDS.get(item.data or "")
+        if outcome is None:
+            raise SkipPost(SKIP_BAD_RESULT_LINE, item.line_no)
+        found.append((outcome, item.line_no))
+    if not found:
+        return None, None
+    for outcome, line_no in found[1:]:
+        if outcome != found[0][0]:
+            raise SkipPost(SKIP_BAD_RESULT_LINE, line_no)
+    return found[0]
+
+
 def _outcome(rounds: list[Round], config: str, tags: Sequence[str], target: str | None,
-             marked_none: bool, assassin_line: int | None = None) -> tuple[str, str]:
-    """(結果, 刺殺) from the result tag, checked against missions and assassination."""
+             marked_none: bool, assassin_line: int | None = None,
+             line_outcome: str | None = None, result_line: int | None = None) -> tuple[str, str]:
+    """(結果, 刺殺) from the result tag (or, without one, the 遊戲結果 line), checked against
+    missions and assassination."""
     red = sum(1 for i, rnd in enumerate(rounds) if round_is_red(rnd.mission, i)) >= 3
     merlin = config[5]
     tagged = {RESULT_TAGS[t] for t in tags if t in RESULT_TAGS}
     if len(tagged) > 1:
         raise SkipPost(SKIP_RESULT_TAGS)
+    if line_outcome is not None:
+        if not tagged:
+            try:
+                return _outcome(rounds, config, [k for k, v in RESULT_TAGS.items() if v == line_outcome],
+                                target, marked_none, assassin_line)
+            except SkipPost as exc:
+                if exc.reason in (SKIP_RESULT_MISMATCH, SKIP_ASSASSIN_MISMATCH):
+                    raise SkipPost(SKIP_RESULT_LINE_MISMATCH, result_line) from None
+                raise
+        if line_outcome not in tagged:
+            # Fixed text only (the Actions log is public): no post id, no content.
+            _LOG.warning("遊戲結果 line disagrees with the result tag; the tag is used")
     if not tagged:
         if red:
             return gc.OUTCOME_THREE_RED, target or ""
@@ -876,7 +930,9 @@ def parse_post(post: Post, content: str | None) -> ParsedGame:
             if rnd.mission.count("x") > len(set(rnd.proposals[-1].team) & reds):
                 raise SkipPost(SKIP_FAILS_GT_RED, rnd.line_no)
         target, marked_none, assassin_line = _assassination(footer)
-        outcome, kill = _outcome(rounds, config, post.tags, target, marked_none, assassin_line)
+        line_outcome, result_line = _result_line(footer)
+        outcome, kill = _outcome(rounds, config, post.tags, target, marked_none, assassin_line,
+                                 line_outcome, result_line)
         names = _names(footer)
     except SkipPost as exc:
         if exc.reason == SKIP_NO_RECORD and not meant_as_record(post, lines):

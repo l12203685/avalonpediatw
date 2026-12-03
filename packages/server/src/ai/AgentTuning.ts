@@ -163,6 +163,7 @@
 
 import { AVALON_CONFIG } from '@avalon/shared';
 import type { PlayerObservation } from './types';
+import { lockIronLogic } from './IronLogic';
 
 export interface AgentTuning {
   /** R3+ 正常票先驗：加到正常票候選的分數；0 = 關閉。 */
@@ -493,8 +494,8 @@ export interface AgentTuning {
    */
   assassinLeadRead: number;
   /**
-   * 第 7 回合梅林（`MerlinLoyalStyle.merlinVoteCoverApprove`；百科〈忠臣〉「梅林只想裝雜魚」）：第 3 局起、非強制、
-   * 隊上有看得到的紅但公開看起來乾淨（雜魚會贊成）、紅方還沒聽牌時，以這個比例照雜魚投白（0 = 關）。
+   * 第 7 回合梅林（`MerlinLoyalStyle.merlinVoteCoverApprove`；百科〈忠臣〉「梅林只想裝忠臣」）：第 3 局起、非強制、
+   * 隊上有看得到的紅但公開看起來乾淨（忠臣會贊成）、紅方還沒聽牌時，以這個比例照忠臣投白（0 = 關）。
    */
   merlinVoteCover: number;
   /**
@@ -517,12 +518,12 @@ export interface AgentTuning {
    */
   beliefBotTablesNext: boolean;
   /**
-   * 梅林照雜魚的票型投票的比例（強桌差距 B1，`MerlinLoyalStyle.merlinNormalVoteNow`；0 = 關）：第 3 局起、非強制，照
+   * 梅林照忠臣的票型投票的比例（強桌差距 B1，`MerlinLoyalStyle.merlinNormalVoteNow`；0 = 關）：第 3 局起、非強制，照
    * 「坐在這個位置、只看公開紀錄的忠臣」會投的票投，只在致命時（看得到的紅會讓紅方當場拿下）擋。
    */
   merlinNormalVote: number;
   /**
-   * 紅方照雜魚的票型投票的比例（強桌差距 R1，`RedVoteCamouflage.ts`；0 = 關）：第 3 局起、非強制、不在隊上時照公開視角的忠臣
+   * 紅方照忠臣的票型投票的比例（強桌差距 R1，`RedVoteCamouflage.ts`；0 = 關）：第 3 局起、非強制、不在隊上時照公開視角的忠臣
    * 投票，只在這隊會讓紅方三紅（有隊友、已兩紅 → 白）或藍方三藍（沒隊友、已兩藍 → 黑）時照紅方利益投。
    */
   redNormalVote: number;
@@ -642,7 +643,7 @@ export interface AgentTuning {
    */
   redHideR1Who: number;
   /**
-   * 第 16 回合紅方（`RedVoteCamouflage.redKeyWhiteNow`）：紅方照雜魚投票（`redNormalVote`）時，關鍵隊（隊上有隊友、紅方已兩紅）
+   * 第 16 回合紅方（`RedVoteCamouflage.redKeyWhiteNow`）：紅方照忠臣投票（`redNormalVote`）時，關鍵隊（隊上有隊友、紅方已兩紅）
    * 的外白。0 = 照舊一律外白；1 = 只在這隊過得了時外白（公開視角估這隊乾淨的機率 ≥ `goodKeyVote`，隊上的藍方會贊成），
    * 否則照忠臣投；2 = 同 1，而且只派需要的人數外白（依座位排序，多留一票餘裕）。第 15 回合重新擬合的表把「不在隊上贊成有紅的隊」
    * 讀成很像紅（藍方 4.5%、紅方 32%），被否決的關鍵隊的外白只會讓紅方曝光。
@@ -650,7 +651,7 @@ export interface AgentTuning {
    */
   redKeyWhite: number;
   /**
-   * 第 16 回合紅方（`RedVoteCamouflage.redCleanWhiteNow`；0 = 關，否則為比例 q）：紅方照雜魚投票（`redNormalVote`）、不在隊上、
+   * 第 16 回合紅方（`RedVoteCamouflage.redCleanWhiteNow`；0 = 關，否則為比例 q）：紅方照忠臣投票（`redNormalVote`）、不在隊上、
    * 隊上沒有它看得到的紅、不是關鍵隊，而公開視角的忠臣會投黑時，以比例 q 外白。紅方的忠臣視角把自己當成好人，乾淨的隊估起來
    * 比真的藍方髒（自我對打第 3 局起不在隊上贊成乾淨的隊：紅方 3.5%、藍方 28%），機器人表讀得出這一格。
    */
@@ -1287,7 +1288,7 @@ export interface AgentTuning {
   assassinDerivability50: number;
   /**
    * 第 50 回合（紅方持湖，湖的均衡疊代用，只測）：紅方持湖者以這個比例（照局面雜湊）改照公開視角的忠臣挑目標（`redLakeLoyal` 的挑法），
-   * 其餘照 10/13 裁定（盡量湖隊友）。宣告照舊。紅方開關，採用要站長決定。0 = 關。
+   * 其餘照 10/13 裁定（盡量湖隊友）。宣告照舊。0 = 關。站長裁定 2026-12-02（#302 第 4 題）：預設 0.5（第 86 回合的值），真人桌、機器人桌都開。
    */
   redLakeDisguise50: number;
   /** 第 49 回合（藍方，`BlueRound49.ts`）：第 1 局成功後，忠臣／派西第 2 局的提議整隊包含第 1 局任務隊的比例（照局面雜湊；其餘換掉一個第 1 局隊員）。真人忠臣 75.6%、強者 78.7%，機器人 100%。0 = 關。 */
@@ -1429,7 +1430,7 @@ export interface AgentTuning {
   merlinForcedThumbGate64: number;
   /** 第 64 回合 G7（`Round64.ts`；Gemini 問題五，站長「只在真人桌測」）：奧伯倫第 1 局上任務一律出失敗。0 = 關。 */
   oberonR1AlwaysFail64: number;
-  /** 第 65 回合（`Round65.ts`；紅方外白）：照雜魚投票的紅方要反對時，估「不算自己這隊也過得了」就跟著外白；值 = 公開視角「這隊沒有紅」算贊成的門檻 τ。0 = 關。 */
+  /** 第 65 回合（`Round65.ts`；紅方外白）：照忠臣投票的紅方要反對時，估「不算自己這隊也過得了」就跟著外白；值 = 公開視角「這隊沒有紅」算贊成的門檻 τ。0 = 關。 */
   redCrowdWhite65: number;
   /** 第 65 回合（`Round65.ts`；Gemini G6 紅方派隊太好認）：第 3、5 局非強制的紅隊長只在雜湊 < p 時照 `redStackRatio` 多帶一個隊友。0 = 關。 */
   redStackRate65: number;
@@ -1690,7 +1691,7 @@ export interface AgentTuning {
   branch91: number;
   /** 第 91 回合 `saveTime91`（位元）：1 = 藍方贊成自己確定層證明不可能失敗的隊（基準線 1，第 91 回合採用）；2 = 紅方隊長派公開確定不可能失敗、含自己的隊；4 = 紅方贊成公開確定不可能失敗的隊（2、4 量尺負，不採用）。 */
   saveTime91: number;
-  /** 第 91 回合 `retroWhite91` = s：藍方信念讀「出任務而且成功」的提議上隊外的票（贊成的人在紅的世界 × e^(−0.36s)、反對的 × e^(+0.23s)）。 */
+  /** 第 91 回合 `retroWhite91` = s：藍方信念讀「出任務而且成功」的提議上隊外的票（贊成的人在紅的世界 × e^(−0.36s)、反對的 × e^(+0.23s)）。站長裁定 2026-12-02（#302 第 2 題）：預設 2.5，真人桌、機器人桌都開。 */
   retroWhite91: number;
   /** 第 91 回合 `winWhiten91` = w：藍方信念裡，自己證明有紅的成功任務，那一次任務的機率項只算 (1 − w)。 */
   winWhiten91: number;
@@ -1707,7 +1708,7 @@ export interface AgentTuning {
   /**
    * 第 92 回合（第 1、2 局的資訊流；`Round92.ts`；站長 2026-12-01「開紅有時候是換取資訊 目前AI騎士 做的都只是把機率最大化」）。全部預設 0（關）。
    * `infoValue92` = λ：忠臣／派西隊長第 1、2 局非強制的隊照「P(乾淨) + λ × 任務結果的期望資訊（bits）+ μ × 延續價值」挑。
-   */
+   * 站長裁定 2026-12-02（#302 第 1 題）：預設 0.3，真人桌、機器人桌都開（真人桌照第 5 次派的那一步也看，`ForwardAgent`）。 */
   infoValue92: number;
   /** 第 92 回合 `infoCont92` = μ：延續價值（任務結果之後下一局最乾淨的隊的乾淨機率期望值）的權重。 */
   infoCont92: number;
@@ -1719,16 +1720,42 @@ export interface AgentTuning {
   branch92Rule: number;
   /** 第 92 回合 `tablePlan92` = δ（站長 12/01「沒有大局觀 很像各玩各的」）：忠臣／派西隊長第 1–3 局第 1–4 次提議，模擬接下來到第 5 次的隊長公開視角的隊，在乾淨機率 ≥ δ × 原本的隊裡挑整局合起來看過最多座位的。 */
   tablePlan92: number;
-  /** 第 92 回合 `redPlan92`（位元；紅方大局觀，站長 12/01「紅方也要有大局觀」「紅方湖中也要考慮下一湖交給誰」）：1 = 紅方持湖把下一個持湖者算進去（照兩邊都強的真人比例交給隊友，其他照公開視角的忠臣挑）。 */
+  /** 第 92 回合 `redPlan92`（位元；紅方大局觀，站長 12/01「紅方也要有大局觀」「紅方湖中也要考慮下一湖交給誰」）：1 = 紅方持湖把下一個持湖者算進去（照兩邊都強的真人比例交給隊友，其他照公開視角的忠臣挑）。 站長裁定 2026-12-02（#301 選 C）：預設 1，真人桌、機器人桌都開（取代 10/13「盡量湖隊友」；和 `redLakeDisguise50` 任一個成立就照忠臣挑）。 */
   redPlan92: number;
   /** 第 93 回合 `ironBite93`（位元；練習局回饋 12/2「鐵咬 機器人當成很正常」）：1 = 忠臣／派西隊長、2 = 紅方隊長；上一局 1 張失敗的隊留下 |T|−1 人（鐵咬）時照真人比例（隊長在 T 裡／不在 T 裡分開）保留，其他時候改派不是鐵咬的隊。 */
   ironBite93: number;
-  /** 第 93 回合 `redSpread93` = δ（練習局回饋 12/2「紅方大家想的都一樣」）：紅方隊長第 2 局起非強制、隊和同一局前面某一隊幾乎一樣時，在公開視角乾淨機率 ≥ δ × 原本的隊裡挑和前面重疊最少的。 */
+  /** 第 93 回合 `redSpread93` = δ（練習局回饋 12/2「紅方大家想的都一樣」）：紅方隊長第 2 局起非強制、隊和同一局前面某一隊幾乎一樣時，在公開視角乾淨機率 ≥ δ × 原本的隊裡挑和前面重疊最少的。 站長裁定 2026-12-02（#303 選 C）：預設 0.95（第 93 回合量的 0.8 紅方 −1.6pp；0.95 在擂台、練習房都中性），真人桌、機器人桌都開。 */
   redSpread93: number;
-  /** 第 93 回合 `exactCopy93` = δ（站長 12/02 的裁定）：藍方隊長非強制、隊 = 上一隊 − 上一個隊長 ＋ 自己（完全照派）時，在乾淨機率 ≥ δ × 原本的隊裡先挑尊重、再挑延伸／修正。 */
+  /** 第 93 回合 `exactCopy93` = δ（站長 12/02 的裁定）：藍方隊長非強制、隊 = 上一隊 − 上一個隊長 ＋ 自己（完全照派）時，在乾淨機率 ≥ δ × 原本的隊裡先挑尊重、再挑延伸／修正。 站長裁定 2026-12-02（#303 選 C）：預設 0.6、三個角色，真人桌、機器人桌都開（真人桌照第 5 次派的那一步也看，`ForwardAgent`）。 */
   exactCopy93: number;
   /** 第 93 回合 `exactCopyRoles93`（位元）：1 = 忠臣、2 = 派西、4 = 梅林；0 = 三個都算。 */
   exactCopyRoles93: number;
+  /** 第 94 回合 `redBreak94` = δ（練習局回饋 12/2「至少要有一個紅拆出去」）：相認的紅當隊長、正式流程的隊騎著公開乾淨的核心（最近一個 0 張失敗的成功隊），而且這一局已經有隊友騎過 → 在公開視角乾淨機率 ≥ δ × 原本的隊裡改派「自己＋剛好一個夥伴、不含整個核心」的隊。 */
+  redBreak94: number;
+  /** 第 94 回合 `redBreakScope94`（位元）：1 = 相認的隊友、2 = 自己的後驗確定的奧伯倫也算夥伴；0 = 兩個都算。 */
+  redBreakScope94: number;
+  /** 第 94 回合 `knightRideGuard94`（0／1）：AI騎士 紅方座位的殘差層不把引擎沒騎著的公開乾淨核心換成騎著核心的隊。 */
+  knightRideGuard94: number;
+  /** 第 94 回合 `r12Respect94` = δ（練習局回饋 12/2「不照派不代表要完全打對立」）：藍方第 1 局 1-2 的隊和 1-1 完全相反（或 1-3 走第三條路）時，在乾淨機率 ≥ δ × 原本的隊裡改派剛好留一個前面隊上的人（尊重）的隊。 */
+  r12Respect94: number;
+  /** 第 94 回合 `r12RespectRoles94`（位元）：1 = 忠臣、2 = 派西、4 = 梅林；0 = 三個都算。 */
+  r12RespectRoles94: number;
+  /** 第 94 回合 `r12RespectScope94`（位元）：1 = 1-2、2 = 1-3；0 = 只有 1-2。 */
+  r12RespectScope94: number;
+  /** 第 94 回合 `r12Mix94` = δ（站長 12/02 的 1-2 模型）：1-2 的隊長照真人同角色、同私人資訊的分類比例抽一類，引擎的隊不是這一類就換成這一類裡最好的隊（藍方乾淨機率 ≥ δ × 原本的隊）。 */
+  r12Mix94: number;
+  /** 第 94 回合 `r12MixSide94`（位元）：1 = 藍方、2 = 紅方；0 = 兩邊。 */
+  r12MixSide94: number;
+  /** 第 95 回合 `neiHeiRead95` = λ（練習局回饋 12/2「不吃我資訊就別派我」）：藍方信念把別人（不是隊長）在隊上的反對票（內黑）多算 λ 次（和其他票一樣打折；讀成「他覺得這隊有紅」）。 */
+  neiHeiRead95: number;
+  /** 第 95 回合 `neiHeiRounds95`：`neiHeiRead95` 讀哪幾局的內黑：0 = 全部、3 = 只讀第 3 局起（第 1、2 局紅方會內黑裝藍，`redEarlyBlack67`）。 */
+  neiHeiRounds95: number;
+  /** 第 95 回合 `neiHeiConsistency95` = δ：忠臣／派西隊長不派「放了內黑的人、又放了他內黑過的那一隊其他人全部」的隊（不信他就別派他）；換成乾淨機率 ≥ δ × 原本的隊裡最好的。殘差層也不能換成這種隊。 */
+  neiHeiConsistency95: number;
+  /** 第 95 回合 `knightCopyAny95`（0／1）：AI騎士 殘差層的照抄護欄看同一局前面每一次非強制提議（現行只看上一次）。 */
+  knightCopyAny95: number;
+  /** 第 95 回合 `knightExactCopy95`（0／1）：AI騎士 殘差層不能把引擎不是完全照派的隊換成完全照派（上一隊 − 上一個隊長 ＋ 自己）。 */
+  knightExactCopy95: number;
   /** 第 92 回合 `recursiveRead92` = d（1／2）：藍方信念把第 1、2 局的提議用第 d 層派隊模型遞迴讀（`belief/levelK92.ts`）。 */
   recursiveRead92: number;
   /** 第 92 回合 `r1HideBelief92`（0–1，0 = 關）：藍方貝氏信念在第 1 局任務成功（0 失敗）時，紅方藏牌的最低似然權重 P(0失敗 | R1, 1紅) ≥ h（2紅以上按比例放大且不超過 h），避免過度低估 R1 藏紅並把 R2 失敗全灌到 0家。 */
@@ -2272,6 +2299,19 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'redSpread93',
   'exactCopy93',
   'exactCopyRoles93',
+  'redBreak94',
+  'redBreakScope94',
+  'knightRideGuard94',
+  'r12Respect94',
+  'r12RespectRoles94',
+  'r12RespectScope94',
+  'r12Mix94',
+  'r12MixSide94',
+  'neiHeiRead95',
+  'neiHeiRounds95',
+  'neiHeiConsistency95',
+  'knightCopyAny95',
+  'knightExactCopy95',
   'issue238Ai01',
   'issue238Ai02',
   'issue238Ai03',
@@ -2666,6 +2706,19 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   redSpread93: 0,
   exactCopy93: 0,
   exactCopyRoles93: 0,
+  redBreak94: 0,
+  redBreakScope94: 0,
+  knightRideGuard94: 0,
+  r12Respect94: 0,
+  r12RespectRoles94: 0,
+  r12RespectScope94: 0,
+  r12Mix94: 0,
+  r12MixSide94: 0,
+  neiHeiRead95: 0,
+  neiHeiRounds95: 0,
+  neiHeiConsistency95: 0,
+  knightCopyAny95: 0,
+  knightExactCopy95: 0,
   issue238Ai01: 0,
   issue238Ai02: 0,
   issue238Ai03: 0,
@@ -3083,7 +3136,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   loyalRationality50: 3,
   lakePickSuspicion50: 0,
   assassinDerivability50: 0,
-  redLakeDisguise50: 0,
+  redLakeDisguise50: 0.5, // 站長裁定 2026-12-02（#302 第 4 題：真人桌、機器人桌都開；值照第 86 回合）
   r1ReuseRate49: 0,
   goodCleanLeadR4Fix49: 0,
   earlyWhite49: 0.5, // round 49, adopted by the site owner 2026-11-19 (100% version)
@@ -3193,10 +3246,10 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   ironBite91: 0,
   branch91: 0,
   saveTime91: 1,
-  retroWhite91: 0,
+  retroWhite91: 2.5, // 站長裁定 2026-12-02（#302 第 2 題：真人桌、機器人桌都開；值照第 91 回合）
   winWhiten91: 0,
   loyalReuse91: 0,
-  infoValue92: 0,
+  infoValue92: 0.3, // 站長裁定 2026-12-02（#302 第 1 題：真人桌、機器人桌都開；值照第 92 回合）
   infoCont92: 0,
   infoScope92: 0,
   branch92: 0,
@@ -3204,11 +3257,24 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   recursiveRead92: 0,
   r1HideBelief92: 0,
   tablePlan92: 0,
-  redPlan92: 0,
+  redPlan92: 1, // 站長裁定 2026-12-02（#301 選 C：真人桌、機器人桌都開）
   ironBite93: 0,
-  redSpread93: 0,
-  exactCopy93: 0,
+  redSpread93: 0.95, // 站長裁定 2026-12-02（#303 選 C：照派兩種桌都大幅減少；紅方隊長跟著前面的隊 16.5% → 約 7.5%，真人 11%；紅方勝率中性）
+  exactCopy93: 0.6, // 站長裁定 2026-12-02（#303 選 C：照派真人桌、機器人桌都大幅減少；藍方三個角色，完全照派 12.3% → 約 5%，真人 4.5%）
   exactCopyRoles93: 0,
+  redBreak94: 0,
+  redBreakScope94: 0,
+  knightRideGuard94: 0,
+  r12Respect94: 0,
+  r12RespectRoles94: 0,
+  r12RespectScope94: 0,
+  r12Mix94: 0,
+  r12MixSide94: 0,
+  neiHeiRead95: 0,
+  neiHeiRounds95: 0,
+  neiHeiConsistency95: 0,
+  knightCopyAny95: 0,
+  knightExactCopy95: 0,
   issue238Ai01: 0,
   issue238Ai02: 0,
   issue238Ai03: 0,
@@ -3603,6 +3669,19 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   redSpread93: 'AVALON_TUNING_RED_SPREAD_93',
   exactCopy93: 'AVALON_TUNING_EXACT_COPY_93',
   exactCopyRoles93: 'AVALON_TUNING_EXACT_COPY_ROLES_93',
+  redBreak94: 'AVALON_TUNING_RED_BREAK_94',
+  redBreakScope94: 'AVALON_TUNING_RED_BREAK_SCOPE_94',
+  knightRideGuard94: 'AVALON_TUNING_KNIGHT_RIDE_GUARD_94',
+  r12Respect94: 'AVALON_TUNING_R12_RESPECT_94',
+  r12RespectRoles94: 'AVALON_TUNING_R12_RESPECT_ROLES_94',
+  r12RespectScope94: 'AVALON_TUNING_R12_RESPECT_SCOPE_94',
+  r12Mix94: 'AVALON_TUNING_R12_MIX_94',
+  r12MixSide94: 'AVALON_TUNING_R12_MIX_SIDE_94',
+  neiHeiRead95: 'AVALON_TUNING_NEI_HEI_READ_95',
+  neiHeiRounds95: 'AVALON_TUNING_NEI_HEI_ROUNDS_95',
+  neiHeiConsistency95: 'AVALON_TUNING_NEI_HEI_CONSISTENCY_95',
+  knightCopyAny95: 'AVALON_TUNING_KNIGHT_COPY_ANY_95',
+  knightExactCopy95: 'AVALON_TUNING_KNIGHT_EXACT_COPY_95',
   issue238Ai01: 'AVALON_TUNING_ISSUE_238_AI_01',
   issue238Ai02: 'AVALON_TUNING_ISSUE_238_AI_02',
   issue238Ai03: 'AVALON_TUNING_ISSUE_238_AI_03',
@@ -4355,6 +4434,46 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     if (!Number.isFinite(value) || value < 0 || value > 5) throw new Error(`${name} needs a number in [0, 5], got "${raw}"`);
     return { [name]: value } as Partial<AgentTuning>;
   }
+  if (name === 'redBreak94' || name === 'r12Respect94' || name === 'r12Mix94') {
+    const value = raw === undefined ? 0.5 : Number.parseFloat(raw);
+    if (!Number.isFinite(value) || value < 0 || value > 1) throw new Error(`${name} needs a number in [0, 1], got "${raw}"`);
+    return { [name]: value } as Partial<AgentTuning>;
+  }
+  if (name === 'redBreakScope94' || name === 'r12RespectScope94' || name === 'r12MixSide94') {
+    const value = raw === undefined ? 0 : Number.parseInt(raw, 10);
+    if (!Number.isInteger(value) || value < 0 || value > 3) throw new Error(`${name} needs an integer 0–3, got "${raw}"`);
+    return { [name]: value } as Partial<AgentTuning>;
+  }
+  if (name === 'neiHeiRead95') {
+    const value = raw === undefined ? 1 : Number.parseFloat(raw);
+    if (!Number.isFinite(value) || value < 0 || value > 5) throw new Error(`neiHeiRead95 needs a number in [0, 5], got "${raw}"`);
+    return { neiHeiRead95: value };
+  }
+  if (name === 'neiHeiRounds95') {
+    const value = raw === undefined ? 3 : Number.parseInt(raw, 10);
+    if (value !== 0 && value !== 3) throw new Error(`neiHeiRounds95 needs 0 or 3, got "${raw}"`);
+    return { neiHeiRounds95: value };
+  }
+  if (name === 'neiHeiConsistency95') {
+    const value = raw === undefined ? 0.5 : Number.parseFloat(raw);
+    if (!Number.isFinite(value) || value < 0 || value > 1) throw new Error(`neiHeiConsistency95 needs a number in [0, 1], got "${raw}"`);
+    return { neiHeiConsistency95: value };
+  }
+  if (name === 'knightCopyAny95' || name === 'knightExactCopy95') {
+    const value = raw === undefined ? 1 : Number.parseInt(raw, 10);
+    if (value !== 0 && value !== 1) throw new Error(`${name} needs 0 or 1, got "${raw}"`);
+    return { [name]: value } as Partial<AgentTuning>;
+  }
+  if (name === 'knightRideGuard94') {
+    const value = raw === undefined ? 1 : Number.parseInt(raw, 10);
+    if (value !== 0 && value !== 1) throw new Error(`knightRideGuard94 needs 0 or 1, got "${raw}"`);
+    return { knightRideGuard94: value };
+  }
+  if (name === 'r12RespectRoles94') {
+    const value = raw === undefined ? 0 : Number.parseInt(raw, 10);
+    if (!Number.isInteger(value) || value < 0 || value > 7) throw new Error(`r12RespectRoles94 needs an integer 0–7, got "${raw}"`);
+    return { r12RespectRoles94: value };
+  }
   if (name === 'ironBite93') {
     const value = raw === undefined ? 3 : Number.parseInt(raw, 10);
     if (!Number.isInteger(value) || value < 0 || value > 3) throw new Error(`ironBite93 needs an integer 0–3, got "${raw}"`);
@@ -4864,9 +4983,12 @@ export function tuningFromEnv(env: NodeJS.ProcessEnv = process.env): Partial<Age
   return out;
 }
 
-/** 正式預設 + 環境變數覆寫。 */
+/**
+ * 正式預設 + 環境變數覆寫。鐵邏輯閘門（`IronLogic.ts`：`teamDominanceGate`、`mustFailGate`）環境變數關不掉
+ * （站長 2026-12-02「這種都是很基本的 鐵邏輯規則 不能犯的」）；`tuningFromEnv` 照樣讀得到，量測腳本明確傳入時才用。
+ */
 export function getDefaultAgentTuning(env: NodeJS.ProcessEnv = process.env): AgentTuning {
-  return { ...DEFAULT_AGENT_TUNING, ...tuningFromEnv(env) };
+  return lockIronLogic({ ...DEFAULT_AGENT_TUNING, ...tuningFromEnv(env) });
 }
 
 /** 合併成完整物件：`base`（預設 = 正式預設 + 環境變數）再套 `overrides`。 */

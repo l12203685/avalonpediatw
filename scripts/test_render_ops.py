@@ -156,7 +156,8 @@ class RenderOpsTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertTrue(all(m == "GET" for m, _ in self.fake.calls))
         self.assertIn("DISCORD_BOT_TOKEN: MISSING on Render, set in GitHub secrets", out)
-        self.assertIn("GITHUB_ACCOUNTS_TOKEN: still on Render", out)
+        self.assertIn("GITHUB_ACCOUNTS_TOKEN (dormant, Issue #306): set on Render", out)
+        self.assertNotIn("GITHUB_ACCOUNTS_TOKEN: still on Render", out)
         self.assertIn(f"LINE groups seen in the last 6 days of logs: 1 ({ops.short(GROUP)})", out)
         self.assert_no_values_leak(out, list(SECRETS.values()) + ["discord-gh-token-0123456789", GROUP])
         self.assert_plain_values_not_masked(out)
@@ -172,7 +173,8 @@ class RenderOpsTest(unittest.TestCase):
         puts = [p for m, p in self.fake.calls if m == "PUT"]
         self.assertNotIn(f"/services/{TARGET_ID}/env-vars/LINE_BOT_CHANNEL_SECRET", puts)  # unchanged → untouched
         self.assertEqual(env["LOBBY_MIRROR_LINE_GROUP_ID"], GROUP)  # from the log line
-        self.assertNotIn("GITHUB_ACCOUNTS_TOKEN", env)
+        self.assertEqual(env["GITHUB_ACCOUNTS_TOKEN"], SECRETS["GITHUB_ACCOUNTS_TOKEN"])  # dormant (#306): kept
+        self.assertNotIn(("DELETE", f"/services/{TARGET_ID}/env-vars/GITHUB_ACCOUNTS_TOKEN"), self.fake.calls)
         self.assertNotIn("GITHUB_RECORDS_TOKEN", env)
         self.assertEqual(env["JWT_SECRET"], SECRETS["JWT_SECRET"])  # no rotation unless asked
         self.assertIn(("POST", f"/services/{TARGET_ID}/deploys"), self.fake.calls)

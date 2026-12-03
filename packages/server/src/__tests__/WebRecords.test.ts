@@ -10,6 +10,7 @@ import {
   lakeClaimLabel,
   matchesRecords,
   matchingSeats,
+  recordsQueryTerms,
   missionIsRed,
   outcomeOf,
   recordsHash,
@@ -191,6 +192,36 @@ describe('web records: filters', () => {
     expect(matchesRecords(BROKEN, { ...f, query: '玩家A' })).toBe(false);
     expect(matchingSeats(POST, 'c')).toEqual(['3']);
     expect(matchingSeats(POST, '')).toEqual([]);
+  });
+
+  it('站長 2026-12-02: 空格、逗號（, ，）、頓號（、）組合搜尋，每個詞都要符合；"雙引號" 保留空格', () => {
+    const f = EMPTY_RECORDS_FILTER;
+    const q = (query: string, post: RecordPost = POST): boolean => matchesRecords(post, { ...f, query });
+    // 同一局的兩個玩家
+    expect(q('玩家A 玩家C')).toBe(true);
+    expect(matchingSeats(POST, '玩家A 玩家C')).toEqual(['1', '3']);
+    // 玩家＋配置
+    expect(q(`玩家B ${GAME.config}`)).toBe(true);
+    expect(q(`玩家B ${GAME.config.slice(0, 4)}`)).toBe(true);
+    expect(q('玩家B 123456')).toBe(false);
+    // 半形逗號、全形逗號、頓號、全形空格一樣
+    for (const sep of [',', '，', '、', '　', ' , ']) expect(q(`玩家A${sep}玩家J`)).toBe(true);
+    expect(matchingSeats(POST, '玩家A，玩家J')).toEqual(['1', '0']);
+    // 雙引號：暱稱有空格
+    const spaced: RecordPost = { ...POST, game: { ...GAME, names: ['阿 瓦', ...NAMES.slice(1)] } };
+    expect(q('"阿 瓦"', spaced)).toBe(true);
+    expect(q('"阿 瓦" 玩家B', spaced)).toBe(true);
+    expect(matchingSeats(spaced, '"阿 瓦"')).toEqual(['1']);
+    expect(q('"瓦 阿"', spaced)).toBe(false);
+    // 有一個詞不符合就不算
+    expect(q('玩家A 玩家Z')).toBe(false);
+    expect(q('一般場 S9999')).toBe(false);
+    // 空的詞不算
+    expect(q(' , ，、 ')).toBe(true);
+    expect(q('玩家A,,  ，')).toBe(true);
+    expect(recordsQueryTerms('玩家A,,"阿 瓦"、 870563')).toEqual(['玩家A', '阿 瓦', '870563']);
+    // 其他篩選照樣同時成立
+    expect(matchesRecords(POST, { ...f, query: '玩家A 玩家C', from: '2026-10-26' })).toBe(false);
   });
 });
 

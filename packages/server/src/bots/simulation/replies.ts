@@ -92,7 +92,7 @@ export function roleShort(role: Role): string {
 
 /** 百科的角色代碼字（「刺7娜5莫3奧9派2梅1」）。 */
 const ROLE_CODE: Readonly<Record<Role, string>> = {
-  merlin: '梅', percival: '派', loyal: '忠', assassin: '刺', morgana: '娜', mordred: '莫', oberon: '奧', minion: '爪',
+  merlin: '梅', percival: '派', loyal: '忠', assassin: '刺', morgana: '娜', mordred: '德', oberon: '奧', minion: '爪',
 };
 
 /** 紅數：`2 紅`、`1-3 紅`。 */
@@ -382,8 +382,8 @@ export interface StartInput {
   resultsPrivate?: boolean;
   /** 今天的主題（/模擬 今天）。 */
   theme?: string;
-  /** 自動選 spot：同一局另外值得想的題（最後一行前加一行）。 */
-  alsoWorth?: { exerciseId: string; label: string }[];
+  /** 同樣局面的其他局的題號（similarSpots.ts；指令列前加一行）。 */
+  similar?: readonly string[];
 }
 
 const START_FIRST = '第 1 局第一個隊長，前面沒有派票';
@@ -397,7 +397,7 @@ export function formatStart(input: StartInput): string {
   if (input.theme) parts.push({ text: `（今天${input.theme}）` });
   if (!shown.some((e) => e.kind === 'proposal')) parts.push({ text: START_FIRST });
   else parts.push({ text: codeBlock(compactEventLines(shown, seat, game), platform) });
-  if (input.alsoWorth?.length) parts.push({ text: alsoWorthLine(input.alsoWorth) });
+  if (input.similar?.length) parts.push({ text: similarSpotsLine(input.similar) });
   parts.push({ text: `\n${answerFooter(input.shared, input.resultsPrivate)}` });
   return assembleReply(parts);
 }
@@ -421,7 +421,7 @@ export function formatAssassinStart(input: Omit<StartInput, 'decision'>): string
   if (input.theme) parts.push({ text: `（今天${input.theme}）` });
   parts.push({ text: codeBlock(compactEventLines(shown, seat, game), platform) });
   parts.push({ text: '三藍，輪到你刺' });
-  if (input.alsoWorth?.length) parts.push({ text: alsoWorthLine(input.alsoWorth) });
+  if (input.similar?.length) parts.push({ text: similarSpotsLine(input.similar) });
   parts.push({ text: `\n${assassinFooter(input.shared, input.resultsPrivate)}` });
   return assembleReply(parts);
 }
@@ -475,6 +475,7 @@ export function formatLakeStart(input: Omit<StartInput, 'decision'> & { fails: s
   parts.push({ text: `【模擬瓦 ${input.exerciseId}】${identityLine(seat, game.seatRoles[seat - 1], sight)}` });
   parts.push({ text: codeBlock(compactEventLines(shown, seat, game), platform) });
   parts.push({ text: `湖中女神在你手上（${input.fails}），要湖誰？可以湖：${input.targets.map(seatLabel).join(' ')}` });
+  if (input.similar?.length) parts.push({ text: similarSpotsLine(input.similar) });
   parts.push({ text: `\n${lakeFooter(input.shared, input.resultsPrivate)}` });
   return assembleReply(parts);
 }
@@ -1142,7 +1143,7 @@ export function resultText(g: SimGame): string {
   return g.assassinTargetSeat ? `三藍活（刺 ${seatLabel(g.assassinTargetSeat)}，沒刺中）` : '三藍活';
 }
 
-/** 「1梅 2派 3莫 4忠 5娜 6忠 7刺 8忠 9奧 0忠」：1～0 家各是什麼角色（Edward 2026-11-19）。 */
+/** 「1梅 2派 3德 4忠 5娜 6忠 7刺 8忠 9奧 0忠」：1～0 家各是什麼角色（Edward 2026-11-19）。 */
 export function seatRolesLine(game: Pick<SimGame, 'seatRoles'>): string {
   return game.seatRoles.map((r, i) => `${seatChar(i + 1)}${ROLE_CODE[r] ?? '?'}`).join(' ');
 }
@@ -1177,7 +1178,7 @@ export function formatReveal(input: RevealInput): string {
     const i = g.seatRoles.indexOf(r);
     return i < 0 ? '?' : seatChar(i + 1);
   }).join('');
-  parts.push({ text: `【${input.exerciseId} 公布】配置: 刺娜莫奧派梅 ${seats}` });
+  parts.push({ text: `【${input.exerciseId} 公布】配置: 刺娜德奧派梅 ${seats}` });
   // Edward 2026-11-19：公布時把 1～0 家各是什麼角色也列出來。
   parts.push({ text: seatRolesLine(g) });
   // Edward 2026-11-20：座位下面再列 1～0 家是誰（名字從網站的牌譜紀錄對來，對不到就不印）。
@@ -1251,7 +1252,7 @@ const HELP_END = '/結束\u3000不公布，直接結束';
 const HELP_ANALYSIS_WORDS = '剛剛那次 /派 的完整解讀（真人怎麼派、你放出的資訊、邏輯、同位置真人）';
 const HELP_MID_WORDS = '從那一局第 5 次（尾派）或第 5 局開始，坐那次的隊長（2-5、3-5 有篩；4局＝第 4 局忠臣當隊長的任何一次；可以加角色、座位）';
 /** 什麼都沒指定的 /模擬（2026-11-19：抽一局，從最值得想的 spot 開始，見 spotValue.ts）。 */
-const HELP_RANDOM_WORDS = '抽一局，從這局最值得想的地方開始（附同一局另外值得想的題號）';
+const HELP_RANDOM_WORDS = '抽一局，從這局最值得想的地方開始（最後附同樣局面的其他局）';
 const HELP_KILL_WORDS = '刺殺題：你是刺客，看完整局後 /刺 座位';
 const HELP_TODAY_WORDS = '每週主題：一刺殺 二派西 三1-5 四3-5 五2-5 六第4局忠臣 日第5局';
 
@@ -1388,7 +1389,7 @@ export function noMidText(round: number, anyAttempt?: boolean): string {
 
 /**
  * 正式題號 → 「局號 位置」的打法（2026-11-21：玩家想跳到同一局的別的時間點，`K7Q2M-5 1-1`、`K7Q2M 3-5` 都回用法）：
- * `K7Q2M-3-5` → `K7Q2M 3-5`、`K7Q2M-4` → `K7Q2M 4家`、`K7Q2M-A` → `K7Q2M 刺殺`。看不懂就照原樣。
+ * `K7Q2M-3-5` → `K7Q2M 3-5`、`K7Q2M-4` → `K7Q2M 4家`、`K7Q2M-A` → `K7Q2M 刺殺`、`K7Q2M-L1` → `K7Q2M L1`。看不懂就照原樣。
  */
 export function spacedExerciseId(exerciseId: string): string {
   const m = /^([0-9A-Z]+)-(.+)$/.exec(exerciseId);
@@ -1397,12 +1398,13 @@ export function spacedExerciseId(exerciseId: string): string {
   return `${m[1]} ${pos}`;
 }
 
-/** 自動選 spot 時同一局另外值得想的題（一行，照打就能開：/模擬 K7Q2M 刺殺）。 */
-export function alsoWorthLine(items: readonly { exerciseId: string; label: string }[]): string {
-  return `這局也值得想：${items.map((i) => {
-    const typed = spacedExerciseId(i.exerciseId);
-    return typed.endsWith(` ${i.label}`) ? `/模擬 ${typed}` : `/模擬 ${typed}（${i.label}）`;
-  }).join('、')}`;
+/**
+ * 同樣局面的其他局（一行，照打就能開：/模擬 K7Q2M 3-2）。站長 2026-12-02：「你的值得想 應該是放同樣狀況的其他局 而不是同一局」；
+ * 以前是「這局也值得想」（同一局的其他題）。只列題號（局號＋位置），不帶角色或任何隱藏資訊
+ * （站長 2026-12-02：「你這種出題 直接讓大家知道3-2是派西」）。
+ */
+export function similarSpotsLine(exerciseIds: readonly string[]): string {
+  return `同樣局面的其他局：${exerciseIds.map((id) => `/模擬 ${spacedExerciseId(id)}`).join('、')}`;
 }
 
 export function noAssassinText(): string {

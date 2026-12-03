@@ -21,6 +21,9 @@
     "scripts/arenaDaily.ts",
     "scripts/arenaAcd.ts",
     "scripts/leagueExploiter.ts",
-    "scripts/knights/rsi/**/*.ts"
+    "scripts/knights/rsi/**/*.ts",
+    "scripts/externalSiteRules.ts",
+    "scripts/avalonGameAdapter.ts",
+    "scripts/avalonGameCom.ts"
   ]
 }

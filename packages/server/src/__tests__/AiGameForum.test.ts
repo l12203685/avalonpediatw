@@ -57,11 +57,22 @@ function mockDiscord(opts: { tags?: { id: string; name: string }[]; patchOk?: bo
   return { calls, fetchImpl: fetchImpl as unknown as typeof fetch };
 }
 
-describe('論壇標籤「百科AI對局」', () => {
+describe('論壇標籤「AI騎士對局」（站長裁定 2026-12-02 #306；舊的「百科AI對局」照樣認）', () => {
   it('已經有就直接用，不改論壇', async () => {
-    const dc = mockDiscord({ tags: [{ id: '7', name: '百科AI對局' }] });
+    const dc = mockDiscord({ tags: [{ id: '7', name: 'AI騎士對局' }] });
     expect(await ensureAiGameTag({ token: 't', forumId: FORUM, fetchImpl: dc.fetchImpl })).toBe('7');
     expect(dc.calls.map((c) => c.method)).toEqual(['GET']);
+  });
+
+  it('只有舊的「百科AI對局」：用舊的，不另外加', async () => {
+    const dc = mockDiscord({ tags: [{ id: '6', name: '百科AI對局' }] });
+    expect(await ensureAiGameTag({ token: 't', forumId: FORUM, fetchImpl: dc.fetchImpl })).toBe('6');
+    expect(dc.calls.map((c) => c.method)).toEqual(['GET']);
+  });
+
+  it('新舊都有：用新的', async () => {
+    const dc = mockDiscord({ tags: [{ id: '6', name: '百科AI對局' }, { id: '7', name: 'AI騎士對局' }] });
+    expect(await ensureAiGameTag({ token: 't', forumId: FORUM, fetchImpl: dc.fetchImpl })).toBe('7');
   });
 
   it('沒有就加上去（保留原有的標籤）', async () => {
@@ -71,7 +82,7 @@ describe('論壇標籤「百科AI對局」', () => {
     const patch = dc.calls.find((c) => c.method === 'PATCH')!;
     expect(JSON.parse(String(patch.body)).available_tags).toEqual([
       { id: '1566833113248571515', name: '錯誤', moderated: false, emoji_id: null, emoji_name: null },
-      { name: '百科AI對局', moderated: false },
+      { name: 'AI騎士對局', moderated: false },
     ]);
   });
 
@@ -136,5 +147,25 @@ describe('貼一局', () => {
     expect(resolveAiGameForumId({ AI_GAME_FORUM_CHANNEL_ID: 'off' })).toBe('');
     // 已刪除的 #百科問題回報：環境變數還指著它也改用 #牌譜紀錄與覆盤。
     expect(resolveAiGameForumId({ AI_GAME_FORUM_CHANNEL_ID: '1566833113248571514' })).toBe('1132683080134578276');
+  });
+});
+
+describe('貼一局：論壇有「AI騎士對局」標籤時一起掛（站長裁定 2026-12-02 #306）', () => {
+  const tagsOf = async (tags: { id: string; name: string }[]): Promise<string[]> => {
+    const dc = mockDiscord({ tags });
+    await postAiGameTrace(trace(12), { token: 't', forumId: FORUM, fetchImpl: dc.fetchImpl, gapMs: 0 });
+    const create = dc.calls.find((c) => c.url.endsWith('/threads'))!;
+    return JSON.parse(String((create.body as FormData).get('payload_json'))).applied_tags;
+  };
+  it('有新的：掛新的', async () => {
+    expect(await tagsOf([{ id: '7', name: '模擬' }, { id: '8', name: '線瓦' }, { id: '12', name: 'AI騎士對局' }, { id: '13', name: '百科AI對局' }])).toEqual(['7', '8', '12']);
+  });
+  it('只有舊的：掛舊的', async () => {
+    expect(await tagsOf([{ id: '7', name: '模擬' }, { id: '8', name: '線瓦' }, { id: '13', name: '百科AI對局' }])).toEqual(['7', '8', '13']);
+  });
+  it('都沒有：不掛、也不新增', async () => {
+    const dc = mockDiscord({ tags: [{ id: '7', name: '模擬' }] });
+    await postAiGameTrace(trace(12), { token: 't', forumId: FORUM, fetchImpl: dc.fetchImpl, gapMs: 0 });
+    expect(dc.calls.some((c) => c.method === 'PATCH')).toBe(false);
   });
 });

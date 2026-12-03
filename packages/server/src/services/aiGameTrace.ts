@@ -17,15 +17,17 @@
 
 export const AI_GAME_FORMAT = 'avalon-ai-game';
 export const AI_GAME_VERSION = 1;
-/**
- * 論壇標籤（DC 上已經建好的標籤名字，不跟著改名：改了機器人會另外加一個新標籤，舊討論串也還掛舊的）。
- * 站長 2026-11-26 百科AI 改名 AI騎士 之後，新討論串的標題開頭是 AI_GAME_THREAD_PREFIX；讀的時候新舊都認。
- */
-export const AI_GAME_TAG_NAME = '百科AI對局';
 /** 討論串標題開頭（站長 2026-11-26 起）。 */
 export const AI_GAME_THREAD_PREFIX = 'AI騎士對局';
+/**
+ * 論壇標籤（站長裁定 2026-12-02，#306：「百科AI對局」改名成「AI騎士對局」）。機器人只認論壇上已經有的標籤、不自己新增；
+ * 新的找不到時用舊的（`AI_GAME_TAG_NAME_OLD`），舊討論串的標題、標籤照樣認得。
+ */
+export const AI_GAME_TAG_NAME = 'AI騎士對局';
+/** 2026-12-02 以前的標籤名字（舊討論串；讀的時候照樣認）。 */
+export const AI_GAME_TAG_NAME_OLD = '百科AI對局';
 /** 認得出的標題開頭／記號（新舊都認）：舊的「百科AI對局」「含百科機器人」，新的「AI騎士對局」「含AI騎士」。 */
-export const AI_GAME_TITLE_MARKS = { prefixes: [AI_GAME_THREAD_PREFIX, AI_GAME_TAG_NAME], contains: ['含AI騎士', '含百科機器人'] } as const;
+export const AI_GAME_TITLE_MARKS = { prefixes: [AI_GAME_THREAD_PREFIX, AI_GAME_TAG_NAME_OLD], contains: ['含AI騎士', '含百科機器人'] } as const;
 /** Discord 一則訊息的上限是 2000 字；留一點餘裕。 */
 export const DISCORD_MESSAGE_MAX = 1900;
 /** 後續訊息最多幾則（9 個百科AI 一桌時決定很多，其餘看附檔／網站）。 */
@@ -207,10 +209,18 @@ export function configText(seats: readonly AiGameSeat[]): string {
     .filter(Boolean).join('、');
 }
 
+/**
+ * 練習台的角色名 → 顯示用：練習台把忠臣寫成「雜魚1」「雜魚2」…，本站一律寫「忠臣」（站長 2026-12-02「不要出現"雜魚" 一律
+ * 都稱"忠臣"」）；其他角色名照舊。
+ */
+export function seatRoleText(role: string): string {
+  return /^(?:雜魚|杂鱼|忠臣)\d*$/u.test((role ?? '').trim()) ? '忠臣' : role;
+}
+
 /** 一位百科AI 座位的介紹：「3家 派西維爾（百科AI_21）」。 */
 function aiSeatText(t: AiGameTrace, seat: AiGameSeat): string {
   const d = t.decisions.find((x) => x.seat === seat.seat);
-  const role = seat.role || (d ? roleZh(d.role) : '?');
+  const role = seatRoleText(seat.role) || (d ? roleZh(d.role) : '?');
   return `${seatZh(seat.seat)} ${role}（${seat.name || d?.nick || 'AI騎士'}）`;
 }
 
@@ -386,7 +396,7 @@ export function aiGameFollowups(t: AiGameTrace, siteUrl?: string): string[] {
 
 /** trace.txt：完整的可讀版（摘要、座位、每一局的公開紀錄與百科AI 的決定，含嫌疑與夜晚資訊）。 */
 export function aiGameText(t: AiGameTrace): string {
-  const seats = t.seats.map((s) => `${seatZh(s.seat)} ${s.role || '?'}${s.team ? `（${s.team === 'good' ? '藍' : '紅'}）` : ''} ${s.name}${s.ai ? '【AI騎士】' : ''}`);
+  const seats = t.seats.map((s) => `${seatZh(s.seat)} ${seatRoleText(s.role) || '?'}${s.team ? `（${s.team === 'good' ? '藍' : '紅'}）` : ''} ${s.name}${s.ai ? '【AI騎士】' : ''}`);
   const body = [
     aiGameThreadName(t),
     `房間：${[oneLine(t.title), t.room].filter(Boolean).join('／')}`,

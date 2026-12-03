@@ -13,6 +13,7 @@
 import { chatMoodActive, describeChatMood, type ChatMoodConfig } from '@avalon/shared';
 import type { AgentTuning } from '../ai/AgentTuning';
 import type { HeuristicAgent } from '../ai/HeuristicAgent';
+import { isIronLogicKey, stripIronLogic } from '../ai/IronLogic';
 import { buildKnightAgent, knightLayerOf, liveResidualEnabled } from './knightAgent';
 import GENERATED from './knights.generated.json';
 import { knobFor } from './knobs';
@@ -191,7 +192,8 @@ export function knightTuningOverrides(id: string | null | undefined, role: strin
   for (const layer of layers) {
     if (!layer) continue;
     for (const [k, v] of Object.entries(layer)) {
-      if (!knobFor(k) || v === undefined) continue;
+      // 鐵邏輯閘門（`IronLogic.ts`，站長 2026-12-02）：騎士的開關、網站上即時調的第 2 層都關不掉。
+      if (!knobFor(k) || v === undefined || isIronLogicKey(k)) continue;
       out[k] = v;
     }
   }
@@ -227,7 +229,8 @@ export function createKnightAgent(
   opts: { residual?: boolean } = {},
 ): HeuristicAgent {
   const knight = getKnight(knightId);
-  const tuning = knight?.profile ? { ...base, ...knightTuningOverrides(knight.id, role, team) } : base;
+  // 真人桌的讀法（`base`）和騎士的開關都不能關掉鐵邏輯閘門（`IronLogic.ts`）。
+  const tuning = stripIronLogic(knight?.profile ? { ...base, ...knightTuningOverrides(knight.id, role, team) } : { ...base });
   const useResidual = opts.residual ?? liveResidualEnabled();
   const mood = knight ? knightChatMoodConfig(knight.id) : undefined;
   return buildKnightAgent(agentId, tuning, useResidual ? knightLayerOf(knight?.profile) : undefined, knight?.profile?.residualOff, chatMoodActive(mood) ? mood : null);

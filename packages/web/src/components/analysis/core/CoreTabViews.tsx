@@ -17,6 +17,8 @@ import DiscoveryList from '../discovery/DiscoveryList';
 import DiscoveryBlock from '../discovery/DiscoveryBlock';
 import { useDiscoveryNav } from '../discovery/discoveryNav';
 import TwoRedCohortView from '../cohort/TwoRedCohortView';
+import DecisiveBoard from '../decisive/DecisiveBoard';
+import OpeningCrosstab from '../crosstab/OpeningCrosstab';
 import { MoreDetails, SectionTabs, useSectionTab } from '../ui';
 import { useMinCellGames } from '../OutcomeBlocksTable';
 import CoreHeadlines, { LakeHeadline, MissionsHeadline, TeamsVotesHeadline } from './CoreHeadlines';
@@ -93,13 +95,17 @@ export function LakeCoreTab({ onJump }: { onJump?: (target: CoreTarget) => void 
   );
 }
 
-/** ③ 派隊與投票：派隊（隊長、1-1）／投票（黑白球）／兩紅之後的派隊（強者怎麼派）。 */
+/** ③ 派隊與投票：派隊（隊長、1-1）／投票（黑白球）／兩紅之後的派隊（強者怎麼派）／決定性票／1-1 派法交叉表。 */
 export function TeamsVotesCoreTab(): JSX.Element {
   const { t } = useTranslation('common');
   const items: { id: TeamsVotesSub; label: string }[] = [
     { id: 'votes', label: t(`${K}.sub.votes`) },
     { id: 'teams', label: t(`${K}.sub.teams`) },
     { id: 'twoRed', label: t(`${K}.sub.twoRed`) },
+    // 站長 2026-12-02：「關鍵內黑外白應該放到數據分析區才對 不是勝率統計」（原本在戰績排行）
+    { id: 'decisive', label: t('analytics.decisive.tab') },
+    // 2026-12-02：原本在百科主控台；主控台搬到 GitHub，這張是分析，搬到這裡（#crosstab）
+    { id: 'crosstab', label: t(`${K}.sub.crosstab`) },
   ];
   const [active, setView] = useSectionTab<TeamsVotesSub>(items, { defaultValue: 'votes', persistKey: CORE_PERSIST.teamsVotes });
   const view: TeamsVotesSub = active ?? 'votes';
@@ -108,8 +114,8 @@ export function TeamsVotesCoreTab(): JSX.Element {
   const [detailOpen, setDetailOpen] = useState(false);
   if (nav.view === 'twoRedCohort' && !detailOpen) setDetailOpen(true);
   useEffect(() => {
-    if (nav.view !== 'twoRedCohort') return;
-    setView('twoRed');
+    if (nav.view !== 'twoRedCohort' && nav.view !== 'decisive' && nav.view !== 'crosstab') return;
+    setView(nav.view === 'twoRedCohort' ? 'twoRed' : nav.view);
     nav.consumeView();
   }, [nav.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
@@ -119,6 +125,8 @@ export function TeamsVotesCoreTab(): JSX.Element {
         {(v) => {
           if (v === 'teams') return <><TeamsTab /><DiscoveryBlock page="teams" /></>;
           if (v === 'twoRed') return <TwoRedCohortView key={detailOpen ? 'open' : 'glance'} detailOpen={detailOpen} />;
+          if (v === 'decisive') return <DecisiveBoard />;
+          if (v === 'crosstab') return <OpeningCrosstab />;
           return <><VotesTab /><DiscoveryBlock page="votes" /></>;
         }}
       </SectionTabs>

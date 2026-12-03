@@ -61,7 +61,7 @@ describe('GET /auth/providers', () => {
   it('reports every OAuth flow that cannot complete as false (public, no token needed)', async () => {
     const res = await request(app).get('/auth/providers');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ discord: false, line: false, google: false });
+    expect(res.body).toEqual({ discord: false, line: false, google: false, github: false });
     expect(res.headers['cache-control']).toContain('max-age');
   });
 });

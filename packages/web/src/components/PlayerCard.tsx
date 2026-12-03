@@ -93,7 +93,7 @@ interface PlayerCardProps {
   /**
    * 忠臣視角 (#107 Edward 2026-04-25 right-top eye toggle). When true:
    *   - Self & others render as a generic loyal silhouette: avatar uses the
-   *     unknown / 雜魚 portrait, border drops the team-coloured gradient.
+   *     unknown / 忠臣 portrait, border drops the team-coloured gradient.
    *   - Own inline role badge (RoleAvatar + 角色名 + 陣營 chip) is hidden.
    * Server data isn't mutated — it's a UI-only blindfold so the viewer is
    * forced to read public behaviour like a vanilla 忠臣. Toggling off restores
@@ -277,7 +277,7 @@ export default function PlayerCard({
   // 忠臣視角 — derive the displayed role for the bg portrait. We never mutate
   // the player prop; we just compute the view-only role used to pick avatar
   // art. `effectiveRole === null` forces pickAvatarUrl to return the generic
-  // 雜魚 silhouette so loyal-view collapses to the same UI as unknown roles.
+  // 忠臣 silhouette so loyal-view collapses to the same UI as unknown roles.
   const effectiveRole = loyalView ? null : (player.role ?? null);
   const effectiveTeam = loyalView ? null : (player.team ?? null);
 
@@ -761,10 +761,10 @@ export default function PlayerCard({
       transition={{ duration: 0.18 }}
       className={
         compact
-          ? `pointer-events-none fixed z-40 max-w-[min(240px,30vw)] truncate rounded-xl bg-slate-900/90 backdrop-blur-sm border border-white/25 px-2 py-1 text-[11px] leading-tight text-white shadow-lg ${
+          ? `pointer-events-none fixed z-40 max-w-[min(240px,30vw)] truncate rounded-xl bg-slate-900 border border-white/25 px-2 py-1 text-[11px] leading-tight text-white shadow-lg ${
               side === 'left' ? 'rounded-tl-none' : 'rounded-tr-none'
             }`
-          : `pointer-events-none fixed z-40 w-max max-w-[140px] truncate rounded-xl bg-slate-900/90 backdrop-blur-sm border border-white/20 px-2 py-1 text-[10px] leading-tight text-white shadow-md ${
+          : `pointer-events-none fixed z-40 w-max max-w-[140px] truncate rounded-xl bg-slate-900 border border-white/20 px-2 py-1 text-[10px] leading-tight text-white shadow-md ${
               side === 'left' ? 'rounded-tr-none' : 'rounded-tl-none'
             }`
       }

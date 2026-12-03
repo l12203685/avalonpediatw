@@ -20,7 +20,7 @@ import { tuningForOpponent, type OpponentType } from '../../ai/humanProfile';
 import { ForwardAgent } from '../../ai/forward/ForwardAgent';
 import { bayesOptionsOf, bayesRedShare, bayesTeamClean, bayesTeamRedsBelow, bayesWorlds } from '../../ai/belief/BayesBelief';
 import { DEFAULT_KNIGHT_ID, getKnight, knightTuningOverrides } from '../../arena/knights';
-import { knightLayerOf, knightPolicyOf, type KnightPolicy } from '../../arena/knightAgent';
+import { guardedKnightLake, guardedKnightTeam, knightLayerOf, knightPolicyOf, type KnightPolicy } from '../../arena/knightAgent';
 import { deriveValidLakeTargets } from '../../ai/LakePolicy';
 import { isRed, type SimGame } from './scenario';
 
@@ -205,8 +205,8 @@ export interface AiPickOptions {
   knightId?: string | null;
 }
 
-/** 一位騎士在題目那一家的開關和殘差層；百科／不認得 → null。 */
-interface SimKnight { name: string; overrides: Partial<AgentTuning>; residual: KnightPolicy | null }
+/** 一位騎士在題目那一家的開關、殘差層和護欄用的參數；百科／不認得 → null。 */
+interface SimKnight { name: string; overrides: Partial<AgentTuning>; tuning: AgentTuning; residual: KnightPolicy | null }
 
 function simKnight(game: SimGame, seat: number, knightId: string | null | undefined): SimKnight | null {
   const k = knightId && knightId !== DEFAULT_KNIGHT_ID ? getKnight(knightId) : undefined;
@@ -217,7 +217,7 @@ function simKnight(game: SimGame, seat: number, knightId: string | null | undefi
   const layer = knightLayerOf(k.profile);
   const tuning = { ...tuningForOpponent(SIM_OPPONENT, DEFAULT_AGENT_TUNING), ...overrides };
   const residual = layer ? knightPolicyOf(layer, tuning) : null;
-  return { name: k.baseName, overrides, residual };
+  return { name: k.baseName, overrides, tuning, residual };
 }
 
 const yieldLoop = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
@@ -244,7 +244,8 @@ export function aiPickOnce(game: SimGame, seat: number, point: AiPickPoint, k: n
       const valid = deriveValidLakeTargets(obs);
       if (valid.length === 0) return null;
       const t = base.pickLakeTarget(obs, valid);
-      return [seatOfId(knight?.residual ? knight.residual.lakeTarget(obs, valid, t) : t)];
+      // 殘差層換掉的湖過湖護欄（同擂台、正式對局的 `KnightAgent.pickLakeTarget`）。
+      return [seatOfId(knight?.residual ? guardedKnightLake(knight.residual, knight.tuning, obs, valid, t) : t)];
     });
   }
   const p = point.proposal;
@@ -253,7 +254,8 @@ export function aiPickOnce(game: SimGame, seat: number, point: AiPickPoint, k: n
     const { agent } = defaultBot(game, seat, { ...SIM_REVEAL_OVERRIDES, ...knight?.overrides });
     const a = withSeededRandom(`${game.id}|${seat}|team-${p}${tail(k)}`, () => agent.act(obs));
     if (a.type !== 'team_select' || a.teamIds.length === 0) return null;
-    return sortedSeats(knight?.residual ? knight.residual.team(obs, a.teamIds) : a.teamIds);
+    // 殘差層換掉的隊過同一組護欄（照抄＋藍方邏輯閘門＋表壞認定規則，同擂台、正式對局的 `KnightAgent`；2026-12-02 FPPNS-4-1）。
+    return sortedSeats(knight?.residual ? guardedKnightTeam(knight.residual, knight.tuning, obs, a.teamIds) : a.teamIds);
   });
 }
 
