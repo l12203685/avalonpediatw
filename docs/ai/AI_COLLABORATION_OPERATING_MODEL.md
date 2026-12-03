@@ -51,7 +51,7 @@ issue:
 - 工作期間在 PR 或 Issue 留 `PROGRESS`（測試與變更）、`BLOCKED`（缺少權限/環境/資料）、`HANDOFF to <AI>`（附證據及下一個可執行動作）。不反覆留言同樣進度。
 - **同一實作路徑的修改互斥**：其他 AI 先 review/提出測試或領另一個 Issue，避免覆蓋分支。每次開工必須 `fetch main → search open Issues/PRs → inspect CI`。
 - 超時或無回應不能自動認定對方放棄；需要先檢查對方最後 Commit/Issue 更新，在明確 handoff 或 Edward 裁定後才改 owner。
-- 保密：公開 Issue 不貼玩家私人角色卡、真實個資、Secrets 或帳號。研究資料集需要授權、去重與匿名化。
+- 保密：公開 Issue 不貼玩家私人角色卡、真實個資、Secrets 或帳號。站上的玩家暱稱不算真實個資，可以寫；放寬只限暱稱，不含真實身分、登入帳號與私人紀錄。研究資料集需要授權、去重與匿名化。
 
 ## 4. 三個 AI 的啟動循環
 
