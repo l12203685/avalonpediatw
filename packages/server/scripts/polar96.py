@@ -166,6 +166,14 @@ def analyse(games, tag_of):
                         cl = 'o' if claim == 'o' else ('x' if claim == 'x' else 'n')
                         add((t, 'lakeHolderInc', lc, 'Xred' if X in reds else 'Xblue', cl), inc)
                         add((t, 'lakeHolderInc', lc, 'Xred' if X in reds else 'Xblue', 'any'), inc)
+                # 別的隊長：放了持湖者 H（宣告 X 好）之後，有沒有也放 X（湖的宣告是公開資訊；H、X 一起信或一起不信）
+                for (lr0, H, X, claim) in lake_seen:
+                    if claim != 'o' or rnd <= lr0 or leader in (H, X) or X == H or H not in team:
+                        continue
+                    for t in tags:
+                        for who in (lc, lr):
+                            add((t, 'lakePair', who, 'Hred' if H in reds else 'Hblue'), X in team)
+                            add((t, 'lakePair', who, 'any'), X in team)
             # ---------- 完全照派 ----------
             prev = None
             for q in reversed(props[:pi]):
@@ -343,6 +351,10 @@ def main():
         for cl in ('o', 'x', 'any'):
             for xr in ('Xblue', 'Xred'):
                 row(f'　{ZH[lc]}持湖者、宣告 {"好" if cl == "o" else ("壞" if cl == "x" else "任何")}、X {"藍" if xr == "Xblue" else "紅"}：放 X', lambda c, lc=lc, cl=cl, xr=xr: (c, 'lakeHolderInc', lc, xr, cl))
+    rows.append('| **別的隊長放了持湖者 H（宣告 X 好）之後也放 X**（非強制、湖之後的局） | ' + ' | '.join('' for _ in cols) + ' |')
+    for who in ('blue', 'loyal', 'percival', 'merlin', 'red'):
+        for hc in ('any', 'Hblue', 'Hred'):
+            row(f'　{ZH[who]}隊長、H {"任何" if hc == "any" else ("藍" if hc == "Hblue" else "紅")}：也放 X', lambda c, w=who, hc=hc: (c, 'lakePair', w, hc))
     rows.append('| **完全照派**（上一隊 − 上一個隊長 ＋ 自己） | ' + ' | '.join('' for _ in cols) + ' |')
     for rr in ('r1', 'r2+'):
         for who in ('blue', 'red', 'loyal', 'percival', 'merlin'):
