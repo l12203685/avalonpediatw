@@ -14,6 +14,8 @@ import type { Flags } from './ibrSim';
 export interface Atom {
   key: string;
   name: string;
+  /** 站長 12/03 混同分類：派隊／投票／湖中／出任務（刺殺、讀 = 讀的一方）。 */
+  cat?: '派隊' | '投票' | '湖中' | '出任務' | '刺殺' | '讀';
   pool?: boolean;
   params: Record<string, (number | boolean)[]>;
   start: Flags;

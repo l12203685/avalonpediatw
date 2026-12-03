@@ -4,7 +4,9 @@
 import { describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
-import { advance, initState, pairedCI, reportMd, finalJson, validFlags, type State } from './ibr';
+import { advance, initState, pairedCI, reportMd, finalJson, validFlags, voteOrderAllowed, type State } from './ibr';
+import { voteOrderGap, voteOrderOk, type SideMetrics, type VoteFreq } from './ibrMetrics';
+import { runAnchor } from './ibrAnchors';
 import { canonId, generateCandidates, makeStrat, neighbours, type Catalog } from './ibrCandidates';
 import type { Flags, IbrSimConfig, SimRow } from './ibrSim';
 import { flagsAt } from './ibrSim';
@@ -84,6 +86,41 @@ describe('catalog', () => {
       expect(validFlags({ ...(a.fixed ?? {}), ...a.start }), a.key).toBe(true);
     }
     expect(validFlags({ lakePickSuspicion50: 1 })).toBe(false);
+  });
+
+  it('grouped by the owner 12/03 pooling taxonomy: every atom has a category; each of 派隊／投票／湖中／出任務 has a pooling atom on its side', () => {
+    const cat = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../../../docs/ai/rsi/redblue/ibr_catalog.json'), 'utf8')) as Catalog;
+    for (const a of [...cat.red, ...cat.blue]) expect(['派隊', '投票', '湖中', '出任務', '刺殺', '讀'], a.key).toContain(a.cat);
+    for (const c of ['派隊', '投票', '湖中', '出任務'] as const) expect(cat.red.some((a) => a.cat === c && a.pool), `red ${c}`).toBe(true);
+    for (const c of ['派隊', '投票', '湖中'] as const) expect(cat.blue.some((a) => a.cat === c && a.pool), `blue ${c}`).toBe(true);
+    const keys = (side: Catalog['red']): string[] => side.flatMap((a) => Object.keys({ ...a.params, ...(a.fixed ?? {}) }));
+    for (const k of ['spreadLeadRB', 'redHideMidRB', 'redLakeShowBadRB', 'redLakeFrameRB', 'redLakeCoverRB']) expect(keys(cat.red)).toContain(k);
+    for (const k of ['spreadLeadRB', 'loyalMimicMerlinRB', 'poolNeiHeiRB', 'poolNeiHeiMixRB', 'merlinReuseSkip']) expect(keys(cat.blue)).toContain(k);
+  });
+});
+
+describe('metrics (owner 12/03)', () => {
+  it('vote order: inner < outer < normal; a candidate may not be less ordered than the current play', () => {
+    const f = (normal: number, outer: number, inner: number): VoteFreq => ({ n: 100, normal, outer, inner });
+    expect(voteOrderOk(f(0.9, 0.07, 0.03))).toBe(true);
+    expect(voteOrderOk(f(0.9, 0.03, 0.07))).toBe(false);
+    expect(voteOrderGap(f(0.9, 0.03, 0.07))).toBeCloseTo(0.04);
+    const m = (v: VoteFreq): SideMetrics => ({ vBlue: v, vRed: v, percivalPost: 0, merlinAbility: 0, merlinAbilityN: 0, redPostFail: 0, sabotage: 0, sabotageN: 0 });
+    expect(voteOrderAllowed('blue', m(f(0.9, 0.07, 0.03)), m(f(0.9, 0.07, 0.03)))).toBe(true);
+    expect(voteOrderAllowed('blue', m(f(0.9, 0.03, 0.07)), m(f(0.9, 0.07, 0.03)))).toBe(false); // breaks the order
+    expect(voteOrderAllowed('blue', m(f(0.9, 0.03, 0.065)), m(f(0.9, 0.03, 0.07)))).toBe(true); // already broken, not worse
+    expect(voteOrderAllowed('blue', m(f(0.88, 0.03, 0.09)), m(f(0.9, 0.03, 0.07)))).toBe(false); // worse
+  });
+
+  it('three degenerate anchors (owner 12/03): separating blue → Merlin always dies; separating red → 1/6; nobody acts → pure luck', () => {
+    const a = runAnchor('separatingBlue', 4000, 't');
+    const b = runAnchor('separatingRed', 4000, 't');
+    const c = runAnchor('noInfo', 4000, 't');
+    expect(a.blueWin).toBe(0);
+    expect(a.assassinHit).toBe(1);
+    expect(b.threeBlue).toBeGreaterThan(0.95);
+    expect(Math.abs(b.assassinHit - 1 / 6)).toBeLessThan(0.03);
+    expect(c.blueWin).toBeLessThan(0.05);
   });
 });
 

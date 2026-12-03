@@ -60,7 +60,7 @@ import { redCleanWhiteNow, redKeyWhiteVote, redLoyalLeadEarlyNow, redNormalVoteN
 import { redCleanLookTeam, redDivisionReject } from '../RedRound4';
 import { goodCleanLeadTeam } from '../GoodRound5';
 import { goodReuseExactTeam } from '../GoodReuseExact';
-import { enforceObserverRules } from '../ObserverRules';
+import { enforceObserverRules, observerTeamBreach } from '../ObserverRules';
 import { nearTieTeam91, saveTimeRedLead91, saveTimeVote91 } from '../Realism91';
 import { infoTeam92, tablePlanTeam92 } from '../Round92';
 import { exactCopyTeam93, ironBiteTeam93, redSpreadTeam93 } from '../Round93';
@@ -106,7 +106,7 @@ import { tierCover82Applies, tierCover82Team } from '../Round82';
 import { gatedThumb83Applies, gatedThumb83Team } from '../Round83';
 import { failTest85Applies, failTest85Team, r1Split85Applies, r1Split85Team } from '../Round85';
 import { shield87Decide } from '../Round87';
-import { poolNeiHeiFlip } from '../RsiRedBlue';
+import { loyalMimicMerlinFlip, poolNeiHeiFlip, redHideMidFlip, spreadLeadTeam } from '../RsiRedBlue';
 import { ev88Applies, ev88Team } from '../Round88';
 import { lookahead91Team, lookahead91Vote } from '../Round91';
 import type { Role } from '@avalon/shared';
@@ -1158,6 +1158,27 @@ export class ForwardAgent implements AvalonAgent {
     if (d.action.type === 'team_vote' && d.action.vote && (this.baseline.tuning.poolNeiHeiRB ?? 0) > 0
       && poolNeiHeiFlip(this.baseline.tuning, obs, d.action.vote)) {
       return this.ruleDecision(obs, { type: 'team_vote', vote: false }, 'red match point: I am not sure this team is clean (inner black; RSI red-blue pooling)');
+    }
+    // RSI red-blue `loyalMimicMerlinRB` (RsiRedBlue.ts; owner 12/03: loyals pool with Merlin's signals): a loyal / Percival about to approve
+    // a team holding one of his top suspects black-balls it at a rate, as Merlin would. Approve → reject only. Off: never evaluated.
+    if (d.action.type === 'team_vote' && d.action.vote && (this.baseline.tuning.loyalMimicMerlinRB ?? 0) > 0
+      && loyalMimicMerlinFlip(this.baseline.tuning, obs, d.action.vote)) {
+      return this.ruleDecision(obs, { type: 'team_vote', vote: false }, 'a seat I suspect most is on this team (Merlin-like black ball; RSI red-blue pooling)');
+    }
+    // RSI red-blue `spreadLeadRB` (RsiRedBlue.ts; owner 12/03「外灑」= a leader proposes a team without himself, both sides, low rate). Observer
+    // rules bind every role; a blue leader also passes the gates, his own vote rules and the thumb check (as loyalSetPick). Off: never evaluated.
+    if (d.action.type === 'team_select' && (this.baseline.tuning.spreadLeadRB ?? 0) > 0) {
+      const t = this.baseline.tuning;
+      const good = obs.myTeam === 'good';
+      const ok = (team: readonly string[]): boolean => observerTeamBreach(obs, team) === null && (!good || ((!anyGate(this.gates)
+        || teamGateBreach(obs, certaintyFor(obs), team, obs.currentRound ?? 1, this.gates) === null) && !ownVoteRejects(t, obs, team) && this.thumbOk39(obs, team)));
+      const sp = spreadLeadTeam(t, obs, d.action.teamIds, ok);
+      if (sp) return { ...d, action: { type: 'team_select', teamIds: sp }, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a team without me (外灑; RSI red-blue pooling)` } };
+    }
+    // RSI red-blue `redHideMidRB` (owner 12/03「出失敗的時機與機率」): a red alone on an R3+ mission before red's match point plays success at a rate (A1 untouched).
+    if (d.action.type === 'quest_vote' && d.action.vote === 'fail' && (this.baseline.tuning.redHideMidRB ?? 0) > 0
+      && redHideMidFlip(this.baseline.tuning, obs, true)) {
+      return this.ruleDecision(obs, { type: 'quest_vote', vote: 'success' }, 'red: hide on this mission (RSI red-blue mixing)');
     }
     return d;
   }

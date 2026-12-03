@@ -26,6 +26,7 @@ import { gameOfCompact } from './redBlueSim';
 import { fitLockTable, lockPick, lockPickIfSure, merlinPosterior, type LockTable } from './lockAssassin';
 import { reachedAssassination } from './lockFeatures';
 import { parseTuningFlag } from '../../../src/ai/AgentTuning';
+import { sideMetrics, voteOrderGap, type SideMetrics, type VoteFreq } from './ibrMetrics';
 import type { Flags, IbrSimConfig, IbrStrat, SimRow } from './ibrSim';
 import { canonId, generateCandidates, lockVariants, makeStrat, type Cand, type Catalog, type SideName, type Strat } from './ibrCandidates';
 
@@ -38,6 +39,10 @@ export interface Eval {
   nDiff: number;
   /** 鎖定帳：走到刺殺的局數、梅林的平均後驗、讀鎖刺客（一律換）刺中率、原本刺客刺中率。 */
   reached: number; merlinPost: number; lockHit: number; engineHit: number;
+  /** 站長 12/03 混同分類的指標（`ibrMetrics.ts`）：三種票的頻率、派西後驗、梅林開能力、紅方出失敗後被認出的程度、破壞成功率。 */
+  m?: SideMetrics;
+  /** 動的那一方的票守不守「內黑 < 外白 < 正常」（現行已經不守時：不能比現行更不守；見 `voteOrderAllowed`）。 */
+  voteOrder?: boolean;
 }
 export interface StepLog {
   step: number; mover: SideName; mode: 'ibr' | 'fp'; opponent: string;
@@ -46,7 +51,7 @@ export interface StepLog {
   moved: boolean; from: string; to: string;
   result: Eval | null;
   /** 這一步之後的現行對打（紅方勝率等）。 */
-  pair: { red: string; blue: string; redWin: number; threeBlue: number; dist: number; merlinPost: number; n: number };
+  pair: { red: string; blue: string; redWin: number; threeBlue: number; dist: number; merlinPost: number; lockHit?: number; n: number; m?: SideMetrics };
   cycle?: string;
 }
 interface Pending {
@@ -149,6 +154,16 @@ function outcomeWithLock(d: CellData, g: number, tau: number | null): number {
 interface Variant { id: string; name: string; cell: string; tauAt: (g: number) => number | null; kind?: string; atom?: string; pool?: boolean; lockTau: number | null }
 
 /** 每個變體對參照的評估（同一批局：每一組都有的局）。 */
+/**
+ * 站長 12/03「內黑 < 外白 < 正常」：候選的票要守這個順序。現行（參考格）已經不守時（真人藍方的內黑也比外白多，見 human_metrics.json），
+ * 候選不能比現行更不守（違反量多 0.2pp 以上就不行）。
+ */
+export function voteOrderAllowed(mover: SideName, cand: SideMetrics, ref: SideMetrics): boolean {
+  const c = voteOrderGap(mover === 'red' ? cand.vRed : cand.vBlue);
+  const r = voteOrderGap(mover === 'red' ? ref.vRed : ref.vBlue);
+  return c === 0 || c <= r + 0.002;
+}
+
 export function evaluate(cells: Cells, ref: Variant, variants: readonly Variant[], mover: SideName,
   gates: { threeRed: number; merlinKilled: number; threeBlue: number }): Eval[] {
   const keys = [...new Set([ref.cell, ...variants.map((v) => v.cell)])];
@@ -158,6 +173,16 @@ export function evaluate(cells: Cells, ref: Variant, variants: readonly Variant[
   const allGames = [...refRows.keys()].sort((a, b) => a - b);
   for (const k of keys) data.set(k, cellData(cells, k, allGames));
   const refD = data.get(ref.cell)!;
+  const metrics = new Map<string, SideMetrics>();
+  const metricsOf = (cell: string): SideMetrics => {
+    const got = metrics.get(cell);
+    if (got) return got;
+    const d = data.get(cell)!;
+    const gs = d.games.filter((g) => refD.outcome.has(g)).map((g) => d.rg.get(g)).filter((x): x is ReplayGame => !!x);
+    const m = sideMetrics(gs);
+    metrics.set(cell, m);
+    return m;
+  };
   const one = (v: Variant): Eval => {
     const d = data.get(v.cell)!;
     const G = d.games.filter((g) => refD.outcome.has(g));
@@ -184,6 +209,7 @@ export function evaluate(cells: Cells, ref: Variant, variants: readonly Variant[
       dist: tvDistance(o, gates), gain: m, lo, hi,
       nDiff: G.filter((g) => d.hash.get(g) !== refD.hash.get(g)).length,
       reached, merlinPost: reached ? post / reached : 0, lockHit: reached ? lockHit / reached : 0, engineHit: reached ? engineHit / reached : 0,
+      m: metricsOf(v.cell), voteOrder: voteOrderAllowed(mover, metricsOf(v.cell), metricsOf(ref.cell)),
     };
   };
   return [one(ref), ...variants.map(one)];
@@ -304,7 +330,8 @@ export function advance(st: State, cat: Catalog, cells: Cells | null, gates = ga
     st.lastSingles[st.mover] = evs.filter((e) => e.kind === 'add' && e.atom && e.lockTau === (st.mover === 'red' ? st.red.current.lockTau : null))
       .map((e) => ({ atom: e.atom!, gain: e.gain }));
     // 至少要有粗篩局數的 1/4（大部分份都提早停的候選只剩幾十局，點估計是雜訊）。
-    const alive = evs.slice(1).filter((e) => e.gain > 0 && e.n >= st.screenGames / 4 && (e.nDiff > 0 || e.lockTau !== evs[0].lockTau)).sort((a, b) => b.gain - a.gain);
+    // 動的那一方的票要守「內黑 < 外白 < 正常」（站長 12/03；和真人的距離只記錄、不排除，這一條是硬的順序）。
+    const alive = evs.slice(1).filter((e) => e.gain > 0 && e.n >= st.screenGames / 4 && e.voteOrder !== false && (e.nDiff > 0 || e.lockTau !== evs[0].lockTau)).sort((a, b) => b.gain - a.gain);
     p.finalists = alive.slice(0, st.finalists).map((e) => e.id);
     p.noops = (p.cands.length - idx.length) + idx.filter((i) => i > 0).filter((i) => {
       const e = evs.find((x) => x.cell === (st.mover === 'red' ? `c${i}|opp` : `opp|c${i}`) && x.lockTau === evs[0].lockTau);
@@ -372,7 +399,7 @@ function finishStep(st: State, cat: Catalog, winner: Eval | null, screen: Eval[]
     screened: p.cands.length - 1, noops: p.noops ?? 0,
     screenTop: screenSorted.slice(0, 6), pool: screenSorted.filter((e) => e.pool).slice(0, 12), confirmed, K,
     moved: !!winner, from: from.name, to: to.name, result: winner,
-    pair: { red: red.name, blue: blue.name, redWin: res.redWin, threeBlue: res.threeBlue, dist: res.dist, merlinPost: res.merlinPost, n: res.n },
+    pair: { red: red.name, blue: blue.name, redWin: res.redWin, threeBlue: res.threeBlue, dist: res.dist, merlinPost: res.merlinPost, lockHit: res.lockHit, n: res.n, m: res.m },
     cycle,
   });
   st.step++;
@@ -398,31 +425,59 @@ export function flagDiff(s: Strat): string {
   return parts.length ? parts.join('、') : '（跟預設一樣）';
 }
 
-export function reportMd(st: State): string {
+const vf = (f: VoteFreq | undefined): string => (f ? `${(100 * f.normal).toFixed(1)}／${(100 * f.outer).toFixed(1)}／${(100 * f.inner).toFixed(1)}` : '—');
+const mx = (m: SideMetrics | undefined, k: 'percivalPost' | 'merlinAbility' | 'redPostFail' | 'sabotage'): string => (m ? pct(m[k]) : '—');
+
+export interface ReportExtra {
+  human?: { all: SideMetrics & { games: number }; strong: SideMetrics & { games: number } };
+  anchors?: { anchors: { anchor: string; blueWin: number; threeBlue: number; assassinHit: number }[] };
+}
+
+export function reportMd(st: State, extra: ReportExtra = {}): string {
   const L: string[] = [];
   L.push(`### 第 ${st.round} 輪（種子 \`${st.seedBase}\`）`, '');
   L.push(`粗篩 ${st.screenGames} 局、確認 ${st.confirmGames} 局（新種子），差距 ${(100 * st.bigGap).toFixed(1)}pp 以內或區間含 0 時加到 ${st.bigGames} 局。剝削量 = 動的那一方比現行多贏幾個百分點（成對 95% 區間）。`);
   L.push(`狀態：${st.done ? st.reason : `進行中（第 ${st.step + 1} 步，${side(st.mover)}動，階段 ${st.phase}）`}`, '');
-  L.push('| 步 | 誰動 | 對手 | 候選（沒作用） | 換成 | 剝削 [95% 區間] | 局數 | 紅方勝率 | 三藍率 | 結局距離 | 梅林後驗 |');
-  L.push('|---|---|---|---|---|---|---|---|---|---|---|');
+  L.push('| 步 | 誰動 | 對手 | 候選（沒作用） | 換成 | 剝削 [95% 區間] | 局數 | 紅方勝率 | 三藍率 | 結局距離 | 梅林後驗 | 讀鎖刺客刺中 |');
+  L.push('|---|---|---|---|---|---|---|---|---|---|---|---|');
   for (const s of st.log) {
     const best = s.result ?? [...s.confirmed.slice(1)].sort((a, b) => b.gain - a.gain)[0] ?? s.screenTop[0];
     const gainTxt = best ? `${ci(best)}${s.moved ? '' : '（不顯著，不動）'}` : '—';
-    L.push(`| ${s.step} | ${side(s.mover)}${s.mode === 'fp' ? '（虛擬對局）' : ''} | ${s.opponent} | ${s.screened}（${s.noops}） | ${s.moved ? `**${s.to}**` : `不動（最好：${best?.name ?? '—'}）`} | ${gainTxt} | ${s.K || '—'} | ${pct(s.pair.redWin)} | ${pct(s.pair.threeBlue)} | ${s.pair.dist.toFixed(3)} | ${pct(s.pair.merlinPost)} |`);
+    L.push(`| ${s.step} | ${side(s.mover)}${s.mode === 'fp' ? '（虛擬對局）' : ''} | ${s.opponent} | ${s.screened}（${s.noops}） | ${s.moved ? `**${s.to}**` : `不動（最好：${best?.name ?? '—'}）`} | ${gainTxt} | ${s.K || '—'} | ${pct(s.pair.redWin)} | ${pct(s.pair.threeBlue)} | ${s.pair.dist.toFixed(3)} | ${pct(s.pair.merlinPost)} | ${(s.pair.lockHit ?? s.result?.lockHit) === undefined ? '—' : pct((s.pair.lockHit ?? s.result?.lockHit)!)} |`);
   }
   L.push('');
+  L.push('混同指標（每一步之後的一對；票 = 正常／外白／內黑 %，非強制、不算隊長自己；兩方分開看）：', '');
+  L.push('| 步 | 藍方票 | 紅方票 | 梅林後驗 | 派西後驗 | 梅林開能力 | 紅方出失敗後被認出 | 破壞成功率 |', '|---|---|---|---|---|---|---|---|');
+  for (const s of st.log) {
+    const m = s.pair.m;
+    L.push(`| ${s.step} | ${vf(m?.vBlue)} | ${vf(m?.vRed)} | ${pct(s.pair.merlinPost)} | ${mx(m, 'percivalPost')} | ${mx(m, 'merlinAbility')} | ${mx(m, 'redPostFail')} | ${mx(m, 'sabotage')} |`);
+  }
+  for (const [k, h] of [['真人全部', extra.human?.all], ['真人強者桌', extra.human?.strong]] as const) {
+    if (h) L.push(`| ${k}（${h.games} 局） | ${vf(h.vBlue)} | ${vf(h.vRed)} | — | ${pct(h.percivalPost)} | ${pct(h.merlinAbility)} | ${pct(h.redPostFail)} | ${pct(h.sabotage)} |`);
+  }
+  L.push('');
+  if (extra.anchors) {
+    L.push('退化錨點（`ibrAnchors.ts` 的小模型，不是引擎模擬；真正的打法應該落在中間）：', '');
+    L.push('| 錨點 | 藍方勝率 | 三藍率 | 刺客刺中 |', '|---|---|---|---|');
+    const nm: Record<string, string> = { separatingBlue: 'a) 藍方分離（只有梅林、派西照資訊）', separatingRed: 'b) 紅方分離（紅方一動就被認出）', noInfo: 'c) 沒有人照資訊' };
+    for (const a of extra.anchors.anchors) L.push(`| ${nm[a.anchor] ?? a.anchor} | ${pct(a.blueWin)} | ${pct(a.threeBlue)} | ${pct(a.assassinHit)} |`);
+    L.push('');
+  }
   for (const c of st.cycles) L.push(`- 循環：${c}`);
   L.push('', `**最後的一對打法**`, '', `- 紅方：${st.red.current.name}；開關 ${flagDiff(st.red.current)}`, `- 藍方：${st.blue.current.name}；開關 ${flagDiff(st.blue.current)}`, '');
   L.push('<details><summary>每一步粗篩前幾名、確認、混同候選</summary>', '');
   for (const s of st.log) {
     L.push(`#### 第 ${s.step} 步（${side(s.mover)}；對手 ${s.opponent}）`, '');
-    L.push('| 候選 | 階段 | 局數 | 剝削 | 紅方勝率 | 三藍率 | 結局距離 | 梅林後驗 | 讀鎖刺中 | 不一樣的局 |', '|---|---|---|---|---|---|---|---|---|---|');
-    const row = (e: Eval, ph: string): string => `| ${e.name} | ${ph} | ${e.n} | ${ci(e)} | ${pct(e.redWin)} | ${pct(e.threeBlue)} | ${e.dist.toFixed(3)} | ${pct(e.merlinPost)} | ${pct(e.lockHit)} | ${e.nDiff} |`;
+    const myVotes = (e: Eval): string => vf(s.mover === 'red' ? e.m?.vRed : e.m?.vBlue) + (e.voteOrder === false ? '（順序不守）' : '');
+    const sideCols = (e: Eval): string => (s.mover === 'blue' ? `${mx(e.m, 'percivalPost')} | ${mx(e.m, 'merlinAbility')}` : `${mx(e.m, 'redPostFail')} | ${mx(e.m, 'sabotage')}`);
+    const sideHead = s.mover === 'blue' ? '派西後驗 | 梅林開能力' : '出失敗後被認出 | 破壞成功率';
+    L.push(`| 候選 | 階段 | 局數 | 剝削 | 紅方勝率 | 三藍率 | 結局距離 | 梅林後驗 | 讀鎖刺中 | ${sideHead} | 自己的票 | 不一樣的局 |`, '|---|---|---|---|---|---|---|---|---|---|---|---|---|');
+    const row = (e: Eval, ph: string): string => `| ${e.name} | ${ph} | ${e.n} | ${ci(e)} | ${pct(e.redWin)} | ${pct(e.threeBlue)} | ${e.dist.toFixed(3)} | ${pct(e.merlinPost)} | ${pct(e.lockHit)} | ${sideCols(e)} | ${myVotes(e)} | ${e.nDiff} |`;
     for (const e of s.screenTop) L.push(row(e, '粗篩'));
     for (const e of s.confirmed) L.push(row(e, '確認'));
     L.push('', '混同／混合候選（粗篩）：', '');
-    L.push('| 候選 | 局數 | 剝削 | 梅林後驗 | 讀鎖刺中 | 結局距離 |', '|---|---|---|---|---|---|');
-    for (const e of s.pool) L.push(`| ${e.name} | ${e.n} | ${ci(e)} | ${pct(e.merlinPost)} | ${pct(e.lockHit)} | ${e.dist.toFixed(3)} |`);
+    L.push(`| 候選 | 局數 | 剝削 | 梅林後驗 | 讀鎖刺中 | ${sideHead} | 自己的票 | 結局距離 |`, '|---|---|---|---|---|---|---|---|---|');
+    for (const e of s.pool) L.push(`| ${e.name} | ${e.n} | ${ci(e)} | ${pct(e.merlinPost)} | ${pct(e.lockHit)} | ${sideCols(e)} | ${myVotes(e)} | ${e.dist.toFixed(3)} |`);
     L.push('');
   }
   L.push('</details>', '');
@@ -472,7 +527,12 @@ function main(): void {
   }
   if (cmd === 'report') {
     const st = readJson<State>(arg('--state')!);
-    fs.writeFileSync(arg('--md')!, reportMd(st));
+    const opt = <T>(k: string, def: string): T | undefined => { const p = arg(k) ?? path.resolve(__dirname, def); return fs.existsSync(p) ? readJson<T>(p) : undefined; };
+    const extra: ReportExtra = {
+      human: opt<ReportExtra['human']>('--human', '../../../../../docs/ai/rsi/redblue/human_metrics.json'),
+      anchors: opt<ReportExtra['anchors']>('--anchors', '../../../../../docs/ai/rsi/redblue/anchors.json'),
+    };
+    fs.writeFileSync(arg('--md')!, reportMd(st, extra));
     const fj = arg('--final-json');
     if (fj) fs.writeFileSync(fj, JSON.stringify(finalJson(st), null, 2));
     return;

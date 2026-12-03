@@ -18,6 +18,7 @@
  *     on the agent.
  */
 
+import { redLakeClaimOverride, redLakeShowBadTarget } from './RsiRedBlue';
 import type { AvalonAgent, PlayerObservation } from './types';
 import { redLakeHumanTarget } from './RedRound29';
 import {
@@ -210,6 +211,11 @@ export function pickLakeTargetForTeam(
   // the lake to it (first by seat order). Not doing so admits being red (Certainty A2), so a red holder
   // does it too.
   // 表壞認定規則（ObserverRules.ts；站長 2026-11-30）：不湖公開確定的紅；公開確定的好只有還湖可以；已經被公開證明是紅的持湖者照紅方策略、不把湖交給公開確定的好人。
+  // RSI red-blue `redLakeShowBadRB`（站長 12/03 混同分類「湖中：要不要表壞」）：紅方以比例湖一個藍方不會湖的人（在旁觀規則過濾之前）。關：不算。
+  if (holderTeam === 'evil' && (tuning.redLakeShowBadRB ?? 0) > 0) {
+    const bad = redLakeShowBadTarget(tuning, obs, validTargets);
+    if (bad !== null) return bad;
+  }
   const sb = (tuning.showBadRules ?? 0) > 0;
   if (sb) validTargets = observerLakeTargets(obs, validTargets);
   if (tuning.returnLake && !(sb && exposedRed(obs))) {
@@ -446,7 +452,9 @@ export function decideLakeClaimForTeam(
     return null;
   }
 
-  const claim = decideEvilLakeClaim(targetId, obs, actualTargetTeam, tuning);
+  // RSI red-blue `redLakeFrameRB`／`redLakeCoverRB`（站長 12/03「湖到藍說紅，湖到紅說藍」的比例）；關：照原本的規則（同樣的亂數）。
+  const claim = ((tuning.redLakeFrameRB ?? 0) > 0 || (tuning.redLakeCoverRB ?? 0) > 0 ? redLakeClaimOverride(tuning, obs, targetId, actualTargetTeam) : null)
+    ?? decideEvilLakeClaim(targetId, obs, actualTargetTeam, tuning);
   // ── AgentTuning.redPossibleClaimsOnly (logic-first batch 1F, S1-10) ──
   // C8 / K5: a claim that cannot be true for a good holder — no public L1
   // world (L0 when A0 leaves none) has the holder good and the target's
