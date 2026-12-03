@@ -19,6 +19,7 @@
  * 擬合（`scripts/knightFidelity.ts`）和上場（`table.ts` 的擂台座位）用同一組函式算特徵，所以學到的權重上場時意思一樣。
  * 權重存成 profile 的 `residual`（`{特徵名: 權重}`，沒寫的特徵 = 0），只有官方 AI騎士 可以帶（`profile.ts`）。
  */
+import { sampledQuestCard98 } from '../ai/Round98';
 import { AVALON_CONFIG } from '@avalon/shared';
 import type { AgentTuning } from '../ai/AgentTuning';
 import type { PlayerObservation } from '../ai/types';
@@ -570,7 +571,9 @@ export class ResidualPolicy {
     if (obs.proposedTeam.some((id) => id !== obs.myPlayerId && obs.knownEvils.includes(id))) return engineCard;
     const w = this.weights.quest;
     if (!w) return engineCard;
-    return sigmoid(dot(w, QUEST_FEATURES, questFeatures(obs, engineCard))) >= 0.5 ? 'fail' : 'success';
+    const p = sigmoid(dot(w, QUEST_FEATURES, questFeatures(obs, engineCard)));
+    // 第 98 回合 `overFail98b`：照機率抽（固定雜湊），不取最大值（關著 → null）。
+    return sampledQuestCard98(this.tuning, obs, p) ?? (p >= 0.5 ? 'fail' : 'success');
   }
 
   lakeTarget(obs: PlayerObservation, valid: readonly string[], engineTarget: string): string {
