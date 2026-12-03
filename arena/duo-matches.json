@@ -1,0 +1,66 @@
+{
+ "schema": 1,
+ "updatedAt": "2026-12-03T14:26:03.526Z",
+ "matches": [
+  {
+   "id": "knight-c5-01~knight-dal-01~duo-2026-12-03~acd~acd 0-1000",
+   "a": {
+    "id": "knight-c5-01",
+    "name": "AI騎士_C5"
+   },
+   "b": {
+    "id": "knight-dal-01",
+    "name": "AI騎士_Dal"
+   },
+   "seed": "duo-2026-12-03",
+   "design": "acd",
+   "scope": "acd 0-1000",
+   "pairs": 1000,
+   "games": 2000,
+   "knights": [
+    {
+     "id": "knight-c5-01",
+     "goodWin": 0.2957,
+     "evilWin": 0.6948,
+     "seatWin": 0.4553,
+     "goodSeats": 6000,
+     "evilSeats": 4000
+    },
+    {
+     "id": "knight-dal-01",
+     "goodWin": 0.3033,
+     "evilWin": 0.7063,
+     "seatWin": 0.4645,
+     "goodSeats": 6000,
+     "evilSeats": 4000
+    }
+   ],
+   "diff": {
+    "mean": -0.0092,
+    "low": -0.0213,
+    "high": 0.0029,
+    "se": 0.0062
+   },
+   "diffGood": {
+    "mean": -0.0077,
+    "low": -0.0178,
+    "high": 0.0024,
+    "se": 0.0052
+   },
+   "diffEvil": {
+    "mean": -0.0115,
+    "low": -0.0266,
+    "high": 0.0036,
+    "se": 0.0077
+   },
+   "outcomes": {
+    "R": 0.4635,
+    "K": 0.237,
+    "B": 0.2995
+   },
+   "sameGame": 0.014,
+   "generatedAt": "2026-12-03T13:57:44.697Z",
+   "runUrl": "https://github.com/l12203685/avalonpediatw/actions/runs/47117611814"
+  }
+ ]
+}

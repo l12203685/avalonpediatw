@@ -66,6 +66,7 @@ import { infoTeam92, tablePlanTeam92 } from '../Round92';
 import { exactCopyTeam93, ironBiteTeam93, redSpreadTeam93 } from '../Round93';
 import { r12MixTeam94, r12RespectTeam94, redBreakTeam94 } from '../Round94';
 import { neiHeiConsistencyTeam95 } from '../Round95';
+import { ownViewRiskTeam96, signalTeam96 } from '../Round96';
 import { engineCopyGuardTeam98, overFailPairCard98 } from '../Round98';
 import { ai01TwoRedR3White, ai02SplitR1AnchorTeam, ai03ClarifySplitTeam, ai04TwoBlueR3Team, ai04TwoBlueR3Vote } from '../Issue238Exp';
 import { loyalR2ReuseTeam, merlinR2PublicTeam } from '../BlueRound30';
@@ -840,6 +841,11 @@ export class ForwardAgent implements AvalonAgent {
           // Round 95 `neiHeiConsistency95` (default off): not the in-team rejecter together with all the others of the team he rejected.
           const nc = neiHeiConsistencyTeam95(this.baseline.tuning, obs, act, allowed);
           if (nc !== act) { act = nc; summary = `${summary} → consistent with an in-team reject (round 95)`; }
+          // Round 96 `ownViewRisk96` / `signal96` (default off): own-view risk-averse pick; a team that tells the next leader where I think the good are.
+          const ov = ownViewRiskTeam96(this.baseline.tuning, obs, act, allowed);
+          if (ov !== act) { act = ov; summary = `${summary} → own-view risk-averse pick (round 96)`; }
+          const sg = signalTeam96(this.baseline.tuning, obs, act, allowed);
+          if (sg !== act) { act = sg; summary = `${summary} → a team that shows the table where I think the good players are (round 96)`; }
           // Round 98 `r1ReuseRate49` here too (default off): on human tables the R2 proposal comes from this as-if-forced path, which skipped it.
           if (act.type === 'team_select' && (this.baseline.tuning.r1ReuseRate49 ?? 0) > 0) {
             const share = bayesRedShare39(obs, bayesOptionsOf39(this.baseline.tuning));
@@ -1010,6 +1016,13 @@ export class ForwardAgent implements AvalonAgent {
         // rejected a team it was on together with all the others of that team (believe him: drop them; doubt him: drop him). Off: unchanged.
         const nc = neiHeiConsistencyTeam95(this.baseline.tuning, obs, d.action, allowed93);
         if (nc !== d.action) return { ...d, action: nc, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → consistent with an in-team reject (round 95)` } };
+        // Round 96 `ownViewRisk96` (Round96.ts; site owner 12/03「以什麼樣的組合 選到紅方機率最低」): a loyal / Percival leader re-picks among the teams nearly
+        // as clean (own view) by the fewest expected reds / the cleanest after halving the soft evidence / the table consensus (a herding control).
+        // `signal96`: among nearly-as-clean teams, the one after which the next leader's public read of who is red is closest to mine. Off: unchanged.
+        const ov = ownViewRiskTeam96(this.baseline.tuning, obs, d.action, allowed93);
+        if (ov !== d.action) return { ...d, action: ov, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → own-view risk-averse pick (round 96)` } };
+        const sg = signalTeam96(this.baseline.tuning, obs, d.action, allowed93);
+        if (sg !== d.action) return { ...d, action: sg, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a team that shows the table where I think the good players are (round 96)` } };
         // Round 98 `engineCopyGuard98` (Round98.ts; practice 12/03: the engine itself re-proposes an earlier team of the round): a blue leader's
         // non-forced team that repeats an earlier proposal of this round → the cleanest unused team within δ of it (off: unchanged).
         const cg = engineCopyGuardTeam98(this.baseline.tuning, obs, d.action, allowed93);

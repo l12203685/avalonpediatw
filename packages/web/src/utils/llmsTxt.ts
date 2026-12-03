@@ -176,7 +176,7 @@ export function buildLlmsFiles(articles: readonly LlmsArticle[], opts: LlmsOptio
   const intro = [
     '# 阿瓦隆百科 Avalon Pedia TW',
     '',
-    '> 繁體中文的阿瓦隆（The Resistance: Avalon）玩家社群百科：規則、角色、任務派票、投票與湖中女神、進階思考、覆盤與賽事、數據。本站以 10 人局為準。網站本身是需要 JavaScript 的單頁應用；這裡列出的 Markdown 檔是同一份內容的純文字版本，每次網站建置時自動重新產生。',
+    '> 繁體中文的阿瓦隆（The Resistance: Avalon）玩家社群百科：規則、角色、任務派票、投票與湖中女神、進階思考、資訊與賽局、覆盤與賽事、數據。本站以 10 人局為準。網站本身是需要 JavaScript 的單頁應用；這裡列出的 Markdown 檔是同一份內容的純文字版本，每次網站建置時自動重新產生。',
     '',
     `- 網站：${site}/（百科在「百科攻略」頁籤）`,
     `- 語言：繁體中文（zh-Hant）。文章 ${ordered.length} 篇。`,

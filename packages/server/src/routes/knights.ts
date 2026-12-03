@@ -9,6 +9,8 @@
  *   - `POST /api/knights/claim`               需登入：送出「這個 ID 是我」認領申請（進入 pending，待站長逐筆核准）
  *   - `POST /api/knights/me/adjust/validate`  需登入：檢查並預覽「用你自己的 AI 調整」貼回的 JSON（不寫入）
  *   - `PUT  /api/knights/me/adjust`           需登入且已核准：儲存第 2 層白名單調整與改動紀錄（含私人回饋）
+ *   - `PUT  /api/knights/me/practice`         需登入且已核准：打開／關掉「用我的練習局訓練我的 AI騎士」（預設關；關掉＝清掉練習層）
+ *   - `POST /api/knights/me/practice/refit`   需登入、已核准、已打開：「用我的練習局更新」（背景跑；每 6 小時一次，`services/practiceKnightTraining.ts`）
  *   - `GET  /api/knights/admin/claims`        限站長：列出全部認領申請（pending 優先）
  *   - `POST /api/knights/admin/claims/:id/review` 限站長：逐筆核准（approved）或退回（rejected）
  */
@@ -25,6 +27,7 @@ import {
   type KnightAuthDeps,
 } from '../services/knightAdminAuth';
 import { findKnightFidelity, type KnightFidelitySummary } from '../services/knightFidelity';
+import { practiceStatusOf, startPracticeRefit, type PracticeTrainingDeps } from '../services/practiceKnightTraining';
 import {
   getPlayerKnightsStore,
   normalizePlayerIdKey,
@@ -60,6 +63,8 @@ export interface KnightsRouterDeps {
   listKnights?: () => readonly Knight[];
   findFidelity?: (playerIdOrKnight: string) => KnightFidelitySummary | null;
   disableRateLimit?: boolean;
+  /** 「用我的練習局更新」的依賴（測試注入）。 */
+  practice?: Omit<PracticeTrainingDeps, 'store'>;
 }
 
 export function buildKnobCatalog(): KnobMeta[] {
@@ -267,6 +272,7 @@ export function createKnightsRouter(deps: KnightsRouterDeps = {}): IRouter {
               summary: h.summary,
               adjust: h.adjust,
             })),
+            practice: practiceStatusOf(owned, user.uid),
           }
         : null,
       fidelity,
@@ -366,6 +372,44 @@ export function createKnightsRouter(deps: KnightsRouterDeps = {}): IRouter {
         adjust: h.adjust,
       })),
     });
+  });
+
+  // ── PUT /api/knights/me/practice ────────────────────────────────────
+  // 打開／關掉「用我的練習局訓練我的 AI騎士」。只有騎士認領核准給這個帳號的人。
+  router.put('/me/practice', writeLimiter, async (req: Request, res: Response) => {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    const body = (req.body ?? {}) as { enabled?: unknown };
+    if (typeof body.enabled !== 'boolean') {
+      res.status(400).json({ error: 'enabled 要是 true 或 false', code: 'invalid_body' });
+      return;
+    }
+    const store = getStore();
+    const result = await store.setPracticeEnabled({ uid: user.uid, enabled: body.enabled });
+    if (!result.ok) {
+      res.status(result.code === 'not_approved' ? 403 : 400).json({ error: result.error, code: result.code });
+      return;
+    }
+    res.json({ ok: true, practice: practiceStatusOf(result.data, user.uid) });
+  });
+
+  // ── POST /api/knights/me/practice/refit ─────────────────────────────
+  // 「用我的練習局更新」：背景跑，馬上回 202；網站重新整理 /me 看結果。
+  router.post('/me/practice/refit', writeLimiter, async (req: Request, res: Response) => {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    const store = getStore();
+    await store.ready();
+    const { start } = startPracticeRefit(user.uid, { ...deps.practice, store });
+    if (!start.ok) {
+      const status = start.code === 'not_approved' ? 403
+        : start.code === 'cooldown' || start.code === 'busy' || start.code === 'running' ? 429
+          : start.code === 'unavailable' ? 503
+            : 400;
+      res.status(status).json({ error: start.error, code: start.code, ...(start.retryAt ? { retryAt: start.retryAt } : {}) });
+      return;
+    }
+    res.status(202).json({ ok: true, practice: practiceStatusOf(store.getApprovedKnightByUid(user.uid), user.uid) });
   });
 
   // ── GET /api/knights/admin/claims ───────────────────────────────────
