@@ -28,7 +28,6 @@ const arg = (name: string, d?: string): string | undefined => { const i = argv.i
 const args = (name: string): string[] => argv.flatMap((a, i) => (a === name ? [argv[i + 1]] : []));
 
 type Group = 'merlin' | 'percival' | 'loyal' | 'red';
-const GROUPS: Group[] = ['merlin', 'percival', 'loyal', 'red'];
 
 export interface LedgerRow { cls: string; n: Record<Group, number> }
 export interface SourceLedger {
@@ -155,7 +154,10 @@ async function main(): Promise<void> {
   const names = Object.keys(led);
   const allCls = new Set(names.flatMap((k) => Object.keys(led[k].rows)));
   const locks: { cls: string; kind: string; by: Record<string, { n: number; p: number }> }[] = [];
+  // 湖的宣告和真相不一樣 → 規則上一定是紅（藍方持湖照實，A0），不算「鎖」（藍方在桌上看不到真相）。
+  const ruleRed = (cls: string): boolean => /^L\|[a-z]+\|(red\|good|clean\|evil)$/.test(cls);
   for (const cls of allCls) {
+    if (ruleRed(cls)) continue;
     const by = (f: (n: Record<Group, number>) => number, nf: (n: Record<Group, number>) => number): Record<string, { n: number; p: number }> =>
       Object.fromEntries(names.map((k) => { const n = led[k].rows[cls]; return [k, n ? { n: nf(n), p: f(n) } : { n: 0, p: NaN }]; }));
     const merlin = by(pMerlinAmongBlue, blueN);
