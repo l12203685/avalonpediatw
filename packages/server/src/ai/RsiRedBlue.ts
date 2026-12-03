@@ -7,6 +7,7 @@
  * `poolNeiHeiRB = θ`（0–1，0 = 關）：忠臣／派西、投票、自己在隊上、不是隊長、非強制（第 1–4 次提議）、紅方已兩勝、這一票本來是贊成，
  * 而且自己的後驗 P(隊上沒有紅) < θ → 改投反對（內黑）。忠臣的後驗就是公開視角；派西用自己看得到的拇指。
  * 不做：隊長自己的提議、重提自己這一局派過的隊（`leaderSelfApproveReason`，硬規則）；後驗算不出來。
+ * `poolNeiHeiScopeRB`（位元）：1 = 第 3 局起紅方還沒兩勝也做（鎖定帳：AI騎士 第 3 局起在有紅的隊上內黑、隊被否決的人 69% 是梅林，真人 21%）；2 = 只有第 3 局起。
  * `poolNeiHeiMixRB = q`（0 = 每次）：只在照座位、局、第幾次提議、隊雜湊 < q 的決策點做（混合策略）。
  * 只改忠臣／派西自己的票（贊成 → 反對），不碰梅林、紅方、派隊、湖、刺殺。A0、A1 不相干。開關關時逐局相同（不抽亂數、不改狀態）。
  */
@@ -32,7 +33,11 @@ export function poolNeiHeiApplies(tuning: Readonly<AgentTuning>, obs: PlayerObse
   const team = obs.proposedTeam ?? [];
   if (!team.includes(obs.myPlayerId) || obs.currentLeader === obs.myPlayerId) return false;
   if ((obs.failCount ?? 0) >= 4) return false;
-  if ((obs.questResults ?? []).filter((r) => r === 'fail').length < 2) return false;
+  const scope = tuning.poolNeiHeiScopeRB ?? 0;
+  const round = obs.currentRound ?? 1;
+  if ((scope & 2) !== 0 && round < 3) return false;
+  const redMatch = (obs.questResults ?? []).filter((r) => r === 'fail').length >= 2;
+  if (!redMatch && !((scope & 1) !== 0 && round >= 3)) return false;
   if (leaderSelfApproveReason(tuning, obs)) return false;
   return true;
 }

@@ -12,7 +12,7 @@ import type { ReplayGame, ReplayProposal } from './benchmark/sheetsReplay';
 import { ForwardAgent } from './forward/ForwardAgent';
 import { HeuristicAgent } from './HeuristicAgent';
 
-const KEYS = ['poolNeiHeiRB', 'poolNeiHeiMixRB'] as const;
+const KEYS = ['poolNeiHeiRB', 'poolNeiHeiMixRB', 'poolNeiHeiScopeRB'] as const;
 const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, ...over });
 
 /**
@@ -48,6 +48,8 @@ describe('RSI red-blue flags', () => {
     expect(parseTuningFlag('poolNeiHeiRB=0.7')).toEqual({ poolNeiHeiRB: 0.7 });
     expect(parseTuningFlag('poolNeiHeiMixRB=0.5')).toEqual({ poolNeiHeiMixRB: 0.5 });
     expect(() => parseTuningFlag('poolNeiHeiRB=2')).toThrow();
+    expect(parseTuningFlag('poolNeiHeiScopeRB=1')).toEqual({ poolNeiHeiScopeRB: 1 });
+    expect(() => parseTuningFlag('poolNeiHeiScopeRB=4')).toThrow();
     expect(describeAgentTuning(T({ poolNeiHeiRB: 0.8 }))).toContain('poolNeiHeiRB=0.8');
     expect(describeAgentTuning(T())).not.toContain('poolNeiHei');
   });
@@ -61,6 +63,7 @@ describe('poolNeiHeiRB', () => {
     expect(poolNeiHeiApplies(T(), voteObs([2, 4, 1, 10], 2, 1), true)).toBe(false); // off
     expect(poolNeiHeiApplies(on, voteObs([2, 4, 1, 10], 2, 1), false)).toBe(false); // already a reject
     expect(poolNeiHeiApplies(on, voteObs([2, 4, 1, 10], 1, 1), true)).toBe(false); // red has one win
+    expect(poolNeiHeiApplies(T({ poolNeiHeiRB: 0.9, poolNeiHeiScopeRB: 1 }), voteObs([2, 4, 1, 10], 1, 1), true)).toBe(true); // bit 1: R3+ too
     expect(poolNeiHeiApplies(on, voteObs([2, 4, 1, 10], 2, 2), true)).toBe(false); // the leader
     expect(poolNeiHeiApplies(on, voteObs([2, 4, 1, 10], 2, 3), true)).toBe(false); // off the team
     expect(poolNeiHeiApplies(on, voteObs([2, 4, 1, 10], 2, 4), true)).toBe(false); // Merlin
