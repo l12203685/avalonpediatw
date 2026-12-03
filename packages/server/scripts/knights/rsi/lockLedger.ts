@@ -28,7 +28,6 @@ const arg = (name: string, d?: string): string | undefined => { const i = argv.i
 const args = (name: string): string[] => argv.flatMap((a, i) => (a === name ? [argv[i + 1]] : []));
 
 type Group = 'merlin' | 'percival' | 'loyal' | 'red';
-const GROUPS: Group[] = ['merlin', 'percival', 'loyal', 'red'];
 
 export interface LedgerRow { cls: string; n: Record<Group, number> }
 export interface SourceLedger {
@@ -155,7 +154,10 @@ async function main(): Promise<void> {
   const names = Object.keys(led);
   const allCls = new Set(names.flatMap((k) => Object.keys(led[k].rows)));
   const locks: { cls: string; kind: string; by: Record<string, { n: number; p: number }> }[] = [];
+  // 湖的宣告和真相不一樣 → 規則上一定是紅（藍方持湖照實，A0），不算「鎖」（藍方在桌上看不到真相）。
+  const ruleRed = (cls: string): boolean => /^L\|[a-z]+\|(red\|good|clean\|evil)$/.test(cls);
   for (const cls of allCls) {
+    if (ruleRed(cls)) continue;
     const by = (f: (n: Record<Group, number>) => number, nf: (n: Record<Group, number>) => number): Record<string, { n: number; p: number }> =>
       Object.fromEntries(names.map((k) => { const n = led[k].rows[cls]; return [k, n ? { n: nf(n), p: f(n) } : { n: 0, p: NaN }]; }));
     const merlin = by(pMerlinAmongBlue, blueN);
@@ -189,6 +191,16 @@ async function main(): Promise<void> {
   for (const k of names) {
     const a = led[k].assassin;
     md.push(`| ${k} | ${led[k].games} | ${a.reached} | ${pct(a.actualHit)} | ${pct(a.lockHit)} | ${(100 * a.diff[0]).toFixed(1)} [${(100 * a.diff[1]).toFixed(1)}, ${(100 * a.diff[2]).toFixed(1)}] | ${pct(a.meanPosterior)} | ${led[k].redFinder.top4Red.toFixed(2)} |`);
+  }
+  // 站長 12/03 的兩個例子：紅方聽牌時在隊上內黑；第 1 局成功之後第 2 局接不接 3＋1。每格 = 藍方做這個動作的人裡 梅林／派西／忠臣 的比例（藍方次數）。
+  const FOCUS = ['V|R3+|mpRed|in|r|red|ok', 'V|R3+|mpRed|in|r|red|wrong', 'V|R3+|mpRed|in|r|clean|wrong', 'V|R3+|mp0|in|r|red|ok', 'V|R3+|mp0|in|r|red|wrong',
+    'P2after1ok|3+1|clean', 'P2after1ok|not3+1|clean', 'P2after1ok|3+1|red', 'P2after1ok|not3+1|red'];
+  md.push('', `| 站長的例子 | ${names.join(' | ')} |`, `|---|${names.map(() => '---').join('|')}|`);
+  for (const cls of FOCUS) {
+    md.push(`| \`${cls}\` | ${names.map((k) => {
+      const n = led[k].rows[cls]; const b = n ? blueN(n) : 0;
+      return b ? `梅 ${pct(n!.merlin / b)}／派 ${pct(n!.percival / b)}／忠 ${pct(n!.loyal / b)} (${b})` : '—';
+    }).join(' | ')} |`);
   }
   md.push('', `| 鎖 | 動作 × 局面 | ${names.join(' | ')} |`, `|---|---|${names.map(() => '---').join('|')}|`);
   for (const l of locks.sort((a, b) => a.kind.localeCompare(b.kind) || a.cls.localeCompare(b.cls))) {

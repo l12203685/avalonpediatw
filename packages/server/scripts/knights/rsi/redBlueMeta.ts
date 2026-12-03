@@ -18,7 +18,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { ReplayGame } from '../../../src/ai/benchmark/sheetsReplay';
 import { gameOfCompact, type CompactGame, type SimConfig } from './redBlueSim';
-import { fitLockTable, lockPick } from './lockAssassin';
+import { fitLockTable, lockPick, lockPickIfSure } from './lockAssassin';
 import { reachedAssassination } from './lockFeatures';
 
 const argv = process.argv.slice(2);
@@ -134,25 +134,31 @@ async function main(): Promise<void> {
     games[k] = G.map((g) => { const c = m.get(g)![3]; return c ? gameOfCompact(`${k}#${g}`, c) : null; });
     outcome[k] = G.map((g) => m.get(g)![1]);
   }
-  // ＋讀鎖：每一個紅方打法，用那一列全部藍方打法的局學（兩折：局號奇偶）
+  // ＋讀鎖：每一個紅方打法，用那一列全部藍方打法的局學（兩折：局號奇偶）。τ = 0：一律照讀鎖刺（「＋鎖」）；
+  // τ > 0：讀鎖的頭號候選後驗 ≥ τ 才換掉原本刺客的目標（「＋鎖τ」，例如 ＋鎖50）。
+  const taus = ((cfg as SimConfig & { lockTaus?: number[] }).lockTaus ?? [0]);
+  const lockTag = (tau: number): string => (tau > 0 ? `+鎖${Math.round(tau * 100)}` : '+鎖');
   const lockOutcome: Record<string, number[]> = {};
   const lockStats: Record<string, { reached: number; engineHit: number; lockHit: number }> = {};
   for (const r of redIds) {
     const pool: ReplayGame[][] = [[], []];
     for (const b of blueIds) games[`${r}|${b}`].forEach((g, t) => { if (g) pool[G[t] % 2].push(g); });
     const tables = [fitLockTable(pool[1]), fitLockTable(pool[0])];
-    for (const b of blueIds) {
-      const k = `${r}|${b}`;
-      const st = { reached: 0, engineHit: 0, lockHit: 0 };
-      lockOutcome[`${r}+鎖|${b}`] = outcome[k].map((o, t) => {
-        const g = games[k][t];
-        if (o === 0 || !g || !reachedAssassination(g)) return o;
-        const m = g.seatRoles.indexOf('merlin') + 1;
-        const hit = lockPick(tables[G[t] % 2], g) === m;
-        st.reached++; if (o === 1) st.engineHit++; if (hit) st.lockHit++;
-        return hit ? 1 : 2;
-      });
-      lockStats[k] = st;
+    for (const tau of taus) {
+      for (const b of blueIds) {
+        const k = `${r}|${b}`;
+        const st = { reached: 0, engineHit: 0, lockHit: 0 };
+        lockOutcome[`${r}${lockTag(tau)}|${b}`] = outcome[k].map((o, t) => {
+          const g = games[k][t];
+          if (o === 0 || !g || !reachedAssassination(g)) return o;
+          const m = g.seatRoles.indexOf('merlin') + 1;
+          const pick = lockPickIfSure(tables[G[t] % 2], g, tau);
+          const hit = pick === null ? o === 1 : pick === m;
+          st.reached++; if (o === 1) st.engineHit++; if (hit) st.lockHit++;
+          return hit ? 1 : 2;
+        });
+        lockStats[`${r}${lockTag(tau)}|${b}`] = st;
+      }
     }
   }
   // 讀鎖的刺客「知道藍方用哪一套」（只學這一組的局）的上限：每個藍方打法被讀鎖剝削多少
@@ -170,8 +176,8 @@ async function main(): Promise<void> {
     });
     oracle[b] = st;
   }
-  const allRed = [...redIds, ...redIds.map((r) => `${r}+鎖`)];
-  const oc = (r: string, b: string): number[] => (r.endsWith('+鎖') ? lockOutcome[`${r}|${b}`] : outcome[`${r}|${b}`]);
+  const allRed = [...redIds, ...taus.flatMap((tau) => redIds.map((r) => `${r}${lockTag(tau)}`))];
+  const oc = (r: string, b: string): number[] => (r.includes('+鎖') ? lockOutcome[`${r}|${b}`] : outcome[`${r}|${b}`]);
   const redWin = (r: string, b: string): number[] => oc(r, b).map((o) => (o <= 1 ? 1 : 0));
   const mean = (xs: readonly number[]): number => xs.reduce((s, x) => s + x, 0) / Math.max(1, xs.length);
   const M = allRed.map((r) => blueIds.map((b) => mean(redWin(r, b))));
