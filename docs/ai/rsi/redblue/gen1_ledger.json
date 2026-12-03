@@ -1,0 +1,4075 @@
+{
+ "generated": "2026-12-03T13:43:06.574Z",
+ "minN": 30,
+ "sources": [
+  "真人全部",
+  "真人強者桌",
+  "引擎",
+  "AI騎士"
+ ],
+ "summary": {
+  "真人全部": {
+   "games": 2268,
+   "assassin": {
+    "reached": 1204,
+    "actualHit": 0.44601328903654486,
+    "lockHit": 0.29401993355481726,
+    "meanPosterior": 0.2589806944694861,
+    "diff": [
+     -0.15199335548172757,
+     -0.18687707641196014,
+     -0.11710963455149502
+    ]
+   },
+   "redFinder": {
+    "top4Red": 2.5242504409171076,
+    "chance": 1.6
+   }
+  },
+  "真人強者桌": {
+   "games": 133,
+   "assassin": {
+    "reached": 64,
+    "actualHit": 0.4375,
+    "lockHit": 0.234375,
+    "meanPosterior": 0.17179090072800898,
+    "diff": [
+     -0.203125,
+     -0.359375,
+     -0.046875
+    ]
+   },
+   "redFinder": {
+    "top4Red": 2.345864661654135,
+    "chance": 1.6
+   }
+  },
+  "引擎": {
+   "games": 2000,
+   "assassin": {
+    "reached": 1207,
+    "actualHit": 0.4275062137531069,
+    "lockHit": 0.376139188069594,
+    "meanPosterior": 0.3248550304368176,
+    "diff": [
+     -0.05136702568351284,
+     -0.08616404308202154,
+     -0.015741507870753936
+    ]
+   },
+   "redFinder": {
+    "top4Red": 2.986,
+    "chance": 1.6
+   }
+  },
+  "AI騎士": {
+   "games": 1000,
+   "assassin": {
+    "reached": 572,
+    "actualHit": 0.40734265734265734,
+    "lockHit": 0.44405594405594406,
+    "meanPosterior": 0.4055445217058666,
+    "diff": [
+     0.03671328671328671,
+     -0.0034965034965034965,
+     0.08041958041958042
+    ]
+   },
+   "redFinder": {
+    "top4Red": 2.552,
+    "chance": 1.6
+   }
+  }
+ },
+ "locks": [
+  {
+   "cls": "V|R3+|mp0|in|r|red|ok",
+   "kind": "梅林鎖",
+   "by": {
+    "真人全部": {
+     "n": 730,
+     "p": 0.2054794520547945
+    },
+    "真人強者桌": {
+     "n": 7,
+     "p": 0.2857142857142857
+    },
+    "引擎": {
+     "n": 1169,
+     "p": 0.11976047904191617
+    },
+    "AI騎士": {
+     "n": 88,
+     "p": 0.6931818181818182
+    }
+   }
+  },
+  {
+   "cls": "V|R2|mp0|in|r|red|ok",
+   "kind": "紅方鎖",
+   "by": {
+    "真人全部": {
+     "n": 1265,
+     "p": 0.2482213438735178
+    },
+    "真人強者桌": {
+     "n": 62,
+     "p": 0.3225806451612903
+    },
+    "引擎": {
+     "n": 103,
+     "p": 1
+    },
+    "AI騎士": {
+     "n": 24,
+     "p": 0
+    }
+   }
+  },
+  {
+   "cls": "V|R3+|mpRed|out|a|red|ok",
+   "kind": "紅方鎖",
+   "by": {
+    "真人全部": {
+     "n": 970,
+     "p": 0.709278350515464
+    },
+    "真人強者桌": {
+     "n": 30,
+     "p": 0.7333333333333333
+    },
+    "引擎": {
+     "n": 1352,
+     "p": 0.9326923076923077
+    },
+    "AI騎士": {
+     "n": 242,
+     "p": 0.71900826446281
+    }
+   }
+  },
+  {
+   "cls": "V|R3+|mpBoth|out|a|red|ok",
+   "kind": "紅方鎖",
+   "by": {
+    "真人全部": {
+     "n": 463,
+     "p": 0.9481641468682506
+    },
+    "真人強者桌": {
+     "n": 14,
+     "p": 1
+    },
+    "引擎": {
+     "n": 269,
+     "p": 0.9553903345724907
+    },
+    "AI騎士": {
+     "n": 91,
+     "p": 0.945054945054945
+    }
+   }
+  },
+  {
+   "cls": "V|R3+|mpRed|out|r|clean|ok",
+   "kind": "紅方鎖",
+   "by": {
+    "真人全部": {
+     "n": 974,
+     "p": 0.86652977412731
+    },
+    "真人強者桌": {
+     "n": 45,
+     "p": 0.8444444444444444
+    },
+    "引擎": {
+     "n": 1656,
+     "p": 0.9516908212560387
+    },
+    "AI騎士": {
+     "n": 449,
+     "p": 0.9532293986636972
+    }
+   }
+  },
+  {
+   "cls": "V|R3+|mp0|out|a|red|ok",
+   "kind": "紅方鎖",
+   "by": {
+    "真人全部": {
+     "n": 378,
+     "p": 0.5925925925925926
+    },
+    "真人強者桌": {
+     "n": 13,
+     "p": 0.38461538461538464
+    },
+    "引擎": {
+     "n": 317,
+     "p": 0.9400630914826499
+    },
+    "AI騎士": {
+     "n": 16,
+     "p": 0.3125
+    }
+   }
+  },
+  {
+   "cls": "V|R3+|mp0|out|r|red|wrong",
+   "kind": "梅林鎖",
+   "by": {
+    "真人全部": {
+     "n": 264,
+     "p": 0.20075757575757575
+    },
+    "真人強者桌": {
+     "n": 19,
+     "p": 0.3157894736842105
+    },
+    "引擎": {
+     "n": 68,
+     "p": 0.6029411764705882
+    },
+    "AI騎士": {
+     "n": 38,
+     "p": 0.5789473684210527
+    }
+   }
+  },
+  {
+   "cls": "V|R3+|mpBoth|out|r|clean|ok",
+   "kind": "紅方鎖",
+   "by": {
+    "真人全部": {
+     "n": 740,
+     "p": 0.8716216216216216
+    },
+    "真人強者桌": {
+     "n": 23,
+     "p": 0.9565217391304348
+    },
+    "引擎": {
+     "n": 1812,
+     "p": 1
+    },
+    "AI騎士": {
+     "n": 216,
+     "p": 0.8101851851851852
+    }
+   }
+  },
+  {
+   "cls": "V|R3+|mpRed|in|r|red|wrong",
+   "kind": "梅林鎖",
+   "by": {
+    "真人全部": {
+     "n": 174,
+     "p": 0.3333333333333333
+    },
+    "真人強者桌": {
+     "n": 7,
+     "p": 0
+    },
+    "引擎": {
+     "n": 142,
+     "p": 0.4225352112676056
+    },
+    "AI騎士": {
+     "n": 64,
+     "p": 0.78125
+    }
+   }
+  },
+  {
+   "cls": "V|R3+|mpBlue|out|r|red|wrong",
+   "kind": "梅林鎖",
+   "by": {
+    "真人全部": {
+     "n": 264,
+     "p": 0.10606060606060606
+    },
+    "真人強者桌": {
+     "n": 9,
+     "p": 0.1111111111111111
+    },
+    "引擎": {
+     "n": 108,
+     "p": 0.6203703703703703
+    },
+    "AI騎士": {
+     "n": 50,
+     "p": 0.72
+    }
+   }
+  },
+  {
+   "cls": "V|R3+|mpBlue|out|r|clean|ok",
+   "kind": "紅方鎖",
+   "by": {
+    "真人全部": {
+     "n": 360,
+     "p": 0.85
+    },
+    "真人強者桌": {
+     "n": 8,
+     "p": 1
+    },
+    "引擎": {
+     "n": 1644,
+     "p": 1
+    },
+    "AI騎士": {
+     "n": 18,
+     "p": 0.9444444444444444
+    }
+   }
+  },
+  {
+   "cls": "L|failed|clean|none",
+   "kind": "紅方鎖",
+   "by": {
+    "真人全部": {
+     "n": 26,
+     "p": 0.8076923076923077
+    },
+    "真人強者桌": {
+     "n": 0,
+     "p": null
+    },
+    "引擎": {
+     "n": 96,
+     "p": 1
+    },
+    "AI騎士": {
+     "n": 0,
+     "p": null
+    }
+   }
+  },
+  {
+   "cls": "V|R3+|mp0|out|r|clean|ok",
+   "kind": "紅方鎖",
+   "by": {
+    "真人全部": {
+     "n": 247,
+     "p": 0.7773279352226721
+    },
+    "真人強者桌": {
+     "n": 12,
+     "p": 0.8333333333333334
+    },
+    "引擎": {
+     "n": 614,
+     "p": 0.9706840390879479
+    },
+    "AI騎士": {
+     "n": 10,
+     "p": 1
+    }
+   }
+  },
+  {
+   "cls": "L|clean|clean|none",
+   "kind": "紅方鎖",
+   "by": {
+    "真人全部": {
+     "n": 24,
+     "p": 0.875
+    },
+    "真人強者桌": {
+     "n": 0,
+     "p": null
+    },
+    "引擎": {
+     "n": 44,
+     "p": 1
+    },
+    "AI騎士": {
+     "n": 0,
+     "p": null
+    }
+   }
+  },
+  {
+   "cls": "L|failed|red|none",
+   "kind": "紅方鎖",
+   "by": {
+    "真人全部": {
+     "n": 31,
+     "p": 0.967741935483871
+    },
+    "真人強者桌": {
+     "n": 1,
+     "p": 1
+    },
+    "引擎": {
+     "n": 101,
+     "p": 1
+    },
+    "AI騎士": {
+     "n": 0,
+     "p": null
+    }
+   }
+  },
+  {
+   "cls": "L|clean|red|none",
+   "kind": "紅方鎖",
+   "by": {
+    "真人全部": {
+     "n": 11,
+     "p": 1
+    },
+    "真人強者桌": {
+     "n": 0,
+     "p": null
+    },
+    "引擎": {
+     "n": 45,
+     "p": 1
+    },
+    "AI騎士": {
+     "n": 0,
+     "p": null
+    }
+   }
+  }
+ ],
+ "fixed": [
+  {
+   "situation": "P2after1ok|*|red",
+   "action": "3+1",
+   "role": "merlin",
+   "by": {
+    "真人全部": {
+     "n": 191,
+     "p": 0.7329842931937173
+    },
+    "真人強者桌": {
+     "n": 10,
+     "p": 0.5
+    },
+    "引擎": {
+     "n": 191,
+     "p": 0.9895287958115183
+    },
+    "AI騎士": {
+     "n": 42,
+     "p": 1
+    }
+   }
+  },
+  {
+   "situation": "P2after1ok|*|red",
+   "action": "3+1",
+   "role": "red",
+   "by": {
+    "真人全部": {
+     "n": 1447,
+     "p": 0.6378714581893573
+    },
+    "真人強者桌": {
+     "n": 85,
+     "p": 0.611764705882353
+    },
+    "引擎": {
+     "n": 1485,
+     "p": 0.7488215488215488
+    },
+    "AI騎士": {
+     "n": 491,
+     "p": 0.9979633401221996
+    }
+   }
+  },
+  {
+   "situation": "V|R3+|mp0|in|*|red|ok",
+   "action": "a",
+   "role": "red",
+   "by": {
+    "真人全部": {
+     "n": 2080,
+     "p": 0.8846153846153846
+    },
+    "真人強者桌": {
+     "n": 94,
+     "p": 0.9787234042553191
+    },
+    "引擎": {
+     "n": 1388,
+     "p": 1
+    },
+    "AI騎士": {
+     "n": 177,
+     "p": 1
+    }
+   }
+  },
+  {
+   "situation": "V|R3+|mp0|in|*|clean|wrong",
+   "action": "a",
+   "role": "percival",
+   "by": {
+    "真人全部": {
+     "n": 312,
+     "p": 0.8782051282051282
+    },
+    "真人強者桌": {
+     "n": 9,
+     "p": 0.8888888888888888
+    },
+    "引擎": {
+     "n": 356,
+     "p": 0.8314606741573034
+    },
+    "AI騎士": {
+     "n": 204,
+     "p": 0.9950980392156863
+    }
+   }
+  },
+  {
+   "situation": "P|R3+|mpBoth|*",
+   "action": "red",
+   "role": "red",
+   "by": {
+    "真人全部": {
+     "n": 719,
+     "p": 0.7343532684283728
+    },
+    "真人強者桌": {
+     "n": 31,
+     "p": 0.8387096774193549
+    },
+    "引擎": {
+     "n": 682,
+     "p": 1
+    },
+    "AI騎士": {
+     "n": 203,
+     "p": 0.5763546798029556
+    }
+   }
+  },
+  {
+   "situation": "V|R3+|mpBoth|in|*|red|ok",
+   "action": "r",
+   "role": "merlin",
+   "by": {
+    "真人全部": {
+     "n": 364,
+     "p": 0.8241758241758241
+    },
+    "真人強者桌": {
+     "n": 21,
+     "p": 0.8095238095238095
+    },
+    "引擎": {
+     "n": 419,
+     "p": 0.9809069212410502
+    },
+    "AI騎士": {
+     "n": 77,
+     "p": 0.922077922077922
+    }
+   }
+  },
+  {
+   "situation": "V|R3+|mpBoth|in|*|red|ok",
+   "action": "a",
+   "role": "red",
+   "by": {
+    "真人全部": {
+     "n": 508,
+     "p": 0.5787401574803149
+    },
+    "真人強者桌": {
+     "n": 24,
+     "p": 0.5416666666666666
+    },
+    "引擎": {
+     "n": 394,
+     "p": 1
+    },
+    "AI騎士": {
+     "n": 70,
+     "p": 0.7428571428571429
+    }
+   }
+  },
+  {
+   "situation": "P2after1ok|*|clean",
+   "action": "3+1",
+   "role": "merlin",
+   "by": {
+    "真人全部": {
+     "n": 132,
+     "p": 0.8181818181818182
+    },
+    "真人強者桌": {
+     "n": 4,
+     "p": 0.75
+    },
+    "引擎": {
+     "n": 114,
+     "p": 1
+    },
+    "AI騎士": {
+     "n": 80,
+     "p": 0.9875
+    }
+   }
+  },
+  {
+   "situation": "P2after1ok|*|clean",
+   "action": "3+1",
+   "role": "percival",
+   "by": {
+    "真人全部": {
+     "n": 141,
+     "p": 0.8723404255319149
+    },
+    "真人強者桌": {
+     "n": 9,
+     "p": 0.8888888888888888
+    },
+    "引擎": {
+     "n": 177,
+     "p": 0.8418079096045198
+    },
+    "AI騎士": {
+     "n": 81,
+     "p": 1
+    }
+   }
+  },
+  {
+   "situation": "P|R3+|mpBlue|*",
+   "action": "red",
+   "role": "red",
+   "by": {
+    "真人全部": {
+     "n": 498,
+     "p": 0.7610441767068273
+    },
+    "真人強者桌": {
+     "n": 28,
+     "p": 0.8571428571428571
+    },
+    "引擎": {
+     "n": 1009,
+     "p": 1
+    },
+    "AI騎士": {
+     "n": 227,
+     "p": 0.6960352422907489
+    }
+   }
+  },
+  {
+   "situation": "V|R3+|mpRed|in|*|clean|wrong",
+   "action": "a",
+   "role": "merlin",
+   "by": {
+    "真人全部": {
+     "n": 459,
+     "p": 0.8453159041394336
+    },
+    "真人強者桌": {
+     "n": 24,
+     "p": 0.9583333333333334
+    },
+    "引擎": {
+     "n": 619,
+     "p": 0.7883683360258481
+    },
+    "AI騎士": {
+     "n": 270,
+     "p": 0.9814814814814815
+    }
+   }
+  },
+  {
+   "situation": "V|R3+|mp0|out|*|red|wrong",
+   "action": "r",
+   "role": "merlin",
+   "by": {
+    "真人全部": {
+     "n": 105,
+     "p": 0.5047619047619047
+    },
+    "真人強者桌": {
+     "n": 8,
+     "p": 0.75
+    },
+    "引擎": {
+     "n": 42,
+     "p": 0.9761904761904762
+    },
+    "AI騎士": {
+     "n": 24,
+     "p": 0.9166666666666666
+    }
+   }
+  },
+  {
+   "situation": "V|R3+|mpBoth|out|*|clean|wrong",
+   "action": "r",
+   "role": "red",
+   "by": {
+    "真人全部": {
+     "n": 1265,
+     "p": 0.8434782608695652
+    },
+    "真人強者桌": {
+     "n": 64,
+     "p": 0.890625
+    },
+    "引擎": {
+     "n": 1504,
+     "p": 1
+    },
+    "AI騎士": {
+     "n": 179,
+     "p": 0.8603351955307262
+    }
+   }
+  },
+  {
+   "situation": "V|R2|mp0|out|*|red|wrong",
+   "action": "r",
+   "role": "red",
+   "by": {
+    "真人全部": {
+     "n": 636,
+     "p": 0.6305031446540881
+    },
+    "真人強者桌": {
+     "n": 23,
+     "p": 0.8695652173913043
+    },
+    "引擎": {
+     "n": 54,
+     "p": 1
+    },
+    "AI騎士": {
+     "n": 73,
+     "p": 0.8082191780821918
+    }
+   }
+  },
+  {
+   "situation": "V|R3+|mpBlue|out|*|red|ok",
+   "action": "r",
+   "role": "red",
+   "by": {
+    "真人全部": {
+     "n": 679,
+     "p": 0.8851251840942562
+    },
+    "真人強者桌": {
+     "n": 38,
+     "p": 0.9736842105263158
+    },
+    "引擎": {
+     "n": 3022,
+     "p": 0.99933818663137
+    },
+    "AI騎士": {
+     "n": 220,
+     "p": 0.9590909090909091
+    }
+   }
+  },
+  {
+   "situation": "V|R3+|mpBoth|out|*|clean|ok",
+   "action": "a",
+   "role": "merlin",
+   "by": {
+    "真人全部": {
+     "n": 37,
+     "p": 0.6756756756756757
+    },
+    "真人強者桌": {
+     "n": 0,
+     "p": null
+    },
+    "引擎": {
+     "n": 53,
+     "p": 1
+    },
+    "AI騎士": {
+     "n": 15,
+     "p": 0.9333333333333333
+    }
+   }
+  },
+  {
+   "situation": "V|R3+|mpBoth|out|*|clean|ok",
+   "action": "a",
+   "role": "percival",
+   "by": {
+    "真人全部": {
+     "n": 55,
+     "p": 0.7454545454545455
+    },
+    "真人強者桌": {
+     "n": 3,
+     "p": 1
+    },
+    "引擎": {
+     "n": 82,
+     "p": 1
+    },
+    "AI騎士": {
+     "n": 22,
+     "p": 0.8636363636363636
+    }
+   }
+  },
+  {
+   "situation": "V|R3+|mpBoth|out|*|clean|ok",
+   "action": "r",
+   "role": "red",
+   "by": {
+    "真人全部": {
+     "n": 1223,
+     "p": 0.5273916598528209
+    },
+    "真人強者桌": {
+     "n": 34,
+     "p": 0.6470588235294118
+    },
+    "引擎": {
+     "n": 1812,
+     "p": 1
+    },
+    "AI騎士": {
+     "n": 687,
+     "p": 0.2547307132459971
+    }
+   }
+  },
+  {
+   "situation": "V|R3+|mpBlue|out|*|clean|wrong",
+   "action": "r",
+   "role": "red",
+   "by": {
+    "真人全部": {
+     "n": 267,
+     "p": 0.898876404494382
+    },
+    "真人強者桌": {
+     "n": 8,
+     "p": 1
+    },
+    "引擎": {
+     "n": 1356,
+     "p": 1
+    },
+    "AI騎士": {
+     "n": 32,
+     "p": 0.96875
+    }
+   }
+  },
+  {
+   "situation": "V|R3+|mpBlue|in|*|clean|wrong",
+   "action": "a",
+   "role": "merlin",
+   "by": {
+    "真人全部": {
+     "n": 52,
+     "p": 0.75
+    },
+    "真人強者桌": {
+     "n": 1,
+     "p": 1
+    },
+    "引擎": {
+     "n": 249,
+     "p": 0.9839357429718876
+    },
+    "AI騎士": {
+     "n": 3,
+     "p": 1
+    }
+   }
+  },
+  {
+   "situation": "V|R3+|mpBlue|in|*|red|wrong",
+   "action": "a",
+   "role": "merlin",
+   "by": {
+    "真人全部": {
+     "n": 157,
+     "p": 0.8853503184713376
+    },
+    "真人強者桌": {
+     "n": 7,
+     "p": 1
+    },
+    "引擎": {
+     "n": 74,
+     "p": 0.9864864864864865
+    },
+    "AI騎士": {
+     "n": 130,
+     "p": 0.9
+    }
+   }
+  },
+  {
+   "situation": "V|R3+|mpBlue|out|*|red|wrong",
+   "action": "r",
+   "role": "merlin",
+   "by": {
+    "真人全部": {
+     "n": 81,
+     "p": 0.345679012345679
+    },
+    "真人強者桌": {
+     "n": 3,
+     "p": 0.3333333333333333
+    },
+    "引擎": {
+     "n": 67,
+     "p": 1
+    },
+    "AI騎士": {
+     "n": 38,
+     "p": 0.9473684210526315
+    }
+   }
+  },
+  {
+   "situation": "V|R3+|mpBlue|out|*|clean|ok",
+   "action": "a",
+   "role": "merlin",
+   "by": {
+    "真人全部": {
+     "n": 47,
+     "p": 0.7872340425531915
+    },
+    "真人強者桌": {
+     "n": 1,
+     "p": 1
+    },
+    "引擎": {
+     "n": 59,
+     "p": 1
+    },
+    "AI騎士": {
+     "n": 47,
+     "p": 1
+    }
+   }
+  },
+  {
+   "situation": "V|R3+|mpBlue|out|*|clean|ok",
+   "action": "a",
+   "role": "percival",
+   "by": {
+    "真人全部": {
+     "n": 71,
+     "p": 0.8873239436619719
+    },
+    "真人強者桌": {
+     "n": 3,
+     "p": 1
+    },
+    "引擎": {
+     "n": 93,
+     "p": 1
+    },
+    "AI騎士": {
+     "n": 35,
+     "p": 1
+    }
+   }
+  },
+  {
+   "situation": "V|R3+|mpBlue|out|*|clean|ok",
+   "action": "r",
+   "role": "red",
+   "by": {
+    "真人全部": {
+     "n": 1121,
+     "p": 0.2729705619982159
+    },
+    "真人強者桌": {
+     "n": 31,
+     "p": 0.25806451612903225
+    },
+    "引擎": {
+     "n": 1644,
+     "p": 1
+    },
+    "AI騎士": {
+     "n": 747,
+     "p": 0.022757697456492636
+    }
+   }
+  },
+  {
+   "situation": "V|R3+|mpBlue|out|*|clean|ok",
+   "action": "a",
+   "role": "red",
+   "by": {
+    "真人全部": {
+     "n": 1121,
+     "p": 0.7270294380017841
+    },
+    "真人強者桌": {
+     "n": 31,
+     "p": 0.7419354838709677
+    },
+    "引擎": {
+     "n": 1644,
+     "p": 0
+    },
+    "AI騎士": {
+     "n": 747,
+     "p": 0.9772423025435074
+    }
+   }
+  },
+  {
+   "situation": "V|R3+|mp0|out|*|clean|ok",
+   "action": "a",
+   "role": "percival",
+   "by": {
+    "真人全部": {
+     "n": 59,
+     "p": 0.847457627118644
+    },
+    "真人強者桌": {
+     "n": 3,
+     "p": 0.6666666666666666
+    },
+    "引擎": {
+     "n": 44,
+     "p": 0.9545454545454546
+    },
+    "AI騎士": {
+     "n": 49,
+     "p": 1
+    }
+   }
+  },
+  {
+   "situation": "V|R3+|mp0|out|*|clean|ok",
+   "action": "a",
+   "role": "red",
+   "by": {
+    "真人全部": {
+     "n": 720,
+     "p": 0.7333333333333333
+    },
+    "真人強者桌": {
+     "n": 28,
+     "p": 0.6428571428571429
+    },
+    "引擎": {
+     "n": 712,
+     "p": 0.16292134831460675
+    },
+    "AI騎士": {
+     "n": 494,
+     "p": 0.979757085020243
+    }
+   }
+  }
+ ],
+ "rows": {
+  "L|clean|clean|evil": {
+   "真人全部": {
+    "merlin": 2,
+    "percival": 1,
+    "loyal": 1,
+    "red": 80
+   },
+   "真人強者桌": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 0,
+    "red": 4
+   },
+   "引擎": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 0,
+    "red": 47
+   },
+   "AI騎士": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 0,
+    "red": 1
+   }
+  },
+  "L|clean|clean|good": {
+   "真人全部": {
+    "merlin": 198,
+    "percival": 192,
+    "loyal": 696,
+    "red": 309
+   },
+   "真人強者桌": {
+    "merlin": 9,
+    "percival": 8,
+    "loyal": 45,
+    "red": 21
+   },
+   "引擎": {
+    "merlin": 186,
+    "percival": 143,
+    "loyal": 481,
+    "red": 253
+   },
+   "AI騎士": {
+    "merlin": 118,
+    "percival": 82,
+    "loyal": 320,
+    "red": 110
+   }
+  },
+  "L|clean|clean|none": {
+   "真人全部": {
+    "merlin": 1,
+    "percival": 0,
+    "loyal": 2,
+    "red": 21
+   },
+   "真人強者桌": null,
+   "引擎": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 0,
+    "red": 44
+   },
+   "AI騎士": null
+  },
+  "L|clean|red|evil": {
+   "真人全部": {
+    "merlin": 32,
+    "percival": 54,
+    "loyal": 217,
+    "red": 34
+   },
+   "真人強者桌": {
+    "merlin": 4,
+    "percival": 3,
+    "loyal": 11,
+    "red": 2
+   },
+   "引擎": {
+    "merlin": 5,
+    "percival": 27,
+    "loyal": 98,
+    "red": 0
+   },
+   "AI騎士": {
+    "merlin": 3,
+    "percival": 18,
+    "loyal": 75,
+    "red": 0
+   }
+  },
+  "L|clean|red|good": {
+   "真人全部": {
+    "merlin": 2,
+    "percival": 1,
+    "loyal": 2,
+    "red": 188
+   },
+   "真人強者桌": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 0,
+    "red": 12
+   },
+   "引擎": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 0,
+    "red": 95
+   },
+   "AI騎士": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 0,
+    "red": 75
+   }
+  },
+  "L|clean|red|none": {
+   "真人全部": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 0,
+    "red": 11
+   },
+   "真人強者桌": null,
+   "引擎": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 0,
+    "red": 45
+   },
+   "AI騎士": null
+  },
+  "L|failed|clean|evil": {
+   "真人全部": {
+    "merlin": 1,
+    "percival": 3,
+    "loyal": 2,
+    "red": 162
+   },
+   "真人強者桌": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 1,
+    "red": 5
+   },
+   "引擎": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 0,
+    "red": 179
+   },
+   "AI騎士": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 0,
+    "red": 20
+   }
+  },
+  "L|failed|clean|good": {
+   "真人全部": {
+    "merlin": 187,
+    "percival": 164,
+    "loyal": 612,
+    "red": 364
+   },
+   "真人強者桌": {
+    "merlin": 5,
+    "percival": 9,
+    "loyal": 36,
+    "red": 21
+   },
+   "引擎": {
+    "merlin": 150,
+    "percival": 172,
+    "loyal": 602,
+    "red": 384
+   },
+   "AI騎士": {
+    "merlin": 72,
+    "percival": 74,
+    "loyal": 230,
+    "red": 307
+   }
+  },
+  "L|failed|clean|none": {
+   "真人全部": {
+    "merlin": 1,
+    "percival": 2,
+    "loyal": 2,
+    "red": 21
+   },
+   "真人強者桌": null,
+   "引擎": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 0,
+    "red": 96
+   },
+   "AI騎士": null
+  },
+  "L|failed|red|evil": {
+   "真人全部": {
+    "merlin": 55,
+    "percival": 50,
+    "loyal": 325,
+    "red": 55
+   },
+   "真人強者桌": {
+    "merlin": 3,
+    "percival": 5,
+    "loyal": 21,
+    "red": 2
+   },
+   "引擎": {
+    "merlin": 47,
+    "percival": 98,
+    "loyal": 511,
+    "red": 2
+   },
+   "AI騎士": {
+    "merlin": 14,
+    "percival": 34,
+    "loyal": 148,
+    "red": 1
+   }
+  },
+  "L|failed|red|good": {
+   "真人全部": {
+    "merlin": 0,
+    "percival": 1,
+    "loyal": 2,
+    "red": 206
+   },
+   "真人強者桌": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 0,
+    "red": 9
+   },
+   "引擎": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 0,
+    "red": 296
+   },
+   "AI騎士": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 0,
+    "red": 115
+   }
+  },
+  "L|failed|red|none": {
+   "真人全部": {
+    "merlin": 1,
+    "percival": 0,
+    "loyal": 0,
+    "red": 30
+   },
+   "真人強者桌": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 0,
+    "red": 1
+   },
+   "引擎": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 0,
+    "red": 101
+   },
+   "AI騎士": null
+  },
+  "P2after1ok|3+1|clean": {
+   "真人全部": {
+    "merlin": 108,
+    "percival": 123,
+    "loyal": 420,
+    "red": 49
+   },
+   "真人強者桌": {
+    "merlin": 3,
+    "percival": 8,
+    "loyal": 20,
+    "red": 4
+   },
+   "引擎": {
+    "merlin": 114,
+    "percival": 149,
+    "loyal": 533,
+    "red": 0
+   },
+   "AI騎士": {
+    "merlin": 79,
+    "percival": 81,
+    "loyal": 315,
+    "red": 0
+   }
+  },
+  "P2after1ok|3+1|red": {
+   "真人全部": {
+    "merlin": 140,
+    "percival": 139,
+    "loyal": 630,
+    "red": 923
+   },
+   "真人強者桌": {
+    "merlin": 5,
+    "percival": 9,
+    "loyal": 35,
+    "red": 52
+   },
+   "引擎": {
+    "merlin": 189,
+    "percival": 131,
+    "loyal": 640,
+    "red": 1112
+   },
+   "AI騎士": {
+    "merlin": 42,
+    "percival": 55,
+    "loyal": 267,
+    "red": 490
+   }
+  },
+  "P2after1ok|not3+1|clean": {
+   "真人全部": {
+    "merlin": 24,
+    "percival": 18,
+    "loyal": 44,
+    "red": 9
+   },
+   "真人強者桌": {
+    "merlin": 1,
+    "percival": 1,
+    "loyal": 1,
+    "red": 1
+   },
+   "引擎": {
+    "merlin": 0,
+    "percival": 28,
+    "loyal": 53,
+    "red": 0
+   },
+   "AI騎士": {
+    "merlin": 1,
+    "percival": 0,
+    "loyal": 0,
+    "red": 0
+   }
+  },
+  "P2after1ok|not3+1|red": {
+   "真人全部": {
+    "merlin": 51,
+    "percival": 72,
+    "loyal": 290,
+    "red": 524
+   },
+   "真人強者桌": {
+    "merlin": 5,
+    "percival": 2,
+    "loyal": 9,
+    "red": 33
+   },
+   "引擎": {
+    "merlin": 2,
+    "percival": 28,
+    "loyal": 155,
+    "red": 373
+   },
+   "AI騎士": {
+    "merlin": 0,
+    "percival": 2,
+    "loyal": 0,
+    "red": 1
+   }
+  },
+  "Pbite|keep": {
+   "真人全部": {
+    "merlin": 196,
+    "percival": 243,
+    "loyal": 798,
+    "red": 525
+   },
+   "真人強者桌": {
+    "merlin": 7,
+    "percival": 9,
+    "loyal": 44,
+    "red": 27
+   },
+   "引擎": {
+    "merlin": 197,
+    "percival": 353,
+    "loyal": 1302,
+    "red": 1033
+   },
+   "AI騎士": {
+    "merlin": 111,
+    "percival": 176,
+    "loyal": 614,
+    "red": 420
+   }
+  },
+  "Pbite|no": {
+   "真人全部": {
+    "merlin": 1042,
+    "percival": 987,
+    "loyal": 3882,
+    "red": 3939
+   },
+   "真人強者桌": {
+    "merlin": 71,
+    "percival": 50,
+    "loyal": 230,
+    "red": 258
+   },
+   "引擎": {
+    "merlin": 844,
+    "percival": 666,
+    "loyal": 2708,
+    "red": 2752
+   },
+   "AI騎士": {
+    "merlin": 411,
+    "percival": 318,
+    "loyal": 1369,
+    "red": 1511
+   }
+  },
+  "P|R1|mp0|clean": {
+   "真人全部": {
+    "merlin": 704,
+    "percival": 317,
+    "loyal": 1261,
+    "red": 80
+   },
+   "真人強者桌": {
+    "merlin": 44,
+    "percival": 20,
+    "loyal": 71,
+    "red": 4
+   },
+   "引擎": {
+    "merlin": 643,
+    "percival": 340,
+    "loyal": 1212,
+    "red": 0
+   },
+   "AI騎士": {
+    "merlin": 354,
+    "percival": 188,
+    "loyal": 628,
+    "red": 0
+   }
+  },
+  "P|R1|mp0|red": {
+   "真人全部": {
+    "merlin": 418,
+    "percival": 756,
+    "loyal": 3261,
+    "red": 4453
+   },
+   "真人強者桌": {
+    "merlin": 23,
+    "percival": 44,
+    "loyal": 199,
+    "red": 260
+   },
+   "引擎": {
+    "merlin": 349,
+    "percival": 683,
+    "loyal": 2774,
+    "red": 3999
+   },
+   "AI騎士": {
+    "merlin": 167,
+    "percival": 338,
+    "loyal": 1348,
+    "red": 1977
+   }
+  },
+  "P|R2|mp0|clean": {
+   "真人全部": {
+    "merlin": 516,
+    "percival": 357,
+    "loyal": 1071,
+    "red": 69
+   },
+   "真人強者桌": {
+    "merlin": 36,
+    "percival": 24,
+    "loyal": 68,
+    "red": 6
+   },
+   "引擎": {
+    "merlin": 415,
+    "percival": 380,
+    "loyal": 1176,
+    "red": 0
+   },
+   "AI騎士": {
+    "merlin": 297,
+    "percival": 183,
+    "loyal": 663,
+    "red": 0
+   }
+  },
+  "P|R2|mp0|red": {
+   "真人全部": {
+    "merlin": 570,
+    "percival": 756,
+    "loyal": 3205,
+    "red": 4188
+   },
+   "真人強者桌": {
+    "merlin": 29,
+    "percival": 42,
+    "loyal": 185,
+    "red": 254
+   },
+   "引擎": {
+    "merlin": 590,
+    "percival": 594,
+    "loyal": 2834,
+    "red": 3982
+   },
+   "AI騎士": {
+    "merlin": 180,
+    "percival": 288,
+    "loyal": 1354,
+    "red": 2000
+   }
+  },
+  "P|R3+|mp0|clean": {
+   "真人全部": {
+    "merlin": 235,
+    "percival": 162,
+    "loyal": 515,
+    "red": 126
+   },
+   "真人強者桌": {
+    "merlin": 10,
+    "percival": 7,
+    "loyal": 25,
+    "red": 10
+   },
+   "引擎": {
+    "merlin": 212,
+    "percival": 179,
+    "loyal": 688,
+    "red": 0
+   },
+   "AI騎士": {
+    "merlin": 114,
+    "percival": 86,
+    "loyal": 368,
+    "red": 38
+   }
+  },
+  "P|R3+|mp0|red": {
+   "真人全部": {
+    "merlin": 122,
+    "percival": 222,
+    "loyal": 995,
+    "red": 1227
+   },
+   "真人強者桌": {
+    "merlin": 9,
+    "percival": 11,
+    "loyal": 52,
+    "red": 40
+   },
+   "引擎": {
+    "merlin": 140,
+    "percival": 175,
+    "loyal": 711,
+    "red": 1217
+   },
+   "AI騎士": {
+    "merlin": 22,
+    "percival": 36,
+    "loyal": 129,
+    "red": 413
+   }
+  },
+  "P|R3+|mpBlue|clean": {
+   "真人全部": {
+    "merlin": 55,
+    "percival": 65,
+    "loyal": 283,
+    "red": 119
+   },
+   "真人強者桌": {
+    "merlin": 5,
+    "percival": 7,
+    "loyal": 13,
+    "red": 4
+   },
+   "引擎": {
+    "merlin": 112,
+    "percival": 149,
+    "loyal": 613,
+    "red": 0
+   },
+   "AI騎士": {
+    "merlin": 28,
+    "percival": 39,
+    "loyal": 78,
+    "red": 69
+   }
+  },
+  "P|R3+|mpBlue|red": {
+   "真人全部": {
+    "merlin": 54,
+    "percival": 45,
+    "loyal": 191,
+    "red": 379
+   },
+   "真人強者桌": {
+    "merlin": 3,
+    "percival": 2,
+    "loyal": 13,
+    "red": 24
+   },
+   "引擎": {
+    "merlin": 128,
+    "percival": 94,
+    "loyal": 385,
+    "red": 1009
+   },
+   "AI騎士": {
+    "merlin": 18,
+    "percival": 18,
+    "loyal": 91,
+    "red": 158
+   }
+  },
+  "P|R3+|mpBoth|clean": {
+   "真人全部": {
+    "merlin": 141,
+    "percival": 110,
+    "loyal": 391,
+    "red": 191
+   },
+   "真人強者桌": {
+    "merlin": 6,
+    "percival": 6,
+    "loyal": 20,
+    "red": 5
+   },
+   "引擎": {
+    "merlin": 199,
+    "percival": 158,
+    "loyal": 554,
+    "red": 0
+   },
+   "AI騎士": {
+    "merlin": 35,
+    "percival": 28,
+    "loyal": 95,
+    "red": 86
+   }
+  },
+  "P|R3+|mpBoth|red": {
+   "真人全部": {
+    "merlin": 34,
+    "percival": 49,
+    "loyal": 239,
+    "red": 528
+   },
+   "真人強者桌": {
+    "merlin": 4,
+    "percival": 2,
+    "loyal": 15,
+    "red": 26
+   },
+   "引擎": {
+    "merlin": 12,
+    "percival": 38,
+    "loyal": 168,
+    "red": 682
+   },
+   "AI騎士": {
+    "merlin": 2,
+    "percival": 13,
+    "loyal": 52,
+    "red": 117
+   }
+  },
+  "P|R3+|mpRed|clean": {
+   "真人全部": {
+    "merlin": 414,
+    "percival": 224,
+    "loyal": 790,
+    "red": 104
+   },
+   "真人強者桌": {
+    "merlin": 25,
+    "percival": 12,
+    "loyal": 40,
+    "red": 8
+   },
+   "引擎": {
+    "merlin": 389,
+    "percival": 359,
+    "loyal": 1102,
+    "red": 0
+   },
+   "AI騎士": {
+    "merlin": 233,
+    "percival": 149,
+    "loyal": 421,
+    "red": 37
+   }
+  },
+  "P|R3+|mpRed|red": {
+   "真人全部": {
+    "merlin": 238,
+    "percival": 396,
+    "loyal": 1753,
+    "red": 2119
+   },
+   "真人強者桌": {
+    "merlin": 12,
+    "percival": 19,
+    "loyal": 104,
+    "red": 139
+   },
+   "引擎": {
+    "merlin": 165,
+    "percival": 251,
+    "loyal": 1228,
+    "red": 2212
+   },
+   "AI騎士": {
+    "merlin": 81,
+    "percival": 152,
+    "loyal": 744,
+    "red": 946
+   }
+  },
+  "V|R1|mp0|in|a|clean|ok": {
+   "真人全部": {
+    "merlin": 1,
+    "percival": 0,
+    "loyal": 8,
+    "red": 0
+   },
+   "真人強者桌": null,
+   "引擎": null,
+   "AI騎士": null
+  },
+  "V|R1|mp0|in|a|clean|wrong": {
+   "真人全部": {
+    "merlin": 467,
+    "percival": 676,
+    "loyal": 2683,
+    "red": 0
+   },
+   "真人強者桌": {
+    "merlin": 20,
+    "percival": 38,
+    "loyal": 179,
+    "red": 0
+   },
+   "引擎": {
+    "merlin": 374,
+    "percival": 559,
+    "loyal": 2451,
+    "red": 0
+   },
+   "AI騎士": {
+    "merlin": 163,
+    "percival": 301,
+    "loyal": 1326,
+    "red": 0
+   }
+  },
+  "V|R1|mp0|in|a|red|ok": {
+   "真人全部": {
+    "merlin": 1186,
+    "percival": 1298,
+    "loyal": 5329,
+    "red": 6931
+   },
+   "真人強者桌": {
+    "merlin": 56,
+    "percival": 77,
+    "loyal": 311,
+    "red": 441
+   },
+   "引擎": {
+    "merlin": 1086,
+    "percival": 1054,
+    "loyal": 4528,
+    "red": 5948
+   },
+   "AI騎士": {
+    "merlin": 527,
+    "percival": 504,
+    "loyal": 2198,
+    "red": 2981
+   }
+  },
+  "V|R1|mp0|in|a|red|wrong": {
+   "真人全部": {
+    "merlin": 8,
+    "percival": 9,
+    "loyal": 38,
+    "red": 33
+   },
+   "真人強者桌": null,
+   "引擎": null,
+   "AI騎士": null
+  },
+  "V|R1|mp0|in|r|clean|wrong": {
+   "真人全部": {
+    "merlin": 3,
+    "percival": 11,
+    "loyal": 46,
+    "red": 0
+   },
+   "真人強者桌": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 1,
+    "red": 0
+   },
+   "引擎": null,
+   "AI騎士": null
+  },
+  "V|R1|mp0|in|r|red|ok": {
+   "真人全部": {
+    "merlin": 38,
+    "percival": 34,
+    "loyal": 89,
+    "red": 86
+   },
+   "真人強者桌": {
+    "merlin": 2,
+    "percival": 4,
+    "loyal": 1,
+    "red": 0
+   },
+   "引擎": null,
+   "AI騎士": null
+  },
+  "V|R1|mp0|out|a|clean|ok": {
+   "真人全部": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 3,
+    "red": 3
+   },
+   "真人強者桌": null,
+   "引擎": null,
+   "AI騎士": null
+  },
+  "V|R1|mp0|out|a|clean|wrong": {
+   "真人全部": {
+    "merlin": 28,
+    "percival": 16,
+    "loyal": 70,
+    "red": 122
+   },
+   "真人強者桌": {
+    "merlin": 3,
+    "percival": 1,
+    "loyal": 4,
+    "red": 3
+   },
+   "引擎": null,
+   "AI騎士": {
+    "merlin": 0,
+    "percival": 1,
+    "loyal": 0,
+    "red": 0
+   }
+  },
+  "V|R1|mp0|out|a|red|ok": {
+   "真人全部": {
+    "merlin": 109,
+    "percival": 64,
+    "loyal": 368,
+    "red": 301
+   },
+   "真人強者桌": {
+    "merlin": 4,
+    "percival": 2,
+    "loyal": 24,
+    "red": 10
+   },
+   "引擎": null,
+   "AI騎士": {
+    "merlin": 0,
+    "percival": 2,
+    "loyal": 0,
+    "red": 0
+   }
+  },
+  "V|R1|mp0|out|a|red|wrong": {
+   "真人全部": {
+    "merlin": 9,
+    "percival": 9,
+    "loyal": 35,
+    "red": 36
+   },
+   "真人強者桌": null,
+   "引擎": null,
+   "AI騎士": null
+  },
+  "V|R1|mp0|out|r|clean|ok": {
+   "真人全部": {
+    "merlin": 1,
+    "percival": 3,
+    "loyal": 1,
+    "red": 7
+   },
+   "真人強者桌": null,
+   "引擎": null,
+   "AI騎士": null
+  },
+  "V|R1|mp0|out|r|clean|wrong": {
+   "真人全部": {
+    "merlin": 804,
+    "percival": 901,
+    "loyal": 3638,
+    "red": 7212
+   },
+   "真人強者桌": {
+    "merlin": 52,
+    "percival": 59,
+    "loyal": 217,
+    "red": 449
+   },
+   "引擎": {
+    "merlin": 825,
+    "percival": 869,
+    "loyal": 3382,
+    "red": 6768
+   },
+   "AI騎士": {
+    "merlin": 437,
+    "percival": 448,
+    "loyal": 1799,
+    "red": 3580
+   }
+  },
+  "V|R1|mp0|out|r|red|ok": {
+   "真人全部": {
+    "merlin": 5464,
+    "percival": 5107,
+    "loyal": 20084,
+    "red": 17673
+   },
+   "真人強者桌": {
+    "merlin": 339,
+    "percival": 304,
+    "loyal": 1173,
+    "red": 1014
+   },
+   "引擎": {
+    "merlin": 4950,
+    "percival": 4697,
+    "loyal": 18437,
+    "red": 16072
+   },
+   "AI騎士": {
+    "merlin": 2437,
+    "percival": 2312,
+    "loyal": 9129,
+    "red": 7855
+   }
+  },
+  "V|R1|mp0|out|r|red|wrong": {
+   "真人全部": {
+    "merlin": 14,
+    "percival": 13,
+    "loyal": 44,
+    "red": 49
+   },
+   "真人強者桌": null,
+   "引擎": null,
+   "AI騎士": null
+  },
+  "V|R2|mp0|in|a|clean|ok": {
+   "真人全部": {
+    "merlin": 35,
+    "percival": 29,
+    "loyal": 151,
+    "red": 0
+   },
+   "真人強者桌": {
+    "merlin": 0,
+    "percival": 2,
+    "loyal": 5,
+    "red": 0
+   },
+   "引擎": {
+    "merlin": 2,
+    "percival": 1,
+    "loyal": 3,
+    "red": 0
+   },
+   "AI騎士": {
+    "merlin": 5,
+    "percival": 4,
+    "loyal": 9,
+    "red": 0
+   }
+  },
+  "V|R2|mp0|in|a|clean|wrong": {
+   "真人全部": {
+    "merlin": 759,
+    "percival": 764,
+    "loyal": 3032,
+    "red": 0
+   },
+   "真人強者桌": {
+    "merlin": 47,
+    "percival": 49,
+    "loyal": 224,
+    "red": 0
+   },
+   "引擎": {
+    "merlin": 826,
+    "percival": 733,
+    "loyal": 3016,
+    "red": 0
+   },
+   "AI騎士": {
+    "merlin": 453,
+    "percival": 487,
+    "loyal": 1753,
+    "red": 0
+   }
+  },
+  "V|R2|mp0|in|a|red|ok": {
+   "真人全部": {
+    "merlin": 1929,
+    "percival": 2080,
+    "loyal": 8275,
+    "red": 7512
+   },
+   "真人強者桌": {
+    "merlin": 111,
+    "percival": 121,
+    "loyal": 484,
+    "red": 459
+   },
+   "引擎": {
+    "merlin": 1894,
+    "percival": 2024,
+    "loyal": 8230,
+    "red": 7087
+   },
+   "AI騎士": {
+    "merlin": 913,
+    "percival": 1018,
+    "loyal": 4166,
+    "red": 3092
+   }
+  },
+  "V|R2|mp0|in|a|red|wrong": {
+   "真人全部": {
+    "merlin": 90,
+    "percival": 92,
+    "loyal": 389,
+    "red": 317
+   },
+   "真人強者桌": {
+    "merlin": 1,
+    "percival": 4,
+    "loyal": 17,
+    "red": 21
+   },
+   "引擎": {
+    "merlin": 7,
+    "percival": 8,
+    "loyal": 24,
+    "red": 24
+   },
+   "AI騎士": {
+    "merlin": 15,
+    "percival": 8,
+    "loyal": 32,
+    "red": 24
+   }
+  },
+  "V|R2|mp0|in|r|clean|ok": {
+   "真人全部": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 1,
+    "red": 0
+   },
+   "真人強者桌": null,
+   "引擎": null,
+   "AI騎士": null
+  },
+  "V|R2|mp0|in|r|clean|wrong": {
+   "真人全部": {
+    "merlin": 24,
+    "percival": 37,
+    "loyal": 179,
+    "red": 0
+   },
+   "真人強者桌": {
+    "merlin": 2,
+    "percival": 0,
+    "loyal": 4,
+    "red": 0
+   },
+   "引擎": null,
+   "AI騎士": null
+  },
+  "V|R2|mp0|in|r|red|ok": {
+   "真人全部": {
+    "merlin": 200,
+    "percival": 224,
+    "loyal": 527,
+    "red": 314
+   },
+   "真人強者桌": {
+    "merlin": 8,
+    "percival": 11,
+    "loyal": 23,
+    "red": 20
+   },
+   "引擎": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 0,
+    "red": 103
+   },
+   "AI騎士": {
+    "merlin": 0,
+    "percival": 13,
+    "loyal": 11,
+    "red": 0
+   }
+  },
+  "V|R2|mp0|in|r|red|wrong": {
+   "真人全部": {
+    "merlin": 1,
+    "percival": 2,
+    "loyal": 7,
+    "red": 1
+   },
+   "真人強者桌": null,
+   "引擎": null,
+   "AI騎士": null
+  },
+  "V|R2|mp0|out|a|clean|ok": {
+   "真人全部": {
+    "merlin": 10,
+    "percival": 15,
+    "loyal": 38,
+    "red": 54
+   },
+   "真人強者桌": {
+    "merlin": 1,
+    "percival": 0,
+    "loyal": 2,
+    "red": 0
+   },
+   "引擎": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 4,
+    "red": 0
+   },
+   "AI騎士": {
+    "merlin": 0,
+    "percival": 1,
+    "loyal": 10,
+    "red": 1
+   }
+  },
+  "V|R2|mp0|out|a|clean|wrong": {
+   "真人全部": {
+    "merlin": 17,
+    "percival": 19,
+    "loyal": 79,
+    "red": 186
+   },
+   "真人強者桌": {
+    "merlin": 0,
+    "percival": 4,
+    "loyal": 4,
+    "red": 10
+   },
+   "引擎": {
+    "merlin": 7,
+    "percival": 1,
+    "loyal": 15,
+    "red": 0
+   },
+   "AI騎士": {
+    "merlin": 11,
+    "percival": 3,
+    "loyal": 20,
+    "red": 1
+   }
+  },
+  "V|R2|mp0|out|a|red|ok": {
+   "真人全部": {
+    "merlin": 59,
+    "percival": 67,
+    "loyal": 251,
+    "red": 462
+   },
+   "真人強者桌": {
+    "merlin": 2,
+    "percival": 3,
+    "loyal": 14,
+    "red": 15
+   },
+   "引擎": {
+    "merlin": 0,
+    "percival": 4,
+    "loyal": 34,
+    "red": 0
+   },
+   "AI騎士": {
+    "merlin": 5,
+    "percival": 4,
+    "loyal": 33,
+    "red": 12
+   }
+  },
+  "V|R2|mp0|out|a|red|wrong": {
+   "真人全部": {
+    "merlin": 30,
+    "percival": 41,
+    "loyal": 178,
+    "red": 235
+   },
+   "真人強者桌": {
+    "merlin": 2,
+    "percival": 3,
+    "loyal": 9,
+    "red": 3
+   },
+   "引擎": {
+    "merlin": 0,
+    "percival": 2,
+    "loyal": 44,
+    "red": 0
+   },
+   "AI騎士": {
+    "merlin": 1,
+    "percival": 6,
+    "loyal": 35,
+    "red": 14
+   }
+  },
+  "V|R2|mp0|out|r|clean|ok": {
+   "真人全部": {
+    "merlin": 6,
+    "percival": 13,
+    "loyal": 32,
+    "red": 192
+   },
+   "真人強者桌": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 1,
+    "red": 7
+   },
+   "引擎": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 0,
+    "red": 8
+   },
+   "AI騎士": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 1,
+    "red": 23
+   }
+  },
+  "V|R2|mp0|out|r|clean|wrong": {
+   "真人全部": {
+    "merlin": 344,
+    "percival": 470,
+    "loyal": 2125,
+    "red": 5987
+   },
+   "真人強者桌": {
+    "merlin": 25,
+    "percival": 32,
+    "loyal": 144,
+    "red": 409
+   },
+   "引擎": {
+    "merlin": 384,
+    "percival": 488,
+    "loyal": 2155,
+    "red": 6100
+   },
+   "AI騎士": {
+    "merlin": 202,
+    "percival": 267,
+    "loyal": 1289,
+    "red": 3587
+   }
+  },
+  "V|R2|mp0|out|r|red|ok": {
+   "真人全部": {
+    "merlin": 4267,
+    "percival": 3925,
+    "loyal": 16074,
+    "red": 15979
+   },
+   "真人強者桌": {
+    "merlin": 264,
+    "percival": 238,
+    "loyal": 959,
+    "red": 913
+   },
+   "引擎": {
+    "merlin": 4051,
+    "percival": 3950,
+    "loyal": 15243,
+    "red": 15394
+   },
+   "AI騎士": {
+    "merlin": 1999,
+    "percival": 1801,
+    "loyal": 6964,
+    "red": 7581
+   }
+  },
+  "V|R2|mp0|out|r|red|wrong": {
+   "真人全部": {
+    "merlin": 121,
+    "percival": 97,
+    "loyal": 365,
+    "red": 401
+   },
+   "真人強者桌": {
+    "merlin": 7,
+    "percival": 4,
+    "loyal": 17,
+    "red": 20
+   },
+   "引擎": {
+    "merlin": 14,
+    "percival": 6,
+    "loyal": 6,
+    "red": 54
+   },
+   "AI騎士": {
+    "merlin": 9,
+    "percival": 10,
+    "loyal": 21,
+    "red": 59
+   }
+  },
+  "V|R3+|mp0|in|a|clean|ok": {
+   "真人全部": {
+    "merlin": 130,
+    "percival": 117,
+    "loyal": 448,
+    "red": 0
+   },
+   "真人強者桌": {
+    "merlin": 4,
+    "percival": 4,
+    "loyal": 19,
+    "red": 0
+   },
+   "引擎": {
+    "merlin": 132,
+    "percival": 104,
+    "loyal": 360,
+    "red": 0
+   },
+   "AI騎士": {
+    "merlin": 104,
+    "percival": 68,
+    "loyal": 285,
+    "red": 0
+   }
+  },
+  "V|R3+|mp0|in|a|clean|wrong": {
+   "真人全部": {
+    "merlin": 285,
+    "percival": 274,
+    "loyal": 1022,
+    "red": 0
+   },
+   "真人強者桌": {
+    "merlin": 13,
+    "percival": 8,
+    "loyal": 46,
+    "red": 0
+   },
+   "引擎": {
+    "merlin": 339,
+    "percival": 296,
+    "loyal": 1136,
+    "red": 0
+   },
+   "AI騎士": {
+    "merlin": 152,
+    "percival": 203,
+    "loyal": 723,
+    "red": 0
+   }
+  },
+  "V|R3+|mp0|in|a|red|ok": {
+   "真人全部": {
+    "merlin": 521,
+    "percival": 513,
+    "loyal": 2156,
+    "red": 1840
+   },
+   "真人強者桌": {
+    "merlin": 29,
+    "percival": 17,
+    "loyal": 113,
+    "red": 92
+   },
+   "引擎": {
+    "merlin": 473,
+    "percival": 486,
+    "loyal": 1923,
+    "red": 1388
+   },
+   "AI騎士": {
+    "merlin": 123,
+    "percival": 192,
+    "loyal": 854,
+    "red": 177
+   }
+  },
+  "V|R3+|mp0|in|a|red|wrong": {
+   "真人全部": {
+    "merlin": 65,
+    "percival": 62,
+    "loyal": 258,
+    "red": 211
+   },
+   "真人強者桌": {
+    "merlin": 3,
+    "percival": 7,
+    "loyal": 15,
+    "red": 14
+   },
+   "引擎": {
+    "merlin": 20,
+    "percival": 23,
+    "loyal": 100,
+    "red": 111
+   },
+   "AI騎士": {
+    "merlin": 5,
+    "percival": 9,
+    "loyal": 49,
+    "red": 60
+   }
+  },
+  "V|R3+|mp0|in|r|clean|ok": {
+   "真人全部": {
+    "merlin": 1,
+    "percival": 1,
+    "loyal": 3,
+    "red": 0
+   },
+   "真人強者桌": {
+    "merlin": 1,
+    "percival": 0,
+    "loyal": 0,
+    "red": 0
+   },
+   "引擎": null,
+   "AI騎士": null
+  },
+  "V|R3+|mp0|in|r|clean|wrong": {
+   "真人全部": {
+    "merlin": 23,
+    "percival": 38,
+    "loyal": 177,
+    "red": 0
+   },
+   "真人強者桌": {
+    "merlin": 0,
+    "percival": 1,
+    "loyal": 8,
+    "red": 0
+   },
+   "引擎": {
+    "merlin": 26,
+    "percival": 60,
+    "loyal": 228,
+    "red": 0
+   },
+   "AI騎士": {
+    "merlin": 0,
+    "percival": 1,
+    "loyal": 1,
+    "red": 0
+   }
+  },
+  "V|R3+|mp0|in|r|red|ok": {
+   "真人全部": {
+    "merlin": 150,
+    "percival": 151,
+    "loyal": 429,
+    "red": 240
+   },
+   "真人強者桌": {
+    "merlin": 2,
+    "percival": 2,
+    "loyal": 3,
+    "red": 2
+   },
+   "引擎": {
+    "merlin": 140,
+    "percival": 241,
+    "loyal": 788,
+    "red": 0
+   },
+   "AI騎士": {
+    "merlin": 61,
+    "percival": 22,
+    "loyal": 5,
+    "red": 0
+   }
+  },
+  "V|R3+|mp0|in|r|red|wrong": {
+   "真人全部": {
+    "merlin": 5,
+    "percival": 2,
+    "loyal": 6,
+    "red": 5
+   },
+   "真人強者桌": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 0,
+    "red": 2
+   },
+   "引擎": {
+    "merlin": 0,
+    "percival": 2,
+    "loyal": 0,
+    "red": 0
+   },
+   "AI騎士": {
+    "merlin": 3,
+    "percival": 0,
+    "loyal": 0,
+    "red": 0
+   }
+  },
+  "V|R3+|mp0|out|a|clean|ok": {
+   "真人全部": {
+    "merlin": 36,
+    "percival": 50,
+    "loyal": 221,
+    "red": 528
+   },
+   "真人強者桌": {
+    "merlin": 2,
+    "percival": 2,
+    "loyal": 10,
+    "red": 18
+   },
+   "引擎": {
+    "merlin": 31,
+    "percival": 42,
+    "loyal": 203,
+    "red": 116
+   },
+   "AI騎士": {
+    "merlin": 17,
+    "percival": 49,
+    "loyal": 180,
+    "red": 484
+   }
+  },
+  "V|R3+|mp0|out|a|clean|wrong": {
+   "真人全部": {
+    "merlin": 10,
+    "percival": 10,
+    "loyal": 41,
+    "red": 99
+   },
+   "真人強者桌": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 2,
+    "red": 4
+   },
+   "引擎": {
+    "merlin": 25,
+    "percival": 6,
+    "loyal": 20,
+    "red": 121
+   },
+   "AI騎士": {
+    "merlin": 20,
+    "percival": 1,
+    "loyal": 4,
+    "red": 0
+   }
+  },
+  "V|R3+|mp0|out|a|red|ok": {
+   "真人全部": {
+    "merlin": 11,
+    "percival": 21,
+    "loyal": 122,
+    "red": 224
+   },
+   "真人強者桌": {
+    "merlin": 1,
+    "percival": 1,
+    "loyal": 6,
+    "red": 5
+   },
+   "引擎": {
+    "merlin": 0,
+    "percival": 5,
+    "loyal": 14,
+    "red": 298
+   },
+   "AI騎士": {
+    "merlin": 6,
+    "percival": 0,
+    "loyal": 5,
+    "red": 5
+   }
+  },
+  "V|R3+|mp0|out|a|red|wrong": {
+   "真人全部": {
+    "merlin": 52,
+    "percival": 56,
+    "loyal": 222,
+    "red": 251
+   },
+   "真人強者桌": {
+    "merlin": 2,
+    "percival": 4,
+    "loyal": 13,
+    "red": 8
+   },
+   "引擎": {
+    "merlin": 1,
+    "percival": 26,
+    "loyal": 147,
+    "red": 36
+   },
+   "AI騎士": {
+    "merlin": 2,
+    "percival": 14,
+    "loyal": 67,
+    "red": 67
+   }
+  },
+  "V|R3+|mp0|out|r|clean|ok": {
+   "真人全部": {
+    "merlin": 2,
+    "percival": 9,
+    "loyal": 44,
+    "red": 192
+   },
+   "真人強者桌": {
+    "merlin": 0,
+    "percival": 1,
+    "loyal": 1,
+    "red": 10
+   },
+   "引擎": {
+    "merlin": 0,
+    "percival": 2,
+    "loyal": 16,
+    "red": 596
+   },
+   "AI騎士": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 0,
+    "red": 10
+   }
+  },
+  "V|R3+|mp0|out|r|clean|wrong": {
+   "真人全部": {
+    "merlin": 125,
+    "percival": 174,
+    "loyal": 800,
+    "red": 2250
+   },
+   "真人強者桌": {
+    "merlin": 6,
+    "percival": 13,
+    "loyal": 29,
+    "red": 95
+   },
+   "引擎": {
+    "merlin": 161,
+    "percival": 214,
+    "loyal": 939,
+    "red": 2639
+   },
+   "AI騎士": {
+    "merlin": 116,
+    "percival": 96,
+    "loyal": 483,
+    "red": 1440
+   }
+  },
+  "V|R3+|mp0|out|r|red|ok": {
+   "真人全部": {
+    "merlin": 1202,
+    "percival": 1126,
+    "loyal": 4464,
+    "red": 4587
+   },
+   "真人強者桌": {
+    "merlin": 47,
+    "percival": 57,
+    "loyal": 185,
+    "red": 212
+   },
+   "引擎": {
+    "merlin": 1088,
+    "percival": 947,
+    "loyal": 3982,
+    "red": 4526
+   },
+   "AI騎士": {
+    "merlin": 277,
+    "percival": 242,
+    "loyal": 988,
+    "red": 1345
+   }
+  },
+  "V|R3+|mp0|out|r|red|wrong": {
+   "真人全部": {
+    "merlin": 53,
+    "percival": 46,
+    "loyal": 165,
+    "red": 206
+   },
+   "真人強者桌": {
+    "merlin": 6,
+    "percival": 0,
+    "loyal": 13,
+    "red": 21
+   },
+   "引擎": {
+    "merlin": 41,
+    "percival": 15,
+    "loyal": 12,
+    "red": 132
+   },
+   "AI騎士": {
+    "merlin": 22,
+    "percival": 10,
+    "loyal": 6,
+    "red": 10
+   }
+  },
+  "V|R3+|mpBlue|in|a|clean|ok": {
+   "真人全部": {
+    "merlin": 219,
+    "percival": 194,
+    "loyal": 742,
+    "red": 0
+   },
+   "真人強者桌": {
+    "merlin": 6,
+    "percival": 4,
+    "loyal": 20,
+    "red": 0
+   },
+   "引擎": {
+    "merlin": 306,
+    "percival": 253,
+    "loyal": 993,
+    "red": 0
+   },
+   "AI騎士": {
+    "merlin": 135,
+    "percival": 133,
+    "loyal": 538,
+    "red": 0
+   }
+  },
+  "V|R3+|mpBlue|in|a|clean|wrong": {
+   "真人全部": {
+    "merlin": 39,
+    "percival": 39,
+    "loyal": 120,
+    "red": 0
+   },
+   "真人強者桌": {
+    "merlin": 1,
+    "percival": 2,
+    "loyal": 5,
+    "red": 0
+   },
+   "引擎": {
+    "merlin": 245,
+    "percival": 151,
+    "loyal": 715,
+    "red": 0
+   },
+   "AI騎士": {
+    "merlin": 3,
+    "percival": 4,
+    "loyal": 16,
+    "red": 0
+   }
+  },
+  "V|R3+|mpBlue|in|a|red|ok": {
+   "真人全部": {
+    "merlin": 82,
+    "percival": 78,
+    "loyal": 280,
+    "red": 219
+   },
+   "真人強者桌": {
+    "merlin": 3,
+    "percival": 1,
+    "loyal": 18,
+    "red": 18
+   },
+   "引擎": {
+    "merlin": 377,
+    "percival": 214,
+    "loyal": 1110,
+    "red": 1081
+   },
+   "AI騎士": {
+    "merlin": 20,
+    "percival": 12,
+    "loyal": 121,
+    "red": 85
+   }
+  },
+  "V|R3+|mpBlue|in|a|red|wrong": {
+   "真人全部": {
+    "merlin": 139,
+    "percival": 135,
+    "loyal": 494,
+    "red": 205
+   },
+   "真人強者桌": {
+    "merlin": 7,
+    "percival": 4,
+    "loyal": 25,
+    "red": 12
+   },
+   "引擎": {
+    "merlin": 73,
+    "percival": 81,
+    "loyal": 340,
+    "red": 156
+   },
+   "AI騎士": {
+    "merlin": 117,
+    "percival": 106,
+    "loyal": 395,
+    "red": 82
+   }
+  },
+  "V|R3+|mpBlue|in|r|clean|ok": {
+   "真人全部": {
+    "merlin": 5,
+    "percival": 4,
+    "loyal": 22,
+    "red": 0
+   },
+   "真人強者桌": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 1,
+    "red": 0
+   },
+   "引擎": null,
+   "AI騎士": null
+  },
+  "V|R3+|mpBlue|in|r|clean|wrong": {
+   "真人全部": {
+    "merlin": 13,
+    "percival": 7,
+    "loyal": 46,
+    "red": 0
+   },
+   "真人強者桌": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 1,
+    "red": 0
+   },
+   "引擎": {
+    "merlin": 4,
+    "percival": 24,
+    "loyal": 101,
+    "red": 0
+   },
+   "AI騎士": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 7,
+    "red": 0
+   }
+  },
+  "V|R3+|mpBlue|in|r|red|ok": {
+   "真人全部": {
+    "merlin": 61,
+    "percival": 72,
+    "loyal": 218,
+    "red": 74
+   },
+   "真人強者桌": {
+    "merlin": 3,
+    "percival": 4,
+    "loyal": 22,
+    "red": 3
+   },
+   "引擎": {
+    "merlin": 174,
+    "percival": 332,
+    "loyal": 1204,
+    "red": 88
+   },
+   "AI騎士": {
+    "merlin": 19,
+    "percival": 25,
+    "loyal": 33,
+    "red": 28
+   }
+  },
+  "V|R3+|mpBlue|in|r|red|wrong": {
+   "真人全部": {
+    "merlin": 18,
+    "percival": 14,
+    "loyal": 37,
+    "red": 4
+   },
+   "真人強者桌": null,
+   "引擎": {
+    "merlin": 1,
+    "percival": 3,
+    "loyal": 0,
+    "red": 4
+   },
+   "AI騎士": {
+    "merlin": 13,
+    "percival": 0,
+    "loyal": 1,
+    "red": 2
+   }
+  },
+  "V|R3+|mpBlue|out|a|clean|ok": {
+   "真人全部": {
+    "merlin": 37,
+    "percival": 63,
+    "loyal": 239,
+    "red": 815
+   },
+   "真人強者桌": {
+    "merlin": 1,
+    "percival": 3,
+    "loyal": 6,
+    "red": 23
+   },
+   "引擎": {
+    "merlin": 59,
+    "percival": 93,
+    "loyal": 351,
+    "red": 0
+   },
+   "AI騎士": {
+    "merlin": 47,
+    "percival": 35,
+    "loyal": 200,
+    "red": 730
+   }
+  },
+  "V|R3+|mpBlue|out|a|clean|wrong": {
+   "真人全部": {
+    "merlin": 3,
+    "percival": 2,
+    "loyal": 3,
+    "red": 27
+   },
+   "真人強者桌": null,
+   "引擎": {
+    "merlin": 12,
+    "percival": 12,
+    "loyal": 6,
+    "red": 0
+   },
+   "AI騎士": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 0,
+    "red": 1
+   }
+  },
+  "V|R3+|mpBlue|out|a|red|ok": {
+   "真人全部": {
+    "merlin": 4,
+    "percival": 2,
+    "loyal": 32,
+    "red": 78
+   },
+   "真人強者桌": {
+    "merlin": 1,
+    "percival": 0,
+    "loyal": 1,
+    "red": 1
+   },
+   "引擎": {
+    "merlin": 0,
+    "percival": 5,
+    "loyal": 18,
+    "red": 2
+   },
+   "AI騎士": {
+    "merlin": 0,
+    "percival": 1,
+    "loyal": 3,
+    "red": 9
+   }
+  },
+  "V|R3+|mpBlue|out|a|red|wrong": {
+   "真人全部": {
+    "merlin": 53,
+    "percival": 56,
+    "loyal": 234,
+    "red": 452
+   },
+   "真人強者桌": {
+    "merlin": 2,
+    "percival": 5,
+    "loyal": 10,
+    "red": 21
+   },
+   "引擎": {
+    "merlin": 0,
+    "percival": 46,
+    "loyal": 247,
+    "red": 22
+   },
+   "AI騎士": {
+    "merlin": 2,
+    "percival": 55,
+    "loyal": 270,
+    "red": 495
+   }
+  },
+  "V|R3+|mpBlue|out|r|clean|ok": {
+   "真人全部": {
+    "merlin": 10,
+    "percival": 8,
+    "loyal": 36,
+    "red": 306
+   },
+   "真人強者桌": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 0,
+    "red": 8
+   },
+   "引擎": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 0,
+    "red": 1644
+   },
+   "AI騎士": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 1,
+    "red": 17
+   }
+  },
+  "V|R3+|mpBlue|out|r|clean|wrong": {
+   "真人全部": {
+    "merlin": 5,
+    "percival": 10,
+    "loyal": 58,
+    "red": 240
+   },
+   "真人強者桌": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 1,
+    "red": 8
+   },
+   "引擎": {
+    "merlin": 41,
+    "percival": 89,
+    "loyal": 295,
+    "red": 1356
+   },
+   "AI騎士": {
+    "merlin": 0,
+    "percival": 2,
+    "loyal": 8,
+    "red": 31
+   }
+  },
+  "V|R3+|mpBlue|out|r|red|ok": {
+   "真人全部": {
+    "merlin": 115,
+    "percival": 116,
+    "loyal": 524,
+    "red": 601
+   },
+   "真人強者桌": {
+    "merlin": 10,
+    "percival": 13,
+    "loyal": 27,
+    "red": 37
+   },
+   "引擎": {
+    "merlin": 630,
+    "percival": 655,
+    "loyal": 2484,
+    "red": 3020
+   },
+   "AI騎士": {
+    "merlin": 47,
+    "percival": 47,
+    "loyal": 176,
+    "red": 211
+   }
+  },
+  "V|R3+|mpBlue|out|r|red|wrong": {
+   "真人全部": {
+    "merlin": 28,
+    "percival": 38,
+    "loyal": 198,
+    "red": 235
+   },
+   "真人強者桌": {
+    "merlin": 1,
+    "percival": 2,
+    "loyal": 6,
+    "red": 13
+   },
+   "引擎": {
+    "merlin": 67,
+    "percival": 22,
+    "loyal": 19,
+    "red": 449
+   },
+   "AI騎士": {
+    "merlin": 36,
+    "percival": 9,
+    "loyal": 5,
+    "red": 23
+   }
+  },
+  "V|R3+|mpBoth|in|a|clean|ok": {
+   "真人全部": {
+    "merlin": 220,
+    "percival": 218,
+    "loyal": 871,
+    "red": 0
+   },
+   "真人強者桌": {
+    "merlin": 8,
+    "percival": 5,
+    "loyal": 25,
+    "red": 0
+   },
+   "引擎": {
+    "merlin": 311,
+    "percival": 299,
+    "loyal": 1202,
+    "red": 0
+   },
+   "AI騎士": {
+    "merlin": 153,
+    "percival": 144,
+    "loyal": 523,
+    "red": 0
+   }
+  },
+  "V|R3+|mpBoth|in|a|clean|wrong": {
+   "真人全部": {
+    "merlin": 151,
+    "percival": 118,
+    "loyal": 451,
+    "red": 0
+   },
+   "真人強者桌": {
+    "merlin": 9,
+    "percival": 6,
+    "loyal": 25,
+    "red": 0
+   },
+   "引擎": {
+    "merlin": 236,
+    "percival": 215,
+    "loyal": 820,
+    "red": 0
+   },
+   "AI騎士": {
+    "merlin": 29,
+    "percival": 22,
+    "loyal": 35,
+    "red": 0
+   }
+  },
+  "V|R3+|mpBoth|in|a|red|ok": {
+   "真人全部": {
+    "merlin": 64,
+    "percival": 87,
+    "loyal": 414,
+    "red": 294
+   },
+   "真人強者桌": {
+    "merlin": 4,
+    "percival": 8,
+    "loyal": 28,
+    "red": 13
+   },
+   "引擎": {
+    "merlin": 8,
+    "percival": 53,
+    "loyal": 277,
+    "red": 394
+   },
+   "AI騎士": {
+    "merlin": 6,
+    "percival": 15,
+    "loyal": 56,
+    "red": 52
+   }
+  },
+  "V|R3+|mpBoth|in|a|red|wrong": {
+   "真人全部": {
+    "merlin": 50,
+    "percival": 59,
+    "loyal": 270,
+    "red": 141
+   },
+   "真人強者桌": {
+    "merlin": 3,
+    "percival": 2,
+    "loyal": 19,
+    "red": 5
+   },
+   "引擎": {
+    "merlin": 41,
+    "percival": 82,
+    "loyal": 420,
+    "red": 128
+   },
+   "AI騎士": {
+    "merlin": 13,
+    "percival": 25,
+    "loyal": 127,
+    "red": 66
+   }
+  },
+  "V|R3+|mpBoth|in|r|clean|ok": {
+   "真人全部": {
+    "merlin": 10,
+    "percival": 13,
+    "loyal": 59,
+    "red": 0
+   },
+   "真人強者桌": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 2,
+    "red": 0
+   },
+   "引擎": null,
+   "AI騎士": {
+    "merlin": 1,
+    "percival": 1,
+    "loyal": 24,
+    "red": 0
+   }
+  },
+  "V|R3+|mpBoth|in|r|clean|wrong": {
+   "真人全部": {
+    "merlin": 95,
+    "percival": 114,
+    "loyal": 485,
+    "red": 0
+   },
+   "真人強者桌": {
+    "merlin": 3,
+    "percival": 3,
+    "loyal": 18,
+    "red": 0
+   },
+   "引擎": {
+    "merlin": 18,
+    "percival": 30,
+    "loyal": 185,
+    "red": 0
+   },
+   "AI騎士": {
+    "merlin": 6,
+    "percival": 14,
+    "loyal": 91,
+    "red": 0
+   }
+  },
+  "V|R3+|mpBoth|in|r|red|ok": {
+   "真人全部": {
+    "merlin": 300,
+    "percival": 256,
+    "loyal": 991,
+    "red": 214
+   },
+   "真人強者桌": {
+    "merlin": 17,
+    "percival": 12,
+    "loyal": 40,
+    "red": 11
+   },
+   "引擎": {
+    "merlin": 411,
+    "percival": 342,
+    "loyal": 1267,
+    "red": 0
+   },
+   "AI騎士": {
+    "merlin": 71,
+    "percival": 63,
+    "loyal": 192,
+    "red": 18
+   }
+  },
+  "V|R3+|mpBoth|in|r|red|wrong": {
+   "真人全部": {
+    "merlin": 25,
+    "percival": 8,
+    "loyal": 42,
+    "red": 2
+   },
+   "真人強者桌": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 2,
+    "red": 0
+   },
+   "引擎": {
+    "merlin": 50,
+    "percival": 24,
+    "loyal": 15,
+    "red": 0
+   },
+   "AI騎士": {
+    "merlin": 24,
+    "percival": 6,
+    "loyal": 19,
+    "red": 0
+   }
+  },
+  "V|R3+|mpBoth|out|a|clean|ok": {
+   "真人全部": {
+    "merlin": 25,
+    "percival": 41,
+    "loyal": 141,
+    "red": 578
+   },
+   "真人強者桌": {
+    "merlin": 0,
+    "percival": 3,
+    "loyal": 3,
+    "red": 12
+   },
+   "引擎": {
+    "merlin": 53,
+    "percival": 82,
+    "loyal": 318,
+    "red": 0
+   },
+   "AI騎士": {
+    "merlin": 14,
+    "percival": 19,
+    "loyal": 112,
+    "red": 512
+   }
+  },
+  "V|R3+|mpBoth|out|a|clean|wrong": {
+   "真人全部": {
+    "merlin": 4,
+    "percival": 4,
+    "loyal": 15,
+    "red": 198
+   },
+   "真人強者桌": {
+    "merlin": 0,
+    "percival": 1,
+    "loyal": 0,
+    "red": 7
+   },
+   "引擎": {
+    "merlin": 3,
+    "percival": 3,
+    "loyal": 0,
+    "red": 0
+   },
+   "AI騎士": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 2,
+    "red": 25
+   }
+  },
+  "V|R3+|mpBoth|out|a|red|ok": {
+   "真人全部": {
+    "merlin": 4,
+    "percival": 1,
+    "loyal": 19,
+    "red": 439
+   },
+   "真人強者桌": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 0,
+    "red": 14
+   },
+   "引擎": {
+    "merlin": 0,
+    "percival": 2,
+    "loyal": 10,
+    "red": 257
+   },
+   "AI騎士": {
+    "merlin": 0,
+    "percival": 1,
+    "loyal": 4,
+    "red": 86
+   }
+  },
+  "V|R3+|mpBoth|out|a|red|wrong": {
+   "真人全部": {
+    "merlin": 12,
+    "percival": 10,
+    "loyal": 61,
+    "red": 253
+   },
+   "真人強者桌": {
+    "merlin": 0,
+    "percival": 1,
+    "loyal": 2,
+    "red": 10
+   },
+   "引擎": {
+    "merlin": 4,
+    "percival": 6,
+    "loyal": 44,
+    "red": 350
+   },
+   "AI騎士": {
+    "merlin": 5,
+    "percival": 11,
+    "loyal": 34,
+    "red": 116
+   }
+  },
+  "V|R3+|mpBoth|out|r|clean|ok": {
+   "真人全部": {
+    "merlin": 12,
+    "percival": 14,
+    "loyal": 69,
+    "red": 645
+   },
+   "真人強者桌": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 1,
+    "red": 22
+   },
+   "引擎": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 0,
+    "red": 1812
+   },
+   "AI騎士": {
+    "merlin": 1,
+    "percival": 3,
+    "loyal": 37,
+    "red": 175
+   }
+  },
+  "V|R3+|mpBoth|out|r|clean|wrong": {
+   "真人全部": {
+    "merlin": 26,
+    "percival": 49,
+    "loyal": 220,
+    "red": 1067
+   },
+   "真人強者桌": {
+    "merlin": 0,
+    "percival": 3,
+    "loyal": 12,
+    "red": 57
+   },
+   "引擎": {
+    "merlin": 29,
+    "percival": 52,
+    "loyal": 289,
+    "red": 1504
+   },
+   "AI騎士": {
+    "merlin": 2,
+    "percival": 7,
+    "loyal": 36,
+    "red": 154
+   }
+  },
+  "V|R3+|mpBoth|out|r|red|ok": {
+   "真人全部": {
+    "merlin": 242,
+    "percival": 262,
+    "loyal": 968,
+    "red": 1115
+   },
+   "真人強者桌": {
+    "merlin": 8,
+    "percival": 12,
+    "loyal": 52,
+    "red": 69
+   },
+   "引擎": {
+    "merlin": 265,
+    "percival": 273,
+    "loyal": 1126,
+    "red": 1507
+   },
+   "AI騎士": {
+    "merlin": 33,
+    "percival": 29,
+    "loyal": 178,
+    "red": 204
+   }
+  },
+  "V|R3+|mpBoth|out|r|red|wrong": {
+   "真人全部": {
+    "merlin": 46,
+    "percival": 49,
+    "loyal": 132,
+    "red": 136
+   },
+   "真人強者桌": {
+    "merlin": 3,
+    "percival": 3,
+    "loyal": 3,
+    "red": 10
+   },
+   "引擎": {
+    "merlin": 87,
+    "percival": 64,
+    "loyal": 196,
+    "red": 199
+   },
+   "AI騎士": {
+    "merlin": 22,
+    "percival": 15,
+    "loyal": 43,
+    "red": 50
+   }
+  },
+  "V|R3+|mpRed|in|a|clean|ok": {
+   "真人全部": {
+    "merlin": 230,
+    "percival": 206,
+    "loyal": 859,
+    "red": 0
+   },
+   "真人強者桌": {
+    "merlin": 9,
+    "percival": 7,
+    "loyal": 40,
+    "red": 0
+   },
+   "引擎": {
+    "merlin": 331,
+    "percival": 288,
+    "loyal": 1207,
+    "red": 0
+   },
+   "AI騎士": {
+    "merlin": 162,
+    "percival": 143,
+    "loyal": 555,
+    "red": 0
+   }
+  },
+  "V|R3+|mpRed|in|a|clean|wrong": {
+   "真人全部": {
+    "merlin": 388,
+    "percival": 394,
+    "loyal": 1477,
+    "red": 0
+   },
+   "真人強者桌": {
+    "merlin": 23,
+    "percival": 25,
+    "loyal": 77,
+    "red": 0
+   },
+   "引擎": {
+    "merlin": 488,
+    "percival": 321,
+    "loyal": 1081,
+    "red": 0
+   },
+   "AI騎士": {
+    "merlin": 265,
+    "percival": 219,
+    "loyal": 994,
+    "red": 0
+   }
+  },
+  "V|R3+|mpRed|in|a|red|ok": {
+   "真人全部": {
+    "merlin": 597,
+    "percival": 632,
+    "loyal": 3012,
+    "red": 2670
+   },
+   "真人強者桌": {
+    "merlin": 39,
+    "percival": 46,
+    "loyal": 199,
+    "red": 176
+   },
+   "引擎": {
+    "merlin": 216,
+    "percival": 191,
+    "loyal": 721,
+    "red": 3015
+   },
+   "AI騎士": {
+    "merlin": 184,
+    "percival": 262,
+    "loyal": 1713,
+    "red": 1193
+   }
+  },
+  "V|R3+|mpRed|in|a|red|wrong": {
+   "真人全部": {
+    "merlin": 224,
+    "percival": 263,
+    "loyal": 1033,
+    "red": 881
+   },
+   "真人強者桌": {
+    "merlin": 6,
+    "percival": 11,
+    "loyal": 51,
+    "red": 32
+   },
+   "引擎": {
+    "merlin": 153,
+    "percival": 172,
+    "loyal": 785,
+    "red": 350
+   },
+   "AI騎士": {
+    "merlin": 91,
+    "percival": 138,
+    "loyal": 592,
+    "red": 357
+   }
+  },
+  "V|R3+|mpRed|in|r|clean|ok": {
+   "真人全部": {
+    "merlin": 9,
+    "percival": 6,
+    "loyal": 29,
+    "red": 0
+   },
+   "真人強者桌": null,
+   "引擎": {
+    "merlin": 2,
+    "percival": 2,
+    "loyal": 4,
+    "red": 0
+   },
+   "AI騎士": {
+    "merlin": 0,
+    "percival": 0,
+    "loyal": 5,
+    "red": 0
+   }
+  },
+  "V|R3+|mpRed|in|r|clean|wrong": {
+   "真人全部": {
+    "merlin": 71,
+    "percival": 156,
+    "loyal": 644,
+    "red": 0
+   },
+   "真人強者桌": {
+    "merlin": 1,
+    "percival": 7,
+    "loyal": 44,
+    "red": 0
+   },
+   "引擎": {
+    "merlin": 131,
+    "percival": 214,
+    "loyal": 1263,
+    "red": 0
+   },
+   "AI騎士": {
+    "merlin": 5,
+    "percival": 57,
+    "loyal": 170,
+    "red": 0
+   }
+  },
+  "V|R3+|mpRed|in|r|red|ok": {
+   "真人全部": {
+    "merlin": 666,
+    "percival": 641,
+    "loyal": 2043,
+    "red": 1054
+   },
+   "真人強者桌": {
+    "merlin": 36,
+    "percival": 35,
+    "loyal": 84,
+    "red": 47
+   },
+   "引擎": {
+    "merlin": 1004,
+    "percival": 951,
+    "loyal": 4032,
+    "red": 183
+   },
+   "AI騎士": {
+    "merlin": 400,
+    "percival": 249,
+    "loyal": 503,
+    "red": 113
+   }
+  },
+  "V|R3+|mpRed|in|r|red|wrong": {
+   "真人全部": {
+    "merlin": 58,
+    "percival": 34,
+    "loyal": 82,
+    "red": 26
+   },
+   "真人強者桌": {
+    "merlin": 0,
+    "percival": 1,
+    "loyal": 6,
+    "red": 3
+   },
+   "引擎": {
+    "merlin": 60,
+    "percival": 38,
+    "loyal": 44,
+    "red": 43
+   },
+   "AI騎士": {
+    "merlin": 50,
+    "percival": 5,
+    "loyal": 9,
+    "red": 2
+   }
+  },
+  "V|R3+|mpRed|out|a|clean|ok": {
+   "真人全部": {
+    "merlin": 37,
+    "percival": 68,
+    "loyal": 215,
+    "red": 517
+   },
+   "真人強者桌": {
+    "merlin": 2,
+    "percival": 3,
+    "loyal": 10,
+    "red": 19
+   },
+   "引擎": {
+    "merlin": 69,
+    "percival": 97,
+    "loyal": 395,
+    "red": 404
+   },
+   "AI騎士": {
+    "merlin": 22,
+    "percival": 53,
+    "loyal": 225,
+    "red": 456
+   }
+  },
+  "V|R3+|mpRed|out|a|clean|wrong": {
+   "真人全部": {
+    "merlin": 31,
+    "percival": 24,
+    "loyal": 90,
+    "red": 203
+   },
+   "真人強者桌": {
+    "merlin": 2,
+    "percival": 2,
+    "loyal": 6,
+    "red": 7
+   },
+   "引擎": {
+    "merlin": 44,
+    "percival": 11,
+    "loyal": 52,
+    "red": 468
+   },
+   "AI騎士": {
+    "merlin": 39,
+    "percival": 12,
+    "loyal": 40,
+    "red": 14
+   }
+  },
+  "V|R3+|mpRed|out|a|red|ok": {
+   "真人全部": {
+    "merlin": 42,
+    "percival": 46,
+    "loyal": 194,
+    "red": 688
+   },
+   "真人強者桌": {
+    "merlin": 0,
+    "percival": 1,
+    "loyal": 7,
+    "red": 22
+   },
+   "引擎": {
+    "merlin": 5,
+    "percival": 8,
+    "loyal": 78,
+    "red": 1261
+   },
+   "AI騎士": {
+    "merlin": 2,
+    "percival": 12,
+    "loyal": 54,
+    "red": 174
+   }
+  },
+  "V|R3+|mpRed|out|a|red|wrong": {
+   "真人全部": {
+    "merlin": 146,
+    "percival": 136,
+    "loyal": 709,
+    "red": 992
+   },
+   "真人強者桌": {
+    "merlin": 6,
+    "percival": 4,
+    "loyal": 28,
+    "red": 45
+   },
+   "引擎": {
+    "merlin": 12,
+    "percival": 53,
+    "loyal": 308,
+    "red": 898
+   },
+   "AI騎士": {
+    "merlin": 24,
+    "percival": 109,
+    "loyal": 498,
+    "red": 662
+   }
+  },
+  "V|R3+|mpRed|out|r|clean|ok": {
+   "真人全部": {
+    "merlin": 10,
+    "percival": 17,
+    "loyal": 103,
+    "red": 844
+   },
+   "真人強者桌": {
+    "merlin": 0,
+    "percival": 2,
+    "loyal": 5,
+    "red": 38
+   },
+   "引擎": {
+    "merlin": 4,
+    "percival": 17,
+    "loyal": 59,
+    "red": 1576
+   },
+   "AI騎士": {
+    "merlin": 0,
+    "percival": 2,
+    "loyal": 19,
+    "red": 428
+   }
+  },
+  "V|R3+|mpRed|out|r|clean|wrong": {
+   "真人全部": {
+    "merlin": 139,
+    "percival": 218,
+    "loyal": 1085,
+    "red": 3522
+   },
+   "真人強者桌": {
+    "merlin": 10,
+    "percival": 13,
+    "loyal": 62,
+    "red": 207
+   },
+   "引擎": {
+    "merlin": 150,
+    "percival": 301,
+    "loyal": 1279,
+    "red": 3800
+   },
+   "AI騎士": {
+    "merlin": 48,
+    "percival": 145,
+    "loyal": 697,
+    "red": 2137
+   }
+  },
+  "V|R3+|mpRed|out|r|red|ok": {
+   "真人全部": {
+    "merlin": 1860,
+    "percival": 1736,
+    "loyal": 6881,
+    "red": 7226
+   },
+   "真人強者桌": {
+    "merlin": 120,
+    "percival": 110,
+    "loyal": 448,
+    "red": 457
+   },
+   "引擎": {
+    "merlin": 1670,
+    "percival": 1677,
+    "loyal": 6436,
+    "red": 5822
+   },
+   "AI騎士": {
+    "merlin": 805,
+    "percival": 804,
+    "loyal": 2969,
+    "red": 3550
+   }
+  },
+  "V|R3+|mpRed|out|r|red|wrong": {
+   "真人全部": {
+    "merlin": 242,
+    "percival": 206,
+    "loyal": 749,
+    "red": 753
+   },
+   "真人強者桌": {
+    "merlin": 17,
+    "percival": 13,
+    "loyal": 29,
+    "red": 36
+   },
+   "引擎": {
+    "merlin": 225,
+    "percival": 180,
+    "loyal": 503,
+    "red": 442
+   },
+   "AI騎士": {
+    "merlin": 180,
+    "percival": 87,
+    "loyal": 216,
+    "red": 337
+   }
+  }
+ }
+}

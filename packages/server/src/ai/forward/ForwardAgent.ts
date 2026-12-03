@@ -106,6 +106,7 @@ import { tierCover82Applies, tierCover82Team } from '../Round82';
 import { gatedThumb83Applies, gatedThumb83Team } from '../Round83';
 import { failTest85Applies, failTest85Team, r1Split85Applies, r1Split85Team } from '../Round85';
 import { shield87Decide } from '../Round87';
+import { poolNeiHeiFlip } from '../RsiRedBlue';
 import { ev88Applies, ev88Team } from '../Round88';
 import { lookahead91Team, lookahead91Vote } from '../Round91';
 import type { Role } from '@avalon/shared';
@@ -1151,6 +1152,12 @@ export class ForwardAgent implements AvalonAgent {
       const s87 = shield87Decide(this.baseline.tuning, obs, d.action.vote, () => goodVoteGate(loyalViewOf(obs), this.gates) === null
         && goodVoteGate(obs, { ...this.gates, mustFail: false }) === null);
       if (s87?.approve) return this.ruleDecision(obs, { type: 'team_vote', vote: true }, `merlin on the team: the public view holds it clean enough (${s87.p.toFixed(2)}; round 87)`);
+    }
+    // RSI red-blue `poolNeiHeiRB` (RsiRedBlue.ts; owner 12/03: a red-match-point inner black only Merlin makes locks Merlin): a loyal / Percival
+    // on the team at red's match point, about to approve, whose own posterior P(clean) is below θ inner-blacks too (pooling). Off: never evaluated.
+    if (d.action.type === 'team_vote' && d.action.vote && (this.baseline.tuning.poolNeiHeiRB ?? 0) > 0
+      && poolNeiHeiFlip(this.baseline.tuning, obs, d.action.vote)) {
+      return this.ruleDecision(obs, { type: 'team_vote', vote: false }, 'red match point: I am not sure this team is clean (inner black; RSI red-blue pooling)');
     }
     return d;
   }
