@@ -11,6 +11,7 @@
  * 自己的動作不算（自己知道自己為什麼這樣做）。每個動作用的是那個世界裡當時的身分，事件依時間逐一累加（資訊流）。
  */
 import { NEIHEI_DIFF_98, neiHeiDiffs98 } from './neiHeiRepeat98';
+import { readTuning97 } from '../info/read97';
 import type { PlayerObservation } from '../types';
 import type { AgentTuning } from '../AgentTuning';
 import { buildCertainty, conventionCounter } from './Certainty';
@@ -1434,7 +1435,9 @@ function withViewpoint53(o: BayesOptions, x: number, pow = 0, cover: { mix: numb
 export const RETRO_A = 0.36;
 export const RETRO_R = 0.23;
 
-export function bayesOptionsOf(t: Readonly<Partial<AgentTuning>>): BayesOptions {
+export function bayesOptionsOf(t0: Readonly<Partial<AgentTuning>>): BayesOptions {
+  // Round 97 `entropyCore97` bit 1 (info/read97.ts): the calibrated reading on top of this tuning (off: the same object).
+  const t = readTuning97(t0);
   return withViewpoint53({
     thumbRoles: t.bayesThumbRoles === true,
     strictMerlin: t.percivalThumbLogic === true,

@@ -1,0 +1,23 @@
+{
+  "seed": "rsi-rb-g2",
+  "games": 2000,
+  "note": "第 2 代族群（2026-12-03，新種子）：第 1 代逐局沒有差別的打法拿掉（R2早藏、R4軟分層、B2不照派、B3梅林少內黑）；藍方加反制「搭車＋讀鎖」的候選（第 2 局照派第 1 局隊的比例照真人、讀湖兩種強度、組合、聽牌內黑的混合比例）；紅方加組合。讀鎖的刺客用 τ = 0（一律換）／0.6／0.8（有把握才換）。",
+  "knightsGames": 0,
+  "lockTaus": [0, 0.6, 0.8],
+  "red": [
+    { "id": "R0", "flags": {} },
+    { "id": "R1搭車", "flags": { "r1Ride86": 1 } },
+    { "id": "R3湖全裝", "flags": { "redLakeDisguise50": 1 } },
+    { "id": "R5搭車湖全裝", "flags": { "r1Ride86": 1, "redLakeDisguise50": 1 } },
+    { "id": "R6湖隊友", "flags": { "redLakeDisguise50": 0 } }
+  ],
+  "blue": [
+    { "id": "B0", "flags": {} },
+    { "id": "B5讀湖", "flags": { "lakePickSuspicion50": 0.82 } },
+    { "id": "B7讀湖半", "flags": { "lakePickSuspicion50": 0.5 } },
+    { "id": "B8照派76", "flags": { "r1ReuseRate49": 0.76 } },
+    { "id": "B9讀湖照派76", "flags": { "lakePickSuspicion50": 0.82, "r1ReuseRate49": 0.76 } },
+    { "id": "B10讀湖帶紅", "flags": { "lakePickSuspicion50": 0.82, "merlinTierCover82": 0.5 } },
+    { "id": "B11聽牌內黑30", "flags": { "poolNeiHeiRB": 0.9, "poolNeiHeiMixRB": 0.3 } }
+  ]
+}

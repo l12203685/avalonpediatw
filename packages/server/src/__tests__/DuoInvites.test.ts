@@ -48,21 +48,22 @@ describe('雙人瓦邀請：存檔與讀回', () => {
     const key = deriveDuoInviteKey('test-secret');
     const store = new SheetsDuoInviteStore(sheets, key, () => clock.t);
     const lobby = lobbyWith(clock, 'ABCDEF');
-    const made = lobby.create(member('host-1', 'ka'));
+    const made = lobby.create(member('host-1', 'knight_host_甲'));
     if (!made.ok) throw new Error('create');
     await store.save(made.value);
-    lobby.join('ABCDEF', member('guest-1', 'kb'));
+    lobby.join('ABCDEF', member('guest-1', 'knight_guest_乙'));
     await store.save(made.value); // 同一列更新
     expect(sheets.tabs.map((t) => t.title)).toEqual([DUO_INVITE_TAB]);
     expect(sheets.dataRows()).toBe(1);
     const text = sheets.allText();
-    for (const secret of ['host-1', 'guest-1', '玩家名', 'ABCDEF', 'ka']) expect(text).not.toContain(secret);
+    // 騎士 id 用含中文的長字串：密文只有 ASCII，短的英文 id（例如 'ka'）會偶爾碰巧出現在密文裡
+    for (const secret of ['host-1', 'guest-1', '玩家名', 'ABCDEF', 'knight_host_甲', 'knight_guest_乙']) expect(text).not.toContain(secret);
 
     // 伺服器重開：新的 store、新的大廳
     clock.t += 60 * 60 * 1000;
     const after = new SheetsDuoInviteStore(sheets, key, () => clock.t);
     const back = await after.load('ABCDEF');
-    expect(back).toMatchObject({ code: 'ABCDEF', host: { uid: 'host-1', knightId: 'ka', socketId: null }, guest: { uid: 'guest-1', knightId: 'kb' }, startedAt: null });
+    expect(back).toMatchObject({ code: 'ABCDEF', host: { uid: 'host-1', knightId: 'knight_host_甲', socketId: null }, guest: { uid: 'guest-1', knightId: 'knight_guest_乙' }, startedAt: null });
     const lobby2 = lobbyWith(clock, 'ZZZZZZ');
     const revived = lobby2.restore(back!);
     expect(revived?.host.socketId).toBeNull();
