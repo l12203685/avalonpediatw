@@ -121,6 +121,7 @@ import {
   DUO_GUEST_GAME_SUFFIX,
   DUO_ROOM_PREFIX,
   DUO_SUBSTITUTE_NAME,
+  DUO_USED_INVITE_ERROR,
   DuoLobby,
   createDuoRecordStore,
   distinctKnight,
@@ -136,6 +137,7 @@ import {
   type DuoStateView,
 } from '../practice/duo';
 import { duoBotSeats, duoLineup } from '../practice/duoLineup';
+import { createDuoInviteStore, type DuoInviteStore } from '../practice/duoInvites';
 import { flaggedFor, isPracticeHuman, practiceHumans } from '../practice/PracticeSessions';
 import { getPlayerKnightsStore } from '../services/playerKnightsStore';
 
@@ -389,6 +391,8 @@ export interface GameServerOptions {
    * unless `practiceReportSink` is injected (tests), then memory.
    */
   duoRecordStore?: DuoRecordStore;
+  /** 雙人瓦的邀請存檔（practice/duoInvites.ts；伺服器重開後邀請照樣能用）。Default: 同上的私人試算表，沒有就放記憶體。 */
+  duoInviteStore?: DuoInviteStore;
 }
 
 export class GameServer implements LiveSnapshotHost {
@@ -409,6 +413,7 @@ export class GameServer implements LiveSnapshotHost {
   // 雙人瓦（站長 2026-12-03）：邀請、兩位玩家各帶哪一位騎士（practice/duo.ts）；對局本身是一間練習房（session.duo）。
   private duo: DuoLobby = new DuoLobby();
   private duoRecords: DuoRecordStore;
+  private duoInvites: DuoInviteStore;
   private readonly botDelayScale: number;
   private readonly redTalkWaitScale: number;
   // `${roomId}:${round}:${holderId}` of bot lake inspections already queued.
@@ -498,6 +503,8 @@ export class GameServer implements LiveSnapshotHost {
     }
     this.duoRecords = options.duoRecordStore
       ?? (options.practiceReportSink !== undefined ? createDuoRecordStore({}) : createDuoRecordStore(process.env));
+    this.duoInvites = options.duoInviteStore
+      ?? (options.practiceReportSink !== undefined ? createDuoInviteStore({}) : createDuoInviteStore(process.env));
     // Make the same RoomManager visible to non-socket callers (Discord /
     // LINE bot handlers) so a room created via /create can be started,
     // joined, and ended from either the web or Discord. Without this wiring
@@ -4855,7 +4862,7 @@ export class GameServer implements LiveSnapshotHost {
     const side = (m: DuoMember): DuoStateView['host'] => ({ name: m.name, knightId: m.knightId, claimedKnightId: m.claimedKnightId, online: this.duoOnline(m) });
     const playing = this.duoPlaying(series);
     let blocker: string | undefined;
-    if (!series.guest) blocker = '等對方用邀請連結加入';
+    if (!series.guest) blocker = series.startedAt !== null ? '對方已經離開；這個邀請開過局了，請關掉再開一個新的' : '等對方用邀請連結加入';
     else if (!this.duoOnline(series.guest)) blocker = '對方目前不在線上';
     else if (!this.duoOnline(series.host)) blocker = '房主目前不在線上';
     else if (playing) blocker = '這一局還在打';
@@ -4908,6 +4915,7 @@ export class GameServer implements LiveSnapshotHost {
         uid, name: user.displayName || '玩家', knightId, claimedKnightId: claimed, account: user.provider !== 'guest', socketId: socket.id,
       });
       if (!res.ok) { ack(res); return; }
+      this.persistDuo(res.value);
       ack({ ok: true, state: this.duoView(res.value, uid) });
       console.log(`✓ Duo invite ${res.value.code} opened`);
     } catch (error) {
@@ -4924,8 +4932,8 @@ export class GameServer implements LiveSnapshotHost {
       const code = normalizeDuoCode(obj.code);
       if (!uid) { ack({ ok: false, error: '請重新整理頁面再試' }); return; }
       if (!code) { ack({ ok: false, error: '邀請碼不對（6 個英文字母或數字）' }); return; }
-      const series = this.duo.get(code);
-      if (!series) { ack({ ok: false, error: '找不到這個邀請碼（可能打錯，或對方已經關掉了）' }); return; }
+      const series = this.duo.get(code) ?? await this.reviveDuo(code);
+      if (!series) { ack({ ok: false, error: '找不到這個邀請碼（可能打錯、已經過期，或對方已經關掉了）' }); return; }
       const role = this.duo.roleOf(series, uid);
       if (role) {
         const me = this.duo.memberOf(series, uid)!;
@@ -4937,6 +4945,7 @@ export class GameServer implements LiveSnapshotHost {
       }
       if (!practiceCreateLimiter.isAllowed(`user:${uid}:duo-join`)) { ack({ ok: false, error: '太頻繁了，請稍等幾秒再試' }); return; }
       if (series.guest) { ack({ ok: false, error: '這個雙人瓦已經有兩位玩家了' }); return; }
+      if (series.startedAt !== null) { ack({ ok: false, error: DUO_USED_INVITE_ERROR }); return; }
       if (this.duoGameOf(uid)) { ack({ ok: false, error: '你在雙人瓦對局中，請先打完或離開' }); return; }
       if (this.busyRoomOf(uid)) { ack({ ok: false, error: '你目前在其他房間中，請先離開再加入' }); return; }
       const claimed = await this.claimedKnightOf(user);
@@ -4948,6 +4957,7 @@ export class GameServer implements LiveSnapshotHost {
         uid, name: user.displayName || '玩家', knightId, claimedKnightId: claimed, account: user.provider !== 'guest', socketId: socket.id,
       });
       if (!res.ok) { ack(res); return; }
+      this.persistDuo(series);
       try {
         series.record = (await this.duoRecords.get(series.host.uid, uid)) ?? emptyRecordView();
       } catch {
@@ -4969,6 +4979,7 @@ export class GameServer implements LiveSnapshotHost {
     if (!knightId) { ack({ ok: false, error: '名冊裡沒有這位騎士' }); return; }
     const res = this.duo.pick(found.series, found.uid, knightId, this.duoPlaying(found.series));
     if (!res.ok) { ack(res); return; }
+    this.persistDuo(found.series);
     ack({ ok: true, state: this.duoView(found.series, found.uid) });
     this.emitDuoState(found.series);
   }
@@ -5058,7 +5069,9 @@ export class GameServer implements LiveSnapshotHost {
       this.playerToSocket.set(uid, sock.id);
     }
     series.roomId = roomId;
+    series.startedAt ??= Date.now();
     this.duo.touch(series);
+    this.persistDuo(series);
     this.handleStartGame(hostSock, roomId);
     this.emitDuoState(series);
     console.log(`✓ Duo room ${roomId} started (invite ${series.code})`);
@@ -5068,6 +5081,8 @@ export class GameServer implements LiveSnapshotHost {
   private leaveDuoSeries(series: DuoSeries, uid: string): void {
     const other = this.duo.otherOf(series, uid);
     const result = this.duo.leave(series, uid);
+    if (result === 'closed') this.forgetDuo(series.code);
+    if (result === 'guest-left') this.persistDuo(series);
     if (result === 'closed' && other?.socketId) this.io.to(other.socketId).emit('duo:closed', { code: series.code, reason: '對方關掉了這個雙人瓦' });
     if (result === 'guest-left') this.emitDuoState(series);
   }
@@ -5241,6 +5256,7 @@ export class GameServer implements LiveSnapshotHost {
       if (series && series.host.uid === duo.hostId && series.guest?.uid === duo.guestId) {
         series.record = record;
         this.duo.touch(series);
+        this.persistDuo(series);
         this.emitDuoState(series);
       }
     } catch (error) {
@@ -5255,6 +5271,38 @@ export class GameServer implements LiveSnapshotHost {
         if (m?.socketId) this.io.to(m.socketId).emit('duo:closed', { code: series.code, reason: '太久沒有動作，這個雙人瓦已經關掉了' });
       }
       this.duo.delete(series.code);
+      this.forgetDuo(series.code);
+    }
+  }
+
+  /** 邀請有變動 → 存一份（不等、不丟錯）。 */
+  private persistDuo(series: DuoSeries): void {
+    this.duoInvites.save(series).catch(() => undefined);
+  }
+
+  private forgetDuo(code: string): void {
+    this.duoInvites.remove(code).catch(() => undefined);
+  }
+
+  /** 記憶體裡沒有這個邀請碼（例如伺服器剛重開）：從存檔接回來；過期、沒有 → null。 */
+  private async reviveDuo(code: string): Promise<DuoSeries | null> {
+    try {
+      const stored = await this.duoInvites.load(code);
+      if (!stored) return null;
+      const series = this.duo.get(code) ?? this.duo.restore(stored);
+      if (!series) return null;
+      if (series.guest && !series.record) {
+        try {
+          series.record = (await this.duoRecords.get(series.host.uid, series.guest.uid)) ?? emptyRecordView();
+        } catch {
+          series.record = emptyRecordView();
+        }
+      }
+      console.log(`✓ Duo invite ${code} restored`);
+      return series;
+    } catch (error) {
+      console.warn(`[duo] invite restore failed: ${error instanceof Error ? error.name : 'unknown'}`);
+      return null;
     }
   }
 

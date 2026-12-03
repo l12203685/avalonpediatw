@@ -52,7 +52,8 @@ import { GameServer } from '../../socket/GameServer';
 import { authenticateSocket } from '../../middleware/auth';
 import type { PracticeFlagRow, PracticeFlagSink } from '../../practice/PracticeReportWriter';
 import type { PracticeFlagResult, PracticeTracePayload } from '../../practice/types';
-import { DUO_SUBSTITUTE_NAME, MemoryDuoRecordStore, type DuoStateView } from '../../practice/duo';
+import { DUO_SUBSTITUTE_NAME, DUO_USED_INVITE_ERROR, MemoryDuoRecordStore, type DuoStateView } from '../../practice/duo';
+import { MemoryDuoInviteStore } from '../../practice/duoInvites';
 
 const BOT_DELAY_SCALE = 0.02;
 const HOST_KNIGHT = 'knight-ed-01';
@@ -180,17 +181,18 @@ describe('雙人瓦 — two humans over sockets', () => {
   const players: Player[] = [];
   const spies: Array<ReturnType<typeof vi.spyOn>> = [];
 
-  async function boot(): Promise<void> {
+  async function boot(invites?: MemoryDuoInviteStore): Promise<void> {
     httpServer = createServer();
     io = new SocketIOServer(httpServer, { cors: { origin: true, credentials: true } });
     io.use(authenticateSocket);
-    records = new MemoryDuoRecordStore();
+    records ??= new MemoryDuoRecordStore();
     const gameServer = new GameServer(io, {
       botDelayScale: BOT_DELAY_SCALE,
       redTalkWaitScale: BOT_DELAY_SCALE,
       practiceReportSink: sink,
       practiceHistoryStore: null,
       duoRecordStore: records,
+      ...(invites ? { duoInviteStore: invites } : {}),
     });
     gameServer.start();
     await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', () => resolve()));
@@ -253,10 +255,15 @@ describe('雙人瓦 — two humans over sockets', () => {
     );
   });
 
-  afterEach(async () => {
+  async function shutdown(): Promise<void> {
     for (const p of players.splice(0)) { p.stop(); if (p.socket.connected) p.socket.disconnect(); }
-    for (const s of spies.splice(0)) s.mockRestore();
     await new Promise<void>((resolve) => io.close(() => httpServer.close(() => resolve())));
+  }
+
+  afterEach(async () => {
+    await shutdown();
+    for (const s of spies.splice(0)) s.mockRestore();
+    records = undefined as unknown as MemoryDuoRecordStore;
   });
 
   it('invite → full game → per-side summary, record, flags per human → rematch keeps the lineup', async () => {
@@ -386,5 +393,49 @@ describe('雙人瓦 — two humans over sockets', () => {
     const closed = new Promise<void>((resolve) => guest.socket.once('duo:closed', () => resolve()));
     expect((await emitAck<Ack>(host.socket, 'duo:leave', { code })).ok).toBe(true);
     await closed;
+  }, 180000);
+  it('invites survive a server restart; an invite that already started a game is closed to anyone new', async () => {
+    const invites = new MemoryDuoInviteStore();
+    await boot(invites);
+    let host = await player('duo-host-3');
+    const made = await emitAck<Ack<{ state: DuoStateView }>>(host.socket, 'duo:create', { knight: HOST_KNIGHT });
+    const code = made.state.code;
+    await waitFor(() => invites.rows.has(code), { label: 'invite saved' });
+
+    // 伺服器重開（記憶體清空，只剩存檔）：對方照樣用邀請碼加入，房主重新連上也接得回來
+    await shutdown();
+    await boot(invites);
+    let guest = await player('duo-guest-3');
+    const joined = await emitAck<Ack<{ state: DuoStateView }>>(guest.socket, 'duo:join', { code, knight: GUEST_KNIGHT });
+    expect(joined.ok, joined.error).toBe(true);
+    expect(joined.state).toMatchObject({ you: 'guest', host: { knightId: HOST_KNIGHT, online: false }, guest: { knightId: GUEST_KNIGHT } });
+    host = await player('duo-host-3');
+    const back = await emitAck<Ack<{ state: DuoStateView }>>(host.socket, 'duo:join', { code });
+    expect(back.state.you).toBe('host');
+    await waitFor(() => host.duo?.canStart, { label: 'ready after restart' });
+
+    // 開一局 → 存檔記下開過局；對方離開這個邀請 → 別人不能拿同一碼進來（重開後也一樣）
+    const started = await emitAck<Ack<{ roomId: string }>>(host.socket, 'duo:start', { code });
+    expect(started.ok, started.error).toBe(true);
+    await waitFor(() => invites.rows.get(code)?.startedAt, { label: 'started saved' });
+    await waitFor(() => host.started && guest.started, { label: 'started' });
+    await waitFor(() => host.ended && guest.ended, { label: 'ends', timeoutMs: 60000 });
+    expect((await emitAck<Ack>(guest.socket, 'duo:leave', { code })).ok).toBe(true);
+    const stranger = await player('duo-stranger-3');
+    expect(await emitAck<Ack>(stranger.socket, 'duo:join', { code })).toMatchObject({ ok: false, error: DUO_USED_INVITE_ERROR });
+    await waitFor(() => host.duo?.blocker?.includes('開過局'), { label: 'host told to open a new invite' });
+    await waitFor(() => invites.rows.get(code)?.guest === null, { label: 'guest-left saved' });
+    await shutdown();
+    await boot(invites);
+    const stranger2 = await player('duo-stranger-4');
+    expect(await emitAck<Ack>(stranger2.socket, 'duo:join', { code })).toMatchObject({ ok: false, error: DUO_USED_INVITE_ERROR });
+
+    // 房主關掉 → 存檔也清掉
+    host = await player('duo-host-3');
+    expect((await emitAck<Ack>(host.socket, 'duo:join', { code })).ok).toBe(true);
+    expect((await emitAck<Ack>(host.socket, 'duo:leave', { code })).ok).toBe(true);
+    await waitFor(() => !invites.rows.has(code), { label: 'invite removed' });
+    guest = await player('duo-guest-5');
+    expect((await emitAck<Ack>(guest.socket, 'duo:join', { code })).ok).toBe(false);
   }, 180000);
 });

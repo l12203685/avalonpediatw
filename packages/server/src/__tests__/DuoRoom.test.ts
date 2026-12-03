@@ -105,7 +105,7 @@ describe('雙人瓦 invites (DuoLobby)', () => {
     expect(lobby.findByUid('g')).toBe(s);
     expect(lobby.leave(s, 'g')).toBe('guest-left');
     expect(s.guest).toBeNull();
-    t += 3 * 60 * 60 * 1000;
+    t += 25 * 60 * 60 * 1000;
     expect(lobby.expired(() => false)).toEqual([s]);
     expect(lobby.expired(() => true)).toEqual([]);
     expect(lobby.leave(s, 'h')).toBe('closed');

@@ -6,7 +6,8 @@
  * 每一局看「你這一邊（你＋你的 4 位騎士）」有幾位站在贏的陣營，並記下兩位真人之間的對戰紀錄（多局累計）。
  *
  * 這個檔案只有不碰 socket 的部分：
- *   - `DuoLobby`：邀請碼、兩位玩家、各帶哪一位騎士（記憶體；伺服器重開就忘了，對局本身照練習房一樣存）。
+ *   - `DuoLobby`：邀請碼、兩位玩家、各帶哪一位騎士（記憶體；另外存一份到私人試算表，伺服器重開後邀請照樣能用，
+ *     見 duoInvites.ts；對局本身照練習房一樣存）。
  *   - `summarizeDuoGame`：一局結束時兩邊各自的結果。
  *   - `DuoRecordStore`：兩位玩家之間的對戰紀錄（只存雜湊過的 id，像「我的練習局」）；正式機寫私人試算表，
  *     沒設定時放記憶體。
@@ -36,9 +37,9 @@ export const DUO_CODE_LENGTH = 6;
 
 export const DUO_LIMITS = Object.freeze({
   /** 同時存在的邀請（全伺服器）。 */
-  maxSeries: 60,
-  /** 沒有任何動作這麼久 → 收掉（房間另外照練習房的規則清）。 */
-  idleTtlMs: 2 * 60 * 60 * 1000,
+  maxSeries: 200,
+  /** 沒有任何動作這麼久 → 收掉（房間另外照練習房的規則清）。站長 2026-12-03 裁定邀請要撐過伺服器重開，過期時間 24 小時。 */
+  idleTtlMs: 24 * 60 * 60 * 1000,
 });
 
 export function isDuoRoomId(id: string | null | undefined): boolean {
@@ -82,6 +83,8 @@ export interface DuoSeries {
   roomId: string | null;
   createdAt: number;
   lastActivityAt: number;
+  /** 第一局開始的時間（之後這個邀請碼只給這兩位用，別人不能再加入）；還沒開過 → null。 */
+  startedAt: number | null;
   /** 這兩位之間的對戰紀錄（對方加入後讀一次，每局結束更新）。房主的角度。 */
   record: DuoRecordView | null;
 }
@@ -133,6 +136,9 @@ export interface DuoStateView {
   canStart: boolean;
   blocker?: string;
 }
+
+/** 開過局的邀請碼（對方離開後）不能給別人用。 */
+export const DUO_USED_INVITE_ERROR = '這個邀請已經開過局了，請對方開一個新的邀請';
 
 export type DuoResult<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -188,7 +194,7 @@ export class DuoLobby {
     for (let i = 0; this.series.has(code) && i < 20; i++) code = this.code();
     if (this.series.has(code)) return { ok: false, error: '暫時無法建立邀請，請再試一次' };
     const t = this.now();
-    const s: DuoSeries = { code, host: { ...host }, guest: null, roomId: null, createdAt: t, lastActivityAt: t, record: null };
+    const s: DuoSeries = { code, host: { ...host }, guest: null, roomId: null, createdAt: t, lastActivityAt: t, startedAt: null, record: null };
     this.series.set(code, s);
     return { ok: true, value: s };
   }
@@ -199,6 +205,7 @@ export class DuoLobby {
     if (!s) return { ok: false, error: '找不到這個邀請碼（可能打錯，或對方已經關掉了）' };
     if (s.host.uid === guest.uid) return { ok: false, error: '這是你自己開的雙人瓦，把邀請連結傳給對方' };
     if (s.guest && s.guest.uid !== guest.uid) return { ok: false, error: '這個雙人瓦已經有兩位玩家了' };
+    if (!s.guest && s.startedAt !== null) return { ok: false, error: DUO_USED_INVITE_ERROR };
     if (!s.guest) {
       // 兩邊不能帶同一位騎士（座位名會分不出是誰的）：撞到了就先換成名冊裡別的一位，玩家可以再換。
       s.guest = { ...guest };
@@ -240,6 +247,24 @@ export class DuoLobby {
 
   delete(code: string): void {
     this.series.delete(code);
+  }
+
+  /**
+   * 伺服器重開後從存檔接回一組（duoInvites.ts）。過期的、已經有同一碼的、太多組 → null。
+   * 存檔裡沒有 socket（兩位都要重新連上）、對戰紀錄另外讀。
+   */
+  restore(stored: Omit<DuoSeries, 'record'>): DuoSeries | null {
+    if (this.series.has(stored.code)) return this.series.get(stored.code) ?? null;
+    if (this.now() - stored.lastActivityAt > DUO_LIMITS.idleTtlMs) return null;
+    if (this.series.size >= DUO_LIMITS.maxSeries) return null;
+    const s: DuoSeries = {
+      ...stored,
+      host: { ...stored.host, socketId: null },
+      guest: stored.guest ? { ...stored.guest, socketId: null } : null,
+      record: null,
+    };
+    this.series.set(s.code, s);
+    return s;
   }
 
   touch(s: DuoSeries): void {
