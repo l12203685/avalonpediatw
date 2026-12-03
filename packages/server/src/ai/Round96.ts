@@ -66,7 +66,7 @@ export function softenedOptions96(opts: Readonly<BayesOptions>): BayesOptions {
 /** 只看公開資訊（common knowledge）：同一個座位的公開忠臣視角（假設自己是好人，丟掉角色視野與自己湖到的結果）。 */
 export function publicClean96(obs: PlayerObservation, opts: Readonly<BayesOptions>, need: number): ((team: readonly string[]) => number) | null {
   const p = bayesWorlds(publicView93(obs), opts);
-  return p.worlds.length > 0 ? (team) => cleanP(p, team, need) : null;
+  return p.worlds.length > 0 ? (team: readonly string[]): number => cleanP(p, team, need) : null;
 }
 
 /** `ownViewRisk96`：見檔頭。不適用、沒有更好的隊時回傳原本的動作（同一個物件）。 */
