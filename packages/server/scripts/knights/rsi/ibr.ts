@@ -25,6 +25,7 @@ import type { ReplayGame } from '../../../src/ai/benchmark/sheetsReplay';
 import { gameOfCompact } from './redBlueSim';
 import { fitLockTable, lockPick, lockPickIfSure, merlinPosterior, type LockTable } from './lockAssassin';
 import { reachedAssassination } from './lockFeatures';
+import { parseTuningFlag } from '../../../src/ai/AgentTuning';
 import type { Flags, IbrSimConfig, IbrStrat, SimRow } from './ibrSim';
 import { canonId, generateCandidates, lockVariants, makeStrat, type Cand, type Catalog, type SideName, type Strat } from './ibrCandidates';
 
@@ -190,6 +191,16 @@ export function evaluate(cells: Cells, ref: Variant, variants: readonly Variant[
 
 // ───────────────────────── 狀態機 ─────────────────────────
 
+/** 每個開關值都要過 `parseTuningFlag`（清單打錯的值不能讓整步的對打全部失敗）。 */
+export function validFlags(f: Flags): boolean {
+  try {
+    for (const [k, v] of Object.entries(f)) parseTuningFlag(`${k}=${v}`);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const DEFAULT_STRAT = (cat: Catalog, side: SideName): Strat => makeStrat(cat[side], {}, null);
 
 export function initState(cat: Catalog, opts: { round: string; seedBase: string; maxSteps?: number; from?: State }): State {
@@ -276,7 +287,7 @@ export function advance(st: State, cat: Catalog, cells: Cells | null, gates = ga
   if (st.done) return { phase: 'done', cfg: null, games: 0 };
   if (st.phase === 'idle') {
     const mover = st.mover;
-    const cands = generateCandidates(mover, st[mover].current, cat, st.lastSingles[mover]);
+    const cands = generateCandidates(mover, st[mover].current, cat, st.lastSingles[mover]).filter((c) => validFlags(c.strat.flags));
     st.pending = { cands, opp: opponentOf(st) };
     st.phase = 'screen';
     const cfg = simConfig(st, seed('screen'), 0, st.screenGames, cands.map((_, i) => i), st.probe);
@@ -292,7 +303,8 @@ export function advance(st: State, cat: Catalog, cells: Cells | null, gates = ga
     // 單獨加進來的每一項的剝削量（下一次組合用）
     st.lastSingles[st.mover] = evs.filter((e) => e.kind === 'add' && e.atom && e.lockTau === (st.mover === 'red' ? st.red.current.lockTau : null))
       .map((e) => ({ atom: e.atom!, gain: e.gain }));
-    const alive = evs.slice(1).filter((e) => e.gain > 0 && (e.nDiff > 0 || e.lockTau !== evs[0].lockTau)).sort((a, b) => b.gain - a.gain);
+    // 至少要有粗篩局數的 1/4（大部分份都提早停的候選只剩幾十局，點估計是雜訊）。
+    const alive = evs.slice(1).filter((e) => e.gain > 0 && e.n >= st.screenGames / 4 && (e.nDiff > 0 || e.lockTau !== evs[0].lockTau)).sort((a, b) => b.gain - a.gain);
     p.finalists = alive.slice(0, st.finalists).map((e) => e.id);
     p.noops = (p.cands.length - idx.length) + idx.filter((i) => i > 0).filter((i) => {
       const e = evs.find((x) => x.cell === (st.mover === 'red' ? `c${i}|opp` : `opp|c${i}`) && x.lockTau === evs[0].lockTau);
@@ -407,7 +419,7 @@ export function reportMd(st: State): string {
     L.push('| 候選 | 階段 | 局數 | 剝削 | 紅方勝率 | 三藍率 | 結局距離 | 梅林後驗 | 讀鎖刺中 | 不一樣的局 |', '|---|---|---|---|---|---|---|---|---|---|');
     const row = (e: Eval, ph: string): string => `| ${e.name} | ${ph} | ${e.n} | ${ci(e)} | ${pct(e.redWin)} | ${pct(e.threeBlue)} | ${e.dist.toFixed(3)} | ${pct(e.merlinPost)} | ${pct(e.lockHit)} | ${e.nDiff} |`;
     for (const e of s.screenTop) L.push(row(e, '粗篩'));
-    for (const e of s.confirmed) L.push(row(e, `確認 ${s.K}`));
+    for (const e of s.confirmed) L.push(row(e, '確認'));
     L.push('', '混同／混合候選（粗篩）：', '');
     L.push('| 候選 | 局數 | 剝削 | 梅林後驗 | 讀鎖刺中 | 結局距離 |', '|---|---|---|---|---|---|');
     for (const e of s.pool) L.push(`| ${e.name} | ${e.n} | ${ci(e)} | ${pct(e.merlinPost)} | ${pct(e.lockHit)} | ${e.dist.toFixed(3)} |`);
