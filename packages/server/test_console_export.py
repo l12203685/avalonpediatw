@@ -30,6 +30,9 @@ def run_export(out: Path, sha: str = "abc1234") -> dict:
     return ce.export(FIXTURE, out, sha, NOW)
 
 
+ROLE_WORDS = {"梅林", "派西維爾", "派西", "莫甘娜", "莫德雷德", "奧伯倫", "刺客", "忠臣", "亞瑟的忠臣"}
+
+
 def known_names() -> set[str]:
     """Every player name the repo's own caches know (read at test time; the test itself has none)."""
     names: set[str] = set()
@@ -51,6 +54,8 @@ def known_names() -> set[str]:
         names.update(n for n in ((p.get("game") or {}).get("names") or []) if n)
     # vocabulary words (e.g. the bot category) are labels, not people
     vocab = {w for words in games.get("vocab", {}).values() for w in words if isinstance(w, str)}
+    # a player may use a role name as a nickname (seen 2026-11-23); role names in the fixture are game terms, not people
+    vocab |= ROLE_WORDS
     return {n.strip() for n in names if n.strip() and n.strip() not in vocab}
 
 
