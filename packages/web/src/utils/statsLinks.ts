@@ -20,6 +20,8 @@
  *      #practice                                    → 與機器人練習（自己 + 9 個機器人；不用登入，背景自動拿訪客身分）
  *      #my-practice (#我的練習局)                     → 與機器人練習的「我的練習局」：自己打過的練習局（站長 2026-11-30）
  *      #my-practice=<局號>.<讀取碼>                   → 打開那一局（局後回顧給的連結；見 utils/practiceLinks.ts）
+ *      #duo (#雙人瓦)                                → 與機器人練習的「雙人瓦」分頁：兩位玩家各帶自己的 4 位 AI騎士（站長 2026-12-03）
+ *      #duo=<邀請碼>                                 → 用邀請碼加入那一組（房主複製給對方的連結）
  *      #ai-games                                    → 百科AI 對局（Edward 2026-11-05；不用登入）
  *      #ai-games=<DC 討論串 id>                      → 百科AI 對局，打開那一局（同 #records=：打開時留在網址列）
  *      #ai-history (#ai-progress)                    → 百科AI 優化歷程（站長 2026-11-20；不用登入。見 utils/aiHistory.ts）
@@ -89,7 +91,7 @@ export type StatsLink =
   | { kind: 'study'; loopId: string }
   | { kind: 'records'; id: string | null }
   | { kind: 'claim' }
-  | { kind: 'practice'; log?: true | { id: string; key: string } }
+  | { kind: 'practice'; log?: true | { id: string; key: string }; duo?: true | string }
   | { kind: 'reports' }
   | { kind: 'aiGames'; id: string | null }
   | { kind: 'aiHistory' }
@@ -134,6 +136,9 @@ export function parseStatsHash(hash: string | null | undefined): StatsLink | nul
   if (records) return { kind: 'records', id: records.id };
   if (/^(id-?)?claim$/i.test(raw)) return { kind: 'claim' };
   if (/^practice$/i.test(raw)) return { kind: 'practice' };
+  // 雙人瓦（站長 2026-12-03）：#duo 開練習頁的「雙人瓦」分頁；#duo=邀請碼 直接加入那一組
+  const duo = /^(?:duo|%E9%9B%99%E4%BA%BA%E7%93%A6|雙人瓦)(?:[=/]([A-Za-z0-9]{6}))?$/i.exec(raw);
+  if (duo) return { kind: 'practice', duo: duo[1] ? duo[1].toUpperCase() : true };
   const log = parsePracticeHistoryHash(raw);
   if (log) return { kind: 'practice', log };
   if (isReportsHash(raw)) return { kind: 'reports' };

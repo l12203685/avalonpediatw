@@ -20,6 +20,7 @@
     "scripts/knightsGenerate.ts",
     "scripts/arenaDaily.ts",
     "scripts/arenaAcd.ts",
+    "scripts/arenaDuo.ts",
     "scripts/leagueExploiter.ts",
     "scripts/knights/rsi/**/*.ts",
     "scripts/knights/syncPracticeLayers.ts",
