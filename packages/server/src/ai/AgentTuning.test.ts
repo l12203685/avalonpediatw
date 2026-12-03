@@ -295,6 +295,8 @@ describe('AgentTuning — flags', () => {
     // 站長裁定 2026-12-02（#301 C、#302 第 1／2／4 題、#303 C）：redPlan92=1、infoValue92=0.3、retroWhite91=2.5、redLakeDisguise50=0.5、
     // exactCopy93=0.6、redSpread93=0.95 joined the default (bot and human tables).
     Object.assign(before1G, { redPlan92: 0, infoValue92: 0, retroWhite91: 0, redLakeDisguise50: 0, exactCopy93: 0, redSpread93: 0 });
+    // 站長 12/02 少照派（#303/#369）延伸到 AI騎士 那一層，12/03 練習房回饋：knightCopyAny95=1、knightExactCopy95=1 joined the default (AI騎士 residual layer only).
+    Object.assign(before1G, { knightCopyAny95: 0, knightExactCopy95: 0 });
     expect(describeAgentTuning(before1G)).toBe(
       'r3NormalVotePrior=0.6,r3NormalVotePriorEvilOnly,goodLakeTargetMostSuspicious,humanQuestCardRules,assassinModel,' +
         'evilLakeHumanStrategy,evilVouchFollowUp,evilLakeFrameHumanRate,goodLakeInfoMax,' +
