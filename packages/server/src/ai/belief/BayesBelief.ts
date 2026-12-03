@@ -602,7 +602,8 @@ export interface BayesOptions {
   /**
    * Round 96 `biteRead96` (Round96.ts, belief/bite96.ts; site owner 12/03「極化的動作……鐵咬 照派」): blue seats only. Another seat's non-forced
    * proposal that keeps exactly |T| − f of the last round's failed team T (鐵咬; incl. the 3+1 continuation of an earlier successful team) adds
-   * b·log P(bite on exactly E | leader's camp, E holds a red, 3+1) to every world — the human table of `bite96.ts` — with the proposals' temper.
+   * b·log P(bite on exactly E | leader's camp, E holds a red, leader on T, 3+1) to every world — the human table of `bite96.ts` — untempered (the
+   * default reader tempers proposals to ~0, so this is the only proposal read there).
    * Absent = off.
    */
   biteRead96?: number;
@@ -1123,8 +1124,10 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
           if (tempered) lpp += cw * Math.log(proposalProbIx(ci, p.r3, k) / n); else lp += cw * Math.log(proposalProbIx(ci, p.r3, k) / n);
         }
       }
-      // Round 96 `biteRead96`: the bite's own cell (leader camp × a red among the bitten × leader on the failed team — his own card is private info × 3+1), on top of the generic proposal term.
-      if (p.bite96) { const r = bt96 * biteLog96((w & p.leaderBit) !== 0, (w & p.bite96.mask) !== 0, p.bite96.leaderOn, p.bite96.plus31); if (tempered) lpp += r; else lp += r; }
+      // Round 96 `biteRead96`: the bite's own cell (leader camp × a red among the bitten × leader on the failed team — his own card is private info × 3+1),
+      // on top of the generic proposal term. Not under the proposals' temper: the default reader tempers proposals to ~0 (`beliefTemper`), so this
+      // cell is the only proposal read there (no double count with the generic cell); b itself is the weight.
+      if (p.bite96) lp += bt96 * biteLog96((w & p.leaderBit) !== 0, (w & p.bite96.mask) !== 0, p.bite96.leaderOn, p.bite96.plus31);
       // Votes (no vote on the forced fifth proposal: `voters` is empty there).
       for (const x of p.voters) {
         if ((strictMask & x.b) !== 0 && (w & x.b) === 0 && p.r3) {
