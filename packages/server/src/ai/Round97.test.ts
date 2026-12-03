@@ -136,9 +136,10 @@ describe('entropyCard97 (no more fail cards than needed)', () => {
     expect(entropyCard97(t, quest('7'), 'fail')).toBe('fail');
     expect(round97Stats.cardCap).toBeGreaterThan(0);
   });
-  it('a success stays a success; red at match point keeps the fail; oberon untouched', () => {
+  it('the designated red fails even if the engine would hide; red at match point keeps the fail; oberon untouched', () => {
     const t = T({ entropyCore97: 4 });
     expect(entropyCard97(t, quest('8'), 'success')).toBe('success');
+    expect(entropyCard97(t, quest('7'), 'success')).toBe('fail');
     expect(entropyCard97(t, { ...quest('8'), questResults: ['fail', 'fail'] }, 'fail')).toBe('fail');
     expect(entropyCard97(t, { ...quest('8'), myRole: 'oberon' } as PlayerObservation, 'fail')).toBe('fail');
   });

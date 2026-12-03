@@ -8,7 +8,7 @@
  *   2 = 藍方隊長的隊（理論 b、c、d）：在引擎原本的關卡（鐵邏輯、表壞認定規則、湖禁區、拇指計畫）裡，挑
  *       U = −risk + α·eig + αv·eigVotes + β·signal − ρ·robust − γ·leak 最大的隊（梅林才有 leak）；權重 = 真人反推（`entropy*97`）。
  *       忠臣、派西維爾；梅林只在 γ > 0 時（預設 0 → 梅林不動，梅林走 `merlinCK97`）。
- *   4 = 紅方任務牌：相認的紅不出比需要更多的失敗（照座位順序前 need 個出；紅方已兩勝時照舊）。
+ *   4 = 紅方任務牌：相認的紅比需要的多時，照座位順序前 need 個一定出失敗、其他出成功（不多出、也不會沒人出；紅方已兩勝時照舊）。
  *   8 = 每一個決定都把各項寫進「最後一個決定的分解」（決定紀錄用；`lastInfo97`）。不改任何決定。
  *   16 = 位元 2 再加瀑布項（E8，文獻 PR #390）：瀑布中、自己有私有資訊時，扣 ρc ×「核心裡自己最懷疑的那一家是紅時這一隊會失敗的機率」（`entropyCascade97`）。
  *   32 = 位元 2 的自己看法改用「公開看法 × 私有因子」（E1）：拿掉現行信念裡不是資訊的自我先驗。
@@ -287,7 +287,7 @@ function roleReleaseTeam97(tuning: Readonly<AgentTuning>, obs: PlayerObservation
 /** 位元 4：紅方任務牌不多出失敗。`vote` = 引擎原本的牌；回傳要出的牌。 */
 export function entropyCard97(tuning: Readonly<AgentTuning>, obs: PlayerObservation, vote: 'success' | 'fail'): 'success' | 'fail' {
   const mode = entropyMode97(tuning);
-  if ((mode & 4) === 0 || vote !== 'fail' || obs.myTeam !== 'evil' || obs.myRole === 'oberon') return vote;
+  if ((mode & 4) === 0 || obs.myTeam !== 'evil' || obs.myRole === 'oberon') return vote;
   const team = obs.proposedTeam ?? [];
   const round = obs.currentRound ?? 1;
   const need = failsRequired(obs, round);
@@ -297,11 +297,15 @@ export function entropyCard97(tuning: Readonly<AgentTuning>, obs: PlayerObservat
   const mates = obs.allPlayerIds.filter((id) => team.includes(id) && known.has(id));
   round97Stats.cardSeen++;
   const designated = mates.slice(0, need).includes(obs.myPlayerId);
-  const capped = redWins < 2 && mates.length > need && !designated;
-  if ((mode & 8) !== 0) recordInfo97(obs.myPlayerId, { ...breakdownBase97(obs, 'card', null), card: { need, knownRedsOnTeam: mates.length, designated, capped }, changed: capped });
-  if (!capped) return vote;
-  round97Stats.cardCap++;
-  return 'success';
+  // 多個相認的紅同進任務（比需要的多）：照座位順序前 need 個一定出失敗（出者恆出），其他出成功（藏者恆藏）——
+  // 第一版只把多出的那幾個改成成功，指定的那一個如果引擎本來要藏，就會變成沒有人出失敗（擂台任務三藍 +1.6）。
+  const applies = redWins < 2 && mates.length > need;
+  const card: 'success' | 'fail' = applies ? (designated ? 'fail' : 'success') : vote;
+  const capped = applies && !designated && vote === 'fail';
+  if ((mode & 8) !== 0) recordInfo97(obs.myPlayerId, { ...breakdownBase97(obs, 'card', null), card: { need, knownRedsOnTeam: mates.length, designated, capped }, changed: card !== vote });
+  if (card === vote) return vote;
+  if (capped) round97Stats.cardCap++;
+  return card;
 }
 
 /** 位元 8：投票的分解（不改票）。 */
