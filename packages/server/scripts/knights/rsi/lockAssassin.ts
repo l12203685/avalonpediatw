@@ -60,6 +60,18 @@ export function lockPick(t: LockTable, g: ReplayGame, shrink = 1): number {
   return best;
 }
 
+/**
+ * 讀鎖的刺客「有把握才換」：分數最高的候選的後驗（softmax）≥ τ 才刺他，否則回傳 null（照原本的刺客）。τ = 0 → 一律換（同 `lockPick`）。
+ */
+export function lockPickIfSure(t: LockTable, g: ReplayGame, tau: number, shrink = 1): number | null {
+  if (!(tau > 0)) return lockPick(t, g, shrink);
+  const sc = [...lockScores(t, g, shrink)].sort((a, b) => a[0] - b[0]);
+  const mx = Math.max(...sc.map(([, v]) => v));
+  const z = sc.reduce((s, [, v]) => s + Math.exp(v - mx), 0);
+  const top = sc.find(([, v]) => v === mx)!;
+  return 1 / z >= tau ? top[0] : null;
+}
+
 /** 梅林在候選裡的後驗（softmax 分數）——「梅林被鎖住多少」的一個數字：1/候選數 = 完全藏住，1 = 完全鎖死。 */
 export function merlinPosterior(t: LockTable, g: ReplayGame, shrink = 1): number {
   const sc = lockScores(t, g, shrink);
