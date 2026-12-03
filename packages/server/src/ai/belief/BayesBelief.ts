@@ -90,13 +90,13 @@ const blendW = (m: number, human: number, bot: number): number => (m > 0 ? (1 - 
  * times per game; building the string keys was ~40% of a game's CPU). Pure cache: same numbers as the uncached path.
  */
 interface ProbMemo { vote: Float64Array; voteLog: Float64Array; proposal: Float64Array; mission: Float64Array }
-const memos = new Map<number, ProbMemo>();
+// One store keyed by every input of the cached cells (blend weight, which bot table for votes/proposals and for missions, strong parts):
+// the old per-store numeric key `m * 100 + parts` collided (e.g. m 0.1 + parts 5 and m 0 + parts 15 both 15) and the strong store ignored
+// `next`/`missionNext`, so a posterior could read cells cached by an earlier call made with other options.
+const memos = new Map<string, ProbMemo>();
 const newMemo = (): ProbMemo => ({ vote: new Float64Array(64).fill(NaN), voteLog: new Float64Array(128).fill(NaN), proposal: new Float64Array(48).fill(NaN), mission: new Float64Array(216).fill(NaN) });
 let memo: ProbMemo = newMemo();
-memos.set(0, memo);
-const memosNext = new Map<number, ProbMemo>();
-const memosStrong = new Map<number, ProbMemo>();
-const memosMissionNext = new Map<number, ProbMemo>();
+memos.set('0|0|0|0', memo);
 /** The arguments of the last `useMix` (round 33: a posterior computed inside another — the recursive reader's level-0 seat views — restores them). */
 type MixArgs = [number, boolean, boolean, boolean, number];
 let mixArgs: MixArgs = [0, false, false, false, 15];
@@ -111,10 +111,9 @@ function useMix(m: number, next = false, missionNext = false, strong = false, pa
   THL = sp & 8 ? TS : T; mixL = sp & 8 ? 0 : m;
   TB = next ? TB_NEXT : TB_CURRENT;
   TBM = next || missionNext ? TB_NEXT : TB_CURRENT;
-  const store = sp > 0 ? memosStrong : next ? memosNext : missionNext ? memosMissionNext : memos;
-  const mk = sp > 0 ? m * 100 + sp : m;
-  let x = store.get(mk);
-  if (!x) { x = newMemo(); store.set(mk, x); }
+  const mk = `${m}|${next ? 1 : 0}|${next || missionNext ? 1 : 0}|${sp}`;
+  let x = memos.get(mk);
+  if (!x) { x = newMemo(); memos.set(mk, x); }
   memo = x;
 }
 const CAMP_INDEX: Record<string, number> = { good: 0, evil: 1, merlin: 2, morgana: 3 };
