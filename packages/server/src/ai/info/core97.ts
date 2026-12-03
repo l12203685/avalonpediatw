@@ -39,6 +39,7 @@ import { bayesVoteCell, bayesWorlds, type BayesOptions } from '../belief/BayesBe
 import { missionInfo92 } from '../Round92';
 import { combos, failsRequired, isExactCopy93, key, publicView93 } from '../Round93';
 import { merlinExposure88 } from '../Round88';
+import { missionFailed } from '../missionFacts';
 
 /** 權重（`AgentTuning` 的 `entropy*97`）。 */
 export interface InfoWeights97 {
@@ -228,7 +229,7 @@ export function hasPrivateInfo97(obs: PlayerObservation): boolean {
   if (obs.publicLoyalView === true) return false;
   if (obs.myRole === 'merlin' || obs.myRole === 'percival') return true;
   if ((obs.myLakeResults ?? []).length > 0) return true;
-  return (obs.questHistory ?? []).some((q) => q.result === 'fail' && q.team.includes(obs.myPlayerId));
+  return (obs.questHistory ?? []).some((q) => missionFailed(q) && q.team.includes(obs.myPlayerId));
 }
 
 export interface Cascade97 { core: string[]; suspect: string; post: Post97 }

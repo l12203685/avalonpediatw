@@ -32,6 +32,7 @@ import type { AgentAction, PlayerObservation } from './types';
 import { bayesOptionsOf, type BayesOptions } from './belief/BayesBelief';
 import { camp, failsRequired, key, knownReds, publicView93 } from './Round93';
 import { hash01 } from './Realism91';
+import { percivalR1ThumbException } from './PercivalThumbs';
 import {
   breakdownBase97, merlinLeak97, recordInfo97, teamCtx97, teamTerms97, teamsWithMe97, views97,
   type InfoBreakdown97, type InfoWeights97, type TeamTerms97,
@@ -75,6 +76,24 @@ function opts97(t: Readonly<AgentTuning>): BayesOptions {
 type Allowed = (team: readonly string[]) => boolean;
 
 /**
+ * 鐵律守門（三條路共用；全開不變量量測找到的）：引擎原本的隊以外，候選隊不可以破鐵律——
+ * 梅林不放看得見的紅（INV-M1；引擎原本的隊如果是豁免的掩護，那一隊照舊留著），
+ * 派西第 1 局（兩個拇指、還沒有任務結果）不放拇指，只留 D5 拇指疊拇指的例外（INV-R1NT）。
+ * 第一版沒有這一層：merlinCK97 的「放能力」候選、roleCK97 的派西候選會挑到這種隊（全開：INV-M1 15–19、INV-R1NT 29–46）。
+ */
+export function ironOk97(tuning: Readonly<AgentTuning>, obs: PlayerObservation): Allowed {
+  const banned = new Set<string>();
+  if (obs.myRole === 'merlin') for (const id of obs.knownEvils) banned.add(id);
+  const thumbs = obs.knownWizards ?? [];
+  if (obs.myRole === 'percival' && (obs.currentRound ?? 1) === 1 && thumbs.length === 2) {
+    const keep = percivalR1ThumbException(tuning, obs);
+    for (const id of thumbs) if (id !== keep) banned.add(id);
+  }
+  if (banned.size === 0) return () => true;
+  return (team) => !team.some((id) => banned.has(id));
+}
+
+/**
  * 照派守門（三條路共用）：引擎原本的隊不是完全照派時，候選裡拿掉完全照派的隊。
  * 第一輪量測：忠臣模型最可能的那一隊常常就是照派（公開看法裡最「好讀」），跟著它走的派西、梅林第 1 局完全照派 5.2 → 8–12%（真人 1.6%）。
  */
@@ -115,9 +134,10 @@ export function entropyCoreTeam97(tuning: Readonly<AgentTuning>, obs: PlayerObse
   const k0 = key(action.teamIds);
   const round = obs.currentRound ?? 1;
   const engine = teamTerms97(c, action.teamIds, w);
+  const iron = ironOk97(tuning, obs);
   const pool: TeamTerms97[] = [];
   for (const team of teamsWithMe97(obs, size)) {
-    if (key(team) === k0 || !allowed(team)) continue;
+    if (key(team) === k0 || !allowed(team) || !iron(team)) continue;
     const t = teamTerms97(c, team, w);
     // 照派不重複算（理論 b）：引擎原本不是完全照派，核心也不換成完全照派（第一輪量測：擂台藍方第 2 局起的完全照派 10.8 → 14.3%，真人 12.0%）
     if (t.copy === 1 && engine.copy === 0) continue;
@@ -168,7 +188,8 @@ function merlinCKTeam97(tuning: Readonly<AgentTuning>, obs: PlayerObservation, a
   const me = obs.myPlayerId;
   const round = obs.currentRound ?? 1;
   const k0 = key(action.teamIds);
-  const teams = noNewCopy97(cl, teamsWithMe97(obs, size).filter((t) => key(t) === k0 || allowed(t)), action.teamIds, w);
+  const iron = ironOk97(tuning, obs);
+  const teams = noNewCopy97(cl, teamsWithMe97(obs, size).filter((t) => key(t) === k0 || (allowed(t) && iron(t))), action.teamIds, w);
   // 忠臣會派的隊：同一個 U、公開看法
   let loyal = action.teamIds as readonly string[];
   let lu = -Infinity;
@@ -233,7 +254,8 @@ function roleReleaseTeam97(tuning: Readonly<AgentTuning>, obs: PlayerObservation
   const me = obs.myPlayerId;
   const round = obs.currentRound ?? 1;
   const k0 = key(action.teamIds);
-  const teams = noNewCopy97(cl, teamsWithMe97(obs, size).filter((t) => key(t) === k0 || allowed(t)), action.teamIds, w);
+  const iron = ironOk97(tuning, obs);
+  const teams = noNewCopy97(cl, teamsWithMe97(obs, size).filter((t) => key(t) === k0 || (allowed(t) && iron(t))), action.teamIds, w);
   if (teams.length === 0) return action;
   const lp = loyalPolicy97(cl, teams, w);
   const qr = obs.questResults ?? [];

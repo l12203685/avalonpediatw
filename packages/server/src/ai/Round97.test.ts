@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_AGENT_TUNING, parseTuningFlag, type AgentTuning } from './AgentTuning';
 import { buildScenario, observationOf, type ScenarioAsk, type ScenarioFixture } from './scenarios/scenarioSuite';
 import { bayesOptionsOf } from './belief/BayesBelief';
-import { entropyCard97, entropyCoreTeam97, entropyVoteInfo97, round97Stats, weights97 } from './Round97';
+import { entropyCard97, entropyCoreTeam97, entropyVoteInfo97, ironOk97, round97Stats, weights97 } from './Round97';
 import { READ97, readTuning97 } from './info/read97';
 import {
   cascade97, cascadeCore97, clearInfo97, entropyBits, factorView97, hasPrivateInfo97, infoText97, lastInfo97, priorEntropy97, teamCtx97, teamTerms97, views97,
@@ -315,5 +315,43 @@ describe('copy guard on every path (bit 2, merlinCK97, roleCK97)', () => {
         if (out.type === 'team_select') expect(teamTerms97(c, out.teamIds, w).copy).toBe(0);
       }
     }
+  });
+});
+
+describe('iron guard on every path (INV-M1, INV-R1NT)', () => {
+  const sizes = (o: PlayerObservation): string[][] => {
+    const me = o.myPlayerId;
+    const others = o.allPlayerIds.filter((id) => id !== me);
+    const out: string[][] = [];
+    for (let a = 0; a < others.length; a++) for (let b = a + 1; b < others.length; b++) out.push([me, others[a], others[b]]);
+    return out;
+  };
+  it('R1 Percival never adds a thumb (roleCK97, any price)', () => {
+    const o = { ...obsAt(['134', '245', '356'], { kind: 'team', seat: '4' }), myPlayerId: P('4'), myRole: 'percival', knownWizards: team('37') } as PlayerObservation;
+    expect(o.currentRound ?? 1).toBe(1);
+    for (const price of [0.01, 0.25, 5]) {
+      const t = T({ roleCK97: 1, roleCKPrice97: price });
+      for (const engineTeam of sizes(o).filter((x) => !x.some((id) => team('37').includes(id)))) {
+        const out = entropyCoreTeam97(t, o, { type: 'team_select', teamIds: engineTeam }, ALLOW);
+        if (out.type === 'team_select') expect(out.teamIds.some((id) => team('37').includes(id))).toBe(false);
+      }
+    }
+  });
+  it('Merlin never switches to a team with a visible red (merlinCK97, bit 2 with γ > 0)', () => {
+    const o = { ...obsAt(REC, { kind: 'team', seat: '1' }), myPlayerId: P('3'), myRole: 'merlin', knownEvils: team('076') } as PlayerObservation;
+    const reds = team('076');
+    for (const over of [{ merlinCK97: 0.25 }, { merlinCK97: 5 }, { entropyCore97: 2, entropyGamma97: 0.5 }] as Partial<AgentTuning>[]) {
+      const t = T(over);
+      for (const ts of ['1593', '1234', '1589', '1253', '2359']) {
+        const engineTeam = team(ts).includes(P('3')) ? team(ts) : [P('3'), ...team(ts).slice(1)];
+        if (engineTeam.some((id) => reds.includes(id))) continue;
+        const out = entropyCoreTeam97(t, o, { type: 'team_select', teamIds: engineTeam }, ALLOW);
+        if (out.type === 'team_select') expect(out.teamIds.some((id) => reds.includes(id))).toBe(false);
+      }
+    }
+  });
+  it('ironOk97 bans nothing for a loyal', () => {
+    const o = obsAt(REC, { kind: 'team', seat: '1' });
+    expect(ironOk97(T({}), o)(team('0786'))).toBe(true);
   });
 });
