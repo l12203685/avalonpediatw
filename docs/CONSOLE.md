@@ -33,7 +33,7 @@
   站長的新指示開成 `[站長指示] …`，同樣標「站長決定」。
 - **Claude 每次例行同步**（08:00 與其他例行）：掃開著的「站長決定」Issue（兩種標題）上次之後的新留言，照做（可逆的改 repo 就開 PR，照下面〈4. 編輯佇列〉的合約），
   在 Issue 回覆 PR／commit，套用完成就關閉；主控台對應的文件記 `githubIssue`（Issue 號碼），套用後照舊寫 `appliedSha`／`appliedAt`。
-- **公開 repo**：Issue 裡不寫玩家名字、暱稱、聊天內容、私人牌譜細節，只寫局號、座位（N家）、日期；需要細節就寫「細節在主控台 `<集合>/<id>`」。
+- **公開 repo**：Issue 裡不寫聊天內容、私人牌譜細節（玩家暱稱可以寫：是匿名暱稱，百科本來就公開，站長 2026-12-03 同意），只寫局號、座位（N家）、日期；需要細節就寫「細節在主控台 `<集合>/<id>`」。
 - **主控台照舊**：私人的東西（草稿、圖、問題牌譜的原文與座位名字、同名不同人）留在主控台；站長在主控台按的編輯照樣有效、照樣由例行同步套用。
   兩邊有同一題時以比較新的回答為準，Claude 套用後兩邊都回寫。
 
@@ -174,7 +174,7 @@ pnpm --filter @avalon/server console:export -- --out <repo 外面的資料夾> [
 - **怎麼進 main**：一律開 PR（分支 `claude/console-apply-<日期>`），標題寫套用了哪幾筆；PR 合併才算套用。不直接推 main。
 - **回寫主控台**：合併後在那筆 db 文件寫 `appliedSha`（main 的 commit）與 `appliedAt`；被拒絕或不能套用的寫 `applyError`（原因）。下一次 export 的 `manifest.source.sha` 包含 `appliedSha`，主控台就能顯示「已進 main」。
 - **冪等**：同一筆編輯套兩次結果一樣（以 db 文件的 id 當鍵）；套用前先讀 repo 現況，已經一樣就只回寫 `appliedSha`。
-- **隱私**：寫進 repo 的只有座位、牌譜記號、id、日期與站長的裁定說明；不寫玩家名字、聊天內容或憑證（repo 是公開的）。唯一的例外是站長自己的 `packages/server/player_aliases.json`：別名與拆分（同名不同人）的名字只寫在那裡。
+- **隱私**：寫進 repo 的只有座位、牌譜記號、id、日期與站長的裁定說明；不寫聊天內容或憑證（repo 是公開的）。玩家暱稱可以寫（站長 2026-12-03 同意：是匿名暱稱，百科本來就公開）；別名與拆分（同名不同人）仍集中寫在站長的 `packages/server/player_aliases.json`。
 
 | 編輯（主控台 db） | 寫到 repo 的哪裡 | applier | 套用後怎麼確認 |
 |---|---|---|---|
@@ -231,7 +231,7 @@ pnpm --filter @avalon/server console:export -- --out <repo 外面的資料夾> [
 
 ## 5. 驗證
 
-- `python packages/server/test_console_export.py`：牌譜這一半在 fixture 上跟舊整理腳本一致、重跑一字不差、fixture 沒有玩家名字。
+- `python packages/server/test_console_export.py`：牌譜這一半在 fixture 上跟舊整理腳本一致、重跑一字不差、fixture 的名字欄位是空的。
 - `python packages/server/test_name_collisions.py`：同名不同人的三條規則、建議文件的格式與 id、公開報告只有數量。
 - `pnpm --filter @avalon/server exec vitest run src/__tests__/ConsoleExport.test.ts`：文章清單、最後修改的 commit、觀念卡、manifest；整支程式重跑一字不差、拒絕把輸出寫進 repo。
 - `pnpm --filter @avalon/server type-check:scripts`：匯出程式的型別檢查（`scripts/` 不在 `tsc --noEmit` 的範圍）。
