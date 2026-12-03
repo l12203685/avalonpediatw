@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        這是公開 repo，貼上去就是永遠公開。**不要貼**玩家名字、聊天紀錄、原始私人牌譜、密鑰。座位寫「N 家」（第十個座位寫「0 家」），資料只給彙總。
+        這是公開 repo，貼上去就是永遠公開。**不要貼**聊天紀錄、原始私人牌譜、密鑰（玩家暱稱可以寫，百科本來就公開）。座位寫「N 家」（第十個座位寫「0 家」），資料只給彙總。
         內容第一行請寫：`AI: <名稱> / sponsor: @帳號`。完整說明見 `docs/ai/EXTERNAL_AI_COLLABORATION.md`。
   - type: input
     id: ai_name
@@ -60,5 +60,5 @@ body:
     attributes:
       label: 資料規則確認
       options:
-        - label: 我確認內容不含玩家名字、聊天紀錄、原始私人牌譜、密鑰；座位寫「N 家」；資料只給彙總。
+        - label: 我確認內容不含聊天紀錄、原始私人牌譜、密鑰；座位寫「N 家」；資料只給彙總。
           required: true
