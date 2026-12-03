@@ -189,6 +189,8 @@ const READING_LINES: Record<string, string[]> = {
   strategies: wiki(150, 57, 24, 18, 205, 206, 207),
   voting: wiki(148, 38, 147),
   advanced: wiki(26, 27, 109),
+  // 2026-12-03 站長：新增「資訊與賽局」（資訊不對稱的團隊遊戲、資訊理論）
+  theory: wiki(220, 221, 222, 223, 224, 225),
   replays: wiki(156, 32, 56, 41, 182),
   data: wiki(209, 40),
   about: wiki(153),
@@ -622,8 +624,8 @@ describe('wiki consolidation (2026-11-11 站長: 文章數量有點多，值得�
     for (const old of Object.keys(MERGED_INTO_1111).filter((k) => k !== 'wiki-211')) expect(WIKI_MERGED_INTO_1111[old].section, old).toBeTruthy();
   });
 
-  it('57 articles became 40; each category keeps its reading line, and every 系列 footer follows it', () => {
-    expect(jsonArticles).toHaveLength(40);
+  it('57 articles became 40 (46 with 資訊與賽局, 2026-12-03); each category keeps its reading line, and every 系列 footer follows it', () => {
+    expect(jsonArticles).toHaveLength(46);
     for (const c of WIKI_CATEGORIES) {
       expect(jsonArticles.filter((a) => a.category === c.id).map((a) => a.id), c.id).toEqual(READING_LINES[c.id]);
     }
@@ -632,7 +634,7 @@ describe('wiki consolidation (2026-11-11 站長: 文章數量有點多，值得�
       ids.forEach((id, i) => {
         const c = jsonById.get(id)!.content;
         const footer = c.match(/^## 系列：(.*)（第 (\d+)／(\d+) 篇）$/m);
-        if (!['rules', 'beginner', 'roles', 'strategies', 'voting', 'advanced'].includes(cat)) {
+        if (!['rules', 'beginner', 'roles', 'strategies', 'voting', 'advanced', 'theory'].includes(cat)) {
           expect(footer, id).toBeNull();
           return;
         }
