@@ -1,0 +1,171 @@
+name: AI red-blue iterated best response — one step
+
+# 輪流最佳回應的一步（knight-rsi-ibr.yml 呼叫；設計：docs/ai/rsi/redblue/ibr.md）。
+# 讀 ibr-state-<step−1> → 粗篩（平行）→ 確認（新種子）→ 必要時加到 K → 寫 ibr-state-<step>。
+# 不用任何 LLM、token、secret；log 與 artifact 只有合計數字，沒有名字。
+
+on:
+  workflow_call:
+    inputs:
+      step:
+        type: number
+        required: true
+      prev:
+        description: 上一步（step − 1；expression 沒有減法）
+        type: number
+        required: true
+      procs:
+        type: number
+        default: 4
+      maxshards:
+        type: number
+        default: 20
+    outputs:
+      done:
+        description: 這一輪是不是已經結束（收斂或到了最多步數）
+        value: ${{ jobs.prep.outputs.done == 'true' || jobs.j1.outputs.done == 'true' || jobs.j2.outputs.done == 'true' || jobs.j3.outputs.done == 'true' }}
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  prep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      phase: ${{ steps.a.outputs.phase }}
+      done: ${{ steps.a.outputs.done }}
+      shards: ${{ steps.a.outputs.shards }}
+      nshards: ${{ steps.a.outputs.nshards }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: a
+        uses: ./.github/actions/rsi-ibr-advance
+        with:
+          step: ${{ inputs.step }}
+          state-artifact: ibr-state-${{ inputs.prev }}
+          tag: ${{ inputs.step }}-1
+          maxshards: ${{ inputs.maxshards }}
+
+  screen:
+    needs: prep
+    if: needs.prep.outputs.phase == 'screen'
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.prep.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rsi-ibr-sim
+        with:
+          cfg-artifact: ibr-cfg-${{ inputs.step }}-1
+          shard: ${{ matrix.shard }}
+          nshards: ${{ needs.prep.outputs.nshards }}
+          procs: ${{ inputs.procs }}
+          out-artifact: ibr-sim-${{ inputs.step }}-screen
+
+  j1:
+    needs: [prep, screen]
+    if: always() && needs.prep.outputs.phase == 'screen' && needs.screen.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      phase: ${{ steps.a.outputs.phase }}
+      done: ${{ steps.a.outputs.done }}
+      shards: ${{ steps.a.outputs.shards }}
+      nshards: ${{ steps.a.outputs.nshards }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: a
+        uses: ./.github/actions/rsi-ibr-advance
+        with:
+          step: ${{ inputs.step }}
+          state-artifact: ibr-st-${{ inputs.step }}-1
+          sims-a: ibr-sim-${{ inputs.step }}-screen-*
+          tag: ${{ inputs.step }}-2
+          maxshards: ${{ inputs.maxshards }}
+
+  confirm:
+    needs: j1
+    if: always() && needs.j1.outputs.phase == 'confirm'
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.j1.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rsi-ibr-sim
+        with:
+          cfg-artifact: ibr-cfg-${{ inputs.step }}-2
+          shard: ${{ matrix.shard }}
+          nshards: ${{ needs.j1.outputs.nshards }}
+          procs: ${{ inputs.procs }}
+          out-artifact: ibr-sim-${{ inputs.step }}-confirm
+
+  j2:
+    needs: [j1, confirm]
+    if: always() && needs.j1.outputs.phase == 'confirm' && needs.confirm.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      phase: ${{ steps.a.outputs.phase }}
+      done: ${{ steps.a.outputs.done }}
+      shards: ${{ steps.a.outputs.shards }}
+      nshards: ${{ steps.a.outputs.nshards }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: a
+        uses: ./.github/actions/rsi-ibr-advance
+        with:
+          step: ${{ inputs.step }}
+          state-artifact: ibr-st-${{ inputs.step }}-2
+          sims-a: ibr-sim-${{ inputs.step }}-confirm-*
+          tag: ${{ inputs.step }}-3
+          maxshards: ${{ inputs.maxshards }}
+
+  big:
+    needs: j2
+    if: always() && needs.j2.outputs.phase == 'big'
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.j2.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rsi-ibr-sim
+        with:
+          cfg-artifact: ibr-cfg-${{ inputs.step }}-3
+          shard: ${{ matrix.shard }}
+          nshards: ${{ needs.j2.outputs.nshards }}
+          procs: ${{ inputs.procs }}
+          out-artifact: ibr-sim-${{ inputs.step }}-big
+
+  j3:
+    needs: [j2, big]
+    if: always() && needs.j2.outputs.phase == 'big' && needs.big.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      phase: ${{ steps.a.outputs.phase }}
+      done: ${{ steps.a.outputs.done }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: a
+        uses: ./.github/actions/rsi-ibr-advance
+        with:
+          step: ${{ inputs.step }}
+          state-artifact: ibr-st-${{ inputs.step }}-3
+          sims-a: ibr-sim-${{ inputs.step }}-confirm-*
+          sims-b: ibr-sim-${{ inputs.step }}-big-*
+          tag: ${{ inputs.step }}-4
+          maxshards: ${{ inputs.maxshards }}

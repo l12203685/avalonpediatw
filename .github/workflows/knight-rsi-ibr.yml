@@ -1,0 +1,250 @@
+name: AI red-blue iterated best response (RSI layer 2)
+
+# 紅藍輪流最佳回應（站長 2026-12-03：紅方先換成剝削藍方最好的打法 → 藍方回應 → … 直到雙方都剝削不到對方；
+# 而且雙方要持續強化：每一輪接著上一輪的現行打法再跑）。設計與逐輪紀錄：docs/ai/rsi/redblue/ibr.md。
+# 不用任何 LLM、token、secret；log 與 artifact 只有合計數字，沒有名字。不改任何預設值。
+#
+# 一輪 = 最多 10 步（knight-rsi-ibr-step.yml），每一步：粗篩 2000 局 → 新種子確認 3000 局 → 差距小時加到 20000 局。
+# 評估器（scripts/knights/rsi/ibr.ts、ibrSim.ts、gates.json）照這一份 commit；候選清單 docs/ai/rsi/redblue/ibr_catalog.json。
+#
+# 怎麼跑：
+#   - 手動：Actions → 這個 workflow → Run workflow（合併到 main 之後）。continue = 接著上一輪（rsi-redblue-ibr-log 分支上的
+#     docs/ai/rsi/redblue/ibr_state.json；沒有就從預設開始）；commit = 把這一輪的紀錄推到 rsi-redblue-ibr-log 分支（不是 main）。
+#   - 每晚自動：排程在下面，但預設關——repo 變數 RSI_IBR_NIGHTLY 設成 on 才會跑（Settings → Secrets and variables → Actions → Variables）。
+#     排程跑的那一輪一定 continue＋commit。
+#   - 合併前：把分支推到 rsi-ibr-runs，docs/ai/rsi/redblue/ibr_run.txt 寫 max_steps=、continue=（推上來的那個 commit 跑；不 commit）。
+
+on:
+  workflow_dispatch:
+    inputs:
+      continue:
+        description: '接著上一輪的現行打法（rsi-redblue-ibr-log 分支）'
+        type: boolean
+        default: true
+      commit:
+        description: '把這一輪的紀錄推到 rsi-redblue-ibr-log 分支'
+        type: boolean
+        default: false
+      max_steps:
+        description: '最多幾步'
+        default: '10'
+  schedule:
+    - cron: '23 18 * * *'
+  push:
+    branches: [rsi-ibr-runs]
+    paths:
+      - 'docs/ai/rsi/redblue/ibr_run.txt'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: knight-rsi-ibr
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  init:
+    if: github.event_name != 'schedule' || vars.RSI_IBR_NIGHTLY == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      commit: ${{ steps.i.outputs.commit }}
+      round: ${{ steps.i.outputs.round }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: pnpm/action-setup@v3
+        with:
+          version: 8
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile && pnpm --filter @avalon/shared build
+      - id: i
+        env:
+          IN_CONTINUE: ${{ inputs.continue }}
+          IN_COMMIT: ${{ inputs.commit }}
+          IN_MAX: ${{ inputs.max_steps }}
+        run: |
+          cont="${IN_CONTINUE}"; commit="${IN_COMMIT}"; max="${IN_MAX}"
+          case "${GITHUB_EVENT_NAME}" in
+            schedule) cont=true; commit=true; max=10 ;;
+            push)
+              f=docs/ai/rsi/redblue/ibr_run.txt
+              max="$(sed -n 's/^max_steps=//p' "${f}")"; cont="$(sed -n 's/^continue=//p' "${f}")"; commit=false ;;
+          esac
+          max="${max:-10}"; cont="${cont:-true}"; commit="${commit:-false}"
+          case "${max}" in ''|*[!0-9]*) echo "::error::max_steps not a number"; exit 1;; esac
+          mkdir -p "${RUNNER_TEMP}/st"
+          from=()
+          if [ "${cont}" = "true" ]; then
+            if git fetch --depth 1 origin rsi-redblue-ibr-log 2>/dev/null && git show FETCH_HEAD:docs/ai/rsi/redblue/ibr_state.json > "${RUNNER_TEMP}/prev.json" 2>/dev/null; then
+              from=(--from "${RUNNER_TEMP}/prev.json"); echo "continue from rsi-redblue-ibr-log"
+            elif [ -f docs/ai/rsi/redblue/ibr_state.json ]; then
+              from=(--from docs/ai/rsi/redblue/ibr_state.json); echo "continue from docs/ai/rsi/redblue/ibr_state.json"
+            fi
+          fi
+          round="$(date -u +%Y%m%d)-${GITHUB_RUN_ID}"
+          cd packages/server
+          npx tsx scripts/knights/rsi/ibr.ts init --catalog ../../docs/ai/rsi/redblue/ibr_catalog.json --out "${RUNNER_TEMP}/st/state.json" \
+            "${from[@]}" --round "${round}" --seed-base "ibr-${round}" --max-steps "${max}"
+          { echo "commit=${commit}"; echo "round=${round}"; } >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ibr-state-0
+          path: ${{ runner.temp }}/st/
+          retention-days: 30
+
+  s1:
+    needs: init
+    uses: ./.github/workflows/knight-rsi-ibr-step.yml
+    with:
+      step: 1
+      prev: 0
+
+  s2:
+    needs: s1
+    if: needs.s1.outputs.done != 'true'
+    uses: ./.github/workflows/knight-rsi-ibr-step.yml
+    with:
+      step: 2
+      prev: 1
+
+  s3:
+    needs: s2
+    if: needs.s2.outputs.done != 'true'
+    uses: ./.github/workflows/knight-rsi-ibr-step.yml
+    with:
+      step: 3
+      prev: 2
+
+  s4:
+    needs: s3
+    if: needs.s3.outputs.done != 'true'
+    uses: ./.github/workflows/knight-rsi-ibr-step.yml
+    with:
+      step: 4
+      prev: 3
+
+  s5:
+    needs: s4
+    if: needs.s4.outputs.done != 'true'
+    uses: ./.github/workflows/knight-rsi-ibr-step.yml
+    with:
+      step: 5
+      prev: 4
+
+  s6:
+    needs: s5
+    if: needs.s5.outputs.done != 'true'
+    uses: ./.github/workflows/knight-rsi-ibr-step.yml
+    with:
+      step: 6
+      prev: 5
+
+  s7:
+    needs: s6
+    if: needs.s6.outputs.done != 'true'
+    uses: ./.github/workflows/knight-rsi-ibr-step.yml
+    with:
+      step: 7
+      prev: 6
+
+  s8:
+    needs: s7
+    if: needs.s7.outputs.done != 'true'
+    uses: ./.github/workflows/knight-rsi-ibr-step.yml
+    with:
+      step: 8
+      prev: 7
+
+  s9:
+    needs: s8
+    if: needs.s8.outputs.done != 'true'
+    uses: ./.github/workflows/knight-rsi-ibr-step.yml
+    with:
+      step: 9
+      prev: 8
+
+  s10:
+    needs: s9
+    if: needs.s9.outputs.done != 'true'
+    uses: ./.github/workflows/knight-rsi-ibr-step.yml
+    with:
+      step: 10
+      prev: 9
+
+  report:
+    needs: [init, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10]
+    if: always() && needs.init.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v3
+        with:
+          version: 8
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile && pnpm --filter @avalon/shared build
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ibr-state-*
+          path: ${{ runner.temp }}/states
+      - name: Round report
+        env:
+          ROUND: ${{ needs.init.outputs.round }}
+        run: |
+          last="$(ls -d "${RUNNER_TEMP}"/states/ibr-state-* | sed 's/.*ibr-state-//' | sort -n | tail -1)"
+          mkdir -p "${RUNNER_TEMP}/out"
+          cp "${RUNNER_TEMP}/states/ibr-state-${last}/state.json" "${RUNNER_TEMP}/out/ibr_state.json"
+          cd packages/server
+          npx tsx scripts/knights/rsi/ibr.ts report --catalog ../../docs/ai/rsi/redblue/ibr_catalog.json --state "${RUNNER_TEMP}/out/ibr_state.json" \
+            --md "${RUNNER_TEMP}/out/ibr_round.md" --final-json "${RUNNER_TEMP}/out/ibr_final.json"
+          { echo "## 輪流最佳回應（第 ${last} 步之後）"; cat "${RUNNER_TEMP}/out/ibr_round.md"; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ibr-report
+          path: ${{ runner.temp }}/out/
+          retention-days: 90
+
+  log:
+    needs: [init, report]
+    if: always() && needs.report.result == 'success' && needs.init.outputs.commit == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/download-artifact@v4
+        with:
+          name: ibr-report
+          path: ${{ runner.temp }}/out
+      - name: Push the round record to rsi-redblue-ibr-log (never main)
+        env:
+          ROUND: ${{ needs.init.outputs.round }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git fetch --depth 1 origin rsi-redblue-ibr-log 2>/dev/null; then git checkout -B rsi-redblue-ibr-log FETCH_HEAD; else git checkout -B rsi-redblue-ibr-log; fi
+          d=docs/ai/rsi/redblue
+          mkdir -p "${d}/ibr_rounds"
+          cp "${RUNNER_TEMP}/out/ibr_state.json" "${d}/ibr_state.json"
+          cp "${RUNNER_TEMP}/out/ibr_final.json" "${d}/ibr_final.json"
+          cp "${RUNNER_TEMP}/out/ibr_round.md" "${d}/ibr_rounds/${ROUND}.md"
+          [ -f "${d}/ibr_rounds.md" ] || printf '# 輪流最佳回應：逐輪紀錄\n\n每一輪接著上一輪的現行打法。每一輪最後的一對打法是開關候選（預設值不動，要不要開由站長決定）。\n\n' > "${d}/ibr_rounds.md"
+          echo "- [${ROUND}](ibr_rounds/${ROUND}.md)：$(jq -r '"紅方 " + .red.name + "；藍方 " + .blue.name + "；" + (.reason // "未完")' "${d}/ibr_final.json")" >> "${d}/ibr_rounds.md"
+          git add "${d}/ibr_state.json" "${d}/ibr_final.json" "${d}/ibr_rounds/${ROUND}.md" "${d}/ibr_rounds.md"
+          git commit -m "rsi(ibr): 第 ${ROUND} 輪紀錄"
+          git push origin HEAD:rsi-redblue-ibr-log

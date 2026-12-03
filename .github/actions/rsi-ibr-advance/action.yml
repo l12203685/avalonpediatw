@@ -1,0 +1,104 @@
+name: RSI IBR advance
+description: 輪流最佳回應往下走一個階段（scripts/knights/rsi/ibr.ts advance）：讀上一個狀態（和這一階段的對打結果），寫下一個狀態與對打設定。先 checkout 再用。
+inputs:
+  step:
+    description: 第幾步
+    required: true
+  state-artifact:
+    description: 讀哪一個狀態 artifact（裡面是 state.json）
+    required: true
+  sims-a:
+    description: 對打結果 artifact 的 pattern（可空）
+    default: ''
+  sims-b:
+    description: 第二批對打結果的 pattern（加到 K 時：確認的局＋加打的局；可空）
+    default: ''
+  tag:
+    description: 這一階段的標籤（輸出 ibr-st-<tag>、ibr-cfg-<tag>）
+    required: true
+  maxshards:
+    description: 最多幾台
+    default: '20'
+outputs:
+  phase:
+    description: 下一階段 screen／confirm／big／idle／done
+    value: ${{ steps.a.outputs.phase }}
+  done:
+    value: ${{ steps.a.outputs.done }}
+  shards:
+    value: ${{ steps.a.outputs.shards }}
+  nshards:
+    value: ${{ steps.a.outputs.nshards }}
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@v3
+      with:
+        version: 8
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22.x
+        cache: 'pnpm'
+    - shell: bash
+      run: pnpm install --frozen-lockfile && pnpm --filter @avalon/shared build
+    - uses: actions/download-artifact@v4
+      with:
+        name: ${{ inputs.state-artifact }}
+        path: ${{ runner.temp }}/st
+    - uses: actions/download-artifact@v4
+      if: inputs.sims-a != ''
+      with:
+        pattern: ${{ inputs.sims-a }}
+        path: ${{ runner.temp }}/in-a
+        merge-multiple: true
+    - uses: actions/download-artifact@v4
+      if: inputs.sims-b != ''
+      with:
+        pattern: ${{ inputs.sims-b }}
+        path: ${{ runner.temp }}/in-b
+        merge-multiple: true
+    - id: a
+      shell: bash
+      env:
+        MAXSHARDS: ${{ inputs.maxshards }}
+        HAS_A: ${{ inputs.sims-a != '' }}
+        HAS_B: ${{ inputs.sims-b != '' }}
+      run: |
+        mkdir -p "${RUNNER_TEMP}/next"
+        in=()
+        dirs=""
+        [ "${HAS_A}" = "true" ] && dirs="${RUNNER_TEMP}/in-a"
+        [ "${HAS_B}" = "true" ] && dirs="${dirs},${RUNNER_TEMP}/in-b"
+        [ -n "${dirs}" ] && in=(--in "${dirs}")
+        cd packages/server
+        out="$(NODE_OPTIONS=--max-old-space-size=12000 npx tsx scripts/knights/rsi/ibr.ts advance --catalog ../../docs/ai/rsi/redblue/ibr_catalog.json \
+          --state "${RUNNER_TEMP}/st/state.json" "${in[@]}" --out "${RUNNER_TEMP}/next/state.json" --cfg "${RUNNER_TEMP}/next/cfg.json")"
+        echo "${out}"
+        phase="$(echo "${out}" | sed -n 's/.*phase=\([a-z]*\).*/\1/p')"
+        games="$(echo "${out}" | sed -n 's/.*games=\([0-9]*\).*/\1/p')"
+        done_="$(echo "${out}" | sed -n 's/.*done=\([a-z]*\).*/\1/p')"
+        n=$(( (games + 2399) / 2400 )); [ "${n}" -lt 1 ] && n=1; [ "${n}" -gt "${MAXSHARDS}" ] && n="${MAXSHARDS}"
+        { echo "phase=${phase}"; echo "done=${done_}"; echo "nshards=${n}"; echo "shards=$(jq -nc "[range(0; ${n})]")"; } >> "$GITHUB_OUTPUT"
+        npx tsx scripts/knights/rsi/ibr.ts report --catalog ../../docs/ai/rsi/redblue/ibr_catalog.json --state "${RUNNER_TEMP}/next/state.json" --md "${RUNNER_TEMP}/next/ibr.md"
+        { echo "### 第 $(jq -r '.step' "${RUNNER_TEMP}/next/state.json") 步之後：${phase}（下一批 ${games} 局）"; cat "${RUNNER_TEMP}/next/ibr.md"; } >> "$GITHUB_STEP_SUMMARY"
+        mkdir -p "${RUNNER_TEMP}/cfgout" "${RUNNER_TEMP}/final"
+        [ -f "${RUNNER_TEMP}/next/cfg.json" ] && cp "${RUNNER_TEMP}/next/cfg.json" "${RUNNER_TEMP}/cfgout/cfg.json"
+        cp "${RUNNER_TEMP}/next/state.json" "${RUNNER_TEMP}/final/state.json"
+        echo "terminal=$([ "${phase}" = idle ] || [ "${phase}" = done ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+    - uses: actions/upload-artifact@v4
+      with:
+        name: ibr-st-${{ inputs.tag }}
+        path: ${{ runner.temp }}/next/
+        retention-days: 30
+    - uses: actions/upload-artifact@v4
+      if: steps.a.outputs.phase == 'screen' || steps.a.outputs.phase == 'confirm' || steps.a.outputs.phase == 'big'
+      with:
+        name: ibr-cfg-${{ inputs.tag }}
+        path: ${{ runner.temp }}/cfgout/
+        retention-days: 14
+    - uses: actions/upload-artifact@v4
+      if: steps.a.outputs.terminal == 'true'
+      with:
+        name: ibr-state-${{ inputs.step }}
+        path: ${{ runner.temp }}/final/
+        retention-days: 30
