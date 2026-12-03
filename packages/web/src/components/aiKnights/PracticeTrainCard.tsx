@@ -43,7 +43,7 @@ export default function PracticeTrainCard({ initial }: { initial: MyKnightPracti
         .then((res) => { if (res.knight?.practice) setStatus(res.knight.practice); })
         .catch(() => undefined);
     }, 4000);
-    return () => window.clearTimeout(timer);
+    return (): void => window.clearTimeout(timer);
   }, [status]);
 
   const toggle = async (): Promise<void> => {

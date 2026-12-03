@@ -21,7 +21,6 @@ import {
   type PlayerKnightPracticeRun,
   type PlayerKnightRecord,
   type PlayerKnightsStore,
-  type StoreOpResult,
 } from './playerKnightsStore';
 
 export const PRACTICE_REFIT_COOLDOWN_MS = 6 * 60 * 60 * 1000;
@@ -101,7 +100,7 @@ export function startPracticeRefit(uid: string, deps: PracticeTrainingDeps = {})
   if (running.has(uid)) return fail({ ok: false, code: 'running', error: '正在更新，請稍等' });
   const retryAt = practiceRefitAvailableAt(owned);
   if (retryAt > now()) return fail({ ok: false, code: 'cooldown', error: '剛更新過，晚一點再試', retryAt });
-  const history = (deps.history ?? historySource ?? (() => null))();
+  const history = (deps.history ?? historySource ?? ((): PracticeHistoryStore | null => null))();
   if (!history) return fail({ ok: false, code: 'unavailable', error: '這台伺服器目前讀不到練習局紀錄' });
   if (busy) return fail({ ok: false, code: 'busy', error: '伺服器正在幫別人更新，請過幾分鐘再試' });
   busy = true;
