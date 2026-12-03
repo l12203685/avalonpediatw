@@ -35,6 +35,7 @@ import { getDefaultAgentTuning, type AgentTuning } from './AgentTuning';
 import { redR1TeamPlanDraws, replayBothDraws, visibleTeammatesOn } from './RedR1Teammate';
 import { percivalNoThumbsR1Active, percivalR1ThumbException } from './PercivalThumbs';
 import { AVALON_CONFIG } from '@avalon/shared';
+import { clearInfo97, infoText97, lastInfo97 } from './info/core97';
 import { scoreAssassinCandidates } from './assassin/AssassinModel';
 import { adjustedProbabilities, doomedTierCandidates, tierCandidates, visibleRedEvidence } from './assassin/VisibleRedProposals';
 
@@ -55,6 +56,8 @@ export interface DecisionExplanation {
   suspectsNote?: string;
   /** Private knowledge the bot's role gives it. */
   knowledge?: string;
+  /** Round 97 `entropyCore97`: the information core's per-term breakdown of this decision (when the core ran on the replay). */
+  info?: { text: string; terms: Record<string, number | string | boolean> };
 }
 
 const PURPOSE_LABEL: Readonly<Record<string, string>> = {
@@ -499,6 +502,25 @@ function withReplay(base: DecisionExplanation, replay: ReplayResult | undefined,
   return { ...base, rule };
 }
 
+/**
+ * Round 97: the replay above re-runs the decision; when `entropyCore97` is on, the information core records its per-term breakdown
+ * (`info/core97.ts`) — attach it (bits read, risk, EIG, signal, cascade robustness, Merlin leak) so 「這步怪怪的」 can show why.
+ */
+function withInfo97(obs: PlayerObservation, run: () => DecisionExplanation): DecisionExplanation {
+  clearInfo97(obs.myPlayerId);
+  const ex = run();
+  const b = lastInfo97(obs.myPlayerId);
+  if (!b) return ex;
+  const terms: Record<string, number | string | boolean> = { kind: b.kind, readBits: b.readBits, readBitsPublic: b.readBitsPublic, divergence: b.divergence, changed: b.changed };
+  const t = b.chosen;
+  if (t) Object.assign(terms, { risk: t.risk, pDirty: t.pDirty, eReds: t.eReds, eig: t.eig, eigVotes: t.eigVotes, signal: t.signal, robust: t.robust, leak: t.leak, u: t.u });
+  if (b.vote) Object.assign(terms, b.vote);
+  if (b.card) Object.assign(terms, b.card);
+  if (b.assassin) Object.assign(terms, b.assassin);
+  for (const k of Object.keys(terms)) { const v = terms[k]; if (typeof v === 'number') terms[k] = Number.isFinite(v) ? Math.round(v * 1000) / 1000 : 0; }
+  return { ...ex, info: { text: infoText97(b), terms } };
+}
+
 // ── Per-decision explanations ───────────────────────────────────
 
 export function explainTeamProposal(obs: PlayerObservation, teamIds: readonly string[], agent?: AvalonAgent): DecisionExplanation {
@@ -526,7 +548,7 @@ export function explainTeamProposal(obs: PlayerObservation, teamIds: readonly st
     knowledge: describeKnowledge(obs),
     ...campSuspects(obs),
   };
-  return withReplay(base, replayRule(obs, agent, { type: 'team_select', teamIds: [...teamIds] }), agent);
+  return withInfo97(obs, () => withReplay(base, replayRule(obs, agent, { type: 'team_select', teamIds: [...teamIds] }), agent));
 }
 
 export function explainTeamVote(obs: PlayerObservation, approve: boolean, agent?: AvalonAgent): DecisionExplanation {
@@ -552,7 +574,7 @@ export function explainTeamVote(obs: PlayerObservation, approve: boolean, agent?
     knowledge: describeKnowledge(obs),
     ...campSuspects(obs),
   };
-  return withReplay(base, replayRule(obs, agent, { type: 'team_vote', vote: approve }), agent);
+  return withInfo97(obs, () => withReplay(base, replayRule(obs, agent, { type: 'team_vote', vote: approve }), agent));
 }
 
 export function explainQuestCard(obs: PlayerObservation, card: 'success' | 'fail', agent?: AvalonAgent): DecisionExplanation {
@@ -580,7 +602,7 @@ export function explainQuestCard(obs: PlayerObservation, card: 'success' | 'fail
     knowledge: describeKnowledge(obs),
     ...campSuspects(obs),
   };
-  return withReplay(base, replayRule(obs, agent, { type: 'quest_vote', vote: card }), agent);
+  return withInfo97(obs, () => withReplay(base, replayRule(obs, agent, { type: 'quest_vote', vote: card }), agent));
 }
 
 /**

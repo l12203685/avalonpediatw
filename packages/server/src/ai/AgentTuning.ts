@@ -1770,6 +1770,34 @@ export interface AgentTuning {
   ownViewRiskMode96: number;
   /** 第 96 回合 `signal96` = λ：忠臣／派西隊長（第 2 局起、非強制）在接近一樣乾淨的隊裡，挑「下一個隊長（有同樣的公開資訊、沒有我的私有資訊）看到這一隊之後，對誰是紅的看法最接近我」的隊：分數 = 乾淨機率 − λ × 差距。 */
   signal96: number;
+  /** 第 97 回合 `entropyCore97`（位元組合，0＝關）：資訊理論核心（`info/core97.ts`、`Round97.ts`）。1 = 讀（校準過的 log-LR）；2 = 藍方隊長照 U = −風險 + α·任務資訊 + αv·票資訊 + β·傳達 − ρ·共識錯時失敗 − γ·梅林曝光 挑隊；4 = 紅方不多出失敗；8 = 決定紀錄寫各項；16 = 位元 2 再加瀑布項（E8，ρc = `entropyCascade97`）；32 = 位元 2 的自己看法用「公開 × 私有因子」（E1）。 */
+  entropyCore97: number;
+  /** 第 97 回合 `entropyDirty97`：`entropyCore97` 的權重（見 `Round97.ts`；預設 = 兩邊都強的真人局反推的值）。 */
+  entropyDirty97: number;
+  /** 第 97 回合 `entropyKappa97`：`entropyCore97` 的權重（見 `Round97.ts`；預設 = 兩邊都強的真人局反推的值）。 */
+  entropyKappa97: number;
+  /** 第 97 回合 `entropyAlpha97`：`entropyCore97` 的權重（見 `Round97.ts`；預設 = 兩邊都強的真人局反推的值）。 */
+  entropyAlpha97: number;
+  /** 第 97 回合 `entropyAlphaVotes97`：`entropyCore97` 的權重（見 `Round97.ts`；預設 = 兩邊都強的真人局反推的值）。 */
+  entropyAlphaVotes97: number;
+  /** 第 97 回合 `entropyBeta97`：`entropyCore97` 的權重（見 `Round97.ts`；預設 = 兩邊都強的真人局反推的值）。 */
+  entropyBeta97: number;
+  /** 第 97 回合 `entropyRho97`：`entropyCore97` 的權重（見 `Round97.ts`；預設 = 兩邊都強的真人局反推的值）。 */
+  entropyRho97: number;
+  /** 第 97 回合 `entropyGamma97`：`entropyCore97` 的權重（見 `Round97.ts`；預設 = 兩邊都強的真人局反推的值）。 */
+  entropyGamma97: number;
+  /** 第 97 回合 `entropyTau97`：`entropyCore97` 的權重（見 `Round97.ts`；預設 = 兩邊都強的真人局反推的值）。 */
+  entropyTau97: number;
+  /** 第 97 回合 `entropyCascade97`：`entropyCore97` 位元 16 的瀑布項權重 ρc（見 `Round97.ts`；預設 = 真人局反推的值）。 */
+  entropyCascade97: number;
+  /** 第 97 回合 `merlinCK97`（0＝關；> 0 = 開，值 = γ0）：梅林派隊照「共同知識對不對」決定放多少資訊（站長 12/03 裁定；見 `Round97.ts`）。
+   *  共識對 → 照忠臣會派的隊（不多放）；共識錯 → 可以多放，代價 = γ0 ÷（共識錯的程度 × 關鍵程度）× 比忠臣的隊多曝光的位元。一定要配刺客重新擬合。 */
+  merlinCK97: number;
+  /** 第 97 回合 `roleCK97`（位元組合，0＝關；站長 12/03 擴充到每一個角色的裁定，見 `Round97.ts`）：1 = 派西維爾隊長用拇指視野、但不多於共識錯需要的；
+   *  2 = 紅方隊長（相認的紅）在共識對的時候把隊友帶進任務、代價是做了忠臣做不到的事。 */
+  roleCK97: number;
+  /** 第 97 回合 `roleCKPrice97`：`roleCK97` 每多 1 位元「不像忠臣」的代價 γ（÷ 共識錯／對的程度 × 關鍵程度）。 */
+  roleCKPrice97: number;
   /** 第 95 回合 `knightCopyAny95`（0／1）：AI騎士 殘差層的照抄護欄看同一局前面每一次非強制提議（關著時只看上一次）。站長 12/02 少照派（#303/#369）延伸到 AI騎士 那一層，12/03 練習房回饋：預設 1（兩個陣營）。 */
   knightCopyAny95: number;
   /** 第 95 回合 `knightExactCopy95`（0／1）：AI騎士 殘差層不能把引擎不是完全照派的隊換成完全照派（上一隊 − 上一個隊長 ＋ 自己）。站長 12/02 少照派（#303/#369）延伸到 AI騎士 那一層，12/03 練習房回饋：預設 1（兩個陣營）。 */
@@ -2335,6 +2363,19 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'ownViewRisk96',
   'ownViewRiskMode96',
   'signal96',
+  'entropyCore97',
+  'entropyDirty97',
+  'entropyKappa97',
+  'entropyAlpha97',
+  'entropyAlphaVotes97',
+  'entropyBeta97',
+  'entropyRho97',
+  'entropyGamma97',
+  'entropyTau97',
+  'entropyCascade97',
+  'merlinCK97',
+  'roleCK97',
+  'roleCKPrice97',
   'knightCopyAny95',
   'knightExactCopy95',
   'issue238Ai01',
@@ -2749,6 +2790,21 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   ownViewRisk96: 0,
   ownViewRiskMode96: 0,
   signal96: 0,
+  entropyCore97: 0,
+  // 第 97 回合：兩邊都強的真人局（1,319 個藍方隊長的決策點）條件 logit 反推的權重（`scripts/infoCore97Fit.py`，風險的單位 = 多一個紅）；
+  // γ 的最大概似是負的（真梅林的選擇本來就是刺客模型學到的樣子），限制成 ≥ 0 之後 = 0。只有 entropyCore97 開著時才用。
+  entropyDirty97: -0.8,
+  entropyKappa97: 1.8,
+  entropyAlpha97: 1.19,
+  entropyAlphaVotes97: -5.69,
+  entropyBeta97: -0.343,
+  entropyRho97: 0.218,
+  entropyGamma97: 0,
+  entropyTau97: 0.0965,
+  entropyCascade97: 0,
+  merlinCK97: 0,
+  roleCK97: 0,
+  roleCKPrice97: 0.25,
   knightCopyAny95: 0,
   knightExactCopy95: 0,
   issue238Ai01: 0,
@@ -3312,6 +3368,21 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   ownViewRisk96: 0,
   ownViewRiskMode96: 0,
   signal96: 0,
+  entropyCore97: 0,
+  // 第 97 回合：兩邊都強的真人局（1,319 個藍方隊長的決策點）條件 logit 反推的權重（`scripts/infoCore97Fit.py`，風險的單位 = 多一個紅）；
+  // γ 的最大概似是負的（真梅林的選擇本來就是刺客模型學到的樣子），限制成 ≥ 0 之後 = 0。只有 entropyCore97 開著時才用。
+  entropyDirty97: -0.8,
+  entropyKappa97: 1.8,
+  entropyAlpha97: 1.19,
+  entropyAlphaVotes97: -5.69,
+  entropyBeta97: -0.343,
+  entropyRho97: 0.218,
+  entropyGamma97: 0,
+  entropyTau97: 0.0965,
+  entropyCascade97: 0,
+  merlinCK97: 0,
+  roleCK97: 0,
+  roleCKPrice97: 0.25,
   knightCopyAny95: 1, // 站長 12/02 少照派（#303/#369）延伸到 AI騎士 那一層，12/03 練習房回饋（練習房藍方隊長和同一局前面某一隊完全一樣 29.2% → 19.5%、紅方 18.9% → 10.1%，真人 13.9%／9.6%；紅方勝率中性）
   knightExactCopy95: 1, // 同上（練習房第 1 局 2家 完全照派 27.7% → 4.3%，真人 1.0%；紅方勝率 +0.30pp [−1.33, +1.93]，docs/ai/gap/pg1203）
   issue238Ai01: 0,
@@ -3726,6 +3797,19 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   ownViewRisk96: 'AVALON_TUNING_OWN_VIEW_RISK_96',
   ownViewRiskMode96: 'AVALON_TUNING_OWN_VIEW_RISK_MODE_96',
   signal96: 'AVALON_TUNING_SIGNAL_96',
+  entropyCore97: 'AVALON_TUNING_ENTROPY_CORE_97',
+  entropyDirty97: 'AVALON_TUNING_ENTROPY_DIRTY_97',
+  entropyKappa97: 'AVALON_TUNING_ENTROPY_KAPPA_97',
+  entropyAlpha97: 'AVALON_TUNING_ENTROPY_ALPHA_97',
+  entropyAlphaVotes97: 'AVALON_TUNING_ENTROPY_ALPHA_VOTES_97',
+  entropyBeta97: 'AVALON_TUNING_ENTROPY_BETA_97',
+  entropyRho97: 'AVALON_TUNING_ENTROPY_RHO_97',
+  entropyGamma97: 'AVALON_TUNING_ENTROPY_GAMMA_97',
+  entropyTau97: 'AVALON_TUNING_ENTROPY_TAU_97',
+  entropyCascade97: 'AVALON_TUNING_ENTROPY_CASCADE_97',
+  merlinCK97: 'AVALON_TUNING_MERLIN_CK_97',
+  roleCK97: 'AVALON_TUNING_ROLE_CK_97',
+  roleCKPrice97: 'AVALON_TUNING_ROLE_CK_PRICE_97',
   knightCopyAny95: 'AVALON_TUNING_KNIGHT_COPY_ANY_95',
   knightExactCopy95: 'AVALON_TUNING_KNIGHT_EXACT_COPY_95',
   issue238Ai01: 'AVALON_TUNING_ISSUE_238_AI_01',
@@ -4525,6 +4609,31 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     if (!Number.isFinite(value) || value < 0 || value > 1) throw new Error(`ownViewRisk96 needs a number in [0, 1], got "${raw}"`);
     return { ownViewRisk96: value };
   }
+  if (name === 'entropyCore97') {
+    const value = raw === undefined ? 63 : Number.parseInt(raw, 10);
+    if (!Number.isInteger(value) || value < 0 || value > 63) throw new Error(`entropyCore97 needs an integer 0–63, got "${raw}"`);
+    return { entropyCore97: value };
+  }
+  if (name === 'roleCK97') {
+    const value = raw === undefined ? 3 : Number.parseInt(raw, 10);
+    if (!Number.isInteger(value) || value < 0 || value > 3) throw new Error(`roleCK97 needs an integer 0–3, got "${raw}"`);
+    return { roleCK97: value };
+  }
+  if (name === 'roleCKPrice97') {
+    const value = raw === undefined ? 0.25 : Number.parseFloat(raw);
+    if (!Number.isFinite(value) || value < 0 || value > 10) throw new Error(`roleCKPrice97 needs a number in [0, 10], got "${raw}"`);
+    return { roleCKPrice97: value };
+  }
+  if (name === 'merlinCK97') {
+    const value = raw === undefined ? 0.5 : Number.parseFloat(raw);
+    if (!Number.isFinite(value) || value < 0 || value > 10) throw new Error(`merlinCK97 needs a number in [0, 10], got "${raw}"`);
+    return { merlinCK97: value };
+  }
+  if (name === 'entropyDirty97' || name === 'entropyKappa97' || name === 'entropyAlpha97' || name === 'entropyAlphaVotes97' || name === 'entropyBeta97' || name === 'entropyRho97' || name === 'entropyGamma97' || name === 'entropyTau97' || name === 'entropyCascade97') {
+    const value = raw === undefined ? 0 : Number.parseFloat(raw);
+    if (!Number.isFinite(value) || value < -10 || value > 10) throw new Error(`${name} needs a number in [-10, 10], got "${raw}"`);
+    return { [name]: value } as Partial<AgentTuning>;
+  }
   if (name === 'ownViewRiskMode96') {
     const value = raw === undefined ? 1 : Number.parseInt(raw, 10);
     if (!Number.isInteger(value) || value < 0 || value > 3) throw new Error(`ownViewRiskMode96 needs an integer 0–3, got "${raw}"`);
@@ -5080,6 +5189,12 @@ export function describeAgentTuning(t: AgentTuning): string {
     if (key === 'teamPassRank') { if (t.teamPassRank) parts.push(`teamPassRank=${t.teamPassRank}`); continue; }
     if (key === 'trembleConventions56b') { if (t.trembleConventions56b) parts.push(`trembleConventions56b=${t.trembleConventions56b}`); continue; }
     if (key === 'redHideEarly' || key === 'redCleanApprove' || key === 'goodCleanVote' || key === 'redStackRatio' || key === 'redDivisionVote' || key === 'redFavoriteMate' || key === 'goodCleanLead' || key === 'loyalMerlinRead' || key === 'assassinMerlinVotes' || key === 'assassinVoteModel' || key === 'assassinLakeRead' || key === 'assassinLeadRead' || key === 'merlinVoteCover' || key === 'merlinLoyalCover' || key === 'beliefBotTables' || key === 'merlinNormalVote' || key === 'redNormalVote' || key === 'goodTailVote' || key === 'goodKeyVote' || key === 'assassinVoteEps' || key === 'redHideR1' || key === 'goodTailVotePercival' || key === 'redHideR1Who' || key === 'redKeyWhite' || key === 'redCleanWhite' || key === 'merlinReuseNorm' || key === 'assassinReuseRead' || key === 'redHideReuse' || key === 'merlinReuseSkip' || key === 'goodKeyVoteHalf' || key === 'merlinDoomedPublic' || key === 'assassinDoomedRead' || key === 'merlinDoomedAvoid' || key === 'merlinDoomedAvoidMix' || key === 'goodR4TwoFail' || key === 'goodTailCleanR3' || key === 'goodReuseExact' || key === 'goodLeadConsistent' || key === 'beliefBiteCell' || key === 'oberonBiteReject' || key === 'redLeadConsistent' || key === 'redReuseExact' || key === 'redMatchPointApprove' || key === 'goodVoteAlt' || key === 'loyalTailWhite' || key === 'loyalTailWhiteLambda' || key === 'beliefTemper' || key === 'beliefLeadTemper' || key === 'beliefStrongParts' || key === 'redHideR4Solo' || key === 'redHumanVote' || key === 'mpTailWhite' || key === 'mordredSoloApprove' || key === 'redTailVote' || key === 'redLakeHuman' || key === 'loyalR2Reuse' || key === 'goodLakeEntropy' || key === 'goodLakeChain' || key === 'goodLakeChainFuture' || key === 'goodOnTeamSuspect' || key === 'goodOnTeamSuspectKey' || key === 'beliefRecursive' || key === 'goodBayesVote' || key === 'goodBayesBad' || key === 'goodBayesBadKey' || key === 'goodBayesGood' || key === 'goodBayesGoodKey' || key === 'loyalR1Spread' || key === 'beliefLeadRecursive' || key === 'loyalFlowPick' || key === 'beliefRecursiveLeadScope' || key === 'beliefLeadBlend' || key === 'loyalR2View' || key === 'loyalSetPick' || key === 'loyalR2ViewKeep' || key === 'percivalThumbSure' || key === 'ownView' || key === 'ownViewScope' || key === 'ownViewKeep' || key === 'ownViewRounds' || key === 'percivalThumbRead' || key === 'goodOnTeamState' || key === 'goodReuseWhite' || key === 'goodFourthWhite' || key === 'merlinOwnWhite' || key === 'percivalMerlinWhite' || key === 'merlinFlowFollow' || key === 'goodLakeHuman' || key === 'loyalFresh43Tau' || key === 'loyalFresh43' || key === 'merlinKeyApprove42' || key === 'merlinKeyApprove41' || key === 'beliefLakeIso41' || key === 'beliefRecalib' || key === 'beliefConventionTremble' || key === 'loyalLakeHolderP42' || key === 'beliefPendingSkip43' || key === 'beliefLakePick45' || key === 'tailRedNoVouch45' || key === 'assassinTailRead45' || key === 'redLeadOff45' || key === 'redRankOrderR2Fix45' || key === 'missedOpp47' || key === 'standing47' || key === 'respectRead47' || key === 'r1SuccessTrust47' || key === 'lakePlanLead47' || key === 'goodCleanLeadR4Fix47' || key === 'loyalRationality50' || key === 'lakePickSuspicion50' || key === 'assassinDerivability50' || key === 'redLakeDisguise50' || key === 'r1ReuseRate49' || key === 'goodCleanLeadR4Fix49' || key === 'earlyWhite49' || key === 'earlyWhite49Mix' || key === 'leaderOppVote51' || key === 'leaderOppVote51Delta' || key === 'leaderOppVote51DeltaOut' || key === 'leaderOppVoteRed51' || key === 'lakeUntainted51' || key === 'tailClean52' || key === 'merlinKnownRed54' || key === 'failedReuse54' || key === 'exactPick53' || key === 'viewpoint53' || key === 'copyDiscount55' || key === 'copyRepeat55b' || key === 'copyFreq55b' || key === 'missionJoint56' || key === 'goLike56' || key === 'missionRole56' || key === 'viewpointPow53' || key === 'blueVoteTemper57' || key === 'merlinPublicThumb58' || key === 'merlinPublicThumbScope58' || key === 'merlinOwnRank58' || key === 'onTeamVote59' || key === 'onTeamVote59R3' || key === 'tailRead62' || key === 'merlinForecast64' || key === 'merlinForcedThumbGate64' || key === 'oberonR1AlwaysFail64' || key === 'redCrowdWhite65' || key === 'redStackRate65' || key === 'r2InnerBlack66' || key === 'r2InnerBlack66Roles' || key === 'r2InnerBlack66Mix' || key === 'redEarlyBlack67' || key === 'redEarlyBlack67Scope' || key === 'lakeChain68' || key === 'lakeChain68Good' || key === 'lakeChain68Scope' || key === 'lakeChain68Roles' || key === 'lakeChain68Mix' || key === 'missionScore68' || key === 'redKeyCrowd69' || key === 'redKeyCrowd69Tau' || key === 'r5Lead70' || key === 'r5Lead70Temper' || key === 'r2Lead72' || key === 'r2Lead72Temper' || key === 'assassinSight71' || key === 'assassinNeedTwo73' || key === 'assassinWorldLine75' || key === 'assassinWorldLineOwn75' || key === 'onTeamR4Key76' || key === 'onTeamR4Open76' || key === 'onTeamR4Soft76' || key === 'onTeamR4Prov76' || key === 'r4KeyFail78' || key === 'r4KeyFail78Roles' || key === 'redPairOne78' || key === 'redPairOne78Who' || key === 'redPairAlways78' || key === 'percivalNoInfo74' || key === 'thumbBlend74' || key === 'merlinCover77' || key === 'merlinCoverScope77' || key === 'merlinLoyalFree80' || key === 'merlinLoyalFreeScope80' || key === 'merlinTierCover82' || key === 'merlinTierCoverScope82' || key === 'merlinLakeMix82' || key === 'merlinGatedThumb83' || key === 'merlinGatedThumbA83' || key === 'merlinGatedThumbB83' || key === 'merlinGatedThumbLake83' || key === 'merlinGatedThumbScope83' || key === 'merlinInnerBlackShield87' || key === 'merlinInnerBlackShieldTemp87' || key === 'merlinInnerBlackShieldRate87' || key === 'merlinInnerBlackShieldScope87' || key === 'r1Ride86' || key === 'assassinTierSoft86' || key === 'assassinFailReuse86' || key === 'splitMix86' || key === 'merlinEvAssassin88' || key === 'merlinEvScope88' || key === 'merlinEvTemp88' || key === 'worldDM89' || key === 'worldDM89Scope' || key === 'earlyGo84' || key === 'earlyGoOn84' || key === 'earlyGoNear84' || key === 'earlyGoScope84' || key === 'innerBlackBar84' || key === 'redTailWhite84' || key === 'redSixWhite84' || key === 'redWhiteScope84' || key === 'mlBelief90' || key === 'mlBelief90Scope' || key === 'mlAssassin90' || key === 'lookahead91' || key === 'lookahead91Scope' || key === 'practiceFix1129' || key === 'showBadRules' || key === 'ironBite91' || key === 'branch91' || key === 'saveTime91' || key === 'retroWhite91' || key === 'winWhiten91' || key === 'loyalReuse91' || key === 'infoValue92' || key === 'infoCont92' || key === 'infoScope92' || key === 'branch92' || key === 'branch92Rule' || key === 'recursiveRead92' || key === 'r1HideBelief92' || key === 'tablePlan92' || key === 'redPlan92' || key === 'ironBite93' || key === 'redSpread93' || key === 'exactCopy93' || key === 'exactCopyRoles93' || key === 'issue238Ai01' || key === 'issue238Ai02' || key === 'issue238Ai03' || key === 'issue238Ai04' || key === 'r1Split85' || key === 'r1Split85Scope' || key === 'failTest85' || key === 'failTest85Scope' || key === 'redR5Red71' || key === 'redR5Red71Scope' || key === 'mpOwnRead81' || key === 'mpOwnRead81Scope' || key === 'oberonNormalRate81' || key === 'innerBlackEvGate63' || key === 'innerBlackEvGate63Mode' || key === 'loyalCopyCap63' || key === 'assassinPath61' || key === 'redR2Lead61' || key === 'goodLake41' || key === 'beliefLakeCal40' || key === 'percivalThumbVote40' || key === 'vote40TailM' || key === 'vote40TailP' || key === 'vote40TailL' || key === 'vote40R5OffM' || key === 'vote40R5OffP' || key === 'vote40R5OffL' || key === 'vote40R5OnM' || key === 'vote40R5OnP' || key === 'vote40R5OnL' || key === 'vote40KeyOffM' || key === 'vote40KeyOffP' || key === 'vote40KeyOffL' || key === 'vote40KeyOnM' || key === 'vote40KeyOnP' || key === 'vote40KeyOnL' || key === 'vote40OffM' || key === 'vote40OffP' || key === 'vote40OffL' || key === 'vote40OnM' || key === 'vote40OnP' || key === 'vote40OnL' || key === 'percivalLakeGuard39' || key === 'loyalLakePair' || key === 'percivalCarry39' || key === 'percivalRead39' || key === 'goodLake39' || key === 'goodEarlyVote' || key === 'goodR4White' || key === 'merlinOnTeamOwn' || key === 'loyalTailWhiteLastTau' || key === 'goodBayesR4Kept' || key === 'goodBayesFsReuse' || key === 'merlinPublicPipeline' || key === 'poolNeiHeiRB' || key === 'poolNeiHeiMixRB' || key === 'poolNeiHeiScopeRB') { if (t[key]) parts.push(`${key}=${t[key]}`); continue; }
+    // 第 97 回合：開關照數值印；權重（預設 = 真人反推的值，不是 0）只在和預設不同時印。
+    if (key === 'entropyCore97' || key === 'merlinCK97' || key === 'roleCK97') { if (t[key]) parts.push(`${key}=${t[key]}`); continue; }
+    if (key === 'entropyDirty97' || key === 'entropyKappa97' || key === 'entropyAlpha97' || key === 'entropyAlphaVotes97' || key === 'entropyBeta97' || key === 'entropyRho97' || key === 'entropyGamma97' || key === 'entropyTau97' || key === 'entropyCascade97' || key === 'roleCKPrice97') {
+      if (t[key] !== DEFAULT_AGENT_TUNING[key]) parts.push(`${key}=${t[key]}`);
+      continue;
+    }
     if (key === 'goodCleanVoteMaxAttempt') { if (t.goodCleanVote && t.goodCleanVoteMaxAttempt !== 4) parts.push(`goodCleanVoteMaxAttempt=${t.goodCleanVoteMaxAttempt}`); continue; }
     if (key === 'merlinCoverRate') { if (t.merlinDoomedRed && t.merlinCoverRate !== 1) parts.push(`merlinCoverRate=${t.merlinCoverRate}`); continue; }
     if (key === 'goodLeaderWorldPick') { if (t.goodLeaderWorldPick) parts.push(`goodLeaderWorldPick=${t.goodLeaderWorldPick}`); continue; }

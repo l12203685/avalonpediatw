@@ -115,6 +115,8 @@ export interface AiDecision {
   suspects?: { seat: number; score: number }[];
   suspectsNote?: string;
   knowledge?: string;
+  /** 第 97 回合資訊核心（`entropyCore97` 開著時）：這個決定的各項（已讀進幾位元、風險、任務資訊、票資訊、傳達、共識錯時失敗、梅林曝光）。 */
+  info?: { text: string; terms: Record<string, number | string | boolean> };
   /** agent＝AI 自己的決定；fallback＝AI 出錯或卡太久，用保守的預設動作。 */
   source: 'agent' | 'fallback';
 }

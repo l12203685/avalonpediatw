@@ -2,7 +2,7 @@
 /**
  * 第 96 回合：公開資訊（common knowledge）vs 私有資訊——讀人與派隊，真人局 vs 機器人局。
  *
- *   cd packages/server && npx tsx scripts/polar96.ts --part read  [--base-flag k=v ...] [--cand NAME=k=v,k=v ...] [--shard k/n] --json out.json
+ *   cd packages/server && npx tsx scripts/polar96.ts --part read  [--base-flag k=v ...] [--cand NAME=k=v,k=v ...] [--all-points [--every k]] [--shard k/n] --json out.json
  *   cd packages/server && npx tsx scripts/polar96.ts --part lead  [--bot b.jsonl] [--limit N] [--shard k/n] --json out.json
  *
  * --part read（`biteRead96` 的樣本外檢驗）：真人 10 人局（`games_cache.json`）每一次提議的投票點，紀錄裡（含這一次）有鐵咬的，
@@ -106,7 +106,10 @@ function partRead(games: G[], sk: number, sn: number): void {
     for (let pi = 0; pi < g.proposals.length; pi++) {
       const p = g.proposals[pi];
       if (!biteSeen && bite96(qrec(p.round), { round: p.round, attempt: p.attempt, leader: seatId(p.leaderSeat), team: p.teamSeats.map(seatId) })) biteSeen = true;
-      if (!biteSeen || p.forced) continue;
+      // Round 97: `--all-points` reads every non-forced R2+ vote point (not only after a bite); `--every k` keeps every k-th proposal.
+      const allPts = argv.includes('--all-points');
+      if (allPts ? p.round < 2 || pi % Number(arg('--every') ?? '1') !== 0 : !biteSeen) continue;
+      if (p.forced) continue;
       for (let seat = 1; seat <= 10; seat++) {
         const role = g.seatRoles[seat - 1];
         if (role !== 'loyal' && role !== 'percival') continue;
