@@ -26,6 +26,7 @@ import { replayGamesFromDataset, type DatasetHeader, type DatasetTuple } from '.
 import { hideLobbyOrder } from '../src/bots/simulation/aiRead';
 import { entropyBits, merlinLeak97, teamCtx97, teamTerms97, teamsWithMe97, views97, type InfoWeights97 } from '../src/ai/info/core97';
 import { key, publicView93 } from '../src/ai/Round93';
+import { withSeededRandom } from '../src/ai/benchmark/agreement';
 import { cascadeCore97, factorView97, hasPrivateInfo97, shareOf } from '../src/ai/info/core97';
 import { worldLines75 } from '../src/ai/assassin/WorldLines75';
 import type { PlayerObservation, Role } from '../src/ai/types';
@@ -106,21 +107,27 @@ function partFeatures(games: G[], sk: number, sn: number, out: string): void {
       const obs0 = hideLobbyOrder(buildReplayObservation(g, p.leaderSeat, { kind: 'team_select', proposal: pi }));
       const obs = red || readerView ? publicView93(obs0) : obs0;
       if (!actual.includes(obs.myPlayerId)) { skipped++; continue; }
-      const c = teamCtx97(obs, opts, actual.length, W0, { cascade: true });
-      if (!c) continue;
       const teams = teamsWithMe97(obs, actual.length);
       const ak = key(actual);
       const idx = teams.findIndex((t) => key(t) === ak);
       if (idx < 0) continue;
-      const leak = role === 'merlin' ? merlinLeak97(obs, c.views.own, teams) : null;
-      const rows = teams.map((t, i) => {
-        const x = teamTerms97(c, t, W0);
-        return [r4(x.pDirty), r4(x.eReds), x.mapClean, r4(x.cleanPub), r4(x.eig), r4(x.eigVotes), r4(x.robust), x.copy, leak ? r4(leak[i]) : 0, r4(x.cascade)];
+      // 信念裡第 38 回合 ownView 在第一個提議時用 Math.random 抽偏移：每一個決策點用自己的種子（同 scripts/arena/acdPlay.ts），結果才不會跟著前面算過什麼走
+      const seed = `${g.id}|${p.leaderSeat}|${p.round}|${p.attempt}|${red || readerView ? 'pub' : 'own'}|ic97`;
+      const comp = withSeededRandom(seed, () => {
+        const c0 = teamCtx97(obs, opts, actual.length, W0, { cascade: true });
+        if (!c0) return null;
+        const leak = role === 'merlin' ? merlinLeak97(obs, c0.views.own, teams) : null;
+        const rows0 = teams.map((t, i) => {
+          const x = teamTerms97(c0, t, W0);
+          return [r4(x.pDirty), r4(x.eReds), x.mapClean, r4(x.cleanPub), r4(x.eig), r4(x.eigVotes), r4(x.robust), x.copy, leak ? r4(leak[i]) : 0, r4(x.cascade)];
+        });
+        return { c: c0, rows: rows0, fv: red ? null : factorView97(obs, c0.views) };
       });
+      if (!comp) continue;
+      const { c, rows, fv } = comp;
       const core = cascadeCore97(obs);
       const redIds = new Set(g.seatRoles.map((r0, i) => (RED.has(r0) ? seatId(i + 1) : '')).filter(Boolean));
       const extra = core ? { cas: 1, keep: core.every((id) => actual.includes(id)) ? 1 : 0, coreRed: core.some((id) => redIds.has(id)) ? 1 : 0 } : { cas: 0 };
-      const fv = red ? null : factorView97(obs, c.views);
       // 共同知識對不對（真相）：公開最看好的那一隊（公開乾淨機率最高）真的有沒有紅、實際選的那一隊真的有沒有紅、公開看法給真正的紅方集合多少位元
       const need = c.need;
       const dirtyT = (t: readonly string[]): number => (t.filter((id) => redIds.has(id)).length >= need ? 1 : 0);
@@ -166,7 +173,7 @@ function partEntropy(games: G[], sk: number, sn: number, tags: (d: G) => string[
         if (RED.has(role)) continue;
         let obs: PlayerObservation;
         try { obs = hideLobbyOrder(buildReplayObservation(g, seat, pt)); } catch { continue; }
-        const v = views97(obs, opts);
+        const v = withSeededRandom(`${g.id}|${seat}|${label}|ic97e`, () => views97(obs, opts));
         if (!v) continue;
         const rk = role === 'loyal' ? 'loyal' : role;
         for (const t of tg) {
