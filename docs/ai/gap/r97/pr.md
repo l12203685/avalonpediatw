@@ -285,3 +285,74 @@
 | all | percival | 1134 | -0.05 ± 0.29 | 67.7% → 67.7%（14244） |
 | all | merlin | 1134 | 0.00 ± 0.00 |  |
 | all | blue | 6804 | -0.01 ± 0.05 |  |
+
+## 紅方三個角色 基準線→roleCK97=2（紅方放資訊）
+
+### all
+| 強度層 | 角色 | 座位局 | Δ 機器人優勢（pp／座位局）± 標準誤 | 忠臣／派西投票正確（對照 → 候選） |
+| weak | assassin | 405 | -1.04 ± 0.22 |  |
+| weak | morgana | 405 | -0.91 ± 0.16 |  |
+| weak | mordred | 405 | -0.60 ± 0.14 |  |
+| weak | red | 1215 | -0.85 ± 0.10 |  |
+| avg | assassin | 935 | -0.94 ± 0.13 |  |
+| avg | morgana | 935 | -0.83 ± 0.11 |  |
+| avg | mordred | 935 | -0.53 ± 0.10 |  |
+| avg | red | 2805 | -0.77 ± 0.07 |  |
+| strong | assassin | 316 | -0.96 ± 0.24 |  |
+| strong | morgana | 316 | -0.43 ± 0.15 |  |
+| strong | mordred | 316 | -0.76 ± 0.19 |  |
+| strong | red | 948 | -0.72 ± 0.12 |  |
+| unknown | assassin | 612 | -1.31 ± 0.20 |  |
+| unknown | morgana | 612 | -0.77 ± 0.13 |  |
+| unknown | mordred | 612 | -0.62 ± 0.12 |  |
+| unknown | red | 1836 | -0.90 ± 0.09 |  |
+| all | assassin | 2268 | -1.06 ± 0.09 |  |
+| all | morgana | 2268 | -0.77 ± 0.07 |  |
+| all | mordred | 2268 | -0.60 ± 0.06 |  |
+| all | red | 6804 | -0.81 ± 0.04 |  |
+
+### train
+| 強度層 | 角色 | 座位局 | Δ 機器人優勢（pp／座位局）± 標準誤 | 忠臣／派西投票正確（對照 → 候選） |
+| weak | assassin | 202 | -0.71 ± 0.25 |  |
+| weak | morgana | 202 | -0.92 ± 0.24 |  |
+| weak | mordred | 202 | -0.77 ± 0.24 |  |
+| weak | red | 606 | -0.80 ± 0.14 |  |
+| avg | assassin | 461 | -0.74 ± 0.17 |  |
+| avg | morgana | 461 | -0.92 ± 0.17 |  |
+| avg | mordred | 461 | -0.54 ± 0.14 |  |
+| avg | red | 1383 | -0.73 ± 0.09 |  |
+| strong | assassin | 163 | -0.64 ± 0.27 |  |
+| strong | morgana | 163 | -0.60 ± 0.23 |  |
+| strong | mordred | 163 | -0.57 ± 0.24 |  |
+| strong | red | 489 | -0.60 ± 0.15 |  |
+| unknown | assassin | 308 | -1.04 ± 0.26 |  |
+| unknown | morgana | 308 | -0.67 ± 0.18 |  |
+| unknown | mordred | 308 | -0.56 ± 0.17 |  |
+| unknown | red | 924 | -0.76 ± 0.12 |  |
+| all | assassin | 1134 | -0.80 ± 0.11 |  |
+| all | morgana | 1134 | -0.81 ± 0.10 |  |
+| all | mordred | 1134 | -0.59 ± 0.09 |  |
+| all | red | 3402 | -0.73 ± 0.06 |  |
+
+### test
+| 強度層 | 角色 | 座位局 | Δ 機器人優勢（pp／座位局）± 標準誤 | 忠臣／派西投票正確（對照 → 候選） |
+| weak | assassin | 203 | -1.37 ± 0.35 |  |
+| weak | morgana | 203 | -0.89 ± 0.23 |  |
+| weak | mordred | 203 | -0.44 ± 0.16 |  |
+| weak | red | 609 | -0.90 ± 0.15 |  |
+| avg | assassin | 474 | -1.14 ± 0.21 |  |
+| avg | morgana | 474 | -0.75 ± 0.14 |  |
+| avg | mordred | 474 | -0.52 ± 0.14 |  |
+| avg | red | 1422 | -0.80 ± 0.10 |  |
+| strong | assassin | 153 | -1.31 ± 0.41 |  |
+| strong | morgana | 153 | -0.26 ± 0.18 |  |
+| strong | mordred | 153 | -0.97 ± 0.30 |  |
+| strong | red | 459 | -0.84 ± 0.19 |  |
+| unknown | assassin | 304 | -1.59 ± 0.31 |  |
+| unknown | morgana | 304 | -0.86 ± 0.20 |  |
+| unknown | mordred | 304 | -0.68 ± 0.18 |  |
+| unknown | red | 912 | -1.04 ± 0.14 |  |
+| all | assassin | 1134 | -1.32 ± 0.15 |  |
+| all | morgana | 1134 | -0.74 ± 0.09 |  |
+| all | mordred | 1134 | -0.61 ± 0.09 |  |
+| all | red | 3402 | -0.89 ± 0.07 |  |
