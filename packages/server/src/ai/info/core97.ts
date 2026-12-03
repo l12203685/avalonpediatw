@@ -101,6 +101,8 @@ export interface InfoBreakdown97 {
   cascadeSuspect?: string;
   /** E1：現行信念和「公開 × 私有因子」的差（KL，位元）。 */
   factorKl?: number;
+  /** 梅林的共同知識項（`merlinCK97`）：忠臣會派的隊、那一隊照梅林的看法會失敗的機率（共識錯的程度）、關鍵程度、比忠臣的隊多曝光幾位元。 */
+  merlinCK?: { loyalTeam: string[]; ckErr: number; stake: number; extraLeak: number; rideAlong: boolean };
   chosen?: TeamTerms97;
   engine?: TeamTerms97;
   /** 票：贊成的那一邊、反對的那一邊。 */
@@ -419,6 +421,10 @@ export function clearInfo97(seat?: string): void {
 export function infoText97(b: InfoBreakdown97): string {
   const f = (x: number, d = 2): string => (Number.isFinite(x) ? x.toFixed(d) : '—');
   const head = `資訊核心：自己已讀進 ${f(b.readBits, 1)} 位元（公開 ${f(b.readBitsPublic, 1)}），自己和公開看法平均差 ${f(b.divergence)}`;
+  if (b.kind === 'team' && b.chosen && b.merlinCK) {
+    const m = b.merlinCK;
+    return `${head}；梅林：忠臣會派的隊照我的看法失敗機率 ${f(m.ckErr)}（關鍵程度 ${m.stake}）${m.rideAlong ? '，共識對，照忠臣的隊（不多放資訊）' : `，共識錯，多放 ${f(m.extraLeak)} 位元換這一隊（失敗機率 ${f(b.chosen.pDirty)}）`}`;
+  }
   if (b.kind === 'team' && b.chosen) {
     const t = b.chosen;
     return `${head}；這一隊 風險 ${f(t.risk)}（失敗機率 ${f(t.pDirty)}）、任務資訊 ${f(t.eig)} 位元、票資訊 ${f(t.eigVotes)} 位元、傳達 ${f(t.signal, 1)} 位元、共識錯時失敗 ${f(t.robust)}${t.cascade ? `、瀑布中最可疑的 ${b.cascadeSuspect ?? '?'} 是紅時失敗 ${f(t.cascade)}` : ''}${t.leak ? `、梅林曝光 ${f(t.leak)} 位元` : ''}${b.changed && b.engine ? `（引擎原本的隊 分數 ${f(b.engine.u)} → ${f(t.u)}）` : ''}`;

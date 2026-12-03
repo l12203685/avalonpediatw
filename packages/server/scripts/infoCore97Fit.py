@@ -178,6 +178,37 @@ def e2e8e1(ALL, bots_all, res, tau):
                        f'{rate(d for d in D if d["priv"] and not d["coreRed"])}／{rate(d for d in D if d["priv"] and d["coreRed"])} | '
                        f'{rate(d for d in D if not d["priv"] and not d["coreRed"])}／{rate(d for d in D if not d["priv"] and d["coreRed"])} |')
         out.append('')
+    # 梅林與共同知識（站長 12/03）：共識最看好的隊（公開乾淨機率最高）照梅林的看法會失敗的機率 = 共識錯的程度
+    fl = res['fits'].get('h_all_loyal|full')
+    if fl:
+        out += ['## 梅林與共同知識：共識對的時候梅林放了多少、共識錯的時候放了多少', '',
+                '共識錯的程度 = 公開看法最看好的那一隊（候選裡公開乾淨機率最高）照梅林自己的看法會失敗的機率；對 = < 0.1、錯 = ≥ 0.5。',
+                '「多曝光」= 梅林選的隊比共識那一隊，在刺客世界線模型裡「他是梅林」多幾位元；「不像忠臣」= 忠臣模型（全部真人忠臣擬合）給這一隊的 −log2 機率 − log2(候選數) 的負號（越大越不像忠臣會派的）。',
+                '', '| 資料 | 共識對：決策點 | 多曝光（位元） | 不像忠臣（位元） | 選的隊會失敗（梅林看法） | 共識錯：決策點 | 多曝光 | 不像忠臣 | 選的隊會失敗 |', '|---|---|---|---|---|---|---|---|---|']
+        th = np.array(fl['theta'])
+        for nm, D in srcs.items():
+            M = [d for d in D if d.get('role') == 'merlin' and d.get('camp', 'good') == 'good']
+            if len(M) < 30:
+                continue
+            cells = []
+            for lo, hi in ((0, 0.1), (0.5, 1.01)):
+                xs, ss, dd = [], [], []
+                for d in M:
+                    X = np.array(d['x'], dtype=float)
+                    fav = int(np.argmax(X[:, 3]))
+                    ck = X[fav, 0]
+                    if not (lo <= ck < hi):
+                        continue
+                    xs.append(X[d['y'], 8] - X[fav, 8])
+                    Xl, _ = design([d], fl['feats'], tau)[0]
+                    u = Xl @ th
+                    u = u - u.max()
+                    lp = u - math.log(np.exp(u).sum())
+                    ss.append(-(lp[d['y']] + math.log(len(u))) / math.log(2))
+                    dd.append(X[d['y'], 0])
+                cells += [str(len(xs)), f'{np.mean(xs):+.2f}' if xs else '—', f'{np.mean(ss):+.2f}' if ss else '—', f'{np.mean(dd):.2f}' if dd else '—']
+            out.append(f'| {nm} | ' + ' | '.join(cells) + ' |')
+        out.append('')
     # E1：KL
     if any('kl' in d for d in ALL):
         out += ['## E1 公共信念＋私有因子：現行信念和分解後的看法差多少（KL，位元；藍方隊長派隊時）', '', '| 資料 | 忠臣 | 派西維爾 | 梅林 |', '|---|---|---|---|']

@@ -1780,6 +1780,9 @@ export interface AgentTuning {
   entropyTau97: number;
   /** 第 97 回合 `entropyCascade97`：`entropyCore97` 位元 16 的瀑布項權重 ρc（見 `Round97.ts`；預設 = 真人局反推的值）。 */
   entropyCascade97: number;
+  /** 第 97 回合 `merlinCK97`（0＝關；> 0 = 開，值 = γ0）：梅林派隊照「共同知識對不對」決定放多少資訊（站長 12/03 裁定；見 `Round97.ts`）。
+   *  共識對 → 照忠臣會派的隊（不多放）；共識錯 → 可以多放，代價 = γ0 ÷（共識錯的程度 × 關鍵程度）× 比忠臣的隊多曝光的位元。一定要配刺客重新擬合。 */
+  merlinCK97: number;
   /** 第 95 回合 `knightCopyAny95`（0／1）：AI騎士 殘差層的照抄護欄看同一局前面每一次非強制提議（現行只看上一次）。 */
   knightCopyAny95: number;
   /** 第 95 回合 `knightExactCopy95`（0／1）：AI騎士 殘差層不能把引擎不是完全照派的隊換成完全照派（上一隊 − 上一個隊長 ＋ 自己）。 */
@@ -2352,6 +2355,7 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'entropyGamma97',
   'entropyTau97',
   'entropyCascade97',
+  'merlinCK97',
   'knightCopyAny95',
   'knightExactCopy95',
   'issue238Ai01',
@@ -2775,6 +2779,7 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   entropyGamma97: 0,
   entropyTau97: 0.0965,
   entropyCascade97: 0,
+  merlinCK97: 0,
   knightCopyAny95: 0,
   knightExactCopy95: 0,
   issue238Ai01: 0,
@@ -3347,6 +3352,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   entropyGamma97: 0,
   entropyTau97: 0.0965,
   entropyCascade97: 0,
+  merlinCK97: 0,
   knightCopyAny95: 0,
   knightExactCopy95: 0,
   issue238Ai01: 0,
@@ -3768,6 +3774,7 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   entropyGamma97: 'AVALON_TUNING_ENTROPY_GAMMA_97',
   entropyTau97: 'AVALON_TUNING_ENTROPY_TAU_97',
   entropyCascade97: 'AVALON_TUNING_ENTROPY_CASCADE_97',
+  merlinCK97: 'AVALON_TUNING_MERLIN_CK_97',
   knightCopyAny95: 'AVALON_TUNING_KNIGHT_COPY_ANY_95',
   knightExactCopy95: 'AVALON_TUNING_KNIGHT_EXACT_COPY_95',
   issue238Ai01: 'AVALON_TUNING_ISSUE_238_AI_01',
@@ -4561,6 +4568,11 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     const value = raw === undefined ? 63 : Number.parseInt(raw, 10);
     if (!Number.isInteger(value) || value < 0 || value > 63) throw new Error(`entropyCore97 needs an integer 0–63, got "${raw}"`);
     return { entropyCore97: value };
+  }
+  if (name === 'merlinCK97') {
+    const value = raw === undefined ? 0.5 : Number.parseFloat(raw);
+    if (!Number.isFinite(value) || value < 0 || value > 10) throw new Error(`merlinCK97 needs a number in [0, 10], got "${raw}"`);
+    return { merlinCK97: value };
   }
   if (name === 'entropyDirty97' || name === 'entropyKappa97' || name === 'entropyAlpha97' || name === 'entropyAlphaVotes97' || name === 'entropyBeta97' || name === 'entropyRho97' || name === 'entropyGamma97' || name === 'entropyTau97' || name === 'entropyCascade97') {
     const value = raw === undefined ? 0 : Number.parseFloat(raw);

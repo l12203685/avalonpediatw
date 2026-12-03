@@ -11,13 +11,18 @@
  *   8 = 每一個決定都把各項寫進「最後一個決定的分解」（決定紀錄用；`lastInfo97`）。不改任何決定。
  *   16 = 位元 2 再加瀑布項（E8，文獻 PR #390）：瀑布中、自己有私有資訊時，扣 ρc ×「核心裡自己最懷疑的那一家是紅時這一隊會失敗的機率」（`entropyCascade97`）。
  *   32 = 位元 2 的自己看法改用「公開看法 × 私有因子」（E1）：拿掉現行信念裡不是資訊的自我先驗。
+ * `merlinCK97`（另一個開關，0＝關；站長 12/03 的梅林裁定）：梅林放多少資訊看「好人的共同知識現在對不對」。先算忠臣會派的隊（同一個 U、
+ * 用公開看法＝梅林假裝只知道公開資訊）；照梅林自己的看法那一隊會失敗的機率 = 共識錯的程度 ckErr。ckErr < 0.1 → 照忠臣的隊（梅林跟著走，不多放）；
+ * 否則每一隊 −P_梅林(失敗) − γ0 ÷（ckErr × 關鍵程度）× 比忠臣的隊多曝光的位元（刺客世界線模型；曝光就是「忠臣、派西做不到的事」的對數概似比；
+ * 梅林不需要再學東西，所以不算任務／票的資訊，傳達項就是曝光項），
+ * 關鍵程度 = 任一方已兩勝時 2、其他 1。只改派隊（票、湖不經過這裡）。一定要配刺客重新擬合。
  * 權重：`entropyDirty97`、`entropyKappa97`、`entropyAlpha97`、`entropyAlphaVotes97`、`entropyBeta97`、`entropyRho97`、`entropyGamma97`、`entropyTau97`
  * （預設 = 兩邊都強的真人局條件 logit 擬合的值，`scripts/infoCore97Fit.py`；`docs/ai/gap/r97/fit.md`）。
  */
 import type { AgentTuning } from './AgentTuning';
 import type { AgentAction, PlayerObservation } from './types';
 import { bayesOptionsOf, type BayesOptions } from './belief/BayesBelief';
-import { camp, failsRequired, key } from './Round93';
+import { camp, failsRequired, key, publicView93 } from './Round93';
 import { hash01 } from './Realism91';
 import {
   breakdownBase97, merlinLeak97, recordInfo97, teamCtx97, teamTerms97, teamsWithMe97, views97,
@@ -25,7 +30,10 @@ import {
 } from './info/core97';
 
 /** 診斷計數（自我對打拆解用；不影響決策）。 */
-export const round97Stats = { teamSeen: 0, teamSwap: 0, merlinSeen: 0, cardSeen: 0, cardCap: 0, cascadeSeen: 0 };
+export const round97Stats = { teamSeen: 0, teamSwap: 0, merlinSeen: 0, cardSeen: 0, cardCap: 0, cascadeSeen: 0, ckSeen: 0, ckRide: 0, ckRelease: 0, ckSwap: 0 };
+
+/** 共識對的門檻：忠臣會派的隊照梅林的看法失敗機率低於這個 → 梅林跟著走。 */
+export const CK_OK97 = 0.1;
 
 export { READ97, readTuning97 } from './info/read97';
 
@@ -59,10 +67,12 @@ const LEAK_TOP = 12;
 /** 位元 2：藍方隊長（忠臣、派西、梅林），非強制。見檔頭。不適用、沒有更好的隊時回傳原本的動作（同一個物件）。 */
 export function entropyCoreTeam97(tuning: Readonly<AgentTuning>, obs: PlayerObservation, action: AgentAction, allowed: Allowed): AgentAction {
   const mode = entropyMode97(tuning);
-  if ((mode & 2) === 0 || action.type !== 'team_select') return action;
+  const ck = (tuning.merlinCK97 ?? 0) > 0 && obs.myRole === 'merlin';
+  if (((mode & 2) === 0 && !ck) || action.type !== 'team_select') return action;
   if (camp(obs) !== 'good' || obs.publicLoyalView === true || obs.redLoyalView === true) return action;
   if (obs.myRole !== 'loyal' && obs.myRole !== 'percival' && obs.myRole !== 'merlin') return action;
   if ((obs.failCount ?? 0) >= 4 || obs.allPlayerIds.length !== 10) return action;
+  if (ck) return merlinCKTeam97(tuning, obs, action, allowed);
   const w = weights97(tuning);
   const size = action.teamIds.length;
   const c = teamCtx97(obs, opts97(tuning), size, w, { factor: (mode & 32) !== 0 });
@@ -107,6 +117,64 @@ export function entropyCoreTeam97(tuning: Readonly<AgentTuning>, obs: PlayerObse
   recordInfo97(me, b);
   if (!best) return action;
   round97Stats.teamSwap++;
+  return { type: 'team_select', teamIds: best.team };
+}
+
+/** `merlinCK97`：梅林照共同知識對不對決定放多少資訊（見檔頭）。只在 `entropyCoreTeam97` 裡呼叫（關卡已檢查過）。 */
+function merlinCKTeam97(tuning: Readonly<AgentTuning>, obs: PlayerObservation, action: AgentAction & { type: 'team_select' }, allowed: Allowed): AgentAction {
+  const w = { ...weights97(tuning), gamma: 0 };
+  const size = action.teamIds.length;
+  const opts = opts97(tuning);
+  const c = teamCtx97(obs, opts, size, w);
+  const lv = publicView93(obs);
+  const cl = teamCtx97(lv, opts, size, w);
+  if (!c || !cl) return action;
+  round97Stats.ckSeen++;
+  const me = obs.myPlayerId;
+  const round = obs.currentRound ?? 1;
+  const k0 = key(action.teamIds);
+  const teams = teamsWithMe97(obs, size).filter((t) => key(t) === k0 || allowed(t));
+  // 忠臣會派的隊：同一個 U、公開看法
+  let loyal = action.teamIds as readonly string[];
+  let lu = -Infinity;
+  for (const t of teams) {
+    const u = teamTerms97(cl, t, w).u;
+    if (u > lu + 1e-12) { lu = u; loyal = t; }
+  }
+  const lt = teamTerms97(c, loyal, w);
+  const ckErr = lt.pDirty;
+  const qr = obs.questResults ?? [];
+  const stake = qr.filter((r) => r === 'fail').length >= 2 || qr.filter((r) => r === 'success').length >= 2 ? 2 : 1;
+  let best = lt;
+  let extra = 0;
+  const ride = ckErr < CK_OK97;
+  if (ride) {
+    round97Stats.ckRide++;
+  } else {
+    round97Stats.ckRelease++;
+    // 候選：照梅林自己的看法最不會失敗的幾隊（同分時期望紅人數少的先）
+    const pool = teams.map((t) => teamTerms97(c, t, w)).sort((a, b) => a.pDirty - b.pDirty || a.eReds - b.eReds).slice(0, LEAK_TOP);
+    const cands = [lt, ...pool.filter((t) => key(t.team) !== key(lt.team))];
+    const leak = merlinLeak97(obs, c.views.own, cands.map((t) => t.team));
+    const g0 = tuning.merlinCK97 ?? 0;
+    const price = g0 / Math.max(1e-3, ckErr * stake);
+    let bs = -Infinity;
+    let bh = 2;
+    cands.forEach((t, i) => {
+      const x = leak ? Math.max(0, leak[i] - leak[0]) : 0;
+      t.leak = leak ? leak[i] : 0;
+      const sc = -t.pDirty - price * x;
+      const h = hash01(`${me}|${round}|${obs.failCount ?? 0}|${key(t.team)}|ck97`);
+      if (sc > bs + 1e-12 || (Math.abs(sc - bs) <= 1e-12 && h < bh)) { bs = sc; bh = h; best = t; extra = x; }
+    });
+  }
+  const changed = key(best.team) !== k0;
+  recordInfo97(me, {
+    ...breakdownBase97(obs, 'team', c.views), chosen: best, engine: teamTerms97(c, action.teamIds, w), changed,
+    merlinCK: { loyalTeam: [...loyal], ckErr, stake, extraLeak: extra, rideAlong: ride },
+  });
+  if (!changed) return action;
+  round97Stats.ckSwap++;
   return { type: 'team_select', teamIds: best.team };
 }
 

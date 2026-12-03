@@ -206,3 +206,39 @@ describe('E8 cascade and E1 public belief × private factor', () => {
     expect(lastInfo97(obs.myPlayerId)?.factorKl).toBeGreaterThanOrEqual(0);
   });
 });
+
+describe('merlinCK97 (Merlin releases information only when the common knowledge is wrong)', () => {
+  const merlinAt = (record: string[]): PlayerObservation => ({ ...obsAt(record, { kind: 'team', seat: '1' }), myPlayerId: P('3'), myRole: 'merlin', knownEvils: team('076') } as PlayerObservation);
+  it('default off, parse', () => {
+    expect(DEFAULT_AGENT_TUNING.merlinCK97).toBe(0);
+    expect(parseTuningFlag('merlinCK97')).toEqual({ merlinCK97: 0.5 });
+    expect(() => parseTuningFlag('merlinCK97=-1')).toThrow();
+  });
+  it('off: the same object; non-Merlin seats untouched', () => {
+    const obs = merlinAt(REC);
+    const act = { type: 'team_select' as const, teamIds: team('3590') };
+    expect(entropyCoreTeam97(T({}), obs, act, ALLOW)).toBe(act);
+    const loyal = obsAt(REC, { kind: 'team', seat: '1' });
+    expect(entropyCoreTeam97(T({ merlinCK97: 0.5 }), loyal, { type: 'team_select', teamIds: team('1590') }, ALLOW)).toEqual({ type: 'team_select', teamIds: team('1590') });
+  });
+  it('on: records the common-knowledge error; riding along = the 忠臣 team, releasing = never more exposure than the price allows', () => {
+    const obs = merlinAt(REC);
+    const act = { type: 'team_select' as const, teamIds: team('3590') };
+    clearInfo97();
+    const out = entropyCoreTeam97(T({ merlinCK97: 0.5 }), obs, act, ALLOW);
+    expect(out.type).toBe('team_select');
+    const b = lastInfo97(obs.myPlayerId)!;
+    expect(b.merlinCK).toBeDefined();
+    const m = b.merlinCK!;
+    expect(m.ckErr).toBeGreaterThanOrEqual(0);
+    expect(m.ckErr).toBeLessThanOrEqual(1);
+    if (m.rideAlong) {
+      expect(m.extraLeak).toBe(0);
+      expect(b.chosen!.team.slice().sort()).toEqual(m.loyalTeam.slice().sort());
+    } else {
+      expect(m.extraLeak).toBeGreaterThanOrEqual(0);
+    }
+    expect(infoText97(b)).toContain('梅林');
+    expect(round97Stats.ckSeen).toBeGreaterThan(0);
+  });
+});
