@@ -239,6 +239,24 @@ def e2e8e1(ALL, bots_all, res, tau, reader=None):
                     dd.append(f'{100 * np.mean([d["chDirty"] for d in S]):.0f}%' if S else '—')
                 out.append(f'| {nm} | {rl} | ' + ' | '.join(cells) + f' | {dd[0]}／{dd[1]} |')
         out.append('')
+        # 被看穿（站長 12/03 要量的：紅方多放能力時被看穿的比例）：超過門檻（做了忠臣做不到的事）vs 沒超過，這一隊沒過的比例、下一個藍方隊長把他拿掉的比例
+        if any('rej' in d for d in ALL):
+            out += ['## 放了能力會不會被看穿：超過「忠臣門檻」vs 沒超過', '',
+                    '沒過 = 這一隊沒有出任務；拿掉 = 下一個提議的隊長是藍方時，他的隊裡沒有這個隊長。紅方這兩個比例在超過門檻時變高 = 紅方多放能力會被看穿；梅林、派西變高 = 放了資訊大家卻不跟（或刺客的線索）。', '',
+                    '| 資料 | 角色 | 沒超過：決策點 | 沒過 | 拿掉 | 超過：決策點 | 沒過 | 拿掉 |', '|---|---|---|---|---|---|---|---|']
+            for nm, D in srcs.items():
+                for role, rl in (('percival', '派西維爾'), ('merlin', '梅林'), ('red', '紅方')):
+                    R = [d for d in D if 'rej' in d and (d.get('camp') == 'evil' if role == 'red' else (d.get('role') == role and d.get('camp', 'good') == 'good'))]
+                    if len(R) < 30:
+                        continue
+                    bb = [bits_of(d) > thr for d in R]
+                    cells = []
+                    for over in (False, True):
+                        S = [d for d, o in zip(R, bb) if o == over]
+                        nx = [d['nx'] for d in S if d.get('nb')]
+                        cells += [str(len(S)), f'{100 * np.mean([d["rej"] for d in S]):.0f}%' if S else '—', f'{100 * np.mean(nx):.0f}%' if nx else '—']
+                    out.append(f'| {nm} | {rl} | ' + ' | '.join(cells) + ' |')
+            out.append('')
     # 紅方：共識對紅方對不對（公開看法給真正的紅的平均紅機率 ckRed）
     rsrc = reader if reader else srcs  # 紅方隊長兩種檔都是公開看法
     if fl and any('ckRed' in d for D in rsrc.values() for d in D[:2000]):

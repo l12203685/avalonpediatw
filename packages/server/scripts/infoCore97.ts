@@ -12,7 +12,8 @@
  *   priv（有沒有私有資訊）、keep（選的隊有沒有留住整個核心）、coreRed（核心裡真的有紅）。
  *   `--all-leaders`（E2 可讀的空間）：紅方隊長也寫，用「假設他是忠臣」的看法（`publicView93`）算同樣的欄位，camp = evil。
  *   `--reader-view`：藍方隊長也用那個看法（讀的人算得到的只有這個；E2 要用這個，不然藍方的欄位帶著私有資訊與自我先驗，量出來的可讀空間是假的）。
- *   每一行另記 favDirty（公開最看好的那一隊真的有紅）、chDirty（選的隊真的有紅）、ckRed（公開看法給真正的紅、隊長自己除外的平均紅機率）。
+ *   每一行另記 favDirty（公開最看好的那一隊真的有紅）、chDirty（選的隊真的有紅）、ckRed（公開看法給真正的紅、隊長自己除外的平均紅機率）、
+ *   rej（這一隊沒過）、nb／nx（下一個提議的隊長是藍方／他把這個隊長拿掉了）。
  * --part entropy（熵的軌跡）：每一局每一局任務開始前（第 1 次提議）與局末：每一個藍方座位自己看法、公開看法的紅方集合熵（位元）；
  *   刺客（四個紅方相認，世界線模型）眼中梅林是誰的熵、真梅林的機率。輸出只有合計數字。
  */
@@ -140,7 +141,11 @@ function partFeatures(games: G[], sk: number, sn: number, out: string): void {
       const mates = [...redIds].filter((id) => id !== obs.myPlayerId);
       const ckRed = mates.length ? mates.reduce((a2, id) => a2 + shareOf(c.views.pub, id), 0) / mates.length : 0;
       const ck = { favDirty: dirtyT(teams[fav]), chDirty: dirtyT(actual), ckRed: r4(ckRed), ...(red || readerView ? {} : { pubBits: r4(-Math.log2(Math.max(pTrue, 1e-12))) }) };
-      fs.writeSync(fd, JSON.stringify({ gi, s: d.strong ? 1 : 0, hb: d.hb, role, camp: red ? 'evil' : 'good', r: p.round, a: p.attempt, y: idx, div: r4(c.views.divergence), priv: hasPrivateInfo97(obs) ? 1 : 0, ...extra, ...(fv ? { kl: r4(fv.klBits) } : {}), ...ck, x: rows }) + '\n');
+      // 被看穿了沒有（站長 12/03 要量的：紅方多放能力時被看穿的比例）：這一隊沒過（rej）；下一個提議的隊長是藍方時（nb）有沒有把這個隊長拿掉（nx）
+      const nxt = g.proposals[pi + 1];
+      const nb = nxt && !nxt.forced && !RED.has(g.seatRoles[nxt.leaderSeat - 1]) ? 1 : 0;
+      const seen = { rej: p.wentOnMission ? 0 : 1, nb, ...(nb ? { nx: nxt.teamSeats.includes(p.leaderSeat) ? 0 : 1 } : {}) };
+      fs.writeSync(fd, JSON.stringify({ gi, s: d.strong ? 1 : 0, hb: d.hb, role, camp: red ? 'evil' : 'good', r: p.round, a: p.attempt, y: idx, div: r4(c.views.divergence), priv: hasPrivateInfo97(obs) ? 1 : 0, ...extra, ...(fv ? { kl: r4(fv.klBits) } : {}), ...ck, ...seen, x: rows }) + '\n');
       n++;
     }
   });

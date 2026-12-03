@@ -83,6 +83,7 @@ def analyse(games):
         reds = {s for s in range(1, 11) if roles[s - 1] in RED}
         seen = {s for s in range(1, 11) if roles[s - 1] in SEEN}
         merlin = next((s for s in range(1, 11) if roles[s - 1] == 'merlin'), None)
+        morgana = next((s for s in range(1, 11) if roles[s - 1] == 'morgana'), None)
         isred = lambda s: s in reds  # noqa: E731
         props = g['props']
         qby = {q[0]: q for q in g['quests']}
@@ -161,6 +162,13 @@ def analyse(games):
                 nv = min(2, len(team & seen))
                 M[('merlin', 'lead', rb)].add('-', (nv, leader in team), leader == merlin)
                 per_game[('merlin', 'lead', rb)] += 1
+            # 派西的拇指（站長 12/03：拇指要用，但不出賣拇指）：派西當隊長時，隊上兩個拇指（座位小的 A、大的 B）在不在 ↔ A 是不是梅林
+            if roles[leader - 1] == 'percival' and merlin and morgana:
+                A, B = sorted((merlin, morgana))
+                M[('thumb', rb)].add('-', (A in team, B in team), A == merlin)
+                if (merlin in team) != (morgana in team):
+                    R[('rate', 'thumb', 'one')][0] += merlin in team
+                    R[('rate', 'thumb', 'one')][1] += 1
             # 票
             if appr is None:
                 continue
@@ -287,6 +295,10 @@ def main():
     for rb in ('R1', 'R2+'):
         line(f'　藍方隊長的隊（看得到的紅幾個 × 自己在不在） {rb}', lambda c, rb=rb: b(c, f'merlin|lead|{rb}'))
     line('　藍方的票（隊上有沒有看得到的紅 × 在不在隊上 × 局）', lambda c: b(c, 'merlin|vote'))
+    rows.append('| **派西的拇指：派西的隊裡兩個拇指在不在 ↔ 哪一個是梅林**（毫位元／每一個派西的提議；知道誰是派西時的上限） |' + ' |' * len(cols))
+    for rb in ('R1', 'R2+'):
+        line(f'　{rb}', lambda c, rb=rb: b(c, f'thumb|{rb}'))
+    line('　只帶一個拇指時，帶的是梅林', lambda c: r(c, 'rate|thumb|one'))
     rows.append('| **比例** |' + ' |' * len(cols))
     for rb in ('R1', 'R2+'):
         line(f'　完全照派 {rb}：藍方', lambda c, rb=rb: r(c, f'rate|copy|{rb}|blue'))
