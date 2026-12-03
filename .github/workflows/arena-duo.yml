@@ -1,0 +1,227 @@
+name: AI arena duo 5v5
+
+# 擂台 5 對 5（站長 2026-12-03：「pick 2 AI騎士, put 5 copies of each at the table … run ACD or RWS on that lineup」；
+# docs/BOTS.md「雙人瓦」）。兩位 AI騎士 各坐 5 個座位，角色照 ACD／RWS 的配置發；每種配置打兩局，第二局兩位對調（同一個 seed），
+# 座位與角色的運氣抵掉。陣容和網站上的雙人瓦同一份（packages/server/src/practice/duoLineup.ts）。
+#
+# 手動觸發（workflow_dispatch），沒有排程。GitHub 只讓預設分支上的 workflow 被手動觸發，所以合併之前另外留一個入口：
+# 只在 claude/duo-room 這一個分支、而且只有 packages/server/scripts/arena/duo-request.json 改了的時候跑（內容 = 同樣這些參數）。
+# 合併到 main 之後這個入口不會再觸發。不用任何 LLM、不用任何 token、不需要任何 secret：只跑引擎。
+# 結果只放在這次執行的 artifact 與 job summary，不會 commit、不會部署。
+#
+#   a／b：兩位騎士的名冊 id（pnpm --filter @avalon/server arena:duo knights 列出來）
+#   from／to：ACD 配置的位置範圍（0..151200；位置經過雜湊排列，任何一段都是均勻抽樣）。每個位置打 2 局。
+#   blocks：切幾塊（一塊一個 job）；max_parallel：同時跑幾塊（1..10）
+#   rws_k：0 = 照 from／to；300／1000／3000／20000 = 改跑 RWS 的第 K 組（scripts/arena/acd-rws.json；docs/ai/rws.md），
+#          區間照 RWS 的權重與層算。
+
+on:
+  workflow_dispatch:
+    inputs:
+      a:
+        description: 'Knight A (roster id)'
+        required: true
+        default: 'baike'
+      b:
+        description: 'Knight B (roster id)'
+        required: true
+        default: 'knight-c5-01'
+      from:
+        description: 'First config position (0..151199)'
+        required: true
+        default: '0'
+      to:
+        description: 'End config position (exclusive, max 151200)'
+        required: true
+        default: '2000'
+      blocks:
+        description: 'Number of blocks (jobs)'
+        required: true
+        default: '4'
+      max_parallel:
+        description: 'Blocks running at the same time'
+        required: true
+        default: '4'
+      seed:
+        description: 'Seed'
+        required: true
+        default: 'duo-2026-12-03'
+      rws_k:
+        description: 'RWS sample size (0 = use from/to; 300, 1000, 3000 or 20000)'
+        required: false
+        default: '0'
+
+  push:
+    branches: ['claude/duo-room']
+    paths: ['packages/server/scripts/arena/duo-request.json']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arena-duo
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      a: ${{ steps.plan.outputs.a }}
+      b: ${{ steps.plan.outputs.b }}
+      from: ${{ steps.plan.outputs.from }}
+      to: ${{ steps.plan.outputs.to }}
+      blocks: ${{ steps.plan.outputs.blocks }}
+      max_parallel: ${{ steps.plan.outputs.max_parallel }}
+      seed: ${{ steps.plan.outputs.seed }}
+      rws_k: ${{ steps.plan.outputs.rws_k }}
+    steps:
+      - uses: actions/checkout@v4
+        if: ${{ github.event_name == 'push' }}
+
+      - name: Read the parameters
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          IN_A: ${{ inputs.a }}
+          IN_B: ${{ inputs.b }}
+          IN_FROM: ${{ inputs.from }}
+          IN_TO: ${{ inputs.to }}
+          IN_BLOCKS: ${{ inputs.blocks }}
+          IN_MAXP: ${{ inputs.max_parallel }}
+          IN_SEED: ${{ inputs.seed }}
+          IN_RWS_K: ${{ inputs.rws_k }}
+        run: |
+          if [ "${EVENT}" = "push" ]; then
+            req=packages/server/scripts/arena/duo-request.json
+            get() { node -e 'const r=require(process.argv[1]); const v=r[process.argv[2]]; console.log(v===undefined?process.argv[3]:v)' "$PWD/${req}" "$1" "$2"; }
+            A="$(get a baike)"; B="$(get b knight-c5-01)"; FROM="$(get from 0)"; TO="$(get to 2000)"; BLOCKS="$(get blocks 4)"
+            MAXP="$(get max_parallel 4)"; SEED="$(get seed duo-2026-12-03)"; RWS_K="$(get rws_k 0)"
+          else
+            A="${IN_A}"; B="${IN_B}"; FROM="${IN_FROM}"; TO="${IN_TO}"; BLOCKS="${IN_BLOCKS}"; MAXP="${IN_MAXP}"; SEED="${IN_SEED}"
+            RWS_K="${IN_RWS_K:-0}"
+          fi
+          num() { [[ "$1" =~ ^[0-9]+$ ]] || { echo "::error::$2 must be a number"; exit 1; }; }
+          num "${FROM}" from; num "${TO}" to; num "${BLOCKS}" blocks; num "${MAXP}" max_parallel
+          case "${RWS_K}" in 0|300|1000|3000|20000) ;; *) echo "::error::rws_k must be 0, 300, 1000, 3000 or 20000"; exit 1 ;; esac
+          [[ "${A}" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "::error::bad a"; exit 1; }
+          [[ "${B}" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "::error::bad b"; exit 1; }
+          if [ "${A}" = "${B}" ]; then echo "::error::a and b must differ"; exit 1; fi
+          [[ "${SEED}" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::bad seed"; exit 1; }
+          if [ "${TO}" -gt 151200 ] || [ "${FROM}" -ge "${TO}" ]; then echo "::error::need 0 <= from < to <= 151200"; exit 1; fi
+          if [ "${BLOCKS}" -lt 1 ] || [ "${BLOCKS}" -gt 200 ]; then echo "::error::blocks must be 1..200"; exit 1; fi
+          if [ "${MAXP}" -lt 1 ] || [ "${MAXP}" -gt 10 ]; then echo "::error::max_parallel must be 1..10"; exit 1; fi
+          {
+            echo "matrix=[$(seq -s, 0 $((BLOCKS - 1)))]"
+            echo "a=${A}"; echo "b=${B}"; echo "from=${FROM}"; echo "to=${TO}"; echo "blocks=${BLOCKS}"
+            echo "max_parallel=${MAXP}"; echo "seed=${SEED}"; echo "rws_k=${RWS_K}"
+          } >> "$GITHUB_OUTPUT"
+          echo "a=${A} b=${B} from=${FROM} to=${TO} blocks=${BLOCKS} max_parallel=${MAXP} seed=${SEED} rws_k=${RWS_K}"
+
+  play:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(needs.plan.outputs.max_parallel) }}
+      matrix:
+        block: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 8
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared package
+        run: pnpm --filter @avalon/shared build
+
+      - name: Play this block
+        env:
+          BLOCK: ${{ matrix.block }}
+          BLOCKS: ${{ needs.plan.outputs.blocks }}
+          A: ${{ needs.plan.outputs.a }}
+          B: ${{ needs.plan.outputs.b }}
+          FROM: ${{ needs.plan.outputs.from }}
+          TO: ${{ needs.plan.outputs.to }}
+          SEED: ${{ needs.plan.outputs.seed }}
+          RWS_K: ${{ needs.plan.outputs.rws_k }}
+        run: |
+          rws=()
+          if [ "${RWS_K}" != "0" ]; then rws=(--rws packages/server/scripts/arena/acd-rws.json --k "${RWS_K}"); fi
+          pnpm --filter @avalon/server arena:duo play --a "${A}" --b "${B}" --from "${FROM}" --to "${TO}" --block "${BLOCK}/${BLOCKS}" \
+            --seed "${SEED}" "${rws[@]}" --workers "$(nproc)" --out "${RUNNER_TEMP}/duo/block-${BLOCK}.json"
+
+      - name: Upload the block
+        uses: actions/upload-artifact@v4
+        with:
+          name: duo-block-${{ matrix.block }}
+          path: ${{ runner.temp }}/duo/block-${{ matrix.block }}.json
+          retention-days: 30
+          if-no-files-found: error
+
+  merge:
+    needs: [plan, play]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 8
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared package
+        run: pnpm --filter @avalon/shared build
+
+      - name: Download the blocks
+        uses: actions/download-artifact@v4
+        with:
+          pattern: duo-block-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/duo-blocks
+
+      - name: Merge
+        env:
+          RWS_K: ${{ needs.plan.outputs.rws_k }}
+        run: |
+          mkdir -p "${RUNNER_TEMP}/duo-summary"
+          rws=()
+          if [ "${RWS_K}" != "0" ]; then rws=(--rws packages/server/scripts/arena/acd-rws.json --k "${RWS_K}"); fi
+          pnpm --filter @avalon/server arena:duo merge --in "${RUNNER_TEMP}/duo-blocks" "${rws[@]}" \
+            --json "${RUNNER_TEMP}/duo-summary/duo-summary.json" --md "${RUNNER_TEMP}/duo-summary/duo-summary.md" --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the summary
+        uses: actions/upload-artifact@v4
+        with:
+          name: duo-summary
+          path: ${{ runner.temp }}/duo-summary
+          retention-days: 30
+          if-no-files-found: error
