@@ -1762,9 +1762,9 @@ export interface AgentTuning {
   poolNeiHeiMixRB: number;
   /** `poolNeiHeiRB` 的範圍（位元）：1 = 第 3 局起紅方還沒兩勝的局也做（預設只有紅方已兩勝）；2 = 只有第 3 局起。 */
   poolNeiHeiScopeRB: number;
-  /** 第 95 回合 `knightCopyAny95`（0／1）：AI騎士 殘差層的照抄護欄看同一局前面每一次非強制提議（現行只看上一次）。 */
+  /** 第 95 回合 `knightCopyAny95`（0／1）：AI騎士 殘差層的照抄護欄看同一局前面每一次非強制提議（關著時只看上一次）。站長 12/02 少照派（#303/#369）延伸到 AI騎士 那一層，12/03 練習房回饋：預設 1（兩個陣營）。 */
   knightCopyAny95: number;
-  /** 第 95 回合 `knightExactCopy95`（0／1）：AI騎士 殘差層不能把引擎不是完全照派的隊換成完全照派（上一隊 − 上一個隊長 ＋ 自己）。 */
+  /** 第 95 回合 `knightExactCopy95`（0／1）：AI騎士 殘差層不能把引擎不是完全照派的隊換成完全照派（上一隊 − 上一個隊長 ＋ 自己）。站長 12/02 少照派（#303/#369）延伸到 AI騎士 那一層，12/03 練習房回饋：預設 1（兩個陣營）。 */
   knightExactCopy95: number;
   /** 第 92 回合 `recursiveRead92` = d（1／2）：藍方信念把第 1、2 局的提議用第 d 層派隊模型遞迴讀（`belief/levelK92.ts`）。 */
   recursiveRead92: number;
@@ -3292,8 +3292,8 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   poolNeiHeiRB: 0,
   poolNeiHeiMixRB: 0,
   poolNeiHeiScopeRB: 0,
-  knightCopyAny95: 0,
-  knightExactCopy95: 0,
+  knightCopyAny95: 1, // 站長 12/02 少照派（#303/#369）延伸到 AI騎士 那一層，12/03 練習房回饋（練習房藍方隊長和同一局前面某一隊完全一樣 29.2% → 19.5%、紅方 18.9% → 10.1%，真人 13.9%／9.6%；紅方勝率中性）
+  knightExactCopy95: 1, // 同上（練習房第 1 局 2家 完全照派 27.7% → 4.3%，真人 1.0%；紅方勝率 +0.30pp [−1.33, +1.93]，docs/ai/gap/pg1203）
   issue238Ai01: 0,
   issue238Ai02: 0,
   issue238Ai03: 0,

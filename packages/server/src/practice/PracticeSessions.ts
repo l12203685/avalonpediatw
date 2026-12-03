@@ -10,6 +10,7 @@
 import type { PracticeDecisionKind, PracticeOptions, PracticeTraceEntry } from './types';
 import type { PracticeExploitFlag } from './exploitFlags';
 import type { PracticeExploitRow } from './PracticeExploitReport';
+import type { PracticeDuoInfo } from './duo';
 
 /**
  * 練習局「被針對」回報（2026-11-26）：局結束時記下這局的結果與自動標記，等玩家回答／略過，
@@ -89,6 +90,29 @@ export interface PracticeSession {
    * 舊的存檔（伺服器更新前）沒有。
    */
   historyToken?: string;
+  /**
+   * 雙人瓦（practice/duo.ts）：第二位真人、兩邊各帶哪一位騎士、對方的回報與讀取碼。一般練習房沒有。
+   * 房主（ownerId）的回報照樣在 `flaggedEntryIds`；對方的在 `duo.guestFlagged`。
+   */
+  duo?: PracticeDuoInfo;
+}
+
+/** 這間房的真人（雙人瓦兩位；一般練習房一位）。 */
+export function practiceHumans(s: Pick<PracticeSession, 'ownerId' | 'duo'>): string[] {
+  return s.duo ? [s.ownerId, s.duo.guestId] : [s.ownerId];
+}
+
+/** 這位是這間房的真人嗎（代打之後就不算了）。 */
+export function isPracticeHuman(s: Pick<PracticeSession, 'ownerId' | 'duo'>, uid: string | undefined | null): boolean {
+  if (!uid) return false;
+  if (s.duo?.replaced.includes(uid)) return false;
+  return practiceHumans(s).includes(uid);
+}
+
+/** 這位真人回報過哪幾步。 */
+export function flaggedFor(s: Pick<PracticeSession, 'ownerId' | 'duo' | 'flaggedEntryIds'>, uid: string | undefined): number[] {
+  if (s.duo && uid === s.duo.guestId) return [...s.duo.guestFlagged];
+  return [...s.flaggedEntryIds];
 }
 
 export type NewTraceEntry = Omit<PracticeTraceEntry, 'id' | 'at'>;
@@ -140,6 +164,16 @@ export class PracticeSessions {
       botIds: [...session.botIds],
       entries: [...session.entries],
       flaggedEntryIds: new Set(session.flaggedEntryIds),
+      ...(session.duo ? {
+        duo: {
+          ...session.duo,
+          hostBots: [...session.duo.hostBots],
+          guestBots: [...session.duo.guestBots],
+          guestFlagged: [...session.duo.guestFlagged],
+          away: [...session.duo.away],
+          replaced: [...session.duo.replaced],
+        },
+      } : {}),
     });
     return true;
   }
@@ -195,29 +229,31 @@ export class PracticeSessions {
     return true;
   }
 
-  flagsLeft(roomId: string): number {
+  /** 還能回報幾步（雙人瓦：`uid` 那一位自己的）。 */
+  flagsLeft(roomId: string, uid?: string): number {
     const s = this.sessions.get(roomId);
     if (!s) return 0;
-    return Math.max(0, PRACTICE_LIMITS.maxFlagsPerRoom - s.flaggedEntryIds.size);
+    return Math.max(0, PRACTICE_LIMITS.maxFlagsPerRoom - flaggedFor(s, uid ?? s.ownerId).length);
   }
 
   /** Validate a 「這步怪怪的」 request without consuming the quota. */
   checkFlag(roomId: string, entryId: unknown, requesterId: string | undefined): FlagCheck {
     const s = this.sessions.get(roomId);
     if (!s) return { ok: false, error: '找不到這個練習房（可能已逾時清除）' };
-    if (!requesterId || requesterId !== s.ownerId) return { ok: false, error: '只有練習房的玩家可以回報' };
+    if (!requesterId || !practiceHumans(s).includes(requesterId)) return { ok: false, error: '只有練習房的玩家可以回報' };
     if (s.endedAt === null) return { ok: false, error: '對局結束後才能回報' };
     const id = typeof entryId === 'number' ? entryId : Number(entryId);
     const entry = Number.isInteger(id) ? s.entries.find((e) => e.id === id) : undefined;
     if (!entry) return { ok: false, error: '找不到這一步' };
-    if (s.flaggedEntryIds.has(entry.id)) return { ok: false, error: '這一步已經回報過了' };
-    if (s.flaggedEntryIds.size >= PRACTICE_LIMITS.maxFlagsPerRoom) {
+    const mine = flaggedFor(s, requesterId);
+    if (mine.includes(entry.id)) return { ok: false, error: '這一步已經回報過了' };
+    if (mine.length >= PRACTICE_LIMITS.maxFlagsPerRoom) {
       return { ok: false, error: `每局最多回報 ${PRACTICE_LIMITS.maxFlagsPerRoom} 步` };
     }
     if (this.now() - s.lastFlagAt < PRACTICE_LIMITS.minFlagIntervalMs) {
       return { ok: false, error: '回報太快了，請稍等一下再送' };
     }
-    const quota = this.quotaError(s.ownerId);
+    const quota = this.quotaError(requesterId);
     if (quota) return { ok: false, error: quota };
     return { ok: true, entry };
   }
@@ -243,19 +279,26 @@ export class PracticeSessions {
   }
 
   /** Reserve the flag slot (call before the async write; undo with `releaseFlag`). */
-  commitFlag(roomId: string, entryId: number): void {
+  commitFlag(roomId: string, entryId: number, uid?: string): void {
     const s = this.sessions.get(roomId);
     if (!s) return;
-    s.flaggedEntryIds.add(entryId);
+    const who = uid ?? s.ownerId;
+    if (s.duo && who === s.duo.guestId) {
+      if (!s.duo.guestFlagged.includes(entryId)) s.duo.guestFlagged.push(entryId);
+    } else {
+      s.flaggedEntryIds.add(entryId);
+    }
     s.lastFlagAt = this.now();
     s.lastActivityAt = s.lastFlagAt;
-    this.flagStamps.push({ at: s.lastFlagAt, ownerId: s.ownerId, roomId, entryId });
+    this.flagStamps.push({ at: s.lastFlagAt, ownerId: who, roomId, entryId });
   }
 
   /** Give the slot back when the write failed, so the player can retry. */
-  releaseFlag(roomId: string, entryId: number): void {
-    this.sessions.get(roomId)?.flaggedEntryIds.delete(entryId);
-    this.flagStamps = this.flagStamps.filter((f) => !(f.roomId === roomId && f.entryId === entryId));
+  releaseFlag(roomId: string, entryId: number, uid?: string): void {
+    const s = this.sessions.get(roomId);
+    if (s?.duo && uid === s.duo.guestId) s.duo.guestFlagged = s.duo.guestFlagged.filter((id) => id !== entryId);
+    else s?.flaggedEntryIds.delete(entryId);
+    this.flagStamps = this.flagStamps.filter((f) => !(f.roomId === roomId && f.entryId === entryId && (!uid || f.ownerId === uid)));
   }
 
   delete(roomId: string): void {

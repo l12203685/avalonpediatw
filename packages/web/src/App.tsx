@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import { useGameStore, type GameState } from './store/gameStore';
 import { usePracticeStore } from './store/practiceStore';
+import { useDuoStore } from './store/duoStore';
 import {
   initializeAuth,
   onAuthStateChange,
@@ -139,6 +140,8 @@ function App(): JSX.Element {
         store.setGameState('practice');
         // #my-practice（=<局號>.<碼>）：打開「我的練習局」（那一局）。連結用完就從網址列拿掉（讀取碼不留在網址上）。
         if (link.log) usePracticeStore.getState().openHistory(link.log === true ? null : link.log);
+        // #duo（=邀請碼）：練習頁的「雙人瓦」分頁（加入那一組）。
+        if (link.duo) { usePracticeStore.getState().closeHistory(); useDuoStore.getState().openDuo(link.duo === true ? null : link.duo); }
       }
       else if (link.kind === 'aiGames') store.setGameState('aiGames');
       else if (link.kind === 'reports') store.setGameState('reports');

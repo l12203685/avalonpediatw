@@ -1,0 +1,97 @@
+name: AI knights practice sync
+
+# 綁 GitHub 的 AI騎士 跟著網站更新（站長 2026-12-03）：玩家在網站「我的騎士」打開「用我的練習局訓練我的 AI騎士」、
+# 按「用我的練習局更新」後採用的練習層（只有開關值），每天從公開端點 GET /api/knights/public 同步進
+# community-bots/_knights/<id>/profile.json 的 practice（只動 community-bots/_owners.json 裡有 GitHub 帳號的騎士），
+# 有改才推到分支並開 PR。計算很輕（讀一次端點、寫幾個 JSON），不重新擬合。
+# 注意：此 PR 會改到 packages/server/src/arena/knights.generated.json，合併前須先跑 node scripts/deployGate.mjs。
+
+on:
+  schedule:
+    - cron: '17 20 * * *' # 每天 04:17 台北時間
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: knights-practice-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 8
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared package
+        run: pnpm --filter @avalon/shared build
+
+      - name: Sync practice layers from the site
+        env:
+          # 公開網址（非機密）；同 deploy-cloudflare-pages.yml。
+          PUBLIC_SERVER_URL: ${{ vars.PUBLIC_SERVER_URL || 'https://avalon-server-z6c0-cs0s.onrender.com' }}
+        run: |
+          cd packages/server
+          set +e
+          npx tsx scripts/knights/syncPracticeLayers.ts
+          code=$?
+          set -e
+          # 2 = 端點連不上：這次不同步、不改任何檔案（不算失敗）。
+          if [ "$code" = "2" ]; then exit 0; fi
+          exit "$code"
+
+      - name: Regenerate roster and check
+        run: |
+          if git diff --quiet -- community-bots/_knights; then
+            echo "No practice-layer changes."
+            exit 0
+          fi
+          pnpm --filter @avalon/server knights:generate
+          pnpm --filter @avalon/server arena:check --all
+
+      - name: Open or update pull request if changed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if git diff --quiet -- community-bots/_knights packages/server/src/arena/knights.generated.json; then
+            echo "No changes."
+            exit 0
+          fi
+          DATE="$(TZ=Asia/Taipei date +%F)"
+          BRANCH="auto/knights-practice-sync"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "${BRANCH}"
+          git add community-bots/_knights packages/server/src/arena/knights.generated.json
+          git commit -m "chore(knights): 同步玩家練習層到綁 GitHub 的 AI騎士 (${DATE})"
+          git push --force-with-lease origin "${BRANCH}"
+          if gh pr list --head "${BRANCH}" --state open --json number --jq 'length' | grep -q '^0$'; then
+            gh pr create \
+              --base main \
+              --head "${BRANCH}" \
+              --title "chore(knights): 同步玩家練習層到綁 GitHub 的 AI騎士 (${DATE})" \
+              --body "玩家在網站上用自己的練習局更新了 AI騎士（只有開關值），同步進 \`community-bots/_knights/<id>/profile.json\` 的 \`practice\`，並重產 \`knights.generated.json\`。只動 \`_owners.json\` 裡有 GitHub 帳號的騎士。
+
+合併前請確認 \`node scripts/deployGate.mjs\` 回傳 0。"
+          else
+            echo "Updated existing PR for ${BRANCH}."
+          fi

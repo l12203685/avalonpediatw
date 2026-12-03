@@ -156,7 +156,7 @@ describe('buildWikiGraph', () => {
 describe('the real wiki_data.json', () => {
   const data: WikiGraphArticle[] = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../wiki_data.json'), 'utf8'));
   // 2026-10-30 晚：分類＝學習路徑（components/wikiMap/WikiMindMap.tsx 的 MAP_CATEGORY_ORDER）
-  const cats = ['beginner', 'rules', 'roles', 'strategies', 'voting', 'advanced', 'replays', 'data', 'about'].map((id) => ({ id, name: id }));
+  const cats = ['beginner', 'rules', 'roles', 'strategies', 'voting', 'advanced', 'theory', 'replays', 'data', 'about'].map((id) => ({ id, name: id }));
   const graph = buildWikiGraph(data, cats);
 
   it('has every article under its category and all the links', () => {
@@ -174,7 +174,8 @@ describe('the real wiki_data.json', () => {
       // strategies：開藍後三加一併進開局（wiki-205）；voting：內黑的用途併進黑白球（wiki-148）、湖中進階併進湖中女神（wiki-147）；
       // advanced：大局觀併進思考原理（wiki-26）、社群問答併進心法語錄（wiki-72，beginner）；replays：三篇第一局模擬題合成 wiki-32、
       // 1 家外灑的覆盤併進外灑（wiki-18，strategies）
-      ['beginner', 6], ['rules', 4], ['roles', 9], ['strategies', 7], ['voting', 3], ['advanced', 3], ['replays', 5], ['data', 2], ['about', 1],
+      // 2026-12-03 站長：新增「資訊與賽局」（theory，wiki-220～226），40 → 47 篇
+      ['beginner', 6], ['rules', 4], ['roles', 9], ['strategies', 7], ['voting', 3], ['advanced', 3], ['theory', 7], ['replays', 5], ['data', 2], ['about', 1],
     ]);
     // 2026-10-30：部分文章連到寫死的〈角色數據〉（strategy-*-data），它們不在 wiki_data.json，這張圖只算 JSON 裡的文章。
     const ids = new Set(data.map((a) => a.id));
@@ -183,7 +184,7 @@ describe('the real wiki_data.json', () => {
     expect(graph.edges.length).toBeGreaterThan(150);
   });
 
-  it('starts the beginner branch with 關於阿瓦隆百科 and its 19-article reading order', () => {
+  it('starts the beginner branch with 關於阿瓦隆百科 and its 20-article reading order', () => {
     // 2026-10-30 Edward 裁定（E18 a+c）：規則說明書第 1、術語速查第 2，鐵邏輯排在規則之後，常見錯誤（湖中、黑白球）排在任務派票之後。
     // Edward 2026-10-30：〈標記說明〉（wiki-211）排第 3，閱讀順序 22 → 23 篇；新手入門分類 15 → 17 篇。
     // 〈關於阿瓦隆百科〉改放 about 分類，在新手分支是捷徑葉子。
@@ -191,21 +192,22 @@ describe('the real wiki_data.json', () => {
     // 23 → 20 篇；規則說明書、術語速查、標記說明仍是前三篇，常見錯誤仍排在派票、黑白球與湖中之後。
     // 2026-11-11 文章合併：〈標記說明〉併進〈邏輯與經驗〉（wiki-66），20 → 19 篇；基礎觀念照分類的閱讀線排（71 → 66 → 106 → 50），
     // 文章結尾的系列導覽和這裡一致。
+    // 2026-12-03 新增「資訊與賽局」：〈公開資訊與私有資訊〉（wiki-220）排在進階思考之後，19 → 20 篇。
     const leaves = graph.branches[0].leaves;
     expect(leaves[0].articleId).toBe('wiki-153');
     expect(leaves[0].guide).toBe(true);
     expect(graph.readingOrder).toEqual([
       'wiki-203', 'wiki-204', 'wiki-71', 'wiki-66', 'wiki-106', 'wiki-50', 'wiki-165', 'wiki-177', 'wiki-150', 'wiki-57', 'wiki-24',
-      'wiki-148', 'wiki-38', 'wiki-147', 'wiki-90', 'wiki-12', 'wiki-26', 'wiki-156', 'wiki-209',
+      'wiki-148', 'wiki-38', 'wiki-147', 'wiki-90', 'wiki-12', 'wiki-26', 'wiki-220', 'wiki-156', 'wiki-209',
     ]);
     const beginnerLine = data.filter((a) => a.category === 'beginner').map((a) => a.id);
     expect(graph.readingOrder.filter((id) => beginnerLine.includes(id))).toEqual(beginnerLine.filter((id) => graph.readingOrder.includes(id)));
-    expect(leaves.slice(1, 20).map((l) => l.articleId)).toEqual(graph.readingOrder);
-    expect(leaves.slice(1, 20).map((l) => l.readingStep)).toEqual(Array.from({ length: 19 }, (_, i) => i + 1));
+    expect(leaves.slice(1, 21).map((l) => l.articleId)).toEqual(graph.readingOrder);
+    expect(leaves.slice(1, 21).map((l) => l.readingStep)).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
     // every category is on the path: each branch has at least one article in the reading order
     const onPath = new Set(graph.readingOrder.map((id) => graph.articles[id].category));
-    expect([...onPath].sort()).toEqual(['advanced', 'beginner', 'data', 'replays', 'roles', 'rules', 'strategies', 'voting']);
-    expect(leaves).toHaveLength(1 + 19 + (6 - 5)); // guide + reading order + beginner articles not in it (wiki-72)
+    expect([...onPath].sort()).toEqual(['advanced', 'beginner', 'data', 'replays', 'roles', 'rules', 'strategies', 'theory', 'voting']);
+    expect(leaves).toHaveLength(1 + 20 + (6 - 5)); // guide + reading order + beginner articles not in it (wiki-72)
   });
 
   /** No two article rows (dot + label) overlap, every row sits inside its branch box. */
