@@ -833,16 +833,23 @@ class PlayerSplit:
     def picks(self, g: "GameRow") -> bool:
         if split_game_id(g) in self.games:
             return True
+        return self.filter_passes(getattr(g, "date", "") or "", getattr(g, "category", "") or "")
+
+    def filter_passes(self, date: str, category: str | None) -> bool:
+        """Whether a game with this date / 分類 passes the rule's filter (no filter -> False).
+        category None = not known (split_renames reads it from a games dataset, where an
+        unlisted 分類 is folded into 其他): a venue filter then fails closed."""
         if not self.has_filter:
             return False
-        date = getattr(g, "date", "") or ""
         if (self.date_from or self.date_to) and not date:
             return False
         if self.date_from and date < self.date_from:
             return False
         if self.date_to and date > self.date_to:
             return False
-        return not self.venue or (getattr(g, "category", "") or "").strip() == self.venue
+        if not self.venue:
+            return True
+        return category is not None and category.strip() == self.venue
 
 
 def split_game_id(g: "GameRow") -> str:
@@ -6035,6 +6042,35 @@ def _dataset_seats(doc: Mapping[str, Any] | None) -> dict[tuple[str, int], str] 
     return out
 
 
+def _dataset_game_meta(doc: Mapping[str, Any] | None) -> dict[str, tuple[str, str | None]]:
+    """{game id: (date, 分類 or None)} of a games dataset (encode_games_dataset); a 分類 the dataset
+    folded into 其他 (not in its vocab) or any unreadable value -> None, so a venue filter fails closed.
+    Not a dataset / no date or cat field -> {} (every filter check then fails closed)."""
+    if not isinstance(doc, Mapping) or doc.get("format") != GAMES_DATASET_FORMAT:
+        return {}
+    fields, rows, vocab = doc.get("fields"), doc.get("games"), doc.get("vocab")
+    cats = vocab.get("category") if isinstance(vocab, Mapping) else None
+    if not isinstance(fields, list) or not isinstance(rows, list):
+        return {}
+    try:
+        i_id, i_date, i_cat = fields.index("id"), fields.index("date"), fields.index("cat")
+    except ValueError:
+        return {}
+    out: dict[str, tuple[str, str | None]] = {}
+    for row in rows:
+        if not isinstance(row, list) or len(row) <= max(i_id, i_date, i_cat) or not isinstance(row[i_id], str):
+            continue
+        date = row[i_date] if isinstance(row[i_date], str) else ""
+        c = row[i_cat]
+        category: str | None = None
+        if isinstance(cats, list) and isinstance(c, int) and not isinstance(c, bool) and 0 <= c < len(cats):
+            name = cats[c]
+            if isinstance(name, str) and name != DATASET_OTHER:
+                category = name
+        out[row[i_id]] = (date, category)
+    return out
+
+
 def split_renames(
     previous_games: Mapping[str, Any] | None, games: Mapping[str, Any] | None, aliases: PlayerAliases = NO_ALIASES,
 ) -> dict[str, str]:
@@ -6045,8 +6081,9 @@ def split_renames(
 
     Seat by seat, so a genuine loss still shows: an old name counts as renamed only when EVERY seat it
     has in `previous_games` (game id + seat) is still in `games` (the new dataset) and is now held by one
-    player, that player is a split rule's "as" name (identity key), the rule picks that game (its game ids
-    or its filter; with "seat", only that seat) and the old name is not that player already. A deleted
+    player, that player is a split rule's "as" name (identity key), the rule picks that game (its game ids,
+    or its date / 分類 filter as the new dataset's row for that game actually passes -- unknown -> no;
+    with "seat", only that seat) and the old name is not that player already. A deleted
     game, a seat retyped to anybody else, or a rename the file does not make keep the old name out. Either
     dataset unreadable -> {} (the guard stays as strict as before)."""
     if not aliases.splits:
@@ -6057,12 +6094,19 @@ def split_renames(
     rules_by_target: dict[str, list[PlayerSplit]] = defaultdict(list)
     for rule in aliases.splits:
         rules_by_target[aliases.identity_key(rule.as_name)].append(rule)
+    # 篩選條件要真的對這一局成立（日期／分類取自這次的新資料集），不是「規則有篩選」就算（#382 審查）。
+    meta = _dataset_game_meta(games)
 
     def picked(rule: PlayerSplit, gid: str, seat: int) -> bool:
         if rule.seat and SEATS[seat] != rule.seat:
             return False
         split_id = "S" + gid if gid.isascii() and gid.isdigit() else gid
-        return split_id in rule.games or rule.has_filter
+        if split_id in rule.games:
+            return True
+        if gid not in meta:
+            return False
+        date, category = meta[gid]
+        return rule.filter_passes(date, category)
 
     by_old: dict[str, list[tuple[str, int]]] = defaultdict(list)
     for (gid, seat), name in old_seats.items():

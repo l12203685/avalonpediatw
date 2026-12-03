@@ -3234,6 +3234,32 @@ class PlayerSplitTest(unittest.TestCase):
                 self.assertEqual(gc.split_renames(bad, new_ds, renamed), {})
                 self.assertEqual(gc.split_renames(prev_ds, bad, renamed), {})
 
+    def test_a_renamed_filter_split_counts_only_games_its_filter_picks(self) -> None:
+        """A split rule with a date / 分類 filter: a rename counts only when the filter really passes for
+        each of those games in the new dataset -- "the rule has a filter" is not "the game passes it"
+        (#382 review)."""
+        def doc(as_name: str, **flt: str) -> dict:
+            return {"aliases": {"Tovo Wren": "Ilse Marr"}, "splits": {"Tovo Wren": [{"as": as_name, **flt}]}}
+
+        venue = {"venue": "面瓦"}  # games 21..30 (2026-06-11..06-15), her seat 1 in each
+        prev_ds = split_dataset(doc("Orla Pike", **venue), split_log())
+        new_ds = split_dataset(doc("Wynn Hale", **venue), split_log())
+        # The filter passes for every one of the old name's games: a rename.
+        self.assertEqual(gc.split_renames(prev_ds, new_ds, gc.parse_player_aliases(doc("Wynn Hale", **venue))),
+                         {"orla pike": "wynn hale"})
+        both = {"from": "2026-06-11", "to": "2026-06-15", "venue": "面瓦"}
+        self.assertEqual(gc.split_renames(prev_ds, new_ds, gc.parse_player_aliases(doc("Wynn Hale", **both))),
+                         {"orla pike": "wynn hale"})
+        # Same seats all held by the "as" name, but the rule as this run reads it picks other games:
+        # another 分類, a date range that starts after them, or one that ends before the last of them.
+        for flt in ({"venue": "娛樂"}, {"from": "2026-07-01"}, {"to": "2026-06-13"},
+                    {"from": "2026-06-11", "venue": "線瓦"}):
+            with self.subTest(flt=flt):
+                self.assertEqual(gc.split_renames(prev_ds, new_ds, gc.parse_player_aliases(doc("Wynn Hale", **flt))), {})
+        # The new dataset has no date / 分類 to check against: fail closed.
+        stripped = {**new_ds, "fields": [f if f not in ("date", "cat") else f + "_" for f in new_ds["fields"]]}
+        self.assertEqual(gc.split_renames(prev_ds, stripped, gc.parse_player_aliases(doc("Wynn Hale", **venue))), {})
+
     def test_the_repo_file_has_a_splits_section(self) -> None:
         doc = json.loads(gc.ALIASES_PATH.read_text(encoding="utf-8"))
         self.assertIsInstance(doc.get("splits"), dict)
