@@ -1752,6 +1752,14 @@ export interface AgentTuning {
   neiHeiRounds95: number;
   /** 第 95 回合 `neiHeiConsistency95` = δ：忠臣／派西隊長不派「放了內黑的人、又放了他內黑過的那一隊其他人全部」的隊（不信他就別派他）；換成乾淨機率 ≥ δ × 原本的隊裡最好的。殘差層也不能換成這種隊。 */
   neiHeiConsistency95: number;
+  /** 第 96 回合 `biteRead96` = b（站長 12/03「極化的動作……鐵咬 照派」）：藍方信念讀別人的鐵咬提議（含 3＋1 續派）——每一個世界加 b × log P(剛好咬這幾個人 | 隊長陣營, 被咬的人有沒有紅, 3＋1)，真人表見 `belief/bite96.ts`。 */
+  biteRead96: number;
+  /** 第 96 回合 `ownViewRisk96` = κ：忠臣／派西隊長（第 2 局起、非強制）在乾淨機率 ≥ (1 − κ) × 原本那一隊的隊裡，照 `ownViewRiskMode96` 的分數重挑。 */
+  ownViewRisk96: number;
+  /** 第 96 回合 `ownViewRiskMode96`：1 = 自己視角的期望紅人數最少（平滑：犯錯＝派到紅的人數）；2 = 穩健（自己視角和「軟證據打對折」兩個乾淨機率取小的最大）；3 = 只看公開資訊（同一個座位的公開忠臣視角，丟掉派西拇指、自己湖到的結果；對照組：跟風）。 */
+  ownViewRiskMode96: number;
+  /** 第 96 回合 `signal96` = λ：忠臣／派西隊長（第 2 局起、非強制）在接近一樣乾淨的隊裡，挑「下一個隊長（有同樣的公開資訊、沒有我的私有資訊）看到這一隊之後，對誰是紅的看法最接近我」的隊：分數 = 乾淨機率 − λ × 差距。 */
+  signal96: number;
   /** 第 95 回合 `knightCopyAny95`（0／1）：AI騎士 殘差層的照抄護欄看同一局前面每一次非強制提議（關著時只看上一次）。站長 12/02 少照派（#303/#369）延伸到 AI騎士 那一層，12/03 練習房回饋：預設 1（兩個陣營）。 */
   knightCopyAny95: number;
   /** 第 95 回合 `knightExactCopy95`（0／1）：AI騎士 殘差層不能把引擎不是完全照派的隊換成完全照派（上一隊 − 上一個隊長 ＋ 自己）。站長 12/02 少照派（#303/#369）延伸到 AI騎士 那一層，12/03 練習房回饋：預設 1（兩個陣營）。 */
@@ -2310,6 +2318,10 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'neiHeiRead95',
   'neiHeiRounds95',
   'neiHeiConsistency95',
+  'biteRead96',
+  'ownViewRisk96',
+  'ownViewRiskMode96',
+  'signal96',
   'knightCopyAny95',
   'knightExactCopy95',
   'issue238Ai01',
@@ -2717,6 +2729,10 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   neiHeiRead95: 0,
   neiHeiRounds95: 0,
   neiHeiConsistency95: 0,
+  biteRead96: 0,
+  ownViewRisk96: 0,
+  ownViewRiskMode96: 0,
+  signal96: 0,
   knightCopyAny95: 0,
   knightExactCopy95: 0,
   issue238Ai01: 0,
@@ -3273,6 +3289,10 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   neiHeiRead95: 0,
   neiHeiRounds95: 0,
   neiHeiConsistency95: 0,
+  biteRead96: 0,
+  ownViewRisk96: 0,
+  ownViewRiskMode96: 0,
+  signal96: 0,
   knightCopyAny95: 1, // 站長 12/02 少照派（#303/#369）延伸到 AI騎士 那一層，12/03 練習房回饋（練習房藍方隊長和同一局前面某一隊完全一樣 29.2% → 19.5%、紅方 18.9% → 10.1%，真人 13.9%／9.6%；紅方勝率中性）
   knightExactCopy95: 1, // 同上（練習房第 1 局 2家 完全照派 27.7% → 4.3%，真人 1.0%；紅方勝率 +0.30pp [−1.33, +1.93]，docs/ai/gap/pg1203）
   issue238Ai01: 0,
@@ -3680,6 +3700,10 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   neiHeiRead95: 'AVALON_TUNING_NEI_HEI_READ_95',
   neiHeiRounds95: 'AVALON_TUNING_NEI_HEI_ROUNDS_95',
   neiHeiConsistency95: 'AVALON_TUNING_NEI_HEI_CONSISTENCY_95',
+  biteRead96: 'AVALON_TUNING_BITE_READ_96',
+  ownViewRisk96: 'AVALON_TUNING_OWN_VIEW_RISK_96',
+  ownViewRiskMode96: 'AVALON_TUNING_OWN_VIEW_RISK_MODE_96',
+  signal96: 'AVALON_TUNING_SIGNAL_96',
   knightCopyAny95: 'AVALON_TUNING_KNIGHT_COPY_ANY_95',
   knightExactCopy95: 'AVALON_TUNING_KNIGHT_EXACT_COPY_95',
   issue238Ai01: 'AVALON_TUNING_ISSUE_238_AI_01',
@@ -4458,6 +4482,21 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     const value = raw === undefined ? 0.5 : Number.parseFloat(raw);
     if (!Number.isFinite(value) || value < 0 || value > 1) throw new Error(`neiHeiConsistency95 needs a number in [0, 1], got "${raw}"`);
     return { neiHeiConsistency95: value };
+  }
+  if (name === 'biteRead96' || name === 'signal96') {
+    const value = raw === undefined ? 1 : Number.parseFloat(raw);
+    if (!Number.isFinite(value) || value < 0 || value > 5) throw new Error(`${name} needs a number in [0, 5], got "${raw}"`);
+    return { [name]: value } as Partial<AgentTuning>;
+  }
+  if (name === 'ownViewRisk96') {
+    const value = raw === undefined ? 0.1 : Number.parseFloat(raw);
+    if (!Number.isFinite(value) || value < 0 || value > 1) throw new Error(`ownViewRisk96 needs a number in [0, 1], got "${raw}"`);
+    return { ownViewRisk96: value };
+  }
+  if (name === 'ownViewRiskMode96') {
+    const value = raw === undefined ? 1 : Number.parseInt(raw, 10);
+    if (!Number.isInteger(value) || value < 0 || value > 3) throw new Error(`ownViewRiskMode96 needs an integer 0–3, got "${raw}"`);
+    return { ownViewRiskMode96: value };
   }
   if (name === 'knightCopyAny95' || name === 'knightExactCopy95') {
     const value = raw === undefined ? 1 : Number.parseInt(raw, 10);
