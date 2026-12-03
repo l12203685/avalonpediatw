@@ -784,16 +784,25 @@ Discord 的指令清單從 29 個變 32 個（多 `/規則`、`/角色`、`/補�
   4. **留出檢查**：那一族在留出的一半，新的值的期望一致數**嚴格高於**目前的值，而且留出的決策至少 5 個，才採用；否則那一族維持原樣。
   5. 玩家自己在第 2 層調過的開關不動。
 - **存在哪裡、怎麼套用**：私人儲存 `bot-state/player-knights.json`（同認領、第 2 層）的 `practice`（開關值、擬合時間、局數、上一次的結果）。
-  套用順序：預設 → 第 1 層（真人局擬合）→ **練習層** → 第 2 層（玩家自己調的）。正式對局（練習台、房間、補位）即時套用；
-  公開端點 `GET /api/knights/public` 多一欄 `practice`（只有開關值、擬合時間、局數和決策數；沒有上一次的白話結果、沒有任何一局的內容）。
+  套用順序：預設 → 第 1 層（真人局擬合）→ **練習層** → 第 2 層（玩家自己調的）。正式對局（練習台、房間、補位）即時套用（綁不綁 GitHub 都一樣）。
+- **私人擬合 vs 公開結果（分開講）**：
+  - **用來擬合的資料是私人的**：練習局只在伺服器上讀，任何一局的內容（座位、牌、投票、聊天）都不會出現在公開端點、公開 repo、log 或 PR。
+  - **擬合出來的開關值會公開（只限綁 GitHub 的騎士）**：公開端點 `GET /api/knights/public` 的 `practice` 欄（開關值、擬合時間、局數和決策數；沒有上一次的白話結果）
+    和公開 repo 的 `community-bots/_knights/<id>/profile.json`，跟真人局擬合出來的開關一樣公開。網站開關旁邊有一段白話寫明這件事（中英）。
+  - **沒綁 GitHub 的騎士**：練習層只用在網站上的對局，公開端點不放。判斷「有沒有綁」用伺服器映像裡的 `community-bots/_owners.json`
+    （Render 的 Docker `COPY . .` 帶進來，`boundKnightIdsFromImage()`）：映像只在伺服器重新部署時更新，所以剛綁的人要等下一次部署才會公開（晚放、不會多放）；
+    剛解除綁定的人在下一次部署前端點還有，但每日同步另外用 repo 最新的 `_owners.json` 篩，不會再寫進騎士檔。
 - **綁 GitHub 的騎士**：`.github/workflows/knights-practice-sync.yml` 每天 04:17（台北）讀公開端點，替 `_owners.json` 裡有 GitHub 帳號的騎士把練習層寫進 profile.json 的
   `practice`（`scripts/knights/syncPracticeLayers.ts`、純函式 `src/arena/practiceSync.ts`），重產 `knights.generated.json`、跑 `arena:check --all`，有改才推 `auto/knights-practice-sync` 並開 PR
   （改到伺服器內建名冊 → 合併前跑部署閘門）。玩家關掉 → 端點沒有練習層 → 同步時拿掉。端點連不上 → 這次什麼都不改。
+  注意：端點只放「伺服器映像裡 `_owners.json` 有的」騎士，所以同步讀到的人 ＝ 兩份 `_owners.json`（映像、repo 最新）都有的人；
+  端點上沒有練習層也會被當成「拿掉」，剛綁好、伺服器還沒重新部署的騎士要等部署後才會同步進來（之前不會被誤刪，因為騎士檔本來就沒有練習層）。
   每週重新擬合（`styleKnights.ts --write-knights`）重寫 profile.json 時保留 `practice`。`adjust.json` 調過的開關，練習層不蓋（`mergeProfileWithAdjust` 拿掉）。
-- **關掉、刪除**：關掉 = 馬上不再用練習局，已經學到的練習層也一起清掉（騎士回到真人局擬合＋第 2 層）。練習局本身照原本的規則保留（每位玩家最近 50 局、最多 30 天）後自動刪除。
+- **關掉、刪除**：關掉 = 馬上不再用練習局，已經學到的練習層也一起清掉（騎士回到真人局擬合＋第 2 層）。
+  擬合途中關掉（就算又馬上打開）→ 那一次的結果丟掉：開／關一次 `practice.generation` 加 1，擬合開始時記下，寫回前核對（`savePracticeRun` 回 `stale`）。練習局本身照原本的規則保留（每位玩家最近 50 局、最多 30 天）後自動刪除。
 - **伺服器負擔**：玩家按了才跑；整台伺服器一次一個；重播時每一步讓出事件迴圈（正在打的局不卡）。一局練習局只重播一個座位，50 局大約幾秒到一分鐘。
 - **測試**：`src/arena/__tests__/practiceFit.test.ts`（練習局轉牌譜、權重與收縮門檻、接近度、留出檢查、第 2 層優先、profile 的 `practice` 檢查、同步）、
-  `src/__tests__/PracticeKnightTraining.test.ts`（預設關、只有核准的帳號能開、只用自己帳號的練習局、冷卻、公開端點只有開關值、關掉就清掉、正式對局的套用順序）。
+  `src/__tests__/PracticeKnightTraining.test.ts`（預設關、只有核准的帳號能開、只用自己帳號的練習局、冷卻、公開端點只有開關值而且只放綁 GitHub 的騎士、關掉就清掉、擬合途中關掉／關掉又打開都不寫回、正式對局的套用順序）。
 
 ## 上線要注意的（只有站長能做）
 

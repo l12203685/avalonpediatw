@@ -38,7 +38,7 @@ class FakeHistory {
   }
 }
 
-function setup() {
+function setup(opts: { pause?: () => Promise<void> } = {}) {
   const store = new PlayerKnightsStore(new MemoryPlayerKnightsBackend());
   const history = new FakeHistory();
   const clock = { now: Date.parse('2026-12-03T10:00:00.000Z') };
@@ -59,7 +59,7 @@ function setup() {
     practice: {
       history: () => history as unknown as PracticeHistoryStore,
       now: () => clock.now,
-      pause: async () => undefined,
+      pause: opts.pause ?? (async () => undefined),
     },
   }));
   return { app, store, history, clock };
@@ -157,12 +157,14 @@ describe('「用我的練習局訓練我的 AI騎士」— opt-in and ownership'
     expect((await refitAndWait(app, 'uid-alice')).status).toBe(202);
   }, 120_000);
 
-  it('public payload carries only the switch values; turning off clears them', async () => {
+  it('public payload carries only the switch values, only for GitHub-bound knights; turning off clears them', async () => {
     const { app, store } = setup();
     await claimAndApprove(app, 'uid-alice', 'ED');
     await request(app).put('/api/knights/me/practice').set('Authorization', `Bearer ${token('uid-alice')}`).send({ enabled: true });
+    const generation = store.getApprovedKnightByUid('uid-alice')!.practice!.generation;
     const saved = await store.savePracticeRun({
       uid: 'uid-alice',
+      generation,
       run: { ranAt: '2026-12-03T10:00:00.000Z', games: 12, decisions: 90, heldN: 40, heldCurrent: 20, heldNew: 24, changed: true, changes: ['梅林第 3 局起約 100% 的票照自己看到的紅投（比較明顯）'] },
       layer: { roles: { merlin: { merlinNormalVote: 0 }, loyal: { notAKnob: 1 } as never } },
     });
@@ -171,10 +173,18 @@ describe('「用我的練習局訓練我的 AI騎士」— opt-in and ownership'
     expect(rec.practice?.layer).toBeUndefined(); // 有不在白名單的開關：整份不收
     await store.savePracticeRun({
       uid: 'uid-alice',
+      generation,
       run: { ranAt: '2026-12-03T10:00:00.000Z', games: 12, decisions: 90, heldN: 40, heldCurrent: 20, heldNew: 24, changed: true, changes: ['x'] },
       layer: { roles: { merlin: { merlinNormalVote: 0 } } },
     });
-    const pub = buildPublicKnightsPayload(store.getState());
+    const knightId = store.getApprovedKnightByUid('uid-alice')!.knightId;
+    expect(knightId).not.toBeNull();
+    // 沒綁 GitHub：公開資料不放練習層（只在網站的對局用）。
+    expect(buildPublicKnightsPayload(store.getState()).knights[0].practice).toBeUndefined();
+    expect(store.getPublicPayload(new Set(['knight-someone-else'])).knights[0].practice).toBeUndefined();
+    const bound = new Set([knightId as string]);
+    expect(store.getPublicPayload(bound).knights[0].practice).toBeDefined();
+    const pub = buildPublicKnightsPayload(store.getState(), { practiceKnightIds: bound });
     expect(pub.knights[0].practice).toEqual({ fittedAt: '2026-12-03T10:00:00.000Z', games: 12, decisions: 90, roles: { merlin: { merlinNormalVote: 0 } } });
     const text = JSON.stringify(pub);
     expect(text).not.toContain('uid-alice');
@@ -185,9 +195,9 @@ describe('「用我的練習局訓練我的 AI騎士」— opt-in and ownership'
     expect(off.status).toBe(200);
     expect(off.body.practice.enabled).toBe(false);
     expect(off.body.practice.layer).toBeNull();
-    expect(buildPublicKnightsPayload(store.getState()).knights[0].practice).toBeUndefined();
+    expect(buildPublicKnightsPayload(store.getState(), { practiceKnightIds: bound }).knights[0].practice).toBeUndefined();
     // 關掉以後送來的結果不存。
-    const late = await store.savePracticeRun({ uid: 'uid-alice', run: { ranAt: 'x', games: 1, decisions: 1, heldN: 0, heldCurrent: 0, heldNew: 0, changed: true, changes: [] }, layer: { roles: { merlin: { merlinNormalVote: 0 } } } });
+    const late = await store.savePracticeRun({ uid: 'uid-alice', generation, run: { ranAt: 'x', games: 1, decisions: 1, heldN: 0, heldCurrent: 0, heldNew: 0, changed: true, changes: [] }, layer: { roles: { merlin: { merlinNormalVote: 0 } } } });
     expect(late.ok).toBe(false);
   });
 
@@ -204,4 +214,57 @@ describe('「用我的練習局訓練我的 AI騎士」— opt-in and ownership'
     expect(knightTuningOverrides(k.id, 'merlin', 'good').merlinNormalVote).toBe(k.profile?.roles?.merlin?.merlinNormalVote);
     expect(fromProfile).toBeDefined();
   });
+});
+
+describe('「用我的練習局訓練我的 AI騎士」— withdrawn consent during a refit', () => {
+  /** 讓擬合停在重播的第一步，等測試放行。 */
+  function gate(): { pause: () => Promise<void>; reached: () => boolean; release: () => void } {
+    let hit = false;
+    let open!: () => void;
+    const opened = new Promise<void>((resolve) => { open = resolve; });
+    return {
+      pause: async () => { hit = true; await opened; },
+      reached: () => hit,
+      release: () => open(),
+    };
+  }
+
+  async function startHeld(): Promise<{ app: express.Express; store: PlayerKnightsStore; g: ReturnType<typeof gate> }> {
+    const g = gate();
+    const { app, store, history } = setup({ pause: g.pause });
+    await claimAndApprove(app, 'uid-alice', 'ED');
+    await request(app).put('/api/knights/me/practice').set('Authorization', `Bearer ${token('uid-alice')}`).send({ enabled: true });
+    for (let i = 0; i < 8; i++) history.add('uid-alice', fakePracticeRecord(`PRACTICE-R${i}`, i % 2 ? 2 : 3));
+    const res = await request(app).post('/api/knights/me/practice/refit').set('Authorization', `Bearer ${token('uid-alice')}`);
+    expect(res.status).toBe(202);
+    await vi.waitFor(() => expect(g.reached()).toBe(true), { timeout: 10_000, interval: 10 });
+    return { app, store, g };
+  }
+
+  const toggle = (app: express.Express, enabled: boolean): request.Test =>
+    request(app).put('/api/knights/me/practice').set('Authorization', `Bearer ${token('uid-alice')}`).send({ enabled });
+
+  it('start A → turn off → turn on again → A finishes: A is not written', async () => {
+    const { app, store, g } = await startHeld();
+    expect((await toggle(app, false)).status).toBe(200);
+    expect((await toggle(app, true)).status).toBe(200);
+    g.release();
+    await vi.waitFor(() => expect(practiceRefitRunning('uid-alice')).toBe(false), { timeout: 60_000, interval: 20 });
+    const rec = store.getApprovedKnightByUid('uid-alice')!;
+    expect(rec.practice?.enabled).toBe(true);
+    expect(rec.practice?.last).toBeUndefined();
+    expect(rec.practice?.layer).toBeUndefined();
+    expect(rec.practice?.fittedAt).toBeUndefined();
+  }, 120_000);
+
+  it('start A → turn off → A finishes: A is not written', async () => {
+    const { app, store, g } = await startHeld();
+    expect((await toggle(app, false)).status).toBe(200);
+    g.release();
+    await vi.waitFor(() => expect(practiceRefitRunning('uid-alice')).toBe(false), { timeout: 60_000, interval: 20 });
+    const rec = store.getApprovedKnightByUid('uid-alice')!;
+    expect(rec.practice?.enabled).toBe(false);
+    expect(rec.practice?.last).toBeUndefined();
+    expect(rec.practice?.layer).toBeUndefined();
+  }, 120_000);
 });

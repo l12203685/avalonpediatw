@@ -19,6 +19,7 @@ import type { ConceptStateRepoConfig } from '../bots/conceptDaily/config';
 import { GitHubJsonFile } from '../bots/conceptDaily/store';
 import { describeChatMood, validateChatMood, type ChatMoodConfig } from '@avalon/shared';
 import { knobFor } from '../arena/knobs';
+import { loadOwnersFile } from '../arena/registry';
 import {
   ARENA_ROLES,
   STYLE_MAX,
@@ -116,6 +117,11 @@ export interface PlayerKnightPractice {
   enabled: boolean;
   /** 最後一次開／關的時間。 */
   changedAt: string;
+  /**
+   * 每開／關一次 +1。擬合開始時記下來，寫回前核對；中途關掉（或關掉又打開）過 → 丟掉那次結果，
+   * 已經撤回的同意不會被舊的擬合寫回去。
+   */
+  generation: number;
   /** 目前採用的練習層（沒有 = 還沒學到任何東西）。 */
   layer?: PlayerKnightPracticeLayer;
   /** 練習層是哪一次擬合的、用了幾局幾個決策點。 */
@@ -157,7 +163,10 @@ export interface PublicPlayerKnight {
   knightId: string | null;
   adjust: PublicPlayerKnightAdjust;
   updatedAt: string;
-  /** 練習層（玩家打開而且有學到東西才有；只有開關值和兩個數字）。`knights-practice-sync.yml` 讀這個。 */
+  /**
+   * 練習層（玩家打開、有學到東西、而且騎士綁了 GitHub 才有；只有開關值、擬合時間和兩個數字）。
+   * `knights-practice-sync.yml` 讀這個寫進公開 repo 的騎士檔。沒綁 GitHub 的騎士只在網站上的對局用，不放進公開資料。
+   */
   practice?: { fittedAt: string; games: number; decisions: number } & PlayerKnightPracticeLayer;
 }
 
@@ -410,7 +419,11 @@ export function normalizePracticeLayer(raw: unknown): PlayerKnightPracticeLayer 
 
 export function normalizePractice(raw: unknown): PlayerKnightPractice | undefined {
   if (!isPlainObject(raw) || typeof raw.enabled !== 'boolean') return undefined;
-  const p: PlayerKnightPractice = { enabled: raw.enabled, changedAt: typeof raw.changedAt === 'string' ? raw.changedAt : new Date(0).toISOString() };
+  const p: PlayerKnightPractice = {
+    enabled: raw.enabled,
+    changedAt: typeof raw.changedAt === 'string' ? raw.changedAt : new Date(0).toISOString(),
+    generation: Math.round(num(raw.generation, Number.MAX_SAFE_INTEGER)),
+  };
   const layer = raw.enabled ? normalizePracticeLayer(raw.layer) : undefined;
   if (layer) {
     p.layer = layer;
@@ -532,7 +545,13 @@ export function mergePlayerKnightsStates(base: PlayerKnightsState, mine: PlayerK
  * 公開投影（給 `GET /api/knights/public` 與每日擂台用）：
  * 只輸出已核准騎士的白名單開關與 `residualOff`，**絕不洩漏** `uid`、`ownerUid`、`email`、`note`、`feedback`、`history`、`claims`。
  */
-export function buildPublicKnightsPayload(state: PlayerKnightsState): PublicKnightsPayload {
+export function buildPublicKnightsPayload(
+  state: PlayerKnightsState,
+  opts: {
+    /** 哪些騎士資料夾 ID 綁了 GitHub（`community-bots/_owners.json`）；只有這些騎士放練習層。沒給 = 誰都不放。 */
+    practiceKnightIds?: ReadonlySet<string>;
+  } = {},
+): PublicKnightsPayload {
   const knights: PublicPlayerKnight[] = [];
   for (const record of Object.values(state.knights)) {
     const cleanAdjust: PublicPlayerKnightAdjust = { schema: 1 };
@@ -563,7 +582,8 @@ export function buildPublicKnightsPayload(state: PlayerKnightsState): PublicKnig
     };
     // 練習層只放開關值、擬合時間和兩個數字（不放上一次的白話結果、不放任何一局的內容）。
     const pr = record.practice;
-    if (pr?.enabled && pr.layer && pr.fittedAt) {
+    const bound = record.knightId !== null && opts.practiceKnightIds?.has(record.knightId) === true;
+    if (bound && pr?.enabled && pr.layer && pr.fittedAt) {
       pk.practice = {
         fittedAt: pr.fittedAt,
         games: pr.games ?? 0,
@@ -647,6 +667,18 @@ export class GitHubPlayerKnightsBackend implements PlayerKnightsBackend {
 
 export type StoreOpResult<T> = { ok: true; data: T } | { ok: false; code: string; error: string };
 
+let imageOwnerIds: ReadonlySet<string> | null = null;
+
+/**
+ * 綁了 GitHub 的騎士資料夾 ID（伺服器映像裡的 `community-bots/_owners.json`；Docker `COPY . .` 帶進來）。
+ * 映像只在伺服器重新部署時更新：剛綁的人要等下一次部署才會出現在公開端點（晚放、不會多放）；
+ * 剛解除的人在下一次部署前仍在這份，但每日同步另外用 repo 最新的 `_owners.json` 篩，不會再寫進騎士檔。
+ */
+export function boundKnightIdsFromImage(): ReadonlySet<string> {
+  imageOwnerIds ??= new Set(Object.keys(loadOwnersFile()));
+  return imageOwnerIds;
+}
+
 export class PlayerKnightsStore {
   private state: PlayerKnightsState = emptyPlayerKnightsState();
   private version: string | null = null;
@@ -678,8 +710,8 @@ export class PlayerKnightsStore {
     return this.state;
   }
 
-  getPublicPayload(): PublicKnightsPayload {
-    return buildPublicKnightsPayload(this.state);
+  getPublicPayload(practiceKnightIds: ReadonlySet<string> = boundKnightIdsFromImage()): PublicKnightsPayload {
+    return buildPublicKnightsPayload(this.state, { practiceKnightIds });
   }
 
   getClaimsByUid(uid: string): PlayerIdClaim[] {
@@ -901,9 +933,10 @@ export class PlayerKnightsStore {
     let saved!: PlayerKnightRecord;
     await this.mutate((s) => {
       const current = s.knights[key] ?? owned;
+      const generation = (current.practice?.generation ?? 0) + 1;
       const practice: PlayerKnightPractice = params.enabled
-        ? { ...(current.practice?.enabled ? current.practice : {}), enabled: true, changedAt: now }
-        : { enabled: false, changedAt: now };
+        ? { ...(current.practice?.enabled ? current.practice : {}), enabled: true, changedAt: now, generation }
+        : { enabled: false, changedAt: now, generation };
       saved = { ...current, practice, updatedAt: now };
       s.knights[key] = saved;
       s.updatedAt = now;
@@ -913,24 +946,28 @@ export class PlayerKnightsStore {
 
   /**
    * 存一次「用我的練習局更新」的結果。玩家在擬合途中關掉了、或騎士已經不是這個帳號的 → 不存（not_enabled／not_approved）。
+   * `generation` = 擬合開始時記下的 `practice.generation`；中途開／關過（就算又打開了）→ 不存（stale）。
    * `layer` 只有在 `run.changed` 時換掉；沒有改到東西時練習層照舊、只更新上一次的結果。
    */
   async savePracticeRun(params: {
     uid: string;
+    generation: number;
     run: PlayerKnightPracticeRun;
     layer?: PlayerKnightPracticeLayer;
   }): Promise<StoreOpResult<PlayerKnightRecord>> {
     await this.ready();
+    // 從這裡到 mutate 套用之間沒有 await：核對和寫入看到的是同一份狀態。
     const owned = this.getApprovedKnightByUid(params.uid);
     if (!owned) return { ok: false, code: 'not_approved', error: '騎士已經不屬於這個帳號' };
     if (!owned.practice?.enabled) return { ok: false, code: 'not_enabled', error: '「用我的練習局訓練」已經關掉了' };
+    if (owned.practice.generation !== params.generation) return { ok: false, code: 'stale', error: '擬合途中開關被改過，這次結果不用' };
     const now = new Date().toISOString();
     const key = normalizePlayerIdKey(owned.playerId);
     const layer = params.run.changed ? normalizePracticeLayer(params.layer) : undefined;
     let saved!: PlayerKnightRecord;
     await this.mutate((s) => {
       const current = s.knights[key] ?? owned;
-      const prev: PlayerKnightPractice = current.practice ?? { enabled: true, changedAt: now };
+      const prev: PlayerKnightPractice = current.practice ?? owned.practice!;
       const practice: PlayerKnightPractice = { ...prev, last: { ...params.run, changes: params.run.changes.slice(0, 20) } };
       if (params.run.changed) {
         if (layer) {

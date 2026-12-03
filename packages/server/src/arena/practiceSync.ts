@@ -2,7 +2,7 @@
  * 綁 GitHub 的 AI騎士 跟著網站更新（站長 2026-12-03：「網站之後的更新也要能更新到玩家綁 GitHub 的騎士，像綁定的資料夾」）。
  *
  * 玩家在網站上「用我的練習局更新」採用的練習層存在私人儲存（`playerKnightsStore.ts`），公開端點
- * `GET /api/knights/public` 只放開關值、擬合時間和兩個數字。`scripts/knights/syncPracticeLayers.ts`（`knights-practice-sync.yml` 每天跑）
+ * `GET /api/knights/public` 只替綁了 GitHub 的騎士（伺服器映像裡的 `_owners.json`）放開關值、擬合時間和兩個數字。`scripts/knights/syncPracticeLayers.ts`（`knights-practice-sync.yml` 每天跑）
  * 讀那個端點，替 `community-bots/_owners.json` 裡有 GitHub 帳號的騎士，把練習層寫進 `community-bots/_knights/<id>/profile.json`
  * 的 `practice`，有改才自動開 PR。玩家關掉 → 端點沒有練習層 → 同步時拿掉。
  *
