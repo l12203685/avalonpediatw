@@ -1,6 +1,7 @@
 import { io, Socket } from 'socket.io-client';
 import { useGameStore } from '../store/gameStore';
 import { usePracticeStore } from '../store/practiceStore';
+import { rememberedDuoCode, useDuoStore, type DuoPartnerNotice, type DuoStateView } from '../store/duoStore';
 import type { PracticeTracePayload } from './practice';
 import {
   Room,
@@ -255,6 +256,14 @@ export async function initializeSocket(token: string): Promise<void> {
       // page never regresses back to the guest UI after a socket hiccup.
       provider: session.user.provider,
     });
+    // 雙人瓦：這個分頁開著一個邀請（重新整理、斷線重連）→ 接回去（伺服器把這個連線記成你的）。
+    const duoCode = rememberedDuoCode();
+    if (duoCode) {
+      socket?.timeout(8000).emit('duo:join', { code: duoCode }, (err: Error | null, res: { ok?: boolean; state?: DuoStateView }) => {
+        if (!err && res?.ok && res.state) useDuoStore.getState().setState(res.state);
+        else if (!err) useDuoStore.getState().setState(null);
+      });
+    }
   });
 
   socket.on('game:state-updated', (room: Room) => {
@@ -318,7 +327,11 @@ export async function initializeSocket(token: string): Promise<void> {
   socket.on('game:left-room', () => {
     // 離開練習房（結束練習／回設定）→ 回「與機器人練習」設定頁；其他房間 → 回網站（上次的頁籤）。
     // 前綴 = services/practice.ts PRACTICE_ROOM_PREFIX（不從那裡 import：practice.ts 已 import 本檔）
-    const leftPractice = useGameStore.getState().room?.id?.startsWith('PRACTICE-') ?? false;
+    const leftId = useGameStore.getState().room?.id ?? '';
+    const leftPractice = leftId.startsWith('PRACTICE-');
+    // 雙人瓦的房間（PRACTICE-DUO-…）→ 回練習頁的「雙人瓦」分頁。
+    if (leftId.startsWith('PRACTICE-DUO-')) useDuoStore.getState().openDuo();
+    useDuoStore.getState().setPartner(null);
     store.setRoom(null);
     store.setGameState(leftPractice ? 'practice' : 'home');
     store.setSpectating(false);
@@ -358,6 +371,29 @@ export async function initializeSocket(token: string): Promise<void> {
   // 網站「與機器人練習」: the bot decision trace arrives once, after game:ended.
   socket.on('practice:trace', (payload: PracticeTracePayload) => {
     if (payload && typeof payload.roomId === 'string') usePracticeStore.getState().setTrace(payload);
+  });
+
+  // 雙人瓦（站長 2026-12-03）
+  socket.on('duo:state', (state: DuoStateView) => {
+    if (state && typeof state.code === 'string') useDuoStore.getState().setState(state);
+  });
+  socket.on('duo:partner', (notice: DuoPartnerNotice) => {
+    if (!notice || typeof notice.roomId !== 'string') return;
+    const seat = notice.seat === 10 ? '0家' : `${notice.seat}家`;
+    if (notice.state === 'away' || notice.state === 'left') {
+      useDuoStore.getState().setPartner(notice);
+      store.addToast(`對方（${seat}）${notice.state === 'left' ? '離開了' : '斷線了'}：可以等他回來，或讓百科代打、結束這局`, 'info');
+    } else {
+      useDuoStore.getState().setPartner(null);
+      if (notice.state === 'back') store.addToast(`對方（${seat}）回來了`, 'success');
+    }
+  });
+  socket.on('duo:closed', (msg: { reason?: string }) => {
+    useDuoStore.getState().setState(null);
+    store.addToast(msg?.reason || '這個雙人瓦已經關掉了', 'info');
+  });
+  socket.on('duo:abandoned', () => {
+    store.addToast('這一局結束了（不算進對戰紀錄）', 'info');
   });
 
   // chat:message-received is handled by ChatPanel component via getSocket().on()

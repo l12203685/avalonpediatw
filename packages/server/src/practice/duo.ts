@@ -20,6 +20,7 @@ import { a1Range, createSheetsClient, type CellValue } from '../bots/digest/shee
 import { DEFAULT_PRACTICE_REPORT_SHEET_ID, formatTaipeiTime } from './PracticeReportWriter';
 import type { PracticeHistorySheets } from './PracticeHistoryStore';
 import { PRACTICE_ROOM_PREFIX } from './types';
+import { scoreDuoSides, type DuoSideId } from './duoLineup';
 
 /** 雙人瓦的房間 id：`PRACTICE-DUO-` 開頭（所以照練習房處理：不計戰績、不能觀戰、不能隨便加入）。 */
 export const DUO_ROOM_PREFIX = `${PRACTICE_ROOM_PREFIX}DUO-`;
@@ -307,37 +308,7 @@ export interface DuoGameSummary {
   counted: boolean;
 }
 
-function sideOf(
-  room: Room,
-  humanId: string,
-  botIds: readonly string[],
-  knightId: string,
-  knightName: string,
-  winner: 'good' | 'evil' | null,
-  replaced: boolean,
-): DuoSideSummary {
-  const ids = Object.keys(room.players);
-  const seats = [humanId, ...botIds].filter((id) => room.players[id]);
-  const teamOf = (id: string): 'good' | 'evil' | null => {
-    const t = room.players[id]?.team;
-    return t === 'good' || t === 'evil' ? t : null;
-  };
-  const humanTeam = teamOf(humanId);
-  return {
-    humanSeat: ids.indexOf(humanId) + 1,
-    knightId,
-    knightName,
-    botSeats: botIds.map((id) => ids.indexOf(id) + 1).filter((n) => n > 0).sort((a, b) => a - b),
-    humanTeam,
-    humanWon: winner !== null && humanTeam === winner,
-    good: seats.filter((id) => teamOf(id) === 'good').length,
-    evil: seats.filter((id) => teamOf(id) === 'evil').length,
-    seatsWon: winner === null ? 0 : seats.filter((id) => teamOf(id) === winner).length,
-    replaced,
-  };
-}
-
-/** 一局結束：兩邊各自的結果（`viewer` 的角度）。 */
+/** 一局結束：兩邊各自的結果（`viewer` 的角度）。座位的計分和擂台 5 對 5 同一份（duoLineup.ts `scoreDuoSides`）。 */
 export function summarizeDuoGame(
   room: Room,
   info: PracticeDuoInfo,
@@ -345,8 +316,30 @@ export function summarizeDuoGame(
   knightName: (id: string) => string,
 ): DuoGameSummary {
   const winner: 'good' | 'evil' | null = room.evilWins === true ? 'evil' : room.evilWins === false ? 'good' : null;
-  const host = sideOf(room, info.hostId, info.hostBots, info.hostKnight, knightName(info.hostKnight), winner, info.replaced.includes(info.hostId));
-  const guest = sideOf(room, info.guestId, info.guestBots, info.guestKnight, knightName(info.guestKnight), winner, info.replaced.includes(info.guestId));
+  const ids = Object.keys(room.players);
+  const hostSeats = new Set([info.hostId, ...info.hostBots]);
+  const guestSeats = new Set([info.guestId, ...info.guestBots]);
+  const seatSide = ids.map((id): DuoSideId | null => (hostSeats.has(id) ? 'A' : guestSeats.has(id) ? 'B' : null));
+  const seatTeam = ids.map((id) => { const t = room.players[id]?.team; return t === 'good' || t === 'evil' ? t : null; });
+  const score = scoreDuoSides(seatSide, seatTeam, winner);
+  const side = (sideId: DuoSideId, humanId: string, bots: readonly string[], knightId: string): DuoSideSummary => {
+    const humanTeam = seatTeam[ids.indexOf(humanId)] ?? null;
+    const s = score[sideId];
+    return {
+      humanSeat: ids.indexOf(humanId) + 1,
+      knightId,
+      knightName: knightName(knightId),
+      botSeats: bots.map((id) => ids.indexOf(id) + 1).filter((n) => n > 0).sort((a, b) => a - b),
+      humanTeam,
+      humanWon: winner !== null && humanTeam === winner,
+      good: s.good,
+      evil: s.evil,
+      seatsWon: s.seatsWon,
+      replaced: info.replaced.includes(humanId),
+    };
+  };
+  const host = side('A', info.hostId, info.hostBots, info.hostKnight);
+  const guest = side('B', info.guestId, info.guestBots, info.guestKnight);
   const viewerIsGuest = viewer === info.guestId;
   const me = viewerIsGuest ? guest : host;
   const them = viewerIsGuest ? host : guest;

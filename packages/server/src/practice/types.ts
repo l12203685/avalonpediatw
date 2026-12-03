@@ -12,6 +12,7 @@
  */
 import type { LadyOfTheLakeRecord, QuestRecord, Role, VoteRecord } from '@avalon/shared';
 import { DEFAULT_KNIGHT_ID, resolveKnightId, type KnightFill } from '../arena/knights';
+import type { DuoGameSummary } from './duo';
 
 export const PRACTICE_ROOM_PREFIX = 'PRACTICE-';
 export const PRACTICE_PLAYER_COUNT = 10;
@@ -160,6 +161,8 @@ export interface PracticeTracePayload {
   history?: PracticeHistoryInfo;
   /** 派票紀錄（「我的練習局」讀回來的局才有；id 都是 `s{座位}`，對到 seats 的 playerId）。 */
   scoresheet?: PracticeScoresheet;
+  /** 雙人瓦（practice/duo.ts）：這一局兩邊各自的結果（看的人的角度）。一般練習局沒有。 */
+  duo?: DuoGameSummary;
 }
 
 export interface PracticeHistoryInfo {
