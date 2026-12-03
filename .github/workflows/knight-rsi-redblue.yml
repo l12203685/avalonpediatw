@@ -1,0 +1,216 @@
+name: AI red-blue mutual exploitation (RSI layer 2)
+
+# 紅藍互相剝削（RSI 第 2 層；站長 2026-12-03：「紅藍雙方互相剝削，直到雙方都沒有可以剝削對方的策略」）。設計：docs/ai/rsi/RED_BLUE.md。
+# 不用任何 LLM、token、secret；只用機器人自我對打與公開的真人牌譜合計（log 與 artifact 只有合計數字，沒有名字）。
+#
+# 一代：
+#   sim（平行幾份）：族群設定（docs/ai/rsi/redblue/genN.json）裡每一組 紅方打法 × 藍方打法 用同一批種子各打一次
+#     （scripts/knights/rsi/redBlueSim.ts，百科AI 引擎全桌；每台 runner 開 procs 個行程）。
+#   knights（設定有 knightsGames 才跑）：AI騎士 全桌（練習房那一類），鎖定帳用。
+#   meta：合起來 → 元遊戲矩陣、讀鎖的刺客、均衡、雙預言機、剝削量、像真人的錨（redBlueMeta.ts）＋鎖定帳（lockLedger.ts）。
+#     評估器與門檻照這一份 commit 的版本（改進的一方改不到 docs/ai/rsi/gates.json）。結果是 artifact，不自動 commit、不開 PR。
+#
+# 怎麼跑：合併之後 workflow_dispatch（config = 設定檔路徑）；還沒合併時，把分支推到 rsi-redblue-runs，
+#   docs/ai/rsi/redblue/run.txt 寫 config=、shards=、procs=（推上來的那個 commit 跑）。
+
+on:
+  workflow_dispatch:
+    inputs:
+      config:
+        description: '族群設定檔（repo 裡的路徑）'
+        default: 'docs/ai/rsi/redblue/gen1.json'
+      shards:
+        description: '平行幾台 runner'
+        default: '20'
+      procs:
+        description: '每台 runner 幾個行程'
+        default: '3'
+  push:
+    branches: [rsi-redblue-runs]
+    paths:
+      - 'docs/ai/rsi/redblue/run.txt'
+      - '.github/workflows/knight-rsi-redblue.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: knight-rsi-redblue
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      config: ${{ steps.p.outputs.config }}
+      shards: ${{ steps.p.outputs.shards }}
+      nshards: ${{ steps.p.outputs.nshards }}
+      procs: ${{ steps.p.outputs.procs }}
+      kshards: ${{ steps.p.outputs.kshards }}
+      knights: ${{ steps.p.outputs.knights }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        env:
+          IN_CONFIG: ${{ inputs.config }}
+          IN_SHARDS: ${{ inputs.shards }}
+          IN_PROCS: ${{ inputs.procs }}
+        run: |
+          config="${IN_CONFIG}"; shards="${IN_SHARDS}"; procs="${IN_PROCS}"
+          if [ -f docs/ai/rsi/redblue/run.txt ] && [ "${GITHUB_EVENT_NAME}" = "push" ]; then
+            config="$(sed -n 's/^config=//p' docs/ai/rsi/redblue/run.txt)"
+            shards="$(sed -n 's/^shards=//p' docs/ai/rsi/redblue/run.txt)"
+            procs="$(sed -n 's/^procs=//p' docs/ai/rsi/redblue/run.txt)"
+          fi
+          config="${config:-docs/ai/rsi/redblue/gen1.json}"; shards="${shards:-20}"; procs="${procs:-3}"
+          case "${config}" in docs/ai/rsi/redblue/*.json) ;; *) echo "::error::config must be docs/ai/rsi/redblue/*.json"; exit 1;; esac
+          [ -f "${config}" ] || { echo "::error::no ${config}"; exit 1; }
+          for v in "${shards}" "${procs}"; do case "${v}" in ''|*[!0-9]*) echo "::error::not a number: ${v}"; exit 1;; esac; done
+          knights="$(jq -r '.knightsGames // 0' "${config}")"
+          echo "config=${config}" >> "$GITHUB_OUTPUT"
+          echo "shards=$(jq -nc "[range(0; ${shards})]")" >> "$GITHUB_OUTPUT"
+          echo "nshards=${shards}" >> "$GITHUB_OUTPUT"
+          echo "procs=${procs}" >> "$GITHUB_OUTPUT"
+          echo "knights=${knights}" >> "$GITHUB_OUTPUT"
+          echo "kshards=$(jq -nc '[range(0; 4)]')" >> "$GITHUB_OUTPUT"
+          echo "config ${config}, ${shards} shards × ${procs} procs, knights ${knights}"
+
+  sim:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v3
+        with:
+          version: 8
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @avalon/shared build
+      - name: Population self-play (every red × blue cell on the same seeds)
+        env:
+          CONFIG: ${{ needs.plan.outputs.config }}
+          SHARD: ${{ matrix.shard }}
+          NSHARDS: ${{ needs.plan.outputs.nshards }}
+          PROCS: ${{ needs.plan.outputs.procs }}
+        run: |
+          mkdir -p "${RUNNER_TEMP}/sim"
+          cd packages/server
+          of=$(( NSHARDS * PROCS ))
+          pids=()
+          for p in $(seq 0 $(( PROCS - 1 ))); do
+            s=$(( SHARD * PROCS + p ))
+            USE_FORWARD_REASONING=true npx tsx scripts/knights/rsi/redBlueSim.ts --config "../../${CONFIG}" --shard "${s}" --of "${of}" \
+              --out "${RUNNER_TEMP}/sim/sim-${s}.json" &
+            pids+=($!)
+          done
+          for pid in "${pids[@]}"; do wait "${pid}"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rb-sim-${{ matrix.shard }}
+          path: ${{ runner.temp }}/sim/
+          retention-days: 14
+
+  knights:
+    needs: plan
+    if: needs.plan.outputs.knights != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.kshards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v3
+        with:
+          version: 8
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @avalon/shared build
+      - name: AI knights full table (practice-like; for the lock ledger)
+        env:
+          CONFIG: ${{ needs.plan.outputs.config }}
+          SHARD: ${{ matrix.shard }}
+          PROCS: ${{ needs.plan.outputs.procs }}
+          KNIGHTS: ${{ needs.plan.outputs.knights }}
+        run: |
+          mkdir -p "${RUNNER_TEMP}/kn"
+          jq --argjson n "${KNIGHTS}" '.mode = "knights" | .games = $n | .seed = (.seed + "-knights")' "${CONFIG}" > "${RUNNER_TEMP}/knights.json"
+          cd packages/server
+          of=$(( 4 * PROCS ))
+          pids=()
+          for p in $(seq 0 $(( PROCS - 1 ))); do
+            s=$(( SHARD * PROCS + p ))
+            USE_FORWARD_REASONING=true npx tsx scripts/knights/rsi/redBlueSim.ts --config "${RUNNER_TEMP}/knights.json" --shard "${s}" --of "${of}" \
+              --out "${RUNNER_TEMP}/kn/knights-${s}.json" &
+            pids+=($!)
+          done
+          for pid in "${pids[@]}"; do wait "${pid}"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rb-knights-${{ matrix.shard }}
+          path: ${{ runner.temp }}/kn/
+          retention-days: 14
+
+  meta:
+    needs: [plan, sim, knights]
+    if: always() && needs.sim.result == 'success' && (needs.knights.result == 'success' || needs.knights.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v3
+        with:
+          version: 8
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @avalon/shared build
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: rb-sim-*
+          path: ${{ runner.temp }}/sim
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        if: needs.plan.outputs.knights != '0'
+        with:
+          pattern: rb-knights-*
+          path: ${{ runner.temp }}/kn
+          merge-multiple: true
+      - name: Meta-game, lock assassin, exploitability, lock ledger
+        env:
+          CONFIG: ${{ needs.plan.outputs.config }}
+        run: |
+          mkdir -p "${RUNNER_TEMP}/out"
+          cd packages/server
+          NODE_OPTIONS=--max-old-space-size=12000 npx tsx scripts/knights/rsi/redBlueMeta.ts --config "../../${CONFIG}" --in "${RUNNER_TEMP}/sim" \
+            --json "${RUNNER_TEMP}/out/meta.json" --md "${RUNNER_TEMP}/out/meta.md" > /dev/null
+          ai=(--ai "引擎=$(ls "${RUNNER_TEMP}"/sim/sim-*.json | paste -sd, -)")
+          if ls "${RUNNER_TEMP}"/kn/knights-*.json > /dev/null 2>&1; then ai+=(--ai "AI騎士=$(ls "${RUNNER_TEMP}"/kn/knights-*.json | paste -sd, -)"); fi
+          base="$(jq -r '.red[0].id + "|" + .blue[0].id' "../../${CONFIG}")"
+          NODE_OPTIONS=--max-old-space-size=12000 npx tsx scripts/knights/rsi/lockLedger.ts "${ai[@]}" --cell "${base}" \
+            --json "${RUNNER_TEMP}/out/ledger.json" --md "${RUNNER_TEMP}/out/ledger.md" > /dev/null
+          { echo "## 元遊戲"; cat "${RUNNER_TEMP}/out/meta.md"; echo; echo "## 鎖定帳"; cat "${RUNNER_TEMP}/out/ledger.md"; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rb-summary
+          path: ${{ runner.temp }}/out/
+          retention-days: 30

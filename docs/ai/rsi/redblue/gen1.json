@@ -1,0 +1,22 @@
+{
+  "seed": "rsi-rb-g1",
+  "games": 2000,
+  "note": "第 1 代族群（2026-12-03）：紅方 5 種、藍方 7 種打法，每組同一批 2000 個種子；每個紅方打法另外有一個「＋讀鎖」刺客（離線換刺殺，不用重打）。knightsGames = AI騎士 全桌（鎖定帳用）。",
+  "knightsGames": 1000,
+  "red": [
+    { "id": "R0", "flags": {} },
+    { "id": "R1搭車", "flags": { "r1Ride86": 1 } },
+    { "id": "R2早藏", "flags": { "redHideEarly": 0.3 } },
+    { "id": "R3湖全裝", "flags": { "redLakeDisguise50": 1 } },
+    { "id": "R4軟分層", "flags": { "assassinTierSoft86": 0.27 } }
+  ],
+  "blue": [
+    { "id": "B0", "flags": {} },
+    { "id": "B1聽牌內黑", "flags": { "poolNeiHeiRB": 0.9 } },
+    { "id": "B2不照派", "flags": { "loyalR2Reuse": 0.9 } },
+    { "id": "B3梅林少內黑", "flags": { "merlinInnerBlackShield87": 0.6 } },
+    { "id": "B4梅林帶紅", "flags": { "merlinTierCover82": 0.5 } },
+    { "id": "B5讀湖", "flags": { "lakePickSuspicion50": 0.82 } },
+    { "id": "B6讀內黑", "flags": { "neiHeiRead95": 1 } }
+  ]
+}
