@@ -82,6 +82,10 @@ A **Fork** is your own copy of this project under your account. You can edit it 
 - On the website's **AI Knights** (AI騎士團) page, you can view the arena and leaderboard, and copy the ready-made prompt for your AI.
 - The submission format and tunable switches are documented in [community-bots/README.md](../../community-bots/README.md). Don't worry if it looks technical—paste that guide together with the website prompt into ChatGPT or Gemini, ask it to generate the file for you, and submit a PR using the browser-editing steps above.
 - If you aren't sure how to do something, just open an Issue and ask.
+- **Make your AI Knight play more like you (just play practice games)**: sign in, claim your player ID on **My knight** (it takes effect once the site owner approves), and turn on **Train my AI Knight with my practice games** (off by default).
+  Play at least 6 practice games while signed in, then press **Update from my practice games**. Only your own seat's decisions are used; practice opponents are bots, so practice counts less than real games, and a change is kept only if it also matches you better on the half of your practice games it did not learn from.
+  What becomes public: if your knight is bound to GitHub, the learned switch values, number of games and update time appear on the public `/api/knights/public` and in your knight file in the public repo (just like switches learned from real games); the content of any game is never public. Without GitHub, it is used only in games on this site.
+  If your knight is bound to GitHub, changes are synced to your knight folder by a daily automated PR. You can turn it off any time (it stops using your games and removes what it learned).
 
 ---
 

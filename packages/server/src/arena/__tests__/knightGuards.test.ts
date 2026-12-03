@@ -107,9 +107,13 @@ describe('照抄護欄 — residualTeam', () => {
     const a = withSeededRandom(seed, () => k.act(o));
     expect(a.type).toBe('team_select');
     expect(a.type === 'team_select' && key(a.teamIds)).not.toBe(key(COPY));
-    // 護欄關掉 → 殘差層的第一名（照抄）。
+    // 護欄關掉 → 殘差層的第一名（照抄）。12/03 起 `knightCopyAny95`、`knightExactCopy95` 預設開，也要一起關才會照抄。
     knightGuards.copy = false;
-    const k2 = knight('P1', stubPolicy([COPY, OTHER]));
+    const k1 = knight('P1', stubPolicy([COPY, OTHER]));
+    k1.onGameStart(o);
+    const c = withSeededRandom(seed, () => k1.act(o));
+    expect(c.type === 'team_select' && key(c.teamIds)).not.toBe(key(COPY));
+    const k2 = knight('P1', stubPolicy([COPY, OTHER]), { knightCopyAny95: 0, knightExactCopy95: 0 });
     k2.onGameStart(o);
     const b = withSeededRandom(seed, () => k2.act(o));
     expect(b.type === 'team_select' && key(b.teamIds)).toBe(key(COPY));
