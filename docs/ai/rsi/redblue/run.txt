@@ -1,3 +1,3 @@
-config=docs/ai/rsi/redblue/gen1.json
+config=docs/ai/rsi/redblue/gen2.json
 shards=20
 procs=3
