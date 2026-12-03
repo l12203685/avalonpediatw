@@ -101,7 +101,7 @@ jobs:
             if git fetch --depth 1 origin rsi-redblue-ibr-log 2>/dev/null && git show FETCH_HEAD:docs/ai/rsi/redblue/ibr_state.json > "${RUNNER_TEMP}/prev.json" 2>/dev/null; then
               from=(--from "${RUNNER_TEMP}/prev.json"); echo "continue from rsi-redblue-ibr-log"
             elif [ -f docs/ai/rsi/redblue/ibr_state.json ]; then
-              from=(--from docs/ai/rsi/redblue/ibr_state.json); echo "continue from docs/ai/rsi/redblue/ibr_state.json"
+              from=(--from "${GITHUB_WORKSPACE}/docs/ai/rsi/redblue/ibr_state.json"); echo "continue from docs/ai/rsi/redblue/ibr_state.json"
             fi
           fi
           round="$(date -u +%Y%m%d)-${GITHUB_RUN_ID}"
