@@ -4088,6 +4088,11 @@ export class GameServer implements LiveSnapshotHost {
     console.log(`✓ Practice game ended in room ${roomId} (${session.entries.length} bot decisions traced)`);
   }
 
+  /** 「我的練習局」（沒開、存不了 → null）。「用我的練習局訓練我的 AI騎士」讀這份（`services/practiceKnightTraining.ts`）。 */
+  getPracticeHistoryStore(): PracticeHistoryStore | null {
+    return this.practiceHistory;
+  }
+
   /** 每個座位（含 AI騎士）——局後回顧、存進「我的練習局」都用這份。 */
   private practiceSeats(room: Room): PracticeTracePayload['seats'] {
     return Object.entries(room.players).map(([pid, p], i) => {
