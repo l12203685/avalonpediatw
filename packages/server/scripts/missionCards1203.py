@@ -11,12 +11,13 @@
      分局（第 1–3、5 局要 1 張；第 4 局要 2 張）。機器人另列「沒有人聽牌時多出失敗」是哪些角色一起出的。
   2. 第 1 局只有一個紅在隊上時出成功（0 張失敗）的比例，分紅方角色；真人與機器人用同一個量法。
      另列機器人第 1 局每個在隊上的紅出成功的比例（每一家的牌，只有機器人有）。
+  3. 第 1 局成功時躲在隊上的紅，第 2、3 局還在任務隊上的比例（對照：第 1 局隊上的好人）。
 """
 import argparse, glob, json, os
 from collections import defaultdict
 
 RED = ('assassin', 'morgana', 'mordred', 'oberon')
-NAME = {'assassin': '刺客', 'morgana': '莫甘娜', 'mordred': '莫德雷得', 'oberon': '奧伯倫'}
+NAME = {'assassin': '刺客', 'morgana': '莫甘娜', 'mordred': '莫德雷德', 'oberon': '奧伯倫'}
 NEED = {1: 1, 2: 1, 3: 1, 4: 2, 5: 1}
 
 
@@ -93,6 +94,13 @@ def analyse(games):
                     for s in reds:
                         add(f'r1seat|{roles[s - 1]}', s not in m['failSeats'])
                         add('r1seat|all', s not in m['failSeats'])
+            # 3. 第 1 局成功（0 張失敗）時躲在隊上的紅：之後第 2、3 局的任務隊還有沒有他（對照：第 1 局隊上的好人）
+            if rnd == 1 and m['fails'] == 0:
+                r1 = m['team']
+                for later in missions[1:3]:
+                    for s in r1:
+                        kind = 'red' if roles[s - 1] in RED else 'good'
+                        add(f'r1keep|R{later["round"]}|{kind}', s in later['team'])
             if m['fails'] >= need:
                 losses += 1
             else:
@@ -129,10 +137,12 @@ def main():
         ('每一個紅都出失敗（隊上 3 紅、沒有人聽牌：全部曝光）', 'all|沒有人聽牌|reds3'),
         ('多出失敗（有人聽牌；規則要都出）', 'over|聽牌|all'),
         ('第 1 局只有一個紅在隊上、出成功：全部', 'r1hide|all'),
-        ('　刺客', 'r1hide|assassin'), ('　莫甘娜', 'r1hide|morgana'), ('　莫德雷得', 'r1hide|mordred'), ('　奧伯倫', 'r1hide|oberon'),
+        ('　刺客', 'r1hide|assassin'), ('　莫甘娜', 'r1hide|morgana'), ('　莫德雷德', 'r1hide|mordred'), ('　奧伯倫', 'r1hide|oberon'),
         ('第 1 局隊上有紅、任務還是成功', 'r1pass|anyred'),
+        ('第 1 局成功：躲在隊上的紅也在第 2 局任務隊上', 'r1keep|R2|red'), ('　對照：第 1 局隊上的好人也在第 2 局任務隊上', 'r1keep|R2|good'),
+        ('第 1 局成功：躲在隊上的紅也在第 3 局任務隊上', 'r1keep|R3|red'), ('　對照：第 1 局隊上的好人也在第 3 局任務隊上', 'r1keep|R3|good'),
         ('第 1 局每一個在隊上的紅出成功（每一家的牌）：全部', 'r1seat|all'),
-        ('　刺客', 'r1seat|assassin'), ('　莫甘娜', 'r1seat|morgana'), ('　莫德雷得', 'r1seat|mordred'), ('　奧伯倫', 'r1seat|oberon'),
+        ('　刺客', 'r1seat|assassin'), ('　莫甘娜', 'r1seat|morgana'), ('　莫德雷德', 'r1seat|mordred'), ('　奧伯倫', 'r1seat|oberon'),
     ]
     out = ['| 格 | ' + ' | '.join(names) + ' |', '|---|' + '---|' * len(names)]
     for label, k in rows:

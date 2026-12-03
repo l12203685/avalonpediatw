@@ -3273,8 +3273,8 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   neiHeiRead95: 0,
   neiHeiRounds95: 0,
   neiHeiConsistency95: 0,
-  knightCopyAny95: 1, // 站長 12/02 少照派（#303/#369）延伸到 AI騎士 那一層，12/03 練習房回饋（練習房藍方隊長和同一局前面某一隊完全一樣 29.2% → 約 17%，真人 13.9%；紅方勝率中性）
-  knightExactCopy95: 1, // 同上（練習房第 1 局 2家 完全照派 27.7% → 約 4%，真人 1.0%；紅方勝率中性）
+  knightCopyAny95: 1, // 站長 12/02 少照派（#303/#369）延伸到 AI騎士 那一層，12/03 練習房回饋（練習房藍方隊長和同一局前面某一隊完全一樣 29.2% → 19.5%、紅方 18.9% → 10.1%，真人 13.9%／9.6%；紅方勝率中性）
+  knightExactCopy95: 1, // 同上（練習房第 1 局 2家 完全照派 27.7% → 4.3%，真人 1.0%；紅方勝率 +0.30pp [−1.33, +1.93]，docs/ai/gap/pg1203）
   issue238Ai01: 0,
   issue238Ai02: 0,
   issue238Ai03: 0,

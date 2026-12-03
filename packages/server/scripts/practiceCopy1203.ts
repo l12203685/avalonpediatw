@@ -96,7 +96,7 @@ for (const g of GAMES) {
     record.forEach((l, i) => { if (/^[ox]+$/.test(l) || l.includes('>')) start = i + 1; });
     const earlier = record.slice(start).map(seatsOf);
     const prev = earlier[earlier.length - 1];
-    const prevLeader = (() => { let n = 0; for (let i = 0; i < start; i++) if (!/^[ox]+$/.test(record[i]) && !record[i].includes('>')) n++; return ((n + earlier.length - 1) % 10) + 1; })();
+    const prevLeader = ((): number => { let n = 0; for (let i = 0; i < start; i++) if (!/^[ox]+$/.test(record[i]) && !record[i].includes('>')) n++; return ((n + earlier.length - 1) % 10) + 1; })();
     const exactOf = (t: number[]): boolean => !!prev && !prev.includes(ask.seat) && prev.includes(prevLeader) && key(t) === key([...prev.filter((s) => s !== prevLeader), ask.seat]);
     const anyOf = (t: number[]): boolean => earlier.some((e) => key(e) === key(t));
     const m = new Map<string, number>();
