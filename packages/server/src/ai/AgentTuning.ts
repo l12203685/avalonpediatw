@@ -1760,6 +1760,22 @@ export interface AgentTuning {
   ownViewRiskMode96: number;
   /** 第 96 回合 `signal96` = λ：忠臣／派西隊長（第 2 局起、非強制）在接近一樣乾淨的隊裡，挑「下一個隊長（有同樣的公開資訊、沒有我的私有資訊）看到這一隊之後，對誰是紅的看法最接近我」的隊：分數 = 乾淨機率 − λ × 差距。 */
   signal96: number;
+  /** 第 97 回合 `entropyCore97`（位元組合，0＝關）：資訊理論核心（`info/core97.ts`、`Round97.ts`）。1 = 讀（校準過的 log-LR）；2 = 藍方隊長照 U = −風險 + α·任務資訊 + αv·票資訊 + β·傳達 − ρ·共識錯時失敗 − γ·梅林曝光 挑隊；4 = 紅方不多出失敗；8 = 決定紀錄寫各項。 */
+  entropyCore97: number;
+  /** 第 97 回合 `entropyKappa97`：`entropyCore97` 的權重（見 `Round97.ts`；預設 = 兩邊都強的真人局反推的值）。 */
+  entropyKappa97: number;
+  /** 第 97 回合 `entropyAlpha97`：`entropyCore97` 的權重（見 `Round97.ts`；預設 = 兩邊都強的真人局反推的值）。 */
+  entropyAlpha97: number;
+  /** 第 97 回合 `entropyAlphaVotes97`：`entropyCore97` 的權重（見 `Round97.ts`；預設 = 兩邊都強的真人局反推的值）。 */
+  entropyAlphaVotes97: number;
+  /** 第 97 回合 `entropyBeta97`：`entropyCore97` 的權重（見 `Round97.ts`；預設 = 兩邊都強的真人局反推的值）。 */
+  entropyBeta97: number;
+  /** 第 97 回合 `entropyRho97`：`entropyCore97` 的權重（見 `Round97.ts`；預設 = 兩邊都強的真人局反推的值）。 */
+  entropyRho97: number;
+  /** 第 97 回合 `entropyGamma97`：`entropyCore97` 的權重（見 `Round97.ts`；預設 = 兩邊都強的真人局反推的值）。 */
+  entropyGamma97: number;
+  /** 第 97 回合 `entropyTau97`：`entropyCore97` 的權重（見 `Round97.ts`；預設 = 兩邊都強的真人局反推的值）。 */
+  entropyTau97: number;
   /** 第 95 回合 `knightCopyAny95`（0／1）：AI騎士 殘差層的照抄護欄看同一局前面每一次非強制提議（現行只看上一次）。 */
   knightCopyAny95: number;
   /** 第 95 回合 `knightExactCopy95`（0／1）：AI騎士 殘差層不能把引擎不是完全照派的隊換成完全照派（上一隊 − 上一個隊長 ＋ 自己）。 */
@@ -2322,6 +2338,14 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'ownViewRisk96',
   'ownViewRiskMode96',
   'signal96',
+  'entropyCore97',
+  'entropyKappa97',
+  'entropyAlpha97',
+  'entropyAlphaVotes97',
+  'entropyBeta97',
+  'entropyRho97',
+  'entropyGamma97',
+  'entropyTau97',
   'knightCopyAny95',
   'knightExactCopy95',
   'issue238Ai01',
@@ -2733,6 +2757,14 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   ownViewRisk96: 0,
   ownViewRiskMode96: 0,
   signal96: 0,
+  entropyCore97: 0,
+  entropyKappa97: 0,
+  entropyAlpha97: 0,
+  entropyAlphaVotes97: 0,
+  entropyBeta97: 0,
+  entropyRho97: 0,
+  entropyGamma97: 0,
+  entropyTau97: 0.1,
   knightCopyAny95: 0,
   knightExactCopy95: 0,
   issue238Ai01: 0,
@@ -3293,6 +3325,14 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   ownViewRisk96: 0,
   ownViewRiskMode96: 0,
   signal96: 0,
+  entropyCore97: 0,
+  entropyKappa97: 0,
+  entropyAlpha97: 0,
+  entropyAlphaVotes97: 0,
+  entropyBeta97: 0,
+  entropyRho97: 0,
+  entropyGamma97: 0,
+  entropyTau97: 0.1,
   knightCopyAny95: 0,
   knightExactCopy95: 0,
   issue238Ai01: 0,
@@ -3704,6 +3744,14 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   ownViewRisk96: 'AVALON_TUNING_OWN_VIEW_RISK_96',
   ownViewRiskMode96: 'AVALON_TUNING_OWN_VIEW_RISK_MODE_96',
   signal96: 'AVALON_TUNING_SIGNAL_96',
+  entropyCore97: 'AVALON_TUNING_ENTROPY_CORE_97',
+  entropyKappa97: 'AVALON_TUNING_ENTROPY_KAPPA_97',
+  entropyAlpha97: 'AVALON_TUNING_ENTROPY_ALPHA_97',
+  entropyAlphaVotes97: 'AVALON_TUNING_ENTROPY_ALPHA_VOTES_97',
+  entropyBeta97: 'AVALON_TUNING_ENTROPY_BETA_97',
+  entropyRho97: 'AVALON_TUNING_ENTROPY_RHO_97',
+  entropyGamma97: 'AVALON_TUNING_ENTROPY_GAMMA_97',
+  entropyTau97: 'AVALON_TUNING_ENTROPY_TAU_97',
   knightCopyAny95: 'AVALON_TUNING_KNIGHT_COPY_ANY_95',
   knightExactCopy95: 'AVALON_TUNING_KNIGHT_EXACT_COPY_95',
   issue238Ai01: 'AVALON_TUNING_ISSUE_238_AI_01',
@@ -4492,6 +4540,16 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     const value = raw === undefined ? 0.1 : Number.parseFloat(raw);
     if (!Number.isFinite(value) || value < 0 || value > 1) throw new Error(`ownViewRisk96 needs a number in [0, 1], got "${raw}"`);
     return { ownViewRisk96: value };
+  }
+  if (name === 'entropyCore97') {
+    const value = raw === undefined ? 15 : Number.parseInt(raw, 10);
+    if (!Number.isInteger(value) || value < 0 || value > 15) throw new Error(`entropyCore97 needs an integer 0–15, got "${raw}"`);
+    return { entropyCore97: value };
+  }
+  if (name === 'entropyKappa97' || name === 'entropyAlpha97' || name === 'entropyAlphaVotes97' || name === 'entropyBeta97' || name === 'entropyRho97' || name === 'entropyGamma97' || name === 'entropyTau97') {
+    const value = raw === undefined ? 0 : Number.parseFloat(raw);
+    if (!Number.isFinite(value) || value < -10 || value > 10) throw new Error(`${name} needs a number in [-10, 10], got "${raw}"`);
+    return { [name]: value } as Partial<AgentTuning>;
   }
   if (name === 'ownViewRiskMode96') {
     const value = raw === undefined ? 1 : Number.parseInt(raw, 10);
