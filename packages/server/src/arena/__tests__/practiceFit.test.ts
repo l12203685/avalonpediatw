@@ -17,6 +17,7 @@ import {
 } from '../practiceFit';
 import { practiceWithout, resolveProfileTuning, validateProfile, mergeProfileWithAdjust, HOUSE_AUTHOR, type BotProfile } from '../profile';
 import { buildFamilies, type Family } from '../styleKnights';
+import { applyPracticeSync } from '../practiceSync';
 import type { KnightSamples } from '../samples';
 
 const fam = (id: string): Family => buildFamilies().find((f) => f.id === id)!;
@@ -166,5 +167,24 @@ describe('practice layer in profiles', () => {
     expect(merged.practice).toBeUndefined();
     expect(resolveProfileTuning(merged, 'merlin', 'good').merlinNormalVote).toBe(0.7);
     expect(practiceWithout(practice, new Set(['goodBayesGood']))).toEqual(practice);
+  });
+});
+
+describe('GitHub-bound knights follow the site (practice sync)', () => {
+  const base: BotProfile = { schema: 1, name: 'AI騎士_測試', author: HOUSE_AUTHOR, style: '測試', official: true, roles: { merlin: { merlinNormalVote: 0.5 } } };
+  const pub = { fittedAt: '2026-12-03T10:00:00.000Z', games: 12, decisions: 80, roles: { merlin: { merlinNormalVote: 0 } } };
+
+  it('writes the site practice layer into profile.json, and removes it when the player turns it off', () => {
+    const next = applyPracticeSync(base, 'knight-test-01', { knightId: 'knight-test-01', practice: pub })!;
+    expect(next.practice).toEqual({ schema: 1, ...pub });
+    expect(next.roles).toEqual(base.roles); // 第 1 層不動
+    expect(applyPracticeSync(next, 'knight-test-01', { knightId: 'knight-test-01', practice: pub })).toBeNull();
+    const off = applyPracticeSync(next, 'knight-test-01', { knightId: 'knight-test-01' })!;
+    expect(off.practice).toBeUndefined();
+    expect(applyPracticeSync(base, 'knight-test-01', { knightId: 'knight-test-01' })).toBeNull();
+  });
+
+  it('refuses a practice layer with knobs outside the whitelist', () => {
+    expect(() => applyPracticeSync(base, 'knight-test-01', { knightId: 'knight-test-01', practice: { ...pub, roles: { merlin: { evil: 1 } } as never } })).toThrow();
   });
 });
