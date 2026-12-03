@@ -7,7 +7,9 @@ import { buildScenario, observationOf, type ScenarioAsk, type ScenarioFixture } 
 import { bayesOptionsOf } from './belief/BayesBelief';
 import { entropyCard97, entropyCoreTeam97, entropyVoteInfo97, round97Stats, weights97 } from './Round97';
 import { READ97, readTuning97 } from './info/read97';
-import { clearInfo97, entropyBits, infoText97, lastInfo97, priorEntropy97, teamCtx97, teamTerms97, views97 } from './info/core97';
+import {
+  cascade97, cascadeCore97, clearInfo97, entropyBits, factorView97, hasPrivateInfo97, infoText97, lastInfo97, priorEntropy97, teamCtx97, teamTerms97, views97,
+} from './info/core97';
 import type { PlayerObservation } from './types';
 
 // 0 刺客、7 莫甘娜、8 莫德雷德、6 奧伯倫、4 派西、3 梅林
@@ -24,10 +26,11 @@ const ALLOW = (): boolean => true;
 describe('round 97 knobs', () => {
   it('default off and parse', () => {
     expect(DEFAULT_AGENT_TUNING.entropyCore97).toBe(0);
-    expect(parseTuningFlag('entropyCore97')).toEqual({ entropyCore97: 15 });
+    expect(parseTuningFlag('entropyCore97')).toEqual({ entropyCore97: 63 });
     expect(parseTuningFlag('entropyCore97=6')).toEqual({ entropyCore97: 6 });
     expect(parseTuningFlag('entropyBeta97=-0.2')).toEqual({ entropyBeta97: -0.2 });
-    expect(() => parseTuningFlag('entropyCore97=16')).toThrow();
+    expect(parseTuningFlag('entropyCascade97=0.5')).toEqual({ entropyCascade97: 0.5 });
+    expect(() => parseTuningFlag('entropyCore97=64')).toThrow();
     expect(() => parseTuningFlag('entropyAlpha97=99')).toThrow();
   });
   it('bit 1 lays the calibrated reading on top; off = the same object', () => {
@@ -143,5 +146,63 @@ describe('vote breakdown (bit 8) does not change the vote', () => {
     expect(b.vote!.signalApprove).toBeGreaterThan(0);
     entropyVoteInfo97(T({}), { ...obs, myPlayerId: P('5') } as PlayerObservation, true);
     expect(lastInfo97(P('5'))).toBeUndefined();
+  });
+});
+
+describe('E8 cascade and E1 public belief × private factor', () => {
+  // 第 2 局：'6789' → '7890'（不同隊長、共用 789）= 瀑布的樣子；下一個隊長是 8 家
+  const REC2 = ['134', '245', '356', '467', '159', 'ooo', '6789', '7890'];
+  it('cascade core: the last two proposals by different leaders share all but one', () => {
+    const obs = obsAt(REC2, { kind: 'team', seat: '8' });
+    expect(cascadeCore97(obs)?.slice().sort()).toEqual(team('789').sort());
+    expect(cascadeCore97(obsAt(['134', '245'], { kind: 'team', seat: '3' }))).toBeNull();
+  });
+  it('only a seat with private information acts on it; the suspect is the most suspicious core member', () => {
+    // 8 家是下一個隊長；當成忠臣看（座位的私有資訊只有「我不是紅」）
+    const loyal = { ...obsAt(REC2, { kind: 'team', seat: '8' }), myRole: 'loyal', myTeam: 'good', seatTeam: 'good', knownEvils: [] } as PlayerObservation;
+    expect(hasPrivateInfo97(loyal)).toBe(false);
+    const v = views97(loyal, bayesOptionsOf(T({})))!;
+    expect(cascade97(loyal, v.own)).toBeNull();
+    const merlin = { ...loyal, myPlayerId: P('3'), myRole: 'merlin', knownEvils: team('076') } as PlayerObservation;
+    expect(hasPrivateInfo97(merlin)).toBe(true);
+    const vm = views97(merlin, bayesOptionsOf(T({})))!;
+    const cas = cascade97(merlin, vm.own)!;
+    expect(cas).not.toBeNull();
+    expect(cas.core).toContain(cas.suspect);
+    // 梅林看得到 7：最可疑的就是 7
+    expect(cas.suspect).toBe(P('7'));
+  });
+  it('the cascade term only counts with bit 16 (weight 0 otherwise → the same score)', () => {
+    const merlin = { ...obsAt(REC2, { kind: 'team', seat: '8' }), myPlayerId: P('3'), myRole: 'merlin', knownEvils: team('076') } as PlayerObservation;
+    const off = weights97(T({ entropyCore97: 2, entropyCascade97: 1 }));
+    expect(off.cascade).toBe(0);
+    const on = weights97(T({ entropyCore97: 18, entropyCascade97: 1 }));
+    expect(on.cascade).toBe(1);
+    const c = teamCtx97(merlin, bayesOptionsOf(T({})), 4, on)!;
+    const t = teamTerms97(c, team('3789'), on);
+    expect(t.cascade).toBeGreaterThan(0.99); // 7 在隊上：7 是紅的世界裡一定失敗
+    const c0 = teamCtx97(merlin, bayesOptionsOf(T({})), 4, off)!;
+    const t0 = teamTerms97(c0, team('3789'), off);
+    expect(t0.cascade).toBe(0);
+    expect(t.u).toBeCloseTo(t0.u - t.cascade, 9);
+  });
+  it('E1: the factorised view keeps Merlin inside his sight and reports how far the current belief is from it', () => {
+    const merlin = { ...obsAt(REC, { kind: 'team', seat: '1' }), myPlayerId: P('3'), myRole: 'merlin', knownEvils: team('076') } as PlayerObservation;
+    const v = views97(merlin, bayesOptionsOf(T({})))!;
+    const fv = factorView97(merlin, v)!;
+    expect(fv.klBits).toBeGreaterThanOrEqual(0);
+    const must = team('076').reduce((m, id) => m | fv.post.bitOf(id), 0);
+    fv.post.worlds.forEach((w, j) => { if (fv.post.wts[j] > 0) expect(w & must).toBe(must); });
+    // 紅方不適用
+    const red = { ...merlin, myRole: 'morgana', myTeam: 'evil', seatTeam: 'evil' } as PlayerObservation;
+    expect(factorView97(red, v)).toBeNull();
+  });
+  it('bit 32 makes the leader use the factorised view; off the team pick is untouched', () => {
+    const obs = obsAt(REC, { kind: 'team', seat: '1' });
+    const act = { type: 'team_select' as const, teamIds: team('1590') };
+    expect(entropyCoreTeam97(T({ entropyCore97: 32 }), obs, act, ALLOW)).toBe(act);
+    clearInfo97();
+    entropyCoreTeam97(T({ entropyCore97: 34 }), obs, act, ALLOW);
+    expect(lastInfo97(obs.myPlayerId)?.factorKl).toBeGreaterThanOrEqual(0);
   });
 });

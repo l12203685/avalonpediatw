@@ -9,6 +9,8 @@
  *       U = −risk + α·eig + αv·eigVotes + β·signal − ρ·robust − γ·leak 最大的隊（梅林才有 leak）；權重 = 真人反推（`entropy*97`）。
  *   4 = 紅方任務牌：相認的紅不出比需要更多的失敗（照座位順序前 need 個出；紅方已兩勝時照舊）。
  *   8 = 每一個決定都把各項寫進「最後一個決定的分解」（決定紀錄用；`lastInfo97`）。不改任何決定。
+ *   16 = 位元 2 再加瀑布項（E8，文獻 PR #390）：瀑布中、自己有私有資訊時，扣 ρc ×「核心裡自己最懷疑的那一家是紅時這一隊會失敗的機率」（`entropyCascade97`）。
+ *   32 = 位元 2 的自己看法改用「公開看法 × 私有因子」（E1）：拿掉現行信念裡不是資訊的自我先驗。
  * 權重：`entropyDirty97`、`entropyKappa97`、`entropyAlpha97`、`entropyAlphaVotes97`、`entropyBeta97`、`entropyRho97`、`entropyGamma97`、`entropyTau97`
  * （預設 = 兩邊都強的真人局條件 logit 擬合的值，`scripts/infoCore97Fit.py`；`docs/ai/gap/r97/fit.md`）。
  */
@@ -23,7 +25,7 @@ import {
 } from './info/core97';
 
 /** 診斷計數（自我對打拆解用；不影響決策）。 */
-export const round97Stats = { teamSeen: 0, teamSwap: 0, merlinSeen: 0, cardSeen: 0, cardCap: 0 };
+export const round97Stats = { teamSeen: 0, teamSwap: 0, merlinSeen: 0, cardSeen: 0, cardCap: 0, cascadeSeen: 0 };
 
 export { READ97, readTuning97 } from './info/read97';
 
@@ -41,6 +43,7 @@ export function weights97(t: Readonly<Partial<AgentTuning>>): InfoWeights97 {
     rho: t.entropyRho97 ?? 0,
     gamma: t.entropyGamma97 ?? 0,
     tau: t.entropyTau97 ?? 0.1,
+    cascade: (entropyMode97(t) & 16) !== 0 ? t.entropyCascade97 ?? 0 : 0,
   };
 }
 
@@ -62,9 +65,10 @@ export function entropyCoreTeam97(tuning: Readonly<AgentTuning>, obs: PlayerObse
   if ((obs.failCount ?? 0) >= 4 || obs.allPlayerIds.length !== 10) return action;
   const w = weights97(tuning);
   const size = action.teamIds.length;
-  const c = teamCtx97(obs, opts97(tuning), size, w);
+  const c = teamCtx97(obs, opts97(tuning), size, w, { factor: (mode & 32) !== 0 });
   if (!c) return action;
   round97Stats.teamSeen++;
+  if (c.cascade) round97Stats.cascadeSeen++;
   const me = obs.myPlayerId;
   const k0 = key(action.teamIds);
   const round = obs.currentRound ?? 1;
@@ -95,7 +99,11 @@ export function entropyCoreTeam97(tuning: Readonly<AgentTuning>, obs: PlayerObse
     const h = hash01(`${me}|${round}|${obs.failCount ?? 0}|${key(t.team)}|ec97`);
     if (!best || t.u > best.u + 1e-12 || (Math.abs(t.u - best.u) <= 1e-12 && h < bestH)) { best = t; bestH = h; }
   }
-  const b: InfoBreakdown97 = { ...breakdownBase97(obs, 'team', c.views), chosen: best ?? engine, engine, changed: best !== null };
+  const b: InfoBreakdown97 = {
+    ...breakdownBase97(obs, 'team', c.views), chosen: best ?? engine, engine, changed: best !== null,
+    ...(c.cascade ? { cascadeCore: c.cascade.core, cascadeSuspect: c.cascade.suspect } : {}),
+    ...(c.factorKl !== undefined ? { factorKl: c.factorKl } : {}),
+  };
   recordInfo97(me, b);
   if (!best) return action;
   round97Stats.teamSwap++;

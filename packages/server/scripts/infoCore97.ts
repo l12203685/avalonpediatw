@@ -8,6 +8,9 @@
  * --part features（反推權重用）：藍方隊長（忠臣、派西、梅林）每一次非強制、隊上有自己的提議，候選 = 同樣人數、有自己的每一隊；
  *   每一隊寫 core97 的各項（pDirty、eReds、mapClean、cleanPub、eig、eigVotes、robust、copy、leak）＋實際選了哪一隊。一行一個決策點，
  *   只有座位編號、角色與數字（沒有名字）。`scripts/infoCore97Fit.py` 讀它做條件 logit。
+ *   第 10 欄 cascade（E8）：瀑布中、隊長有私有資訊時，「核心裡他最懷疑的那一家是紅」的世界裡這一隊會失敗的機率；每一行另記 cas（瀑布的樣子）、
+ *   priv（有沒有私有資訊）、keep（選的隊有沒有留住整個核心）、coreRed（核心裡真的有紅）。
+ *   `--all-leaders`（E2 可讀的空間）：紅方隊長也寫，用「假設他是忠臣」的看法（`publicView93`）算同樣的欄位，camp = evil。
  * --part entropy（熵的軌跡）：每一局每一局任務開始前（第 1 次提議）與局末：每一個藍方座位自己看法、公開看法的紅方集合熵（位元）；
  *   刺客（四個紅方相認，世界線模型）眼中梅林是誰的熵、真梅林的機率。輸出只有合計數字。
  */
@@ -20,7 +23,8 @@ import { campOf, type ReplayGame } from '../src/ai/benchmark/sheetsReplay';
 import { replayGamesFromDataset, type DatasetHeader, type DatasetTuple } from '../src/ai/benchmark/datasetReplay';
 import { hideLobbyOrder } from '../src/bots/simulation/aiRead';
 import { entropyBits, merlinLeak97, teamCtx97, teamTerms97, teamsWithMe97, views97, type InfoWeights97 } from '../src/ai/info/core97';
-import { key } from '../src/ai/Round93';
+import { key, publicView93 } from '../src/ai/Round93';
+import { cascadeCore97, factorView97, hasPrivateInfo97 } from '../src/ai/info/core97';
 import { worldLines75 } from '../src/ai/assassin/WorldLines75';
 import type { PlayerObservation, Role } from '../src/ai/types';
 
@@ -84,6 +88,7 @@ function partFeatures(games: G[], sk: number, sn: number, out: string): void {
   let n = 0;
   let skipped = 0;
   const strongOnly = argv.includes('--strong-only');
+  const allLeaders = argv.includes('--all-leaders');
   games.forEach((d, gi) => {
     if (gi % sn !== sk || (strongOnly && !d.strong)) return;
     const g = d.game;
@@ -91,11 +96,13 @@ function partFeatures(games: G[], sk: number, sn: number, out: string): void {
       const p = g.proposals[pi];
       if (p.forced) continue;
       const role = g.seatRoles[p.leaderSeat - 1];
-      if (RED.has(role)) continue;
+      const red = RED.has(role);
+      if (red && !allLeaders) continue;
       const actual = p.teamSeats.map(seatId);
-      const obs = hideLobbyOrder(buildReplayObservation(g, p.leaderSeat, { kind: 'team_select', proposal: pi }));
+      const obs0 = hideLobbyOrder(buildReplayObservation(g, p.leaderSeat, { kind: 'team_select', proposal: pi }));
+      const obs = red ? publicView93(obs0) : obs0;
       if (!actual.includes(obs.myPlayerId)) { skipped++; continue; }
-      const c = teamCtx97(obs, opts, actual.length, W0);
+      const c = teamCtx97(obs, opts, actual.length, W0, { cascade: true });
       if (!c) continue;
       const teams = teamsWithMe97(obs, actual.length);
       const ak = key(actual);
@@ -104,9 +111,13 @@ function partFeatures(games: G[], sk: number, sn: number, out: string): void {
       const leak = role === 'merlin' ? merlinLeak97(obs, c.views.own, teams) : null;
       const rows = teams.map((t, i) => {
         const x = teamTerms97(c, t, W0);
-        return [r4(x.pDirty), r4(x.eReds), x.mapClean, r4(x.cleanPub), r4(x.eig), r4(x.eigVotes), r4(x.robust), x.copy, leak ? r4(leak[i]) : 0];
+        return [r4(x.pDirty), r4(x.eReds), x.mapClean, r4(x.cleanPub), r4(x.eig), r4(x.eigVotes), r4(x.robust), x.copy, leak ? r4(leak[i]) : 0, r4(x.cascade)];
       });
-      fs.writeSync(fd, JSON.stringify({ gi, s: d.strong ? 1 : 0, hb: d.hb, role, r: p.round, a: p.attempt, y: idx, div: r4(c.views.divergence), x: rows }) + '\n');
+      const core = cascadeCore97(obs);
+      const redIds = new Set(g.seatRoles.map((r0, i) => (RED.has(r0) ? seatId(i + 1) : '')).filter(Boolean));
+      const extra = core ? { cas: 1, keep: core.every((id) => actual.includes(id)) ? 1 : 0, coreRed: core.some((id) => redIds.has(id)) ? 1 : 0 } : { cas: 0 };
+      const fv = red ? null : factorView97(obs, c.views);
+      fs.writeSync(fd, JSON.stringify({ gi, s: d.strong ? 1 : 0, hb: d.hb, role, camp: red ? 'evil' : 'good', r: p.round, a: p.attempt, y: idx, div: r4(c.views.divergence), priv: hasPrivateInfo97(obs) ? 1 : 0, ...extra, ...(fv ? { kl: r4(fv.klBits) } : {}), x: rows }) + '\n');
       n++;
     }
   });
@@ -187,10 +198,10 @@ function main(): void {
     const lim = Number(arg('--limit') ?? '1000');
     games = fs.readFileSync(botPath, 'utf8').split('\n').filter(Boolean).slice(0, lim).map((l) => ({ game: botGame(JSON.parse(l)), strong: false, hb: '-' } as G));
     const nm = arg('--name') ?? 'bot';
-    tags = () => [nm];
+    tags = (): string[] => [nm];
   } else {
     games = humanGames();
-    tags = (d) => ['h_all', ...(d.hb !== '-' ? [`h_all${d.hb}`] : []), ...(d.strong ? ['h_strong'] : [])];
+    tags = (d: G): string[] => ['h_all', ...(d.hb !== '-' ? [`h_all${d.hb}`] : []), ...(d.strong ? ['h_strong'] : [])];
   }
   if (part === 'features') { partFeatures(games, sk, sn, arg('--out') ?? 'features.jsonl'); return; }
   partEntropy(games, sk, sn, tags);

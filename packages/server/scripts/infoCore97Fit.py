@@ -14,13 +14,18 @@
   robust：共識最像好人的那一家是紅的世界裡會失敗的機率
   leak：梅林（刺客世界線看完之後「我是梅林」變大幾倍，log2）；其他角色 0
   copy：完全照派（只拿來看真人的偏好，引擎的分數不用它）
+  cascade（E8，第 10 欄；舊檔沒有這欄 = 不用）：瀑布中、有私有資訊時，核心裡自己最懷疑的那一家是紅的世界裡會失敗的機率
+另外三個量測（新檔才有）：
+  E2 可讀的空間：用藍方的擬合模型算每一次提議「忠臣／藍方會這樣派」的對數機率，紅方隊長（`--all-leaders`）也算；這個分數能分出隊長陣營多少位元。
+  E8 瀑布：瀑布中的藍方隊長留住整個核心的比例（核心裡真的有紅／沒有紅、有沒有私有資訊）。
+  E1 分解：現行信念和「公開 × 私有因子」的 KL（位元），按角色。
 換成引擎的權重：除以 k = −(θ_pDirty + θ_eReds)（風險的單位 = 多一個紅）：w = −θ_pDirty/k、κ = −θ_eReds/k、α = θ_eig/k、β = θ_signal/k、ρ = −θ_robust/k、γ = −θ_leak/k。
 輸出只有合計數字。
 """
 import argparse, json, math
 import numpy as np
 
-COLS = ['pDirty', 'eReds', 'mapClean', 'cleanPub', 'eig', 'eigVotes', 'robust', 'copy', 'leak']
+COLS = ['pDirty', 'eReds', 'mapClean', 'cleanPub', 'eig', 'eigVotes', 'robust', 'copy', 'leak', 'cascade']
 
 
 def load(paths):
@@ -45,7 +50,8 @@ def design(D, feats, tau):
                 lp = z - math.log(np.exp(z).sum())
                 cols.append(-lp / math.log(2))
             else:
-                cols.append(X[:, COLS.index(f)])
+                i = COLS.index(f)
+                cols.append(X[:, i] if i < X.shape[1] else np.zeros(len(X)))
         out.append((np.stack(cols, 1), d['y']))
     return out
 
@@ -105,6 +111,86 @@ def loglik(data, th):
     return ll
 
 
+def _mi_bits(xs, ys, bins=10):
+    """I(分數分箱; 陣營)，位元／每一次提議（Miller–Madow 修正）。"""
+    if not xs:
+        return float('nan'), 0
+    qs = np.quantile(xs, np.linspace(0, 1, bins + 1)[1:-1])
+    b = np.searchsorted(qs, xs)
+    n = len(xs)
+    tab = np.zeros((bins, 2))
+    for bi, y in zip(b, ys):
+        tab[bi, y] += 1
+    def H(c):
+        c = c[c > 0]
+        p = c / c.sum()
+        return float(-(p * np.log2(p)).sum()) + (len(c) - 1) / (2 * c.sum() * math.log(2))
+    hy = H(tab.sum(0))
+    hyx = sum(tab[i].sum() / n * H(tab[i]) for i in range(bins) if tab[i].sum() > 0)
+    return max(0.0, hy - hyx), n
+
+
+def e2e8e1(ALL, bots_all, res, tau):
+    out = []
+    srcs = {'真人（全部）': ALL, '真人（兩邊都強）': [d for d in ALL if d['s'] == 1]}
+    for nm, D in bots_all.items():
+        srcs[nm] = D
+    # E2：用真人兩邊都強、藍方的 full 模型當「藍方隊長的打法」
+    f = res['fits'].get('h_strong|full')
+    if f and any(d.get('camp') == 'evil' for d in ALL):
+        out += ['## E2 可讀的空間：「藍方會這樣派嗎」能分出隊長陣營多少', '',
+                '分數 = 藍方模型（兩邊都強的真人局擬合）給實際那一隊的 log2 機率 − log2(1/候選數)。紅方隊長用「假設他是忠臣」的看法算。',
+                '', '| 資料 | 提議數（紅方隊長） | 分數平均 藍／紅 | I(分數; 隊長陣營)（毫位元／提議） | 第 1 局 | 第 2 局起 |', '|---|---|---|---|---|---|']
+        for nm, D in srcs.items():
+            D = [d for d in D if 'camp' in d]
+            if len(D) < 50:
+                continue
+            fs = f['feats']
+            th = np.array(f['theta'])
+            sc, ys, rr = [], [], []
+            for d in D:
+                X, _ = design([d], [x for x in fs], tau)[0]
+                u = X @ th
+                u = u - u.max()
+                lp = u - math.log(np.exp(u).sum())
+                sc.append((lp[d['y']] + math.log(len(u))) / math.log(2))
+                ys.append(1 if d['camp'] == 'evil' else 0)
+                rr.append(d['r'])
+            sc, ys, rr = np.array(sc), np.array(ys), np.array(rr)
+            mi, n = _mi_bits(list(sc), list(ys))
+            m1, _ = _mi_bits(list(sc[rr == 1]), list(ys[rr == 1]))
+            m2, _ = _mi_bits(list(sc[rr >= 2]), list(ys[rr >= 2]))
+            out.append(f'| {nm} | {n}（{int(ys.sum())}） | {sc[ys == 0].mean():+.2f}／{sc[ys == 1].mean():+.2f} | {1000 * mi:.1f} | {1000 * m1:.1f} | {1000 * m2:.1f} |')
+            res.setdefault('e2', {})[nm] = {'n': n, 'mi': mi, 'mi_r1': m1, 'mi_r2p': m2, 'blue': float(sc[ys == 0].mean()), 'red': float(sc[ys == 1].mean())}
+        out.append('')
+    # E8：瀑布中的藍方隊長
+    if any('cas' in d for d in ALL):
+        out += ['## E8 瀑布中的藍方隊長：留住整個核心的比例', '', '瀑布 = 最近兩次提議（不同隊長）共用同一個核心（至多差一人、至少兩人）。',
+                '', '| 資料 | 瀑布中的提議 | 留住核心（核心乾淨） | 留住核心（核心有紅） | 有私有資訊：乾淨／有紅 | 沒有私有資訊：乾淨／有紅 |', '|---|---|---|---|---|---|']
+        for nm, D in srcs.items():
+            D = [d for d in D if d.get('camp', 'good') == 'good' and d.get('cas') == 1]
+            if len(D) < 30:
+                continue
+            def rate(F):
+                F = list(F)
+                return f'{100 * sum(d["keep"] for d in F) / len(F):.0f}%（{len(F)}）' if F else '—'
+            out.append(f'| {nm} | {len(D)} | {rate(d for d in D if not d["coreRed"])} | {rate(d for d in D if d["coreRed"])} | '
+                       f'{rate(d for d in D if d["priv"] and not d["coreRed"])}／{rate(d for d in D if d["priv"] and d["coreRed"])} | '
+                       f'{rate(d for d in D if not d["priv"] and not d["coreRed"])}／{rate(d for d in D if not d["priv"] and d["coreRed"])} |')
+        out.append('')
+    # E1：KL
+    if any('kl' in d for d in ALL):
+        out += ['## E1 公共信念＋私有因子：現行信念和分解後的看法差多少（KL，位元；藍方隊長派隊時）', '', '| 資料 | 忠臣 | 派西維爾 | 梅林 |', '|---|---|---|---|']
+        for nm, D in srcs.items():
+            cells = []
+            for role in ('loyal', 'percival', 'merlin'):
+                ks = [d['kl'] for d in D if d.get('role') == role and 'kl' in d]
+                cells.append(f'{np.mean(ks):.3f}（{len(ks)}）' if ks else '—')
+            out.append(f'| {nm} | ' + ' | '.join(cells) + ' |')
+        out.append('')
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--feat', action='append', default=[])
@@ -112,7 +198,8 @@ def main():
     ap.add_argument('--json')
     ap.add_argument('--md')
     a = ap.parse_args()
-    H = load(a.feat)
+    ALL = load(a.feat)
+    H = [d for d in ALL if d.get('camp', 'good') == 'good']
     groups = {
         'h_strong': [d for d in H if d['s'] == 1],
         'h_all': H,
@@ -123,9 +210,11 @@ def main():
         'h_all_loyal': [d for d in H if d['role'] == 'loyal'],
         'h_all_percival': [d for d in H if d['role'] == 'percival'],
     }
+    bots_all = {}
     for spec in a.name:
         nm, p = spec.split('=', 1)
-        groups[nm] = load([p])
+        bots_all[nm] = load([p])
+        groups[nm] = [d for d in bots_all[nm] if d.get('camp', 'good') == 'good']
     # 聽者的 τ：只用 cleanPub（同一個 θ 的倒數），用全部真人
     th_l, _, _ = fit(design(H, ['cleanPub'], 1.0), 1)
     tau = 1.0 / th_l[0] if th_l[0] > 0 else 0.1
@@ -137,13 +226,17 @@ def main():
         'full': full,
         'full+copy': full + ['copy'],
     }
+    has_cas = any(len(d['x'][0]) > 9 for d in H)
+    if has_cas:
+        models['full+cascade'] = full + ['cascade']
     res = {'tau': tau, 'n': {g: len(v) for g, v in groups.items()}, 'fits': {}}
     for g, D in groups.items():
         if len(D) < 30:
             continue
         for mn, feats in models.items():
             anyleak = any(any(r[8] != 0 for r in d['x']) for d in D)
-            fs = [f for f in feats if f != 'leak' or anyleak]
+            anycas = any(len(d['x'][0]) > 9 and any(r[9] != 0 for r in d['x']) for d in D)
+            fs = [f for f in feats if (f != 'leak' or anyleak) and (f != 'cascade' or anycas)]
             data = design(D, fs, tau)
             th, se, ll = fit(data, len(fs))
             null = sum(-math.log(len(X)) for X, _ in data)
@@ -170,6 +263,18 @@ def main():
         k = -(th['pDirty'] + th['eReds'])
         res['weights_all'] = {'dirty': -th['pDirty'] / k, 'kappa': -th['eReds'] / k, 'alpha': th['eig'] / k, 'alphaVotes': th['eigVotes'] / k, 'beta': th['signal'] / k,
                               'rho': -th['robust'] / k, 'gamma': -th.get('leak', 0) / k}
+    f = res['fits'].get('h_strong|full+cascade')
+    if f and 'cascade' in f['feats']:
+        th = dict(zip(f['feats'], f['theta']))
+        se = dict(zip(f['feats'], f['se']))
+        k = -(th['pDirty'] + th['eReds'])
+        res['cascade_strong'] = {'rhoC': -th['cascade'] / k, 'se': se['cascade'] / k, 'theta': th['cascade']}
+    f = res['fits'].get('h_all|full+cascade')
+    if f and 'cascade' in f['feats']:
+        th = dict(zip(f['feats'], f['theta']))
+        k = -(th['pDirty'] + th['eReds'])
+        res['cascade_all'] = {'rhoC': -th['cascade'] / k, 'theta': th['cascade']}
+    extra = e2e8e1(ALL, bots_all, res, tau)
     if a.json:
         json.dump(res, open(a.json, 'w'), indent=1)
     lines = [f'聽者的 τ = {tau:.4f}（只看公開乾淨機率的模型，全部真人）', '', '| 組 | 模型 | 決策點 | 欄位 = 係數 ± 標準誤 | 對數概似 | 擬合度（1 − LL/LL0） |', '|---|---|---|---|---|---|']
@@ -186,6 +291,10 @@ def main():
         if nm in res:
             w = res[nm]
             lines.append(f'- 引擎權重（{nm}；風險的單位 = 多一個紅）：w = {w["dirty"]:.3f}、κ = {w["kappa"]:.3f}、α = {w["alpha"]:.3f}、αv = {w["alphaVotes"]:.3f}、β = {w["beta"]:.4f}、ρ = {w["rho"]:.3f}、γ = {w["gamma"]:.3f}')
+    for nm in ('cascade_strong', 'cascade_all'):
+        if nm in res:
+            lines.append(f'- 瀑布項（{nm}）：ρc = {res[nm]["rhoC"]:.3f}（係數 {res[nm]["theta"]:+.2f}）')
+    lines += [''] + extra
     md = '\n'.join(lines) + '\n'
     if a.md:
         open(a.md, 'w').write(md)

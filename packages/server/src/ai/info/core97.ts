@@ -25,6 +25,13 @@
  * 紅方任務牌：不出比需要更多的失敗（多出的失敗＝純洩漏；第 4 局 4 人任務 3 張失敗＝四個人都曝光）：相認的紅裡照座位順序前 need 個出失敗。
  * 刺殺：照刺客的世界線 argmax P(梅林)（現行就是），這裡只記 P(梅林) 的熵。
  *
+ * 第 97 回合後段（文獻 PR #390 的候選，併進同一個核心）：
+ *   E8 資訊瀑布（`cascade97`）：最近兩次提議（不同隊長）共用同一個核心（至多差一人）時算「瀑布中」；有私有資訊的藍方隊長（梅林、派西、湖過人、
+ *       坐過失敗的隊）多問一句「核心裡我自己最懷疑的那一家如果是紅」——`cascade` = 那些世界裡這一隊會失敗的機率，權重 ρc。
+ *   E1 公共信念＋私有因子（`factorView97`）：自己的看法 = 公開看法 × 自己私有資訊的概似（角色視野、湖到的真實結果）再正規化；和現行信念的差
+ *       （`klBits`）就是現行信念裡「不是資訊」的那一塊（例如第 38 回合 `ownView` 的自我先驗）。開著時（位元 32）核心用分解後的看法。
+ *   E2 反事實讀提議（「忠臣會不會這樣派」）：這回合只量可讀的空間（`scripts/infoCore97.ts --part features --all-leaders`），還沒接進信念。
+ *
  * 這個檔不 import 決策模組（ForwardAgent、HeuristicAgent），只有純函式與一個「最後一個決定的分解」的暫存（給決定紀錄）。
  */
 import type { PlayerObservation } from '../types';
@@ -46,6 +53,8 @@ export interface InfoWeights97 {
   gamma: number;
   /** 公開聽者的軟最大溫度（乾淨機率的單位）。 */
   tau: number;
+  /** E8：瀑布中「核心裡最可疑的那一家是紅」時這一隊會失敗的機率的權重（ρc；0 = 不算）。 */
+  cascade?: number;
 }
 
 export interface Post97 { worlds: readonly number[]; wts: readonly number[]; bitOf: (id: string) => number }
@@ -65,6 +74,8 @@ export interface TeamTerms97 {
   signal: number;
   robust: number;
   leak: number;
+  /** E8：瀑布中、核心裡自己最懷疑的那一家是紅的世界裡，這一隊會失敗的機率（不在瀑布中／沒有私有資訊 = 0）。 */
+  cascade: number;
   /** 上一隊 − 上一個隊長 ＋ 自己（完全照派）。 */
   copy: number;
   risk: number;
@@ -85,6 +96,11 @@ export interface InfoBreakdown97 {
   divergence: number;
   /** 共識最像好人的那一家（公開看法）。 */
   consensusFavourite?: string;
+  /** E8：瀑布中的核心與自己最懷疑的那一家。 */
+  cascadeCore?: string[];
+  cascadeSuspect?: string;
+  /** E1：現行信念和「公開 × 私有因子」的差（KL，位元）。 */
+  factorKl?: number;
   chosen?: TeamTerms97;
   engine?: TeamTerms97;
   /** 票：贊成的那一邊、反對的那一邊。 */
@@ -197,6 +213,92 @@ export interface TeamCtx97 {
   robustPost: Post97 | null;
   prevTeam: { leader: string; team: readonly string[] } | null;
   cells: (red: boolean, on: boolean, hasRed: boolean) => number;
+  /** E8：瀑布中（且自己有私有資訊）→ 核心、最可疑的那一家、那一家是紅的世界；其他 null。 */
+  cascade: Cascade97 | null;
+  /** E1：用了分解後的看法時，和現行信念的差（位元）。 */
+  factorKl?: number;
+}
+
+/** 自己有沒有公開資訊以外的私有資訊（梅林、派西、湖過人、坐過失敗的隊＝自己出的成功牌）。 */
+export function hasPrivateInfo97(obs: PlayerObservation): boolean {
+  if (obs.publicLoyalView === true) return false;
+  if (obs.myRole === 'merlin' || obs.myRole === 'percival') return true;
+  if ((obs.myLakeResults ?? []).length > 0) return true;
+  return (obs.questHistory ?? []).some((q) => q.result === 'fail' && q.team.includes(obs.myPlayerId));
+}
+
+export interface Cascade97 { core: string[]; suspect: string; post: Post97 }
+
+/** 瀑布的樣子：最近兩次提議（不同隊長）共用的核心，至多差一人、至少兩人。不是 → null。 */
+export function cascadeCore97(obs: PlayerObservation): string[] | null {
+  const v = obs.voteHistory ?? [];
+  if (v.length < 2) return null;
+  const a = v[v.length - 2];
+  const b = v[v.length - 1];
+  if (a.leader === b.leader) return null;
+  const core = b.team.filter((id) => a.team.includes(id));
+  if (core.length < 2 || core.length < Math.min(a.team.length, b.team.length) - 1) return null;
+  return [...core];
+}
+
+/** E8：瀑布中、而且自己有私有資訊 → 核心裡自己最懷疑的那一家（自己除外）與「他是紅」的世界。 */
+export function cascade97(obs: PlayerObservation, own: Post97): Cascade97 | null {
+  if (!hasPrivateInfo97(obs)) return null;
+  const core = cascadeCore97(obs);
+  if (!core) return null;
+  let suspect: string | undefined;
+  let sp = -1;
+  for (const id of core) {
+    if (id === obs.myPlayerId) continue;
+    const p = shareOf(own, id);
+    if (p > sp) { sp = p; suspect = id; }
+  }
+  if (!suspect || !(sp > 1e-6)) return null;
+  const b = own.bitOf(suspect);
+  const ws = own.worlds.map((wd, j) => ((wd & b) !== 0 ? own.wts[j] : 0));
+  const t = ws.reduce((x, y) => x + y, 0);
+  if (!(t > 1e-9)) return null;
+  return { core, suspect, post: { worlds: own.worlds, wts: ws.map((x) => x / t), bitOf: own.bitOf } };
+}
+
+/** E1：自己私有資訊的概似（每一個世界 0／1）。紅方 → null（紅方知道答案）。 */
+export function privateFactor97(obs: PlayerObservation, post: Post97): ((w: number) => number) | null {
+  if ((obs.seatTeam ?? obs.myTeam) === 'evil') return null;
+  const me = post.bitOf(obs.myPlayerId);
+  let must = 0;
+  let thumbs = 0;
+  if (obs.myRole === 'merlin') must = (obs.knownEvils ?? []).reduce((m, id) => m | post.bitOf(id), 0);
+  if (obs.myRole === 'percival' && (obs.knownWizards ?? []).length === 2) thumbs = (obs.knownWizards ?? []).reduce((m, id) => m | post.bitOf(id), 0);
+  const lakes = (obs.myLakeResults ?? []).map((l) => ({ b: post.bitOf(l.targetId), red: l.result === 'evil' })).filter((l) => l.b !== 0);
+  return (w) => {
+    if (w & me) return 0;
+    if ((w & must) !== must) return 0;
+    if (thumbs && popcount(w & thumbs) !== 1) return 0;
+    for (const l of lakes) if (((w & l.b) !== 0) !== l.red) return 0;
+    return 1;
+  };
+}
+
+/** E1：公開看法 × 私有因子（正規化）＋和現行信念的 KL（位元，現行 ‖ 分解）。不適用 → null。 */
+export function factorView97(obs: PlayerObservation, views: Views97): { post: Post97; klBits: number } | null {
+  const f = privateFactor97(obs, views.pub);
+  if (!f) return null;
+  const pub = views.pub;
+  const own = views.own;
+  const ws = pub.worlds.map((w, j) => pub.wts[j] * f(w));
+  const t = ws.reduce((a, x) => a + x, 0);
+  if (!(t > 1e-12)) return null;
+  const q = new Map<number, number>();
+  pub.worlds.forEach((w, j) => { if (ws[j] > 0) q.set(w, ws[j] / t); });
+  // 兩個後驗的世界用同一套座位位元（同一局、同一組座位）；現行信念的世界 → 分解後的機率
+  let kl = 0;
+  for (let j = 0; j < own.worlds.length; j++) {
+    const p = own.wts[j];
+    if (!(p > 0)) continue;
+    const qq = q.get(own.worlds[j]) ?? 1e-12;
+    kl += p * Math.log2(p / qq);
+  }
+  return { post: { worlds: pub.worlds, wts: ws.map((x) => x / t), bitOf: pub.bitOf }, klBits: kl };
 }
 
 export function teamsWithMe97(obs: PlayerObservation, size: number): string[][] {
@@ -204,9 +306,22 @@ export function teamsWithMe97(obs: PlayerObservation, size: number): string[][] 
   return combos(obs.allPlayerIds.filter((id) => id !== me), size - 1).map((fill) => [me, ...fill]);
 }
 
-export function teamCtx97(obs: PlayerObservation, opts: Readonly<BayesOptions>, size: number, w: Readonly<InfoWeights97>): TeamCtx97 | null {
-  const views = views97(obs, opts);
-  if (!views) return null;
+export interface TeamCtxOpts97 {
+  /** E8：算瀑布（權重 0 時也算，量測用）。 */
+  cascade?: boolean;
+  /** E1：自己的看法用「公開 × 私有因子」。 */
+  factor?: boolean;
+}
+
+export function teamCtx97(obs: PlayerObservation, opts: Readonly<BayesOptions>, size: number, w: Readonly<InfoWeights97>, xo: Readonly<TeamCtxOpts97> = {}): TeamCtx97 | null {
+  const v0 = views97(obs, opts);
+  if (!v0) return null;
+  let views = v0;
+  let factorKl: number | undefined;
+  if (xo.factor === true) {
+    const fv = factorView97(obs, v0);
+    if (fv) { views = { ...v0, own: fv.post, hOwn: entropyBits(fv.post.wts) }; factorKl = fv.klBits; }
+  }
   const round = obs.currentRound ?? 1;
   const need = failsRequired(obs, round);
   // 公開聽者：好人隊長照公開看法的乾淨機率軟最大挑隊
@@ -230,7 +345,8 @@ export function teamCtx97(obs: PlayerObservation, opts: Readonly<BayesOptions>, 
   const tab = new Map<string, number>();
   for (const red of [false, true]) for (const on of [false, true]) for (const hr of [false, true]) tab.set(`${red}|${on}|${hr}`, bayesVoteCell(opts, red ? 'evil' : 'good', on, hr, round));
   const cells = (red: boolean, on: boolean, hasRed: boolean): number => tab.get(`${red}|${on}|${hasRed}`) ?? 0.5;
-  return { obs, views, opts, round, need, listenerLog, robustPost, prevTeam, cells };
+  const cascade = xo.cascade === true || (w.cascade ?? 0) !== 0 ? cascade97(obs, views.own) : null;
+  return { obs, views, opts, round, need, listenerLog, robustPost, prevTeam, cells, cascade, ...(factorKl !== undefined ? { factorKl } : {}) };
 }
 
 /** 一隊的各項（leak 先填 0，梅林另外算）。 */
@@ -254,9 +370,10 @@ export function teamTerms97(c: TeamCtx97, team: readonly string[], w: Readonly<I
   const robust = c.robustPost ? 1 - cleanIn(c.robustPost, team, c.need) : pDirty;
   const copy = c.prevTeam && isExactCopy93(team, c.obs.myPlayerId, c.prevTeam) ? 1 : 0;
   const cleanPub = cleanIn(pub, team, c.need);
+  const cascade = c.cascade ? 1 - cleanIn(c.cascade.post, team, c.need) : 0;
   const risk = w.dirty * pDirty + w.kappa * eReds;
-  const u = -risk + w.alpha * eig + w.alphaVotes * eigVotes + w.beta * signal - w.rho * robust;
-  return { team: [...team], pDirty, eReds, mapClean, cleanPub, eig, eigVotes, signal, robust, leak: 0, copy, risk, u };
+  const u = -risk + w.alpha * eig + w.alphaVotes * eigVotes + w.beta * signal - w.rho * robust - (w.cascade ?? 0) * cascade;
+  return { team: [...team], pDirty, eReds, mapClean, cleanPub, eig, eigVotes, signal, robust, leak: 0, cascade, copy, risk, u };
 }
 
 /** 梅林：刺客的世界線看完每一隊之後「我是梅林」的機率是現在的幾倍（log2）。不適用 → null。 */
@@ -304,7 +421,7 @@ export function infoText97(b: InfoBreakdown97): string {
   const head = `資訊核心：自己已讀進 ${f(b.readBits, 1)} 位元（公開 ${f(b.readBitsPublic, 1)}），自己和公開看法平均差 ${f(b.divergence)}`;
   if (b.kind === 'team' && b.chosen) {
     const t = b.chosen;
-    return `${head}；這一隊 風險 ${f(t.risk)}（失敗機率 ${f(t.pDirty)}）、任務資訊 ${f(t.eig)} 位元、票資訊 ${f(t.eigVotes)} 位元、傳達 ${f(t.signal, 1)} 位元、共識錯時失敗 ${f(t.robust)}${t.leak ? `、梅林曝光 ${f(t.leak)} 位元` : ''}${b.changed && b.engine ? `（引擎原本的隊 分數 ${f(b.engine.u)} → ${f(t.u)}）` : ''}`;
+    return `${head}；這一隊 風險 ${f(t.risk)}（失敗機率 ${f(t.pDirty)}）、任務資訊 ${f(t.eig)} 位元、票資訊 ${f(t.eigVotes)} 位元、傳達 ${f(t.signal, 1)} 位元、共識錯時失敗 ${f(t.robust)}${t.cascade ? `、瀑布中最可疑的 ${b.cascadeSuspect ?? '?'} 是紅時失敗 ${f(t.cascade)}` : ''}${t.leak ? `、梅林曝光 ${f(t.leak)} 位元` : ''}${b.changed && b.engine ? `（引擎原本的隊 分數 ${f(b.engine.u)} → ${f(t.u)}）` : ''}`;
   }
   if (b.kind === 'vote' && b.vote) return `${head}；這一隊失敗機率 ${f(b.vote.pDirty)}、任務資訊 ${f(b.vote.eig)} 位元；贊成的意外程度 ${f(b.vote.signalApprove, 1)} 位元、反對 ${f(b.vote.signalReject, 1)} 位元`;
   if (b.kind === 'card' && b.card) return `資訊核心：需要 ${b.card.need} 張失敗、隊上相認的紅 ${b.card.knownRedsOnTeam} 個${b.card.capped ? '，不多出失敗（多出的失敗只會讓隊友曝光）' : ''}`;
