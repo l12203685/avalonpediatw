@@ -209,6 +209,34 @@ def e2e8e1(ALL, bots_all, res, tau):
                 cells += [str(len(xs)), f'{np.mean(xs):+.2f}' if xs else '—', f'{np.mean(ss):+.2f}' if ss else '—', f'{np.mean(dd):.2f}' if dd else '—']
             out.append(f'| {nm} | ' + ' | '.join(cells) + ' |')
         out.append('')
+    # 每個角色（站長 12/03 擴充）：共識對／錯（公開最看好的那一隊真的乾淨／有紅）時，選的隊「不像忠臣」幾位元；紅方超過忠臣門檻的比例
+    if fl and any('favDirty' in d for d in ALL):
+        th = np.array(fl['theta'])
+        def bits_of(d):
+            Xl, _ = design([d], fl['feats'], tau)[0]
+            u = Xl @ th
+            return float((u.max() - u[d['y']]) / math.log(2))
+        hs = [bits_of(d) for d in ALL if d['s'] == 1 and d.get('role') == 'loyal' and 'favDirty' in d]
+        thr = float(np.quantile(hs, 0.95)) if hs else float('nan')
+        res['beyond_loyal_threshold'] = thr
+        out += ['## 每個角色：共識對／錯時放了多少能力（「不像忠臣」的位元）', '',
+                f'「不像忠臣」= 忠臣模型（全部真人忠臣擬合）裡，選的隊比忠臣最可能派的隊少幾位元的機率。門檻 = 兩邊都強的真人忠臣 95 百分位 = {thr:.2f} 位元；超過門檻 = 「做了忠臣做不到的事」。',
+                '共識對 = 公開看法最看好的那一隊真的乾淨；共識錯 = 真的有紅。紅方隊長的看法用「假設他是忠臣」算。', '',
+                '| 資料 | 角色 | 共識對：決策點 | 不像忠臣（平均位元） | 超過門檻 | 共識錯：決策點 | 不像忠臣 | 超過門檻 | 選的隊真的有紅（對／錯） |', '|---|---|---|---|---|---|---|---|---|']
+        for nm, D in srcs.items():
+            for role, rl in (('loyal', '忠臣'), ('percival', '派西維爾'), ('merlin', '梅林'), ('red', '紅方')):
+                R = [d for d in D if 'favDirty' in d and (d.get('camp') == 'evil' if role == 'red' else (d.get('role') == role and d.get('camp', 'good') == 'good'))]
+                if len(R) < 30:
+                    continue
+                cells = []
+                dd = []
+                for fd in (0, 1):
+                    S = [d for d in R if d['favDirty'] == fd]
+                    b = [bits_of(d) for d in S]
+                    cells += [str(len(S)), f'{np.mean(b):.2f}' if b else '—', f'{100 * np.mean([x > thr for x in b]):.0f}%' if b else '—']
+                    dd.append(f'{100 * np.mean([d["chDirty"] for d in S]):.0f}%' if S else '—')
+                out.append(f'| {nm} | {rl} | ' + ' | '.join(cells) + f' | {dd[0]}／{dd[1]} |')
+        out.append('')
     # E1：KL
     if any('kl' in d for d in ALL):
         out += ['## E1 公共信念＋私有因子：現行信念和分解後的看法差多少（KL，位元；藍方隊長派隊時）', '', '| 資料 | 忠臣 | 派西維爾 | 梅林 |', '|---|---|---|---|']
