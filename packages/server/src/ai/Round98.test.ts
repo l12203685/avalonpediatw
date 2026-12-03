@@ -126,4 +126,15 @@ describe('engineCopyGuard98：藍方隊長不再派這一局前面派過的同�
     const act = { type: 'team_select' as const, teamIds: team('2789') };
     expect(engineCopyGuardTeam98(T({ engineCopyGuard98: 0.5, engineCopyKeep98: 1 }), o, act, ALLOW)).toBe(act);
   });
+  it('派西第 1 局換隊也不放拇指（INV-R1NT）', () => {
+    // 刺 1、娜 2、德 4、奧 5、派西 3、梅林 6：拇指 = 2、6；第 1 局 1家、2家 都派 178，輪到 3家
+    const o = obsAt('124536', ['178', '178'], { kind: 'team', seat: '3' });
+    const act = { type: 'team_select' as const, teamIds: team('178') };
+    for (const d of [0.01, 0.5, 0.9]) {
+      const on = engineCopyGuardTeam98(T({ engineCopyGuard98: d }), o, act, ALLOW);
+      const ids = on.type === 'team_select' ? on.teamIds : [];
+      expect(ids).not.toContain('P2');
+      expect(ids).not.toContain('P6');
+    }
+  });
 });

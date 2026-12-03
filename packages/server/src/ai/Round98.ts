@@ -25,6 +25,7 @@ import type { AgentTuning } from './AgentTuning';
 import type { AgentAction, PlayerObservation } from './types';
 import { camp, cleanOf, combos, failsRequired, key, publicView93 } from './Round93';
 import { hash01 } from './Realism91';
+import { percivalR1IncludedThumb } from './PercivalThumbs';
 
 /** 診斷計數（自我對打拆解用；不影響決策）。 */
 export const round98Stats = { pairSeen: 0, pairHide: 0, sampleSeen: 0, sampleFlip: 0, loneSeen: 0, loneHide: 0, copySeen: 0, copyKept: 0, copySwap: 0, copyNoAlt: 0 };
@@ -157,6 +158,12 @@ export function engineCopyGuardTeam98(tuning: Readonly<AgentTuning>, obs: Player
   if (keep > 0 && hash01(`${me}|${round}|${obs.failCount ?? 0}|${k0}|keep98`) < keep) { round98Stats.copyKept++; return action; }
   const merlin = role === 'merlin';
   const banned = new Set<string>(merlin ? obs.knownEvils : []);
+  // 站長 10/14 第 1 局派西不帶拇指（INV-R1NT；D5 拇指疊拇指的例外照舊）：換隊時也不放。
+  const thumbs = obs.knownWizards ?? [];
+  if (role === 'percival' && round === 1 && thumbs.length === 2 && obs.playerCount >= 6 && obs.playerCount <= 10) {
+    const keepThumb = percivalR1IncludedThumb(obs);
+    for (const t of thumbs) if (t !== keepThumb) banned.add(t);
+  }
   const clean = cleanOf(merlin ? publicView93(obs) : obs, tuning, failsRequired(obs, round));
   if (!clean) return action;
   const size = action.teamIds.length;
