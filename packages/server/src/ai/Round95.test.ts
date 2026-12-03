@@ -72,7 +72,8 @@ describe('knightCopyAny95', () => {
   it('9 (red) copying 2679 from 2-1 / 2-2 after 8 proposed 1389: blocked only with the knob', () => {
     const obs = obsAt(ROLES_A, [...A1, ...A2.slice(0, 3)], { kind: 'team', seat: '9' });
     expect(earlierSameRoundTeams95(obs)).toHaveLength(3);
-    expect(knightCopyAnyBreach95(T({}), obs, team('2679'), team('2359'))).toBe(false);
+    expect(knightCopyAnyBreach95(T({ knightCopyAny95: 0 }), obs, team('2679'), team('2359'))).toBe(false);
+    expect(knightCopyAnyBreach95(T({}), obs, team('2679'), team('2359'))).toBe(true); // 12/03 起預設開
     expect(knightCopyAnyBreach95(T({ knightCopyAny95: 1 }), obs, team('2679'), team('2359'))).toBe(true);
     // 引擎自己就派 2679 → 不是殘差層換的，不擋
     expect(knightCopyAnyBreach95(T({ knightCopyAny95: 1 }), obs, team('2679'), team('2679'))).toBe(false);
@@ -96,7 +97,8 @@ describe('neiHeiRead95 (belief)', () => {
 describe('knightExactCopy95', () => {
   it('1-2 by 2: 1-1 is 178 (leader 1) → 278 is a pure copy; blocked only with the knob and only when the engine team is not one', () => {
     const obs = obsAt(ROLES_A, [A1[0]], { kind: 'team', seat: '2' });
-    expect(knightExactCopyBreach95(T({}), obs, team('278'), team('269'))).toBe(false);
+    expect(knightExactCopyBreach95(T({ knightExactCopy95: 0 }), obs, team('278'), team('269'))).toBe(false);
+    expect(knightExactCopyBreach95(T({}), obs, team('278'), team('269'))).toBe(true); // 12/03 起預設開
     expect(knightExactCopyBreach95(T({ knightExactCopy95: 1 }), obs, team('278'), team('269'))).toBe(true);
     expect(knightExactCopyBreach95(T({ knightExactCopy95: 1 }), obs, team('278'), team('278'))).toBe(false);
     expect(knightExactCopyBreach95(T({ knightExactCopy95: 1 }), obs, team('127'), team('269'))).toBe(false);
