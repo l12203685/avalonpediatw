@@ -92,7 +92,7 @@ function Headline({ human }: { human: HumanState }): JSX.Element {
           <BigStat label="三藍後梅林被刺中" from={start.hit} to={now.hit} />
         </div>
       )}
-      <div className="overflow-x-auto rounded-lg border border-zinc-800 bg-zinc-900/70">
+      <div tabIndex={0} className="overflow-x-auto rounded-lg border border-zinc-800 bg-zinc-900/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400">
         <table className="w-full min-w-[30rem] text-left text-xs">
           <thead className="text-zinc-400">
             <tr className="border-b border-zinc-800">
@@ -248,7 +248,7 @@ function TrendChart({ series, human }: { series: AiSeriesPoint[]; human: HumanRe
       </p>
       <details className="text-xs text-zinc-300">
         <summary className="cursor-pointer text-zinc-400 hover:text-white">看數字</summary>
-        <div className="mt-2 overflow-x-auto">
+        <div tabIndex={0} className="mt-2 overflow-x-auto rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400">
           <table className="w-full min-w-[20rem] text-left">
             <thead className="text-zinc-400">
               <tr><th className="py-1 pr-2 font-medium">回合</th><th className="py-1 pr-2 font-medium">改哪一方</th><th className="py-1 pr-2 text-right font-medium">藍方最終勝率</th><th className="py-1 text-right font-medium">任務三藍</th></tr>

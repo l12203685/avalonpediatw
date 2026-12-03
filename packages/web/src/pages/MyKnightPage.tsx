@@ -422,6 +422,7 @@ export default function MyKnightPage(): JSX.Element {
                             value={reviewReasons[c.id] ?? ''}
                             onChange={(e) => setReviewReasons((prev) => ({ ...prev, [c.id]: e.target.value }))}
                             placeholder="審核備註（選填）"
+                            aria-label="審核備註（選填）"
                             className="min-w-[180px] flex-1 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-white placeholder-zinc-500"
                             maxLength={200}
                           />

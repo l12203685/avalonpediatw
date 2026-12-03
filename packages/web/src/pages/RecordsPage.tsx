@@ -273,7 +273,7 @@ export default function RecordsPage(): JSX.Element {
               onClick={() => updateFilter((f) => ({ ...f, kind: chip.id }))}
               className={`rounded-md border px-2.5 py-1 text-xs font-bold transition-colors ${
                 filter.kind === chip.id
-                  ? 'border-violet-400 bg-violet-500 text-white'
+                  ? 'border-violet-400 bg-violet-600 text-white'
                   : 'border-zinc-700 text-zinc-300 hover:border-zinc-500 hover:text-white'
               }`}
             >

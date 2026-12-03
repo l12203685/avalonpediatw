@@ -83,7 +83,7 @@ export default function CollabPage(): JSX.Element {
             {copy === 'done' ? t('copied') : copy === 'failed' ? t('copyFailed') : t('copy')}
           </button>
         </div>
-        <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-zinc-800 bg-black/60 p-3 text-xs leading-relaxed text-zinc-200">
+        <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-zinc-800 bg-black/60 p-3 text-xs leading-relaxed text-zinc-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400">
           <code>{t('prompt')}</code>
         </pre>
       </section>

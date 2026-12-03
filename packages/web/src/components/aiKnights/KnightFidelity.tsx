@@ -75,7 +75,7 @@ export function KnightFidelityDetail({ k, file, toDisplay = same }: { k: FidKnig
     .slice(0, 6);
   return (
     <div className="space-y-3 text-xs" data-testid="knight-fidelity-detail">
-      <div className="overflow-x-auto rounded-lg border border-zinc-800">
+      <div tabIndex={0} className="overflow-x-auto rounded-lg border border-zinc-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400">
         <table className="w-full text-left tabular-nums">
           <thead className="bg-zinc-950 text-[11px] text-zinc-400">
             <tr>
@@ -217,7 +217,7 @@ export function FidelityBoard({ toDisplay = same }: { toDisplay?: ToDisplay }): 
             更新：{file.generatedAt.slice(0, 10)}・{knights.length} 隻
             {file.teamScope && <span className="block sm:ml-1 sm:inline" data-testid="fidelity-team-scope">{toDisplay(`${TEAM_SCOPE_NOTE}；${ASSASSIN_SCOPE_NOTE}。`)}</span>}
           </p>
-          <div className="hidden overflow-x-auto md:block">
+          <div tabIndex={0} className="hidden overflow-x-auto rounded md:block focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400">
             <table className="w-full border-collapse text-xs tabular-nums" data-testid="fidelity-table">
               <thead className="text-[11px] text-zinc-400">
                 <tr className="border-b border-zinc-800">
