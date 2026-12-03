@@ -75,6 +75,10 @@ def analyse(games):
                 add(f'over|{tag}|reds{len(reds)}', over)
                 if not listening:
                     add(f'over|沒有人聽牌|R{rnd}', over)
+                    ob = 'ob1' if any(roles[x - 1] == 'oberon' for x in reds) else 'ob0'
+                    add(f'over|沒有人聽牌|reds{len(reds)}|{ob}', over)
+                    if rnd <= 2:
+                        add(f'over|沒有人聽牌|R{rnd}|reds{len(reds)}|{ob}', over)
                     if over and m['failSeats'] is not None:
                         combos['＋'.join(NAME[roles[s - 1]] for s in sorted(m['failSeats'], key=lambda s: RED.index(roles[s - 1])))] += 1
                     # 曝光：失敗張數 = 隊上紅方人數（每一個紅都出了）
@@ -117,8 +121,12 @@ def main():
     rows = [
         ('多出失敗（隊上紅 > 需要；沒有人聽牌）：全部', 'over|沒有人聽牌|all'),
         ('　第 1 局', 'over|沒有人聽牌|R1'), ('　第 2 局', 'over|沒有人聽牌|R2'), ('　第 3 局', 'over|沒有人聽牌|R3'),
-        ('　第 4 局（要 2 張）', 'over|沒有人聽牌|R4'), ('　隊上 2 紅', 'over|沒有人聽牌|reds2'), ('　隊上 3 紅', 'over|沒有人聽牌|reds3'),
-        ('每一個紅都出失敗（全部曝光；沒有人聽牌）：隊上 2 紅', 'all|沒有人聽牌|reds2'), ('　隊上 3 紅', 'all|沒有人聽牌|reds3'),
+('　隊上 2 紅', 'over|沒有人聽牌|reds2'), ('　隊上 3 紅', 'over|沒有人聽牌|reds3'),
+        ('　隊上 2 紅，沒有奧伯倫（兩個相認的紅）', 'over|沒有人聽牌|reds2|ob0'), ('　隊上 2 紅，其中一個是奧伯倫', 'over|沒有人聽牌|reds2|ob1'),
+        ('　第 1 局 2 紅，沒有奧伯倫', 'over|沒有人聽牌|R1|reds2|ob0'), ('　第 1 局 2 紅，有奧伯倫', 'over|沒有人聽牌|R1|reds2|ob1'),
+        ('　第 2 局 2 紅，沒有奧伯倫', 'over|沒有人聽牌|R2|reds2|ob0'), ('　第 2 局 2 紅，有奧伯倫', 'over|沒有人聽牌|R2|reds2|ob1'),
+        ('　隊上 3 紅，有奧伯倫', 'over|沒有人聽牌|reds3|ob1'),
+        ('每一個紅都出失敗（隊上 3 紅、沒有人聽牌：全部曝光）', 'all|沒有人聽牌|reds3'),
         ('多出失敗（有人聽牌；規則要都出）', 'over|聽牌|all'),
         ('第 1 局只有一個紅在隊上、出成功：全部', 'r1hide|all'),
         ('　刺客', 'r1hide|assassin'), ('　莫甘娜', 'r1hide|morgana'), ('　莫德雷得', 'r1hide|mordred'), ('　奧伯倫', 'r1hide|oberon'),
