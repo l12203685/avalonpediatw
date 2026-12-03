@@ -2,7 +2,9 @@
  * 輪流最佳回應（`ibr.ts`、`ibrCandidates.ts`）：候選產生、成對區間、狀態機（換、不動、加到 K、收斂、循環）。用假的對打結果，不打牌。
  */
 import { describe, expect, it } from 'vitest';
-import { advance, initState, pairedCI, reportMd, finalJson, type State } from './ibr';
+import * as fs from 'fs';
+import * as path from 'path';
+import { advance, initState, pairedCI, reportMd, finalJson, validFlags, type State } from './ibr';
 import { canonId, generateCandidates, makeStrat, neighbours, type Catalog } from './ibrCandidates';
 import type { Flags, IbrSimConfig, SimRow } from './ibrSim';
 import { flagsAt } from './ibrSim';
@@ -71,6 +73,17 @@ describe('candidates', () => {
     expect(blue.find((c) => c.atom === 'pool' && c.kind === 'add')?.pool).toBe(true);
     expect(neighbours([0, 0.15, 0.3], 0.15)).toEqual([0, 0.3]);
     expect(neighbours([1, 2, 3], 2.4)).toEqual([2, 3]);
+  });
+});
+
+describe('catalog', () => {
+  it('every value in docs/ai/rsi/redblue/ibr_catalog.json is a valid tuning value', () => {
+    const cat = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../../../docs/ai/rsi/redblue/ibr_catalog.json'), 'utf8')) as Catalog;
+    for (const a of [...cat.red, ...cat.blue]) {
+      for (const [k, grid] of Object.entries(a.params)) for (const v of grid) expect(validFlags({ ...(a.fixed ?? {}), [k]: v }), `${a.key} ${k}=${v}`).toBe(true);
+      expect(validFlags({ ...(a.fixed ?? {}), ...a.start }), a.key).toBe(true);
+    }
+    expect(validFlags({ lakePickSuspicion50: 1 })).toBe(false);
   });
 });
 

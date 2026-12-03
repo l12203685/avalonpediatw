@@ -13,6 +13,8 @@ name: AI red-blue iterated best response (RSI layer 2)
 #   - 每晚自動：排程在下面，但預設關——repo 變數 RSI_IBR_NIGHTLY 設成 on 才會跑（Settings → Secrets and variables → Actions → Variables）。
 #     排程跑的那一輪一定 continue＋commit。
 #   - 合併前：把分支推到 rsi-ibr-runs，docs/ai/rsi/redblue/ibr_run.txt 寫 max_steps=、continue=（推上來的那個 commit 跑；不 commit）。
+#   - 中斷了（例如某一步的對打失敗）：把最後一個 ibr-state-N artifact 的 state.json 放進 repo（docs/ai/rsi/redblue/*.json），
+#     resume= 指到它 → 同一輪從下一步接著跑（種子照狀態裡的步數，跟沒中斷一樣）。
 
 on:
   workflow_dispatch:
@@ -28,6 +30,9 @@ on:
       max_steps:
         description: '最多幾步'
         default: '10'
+      resume:
+        description: '從中斷的地方接著跑同一輪：repo 裡的狀態檔（docs/ai/rsi/redblue/*.json；空 = 開新的一輪）'
+        default: ''
   schedule:
     - cron: '23 18 * * *'
   push:
@@ -71,17 +76,26 @@ jobs:
           IN_CONTINUE: ${{ inputs.continue }}
           IN_COMMIT: ${{ inputs.commit }}
           IN_MAX: ${{ inputs.max_steps }}
+          IN_RESUME: ${{ inputs.resume }}
         run: |
-          cont="${IN_CONTINUE}"; commit="${IN_COMMIT}"; max="${IN_MAX}"
+          cont="${IN_CONTINUE}"; commit="${IN_COMMIT}"; max="${IN_MAX}"; resume="${IN_RESUME}"
           case "${GITHUB_EVENT_NAME}" in
             schedule) cont=true; commit=true; max=10 ;;
             push)
               f=docs/ai/rsi/redblue/ibr_run.txt
-              max="$(sed -n 's/^max_steps=//p' "${f}")"; cont="$(sed -n 's/^continue=//p' "${f}")"; commit=false ;;
+              max="$(sed -n 's/^max_steps=//p' "${f}")"; cont="$(sed -n 's/^continue=//p' "${f}")"; resume="$(sed -n 's/^resume=//p' "${f}")"; commit=false ;;
           esac
           max="${max:-10}"; cont="${cont:-true}"; commit="${commit:-false}"
           case "${max}" in ''|*[!0-9]*) echo "::error::max_steps not a number"; exit 1;; esac
           mkdir -p "${RUNNER_TEMP}/st"
+          if [ -n "${resume}" ]; then
+            case "${resume}" in docs/ai/rsi/redblue/*.json) ;; *) echo "::error::resume must be docs/ai/rsi/redblue/*.json"; exit 1;; esac
+            [ -f "${resume}" ] || { echo "::error::no ${resume}"; exit 1; }
+            cp "${resume}" "${RUNNER_TEMP}/st/state.json"
+            echo "resume round $(jq -r .round "${resume}") after step $(jq -r .step "${resume}")"
+            { echo "commit=${commit}"; echo "round=$(jq -r .round "${resume}")"; } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           from=()
           if [ "${cont}" = "true" ]; then
             if git fetch --depth 1 origin rsi-redblue-ibr-log 2>/dev/null && git show FETCH_HEAD:docs/ai/rsi/redblue/ibr_state.json > "${RUNNER_TEMP}/prev.json" 2>/dev/null; then

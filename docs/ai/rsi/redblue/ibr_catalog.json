@@ -25,7 +25,7 @@
     { "key": "poolNeiHei", "name": "聽牌內黑混同", "pool": true, "params": { "poolNeiHeiRB": [0.5, 0.7, 0.9, 1], "poolNeiHeiMixRB": [0, 0.15, 0.3, 0.6], "poolNeiHeiScopeRB": [0, 1, 2, 3] }, "start": { "poolNeiHeiRB": 0.9, "poolNeiHeiMixRB": 0.3, "poolNeiHeiScopeRB": 0 } },
     { "key": "merlinSkip", "name": "梅林3+1按機率不接", "pool": true, "params": { "merlinReuseSkip": [0.25, 0.5, 0.75] }, "start": { "merlinReuseSkip": 0.5 } },
     { "key": "reuseRate", "name": "忠臣第2局照派比例", "pool": true, "params": { "r1ReuseRate49": [0.6, 0.7, 0.76, 0.85, 0.9] }, "start": { "r1ReuseRate49": 0.76 } },
-    { "key": "lakeRead", "name": "讀湖", "params": { "lakePickSuspicion50": [0.5, 0.65, 0.82, 1] }, "start": { "lakePickSuspicion50": 0.82 } },
+    { "key": "lakeRead", "name": "讀湖", "params": { "lakePickSuspicion50": [0.5, 0.65, 0.82, 0.95] }, "start": { "lakePickSuspicion50": 0.82 } },
     { "key": "merlinTier", "name": "梅林帶紅", "pool": true, "params": { "merlinTierCover82": [0.25, 0.5, 0.75] }, "start": { "merlinTierCover82": 0.5 } },
     { "key": "merlinLakeLoyal", "name": "梅林湖照忠臣", "pool": true, "params": { "merlinLakeLoyal": [true] }, "start": { "merlinLakeLoyal": true } },
     { "key": "merlinLakeMix", "name": "梅林湖混", "pool": true, "params": { "merlinLakeMix82": [0.25, 0.5, 0.75] }, "start": { "merlinLakeMix82": 0.5 } },
