@@ -10,7 +10,7 @@
  * 「鎖」：
  *   - 梅林鎖：藍方做這個動作時，是梅林的機率 ≥ 60%（隨機 = 1/6 ≈ 17%）→ 刺客看到就幾乎可以認定；
  *   - 紅方鎖：做這個動作的人是紅的機率 ≥ 90%；
- *   - 固定：某個有能力的角色（梅林、派西、紅）在這個局面幾乎只做這一件事（≥ 97%）→ 對手看幾局就學得會。
+ *   - 固定：某個有能力的角色（梅林、派西、紅）在這個局面幾乎只做這一件事（AI ≥ 97%，真人全部 < 90%）→ 對手看幾局就學得會。
  * 另外量「讀鎖的刺客」（`lockAssassin.ts`，兩折交叉）比原本的刺客多刺中幾次，和一個「讀紅的藍方」（同樣的做法、目標換成紅）前 4 名裡有幾個紅。
  * 輸出只有合計數字（沒有名字、沒有單局紀錄）。
  */
@@ -177,7 +177,10 @@ async function main(): Promise<void> {
           const hit = Object.entries(led[k].rows).filter(([c]) => splitAction(c)[0] === sit && splitAction(c)[1] === act).reduce((s, [, n]) => s + n[role], 0);
           return [k, { n: tot, p: tot ? hit / tot : NaN }];
         }));
-        if (names.some((k) => !k.startsWith('真人') && by[k].n >= minN && by[k].p >= 0.97)) fixed.push({ situation: sit, action: act, role, by });
+        // 真人自己也幾乎都這樣做（≥ 90%）的不算 AI 的習慣（例如紅隊長派自己）——只列「AI 固定、真人沒那麼固定」的。
+        const human = by['真人全部'];
+        const humanFixed = human && human.n >= minN && human.p >= 0.9;
+        if (!humanFixed && names.some((k) => !k.startsWith('真人') && by[k].n >= minN && by[k].p >= 0.97)) fixed.push({ situation: sit, action: act, role, by });
       }
     }
   }
