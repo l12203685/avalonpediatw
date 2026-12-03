@@ -1697,6 +1697,13 @@ export function bayesVoteCell(opts: Readonly<BayesOptions>, camp: 'good' | 'evil
   try { return voteProb(camp, on, hasRed, round, true); } finally { useMix(...prev); }
 }
 
+/** P(fail cards | round, reds on the team) from the mission cells the posterior `opts` reads (for tests of the per-option mission cache). */
+export function bayesMissionCell(opts: Readonly<BayesOptions>, round: number, reds: number, fails: number): number {
+  const prev = mixArgs;
+  useMix(Math.min(Math.max(opts.botTables ?? 0, 0), 1), opts.botTablesNext === true, opts.botMissionNext === true, opts.strongTables === true, opts.strongParts ?? 15);
+  try { return missionProb(round, reds, fails); } finally { useMix(...prev); }
+}
+
 /** P(vote) of a generic blue voter (the human vote table), for callers outside the posterior (the assassin). */
 export function genericGoodVoteProb(on: boolean, hasRed: boolean, round: number, approve: boolean): number {
   return voteProb('good', on, hasRed, round, approve);
