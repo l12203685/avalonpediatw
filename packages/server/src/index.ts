@@ -18,6 +18,7 @@ import { replayQuizRouter } from './routes/replayQuiz';
 import { spotQuizRouter } from './routes/spotQuiz';
 import { setLiveKnightAdjustProvider } from './arena/knights';
 import { getPlayerKnightsStore } from './services/playerKnightsStore';
+import { setPracticeHistorySource } from './services/practiceKnightTraining';
 import { reportsRouter } from './routes/reports';
 import { seatFillerRouter } from './routes/seatFiller';
 import { analysisRouter } from './routes/analysis';
@@ -207,8 +208,13 @@ async function main() {
   setLiveKnightAdjustProvider((knightId, baseName) => {
     const rec = playerKnightsStore.getKnightByKnightId(knightId)
       ?? playerKnightsStore.getKnightByPlayerId(baseName.replace(/^AI騎士_/i, ''));
-    return rec ? rec.adjust : null;
+    if (!rec) return null;
+    // 練習層（玩家打開「用我的練習局訓練」、更新後採用的開關）；關掉或還沒學到 → null（profile.json 同步進來的也不用）。
+    const practice = rec.practice?.enabled && rec.practice.layer ? rec.practice.layer : null;
+    return { ...rec.adjust, practice };
   });
+  // 「用我的練習局更新」讀 GameServer 的「我的練習局」（services/practiceKnightTraining.ts）。
+  setPracticeHistorySource(() => gameServer.getPracticeHistoryStore());
 
   // 4. Start self-play scheduler after game server is ready (yields whenever human rooms are active)
   setSelfPlayActivityProbe(() => {
