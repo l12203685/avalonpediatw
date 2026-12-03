@@ -503,13 +503,15 @@ function main(): void {
   const cat = readJson<Catalog>(arg('--catalog')!);
   if (cmd === 'init') {
     const fromPath = arg('--from');
-    const from = fromPath && fs.existsSync(fromPath) ? readJson<State>(fromPath) : undefined;
+    // --from 給了就一定要讀得到（路徑錯了不能默默從預設開始）。
+    if (fromPath && !fs.existsSync(fromPath)) throw new Error(`--from ${fromPath}: no such file`);
+    const from = fromPath ? readJson<State>(fromPath) : undefined;
     const st = initState(cat, { round: arg('--round', 'r1')!, seedBase: arg('--seed-base', 'ibr')!, maxSteps: Number(arg('--max-steps', '10')), from });
     const games = arg('--screen'); if (games) st.screenGames = Number(games);
     const conf = arg('--confirm'); if (conf) st.confirmGames = Number(conf);
     const big = arg('--big'); if (big) st.bigGames = Number(big);
     fs.writeFileSync(arg('--out')!, JSON.stringify(st, null, 1));
-    console.log(`init ${st.round}: red ${st.red.current.name} / blue ${st.blue.current.name}`);
+    console.log(`init ${st.round}: red ${st.red.current.name} / blue ${st.blue.current.name}${from ? ` (continues ${from.round})` : ''}`);
     return;
   }
   if (cmd === 'advance') {
