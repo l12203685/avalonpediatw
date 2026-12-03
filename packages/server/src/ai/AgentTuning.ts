@@ -1762,6 +1762,8 @@ export interface AgentTuning {
   signal96: number;
   /** 第 97 回合 `entropyCore97`（位元組合，0＝關）：資訊理論核心（`info/core97.ts`、`Round97.ts`）。1 = 讀（校準過的 log-LR）；2 = 藍方隊長照 U = −風險 + α·任務資訊 + αv·票資訊 + β·傳達 − ρ·共識錯時失敗 − γ·梅林曝光 挑隊；4 = 紅方不多出失敗；8 = 決定紀錄寫各項。 */
   entropyCore97: number;
+  /** 第 97 回合 `entropyDirty97`：`entropyCore97` 的權重（見 `Round97.ts`；預設 = 兩邊都強的真人局反推的值）。 */
+  entropyDirty97: number;
   /** 第 97 回合 `entropyKappa97`：`entropyCore97` 的權重（見 `Round97.ts`；預設 = 兩邊都強的真人局反推的值）。 */
   entropyKappa97: number;
   /** 第 97 回合 `entropyAlpha97`：`entropyCore97` 的權重（見 `Round97.ts`；預設 = 兩邊都強的真人局反推的值）。 */
@@ -2339,6 +2341,7 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'ownViewRiskMode96',
   'signal96',
   'entropyCore97',
+  'entropyDirty97',
   'entropyKappa97',
   'entropyAlpha97',
   'entropyAlphaVotes97',
@@ -2758,6 +2761,7 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   ownViewRiskMode96: 0,
   signal96: 0,
   entropyCore97: 0,
+  entropyDirty97: 1,
   entropyKappa97: 0,
   entropyAlpha97: 0,
   entropyAlphaVotes97: 0,
@@ -3326,6 +3330,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   ownViewRiskMode96: 0,
   signal96: 0,
   entropyCore97: 0,
+  entropyDirty97: 1,
   entropyKappa97: 0,
   entropyAlpha97: 0,
   entropyAlphaVotes97: 0,
@@ -3745,6 +3750,7 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   ownViewRiskMode96: 'AVALON_TUNING_OWN_VIEW_RISK_MODE_96',
   signal96: 'AVALON_TUNING_SIGNAL_96',
   entropyCore97: 'AVALON_TUNING_ENTROPY_CORE_97',
+  entropyDirty97: 'AVALON_TUNING_ENTROPY_DIRTY_97',
   entropyKappa97: 'AVALON_TUNING_ENTROPY_KAPPA_97',
   entropyAlpha97: 'AVALON_TUNING_ENTROPY_ALPHA_97',
   entropyAlphaVotes97: 'AVALON_TUNING_ENTROPY_ALPHA_VOTES_97',
@@ -4546,7 +4552,7 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     if (!Number.isInteger(value) || value < 0 || value > 15) throw new Error(`entropyCore97 needs an integer 0–15, got "${raw}"`);
     return { entropyCore97: value };
   }
-  if (name === 'entropyKappa97' || name === 'entropyAlpha97' || name === 'entropyAlphaVotes97' || name === 'entropyBeta97' || name === 'entropyRho97' || name === 'entropyGamma97' || name === 'entropyTau97') {
+  if (name === 'entropyDirty97' || name === 'entropyKappa97' || name === 'entropyAlpha97' || name === 'entropyAlphaVotes97' || name === 'entropyBeta97' || name === 'entropyRho97' || name === 'entropyGamma97' || name === 'entropyTau97') {
     const value = raw === undefined ? 0 : Number.parseFloat(raw);
     if (!Number.isFinite(value) || value < -10 || value > 10) throw new Error(`${name} needs a number in [-10, 10], got "${raw}"`);
     return { [name]: value } as Partial<AgentTuning>;

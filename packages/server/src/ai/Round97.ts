@@ -9,7 +9,7 @@
  *       U = −risk + α·eig + αv·eigVotes + β·signal − ρ·robust − γ·leak 最大的隊（梅林才有 leak）；權重 = 真人反推（`entropy*97`）。
  *   4 = 紅方任務牌：相認的紅不出比需要更多的失敗（照座位順序前 need 個出；紅方已兩勝時照舊）。
  *   8 = 每一個決定都把各項寫進「最後一個決定的分解」（決定紀錄用；`lastInfo97`）。不改任何決定。
- * 權重：`entropyKappa97`、`entropyAlpha97`、`entropyAlphaVotes97`、`entropyBeta97`、`entropyRho97`、`entropyGamma97`、`entropyTau97`
+ * 權重：`entropyDirty97`、`entropyKappa97`、`entropyAlpha97`、`entropyAlphaVotes97`、`entropyBeta97`、`entropyRho97`、`entropyGamma97`、`entropyTau97`
  * （預設 = 兩邊都強的真人局條件 logit 擬合的值，`scripts/infoCore97Fit.py`；`docs/ai/gap/r97/fit.md`）。
  */
 import type { AgentTuning } from './AgentTuning';
@@ -33,6 +33,7 @@ export function entropyMode97(t: Readonly<Partial<AgentTuning>>): number {
 
 export function weights97(t: Readonly<Partial<AgentTuning>>): InfoWeights97 {
   return {
+    dirty: t.entropyDirty97 ?? 1,
     kappa: t.entropyKappa97 ?? 0,
     alpha: t.entropyAlpha97 ?? 0,
     alphaVotes: t.entropyAlphaVotes97 ?? 0,

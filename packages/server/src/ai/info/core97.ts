@@ -15,7 +15,7 @@
  *   (c) RSA 合作溝通：`signal` = 一個只看公開資訊的聽者（假設隊長是好人、照公開看法挑乾淨的隊，軟最大 τ）看到這一隊的意外程度（位元）——
  *       隊長用私有資訊挑的、聽者自己挑不出來的隊，才把私有資訊傳出去；完全照派、照共識的隊 ≈ 0 位元。梅林另扣 `leak`：刺客的世界線模型
  *       看完這一隊之後，「我是梅林」的機率變大多少（log2 倍數）。
- *   (d) 貝氏風險 vs 最大後驗（MAP）：`risk` = 自己看法下的期望損失（會失敗的機率＋κ × 期望紅人數），不是只看最可能的那一個世界；
+ *   (d) 貝氏風險 vs 最大後驗（MAP）：`risk` = 自己看法下的期望損失（w × 會失敗的機率＋κ × 期望紅人數；w＋κ = 1，多一個紅的代價當單位），不是只看最可能的那一個世界；
  *       `mapClean`（最可能的世界裡乾不乾淨）只拿來量真人是不是 MAP（擬合時的對照欄位），決定不用它。
  *   另外 `eig` = 任務結果（失敗張數）預期讓自己的看法少掉幾位元；`eigVotes` = 這一隊會引來的票預期少掉幾位元（每一票各自算再加總，近似）。
  *
@@ -35,6 +35,8 @@ import { merlinExposure88 } from '../Round88';
 
 /** 權重（`AgentTuning` 的 `entropy*97`）。 */
 export interface InfoWeights97 {
+  /** 會失敗的機率在 risk 裡的權重。 */
+  dirty: number;
   /** 期望紅人數在 risk 裡的權重（κ）。 */
   kappa: number;
   alpha: number;
@@ -252,7 +254,7 @@ export function teamTerms97(c: TeamCtx97, team: readonly string[], w: Readonly<I
   const robust = c.robustPost ? 1 - cleanIn(c.robustPost, team, c.need) : pDirty;
   const copy = c.prevTeam && isExactCopy93(team, c.obs.myPlayerId, c.prevTeam) ? 1 : 0;
   const cleanPub = cleanIn(pub, team, c.need);
-  const risk = pDirty + w.kappa * eReds;
+  const risk = w.dirty * pDirty + w.kappa * eReds;
   const u = -risk + w.alpha * eig + w.alphaVotes * eigVotes + w.beta * signal - w.rho * robust;
   return { team: [...team], pDirty, eReds, mapClean, cleanPub, eig, eigVotes, signal, robust, leak: 0, copy, risk, u };
 }

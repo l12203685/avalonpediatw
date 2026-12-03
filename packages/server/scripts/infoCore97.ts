@@ -75,7 +75,7 @@ function tuning(): AgentTuning {
   return t;
 }
 
-const W0: InfoWeights97 = { kappa: 0, alpha: 0, alphaVotes: 0, beta: 0, rho: 0, gamma: 0, tau: Number(arg('--tau') ?? '0.1') };
+const W0: InfoWeights97 = { dirty: 1, kappa: 0, alpha: 0, alphaVotes: 0, beta: 0, rho: 0, gamma: 0, tau: Number(arg('--tau') ?? '0.1') };
 const r4 = (x: number): number => Math.round(x * 1e4) / 1e4;
 
 function partFeatures(games: G[], sk: number, sn: number, out: string): void {
