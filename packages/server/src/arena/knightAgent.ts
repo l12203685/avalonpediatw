@@ -14,6 +14,7 @@
  *
  * 繼承 HeuristicAgent：伺服器其他地方（`instanceof HeuristicAgent`、`tuning`、`assassinationReadout`、理由說明）照樣能用。
  */
+import { loneRedCard98 } from '../ai/Round98';
 import { HeuristicAgent } from '../ai/HeuristicAgent';
 import { buildPublicCertainty } from '../ai/belief/Certainty';
 import { enforceObserverRules, exposedRed, observerLakeBreach } from '../ai/ObserverRules';
@@ -455,7 +456,8 @@ export class KnightAgent extends HeuristicAgent {
     const v = this.moodView(obs);
     // 表壞認定規則（ObserverRules.ts）：殘差層／心情換掉的提議與票也要過（兩個陣營都一樣；已經被公開證明是紅的座位不管）。
     return safely(() => {
-      const r = v ? this.moodAct(obs, a, v) : this.residualAct(obs, a);
+      // 第 98 回合 `overFail98c`：殘差層換出來的牌也一樣（同一個固定雜湊，引擎那一步已經換過時結果不變；關著 → 同一個物件）。
+      const r = loneRedCard98(this.tuning, obs, v ? this.moodAct(obs, a, v) : this.residualAct(obs, a));
       return (this.tuning.showBadRules ?? 0) > 0 ? enforceObserverRules(obs, r) : r;
     }, a);
   }
