@@ -5,7 +5,7 @@
  * 外加預設的 AI騎士_百科（= 百科AI 本身，沒有任何開關）。執行期不讀 repo 最上層的資料夾——正式機（Render）只部署
  * `packages/server`、`packages/shared` 的改動，一位騎士的改動要重跑產生器、跟著伺服器一起提交。
  *
- * 一位騎士在對局裡 = 百科AI 的引擎 ＋ 那份 profile 的開關（overrides → sides[陣營] → roles[角色]，同擂台 `resolveProfileTuning`）
+ * 一位騎士在對局裡 = 百科AI 的引擎 ＋ 那份 profile 的開關（overrides → sides[陣營] → roles[角色] → 練習層，同擂台 `resolveProfileTuning`）
  * ＋ 那位玩家的殘差層（schema 2 的 `residual`，`knightAgent.ts`；站長 2026-11-27 起正式對局也套，同擂台）
  * ＋ 玩家自己開的附加功能「發言狀態影響行為」（第 2 層的 `chatMood`，預設關；只有正式對局有聊天，擂台不受影響）。
  * 正式對局的基準線照舊（預設＋環境變數＋這一桌的真人桌策略層），騎士的開關蓋在最上面，殘差層在引擎決定之後重新打分。
@@ -17,7 +17,7 @@ import { isIronLogicKey, stripIronLogic } from '../ai/IronLogic';
 import { buildKnightAgent, knightLayerOf, liveResidualEnabled } from './knightAgent';
 import GENERATED from './knights.generated.json';
 import { knobFor } from './knobs';
-import { validateProfile, type ArenaRole, type ArenaSide, type BotProfile, type KnobValues } from './profile';
+import { validateProfile, type ArenaRole, type ArenaSide, type BotProfile, type KnobValues, type PracticeLayer } from './profile';
 
 export const DEFAULT_KNIGHT_ID = 'baike';
 export const DEFAULT_KNIGHT_NAME = 'AI騎士_百科';
@@ -165,6 +165,12 @@ export interface LiveKnightAdjustOverlay {
   roles?: Partial<Record<ArenaRole, KnobValues>>;
   /** 附加功能「發言狀態影響行為」（網站上即時存的；蓋過 adjust.json 的）。 */
   chatMood?: ChatMoodConfig;
+  /**
+   * 練習層（網站上「用我的練習局更新」採用的開關，`practiceFit.ts`）。
+   * `undefined` = 網站上沒有這位騎士的資料（照 profile.json 的 `practice`）；`null` = 玩家關掉了（profile.json 的也不用）；
+   * 物件 = 用這一份（比 profile.json 同步進來的新）。
+   */
+  practice?: Pick<PracticeLayer, 'sides' | 'roles'> | null;
 }
 
 type LiveAdjustProvider = (knightId: string, baseName: string) => LiveKnightAdjustOverlay | null;
@@ -181,10 +187,14 @@ export function knightTuningOverrides(id: string | null | undefined, role: strin
   if (!knight || !profile) return {};
   const live = liveAdjustProvider ? liveAdjustProvider(knight.id, knight.baseName) : null;
   const out: Record<string, number | boolean> = {};
+  // 練習層：網站上的（較新）優先；玩家關掉（null）就連 profile.json 同步進來的也不用。
+  const practice = live && live.practice !== undefined ? live.practice : profile.practice;
   const layers: (KnobValues | undefined)[] = [
     profile.overrides,
     team ? profile.sides?.[team] : undefined,
     role ? profile.roles?.[role as ArenaRole] : undefined,
+    team ? practice?.sides?.[team] : undefined,
+    role ? practice?.roles?.[role as ArenaRole] : undefined,
     live?.overrides,
     team ? live?.sides?.[team] : undefined,
     role ? live?.roles?.[role as ArenaRole] : undefined,

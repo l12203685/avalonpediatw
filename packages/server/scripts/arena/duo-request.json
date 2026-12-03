@@ -1,0 +1,10 @@
+{
+  "a": "knight-c5-01",
+  "b": "knight-dal-01",
+  "from": 0,
+  "to": 1000,
+  "blocks": 2,
+  "max_parallel": 2,
+  "seed": "duo-2026-12-03",
+  "rws_k": 0
+}

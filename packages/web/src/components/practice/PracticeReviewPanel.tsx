@@ -14,6 +14,7 @@ import { knightShortName } from '../../services/knights';
 import type { Room } from '@avalon/shared';
 import { practiceHistoryUrl } from '../../utils/practiceLinks';
 import PracticeExploitAsk, { END_CARD_TEXT_ID, isExploitAskMuted } from './PracticeExploitAsk';
+import DuoResultCard from './DuoResultCard';
 import PracticeReplayExportCard from './PracticeReplayExportCard';
 import {
   fetchPracticeTrace,
@@ -209,6 +210,8 @@ function ReviewBody({ trace, room, currentPlayerId, hideHistoryNote, botSeat, se
 
   return (
     <div data-testid="practice-review" className="space-y-3 pb-6 text-left">
+      {/* 雙人瓦：兩邊各自的結果（站長 2026-12-03） */}
+      {trace.duo && <DuoResultCard summary={trace.duo} roomId={trace.roomId} />}
       {/* Result + revealed roles */}
       <div className="rounded-lg border border-zinc-700 bg-zinc-900/80 p-3 space-y-2">
         <div className="flex flex-wrap items-baseline justify-between gap-2">

@@ -12,6 +12,7 @@ import {
 import { knightBlurb } from '../services/knights';
 import { openAiKnightsTab } from '../components/aiKnights/AiKnightsHub';
 import JoinKnightBlock from '../components/aiKnights/JoinKnightBlock';
+import DuoArenaBlock from '../components/aiKnights/DuoArenaBlock';
 
 /**
  * 擂台（AI騎士團的分頁，#arena）。不用登入。排行榜在瀏覽器裡讀 GitHub main 上的 arena/leaderboard.json
@@ -22,6 +23,7 @@ import JoinKnightBlock from '../components/aiKnights/JoinKnightBlock';
  *   1. 有哪些騎士：名字、一句打法、強弱（精簡排行榜，先列前幾名）。
  *   2. 哪些能在練習台對打（「可練習」）＋ 去練習。
  *   3. 想做自己的 AI騎士：一段話貼給你的 AI（JoinKnightBlock）。
+ *   4. 擂台 5 對 5（站長 2026-12-03 裁定）：兩位騎士各坐 5 個座位的對戰結果（DuoArenaBlock；arena/duo-matches.json）。
  * 開關表、紅藍分、區間、樣本數、全騎士桌、「像不像」表都不放在頁面上（資料和 leaderboard.json 照舊）；
  * 細節見 community-bots/README.md、docs/BOTS.md（頁面最下面一個「進階（開發者）」連結）。
  */
@@ -115,6 +117,8 @@ export default function ArenaPage(): JSX.Element {
           </>
         )}
       </section>
+
+      <DuoArenaBlock toDisplay={toDisplay} />
 
       <section className={`${cardCls} flex flex-wrap items-center justify-between gap-2`} data-testid="arena-practice">
         <div className="min-w-0 flex-1 basis-60">

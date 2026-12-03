@@ -83,6 +83,32 @@ export interface Layer1ProfileSummary {
   roles?: Record<string, Record<string, number | boolean>>;
 }
 
+/** 上一次「用我的練習局更新」的結果（只有數字和白話的改動）。 */
+export interface MyKnightPracticeRun {
+  ranAt: string;
+  games: number;
+  decisions: number;
+  heldN: number;
+  heldCurrent: number;
+  heldNew: number;
+  changed: boolean;
+  changes: string[];
+  note?: 'tooFewGames' | 'unavailable' | 'error';
+}
+
+/** 「用我的練習局訓練我的 AI騎士」的狀態（預設關）。 */
+export interface MyKnightPracticeStatus {
+  enabled: boolean;
+  running: boolean;
+  /** 下一次可以按「用我的練習局更新」的時間（ms）；null = 現在就可以。 */
+  availableAt: number | null;
+  minGames: number;
+  layer: { sides?: Record<string, Record<string, number | boolean>>; roles?: Record<string, Record<string, number | boolean>> } | null;
+  fittedAt: string | null;
+  games: number | null;
+  last: MyKnightPracticeRun | null;
+}
+
 export interface MyKnightData {
   playerId: string;
   knightId: string | null;
@@ -91,6 +117,8 @@ export interface MyKnightData {
   adjust: KnightAdjustPayload;
   updatedAt: string;
   history: MyKnightHistoryItem[];
+  /** 舊伺服器沒有這個欄位。 */
+  practice?: MyKnightPracticeStatus;
 }
 
 export interface FidelityMetricCell {
@@ -215,6 +243,16 @@ export function saveKnightAdjust(
       source,
     }),
   });
+}
+
+/** 打開／關掉「用我的練習局訓練我的 AI騎士」（關掉＝清掉已經學到的練習層）。 */
+export function setKnightPractice(token: string, enabled: boolean): Promise<{ ok: true; practice: MyKnightPracticeStatus }> {
+  return knightFetch('/api/knights/me/practice', token, { method: 'PUT', body: JSON.stringify({ enabled }) });
+}
+
+/** 「用我的練習局更新」（伺服器背景跑；之後重新讀 /me 看結果）。 */
+export function startKnightPracticeRefit(token: string): Promise<{ ok: true; practice: MyKnightPracticeStatus }> {
+  return knightFetch('/api/knights/me/practice/refit', token, { method: 'POST', body: '{}' });
 }
 
 export function fetchAdminKnightClaims(token: string): Promise<{ claims: AdminKnightClaim[] }> {

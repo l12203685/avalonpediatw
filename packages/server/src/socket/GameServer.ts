@@ -117,6 +117,29 @@ import {
   type PracticeTraceEntry,
   type PracticeTracePayload,
 } from '../practice/types';
+import {
+  DUO_GUEST_GAME_SUFFIX,
+  DUO_ROOM_PREFIX,
+  DUO_SUBSTITUTE_NAME,
+  DUO_USED_INVITE_ERROR,
+  DuoLobby,
+  createDuoRecordStore,
+  distinctKnight,
+  emptyRecordView,
+  flipRecordView,
+  isDuoRoomId,
+  normalizeDuoCode,
+  summarizeDuoGame,
+  type DuoMember,
+  type DuoRecordStore,
+  type DuoSeries,
+  type DuoGameSummary,
+  type DuoStateView,
+} from '../practice/duo';
+import { duoBotSeats, duoLineup } from '../practice/duoLineup';
+import { createDuoInviteStore, type DuoInviteStore } from '../practice/duoInvites';
+import { flaggedFor, isPracticeHuman, practiceHumans } from '../practice/PracticeSessions';
+import { getPlayerKnightsStore } from '../services/playerKnightsStore';
 
 // Rate limiters for different events
 const voteLimiter = new SocketRateLimiter({
@@ -363,6 +386,13 @@ export interface GameServerOptions {
    * `practiceReportSink` is injected (tests), then none unless given here.
    */
   practiceHistoryStore?: PracticeHistoryStore | null;
+  /**
+   * 雙人瓦兩位玩家之間的對戰紀錄（practice/duo.ts）。Default: the private sheet from env（同「我的練習局」），沒有就放記憶體 —
+   * unless `practiceReportSink` is injected (tests), then memory.
+   */
+  duoRecordStore?: DuoRecordStore;
+  /** 雙人瓦的邀請存檔（practice/duoInvites.ts；伺服器重開後邀請照樣能用）。Default: 同上的私人試算表，沒有就放記憶體。 */
+  duoInviteStore?: DuoInviteStore;
 }
 
 export class GameServer implements LiveSnapshotHost {
@@ -380,6 +410,10 @@ export class GameServer implements LiveSnapshotHost {
   private practiceHistorySyncTimers: Map<string, ReturnType<typeof setTimeout>> = new Map();
   /** 「我的練習局」裡已清掉的局：上一則回報的時間（同一局兩則至少隔 2 秒）。 */
   private storedFlagLastAt: Map<string, number> = new Map();
+  // 雙人瓦（站長 2026-12-03）：邀請、兩位玩家各帶哪一位騎士（practice/duo.ts）；對局本身是一間練習房（session.duo）。
+  private duo: DuoLobby = new DuoLobby();
+  private duoRecords: DuoRecordStore;
+  private duoInvites: DuoInviteStore;
   private readonly botDelayScale: number;
   private readonly redTalkWaitScale: number;
   // `${roomId}:${round}:${holderId}` of bot lake inspections already queued.
@@ -467,6 +501,10 @@ export class GameServer implements LiveSnapshotHost {
       this.practiceHistory = built.store;
       this.practiceHistoryStatus = built.status;
     }
+    this.duoRecords = options.duoRecordStore
+      ?? (options.practiceReportSink !== undefined ? createDuoRecordStore({}) : createDuoRecordStore(process.env));
+    this.duoInvites = options.duoInviteStore
+      ?? (options.practiceReportSink !== undefined ? createDuoInviteStore({}) : createDuoInviteStore(process.env));
     // Make the same RoomManager visible to non-socket callers (Discord /
     // LINE bot handlers) so a room created via /create can be started,
     // joined, and ended from either the web or Discord. Without this wiring
@@ -779,6 +817,16 @@ export class GameServer implements LiveSnapshotHost {
       socket.on('practice:history-get', (payload: unknown, ack?: unknown) => {
         if (typeof ack === 'function') void this.handlePracticeHistoryGet(socket, payload, ack as (res: unknown) => void);
       });
+
+      // 雙人瓦（站長 2026-12-03）：邀請碼、加入、換騎士、開始／再來一局、離開；對局中有人離開 → 讓百科代打或結束。
+      const duoAck = (ack: unknown): ((res: unknown) => void) => (typeof ack === 'function' ? ack as (res: unknown) => void : () => undefined);
+      socket.on('duo:create', (payload: unknown, ack?: unknown) => { void this.handleDuoCreate(socket, user, payload, duoAck(ack)); });
+      socket.on('duo:join', (payload: unknown, ack?: unknown) => { void this.handleDuoJoin(socket, user, payload, duoAck(ack)); });
+      socket.on('duo:pick', (payload: unknown, ack?: unknown) => { this.handleDuoPick(socket, payload, duoAck(ack)); });
+      socket.on('duo:start', (payload: unknown, ack?: unknown) => { this.handleDuoStart(socket, payload, duoAck(ack)); });
+      socket.on('duo:leave', (payload: unknown, ack?: unknown) => { this.handleDuoLeave(socket, payload, duoAck(ack)); });
+      socket.on('duo:takeover', (payload: unknown, ack?: unknown) => { this.handleDuoTakeover(socket, payload, duoAck(ack)); });
+      socket.on('duo:abandon', (payload: unknown, ack?: unknown) => { this.handleDuoAbandon(socket, payload, duoAck(ack)); });
 
       socket.on('practice:exploit-ask', (payload: unknown, ack?: unknown) => {
         void this.handlePracticeExploitAsk(socket, payload, typeof ack === 'function' ? ack as (res: PracticeExploitAskResult) => void : undefined);
@@ -1226,6 +1274,11 @@ export class GameServer implements LiveSnapshotHost {
         socket.emit('error', '練習房不開放加入');
         return;
       }
+      // 雙人瓦：已經由百科代打的座位不能再回來（那個座位現在是機器人）。
+      if (playerExists && this.practice.get(roomId)?.duo?.replaced.includes(playerId)) {
+        socket.emit('error', '你的座位已經由 AI騎士_百科 代打');
+        return;
+      }
 
       // Check password for non-members (reconnects bypass password check)
       if (!playerExists && !this.roomManager.checkRoomPassword(roomId, password)) {
@@ -1278,6 +1331,7 @@ export class GameServer implements LiveSnapshotHost {
         // phase from an empty store after a page refresh.
         this.broadcastRoomState(roomId, room);
         this.greetRestored(socket, roomId, playerId);
+        this.onDuoHumanBack(roomId, playerId, socket);
 
         console.log(`✓ Player ${user.displayName} reconnected to room ${roomId}`);
         return;
@@ -3287,6 +3341,12 @@ export class GameServer implements LiveSnapshotHost {
 
       // 網站「與機器人練習」: the owner leaving removes the practice room.
       if (this.isPracticeRoom(roomId)) {
+        // 雙人瓦：任一位真人離開 → 另一位可以讓百科代打或結束（打完了就只是離開，對方還能看回顧）。
+        const leaveSession = this.practice.get(roomId);
+        if (leaveSession?.duo && isPracticeHuman(leaveSession, socket.data.playerId as string | undefined)) {
+          this.handleDuoRoomLeave(socket, roomId, leaveSession);
+          return;
+        }
         const practiceOwner = this.practice.get(roomId)?.ownerId;
         if (practiceOwner && socket.data.playerId === practiceOwner) {
           this.disposePracticeRoom(roomId);
@@ -3647,6 +3707,8 @@ export class GameServer implements LiveSnapshotHost {
       const spectatorSet = this.spectators.get(spectatingRoomId);
       if (spectatorSet) spectatorSet.delete(socket.id);
     }
+    // 雙人瓦：邀請裡的這一位斷線了（跟另一位說）。
+    this.onDuoSocketGone(socket);
 
     const roomId   = socket.data.roomId;
     const playerId = socket.data.playerId;
@@ -3660,6 +3722,7 @@ export class GameServer implements LiveSnapshotHost {
 
         // Push updated room state so all clients reflect the disconnect immediately
         this.broadcastRoomState(roomId, room);
+        this.onDuoHumanAway(roomId, playerId);
 
         // If all players are disconnected and game hasn't started, clean up lobby immediately
         if (room.state === 'lobby') {
@@ -3815,6 +3878,10 @@ export class GameServer implements LiveSnapshotHost {
         fail('你目前在其他房間中，請先離開再開始練習');
         return;
       }
+      if (this.duoGameOf(uid)) {
+        fail('你在雙人瓦對局中，請先打完或離開');
+        return;
+      }
       // One practice room per player: a new one replaces the old.
       for (const old of this.practice.findByOwner(uid)) this.disposePracticeRoom(old.roomId);
       // Server-wide cap: make room by dropping the review of the game that
@@ -3879,7 +3946,7 @@ export class GameServer implements LiveSnapshotHost {
     const roomId = typeof rawRoomId === 'string' ? rawRoomId : '';
     const session = this.practice.get(roomId);
     const uid = (socket.data.user as User | undefined)?.uid;
-    if (!session || !uid || session.ownerId !== uid) {
+    if (!session || !uid || !practiceHumans(session).includes(uid)) {
       ack({ ok: false, error: '找不到這個練習房（可能已逾時清除）' });
       return;
     }
@@ -3892,7 +3959,7 @@ export class GameServer implements LiveSnapshotHost {
       ack({ ok: false, error: '對局結束後才會公開機器人的決策' });
       return;
     }
-    ack({ ok: true, payload: this.buildPracticePayload(roomId, room) });
+    ack({ ok: true, payload: this.buildPracticePayload(roomId, room, uid) });
   }
 
   private async handlePracticeFlag(
@@ -3921,7 +3988,7 @@ export class GameServer implements LiveSnapshotHost {
     }
     const entry = check.entry;
     const note = sanitizeFlagNote(obj.note);
-    this.practice.commitFlag(roomId, entry.id);
+    this.practice.commitFlag(roomId, entry.id, uid);
     // 不是百科的 AI騎士 做的決定：理由前面標出是哪一位（回報的人看的是那位騎士的打法，不是百科AI 本身）。
     const flagRoom = this.roomManager.getRoom(roomId);
     const flagBotId = flagRoom ? Object.keys(flagRoom.players)[entry.botSeat - 1] : undefined;
@@ -3930,14 +3997,14 @@ export class GameServer implements LiveSnapshotHost {
     try {
       await sink.appendFlag(row);
     } catch (error) {
-      this.practice.releaseFlag(roomId, entry.id);
+      this.practice.releaseFlag(roomId, entry.id, uid);
       // Step + HTTP status only — never the note or a response body.
       const what = error instanceof Error && error.name === 'PracticeReportError' ? error.message : 'unexpected error';
       console.warn(`[practice] flag not saved for room ${roomId}: ${what}`);
       reply({ ok: false, error: '儲存失敗，請稍後再試' });
       return;
     }
-    reply({ ok: true, flagsLeft: this.practice.flagsLeft(roomId) });
+    reply({ ok: true, flagsLeft: this.practice.flagsLeft(roomId, uid) });
     this.schedulePracticeHistorySync(roomId);
     // Saved → also a short post in the admin channel 大劍管理員 (2026-10-14). Detached (the ack
     // never waits for Discord) and never rejects; only after the sheet write, so a failed write
@@ -4048,29 +4115,32 @@ export class GameServer implements LiveSnapshotHost {
     // review window short. Count the window from the end of the game.
     room.updatedAt = Date.now();
     // 練習局「被針對」（2026-11-26）：記下結果和自動標記，等玩家回答、略過，或房間清掉時寫。
-    try {
-      const ids = Object.keys(room.players);
-      const human = room.players[session.ownerId];
-      const flags = detectPracticeExploits(room, session.ownerId);
-      session.exploit = {
-        base: {
-          traceId: roomId,
-          humanSeat: ids.indexOf(session.ownerId) + 1,
-          humanRole: human?.role ?? null,
-          humanTeam: human?.team === 'good' || human?.team === 'evil' ? human.team : null,
-          winner: room.evilWins === true ? 'evil' : room.evilWins === false ? 'good' : null,
-          endReason: room.endReason,
-        },
-        flags,
-        shown: false,
-        endCardDone: false,
-        flagsRecorded: false,
-        pending: null,
-        wholeGameCount: 0,
-      };
-      getPracticeExploitAskCounter().noteFlags(flags);
-    } catch (err) {
-      console.warn('[practice] exploit check failed:', err instanceof Error ? err.message : 'unknown');
+    // 雙人瓦不問（那一題問的是「有沒有針對百科AI 的習慣」；雙人瓦的機器人是兩位玩家各自帶的騎士）。
+    if (!session.duo) {
+      try {
+        const ids = Object.keys(room.players);
+        const human = room.players[session.ownerId];
+        const flags = detectPracticeExploits(room, session.ownerId);
+        session.exploit = {
+          base: {
+            traceId: roomId,
+            humanSeat: ids.indexOf(session.ownerId) + 1,
+            humanRole: human?.role ?? null,
+            humanTeam: human?.team === 'good' || human?.team === 'evil' ? human.team : null,
+            winner: room.evilWins === true ? 'evil' : room.evilWins === false ? 'good' : null,
+            endReason: room.endReason,
+          },
+          flags,
+          shown: false,
+          endCardDone: false,
+          flagsRecorded: false,
+          pending: null,
+          wholeGameCount: 0,
+        };
+        getPracticeExploitAskCounter().noteFlags(flags);
+      } catch (err) {
+        console.warn('[practice] exploit check failed:', err instanceof Error ? err.message : 'unknown');
+      }
     }
     // 統一學習資源語料層：練習台完局紀錄非阻塞留存（去個資，不寫公開戰績/ELO）
     try {
@@ -4081,11 +4151,22 @@ export class GameServer implements LiveSnapshotHost {
     // 「我的練習局」（站長 2026-11-30）：每一局打完都存（不管有沒有回饋）；連結用的讀取碼只給這局的玩家。
     if (this.practiceHistory) {
       session.historyToken ??= newPracticeHistoryToken();
+      if (session.duo) session.duo.guestHistoryToken ??= newPracticeHistoryToken();
       void this.savePracticeHistory(session, room);
     }
-    const socketId = this.playerToSocket.get(session.ownerId);
-    if (socketId) this.io.to(socketId).emit('practice:trace', this.buildPracticePayload(roomId, room));
+    // 雙人瓦：兩位都收到（各自的座位、各自的回報、各自的讀取碼）；對戰紀錄加這一局。
+    for (const uid of practiceHumans(session)) {
+      if (session.duo?.replaced.includes(uid)) continue;
+      const socketId = this.playerToSocket.get(uid);
+      if (socketId) this.io.to(socketId).emit('practice:trace', this.buildPracticePayload(roomId, room, uid));
+    }
+    if (session.duo) void this.recordDuoGame(session, room);
     console.log(`✓ Practice game ended in room ${roomId} (${session.entries.length} bot decisions traced)`);
+  }
+
+  /** 「我的練習局」（沒開、存不了 → null）。「用我的練習局訓練我的 AI騎士」讀這份（`services/practiceKnightTraining.ts`）。 */
+  getPracticeHistoryStore(): PracticeHistoryStore | null {
+    return this.practiceHistory;
   }
 
   /** 每個座位（含 AI騎士）——局後回顧、存進「我的練習局」都用這份。 */
@@ -4110,13 +4191,26 @@ export class GameServer implements LiveSnapshotHost {
     const store = this.practiceHistory;
     if (!store || !session.historyToken) return;
     try {
-      const record = buildPracticeGameRecord({ room, session, seats: this.practiceSeats(room) });
+      const seats = this.practiceSeats(room);
+      const record = buildPracticeGameRecord({ room, session, seats });
+      if (session.duo) record.duo = this.duoSummaryFor(session, room, session.ownerId);
       const ok = await store.save({
         record,
         ownerKey: store.ownerKeyOf(session.ownerId),
         tokenHash: hashPracticeHistoryToken(session.historyToken),
       });
       if (!ok) console.warn(`[practice-history] game ${session.roomId} too large to save`);
+      // 雙人瓦：對方也有一份（局號 = 房間 id + -B；座位、回報是他自己的）。
+      const duo = session.duo;
+      if (duo?.guestHistoryToken) {
+        const guestRecord = buildPracticeGameRecord({
+          room,
+          session: { ...session, roomId: `${session.roomId}${DUO_GUEST_GAME_SUFFIX}`, ownerId: duo.guestId, flaggedEntryIds: new Set(duo.guestFlagged), exploit: null },
+          seats,
+        });
+        guestRecord.duo = this.duoSummaryFor(session, room, duo.guestId);
+        await store.save({ record: guestRecord, ownerKey: store.ownerKeyOf(duo.guestId), tokenHash: hashPracticeHistoryToken(duo.guestHistoryToken) });
+      }
     } catch (error) {
       console.warn(`[practice-history] game ${session.roomId} not saved: ${error instanceof Error ? error.name : 'unknown'}`);
     }
@@ -4150,6 +4244,12 @@ export class GameServer implements LiveSnapshotHost {
         r.exploit = exploit;
         r.decisionsWritten = r.decisionsWritten || decisionsWritten;
       });
+      if (session.duo?.guestHistoryToken) {
+        const guestFlagged = [...session.duo.guestFlagged];
+        await this.practiceHistory.update(`${session.roomId}${DUO_GUEST_GAME_SUFFIX}`, (r: PracticeGameRecord) => {
+          r.flaggedEntryIds = [...new Set([...r.flaggedEntryIds, ...guestFlagged])];
+        });
+      }
     } catch (error) {
       console.warn(`[practice-history] game ${session.roomId} not updated: ${error instanceof Error ? error.name : 'unknown'}`);
     }
@@ -4164,10 +4264,16 @@ export class GameServer implements LiveSnapshotHost {
     return { ...base, enabled: true, ...(key ? { key } : {}), ...(stored ? { stored: true } : {}) };
   }
 
-  private buildPracticePayload(roomId: string, room: Room): PracticeTracePayload {
+  private buildPracticePayload(roomId: string, room: Room, viewer?: string): PracticeTracePayload {
     const session = this.practice.get(roomId);
     const seats = this.practiceSeats(room);
-    const humanSeat = session ? Object.keys(room.players).indexOf(session.ownerId) + 1 : 0;
+    // 雙人瓦：看的人是誰（房主或對方），座位、回報、讀取碼都是他自己的。
+    const me = session && viewer && practiceHumans(session).includes(viewer) ? viewer : session?.ownerId;
+    const isGuest = !!session?.duo && me === session.duo.guestId;
+    const humanSeat = session && me ? Object.keys(room.players).indexOf(me) + 1 : 0;
+    const flagged = session ? flaggedFor(session, me) : [];
+    const historyId = isGuest ? `${roomId}${DUO_GUEST_GAME_SUFFIX}` : roomId;
+    const historyKey = isGuest ? session?.duo?.guestHistoryToken : session?.historyToken;
     return {
       roomId,
       ownerId: session?.ownerId ?? room.host,
@@ -4177,16 +4283,17 @@ export class GameServer implements LiveSnapshotHost {
       entries: session ? [...session.entries] : [],
       canFlag: this.practiceSink !== null,
       flagUnavailableReason: this.practiceSink ? undefined : practiceReportUnavailableReason(this.practiceSinkStatus),
-      flagsLeft: this.practice.flagsLeft(roomId),
-      flaggedEntryIds: session ? [...session.flaggedEntryIds] : [],
+      flagsLeft: this.practice.flagsLeft(roomId, me),
+      flaggedEntryIds: flagged,
       exploitAsk: {
-        enabled: this.practiceExploitSink !== null && isPracticeExploitAskEnabled(),
+        enabled: this.practiceExploitSink !== null && isPracticeExploitAskEnabled() && !session?.duo,
         done: session?.exploit?.endCardDone === true,
         wholeGameLeft: Math.max(0, PRACTICE_WHOLE_GAME_MAX - (session?.exploit?.wholeGameCount ?? 0)),
       },
       ...(humanSeat > 0 ? { humanSeat } : {}),
       ...(session?.endedAt ? { endedAt: session.endedAt } : {}),
-      history: this.practiceHistoryInfo(roomId, session?.historyToken),
+      history: this.practiceHistoryInfo(historyId, historyKey),
+      ...(session?.duo && me ? { duo: this.duoSummaryFor(session, room, me) } : {}),
     };
   }
 
@@ -4213,6 +4320,7 @@ export class GameServer implements LiveSnapshotHost {
       humanSeat: rec.humanSeat,
       endedAt: rec.endedAt,
       history: this.practiceHistoryInfo(rec.gameId, key, true),
+      ...(rec.duo ? { duo: rec.duo } : {}),
       scoresheet: {
         voteHistory: rec.voteHistory,
         questHistory: rec.questHistory,
@@ -4675,19 +4783,532 @@ export class GameServer implements LiveSnapshotHost {
     for (const botId of session?.botIds ?? []) { this.botAgents.delete(botId); this.botProfiles.delete(botId); this.botKnights.delete(botId); }
     this.spectators.delete(roomId);
     if (session) {
-      const socketId = this.playerToSocket.get(session.ownerId);
-      const sock = socketId ? this.io.sockets.sockets.get(socketId) : undefined;
-      if (sock && sock.data.roomId === roomId) {
-        sock.leave(roomId);
-        sock.data.roomId = undefined;
-        sock.data.playerId = undefined;
-        this.playerToSocket.delete(session.ownerId);
+      for (const uid of practiceHumans(session)) {
+        const socketId = this.playerToSocket.get(uid);
+        const sock = socketId ? this.io.sockets.sockets.get(socketId) : undefined;
+        if (sock && sock.data.roomId === roomId) {
+          sock.leave(roomId);
+          sock.data.roomId = undefined;
+          sock.data.playerId = undefined;
+          this.playerToSocket.delete(uid);
+        }
       }
     }
+    // 雙人瓦：邀請還在（可以再來一局），只是這間房沒了。
+    const series = this.duo.findByRoom(roomId);
+    if (series) series.roomId = null;
     this.roomManager.deleteRoom(roomId);
     this.gameEngines.delete(roomId);
     this.roomStartTimes.delete(roomId);
     this.practice.delete(roomId);
+  }
+
+  // ─── 雙人瓦（站長 2026-12-03；practice/duo.ts） ─────────────────────────
+  //
+  // 邀請（DuoLobby，記憶體）：房主開 → 邀請碼／連結 → 對方加入 → 各自挑騎士 → 房主按開始。
+  // 開始 = 開一間 `PRACTICE-DUO-…` 練習房：2 位真人 + 兩邊各 4 位 AI騎士（陣容 practice/duoLineup.ts，和擂台 5 對 5 同一份），
+  // 座位照常洗牌、角色照常隨機發。再來一局 = 同樣的陣容開新的一間。對局中有人離開 → 另一位選「百科代打」或「結束這局」。
+
+  /** 這位玩家正在打（還沒結束）的雙人瓦房間。 */
+  private duoGameOf(uid: string): string | null {
+    for (const roomId of this.practice.roomIds()) {
+      const s = this.practice.get(roomId);
+      if (!s?.duo || s.endedAt !== null || !isPracticeHuman(s, uid)) continue;
+      const room = this.roomManager.getRoom(roomId);
+      if (room && room.state !== 'ended') return roomId;
+    }
+    return null;
+  }
+
+  /** 這位玩家坐在別的（不是練習房的）房間裡嗎（同練習房的規則）。 */
+  private busyRoomOf(uid: string): Room | undefined {
+    return this.roomManager.getAllRooms().find((r) => {
+      if (this.isPracticeRoom(r.id) || r.state === 'ended') return false;
+      const me = r.players[uid];
+      if (!me) return false;
+      return r.state !== 'lobby' || me.status !== 'disconnected';
+    });
+  }
+
+  private duoPlaying(series: DuoSeries): boolean {
+    if (!series.roomId) return false;
+    const room = this.roomManager.getRoom(series.roomId);
+    return !!room && room.state !== 'ended' && room.state !== 'lobby';
+  }
+
+  private duoOnline(m: DuoMember | null): boolean {
+    return !!m?.socketId && this.io.sockets.sockets.get(m.socketId)?.connected === true;
+  }
+
+  /** 我的騎士認領到、名冊裡也有的那一位（訪客、沒認領、名冊沒有 → null）。最多等 2 秒讀認領狀態。 */
+  private async claimedKnightOf(user: User): Promise<string | null> {
+    if (!user?.uid || user.provider === 'guest') return null;
+    try {
+      const store = getPlayerKnightsStore();
+      await Promise.race([store.ready(), new Promise((r) => { const t = setTimeout(r, 2000); t.unref?.(); })]);
+      const rec = store.getApprovedKnightByUid(user.uid);
+      return rec?.knightId && getKnight(rec.knightId) ? rec.knightId : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private duoKnightLabel(id: string): string {
+    return getKnight(id)?.baseName ?? 'AI騎士_百科';
+  }
+
+  private duoSummaryFor(session: PracticeSession, room: Room, viewer: string): DuoGameSummary | undefined {
+    if (!session.duo) return undefined;
+    return summarizeDuoGame(room, session.duo, viewer, (id) => this.duoKnightLabel(id));
+  }
+
+  private duoView(series: DuoSeries, uid: string): DuoStateView {
+    const role = this.duo.roleOf(series, uid) ?? 'host';
+    const side = (m: DuoMember): DuoStateView['host'] => ({ name: m.name, knightId: m.knightId, claimedKnightId: m.claimedKnightId, online: this.duoOnline(m) });
+    const playing = this.duoPlaying(series);
+    let blocker: string | undefined;
+    if (!series.guest) blocker = series.startedAt !== null ? '對方已經離開；這個邀請開過局了，請關掉再開一個新的' : '等對方用邀請連結加入';
+    else if (!this.duoOnline(series.guest)) blocker = '對方目前不在線上';
+    else if (!this.duoOnline(series.host)) blocker = '房主目前不在線上';
+    else if (playing) blocker = '這一局還在打';
+    else if (series.host.knightId === series.guest.knightId) blocker = '兩邊要帶不同的騎士';
+    const record = series.record ? (role === 'guest' ? flipRecordView(series.record) : { ...series.record }) : null;
+    return {
+      code: series.code,
+      you: role,
+      host: side(series.host),
+      guest: series.guest ? side(series.guest) : null,
+      roomId: series.roomId,
+      playing,
+      record,
+      canStart: !blocker,
+      ...(blocker ? { blocker } : {}),
+    };
+  }
+
+  private emitDuoState(series: DuoSeries): void {
+    for (const m of [series.host, series.guest]) {
+      if (m?.socketId) this.io.to(m.socketId).emit('duo:state', this.duoView(series, m.uid));
+    }
+  }
+
+  private duoSeriesOf(socket: Socket, rawPayload: unknown): { uid: string; series: DuoSeries } | { error: string } {
+    const uid = (socket.data.user as User | undefined)?.uid;
+    const obj = rawPayload && typeof rawPayload === 'object' ? rawPayload as Record<string, unknown> : {};
+    const code = normalizeDuoCode(obj.code);
+    const series = code ? this.duo.get(code) : undefined;
+    if (!uid || !series || !this.duo.roleOf(series, uid)) return { error: '找不到這個雙人瓦（可能已經關掉了）' };
+    return { uid, series };
+  }
+
+  private async handleDuoCreate(socket: Socket, user: User, rawPayload: unknown, ack: (res: unknown) => void): Promise<void> {
+    try {
+      const uid = user?.uid;
+      if (!uid) { ack({ ok: false, error: '請重新整理頁面再試' }); return; }
+      if (!practiceCreateLimiter.isAllowed(`${socket.id}:duo-create`) || !practiceCreateLimiter.isAllowed(`user:${uid}:duo-create`)) {
+        ack({ ok: false, error: '建立太頻繁，請稍等幾秒再試' });
+        return;
+      }
+      if (this.duoGameOf(uid)) { ack({ ok: false, error: '你在雙人瓦對局中，請先打完或離開' }); return; }
+      if (this.busyRoomOf(uid)) { ack({ ok: false, error: '你目前在其他房間中，請先離開再開雙人瓦' }); return; }
+      const old = this.duo.findByUid(uid);
+      if (old) this.leaveDuoSeries(old, uid);
+      const obj = rawPayload && typeof rawPayload === 'object' ? rawPayload as Record<string, unknown> : {};
+      const claimed = await this.claimedKnightOf(user);
+      const knightId = resolveKnightId(obj.knight) ?? claimed ?? DEFAULT_KNIGHT_ID;
+      const res = this.duo.create({
+        uid, name: user.displayName || '玩家', knightId, claimedKnightId: claimed, account: user.provider !== 'guest', socketId: socket.id,
+      });
+      if (!res.ok) { ack(res); return; }
+      this.persistDuo(res.value);
+      ack({ ok: true, state: this.duoView(res.value, uid) });
+      console.log(`✓ Duo invite ${res.value.code} opened`);
+    } catch (error) {
+      console.error('[duo] create failed:', error instanceof Error ? error.message : 'unknown');
+      ack({ ok: false, error: '無法建立雙人瓦，請稍後再試' });
+    }
+  }
+
+  /** 加入（對方第一次）或重新連上（兩位都用這個；網頁重新整理後帶著記得的邀請碼再送一次）。 */
+  private async handleDuoJoin(socket: Socket, user: User, rawPayload: unknown, ack: (res: unknown) => void): Promise<void> {
+    try {
+      const uid = user?.uid;
+      const obj = rawPayload && typeof rawPayload === 'object' ? rawPayload as Record<string, unknown> : {};
+      const code = normalizeDuoCode(obj.code);
+      if (!uid) { ack({ ok: false, error: '請重新整理頁面再試' }); return; }
+      if (!code) { ack({ ok: false, error: '邀請碼不對（6 個英文字母或數字）' }); return; }
+      const series = this.duo.get(code) ?? await this.reviveDuo(code);
+      if (!series) { ack({ ok: false, error: '找不到這個邀請碼（可能打錯、已經過期，或對方已經關掉了）' }); return; }
+      const role = this.duo.roleOf(series, uid);
+      if (role) {
+        const me = this.duo.memberOf(series, uid)!;
+        me.socketId = socket.id;
+        this.duo.touch(series);
+        ack({ ok: true, state: this.duoView(series, uid) });
+        this.emitDuoState(series);
+        return;
+      }
+      if (!practiceCreateLimiter.isAllowed(`user:${uid}:duo-join`)) { ack({ ok: false, error: '太頻繁了，請稍等幾秒再試' }); return; }
+      if (series.guest) { ack({ ok: false, error: '這個雙人瓦已經有兩位玩家了' }); return; }
+      if (series.startedAt !== null) { ack({ ok: false, error: DUO_USED_INVITE_ERROR }); return; }
+      if (this.duoGameOf(uid)) { ack({ ok: false, error: '你在雙人瓦對局中，請先打完或離開' }); return; }
+      if (this.busyRoomOf(uid)) { ack({ ok: false, error: '你目前在其他房間中，請先離開再加入' }); return; }
+      const claimed = await this.claimedKnightOf(user);
+      const wanted = resolveKnightId(obj.knight) ?? claimed ?? DEFAULT_KNIGHT_ID;
+      const knightId = distinctKnight(wanted, series.host.knightId, listKnightSummaries().map((k) => k.id));
+      const old = this.duo.findByUid(uid);
+      if (old && old !== series) this.leaveDuoSeries(old, uid);
+      const res = this.duo.join(code, {
+        uid, name: user.displayName || '玩家', knightId, claimedKnightId: claimed, account: user.provider !== 'guest', socketId: socket.id,
+      });
+      if (!res.ok) { ack(res); return; }
+      this.persistDuo(series);
+      try {
+        series.record = (await this.duoRecords.get(series.host.uid, uid)) ?? emptyRecordView();
+      } catch {
+        series.record = emptyRecordView();
+      }
+      ack({ ok: true, state: this.duoView(series, uid) });
+      this.emitDuoState(series);
+    } catch (error) {
+      console.error('[duo] join failed:', error instanceof Error ? error.message : 'unknown');
+      ack({ ok: false, error: '無法加入，請稍後再試' });
+    }
+  }
+
+  private handleDuoPick(socket: Socket, rawPayload: unknown, ack: (res: unknown) => void): void {
+    const found = this.duoSeriesOf(socket, rawPayload);
+    if ('error' in found) { ack({ ok: false, error: found.error }); return; }
+    const raw = (rawPayload as Record<string, unknown>).knight;
+    const knightId = typeof raw === 'string' && getKnight(raw) ? raw : null;
+    if (!knightId) { ack({ ok: false, error: '名冊裡沒有這位騎士' }); return; }
+    const res = this.duo.pick(found.series, found.uid, knightId, this.duoPlaying(found.series));
+    if (!res.ok) { ack(res); return; }
+    this.persistDuo(found.series);
+    ack({ ok: true, state: this.duoView(found.series, found.uid) });
+    this.emitDuoState(found.series);
+  }
+
+  /** 開始（第一局）或再來一局（同樣的陣容）：只有房主。 */
+  private handleDuoStart(socket: Socket, rawPayload: unknown, ack: (res: unknown) => void): void {
+    try {
+      const found = this.duoSeriesOf(socket, rawPayload);
+      if ('error' in found) { ack({ ok: false, error: found.error }); return; }
+      const { uid, series } = found;
+      if (series.host.uid !== uid) { ack({ ok: false, error: '只有開邀請的人可以按開始' }); return; }
+      series.host.socketId = socket.id;
+      const view = this.duoView(series, uid);
+      if (!view.canStart || !series.guest) { ack({ ok: false, error: view.blocker ?? '還不能開始' }); return; }
+      if (this.busyRoomOf(series.host.uid) || this.busyRoomOf(series.guest.uid)) { ack({ ok: false, error: '有一位玩家還坐在其他房間裡，請先離開' }); return; }
+      const guestSock = this.io.sockets.sockets.get(series.guest.socketId ?? '');
+      if (!guestSock) { ack({ ok: false, error: '對方目前不在線上' }); return; }
+      const roomId = this.startDuoRoom(series, socket, guestSock);
+      if (!roomId) { ack({ ok: false, error: '目前練習的人太多，請稍後再試' }); return; }
+      ack({ ok: true, roomId });
+    } catch (error) {
+      console.error('[duo] start failed:', error instanceof Error ? error.message : 'unknown');
+      ack({ ok: false, error: '無法開始，請稍後再試' });
+    }
+  }
+
+  /** 開一間雙人瓦的房間並開始；回房間 id（練習房滿了 → null）。 */
+  private startDuoRoom(series: DuoSeries, hostSock: Socket, guestSock: Socket): string | null {
+    const host = series.host;
+    const guest = series.guest!;
+    if (series.roomId) this.disposePracticeRoom(series.roomId);
+    if (this.practice.isFull()) {
+      const oldest = this.practice.oldestEnded();
+      if (oldest) this.disposePracticeRoom(oldest);
+    }
+    if (this.practice.isFull()) return null;
+    const newId = (): string => `${DUO_ROOM_PREFIX}${uuidv4().replace(/-/g, '').slice(0, 8).toUpperCase()}`;
+    let roomId = newId();
+    while (this.roomManager.getRoom(roomId)) roomId = newId();
+    const hostUser = hostSock.data.user as User;
+    const guestUser = guestSock.data.user as User;
+    // 不限時間（沒有 AFK 計時）、不計戰績；跟練習房一樣不公開、不能觀戰。
+    const room = this.roomManager.createRoom(roomId, hostUser?.displayName || host.name, host.uid, { multiplier: null }, true);
+    room.name = '雙人瓦（不計戰績）';
+    room.isPrivate = true;
+    room.roleOptions = { ...room.roleOptions, ladyOfTheLake: true };
+    room.players[host.uid].avatar = hostUser?.photoURL;
+    room.players[guest.uid] = {
+      id: guest.uid,
+      name: guestUser?.displayName || guest.name,
+      avatar: guestUser?.photoURL,
+      role: null,
+      team: null,
+      status: 'active',
+      createdAt: Date.now(),
+    };
+    // 陣容：兩邊各 1 位真人 + 4 位自己的騎士（和擂台 5 對 5 同一份；兩位都換成騎士就是擂台那一桌）。
+    const hostBots: string[] = [];
+    const guestBots: string[] = [];
+    for (const seat of duoBotSeats(duoLineup({ knightId: host.knightId, human: true }, { knightId: guest.knightId, human: true }))) {
+      const botId = this.addBotToRoom(room, seat.knightId);
+      (seat.side === 'A' ? hostBots : guestBots).push(botId);
+    }
+    const session = this.practice.create(roomId, host.uid, { seat: null, role: null, knight: host.knightId, lineup: null, fill: 'baike' }, [...hostBots, ...guestBots]);
+    session.duo = {
+      code: series.code,
+      hostId: host.uid,
+      guestId: guest.uid,
+      hostKnight: host.knightId,
+      guestKnight: guest.knightId,
+      hostBots,
+      guestBots,
+      guestFlagged: [],
+      away: [],
+      replaced: [],
+    };
+    const engine = this.createGameEngine(roomId, room);
+    // 座位、角色都不指定（照常洗牌、照常隨機發）；只是不印每個事件。
+    engine.configurePractice({ playerId: host.uid, quietEventLog: true });
+    this.gameEngines.set(roomId, engine);
+    for (const [uid, sock] of [[host.uid, hostSock], [guest.uid, guestSock]] as const) {
+      const prev = sock.data.roomId as string | undefined;
+      if (prev && prev !== roomId) sock.leave(prev);
+      sock.join(roomId);
+      sock.data.roomId = roomId;
+      sock.data.playerId = uid;
+      this.playerToSocket.set(uid, sock.id);
+    }
+    series.roomId = roomId;
+    series.startedAt ??= Date.now();
+    this.duo.touch(series);
+    this.persistDuo(series);
+    this.handleStartGame(hostSock, roomId);
+    this.emitDuoState(series);
+    console.log(`✓ Duo room ${roomId} started (invite ${series.code})`);
+    return roomId;
+  }
+
+  private leaveDuoSeries(series: DuoSeries, uid: string): void {
+    const other = this.duo.otherOf(series, uid);
+    const result = this.duo.leave(series, uid);
+    if (result === 'closed') this.forgetDuo(series.code);
+    if (result === 'guest-left') this.persistDuo(series);
+    if (result === 'closed' && other?.socketId) this.io.to(other.socketId).emit('duo:closed', { code: series.code, reason: '對方關掉了這個雙人瓦' });
+    if (result === 'guest-left') this.emitDuoState(series);
+  }
+
+  private handleDuoLeave(socket: Socket, rawPayload: unknown, ack: (res: unknown) => void): void {
+    const found = this.duoSeriesOf(socket, rawPayload);
+    if ('error' in found) { ack({ ok: true }); return; }
+    // 還在打：照「離開房間」處理（另一位可以讓百科代打或結束）。
+    const playing = this.duoGameOf(found.uid);
+    const session = playing ? this.practice.get(playing) : undefined;
+    if (playing && session && socket.data.roomId === playing) this.handleDuoRoomLeave(socket, playing, session);
+    this.leaveDuoSeries(found.series, found.uid);
+    ack({ ok: true });
+  }
+
+  /** 雙人瓦的真人離開房間（按了離開）。打完了：只是離開（兩位都走了才清掉）；還在打：跟另一位說。 */
+  private handleDuoRoomLeave(socket: Socket, roomId: string, session: PracticeSession): void {
+    const uid = socket.data.playerId as string;
+    const room = this.roomManager.getRoom(roomId);
+    socket.leave(roomId);
+    socket.data.roomId = undefined;
+    socket.data.playerId = undefined;
+    if (this.playerToSocket.get(uid) === socket.id) this.playerToSocket.delete(uid);
+    socket.emit('game:left-room');
+    if (!room || room.state === 'ended' || session.endedAt !== null) {
+      const stillHere = practiceHumans(session).some((id) => {
+        const sid = this.playerToSocket.get(id);
+        return !!sid && this.io.sockets.sockets.get(sid)?.data.roomId === roomId;
+      });
+      if (!stillHere) this.disposePracticeRoom(roomId);
+      return;
+    }
+    if (room.players[uid]) room.players[uid].status = 'disconnected';
+    this.broadcastRoomState(roomId, room);
+    this.onDuoHumanAway(roomId, uid, 'left');
+  }
+
+  /** 對局中一位真人不見了（斷線或離開）：另一位收到「讓百科代打／結束這局」。 */
+  private onDuoHumanAway(roomId: string, uid: string, how: 'away' | 'left' = 'away'): void {
+    const session = this.practice.get(roomId);
+    const duo = session?.duo;
+    if (!session || !duo || session.endedAt !== null || duo.replaced.includes(uid) || !practiceHumans(session).includes(uid)) return;
+    const room = this.roomManager.getRoom(roomId);
+    if (!room || room.state === 'ended' || room.state === 'lobby') return;
+    if (!duo.away.includes(uid)) duo.away.push(uid);
+    const seat = Object.keys(room.players).indexOf(uid) + 1;
+    for (const other of practiceHumans(session)) {
+      if (other === uid || duo.away.includes(other) || duo.replaced.includes(other)) continue;
+      const sid = this.playerToSocket.get(other);
+      if (sid) this.io.to(sid).emit('duo:partner', { roomId, state: how, seat });
+    }
+  }
+
+  /** 不見的那一位回來了。 */
+  private onDuoHumanBack(roomId: string, uid: string, socket: Socket): void {
+    const session = this.practice.get(roomId);
+    const duo = session?.duo;
+    if (!session || !duo) return;
+    duo.away = duo.away.filter((id) => id !== uid);
+    const room = this.roomManager.getRoom(roomId);
+    if (!room) return;
+    const ids = Object.keys(room.players);
+    for (const other of practiceHumans(session)) {
+      if (other === uid || duo.replaced.includes(other)) continue;
+      const sid = this.playerToSocket.get(other);
+      if (sid) this.io.to(sid).emit('duo:partner', { roomId, state: 'back', seat: ids.indexOf(uid) + 1 });
+      // 另一位還不在：回來的這一位也看得到選項。
+      if (duo.away.includes(other) && room.state !== 'ended' && session.endedAt === null) {
+        socket.emit('duo:partner', { roomId, state: 'away', seat: ids.indexOf(other) + 1 });
+      }
+    }
+  }
+
+  /** 邀請裡的這一位斷線了（大廳時跟另一位說；房間裡的另外由 onDuoHumanAway 處理）。 */
+  private onDuoSocketGone(socket: Socket): void {
+    const uid = (socket.data.user as User | undefined)?.uid;
+    if (!uid) return;
+    const series = this.duo.findByUid(uid);
+    const me = series ? this.duo.memberOf(series, uid) : null;
+    if (!series || !me || me.socketId !== socket.id) return;
+    me.socketId = null;
+    this.emitDuoState(series);
+  }
+
+  /** 另一位不見了：讓 AI騎士_百科 坐他的座位打完（座位名標「代打」，這局不算進對戰紀錄）。 */
+  private handleDuoTakeover(socket: Socket, rawPayload: unknown, ack: (res: unknown) => void): void {
+    try {
+      const uid = (socket.data.user as User | undefined)?.uid;
+      const obj = rawPayload && typeof rawPayload === 'object' ? rawPayload as Record<string, unknown> : {};
+      const roomId = typeof obj.roomId === 'string' ? obj.roomId : '';
+      const session = this.practice.get(roomId);
+      const duo = session?.duo;
+      const room = this.roomManager.getRoom(roomId);
+      const engine = this.gameEngines.get(roomId);
+      if (!session || !duo || !room || !engine || !isPracticeHuman(session, uid)) { ack({ ok: false, error: '找不到這間雙人瓦' }); return; }
+      if (room.state === 'ended' || session.endedAt !== null) { ack({ ok: false, error: '這一局已經結束了' }); return; }
+      const target = practiceHumans(session).find((id) => id !== uid);
+      if (!target || !duo.away.includes(target) || duo.replaced.includes(target) || !room.players[target]) {
+        ack({ ok: false, error: '對方已經回來了' });
+        return;
+      }
+      const p = room.players[target];
+      p.isBot = true;
+      p.name = DUO_SUBSTITUTE_NAME;
+      p.status = 'active';
+      // 和這一桌其他機器人同一套策略層；百科本身（沒有騎士的開關）。記憶從公開的派票、任務紀錄重算（同伺服器更新後接回來的機器人）。
+      const profile = duo.hostBots.map((id) => this.botProfiles.get(id)).find((x): x is OpponentType => !!x) ?? null;
+      const agent = new HeuristicAgent(target, undefined, undefined, profile ? PROFILE_OVERRIDES[profile] : undefined);
+      this.botAgents.set(target, agent);
+      this.botKnights.set(target, DEFAULT_KNIGHT_ID);
+      if (profile) this.botProfiles.set(target, profile);
+      agent.onGameStart(this.buildBotObservation(room, target, engine, 'team_select'));
+      duo.replaced.push(target);
+      duo.away = duo.away.filter((id) => id !== target);
+      session.botIds.push(target);
+      const oldSid = this.playerToSocket.get(target);
+      const oldSock = oldSid ? this.io.sockets.sockets.get(oldSid) : undefined;
+      if (oldSock && oldSock.data.roomId === roomId) {
+        oldSock.leave(roomId);
+        oldSock.data.roomId = undefined;
+        oldSock.data.playerId = undefined;
+        oldSock.emit('game:left-room');
+      }
+      this.playerToSocket.delete(target);
+      const seat = Object.keys(room.players).indexOf(target) + 1;
+      this.emitSystemChat(roomId, `系統: ${seatLabelZh(seat)} 改由 ${DUO_SUBSTITUTE_NAME} 代打（這局不算進雙人瓦對戰紀錄）`);
+      this.broadcastRoomState(roomId, room);
+      this.scheduleBotActions(roomId);
+      ack({ ok: true });
+      socket.emit('duo:partner', { roomId, state: 'replaced', seat });
+      const series = this.duo.get(duo.code);
+      if (series) this.emitDuoState(series);
+    } catch (error) {
+      console.error('[duo] takeover failed:', error instanceof Error ? error.message : 'unknown');
+      ack({ ok: false, error: '代打失敗，請稍後再試' });
+    }
+  }
+
+  /** 結束這一局（沒有結果、不算進對戰紀錄）：兩位都回到雙人瓦，房主可以再開一局。 */
+  private handleDuoAbandon(socket: Socket, rawPayload: unknown, ack: (res: unknown) => void): void {
+    const uid = (socket.data.user as User | undefined)?.uid;
+    const obj = rawPayload && typeof rawPayload === 'object' ? rawPayload as Record<string, unknown> : {};
+    const roomId = typeof obj.roomId === 'string' ? obj.roomId : '';
+    const session = this.practice.get(roomId);
+    if (!session?.duo || !isPracticeHuman(session, uid)) { ack({ ok: false, error: '找不到這間雙人瓦' }); return; }
+    const room = this.roomManager.getRoom(roomId);
+    if (!room || room.state === 'ended' || session.endedAt !== null) { ack({ ok: false, error: '這一局已經結束了' }); return; }
+    const sockets = practiceHumans(session)
+      .map((id) => this.io.sockets.sockets.get(this.playerToSocket.get(id) ?? ''))
+      .filter((s): s is Socket => !!s && s.data.roomId === roomId);
+    const code = session.duo.code;
+    this.disposePracticeRoom(roomId);
+    for (const s of sockets) {
+      s.emit('duo:abandoned', { roomId });
+      s.emit('game:left-room');
+    }
+    ack({ ok: true });
+    const series = this.duo.get(code);
+    if (series) this.emitDuoState(series);
+    console.log(`✓ Duo room ${roomId} abandoned`);
+  }
+
+  /** 一局打完：加進兩位之間的對戰紀錄（有人中途離開的不算），再跟兩位說。從不丟錯。 */
+  private async recordDuoGame(session: PracticeSession, room: Room): Promise<void> {
+    const duo = session.duo;
+    if (!duo) return;
+    try {
+      const hostView = summarizeDuoGame(room, duo, duo.hostId, (id) => this.duoKnightLabel(id));
+      const record = await this.duoRecords.add(duo.hostId, duo.guestId, hostView);
+      const series = this.duo.get(duo.code);
+      if (series && series.host.uid === duo.hostId && series.guest?.uid === duo.guestId) {
+        series.record = record;
+        this.duo.touch(series);
+        this.persistDuo(series);
+        this.emitDuoState(series);
+      }
+    } catch (error) {
+      console.warn(`[duo] record not updated: ${error instanceof Error ? error.name : 'unknown'}`);
+    }
+  }
+
+  /** 太久沒動的邀請收掉（還在打的不收）。 */
+  private sweepDuoSeries(): void {
+    for (const series of this.duo.expired((s) => this.duoPlaying(s))) {
+      for (const m of [series.host, series.guest]) {
+        if (m?.socketId) this.io.to(m.socketId).emit('duo:closed', { code: series.code, reason: '太久沒有動作，這個雙人瓦已經關掉了' });
+      }
+      this.duo.delete(series.code);
+      this.forgetDuo(series.code);
+    }
+  }
+
+  /** 邀請有變動 → 存一份（不等、不丟錯）。 */
+  private persistDuo(series: DuoSeries): void {
+    this.duoInvites.save(series).catch(() => undefined);
+  }
+
+  private forgetDuo(code: string): void {
+    this.duoInvites.remove(code).catch(() => undefined);
+  }
+
+  /** 記憶體裡沒有這個邀請碼（例如伺服器剛重開）：從存檔接回來；過期、沒有 → null。 */
+  private async reviveDuo(code: string): Promise<DuoSeries | null> {
+    try {
+      const stored = await this.duoInvites.load(code);
+      if (!stored) return null;
+      const series = this.duo.get(code) ?? this.duo.restore(stored);
+      if (!series) return null;
+      if (series.guest && !series.record) {
+        try {
+          series.record = (await this.duoRecords.get(series.host.uid, series.guest.uid)) ?? emptyRecordView();
+        } catch {
+          series.record = emptyRecordView();
+        }
+      }
+      console.log(`✓ Duo invite ${code} restored`);
+      return series;
+    } catch (error) {
+      console.warn(`[duo] invite restore failed: ${error instanceof Error ? error.name : 'unknown'}`);
+      return null;
+    }
   }
 
   /** Periodic cleanup: ended (review window over), idle, or orphaned practice rooms. */
@@ -4695,6 +5316,7 @@ export class GameServer implements LiveSnapshotHost {
     try {
       this.flushStalePracticeExploitAnswers();
       for (const roomId of this.practice.expired()) this.disposePracticeRoom(roomId);
+      this.sweepDuoSeries();
       // A room removed by some other path (e.g. RoomManager's own cleanup)
       // leaves its session and bot agents behind — free them too.
       for (const roomId of this.practice.roomIds()) {
