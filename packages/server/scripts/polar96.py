@@ -73,6 +73,10 @@ def analyse(games, tag_of):
             return [set(qby[r][1]) for r in range(1, rnd) if r in qby and qby[r][2] < NEED[r]]
 
         own_hist = defaultdict(list)  # leader -> [(prop index, team set)] R2+ non-forced
+        lake_seen = []  # (round, holder, target, claim)
+        for l in g.get('lakes', []):
+            if len(l) >= 4 and l[1] and l[2]:
+                lake_seen.append((l[0], l[1], l[2], l[3]))
         for pi, p in enumerate(props):
             rnd, att, leader, team, appr, forced, went = p
             team = set(team)
@@ -105,6 +109,9 @@ def analyse(games, tag_of):
                                 cell = (t, 'biteLik', lc, 'Ered' if Ec & reds else 'Eblue', '31' if k31 else 'plain')
                                 add(cell, hit)
                                 add((t, 'biteLik', lc, 'Ered' if Ec & reds else 'Eblue', 'any'), hit)
+                                # 私有資訊：隊長自己在失敗的隊上（他知道自己的牌）
+                                add((t, 'biteLikT', lc, 'Ered' if Ec & reds else 'Eblue', on), hit)
+                                add((t, 'biteLikT', lc, 'Ered' if Ec & reds else 'Eblue', on, '31' if k31 else 'plain'), hit)
                     if bite and E - {leader}:
                         Er = bool(E & reds)
                         # 對照：同一個 T 裡（不算隊長）隨機拿掉 f 人有紅的機率
@@ -149,6 +156,16 @@ def analyse(games, tag_of):
                                 continue
                             for t in tags:
                                 add((t, 'nonBiteVote', camp(v), 'team' if v in team else 'out'), v in ap)
+            # ---------- 持湖者之後的提議（私有資訊：他看到的真實結果） ----------
+            if not forced:
+                for (lr0, H, X, claim) in lake_seen:
+                    if leader != H or rnd <= lr0 or X == H:
+                        continue
+                    inc = X in team
+                    for t in tags:
+                        cl = 'o' if claim == 'o' else ('x' if claim == 'x' else 'n')
+                        add((t, 'lakeHolderInc', lc, 'Xred' if X in reds else 'Xblue', cl), inc)
+                        add((t, 'lakeHolderInc', lc, 'Xred' if X in reds else 'Xblue', 'any'), inc)
             # ---------- 完全照派 ----------
             prev = None
             for q in reversed(props[:pi]):
@@ -316,6 +333,16 @@ def main():
         for e in ('Ered', 'Eblue'):
             for k in ('plain', '31'):
                 row(f'　{ZH[lc]}隊長、E {"有紅" if e == "Ered" else "全藍"}、{"3＋1" if k == "31" else "一般"}', lambda c, lc=lc, e=e, k=k: (c, 'biteLik', lc, e, k))
+    rows.append('| **讀人的表：隊長自己在不在失敗的隊上**（在 = 他知道自己的任務牌） | ' + ' | '.join('' for _ in cols) + ' |')
+    for lc in ('blue', 'red'):
+        for on in ('in', 'out'):
+            for e in ('Ered', 'Eblue'):
+                row(f'　{ZH[lc]}隊長、{"在" if on == "in" else "不在"}隊上、E {"有紅" if e == "Ered" else "全藍"}', lambda c, lc=lc, e=e, on=on: (c, 'biteLikT', lc, e, on))
+    rows.append('| **持湖者之後自己的提議放不放被湖的人 X**（私有資訊：他看到的真實結果） | ' + ' | '.join('' for _ in cols) + ' |')
+    for lc in ('blue', 'red'):
+        for cl in ('o', 'x', 'any'):
+            for xr in ('Xblue', 'Xred'):
+                row(f'　{ZH[lc]}持湖者、宣告 {"好" if cl == "o" else ("壞" if cl == "x" else "任何")}、X {"藍" if xr == "Xblue" else "紅"}：放 X', lambda c, lc=lc, cl=cl, xr=xr: (c, 'lakeHolderInc', lc, xr, cl))
     rows.append('| **完全照派**（上一隊 − 上一個隊長 ＋ 自己） | ' + ' | '.join('' for _ in cols) + ' |')
     for rr in ('r1', 'r2+'):
         for who in ('blue', 'red', 'loyal', 'percival', 'merlin'):
