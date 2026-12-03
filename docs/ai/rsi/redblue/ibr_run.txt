@@ -1,3 +1,4 @@
 max_steps=10
 continue=true
 resume=
+# 第 2 輪（修好接著跑的路徑後重開）
