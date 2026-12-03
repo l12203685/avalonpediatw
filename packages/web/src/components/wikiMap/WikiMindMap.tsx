@@ -15,7 +15,7 @@ import WikiMindMapTree from './WikiMindMapTree';
  */
 
 /** 入門與基礎觀念排第一（它照〈關於阿瓦隆百科〉的建議閱讀順序），其餘照學習路徑由淺到深。 */
-const MAP_CATEGORY_ORDER = ['beginner', 'rules', 'roles', 'strategies', 'voting', 'advanced', 'replays', 'data', 'about'];
+const MAP_CATEGORY_ORDER = ['beginner', 'rules', 'roles', 'strategies', 'voting', 'advanced', 'theory', 'replays', 'data', 'about'];
 
 const DESKTOP_QUERY = '(min-width: 1024px)';
 

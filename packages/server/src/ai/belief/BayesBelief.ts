@@ -10,6 +10,8 @@
  *   - 湖：紅方持湖者的宣告 P(宣告 | 目標陣營)；好人持湖者說實話已經在 L1 的世界裡。
  * 自己的動作不算（自己知道自己為什麼這樣做）。每個動作用的是那個世界裡當時的身分，事件依時間逐一累加（資訊流）。
  */
+import { NEIHEI_DIFF_98, neiHeiDiffs98 } from './neiHeiRepeat98';
+import { readTuning97 } from '../info/read97';
 import type { PlayerObservation } from '../types';
 import type { AgentTuning } from '../AgentTuning';
 import { buildCertainty, conventionCounter } from './Certainty';
@@ -35,6 +37,7 @@ import { merlinCoverMix77 } from '../Round77';
 // Round 89 `worldDM89` (Phase B): the joint (W, D, M) layer (a circular import: Round89 reads nothing from this module at load time).
 import { dm89Applies, dm89Cfg, dm89Log, dm89Pre, dm89RedLakeEvil, type DM89Cfg } from '../Round89';
 import { ml90Applies, ml90Cfg, ml90Key, ml90Weights, type Ml90Cfg } from '../Round90';
+import { bite96, biteLog96 } from './bite96';
 
 interface Table {
   vote: Record<string, [number, number]>;
@@ -90,13 +93,13 @@ const blendW = (m: number, human: number, bot: number): number => (m > 0 ? (1 - 
  * times per game; building the string keys was ~40% of a game's CPU). Pure cache: same numbers as the uncached path.
  */
 interface ProbMemo { vote: Float64Array; voteLog: Float64Array; proposal: Float64Array; mission: Float64Array }
-const memos = new Map<number, ProbMemo>();
+// One store keyed by every input of the cached cells (blend weight, which bot table for votes/proposals and for missions, strong parts):
+// the old per-store numeric key `m * 100 + parts` collided (e.g. m 0.1 + parts 5 and m 0 + parts 15 both 15) and the strong store ignored
+// `next`/`missionNext`, so a posterior could read cells cached by an earlier call made with other options.
+const memos = new Map<string, ProbMemo>();
 const newMemo = (): ProbMemo => ({ vote: new Float64Array(64).fill(NaN), voteLog: new Float64Array(128).fill(NaN), proposal: new Float64Array(48).fill(NaN), mission: new Float64Array(216).fill(NaN) });
 let memo: ProbMemo = newMemo();
-memos.set(0, memo);
-const memosNext = new Map<number, ProbMemo>();
-const memosStrong = new Map<number, ProbMemo>();
-const memosMissionNext = new Map<number, ProbMemo>();
+memos.set('0|0|0|0', memo);
 /** The arguments of the last `useMix` (round 33: a posterior computed inside another — the recursive reader's level-0 seat views — restores them). */
 type MixArgs = [number, boolean, boolean, boolean, number];
 let mixArgs: MixArgs = [0, false, false, false, 15];
@@ -111,10 +114,9 @@ function useMix(m: number, next = false, missionNext = false, strong = false, pa
   THL = sp & 8 ? TS : T; mixL = sp & 8 ? 0 : m;
   TB = next ? TB_NEXT : TB_CURRENT;
   TBM = next || missionNext ? TB_NEXT : TB_CURRENT;
-  const store = sp > 0 ? memosStrong : next ? memosNext : missionNext ? memosMissionNext : memos;
-  const mk = sp > 0 ? m * 100 + sp : m;
-  let x = store.get(mk);
-  if (!x) { x = newMemo(); store.set(mk, x); }
+  const mk = `${m}|${next ? 1 : 0}|${next || missionNext ? 1 : 0}|${sp}`;
+  let x = memos.get(mk);
+  if (!x) { x = newMemo(); memos.set(mk, x); }
   memo = x;
 }
 const CAMP_INDEX: Record<string, number> = { good: 0, evil: 1, merlin: 2, morgana: 3 };
@@ -599,6 +601,21 @@ export interface BayesOptions {
   /** Round 95 `neiHeiRounds95`: 3 = `neiHeiRead95` reads R3+ in-team rejects only. */
   neiHeiRounds95?: number;
   /**
+   * Round 96 `biteRead96` (Round96.ts, belief/bite96.ts; site owner 12/03「極化的動作……鐵咬 照派」): blue seats only. Another seat's non-forced
+   * proposal that keeps exactly |T| − f of the last round's failed team T (鐵咬; incl. the 3+1 continuation of an earlier successful team) adds
+   * b·log P(bite on exactly E | leader's camp, E holds a red, leader on T, 3+1) to every world — the human table of `bite96.ts` — untempered (the
+   * default reader tempers proposals to ~0, so this is the only proposal read there).
+   * Absent = off.
+   */
+  biteRead96?: number;
+  /**
+   * Round 98 `neiHeiRepeat98` = μ (`neiHeiRepeat98.ts`; owner 12/03): blue seats only. Each in-team reject by another seat, read against the team that
+   * seat approved earlier overlapping it most: the difference D is whom it suspects; each world × (human cell ratio [that seat red?][D holds a red?],
+   * by |D|)^μ (untempered: a calibrated marginal ratio; all worlds, the framing red voter included).
+   * Absent = off.
+   */
+  neiHeiRepeat98?: number;
+  /**
    * Round 91 `winWhiten91` (Realism91.ts): blue seats only. A successful mission whose team the viewer's own certainty proves holds a red: that mission's
    * term counts (1 − w). Absent = off.
    */
@@ -775,7 +792,7 @@ function posterior(obs: PlayerObservation, opts: Readonly<BayesOptions>): Poster
   // (λ·recursive + (1 − λ)·level 0; same L1* worlds) — the pick stays near the current one and only leans toward the recursive read.
   const blend = opts.leadBlend ?? 0;
   if (blend > 0 && blend < 1 && (opts.leadRecursive ?? 0) > 0 && obs.gamePhase === 'team_select' && recursiveLeadInScope(obs, opts.recursiveLeadScope ?? 0)) {
-    const blendKey = `${(opts.blueVoteTemper ?? 0) > 0 ? `bvt${opts.blueVoteTemper}|` : ''}${(opts.copyWeight55 ?? 1) !== 1 ? `cd${opts.copyWeight55}|` : ''}${(opts.copyRepeatWeight55b ?? 1) !== 1 ? `cr${opts.copyRepeatWeight55b}|` : ''}${opts.copyFreq55b ? 'cf|' : ''}${(opts.copyCap63 ?? 0) > 0 ? `cc${opts.copyCap63}|` : ''}${opts.missionRole56 ? 'mr|' : ''}${(opts.missionScore68 ?? 0) > 0 ? `ms${opts.missionScore68}|` : ''}${(opts.retroWhite91 ?? 0) > 0 ? `rw${opts.retroWhite91}|` : ''}${(opts.neiHeiRead95 ?? 0) > 0 ? `nh${opts.neiHeiRead95}${opts.neiHeiRounds95 === 3 ? 'r3' : ''}|` : ''}${(opts.winWhiten91 ?? 0) > 0 ? `ww${opts.winWhiten91}|` : ''}${(opts.r1HideBelief92 ?? 0) > 0 ? `r1h${opts.r1HideBelief92}|` : ''}${opts.viewpoint53 ? `vp${opts.viewpoint53.scale},${opts.viewpoint53.skipForced ? 1 : 0},${opts.viewpoint53.power ?? 1}|` : ''}${blend}|${opts.lakeCal ?? 1}|${opts.lakeIso === true ? 1 : 0}|${opts.pendingProposal === true ? 1 : 0}${(opts.lakePick ?? 0) > 0 ? `|lp${opts.lakePick}` : ''}${opts.rationality50 ? `|ra${opts.rationality50.scale}${opts.rationality50.noVote ? 'n' : ''}${opts.rationality50.weights === 'all' ? 'A' : ''}` : ''}${(opts.lakeSusp50 ?? 0) > 0 ? `|ls${opts.lakeSusp50}` : ''}`;
+    const blendKey = `${(opts.blueVoteTemper ?? 0) > 0 ? `bvt${opts.blueVoteTemper}|` : ''}${(opts.copyWeight55 ?? 1) !== 1 ? `cd${opts.copyWeight55}|` : ''}${(opts.copyRepeatWeight55b ?? 1) !== 1 ? `cr${opts.copyRepeatWeight55b}|` : ''}${opts.copyFreq55b ? 'cf|' : ''}${(opts.copyCap63 ?? 0) > 0 ? `cc${opts.copyCap63}|` : ''}${opts.missionRole56 ? 'mr|' : ''}${(opts.missionScore68 ?? 0) > 0 ? `ms${opts.missionScore68}|` : ''}${(opts.retroWhite91 ?? 0) > 0 ? `rw${opts.retroWhite91}|` : ''}${(opts.neiHeiRead95 ?? 0) > 0 ? `nh${opts.neiHeiRead95}${opts.neiHeiRounds95 === 3 ? 'r3' : ''}|` : ''}${(opts.biteRead96 ?? 0) > 0 ? `bt${opts.biteRead96}|` : ''}${(opts.neiHeiRepeat98 ?? 0) > 0 ? `nr${opts.neiHeiRepeat98}|` : ''}${(opts.winWhiten91 ?? 0) > 0 ? `ww${opts.winWhiten91}|` : ''}${(opts.r1HideBelief92 ?? 0) > 0 ? `r1h${opts.r1HideBelief92}|` : ''}${opts.viewpoint53 ? `vp${opts.viewpoint53.scale},${opts.viewpoint53.skipForced ? 1 : 0},${opts.viewpoint53.power ?? 1}|` : ''}${blend}|${opts.lakeCal ?? 1}|${opts.lakeIso === true ? 1 : 0}|${opts.pendingProposal === true ? 1 : 0}${(opts.lakePick ?? 0) > 0 ? `|lp${opts.lakePick}` : ''}${opts.rationality50 ? `|ra${opts.rationality50.scale}${opts.rationality50.noVote ? 'n' : ''}${opts.rationality50.weights === 'all' ? 'A' : ''}` : ''}${(opts.lakeSusp50 ?? 0) > 0 ? `|ls${opts.lakeSusp50}` : ''}`;
     let store = blendCaches.get(blendKey);
     if (!store) { store = new WeakMap(); blendCaches.set(blendKey, store); }
     const hit = store.get(obs);
@@ -940,6 +957,10 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
   // Round 95 `neiHeiRead95` (Round95.ts): blue seats only.
   const nh95 = blueSeat ? Math.max(0, opts.neiHeiRead95 ?? 0) : 0;
   const nh95r3 = nh95 > 0 && opts.neiHeiRounds95 === 3;
+  // Round 96 `biteRead96` (belief/bite96.ts): blue seats only.
+  const bt96 = blueSeat ? Math.max(0, opts.biteRead96 ?? 0) : 0;
+  // Round 98 `neiHeiRepeat98` (neiHeiRepeat98.ts): blue seats only.
+  const nr98 = blueSeat ? Math.max(0, opts.neiHeiRepeat98 ?? 0) : 0;
   const ww91 = blueSeat ? Math.min(1, opts.winWhiten91 ?? 0) : 0;
   // Round 92 `recursiveRead92` (Round92.ts): blue seats only.
   // Loyal seats only: Percival's thumb reading and Merlin keep their own (the PG1129 Percival-lake ruling fixture moved with it on).
@@ -956,7 +977,7 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
   const dm89Loyal = dm89Mode === 'loyal' && !recMix;
   const dm89Perc = dm89Mode === 'percival' && !recMix && !recProps;
   const dm89 = dm89Loyal || dm89Perc ? opts.worldDM89! : null;
-  const fullKey = `${dm89 ? `|dm${dm89Loyal ? 'L' : 'P'}${dm89.lambda},${dm89.percival ? 1 : 0}${dm89.lake ? 1 : 0}${dm89.lakeFirst ? 1 : 0}${dm89.softVotes ? 1 : 0}${dm89.untempered ? 1 : 0}${dm89.noVotes ? 1 : 0}${dm89.publicViews ? 1 : 0}` : ''}${blueVT > 0 ? `|bvt${blueVT}` : ''}${mr56 ? '|mr' : ''}${ms68 > 0 ? `|ms${ms68}` : ''}${rw91 > 0 ? `|rw${rw91}` : ''}${nh95 > 0 ? `|nh${nh95}${nh95r3 ? 'r3' : ''}` : ''}${ww91 > 0 ? `|ww${ww91}` : ''}${rr92 > 0 ? `|rr${rr92}` : ''}${r1Hide92 > 0 ? `|r1h${r1Hide92}` : ''}${copyW !== 1 ? `|cd${copyW}` : ''}${copyRW !== 1 ? `|cr${copyRW}` : ''}${copyFreq ? '|cf' : ''}${copyCap > 0 ? `|cc${copyCap}` : ''}${vp53 ? `|vp${vp53.scale},${vp53.skipForced ? 1 : 0},${vp53.power ?? 1}${vp53.cover ? `,c${vp53.cover.share}r${vp53.cover.rounds}` : ''}` : ''}${key}${rec > 0 ? `|L0${level0Signature(opts.recursiveLevel0)}` : ''}${pending ? '|pend' : ''}${lakeCal !== 1 ? `|lc${lakeCal}` : ''}${lakeIso ? '|iso' : ''}${lakePick > 0 ? `|lp${lakePick}` : ''}${rPow !== 1 ? `|rp${rPow}` : ''}${tremble > 0 ? `|tr${tremble}${trembleMask !== 7 ? `m${trembleMask}` : ''}` : ''}${rat50 > 0 ? `|ra${rat50}${rat50W}` : ''}${susp50 > 0 ? `|ls${susp50}` : ''}`;
+  const fullKey = `${dm89 ? `|dm${dm89Loyal ? 'L' : 'P'}${dm89.lambda},${dm89.percival ? 1 : 0}${dm89.lake ? 1 : 0}${dm89.lakeFirst ? 1 : 0}${dm89.softVotes ? 1 : 0}${dm89.untempered ? 1 : 0}${dm89.noVotes ? 1 : 0}${dm89.publicViews ? 1 : 0}` : ''}${blueVT > 0 ? `|bvt${blueVT}` : ''}${mr56 ? '|mr' : ''}${ms68 > 0 ? `|ms${ms68}` : ''}${rw91 > 0 ? `|rw${rw91}` : ''}${nh95 > 0 ? `|nh${nh95}${nh95r3 ? 'r3' : ''}` : ''}${bt96 > 0 ? `|bt${bt96}` : ''}${nr98 > 0 ? `|nr${nr98}` : ''}${ww91 > 0 ? `|ww${ww91}` : ''}${rr92 > 0 ? `|rr${rr92}` : ''}${r1Hide92 > 0 ? `|r1h${r1Hide92}` : ''}${copyW !== 1 ? `|cd${copyW}` : ''}${copyRW !== 1 ? `|cr${copyRW}` : ''}${copyFreq ? '|cf' : ''}${copyCap > 0 ? `|cc${copyCap}` : ''}${vp53 ? `|vp${vp53.scale},${vp53.skipForced ? 1 : 0},${vp53.power ?? 1}${vp53.cover ? `,c${vp53.cover.share}r${vp53.cover.rounds}` : ''}` : ''}${key}${rec > 0 ? `|L0${level0Signature(opts.recursiveLevel0)}` : ''}${pending ? '|pend' : ''}${lakeCal !== 1 ? `|lc${lakeCal}` : ''}${lakeIso ? '|iso' : ''}${lakePick > 0 ? `|lp${lakePick}` : ''}${rPow !== 1 ? `|rp${rPow}` : ''}${tremble > 0 ? `|tr${tremble}${trembleMask !== 7 ? `m${trembleMask}` : ''}` : ''}${rat50 > 0 ? `|ra${rat50}${rat50W}` : ''}${susp50 > 0 ? `|ls${susp50}` : ''}`;
   let store = caches.get(fullKey);
   if (!store) { store = new WeakMap(); caches.set(fullKey, store); }
   const hit = store.get(obs);
@@ -1015,10 +1036,12 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
       keyRound: keyCells && v.round > 2 && results.slice(0, v.round - 1).filter((r) => r === 'fail').length >= 2,
       biteBit: biteMode > 0 && v.attempt < 5 ? biteSeatBit(obs, v, bit) : 0,
       retro91: rw91 > 0 && v.approved && v.attempt < 5 && v.round >= 3 && results[v.round - 1] === 'success',
+      bite96: bt96 > 0 && v.leader !== me ? biteMask96(obs.questHistory, v, (t) => view.maskOf(t)) : null,
       voters: v.attempt >= 5 || policy || recVotes ? [] : ids.filter((id) => id !== me && v.votes[id] !== undefined)
         .map((id) => ({ b: bit(id), on: v.team.includes(id), yes: v.votes[id] === true, raw: v.votes[id] })),
     };
   });
+  const nr98Terms = nr98 > 0 ? neiHeiDiffs98(obs.voteHistory, me).map((r) => ({ xb: bit(r.voter), dm: view.maskOf(r.suspects), cell: NEIHEI_DIFF_98[r.cell] })) : [];
   const quests = obs.questHistory.map((q, i) => ({
     round: q.round, mask: view.maskOf(q.team), fails: q.failCount ?? 0,
     // Round 91 `winWhiten91`: a successful mission the viewer's own certainty proves held a red → its term × (1 − w).
@@ -1112,6 +1135,10 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
           if (tempered) lpp += cw * Math.log(proposalProbIx(ci, p.r3, k) / n); else lp += cw * Math.log(proposalProbIx(ci, p.r3, k) / n);
         }
       }
+      // Round 96 `biteRead96`: the bite's own cell (leader camp × a red among the bitten × leader on the failed team — his own card is private info × 3+1),
+      // on top of the generic proposal term. Not under the proposals' temper: the default reader tempers proposals to ~0 (`beliefTemper`), so this
+      // cell is the only proposal read there (no double count with the generic cell); b itself is the weight.
+      if (p.bite96) lp += bt96 * biteLog96((w & p.leaderBit) !== 0, (w & p.bite96.mask) !== 0, p.bite96.leaderOn, p.bite96.plus31);
       // Votes (no vote on the forced fifth proposal: `voters` is empty there).
       for (const x of p.voters) {
         if ((strictMask & x.b) !== 0 && (w & x.b) === 0 && p.r3) {
@@ -1136,6 +1163,7 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
       }
       if (p.copyW !== 1) { lp = lp0 + p.copyW * (lp - lp0); lpp = lpp0 + p.copyW * (lpp - lpp0); lv = lv0 + p.copyW * (lv - lv0); }
     }
+    for (const t of nr98Terms) lp += nr98 * Math.log(t.cell[(w & t.xb) !== 0 ? 1 : 0][(w & t.dm) !== 0 ? 1 : 0]);
     const obCand = mr56 && quests.length > 0 ? w & oberonPool : 0;
     if (obCand !== 0) {
       // Round 56 `missionRole56`: the missions' joint likelihood averaged over which red is Oberon (each equally likely).
@@ -1274,6 +1302,12 @@ function recursiveLeadInScope(obs: PlayerObservation, scope: number): boolean {
 }
 
 /** 鐵咬: the bit of the one member of the last failed mission before `v`'s round that `v`'s team drops (off the team, not the leader); 0 = none. */
+/** Round 96 `biteRead96`: the bitten seats of a bite proposal as a mask (+ 3+1); not a bite → null. */
+function biteMask96(quests: PlayerObservation['questHistory'], v: PlayerObservation['voteHistory'][number], maskOf: (ids: readonly string[]) => number): { mask: number; plus31: boolean; leaderOn: boolean } | null {
+  const b = bite96(quests ?? [], v);
+  return b ? { mask: maskOf(b.bitten), plus31: b.plus31, leaderOn: b.leaderOn } : null;
+}
+
 function biteSeatBit(obs: PlayerObservation, v: PlayerObservation['voteHistory'][number], bit: (id: string) => number): number {
   const failed = obs.questHistory.filter((q) => q.round < v.round && obs.questResults[q.round - 1] === 'fail');
   const last = failed[failed.length - 1];
@@ -1401,7 +1435,9 @@ function withViewpoint53(o: BayesOptions, x: number, pow = 0, cover: { mix: numb
 export const RETRO_A = 0.36;
 export const RETRO_R = 0.23;
 
-export function bayesOptionsOf(t: Readonly<Partial<AgentTuning>>): BayesOptions {
+export function bayesOptionsOf(t0: Readonly<Partial<AgentTuning>>): BayesOptions {
+  // Round 97 `entropyCore97` bit 1 (info/read97.ts): the calibrated reading on top of this tuning (off: the same object).
+  const t = readTuning97(t0);
   return withViewpoint53({
     thumbRoles: t.bayesThumbRoles === true,
     strictMerlin: t.percivalThumbLogic === true,
@@ -1450,6 +1486,8 @@ export function bayesOptionsOf(t: Readonly<Partial<AgentTuning>>): BayesOptions 
     ...((t.missionScore68 ?? 0) > 0 ? { missionScore68: t.missionScore68 } : {}),
     ...((t.retroWhite91 ?? 0) > 0 ? { retroWhite91: t.retroWhite91 } : {}),
     ...((t.neiHeiRead95 ?? 0) > 0 ? { neiHeiRead95: t.neiHeiRead95, ...(t.neiHeiRounds95 === 3 ? { neiHeiRounds95: 3 } : {}) } : {}),
+    ...((t.biteRead96 ?? 0) > 0 ? { biteRead96: t.biteRead96 } : {}),
+    ...((t.neiHeiRepeat98 ?? 0) > 0 ? { neiHeiRepeat98: t.neiHeiRepeat98 } : {}),
     ...((t.winWhiten91 ?? 0) > 0 ? { winWhiten91: t.winWhiten91 } : {}),
     ...((t.recursiveRead92 ?? 0) > 0 ? { recursiveRead92: t.recursiveRead92 } : {}),
     ...((t.r1HideBelief92 ?? 0) > 0 ? { r1HideBelief92: t.r1HideBelief92 } : {}),
@@ -1696,6 +1734,13 @@ export function bayesVoteCell(opts: Readonly<BayesOptions>, camp: 'good' | 'evil
   const prev = mixArgs;
   useMix(Math.min(Math.max(opts.botTables ?? 0, 0), 1), opts.botTablesNext === true, opts.botMissionNext === true, opts.strongTables === true, opts.strongParts ?? 15);
   try { return voteProb(camp, on, hasRed, round, true); } finally { useMix(...prev); }
+}
+
+/** P(fail cards | round, reds on the team) from the mission cells the posterior `opts` reads (for tests of the per-option mission cache). */
+export function bayesMissionCell(opts: Readonly<BayesOptions>, round: number, reds: number, fails: number): number {
+  const prev = mixArgs;
+  useMix(Math.min(Math.max(opts.botTables ?? 0, 0), 1), opts.botTablesNext === true, opts.botMissionNext === true, opts.strongTables === true, opts.strongParts ?? 15);
+  try { return missionProb(round, reds, fails); } finally { useMix(...prev); }
 }
 
 /** P(vote) of a generic blue voter (the human vote table), for callers outside the posterior (the assassin). */

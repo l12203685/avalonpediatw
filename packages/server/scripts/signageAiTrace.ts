@@ -103,6 +103,7 @@ export function draftDecision(input: DecisionInput, ctx: DraftContext): DraftDec
   if (ex.suspects?.length) out.suspects = ex.suspects.map((s) => ({ seat: s.seat, score: Math.round(s.score * 1000) / 1000 }));
   if (ex.suspectsNote) out.suspectsNote = ex.suspectsNote;
   if (ex.knowledge) out.knowledge = ex.knowledge;
+  if (ex.info) out.info = ex.info;
   return out;
 }
 

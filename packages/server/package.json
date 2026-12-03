@@ -33,6 +33,7 @@
     "knights:generate": "tsx scripts/knightsGenerate.ts",
     "arena:daily": "tsx scripts/arenaDaily.ts",
     "arena:acd": "tsx scripts/arenaAcd.ts",
+    "arena:duo": "tsx scripts/arenaDuo.ts",
     "league:exploiter": "tsx scripts/leagueExploiter.ts"
   },
   "dependencies": {

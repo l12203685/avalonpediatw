@@ -63,6 +63,24 @@ export interface BotProfile {
   residualOff?: ResidualAction[];
   /** 附加功能「發言狀態影響行為」（只有官方 AI騎士，來自第 2 層；預設關，`@avalon/shared` 的 `knightChatMood.ts`）。 */
   chatMood?: ChatMoodConfig;
+  /**
+   * 練習層（只有官方 AI騎士；站長 2026-12-03）：玩家在網站上打開「用我的練習局訓練我的 AI騎士」、按「用我的練習局更新」後
+   * 通過留出檢查的開關值（`practiceFit.ts`）。綁 GitHub 的騎士由 `knights-practice-sync.yml` 同步進 profile.json。
+   * 套用順序：預設 → 第 1 層（overrides → sides → roles）→ 練習層（sides → roles）→ 第 2 層。只有開關值，沒有任何一局的內容。
+   */
+  practice?: PracticeLayer;
+}
+
+/** 練習層（profile.json 的 `practice`）。 */
+export interface PracticeLayer {
+  schema: 1;
+  /** 什麼時候擬合的（ISO 時間）。 */
+  fittedAt: string;
+  /** 用了幾局練習局、玩家自己座位的幾個決策點（只有數字）。 */
+  games: number;
+  decisions: number;
+  sides?: Partial<Record<ArenaSide, KnobValues>>;
+  roles?: Partial<Record<ArenaRole, KnobValues>>;
 }
 
 /** 第 2 層（玩家自己的調整：`community-bots/_knights/<id>/adjust.json`）。重新擬合只改 profile.json，這一層保留。 */
@@ -128,7 +146,7 @@ export function isHouseKnightName(name: string): boolean {
   return foldName(name).startsWith(HOUSE_NAME_PREFIX);
 }
 
-const TOP_KEYS = new Set(['schema', 'name', 'author', 'style', 'tag', 'official', 'playerId', 'fit', 'overrides', 'sides', 'roles', 'residual', 'imitation', 'imitation4', 'residualOff', 'samples', 'chatMood']);
+const TOP_KEYS = new Set(['schema', 'name', 'author', 'style', 'tag', 'official', 'playerId', 'fit', 'overrides', 'sides', 'roles', 'residual', 'imitation', 'imitation4', 'residualOff', 'samples', 'chatMood', 'practice']);
 const ADJUST_KEYS = new Set(['schema', 'note', 'source', 'overrides', 'sides', 'roles', 'residualOff', 'chatMood']);
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
@@ -248,6 +266,11 @@ export function validateProfile(raw: unknown, id?: string, opts: { house?: boole
     if (!opts.house) errors.push('chatMood（發言狀態影響行為）只給官方的 AI騎士 用（擂台沒有聊天，社群投稿用不到）');
     else chatMood = validateChatMood(raw.chatMood, errors);
   }
+  let practice: PracticeLayer | undefined;
+  if (raw.practice !== undefined) {
+    if (!opts.house) errors.push('practice（練習層）只給官方的 AI騎士 用（網站上同步進來的）');
+    else practice = validatePracticeLayer(raw.practice, errors, warnings);
+  }
   let author: string | undefined;
   if (opts.house) {
     if (raw.author !== HOUSE_AUTHOR) errors.push(`官方 AI騎士 的 author 要是「${HOUSE_AUTHOR}」`);
@@ -301,7 +324,86 @@ export function validateProfile(raw: unknown, id?: string, opts: { house?: boole
   if (samples) profile.samples = samples;
   if (residualOff && residualOff.length > 0) profile.residualOff = residualOff;
   if (chatMood) profile.chatMood = chatMood;
+  if (practice) profile.practice = practice;
   return { ok: true, errors, warnings, profile };
+}
+
+const PRACTICE_KEYS = new Set(['schema', 'fittedAt', 'games', 'decisions', 'sides', 'roles']);
+const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
+
+/** 檢查練習層：只有開關值（sides／roles）、擬合時間與兩個數字。 */
+export function validatePracticeLayer(raw: unknown, errors: string[], warnings: string[] = []): PracticeLayer | undefined {
+  if (!isPlainObject(raw)) { errors.push('practice 要是物件'); return undefined; }
+  for (const key of Object.keys(raw)) if (!PRACTICE_KEYS.has(key)) errors.push(`practice 不認得的欄位「${key}」`);
+  if (raw.schema !== 1) errors.push('practice.schema 要是 1');
+  if (typeof raw.fittedAt !== 'string' || !ISO_RE.test(raw.fittedAt)) errors.push('practice.fittedAt 要是 ISO 時間（例如 2026-12-03T10:00:00.000Z）');
+  const count = (k: 'games' | 'decisions'): number => {
+    const v = raw[k];
+    if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > 100_000) { errors.push(`practice.${k} 要是 0–100000 的整數`); return 0; }
+    return v;
+  };
+  const games = count('games');
+  const decisions = count('decisions');
+  let sides: PracticeLayer['sides'];
+  if (raw.sides !== undefined) {
+    if (!isPlainObject(raw.sides)) errors.push('practice.sides 要是物件 {"good": {...}, "evil": {...}}');
+    else {
+      sides = {};
+      for (const [k, v] of Object.entries(raw.sides)) {
+        if (k !== 'good' && k !== 'evil') { errors.push(`practice.sides 只能有 good、evil，不認得「${k}」`); continue; }
+        const vals = checkKnobs(`practice.sides.${k}`, v, errors, warnings, k);
+        if (vals && Object.keys(vals).length) sides[k] = vals;
+      }
+      if (!Object.keys(sides).length) sides = undefined;
+    }
+  }
+  let roles: PracticeLayer['roles'];
+  if (raw.roles !== undefined) {
+    if (!isPlainObject(raw.roles)) errors.push('practice.roles 要是物件 {"merlin": {...}, ...}');
+    else {
+      roles = {};
+      for (const [k, v] of Object.entries(raw.roles)) {
+        if (!(ARENA_ROLES as readonly string[]).includes(k)) { errors.push(`practice.roles 不認得角色「${k}」（可用：${ARENA_ROLES.join('、')}）`); continue; }
+        const vals = checkKnobs(`practice.roles.${k}`, v, errors, warnings, 'role', k as ArenaRole);
+        if (vals && Object.keys(vals).length) roles[k as ArenaRole] = vals;
+      }
+      if (!Object.keys(roles).length) roles = undefined;
+    }
+  }
+  if (errors.length > 0) return undefined;
+  const out: PracticeLayer = { schema: 1, fittedAt: raw.fittedAt as string, games, decisions };
+  if (sides) out.sides = sides;
+  if (roles) out.roles = roles;
+  return out;
+}
+
+/** 某一層（第 2 層）設定過的所有開關名稱。 */
+export function layerKnobKeys(layer: { overrides?: KnobValues; sides?: Partial<Record<ArenaSide, KnobValues>>; roles?: Partial<Record<ArenaRole, KnobValues>> } | null | undefined): Set<string> {
+  const keys = new Set<string>();
+  if (!layer) return keys;
+  for (const k of Object.keys(layer.overrides ?? {})) keys.add(k);
+  for (const v of Object.values(layer.sides ?? {})) for (const k of Object.keys(v ?? {})) keys.add(k);
+  for (const v of Object.values(layer.roles ?? {})) for (const k of Object.keys(v ?? {})) keys.add(k);
+  return keys;
+}
+
+/** 練習層拿掉玩家自己調過的開關（第 2 層永遠蓋在練習層上面；這裡讓它連 overrides 也蓋得過）。全部拿掉 → undefined。 */
+export function practiceWithout(practice: PracticeLayer | undefined, drop: ReadonlySet<string>): PracticeLayer | undefined {
+  if (!practice || drop.size === 0) return practice;
+  const strip = (v: KnobValues | undefined): KnobValues | undefined => {
+    if (!v) return undefined;
+    const out: KnobValues = {};
+    for (const [k, x] of Object.entries(v)) if (!drop.has(k)) (out as Record<string, number | boolean>)[k] = x as number | boolean;
+    return Object.keys(out).length ? out : undefined;
+  };
+  const out: PracticeLayer = { schema: 1, fittedAt: practice.fittedAt, games: practice.games, decisions: practice.decisions };
+  const sides: NonNullable<PracticeLayer['sides']> = {};
+  for (const side of ['good', 'evil'] as const) { const v = strip(practice.sides?.[side]); if (v) sides[side] = v; }
+  const roles: NonNullable<PracticeLayer['roles']> = {};
+  for (const role of ARENA_ROLES) { const v = strip(practice.roles?.[role]); if (v) roles[role] = v; }
+  if (Object.keys(sides).length) out.sides = sides;
+  if (Object.keys(roles).length) out.roles = roles;
+  return out.sides || out.roles ? out : undefined;
 }
 
 function checkResidualOff(raw: unknown, errors: string[]): ResidualAction[] | undefined {
@@ -397,6 +499,12 @@ export function mergeProfileWithAdjust(profile: BotProfile, adjust: KnightAdjust
     merged.residualOff = Array.from(new Set([...prev, ...adjust.residualOff]));
   }
   if (adjust.chatMood) merged.chatMood = { ...adjust.chatMood, aspects: [...adjust.chatMood.aspects] };
+  // 第 2 層調過的開關，練習層不再蓋（第 2 層併進第 1 層以後，練習層排在後面，所以在這裡拿掉）。
+  if (profile.practice) {
+    const p = practiceWithout(profile.practice, layerKnobKeys(adjust));
+    if (p) merged.practice = p;
+    else delete merged.practice;
+  }
   return merged;
 }
 
@@ -424,13 +532,16 @@ export function validateRoster(entries: readonly RosterEntry[]): string[] {
 }
 
 /**
- * 某個座位實際用的開關：正式預設（不讀環境變數，結果可重現）→ overrides → sides[陣營] → roles[角色]。
+ * 某個座位實際用的開關：正式預設（不讀環境變數，結果可重現）→ overrides → sides[陣營] → roles[角色] → 練習層（sides → roles）。
  * `profile` 為 null = 百科AI 本身（參考點）。
  */
 export function resolveProfileTuning(profile: BotProfile | null, role: string, team: ArenaSide): AgentTuning {
   const t: AgentTuning = { ...DEFAULT_AGENT_TUNING };
   if (!profile) return t;
-  const layers: (KnobValues | undefined)[] = [profile.overrides, profile.sides?.[team], profile.roles?.[role as ArenaRole]];
+  const layers: (KnobValues | undefined)[] = [
+    profile.overrides, profile.sides?.[team], profile.roles?.[role as ArenaRole],
+    profile.practice?.sides?.[team], profile.practice?.roles?.[role as ArenaRole],
+  ];
   for (const layer of layers) {
     if (!layer) continue;
     for (const [k, v] of Object.entries(layer)) {
@@ -452,6 +563,8 @@ export function profileKnobSummary(profile: BotProfile): string[] {
   fmt('', profile.overrides);
   for (const s of ['good', 'evil'] as const) fmt(`${s}.`, profile.sides?.[s]);
   for (const r of ARENA_ROLES) fmt(`${r}.`, profile.roles?.[r]);
+  for (const s of ['good', 'evil'] as const) fmt(`練習.${s}.`, profile.practice?.sides?.[s]);
+  for (const r of ARENA_ROLES) fmt(`練習.${r}.`, profile.practice?.roles?.[r]);
   return out;
 }
 
