@@ -1076,7 +1076,7 @@ export default function RoomPage(): JSX.Element {
             onClick={() => { if (window.confirm(isDuo && !isEndedPhase ? '確定離開這局雙人瓦？（對方可以讓百科代打你的座位）' : tp('leaveConfirm'))) leaveRoom(room.id); }}
             className="shrink-0 rounded border border-emerald-700 px-2 py-0.5 text-emerald-200 hover:bg-emerald-900/60"
           >
-            {tp('leave')}
+            {isDuo ? '離開這局' : tp('leave')}
           </button>
         </div>
       )}
