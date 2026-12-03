@@ -108,7 +108,10 @@ export function entropyCoreTeam97(tuning: Readonly<AgentTuning>, obs: PlayerObse
   const pool: TeamTerms97[] = [];
   for (const team of teamsWithMe97(obs, size)) {
     if (key(team) === k0 || !allowed(team)) continue;
-    pool.push(teamTerms97(c, team, w));
+    const t = teamTerms97(c, team, w);
+    // 照派不重複算（理論 b）：引擎原本不是完全照派，核心也不換成完全照派（第一輪量測：擂台藍方第 2 局起的完全照派 10.8 → 14.3%，真人 12.0%）
+    if (t.copy === 1 && engine.copy === 0) continue;
+    pool.push(t);
   }
   const merlin = obs.myRole === 'merlin' && w.gamma > 0;
   if (merlin) {

@@ -93,6 +93,8 @@ describe('entropyCoreTeam97', () => {
     const w = weights97(t);
     const c = teamCtx97(obs, bayesOptionsOf(t), 4, w)!;
     if (out !== act && out.type === 'team_select') expect(teamTerms97(c, out.teamIds, w).u).toBeGreaterThan(teamTerms97(c, act.teamIds, w).u);
+    // 引擎原本不是完全照派 → 核心也不換成完全照派
+    if (out !== act && out.type === 'team_select' && teamTerms97(c, act.teamIds, w).copy === 0) expect(teamTerms97(c, out.teamIds, w).copy).toBe(0);
     // the gates stay: nothing allowed → unchanged
     expect(entropyCoreTeam97(t, obs, act, () => false)).toBe(act);
   });
