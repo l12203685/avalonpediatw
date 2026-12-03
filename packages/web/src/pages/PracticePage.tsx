@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, ChevronRight, ClipboardList, Loader2, Play, RefreshCw, UserRound } from 'lucide-react';
+import { AlertTriangle, ChevronRight, ClipboardList, Loader2, Play, RefreshCw, Swords, UserRound } from 'lucide-react';
 import { useGameStore } from '../store/gameStore';
 import { usePracticeStore } from '../store/practiceStore';
 import PracticeHistoryPanel from '../components/practice/PracticeHistoryPanel';
 import { retrySiteSession, sessionFailed, subscribeSessionFailed } from '../services/siteSession';
 import PracticeSetupPanel from '../components/practice/PracticeSetupPanel';
+import DuoPanel from '../components/practice/DuoPanel';
+import { useDuoStore } from '../store/duoStore';
 import { PRACTICE_NS } from '../i18n/practice';
 
 /**
@@ -17,6 +19,7 @@ import { PRACTICE_NS } from '../i18n/practice';
  * 開始後進原本的遊戲畫面（RoomPage）；結束練習／回練習設定 → 回這頁，「返回」→ 上次的頁籤。
  *
  * 「我的練習局」分頁（站長 2026-11-30）：自己打過的練習局，派票紀錄＋機器人每一步的理由，之後也還能回饋（#my-practice）。
+ * 「雙人瓦」分頁（站長 2026-12-03）：兩位玩家各帶自己的 4 位 AI騎士 同桌（#duo、#duo=邀請碼；components/practice/DuoPanel.tsx）。
  */
 
 /** 等這麼久（秒）還沒連上，就顯示「重新連線」。 */
@@ -37,6 +40,9 @@ export default function PracticePage(): JSX.Element {
   const historyOpen = usePracticeStore((s) => s.historyOpen);
   const openHistory = usePracticeStore((s) => s.openHistory);
   const closeHistory = usePracticeStore((s) => s.closeHistory);
+  const duoOpen = useDuoStore((s) => s.open) && !historyOpen;
+  const openDuo = useDuoStore((s) => s.openDuo);
+  const closeDuo = useDuoStore((s) => s.closeDuo);
 
   // 等了幾秒：since = 開始等（進頁、斷線、按重新連線）的時間
   const [since, setSince] = useState(() => Date.now());
@@ -120,11 +126,14 @@ export default function PracticePage(): JSX.Element {
     on ? 'bg-white text-black' : 'text-zinc-300 hover:bg-zinc-800 hover:text-white'
   }`;
   const tabs = (
-    <div role="tablist" aria-label={t('historyTabs')} className="mb-3 grid grid-cols-2 gap-1 rounded-lg bg-zinc-900 p-1">
-      <button type="button" role="tab" aria-selected={!historyOpen} data-testid="practice-tab-setup" onClick={closeHistory} className={tabCls(!historyOpen)}>
+    <div role="tablist" aria-label={t('historyTabs')} className="mb-3 grid grid-cols-3 gap-1 rounded-lg bg-zinc-900 p-1">
+      <button type="button" role="tab" aria-selected={!historyOpen && !duoOpen} data-testid="practice-tab-setup" onClick={() => { closeHistory(); closeDuo(); }} className={tabCls(!historyOpen && !duoOpen)}>
         <Play size={14} className="flex-shrink-0" />{t('setupTab')}
       </button>
-      <button type="button" role="tab" aria-selected={historyOpen} data-testid="practice-tab-history" onClick={() => { if (!historyOpen) openHistory(null); }} className={tabCls(historyOpen)}>
+      <button type="button" role="tab" aria-selected={duoOpen} data-testid="practice-tab-duo" onClick={() => { closeHistory(); openDuo(); }} className={tabCls(duoOpen)}>
+        <Swords size={14} className="flex-shrink-0" />雙人瓦
+      </button>
+      <button type="button" role="tab" aria-selected={historyOpen} data-testid="practice-tab-history" onClick={() => { closeDuo(); if (!historyOpen) openHistory(null); }} className={tabCls(historyOpen)}>
         <ClipboardList size={14} className="flex-shrink-0" />{t('historyTab')}
       </button>
     </div>
@@ -135,6 +144,15 @@ export default function PracticePage(): JSX.Element {
       <div className="relative mx-auto max-w-3xl px-4 pb-16 pt-4" data-testid="practice-page">
         {tabs}
         <PracticeHistoryPanel connected={connected} status={status} isGuest={isGuest(currentPlayer)} />
+      </div>
+    );
+  }
+
+  if (duoOpen) {
+    return (
+      <div className="relative mx-auto max-w-xl px-4 pb-16 pt-4" data-testid="practice-page">
+        {tabs}
+        <DuoPanel connected={connected} status={status} isGuest={isGuest(currentPlayer)} />
       </div>
     );
   }

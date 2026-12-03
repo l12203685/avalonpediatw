@@ -73,6 +73,8 @@ import audioService from '../services/audio';
 import PracticeReviewPanel from '../components/practice/PracticeReviewPanel';
 import { isPracticeRoomId, startPractice } from '../services/practice';
 import { usePracticeStore } from '../store/practiceStore';
+import { useDuoStore } from '../store/duoStore';
+import { abandonDuo, isDuoRoomId, startDuo, takeoverDuo } from '../services/duo';
 import { PRACTICE_NS } from '../i18n/practice';
 import { useMediaQuery, WIDE_BOARD_QUERY } from '../hooks/useMediaQuery';
 
@@ -148,6 +150,9 @@ export default function RoomPage(): JSX.Element {
   // 網站「與機器人練習」: ended practice rooms show the bot decision review;
   // this remembers which room the player switched to the table view for.
   const [practiceBoardFor, setPracticeBoardFor] = useState<string | null>(null);
+  // 雙人瓦：這一組的狀態（再來一局要邀請碼）、對方不見了的通知。
+  const duoState = useDuoStore((s) => s.state);
+  const duoPartner = useDuoStore((s) => s.partner);
   // 寬視窗將操作列放在中欄，保留側欄完整高度；手機維持底部操作。action panels (隊長選人 / 投票 / 任務) go under the
   // center column (GameBoard `centerFooter`), so the player rails keep the full
   // height and all 10 cards fit; phones keep them full-width at the bottom.
@@ -408,6 +413,8 @@ export default function RoomPage(): JSX.Element {
     room.state === 'discussion';
   const isEndedPhase = room.state === 'ended';
   const isPractice = isPracticeRoomId(room.id);
+  // 雙人瓦（站長 2026-12-03）：也是練習房，另外有「對方不見了」的選項和「再來一局（同樣的陣容）」。
+  const isDuo = isDuoRoomId(room.id);
   const showPracticeReview = isPractice && isEndedPhase && practiceBoardFor !== room.id;
 
   const playerList = Object.values(room.players);
@@ -1063,14 +1070,45 @@ export default function RoomPage(): JSX.Element {
           data-testid="practice-banner"
           className="relative z-10 shrink-0 flex items-center justify-between gap-2 mx-3 mt-2 rounded-lg border border-emerald-600/60 bg-emerald-950/50 px-3 py-1 text-[10px] sm:text-[11px] text-emerald-100"
         >
-          <span className="inline-flex items-center gap-1 min-w-0"><Bot size={12} className="shrink-0" /><span className="truncate">{tp('banner')}</span></span>
+          <span className="inline-flex items-center gap-1 min-w-0"><Bot size={12} className="shrink-0" /><span className="truncate">{isDuo ? '雙人瓦・不計戰績・機器人的理由在結束後公開' : tp('banner')}</span></span>
           <button
             type="button"
-            onClick={() => { if (window.confirm(tp('leaveConfirm'))) leaveRoom(room.id); }}
+            onClick={() => { if (window.confirm(isDuo && !isEndedPhase ? '確定離開這局雙人瓦？（對方可以讓百科代打你的座位）' : tp('leaveConfirm'))) leaveRoom(room.id); }}
             className="shrink-0 rounded border border-emerald-700 px-2 py-0.5 text-emerald-200 hover:bg-emerald-900/60"
           >
             {tp('leave')}
           </button>
+        </div>
+      )}
+
+      {isDuo && duoPartner && duoPartner.roomId === room.id && !isEndedPhase && (duoPartner.state === 'away' || duoPartner.state === 'left') && (
+        <div
+          data-testid="duo-partner-banner"
+          role="alert"
+          className="relative z-10 shrink-0 mx-3 mt-2 rounded-lg border border-amber-600/70 bg-amber-950/60 px-3 py-1.5 text-[11px] sm:text-xs text-amber-100"
+        >
+          <p>對方（{duoPartner.seat === 10 ? '0' : duoPartner.seat}家）{duoPartner.state === 'left' ? '離開了' : '斷線了'}。可以等他回來，或：</p>
+          <div className="mt-1 flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              data-testid="duo-takeover"
+              onClick={() => { takeoverDuo(room.id).catch((err: unknown) => addToast(err instanceof Error ? err.message : String(err), 'error')); }}
+              className="rounded border border-amber-500 bg-amber-600/80 px-2 py-0.5 font-bold text-black hover:bg-amber-500"
+            >
+              讓 AI騎士_百科 代打他的座位
+            </button>
+            <button
+              type="button"
+              data-testid="duo-abandon"
+              onClick={() => {
+                if (!window.confirm('結束這一局？（沒有結果，不算進對戰紀錄）')) return;
+                abandonDuo(room.id).catch((err: unknown) => addToast(err instanceof Error ? err.message : String(err), 'error'));
+              }}
+              className="rounded border border-zinc-500 bg-zinc-800 px-2 py-0.5 font-semibold text-zinc-100 hover:bg-zinc-700"
+            >
+              結束這局
+            </button>
+          </div>
         </div>
       )}
 
@@ -1288,21 +1326,38 @@ export default function RoomPage(): JSX.Element {
           <ClipboardList size={13} />
           {!showPracticeReview && scoresheetExpanded ? tp('hideScoresheet') : tp('viewScoresheet')}
         </button>
-        <button
-          type="button"
-          onClick={() => { void startPractice(usePracticeStore.getState().lastOptions, (error) => tp('createFailed', { error })); }}
-          data-testid="practice-again"
-          className="inline-flex items-center gap-1 rounded-lg border border-emerald-500 bg-emerald-600/80 px-2.5 py-1 font-bold text-white hover:bg-emerald-500"
-        >
-          <RotateCcw size={13} />{tp('again')}
-        </button>
+        {isDuo ? (
+          duoState?.you === 'host' && duoState.roomId === room.id ? (
+            <button
+              type="button"
+              onClick={() => { startDuo(duoState.code).catch((err: unknown) => addToast(err instanceof Error ? err.message : String(err), 'error')); }}
+              data-testid="duo-again"
+              className="inline-flex items-center gap-1 rounded-lg border border-violet-400 bg-violet-600/80 px-2.5 py-1 font-bold text-white hover:bg-violet-500"
+            >
+              <RotateCcw size={13} />再來一局（同樣的陣容）
+            </button>
+          ) : (
+            <span data-testid="duo-wait-host" className="inline-flex items-center rounded-lg border border-zinc-700 px-2.5 py-1 text-zinc-300">
+              {duoState?.roomId === room.id ? '等開邀請的人開下一局' : '雙人瓦已經關掉了'}
+            </span>
+          )
+        ) : (
+          <button
+            type="button"
+            onClick={() => { void startPractice(usePracticeStore.getState().lastOptions, (error) => tp('createFailed', { error })); }}
+            data-testid="practice-again"
+            className="inline-flex items-center gap-1 rounded-lg border border-emerald-500 bg-emerald-600/80 px-2.5 py-1 font-bold text-white hover:bg-emerald-500"
+          >
+            <RotateCcw size={13} />{tp('again')}
+          </button>
+        )}
         <button
           type="button"
           onClick={leavePracticeToHome}
           data-testid="practice-home"
           className="inline-flex items-center gap-1 rounded-lg border border-zinc-600 bg-zinc-800/60 px-2.5 py-1 font-semibold text-zinc-200 hover:bg-zinc-700/60"
         >
-          <Home size={13} />{tp('home')}
+          <Home size={13} />{isDuo ? '回雙人瓦' : tp('home')}
         </button>
       </div>
     </>

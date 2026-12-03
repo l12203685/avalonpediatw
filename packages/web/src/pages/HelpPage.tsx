@@ -68,6 +68,16 @@ const FAQ_SECTIONS: FaqSection[] = [
         ),
       },
       {
+        q: '可以跟朋友各帶自己的 AI騎士 對打嗎？',
+        a: (
+          <>
+            可以，用
+            <a href="#duo" className="text-white font-semibold underline"> 雙人瓦 </a>
+            （與機器人練習頁的分頁）：一位開邀請、把連結傳給對方，兩位各帶自己的 4 位 AI騎士 同桌打一局；角色照常隨機發，不計戰績。
+          </>
+        ),
+      },
+      {
         q: '多裝置可以用同一個帳號嗎？',
         a: '可以。同一個 Line / Discord / Gmail 在電腦 + 手機都登入，戰績自動同步。',
       },
