@@ -9,6 +9,8 @@
  *     同一個 seed 再打一局（共同亂數）。有 --rws 時改跑 RWS 的第 K 組（docs/ai/rws.md；忽略 from／to）。
  *   arena:duo merge --in 資料夾[,資料夾…] [--rws scripts/arena/acd-rws.json --k 1000] [--json out.json] [--md out.md] [--summary 檔案]
  *     合併：每位騎士坐正義／邪惡時的勝率，以及勝率差（A − B）的 95% 區間（全部座位、正義座位、邪惡座位）。
+ *   arena:duo publish --summary duo-summary.json --file arena/duo-matches.json --scope "acd 0-1000" [--run-url 網址]
+ *     把 merge 的 --json 彙總加進網站讀的公開檔（arena/duo-matches.json；同一組再跑 → 換掉舊的那一筆）。
  *   arena:duo knights
  *     列出名冊裡可以用的騎士 id。
  *
@@ -25,7 +27,10 @@ import { duoLineup, duoSeatSplit, swapSides, type DuoSideId } from '../src/pract
 import { defaultWorkers, runSharded, stripShardArgs } from './arena/shard';
 import { blockPositions, configAt } from './arena/acdStats';
 import { parseRws, rwsAsSubset, type RwsDesign } from './arena/acdRws';
-import { DUO_ARENA_SCHEMA, duoMarkdown, splitToMask, summarizeDuo, type DuoBlockFile, type DuoPairGame, type OutcomeCode } from './arena/duoArena';
+import {
+  DUO_ARENA_SCHEMA, duoMarkdown, splitToMask, summarizeDuo, toDuoMatch, upsertDuoMatch,
+  type DuoArenaSummary, type DuoBlockFile, type DuoMatchesFile, type DuoPairGame, type OutcomeCode,
+} from './arena/duoArena';
 
 function resolveArg(p: string): string {
   return path.resolve(process.env.INIT_CWD ?? process.cwd(), p);
@@ -131,17 +136,38 @@ function merge(args: Map<string, string>): void {
   if (args.has('summary')) fs.appendFileSync(resolveArg(args.get('summary')!), `${md}\n`);
 }
 
+function publish(args: Map<string, string>): void {
+  const summaryPath = args.get('summary');
+  const filePath = args.get('file');
+  const scope = args.get('scope');
+  if (!summaryPath || !filePath || !scope) throw new Error('要給 --summary、--file、--scope');
+  if (!/^[A-Za-z0-9 ._-]{1,40}$/.test(scope)) throw new Error('--scope 只能有英數字、空白、._-');
+  const runUrl = args.get('run-url');
+  if (runUrl && !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/actions\/runs\/\d+$/.test(runUrl)) throw new Error('--run-url 要是 GitHub Actions 的執行網址');
+  const raw = JSON.parse(fs.readFileSync(resolveArg(summaryPath), 'utf8')) as DuoArenaSummary & { names?: Record<string, string>; generatedAt?: string };
+  if (raw.schema !== DUO_ARENA_SCHEMA || !raw.a || !raw.b) throw new Error('彙總檔格式不對');
+  const target = resolveArg(filePath);
+  const old = fs.existsSync(target) ? JSON.parse(fs.readFileSync(target, 'utf8')) as DuoMatchesFile : null;
+  const now = new Date().toISOString();
+  const match = toDuoMatch(raw, { names: raw.names ?? {}, scope, generatedAt: raw.generatedAt ?? now, ...(runUrl ? { runUrl } : {}) });
+  const next = upsertDuoMatch(old, match, now);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, `${JSON.stringify(next, null, 1)}\n`);
+  console.log(`${match.a.name} vs ${match.b.name}（${match.games} 局）→ ${target}（共 ${next.matches.length} 筆）`);
+}
+
 async function main(): Promise<void> {
   const [cmd, ...rest] = stripShardArgs(process.argv.slice(2));
   const args = parseArgs(rest);
   if (cmd === 'play') return play(args);
   if (cmd === 'merge') return merge(args);
+  if (cmd === 'publish') return publish(args);
   if (cmd === 'knights') {
     for (const bot of loadRoster({ includeExamples: false }).bots) console.log(`${bot.id}\t${bot.profile?.name ?? '百科'}`);
     return;
   }
   console.log(fs.readFileSync(__filename, 'utf8').split('*/')[0]);
-  if (cmd !== '--help' && cmd !== '-h') throw new Error('要給子指令 play、merge 或 knights');
+  if (cmd !== '--help' && cmd !== '-h') throw new Error('要給子指令 play、merge、publish 或 knights');
 }
 
 main().then(() => process.exit(0), (err) => { console.error(err instanceof Error ? err.message : err); process.exit(1); });

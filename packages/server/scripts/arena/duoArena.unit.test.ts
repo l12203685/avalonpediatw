@@ -10,6 +10,9 @@ import {
   pairNumbers,
   splitToMask,
   summarizeDuo,
+  toDuoMatch,
+  upsertDuoMatch,
+  DUO_MATCHES_MAX,
   type DuoBlockFile,
   type DuoPairGame,
 } from './duoArena';
@@ -93,5 +96,33 @@ describe('擂台 5 對 5：區間與彙總', () => {
     });
     expect(s.design).toBe('rws');
     expect(s.diff.n).toBe(4);
+  });
+});
+
+describe('擂台 5 對 5：網站讀的公開檔', () => {
+  const games: DuoPairGame[] = [0, 1, 2, 3].map((p) => ({ p, s: FIRST_FIVE, o1: 'B', o2: p % 2 ? 'R' : 'B', same: 0 }));
+  const summary = summarizeDuo([block(games)]);
+
+  it('one match: names, rounded numbers, id per pair/seed/design/scope; no player data', () => {
+    const m = toDuoMatch(summary, { names: { ka: 'AI騎士_甲', kb: 'AI騎士_乙' }, scope: 'acd 0-4', generatedAt: '2026-12-03T00:00:00Z' });
+    expect(m.id).toBe('ka~kb~s~acd~acd 0-4');
+    expect(m.a).toEqual({ id: 'ka', name: 'AI騎士_甲' });
+    expect(m.games).toBe(8);
+    expect(m.diff.low).toBeLessThanOrEqual(m.diff.mean);
+    expect(String(m.knights[0].goodWin).split('.')[1]?.length ?? 0).toBeLessThanOrEqual(4);
+    expect(m.runUrl).toBeUndefined();
+  });
+
+  it('upsert: newest first, same id replaced, capped', () => {
+    const m1 = toDuoMatch(summary, { names: {}, scope: 'x', generatedAt: 't1' });
+    const m2 = { ...m1, id: 'other' };
+    let f = upsertDuoMatch(null, m1, 'n1');
+    f = upsertDuoMatch(f, m2, 'n2');
+    f = upsertDuoMatch(f, { ...m1, generatedAt: 't3' }, 'n3');
+    expect(f.matches.map((m) => [m.id, m.generatedAt])).toEqual([[m1.id, 't3'], ['other', 't1']]);
+    expect(f.updatedAt).toBe('n3');
+    for (let i = 0; i < DUO_MATCHES_MAX + 5; i++) f = upsertDuoMatch(f, { ...m1, id: `k${i}` }, 'n');
+    expect(f.matches).toHaveLength(DUO_MATCHES_MAX);
+    expect(upsertDuoMatch({ schema: 99, updatedAt: '', matches: [m2] }, m1, 'n').matches).toHaveLength(1);
   });
 });

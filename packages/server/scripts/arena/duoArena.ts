@@ -218,3 +218,78 @@ export function duoMarkdown(s: DuoArenaSummary, names: Record<string, string> = 
     '',
   ].join('\n');
 }
+
+// ─── 公開的對戰結果（網站「擂台 5 對 5」讀 arena/duo-matches.json） ─────────────────────────
+
+export const DUO_MATCHES_SCHEMA = 1;
+/** 最多留幾筆（新的在前）。 */
+export const DUO_MATCHES_MAX = 50;
+
+export interface DuoMatchEstimate { mean: number; low: number; high: number; se: number }
+
+/** 一筆對戰（網站上一張卡）。只有騎士 id／名字和數字，沒有任何玩家資料。 */
+export interface DuoMatch {
+  /** a~b~seed~design~範圍：同一組再跑一次 → 換掉舊的那一筆。 */
+  id: string;
+  a: { id: string; name: string };
+  b: { id: string; name: string };
+  seed: string;
+  design: string;
+  /** 'acd 0-1000'、'rws 1000' 之類。 */
+  scope: string;
+  pairs: number;
+  games: number;
+  knights: Array<{ id: string; goodWin: number; evilWin: number; seatWin: number; goodSeats: number; evilSeats: number }>;
+  diff: DuoMatchEstimate;
+  diffGood: DuoMatchEstimate;
+  diffEvil: DuoMatchEstimate;
+  outcomes: { R: number; K: number; B: number };
+  sameGame: number;
+  generatedAt: string;
+  runUrl?: string;
+}
+
+export interface DuoMatchesFile {
+  schema: number;
+  updatedAt: string;
+  matches: DuoMatch[];
+}
+
+const r4 = (x: number): number => Math.round(x * 10000) / 10000;
+const est = (e: Estimate): DuoMatchEstimate => ({ mean: r4(e.mean), low: r4(e.low), high: r4(e.high), se: r4(e.se) });
+
+/** 合併好的彙總 → 一筆公開的對戰。 */
+export function toDuoMatch(
+  s: DuoArenaSummary,
+  meta: { names: Record<string, string>; scope: string; generatedAt: string; runUrl?: string },
+): DuoMatch {
+  const name = (id: string): string => meta.names[id] ?? id;
+  return {
+    id: [s.a, s.b, s.seed, s.design, meta.scope].join('~'),
+    a: { id: s.a, name: name(s.a) },
+    b: { id: s.b, name: name(s.b) },
+    seed: s.seed,
+    design: s.design,
+    scope: meta.scope,
+    pairs: s.pairs,
+    games: s.games,
+    knights: s.knights.map((k) => ({ id: k.id, goodWin: r4(k.goodWin), evilWin: r4(k.evilWin), seatWin: r4(k.seatWin), goodSeats: k.goodSeats, evilSeats: k.evilSeats })),
+    diff: est(s.diff),
+    diffGood: est(s.diffGood),
+    diffEvil: est(s.diffEvil),
+    outcomes: { R: r4(s.outcomes.R), K: r4(s.outcomes.K), B: r4(s.outcomes.B) },
+    sameGame: r4(s.sameGame),
+    generatedAt: meta.generatedAt,
+    ...(meta.runUrl ? { runUrl: meta.runUrl } : {}),
+  };
+}
+
+/** 加進（或換掉同 id 的）公開檔；新的在最前面，最多 DUO_MATCHES_MAX 筆。 */
+export function upsertDuoMatch(file: DuoMatchesFile | null, match: DuoMatch, now: string): DuoMatchesFile {
+  const old = file && file.schema === DUO_MATCHES_SCHEMA && Array.isArray(file.matches) ? file.matches : [];
+  return {
+    schema: DUO_MATCHES_SCHEMA,
+    updatedAt: now,
+    matches: [match, ...old.filter((m) => m.id !== match.id)].slice(0, DUO_MATCHES_MAX),
+  };
+}

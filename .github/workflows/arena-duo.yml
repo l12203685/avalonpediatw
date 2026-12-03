@@ -7,7 +7,9 @@ name: AI arena duo 5v5
 # 手動觸發（workflow_dispatch），沒有排程。GitHub 只讓預設分支上的 workflow 被手動觸發，所以合併之前另外留一個入口：
 # 只在 claude/duo-room 這一個分支、而且只有 packages/server/scripts/arena/duo-request.json 改了的時候跑（內容 = 同樣這些參數）。
 # 合併到 main 之後這個入口不會再觸發。不用任何 LLM、不用任何 token、不需要任何 secret：只跑引擎。
-# 結果只放在這次執行的 artifact 與 job summary，不會 commit、不會部署。
+# 結果放在這次執行的 artifact 與 job summary。從 main 手動觸發時，另外把這一筆加進 arena/duo-matches.json 並 commit 到 main
+# （網站「AI騎士團 → 擂台 → 擂台 5 對 5」讀這個檔；只動這一個檔；arena/ 不在任何部署的路徑裡，不會重新部署）。
+# 從分支觸發（合併前的試跑）不會 commit。
 #
 #   a／b：兩位騎士的名冊 id（pnpm --filter @avalon/server arena:duo knights 列出來）
 #   from／to：ACD 配置的位置範圍（0..151200；位置經過雜湊排列，任何一段都是均勻抽樣）。每個位置打 2 局。
@@ -181,6 +183,8 @@ jobs:
     if: ${{ !cancelled() && needs.plan.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -225,3 +229,33 @@ jobs:
           path: ${{ runner.temp }}/duo-summary
           retention-days: 30
           if-no-files-found: error
+
+      # 只有從 main 觸發的才寫進網站讀的公開檔（arena/duo-matches.json）並 commit 到 main。
+      - name: Publish to arena/duo-matches.json
+        if: ${{ github.ref == 'refs/heads/main' && needs.play.result == 'success' }}
+        env:
+          FROM: ${{ needs.plan.outputs.from }}
+          TO: ${{ needs.plan.outputs.to }}
+          RWS_K: ${{ needs.plan.outputs.rws_k }}
+          A: ${{ needs.plan.outputs.a }}
+          B: ${{ needs.plan.outputs.b }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ "${RWS_K}" != "0" ]; then scope="rws ${RWS_K}"; else scope="acd ${FROM}-${TO}"; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3; do
+            git fetch -q origin main
+            git checkout -q -f -B duo-arena-update origin/main
+            pnpm --filter @avalon/server arena:duo publish --summary "${RUNNER_TEMP}/duo-summary/duo-summary.json" \
+              --file arena/duo-matches.json --scope "${scope}" --run-url "${RUN_URL}"
+            git add -- arena/duo-matches.json
+            if git diff --cached --quiet; then echo "No change."; exit 0; fi
+            git commit -q -m "chore(arena): 擂台 5 對 5 ${A} vs ${B}（${scope}）" \
+              -m "由 arena-duo workflow 產生；只跑引擎，不用任何 token。只動 arena/duo-matches.json（不觸發部署）。"
+            if git push -q origin HEAD:main; then echo "Pushed arena/duo-matches.json."; exit 0; fi
+            echo "Push rejected (attempt ${attempt}); retrying on the new main..."
+            sleep $((attempt * 5))
+          done
+          echo "::error title=Result not pushed::git push to main was rejected 3 times."
+          exit 1
