@@ -130,18 +130,20 @@ def _mi_bits(xs, ys, bins=10):
     return max(0.0, hy - hyx), n
 
 
-def e2e8e1(ALL, bots_all, res, tau):
+def e2e8e1(ALL, bots_all, res, tau, reader=None):
     out = []
     srcs = {'真人（全部）': ALL, '真人（兩邊都強）': [d for d in ALL if d['s'] == 1]}
     for nm, D in bots_all.items():
         srcs[nm] = D
-    # E2：用真人兩邊都強、藍方的 full 模型當「藍方隊長的打法」
+    # E2：用真人兩邊都強、藍方的 full 模型當「藍方隊長的打法」；讀者視角的檔（每一個隊長都用公開看法）才是讀的人算得到的
     f = res['fits'].get('h_strong|full')
-    if f and any(d.get('camp') == 'evil' for d in ALL):
+    e2src = reader if reader else srcs
+    if f and any(d.get('camp') == 'evil' for D in e2src.values() for d in D[:2000]):
         out += ['## E2 可讀的空間：「藍方會這樣派嗎」能分出隊長陣營多少', '',
-                '分數 = 藍方模型（兩邊都強的真人局擬合）給實際那一隊的 log2 機率 − log2(1/候選數)。紅方隊長用「假設他是忠臣」的看法算。',
+                '分數 = 藍方模型（兩邊都強的真人局擬合）給實際那一隊的 log2 機率 − log2(1/候選數)。'
+                + ('每一個隊長（藍、紅）都用「假設他是忠臣」的公開看法算（讀的人算得到的只有這個）。' if reader else '紅方隊長用「假設他是忠臣」的看法算；藍方用自己的看法（帶私有資訊，會高估）。'),
                 '', '| 資料 | 提議數（紅方隊長） | 分數平均 藍／紅 | I(分數; 隊長陣營)（毫位元／提議） | 第 1 局 | 第 2 局起 |', '|---|---|---|---|---|---|']
-        for nm, D in srcs.items():
+        for nm, D in e2src.items():
             D = [d for d in D if 'camp' in d]
             if len(D) < 50:
                 continue
@@ -237,6 +239,22 @@ def e2e8e1(ALL, bots_all, res, tau):
                     dd.append(f'{100 * np.mean([d["chDirty"] for d in S]):.0f}%' if S else '—')
                 out.append(f'| {nm} | {rl} | ' + ' | '.join(cells) + f' | {dd[0]}／{dd[1]} |')
         out.append('')
+    # 紅方：共識對紅方對不對（公開看法給真正的紅的平均紅機率 ckRed）
+    rsrc = reader if reader else srcs  # 紅方隊長兩種檔都是公開看法
+    if fl and any('ckRed' in d for D in rsrc.values() for d in D[:2000]):
+        out += ['## 紅方隊長：共識越對（真正的紅被公開看成紅），紅方放的能力越多嗎', '',
+                'ckRed = 公開看法給真正的紅（隊長自己除外）的平均紅機率：< 0.4 = 共識錯（紅被看成好人）、≥ 0.5 = 共識對。「不像忠臣」與門檻同上一表。', '',
+                '| 資料 | 共識錯：決策點 | 不像忠臣 | 超過門檻 | 共識對：決策點 | 不像忠臣 | 超過門檻 |', '|---|---|---|---|---|---|---|']
+        for nm, D in rsrc.items():
+            R = [d for d in D if d.get('camp') == 'evil' and 'ckRed' in d]
+            if len(R) < 30:
+                continue
+            cells = []
+            for lo, hi in ((0, 0.4), (0.5, 1.01)):
+                b = [bits_of(d) for d in R if lo <= d['ckRed'] < hi]
+                cells += [str(len(b)), f'{np.mean(b):.2f}' if b else '—', f'{100 * np.mean([x > thr for x in b]):.0f}%' if b else '—']
+            out.append(f'| {nm} | ' + ' | '.join(cells) + ' |')
+        out.append('')
     # E1：KL
     if any('kl' in d for d in ALL):
         out += ['## E1 公共信念＋私有因子：現行信念和分解後的看法差多少（KL，位元；藍方隊長派隊時）', '', '| 資料 | 忠臣 | 派西維爾 | 梅林 |', '|---|---|---|---|']
@@ -254,6 +272,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--feat', action='append', default=[])
     ap.add_argument('--name', action='append', default=[])
+    ap.add_argument('--reader', action='append', default=[], help='E2：`--reader-view` 的真人檔')
+    ap.add_argument('--reader-name', action='append', default=[], help='E2：NAME=`--reader-view` 的機器人檔')
     ap.add_argument('--json')
     ap.add_argument('--md')
     a = ap.parse_args()
@@ -333,7 +353,15 @@ def main():
         th = dict(zip(f['feats'], f['theta']))
         k = -(th['pDirty'] + th['eReds'])
         res['cascade_all'] = {'rhoC': -th['cascade'] / k, 'theta': th['cascade']}
-    extra = e2e8e1(ALL, bots_all, res, tau)
+    reader = {}
+    if a.reader:
+        RD = load(a.reader)
+        reader['真人（全部）'] = RD
+        reader['真人（兩邊都強）'] = [d for d in RD if d['s'] == 1]
+    for spec in a.reader_name:
+        nm, p = spec.split('=', 1)
+        reader[nm] = load([p])
+    extra = e2e8e1(ALL, bots_all, res, tau, reader)
     if a.json:
         json.dump(res, open(a.json, 'w'), indent=1)
     lines = [f'聽者的 τ = {tau:.4f}（只看公開乾淨機率的模型，全部真人）', '', '| 組 | 模型 | 決策點 | 欄位 = 係數 ± 標準誤 | 對數概似 | 擬合度（1 − LL/LL0） |', '|---|---|---|---|---|---|']

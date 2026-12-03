@@ -11,6 +11,8 @@
  *   第 10 欄 cascade（E8）：瀑布中、隊長有私有資訊時，「核心裡他最懷疑的那一家是紅」的世界裡這一隊會失敗的機率；每一行另記 cas（瀑布的樣子）、
  *   priv（有沒有私有資訊）、keep（選的隊有沒有留住整個核心）、coreRed（核心裡真的有紅）。
  *   `--all-leaders`（E2 可讀的空間）：紅方隊長也寫，用「假設他是忠臣」的看法（`publicView93`）算同樣的欄位，camp = evil。
+ *   `--reader-view`：藍方隊長也用那個看法（讀的人算得到的只有這個；E2 要用這個，不然藍方的欄位帶著私有資訊與自我先驗，量出來的可讀空間是假的）。
+ *   每一行另記 favDirty（公開最看好的那一隊真的有紅）、chDirty（選的隊真的有紅）、ckRed（公開看法給真正的紅、隊長自己除外的平均紅機率）。
  * --part entropy（熵的軌跡）：每一局每一局任務開始前（第 1 次提議）與局末：每一個藍方座位自己看法、公開看法的紅方集合熵（位元）；
  *   刺客（四個紅方相認，世界線模型）眼中梅林是誰的熵、真梅林的機率。輸出只有合計數字。
  */
@@ -24,7 +26,7 @@ import { replayGamesFromDataset, type DatasetHeader, type DatasetTuple } from '.
 import { hideLobbyOrder } from '../src/bots/simulation/aiRead';
 import { entropyBits, merlinLeak97, teamCtx97, teamTerms97, teamsWithMe97, views97, type InfoWeights97 } from '../src/ai/info/core97';
 import { key, publicView93 } from '../src/ai/Round93';
-import { cascadeCore97, factorView97, hasPrivateInfo97 } from '../src/ai/info/core97';
+import { cascadeCore97, factorView97, hasPrivateInfo97, shareOf } from '../src/ai/info/core97';
 import { worldLines75 } from '../src/ai/assassin/WorldLines75';
 import type { PlayerObservation, Role } from '../src/ai/types';
 
@@ -89,6 +91,8 @@ function partFeatures(games: G[], sk: number, sn: number, out: string): void {
   let skipped = 0;
   const strongOnly = argv.includes('--strong-only');
   const allLeaders = argv.includes('--all-leaders');
+  // E2 的讀者視角：每一個隊長（藍、紅）都用「假設他是忠臣」的公開看法算欄位（讀的人只算得到這個）
+  const readerView = argv.includes('--reader-view');
   games.forEach((d, gi) => {
     if (gi % sn !== sk || (strongOnly && !d.strong)) return;
     const g = d.game;
@@ -100,7 +104,7 @@ function partFeatures(games: G[], sk: number, sn: number, out: string): void {
       if (red && !allLeaders) continue;
       const actual = p.teamSeats.map(seatId);
       const obs0 = hideLobbyOrder(buildReplayObservation(g, p.leaderSeat, { kind: 'team_select', proposal: pi }));
-      const obs = red ? publicView93(obs0) : obs0;
+      const obs = red || readerView ? publicView93(obs0) : obs0;
       if (!actual.includes(obs.myPlayerId)) { skipped++; continue; }
       const c = teamCtx97(obs, opts, actual.length, W0, { cascade: true });
       if (!c) continue;
@@ -125,7 +129,10 @@ function partFeatures(games: G[], sk: number, sn: number, out: string): void {
       const tm = [...redIds].reduce((m, id) => m | c.views.pub.bitOf(id), 0);
       let pTrue = 0;
       c.views.pub.worlds.forEach((wd, j) => { if (wd === tm) pTrue += c.views.pub.wts[j]; });
-      const ck = { favDirty: dirtyT(teams[fav]), chDirty: dirtyT(actual), ...(red ? {} : { pubBits: r4(-Math.log2(Math.max(pTrue, 1e-12))) }) };
+      // 共同知識對紅方對不對：公開看法給真正的紅（隊長自己除外）的平均紅機率
+      const mates = [...redIds].filter((id) => id !== obs.myPlayerId);
+      const ckRed = mates.length ? mates.reduce((a2, id) => a2 + shareOf(c.views.pub, id), 0) / mates.length : 0;
+      const ck = { favDirty: dirtyT(teams[fav]), chDirty: dirtyT(actual), ckRed: r4(ckRed), ...(red || readerView ? {} : { pubBits: r4(-Math.log2(Math.max(pTrue, 1e-12))) }) };
       fs.writeSync(fd, JSON.stringify({ gi, s: d.strong ? 1 : 0, hb: d.hb, role, camp: red ? 'evil' : 'good', r: p.round, a: p.attempt, y: idx, div: r4(c.views.divergence), priv: hasPrivateInfo97(obs) ? 1 : 0, ...extra, ...(fv ? { kl: r4(fv.klBits) } : {}), ...ck, x: rows }) + '\n');
       n++;
     }
