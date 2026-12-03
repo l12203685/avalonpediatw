@@ -192,6 +192,16 @@ async function main(): Promise<void> {
     const a = led[k].assassin;
     md.push(`| ${k} | ${led[k].games} | ${a.reached} | ${pct(a.actualHit)} | ${pct(a.lockHit)} | ${(100 * a.diff[0]).toFixed(1)} [${(100 * a.diff[1]).toFixed(1)}, ${(100 * a.diff[2]).toFixed(1)}] | ${pct(a.meanPosterior)} | ${led[k].redFinder.top4Red.toFixed(2)} |`);
   }
+  // 站長 12/03 的兩個例子：紅方聽牌時在隊上內黑；第 1 局成功之後第 2 局接不接 3＋1。每格 = 藍方做這個動作的人裡 梅林／派西／忠臣 的比例（藍方次數）。
+  const FOCUS = ['V|R3+|mpRed|in|r|red|ok', 'V|R3+|mpRed|in|r|red|wrong', 'V|R3+|mpRed|in|r|clean|wrong', 'V|R3+|mp0|in|r|red|ok', 'V|R3+|mp0|in|r|red|wrong',
+    'P2after1ok|3+1|clean', 'P2after1ok|not3+1|clean', 'P2after1ok|3+1|red', 'P2after1ok|not3+1|red'];
+  md.push('', `| 站長的例子 | ${names.join(' | ')} |`, `|---|${names.map(() => '---').join('|')}|`);
+  for (const cls of FOCUS) {
+    md.push(`| \`${cls}\` | ${names.map((k) => {
+      const n = led[k].rows[cls]; const b = n ? blueN(n) : 0;
+      return b ? `梅 ${pct(n!.merlin / b)}／派 ${pct(n!.percival / b)}／忠 ${pct(n!.loyal / b)} (${b})` : '—';
+    }).join(' | ')} |`);
+  }
   md.push('', `| 鎖 | 動作 × 局面 | ${names.join(' | ')} |`, `|---|---|${names.map(() => '---').join('|')}|`);
   for (const l of locks.sort((a, b) => a.kind.localeCompare(b.kind) || a.cls.localeCompare(b.cls))) {
     md.push(`| ${l.kind} | \`${l.cls}\` | ${names.map((k) => (l.by[k].n ? `${pct(l.by[k].p)} (${l.by[k].n})` : '—')).join(' | ')} |`);
