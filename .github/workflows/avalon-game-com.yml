@@ -2,7 +2,7 @@ name: avalon-game.com
 # AI騎士 去 avalon-game.com（開源 MIT 的阿瓦隆網站）收對局資料——站長：想讓 AI騎士 去別的網站玩、收資料，不用寫信給站方。
 # 程式：packages/server/scripts/avalonGameCom.ts（連線）、avalonGameAdapter.ts（資料轉換）、externalSiteRules.ts（外站共用規矩）。
 #
-# 模式（只能手動觸發，還沒有排程）：
+# 模式（手動觸發；另外每天台灣 00:07 自動跑一次 record，最多 20 局、5.7 小時——站長 2026-12-03 設好 RECORDER_ARCHIVE_KEY 之後）：
 #   - record（預設）：匿名旁觀大廳上進行中的「原始基本局」（梅林、派西、莫甘娜、刺客、莫德雷德、奧伯倫、忠臣、爪牙，可開湖；
 #     站長：「我只想玩原始設定基本局就好」），只讀、不說話；打完一局存成牌譜＋trace（只有座號、動作、結果）。
 #   - play：用站長自己註冊的帳號下場（程式不註冊帳號、不碰驗證碼）。帳密是 repo secrets AVALONGAME_USERNAME／AVALONGAME_PASSWORD；
@@ -16,6 +16,9 @@ name: avalon-game.com
 # 公開 repo：log 只有時間、房間雜湊、狀態與數量；不寫使用者 id、暱稱、聊天。存檔只在有 secret RECORDER_ARCHIVE_KEY 時
 # 加密成 artifact 保留 30 天（同 signage-recorder.yml：openssl aes-256-cbc -pbkdf2，用這把鑰匙解），不進 repo。
 on:
+  schedule:
+    # 每天 UTC 16:07（台灣 00:07）：只跑 record（匿名旁觀、只讀），play 永遠只能手動
+    - cron: '7 16 * * *'
   workflow_dispatch:
     inputs:
       mode:
@@ -60,9 +63,10 @@ jobs:
       - name: Run
         working-directory: packages/server
         env:
-          MODE: ${{ inputs.mode || 'record' }}
-          MAX_GAMES: ${{ inputs.max_games || '2' }}
-          HOURS: ${{ inputs.hours || '1.5' }}
+          # 排程只能是 record（就算之後有人改了預設值，排程也不會下場）
+          MODE: ${{ github.event_name == 'schedule' && 'record' || inputs.mode || 'record' }}
+          MAX_GAMES: ${{ github.event_name == 'schedule' && '20' || inputs.max_games || '2' }}
+          HOURS: ${{ github.event_name == 'schedule' && '5.7' || inputs.hours || '1.5' }}
           AVALONGAME_USERNAME: ${{ secrets.AVALONGAME_USERNAME }}
           AVALONGAME_PASSWORD: ${{ secrets.AVALONGAME_PASSWORD }}
           AVALONGAME_AVOID_IDS: ${{ secrets.AVALONGAME_AVOID_IDS }}

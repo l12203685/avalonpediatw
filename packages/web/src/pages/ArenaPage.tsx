@@ -105,6 +105,7 @@ export default function ArenaPage(): JSX.Element {
               <button
                 type="button"
                 onClick={() => setShowAll((v) => !v)}
+                aria-expanded={showAll}
                 data-testid="arena-show-all"
                 className="mt-2 min-h-[36px] w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-300 hover:bg-zinc-800 hover:text-white"
               >

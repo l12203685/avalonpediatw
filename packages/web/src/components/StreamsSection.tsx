@@ -176,8 +176,9 @@ export default function StreamsSection(): JSX.Element {
           <SortButton label="觀看" myKey="views" activeKey={sortKey} sortDesc={sortDesc} onToggle={toggleSort} />
           <span className="text-xs text-gray-400 ml-2">檢視:</span>
           <button
+            type="button"
             onClick={() => setViewMode('grid')}
-            aria-label="Grid view"
+            aria-pressed={viewMode === 'grid'}
             className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-semibold transition-all border ${
               viewMode === 'grid'
                 ? 'bg-yellow-500 text-black border-yellow-500'
@@ -188,8 +189,9 @@ export default function StreamsSection(): JSX.Element {
             格狀
           </button>
           <button
+            type="button"
             onClick={() => setViewMode('timeline')}
-            aria-label="Timeline view"
+            aria-pressed={viewMode === 'timeline'}
             className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-semibold transition-all border ${
               viewMode === 'timeline'
                 ? 'bg-yellow-500 text-black border-yellow-500'

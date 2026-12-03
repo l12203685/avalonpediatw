@@ -75,7 +75,7 @@ function SourceText({ s }: { s: ProblemSource }): JSX.Element {
         {s.venue && <span>{s.venue}</span>}
       </div>
       {!s.text && <p className="mb-1 text-[11px] text-amber-300">{s.problem || '讀不懂'}{s.raw ? '，下面是試算表原文（只留牌譜記號）' : ''}</p>}
-      {body ? <pre className="overflow-x-auto whitespace-pre-wrap break-all font-mono text-xs leading-relaxed text-zinc-200">{body}</pre> : null}
+      {body ? <pre tabIndex={0} className="overflow-x-auto rounded whitespace-pre-wrap break-all font-mono text-xs leading-relaxed text-zinc-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400">{body}</pre> : null}
     </div>
   );
 }
@@ -118,6 +118,7 @@ function FixPanel({ game, sources, issue }: { game: ProblemGame; sources: Proble
           value={otherId}
           onChange={(e) => setOtherId(e.target.value)}
           placeholder="另一個局號"
+          aria-label="另一個局號"
           className="w-48 rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-sm text-zinc-100"
         />
       )}
@@ -139,6 +140,7 @@ function FixPanel({ game, sources, issue }: { game: ProblemGame; sources: Proble
             value={otherId}
             onChange={(e) => setOtherId(e.target.value)}
             placeholder="另一局的局號（選填）"
+            aria-label="另一局的局號（選填）"
             className="w-40 rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-sm text-zinc-100"
           />
           <span>的</span>
@@ -194,7 +196,7 @@ function ProblemCard({ game, sources, inList, issue }: { game: ProblemGame; sour
         {inList && (
           <button type="button" onClick={() => openRecords(game.id)} className="text-amber-300 underline">看這局</button>
         )}
-        <button type="button" onClick={() => setOpen(!open)} className="inline-flex items-center gap-0.5 text-amber-300">
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="inline-flex items-center gap-0.5 text-amber-300">
           {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}看紀錄、送修正
         </button>
       </div>
