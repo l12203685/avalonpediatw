@@ -397,7 +397,7 @@ function finishStep(st: State, cat: Catalog, winner: Eval | null, screen: Eval[]
   st.log.push({
     step: st.step + 1, mover, mode: st.mode, opponent: p.opp.strat.name,
     screened: p.cands.length - 1, noops: p.noops ?? 0,
-    screenTop: screenSorted.slice(0, 6), pool: screenSorted.filter((e) => e.pool).slice(0, 12), confirmed, K,
+    screenTop: screenSorted.slice(0, 6), pool: poolRows(screenSorted), confirmed, K,
     moved: !!winner, from: from.name, to: to.name, result: winner,
     pair: { red: red.name, blue: blue.name, redWin: res.redWin, threeBlue: res.threeBlue, dist: res.dist, merlinPost: res.merlinPost, lockHit: res.lockHit, n: res.n, m: res.m },
     cycle,
@@ -431,6 +431,12 @@ const mx = (m: SideMetrics | undefined, k: 'percivalPost' | 'merlinAbility' | 'r
 export interface ReportExtra {
   human?: { all: SideMetrics & { games: number }; strong: SideMetrics & { games: number } };
   anchors?: { anchors: { anchor: string; blueWin: number; threeBlue: number; assassinHit: number }[] };
+}
+
+/** 混同／混合候選：每一組開關留讀鎖門檻最好的那一個，全部列（不只前幾名），報告才看得到每一個混同候選的結果。 */
+function poolRows(sorted: readonly Eval[]): Eval[] {
+  const seen = new Set<string>();
+  return sorted.filter((e) => e.pool && !seen.has(e.cell) && (seen.add(e.cell), true));
 }
 
 export function reportMd(st: State, extra: ReportExtra = {}): string {
