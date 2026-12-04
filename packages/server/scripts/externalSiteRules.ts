@@ -6,7 +6,7 @@
  *   其他角色或卡（王者之劍、戀人、蘭斯洛特、自創角色、劇情卡…）的房間一律略過，也不記錄。
  *
  * 行為規矩（不能放寬）：
- *   - 不假裝真人：外站暱稱用站長指定的 `avalonpediatw/阿瓦隆百科`（站長裁定 2026-12-03，GitHub #306，適用所有外站），坐下時一定說一句自己是機器人（DISCLOSURE_LINE），有人反對就走（isObjection）。
+ *   - 不假裝真人：外站暱稱照站長指定（GitHub #306，站長 2026-12-04 更正）：收中文的網站用 `阿瓦隆百科`，只收英文的用 `avalonpediatw`；坐下時一定說一句自己是機器人（DISCLOSURE_LINE），有人反對就走（isObjection）。
  *   - 每間房最多一隻、永遠不佔多數（BOT_MAX_SHARE）。
  *   - 不寫程式註冊帳號、不碰驗證碼；只存遊戲動作、結果與座號，不存別人的暱稱和聊天。
  */
@@ -57,13 +57,15 @@ const IDENTITY: Readonly<Record<string, BaseRole>> = Object.fromEntries(BASE_ROL
 // ── 身分揭露 ─────────────────────────────────────────────────────────────────────────
 
 /**
- * AI騎士 在別的網站用的暱稱：站長裁定 2026-12-03（GitHub #306）「外站都以 avalonpediatw/阿瓦隆百科 作為暱稱」，適用所有外站；
- * 某個網站不收斜線、中文或太長時，先回報實際限制和最小差異的寫法，等站長補裁定（程式不自己改成別的）。帳號由站長自己註冊（程式不註冊帳號、不碰驗證碼），帳密放 GitHub Actions secrets：
+ * AI騎士 在別的網站用的暱稱（GitHub #306；站長 2026-12-04 更正：不是兩個合在一起）：收中文的網站用「阿瓦隆百科」，只收英文的網站用「avalonpediatw」；
+ * 兩個都不收（太長、字元限制）時，先回報實際限制，等站長補裁定（程式不自己改成別的）。帳號由站長自己註冊（程式不註冊帳號、不碰驗證碼），帳密放 GitHub Actions secrets：
  * avalon-game.com 用 AVALONGAME_USERNAME／AVALONGAME_PASSWORD；之後的 ProAvalon 先讀 PROAVALON_*，沒有就用同一組 AVALONGAME_*
  * （站長兩邊用同一組帳密）。log 只寫「credentials present: yes/no」，不印值。
  */
-export const BOT_DISPLAY_NAME = 'avalonpediatw/阿瓦隆百科';
-/** 暱稱看得出是百科的機器人（站長指定的 avalonpediatw／阿瓦隆百科，或「AI騎士」、英文 AIKnight）。不管有沒有，坐下的揭露那句一定要說（本來就每次都說）。 */
+export const BOT_DISPLAY_NAME = '阿瓦隆百科';
+/** 只收英文暱稱的網站用這個。 */
+export const BOT_DISPLAY_NAME_ASCII = 'avalonpediatw';
+/** 暱稱看得出是百科的機器人（站長指定的「阿瓦隆百科」或「avalonpediatw」，或「AI騎士」、英文 AIKnight）。不管有沒有，坐下的揭露那句一定要說（本來就每次都說）。 */
 export const hasBotMark = (name: string): boolean => /avalonpediatw|阿瓦隆百科|AI騎士|AI\s*Knight/i.test(String(name ?? ''));
 /** 坐下時說的一句（中文為主，後面附短英文，讓外國玩家也看得懂這是機器人）。 */
 export const DISCLOSURE_LINE = '我是 AI騎士（機器人），有人不想跟機器人玩說一聲我就離開 / I am an AI bot; say so and I will leave.';
