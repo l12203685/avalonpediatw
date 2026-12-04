@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-04T18:25:05.381Z",
+  "generatedAt": "2026-12-04T19:29:14.304Z",
   "seed": "arena-v-418253a9aef4",
   "games": 481200,
   "sizes": [
@@ -302,7 +302,7 @@
           "mordred": 68,
           "oberon": 79
         },
-        "typeB": 3042
+        "typeB": 9189
       }
     },
     {
@@ -594,7 +594,7 @@
           "mordred": 97,
           "oberon": 86
         },
-        "typeB": 3100
+        "typeB": 9107
       }
     },
     {
@@ -840,7 +840,7 @@
           "mordred": 88,
           "oberon": 94
         },
-        "typeB": 2987
+        "typeB": 8985
       }
     },
     {
@@ -1133,7 +1133,7 @@
           "mordred": 88,
           "oberon": 69
         },
-        "typeB": 3023
+        "typeB": 9076
       }
     },
     {
@@ -1426,7 +1426,7 @@
           "mordred": 74,
           "oberon": 66
         },
-        "typeB": 3038
+        "typeB": 8995
       }
     },
     {
@@ -1718,7 +1718,7 @@
           "mordred": 89,
           "oberon": 79
         },
-        "typeB": 3061
+        "typeB": 9184
       }
     },
     {
@@ -1999,7 +1999,7 @@
           "mordred": 69,
           "oberon": 81
         },
-        "typeB": 3082
+        "typeB": 9127
       }
     },
     {
@@ -2291,7 +2291,7 @@
           "mordred": 75,
           "oberon": 100
         },
-        "typeB": 3040
+        "typeB": 9045
       }
     },
     {
@@ -2625,7 +2625,7 @@
           "mordred": 88,
           "oberon": 94
         },
-        "typeB": 2962
+        "typeB": 9036
       }
     },
     {
@@ -2918,7 +2918,7 @@
           "mordred": 85,
           "oberon": 69
         },
-        "typeB": 3015
+        "typeB": 9098
       }
     },
     {
@@ -3210,7 +3210,7 @@
           "mordred": 79,
           "oberon": 77
         },
-        "typeB": 2986
+        "typeB": 9113
       }
     },
     {
@@ -3500,7 +3500,7 @@
           "mordred": 92,
           "oberon": 88
         },
-        "typeB": 3013
+        "typeB": 8996
       }
     },
     {
@@ -3792,7 +3792,7 @@
           "mordred": 91,
           "oberon": 79
         },
-        "typeB": 3056
+        "typeB": 9113
       }
     },
     {
@@ -4085,7 +4085,7 @@
           "mordred": 94,
           "oberon": 72
         },
-        "typeB": 3021
+        "typeB": 9121
       }
     },
     {
@@ -4378,7 +4378,7 @@
           "mordred": 92,
           "oberon": 91
         },
-        "typeB": 3054
+        "typeB": 9146
       }
     },
     {
@@ -4670,7 +4670,7 @@
           "mordred": 86,
           "oberon": 87
         },
-        "typeB": 3038
+        "typeB": 9007
       }
     },
     {
@@ -4962,7 +4962,7 @@
           "mordred": 81,
           "oberon": 86
         },
-        "typeB": 3058
+        "typeB": 9083
       }
     },
     {
@@ -5253,7 +5253,7 @@
           "mordred": 72,
           "oberon": 79
         },
-        "typeB": 3003
+        "typeB": 9044
       }
     },
     {
@@ -5544,7 +5544,7 @@
           "mordred": 83,
           "oberon": 84
         },
-        "typeB": 2958
+        "typeB": 9023
       }
     },
     {
@@ -5836,7 +5836,7 @@
           "mordred": 84,
           "oberon": 102
         },
-        "typeB": 3025
+        "typeB": 9010
       }
     },
     {
@@ -6128,7 +6128,7 @@
           "mordred": 98,
           "oberon": 89
         },
-        "typeB": 2972
+        "typeB": 9110
       }
     },
     {
@@ -6420,7 +6420,7 @@
           "mordred": 90,
           "oberon": 80
         },
-        "typeB": 3083
+        "typeB": 9158
       }
     },
     {
@@ -6713,7 +6713,7 @@
           "mordred": 84,
           "oberon": 73
         },
-        "typeB": 3093
+        "typeB": 9083
       }
     },
     {
@@ -7004,7 +7004,7 @@
           "mordred": 83,
           "oberon": 74
         },
-        "typeB": 3020
+        "typeB": 9121
       }
     },
     {
@@ -7296,7 +7296,7 @@
           "mordred": 81,
           "oberon": 88
         },
-        "typeB": 3047
+        "typeB": 9065
       }
     },
     {
@@ -7592,7 +7592,7 @@
           "mordred": 72,
           "oberon": 71
         },
-        "typeB": 2968
+        "typeB": 9083
       }
     },
     {
@@ -7884,7 +7884,7 @@
           "mordred": 77,
           "oberon": 81
         },
-        "typeB": 3035
+        "typeB": 9074
       }
     },
     {
@@ -8165,7 +8165,7 @@
           "mordred": 83,
           "oberon": 93
         },
-        "typeB": 2993
+        "typeB": 9206
       }
     },
     {
@@ -8457,7 +8457,7 @@
           "mordred": 77,
           "oberon": 83
         },
-        "typeB": 3016
+        "typeB": 9116
       }
     },
     {
@@ -8746,7 +8746,7 @@
           "mordred": 58,
           "oberon": 73
         },
-        "typeB": 3096
+        "typeB": 9249
       }
     },
     {
@@ -9037,7 +9037,7 @@
           "mordred": 87,
           "oberon": 84
         },
-        "typeB": 3014
+        "typeB": 9121
       }
     },
     {
@@ -9381,7 +9381,7 @@
           "mordred": 80,
           "oberon": 90
         },
-        "typeB": 3100
+        "typeB": 9087
       }
     },
     {
@@ -9627,7 +9627,7 @@
           "mordred": 82,
           "oberon": 86
         },
-        "typeB": 3001
+        "typeB": 9029
       }
     }
   ],
@@ -9825,392 +9825,392 @@
       "pct": 1.8
     },
     "typeB": {
-      "games": 10000,
+      "games": 30000,
       "target": 30000,
       "fullDay": 151200,
-      "pct": 6.6
+      "pct": 19.8
     },
-    "remainingGames": 20000
+    "remainingGames": 0
   },
   "allKnights": {
     "date": "2026-12-05",
-    "games": 10000,
+    "games": 30000,
     "rows": [
       {
         "rank": 1,
         "id": "knight-e963f525-01",
         "name": "AI騎士_豬豬",
-        "n": 3003,
-        "winRate": 46.3,
-        "expected": 44.8,
-        "diff": 1.6,
-        "low": 0,
-        "high": 3.1
+        "n": 9044,
+        "winRate": 47,
+        "expected": 45.9,
+        "diff": 1.1,
+        "low": 0.1,
+        "high": 2
       },
       {
         "rank": 2,
-        "id": "knight-3f557abd-01",
-        "name": "AI騎士_發達",
-        "n": 2993,
-        "winRate": 46.3,
-        "expected": 44.7,
-        "diff": 1.5,
-        "low": 0,
-        "high": 3.1
+        "id": "knight-146b7e9a-01",
+        "name": "AI騎士_海月",
+        "n": 9107,
+        "winRate": 46.9,
+        "expected": 46.1,
+        "diff": 0.8,
+        "low": -0.2,
+        "high": 1.7
       },
       {
         "rank": 3,
-        "id": "knight-dean-01",
-        "name": "AI騎士_Dean",
-        "n": 3038,
-        "winRate": 46.4,
-        "expected": 45,
-        "diff": 1.4,
-        "low": -0.1,
-        "high": 2.9
+        "id": "knight-c2312439-01",
+        "name": "AI騎士_轆",
+        "n": 9127,
+        "winRate": 46.5,
+        "expected": 45.8,
+        "diff": 0.7,
+        "low": -0.2,
+        "high": 1.6
       },
       {
         "rank": 4,
-        "id": "knight-liang-01",
-        "name": "AI騎士_Liang",
-        "n": 3083,
-        "winRate": 46,
-        "expected": 44.9,
-        "diff": 1.1,
-        "low": -0.4,
-        "high": 2.6
+        "id": "knight-dean-01",
+        "name": "AI騎士_Dean",
+        "n": 8995,
+        "winRate": 46.8,
+        "expected": 46.1,
+        "diff": 0.7,
+        "low": -0.2,
+        "high": 1.6
       },
       {
         "rank": 5,
-        "id": "knight-04160113-01",
-        "name": "AI騎士_豬羊",
-        "n": 2972,
-        "winRate": 46,
-        "expected": 45,
-        "diff": 1,
+        "id": "knight-kevin-01",
+        "name": "AI騎士_kevin",
+        "n": 9113,
+        "winRate": 46.3,
+        "expected": 45.9,
+        "diff": 0.5,
         "low": -0.5,
-        "high": 2.5
+        "high": 1.4
       },
       {
         "rank": 6,
         "id": "knight-3cc9e075-01",
         "name": "AI騎士_雪怪",
-        "n": 2962,
-        "winRate": 45.5,
-        "expected": 44.6,
-        "diff": 0.9,
-        "low": -0.6,
-        "high": 2.5
+        "n": 9036,
+        "winRate": 46.2,
+        "expected": 45.8,
+        "diff": 0.4,
+        "low": -0.5,
+        "high": 1.4
       },
       {
         "rank": 7,
-        "id": "knight-146b7e9a-01",
-        "name": "AI騎士_海月",
-        "n": 3100,
-        "winRate": 45.6,
-        "expected": 44.8,
-        "diff": 0.9,
-        "low": -0.6,
-        "high": 2.4
+        "id": "knight-e59066bf-01",
+        "name": "AI騎士_池",
+        "n": 9098,
+        "winRate": 46.6,
+        "expected": 46.2,
+        "diff": 0.4,
+        "low": -0.5,
+        "high": 1.4
       },
       {
         "rank": 8,
-        "id": "knight-vash-01",
-        "name": "AI騎士_Vash",
-        "n": 3021,
-        "winRate": 45.8,
-        "expected": 45.2,
-        "diff": 0.7,
-        "low": -0.9,
-        "high": 2.2
+        "id": "knight-3f557abd-01",
+        "name": "AI騎士_發達",
+        "n": 9206,
+        "winRate": 46.7,
+        "expected": 46.3,
+        "diff": 0.4,
+        "low": -0.5,
+        "high": 1.3
       },
       {
         "rank": 9,
-        "id": "knight-hao-01",
-        "name": "AI騎士_HAO",
-        "n": 3061,
-        "winRate": 45.3,
-        "expected": 44.7,
-        "diff": 0.6,
-        "low": -0.9,
-        "high": 2.1
+        "id": "knight-04160113-01",
+        "name": "AI騎士_豬羊",
+        "n": 9110,
+        "winRate": 46.2,
+        "expected": 46,
+        "diff": 0.2,
+        "low": -0.7,
+        "high": 1.2
       },
       {
         "rank": 10,
-        "id": "knight-e59066bf-01",
-        "name": "AI騎士_池",
-        "n": 3015,
-        "winRate": 45.8,
-        "expected": 45.4,
-        "diff": 0.4,
-        "low": -1.1,
-        "high": 2
+        "id": "knight-hao-01",
+        "name": "AI騎士_HAO",
+        "n": 9184,
+        "winRate": 46.1,
+        "expected": 45.9,
+        "diff": 0.2,
+        "low": -0.7,
+        "high": 1.1
       },
       {
         "rank": 11,
-        "id": "knight-239ef7f4-01",
-        "name": "AI騎士_黃某人",
-        "n": 3058,
-        "winRate": 45.4,
-        "expected": 45.1,
-        "diff": 0.4,
-        "low": -1.2,
-        "high": 1.9
+        "id": "knight-5b01f1bd-01",
+        "name": "AI騎士_洋蔥",
+        "n": 9023,
+        "winRate": 46.1,
+        "expected": 45.9,
+        "diff": 0.2,
+        "low": -0.8,
+        "high": 1.1
       },
       {
         "rank": 12,
-        "id": "knight-93eabbbc-01",
-        "name": "AI騎士_爾勵",
-        "n": 2986,
-        "winRate": 45.2,
-        "expected": 44.9,
-        "diff": 0.3,
-        "low": -1.3,
-        "high": 1.8
+        "id": "knight-ten-01",
+        "name": "AI騎士_TEN",
+        "n": 8996,
+        "winRate": 46.1,
+        "expected": 45.9,
+        "diff": 0.2,
+        "low": -0.8,
+        "high": 1.1
       },
       {
         "rank": 13,
         "id": "knight-c583dbb3-01",
         "name": "AI騎士_很乖",
-        "n": 3047,
-        "winRate": 45.4,
-        "expected": 45.1,
-        "diff": 0.2,
-        "low": -1.3,
-        "high": 1.8
+        "n": 9065,
+        "winRate": 46.1,
+        "expected": 46,
+        "diff": 0.1,
+        "low": -0.8,
+        "high": 1.1
       },
       {
         "rank": 14,
-        "id": "example-cautious-blue",
-        "name": "保守藍方",
-        "n": 2987,
-        "winRate": 45.5,
-        "expected": 45.4,
+        "id": "knight-239ef7f4-01",
+        "name": "AI騎士_黃某人",
+        "n": 9083,
+        "winRate": 46.1,
+        "expected": 45.9,
         "diff": 0.1,
-        "low": -1.4,
-        "high": 1.7
+        "low": -0.8,
+        "high": 1.1
       },
       {
         "rank": 15,
-        "id": "knight-emma-01",
-        "name": "AI騎士_Emma",
-        "n": 2968,
-        "winRate": 45.2,
-        "expected": 45.1,
+        "id": "knight-liang-01",
+        "name": "AI騎士_Liang",
+        "n": 9158,
+        "winRate": 46.3,
+        "expected": 46.1,
         "diff": 0.1,
-        "low": -1.4,
-        "high": 1.6
+        "low": -0.8,
+        "high": 1
       },
       {
         "rank": 16,
         "id": "knight-joy-01",
         "name": "AI騎士_JOY",
-        "n": 3042,
-        "winRate": 44.1,
-        "expected": 44,
+        "n": 9189,
+        "winRate": 45.8,
+        "expected": 45.7,
         "diff": 0.1,
-        "low": -1.5,
-        "high": 1.6
+        "low": -0.8,
+        "high": 1
       },
       {
         "rank": 17,
-        "id": "knight-5b01f1bd-01",
-        "name": "AI騎士_洋蔥",
-        "n": 2958,
-        "winRate": 45.3,
-        "expected": 45.3,
+        "id": "knight-emma-01",
+        "name": "AI騎士_Emma",
+        "n": 9083,
+        "winRate": 45.8,
+        "expected": 45.8,
         "diff": 0,
-        "low": -1.5,
-        "high": 1.6
+        "low": -0.9,
+        "high": 1
       },
       {
         "rank": 18,
-        "id": "knight-c5-01",
-        "name": "AI騎士_C5",
-        "n": 3038,
-        "winRate": 45.9,
-        "expected": 46,
-        "diff": -0.1,
-        "low": -1.6,
-        "high": 1.5
+        "id": "knight-dal-01",
+        "name": "AI騎士_Dal",
+        "n": 9083,
+        "winRate": 45.8,
+        "expected": 45.8,
+        "diff": 0,
+        "low": -1,
+        "high": 0.9
       },
       {
         "rank": 19,
-        "id": "example-aggressive-red",
-        "name": "激進派紅方",
-        "n": 3001,
-        "winRate": 44.4,
-        "expected": 44.5,
-        "diff": -0.1,
-        "low": -1.7,
-        "high": 1.4
+        "id": "knight-d2c4009b-01",
+        "name": "AI騎士_大星",
+        "n": 9010,
+        "winRate": 46.4,
+        "expected": 46.4,
+        "diff": 0,
+        "low": -1,
+        "high": 0.9
       },
       {
         "rank": 20,
-        "id": "knight-d2c4009b-01",
-        "name": "AI騎士_大星",
-        "n": 3025,
-        "winRate": 45.2,
-        "expected": 45.5,
-        "diff": -0.3,
-        "low": -1.9,
-        "high": 1.2
+        "id": "example-cautious-blue",
+        "name": "保守藍方",
+        "n": 8985,
+        "winRate": 45.7,
+        "expected": 45.8,
+        "diff": -0.1,
+        "low": -1,
+        "high": 0.9
       },
       {
         "rank": 21,
-        "id": "knight-c2312439-01",
-        "name": "AI騎士_轆",
-        "n": 3082,
-        "winRate": 44.1,
-        "expected": 44.5,
-        "diff": -0.4,
-        "low": -1.9,
-        "high": 1.2
-      },
-      {
-        "rank": 22,
-        "id": "knight-ed-01",
-        "name": "AI騎士_ED",
-        "n": 3054,
-        "winRate": 43.6,
-        "expected": 44.1,
-        "diff": -0.5,
-        "low": -2.1,
-        "high": 1
-      },
-      {
-        "rank": 23,
-        "id": "knight-lori-01",
-        "name": "AI騎士_Lori",
-        "n": 3014,
-        "winRate": 44.8,
-        "expected": 45.3,
-        "diff": -0.5,
-        "low": -2.1,
-        "high": 1
-      },
-      {
-        "rank": 24,
-        "id": "knight-kevin-01",
-        "name": "AI騎士_kevin",
-        "n": 3056,
-        "winRate": 44.3,
-        "expected": 44.8,
-        "diff": -0.6,
-        "low": -2.1,
-        "high": 1
-      },
-      {
-        "rank": 25,
-        "id": "knight-56320d35-01",
-        "name": "AI騎士_軒",
-        "n": 3016,
-        "winRate": 44.2,
-        "expected": 44.7,
-        "diff": -0.6,
-        "low": -2.1,
-        "high": 1
-      },
-      {
-        "rank": 26,
-        "id": "knight-c5d06842-01",
-        "name": "AI騎士_黑羊",
-        "n": 3096,
-        "winRate": 44.6,
-        "expected": 45.3,
-        "diff": -0.7,
-        "low": -2.2,
+        "id": "knight-vash-01",
+        "name": "AI騎士_Vash",
+        "n": 9121,
+        "winRate": 46.1,
+        "expected": 46.2,
+        "diff": -0.1,
+        "low": -1,
         "high": 0.8
       },
       {
-        "rank": 27,
-        "id": "knight-ten-01",
-        "name": "AI騎士_TEN",
-        "n": 3013,
-        "winRate": 44.1,
-        "expected": 45,
-        "diff": -0.8,
-        "low": -2.4,
+        "rank": 22,
+        "id": "knight-2ee2cbf1-01",
+        "name": "AI騎士_午夜",
+        "n": 9076,
+        "winRate": 46,
+        "expected": 46.3,
+        "diff": -0.2,
+        "low": -1.2,
         "high": 0.7
+      },
+      {
+        "rank": 23,
+        "id": "knight-c5d06842-01",
+        "name": "AI騎士_黑羊",
+        "n": 9249,
+        "winRate": 45.6,
+        "expected": 45.9,
+        "diff": -0.2,
+        "low": -1.2,
+        "high": 0.7
+      },
+      {
+        "rank": 24,
+        "id": "knight-lori-01",
+        "name": "AI騎士_Lori",
+        "n": 9121,
+        "winRate": 45.6,
+        "expected": 45.9,
+        "diff": -0.4,
+        "low": -1.3,
+        "high": 0.6
+      },
+      {
+        "rank": 25,
+        "id": "knight-885468a3-01",
+        "name": "AI騎士_藿藿",
+        "n": 9087,
+        "winRate": 45.6,
+        "expected": 46,
+        "diff": -0.4,
+        "low": -1.3,
+        "high": 0.5
+      },
+      {
+        "rank": 26,
+        "id": "knight-93eabbbc-01",
+        "name": "AI騎士_爾勵",
+        "n": 9113,
+        "winRate": 45.5,
+        "expected": 45.9,
+        "diff": -0.4,
+        "low": -1.4,
+        "high": 0.5
+      },
+      {
+        "rank": 27,
+        "id": "knight-c5-01",
+        "name": "AI騎士_C5",
+        "n": 9007,
+        "winRate": 45.5,
+        "expected": 46,
+        "diff": -0.4,
+        "low": -1.4,
+        "high": 0.5
       },
       {
         "rank": 28,
         "id": "knight-sin-01",
         "name": "AI騎士_Sin",
-        "n": 3020,
-        "winRate": 44.1,
-        "expected": 44.9,
-        "diff": -0.8,
-        "low": -2.4,
-        "high": 0.7
+        "n": 9121,
+        "winRate": 45.3,
+        "expected": 45.8,
+        "diff": -0.5,
+        "low": -1.4,
+        "high": 0.5
       },
       {
         "rank": 29,
-        "id": "knight-dal-01",
-        "name": "AI騎士_Dal",
-        "n": 3093,
-        "winRate": 42.9,
-        "expected": 43.9,
-        "diff": -1,
-        "low": -2.5,
-        "high": 0.5
+        "id": "example-aggressive-red",
+        "name": "激進派紅方",
+        "n": 9029,
+        "winRate": 45.6,
+        "expected": 46.1,
+        "diff": -0.5,
+        "low": -1.4,
+        "high": 0.4
       },
       {
         "rank": 30,
-        "id": "knight-d7b16610-01",
-        "name": "AI騎士_尼克",
-        "n": 3035,
-        "winRate": 45.3,
-        "expected": 46.3,
-        "diff": -1,
-        "low": -2.5,
-        "high": 0.5
+        "id": "knight-5843615b-01",
+        "name": "AI騎士_菜",
+        "n": 9045,
+        "winRate": 45.6,
+        "expected": 46.2,
+        "diff": -0.6,
+        "low": -1.5,
+        "high": 0.4
       },
       {
         "rank": 31,
-        "id": "knight-5843615b-01",
-        "name": "AI騎士_菜",
-        "n": 3040,
-        "winRate": 43.7,
-        "expected": 44.7,
-        "diff": -1,
-        "low": -2.5,
-        "high": 0.5
+        "id": "knight-56320d35-01",
+        "name": "AI騎士_軒",
+        "n": 9116,
+        "winRate": 45,
+        "expected": 45.7,
+        "diff": -0.6,
+        "low": -1.6,
+        "high": 0.3
       },
       {
         "rank": 32,
-        "id": "knight-2ee2cbf1-01",
-        "name": "AI騎士_午夜",
-        "n": 3023,
-        "winRate": 44.5,
-        "expected": 45.6,
-        "diff": -1.1,
-        "low": -2.6,
-        "high": 0.5
+        "id": "knight-ed-01",
+        "name": "AI騎士_ED",
+        "n": 9146,
+        "winRate": 45.2,
+        "expected": 45.9,
+        "diff": -0.7,
+        "low": -1.6,
+        "high": 0.2
       },
       {
         "rank": 33,
-        "id": "knight-885468a3-01",
-        "name": "AI騎士_藿藿",
-        "n": 3100,
-        "winRate": 42.6,
-        "expected": 44.1,
-        "diff": -1.5,
-        "low": -3,
-        "high": 0
+        "id": "knight-d7b16610-01",
+        "name": "AI騎士_尼克",
+        "n": 9074,
+        "winRate": 45.5,
+        "expected": 46.5,
+        "diff": -1,
+        "low": -2,
+        "high": -0.1
       }
     ]
   },
   "daily": {
     "date": "2026-12-05",
     "kind": "daily",
-    "gamesToday": 39997,
-    "runsToday": 1,
-    "gamesTotal": 5825985,
-    "shards": 3,
-    "missingGames": 20000,
-    "gamesPerSecPerRunner": 4.15,
-    "slowestShardSec": 4815.7
+    "gamesToday": 59997,
+    "runsToday": 2,
+    "gamesTotal": 5845985,
+    "shards": 1,
+    "missingGames": 0,
+    "gamesPerSecPerRunner": 5.33,
+    "slowestShardSec": 3754.9
   },
   "trend": {
     "dates": [
