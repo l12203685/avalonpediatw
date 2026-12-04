@@ -1,0 +1,4344 @@
+{
+ "version": 1,
+ "round": "20261203-47225786480",
+ "seedBase": "ibr-20261203-47225786480",
+ "maxSteps": 10,
+ "screenGames": 2000,
+ "confirmGames": 3000,
+ "bigGames": 20000,
+ "bigGap": 0.015,
+ "finalists": 3,
+ "probe": 6,
+ "step": 4,
+ "mover": "red",
+ "mode": "ibr",
+ "streak": 2,
+ "red": {
+  "current": {
+   "id": "r12Mix94=0.5,r12MixSide94=2,redLakeDisguise50=1|lock0.5",
+   "name": "湖裝忠臣(1)＋紅方1-2照真人分類(0.5)＋讀鎖50",
+   "flags": {
+    "r12MixSide94": 2,
+    "r12Mix94": 0.5,
+    "redLakeDisguise50": 1
+   },
+   "lockTau": 0.5
+  },
+  "history": [
+   {
+    "id": "r12Mix94=0.5,r12MixSide94=2,redLakeDisguise50=1|lock0.5",
+    "name": "湖裝忠臣(1)＋紅方1-2照真人分類(0.5)＋讀鎖50",
+    "flags": {
+     "r12MixSide94": 2,
+     "r12Mix94": 0.5,
+     "redLakeDisguise50": 1
+    },
+    "lockTau": 0.5
+   }
+  ]
+ },
+ "blue": {
+  "current": {
+   "id": "lakePickSuspicion50=0.65,loyalTailWhite=0.5,merlinCover77=1,merlinLakeMix82=0.5,merlinTierCover82=0.5,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+   "name": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋忠臣尾派外白比例(0.5)＋讀湖(0.65)＋梅林湖混(0.5)",
+   "flags": {
+    "merlinCover77": 1,
+    "lakePickSuspicion50": 0.65,
+    "merlinLakeMix82": 0.5,
+    "r2InnerBlack66": 0.9,
+    "r2InnerBlack66Mix": 0.5,
+    "merlinTierCover82": 0.5,
+    "loyalTailWhite": 0.5
+   },
+   "lockTau": null
+  },
+  "history": [
+   {
+    "id": "lakePickSuspicion50=0.65,merlinCover77=1,merlinLakeMix82=0.5,merlinTierCover82=0.5,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+    "name": "讀湖(0.65)＋梅林帶紅(0.5)＋梅林湖混(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)",
+    "flags": {
+     "merlinCover77": 1,
+     "lakePickSuspicion50": 0.65,
+     "merlinLakeMix82": 0.5,
+     "r2InnerBlack66": 0.9,
+     "r2InnerBlack66Mix": 0.5,
+     "merlinTierCover82": 0.5
+    },
+    "lockTau": null
+   },
+   {
+    "id": "lakePickSuspicion50=0.65,loyalTailWhite=0.5,merlinCover77=1,merlinLakeMix82=0.5,merlinTierCover82=0.5,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+    "name": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋忠臣尾派外白比例(0.5)＋讀湖(0.65)＋梅林湖混(0.5)",
+    "flags": {
+     "merlinCover77": 1,
+     "lakePickSuspicion50": 0.65,
+     "merlinLakeMix82": 0.5,
+     "r2InnerBlack66": 0.9,
+     "r2InnerBlack66Mix": 0.5,
+     "merlinTierCover82": 0.5,
+     "loyalTailWhite": 0.5
+    },
+    "lockTau": null
+   }
+  ]
+ },
+ "lastSingles": {
+  "red": [
+   {
+    "atom": "ride",
+    "gain": -0.028051948051948054
+   },
+   {
+    "atom": "leadLoyal",
+    "gain": -0.003404255319148936
+   },
+   {
+    "atom": "leadLoyalEarly",
+    "gain": 0.0085
+   },
+   {
+    "atom": "breakCore",
+    "gain": 0.0036363636363636364
+   },
+   {
+    "atom": "spreadLead",
+    "gain": -0.005090909090909091
+   },
+   {
+    "atom": "humanVote",
+    "gain": -0.0505
+   },
+   {
+    "atom": "crowdWhite",
+    "gain": -0.014683544303797468
+   },
+   {
+    "atom": "tailWhite",
+    "gain": -0.008813559322033898
+   },
+   {
+    "atom": "cleanApprove",
+    "gain": -0.015294117647058824
+   },
+   {
+    "atom": "selfHalf",
+    "gain": 0.0024242424242424242
+   },
+   {
+    "atom": "r5Red",
+    "gain": -0.014736842105263158
+   },
+   {
+    "atom": "keyCrowd",
+    "gain": -0.011428571428571429
+   },
+   {
+    "atom": "lakeShowBad",
+    "gain": -0.004
+   },
+   {
+    "atom": "lakeFrame",
+    "gain": -0.002711864406779661
+   },
+   {
+    "atom": "lakeCover",
+    "gain": 0.018461538461538463
+   },
+   {
+    "atom": "hideMix",
+    "gain": 0.010256410256410256
+   },
+   {
+    "atom": "r4Hide",
+    "gain": -0.006666666666666667
+   },
+   {
+    "atom": "stackHide",
+    "gain": -0.013793103448275862
+   },
+   {
+    "atom": "hideMid",
+    "gain": -0.006
+   },
+   {
+    "atom": "failReuse",
+    "gain": 0.04
+   }
+  ],
+  "blue": [
+   {
+    "atom": "merlinSkip",
+    "gain": -0.01090909090909091
+   },
+   {
+    "atom": "reuseRate",
+    "gain": 0.010847457627118645
+   },
+   {
+    "atom": "merlinLoyalFree",
+    "gain": -0.008
+   },
+   {
+    "atom": "setPick",
+    "gain": -0.0125
+   },
+   {
+    "atom": "percivalLoyal",
+    "gain": 0.003
+   },
+   {
+    "atom": "spreadLead",
+    "gain": 0.011111111111111112
+   },
+   {
+    "atom": "poolNeiHei",
+    "gain": -0.023
+   },
+   {
+    "atom": "r12Blue",
+    "gain": -0.005161290322580645
+   },
+   {
+    "atom": "innerBlackBar",
+    "gain": -0.02329113924050633
+   },
+   {
+    "atom": "earlyGo",
+    "gain": 0.04
+   },
+   {
+    "atom": "loyalMimicMerlin",
+    "gain": 0.005
+   },
+   {
+    "atom": "merlinLakeLoyal",
+    "gain": 0.01411764705882353
+   },
+   {
+    "atom": "lakeTie",
+    "gain": 0.005633802816901409
+   },
+   {
+    "atom": "lakeChain",
+    "gain": -0.007741935483870968
+   },
+   {
+    "atom": "lakeUntainted",
+    "gain": -0.013
+   },
+   {
+    "atom": "neiHeiRead",
+    "gain": -0.1135
+   }
+  ]
+ },
+ "phase": "idle",
+ "log": [
+  {
+   "step": 1,
+   "mover": "red",
+   "mode": "ibr",
+   "opponent": "讀湖(0.65)＋梅林帶紅(0.5)＋梅林湖混(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)",
+   "screened": 26,
+   "noops": 2,
+   "screenTop": [
+    {
+     "id": "r12Mix94=0.5,r12MixSide94=2,redHideHuman=0,redHideR1=0.5,redLakeDisguise50=1|lock0.5",
+     "name": "紅方1-2照真人分類(0.5)＋湖裝忠臣(1)＋前兩局藏牌比例(0.5)＋讀鎖50",
+     "cell": "c16|opp",
+     "lockTau": 0.5,
+     "kind": "add",
+     "atom": "hideMix",
+     "pool": true,
+     "n": 2000,
+     "redWin": 0.6515,
+     "threeRed": 0.4615,
+     "killed": 0.19,
+     "threeBlue": 0.3485,
+     "dist": 0.03149999999999996,
+     "gain": 0.0085,
+     "lo": -0.0085,
+     "hi": 0.029,
+     "nDiff": 929,
+     "reached": 1077,
+     "merlinPost": 0.2707687470252539,
+     "lockHit": 0.3361188486536676,
+     "engineHit": 0.2971216341689879,
+     "m": {
+      "vBlue": {
+       "n": 152199,
+       "normal": 0.8810176150960256,
+       "inner": 0.10070368399266749,
+       "outer": 0.018278700911306907
+      },
+      "vRed": {
+       "n": 101475,
+       "normal": 0.953210150283321,
+       "inner": 0.004099531904409953,
+       "outer": 0.042690317812269035
+      },
+      "percivalPost": 0.18129789196768858,
+      "merlinAbility": 0.7901507654694685,
+      "merlinAbilityN": 17179,
+      "redPostFail": 0.9291651668707319,
+      "sabotage": 0.8050895381715363,
+      "sabotageN": 5305
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "r12Mix94=0.5,r12MixSide94=2,redHideMidRB=0.2,redLakeDisguise50=1|lock0.5",
+     "name": "紅方1-2照真人分類(0.5)＋湖裝忠臣(1)＋第3局起藏牌比例(0.2)＋讀鎖50",
+     "cell": "c19|opp",
+     "lockTau": 0.5,
+     "kind": "add",
+     "atom": "hideMid",
+     "pool": true,
+     "n": 375,
+     "redWin": 0.6586666666666666,
+     "threeRed": 0.448,
+     "killed": 0.21066666666666667,
+     "threeBlue": 0.3413333333333333,
+     "dist": 0.024333333333333304,
+     "gain": 0.008,
+     "lo": -0.018666666666666668,
+     "hi": 0.032,
+     "nDiff": 31,
+     "reached": 207,
+     "merlinPost": 0.2774798302484693,
+     "lockHit": 0.357487922705314,
+     "engineHit": 0.2946859903381642,
+     "m": {
+      "vBlue": {
+       "n": 28461,
+       "normal": 0.8822950704472787,
+       "inner": 0.09862619022522048,
+       "outer": 0.01907873932750079
+      },
+      "vRed": {
+       "n": 18951,
+       "normal": 0.9530895467257664,
+       "inner": 0.004432483773943328,
+       "outer": 0.04247796950029022
+      },
+      "percivalPost": 0.1840116706885968,
+      "merlinAbility": 0.8,
+      "merlinAbilityN": 3315,
+      "redPostFail": 0.9281161804251866,
+      "sabotage": 0.8087044534412956,
+      "sabotageN": 988
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "r12Mix94=0.5,r12MixSide94=2,redLakeCoverRB=0.8,redLakeDisguise50=1|lock0.5",
+     "name": "紅方1-2照真人分類(0.5)＋湖裝忠臣(1)＋湖到紅說藍(0.8)＋讀鎖50",
+     "cell": "c15|opp",
+     "lockTau": 0.5,
+     "kind": "add",
+     "atom": "lakeCover",
+     "pool": true,
+     "n": 400,
+     "redWin": 0.655,
+     "threeRed": 0.44,
+     "killed": 0.215,
+     "threeBlue": 0.345,
+     "dist": 0.030999999999999972,
+     "gain": 0.0025,
+     "lo": -0.0225,
+     "hi": 0.0275,
+     "nDiff": 26,
+     "reached": 224,
+     "merlinPost": 0.2446708499612142,
+     "lockHit": 0.32142857142857145,
+     "engineHit": 0.34375,
+     "m": {
+      "vBlue": {
+       "n": 29517,
+       "normal": 0.8898262018497815,
+       "inner": 0.09228580140258157,
+       "outer": 0.017887996747636956
+      },
+      "vRed": {
+       "n": 19668,
+       "normal": 0.9546471425666057,
+       "inner": 0.004626804962375432,
+       "outer": 0.04072605247101892
+      },
+      "percivalPost": 0.18506698014323533,
+      "merlinAbility": 0.7854014598540145,
+      "merlinAbilityN": 3425,
+      "redPostFail": 0.9177849789662974,
+      "sabotage": 0.8278350515463917,
+      "sabotageN": 970
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "r12Mix94=0.5,r12MixSide94=2,redHideHuman=0,redHideR1=0.5,redLakeDisguise50=1|lock0.6",
+     "name": "紅方1-2照真人分類(0.5)＋湖裝忠臣(1)＋前兩局藏牌比例(0.5)＋讀鎖60",
+     "cell": "c16|opp",
+     "lockTau": 0.6,
+     "kind": "add",
+     "atom": "hideMix",
+     "pool": true,
+     "n": 2000,
+     "redWin": 0.645,
+     "threeRed": 0.4615,
+     "killed": 0.1835,
+     "threeBlue": 0.355,
+     "dist": 0.037999999999999964,
+     "gain": 0.002,
+     "lo": -0.0155,
+     "hi": 0.0215,
+     "nDiff": 929,
+     "reached": 1077,
+     "merlinPost": 0.2707687470252539,
+     "lockHit": 0.3361188486536676,
+     "engineHit": 0.2971216341689879,
+     "m": {
+      "vBlue": {
+       "n": 152199,
+       "normal": 0.8810176150960256,
+       "inner": 0.10070368399266749,
+       "outer": 0.018278700911306907
+      },
+      "vRed": {
+       "n": 101475,
+       "normal": 0.953210150283321,
+       "inner": 0.004099531904409953,
+       "outer": 0.042690317812269035
+      },
+      "percivalPost": 0.18129789196768858,
+      "merlinAbility": 0.7901507654694685,
+      "merlinAbilityN": 17179,
+      "redPostFail": 0.9291651668707319,
+      "sabotage": 0.8050895381715363,
+      "sabotageN": 5305
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "redLakeDisguise50=1|lock0.5",
+     "name": "湖裝忠臣(1)＋讀鎖50",
+     "cell": "c22|opp",
+     "lockTau": 0.5,
+     "kind": "drop",
+     "atom": "r12Red",
+     "pool": true,
+     "n": 1825,
+     "redWin": 0.6449315068493151,
+     "threeRed": 0.4558904109589041,
+     "killed": 0.18904109589041096,
+     "threeBlue": 0.35506849315068495,
+     "dist": 0.03806849315068493,
+     "gain": 0.000547945205479452,
+     "lo": -0.0136986301369863,
+     "hi": 0.01315068493150685,
+     "nDiff": 577,
+     "reached": 993,
+     "merlinPost": 0.2607878194235706,
+     "lockHit": 0.338368580060423,
+     "engineHit": 0.31419939577039274,
+     "m": {
+      "vBlue": {
+       "n": 136594,
+       "normal": 0.8844605180315387,
+       "inner": 0.09635855162012973,
+       "outer": 0.019180930348331553
+      },
+      "vRed": {
+       "n": 91115,
+       "normal": 0.9514679251495363,
+       "inner": 0.004609559348076607,
+       "outer": 0.04392251550238709
+      },
+      "percivalPost": 0.1829319682861621,
+      "merlinAbility": 0.7927451350840733,
+      "merlinAbilityN": 15879,
+      "redPostFail": 0.9315117803846888,
+      "sabotage": 0.8343017000215193,
+      "sabotageN": 4647
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "r12Mix94=0.5,r12MixSide94=2,redLakeDisguise50=1,redSelfOnTeamHalf=1|lock0.5",
+     "name": "紅方1-2照真人分類(0.5)＋一半把自己算紅(1)＋湖裝忠臣(1)＋讀鎖50",
+     "cell": "c10|opp",
+     "lockTau": 0.5,
+     "kind": "add",
+     "atom": "selfHalf",
+     "pool": true,
+     "n": 550,
+     "redWin": 0.6672727272727272,
+     "threeRed": 0.4763636363636364,
+     "killed": 0.19090909090909092,
+     "threeBlue": 0.3327272727272727,
+     "dist": 0.02109090909090909,
+     "gain": 0,
+     "lo": -0.01818181818181818,
+     "hi": 0.02,
+     "nDiff": 54,
+     "reached": 288,
+     "merlinPost": 0.2664171200762903,
+     "lockHit": 0.3576388888888889,
+     "engineHit": 0.3333333333333333,
+     "m": {
+      "vBlue": {
+       "n": 41372,
+       "normal": 0.8833027168133036,
+       "inner": 0.09743304650488253,
+       "outer": 0.019264236681813787
+      },
+      "vRed": {
+       "n": 27676,
+       "normal": 0.9533530857060268,
+       "inner": 0.0029989882931059403,
+       "outer": 0.04364792600086718
+      },
+      "percivalPost": 0.1791560244190197,
+      "merlinAbility": 0.7935673743956275,
+      "merlinAbilityN": 4757,
+      "redPostFail": 0.9415934178784462,
+      "sabotage": 0.8262682418346073,
+      "sabotageN": 1439
+     },
+     "voteOrder": true
+    }
+   ],
+   "pool": [
+    {
+     "id": "r12Mix94=0.5,r12MixSide94=2,redHideHuman=0,redHideR1=0.5,redLakeDisguise50=1|lock0.5",
+     "name": "紅方1-2照真人分類(0.5)＋湖裝忠臣(1)＋前兩局藏牌比例(0.5)＋讀鎖50",
+     "cell": "c16|opp",
+     "lockTau": 0.5,
+     "kind": "add",
+     "atom": "hideMix",
+     "pool": true,
+     "n": 2000,
+     "redWin": 0.6515,
+     "threeRed": 0.4615,
+     "killed": 0.19,
+     "threeBlue": 0.3485,
+     "dist": 0.03149999999999996,
+     "gain": 0.0085,
+     "lo": -0.0085,
+     "hi": 0.029,
+     "nDiff": 929,
+     "reached": 1077,
+     "merlinPost": 0.2707687470252539,
+     "lockHit": 0.3361188486536676,
+     "engineHit": 0.2971216341689879,
+     "m": {
+      "vBlue": {
+       "n": 152199,
+       "normal": 0.8810176150960256,
+       "inner": 0.10070368399266749,
+       "outer": 0.018278700911306907
+      },
+      "vRed": {
+       "n": 101475,
+       "normal": 0.953210150283321,
+       "inner": 0.004099531904409953,
+       "outer": 0.042690317812269035
+      },
+      "percivalPost": 0.18129789196768858,
+      "merlinAbility": 0.7901507654694685,
+      "merlinAbilityN": 17179,
+      "redPostFail": 0.9291651668707319,
+      "sabotage": 0.8050895381715363,
+      "sabotageN": 5305
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "r12Mix94=0.5,r12MixSide94=2,redHideMidRB=0.2,redLakeDisguise50=1|lock0.5",
+     "name": "紅方1-2照真人分類(0.5)＋湖裝忠臣(1)＋第3局起藏牌比例(0.2)＋讀鎖50",
+     "cell": "c19|opp",
+     "lockTau": 0.5,
+     "kind": "add",
+     "atom": "hideMid",
+     "pool": true,
+     "n": 375,
+     "redWin": 0.6586666666666666,
+     "threeRed": 0.448,
+     "killed": 0.21066666666666667,
+     "threeBlue": 0.3413333333333333,
+     "dist": 0.024333333333333304,
+     "gain": 0.008,
+     "lo": -0.018666666666666668,
+     "hi": 0.032,
+     "nDiff": 31,
+     "reached": 207,
+     "merlinPost": 0.2774798302484693,
+     "lockHit": 0.357487922705314,
+     "engineHit": 0.2946859903381642,
+     "m": {
+      "vBlue": {
+       "n": 28461,
+       "normal": 0.8822950704472787,
+       "inner": 0.09862619022522048,
+       "outer": 0.01907873932750079
+      },
+      "vRed": {
+       "n": 18951,
+       "normal": 0.9530895467257664,
+       "inner": 0.004432483773943328,
+       "outer": 0.04247796950029022
+      },
+      "percivalPost": 0.1840116706885968,
+      "merlinAbility": 0.8,
+      "merlinAbilityN": 3315,
+      "redPostFail": 0.9281161804251866,
+      "sabotage": 0.8087044534412956,
+      "sabotageN": 988
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "r12Mix94=0.5,r12MixSide94=2,redLakeCoverRB=0.8,redLakeDisguise50=1|lock0.5",
+     "name": "紅方1-2照真人分類(0.5)＋湖裝忠臣(1)＋湖到紅說藍(0.8)＋讀鎖50",
+     "cell": "c15|opp",
+     "lockTau": 0.5,
+     "kind": "add",
+     "atom": "lakeCover",
+     "pool": true,
+     "n": 400,
+     "redWin": 0.655,
+     "threeRed": 0.44,
+     "killed": 0.215,
+     "threeBlue": 0.345,
+     "dist": 0.030999999999999972,
+     "gain": 0.0025,
+     "lo": -0.0225,
+     "hi": 0.0275,
+     "nDiff": 26,
+     "reached": 224,
+     "merlinPost": 0.2446708499612142,
+     "lockHit": 0.32142857142857145,
+     "engineHit": 0.34375,
+     "m": {
+      "vBlue": {
+       "n": 29517,
+       "normal": 0.8898262018497815,
+       "inner": 0.09228580140258157,
+       "outer": 0.017887996747636956
+      },
+      "vRed": {
+       "n": 19668,
+       "normal": 0.9546471425666057,
+       "inner": 0.004626804962375432,
+       "outer": 0.04072605247101892
+      },
+      "percivalPost": 0.18506698014323533,
+      "merlinAbility": 0.7854014598540145,
+      "merlinAbilityN": 3425,
+      "redPostFail": 0.9177849789662974,
+      "sabotage": 0.8278350515463917,
+      "sabotageN": 970
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "r12Mix94=0.5,r12MixSide94=2,redHideHuman=0,redHideR1=0.5,redLakeDisguise50=1|lock0.6",
+     "name": "紅方1-2照真人分類(0.5)＋湖裝忠臣(1)＋前兩局藏牌比例(0.5)＋讀鎖60",
+     "cell": "c16|opp",
+     "lockTau": 0.6,
+     "kind": "add",
+     "atom": "hideMix",
+     "pool": true,
+     "n": 2000,
+     "redWin": 0.645,
+     "threeRed": 0.4615,
+     "killed": 0.1835,
+     "threeBlue": 0.355,
+     "dist": 0.037999999999999964,
+     "gain": 0.002,
+     "lo": -0.0155,
+     "hi": 0.0215,
+     "nDiff": 929,
+     "reached": 1077,
+     "merlinPost": 0.2707687470252539,
+     "lockHit": 0.3361188486536676,
+     "engineHit": 0.2971216341689879,
+     "m": {
+      "vBlue": {
+       "n": 152199,
+       "normal": 0.8810176150960256,
+       "inner": 0.10070368399266749,
+       "outer": 0.018278700911306907
+      },
+      "vRed": {
+       "n": 101475,
+       "normal": 0.953210150283321,
+       "inner": 0.004099531904409953,
+       "outer": 0.042690317812269035
+      },
+      "percivalPost": 0.18129789196768858,
+      "merlinAbility": 0.7901507654694685,
+      "merlinAbilityN": 17179,
+      "redPostFail": 0.9291651668707319,
+      "sabotage": 0.8050895381715363,
+      "sabotageN": 5305
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "redLakeDisguise50=1|lock0.5",
+     "name": "湖裝忠臣(1)＋讀鎖50",
+     "cell": "c22|opp",
+     "lockTau": 0.5,
+     "kind": "drop",
+     "atom": "r12Red",
+     "pool": true,
+     "n": 1825,
+     "redWin": 0.6449315068493151,
+     "threeRed": 0.4558904109589041,
+     "killed": 0.18904109589041096,
+     "threeBlue": 0.35506849315068495,
+     "dist": 0.03806849315068493,
+     "gain": 0.000547945205479452,
+     "lo": -0.0136986301369863,
+     "hi": 0.01315068493150685,
+     "nDiff": 577,
+     "reached": 993,
+     "merlinPost": 0.2607878194235706,
+     "lockHit": 0.338368580060423,
+     "engineHit": 0.31419939577039274,
+     "m": {
+      "vBlue": {
+       "n": 136594,
+       "normal": 0.8844605180315387,
+       "inner": 0.09635855162012973,
+       "outer": 0.019180930348331553
+      },
+      "vRed": {
+       "n": 91115,
+       "normal": 0.9514679251495363,
+       "inner": 0.004609559348076607,
+       "outer": 0.04392251550238709
+      },
+      "percivalPost": 0.1829319682861621,
+      "merlinAbility": 0.7927451350840733,
+      "merlinAbilityN": 15879,
+      "redPostFail": 0.9315117803846888,
+      "sabotage": 0.8343017000215193,
+      "sabotageN": 4647
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "r12Mix94=0.5,r12MixSide94=2,redLakeDisguise50=1,redSelfOnTeamHalf=1|lock0.5",
+     "name": "紅方1-2照真人分類(0.5)＋一半把自己算紅(1)＋湖裝忠臣(1)＋讀鎖50",
+     "cell": "c10|opp",
+     "lockTau": 0.5,
+     "kind": "add",
+     "atom": "selfHalf",
+     "pool": true,
+     "n": 550,
+     "redWin": 0.6672727272727272,
+     "threeRed": 0.4763636363636364,
+     "killed": 0.19090909090909092,
+     "threeBlue": 0.3327272727272727,
+     "dist": 0.02109090909090909,
+     "gain": 0,
+     "lo": -0.01818181818181818,
+     "hi": 0.02,
+     "nDiff": 54,
+     "reached": 288,
+     "merlinPost": 0.2664171200762903,
+     "lockHit": 0.3576388888888889,
+     "engineHit": 0.3333333333333333,
+     "m": {
+      "vBlue": {
+       "n": 41372,
+       "normal": 0.8833027168133036,
+       "inner": 0.09743304650488253,
+       "outer": 0.019264236681813787
+      },
+      "vRed": {
+       "n": 27676,
+       "normal": 0.9533530857060268,
+       "inner": 0.0029989882931059403,
+       "outer": 0.04364792600086718
+      },
+      "percivalPost": 0.1791560244190197,
+      "merlinAbility": 0.7935673743956275,
+      "merlinAbilityN": 4757,
+      "redPostFail": 0.9415934178784462,
+      "sabotage": 0.8262682418346073,
+      "sabotageN": 1439
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "r12Mix94=0.5,r12MixSide94=2,redLakeDisguise50=1,spreadLeadRB=0.05,spreadLeadRolesRB=8|lock0.5",
+     "name": "外灑（隊長派不含自己的隊）(0.05)＋紅方1-2照真人分類(0.5)＋湖裝忠臣(1)＋讀鎖50",
+     "cell": "c5|opp",
+     "lockTau": 0.5,
+     "kind": "add",
+     "atom": "spreadLead",
+     "pool": true,
+     "n": 1600,
+     "redWin": 0.644375,
+     "threeRed": 0.44625,
+     "killed": 0.198125,
+     "threeBlue": 0.355625,
+     "dist": 0.03862500000000001,
+     "gain": -0.000625,
+     "lo": -0.01375,
+     "hi": 0.011875,
+     "nDiff": 412,
+     "reached": 886,
+     "merlinPost": 0.2635734988452674,
+     "lockHit": 0.3306997742663657,
+     "engineHit": 0.33521444695259595,
+     "m": {
+      "vBlue": {
+       "n": 120212,
+       "normal": 0.8831896981998469,
+       "inner": 0.09731141649752105,
+       "outer": 0.019498885302632017
+      },
+      "vRed": {
+       "n": 80182,
+       "normal": 0.9530692674166271,
+       "inner": 0.004202938315332618,
+       "outer": 0.04272779426804021
+      },
+      "percivalPost": 0.18198262145488975,
+      "merlinAbility": 0.7934617882658584,
+      "merlinAbilityN": 13857,
+      "redPostFail": 0.9333144607586289,
+      "sabotage": 0.8299386503067485,
+      "sabotageN": 4075
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "r12Mix94=0.5,r12MixSide94=2,redLakeDisguise50=1,redLoyalLeadEarly=1|lock0.6",
+     "name": "前兩局照忠臣派(1)＋紅方1-2照真人分類(0.5)＋湖裝忠臣(1)＋讀鎖60",
+     "cell": "c3|opp",
+     "lockTau": 0.6,
+     "kind": "add",
+     "atom": "leadLoyalEarly",
+     "pool": true,
+     "n": 2000,
+     "redWin": 0.641,
+     "threeRed": 0.443,
+     "killed": 0.198,
+     "threeBlue": 0.359,
+     "dist": 0.04199999999999997,
+     "gain": -0.002,
+     "lo": -0.0245,
+     "hi": 0.0205,
+     "nDiff": 1922,
+     "reached": 1114,
+     "merlinPost": 0.26682370611309597,
+     "lockHit": 0.32046678635547576,
+     "engineHit": 0.33303411131059246,
+     "m": {
+      "vBlue": {
+       "n": 150168,
+       "normal": 0.8835704011507112,
+       "inner": 0.09643199616429599,
+       "outer": 0.01999760268499281
+      },
+      "vRed": {
+       "n": 100140,
+       "normal": 0.9530756940283603,
+       "inner": 0.0039145196724585584,
+       "outer": 0.043009786299181146
+      },
+      "percivalPost": 0.17778597940066354,
+      "merlinAbility": 0.7938935771214253,
+      "merlinAbilityN": 17064,
+      "redPostFail": 0.9372919590011642,
+      "sabotage": 0.8290360967869893,
+      "sabotageN": 5042
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "r12Mix94=0.5,r12MixSide94=2,redLakeDisguise50=1,redLoyalLeadEarly=1|lock0.7",
+     "name": "前兩局照忠臣派(1)＋紅方1-2照真人分類(0.5)＋湖裝忠臣(1)＋讀鎖70",
+     "cell": "c3|opp",
+     "lockTau": 0.7,
+     "kind": "add",
+     "atom": "leadLoyalEarly",
+     "pool": true,
+     "n": 2000,
+     "redWin": 0.64,
+     "threeRed": 0.443,
+     "killed": 0.197,
+     "threeBlue": 0.36,
+     "dist": 0.04299999999999997,
+     "gain": -0.003,
+     "lo": -0.0255,
+     "hi": 0.0195,
+     "nDiff": 1922,
+     "reached": 1114,
+     "merlinPost": 0.26682370611309597,
+     "lockHit": 0.32046678635547576,
+     "engineHit": 0.33303411131059246,
+     "m": {
+      "vBlue": {
+       "n": 150168,
+       "normal": 0.8835704011507112,
+       "inner": 0.09643199616429599,
+       "outer": 0.01999760268499281
+      },
+      "vRed": {
+       "n": 100140,
+       "normal": 0.9530756940283603,
+       "inner": 0.0039145196724585584,
+       "outer": 0.043009786299181146
+      },
+      "percivalPost": 0.17778597940066354,
+      "merlinAbility": 0.7938935771214253,
+      "merlinAbilityN": 17064,
+      "redPostFail": 0.9372919590011642,
+      "sabotage": 0.8290360967869893,
+      "sabotageN": 5042
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "r12Mix94=0.5,r12MixSide94=2,redLakeDisguise50=1,redSelfOnTeamHalf=1|lock0.6",
+     "name": "紅方1-2照真人分類(0.5)＋一半把自己算紅(1)＋湖裝忠臣(1)＋讀鎖60",
+     "cell": "c10|opp",
+     "lockTau": 0.6,
+     "kind": "add",
+     "atom": "selfHalf",
+     "pool": true,
+     "n": 550,
+     "redWin": 0.6636363636363637,
+     "threeRed": 0.4763636363636364,
+     "killed": 0.18727272727272729,
+     "threeBlue": 0.33636363636363636,
+     "dist": 0.024727272727272737,
+     "gain": -0.0036363636363636364,
+     "lo": -0.02,
+     "hi": 0.012727272727272728,
+     "nDiff": 54,
+     "reached": 288,
+     "merlinPost": 0.2664171200762903,
+     "lockHit": 0.3576388888888889,
+     "engineHit": 0.3333333333333333,
+     "m": {
+      "vBlue": {
+       "n": 41372,
+       "normal": 0.8833027168133036,
+       "inner": 0.09743304650488253,
+       "outer": 0.019264236681813787
+      },
+      "vRed": {
+       "n": 27676,
+       "normal": 0.9533530857060268,
+       "inner": 0.0029989882931059403,
+       "outer": 0.04364792600086718
+      },
+      "percivalPost": 0.1791560244190197,
+      "merlinAbility": 0.7935673743956275,
+      "merlinAbilityN": 4757,
+      "redPostFail": 0.9415934178784462,
+      "sabotage": 0.8262682418346073,
+      "sabotageN": 1439
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "r12Mix94=0.5,r12MixSide94=2,redLakeDisguise50=1,spreadLeadRB=0.05,spreadLeadRolesRB=8|lock0.6",
+     "name": "外灑（隊長派不含自己的隊）(0.05)＋紅方1-2照真人分類(0.5)＋湖裝忠臣(1)＋讀鎖60",
+     "cell": "c5|opp",
+     "lockTau": 0.6,
+     "kind": "add",
+     "atom": "spreadLead",
+     "pool": true,
+     "n": 1600,
+     "redWin": 0.64125,
+     "threeRed": 0.44625,
+     "killed": 0.195,
+     "threeBlue": 0.35875,
+     "dist": 0.041749999999999995,
+     "gain": -0.00375,
+     "lo": -0.0175,
+     "hi": 0.00875,
+     "nDiff": 412,
+     "reached": 886,
+     "merlinPost": 0.2635734988452674,
+     "lockHit": 0.3306997742663657,
+     "engineHit": 0.33521444695259595,
+     "m": {
+      "vBlue": {
+       "n": 120212,
+       "normal": 0.8831896981998469,
+       "inner": 0.09731141649752105,
+       "outer": 0.019498885302632017
+      },
+      "vRed": {
+       "n": 80182,
+       "normal": 0.9530692674166271,
+       "inner": 0.004202938315332618,
+       "outer": 0.04272779426804021
+      },
+      "percivalPost": 0.18198262145488975,
+      "merlinAbility": 0.7934617882658584,
+      "merlinAbilityN": 13857,
+      "redPostFail": 0.9333144607586289,
+      "sabotage": 0.8299386503067485,
+      "sabotageN": 4075
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "r12Mix94=0.5,r12MixSide94=2,redLakeDisguise50=1,spreadLeadRB=0.05,spreadLeadRolesRB=8|lock0.7",
+     "name": "外灑（隊長派不含自己的隊）(0.05)＋紅方1-2照真人分類(0.5)＋湖裝忠臣(1)＋讀鎖70",
+     "cell": "c5|opp",
+     "lockTau": 0.7,
+     "kind": "add",
+     "atom": "spreadLead",
+     "pool": true,
+     "n": 1600,
+     "redWin": 0.64125,
+     "threeRed": 0.44625,
+     "killed": 0.195,
+     "threeBlue": 0.35875,
+     "dist": 0.041749999999999995,
+     "gain": -0.00375,
+     "lo": -0.0175,
+     "hi": 0.008125,
+     "nDiff": 412,
+     "reached": 886,
+     "merlinPost": 0.2635734988452674,
+     "lockHit": 0.3306997742663657,
+     "engineHit": 0.33521444695259595,
+     "m": {
+      "vBlue": {
+       "n": 120212,
+       "normal": 0.8831896981998469,
+       "inner": 0.09731141649752105,
+       "outer": 0.019498885302632017
+      },
+      "vRed": {
+       "n": 80182,
+       "normal": 0.9530692674166271,
+       "inner": 0.004202938315332618,
+       "outer": 0.04272779426804021
+      },
+      "percivalPost": 0.18198262145488975,
+      "merlinAbility": 0.7934617882658584,
+      "merlinAbilityN": 13857,
+      "redPostFail": 0.9333144607586289,
+      "sabotage": 0.8299386503067485,
+      "sabotageN": 4075
+     },
+     "voteOrder": true
+    }
+   ],
+   "confirmed": [
+    {
+     "id": "r12Mix94=0.5,r12MixSide94=2,redLakeDisguise50=1|lock0.5",
+     "name": "湖裝忠臣(1)＋紅方1-2照真人分類(0.5)＋讀鎖50",
+     "cell": "c0|opp",
+     "lockTau": 0.5,
+     "kind": "current",
+     "n": 20000,
+     "redWin": 0.64255,
+     "threeRed": 0.44395,
+     "killed": 0.1986,
+     "threeBlue": 0.35745,
+     "dist": 0.04044999999999997,
+     "gain": 0,
+     "lo": 0,
+     "hi": 0,
+     "nDiff": 0,
+     "reached": 11121,
+     "merlinPost": 0.27204792325486726,
+     "lockHit": 0.3619278841830771,
+     "engineHit": 0.3206546173905224,
+     "m": {
+      "vBlue": {
+       "n": 1498238,
+       "normal": 0.8830299324940363,
+       "inner": 0.096853103445514,
+       "outer": 0.020116964060449674
+      },
+      "vRed": {
+       "n": 999784,
+       "normal": 0.9514495130948285,
+       "inner": 0.004406951901610748,
+       "outer": 0.04414353500356077
+      },
+      "percivalPost": 0.18259680418083682,
+      "merlinAbility": 0.788057987656093,
+      "merlinAbilityN": 174175,
+      "redPostFail": 0.9309085216539836,
+      "sabotage": 0.8248644187691582,
+      "sabotageN": 50892
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "redLakeDisguise50=1|lock0.5",
+     "name": "湖裝忠臣(1)＋讀鎖50",
+     "cell": "c22|opp",
+     "lockTau": 0.5,
+     "kind": "drop",
+     "atom": "r12Red",
+     "pool": true,
+     "n": 20000,
+     "redWin": 0.64305,
+     "threeRed": 0.4435,
+     "killed": 0.19955,
+     "threeBlue": 0.35695,
+     "dist": 0.03994999999999997,
+     "gain": 0.0005,
+     "lo": -0.0034,
+     "hi": 0.00425,
+     "nDiff": 6236,
+     "reached": 11130,
+     "merlinPost": 0.27194956610841853,
+     "lockHit": 0.36064690026954177,
+     "engineHit": 0.32219227313566934,
+     "m": {
+      "vBlue": {
+       "n": 1499570,
+       "normal": 0.8827497215868549,
+       "inner": 0.09705915695832805,
+       "outer": 0.020191121454817048
+      },
+      "vRed": {
+       "n": 1000612,
+       "normal": 0.9512388418288008,
+       "inner": 0.004405303953980164,
+       "outer": 0.04435585421721906
+      },
+      "percivalPost": 0.18266106192281956,
+      "merlinAbility": 0.7889760253525008,
+      "merlinAbilityN": 174184,
+      "redPostFail": 0.9313732745256098,
+      "sabotage": 0.8239712862354371,
+      "sabotageN": 50986
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "r12Mix94=0.5,r12MixSide94=2,redHideHuman=0,redHideR1=0.5,redLakeDisguise50=1|lock0.5",
+     "name": "紅方1-2照真人分類(0.5)＋湖裝忠臣(1)＋前兩局藏牌比例(0.5)＋讀鎖50",
+     "cell": "c16|opp",
+     "lockTau": 0.5,
+     "kind": "add",
+     "atom": "hideMix",
+     "pool": true,
+     "n": 3000,
+     "redWin": 0.6406666666666667,
+     "threeRed": 0.4573333333333333,
+     "killed": 0.18333333333333332,
+     "threeBlue": 0.35933333333333334,
+     "dist": 0.042333333333333334,
+     "gain": -0.012333333333333333,
+     "lo": -0.027,
+     "hi": 0.0033333333333333335,
+     "nDiff": 1392,
+     "reached": 1628,
+     "merlinPost": 0.26526878207467747,
+     "lockHit": 0.32186732186732187,
+     "engineHit": 0.30282555282555285,
+     "m": {
+      "vBlue": {
+       "n": 227258,
+       "normal": 0.8805102570646578,
+       "inner": 0.10022529459909002,
+       "outer": 0.01926444833625219
+      },
+      "vRed": {
+       "n": 151552,
+       "normal": 0.9518185177364865,
+       "inner": 0.004018422719594595,
+       "outer": 0.04416305954391892
+      },
+      "percivalPost": 0.18665237438583335,
+      "merlinAbility": 0.7873297809354648,
+      "merlinAbilityN": 25335,
+      "redPostFail": 0.9280718684221101,
+      "sabotage": 0.8203784198414728,
+      "sabotageN": 7822
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "r12Mix94=0.5,r12MixSide94=2,redHideHuman=0,redHideR1=0.5,redLakeDisguise50=1|lock0.6",
+     "name": "紅方1-2照真人分類(0.5)＋湖裝忠臣(1)＋前兩局藏牌比例(0.5)＋讀鎖60",
+     "cell": "c16|opp",
+     "lockTau": 0.6,
+     "kind": "add",
+     "atom": "hideMix",
+     "pool": true,
+     "n": 3000,
+     "redWin": 0.6396666666666667,
+     "threeRed": 0.4573333333333333,
+     "killed": 0.18233333333333332,
+     "threeBlue": 0.36033333333333334,
+     "dist": 0.043333333333333335,
+     "gain": -0.013333333333333334,
+     "lo": -0.027666666666666666,
+     "hi": 0.0026666666666666666,
+     "nDiff": 1392,
+     "reached": 1628,
+     "merlinPost": 0.26526878207467747,
+     "lockHit": 0.32186732186732187,
+     "engineHit": 0.30282555282555285,
+     "m": {
+      "vBlue": {
+       "n": 227258,
+       "normal": 0.8805102570646578,
+       "inner": 0.10022529459909002,
+       "outer": 0.01926444833625219
+      },
+      "vRed": {
+       "n": 151552,
+       "normal": 0.9518185177364865,
+       "inner": 0.004018422719594595,
+       "outer": 0.04416305954391892
+      },
+      "percivalPost": 0.18665237438583335,
+      "merlinAbility": 0.7873297809354648,
+      "merlinAbilityN": 25335,
+      "redPostFail": 0.9280718684221101,
+      "sabotage": 0.8203784198414728,
+      "sabotageN": 7822
+     },
+     "voteOrder": true
+    }
+   ],
+   "K": 20000,
+   "moved": false,
+   "from": "湖裝忠臣(1)＋紅方1-2照真人分類(0.5)＋讀鎖50",
+   "to": "湖裝忠臣(1)＋紅方1-2照真人分類(0.5)＋讀鎖50",
+   "result": null,
+   "pair": {
+    "red": "湖裝忠臣(1)＋紅方1-2照真人分類(0.5)＋讀鎖50",
+    "blue": "讀湖(0.65)＋梅林帶紅(0.5)＋梅林湖混(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)",
+    "redWin": 0.64255,
+    "threeBlue": 0.35745,
+    "dist": 0.04044999999999997,
+    "merlinPost": 0.27204792325486726,
+    "lockHit": 0.3619278841830771,
+    "n": 20000,
+    "m": {
+     "vBlue": {
+      "n": 1498238,
+      "normal": 0.8830299324940363,
+      "inner": 0.096853103445514,
+      "outer": 0.020116964060449674
+     },
+     "vRed": {
+      "n": 999784,
+      "normal": 0.9514495130948285,
+      "inner": 0.004406951901610748,
+      "outer": 0.04414353500356077
+     },
+     "percivalPost": 0.18259680418083682,
+     "merlinAbility": 0.788057987656093,
+     "merlinAbilityN": 174175,
+     "redPostFail": 0.9309085216539836,
+     "sabotage": 0.8248644187691582,
+     "sabotageN": 50892
+    }
+   }
+  },
+  {
+   "step": 2,
+   "mover": "blue",
+   "mode": "ibr",
+   "opponent": "湖裝忠臣(1)＋紅方1-2照真人分類(0.5)＋讀鎖50",
+   "screened": 32,
+   "noops": 1,
+   "screenTop": [
+    {
+     "id": "lakePickSuspicion50=0.65,merlinCover77=1,merlinLakeMix82=0.5,merlinTierCover82=0.5",
+     "name": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋讀湖(0.65)＋梅林湖混(0.5)",
+     "cell": "opp|c23",
+     "lockTau": null,
+     "kind": "drop",
+     "atom": "r2InnerBlack",
+     "pool": true,
+     "n": 125,
+     "redWin": 0.56,
+     "threeRed": 0.44,
+     "killed": 0.12,
+     "threeBlue": 0.44,
+     "dist": 0.12299999999999998,
+     "gain": 0.048,
+     "lo": 0,
+     "hi": 0.096,
+     "nDiff": 6,
+     "reached": 70,
+     "merlinPost": 0.14117497784097963,
+     "lockHit": 0.11428571428571428,
+     "engineHit": 0.2571428571428571,
+     "m": {
+      "vBlue": {
+       "n": 9420,
+       "normal": 0.8837579617834395,
+       "inner": 0.09660297239915075,
+       "outer": 0.019639065817409766
+      },
+      "vRed": {
+       "n": 6267,
+       "normal": 0.9506941120153183,
+       "inner": 0.004627413435455561,
+       "outer": 0.044678474549226105
+      },
+      "percivalPost": 0.16552783958305978,
+      "merlinAbility": 0.7859128822984245,
+      "merlinAbilityN": 1079,
+      "redPostFail": 0.9166623077708808,
+      "sabotage": 0.8170731707317073,
+      "sabotageN": 328
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "merlinCover77=1,merlinLakeMix82=0.5,merlinTierCover82=0.5,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+     "name": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋梅林湖混(0.5)",
+     "cell": "opp|c26",
+     "lockTau": null,
+     "kind": "drop",
+     "atom": "lakeRead",
+     "pool": false,
+     "n": 2000,
+     "redWin": 0.6345,
+     "threeRed": 0.4385,
+     "killed": 0.196,
+     "threeBlue": 0.3655,
+     "dist": 0.048499999999999974,
+     "gain": 0.027,
+     "lo": 0.007,
+     "hi": 0.0455,
+     "nDiff": 1447,
+     "reached": 1123,
+     "merlinPost": 0.26539430988728846,
+     "lockHit": 0.3455031166518255,
+     "engineHit": 0.3348174532502226,
+     "m": {
+      "vBlue": {
+       "n": 151651,
+       "normal": 0.8827175554397927,
+       "inner": 0.09866733486755774,
+       "outer": 0.01861510969264957
+      },
+      "vRed": {
+       "n": 101204,
+       "normal": 0.9482530334769377,
+       "inner": 0.0047527765700960435,
+       "outer": 0.04699418995296629
+      },
+      "percivalPost": 0.18198611421558605,
+      "merlinAbility": 0.7859164496773463,
+      "merlinAbilityN": 17666,
+      "redPostFail": 0.9344332477072569,
+      "sabotage": 0.825452422650321,
+      "sabotageN": 5139
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "lakePickSuspicion50=0.65,merlinCover77=1,merlinLakeMix82=0.5,merlinReuseSkip=0.5,merlinTierCover82=0.5,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+     "name": "梅林3+1按機率不接(0.5)＋梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋讀湖(0.65)＋梅林湖混(0.5)",
+     "cell": "opp|c1",
+     "lockTau": null,
+     "kind": "add",
+     "atom": "merlinSkip",
+     "pool": true,
+     "n": 175,
+     "redWin": 0.6285714285714286,
+     "threeRed": 0.4514285714285714,
+     "killed": 0.17714285714285713,
+     "threeBlue": 0.37142857142857144,
+     "dist": 0.05442857142857144,
+     "gain": 0.022857142857142857,
+     "lo": -0.017142857142857144,
+     "hi": 0.06285714285714286,
+     "nDiff": 14,
+     "reached": 96,
+     "merlinPost": 0.2065863923731391,
+     "lockHit": 0.1875,
+     "engineHit": 0.4166666666666667,
+     "m": {
+      "vBlue": {
+       "n": 13371,
+       "normal": 0.8793657916386209,
+       "inner": 0.09984294368409244,
+       "outer": 0.020791264677286665
+      },
+      "vRed": {
+       "n": 8922,
+       "normal": 0.9528132705671374,
+       "inner": 0.006500784577449003,
+       "outer": 0.04068594485541358
+      },
+      "percivalPost": 0.1515509744807346,
+      "merlinAbility": 0.7961225766103814,
+      "merlinAbilityN": 1599,
+      "redPostFail": 0.893584883677517,
+      "sabotage": 0.8065217391304348,
+      "sabotageN": 460
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "lakePickSuspicion50=0.65,loyalTailWhite=0.5,merlinCover77=1,merlinLakeMix82=0.5,merlinTierCover82=0.5,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+     "name": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋忠臣尾派外白比例(0.5)＋讀湖(0.65)＋梅林湖混(0.5)",
+     "cell": "opp|c13",
+     "lockTau": null,
+     "kind": "add",
+     "atom": "loyalTailWhite",
+     "pool": true,
+     "n": 625,
+     "redWin": 0.6384,
+     "threeRed": 0.448,
+     "killed": 0.1904,
+     "threeBlue": 0.3616,
+     "dist": 0.04459999999999996,
+     "gain": 0.0192,
+     "lo": 0.0016,
+     "hi": 0.0352,
+     "nDiff": 61,
+     "reached": 345,
+     "merlinPost": 0.2579951077237025,
+     "lockHit": 0.3101449275362319,
+     "engineHit": 0.33043478260869563,
+     "m": {
+      "vBlue": {
+       "n": 47187,
+       "normal": 0.8847352024922118,
+       "inner": 0.09496259563015237,
+       "outer": 0.02030220187763579
+      },
+      "vRed": {
+       "n": 31518,
+       "normal": 0.9519639571038772,
+       "inner": 0.004568817818389492,
+       "outer": 0.04346722507773336
+      },
+      "percivalPost": 0.16689343973830084,
+      "merlinAbility": 0.7880782592795758,
+      "merlinAbilityN": 5469,
+      "redPostFail": 0.9269870455774616,
+      "sabotage": 0.8329177057356608,
+      "sabotageN": 1604
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "goodLakeTieSpread=1,lakePickSuspicion50=0.65,merlinCover77=1,merlinLakeMix82=0.5,merlinTierCover82=0.5,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+     "name": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋讀湖(0.65)＋梅林湖混(0.5)＋湖同分隨機(1)",
+     "cell": "opp|c15",
+     "lockTau": null,
+     "kind": "add",
+     "atom": "lakeTie",
+     "pool": true,
+     "n": 1825,
+     "redWin": 0.6443835616438356,
+     "threeRed": 0.43232876712328766,
+     "killed": 0.21205479452054796,
+     "threeBlue": 0.3556164383561644,
+     "dist": 0.03867123287671234,
+     "gain": 0.01589041095890411,
+     "lo": 0.004383561643835616,
+     "hi": 0.028493150684931506,
+     "nDiff": 644,
+     "reached": 1036,
+     "merlinPost": 0.26141678228390186,
+     "lockHit": 0.33976833976833976,
+     "engineHit": 0.3503861003861004,
+     "m": {
+      "vBlue": {
+       "n": 137753,
+       "normal": 0.8830225113064688,
+       "inner": 0.09713037102640233,
+       "outer": 0.019847117667128846
+      },
+      "vRed": {
+       "n": 91810,
+       "normal": 0.9519660167737719,
+       "inner": 0.004465744472279708,
+       "outer": 0.04356823875394837
+      },
+      "percivalPost": 0.18159810934713908,
+      "merlinAbility": 0.7866517385084282,
+      "merlinAbilityN": 16077,
+      "redPostFail": 0.9315057568528927,
+      "sabotage": 0.8250860585197934,
+      "sabotageN": 4648
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "lakePickSuspicion50=0.65,loyalMimicMerlinRB=0.2,merlinCover77=1,merlinLakeMix82=0.5,merlinTierCover82=0.5,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+     "name": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋忠臣模仿梅林的黑球(0.2)＋讀湖(0.65)＋梅林湖混(0.5)",
+     "cell": "opp|c12",
+     "lockTau": null,
+     "kind": "add",
+     "atom": "loyalMimicMerlin",
+     "pool": true,
+     "n": 1975,
+     "redWin": 0.6531645569620254,
+     "threeRed": 0.4486075949367089,
+     "killed": 0.20455696202531645,
+     "threeBlue": 0.3468354430379747,
+     "dist": 0.029835443037974668,
+     "gain": 0.010632911392405063,
+     "lo": -0.005569620253164557,
+     "hi": 0.027848101265822784,
+     "nDiff": 1055,
+     "reached": 1089,
+     "merlinPost": 0.28841485608194395,
+     "lockHit": 0.379247015610652,
+     "engineHit": 0.32231404958677684,
+     "m": {
+      "vBlue": {
+       "n": 148225,
+       "normal": 0.8737864732669928,
+       "inner": 0.10643278799122954,
+       "outer": 0.019780738741777704
+      },
+      "vRed": {
+       "n": 98951,
+       "normal": 0.9523501531060828,
+       "inner": 0.00469929561095896,
+       "outer": 0.04295055128295823
+      },
+      "percivalPost": 0.18681142606253653,
+      "merlinAbility": 0.792747624322276,
+      "merlinAbilityN": 17153,
+      "redPostFail": 0.9334497787355139,
+      "sabotage": 0.8300238284352661,
+      "sabotageN": 5036
+     },
+     "voteOrder": false
+    }
+   ],
+   "pool": [
+    {
+     "id": "lakePickSuspicion50=0.65,merlinCover77=1,merlinLakeMix82=0.5,merlinTierCover82=0.5",
+     "name": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋讀湖(0.65)＋梅林湖混(0.5)",
+     "cell": "opp|c23",
+     "lockTau": null,
+     "kind": "drop",
+     "atom": "r2InnerBlack",
+     "pool": true,
+     "n": 125,
+     "redWin": 0.56,
+     "threeRed": 0.44,
+     "killed": 0.12,
+     "threeBlue": 0.44,
+     "dist": 0.12299999999999998,
+     "gain": 0.048,
+     "lo": 0,
+     "hi": 0.096,
+     "nDiff": 6,
+     "reached": 70,
+     "merlinPost": 0.14117497784097963,
+     "lockHit": 0.11428571428571428,
+     "engineHit": 0.2571428571428571,
+     "m": {
+      "vBlue": {
+       "n": 9420,
+       "normal": 0.8837579617834395,
+       "inner": 0.09660297239915075,
+       "outer": 0.019639065817409766
+      },
+      "vRed": {
+       "n": 6267,
+       "normal": 0.9506941120153183,
+       "inner": 0.004627413435455561,
+       "outer": 0.044678474549226105
+      },
+      "percivalPost": 0.16552783958305978,
+      "merlinAbility": 0.7859128822984245,
+      "merlinAbilityN": 1079,
+      "redPostFail": 0.9166623077708808,
+      "sabotage": 0.8170731707317073,
+      "sabotageN": 328
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "lakePickSuspicion50=0.65,merlinCover77=1,merlinLakeMix82=0.5,merlinReuseSkip=0.5,merlinTierCover82=0.5,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+     "name": "梅林3+1按機率不接(0.5)＋梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋讀湖(0.65)＋梅林湖混(0.5)",
+     "cell": "opp|c1",
+     "lockTau": null,
+     "kind": "add",
+     "atom": "merlinSkip",
+     "pool": true,
+     "n": 175,
+     "redWin": 0.6285714285714286,
+     "threeRed": 0.4514285714285714,
+     "killed": 0.17714285714285713,
+     "threeBlue": 0.37142857142857144,
+     "dist": 0.05442857142857144,
+     "gain": 0.022857142857142857,
+     "lo": -0.017142857142857144,
+     "hi": 0.06285714285714286,
+     "nDiff": 14,
+     "reached": 96,
+     "merlinPost": 0.2065863923731391,
+     "lockHit": 0.1875,
+     "engineHit": 0.4166666666666667,
+     "m": {
+      "vBlue": {
+       "n": 13371,
+       "normal": 0.8793657916386209,
+       "inner": 0.09984294368409244,
+       "outer": 0.020791264677286665
+      },
+      "vRed": {
+       "n": 8922,
+       "normal": 0.9528132705671374,
+       "inner": 0.006500784577449003,
+       "outer": 0.04068594485541358
+      },
+      "percivalPost": 0.1515509744807346,
+      "merlinAbility": 0.7961225766103814,
+      "merlinAbilityN": 1599,
+      "redPostFail": 0.893584883677517,
+      "sabotage": 0.8065217391304348,
+      "sabotageN": 460
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "lakePickSuspicion50=0.65,loyalTailWhite=0.5,merlinCover77=1,merlinLakeMix82=0.5,merlinTierCover82=0.5,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+     "name": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋忠臣尾派外白比例(0.5)＋讀湖(0.65)＋梅林湖混(0.5)",
+     "cell": "opp|c13",
+     "lockTau": null,
+     "kind": "add",
+     "atom": "loyalTailWhite",
+     "pool": true,
+     "n": 625,
+     "redWin": 0.6384,
+     "threeRed": 0.448,
+     "killed": 0.1904,
+     "threeBlue": 0.3616,
+     "dist": 0.04459999999999996,
+     "gain": 0.0192,
+     "lo": 0.0016,
+     "hi": 0.0352,
+     "nDiff": 61,
+     "reached": 345,
+     "merlinPost": 0.2579951077237025,
+     "lockHit": 0.3101449275362319,
+     "engineHit": 0.33043478260869563,
+     "m": {
+      "vBlue": {
+       "n": 47187,
+       "normal": 0.8847352024922118,
+       "inner": 0.09496259563015237,
+       "outer": 0.02030220187763579
+      },
+      "vRed": {
+       "n": 31518,
+       "normal": 0.9519639571038772,
+       "inner": 0.004568817818389492,
+       "outer": 0.04346722507773336
+      },
+      "percivalPost": 0.16689343973830084,
+      "merlinAbility": 0.7880782592795758,
+      "merlinAbilityN": 5469,
+      "redPostFail": 0.9269870455774616,
+      "sabotage": 0.8329177057356608,
+      "sabotageN": 1604
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "goodLakeTieSpread=1,lakePickSuspicion50=0.65,merlinCover77=1,merlinLakeMix82=0.5,merlinTierCover82=0.5,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+     "name": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋讀湖(0.65)＋梅林湖混(0.5)＋湖同分隨機(1)",
+     "cell": "opp|c15",
+     "lockTau": null,
+     "kind": "add",
+     "atom": "lakeTie",
+     "pool": true,
+     "n": 1825,
+     "redWin": 0.6443835616438356,
+     "threeRed": 0.43232876712328766,
+     "killed": 0.21205479452054796,
+     "threeBlue": 0.3556164383561644,
+     "dist": 0.03867123287671234,
+     "gain": 0.01589041095890411,
+     "lo": 0.004383561643835616,
+     "hi": 0.028493150684931506,
+     "nDiff": 644,
+     "reached": 1036,
+     "merlinPost": 0.26141678228390186,
+     "lockHit": 0.33976833976833976,
+     "engineHit": 0.3503861003861004,
+     "m": {
+      "vBlue": {
+       "n": 137753,
+       "normal": 0.8830225113064688,
+       "inner": 0.09713037102640233,
+       "outer": 0.019847117667128846
+      },
+      "vRed": {
+       "n": 91810,
+       "normal": 0.9519660167737719,
+       "inner": 0.004465744472279708,
+       "outer": 0.04356823875394837
+      },
+      "percivalPost": 0.18159810934713908,
+      "merlinAbility": 0.7866517385084282,
+      "merlinAbilityN": 16077,
+      "redPostFail": 0.9315057568528927,
+      "sabotage": 0.8250860585197934,
+      "sabotageN": 4648
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "lakePickSuspicion50=0.65,loyalMimicMerlinRB=0.2,merlinCover77=1,merlinLakeMix82=0.5,merlinTierCover82=0.5,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+     "name": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋忠臣模仿梅林的黑球(0.2)＋讀湖(0.65)＋梅林湖混(0.5)",
+     "cell": "opp|c12",
+     "lockTau": null,
+     "kind": "add",
+     "atom": "loyalMimicMerlin",
+     "pool": true,
+     "n": 1975,
+     "redWin": 0.6531645569620254,
+     "threeRed": 0.4486075949367089,
+     "killed": 0.20455696202531645,
+     "threeBlue": 0.3468354430379747,
+     "dist": 0.029835443037974668,
+     "gain": 0.010632911392405063,
+     "lo": -0.005569620253164557,
+     "hi": 0.027848101265822784,
+     "nDiff": 1055,
+     "reached": 1089,
+     "merlinPost": 0.28841485608194395,
+     "lockHit": 0.379247015610652,
+     "engineHit": 0.32231404958677684,
+     "m": {
+      "vBlue": {
+       "n": 148225,
+       "normal": 0.8737864732669928,
+       "inner": 0.10643278799122954,
+       "outer": 0.019780738741777704
+      },
+      "vRed": {
+       "n": 98951,
+       "normal": 0.9523501531060828,
+       "inner": 0.00469929561095896,
+       "outer": 0.04295055128295823
+      },
+      "percivalPost": 0.18681142606253653,
+      "merlinAbility": 0.792747624322276,
+      "merlinAbilityN": 17153,
+      "redPostFail": 0.9334497787355139,
+      "sabotage": 0.8300238284352661,
+      "sabotageN": 5036
+     },
+     "voteOrder": false
+    },
+    {
+     "id": "lakePickSuspicion50=0.65,merlinCover77=1,merlinLakeMix82=0.5,merlinTierCover82=0.5,r1ReuseRate49=0.76,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+     "name": "忠臣第2局照派比例(0.76)＋梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋讀湖(0.65)＋梅林湖混(0.5)",
+     "cell": "opp|c2",
+     "lockTau": null,
+     "kind": "add",
+     "atom": "reuseRate",
+     "pool": true,
+     "n": 1500,
+     "redWin": 0.6573333333333333,
+     "threeRed": 0.44666666666666666,
+     "killed": 0.21066666666666667,
+     "threeBlue": 0.3426666666666667,
+     "dist": 0.025666666666666657,
+     "gain": 0.008666666666666666,
+     "lo": -0.0026666666666666666,
+     "hi": 0.020666666666666667,
+     "nDiff": 348,
+     "reached": 830,
+     "merlinPost": 0.26517096445068916,
+     "lockHit": 0.3421686746987952,
+     "engineHit": 0.3650602409638554,
+     "m": {
+      "vBlue": {
+       "n": 113859,
+       "normal": 0.8825213641433703,
+       "inner": 0.09792813918969955,
+       "outer": 0.01955049666693015
+      },
+      "vRed": {
+       "n": 75987,
+       "normal": 0.9503336096963955,
+       "inner": 0.004487609722715728,
+       "outer": 0.04517878058088884
+      },
+      "percivalPost": 0.18602965961898826,
+      "merlinAbility": 0.7883435582822086,
+      "merlinAbilityN": 13366,
+      "redPostFail": 0.9334409499446604,
+      "sabotage": 0.8259297520661157,
+      "sabotageN": 3872
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "lakePickSuspicion50=0.65,loyalSetPick=0.7,merlinCover77=1,merlinLakeMix82=0.5,merlinTierCover82=0.5,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+     "name": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋忠臣從合理的隊裡隨機挑(0.7)＋第2局內黑混同(0.9/0.5)＋讀湖(0.65)＋梅林湖混(0.5)",
+     "cell": "opp|c4",
+     "lockTau": null,
+     "kind": "add",
+     "atom": "setPick",
+     "pool": true,
+     "n": 2000,
+     "redWin": 0.6555,
+     "threeRed": 0.461,
+     "killed": 0.1945,
+     "threeBlue": 0.3445,
+     "dist": 0.027499999999999955,
+     "gain": 0.006,
+     "lo": -0.014,
+     "hi": 0.027,
+     "nDiff": 1404,
+     "reached": 1078,
+     "merlinPost": 0.26758486940772774,
+     "lockHit": 0.33766233766233766,
+     "engineHit": 0.3339517625231911,
+     "m": {
+      "vBlue": {
+       "n": 149969,
+       "normal": 0.8825090518707199,
+       "inner": 0.09810027405663838,
+       "outer": 0.01939067407264168
+      },
+      "vRed": {
+       "n": 100096,
+       "normal": 0.9514665920716112,
+       "inner": 0.0050151854219948845,
+       "outer": 0.04351822250639386
+      },
+      "percivalPost": 0.18325480505192007,
+      "merlinAbility": 0.7908544877606528,
+      "merlinAbilityN": 17648,
+      "redPostFail": 0.9295704545049583,
+      "sabotage": 0.8299941645594242,
+      "sabotageN": 5141
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "lakePickSuspicion50=0.65,merlinCover77=1,merlinLakeMix82=0.5,merlinTierCover82=0.5,r2InnerBlack66=0.9,r2InnerBlack66Mix=0",
+     "name": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0)＋讀湖(0.65)＋梅林湖混(0.5)",
+     "cell": "opp|c25",
+     "lockTau": null,
+     "kind": "tweak",
+     "atom": "r2InnerBlack",
+     "pool": true,
+     "n": 200,
+     "redWin": 0.66,
+     "threeRed": 0.495,
+     "killed": 0.165,
+     "threeBlue": 0.34,
+     "dist": 0.047000000000000014,
+     "gain": 0.005,
+     "lo": -0.025,
+     "hi": 0.035,
+     "nDiff": 10,
+     "reached": 101,
+     "merlinPost": 0.22265244255054464,
+     "lockHit": 0.26732673267326734,
+     "engineHit": 0.31683168316831684,
+     "m": {
+      "vBlue": {
+       "n": 15079,
+       "normal": 0.8854698587439486,
+       "inner": 0.09702234896213277,
+       "outer": 0.017507792293918696
+      },
+      "vRed": {
+       "n": 10058,
+       "normal": 0.957347385166037,
+       "inner": 0.004474050507059057,
+       "outer": 0.03817856432690396
+      },
+      "percivalPost": 0.18228370593759347,
+      "merlinAbility": 0.7836122331217542,
+      "merlinAbilityN": 1733,
+      "redPostFail": 0.9138032964328519,
+      "sabotage": 0.8352272727272727,
+      "sabotageN": 528
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "lakePickSuspicion50=0.65,merlinCover77=1,merlinLakeMix82=0.5,merlinTierCover82=0.5,r12Mix94=0.5,r12MixSide94=1,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+     "name": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋藍方1-2照真人分類(0.5)＋讀湖(0.65)＋梅林湖混(0.5)",
+     "cell": "opp|c9",
+     "lockTau": null,
+     "kind": "add",
+     "atom": "r12Blue",
+     "pool": true,
+     "n": 1475,
+     "redWin": 0.6657627118644068,
+     "threeRed": 0.4603389830508475,
+     "killed": 0.20542372881355933,
+     "threeBlue": 0.3342372881355932,
+     "dist": 0.017237288135593193,
+     "gain": 0.0047457627118644066,
+     "lo": -0.008813559322033898,
+     "hi": 0.01966101694915254,
+     "nDiff": 353,
+     "reached": 796,
+     "merlinPost": 0.2734514883792387,
+     "lockHit": 0.3442211055276382,
+     "engineHit": 0.37814070351758794,
+     "m": {
+      "vBlue": {
+       "n": 110565,
+       "normal": 0.8825577714466604,
+       "inner": 0.09824989824989824,
+       "outer": 0.019192330303441415
+      },
+      "vRed": {
+       "n": 73674,
+       "normal": 0.9506338735510492,
+       "inner": 0.004709938377175123,
+       "outer": 0.04465618807177566
+      },
+      "percivalPost": 0.18861474893484395,
+      "merlinAbility": 0.7942294268207555,
+      "merlinAbilityN": 12893,
+      "redPostFail": 0.9284293073450391,
+      "sabotage": 0.8332451032292219,
+      "sabotageN": 3778
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "lakePickSuspicion50=0.65,merlinCover77=1,merlinLakeLoyal=1,merlinLakeMix82=0.5,merlinTierCover82=0.5,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+     "name": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋讀湖(0.65)＋梅林湖照忠臣(1)＋梅林湖混(0.5)",
+     "cell": "opp|c14",
+     "lockTau": null,
+     "kind": "add",
+     "atom": "merlinLakeLoyal",
+     "pool": true,
+     "n": 325,
+     "redWin": 0.6061538461538462,
+     "threeRed": 0.4276923076923077,
+     "killed": 0.17846153846153845,
+     "threeBlue": 0.39384615384615385,
+     "dist": 0.07684615384615383,
+     "gain": 0.003076923076923077,
+     "lo": -0.021538461538461538,
+     "hi": 0.027692307692307693,
+     "nDiff": 23,
+     "reached": 186,
+     "merlinPost": 0.2073256048848414,
+     "lockHit": 0.25806451612903225,
+     "engineHit": 0.3118279569892473,
+     "m": {
+      "vBlue": {
+       "n": 24683,
+       "normal": 0.8792286188874934,
+       "inner": 0.10136531215816554,
+       "outer": 0.019406068954341046
+      },
+      "vRed": {
+       "n": 16456,
+       "normal": 0.9508993680116675,
+       "inner": 0.004618376276130287,
+       "outer": 0.04448225571220223
+      },
+      "percivalPost": 0.17508857069233613,
+      "merlinAbility": 0.7926573426573427,
+      "merlinAbilityN": 2860,
+      "redPostFail": 0.9236313571551839,
+      "sabotage": 0.8327228327228328,
+      "sabotageN": 819
+     },
+     "voteOrder": false
+    },
+    {
+     "id": "lakePickSuspicion50=0.65,merlinCover77=1,merlinLakeMix82=0.25,merlinTierCover82=0.5,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+     "name": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋讀湖(0.65)＋梅林湖混(0.25)",
+     "cell": "opp|c30",
+     "lockTau": null,
+     "kind": "tweak",
+     "atom": "merlinLakeMix",
+     "pool": true,
+     "n": 100,
+     "redWin": 0.68,
+     "threeRed": 0.41,
+     "killed": 0.27,
+     "threeBlue": 0.32,
+     "dist": 0.06100000000000001,
+     "gain": 0,
+     "lo": -0.05,
+     "hi": 0.05,
+     "nDiff": 7,
+     "reached": 59,
+     "merlinPost": 0.142857142857143,
+     "lockHit": 0.1864406779661017,
+     "engineHit": 0.4576271186440678,
+     "m": {
+      "vBlue": {
+       "n": 7528,
+       "normal": 0.8848299681190224,
+       "inner": 0.0968384697130712,
+       "outer": 0.018331562167906483
+      },
+      "vRed": {
+       "n": 5045,
+       "normal": 0.956392467789891,
+       "inner": 0.0037661050545094153,
+       "outer": 0.0398414271555996
+      },
+      "percivalPost": 0.15531125830643533,
+      "merlinAbility": 0.8020594965675057,
+      "merlinAbilityN": 874,
+      "redPostFail": 0.9156356473214202,
+      "sabotage": 0.8299595141700404,
+      "sabotageN": 247
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "lakePickSuspicion50=0.65,merlinCover77=1,merlinLakeMix82=0.75,merlinTierCover82=0.5,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+     "name": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋讀湖(0.65)＋梅林湖混(0.75)",
+     "cell": "opp|c31",
+     "lockTau": null,
+     "kind": "tweak",
+     "atom": "merlinLakeMix",
+     "pool": true,
+     "n": 250,
+     "redWin": 0.612,
+     "threeRed": 0.428,
+     "killed": 0.184,
+     "threeBlue": 0.388,
+     "dist": 0.071,
+     "gain": 0,
+     "lo": -0.028,
+     "hi": 0.028,
+     "nDiff": 15,
+     "reached": 143,
+     "merlinPost": 0.20385802475901635,
+     "lockHit": 0.24475524475524477,
+     "engineHit": 0.3146853146853147,
+     "m": {
+      "vBlue": {
+       "n": 19034,
+       "normal": 0.8790059892823369,
+       "inner": 0.10218556267731428,
+       "outer": 0.018808448040348848
+      },
+      "vRed": {
+       "n": 12700,
+       "normal": 0.9525984251968503,
+       "inner": 0.005039370078740157,
+       "outer": 0.04236220472440945
+      },
+      "percivalPost": 0.1677527535866695,
+      "merlinAbility": 0.7924784775713638,
+      "merlinAbilityN": 2207,
+      "redPostFail": 0.9169047602298205,
+      "sabotage": 0.835725677830941,
+      "sabotageN": 627
+     },
+     "voteOrder": false
+    }
+   ],
+   "confirmed": [
+    {
+     "id": "lakePickSuspicion50=0.65,merlinCover77=1,merlinLakeMix82=0.5,merlinTierCover82=0.5,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+     "name": "讀湖(0.65)＋梅林帶紅(0.5)＋梅林湖混(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)",
+     "cell": "opp|c0",
+     "lockTau": null,
+     "kind": "current",
+     "n": 20000,
+     "redWin": 0.63615,
+     "threeRed": 0.4388,
+     "killed": 0.19735,
+     "threeBlue": 0.36385,
+     "dist": 0.046849999999999975,
+     "gain": 0,
+     "lo": 0,
+     "hi": 0,
+     "nDiff": 0,
+     "reached": 11224,
+     "merlinPost": 0.26933897179329913,
+     "lockHit": 0.35067712045616534,
+     "engineHit": 0.316375623663578,
+     "m": {
+      "vBlue": {
+       "n": 1500652,
+       "normal": 0.883224091928042,
+       "inner": 0.09667464542079043,
+       "outer": 0.020101262651167625
+      },
+      "vRed": {
+       "n": 1001204,
+       "normal": 0.9512756641004231,
+       "inner": 0.004281844659030527,
+       "outer": 0.04444249124054638
+      },
+      "percivalPost": 0.18296038304231088,
+      "merlinAbility": 0.7879516547490982,
+      "merlinAbilityN": 173833,
+      "redPostFail": 0.9310189923229624,
+      "sabotage": 0.826246958035732,
+      "sabotageN": 50543
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "lakePickSuspicion50=0.65,loyalTailWhite=0.5,merlinCover77=1,merlinLakeMix82=0.5,merlinTierCover82=0.5,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+     "name": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋忠臣尾派外白比例(0.5)＋讀湖(0.65)＋梅林湖混(0.5)",
+     "cell": "opp|c13",
+     "lockTau": null,
+     "kind": "add",
+     "atom": "loyalTailWhite",
+     "pool": true,
+     "n": 20000,
+     "redWin": 0.6345,
+     "threeRed": 0.4367,
+     "killed": 0.1978,
+     "threeBlue": 0.3655,
+     "dist": 0.04849999999999999,
+     "gain": 0.00165,
+     "lo": 0.0001,
+     "hi": 0.0032,
+     "nDiff": 1322,
+     "reached": 11266,
+     "merlinPost": 0.2689005976804572,
+     "lockHit": 0.35043493697851946,
+     "engineHit": 0.31519616545357715,
+     "m": {
+      "vBlue": {
+       "n": 1499481,
+       "normal": 0.8839598501081374,
+       "inner": 0.09574912919870275,
+       "outer": 0.020291020693159835
+      },
+      "vRed": {
+       "n": 1000341,
+       "normal": 0.9514845437705742,
+       "inner": 0.004264545789885649,
+       "outer": 0.04425091043954012
+      },
+      "percivalPost": 0.18314666899263543,
+      "merlinAbility": 0.7881433982247907,
+      "merlinAbilityN": 173726,
+      "redPostFail": 0.9300869659017861,
+      "sabotage": 0.8260111368725601,
+      "sabotageN": 50463
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "goodLakeTieSpread=1,lakePickSuspicion50=0.65,merlinCover77=1,merlinLakeMix82=0.5,merlinTierCover82=0.5,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+     "name": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋讀湖(0.65)＋梅林湖混(0.5)＋湖同分隨機(1)",
+     "cell": "opp|c15",
+     "lockTau": null,
+     "kind": "add",
+     "atom": "lakeTie",
+     "pool": true,
+     "n": 20000,
+     "redWin": 0.63605,
+     "threeRed": 0.43735,
+     "killed": 0.1987,
+     "threeBlue": 0.36395,
+     "dist": 0.04694999999999998,
+     "gain": 0.0001,
+     "lo": -0.00365,
+     "hi": 0.00405,
+     "nDiff": 7136,
+     "reached": 11253,
+     "merlinPost": 0.2676987470923246,
+     "lockHit": 0.34932906780414114,
+     "engineHit": 0.3168044077134986,
+     "m": {
+      "vBlue": {
+       "n": 1500122,
+       "normal": 0.8837121247471872,
+       "inner": 0.09637749463043672,
+       "outer": 0.01991038062237605
+      },
+      "vRed": {
+       "n": 1000744,
+       "normal": 0.9519847233658159,
+       "inner": 0.004278816560479004,
+       "outer": 0.043736460073705165
+      },
+      "percivalPost": 0.18215764499608111,
+      "merlinAbility": 0.7874013025185869,
+      "merlinAbilityN": 173510,
+      "redPostFail": 0.931583836227139,
+      "sabotage": 0.8253832711096989,
+      "sabotageN": 50356
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "merlinCover77=1,merlinLakeMix82=0.5,merlinTierCover82=0.5,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+     "name": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋梅林湖混(0.5)",
+     "cell": "opp|c26",
+     "lockTau": null,
+     "kind": "drop",
+     "atom": "lakeRead",
+     "pool": false,
+     "n": 3000,
+     "redWin": 0.6393333333333333,
+     "threeRed": 0.432,
+     "killed": 0.20733333333333334,
+     "threeBlue": 0.3606666666666667,
+     "dist": 0.04366666666666666,
+     "gain": -0.009666666666666667,
+     "lo": -0.025,
+     "hi": 0.005666666666666667,
+     "nDiff": 2146,
+     "reached": 1704,
+     "merlinPost": 0.27374005804105905,
+     "lockHit": 0.357981220657277,
+     "engineHit": 0.33392018779342725,
+     "m": {
+      "vBlue": {
+       "n": 226191,
+       "normal": 0.883196059967019,
+       "inner": 0.09740440601084924,
+       "outer": 0.019399534022131737
+      },
+      "vRed": {
+       "n": 150927,
+       "normal": 0.9495385186215852,
+       "inner": 0.004114571945377567,
+       "outer": 0.04634690943303716
+      },
+      "percivalPost": 0.18022605286939233,
+      "merlinAbility": 0.7869123643917827,
+      "merlinAbilityN": 25994,
+      "redPostFail": 0.9335325449823558,
+      "sabotage": 0.8265926513349193,
+      "sabotageN": 7566
+     },
+     "voteOrder": false
+    }
+   ],
+   "K": 20000,
+   "moved": true,
+   "from": "讀湖(0.65)＋梅林帶紅(0.5)＋梅林湖混(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)",
+   "to": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋忠臣尾派外白比例(0.5)＋讀湖(0.65)＋梅林湖混(0.5)",
+   "result": {
+    "id": "lakePickSuspicion50=0.65,loyalTailWhite=0.5,merlinCover77=1,merlinLakeMix82=0.5,merlinTierCover82=0.5,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+    "name": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋忠臣尾派外白比例(0.5)＋讀湖(0.65)＋梅林湖混(0.5)",
+    "cell": "opp|c13",
+    "lockTau": null,
+    "kind": "add",
+    "atom": "loyalTailWhite",
+    "pool": true,
+    "n": 20000,
+    "redWin": 0.6345,
+    "threeRed": 0.4367,
+    "killed": 0.1978,
+    "threeBlue": 0.3655,
+    "dist": 0.04849999999999999,
+    "gain": 0.00165,
+    "lo": 0.0001,
+    "hi": 0.0032,
+    "nDiff": 1322,
+    "reached": 11266,
+    "merlinPost": 0.2689005976804572,
+    "lockHit": 0.35043493697851946,
+    "engineHit": 0.31519616545357715,
+    "m": {
+     "vBlue": {
+      "n": 1499481,
+      "normal": 0.8839598501081374,
+      "inner": 0.09574912919870275,
+      "outer": 0.020291020693159835
+     },
+     "vRed": {
+      "n": 1000341,
+      "normal": 0.9514845437705742,
+      "inner": 0.004264545789885649,
+      "outer": 0.04425091043954012
+     },
+     "percivalPost": 0.18314666899263543,
+     "merlinAbility": 0.7881433982247907,
+     "merlinAbilityN": 173726,
+     "redPostFail": 0.9300869659017861,
+     "sabotage": 0.8260111368725601,
+     "sabotageN": 50463
+    },
+    "voteOrder": true
+   },
+   "pair": {
+    "red": "湖裝忠臣(1)＋紅方1-2照真人分類(0.5)＋讀鎖50",
+    "blue": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋忠臣尾派外白比例(0.5)＋讀湖(0.65)＋梅林湖混(0.5)",
+    "redWin": 0.6345,
+    "threeBlue": 0.3655,
+    "dist": 0.04849999999999999,
+    "merlinPost": 0.2689005976804572,
+    "lockHit": 0.35043493697851946,
+    "n": 20000,
+    "m": {
+     "vBlue": {
+      "n": 1499481,
+      "normal": 0.8839598501081374,
+      "inner": 0.09574912919870275,
+      "outer": 0.020291020693159835
+     },
+     "vRed": {
+      "n": 1000341,
+      "normal": 0.9514845437705742,
+      "inner": 0.004264545789885649,
+      "outer": 0.04425091043954012
+     },
+     "percivalPost": 0.18314666899263543,
+     "merlinAbility": 0.7881433982247907,
+     "merlinAbilityN": 173726,
+     "redPostFail": 0.9300869659017861,
+     "sabotage": 0.8260111368725601,
+     "sabotageN": 50463
+    }
+   }
+  },
+  {
+   "step": 3,
+   "mover": "red",
+   "mode": "ibr",
+   "opponent": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋忠臣尾派外白比例(0.5)＋讀湖(0.65)＋梅林湖混(0.5)",
+   "screened": 26,
+   "noops": 2,
+   "screenTop": [
+    {
+     "id": "assassinFailReuse86=1,r12Mix94=0.5,r12MixSide94=2,redLakeDisguise50=1",
+     "name": "紅方1-2照真人分類(0.5)＋湖裝忠臣(1)＋刺客讀失敗後照派(1)",
+     "cell": "c21|opp",
+     "lockTau": null,
+     "kind": "add",
+     "atom": "failReuse",
+     "pool": false,
+     "n": 25,
+     "redWin": 0.64,
+     "threeRed": 0.28,
+     "killed": 0.36,
+     "threeBlue": 0.36,
+     "dist": 0.19099999999999998,
+     "gain": 0.04,
+     "lo": 0,
+     "hi": 0.12,
+     "nDiff": 1,
+     "reached": 18,
+     "merlinPost": 0.14285714285714282,
+     "lockHit": 0.1111111111111111,
+     "engineHit": 0.5,
+     "m": {
+      "vBlue": {
+       "n": 2054,
+       "normal": 0.8607594936708861,
+       "inner": 0.11976630963972736,
+       "outer": 0.019474196689386564
+      },
+      "vRed": {
+       "n": 1357,
+       "normal": 0.9646278555637435,
+       "inner": 0.0029476787030213707,
+       "outer": 0.032424465733235076
+      },
+      "percivalPost": 0.15243131109434324,
+      "merlinAbility": 0.784,
+      "merlinAbilityN": 250,
+      "redPostFail": 0.8332016511131775,
+      "sabotage": 0.7846153846153846,
+      "sabotageN": 65
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "assassinFailReuse86=1,r12Mix94=0.5,r12MixSide94=2,redLakeDisguise50=1|lock0.5",
+     "name": "紅方1-2照真人分類(0.5)＋湖裝忠臣(1)＋刺客讀失敗後照派(1)＋讀鎖50",
+     "cell": "c21|opp",
+     "lockTau": 0.5,
+     "kind": "add",
+     "atom": "failReuse",
+     "pool": false,
+     "n": 25,
+     "redWin": 0.64,
+     "threeRed": 0.28,
+     "killed": 0.36,
+     "threeBlue": 0.36,
+     "dist": 0.19099999999999998,
+     "gain": 0.04,
+     "lo": 0,
+     "hi": 0.12,
+     "nDiff": 1,
+     "reached": 18,
+     "merlinPost": 0.14285714285714282,
+     "lockHit": 0.1111111111111111,
+     "engineHit": 0.5,
+     "m": {
+      "vBlue": {
+       "n": 2054,
+       "normal": 0.8607594936708861,
+       "inner": 0.11976630963972736,
+       "outer": 0.019474196689386564
+      },
+      "vRed": {
+       "n": 1357,
+       "normal": 0.9646278555637435,
+       "inner": 0.0029476787030213707,
+       "outer": 0.032424465733235076
+      },
+      "percivalPost": 0.15243131109434324,
+      "merlinAbility": 0.784,
+      "merlinAbilityN": 250,
+      "redPostFail": 0.8332016511131775,
+      "sabotage": 0.7846153846153846,
+      "sabotageN": 65
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "assassinFailReuse86=1,r12Mix94=0.5,r12MixSide94=2,redLakeDisguise50=1|lock0.6",
+     "name": "紅方1-2照真人分類(0.5)＋湖裝忠臣(1)＋刺客讀失敗後照派(1)＋讀鎖60",
+     "cell": "c21|opp",
+     "lockTau": 0.6,
+     "kind": "add",
+     "atom": "failReuse",
+     "pool": false,
+     "n": 25,
+     "redWin": 0.64,
+     "threeRed": 0.28,
+     "killed": 0.36,
+     "threeBlue": 0.36,
+     "dist": 0.19099999999999998,
+     "gain": 0.04,
+     "lo": 0,
+     "hi": 0.12,
+     "nDiff": 1,
+     "reached": 18,
+     "merlinPost": 0.14285714285714282,
+     "lockHit": 0.1111111111111111,
+     "engineHit": 0.5,
+     "m": {
+      "vBlue": {
+       "n": 2054,
+       "normal": 0.8607594936708861,
+       "inner": 0.11976630963972736,
+       "outer": 0.019474196689386564
+      },
+      "vRed": {
+       "n": 1357,
+       "normal": 0.9646278555637435,
+       "inner": 0.0029476787030213707,
+       "outer": 0.032424465733235076
+      },
+      "percivalPost": 0.15243131109434324,
+      "merlinAbility": 0.784,
+      "merlinAbilityN": 250,
+      "redPostFail": 0.8332016511131775,
+      "sabotage": 0.7846153846153846,
+      "sabotageN": 65
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "assassinFailReuse86=1,r12Mix94=0.5,r12MixSide94=2,redLakeDisguise50=1|lock0.7",
+     "name": "紅方1-2照真人分類(0.5)＋湖裝忠臣(1)＋刺客讀失敗後照派(1)＋讀鎖70",
+     "cell": "c21|opp",
+     "lockTau": 0.7,
+     "kind": "add",
+     "atom": "failReuse",
+     "pool": false,
+     "n": 25,
+     "redWin": 0.64,
+     "threeRed": 0.28,
+     "killed": 0.36,
+     "threeBlue": 0.36,
+     "dist": 0.19099999999999998,
+     "gain": 0.04,
+     "lo": 0,
+     "hi": 0.12,
+     "nDiff": 1,
+     "reached": 18,
+     "merlinPost": 0.14285714285714282,
+     "lockHit": 0.1111111111111111,
+     "engineHit": 0.5,
+     "m": {
+      "vBlue": {
+       "n": 2054,
+       "normal": 0.8607594936708861,
+       "inner": 0.11976630963972736,
+       "outer": 0.019474196689386564
+      },
+      "vRed": {
+       "n": 1357,
+       "normal": 0.9646278555637435,
+       "inner": 0.0029476787030213707,
+       "outer": 0.032424465733235076
+      },
+      "percivalPost": 0.15243131109434324,
+      "merlinAbility": 0.784,
+      "merlinAbilityN": 250,
+      "redPostFail": 0.8332016511131775,
+      "sabotage": 0.7846153846153846,
+      "sabotageN": 65
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "assassinFailReuse86=1,r12Mix94=0.5,r12MixSide94=2,redLakeDisguise50=1|lock0.8",
+     "name": "紅方1-2照真人分類(0.5)＋湖裝忠臣(1)＋刺客讀失敗後照派(1)＋讀鎖80",
+     "cell": "c21|opp",
+     "lockTau": 0.8,
+     "kind": "add",
+     "atom": "failReuse",
+     "pool": false,
+     "n": 25,
+     "redWin": 0.64,
+     "threeRed": 0.28,
+     "killed": 0.36,
+     "threeBlue": 0.36,
+     "dist": 0.19099999999999998,
+     "gain": 0.04,
+     "lo": 0,
+     "hi": 0.12,
+     "nDiff": 1,
+     "reached": 18,
+     "merlinPost": 0.14285714285714282,
+     "lockHit": 0.1111111111111111,
+     "engineHit": 0.5,
+     "m": {
+      "vBlue": {
+       "n": 2054,
+       "normal": 0.8607594936708861,
+       "inner": 0.11976630963972736,
+       "outer": 0.019474196689386564
+      },
+      "vRed": {
+       "n": 1357,
+       "normal": 0.9646278555637435,
+       "inner": 0.0029476787030213707,
+       "outer": 0.032424465733235076
+      },
+      "percivalPost": 0.15243131109434324,
+      "merlinAbility": 0.784,
+      "merlinAbilityN": 250,
+      "redPostFail": 0.8332016511131775,
+      "sabotage": 0.7846153846153846,
+      "sabotageN": 65
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "r12Mix94=0.5,r12MixSide94=2,redLakeCoverRB=0.8,redLakeDisguise50=1|lock0.5",
+     "name": "紅方1-2照真人分類(0.5)＋湖裝忠臣(1)＋湖到紅說藍(0.8)＋讀鎖50",
+     "cell": "c15|opp",
+     "lockTau": 0.5,
+     "kind": "add",
+     "atom": "lakeCover",
+     "pool": true,
+     "n": 325,
+     "redWin": 0.6430769230769231,
+     "threeRed": 0.47384615384615386,
+     "killed": 0.16923076923076924,
+     "threeBlue": 0.3569230769230769,
+     "dist": 0.04276923076923077,
+     "gain": 0.018461538461538463,
+     "lo": -0.003076923076923077,
+     "hi": 0.043076923076923075,
+     "nDiff": 21,
+     "reached": 171,
+     "merlinPost": 0.234799311112635,
+     "lockHit": 0.28654970760233917,
+     "engineHit": 0.30409356725146197,
+     "m": {
+      "vBlue": {
+       "n": 24154,
+       "normal": 0.8842841765339075,
+       "inner": 0.0943115012006293,
+       "outer": 0.021404322265463276
+      },
+      "vRed": {
+       "n": 16166,
+       "normal": 0.9477916615118149,
+       "inner": 0.004020784362241742,
+       "outer": 0.04818755412594334
+      },
+      "percivalPost": 0.1658814257890052,
+      "merlinAbility": 0.7954383464005702,
+      "merlinAbilityN": 2806,
+      "redPostFail": 0.920550316055444,
+      "sabotage": 0.8188235294117647,
+      "sabotageN": 850
+     },
+     "voteOrder": true
+    }
+   ],
+   "pool": [
+    {
+     "id": "r12Mix94=0.5,r12MixSide94=2,redLakeCoverRB=0.8,redLakeDisguise50=1|lock0.5",
+     "name": "紅方1-2照真人分類(0.5)＋湖裝忠臣(1)＋湖到紅說藍(0.8)＋讀鎖50",
+     "cell": "c15|opp",
+     "lockTau": 0.5,
+     "kind": "add",
+     "atom": "lakeCover",
+     "pool": true,
+     "n": 325,
+     "redWin": 0.6430769230769231,
+     "threeRed": 0.47384615384615386,
+     "killed": 0.16923076923076924,
+     "threeBlue": 0.3569230769230769,
+     "dist": 0.04276923076923077,
+     "gain": 0.018461538461538463,
+     "lo": -0.003076923076923077,
+     "hi": 0.043076923076923075,
+     "nDiff": 21,
+     "reached": 171,
+     "merlinPost": 0.234799311112635,
+     "lockHit": 0.28654970760233917,
+     "engineHit": 0.30409356725146197,
+     "m": {
+      "vBlue": {
+       "n": 24154,
+       "normal": 0.8842841765339075,
+       "inner": 0.0943115012006293,
+       "outer": 0.021404322265463276
+      },
+      "vRed": {
+       "n": 16166,
+       "normal": 0.9477916615118149,
+       "inner": 0.004020784362241742,
+       "outer": 0.04818755412594334
+      },
+      "percivalPost": 0.1658814257890052,
+      "merlinAbility": 0.7954383464005702,
+      "merlinAbilityN": 2806,
+      "redPostFail": 0.920550316055444,
+      "sabotage": 0.8188235294117647,
+      "sabotageN": 850
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "r12Mix94=0.5,r12MixSide94=2,redLakeCoverRB=0.8,redLakeDisguise50=1|lock0.6",
+     "name": "紅方1-2照真人分類(0.5)＋湖裝忠臣(1)＋湖到紅說藍(0.8)＋讀鎖60",
+     "cell": "c15|opp",
+     "lockTau": 0.6,
+     "kind": "add",
+     "atom": "lakeCover",
+     "pool": true,
+     "n": 325,
+     "redWin": 0.6430769230769231,
+     "threeRed": 0.47384615384615386,
+     "killed": 0.16923076923076924,
+     "threeBlue": 0.3569230769230769,
+     "dist": 0.04276923076923077,
+     "gain": 0.018461538461538463,
+     "lo": 0,
+     "hi": 0.036923076923076927,
+     "nDiff": 21,
+     "reached": 171,
+     "merlinPost": 0.234799311112635,
+     "lockHit": 0.28654970760233917,
+     "engineHit": 0.30409356725146197,
+     "m": {
+      "vBlue": {
+       "n": 24154,
+       "normal": 0.8842841765339075,
+       "inner": 0.0943115012006293,
+       "outer": 0.021404322265463276
+      },
+      "vRed": {
+       "n": 16166,
+       "normal": 0.9477916615118149,
+       "inner": 0.004020784362241742,
+       "outer": 0.04818755412594334
+      },
+      "percivalPost": 0.1658814257890052,
+      "merlinAbility": 0.7954383464005702,
+      "merlinAbilityN": 2806,
+      "redPostFail": 0.920550316055444,
+      "sabotage": 0.8188235294117647,
+      "sabotageN": 850
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "r12Mix94=0.5,r12MixSide94=2,redLakeDisguise50=0.75|lock0.8",
+     "name": "紅方1-2照真人分類(0.5)＋湖裝忠臣(0.75)＋讀鎖80",
+     "cell": "c25|opp",
+     "lockTau": 0.8,
+     "kind": "tweak",
+     "atom": "lakeDisguise",
+     "pool": true,
+     "n": 300,
+     "redWin": 0.65,
+     "threeRed": 0.45,
+     "killed": 0.2,
+     "threeBlue": 0.35,
+     "dist": 0.03299999999999996,
+     "gain": 0.013333333333333334,
+     "lo": -0.006666666666666667,
+     "hi": 0.03666666666666667,
+     "nDiff": 15,
+     "reached": 165,
+     "merlinPost": 0.2035426889043269,
+     "lockHit": 0.2545454545454545,
+     "engineHit": 0.3575757575757576,
+     "m": {
+      "vBlue": {
+       "n": 22336,
+       "normal": 0.8847600286532952,
+       "inner": 0.09518266475644699,
+       "outer": 0.02005730659025788
+      },
+      "vRed": {
+       "n": 14933,
+       "normal": 0.9501104935378022,
+       "inner": 0.005022433536462868,
+       "outer": 0.04486707292573495
+      },
+      "percivalPost": 0.2025678855830799,
+      "merlinAbility": 0.7974438419829589,
+      "merlinAbilityN": 2582,
+      "redPostFail": 0.9259484468218808,
+      "sabotage": 0.8243064729194187,
+      "sabotageN": 757
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "r12Mix94=0.5,r12MixSide94=2,redLakeCoverRB=0.8,redLakeDisguise50=1|lock0.8",
+     "name": "紅方1-2照真人分類(0.5)＋湖裝忠臣(1)＋湖到紅說藍(0.8)＋讀鎖80",
+     "cell": "c15|opp",
+     "lockTau": 0.8,
+     "kind": "add",
+     "atom": "lakeCover",
+     "pool": true,
+     "n": 325,
+     "redWin": 0.6369230769230769,
+     "threeRed": 0.47384615384615386,
+     "killed": 0.16307692307692306,
+     "threeBlue": 0.3630769230769231,
+     "dist": 0.048923076923076944,
+     "gain": 0.012307692307692308,
+     "lo": -0.009230769230769232,
+     "hi": 0.033846153846153845,
+     "nDiff": 21,
+     "reached": 171,
+     "merlinPost": 0.234799311112635,
+     "lockHit": 0.28654970760233917,
+     "engineHit": 0.30409356725146197,
+     "m": {
+      "vBlue": {
+       "n": 24154,
+       "normal": 0.8842841765339075,
+       "inner": 0.0943115012006293,
+       "outer": 0.021404322265463276
+      },
+      "vRed": {
+       "n": 16166,
+       "normal": 0.9477916615118149,
+       "inner": 0.004020784362241742,
+       "outer": 0.04818755412594334
+      },
+      "percivalPost": 0.1658814257890052,
+      "merlinAbility": 0.7954383464005702,
+      "merlinAbilityN": 2806,
+      "redPostFail": 0.920550316055444,
+      "sabotage": 0.8188235294117647,
+      "sabotageN": 850
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "r12Mix94=0.5,r12MixSide94=2,redHideHuman=0,redHideR1=0.5,redLakeDisguise50=1|lock0.5",
+     "name": "紅方1-2照真人分類(0.5)＋湖裝忠臣(1)＋前兩局藏牌比例(0.5)＋讀鎖50",
+     "cell": "c16|opp",
+     "lockTau": 0.5,
+     "kind": "add",
+     "atom": "hideMix",
+     "pool": true,
+     "n": 1950,
+     "redWin": 0.6425641025641026,
+     "threeRed": 0.4523076923076923,
+     "killed": 0.19025641025641027,
+     "threeBlue": 0.35743589743589743,
+     "dist": 0.040435897435897414,
+     "gain": 0.010256410256410256,
+     "lo": -0.010769230769230769,
+     "hi": 0.02923076923076923,
+     "nDiff": 926,
+     "reached": 1068,
+     "merlinPost": 0.28182655891206315,
+     "lockHit": 0.34269662921348315,
+     "engineHit": 0.2808988764044944,
+     "m": {
+      "vBlue": {
+       "n": 147838,
+       "normal": 0.8820059795181212,
+       "inner": 0.09885144550115667,
+       "outer": 0.01914257498072214
+      },
+      "vRed": {
+       "n": 98447,
+       "normal": 0.9531219844180118,
+       "inner": 0.004296728188771623,
+       "outer": 0.042581287393216656
+      },
+      "percivalPost": 0.17928934956677864,
+      "merlinAbility": 0.791149161943808,
+      "merlinAbilityN": 16586,
+      "redPostFail": 0.924061945884258,
+      "sabotage": 0.8191004557162671,
+      "sabotageN": 5047
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "r12Mix94=0.5,r12MixSide94=2,redLakeDisguise50=0.75",
+     "name": "紅方1-2照真人分類(0.5)＋湖裝忠臣(0.75)",
+     "cell": "c25|opp",
+     "lockTau": null,
+     "kind": "tweak",
+     "atom": "lakeDisguise",
+     "pool": true,
+     "n": 300,
+     "redWin": 0.6466666666666666,
+     "threeRed": 0.45,
+     "killed": 0.19666666666666666,
+     "threeBlue": 0.35333333333333333,
+     "dist": 0.036333333333333315,
+     "gain": 0.01,
+     "lo": -0.013333333333333334,
+     "hi": 0.03333333333333333,
+     "nDiff": 15,
+     "reached": 165,
+     "merlinPost": 0.2035426889043269,
+     "lockHit": 0.2545454545454545,
+     "engineHit": 0.3575757575757576,
+     "m": {
+      "vBlue": {
+       "n": 22336,
+       "normal": 0.8847600286532952,
+       "inner": 0.09518266475644699,
+       "outer": 0.02005730659025788
+      },
+      "vRed": {
+       "n": 14933,
+       "normal": 0.9501104935378022,
+       "inner": 0.005022433536462868,
+       "outer": 0.04486707292573495
+      },
+      "percivalPost": 0.2025678855830799,
+      "merlinAbility": 0.7974438419829589,
+      "merlinAbilityN": 2582,
+      "redPostFail": 0.9259484468218808,
+      "sabotage": 0.8243064729194187,
+      "sabotageN": 757
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "r12Mix94=0.5,r12MixSide94=2,redLakeCoverRB=0.8,redLakeDisguise50=1",
+     "name": "紅方1-2照真人分類(0.5)＋湖裝忠臣(1)＋湖到紅說藍(0.8)",
+     "cell": "c15|opp",
+     "lockTau": null,
+     "kind": "add",
+     "atom": "lakeCover",
+     "pool": true,
+     "n": 325,
+     "redWin": 0.6338461538461538,
+     "threeRed": 0.47384615384615386,
+     "killed": 0.16,
+     "threeBlue": 0.36615384615384616,
+     "dist": 0.05200000000000002,
+     "gain": 0.009230769230769232,
+     "lo": -0.012307692307692308,
+     "hi": 0.03076923076923077,
+     "nDiff": 21,
+     "reached": 171,
+     "merlinPost": 0.234799311112635,
+     "lockHit": 0.28654970760233917,
+     "engineHit": 0.30409356725146197,
+     "m": {
+      "vBlue": {
+       "n": 24154,
+       "normal": 0.8842841765339075,
+       "inner": 0.0943115012006293,
+       "outer": 0.021404322265463276
+      },
+      "vRed": {
+       "n": 16166,
+       "normal": 0.9477916615118149,
+       "inner": 0.004020784362241742,
+       "outer": 0.04818755412594334
+      },
+      "percivalPost": 0.1658814257890052,
+      "merlinAbility": 0.7954383464005702,
+      "merlinAbilityN": 2806,
+      "redPostFail": 0.920550316055444,
+      "sabotage": 0.8188235294117647,
+      "sabotageN": 850
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "r12Mix94=0.5,r12MixSide94=2,redLakeCoverRB=0.8,redLakeDisguise50=1|lock0.7",
+     "name": "紅方1-2照真人分類(0.5)＋湖裝忠臣(1)＋湖到紅說藍(0.8)＋讀鎖70",
+     "cell": "c15|opp",
+     "lockTau": 0.7,
+     "kind": "add",
+     "atom": "lakeCover",
+     "pool": true,
+     "n": 325,
+     "redWin": 0.6338461538461538,
+     "threeRed": 0.47384615384615386,
+     "killed": 0.16,
+     "threeBlue": 0.36615384615384616,
+     "dist": 0.05200000000000002,
+     "gain": 0.009230769230769232,
+     "lo": -0.012307692307692308,
+     "hi": 0.027692307692307693,
+     "nDiff": 21,
+     "reached": 171,
+     "merlinPost": 0.234799311112635,
+     "lockHit": 0.28654970760233917,
+     "engineHit": 0.30409356725146197,
+     "m": {
+      "vBlue": {
+       "n": 24154,
+       "normal": 0.8842841765339075,
+       "inner": 0.0943115012006293,
+       "outer": 0.021404322265463276
+      },
+      "vRed": {
+       "n": 16166,
+       "normal": 0.9477916615118149,
+       "inner": 0.004020784362241742,
+       "outer": 0.04818755412594334
+      },
+      "percivalPost": 0.1658814257890052,
+      "merlinAbility": 0.7954383464005702,
+      "merlinAbilityN": 2806,
+      "redPostFail": 0.920550316055444,
+      "sabotage": 0.8188235294117647,
+      "sabotageN": 850
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "r12Mix94=0.5,r12MixSide94=2,redLakeDisguise50=1,redLoyalLeadEarly=1|lock0.5",
+     "name": "前兩局照忠臣派(1)＋紅方1-2照真人分類(0.5)＋湖裝忠臣(1)＋讀鎖50",
+     "cell": "c3|opp",
+     "lockTau": 0.5,
+     "kind": "add",
+     "atom": "leadLoyalEarly",
+     "pool": true,
+     "n": 2000,
+     "redWin": 0.642,
+     "threeRed": 0.449,
+     "killed": 0.193,
+     "threeBlue": 0.358,
+     "dist": 0.04099999999999997,
+     "gain": 0.0085,
+     "lo": -0.0125,
+     "hi": 0.0305,
+     "nDiff": 1952,
+     "reached": 1102,
+     "merlinPost": 0.2650141836785601,
+     "lockHit": 0.3466424682395644,
+     "engineHit": 0.33575317604355714,
+     "m": {
+      "vBlue": {
+       "n": 149764,
+       "normal": 0.8836836622953447,
+       "inner": 0.09564381293234689,
+       "outer": 0.020672524772308434
+      },
+      "vRed": {
+       "n": 99824,
+       "normal": 0.9530874338836351,
+       "inner": 0.0038167174226638886,
+       "outer": 0.043095848693700915
+      },
+      "percivalPost": 0.181570655688186,
+      "merlinAbility": 0.7976798143851508,
+      "merlinAbilityN": 17240,
+      "redPostFail": 0.928251733545971,
+      "sabotage": 0.8263834762275916,
+      "sabotageN": 5132
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "r12Mix94=0.5,r12MixSide94=2,redHideMidRB=0.2,redLakeDisguise50=1",
+     "name": "紅方1-2照真人分類(0.5)＋湖裝忠臣(1)＋第3局起藏牌比例(0.2)",
+     "cell": "c19|opp",
+     "lockTau": null,
+     "kind": "add",
+     "atom": "hideMid",
+     "pool": true,
+     "n": 500,
+     "redWin": 0.646,
+     "threeRed": 0.452,
+     "killed": 0.194,
+     "threeBlue": 0.354,
+     "dist": 0.036999999999999963,
+     "gain": 0.008,
+     "lo": -0.018,
+     "hi": 0.032,
+     "nDiff": 31,
+     "reached": 274,
+     "merlinPost": 0.24592370358972843,
+     "lockHit": 0.3175182481751825,
+     "engineHit": 0.354014598540146,
+     "m": {
+      "vBlue": {
+       "n": 37947,
+       "normal": 0.8823622420744723,
+       "inner": 0.09792605476058713,
+       "outer": 0.019711703164940576
+      },
+      "vRed": {
+       "n": 25305,
+       "normal": 0.9514325232167555,
+       "inner": 0.004307449120727129,
+       "outer": 0.04426002766251729
+      },
+      "percivalPost": 0.18950188126266532,
+      "merlinAbility": 0.8024139472507823,
+      "merlinAbilityN": 4474,
+      "redPostFail": 0.93218685679351,
+      "sabotage": 0.8063063063063063,
+      "sabotageN": 1332
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "r12Mix94=0.5,r12MixSide94=2,redHideMidRB=0.2,redLakeDisguise50=1|lock0.8",
+     "name": "紅方1-2照真人分類(0.5)＋湖裝忠臣(1)＋第3局起藏牌比例(0.2)＋讀鎖80",
+     "cell": "c19|opp",
+     "lockTau": 0.8,
+     "kind": "add",
+     "atom": "hideMid",
+     "pool": true,
+     "n": 500,
+     "redWin": 0.646,
+     "threeRed": 0.452,
+     "killed": 0.194,
+     "threeBlue": 0.354,
+     "dist": 0.036999999999999963,
+     "gain": 0.008,
+     "lo": -0.016,
+     "hi": 0.032,
+     "nDiff": 31,
+     "reached": 274,
+     "merlinPost": 0.24592370358972843,
+     "lockHit": 0.3175182481751825,
+     "engineHit": 0.354014598540146,
+     "m": {
+      "vBlue": {
+       "n": 37947,
+       "normal": 0.8823622420744723,
+       "inner": 0.09792605476058713,
+       "outer": 0.019711703164940576
+      },
+      "vRed": {
+       "n": 25305,
+       "normal": 0.9514325232167555,
+       "inner": 0.004307449120727129,
+       "outer": 0.04426002766251729
+      },
+      "percivalPost": 0.18950188126266532,
+      "merlinAbility": 0.8024139472507823,
+      "merlinAbilityN": 4474,
+      "redPostFail": 0.93218685679351,
+      "sabotage": 0.8063063063063063,
+      "sabotageN": 1332
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "r12Mix94=0.5,r12MixSide94=2,redLakeDisguise50=0.75|lock0.7",
+     "name": "紅方1-2照真人分類(0.5)＋湖裝忠臣(0.75)＋讀鎖70",
+     "cell": "c25|opp",
+     "lockTau": 0.7,
+     "kind": "tweak",
+     "atom": "lakeDisguise",
+     "pool": true,
+     "n": 300,
+     "redWin": 0.6433333333333333,
+     "threeRed": 0.45,
+     "killed": 0.19333333333333333,
+     "threeBlue": 0.3566666666666667,
+     "dist": 0.039666666666666656,
+     "gain": 0.006666666666666667,
+     "lo": -0.013333333333333334,
+     "hi": 0.03,
+     "nDiff": 15,
+     "reached": 165,
+     "merlinPost": 0.2035426889043269,
+     "lockHit": 0.2545454545454545,
+     "engineHit": 0.3575757575757576,
+     "m": {
+      "vBlue": {
+       "n": 22336,
+       "normal": 0.8847600286532952,
+       "inner": 0.09518266475644699,
+       "outer": 0.02005730659025788
+      },
+      "vRed": {
+       "n": 14933,
+       "normal": 0.9501104935378022,
+       "inner": 0.005022433536462868,
+       "outer": 0.04486707292573495
+      },
+      "percivalPost": 0.2025678855830799,
+      "merlinAbility": 0.7974438419829589,
+      "merlinAbilityN": 2582,
+      "redPostFail": 0.9259484468218808,
+      "sabotage": 0.8243064729194187,
+      "sabotageN": 757
+     },
+     "voteOrder": true
+    }
+   ],
+   "confirmed": [
+    {
+     "id": "r12Mix94=0.5,r12MixSide94=2,redLakeDisguise50=1|lock0.5",
+     "name": "湖裝忠臣(1)＋紅方1-2照真人分類(0.5)＋讀鎖50",
+     "cell": "c0|opp",
+     "lockTau": 0.5,
+     "kind": "current",
+     "n": 3000,
+     "redWin": 0.644,
+     "threeRed": 0.447,
+     "killed": 0.197,
+     "threeBlue": 0.356,
+     "dist": 0.038999999999999965,
+     "gain": 0,
+     "lo": 0,
+     "hi": 0,
+     "nDiff": 0,
+     "reached": 1659,
+     "merlinPost": 0.2621235815360094,
+     "lockHit": 0.351416515973478,
+     "engineHit": 0.32670283303194697,
+     "m": {
+      "vBlue": {
+       "n": 224620,
+       "normal": 0.8826685068115039,
+       "inner": 0.09735108182708574,
+       "outer": 0.01998041136141038
+      },
+      "vRed": {
+       "n": 149960,
+       "normal": 0.9518471592424647,
+       "inner": 0.004447852760736197,
+       "outer": 0.043704987996799144
+      },
+      "percivalPost": 0.18092650406157587,
+      "merlinAbility": 0.7892106367555607,
+      "merlinAbilityN": 26211,
+      "redPostFail": 0.9271844404781129,
+      "sabotage": 0.8254507447086491,
+      "sabotageN": 7654
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "r12Mix94=0.5,r12MixSide94=2,redHideHuman=0,redHideR1=0.5,redLakeDisguise50=1|lock0.5",
+     "name": "紅方1-2照真人分類(0.5)＋湖裝忠臣(1)＋前兩局藏牌比例(0.5)＋讀鎖50",
+     "cell": "c16|opp",
+     "lockTau": 0.5,
+     "kind": "add",
+     "atom": "hideMix",
+     "pool": true,
+     "n": 3000,
+     "redWin": 0.637,
+     "threeRed": 0.4523333333333333,
+     "killed": 0.18466666666666667,
+     "threeBlue": 0.363,
+     "dist": 0.045999999999999985,
+     "gain": -0.007,
+     "lo": -0.023333333333333334,
+     "hi": 0.007666666666666666,
+     "nDiff": 1405,
+     "reached": 1643,
+     "merlinPost": 0.2684865677147373,
+     "lockHit": 0.31223371880706025,
+     "engineHit": 0.30310407790626903,
+     "m": {
+      "vBlue": {
+       "n": 226288,
+       "normal": 0.8820397016191756,
+       "inner": 0.09870607367602348,
+       "outer": 0.01925422470480096
+      },
+      "vRed": {
+       "n": 151109,
+       "normal": 0.9516044709448147,
+       "inner": 0.004175793632411041,
+       "outer": 0.04421973542277429
+      },
+      "percivalPost": 0.17906804520703481,
+      "merlinAbility": 0.7809527568378261,
+      "merlinAbilityN": 25337,
+      "redPostFail": 0.9240553467369707,
+      "sabotage": 0.8157894736842105,
+      "sabotageN": 7790
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "r12Mix94=0.5,r12MixSide94=2,redLakeDisguise50=1,redLoyalLeadEarly=1|lock0.5",
+     "name": "前兩局照忠臣派(1)＋紅方1-2照真人分類(0.5)＋湖裝忠臣(1)＋讀鎖50",
+     "cell": "c3|opp",
+     "lockTau": 0.5,
+     "kind": "add",
+     "atom": "leadLoyalEarly",
+     "pool": true,
+     "n": 3000,
+     "redWin": 0.6353333333333333,
+     "threeRed": 0.44,
+     "killed": 0.19533333333333333,
+     "threeBlue": 0.36466666666666664,
+     "dist": 0.047666666666666635,
+     "gain": -0.008666666666666666,
+     "lo": -0.029,
+     "hi": 0.008333333333333333,
+     "nDiff": 2875,
+     "reached": 1680,
+     "merlinPost": 0.2677062020410591,
+     "lockHit": 0.3547619047619048,
+     "engineHit": 0.3238095238095238,
+     "m": {
+      "vBlue": {
+       "n": 224059,
+       "normal": 0.8839100415515556,
+       "inner": 0.09584082763914861,
+       "outer": 0.020249130809295766
+      },
+      "vRed": {
+       "n": 149576,
+       "normal": 0.9525726052307857,
+       "inner": 0.004265390169545916,
+       "outer": 0.043162004599668395
+      },
+      "percivalPost": 0.1822268041298609,
+      "merlinAbility": 0.7889359387747173,
+      "merlinAbilityN": 25741,
+      "redPostFail": 0.9249510622209938,
+      "sabotage": 0.8269079464988198,
+      "sabotageN": 7626
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "r12Mix94=0.5,r12MixSide94=2,redHideMidRB=0.2,redLakeDisguise50=1",
+     "name": "紅方1-2照真人分類(0.5)＋湖裝忠臣(1)＋第3局起藏牌比例(0.2)",
+     "cell": "c19|opp",
+     "lockTau": null,
+     "kind": "add",
+     "atom": "hideMid",
+     "pool": true,
+     "n": 3000,
+     "redWin": 0.6186666666666667,
+     "threeRed": 0.43666666666666665,
+     "killed": 0.182,
+     "threeBlue": 0.38133333333333336,
+     "dist": 0.06433333333333334,
+     "gain": -0.025333333333333333,
+     "lo": -0.033666666666666664,
+     "hi": -0.016666666666666666,
+     "nDiff": 110,
+     "reached": 1690,
+     "merlinPost": 0.26105117433607106,
+     "lockHit": 0.3449704142011834,
+     "engineHit": 0.3230769230769231,
+     "m": {
+      "vBlue": {
+       "n": 224091,
+       "normal": 0.8833331102096916,
+       "inner": 0.09642957548495923,
+       "outer": 0.020237314305349165
+      },
+      "vRed": {
+       "n": 149607,
+       "normal": 0.9527896421958866,
+       "inner": 0.004424926641133102,
+       "outer": 0.04278543116298034
+      },
+      "percivalPost": 0.18060045604703615,
+      "merlinAbility": 0.7880731493147024,
+      "merlinAbilityN": 26193,
+      "redPostFail": 0.9263182776047355,
+      "sabotage": 0.8179804560260586,
+      "sabotageN": 7675
+     },
+     "voteOrder": true
+    }
+   ],
+   "K": 3000,
+   "moved": false,
+   "from": "湖裝忠臣(1)＋紅方1-2照真人分類(0.5)＋讀鎖50",
+   "to": "湖裝忠臣(1)＋紅方1-2照真人分類(0.5)＋讀鎖50",
+   "result": null,
+   "pair": {
+    "red": "湖裝忠臣(1)＋紅方1-2照真人分類(0.5)＋讀鎖50",
+    "blue": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋忠臣尾派外白比例(0.5)＋讀湖(0.65)＋梅林湖混(0.5)",
+    "redWin": 0.644,
+    "threeBlue": 0.356,
+    "dist": 0.038999999999999965,
+    "merlinPost": 0.2621235815360094,
+    "lockHit": 0.351416515973478,
+    "n": 3000,
+    "m": {
+     "vBlue": {
+      "n": 224620,
+      "normal": 0.8826685068115039,
+      "inner": 0.09735108182708574,
+      "outer": 0.01998041136141038
+     },
+     "vRed": {
+      "n": 149960,
+      "normal": 0.9518471592424647,
+      "inner": 0.004447852760736197,
+      "outer": 0.043704987996799144
+     },
+     "percivalPost": 0.18092650406157587,
+     "merlinAbility": 0.7892106367555607,
+     "merlinAbilityN": 26211,
+     "redPostFail": 0.9271844404781129,
+     "sabotage": 0.8254507447086491,
+     "sabotageN": 7654
+    }
+   }
+  },
+  {
+   "step": 4,
+   "mover": "blue",
+   "mode": "ibr",
+   "opponent": "湖裝忠臣(1)＋紅方1-2照真人分類(0.5)＋讀鎖50",
+   "screened": 33,
+   "noops": 1,
+   "screenTop": [
+    {
+     "id": "lakePickSuspicion50=0.65,loyalTailWhite=0.5,merlinCover77=1,merlinLakeMix82=0.5,merlinTierCover82=0.75,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+     "name": "梅林帶紅(0.75)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋忠臣尾派外白比例(0.5)＋讀湖(0.65)＋梅林湖混(0.5)",
+     "cell": "opp|c20",
+     "lockTau": null,
+     "kind": "tweak",
+     "atom": "merlinTier",
+     "pool": true,
+     "n": 150,
+     "redWin": 0.5933333333333334,
+     "threeRed": 0.43333333333333335,
+     "killed": 0.16,
+     "threeBlue": 0.4066666666666667,
+     "dist": 0.08966666666666664,
+     "gain": 0.04666666666666667,
+     "lo": 0,
+     "hi": 0.09333333333333334,
+     "nDiff": 11,
+     "reached": 85,
+     "merlinPost": 0.20009450694598194,
+     "lockHit": 0.21176470588235294,
+     "engineHit": 0.3411764705882353,
+     "m": {
+      "vBlue": {
+       "n": 11111,
+       "normal": 0.8838988389883898,
+       "inner": 0.0967509675096751,
+       "outer": 0.01935019350193502
+      },
+      "vRed": {
+       "n": 7393,
+       "normal": 0.9498173948329501,
+       "inner": 0.00568104964155282,
+       "outer": 0.04450155552549709
+      },
+      "percivalPost": 0.17325191659145153,
+      "merlinAbility": 0.8073899371069182,
+      "merlinAbilityN": 1272,
+      "redPostFail": 0.9158714488588622,
+      "sabotage": 0.8310626702997275,
+      "sabotageN": 367
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "earlyGoOn84=0.3,lakePickSuspicion50=0.65,loyalTailWhite=0.5,merlinCover77=1,merlinLakeMix82=0.5,merlinTierCover82=0.5,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+     "name": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋提前外白(0.3)＋忠臣尾派外白比例(0.5)＋讀湖(0.65)＋梅林湖混(0.5)",
+     "cell": "opp|c11",
+     "lockTau": null,
+     "kind": "add",
+     "atom": "earlyGo",
+     "pool": false,
+     "n": 300,
+     "redWin": 0.62,
+     "threeRed": 0.41333333333333333,
+     "killed": 0.20666666666666667,
+     "threeBlue": 0.38,
+     "dist": 0.06299999999999999,
+     "gain": 0.04,
+     "lo": 0.01,
+     "hi": 0.07,
+     "nDiff": 15,
+     "reached": 176,
+     "merlinPost": 0.26740989493824835,
+     "lockHit": 0.3693181818181818,
+     "engineHit": 0.3693181818181818,
+     "m": {
+      "vBlue": {
+       "n": 22570,
+       "normal": 0.8808152414709792,
+       "inner": 0.09889233495790872,
+       "outer": 0.020292423571112096
+      },
+      "vRed": {
+       "n": 15059,
+       "normal": 0.9484029484029484,
+       "inner": 0.0037851118932200013,
+       "outer": 0.047811939703831595
+      },
+      "percivalPost": 0.18056140470307272,
+      "merlinAbility": 0.8029253271747498,
+      "merlinAbilityN": 2598,
+      "redPostFail": 0.9291474221096765,
+      "sabotage": 0.8236092265943012,
+      "sabotageN": 737
+     },
+     "voteOrder": false
+    },
+    {
+     "id": "lakePickSuspicion50=0.65,loyalTailWhite=0.5,merlinCover77=1,merlinLakeMix82=0.25,merlinTierCover82=0.5,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+     "name": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋忠臣尾派外白比例(0.5)＋讀湖(0.65)＋梅林湖混(0.25)",
+     "cell": "opp|c31",
+     "lockTau": null,
+     "kind": "tweak",
+     "atom": "merlinLakeMix",
+     "pool": true,
+     "n": 150,
+     "redWin": 0.6333333333333333,
+     "threeRed": 0.44666666666666666,
+     "killed": 0.18666666666666668,
+     "threeBlue": 0.36666666666666664,
+     "dist": 0.04966666666666664,
+     "gain": 0.04,
+     "lo": -0.013333333333333334,
+     "hi": 0.09333333333333334,
+     "nDiff": 9,
+     "reached": 83,
+     "merlinPost": 0.20606880866939695,
+     "lockHit": 0.20481927710843373,
+     "engineHit": 0.40963855421686746,
+     "m": {
+      "vBlue": {
+       "n": 11178,
+       "normal": 0.8821792807300054,
+       "inner": 0.0983181248881732,
+       "outer": 0.019502594381821434
+      },
+      "vRed": {
+       "n": 7479,
+       "normal": 0.9514640994785399,
+       "inner": 0.003877523733119401,
+       "outer": 0.044658376788340684
+      },
+      "percivalPost": 0.15555801590838142,
+      "merlinAbility": 0.7918552036199095,
+      "merlinAbilityN": 1326,
+      "redPostFail": 0.9275782699443212,
+      "sabotage": 0.8162729658792651,
+      "sabotageN": 381
+     },
+     "voteOrder": false
+    },
+    {
+     "id": "lakePickSuspicion50=0.65,loyalTailWhite=0.5,merlinCover77=1,merlinLakeMix82=0.5,merlinTierCover82=0.25,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+     "name": "梅林帶紅(0.25)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋忠臣尾派外白比例(0.5)＋讀湖(0.65)＋梅林湖混(0.5)",
+     "cell": "opp|c19",
+     "lockTau": null,
+     "kind": "tweak",
+     "atom": "merlinTier",
+     "pool": true,
+     "n": 200,
+     "redWin": 0.57,
+     "threeRed": 0.385,
+     "killed": 0.185,
+     "threeBlue": 0.43,
+     "dist": 0.11299999999999998,
+     "gain": 0.035,
+     "lo": -0.005,
+     "hi": 0.075,
+     "nDiff": 11,
+     "reached": 123,
+     "merlinPost": 0.19683553184819938,
+     "lockHit": 0.1951219512195122,
+     "engineHit": 0.34959349593495936,
+     "m": {
+      "vBlue": {
+       "n": 15129,
+       "normal": 0.8781148787097627,
+       "inner": 0.10132857426135237,
+       "outer": 0.020556547028884924
+      },
+      "vRed": {
+       "n": 10062,
+       "normal": 0.9512025442258001,
+       "inner": 0.0028821307891075333,
+       "outer": 0.045915324985092425
+      },
+      "percivalPost": 0.1542965700939945,
+      "merlinAbility": 0.794683257918552,
+      "merlinAbilityN": 1768,
+      "redPostFail": 0.9222895394356235,
+      "sabotage": 0.8105906313645621,
+      "sabotageN": 491
+     },
+     "voteOrder": false
+    },
+    {
+     "id": "lakePickSuspicion50=0.65,loyalTailWhite=0.5,merlinCover77=1,merlinLakeMix82=0.5,merlinTierCover82=0.5,r2InnerBlack66=0.9,r2InnerBlack66Mix=0",
+     "name": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0)＋忠臣尾派外白比例(0.5)＋讀湖(0.65)＋梅林湖混(0.5)",
+     "cell": "opp|c24",
+     "lockTau": null,
+     "kind": "tweak",
+     "atom": "r2InnerBlack",
+     "pool": true,
+     "n": 175,
+     "redWin": 0.5771428571428572,
+     "threeRed": 0.42857142857142855,
+     "killed": 0.14857142857142858,
+     "threeBlue": 0.4228571428571429,
+     "dist": 0.10585714285714286,
+     "gain": 0.03428571428571429,
+     "lo": 0,
+     "hi": 0.06857142857142857,
+     "nDiff": 10,
+     "reached": 100,
+     "merlinPost": 0.22031725422019832,
+     "lockHit": 0.29,
+     "engineHit": 0.29,
+     "m": {
+      "vBlue": {
+       "n": 13241,
+       "normal": 0.8778793142511895,
+       "inner": 0.10074767766784987,
+       "outer": 0.021373008080960654
+      },
+      "vRed": {
+       "n": 8854,
+       "normal": 0.9535803026880506,
+       "inner": 0.004856562005873052,
+       "outer": 0.04156313530607635
+      },
+      "percivalPost": 0.17060799405545116,
+      "merlinAbility": 0.8051013734466972,
+      "merlinAbilityN": 1529,
+      "redPostFail": 0.9237329127285608,
+      "sabotage": 0.8109339407744874,
+      "sabotageN": 439
+     },
+     "voteOrder": false
+    },
+    {
+     "id": "lakePickSuspicion50=0.65,loyalTailWhite=0.5,merlinCover77=1,merlinLakeMix82=0.5,merlinTierCover82=0.5",
+     "name": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋忠臣尾派外白比例(0.5)＋讀湖(0.65)＋梅林湖混(0.5)",
+     "cell": "opp|c22",
+     "lockTau": null,
+     "kind": "drop",
+     "atom": "r2InnerBlack",
+     "pool": true,
+     "n": 125,
+     "redWin": 0.576,
+     "threeRed": 0.416,
+     "killed": 0.16,
+     "threeBlue": 0.424,
+     "dist": 0.10699999999999998,
+     "gain": 0.032,
+     "lo": -0.016,
+     "hi": 0.08,
+     "nDiff": 5,
+     "reached": 73,
+     "merlinPost": 0.223061979553441,
+     "lockHit": 0.2602739726027397,
+     "engineHit": 0.2191780821917808,
+     "m": {
+      "vBlue": {
+       "n": 9377,
+       "normal": 0.8870640929934948,
+       "inner": 0.09118054814972806,
+       "outer": 0.02175535885677722
+      },
+      "vRed": {
+       "n": 6265,
+       "normal": 0.9516360734237829,
+       "inner": 0.004788507581803671,
+       "outer": 0.04357541899441341
+      },
+      "percivalPost": 0.207100705487696,
+      "merlinAbility": 0.7831775700934579,
+      "merlinAbilityN": 1070,
+      "redPostFail": 0.9025529977963735,
+      "sabotage": 0.8205128205128205,
+      "sabotageN": 312
+     },
+     "voteOrder": true
+    }
+   ],
+   "pool": [
+    {
+     "id": "lakePickSuspicion50=0.65,loyalTailWhite=0.5,merlinCover77=1,merlinLakeMix82=0.5,merlinTierCover82=0.75,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+     "name": "梅林帶紅(0.75)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋忠臣尾派外白比例(0.5)＋讀湖(0.65)＋梅林湖混(0.5)",
+     "cell": "opp|c20",
+     "lockTau": null,
+     "kind": "tweak",
+     "atom": "merlinTier",
+     "pool": true,
+     "n": 150,
+     "redWin": 0.5933333333333334,
+     "threeRed": 0.43333333333333335,
+     "killed": 0.16,
+     "threeBlue": 0.4066666666666667,
+     "dist": 0.08966666666666664,
+     "gain": 0.04666666666666667,
+     "lo": 0,
+     "hi": 0.09333333333333334,
+     "nDiff": 11,
+     "reached": 85,
+     "merlinPost": 0.20009450694598194,
+     "lockHit": 0.21176470588235294,
+     "engineHit": 0.3411764705882353,
+     "m": {
+      "vBlue": {
+       "n": 11111,
+       "normal": 0.8838988389883898,
+       "inner": 0.0967509675096751,
+       "outer": 0.01935019350193502
+      },
+      "vRed": {
+       "n": 7393,
+       "normal": 0.9498173948329501,
+       "inner": 0.00568104964155282,
+       "outer": 0.04450155552549709
+      },
+      "percivalPost": 0.17325191659145153,
+      "merlinAbility": 0.8073899371069182,
+      "merlinAbilityN": 1272,
+      "redPostFail": 0.9158714488588622,
+      "sabotage": 0.8310626702997275,
+      "sabotageN": 367
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "lakePickSuspicion50=0.65,loyalTailWhite=0.5,merlinCover77=1,merlinLakeMix82=0.25,merlinTierCover82=0.5,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+     "name": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋忠臣尾派外白比例(0.5)＋讀湖(0.65)＋梅林湖混(0.25)",
+     "cell": "opp|c31",
+     "lockTau": null,
+     "kind": "tweak",
+     "atom": "merlinLakeMix",
+     "pool": true,
+     "n": 150,
+     "redWin": 0.6333333333333333,
+     "threeRed": 0.44666666666666666,
+     "killed": 0.18666666666666668,
+     "threeBlue": 0.36666666666666664,
+     "dist": 0.04966666666666664,
+     "gain": 0.04,
+     "lo": -0.013333333333333334,
+     "hi": 0.09333333333333334,
+     "nDiff": 9,
+     "reached": 83,
+     "merlinPost": 0.20606880866939695,
+     "lockHit": 0.20481927710843373,
+     "engineHit": 0.40963855421686746,
+     "m": {
+      "vBlue": {
+       "n": 11178,
+       "normal": 0.8821792807300054,
+       "inner": 0.0983181248881732,
+       "outer": 0.019502594381821434
+      },
+      "vRed": {
+       "n": 7479,
+       "normal": 0.9514640994785399,
+       "inner": 0.003877523733119401,
+       "outer": 0.044658376788340684
+      },
+      "percivalPost": 0.15555801590838142,
+      "merlinAbility": 0.7918552036199095,
+      "merlinAbilityN": 1326,
+      "redPostFail": 0.9275782699443212,
+      "sabotage": 0.8162729658792651,
+      "sabotageN": 381
+     },
+     "voteOrder": false
+    },
+    {
+     "id": "lakePickSuspicion50=0.65,loyalTailWhite=0.5,merlinCover77=1,merlinLakeMix82=0.5,merlinTierCover82=0.25,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+     "name": "梅林帶紅(0.25)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋忠臣尾派外白比例(0.5)＋讀湖(0.65)＋梅林湖混(0.5)",
+     "cell": "opp|c19",
+     "lockTau": null,
+     "kind": "tweak",
+     "atom": "merlinTier",
+     "pool": true,
+     "n": 200,
+     "redWin": 0.57,
+     "threeRed": 0.385,
+     "killed": 0.185,
+     "threeBlue": 0.43,
+     "dist": 0.11299999999999998,
+     "gain": 0.035,
+     "lo": -0.005,
+     "hi": 0.075,
+     "nDiff": 11,
+     "reached": 123,
+     "merlinPost": 0.19683553184819938,
+     "lockHit": 0.1951219512195122,
+     "engineHit": 0.34959349593495936,
+     "m": {
+      "vBlue": {
+       "n": 15129,
+       "normal": 0.8781148787097627,
+       "inner": 0.10132857426135237,
+       "outer": 0.020556547028884924
+      },
+      "vRed": {
+       "n": 10062,
+       "normal": 0.9512025442258001,
+       "inner": 0.0028821307891075333,
+       "outer": 0.045915324985092425
+      },
+      "percivalPost": 0.1542965700939945,
+      "merlinAbility": 0.794683257918552,
+      "merlinAbilityN": 1768,
+      "redPostFail": 0.9222895394356235,
+      "sabotage": 0.8105906313645621,
+      "sabotageN": 491
+     },
+     "voteOrder": false
+    },
+    {
+     "id": "lakePickSuspicion50=0.65,loyalTailWhite=0.5,merlinCover77=1,merlinLakeMix82=0.5,merlinTierCover82=0.5,r2InnerBlack66=0.9,r2InnerBlack66Mix=0",
+     "name": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0)＋忠臣尾派外白比例(0.5)＋讀湖(0.65)＋梅林湖混(0.5)",
+     "cell": "opp|c24",
+     "lockTau": null,
+     "kind": "tweak",
+     "atom": "r2InnerBlack",
+     "pool": true,
+     "n": 175,
+     "redWin": 0.5771428571428572,
+     "threeRed": 0.42857142857142855,
+     "killed": 0.14857142857142858,
+     "threeBlue": 0.4228571428571429,
+     "dist": 0.10585714285714286,
+     "gain": 0.03428571428571429,
+     "lo": 0,
+     "hi": 0.06857142857142857,
+     "nDiff": 10,
+     "reached": 100,
+     "merlinPost": 0.22031725422019832,
+     "lockHit": 0.29,
+     "engineHit": 0.29,
+     "m": {
+      "vBlue": {
+       "n": 13241,
+       "normal": 0.8778793142511895,
+       "inner": 0.10074767766784987,
+       "outer": 0.021373008080960654
+      },
+      "vRed": {
+       "n": 8854,
+       "normal": 0.9535803026880506,
+       "inner": 0.004856562005873052,
+       "outer": 0.04156313530607635
+      },
+      "percivalPost": 0.17060799405545116,
+      "merlinAbility": 0.8051013734466972,
+      "merlinAbilityN": 1529,
+      "redPostFail": 0.9237329127285608,
+      "sabotage": 0.8109339407744874,
+      "sabotageN": 439
+     },
+     "voteOrder": false
+    },
+    {
+     "id": "lakePickSuspicion50=0.65,loyalTailWhite=0.5,merlinCover77=1,merlinLakeMix82=0.5,merlinTierCover82=0.5",
+     "name": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋忠臣尾派外白比例(0.5)＋讀湖(0.65)＋梅林湖混(0.5)",
+     "cell": "opp|c22",
+     "lockTau": null,
+     "kind": "drop",
+     "atom": "r2InnerBlack",
+     "pool": true,
+     "n": 125,
+     "redWin": 0.576,
+     "threeRed": 0.416,
+     "killed": 0.16,
+     "threeBlue": 0.424,
+     "dist": 0.10699999999999998,
+     "gain": 0.032,
+     "lo": -0.016,
+     "hi": 0.08,
+     "nDiff": 5,
+     "reached": 73,
+     "merlinPost": 0.223061979553441,
+     "lockHit": 0.2602739726027397,
+     "engineHit": 0.2191780821917808,
+     "m": {
+      "vBlue": {
+       "n": 9377,
+       "normal": 0.8870640929934948,
+       "inner": 0.09118054814972806,
+       "outer": 0.02175535885677722
+      },
+      "vRed": {
+       "n": 6265,
+       "normal": 0.9516360734237829,
+       "inner": 0.004788507581803671,
+       "outer": 0.04357541899441341
+      },
+      "percivalPost": 0.207100705487696,
+      "merlinAbility": 0.7831775700934579,
+      "merlinAbilityN": 1070,
+      "redPostFail": 0.9025529977963735,
+      "sabotage": 0.8205128205128205,
+      "sabotageN": 312
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "lakePickSuspicion50=0.65,loyalTailWhite=0.5,merlinCover77=1,merlinLakeMix82=0.75,merlinTierCover82=0.5,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+     "name": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋忠臣尾派外白比例(0.5)＋讀湖(0.65)＋梅林湖混(0.75)",
+     "cell": "opp|c32",
+     "lockTau": null,
+     "kind": "tweak",
+     "atom": "merlinLakeMix",
+     "pool": true,
+     "n": 275,
+     "redWin": 0.6363636363636364,
+     "threeRed": 0.44,
+     "killed": 0.19636363636363635,
+     "threeBlue": 0.36363636363636365,
+     "dist": 0.04663636363636363,
+     "gain": 0.01818181818181818,
+     "lo": -0.014545454545454545,
+     "hi": 0.05090909090909091,
+     "nDiff": 17,
+     "reached": 154,
+     "merlinPost": 0.2531527113830333,
+     "lockHit": 0.3116883116883117,
+     "engineHit": 0.3116883116883117,
+     "m": {
+      "vBlue": {
+       "n": 20785,
+       "normal": 0.8815491941303825,
+       "inner": 0.0984844840028867,
+       "outer": 0.019966321866730814
+      },
+      "vRed": {
+       "n": 13856,
+       "normal": 0.9515011547344111,
+       "inner": 0.003608545034642032,
+       "outer": 0.04489030023094688
+      },
+      "percivalPost": 0.17045630866733674,
+      "merlinAbility": 0.792191435768262,
+      "merlinAbilityN": 2382,
+      "redPostFail": 0.9294018257224874,
+      "sabotage": 0.8318965517241379,
+      "sabotageN": 696
+     },
+     "voteOrder": false
+    },
+    {
+     "id": "lakePickSuspicion50=0.65,loyalTailWhite=0.5,merlinCover77=1,merlinTierCover82=0.5,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+     "name": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋忠臣尾派外白比例(0.5)＋讀湖(0.65)",
+     "cell": "opp|c30",
+     "lockTau": null,
+     "kind": "drop",
+     "atom": "merlinLakeMix",
+     "pool": true,
+     "n": 400,
+     "redWin": 0.6375,
+     "threeRed": 0.4325,
+     "killed": 0.205,
+     "threeBlue": 0.3625,
+     "dist": 0.045499999999999985,
+     "gain": 0.015,
+     "lo": -0.01,
+     "hi": 0.0425,
+     "nDiff": 39,
+     "reached": 227,
+     "merlinPost": 0.29239655182457036,
+     "lockHit": 0.3524229074889868,
+     "engineHit": 0.34801762114537443,
+     "m": {
+      "vBlue": {
+       "n": 30068,
+       "normal": 0.8841625648529998,
+       "inner": 0.09674737262205667,
+       "outer": 0.01909006252494346
+      },
+      "vRed": {
+       "n": 20080,
+       "normal": 0.9542828685258964,
+       "inner": 0.0042828685258964145,
+       "outer": 0.04143426294820717
+      },
+      "percivalPost": 0.17578870456528783,
+      "merlinAbility": 0.7874613438290694,
+      "merlinAbilityN": 3557,
+      "redPostFail": 0.9236926355987702,
+      "sabotage": 0.8112094395280236,
+      "sabotageN": 1017
+     },
+     "voteOrder": false
+    },
+    {
+     "id": "lakePickSuspicion50=0.65,loyalTailWhite=0.5,merlinCover77=1,merlinLakeLoyal=1,merlinLakeMix82=0.5,merlinTierCover82=0.5,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+     "name": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋忠臣尾派外白比例(0.5)＋讀湖(0.65)＋梅林湖照忠臣(1)＋梅林湖混(0.5)",
+     "cell": "opp|c13",
+     "lockTau": null,
+     "kind": "add",
+     "atom": "merlinLakeLoyal",
+     "pool": true,
+     "n": 425,
+     "redWin": 0.6470588235294118,
+     "threeRed": 0.4588235294117647,
+     "killed": 0.18823529411764706,
+     "threeBlue": 0.35294117647058826,
+     "dist": 0.03594117647058824,
+     "gain": 0.01411764705882353,
+     "lo": -0.002352941176470588,
+     "hi": 0.03058823529411765,
+     "nDiff": 30,
+     "reached": 230,
+     "merlinPost": 0.24355204431393357,
+     "lockHit": 0.3347826086956522,
+     "engineHit": 0.32608695652173914,
+     "m": {
+      "vBlue": {
+       "n": 32058,
+       "normal": 0.8824942292095577,
+       "inner": 0.09757314866803918,
+       "outer": 0.019932622122403144
+      },
+      "vRed": {
+       "n": 21393,
+       "normal": 0.9501238722946759,
+       "inner": 0.0034590753984948346,
+       "outer": 0.04641705230682934
+      },
+      "percivalPost": 0.16878151293952806,
+      "merlinAbility": 0.7967986977753663,
+      "merlinAbilityN": 3686,
+      "redPostFail": 0.9317112049650171,
+      "sabotage": 0.8342490842490843,
+      "sabotageN": 1092
+     },
+     "voteOrder": false
+    },
+    {
+     "id": "lakePickSuspicion50=0.65,loyalTailWhite=0.5,merlinCover77=1,merlinLakeMix82=0.5,merlinTierCover82=0.5,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5,spreadLeadRB=0.05,spreadLeadRolesRB=3",
+     "name": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋外灑（隊長派不含自己的隊）(0.05/3)＋第2局內黑混同(0.9/0.5)＋忠臣尾派外白比例(0.5)＋讀湖(0.65)＋梅林湖混(0.5)",
+     "cell": "opp|c6",
+     "lockTau": null,
+     "kind": "add",
+     "atom": "spreadLead",
+     "pool": true,
+     "n": 450,
+     "redWin": 0.6,
+     "threeRed": 0.4111111111111111,
+     "killed": 0.18888888888888888,
+     "threeBlue": 0.4,
+     "dist": 0.083,
+     "gain": 0.011111111111111112,
+     "lo": -0.011111111111111112,
+     "hi": 0.035555555555555556,
+     "nDiff": 34,
+     "reached": 265,
+     "merlinPost": 0.23373955229779142,
+     "lockHit": 0.2981132075471698,
+     "engineHit": 0.2792452830188679,
+     "m": {
+      "vBlue": {
+       "n": 33861,
+       "normal": 0.8821948554384099,
+       "inner": 0.09722099170136736,
+       "outer": 0.020584152860222676
+      },
+      "vRed": {
+       "n": 22506,
+       "normal": 0.9504576557362481,
+       "inner": 0.0039989336177019465,
+       "outer": 0.04554341064604994
+      },
+      "percivalPost": 0.17561812515205044,
+      "merlinAbility": 0.7986748216106014,
+      "merlinAbilityN": 3924,
+      "redPostFail": 0.9254586578152592,
+      "sabotage": 0.8156723063223509,
+      "sabotageN": 1123
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "lakePickSuspicion50=0.65,loyalTailWhite=0.5,merlinCover77=1,merlinLakeMix82=0.5,merlinTierCover82=0.5,r1ReuseRate49=0.76,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+     "name": "忠臣第2局照派比例(0.76)＋梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋忠臣尾派外白比例(0.5)＋讀湖(0.65)＋梅林湖混(0.5)",
+     "cell": "opp|c2",
+     "lockTau": null,
+     "kind": "add",
+     "atom": "reuseRate",
+     "pool": true,
+     "n": 1475,
+     "redWin": 0.616271186440678,
+     "threeRed": 0.4386440677966102,
+     "killed": 0.1776271186440678,
+     "threeBlue": 0.38372881355932204,
+     "dist": 0.066728813559322,
+     "gain": 0.010847457627118645,
+     "lo": -0.002033898305084746,
+     "hi": 0.02305084745762712,
+     "nDiff": 356,
+     "reached": 828,
+     "merlinPost": 0.25251253083380304,
+     "lockHit": 0.3272946859903382,
+     "engineHit": 0.29830917874396135,
+     "m": {
+      "vBlue": {
+       "n": 110855,
+       "normal": 0.8839565197780885,
+       "inner": 0.09638717243245681,
+       "outer": 0.019656307789454694
+      },
+      "vRed": {
+       "n": 73861,
+       "normal": 0.950027754836788,
+       "inner": 0.0043189233831115205,
+       "outer": 0.04565332178010046
+      },
+      "percivalPost": 0.17932499594056875,
+      "merlinAbility": 0.7949470756393417,
+      "merlinAbilityN": 12943,
+      "redPostFail": 0.9262789840862675,
+      "sabotage": 0.8229306188052504,
+      "sabotageN": 3733
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "goodLakeTieSpread=1,lakePickSuspicion50=0.65,loyalTailWhite=0.5,merlinCover77=1,merlinLakeMix82=0.5,merlinReuseSkip=0.5,merlinTierCover82=0.5,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+     "name": "梅林3+1按機率不接(0.5)＋梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋忠臣尾派外白比例(0.5)＋讀湖(0.65)＋梅林湖混(0.5)＋湖同分隨機(1)",
+     "cell": "opp|c33",
+     "lockTau": null,
+     "kind": "combo",
+     "atom": "merlinSkip",
+     "pool": true,
+     "n": 1775,
+     "redWin": 0.6304225352112676,
+     "threeRed": 0.43380281690140843,
+     "killed": 0.19661971830985916,
+     "threeBlue": 0.3695774647887324,
+     "dist": 0.052577464788732375,
+     "gain": 0.007323943661971831,
+     "lo": -0.0067605633802816905,
+     "hi": 0.02140845070422535,
+     "nDiff": 635,
+     "reached": 1005,
+     "merlinPost": 0.2640040945281645,
+     "lockHit": 0.3611940298507463,
+     "engineHit": 0.3034825870646766,
+     "m": {
+      "vBlue": {
+       "n": 132692,
+       "normal": 0.8845220510656256,
+       "inner": 0.09547674313447684,
+       "outer": 0.020001205799897507
+      },
+      "vRed": {
+       "n": 88483,
+       "normal": 0.9514143959856696,
+       "inner": 0.0041476893866618444,
+       "outer": 0.04443791462766859
+      },
+      "percivalPost": 0.18314545832113868,
+      "merlinAbility": 0.7938975993754472,
+      "merlinAbilityN": 15371,
+      "redPostFail": 0.9276605014485053,
+      "sabotage": 0.8312188491164476,
+      "sabotageN": 4414
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "lakePickSuspicion50=0.65,merlinCover77=1,merlinLakeMix82=0.5,merlinTierCover82=0.5,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+     "name": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋讀湖(0.65)＋梅林湖混(0.5)",
+     "cell": "opp|c25",
+     "lockTau": null,
+     "kind": "drop",
+     "atom": "loyalTailWhite",
+     "pool": true,
+     "n": 500,
+     "redWin": 0.632,
+     "threeRed": 0.44,
+     "killed": 0.192,
+     "threeBlue": 0.368,
+     "dist": 0.050999999999999976,
+     "gain": 0.006,
+     "lo": -0.014,
+     "hi": 0.028,
+     "nDiff": 46,
+     "reached": 280,
+     "merlinPost": 0.25788711388147817,
+     "lockHit": 0.34285714285714286,
+     "engineHit": 0.31785714285714284,
+     "m": {
+      "vBlue": {
+       "n": 37217,
+       "normal": 0.8815595023779456,
+       "inner": 0.09853024155627804,
+       "outer": 0.019910256065776392
+      },
+      "vRed": {
+       "n": 24811,
+       "normal": 0.9486115029623957,
+       "inner": 0.00431260328080287,
+       "outer": 0.04707589375680142
+      },
+      "percivalPost": 0.18630831255973743,
+      "merlinAbility": 0.7820750347383048,
+      "merlinAbilityN": 4318,
+      "redPostFail": 0.9207254527465945,
+      "sabotage": 0.8314606741573034,
+      "sabotageN": 1246
+     },
+     "voteOrder": false
+    }
+   ],
+   "confirmed": [
+    {
+     "id": "lakePickSuspicion50=0.65,loyalTailWhite=0.5,merlinCover77=1,merlinLakeMix82=0.5,merlinTierCover82=0.5,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+     "name": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋忠臣尾派外白比例(0.5)＋讀湖(0.65)＋梅林湖混(0.5)",
+     "cell": "opp|c0",
+     "lockTau": null,
+     "kind": "current",
+     "n": 3000,
+     "redWin": 0.625,
+     "threeRed": 0.43266666666666664,
+     "killed": 0.19233333333333333,
+     "threeBlue": 0.375,
+     "dist": 0.057999999999999996,
+     "gain": 0,
+     "lo": 0,
+     "hi": 0,
+     "nDiff": 0,
+     "reached": 1702,
+     "merlinPost": 0.26323487932353523,
+     "lockHit": 0.3584018801410106,
+     "engineHit": 0.31316098707403056,
+     "m": {
+      "vBlue": {
+       "n": 225857,
+       "normal": 0.882372474618896,
+       "inner": 0.09736691800564073,
+       "outer": 0.020260607375463237
+      },
+      "vRed": {
+       "n": 150505,
+       "normal": 0.9533769642204578,
+       "inner": 0.004212484635061958,
+       "outer": 0.04241055114448025
+      },
+      "percivalPost": 0.18575734014725237,
+      "merlinAbility": 0.7971274685816876,
+      "merlinAbilityN": 26179,
+      "redPostFail": 0.9301434094394514,
+      "sabotage": 0.8200524246395806,
+      "sabotageN": 7630
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "lakePickSuspicion50=0.65,loyalTailWhite=0.5,merlinCover77=1,merlinLakeMix82=0.5,merlinTierCover82=0.5,r1ReuseRate49=0.76,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+     "name": "忠臣第2局照派比例(0.76)＋梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋忠臣尾派外白比例(0.5)＋讀湖(0.65)＋梅林湖混(0.5)",
+     "cell": "opp|c2",
+     "lockTau": null,
+     "kind": "add",
+     "atom": "reuseRate",
+     "pool": true,
+     "n": 3000,
+     "redWin": 0.627,
+     "threeRed": 0.43633333333333335,
+     "killed": 0.19066666666666668,
+     "threeBlue": 0.373,
+     "dist": 0.055999999999999966,
+     "gain": -0.002,
+     "lo": -0.010333333333333333,
+     "hi": 0.006,
+     "nDiff": 673,
+     "reached": 1691,
+     "merlinPost": 0.26379700455914495,
+     "lockHit": 0.3512714370195151,
+     "engineHit": 0.29686575990538144,
+     "m": {
+      "vBlue": {
+       "n": 226963,
+       "normal": 0.8824125518256279,
+       "inner": 0.09791904407326305,
+       "outer": 0.01966840410110899
+      },
+      "vRed": {
+       "n": 151172,
+       "normal": 0.952676421559548,
+       "inner": 0.0043791178260524435,
+       "outer": 0.04294446061439949
+      },
+      "percivalPost": 0.183644290558402,
+      "merlinAbility": 0.796860151290531,
+      "merlinAbilityN": 26307,
+      "redPostFail": 0.9301955078858646,
+      "sabotage": 0.8200494083994279,
+      "sabotageN": 7691
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "loyalTailWhite=0.5,merlinCover77=1,merlinLakeMix82=0.5,merlinTierCover82=0.5,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+     "name": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋忠臣尾派外白比例(0.5)＋梅林湖混(0.5)",
+     "cell": "opp|c27",
+     "lockTau": null,
+     "kind": "drop",
+     "atom": "lakeRead",
+     "pool": false,
+     "n": 3000,
+     "redWin": 0.6373333333333333,
+     "threeRed": 0.429,
+     "killed": 0.20833333333333334,
+     "threeBlue": 0.3626666666666667,
+     "dist": 0.04566666666666666,
+     "gain": -0.012333333333333333,
+     "lo": -0.027333333333333334,
+     "hi": 0.0026666666666666666,
+     "nDiff": 2144,
+     "reached": 1713,
+     "merlinPost": 0.27730146311579185,
+     "lockHit": 0.37419731465265615,
+     "engineHit": 0.3304144775248103,
+     "m": {
+      "vBlue": {
+       "n": 226956,
+       "normal": 0.8839246373746453,
+       "inner": 0.09673240628139375,
+       "outer": 0.019342956343960944
+      },
+      "vRed": {
+       "n": 151251,
+       "normal": 0.9504664431970697,
+       "inner": 0.004343772933732669,
+       "outer": 0.04518978386919756
+      },
+      "percivalPost": 0.18614722335021375,
+      "merlinAbility": 0.7931494831597818,
+      "merlinAbilityN": 26217,
+      "redPostFail": 0.9327021643217622,
+      "sabotage": 0.8192629377940408,
+      "sabotageN": 7652
+     },
+     "voteOrder": true
+    },
+    {
+     "id": "goodLakeTieSpread=1,lakePickSuspicion50=0.65,loyalTailWhite=0.5,merlinCover77=1,merlinLakeMix82=0.5,merlinReuseSkip=0.5,merlinTierCover82=0.5,r2InnerBlack66=0.9,r2InnerBlack66Mix=0.5",
+     "name": "梅林3+1按機率不接(0.5)＋梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋忠臣尾派外白比例(0.5)＋讀湖(0.65)＋梅林湖混(0.5)＋湖同分隨機(1)",
+     "cell": "opp|c33",
+     "lockTau": null,
+     "kind": "combo",
+     "atom": "merlinSkip",
+     "pool": true,
+     "n": 3000,
+     "redWin": 0.6263333333333333,
+     "threeRed": 0.43066666666666664,
+     "killed": 0.19566666666666666,
+     "threeBlue": 0.37366666666666665,
+     "dist": 0.05666666666666666,
+     "gain": -0.0013333333333333333,
+     "lo": -0.012333333333333333,
+     "hi": 0.009333333333333334,
+     "nDiff": 1098,
+     "reached": 1708,
+     "merlinPost": 0.25936954714838545,
+     "lockHit": 0.3477751756440281,
+     "engineHit": 0.32435597189695553,
+     "m": {
+      "vBlue": {
+       "n": 226371,
+       "normal": 0.8828736896510595,
+       "inner": 0.09703539764369111,
+       "outer": 0.020090912705249347
+      },
+      "vRed": {
+       "n": 150846,
+       "normal": 0.9537409013165745,
+       "inner": 0.004017342190048128,
+       "outer": 0.04224175649337735
+      },
+      "percivalPost": 0.18514328745144448,
+      "merlinAbility": 0.7971130713712911,
+      "merlinAbilityN": 26187,
+      "redPostFail": 0.9331342704758103,
+      "sabotage": 0.818313189700473,
+      "sabotageN": 7612
+     },
+     "voteOrder": true
+    }
+   ],
+   "K": 3000,
+   "moved": false,
+   "from": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋忠臣尾派外白比例(0.5)＋讀湖(0.65)＋梅林湖混(0.5)",
+   "to": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋忠臣尾派外白比例(0.5)＋讀湖(0.65)＋梅林湖混(0.5)",
+   "result": null,
+   "pair": {
+    "red": "湖裝忠臣(1)＋紅方1-2照真人分類(0.5)＋讀鎖50",
+    "blue": "梅林帶紅(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)＋忠臣尾派外白比例(0.5)＋讀湖(0.65)＋梅林湖混(0.5)",
+    "redWin": 0.625,
+    "threeBlue": 0.375,
+    "dist": 0.057999999999999996,
+    "merlinPost": 0.26323487932353523,
+    "lockHit": 0.3584018801410106,
+    "n": 3000,
+    "m": {
+     "vBlue": {
+      "n": 225857,
+      "normal": 0.882372474618896,
+      "inner": 0.09736691800564073,
+      "outer": 0.020260607375463237
+     },
+     "vRed": {
+      "n": 150505,
+      "normal": 0.9533769642204578,
+      "inner": 0.004212484635061958,
+      "outer": 0.04241055114448025
+     },
+     "percivalPost": 0.18575734014725237,
+     "merlinAbility": 0.7971274685816876,
+     "merlinAbilityN": 26179,
+     "redPostFail": 0.9301434094394514,
+     "sabotage": 0.8200524246395806,
+     "sabotageN": 7630
+    }
+   }
+  }
+ ],
+ "cycles": [],
+ "done": true,
+ "reason": "收斂：紅方、藍方各連續一步都找不到顯著的剝削"
+}

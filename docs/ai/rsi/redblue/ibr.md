@@ -78,6 +78,37 @@
 - 手動：Actions → 「AI red-blue iterated best response」→ Run workflow（`continue` 接著上一輪、`commit` 推紀錄、`max_steps`）。
 - 每一輪最後的一對打法是**開關候選**（`ibr_final.json`）：要上線由站長決定，照正式回合（第 1F、1H 節）驗。
 
+## 第 3 輪：擴大策略空間＋PSRO（站長 12/04）
+
+站長 12/04（意思）：互相剝削為什麼停了？第 2 輪的「收斂」只是在一份固定的清單裡收斂；百科的文章、資訊理論、不完全資訊隊伍賽局的文獻、
+真人怎麼打，都還有很多可以用。在小清單裡收斂不是完成，兩方都要繼續變強。第 3 輪做三件事：
+
+1. **擴大候選**（全部預設關，`ibr_catalog.json` 每一項標 `fam` 候選族）：
+   - **真人模仿**（`fam: human`）：從真人十人局學「情境 → 動作」的分布（`src/ai/HumanMimic.ts`、`HumanMimicTables.ts`；
+     `scripts/knights/rsi/humanMimicFit.ts` 照日期切半，前一半擬合、後一半樣本外驗證，結果 `human_mimic.md`）：紅方投票、藍方投票（忠臣／派西／梅林）、
+     單獨上任務的紅方出牌，各一個混合比例開關（`humanRedVoteRB`、`humanBlueVoteRB`＋`humanBlueVoteRolesRB`、`humanRedCardRB`）。
+   - **百科**（`fam: wiki`）：見 `docs/ai/rsi/PAPERS.md`「另外兩族」。新寫的開關：`redBlueHabitRB`（〈紅方基礎原則〉外白與人設：紅方的票照忠臣的習慣）、
+     `noWhiteBeforeLeadRB`（〈外白〉常見錯誤：自己這一局還會派就不外白）；現有、百科有寫但不在清單裡的：位階法＋出者恆出藏者恆藏、紅隊長看共同知識、
+     梅林看共同知識放資訊、派西看共同知識。
+   - **文獻**（`fam: cheapTalk／persuasion／rebel／conv`，`PAPERS.md`）：梅林只在關鍵票放資訊、忠臣模仿率掃描（最適雜訊）、紅方看公開信念跳動（票、出牌）、
+     藍方關掉一個慣例（量慣例的價值）。
+   - **演化搜尋**（`fam: es`）：每一步在連續參數上抽 6 個候選（`ibrCandidates.ts` `esCandidates`：挑一項有 `range` 的，加常態雜訊；σ 是範圍的比例，
+     有候選勝出 ×1.5、沒有 ×0.85）。所以參數不只是清單上的格點。
+2. **迴圈本身換成 PSRO**（policy-space response oracles，Lanctot et al. 2017；`ibr.ts` `--algo psro`、`ibrNash.ts`）：
+   - 兩方各有一個**族群**（從第 2 輪最後的一對開始），和紅方勝率矩陣 M[紅 i][藍 j]；
+   - 每一步：解受限元賽局的零和 Nash（regret matching+；權重 < 3% 的去掉），動的一方對**對手的 Nash 混合**找最佳回應
+     （對打時第 g 局用混合的第 g % 20 格），參照 = 自己的 Nash 混合（同一批種子成對）；
+   - 顯著勝過 → 新打法加進族群，對對手族群每一個打法各打 2,000 局補矩陣（`fill` 階段），重算 Nash；
+   - 紅方、藍方各連續一步都加不進新成員 → 收斂（這時受限元賽局的 Nash，在擴大後的候選空間裡兩方都剝削不到）。
+   輪流最佳回應只拿「對手現在的單一打法」當目標，容易在兩三個打法之間繞、或停在一個對手剛好剋不到的地方；PSRO 讓最佳回應對整個歷史的混合，停下來的意義比較清楚。
+   - **piKL**（Jacob et al. 2022）：排序與採用用 剝削 − λ ×（KL 候選 − KL 參照），KL = 動的一方每個情境的投票／出牌頻率對真人表（nat／決定）；λ = 1 勝率／nat，
+     每一步另外報告 λ = 0／0.5／1／2／4 各自會挑哪一個。
+3. **資訊理論診斷**（`ibrMetrics.ts`，每一步、每個候選都記）：梅林洩漏（刺客從動作學到梅林是誰的位元 = 平均 log2(後驗 × 候選人數)）、
+   梅林票的訊號（互資訊 I(梅林的票; 隊上有他看得到的紅)，位元／票）、紅方出失敗後洩漏（平均 log2(P(紅)／先驗)）、兩方對真人的 KL。
+
+每晚的迴圈（`knight-rsi-ibr.yml`，排程預設關、`RSI_IBR_NIGHTLY=on` 才跑）從第 3 輪起預設 `--algo psro`：接著上一輪的**族群、矩陣、Nash**（族群只會長大），
+每晚再加清單＋演化搜尋＋真人／百科／文獻候選。手動跑可以選 `algo`、`lambda`、`es`；推到 `rsi-ibr-r3-runs` 分支時 `ibr_run.txt` 可以寫 `algo=`、`lambda=`、`es=`、`from=`。
+
 ## 結果
 
 <!-- IBR-RESULT -->

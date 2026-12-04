@@ -177,3 +177,77 @@ describe('iterated best response', () => {
     expect(st.log.some((s) => s.opponent.startsWith('平均'))).toBe(true);
   });
 });
+
+// ───────────── 第 3 輪：PSRO、元賽局 Nash、演化搜尋、piKL ─────────────
+import { prune, slotsOf, solveZeroSum } from './ibrNash';
+import { esCandidates, rngOf } from './ibrCandidates';
+import { scoreKl, mixtureOf } from './ibr';
+
+describe('round 3: meta-game Nash', () => {
+  it('matching pennies → (½, ½), value ½; a dominated row gets no weight', () => {
+    const s = solveZeroSum([[1, 0], [0, 1]]);
+    expect(s.x[0]).toBeCloseTo(0.5, 2);
+    expect(s.y[0]).toBeCloseTo(0.5, 2);
+    expect(s.value).toBeCloseTo(0.5, 2);
+    const d = solveZeroSum([[0.6, 0.6], [0.4, 0.5]]);
+    expect(prune(d.x)).toEqual([1, 0]);
+  });
+  it('slots follow the weights and interleave', () => {
+    const sl = slotsOf([0.75, 0.25], 20);
+    expect(sl.filter((i) => i === 0).length).toBe(15);
+    expect(sl.slice(0, 4)).toContain(1);
+    expect(slotsOf([1], 20).every((i) => i === 0)).toBe(true);
+  });
+});
+
+describe('round 3: evolution-strategy candidates and sweeps', () => {
+  const C: Catalog = {
+    lockTaus: [0.6],
+    red: [{ key: 'lake', name: '湖裝', params: { redLakeDisguise50: [0, 1] }, start: { redLakeDisguise50: 1 }, range: { redLakeDisguise50: [0, 1] } }],
+    blue: [{ key: 'mm', name: '模仿', params: { loyalMimicMerlinRB: [0.1, 0.2, 0.4] }, start: { loyalMimicMerlinRB: 0.2 }, sweep: true, fam: 'persuasion' }],
+  };
+  it('es samples stay in range, are reproducible, and are tagged es', () => {
+    const a = esCandidates(C.red, { redLakeDisguise50: 0.5 }, { n: 5, sigma: 0.3, seed: 'x' });
+    const b = esCandidates(C.red, { redLakeDisguise50: 0.5 }, { n: 5, sigma: 0.3, seed: 'x' });
+    expect(a).toEqual(b);
+    for (const c of a) expect(c.flags.redLakeDisguise50 as number).toBeGreaterThanOrEqual(0);
+    const cs = generateCandidates('red', makeStrat(C.red, { redLakeDisguise50: 0.5 }, null), C, [], { n: 3, sigma: 0.3, seed: 'y' });
+    expect(cs.some((c) => c.kind === 'es' && c.fam === 'es')).toBe(true);
+    expect(rngOf('a')()).toBe(rngOf('a')());
+  });
+  it('a sweep atom adds every grid value', () => {
+    const cs = generateCandidates('blue', makeStrat(C.blue, {}, null), C);
+    const vals = cs.filter((c) => c.atom === 'mm').map((c) => c.strat.flags.loyalMimicMerlinRB);
+    expect(new Set(vals)).toEqual(new Set([0.1, 0.2, 0.4]));
+    expect(cs.find((c) => c.atom === 'mm')?.fam).toBe('persuasion');
+  });
+  it('piKL score subtracts λ × ΔKL of the moving side', () => {
+    const e = { gain: 0.02, m: { klRed: 0.05 } } as never;
+    const ref = { gain: 0, m: { klRed: 0.03 } } as never;
+    expect(scoreKl({ mover: 'red', lambda: 1 }, e, ref)).toBeCloseTo(0, 9);
+    expect(scoreKl({ mover: 'red' }, e, ref)).toBeCloseTo(0.02, 9);
+  });
+});
+
+describe('round 3: PSRO state machine', () => {
+  it('adds a significant best response to the population, fills the matrix, re-solves Nash, and converges', () => {
+    const st = initState(CAT, { round: 'p', seedBase: 'p', maxSteps: 8, algo: 'psro', lambda: 0, esN: 0 });
+    st.screenGames = 400; st.confirmGames = 400; st.bigGames = 800; st.fillGames = 400;
+    // 紅方搭車 +15pp；藍方讀湖對搭車 −15pp（對沒搭車的紅方 +5pp）
+    const eff = (r: Flags, b: Flags): number => 0.5 + (r.r1Ride86 ? 0.15 : 0) - (b.lakePickSuspicion50 ? (r.r1Ride86 ? 0.15 : -0.05) : 0);
+    runRound(st, eff, 200);
+    expect(st.done).toBe(true);
+    expect(st.pop!.red.length).toBeGreaterThan(1);
+    expect(st.M!.every((r) => r.every((v) => v !== null && Number.isFinite(v)))).toBe(true);
+    const w = st.nash!.red.reduce((a, b) => a + b, 0);
+    expect(w).toBeCloseTo(1, 6);
+    expect(st.log.some((s) => s.psro?.added)).toBe(true);
+    const md = reportMd(st, { cat: CAT });
+    expect(md).toContain('PSRO');
+    expect(md).toContain('元賽局 Nash 混合');
+    expect((finalJson(st) as { nash?: unknown }).nash).toBeTruthy();
+    // 混合的參照：兩個以上成員時 mixtureOf 回傳格子
+    const mix = mixtureOf(st, 'red');
+    if (st.nash!.red.filter((x) => x > 0).length > 1) expect(mix.mix?.length).toBe(20);
+  });
+});
