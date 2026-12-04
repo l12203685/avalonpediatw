@@ -245,6 +245,8 @@ describe('round 3: PSRO state machine', () => {
     const md = reportMd(st, { cat: CAT });
     expect(md).toContain('PSRO');
     expect(md).toContain('元賽局 Nash 混合');
+    expect(st.log.every((s) => Array.isArray(s.psro?.rows))).toBe(true);
+    if (st.log.some((s) => (s.psro?.rows ?? []).length > 0)) expect(md).toContain('第 3 輪新族每個候選');
     expect((finalJson(st) as { nash?: unknown }).nash).toBeTruthy();
     // 混合的參照：兩個以上成員時 mixtureOf 回傳格子
     const mix = mixtureOf(st, 'red');
