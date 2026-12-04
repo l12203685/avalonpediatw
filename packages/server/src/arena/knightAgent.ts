@@ -167,7 +167,7 @@ export function residualTeam(r: KnightPolicy, tuning: Readonly<AgentTuning>, obs
   for (const { team } of r.rankTeams(obs, engineTeam, 5)) {
     if (teamKey(team) === engineKey) return team;
     if (residualCopyBreach(obs, team, engineTeam)) continue;
-    // 第 94 回合 `knightRideGuard94`（預設關）：紅方座位不把引擎沒騎著的公開乾淨核心換成騎著核心的隊。
+    // 第 94 回合 `knightRideGuard94`（站長裁定 2026-12-03 #371 起預設開）：紅方座位不把引擎沒騎著的公開乾淨核心換成騎著核心的隊。
     if (!blue && knightRideBreach94(tuning, obs, team, engineTeam)) continue;
     // 第 95 回合 `knightCopyAny95`／`knightExactCopy95`（預設開：站長 12/02 少照派延伸到 AI騎士 那一層，12/03 練習房回饋）、`neiHeiConsistency95`（預設關）：照抄同一局前面任何一次提議；完全照派；放了內黑的人又放他內黑過的那一隊其他人全部。
     if (knightCopyAnyBreach95(tuning, obs, team, engineTeam)) continue;
