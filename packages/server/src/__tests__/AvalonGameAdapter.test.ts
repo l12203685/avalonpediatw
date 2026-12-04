@@ -184,6 +184,8 @@ describe('局末 → 牌譜與存檔', () => {
 describe('AI騎士 的行為規矩', () => {
   it('暱稱與揭露', () => {
     expect(hasBotMark(BOT_DISPLAY_NAME)).toBe(true);
+    expect(BOT_DISPLAY_NAME).toBe('avalonpediatw/阿瓦隆百科'); // 站長裁定 2026-12-03（#306）：所有外站用這個暱稱
+    expect(hasBotMark('阿瓦隆百科')).toBe(true);
     expect(hasBotMark('AIKnight_01')).toBe(true);
     expect(hasBotMark('someone')).toBe(false);
     expect(DISCLOSURE_LINE).toMatch(/AI騎士（機器人）/);
