@@ -1,0 +1,6 @@
+max_steps=8
+continue=true
+algo=psro
+lambda=1
+es=6
+from=docs/ai/rsi/redblue/ibr_state_r2.json
