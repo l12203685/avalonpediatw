@@ -196,9 +196,12 @@ jobs:
 
   report:
     needs: [init, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10]
+    # 報告照樣在失敗時產出（看得到停在哪一步）；但只有 complete=true 的那一輪才會被 log 推成正式紀錄。
     if: always() && needs.init.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      complete: ${{ steps.chk.outputs.complete }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v3
@@ -224,6 +227,21 @@ jobs:
           npx tsx scripts/knights/rsi/ibr.ts report --catalog ../../docs/ai/rsi/redblue/ibr_catalog.json --state "${RUNNER_TEMP}/out/ibr_state.json" \
             --md "${RUNNER_TEMP}/out/ibr_round.md" --final-json "${RUNNER_TEMP}/out/ibr_final.json"
           { echo "## 輪流最佳回應（第 ${last} 步之後）"; cat "${RUNNER_TEMP}/out/ibr_round.md"; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Is this round complete? (every step job succeeded or was skipped after done, and the final state is terminal)
+        id: chk
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          bad="$(jq -r 'to_entries | map(select(.key != "init" and .value.result != "success" and .value.result != "skipped")) | map("\(.key)=\(.value.result)") | join(" ")' <<<"${NEEDS}")"
+          st="${RUNNER_TEMP}/out/ibr_state.json"
+          term="$(jq -r 'if .done == true or ((.step // 0) >= (.maxSteps // 999) and (.phase // "idle") == "idle") then "yes" else "no" end' "${st}")"
+          if [ -n "${bad}" ] || [ "${term}" != "yes" ]; then
+            echo "complete=false" >> "$GITHUB_OUTPUT"
+            { echo; echo "**這一輪不完整，不會推成正式紀錄**：失敗的 step＝${bad:-無}；最後狀態 terminal＝${term}（step=$(jq -r .step "${st}")、phase=$(jq -r .phase "${st}")、done=$(jq -r .done "${st}")）。"; } >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::IBR round incomplete (failed: ${bad:-none}; terminal: ${term}) — not logged"
+          else
+            echo "complete=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: ibr-report
@@ -232,7 +250,7 @@ jobs:
 
   log:
     needs: [init, report]
-    if: always() && needs.report.result == 'success' && needs.init.outputs.commit == 'true'
+    if: always() && needs.report.result == 'success' && needs.report.outputs.complete == 'true' && needs.init.outputs.commit == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
