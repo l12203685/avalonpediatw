@@ -175,7 +175,8 @@ describe('redR1TeamPlan', () => {
 describe('ForwardAgent — redR1Teammate', () => {
   // Round 56b: the leader-viewpoint reading (V3P, default since 2026-11-20) is blue-only (red frozen), so a red leader's loyal imitation
   // reads without it; the comparison is made without it on both sides.
-  const tuned = (on: boolean): Partial<AgentTuning> => ({ ...DEFAULT_AGENT_TUNING, viewpoint53: 0, viewpointPow53: 0, redR1Teammate: on });
+  // r12Mix94（站長裁定 2026-12-03 #371 起紅方預設開）會照真人比例改第 1 局第 2 次提議；這裡只量 talk 選項，所以跟 viewpoint53 一樣先關掉。
+  const tuned = (on: boolean): Partial<AgentTuning> => ({ ...DEFAULT_AGENT_TUNING, viewpoint53: 0, viewpointPow53: 0, r12Mix94: 0, redR1Teammate: on });
   const teamOf = (o: PlayerObservation, on: boolean): string[] => {
     const a = new ForwardAgent(o.myPlayerId, new HeuristicAgent(o.myPlayerId, undefined, undefined, tuned(on)));
     a.onGameStart(o);
