@@ -1,0 +1,28 @@
+{
+  "note": "輪流最佳回應這一輪最後的一對打法（開關組合）。全部是現有開關，預設值不動；要不要開由站長決定。紅方、藍方分開用（模擬裡紅方座位只用紅方的開關、藍方座位只用藍方的）。",
+  "round": "20261203-47145945060",
+  "seedBase": "ibr-20261203-47145945060",
+  "done": true,
+  "reason": "到了最多 10 步",
+  "steps": 10,
+  "red": {
+    "name": "湖裝忠臣(1)＋紅方1-2照真人分類(0.5)＋讀鎖50",
+    "flags": [
+      "r12Mix94=0.5",
+      "r12MixSide94=2",
+      "redLakeDisguise50=1"
+    ],
+    "lockTau": 0.5
+  },
+  "blue": {
+    "name": "讀湖(0.65)＋梅林帶紅(0.5)＋梅林湖混(0.5)＋梅林派隊照忠臣(1)＋第2局內黑混同(0.9/0.5)",
+    "flags": [
+      "lakePickSuspicion50=0.65",
+      "merlinCover77=1",
+      "merlinLakeMix82=0.5",
+      "merlinTierCover82=0.5",
+      "r2InnerBlack66=0.9",
+      "r2InnerBlack66Mix=0.5"
+    ]
+  }
+}

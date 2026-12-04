@@ -1,0 +1,58 @@
+name: RSI IBR sim shard
+description: 輪流最佳回應的一份對打（scripts/knights/rsi/ibrSim.ts）。先 checkout 再用。
+inputs:
+  cfg-artifact:
+    description: 對打設定的 artifact 名稱（裡面是 cfg.json）
+    required: true
+  shard:
+    description: 第幾台
+    required: true
+  nshards:
+    description: 共幾台
+    required: true
+  procs:
+    description: 每台幾個行程
+    required: true
+  out-artifact:
+    description: 輸出 artifact 名稱的前綴（後面接 -shard）
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@v3
+      with:
+        version: 8
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22.x
+        cache: 'pnpm'
+    - shell: bash
+      run: pnpm install --frozen-lockfile && pnpm --filter @avalon/shared build
+    - uses: actions/download-artifact@v4
+      with:
+        name: ${{ inputs.cfg-artifact }}
+        path: ${{ runner.temp }}/cfg
+    - shell: bash
+      env:
+        SHARD: ${{ inputs.shard }}
+        NSHARDS: ${{ inputs.nshards }}
+        PROCS: ${{ inputs.procs }}
+      run: |
+        mkdir -p "${RUNNER_TEMP}/sim"
+        cd packages/server
+        of=$(( NSHARDS * PROCS ))
+        pids=()
+        for p in $(seq 0 $(( PROCS - 1 ))); do
+          s=$(( SHARD * PROCS + p ))
+          USE_FORWARD_REASONING=true npx tsx scripts/knights/rsi/ibrSim.ts --config "${RUNNER_TEMP}/cfg/cfg.json" --shard "${s}" --of "${of}" \
+            --out "${RUNNER_TEMP}/sim/sim-${s}.json" &
+          pids+=($!)
+        done
+        fail=0
+        for pid in "${pids[@]}"; do wait "${pid}" || fail=1; done
+        exit "${fail}"
+    - uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.out-artifact }}-${{ inputs.shard }}
+        path: ${{ runner.temp }}/sim/
+        retention-days: 14

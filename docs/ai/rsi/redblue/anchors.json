@@ -1,0 +1,31 @@
+{
+  "note": "三個退化錨點的小模型（不是引擎模擬；見 ibrAnchors.ts 開頭）",
+  "seed": "anchors",
+  "games": 200000,
+  "anchors": [
+    {
+      "anchor": "separatingBlue",
+      "games": 200000,
+      "blueWin": 0,
+      "threeBlue": 0.648955,
+      "assassinHit": 1,
+      "redByMissions": 0.35104500000000005
+    },
+    {
+      "anchor": "separatingRed",
+      "games": 200000,
+      "blueWin": 0.83322,
+      "threeBlue": 1,
+      "assassinHit": 0.16678,
+      "redByMissions": 0
+    },
+    {
+      "anchor": "noInfo",
+      "games": 200000,
+      "blueWin": 0.008085,
+      "threeBlue": 0.009715,
+      "assassinHit": 0.16778178075141534,
+      "redByMissions": 0.990285
+    }
+  ]
+}
