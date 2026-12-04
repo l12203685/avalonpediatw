@@ -2,7 +2,7 @@
  * 第 94 回合（Round94.ts）：練習局 12/2 的紅方「拆」、1-2 的真人分類比例、1-2／1-3 的尊重。只有座位（0 = 10家）。
  */
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_AGENT_TUNING, parseTuningFlag, type AgentTuning } from './AgentTuning';
+import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, parseTuningFlag, type AgentTuning } from './AgentTuning';
 import { buildScenario, observationOf, type ScenarioAsk, type ScenarioFixture } from './scenarios/scenarioSuite';
 import { withSeededRandom } from './benchmark/agreement';
 import { bayesOptionsOf, bayesRedShare } from './belief/BayesBelief';
@@ -23,8 +23,10 @@ const T = (over: Partial<AgentTuning>): AgentTuning => ({ ...DEFAULT_AGENT_TUNIN
 const ALLOW = (): boolean => true;
 
 describe('round 94 knobs', () => {
-  it('default off and parse', () => {
-    for (const k of ['redBreak94', 'redBreakScope94', 'knightRideGuard94', 'r12Respect94', 'r12RespectRoles94', 'r12RespectScope94', 'r12Mix94', 'r12MixSide94'] as const) expect(DEFAULT_AGENT_TUNING[k]).toBe(0);
+  it('defaults (站長裁定 2026-12-03 #371：knightRideGuard94、紅方 r12Mix94 開，其餘關) and parse', () => {
+    for (const k of ['redBreak94', 'redBreakScope94', 'r12Respect94', 'r12RespectRoles94', 'r12RespectScope94'] as const) expect(DEFAULT_AGENT_TUNING[k]).toBe(0);
+    expect([DEFAULT_AGENT_TUNING.knightRideGuard94, DEFAULT_AGENT_TUNING.r12Mix94, DEFAULT_AGENT_TUNING.r12MixSide94]).toEqual([1, 0.5, 2]);
+    for (const k of ['knightRideGuard94', 'r12Mix94', 'r12MixSide94'] as const) expect(LEGACY_AGENT_TUNING[k]).toBe(0);
     expect(parseTuningFlag('redBreak94')).toEqual({ redBreak94: 0.5 });
     expect(parseTuningFlag('r12Mix94=0.7')).toEqual({ r12Mix94: 0.7 });
     expect(() => parseTuningFlag('r12MixSide94=4')).toThrow();
@@ -69,7 +71,7 @@ describe('redBreak94', () => {
 describe('knightRideGuard94', () => {
   it('a red knight cannot swap a non-riding engine team for one riding the clean core 158', () => {
     const obs = obsAt([...R1, ...R2.slice(0, 3)], { kind: 'team', seat: '9' });
-    expect(knightRideBreach94(T({}), obs, team('1589'), team('2579'))).toBe(false);
+    expect(knightRideBreach94(T({ knightRideGuard94: 0 }), obs, team('1589'), team('2579'))).toBe(false);
     expect(knightRideBreach94(T({ knightRideGuard94: 1 }), obs, team('1589'), team('2579'))).toBe(true);
     expect(knightRideBreach94(T({ knightRideGuard94: 1 }), obs, team('1589'), team('1579'))).toBe(true);
     expect(knightRideBreach94(T({ knightRideGuard94: 1 }), obs, team('1589'), team('1578'))).toBe(false);
