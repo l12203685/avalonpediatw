@@ -60,7 +60,14 @@ export interface StepLog {
     families: Record<string, { n: number; best: number; bestName: string }>;
     lambdaPick: { lambda: number; name: string; gain: number; dkl: number; fam?: string }[];
     sigma: number; nashAfter?: { red: number[]; blue: number[]; value: number }; refKl: number;
+    /** 第 3 輪新族（不含 r2）每個候選在粗篩的結果（同一格只留讀鎖最好的）＋資訊診斷：給 `docs/ai/rsi/PAPERS.md` 逐族對照。 */
+    rows?: FamRow[];
   };
+}
+interface FamRow {
+  fam: string; atom?: string; kind: string; name: string; n: number; nDiff: number; gain: number; lo: number; hi: number; kl: number;
+  merlinPost: number; merlinBits?: number; merlinSignalBits?: number; redPostFail: number; redBits?: number;
+  vRed: [number, number, number]; vBlue: [number, number, number];
 }
 interface Pending {
   cands: Cand[];
@@ -469,6 +476,18 @@ function finishPsro(st: State, cat: Catalog, winner: Eval | null, screen: Eval[]
   }
   if (st.es) st.es.sigma[mover] = Math.min(0.5, Math.max(0.05, st.es.sigma[mover] * (to && winner?.kind === 'es' ? 1.5 : 0.85)));
   const fam = winner ? (winner.fam ?? 'r2') : undefined;
+  const bestOfCell = new Map<string, Eval>();
+  for (const e of screen.slice(1)) {
+    if ((e.fam ?? 'r2') === 'r2') continue;
+    const b = bestOfCell.get(e.cell);
+    if (!b || e.gain > b.gain) bestOfCell.set(e.cell, e);
+  }
+  const vf = (v: SideMetrics['vRed'] | undefined): [number, number, number] => (v ? [v.normal, v.outer, v.inner] : [0, 0, 0]);
+  const rows: FamRow[] = [...bestOfCell.values()].map((e) => ({
+    fam: e.fam ?? 'r2', atom: e.atom, kind: e.kind ?? '', name: e.name, n: e.n, nDiff: e.nDiff, gain: e.gain, lo: e.lo, hi: e.hi, kl: klOf(mover, e),
+    merlinPost: e.merlinPost, merlinBits: e.m?.merlinBits, merlinSignalBits: e.m?.merlinSignalBits, redPostFail: e.m?.redPostFail ?? 0, redBits: e.m?.redBits,
+    vRed: vf(e.m?.vRed), vBlue: vf(e.m?.vBlue),
+  }));
   const nash = { red: [...st.nash!.red], blue: [...st.nash!.blue], value: st.nash!.value };
   st.log.push({
     step: st.step + 1, mover, mode: st.mode, opponent: p.opp.strat.name,
@@ -477,7 +496,7 @@ function finishPsro(st: State, cat: Catalog, winner: Eval | null, screen: Eval[]
     moved: !!to, from: p.cands[0].strat.name, to: to ? to.name : p.cands[0].strat.name, result: to ? winner : null,
     pair: { red: mover === 'red' ? p.cands[0].strat.name : p.opp.strat.name, blue: mover === 'blue' ? p.cands[0].strat.name : p.opp.strat.name, redWin: ref.redWin, threeBlue: ref.threeBlue, dist: ref.dist, merlinPost: ref.merlinPost, lockHit: ref.lockHit, n: ref.n, m: ref.m },
     cycle,
-    psro: { nash, pop: [st.pop!.red.length, st.pop!.blue.length], added: to?.name, fam: to ? fam : undefined, families, lambdaPick, sigma: st.es?.sigma[mover] ?? 0, refKl: klOf(mover, ref) },
+    psro: { nash, pop: [st.pop!.red.length, st.pop!.blue.length], added: to?.name, fam: to ? fam : undefined, families, lambdaPick, sigma: st.es?.sigma[mover] ?? 0, refKl: klOf(mover, ref), rows },
   });
   if (to) {
     st.pop![mover].push(to);
@@ -660,6 +679,18 @@ export function reportPsro(st: State, extra: ReportExtra = {}): string {
     L.push(`| ${s.step} | ${side(s.mover)} | ${LAMBDA_SWEEP.map((x) => { const r = lp.find((y) => y.lambda === x); return r ? `${r.name}（${famName(r.fam)}；${pp(r.gain)}，ΔKL ${r.dkl >= 0 ? '+' : ''}${r.dkl.toFixed(3)}）` : '—'; }).join(' | ')} |`);
   }
   L.push('');
+  const rows = st.log.flatMap((s) => (s.psro?.rows ?? []).map((r) => ({ s, r })));
+  if (rows.length) {
+    const v3 = (v: [number, number, number]): string => v.map((x) => (100 * x).toFixed(1)).join('／');
+    const b = (x?: number): string => (x === undefined ? '—' : x.toFixed(3));
+    L.push('<details><summary>第 3 輪新族每個候選（粗篩；同一格只留讀鎖最好的）＋資訊診斷</summary>', '');
+    L.push('| 步 | 誰動 | 族 | 候選 | 局數（不一樣） | 剝削 [95%] | KL | 梅林後驗 | 梅林洩漏（位元） | 梅林票訊號（位元／票） | 紅出失敗後被認出 | 紅洩漏（位元） | 紅方票 | 藍方票 |');
+    L.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
+    for (const { s, r } of rows.sort((x, y) => x.s.step - y.s.step || x.r.fam.localeCompare(y.r.fam) || y.r.gain - x.r.gain)) {
+      L.push(`| ${s.step} | ${side(s.mover)} | ${famName(r.fam)} | ${r.name} | ${r.n}（${r.nDiff}） | ${pp(r.gain)} [${pp(r.lo)}, ${pp(r.hi)}] | ${r.kl.toFixed(3)} | ${pct(r.merlinPost)} | ${b(r.merlinBits)} | ${b(r.merlinSignalBits)} | ${pct(r.redPostFail)} | ${b(r.redBits)} | ${v3(r.vRed)} | ${v3(r.vBlue)} |`);
+    }
+    L.push('', '</details>', '');
+  }
   if (st.pop && st.nash) {
     L.push('**元賽局 Nash 混合（最後）**', '');
     for (const sd of ['red', 'blue'] as const) {

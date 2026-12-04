@@ -8,7 +8,7 @@ import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, parseTuningFlag } from './Ag
 import { buildReplayObservation } from './benchmark/replayObservation';
 import type { ReplayGame, ReplayProposal } from './benchmark/sheetsReplay';
 import { cardKeys, tables, pApprove, pApprovePublic, pFail, pivotalProb, poissonBinomial, shrunk, voteCtxOf, voteKeys } from './HumanMimic';
-import { R3_CARD_KEYS, R3_VOTE_KEYS, publicJumpBits, r3Card, r3CardOn, r3Vote, r3VoteOn, type R3VoteHooks } from './RsiRedBlueR3';
+import { R3_CARD_KEYS, R3_VOTE_KEYS, hashR3, publicJumpBits, r3Card, r3CardOn, r3Vote, r3VoteOn, type R3VoteHooks } from './RsiRedBlueR3';
 
 const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, ...over });
 const OK: R3VoteHooks = { redHard: false, blueApproveOk: () => true, observerOk: () => true };
@@ -45,6 +45,22 @@ describe('round-3 flags: default off, parse', () => {
     expect(parseTuningFlag('humanBlueVoteRolesRB=7')).toEqual({ humanBlueVoteRolesRB: 7 });
     expect(() => parseTuningFlag('merlinPivotalRB=1.5')).toThrow();
     expect(() => parseTuningFlag('humanBlueVoteRolesRB=8')).toThrow();
+  });
+});
+
+describe('hashR3', () => {
+  it('is uniform on [0, 1) (no negative values; independent tags)', () => {
+    let lo = 0; let both = 0; let a = 0; let b = 0; const n = 20000;
+    for (let i = 0; i < n; i++) {
+      const k = `|p${i % 10}|${1 + (i % 5)}|${i % 4}|p${i % 7},p${(i * 3) % 10}`;
+      const x = hashR3(`hr${k}|${i}`); const y = hashR3(`hrs${k}|${i}`);
+      expect(x).toBeGreaterThanOrEqual(0); expect(x).toBeLessThan(1);
+      if (x < 0.12) lo++;
+      if (x < 0.5) a++; if (y < 0.5) b++; if (x < 0.5 && y < 0.5) both++;
+    }
+    expect(Math.abs(lo / n - 0.12)).toBeLessThan(0.015);
+    expect(Math.abs(a / n - 0.5)).toBeLessThan(0.015);
+    expect(Math.abs(both / n - (a / n) * (b / n))).toBeLessThan(0.015);
   });
 });
 

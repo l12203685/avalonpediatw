@@ -599,13 +599,13 @@
    "fam": "rebel",
    "params": {
     "redPublicVoteRB": [
+     0.3,
      0.5,
-     1,
-     2
+     1
     ]
    },
    "start": {
-    "redPublicVoteRB": 1
+    "redPublicVoteRB": 0.5
    },
    "range": {
     "redPublicVoteRB": [

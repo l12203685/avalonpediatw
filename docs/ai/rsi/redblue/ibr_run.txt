@@ -4,3 +4,4 @@ algo=psro
 lambda=1
 es=6
 from=docs/ai/rsi/redblue/ibr_state_r2.json
+attempt=2
