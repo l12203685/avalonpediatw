@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
-import { gameDbToReplay, loadGameDbReplays } from './gameDbReplay';
+import { gameDbToReplay, loadGameDbReplays, orderReplayAuditGames } from './gameDbReplay';
 import { parseReplayGame, type ReplayGame } from './sheetsReplay';
 
 const proposal = (team: string, votes: string[] = []) => ({ team, votes });
@@ -183,6 +183,13 @@ describe('game_db direct replay', () => {
     expect(() => loadGameDbReplays({})).toThrow('missing games array');
   });
   
+  it('orders invariant samples by stable sheet ID without mutating database order', () => {
+    const base = game();
+    const input = ['S100', 'Dsynthetic', 'S2', 'S10', 'S1'].map(id => ({ ...base, id }));
+    expect(orderReplayAuditGames(input).map(g => g.id)).toEqual(['S1', 'S2', 'S10', 'S100', 'Dsynthetic']);
+    expect(input.map(g => g.id)).toEqual(['S100', 'Dsynthetic', 'S2', 'S10', 'S1']);
+  });
+
   it('validates the current canonical database without fixed corpus counts or names', () => {
     const file = path.resolve(__dirname, '../../../game_db.json');
     const doc = JSON.parse(fs.readFileSync(file, 'utf8')) as { games: unknown[] };
