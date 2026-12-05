@@ -251,6 +251,8 @@ describe('buildReplayObservation — production knowledge wiring', () => {
     expect(assassinObs.gamePhase).toBe('assassination');
     expect(assassinObs.allEvilIds).toEqual(['P2', 'P4', 'P6', 'P10']);
     expect(assassinObs.knownEvils).toEqual(['P4', 'P10']);
+    // 刺殺時紅方全部開牌：每一個紅方的角色都給（奧伯倫也給），不是只有夜裡看到的隊友（站長 2026-12-05）。
+    expect(assassinObs.allEvilRoles).toEqual({ P2: 'oberon', P4: 'mordred', P6: 'assassin', P10: 'morgana' });
     expect(res.game.winner).toBe('evil');
     expect(res.game.proposals[8].votesReliable).toBe(false); // 3589 approved with 4 implied votes
   });
