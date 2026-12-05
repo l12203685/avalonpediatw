@@ -176,6 +176,20 @@ export function stageDecision(game: SimGame, stage: SimStage): number | null {
   return p ? p.globalIndex : null;
 }
 
+/** 刺殺階段開牌名單的順序（跟 Threads 刺殺題的「隊友」一樣）。 */
+export const ASSASSINATION_RED_ORDER: readonly Role[] = ['morgana', 'mordred', 'oberon', 'minion', 'assassin'];
+
+/**
+ * 刺殺階段 `seat` 那一家知道的其他紅方：全部，含奧伯倫，帶角色。站長 11/18：「規則上 刺殺階段只有刺客可以開牌 但只有邪惡方可以發言討論
+ * 奧伯倫屬於邪惡方 所以其實等同四位邪惡方開牌討論」；2026-12-05 模擬瓦的刺殺題也照這樣（不是只有夜裡看到的隊友）。
+ */
+export function assassinationReds(game: Pick<SimGame, 'seatRoles'>, seat: number): { seat: number; role: Role }[] {
+  return game.seatRoles
+    .map((role, i) => ({ role, seat: i + 1 }))
+    .filter((m) => m.seat !== seat && isRed(m.role))
+    .sort((a, b) => ASSASSINATION_RED_ORDER.indexOf(a.role) - ASSASSINATION_RED_ORDER.indexOf(b.role) || a.seat - b.seat);
+}
+
 /** 刺殺題：三藍、有刺殺、有刺客的局（題庫裡的座位）；不是就 null。 */
 export function assassinSeat(game: SimGame): number | null {
   if (game.quests.filter((q) => !q.failed).length < 3 || game.assassinTargetSeat === undefined) return null;

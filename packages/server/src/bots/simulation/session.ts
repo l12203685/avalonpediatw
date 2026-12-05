@@ -1242,10 +1242,10 @@ export class SimEngine {
   /** /刺 座位：刺殺題的答案（最後一次算數），結果在 /公布。 */
   private assassinate(seat: number, game: SimGame, t: SimTarget & { session: SimSession }, now: number, req: SimRequest): SimReply {
     const { session } = t;
-    const mates = viewAt(game, session.seat, session.cursor).sight;
-    const teammates = mates.kind === 'evil' ? mates.mates : [];
-    if (seat === session.seat || teammates.includes(seat)) {
-      return this.reply(killTeammateText(seat, seat === session.seat), 'usage', t, now, () => { this.counts.usage += 1; });
+    // 刺殺時紅方全部開牌（站長 2026-12-05）：刺任何一個紅方（含奧伯倫）都擋下來，不是只看夜裡看到的隊友。
+    const targetRole = game.seatRoles[seat - 1];
+    if (seat === session.seat || isRed(targetRole)) {
+      return this.reply(killTeammateText(seat, seat === session.seat, targetRole), 'usage', t, now, () => { this.counts.usage += 1; });
     }
     const by = answererKey(req);
     const kills = session.kills ?? [];
