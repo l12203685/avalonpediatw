@@ -80,16 +80,24 @@ function partHuman(): unknown {
     const red = (id: string): boolean => campOf(roleOf(id)) === 'evil';
     const tier = (id: string): string => tierOf(prs?.[Number(id.replace(/\D/g, '')) - 1]);
     // 決策數（分母）：提議、可靠的非強制提議的每一張票、湖
+    const cmp = (id: string): string => (red(id) ? 'red' : 'blue');
+    const dec = (kind: string, id: string): void => {
+      for (const k of [`${kind}|${tier(id)}`, `${kind}|all`, `${kind}|${tier(id)}|${cmp(id)}`, `${kind}|all|${cmp(id)}`]) inc(decisions, k);
+    };
     game.proposals.forEach((p, i) => {
-      inc(decisions, `propose|${tier(seatId(p.leaderSeat))}`);
-      inc(decisions, 'propose|all');
+      dec('propose', seatId(p.leaderSeat));
       if (p.forced || !p.votesReliable) return;
       const v = cleanVote(game, i);
-      for (const id of Object.keys(v.votes)) { inc(decisions, `vote|${tier(id)}`); inc(decisions, 'vote|all'); }
+      for (const id of Object.keys(v.votes)) dec('vote', id);
     });
-    for (const l of game.lakes) { inc(decisions, `lake|${tier(seatId(l.holderSeat))}`); inc(decisions, 'lake|all'); }
+    for (const l of game.lakes) dec('lake', seatId(l.holderSeat));
     for (const v of r.violations) {
       if (v.status === 'exposed') continue;
+      // 分層（陣營＋前 20／中 60／後 20）：每個決定只算一次（第一條規則）；紅方只算會被讀成鐵紅的（不算只當閘門）
+      const kindOf = v.kind;
+      if (!red(v.seat) || v.status !== 'gate') {
+        for (const k of [`dec:${kindOf}|${tier(v.seat)}|${cmp(v.seat)}`, `dec:${kindOf}|all|${cmp(v.seat)}`, `rule:${v.rule}|${tier(v.seat)}|${cmp(v.seat)}`]) inc(viol, k);
+      }
       for (const k of [`${v.rule}|${tier(v.seat)}`, `${v.rule}|all`]) { inc(viol, k); if (red(v.seat)) inc(violRed, k); }
       for (const rule of v.rules) { inc(viol, `any:${rule}|all`); if (red(v.seat)) inc(violRed, `any:${rule}|all`); }
       if (v.status === 'applied' || v.status === 'gate') {
