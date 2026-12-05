@@ -6,8 +6,10 @@ import { AGENT_TUNING_ENV, DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, describeAg
 import { buildScenario, observationOf, type ScenarioAsk, type ScenarioFixture } from '../scenarios/scenarioSuite';
 import { bayesOptionsOf, bayesWorlds } from '../belief/BayesBelief';
 import { publicView93 } from '../Round93';
-import { abilityReads, consensusOf, consensusTerms, dirtyIn, redShare, sourceStates, tiltPost, topGood, type Post } from './ConsensusLayer';
-import { consensusStats, consensusTeamRB } from './ConsensusTeam';
+import { abilityReads, consensusOf, consensusTerms, dirtyIn, redShare, sourceStates, spectrumBin, tiltPost, topGood, type Post } from './ConsensusLayer';
+import { classOf, consensusActRB, consensusStats, consensusTeamRB, machineOf, ruleVector, teamViolates } from './ConsensusTeam';
+import { spectrumMachine } from './SpectrumMachine';
+import { setIronProviderRB } from './ironInterface';
 import { CONSENSUS_DEFAULTS_RB, CONSENSUS_TUNING_KEYS_RB } from './consensusTuning';
 import type { AgentAction, PlayerObservation } from '../types';
 
@@ -115,17 +117,93 @@ describe('consensus terms', () => {
   });
 });
 
+describe('five-bin machine', () => {
+  const opts = bayesOptionsOf(T({}));
+  it('cuts: 4/9 is neutral; ends are iron', () => {
+    expect(spectrumBin(4 / 9)).toBe('neutral');
+    expect(spectrumBin(0.97)).toBe('ironRed');
+    expect(spectrumBin(0.7)).toBe('leanRed');
+    expect(spectrumBin(0.2)).toBe('leanBlue');
+    expect(spectrumBin(0.01)).toBe('ironBlue');
+  });
+
+  it('every seat sits in one bin; totals hold; iron needs two sources, a chain source or iron logic; every change names its trigger', () => {
+    const recs: [string[], string][] = [[REC, '1'], [['134', '245', '356', '467', '578', 'oxx', '5781'], '7'], [['134 2+ 5+ 6+', 'ooo', '2347 1+ 6+', 'ooxo', '0>2 o'], '3']];
+    for (const [rec, seat] of recs) {
+      const obs = publicView93(obsAt(rec, { kind: 'team', seat }));
+      const m = spectrumMachine(obs, opts, 'test');
+      expect(m.seats.size).toBe(9);
+      const bins = [...m.seats.values()].map((s) => s.bin);
+      expect(bins.filter((b) => b === 'ironRed' || b === 'leanRed').length).toBeLessThanOrEqual(4);
+      expect(bins.filter((b) => b === 'ironBlue' || b === 'leanBlue').length).toBeLessThanOrEqual(5);
+      for (const s of m.seats.values()) {
+        if (s.bin === 'ironRed' || s.bin === 'ironBlue') {
+          const logic = s.pRed >= 0.999 || s.pRed <= 0.001;
+          const two = (s.bin === 'ironRed' ? s.red.length - s.blue.length : s.blue.length - s.red.length) >= 2;
+          const closure = m.history.some((h) => h.seat === s.id && h.trigger.startsWith('總數'));
+          expect(logic || two || closure).toBe(true);
+        }
+        if (s.bin === 'leanRed' || s.bin === 'leanBlue') expect(s.red.length + s.blue.length).toBeGreaterThan(0);
+      }
+      for (const h of m.history) expect(h.trigger.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('a failed mission is a source for every member; iron logic puts the two-fail pair in iron red; history is the net change per event', () => {
+    const obs = publicView93(obsAt(['134', '245', '356', '467', '578', 'oxx', '5781'], { kind: 'team', seat: '7' }));
+    const m = spectrumMachine(obs, opts, 'test');
+    for (const id of team('58')) { expect(m.seats.get(id)!.red).toContain('Q:1'); expect(m.seats.get(id)!.bin).toBe('ironRed'); }
+    const seen = new Set<string>();
+    for (const h of m.history) { const k = `${h.event}|${h.seat}`; expect(seen.has(k)).toBe(false); seen.add(k); expect(h.from).not.toBe(h.to); }
+    // 6家把兩張失敗的隊派回去：超前、方向錯（壞人能力者）
+    expect(m.seats.get(P('6'))!.source).toBe('wrong');
+  });
+
+  it('iron bins come from the iron-logic module once one is plugged in', () => {
+    const obs = obsAt(REC, { kind: 'team', seat: '1' });
+    setIronProviderRB(() => [{ id: P('9'), state: 'ironRed', reason: '測試' }]);
+    try {
+      const m = spectrumMachine(obs, opts, 'test-ext');
+      expect(m.seats.get(P('9'))!.bin).toBe('ironRed');
+      expect(m.history.some((h) => h.seat === P('9') && h.trigger.includes('鐵邏輯模組'))).toBe(true);
+      for (const s of m.seats.values()) if (s.id !== P('9')) expect(s.bin === 'ironRed' || s.bin === 'ironBlue').toBe(false);
+      // 投票：隊上有鐵紅 → 反對（強制局除外）
+      const vobs = { ...obs, gamePhase: 'team_vote', proposedTeam: team('1459'), failCount: 0 } as PlayerObservation;
+      expect(consensusActRB(T({ consensusLayerRB: 1 }), vobs, { type: 'team_vote', vote: true })).toEqual({ type: 'team_vote', vote: false });
+      expect(consensusActRB(T({ consensusLayerRB: 1 }), { ...vobs, failCount: 4 } as PlayerObservation, { type: 'team_vote', vote: true })).toEqual({ type: 'team_vote', vote: true });
+      expect(consensusActRB(T({}), vobs, { type: 'team_vote', vote: true })).toEqual({ type: 'team_vote', vote: true });
+      // 派隊：鐵紅永遠不選
+      const r = consensusTeamRB(T({ consensusLayerRB: 1 }), obs, { type: 'team_select', teamIds: team('1459') }, ALLOW);
+      if (r.type === 'team_select') expect(r.teamIds).not.toContain(P('9'));
+    } finally {
+      setIronProviderRB(null);
+    }
+  });
+
+  it('teamViolates: a red bin on the team, or a missing iron blue with a replaceable member', () => {
+    const obs = obsAt(REC, { kind: 'team', seat: '1' });
+    const m = machineOf(T({ consensusLayerRB: 1 }), obs, 'loyal');
+    const fake = { ...m, seats: new Map([...m.seats].map(([id, s]) => [id, { ...s, bin: id === P('2') ? 'ironBlue' as const : id === P('9') ? 'leanRed' as const : 'neutral' as const }])) };
+    expect(teamViolates(fake, team('1459'), P('1'), P('1'))).toBe(true);
+    expect(teamViolates(fake, team('1453'), P('1'), P('1'))).toBe(true);
+    expect(teamViolates(fake, team('1253'), P('1'), P('1'))).toBe(false);
+    expect(ruleVector(fake, obs.allPlayerIds, P('1'), 4)).toEqual([classOf(fake.seats.get(P('2'))), 4, 4].sort((a, b) => a - b));
+  });
+});
+
 describe('consensus team pick', () => {
-  it('loyal: stays inside the allowed set and never makes a new exact copy', () => {
+  it('loyal: the team follows the bin order (iron blue, lean blue, neutral; red bins last)', () => {
     const obs = obsAt(REC, { kind: 'team', seat: '1' });
     const a: AgentAction = { type: 'team_select', teamIds: team('1456') };
-    const allowed = (t: readonly string[]): boolean => !t.includes(P('0'));
-    const r = consensusTeamRB(T({ consensusLayerRB: 1, consensusMarginRB: 0 }), obs, a, allowed);
+    const tu = T({ consensusLayerRB: 1 });
+    const r = consensusTeamRB(tu, obs, a, ALLOW);
     expect(r.type).toBe('team_select');
     if (r.type === 'team_select') {
       expect(r.teamIds).toContain(obs.myPlayerId);
       expect(r.teamIds).toHaveLength(4);
-      if (r !== a) expect(allowed(r.teamIds)).toBe(true);
+      const m = machineOf(tu, obs, 'loyal');
+      const vec = r.teamIds.filter((id) => id !== obs.myPlayerId).map((id) => classOf(m.seats.get(id))).sort((x, y) => x - y);
+      expect(vec).toEqual(ruleVector(m, obs.allPlayerIds, obs.myPlayerId, 4));
     }
   });
 
@@ -133,11 +211,11 @@ describe('consensus team pick', () => {
     const base = obsAt(REC, { kind: 'team', seat: '1' });
     const merlin = { ...base, myRole: 'merlin', myTeam: 'good', seatTeam: 'good', knownEvils: team('076') } as PlayerObservation;
     const a: AgentAction = { type: 'team_select', teamIds: team('1459') };
-    const r = consensusTeamRB(T({ consensusLayerRB: 4, consensusMarginRB: 0 }), merlin, a, ALLOW);
+    const r = consensusTeamRB(T({ consensusLayerRB: 4 }), merlin, a, ALLOW);
     if (r.type === 'team_select') for (const id of team('076')) expect(r.teamIds).not.toContain(id);
     const red = { ...base, myPlayerId: P('0'), myRole: 'assassin', myTeam: 'evil', seatTeam: 'evil', knownEvils: team('78') } as PlayerObservation;
     const ra: AgentAction = { type: 'team_select', teamIds: team('0123') };
-    const rr = consensusTeamRB(T({ consensusLayerRB: 8, consensusMarginRB: 0 }), red, ra, ALLOW);
+    const rr = consensusTeamRB(T({ consensusLayerRB: 8 }), red, ra, ALLOW);
     if (rr.type === 'team_select') expect(rr.teamIds.filter((id) => [P('0'), P('7'), P('8')].includes(id)).length).toBeGreaterThanOrEqual(1);
   });
 });

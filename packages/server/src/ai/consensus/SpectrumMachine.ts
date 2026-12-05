@@ -296,7 +296,8 @@ function initialState(obs: PlayerObservation): MachineState {
 function chainSources(obs: PlayerObservation, me: string, seats: Map<string, SeatState>, propEvent: readonly number[]): Map<string, Set<string>> {
   const out = new Map<string, Set<string>>();
   const add = (id: string, key: string): void => { if (id === me || !seats.has(id)) return; const s = out.get(id) ?? new Set<string>(); s.add(key); out.set(id, s); };
-  const ironRed = [...seats.values()].filter((s) => s.bin === 'ironRed').map((s) => s.id);
+  // 錨：自己不是靠連鎖進鐵紅的（鐵邏輯，或不算連鎖也有兩個以上一致的來源）——暫代版只往外推一層，避免連鎖推連鎖來回震盪
+  const ironRed = [...seats.values()].filter((s) => s.bin === 'ironRed' && (s.pRed >= IRON_LOGIC || s.red.filter((x) => !isChainKey(x)).length - s.blue.length >= 2)).map((s) => s.id);
   const ironBlue = [...seats.values()].filter((s) => s.bin === 'ironBlue');
   obs.voteHistory.forEach((v, i) => {
     for (const x of ironRed) {
@@ -324,23 +325,15 @@ function step(obs: PlayerObservation, e: Ev, k: number, prevState: MachineState,
   const prev = prevState.seats;
   const src = sourceStatesM(view, me, post, ability, prev, thumbs);
   const base = supportsOf(view, me, src, ability, prev);
-  const history = [...prevState.history];
   // 鐵紅／鐵藍：接上鐵邏輯模組時用它的輸出（暫代版的鐵邏輯、連鎖、回溯都停用），自己只定偏紅／中立／偏藍
   const ext = ironProviderRB();
   const verdicts = new Map<string, IronVerdict>(ext ? ext(publicView93(view)).map((v) => [v.id, v] as const) : []);
   const seats = new Map<string, SeatState>();
   for (const [id, old] of prev) seats.set(id, { ...old, rejected: [...old.rejected], pRed: redShare(post, id), source: src.get(id) ?? 'rational', ahead: aheadClass(ability.get(id)?.bits ?? 0), bits: ability.get(id)?.bits ?? 0 });
-  const round = e.round;
-  const setBin = (s: SeatState, to: SpectrumBin, trigger: string): void => {
-    if (s.bin === to) return;
-    history.push({ event: k, round, eventLabel: label, seat: s.id, from: s.bin, to, trigger });
-    if (to === 'ironBlue') s.ironBlueSince = k;
-    if (s.bin === 'ironBlue') s.ironBlueSince = undefined;
-    if (to === 'ironRed' && s.red.some(isChainKey)) machineStats.chainIron++;
-    s.bin = to;
-  };
-  // 定格（反覆做：連鎖推論會帶出新的來源）
-  for (let iter = 0; iter < 6; iter++) {
+  // 一個事件裡可能反覆調整；歷史只記這個事件前後的淨變化與最後的觸發來源
+  const lastTrig = new Map<string, string>();
+  const setBin: SetBin = (s, to, trigger) => { if (s.bin === to) return; s.bin = to; lastTrig.set(s.id, trigger); };
+  for (let iter = 0; iter < 4; iter++) {
     const chain = ext ? new Map<string, Set<string>>() : chainSources(view, me, seats, propEvent);
     let moved = false;
     for (const s of seats.values()) {
@@ -352,14 +345,13 @@ function step(obs: PlayerObservation, e: Ev, k: number, prevState: MachineState,
       const changedVsPrev = red.join('|') !== old.red.join('|') || blue.join('|') !== old.blue.join('|');
       const changedNow = red.join('|') !== s.red.join('|') || blue.join('|') !== s.blue.join('|');
       const ironNow = !ext && (p >= IRON_LOGIC || p <= 1 - IRON_LOGIC);
-      const addedNow = [...red.filter((x) => !s.red.includes(x)).map((x) => `+紅：${sourceKeyLabel(x)}`), ...blue.filter((x) => !s.blue.includes(x)).map((x) => `+藍：${sourceKeyLabel(x)}`)];
-      const removedNow = [...s.red.filter((x) => !red.includes(x)).map((x) => `−紅：${sourceKeyLabel(x)}`), ...s.blue.filter((x) => !blue.includes(x)).map((x) => `−藍：${sourceKeyLabel(x)}`)];
-      const trig = ironNow ? '鐵邏輯' : [...addedNow, ...removedNow].join('；') || [...red.filter((x) => !old.red.includes(x)).map((x) => `+紅：${sourceKeyLabel(x)}`), ...blue.filter((x) => !old.blue.includes(x)).map((x) => `+藍：${sourceKeyLabel(x)}`)].join('；');
+      const diff = (from: readonly string[], to: readonly string[], side: string): string[] => [...to.filter((x) => !from.includes(x)).map((x) => `+${side}：${sourceKeyLabel(x)}`), ...from.filter((x) => !to.includes(x)).map((x) => `−${side}：${sourceKeyLabel(x)}`)];
+      const trig = ironNow ? '鐵邏輯' : [...diff(old.red, red, '紅'), ...diff(old.blue, blue, '藍')].join('；');
       s.red = red;
       s.blue = blue;
-      const verdict = verdicts.get(s.id);
       let lostIron = false;
       if (ext) {
+        const verdict = verdicts.get(s.id);
         if (verdict) { if (s.bin !== verdict.state) { setBin(s, verdict.state, `鐵邏輯模組：${verdict.reason}`); moved = true; } continue; }
         if (s.bin === 'ironRed' || s.bin === 'ironBlue') { setBin(s, 'neutral', '鐵邏輯模組：不再是鐵'); moved = true; lostIron = true; }
       }
@@ -367,45 +359,55 @@ function step(obs: PlayerObservation, e: Ev, k: number, prevState: MachineState,
         let to = cappedBin(p, red, blue);
         if (ext && to === 'ironRed') to = 'leanRed';
         if (ext && to === 'ironBlue') to = 'leanBlue';
-        if (to !== s.bin) { setBin(s, to, trig); moved = true; }
+        if (to !== s.bin) { setBin(s, to, trig || lastTrig.get(s.id) || '來源重新評估'); moved = true; }
       }
     }
-    if (ext) { enforceTotals(seats, history, k, e.round, label, false); if (!moved) break; continue; }
-    // 回溯：鐵紅超過 4 家
-    for (let guard = 0; guard < 9; guard++) {
-      const irons = [...seats.values()].filter((s) => s.bin === 'ironRed');
-      if (irons.length <= RED_MAX) break;
-      const cand = irons.filter((s) => s.pRed < IRON_LOGIC).sort((x, y) => (x.red.some(isChainKey) ? 0 : 1) - (y.red.some(isChainKey) ? 0 : 1) || x.pRed - y.pRed)[0];
-      if (!cand) break;
-      const bad = cand.red.filter(isChainKey).length > 0 ? cand.red.filter(isChainKey) : cand.red.slice(-1);
-      cand.rejected.push(...bad);
-      cand.red = cand.red.filter((x) => !bad.includes(x));
-      machineStats.backtrack++;
-      setBin(cand, cappedBin(cand.pRed, cand.red, cand.blue), `回溯：鐵紅超過 4 家，證偽 ${bad.map(sourceKeyLabel).join('、')}`);
-      moved = true;
+    if (!ext) {
+      // 回溯：鐵紅超過 4 家 → 前面某一格判錯，證偽讓他進鐵紅的來源（連鎖來源優先、後驗最弱的先）
+      for (let guard = 0; guard < 9; guard++) {
+        const irons = [...seats.values()].filter((s) => s.bin === 'ironRed');
+        if (irons.length <= RED_MAX) break;
+        const cand = irons.filter((s) => s.pRed < IRON_LOGIC).sort((x, y) => (x.red.some(isChainKey) ? 0 : 1) - (y.red.some(isChainKey) ? 0 : 1) || x.pRed - y.pRed)[0];
+        if (!cand) break;
+        const bad = cand.red.some(isChainKey) ? cand.red.filter(isChainKey) : cand.red.slice(-1);
+        cand.rejected.push(...bad);
+        cand.red = cand.red.filter((x) => !bad.includes(x));
+        machineStats.backtrack++;
+        setBin(cand, cappedBin(cand.pRed, cand.red, cand.blue), `回溯：鐵紅超過 4 家，證偽 ${bad.map(sourceKeyLabel).join('、')}`);
+        moved = true;
+      }
     }
-    enforceTotals(seats, history, k, e.round, label);
+    if (enforceTotals(seats, setBin, !ext)) moved = true;
     if (!moved) break;
+  }
+  const history = [...prevState.history];
+  for (const s of seats.values()) {
+    const from = prev.get(s.id)!.bin;
+    if (s.bin === from) continue;
+    const trigger = lastTrig.get(s.id) ?? '';
+    history.push({ event: k, round: e.round, eventLabel: label, seat: s.id, from, to: s.bin, trigger });
+    if (s.bin === 'ironBlue') s.ironBlueSince = k;
+    else s.ironBlueSince = undefined;
+    if (s.bin === 'ironRed' && trigger.includes('連鎖')) machineStats.chainIron++;
   }
   return { events: k, seats, history, post, ability };
 }
 
-/** 總數：紅的格子 ≤ 4、藍的格子 ≤ 5；鐵紅滿 4 → 其他鐵藍；鐵藍滿 5 → 其他鐵紅。 */
-function enforceTotals(seats: Map<string, SeatState>, history: BinChange[], k: number, round: number, label: string, closure = true): void {
-  const set = (s: SeatState, to: SpectrumBin, trigger: string): void => {
-    if (s.bin === to) return;
-    history.push({ event: k, round, eventLabel: label, seat: s.id, from: s.bin, to, trigger });
-    if (to === 'ironBlue') s.ironBlueSince = k;
-    s.bin = to;
-  };
+type SetBin = (s: SeatState, to: SpectrumBin, trigger: string) => void;
+
+/** 總數：紅的格子 ≤ 4、藍的格子 ≤ 5；鐵紅滿 4 → 其他鐵藍；鐵藍滿 5 → 其他鐵紅（`closure`）。回傳有沒有改。 */
+function enforceTotals(seats: Map<string, SeatState>, set: SetBin, closure: boolean): boolean {
+  let moved = false;
+  const put = (s: SeatState, to: SpectrumBin, trigger: string): void => { if (s.bin !== to) { set(s, to, trigger); moved = true; } };
   const all = [...seats.values()];
   const reds = all.filter((s) => isRedBin(s.bin)).sort((a, b) => (a.bin === 'ironRed' ? 0 : 1) - (b.bin === 'ironRed' ? 0 : 1) || b.pRed - a.pRed);
-  for (const s of reds.slice(RED_MAX)) if (s.bin === 'leanRed') set(s, 'neutral', '總數：紅的格子至多 4 家');
+  for (const s of reds.slice(RED_MAX)) if (s.bin === 'leanRed') put(s, 'neutral', '總數：紅的格子至多 4 家');
   const blues = all.filter((s) => isBlueBin(s.bin)).sort((a, b) => (a.bin === 'ironBlue' ? 0 : 1) - (b.bin === 'ironBlue' ? 0 : 1) || a.pRed - b.pRed);
-  for (const s of blues.slice(BLUE_MAX)) if (s.bin === 'leanBlue') set(s, 'neutral', '總數：藍的格子至多 5 家');
-  if (!closure) return;
-  if (all.filter((s) => s.bin === 'ironRed').length === RED_MAX) for (const s of all) if (s.bin !== 'ironRed') set(s, 'ironBlue', '總數：4 紅已定');
-  if (all.filter((s) => s.bin === 'ironBlue').length === BLUE_MAX) for (const s of all) if (s.bin !== 'ironBlue') set(s, 'ironRed', '總數：5 藍已定');
+  for (const s of blues.slice(BLUE_MAX)) if (s.bin === 'leanBlue') put(s, 'neutral', '總數：藍的格子至多 5 家');
+  if (!closure) return moved;
+  if (all.filter((s) => s.bin === 'ironRed').length === RED_MAX) for (const s of all) if (s.bin !== 'ironRed') put(s, 'ironBlue', '總數：4 紅已定');
+  if (all.filter((s) => s.bin === 'ironBlue').length === BLUE_MAX) for (const s of all) if (s.bin !== 'ironBlue') put(s, 'ironRed', '總數：5 藍已定');
+  return moved;
 }
 
 /**

@@ -40,6 +40,7 @@ import { SPECTRUM_LABEL, type SpectrumBin } from '../src/ai/consensus/ConsensusL
 import { AHEAD_LABEL, machineStats, SOURCE_LABEL, spectrumMachine, type MachineState } from '../src/ai/consensus/SpectrumMachine';
 import { classOf, ruleVector, teamViolates } from '../src/ai/consensus/ConsensusTeam';
 import { strongPool, type RatingRow } from '../src/ai/infl/strongCohort';
+import { ironProviderRB, setIronProviderRB } from '../src/ai/consensus/ironInterface';
 
 const argv = process.argv.slice(2);
 const arg = (name: string): string | undefined => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
@@ -419,7 +420,7 @@ function partMachine(out: string): void {
       chain.backtrack += bt; if (bt > 0) chain.gamesWithBacktrack++;
       for (const h of m.history) {
         if (h.to !== 'ironRed') continue;
-        const viaChain = h.trigger.includes('連鎖');
+        const viaChain = h.trigger.includes('連鎖') || h.trigger.includes('cascade');
         if (viaChain) { chain.chainIron++; if (isRedSeat(h.seat)) chain.chainIronRed++; }
       }
       for (const s of m.seats.values()) {
@@ -470,7 +471,60 @@ function partTrace(out: string): void {
   console.log(`trace → ${out}（${BINS.length} 格）`);
 }
 
-function main(): void {
+/**
+ * `--iron-module PATH`：接上鐵邏輯模組（`ironInterface.ts`）。PATH 的模組要 export `ironRead(history)`，回傳
+ * `{ seats: { [id]: { status: 'red' | 'blue' | 'open', reasons: { kind, rule? }[] } } }`（`claude/iron-logic-full` 的 `IronRead.ts`）。
+ */
+async function plugIron(): Promise<void> {
+  const ip = arg('--iron-module');
+  if (!ip) return;
+  type R = { seats: Record<string, { status: 'red' | 'blue' | 'open'; reasons: { kind: string; rule?: string; round?: number }[] }> };
+  const mod = (await import(path.resolve(ip))) as { ironRead: (h: PlayerObservation) => R };
+  setIronProviderRB((obs) => Object.entries(mod.ironRead(obs).seats).filter(([, s]) => s.status !== 'open')
+    .map(([id, s]) => ({ id, state: s.status === 'red' ? 'ironRed' as const : 'ironBlue' as const, reason: s.reasons.map((r) => `${r.kind}${r.rule ? ` ${r.rule}` : ''}${r.round ? ` 第${r.round}局` : ''}`).join('、') || s.status })));
+}
+
+/** 暫代版（狀態機自己的鐵邏輯＋連鎖＋回溯）和鐵邏輯模組（`--iron-module`）在每一局局末（一個忠臣觀察者）對每一家的判定。 */
+function partIronCompare(out: string): void {
+  const ext = ironProviderRB();
+  if (!ext) throw new Error('--part ironcompare needs --iron-module PATH');
+  const t = tuning();
+  const opts = bayesOptionsOf(t);
+  const optsKey = describeAgentTuning(t);
+  const half = arg('--half');
+  const gs = humanGames().filter((g) => !half || g.hb === half).slice(0, Number(arg('--limit') ?? '1000000'));
+  const [sk, sn] = shard();
+  const cells: Record<string, { n: number; red: number }> = {};
+  const examples: string[] = [];
+  gs.forEach((d, gi) => {
+    if (gi % sn !== sk) return;
+    const g = d.game;
+    const ls = g.seatRoles.findIndex((r) => r === 'loyal') + 1;
+    if (ls <= 0 || g.proposals.length === 0) return;
+    const obs = hideLobbyOrder(buildReplayObservation(g, ls, { kind: 'team_select', proposal: g.proposals.length - 1 }));
+    setIronProviderRB(null);
+    const m = withSeededRandom(`${g.id}|${ls}|ic`, () => spectrumMachine(obs, opts, optsKey));
+    setIronProviderRB(ext);
+    const v = new Map(ext(publicView93(obs)).map((x) => [x.id, x] as const));
+    for (const s of m.seats.values()) {
+      const a = s.bin === 'ironRed' ? '紅' : s.bin === 'ironBlue' ? '藍' : '—';
+      const b = v.get(s.id)?.state === 'ironRed' ? '紅' : v.get(s.id)?.state === 'ironBlue' ? '藍' : '—';
+      const k = `暫代${a}|模組${b}`;
+      const c = cells[k] ?? (cells[k] = { n: 0, red: 0 });
+      c.n++;
+      if (RED.has(g.seatRoles[Number(s.id.slice(1)) - 1])) c.red++;
+      if (a !== b && examples.length < 12) {
+        const last = [...m.history].reverse().find((h) => h.seat === s.id);
+        examples.push(`暫代${a}／模組${b}：暫代的觸發「${last?.trigger ?? '—'}」；模組的原因「${v.get(s.id)?.reason ?? '—'}」`);
+      }
+    }
+  });
+  fs.writeFileSync(out, JSON.stringify({ half: half ?? 'all', games: gs.length, cells, examples }));
+  console.log(`ironcompare → ${out}`);
+}
+
+async function main(): Promise<void> {
+  await plugIron();
   const part = arg('--part');
   const out = arg('--json') ?? 'consensus.json';
   if (part === 'fit') return partFit(out);
@@ -478,6 +532,7 @@ function main(): void {
   if (part === 'agree') return partAgree(out);
   if (part === 'machine') return partMachine(out);
   if (part === 'trace') return partTrace(out);
+  if (part === 'ironcompare') return partIronCompare(out);
   throw new Error('--part fit|accuracy|agree|machine|trace');
 }
-main();
+void main();
