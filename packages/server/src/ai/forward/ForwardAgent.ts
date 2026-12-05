@@ -56,6 +56,12 @@ import { merlinDoomedRedCover } from '../MerlinCover';
 import { mordredHideR1Card, redCleanApproveVote, redHideEarlyCard, redHideR1Card, redHideReuseCard } from '../RedRound2';
 import { goodCleanVoteReject, goodKeyVoteReject, goodTailVote } from '../GoodCleanVote';
 import { loyalTailWhiteNow, mpTailWhiteNow } from '../GoodVoteAlt';
+import { exposedWhiteNowWC } from '../wikicov/ExposedWhite';
+import { rbrR4TeamWC } from '../wikicov/RbrR4';
+import { noNextTailTeamWC } from '../wikicov/NoNextTail';
+import { oberonHideNowWC } from '../wikicov/OberonHide';
+import { doubleTailBlackWC } from '../wikicov/DoubleTail';
+import { sourceReadTargetWC } from '../wikicov/SourceRead';
 import { redCleanWhiteNow, redKeyWhiteVote, redLoyalLeadEarlyNow, redNormalVoteNow, redVoteCritical } from '../RedVoteCamouflage';
 import { redCleanLookTeam, redDivisionReject } from '../RedRound4';
 import { goodCleanLeadTeam } from '../GoodRound5';
@@ -801,6 +807,27 @@ export class ForwardAgent implements AvalonAgent {
     // 表壞認定規則（ObserverRules.ts；站長 2026-11-30「不論怎麼樣只要做了就會被當成紅方的 => 這種行動應該是所有角色都不會做」）：所有角色、
     // 非強制的提議與投票；已經被公開證明是紅的座位不管。最後一步，任何一條路徑挑出來的動作都要過。
     let a = (this.baseline.tuning.showBadRules ?? 0) > 0 ? enforceObserverRules(obs, d.action) : d.action;
+    // 百科覆蓋缺口 3 `wcExposedWhiteWC`（wikicov/ExposedWhite.ts；站長 11/05「表壞就一直表壞」）：已曝光的紅方無限開白；硬約束（奧伯倫在藍方聽牌、
+    // 紅方持湖者自己宣紅的人在隊上）照舊。關著：不變。
+    let wcNote = '';
+    if (a.type === 'team_vote' && !a.vote && exposedWhiteNowWC(this.baseline.tuning, obs)
+      && !oberonMatchPointReject(this.baseline.tuning, obs) && !redVouchOnTeamReject(this.baseline.tuning, obs)) {
+      a = { type: 'team_vote', vote: true };
+      wcNote = 'exposed red: white on every proposal (wiki gap 3)';
+    }
+    // 百科覆蓋缺口 6 `wcDoubleTailWC`（wikicov/DoubleTail.ts；百科 W206-22）：洗尾的外白先看雙尾派。關著：不變。
+    if (a.type === 'team_vote' && a.vote && obs.currentLeader !== obs.myPlayerId && doubleTailBlackWC(this.baseline.tuning, obs, a.vote)) {
+      a = { type: 'team_vote', vote: false };
+      wcNote = 'double tail: washing this tail hands next round to a more suspect tail (wiki gap 6)';
+    }
+    // 百科覆蓋缺口 9 `wcSourceReadWC`（wikicov/SourceRead.ts；百科 W12-21、W12-15）：刺客不刺只跟隨別人資訊的人。關著：不變。
+    if (a.type === 'assassinate') {
+      const src = sourceReadTargetWC(this.baseline.tuning, obs, a.targetId);
+      if (src !== null && src !== a.targetId) {
+        a = { type: 'assassinate', targetId: src };
+        wcNote = 'assassin: the target only followed others; shoot the source (wiki gap 9)';
+      }
+    }
     // Round 97 `entropyCore97` (Round97.ts): bit 4 = the recognised reds never put in more fail cards than the mission needs; bit 8 = the
     // per-term breakdown of votes / assassinations for the decision trace (does not change them). Off: unchanged.
     if ((this.baseline.tuning.entropyCore97 ?? 0) > 0) {
@@ -813,6 +840,7 @@ export class ForwardAgent implements AvalonAgent {
         entropyAssassinInfo97(this.baseline.tuning, obs, worldLineReadout75(this.baseline.tuning, obs)?.merlin ?? null);
       }
     }
+    if (wcNote) return { ...d, action: a, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → ${wcNote}` } };
     return a === d.action ? d : { ...d, action: a, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → ${a.type === 'quest_vote' ? 'information core: no more fail cards than needed (round 97)' : '表壞認定規則（公開確定）'}` } };
   }
 
@@ -1211,6 +1239,23 @@ export class ForwardAgent implements AvalonAgent {
         || teamGateBreach(obs, certaintyFor(obs), team, obs.currentRound ?? 1, this.gates) === null) && !ownVoteRejects(t, obs, team) && this.thumbOk39(obs, team)));
       const sp = spreadLeadTeam(t, obs, d.action.teamIds, ok);
       if (sp) return { ...d, action: { type: 'team_select', teamIds: sp }, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a team without me (外灑; RSI red-blue pooling)` } };
+    }
+    // 百科覆蓋缺口 2 `wcRbrR4WC`（wikicov/RbrR4.ts；百科 W207-4）：紅藍紅進第 4 局，忠臣／派西隊長不照派第 2 局開藍的隊。關著：不變。
+    if (d.action.type === 'team_select' && (this.baseline.tuning.wcRbrR4WC ?? 0) > 0) {
+      const t = this.baseline.tuning;
+      const ok = (team: readonly string[]): boolean => observerTeamBreach(obs, team) === null && (!anyGate(this.gates)
+        || teamGateBreach(obs, certaintyFor(obs), team, obs.currentRound ?? 1, this.gates) === null) && !ownVoteRejects(t, obs, team) && this.thumbOk39(obs, team);
+      const rbr = rbrR4TeamWC(t, obs, d.action.teamIds, ok);
+      if (rbr) return { ...d, action: { type: 'team_select', teamIds: rbr }, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → red-blue-red: not the R2 team whole (wiki gap 2)` } };
+    }
+    // 百科覆蓋缺口 4 `wcNoNextTailWC`（wikicov/NoNextTail.ts；百科 W21-10、W206-15）：相認紅隊長帶隊友時不帶下一局的尾家。關著：不變。
+    if (d.action.type === 'team_select' && (this.baseline.tuning.wcNoNextTailWC ?? 0) > 0) {
+      const nt = noNextTailTeamWC(this.baseline.tuning, obs, d.action.teamIds, (team) => observerTeamBreach(obs, team) === null);
+      if (nt) return { ...d, action: { type: 'team_select', teamIds: nt }, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → with a teammate: not next round's tail leader (wiki gap 4)` } };
+    }
+    // 百科覆蓋缺口 5 `wcOberonHideWC`（wikicov/OberonHide.ts；百科 W156-4、W32-3）：奧伯倫確認隊上有夠多相認紅才藏。聽牌照舊（A1 不動）。關著：不變。
+    if (d.action.type === 'quest_vote' && d.action.vote === 'fail' && oberonHideNowWC(this.baseline.tuning, obs, true)) {
+      return this.ruleDecision(obs, { type: 'quest_vote', vote: 'success' }, 'oberon: a sure recognised red on the mission fails it (wiki gap 5)');
     }
     // RSI red-blue `redHideMidRB` (owner 12/03「出失敗的時機與機率」): a red alone on an R3+ mission before red's match point plays success at a rate (A1 untouched).
     if (d.action.type === 'quest_vote' && d.action.vote === 'fail' && (this.baseline.tuning.redHideMidRB ?? 0) > 0
