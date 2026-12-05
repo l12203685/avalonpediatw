@@ -250,7 +250,7 @@ describe('AgentTuning — flags', () => {
     expect(AGENT_TUNING_ENV.assassinVisibleRedTier).toBe('AVALON_TUNING_ASSASSIN_VISIBLE_RED_TIER');
     expect(AGENT_TUNING_ENV.assassinVisibleRedLikelihood).toBe('AVALON_TUNING_ASSASSIN_VISIBLE_RED_LIKELIHOOD');
     expect(describeAgentTuning(DEFAULT_AGENT_TUNING)).toBe(
-      'r3NormalVotePrior=0.6,r3NormalVotePriorEvilOnly,goodLakeTargetMostSuspicious,humanQuestCardRules,assassinModel,' +
+      'r3NormalVotePrior=0.6,consensusLayerRB=7,r3NormalVotePriorEvilOnly,goodLakeTargetMostSuspicious,humanQuestCardRules,assassinModel,' +
         'evilLakeHumanStrategy,evilVouchFollowUp,evilLakeFrameHumanRate,goodLakeInfoMax,' +
         'goodVouchFollowUp,teamReuse,redR1Teammate,percivalNoThumbsR1,' +
         'percivalR1ThumbOnThumb,goodQuestSuccessGuard,assassinHeuristicVisibility,' +
@@ -301,6 +301,8 @@ describe('AgentTuning — flags', () => {
     Object.assign(before1G, { knightCopyAny95: 0, knightExactCopy95: 0 });
     // 站長裁定 2026-12-03（#371 第 95 回合 2A、3A）：knightRideGuard94=1（AI騎士 殘差層）、r12Mix94=0.5＋r12MixSide94=2（紅方 1-2 照真人比例）joined the default.
     Object.assign(before1G, { knightRideGuard94: 0, r12Mix94: 0, r12MixSide94: 0 });
+    // 站長裁定 2026-12-05（PR #410）：共識層的藍方三個位元 consensusLayerRB=7 joined the default（紅方位元 8 維持關）。
+    Object.assign(before1G, { consensusLayerRB: 0 });
     expect(describeAgentTuning(before1G)).toBe(
       'r3NormalVotePrior=0.6,r3NormalVotePriorEvilOnly,goodLakeTargetMostSuspicious,humanQuestCardRules,assassinModel,' +
         'evilLakeHumanStrategy,evilVouchFollowUp,evilLakeFrameHumanRate,goodLakeInfoMax,' +

@@ -27,11 +27,12 @@ const ALLOW = (): boolean => true;
 const postOf = (obs: PlayerObservation): Post => { const b = bayesWorlds(obs, bayesOptionsOf(T({}))); return { worlds: b.worlds, wts: b.wts, bitOf: b.bitOf }; };
 
 describe('consensus layer knobs', () => {
-  it('default off, parse, env, describe', () => {
-    expect(DEFAULT_AGENT_TUNING.consensusLayerRB).toBe(0);
+  it('default: the blue bits on (7, owner 12/05), red bit 8 off; legacy off; parse, env, describe', () => {
+    expect(DEFAULT_AGENT_TUNING.consensusLayerRB).toBe(7);
+    expect(DEFAULT_AGENT_TUNING.consensusLayerRB & 8).toBe(0);
     expect(LEGACY_AGENT_TUNING.consensusLayerRB).toBe(0);
     for (const k of CONSENSUS_TUNING_KEYS_RB) {
-      expect(DEFAULT_AGENT_TUNING[k]).toBe(CONSENSUS_DEFAULTS_RB[k]);
+      if (k !== 'consensusLayerRB') expect(DEFAULT_AGENT_TUNING[k]).toBe(CONSENSUS_DEFAULTS_RB[k]);
       expect(AGENT_TUNING_ENV[k]).toMatch(/^AVALON_TUNING_CONSENSUS_/);
     }
     expect(parseTuningFlag('consensusLayerRB')).toEqual({ consensusLayerRB: 15 });
@@ -52,7 +53,7 @@ describe('consensus layer knobs', () => {
     const obs = obsAt(REC, { kind: 'team', seat: '1' });
     const a: AgentAction = { type: 'team_select', teamIds: team('1459') };
     const before = JSON.stringify(consensusStats.seen);
-    expect(consensusTeamRB(T({}), obs, a, ALLOW)).toBe(a);
+    expect(consensusTeamRB(T({ consensusLayerRB: 0 }), obs, a, ALLOW)).toBe(a);
     expect(JSON.stringify(consensusStats.seen)).toBe(before);
   });
 });
@@ -176,7 +177,7 @@ describe('five-bin machine', () => {
       const vobs = { ...obs, gamePhase: 'team_vote', proposedTeam: team('1459'), failCount: 0 } as PlayerObservation;
       expect(consensusActRB(T({ consensusLayerRB: 1 }), vobs, { type: 'team_vote', vote: true })).toEqual({ type: 'team_vote', vote: false });
       expect(consensusActRB(T({ consensusLayerRB: 1 }), { ...vobs, failCount: 4 } as PlayerObservation, { type: 'team_vote', vote: true })).toEqual({ type: 'team_vote', vote: true });
-      expect(consensusActRB(T({}), vobs, { type: 'team_vote', vote: true })).toEqual({ type: 'team_vote', vote: true });
+      expect(consensusActRB(T({ consensusLayerRB: 0 }), vobs, { type: 'team_vote', vote: true })).toEqual({ type: 'team_vote', vote: true });
       // 派隊：鐵紅永遠不選
       const r = consensusTeamRB(T({ consensusLayerRB: 1 }), obs, { type: 'team_select', teamIds: team('1459') }, ALLOW);
       if (r.type === 'team_select') expect(r.teamIds).not.toContain(P('9'));

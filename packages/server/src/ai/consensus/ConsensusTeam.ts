@@ -16,6 +16,7 @@
  * 湖（`consensusLakeRB`）：站長 12/05 裁定（轉述）：「鐵藍必選」只用在派票，湖中照好人資訊最大化。五格的必選、排除都不套；
  *   引擎原本的湖（`goodLakeInfoMax`，預設開）就是資訊最大化，照它。只有它挑到五格裡的鐵藍或鐵紅（湖了沒有資訊）時才換：
  *   合法目標裡不在鐵格、不違反 `observerLakeBreach` 的人，挑結果最不確定的（二元熵最大＝結果最能改變好人判斷）。派西用忠臣的格子（INV-PL2）。
+ *   還湖（上一湖宣告自己紅）照引擎、不換。
  * 派隊另外守住硬不變量 INV-PR1、INV-K1（`hardOk`）。
  * 刺殺（`consensusKillRB`，紅方位元 8）：候選＝不是已知隊友的人，照（公開視角的）鐵藍 → 偏藍 → 中立 → 偏紅 → 鐵紅；
  *   同一格裡超前方向對／延伸的人先、超前未定其次。引擎原本的目標在最前面那一格就不動。
@@ -126,6 +127,9 @@ export function consensusTeamRB(tuning: Readonly<AgentTuning>, obs: PlayerObserv
   if (!action.teamIds.includes(me)) return action;
   const size = action.teamIds.length;
   const round = obs.currentRound ?? 1;
+  // 派西第 1 局照引擎：站長的第 1 局拇指規則（不派拇指；拇指派了另一根拇指時，被派的那根要上派西的隊）是正向的要求，
+  // 五格在第 1 局幾乎全是中立，換隊只會把未定的拇指排掉、弄壞例外
+  if (kind === 'percival' && round === 1) return action;
   const need = failsRequired(obs, round);
   const k0 = key(action.teamIds);
   const all = teamsWithMe97(obs, size);
@@ -233,6 +237,8 @@ export function consensusLakeRB(tuning: Readonly<AgentTuning>, obs: PlayerObserv
   if (obs.publicLoyalView === true || obs.redLoyalView === true) return target;
   const kind = kindOf(mode, obs);
   if (!kind || kind === 'red') return target;
+  // 還沒有任何提議（真實的局不會發生）：沒有公開格子可讀，照引擎
+  if (obs.voteHistory.length === 0) return target;
   consensusStats.lake.seen++;
   // 派西的湖用忠臣的格子（INV-PL2：派西湖的人＝帶著「兩根拇指剛好一紅」的忠臣會湖的人）
   // （同一份觀察、角色換成忠臣，拇指照留——和不變量檢查用的觀察一樣；位元 1、2 都開時兩邊才會一致）
@@ -240,6 +246,10 @@ export function consensusLakeRB(tuning: Readonly<AgentTuning>, obs: PlayerObserv
   // 資訊最大化：鐵藍、鐵紅湖了沒有資訊。引擎的目標不在鐵格就照引擎（它本身就是資訊最大化）
   const iron = (id: string): boolean => { const b = m.seats.get(id)?.bin; return b === 'ironBlue' || b === 'ironRed'; };
   if (!iron(target)) return target;
+  // 還湖（上一湖宣告自己紅 → 把湖交給確定是好人的人；站長「還湖照舊 100% 硬」）：照引擎，不換（和 IronRead 的 L-BLUE 例外同一條）
+  const lakes = obs.lakeHistory ?? [];
+  const prevLake = lakes[lakes.length - 1];
+  if (prevLake && prevLake.declaredClaim === 'evil' && prevLake.targetId === obs.myPlayerId) return target;
   const ok = valid.filter((id) => !iron(id) && observerLakeBreach(obs, obs.myPlayerId, id) === null);
   if (ok.length === 0) return target;
   const info = (id: string): number => { const p = Math.min(Math.max(m.seats.get(id)?.pRed ?? 0.5, 1e-9), 1 - 1e-9); return -(p * Math.log2(p) + (1 - p) * Math.log2(1 - p)); };

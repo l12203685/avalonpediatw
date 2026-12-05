@@ -2,7 +2,7 @@
  * 共識層（`ConsensusLayer.ts`）的開關與參數。放在自己的檔案裡，`AgentTuning.ts` 只用幾行把它們接進去（`extends`、展開預設、解析、描述），
  * 方便和同時在改 `AgentTuning.ts` 的其他工作合併。這個檔不 import 任何東西（`AgentTuning.ts` 會 import 它）。
  *
- * `consensusLayerRB`（位元，0 = 關；關著時對局逐一相同）：整個共識層（五格狀態機＋五格決策鐵規則，`SpectrumMachine.ts`、`ConsensusTeam.ts`）
+ * `consensusLayerRB`（位元，0 = 關；關著時對局逐一相同；`DEFAULT_AGENT_TUNING` 預設 7 = 藍方三個位元，見 `CONSENSUS_ON_RB`）：整個共識層（五格狀態機＋五格決策鐵規則，`SpectrumMachine.ts`、`ConsensusTeam.ts`）
  *   對哪些角色開：1 = 忠臣；2 = 派西維爾（多看雙拇指）；4 = 梅林（梅林學忠臣：用公開視角的格子）；8 = 紅方隊長與刺客（讀藍方的格子）。
  *   五格決策是鐵規則，不是可調參數；開關只控制開或關。
  * 其他鍵（α、κ、δ、μ、B、θ）只給連續版的比較用（`ConsensusLayer.ts` 的 `consensusTerms`／`sourceStates`、`scripts/consensusStudy.ts`
@@ -37,7 +37,7 @@ export const CONSENSUS_TUNING_KEYS_RB: readonly ConsensusTuningKeyRB[] = [
   'consensusThumbRB',
 ];
 
-/** 預設：開關關、權重是真人局前半擬合的值（`scripts/consensusStudy.ts --part fit`；`docs/ai/consensus_layer.md`）。 */
+/** 關著的值（`LEGACY_AGENT_TUNING` 用）：開關關、權重是真人局前半擬合的值（`scripts/consensusStudy.ts --part fit`；`docs/ai/consensus_layer.md`）。 */
 export const CONSENSUS_DEFAULTS_RB: Readonly<ConsensusTuningRB> = Object.freeze({
   consensusLayerRB: 0,
   consensusAbilityRB: 1,
@@ -47,6 +47,12 @@ export const CONSENSUS_DEFAULTS_RB: Readonly<ConsensusTuningRB> = Object.freeze(
   consensusMerlinSlackRB: 1,
   consensusThumbRB: 0.8,
 });
+
+/**
+ * `DEFAULT_AGENT_TUNING` 用的值：藍方三個位元預設開（1 忠臣 | 2 派西 | 4 梅林 = 7）。站長 12/05 裁定（轉述）：站長提的開關即使勝率沒升也預設開，
+ * 因為其他因素可能還沒調好。紅方位元 8（照公開格子刺殺）是我們自己加的，不是站長提的，維持關。
+ */
+export const CONSENSUS_ON_RB: Readonly<ConsensusTuningRB> = Object.freeze({ ...CONSENSUS_DEFAULTS_RB, consensusLayerRB: 7 });
 
 export const CONSENSUS_ENV_RB: Readonly<Record<ConsensusTuningKeyRB, string>> = Object.freeze({
   consensusLayerRB: 'AVALON_TUNING_CONSENSUS_LAYER_RB',

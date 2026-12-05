@@ -164,7 +164,7 @@
 import { AVALON_CONFIG } from '@avalon/shared';
 import type { PlayerObservation } from './types';
 import { lockIronLogic } from './IronLogic';
-import { CONSENSUS_DEFAULTS_RB, CONSENSUS_ENV_RB, CONSENSUS_TUNING_KEYS_RB, describeConsensusRB, isConsensusKeyRB, parseConsensusFlagRB, type ConsensusTuningRB } from './consensus/consensusTuning';
+import { CONSENSUS_DEFAULTS_RB, CONSENSUS_ENV_RB, CONSENSUS_ON_RB, CONSENSUS_TUNING_KEYS_RB, describeConsensusRB, isConsensusKeyRB, parseConsensusFlagRB, type ConsensusTuningRB } from './consensus/consensusTuning';
 
 export interface AgentTuning extends ConsensusTuningRB {
   /** R3+ 正常票先驗：加到正常票候選的分數；0 = 關閉。 */
@@ -3087,7 +3087,7 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
  * 整個退回舊的線上做法：AVALON_BOT_LAKE_VIA_AGENT=0（GameServer）。
  */
 export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
-  ...CONSENSUS_DEFAULTS_RB,
+  ...CONSENSUS_ON_RB,
   r3NormalVotePrior: 0.6,
   r3NormalVotePriorEvilOnly: true,
   evilLakeClaimAlwaysGood: false,

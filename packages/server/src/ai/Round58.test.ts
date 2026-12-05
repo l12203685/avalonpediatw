@@ -14,7 +14,8 @@ import { withSeededRandom } from './benchmark/agreement';
 import { buildReplayObservation, seatId, seatOfId } from './benchmark/replayObservation';
 import type { ReplayGame, ReplayProposal } from './benchmark/sheetsReplay';
 
-const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, ...over });
+// 共識層（PR #410，藍方位元預設開）的梅林位元會換掉 3-5 的隊；這裡量的是梅林自己那幾個開關，共識層關
+const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, consensusLayerRB: 0, ...over });
 const obsAt = (round: number, failCount: number, role = 'merlin'): PlayerObservation =>
   ({ myRole: role, currentRound: round, failCount } as unknown as PlayerObservation);
 
