@@ -162,7 +162,8 @@ describe('GoodLakeFollowUp — ForwardAgent wiring', () => {
   it('switch off: the usual R3 pick leaves out the vouched seat (it sat on the failed mission); on: it is on the team', () => {
     const o = obs({});
     const off = teamOf(forward(PROD_OFF).decide(o));
-    expect(off).not.toContain('P5');
+    // 鐵邏輯（IronGate.ts，站長 2026-12-05；沒有開關）：開關關著也要派——湖鏈 a > b o，派 a 就要派 b（R-CHAIN）。
+    expect(off).toContain('P5');
     const d = forward(PROD_ON).decide(o);
     expect(d.reasoningTrace.usedFallback).toBe(false);
     const on = teamOf(d);
@@ -209,7 +210,8 @@ describe('GoodLakeFollowUp — ForwardAgent wiring', () => {
       failCount: 4,
       voteHistory: [...VOTES, rejected(1, 'P6'), rejected(2, 'P7'), rejected(3, 'P8'), rejected(4, 'P9')],
     });
-    expect(teamOf(forward(PROD_OFF).decide(forced))).not.toContain('P5');
+    // 鐵邏輯（IronGate.ts，站長 2026-12-05；沒有開關）：強制局、開關關著也一樣（R-CHAIN）。
+    expect(teamOf(forward(PROD_OFF).decide(forced))).toContain('P5');
     const d = forward(PROD_ON).decide(forced);
     expect(d.reasoningTrace.usedFallback).toBe(false);
     expect(teamOf(d)).toHaveLength(4);
@@ -272,7 +274,8 @@ describe('GoodLakeFollowUp — ForwardAgent wiring', () => {
       ],
       lakeHistory: [{ round: 2, holderId: 'P4', targetId: 'P1', declaredClaim: 'evil' }],
     });
-    expect(teamOf(forward(PROD_OFF, 'P4').decide(o))).toContain('P1');
+    // 鐵邏輯（IronGate.ts，站長 2026-12-05；沒有開關）：自己湖過說壞的人，在自己的主觀視角是鐵紅（R-RED），開關關著也不放回去。
+    expect(teamOf(forward(PROD_OFF, 'P4').decide(o))).not.toContain('P1');
     const d = forward(PROD_ON, 'P4').decide(o);
     expect(d.reasoningTrace.usedFallback).toBe(false);
     const team = teamOf(d);

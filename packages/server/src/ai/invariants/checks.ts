@@ -343,7 +343,7 @@ function checkShowBadLake(obs: PlayerObservation, target: string, L: Ledger, val
 // ── 鐵邏輯（IronGate.ts／IronRead.ts；站長 2026-12-05「從任意第三方去讀每個人的主觀視角，也必須成立」）──
 
 const IR_EXPOSED = '自己已經是鐵紅（公開或讀法）';
-const IR_WIN = '紅方刻意出手而且值得（認得的紅夠這局失敗，且強制局或紅方已兩敗）';
+const IR_WIN = '紅方刻意出手而且值得（這隊一定失敗，且強制局或紅方已兩敗）';
 const IR_NONE = '沒有任何一隊／目標不違反';
 
 function campIr(obs: PlayerObservation): 'good' | 'evil' { return obs.seatTeam ?? obs.myTeam; }

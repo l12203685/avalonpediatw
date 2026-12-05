@@ -5,8 +5,8 @@
  *   - 藍方（梅林、派西、忠臣）：一律不違反，沒有例外（強制局也一樣）；只當閘門的規則（R-OVER／V-OVER：外白太多）也算。
  *   - 紅方：會被讀成鐵紅的違反不做，除了兩個例外（`ironExemption`）——
  *       exposed  自己已經是鐵紅（公開的任務／湖或之前的讀法）：再讀一次也沒有新資訊；
- *       win      刻意出手而且值得：隊上自己認得的紅（自己＋看得到的隊友）夠這一局失敗，而且這一隊一定會出任務（強制局）或
- *                紅方已經兩敗（通過就是第三敗、直接贏）。百科 wiki-206 的「尾家紅方故意表壞」、站長 11/30 的紅方兩敗例外。
+ *       win      刻意出手而且值得：這一隊一定失敗（隊上自己認得的紅——自己＋看得到的隊友——夠這一局失敗，或自己的確定層證明
+ *                一定失敗），而且這一隊一定會出任務（強制局）或紅方已經兩敗（通過就是第三敗、直接贏）。百科 wiki-206 的「尾家紅方故意表壞」、站長 11/30 的紅方兩敗例外。
  *     只當閘門的規則（外白太多）不會被讀成鐵紅，紅方不受限。
  *
  * 和 `IronLogic.ts` 的兩道閘門同一級：**沒有開關**，任何 AgentTuning、AI騎士、環境變數都關不掉（`enforceIronRules` 在
@@ -19,6 +19,9 @@ import { IRON_GATE_ONLY, PROTECT_SOFT, endorsedThisRound, failsRequiredOf, ironV
 import { observerTeamBreach } from './ObserverRules';
 import { teamGateBreach } from './LogicGates';
 import { provenReds } from './ProvenRed';
+
+/** 決策紀錄（ForwardAgent 的 summary、explain.ts）裡表示「鐵邏輯閘門換掉了這個動作」的字。 */
+export const IRON_TRACE = '鐵邏輯（第三方讀主觀視角）';
 
 /** 診斷計數（不影響決策）。 */
 export const ironGateStats = { teamFixed: 0, teamNoFix: 0, voteFixed: 0, lakeFixed: 0, declareFixed: 0 };
@@ -33,11 +36,17 @@ export function ironExemption(obs: PlayerObservation, team: readonly string[], v
   const me = obs.myPlayerId;
   if (view.exposed(me)) return 'exposed';
   const round = obs.currentRound ?? 1;
-  const known = team.filter((id) => id === me || obs.knownEvils.includes(id)).length;
-  if (known < failsRequiredOf(obs, round)) return null;
   const forced = (obs.failCount ?? 0) >= 4 && obs.gamePhase === 'team_select';
   const fails = (obs.questResults ?? []).filter((r) => r === 'fail').length;
-  return forced || fails >= 2 ? 'win' : null;
+  if (!forced && fails < 2) return null;
+  // 這一隊一定失敗：自己認得的紅夠，或自己（紅方、含視野）的確定層證明一定失敗（例：看不到的奧伯倫一定在隊上）。
+  const known = team.filter((id) => id === me || obs.knownEvils.includes(id)).length;
+  if (known >= failsRequiredOf(obs, round)) return 'win';
+  try {
+    return buildCertainty(obs).provablyFailable(team, round) ? 'win' : null;
+  } catch {
+    return null;
+  }
 }
 
 /**

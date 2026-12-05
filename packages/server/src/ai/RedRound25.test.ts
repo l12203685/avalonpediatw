@@ -114,8 +114,9 @@ describe('bite (鐵咬)', () => {
   it('the agent rejects the biting team with the knob on', () => {
     const agent = (t: AgentTuning) => new ForwardAgent('P9', new HeuristicAgent('P9', undefined, undefined, t));
     expect(withSeededRandom('r25-bite', () => agent(T({ oberonBiteReject: 1 })).act(oberonBitten()))).toEqual({ type: 'team_vote', vote: false });
-    // Without the knob the post-fail approve bias (`biasForOberon` +1.5) whites it — the 鐵咬 admission.
-    expect(withSeededRandom('r25-bite', () => agent(T()).act(oberonBitten()))).toEqual({ type: 'team_vote', vote: true });
+    // Without the knob the post-fail approve bias (`biasForOberon` +1.5) used to white it — the 鐵咬 admission.
+    // 鐵邏輯（IronGate.ts，站長 2026-12-05；沒有開關）：會被讀成鐵紅的贊成，紅方也不做，開關關著也一樣。
+    expect(withSeededRandom('r25-bite', () => agent(T()).act(oberonBitten()))).toEqual({ type: 'team_vote', vote: false });
   });
 });
 

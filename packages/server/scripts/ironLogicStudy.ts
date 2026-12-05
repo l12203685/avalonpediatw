@@ -25,7 +25,7 @@ import { SelfPlayEngine } from '../src/ai/SelfPlayEngine';
 import { seededRandom } from '../src/ai/benchmark/agreement';
 import { ironRead, ironViewNow, endorsedThisRound, type IronHistory } from '../src/ai/IronRead';
 import { bindingRules, ironAnyCompliantTeam, ironExemption } from '../src/ai/IronGate';
-import type { PlayerObservation, VoteRecord } from '../src/ai/types';
+import type { VoteRecord } from '../src/ai/types';
 
 const argv = process.argv.slice(2);
 const arg = (name: string): string | undefined => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
@@ -131,8 +131,8 @@ function partHuman(): unknown {
 interface BotAcc { n: Acc; v: Acc; ex: Acc }
 const emptyBot = (): BotAcc => ({ n: {}, v: {}, ex: {} });
 
-function checkRec(rec: DecisionRecord, A: BotAcc, cleanObs?: PlayerObservation): void {
-  const obs = cleanObs ?? rec.obs;
+function checkRec(rec: DecisionRecord, A: BotAcc): void {
+  const obs = rec.obs;
   const side = obs.myTeam === 'evil' ? 'red' : 'blue';
   const me = obs.myPlayerId;
   if (rec.kind === 'team_select' && rec.action?.type === 'team_select') {
@@ -145,7 +145,7 @@ function checkRec(rec: DecisionRecord, A: BotAcc, cleanObs?: PlayerObservation):
     if (ex) { inc(A.ex, `${side}|${r.rules[0]}|${ex}`); return; }
     if (!ironAnyCompliantTeam(obs, team.length, team.includes(me), view)) { inc(A.ex, `${side}|${r.rules[0]}|noTeam`); return; }
     inc(A.v, `${side}|${r.rules[0]}`);
-    if (side === 'blue') process.stderr.write(`blue team violation ${r.rules.join(',')} R${obs.currentRound} fc${obs.failCount}\n`);
+    if (side === 'blue') process.stderr.write(`blue team violation ${r.rules.join(',')} R${obs.currentRound} fc${obs.failCount} ${obs.myPlayerId} v${obs.voteHistory.length}\n`);
   } else if (rec.kind === 'team_vote' && rec.action?.type === 'team_vote') {
     if ((obs.failCount ?? 0) >= 4) return;
     inc(A.n, `${side}|vote`);
@@ -172,10 +172,6 @@ function checkRec(rec: DecisionRecord, A: BotAcc, cleanObs?: PlayerObservation):
   }
 }
 
-function cleanObsOf(game: ReplayGame, obs: PlayerObservation): PlayerObservation {
-  return { ...obs, voteHistory: obs.voteHistory.map((_, i) => cleanVote(game, i)) };
-}
-
 async function partReplay(): Promise<unknown> {
   const n = Number(arg('--games') ?? 150);
   const skip = Number(arg('--skip') ?? 0);
@@ -192,12 +188,12 @@ async function partReplay(): Promise<unknown> {
         if (p.leaderSeat === seat) {
           const point: DecisionPoint = { kind: 'team_select', proposal: i };
           const obs = buildReplayObservation(game, seat, point);
-          checkRec(agent.decideSeeded(obs, seed(`team-${i}`)), A, cleanObsOf(game, obs));
+          checkRec(agent.decideSeeded(obs, seed(`team-${i}`)), A);
         }
         if (!p.forced) {
           const point: DecisionPoint = { kind: 'team_vote', proposal: i };
           const obs = buildReplayObservation(game, seat, point);
-          checkRec(agent.decideSeeded(obs, seed(`vote-${i}`)), A, cleanObsOf(game, obs));
+          checkRec(agent.decideSeeded(obs, seed(`vote-${i}`)), A);
         }
       });
       game.lakes.forEach((l, li) => {
@@ -206,7 +202,7 @@ async function partReplay(): Promise<unknown> {
         const valid = validLakeTargetSeats(game, li).map(seatId);
         const rec = agent.pickLakeTargetSeeded(obs, valid, seed(`lake-${li}`));
         rec.validTargets = valid;
-        checkRec(rec, A, cleanObsOf(game, obs));
+        checkRec(rec, A);
       });
     }
     k++;
