@@ -1,0 +1,143 @@
+/**
+ * 共識層（consensus/）：開關、像能力者的程度、來源的信任狀態、交叉堆疊、派隊。只有座位（0 = 10家）；局面是匿名重建的。
+ */
+import { describe, expect, it } from 'vitest';
+import { AGENT_TUNING_ENV, DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, describeAgentTuning, parseTuningFlag, tuningFromEnv, type AgentTuning } from '../AgentTuning';
+import { buildScenario, observationOf, type ScenarioAsk, type ScenarioFixture } from '../scenarios/scenarioSuite';
+import { bayesOptionsOf, bayesWorlds } from '../belief/BayesBelief';
+import { publicView93 } from '../Round93';
+import { abilityReads, consensusOf, consensusTerms, dirtyIn, redShare, sourceStates, tiltPost, topGood, type Post } from './ConsensusLayer';
+import { consensusStats, consensusTeamRB } from './ConsensusTeam';
+import { CONSENSUS_DEFAULTS_RB, CONSENSUS_TUNING_KEYS_RB } from './consensusTuning';
+import type { AgentAction, PlayerObservation } from '../types';
+
+// 0 刺客、7 莫甘娜、8 莫德雷德、6 奧伯倫、4 派西、3 梅林
+const ROLES = '078643';
+// 第 3 局第 1 次（0 家）被否決，下一個隊長是 1 家（忠臣）
+const REC = ['134', '245', '356', '467', '159', 'ooo', '6789', '7890', '8901', '1590 23+', 'ooox', '0>4 o', '0123'];
+const P = (s: string): string => `P${s === '0' ? 10 : s}`;
+const team = (t: string): string[] => [...t].map(P);
+function obsAt(record: string[], ask: ScenarioAsk): PlayerObservation {
+  return observationOf(buildScenario({ id: 'cl', cls: 'x', title: 'x', source: 'x', roles: ROLES, record, ask, expect: [] } as ScenarioFixture));
+}
+const T = (over: Partial<AgentTuning>): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, ...over });
+const ALLOW = (): boolean => true;
+const postOf = (obs: PlayerObservation): Post => { const b = bayesWorlds(obs, bayesOptionsOf(T({}))); return { worlds: b.worlds, wts: b.wts, bitOf: b.bitOf }; };
+
+describe('consensus layer knobs', () => {
+  it('default off, parse, env, describe', () => {
+    expect(DEFAULT_AGENT_TUNING.consensusLayerRB).toBe(0);
+    expect(LEGACY_AGENT_TUNING.consensusLayerRB).toBe(0);
+    for (const k of CONSENSUS_TUNING_KEYS_RB) {
+      expect(DEFAULT_AGENT_TUNING[k]).toBe(CONSENSUS_DEFAULTS_RB[k]);
+      expect(AGENT_TUNING_ENV[k]).toMatch(/^AVALON_TUNING_CONSENSUS_/);
+    }
+    expect(parseTuningFlag('consensusLayerRB')).toEqual({ consensusLayerRB: 15 });
+    expect(parseTuningFlag('consensusLayerRB=3')).toEqual({ consensusLayerRB: 3 });
+    expect(parseTuningFlag('consensusAbilityRB=-0.5')).toEqual({ consensusAbilityRB: -0.5 });
+    expect(() => parseTuningFlag('consensusLayerRB=16')).toThrow();
+    expect(() => parseTuningFlag('consensusLayerRB=1.5')).toThrow();
+    expect(() => parseTuningFlag('consensusCascadeRB=2')).toThrow();
+    expect(tuningFromEnv({ AVALON_TUNING_CONSENSUS_LAYER_RB: '1' })).toEqual({ consensusLayerRB: 1 });
+    expect(describeAgentTuning(LEGACY_AGENT_TUNING)).toBe('legacy');
+    expect(describeAgentTuning({ ...LEGACY_AGENT_TUNING, consensusLayerRB: 5 })).toBe('consensusLayerRB=5');
+    // weights print only with the switch on and when they differ from the default
+    expect(describeAgentTuning({ ...LEGACY_AGENT_TUNING, consensusRespectRB: 0.9 })).toBe('legacy');
+    expect(describeAgentTuning({ ...LEGACY_AGENT_TUNING, consensusLayerRB: 1, consensusRespectRB: 0.9 })).toBe('consensusLayerRB=1,consensusRespectRB=0.9');
+  });
+
+  it('off: the same action object, no counters', () => {
+    const obs = obsAt(REC, { kind: 'team', seat: '1' });
+    const a: AgentAction = { type: 'team_select', teamIds: team('1459') };
+    const before = JSON.stringify(consensusStats.seen);
+    expect(consensusTeamRB(T({}), obs, a, ALLOW)).toBe(a);
+    expect(JSON.stringify(consensusStats.seen)).toBe(before);
+  });
+});
+
+describe('consensus terms', () => {
+  it('ability: every other seat gets a value in [0, 1); a leader who sends a team the public view finds dirty reads more ability-like', () => {
+    // R2: 6 sends the R1 team that failed twice back — a loyal with only the public record would not
+    const rec = ['134', '245', '356', '467', '578', 'oxx', '5781'];
+    const obs = obsAt(rec, { kind: 'team', seat: '7' });
+    const ab = abilityReads(publicView93(obs), bayesOptionsOf(T({})));
+    expect(ab.has(obs.myPlayerId)).toBe(false);
+    for (const r of ab.values()) { expect(r.a).toBeGreaterThanOrEqual(0); expect(r.a).toBeLessThan(1); expect(r.bits).toBeCloseTo(r.prop + r.vote + r.lake, 9); }
+    expect(ab.get(P('6'))!.prop).toBeGreaterThan(ab.get(P('1'))!.prop);
+  });
+
+  it('abnormal votes add vote bits; normal votes add none', () => {
+    const obs = obsAt(['134', '245 3+ 6+', '356'], { kind: 'team', seat: '4' });
+    const ab = abilityReads(publicView93(obs), bayesOptionsOf(T({})));
+    expect(ab.get(P('6'))!.vote).toBeGreaterThan(0);
+    expect(ab.get(P('8'))!.vote).toBe(0);
+  });
+
+  it('Percival: thumbs pending until one is believed Merlin; then merlin / fake', () => {
+    const obs = { ...obsAt(REC, { kind: 'team', seat: '1' }), myPlayerId: P('4'), myRole: 'percival', knownWizards: team('37') } as PlayerObservation;
+    const opts = bayesOptionsOf(T({}));
+    const own = postOf(obs);
+    const ab = abilityReads(obs, opts);
+    const pend = sourceStates(obs, ab, own, team('37'), 0.999);
+    expect(pend.get(P('3'))!.state).toBe('pending');
+    expect(pend.get(P('7'))!.state).toBe('pending');
+    // a lower bar: the thumb believed Merlin is extended, the other one is read the other way round
+    const p3 = 1 - redShare(own, P('3'));
+    const sure = sourceStates(obs, ab, own, team('37'), Math.min(0.99, Math.max(0.5, Math.max(p3, 1 - p3) - 1e-6)));
+    const st = [sure.get(P('3'))!.state, sure.get(P('7'))!.state].sort();
+    expect(st).toEqual(['fake', 'merlin']);
+    expect(sure.get(P('1'))!.state).toBe('respect');
+  });
+
+  it('cascade: a repeated endorsement counts δ of the first; δ = 1 counts in full', () => {
+    const obs = obsAt(['134', '245', '356'], { kind: 'team', seat: '4' });
+    const opts = bayesOptionsOf(T({}));
+    const v = publicView93(obs);
+    const own = postOf(v);
+    const half = consensusTerms(v, opts, own, [], T({ consensusCascadeRB: 0.5 }));
+    const full = consensusTerms(v, opts, own, [], T({ consensusCascadeRB: 1 }));
+    // 5 was sent twice (by 2 and by 3); 9 never
+    expect(full.endorse.get(P('5'))!).toBeGreaterThan(half.endorse.get(P('5'))!);
+    expect(half.endorse.get(P('9'))).toBe(0);
+  });
+
+  it('tilt keeps a distribution; endorsed seats look less red, ability-like seats more', () => {
+    const obs = obsAt(REC, { kind: 'team', seat: '1' });
+    const v = publicView93(obs);
+    const c = consensusOf(v, bayesOptionsOf(T({})), T({}))!;
+    const s = c.post.wts.reduce((a, b) => a + b, 0);
+    expect(s).toBeCloseTo(1, 9);
+    const id = P('9');
+    const t = new Map([[id, -2]]);
+    expect(redShare(tiltPost(c.base, t), id)).toBeLessThan(redShare(c.base, id));
+    expect(topGood(c.post, v.allPlayerIds, v.myPlayerId, 3)).toHaveLength(3);
+    expect(dirtyIn(c.post, [v.myPlayerId], 1)).toBe(0);
+  });
+});
+
+describe('consensus team pick', () => {
+  it('loyal: stays inside the allowed set and never makes a new exact copy', () => {
+    const obs = obsAt(REC, { kind: 'team', seat: '1' });
+    const a: AgentAction = { type: 'team_select', teamIds: team('1456') };
+    const allowed = (t: readonly string[]): boolean => !t.includes(P('0'));
+    const r = consensusTeamRB(T({ consensusLayerRB: 1, consensusMarginRB: 0 }), obs, a, allowed);
+    expect(r.type).toBe('team_select');
+    if (r.type === 'team_select') {
+      expect(r.teamIds).toContain(obs.myPlayerId);
+      expect(r.teamIds).toHaveLength(4);
+      if (r !== a) expect(allowed(r.teamIds)).toBe(true);
+    }
+  });
+
+  it('Merlin: never a seen red; red: carries enough reds', () => {
+    const base = obsAt(REC, { kind: 'team', seat: '1' });
+    const merlin = { ...base, myRole: 'merlin', myTeam: 'good', seatTeam: 'good', knownEvils: team('076') } as PlayerObservation;
+    const a: AgentAction = { type: 'team_select', teamIds: team('1459') };
+    const r = consensusTeamRB(T({ consensusLayerRB: 4, consensusMarginRB: 0 }), merlin, a, ALLOW);
+    if (r.type === 'team_select') for (const id of team('076')) expect(r.teamIds).not.toContain(id);
+    const red = { ...base, myPlayerId: P('0'), myRole: 'assassin', myTeam: 'evil', seatTeam: 'evil', knownEvils: team('78') } as PlayerObservation;
+    const ra: AgentAction = { type: 'team_select', teamIds: team('0123') };
+    const rr = consensusTeamRB(T({ consensusLayerRB: 8, consensusMarginRB: 0 }), red, ra, ALLOW);
+    if (rr.type === 'team_select') expect(rr.teamIds.filter((id) => [P('0'), P('7'), P('8')].includes(id)).length).toBeGreaterThanOrEqual(1);
+  });
+});

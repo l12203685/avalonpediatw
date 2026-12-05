@@ -21,7 +21,7 @@ import * as path from 'path';
 import { DEFAULT_AGENT_TUNING, parseTuningFlag, type AgentTuning } from '../src/ai/AgentTuning';
 import { bayesOptionsOf, bayesWorlds } from '../src/ai/belief/BayesBelief';
 import { buildReplayObservation, seatId } from '../src/ai/benchmark/replayObservation';
-import { campOf, type ReplayGame } from '../src/ai/benchmark/sheetsReplay';
+import type { ReplayGame } from '../src/ai/benchmark/sheetsReplay';
 import { replayGamesFromDataset, type DatasetHeader, type DatasetTuple } from '../src/ai/benchmark/datasetReplay';
 import { withSeededRandom } from '../src/ai/benchmark/agreement';
 import { hideLobbyOrder } from '../src/bots/simulation/aiRead';
@@ -177,7 +177,7 @@ function partFit(out: string): void {
   const t = tuning();
   const opts = bayesOptionsOf(t);
   const grid: [number, number, number][] = [];
-  for (const al of [-0.5, 0, 0.5, 1, 2]) for (const ka of [-0.15, 0, 0.15, 0.3, 0.6]) for (const de of [0.25, 0.5, 1]) grid.push([al, ka, de]);
+  for (const al of (arg('--alphas') ?? '-0.5,0,0.5,1,2').split(',').map(Number)) for (const ka of (arg('--kappas') ?? '-0.15,0,0.15,0.3,0.6').split(',').map(Number)) for (const de of [0.25, 0.5, 1]) grid.push([al, ka, de]);
   const acc = new Map<string, { A: { ll: number; top3: number; n: number }; B: { ll: number; top3: number; n: number } }>();
   for (const [al, ka, de] of grid) acc.set(`${al}|${ka}|${de}`, { A: { ll: 0, top3: 0, n: 0 }, B: { ll: 0, top3: 0, n: 0 } });
   let n = 0;

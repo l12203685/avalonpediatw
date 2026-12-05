@@ -59,8 +59,8 @@ export const CONSENSUS_ENV_RB: Readonly<Record<ConsensusTuningKeyRB, string>> = 
 
 const RANGE: Readonly<Record<ConsensusTuningKeyRB, [number, number, boolean]>> = {
   consensusLayerRB: [0, 15, true],
-  consensusAbilityRB: [0, 10, false],
-  consensusRespectRB: [0, 10, false],
+  consensusAbilityRB: [-5, 10, false],
+  consensusRespectRB: [-5, 10, false],
   consensusCascadeRB: [0, 1, false],
   consensusMarginRB: [0, 10, false],
   consensusMerlinSlackRB: [0, 20, false],
