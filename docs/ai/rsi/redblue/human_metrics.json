@@ -25,7 +25,9 @@
     "merlinSignalBits": 0.0761,
     "redBits": 0.9163,
     "klRed": 0.0009,
-    "klBlue": 0.0008
+    "klBlue": 0.0008,
+    "klRedTop": 0.0029,
+    "klBlueTop": 0.0033
   },
   "strong": {
     "games": 133,
@@ -52,6 +54,8 @@
     "merlinSignalBits": 0.0615,
     "redBits": 0.8685,
     "klRed": 0.0064,
-    "klBlue": 0.0034
+    "klBlue": 0.0034,
+    "klRedTop": 0.0132,
+    "klBlueTop": 0.0061
   }
 }
