@@ -23,7 +23,7 @@ import { buildPublicCertainty as buildPublicCertaintySB } from '../belief/Certai
 import { exposedRed, observerLakeBreach, observerTeamBreach, observerVoteBreach, redWinVoteExempt } from '../ObserverRules';
 import { merlinReuseProposal } from '../MerlinLoyalStyle';
 import { provenReds } from '../ProvenRed';
-import { bindingRules, ironExemption, ironTeamBreach } from '../IronGate';
+import { bindingRules, ironAnyCompliantTeam, ironExemption, ironTeamBreach } from '../IronGate';
 import { endorsedThisRound, ironViewNow } from '../IronRead';
 import { gatedThumb83InvariantExempt } from '../Round83';
 import { computePyramidScores } from '../baseline/pyramidScorer';
@@ -348,16 +348,6 @@ const IR_NONE = '沒有任何一隊／目標不違反';
 
 function campIr(obs: PlayerObservation): 'good' | 'evil' { return obs.seatTeam ?? obs.myTeam; }
 
-function sizeCombos(ids: readonly string[], k: number, mustHave: string | null, f: (t: string[]) => boolean): boolean {
-  const acc: string[] = [];
-  const go = (start: number): boolean => {
-    if (acc.length === k) return (!mustHave || acc.includes(mustHave)) && f([...acc]);
-    for (let i = start; i <= ids.length - (k - acc.length); i++) { acc.push(ids[i]); if (go(i + 1)) return true; acc.pop(); }
-    return false;
-  };
-  return go(0);
-}
-
 function checkIronTeam(obs: PlayerObservation, team: readonly string[], L: Ledger, human: readonly string[] | undefined, unreliable: boolean): void {
   const view = ironViewNow(obs);
   if (view.worlds.length === 0) return;
@@ -367,8 +357,7 @@ function checkIronTeam(obs: PlayerObservation, team: readonly string[], L: Ledge
   if (binding.length === 0) { L.record('INV-IR-T', { violated: false }); return; }
   const ex = ironExemption(obs, team, view);
   if (ex) { L.record('INV-IR-T', { exempt: ex === 'exposed' ? IR_EXPOSED : IR_WIN }); return; }
-  const anyOk = sizeCombos(obs.allPlayerIds, team.length, team.includes(me) ? me : null, (t) => ironTeamBreach(obs, t, view).length === 0);
-  if (!anyOk) { L.record('INV-IR-T', { exempt: IR_NONE }); return; }
+  if (!ironAnyCompliantTeam(obs, team.length, team.includes(me), view)) { L.record('INV-IR-T', { exempt: IR_NONE }); return; }
   L.record('INV-IR-T', { violated: true, unreliable });
   L.inc(`IR.T.${campIr(obs)}.${binding[0]}`);
 }

@@ -147,6 +147,12 @@ export function ironFixTeam(obs: PlayerObservation, team: readonly string[]): st
   return best.t;
 }
 
+/** 有沒有任何一隊（同樣人數；`withMe` 時要有自己）不違反鐵邏輯（不變量與量測的「沒有任何一隊」例外）。 */
+export function ironAnyCompliantTeam(obs: PlayerObservation, size: number, withMe: boolean, view: IronView = ironViewNow(obs)): boolean {
+  const me = obs.myPlayerId;
+  return combos(obs.allPlayerIds, size).some((t) => (!withMe || t.includes(me)) && ironTeamBreach(obs, t, view).length === 0);
+}
+
 /** 投票：贊成會違反 → 反對。 */
 export function ironFixVote(obs: PlayerObservation, vote: boolean): boolean {
   if (!vote) return vote;

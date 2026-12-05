@@ -24,7 +24,7 @@ import { AuditAgent, type DecisionRecord } from '../src/ai/invariants/AuditAgent
 import { SelfPlayEngine } from '../src/ai/SelfPlayEngine';
 import { seededRandom } from '../src/ai/benchmark/agreement';
 import { ironRead, ironViewNow, endorsedThisRound, type IronHistory } from '../src/ai/IronRead';
-import { bindingRules, ironExemption } from '../src/ai/IronGate';
+import { bindingRules, ironAnyCompliantTeam, ironExemption } from '../src/ai/IronGate';
 import type { PlayerObservation, VoteRecord } from '../src/ai/types';
 
 const argv = process.argv.slice(2);
@@ -143,7 +143,9 @@ function checkRec(rec: DecisionRecord, A: BotAcc, cleanObs?: PlayerObservation):
     if (r.rules.length === 0) return;
     const ex = ironExemption(obs, team, view);
     if (ex) { inc(A.ex, `${side}|${r.rules[0]}|${ex}`); return; }
+    if (!ironAnyCompliantTeam(obs, team.length, team.includes(me), view)) { inc(A.ex, `${side}|${r.rules[0]}|noTeam`); return; }
     inc(A.v, `${side}|${r.rules[0]}`);
+    if (side === 'blue') process.stderr.write(`blue team violation ${r.rules.join(',')} R${obs.currentRound} fc${obs.failCount}\n`);
   } else if (rec.kind === 'team_vote' && rec.action?.type === 'team_vote') {
     if ((obs.failCount ?? 0) >= 4) return;
     inc(A.n, `${side}|vote`);
