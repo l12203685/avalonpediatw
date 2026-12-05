@@ -9,7 +9,7 @@ import { publicView93 } from '../Round93';
 import { abilityReads, consensusOf, consensusTerms, dirtyIn, redShare, sourceStates, spectrumBin, tiltPost, topGood, type Post } from './ConsensusLayer';
 import { classOf, consensusActRB, consensusStats, consensusTeamRB, machineOf, ruleVector, teamViolates } from './ConsensusTeam';
 import { spectrumMachine } from './SpectrumMachine';
-import { setIronProviderRB } from './ironInterface';
+import { setIronProviderRB, verdictsFromIronRead, type IronReadLike } from './ironInterface';
 import { CONSENSUS_DEFAULTS_RB, CONSENSUS_TUNING_KEYS_RB } from './consensusTuning';
 import type { AgentAction, PlayerObservation } from '../types';
 
@@ -175,6 +175,44 @@ describe('five-bin machine', () => {
       // 派隊：鐵紅永遠不選
       const r = consensusTeamRB(T({ consensusLayerRB: 1 }), obs, { type: 'team_select', teamIds: team('1459') }, ALLOW);
       if (r.type === 'team_select') expect(r.teamIds).not.toContain(P('9'));
+    } finally {
+      setIronProviderRB(null);
+    }
+  });
+
+  it('option B: direct read → iron red, R-CHAIN → iron red, cascade → lean red, V-OVER → a fact only; lean and facts reach the machine', () => {
+    const r: IronReadLike = {
+      seats: {
+        [P('2')]: { status: 'red', reasons: [{ kind: 'read', rule: 'V-CERT', round: 2 }] },
+        [P('3')]: { status: 'red', reasons: [{ kind: 'read', rule: 'R-CHAIN', round: 3 }] },
+        [P('5')]: { status: 'red', reasons: [{ kind: 'read', rule: 'V-RED', round: 3 }] },
+        [P('6')]: { status: 'red', reasons: [{ kind: 'public' }] },
+        [P('7')]: { status: 'blue', reasons: [{ kind: 'cascade' }] },
+        [P('8')]: { status: 'open', reasons: [] },
+      },
+      violations: [
+        { seat: P('2'), rule: 'V-CERT', round: 2, status: 'applied', cascade: false },
+        { seat: P('3'), rule: 'R-CHAIN', round: 3, status: 'applied', cascade: true },
+        { seat: P('5'), rule: 'V-RED', round: 3, status: 'applied', cascade: true },
+        { seat: P('8'), rule: 'V-OVER', round: 3, status: 'gate', cascade: false },
+      ],
+    };
+    const v = verdictsFromIronRead(r, team('2356789'));
+    const st = (id: string): string[] => v.filter((x) => x.id === P(id)).map((x) => `${x.state}/${x.cls}`);
+    expect(st('2')).toEqual(['ironRed/read']);
+    expect(st('3')).toEqual(['ironRed/chain']);
+    expect(st('5')).toEqual(['leanRed/cascade']);
+    expect(st('6')).toEqual(['ironRed/public']);
+    expect(st('7')).toEqual(['leanBlue/cascade']);
+    expect(st('8')).toEqual(['fact/over']);
+    const obs = obsAt(REC, { kind: 'team', seat: '1' });
+    setIronProviderRB(() => v);
+    try {
+      const m = spectrumMachine(obs, opts, 'test-optB');
+      expect(m.seats.get(P('5'))!.bin).toBe('leanRed');
+      expect(m.seats.get(P('7'))!.bin).toBe('leanBlue');
+      expect(m.seats.get(P('8'))!.bin).not.toBe('ironRed');
+      expect(m.seats.get(P('8'))!.facts?.[0]).toContain('V-OVER');
     } finally {
       setIronProviderRB(null);
     }

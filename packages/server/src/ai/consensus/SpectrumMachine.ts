@@ -77,6 +77,10 @@ export interface SeatState {
   ironBlueSince?: number;
   /** 回溯時證偽、之後不再算的來源鍵。 */
   rejected: string[];
+  /** 鐵邏輯模組記下、不換格的事實（例：V-OVER「認定的好人裡有紅」）。 */
+  facts?: string[];
+  /** 這一格是鐵邏輯模組定的（模組不再這樣判就重新定格）。 */
+  moduleBin?: boolean;
 }
 
 /** 診斷計數：回溯幾次、連鎖推論推出幾個鐵紅（量測用，不影響決策）。 */
@@ -328,9 +332,15 @@ function step(obs: PlayerObservation, e: Ev, k: number, prevState: MachineState,
   const base = supportsOf(view, me, src, ability, prev);
   // 鐵紅／鐵藍：接上鐵邏輯模組時用它的輸出（暫代版的鐵邏輯、連鎖、回溯都停用），自己只定偏紅／中立／偏藍
   const ext = ironProviderRB();
-  const verdicts = new Map<string, IronVerdict>(ext ? ext(publicView93(view)).map((v) => [v.id, v] as const) : []);
+  const all = ext ? ext(publicView93(view)) : [];
+  const verdicts = new Map<string, IronVerdict>(all.filter((v) => v.state !== 'fact').map((v) => [v.id, v] as const));
+  const facts = new Map<string, string[]>();
+  for (const v of all) if (v.state === 'fact') facts.set(v.id, [...(facts.get(v.id) ?? []), v.reason]);
   const seats = new Map<string, SeatState>();
-  for (const [id, old] of prev) seats.set(id, { ...old, rejected: [...old.rejected], pRed: redShare(post, id), source: src.get(id) ?? 'rational', ahead: aheadClass(ability.get(id)?.bits ?? 0), bits: ability.get(id)?.bits ?? 0 });
+  for (const [id, old] of prev) {
+    seats.set(id, { ...old, rejected: [...old.rejected], pRed: redShare(post, id), source: src.get(id) ?? 'rational', ahead: aheadClass(ability.get(id)?.bits ?? 0), bits: ability.get(id)?.bits ?? 0 });
+    if (ext) seats.get(id)!.facts = facts.get(id) ?? [];
+  }
   // 一個事件裡可能反覆調整；歷史只記這個事件前後的淨變化與最後的觸發來源
   const lastTrig = new Map<string, string>();
   const setBin: SetBin = (s, to, trigger) => { if (s.bin === to) return; s.bin = to; lastTrig.set(s.id, trigger); };
@@ -353,8 +363,9 @@ function step(obs: PlayerObservation, e: Ev, k: number, prevState: MachineState,
       let lostIron = false;
       if (ext) {
         const verdict = verdicts.get(s.id);
-        if (verdict) { if (s.bin !== verdict.state) { setBin(s, verdict.state, `鐵邏輯模組：${verdict.reason}`); moved = true; } continue; }
-        if (s.bin === 'ironRed' || s.bin === 'ironBlue') { setBin(s, 'neutral', '鐵邏輯模組：不再是鐵'); moved = true; lostIron = true; }
+        // 模組的鐵紅／鐵藍直接定格；模組的偏紅／偏藍（連坐讀，做法 B）也直接定在那一格（是鐵邏輯推得的，不看後驗）
+        if (verdict && verdict.state !== 'fact') { s.moduleBin = true; if (s.bin !== verdict.state) { setBin(s, verdict.state, `鐵邏輯模組：${verdict.reason}`); moved = true; } continue; }
+        if (s.moduleBin || s.bin === 'ironRed' || s.bin === 'ironBlue') { s.moduleBin = false; setBin(s, 'neutral', '鐵邏輯模組：不再成立'); moved = true; lostIron = true; }
       }
       if (changedVsPrev || changedNow || lostIron || (ironNow && s.bin !== (p >= IRON_LOGIC ? 'ironRed' : 'ironBlue'))) {
         let to = cappedBin(p, red, blue);
@@ -401,10 +412,12 @@ function enforceTotals(seats: Map<string, SeatState>, set: SetBin, closure: bool
   let moved = false;
   const put = (s: SeatState, to: SpectrumBin, trigger: string): void => { if (s.bin !== to) { set(s, to, trigger); moved = true; } };
   const all = [...seats.values()];
-  const reds = all.filter((s) => isRedBin(s.bin)).sort((a, b) => (a.bin === 'ironRed' ? 0 : 1) - (b.bin === 'ironRed' ? 0 : 1) || b.pRed - a.pRed);
-  for (const s of reds.slice(RED_MAX)) if (s.bin === 'leanRed') put(s, 'neutral', '總數：紅的格子至多 4 家');
-  const blues = all.filter((s) => isBlueBin(s.bin)).sort((a, b) => (a.bin === 'ironBlue' ? 0 : 1) - (b.bin === 'ironBlue' ? 0 : 1) || a.pRed - b.pRed);
-  for (const s of blues.slice(BLUE_MAX)) if (s.bin === 'leanBlue') put(s, 'neutral', '總數：藍的格子至多 5 家');
+  // 先留鐵的，再留鐵邏輯模組定的偏格（連坐讀），最後才是自己的來源定的偏格（後驗強的先）
+  const keep = (s: SeatState): number => (s.bin === 'ironRed' || s.bin === 'ironBlue' ? 0 : s.moduleBin ? 1 : 2);
+  const reds = all.filter((s) => isRedBin(s.bin)).sort((a, b) => keep(a) - keep(b) || b.pRed - a.pRed);
+  for (const s of reds.slice(RED_MAX)) if (s.bin === 'leanRed' && !s.moduleBin) put(s, 'neutral', '總數：紅的格子至多 4 家');
+  const blues = all.filter((s) => isBlueBin(s.bin)).sort((a, b) => keep(a) - keep(b) || a.pRed - b.pRed);
+  for (const s of blues.slice(BLUE_MAX)) if (s.bin === 'leanBlue' && !s.moduleBin) put(s, 'neutral', '總數：藍的格子至多 5 家');
   if (!closure) return moved;
   if (all.filter((s) => s.bin === 'ironRed').length === RED_MAX) for (const s of all) if (s.bin !== 'ironRed') put(s, 'ironBlue', '總數：4 紅已定');
   if (all.filter((s) => s.bin === 'ironBlue').length === BLUE_MAX) for (const s of all) if (s.bin !== 'ironBlue') put(s, 'ironRed', '總數：5 藍已定');

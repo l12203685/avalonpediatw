@@ -40,7 +40,7 @@ import { SPECTRUM_LABEL, type SpectrumBin } from '../src/ai/consensus/ConsensusL
 import { AHEAD_LABEL, machineStats, SOURCE_LABEL, spectrumMachine, type MachineState } from '../src/ai/consensus/SpectrumMachine';
 import { classOf, ruleVector, teamViolates } from '../src/ai/consensus/ConsensusTeam';
 import { strongPool, type RatingRow } from '../src/ai/infl/strongCohort';
-import { ironProviderRB, setIronProviderRB } from '../src/ai/consensus/ironInterface';
+import { ironProviderRB, setIronProviderRB, verdictsFromIronRead, type IronReadLike } from '../src/ai/consensus/ironInterface';
 
 const argv = process.argv.slice(2);
 const arg = (name: string): string | undefined => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
@@ -420,7 +420,7 @@ function partMachine(out: string): void {
       chain.backtrack += bt; if (bt > 0) chain.gamesWithBacktrack++;
       for (const h of m.history) {
         if (h.to !== 'ironRed') continue;
-        const viaChain = h.trigger.includes('連鎖') || h.trigger.includes('cascade');
+        const viaChain = h.trigger.includes('連鎖') || h.trigger.includes('連坐');
         if (viaChain) { chain.chainIron++; if (isRedSeat(h.seat)) chain.chainIronRed++; }
       }
       for (const s of m.seats.values()) {
@@ -440,9 +440,19 @@ function partTrace(out: string): void {
   const optsKey = describeAgentTuning(t);
   const k = Number(arg('--game') ?? '0');
   const gs = humanGames().filter((g) => g.hb === 'B' && g.game.quests.length >= 4 && g.game.lakes.length > 0);
-  const g = gs[k].game;
+  // `--iron-first`：從第 k 局往後找第一局「鐵邏輯模組有直接讀和連坐讀」的（軌跡表才看得到模組觸發的換格）
+  const endObs = (gg: typeof gs[number]['game']): PlayerObservation => hideLobbyOrder(buildReplayObservation(gg, gg.seatRoles.findIndex((r) => r === 'loyal') + 1, { kind: 'team_select', proposal: gg.proposals.length - 1 }));
+  let gi = k;
+  if (argv.includes('--iron-first') && ironModule) {
+    while (gi < gs.length - 1) {
+      const vs = ironModule(publicView93(endObs(gs[gi].game))).violations.filter((x) => x.status === 'applied');
+      if (vs.some((x) => x.cascade) && vs.some((x) => !x.cascade)) break;
+      gi++;
+    }
+  }
+  const g = gs[gi].game;
   const ls = g.seatRoles.findIndex((r) => r === 'loyal') + 1;
-  const obs = hideLobbyOrder(buildReplayObservation(g, ls, { kind: 'team_select', proposal: g.proposals.length - 1 }));
+  const obs = endObs(g);
   const m = withSeededRandom(`${g.id}|${ls}|trace`, () => spectrumMachine(obs, opts, optsKey));
   const seatName = (id: string): string => { const n = Number(id.slice(1)); return `${n === 10 ? 0 : n}家`; };
   const ROLE_ZH: Record<string, string> = { loyal: '忠臣', merlin: '梅林', percival: '派西', assassin: '刺客', morgana: '莫甘娜', mordred: '莫德雷德', oberon: '奧伯倫' };
@@ -461,7 +471,8 @@ function partTrace(out: string): void {
       cells.push(`${SPECTRUM_LABEL[bin]}${ch.length ? '*' : ''}`);
     }
     cells[cells.length - 1] += `／${AHEAD_LABEL[s.ahead]}（${s.bits.toFixed(1)} 位元）`;
-    lines.push(`| ${seatName(id)}（${ROLE_ZH[g.seatRoles[Number(id.slice(1)) - 1]] ?? '?'}） | ${cells.join(' | ')} | ${SOURCE_LABEL[s.source]} |`);
+    const facts = s.facts?.length ? `；事實：${[...new Set(s.facts)].join('、')}` : '';
+    lines.push(`| ${seatName(id)}（${ROLE_ZH[g.seatRoles[Number(id.slice(1)) - 1]] ?? '?'}） | ${cells.join(' | ')} | ${SOURCE_LABEL[s.source]}${facts} |`);
   }
   lines.push('');
   lines.push('| 事件 | 座位 | 換格 | 觸發來源 |');
@@ -472,54 +483,74 @@ function partTrace(out: string): void {
 }
 
 /**
- * `--iron-module PATH`：接上鐵邏輯模組（`ironInterface.ts`）。PATH 的模組要 export `ironRead(history)`，回傳
- * `{ seats: { [id]: { status: 'red' | 'blue' | 'open', reasons: { kind, rule? }[] } } }`（`claude/iron-logic-full` 的 `IronRead.ts`）。
+ * `--iron-module PATH`：接上鐵邏輯模組（`ironInterface.ts`）。PATH 的模組要 export `ironRead(history)`（PR #413 的 `IronRead.ts`），
+ * 照做法 B 放進五格（`verdictsFromIronRead`：直接讀 → 鐵紅、連坐讀 → 偏紅、R-CHAIN → 鐵紅另列、V-OVER → 只記事實）。
  */
+let ironModule: ((h: PlayerObservation) => IronReadLike) | null = null;
 async function plugIron(): Promise<void> {
   const ip = arg('--iron-module');
   if (!ip) return;
-  type R = { seats: Record<string, { status: 'red' | 'blue' | 'open'; reasons: { kind: string; rule?: string; round?: number }[] }> };
-  const mod = (await import(path.resolve(ip))) as { ironRead: (h: PlayerObservation) => R };
-  setIronProviderRB((obs) => Object.entries(mod.ironRead(obs).seats).filter(([, s]) => s.status !== 'open')
-    .map(([id, s]) => ({ id, state: s.status === 'red' ? 'ironRed' as const : 'ironBlue' as const, reason: s.reasons.map((r) => `${r.kind}${r.rule ? ` ${r.rule}` : ''}${r.round ? ` 第${r.round}局` : ''}`).join('、') || s.status })));
+  const mod = (await import(path.resolve(ip))) as { ironRead: (h: PlayerObservation) => IronReadLike };
+  ironModule = mod.ironRead;
+  setIronProviderRB((obs) => verdictsFromIronRead(mod.ironRead(obs), obs.allPlayerIds));
 }
 
-/** 暫代版（狀態機自己的鐵邏輯＋連鎖＋回溯）和鐵邏輯模組（`--iron-module`）在每一局局末（一個忠臣觀察者）對每一家的判定。 */
+/**
+ * 暫代版（狀態機自己的鐵邏輯＋連鎖＋回溯）和鐵邏輯模組（`--iron-module`，做法 B）在每一局局末（座位最小的忠臣觀察者）對每一家的判定；
+ * 另外照模組的分類（直接讀／R-CHAIN／連坐讀／公開推得／V-OVER）算命中率：局末的判定（每家一次）與局末的讀法清單（每一條讀法一次）。
+ */
 function partIronCompare(out: string): void {
   const ext = ironProviderRB();
-  if (!ext) throw new Error('--part ironcompare needs --iron-module PATH');
+  if (!ext || !ironModule) throw new Error('--part ironcompare needs --iron-module PATH');
   const t = tuning();
   const opts = bayesOptionsOf(t);
   const optsKey = describeAgentTuning(t);
   const half = arg('--half');
   const gs = humanGames().filter((g) => !half || g.hb === half).slice(0, Number(arg('--limit') ?? '1000000'));
   const [sk, sn] = shard();
+  const LBL: Record<string, string> = { ironRed: '鐵紅', leanRed: '偏紅', neutral: '中立', leanBlue: '偏藍', ironBlue: '鐵藍' };
   const cells: Record<string, { n: number; red: number }> = {};
+  const byClass: Record<string, { n: number; red: number }> = {};
+  const byRead: Record<string, { n: number; red: number }> = {};
   const examples: string[] = [];
+  const perKind = new Map<string, number>();
+  const inc = (o: Record<string, { n: number; red: number }>, k: string, red: boolean): void => { const c = o[k] ?? (o[k] = { n: 0, red: 0 }); c.n++; if (red) c.red++; };
   gs.forEach((d, gi) => {
     if (gi % sn !== sk) return;
     const g = d.game;
     const ls = g.seatRoles.findIndex((r) => r === 'loyal') + 1;
     if (ls <= 0 || g.proposals.length === 0) return;
     const obs = hideLobbyOrder(buildReplayObservation(g, ls, { kind: 'team_select', proposal: g.proposals.length - 1 }));
+    const isRed = (id: string): boolean => RED.has(g.seatRoles[Number(id.slice(1)) - 1]);
     setIronProviderRB(null);
     const m = withSeededRandom(`${g.id}|${ls}|ic`, () => spectrumMachine(obs, opts, optsKey));
     setIronProviderRB(ext);
-    const v = new Map(ext(publicView93(obs)).map((x) => [x.id, x] as const));
+    const pub = publicView93(obs);
+    const verdicts = ext(pub);
+    const v = new Map(verdicts.filter((x) => x.state !== 'fact').map((x) => [x.id, x] as const));
+    for (const x of verdicts) inc(byClass, `${x.cls ?? '?'}|${x.state}`, isRed(x.id));
+    // 讀法清單（每一條當成事實的讀法一次；V-OVER 是閘門）
+    const raw = ironModule!(pub);
+    for (const r of raw.violations) {
+      if (r.status !== 'applied' && r.rule !== 'V-OVER') continue;
+      const k = r.rule === 'V-OVER' ? 'V-OVER' : r.rule === 'R-CHAIN' ? 'R-CHAIN' : r.cascade ? '連坐讀' : '直接讀';
+      inc(byRead, k, isRed(r.seat));
+    }
     for (const s of m.seats.values()) {
-      const a = s.bin === 'ironRed' ? '紅' : s.bin === 'ironBlue' ? '藍' : '—';
-      const b = v.get(s.id)?.state === 'ironRed' ? '紅' : v.get(s.id)?.state === 'ironBlue' ? '藍' : '—';
+      const a = LBL[s.bin];
+      const b = v.has(s.id) ? LBL[v.get(s.id)!.state] : '—';
       const k = `暫代${a}|模組${b}`;
-      const c = cells[k] ?? (cells[k] = { n: 0, red: 0 });
-      c.n++;
-      if (RED.has(g.seatRoles[Number(s.id.slice(1)) - 1])) c.red++;
-      if (a !== b && examples.length < 12) {
+      inc(cells, k, isRed(s.id));
+      const ironA = s.bin === 'ironRed' || s.bin === 'ironBlue';
+      const ironB = b === '鐵紅' || b === '鐵藍';
+      if ((ironA || ironB) && a !== b && (perKind.get(k) ?? 0) < 3) {
+        perKind.set(k, (perKind.get(k) ?? 0) + 1);
         const last = [...m.history].reverse().find((h) => h.seat === s.id);
-        examples.push(`暫代${a}／模組${b}：暫代的觸發「${last?.trigger ?? '—'}」；模組的原因「${v.get(s.id)?.reason ?? '—'}」`);
+        examples.push(`暫代${a}／模組${b}（實際${isRed(s.id) ? '紅' : '藍'}）：暫代的觸發「${last?.trigger ?? '—'}」；模組的原因「${v.get(s.id)?.reason ?? '—'}」`);
       }
     }
   });
-  fs.writeFileSync(out, JSON.stringify({ half: half ?? 'all', games: gs.length, cells, examples }));
+  fs.writeFileSync(out, JSON.stringify({ half: half ?? 'all', games: gs.length, cells, byClass, byRead, examples }));
   console.log(`ironcompare → ${out}`);
 }
 
