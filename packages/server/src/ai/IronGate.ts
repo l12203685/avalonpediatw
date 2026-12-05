@@ -117,35 +117,49 @@ function hash01(s: string): number {
   return h / 4294967296;
 }
 
+/** 換隊時每一個候選隊都要過的檢查（鐵邏輯＋表壞認定規則＋藍方自己的閘門）；同一份給 `ironFixTeam` 與 `ironAnyCompliantTeam`。 */
+function teamChecker(obs: PlayerObservation, view: IronView): (t: readonly string[]) => boolean {
+  const me = obs.myPlayerId;
+  const good = campOf(obs) === 'good';
+  const own = good ? buildCertainty(obs) : null;
+  const proven = good ? provenReds(obs) : [];
+  const pub = buildPublicCertainty(obs);
+  const forced = (obs.failCount ?? 0) >= 4;
+  const round = obs.currentRound ?? 1;
+  const obsOn = !forced && pub.worlds('L1*').length > 0 && !pub.isCertRed(me);
+  return (t) => {
+    if (ironTeamBreach(obs, t, view).length > 0) return false;
+    if (obsOn && observerTeamBreach(obs, t, pub) !== null) return false;
+    if (own) {
+      if (teamGateBreach(obs, own, t, round, { teamDominance: true, mustFail: true }) !== null) return false;
+      if (t.some((id) => proven.includes(id))) return false;
+    }
+    return true;
+  };
+}
+
 /**
  * 隊長的提議違反鐵邏輯 → 換成同樣人數、不違反的隊：原本有放自己就放自己，和原本的隊重疊最多，同分照局面雜湊（固定、不用亂數）。
- * 換的隊也要過表壞認定規則（非強制）與藍方自己的閘門（一定失敗、湖鏈支配、證明的紅、梅林看到的紅）。找不到就照原本的（計數）。
+ * 換的隊也要過表壞認定規則（非強制）與藍方自己的閘門（一定失敗、湖鏈支配、證明的紅、梅林看到的紅）。找不到就照原本的（計數）——
+ * 那是鐵邏輯（公開＋自己是好人）和自己的私人資訊（自己的湖、梅林的視野）衝突：私人的真相優先（A0），不派自己證明的紅。
  */
 export function ironFixTeam(obs: PlayerObservation, team: readonly string[]): string[] {
   const view = ironViewNow(obs);
   if (view.worlds.length === 0 || ironTeamBreach(obs, team, view).length === 0) return [...team];
   const me = obs.myPlayerId;
   const good = campOf(obs) === 'good';
-  const own = good ? buildCertainty(obs) : null;
-  const proven = good ? provenReds(obs) : [];
   const keepSeen = team.some((id) => obs.knownEvils.includes(id));
-  const pub = buildPublicCertainty(obs);
-  const forced = (obs.failCount ?? 0) >= 4;
   const round = obs.currentRound ?? 1;
   const withMe = team.includes(me);
   const orig = new Set(team);
   const knownRedsIn = (t: readonly string[]): number => t.filter((id) => id === me || obs.knownEvils.includes(id)).length;
   const origReds = knownRedsIn(team);
+  const ok = teamChecker(obs, view);
   let best: { t: string[]; s: number; h: number } | null = null;
   for (const t of combos(obs.allPlayerIds, team.length)) {
     if (withMe && !t.includes(me)) continue;
-    if (ironTeamBreach(obs, t, view).length > 0) continue;
-    if (!forced && pub.worlds('L1*').length > 0 && !pub.isCertRed(me) && observerTeamBreach(obs, t, pub) !== null) continue;
-    if (own) {
-      if (teamGateBreach(obs, own, t, round, { teamDominance: true, mustFail: true }) !== null) continue;
-      if (t.some((id) => proven.includes(id))) continue;
-      if (obs.myRole === 'merlin' && !keepSeen && t.some((id) => obs.knownEvils.includes(id))) continue;
-    }
+    if (good && obs.myRole === 'merlin' && !keepSeen && t.some((id) => obs.knownEvils.includes(id))) continue;
+    if (!ok(t)) continue;
     // 紅方：盡量保留原本帶的紅（同分時）。
     const s = t.filter((id) => orig.has(id)).length * 2 + (good ? 0 : (knownRedsIn(t) === origReds ? 1 : 0));
     const h = hash01(`${me}|${round}|${obs.failCount ?? 0}|${[...t].sort().join(',')}|iron`);
@@ -156,10 +170,14 @@ export function ironFixTeam(obs: PlayerObservation, team: readonly string[]): st
   return best.t;
 }
 
-/** 有沒有任何一隊（同樣人數；`withMe` 時要有自己）不違反鐵邏輯（不變量與量測的「沒有任何一隊」例外）。 */
+/**
+ * 有沒有任何一隊（同樣人數；`withMe` 時要有自己）同時過鐵邏輯與自己的閘門（同 `ironFixTeam` 的候選條件）。
+ * 沒有 = 不變量與量測的「沒有任何一隊」例外（鐵邏輯和自己的私人資訊衝突，或根本沒有不違反的隊）。
+ */
 export function ironAnyCompliantTeam(obs: PlayerObservation, size: number, withMe: boolean, view: IronView = ironViewNow(obs)): boolean {
   const me = obs.myPlayerId;
-  return combos(obs.allPlayerIds, size).some((t) => (!withMe || t.includes(me)) && ironTeamBreach(obs, t, view).length === 0);
+  const ok = teamChecker(obs, view);
+  return combos(obs.allPlayerIds, size).some((t) => (!withMe || t.includes(me)) && ok(t));
 }
 
 /** 投票：贊成會違反 → 反對。 */

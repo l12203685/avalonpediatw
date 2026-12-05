@@ -59,6 +59,7 @@ function historyOf(game: ReplayGame): IronHistory {
   };
 }
 
+let curGame = '';
 const tierOf = (pr: number | undefined): string => (pr === undefined ? 'unknown' : pr >= 80 ? 'top20' : pr < 20 ? 'bottom20' : 'mid60');
 
 // ── human ───────────────────────────────────────────────────────
@@ -145,7 +146,7 @@ function checkRec(rec: DecisionRecord, A: BotAcc): void {
     if (ex) { inc(A.ex, `${side}|${r.rules[0]}|${ex}`); return; }
     if (!ironAnyCompliantTeam(obs, team.length, team.includes(me), view)) { inc(A.ex, `${side}|${r.rules[0]}|noTeam`); return; }
     inc(A.v, `${side}|${r.rules[0]}`);
-    if (side === 'blue') process.stderr.write(`blue team violation ${r.rules.join(',')} R${obs.currentRound} fc${obs.failCount} ${obs.myPlayerId} v${obs.voteHistory.length}\n`);
+    if (side === 'blue') process.stderr.write(`blue team violation ${r.rules.join(',')} R${obs.currentRound} fc${obs.failCount} ${obs.myPlayerId} v${obs.voteHistory.length} g${curGame}\n`);
   } else if (rec.kind === 'team_vote' && rec.action?.type === 'team_vote') {
     if ((obs.failCount ?? 0) >= 4) return;
     inc(A.n, `${side}|vote`);
@@ -180,6 +181,7 @@ async function partReplay(): Promise<unknown> {
   const A = emptyBot();
   let k = 0;
   for (const { game } of games) {
+    curGame = String(game.id);
     for (let seat = 1; seat <= game.playerCount; seat++) {
       const agent = new AuditAgent(seatId(seat), tuning);
       agent.onGameStart(buildReplayObservation(game, seat, { kind: 'team_select', proposal: 0 }));

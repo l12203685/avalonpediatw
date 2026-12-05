@@ -344,7 +344,7 @@ function checkShowBadLake(obs: PlayerObservation, target: string, L: Ledger, val
 
 const IR_EXPOSED = '自己已經是鐵紅（公開或讀法）';
 const IR_WIN = '紅方刻意出手而且值得（這隊一定失敗，且強制局或紅方已兩敗）';
-const IR_NONE = '沒有任何一隊／目標不違反';
+const IR_NONE = '沒有任何一隊（同時過自己的閘門）／目標不違反';
 
 function campIr(obs: PlayerObservation): 'good' | 'evil' { return obs.seatTeam ?? obs.myTeam; }
 
