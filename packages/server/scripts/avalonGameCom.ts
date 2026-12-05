@@ -195,7 +195,7 @@ async function login(c: Conn, user: string, pass: string): Promise<Me | null> {
   await c.open();
   const name = String(res.name ?? '');
   // 帳號是站長自己的（站長 12/02：同一個帳號），不改他的暱稱；暱稱看不出是 AI騎士 時，坐下那句說明一定要講（本來就每次都講）
-  log(`暱稱${hasBotMark(name) ? '有' : '沒有'}「AI騎士」標記；坐下一定先說明自己是 AI 機器人`);
+  log(`暱稱${hasBotMark(name) ? '是' : '不是'}站長指定的外站暱稱（阿瓦隆百科／avalonpediatw）或 AI騎士 標記；坐下一定先說明自己是 AI 機器人`);
   return { id: res.id, name };
 }
 

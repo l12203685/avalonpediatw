@@ -11,7 +11,7 @@ import {
   type AgcGame, type AgcPlayer, type AgcRoomState,
 } from '../../scripts/avalonGameAdapter';
 import {
-  baseGameSetupReason, credentialsFor, credentialsLogLine, hasBotMark, humansOutnumberBots, isObjection, DISCLOSURE_LINE, BOT_DISPLAY_NAME,
+  baseGameSetupReason, credentialsFor, credentialsLogLine, hasBotMark, humansOutnumberBots, isObjection, DISCLOSURE_LINE, BOT_DISPLAY_NAME, BOT_DISPLAY_NAME_ASCII,
 } from '../../scripts/externalSiteRules';
 
 const room = fixture as unknown as AgcRoomState;
@@ -184,6 +184,12 @@ describe('局末 → 牌譜與存檔', () => {
 describe('AI騎士 的行為規矩', () => {
   it('暱稱與揭露', () => {
     expect(hasBotMark(BOT_DISPLAY_NAME)).toBe(true);
+    // 站長 #306（2026-12-04 更正）：收中文用「阿瓦隆百科」，只收英文用「avalonpediatw」，不是合在一起
+    expect(BOT_DISPLAY_NAME).toBe('阿瓦隆百科');
+    expect(BOT_DISPLAY_NAME_ASCII).toBe('avalonpediatw');
+    expect(/^[\x20-\x7e]+$/.test(BOT_DISPLAY_NAME_ASCII)).toBe(true);
+    expect(hasBotMark(BOT_DISPLAY_NAME_ASCII)).toBe(true);
+    expect(hasBotMark('阿瓦隆百科')).toBe(true);
     expect(hasBotMark('AIKnight_01')).toBe(true);
     expect(hasBotMark('someone')).toBe(false);
     expect(DISCLOSURE_LINE).toMatch(/AI騎士（機器人）/);
