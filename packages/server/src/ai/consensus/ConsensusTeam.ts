@@ -37,7 +37,7 @@ import { provenReds } from '../ProvenRed';
 import { teamsWithMe97 } from '../info/core97';
 import { hash01 } from '../Realism91';
 import { dirtyIn, type Post } from './ConsensusLayer';
-import { spectrumMachine, type MachineState, type SeatState } from './SpectrumMachine';
+import { avoids, spectrumMachine, type MachineState, type SeatState } from './SpectrumMachine';
 
 type Allowed = (team: readonly string[]) => boolean;
 type Kind = 'loyal' | 'percival' | 'merlin' | 'red';
@@ -75,7 +75,8 @@ export function machineOf(tuning: Readonly<AgentTuning>, obs: PlayerObservation,
 }
 
 const TIER: Readonly<Record<SeatState['bin'], number>> = { ironBlue: 0, leanBlue: 1, neutral: 2, leanRed: 3, ironRed: 4 };
-const avoidFlag = (s: SeatState | undefined): number => (s && (s.source === 'unverified' || s.source === 'thumbPending') ? 1 : 0);
+/** 要避開（超前未定、拇指未定），但結論層或一致的湖說他好時不避開（站長 12/05：任務、湖高於行為，轉述）。 */
+const avoidFlag = (s: SeatState | undefined): number => (avoids(s) ? 1 : 0);
 /** 座位的類別：格子 × 2 ＋ 是否要避開（小 = 先放）。 */
 export const classOf = (s: SeatState | undefined): number => (s ? TIER[s.bin] : 2) * 2 + avoidFlag(s);
 

@@ -8,7 +8,7 @@ import { bayesOptionsOf, bayesWorlds } from '../belief/BayesBelief';
 import { publicView93 } from '../Round93';
 import { abilityReads, consensusOf, consensusTerms, dirtyIn, redShare, sourceStates, spectrumBin, tiltPost, topGood, type Post } from './ConsensusLayer';
 import { classOf, consensusActRB, consensusStats, consensusTeamRB, machineOf, ruleVector, teamViolates } from './ConsensusTeam';
-import { spectrumMachine } from './SpectrumMachine';
+import { avoids, machineStats, spectrumMachine, type SeatState } from './SpectrumMachine';
 import { setIronProviderRB, verdictsFromIronRead, type IronReadLike } from './ironInterface';
 import { CONSENSUS_DEFAULTS_RB, CONSENSUS_TUNING_KEYS_RB } from './consensusTuning';
 import type { AgentAction, PlayerObservation } from '../types';
@@ -129,9 +129,11 @@ describe('five-bin machine', () => {
 
   it('every seat sits in one bin; totals hold; iron needs two sources, a chain source or iron logic; every change names its trigger', () => {
     const recs: [string[], string][] = [[REC, '1'], [['134', '245', '356', '467', '578', 'oxx', '5781'], '7'], [['134 2+ 5+ 6+', 'ooo', '2347 1+ 6+', 'ooxo', '0>2 o'], '3']];
-    for (const [rec, seat] of recs) {
+    for (const mode of ['int', 'ext'] as const) for (const [rec, seat] of recs) {
+      setIronProviderRB(mode === 'int' ? null : undefined);
       const obs = publicView93(obsAt(rec, { kind: 'team', seat }));
       const m = spectrumMachine(obs, opts, 'test');
+      setIronProviderRB(undefined);
       expect(m.seats.size).toBe(9);
       const bins = [...m.seats.values()].map((s) => s.bin);
       expect(bins.filter((b) => b === 'ironRed' || b === 'leanRed').length).toBeLessThanOrEqual(4);
@@ -141,9 +143,12 @@ describe('five-bin machine', () => {
           const logic = s.pRed >= 0.999 || s.pRed <= 0.001;
           const two = (s.bin === 'ironRed' ? s.red.length - s.blue.length : s.blue.length - s.red.length) >= 2;
           const closure = m.history.some((h) => h.seat === s.id && h.trigger.startsWith('總數'));
-          expect(logic || two || closure).toBe(true);
+          expect(logic || two || closure || s.fact !== undefined || s.moduleBin === true).toBe(true);
         }
-        if (s.bin === 'leanRed' || s.bin === 'leanBlue') expect(s.red.length + s.blue.length).toBeGreaterThan(0);
+        if (s.bin === 'leanRed' || s.bin === 'leanBlue') expect(s.red.length + s.blue.length > 0 || s.moduleBin === true).toBe(true);
+        // 結論層定的格子和方向一致；作廢的讀法不留在來源裡
+        if (s.fact) expect(s.bin).toBe(s.fact === 'red' ? 'ironRed' : 'ironBlue');
+        for (const x of s.voided ?? []) expect([...s.red, ...s.blue]).not.toContain(x);
       }
       for (const h of m.history) expect(h.trigger.length).toBeGreaterThan(0);
     }
@@ -176,11 +181,11 @@ describe('five-bin machine', () => {
       const r = consensusTeamRB(T({ consensusLayerRB: 1 }), obs, { type: 'team_select', teamIds: team('1459') }, ALLOW);
       if (r.type === 'team_select') expect(r.teamIds).not.toContain(P('9'));
     } finally {
-      setIronProviderRB(null);
+      setIronProviderRB(undefined);
     }
   });
 
-  it('option B: direct read → iron red, R-CHAIN → iron red, cascade → lean red, V-OVER → a fact only; lean and facts reach the machine', () => {
+  it('module reads: direct read → iron red; R-CHAIN and cascade → lean red (60–70% reads); public blue beats a lean read; V-OVER → a fact only', () => {
     const r: IronReadLike = {
       seats: {
         [P('2')]: { status: 'red', reasons: [{ kind: 'read', rule: 'V-CERT', round: 2 }] },
@@ -189,18 +194,24 @@ describe('five-bin machine', () => {
         [P('6')]: { status: 'red', reasons: [{ kind: 'public' }] },
         [P('7')]: { status: 'blue', reasons: [{ kind: 'cascade' }] },
         [P('8')]: { status: 'open', reasons: [] },
+        [P('4')]: { status: 'open', reasons: [] },
+        [P('9')]: { status: 'blue', reasons: [{ kind: 'public' }] },
       },
       violations: [
         { seat: P('2'), rule: 'V-CERT', round: 2, status: 'applied', cascade: false },
-        { seat: P('3'), rule: 'R-CHAIN', round: 3, status: 'applied', cascade: true },
+        { seat: P('3'), rule: 'R-CHAIN', round: 3, status: 'applied', cascade: false },
+        { seat: P('4'), rule: 'R-CHAIN', round: 2, status: 'lean', cascade: false },
+        { seat: P('9'), rule: 'V-RED', round: 2, status: 'lean', cascade: true },
         { seat: P('5'), rule: 'V-RED', round: 3, status: 'applied', cascade: true },
         { seat: P('8'), rule: 'V-OVER', round: 3, status: 'gate', cascade: false },
       ],
     };
-    const v = verdictsFromIronRead(r, team('2356789'));
+    const v = verdictsFromIronRead(r, team('23456789'));
     const st = (id: string): string[] => v.filter((x) => x.id === P(id)).map((x) => `${x.state}/${x.cls}`);
     expect(st('2')).toEqual(['ironRed/read']);
-    expect(st('3')).toEqual(['ironRed/chain']);
+    expect(st('3')).toEqual(['leanRed/chain']);
+    expect(st('4')).toEqual(['leanRed/chain']);
+    expect(st('9')).toEqual(['ironBlue/public']);
     expect(st('5')).toEqual(['leanRed/cascade']);
     expect(st('6')).toEqual(['ironRed/public']);
     expect(st('7')).toEqual(['leanBlue/cascade']);
@@ -214,8 +225,37 @@ describe('five-bin machine', () => {
       expect(m.seats.get(P('8'))!.bin).not.toBe('ironRed');
       expect(m.seats.get(P('8'))!.facts?.[0]).toContain('V-OVER');
     } finally {
-      setIronProviderRB(null);
+      setIronProviderRB(undefined);
     }
+  });
+
+  it('priority: mission counting beats every behaviour read (abc oxx + defg ooxx → the other three are iron blue); voided reads are counted', () => {
+    const obs = publicView93(obsAt(['106 345+', 'oxx', '2783 45+', 'ooxx'], { kind: 'team', seat: '3' }));
+    // 4 紅都在 1、0、6、2、7、8、3 → 4家、9家鐵藍。模組硬說 9家偏紅：任務計數蓋過，作廢、計數、寫進觸發
+    setIronProviderRB(() => [{ id: P('9'), state: 'leanRed', reason: '測試的連坐讀' }]);
+    try {
+      const before = machineStats.overruled;
+      const m = spectrumMachine(obs, opts, 'test-prio');
+      for (const id of team('49')) {
+        const s = m.seats.get(id)!;
+        expect(s.bin).toBe('ironBlue');
+        expect(s.fact).toBe('blue');
+      }
+      expect(m.seats.get(P('9'))!.voided).toContain('M:測試的連坐讀');
+      expect(machineStats.overruled).toBeGreaterThan(before);
+      expect(m.history.some((h) => h.seat === P('9') && h.to === 'ironBlue' && h.trigger.includes('任務計數') && h.trigger.includes('作廢'))).toBe(true);
+    } finally {
+      setIronProviderRB(undefined);
+    }
+  });
+
+  it('avoid flag obeys the higher tiers: not when a conclusion or a unanimous lake says good', () => {
+    const s0: SeatState = { id: P('5'), bin: 'neutral', ahead: 'ahead', source: 'unverified', red: ['A:P5'], blue: [], pRed: 0.5, bits: 5, rejected: [] };
+    expect(avoids(s0)).toBe(true);
+    expect(avoids({ ...s0, fact: 'blue', bin: 'ironBlue' })).toBe(false);
+    expect(avoids({ ...s0, blue: ['L:P2'] })).toBe(false);
+    expect(avoids({ ...s0, blue: ['L:P2'], red: ['L:P3'] })).toBe(true);
+    expect(avoids({ ...s0, source: 'rational' })).toBe(false);
   });
 
   it('teamViolates: a red bin on the team, or a missing iron blue with a replaceable member', () => {
@@ -263,15 +303,17 @@ describe('consensus team pick', () => {
     setIronProviderRB(() => [{ id: P('6'), state: 'ironBlue', reason: '測試' }]);
     try {
       const a: AgentAction = { type: 'assassinate', targetId: P('1') };
-      // 奧伯倫（6家）沒開牌：規則照公開格子挑鐵藍的 6家
-      expect(consensusActRB(T({ consensusLayerRB: 8 }), killer, a)).toEqual({ type: 'assassinate', targetId: P('6') });
+      // 奧伯倫（6家）沒開牌：規則照公開格子挑鐵藍（模組給的 6家，或結論層的 4家：公開視角下自己的湖說他好）
+      const k = consensusActRB(T({ consensusLayerRB: 8 }), killer, a);
+      expect(k.type).toBe('assassinate');
+      if (k.type === 'assassinate') expect(team('46')).toContain(k.targetId);
       // 刺殺階段開牌相認：6家是隊友，不能刺
       const open = { ...killer, allEvilIds: team('0786') } as PlayerObservation;
       const r = consensusActRB(T({ consensusLayerRB: 8 }), open, a);
       expect(r.type).toBe('assassinate');
       if (r.type === 'assassinate') expect(team('0786')).not.toContain(r.targetId);
     } finally {
-      setIronProviderRB(null);
+      setIronProviderRB(undefined);
     }
   });
 });

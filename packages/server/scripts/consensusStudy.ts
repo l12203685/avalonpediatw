@@ -41,6 +41,7 @@ import { AHEAD_LABEL, machineStats, SOURCE_LABEL, spectrumMachine, type MachineS
 import { classOf, ruleVector, teamViolates } from '../src/ai/consensus/ConsensusTeam';
 import { strongPool, type RatingRow } from '../src/ai/infl/strongCohort';
 import { ironProviderRB, setIronProviderRB, verdictsFromIronRead, type IronReadLike } from '../src/ai/consensus/ironInterface';
+import { ironRead } from '../src/ai/IronRead';
 
 const argv = process.argv.slice(2);
 const arg = (name: string): string | undefined => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
@@ -369,7 +370,8 @@ function partMachine(out: string): void {
   type Vt = { n: number; badApprove: number; bad: number };
   const votes: Record<string, Vt> = {};
   const vt = (k: string): Vt => votes[k] ?? (votes[k] = { n: 0, badApprove: 0, bad: 0 });
-  const chain = { games: 0, chainIron: 0, chainIronRed: 0, iron: 0, ironRed: 0, ironBlue: 0, ironBlueBlue: 0, lean: 0, leanRight: 0, backtrack: 0, gamesWithBacktrack: 0 };
+  const chain = { games: 0, chainIron: 0, chainIronRed: 0, iron: 0, ironRed: 0, ironBlue: 0, ironBlueBlue: 0, lean: 0, leanRight: 0, backtrack: 0, gamesWithBacktrack: 0,
+    leanRed: 0, leanRedRed: 0, overruled: 0, gamesWithOverrule: 0, flip: 0, flipGood: 0, flipMission: 0, flipMissionGood: 0 };
   gs.forEach((d, gi) => {
     if (gi % sn !== sk) return;
     const g = d.game;
@@ -415,11 +417,25 @@ function partMachine(out: string): void {
     const ls = g.seatRoles.findIndex((r) => r === 'loyal') + 1;
     if (ls > 0 && g.proposals.length > 0) {
       const b0 = machineStats.backtrack;
+      const o0 = machineStats.overruled;
       const obs = hideLobbyOrder(buildReplayObservation(g, ls, { kind: 'team_select', proposal: g.proposals.length - 1 }));
       const m = withSeededRandom(`${g.id}|${ls}|end`, () => spectrumMachine(obs, opts, optsKey));
       chain.games++;
       const bt = machineStats.backtrack - b0;
       chain.backtrack += bt; if (bt > 0) chain.gamesWithBacktrack++;
+      const ov = machineStats.overruled - o0;
+      chain.overruled += ov; if (ov > 0) chain.gamesWithOverrule++;
+      // 偏紅 → 鐵藍：曾經在偏紅的人，之後被結論層（任務計數＋內建資訊、湖＋任務）或模組的公開推得翻成鐵藍
+      const wasLeanRed = new Set<string>();
+      const flipped = new Set<string>();
+      for (const h of m.history) {
+        if (h.to === 'leanRed') wasLeanRed.add(h.seat);
+        if (h.to === 'ironBlue' && wasLeanRed.has(h.seat) && !flipped.has(h.seat)) {
+          flipped.add(h.seat);
+          chain.flip++; if (!isRedSeat(h.seat)) chain.flipGood++;
+          if (h.trigger.includes('任務計數')) { chain.flipMission++; if (!isRedSeat(h.seat)) chain.flipMissionGood++; }
+        }
+      }
       for (const h of m.history) {
         if (h.to !== 'ironRed') continue;
         const viaChain = h.trigger.includes('連鎖') || h.trigger.includes('連坐');
@@ -429,6 +445,7 @@ function partMachine(out: string): void {
         if (s.bin === 'ironRed') { chain.iron++; if (isRedSeat(s.id)) chain.ironRed++; }
         if (s.bin === 'ironBlue') { chain.ironBlue++; if (!isRedSeat(s.id)) chain.ironBlueBlue++; }
         if (s.bin === 'leanRed' || s.bin === 'leanBlue') { chain.lean++; if ((s.bin === 'leanRed') === isRedSeat(s.id)) chain.leanRight++; }
+        if (s.bin === 'leanRed') { chain.leanRed++; if (isRedSeat(s.id)) chain.leanRedRed++; }
       }
     }
   });
@@ -485,8 +502,8 @@ function partTrace(out: string): void {
 }
 
 /**
- * `--iron-module PATH`：接上鐵邏輯模組（`ironInterface.ts`）。PATH 的模組要 export `ironRead(history)`（PR #413 的 `IronRead.ts`），
- * 照做法 B 放進五格（`verdictsFromIronRead`：直接讀 → 鐵紅、連坐讀 → 偏紅、R-CHAIN → 鐵紅另列、V-OVER → 只記事實）。
+ * `--iron-module PATH`：換上別的鐵邏輯模組（`ironInterface.ts`；預設已經接 `defaultIronProvider`）。PATH 的模組要 export `ironRead(history)`，
+ * 照 `verdictsFromIronRead` 放進五格（直接讀 → 鐵紅、連坐讀與 R-CHAIN → 偏紅、公開推得 → 鐵紅／鐵藍、V-OVER → 只記事實）。
  */
 let ironModule: ((h: PlayerObservation) => IronReadLike) | null = null;
 async function plugIron(): Promise<void> {
@@ -503,7 +520,8 @@ async function plugIron(): Promise<void> {
  */
 function partIronCompare(out: string): void {
   const ext = ironProviderRB();
-  if (!ext || !ironModule) throw new Error('--part ironcompare needs --iron-module PATH');
+  if (!ext) throw new Error('--part ironcompare needs a module (not --internal)');
+  if (!ironModule) ironModule = (h) => ironRead(h, { lean: true, knownGood: h.myTeam === 'good' ? [h.myPlayerId] : [] });
   const t = tuning();
   const opts = bayesOptionsOf(t);
   const optsKey = describeAgentTuning(t);
@@ -534,7 +552,7 @@ function partIronCompare(out: string): void {
     // 讀法清單（每一條當成事實的讀法一次；V-OVER 是閘門）
     const raw = ironModule!(pub);
     for (const r of raw.violations) {
-      if (r.status !== 'applied' && r.rule !== 'V-OVER') continue;
+      if (r.status !== 'applied' && r.status !== 'lean' && r.rule !== 'V-OVER') continue;
       const k = r.rule === 'V-OVER' ? 'V-OVER' : r.rule === 'R-CHAIN' ? 'R-CHAIN' : r.cascade ? '連坐讀' : '直接讀';
       inc(byRead, k, isRed(r.seat));
     }
@@ -556,8 +574,52 @@ function partIronCompare(out: string): void {
   console.log(`ironcompare → ${out}`);
 }
 
+/**
+ * --part threered：第三方的公開讀法（`ironRead`，開 `lean`、不給內建資訊）在每一局局末：
+ *   被讀成偏紅（連坐讀、R-CHAIN）的好人有幾個 → 這一局三紅（三個任務失敗）的比例（站長 12/05：兩個好人都被讀成偏紅幾乎保證三紅，轉述——量看看）；
+ *   偏紅的人後來被公開推得（任務、湖、人數）翻成鐵藍的次數與準確度。
+ */
+function partThreeRed(out: string): void {
+  const half = arg('--half');
+  const gs = humanGames().filter((g) => !half || g.hb === half).slice(0, Number(arg('--limit') ?? '1000000'));
+  const [sk, sn] = shard();
+  const groups: Record<string, { games: number; threeRed: number; evilWin: number }> = {};
+  const flip = { leanSeats: 0, leanRed: 0, flipped: 0, flippedGood: 0, voided: 0 };
+  const byRule: Record<string, { n: number; red: number }> = {};
+  gs.forEach((d, gi) => {
+    if (gi % sn !== sk) return;
+    const g = d.game;
+    if (g.proposals.length === 0) return;
+    const obs = hideLobbyOrder(buildReplayObservation(g, 1, { kind: 'team_select', proposal: g.proposals.length - 1 }));
+    const isRed = (id: string): boolean => RED.has(g.seatRoles[Number(id.slice(1)) - 1]);
+    const r = ironRead(obs, { lean: true });
+    const leanSeats = [...new Set(r.violations.filter((v) => v.status === 'lean').map((v) => v.seat))];
+    for (const v of r.violations) {
+      if (v.status !== 'lean') continue;
+      const k = v.rule === 'R-CHAIN' && !v.cascade ? 'R-CHAIN' : '連坐讀';
+      const c = byRule[k] ?? (byRule[k] = { n: 0, red: 0 }); c.n++; if (isRed(v.seat)) c.red++;
+    }
+    flip.voided += r.violations.filter((v) => v.status === 'disputed').length;
+    for (const id of leanSeats) {
+      flip.leanSeats++; if (isRed(id)) flip.leanRed++;
+      const st = r.seats[id];
+      if (st?.status === 'blue' && st.reasons.some((x) => x.kind === 'public')) { flip.flipped++; if (!isRed(id)) flip.flippedGood++; }
+    }
+    const goodLean = leanSeats.filter((id) => !isRed(id)).length;
+    const k = goodLean >= 2 ? '≥2' : String(goodLean);
+    const c = groups[k] ?? (groups[k] = { games: 0, threeRed: 0, evilWin: 0 });
+    c.games++;
+    if (g.quests.filter((q) => q.failed).length >= 3) c.threeRed++;
+    if (g.winner === 'evil') c.evilWin++;
+  });
+  fs.writeFileSync(out, JSON.stringify({ half: half ?? 'all', games: gs.length, groups, flip, byRule }));
+  console.log(`threered → ${out}`);
+}
+
 async function main(): Promise<void> {
   await plugIron();
+  // 預設接的是 `defaultIronProvider`（開 lean、knownGood）；--internal = 不接模組（暫代版），對照用
+  if (argv.includes('--internal')) setIronProviderRB(null);
   const part = arg('--part');
   const out = arg('--json') ?? 'consensus.json';
   if (part === 'fit') return partFit(out);
@@ -566,6 +628,7 @@ async function main(): Promise<void> {
   if (part === 'machine') return partMachine(out);
   if (part === 'trace') return partTrace(out);
   if (part === 'ironcompare') return partIronCompare(out);
-  throw new Error('--part fit|accuracy|agree|machine|trace');
+  if (part === 'threered') return partThreeRed(out);
+  throw new Error('--part fit|accuracy|agree|machine|trace|ironcompare|threered');
 }
 void main();

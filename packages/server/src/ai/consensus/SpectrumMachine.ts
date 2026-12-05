@@ -26,11 +26,21 @@
  *      之後不再算，重新定格，直到不超過（`machineStats.backtrack`）。
  * 每一次換格都記下觸發的來源（`history`）。
  *
+ * 證據的優先序（站長 12/05 第二次裁定，轉述）：自己的內建資訊 ≥ 任務結果 ≥ 湖 ≥ 派隊＋黑白球。
+ *   - 結論層（`factOf`）：觀察者自己的確定層（`buildCertainty`：自己的陣營、能力者看到的、自己的湖）——L0（任務計數＋內建資訊）確定的紅／好
+ *     直接定鐵紅／鐵藍；L0 不確定時，L1（再加上湖，A0 好人持湖者照實宣告）確定的也定鐵。結論層蓋過任何行為讀法（鐵邏輯模組的讀法、
+ *     自己的來源），和結論相反的讀法作廢、記在那一家的 `voided`、計數（`machineStats.overruled`），觸發字串寫出作廢了哪些。
+ *     例：abc 出 oxx、defg 出 ooxx → 4 紅都在這 7 人 → 另外 3 人不管行為怎樣都是鐵藍。
+ *   - 來源層：湖高於行為——一家的湖來源一致（全部說好或全部說紅）時，相反方向的行為來源（派隊、隊外贊成、本身、連鎖）作廢。
+ *     任務結果不是個人的結論（同隊幾個人共用一個結果），只透過結論層蓋過讀法。
+ *   - 「要避開」（超前未定、拇指未定）也照這個優先序：結論層定好、或湖一致說好的人不避開（`avoids`）。
+ *
  * 純函式＋快取（同一個觀察者、同一段公開紀錄只算一次；快取鍵只有座位與紀錄的雜湊）。
  */
 import type { PlayerObservation, VoteRecord } from '../types';
 import { bayesWorlds, type BayesOptions } from '../belief/BayesBelief';
 import { publicView93 } from '../Round93';
+import { buildCertainty } from '../belief/Certainty';
 import { ironProviderRB, type IronVerdict } from './ironInterface';
 import { abilityReads, dirtyIn, redShare, SPECTRUM_LABEL, spectrumBin, type AbilityRead, type Post, type SpectrumBin } from './ConsensusLayer';
 
@@ -81,10 +91,14 @@ export interface SeatState {
   facts?: string[];
   /** 這一格是鐵邏輯模組定的（模組不再這樣判就重新定格）。 */
   moduleBin?: boolean;
+  /** 結論層（任務計數＋內建資訊、湖＋任務）定的方向；有值時格子就是鐵紅／鐵藍。 */
+  fact?: 'red' | 'blue';
+  /** 因為和高層的結論（或一致的湖）相反而作廢的讀法（來源鍵；`M:` = 鐵邏輯模組的判定）。 */
+  voided?: string[];
 }
 
-/** 診斷計數：回溯幾次、連鎖推論推出幾個鐵紅（量測用，不影響決策）。 */
-export const machineStats = { steps: 0, backtrack: 0, chainIron: 0 };
+/** 診斷計數：回溯幾次、連鎖推論推出幾個鐵紅、高層結論作廢幾條低層讀法（量測用，不影響決策）。 */
+export const machineStats = { steps: 0, backtrack: 0, chainIron: 0, overruled: 0 };
 
 export interface BinChange { event: number; round: number; eventLabel: string; seat: string; from: SpectrumBin; to: SpectrumBin; trigger: string }
 
@@ -252,6 +266,25 @@ function supportsOf(obs: PlayerObservation, me: string, src: Map<string, Machine
   return out;
 }
 
+const isLakeKey = (k: string): boolean => k.startsWith('L:');
+const isBehaviourKey = (k: string): boolean => !k.startsWith('Q:') && !isLakeKey(k);
+
+/** 結論層：觀察者自己的確定層（L0 任務計數＋內建資訊優先，再來 L1 湖＋任務）。 */
+function factOf(cert: ReturnType<typeof buildCertainty>, id: string): { side: 'red' | 'blue'; by: string } | null {
+  if (cert.isCertRed(id, 'L0')) return { side: 'red', by: '任務計數＋內建資訊' };
+  if (cert.isCertGood(id, 'L0')) return { side: 'blue', by: '任務計數＋內建資訊' };
+  if (cert.isCertRed(id, 'L1*')) return { side: 'red', by: '湖＋任務' };
+  if (cert.isCertGood(id, 'L1*')) return { side: 'blue', by: '湖＋任務' };
+  return null;
+}
+
+/** 要不要避開這一家（超前未定、拇指未定）；結論層定好、或湖一致說好的人不避開（湖、任務高於行為）。 */
+export function avoids(s: SeatState | undefined): boolean {
+  if (!s || (s.source !== 'unverified' && s.source !== 'thumbPending')) return false;
+  if (s.fact) return false;
+  return !(s.blue.some(isLakeKey) && !s.red.some(isLakeKey));
+}
+
 const isChainKey = (k: string): boolean => k.startsWith('C:') || k.startsWith('N:');
 
 /** 後驗的格子，照來源數封頂；有連鎖來源時是鐵規則（不看後驗）。 */
@@ -330,9 +363,11 @@ function step(obs: PlayerObservation, e: Ev, k: number, prevState: MachineState,
   const prev = prevState.seats;
   const src = sourceStatesM(view, me, post, ability, prev, thumbs);
   const base = supportsOf(view, me, src, ability, prev);
-  // 鐵紅／鐵藍：接上鐵邏輯模組時用它的輸出（暫代版的鐵邏輯、連鎖、回溯都停用），自己只定偏紅／中立／偏藍
+  const cert = buildCertainty(view);
+  // 鐵紅／鐵藍：接上鐵邏輯模組時用它的輸出（暫代版的鐵邏輯、連鎖、回溯都停用），自己只定偏紅／中立／偏藍。
+  // 傳觀察者自己的視角（模組只用公開紀錄與「自己是不是好人」：內建資訊最優先）
   const ext = ironProviderRB();
-  const all = ext ? ext(publicView93(view)) : [];
+  const all = ext ? ext(view) : [];
   const verdicts = new Map<string, IronVerdict>(all.filter((v) => v.state !== 'fact').map((v) => [v.id, v] as const));
   const facts = new Map<string, string[]>();
   for (const v of all) if (v.state === 'fact') facts.set(v.id, [...(facts.get(v.id) ?? []), v.reason]);
@@ -350,8 +385,29 @@ function step(obs: PlayerObservation, e: Ev, k: number, prevState: MachineState,
     for (const s of seats.values()) {
       const old = prev.get(s.id)!;
       const bs = base.get(s.id)!;
-      const red = [...new Set([...bs.red, ...(chain.get(s.id) ?? [])])].filter((x) => !s.rejected.includes(x)).sort();
-      const blue = [...bs.blue].filter((x) => !s.rejected.includes(x)).sort();
+      let red = [...new Set([...bs.red, ...(chain.get(s.id) ?? [])])].filter((x) => !s.rejected.includes(x)).sort();
+      let blue = [...bs.blue].filter((x) => !s.rejected.includes(x)).sort();
+      // 優先序：結論層（任務計數＋內建資訊 > 湖＋任務）> 一致的湖 > 行為。和高層相反的低層讀法作廢、記下來
+      const fact = factOf(cert, s.id);
+      const verdict0 = verdicts.get(s.id);
+      const voided: string[] = [];
+      if (fact) {
+        const opp = fact.side === 'blue' ? red : blue;
+        voided.push(...opp.filter((x) => !x.startsWith('Q:')));
+        if (verdict0 && (fact.side === 'blue' ? isRedBin(verdict0.state as SpectrumBin) : isBlueBin(verdict0.state as SpectrumBin))) voided.push(`M:${verdict0.reason}`);
+      } else {
+        const lr = red.filter(isLakeKey).length;
+        const lb = blue.filter(isLakeKey).length;
+        if (lb > 0 && lr === 0) voided.push(...red.filter(isBehaviourKey));
+        if (lr > 0 && lb === 0) voided.push(...blue.filter(isBehaviourKey));
+      }
+      if (voided.length > 0) {
+        red = red.filter((x) => !voided.includes(x));
+        blue = blue.filter((x) => !voided.includes(x));
+      }
+      const oldVoid = old.voided ?? [];
+      machineStats.overruled += voided.filter((x) => !oldVoid.includes(x) && !(s.voided ?? []).includes(x)).length;
+      s.voided = voided;
       const p = s.pRed;
       const changedVsPrev = red.join('|') !== old.red.join('|') || blue.join('|') !== old.blue.join('|');
       const changedNow = red.join('|') !== s.red.join('|') || blue.join('|') !== s.blue.join('|');
@@ -361,6 +417,18 @@ function step(obs: PlayerObservation, e: Ev, k: number, prevState: MachineState,
       s.red = red;
       s.blue = blue;
       let lostIron = false;
+      if (fact) {
+        const to: SpectrumBin = fact.side === 'red' ? 'ironRed' : 'ironBlue';
+        s.fact = fact.side;
+        s.moduleBin = false;
+        if (s.bin !== to) {
+          const vtxt = voided.length > 0 ? `；作廢 ${voided.map((x) => (x.startsWith('M:') ? `鐵邏輯模組的「${x.slice(2)}」` : sourceKeyLabel(x))).join('、')}` : '';
+          setBin(s, to, `${fact.by}${vtxt}`);
+          moved = true;
+        }
+        continue;
+      }
+      if (s.fact) { s.fact = undefined; lostIron = s.bin === 'ironRed' || s.bin === 'ironBlue'; if (lostIron) { setBin(s, 'neutral', '結論層：不再成立'); moved = true; } }
       if (ext) {
         const verdict = verdicts.get(s.id);
         // 模組的鐵紅／鐵藍直接定格；模組的偏紅／偏藍（連坐讀，做法 B）也直接定在那一格（是鐵邏輯推得的，不看後驗）
@@ -379,7 +447,7 @@ function step(obs: PlayerObservation, e: Ev, k: number, prevState: MachineState,
       for (let guard = 0; guard < 9; guard++) {
         const irons = [...seats.values()].filter((s) => s.bin === 'ironRed');
         if (irons.length <= RED_MAX) break;
-        const cand = irons.filter((s) => s.pRed < IRON_LOGIC).sort((x, y) => (x.red.some(isChainKey) ? 0 : 1) - (y.red.some(isChainKey) ? 0 : 1) || x.pRed - y.pRed)[0];
+        const cand = irons.filter((s) => s.pRed < IRON_LOGIC && !s.fact).sort((x, y) => (x.red.some(isChainKey) ? 0 : 1) - (y.red.some(isChainKey) ? 0 : 1) || x.pRed - y.pRed)[0];
         if (!cand) break;
         const bad = cand.red.some(isChainKey) ? cand.red.filter(isChainKey) : cand.red.slice(-1);
         cand.rejected.push(...bad);
@@ -413,7 +481,7 @@ function enforceTotals(seats: Map<string, SeatState>, set: SetBin, closure: bool
   const put = (s: SeatState, to: SpectrumBin, trigger: string): void => { if (s.bin !== to) { set(s, to, trigger); moved = true; } };
   const all = [...seats.values()];
   // 先留鐵的，再留鐵邏輯模組定的偏格（連坐讀），最後才是自己的來源定的偏格（後驗強的先）
-  const keep = (s: SeatState): number => (s.bin === 'ironRed' || s.bin === 'ironBlue' ? 0 : s.moduleBin ? 1 : 2);
+  const keep = (s: SeatState): number => (s.fact ? -1 : s.bin === 'ironRed' || s.bin === 'ironBlue' ? 0 : s.moduleBin ? 1 : 2);
   const reds = all.filter((s) => isRedBin(s.bin)).sort((a, b) => keep(a) - keep(b) || b.pRed - a.pRed);
   for (const s of reds.slice(RED_MAX)) if (s.bin === 'leanRed' && !s.moduleBin) put(s, 'neutral', '總數：紅的格子至多 4 家');
   const blues = all.filter((s) => isBlueBin(s.bin)).sort((a, b) => keep(a) - keep(b) || a.pRed - b.pRed);
@@ -449,12 +517,12 @@ export function spectrumMachine(obs: PlayerObservation, opts: Readonly<BayesOpti
 
 /** 決策用的格子分數（每一個隊員，自己除外）。 */
 export const BIN_SCORE: Readonly<Record<SpectrumBin, number>> = { ironRed: -10, leanRed: -3, neutral: 0, leanBlue: 1, ironBlue: 2 };
-/** 超前未定、拇指未定的人各扣 1（P1、P2、L2：避開還沒定的拇指與像能力者的人）。 */
+/** 超前未定、拇指未定的人各扣 1（P1、P2、L2：避開還沒定的拇指與像能力者的人）；結論層或一致的湖說他好時不扣（`avoids`）。 */
 export const AVOID_SCORE = -1;
 
 export function seatScore(s: SeatState | undefined): number {
   if (!s) return 0;
-  return BIN_SCORE[s.bin] + (s.source === 'unverified' || s.source === 'thumbPending' ? AVOID_SCORE : 0);
+  return BIN_SCORE[s.bin] + (avoids(s) ? AVOID_SCORE : 0);
 }
 
 export function binLabel(b: SpectrumBin): string { return SPECTRUM_LABEL[b]; }

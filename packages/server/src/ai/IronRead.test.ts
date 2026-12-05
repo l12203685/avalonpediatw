@@ -57,6 +57,30 @@ describe('IronRead — 站長的例子', () => {
     expect(r.seats.P2.status).toBe('red');
   });
 
+  it('lean（站長 12/05 第二次裁定）：R-CHAIN 與連坐讀記成偏紅，不當成事實、不推連坐', () => {
+    const base = [prop(1, 1, 'P1', ['P1', 'P2', 'P3'], IDS, true), prop(2, 1, 'P2', ['P2', 'P3', 'P4', 'P5'], IDS, true)];
+    const q = [quest(1, ['P1', 'P2', 'P3'], 0), quest(2, ['P2', 'P3', 'P4', 'P5'], 0)];
+    const chain = ironRead(hist([...base, prop(3, 1, 'P3', ['P3', 'P10', 'P1', 'P2'])], q, [lake(2, 'P10', 'P6', 'good')]), { lean: true });
+    expect(chain.violations.map((v) => [v.seat, v.rule, v.status])).toEqual([['P3', 'R-CHAIN', 'lean']]);
+    expect(chain.seats.P3.status).toBe('open');
+    expect(chain.readRed).toEqual([]);
+    const v: VoteRecord[] = [prop(1, 1, 'P1', ['P1', 'P2', 'P3'], IDS, true), prop(2, 1, 'P2', ['P2', 'P3', 'P4', 'P5'], ['P2', 'P3', 'P4', 'P5'])];
+    const casc = ironRead(hist(v, [quest(1, ['P1', 'P2', 'P3'], 2)]), { lean: true });
+    expect(casc.seats.P2.status).toBe('red');
+    expect(casc.violations.find((x) => x.seat === 'P4' && x.rule === 'V-RED')?.status).toBe('lean');
+    expect(casc.readRed).not.toContain('P4');
+  });
+
+  it('knownGood：自己的內建資訊最優先，讀到自己的讀法作廢、自己是鐵藍', () => {
+    const v: VoteRecord[] = [prop(1, 1, 'P1', ['P1', 'P2', 'P3'], IDS, true), prop(2, 1, 'P2', ['P2', 'P3', 'P4', 'P5'], ['P2', 'P3', 'P4', 'P5'])];
+    const r = ironRead(hist(v, [quest(1, ['P1', 'P2', 'P3'], 2)]), { knownGood: ['P2'] });
+    expect(r.violations.filter((x) => x.seat === 'P2' && x.status === 'applied')).toEqual([]);
+    expect(r.seats.P2.status).toBe('blue');
+    expect(r.seats.P1.status).toBe('red');
+    expect(r.seats.P3.status).toBe('red');
+    expect(r.readRed).not.toContain('P2');
+  });
+
   it('紅的人數超過紅方人數 → 回溯：矛盾的讀法標成有爭議', () => {
     // 1-1 兩張失敗：{P1,P2,P3} 至少兩紅。之後 P4、P5、P6 各自派了 1-1 的 P1+P3（對自己都是一定有紅），再讀到 P7 也是 → 紅超過 4。
     const v: VoteRecord[] = [

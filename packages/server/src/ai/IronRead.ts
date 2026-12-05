@@ -83,6 +83,17 @@ export interface IronReadOptions {
    * （2255 局：用 84.1%、不用 87.6%；公開推得的鐵紅：用 97.4%、不用 100%；`docs/ai/iron_logic_full.md` 第 5 節）。
    */
   conventions?: boolean;
+  /**
+   * 讀的人自己的內建資訊：這些座位一定是好人（例：忠臣讀的時候的自己）。站長 12/05 裁定（轉述）：內建資訊最優先，
+   * 自己的資訊 ≥ 任務 ≥ 湖 ≥ 派隊＋黑白球。給了之後，確定層只留這些座位都是好人的世界；讀到他們的讀法和確定層矛盾 → 照回溯作廢。
+   * 預設空（第三方的公開讀法，和原本一樣）。
+   */
+  knownGood?: readonly string[];
+  /**
+   * 站長 12/05 裁定（轉述）：命中率 60～70% 的讀法一律算偏紅——連坐讀（`cascade`）與 R-CHAIN。開著時這兩種讀法記成 `lean`：
+   * 不當成事實（不進 `required`、不推連坐、不參與回溯），由使用的人放偏紅。預設關（和原本一樣：照鐵紅讀；`IronGate` 用的是預設）。
+   */
+  lean?: boolean;
 }
 
 /** 一次違反。 */
@@ -101,8 +112,11 @@ export interface IronViolation {
   lake?: number;
   /** 相關的座位（隊上的鐵紅、沒進隊的鐵藍、湖的人……）。 */
   witness: string[];
-  /** 讀法的狀態：applied = 當成事實；exposed = 做的時候已經是鐵紅（不算新讀法）；disputed = 回溯時被拿掉；gate = 只當閘門的規則（不讀成鐵紅）。 */
-  status: 'applied' | 'exposed' | 'disputed' | 'gate';
+  /**
+   * 讀法的狀態：applied = 當成事實；exposed = 做的時候已經是鐵紅（不算新讀法）；disputed = 回溯時被拿掉；gate = 只當閘門的規則（不讀成鐵紅）；
+   * lean = 開了 `lean` 時的連坐讀與 R-CHAIN（偏紅，不當成事實）。
+   */
+  status: 'applied' | 'exposed' | 'disputed' | 'gate' | 'lean';
   /** 時間順序的序號（同一個動作的序號一樣）。 */
   at: number;
   /** 只靠之前讀出來的鐵紅才違反（連坐）；只看公開的任務／湖不違反。 */
@@ -221,15 +235,18 @@ function publicObs(h: IronHistory, quests: readonly QuestRecord[], lakes: readon
 }
 
 /** 公開確定層的世界（L1：任務＋A0＋A1／A2；A0 沒有世界時退回 L0）。 */
-function baseWorlds(h: IronHistory, quests: readonly QuestRecord[], lakes: readonly LakePublicRecord[], dropLake?: number, conventions = true): Base {
+function baseWorlds(h: IronHistory, quests: readonly QuestRecord[], lakes: readonly LakePublicRecord[], dropLake?: number, conventions = true, goodMask = 0): Base {
   const kept = dropLake === undefined ? lakes : lakes.map((l, i) => (i === dropLake ? { ...l, declaredClaim: 'none' as const } : l));
   const obs = publicObs(h, quests, kept);
   const params = certaintyParamsFor(obs);
   const l1 = conventions
     ? enumerateL1Staged(obs, { self: 'free', sight: false, ownLakeResults: false }, params).worlds
     : enumerateWorlds(obs, { self: 'free', sight: false, ownLakeResults: false, lakes: true, conventions: false }, params);
-  if (l1.length > 0) return { worlds: l1, l1Empty: false };
-  return { worlds: enumerateWorlds(obs, { self: 'free', sight: false, ownLakeResults: false, lakes: false }, params), l1Empty: true };
+  // 內建資訊（`knownGood`）最優先：只留這些座位都是好人的世界；湖和它矛盾 → 湖讓位（退回只有任務的 L0）
+  const keep = (ws: readonly number[]): number[] => (goodMask === 0 ? [...ws] : ws.filter((w) => (w & goodMask) === 0));
+  const k1 = keep(l1);
+  if (k1.length > 0) return { worlds: k1, l1Empty: false };
+  return { worlds: keep(enumerateWorlds(obs, { self: 'free', sight: false, ownLakeResults: false, lakes: false }, params)), l1Empty: true };
 }
 
 interface Masks { and: number; or: number; n: number }
@@ -414,10 +431,14 @@ class Reader {
   private readonly cache = new Map<string, Base>();
 
   readonly conventions: boolean;
+  readonly goodMask: number;
+  readonly lean: boolean;
 
   constructor(h: IronHistory, opts: Readonly<IronReadOptions> = {}) {
     this.h = h;
     this.conventions = opts.conventions === true;
+    this.lean = opts.lean === true;
+    this.goodMask = (opts.knownGood ?? []).reduce((m, id) => { const i = h.allPlayerIds.indexOf(id); return i < 0 ? m : m | (1 << i); }, 0);
     this.ids = h.allPlayerIds;
     this.evs = events(h);
     this.quests = sortedQuests(h);
@@ -428,7 +449,7 @@ class Reader {
     const k = `${quests}|${lakes}|${dropLake ?? ''}`;
     let b = this.cache.get(k);
     if (!b) {
-      b = baseWorlds(this.h, this.quests.slice(0, quests), this.lakes.slice(0, lakes), dropLake, this.conventions);
+      b = baseWorlds(this.h, this.quests.slice(0, quests), this.lakes.slice(0, lakes), dropLake, this.conventions, this.goodMask);
       this.cache.set(k, b);
     }
     return b;
@@ -488,6 +509,12 @@ class Reader {
         return null;
       }
       if (banned.has(key(v))) { violations.push({ ...v, status: 'disputed' }); return null; }
+      // 命中率 60～70% 的讀法（連坐讀、R-CHAIN）：偏紅，不當成事實（和確定層矛盾的照樣作廢）
+      if (this.lean && (v.cascade || v.rule === 'R-CHAIN')) {
+        const ok = this.base(q, l).worlds.some((w) => (w & (required | b)) === (required | b));
+        violations.push({ ...v, status: ok ? 'lean' : 'disputed' });
+        return null;
+      }
       const next = required | b;
       if (this.base(q, l).worlds.some((w) => (w & next) === next)) {
         required = next;
