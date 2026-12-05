@@ -67,6 +67,16 @@ describe('game_db direct replay', () => {
     expect(g.lakeChainValid).toBe(true);
   });
 
+  it('supports mixed anomaly tokens retained by game_db', () => {
+    const row = fixture();
+    row.game.rounds[0].proposals[1].votes = ['4567+1-'];
+    const p = game(row).proposals[1];
+    expect(p.plusSeats).toEqual([4, 5, 6, 7]);
+    expect(p.minusSeats).toEqual([1]);
+    expect(p.approveCount).toBe(6);
+    expect(p.votesReliable).toBe(true);
+  });
+
   it('does not turn inferred all-white votes into recorded votes', () => {
     const row = { ...fixture(), inferred_votes: [{ round: 3, attempt: 1, kind: 'all_white_after_success' }] };
     expect(game(row).proposals[7]).toMatchObject({ approveCount: 4, votesReliable: false });
