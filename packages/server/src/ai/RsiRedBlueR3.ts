@@ -24,10 +24,15 @@ import { bayesOptionsOf, bayesTeamClean } from './belief/BayesBelief';
 import { leaderSelfApproveReason } from './GoodLeadConsistent';
 import { leadsLaterThisRound } from './BlueRound38';
 import { publicView93 } from './Round93';
-import { cardCtxOf, groupOf, pApprove, pApprovePublic, pFail, pivotalProb, scoreOf, voteCtxOf } from './HumanMimic';
+import { cardCtxOf, cardKeys, groupOf, pApprove, pApprovePublic, pFail, pivotalProb, scoreOf, tierCells, topTables, voteCtxOf, voteKeys } from './HumanMimic';
 
 /** 診斷計數（研究腳本用；不影響決策）。 */
-export const rsiR3Stats = { humanRed: 0, humanBlue: 0, humanCard: 0, habit: 0, noWhite: 0, pivotalSilent: 0, publicVote: 0, publicCard: 0 };
+export const rsiR3Stats = {
+  humanRed: 0, humanBlue: 0, humanCard: 0, habit: 0, noWhite: 0, pivotalSilent: 0, publicVote: 0, publicCard: 0,
+  topCell: 0, bottomGuard: 0, secondOrder: 0,
+  /** 梅林／派西學忠臣：已經在忠臣可行集裡（不動）／換成可行的那個／可行的那個過不了閘門，只好偏離（站長 12/05：偏離要記）。 */
+  withinKept: 0, withinFlip: 0, withinDeviate: 0,
+};
 
 export function hashR3(key: string): number {
   let h = 0x811c9dc5;
@@ -36,8 +41,27 @@ export function hashR3(key: string): number {
   return (h % 100000) / 100000;
 }
 
-export const R3_VOTE_KEYS = ['humanRedVoteRB', 'humanBlueVoteRB', 'redBlueHabitRB', 'noWhiteBeforeLeadRB', 'merlinPivotalRB', 'redPublicVoteRB'] as const;
-export const R3_CARD_KEYS = ['humanRedCardRB', 'redPublicCardRB'] as const;
+export const R3_VOTE_KEYS = ['humanRedVoteRB', 'humanBlueVoteRB', 'redBlueHabitRB', 'noWhiteBeforeLeadRB', 'merlinPivotalRB', 'redPublicVoteRB',
+  'topTierCellRB', 'bottomTierGuardRB', 'merlinWithinLoyalRB', 'percivalWithinLoyalRB', 'merlinSecondOrderRB'] as const;
+export const R3_CARD_KEYS = ['humanRedCardRB', 'redPublicCardRB', 'topTierCellRB', 'bottomTierGuardRB'] as const;
+
+/**
+ * 「忠臣可行集」的來源：坐在我的位置、只看公開紀錄的忠臣投贊成的機率。可以換（`setLoyalVoteModel`）：
+ * 之後共識層（`claude/consensus-layer`：派西／忠臣派票特性交叉堆疊成的共識）算出的忠臣投票分布可以直接接上，`merlinWithinLoyalRB`／
+ * `percivalWithinLoyalRB` 不用改。回傳 null = 這個模型沒有意見 → 用預設（真人前 20% 忠臣的表）。
+ */
+export type LoyalVoteModel = (obs: PlayerObservation) => number | null;
+/** 預設：真人前 20% 忠臣的表（`HumanMimicTiers.ts`），同一個公開情境、k = 0。 */
+export const topTierLoyalVoteModel: LoyalVoteModel = (obs) => pApprove({ ...voteCtxOf(obs), g: 'L', k: 0 }, topTables());
+let loyalVoteModel: LoyalVoteModel = topTierLoyalVoteModel;
+/** 換掉忠臣可行集的來源；null = 回到預設。 */
+export function setLoyalVoteModel(m: LoyalVoteModel | null): void { loyalVoteModel = m ?? topTierLoyalVoteModel; }
+
+/** 站長 12/05「梅林學忠臣」：坐在我的位置、只看公開紀錄的忠臣投這一票的機率（預設：真人前 20% 忠臣的表）。 */
+export function loyalVoteProb(obs: PlayerObservation, vote: boolean): number {
+  const p = loyalVoteModel(obs) ?? topTierLoyalVoteModel(obs) ?? 0.5;
+  return vote ? p : 1 - p;
+}
 
 export function r3VoteOn(t: Readonly<Partial<AgentTuning>>): boolean { return R3_VOTE_KEYS.some((k) => ((t[k] as number | undefined) ?? 0) > 0); }
 export function r3CardOn(t: Readonly<Partial<AgentTuning>>): boolean { return R3_CARD_KEYS.some((k) => ((t[k] as number | undefined) ?? 0) > 0); }
@@ -84,6 +108,46 @@ export function r3Vote(t: Readonly<AgentTuning>, obs: PlayerObservation, vote: b
     const pv = pivotalProb(obs);
     if (pv < theta) {
       const r = accept(on, `merlin: this vote is not pivotal (P=${pv.toFixed(2)} < ${theta}); normal vote (RSI r3, two-audience cheap talk)`, 'pivotalSilent');
+      if (r) return r;
+    }
+  }
+  // 梅林／派西學忠臣（站長 12/05）：只在「忠臣也投得出來」的票（真人前 20% 忠臣在同一個公開情境投這一票的機率 ≥ ε）裡選；
+  // 引擎的票不在可行集、另一票在 → 換；另一票過不了閘門 → 照原本（偏離，記下來）。
+  const eps = obs.myRole === 'merlin' ? (t.merlinWithinLoyalRB ?? 0) : obs.myRole === 'percival' ? (t.percivalWithinLoyalRB ?? 0) : 0;
+  if (eps > 0 && !matchPoint(obs)) {
+    if (loyalVoteProb(obs, vote) >= eps) rsiR3Stats.withinKept++;
+    else if (loyalVoteProb(obs, !vote) >= eps) {
+      const r = accept(!vote, `${obs.myRole} within the loyal set: a loyal casts this vote with P=${loyalVoteProb(obs, vote).toFixed(3)} < ${eps} (owner 12/05; RSI r3)`, 'withinFlip');
+      if (r) return r;
+      rsiR3Stats.withinDeviate++;
+    } else rsiR3Stats.withinDeviate++;
+  }
+  // 梅林的二階檢查（ReCon，Wang et al. 2023「如果我這樣做，別人會怎麼想」）：刺客讀這一票，梅林比忠臣多幾位元
+  // （真人表：log2 P(這一票 | 梅林, 情境) − log2 P(這一票 | 忠臣, 公開情境)）；> κ、另一票讀起來比較不像梅林、這一票不太關鍵（P < 0.25）→ 換。
+  const k2 = t.merlinSecondOrderRB ?? 0;
+  if (k2 > 0 && obs.myRole === 'merlin' && !matchPoint(obs)) {
+    const c = voteCtxOf(obs);
+    const pm = pApprove(c); const pl = pApprove({ ...c, g: 'L', k: 0 });
+    const j = (v: boolean): number => (v ? Math.log2(pm / pl) : Math.log2((1 - pm) / (1 - pl)));
+    if (j(vote) > k2 && j(!vote) < j(vote) && pivotalProb(obs) < 0.25) {
+      const r = accept(!vote, `merlin second-order: the assassin reads this vote ${j(vote).toFixed(2)} bits toward Merlin (> ${k2}); the other ${j(!vote).toFixed(2)} (ReCon; RSI r3)`, 'secondOrder');
+      if (r) return r;
+    }
+  }
+  // 真人三層（站長 12/05）：前 20% 顯著比中間 60% 好的格 → 以比例照前 20% 抽；後 20% 顯著比中間 60% 差的格、引擎剛好做後 20% 多做的那個 → 以比例換。
+  const vKey = voteKeys(voteCtxOf(obs))[2];
+  const pTop = t.topTierCellRB ?? 0;
+  if (pTop > 0 && !matchPoint(obs) && tierCells().good.includes(vKey) && hashR3(keyOf('tt', obs)) < pTop) {
+    const q = pApprove(voteCtxOf(obs), topTables());
+    const r = accept(hashR3(keyOf('tts', obs)) < q, `top-20% human vote in ${vKey} (P(approve)=${q.toFixed(2)}; RSI r3 tiers)`, 'topCell');
+    if (r) return r;
+  }
+  const pBad = t.bottomTierGuardRB ?? 0;
+  const bad = tierCells().bad.find(([k]) => k === vKey);
+  if (pBad > 0 && bad && !matchPoint(obs)) {
+    const abnormal = on ? !vote : vote;
+    if ((bad[1] === 1) === abnormal && hashR3(keyOf('bg', obs)) < pBad) {
+      const r = accept(!vote, `avoid the bottom-20% pattern in ${vKey} (RSI r3 tiers)`, 'bottomGuard');
       if (r) return r;
     }
   }
@@ -151,8 +215,20 @@ export function r3Card(t: Readonly<AgentTuning>, obs: PlayerObservation, card: '
     const post = publicRedAfterFail(t, obs);
     if (post !== null && post >= tau) { rsiR3Stats.publicCard++; return { card: 'success', why: `red: a fail here leaves me publicly red (P=${post.toFixed(2)} ≥ ${tau}); hide (RSI r3, public belief state)` }; }
   }
-  const p = t.humanRedCardRB ?? 0;
   const key = `${obs.myPlayerId}|${obs.currentRound ?? 1}|${team.join(',')}`;
+  const cKey = cardKeys(cardCtxOf(obs))[1];
+  const pTop = t.topTierCellRB ?? 0;
+  if (pTop > 0 && tierCells().good.includes(cKey) && hashR3(`tc|${key}`) < pTop) {
+    const q = pFail(cardCtxOf(obs), topTables());
+    const c: 'success' | 'fail' = hashR3(`tcs|${key}`) < q ? 'fail' : 'success';
+    if (c !== card) { rsiR3Stats.topCell++; return { card: c, why: `top-20% human card in ${cKey} (P(fail)=${q.toFixed(2)}; RSI r3 tiers)` }; }
+  }
+  const bad = tierCells().bad.find(([k]) => k === cKey);
+  if ((t.bottomTierGuardRB ?? 0) > 0 && bad && (bad[1] === 1) === (card === 'fail') && hashR3(`bc|${key}`) < (t.bottomTierGuardRB ?? 0)) {
+    rsiR3Stats.bottomGuard++;
+    return { card: card === 'fail' ? 'success' : 'fail', why: `avoid the bottom-20% card pattern in ${cKey} (RSI r3 tiers)` };
+  }
+  const p = t.humanRedCardRB ?? 0;
   if (p > 0 && hashR3(`hc|${key}`) < p) {
     const q = pFail(cardCtxOf(obs));
     const c: 'success' | 'fail' = hashR3(`hcs|${key}`) < q ? 'fail' : 'success';

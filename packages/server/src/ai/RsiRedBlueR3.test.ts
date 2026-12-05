@@ -7,8 +7,8 @@ import type { PlayerObservation } from './types';
 import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, parseTuningFlag } from './AgentTuning';
 import { buildReplayObservation } from './benchmark/replayObservation';
 import type { ReplayGame, ReplayProposal } from './benchmark/sheetsReplay';
-import { cardKeys, tables, pApprove, pApprovePublic, pFail, pivotalProb, poissonBinomial, shrunk, voteCtxOf, voteKeys } from './HumanMimic';
-import { R3_CARD_KEYS, R3_VOTE_KEYS, hashR3, publicJumpBits, r3Card, r3CardOn, r3Vote, r3VoteOn, type R3VoteHooks } from './RsiRedBlueR3';
+import { cardKeys, tierCells, topTables, tables, pApprove, pApprovePublic, pFail, pivotalProb, poissonBinomial, shrunk, voteCtxOf, voteKeys } from './HumanMimic';
+import { R3_CARD_KEYS, R3_VOTE_KEYS, hashR3, loyalVoteProb, setLoyalVoteModel, publicJumpBits, rsiR3Stats, r3Card, r3CardOn, r3Vote, r3VoteOn, type R3VoteHooks } from './RsiRedBlueR3';
 
 const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, ...over });
 const OK: R3VoteHooks = { redHard: false, blueApproveOk: () => true, observerOk: () => true };
@@ -150,3 +150,51 @@ describe('round-3 card switches', () => {
     expect(r3Card(T({ redPublicCardRB: 0.01 }), cardObs(1), 'success')).toBeNull();
   });
 });
+
+describe('round-3 owner 12/05 switches: Merlin/Percival within the loyal set, second-order, human tiers', () => {
+  it('Merlin within the loyal set: a vote no loyal would cast becomes the feasible one; otherwise kept', () => {
+    const o = voteObs([2, 3, 5, 10], 1, 4); // Merlin off a team with a red he sees
+    for (const v of [true, false]) {
+      const r = r3Vote(T({ merlinWithinLoyalRB: 0.5 }), o, v, OK);
+      if (loyalVoteProb(o, v) >= 0.5) expect(r).toBeNull();
+      else if (loyalVoteProb(o, !v) >= 0.5) expect(r?.vote).toBe(!v);
+    }
+    // the feasible vote would be an approve the gates refuse → deviate (counted), keep the engine's vote
+    const on = voteObs([2, 3, 4, 10], 1, 4); // Merlin on a clean team: a loyal approves; a reject is infeasible
+    expect(loyalVoteProb(on, true)).toBeGreaterThan(loyalVoteProb(on, false));
+    const before = rsiR3Stats.withinDeviate;
+    const r = r3Vote(T({ merlinWithinLoyalRB: loyalVoteProb(on, false) + 1e-6 }), on, false, { ...OK, blueApproveOk: () => false });
+    expect(r).toBeNull();
+    expect(rsiR3Stats.withinDeviate).toBe(before + 1);
+    expect(r3Vote(T({ merlinWithinLoyalRB: loyalVoteProb(on, false) + 1e-6 }), on, false, OK)?.vote).toBe(true);
+    expect(r3Vote(T({ merlinWithinLoyalRB: 0.5 }), voteObs([2, 3, 5, 10], 1, 1), true, OK)).toBeNull(); // a loyal: not affected
+  });
+  it('Merlin second-order: flips only a revealing, non-pivotal vote; never at a match point', () => {
+    const o = voteObs([2, 4, 5, 6], 1, 4);
+    const r = r3Vote(T({ merlinSecondOrderRB: 0.01 }), o, false, OK);
+    if (r) expect(r.vote).toBe(true);
+    expect(r3Vote(T({ merlinSecondOrderRB: 0.01 }), voteObs([2, 4, 5, 6], 2, 4), false, OK)).toBeNull();
+    expect(r3Vote(T({ merlinSecondOrderRB: 8 }), o, false, OK)).toBeNull();
+  });
+  it('tier tables and cells are shipped; the bottom-20% guard flips the bottom pattern only in its cells', () => {
+    expect(Object.keys(topTables().vote).length).toBeGreaterThan(50);
+    for (const [k, a] of tierCells().bad) { expect(k).toMatch(/^(v2|c1)\|/); expect([0, 1]).toContain(a); }
+    for (const k of tierCells().good) expect(k).toMatch(/^(v2|c1)\|/);
+  });
+});
+
+describe('loyal feasible set is pluggable (for the consensus layer)', () => {
+  it('setLoyalVoteModel replaces the source; null from the model or a reset falls back to the top-20% table', () => {
+    const o = voteObs([2, 3, 4, 10], 1, 4);
+    const base = loyalVoteProb(o, true);
+    try {
+      setLoyalVoteModel(() => 0.99);
+      expect(loyalVoteProb(o, true)).toBeCloseTo(0.99, 9);
+      expect(loyalVoteProb(o, false)).toBeCloseTo(0.01, 9);
+      setLoyalVoteModel(() => null);
+      expect(loyalVoteProb(o, true)).toBeCloseTo(base, 9);
+    } finally { setLoyalVoteModel(null); }
+    expect(loyalVoteProb(o, true)).toBeCloseTo(base, 9);
+  });
+});
+

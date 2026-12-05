@@ -352,6 +352,119 @@
       "by": "站長",
       "date": "2026-12-02",
       "note": "主控台更正（2026-12-02 同步；站長 2026-12-02 重打整局紀錄）。原本紀錄停在第 3 局；重打的紀錄補上第 3～5 局與第 2、3 湖，刺客刺 4家，三藍活"
+    },
+    "S20": {
+      "exclude": ["OWNER_EXCLUDE"],
+      "by": "站長",
+      "date": "2026-12-03",
+      "note": "GitHub #304 站長裁定 A 組「這局不要記」：紀錄本身矛盾、無法更正（不進統計，來源不動，日後有可信紀錄可從網站提報修正）"
+    },
+    "S58": {
+      "exclude": ["OWNER_EXCLUDE"],
+      "by": "站長",
+      "date": "2026-12-03",
+      "note": "GitHub #304 站長裁定 A 組「這局不要記」：紀錄本身矛盾、無法更正（不進統計，來源不動，日後有可信紀錄可從網站提報修正）"
+    },
+    "S1357": {
+      "exclude": ["OWNER_EXCLUDE"],
+      "by": "站長",
+      "date": "2026-12-03",
+      "note": "GitHub #304 站長裁定 A 組「這局不要記」：紀錄本身矛盾、無法更正（不進統計，來源不動，日後有可信紀錄可從網站提報修正）"
+    },
+    "M536": {
+      "exclude": ["OWNER_EXCLUDE"],
+      "by": "站長",
+      "date": "2026-12-03",
+      "note": "GitHub #304 站長裁定 A 組「這局不要記」：紀錄本身矛盾、無法更正（不進統計，來源不動，日後有可信紀錄可從網站提報修正）"
+    },
+    "1183787757504577597": {
+      "set": {
+        "rounds": [{"proposals":[{"team":"137","votes":[]},{"team":"267","votes":[]},{"team":"379","votes":[]},{"team":"458","votes":[]},{"team":"458","votes":[]}],"mission":"ooo"},{"proposals":[{"team":"3670","votes":[]},{"team":"4578","votes":[]},{"team":"4578","votes":[]},{"team":"4578","votes":["269+"]}],"mission":"ooox"},{"proposals":[{"team":"1370","votes":[]},{"team":"1379","votes":[]},{"team":"2379","votes":[]},{"team":"1379","votes":["20+"]}],"mission":"ooox"},{"proposals":[{"team":"34790","votes":["37-"]},{"team":"45790","votes":["479-"]},{"team":"46789","votes":["47-"]},{"team":"26790","votes":["34+"]}],"mission":"ooooo"},{"proposals":[{"team":"26789","votes":["2679-","1+"]},{"team":"26790","votes":["1+"]}],"mission":"ooooo"}]
+      },
+      "by": "站長",
+      "date": "2026-12-03",
+      "note": "GitHub #304 站長裁定 B 組「試算表對」：Discord 貼文的投票照試算表（S864）改"
+    },
+    "1237793766425886770": {
+      "set": {
+        "rounds": [{"proposals":[{"team":"148","votes":["9+"]},{"team":"270","votes":[]},{"team":"369","votes":["69-"]},{"team":"469","votes":["9-"]},{"team":"359","votes":[]}],"mission":"ooo"},{"proposals":[{"team":"1679","votes":[]},{"team":"1789","votes":[]},{"team":"6789","votes":[]},{"team":"4789","votes":[]},{"team":"6780","votes":[]}],"mission":"ooox"},{"proposals":[{"team":"1359","votes":[]},{"team":"2479","votes":[]},{"team":"3590","votes":[]},{"team":"2459","votes":["5-"]},{"team":"3590","votes":[]}],"mission":"oooo"},{"proposals":[{"team":"35690","votes":[]},{"team":"35790","votes":["35-","146+"]},{"team":"46789","votes":["469-"]},{"team":"13679","votes":["36-","8+"]},{"team":"13590","votes":[]}],"mission":"ooooo"}]
+      },
+      "by": "站長",
+      "date": "2026-12-03",
+      "note": "GitHub #304 站長裁定 B 組「試算表對」：Discord 貼文的投票照試算表（S1284）改"
+    },
+    "1266804885480013905": {
+      "set": {
+        "rounds": [{"proposals":[{"team":"168","votes":[]},{"team":"289","votes":[]},{"team":"348","votes":["6+"]},{"team":"146","votes":[]},{"team":"589","votes":[]}],"mission":"oox"},{"proposals":[{"team":"3468","votes":[]},{"team":"2567","votes":[]},{"team":"1680","votes":["5+"]},{"team":"2389","votes":["2-"]},{"team":"4680","votes":[]}],"mission":"ooox"},{"proposals":[{"team":"1368","votes":[]},{"team":"2567","votes":["6-"]},{"team":"1348","votes":[]},{"team":"1389","votes":["46+"]}],"mission":"oxxx"}]
+      },
+      "by": "站長",
+      "date": "2026-12-03",
+      "note": "GitHub #304 站長裁定 B 組「試算表對」：Discord 貼文的投票照試算表（S1483）改"
+    },
+    "1292381654874062919": {
+      "set": {
+        "rounds": [{"proposals":[{"team":"178","votes":[]},{"team":"120","votes":[]},{"team":"359","votes":[]},{"team":"479","votes":[]},{"team":"459","votes":[]}],"mission":"ooo"},{"proposals":[{"team":"4569","votes":[]},{"team":"4579","votes":[]},{"team":"4589","votes":["8-","1+"]},{"team":"1469","votes":[]},{"team":"1290","votes":[]}],"mission":"ooox"},{"proposals":[{"team":"1469","votes":["2+"]},{"team":"2469","votes":[]},{"team":"3490","votes":["9-"]},{"team":"4589","votes":[]},{"team":"4589","votes":[]}],"mission":"ooox"},{"proposals":[{"team":"14689","votes":["49-"]},{"team":"24689","votes":["249-","7+"]},{"team":"12489","votes":["1249-"]},{"team":"23489","votes":["56+"]}],"mission":"ooooo"},{"proposals":[{"team":"34890","votes":["89-"]},{"team":"12489","votes":["2489-","6+"]},{"team":"23489","votes":["9-","5+"]},{"team":"13489","votes":["4-","5+"]},{"team":"23489","votes":[]}],"mission":"ooooo"}]
+      },
+      "by": "站長",
+      "date": "2026-12-03",
+      "note": "GitHub #304 站長裁定 B 組「試算表對」：Discord 貼文的投票照試算表（S1597）改"
+    },
+    "1373373485736398948": {
+      "set": {
+        "assassination": "6",
+        "outcome": "三藍死"
+      },
+      "by": "站長",
+      "date": "2026-12-03",
+      "note": "GitHub #304 站長裁定 B 組「試算表對」：Discord 貼文的刺殺目標、結果照試算表（S1832）改"
+    },
+    "1296135863243247616": {
+      "duplicateOf": "S1623",
+      "by": "站長",
+      "date": "2026-12-03",
+      "note": "GitHub #304 站長裁定 C 組「是同一局，以試算表為準」：這篇 Discord 貼文跟試算表 S1623 是同一局（派隊或任務記得不一樣），以 S1623 為準"
+    },
+    "1314985910655520770": {
+      "duplicateOf": "S1717",
+      "by": "站長",
+      "date": "2026-12-03",
+      "note": "GitHub #304 站長裁定 C 組「是同一局，以試算表為準」：這篇 Discord 貼文跟試算表 S1717 是同一局（派隊或任務記得不一樣），以 S1717 為準"
+    },
+    "1406314079923998740": {
+      "duplicateOf": "S1979",
+      "by": "站長",
+      "date": "2026-12-03",
+      "note": "GitHub #304 站長裁定 C 組「是同一局，以試算表為準」：這篇 Discord 貼文跟試算表 S1979 是同一局（派隊或任務記得不一樣），以 S1979 為準"
+    },
+    "S1970": {
+      "exclude": ["OWNER_EXCLUDE"],
+      "by": "站長",
+      "date": "2026-12-03",
+      "note": "GitHub #304 站長裁定 D 組「這局不要記」：第 1、2 局紀錄黏在一起（第 1 個任務前 7～10 次提議、任務 4 張），不進統計，日後補正可從網站提報"
+    },
+    "S2005": {
+      "exclude": ["OWNER_EXCLUDE"],
+      "by": "站長",
+      "date": "2026-12-03",
+      "note": "GitHub #304 站長裁定 D 組「這局不要記」：第 1、2 局紀錄黏在一起（第 1 個任務前 7～10 次提議、任務 4 張），不進統計，日後補正可從網站提報"
+    },
+    "S2013": {
+      "exclude": ["OWNER_EXCLUDE"],
+      "by": "站長",
+      "date": "2026-12-03",
+      "note": "GitHub #304 站長裁定 D 組「這局不要記」：第 1、2 局紀錄黏在一起（第 1 個任務前 7～10 次提議、任務 4 張），不進統計，日後補正可從網站提報"
+    },
+    "S2015": {
+      "exclude": ["OWNER_EXCLUDE"],
+      "by": "站長",
+      "date": "2026-12-03",
+      "note": "GitHub #304 站長裁定 D 組「這局不要記」：第 1、2 局紀錄黏在一起（第 1 個任務前 7～10 次提議、任務 4 張），不進統計，日後補正可從網站提報"
+    },
+    "S2035": {
+      "exclude": ["OWNER_EXCLUDE"],
+      "by": "站長",
+      "date": "2026-12-03",
+      "note": "GitHub #304 站長裁定 D 組「這局不要記」：第 1、2 局紀錄黏在一起（第 1 個任務前 7～10 次提議、任務 4 張），不進統計，日後補正可從網站提報"
     }
   }
 }

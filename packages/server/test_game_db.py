@@ -514,7 +514,18 @@ class CorrectionTest(unittest.TestCase):
             self.assertEqual([c["rule"] for c in gd.validate(entry["set"]) if c["level"] != gd.INFO], [], gid)
         for gid in ("S270", "S386"):  # 「這局不要記」
             self.assertEqual(doc["corrections"][gid]["exclude"], ["OWNER_EXCLUDE"])
-        self.assertEqual(rm.duplicate_ids(doc), {"1176895793110728784": "1176895704342483034", "1302289442345848885": "S1675"})
+        # GitHub #304 站長裁定 2026-12-03：A、D 組「這局不要記」、B 組「試算表對」、C 組「是同一局，以試算表為準」
+        for gid in ("S20", "S58", "S1357", "M536", "S1970", "S2005", "S2013", "S2015", "S2035"):
+            entry = doc["corrections"][gid]
+            self.assertEqual((entry["exclude"], entry["by"], entry["date"], "set" in entry), (["OWNER_EXCLUDE"], "站長", "2026-12-03", False))
+        for gid in ("1183787757504577597", "1237793766425886770", "1266804885480013905", "1292381654874062919", "1373373485736398948"):
+            entry = doc["corrections"][gid]
+            self.assertEqual((entry["by"], entry["date"]), ("站長", "2026-12-03"))
+            self.assertTrue(set(entry["set"]) <= {"rounds", "assassination", "outcome"}, gid)
+            self.assertIn("試算表對", entry["note"])
+        self.assertEqual(rm.duplicate_ids(doc), {"1176895793110728784": "1176895704342483034", "1302289442345848885": "S1675",
+                                                 "1296135863243247616": "S1623", "1314985910655520770": "S1717",
+                                                 "1406314079923998740": "S1979"})
         s673 = doc["corrections"]["S673"]  # 站長 2026-11-17「尾派沒有出任務 … 不用記錄」
         self.assertEqual((s673["exclude"], s673["by"], s673["date"], "set" in s673), (["FORCED_NOT_RUN"], "站長", "2026-11-17", False))
         self.assertIn("尾派沒有出任務 刺客刺到隊友 都屬於錯誤局 不用記錄", s673["note"])
