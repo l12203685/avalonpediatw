@@ -284,7 +284,8 @@ function evSig(obs: PlayerObservation, e: Ev): string {
 }
 
 const cache = new Map<string, MachineState>();
-const CACHE_MAX = 30000;
+/** 每一個狀態都帶後驗（世界與權重），很佔記憶體：真人全量跑 3 萬筆會到 3.5 GB。2000 筆夠一局所有視角的前綴重用。 */
+const CACHE_MAX = 2000;
 
 function initialState(obs: PlayerObservation): MachineState {
   const seats = new Map<string, SeatState>();
