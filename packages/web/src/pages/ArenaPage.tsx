@@ -13,6 +13,7 @@ import { knightBlurb } from '../services/knights';
 import { openAiKnightsTab } from '../components/aiKnights/AiKnightsHub';
 import JoinKnightBlock from '../components/aiKnights/JoinKnightBlock';
 import DuoArenaBlock from '../components/aiKnights/DuoArenaBlock';
+import { AcdSummary } from '../components/arena/AcdSummary';
 
 /**
  * 擂台（AI騎士團的分頁，#arena）。不用登入。排行榜在瀏覽器裡讀 GitHub main 上的 arena/leaderboard.json
@@ -117,6 +118,8 @@ export default function ArenaPage(): JSX.Element {
           </>
         )}
       </section>
+
+      <AcdSummary toDisplay={toDisplay} lang={activeLocale === 'en' ? 'en' : 'zh'} />
 
       <DuoArenaBlock toDisplay={toDisplay} />
 

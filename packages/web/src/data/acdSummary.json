@@ -1,0 +1,233 @@
+{
+  "schema": 1,
+  "asOf": "2026-12-01",
+  "snapshotMainSha": "b188405ce314a62643c90b660f74ab957062c98a",
+  "isLive": false,
+  "sources": {
+    "overview": "docs/ai/gap/acd-subset-tables.md",
+    "merlin": "docs/ai/gap/acd-subset-tables.md",
+    "openings": "docs/ai/gap/acd-openings.json",
+    "openingsReport": "docs/ai/gap/acd-openings.md"
+  },
+  "overview": {
+    "human": {
+      "games": 2209,
+      "threeRedPct": 45,
+      "merlinKilledPct": 24,
+      "threeBluePct": 31.1,
+      "redWinPct": 68.9,
+      "sourceLine": 7
+    },
+    "bot": {
+      "games": 151200,
+      "threeRedPct": 36.6,
+      "merlinKilledPct": 27.3,
+      "threeBluePct": 36.1,
+      "redWinPct": 63.9,
+      "sourceLine": 9
+    }
+  },
+  "merlinSeats": [
+    {
+      "seat": "1家",
+      "humanGames": 216,
+      "humanRedWinPct": 71,
+      "humanLowPct": 64,
+      "humanHighPct": 76,
+      "botRedWinPct": 64,
+      "sourceLine": 43
+    },
+    {
+      "seat": "2家",
+      "humanGames": 218,
+      "humanRedWinPct": 78,
+      "humanLowPct": 72,
+      "humanHighPct": 83,
+      "botRedWinPct": 65.7,
+      "sourceLine": 44
+    },
+    {
+      "seat": "3家",
+      "humanGames": 208,
+      "humanRedWinPct": 75,
+      "humanLowPct": 68,
+      "humanHighPct": 80,
+      "botRedWinPct": 66.5,
+      "sourceLine": 45
+    },
+    {
+      "seat": "4家",
+      "humanGames": 229,
+      "humanRedWinPct": 72,
+      "humanLowPct": 65,
+      "humanHighPct": 77,
+      "botRedWinPct": 63.9,
+      "sourceLine": 46
+    },
+    {
+      "seat": "5家",
+      "humanGames": 227,
+      "humanRedWinPct": 63,
+      "humanLowPct": 57,
+      "humanHighPct": 69,
+      "botRedWinPct": 74.3,
+      "sourceLine": 47
+    },
+    {
+      "seat": "6家",
+      "humanGames": 247,
+      "humanRedWinPct": 67,
+      "humanLowPct": 61,
+      "humanHighPct": 72,
+      "botRedWinPct": 66.4,
+      "sourceLine": 48
+    },
+    {
+      "seat": "7家",
+      "humanGames": 207,
+      "humanRedWinPct": 71,
+      "humanLowPct": 64,
+      "humanHighPct": 77,
+      "botRedWinPct": 61.8,
+      "sourceLine": 49
+    },
+    {
+      "seat": "8家",
+      "humanGames": 222,
+      "humanRedWinPct": 73,
+      "humanLowPct": 66,
+      "humanHighPct": 78,
+      "botRedWinPct": 62,
+      "sourceLine": 50
+    },
+    {
+      "seat": "9家",
+      "humanGames": 223,
+      "humanRedWinPct": 63,
+      "humanLowPct": 57,
+      "humanHighPct": 69,
+      "botRedWinPct": 57.8,
+      "sourceLine": 51
+    },
+    {
+      "seat": "0家",
+      "humanGames": 212,
+      "humanRedWinPct": 58,
+      "humanLowPct": 52,
+      "humanHighPct": 65,
+      "botRedWinPct": 56.6,
+      "sourceLine": 52
+    }
+  ],
+  "fixedOpenings": [
+    {
+      "id": "S-F-1",
+      "labelZh": "自分散→修正→跟1-1",
+      "games": 25200,
+      "blueWinDiffPp": -2.3,
+      "ciLowPp": -3,
+      "ciHighPp": -1.5,
+      "sourceLine": 105
+    },
+    {
+      "id": "S-F-2",
+      "labelZh": "自分散→修正→跟1-2",
+      "games": 25200,
+      "blueWinDiffPp": -2.5,
+      "ciLowPp": -3.2,
+      "ciHighPp": -1.7,
+      "sourceLine": 106
+    },
+    {
+      "id": "S-F-3",
+      "labelZh": "自分散→修正→第三分支",
+      "games": 25200,
+      "blueWinDiffPp": -2.8,
+      "ciLowPp": -3.5,
+      "ciHighPp": -2.1,
+      "sourceLine": 107
+    },
+    {
+      "id": "S-N-1",
+      "labelZh": "自分散→新分支→跟1-1",
+      "games": 25200,
+      "blueWinDiffPp": -2.7,
+      "ciLowPp": -3.4,
+      "ciHighPp": -2,
+      "sourceLine": 108
+    },
+    {
+      "id": "S-N-2",
+      "labelZh": "自分散→新分支→跟1-2",
+      "games": 25200,
+      "blueWinDiffPp": -2.5,
+      "ciLowPp": -3.3,
+      "ciHighPp": -1.8,
+      "sourceLine": 109
+    },
+    {
+      "id": "S-F-I",
+      "labelZh": "自分散→修正→交集",
+      "games": 25200,
+      "blueWinDiffPp": -2.2,
+      "ciLowPp": -3,
+      "ciHighPp": -1.5,
+      "sourceLine": 110
+    },
+    {
+      "id": "S-O-1",
+      "labelZh": "自分散→反邊→跟1-1",
+      "games": 25200,
+      "blueWinDiffPp": -2.5,
+      "ciLowPp": -3.3,
+      "ciHighPp": -1.8,
+      "sourceLine": 111
+    },
+    {
+      "id": "S-E-2",
+      "labelZh": "自分散→延伸→跟1-2",
+      "games": 25200,
+      "blueWinDiffPp": -1.9,
+      "ciLowPp": -2.7,
+      "ciHighPp": -1.2,
+      "sourceLine": 112
+    },
+    {
+      "id": "A-N-2",
+      "labelZh": "自相鄰→新分支→跟1-2",
+      "games": 25200,
+      "blueWinDiffPp": -2.8,
+      "ciLowPp": -3.5,
+      "ciHighPp": -2,
+      "sourceLine": 113
+    },
+    {
+      "id": "T-N-2",
+      "labelZh": "自碰尾→新分支→跟1-2",
+      "games": 25200,
+      "blueWinDiffPp": -2,
+      "ciLowPp": -2.8,
+      "ciHighPp": -1.3,
+      "sourceLine": 114
+    },
+    {
+      "id": "X-F-1",
+      "labelZh": "外灑→修正→跟1-1",
+      "games": 25200,
+      "blueWinDiffPp": -2.8,
+      "ciLowPp": -3.6,
+      "ciHighPp": -2,
+      "sourceLine": 115
+    },
+    {
+      "id": "R-R-R",
+      "labelZh": "任意→任意→任意",
+      "games": 25200,
+      "blueWinDiffPp": -2.9,
+      "ciLowPp": -3.7,
+      "ciHighPp": -2.2,
+      "sourceLine": 116
+    }
+  ],
+  "notes": "固定線各以 25,200 相同角色配置與基準引擎做成對比較；人機勝率是觀察性對照、非因果效果，顯示一位小數的四捨五入值。"
+}
