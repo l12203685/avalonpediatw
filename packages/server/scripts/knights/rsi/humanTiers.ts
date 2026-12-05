@@ -11,7 +11,11 @@
  * - 輸出：`docs/ai/rsi/redblue/human_tiers.md`（只有表）、`src/ai/HumanMimicTiers.ts`（前 20% 的投票／出牌計數表 ＝ piKL 的錨點與
  *   「照前 20%」開關的表；以及「前 20% 值得學」「後 20% 要避免」的格子清單）。沒有任何名字。
  *
- *   npx tsx scripts/knights/rsi/humanTiers.ts --md ../../docs/ai/rsi/redblue/human_tiers.md --tables src/ai/HumanMimicTiers.ts
+ *   npx tsx scripts/knights/rsi/humanTiers.ts --min 10 --sig-out /tmp/min10.json
+ *   npx tsx scripts/knights/rsi/humanTiers.ts --min 20 --also /tmp/min10.json --md ../../docs/ai/rsi/redblue/human_tiers.md --tables src/ai/HumanMimicTiers.ts
+ *
+ * 站長 12/05（決策照建議）：最低局數放寬到 10 局，和 20 局並排；**兩種切法都顯著、方向一樣**的格子才算可信候選
+ *（`--also` 給另一種切法的 `--sig-out` → md 多一節並排表，`HumanMimicTiers.ts` 的格子清單只留一致的）。
  */
 import * as fs from 'fs';
 import type { ReplayGame } from '../../../src/ai/benchmark/sheetsReplay';
@@ -24,6 +28,9 @@ type Tier = 'T' | 'M' | 'B';
 type Grp = MimicGroup | 'A';
 const GRP_NAME: Record<string, string> = { L: '忠臣', P: '派西', M: '梅林', R: '紅方', A: '刺客' };
 const TIER_NAME: Record<Tier, string> = { T: '前 20%', M: '中間 60%', B: '後 20%' };
+
+interface CellStat { v: number; lo: number; hi: number; small: boolean; sig: boolean; more: number }
+interface SigDump { min: number; players: number; top: number; cutT: number; cutB: number; cells: Record<'T' | 'B', Record<string, CellStat>> }
 
 function grpOf(role: string): MimicGroup {
   if (RED.has(role)) return 'R';
@@ -259,6 +266,7 @@ function main(): void {
     L.push(`| ${KIND[kind]} | ${GRP_NAME[grp]} | ${feat} | ${[0, 1, 2].map((i) => (a.n[i] ? `${pc(a.y[i] / a.n[i])}%（${a.n[i]}）` : '—')).join(' | ')} |`);
   }
   // 歸因表
+  const allCells: Record<'T' | 'B', Record<string, CellStat>> = { T: {}, B: {} };
   const table = (which: 'T' | 'B', title: string): { id: string; v: number; lo: number; hi: number }[] => {
     const sel = ids.map((id, c) => {
       const s = base[c]; const a = baseAcc[c];
@@ -269,6 +277,7 @@ function main(): void {
       return { id, c, v, lo, hi, small, s, a, k };
     }).filter((x) => Number.isFinite(x.v));
     const sig = sel.filter((x) => !x.small && (x.lo > 0 || x.hi < 0));
+    for (const x of sel) allCells[which][x.id] = { v: x.v, lo: x.lo, hi: x.hi, small: x.small, sig: !x.small && (x.lo > 0 || x.hi < 0), more: x.s.p[x.k] > x.s.p[1] ? 1 : 0 };
     const top = [...sel].filter((x) => !x.small).sort((a, b) => Math.abs(b.v) - Math.abs(a.v)).slice(0, 20);
     L.push('', `## ${title}`, '');
     L.push(`| 決定 | 角色 | 情境 | 動作 | p ${TIER_NAME[which]} | p 中間 60% | 差 [95%] | W1 − W0 [95%] | 值（pp／決定）[95%] | 每局次數 | 樣本 ${TIER_NAME[which]}／中間 |`);
@@ -286,6 +295,31 @@ function main(): void {
   };
   const goodT = table('T', '前 20% 強在哪（前 20% vs 中間 60%）');
   const badB = table('B', '後 20% 弱在哪（後 20% vs 中間 60%）');
+  // 兩種切法並排（--also）
+  const otherPath = arg('--also');
+  const other = otherPath ? JSON.parse(fs.readFileSync(otherPath, 'utf8')) as SigDump : null;
+  const consistent = (which: 'T' | 'B', id: string): boolean => {
+    const a = allCells[which][id]; const b = other?.cells[which][id];
+    return !!a && a.sig && (!other || (!!b && b.sig && Math.sign(b.v) === Math.sign(a.v)));
+  };
+  if (other) {
+    L.push('', `## 兩種切法並排：至少 ${MIN} 局 vs 至少 ${other.min} 局（站長 12/05：一致的才算可信候選）`, '');
+    L.push(`至少 ${MIN} 局：合格 ${ranked.length} 人（前 20% ${nT} 人）；至少 ${other.min} 局：合格 ${other.players} 人（前 20% ${other.top} 人，Elo ≥ ${other.cutT}；後 20% Elo ≤ ${other.cutB}）。`);
+    L.push('列出任一種切法顯著的格子；「一致」= 兩種都顯著、方向一樣。', '');
+    for (const which of ['T', 'B'] as const) {
+      L.push(`| ${which === 'T' ? '前 20% vs 中間' : '後 20% vs 中間'} | 決定 | 角色 | 情境 | 動作 | 值 ${MIN} 局 [95%] | 值 ${other.min} 局 [95%] | 一致 |`);
+      L.push('|---|---|---|---|---|---|---|---|');
+      const idsU = [...new Set([...Object.keys(allCells[which]).filter((k) => allCells[which][k].sig), ...Object.keys(other.cells[which]).filter((k) => other.cells[which][k].sig)])].sort();
+      const f = (c: CellStat | undefined): string => (c ? `${ppc(c.v)} [${ppc(c.lo)}, ${ppc(c.hi)}]${c.sig ? ' **顯著**' : ''}${c.small ? '（少）' : ''}` : '—');
+      let nOk = 0;
+      for (const id of idsU) {
+        const [kind, grp, ...rest] = id.split('|'); const feat = rest.pop()!;
+        const ok = consistent(which, id); if (ok) nOk++;
+        L.push(`| | ${KIND[kind]} | ${GRP_NAME[grp]} | ${rest.join('|')} | ${feat} | ${f(allCells[which][id])} | ${f(other.cells[which][id])} | ${ok ? '**是**' : '否'} |`);
+      }
+      L.push('', `（${which === 'T' ? '前 20%' : '後 20%'}：任一種顯著 ${idsU.length} 格，一致 ${nOk} 格。）`, '');
+    }
+  }
   // 梅林與忠臣的行動差距（每一層）：投票的異常率在同一個公開情境（在隊上、第幾局）差多少；派隊帶到紅
   L.push('', '## 梅林與忠臣的行動差距（每一層；站長 12/05「梅林學忠臣」）', '');
   L.push('同一層、同一個公開情境（投票：在不在隊上＋第幾局；派隊：第幾局）裡，梅林和忠臣做這個動作的比例差（梅林 − 忠臣），照忠臣的決定數加權平均絕對值。越小 = 梅林越像忠臣。', '');
@@ -311,15 +345,17 @@ function main(): void {
   L.push(`| 湖中：驗到紅 | ${gap('lake', ['驗到紅', '驗到紅']).join(' | ')} |`);
   const kill = baseAcc[idx.get('kill|A|刺殺|刺中梅林') ?? -1];
   if (kill) L.push('', `刺客刺中梅林（後一半，刺客的層）：${[0, 1, 2].map((k) => `${TIER_NAME[(['T', 'M', 'B'] as Tier[])[k]]} ${kill.n[k] ? pc(kill.y[k] / kill.n[k]) : '—'}%（${kill.n[k]}）`).join('、')}。`);
-  L.push('', '注意：只有 50 位玩家合格（每層 10／30／10 人），重抽是照局抽、沒有照玩家抽，區間偏窄；格子很多（多重比較），顯著的格子要當「值得試的候選」，不是定論。');
+  L.push('', `注意：只有 ${ranked.length} 位玩家合格（每層 ${nT}／${ranked.length - 2 * nT}／${nT} 人），重抽是照局抽、沒有照玩家抽，區間偏窄；格子很多（多重比較），顯著的格子要當「值得試的候選」，不是定論。`);
   L.push('', '## 變成候選（預設關；`src/ai/HumanMimicTiers.ts` 的格子清單）', '');
-  L.push(`- 「照前 20%」\`topTierCellRB\`：前 20% 顯著比中間 60% 好的投票／出牌格（${goodT.filter((x) => x.v > 0 && (x.id.startsWith('vote|') || x.id.startsWith('card|'))).length} 格），以比例 p 照前 20% 的表抽；`);
-  L.push(`- 「避開後 20%」\`bottomTierGuardRB\`：後 20% 顯著比中間 60% 差的投票／出牌格（${badB.filter((x) => x.v < 0 && (x.id.startsWith('vote|') || x.id.startsWith('card|'))).length} 格），引擎的動作剛好是後 20% 多做的那個 → 以比例 p 換成另一個（過閘門、旁觀規則、聽牌不動）；`);
+  L.push(`- 「照前 20%」\`topTierCellRB\`：前 20% 顯著比中間 60% 好的投票／出牌格（${goodT.filter((x) => x.v > 0 && (x.id.startsWith('vote|') || x.id.startsWith('card|'))).length} 格），以比例 p 照前 20% 的表抽${other ? `（兩種切法一致的：${goodT.filter((x) => x.v > 0 && consistent('T', x.id) && (x.id.startsWith('vote|') || x.id.startsWith('card|'))).length} 格，只有這些進開關）` : ''}；`);
+  L.push(`- 「避開後 20%」\`bottomTierGuardRB\`：後 20% 顯著比中間 60% 差的投票／出牌格（${badB.filter((x) => x.v < 0 && (x.id.startsWith('vote|') || x.id.startsWith('card|'))).length} 格），引擎的動作剛好是後 20% 多做的那個 → 以比例 p 換成另一個（過閘門、旁觀規則、聽牌不動）${other ? `（兩種切法一致的：${badB.filter((x) => x.v < 0 && consistent('B', x.id) && (x.id.startsWith('vote|') || x.id.startsWith('card|'))).length} 格，只有這些進開關）` : ''}；`);
   L.push('- piKL 的錨點：前 20% 的表（前一半、前 20% 玩家的決定）；報告同時列對全部真人和對前 20% 的 KL。');
   L.push('- 派隊、湖中、刺殺的差異只記在這裡（還沒做成開關）。');
   const md = L.join('\n') + '\n';
   const mdOut = arg('--md');
   if (mdOut) fs.writeFileSync(mdOut, md); else console.log(md);
+  const sigOut = arg('--sig-out');
+  if (sigOut) { const dump: SigDump = { min: MIN, players: ranked.length, top: nT, cutT, cutB, cells: allCells }; fs.writeFileSync(sigOut, JSON.stringify(dump)); }
   const tablesOut = arg('--tables');
   if (tablesOut) {
     const sortObj = (o: Record<string, [number, number]>): Record<string, [number, number]> => Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]]));
@@ -330,13 +366,13 @@ function main(): void {
       if (kind === 'card') return `c1|${rest.join('|')}`;
       return null;
     };
-    const good = goodT.filter((x) => x.v > 0).map((x) => toKey(x.id)).filter((k): k is string => !!k);
-    const bad = badB.filter((x) => x.v < 0).map((x) => {
+    const good = goodT.filter((x) => x.v > 0 && consistent('T', x.id)).map((x) => toKey(x.id)).filter((k): k is string => !!k);
+    const bad = badB.filter((x) => x.v < 0 && consistent('B', x.id)).map((x) => {
       const k = toKey(x.id); if (!k) return null;
       const c = idx.get(x.id)!; const s = base[c];
       return [k, s.p[2] > s.p[1] ? 1 : 0] as [string, number];
     }).filter((k): k is [string, number] => !!k);
-    const meta = { note: '真人十人局前一半、前 20% 玩家（網站 Elo，前一半最後一次）的投票／出牌計數；格子清單來自後一半的三層比較（docs/ai/rsi/redblue/human_tiers.md）。', minGames: MIN, players: ranked.length, top: nT, trainGames: train.length, testGames: test.length };
+    const meta = { note: '真人十人局前一半、前 20% 玩家（網站 Elo，前一半最後一次）的投票／出牌計數；格子清單來自後一半的三層比較（docs/ai/rsi/redblue/human_tiers.md）。', minGames: MIN, consistentWith: other ? other.min : null, players: ranked.length, top: nT, trainGames: train.length, testGames: test.length };
     const body = JSON.stringify({ meta, vote: sortObj(topVote), card: sortObj(topCard), good, bad });
     fs.writeFileSync(tablesOut, `/* eslint-disable */\n// 由 scripts/knights/rsi/humanTiers.ts 產生（不要手改；沒有名字）。\nexport const HUMAN_MIMIC_TIERS: { meta: Record<string, unknown>; vote: Record<string, [number, number]>; card: Record<string, [number, number]>; good: string[]; bad: [string, number][] } = ${body};\n`);
   }
