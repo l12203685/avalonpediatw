@@ -8,8 +8,9 @@
  *     [--flag NAME[=V] ...] [--legacy] [--json out.json] [--md out.md] [--diag]
  *
  * Options:
- *   --replays all|N    replay the first N replayable 10-player games of the
- *                      牌譜 (default all; 0 = none)
+ *   --replays all|N    canonical 10-player replays in stable audit order
+ *                      (default all; 0 = none)
+ *   --db PATH          game_db.json (default); --cache is a path alias
  *   --no-probe         skip the counterfactual loyal-leader probe (INV-T1)
  *   --no-observations  skip the per-seat round-opening checks (B1 / B2 / F0 /
  *                      R2 / OBS)
@@ -48,7 +49,8 @@ import {
   resolveAgentTuning,
   type AgentTuning,
 } from '../src/ai/AgentTuning';
-import { rowsFromSheet, parseReplayGame, type ReplayGame } from '../src/ai/benchmark/sheetsReplay';
+import type { ReplayGame } from '../src/ai/benchmark/sheetsReplay';
+import { loadGameDbReplays, orderReplayAuditGames } from '../src/ai/benchmark/gameDbReplay';
 import {
   auditReplayGame,
   auditSelfPlay,
@@ -80,7 +82,7 @@ interface Args {
 function parseArgs(argv: string[]): Args {
   const a: Args = {
     replays: 'all', probe: true, observations: true, selfplay: 0, seeds: [], players: [], roles: [],
-    flags: {}, legacy: false, diag: false, cache: path.resolve(__dirname, '../sheets_cache.json'), knights: 0,
+    flags: {}, legacy: false, diag: false, cache: path.resolve(__dirname, '../game_db.json'), knights: 0,
   };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
@@ -102,7 +104,7 @@ function parseArgs(argv: string[]): Args {
       case '--json': a.json = next(); break;
       case '--md': a.md = next(); break;
       case '--diag': a.diag = true; break;
-      case '--cache': a.cache = next(); break;
+      case '--db': case '--cache': a.cache = next(); break;
       case '--knights': a.knights = Number.parseInt(next(), 10); break;
       case '--help': case '-h':
         console.log(fs.readFileSync(__filename, 'utf8').split('*/')[0]);
@@ -117,13 +119,9 @@ function parseArgs(argv: string[]): Args {
 }
 
 export function loadReplayGames(cache: string): ReplayGame[] {
-  const data = JSON.parse(fs.readFileSync(cache, 'utf8')) as Record<string, string[][]>;
-  const games: ReplayGame[] = [];
-  for (const row of rowsFromSheet(data['牌譜'] ?? [])) {
-    if (!(row['文字記錄'] ?? '').trim()) continue;
-    const r = parseReplayGame(row);
-    if (r.ok) games.push(r.game);
-  }
+  const data: unknown = JSON.parse(fs.readFileSync(cache, 'utf8'));
+  const games = orderReplayAuditGames(loadGameDbReplays(data).games);
+  if (games.length === 0) throw new Error('No eligible canonical game_db replays');
   return games;
 }
 
