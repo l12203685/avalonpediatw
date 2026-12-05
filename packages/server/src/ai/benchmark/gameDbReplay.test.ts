@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import * as fs from 'fs';
+import * as path from 'path';
 import { gameDbToReplay, loadGameDbReplays } from './gameDbReplay';
 import { parseReplayGame, type ReplayGame } from './sheetsReplay';
 
@@ -180,4 +182,24 @@ describe('game_db direct replay', () => {
     expect(() => loadGameDbReplays({ games: [good, good] })).toThrow('Duplicate eligible game_db id');
     expect(() => loadGameDbReplays({})).toThrow('missing games array');
   });
+  
+  it('validates the current canonical database without fixed corpus counts or names', () => {
+    const file = path.resolve(__dirname, '../../../game_db.json');
+    const doc = JSON.parse(fs.readFileSync(file, 'utf8')) as { games: unknown[] };
+    const result = loadGameDbReplays(doc);
+    const rejectedCount = Object.values(result.rejected).reduce((a, b) => a + b, 0);
+    expect(result.games.length).toBeGreaterThan(0);
+    expect(result.games.length + rejectedCount).toBe(doc.games.length);
+    expect(result.named).toBe(0);
+    // Known ineligible cohorts and recorded vote inconsistencies may grow
+    // with nightly data. Other conversion failures need explicit review.
+    const allowedReasons = new Set(['not-local-human', 'bad-status', 'inferred-completion', 'bad-vote-mark']);
+    expect(Object.keys(result.rejected).filter(reason => !allowedReasons.has(reason))).toEqual([]);
+    for (const g of result.games) {
+      expect(g.names.every(n => n === '')).toBe(true);
+      const red = g.quests.filter(q => q.failed).length;
+      expect(red === 3 || g.quests.length - red === 3).toBe(true);
+      expect(g.proposals.every((p, i) => p.globalIndex === i && p.leaderSeat === i % 10 + 1)).toBe(true);
+    }
+  }, 60_000);
 });
