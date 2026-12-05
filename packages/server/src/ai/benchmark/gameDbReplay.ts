@@ -267,3 +267,19 @@ export function loadGameDbReplays(doc: unknown, namesCache?: unknown): GameDbRep
   }
   return { games, rejected, named };
 }
+
+/**
+ * Stable invariant-audit order: retain the oldest sheet IDs first rather
+ * than following game_db's newest-first order, which changes nightly.
+ * Do not reorder the general loader (other consumers may need DB order).
+ */
+export function orderReplayAuditGames(games: readonly ReplayGame[]): ReplayGame[] {
+  const sheetId = (id: string): number | null => /^S[0-9]+$/.test(id) ? Number(id.slice(1)) : null;
+  return [...games].sort((a, b) => {
+    const x = sheetId(a.id);
+    const y = sheetId(b.id);
+    if (x !== null && y !== null && x !== y) return x - y;
+    if ((x !== null) !== (y !== null)) return x !== null ? -1 : 1;
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  });
+}
