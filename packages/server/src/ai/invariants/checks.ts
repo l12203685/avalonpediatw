@@ -23,6 +23,8 @@ import { buildPublicCertainty as buildPublicCertaintySB } from '../belief/Certai
 import { exposedRed, observerLakeBreach, observerTeamBreach, observerVoteBreach, redWinVoteExempt } from '../ObserverRules';
 import { merlinReuseProposal } from '../MerlinLoyalStyle';
 import { provenReds } from '../ProvenRed';
+import { bindingRules, ironExemption, ironTeamBreach } from '../IronGate';
+import { endorsedThisRound, ironViewNow } from '../IronRead';
 import { gatedThumb83InvariantExempt } from '../Round83';
 import { computePyramidScores } from '../baseline/pyramidScorer';
 import {
@@ -338,6 +340,81 @@ function checkShowBadLake(obs: PlayerObservation, target: string, L: Ledger, val
   L.record(id, { violated: true });
 }
 
+// ── 鐵邏輯（IronGate.ts／IronRead.ts；站長 2026-12-05「從任意第三方去讀每個人的主觀視角，也必須成立」）──
+
+const IR_EXPOSED = '自己已經是鐵紅（公開或讀法）';
+const IR_WIN = '紅方刻意出手而且值得（認得的紅夠這局失敗，且強制局或紅方已兩敗）';
+const IR_NONE = '沒有任何一隊／目標不違反';
+
+function campIr(obs: PlayerObservation): 'good' | 'evil' { return obs.seatTeam ?? obs.myTeam; }
+
+function sizeCombos(ids: readonly string[], k: number, mustHave: string | null, f: (t: string[]) => boolean): boolean {
+  const acc: string[] = [];
+  const go = (start: number): boolean => {
+    if (acc.length === k) return (!mustHave || acc.includes(mustHave)) && f([...acc]);
+    for (let i = start; i <= ids.length - (k - acc.length); i++) { acc.push(ids[i]); if (go(i + 1)) return true; acc.pop(); }
+    return false;
+  };
+  return go(0);
+}
+
+function checkIronTeam(obs: PlayerObservation, team: readonly string[], L: Ledger, human: readonly string[] | undefined, unreliable: boolean): void {
+  const view = ironViewNow(obs);
+  if (view.worlds.length === 0) return;
+  const me = obs.myPlayerId;
+  const binding = bindingRules(obs, view.teamRules(me, team, endorsedThisRound(obs, me)).rules, team, view);
+  if (human) L.human('INV-IR-T', ironTeamBreach(obs, human, view).length > 0);
+  if (binding.length === 0) { L.record('INV-IR-T', { violated: false }); return; }
+  const ex = ironExemption(obs, team, view);
+  if (ex) { L.record('INV-IR-T', { exempt: ex === 'exposed' ? IR_EXPOSED : IR_WIN }); return; }
+  const anyOk = sizeCombos(obs.allPlayerIds, team.length, team.includes(me) ? me : null, (t) => ironTeamBreach(obs, t, view).length === 0);
+  if (!anyOk) { L.record('INV-IR-T', { exempt: IR_NONE }); return; }
+  L.record('INV-IR-T', { violated: true, unreliable });
+  L.inc(`IR.T.${campIr(obs)}.${binding[0]}`);
+}
+
+function checkIronVote(obs: PlayerObservation, approve: boolean, L: Ledger, humanVote: boolean | undefined, unreliable: boolean): void {
+  if ((obs.failCount ?? 0) >= 4) return;
+  const team = obs.proposedTeam ?? [];
+  if (team.length === 0) return;
+  const view = ironViewNow(obs);
+  if (view.worlds.length === 0) return;
+  const me = obs.myPlayerId;
+  const binding = bindingRules(obs, view.voteRules(me, team, endorsedThisRound(obs, me)).rules, team, view);
+  if (binding.length === 0) return;
+  const ex = ironExemption(obs, team, view);
+  if (ex) { L.record('INV-IR-V', { exempt: ex === 'exposed' ? IR_EXPOSED : IR_WIN }); return; }
+  L.record('INV-IR-V', { violated: approve, unreliable });
+  if (approve) L.inc(`IR.V.${campIr(obs)}.${binding[0]}`);
+  if (humanVote !== undefined) L.human('INV-IR-V', humanVote);
+}
+
+function checkIronLake(obs: PlayerObservation, target: string, L: Ledger, valid?: readonly string[]): void {
+  const view = ironViewNow(obs);
+  const me = obs.myPlayerId;
+  if (view.worlds.length === 0) return;
+  const lakes = obs.lakeHistory ?? [];
+  const last = lakes[lakes.length - 1];
+  const back = !!last && last.declaredClaim === 'evil' && last.targetId === me;
+  const rules = view.lakeTargetRules(me, target, back);
+  if (rules.length === 0) { L.record('INV-IR-L', { violated: false }); return; }
+  if (view.exposed(me)) { L.record('INV-IR-L', { exempt: IR_EXPOSED }); return; }
+  if (valid && valid.every((t) => view.lakeTargetRules(me, t, back).length > 0)) { L.record('INV-IR-L', { exempt: IR_NONE }); return; }
+  L.record('INV-IR-L', { violated: true });
+  L.inc(`IR.L.${campIr(obs)}.${rules[0]}`);
+}
+
+function checkIronDeclare(obs: PlayerObservation, target: string, claim: 'good' | 'evil' | null, L: Ledger): void {
+  if (campIr(obs) !== 'evil' || claim === null) return;
+  const view = ironViewNow(obs);
+  const me = obs.myPlayerId;
+  if (view.worlds.length === 0) return;
+  if (view.declareRules(me, target, claim).length === 0) { L.record('INV-IR-D', { violated: false }); return; }
+  if (view.exposed(me)) { L.record('INV-IR-D', { exempt: IR_EXPOSED }); return; }
+  if (view.declareRules(me, target, claim === 'good' ? 'evil' : 'good').length > 0) { L.record('INV-IR-D', { exempt: IR_NONE }); return; }
+  L.record('INV-IR-D', { violated: true });
+}
+
 // ── Decision checks ────────────────────────────────────────────
 
 /**
@@ -371,6 +448,7 @@ export function checkDecision(
 
     case 'team_select': {
       if (rec.action?.type === 'team_select') checkShowBadTeam(obs, rec.action.teamIds, L, rec.human?.team, unreliable);
+      if (rec.action?.type === 'team_select') checkIronTeam(obs, rec.action.teamIds, L, rec.human?.team, unreliable);
       if (!good || rec.action?.type !== 'team_select') break;
       const team = rec.action.teamIds;
       const human = rec.human?.team;
@@ -455,6 +533,7 @@ export function checkDecision(
 
     case 'team_vote': {
       if (rec.action?.type === 'team_vote') checkShowBadVote(obs, rec.action.vote, L, rec.human?.vote, unreliable);
+      if (rec.action?.type === 'team_vote') checkIronVote(obs, rec.action.vote, L, rec.human?.vote, unreliable);
       if (!good || rec.action?.type !== 'team_vote') break;
       const approve = rec.action.vote;
       const team = obs.proposedTeam;
@@ -582,6 +661,7 @@ export function checkDecision(
     case 'lake_claim': {
       const claim = rec.lakeClaim ?? null;
       const target = rec.lakeTarget as string;
+      checkIronDeclare(obs, target, claim, L);
       if (obs.myTeam === 'evil') {
         if (claim !== null) {
           const possible = claimPossibleForGoodHolder(obs, me, target, claim);
@@ -603,6 +683,7 @@ export function checkDecision(
 
     case 'lake_target': {
       if (rec.lakeTarget) checkShowBadLake(obs, rec.lakeTarget, L, rec.validTargets);
+      if (rec.lakeTarget) checkIronLake(obs, rec.lakeTarget, L, rec.validTargets);
       if (obs.myRole !== 'percival') break;
       const thumbs = obs.knownWizards ?? [];
       const legalThumb = (rec.validTargets ?? []).some((id) => thumbs.includes(id));

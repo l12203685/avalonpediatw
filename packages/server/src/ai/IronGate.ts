@@ -21,7 +21,7 @@ import { teamGateBreach } from './LogicGates';
 import { provenReds } from './ProvenRed';
 
 /** 診斷計數（不影響決策）。 */
-export const ironGateStats = { teamFixed: 0, teamNoFix: 0, voteFixed: 0, lakeFixed: 0 };
+export const ironGateStats = { teamFixed: 0, teamNoFix: 0, voteFixed: 0, lakeFixed: 0, declareFixed: 0 };
 
 export type IronExemption = 'exposed' | 'win';
 
@@ -153,6 +153,45 @@ export function ironFixVote(obs: PlayerObservation, vote: boolean): boolean {
   if (ironVoteBreach(obs).length === 0) return vote;
   ironGateStats.voteFixed++;
   return false;
+}
+
+/** 湖的最後一步：選的人違反 → 換成不違反的人（照局面雜湊挑，固定）。 */
+export function ironFixLake(obs: PlayerObservation, validTargets: readonly string[] | undefined, target: string): string {
+  try {
+    const valid = validTargets && validTargets.length > 0 ? validTargets : null;
+    if (!valid) return target;
+    const kept = ironLakeTargets(obs, valid);
+    if (kept.includes(target) || kept.length === valid.length) return target;
+    let best = kept[0];
+    let bh = Infinity;
+    for (const t of kept) {
+      const h = hash01(`${obs.myPlayerId}|${obs.currentRound ?? 0}|${t}|ironLake`);
+      if (h < bh) { bh = h; best = t; }
+    }
+    return best;
+  } catch {
+    return target;
+  }
+}
+
+/**
+ * 紅方持湖的宣告：說了會和自己的主觀視角矛盾（L-DECL：說鐵紅是好、說鐵好是壞）→ 換成另一個說法。藍方照實說（A0，不碰）。
+ * 自己已經是鐵紅時不管。
+ */
+export function ironFixDeclare<C extends 'good' | 'evil' | null>(obs: PlayerObservation, targetId: string, claim: C): C | 'good' | 'evil' {
+  try {
+    if (campOf(obs) !== 'evil' || (claim !== 'good' && claim !== 'evil')) return claim;
+    const view = ironViewNow(obs);
+    const me = obs.myPlayerId;
+    if (view.worlds.length === 0 || view.exposed(me)) return claim;
+    if (view.declareRules(me, targetId, claim).length === 0) return claim;
+    const other = claim === 'good' ? 'evil' : 'good';
+    if (view.declareRules(me, targetId, other).length > 0) return claim;
+    ironGateStats.declareFixed++;
+    return other;
+  } catch {
+    return claim;
+  }
 }
 
 /** 任何一個動作套鐵邏輯閘門（決策的最後一步）。其他種類的動作照舊。沒有開關。 */
