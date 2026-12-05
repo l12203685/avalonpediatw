@@ -363,10 +363,12 @@ function partMachine(out: string): void {
   const acc: Record<string, Acc> = {};
   const cell = (k: string): Acc => acc[k] ?? (acc[k] = { n: 0, sys: 0, hum: 0, hn: 0 });
   const calib: Record<string, { n: number; red: number }> = {};
-  const viol: Record<string, { n: number; redIn: number; missBlue: number; order: number; any: number }> = {};
-  const vcell = (k: string) => viol[k] ?? (viol[k] = { n: 0, redIn: 0, missBlue: 0, order: 0, any: 0 });
-  const votes: Record<string, { n: number; badApprove: number; bad: number }> = {};
-  const vt = (k: string) => votes[k] ?? (votes[k] = { n: 0, badApprove: 0, bad: 0 });
+  type Viol = { n: number; redIn: number; missBlue: number; order: number; any: number };
+  const viol: Record<string, Viol> = {};
+  const vcell = (k: string): Viol => viol[k] ?? (viol[k] = { n: 0, redIn: 0, missBlue: 0, order: 0, any: 0 });
+  type Vt = { n: number; badApprove: number; bad: number };
+  const votes: Record<string, Vt> = {};
+  const vt = (k: string): Vt => votes[k] ?? (votes[k] = { n: 0, badApprove: 0, bad: 0 });
   const chain = { games: 0, chainIron: 0, chainIronRed: 0, iron: 0, ironRed: 0, ironBlue: 0, ironBlueBlue: 0, lean: 0, leanRight: 0, backtrack: 0, gamesWithBacktrack: 0 };
   gs.forEach((d, gi) => {
     if (gi % sn !== sk) return;
