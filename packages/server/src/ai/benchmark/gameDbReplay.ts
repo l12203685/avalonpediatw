@@ -162,7 +162,8 @@ export function gameDbToReplay(value: unknown): ReplayParseResult {
   } };
 }
 
-interface NameCandidate { id: string; names: string[]; fp: string }
+interface NameCandidate { id: string; names: string[] }
+interface NameIndex { byFp: Map<string, NameCandidate[]>; ids: Set<string> }
 
 /** Fingerprint parity with records_merge.row_fingerprint; 0家 sorts last. */
 function cacheFingerprint(config: unknown, votes: unknown, missions: unknown): string | null {
@@ -184,8 +185,8 @@ function cacheFingerprint(config: unknown, votes: unknown, missions: unknown): s
   return config + '|' + teams.join(',') + '|' + cards.join(',');
 }
 
-function indexNames(cache: unknown): Map<string, NameCandidate[]> {
-  const index = new Map<string, NameCandidate[]>();
+function indexNames(cache: unknown): NameIndex {
+  const index: NameIndex = { byFp: new Map(), ids: new Set() };
   const doc = obj(cache);
   if (!doc || !Array.isArray(doc.fields) || !Array.isArray(doc.players) || !Array.isArray(doc.games)) return index;
   const fields = doc.fields;
@@ -208,14 +209,15 @@ function indexNames(cache: unknown): Map<string, NameCandidate[]> {
     if (!fp || !Array.isArray(seats) || seats.length !== N) continue;
     const names = seats.map((i: unknown) => typeof i === 'number' && Number.isInteger(i) && i >= 0 ?
       str(players[i]).trim() : '');
-    const candidates = index.get(fp) ?? [];
-    candidates.push({ id, names, fp });
-    index.set(fp, candidates);
+    const candidates = index.byFp.get(fp) ?? [];
+    candidates.push({ id, names });
+    index.byFp.set(fp, candidates);
+    index.ids.add(id);
   }
   return index;
 }
 
-function namesFor(row: Obj, index: Map<string, NameCandidate[]>): string[] | undefined {
+function namesFor(row: Obj, index: NameIndex): string[] | undefined {
   const fp = str(row.fp);
   const config = str(obj(row.game)?.config);
   if (!fp || !fp.startsWith(config + '|')) return undefined;
@@ -227,8 +229,11 @@ function namesFor(row: Obj, index: Map<string, NameCandidate[]>): string[] | und
     if (src.wrong || src.superseded) blockedIds.add(str(src.id));
     else allowedIds.add(str(src.id));
   }
-  const candidates = (index.get(fp) ?? []).filter(c => !blockedIds.has(c.id));
+  const candidates = (index.byFp.get(fp) ?? []).filter(c => !blockedIds.has(c.id));
   const exact = candidates.filter(c => allowedIds.has(c.id));
+  // A known ID with a different fingerprint is evidence of a mismatch,
+  // not permission to attach the names of another row with this fingerprint.
+  if (!exact.length && [...allowedIds].some(id => index.ids.has(id))) return undefined;
   const match = exact.length ? exact : candidates;
   // A fingerprint is not guaranteed unique. Ambiguity must leave names empty.
   return match.length === 1 ? [...match[0].names] : undefined;
