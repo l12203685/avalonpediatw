@@ -91,7 +91,7 @@ jobs:
               --title "chore(knights): 同步玩家練習層到綁 GitHub 的 AI騎士 (${DATE})" \
               --body "玩家在網站上用自己的練習局更新了 AI騎士（只有開關值），同步進 \`community-bots/_knights/<id>/profile.json\` 的 \`practice\`，並重產 \`knights.generated.json\`。只動 \`_owners.json\` 裡有 GitHub 帳號的騎士。
 
-合併前請確認 \`node scripts/deployGate.mjs\` 回傳 0。"
+              合併前請確認 \`node scripts/deployGate.mjs\` 回傳 0。"
           else
             echo "Updated existing PR for ${BRANCH}."
           fi
