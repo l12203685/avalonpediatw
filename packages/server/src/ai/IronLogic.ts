@@ -12,6 +12,12 @@
  * 含環境變數）、真人桌的讀法（`humanProfile.tuningForOpponent`）、AI騎士 的開關（`arena/knights.knightTuningOverrides`、
  * `arena/profile.resolveProfileTuning`、`createKnightAgent`）都經過這裡。AI騎士 的殘差層／心情層另外用同一組閘門擋
  * （`arena/knightAgent.blueGateBreach`）。不變量 INV-LOCK、INV-KN-T、INV-KN-V（`invariants/catalog.ts`）在 CI 檢查。
+ *
+ * 2026-12-05（站長「從任意第三方去讀每個人的主觀視角，也必須成立」；`docs/ai/iron_logic_full.md`）：上面兩道閘門的兩個限制
+ * ——「R3 起」與「隊上另一個人可能是唯一的紅」——對**公開可讀**的事實不再限制：`IronGate.ts` 在每一局（R1 起、強制局的藍方隊長也算）
+ * 無條件擋「a > b o 派 a 不派 b」（R-CHAIN，只有 b 是隊長自己可以）、「a > b x 同派」（R-CERT）、派／贊成主觀視角的鐵紅
+ * （R-RED／V-RED）與一定有紅的隊（R-CERT／V-CERT），兩個陣營都一樣（紅方只有已經鐵紅、刻意出手而且值得兩個例外）。
+ * 「R3 起」只剩私人資訊（梅林看到的紅、派西的拇指）的部分，照站長 D3（R1–R2 正常票）。那一層沒有開關（INV-IR-LOCK）。
  */
 import type { AgentTuning } from './AgentTuning';
 

@@ -149,8 +149,9 @@ describe('RedLakeFollowUp — ForwardAgent wiring', () => {
   it('the usual pick breaks the word (P5 vouched, P4 framed) → the best usual candidate that keeps it', () => {
     const o = obs({ lakeHistory: declare(['P5'], ['P4']) });
     const off = teamOf(forward(LAKE).decide(o));
-    expect(off).toContain('P4');
-    expect(off).not.toContain('P5');
+    // 鐵邏輯（IronGate.ts，站長 2026-12-05；沒有開關）：自己湖過說壞的 P4 在自己「若是好人」的視角是鐵紅（R-RED），說好的 P5 是鐵藍
+    // （R-BLUE）；紅方破自己的話會被讀成鐵紅，開關關著也守信。
+    expect(keepsWord(off, ['P5'], ['P4'])).toBe(true);
     const d = forward(FOLLOW).decide(o);
     expect(d.reasoningTrace.usedFallback).toBe(false);
     const on = teamOf(d);

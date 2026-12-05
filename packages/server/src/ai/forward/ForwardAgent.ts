@@ -61,6 +61,7 @@ import { redCleanLookTeam, redDivisionReject } from '../RedRound4';
 import { goodCleanLeadTeam } from '../GoodRound5';
 import { goodReuseExactTeam } from '../GoodReuseExact';
 import { enforceObserverRules, observerTeamBreach } from '../ObserverRules';
+import { IRON_TRACE, enforceIronRules } from '../IronGate';
 import { nearTieTeam91, saveTimeRedLead91, saveTimeVote91 } from '../Realism91';
 import { infoTeam92, tablePlanTeam92 } from '../Round92';
 import { exactCopyTeam93, ironBiteTeam93, redSpreadTeam93 } from '../Round93';
@@ -795,12 +796,23 @@ export class ForwardAgent implements AvalonAgent {
    *
    * On any internal error → fallback to baseline.act(obs).
    */
+  /**
+   * 診斷（不影響決策）：上一次 `decide` 在鐵邏輯閘門之前的動作。explain.ts 重播「閘門關掉時會派什麼」用來說明理由；
+   * 實際送出的動作一定經過閘門。
+   */
+  preIronAction: AgentAction | null = null;
+
   decide(obs: PlayerObservation): ForwardDecision {
     if (obs.seatTeam === undefined) obs = withSeatTeam(obs);
     const d = this.decide0(obs);
     // 表壞認定規則（ObserverRules.ts；站長 2026-11-30「不論怎麼樣只要做了就會被當成紅方的 => 這種行動應該是所有角色都不會做」）：所有角色、
     // 非強制的提議與投票；已經被公開證明是紅的座位不管。最後一步，任何一條路徑挑出來的動作都要過。
     let a = (this.baseline.tuning.showBadRules ?? 0) > 0 ? enforceObserverRules(obs, d.action) : d.action;
+    // 鐵邏輯（IronGate.ts／IronRead.ts，站長 2026-12-05）：第三方讀自己的主觀視角也要成立。沒有開關（INV-IR-LOCK）。
+    const preIron = a;
+    a = enforceIronRules(obs, a);
+    const ironChanged = a !== preIron;
+    this.preIronAction = preIron;
     // Round 97 `entropyCore97` (Round97.ts): bit 4 = the recognised reds never put in more fail cards than the mission needs; bit 8 = the
     // per-term breakdown of votes / assassinations for the decision trace (does not change them). Off: unchanged.
     if ((this.baseline.tuning.entropyCore97 ?? 0) > 0) {
@@ -813,7 +825,8 @@ export class ForwardAgent implements AvalonAgent {
         entropyAssassinInfo97(this.baseline.tuning, obs, worldLineReadout75(this.baseline.tuning, obs)?.merlin ?? null);
       }
     }
-    return a === d.action ? d : { ...d, action: a, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → ${a.type === 'quest_vote' ? 'information core: no more fail cards than needed (round 97)' : '表壞認定規則（公開確定）'}` } };
+    const tag = a.type === 'quest_vote' ? 'information core: no more fail cards than needed (round 97)' : ironChanged ? IRON_TRACE : '表壞認定規則（公開確定）';
+    return a === d.action ? d : { ...d, action: a, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → ${tag}` } };
   }
 
   private decide0(obs: PlayerObservation): ForwardDecision {

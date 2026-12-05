@@ -124,7 +124,8 @@ describe('S1-6 Percival votes as a loyal (percivalLoyalVote)', () => {
     expect(view.isCertRed('P3', 'L0')).toBe(false);
     expect(view.provablyFailable(o.proposedTeam, 4)).toBe(false); // R4: two fails, one certain red
     expect(view.strictlyDominated(o.proposedTeam)).toBeNull();
-    expect(vote(o, VOTE_OFF)).toBe(true); // the breach: "Percival on the team ⇒ approve"
+    // 鐵邏輯（IronGate.ts，站長 2026-12-05；沒有開關）：P3 在派西的主觀視角是鐵紅，開關關著也不贊成（V-RED；保護局藍方照守）。
+    expect(vote(o, VOTE_OFF)).toBe(false); // the old breach: "Percival on the team ⇒ approve"
     expect(decide(o, VOTE_OFF).reasoningTrace.summary).toMatch(/percival on-team approve hard rule/);
     expect(vote(o, ON)).toBe(false);
     expect(decide(o, ON).reasoningTrace.summary).not.toMatch(/on-team approve/);
@@ -328,14 +329,16 @@ describe('S1-10 red holders never make a claim that cannot be true for a good ho
     vi.spyOn(Math, 'random').mockReturnValue(0); // the human-rate frame always fires
     const old = decideLakeClaimForTeam('evil', 'P8', o, 'good', { ...ON, redPossibleClaimsOnly: false });
     const now = decideLakeClaimForTeam('evil', 'P8', o, 'good', ON);
-    expect(old).toBe('evil');
+    // 鐵邏輯（IronGate.ts，站長 2026-12-05；沒有開關）：紅方宣告和自己的主觀視角矛盾（L-DECL）也換掉，開關關著也一樣。
+    expect(old).toBe('good');
     expect(now).toBe('good');
   });
 
   it('vouching for a publicly certain red teammate: the wash is impossible, so the claim is "evil"', () => {
     const o = lake('P1');
     expect(claimPossibleForGoodHolder(o, 'P4', 'P1', 'good')).toBe(false);
-    expect(decideLakeClaimForTeam('evil', 'P1', o, 'evil', { ...ON, redPossibleClaimsOnly: false })).toBe('good');
+    // 鐵邏輯（IronGate.ts，站長 2026-12-05；沒有開關）：同上（L-DECL）。
+    expect(decideLakeClaimForTeam('evil', 'P1', o, 'evil', { ...ON, redPossibleClaimsOnly: false })).toBe('evil');
     expect(decideLakeClaimForTeam('evil', 'P1', o, 'evil', ON)).toBe('evil');
   });
 
