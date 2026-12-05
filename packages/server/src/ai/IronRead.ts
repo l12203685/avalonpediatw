@@ -445,11 +445,16 @@ class Reader {
     this.lakes = h.lakeHistory ?? [];
   }
 
-  base(quests: number, lakes: number, dropLake?: number): Base {
-    const k = `${quests}|${lakes}|${dropLake ?? ''}`;
+  /**
+   * 確定層的世界。`own` = 再加上讀的人自己的內建資訊（`knownGood`）：只用來判斷讀法能不能當成事實（和確定層一致嗎）、回溯、最後的狀態；
+   * 讀別人的主觀視角（有沒有違反）一律用公開的（別人不知道讀的人的內建資訊——否則沒派自己的隊長全都會被讀成 R-BLUE）。
+   */
+  base(quests: number, lakes: number, dropLake?: number, own = false): Base {
+    const mask = own ? this.goodMask : 0;
+    const k = `${quests}|${lakes}|${dropLake ?? ''}|${mask}`;
     let b = this.cache.get(k);
     if (!b) {
-      b = baseWorlds(this.h, this.quests.slice(0, quests), this.lakes.slice(0, lakes), dropLake, this.conventions, this.goodMask);
+      b = baseWorlds(this.h, this.quests.slice(0, quests), this.lakes.slice(0, lakes), dropLake, this.conventions, mask);
       this.cache.set(k, b);
     }
     return b;
@@ -470,7 +475,7 @@ class Reader {
   private culprits(applied: readonly IronViolation[], extra: number, quests: number, lakes: number): { reads: string[]; lakes: number[] } {
     const ok = (req: number, ws: readonly number[]): boolean => ws.some((w) => (w & req) === req);
     const all = applied.reduce((m, v) => m | this.bit(v.seat), 0) | extra;
-    const base = this.base(quests, lakes).worlds;
+    const base = this.base(quests, lakes, undefined, true).worlds;
     const reads = applied.filter((v) => {
       const without = applied.filter((u) => u !== v).reduce((m, u) => m | this.bit(u.seat), 0) | extra;
       return without !== all && ok(without, base);
@@ -479,7 +484,7 @@ class Reader {
     for (let k = 0; k < lakes; k++) {
       const l = this.lakes[k];
       if (l.declaredClaim !== 'good' && l.declaredClaim !== 'evil') continue;
-      if (ok(all, this.base(quests, lakes, k).worlds)) lakeC.push(k);
+      if (ok(all, this.base(quests, lakes, k, true).worlds)) lakeC.push(k);
     }
     return { reads, lakes: lakeC };
   }
@@ -511,12 +516,12 @@ class Reader {
       if (banned.has(key(v))) { violations.push({ ...v, status: 'disputed' }); return null; }
       // 命中率 60～70% 的讀法（連坐讀、R-CHAIN）：偏紅，不當成事實（和確定層矛盾的照樣作廢）
       if (this.lean && (v.cascade || v.rule === 'R-CHAIN')) {
-        const ok = this.base(q, l).worlds.some((w) => (w & (required | b)) === (required | b));
+        const ok = this.base(q, l, undefined, true).worlds.some((w) => (w & (required | b)) === (required | b));
         violations.push({ ...v, status: ok ? 'lean' : 'disputed' });
         return null;
       }
       const next = required | b;
-      if (this.base(q, l).worlds.some((w) => (w & next) === next)) {
+      if (this.base(q, l, undefined, true).worlds.some((w) => (w & next) === next)) {
         required = next;
         const full: IronViolation = { ...v, status: 'applied' };
         violations.push(full);
@@ -536,7 +541,7 @@ class Reader {
       const l = ev.lakes;
       if (ev.round !== endorsedRound) { endorsed.clear(); endorsedRound = ev.round; }
       // 新的任務／湖結果和既有的讀法矛盾
-      if (required !== 0 && !this.base(q, l).worlds.some((w) => (w & required) === required)) {
+      if (required !== 0 && !this.base(q, l, undefined, true).worlds.some((w) => (w & required) === required)) {
         const c = this.culprits(applied, 0, q, l);
         return { violations, required, conflict: { trigger: null, culprits: c.reads.length > 0 ? c.reads : applied.map(key), lakeCulprits: c.lakes, at: ev.at }, view: this.viewAt(q, l, 0), base: this.base(q, l) };
       }
@@ -599,9 +604,11 @@ export function ironRead(h: IronHistory, opts: Readonly<IronReadOptions> = {}): 
     s = reader.scan(banned);
   }
   const ids = h.allPlayerIds;
-  const view = s.view;
+  // 最後的狀態：確定層（含讀的人自己的內建資訊）∩ 讀出來的鐵紅；沒有 knownGood 時和公開的一樣
+  const own = reader.goodMask === 0 ? s.base : reader.base(reader.quests.length, reader.lakes.length, undefined, true);
+  const view = reader.goodMask === 0 ? s.view : new IronView(ids, own.worlds.filter((w) => (w & s.required) === s.required), []);
   const m = masksOf(view.worlds, view.full);
-  const pub = masksOf(s.base.worlds, view.full);
+  const pub = masksOf(own.worlds, view.full);
   const seats: Record<string, IronSeatState> = {};
   for (const id of ids) {
     const b = view.bit(id);
@@ -612,7 +619,7 @@ export function ironRead(h: IronHistory, opts: Readonly<IronReadOptions> = {}): 
     const reasons: IronReason[] = reads.map((v) => ({ kind: 'read', rule: v.rule, round: v.round, attempt: v.attempt }));
     if (status !== 'open' && reads.length === 0) {
       const publicSame = status === 'red' ? (pub.and & b) !== 0 : (pub.or & b) === 0;
-      reasons.push({ kind: publicSame && s.base.worlds.length > 0 ? 'public' : 'cascade' });
+      reasons.push({ kind: publicSame && own.worlds.length > 0 ? 'public' : 'cascade' });
     }
     seats[id] = { status, reasons };
   }
@@ -622,7 +629,7 @@ export function ironRead(h: IronHistory, opts: Readonly<IronReadOptions> = {}): 
     conflicts,
     readRed: view.idsOf(s.required),
     worlds: view.worlds.length,
-    l1Empty: s.base.l1Empty,
+    l1Empty: own.l1Empty,
   };
 }
 

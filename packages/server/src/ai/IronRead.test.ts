@@ -79,6 +79,12 @@ describe('IronRead — 站長的例子', () => {
     expect(r.seats.P1.status).toBe('red');
     expect(r.seats.P3.status).toBe('red');
     expect(r.readRed).not.toContain('P2');
+    // 別人不知道讀的人的內建資訊：沒派自己（鐵好只對自己成立）的隊長不算 R-BLUE
+    const v2: VoteRecord[] = [prop(1, 1, 'P1', ['P1', 'P2', 'P3'], IDS, true), prop(2, 1, 'P2', ['P2', 'P3', 'P4', 'P5'], IDS, true), prop(3, 1, 'P3', ['P3', 'P4', 'P5', 'P6'])];
+    const q2 = [quest(1, ['P1', 'P2', 'P3'], 0), quest(2, ['P2', 'P3', 'P4', 'P5'], 0)];
+    const mine = ironRead(hist(v2, q2), { knownGood: ['P10'] });
+    expect(mine.violations).toEqual(ironRead(hist(v2, q2)).violations);
+    expect(mine.seats.P10.status).toBe('blue');
   });
 
   it('紅的人數超過紅方人數 → 回溯：矛盾的讀法標成有爭議', () => {
