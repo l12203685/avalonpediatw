@@ -102,13 +102,15 @@ function pickBy(obs: PlayerObservation, cands: readonly string[][], score: (t: r
 }
 
 /**
- * 硬不變量（換隊時不能弄壞）：INV-PR1（不放湖＋任務證明的紅）、INV-K1（不派嚴格被支配的隊：派了 a、沒派 a 湖說好的 b）。
+ * 硬不變量（換隊時不能弄壞）：INV-PR1（不放湖＋任務證明的紅）、INV-K1（不派嚴格被支配的隊：派了 a、沒派 a 湖說好的 b）、
+ * 不派一定有紅的隊。
  * 引擎原本的守門 `allowed` 不一定含這兩條，這裡自己再擋一次。
  */
 function hardOk(obs: PlayerObservation): Allowed {
   const proven = new Set(provenReds(obs));
   const view = buildCertainty(obs);
-  return (team) => !team.some((id) => proven.has(id)) && view.strictlyDominated(team) === null;
+  // 另外不派「一定有紅」的隊（L1 下每個世界都至少一紅；鐵邏輯模組的 R-CERT）
+  return (team) => !team.some((id) => proven.has(id)) && view.strictlyDominated(team) === null && (view.l1Empty || view.minReds(team, 'L1') === 0);
 }
 
 /** 共識層的派隊：見檔頭。不適用、已經照規則時回傳原本的動作（同一個物件）。 */
@@ -231,7 +233,8 @@ export function consensusLakeRB(tuning: Readonly<AgentTuning>, obs: PlayerObserv
   if (!kind || kind === 'red') return target;
   consensusStats.lake.seen++;
   // 派西的湖用忠臣的格子（INV-PL2：派西湖的人＝帶著「兩根拇指剛好一紅」的忠臣會湖的人）
-  const m = machineOf(tuning, obs, kind === 'percival' ? 'loyal' : kind);
+  // （同一份觀察、角色換成忠臣，拇指照留——和不變量檢查用的觀察一樣；位元 1、2 都開時兩邊才會一致）
+  const m = kind === 'percival' ? machineOf(tuning, { ...obs, myRole: 'loyal' }, 'loyal') : machineOf(tuning, obs, kind);
   const tier = (id: string): number => { const s = m.seats.get(id); return s ? TIER[s.bin] : 2; };
   // 鐵藍不湖（湖他沒有資訊；公開證明是好人的人更是 INV-SB-LG 禁止的）；紅的格子不湖
   const ok = valid.filter((id) => tier(id) >= 1 && tier(id) <= 2 && observerLakeBreach(obs, obs.myPlayerId, id) === null);
