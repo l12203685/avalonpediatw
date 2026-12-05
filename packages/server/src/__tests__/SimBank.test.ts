@@ -428,7 +428,7 @@ describe('committed sim_bank.json (property test over the real bank)', () => {
         const start = await run(`/模擬 題 ${g.id}-${p.round}-${p.attempt}`);
         // 精簡牌譜：前面 round-1 行任務牌、這一局前面 attempt-1 次派票，接著是指令列。
         const lines = start.split('\n');
-        expect(lines.filter((l) => /^[ox]+$/u.test(l)), key).toHaveLength(p.round - 1);
+        expect(lines.filter((l) => /^[ox]+(（你出失敗）)?$/u.test(l)), key).toHaveLength(p.round - 1);
         expect(start, key).toContain('\n\n/派 座位 作答');
         starts++;
         await run(`/派 ${teamDigits(p.teamSeats)}`);
