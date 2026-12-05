@@ -166,6 +166,10 @@ describe('game_db direct replay', () => {
     const blocked = { ...row, sources: [{ src: 'sheet', id: 'S42', superseded: 'test' }] };
     expect(loadGameDbReplays({ games: [blocked] }, cache('42')).named).toBe(0);
     expect(loadGameDbReplays({ games: [{ ...row, fp: 'wrong' }] }, cache('42')).named).toBe(0);
+    const conflicting = cache('99', '42');
+    // S99 exists, but its fingerprint differs; do not attach the S42 names.
+    conflicting.games[0][2] = '123465';
+    expect(loadGameDbReplays({ games: [row] }, conflicting).named).toBe(0);
   });
 
   it('reports aggregate rejections and rejects duplicate canonical IDs', () => {
