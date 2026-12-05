@@ -521,7 +521,7 @@ async function plugIron(): Promise<void> {
 function partIronCompare(out: string): void {
   const ext = ironProviderRB();
   if (!ext) throw new Error('--part ironcompare needs a module (not --internal)');
-  if (!ironModule) ironModule = (h) => ironRead(h, { lean: true, knownGood: h.myTeam === 'good' ? [h.myPlayerId] : [] });
+  if (!ironModule) ironModule = (h): IronReadLike => ironRead(h, { lean: true, knownGood: h.myTeam === 'good' ? [h.myPlayerId] : [] });
   const t = tuning();
   const opts = bayesOptionsOf(t);
   const optsKey = describeAgentTuning(t);
