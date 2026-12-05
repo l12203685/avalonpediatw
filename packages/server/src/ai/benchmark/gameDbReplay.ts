@@ -61,15 +61,20 @@ export function gameDbToReplay(value: unknown): ReplayParseResult {
       const minusSeats: number[] = [];
       const seen = new Set<number>();
       for (const token of p.votes) {
-        const match = /^([0-9]+)([+-])$/.exec(str(token));
-        if (!match) return fail('bad-vote-mark');
-        for (const digit of match[1]) {
-          const s = seat(digit);
-          if (seen.has(s) || (match[2] === '+' ? teamSeats.includes(s) : !teamSeats.includes(s))) {
-            return fail('bad-vote-mark');
+        const text = str(token);
+        // The canonical DB can retain combined runs such as 249+3-.
+        // Support the same grammar as sheetsGameRecordParser, not just a
+        // single group of digits and sign.
+        if (!/^(?:[0-9]+[+-])+$/.test(text)) return fail('bad-vote-mark');
+        for (const match of text.matchAll(/([0-9]+)([+-])/g)) {
+          for (const digit of match[1]) {
+            const s = seat(digit);
+            if (seen.has(s) || (match[2] === '+' ? teamSeats.includes(s) : !teamSeats.includes(s))) {
+              return fail('bad-vote-mark');
+            }
+            seen.add(s);
+            (match[2] === '+' ? plusSeats : minusSeats).push(s);
           }
-          seen.add(s);
-          (match[2] === '+' ? plusSeats : minusSeats).push(s);
         }
       }
       // Keep the literal vote reconstruction. Inferred all-white votes are
