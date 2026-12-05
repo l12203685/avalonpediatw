@@ -20,12 +20,57 @@ export interface Atom {
   params: Record<string, (number | boolean)[]>;
   start: Flags;
   fixed?: Flags;
+  /** 第 3 輪：候選族（報告用）——r2 原有、human 真人模仿、wiki 百科、piKL／cheapTalk／persuasion／rebel 文獻、conv 慣例價值（藍方關掉一個慣例）。 */
+  fam?: string;
+  /** 第 3 輪：連續參數的範圍（演化搜尋在這個範圍裡抽；`generateCandidates` 的 es）。 */
+  range?: Record<string, [number, number]>;
+  /** 第 3 輪：還沒用時，第一個參數的每個格點都當成一個候選（參數掃描，例如忠臣模仿率的最適雜訊）。 */
+  sweep?: boolean;
 }
 export interface Catalog { lockTaus: number[]; red: Atom[]; blue: Atom[] }
 export type SideName = 'red' | 'blue';
 /** 一個打法：開關（只寫跟預設不同的）＋紅方的讀鎖刺客門檻（null = 引擎原本的刺客）。 */
 export interface Strat { id: string; name: string; flags: Flags; lockTau: number | null }
-export interface Cand { strat: Strat; kind: 'current' | 'add' | 'tweak' | 'drop' | 'combo'; atom?: string; pool: boolean }
+export interface Cand { strat: Strat; kind: 'current' | 'add' | 'tweak' | 'drop' | 'combo' | 'es' | 'base'; atom?: string; pool: boolean; fam?: string }
+
+/** 演化搜尋（第 3 輪）：每一步在連續參數上抽 n 個候選；σ 是範圍的比例（一步裡有候選勝出 ×1.5，沒有 ×0.8，夾在 [0.05, 0.5]）。 */
+export interface EsOpts { n: number; sigma: number; seed: string }
+
+/** 固定種子的亂數（字串雜湊 → mulberry32）。 */
+export function rngOf(seed: string): () => number {
+  let h = 0x811c9dc5;
+  for (const c of seed) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0;
+  let a = h >>> 0;
+  return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+function gauss(rnd: () => number): number {
+  const u = Math.max(1e-12, rnd()); const v = rnd();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+
+/** 演化搜尋的候選：從 `flags` 出發，挑一項有範圍的（現行用的 60%、清單裡任何一項 40%），每個連續參數加常態雜訊。 */
+export function esCandidates(atoms: readonly Atom[], flags: Flags, es: EsOpts): { flags: Flags; atom: Atom }[] {
+  const rnd = rngOf(es.seed);
+  const ranged = atoms.filter((a) => a.range && Object.keys(a.range).length > 0);
+  if (ranged.length === 0) return [];
+  const used = ranged.filter((a) => Object.keys(a.params).some((k) => k in flags));
+  const out: { flags: Flags; atom: Atom }[] = [];
+  for (let i = 0; i < es.n; i++) {
+    const pool = used.length > 0 && rnd() < 0.6 ? used : ranged;
+    const a = pool[Math.floor(rnd() * pool.length)];
+    const vals: Flags = {};
+    for (const k of Object.keys(a.params)) if (k in flags) vals[k] = flags[k];
+    for (const [k, [lo, hi]] of Object.entries(a.range!)) {
+      const cur = typeof flags[k] === 'number' ? (flags[k] as number) : typeof a.start[k] === 'number' ? (a.start[k] as number) : (lo + hi) / 2;
+      const v = Math.min(hi, Math.max(lo, cur + gauss(rnd) * es.sigma * (hi - lo)));
+      vals[k] = Math.round(v * 1000) / 1000;
+    }
+    for (const k of Object.keys(a.start)) if (!(k in vals)) vals[k] = a.start[k];
+    out.push({ flags: withAtom(flags, a, vals), atom: a });
+  }
+  return out;
+}
 
 const fmt = (v: number | boolean): string => (typeof v === 'boolean' ? (v ? '1' : '0') : String(v));
 
@@ -77,7 +122,7 @@ export function neighbours(grid: readonly (number | boolean)[], v: number | bool
   return [...nums].sort((a, b) => Math.abs(a - v) - Math.abs(b - v)).slice(0, 2);
 }
 
-export function generateCandidates(side: SideName, current: Strat, cat: Catalog, lastSingles: readonly { atom: string; gain: number }[] = []): Cand[] {
+export function generateCandidates(side: SideName, current: Strat, cat: Catalog, lastSingles: readonly { atom: string; gain: number }[] = [], es?: EsOpts): Cand[] {
   const atoms = cat[side];
   const out: Cand[] = [];
   const seen = new Set<string>();
@@ -85,11 +130,18 @@ export function generateCandidates(side: SideName, current: Strat, cat: Catalog,
     const s = makeStrat(atoms, flags, side === 'red' ? current.lockTau : null);
     if (seen.has(canonId(s.flags, null))) return;
     seen.add(canonId(s.flags, null));
-    out.push({ strat: s, kind, atom: atom?.key, pool: !!atom?.pool });
+    out.push({ strat: s, kind, atom: atom?.key, pool: !!atom?.pool, fam: kind === 'es' ? 'es' : atom?.fam ?? (atom ? 'r2' : undefined) });
   };
   push(current.flags, 'current');
   const used = new Set(atomsIn(atoms, current.flags).map((a) => a.key));
-  for (const a of atoms) if (!used.has(a.key)) push(withAtom(current.flags, a, a.start), 'add', a);
+  for (const a of atoms) {
+    if (used.has(a.key)) continue;
+    push(withAtom(current.flags, a, a.start), 'add', a);
+    if (a.sweep) {
+      const [k, grid] = Object.entries(a.params)[0];
+      for (const v of grid) push(withAtom(current.flags, a, { ...a.start, [k]: v }), 'add', a);
+    }
+  }
   for (const a of atoms) {
     if (!used.has(a.key)) continue;
     push(withoutAtom(current.flags, a), 'drop', a);
@@ -107,6 +159,7 @@ export function generateCandidates(side: SideName, current: Strat, cat: Catalog,
     const [a, b] = top.map((x) => atoms.find((y) => y.key === x.atom)).filter((x): x is Atom => !!x);
     if (a && b) push(withAtom(withAtom(current.flags, a, a.start), b, b.start), 'combo', a.pool || b.pool ? { ...a, pool: true } : a);
   }
+  if (es && es.n > 0) for (const c of esCandidates(atoms, current.flags, es)) push(c.flags, 'es', c.atom);
   return out;
 }
 

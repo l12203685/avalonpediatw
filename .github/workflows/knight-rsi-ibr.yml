@@ -13,6 +13,10 @@ name: AI red-blue iterated best response (RSI layer 2)
 #   - 每晚自動：排程在下面，但預設關——repo 變數 RSI_IBR_NIGHTLY 設成 on 才會跑（Settings → Secrets and variables → Actions → Variables）。
 #     排程跑的那一輪一定 continue＋commit。
 #   - 合併前：把分支推到 rsi-ibr-runs，docs/ai/rsi/redblue/ibr_run.txt 寫 max_steps=、continue=（推上來的那個 commit 跑；不 commit）。
+#   - 第 3 輪起預設 algo=psro（PSRO：兩方各一個族群＋紅方勝率矩陣＋受限元賽局 Nash；最佳回應對對手的 Nash 混合找，候選＝清單＋演化搜尋
+#     es 個＋真人／百科／文獻族；排序用 piKL 分數 剝削 − λ×ΔKL；加進族群後補矩陣（fill 階段）重算 Nash）。continue 會接著上一輪的族群與矩陣。
+#     第 3 輪的開發分支推到 rsi-ibr-r3-runs（不碰 rsi-ibr-runs）；ibr_run.txt 另外可以寫 algo=、lambda=、es=、kl_anchor=（top｜all，預設 top）、
+#     from=（repo 裡的狀態檔 docs/ai/rsi/redblue/*.json：接著那一輪的現行打法／族群開新的一輪，例如 from=docs/ai/rsi/redblue/ibr_state_r2.json）。
 #   - 中斷了（例如某一步的對打失敗）：把最後一個 ibr-state-N artifact 的 state.json 放進 repo（docs/ai/rsi/redblue/*.json），
 #     resume= 指到它 → 同一輪從下一步接著跑（種子照狀態裡的步數，跟沒中斷一樣）。
 
@@ -33,10 +37,22 @@ on:
       resume:
         description: '從中斷的地方接著跑同一輪：repo 裡的狀態檔（docs/ai/rsi/redblue/*.json；空 = 開新的一輪）'
         default: ''
+      algo:
+        description: 'psro（第 3 輪起：族群＋元賽局 Nash＋演化搜尋＋piKL）或 ibr（第 1、2 輪的輪流最佳回應）'
+        default: 'psro'
+      lambda:
+        description: 'piKL 的 λ（勝率／nat；0 = 不正則化）'
+        default: '1'
+      es:
+        description: '每一步演化搜尋的候選數'
+        default: '6'
+      kl_anchor:
+        description: 'piKL 的 KL 參照：top（前 20% 玩家的表；站長 12/05）或 all（全部真人）'
+        default: 'top'
   schedule:
     - cron: '23 18 * * *'
   push:
-    branches: [rsi-ibr-runs]
+    branches: [rsi-ibr-runs, rsi-ibr-r3-runs]
     paths:
       - 'docs/ai/rsi/redblue/ibr_run.txt'
 
@@ -77,16 +93,26 @@ jobs:
           IN_COMMIT: ${{ inputs.commit }}
           IN_MAX: ${{ inputs.max_steps }}
           IN_RESUME: ${{ inputs.resume }}
+          IN_ALGO: ${{ inputs.algo }}
+          IN_LAMBDA: ${{ inputs.lambda }}
+          IN_ES: ${{ inputs.es }}
+          IN_ANCHOR: ${{ inputs.kl_anchor }}
         run: |
-          cont="${IN_CONTINUE}"; commit="${IN_COMMIT}"; max="${IN_MAX}"; resume="${IN_RESUME}"
+          cont="${IN_CONTINUE}"; commit="${IN_COMMIT}"; max="${IN_MAX}"; resume="${IN_RESUME}"; algo="${IN_ALGO}"; lam="${IN_LAMBDA}"; es="${IN_ES}"; anchor="${IN_ANCHOR}"
           case "${GITHUB_EVENT_NAME}" in
-            schedule) cont=true; commit=true; max=10 ;;
+            schedule) cont=true; commit=true; max=10; algo=psro ;;
             push)
               f=docs/ai/rsi/redblue/ibr_run.txt
-              max="$(sed -n 's/^max_steps=//p' "${f}")"; cont="$(sed -n 's/^continue=//p' "${f}")"; resume="$(sed -n 's/^resume=//p' "${f}")"; commit=false ;;
+              max="$(sed -n 's/^max_steps=//p' "${f}")"; cont="$(sed -n 's/^continue=//p' "${f}")"; resume="$(sed -n 's/^resume=//p' "${f}")"; commit=false
+              algo="$(sed -n 's/^algo=//p' "${f}")"; lam="$(sed -n 's/^lambda=//p' "${f}")"; es="$(sed -n 's/^es=//p' "${f}")"; from_file="$(sed -n 's/^from=//p' "${f}")"
+              anchor="$(sed -n 's/^kl_anchor=//p' "${f}")" ;;
           esac
-          max="${max:-10}"; cont="${cont:-true}"; commit="${commit:-false}"
+          max="${max:-10}"; cont="${cont:-true}"; commit="${commit:-false}"; algo="${algo:-psro}"; lam="${lam:-1}"; es="${es:-6}"; anchor="${anchor:-top}"
+          case "${anchor}" in top|all) ;; *) echo "::error::kl_anchor must be top or all"; exit 1;; esac
           case "${max}" in ''|*[!0-9]*) echo "::error::max_steps not a number"; exit 1;; esac
+          case "${es}" in ''|*[!0-9]*) echo "::error::es not a number"; exit 1;; esac
+          case "${algo}" in ibr|psro) ;; *) echo "::error::algo must be ibr or psro"; exit 1;; esac
+          case "${lam}" in ''|*[!0-9.]*) echo "::error::lambda not a number"; exit 1;; esac
           mkdir -p "${RUNNER_TEMP}/st"
           if [ -n "${resume}" ]; then
             case "${resume}" in docs/ai/rsi/redblue/*.json) ;; *) echo "::error::resume must be docs/ai/rsi/redblue/*.json"; exit 1;; esac
@@ -97,7 +123,12 @@ jobs:
             exit 0
           fi
           from=()
-          if [ "${cont}" = "true" ]; then
+          if [ -n "${from_file:-}" ]; then
+            # 推上來的 commit 裡指定從哪一個狀態接（例如第 2 輪最後的狀態）
+            case "${from_file}" in docs/ai/rsi/redblue/*.json) ;; *) echo "::error::from must be docs/ai/rsi/redblue/*.json"; exit 1;; esac
+            [ -f "${from_file}" ] || { echo "::error::no ${from_file}"; exit 1; }
+            from=(--from "${GITHUB_WORKSPACE}/${from_file}"); echo "continue from ${from_file}"
+          elif [ "${cont}" = "true" ]; then
             if git fetch --depth 1 origin rsi-redblue-ibr-log 2>/dev/null && git show FETCH_HEAD:docs/ai/rsi/redblue/ibr_state.json > "${RUNNER_TEMP}/prev.json" 2>/dev/null; then
               from=(--from "${RUNNER_TEMP}/prev.json"); echo "continue from rsi-redblue-ibr-log"
             elif [ -f docs/ai/rsi/redblue/ibr_state.json ]; then
@@ -107,7 +138,7 @@ jobs:
           round="$(date -u +%Y%m%d)-${GITHUB_RUN_ID}"
           cd packages/server
           npx tsx scripts/knights/rsi/ibr.ts init --catalog ../../docs/ai/rsi/redblue/ibr_catalog.json --out "${RUNNER_TEMP}/st/state.json" \
-            "${from[@]}" --round "${round}" --seed-base "ibr-${round}" --max-steps "${max}"
+            "${from[@]}" --round "${round}" --seed-base "ibr-${round}" --max-steps "${max}" --algo "${algo}" --lambda "${lam}" --es "${es}" --kl-anchor "${anchor}"
           { echo "commit=${commit}"; echo "round=${round}"; } >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
