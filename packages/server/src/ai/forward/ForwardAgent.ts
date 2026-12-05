@@ -69,6 +69,7 @@ import { neiHeiConsistencyTeam95 } from '../Round95';
 import { ownViewRiskTeam96, signalTeam96 } from '../Round96';
 import { engineCopyGuardTeam98, overFailPairCard98 } from '../Round98';
 import { entropyAssassinInfo97, entropyCard97, entropyCoreTeam97, entropyVoteInfo97 } from '../Round97';
+import { consensusTeamRB } from '../consensus/ConsensusTeam';
 import { worldLineReadout75 } from '../Round75';
 import { ai01TwoRedR3White, ai02SplitR1AnchorTeam, ai03ClarifySplitTeam, ai04TwoBlueR3Team, ai04TwoBlueR3Vote } from '../Issue238Exp';
 import { loyalR2ReuseTeam, merlinR2PublicTeam } from '../BlueRound30';
@@ -872,6 +873,9 @@ export class ForwardAgent implements AvalonAgent {
           // Round 97 `entropyCore97` bit 2 (Round97.ts, info/core97.ts): the information-theoretic objective picks among the allowed teams. Off: unchanged.
           const ec = entropyCoreTeam97(this.baseline.tuning, obs, act, allowed);
           if (ec !== act) { act = ec; summary = `${summary} → information core: lower risk / more information / clearer signal (round 97)`; }
+          // 共識層 `consensusLayerRB`（consensus/ConsensusTeam.ts；預設關）：照共識（避開像能力者的人、尊重前面的區間、扣掉瀑布）在同樣的關卡裡換隊。
+          const cs = consensusTeamRB(this.baseline.tuning, obs, act, allowed);
+          if (cs !== act) { act = cs; summary = `${summary} → consensus layer (consensusLayerRB)`; }
           // Round 98 `engineCopyGuard98` (default off): not exactly an earlier proposal of this round unless the alternatives are clearly riskier.
           const cg = engineCopyGuardTeam98(this.baseline.tuning, obs, act, allowed);
           if (cg !== act) { act = cg; summary = `${summary} → not a repeat of an earlier team this round (round 98)`; }
@@ -1045,6 +1049,9 @@ export class ForwardAgent implements AvalonAgent {
         // robustness − γ·Merlin leak, weights fitted on strong humans' choices, among the same allowed teams. Off: unchanged.
         const ec = entropyCoreTeam97(this.baseline.tuning, obs, d.action, allowed93);
         if (ec !== d.action) return { ...d, action: ec, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → information core: lower risk / more information / clearer signal (round 97)` } };
+        // 共識層 `consensusLayerRB`（consensus/ConsensusTeam.ts；預設關）：同上。
+        const cs = consensusTeamRB(this.baseline.tuning, obs, d.action, allowed93);
+        if (cs !== d.action) return { ...d, action: cs, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → consensus layer (consensusLayerRB)` } };
         // Round 98 `engineCopyGuard98` (Round98.ts; practice 12/03: the engine itself re-proposes an earlier team of the round): a blue leader's
         // non-forced team that repeats an earlier proposal of this round → the cleanest unused team within δ of it (off: unchanged).
         const cg = engineCopyGuardTeam98(this.baseline.tuning, obs, d.action, allowed93);
