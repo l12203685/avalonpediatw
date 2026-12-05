@@ -204,6 +204,7 @@ function indexNames(cache: unknown): NameIndex {
     const rawId = row[at('id')];
     if (typeof rawId !== 'string' && typeof rawId !== 'number') continue;
     const id = (source === 0 ? 'S' : '') + String(rawId);
+    index.ids.add(id);
     const fp = cacheFingerprint(row[at('config')], row[at('votes')], row[at('missions')]);
     const seats = row[at('seats')];
     if (!fp || !Array.isArray(seats) || seats.length !== N) continue;
@@ -212,7 +213,6 @@ function indexNames(cache: unknown): NameIndex {
     const candidates = index.byFp.get(fp) ?? [];
     candidates.push({ id, names });
     index.byFp.set(fp, candidates);
-    index.ids.add(id);
   }
   return index;
 }
