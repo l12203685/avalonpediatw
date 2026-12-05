@@ -2,8 +2,8 @@
   "schema": 1,
   "kind": "day",
   "period": "2026-12-05",
-  "games": 663997,
-  "runs": 9,
+  "games": 695197,
+  "runs": 10,
   "bots": {
     "example-cautious-blue": [1508,1459,1558,1500,1517],
     "knight-joy-01": [1507,1472,1542,1536,1478],
