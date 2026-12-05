@@ -18,6 +18,7 @@ import { loneRedCard98 } from '../ai/Round98';
 import { HeuristicAgent } from '../ai/HeuristicAgent';
 import { buildPublicCertainty } from '../ai/belief/Certainty';
 import { enforceObserverRules, exposedRed, observerLakeBreach } from '../ai/ObserverRules';
+import { enforceIronRules, ironFixDeclare, ironFixLake } from '../ai/IronGate';
 import { saveTimeKeepsApprove91 } from '../ai/Realism91';
 import type { AgentTuning } from '../ai/AgentTuning';
 import type { AgentAction, PlayerObservation } from '../ai/types';
@@ -287,14 +288,15 @@ export function guardedLakeTarget(tuning: Readonly<Partial<AgentTuning>>, obs: P
  */
 export function guardedKnightTeam(r: KnightPolicy, tuning: Readonly<AgentTuning>, obs: PlayerObservation, engineTeam: readonly string[]): string[] {
   const team = safely(() => residualTeam(r, tuning, obs, engineTeam), [...engineTeam]);
-  if ((tuning.showBadRules ?? 0) <= 0) return team;
-  const a = enforceObserverRules(obs, { type: 'team_select', teamIds: team });
+  const a0 = (tuning.showBadRules ?? 0) > 0 ? enforceObserverRules(obs, { type: 'team_select', teamIds: team }) : { type: 'team_select' as const, teamIds: team };
+  // 鐵邏輯（IronGate.ts；沒有開關）：最後一步。
+  const a = enforceIronRules(obs, a0);
   return a.type === 'team_select' ? [...a.teamIds] : team;
 }
 
 /** 模擬瓦騎士作答的湖：殘差層重新打分之後過湖護欄（`guardedLakeTarget`，同 `KnightAgent.pickLakeTarget`）。 */
 export function guardedKnightLake(r: KnightPolicy, tuning: Readonly<AgentTuning>, obs: PlayerObservation, valid: readonly string[], t: string): string {
-  return guardedLakeTarget(tuning, obs, t, safely(() => r.lakeTarget(obs, valid, t), t));
+  return ironFixLake(obs, valid, guardedLakeTarget(tuning, obs, t, safely(() => r.lakeTarget(obs, valid, t), t)));
 }
 
 export class KnightAgent extends HeuristicAgent {
@@ -458,13 +460,15 @@ export class KnightAgent extends HeuristicAgent {
     return safely(() => {
       // 第 98 回合 `overFail98c`：殘差層換出來的牌也一樣（同一個固定雜湊，引擎那一步已經換過時結果不變；關著 → 同一個物件）。
       const r = loneRedCard98(this.tuning, obs, v ? this.moodAct(obs, a, v) : this.residualAct(obs, a));
-      return (this.tuning.showBadRules ?? 0) > 0 ? enforceObserverRules(obs, r) : r;
-    }, a);
+      const o = (this.tuning.showBadRules ?? 0) > 0 ? enforceObserverRules(obs, r) : r;
+      // 鐵邏輯（IronGate.ts；沒有開關）：殘差層／心情換掉的提議與票也要過。
+      return enforceIronRules(obs, o);
+    }, enforceIronRules(obs, a));
   }
 
   override pickLakeTarget(obs: PlayerObservation, validTargets?: readonly string[]): string {
     const t = super.pickLakeTarget(obs, validTargets);
-    return guardedLakeTarget(this.tuning, obs, t, this.pickLakeTarget0(obs, validTargets, t));
+    return ironFixLake(obs, validTargets ?? deriveValidLakeTargets(obs), guardedLakeTarget(this.tuning, obs, t, this.pickLakeTarget0(obs, validTargets, t)));
   }
 
   private pickLakeTarget0(obs: PlayerObservation, validTargets: readonly string[] | undefined, t: string): string {
@@ -493,6 +497,11 @@ export class KnightAgent extends HeuristicAgent {
   }
 
   override declareLake(obs: PlayerObservation, targetId: string, trueFaction: 'good' | 'evil' | undefined): 'good' | 'evil' | null {
+    // 鐵邏輯（IronGate.ts；沒有開關）：紅方和自己主觀視角矛盾的宣告換掉（殘差層／心情換過之後也一樣）。
+    return ironFixDeclare(obs, targetId, this.declareLake0(obs, targetId, trueFaction));
+  }
+
+  private declareLake0(obs: PlayerObservation, targetId: string, trueFaction: 'good' | 'evil' | undefined): 'good' | 'evil' | null {
     const c = super.declareLake(obs, targetId, trueFaction);
     // A0：藍方持湖者照實宣告——心情不碰。
     const v = obs.myTeam === 'evil' && trueFaction !== undefined ? this.moodView(obs) : null;

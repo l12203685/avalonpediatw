@@ -44,6 +44,7 @@ import { goodLakeHumanPool } from './BlueRound38';
 import { claimPossibleForGoodHolder, returnLakeOptions } from './belief/Certainty';
 import { redLakeDisguiseNow } from './Round50';
 import { redLakePlan92 } from './Round92';
+import { ironFixDeclare, ironLakeTargets } from './IronGate';
 import { merlinLakeMix82Now } from './Round82';
 import { consensusLakeRB } from './consensus/ConsensusTeam';
 
@@ -223,6 +224,8 @@ function pickLakeTargetForTeamBase(
   // does it too.
   // 表壞認定規則（ObserverRules.ts；站長 2026-11-30）：不湖公開確定的紅；公開確定的好只有還湖可以；已經被公開證明是紅的持湖者照紅方策略、不把湖交給公開確定的好人。
   // RSI red-blue `redLakeShowBadRB`（站長 12/03 混同分類「湖中：要不要表壞」）：紅方以比例湖一個藍方不會湖的人（在旁觀規則過濾之前）。關：不算。
+  // 鐵邏輯（IronGate.ts／IronRead.ts，站長 2026-12-05；沒有開關）：湖鐵紅（L-RED）、湖鐵藍（L-BLUE，還湖除外）的目標先拿掉，所有路徑都一樣。
+  validTargets = ironLakeTargets(obs, validTargets);
   if (holderTeam === 'evil' && (tuning.redLakeShowBadRB ?? 0) > 0) {
     const bad = redLakeShowBadTarget(tuning, obs, validTargets);
     if (bad !== null) return bad;
@@ -484,7 +487,8 @@ export function decideLakeClaimForTeam(
     const other: Camp = claim === 'good' ? 'evil' : 'good';
     return claimPossibleForGoodHolder(obs, obs.myPlayerId, targetId, other) ? other : null;
   }
-  return claim;
+  // 鐵邏輯（IronGate.ts；沒有開關）：和自己主觀視角矛盾的宣告（L-DECL）換成另一個說法。
+  return ironFixDeclare(obs, targetId, claim);
 }
 
 /** The evil holder's claim before the batch-1F guard (see `decideLakeClaimForTeam`). */
