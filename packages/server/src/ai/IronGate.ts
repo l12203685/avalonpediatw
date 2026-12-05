@@ -1,0 +1,173 @@
+/**
+ * 鐵邏輯的動作閘門（站長 2026-12-05；規則與讀法在 `IronRead.ts`，清單在 `docs/ai/iron_logic_full.md`）。
+ *
+ * 百科AI 的每一個派隊、投票、湖中選人，都要過「第三方讀我的主觀視角」這一關（`IronView.teamRules`／`voteRules`／`lakeTargetRules`）：
+ *   - 藍方（梅林、派西、忠臣）：一律不違反，沒有例外（強制局也一樣）；只當閘門的規則（R-OVER／V-OVER：外白太多）也算。
+ *   - 紅方：會被讀成鐵紅的違反不做，除了兩個例外（`ironExemption`）——
+ *       exposed  自己已經是鐵紅（公開的任務／湖或之前的讀法）：再讀一次也沒有新資訊；
+ *       win      刻意出手而且值得：隊上自己認得的紅（自己＋看得到的隊友）夠這一局失敗，而且這一隊一定會出任務（強制局）或
+ *                紅方已經兩敗（通過就是第三敗、直接贏）。百科 wiki-206 的「尾家紅方故意表壞」、站長 11/30 的紅方兩敗例外。
+ *     只當閘門的規則（外白太多）不會被讀成鐵紅，紅方不受限。
+ *
+ * 和 `IronLogic.ts` 的兩道閘門同一級：**沒有開關**，任何 AgentTuning、AI騎士、環境變數都關不掉（`enforceIronRules` 在
+ * `ForwardAgent.decide`、`HeuristicAgent.act`、`KnightAgent.act`、模擬瓦騎士作答的最後一步無條件執行；湖在 `LakePolicy` 的入口）。
+ * 不變量 INV-IR-T／V／L（`invariants/catalog.ts`）在 CI 檢查。
+ */
+import type { AgentAction, PlayerObservation } from './types';
+import { buildCertainty, buildPublicCertainty } from './belief/Certainty';
+import { IRON_GATE_ONLY, PROTECT_SOFT, endorsedThisRound, failsRequiredOf, ironViewNow, type IronRule, type IronView } from './IronRead';
+import { observerTeamBreach } from './ObserverRules';
+import { teamGateBreach } from './LogicGates';
+import { provenReds } from './ProvenRed';
+
+/** 診斷計數（不影響決策）。 */
+export const ironGateStats = { teamFixed: 0, teamNoFix: 0, voteFixed: 0, lakeFixed: 0 };
+
+export type IronExemption = 'exposed' | 'win';
+
+const campOf = (obs: PlayerObservation): 'good' | 'evil' => obs.seatTeam ?? obs.myTeam;
+
+/** 紅方的例外（藍方永遠 null）。 */
+export function ironExemption(obs: PlayerObservation, team: readonly string[], view: IronView = ironViewNow(obs)): IronExemption | null {
+  if (campOf(obs) !== 'evil') return null;
+  const me = obs.myPlayerId;
+  if (view.exposed(me)) return 'exposed';
+  const round = obs.currentRound ?? 1;
+  const known = team.filter((id) => id === me || obs.knownEvils.includes(id)).length;
+  if (known < failsRequiredOf(obs, round)) return null;
+  const forced = (obs.failCount ?? 0) >= 4 && obs.gamePhase === 'team_select';
+  const fails = (obs.questResults ?? []).filter((r) => r === 'fail').length;
+  return forced || fails >= 2 ? 'win' : null;
+}
+
+/**
+ * 這一個座位要守的規則：藍方全部；紅方只守會被讀成鐵紅的（不守只當閘門的外白規則；保護局隊上確定的紅不到需要的失敗張數時，
+ * 派隊、投票的規則也不會被讀成鐵紅）。
+ */
+export function bindingRules(obs: PlayerObservation, rules: readonly IronRule[], team: readonly string[] = [], view?: IronView): IronRule[] {
+  if (campOf(obs) !== 'evil') return [...rules];
+  let r = rules.filter((x) => !IRON_GATE_ONLY.has(x));
+  const f = failsRequiredOf(obs, obs.currentRound ?? 1);
+  if (f >= 2 && r.length > 0 && r.every((x) => PROTECT_SOFT.has(x)) && !(view ?? ironViewNow(obs)).certainReds(obs.myPlayerId, team, f)) r = [];
+  return r;
+}
+
+/** 隊長 `obs.myPlayerId` 派 `team` 違反、而且沒有例外的規則（空 = 可以派）。 */
+export function ironTeamBreach(obs: PlayerObservation, team: readonly string[], view: IronView = ironViewNow(obs)): IronRule[] {
+  const me = obs.myPlayerId;
+  const r = bindingRules(obs, view.teamRules(me, team, endorsedThisRound(obs, me)).rules, team, view);
+  if (r.length === 0 || ironExemption(obs, team, view)) return [];
+  return r;
+}
+
+/** `obs.myPlayerId` 贊成目前提議違反、而且沒有例外的規則（空 = 可以贊成）。強制局不投票。 */
+export function ironVoteBreach(obs: PlayerObservation, view?: IronView): IronRule[] {
+  if ((obs.failCount ?? 0) >= 4) return [];
+  const team = obs.proposedTeam ?? [];
+  if (team.length === 0) return [];
+  const v = view ?? ironViewNow(obs);
+  const me = obs.myPlayerId;
+  const r = bindingRules(obs, v.voteRules(me, team, endorsedThisRound(obs, me)).rules, team, v);
+  if (r.length === 0 || ironExemption(obs, team, v)) return [];
+  return r;
+}
+
+/** 還湖：上一湖說持湖者壞。 */
+function returnSpot(obs: PlayerObservation): boolean {
+  const lakes = obs.lakeHistory ?? [];
+  const last = lakes[lakes.length - 1];
+  return !!last && last.declaredClaim === 'evil' && last.targetId === obs.myPlayerId;
+}
+
+/** 湖的人選：拿掉違反的目標（拿完沒人時不拿；自己已經是鐵紅時不拿）。 */
+export function ironLakeTargets(obs: PlayerObservation, validTargets: readonly string[]): string[] {
+  if (validTargets.length === 0) return [...validTargets];
+  const view = ironViewNow(obs);
+  const me = obs.myPlayerId;
+  if (view.worlds.length === 0 || view.exposed(me)) return [...validTargets];
+  const back = returnSpot(obs);
+  const kept = validTargets.filter((t) => view.lakeTargetRules(me, t, back).length === 0);
+  if (kept.length === 0 || kept.length === validTargets.length) return [...validTargets];
+  ironGateStats.lakeFixed++;
+  return kept;
+}
+
+function combos<T>(items: readonly T[], k: number): T[][] {
+  const out: T[][] = [];
+  const pick = (start: number, acc: T[]): void => {
+    if (acc.length === k) { out.push([...acc]); return; }
+    for (let i = start; i <= items.length - (k - acc.length); i++) { acc.push(items[i]); pick(i + 1, acc); acc.pop(); }
+  };
+  pick(0, []);
+  return out;
+}
+
+function hash01(s: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
+  return h / 4294967296;
+}
+
+/**
+ * 隊長的提議違反鐵邏輯 → 換成同樣人數、不違反的隊：原本有放自己就放自己，和原本的隊重疊最多，同分照局面雜湊（固定、不用亂數）。
+ * 換的隊也要過表壞認定規則（非強制）與藍方自己的閘門（一定失敗、湖鏈支配、證明的紅、梅林看到的紅）。找不到就照原本的（計數）。
+ */
+export function ironFixTeam(obs: PlayerObservation, team: readonly string[]): string[] {
+  const view = ironViewNow(obs);
+  if (view.worlds.length === 0 || ironTeamBreach(obs, team, view).length === 0) return [...team];
+  const me = obs.myPlayerId;
+  const good = campOf(obs) === 'good';
+  const own = good ? buildCertainty(obs) : null;
+  const proven = good ? provenReds(obs) : [];
+  const keepSeen = team.some((id) => obs.knownEvils.includes(id));
+  const pub = buildPublicCertainty(obs);
+  const forced = (obs.failCount ?? 0) >= 4;
+  const round = obs.currentRound ?? 1;
+  const withMe = team.includes(me);
+  const orig = new Set(team);
+  const knownRedsIn = (t: readonly string[]): number => t.filter((id) => id === me || obs.knownEvils.includes(id)).length;
+  const origReds = knownRedsIn(team);
+  let best: { t: string[]; s: number; h: number } | null = null;
+  for (const t of combos(obs.allPlayerIds, team.length)) {
+    if (withMe && !t.includes(me)) continue;
+    if (ironTeamBreach(obs, t, view).length > 0) continue;
+    if (!forced && pub.worlds('L1*').length > 0 && !pub.isCertRed(me) && observerTeamBreach(obs, t, pub) !== null) continue;
+    if (own) {
+      if (teamGateBreach(obs, own, t, round, { teamDominance: true, mustFail: true }) !== null) continue;
+      if (t.some((id) => proven.includes(id))) continue;
+      if (obs.myRole === 'merlin' && !keepSeen && t.some((id) => obs.knownEvils.includes(id))) continue;
+    }
+    // 紅方：盡量保留原本帶的紅（同分時）。
+    const s = t.filter((id) => orig.has(id)).length * 2 + (good ? 0 : (knownRedsIn(t) === origReds ? 1 : 0));
+    const h = hash01(`${me}|${round}|${obs.failCount ?? 0}|${[...t].sort().join(',')}|iron`);
+    if (!best || s > best.s || (s === best.s && h < best.h)) best = { t, s, h };
+  }
+  if (!best) { ironGateStats.teamNoFix++; return [...team]; }
+  ironGateStats.teamFixed++;
+  return best.t;
+}
+
+/** 投票：贊成會違反 → 反對。 */
+export function ironFixVote(obs: PlayerObservation, vote: boolean): boolean {
+  if (!vote) return vote;
+  if (ironVoteBreach(obs).length === 0) return vote;
+  ironGateStats.voteFixed++;
+  return false;
+}
+
+/** 任何一個動作套鐵邏輯閘門（決策的最後一步）。其他種類的動作照舊。沒有開關。 */
+export function enforceIronRules(obs: PlayerObservation, action: AgentAction): AgentAction {
+  try {
+    if (action.type === 'team_select' && obs.gamePhase === 'team_select') {
+      const t = ironFixTeam(obs, action.teamIds);
+      return [...t].sort().join(',') === [...action.teamIds].sort().join(',') ? action : { type: 'team_select', teamIds: t };
+    }
+    if (action.type === 'team_vote' && obs.gamePhase === 'team_vote') {
+      const v = ironFixVote(obs, action.vote);
+      return v === action.vote ? action : { type: 'team_vote', vote: v };
+    }
+  } catch {
+    return action;
+  }
+  return action;
+}
