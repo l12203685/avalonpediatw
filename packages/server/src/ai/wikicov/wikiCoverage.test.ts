@@ -15,6 +15,8 @@ import { nextRoundTailWC, noNextTailTeamWC } from './NoNextTail';
 import { oberonHideNowWC } from './OberonHide';
 import { nextTailAfterMissionWC, tailLakeTargetWC } from './TailLake';
 import { pickLakeTargetForTeam } from '../LakePolicy';
+import { doubleTailBlackWC } from './DoubleTail';
+import { sourceCountsWC, sourceReadTargetWC } from './SourceRead';
 
 const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
 const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, ...over });
@@ -233,5 +235,61 @@ describe('wcTailLakeWC (gap 7: lake the next tail leader when red is at match po
   });
   it('LakePolicy: the knob picks the tail leader', () => {
     expect(pickLakeTargetForTeam('good', lake(), valid, T({ wcTailLakeWC: 0.05 }))).toBe('P8');
+  });
+});
+
+// Loyal P1 off the team. R1 P2 P3 P4 failed (one fail). R2 attempt 2 (failCount 1), P7 leads: washed → next tail P2 (P7 + 5);
+// kept → R2 tail P10, next tail P5. P2 sat on the failed R1 team, P5 did not.
+function dt(over: Partial<PlayerObservation> = {}): PlayerObservation {
+  return {
+    myPlayerId: 'P1', myRole: 'loyal', myTeam: 'good', playerCount: 10, allPlayerIds: IDS, knownEvils: [],
+    currentRound: 2, currentLeader: 'P7', gamePhase: 'team_vote', failCount: 1,
+    questResults: ['fail'],
+    questHistory: [{ round: 1, team: ['P2', 'P3', 'P4'], result: 'fail', failCount: 1 }],
+    voteHistory: [], proposedTeam: ['P5', 'P6', 'P7', 'P8'], lakeHistory: [], myLakeResults: [],
+    ...over,
+  } as unknown as PlayerObservation;
+}
+
+describe('wcDoubleTailWC (gap 6: count the double tail before washing)', () => {
+  it('a more suspect next tail after the wash → black', () => {
+    expect(doubleTailBlackWC(T({ wcDoubleTailWC: 0.05 }), dt(), true)).toBe(true);
+    expect(doubleTailBlackWC(T({ wcDoubleTailWC: 0.9 }), dt(), true)).toBe(false);
+    expect(doubleTailBlackWC(T(), dt(), true)).toBe(false);
+    expect(doubleTailBlackWC(T({ wcDoubleTailWC: 0.05 }), dt(), false)).toBe(false);
+    expect(doubleTailBlackWC(T({ wcDoubleTailWC: 0.05 }), dt({ proposedTeam: ['P1', 'P6', 'P7', 'P8'] }), true)).toBe(false);
+    expect(doubleTailBlackWC(T({ wcDoubleTailWC: 0.05 }), dt({ myRole: 'merlin' }), true)).toBe(false);
+    expect(doubleTailBlackWC(T({ wcDoubleTailWC: 0.05 }), dt({ failCount: 4 }), true)).toBe(false);
+  });
+});
+
+// Assassin P9 (sees P3, P6). P1 proposes clean P1 P2 P4 first (source); P5 copies it as P5 P2 P4 (follower).
+function src(over: Partial<PlayerObservation> = {}): PlayerObservation {
+  return {
+    myPlayerId: 'P9', myRole: 'assassin', myTeam: 'evil', playerCount: 10, allPlayerIds: IDS, knownEvils: ['P3', 'P6'],
+    currentRound: 5, currentLeader: 'P1', gamePhase: 'assassination', failCount: 0,
+    questResults: ['success', 'success', 'success'], questHistory: [],
+    voteHistory: [
+      { round: 1, attempt: 1, leader: 'P1', team: ['P1', 'P2', 'P4'], approved: false, votes: {} },
+      { round: 1, attempt: 2, leader: 'P2', team: ['P2', 'P3', 'P6'], approved: false, votes: {} },
+      { round: 1, attempt: 3, leader: 'P5', team: ['P5', 'P2', 'P4'], approved: true, votes: {} },
+    ],
+    proposedTeam: [], lakeHistory: [], myLakeResults: [],
+    ...over,
+  } as unknown as PlayerObservation;
+}
+
+describe('wcSourceReadWC (gap 9: the source is Merlin, the follower is not)', () => {
+  it('counts sources and followers', () => {
+    const c = sourceCountsWC(src());
+    expect(c.get('P1')).toEqual({ source: 1, follow: 0 });
+    expect(c.get('P5')).toEqual({ source: 0, follow: 1 });
+    expect(c.has('P2')).toBe(false);
+  });
+  it('a pure follower target → the source; otherwise unchanged', () => {
+    expect(sourceReadTargetWC(T({ wcSourceReadWC: 1 }), src(), 'P5')).toBe('P1');
+    expect(sourceReadTargetWC(T({ wcSourceReadWC: 1 }), src(), 'P1')).toBeNull();
+    expect(sourceReadTargetWC(T({ wcSourceReadWC: 1 }), src(), 'P7')).toBeNull();
+    expect(sourceReadTargetWC(T(), src(), 'P5')).toBeNull();
   });
 });

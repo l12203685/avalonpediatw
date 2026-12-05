@@ -60,6 +60,8 @@ import { exposedWhiteNowWC } from '../wikicov/ExposedWhite';
 import { rbrR4TeamWC } from '../wikicov/RbrR4';
 import { noNextTailTeamWC } from '../wikicov/NoNextTail';
 import { oberonHideNowWC } from '../wikicov/OberonHide';
+import { doubleTailBlackWC } from '../wikicov/DoubleTail';
+import { sourceReadTargetWC } from '../wikicov/SourceRead';
 import { redCleanWhiteNow, redKeyWhiteVote, redLoyalLeadEarlyNow, redNormalVoteNow, redVoteCritical } from '../RedVoteCamouflage';
 import { redCleanLookTeam, redDivisionReject } from '../RedRound4';
 import { goodCleanLeadTeam } from '../GoodRound5';
@@ -812,6 +814,19 @@ export class ForwardAgent implements AvalonAgent {
       && !oberonMatchPointReject(this.baseline.tuning, obs) && !redVouchOnTeamReject(this.baseline.tuning, obs)) {
       a = { type: 'team_vote', vote: true };
       wcNote = 'exposed red: white on every proposal (wiki gap 3)';
+    }
+    // 百科覆蓋缺口 6 `wcDoubleTailWC`（wikicov/DoubleTail.ts；百科 W206-22）：洗尾的外白先看雙尾派。關著：不變。
+    if (a.type === 'team_vote' && a.vote && obs.currentLeader !== obs.myPlayerId && doubleTailBlackWC(this.baseline.tuning, obs, a.vote)) {
+      a = { type: 'team_vote', vote: false };
+      wcNote = 'double tail: washing this tail hands next round to a more suspect tail (wiki gap 6)';
+    }
+    // 百科覆蓋缺口 9 `wcSourceReadWC`（wikicov/SourceRead.ts；百科 W12-21、W12-15）：刺客不刺只跟隨別人資訊的人。關著：不變。
+    if (a.type === 'assassinate') {
+      const src = sourceReadTargetWC(this.baseline.tuning, obs, a.targetId);
+      if (src !== null && src !== a.targetId) {
+        a = { type: 'assassinate', targetId: src };
+        wcNote = 'assassin: the target only followed others; shoot the source (wiki gap 9)';
+      }
     }
     // Round 97 `entropyCore97` (Round97.ts): bit 4 = the recognised reds never put in more fail cards than the mission needs; bit 8 = the
     // per-term breakdown of votes / assassinations for the decision trace (does not change them). Off: unchanged.
