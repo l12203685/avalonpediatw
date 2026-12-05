@@ -218,4 +218,22 @@ describe('consensus team pick', () => {
     const rr = consensusTeamRB(T({ consensusLayerRB: 8 }), red, ra, ALLOW);
     if (rr.type === 'team_select') expect(rr.teamIds.filter((id) => [P('0'), P('7'), P('8')].includes(id)).length).toBeGreaterThanOrEqual(1);
   });
+
+  it('assassin: the public iron blue first, but never a red teammate (Oberon is revealed at the assassination)', () => {
+    const base = obsAt(REC, { kind: 'team', seat: '1' });
+    const killer = { ...base, myPlayerId: P('0'), myRole: 'assassin', myTeam: 'evil', seatTeam: 'evil', knownEvils: team('78'), gamePhase: 'assassination' } as PlayerObservation;
+    setIronProviderRB(() => [{ id: P('6'), state: 'ironBlue', reason: '測試' }]);
+    try {
+      const a: AgentAction = { type: 'assassinate', targetId: P('1') };
+      // 奧伯倫（6家）沒開牌：規則照公開格子挑鐵藍的 6家
+      expect(consensusActRB(T({ consensusLayerRB: 8 }), killer, a)).toEqual({ type: 'assassinate', targetId: P('6') });
+      // 刺殺階段開牌相認：6家是隊友，不能刺
+      const open = { ...killer, allEvilIds: team('0786') } as PlayerObservation;
+      const r = consensusActRB(T({ consensusLayerRB: 8 }), open, a);
+      expect(r.type).toBe('assassinate');
+      if (r.type === 'assassinate') expect(team('0786')).not.toContain(r.targetId);
+    } finally {
+      setIronProviderRB(null);
+    }
+  });
 });

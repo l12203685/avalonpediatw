@@ -191,7 +191,8 @@ export function consensusActRB(tuning: Readonly<AgentTuning>, obs: PlayerObserva
   if (action.type === 'assassinate' && kind === 'red') {
     consensusStats.kill.seen++;
     const m = machineOf(tuning, obs, 'red');
-    const mates = new Set([obs.myPlayerId, ...(obs.knownEvils ?? [])]);
+    // 刺殺階段紅方開牌相認：`allEvilIds` 含奧伯倫（平常 `knownEvils` 看不到他，引擎不准刺隊友）。
+    const mates = new Set([obs.myPlayerId, ...(obs.knownEvils ?? []), ...(obs.allEvilIds ?? [])]);
     const subRank = (s: SeatState | undefined): number => (s?.source === 'right' || s?.source === 'extend' ? 0 : s?.source === 'unverified' ? 1 : 2);
     const rank = (id: string): number => { const s = m.seats.get(id); return (s ? TIER[s.bin] : 2) * 3 + subRank(s); };
     const cands = obs.allPlayerIds.filter((id) => !mates.has(id));
