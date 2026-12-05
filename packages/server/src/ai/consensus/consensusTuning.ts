@@ -2,10 +2,11 @@
  * 共識層（`ConsensusLayer.ts`）的開關與參數。放在自己的檔案裡，`AgentTuning.ts` 只用幾行把它們接進去（`extends`、展開預設、解析、描述），
  * 方便和同時在改 `AgentTuning.ts` 的其他工作合併。這個檔不 import 任何東西（`AgentTuning.ts` 會 import 它）。
  *
- * `consensusLayerRB`（位元，0 = 關；關著時對局逐一相同）：
- *   1 = 忠臣隊長照共識挑隊；2 = 派西維爾隊長（雙拇指未定時避開、確認梅林後延伸、另一根拇指的資訊反過來讀）；
- *   4 = 梅林隊長只在「忠臣照共識也派得出來」的範圍裡挑全好的隊（梅林學忠臣）；8 = 紅方隊長讀藍方的共識，挑最像共識會派、又帶得到需要的紅的隊。
- * 其他是權重（只有 `consensusLayerRB` 開著時才用）：見各欄。
+ * `consensusLayerRB`（位元，0 = 關；關著時對局逐一相同）：整個共識層（五格狀態機＋五格決策鐵規則，`SpectrumMachine.ts`、`ConsensusTeam.ts`）
+ *   對哪些角色開：1 = 忠臣；2 = 派西維爾（多看雙拇指）；4 = 梅林（梅林學忠臣：用公開視角的格子）；8 = 紅方隊長與刺客（讀藍方的格子）。
+ *   五格決策是鐵規則，不是可調參數；開關只控制開或關。
+ * 其他鍵（α、κ、δ、μ、B、θ）只給連續版的比較用（`ConsensusLayer.ts` 的 `consensusTerms`／`sourceStates`、`scripts/consensusStudy.ts`
+ *   的 fit／accuracy）；五格決策不讀它們（見 `docs/ai/consensus_layer.md` §6）。
  */
 export interface ConsensusTuningRB {
   /** 共識層的開關（位元 1 忠臣、2 派西、4 梅林、8 紅方；0 = 關）。 */

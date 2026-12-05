@@ -874,7 +874,7 @@ export class ForwardAgent implements AvalonAgent {
           // Round 97 `entropyCore97` bit 2 (Round97.ts, info/core97.ts): the information-theoretic objective picks among the allowed teams. Off: unchanged.
           const ec = entropyCoreTeam97(this.baseline.tuning, obs, act, allowed);
           if (ec !== act) { act = ec; summary = `${summary} → information core: lower risk / more information / clearer signal (round 97)`; }
-          // 共識層 `consensusLayerRB`（consensus/ConsensusTeam.ts；預設關）：照共識（避開像能力者的人、尊重前面的區間、扣掉瀑布）在同樣的關卡裡換隊。
+          // 共識層 `consensusLayerRB`（consensus/ConsensusTeam.ts；預設關）：照五格決策鐵規則（鐵藍 → 偏藍 → 中立，不放偏紅、鐵紅）在同樣的關卡裡換隊。
           const cs = consensusTeamRB(this.baseline.tuning, obs, act, allowed);
           if (cs !== act) { act = cs; summary = `${summary} → consensus layer (consensusLayerRB)`; }
           // Round 98 `engineCopyGuard98` (default off): not exactly an earlier proposal of this round unless the alternatives are clearly riskier.
