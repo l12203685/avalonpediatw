@@ -14,6 +14,12 @@
  * --part agree：真人局的隊長（非強制、第 1–4 次提議），用現行預設與 --flag 的設定各派一次（`HeuristicAgent.act`，每一個決策點自己的種子），
  *   和真人實際派的隊比（完全相同、Jaccard），分角色；另外量「誤避率」：隊長以外、像能力者（a ≥ 0.5，隊長的公開視角）的人沒被派進隊的比例，
  *   分真的是好人／紅方——真人、現行、共識層三組。
+ * --part machine：五格狀態機（`SpectrumMachine.ts`）在真人局上：藍方忠臣隊長的每一次非強制提議（隊長的視角 = 公開視角）——
+ *   陣營判斷正確率（照五格規則補隊的隊員是藍方的比例，對真人隊長、前 20% 真人隊長實際派的隊，分局）、格子的校準（每一格真的是紅的比例）、
+ *   前 20% 真人（網站 Elo 母體前 20%、生涯 ≥ 50 場，`strongCohort.strongPool`）派隊與投票違反五格規則的比例；
+ *   每一局結束時（最後一次提議前）一個忠臣觀察者的連鎖推論命中率（被推成鐵紅的人真的是紅的比例）、回溯次數。`--novote` 不算投票。
+ * --part trace --game K：B 半第 K 局（≥ 4 局、有湖的局裡照順序）一個忠臣觀察者的五格軌跡（每一局結束時的格子＋超前程度、每一次換格與觸發來源），
+ *   輸出 markdown（只有座位與角色，沒有名字）。
  * 輸出只有合計數字（沒有名字）。
  */
 import * as fs from 'fs';
@@ -29,6 +35,11 @@ import { publicView93 } from '../src/ai/Round93';
 import { HeuristicAgent } from '../src/ai/HeuristicAgent';
 import { ABILITY_HIGH, abilityReads, consensusTerms, sourceStates, tiltPost, topGood, type Post } from '../src/ai/consensus/ConsensusLayer';
 import type { PlayerObservation } from '../src/ai/types';
+import { describeAgentTuning } from '../src/ai/AgentTuning';
+import { SPECTRUM_LABEL, type SpectrumBin } from '../src/ai/consensus/ConsensusLayer';
+import { AHEAD_LABEL, machineStats, SOURCE_LABEL, spectrumMachine, type MachineState } from '../src/ai/consensus/SpectrumMachine';
+import { classOf, ruleVector, teamViolates } from '../src/ai/consensus/ConsensusTeam';
+import { strongPool, type RatingRow } from '../src/ai/infl/strongCohort';
 
 const argv = process.argv.slice(2);
 const arg = (name: string): string | undefined => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
@@ -200,7 +211,7 @@ function partFit(out: string): void {
 function partAccuracy(out: string): void {
   const t = tuning();
   const opts = bayesOptionsOf(t);
-  const byRound: Record<number, { n: number; base3: number; cons3: number; baseLl: number; consLl: number }> = {};
+  const byRound: Record<number, { n: number; base3: number; cons3: number; baseLl: number; consLl: number; d3sq: number; dllsq: number }> = {};
   const abil = { high: 0, highRed: 0, highMerlin: 0, highPercival: 0, all: 0 };
   forPoints(games(), [1, 2, 3, 4, 5], (d, obs) => {
     const view = publicView93(obs);
@@ -217,8 +228,10 @@ function partAccuracy(out: string): void {
     const e0 = evalPoint(p, base);
     const e1 = evalPoint(p, post);
     const r = p.round;
-    const c = byRound[r] ?? (byRound[r] = { n: 0, base3: 0, cons3: 0, baseLl: 0, consLl: 0 });
+    const c = byRound[r] ?? (byRound[r] = { n: 0, base3: 0, cons3: 0, baseLl: 0, consLl: 0, d3sq: 0, dllsq: 0 });
     c.n++; c.base3 += e0.top3; c.cons3 += e1.top3; c.baseLl += e0.ll; c.consLl += e1.ll;
+    // 配對差的平方和（95% 區間用）
+    c.d3sq += (e1.top3 - e0.top3) ** 2; c.dllsq += (e1.ll - e0.ll) ** 2;
     for (const [id, ar] of terms.ability) {
       abil.all++;
       if (ar.a < ABILITY_HIGH) continue;
@@ -247,12 +260,12 @@ function partAgree(out: string): void {
   const half = arg('--half') ?? 'B';
   const gs = humanGames().filter((g) => g.hb === half).slice(0, lim);
   const [sk, sn] = shard();
-  type Cell = { n: number; exact0: number; exact1: number; jac0: number; jac1: number; changed: number };
+  type Cell = { n: number; exact0: number; exact1: number; jac0: number; jac1: number; changed: number; ex01: number; ex10: number; djsq: number };
   const cells: Record<string, Cell> = {};
   // 誤避率：像能力者（a ≥ 0.5）的人沒被派進隊（隊長自己除外）
   type Av = { good: number; goodOut: [number, number, number]; red: number; redOut: [number, number, number] };
   const av: Record<string, Av> = {};
-  const cell = (k: string): Cell => cells[k] ?? (cells[k] = { n: 0, exact0: 0, exact1: 0, jac0: 0, jac1: 0, changed: 0 });
+  const cell = (k: string): Cell => cells[k] ?? (cells[k] = { n: 0, exact0: 0, exact1: 0, jac0: 0, jac1: 0, changed: 0, ex01: 0, ex10: 0, djsq: 0 });
   gs.forEach((d, gi) => {
     if (gi % sn !== sk) return;
     const g = d.game;
@@ -280,7 +293,12 @@ function partAgree(out: string): void {
         const kh = [...human].sort().join(',');
         if (key0 === kh) c.exact0++;
         if (key1 === kh) c.exact1++;
-        c.jac0 += jaccard(t0, human); c.jac1 += jaccard(t1, human);
+        const j0 = jaccard(t0, human);
+        const j1 = jaccard(t1, human);
+        c.jac0 += j0; c.jac1 += j1; c.djsq += (j1 - j0) ** 2;
+        // 配對：只有一邊完全吻合的決策點（95% 區間用）
+        if (key0 !== kh && key1 === kh) c.ex01++;
+        if (key0 === kh && key1 !== kh) c.ex10++;
         if (key0 !== key1) c.changed++;
       }
       if (kind === 'red') continue;
@@ -301,12 +319,165 @@ function partAgree(out: string): void {
   console.log(`agree → ${out}`);
 }
 
+
+// ─── 五格狀態機 ───────────────────────────────────────────────────────────
+
+/** 每一局每一個座位是不是前 20% 真人（名字只在記憶體裡）。 */
+function strongSeats(): Map<string, Set<number>> {
+  const root = path.resolve(__dirname, '..');
+  const dataset = JSON.parse(fs.readFileSync(arg('--dataset') ?? path.join(root, 'games_cache.json'), 'utf8')) as DatasetHeader & { games: readonly DatasetTuple[]; players: readonly string[] };
+  const analysis = JSON.parse(fs.readFileSync(arg('--analysis') ?? path.join(root, 'analysis_cache.json'), 'utf8')) as { rating: { players: RatingRow[] } };
+  const pool = new Set(strongPool(analysis.rating.players, { topShare: 0.2, minGames: 50 }));
+  const iId = dataset.fields.indexOf('id');
+  const iSeats = dataset.fields.indexOf('seats');
+  const out = new Map<string, Set<number>>();
+  for (const row of dataset.games) {
+    const seats = (row[iSeats] as number[] | undefined) ?? [];
+    const st = new Set<number>();
+    seats.forEach((p, i) => { if (p >= 0 && pool.has(dataset.players[p] ?? '')) st.add(i + 1); });
+    out.set(String(row[iId]), st);
+  }
+  return out;
+}
+
+const BINS: SpectrumBin[] = ['ironRed', 'leanRed', 'neutral', 'leanBlue', 'ironBlue'];
+
+/** 照五格規則補隊（自己以外 size − 1 個；同一類裡後驗最不像紅的先）。 */
+function ruleTeam(m: MachineState, ids: readonly string[], me: string, size: number): string[] {
+  return ids.filter((id) => id !== me).map((id) => [id, classOf(m.seats.get(id)), m.seats.get(id)?.pRed ?? 0.5] as const)
+    .sort((a, b) => a[1] - b[1] || a[2] - b[2] || (a[0] < b[0] ? -1 : 1)).slice(0, size - 1).map(([id]) => id);
+}
+
+function partMachine(out: string): void {
+  const t = tuning();
+  const opts = bayesOptionsOf(t);
+  const optsKey = describeAgentTuning(t);
+  const half = arg('--half');
+  const lim = Number(arg('--limit') ?? '1000000');
+  const noVote = argv.includes('--novote');
+  const strong = strongSeats();
+  const gs = humanGames().filter((g) => !half || g.hb === half).slice(0, lim);
+  const [sk, sn] = shard();
+  type Acc = { n: number; sys: number; hum: number; hn: number };
+  const acc: Record<string, Acc> = {};
+  const cell = (k: string): Acc => acc[k] ?? (acc[k] = { n: 0, sys: 0, hum: 0, hn: 0 });
+  const calib: Record<string, { n: number; red: number }> = {};
+  const viol: Record<string, { n: number; redIn: number; missBlue: number; order: number; any: number }> = {};
+  const vcell = (k: string) => viol[k] ?? (viol[k] = { n: 0, redIn: 0, missBlue: 0, order: 0, any: 0 });
+  const votes: Record<string, { n: number; badApprove: number; bad: number }> = {};
+  const vt = (k: string) => votes[k] ?? (votes[k] = { n: 0, badApprove: 0, bad: 0 });
+  const chain = { games: 0, chainIron: 0, chainIronRed: 0, iron: 0, ironRed: 0, ironBlue: 0, ironBlueBlue: 0, lean: 0, leanRight: 0, backtrack: 0, gamesWithBacktrack: 0 };
+  gs.forEach((d, gi) => {
+    if (gi % sn !== sk) return;
+    const g = d.game;
+    const st = strong.get(g.id) ?? new Set<number>();
+    const isRedSeat = (id: string): boolean => RED.has(g.seatRoles[Number(id.slice(1)) - 1]);
+    for (let pi = 0; pi < g.proposals.length; pi++) {
+      const p = g.proposals[pi];
+      const role = g.seatRoles[p.leaderSeat - 1];
+      if (p.forced || p.attempt >= 5 || role !== 'loyal') continue;
+      const obs = hideLobbyOrder(buildReplayObservation(g, p.leaderSeat, { kind: 'team_select', proposal: pi }));
+      const m = withSeededRandom(`${g.id}|${p.leaderSeat}|${pi}|m`, () => spectrumMachine(obs, opts, optsKey));
+      const me = obs.myPlayerId;
+      const human = p.teamSeats.map(seatId);
+      const size = human.length;
+      const sys = ruleTeam(m, obs.allPlayerIds, me, size);
+      const blueFrac = (team: readonly string[]): number => { const o = team.filter((id) => id !== me); return o.length ? o.filter((id) => !isRedSeat(id)).length / o.length : 0; };
+      const isStrong = st.has(p.leaderSeat);
+      for (const k of [`r${p.round}`, 'all']) {
+        const c = cell(k); c.n++; c.sys += blueFrac(sys); c.hum += blueFrac(human); c.hn++;
+        if (isStrong) { const cs = cell(`${k}|strong`); cs.n++; cs.sys += blueFrac(sys); cs.hum += blueFrac(human); cs.hn++; }
+      }
+      for (const s of m.seats.values()) { const c = calib[`${s.bin}|r${p.round}`] ?? (calib[`${s.bin}|r${p.round}`] = { n: 0, red: 0 }); c.n++; if (isRedSeat(s.id)) c.red++; const c2 = calib[s.bin] ?? (calib[s.bin] = { n: 0, red: 0 }); c2.n++; if (isRedSeat(s.id)) c2.red++; }
+      // 真人隊長違反五格規則
+      const redIn = human.some((id) => id !== me && (m.seats.get(id)?.bin === 'ironRed' || m.seats.get(id)?.bin === 'leanRed'));
+      const missBlue = teamViolates(m, human, me, me) && !redIn;
+      const hv = human.filter((id) => id !== me).map((id) => classOf(m.seats.get(id))).sort((a, b) => a - b);
+      const order = hv.join(',') !== ruleVector(m, obs.allPlayerIds, me, size).join(',');
+      for (const k of [isStrong ? 'strong' : 'other', 'all']) { const v = vcell(k); v.n++; if (redIn) v.redIn++; if (missBlue) v.missBlue++; if (order) v.order++; if (redIn || missBlue) v.any++; }
+      // 投票：忠臣投票者（隊長除外）
+      if (!noVote) {
+        for (let s = 1; s <= 10; s++) {
+          if (s === p.leaderSeat || g.seatRoles[s - 1] !== 'loyal') continue;
+          const vote = p.votes[s - 1];
+          if (vote === undefined) continue;
+          const ov = hideLobbyOrder(buildReplayObservation(g, s, { kind: 'team_select', proposal: pi }));
+          const mv = withSeededRandom(`${g.id}|${s}|${pi}|mv`, () => spectrumMachine(ov, opts, optsKey));
+          const bad = teamViolates(mv, human, seatId(p.leaderSeat), ov.myPlayerId);
+          for (const k of [st.has(s) ? 'strong' : 'other', 'all']) { const v = vt(k); v.n++; if (bad) { v.bad++; if (vote) v.badApprove++; } }
+        }
+      }
+    }
+    // 局末：一個忠臣觀察者（座位最小的忠臣）
+    const ls = g.seatRoles.findIndex((r) => r === 'loyal') + 1;
+    if (ls > 0 && g.proposals.length > 0) {
+      const b0 = machineStats.backtrack;
+      const obs = hideLobbyOrder(buildReplayObservation(g, ls, { kind: 'team_select', proposal: g.proposals.length - 1 }));
+      const m = withSeededRandom(`${g.id}|${ls}|end`, () => spectrumMachine(obs, opts, optsKey));
+      chain.games++;
+      const bt = machineStats.backtrack - b0;
+      chain.backtrack += bt; if (bt > 0) chain.gamesWithBacktrack++;
+      for (const h of m.history) {
+        if (h.to !== 'ironRed') continue;
+        const viaChain = h.trigger.includes('連鎖');
+        if (viaChain) { chain.chainIron++; if (isRedSeat(h.seat)) chain.chainIronRed++; }
+      }
+      for (const s of m.seats.values()) {
+        if (s.bin === 'ironRed') { chain.iron++; if (isRedSeat(s.id)) chain.ironRed++; }
+        if (s.bin === 'ironBlue') { chain.ironBlue++; if (!isRedSeat(s.id)) chain.ironBlueBlue++; }
+        if (s.bin === 'leanRed' || s.bin === 'leanBlue') { chain.lean++; if ((s.bin === 'leanRed') === isRedSeat(s.id)) chain.leanRight++; }
+      }
+    }
+  });
+  fs.writeFileSync(out, JSON.stringify({ half: half ?? 'all', games: gs.length, acc, calib, viol, votes, chain, flags: argv.filter((_, i) => argv[i - 1] === '--flag') }));
+  console.log(`machine → ${out}`);
+}
+
+function partTrace(out: string): void {
+  const t = tuning();
+  const opts = bayesOptionsOf(t);
+  const optsKey = describeAgentTuning(t);
+  const k = Number(arg('--game') ?? '0');
+  const gs = humanGames().filter((g) => g.hb === 'B' && g.game.quests.length >= 4 && g.game.lakes.length > 0);
+  const g = gs[k].game;
+  const ls = g.seatRoles.findIndex((r) => r === 'loyal') + 1;
+  const obs = hideLobbyOrder(buildReplayObservation(g, ls, { kind: 'team_select', proposal: g.proposals.length - 1 }));
+  const m = withSeededRandom(`${g.id}|${ls}|trace`, () => spectrumMachine(obs, opts, optsKey));
+  const seatName = (id: string): string => { const n = Number(id.slice(1)); return `${n === 10 ? 0 : n}家`; };
+  const ROLE_ZH: Record<string, string> = { loyal: '忠臣', merlin: '梅林', percival: '派西', assassin: '刺客', morgana: '莫甘娜', mordred: '莫德雷德', oberon: '奧伯倫' };
+  const rounds = Math.max(...g.proposals.map((p) => p.round));
+  const lines: string[] = [];
+  lines.push(`觀察者：${ls === 10 ? 0 : ls}家（忠臣，公開視角）。每一格 = 那一局結束時的「格子／超前程度」；* = 那一局有換格。`);
+  lines.push('');
+  lines.push(`| 座位（角色） | ${Array.from({ length: rounds }, (_, i) => `第 ${i + 1} 局`).join(' | ')} | 來源狀態（局末） |`);
+  lines.push(`|---|${Array.from({ length: rounds }, () => '---').join('|')}|---|`);
+  for (const [id, s] of m.seats) {
+    let bin: SpectrumBin = 'neutral';
+    const cells: string[] = [];
+    for (let r = 1; r <= rounds; r++) {
+      const ch = m.history.filter((h) => h.seat === id && h.round === r);
+      if (ch.length) bin = ch[ch.length - 1].to;
+      cells.push(`${SPECTRUM_LABEL[bin]}${ch.length ? '*' : ''}`);
+    }
+    cells[cells.length - 1] += `／${AHEAD_LABEL[s.ahead]}（${s.bits.toFixed(1)} 位元）`;
+    lines.push(`| ${seatName(id)}（${ROLE_ZH[g.seatRoles[Number(id.slice(1)) - 1]] ?? '?'}） | ${cells.join(' | ')} | ${SOURCE_LABEL[s.source]} |`);
+  }
+  lines.push('');
+  lines.push('| 事件 | 座位 | 換格 | 觸發來源 |');
+  lines.push('|---|---|---|---|');
+  for (const h of m.history) lines.push(`| ${h.eventLabel} | ${seatName(h.seat)} | ${SPECTRUM_LABEL[h.from]} → ${SPECTRUM_LABEL[h.to]} | ${h.trigger || '—'} |`);
+  fs.writeFileSync(out, lines.join('\n') + '\n');
+  console.log(`trace → ${out}（${BINS.length} 格）`);
+}
+
 function main(): void {
   const part = arg('--part');
   const out = arg('--json') ?? 'consensus.json';
   if (part === 'fit') return partFit(out);
   if (part === 'accuracy') return partAccuracy(out);
   if (part === 'agree') return partAgree(out);
-  throw new Error('--part fit|accuracy|agree');
+  if (part === 'machine') return partMachine(out);
+  if (part === 'trace') return partTrace(out);
+  throw new Error('--part fit|accuracy|agree|machine|trace');
 }
 main();

@@ -5,21 +5,33 @@
  * 和場上的共同資訊交叉比對，用尊重、延伸、修正的方式拓展」交叉堆疊出來的東西。派西維爾多了雙拇指：未定時不採用、確認梅林後延伸梅林、
  * 確認某個非雙拇指能力者錯了就修正、走出不同的分支。「發言」就是四種行動：派隊、投票、湖中、出任務牌。
  *
+ * 架構照百科讀資訊 SOP 的兩個軸（wiki-50／wiki-125〈能力者與超前資訊的條件關係〉、〈身分光譜〉；站長 12/05 補充，轉述）：
+ *   軸 1 身分光譜：每一家 P(紅)（觀察者的 Bayes 後驗）分五格——鐵紅／偏紅／中立／偏藍／鐵藍（`spectrumBin`）。
+ *   軸 2 資訊合理性：每一家的動作在「只有公開資訊的忠臣」模型（E-loyal 的動作分布；`optimization_loop.md` 實驗 E-loyal 第 5 小節）下
+ *     有多不可能＝超前程度（`abilityReads`，位元）。合理＝公開資訊推得出來；超前＝推不出來（內建視角、場外資訊、賭博選擇都算在這裡，
+ *     從公開紀錄分不開三種）。
+ *   兩軸交叉決定怎麼用他的資訊（`sourceStates`；這就是派西五特性）：
+ *     超前、方向對（他派的隊後來被任務結果驗成乾淨）→ 好人能力者，尊重；同時落在鐵藍 → 視為確認梅林，延伸。
+ *     超前、方向錯（他派的隊後來被驗成有紅，或湖的宣告和後驗矛盾）→ 壞人能力者，修正、他自己往紅移（換分支）。
+ *     超前、還沒驗證 → 未定：資訊打五折，派隊避開（他像「雙拇指以外的能力者」）。
+ *     合理 → 一般忠臣的資訊，照共識的權重。
+ *     派西的雙拇指另外走拇指的狀態（未定／確認梅林／確認莫甘娜）。
+ *   堆疊：每一次呼叫都從整份公開紀錄重算兩個軸，再回頭重新評估之前每一個來源——某家後來被確認（例如落到鐵藍、又有驗證過的超前隊），
+ *     他之前所有的派隊都一起升級成可延伸；沒有跨呼叫的狀態，所以不會漏掉回頭重評。
+ *
  * 這個檔只有公開資訊的純函式（加上派西自己的拇指、梅林自己的視野，由呼叫端給），三塊：
  *
- * (a) 像能力者的程度 `abilityReads`：每一家的動作有多少是「坐在那個位置、只有當時公開資訊的忠臣」做不到的（位元）。
+ * (a) 超前程度 `abilityReads`：每一家的動作有多少是「坐在那個位置、只有當時公開資訊的忠臣」做不到的（位元）。
  *     派隊：忠臣派隊模型 P_L(T) ∝ exp(β·log P(T 乾淨))（`Round50.proposalReads50`，β = 真人忠臣隊長擬合 2.19），這一隊比忠臣最想派的少幾位元；
  *     投票：只看異常票（內黑、外白），忠臣照公開乾淨機率投這一票的機率比投另一邊少幾位元（×0.5，真人的票資訊少）；
  *     湖：忠臣持湖者的湖中分數 softmax（`Round50.lakeReads50`，β 3.83），實際的目標比最想湖的少幾位元。
  *     加總 b 位元 → a = 1 − exp(−b ／ 6)（6 位元 ≈ 一次強的真人忠臣 95 百分位的偏離，`docs/ai/gap/r97/fit.md`）。
- *     任務牌：出失敗的人不是「像能力者」而是公開的鐵邏輯，已經在後驗裡（任務概似），這裡不重複算。
- * (b) 每一個資訊來源（前面的隊長）的信任狀態 `sourceStates`：
- *     未定（派西的雙拇指還分不出來）→ 兩根各打五折互相參考；尊重（其他人）→ 權重 0.4 ＋ 0.6·a（越像能力者，他的區間越有參考價值）；
- *     確認梅林（派西：那根拇指是好人的機率 ≥ θ）→ 延伸，權重 2；另一根（莫甘娜）→ 修正，權重 −1（他派進隊的人反而可疑）；
- *     確認錯誤（非雙拇指、像能力者 a ≥ 0.5、他派過的隊照自己的看法有紅的機率 ≥ 0.9）→ 修正，權重 −0.5，他自己是紅的對數勝算 +1（換分支）。
+ *     任務牌：出失敗的人不是「超前」而是公開的鐵邏輯，已經在後驗（軸 1）裡，這裡不重複算。
+ * (b) 每一個資訊來源的信任狀態 `sourceStates`（兩軸交叉，見上）。權重：合理 0.4 ＋ 0.6·a；超前未定 0.5；超前方向對 0.4 ＋ 0.6·a；
+ *     延伸（確認梅林）2；確認莫甘娜 −1；方向錯 −0.5，他自己是紅的對數勝算 +1。
  * (c) 交叉堆疊 `consensusTerms`／`tiltPost`：每一家 x 的「被派進隊」加總 G_x = Σ 來源權重 × δ^(x 之前已經被派過幾次)（資訊瀑布：同一個人第二、三次被派只算一部分）；
- *     每一家的紅方對數勝算加 t_x = α·a_x（不信任的能力者）＋ 換分支的 +1 − κ·G_x，乘到觀察者自己的世界分布上（每一個世界剛好四個紅，
- *     所以「某些人比較不像紅」會自動讓其他人比較像紅）。輸出 = 共識的世界分布（乾淨機率、最像好人的三家）。
+ *     每一家的紅方對數勝算加 t_x = α·a_x（合理、超前未定、方向錯的人；尊重、延伸、未定拇指不加）＋ 換分支的 +1 − κ·G_x，
+ *     乘到觀察者自己的世界分布上（每一個世界剛好四個紅，所以「某些人比較不像紅」會自動讓其他人比較像紅）。輸出 = 共識的世界分布。
  *
  * 決策（`ConsensusTeam.ts`）只在共識層開著時用到這裡。這個檔不 import 決策模組。
  */
@@ -32,10 +44,29 @@ import type { ConsensusTuningRB } from './consensusTuning';
 export const ABILITY_SCALE_BITS = 6;
 /** 異常票的位元打幾折（真人的票幾乎沒有資訊：第 97 回合一張票 5 毫位元）。 */
 export const VOTE_BITS_WEIGHT = 0.5;
-/** 「像能力者」的門檻（誤避率、確認錯誤用）。 */
+/** 「超前」的門檻（a ≥ 0.5 ⇔ 累計約 4.2 位元；誤避率也用這個）。 */
 export const ABILITY_HIGH = 0.5;
-/** 確認錯誤：他派過的隊照自己的看法有紅的機率。 */
+/** 單一次派隊算「超前」的位元。 */
+export const AHEAD_ACT_BITS = 1;
+/** 方向錯：他派過的隊照觀察者的後驗有紅的機率。 */
 export const WRONG_DIRTY = 0.9;
+/** 方向對：他超前的那一隊照觀察者的後驗乾淨的機率。 */
+export const RIGHT_CLEAN = 0.8;
+/** 湖的宣告和後驗矛盾：宣藍但 P(紅) ≥ 這個值，或宣紅但 P(紅) ≤ 1 − 這個值。 */
+export const LAKE_CONTRA = 0.9;
+
+/** 軸 1 身分光譜的五格。 */
+export type SpectrumBin = 'ironRed' | 'leanRed' | 'neutral' | 'leanBlue' | 'ironBlue';
+export const SPECTRUM_LABEL: Readonly<Record<SpectrumBin, string>> = { ironRed: '鐵紅', leanRed: '偏紅', neutral: '中立', leanBlue: '偏藍', ironBlue: '鐵藍' };
+/** P(紅) 的切點：≥ 0.95 鐵紅、≥ 0.6 偏紅、> 0.3 中立、> 0.05 偏藍、其他鐵藍（開局 4／9 ≈ 0.44 在中立）。 */
+export const SPECTRUM_CUTS = { ironRed: 0.95, leanRed: 0.6, leanBlue: 0.3, ironBlue: 0.05 } as const;
+export function spectrumBin(pRed: number): SpectrumBin {
+  if (pRed >= SPECTRUM_CUTS.ironRed) return 'ironRed';
+  if (pRed >= SPECTRUM_CUTS.leanRed) return 'leanRed';
+  if (pRed > SPECTRUM_CUTS.leanBlue) return 'neutral';
+  if (pRed > SPECTRUM_CUTS.ironBlue) return 'leanBlue';
+  return 'ironBlue';
+}
 /** 尊重的權重：0.4 ＋ 0.6·a。 */
 const RESPECT_BASE = 0.4;
 const PENDING_W = 0.5;
@@ -55,12 +86,14 @@ export interface AbilityRead {
   bits: number;
   /** 0–1。 */
   a: number;
+  /** 他當隊長的每一次提議（`voteHistory` 的索引）各幾位元（方向驗證用）。 */
+  props: { i: number; bits: number }[];
 }
 
 /** 每一家「像能力者的程度」（觀察者自己除外；只用公開紀錄）。 */
 export function abilityReads(obs: PlayerObservation, opts: Readonly<BayesOptions>): Map<string, AbilityRead> {
   const out = new Map<string, AbilityRead>();
-  for (const id of obs.allPlayerIds) if (id !== obs.myPlayerId) out.set(id, { id, prop: 0, vote: 0, lake: 0, bits: 0, a: 0 });
+  for (const id of obs.allPlayerIds) if (id !== obs.myPlayerId) out.set(id, { id, prop: 0, vote: 0, lake: 0, bits: 0, a: 0, props: [] });
   const reads = proposalReads50(obs);
   const ids = obs.allPlayerIds;
   obs.voteHistory.forEach((v: VoteRecord, i) => {
@@ -69,7 +102,11 @@ export function abilityReads(obs: PlayerObservation, opts: Readonly<BayesOptions
     const forced = v.attempt >= 5;
     const lead = out.get(v.leader);
     // 強制局的隊長選擇空間小（一定出發），算一半
-    if (lead) lead.prop += ((forced ? 0.5 : 1) * BETA_TEAM_50 * r.d) / Math.LN2;
+    if (lead) {
+      const b = ((forced ? 0.5 : 1) * BETA_TEAM_50 * r.d) / Math.LN2;
+      lead.prop += b;
+      lead.props.push({ i, bits: b });
+    }
     if (forced) return;
     const pc = Math.min(1, Math.max(0, Math.exp(r.actual)));
     for (const id of ids) {
@@ -100,7 +137,13 @@ export function abilityReads(obs: PlayerObservation, opts: Readonly<BayesOptions
   return out;
 }
 
-export type SourceState = 'pending' | 'respect' | 'merlin' | 'fake' | 'wrong';
+/**
+ * 來源的狀態（兩軸交叉）：`loyal` 合理；`ahead` 超前、還沒驗證；`respect` 超前、方向對；`extend` 超前、方向對、又落在鐵藍（確認梅林）；
+ * `wrong` 超前、方向錯（修正、換分支）；派西的雙拇指：`pending` 未定、`merlin` 確認梅林、`fake` 確認莫甘娜。
+ */
+export type SourceState = 'loyal' | 'ahead' | 'respect' | 'extend' | 'wrong' | 'pending' | 'merlin' | 'fake';
+/** 不加「像能力者」那一項的狀態。 */
+export const TRUSTED_STATES: ReadonlySet<SourceState> = new Set<SourceState>(['respect', 'extend', 'pending', 'merlin']);
 
 export interface Post { worlds: readonly number[]; wts: readonly number[]; bitOf: (id: string) => number }
 

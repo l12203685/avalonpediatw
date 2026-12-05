@@ -69,7 +69,7 @@ import { neiHeiConsistencyTeam95 } from '../Round95';
 import { ownViewRiskTeam96, signalTeam96 } from '../Round96';
 import { engineCopyGuardTeam98, overFailPairCard98 } from '../Round98';
 import { entropyAssassinInfo97, entropyCard97, entropyCoreTeam97, entropyVoteInfo97 } from '../Round97';
-import { consensusTeamRB } from '../consensus/ConsensusTeam';
+import { consensusActRB, consensusTeamRB } from '../consensus/ConsensusTeam';
 import { worldLineReadout75 } from '../Round75';
 import { ai01TwoRedR3White, ai02SplitR1AnchorTeam, ai03ClarifySplitTeam, ai04TwoBlueR3Team, ai04TwoBlueR3Vote } from '../Issue238Exp';
 import { loyalR2ReuseTeam, merlinR2PublicTeam } from '../BlueRound30';
@@ -783,7 +783,8 @@ export class ForwardAgent implements AvalonAgent {
    * when the caller wants the reasoning trace (PR3 wiring + tests).
    */
   act(obs: PlayerObservation): AgentAction {
-    return this.decide(obs).action;
+    // 共識層的投票、刺殺（consensusLayerRB；關著時回傳同一個物件）
+    return consensusActRB(this.baseline.tuning, obs, this.decide(obs).action);
   }
 
   /**

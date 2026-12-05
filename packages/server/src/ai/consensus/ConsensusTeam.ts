@@ -1,44 +1,57 @@
 /**
- * 共識層的派隊（`consensusLayerRB`，預設 0 = 關；關著時回傳同一個動作物件、不抽亂數、不改狀態）。共識怎麼算在 `ConsensusLayer.ts`。
+ * 共識層的決策（`consensusLayerRB`，預設 0 = 關；關著時回傳同一個動作物件、不抽亂數、不改狀態）。五格怎麼來在 `SpectrumMachine.ts`。
  *
- * 四個角色各自怎麼用（都只在引擎原本的關卡裡換：鐵邏輯、表壞認定規則、湖禁區、拇指計畫；都有照派守門——引擎原本不是完全照派，就不換成完全照派；
- * 都只在第 1–4 次提議、10 人局）：
- *   位元 1 忠臣：自己的看法 × 共識的調整（避開像能力者的人、尊重前面的區間、扣掉瀑布）下最乾淨的隊；比引擎原本的隊好超過 μ 才換。
- *   位元 2 派西：同上，共識裡雙拇指的狀態照自己的看法切換——未定：兩根都不派（每帶一根扣 1 nat，「避開一好一壞的區間」），資訊各打五折；
- *       確認梅林（那根是好人的機率 ≥ θ）：延伸梅林的區間（權重 2）、可以派他；另一根：他派進隊的人反而可疑。
- *   位元 4 梅林（梅林學忠臣）：先算忠臣在這個位置照共識（公開視角 × 共識的調整）最想派的隊；只在「比它少不到 B nats」的隊（忠臣也派得出來）裡，
- *       挑自己看起來最乾淨的（不放看得見的紅）；引擎原本的隊超出這個範圍就換回範圍裡。範圍裡沒有乾淨的隊 → 不動。
- *   位元 8 紅方隊長（奧伯倫除外）：讀藍方的共識（公開視角 × 共識的調整），在帶得到需要的紅（自己＋相認的隊友）的隊裡挑共識看起來最乾淨的（混進去）；
- *       引擎原本選擇不出手（隊上紅不夠）時不動。
+ * 站長 12/05 的五格用法（轉述；鐵規則，不是可調參數——開關只控制整個共識層開或關，開著時規則不會被分數蓋過）：
+ *   鐵紅：不可能選；偏紅：排除；中立：容錯用，能不選就不選；偏藍：在選擇範圍內；鐵藍：必選。
+ *
+ * 派隊（`consensusTeamRB`）：自己以外的座位照「格子」排：鐵藍 → 偏藍 → 中立 → 偏紅 → 鐵紅；同一格裡，超前未定的人與還沒確定的拇指排後面
+ *   （派西 P1、P2、忠臣 L2）。照這個順序補滿 = 規則要的組成（每一格各幾個人）。引擎原本的隊組成一樣就不動；不一樣就換成組成一樣、
+ *   和引擎原本的隊重疊最多的隊（再比自己看這隊乾淨的機率）。
+ *   人數不夠（鐵藍＋偏藍＋中立不到隊伍人數 − 1）：照同一個順序從偏紅補（後驗最不像紅的先），偏紅也用完才放鐵紅——規則要的組成本身就是這樣。
+ *   強制局（第 5 次提議，不能被否決）：一樣照規則派（藍方隊長的強制局更要照規則）。
+ *   守門不變：鐵邏輯 `ironOk97`（梅林不放看得見的紅、派西第 1 局不放拇指）優先；組成一樣的隊裡優先挑引擎允許的（湖禁區、拇指計畫）；
+ *   都不行就不動並記下來（`ruleBlocked`）。
+ * 投票（`consensusVoteRB`）：隊上有鐵紅或偏紅 → 反對；有鐵藍沒被放、隊上卻有可以換掉的非鐵藍隊員（隊長除外）→ 反對。
+ *   其他情況照引擎原本的票（規則只會強迫反對，不會強迫贊成）。強制局沒有投票。第 4 次提議一樣照規則（否決之後是下一家的強制局）。
+ * 湖（`consensusLakeRB`）：合法目標裡，偏紅、鐵紅不選；照鐵藍 → 偏藍 → 中立 挑最前面那一格；引擎原本的目標在那一格就不動。
+ *   合法目標都是紅的格子 → 不動。
+ * 刺殺（`consensusKillRB`，紅方位元 8）：候選＝不是已知隊友的人，照（公開視角的）鐵藍 → 偏藍 → 中立 → 偏紅 → 鐵紅；
+ *   同一格裡超前方向對／延伸的人先、超前未定其次。引擎原本的目標在最前面那一格就不動。
+ *
+ * 四個角色各自用哪個視角：
+ *   位元 1 忠臣：自己的視角（就是公開視角）。位元 2 派西：自己的視角＋雙拇指。
+ *   位元 4 梅林（梅林學忠臣）：公開視角的格子（忠臣在這個位置會看到的）；看得見的紅另外由 `ironOk97` 擋掉；
+ *       組成一樣的隊裡挑自己看最乾淨的。規則和看得見的紅衝突（例如公開鐵藍其實是他看得見的紅）→ 不動。
+ *   位元 8 紅方隊長（奧伯倫除外）：在帶得到需要的紅的隊裡，挑公開視角的格子組成最好的（混進共識）；刺客刺殺照上面的規則。
+ *       紅方的投票、湖不受規則限制。
  */
-import type { AgentTuning } from '../AgentTuning';
+import { describeAgentTuning, type AgentTuning } from '../AgentTuning';
 import type { AgentAction, PlayerObservation } from '../types';
 import { bayesOptionsOf, bayesWorlds } from '../belief/BayesBelief';
 import { camp, failsRequired, isExactCopy93, key, knownReds, prevProposal93, publicView93, redAllowed93 } from '../Round93';
 import { ironOk97 } from '../Round97';
 import { teamsWithMe97 } from '../info/core97';
 import { hash01 } from '../Realism91';
-import { ABILITY_HIGH, consensusOf, dirtyIn, type Post } from './ConsensusLayer';
-
-/** 派西每帶一根還沒確定的拇指扣幾 nats。 */
-export const PENDING_PENALTY = 1;
+import { dirtyIn, type Post } from './ConsensusLayer';
+import { spectrumMachine, type MachineState, type SeatState } from './SpectrumMachine';
 
 type Allowed = (team: readonly string[]) => boolean;
 type Kind = 'loyal' | 'percival' | 'merlin' | 'red';
 
-/** 診斷計數（自我對打拆解、誤避率用；不影響決策）。`avoidLog`：換隊時被拿掉、像能力者（a ≥ 0.5）的人，量測腳本在局末對真實陣營。 */
+/** 診斷計數（自我對打拆解、誤避率用；不影響決策）。`avoidLog`：換隊時被拿掉、超前未定或拇指未定的人，量測腳本在局末對真實陣營。 */
 export const consensusStats = {
   seen: { loyal: 0, percival: 0, merlin: 0, red: 0 },
   swap: { loyal: 0, percival: 0, merlin: 0, red: 0 },
-  merlinOutside: 0,
+  ruleBlocked: 0,
+  vote: { seen: 0, forcedReject: 0 },
+  lake: { seen: 0, swap: 0 },
+  kill: { seen: 0, swap: 0 },
   avoidLog: [] as { seat: string; a: number; kind: Kind }[],
 };
 
 export function consensusMode(t: Readonly<Partial<AgentTuning>>): number {
   return Math.max(0, Math.floor(t.consensusLayerRB ?? 0));
 }
-
-const logClean = (post: Post, team: readonly string[], need: number): number => Math.log(Math.max(1 - dirtyIn(post, team, need), 1e-6));
 
 function kindOf(mode: number, obs: PlayerObservation): Kind | null {
   if (camp(obs) === 'evil') return (mode & 8) !== 0 && obs.myRole !== 'oberon' ? 'red' : null;
@@ -48,94 +61,166 @@ function kindOf(mode: number, obs: PlayerObservation): Kind | null {
   return null;
 }
 
-/** 照派守門：引擎原本不是完全照派，候選裡就不放完全照派的隊。 */
-function copyOk(obs: PlayerObservation, engineTeam: readonly string[]): Allowed {
-  const prev = prevProposal93(obs);
-  if (!prev || isExactCopy93(engineTeam, obs.myPlayerId, prev)) return () => true;
-  return (team) => !isExactCopy93(team, obs.myPlayerId, prev);
+/** 這個角色做決策用的五格（忠臣、派西：自己的視角；梅林、紅方：公開視角）。 */
+export function machineOf(tuning: Readonly<AgentTuning>, obs: PlayerObservation, kind: Kind): MachineState {
+  const opts = bayesOptionsOf(tuning);
+  const optsKey = describeAgentTuning(tuning);
+  if (kind === 'loyal') return spectrumMachine(obs, opts, optsKey);
+  if (kind === 'percival') return spectrumMachine(obs, opts, optsKey, obs.knownWizards ?? []);
+  return spectrumMachine(publicView93(obs), opts, optsKey);
 }
 
-function pickBest(obs: PlayerObservation, scored: readonly { team: string[]; s: number }[], tag: string): { team: string[]; s: number } | null {
-  let best: { team: string[]; s: number } | null = null;
+const TIER: Readonly<Record<SeatState['bin'], number>> = { ironBlue: 0, leanBlue: 1, neutral: 2, leanRed: 3, ironRed: 4 };
+const avoidFlag = (s: SeatState | undefined): number => (s && (s.source === 'unverified' || s.source === 'thumbPending') ? 1 : 0);
+/** 座位的類別：格子 × 2 ＋ 是否要避開（小 = 先放）。 */
+export const classOf = (s: SeatState | undefined): number => (s ? TIER[s.bin] : 2) * 2 + avoidFlag(s);
+
+const vecOf = (m: MachineState, team: readonly string[], me: string): number[] => team.filter((id) => id !== me).map((id) => classOf(m.seats.get(id))).sort((a, b) => a - b);
+const vecCmp = (a: readonly number[], b: readonly number[]): number => { for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] - b[i]; return a.length - b.length; };
+
+/** 規則要的組成：照類別補滿 size − 1 個（自己以外）。 */
+export function ruleVector(m: MachineState, ids: readonly string[], me: string, size: number): number[] {
+  return ids.filter((id) => id !== me).map((id) => classOf(m.seats.get(id))).sort((a, b) => a - b).slice(0, size - 1);
+}
+
+const logClean = (post: Post | null, team: readonly string[], need: number): number => (post ? Math.log(Math.max(1 - dirtyIn(post, team, need), 1e-6)) : 0);
+
+function pickBy(obs: PlayerObservation, cands: readonly string[][], score: (t: readonly string[]) => number, tag: string): string[] | null {
+  let best: string[] | null = null;
+  let bs = -Infinity;
   let bh = 2;
-  for (const c of scored) {
-    const h = hash01(`${obs.myPlayerId}|${obs.currentRound ?? 1}|${obs.failCount ?? 0}|${key(c.team)}|${tag}`);
-    if (!best || c.s > best.s + 1e-12 || (Math.abs(c.s - best.s) <= 1e-12 && h < bh)) { best = c; bh = h; }
+  for (const t of cands) {
+    const s = score(t);
+    const h = hash01(`${obs.myPlayerId}|${obs.currentRound ?? 1}|${obs.failCount ?? 0}|${key(t)}|${tag}`);
+    if (best === null || s > bs + 1e-12 || (Math.abs(s - bs) <= 1e-12 && h < bh)) { best = t; bs = s; bh = h; }
   }
   return best;
 }
 
-/** 共識層的派隊：見檔頭。不適用、沒有更好的隊時回傳原本的動作（同一個物件）。 */
+/** 共識層的派隊：見檔頭。不適用、已經照規則時回傳原本的動作（同一個物件）。 */
 export function consensusTeamRB(tuning: Readonly<AgentTuning>, obs: PlayerObservation, action: AgentAction, allowed: Allowed): AgentAction {
   const mode = consensusMode(tuning);
   if (mode === 0 || action.type !== 'team_select') return action;
-  if (obs.publicLoyalView === true || obs.redLoyalView === true) return action;
-  if ((obs.failCount ?? 0) >= 4 || obs.allPlayerIds.length !== 10) return action;
+  if (obs.publicLoyalView === true || obs.redLoyalView === true || obs.allPlayerIds.length !== 10) return action;
   const kind = kindOf(mode, obs);
   if (!kind) return action;
+  const me = obs.myPlayerId;
+  if (!action.teamIds.includes(me)) return action;
   const size = action.teamIds.length;
-  if (!action.teamIds.includes(obs.myPlayerId)) return action;
   const round = obs.currentRound ?? 1;
   const need = failsRequired(obs, round);
-  const opts = bayesOptionsOf(tuning);
-  const mu = tuning.consensusMarginRB;
   const k0 = key(action.teamIds);
-  const copy = copyOk(obs, action.teamIds);
   const all = teamsWithMe97(obs, size);
   consensusStats.seen[kind]++;
+  const m = machineOf(tuning, obs, kind);
+  const overlap = (t: readonly string[]): number => t.filter((id) => action.teamIds.includes(id)).length;
+  const prev = prevProposal93(obs);
+  const notCopy = (t: readonly string[]): number => (prev && !isExactCopy93(action.teamIds, me, prev) && isExactCopy93(t, me, prev) ? 0 : 1);
 
   let chosen: string[] | null = null;
-  let ability: ReadonlyMap<string, { a: number }> | null = null;
-  if (kind === 'loyal' || kind === 'percival') {
-    const thumbs = kind === 'percival' ? (obs.knownWizards ?? []) : [];
-    const c = consensusOf(obs, opts, tuning, thumbs);
-    if (!c) return action;
-    ability = c.terms.ability;
-    const pending = new Set([...c.terms.sources.values()].filter((s) => s.state === 'pending').map((s) => s.id));
-    const iron = ironOk97(tuning, obs);
-    const score = (t: readonly string[]): number => logClean(c.post, t, need) - PENDING_PENALTY * t.filter((id) => pending.has(id)).length;
-    const engine = score(action.teamIds);
-    const best = pickBest(obs, all.filter((t) => key(t) !== k0 && allowed(t) && iron(t) && copy(t)).map((t) => ({ team: t, s: score(t) })), 'cl');
-    if (best && best.s > engine + mu) chosen = best.team;
-  } else if (kind === 'merlin') {
-    const cl = consensusOf(publicView93(obs), opts, tuning, []);
-    if (!cl) return action;
-    ability = cl.terms.ability;
-    const ownW = bayesWorlds(obs, opts);
-    if (ownW.worlds.length === 0) return action;
-    const own: Post = { worlds: ownW.worlds, wts: ownW.wts, bitOf: ownW.bitOf };
-    const sL = new Map(all.map((t) => [key(t), logClean(cl.post, t, need)] as const));
-    const bestL = Math.max(...sL.values());
-    const slack = tuning.consensusMerlinSlackRB;
-    const iron = ironOk97(tuning, obs);
-    const inRange = (t: readonly string[]): boolean => (sL.get(key(t)) ?? -Infinity) >= bestL - slack;
-    const feasible = all.filter((t) => inRange(t) && (key(t) === k0 || (allowed(t) && iron(t) && copy(t))));
-    const ownScore = (t: readonly string[]): number => logClean(own, t, need) + 1e-3 * (sL.get(key(t)) ?? 0);
-    const best = pickBest(obs, feasible.map((t) => ({ team: t, s: ownScore(t) })), 'clm');
-    // 範圍裡沒有乾淨的隊（看得見的紅擋掉了）→ 不動
-    if (best && 1 - dirtyIn(own, best.team, need) > 0.05 && key(best.team) !== k0) {
-      const outside = !inRange(action.teamIds);
-      if (outside) consensusStats.merlinOutside++;
-      if (outside || best.s > ownScore(action.teamIds) + mu) chosen = best.team;
-    }
-  } else {
-    // 紅方：引擎原本選擇不出手 → 不動
+  if (kind === 'red') {
     if (knownReds(obs, action.teamIds) < need) return action;
-    const cl = consensusOf(publicView93(obs), opts, tuning, []);
-    if (!cl) return action;
-    const carry = (t: readonly string[]): boolean => knownReds(obs, t) >= need;
-    const engine = logClean(cl.post, action.teamIds, need);
-    const best = pickBest(obs, all.filter((t) => key(t) !== k0 && carry(t) && redAllowed93(obs, t) && copy(t)).map((t) => ({ team: t, s: logClean(cl.post, t, need) })), 'clr');
-    if (best && best.s > engine + mu) chosen = best.team;
+    const carry = all.filter((t) => knownReds(obs, t) >= need && redAllowed93(obs, t));
+    if (carry.length === 0) return action;
+    const bestVec = carry.map((t) => vecOf(m, t, me)).sort(vecCmp)[0];
+    if (vecCmp(vecOf(m, action.teamIds, me), bestVec) <= 0) return action;
+    const opt = carry.filter((t) => vecCmp(vecOf(m, t, me), bestVec) === 0);
+    chosen = pickBy(obs, opt, (t) => overlap(t) + 0.5 * notCopy(t), 'clr');
+  } else {
+    const rv = ruleVector(m, obs.allPlayerIds, me, size);
+    if (vecCmp(vecOf(m, action.teamIds, me), rv) === 0) return action;
+    const iron = ironOk97(tuning, obs);
+    const opt = all.filter((t) => vecCmp(vecOf(m, t, me), rv) === 0 && iron(t));
+    if (opt.length === 0) { consensusStats.ruleBlocked++; return action; }
+    const pref = opt.filter((t) => allowed(t));
+    const pool = pref.length > 0 ? pref : opt;
+    // 梅林：組成一樣的隊裡挑自己看最乾淨的；其他：和引擎原本的隊重疊最多的
+    if (kind === 'merlin') {
+      const ow = bayesWorlds(obs, bayesOptionsOf(tuning));
+      const own: Post | null = ow.worlds.length > 0 ? { worlds: ow.worlds, wts: ow.wts, bitOf: ow.bitOf } : null;
+      const seen = new Set(obs.knownEvils ?? []);
+      const clean = (t: readonly string[]): number => (t.some((id) => seen.has(id)) || !own ? 0 : 1 - dirtyIn(own, t, need));
+      chosen = pickBy(obs, pool, (t) => 10 * clean(t) + overlap(t) * 0.01 + notCopy(t) * 0.001, 'clm');
+    } else {
+      chosen = pickBy(obs, pool, (t) => overlap(t) + 0.5 * notCopy(t) + 0.01 * logClean(m.post, t, need), 'cl');
+    }
   }
-  if (!chosen) return action;
+  if (!chosen || key(chosen) === k0) return action;
   consensusStats.swap[kind]++;
-  if (ability && kind !== 'red') {
+  if (kind !== 'red') {
     for (const id of action.teamIds) {
-      if (chosen.includes(id) || id === obs.myPlayerId) continue;
-      const a = ability.get(id)?.a ?? 0;
-      if (a >= ABILITY_HIGH && consensusStats.avoidLog.length < 100000) consensusStats.avoidLog.push({ seat: id, a, kind });
+      if (chosen.includes(id) || id === me) continue;
+      const s = m.seats.get(id);
+      if (s && avoidFlag(s) && consensusStats.avoidLog.length < 100000) consensusStats.avoidLog.push({ seat: id, a: 1 - Math.exp(-s.bits / 6), kind });
     }
   }
   return { type: 'team_select', teamIds: chosen };
+}
+
+/** 這一隊照五格規則有沒有問題（有鐵紅／偏紅；或有鐵藍沒放、隊上卻有可以換掉的人）。 */
+export function teamViolates(m: MachineState, team: readonly string[], leader: string, me: string): boolean {
+  for (const id of team) {
+    if (id === me) continue;
+    const b = m.seats.get(id)?.bin;
+    if (b === 'ironRed' || b === 'leanRed') return true;
+  }
+  const missing = [...m.seats.values()].some((s) => s.bin === 'ironBlue' && !team.includes(s.id));
+  if (!missing) return false;
+  return team.some((id) => id !== leader && id !== me && m.seats.get(id)?.bin !== 'ironBlue');
+}
+
+/** 共識層的投票、刺殺（派隊在 `consensusTeamRB`）。 */
+export function consensusActRB(tuning: Readonly<AgentTuning>, obs: PlayerObservation, action: AgentAction): AgentAction {
+  const mode = consensusMode(tuning);
+  if (mode === 0 || obs.allPlayerIds.length !== 10) return action;
+  if (obs.publicLoyalView === true || obs.redLoyalView === true) return action;
+  const kind = kindOf(mode, obs);
+  if (!kind) return action;
+  if (action.type === 'team_vote' && kind !== 'red') {
+    const team = obs.proposedTeam ?? [];
+    if (team.length === 0 || !action.vote) return action;
+    const last = obs.voteHistory[obs.voteHistory.length - 1];
+    const attempt = (obs.failCount ?? 0) + 1;
+    if (attempt >= 5) return action;
+    consensusStats.vote.seen++;
+    const m = machineOf(tuning, obs, kind);
+    const leader = obs.currentLeader ?? last?.leader ?? '';
+    if (teamViolates(m, team, leader, obs.myPlayerId)) { consensusStats.vote.forcedReject++; return { type: 'team_vote', vote: false }; }
+    return action;
+  }
+  if (action.type === 'assassinate' && kind === 'red') {
+    consensusStats.kill.seen++;
+    const m = machineOf(tuning, obs, 'red');
+    const mates = new Set([obs.myPlayerId, ...(obs.knownEvils ?? [])]);
+    const subRank = (s: SeatState | undefined): number => (s?.source === 'right' || s?.source === 'extend' ? 0 : s?.source === 'unverified' ? 1 : 2);
+    const rank = (id: string): number => { const s = m.seats.get(id); return (s ? TIER[s.bin] : 2) * 3 + subRank(s); };
+    const cands = obs.allPlayerIds.filter((id) => !mates.has(id));
+    if (cands.length === 0) return action;
+    const best = Math.min(...cands.map(rank));
+    if (rank(action.targetId) === best) return action;
+    const group = cands.filter((id) => rank(id) === best);
+    const pick = group.map((id) => [id, hash01(`${obs.myPlayerId}|kill|${id}`)] as const).sort((a, b) => a[1] - b[1])[0][0];
+    consensusStats.kill.swap++;
+    return { type: 'assassinate', targetId: pick };
+  }
+  return action;
+}
+
+/** 共識層的湖（藍方持湖者）：見檔頭。 */
+export function consensusLakeRB(tuning: Readonly<AgentTuning>, obs: PlayerObservation, target: string, valid: readonly string[]): string {
+  const mode = consensusMode(tuning);
+  if (mode === 0 || obs.allPlayerIds.length !== 10 || valid.length === 0) return target;
+  if (obs.publicLoyalView === true || obs.redLoyalView === true) return target;
+  const kind = kindOf(mode, obs);
+  if (!kind || kind === 'red') return target;
+  consensusStats.lake.seen++;
+  const m = machineOf(tuning, obs, kind);
+  const tier = (id: string): number => { const s = m.seats.get(id); return s ? TIER[s.bin] : 2; };
+  const ok = valid.filter((id) => tier(id) <= 2);
+  if (ok.length === 0) return target;
+  const best = Math.min(...ok.map(tier));
+  if (ok.includes(target) && tier(target) === best) return target;
+  const group = ok.filter((id) => tier(id) === best);
+  consensusStats.lake.swap++;
+  return group.map((id) => [id, hash01(`${obs.myPlayerId}|lake|${id}`)] as const).sort((a, b) => a[1] - b[1])[0][0];
 }

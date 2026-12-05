@@ -45,6 +45,7 @@ import { claimPossibleForGoodHolder, returnLakeOptions } from './belief/Certaint
 import { redLakeDisguiseNow } from './Round50';
 import { redLakePlan92 } from './Round92';
 import { merlinLakeMix82Now } from './Round82';
+import { consensusLakeRB } from './consensus/ConsensusTeam';
 
 type Camp = 'good' | 'evil';
 
@@ -205,6 +206,16 @@ export function pickLakeTargetForTeam(
   obs: PlayerObservation,
   validTargets: string[],
   tuning: AgentTuning = getDefaultAgentTuning(),
+): string {
+  // 共識層的湖（consensusLayerRB；關著時原樣）
+  return consensusLakeRB(tuning, obs, pickLakeTargetForTeamBase(holderTeam, obs, validTargets, tuning), validTargets);
+}
+
+function pickLakeTargetForTeamBase(
+  holderTeam: Camp | undefined,
+  obs: PlayerObservation,
+  validTargets: string[],
+  tuning: AgentTuning,
 ): string {
   // ── AgentTuning.returnLake（還湖，Edward 2026-10-26）──
   // The previous lake declared this holder red and a publicly certain-good seat may be laked: return

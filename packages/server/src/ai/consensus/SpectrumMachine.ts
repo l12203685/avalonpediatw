@@ -1,0 +1,444 @@
+/**
+ * 共識層的五格狀態機（站長 12/05 修正，轉述：不用連續值；扣掉自己場上 9 家，每家放進五格之一；換格要有明確的觸發事件；
+ * 總數要守住；一家的格子由多個獨立來源交叉驗證——只有一個來源支持最多到「偏」，兩個以上獨立來源一致才進「鐵」；照派、跟票不算獨立來源）。
+ *
+ * 兩個軸（百科讀資訊 SOP：wiki-50／wiki-125〈能力者與超前資訊的條件關係〉、〈身分光譜〉）：
+ *   軸 1 身分光譜：鐵紅／偏紅／中立／偏藍／鐵藍（`SpectrumBin`）。Bayes 後驗只當「往哪邊換、換到哪一格為止」的依據，對外輸出與決策都用格子。
+ *   軸 2 資訊合理性：合理／待定／超前（`AheadClass`），由「只有公開資訊的忠臣」模型下的位元（`abilityReads`）離散化。
+ *
+ * 事件照時間順序：每一次提議（派隊＋投票）、每一局的任務結果、每一個湖。每一個事件之後：
+ *   1. 後驗 = 觀察者（自己的視角；忠臣＝公開視角）看到這個事件為止的 Bayes 後驗；超前程度 = 公開視角的 `abilityReads`。
+ *   2. 每一個來源的狀態（兩軸交叉，`SourceState`）：超前（或待定）且他派過的隊被驗成有紅、或湖的宣告和後驗矛盾 → 方向錯（壞人能力者）；
+ *      超前且他超前的隊被驗成乾淨 → 方向對（好人能力者），他又在鐵藍 → 延伸（確認梅林）；超前還沒驗證 → 未定；其他 → 合理。
+ *      派西的雙拇指：未定，直到一根進鐵藍（確認梅林，另一根＝確認莫甘娜）。
+ *   3. 從頭重算每一家的獨立來源（所以某個來源後來被證實／證偽，他之前所有的動作一起重新評估）：
+ *      任務結果（每一局一個來源：成功 → 隊上的人偏藍、有失敗 → 隊上的人偏紅）；湖（持湖者不在紅的格子：宣告的方向）；
+ *      方向對／延伸／確認梅林的來源：他超前的派隊（不是照派）、隊外贊成 → 隊上的人偏藍，他自己偏藍；
+ *      方向錯／確認莫甘娜：他派隊、隊外贊成的人偏紅，他自己偏紅；超前未定：他自己偏紅（雙拇指以外的能力者是紅的）。
+ *      合理的派隊、照派、正常票（跟票）都是公開資訊的瀑布，不算來源。同一個來源對同一家只算一次。
+ *   4. 只有來源集合有變（或某條鐵邏輯成立：後驗 ≥ 0.999／≤ 0.001）的人才重新定格：格子 = 後驗的格子，但紅（藍）那邊
+ *      「一致的來源數 − 相反的來源數」≥ 2 才能到鐵、≥ 1 才能到偏，否則中立。沒有新來源的人不換格（機率飄不會換格）。
+ *   5. 連鎖推論（站長 12/05：鐵規則，轉述）：某家是鐵紅 → 回頭掃描整份紀錄，派過他、贊成過含他的隊的人各多一個紅的來源「C:他」；
+ *      某家是鐵藍 → 他進鐵藍之後派隊沒放他的隊長各多一個紅的來源「N:他」（只算進鐵藍之後：否則第 1 局每一個隊長都會中，見文件）。
+ *      連鎖來源是鐵規則：不看後驗——一個來源到偏紅、加上另一個獨立的紅來源（一致的 − 相反的 ≥ 2）到鐵紅。在同一個事件裡反覆做到不再變。
+ *   6. 總數：鐵紅＋偏紅 ≤ 4、鐵藍＋偏藍 ≤ 5（超過的從後驗最弱的降回中立）；鐵紅滿 4 → 其他人鐵藍；鐵藍滿 5 → 其他人鐵紅。
+ *      鐵紅超過 4 家 = 前面某一格判錯 → 回溯：從不是鐵邏輯、後驗最弱的鐵紅開始，把讓他進鐵紅的來源（優先連鎖來源）記成這一家「已證偽」，
+ *      之後不再算，重新定格，直到不超過（`machineStats.backtrack`）。
+ * 每一次換格都記下觸發的來源（`history`）。
+ *
+ * 純函式＋快取（同一個觀察者、同一段公開紀錄只算一次；快取鍵只有座位與紀錄的雜湊）。
+ */
+import type { PlayerObservation, VoteRecord } from '../types';
+import { bayesWorlds, type BayesOptions } from '../belief/BayesBelief';
+import { publicView93 } from '../Round93';
+import { ironProviderRB, type IronVerdict } from './ironInterface';
+import { abilityReads, dirtyIn, redShare, SPECTRUM_LABEL, spectrumBin, type AbilityRead, type Post, type SpectrumBin } from './ConsensusLayer';
+
+/** 軸 2：合理／待定／超前。 */
+export type AheadClass = 'rational' | 'pending' | 'ahead';
+export const AHEAD_LABEL: Readonly<Record<AheadClass, string>> = { rational: '合理', pending: '待定', ahead: '超前' };
+/** 累計幾位元算超前（a ≥ 0.5）、幾位元算待定。 */
+export const AHEAD_BITS = 6 * Math.LN2;
+export const PENDING_BITS = 2;
+/** 單一次派隊算超前的位元（方向驗證、派隊來源用）。 */
+export const ACT_BITS = 1;
+/** 方向錯／方向對的門檻（觀察者的後驗）。 */
+export const WRONG_DIRTY_M = 0.9;
+export const RIGHT_CLEAN_M = 0.8;
+/** 鐵邏輯：後驗到這裡就直接進鐵（不用數來源）。 */
+export const IRON_LOGIC = 0.999;
+const RED_MAX = 4;
+const BLUE_MAX = 5;
+
+export function aheadClass(bits: number): AheadClass {
+  if (bits >= AHEAD_BITS) return 'ahead';
+  if (bits >= PENDING_BITS) return 'pending';
+  return 'rational';
+}
+
+/** 來源狀態（兩軸交叉）。 */
+export type MachineSource = 'rational' | 'unverified' | 'right' | 'extend' | 'wrong' | 'thumbPending' | 'thumbMerlin' | 'thumbFake';
+export const SOURCE_LABEL: Readonly<Record<MachineSource, string>> = {
+  rational: '合理', unverified: '超前未定', right: '超前方向對', extend: '延伸（確認梅林）', wrong: '超前方向錯',
+  thumbPending: '拇指未定', thumbMerlin: '拇指確認梅林', thumbFake: '拇指確認莫甘娜',
+};
+
+export interface SeatState {
+  id: string;
+  bin: SpectrumBin;
+  ahead: AheadClass;
+  source: MachineSource;
+  /** 支持紅、支持藍的獨立來源（鍵）。 */
+  red: string[];
+  blue: string[];
+  pRed: number;
+  bits: number;
+  /** 進鐵藍的事件（連鎖推論「沒放他」從這之後算）。 */
+  ironBlueSince?: number;
+  /** 回溯時證偽、之後不再算的來源鍵。 */
+  rejected: string[];
+}
+
+/** 診斷計數：回溯幾次、連鎖推論推出幾個鐵紅（量測用，不影響決策）。 */
+export const machineStats = { steps: 0, backtrack: 0, chainIron: 0 };
+
+export interface BinChange { event: number; round: number; eventLabel: string; seat: string; from: SpectrumBin; to: SpectrumBin; trigger: string }
+
+export interface MachineState {
+  /** 事件數（0 = 開局）。 */
+  events: number;
+  seats: Map<string, SeatState>;
+  history: BinChange[];
+  /** 最後一個事件的後驗與超前讀法（決策同分時用）。 */
+  post: Post | null;
+  ability: Map<string, AbilityRead>;
+}
+
+type Ev = { kind: 'prop'; i: number; nv: number; qThrough: number; nl: number; round: number }
+  | { kind: 'quest'; r: number; nv: number; qThrough: number; nl: number; round: number }
+  | { kind: 'lake'; li: number; nv: number; qThrough: number; nl: number; round: number };
+
+const seatNo = (id: string): string => { const n = Number(id.replace(/\D/g, '')); return `${n === 10 ? 0 : n}家`; };
+
+/** 公開紀錄 → 時間順序的事件（任務 r 在那一局通過的提議之後，湖 r 在任務 r 之後）。 */
+function eventsOf(obs: PlayerObservation): Ev[] {
+  const quests = [...obs.questHistory].sort((a, b) => a.round - b.round);
+  const lakes = obs.lakeHistory ?? [];
+  const out: Ev[] = [];
+  let qi = 0;
+  let li = 0;
+  let qThrough = 0;
+  let nv = 0;
+  const flush = (round: number): void => {
+    for (;;) {
+      const q = quests[qi];
+      const l = lakes[li];
+      const qr = q ? q.round : Infinity;
+      const lr = l ? l.round : Infinity;
+      if (Math.min(qr, lr) >= round) return;
+      if (qr <= lr) { qThrough = q.round; qi++; out.push({ kind: 'quest', r: q.round, nv, qThrough, nl: li, round: q.round }); } else { li++; out.push({ kind: 'lake', li: li - 1, nv, qThrough, nl: li, round: l.round }); }
+    }
+  };
+  obs.voteHistory.forEach((v, i) => {
+    flush(v.round);
+    nv = i + 1;
+    out.push({ kind: 'prop', i, nv, qThrough, nl: li, round: v.round });
+  });
+  flush(Infinity);
+  return out;
+}
+
+function prefixOf(obs: PlayerObservation, e: Ev): PlayerObservation {
+  const lakes = (obs.lakeHistory ?? []).slice(0, e.nl);
+  return {
+    ...obs,
+    voteHistory: obs.voteHistory.slice(0, e.nv),
+    questHistory: obs.questHistory.filter((q) => q.round <= e.qThrough),
+    questResults: (obs.questResults ?? []).slice(0, e.qThrough),
+    lakeHistory: lakes,
+    myLakeResults: (obs.myLakeResults ?? []).filter((r) => lakes.some((l) => l.round === r.round && l.holderId === obs.myPlayerId)),
+    currentRound: Math.max(1, e.round),
+    proposedTeam: [],
+  } as PlayerObservation;
+}
+
+function eventLabel(obs: PlayerObservation, e: Ev): string {
+  if (e.kind === 'prop') { const v = obs.voteHistory[e.i]; return `第 ${v.round}-${v.attempt} 次提議（${seatNo(v.leader)}派）`; }
+  if (e.kind === 'quest') { const q = obs.questHistory.find((x) => x.round === e.r); return `任務 ${e.r}（${(q?.failCount ?? 0) > 0 ? `${q?.failCount} 張失敗` : '成功'}）`; }
+  const l = (obs.lakeHistory ?? [])[e.li];
+  return `湖 ${e.li + 1}（${seatNo(l.holderId)}驗${seatNo(l.targetId)}，${l.declaredClaim === 'good' ? '宣藍' : l.declaredClaim === 'evil' ? '宣紅' : '沒宣告'}）`;
+}
+
+/** 來源鍵 → 給人看的字。 */
+export function sourceKeyLabel(k: string): string {
+  const [t, x] = k.split(':');
+  if (t === 'Q') return `任務 ${x}`;
+  if (t === 'L') return `湖（${seatNo(x)}的宣告）`;
+  if (t === 'T') return `${seatNo(x)}的派隊`;
+  if (t === 'V') return `${seatNo(x)}的隊外贊成`;
+  if (t === 'S') return `${seatNo(x)}本身（方向已驗證）`;
+  if (t === 'A') return `${seatNo(x)}本身（超前未定）`;
+  if (t === 'C') return `連鎖：派過／贊成過鐵紅${seatNo(x)}`;
+  if (t === 'N') return `連鎖：沒放鐵藍${seatNo(x)}`;
+  return k;
+}
+
+const isRedBin = (b: SpectrumBin): boolean => b === 'ironRed' || b === 'leanRed';
+const isBlueBin = (b: SpectrumBin): boolean => b === 'ironBlue' || b === 'leanBlue';
+
+function sameTeam(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((x) => b.includes(x));
+}
+
+/** 一個事件之後的來源狀態（用事件前的格子判斷拇指與湖的可信度）。 */
+function sourceStatesM(obs: PlayerObservation, me: string, post: Post, ability: Map<string, AbilityRead>, prev: Map<string, SeatState>, thumbs: readonly string[]): Map<string, MachineSource> {
+  const out = new Map<string, MachineSource>();
+  let merlinThumb: string | null = null;
+  if (thumbs.length === 2) for (const t of thumbs) if (prev.get(t)?.bin === 'ironBlue') merlinThumb = t;
+  for (const id of obs.allPlayerIds) {
+    if (id === me) continue;
+    if (thumbs.includes(id)) { out.set(id, merlinThumb === null ? 'thumbPending' : merlinThumb === id ? 'thumbMerlin' : 'thumbFake'); continue; }
+    const ab = ability.get(id);
+    const cls = aheadClass(ab?.bits ?? 0);
+    if (cls === 'rational') { out.set(id, 'rational'); continue; }
+    let wrong = false;
+    let right = false;
+    for (const p of ab?.props ?? []) {
+      const v = obs.voteHistory[p.i];
+      if (!v || v.attempt >= 5) continue;
+      const members = v.team.filter((x) => x !== id && x !== me);
+      if (members.length === 0) continue;
+      const d = dirtyIn(post, members, 1);
+      if (d >= WRONG_DIRTY_M) wrong = true;
+      else if (1 - d >= RIGHT_CLEAN_M && p.bits >= ACT_BITS) right = true;
+    }
+    for (const l of obs.lakeHistory ?? []) {
+      if (l.holderId !== id || l.declaredClaim === 'none') continue;
+      const pr = redShare(post, l.targetId);
+      if ((l.declaredClaim === 'good' && pr >= WRONG_DIRTY_M) || (l.declaredClaim === 'evil' && pr <= 1 - WRONG_DIRTY_M)) wrong = true;
+    }
+    if (wrong) out.set(id, 'wrong');
+    else if (right) out.set(id, prev.get(id)?.bin === 'ironBlue' ? 'extend' : 'right');
+    else out.set(id, cls === 'ahead' ? 'unverified' : 'rational');
+  }
+  return out;
+}
+
+/** 從頭重算每一家的獨立來源。 */
+function supportsOf(obs: PlayerObservation, me: string, src: Map<string, MachineSource>, ability: Map<string, AbilityRead>, prev: Map<string, SeatState>): Map<string, { red: Set<string>; blue: Set<string> }> {
+  const out = new Map<string, { red: Set<string>; blue: Set<string> }>();
+  for (const id of obs.allPlayerIds) if (id !== me) out.set(id, { red: new Set(), blue: new Set() });
+  const add = (id: string, side: 'red' | 'blue', key: string): void => { const s = out.get(id); if (s) s[side].add(key); };
+  for (const q of obs.questHistory) {
+    const side = (q.failCount ?? 0) > 0 ? 'red' : 'blue';
+    for (const id of q.team) add(id, side, `Q:${q.round}`);
+  }
+  for (const l of obs.lakeHistory ?? []) {
+    if (l.declaredClaim === 'none' || l.holderId === me) continue;
+    const hb = prev.get(l.holderId)?.bin;
+    if (hb && isRedBin(hb)) continue;
+    add(l.targetId, l.declaredClaim === 'good' ? 'blue' : 'red', `L:${l.holderId}`);
+  }
+  const bitsAt = new Map<string, Map<number, number>>();
+  for (const [id, ab] of ability) bitsAt.set(id, new Map(ab.props.map((p) => [p.i, p.bits])));
+  obs.voteHistory.forEach((v: VoteRecord, i) => {
+    if (v.leader === me) return;
+    const s = src.get(v.leader);
+    const prevV = i > 0 ? obs.voteHistory[i - 1] : undefined;
+    const copy = prevV !== undefined && prevV.round === v.round && sameTeam(prevV.team, v.team);
+    const members = v.team.filter((x) => x !== v.leader && x !== me);
+    if (!copy && v.attempt < 5) {
+      const b = bitsAt.get(v.leader)?.get(i) ?? 0;
+      if (s === 'thumbMerlin' || ((s === 'right' || s === 'extend') && b >= ACT_BITS)) for (const x of members) add(x, 'blue', `T:${v.leader}`);
+      if (s === 'wrong' || s === 'thumbFake') for (const x of members) add(x, 'red', `T:${v.leader}`);
+    }
+    if (v.attempt >= 5) return;
+    for (const voter of obs.allPlayerIds) {
+      if (voter === me || v.team.includes(voter) || v.votes[voter] !== true) continue;
+      const sv = src.get(voter);
+      const side = sv === 'right' || sv === 'extend' || sv === 'thumbMerlin' ? 'blue' : sv === 'wrong' || sv === 'thumbFake' ? 'red' : null;
+      if (side) for (const x of v.team) if (x !== me) add(x, side, `V:${voter}`);
+    }
+  });
+  for (const [id, s] of src) {
+    if (s === 'right' || s === 'extend' || s === 'thumbMerlin') add(id, 'blue', `S:${id}`);
+    if (s === 'wrong' || s === 'thumbFake') add(id, 'red', `S:${id}`);
+    if (s === 'unverified') add(id, 'red', `A:${id}`);
+  }
+  return out;
+}
+
+const isChainKey = (k: string): boolean => k.startsWith('C:') || k.startsWith('N:');
+
+/** 後驗的格子，照來源數封頂；有連鎖來源時是鐵規則（不看後驗）。 */
+function cappedBin(p: number, red: readonly string[], blue: readonly string[]): SpectrumBin {
+  const nRed = red.length;
+  const nBlue = blue.length;
+  const b0 = spectrumBin(p);
+  if (red.some(isChainKey) && p < IRON_LOGIC && p > 1 - IRON_LOGIC) {
+    const net = nRed - nBlue;
+    if (net >= 2) return 'ironRed';
+    if (net >= 1) return 'leanRed';
+  }
+  if (p >= IRON_LOGIC) return 'ironRed';
+  if (p <= 1 - IRON_LOGIC) return 'ironBlue';
+  if (isRedBin(b0)) {
+    const net = nRed - nBlue;
+    if (net >= 2) return b0;
+    return net >= 1 ? 'leanRed' : 'neutral';
+  }
+  if (isBlueBin(b0)) {
+    const net = nBlue - nRed;
+    if (net >= 2) return b0;
+    return net >= 1 ? 'leanBlue' : 'neutral';
+  }
+  return 'neutral';
+}
+
+const fnv = (h: number, s: string): number => { let x = h >>> 0; for (let i = 0; i < s.length; i++) x = Math.imul(x ^ s.charCodeAt(i), 0x01000193) >>> 0; return x; };
+function evSig(obs: PlayerObservation, e: Ev): string {
+  if (e.kind === 'prop') { const v = obs.voteHistory[e.i]; return `P${v.round}.${v.attempt}.${v.leader}.${v.team.join(',')}.${obs.allPlayerIds.filter((id) => v.votes[id] === true).join(',')}.${v.approved ? 1 : 0}`; }
+  if (e.kind === 'quest') { const q = obs.questHistory.find((x) => x.round === e.r); return `Q${e.r}.${q?.team.join(',')}.${q?.failCount ?? 0}`; }
+  const l = (obs.lakeHistory ?? [])[e.li];
+  return `L${l.round}.${l.holderId}.${l.targetId}.${l.declaredClaim}`;
+}
+
+const cache = new Map<string, MachineState>();
+const CACHE_MAX = 30000;
+
+function initialState(obs: PlayerObservation): MachineState {
+  const seats = new Map<string, SeatState>();
+  for (const id of obs.allPlayerIds) if (id !== obs.myPlayerId) seats.set(id, { id, bin: 'neutral', ahead: 'rational', source: 'rational', red: [], blue: [], pRed: 4 / 9, bits: 0, rejected: [] });
+  return { events: 0, seats, history: [], post: null, ability: new Map() };
+}
+
+/** 連鎖來源：鐵紅 x → 派過他、贊成過含他的隊的人；鐵藍 z → 他進鐵藍之後派隊沒放他的隊長。 */
+function chainSources(obs: PlayerObservation, me: string, seats: Map<string, SeatState>, propEvent: readonly number[]): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>();
+  const add = (id: string, key: string): void => { if (id === me || !seats.has(id)) return; const s = out.get(id) ?? new Set<string>(); s.add(key); out.set(id, s); };
+  const ironRed = [...seats.values()].filter((s) => s.bin === 'ironRed').map((s) => s.id);
+  const ironBlue = [...seats.values()].filter((s) => s.bin === 'ironBlue');
+  obs.voteHistory.forEach((v, i) => {
+    for (const x of ironRed) {
+      if (!v.team.includes(x)) continue;
+      if (v.leader !== x) add(v.leader, `C:${x}`);
+      if (v.attempt < 5) for (const id of obs.allPlayerIds) if (id !== x && v.votes[id] === true) add(id, `C:${x}`);
+    }
+    for (const z of ironBlue) {
+      if (z.ironBlueSince === undefined || (propEvent[i] ?? 0) <= z.ironBlueSince) continue;
+      if (!v.team.includes(z.id) && v.leader !== z.id) add(v.leader, `N:${z.id}`);
+    }
+  });
+  return out;
+}
+
+function step(obs: PlayerObservation, e: Ev, k: number, prevState: MachineState, opts: Readonly<BayesOptions>, thumbs: readonly string[], propEvent: readonly number[]): MachineState {
+  const me = obs.myPlayerId;
+  const view = prefixOf(obs, e);
+  const b = bayesWorlds(view, opts);
+  const label = eventLabel(obs, e);
+  machineStats.steps++;
+  if (b.worlds.length === 0) return { ...prevState, events: k };
+  const post: Post = { worlds: b.worlds, wts: b.wts, bitOf: b.bitOf };
+  const ability = abilityReads(publicView93(view), opts);
+  const prev = prevState.seats;
+  const src = sourceStatesM(view, me, post, ability, prev, thumbs);
+  const base = supportsOf(view, me, src, ability, prev);
+  const history = [...prevState.history];
+  // 鐵紅／鐵藍：接上鐵邏輯模組時用它的輸出（暫代版的鐵邏輯、連鎖、回溯都停用），自己只定偏紅／中立／偏藍
+  const ext = ironProviderRB();
+  const verdicts = new Map<string, IronVerdict>(ext ? ext(publicView93(view)).map((v) => [v.id, v] as const) : []);
+  const seats = new Map<string, SeatState>();
+  for (const [id, old] of prev) seats.set(id, { ...old, rejected: [...old.rejected], pRed: redShare(post, id), source: src.get(id) ?? 'rational', ahead: aheadClass(ability.get(id)?.bits ?? 0), bits: ability.get(id)?.bits ?? 0 });
+  const round = e.round;
+  const setBin = (s: SeatState, to: SpectrumBin, trigger: string): void => {
+    if (s.bin === to) return;
+    history.push({ event: k, round, eventLabel: label, seat: s.id, from: s.bin, to, trigger });
+    if (to === 'ironBlue') s.ironBlueSince = k;
+    if (s.bin === 'ironBlue') s.ironBlueSince = undefined;
+    if (to === 'ironRed' && s.red.some(isChainKey)) machineStats.chainIron++;
+    s.bin = to;
+  };
+  // 定格（反覆做：連鎖推論會帶出新的來源）
+  for (let iter = 0; iter < 6; iter++) {
+    const chain = ext ? new Map<string, Set<string>>() : chainSources(view, me, seats, propEvent);
+    let moved = false;
+    for (const s of seats.values()) {
+      const old = prev.get(s.id)!;
+      const bs = base.get(s.id)!;
+      const red = [...new Set([...bs.red, ...(chain.get(s.id) ?? [])])].filter((x) => !s.rejected.includes(x)).sort();
+      const blue = [...bs.blue].filter((x) => !s.rejected.includes(x)).sort();
+      const p = s.pRed;
+      const changedVsPrev = red.join('|') !== old.red.join('|') || blue.join('|') !== old.blue.join('|');
+      const changedNow = red.join('|') !== s.red.join('|') || blue.join('|') !== s.blue.join('|');
+      const ironNow = !ext && (p >= IRON_LOGIC || p <= 1 - IRON_LOGIC);
+      const addedNow = [...red.filter((x) => !s.red.includes(x)).map((x) => `+紅：${sourceKeyLabel(x)}`), ...blue.filter((x) => !s.blue.includes(x)).map((x) => `+藍：${sourceKeyLabel(x)}`)];
+      const removedNow = [...s.red.filter((x) => !red.includes(x)).map((x) => `−紅：${sourceKeyLabel(x)}`), ...s.blue.filter((x) => !blue.includes(x)).map((x) => `−藍：${sourceKeyLabel(x)}`)];
+      const trig = ironNow ? '鐵邏輯' : [...addedNow, ...removedNow].join('；') || [...red.filter((x) => !old.red.includes(x)).map((x) => `+紅：${sourceKeyLabel(x)}`), ...blue.filter((x) => !old.blue.includes(x)).map((x) => `+藍：${sourceKeyLabel(x)}`)].join('；');
+      s.red = red;
+      s.blue = blue;
+      const verdict = verdicts.get(s.id);
+      let lostIron = false;
+      if (ext) {
+        if (verdict) { if (s.bin !== verdict.state) { setBin(s, verdict.state, `鐵邏輯模組：${verdict.reason}`); moved = true; } continue; }
+        if (s.bin === 'ironRed' || s.bin === 'ironBlue') { setBin(s, 'neutral', '鐵邏輯模組：不再是鐵'); moved = true; lostIron = true; }
+      }
+      if (changedVsPrev || changedNow || lostIron || (ironNow && s.bin !== (p >= IRON_LOGIC ? 'ironRed' : 'ironBlue'))) {
+        let to = cappedBin(p, red, blue);
+        if (ext && to === 'ironRed') to = 'leanRed';
+        if (ext && to === 'ironBlue') to = 'leanBlue';
+        if (to !== s.bin) { setBin(s, to, trig); moved = true; }
+      }
+    }
+    if (ext) { enforceTotals(seats, history, k, e.round, label, false); if (!moved) break; continue; }
+    // 回溯：鐵紅超過 4 家
+    for (let guard = 0; guard < 9; guard++) {
+      const irons = [...seats.values()].filter((s) => s.bin === 'ironRed');
+      if (irons.length <= RED_MAX) break;
+      const cand = irons.filter((s) => s.pRed < IRON_LOGIC).sort((x, y) => (x.red.some(isChainKey) ? 0 : 1) - (y.red.some(isChainKey) ? 0 : 1) || x.pRed - y.pRed)[0];
+      if (!cand) break;
+      const bad = cand.red.filter(isChainKey).length > 0 ? cand.red.filter(isChainKey) : cand.red.slice(-1);
+      cand.rejected.push(...bad);
+      cand.red = cand.red.filter((x) => !bad.includes(x));
+      machineStats.backtrack++;
+      setBin(cand, cappedBin(cand.pRed, cand.red, cand.blue), `回溯：鐵紅超過 4 家，證偽 ${bad.map(sourceKeyLabel).join('、')}`);
+      moved = true;
+    }
+    enforceTotals(seats, history, k, e.round, label);
+    if (!moved) break;
+  }
+  return { events: k, seats, history, post, ability };
+}
+
+/** 總數：紅的格子 ≤ 4、藍的格子 ≤ 5；鐵紅滿 4 → 其他鐵藍；鐵藍滿 5 → 其他鐵紅。 */
+function enforceTotals(seats: Map<string, SeatState>, history: BinChange[], k: number, round: number, label: string, closure = true): void {
+  const set = (s: SeatState, to: SpectrumBin, trigger: string): void => {
+    if (s.bin === to) return;
+    history.push({ event: k, round, eventLabel: label, seat: s.id, from: s.bin, to, trigger });
+    if (to === 'ironBlue') s.ironBlueSince = k;
+    s.bin = to;
+  };
+  const all = [...seats.values()];
+  const reds = all.filter((s) => isRedBin(s.bin)).sort((a, b) => (a.bin === 'ironRed' ? 0 : 1) - (b.bin === 'ironRed' ? 0 : 1) || b.pRed - a.pRed);
+  for (const s of reds.slice(RED_MAX)) if (s.bin === 'leanRed') set(s, 'neutral', '總數：紅的格子至多 4 家');
+  const blues = all.filter((s) => isBlueBin(s.bin)).sort((a, b) => (a.bin === 'ironBlue' ? 0 : 1) - (b.bin === 'ironBlue' ? 0 : 1) || a.pRed - b.pRed);
+  for (const s of blues.slice(BLUE_MAX)) if (s.bin === 'leanBlue') set(s, 'neutral', '總數：藍的格子至多 5 家');
+  if (!closure) return;
+  if (all.filter((s) => s.bin === 'ironRed').length === RED_MAX) for (const s of all) if (s.bin !== 'ironRed') set(s, 'ironBlue', '總數：4 紅已定');
+  if (all.filter((s) => s.bin === 'ironBlue').length === BLUE_MAX) for (const s of all) if (s.bin !== 'ironBlue') set(s, 'ironRed', '總數：5 藍已定');
+}
+
+/**
+ * 這個觀察者到目前為止的五格狀態。`thumbs` = 派西的雙拇指（其他 []）。`optsKey` = 後驗設定的識別字串（快取用）。
+ * 觀察者是 `obs.myPlayerId`（忠臣、梅林、紅方要公開視角時，呼叫端先 `publicView93`）。
+ */
+export function spectrumMachine(obs: PlayerObservation, opts: Readonly<BayesOptions>, optsKey: string, thumbs: readonly string[] = []): MachineState {
+  const evs = eventsOf(obs);
+  const propEvent: number[] = [];
+  evs.forEach((e, k) => { if (e.kind === 'prop') propEvent[e.i] = k + 1; });
+  const viewKey = `${ironProviderRB() ? 'ext' : 'int'}|${optsKey}|${obs.myPlayerId}|${obs.myRole}|${(obs.knownEvils ?? []).join(',')}|${thumbs.join(',')}|${obs.publicLoyalView ? 1 : 0}|${obs.allPlayerIds.join(',')}`;
+  let h = fnv(0x811c9dc5, viewKey);
+  let state = initialState(obs);
+  for (let k = 0; k < evs.length; k++) {
+    h = fnv(h, evSig(obs, evs[k]));
+    const key = `${viewKey.length}|${h.toString(36)}|${k}`;
+    const hit = cache.get(key);
+    if (hit) { state = hit; continue; }
+    state = step(obs, evs[k], k + 1, state, opts, thumbs, propEvent);
+    if (cache.size >= CACHE_MAX) cache.clear();
+    cache.set(key, state);
+  }
+  return state;
+}
+
+/** 決策用的格子分數（每一個隊員，自己除外）。 */
+export const BIN_SCORE: Readonly<Record<SpectrumBin, number>> = { ironRed: -10, leanRed: -3, neutral: 0, leanBlue: 1, ironBlue: 2 };
+/** 超前未定、拇指未定的人各扣 1（P1、P2、L2：避開還沒定的拇指與像能力者的人）。 */
+export const AVOID_SCORE = -1;
+
+export function seatScore(s: SeatState | undefined): number {
+  if (!s) return 0;
+  return BIN_SCORE[s.bin] + (s.source === 'unverified' || s.source === 'thumbPending' ? AVOID_SCORE : 0);
+}
+
+export function binLabel(b: SpectrumBin): string { return SPECTRUM_LABEL[b]; }
