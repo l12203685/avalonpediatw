@@ -58,6 +58,8 @@ import { goodCleanVoteReject, goodKeyVoteReject, goodTailVote } from '../GoodCle
 import { loyalTailWhiteNow, mpTailWhiteNow } from '../GoodVoteAlt';
 import { exposedWhiteNowWC } from '../wikicov/ExposedWhite';
 import { rbrR4TeamWC } from '../wikicov/RbrR4';
+import { noNextTailTeamWC } from '../wikicov/NoNextTail';
+import { oberonHideNowWC } from '../wikicov/OberonHide';
 import { redCleanWhiteNow, redKeyWhiteVote, redLoyalLeadEarlyNow, redNormalVoteNow, redVoteCritical } from '../RedVoteCamouflage';
 import { redCleanLookTeam, redDivisionReject } from '../RedRound4';
 import { goodCleanLeadTeam } from '../GoodRound5';
@@ -1230,6 +1232,15 @@ export class ForwardAgent implements AvalonAgent {
         || teamGateBreach(obs, certaintyFor(obs), team, obs.currentRound ?? 1, this.gates) === null) && !ownVoteRejects(t, obs, team) && this.thumbOk39(obs, team);
       const rbr = rbrR4TeamWC(t, obs, d.action.teamIds, ok);
       if (rbr) return { ...d, action: { type: 'team_select', teamIds: rbr }, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → red-blue-red: not the R2 team whole (wiki gap 2)` } };
+    }
+    // 百科覆蓋缺口 4 `wcNoNextTailWC`（wikicov/NoNextTail.ts；百科 W21-10、W206-15）：相認紅隊長帶隊友時不帶下一局的尾家。關著：不變。
+    if (d.action.type === 'team_select' && (this.baseline.tuning.wcNoNextTailWC ?? 0) > 0) {
+      const nt = noNextTailTeamWC(this.baseline.tuning, obs, d.action.teamIds, (team) => observerTeamBreach(obs, team) === null);
+      if (nt) return { ...d, action: { type: 'team_select', teamIds: nt }, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → with a teammate: not next round's tail leader (wiki gap 4)` } };
+    }
+    // 百科覆蓋缺口 5 `wcOberonHideWC`（wikicov/OberonHide.ts；百科 W156-4、W32-3）：奧伯倫確認隊上有夠多相認紅才藏。聽牌照舊（A1 不動）。關著：不變。
+    if (d.action.type === 'quest_vote' && d.action.vote === 'fail' && oberonHideNowWC(this.baseline.tuning, obs, true)) {
+      return this.ruleDecision(obs, { type: 'quest_vote', vote: 'success' }, 'oberon: a sure recognised red on the mission fails it (wiki gap 5)');
     }
     // RSI red-blue `redHideMidRB` (owner 12/03「出失敗的時機與機率」): a red alone on an R3+ mission before red's match point plays success at a rate (A1 untouched).
     if (d.action.type === 'quest_vote' && d.action.vote === 'fail' && (this.baseline.tuning.redHideMidRB ?? 0) > 0
