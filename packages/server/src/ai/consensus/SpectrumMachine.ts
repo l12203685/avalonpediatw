@@ -41,7 +41,7 @@ import type { PlayerObservation, VoteRecord } from '../types';
 import { bayesWorlds, type BayesOptions } from '../belief/BayesBelief';
 import { publicView93 } from '../Round93';
 import { buildCertainty } from '../belief/Certainty';
-import { ironProviderRB, type IronVerdict } from './ironInterface';
+import { ironProviderGenRB, ironProviderRB, type IronVerdict } from './ironInterface';
 import { abilityReads, dirtyIn, redShare, SPECTRUM_LABEL, spectrumBin, type AbilityRead, type Post, type SpectrumBin } from './ConsensusLayer';
 
 /** 軸 2：合理／待定／超前。 */
@@ -500,7 +500,7 @@ export function spectrumMachine(obs: PlayerObservation, opts: Readonly<BayesOpti
   const evs = eventsOf(obs);
   const propEvent: number[] = [];
   evs.forEach((e, k) => { if (e.kind === 'prop') propEvent[e.i] = k + 1; });
-  const viewKey = `${ironProviderRB() ? 'ext' : 'int'}|${optsKey}|${obs.myPlayerId}|${obs.myRole}|${(obs.knownEvils ?? []).join(',')}|${thumbs.join(',')}|${obs.publicLoyalView ? 1 : 0}|${obs.allPlayerIds.join(',')}`;
+  const viewKey = `${ironProviderRB() ? 'ext' : 'int'}${ironProviderGenRB()}|${optsKey}|${obs.myPlayerId}|${obs.myRole}|${(obs.knownEvils ?? []).join(',')}|${thumbs.join(',')}|${obs.publicLoyalView ? 1 : 0}|${obs.allPlayerIds.join(',')}`;
   let h = fnv(0x811c9dc5, viewKey);
   let state = initialState(obs);
   for (let k = 0; k < evs.length; k++) {

@@ -7,7 +7,7 @@ import { buildScenario, observationOf, type ScenarioAsk, type ScenarioFixture } 
 import { bayesOptionsOf, bayesWorlds } from '../belief/BayesBelief';
 import { publicView93 } from '../Round93';
 import { abilityReads, consensusOf, consensusTerms, dirtyIn, redShare, sourceStates, spectrumBin, tiltPost, topGood, type Post } from './ConsensusLayer';
-import { classOf, consensusActRB, consensusStats, consensusTeamRB, machineOf, ruleVector, teamViolates } from './ConsensusTeam';
+import { classOf, consensusActRB, consensusLakeRB, consensusStats, consensusTeamRB, machineOf, ruleVector, teamViolates } from './ConsensusTeam';
 import { avoids, machineStats, spectrumMachine, type SeatState } from './SpectrumMachine';
 import { setIronProviderRB, verdictsFromIronRead, type IronReadLike } from './ironInterface';
 import { CONSENSUS_DEFAULTS_RB, CONSENSUS_TUNING_KEYS_RB } from './consensusTuning';
@@ -295,6 +295,25 @@ describe('consensus team pick', () => {
     const ra: AgentAction = { type: 'team_select', teamIds: team('0123') };
     const rr = consensusTeamRB(T({ consensusLayerRB: 8 }), red, ra, ALLOW);
     if (rr.type === 'team_select') expect(rr.teamIds.filter((id) => [P('0'), P('7'), P('8')].includes(id)).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('lake: information maximisation, not the five-bin must-pick (owner 12/05): keep the engine target unless it sits in an iron bin', () => {
+    const obs = obsAt(REC, { kind: 'team', seat: '1' });
+    setIronProviderRB(() => [{ id: P('6'), state: 'ironBlue', reason: '測試' }, { id: P('9'), state: 'leanRed', reason: '測試' }]);
+    try {
+      const tu = T({ consensusLayerRB: 1 });
+      const valid = team('235689');
+      // 偏紅的人照樣可以湖（湖他有資訊）；引擎的目標不在鐵格 → 不動
+      expect(consensusLakeRB(tu, obs, P('9'), valid)).toBe(P('9'));
+      expect(consensusLakeRB(tu, obs, P('5'), valid)).toBe(P('5'));
+      // 鐵藍湖了沒有資訊 → 換成不在鐵格、結果最不確定的人
+      const r = consensusLakeRB(tu, obs, P('6'), valid);
+      expect(r).not.toBe(P('6'));
+      const m = machineOf(tu, obs, 'loyal');
+      expect(['ironBlue', 'ironRed']).not.toContain(m.seats.get(r)!.bin);
+    } finally {
+      setIronProviderRB(undefined);
+    }
   });
 
   it('assassin: the public iron blue first, but never a red teammate (Oberon is revealed at the assassination)', () => {

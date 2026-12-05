@@ -13,8 +13,9 @@
  *   都不行就不動並記下來（`ruleBlocked`）。
  * 投票（`consensusVoteRB`）：隊上有鐵紅或偏紅 → 反對；有鐵藍沒被放、隊上卻有可以換掉的非鐵藍隊員（隊長除外）→ 反對。
  *   其他情況照引擎原本的票（規則只會強迫反對，不會強迫贊成）。強制局沒有投票。第 4 次提議一樣照規則（否決之後是下一家的強制局）。
- * 湖（`consensusLakeRB`）：合法目標裡，偏紅、鐵紅不選；鐵藍也不湖（湖他沒有資訊，公開證明是好人的人更是 INV-SB-LG 禁止的）；
- *   照偏藍 → 中立 挑最前面那一格；引擎原本的目標在那一格就不動。沒有這樣的目標 → 不動。派西用忠臣的格子（INV-PL2）。
+ * 湖（`consensusLakeRB`）：站長 12/05 裁定（轉述）：「鐵藍必選」只用在派票，湖中照好人資訊最大化。五格的必選、排除都不套；
+ *   引擎原本的湖（`goodLakeInfoMax`，預設開）就是資訊最大化，照它。只有它挑到五格裡的鐵藍或鐵紅（湖了沒有資訊）時才換：
+ *   合法目標裡不在鐵格、不違反 `observerLakeBreach` 的人，挑結果最不確定的（二元熵最大＝結果最能改變好人判斷）。派西用忠臣的格子（INV-PL2）。
  * 派隊另外守住硬不變量 INV-PR1、INV-K1（`hardOk`）。
  * 刺殺（`consensusKillRB`，紅方位元 8）：候選＝不是已知隊友的人，照（公開視角的）鐵藍 → 偏藍 → 中立 → 偏紅 → 鐵紅；
  *   同一格裡超前方向對／延伸的人先、超前未定其次。引擎原本的目標在最前面那一格就不動。
@@ -236,13 +237,14 @@ export function consensusLakeRB(tuning: Readonly<AgentTuning>, obs: PlayerObserv
   // 派西的湖用忠臣的格子（INV-PL2：派西湖的人＝帶著「兩根拇指剛好一紅」的忠臣會湖的人）
   // （同一份觀察、角色換成忠臣，拇指照留——和不變量檢查用的觀察一樣；位元 1、2 都開時兩邊才會一致）
   const m = kind === 'percival' ? machineOf(tuning, { ...obs, myRole: 'loyal' }, 'loyal') : machineOf(tuning, obs, kind);
-  const tier = (id: string): number => { const s = m.seats.get(id); return s ? TIER[s.bin] : 2; };
-  // 鐵藍不湖（湖他沒有資訊；公開證明是好人的人更是 INV-SB-LG 禁止的）；紅的格子不湖
-  const ok = valid.filter((id) => tier(id) >= 1 && tier(id) <= 2 && observerLakeBreach(obs, obs.myPlayerId, id) === null);
+  // 資訊最大化：鐵藍、鐵紅湖了沒有資訊。引擎的目標不在鐵格就照引擎（它本身就是資訊最大化）
+  const iron = (id: string): boolean => { const b = m.seats.get(id)?.bin; return b === 'ironBlue' || b === 'ironRed'; };
+  if (!iron(target)) return target;
+  const ok = valid.filter((id) => !iron(id) && observerLakeBreach(obs, obs.myPlayerId, id) === null);
   if (ok.length === 0) return target;
-  const best = Math.min(...ok.map(tier));
-  if (ok.includes(target) && tier(target) === best) return target;
-  const group = ok.filter((id) => tier(id) === best);
+  const info = (id: string): number => { const p = Math.min(Math.max(m.seats.get(id)?.pRed ?? 0.5, 1e-9), 1 - 1e-9); return -(p * Math.log2(p) + (1 - p) * Math.log2(1 - p)); };
+  const best = Math.max(...ok.map(info));
+  const group = ok.filter((id) => info(id) >= best - 1e-9);
   consensusStats.lake.swap++;
   return group.map((id) => [id, hash01(`${obs.myPlayerId}|lake|${id}`)] as const).sort((a, b) => a[1] - b[1])[0][0];
 }

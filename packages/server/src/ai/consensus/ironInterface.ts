@@ -43,9 +43,17 @@ export const defaultIronProvider: IronProvider = (obs) =>
 /** undefined = 預設模組；null = 不接（暫代版）；其他 = 測試或量測換上的模組。 */
 let provider: IronProvider | null | undefined;
 
+/** 每換一次模組加一（狀態機的快取鍵用：換了模組，舊的格子不能再用）。 */
+let generation = 0;
+
 /** 換上（傳 null = 拿掉、undefined = 回到預設）鐵邏輯模組。 */
 export function setIronProviderRB(p: IronProvider | null | undefined): void {
+  if (p !== provider) generation++;
   provider = p;
+}
+
+export function ironProviderGenRB(): number {
+  return generation;
 }
 
 export function ironProviderRB(): IronProvider | null {
