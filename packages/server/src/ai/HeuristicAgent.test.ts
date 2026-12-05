@@ -1760,7 +1760,8 @@ describe('HeuristicAgent · batch 7 fix #3 (Oberon 5-point strategy)', () => {
       const obs = oberonTeamVoteObs({
         round: 3,
         onTeam: false,
-        proposedTeam: ['P2', 'P3', 'P4'],
+        // 鐵邏輯（IronGate.ts，站長 2026-12-05；沒有開關）：五人局兩紅：自己若是好人，和自己同在失敗 R2 的 P5 是鐵紅，剩下一紅在 P2 P3 P4 之中 → P2 P3 P4 這一隊一定有紅（V-CERT，站長 12/05「a > b x」同型、wiki-226 W226-3），贊成會被讀成鐵紅。外白本身沒被擋：換成不一定有紅的兩人隊 P2 P3。
+        proposedTeam: ['P2', 'P3'],
         questHistory: [
           quest(1, ['P2', 'P3'], 'success', 0),
           quest(2, ['P1', 'P5'], 'fail', 1),    // Oberon (P1) on failed R2 → firstFailedRound=2
@@ -1823,7 +1824,8 @@ describe('HeuristicAgent · batch 7 fix #3 (Oberon 5-point strategy)', () => {
       const obs = oberonTeamVoteObs({
         round: 4,
         onTeam: false,
-        proposedTeam: ['P2', 'P3', 'P4'],
+        // 鐵邏輯（IronGate.ts，站長 2026-12-05；沒有開關）：五人局兩紅：自己若是好人，和自己同在失敗 R2 的 P5 是鐵紅，剩下一紅在 P2 P3 P4 之中 → P2 P3 P4 這一隊一定有紅（V-CERT，站長 12/05「a > b x」同型、wiki-226 W226-3），贊成會被讀成鐵紅。外白本身沒被擋：換成不一定有紅的兩人隊 P2 P3。
+        proposedTeam: ['P2', 'P3'],
         questHistory: [
           quest(1, ['P2', 'P3'], 'success', 0),
           quest(2, ['P1', 'P5'], 'fail', 1),    // Oberon (P1) on team, failed
@@ -1913,7 +1915,8 @@ describe('HeuristicAgent · batch 7 fix #3 (Oberon 5-point strategy)', () => {
       const obs = oberonTeamVoteObs({
         round: 5,
         onTeam: false,
-        proposedTeam: ['P2', 'P3', 'P4'],
+        // 鐵邏輯（IronGate.ts，站長 2026-12-05；沒有開關）：五人局兩紅：失敗的 R2 在這五人裡只有 P5（P6 不在局內）→ P5 鐵紅，剩下一紅在 P2 P3 P4 之中 → P2 P3 P4 一定有紅（V-CERT，wiki-226 W226-3），贊成會被讀成鐵紅。外白本身沒被擋：換成不一定有紅的兩人隊 P2 P3。
+        proposedTeam: ['P2', 'P3'],
         questHistory: [
           quest(1, ['P2', 'P3'], 'success', 0),
           quest(2, ['P5', 'P6'], 'fail', 1),    // Prior fail exists
@@ -2105,13 +2108,14 @@ describe('HeuristicAgent · team-aware vote rewire (Edward 2026-04-30)', () => {
   // reasoning.
   /** Batch 1D's decision gates off (the pyramid thresholds alone). */
   const GATES_OFF: Partial<AgentTuning> = { mustFailGate: false, teamDominanceGate: false };
-  function approveRate(obs: PlayerObservation, samples: number, tuning?: Partial<AgentTuning>): number {
+  function approveRate(obs: PlayerObservation, samples: number, tuning?: Partial<AgentTuning>, direct = false): number {
     let approves = 0;
     for (let i = 0; i < samples; i++) {
       const agent = new HeuristicAgent(obs.myPlayerId, 'hard', undefined, tuning);
       agent.onGameStart(obs);
       agent._ingestForTesting(obs);
-      const action = agent.act({ ...obs, gamePhase: 'team_vote' });
+      // direct：量閘門之前的評分本身（actDirect 不經過最後一步的鐵邏輯閘門；正式的 act 一定經過）。
+      const action = direct ? agent.actDirect({ ...obs, gamePhase: 'team_vote' }) : agent.act({ ...obs, gamePhase: 'team_vote' });
       if (action.type === 'team_vote' && action.vote === true) approves++;
     }
     return approves / samples;
@@ -2154,7 +2158,9 @@ describe('HeuristicAgent · team-aware vote rewire (Edward 2026-04-30)', () => {
     expect(approveRate(obs, 20)).toBe(0);
     // Round 26 `beliefUnified`: the pyramid now reads the decision posterior (bot tables, cells, tempering), which in this
     // fixture sees that every 3-seat team holds a red; the pyramid-threshold scorer under test is the one before (human tables).
-    const rate = approveRate(obs, 500, { ...GATES_OFF, beliefUnified: false });
+    // 鐵邏輯（IronGate.ts，站長 2026-12-05；沒有開關）：五人局兩紅，自己不在的三人隊在「自己是好人」的視角一定有紅（V-CERT，wiki-226 W226-3；也是 wiki-38 W38-2 外白上限：
+    // 自己＋三人＝4 個認定好人 > 3 個好人）——上一行已經是 0。這裡量的是閘門之前的評分（actDirect），不是關閘門。
+    const rate = approveRate(obs, 500, { ...GATES_OFF, beliefUnified: false }, true);
     // Team looks clean (pyramid neutral, no anomalies) → approve dominates.
     expect(rate).toBeGreaterThan(0.85);
   });
@@ -2182,7 +2188,8 @@ describe('HeuristicAgent · team-aware vote rewire (Edward 2026-04-30)', () => {
     // R4 of a 5-player game needs one fail: the same must-fail team as above (batch 1D gate).
     expect(approveRate(obs, 20)).toBe(0);
     // Round 56b: the pyramid thresholds under test predate the leader-viewpoint reading (V3P, default since 2026-11-20).
-    const rate = approveRate(obs, 500, { ...GATES_OFF, viewpoint53: 0, viewpointPow53: 0 });
+    // 鐵邏輯（IronGate.ts，站長 2026-12-05；沒有開關）：同上（V-CERT／W38-2），量閘門之前的評分（actDirect）。
+    const rate = approveRate(obs, 500, { ...GATES_OFF, viewpoint53: 0, viewpointPow53: 0 }, true);
     // Mid-clean team, all members under TEAM_RED_MID_MAX → approve.
     expect(rate).toBeGreaterThan(0.85);
   });
@@ -3252,7 +3259,9 @@ describe('HeuristicAgent · batch 10 Point 3 (red outer-white limit)', () => {
         gamePhase:    'team_vote',
         currentRound: 3,
         currentLeader: 'P2',
-        proposedTeam: ['P2', 'P3', 'P4'],
+        // 鐵邏輯（IronGate.ts，站長 2026-12-05；沒有開關）：五人局自己不在的三人隊，在「自己若是好人」的視角一定有紅（V-CERT，wiki-226 W226-3），紅方贊成會被讀成鐵紅
+        // （紅方例外只有已經鐵紅、刻意出手而且值得）。挺隊友本身沒被擋：換成不一定有紅的兩人隊。
+        proposedTeam: ['P2', 'P3'],
         allPlayerIds: ['P1', 'P2', 'P3', 'P4', 'P5'],
       });
       // Voting for a team with ally on it: short-circuit `hasAlly` branch

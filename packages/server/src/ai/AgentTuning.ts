@@ -164,8 +164,9 @@
 import { AVALON_CONFIG } from '@avalon/shared';
 import type { PlayerObservation } from './types';
 import { lockIronLogic } from './IronLogic';
+import { CONSENSUS_DEFAULTS_RB, CONSENSUS_ENV_RB, CONSENSUS_ON_RB, CONSENSUS_TUNING_KEYS_RB, describeConsensusRB, isConsensusKeyRB, parseConsensusFlagRB, type ConsensusTuningRB } from './consensus/consensusTuning';
 
-export interface AgentTuning {
+export interface AgentTuning extends ConsensusTuningRB {
   /** R3+ 正常票先驗：加到正常票候選的分數；0 = 關閉。 */
   r3NormalVotePrior: number;
   /** 正常票先驗只套用在紅方（藍方不加）；補充實驗用，見 strength_benchmark.md。 */
@@ -2054,6 +2055,7 @@ export interface AgentTuning {
 export type AgentTuningKey = keyof AgentTuning;
 
 export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
+  ...CONSENSUS_TUNING_KEYS_RB,
   'r3NormalVotePrior',
   'r3NormalVotePriorEvilOnly',
   'evilLakeClaimAlwaysGood',
@@ -2494,6 +2496,7 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
 
 /** 2026-10-12 之前的行為：所有開關關閉。 */
 export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
+  ...CONSENSUS_DEFAULTS_RB,
   r3NormalVotePrior: 0,
   r3NormalVotePriorEvilOnly: false,
   evilLakeClaimAlwaysGood: false,
@@ -3084,6 +3087,7 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
  * 整個退回舊的線上做法：AVALON_BOT_LAKE_VIA_AGENT=0（GameServer）。
  */
 export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
+  ...CONSENSUS_ON_RB,
   r3NormalVotePrior: 0.6,
   r3NormalVotePriorEvilOnly: true,
   evilLakeClaimAlwaysGood: false,
@@ -3527,6 +3531,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
 
 /** 環境變數名稱（值：數字開關用數字，布林開關用 1/0/true/false）。 */
 export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object.freeze({
+  ...CONSENSUS_ENV_RB,
   r3NormalVotePrior: 'AVALON_TUNING_R3_NORMAL_VOTE_PRIOR',
   r3NormalVotePriorEvilOnly: 'AVALON_TUNING_R3_NORMAL_VOTE_PRIOR_EVIL_ONLY',
   evilLakeClaimAlwaysGood: 'AVALON_TUNING_EVIL_LAKE_CLAIM_GOOD',
@@ -3985,6 +3990,7 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
   if (!AGENT_TUNING_KEYS.includes(name)) {
     throw new Error(`unknown tuning flag "${name}" (known: ${AGENT_TUNING_KEYS.join(', ')})`);
   }
+  const consensusRB = parseConsensusFlagRB(name, raw); if (consensusRB) return consensusRB;
   if (name === 'r3NormalVotePrior') {
     const value = raw === undefined ? 0.6 : Number.parseFloat(raw);
     if (!Number.isFinite(value)) throw new Error(`r3NormalVotePrior needs a number, got "${raw}"`);
@@ -5301,6 +5307,7 @@ export function describeAgentTuning(t: AgentTuning): string {
   if (t.r3NormalVotePrior !== 0) parts.push(`r3NormalVotePrior=${t.r3NormalVotePrior}`);
   for (const key of AGENT_TUNING_KEYS) {
     if (key === 'r3NormalVotePrior') continue;
+    if (isConsensusKeyRB(key)) { parts.push(...describeConsensusRB(t, key)); continue; }
     if (key === 'r3NormalVotePriorEvilOnly' && t.r3NormalVotePrior === 0) continue;
     if (key === 'teamPassRank') { if (t.teamPassRank) parts.push(`teamPassRank=${t.teamPassRank}`); continue; }
     if (key === 'trembleConventions56b') { if (t.trembleConventions56b) parts.push(`trembleConventions56b=${t.trembleConventions56b}`); continue; }

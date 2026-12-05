@@ -160,6 +160,18 @@ export const INVARIANTS: readonly InvariantSpec[] = [
     rule: 'an AI騎士 good leader\'s proposal, after the residual / imitation layer (and the mood layer), passes every engine logic gate: not strictly dominated along the lake chain (A in ⇒ everyone A declared good in, or A out), not must-fail, no seat it declared red itself when one fail decides, no seat it proved red, no red Merlin sees — on the arena / practice-room path (KnightAgent) and on the 模擬瓦 「AI騎士 會派」 answer' },
   { id: 'INV-KN-V', refs: ['owner 2026-12-02', 'K1′', 'C2', 'P2'], kind: 'hard', status: 'enforced', side: 'good',
     rule: 'an AI騎士 good voter never approves, after the residual / imitation layer (and the mood layer), a non-forced R3+ team the engine\'s vote gate rejects (dominated, must-fail, own declared red on a one-fail team)' },
+  // 2026-12-05（站長「從任意第三方去讀每個人的主觀視角，也必須成立」；docs/ai/iron_logic_full.md）：鐵邏輯閘門（IronGate.ts）＋讀法（IronRead.ts）。
+  // 主觀視角 W_S = 公開確定（任務失敗張數、A0 湖、紅的人數上限）∩「S 是好人」∩ 之前讀到的鐵紅（連坐）。沒有開關。
+  { id: 'INV-IR-T', refs: ['owner 2026-12-05', 'wiki-66', 'wiki-90', 'wiki-38', 'wiki-206'], kind: 'hard', status: 'enforced', side: 'all',
+    rule: 'no leader (any role, forced fifth included for blue) sends a team that a third party reading the leader\'s subjective view W_S proves a red would send: an iron red of W_S on it (R-RED), certainly a red on it (R-CERT, 「a > b x」), a lake-chain holder in and the seat it declared good out (R-CHAIN, 「a > b o」; the leader himself excepted), an iron blue of W_S left out for a non-iron-blue (R-BLUE), a member m in while m\'s own iron blues are left out (R-TRUST, wiki-90), this round\'s endorsements plus the team not all good (R-OVER, wiki-38/206; gate only) — exempt: red already iron red; red deliberately and worthwhile (the team surely fails — its known reds suffice or its own certainty proves it — and the team must go or red already has two fails); a protect round (two fails needed) where red cannot see the needed reds; no team passes both the iron rules and the seat\'s own gates (its own lake-proven reds, its own must-fail) — private truth wins (A0)' },
+  { id: 'INV-IR-V', refs: ['owner 2026-12-05', 'wiki-66', 'wiki-38', 'wiki-206'], kind: 'hard', status: 'enforced', side: 'all',
+    rule: 'no voter (any role, R1-R2 included) approves a non-forced team holding an iron red of its W_S (V-RED) or certainly a red (V-CERT), or (blue) one that makes this round\'s endorsements not all good (V-OVER) — same red exemptions as INV-IR-T' },
+  { id: 'INV-IR-L', refs: ['owner 2026-12-05', 'A2'], kind: 'hard', status: 'enforced', side: 'all',
+    rule: 'no lake holder (any role) inspects an iron red of its W_S (L-RED) or an iron blue of its W_S except 還湖 (L-BLUE) — exempt: a holder already iron red; no other legal target' },
+  { id: 'INV-IR-D', refs: ['owner 2026-12-05', 'A0', 'C8'], kind: 'hard', status: 'enforced', side: 'red',
+    rule: 'no red holder declares a seat good that is iron red in its W_S, or evil that is iron blue in its W_S (L-DECL; blue tells the truth, A0) — exempt: a holder already iron red; neither claim fits' },
+  { id: 'INV-IR-LOCK', refs: ['owner 2026-12-05', 'owner 2026-12-02'], kind: 'structural', status: 'enforced', side: 'all',
+    rule: 'the iron-logic gate runs unconditionally as the last step of HeuristicAgent.act, ForwardAgent.decide, KnightAgent.act, the 模擬瓦 knight team answer and every lake path (LakePolicy, HeuristicAgent / KnightAgent lake, red declarations); IronGate.ts / IronRead.ts read no AgentTuning field and no environment variable (IronGate.test.ts)' },
 ];
 
 export function invariantById(id: string): InvariantSpec {

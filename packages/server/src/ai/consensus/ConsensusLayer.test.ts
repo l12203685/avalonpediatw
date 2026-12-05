@@ -1,0 +1,339 @@
+/**
+ * 共識層（consensus/）：開關、像能力者的程度、來源的信任狀態、交叉堆疊、派隊。只有座位（0 = 10家）；局面是匿名重建的。
+ */
+import { describe, expect, it } from 'vitest';
+import { AGENT_TUNING_ENV, DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, describeAgentTuning, parseTuningFlag, tuningFromEnv, type AgentTuning } from '../AgentTuning';
+import { buildScenario, observationOf, type ScenarioAsk, type ScenarioFixture } from '../scenarios/scenarioSuite';
+import { bayesOptionsOf, bayesWorlds } from '../belief/BayesBelief';
+import { publicView93 } from '../Round93';
+import { abilityReads, consensusOf, consensusTerms, dirtyIn, redShare, sourceStates, spectrumBin, tiltPost, topGood, type Post } from './ConsensusLayer';
+import { classOf, consensusActRB, consensusLakeRB, consensusStats, consensusTeamRB, machineOf, ruleVector, teamViolates } from './ConsensusTeam';
+import { avoids, machineStats, spectrumMachine, type SeatState } from './SpectrumMachine';
+import { setIronProviderRB, verdictsFromIronRead, type IronReadLike } from './ironInterface';
+import { CONSENSUS_DEFAULTS_RB, CONSENSUS_TUNING_KEYS_RB } from './consensusTuning';
+import type { AgentAction, PlayerObservation } from '../types';
+
+// 0 刺客、7 莫甘娜、8 莫德雷德、6 奧伯倫、4 派西、3 梅林
+const ROLES = '078643';
+// 第 3 局第 1 次（0 家）被否決，下一個隊長是 1 家（忠臣）
+const REC = ['134', '245', '356', '467', '159', 'ooo', '6789', '7890', '8901', '1590 23+', 'ooox', '0>4 o', '0123'];
+const P = (s: string): string => `P${s === '0' ? 10 : s}`;
+const team = (t: string): string[] => [...t].map(P);
+function obsAt(record: string[], ask: ScenarioAsk): PlayerObservation {
+  return observationOf(buildScenario({ id: 'cl', cls: 'x', title: 'x', source: 'x', roles: ROLES, record, ask, expect: [] } as ScenarioFixture));
+}
+const T = (over: Partial<AgentTuning>): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, ...over });
+const ALLOW = (): boolean => true;
+const postOf = (obs: PlayerObservation): Post => { const b = bayesWorlds(obs, bayesOptionsOf(T({}))); return { worlds: b.worlds, wts: b.wts, bitOf: b.bitOf }; };
+
+describe('consensus layer knobs', () => {
+  it('default: the blue bits on (7, owner 12/05), red bit 8 off; legacy off; parse, env, describe', () => {
+    expect(DEFAULT_AGENT_TUNING.consensusLayerRB).toBe(7);
+    expect(DEFAULT_AGENT_TUNING.consensusLayerRB & 8).toBe(0);
+    expect(LEGACY_AGENT_TUNING.consensusLayerRB).toBe(0);
+    for (const k of CONSENSUS_TUNING_KEYS_RB) {
+      if (k !== 'consensusLayerRB') expect(DEFAULT_AGENT_TUNING[k]).toBe(CONSENSUS_DEFAULTS_RB[k]);
+      expect(AGENT_TUNING_ENV[k]).toMatch(/^AVALON_TUNING_CONSENSUS_/);
+    }
+    expect(parseTuningFlag('consensusLayerRB')).toEqual({ consensusLayerRB: 15 });
+    expect(parseTuningFlag('consensusLayerRB=3')).toEqual({ consensusLayerRB: 3 });
+    expect(parseTuningFlag('consensusAbilityRB=-0.5')).toEqual({ consensusAbilityRB: -0.5 });
+    expect(() => parseTuningFlag('consensusLayerRB=16')).toThrow();
+    expect(() => parseTuningFlag('consensusLayerRB=1.5')).toThrow();
+    expect(() => parseTuningFlag('consensusCascadeRB=2')).toThrow();
+    expect(tuningFromEnv({ AVALON_TUNING_CONSENSUS_LAYER_RB: '1' })).toEqual({ consensusLayerRB: 1 });
+    expect(describeAgentTuning(LEGACY_AGENT_TUNING)).toBe('legacy');
+    expect(describeAgentTuning({ ...LEGACY_AGENT_TUNING, consensusLayerRB: 5 })).toBe('consensusLayerRB=5');
+    // weights print only with the switch on and when they differ from the default
+    expect(describeAgentTuning({ ...LEGACY_AGENT_TUNING, consensusRespectRB: 0.9 })).toBe('legacy');
+    expect(describeAgentTuning({ ...LEGACY_AGENT_TUNING, consensusLayerRB: 1, consensusRespectRB: 0.9 })).toBe('consensusLayerRB=1,consensusRespectRB=0.9');
+  });
+
+  it('off: the same action object, no counters', () => {
+    const obs = obsAt(REC, { kind: 'team', seat: '1' });
+    const a: AgentAction = { type: 'team_select', teamIds: team('1459') };
+    const before = JSON.stringify(consensusStats.seen);
+    expect(consensusTeamRB(T({ consensusLayerRB: 0 }), obs, a, ALLOW)).toBe(a);
+    expect(JSON.stringify(consensusStats.seen)).toBe(before);
+  });
+});
+
+describe('consensus terms', () => {
+  it('ability: every other seat gets a value in [0, 1); a leader who sends a team the public view finds dirty reads more ability-like', () => {
+    // R2: 6 sends the R1 team that failed twice back — a loyal with only the public record would not
+    const rec = ['134', '245', '356', '467', '578', 'oxx', '5781'];
+    const obs = obsAt(rec, { kind: 'team', seat: '7' });
+    const ab = abilityReads(publicView93(obs), bayesOptionsOf(T({})));
+    expect(ab.has(obs.myPlayerId)).toBe(false);
+    for (const r of ab.values()) { expect(r.a).toBeGreaterThanOrEqual(0); expect(r.a).toBeLessThan(1); expect(r.bits).toBeCloseTo(r.prop + r.vote + r.lake, 9); }
+    expect(ab.get(P('6'))!.prop).toBeGreaterThan(ab.get(P('1'))!.prop);
+  });
+
+  it('abnormal votes add vote bits; normal votes add none', () => {
+    const obs = obsAt(['134', '245 3+ 6+', '356'], { kind: 'team', seat: '4' });
+    const ab = abilityReads(publicView93(obs), bayesOptionsOf(T({})));
+    expect(ab.get(P('6'))!.vote).toBeGreaterThan(0);
+    expect(ab.get(P('8'))!.vote).toBe(0);
+  });
+
+  it('Percival: thumbs pending until one is believed Merlin; then merlin / fake', () => {
+    const obs = { ...obsAt(REC, { kind: 'team', seat: '1' }), myPlayerId: P('4'), myRole: 'percival', knownWizards: team('37') } as PlayerObservation;
+    const opts = bayesOptionsOf(T({}));
+    const own = postOf(obs);
+    const ab = abilityReads(obs, opts);
+    const pend = sourceStates(obs, ab, own, team('37'), 0.999);
+    expect(pend.get(P('3'))!.state).toBe('pending');
+    expect(pend.get(P('7'))!.state).toBe('pending');
+    // a lower bar: the thumb believed Merlin is extended, the other one is read the other way round
+    const p3 = 1 - redShare(own, P('3'));
+    const sure = sourceStates(obs, ab, own, team('37'), Math.min(0.99, Math.max(0.5, Math.max(p3, 1 - p3) - 1e-6)));
+    const st = [sure.get(P('3'))!.state, sure.get(P('7'))!.state].sort();
+    expect(st).toEqual(['fake', 'merlin']);
+    expect(sure.get(P('1'))!.state).toBe('respect');
+  });
+
+  it('cascade: a repeated endorsement counts δ of the first; δ = 1 counts in full', () => {
+    const obs = obsAt(['134', '245', '356'], { kind: 'team', seat: '4' });
+    const opts = bayesOptionsOf(T({}));
+    const v = publicView93(obs);
+    const own = postOf(v);
+    const half = consensusTerms(v, opts, own, [], T({ consensusCascadeRB: 0.5 }));
+    const full = consensusTerms(v, opts, own, [], T({ consensusCascadeRB: 1 }));
+    // 5 was sent twice (by 2 and by 3); 9 never
+    expect(full.endorse.get(P('5'))!).toBeGreaterThan(half.endorse.get(P('5'))!);
+    expect(half.endorse.get(P('9'))).toBe(0);
+  });
+
+  it('tilt keeps a distribution; endorsed seats look less red, ability-like seats more', () => {
+    const obs = obsAt(REC, { kind: 'team', seat: '1' });
+    const v = publicView93(obs);
+    const c = consensusOf(v, bayesOptionsOf(T({})), T({}))!;
+    const s = c.post.wts.reduce((a, b) => a + b, 0);
+    expect(s).toBeCloseTo(1, 9);
+    const id = P('9');
+    const t = new Map([[id, -2]]);
+    expect(redShare(tiltPost(c.base, t), id)).toBeLessThan(redShare(c.base, id));
+    expect(topGood(c.post, v.allPlayerIds, v.myPlayerId, 3)).toHaveLength(3);
+    expect(dirtyIn(c.post, [v.myPlayerId], 1)).toBe(0);
+  });
+});
+
+describe('five-bin machine', () => {
+  const opts = bayesOptionsOf(T({}));
+  it('cuts: 4/9 is neutral; ends are iron', () => {
+    expect(spectrumBin(4 / 9)).toBe('neutral');
+    expect(spectrumBin(0.97)).toBe('ironRed');
+    expect(spectrumBin(0.7)).toBe('leanRed');
+    expect(spectrumBin(0.2)).toBe('leanBlue');
+    expect(spectrumBin(0.01)).toBe('ironBlue');
+  });
+
+  it('every seat sits in one bin; totals hold; iron needs two sources, a chain source or iron logic; every change names its trigger', () => {
+    const recs: [string[], string][] = [[REC, '1'], [['134', '245', '356', '467', '578', 'oxx', '5781'], '7'], [['134 2+ 5+ 6+', 'ooo', '2347 1+ 6+', 'ooxo', '0>2 o'], '3']];
+    for (const mode of ['int', 'ext'] as const) for (const [rec, seat] of recs) {
+      setIronProviderRB(mode === 'int' ? null : undefined);
+      const obs = publicView93(obsAt(rec, { kind: 'team', seat }));
+      const m = spectrumMachine(obs, opts, 'test');
+      setIronProviderRB(undefined);
+      expect(m.seats.size).toBe(9);
+      const bins = [...m.seats.values()].map((s) => s.bin);
+      expect(bins.filter((b) => b === 'ironRed' || b === 'leanRed').length).toBeLessThanOrEqual(4);
+      expect(bins.filter((b) => b === 'ironBlue' || b === 'leanBlue').length).toBeLessThanOrEqual(5);
+      for (const s of m.seats.values()) {
+        if (s.bin === 'ironRed' || s.bin === 'ironBlue') {
+          const logic = s.pRed >= 0.999 || s.pRed <= 0.001;
+          const two = (s.bin === 'ironRed' ? s.red.length - s.blue.length : s.blue.length - s.red.length) >= 2;
+          const closure = m.history.some((h) => h.seat === s.id && h.trigger.startsWith('總數'));
+          expect(logic || two || closure || s.fact !== undefined || s.moduleBin === true).toBe(true);
+        }
+        if (s.bin === 'leanRed' || s.bin === 'leanBlue') expect(s.red.length + s.blue.length > 0 || s.moduleBin === true).toBe(true);
+        // 結論層定的格子和方向一致；作廢的讀法不留在來源裡
+        if (s.fact) expect(s.bin).toBe(s.fact === 'red' ? 'ironRed' : 'ironBlue');
+        for (const x of s.voided ?? []) expect([...s.red, ...s.blue]).not.toContain(x);
+      }
+      for (const h of m.history) expect(h.trigger.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('a failed mission is a source for every member; iron logic puts the two-fail pair in iron red; history is the net change per event', () => {
+    const obs = publicView93(obsAt(['134', '245', '356', '467', '578', 'oxx', '5781'], { kind: 'team', seat: '7' }));
+    const m = spectrumMachine(obs, opts, 'test');
+    for (const id of team('58')) { expect(m.seats.get(id)!.red).toContain('Q:1'); expect(m.seats.get(id)!.bin).toBe('ironRed'); }
+    const seen = new Set<string>();
+    for (const h of m.history) { const k = `${h.event}|${h.seat}`; expect(seen.has(k)).toBe(false); seen.add(k); expect(h.from).not.toBe(h.to); }
+    // 6家把兩張失敗的隊派回去：超前、方向錯（壞人能力者）
+    expect(m.seats.get(P('6'))!.source).toBe('wrong');
+  });
+
+  it('iron bins come from the iron-logic module once one is plugged in', () => {
+    const obs = obsAt(REC, { kind: 'team', seat: '1' });
+    setIronProviderRB(() => [{ id: P('9'), state: 'ironRed', reason: '測試' }]);
+    try {
+      const m = spectrumMachine(obs, opts, 'test-ext');
+      expect(m.seats.get(P('9'))!.bin).toBe('ironRed');
+      expect(m.history.some((h) => h.seat === P('9') && h.trigger.includes('鐵邏輯模組'))).toBe(true);
+      for (const s of m.seats.values()) if (s.id !== P('9')) expect(s.bin === 'ironRed' || s.bin === 'ironBlue').toBe(false);
+      // 投票：隊上有鐵紅 → 反對（強制局除外）
+      const vobs = { ...obs, gamePhase: 'team_vote', proposedTeam: team('1459'), failCount: 0 } as PlayerObservation;
+      expect(consensusActRB(T({ consensusLayerRB: 1 }), vobs, { type: 'team_vote', vote: true })).toEqual({ type: 'team_vote', vote: false });
+      expect(consensusActRB(T({ consensusLayerRB: 1 }), { ...vobs, failCount: 4 } as PlayerObservation, { type: 'team_vote', vote: true })).toEqual({ type: 'team_vote', vote: true });
+      expect(consensusActRB(T({ consensusLayerRB: 0 }), vobs, { type: 'team_vote', vote: true })).toEqual({ type: 'team_vote', vote: true });
+      // 派隊：鐵紅永遠不選
+      const r = consensusTeamRB(T({ consensusLayerRB: 1 }), obs, { type: 'team_select', teamIds: team('1459') }, ALLOW);
+      if (r.type === 'team_select') expect(r.teamIds).not.toContain(P('9'));
+    } finally {
+      setIronProviderRB(undefined);
+    }
+  });
+
+  it('module reads: direct read → iron red; R-CHAIN and cascade → lean red (60–70% reads); public blue beats a lean read; V-OVER → a fact only', () => {
+    const r: IronReadLike = {
+      seats: {
+        [P('2')]: { status: 'red', reasons: [{ kind: 'read', rule: 'V-CERT', round: 2 }] },
+        [P('3')]: { status: 'red', reasons: [{ kind: 'read', rule: 'R-CHAIN', round: 3 }] },
+        [P('5')]: { status: 'red', reasons: [{ kind: 'read', rule: 'V-RED', round: 3 }] },
+        [P('6')]: { status: 'red', reasons: [{ kind: 'public' }] },
+        [P('7')]: { status: 'blue', reasons: [{ kind: 'cascade' }] },
+        [P('8')]: { status: 'open', reasons: [] },
+        [P('4')]: { status: 'open', reasons: [] },
+        [P('9')]: { status: 'blue', reasons: [{ kind: 'public' }] },
+      },
+      violations: [
+        { seat: P('2'), rule: 'V-CERT', round: 2, status: 'applied', cascade: false },
+        { seat: P('3'), rule: 'R-CHAIN', round: 3, status: 'applied', cascade: false },
+        { seat: P('4'), rule: 'R-CHAIN', round: 2, status: 'lean', cascade: false },
+        { seat: P('9'), rule: 'V-RED', round: 2, status: 'lean', cascade: true },
+        { seat: P('5'), rule: 'V-RED', round: 3, status: 'applied', cascade: true },
+        { seat: P('8'), rule: 'V-OVER', round: 3, status: 'gate', cascade: false },
+      ],
+    };
+    const v = verdictsFromIronRead(r, team('23456789'));
+    const st = (id: string): string[] => v.filter((x) => x.id === P(id)).map((x) => `${x.state}/${x.cls}`);
+    expect(st('2')).toEqual(['ironRed/read']);
+    expect(st('3')).toEqual(['leanRed/chain']);
+    expect(st('4')).toEqual(['leanRed/chain']);
+    expect(st('9')).toEqual(['ironBlue/public']);
+    expect(st('5')).toEqual(['leanRed/cascade']);
+    expect(st('6')).toEqual(['ironRed/public']);
+    expect(st('7')).toEqual(['leanBlue/cascade']);
+    expect(st('8')).toEqual(['fact/over']);
+    const obs = obsAt(REC, { kind: 'team', seat: '1' });
+    setIronProviderRB(() => v);
+    try {
+      const m = spectrumMachine(obs, opts, 'test-optB');
+      expect(m.seats.get(P('5'))!.bin).toBe('leanRed');
+      expect(m.seats.get(P('7'))!.bin).toBe('leanBlue');
+      expect(m.seats.get(P('8'))!.bin).not.toBe('ironRed');
+      expect(m.seats.get(P('8'))!.facts?.[0]).toContain('V-OVER');
+    } finally {
+      setIronProviderRB(undefined);
+    }
+  });
+
+  it('priority: mission counting beats every behaviour read (abc oxx + defg ooxx → the other three are iron blue); voided reads are counted', () => {
+    const obs = publicView93(obsAt(['106 345+', 'oxx', '2783 45+', 'ooxx'], { kind: 'team', seat: '3' }));
+    // 4 紅都在 1、0、6、2、7、8、3 → 4家、9家鐵藍。模組硬說 9家偏紅：任務計數蓋過，作廢、計數、寫進觸發
+    setIronProviderRB(() => [{ id: P('9'), state: 'leanRed', reason: '測試的連坐讀' }]);
+    try {
+      const before = machineStats.overruled;
+      const m = spectrumMachine(obs, opts, 'test-prio');
+      for (const id of team('49')) {
+        const s = m.seats.get(id)!;
+        expect(s.bin).toBe('ironBlue');
+        expect(s.fact).toBe('blue');
+      }
+      expect(m.seats.get(P('9'))!.voided).toContain('M:測試的連坐讀');
+      expect(machineStats.overruled).toBeGreaterThan(before);
+      expect(m.history.some((h) => h.seat === P('9') && h.to === 'ironBlue' && h.trigger.includes('任務計數') && h.trigger.includes('作廢'))).toBe(true);
+    } finally {
+      setIronProviderRB(undefined);
+    }
+  });
+
+  it('avoid flag obeys the higher tiers: not when a conclusion or a unanimous lake says good', () => {
+    const s0: SeatState = { id: P('5'), bin: 'neutral', ahead: 'ahead', source: 'unverified', red: ['A:P5'], blue: [], pRed: 0.5, bits: 5, rejected: [] };
+    expect(avoids(s0)).toBe(true);
+    expect(avoids({ ...s0, fact: 'blue', bin: 'ironBlue' })).toBe(false);
+    expect(avoids({ ...s0, blue: ['L:P2'] })).toBe(false);
+    expect(avoids({ ...s0, blue: ['L:P2'], red: ['L:P3'] })).toBe(true);
+    expect(avoids({ ...s0, source: 'rational' })).toBe(false);
+  });
+
+  it('teamViolates: a red bin on the team, or a missing iron blue with a replaceable member', () => {
+    const obs = obsAt(REC, { kind: 'team', seat: '1' });
+    const m = machineOf(T({ consensusLayerRB: 1 }), obs, 'loyal');
+    const fake = { ...m, seats: new Map([...m.seats].map(([id, s]) => [id, { ...s, bin: id === P('2') ? 'ironBlue' as const : id === P('9') ? 'leanRed' as const : 'neutral' as const }])) };
+    expect(teamViolates(fake, team('1459'), P('1'), P('1'))).toBe(true);
+    expect(teamViolates(fake, team('1453'), P('1'), P('1'))).toBe(true);
+    expect(teamViolates(fake, team('1253'), P('1'), P('1'))).toBe(false);
+    expect(ruleVector(fake, obs.allPlayerIds, P('1'), 4)).toEqual([classOf(fake.seats.get(P('2'))), 4, 4].sort((a, b) => a - b));
+  });
+});
+
+describe('consensus team pick', () => {
+  it('loyal: the team follows the bin order (iron blue, lean blue, neutral; red bins last)', () => {
+    const obs = obsAt(REC, { kind: 'team', seat: '1' });
+    const a: AgentAction = { type: 'team_select', teamIds: team('1456') };
+    const tu = T({ consensusLayerRB: 1 });
+    const r = consensusTeamRB(tu, obs, a, ALLOW);
+    expect(r.type).toBe('team_select');
+    if (r.type === 'team_select') {
+      expect(r.teamIds).toContain(obs.myPlayerId);
+      expect(r.teamIds).toHaveLength(4);
+      const m = machineOf(tu, obs, 'loyal');
+      const vec = r.teamIds.filter((id) => id !== obs.myPlayerId).map((id) => classOf(m.seats.get(id))).sort((x, y) => x - y);
+      expect(vec).toEqual(ruleVector(m, obs.allPlayerIds, obs.myPlayerId, 4));
+    }
+  });
+
+  it('Merlin: never a seen red; red: carries enough reds', () => {
+    const base = obsAt(REC, { kind: 'team', seat: '1' });
+    const merlin = { ...base, myRole: 'merlin', myTeam: 'good', seatTeam: 'good', knownEvils: team('076') } as PlayerObservation;
+    const a: AgentAction = { type: 'team_select', teamIds: team('1459') };
+    const r = consensusTeamRB(T({ consensusLayerRB: 4 }), merlin, a, ALLOW);
+    if (r.type === 'team_select') for (const id of team('076')) expect(r.teamIds).not.toContain(id);
+    const red = { ...base, myPlayerId: P('0'), myRole: 'assassin', myTeam: 'evil', seatTeam: 'evil', knownEvils: team('78') } as PlayerObservation;
+    const ra: AgentAction = { type: 'team_select', teamIds: team('0123') };
+    const rr = consensusTeamRB(T({ consensusLayerRB: 8 }), red, ra, ALLOW);
+    if (rr.type === 'team_select') expect(rr.teamIds.filter((id) => [P('0'), P('7'), P('8')].includes(id)).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('lake: information maximisation, not the five-bin must-pick (owner 12/05): keep the engine target unless it sits in an iron bin', () => {
+    const obs = obsAt(REC, { kind: 'team', seat: '1' });
+    setIronProviderRB(() => [{ id: P('6'), state: 'ironBlue', reason: '測試' }, { id: P('9'), state: 'leanRed', reason: '測試' }]);
+    try {
+      const tu = T({ consensusLayerRB: 1 });
+      const valid = team('235689');
+      // 偏紅的人照樣可以湖（湖他有資訊）；引擎的目標不在鐵格 → 不動
+      expect(consensusLakeRB(tu, obs, P('9'), valid)).toBe(P('9'));
+      expect(consensusLakeRB(tu, obs, P('5'), valid)).toBe(P('5'));
+      // 鐵藍湖了沒有資訊 → 換成不在鐵格、結果最不確定的人
+      const r = consensusLakeRB(tu, obs, P('6'), valid);
+      expect(r).not.toBe(P('6'));
+      const m = machineOf(tu, obs, 'loyal');
+      expect(['ironBlue', 'ironRed']).not.toContain(m.seats.get(r)!.bin);
+    } finally {
+      setIronProviderRB(undefined);
+    }
+  });
+
+  it('assassin: the public iron blue first, but never a red teammate (Oberon is revealed at the assassination)', () => {
+    const base = obsAt(REC, { kind: 'team', seat: '1' });
+    const killer = { ...base, myPlayerId: P('0'), myRole: 'assassin', myTeam: 'evil', seatTeam: 'evil', knownEvils: team('78'), gamePhase: 'assassination' } as PlayerObservation;
+    setIronProviderRB(() => [{ id: P('6'), state: 'ironBlue', reason: '測試' }]);
+    try {
+      const a: AgentAction = { type: 'assassinate', targetId: P('1') };
+      // 奧伯倫（6家）沒開牌：規則照公開格子挑鐵藍（模組給的 6家，或結論層的 4家：公開視角下自己的湖說他好）
+      const k = consensusActRB(T({ consensusLayerRB: 8 }), killer, a);
+      expect(k.type).toBe('assassinate');
+      if (k.type === 'assassinate') expect(team('46')).toContain(k.targetId);
+      // 刺殺階段開牌相認：6家是隊友，不能刺
+      const open = { ...killer, allEvilIds: team('0786') } as PlayerObservation;
+      const r = consensusActRB(T({ consensusLayerRB: 8 }), open, a);
+      expect(r.type).toBe('assassinate');
+      if (r.type === 'assassinate') expect(team('0786')).not.toContain(r.targetId);
+    } finally {
+      setIronProviderRB(undefined);
+    }
+  });
+});

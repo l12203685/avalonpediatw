@@ -113,7 +113,8 @@ describe('S1-4 must-fail vote gate (INV-V1)', () => {
   it('Percival on the team: the "on the team ⇒ approve" shortcut approved a must-fail R4 team; the gate rejects first', () => {
     const o = r4(['P2', 'P6', 'P3', 'P1', 'P9']);
     expect(buildCertainty(o).provablyFailable(o.proposedTeam, 4)).toBe(true);
-    expect(vote(o, OFF)).toBe(true); // the breach (shortcut)
+    // 鐵邏輯（IronGate.ts，站長 2026-12-05；沒有開關）：開關關著也不贊成（V-CERT／V-RED）。
+    expect(vote(o, OFF)).toBe(false); // the old breach (shortcut)
     expect(vote(o, ON)).toBe(false);
     expect(decide(o, ON).reasoningTrace.summary).toMatch(/logic gate reject \(mustFail/);
     expect(goodVoteGate(o, GATES)).toBe('mustFail');
@@ -154,7 +155,8 @@ describe('S1-4 must-fail vote gate (INV-V1)', () => {
     expect(goodVoteGate(r2, GATES)).toBeNull();
     // 站長 2026-11-30「碰到這種組合 也應該一律開黑球」：公開必敗的隊，第 1、2 局的正常票也反對（表壞認定規則 INV-SB-V）；關掉規則才是舊的正常票。
     expect(vote(r2, ON)).toBe(false);
-    expect(vote(r2, { ...ON, showBadRules: 0 })).toBe(true);
+    // 鐵邏輯（IronGate.ts，站長 2026-12-05；沒有開關）：R1–R2 公開可讀的事實也成立（「R3 起」只剩私人資訊），關掉表壞規則也照樣反對。
+    expect(vote(r2, { ...ON, showBadRules: 0 })).toBe(false);
   });
 
   it('the gate binds good seats only', () => {
@@ -311,8 +313,10 @@ describe('S1-3 / S1-4 on proposals (INV-T1, INV-K1, INV-K2)', () => {
     };
     // The fixture came from the pyramid scorer (`bayesBelief` off, 2026-10-28).
     const off = run({ ...OFF, bayesBelief: false });
-    expect([...off].sort()).toEqual([...fx.botTeamGatesOff].sort());
-    expect(view.provablyFailable(off, 5)).toBe(true); // the breach
+    // 鐵邏輯（IronGate.ts，站長 2026-12-05；沒有開關）：閘門關著的舊隊（fixture 的 botTeamGatesOff，一定失敗）現在由鐵邏輯換掉。
+    expect(view.provablyFailable(fx.botTeamGatesOff, 5)).toBe(true); // the old breach
+    expect([...off].sort()).not.toEqual([...fx.botTeamGatesOff].sort());
+    expect(view.provablyFailable(off, 5)).toBe(false);
     const on = run({ ...ON, bayesBelief: false });
     expect(view.provablyFailable(on, 5)).toBe(false);
     expect(view.strictlyDominated(on)).toBeNull();

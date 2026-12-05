@@ -35,6 +35,7 @@ import { getDefaultAgentTuning, type AgentTuning } from './AgentTuning';
 import { redR1TeamPlanDraws, replayBothDraws, visibleTeammatesOn } from './RedR1Teammate';
 import { percivalNoThumbsR1Active, percivalR1ThumbException } from './PercivalThumbs';
 import { AVALON_CONFIG } from '@avalon/shared';
+import { IRON_TRACE } from './IronGate';
 import { clearInfo97, infoText97, lastInfo97 } from './info/core97';
 import { scoreAssassinCandidates } from './assassin/AssassinModel';
 import { adjustedProbabilities, doomedTierCandidates, tierCandidates, visibleRedEvidence } from './assassin/VisibleRedProposals';
@@ -320,6 +321,15 @@ export function isForwardRoutingActive(): boolean {
   return forwardRouting;
 }
 
+/** 鐵邏輯閘門換掉動作時的理由（IronGate.ts）。 */
+function ironExplain(obs: PlayerObservation, action: AgentAction): string {
+  if (action.type === 'team_select') {
+    return `鐵邏輯（第三方讀主觀視角）：前向推理原本的隊，從「自己若是好人」的視角讀會被讀成鐵紅（派鐵紅、一定有紅、湖鏈 a > b o 派 a 不派 b、漏派鐵藍、外白太多）→ 改派 ${seatsTxt(obs, action.teamIds)}`;
+  }
+  if (action.type === 'team_vote') return '鐵邏輯（第三方讀主觀視角）：贊成會違反「自己若是好人」的視角（隊上有鐵紅、一定有紅或外白太多）→ 反對';
+  return '鐵邏輯（第三方讀主觀視角）';
+}
+
 function sameAction(a: AgentAction, b: AgentAction): boolean {
   if (a.type !== b.type) return false;
   if (a.type === 'team_select' && b.type === 'team_select') {
@@ -455,6 +465,10 @@ export function replayRule(
     if (desc.startsWith('baseline assassinate')) {
       return { rule: '基準刺殺評分（梅林特徵與刺殺模型）', mismatch: false };
     }
+    // 鐵邏輯閘門（IronGate.ts，站長 2026-12-05）換掉了原本的動作：說是哪一條。
+    if (typeof trace.summary === 'string' && trace.summary.endsWith(IRON_TRACE)) {
+      return { rule: ironExplain(obs, action), mismatch: !sameAction(action, real) };
+    }
     const purposes = topPurposes(trace.purposes as unknown as Record<string, number>);
     // A good leader's team gates (batch 1D): replay with both gates off; when
     // that pick is barred, the gates replaced it (2026-10-26 review).
@@ -462,7 +476,10 @@ export function replayRule(
       const ungated = new HeuristicAgent(obs.myPlayerId, undefined, undefined, {
         ...shadow.tuning, teamDominanceGate: false, mustFailGate: false,
       });
-      const alt = new ForwardAgent(obs.myPlayerId, ungated).decide(obs).action;
+      // 鐵邏輯閘門（IronGate.ts）一定會跑；這裡要的是兩道舊閘門關掉時前向推理原本挑的隊（閘門之前的動作，診斷用）。
+      const fa = new ForwardAgent(obs.myPlayerId, ungated);
+      const altD = fa.decide(obs);
+      const alt = fa.preIronAction ?? altD.action;
       const breach = alt.type === 'team_select'
         ? teamGateBreach(obs, certaintyFor(obs), alt.teamIds, obs.currentRound ?? 1, gateOptionsFrom(shadow.tuning))
         : null;

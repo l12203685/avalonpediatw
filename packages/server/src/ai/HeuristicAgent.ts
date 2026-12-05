@@ -17,6 +17,7 @@ import { mlAssassinMode90, mlAssassinNoTier90, mlAssassinScores90 } from './Roun
 import { r5Lead70Applies, r5Lead70Tuning, round70Stats } from './Round70';
 import { r2Lead72Applies, r2Lead72Tuning, round72Stats } from './Round72';
 import { exactPick53Team } from './Round53';
+import { enforceIronRules, ironFixLake } from './IronGate';
 import {
   AvalonAgent,
   PlayerObservation,
@@ -26,6 +27,7 @@ import { AVALON_CONFIG } from '@avalon/shared';
 import {
   pickLakeTarget as lakePolicyPickTarget,
   declareLake as lakePolicyDeclare,
+  deriveValidLakeTargets,
 } from './LakePolicy';
 import { PriorLookup, type Difficulty } from './priors/PriorLookup';
 import {
@@ -882,6 +884,12 @@ export class HeuristicAgent implements AvalonAgent {
   act(obs: PlayerObservation): AgentAction {
     // Round 39: the deciding seat's own camp travels with every view built from this observation (`seatTeam`).
     if (obs.seatTeam === undefined) obs = { ...obs, seatTeam: obs.myTeam };
+    // 鐵邏輯（IronGate.ts／IronRead.ts，站長 2026-12-05「從任意第三方去讀每個人的主觀視角，也必須成立」）：任何一條路徑挑出來的
+    // 提議與投票，最後一步都要過。沒有開關（INV-IR-LOCK）。
+    return enforceIronRules(obs, this.act0(obs));
+  }
+
+  private act0(obs: PlayerObservation): AgentAction {
     // Round 70 `r5Lead70` (Round70.ts): a blue leader's non-forced R5 proposal is picked with the recalibrated reading — a delegate agent
     // with the adjusted switches, its memory rebuilt from the public history (the ingestion below is idempotent). Off = this path is skipped.
     if ((this.tuning.r5Lead70 ?? 0) > 0 && r5Lead70Applies(this.tuning, obs)) {
@@ -970,9 +978,11 @@ export class HeuristicAgent implements AvalonAgent {
    * Same policy SelfPlayEngine uses (see `LakePolicy.pickLakeTargetForTeam`).
    */
   pickLakeTarget(obs: PlayerObservation, validTargets?: readonly string[]): string {
-    return validTargets === undefined
+    const t = validTargets === undefined
       ? lakePolicyPickTarget(obs, undefined, this.tuning)
       : lakePolicyPickTarget(obs, validTargets, this.tuning);
+    // 鐵邏輯（IronGate.ts；沒有開關）：湖的最後一步。
+    return ironFixLake(obs, validTargets ?? deriveValidLakeTargets(obs), t);
   }
 
   /**
