@@ -13,8 +13,9 @@
  *   都不行就不動並記下來（`ruleBlocked`）。
  * 投票（`consensusVoteRB`）：隊上有鐵紅或偏紅 → 反對；有鐵藍沒被放、隊上卻有可以換掉的非鐵藍隊員（隊長除外）→ 反對。
  *   其他情況照引擎原本的票（規則只會強迫反對，不會強迫贊成）。強制局沒有投票。第 4 次提議一樣照規則（否決之後是下一家的強制局）。
- * 湖（`consensusLakeRB`）：合法目標裡，偏紅、鐵紅不選；照鐵藍 → 偏藍 → 中立 挑最前面那一格；引擎原本的目標在那一格就不動。
- *   合法目標都是紅的格子 → 不動。
+ * 湖（`consensusLakeRB`）：合法目標裡，偏紅、鐵紅不選；鐵藍也不湖（湖他沒有資訊，公開證明是好人的人更是 INV-SB-LG 禁止的）；
+ *   照偏藍 → 中立 挑最前面那一格；引擎原本的目標在那一格就不動。沒有這樣的目標 → 不動。派西用忠臣的格子（INV-PL2）。
+ * 派隊另外守住硬不變量 INV-PR1、INV-K1（`hardOk`）。
  * 刺殺（`consensusKillRB`，紅方位元 8）：候選＝不是已知隊友的人，照（公開視角的）鐵藍 → 偏藍 → 中立 → 偏紅 → 鐵紅；
  *   同一格裡超前方向對／延伸的人先、超前未定其次。引擎原本的目標在最前面那一格就不動。
  *
@@ -30,6 +31,9 @@ import type { AgentAction, PlayerObservation } from '../types';
 import { bayesOptionsOf, bayesWorlds } from '../belief/BayesBelief';
 import { camp, failsRequired, isExactCopy93, key, knownReds, prevProposal93, publicView93, redAllowed93 } from '../Round93';
 import { ironOk97 } from '../Round97';
+import { buildCertainty } from '../belief/Certainty';
+import { observerLakeBreach } from '../ObserverRules';
+import { provenReds } from '../ProvenRed';
 import { teamsWithMe97 } from '../info/core97';
 import { hash01 } from '../Realism91';
 import { dirtyIn, type Post } from './ConsensusLayer';
@@ -97,6 +101,16 @@ function pickBy(obs: PlayerObservation, cands: readonly string[][], score: (t: r
   return best;
 }
 
+/**
+ * 硬不變量（換隊時不能弄壞）：INV-PR1（不放湖＋任務證明的紅）、INV-K1（不派嚴格被支配的隊：派了 a、沒派 a 湖說好的 b）。
+ * 引擎原本的守門 `allowed` 不一定含這兩條，這裡自己再擋一次。
+ */
+function hardOk(obs: PlayerObservation): Allowed {
+  const proven = new Set(provenReds(obs));
+  const view = buildCertainty(obs);
+  return (team) => !team.some((id) => proven.has(id)) && view.strictlyDominated(team) === null;
+}
+
 /** 共識層的派隊：見檔頭。不適用、已經照規則時回傳原本的動作（同一個物件）。 */
 export function consensusTeamRB(tuning: Readonly<AgentTuning>, obs: PlayerObservation, action: AgentAction, allowed: Allowed): AgentAction {
   const mode = consensusMode(tuning);
@@ -130,7 +144,8 @@ export function consensusTeamRB(tuning: Readonly<AgentTuning>, obs: PlayerObserv
     const rv = ruleVector(m, obs.allPlayerIds, me, size);
     if (vecCmp(vecOf(m, action.teamIds, me), rv) === 0) return action;
     const iron = ironOk97(tuning, obs);
-    const opt = all.filter((t) => vecCmp(vecOf(m, t, me), rv) === 0 && iron(t));
+    const hard = hardOk(obs);
+    const opt = all.filter((t) => vecCmp(vecOf(m, t, me), rv) === 0 && iron(t) && hard(t));
     if (opt.length === 0) { consensusStats.ruleBlocked++; return action; }
     const pref = opt.filter((t) => allowed(t));
     const pool = pref.length > 0 ? pref : opt;
@@ -215,9 +230,11 @@ export function consensusLakeRB(tuning: Readonly<AgentTuning>, obs: PlayerObserv
   const kind = kindOf(mode, obs);
   if (!kind || kind === 'red') return target;
   consensusStats.lake.seen++;
-  const m = machineOf(tuning, obs, kind);
+  // 派西的湖用忠臣的格子（INV-PL2：派西湖的人＝帶著「兩根拇指剛好一紅」的忠臣會湖的人）
+  const m = machineOf(tuning, obs, kind === 'percival' ? 'loyal' : kind);
   const tier = (id: string): number => { const s = m.seats.get(id); return s ? TIER[s.bin] : 2; };
-  const ok = valid.filter((id) => tier(id) <= 2);
+  // 鐵藍不湖（湖他沒有資訊；公開證明是好人的人更是 INV-SB-LG 禁止的）；紅的格子不湖
+  const ok = valid.filter((id) => tier(id) >= 1 && tier(id) <= 2 && observerLakeBreach(obs, obs.myPlayerId, id) === null);
   if (ok.length === 0) return target;
   const best = Math.min(...ok.map(tier));
   if (ok.includes(target) && tier(target) === best) return target;
