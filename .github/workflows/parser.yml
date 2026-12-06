@@ -2,7 +2,7 @@ name: Master Parser
 
 on:
   pull_request:
-    branches: [main, develop]
+    branches: [main]
     paths:
       - "scripts/parse_master.py"
       - "scripts/test_parse_master.py"
