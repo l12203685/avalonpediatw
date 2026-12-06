@@ -23,7 +23,7 @@ import { ROLE_ZH } from '../simulation/commands';
 import { logicModel } from '../simulation/logic';
 import { recordUrl } from '../simulation/recordsIndex';
 import { eventLines, resultText, roleCode, seatLabel, pct } from '../simulation/replies';
-import { TEAM_SIZES, eventIndexOfProposal, isRed, publicEvents, viewAt, type PublicEvent, type SimGame, type SimView } from '../simulation/scenario';
+import { TEAM_SIZES, assassinationReds, eventIndexOfProposal, isRed, publicEvents, viewAt, type PublicEvent, type SimGame, type SimView } from '../simulation/scenario';
 import { maskOf, seatList, seatsOfMask, teamDigits } from '../simulation/seats';
 import { exerciseIdOfPick, labelFor, weekdayOf, type ThreadsKind, type ThreadsPick } from './plan';
 import { choiceLines, choiceReveal, choicesFor, realLetter } from './choices';
@@ -142,18 +142,12 @@ export function decisionPhrase(game: SimGame, pick: Pick<ThreadsPick, 'proposal'
   return `派 ${TEAM_SIZES[game.proposals[pick.proposal].round - 1]} 人`;
 }
 
-/** 刺殺階段的隊友順序（站長的例子：莫甘娜、莫德雷德、奧伯倫）。 */
-const ASSASSINATION_MATE_ORDER: readonly Role[] = ['morgana', 'mordred', 'oberon', 'minion', 'assassin'];
-
 /**
- * 刺殺階段刺客知道的隊友：其他紅方全部，含奧伯倫，帶角色。站長 11/18：「規則上 刺殺階段只有刺客可以開牌 但只有邪惡方可以發言討論
+ * 刺殺階段刺客知道的隊友：其他紅方全部，含奧伯倫，帶角色（順序照站長的例子：莫甘娜、莫德雷德、奧伯倫；`assassinationReds`）。站長 11/18：「規則上 刺殺階段只有刺客可以開牌 但只有邪惡方可以發言討論
  * 奧伯倫屬於邪惡方 所以其實等同四位邪惡方開牌討論」。只用在刺殺題（決策＝刺殺梅林）；提議題照夜裡的知識（nightInfo）。
  */
 export function assassinationMates(game: SimGame, seat: number): string {
-  const mates = game.seatRoles
-    .map((role, i) => ({ role, seat: i + 1 }))
-    .filter((m) => m.seat !== seat && isRed(m.role))
-    .sort((a, b) => ASSASSINATION_MATE_ORDER.indexOf(a.role) - ASSASSINATION_MATE_ORDER.indexOf(b.role) || a.seat - b.seat);
+  const mates = assassinationReds(game, seat);
   return mates.length ? `隊友 ${mates.map((m) => `${seatLabel(m.seat)}${ROLE_ZH[m.role]}`).join(VIEWER_SEAT_SEP)}` : '沒有隊友';
 }
 

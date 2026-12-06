@@ -196,14 +196,19 @@ describe('2-5 and 3-5 starts, linked games first (Edward 2026-11-16)', () => {
   it('刺殺: you are the assassin, see the whole record; only /刺 /公布 /結束; teammates refused; 公布 says hit/miss, Merlin and the real pick', async () => {
     const e = engine({ bank: async () => MID });
     const start = (await say(e, '/模擬 刺殺')) ?? '';
-    expect(start.split('\n')[0]).toBe('【模擬瓦 W0000-A】你是 7家・刺客，隊友 3 5');
+    // 站長 2026-12-05：刺殺時紅方全部開牌——其他紅方的座位和角色全列，奧伯倫（9家）也列，不是只有夜裡的「隊友 3 5」。
+    expect(start.split('\n').slice(0, 2)).toEqual(['【模擬瓦 W0000-A】你是 7家・刺客', '紅方全部開牌：5家 莫甘娜、3家 莫德雷德、9家 奧伯倫']);
+    expect(start).not.toContain('隊友 3 5');
     expect(start).toContain('\n13579\n12468 0+\nooooo\n');
     expect(start.split('\n').slice(-6)).toEqual([
       '三藍，輪到你刺', '同樣局面的其他局：/模擬 W0010 刺殺、/模擬 W0021 刺殺、/模擬 W0018 刺殺', '', '/刺 座位 作答', '/help 模擬', '/公布 (結束這題)',
     ]);
     for (const t of ['/派 123', '/分析', '/區間', '/區間 12=1']) expect(await say(e, t)).toBe('W0000-A 是刺殺題：用 /刺 座位 作答，/公布 看結果');
-    expect(await say(e, '/刺 3')).toBe('3家 是你的隊友，換一個座位。');
-    expect(await say(e, '/刺 7')).toBe('你就是刺客，換一個座位。');
+    expect(await say(e, '/刺 3')).toBe('3家 是紅方的莫德雷德（刺殺時紅方全部開牌），換一個座位。');
+    expect(await say(e, '/刺 5')).toBe('5家 是紅方的莫甘娜（刺殺時紅方全部開牌），換一個座位。');
+    // 奧伯倫夜裡看不到，但刺殺時開牌，也擋下來。
+    expect(await say(e, '/刺 9')).toBe('9家 是紅方的奧伯倫（刺殺時紅方全部開牌），換一個座位。');
+    expect(await say(e, '/刺 7')).toBe('你自己是刺客，換一個座位。');
     expect(await say(e, '/刺 2')).toBe('【W0000-A】你刺 2家（可以再刺一次改答案）\n/公布 看結果｜/結束');
     const miss = (await say(e, '/公布')) ?? '';
     // Edward 2026-11-17：公布＝配置、（刺殺題多一行刺中沒有）、原始結果、完整牌譜。
@@ -239,7 +244,7 @@ describe('2-5 and 3-5 starts, linked games first (Edward 2026-11-16)', () => {
     expect(await say(e, '/刺 2', G('B'))).toBe(`${CO_ANSWER_MARK}\n【W0000-A】收到（第 1 位作答）\n結果 /公布 時一起看`);
     expect(await say(e, '/刺 1', G('A'))).toBe('【W0000-A】收到（第 2 位作答）\n結果 /公布 時一起看');
     // A teammate is refused once, marked once.
-    expect(await say(e, '/刺 3', G('B'))).toBe(`${CO_ANSWER_MARK}\n3家 是你的隊友，換一個座位。`);
+    expect(await say(e, '/刺 3', G('B'))).toBe(`${CO_ANSWER_MARK}\n3家 是紅方的莫德雷德（刺殺時紅方全部開牌），換一個座位。`);
     expect(await say(e, '/刺 4', G('B'))).toBe(`${CO_ANSWER_MARK}\n【W0000-A】收到（第 1 位作答，第 2 次作答，最後一次算數）\n結果 /公布 時一起看`);
     const reveal = (await say(e, '/公布', G('A'))) ?? '';
     expect(reveal).toContain('作答（2 位）：\n第1位：刺 4家 ✗\n第2位：刺 1家 ✓ 刺中梅林');
