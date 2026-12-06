@@ -292,4 +292,8 @@ describe('wcSourceReadWC (gap 9: the source is Merlin, the follower is not)', ()
     expect(sourceReadTargetWC(T({ wcSourceReadWC: 1 }), src(), 'P7')).toBeNull();
     expect(sourceReadTargetWC(T(), src(), 'P5')).toBeNull();
   });
+  it('never picks a red from the full evil roster (Oberon is unseen mid-game)', () => {
+    // P1 is Oberon: the only source is red → no swap.
+    expect(sourceReadTargetWC(T({ wcSourceReadWC: 1 }), src({ allEvilIds: ['P1', 'P3', 'P6', 'P9'] } as Partial<PlayerObservation>), 'P5')).toBeNull();
+  });
 });
