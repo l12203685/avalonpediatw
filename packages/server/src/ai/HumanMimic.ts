@@ -13,6 +13,7 @@
  * 估計：分層退回（細 → 粗），每一層向上一層收縮：p = (贊成 + m·p_上一層) / (n + m)，m = 8。純函數、不抽亂數。
  */
 import { HUMAN_MIMIC_TABLES } from './HumanMimicTables';
+import { HUMAN_MIMIC_TIERS } from './HumanMimicTiers';
 import type { PlayerObservation } from './types';
 
 export type MimicGroup = 'R' | 'L' | 'P' | 'M';
@@ -74,6 +75,9 @@ export function shrunk(table: Record<string, [number, number]>, keys: readonly s
 }
 
 export function tables(): MimicTables { return HUMAN_MIMIC_TABLES as MimicTables; }
+/** 真人前 20%（網站 Elo，前一半）的表（`scripts/knights/rsi/humanTiers.ts`；只有 v2–v5、c1–c3 層）＋「值得學／要避免」的格子。 */
+export function topTables(): MimicTables { return HUMAN_MIMIC_TIERS as unknown as MimicTables; }
+export function tierCells(): { good: readonly string[]; bad: readonly (readonly [string, number])[] } { return HUMAN_MIMIC_TIERS; }
 
 export function pApprove(c: VoteCtx, t: MimicTables = tables()): number { return shrunk(t.vote, voteKeys(c)); }
 export function pApprovePublic(g: 'R' | 'B', c: Omit<VoteCtx, 'g' | 'k'>, t: MimicTables = tables()): number { return shrunk(t.vote, publicVoteKeys(g, c)); }
