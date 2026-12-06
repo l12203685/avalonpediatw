@@ -1,25 +1,31 @@
 {
   "note": "真人十人局的混同指標（ibrMetrics.ts 的 sideMetrics；只有比例）。vBlue/vRed = 藍方／紅方的票：正常、內黑（在隊上投反對）、外白（不在隊上投贊成），非強制、不算隊長自己。",
   "all": {
-    "games": 2268,
+    "games": 2271,
     "vBlue": {
-      "n": 153565,
-      "normal": 0.9028,
+      "n": 153769,
+      "normal": 0.9027,
       "inner": 0.0636,
       "outer": 0.0337
     },
     "vRed": {
-      "n": 102440,
-      "normal": 0.9047,
+      "n": 102578,
+      "normal": 0.9046,
       "inner": 0.0197,
-      "outer": 0.0756
+      "outer": 0.0757
     },
     "percivalPost": 0.1609,
-    "merlinAbility": 0.7686,
-    "merlinAbilityN": 17357,
-    "redPostFail": 0.8206,
+    "merlinAbility": 0.7685,
+    "merlinAbilityN": 17376,
+    "redPostFail": 0.8207,
     "sabotage": 0.8218,
-    "sabotageN": 5932
+    "sabotageN": 5942,
+    "merlinBits": 0.447,
+    "percivalBits": -0.1123,
+    "merlinSignalBits": 0.0761,
+    "redBits": 0.9163,
+    "klRed": 0.0009,
+    "klBlue": 0.0008
   },
   "strong": {
     "games": 133,
@@ -40,6 +46,12 @@
     "merlinAbilityN": 1008,
     "redPostFail": 0.7895,
     "sabotage": 0.853,
-    "sabotageN": 347
+    "sabotageN": 347,
+    "merlinBits": 0.2121,
+    "percivalBits": -0.3886,
+    "merlinSignalBits": 0.0615,
+    "redBits": 0.8685,
+    "klRed": 0.0064,
+    "klBlue": 0.0034
   }
 }

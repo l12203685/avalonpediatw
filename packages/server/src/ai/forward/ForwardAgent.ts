@@ -60,7 +60,7 @@ import { redCleanWhiteNow, redKeyWhiteVote, redLoyalLeadEarlyNow, redNormalVoteN
 import { redCleanLookTeam, redDivisionReject } from '../RedRound4';
 import { goodCleanLeadTeam } from '../GoodRound5';
 import { goodReuseExactTeam } from '../GoodReuseExact';
-import { enforceObserverRules, observerTeamBreach } from '../ObserverRules';
+import { enforceObserverRules, observerTeamBreach, observerVoteBreach } from '../ObserverRules';
 import { IRON_TRACE, enforceIronRules } from '../IronGate';
 import { nearTieTeam91, saveTimeRedLead91, saveTimeVote91 } from '../Realism91';
 import { infoTeam92, tablePlanTeam92 } from '../Round92';
@@ -112,6 +112,7 @@ import { gatedThumb83Applies, gatedThumb83Team } from '../Round83';
 import { failTest85Applies, failTest85Team, r1Split85Applies, r1Split85Team } from '../Round85';
 import { shield87Decide } from '../Round87';
 import { loyalMimicMerlinFlip, poolNeiHeiFlip, redHideMidFlip, spreadLeadTeam } from '../RsiRedBlue';
+import { r3Card, r3CardOn, r3Vote, r3VoteOn } from '../RsiRedBlueR3';
 import { ev88Applies, ev88Team } from '../Round88';
 import { lookahead91Team, lookahead91Vote } from '../Round91';
 import type { Role } from '@avalon/shared';
@@ -1237,6 +1238,31 @@ export class ForwardAgent implements AvalonAgent {
     if (d.action.type === 'quest_vote' && d.action.vote === 'fail' && (this.baseline.tuning.redHideMidRB ?? 0) > 0
       && redHideMidFlip(this.baseline.tuning, obs, true)) {
       return this.ruleDecision(obs, { type: 'quest_vote', vote: 'success' }, 'red: hide on this mission (RSI red-blue mixing)');
+    }
+    // RSI red-blue round 3 (RsiRedBlueR3.ts; docs/ai/rsi/PAPERS.md): human-mimic votes / cards, wiki-derived vote habits, Merlin's pivotal-only
+    // signals, red's public-belief guard. Red hard constraints keep their vote; an approve passes the observer rules and, for blue, the vote gates
+    // (Merlin on the team: the loyal-style approve, must-fail gate off as in decideBase). Off: never evaluated.
+    if (d.action.type === 'team_vote' && r3VoteOn(this.baseline.tuning)) {
+      const t = this.baseline.tuning;
+      const team = obs.proposedTeam ?? [];
+      const merlinOn = obs.myRole === 'merlin' && team.includes(obs.myPlayerId);
+      const r3 = r3Vote(t, obs, d.action.vote, {
+        redHard: obs.myTeam === 'evil' && (!!leaderSelfApproveReason(t, obs) || oberonMatchPointReject(t, obs) || redVouchOnTeamReject(t, obs)
+          || redMatchPointApprove(t, obs) || mordredSoloApproveVote(t, obs) || redMatchPointDecisiveApprove(t, obs)),
+        observerOk: () => observerVoteBreach(obs, obs.myPlayerId, team) === null,
+        blueApproveOk: () => {
+          if (merlinOn) return goodVoteGate(obs, { ...this.gates, mustFail: false }) === null;
+          if (goodVoteGate(obs, this.gates) !== null || ownVoteRejects(t, obs, team)) return false;
+          if (obs.myRole === 'merlin' && team.some((id) => obs.knownEvils.includes(id))) return false;
+          const thumbs = obs.knownWizards ?? [];
+          return !(obs.myRole === 'percival' && (obs.currentRound ?? 1) >= 3 && thumbs.length >= 2 && thumbs.every((id) => team.includes(id)));
+        },
+      });
+      if (r3) return this.ruleDecision(obs, { type: 'team_vote', vote: r3.vote }, r3.why);
+    }
+    if (d.action.type === 'quest_vote' && r3CardOn(this.baseline.tuning)) {
+      const r3 = r3Card(this.baseline.tuning, obs, d.action.vote);
+      if (r3) return this.ruleDecision(obs, { type: 'quest_vote', vote: r3.card }, r3.why);
     }
     return d;
   }

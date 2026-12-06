@@ -1,7 +1,8 @@
 name: AI red-blue iterated best response — one step
 
 # 輪流最佳回應的一步（knight-rsi-ibr.yml 呼叫；設計：docs/ai/rsi/redblue/ibr.md）。
-# 讀 ibr-state-<step−1> → 粗篩（平行）→ 確認（新種子）→ 必要時加到 K → 寫 ibr-state-<step>。
+# 讀 ibr-state-<step−1> → 粗篩（平行）→ 確認（新種子）→ 必要時加到 K →（第 3 輪 PSRO：新成員加進族群時補矩陣 fill）→ 寫 ibr-state-<step>。
+# 每一個對打階段都一樣：advance 決定下一個階段（screen／confirm／big／fill／idle／done），對打的 artifact 用階段名字命名。
 # 不用任何 LLM、token、secret；log 與 artifact 只有合計數字，沒有名字。
 
 on:
@@ -23,7 +24,7 @@ on:
     outputs:
       done:
         description: 這一輪是不是已經結束（收斂或到了最多步數）
-        value: ${{ jobs.prep.outputs.done == 'true' || jobs.j1.outputs.done == 'true' || jobs.j2.outputs.done == 'true' || jobs.j3.outputs.done == 'true' }}
+        value: ${{ jobs.prep.outputs.done == 'true' || jobs.j1.outputs.done == 'true' || jobs.j2.outputs.done == 'true' || jobs.j3.outputs.done == 'true' || jobs.j4.outputs.done == 'true' }}
 
 permissions:
   contents: read
@@ -51,9 +52,9 @@ jobs:
           tag: ${{ inputs.step }}-1
           maxshards: ${{ inputs.maxshards }}
 
-  screen:
+  sim1:
     needs: prep
-    if: needs.prep.outputs.phase == 'screen'
+    if: always() && needs.prep.result == 'success' && contains(fromJSON('["screen","confirm","big","fill"]'), needs.prep.outputs.phase)
     runs-on: ubuntu-latest
     timeout-minutes: 340
     strategy:
@@ -68,11 +69,11 @@ jobs:
           shard: ${{ matrix.shard }}
           nshards: ${{ needs.prep.outputs.nshards }}
           procs: ${{ inputs.procs }}
-          out-artifact: ibr-sim-${{ inputs.step }}-screen
+          out-artifact: ibr-sim-${{ inputs.step }}-${{ needs.prep.outputs.phase }}
 
   j1:
-    needs: [prep, screen]
-    if: always() && needs.prep.outputs.phase == 'screen' && needs.screen.result == 'success'
+    needs: [prep, sim1]
+    if: always() && needs.sim1.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
@@ -87,13 +88,15 @@ jobs:
         with:
           step: ${{ inputs.step }}
           state-artifact: ibr-st-${{ inputs.step }}-1
-          sims-a: ibr-sim-${{ inputs.step }}-screen-*
+          # big：確認的局＋加打的局（同一批種子）一起讀；其他階段只讀自己的局
+          sims-a: ibr-sim-${{ inputs.step }}-${{ needs.prep.outputs.phase == 'big' && 'confirm' || needs.prep.outputs.phase }}-*
+          sims-b: ${{ needs.prep.outputs.phase == 'big' && format('ibr-sim-{0}-big-*', inputs.step) || '' }}
           tag: ${{ inputs.step }}-2
           maxshards: ${{ inputs.maxshards }}
 
-  confirm:
+  sim2:
     needs: j1
-    if: always() && needs.j1.outputs.phase == 'confirm'
+    if: always() && needs.j1.result == 'success' && contains(fromJSON('["screen","confirm","big","fill"]'), needs.j1.outputs.phase)
     runs-on: ubuntu-latest
     timeout-minutes: 340
     strategy:
@@ -108,11 +111,11 @@ jobs:
           shard: ${{ matrix.shard }}
           nshards: ${{ needs.j1.outputs.nshards }}
           procs: ${{ inputs.procs }}
-          out-artifact: ibr-sim-${{ inputs.step }}-confirm
+          out-artifact: ibr-sim-${{ inputs.step }}-${{ needs.j1.outputs.phase }}
 
   j2:
-    needs: [j1, confirm]
-    if: always() && needs.j1.outputs.phase == 'confirm' && needs.confirm.result == 'success'
+    needs: [j1, sim2]
+    if: always() && needs.sim2.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
@@ -127,13 +130,15 @@ jobs:
         with:
           step: ${{ inputs.step }}
           state-artifact: ibr-st-${{ inputs.step }}-2
-          sims-a: ibr-sim-${{ inputs.step }}-confirm-*
+          # big：確認的局＋加打的局（同一批種子）一起讀；其他階段只讀自己的局
+          sims-a: ibr-sim-${{ inputs.step }}-${{ needs.j1.outputs.phase == 'big' && 'confirm' || needs.j1.outputs.phase }}-*
+          sims-b: ${{ needs.j1.outputs.phase == 'big' && format('ibr-sim-{0}-big-*', inputs.step) || '' }}
           tag: ${{ inputs.step }}-3
           maxshards: ${{ inputs.maxshards }}
 
-  big:
+  sim3:
     needs: j2
-    if: always() && needs.j2.outputs.phase == 'big'
+    if: always() && needs.j2.result == 'success' && contains(fromJSON('["screen","confirm","big","fill"]'), needs.j2.outputs.phase)
     runs-on: ubuntu-latest
     timeout-minutes: 340
     strategy:
@@ -148,16 +153,18 @@ jobs:
           shard: ${{ matrix.shard }}
           nshards: ${{ needs.j2.outputs.nshards }}
           procs: ${{ inputs.procs }}
-          out-artifact: ibr-sim-${{ inputs.step }}-big
+          out-artifact: ibr-sim-${{ inputs.step }}-${{ needs.j2.outputs.phase }}
 
   j3:
-    needs: [j2, big]
-    if: always() && needs.j2.outputs.phase == 'big' && needs.big.result == 'success'
+    needs: [j2, sim3]
+    if: always() && needs.sim3.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
       phase: ${{ steps.a.outputs.phase }}
       done: ${{ steps.a.outputs.done }}
+      shards: ${{ steps.a.outputs.shards }}
+      nshards: ${{ steps.a.outputs.nshards }}
     steps:
       - uses: actions/checkout@v4
       - id: a
@@ -165,7 +172,50 @@ jobs:
         with:
           step: ${{ inputs.step }}
           state-artifact: ibr-st-${{ inputs.step }}-3
-          sims-a: ibr-sim-${{ inputs.step }}-confirm-*
-          sims-b: ibr-sim-${{ inputs.step }}-big-*
+          # big：確認的局＋加打的局（同一批種子）一起讀；其他階段只讀自己的局
+          sims-a: ibr-sim-${{ inputs.step }}-${{ needs.j2.outputs.phase == 'big' && 'confirm' || needs.j2.outputs.phase }}-*
+          sims-b: ${{ needs.j2.outputs.phase == 'big' && format('ibr-sim-{0}-big-*', inputs.step) || '' }}
           tag: ${{ inputs.step }}-4
+          maxshards: ${{ inputs.maxshards }}
+
+  sim4:
+    needs: j3
+    if: always() && needs.j3.result == 'success' && contains(fromJSON('["screen","confirm","big","fill"]'), needs.j3.outputs.phase)
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.j3.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rsi-ibr-sim
+        with:
+          cfg-artifact: ibr-cfg-${{ inputs.step }}-4
+          shard: ${{ matrix.shard }}
+          nshards: ${{ needs.j3.outputs.nshards }}
+          procs: ${{ inputs.procs }}
+          out-artifact: ibr-sim-${{ inputs.step }}-${{ needs.j3.outputs.phase }}
+
+  j4:
+    needs: [j3, sim4]
+    if: always() && needs.sim4.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      phase: ${{ steps.a.outputs.phase }}
+      done: ${{ steps.a.outputs.done }}
+      shards: ${{ steps.a.outputs.shards }}
+      nshards: ${{ steps.a.outputs.nshards }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: a
+        uses: ./.github/actions/rsi-ibr-advance
+        with:
+          step: ${{ inputs.step }}
+          state-artifact: ibr-st-${{ inputs.step }}-4
+          # big：確認的局＋加打的局（同一批種子）一起讀；其他階段只讀自己的局
+          sims-a: ibr-sim-${{ inputs.step }}-${{ needs.j3.outputs.phase == 'big' && 'confirm' || needs.j3.outputs.phase }}-*
+          sims-b: ${{ needs.j3.outputs.phase == 'big' && format('ibr-sim-{0}-big-*', inputs.step) || '' }}
+          tag: ${{ inputs.step }}-5
           maxshards: ${{ inputs.maxshards }}
