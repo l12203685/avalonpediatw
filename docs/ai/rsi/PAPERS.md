@@ -68,7 +68,7 @@
 | 族 | 來源 | 開關 | 結果 |
 |---|---|---|---|
 | 真人模仿（`human`） | 真人十人局 2,271 局（照日期切半，前一半擬合、後一半樣本外驗證：`human_mimic.md`） | `humanRedVoteRB`、`humanBlueVoteRB`（＋`humanBlueVoteRolesRB`）、`humanRedCardRB` | 紅方票 −2.4、紅方出牌 −0.7、藍方票 −5.0（每一步都負）：**照全部真人的平均打會輸** |
-| 真人分層（`tiers`，站長 12/05） | 同一批局，用網站 Elo 分前 20%／中間 60%／後 20%（前一半分層、後一半比較：`human_tiers.md`） | `topTierCellRB`（前 20% 顯著較好的格照前 20%）、`bottomTierGuardRB`（後 20% 顯著較差的格避開） | —（下一次跑） |
+| 真人分層（`tiers`，站長 12/05） | 同一批局，用網站 Elo 分前 20%／中間 60%／後 20%（前一半分層、後一半比較：`human_tiers.md`） | `topTierCellRB`（前 20% 顯著較好的格照前 20%）、`bottomTierGuardRB`（後 20% 顯著較差的格避開）；最低局數 20 與 10 並排，只用兩種切法都顯著、方向一樣的格子（前 20%：12／12 一致；後 20%：4／6） | —（下一次跑） |
 | 百科（`wiki`） | `docs/avalon-wiki`：〈紅方基礎原則〉、〈外白 - 為什麼不該亂開〉、〈梅林〉 | `redBlueHabitRB`、`noWhiteBeforeLeadRB`、`redPairOne78=7`、`roleCK97=2`（紅）、`merlinCK97`、`roleCK97=1`（派西） | **採用三個**：紅隊長看共同知識 `roleCK97=2` +2.1、派西看共同知識 `roleCK97=1` +0.7、位階法 `redPairOne78=7` +0.3；`noWhiteBeforeLeadRB` +0.7 [+0.4, +1.0] 顯著但沒採用（選擇程式的錯，已修）；`merlinCK97` −5.5 |
 
 ## 結果摘要（run 47402984677）
