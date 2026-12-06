@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "coverage": "review-pilot",
+  "strategyIndex": "docs/ai/wiki_sop_map.md",
+  "simulationGuide": "https://github.com/l12203685/avalonpediatw/blob/main/docs/SIMULATION_QUICK.md",
+  "entries": [
+    {
+      "strategyId": "D7",
+      "wiki": { "articleId": "wiki-206", "section": "根本：尾家的權力最大" },
+      "conceptCardId": "w206-vote-question",
+      "aiSwitches": ["loyalTailWhite", "mpTailWhite"],
+      "diagnosis": "要不要外白，可以先比較眼前的組合和尾家可能派出的組合。",
+      "simulationCommand": "/模擬 3-5"
+    },
+    {
+      "strategyId": "E1",
+      "wiki": { "articleId": "wiki-147", "section": "3.1-基本方針：往「最像藍方、但還沒確認」的人湖" },
+      "conceptCardId": "w147-find-good",
+      "aiSwitches": ["goodLakeInfoMax"],
+      "diagnosis": "比一比誰能帶來最多新資訊，以及下一湖會交到誰手上。",
+      "simulationCommand": "/模擬 湖"
+    },
+    {
+      "strategyId": "G1",
+      "wiki": { "articleId": "wiki-176", "section": "派西為什麼不要盲採拇指" },
+      "conceptCardId": "w176-no-blind",
+      "aiSwitches": ["percivalNoThumbsR1"],
+      "diagnosis": "派西還分不出梅林和莫甘娜時，先想清楚帶其中一人的理由。",
+      "simulationCommand": "/模擬 派西"
+    },
+    {
+      "strategyId": "H3",
+      "wiki": { "articleId": "wiki-175", "section": "梅林如何讓內建資訊和忠臣視角同步" },
+      "conceptCardId": "w175-sync",
+      "aiSwitches": ["merlinLoyalStyle"],
+      "diagnosis": "梅林派隊時，可以先問：只看公開資訊的忠臣，也能理解這隊嗎？",
+      "simulationCommand": "/模擬 梅林"
+    },
+    {
+      "strategyId": "I2",
+      "wiki": { "articleId": "wiki-177", "section": "四、兩位相認紅方同進任務：位階法" },
+      "conceptCardId": "w177-rank",
+      "aiSwitches": ["redRankOrder"],
+      "diagnosis": "相認紅方同隊時，先數任務需要幾張失敗，再想誰應該出。",
+      "simulationCommand": "/模擬 4局 紅"
+    },
+    {
+      "strategyId": "K3",
+      "wiki": { "articleId": "wiki-12", "section": "二、核心思路：找出正確資訊的源頭" },
+      "conceptCardId": "w12-source",
+      "aiSwitches": ["assassinLeadRead"],
+      "diagnosis": "找出最早做出正確判斷的人，再檢查當時的公開資訊能不能解釋。",
+      "simulationCommand": "/模擬 刺殺"
+    }
+  ]
+}
