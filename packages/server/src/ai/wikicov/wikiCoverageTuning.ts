@@ -36,13 +36,23 @@ export interface WikiCovTuningWC {
    * 在自己的後驗裡是紅的比例 ≥ 這個值、又還沒確定是紅 → 湖他（定尾派）。0 = 關。
    */
   wcTailLakeWC: number;
+  /**
+   * 缺口 6（W206-22）：忠臣、派西要開外白洗尾時先看雙尾派：這隊過了的下一局尾家（這一任往後數 5 家）比不洗時的下一局尾家
+   * （當局尾家往後數 5 家）在自己的後驗裡是紅的比例高出 ≥ 這個值 → 不開外白、照正常票投黑。0 = 關。
+   */
+  wcDoubleTailWC: number;
+  /**
+   * 缺口 9（W12-21、W12-15）：刺客讀資訊的源頭與跟隨：原本的目標只照派過別人的正確資訊（跟隨）、從來不是源頭 → 改刺當過最多次源頭的人。
+   * 1 = 開；0 = 關。
+   */
+  wcSourceReadWC: number;
 }
 
 export type WikiCovTuningKeyWC = keyof WikiCovTuningWC;
 
-export const WIKICOV_TUNING_KEYS_WC: readonly WikiCovTuningKeyWC[] = ['wcExposedWhiteWC', 'wcRbrR4WC', 'wcNoNextTailWC', 'wcOberonHideWC', 'wcTailLakeWC'];
+export const WIKICOV_TUNING_KEYS_WC: readonly WikiCovTuningKeyWC[] = ['wcExposedWhiteWC', 'wcRbrR4WC', 'wcNoNextTailWC', 'wcOberonHideWC', 'wcTailLakeWC', 'wcDoubleTailWC', 'wcSourceReadWC'];
 
-export const WIKICOV_DEFAULTS_WC: Readonly<WikiCovTuningWC> = Object.freeze({ wcExposedWhiteWC: 0, wcRbrR4WC: 0, wcNoNextTailWC: 0, wcOberonHideWC: 0, wcTailLakeWC: 0 });
+export const WIKICOV_DEFAULTS_WC: Readonly<WikiCovTuningWC> = Object.freeze({ wcExposedWhiteWC: 0, wcRbrR4WC: 0, wcNoNextTailWC: 0, wcOberonHideWC: 0, wcTailLakeWC: 0, wcDoubleTailWC: 0, wcSourceReadWC: 0 });
 
 export const WIKICOV_ENV_WC: Readonly<Record<WikiCovTuningKeyWC, string>> = Object.freeze({
   wcExposedWhiteWC: 'AVALON_TUNING_WC_EXPOSED_WHITE',
@@ -50,6 +60,8 @@ export const WIKICOV_ENV_WC: Readonly<Record<WikiCovTuningKeyWC, string>> = Obje
   wcNoNextTailWC: 'AVALON_TUNING_WC_NO_NEXT_TAIL',
   wcOberonHideWC: 'AVALON_TUNING_WC_OBERON_HIDE',
   wcTailLakeWC: 'AVALON_TUNING_WC_TAIL_LAKE',
+  wcDoubleTailWC: 'AVALON_TUNING_WC_DOUBLE_TAIL',
+  wcSourceReadWC: 'AVALON_TUNING_WC_SOURCE_READ',
 });
 
 /** [下限, 上限, 整數, 不帶值時的值] */
@@ -59,6 +71,8 @@ const RANGE: Readonly<Record<WikiCovTuningKeyWC, [number, number, boolean, numbe
   wcNoNextTailWC: [0, 3, true, 1],
   wcOberonHideWC: [0, 3, true, 1],
   wcTailLakeWC: [0, 0.95, false, 0.3],
+  wcDoubleTailWC: [0, 1, false, 0.15],
+  wcSourceReadWC: [0, 1, true, 1],
 };
 
 export function isWikiCovKeyWC(name: string): name is WikiCovTuningKeyWC {
