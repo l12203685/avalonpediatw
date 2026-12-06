@@ -113,6 +113,24 @@ function evalCards(t: MimicTables, cards: readonly CardObs[], filter: (c: CardOb
   return r;
 }
 
+/** 真人十人局照日期排、切半（前一半擬合、後一半驗證）。`ds` 只在記憶體裡用（名字不寫出去）。 */
+export function loadTenSplit(): {
+  ds: DatasetHeader & { games: readonly DatasetTuple[]; players: readonly string[] };
+  ten: ReturnType<typeof humanGamesFromDataset>['games']; train: ReturnType<typeof humanGamesFromDataset>['games']; test: ReturnType<typeof humanGamesFromDataset>['games'];
+  dateOf: Map<string, string>;
+} {
+  const { cohorts, dataset } = loadStrongCohorts();
+  const ds = dataset as unknown as DatasetHeader & { games: readonly DatasetTuple[]; players: readonly string[] };
+  const { games } = humanGamesFromDataset(ds, cohorts.threshold, cohorts.basis);
+  const iDate = ds.fields.indexOf('date');
+  const iId = ds.fields.indexOf('id');
+  const dateOf = new Map(ds.games.map((r) => [String(r[iId]), String(r[iDate] ?? '')]));
+  const ten = games.map((h, i) => ({ h, i })).filter((x) => x.h.game.playerCount === 10)
+    .sort((a, b) => (dateOf.get(a.h.game.id) || '0000').localeCompare(dateOf.get(b.h.game.id) || '0000') || a.i - b.i).map((x) => x.h);
+  const half = Math.floor(ten.length / 2);
+  return { ds, ten, train: ten.slice(0, half), test: ten.slice(half), dateOf };
+}
+
 function main(): void {
   const argv = process.argv.slice(2);
   const arg = (n: string): string | undefined => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined; };

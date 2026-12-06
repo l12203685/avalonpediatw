@@ -99,6 +99,8 @@ export interface State {
   nash?: { red: number[]; blue: number[]; value: number };
   /** piKL：選最佳回應的分數 = 剝削 − λ ×（KL 候選 − KL 參照）；λ 單位 = 勝率／nat。 */
   lambda?: number;
+  /** piKL 的 KL 參照：'top' = 前 20% 玩家的表（站長 2026-12-05），'all' = 全部真人。 */
+  klAnchor?: 'all' | 'top';
   es?: { n: number; sigma: Record<SideName, number> };
   fillGames?: number;
 }
@@ -258,14 +260,14 @@ export function validFlags(f: Flags): boolean {
 
 const DEFAULT_STRAT = (cat: Catalog, side: SideName): Strat => makeStrat(cat[side], {}, null);
 
-export function initState(cat: Catalog, opts: { round: string; seedBase: string; maxSteps?: number; from?: State; algo?: 'ibr' | 'psro'; lambda?: number; esN?: number }): State {
+export function initState(cat: Catalog, opts: { round: string; seedBase: string; maxSteps?: number; from?: State; algo?: 'ibr' | 'psro'; lambda?: number; esN?: number; klAnchor?: 'all' | 'top' }): State {
   const red = opts.from ? opts.from.red.current : DEFAULT_STRAT(cat, 'red');
   const blue = opts.from ? opts.from.blue.current : DEFAULT_STRAT(cat, 'blue');
   const algo = opts.algo ?? opts.from?.algo ?? 'ibr';
   const psro: Partial<State> = algo !== 'psro' ? {} : opts.from?.algo === 'psro' && opts.from.pop
     // 接著上一輪的族群、矩陣、Nash（持續強化：族群只會長大）
-    ? { algo, pop: opts.from.pop, M: opts.from.M, Mn: opts.from.Mn, nash: opts.from.nash, lambda: opts.lambda ?? opts.from.lambda ?? 1, es: { n: opts.esN ?? opts.from.es?.n ?? 6, sigma: opts.from.es?.sigma ?? { red: 0.2, blue: 0.2 } }, fillGames: opts.from.fillGames ?? 2000 }
-    : { algo, pop: { red: [red], blue: [blue] }, M: [[NaN]], Mn: [[0]], nash: { red: [1], blue: [1], value: NaN }, lambda: opts.lambda ?? 1, es: { n: opts.esN ?? 6, sigma: { red: 0.2, blue: 0.2 } }, fillGames: 2000 };
+    ? { algo, pop: opts.from.pop, M: opts.from.M, Mn: opts.from.Mn, nash: opts.from.nash, lambda: opts.lambda ?? opts.from.lambda ?? 1, klAnchor: opts.klAnchor ?? opts.from.klAnchor ?? 'all', es: { n: opts.esN ?? opts.from.es?.n ?? 6, sigma: opts.from.es?.sigma ?? { red: 0.2, blue: 0.2 } }, fillGames: opts.from.fillGames ?? 2000 }
+    : { algo, pop: { red: [red], blue: [blue] }, M: [[NaN]], Mn: [[0]], nash: { red: [1], blue: [1], value: NaN }, lambda: opts.lambda ?? 1, klAnchor: opts.klAnchor ?? 'all', es: { n: opts.esN ?? 6, sigma: { red: 0.2, blue: 0.2 } }, fillGames: 2000 };
   return {
     ...psro,
     version: 1, round: opts.round, seedBase: opts.seedBase,
@@ -385,6 +387,9 @@ export function advance(st: State, cat: Catalog, cells: Cells | null, gates = ga
   if (!cells) throw new Error(`phase ${st.phase} needs --in`);
   if (st.phase === 'fill') return finishFill(st, cells);
   const sc = (e: Eval, ref: Eval): number => scoreKl(st, e, ref);
+  // 勝出 = 照 piKL 分數排序後，第一個本身顯著（成對區間 > 0）且分數 > 0 的候選。
+  // （第 3 輪重跑第 5 步：分數最高的是 KL 降很多、但剝削不顯著的候選，舊寫法只看第一名 → 顯著的 +0.7 被略過。）
+  const winnerOf = (fin: readonly Eval[], ref: Eval): Eval | null => fin.find((e) => e.lo > 0 && sc(e, ref) > 0) ?? null;
   if (st.phase === 'screen') {
     const idx = p.cands.map((_, i) => i).filter((i) => cells.has(st.mover === 'red' ? `c${i}|opp` : `opp|c${i}`) && (cells.get(st.mover === 'red' ? `c${i}|opp` : `opp|c${i}`)!.size > 0));
     const { ref, vars } = variantsOf(st, cat, idx);
@@ -418,9 +423,9 @@ export function advance(st: State, cat: Catalog, cells: Cells | null, gates = ga
     const evs = finalistVariants(p.finalists!);
     p.confirm = evs;
     const fin = evs.slice(1).sort((a, b) => sc(b, evs[0]) - sc(a, evs[0]));
-    const best = fin[0];
+    const best = fin.find((e) => e.gain > 0) ?? fin[0]; // 只有正的剝削才值得加打
     const needBig = best && best.gain > 0 && (best.lo <= 0 || best.gain < st.bigGap || fin.slice(1).some((e) => e.gain > 0 && sc(best, evs[0]) - sc(e, evs[0]) <= st.bigGap));
-    if (!needBig) return finishStep(st, cat, best && best.lo > 0 && sc(best, evs[0]) > 0 ? best : null, p.screen!, evs, st.confirmGames);
+    if (!needBig) return finishStep(st, cat, winnerOf(fin, evs[0]), p.screen!, evs, st.confirmGames);
     p.big = fin.filter((e) => e.gain > 0 && sc(best, evs[0]) - sc(e, evs[0]) <= st.bigGap).map((e) => e.id);
     st.phase = 'big';
     const ci = [...new Set([0, ...p.big.map((id) => candIndexOfVariant(st, p.screen!.find((e) => e.id === id)!))])];
@@ -430,16 +435,19 @@ export function advance(st: State, cat: Catalog, cells: Cells | null, gates = ga
   // big：確認的局（0..confirmGames−1）＋加打的局一起算
   const evs = finalistVariants(p.big!);
   const fin = evs.slice(1).sort((a, b) => sc(b, evs[0]) - sc(a, evs[0]));
-  const best = fin[0];
-  return finishStep(st, cat, best && best.lo > 0 && sc(best, evs[0]) > 0 ? best : null, p.screen!, [...evs, ...(p.confirm ?? []).slice(1).filter((e) => !p.big!.includes(e.id))], st.bigGames);
+  return finishStep(st, cat, winnerOf(fin, evs[0]), p.screen!, [...evs, ...(p.confirm ?? []).slice(1).filter((e) => !p.big!.includes(e.id))], st.bigGames);
 }
 
 /** 動的那一方的 KL（nat／決定）。 */
-export function klOf(mover: SideName, e: Eval): number { return (mover === 'red' ? e.m?.klRed : e.m?.klBlue) ?? 0; }
+export function klOf(mover: SideName, e: Eval, anchor: 'all' | 'top' = 'all'): number {
+  const m = e.m;
+  if (anchor === 'top') return (mover === 'red' ? m?.klRedTop ?? m?.klRed : m?.klBlueTop ?? m?.klBlue) ?? 0;
+  return (mover === 'red' ? m?.klRed : m?.klBlue) ?? 0;
+}
 
 /** piKL（Jacob et al. 2022）：剝削 − λ ×（KL 候選 − KL 參照）。λ 沒設 = 0。 */
-export function scoreKl(st: Pick<State, 'mover' | 'lambda'>, e: Eval, ref: Eval, lambda = st.lambda ?? 0): number {
-  return e.gain - lambda * (klOf(st.mover, e) - klOf(st.mover, ref));
+export function scoreKl(st: Pick<State, 'mover' | 'lambda' | 'klAnchor'>, e: Eval, ref: Eval, lambda = st.lambda ?? 0): number {
+  return e.gain - lambda * (klOf(st.mover, e, st.klAnchor) - klOf(st.mover, ref, st.klAnchor));
 }
 
 export const LAMBDA_SWEEP = [0, 0.5, 1, 2, 4];
@@ -461,7 +469,7 @@ function finishPsro(st: State, cat: Catalog, winner: Eval | null, screen: Eval[]
   const pool = screen.slice(1).filter((e) => e.n >= st.screenGames / 4 && e.voteOrder !== false);
   const lambdaPick = LAMBDA_SWEEP.map((lambda) => {
     const b = [...pool].sort((x, y) => scoreKl(st, y, screen[0], lambda) - scoreKl(st, x, screen[0], lambda))[0];
-    return b ? { lambda, name: b.name, gain: b.gain, dkl: klOf(mover, b) - klOf(mover, screen[0]), fam: b.fam } : { lambda, name: '—', gain: 0, dkl: 0 };
+    return b ? { lambda, name: b.name, gain: b.gain, dkl: klOf(mover, b, st.klAnchor) - klOf(mover, screen[0], st.klAnchor), fam: b.fam } : { lambda, name: '—', gain: 0, dkl: 0 };
   });
   let to: Strat | null = null;
   let cycle: string | undefined;
@@ -484,7 +492,7 @@ function finishPsro(st: State, cat: Catalog, winner: Eval | null, screen: Eval[]
   }
   const vf = (v: SideMetrics['vRed'] | undefined): [number, number, number] => (v ? [v.normal, v.outer, v.inner] : [0, 0, 0]);
   const rows: FamRow[] = [...bestOfCell.values()].map((e) => ({
-    fam: e.fam ?? 'r2', atom: e.atom, kind: e.kind ?? '', name: e.name, n: e.n, nDiff: e.nDiff, gain: e.gain, lo: e.lo, hi: e.hi, kl: klOf(mover, e),
+    fam: e.fam ?? 'r2', atom: e.atom, kind: e.kind ?? '', name: e.name, n: e.n, nDiff: e.nDiff, gain: e.gain, lo: e.lo, hi: e.hi, kl: klOf(mover, e, st.klAnchor),
     merlinPost: e.merlinPost, merlinBits: e.m?.merlinBits, merlinSignalBits: e.m?.merlinSignalBits, redPostFail: e.m?.redPostFail ?? 0, redBits: e.m?.redBits,
     vRed: vf(e.m?.vRed), vBlue: vf(e.m?.vBlue),
   }));
@@ -496,7 +504,7 @@ function finishPsro(st: State, cat: Catalog, winner: Eval | null, screen: Eval[]
     moved: !!to, from: p.cands[0].strat.name, to: to ? to.name : p.cands[0].strat.name, result: to ? winner : null,
     pair: { red: mover === 'red' ? p.cands[0].strat.name : p.opp.strat.name, blue: mover === 'blue' ? p.cands[0].strat.name : p.opp.strat.name, redWin: ref.redWin, threeBlue: ref.threeBlue, dist: ref.dist, merlinPost: ref.merlinPost, lockHit: ref.lockHit, n: ref.n, m: ref.m },
     cycle,
-    psro: { nash, pop: [st.pop!.red.length, st.pop!.blue.length], added: to?.name, fam: to ? fam : undefined, families, lambdaPick, sigma: st.es?.sigma[mover] ?? 0, refKl: klOf(mover, ref), rows },
+    psro: { nash, pop: [st.pop!.red.length, st.pop!.blue.length], added: to?.name, fam: to ? fam : undefined, families, lambdaPick, sigma: st.es?.sigma[mover] ?? 0, refKl: klOf(mover, ref, st.klAnchor), rows },
   });
   if (to) {
     st.pop![mover].push(to);
@@ -626,7 +634,7 @@ function poolRows(sorted: readonly Eval[]): Eval[] {
 }
 
 const b3 = (x: number | undefined): string => (x === undefined || !Number.isFinite(x) ? '—' : x.toFixed(3));
-const FAM: Record<string, string> = { r2: '第 2 輪原有', human: '真人模仿', wiki: '百科', piKL: 'piKL', cheapTalk: '兩個聽眾的廉價訊息', persuasion: '貝氏說服（忠臣雜訊）', rebel: '公開信念（ReBeL）', conv: '慣例價值（藍方關掉慣例）', es: '演化搜尋（連續參數）' };
+const FAM: Record<string, string> = { r2: '第 2 輪原有', human: '真人模仿', wiki: '百科', piKL: 'piKL', cheapTalk: '兩個聽眾的廉價訊息', persuasion: '貝氏說服（忠臣雜訊）', rebel: '公開信念（ReBeL）', conv: '慣例價值（藍方關掉慣例）', es: '演化搜尋（連續參數）', recon: '二階視角（ReCon）', tiers: '真人分層（前 20% 學、後 20% 避）', within: '梅林學忠臣（站長 12/05）' };
 const famName = (f: string | undefined): string => (f ? FAM[f] ?? f : '—');
 
 /** 一個打法用到清單裡哪些候選族。 */
@@ -640,7 +648,7 @@ export function reportPsro(st: State, extra: ReportExtra = {}): string {
   const cat = extra.cat;
   L.push(`### 第 ${st.round} 輪（PSRO；種子 \`${st.seedBase}\`）`, '');
   L.push(`每一步：動的一方對**對手族群的元賽局 Nash 混合**找最佳回應——候選 = 自己族群裡權重最大的打法 ＋ 清單（新增／挪參數／拿掉／組合）＋ 演化搜尋 ${st.es?.n ?? 0} 個（連續參數加常態雜訊）。`);
-  L.push(`參照 = 自己的元賽局混合（同一批種子成對）。粗篩 ${st.screenGames} 局 → 新種子確認 ${st.confirmGames} 局 → 差距小時加到 ${st.bigGames} 局；排序用 piKL 分數 剝削 − λ×ΔKL（λ = ${st.lambda ?? 0} 勝率／nat，KL = 動作分布對真人表）。`);
+  L.push(`參照 = 自己的元賽局混合（同一批種子成對）。粗篩 ${st.screenGames} 局 → 新種子確認 ${st.confirmGames} 局 → 差距小時加到 ${st.bigGames} 局；排序用 piKL 分數 剝削 − λ×ΔKL（λ = ${st.lambda ?? 0} 勝率／nat，KL = 動作分布對真人表；piKL 用的參照 = ${st.klAnchor === 'top' ? '前 20% 玩家的表' : '全部真人的表'}，下表兩種參照都列）。`);
   L.push(`顯著勝過混合（成對 95% 區間不含 0、分數 > 0）→ 加進族群，新成員對對手族群每一個打法各打 ${st.fillGames ?? 2000} 局補矩陣，重算 Nash（權重 < 3% 的去掉）。紅方、藍方各連續一步加不進新成員 → 收斂。`);
   L.push(`狀態：${st.done ? st.reason : `進行中（第 ${st.step + 1} 步，${side(st.mover)}動，階段 ${st.phase}）`}`, '');
   L.push('| 步 | 誰動 | 對手（元賽局混合） | 候選（沒作用） | 演化 σ | 最好的回應（族） | 剝削 vs 自己的混合 [95%] | 局數 | 加入族群 | 族群 紅／藍 | 元賽局值（紅勝率）之後 |');
@@ -652,14 +660,14 @@ export function reportPsro(st: State, extra: ReportExtra = {}): string {
   }
   L.push('');
   L.push('差距指標（每一步的參照對打＝兩方的元賽局混合，粗篩那一批局；票 = 正常／外白／內黑 %）：', '');
-  L.push('| 步 | 紅方勝率 | 藍方票 | 紅方票 | 紅方出失敗後被認出 | 梅林後驗 | 派西後驗 | 梅林開能力 | 破壞成功率 | 梅林洩漏（位元） | 梅林票的訊號（位元／票） | 紅方出失敗後洩漏（位元） | KL 紅（nat） | KL 藍（nat） |');
-  L.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
+  L.push('| 步 | 紅方勝率 | 藍方票 | 紅方票 | 紅方出失敗後被認出 | 梅林後驗 | 派西後驗 | 梅林開能力 | 破壞成功率 | 梅林洩漏（位元） | 梅林票的訊號（位元／票） | 紅方出失敗後洩漏（位元） | KL 紅（nat） | KL 藍（nat） | KL 紅對前 20%（nat） | KL 藍對前 20%（nat） |');
+  L.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
   for (const s of st.log) {
     const m = s.pair.m;
-    L.push(`| ${s.step} | ${pct(s.pair.redWin)} | ${vf(m?.vBlue)} | ${vf(m?.vRed)} | ${mx(m, 'redPostFail')} | ${pct(s.pair.merlinPost)} | ${mx(m, 'percivalPost')} | ${mx(m, 'merlinAbility')} | ${mx(m, 'sabotage')} | ${b3(m?.merlinBits)} | ${b3(m?.merlinSignalBits)} | ${b3(m?.redBits)} | ${b3(m?.klRed)} | ${b3(m?.klBlue)} |`);
+    L.push(`| ${s.step} | ${pct(s.pair.redWin)} | ${vf(m?.vBlue)} | ${vf(m?.vRed)} | ${mx(m, 'redPostFail')} | ${pct(s.pair.merlinPost)} | ${mx(m, 'percivalPost')} | ${mx(m, 'merlinAbility')} | ${mx(m, 'sabotage')} | ${b3(m?.merlinBits)} | ${b3(m?.merlinSignalBits)} | ${b3(m?.redBits)} | ${b3(m?.klRed)} | ${b3(m?.klBlue)} | ${b3(m?.klRedTop)} | ${b3(m?.klBlueTop)} |`);
   }
   for (const [k, h] of [['真人全部', extra.human?.all], ['真人強者桌', extra.human?.strong]] as const) {
-    if (h) L.push(`| ${k}（${h.games} 局） | — | ${vf(h.vBlue)} | ${vf(h.vRed)} | ${pct(h.redPostFail)} | — | ${pct(h.percivalPost)} | ${pct(h.merlinAbility)} | ${pct(h.sabotage)} | ${b3(h.merlinBits)} | ${b3(h.merlinSignalBits)} | ${b3(h.redBits)} | ${b3(h.klRed)} | ${b3(h.klBlue)} |`);
+    if (h) L.push(`| ${k}（${h.games} 局） | — | ${vf(h.vBlue)} | ${vf(h.vRed)} | ${pct(h.redPostFail)} | — | ${pct(h.percivalPost)} | ${pct(h.merlinAbility)} | ${pct(h.sabotage)} | ${b3(h.merlinBits)} | ${b3(h.merlinSignalBits)} | ${b3(h.redBits)} | ${b3(h.klRed)} | ${b3(h.klBlue)} | ${b3(h.klRedTop)} | ${b3(h.klBlueTop)} |`);
   }
   L.push('', '（梅林後驗用讀鎖的刺客表；梅林洩漏位元用 `ibrMetrics.ts` 的只讀動作表，兩者是不同的讀者。真人的 KL 是對前一半擬合的表算全部局，所以偏低。）', '');
   const fams = [...new Set(st.log.flatMap((s) => Object.keys(s.psro?.families ?? {})))].sort();
@@ -710,7 +718,7 @@ export function reportPsro(st: State, extra: ReportExtra = {}): string {
   for (const s of st.log) {
     L.push(`#### 第 ${s.step} 步（${side(s.mover)}；對手 ${s.opponent}）`, '');
     L.push('| 候選 | 族 | 階段 | 局數 | 剝削 | KL（動的一方） | 紅方勝率 | 梅林後驗 | 出失敗後被認出 | 自己的票 | 不一樣的局 |', '|---|---|---|---|---|---|---|---|---|---|---|');
-    const row = (e: Eval, ph: string): string => `| ${e.name} | ${famName(e.fam)} | ${ph} | ${e.n} | ${ci(e)} | ${b3(klOf(s.mover, e))} | ${pct(e.redWin)} | ${pct(e.merlinPost)} | ${mx(e.m, 'redPostFail')} | ${vf(s.mover === 'red' ? e.m?.vRed : e.m?.vBlue)}${e.voteOrder === false ? '（順序不守）' : ''} | ${e.nDiff} |`;
+    const row = (e: Eval, ph: string): string => `| ${e.name} | ${famName(e.fam)} | ${ph} | ${e.n} | ${ci(e)} | ${b3(klOf(s.mover, e, st.klAnchor))} | ${pct(e.redWin)} | ${pct(e.merlinPost)} | ${mx(e.m, 'redPostFail')} | ${vf(s.mover === 'red' ? e.m?.vRed : e.m?.vBlue)}${e.voteOrder === false ? '（順序不守）' : ''} | ${e.nDiff} |`;
     for (const e of s.screenTop) L.push(row(e, '粗篩'));
     for (const e of s.confirmed) L.push(row(e, '確認'));
     L.push('');
@@ -802,8 +810,10 @@ function main(): void {
     const algo = arg('--algo') as 'ibr' | 'psro' | undefined;
     if (algo && algo !== 'ibr' && algo !== 'psro') throw new Error('--algo ibr|psro');
     const lam = arg('--lambda'); const esN = arg('--es');
+    const anchor = arg('--kl-anchor') as 'all' | 'top' | undefined;
+    if (anchor && anchor !== 'all' && anchor !== 'top') throw new Error('--kl-anchor all|top');
     const st = initState(cat, { round: arg('--round', 'r1')!, seedBase: arg('--seed-base', 'ibr')!, maxSteps: Number(arg('--max-steps', '10')), from, algo,
-      lambda: lam !== undefined ? Number(lam) : undefined, esN: esN !== undefined ? Number(esN) : undefined });
+      lambda: lam !== undefined ? Number(lam) : undefined, esN: esN !== undefined ? Number(esN) : undefined, klAnchor: anchor });
     const games = arg('--screen'); if (games) st.screenGames = Number(games);
     const conf = arg('--confirm'); if (conf) st.confirmGames = Number(conf);
     const big = arg('--big'); if (big) st.bigGames = Number(big);

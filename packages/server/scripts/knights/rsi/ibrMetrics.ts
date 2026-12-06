@@ -11,7 +11,7 @@
  */
 import type { ReplayGame } from '../../../src/ai/benchmark/sheetsReplay';
 import { assassinCandidates, isRed, seatEvents } from './lockFeatures';
-import { cardKeys, shrunk, tables as mimicTables, voteKeys, type MimicTables } from '../../../src/ai/HumanMimic';
+import { cardKeys, shrunk, tables as mimicTables, topTables, voteKeys, type MimicTables } from '../../../src/ai/HumanMimic';
 import { decisionsOf } from './humanMimicFit';
 
 export interface VoteFreq { n: number; normal: number; inner: number; outer: number }
@@ -27,6 +27,8 @@ export interface SideMetrics {
   merlinBits?: number; percivalBits?: number; merlinSignalBits?: number; redBits?: number;
   /** 第 3 輪（piKL）：這一方的動作分布和真人表（`HumanMimic.ts`）的 KL（nat／決定；投票＋紅方出牌）。 */
   klRed?: number; klBlue?: number;
+  /** 同上，但參照換成前 20% 玩家（訓練半段分層）的表。 */
+  klRedTop?: number; klBlueTop?: number;
 }
 
 const MERLIN_SEES = new Set(['assassin', 'morgana', 'oberon', 'minion']);
@@ -121,6 +123,26 @@ function rolePostBits(games: readonly ReplayGame[], role: string): { post: numbe
   return { post: n ? sum / n : 0, bits: n ? bits / n : 0 };
 }
 
+/**
+ * 每一局、刺客每個候選座位是梅林的後驗（同 `rolePostBits` 的讀者：兩折，學另一折；softmax）。
+ * 給 `infoLevel.ts`（站長 12/05「梅林學忠臣」：梅林看起來像忠臣 = 刺客對梅林的後驗不比忠臣高多少）。沒有梅林或梅林不在候選 → null。
+ */
+export function assassinSeatPosts(games: readonly ReplayGame[]): (Map<number, number> | null)[] {
+  const parts: ReplayGame[][] = [[], []];
+  games.forEach((g, i) => parts[i % 2].push(g));
+  const isPos = (g: ReplayGame, s: number): boolean => g.seatRoles[s - 1] === 'merlin';
+  const tables = [fit(parts[1], assassinCandidates, isPos, 'red'), fit(parts[0], assassinCandidates, isPos, 'red')];
+  return games.map((g, i) => {
+    const target = g.seatRoles.indexOf('merlin') + 1;
+    const cand = assassinCandidates(g);
+    if (target === 0 || !cand.includes(target)) return null;
+    const sc = cand.map((s) => [s, score(tables[i % 2], g, s, 'red')] as const);
+    const mx = Math.max(...sc.map(([, v]) => v));
+    const z = sc.reduce((a, [, v]) => a + Math.exp(v - mx), 0);
+    return new Map(sc.map(([s, v]) => [s, Math.exp(v - mx) / z]));
+  });
+}
+
 /** 互資訊 I(梅林的票; 隊上有他看得到的紅)（位元／票；非強制、他不是隊長）。 */
 export function merlinSignalBits(games: readonly ReplayGame[]): number {
   const c = [[0, 0], [0, 0]]; // c[有紅][贊成]
@@ -207,5 +229,6 @@ export function sideMetrics(games: readonly ReplayGame[]): SideMetrics {
     redPostFail: ra.post, sabotage: ra.sabotage, sabotageN: ra.sabotageN,
     merlinBits: mb.bits, percivalBits: pv.bits, merlinSignalBits: merlinSignalBits(games), redBits: ra.bits,
     klRed: klToHuman(games, 'red'), klBlue: klToHuman(games, 'blue'),
+    klRedTop: klToHuman(games, 'red', topTables()), klBlueTop: klToHuman(games, 'blue', topTables()),
   };
 }
