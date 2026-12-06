@@ -11,6 +11,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import wiki_stats as ws  # noqa: E402
@@ -74,6 +75,38 @@ class WikiStatsTest(unittest.TestCase):
         blob = "\n".join(self.values.values())
         # 只比數量（公開的 CI 紀錄不印名字）
         self.assertEqual(sum(1 for p in names if p in blob), 0)
+
+    def test_lake_r2_split_uses_distinct_seat_lake_and_vote_denominators(self) -> None:
+        roles = {seat: "忠臣" for seat in ws.SEATS}
+        roles.update({"3": "刺客", "4": "莫甘娜", "5": "莫德雷德", "6": "奧伯倫"})
+        first = (1, 5, "123", "")
+        preserved = (2, 1, "1236", "1236")
+        split_no = (2, 2, "1267", "1267")  # 3 家被拿掉，且投黑
+        split_yes = (2, 3, "1368", "12368")  # 2 家被拿掉，但投白
+        second = (2, 5, "1230", "")
+        base = dict(round_results=["ooo", "ooox"], seat_roles=roles,
+                    voting_proposals=[first, preserved, split_no, split_yes, second], lake1=("0", "2"))
+
+        def game(**changes):
+            return SimpleNamespace(**{**base, **changes})
+
+        games = [game(), game(lake1=None), game(lake1=("0", "8")),
+                 game(voting_proposals=[first, preserved, second]),  # 無拆組合
+                 game(round_results=["ooo", "ooxx"]),  # 兩張失敗
+                 game(voting_proposals=[first, split_no, (2, 5, "1238", "")]),  # 不是藍方 0 家新增
+                 game(seat_roles={**roles, "0": "刺客"}),
+                 game(voting_proposals=[split_no, second])]  # 第一局出任務的隊伍未知
+        result = ws.lake_r2_split(SimpleNamespace(games=games, source_phrase=lambda: "虛構牌譜"))
+        self.assertIn("的 3 局中", result)
+        self.assertIn("原組合紅方占 33.3%（9 個座位次）", result)
+        self.assertIn("前兩局未上任務者紅方占 50.0%（18 個座位次）", result)
+        self.assertIn("2 局中，1 局湖原組合（50.0%）", result)
+        self.assertIn("3 張黑球（共 6 張票，50.0%）", result)
+
+    def test_lake_r2_split_empty_sample_has_no_rate(self) -> None:
+        result = ws.lake_r2_split(SimpleNamespace(games=[], source_phrase=lambda: "虛構牌譜"))
+        self.assertIn("沒有可用牌譜", result)
+        self.assertNotIn("%", result)
 
     def test_numbers_add_up(self) -> None:
         c = ws.outcome_counts(self.data.games)
