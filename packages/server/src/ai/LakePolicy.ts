@@ -47,6 +47,7 @@ import { redLakePlan92 } from './Round92';
 import { ironFixDeclare, ironLakeTargets } from './IronGate';
 import { merlinLakeMix82Now } from './Round82';
 import { consensusLakeRB } from './consensus/ConsensusTeam';
+import { tailLakeTargetWC } from './wikicov/TailLake';
 
 type Camp = 'good' | 'evil';
 
@@ -235,6 +236,11 @@ function pickLakeTargetForTeamBase(
   if (tuning.returnLake && !(sb && exposedRed(obs))) {
     const back = returnLakeOptions(obs, obs.myPlayerId, validTargets);
     if (back.length > 0) return back[0];
+  }
+  // 百科覆蓋缺口 7 `wcTailLakeWC`（wikicov/TailLake.ts；百科 W147-6、W147-27）：紅方兩勝或最後一湖，下一局的尾家可疑就湖他（定尾派）。關著：不變。
+  if (holderTeam === 'good' && (tuning.wcTailLakeWC ?? 0) > 0) {
+    const tail = tailLakeTargetWC(tuning, obs, validTargets);
+    if (tail !== null) return tail;
   }
 
   if (!isSmartLakeEnabled()) {
