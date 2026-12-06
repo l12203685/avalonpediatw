@@ -1,5 +1,5 @@
 {
- "note": "輪流最佳回應的候選清單（改進的一方可以改這份；評估器 ibr.ts／ibrSim.ts 不改）。每一項 = 一個現有開關（或一組），params 是可以調的值（混合比例也是參數），start 是第一次加進來的值，fixed 是跟著開的固定值。pool = 混同／混合打法（讓只讀動作的一方讀不到）。全部是現有開關，預設值都不動。 站長 12/03 混同分類：每個原子標 cat（派隊／投票／湖中／出任務；刺殺、讀是讀的一方，不是混同）。 第 3 輪（站長 12/04）：每個原子標 fam（候選族：r2 第 2 輪原有、human 真人模仿、wiki 百科、cheapTalk／persuasion／rebel／conv 文獻，見 docs/ai/rsi/PAPERS.md）；range = 演化搜尋可以在這個連續範圍內抽值；sweep = 同一步把每一個值都當候選（貝氏說服的雜訊率掃描）。新開關（第 3 輪，預設 0）也只能從這裡進來。 第 3 輪追加（站長 12/05）：fam tiers = 真人分層（前 20% 學、後 20% 避）；within = 梅林／派西學忠臣（loyalMimicMerlin 只留作方向錯的對照）；recon = 梅林二階檢查。",
+ "note": "輪流最佳回應的候選清單（改進的一方可以改這份；評估器 ibr.ts／ibrSim.ts 不改）。每一項 = 一個現有開關（或一組），params 是可以調的值（混合比例也是參數），start 是第一次加進來的值，fixed 是跟著開的固定值。pool = 混同／混合打法（讓只讀動作的一方讀不到）。全部是現有開關，預設值都不動。 站長 12/03 混同分類：每個原子標 cat（派隊／投票／湖中／出任務；刺殺、讀是讀的一方，不是混同）。 第 3 輪（站長 12/04）：每個原子標 fam（候選族：r2 第 2 輪原有、human 真人模仿、wiki 百科、cheapTalk／persuasion／rebel／conv 文獻，見 docs/ai/rsi/PAPERS.md）；range = 演化搜尋可以在這個連續範圍內抽值；sweep = 同一步把每一個值都當候選（貝氏說服的雜訊率掃描）。新開關（第 3 輪，預設 0）也只能從這裡進來。 第 3 輪追加（站長 12/05）：fam tiers = 真人分層（前 20% 學、後 20% 避）；within = 梅林／派西學忠臣（loyalMimicMerlin 只留作方向錯的對照）；recon = 梅林二階檢查。 站長 12/05（決策照建議）：梅林／派西學忠臣的 ε 拉高到 0.1／0.2／0.4（ε=0.05 時範圍太寬、幾乎沒作用）。",
  "lockTaus": [
   0.5,
   0.6,
@@ -1373,19 +1373,18 @@
    "fam": "within",
    "params": {
     "merlinWithinLoyalRB": [
-     0.02,
-     0.05,
      0.1,
-     0.2
+     0.2,
+     0.4
     ]
    },
    "start": {
-    "merlinWithinLoyalRB": 0.05
+    "merlinWithinLoyalRB": 0.2
    },
    "range": {
     "merlinWithinLoyalRB": [
-     0.01,
-     0.4
+     0.05,
+     0.5
     ]
    },
    "fixed": {
@@ -1400,17 +1399,18 @@
    "fam": "within",
    "params": {
     "merlinWithinLoyalRB": [
-     0.05,
-     0.1
+     0.1,
+     0.2,
+     0.4
     ]
    },
    "start": {
-    "merlinWithinLoyalRB": 0.05
+    "merlinWithinLoyalRB": 0.2
    },
    "range": {
     "merlinWithinLoyalRB": [
-     0.01,
-     0.4
+     0.05,
+     0.5
     ]
    }
   },
@@ -1421,18 +1421,18 @@
    "fam": "within",
    "params": {
     "percivalWithinLoyalRB": [
-     0.05,
      0.1,
-     0.2
+     0.2,
+     0.4
     ]
    },
    "start": {
-    "percivalWithinLoyalRB": 0.05
+    "percivalWithinLoyalRB": 0.2
    },
    "range": {
     "percivalWithinLoyalRB": [
-     0.01,
-     0.4
+     0.05,
+     0.5
     ]
    }
   },
