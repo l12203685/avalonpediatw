@@ -20,23 +20,45 @@ export interface WikiCovTuningWC {
    * 值 = 換掉的人數上限（1 或 2）；0 = 關。
    */
   wcRbrR4WC: number;
+  /**
+   * 缺口 4（W21-10、W206-15）：相認紅當隊長、隊上帶了看得到的隊友時，不帶下一局的尾家（這一任往後數 5 家；1-5 就是 0 家）：
+   * 隊伍失敗的話，那個尾家（好人）下一局通常不會再派這隊的其他人，兩個紅都被排除。換成隊外公開視角最像好人的人。
+   * 位元：1 = 強制局（第 5 次提議）；2 = 第 1–4 次提議；0 = 關。
+   */
+  wcNoNextTailWC: number;
+  /**
+   * 缺口 5（W156-4、W32-3、W21〈任務為主〉）：奧伯倫確認任務裡有相認紅（隊上確定是紅的其他人數 ≥ 要的失敗張數）才藏、出成功；
+   * 不確定就照原本出失敗。兩邊有人兩勝時照舊一定出失敗（A1 不動）。位元：1 = 自己的確定性；2 = 也算被湖宣告「壞」的人；0 = 關。
+   */
+  wcOberonHideWC: number;
+  /**
+   * 缺口 7（W147-6、W147-27）：忠臣、派西持湖，紅方已兩勝（0:2、1:2）或最後一湖（2:2）時，下一局的尾家（第 5 次提議的隊長）
+   * 在自己的後驗裡是紅的比例 ≥ 這個值、又還沒確定是紅 → 湖他（定尾派）。0 = 關。
+   */
+  wcTailLakeWC: number;
 }
 
 export type WikiCovTuningKeyWC = keyof WikiCovTuningWC;
 
-export const WIKICOV_TUNING_KEYS_WC: readonly WikiCovTuningKeyWC[] = ['wcExposedWhiteWC', 'wcRbrR4WC'];
+export const WIKICOV_TUNING_KEYS_WC: readonly WikiCovTuningKeyWC[] = ['wcExposedWhiteWC', 'wcRbrR4WC', 'wcNoNextTailWC', 'wcOberonHideWC', 'wcTailLakeWC'];
 
-export const WIKICOV_DEFAULTS_WC: Readonly<WikiCovTuningWC> = Object.freeze({ wcExposedWhiteWC: 0, wcRbrR4WC: 0 });
+export const WIKICOV_DEFAULTS_WC: Readonly<WikiCovTuningWC> = Object.freeze({ wcExposedWhiteWC: 0, wcRbrR4WC: 0, wcNoNextTailWC: 0, wcOberonHideWC: 0, wcTailLakeWC: 0 });
 
 export const WIKICOV_ENV_WC: Readonly<Record<WikiCovTuningKeyWC, string>> = Object.freeze({
   wcExposedWhiteWC: 'AVALON_TUNING_WC_EXPOSED_WHITE',
   wcRbrR4WC: 'AVALON_TUNING_WC_RBR_R4',
+  wcNoNextTailWC: 'AVALON_TUNING_WC_NO_NEXT_TAIL',
+  wcOberonHideWC: 'AVALON_TUNING_WC_OBERON_HIDE',
+  wcTailLakeWC: 'AVALON_TUNING_WC_TAIL_LAKE',
 });
 
 /** [下限, 上限, 整數, 不帶值時的值] */
 const RANGE: Readonly<Record<WikiCovTuningKeyWC, [number, number, boolean, number]>> = {
   wcExposedWhiteWC: [0, 7, true, 3],
   wcRbrR4WC: [0, 2, true, 1],
+  wcNoNextTailWC: [0, 3, true, 1],
+  wcOberonHideWC: [0, 3, true, 1],
+  wcTailLakeWC: [0, 0.95, false, 0.3],
 };
 
 export function isWikiCovKeyWC(name: string): name is WikiCovTuningKeyWC {
