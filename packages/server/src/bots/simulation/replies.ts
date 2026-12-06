@@ -240,6 +240,16 @@ export function identityLine(seat: number, role: Role, sight: Sight): string {
   }
 }
 
+/**
+ * 紅方自己在隊上、任務有失敗時，自己出了什麼（2026-12-05 群組：奧伯倫湖中題沒說那張失敗是不是自己出的）。
+ * 好人只能出成功，所以失敗張數剛好等於隊上紅的人數時，隊上每個紅都出了失敗 → 回「（你出失敗）」；推不出來就是空字串。
+ */
+export function ownFailNote(e: Extract<PublicEvent, { kind: 'quest' }>, viewerSeat: number, game: Pick<SimGame, 'seatRoles'>): string {
+  if (e.failCount <= 0 || !e.teamSeats.includes(viewerSeat) || !isRed(game.seatRoles[viewerSeat - 1])) return '';
+  const redsOnTeam = e.teamSeats.filter((s) => isRed(game.seatRoles[s - 1])).length;
+  return e.failCount === redsOnTeam ? '（你出失敗）' : '';
+}
+
 function anomalyTokens(p: Pick<ProposalEvent, 'plusSeats' | 'minusSeats'>): string {
   let s = '';
   if (p.minusSeats.length) s += ` ${teamDigits(p.minusSeats)}-`;
@@ -295,7 +305,7 @@ export function eventLines(events: readonly PublicEvent[], viewerSeat: number, g
       lines.push(`第 ${round} 局：`);
     }
     if (e.kind === 'proposal') lines.push(proposalLine(e, { showOutcome: true }));
-    else if (e.kind === 'quest') lines.push(questLine(e));
+    else if (e.kind === 'quest') lines.push(questLine(e) + ownFailNote(e, viewerSeat, game));
     else lines.push(lakeLine(e, viewerSeat, game));
   }
   return lines;
@@ -327,7 +337,7 @@ export function compactLakeLine(e: Extract<PublicEvent, { kind: 'lake' }>, viewe
 
 export function compactEventLines(events: readonly PublicEvent[], viewerSeat: number, game: SimGame): string[] {
   return events.map((e) =>
-    e.kind === 'proposal' ? compactProposalLine(e) : e.kind === 'quest' ? compactQuestLine(e) : compactLakeLine(e, viewerSeat, game),
+    e.kind === 'proposal' ? compactProposalLine(e) : e.kind === 'quest' ? compactQuestLine(e) + ownFailNote(e, viewerSeat, game) : compactLakeLine(e, viewerSeat, game),
   );
 }
 
