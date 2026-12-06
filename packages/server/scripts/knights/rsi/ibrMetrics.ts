@@ -11,12 +11,22 @@
  */
 import type { ReplayGame } from '../../../src/ai/benchmark/sheetsReplay';
 import { assassinCandidates, isRed, seatEvents } from './lockFeatures';
+import { cardKeys, shrunk, tables as mimicTables, voteKeys, type MimicTables } from '../../../src/ai/HumanMimic';
+import { decisionsOf } from './humanMimicFit';
 
 export interface VoteFreq { n: number; normal: number; inner: number; outer: number }
 export interface SideMetrics {
   vBlue: VoteFreq; vRed: VoteFreq;
   percivalPost: number; merlinAbility: number; merlinAbilityN: number;
   redPostFail: number; sabotage: number; sabotageN: number;
+  /**
+   * 第 3 輪（資訊理論診斷；位元）：刺客從動作學到梅林／派西是誰的資訊 = 平均 log2(後驗 × 候選人數)（0 = 完全藏住）；
+   * 梅林的票帶多少「隊上有沒有他看得到的紅」的資訊 = 互資訊 I(梅林的票; 隊上有紅)（位元／票；忠臣讀得到的上限）；
+   * 紅方出失敗後被認出的資訊 = 平均 log2(P(紅) ÷ 先驗)。
+   */
+  merlinBits?: number; percivalBits?: number; merlinSignalBits?: number; redBits?: number;
+  /** 第 3 輪（piKL）：這一方的動作分布和真人表（`HumanMimic.ts`）的 KL（nat／決定；投票＋紅方出牌）。 */
+  klRed?: number; klBlue?: number;
 }
 
 const MERLIN_SEES = new Set(['assassin', 'morgana', 'oberon', 'minion']);
@@ -91,13 +101,13 @@ function score(t: Table, g: ReplayGame, seat: number, view: 'truth' | 'red'): nu
   return sc;
 }
 
-/** 某個角色在刺客的候選裡的平均後驗（softmax；學另一折）。 */
-function rolePost(games: readonly ReplayGame[], role: string): number {
+/** 某個角色在刺客的候選裡的平均後驗（softmax；學另一折）＋平均 log2(後驗 × 候選人數)（刺客學到的位元）。 */
+function rolePostBits(games: readonly ReplayGame[], role: string): { post: number; bits: number } {
   const parts: ReplayGame[][] = [[], []];
   games.forEach((g, i) => parts[i % 2].push(g));
   const isPos = (g: ReplayGame, s: number): boolean => g.seatRoles[s - 1] === role;
   const tables = [fit(parts[1], assassinCandidates, isPos, 'red'), fit(parts[0], assassinCandidates, isPos, 'red')];
-  let sum = 0; let n = 0;
+  let sum = 0; let n = 0; let bits = 0;
   games.forEach((g, i) => {
     const target = g.seatRoles.indexOf(role as never) + 1;
     const cand = assassinCandidates(g);
@@ -105,19 +115,71 @@ function rolePost(games: readonly ReplayGame[], role: string): number {
     const sc = cand.map((s) => [s, score(tables[i % 2], g, s, 'red')] as const);
     const mx = Math.max(...sc.map(([, v]) => v));
     const z = sc.reduce((a, [, v]) => a + Math.exp(v - mx), 0);
-    sum += Math.exp(sc.find(([s]) => s === target)![1] - mx) / z; n++;
+    const p = Math.exp(sc.find(([s]) => s === target)![1] - mx) / z;
+    sum += p; bits += Math.log2(Math.max(1e-9, p) * cand.length); n++;
   });
-  return n ? sum / n : 0;
+  return { post: n ? sum / n : 0, bits: n ? bits / n : 0 };
+}
+
+/** 互資訊 I(梅林的票; 隊上有他看得到的紅)（位元／票；非強制、他不是隊長）。 */
+export function merlinSignalBits(games: readonly ReplayGame[]): number {
+  const c = [[0, 0], [0, 0]]; // c[有紅][贊成]
+  for (const g of games) {
+    const m = g.seatRoles.indexOf('merlin') + 1;
+    if (m === 0) continue;
+    for (const p of g.proposals) {
+      if (p.forced || p.votesReliable === false || p.leaderSeat === m) continue;
+      const red = p.teamSeats.some((s) => MERLIN_SEES.has(g.seatRoles[s - 1])) ? 1 : 0;
+      c[red][p.votes[m - 1] ? 1 : 0]++;
+    }
+  }
+  const n = c[0][0] + c[0][1] + c[1][0] + c[1][1];
+  if (!n) return 0;
+  let mi = 0;
+  for (const r of [0, 1]) for (const v of [0, 1]) {
+    const pj = c[r][v] / n; const pr = (c[r][0] + c[r][1]) / n; const pv = (c[0][v] + c[1][v]) / n;
+    if (pj > 0) mi += pj * Math.log2(pj / (pr * pv));
+  }
+  return mi;
+}
+
+/**
+ * piKL（Jacob et al. 2022）的 KL 項：這一方每個情境（投票：組別、在不在隊上、第幾局、k；紅方出牌：第幾局、有沒有被懷疑）的實際頻率 f
+ * 和真人表的機率 p（同一層、向上收縮）之間的 KL(f ‖ p)，照決定數加權平均（nat／決定）。
+ */
+export function klToHuman(games: readonly ReplayGame[], side: 'red' | 'blue', t: MimicTables = mimicTables()): number {
+  const cells = new Map<string, { a: number; n: number; p: number }>();
+  const add = (key: string, keys: readonly string[], tb: Record<string, [number, number]>, y: boolean): void => {
+    let c = cells.get(key);
+    if (!c) { c = { a: 0, n: 0, p: shrunk(tb, keys) }; cells.set(key, c); }
+    c.n++; if (y) c.a++;
+  };
+  for (const g of games) {
+    const d = decisionsOf(g);
+    for (const v of d.votes) {
+      if ((side === 'red') !== (v.ctx.g === 'R')) continue;
+      const keys = voteKeys(v.ctx).slice(2);
+      add(keys[0], keys, t.vote, v.approve);
+    }
+    if (side === 'red') for (const c of d.cards) { const keys = cardKeys(c.ctx).slice(1); add(keys[0], keys, t.card, c.fail); }
+  }
+  let kl = 0; let n = 0;
+  for (const c of cells.values()) {
+    const f = c.a / c.n;
+    const term = (x: number, q: number): number => (x > 0 ? x * Math.log(x / q) : 0);
+    kl += c.n * (term(f, c.p) + term(1 - f, 1 - c.p)); n += c.n;
+  }
+  return n ? kl / n : 0;
 }
 
 /** 出過失敗的任務上的紅，被只讀動作的找紅認出的程度（平均 P(紅)，先驗 = 紅的人數比例）＋ 破壞成功率。 */
-function redAfterFail(games: readonly ReplayGame[]): { post: number; sabotage: number; sabotageN: number } {
+function redAfterFail(games: readonly ReplayGame[]): { post: number; bits: number; sabotage: number; sabotageN: number } {
   const parts: ReplayGame[][] = [[], []];
   games.forEach((g, i) => parts[i % 2].push(g));
   const all = (g: ReplayGame): number[] => g.seatRoles.map((_, k) => k + 1);
   const isPos = (g: ReplayGame, s: number): boolean => isRed(g.seatRoles[s - 1]);
   const tables = [fit(parts[1], all, isPos, 'truth'), fit(parts[0], all, isPos, 'truth')];
-  let sum = 0; let n = 0; let withRed = 0; let failed = 0;
+  let sum = 0; let n = 0; let withRed = 0; let failed = 0; let bits = 0;
   games.forEach((g, i) => {
     const t = tables[i % 2];
     const prior = Math.log(t.pos / Math.max(1, t.neg));
@@ -128,17 +190,22 @@ function redAfterFail(games: readonly ReplayGame[]): { post: number; sabotage: n
       withRed++;
       if (q.failCount > 0) { failed++; for (const s of reds) failedSeats.add(s); }
     }
-    for (const s of failedSeats) { sum += 1 / (1 + Math.exp(-(prior + score(t, g, s, 'truth')))); n++; }
+    const p0 = t.pos / Math.max(1, t.pos + t.neg);
+    for (const s of failedSeats) { const p = 1 / (1 + Math.exp(-(prior + score(t, g, s, 'truth')))); sum += p; bits += Math.log2(p / p0); n++; }
   });
-  return { post: n ? sum / n : 0, sabotage: withRed ? failed / withRed : 0, sabotageN: withRed };
+  return { post: n ? sum / n : 0, bits: n ? bits / n : 0, sabotage: withRed ? failed / withRed : 0, sabotageN: withRed };
 }
 
 export function sideMetrics(games: readonly ReplayGame[]): SideMetrics {
   const ma = merlinAbility(games);
   const ra = redAfterFail(games);
+  const pv = rolePostBits(games, 'percival');
+  const mb = rolePostBits(games, 'merlin');
   return {
     vBlue: voteFreq(games, 'blue'), vRed: voteFreq(games, 'red'),
-    percivalPost: rolePost(games, 'percival'), merlinAbility: ma.rate, merlinAbilityN: ma.n,
+    percivalPost: pv.post, merlinAbility: ma.rate, merlinAbilityN: ma.n,
     redPostFail: ra.post, sabotage: ra.sabotage, sabotageN: ra.sabotageN,
+    merlinBits: mb.bits, percivalBits: pv.bits, merlinSignalBits: merlinSignalBits(games), redBits: ra.bits,
+    klRed: klToHuman(games, 'red'), klBlue: klToHuman(games, 'blue'),
   };
 }

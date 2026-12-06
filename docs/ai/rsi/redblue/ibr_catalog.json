@@ -1,5 +1,5 @@
 {
- "note": "輪流最佳回應的候選清單（改進的一方可以改這份；評估器 ibr.ts／ibrSim.ts 不改）。每一項 = 一個現有開關（或一組），params 是可以調的值（混合比例也是參數），start 是第一次加進來的值，fixed 是跟著開的固定值。pool = 混同／混合打法（讓只讀動作的一方讀不到）。全部是現有開關，預設值都不動。 站長 12/03 混同分類：每個原子標 cat（派隊／投票／湖中／出任務；刺殺、讀是讀的一方，不是混同）。",
+ "note": "輪流最佳回應的候選清單（改進的一方可以改這份；評估器 ibr.ts／ibrSim.ts 不改）。每一項 = 一個現有開關（或一組），params 是可以調的值（混合比例也是參數），start 是第一次加進來的值，fixed 是跟著開的固定值。pool = 混同／混合打法（讓只讀動作的一方讀不到）。全部是現有開關，預設值都不動。 站長 12/03 混同分類：每個原子標 cat（派隊／投票／湖中／出任務；刺殺、讀是讀的一方，不是混同）。 第 3 輪（站長 12/04）：每個原子標 fam（候選族：r2 第 2 輪原有、human 真人模仿、wiki 百科、cheapTalk／persuasion／rebel／conv 文獻，見 docs/ai/rsi/PAPERS.md）；range = 演化搜尋可以在這個連續範圍內抽值；sweep = 同一步把每一個值都當候選（貝氏說服的雜訊率掃描）。新開關（第 3 輪，預設 0）也只能從這裡進來。",
  "lockTaus": [
   0.5,
   0.6,
@@ -20,7 +20,8 @@
    },
    "start": {
     "r1Ride86": 1
-   }
+   },
+   "fam": "r2"
   },
   {
    "key": "leadLoyal",
@@ -37,6 +38,13 @@
    },
    "start": {
     "redLeadOff45": 0.2
+   },
+   "fam": "r2",
+   "range": {
+    "redLeadOff45": [
+     0,
+     0.8
+    ]
    }
   },
   {
@@ -51,7 +59,8 @@
    },
    "start": {
     "redLoyalLeadEarly": true
-   }
+   },
+   "fam": "r2"
   },
   {
    "key": "breakCore",
@@ -65,6 +74,13 @@
    },
    "start": {
     "redBreak94": 0.5
+   },
+   "fam": "r2",
+   "range": {
+    "redBreak94": [
+     0,
+     1
+    ]
    }
   },
   {
@@ -84,6 +100,13 @@
    },
    "start": {
     "spreadLeadRB": 0.05
+   },
+   "fam": "r2",
+   "range": {
+    "spreadLeadRB": [
+     0,
+     0.2
+    ]
    }
   },
   {
@@ -99,7 +122,8 @@
    },
    "start": {
     "redHumanVote": 1
-   }
+   },
+   "fam": "r2"
   },
   {
    "key": "crowdWhite",
@@ -115,6 +139,13 @@
    },
    "start": {
     "redCrowdWhite65": 0.5
+   },
+   "fam": "r2",
+   "range": {
+    "redCrowdWhite65": [
+     0,
+     1
+    ]
    }
   },
   {
@@ -131,6 +162,13 @@
    },
    "start": {
     "redTailWhite84": 0.5
+   },
+   "fam": "r2",
+   "range": {
+    "redTailWhite84": [
+     0,
+     1
+    ]
    }
   },
   {
@@ -147,6 +185,13 @@
    },
    "start": {
     "redCleanApprove": 0.3
+   },
+   "fam": "r2",
+   "range": {
+    "redCleanApprove": [
+     0,
+     0.7
+    ]
    }
   },
   {
@@ -165,6 +210,13 @@
    },
    "start": {
     "r12Mix94": 0.5
+   },
+   "fam": "r2",
+   "range": {
+    "r12Mix94": [
+     0,
+     1
+    ]
    }
   },
   {
@@ -179,7 +231,8 @@
    },
    "start": {
     "redSelfOnTeamHalf": true
-   }
+   },
+   "fam": "r2"
   },
   {
    "key": "r5Red",
@@ -193,7 +246,8 @@
    },
    "start": {
     "redR5Red71": 0.9
-   }
+   },
+   "fam": "r2"
   },
   {
    "key": "keyCrowd",
@@ -206,7 +260,8 @@
    },
    "start": {
     "redKeyCrowd69": 1
-   }
+   },
+   "fam": "r2"
   },
   {
    "key": "lakeDisguise",
@@ -223,6 +278,13 @@
    },
    "start": {
     "redLakeDisguise50": 1
+   },
+   "fam": "r2",
+   "range": {
+    "redLakeDisguise50": [
+     0,
+     1
+    ]
    }
   },
   {
@@ -239,6 +301,13 @@
    },
    "start": {
     "redLakeShowBadRB": 0.1
+   },
+   "fam": "r2",
+   "range": {
+    "redLakeShowBadRB": [
+     0,
+     1
+    ]
    }
   },
   {
@@ -256,6 +325,13 @@
    },
    "start": {
     "redLakeFrameRB": 0.3
+   },
+   "fam": "r2",
+   "range": {
+    "redLakeFrameRB": [
+     0,
+     1
+    ]
    }
   },
   {
@@ -273,6 +349,13 @@
    },
    "start": {
     "redLakeCoverRB": 0.8
+   },
+   "fam": "r2",
+   "range": {
+    "redLakeCoverRB": [
+     0,
+     1
+    ]
    }
   },
   {
@@ -293,6 +376,13 @@
    },
    "start": {
     "redHideR1": 0.5
+   },
+   "fam": "r2",
+   "range": {
+    "redHideR1": [
+     0,
+     1
+    ]
    }
   },
   {
@@ -308,7 +398,8 @@
    },
    "start": {
     "redHideR4Solo": 3
-   }
+   },
+   "fam": "r2"
   },
   {
    "key": "stackHide",
@@ -322,7 +413,8 @@
    },
    "start": {
     "redStackHide": true
-   }
+   },
+   "fam": "r2"
   },
   {
    "key": "hideMid",
@@ -338,6 +430,13 @@
    },
    "start": {
     "redHideMidRB": 0.2
+   },
+   "fam": "r2",
+   "range": {
+    "redHideMidRB": [
+     0,
+     0.6
+    ]
    }
   },
   {
@@ -352,7 +451,8 @@
    },
    "start": {
     "splitMix86": 0.5
-   }
+   },
+   "fam": "r2"
   },
   {
    "key": "failReuse",
@@ -365,6 +465,176 @@
    },
    "start": {
     "assassinFailReuse86": 1
+   },
+   "fam": "r2"
+  },
+  {
+   "key": "humanRedVote",
+   "name": "紅方票照真人",
+   "cat": "投票",
+   "pool": true,
+   "fam": "human",
+   "params": {
+    "humanRedVoteRB": [
+     0.25,
+     0.5,
+     0.75,
+     1
+    ]
+   },
+   "start": {
+    "humanRedVoteRB": 0.5
+   },
+   "range": {
+    "humanRedVoteRB": [
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "key": "humanRedCard",
+   "name": "紅方出牌照真人",
+   "cat": "出任務",
+   "pool": true,
+   "fam": "human",
+   "params": {
+    "humanRedCardRB": [
+     0.25,
+     0.5,
+     1
+    ]
+   },
+   "start": {
+    "humanRedCardRB": 0.5
+   },
+   "range": {
+    "humanRedCardRB": [
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "key": "redBlueHabit",
+   "name": "紅方票照忠臣習慣（外白與人設）",
+   "cat": "投票",
+   "pool": true,
+   "fam": "wiki",
+   "params": {
+    "redBlueHabitRB": [
+     0.15,
+     0.3,
+     0.6
+    ]
+   },
+   "start": {
+    "redBlueHabitRB": 0.3
+   },
+   "range": {
+    "redBlueHabitRB": [
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "key": "noWhiteLeadRed",
+   "name": "自己還會派就不外白",
+   "cat": "投票",
+   "fam": "wiki",
+   "params": {
+    "noWhiteBeforeLeadRB": [
+     0.5,
+     1
+    ]
+   },
+   "start": {
+    "noWhiteBeforeLeadRB": 1
+   },
+   "range": {
+    "noWhiteBeforeLeadRB": [
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "key": "pairRank",
+   "name": "兩紅同隊：出者恆出、藏者恆藏＋位階法",
+   "cat": "出任務",
+   "fam": "wiki",
+   "params": {
+    "redPairOne78": [
+     7,
+     3
+    ]
+   },
+   "start": {
+    "redPairOne78": 7
+   },
+   "fixed": {
+    "redPairOne78Who": 2
+   }
+  },
+  {
+   "key": "redCK",
+   "name": "紅隊長看共同知識放能力（公開視角越正確紅方越糟）",
+   "cat": "派隊",
+   "fam": "wiki",
+   "params": {
+    "roleCK97": [
+     2
+    ]
+   },
+   "start": {
+    "roleCK97": 2
+   }
+  },
+  {
+   "key": "redPublicVote",
+   "name": "紅方票看公開信念跳動",
+   "cat": "投票",
+   "pool": true,
+   "fam": "rebel",
+   "params": {
+    "redPublicVoteRB": [
+     0.5,
+     1,
+     2
+    ]
+   },
+   "start": {
+    "redPublicVoteRB": 1
+   },
+   "range": {
+    "redPublicVoteRB": [
+     0.2,
+     3
+    ]
+   }
+  },
+  {
+   "key": "redPublicCard",
+   "name": "紅方出牌看公開信念（出失敗後太紅就藏）",
+   "cat": "出任務",
+   "pool": true,
+   "fam": "rebel",
+   "params": {
+    "redPublicCardRB": [
+     0.6,
+     0.8,
+     0.95
+    ]
+   },
+   "start": {
+    "redPublicCardRB": 0.8
+   },
+   "range": {
+    "redPublicCardRB": [
+     0.5,
+     1
+    ]
    }
   }
  ],
@@ -383,6 +653,13 @@
    },
    "start": {
     "merlinReuseSkip": 0.5
+   },
+   "fam": "r2",
+   "range": {
+    "merlinReuseSkip": [
+     0,
+     1
+    ]
    }
   },
   {
@@ -401,6 +678,13 @@
    },
    "start": {
     "r1ReuseRate49": 0.76
+   },
+   "fam": "r2",
+   "range": {
+    "r1ReuseRate49": [
+     0.4,
+     0.99
+    ]
    }
   },
   {
@@ -417,6 +701,13 @@
    },
    "start": {
     "merlinTierCover82": 0.5
+   },
+   "fam": "r2",
+   "range": {
+    "merlinTierCover82": [
+     0,
+     1
+    ]
    }
   },
   {
@@ -431,7 +722,8 @@
    },
    "start": {
     "merlinCover77": 1
-   }
+   },
+   "fam": "r2"
   },
   {
    "key": "merlinLoyalFree",
@@ -446,6 +738,13 @@
    },
    "start": {
     "merlinLoyalFree80": 0.5
+   },
+   "fam": "r2",
+   "range": {
+    "merlinLoyalFree80": [
+     0,
+     1
+    ]
    }
   },
   {
@@ -462,6 +761,13 @@
    },
    "start": {
     "loyalSetPick": 0.7
+   },
+   "fam": "r2",
+   "range": {
+    "loyalSetPick": [
+     0.3,
+     1
+    ]
    }
   },
   {
@@ -476,7 +782,8 @@
    },
    "start": {
     "percivalLoyalStyle": true
-   }
+   },
+   "fam": "r2"
   },
   {
    "key": "spreadLead",
@@ -497,6 +804,13 @@
    "start": {
     "spreadLeadRB": 0.05,
     "spreadLeadRolesRB": 3
+   },
+   "fam": "r2",
+   "range": {
+    "spreadLeadRB": [
+     0,
+     0.2
+    ]
    }
   },
   {
@@ -528,6 +842,17 @@
     "poolNeiHeiRB": 0.9,
     "poolNeiHeiMixRB": 0.3,
     "poolNeiHeiScopeRB": 0
+   },
+   "fam": "r2",
+   "range": {
+    "poolNeiHeiRB": [
+     0.3,
+     1
+    ],
+    "poolNeiHeiMixRB": [
+     0,
+     1
+    ]
    }
   },
   {
@@ -543,6 +868,13 @@
    },
    "start": {
     "merlinVoteCover": 0.25
+   },
+   "fam": "r2",
+   "range": {
+    "merlinVoteCover": [
+     0,
+     0.7
+    ]
    }
   },
   {
@@ -563,6 +895,17 @@
    "start": {
     "r2InnerBlack66": 0.9,
     "r2InnerBlack66Mix": 0.5
+   },
+   "fam": "r2",
+   "range": {
+    "r2InnerBlack66": [
+     0.5,
+     1
+    ],
+    "r2InnerBlack66Mix": [
+     0,
+     1
+    ]
    }
   },
   {
@@ -581,6 +924,13 @@
    },
    "start": {
     "r12Mix94": 0.5
+   },
+   "fam": "r2",
+   "range": {
+    "r12Mix94": [
+     0,
+     1
+    ]
    }
   },
   {
@@ -595,7 +945,8 @@
    },
    "start": {
     "innerBlackBar84": 0.85
-   }
+   },
+   "fam": "r2"
   },
   {
    "key": "earlyGo",
@@ -608,22 +959,35 @@
    },
    "start": {
     "earlyGoOn84": 0.3
-   }
+   },
+   "fam": "r2"
   },
   {
    "key": "loyalMimicMerlin",
-   "name": "忠臣模仿梅林的黑球",
+   "name": "忠臣模仿梅林的黑球（最適雜訊掃描）",
    "cat": "投票",
    "pool": true,
    "params": {
     "loyalMimicMerlinRB": [
+     0.05,
      0.1,
+     0.15,
      0.2,
-     0.4
+     0.3,
+     0.45,
+     0.6
     ]
    },
    "start": {
     "loyalMimicMerlinRB": 0.2
+   },
+   "fam": "persuasion",
+   "sweep": true,
+   "range": {
+    "loyalMimicMerlinRB": [
+     0,
+     0.7
+    ]
    }
   },
   {
@@ -639,6 +1003,13 @@
    },
    "start": {
     "loyalTailWhite": 0.5
+   },
+   "fam": "r2",
+   "range": {
+    "loyalTailWhite": [
+     0,
+     1
+    ]
    }
   },
   {
@@ -655,6 +1026,13 @@
    },
    "start": {
     "lakePickSuspicion50": 0.82
+   },
+   "fam": "r2",
+   "range": {
+    "lakePickSuspicion50": [
+     0.3,
+     0.99
+    ]
    }
   },
   {
@@ -669,7 +1047,8 @@
    },
    "start": {
     "merlinLakeLoyal": true
-   }
+   },
+   "fam": "r2"
   },
   {
    "key": "merlinLakeMix",
@@ -685,6 +1064,13 @@
    },
    "start": {
     "merlinLakeMix82": 0.5
+   },
+   "fam": "r2",
+   "range": {
+    "merlinLakeMix82": [
+     0,
+     1
+    ]
    }
   },
   {
@@ -699,7 +1085,8 @@
    },
    "start": {
     "goodLakeTieSpread": true
-   }
+   },
+   "fam": "r2"
   },
   {
    "key": "lakeChain",
@@ -713,6 +1100,13 @@
    },
    "start": {
     "lakeChain68": 0.5
+   },
+   "fam": "r2",
+   "range": {
+    "lakeChain68": [
+     0,
+     1
+    ]
    }
   },
   {
@@ -726,6 +1120,13 @@
    },
    "start": {
     "lakeUntainted51": 0.5
+   },
+   "fam": "r2",
+   "range": {
+    "lakeUntainted51": [
+     0,
+     1
+    ]
    }
   },
   {
@@ -741,6 +1142,186 @@
    },
    "start": {
     "neiHeiRead95": 1
+   },
+   "fam": "r2"
+  },
+  {
+   "key": "humanBlueVote",
+   "name": "藍方票照真人",
+   "cat": "投票",
+   "pool": true,
+   "fam": "human",
+   "params": {
+    "humanBlueVoteRB": [
+     0.25,
+     0.5,
+     1
+    ],
+    "humanBlueVoteRolesRB": [
+     3,
+     7
+    ]
+   },
+   "start": {
+    "humanBlueVoteRB": 0.5,
+    "humanBlueVoteRolesRB": 3
+   },
+   "range": {
+    "humanBlueVoteRB": [
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "key": "noWhiteLeadBlue",
+   "name": "自己還會派就不外白",
+   "cat": "投票",
+   "fam": "wiki",
+   "params": {
+    "noWhiteBeforeLeadRB": [
+     0.5,
+     1
+    ]
+   },
+   "start": {
+    "noWhiteBeforeLeadRB": 1
+   },
+   "range": {
+    "noWhiteBeforeLeadRB": [
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "key": "merlinCK",
+   "name": "梅林看共同知識放資訊",
+   "cat": "派隊",
+   "fam": "wiki",
+   "params": {
+    "merlinCK97": [
+     0.25,
+     0.5,
+     1
+    ]
+   },
+   "start": {
+    "merlinCK97": 0.5
+   },
+   "range": {
+    "merlinCK97": [
+     0.1,
+     2
+    ]
+   }
+  },
+  {
+   "key": "percivalCK",
+   "name": "派西看共同知識放能力",
+   "cat": "派隊",
+   "fam": "wiki",
+   "params": {
+    "roleCK97": [
+     1
+    ]
+   },
+   "start": {
+    "roleCK97": 1
+   }
+  },
+  {
+   "key": "merlinPivotal",
+   "name": "梅林只在關鍵票放資訊",
+   "cat": "投票",
+   "pool": true,
+   "fam": "cheapTalk",
+   "params": {
+    "merlinPivotalRB": [
+     0.05,
+     0.1,
+     0.2,
+     0.35
+    ]
+   },
+   "start": {
+    "merlinPivotalRB": 0.2
+   },
+   "range": {
+    "merlinPivotalRB": [
+     0.02,
+     0.6
+    ]
+   }
+  },
+  {
+   "key": "convTeamReuse",
+   "name": "藍方關掉「照派成功的隊」慣例",
+   "cat": "派隊",
+   "fam": "conv",
+   "params": {
+    "teamReuse": [
+     false
+    ]
+   },
+   "start": {
+    "teamReuse": false
+   }
+  },
+  {
+   "key": "convVouch",
+   "name": "藍方關掉「湖說好就跟著派」慣例",
+   "cat": "派隊",
+   "fam": "conv",
+   "params": {
+    "goodVouchFollowUp": [
+     false
+    ]
+   },
+   "start": {
+    "goodVouchFollowUp": false
+   }
+  },
+  {
+   "key": "convReuseExact",
+   "name": "藍方關掉「整隊照派」慣例",
+   "cat": "派隊",
+   "fam": "conv",
+   "params": {
+    "goodReuseExact": [
+     0
+    ]
+   },
+   "start": {
+    "goodReuseExact": 0
+   }
+  },
+  {
+   "key": "convTailVote",
+   "name": "藍方關掉「尾派投白」慣例",
+   "cat": "投票",
+   "fam": "conv",
+   "params": {
+    "goodTailVote": [
+     0
+    ]
+   },
+   "start": {
+    "goodTailVote": 0
+   }
+  },
+  {
+   "key": "convExactCopy",
+   "name": "藍方關掉「完全照派」慣例",
+   "cat": "派隊",
+   "fam": "conv",
+   "params": {
+    "exactCopy93": [
+     0
+    ]
+   },
+   "start": {
+    "exactCopy93": 0
    }
   }
  ]
