@@ -32,7 +32,7 @@ export const rsiR3Stats = { humanRed: 0, humanBlue: 0, humanCard: 0, habit: 0, n
 export function hashR3(key: string): number {
   let h = 0x811c9dc5;
   for (const c of key) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0;
-  h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995) >>> 0; h ^= h >>> 15;
+  h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995) >>> 0; h = (h ^ (h >>> 15)) >>> 0; // `^` 會變回有號整數：一定要 >>> 0，不然一半是負的
   return (h % 100000) / 100000;
 }
 
