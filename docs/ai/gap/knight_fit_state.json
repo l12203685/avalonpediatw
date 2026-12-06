@@ -1,13 +1,13 @@
 {
- "fittedAt": "2026-11-30T13:20:09.930Z",
- "fitThroughOrd": 2355,
- "fitThroughDate": "2026-11-21",
+ "fittedAt": "2026-12-06T03:02:32.406Z",
+ "fitThroughOrd": 2369,
+ "fitThroughDate": "2024-05-10",
  "lambda": {
   "team": 64,
   "vote": 256,
-  "quest": 16,
-  "lakeTarget": 256,
-  "lakeClaim": 16,
-  "assassinate": 1024
+  "quest": 64,
+  "lakeTarget": 64,
+  "lakeClaim": 256,
+  "assassinate": 64
  }
 }
