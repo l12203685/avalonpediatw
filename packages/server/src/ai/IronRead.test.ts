@@ -1,0 +1,143 @@
+/**
+ * 鐵邏輯讀法（IronRead.ts；站長 2026-12-05「從任意第三方去讀每個人的主觀視角，也必須成立」）：站長舉的例子與百科的例子。
+ */
+import { describe, expect, it } from 'vitest';
+import type { LakePublicRecord, QuestRecord, VoteRecord } from './types';
+import { endorsedThisRound, ironRead, type IronHistory, IronView } from './IronRead';
+
+const IDS = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P10'];
+
+function prop(round: number, attempt: number, leader: string, team: string[], approvers: string[] = [], approved = false): VoteRecord {
+  return { round, attempt, leader, team, approved, votes: Object.fromEntries(IDS.map((id) => [id, approvers.includes(id)])) };
+}
+function quest(round: number, team: string[], failCount: number): QuestRecord {
+  return { round, team, failCount, result: failCount > 0 && !(round === 4 && failCount < 2) ? 'fail' : 'success' };
+}
+function lake(round: number, holderId: string, targetId: string, declaredClaim: 'good' | 'evil'): LakePublicRecord {
+  return { round, holderId, targetId, declaredClaim };
+}
+function hist(voteHistory: VoteRecord[], questHistory: QuestRecord[] = [], lakeHistory: LakePublicRecord[] = []): IronHistory {
+  return { allPlayerIds: IDS, playerCount: 10, voteHistory, questHistory, lakeHistory };
+}
+
+describe('IronRead — 站長的例子', () => {
+  it('a > b o：c 派了 a 卻沒派 b → c 鐵紅（R-CHAIN）；派 a 也派 b 不算', () => {
+    const base = [prop(1, 1, 'P1', ['P1', 'P2', 'P3'], IDS, true), prop(2, 1, 'P2', ['P2', 'P3', 'P4', 'P5'], IDS, true)];
+    const q = [quest(1, ['P1', 'P2', 'P3'], 0), quest(2, ['P2', 'P3', 'P4', 'P5'], 0)];
+    const lk = [lake(2, 'P10', 'P6', 'good')];
+    const bad = ironRead(hist([...base, prop(3, 1, 'P3', ['P3', 'P10', 'P1', 'P2'])], q, lk));
+    expect(bad.violations.map((v) => [v.seat, v.rule])).toEqual([['P3', 'R-CHAIN']]);
+    expect(bad.seats.P3.status).toBe('red');
+    expect(bad.seats.P3.reasons[0]).toMatchObject({ kind: 'read', rule: 'R-CHAIN', round: 3 });
+    const ok = ironRead(hist([...base, prop(3, 1, 'P3', ['P3', 'P10', 'P6', 'P2'])], q, lk));
+    expect(ok.violations).toEqual([]);
+    // b 是隊長自己（P6 外灑派 P10）不算
+    const self = ironRead(hist([...base, prop(3, 1, 'P6', ['P10', 'P1', 'P2', 'P3'])], q, lk));
+    expect(self.violations.filter((v) => v.rule === 'R-CHAIN')).toEqual([]);
+  });
+
+  it('a > b x：c 同時派 a、b → c 鐵紅（R-CERT）', () => {
+    const base = [prop(1, 1, 'P1', ['P1', 'P2', 'P3'], IDS, true), prop(2, 1, 'P2', ['P2', 'P3', 'P4', 'P5'], IDS, true)];
+    const q = [quest(1, ['P1', 'P2', 'P3'], 0), quest(2, ['P2', 'P3', 'P4', 'P5'], 0)];
+    const r = ironRead(hist([...base, prop(3, 1, 'P3', ['P3', 'P10', 'P6', 'P1'])], q, [lake(2, 'P10', 'P6', 'evil')]));
+    expect(r.violations.map((v) => [v.seat, v.rule])).toEqual([['P3', 'R-CERT']]);
+  });
+
+  it('兩人在失敗的隊上：另一個人對自己是鐵紅；第三方讀他的視角（R-RED），連坐：贊成的人也鐵紅（V-RED）', () => {
+    const v: VoteRecord[] = [
+      prop(1, 1, 'P1', ['P1', 'P2', 'P3'], IDS, true),
+      // P2 自己在 1-1，兩張失敗：在 P2 的視角 P1、P3 都是紅。P2 卻派 P3。P4 贊成（不在隊上）。
+      prop(2, 1, 'P2', ['P2', 'P3', 'P4', 'P5'], ['P2', 'P3', 'P4', 'P5']),
+    ];
+    const r = ironRead(hist(v, [quest(1, ['P1', 'P2', 'P3'], 2)]));
+    const reads = r.violations.filter((x) => x.status === 'applied').map((x) => [x.seat, x.rule]);
+    expect(reads).toContainEqual(['P2', 'R-RED']);
+    // P2 讀成鐵紅之後：{P1,P2,P3} 至少兩紅，P2 紅 → P4 贊成的隊有 P2（鐵紅）→ P4、P5 也是 V-RED
+    expect(reads).toContainEqual(['P4', 'V-RED']);
+    expect(r.seats.P2.status).toBe('red');
+  });
+
+  it('lean（站長 12/05 第二次裁定）：R-CHAIN 與連坐讀記成偏紅，不當成事實、不推連坐', () => {
+    const base = [prop(1, 1, 'P1', ['P1', 'P2', 'P3'], IDS, true), prop(2, 1, 'P2', ['P2', 'P3', 'P4', 'P5'], IDS, true)];
+    const q = [quest(1, ['P1', 'P2', 'P3'], 0), quest(2, ['P2', 'P3', 'P4', 'P5'], 0)];
+    const chain = ironRead(hist([...base, prop(3, 1, 'P3', ['P3', 'P10', 'P1', 'P2'])], q, [lake(2, 'P10', 'P6', 'good')]), { lean: true });
+    expect(chain.violations.map((v) => [v.seat, v.rule, v.status])).toEqual([['P3', 'R-CHAIN', 'lean']]);
+    expect(chain.seats.P3.status).toBe('open');
+    expect(chain.readRed).toEqual([]);
+    const v: VoteRecord[] = [prop(1, 1, 'P1', ['P1', 'P2', 'P3'], IDS, true), prop(2, 1, 'P2', ['P2', 'P3', 'P4', 'P5'], ['P2', 'P3', 'P4', 'P5'])];
+    const casc = ironRead(hist(v, [quest(1, ['P1', 'P2', 'P3'], 2)]), { lean: true });
+    expect(casc.seats.P2.status).toBe('red');
+    expect(casc.violations.find((x) => x.seat === 'P4' && x.rule === 'V-RED')?.status).toBe('lean');
+    expect(casc.readRed).not.toContain('P4');
+  });
+
+  it('knownGood：自己的內建資訊最優先，讀到自己的讀法作廢、自己是鐵藍', () => {
+    const v: VoteRecord[] = [prop(1, 1, 'P1', ['P1', 'P2', 'P3'], IDS, true), prop(2, 1, 'P2', ['P2', 'P3', 'P4', 'P5'], ['P2', 'P3', 'P4', 'P5'])];
+    const r = ironRead(hist(v, [quest(1, ['P1', 'P2', 'P3'], 2)]), { knownGood: ['P2'] });
+    expect(r.violations.filter((x) => x.seat === 'P2' && x.status === 'applied')).toEqual([]);
+    expect(r.seats.P2.status).toBe('blue');
+    expect(r.seats.P1.status).toBe('red');
+    expect(r.seats.P3.status).toBe('red');
+    expect(r.readRed).not.toContain('P2');
+    // 別人不知道讀的人的內建資訊：沒派自己（鐵好只對自己成立）的隊長不算 R-BLUE
+    const v2: VoteRecord[] = [prop(1, 1, 'P1', ['P1', 'P2', 'P3'], IDS, true), prop(2, 1, 'P2', ['P2', 'P3', 'P4', 'P5'], IDS, true), prop(3, 1, 'P3', ['P3', 'P4', 'P5', 'P6'])];
+    const q2 = [quest(1, ['P1', 'P2', 'P3'], 0), quest(2, ['P2', 'P3', 'P4', 'P5'], 0)];
+    const mine = ironRead(hist(v2, q2), { knownGood: ['P10'] });
+    expect(mine.violations).toEqual(ironRead(hist(v2, q2)).violations);
+    expect(mine.seats.P10.status).toBe('blue');
+  });
+
+  it('紅的人數超過紅方人數 → 回溯：矛盾的讀法標成有爭議', () => {
+    // 1-1 兩張失敗：{P1,P2,P3} 至少兩紅。之後 P4、P5、P6 各自派了 1-1 的 P1+P3（對自己都是一定有紅），再讀到 P7 也是 → 紅超過 4。
+    const v: VoteRecord[] = [
+      prop(1, 1, 'P1', ['P1', 'P2', 'P3'], IDS, true),
+      prop(2, 1, 'P4', ['P4', 'P1', 'P2', 'P3']),
+      prop(2, 2, 'P5', ['P5', 'P1', 'P2', 'P3']),
+      prop(2, 3, 'P6', ['P6', 'P1', 'P2', 'P3']),
+    ];
+    const r = ironRead(hist(v, [quest(1, ['P1', 'P2', 'P3'], 2)]));
+    expect(r.conflicts.length).toBeGreaterThan(0);
+    expect(r.readRed.length).toBeLessThanOrEqual(4);
+    expect(r.worlds).toBeGreaterThan(0);
+  });
+
+  it('百科 wiki-90：認 0 好、派 0 時，就必派 0 視角中的鐵好（R-TRUST）', () => {
+    // 150 oox、2370 ooxx、0>8 x：0 的視角 8 壞、237 兩壞、15 至少一壞 → 469 鐵好。
+    const v: VoteRecord[] = [prop(1, 1, 'P1', ['P1', 'P5', 'P10'], IDS, true), prop(2, 1, 'P2', ['P2', 'P3', 'P7', 'P10'], IDS, true)];
+    const q = [quest(1, ['P1', 'P5', 'P10'], 1), quest(2, ['P2', 'P3', 'P7', 'P10'], 2)];
+    const lk = [lake(2, 'P10', 'P8', 'evil')];
+    const view = new IronView(IDS, ironViewWorlds(hist(v, q, lk)), []);
+    // 6 家（第三方）派 0、4、6、1：1 不是 0 視角的鐵好，9 卻沒進隊 → R-TRUST
+    expect(view.teamRules('P6', ['P6', 'P10', 'P4', 'P1']).rules).toContain('R-TRUST');
+    expect(view.teamRules('P6', ['P6', 'P10', 'P4', 'P9']).rules).toEqual([]);
+  });
+
+  it('外白太多（wiki-38）：只當閘門、不讀成鐵紅', () => {
+    const v: VoteRecord[] = [
+      prop(1, 1, 'P8', ['P8', 'P3', 'P5']),
+      prop(1, 2, 'P9', ['P9', 'P1', 'P4'], ['P9', 'P1', 'P4', 'P8']),
+      prop(1, 3, 'P10', ['P10', 'P2', 'P6'], ['P10', 'P2', 'P6', 'P8']),
+    ];
+    const r = ironRead(hist(v));
+    const g = r.violations.filter((x) => x.seat === 'P8');
+    expect(g.map((x) => [x.rule, x.status])).toEqual([['V-OVER', 'gate']]);
+    expect(r.seats.P8.status).toBe('open');
+    expect(endorsedThisRound({ allPlayerIds: IDS, voteHistory: v, currentRound: 1 }, 'P8')).toBe((1 << 7) | (1 << 2) | (1 << 4) | (1 << 8) | (1 << 0) | (1 << 3) | (1 << 9) | (1 << 1) | (1 << 5));
+  });
+});
+
+/** 測試用：整段紀錄之後的公開世界。 */
+function ironViewWorlds(h: IronHistory): number[] {
+  const r = ironRead(h);
+  expect(r.worlds).toBeGreaterThan(0);
+  // 重新列出世界：用沒有提議的同一段紀錄
+  return worldsOf(h);
+}
+
+import { enumerateL1 } from './belief/Certainty';
+function worldsOf(h: IronHistory): number[] {
+  return enumerateL1({
+    myPlayerId: '\u0000', myRole: 'loyal', myTeam: 'good', playerCount: 10, allPlayerIds: IDS, knownEvils: [], currentRound: 3, currentLeader: '', failCount: 0,
+    questResults: [], gamePhase: 'team_select', voteHistory: [], questHistory: h.questHistory, proposedTeam: [], lakeHistory: h.lakeHistory, myLakeResults: [],
+  }, { self: 'free', sight: false, ownLakeResults: false });
+}

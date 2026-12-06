@@ -1,0 +1,260 @@
+/**
+ * 共識層的決策（`consensusLayerRB`，預設 0 = 關；關著時回傳同一個動作物件、不抽亂數、不改狀態）。五格怎麼來在 `SpectrumMachine.ts`。
+ *
+ * 站長 12/05 的五格用法（轉述；鐵規則，不是可調參數——開關只控制整個共識層開或關，開著時規則不會被分數蓋過）：
+ *   鐵紅：不可能選；偏紅：排除；中立：容錯用，能不選就不選；偏藍：在選擇範圍內；鐵藍：必選。
+ *
+ * 派隊（`consensusTeamRB`）：自己以外的座位照「格子」排：鐵藍 → 偏藍 → 中立 → 偏紅 → 鐵紅；同一格裡，超前未定的人與還沒確定的拇指排後面
+ *   （派西 P1、P2、忠臣 L2）。照這個順序補滿 = 規則要的組成（每一格各幾個人）。引擎原本的隊組成一樣就不動；不一樣就換成組成一樣、
+ *   和引擎原本的隊重疊最多的隊（再比自己看這隊乾淨的機率）。
+ *   人數不夠（鐵藍＋偏藍＋中立不到隊伍人數 − 1）：照同一個順序從偏紅補（後驗最不像紅的先），偏紅也用完才放鐵紅——規則要的組成本身就是這樣。
+ *   強制局（第 5 次提議，不能被否決）：一樣照規則派（藍方隊長的強制局更要照規則）。
+ *   守門不變：鐵邏輯 `ironOk97`（梅林不放看得見的紅、派西第 1 局不放拇指）優先；組成一樣的隊裡優先挑引擎允許的（湖禁區、拇指計畫）；
+ *   都不行就不動並記下來（`ruleBlocked`）。
+ * 投票（`consensusVoteRB`）：隊上有鐵紅或偏紅 → 反對；有鐵藍沒被放、隊上卻有可以換掉的非鐵藍隊員（隊長除外）→ 反對。
+ *   其他情況照引擎原本的票（規則只會強迫反對，不會強迫贊成）。強制局沒有投票。第 4 次提議一樣照規則（否決之後是下一家的強制局）。
+ * 湖（`consensusLakeRB`）：站長 12/05 裁定（轉述）：「鐵藍必選」只用在派票，湖中照好人資訊最大化。五格的必選、排除都不套；
+ *   引擎原本的湖（`goodLakeInfoMax`，預設開）就是資訊最大化，照它。只有它挑到五格裡的鐵藍或鐵紅（湖了沒有資訊）時才換：
+ *   合法目標裡不在鐵格、不違反 `observerLakeBreach` 的人，挑結果最不確定的（二元熵最大＝結果最能改變好人判斷）。派西用忠臣的格子（INV-PL2）。
+ *   還湖（上一湖宣告自己紅）照引擎、不換。
+ * 派隊另外守住硬不變量 INV-PR1、INV-K1（`hardOk`）。
+ * 刺殺（`consensusKillRB`，紅方位元 8）：候選＝不是已知隊友的人，照（公開視角的）鐵藍 → 偏藍 → 中立 → 偏紅 → 鐵紅；
+ *   同一格裡超前方向對／延伸的人先、超前未定其次。引擎原本的目標在最前面那一格就不動。
+ *
+ * 四個角色各自用哪個視角：
+ *   位元 1 忠臣：自己的視角（就是公開視角）。位元 2 派西：自己的視角＋雙拇指。
+ *   位元 4 梅林（梅林學忠臣）：公開視角的格子（忠臣在這個位置會看到的）；看得見的紅另外由 `ironOk97` 擋掉；
+ *       組成一樣的隊裡挑自己看最乾淨的。規則和看得見的紅衝突（例如公開鐵藍其實是他看得見的紅）→ 不動。
+ *   位元 8 紅方隊長（奧伯倫除外）：在帶得到需要的紅的隊裡，挑公開視角的格子組成最好的（混進共識）；刺客刺殺照上面的規則。
+ *       紅方的投票、湖不受規則限制。
+ */
+import { describeAgentTuning, type AgentTuning } from '../AgentTuning';
+import type { AgentAction, PlayerObservation } from '../types';
+import { bayesOptionsOf, bayesWorlds } from '../belief/BayesBelief';
+import { camp, failsRequired, isExactCopy93, key, knownReds, prevProposal93, publicView93, redAllowed93 } from '../Round93';
+import { ironOk97 } from '../Round97';
+import { buildCertainty } from '../belief/Certainty';
+import { observerLakeBreach } from '../ObserverRules';
+import { provenReds } from '../ProvenRed';
+import { teamsWithMe97 } from '../info/core97';
+import { hash01 } from '../Realism91';
+import { dirtyIn, type Post } from './ConsensusLayer';
+import { avoids, spectrumMachine, type MachineState, type SeatState } from './SpectrumMachine';
+
+type Allowed = (team: readonly string[]) => boolean;
+type Kind = 'loyal' | 'percival' | 'merlin' | 'red';
+
+/** 診斷計數（自我對打拆解、誤避率用；不影響決策）。`avoidLog`：換隊時被拿掉、超前未定或拇指未定的人，量測腳本在局末對真實陣營。 */
+export const consensusStats = {
+  seen: { loyal: 0, percival: 0, merlin: 0, red: 0 },
+  swap: { loyal: 0, percival: 0, merlin: 0, red: 0 },
+  ruleBlocked: 0,
+  vote: { seen: 0, forcedReject: 0 },
+  lake: { seen: 0, swap: 0 },
+  kill: { seen: 0, swap: 0 },
+  avoidLog: [] as { seat: string; a: number; kind: Kind }[],
+};
+
+export function consensusMode(t: Readonly<Partial<AgentTuning>>): number {
+  return Math.max(0, Math.floor(t.consensusLayerRB ?? 0));
+}
+
+function kindOf(mode: number, obs: PlayerObservation): Kind | null {
+  if (camp(obs) === 'evil') return (mode & 8) !== 0 && obs.myRole !== 'oberon' ? 'red' : null;
+  if (obs.myRole === 'loyal') return (mode & 1) !== 0 ? 'loyal' : null;
+  if (obs.myRole === 'percival') return (mode & 2) !== 0 ? 'percival' : null;
+  if (obs.myRole === 'merlin') return (mode & 4) !== 0 ? 'merlin' : null;
+  return null;
+}
+
+/** 這個角色做決策用的五格（忠臣、派西：自己的視角；梅林、紅方：公開視角）。 */
+export function machineOf(tuning: Readonly<AgentTuning>, obs: PlayerObservation, kind: Kind): MachineState {
+  const opts = bayesOptionsOf(tuning);
+  const optsKey = describeAgentTuning(tuning);
+  if (kind === 'loyal') return spectrumMachine(obs, opts, optsKey);
+  if (kind === 'percival') return spectrumMachine(obs, opts, optsKey, obs.knownWizards ?? []);
+  return spectrumMachine(publicView93(obs), opts, optsKey);
+}
+
+const TIER: Readonly<Record<SeatState['bin'], number>> = { ironBlue: 0, leanBlue: 1, neutral: 2, leanRed: 3, ironRed: 4 };
+/** 要避開（超前未定、拇指未定），但結論層或一致的湖說他好時不避開（站長 12/05：任務、湖高於行為，轉述）。 */
+const avoidFlag = (s: SeatState | undefined): number => (avoids(s) ? 1 : 0);
+/** 座位的類別：格子 × 2 ＋ 是否要避開（小 = 先放）。 */
+export const classOf = (s: SeatState | undefined): number => (s ? TIER[s.bin] : 2) * 2 + avoidFlag(s);
+
+const vecOf = (m: MachineState, team: readonly string[], me: string): number[] => team.filter((id) => id !== me).map((id) => classOf(m.seats.get(id))).sort((a, b) => a - b);
+const vecCmp = (a: readonly number[], b: readonly number[]): number => { for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] - b[i]; return a.length - b.length; };
+
+/** 規則要的組成：照類別補滿 size − 1 個（自己以外）。 */
+export function ruleVector(m: MachineState, ids: readonly string[], me: string, size: number): number[] {
+  return ids.filter((id) => id !== me).map((id) => classOf(m.seats.get(id))).sort((a, b) => a - b).slice(0, size - 1);
+}
+
+const logClean = (post: Post | null, team: readonly string[], need: number): number => (post ? Math.log(Math.max(1 - dirtyIn(post, team, need), 1e-6)) : 0);
+
+function pickBy(obs: PlayerObservation, cands: readonly string[][], score: (t: readonly string[]) => number, tag: string): string[] | null {
+  let best: string[] | null = null;
+  let bs = -Infinity;
+  let bh = 2;
+  for (const t of cands) {
+    const s = score(t);
+    const h = hash01(`${obs.myPlayerId}|${obs.currentRound ?? 1}|${obs.failCount ?? 0}|${key(t)}|${tag}`);
+    if (best === null || s > bs + 1e-12 || (Math.abs(s - bs) <= 1e-12 && h < bh)) { best = t; bs = s; bh = h; }
+  }
+  return best;
+}
+
+/**
+ * 硬不變量（換隊時不能弄壞）：INV-PR1（不放湖＋任務證明的紅）、INV-K1（不派嚴格被支配的隊：派了 a、沒派 a 湖說好的 b）、
+ * 不派一定有紅的隊。
+ * 引擎原本的守門 `allowed` 不一定含這兩條，這裡自己再擋一次。
+ */
+function hardOk(obs: PlayerObservation): Allowed {
+  const proven = new Set(provenReds(obs));
+  const view = buildCertainty(obs);
+  // 另外不派「一定有紅」的隊（L1 下每個世界都至少一紅；鐵邏輯模組的 R-CERT）
+  return (team) => !team.some((id) => proven.has(id)) && view.strictlyDominated(team) === null && (view.l1Empty || view.minReds(team, 'L1') === 0);
+}
+
+/** 共識層的派隊：見檔頭。不適用、已經照規則時回傳原本的動作（同一個物件）。 */
+export function consensusTeamRB(tuning: Readonly<AgentTuning>, obs: PlayerObservation, action: AgentAction, allowed: Allowed): AgentAction {
+  const mode = consensusMode(tuning);
+  if (mode === 0 || action.type !== 'team_select') return action;
+  if (obs.publicLoyalView === true || obs.redLoyalView === true || obs.allPlayerIds.length !== 10) return action;
+  const kind = kindOf(mode, obs);
+  if (!kind) return action;
+  const me = obs.myPlayerId;
+  if (!action.teamIds.includes(me)) return action;
+  const size = action.teamIds.length;
+  const round = obs.currentRound ?? 1;
+  // 派西第 1 局照引擎：站長的第 1 局拇指規則（不派拇指；拇指派了另一根拇指時，被派的那根要上派西的隊）是正向的要求，
+  // 五格在第 1 局幾乎全是中立，換隊只會把未定的拇指排掉、弄壞例外
+  if (kind === 'percival' && round === 1) return action;
+  const need = failsRequired(obs, round);
+  const k0 = key(action.teamIds);
+  const all = teamsWithMe97(obs, size);
+  consensusStats.seen[kind]++;
+  const m = machineOf(tuning, obs, kind);
+  const overlap = (t: readonly string[]): number => t.filter((id) => action.teamIds.includes(id)).length;
+  const prev = prevProposal93(obs);
+  const notCopy = (t: readonly string[]): number => (prev && !isExactCopy93(action.teamIds, me, prev) && isExactCopy93(t, me, prev) ? 0 : 1);
+
+  let chosen: string[] | null = null;
+  if (kind === 'red') {
+    if (knownReds(obs, action.teamIds) < need) return action;
+    const carry = all.filter((t) => knownReds(obs, t) >= need && redAllowed93(obs, t));
+    if (carry.length === 0) return action;
+    const bestVec = carry.map((t) => vecOf(m, t, me)).sort(vecCmp)[0];
+    if (vecCmp(vecOf(m, action.teamIds, me), bestVec) <= 0) return action;
+    const opt = carry.filter((t) => vecCmp(vecOf(m, t, me), bestVec) === 0);
+    chosen = pickBy(obs, opt, (t) => overlap(t) + 0.5 * notCopy(t), 'clr');
+  } else {
+    const rv = ruleVector(m, obs.allPlayerIds, me, size);
+    if (vecCmp(vecOf(m, action.teamIds, me), rv) === 0) return action;
+    const iron = ironOk97(tuning, obs);
+    const hard = hardOk(obs);
+    const opt = all.filter((t) => vecCmp(vecOf(m, t, me), rv) === 0 && iron(t) && hard(t));
+    if (opt.length === 0) { consensusStats.ruleBlocked++; return action; }
+    const pref = opt.filter((t) => allowed(t));
+    const pool = pref.length > 0 ? pref : opt;
+    // 梅林：組成一樣的隊裡挑自己看最乾淨的；其他：和引擎原本的隊重疊最多的
+    if (kind === 'merlin') {
+      const ow = bayesWorlds(obs, bayesOptionsOf(tuning));
+      const own: Post | null = ow.worlds.length > 0 ? { worlds: ow.worlds, wts: ow.wts, bitOf: ow.bitOf } : null;
+      const seen = new Set(obs.knownEvils ?? []);
+      const clean = (t: readonly string[]): number => (t.some((id) => seen.has(id)) || !own ? 0 : 1 - dirtyIn(own, t, need));
+      chosen = pickBy(obs, pool, (t) => 10 * clean(t) + overlap(t) * 0.01 + notCopy(t) * 0.001, 'clm');
+    } else {
+      chosen = pickBy(obs, pool, (t) => overlap(t) + 0.5 * notCopy(t) + 0.01 * logClean(m.post, t, need), 'cl');
+    }
+  }
+  if (!chosen || key(chosen) === k0) return action;
+  consensusStats.swap[kind]++;
+  if (kind !== 'red') {
+    for (const id of action.teamIds) {
+      if (chosen.includes(id) || id === me) continue;
+      const s = m.seats.get(id);
+      if (s && avoidFlag(s) && consensusStats.avoidLog.length < 100000) consensusStats.avoidLog.push({ seat: id, a: 1 - Math.exp(-s.bits / 6), kind });
+    }
+  }
+  return { type: 'team_select', teamIds: chosen };
+}
+
+/** 這一隊照五格規則有沒有問題（有鐵紅／偏紅；或有鐵藍沒放、隊上卻有可以換掉的人）。 */
+export function teamViolates(m: MachineState, team: readonly string[], leader: string, me: string): boolean {
+  for (const id of team) {
+    if (id === me) continue;
+    const b = m.seats.get(id)?.bin;
+    if (b === 'ironRed' || b === 'leanRed') return true;
+  }
+  const missing = [...m.seats.values()].some((s) => s.bin === 'ironBlue' && !team.includes(s.id));
+  if (!missing) return false;
+  return team.some((id) => id !== leader && id !== me && m.seats.get(id)?.bin !== 'ironBlue');
+}
+
+/** 共識層的投票、刺殺（派隊在 `consensusTeamRB`）。 */
+export function consensusActRB(tuning: Readonly<AgentTuning>, obs: PlayerObservation, action: AgentAction): AgentAction {
+  const mode = consensusMode(tuning);
+  if (mode === 0 || obs.allPlayerIds.length !== 10) return action;
+  if (obs.publicLoyalView === true || obs.redLoyalView === true) return action;
+  const kind = kindOf(mode, obs);
+  if (!kind) return action;
+  if (action.type === 'team_vote' && kind !== 'red') {
+    const team = obs.proposedTeam ?? [];
+    if (team.length === 0 || !action.vote) return action;
+    const last = obs.voteHistory[obs.voteHistory.length - 1];
+    const attempt = (obs.failCount ?? 0) + 1;
+    if (attempt >= 5) return action;
+    consensusStats.vote.seen++;
+    const m = machineOf(tuning, obs, kind);
+    const leader = obs.currentLeader ?? last?.leader ?? '';
+    if (teamViolates(m, team, leader, obs.myPlayerId)) { consensusStats.vote.forcedReject++; return { type: 'team_vote', vote: false }; }
+    return action;
+  }
+  if (action.type === 'assassinate' && kind === 'red') {
+    consensusStats.kill.seen++;
+    const m = machineOf(tuning, obs, 'red');
+    // 刺殺階段紅方開牌相認：`allEvilIds` 含奧伯倫（平常 `knownEvils` 看不到他，引擎不准刺隊友）。
+    const mates = new Set([obs.myPlayerId, ...(obs.knownEvils ?? []), ...(obs.allEvilIds ?? [])]);
+    const subRank = (s: SeatState | undefined): number => (s?.source === 'right' || s?.source === 'extend' ? 0 : s?.source === 'unverified' ? 1 : 2);
+    const rank = (id: string): number => { const s = m.seats.get(id); return (s ? TIER[s.bin] : 2) * 3 + subRank(s); };
+    const cands = obs.allPlayerIds.filter((id) => !mates.has(id));
+    if (cands.length === 0) return action;
+    const best = Math.min(...cands.map(rank));
+    if (rank(action.targetId) === best) return action;
+    const group = cands.filter((id) => rank(id) === best);
+    const pick = group.map((id) => [id, hash01(`${obs.myPlayerId}|kill|${id}`)] as const).sort((a, b) => a[1] - b[1])[0][0];
+    consensusStats.kill.swap++;
+    return { type: 'assassinate', targetId: pick };
+  }
+  return action;
+}
+
+/** 共識層的湖（藍方持湖者）：見檔頭。 */
+export function consensusLakeRB(tuning: Readonly<AgentTuning>, obs: PlayerObservation, target: string, valid: readonly string[]): string {
+  const mode = consensusMode(tuning);
+  if (mode === 0 || obs.allPlayerIds.length !== 10 || valid.length === 0) return target;
+  if (obs.publicLoyalView === true || obs.redLoyalView === true) return target;
+  const kind = kindOf(mode, obs);
+  if (!kind || kind === 'red') return target;
+  // 還沒有任何提議（真實的局不會發生）：沒有公開格子可讀，照引擎
+  if (obs.voteHistory.length === 0) return target;
+  consensusStats.lake.seen++;
+  // 派西的湖用忠臣的格子（INV-PL2：派西湖的人＝帶著「兩根拇指剛好一紅」的忠臣會湖的人）
+  // （同一份觀察、角色換成忠臣，拇指照留——和不變量檢查用的觀察一樣；位元 1、2 都開時兩邊才會一致）
+  const m = kind === 'percival' ? machineOf(tuning, { ...obs, myRole: 'loyal' }, 'loyal') : machineOf(tuning, obs, kind);
+  // 資訊最大化：鐵藍、鐵紅湖了沒有資訊。引擎的目標不在鐵格就照引擎（它本身就是資訊最大化）
+  const iron = (id: string): boolean => { const b = m.seats.get(id)?.bin; return b === 'ironBlue' || b === 'ironRed'; };
+  if (!iron(target)) return target;
+  // 還湖（上一湖宣告自己紅 → 把湖交給確定是好人的人；站長「還湖照舊 100% 硬」）：照引擎，不換（和 IronRead 的 L-BLUE 例外同一條）
+  const lakes = obs.lakeHistory ?? [];
+  const prevLake = lakes[lakes.length - 1];
+  if (prevLake && prevLake.declaredClaim === 'evil' && prevLake.targetId === obs.myPlayerId) return target;
+  const ok = valid.filter((id) => !iron(id) && observerLakeBreach(obs, obs.myPlayerId, id) === null);
+  if (ok.length === 0) return target;
+  const info = (id: string): number => { const p = Math.min(Math.max(m.seats.get(id)?.pRed ?? 0.5, 1e-9), 1 - 1e-9); return -(p * Math.log2(p) + (1 - p) * Math.log2(1 - p)); };
+  const best = Math.max(...ok.map(info));
+  const group = ok.filter((id) => info(id) >= best - 1e-9);
+  consensusStats.lake.swap++;
+  return group.map((id) => [id, hash01(`${obs.myPlayerId}|lake|${id}`)] as const).sort((a, b) => a[1] - b[1])[0][0];
+}
