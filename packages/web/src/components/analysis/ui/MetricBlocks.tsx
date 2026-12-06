@@ -1,3 +1,4 @@
+import { BlockHeader } from './BlockHeader';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import StatTable, { type StatColumn } from './StatTable';
@@ -64,19 +65,6 @@ export interface MetricBlocksProps {
 
 const BLOCKS: readonly MetricBlockKey[] = ['mission', 'assassination', 'final'];
 
-function BlockHeader({ name, rule }: { name: string; rule: string | null }): JSX.Element {
-  return (
-    <span className="inline-flex flex-col items-center gap-0.5">
-      <span className="text-[11px] font-semibold text-zinc-300">{name}</span>
-      {rule && (
-        <span className="block min-w-[6.5rem] max-w-[8.5rem] whitespace-normal text-[10px] font-normal leading-snug text-zinc-500">
-          {rule}
-        </span>
-      )}
-    </span>
-  );
-}
-
 export default function MetricBlocks({
   rows,
   scale = 'percent',
@@ -107,8 +95,9 @@ export default function MetricBlocks({
       key: block,
       label: (
         <BlockHeader
+          variant="metric"
           name={t(`analytics.ui.blocks.${block}`)}
-          rule={showRules ? t(`analytics.ui.blocks.${block}Rule`) : null}
+          sub={showRules ? t(`analytics.ui.blocks.${block}Rule`) : null}
         />
       ),
       title: t(`analytics.ui.blocks.${block}Hint`),

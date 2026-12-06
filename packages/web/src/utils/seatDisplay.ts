@@ -129,3 +129,21 @@ export function formatTeamSeatsWithSeparator(
     .filter((seat) => seat > 0);
   return sortSeatsForDisplay(seats).map(displaySeatNumber).join(separator);
 }
+
+/** 口語座位稱呼；第十座依慣例顯示為 0 家。 */
+export function seatText(seat: number): string {
+  return `${displaySeatNumber(seat)}家`;
+}
+
+/** 依 1～9、0 串接座位，保留原本的座位陣列。 */
+export function formatSeatsDigitString(seats: readonly number[]): string {
+  return sortSeatsForDisplay(seats).map(displaySeatNumber).join('');
+}
+
+/** 隊內反對是內黑，隊外贊成是外白；沒有異常票時不顯示。 */
+export function formatAnomalyVotes(innerBlack: readonly number[], outerWhite: readonly number[]): string {
+  const parts: string[] = [];
+  if (innerBlack.length > 0) parts.push(`${formatSeatsDigitString(innerBlack)}-`);
+  if (outerWhite.length > 0) parts.push(`${formatSeatsDigitString(outerWhite)}+`);
+  return parts.join(' ');
+}

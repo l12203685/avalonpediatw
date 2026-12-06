@@ -1,3 +1,4 @@
+import { rankClass } from './ui/tokens';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, ChevronUp } from 'lucide-react';
@@ -54,13 +55,6 @@ export interface BoardCardRow {
   /** 無障礙名稱與滑鼠提示。 */
   label?: string;
   onClick?: () => void;
-}
-
-function rankClass(rank: number): string {
-  if (rank === 1) return 'text-amber-300';
-  if (rank === 2) return 'text-gray-200';
-  if (rank === 3) return 'text-orange-300';
-  return 'text-zinc-500';
 }
 
 function Card({ row, tone, refValue, max }: { row: BoardCardRow; tone: GlanceTone; refValue?: number | null; max: number }): JSX.Element {

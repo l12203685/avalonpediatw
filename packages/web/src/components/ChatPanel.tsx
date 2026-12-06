@@ -4,11 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import { Room } from '@avalon/shared';
 import { sendChatMessage, getSocket } from '../services/socket';
-import {
-  displaySeatNumber,
-  seatOf,
-  sortSeatsForDisplay,
-} from '../utils/seatDisplay';
+import { displaySeatNumber, seatOf, formatSeatsDigitString, formatAnomalyVotes } from '../utils/seatDisplay';
 import { useChatStore } from '../store/chatStore';
 import { isPracticeRoomId } from '../services/practice';
 
@@ -68,28 +64,6 @@ interface ChatPanelProps {
    * chat messages render — preserving backward compatibility.
    */
   room?: Room;
-}
-
-/**
- * Sort seats in canonical Avalon order — 1..9 ascending, with seat 10 last
- * (rendered as "0"). Returns the concatenated digit string. Mirrors the
- * helper that previously lived in FullScoresheetLayout.
- * Edward 2026-04-27: sort logic centralised in `sortSeatsForDisplay`.
- */
-function formatSeatsDigitString(seats: number[]): string {
-  return sortSeatsForDisplay(seats).map(displaySeatNumber).join('');
-}
-
-/**
- * Format anomaly votes for the chat log. "Inner black" = team members who
- * voted reject; "outer white" = non-team members who voted approve. Both lists
- * render as a digit string + sign, separated by a space.
- */
-function formatAnomalyVotes(innerBlack: number[], outerWhite: number[]): string {
-  const parts: string[] = [];
-  if (innerBlack.length > 0) parts.push(`${formatSeatsDigitString(innerBlack)}-`);
-  if (outerWhite.length > 0) parts.push(`${formatSeatsDigitString(outerWhite)}+`);
-  return parts.join(' ');
 }
 
 export default function ChatPanel({

@@ -1,7 +1,8 @@
+import { BlockHeader } from './ui/BlockHeader';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { outcomeBlocks, theorySettings, type OutcomeBlocks } from '../../services/api';
-import { StatTable, Term, OUTCOME_COLORS, type StatColumn, type StatTermKey, type Tone } from './ui';
+import { StatTable, Term, OUTCOME_COLORS, type StatColumn, type Tone } from './ui';
 import { useAnalysisOverview } from './useAnalysisOverview';
 
 /**
@@ -47,15 +48,6 @@ export interface OutcomeBlocksTableProps {
   className?: string;
 }
 
-function BlockHeader({ name, rule, term }: { name: string; rule: string; term: StatTermKey }): JSX.Element {
-  return (
-    <span className="inline-flex flex-col items-end gap-0.5">
-      <span className="text-[11px] font-semibold text-zinc-300">{name}</span>
-      <span className="block whitespace-nowrap text-[10px] font-normal leading-snug text-zinc-500"><Term term={term}>{rule}</Term></span>
-    </span>
-  );
-}
-
 /** 快取設定的少樣本門檻 (theoryMinCellGames；舊快取缺鍵時用產生器預設值)。 */
 export function useMinCellGames(): number {
   const { overview } = useAnalysisOverview();
@@ -87,7 +79,7 @@ export default function OutcomeBlocksTable({
     },
     {
       key: 'mission',
-      label: <BlockHeader name={t(`${k}.mission`)} rule={t(`${k}.missionRule`)} term="threeRedRate" />,
+      label: <BlockHeader variant="nowrap" name={t(`${k}.mission`)} sub={<Term term="threeRedRate">{t(`${k}.missionRule`)}</Term>} />,
       title: t(`${k}.missionTitle`),
       align: 'right',
       format: 'pct',
@@ -99,7 +91,7 @@ export default function OutcomeBlocksTable({
     },
     {
       key: 'assassination',
-      label: <BlockHeader name={t(`${k}.assassination`)} rule={t(`${k}.assassinationRule`)} term="killRate" />,
+      label: <BlockHeader variant="nowrap" name={t(`${k}.assassination`)} sub={<Term term="killRate">{t(`${k}.assassinationRule`)}</Term>} />,
       title: t(`${k}.assassinationTitle`),
       align: 'right',
       format: 'pct',
@@ -111,7 +103,7 @@ export default function OutcomeBlocksTable({
     },
     {
       key: 'final',
-      label: <BlockHeader name={t(`${k}.final`)} rule={t(`${k}.finalRule`)} term="redGameWinRate" />,
+      label: <BlockHeader variant="nowrap" name={t(`${k}.final`)} sub={<Term term="redGameWinRate">{t(`${k}.finalRule`)}</Term>} />,
       title: t(`${k}.finalTitle`),
       align: 'right',
       format: 'pct',

@@ -1,3 +1,4 @@
+import type { OutcomeCounts } from '../components/analysis/ui/tokens';
 /**
  * 分析頁的顯示規則 (純函式)。網站沒有測試框架，測試在
  * packages/server/src/__tests__/AnalysisDisplayRules.test.ts。
@@ -43,4 +44,13 @@ export function seatOutcomesDiffer(
  */
 export function isThinPairCell(games: number | null | undefined, minGames: number): boolean {
   return typeof games === 'number' && Number.isFinite(minGames) && minGames > 0 && games < minGames;
+}
+
+/** 加總三種局數。 */
+export function addCounts(a: OutcomeCounts | undefined, b: OutcomeCounts): OutcomeCounts {
+  return {
+    三紅: (a?.三紅 ?? 0) + b.三紅,
+    三藍死: (a?.三藍死 ?? 0) + b.三藍死,
+    三藍活: (a?.三藍活 ?? 0) + b.三藍活,
+  };
 }

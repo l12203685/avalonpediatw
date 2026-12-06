@@ -1,3 +1,4 @@
+import { subscribeHashChannel } from '../../utils/hashChannel';
 import { useEffect, useState } from 'react';
 import { aiGamesHash, parseAiGamesHash } from '../../utils/aiGames';
 
@@ -56,14 +57,7 @@ export function useOpenAiGame(): string | null {
   const [id, setId] = useState<string | null>(current);
   useEffect(() => {
     const sync = (): void => setId(current());
-    window.addEventListener('hashchange', sync);
-    window.addEventListener('popstate', sync);
-    window.addEventListener(EVENT, sync);
-    return (): void => {
-      window.removeEventListener('hashchange', sync);
-      window.removeEventListener('popstate', sync);
-      window.removeEventListener(EVENT, sync);
-    };
+    return subscribeHashChannel(EVENT, sync);
   }, []);
   return id;
 }

@@ -2,12 +2,11 @@
  * 雙人瓦（站長 2026-12-03）— 局後回顧最上面的一張卡：這一局「你這一邊」（你＋你的 4 位騎士）和「對方那一邊」各自的結果，
  * 以及兩位之間的對戰紀錄（還在同一組時，從 duo:state 來）。我的練習局裡打開的舊局也顯示（沒有累計紀錄）。
  */
+import { seatText } from '../../utils/seatDisplay';
 import { Swords } from 'lucide-react';
 import type { DuoGameSummary, DuoSideSummary } from '../../services/duo';
 import { recordLine } from '../../services/duo';
 import { useDuoStore } from '../../store/duoStore';
-
-const seatText = (n: number): string => `${n === 10 ? 0 : n}家`;
 
 function SideRow({ label, side }: { label: string; side: DuoSideSummary }): JSX.Element {
   const team = side.humanTeam === 'good' ? '正義' : side.humanTeam === 'evil' ? '邪惡' : '—';

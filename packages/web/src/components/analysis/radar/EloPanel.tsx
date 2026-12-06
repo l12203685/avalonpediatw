@@ -1,3 +1,4 @@
+import { dayValue, timeTicks, fmtTick } from './timeAxis';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertCircle, Loader } from 'lucide-react';
@@ -36,30 +37,6 @@ const HEIGHT = 220;
 const PAD = { top: 12, right: 12, bottom: 24, left: 40 };
 const LINE = '#60a5fa';
 const BAND = 'rgba(96, 165, 250, 0.18)';
-
-function dayValue(date: string): number {
-  return Date.parse(`${date}T00:00:00Z`);
-}
-
-/** 時間軸刻度：跨幾年就標年份，不然標月份；最多約 maxTicks 個。 */
-function timeTicks(t0: number, t1: number, maxTicks: number): Array<{ t: number; label: string }> {
-  const a = new Date(t0);
-  const b = new Date(t1);
-  const years = b.getUTCFullYear() - a.getUTCFullYear();
-  const out: Array<{ t: number; label: string }> = [];
-  if (years >= 2) {
-    const step = Math.max(1, Math.ceil((years + 1) / maxTicks));
-    for (let y = a.getUTCFullYear() + 1; y <= b.getUTCFullYear(); y += step) out.push({ t: Date.UTC(y, 0, 1), label: String(y) });
-    return out;
-  }
-  const months = years * 12 + b.getUTCMonth() - a.getUTCMonth();
-  const step = Math.max(1, Math.ceil((months + 1) / maxTicks));
-  for (let m = 1; m <= months; m += step) {
-    const d = new Date(Date.UTC(a.getUTCFullYear(), a.getUTCMonth() + m, 1));
-    out.push({ t: d.getTime(), label: `${d.getUTCFullYear()}/${d.getUTCMonth() + 1}` });
-  }
-  return out;
-}
 
 function useWidth(): [RefObject<HTMLDivElement>, number] {
   const ref = useRef<HTMLDivElement>(null);
@@ -208,9 +185,10 @@ function EloChart({ data, view, perGame }: { data: PlayerRatingData; view: Trend
   ].join('');
   const tail = points[points.length - 1].current ? points.slice(-2) : null;
   const yTicks = niceTicks(lo, hi, 5);
+  const years = new Date(t1).getUTCFullYear() - new Date(t0).getUTCFullYear() >= 2;
   const xTicks = byGames
     ? niceTicks(t0, t1, w < 480 ? 4 : 7).filter(v => v >= t0).map(v => ({ t: v, label: String(v) }))
-    : timeTicks(t0, t1, w < 480 ? 4 : 7);
+    : timeTicks(t0, t1, w < 480 ? 4 : 7).map(t => ({ t, label: fmtTick(t, years) }));
 
   const onMove = (e: ReactPointerEvent<SVGRectElement>): void => {
     const rect = e.currentTarget.getBoundingClientRect();

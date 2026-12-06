@@ -4,7 +4,10 @@
  * a 「這步怪怪的」 report button on each decision, and (2026-11-26) one skippable
  * question: which bot habit did you exploit this game (PracticeExploitAsk).
  */
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { teamTone } from '../../utils/reviewTeamTone';
+import { FilterChip, SeatChip as ReviewSeatChip } from '../ReviewChips';
+import { seatText } from '../../utils/seatDisplay';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Flag, Check, ChevronDown, ChevronUp, Link2, Loader2, MessageSquare, RotateCcw } from 'lucide-react';
 import '../../i18n/practice';
@@ -32,16 +35,6 @@ interface Props {
 }
 
 const KINDS: PracticeDecisionKind[] = ['team_propose', 'team_vote', 'quest_card', 'lake_target', 'lake_declare', 'assassinate'];
-
-function seatText(seat: number): string {
-  return `${seat === 10 ? '0' : String(seat)}家`;
-}
-
-function teamTone(team: 'good' | 'evil' | null | undefined): string {
-  if (team === 'good') return 'border-sky-600/70 bg-sky-950/50 text-sky-100';
-  if (team === 'evil') return 'border-rose-600/70 bg-rose-950/50 text-rose-100';
-  return 'border-zinc-700 bg-zinc-900 text-zinc-200';
-}
 
 interface Block {
   key: string;
@@ -370,27 +363,11 @@ export function HistoryNote({ trace }: { trace: PracticeTracePayload }): JSX.Ele
 function SeatChip({ seat, isMe }: { seat: PracticeSeatInfo; isMe: boolean }): JSX.Element {
   const { t } = useTranslation(PRACTICE_NS);
   return (
-    <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] ${teamTone(seat.team)} ${isMe ? 'ring-2 ring-amber-400' : ''}`}>
-      <span className="font-mono font-bold">{seat.seat === 10 ? '0' : seat.seat}</span>
+    <ReviewSeatChip seat={seat.seat} team={seat.team} marked={isMe}>
       <span>{seat.role ? t(`role.${seat.role}`) : '?'}</span>
       {seat.knightName && <span className="opacity-80" title={seat.knightName}>{knightShortName(seat.knightName)}</span>}
       {isMe && <span className="font-semibold text-amber-300">{t('you')}</span>}
-    </span>
-  );
-}
-
-function FilterChip({ active, onClick, children, team }: { active: boolean; onClick: () => void; children: ReactNode; team?: 'good' | 'evil' | null }): JSX.Element {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-        active ? 'bg-white text-black border-white' : team ? `${teamTone(team)} hover:brightness-125` : 'border-zinc-700 bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
-      }`}
-    >
-      {children}
-    </button>
+    </ReviewSeatChip>
   );
 }
 

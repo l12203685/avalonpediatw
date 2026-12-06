@@ -1,3 +1,4 @@
+import { subscribeHashChannel } from '../../utils/hashChannel';
 import { useEffect, useState } from 'react';
 import { parseStudyHash, studyHash } from '../../utils/statsLinks';
 
@@ -61,14 +62,7 @@ export function useOpenStudy(): string | null {
   const [loopId, setLoopId] = useState<string | null>(currentStudy);
   useEffect(() => {
     const sync = (): void => setLoopId(currentStudy());
-    window.addEventListener('hashchange', sync);
-    window.addEventListener('popstate', sync);
-    window.addEventListener(STUDY_EVENT, sync);
-    return (): void => {
-      window.removeEventListener('hashchange', sync);
-      window.removeEventListener('popstate', sync);
-      window.removeEventListener(STUDY_EVENT, sync);
-    };
+    return subscribeHashChannel(STUDY_EVENT, sync);
   }, []);
   return loopId;
 }

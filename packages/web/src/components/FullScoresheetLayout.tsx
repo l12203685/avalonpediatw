@@ -3,31 +3,7 @@ import { ChatMessage, Room, Player } from '@avalon/shared';
 import LiveScoresheet from './LiveScoresheet';
 import QuestResultBanner from './QuestResultBanner';
 import { SystemChatEntry } from './ScoresheetChatPanel';
-import {
-  displaySeatNumber,
-  seatOf,
-  sortSeatsForDisplay,
-} from '../utils/seatDisplay';
-
-/**
- * Sort seats in canonical Avalon order — 1..9 ascending, with seat 10 last
- * (rendered as "0"). Mirrors the convention used in PlayerRing / shield cells.
- * Edward 2026-04-27: sort logic centralised in `sortSeatsForDisplay`.
- */
-function formatSeatsDigitString(seats: number[]): string {
-  return sortSeatsForDisplay(seats).map(displaySeatNumber).join('');
-}
-
-/**
- * Format anomaly votes for the chat log. "Inner black" = team members who
- * voted reject; "outer white" = non-team members who voted approve.
- */
-function formatAnomalyVotes(innerBlack: number[], outerWhite: number[]): string {
-  const parts: string[] = [];
-  if (innerBlack.length > 0) parts.push(`${formatSeatsDigitString(innerBlack)}-`);
-  if (outerWhite.length > 0) parts.push(`${formatSeatsDigitString(outerWhite)}+`);
-  return parts.join(' ');
-}
+import { displaySeatNumber, seatOf, formatSeatsDigitString, formatAnomalyVotes } from '../utils/seatDisplay';
 
 interface FullScoresheetLayoutProps {
   room: Room;

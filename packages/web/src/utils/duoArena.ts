@@ -95,14 +95,11 @@ export function duoVerdict(diff: DuoMatchEstimate): DuoVerdict {
   return { kind: 'even' };
 }
 
-/** 0.2957 → '29.6%'。 */
-export function pct(x: number): string {
-  return `${(x * 100).toFixed(1)}%`;
-}
-
 /** 百分點，帶正負號：-0.0092 → '−0.9'。 */
 export function pp(x: number): string {
   const v = Math.round(x * 1000) / 10;
   if (v === 0) return '0.0';
   return `${v > 0 ? '+' : '−'}${Math.abs(v).toFixed(1)}`;
 }
+
+export { formatFractionPercent as pct } from './arenaFormat';
