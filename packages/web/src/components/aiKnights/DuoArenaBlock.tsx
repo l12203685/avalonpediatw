@@ -1,20 +1,42 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ExternalLink, Loader2, RefreshCw, Users } from 'lucide-react';
 import '../../i18n/arena';
 import { ARENA_NS } from '../../i18n/arena';
 import { fmtTaipeiTime } from '../../utils/arena';
-import { duoVerdict, fetchDuoMatches, pct, pp, type DuoMatch } from '../../utils/duoArena';
+import { duoVerdict, fetchDuoMatches, filterDuoMatches, pct, pp, type DuoMatch } from '../../utils/duoArena';
 
 /**
  * 擂台 5 對 5（AI騎士團 → 擂台 底下自己一個區塊；站長 2026-12-03 裁定）。兩位 AI騎士 各坐 5 個座位，
  * 列出 arena-duo workflow 跑出來的每一筆：兩位、局數、各自坐正義／邪惡的勝率、勝率差和 95% 區間（分不出高下時直接寫）。
  * 資料：arena/duo-matches.json（utils/duoArena.ts）。
  */
-export default function DuoArenaBlock({ toDisplay }: { toDisplay: (text: string) => string }): JSX.Element {
+type KnightOption = { id: string; name: string };
+
+export default function DuoArenaBlock({ knights, toDisplay }: { knights: readonly KnightOption[]; toDisplay: (text: string) => string }): JSX.Element {
   const { t } = useTranslation(ARENA_NS);
   const [matches, setMatches] = useState<DuoMatch[] | null>(null);
   const [status, setStatus] = useState<'loading' | 'ok' | 'failed'>('loading');
+  const [first, setFirst] = useState('');
+  const [second, setSecond] = useState('');
+  const selectorId = useId();
+
+  const options = useMemo(() => {
+    const byId = new Map<string, KnightOption>();
+    for (const knight of knights) byId.set(knight.id, knight);
+    for (const match of matches ?? []) {
+      for (const knight of [match.a, match.b]) if (!byId.has(knight.id)) byId.set(knight.id, knight);
+    }
+    return [...byId.values()];
+  }, [knights, matches]);
+  const shown = filterDuoMatches(matches ?? [], first, second);
+  const selecting = Boolean(first || second);
+  const selectStyle = 'min-h-[40px] w-full rounded-md border border-zinc-700 bg-zinc-950 px-2 text-sm text-white';
+  const pickers = [
+    { id: `${selectorId}-first`, label: t('duoFirst'), value: first, other: second, set: setFirst },
+    { id: `${selectorId}-second`, label: t('duoSecond'), value: second, other: first, set: setSecond },
+  ];
+
 
   const load = useCallback((signal?: AbortSignal) => {
     fetchDuoMatches(signal).then(
@@ -35,18 +57,34 @@ export default function DuoArenaBlock({ toDisplay }: { toDisplay: (text: string)
         <h2 className="flex min-w-0 items-center gap-1.5 text-sm font-bold"><Users size={16} aria-hidden="true" className="flex-shrink-0 text-violet-300" />{t('duoTitle')}</h2>
         {status !== 'loading' && (
           <button type="button" onClick={() => { setStatus('loading'); load(); }} className="inline-flex min-h-[36px] flex-shrink-0 items-center gap-1 rounded-md px-2 py-1.5 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-white">
-            <RefreshCw size={12} aria-hidden="true" className="flex-shrink-0" />{t('retry')}
+            <RefreshCw size={12} aria-hidden="true" className="flex-shrink-0" />{t('duoReload')}
           </button>
         )}
       </div>
       <p className="text-xs leading-relaxed text-zinc-400">{t('duoIntro')}</p>
       <p className="mt-1 text-xs leading-relaxed text-violet-200/90" data-testid="arena-duo-luck">{t('duoLuck')}</p>
+      {options.length > 1 && (
+        <div className="mt-3 flex flex-wrap items-end gap-2">
+          {pickers.map(({ id, label, value, other, set }) => (
+            <div key={id} className="min-w-0 flex-1 basis-32">
+              <label htmlFor={id} className="mb-1 block text-xs text-zinc-300">{label}</label>
+              <select id={id} value={value} onChange={(event) => set(event.currentTarget.value)} className={selectStyle}>
+                <option value="">{t('duoAny')}</option>
+                {options.map((knight) => (
+                  <option key={knight.id} value={knight.id} disabled={knight.id === other}>{toDisplay(knight.name)}</option>
+                ))}
+              </select>
+            </div>
+          ))}
+          {selecting && <button type="button" onClick={() => { setFirst(''); setSecond(''); }} className="min-h-[40px] rounded-md px-2 text-xs text-zinc-300 underline">{t('duoClear')}</button>}
+        </div>
+      )}
       {status === 'loading' && <p className="mt-2 flex items-center gap-2 text-xs text-zinc-400"><Loader2 size={14} aria-hidden="true" className="animate-spin" />{t('loading')}</p>}
       {status === 'failed' && <p className="mt-2 text-xs text-zinc-400">{t('duoLoadFailed')}</p>}
-      {status === 'ok' && matches && matches.length === 0 && <p className="mt-2 text-xs text-zinc-400">{t('duoEmpty')}</p>}
-      {status === 'ok' && matches && matches.length > 0 && (
+      {status === 'ok' && shown.length === 0 && <p role="status" className="mt-2 text-xs text-zinc-400">{t(selecting ? 'duoNoPair' : 'duoEmpty')}</p>}
+      {status === 'ok' && shown.length > 0 && (
         <ul className="mt-3 space-y-3" data-testid="arena-duo-list">
-          {matches.map((m) => <DuoMatchCard key={m.id} match={m} toDisplay={toDisplay} />)}
+          {shown.map((m) => <DuoMatchCard key={m.id} match={m} toDisplay={toDisplay} />)}
         </ul>
       )}
     </section>
