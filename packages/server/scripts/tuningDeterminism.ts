@@ -151,10 +151,12 @@ function compare(fa: string, fb: string, ta: string, tb: string, partial = false
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);
   const opt = (name: string, def: string): string => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : def; };
-  // `--merge out.json a.json b.json …`：把分片（`--start`）接成一份，照局號排好。
+  // `--merge out.json a.json b.json …`（或目錄）：把分片（`--start`）接成一份，照局號排好。
   const mi = argv.indexOf('--merge');
   if (mi >= 0) {
-    const [outFile, ...parts] = argv.slice(mi + 1);
+    const [outFile, ...given] = argv.slice(mi + 1);
+    // 給的是目錄就接裡面所有的 .json（冷啟動對照一萬多格，命令列放不下）。
+    const parts = given.flatMap((f) => (fs.statSync(f).isDirectory() ? fs.readdirSync(f).filter((n) => n.endsWith('.json')).sort().map((n) => `${f}/${n}`) : [f]));
     const merged: RunFile = {};
     const loaded = parts.map((f) => JSON.parse(fs.readFileSync(f, 'utf8')) as RunFile);
     for (const name of [...new Set(loaded.flatMap((x) => Object.keys(x)))]) {

@@ -7,16 +7,14 @@
 
 | 項目 | 狀態 |
 |---|---|
-| 原始 19／85／33 清單 | **BLOCKED：沒有找到原件。** 下表列出所有找過的地方，都沒有逐項清單。 |
-| 從程式重建的候選 | 必留 **33**、全關回合檔 **19**：用寫明的定義重跑都能得到同樣的數量。19 支那份多一個本頁自己加的假設（研究腳本用到的不算）。數量相同不代表逐項相同，要和原件逐列比過才算對齊。 |
-| 關閉分支 85 | **對不上。** 沒有一個自然的「分支」定義剛好是 85。以預設關的鍵為條件的程式位置有 457 處、分在 85 個檔；包含 RSI 的必留候選也是 85 個。兩個 85 都只是數量相同。 |
+| 原始清單 | **已取得**：Gemini 12/06 清冊（提交 `08786632b25267de9679ee23597d130574c2738a`，`docs/ai/wave0/gemini-exact-retirement-2026-12-06.md`）。對現行程式重對的結果在 [`gemini_check.md`](gemini_check.md)（第 5 節）。下面第 1 節的「找過的地方」留作紀錄。 |
+| 258 鍵／74 檔／保留 38 | 258 鍵都還在、都還是預設關；74 檔都還在；保留 38 都在，和 258 沒有重疊，38 ⊇ 本分支重建的 33。258 裡有 **49** 個被 RSI、研究腳本或擂台引用，本批全部保留；**209** 個沒有任何引用。 |
+| 整檔 19 | 兩份交集 15；差集 8 支（清冊的 BlueRound30、Round53、Round89、RsiRedBlue；重建的 Round70、72、76、81）本批全部保留。 |
+| 85 | 早期估計，不當施工數字。 |
 | #433 點名的兩件事 | 都有程式證據，見第 3 節：BlueRound40 的 21 個 `vote40*` 是動態組名；`merlinExposure88` 被 `info/core97.ts` 匯入。 |
-| 1,000 局逐位元一致驗證 | 工具已備好（第 4 節）。凍結基準在 `779176ab` 上跑，每種設定 1,000 局。候選版要等清單對齊、精簡完才跑。 |
-
-**要解除 BLOCKED，需要下面其中一樣：**
-
-1. 原始 19／85／33 逐項清單，或產生它的檔案或對話出處。貼上後用 `inventory.json` 逐列比對。
-2. 站長或 ChatGPT 確認改用本頁的定義（第 2 節）當作 Wave 0 清單。85 那一項要另外說明「分支」指的是什麼。
+| 1,000 局基準 | 完成兩次（main `779176ab`，種子 `20261207`，12 種設定 × 1,000 局，4 片各 250 局）：12,000 局的行動順序逐位元相同。摘要在第 4 節。 |
+| 冷啟動對照 | 工具在 `packages/server/scripts/wave0_cold.sh`（每一格一個全新程序）。暖機差異的來源已找到（第 6 節）。正式證據用冷啟動，不用「相同分片」。 |
+| 最小可逆候選 | Round63 的單一呼叫點：隔離測試已進分支，改動存成補丁檔、**沒有套進原始碼**（第 7 節）。 |
 
 ## 1. 找過的地方
 
@@ -76,18 +74,35 @@ python3 -I scripts/wave0_inventory.py /tmp/tuning.json docs/ai/wave0
 - **分片平行**：`--start N --games M`。種子只看局號，分片接起來和一次跑完逐局相同；用 `--merge` 接起來。
 - **比對**：`--compare base.json cand.json` 逐設定、逐局比對，全部一致時結束碼 0。不一致時列出局號；加 `--trace-a/--trace-b`（用 `--trace` 另存的行動串）可以指出第一個不同的動作。
 
-凍結基準（main `779176ab`，種子 `20261207`，每種設定 1,000 局，4 片各 250 局）跑完後，摘要會補在下面。
+凍結基準（main `779176ab`，種子 `20261207`，每種設定 1,000 局，4 片各 250 局）跑了兩次，12 種設定 × 1,000 局的行動順序雜湊逐局相同。第二次排除時間欄位後的摘要（`--merge` 的輸出；合併檔 sha256 `bc96a6064537971f81215a15aeda1acb5b25156f0ebeae5cf542a3470d515f64`）：
+
+| 設定 | 局數 | 紅方勝 | 摘要（前 16 碼） |
+|---|---|---|---|
+| default | 1000 | 689 | `48c768e679a9c0ce` |
+| human:ai | 1000 | 689 | `48c768e679a9c0ce` |
+| human:weakHuman | 1000 | 726 | `2db7e5749aba1b15` |
+| human:avgHuman | 1000 | 731 | `3ec5abf1ea44dfda` |
+| human:strongHuman | 1000 | 726 | `8c828cc170df9fb4` |
+| knights | 1000 | 709 | `0aefd8cdc671430b` |
+| exploiter:iron-conservative-blue | 1000 | 698 | `ca9f3d975feeb493` |
+| exploiter:fake-outer-white-red | 1000 | 532 | `edbafa708b2240f4` |
+| exploiter:merlin-vote-hunter-assassin | 1000 | 688 | `bab9df91e719a868` |
+| exploiter:tail-chaos-red | 1000 | 562 | `8b7b3c2ad47db76c` |
+| exploiter:merlin-anti-tier-blue | 1000 | 645 | `cdccbf91a573c83f` |
+| exploiter:r1-always-hide-red | 1000 | 714 | `f587e2d0dbd51702` |
+
+這份是「分片暖機」的基準：同一個程序連跑 250 局。它只證明相同分片可以重現，**不是**冷啟動證據（第 6 節）。
 
 <!-- BASELINE -->
 
-## 5. 與 Gemini 12/06 清冊的對照（站長 12/07 轉述）
+## 5. 與 Gemini 12/06 清冊的對照
 
-清冊本身（Canvas「Wave0 Exact Retirement Blueprint 2026-12-06」，基準 `f6bdcdcf`）不在 repo，這裡只記站長轉述的數字與本分支可重跑的比對；逐支明細在 [`compare15.md`](compare15.md)。
+清冊（Canvas「Wave0 Exact Retirement Blueprint 2026-12-06」，基準 `f6bdcdcf`）存在獨立文件分支的提交 `08786632b25267de9679ee23597d130574c2738a`，沒有合併進來。`python3 scripts/wave0_gemini_check.py <清冊.md> <wave0DumpTuning 的輸出> docs/ai/wave0` 逐項重對現行程式，結果在 [`gemini_check.md`](gemini_check.md)（258 鍵逐個列出保留原因或「沒有引用」）；整檔交集的逐支明細在 [`compare15.md`](compare15.md)。不用清冊的舊行號。
 
 | 項目 | Gemini 清冊 | 本分支重建 | 處理 |
 |---|---|---|---|
 | 整檔候選 | 19 支 | 19 支 | 交集 15 支；差集兩邊都先保留 |
-| 只在 Gemini | BlueRound30、Round53、Round89、RsiRedBlue | — | 先保留。Round53、Round89 有研究腳本在用；RsiRedBlue 被 RSI 排程用；BlueRound30 有開著的鍵 |
+| 只在 Gemini | BlueRound30、Round53、Round89、RsiRedBlue | — | 先保留。Round53、Round89 有研究腳本在用；RsiRedBlue 被正式程式匯入（`LakePolicy.ts`、`forward/ForwardAgent.ts`）；BlueRound30 有開著的鍵 |
 | 只在本分支 | — | Round70、Round72、Round76、Round81 | 先保留 |
 | 保留開關 | 38 | 33 | 33 全在 38 內；另加 `lakeChain68Scope`、`neiHeiConsistency95`、`overFail98b`、`overFail98c`、`r2InnerBlack66Roles` |
 | 85 | 早期估計 | — | 不當施工數字 |
@@ -107,8 +122,23 @@ python3 -I scripts/wave0_inventory.py /tmp/tuning.json docs/ai/wave0
 
 ## 6. 驗證工具自己查到的兩件事
 
-1. **紀錄雜湊原本含時間欄位**（`playedAt`、`totalDurationMs`），同一局重跑紀錄雜湊必不同；已排除，基準重跑中。行動順序雜湊不受影響。
-2. **同一局的結果會受同一個程序先前跑過的局影響**：`knights` 第 501 局，在「先跑其他 11 種設定各 4 局」的程序裡，第 4 局第 150 個動作（隊長選隊）選了不同的人；單獨跑、或照基準的分片跑，結果都一樣且可重現。代表某處有跨局殘留的狀態（快取或模組層變數）。48 局抽查裡只有這 1 局。來源還沒找到。
-   - 對驗證的影響：基準和候選必須用**完全相同的分片指令**跑才能逐位元比較；這已是預定做法。
-   - 這本身是待查的問題，另外回報。
+1. **紀錄雜湊原本含時間欄位**（`playedAt`、`totalDurationMs`），同一局重跑紀錄雜湊必不同；已排除並重跑基準（第 4 節）。行動順序雜湊不受影響。
+2. **同一局的結果會受同一個程序先前跑過的局影響**（暖機差異）。來源已找到：`packages/server/src/ai/consensus/SpectrumMachine.ts` 的前綴快取。
+   - 現象：`knights` 第 501 局，單獨跑（冷啟動）和照基準分片跑的結果相同；先在同一個程序跑過其他設定的局再跑它，第 4 局第 150 個動作（忠臣隊長選隊）選了不同的人。
+   - 排除過的：每個決定抽亂數的次數兩邊完全相同（`--trace` 的 `draws`），不是亂數；要先跑過 16 局以上才會出現，任何 12 局都不會。
+   - 定位：把各個有上限的模組層快取逐一關掉重跑，只有關掉 `SpectrumMachine` 的快取會改變冷啟動的結果（摘要 `5d9624a3c080…` → `ef7b37158333…`）。
+   - 原因：快取（`cache`，上限 2,000 筆，滿了整個清空）的鍵只含觀察者身分和「到第 k 個事件為止」的事件簽章，不含是哪一局；但 `step()` 算每一步時讀的是整份觀察（例如 `obs.voteHistory` 全部）。所以同一把鍵存的狀態取決於誰先算：同一局裡較晚的時間點、甚至上一局的觀察都可能先填進去。快取何時清空又取決於這個程序之前跑過多少局，於是結果跟程序歷史有關。
+   - 影響：正式伺服器是長時間不重啟的程序，AI騎士 的決定同樣會受先前對局影響（不是洩漏暗牌：鍵裡有角色、已知紅方、拇指；是推論狀態用錯了事件範圍）。這是程式錯誤，修它會改變行為，**不在 Wave 0 範圍**，另外回報。
+   - 對驗證的影響：修好之前，暖機結果不等於冷啟動結果。正式證據改用 `wave0_cold.sh`：每一格（一種設定的一局）各開一個全新程序，基準和候選各跑一次，再逐格比完整行動順序。
 
+## 7. 最小可逆候選：Round63 的呼叫點
+
+選 Round63 的理由：8 支沒有阻礙的候選裡，它只有一個呼叫點（`BlueRound33.bayesVoteCriteria` 在隊上那一段），兩個鍵（`innerBlackEvGate63`、`innerBlackEvGate63Mode`）都在 209 個沒有引用的鍵裡，關著時 `evGate63` 第一行就回 null，不抽亂數、不寫快取。
+
+- **隔離測試**（已在分支）：`packages/server/src/ai/Round63.wave0.test.ts`，三項都通過。
+  1. 設定面：正式預設、舊表、四種真人桌、擂台名冊每一位 AI騎士、聯賽每一個剝削者（每個角色）都沒有打開。
+  2. 引用面：整個專案（不含 `docs/`）只有 AgentTuning、Round63、BlueRound33 和它們的測試提到這兩個鍵和 `evGate63`。
+  3. 執行面：固定種子整局對打（6 局預設、2 局擂台騎士），每一票手上的設定都是關的，拿同一份局面直接問閘門都回 null，其中有落在呼叫點那一段的票。
+- **候選改動**（沒有套進原始碼）：[`candidates/round63-callsite.patch`](candidates/round63-callsite.patch)。把呼叫點換回原本那一行門檻、拿掉匯入；`Round63.ts`、`AgentTuning` 的兩個鍵都不動；`Round63.test.ts` 裡兩個「經過呼叫點」的測試改成「開關不再改這一票」；隔離測試的引用清單少一個檔。套上後 `Round63*`、`BlueRound33*` 共 29 個測試通過。
+- **還原**：不套補丁就是原狀；套了之後 `git apply -R` 還原。
+- **提 PR 前還要**：基準與候選各跑一次 12 種設定 × 1,000 局的冷啟動，逐格比完整行動順序全部相同；全套測試與型別檢查通過。Round98 和其他有爭議的檔不動。
