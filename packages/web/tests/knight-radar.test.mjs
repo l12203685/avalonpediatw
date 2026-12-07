@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { parseLeaderboard } from '../src/utils/arena';
-import { knightRadarAxes, parseRadarPaired } from '../src/utils/knightRadar';
+import { parseLeaderboard } from '../src/utils/arena.ts';
+import { knightRadarAxes, parseRadarPaired } from '../src/utils/knightRadar.ts';
 
 const snapshot = JSON.parse(readFileSync(new URL('../../../arena/leaderboard.json', import.meta.url), 'utf8'));
 
