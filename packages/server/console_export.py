@@ -35,7 +35,6 @@ import datetime as dt
 import json
 import re
 import sys
-import unicodedata
 from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -44,7 +43,6 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import game_db as G  # noqa: E402
 import name_collisions as NC  # noqa: E402
-import voting_stats as vs  # noqa: E402
 
 SITE_RECORDS = "https://avalon-game-platform.web.app/#records="
 GROUPS = ("excluded", "error", "conflict", "dup", "stuck")
@@ -119,22 +117,8 @@ def src_label(row: Mapping[str, Any]) -> str:
 def per_round(text: str) -> tuple[list[tuple[int, int]], int]:
     """(proposals before the mission, mission size) per mission line of a sheet's raw 文字記錄, and the proposals
     after the last mission."""
-    sizes: list[tuple[int, int]] = []
-    pending = 0
-    for raw in (text or "").splitlines():
-        line = " ".join(unicodedata.normalize("NFKC", raw).translate(vs._SYMBOLS).strip().strip("`*_~|").split())
-        if re.fullmatch(r"[oxOX](?: ?[oxOX]){0,4}", line):
-            mission = line.replace(" ", "")
-        else:
-            m = vs._PROPOSAL.fullmatch(line)
-            if not m:
-                continue
-            pending += 1
-            mission = m.group(4) or ""
-        if mission:
-            sizes.append((pending, len(mission)))
-            pending = 0
-    return sizes, pending
+    groups, pending = G.record_mission_groups(text)
+    return [(proposals, len(mission)) for proposals, mission in groups], pending
 
 
 def _row(gid: str, group: str, kind: str, date: str, venue: str, problem: str, options: list[str], link: bool = True,
@@ -289,17 +273,23 @@ def problem_rows(games: Sequence[Mapping[str, Any]], excluded: Sequence[Mapping[
         sheet = [s for s in g["sources"] if s["src"] == G.SRC_SHEET]
         if not sheet:
             continue
-        text = texts.get(sheet[0]["id"][1:], "")
-        sizes, _ = per_round(text)
-        big = [(i, n, sz) for i, (n, sz) in enumerate(sizes, 1) if n > G.FORCED_ATTEMPT]
-        if not big or G.raw_forced_rounds(text):
-            continue
-        i, n, sz = big[0]
+        fresh = (by_pub.get(sheet[0]["id"]) or {}).get("stuck_round")
+        if fresh is not None:
+            i, n, sz, count = fresh
+        else:
+            text = texts.get(sheet[0]["id"][1:], "")
+            sizes, _ = per_round(text)
+            big = [(i, n, sz) for i, (n, sz) in enumerate(sizes, 1) if n > G.FORCED_ATTEMPT]
+            if not big or G.raw_forced_rounds(text):
+                continue
+            i, n, sz = big[0]
+            count = len(sizes)
         want = G.TEAM_SIZES[i - 1] if i <= len(G.TEAM_SIZES) else None
         det = f"試算表的文字記錄在第 {i} 個任務結果前有 {n} 次提議，那個任務是 {sz} 張"
-        if want and want != sz:
+        next_size = G.TEAM_SIZES[i] if i < len(G.TEAM_SIZES) else None
+        if want and want != sz and (fresh is None or sz == next_size):
             det += f"（第 {i} 局應該是 {want} 張、第 {i + 1} 局才是 {sz} 張），看起來第 {i} 局的任務沒記、跟第 {i + 1} 局接在一起"
-        det += f"；整份只記了 {len(sizes)} 個任務結果"
+        det += f"；整份只記了 {count} 個任務結果"
         docs[g["id"]] = _row(
             g["id"], "stuck", g["kind"], g["date"], g.get("venue", ""),
             f"第 {i} 局記了 {n} 次提議，可能是第 {i}、{i + 1} 局黏在一起",

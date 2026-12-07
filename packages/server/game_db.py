@@ -209,13 +209,9 @@ def strip_names(game: Mapping[str, Any] | None) -> dict[str, Any] | None:
     }
 
 
-def raw_forced_rounds(text: str) -> list[int]:
-    """Rounds whose forced 5th proposal did not go in a sheet row's raw 文字記錄 (only used for rows the dataset
-    could not convert: voting_stats drops such a round, so the parsed row cannot show it): more than 5 proposals
-    before a mission, or a last round that stops after 5+ proposals with no mission while no side has 3 yet.
-    Trusted only when every earlier round ends in a mission line of the right size; nothing of the text is kept."""
-    sizes: list[int] = []
-    wins = Counter()
+def record_mission_groups(text: str) -> tuple[list[tuple[int, str]], int]:
+    """Proposal count and mission cards per recognized result line, plus any trailing proposals."""
+    groups: list[tuple[int, str]] = []
     pending = 0
     for raw in (text or "").splitlines():
         line = " ".join(unicodedata.normalize("NFKC", raw).translate(vs._SYMBOLS).strip().strip("`*_~|").split())
@@ -228,15 +224,40 @@ def raw_forced_rounds(text: str) -> list[int]:
             pending += 1
             mission = m.group(4) or ""
         if mission:
-            if len(sizes) >= len(TEAM_SIZES) or len(mission) != TEAM_SIZES[len(sizes)] or not pending:
-                return []
-            sizes.append(pending)
+            groups.append((pending, mission))
             pending = 0
-            wins[mission_success(len(sizes), mission.lower())] += 1
-    forced = [r for r, n in enumerate(sizes, 1) if n > FORCED_ATTEMPT]
-    if pending >= FORCED_ATTEMPT and len(sizes) < len(TEAM_SIZES) and max(wins.values(), default=0) < 3:
-        return forced + [len(sizes) + 1]  # 尾派沒有出任務: the record stops after the forced proposal
+    return groups, pending
+
+
+def _forced_rounds(groups: Sequence[tuple[int, str]], pending: int) -> list[int]:
+    wins = Counter()
+    forced = []
+    for r, (proposals, mission) in enumerate(groups, 1):
+        if r > len(TEAM_SIZES) or len(mission) != TEAM_SIZES[r - 1] or not proposals:
+            return []
+        if proposals > FORCED_ATTEMPT:
+            forced.append(r)
+        wins[mission_success(r, mission.lower())] += 1
+    if pending >= FORCED_ATTEMPT and len(groups) < len(TEAM_SIZES) and max(wins.values(), default=0) < 3:
+        return forced + [len(groups) + 1]  # 尾派沒有出任務: the record stops after the forced proposal
     return forced if not pending else []
+
+
+def raw_forced_rounds(text: str) -> list[int]:
+    """Conclusive forced-round exclusions; an earlier wrong-sized mission invalidates the inference."""
+    return _forced_rounds(*record_mission_groups(text))
+
+
+def raw_sheet_rule_facts(text: str) -> tuple[list[int], list[int] | None]:
+    """Return exclusions or one bounded, display-only suspect result without teams, cards or raw text."""
+    groups, pending = record_mission_groups(text)
+    forced = _forced_rounds(groups, pending)
+    if forced or len(groups) > len(TEAM_SIZES):
+        return forced, None
+    for r, (proposals, mission) in enumerate(groups, 1):
+        if r < len(TEAM_SIZES) and FORCED_ATTEMPT < proposals <= facts.MAX_PROPOSALS:
+            return [], [r, proposals, len(mission), len(groups)]
+    return [], None
 
 
 def unknown_seat_lakes(game: dict[str, Any], lakes: str, claims: str) -> dict[str, Any]:
@@ -312,15 +333,19 @@ def current_dataset_sources(games_doc: Mapping[str, Any], path: Path, batch: str
             raise facts.FactsError("structured dataset failed the current schema or content-key check")
         sources = dataset_sources(games_doc)
         eligible = forced_facts_eligible(sources)
-        flags = facts.consume(games_doc, path, eligible=eligible, batch=batch, digest=digest,
-                              rounds_count=len(TEAM_SIZES))
+        flags, stuck = facts.consume(games_doc, path, eligible=eligible, batch=batch, digest=digest,
+                                     rounds_count=len(TEAM_SIZES), forced_attempt=FORCED_ATTEMPT,
+                                     max_mission_size=max(TEAM_SIZES))
     except facts.FactsError:
         raise
     except (OSError, KeyError, TypeError, ValueError, IndexError, AttributeError):
         raise facts.FactsError("daily evidence or structured dataset unreadable") from None
     for source in sources:
-        if source["src"] == SRC_SHEET and source["id"] in flags:
-            source["forced_rounds"] = flags[source["id"]]
+        if source["src"] == SRC_SHEET:
+            if source["id"] in flags:
+                source["forced_rounds"] = flags[source["id"]]
+            elif source["id"] in stuck:
+                source["stuck_round"] = stuck[source["id"]]
     return sources
 
 
