@@ -170,6 +170,26 @@
         "seat": "0",
         "note": "站長 2026-11-18（主控台 nameSplits/ns_aa9973ddbdd6，是座位打錯）：S672（2023-11-12）8、0 號座位都寫「夆」，0 號是 FOX；2026-12-02 套用"
       }
+    ],
+    "David": [
+      {
+        "as": "Liang",
+        "games": [
+          "S659"
+        ],
+        "seat": "0",
+        "note": "站長 2026-12-08 裁定（GitHub #305，主控台 nameSplits/ns_a4bc9e82ae78，是座位打錯）：S659（2023-11-10）5、0 號座位都寫「David」，0 號是 Liang"
+      }
+    ],
+    "Vash": [
+      {
+        "as": "Dean",
+        "games": [
+          "S968"
+        ],
+        "seat": "8",
+        "note": "站長 2026-12-08 裁定（GitHub #305，主控台 nameSplits/ns_d4e14c89222d，是座位打錯）：S968（2024-01-20）7、8 號座位都寫「Vash」，8 號是 Dean"
+      }
     ]
   }
 }
