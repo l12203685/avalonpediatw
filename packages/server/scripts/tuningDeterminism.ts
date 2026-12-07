@@ -36,7 +36,11 @@ import { OPPONENT_TYPES, tuningForOpponent } from '../src/ai/humanProfile';
 import { createKnightAgent, listKnights } from '../src/arena/knights';
 import { EXPLOITER_PROFILES, resolveExploiterTuning } from '../src/ai/league/exploiterProfiles';
 import type { AgentAction, AvalonAgent, PlayerObservation } from '../src/ai/types';
-import { FIXED_CONFIGS, compareRuns, configsOf, mergeRuns, type Expect, type GameRow, type RunFile, type RunMeta, type Segment } from './wave0Check';
+import * as path from 'path';
+import {
+  FIXED_CONFIGS, compareRuns, configsOf, manifestDiff, manifestProblem, mergeCells, mergeRuns, planCells, receiptProblem,
+  type Expect, type GameRow, type Manifest, type Receipt, type RunFile, type RunMeta, type Segment,
+} from './wave0Check';
 
 type Factory = (agentId: string, role: string, team: 'good' | 'evil') => HeuristicAgent;
 
@@ -98,6 +102,53 @@ function stable(v: unknown): unknown {
 
 const sha = (x: string): string => crypto.createHash('sha256').update(x).digest('hex');
 
+/** 允許存在的環境變數；冷啟動的格子在 `env -i` 底下跑，其他任何變數（尤其 AVALON_TUNING_*）出現就拒跑。 */
+const ENV_FIXED = ['TZ', 'LANG', 'W0_COMMIT', 'W0_SRC_HASH', 'W0_TOOL_HASH', 'W0_SRC_DIRTY'];
+const ENV_IGNORED = ['PATH', 'HOME', 'PWD', 'OLDPWD', 'SHLVL', '_'];
+
+/** 嚴格的環境檢查：只准固定的幾個變數，TZ 要是 UTC。回傳環境指紋。 */
+function guardedEnvHash(): string {
+  const extra = Object.keys(process.env).filter((k) => !ENV_FIXED.includes(k) && !ENV_IGNORED.includes(k)).sort();
+  if (extra.length) throw new Error(`環境裡有不在允許清單的變數（會不會改行為無法保證，拒跑）：${extra.join(', ')}`);
+  if (process.env.TZ !== 'UTC') throw new Error('TZ 要固定成 UTC');
+  for (const k of ENV_FIXED) if (!process.env[k]) throw new Error(`缺環境變數 ${k}`);
+  // 指紋只算會影響行為的固定值；W0_* 是來源標記，各自已經是 manifest 的欄位（基準和候選的提交本來就不同）。
+  return sha(JSON.stringify(['TZ', 'LANG'].map((k) => [k, process.env[k]])));
+}
+
+/** 這個程序的來源：打包檔（或腳本）自己的雜湊、實際生效的預設調參雜湊、環境指紋。`guard` = 冷啟動的嚴格模式。 */
+function currentMeta(seed: string, guard: boolean): RunMeta {
+  const t = getDefaultAgentTuning() as unknown as Record<string, unknown>;
+  return {
+    seed,
+    commit: process.env.W0_COMMIT ?? 'unknown',
+    srcHash: process.env.W0_SRC_HASH ?? 'unknown',
+    toolHash: process.env.W0_TOOL_HASH ?? 'unknown',
+    srcDirty: process.env.W0_SRC_DIRTY !== '0',
+    node: process.version,
+    bundleHash: crypto.createHash('sha256').update(fs.readFileSync(process.argv[1])).digest('hex'),
+    tuningHash: sha(JSON.stringify(Object.keys(t).sort().map((k) => [k, t[k]]))),
+    envHash: guard ? guardedEnvHash() : 'unknown',
+  };
+}
+
+const readJson = <T>(file: string): T | undefined => {
+  try {
+    const text = fs.readFileSync(file, 'utf8');
+    return text.trim() === '' ? undefined : (JSON.parse(text) as T);
+  } catch { return undefined; }
+};
+/** 先寫暫存檔再改名：中斷時不會留下半份。 */
+const writeAtomic = (file: string, text: string): void => { fs.writeFileSync(`${file}.tmp`, text); fs.renameSync(`${file}.tmp`, file); };
+
+/** 冷啟動目錄的 manifest（RUN.json）；不合格就丟例外。 */
+function loadManifest(dir: string): Manifest {
+  const m = readJson<Manifest>(path.join(dir, 'RUN.json'));
+  const p = manifestProblem(m);
+  if (p) throw new Error(`${dir}/RUN.json: ${p}`);
+  return m!;
+}
+
 /** 比較兩次執行（`--compare`）：逐設定、逐局比行動串與紀錄；回傳不一致的局數。資料不合格（空、缺格、來源不符…）時丟例外。 */
 function compare(fa: string, fb: string, ta: string, tb: string, partial: boolean, expect: Expect): number {
   const A = JSON.parse(fs.readFileSync(fa, 'utf8')) as RunFile;
@@ -114,10 +165,17 @@ function compare(fa: string, fb: string, ta: string, tb: string, partial: boolea
   };
   const TA = traces(ta);
   const TB = traces(tb);
+  if (expect.strict) {
+    // 嚴格模式：兩邊的 cold.json 旁邊都要有對得上的完成回條（失敗或中斷的執行不會有）。
+    for (const [label, f, run] of [['A', fa, A], ['B', fb, B]] as const) {
+      const p = receiptProblem(sha(fs.readFileSync(f, 'utf8')), run, readJson<Receipt>(path.join(path.dirname(f), 'DONE.json')));
+      if (p) throw new Error(`${label} ${f}: ${p}`);
+    }
+  }
   const res = compareRuns(A, B, expect, partial);
   for (const [label, f, run] of [['A', fa, A], ['B', fb, B]] as const) {
     const m = run._meta;
-    console.log(`${label} ${f}\n  檔案 sha256=${sha(fs.readFileSync(f, 'utf8'))}\n  來源 ${m ? `seed=${m.seed} commit=${m.commit} srcHash=${m.srcHash} toolHash=${m.toolHash} srcDirty=${m.srcDirty} node=${m.node}` : '（沒有）'}`);
+    console.log(`${label} ${f}\n  檔案 sha256=${sha(fs.readFileSync(f, 'utf8'))}\n  來源 ${m ? JSON.stringify(m) : '（沒有）'}`);
   }
   for (const { name, compared, diff } of res.perConfig) {
     console.log(`${name.padEnd(36)} 一致 ${compared - diff.length}/${compared}` + (diff.length ? `  不一致局：${diff.slice(0, 10).join(',')}${diff.length > 10 ? '…' : ''}` : ''));
@@ -173,16 +231,92 @@ async function main(): Promise<void> {
     fs.writeFileSync(outFile, JSON.stringify(merged));
     return;
   }
+  // ── 冷啟動（`scripts/wave0_cold.sh` 用）────────────────────────────────────────────
+  // `--fingerprint --seed S --start N --games M`：印出這一次執行的 manifest（嚴格環境）。
+  if (argv.includes('--fingerprint')) {
+    const m: Manifest = { ...currentMeta(opt('--seed', ''), true), start: Number.parseInt(opt('--start', '0'), 10), games: Number.parseInt(opt('--games', '0'), 10), configs: [...FIXED_CONFIGS] };
+    const p = manifestProblem(m);
+    if (p) throw new Error(p);
+    process.stdout.write(JSON.stringify(m));
+    return;
+  }
+  // `--check-manifest DIR`：stdin 是這一次算出來的 manifest；目錄裡已經有 RUN.json 就要完全相同。
+  const cm = argv.indexOf('--check-manifest');
+  if (cm >= 0) {
+    const dir = argv[cm + 1];
+    const current = JSON.parse(fs.readFileSync(0, 'utf8')) as Manifest;
+    const p = manifestProblem(current);
+    if (p) throw new Error(p);
+    const file = path.join(dir, 'RUN.json');
+    if (fs.existsSync(file)) {
+      const d = manifestDiff(loadManifest(dir), current);
+      if (d) { console.error(`這個輸出目錄是別的版本／種子／範圍／工具／環境跑的，不能續跑：${d}`); process.exit(3); }
+    } else {
+      if (fs.readdirSync(path.join(dir, 'cells')).length > 0) { console.error('輸出目錄已經有格子但沒有 RUN.json（來源不明），請換一個新的目錄'); process.exit(3); }
+      writeAtomic(file, JSON.stringify(current));
+    }
+    return;
+  }
+  // `--plan DIR [--quarantine SUB]`：驗目錄裡每一個現有的格檔，印出還要跑的格（設定\t局號\t檔名）。
+  // 有不合格的檔（壞掉、別的版本、檔名對不上）就結束碼 4，除非給 `--quarantine`：把它們搬進去、當成還沒跑。
+  const pl = argv.indexOf('--plan');
+  if (pl >= 0) {
+    const dir = argv[pl + 1];
+    const manifest = loadManifest(dir);
+    const cells = path.join(dir, 'cells');
+    const existing = fs.readdirSync(cells).filter((n) => !n.endsWith('.tmp') && !n.endsWith('.err'));
+    const plan = planCells(existing, (n) => readJson<RunFile>(path.join(cells, n)), manifest);
+    if (plan.bad.length) {
+      for (const b of plan.bad.slice(0, 20)) console.error(`不合格的格檔 ${b.name}: ${b.why}`);
+      const q = opt('--quarantine', '');
+      if (!q) { console.error(`共 ${plan.bad.length} 個不合格的格檔；確認後用 W0_REQUEUE_BAD=1 搬開重跑，或換新目錄`); process.exit(4); }
+      fs.mkdirSync(q, { recursive: true });
+      for (const b of plan.bad) fs.renameSync(path.join(cells, b.name), path.join(q, b.name));
+      console.error(`已把 ${plan.bad.length} 個不合格的格檔搬到 ${q}`);
+    }
+    const again = plan.bad.length ? planCells(fs.readdirSync(cells).filter((n) => n.endsWith('.json')), (n) => readJson<RunFile>(path.join(cells, n)), manifest) : plan;
+    process.stdout.write(again.missing.map((x) => `${x.config}\t${x.game}\t${path.join(cells, x.name)}\n`).join(''));
+    return;
+  }
+  // `--merge-cells DIR`：全部格子驗過後接成 cold.json，再寫完成回條 DONE.json（兩個都是先寫暫存檔再改名）。
+  const mc = argv.indexOf('--merge-cells');
+  if (mc >= 0) {
+    const dir = argv[mc + 1];
+    const manifest = loadManifest(dir);
+    const d = manifestDiff(manifest, { ...currentMeta(manifest.seed, true), start: manifest.start, games: manifest.games, configs: [...FIXED_CONFIGS] });
+    if (d) throw new Error(`合併用的程式和這個目錄的 manifest 不同：${d}`);
+    const cells = path.join(dir, 'cells');
+    const files = fs.readdirSync(cells).filter((n) => !n.endsWith('.err'));
+    const merged = mergeCells(files.map((file) => ({ file, run: readJson<RunFile>(path.join(cells, file)) })), manifest);
+    for (const name of configsOf(merged)) {
+      const sg = merged[name] as Segment;
+      console.log(`${name.padEnd(36)} games=${sg.games.length} evilWins=${sg.evilWins} digest=${sg.digest.slice(0, 16)}`);
+    }
+    const text = JSON.stringify(merged);
+    writeAtomic(path.join(dir, 'cold.json'), text);
+    const receipt: Receipt = { manifest, coldSha256: sha(text), cells: files.length, finishedAt: new Date().toISOString() };
+    writeAtomic(path.join(dir, 'DONE.json'), JSON.stringify(receipt));
+    console.log(`接了 ${files.length} 格，cold.json sha256=${receipt.coldSha256}`);
+    return;
+  }
   const ci = argv.indexOf('--compare');
   if (ci >= 0) {
     process.exit(compare(argv[ci + 1], argv[ci + 2], opt('--trace-a', ''), opt('--trace-b', ''), argv.includes('--overlap'), expect) === 0 ? 0 : 1);
   }
-  const games = Number.parseInt(opt('--games', '200'), 10);
+  const gamesArg = Number.parseInt(opt('--games', '200'), 10);
   // `--start N`：從第 N 局起跑（分片平行用；種子只看局號，所以分片接起來跟一次跑完逐局相同）。
-  const start = Number.parseInt(opt('--start', '0'), 10);
+  const startArg = Number.parseInt(opt('--start', '0'), 10);
   const seed = opt('--seed', '20261205');
   const out = opt('--out', '');
+  // `--cell 設定 局號`：冷啟動的一格（設定名要完全相同、只跑一局、嚴格環境；輸出記下自己的設定與局號）。
+  const cellAt = argv.indexOf('--cell');
+  const cell = cellAt >= 0 ? { config: argv[cellAt + 1], game: Number.parseInt(argv[cellAt + 2], 10) } : null;
+  if (cell && (!FIXED_CONFIGS.includes(cell.config) || !Number.isInteger(cell.game) || cell.game < 0)) throw new Error(`--cell 的設定或局號不對：${argv[cellAt + 1]} ${argv[cellAt + 2]}`);
+  const cellMeta = cell ? currentMeta(seed, true) : null;
   const only = opt('--only', '');
+  const games = cell ? 1 : gamesArg;
+  const start = cell ? cell.game : startArg;
+  if (cell && (only || argv.includes('--flag') || argv.includes('--games') || argv.includes('--start'))) throw new Error('--cell 不能和 --only／--flag／--games／--start 一起用');
   const trace = opt('--trace', '');
   if (trace) fs.writeFileSync(trace, '');
   // `--flag NAME[=V]`（可重複）：疊在每一種設定上（量「關掉某個開關會不會改變任何一局」）。
@@ -207,7 +341,7 @@ async function main(): Promise<void> {
   const originalRandom = Math.random;
   const quiet = console.log;
   for (const [name, factoryFor] of configs) {
-    if (only && !only.split(",").some((p) => name.startsWith(p))) continue;
+    if (cell ? name !== cell.config : only && !only.split(',').some((p) => name.startsWith(p))) continue;
     const rows: GameRow[] = [];
     let evilWins = 0;
     for (let g = start; g < start + games; g++) {
@@ -239,18 +373,17 @@ async function main(): Promise<void> {
     result[name] = { evilWins, games: rows, digest, start };
     console.log(`${name.padEnd(36)} games=${games} evilWins=${evilWins} actions=${rows.reduce((s, x) => s + x.n, 0)} digest=${digest.slice(0, 16)}`);
   }
-  if (configsOf(result).length === 0) throw new Error(`沒有任何設定符合 --only ${only}`);
-  // 來源：冷啟動腳本算好後用環境變數傳進來（這支程式打包後不在 git 工作區裡跑，自己查不到）。
-  const meta: RunMeta = {
-    seed,
-    commit: process.env.W0_COMMIT ?? 'unknown',
-    srcHash: process.env.W0_SRC_HASH ?? 'unknown',
-    toolHash: process.env.W0_TOOL_HASH ?? 'unknown',
-    srcDirty: process.env.W0_SRC_DIRTY !== '0',
-    node: process.version,
-  };
-  result._meta = meta;
-  if (out) fs.writeFileSync(out, JSON.stringify(result));
+  if (configsOf(result).length === 0) throw new Error(`沒有任何設定符合 ${cell ? `--cell ${cell.config}` : `--only ${only}`}`);
+  if (cell) {
+    // 名冊或剝削者清單要剛好是固定的 12 種，否則這一格的「設定」意義已經變了。
+    const names = configs.map((x) => x[0]);
+    if (JSON.stringify(names) !== JSON.stringify(FIXED_CONFIGS)) throw new Error(`設定清單和固定的 12 種不同：${names.join(', ')}`);
+    result._cell = { config: cell.config, game: cell.game };
+  }
+  // 來源：提交、原始碼樹雜湊、工具雜湊由冷啟動腳本用環境變數傳進來（打包後不在 git 工作區裡跑，自己查不到）；
+  // 打包檔雜湊、實際生效的預設調參雜湊、環境指紋是這個程序自己算的。
+  result._meta = cellMeta ?? currentMeta(seed, false);
+  if (out) writeAtomic(out, JSON.stringify(result));
 }
 
 // 匯入的模組（騎士名冊等）會留下計時器，跑完要明確結束。
