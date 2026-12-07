@@ -20,6 +20,8 @@
  *
  *   tsx scripts/tuningDeterminism.ts --compare base.json cand.json [--trace-a base.jsonl --trace-b cand.jsonl]
  *
+ * `--overlap`：兩份局號範圍不同時只比重疊的局（冷啟動抽樣對整份基準）。`--only a,b`：只跑名稱以這些字開頭的設定。
+ * 冷啟動對照（每一格＝一種設定的一局，各開一個全新的程序，沒有任何先前的局）：`scripts/wave0_cold.sh`。
  * 逐設定、逐局比對行動串雜湊與紀錄雜湊；有不同就列出第一局、第一個不同的動作（需要兩份 trace）。全部一致時結束碼 0，否則 1。
  */
 import * as crypto from 'crypto';
@@ -42,6 +44,16 @@ class SeededAgent implements AvalonAgent {
   gameSeed = '';
   /** 這一局所有機器人共用的行動串（依呼叫順序）。 */
   log: unknown[] = [];
+  /** 每一個決定抽了幾次亂數（只進 `--trace`，不進雜湊；用來找「快取命中少抽亂數」這類殘留）。 */
+  draws: number[] = [];
+  private counted<T>(seed: string, fn: () => T): T {
+    return withSeededRandom(seed, () => {
+      const r = Math.random;
+      let n = 0;
+      Math.random = () => { n++; return r(); };
+      try { return fn(); } finally { Math.random = r; this.draws.push(n); }
+    });
+  }
   constructor(readonly agentId: string, private readonly factory: Factory) {}
   private rec<T>(method: string, obs: PlayerObservation, out: T, extra?: unknown): T {
     this.log.push([this.agentId, method, obs.gamePhase, obs.currentRound, obs.failCount, extra ?? null, out]);
@@ -56,13 +68,13 @@ class SeededAgent implements AvalonAgent {
     this.inner.onGameStart(obs);
   }
   act(obs: PlayerObservation): AgentAction {
-    return this.rec('act', obs, withSeededRandom(this.seedFor(obs), () => this.inner!.act(obs)));
+    return this.rec('act', obs, this.counted(this.seedFor(obs), () => this.inner!.act(obs)));
   }
   pickLakeTarget(obs: PlayerObservation, validTargets?: readonly string[]): string {
-    return this.rec('lake', obs, withSeededRandom(this.seedFor(obs, 'lake'), () => this.inner!.pickLakeTarget(obs, validTargets)), validTargets ?? null);
+    return this.rec('lake', obs, this.counted(this.seedFor(obs, 'lake'), () => this.inner!.pickLakeTarget(obs, validTargets)), validTargets ?? null);
   }
   declareLake(obs: PlayerObservation, targetId: string, trueFaction: 'good' | 'evil' | undefined): 'good' | 'evil' | null {
-    return this.rec('claim', obs, withSeededRandom(this.seedFor(obs, `claim-${targetId}`), () => this.inner!.declareLake(obs, targetId, trueFaction)), [targetId, trueFaction ?? null]);
+    return this.rec('claim', obs, this.counted(this.seedFor(obs, `claim-${targetId}`), () => this.inner!.declareLake(obs, targetId, trueFaction)), [targetId, trueFaction ?? null]);
   }
   onGameEnd(obs: PlayerObservation, won: boolean): void {
     this.inner?.onGameEnd(obs, won);
@@ -87,7 +99,7 @@ type GameRow = { a: string; r: string; n: number; w: string };
 type RunFile = Record<string, { evilWins: number; games: GameRow[]; digest: string; start?: number }>;
 
 /** 比較兩次執行（`--compare`）：逐設定、逐局比行動串與紀錄；回傳不一致的局數。 */
-function compare(fa: string, fb: string, ta: string, tb: string): number {
+function compare(fa: string, fb: string, ta: string, tb: string, partial = false): number {
   const A = JSON.parse(fs.readFileSync(fa, 'utf8')) as RunFile;
   const B = JSON.parse(fs.readFileSync(fb, 'utf8')) as RunFile;
   const traces = (f: string): Map<string, unknown[]> => {
@@ -105,23 +117,30 @@ function compare(fa: string, fb: string, ta: string, tb: string): number {
   let bad = 0;
   const names = [...new Set([...Object.keys(A), ...Object.keys(B)])];
   for (const name of names) {
-    const a = A[name]?.games ?? [];
-    const b = B[name]?.games ?? [];
+    // 兩份的局號範圍不同時只比重疊的部分（冷啟動抽樣對整份基準）；`off` = 這一段的第一個局號。
+    const sa = A[name]?.start ?? 0;
+    const sb = B[name]?.start ?? 0;
+    const off = Math.max(sa, sb);
+    const end = Math.min(sa + (A[name]?.games.length ?? 0), sb + (B[name]?.games.length ?? 0));
+    const overlap = partial && end > off;
+    const a = overlap ? A[name].games.slice(off - sa, end - sa) : A[name]?.games ?? [];
+    const b = overlap ? B[name].games.slice(off - sb, end - sb) : B[name]?.games ?? [];
     if (a.length !== b.length) { console.log(`${name}: 局數不同 ${a.length} vs ${b.length}`); bad += Math.max(a.length, b.length); continue; }
     const diff: number[] = [];
     for (let g = 0; g < a.length; g++) if (a[g].a !== b[g].a || a[g].r !== b[g].r) diff.push(g);
     bad += diff.length;
-    console.log(`${name.padEnd(36)} 一致 ${a.length - diff.length}/${a.length}` + (diff.length ? `  不一致局：${diff.slice(0, 10).join(',')}${diff.length > 10 ? '…' : ''}` : ''));
+    console.log(`${name.padEnd(36)} 一致 ${a.length - diff.length}/${a.length}` + (diff.length ? `  不一致局：${diff.slice(0, 10).map((g) => g + (overlap ? off : 0)).join(',')}${diff.length > 10 ? '…' : ''}` : ''));
     if (diff.length) {
       const g = diff[0];
-      const la = TA.get(`${name}#${g}`);
-      const lb = TB.get(`${name}#${g}`);
+      const gn = g + (overlap ? off : 0);
+      const la = TA.get(`${name}#${gn}`);
+      const lb = TB.get(`${name}#${gn}`);
       if (la && lb) {
         let i = 0;
         while (i < la.length && i < lb.length && JSON.stringify(la[i]) === JSON.stringify(lb[i])) i++;
-        console.log(`  第 ${g} 局第一個不同的動作 #${i}（共 ${la.length}／${lb.length} 個）：\n    A ${JSON.stringify(la[i] ?? null)}\n    B ${JSON.stringify(lb[i] ?? null)}`);
+        console.log(`  第 ${gn} 局第一個不同的動作 #${i}（共 ${la.length}／${lb.length} 個）：\n    A ${JSON.stringify(la[i] ?? null)}\n    B ${JSON.stringify(lb[i] ?? null)}`);
       } else if (a[g].a === b[g].a) {
-        console.log(`  第 ${g} 局行動串相同、紀錄不同（看 v2Record）`);
+        console.log(`  第 ${gn} 局行動串相同、紀錄不同（看 v2Record）`);
       }
     }
   }
@@ -154,7 +173,7 @@ async function main(): Promise<void> {
   }
   const ci = argv.indexOf('--compare');
   if (ci >= 0) {
-    process.exit(compare(argv[ci + 1], argv[ci + 2], opt('--trace-a', ''), opt('--trace-b', '')) === 0 ? 0 : 1);
+    process.exit(compare(argv[ci + 1], argv[ci + 2], opt('--trace-a', ''), opt('--trace-b', ''), argv.includes('--overlap')) === 0 ? 0 : 1);
   }
   const games = Number.parseInt(opt('--games', '200'), 10);
   // `--start N`：從第 N 局起跑（分片平行用；種子只看局號，所以分片接起來跟一次跑完逐局相同）。
@@ -186,14 +205,15 @@ async function main(): Promise<void> {
   const originalRandom = Math.random;
   const quiet = console.log;
   for (const [name, factoryFor] of configs) {
-    if (only && !name.startsWith(only)) continue;
+    if (only && !only.split(",").some((p) => name.startsWith(p))) continue;
     const rows: GameRow[] = [];
     let evilWins = 0;
     for (let g = start; g < start + games; g++) {
       const gameSeed = `${seed}|${g}`;
       const log: unknown[] = [];
+      const draws: number[] = [];
       const agents = Array.from({ length: 10 }, (_, i) => new SeededAgent(`P${i + 1}`, factoryFor(i, g)));
-      for (const a of agents) { a.gameSeed = gameSeed; a.log = log; }
+      for (const a of agents) { a.gameSeed = gameSeed; a.log = log; a.draws = draws; }
       Math.random = seededRandom(`${gameSeed}|setup`);
       console.log = () => {};
       try {
@@ -206,7 +226,7 @@ async function main(): Promise<void> {
           n: log.length,
           w: String(r.winner),
         });
-        if (trace) fs.appendFileSync(trace, JSON.stringify({ c: name, g, log }) + '\n');
+        if (trace) fs.appendFileSync(trace, JSON.stringify({ c: name, g, log, draws }) + '\n');
       } finally {
         Math.random = originalRandom;
         console.log = quiet;
