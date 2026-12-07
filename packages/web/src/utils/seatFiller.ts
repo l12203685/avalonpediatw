@@ -16,12 +16,17 @@ export interface SeatFillerForm {
   password: string;
   /** 選填：指定 AI騎士 id（空白或 baike = 預設 AI騎士_百科，不送）。 */
   knight?: string;
+  /** 每個新補位的騎士；空格代表百科。順序對應後端補位次序。 */
+  roster?: readonly string[];
 }
 
 /** 表單 → 請求內容（前後空白去掉；沒填密碼或未指定騎士就不送）。 */
 export function seatFillerRequestBody(form: SeatFillerForm): { room: string; bots: string; password?: string; knights?: string } {
   const password = form.password.trim();
-  const knight = (form.knight ?? '').trim();
+  const max = form.bots === '補滿' ? 9 : Math.max(1, Math.min(9, Number(form.bots) || 1));
+  const roster = form.roster?.slice(0, max).map((id) => id.trim() || 'baike') ?? [];
+  while (roster[roster.length - 1] === 'baike') roster.pop();
+  const knight = form.roster ? roster.join(',') : (form.knight ?? '').trim();
   return {
     room: form.room.trim(),
     bots: form.bots || '1',

@@ -121,7 +121,7 @@ export default function ArenaPage(): JSX.Element {
 
       <AcdSummary toDisplay={toDisplay} lang={activeLocale === 'en' ? 'en' : 'zh'} />
 
-      <DuoArenaBlock toDisplay={toDisplay} />
+      <DuoArenaBlock knights={bots} toDisplay={toDisplay} />
 
       <section className={`${cardCls} flex flex-wrap items-center justify-between gap-2`} data-testid="arena-practice">
         <div className="min-w-0 flex-1 basis-60">
