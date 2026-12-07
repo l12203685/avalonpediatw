@@ -18,6 +18,7 @@ import { chatMoodTarget, classifyChatMood, mentionedSeats } from '../arena/chatM
 import { hasLakeApi } from '../ai/LakePolicy';
 import { privateLakeResults, publicLakeHistory } from '../ai/lakeRecords';
 import { PlayerObservation, AvalonAgent } from '../ai/types';
+import { gameIdOf } from '../ai/gameId';
 import {
   ASSASSIN_ASK_TEXT, AssassinCommandWait, RED_TALK_SUBMIT_DELAY_MS, assassinWaitDeadline, redAssassinView, redTalkEnabled,
   redViewMessage,
@@ -2780,6 +2781,8 @@ export class GameServer implements LiveSnapshotHost {
       evilCount:     Object.values(r.players).filter((p) => p.team === 'evil').length,
       // The public lobby setup (which roles are dealt, never who holds them).
       lobbyRoles:    dealtRoles.filter((x): x is NonNullable<typeof x> => x !== null && x !== undefined),
+      // #435：跟著一局累積的快取以這個字串分局（一局一個 `GameEngine`；同一個房間再開一局是新的引擎）。
+      gameId:        gameIdOf(engine),
     };
   }
 
