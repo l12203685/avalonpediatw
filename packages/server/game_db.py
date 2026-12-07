@@ -1107,8 +1107,10 @@ def near_dups(rows: list[dict[str, Any]]) -> None:
         if len(members) < 2:
             continue
         for row in members:
-            others = "、".join(m["id"] for m in members if m is not row)
-            row["checks"].append(_check("NEAR_DUP", f"同一天、同配置的還有 {others}"))
+            related = [m["id"] for m in members if m is not row]
+            others = "、".join(related)
+            row["checks"].append({**_check("NEAR_DUP", f"同一天、同配置的還有 {others}"),
+                                  "relatedGameIds": related})
             row["checks"].sort(key=lambda c: (LEVEL_ORDER[c["level"]], c["rule"], c["msg"]))
 
 

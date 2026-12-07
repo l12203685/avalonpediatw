@@ -3,7 +3,7 @@
 「牌譜數量」要的兩個檔。repo main 是唯一來源，主控台只是鏡像（docs/CONSOLE.md）。
 
   problem_games.json  問題牌譜清單：每一局的 id、分組（excluded／error／conflict／dup／stuck）、問題、規則、
-                      細節、選項、網站連結、來源標籤；records = 每一局（含 pair 的另一局）每個來源各自的
+                      細節、選項、網站連結、來源標籤；records = 每一局（含所有 pairIds 伴局；單一伴局仍用 pair）每個來源各自的
                       DC 牌譜格式文字，試算表來源另附試算表的原文。
   game_counts.json    依種類／狀態的局數、錯誤局、問題分組的數量、主控台的「要注意」計數，dbVersion = git SHA。
   name_collisions.json 同名不同人的候選（name_collisions.py：同一局兩個座位同名、同一天同場次兩桌、兩群沒有共同牌友），
@@ -137,6 +137,22 @@ def _checks(row: Mapping[str, Any], rule: str) -> list[Mapping[str, Any]]:
     return [c for c in row["checks"] if c["rule"] == rule]
 
 
+def _near_duplicate_ids(check: Mapping[str, Any], game_id: str) -> list[str]:
+    # A generated check carries IDs directly. Older game_db snapshots stored only the display message.
+    if "relatedGameIds" in check:
+        ids = check["relatedGameIds"]
+    else:
+        message = check.get("msg")
+        prefix = "同一天、同配置的還有 "
+        ids = message.removeprefix(prefix).split("、") if isinstance(message, str) and message.startswith(prefix) else None
+    if not isinstance(ids, list) or not ids or any(
+        not isinstance(gid, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]*", gid)
+        or gid == game_id for gid in ids
+    ) or len(ids) != len(set(ids)):
+        raise ValueError("Invalid NEAR_DUP companion IDs")
+    return list(ids)
+
+
 def _vote_detail(row: Mapping[str, Any], by_pub: Mapping[str, dict[str, Any]], label_other: str) -> list[str]:
     """Which seats the two sources record differently for each differing proposal."""
     srcs = [by_pub.get(x["id"]) for x in row["sources"]]
@@ -248,24 +264,35 @@ def problem_rows(games: Sequence[Mapping[str, Any]], excluded: Sequence[Mapping[
     # 4. near dup / dup same source ---------------------------------------------------
     for g in ours:
         nd, dd = _checks(g, "NEAR_DUP"), _checks(g, "DUP_SAME_SOURCE")
-        if not (nd or dd) or g["id"] in docs:
+        if not (nd or dd):
+            continue
+        pair_ids = list(dict.fromkeys(pid for c in nd for pid in _near_duplicate_ids(c, g["id"])))
+        pair_fields: dict[str, Any] = {"pair": pair_ids[0]} if pair_ids else {}
+        if len(pair_ids) > 1:
+            pair_fields["pairIds"] = pair_ids
+        if g["id"] in docs:
+            # Attach the companion records without changing the higher-priority group or its actions.
+            docs[g["id"]].update(pair_fields)
             continue
         if nd:
             detail = []
-            for c in nd:
-                other = c["msg"].split("還有 ")[-1]
+            for other in pair_ids:
                 where = ""
                 if other in docs and docs[other]["group"] in ("error", "conflict"):
                     where = f"（{other} 列在「{GROUP_LABELS[docs[other]['group']]}」）"
                 detail.append(f"同一天、同配置的還有 {other}，但派隊或任務不一樣{where}")
-            problem, pair = "疑似跟另一局是同一局", nd[0]["msg"].split("還有 ")[-1]
-            opts = ["是同一局，以這筆為準", "是同一局，以另一筆為準", "是兩局，都留著"]
+            if len(pair_ids) == 1:
+                problem = "疑似跟另一局是同一局"
+                opts = ["是同一局，以這筆為準", "是同一局，以另一筆為準", "是兩局，都留著"]
+            else:
+                problem = "有多筆疑似重複的局"
+                opts = ["保留這筆，註明與它重複的局號", "註明該保留或合併的各筆局號", "是不同局，都留著"]
         else:
-            detail, pair = [c["msg"] for c in dd], ""
+            detail = [c["msg"] for c in dd]
             problem = "同一局在 Discord 貼了兩次"
             opts = ["是同一局重複貼，刪一篇", "是兩局（我寫在下面）"]
         docs[g["id"]] = _row(g["id"], "dup", g["kind"], g["date"], g.get("venue", ""), problem, opts,
-                             detail="；".join(detail), pair=pair, sourceLabel=src_label(g))
+                             detail="；".join(detail), **(pair_fields or {"pair": ""}), sourceLabel=src_label(g))
 
     # 5. 6+ proposals before one mission (unreadable sheet rows; not excluded) ---------------
     for g in ours:
@@ -444,27 +471,35 @@ def seat_names(inputs: Mapping[str, Any], srv: Path):
     return names_of
 
 
+def problem_pair_ids(row: Mapping[str, Any]) -> list[str]:
+    """All related game IDs (ordered); pair remains the legacy first ID."""
+    if "pairIds" in row:
+        return list(row["pairIds"])
+    return [row["pair"]] if row.get("pair") else []
+
+
 def problem_records(rows: Sequence[Mapping[str, Any]], sources: Sequence[dict[str, Any]], texts: Mapping[str, str],
                     snapshot: Any, names_of=None) -> tuple[dict[str, Any], list[str]]:
-    """id -> {"sources": [...], "pair"?} for every problem game and the other game of each pair."""
+    """A payload per problem game and per companion; report missing entries from either set."""
     by_pid = source_clusters(sources)
     sheet = SheetRows(snapshot)
     result: dict[str, Any] = {}
-    missing: list[str] = []
+    missing: set[str] = set()
     for d in rows:
-        recs = source_records(d["id"], by_pid, texts, sheet, names_of)
-        if recs is None:
-            missing.append(d["id"])
-            continue
-        e: dict[str, Any] = {"sources": recs}
-        if d.get("pair"):
-            e["pair"] = d["pair"]
-            if d["pair"] not in result:
-                pr = source_records(d["pair"], by_pid, texts, sheet, names_of)
-                if pr is not None:
-                    result[d["pair"]] = {"sources": pr}
-        result[d["id"]] = e
-    return dict(sorted(result.items())), missing
+        pair_ids = problem_pair_ids(d)
+        for gid in (d["id"], *pair_ids):
+            if gid in result or gid in missing:
+                continue
+            recs = source_records(gid, by_pid, texts, sheet, names_of)
+            if recs is None:
+                missing.add(gid)
+            else:
+                result[gid] = {"sources": recs}
+        if d["id"] in result and pair_ids:
+            result[d["id"]]["pair"] = pair_ids[0]
+            if len(pair_ids) > 1:
+                result[d["id"]]["pairIds"] = pair_ids
+    return dict(sorted(result.items())), sorted(missing)
 
 
 # ---------------------------------------------------------------------------
