@@ -262,7 +262,10 @@ curl http://localhost:3001/health
 
 ## 📄 License
 
-MIT - Feel free to use and modify!
+Source code: [MIT](./LICENSE). The former platform's [asset license](./LICENSE-ASSETS)
+and [asset credits](./ASSET_CREDITS.md) are preserved verbatim for its original
+placeholders and project icons. Those historical notices do not establish a
+license for replacement images in the current web package or for third-party artwork.
 
 ## 🤝 Contributing
 
