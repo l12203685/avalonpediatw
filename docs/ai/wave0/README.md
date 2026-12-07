@@ -76,6 +76,39 @@ python3 -I scripts/wave0_inventory.py /tmp/tuning.json docs/ai/wave0
 - **分片平行**：`--start N --games M`。種子只看局號，分片接起來和一次跑完逐局相同；用 `--merge` 接起來。
 - **比對**：`--compare base.json cand.json` 逐設定、逐局比對，全部一致時結束碼 0。不一致時列出局號；加 `--trace-a/--trace-b`（用 `--trace` 另存的行動串）可以指出第一個不同的動作。
 
-凍結基準（main `779176ab`，種子 `20261207`，每種設定 1,000 局）跑完後，摘要會補在下面。
+凍結基準（main `779176ab`，種子 `20261207`，每種設定 1,000 局，4 片各 250 局）跑完後，摘要會補在下面。
 
 <!-- BASELINE -->
+
+## 5. 與 Gemini 12/06 清冊的對照（站長 12/07 轉述）
+
+清冊本身（Canvas「Wave0 Exact Retirement Blueprint 2026-12-06」，基準 `f6bdcdcf`）不在 repo，這裡只記站長轉述的數字與本分支可重跑的比對；逐支明細在 [`compare15.md`](compare15.md)。
+
+| 項目 | Gemini 清冊 | 本分支重建 | 處理 |
+|---|---|---|---|
+| 整檔候選 | 19 支 | 19 支 | 交集 15 支；差集兩邊都先保留 |
+| 只在 Gemini | BlueRound30、Round53、Round89、RsiRedBlue | — | 先保留。Round53、Round89 有研究腳本在用；RsiRedBlue 被 RSI 排程用；BlueRound30 有開著的鍵 |
+| 只在本分支 | — | Round70、Round72、Round76、Round81 | 先保留 |
+| 保留開關 | 38 | 33 | 33 全在 38 內；另加 `lakeChain68Scope`、`neiHeiConsistency95`、`overFail98b`、`overFail98c`、`r2InnerBlack66Roles` |
+| 85 | 早期估計 | — | 不當施工數字 |
+
+交集 15 支：BlueRound32、BlueRound39、BlueRound40、BlueRound41、BlueRound47、RedRound46、Round62、Round63、Round73、Round74、Round87、Round88、Round91、Round96、Round98。
+
+**沒有任何一支可以直接刪檔**：15 支全部被正式程式匯入（1–8 個外部符號）。分成兩組：
+
+- **可列為後續候選（8 支，只剩拆呼叫點）**：BlueRound32、BlueRound39、BlueRound41、Round63、Round73、Round74、Round91、Round96。鍵全關，設定檔、RSI、研究腳本都沒用到。
+- **還需要證據或先處理（7 支）**：
+  - BlueRound40：21 個動態組名鍵，四個呼叫點要一起改。
+  - BlueRound47、Round62、Round88：研究腳本有用到（Round88 另有 core97 相依）。要先決定腳本留不留。
+  - RedRound46、Round87：RSI 狀態檔／目錄用到鍵（`redLeadOff45`、`merlinInnerBlackShield87`），刪了會讓 RSI 讀到不存在的鍵。
+  - Round98：`overFail98b`、`overFail98c` 在保留 38 裡，而且 arena 的三個檔匯入它。應該移出候選。
+
+另外分享連結裡的 diff（刪 BlueRound32／40、Round63／87／91／96、RsiRedBlue 等 14 個檔）對 `779176ab` 套不上（`git apply --check` 每個檔都失敗），基準已經不同；照指示不採用舊行號。
+
+## 6. 驗證工具自己查到的兩件事
+
+1. **紀錄雜湊原本含時間欄位**（`playedAt`、`totalDurationMs`），同一局重跑紀錄雜湊必不同；已排除，基準重跑中。行動順序雜湊不受影響。
+2. **同一局的結果會受同一個程序先前跑過的局影響**：`knights` 第 501 局，在「先跑其他 11 種設定各 4 局」的程序裡，第 4 局第 150 個動作（隊長選隊）選了不同的人；單獨跑、或照基準的分片跑，結果都一樣且可重現。代表某處有跨局殘留的狀態（快取或模組層變數）。48 局抽查裡只有這 1 局。來源還沒找到。
+   - 對驗證的影響：基準和候選必須用**完全相同的分片指令**跑才能逐位元比較；這已是預定做法。
+   - 這本身是待查的問題，另外回報。
+

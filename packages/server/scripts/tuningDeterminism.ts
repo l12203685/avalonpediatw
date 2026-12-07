@@ -69,7 +69,7 @@ class SeededAgent implements AvalonAgent {
   }
 }
 
-const VOLATILE = new Set(['roomId', 'id', 'gameId', 'createdAt', 'updatedAt', 'startedAt', 'endedAt', 'finishedAt', 'timestamp', 'time', 'ts', 'date', 'durationMs']);
+const VOLATILE = new Set(['playedAt', 'totalDurationMs', 'roomId', 'id', 'gameId', 'createdAt', 'updatedAt', 'startedAt', 'endedAt', 'finishedAt', 'timestamp', 'time', 'ts', 'date', 'durationMs']);
 
 function stable(v: unknown): unknown {
   if (Array.isArray(v)) return v.map(stable);
