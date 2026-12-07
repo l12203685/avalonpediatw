@@ -13,6 +13,11 @@ import { test, expect, type Page, type Route } from '@playwright/test';
 
 const TOKEN = 'e2e-synthetic-signed-token-not-for-production';
 const API_ORIGIN = new URL(process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:5173').origin;
+const VITE_GUEST_API = process.env.E2E_GUEST_API_ORIGIN || `http://${new URL(API_ORIGIN).hostname}:3001`;
+const SYNTHETIC_COOKIE = 'siji-e2e-guest-session';
+
+// These assertions use Traditional Chinese UI labels.
+test.use({ locale: 'zh-TW' });
 const CORS = {
   'access-control-allow-origin': API_ORIGIN,
   'access-control-allow-credentials': 'true',
@@ -59,19 +64,25 @@ async function isolateFirebase(page: Page): Promise<void> {
   });
 }
 
-type GuestOptions = { resume?: 'ok' | 'fail'; mint?: 'ok' | 'fail' };
-type Calls = { resume: number; mint: number; displayName: string | null };
+type GuestOptions = { resume?: 'ok' | 'fail' | 'by-cookie'; mint?: 'ok' | 'fail' };
+type Calls = { resume: number; mint: number; displayName: string | null; resumedWithCookie: boolean[] };
 
 /** Deterministic guest endpoints; false defaults force the real login fallback. */
 async function mockGuest(page: Page, options: GuestOptions = {}): Promise<Calls> {
-  const calls: Calls = { resume: 0, mint: 0, displayName: null };
+  const calls: Calls = { resume: 0, mint: 0, displayName: null, resumedWithCookie: [] };
   await isolateFirebase(page);
   await page.route('**/socket.io/**', (route) => route.abort());
   await page.route(/\/auth\/providers(?:\?|$)/, (route) =>
     jsonReply(route, 200, { github: false, google: false, line: false, discord: false }));
   await page.route(/\/auth\/guest\/resume(?:\?|$)/, async (route) => {
-    if (route.request().method() === 'GET') calls.resume++;
-    if (options.resume === 'ok') {
+    if (route.request().method() === 'OPTIONS') return jsonReply(route, 204, null);
+    const cookieHeader = (await route.request().allHeaders()).cookie || '';
+    const matches = cookieHeader.split(';').some((value) => value.trim() === `guest_session=${SYNTHETIC_COOKIE}`);
+    if (route.request().method() === 'GET') {
+      calls.resume++;
+      calls.resumedWithCookie.push(matches);
+    }
+    if (options.resume === 'ok' || (options.resume === 'by-cookie' && matches)) {
       await jsonReply(route, 200, {
         token: TOKEN,
         user: { uid: 'guest-e2e', displayName: 'Guest_E2E', provider: 'guest' },
@@ -137,13 +148,26 @@ test('cold visitor automatically mints a server-signed guest token', async ({ pa
   await expect.poll(() => storedToken(page)).toBe(TOKEN);
 });
 
-test('existing guest cookie resumes before any new mint', async ({ page }) => {
-  const calls = await mockGuest(page, { resume: 'ok' });
-  await page.goto('/');
-  await expect.poll(() => storedToken(page)).toBe(TOKEN);
-  expect(calls.resume).toBe(1);
-  expect(calls.mint).toBe(0);
-});
+// Run only against a local, same-host Web and API origin. No real cookie or account is used.
+for (const hasCookie of [true, false]) {
+  test(`local guest resume ${hasCookie ? 'sends a seeded cookie and skips mint' : 'without cookie falls back to mint'}`, async ({ page }) => {
+    const web = new URL(API_ORIGIN);
+    const api = new URL(VITE_GUEST_API);
+    if (web.hostname !== api.hostname || !['localhost', '127.0.0.1'].includes(web.hostname)
+      || !['http:', 'https:'].includes(api.protocol)) {
+      throw new Error('Set PLAYWRIGHT_BASE_URL and E2E_GUEST_API_ORIGIN to the same local host as VITE_SERVER_URL; never run this test on production.');
+    }
+    if (hasCookie) {
+      await page.context().addCookies([{ name: 'guest_session', value: SYNTHETIC_COOKIE, url: api.origin, httpOnly: true, sameSite: 'Lax' }]);
+    }
+    const calls = await mockGuest(page, { resume: 'by-cookie', mint: 'ok' });
+    await page.goto('/');
+    await expect.poll(() => storedToken(page)).toBe(TOKEN);
+    expect(calls.resume).toBe(1);
+    expect(calls.resumedWithCookie).toEqual([hasCookie]);
+    expect(calls.mint).toBe(hasCookie ? 0 : 1);
+  });
+}
 
 test('guest outage leaves the public homepage and account login available', async ({ page }) => {
   const calls = await mockGuest(page);
@@ -185,7 +209,10 @@ test('account gate submits trimmed credentials to /auth/login for existing users
   });
   await page.getByTestId('gate-input-email').fill('  e2e@example.test  ');
   await page.getByTestId('gate-input-password').fill('pass123456');
-  await page.getByTestId('gate-btn-email-submit').click();
+  await Promise.all([
+    page.waitForEvent('load'),
+    page.getByTestId('gate-btn-email-submit').click(),
+  ]);
   await expect.poll(() => submitted).toEqual({ email: 'e2e@example.test', password: 'pass123456' });
   // AuthGateModal stashes the token and reloads; App consumes the stash on
   // mount. Our fake transport prevents a real game socket from connecting.
@@ -201,7 +228,10 @@ test('account gate accepts 201 registration through the same email API', async (
   });
   await page.getByTestId('gate-input-email').fill('new@example.test');
   await page.getByTestId('gate-input-password').fill('pass123456');
-  await page.getByTestId('gate-btn-email-submit').click();
+  await Promise.all([
+    page.waitForEvent('load'),
+    page.getByTestId('gate-btn-email-submit').click(),
+  ]);
   await expect.poll(() => requests).toBe(1);
   await expect.poll(() => storedToken(page)).toBe(TOKEN);
 });

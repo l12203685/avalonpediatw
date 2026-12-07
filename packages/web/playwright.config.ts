@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
  * Login flow E2E: only current email/password and auto guest routes (#285).
  * No machine-specific paths; the Vite server starts in this package directory.
  *
- * Set PLAYWRIGHT_BASE_URL to use a pre-started local/preview server instead.
+ * Set PLAYWRIGHT_BASE_URL for an already started local server; set its VITE_SERVER_URL
+ * and E2E_GUEST_API_ORIGIN to matching loopback URLs.
  * Tests intercept all auth endpoints and never use real credentials.
  */
 export default defineConfig({
@@ -31,7 +32,8 @@ export default defineConfig({
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
   ],
   webServer: process.env.PLAYWRIGHT_BASE_URL ? undefined : {
-    command: 'pnpm dev --host 127.0.0.1 --port 5173',
+    command: 'pnpm dev --host 127.0.0.1 --port 5173 --strictPort',
+    env: { VITE_SERVER_URL: process.env.E2E_GUEST_API_ORIGIN || 'http://127.0.0.1:3001' },
     url: 'http://127.0.0.1:5173',
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
