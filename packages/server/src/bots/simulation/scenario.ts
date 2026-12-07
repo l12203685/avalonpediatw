@@ -440,6 +440,36 @@ export type SelectResult =
   | { ok: false; reason: 'thin'; role: Role; seat: number; n: number; available: number[] }
   | { ok: false; reason: 'empty' };
 
+/**
+ * 選題不重複（站長決定 #407，config.ts SIM_RECENT_GAME_MS／SIM_RECENT_CHAT_SPOT_MS）：`games` = 最近出過的局號（不分聊天室），
+ * `spots` = 這個聊天室最近出過的題（spotKeyOf）。指定題號／局號時不看。
+ */
+export interface SelectAvoid {
+  games: ReadonlySet<string>;
+  spots: ReadonlySet<string>;
+}
+
+/**
+ * 一題的位置（不是題號：同一個決定有兩種題號寫法，K7Q2M-4 和 K7Q2M-1-4）：`局號:d第幾次提議`、刺殺題 `局號:A`、湖中題 `局號:L第幾次湖`。
+ */
+export function spotKeyOf(gameId: string, decision: number, assassin?: boolean, lake?: number): string {
+  if (assassin) return `${gameId}:A`;
+  if (lake !== undefined) return `${gameId}:L${lake + 1}`;
+  return `${gameId}:d${decision}`;
+}
+
+/**
+ * 把最近出過的拿掉。全部被拿光時放寬：先只拿掉「這個聊天室出過的題」，還是沒有就原樣回傳（不會因為這條選不到題）。
+ * `avoid` 沒給或是空的 → 同一個陣列（選到的題和以前逐一相同）。
+ */
+export function freshOnly<T>(list: readonly T[], avoid: SelectAvoid | undefined, gameIdOf: (t: T) => string, spotOf: (t: T) => string): readonly T[] {
+  if (!avoid || (avoid.games.size === 0 && avoid.spots.size === 0) || list.length === 0) return list;
+  const notSpot = avoid.spots.size === 0 ? list : list.filter((t) => !avoid.spots.has(spotOf(t)));
+  const fresh = avoid.games.size === 0 ? notSpot : notSpot.filter((t) => !avoid.games.has(gameIdOf(t)));
+  if (fresh.length > 0) return fresh;
+  return notSpot.length > 0 ? notSpot : list;
+}
+
 function pick<T>(list: readonly T[], rng: () => number): T {
   return list[Math.min(list.length - 1, Math.floor(rng() * list.length))];
 }
@@ -469,7 +499,11 @@ export function selectExercise(
   },
   req: SelectRequest,
   rng: () => number,
+  avoid?: SelectAvoid,
 ): SelectResult {
+  // 最近出過的不再出（#407）；指定題號的不看。
+  const freshRefs = (list: readonly DecisionRef[]): readonly DecisionRef[] =>
+    freshOnly(list, avoid, (r) => bank.games[r.game].id, (r) => spotKeyOf(bank.games[r.game].id, r.proposal));
   if (req.exerciseId) {
     const parts = splitExerciseId(req.exerciseId);
     const gi = parts ? bank.byId.get(parts.gameId) : undefined;
@@ -498,7 +532,7 @@ export function selectExercise(
   const assassinPick = (theme?: string): SelectResult => {
     const linked = bank.assassinPool ?? [];
     const kept = bank.records && bank.records.size > 0 ? linked.filter((gi) => bank.records?.has(gi)) : linked;
-    const list = kept.length > 0 ? kept : linked;
+    const list = freshOnly(kept.length > 0 ? kept : linked, avoid, (gi) => bank.games[gi].id, (gi) => spotKeyOf(bank.games[gi].id, 0, true));
     if (list.length === 0) return { ok: false, reason: 'no-assassin' };
     const gi = pick(list, rng);
     const g = bank.games[gi];
@@ -528,7 +562,7 @@ export function selectExercise(
       const late = bank.midPool?.get(PERCIVAL_LATE_KEY) ?? [];
       const list = preferLinked(late.length > 0 ? late : bank.midPool?.get(PERCIVAL_EARLY_KEY) ?? [], bank.records);
       if (list.length === 0) return { ok: false, reason: 'empty' };
-      return fromRef(pick(list, rng), theme.label);
+      return fromRef(pick(freshRefs(list), rng), theme.label);
     }
     let list: readonly DecisionRef[] = midFrom(theme.round, theme.anyAttempt);
     let label = theme.label;
@@ -554,7 +588,7 @@ export function selectExercise(
     }
     list = preferLinked(list, bank.records);
     if (list.length === 0) return { ok: false, reason: 'no-mid', round };
-    return fromRef(pick(list, rng), label);
+    return fromRef(pick(freshRefs(list), rng), label);
   }
 
   // 2-5、3-5：隨機題（沒有指定座位）偶爾出。隨機的那一擲放在高的那一端（rng 0.70～1），
@@ -569,7 +603,7 @@ export function selectExercise(
     const anyAttempt = midRound === req.midRound && !!req.anyAttempt;
     const list = preferLinked(midFrom(midRound, anyAttempt), bank.records);
     if (list.length === 0) return { ok: false, reason: 'no-mid', round: midRound, ...(anyAttempt ? { anyAttempt } : {}) };
-    return fromRef(pick(list, rng));
+    return fromRef(pick(freshRefs(list), rng));
   }
 
   const seats = req.seat !== undefined ? [req.seat] : DEFAULT_SEATS;
@@ -588,7 +622,7 @@ export function selectExercise(
     for (const seat of seats) candidates.push(...(bank.pool.get(poolKey(role, seat)) ?? []));
   }
   if (candidates.length === 0) return { ok: false, reason: 'empty' };
-  const ref = pick(preferLinked(candidates, bank.records), rng);
+  const ref = pick(freshRefs(preferLinked(candidates, bank.records)), rng);
   const seat = bank.games[ref.game].proposals[ref.proposal].leaderSeat;
   return { ok: true, game: ref.game, seat, decision: ref.proposal };
 }
