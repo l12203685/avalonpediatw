@@ -10,9 +10,7 @@
  */
 import type { AgentAction, PlayerObservation } from './types';
 import type { AgentTuning } from './AgentTuning';
-import { bayesOptionsOf, bayesTeamClean } from './belief/BayesBelief';
-import { currentLakeHolder, failsRequired47, lakeAfterThisRound, lakePlanValue47, overlay47, teamRedsBelow47, weightedWorlds47 } from './BlueRound47';
-import { overlay62 } from './Round62';
+import { bayesOptionsOf, bayesTeamClean, bayesTeamRedsBelow } from './belief/BayesBelief';
 
 function combinations<T>(items: readonly T[], k: number): T[][] {
   const out: T[][] = [];
@@ -49,43 +47,23 @@ export function goodCleanLeadTeam(
   const noThumbs = tuning.percivalCleanNoThumbs === true || (tuning.percivalCleanNoThumbsEarly === true && round <= 2);
   const thumbs = percival && noThumbs && (obs.knownWizards ?? []).length === 2 ? obs.knownWizards ?? [] : [];
   const pool = thumbs.length > 0 && others.filter((id) => !thumbs.includes(id)).length >= size - 1 ? others.filter((id) => !thumbs.includes(id)) : others;
-  // Round 47 (BlueRound47.ts): public-record overlays on the posterior's worlds, the R4 two-fail objective, lake planning — all off by default.
-  const adj = overlay47(tuning, obs);
-  // Round 62 `tailRead62` (Round62.ts): at 2-5 after a failed R1, the public reading of the failed team, the 1-5 team's reasonableness and everyone's proposals / votes.
-  for (const [id, a] of overlay62(tuning, obs)) adj.set(id, (adj.get(id) ?? 0) + a);
-  const need = (tuning.goodCleanLeadR4Fix47 ?? 0) > 0 ? failsRequired47(obs) : 1;
   // Round 49 `goodCleanLeadR4Fix49`: clean stays the objective; P(fewer than the fails needed) is only a floor (within ε of its best).
-  const floorEps = (tuning.goodCleanLeadR4Fix49 ?? 0) > 0 && failsRequired47(obs) > 1 ? tuning.goodCleanLeadR4Fix49 : 0;
-  const plan = (tuning.lakePlanLead47 ?? 0) > 0 && lakeAfterThisRound(obs) && currentLakeHolder(obs) === me;
-  const ww = adj.size > 0 || need > 1 || plan || floorEps > 0 ? weightedWorlds47(obs, opts, adj) : null;
+  const failsReq = round === 4 && (obs.playerCount ?? obs.allPlayerIds.length) >= 7 ? 2 : 1;
+  const floorEps = (tuning.goodCleanLeadR4Fix49 ?? 0) > 0 && failsReq > 1 ? tuning.goodCleanLeadR4Fix49 : 0;
   for (const fill of combinations(pool, size - 1)) {
     const team = [me, ...fill];
-    const p = ww ? teamRedsBelow47(ww, team, need) : bayesTeamClean(obs, team, opts);
+    const p = bayesTeamClean(obs, team, opts);
     if (p === null) return action;
     scored.push({ team, p });
   }
-  if (floorEps > 0 && ww) {
+  if (floorEps > 0) {
     // The two-fail floor: drop the teams whose P(fewer than the fails needed) is more than ε below the best allowed one.
-    const k = failsRequired47(obs);
-    const below = new Map(scored.map((c) => [c, teamRedsBelow47(ww, c.team, k)]));
+    const below = new Map(scored.map((c) => [c, bayesTeamRedsBelow(obs, c.team, failsReq, opts) ?? 0]));
     const top = Math.max(...scored.filter((c) => allowed(c.team)).map((c) => below.get(c) ?? 0));
     for (let i = scored.length - 1; i >= 0; i--) if ((below.get(scored[i]) ?? 0) < top - floorEps) scored.splice(i, 1);
   }
   // Highest first (stable: enumeration order breaks ties); the logic gates (must-fail / dominated) still bind.
   scored.sort((x, y) => (y.p - x.p > 1e-12 ? 1 : x.p - y.p > 1e-12 ? -1 : 0));
   const best = scored.find((c) => allowed(c.team));
-  if (best && plan && ww) {
-    // `lakePlanLead47`: among the allowed teams within ε of the best, the one whose mission result leaves the most for the lake.
-    const eps = tuning.lakePlanLead47;
-    let pick = best;
-    let value = lakePlanValue47(ww, obs, best.team);
-    for (const c of scored) {
-      if (c.p < best.p - eps) break;
-      if (c === best || !allowed(c.team)) continue;
-      const v = lakePlanValue47(ww, obs, c.team);
-      if (v > value + 1e-12) { pick = c; value = v; }
-    }
-    return { type: 'team_select', teamIds: pick.team };
-  }
   return best ? { type: 'team_select', teamIds: best.team } : action;
 }

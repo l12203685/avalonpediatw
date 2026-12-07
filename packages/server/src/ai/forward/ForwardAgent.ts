@@ -73,7 +73,6 @@ import { infoTeam92, tablePlanTeam92 } from '../Round92';
 import { exactCopyTeam93, ironBiteTeam93, redSpreadTeam93 } from '../Round93';
 import { r12MixTeam94, r12RespectTeam94, redBreakTeam94 } from '../Round94';
 import { neiHeiConsistencyTeam95 } from '../Round95';
-import { ownViewRiskTeam96, signalTeam96 } from '../Round96';
 import { engineCopyGuardTeam98, overFailPairCard98 } from '../Round98';
 import { entropyAssassinInfo97, entropyCard97, entropyCoreTeam97, entropyVoteInfo97 } from '../Round97';
 import { consensusActRB, consensusTeamRB } from '../consensus/ConsensusTeam';
@@ -85,7 +84,6 @@ import { loyalFlowPickTeam } from '../BlueRound34';
 import { loyalR2ViewTeam, loyalSetPickTeam, percivalThumbSureTeam } from '../BlueRound37';
 import { bayesOptionsOf, bayesTeamClean } from '../belief/BayesBelief';
 import { earlyOwnTeamWhite, merlinOnTeamOwnApprove, merlinOwnWhiteNow, ownViewFirstPickTeam, percivalThumbReadTeam } from '../BlueRound38';
-import { lakeHolderBarred40, lakePairBarred } from '../BlueRound39';
 import { loyalFresh43Team } from '../BlueRound43';
 import { tailClean52Tuning } from '../Round52';
 import { goLike56Applies, goLike56Obs, missionJoint56Applies, missionJoint56Team } from '../Round56';
@@ -109,18 +107,13 @@ import { r1RideCard86 } from '../Round86';
 import { mordredSoloApproveVote, redMatchPointFailCard, redStackHideCard } from '../RedRound29';
 import { halfOf, oberonBiteRejectNow, oberonMatchPointReject, redMatchPointApprove, redReuseExactTeam, redVouchKeptTeam, redVouchOnTeamReject } from '../RedRound25';
 import { bestZoneTeam } from '../belief/ZoneModel';
-import { merlinKeyApprove41Now } from '../BlueRound41';
 import { merlinKnownReds, merlinLoyalStyleTeam, merlinPublicPipelineOn, merlinNormalVoteNow, merlinVoteCoverApprove, merlinVoteFatal, percivalLoyalStyleTeam } from '../MerlinLoyalStyle';
 import { merlinCover77Now, merlinCover77TeamOk, round77Stats } from '../Round77';
 import { loyalFree80Applies, loyalFree80Team } from '../Round80';
 import { tierCover82Applies, tierCover82Team } from '../Round82';
 import { gatedThumb83Applies, gatedThumb83Team } from '../Round83';
 import { failTest85Applies, failTest85Team, r1Split85Applies, r1Split85Team } from '../Round85';
-import { shield87Decide } from '../Round87';
-import { loyalMimicMerlinFlip, poolNeiHeiFlip, redHideMidFlip, spreadLeadTeam } from '../RsiRedBlue';
 import { r3Card, r3CardOn, r3Vote, r3VoteOn } from '../RsiRedBlueR3';
-import { ev88Applies, ev88Team } from '../Round88';
-import { lookahead91Team, lookahead91Vote } from '../Round91';
 import type { Role } from '@avalon/shared';
 import { AVALON_CONFIG } from '@avalon/shared';
 import type {
@@ -865,13 +858,10 @@ export class ForwardAgent implements AvalonAgent {
     // Round 39 `percivalCarry39` (BlueRound39Percival.ts): Percival's thumb plan for this team_select, drawn once and checked by every re-pick step.
     // Round 74 `percivalNoInfo74` (Round74.ts): when the read cannot tell the thumbs apart the plan bars both (off: the plan as it is).
     const plan39 = noInfoPlan74(this.baseline.tuning, obs, percivalThumbPlan39(this.baseline.tuning, obs));
-    // Round 39 `loyalLakePair` (BlueRound39.ts): the seat another holder declared evil last round stays off this round's team.
-    // Round 40 `loyalLakePair` bits 2 / 8: the holder of that declaration stays off proposals 1–3 too.
-    const lakeBar0 = [lakePairBarred(this.baseline.tuning, obs), lakeHolderBarred40(this.baseline.tuning, obs)].filter((x): x is string => x !== null);
     // `goodProvenRedBar` (ProvenRed.ts; owner ruling 2026-11-16, Issue #17): a blue seat never sends a player its own certainty proves red
     // from lakes + missions — every round (R4 included) and every re-pick step (the bar is AND-ed into the leader's gates via `thumbOk39`).
     const proven = obs.gamePhase === 'team_select' ? provenRedBar(this.baseline.tuning, obs) : [];
-    const lakeBar = [...new Set([...lakeBar0, ...proven])];
+    const lakeBar = [...new Set(proven)];
     // Each decide call carries its own plan / bar: a nested decide (a red seat's loyal view, Merlin's normal vote) never inherits
     // the outer call's, and the outer call gets its own back afterwards.
     const prevPlan = this.thumbPlan39;
@@ -899,11 +889,6 @@ export class ForwardAgent implements AvalonAgent {
           // Round 95 `neiHeiConsistency95` (default off): not the in-team rejecter together with all the others of the team he rejected.
           const nc = neiHeiConsistencyTeam95(this.baseline.tuning, obs, act, allowed);
           if (nc !== act) { act = nc; summary = `${summary} → consistent with an in-team reject (round 95)`; }
-          // Round 96 `ownViewRisk96` / `signal96` (default off): own-view risk-averse pick; a team that tells the next leader where I think the good are.
-          const ov = ownViewRiskTeam96(this.baseline.tuning, obs, act, allowed);
-          if (ov !== act) { act = ov; summary = `${summary} → own-view risk-averse pick (round 96)`; }
-          const sg = signalTeam96(this.baseline.tuning, obs, act, allowed);
-          if (sg !== act) { act = sg; summary = `${summary} → a team that shows the table where I think the good players are (round 96)`; }
           // Round 98 `r1ReuseRate49` here too (default off): on human tables the R2 proposal comes from this as-if-forced path, which skipped it.
           if (act.type === 'team_select' && (this.baseline.tuning.r1ReuseRate49 ?? 0) > 0) {
             const share = bayesRedShare39(obs, bayesOptionsOf39(this.baseline.tuning));
@@ -1009,20 +994,6 @@ export class ForwardAgent implements AvalonAgent {
         const split = r1Split85Team(this.baseline.tuning, obs, d.action.teamIds, (team) => this.repairGateOk39(obs, team));
         if (split) return { ...d, action: { type: 'team_select', teamIds: split }, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → not the R1 team + 1 again after it failed (round 85)` } };
       }
-      // Round 91 `lookahead91` (Round91.ts; roadmap Phase D, Issue #215): 1–2 ply depth-limited lookahead on n-5/n-4 & match-point team selection.
-      if (d.action.type === 'team_select') {
-        const laTeam = lookahead91Team(
-          this.baseline.tuning,
-          obs,
-          d.action,
-          (team) => this.repairGateOk39(obs, team)
-            && !lakeBar.some((id) => team.includes(id))
-            && (!plan39 || percivalThumbPlanAllows(plan39, obs, team)),
-        );
-        if (laTeam !== d.action) {
-          return { ...d, action: laTeam, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → depth-limited lookahead team (round 91)` } };
-        }
-      }
       // Round 91 `ironBite91` / `branch91` (Realism91.ts; site owner 11/30「可以鐵咬 但要考慮鐵咬派錯 跟 不鐵咬派錯 哪個可能性高」「輪到下家後 當下的最佳策略
       // 應該是會選擇嘗試另一邊」): among the teams nearly as clean as the pipeline's, a loyal / Percival leader tests a seat everyone keeps leaving out,
       // or the side of the table this round's proposals have not tried (fixed hash tie-break; off: unchanged).
@@ -1080,13 +1051,6 @@ export class ForwardAgent implements AvalonAgent {
         // rejected a team it was on together with all the others of that team (believe him: drop them; doubt him: drop him). Off: unchanged.
         const nc = neiHeiConsistencyTeam95(this.baseline.tuning, obs, d.action, allowed93);
         if (nc !== d.action) return { ...d, action: nc, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → consistent with an in-team reject (round 95)` } };
-        // Round 96 `ownViewRisk96` (Round96.ts; site owner 12/03「以什麼樣的組合 選到紅方機率最低」): a loyal / Percival leader re-picks among the teams nearly
-        // as clean (own view) by the fewest expected reds / the cleanest after halving the soft evidence / the table consensus (a herding control).
-        // `signal96`: among nearly-as-clean teams, the one after which the next leader's public read of who is red is closest to mine. Off: unchanged.
-        const ov = ownViewRiskTeam96(this.baseline.tuning, obs, d.action, allowed93);
-        if (ov !== d.action) return { ...d, action: ov, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → own-view risk-averse pick (round 96)` } };
-        const sg = signalTeam96(this.baseline.tuning, obs, d.action, allowed93);
-        if (sg !== d.action) return { ...d, action: sg, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a team that shows the table where I think the good players are (round 96)` } };
         // Round 97 `entropyCore97` bit 2 (Round97.ts; site owner 12/03「以資訊理論／熵為核心」): U = −risk + α·EIG + αv·vote EIG + β·signal − ρ·cascade
         // robustness − γ·Merlin leak, weights fitted on strong humans' choices, among the same allowed teams. Off: unchanged.
         const ec = entropyCoreTeam97(this.baseline.tuning, obs, d.action, allowed93);
@@ -1231,36 +1195,6 @@ export class ForwardAgent implements AvalonAgent {
         return this.ruleDecision(obs, { type: 'team_vote', vote: false }, 'red: I lead later this round (inner black; round 51)');
       }
     }
-    // Round 87 `merlinInnerBlackShield87` (Round87.ts; Gemini handoff v2 item 1): Merlin on the team, about to reject — when the public loyal view
-    // of his seat holds the team clean enough and his seen reds cannot lose it on the spot, he approves as that view would. Off: never evaluated.
-    if (obs.gamePhase === 'team_vote' && obs.myRole === 'merlin' && d.action.type === 'team_vote' && !d.action.vote
-      && (this.baseline.tuning.merlinInnerBlackShield87 ?? 0) > 0) {
-      const s87 = shield87Decide(this.baseline.tuning, obs, d.action.vote, () => goodVoteGate(loyalViewOf(obs), this.gates) === null
-        && goodVoteGate(obs, { ...this.gates, mustFail: false }) === null);
-      if (s87?.approve) return this.ruleDecision(obs, { type: 'team_vote', vote: true }, `merlin on the team: the public view holds it clean enough (${s87.p.toFixed(2)}; round 87)`);
-    }
-    // RSI red-blue `poolNeiHeiRB` (RsiRedBlue.ts; owner 12/03: a red-match-point inner black only Merlin makes locks Merlin): a loyal / Percival
-    // on the team at red's match point, about to approve, whose own posterior P(clean) is below θ inner-blacks too (pooling). Off: never evaluated.
-    if (d.action.type === 'team_vote' && d.action.vote && (this.baseline.tuning.poolNeiHeiRB ?? 0) > 0
-      && poolNeiHeiFlip(this.baseline.tuning, obs, d.action.vote)) {
-      return this.ruleDecision(obs, { type: 'team_vote', vote: false }, 'red match point: I am not sure this team is clean (inner black; RSI red-blue pooling)');
-    }
-    // RSI red-blue `loyalMimicMerlinRB` (RsiRedBlue.ts; owner 12/03: loyals pool with Merlin's signals): a loyal / Percival about to approve
-    // a team holding one of his top suspects black-balls it at a rate, as Merlin would. Approve → reject only. Off: never evaluated.
-    if (d.action.type === 'team_vote' && d.action.vote && (this.baseline.tuning.loyalMimicMerlinRB ?? 0) > 0
-      && loyalMimicMerlinFlip(this.baseline.tuning, obs, d.action.vote)) {
-      return this.ruleDecision(obs, { type: 'team_vote', vote: false }, 'a seat I suspect most is on this team (Merlin-like black ball; RSI red-blue pooling)');
-    }
-    // RSI red-blue `spreadLeadRB` (RsiRedBlue.ts; owner 12/03「外灑」= a leader proposes a team without himself, both sides, low rate). Observer
-    // rules bind every role; a blue leader also passes the gates, his own vote rules and the thumb check (as loyalSetPick). Off: never evaluated.
-    if (d.action.type === 'team_select' && (this.baseline.tuning.spreadLeadRB ?? 0) > 0) {
-      const t = this.baseline.tuning;
-      const good = obs.myTeam === 'good';
-      const ok = (team: readonly string[]): boolean => observerTeamBreach(obs, team) === null && (!good || ((!anyGate(this.gates)
-        || teamGateBreach(obs, certaintyFor(obs), team, obs.currentRound ?? 1, this.gates) === null) && !ownVoteRejects(t, obs, team) && this.thumbOk39(obs, team)));
-      const sp = spreadLeadTeam(t, obs, d.action.teamIds, ok);
-      if (sp) return { ...d, action: { type: 'team_select', teamIds: sp }, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a team without me (外灑; RSI red-blue pooling)` } };
-    }
     // 百科覆蓋缺口 2 `wcRbrR4WC`（wikicov/RbrR4.ts；百科 W207-4）：紅藍紅進第 4 局，忠臣／派西隊長不照派第 2 局開藍的隊。關著：不變。
     if (d.action.type === 'team_select' && (this.baseline.tuning.wcRbrR4WC ?? 0) > 0) {
       const t = this.baseline.tuning;
@@ -1277,11 +1211,6 @@ export class ForwardAgent implements AvalonAgent {
     // 百科覆蓋缺口 5 `wcOberonHideWC`（wikicov/OberonHide.ts；百科 W156-4、W32-3）：奧伯倫確認隊上有夠多相認紅才藏。聽牌照舊（A1 不動）。關著：不變。
     if (d.action.type === 'quest_vote' && d.action.vote === 'fail' && oberonHideNowWC(this.baseline.tuning, obs, true)) {
       return this.ruleDecision(obs, { type: 'quest_vote', vote: 'success' }, 'oberon: a sure recognised red on the mission fails it (wiki gap 5)');
-    }
-    // RSI red-blue `redHideMidRB` (owner 12/03「出失敗的時機與機率」): a red alone on an R3+ mission before red's match point plays success at a rate (A1 untouched).
-    if (d.action.type === 'quest_vote' && d.action.vote === 'fail' && (this.baseline.tuning.redHideMidRB ?? 0) > 0
-      && redHideMidFlip(this.baseline.tuning, obs, true)) {
-      return this.ruleDecision(obs, { type: 'quest_vote', vote: 'success' }, 'red: hide on this mission (RSI red-blue mixing)');
     }
     // RSI red-blue round 3 (RsiRedBlueR3.ts; docs/ai/rsi/PAPERS.md): human-mimic votes / cards, wiki-derived vote habits, Merlin's pivotal-only
     // signals, red's public-belief guard. Red hard constraints keep their vote; an approve passes the observer rules and, for blue, the vote gates
@@ -1492,17 +1421,6 @@ export class ForwardAgent implements AvalonAgent {
     // Round 84 `earlyGo84` / `earlyGoOn84` (Round84.ts; owner 2026-11-26): at red's match point a good seat approves (off the team: outer white;
     // on it: no inner black) when no later captain up to the forced fifth is expected to send a cleaner team and this one is near the cleanest.
     // Merlin only as the public loyal view of his seat and never on a team with a red he sees. Never past the good vote gates or Merlin's fatal team.
-    // Round 91 `lookahead91` (Round91.ts; roadmap Phase D, Issue #215): 2-ply lookahead on critical match-point / tail-washing votes.
-    const la91Vote = lookahead91Vote(this.baseline.tuning, obs);
-    if (la91Vote !== null) {
-      const gated = la91Vote.vote && (
-        goodVoteGate(obs, this.gates) !== null
-        || (obs.myRole === 'merlin' && merlinVoteFatal(obs, this.baseline.tuning))
-      );
-      if (!gated) {
-        return this.ruleDecision(obs, { type: 'team_vote', vote: la91Vote.vote }, la91Vote.reason);
-      }
-    }
     if (earlyGo84(this.baseline.tuning, obs)) {
       const gated = goodVoteGate(obs, this.gates) !== null || (obs.myRole === 'merlin' && merlinVoteFatal(obs, this.baseline.tuning));
       if (!gated) return this.ruleDecision(obs, { type: 'team_vote', vote: true }, `red match point: no later captain sends a cleaner team (round 84, ${(obs.proposedTeam ?? []).includes(obs.myPlayerId) ? 'on the team' : 'outer white'})`);
@@ -1587,18 +1505,7 @@ export class ForwardAgent implements AvalonAgent {
         const onTeam = team.includes(obs.myPlayerId);
         // 外白（不在隊上贊成）一個有看得到紅的隊 = 異常票外白：不做（INV-M1）；也不越過好人投票關卡（INV-V1）。
         const seenRed = team.some((id) => obs.knownEvils.includes(id));
-        // Round 41 `merlinKeyApprove41` (owner 2026-11-12: on the team he may approve now and then, never off the team): on the team in a key
-        // round with a red he sees on it, at rate q the loyal-view approve stands even though his seen reds could lose on the spot (human Merlins
-        // approve about 40% in that cell: 770 votes 40% in round 41, 761 votes 39% in round 42); the public must-fail gate still binds.
-        // Merlin's own sight makes the team must-fail (his seen reds); like his on-team normal white (owner 2026-10-30) only the public must-fail
-        // gate and the dominance gate bind.
-        const keyApprove = onTeam && merlinKeyApprove41Now(this.baseline.tuning, obs) && goodVoteGate(obs, { ...this.gates, mustFail: false }) === null
-          && goodVoteGate(loyalViewOf(obs), this.gates) === null;
-        // Round 42 `merlinKeyApprove42` bit 8: the key approve does not need the loyal view's approve (still on the team only, and only a team
-        // holding a red he sees: merlinKeyApprove41Now checks that).
-        const keyAlone = keyApprove && ((this.baseline.tuning.merlinKeyApprove42 ?? 0) & 8) !== 0;
-        // Owner 2026-11-12: on the team he may approve now and then (場內偶爾投白); off the team never a team holding a red he sees (不能開外白).
-        const vote = (asLoyal.action.vote || keyAlone) && (!merlinVoteFatal(obs, this.baseline.tuning) || keyApprove)
+        const vote = asLoyal.action.vote && !merlinVoteFatal(obs, this.baseline.tuning)
           && (onTeam || (!seenRed && goodVoteGate(obs, this.gates) === null));
         // Round 38 `merlinOnTeamOwn` (BlueRound38.ts; checklist AV-11): on the team, the public loyal threshold says reject and his seen reds
         // cannot lose on the spot — Merlin votes from his own view (human Merlins inner-black a team without a seen red 15%, the bot 41%).
@@ -1740,7 +1647,7 @@ export class ForwardAgent implements AvalonAgent {
         const pubView = { ...obs, myRole: 'loyal', myTeam: 'good', knownEvils: [], knownWizards: undefined, allEvilIds: undefined, publicLoyalView: false } as PlayerObservation;
         // The loyal of his seat applies his own lake bars (rounds 39–40 `loyalLakePair`, holder bar included), so the public pipeline runs
         // with the bars computed for that loyal view, and a team holding a barred seat falls back to the loyal-style pick below.
-        const pubBar = [lakePairBarred(this.baseline.tuning, pubView), lakeHolderBarred40(this.baseline.tuning, pubView)].filter((x): x is string => x !== null);
+        const pubBar: string[] = [];
         const outerBar = this.lakeBar39;
         this.lakeBar39 = pubBar;
         let pub: ForwardDecision;
@@ -1769,24 +1676,10 @@ export class ForwardAgent implements AvalonAgent {
         const barred83 = [...this.lakeBar39, ...merlinBarredReds54(this.baseline.tuning, obs), ...[...merlinKnownReds(obs)].filter((id) => !seen83.has(id))];
         return gatedThumb83Team(this.baseline.tuning, obs, team, publicGateOk, barred83);
       };
-      // Round 88 `merlinEvAssassin88` (Round88.ts; roadmap Phase A item 2, Issue #215): in its scope Merlin's team is the candidate with the best
-      // log P(three blue) + λ log(1 − P(assassinated)); it supersedes the round-82 / round-83 steps there (the round-83 gate is its thumb rule).
-      const ev88On = chosen.type === 'team_select' && ev88Applies(this.baseline.tuning, obs);
-      const ev88 = (team: readonly string[]): readonly string[] => {
-        const seen88 = new Set(obs.knownEvils);
-        const barred88 = [...this.lakeBar39, ...merlinBarredReds54(this.baseline.tuning, obs), ...[...merlinKnownReds(obs)].filter((id) => !seen88.has(id))];
-        return ev88Team(this.baseline.tuning, obs, team, gateOk, publicGateOk, barred88);
-      };
-      const ev88Trace = 'merlin: the best P(three blue) × (1 − P(assassinated)) among the loyal-plausible teams (round 88)';
       if (chosen.type === 'team_select' && loyalFree80Applies(this.baseline.tuning, obs)) {
         const seen80 = new Set(obs.knownEvils);
         const barred80 = [...merlinBarredReds54(this.baseline.tuning, obs), ...[...merlinKnownReds(obs)].filter((id) => !seen80.has(id))];
         const t80 = loyalFree80Team(this.baseline.tuning, obs, chosen.teamIds, gateOk, publicGateOk, barred80);
-        if (t80 !== chosen.teamIds && ev88On) {
-          const t88 = ev88(t80);
-          if (t88 !== t80) return { ...d, action: { type: 'team_select', teamIds: [...t88] }, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → ${ev88Trace}` } };
-          return { ...d, action: { type: 'team_select', teamIds: [...t80] }, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → merlin: a red-free team the loyal of his seat could send (round 80)` } };
-        }
         if (t80 !== chosen.teamIds) {
           // Round 83: the gated thumb also applies on top of the round-80 pick (the human tables run round 80).
           const t83 = gate83(t80);
@@ -1796,11 +1689,7 @@ export class ForwardAgent implements AvalonAgent {
       }
       // Round 82 `merlinTierCover82` (Round82.ts): on an R3–R4 non-forced proposal that rarely goes, at rate q a loyal-plausible team holding
       // exactly one red he sees (a slip a loyal in his seat could make), once he has never certainly led a seen red; measured, not adopted.
-      if (chosen.type === 'team_select' && ev88On) {
-        const t88 = ev88(chosen.teamIds);
-        if (t88 !== chosen.teamIds) return { ...d, action: { type: 'team_select', teamIds: [...t88] }, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → ${ev88Trace}` } };
-      }
-      if (chosen.type === 'team_select' && !ev88On && tierCover82Applies(this.baseline.tuning, obs)) {
+      if (chosen.type === 'team_select' && tierCover82Applies(this.baseline.tuning, obs)) {
         const seen82 = new Set(obs.knownEvils);
         const barred82 = [...this.lakeBar39, ...merlinBarredReds54(this.baseline.tuning, obs), ...[...merlinKnownReds(obs)].filter((id) => !seen82.has(id))];
         const t82 = tierCover82Team(this.baseline.tuning, obs, chosen.teamIds, publicGateOk, barred82);
@@ -1808,7 +1697,7 @@ export class ForwardAgent implements AvalonAgent {
       }
       // Round 83 `merlinGatedThumb83` (Round83.ts; site owner 2026-11-26): only when (a) mission results + the lake still find the good five
       // after this team fails and (b) the good side still takes Merlin for good, at rate q a loyal-plausible team holding exactly one red he sees.
-      if (chosen.type === 'team_select' && !ev88On) {
+      if (chosen.type === 'team_select') {
         const t83 = gate83(chosen.teamIds);
         if (t83 !== chosen.teamIds) return { ...d, action: { type: 'team_select', teamIds: [...t83] }, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → merlin: a gated thumb (the good five still findable, he stays trusted; round 83)` } };
       }

@@ -38,7 +38,8 @@ import type { PlayerObservation } from '../types';
 import { bayesVoteCell, bayesWorlds, type BayesOptions } from '../belief/BayesBelief';
 import { missionInfo92 } from '../Round92';
 import { combos, failsRequired, isExactCopy93, key, publicView93 } from '../Round93';
-import { merlinExposure88 } from '../Round88';
+import { worldLines75LeaderProbe } from '../assassin/WorldLines75';
+import { worldLineTables75 } from '../Round75';
 import { missionFailed } from '../missionFacts';
 
 /** 權重（`AgentTuning` 的 `entropy*97`）。 */
@@ -379,6 +380,55 @@ export function teamTerms97(c: TeamCtx97, team: readonly string[], w: Readonly<I
   const risk = w.dirty * pDirty + w.kappa * eReds;
   const u = -risk + w.alpha * eig + w.alphaVotes * eigVotes + w.beta * signal - w.rho * robust - (w.cascade ?? 0) * cascade;
   return { team: [...team], pDirty, eReds, mapClean, cleanPub, eig, eigVotes, signal, robust, leak: 0, cascade, copy, risk, u };
+}
+
+const MORDRED_COVER = 0.8;
+const MORDRED_MAX = 2;
+const PERMS: readonly (readonly [number, number, number])[] = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+
+function mordredDist88(obs: PlayerObservation, own: ReadonlyMap<string, number>): Map<string, number> {
+  const me = obs.myPlayerId;
+  const seen = new Set(obs.knownEvils);
+  const unseen = obs.allPlayerIds.filter((id) => id !== me && !seen.has(id));
+  const out = new Map<string, number>();
+  let tot = 0;
+  for (const id of unseen) { const v = Math.max(own.get(id) ?? 0, 1e-6); out.set(id, v); tot += v; }
+  for (const id of unseen) out.set(id, (out.get(id) ?? 0) / tot);
+  return out;
+}
+
+/** P(刺客的世界線認我是梅林)，梅林的估計（三個看得到的紅的角色排法 × 莫德雷德的假設平均）。不是 10 人局、看得到的紅不是 3 個時 null。 */
+function merlinExposure88(obs: PlayerObservation, teams: readonly (readonly string[])[], own: ReadonlyMap<string, number>): { base: number; after: number[] } | null {
+  if (obs.myRole !== 'merlin' || obs.playerCount !== 10 || obs.allPlayerIds.length !== 10) return null;
+  const me = obs.myPlayerId;
+  const seen = obs.knownEvils.filter((id) => id !== me);
+  if (seen.length !== 3) return null;
+  const dist = [...mordredDist88(obs, own).entries()].sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : 1));
+  const picks: [string, number][] = [];
+  let cover = 0;
+  for (const [id, w] of dist) {
+    if (picks.length >= MORDRED_MAX || (picks.length > 0 && cover >= MORDRED_COVER)) break;
+    picks.push([id, w]);
+    cover += w;
+  }
+  const tables = worldLineTables75();
+  let wsum = 0;
+  let base = 0;
+  const after = teams.map(() => 0);
+  for (const [d, wd] of picks) {
+    for (const [ia, im, io] of PERMS) {
+      const roles: Record<string, string> = { [seen[ia]]: 'assassin', [seen[im]]: 'morgana', [seen[io]]: 'oberon', [d]: 'mordred' };
+      const hyp = { ...obs, allEvilRoles: roles } as PlayerObservation;
+      const pr = worldLines75LeaderProbe(hyp, me, teams, tables);
+      if (!pr) continue;
+      const w = wd / PERMS.length;
+      wsum += w;
+      base += w * Math.exp(pr.base);
+      pr.after.forEach((v, i) => { after[i] += w * Math.exp(v); });
+    }
+  }
+  if (!(wsum > 0)) return null;
+  return { base: base / wsum, after: after.map((v) => v / wsum) };
 }
 
 /** 梅林：刺客的世界線看完每一隊之後「我是梅林」的機率是現在的幾倍（log2）。不適用 → null。 */

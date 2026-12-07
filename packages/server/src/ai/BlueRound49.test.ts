@@ -102,11 +102,18 @@ describe('goodCleanLeadR4Fix49', () => {
     const start: AgentAction = { type: 'team_select', teamIds: ['P3', 'P1', 'P4', 'P6', 'P7'] };
     const off = goodCleanLeadTeam(T(), o, start);
     const on = goodCleanLeadTeam(T({ goodCleanLeadR4Fix49: 0.02 }), o, start);
-    const r47 = goodCleanLeadTeam(T({ goodCleanLeadR4Fix47: 1 }), o, start);
-    if (off.type !== 'team_select' || on.type !== 'team_select' || r47.type !== 'team_select') throw new Error('team');
+    if (off.type !== 'team_select' || on.type !== 'team_select') throw new Error('team');
     const below = (t: string[]): number => bayesTeamRedsBelow(o, t, 2, opts)!;
-    expect(below(on.teamIds)).toBeGreaterThanOrEqual(below(r47.teamIds) - 0.02 - 1e-9);
-    expect(bayesTeamClean(o, on.teamIds, opts)!).toBeGreaterThanOrEqual(bayesTeamClean(o, r47.teamIds, opts)! - 1e-9);
+    const others = o.allPlayerIds.filter((id) => id !== 'P3');
+    let maxBelow = 0;
+    let bestBelowTeam: string[] = [];
+    for (let a = 0; a < others.length; a++) for (let b = a + 1; b < others.length; b++) for (let c = b + 1; c < others.length; c++) for (let d = c + 1; d < others.length; d++) {
+      const cand = ['P3', others[a], others[b], others[c], others[d]];
+      const v = below(cand);
+      if (v > maxBelow) { maxBelow = v; bestBelowTeam = cand; }
+    }
+    expect(below(on.teamIds)).toBeGreaterThanOrEqual(maxBelow - 0.02 - 1e-9);
+    expect(bayesTeamClean(o, on.teamIds, opts)!).toBeGreaterThanOrEqual(bayesTeamClean(o, bestBelowTeam, opts)! - 1e-9);
     // R3 (one fail needed): no change
     const r3 = r2({ currentRound: 3 });
     const a: AgentAction = { type: 'team_select', teamIds: ['P6', 'P1', 'P3', 'P4'] };

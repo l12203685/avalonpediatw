@@ -21,12 +21,10 @@ import { buildCertainty } from './belief/Certainty';
 import { bestCleanWith, leaderAhead } from './GoodVoteAlt';
 import { goodVouchTeamConstraint } from './GoodLakeFollowUp';
 import { r1InflCtx, r1InfoValueInfl } from './BlueRound34';
-import { percivalThumbVote40, vote40Bar } from './BlueRound40';
 import { fourthWhiteNow, onTeamStateApprove, percivalMerlinWhiteNow, r3TeamKeptAtR4, reuseWhiteNow } from './BlueRound38';
 import { leaderOppShift51 } from './Round51';
 import { onTeamBar59 } from './Round59';
 import { onTeamBar76, provReq76 } from './Round76';
-import { evGate63 } from './Round63';
 import { innerBlackBar84 } from './Round84';
 
 // ── 嚴格的貝氏內黑／外白準則（`goodBayesVote`；Edward 2026-11-09 裁定 2）──────────────
@@ -88,9 +86,6 @@ export function bayesVoteCriteria(tuning: Readonly<AgentTuning>, obs: PlayerObse
     const req = mode >= 3 && !r4Mix ? 1 : failsRequiredNow(obs);
     // 第 76 回合 `onTeamR4Prov76`（Round76.ts）：第 4 局照字面讀的時候，「公開邏輯證明會失敗」也要兩個確定的紅（關著時照原本的 req）。
     if (cert.minReds(team) >= provReq76(tuning, obs, failsRequiredNow(obs), req)) return { vote: false, reason: 'provFail' };
-    // 第 40 回合 `percivalThumbVote40`（PV-V2／PV-V3）：派西在隊上、隊上只有一根拇指。
-    const thumbVote = percivalThumbVote40(tuning, obs, team);
-    if (thumbVote !== null) return { vote: thumbVote, reason: thumbVote ? 'onDefault' : 'bad' };
     // 第 38 回合 `goodBayesR4Kept`（1、3；檢查表 AV-03）：第 4 局第 1 次提議、隊長留下第 3 局成功的整支隊，公開邏輯沒有指出隊上有紅、也沒有人被湖宣告紅 → 贊成。
     if (((tuning.goodBayesR4Kept ?? 0) & 1) !== 0 && r3TeamKeptAtR4(obs, team) && cert.minReds(team) === 0
       && !(obs.lakeHistory ?? []).some((l) => l.declaredClaim === 'evil' && team.includes(l.targetId))) return { vote: true, reason: 'onDefault' };
@@ -99,16 +94,11 @@ export function bayesVoteCriteria(tuning: Readonly<AgentTuning>, obs: PlayerObse
     const lit59 = onTeamBar76(tuning, obs, failsRequiredNow(obs), team) ?? onTeamBar59(tuning, obs, failsRequiredNow(obs));
     const below = bayesTeamRedsBelow(obs, team, lit59 ? lit59.req : req, r4Mix && !lit59 ? bayesOptionsOf({ ...tuning, beliefRecursive: 5 }) : opts);
     if (below === null) return null;
-    // 第 40 回合 `vote40*`：分局面、分角色的門檻（沒有設時用原本的）。
     // 第 51 回合 `leaderOppVote51`（站長 11/18）：這一局之後還會當隊長 → 內黑的門檻降低 δ（關著時 0）。
     // 第 84 回合 `innerBlackBar84`（Round84.ts）：紅方聽牌在隊上，內黑的門檻換成這個值（關著時 null → 照原本）。
-    const bad = (innerBlackBar84(tuning, obs) ?? (lit59?.bar || vote40Bar(tuning, obs, true) || (key ? (tuning.goodBayesBadKey || BAYES_VOTE_DEFAULTS.badKey) : (tuning.goodBayesBad || BAYES_VOTE_DEFAULTS.bad))))
+    const bad = (innerBlackBar84(tuning, obs) ?? (lit59?.bar || (key ? (tuning.goodBayesBadKey || BAYES_VOTE_DEFAULTS.badKey) : (tuning.goodBayesBad || BAYES_VOTE_DEFAULTS.bad))))
       - leaderOppShift51(tuning, obs, true);
-    // 第 63 回合 `innerBlackEvGate63`（Round63.ts；Gemini G1）：內黑要「否決之後的期望過關率」高出邊際（做法位元 1：而且門檻也要內黑；關著時 null）。
-    const ev63 = evGate63(tuning, obs, team, opts);
-    if (ev63 !== null) {
-      if (!ev63.reject || (((tuning.innerBlackEvGate63Mode ?? 0) & 1) !== 0 && !(1 - below >= bad))) return { vote: true, reason: 'onDefault' };
-    } else if (!(1 - below >= bad)) return { vote: true, reason: 'onDefault' };
+    if (!(1 - below >= bad)) return { vote: true, reason: 'onDefault' };
     // 第 38 回合 `goodOnTeamState`：內黑照局面（比分、整隊照派、自己還會不會派、被宣告紅的人），不是只看門檻。
     if (onTeamStateApprove(tuning, obs, 1 - below, key)) return { vote: true, reason: 'onState' };
     return { vote: false, reason: 'bad' };
@@ -152,7 +142,7 @@ export function bayesVoteCriteria(tuning: Readonly<AgentTuning>, obs: PlayerObse
   const p = bayesTeamClean(obs, team, opts);
   if (p === null) return null;
   // 第 51 回合 `leaderOppVote51`：這一局不會再當隊長 → 外白的門檻降低 δ（關著時 0）。
-  const good = (vote40Bar(tuning, obs, false) || (key ? (tuning.goodBayesGoodKey || BAYES_VOTE_DEFAULTS.goodKey) : (tuning.goodBayesGood || BAYES_VOTE_DEFAULTS.good)))
+  const good = (key ? (tuning.goodBayesGoodKey || BAYES_VOTE_DEFAULTS.goodKey) : (tuning.goodBayesGood || BAYES_VOTE_DEFAULTS.good))
     - leaderOppShift51(tuning, obs, false);
   if (p >= good) return { vote: true, reason: 'good' };
   if (p > 0 && mode < 2) {

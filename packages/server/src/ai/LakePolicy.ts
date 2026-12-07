@@ -18,7 +18,6 @@
  *     on the agent.
  */
 
-import { redLakeClaimOverride, redLakeShowBadTarget } from './RsiRedBlue';
 import type { AvalonAgent, PlayerObservation } from './types';
 import { redLakeHumanTarget } from './RedRound29';
 import {
@@ -32,11 +31,7 @@ import { beliefFailCards, missionFailed } from './missionFacts';
 import { analyzeGoodLake, pickGoodLakeTargetInfoMax } from './GoodLakeInfo';
 import { untaintedLakePick51 } from './Round51';
 import { lakeChain68Pick } from './Round68';
-import { lookahead91LakeTarget } from './Round91';
 import { pickGoodLakeTargetEntropy } from './BlueRound30';
-import { pickGoodLakeTargetChain } from './BlueRound32';
-import { goodLake39Pick } from './BlueRound39';
-import { goodLake41Pick } from './BlueRound41';
 import { percivalThumbLake1129 } from './PracticeFix1129';
 import { exposedRed, observerLakeTargets } from './ObserverRules';
 import { percivalRead39 } from './BlueRound39Percival';
@@ -227,10 +222,6 @@ function pickLakeTargetForTeamBase(
   // RSI red-blue `redLakeShowBadRB`（站長 12/03 混同分類「湖中：要不要表壞」）：紅方以比例湖一個藍方不會湖的人（在旁觀規則過濾之前）。關：不算。
   // 鐵邏輯（IronGate.ts／IronRead.ts，站長 2026-12-05；沒有開關）：湖鐵紅（L-RED）、湖鐵藍（L-BLUE，還湖除外）的目標先拿掉，所有路徑都一樣。
   validTargets = ironLakeTargets(obs, validTargets);
-  if (holderTeam === 'evil' && (tuning.redLakeShowBadRB ?? 0) > 0) {
-    const bad = redLakeShowBadTarget(tuning, obs, validTargets);
-    if (bad !== null) return bad;
-  }
   const sb = (tuning.showBadRules ?? 0) > 0;
   if (sb) validTargets = observerLakeTargets(obs, validTargets);
   if (tuning.returnLake && !(sb && exposedRed(obs))) {
@@ -294,18 +285,8 @@ function pickLakeTargetForTeamBase(
     // ── AgentTuning.practiceFix1129 bit 2（PracticeFix1129.ts；站長 2026-11-29 裁定）── 兩根拇指、讀成梅林的那根坐過失敗的任務 → 湖他（宣藍傳出公共資訊）。
     const thumbLake = percivalThumbLake1129(tuning, obs, unknownCandidates);
     if (thumbLake !== null) return thumbLake;
-    const la91Lake = lookahead91LakeTarget(tuning, obs, unknownCandidates);
-    if (la91Lake !== null) return la91Lake;
-    const chainPick = pickGoodLakeTargetChain(tuning, obs, unknownCandidates);
-    if (chainPick !== null) return chainPick;
     const entropyPick = pickGoodLakeTargetEntropy(tuning, obs, unknownCandidates);
     if (entropyPick !== null) return entropyPick;
-    // ── AgentTuning.goodLake41（第 41 回合；BlueRound41.ts）── 湖中分數（資訊 ＋ 權重 × 好人機率）照局勢的人選範圍；同分不用亂數、不用座位。
-    const lake41 = goodLake41Pick(tuning, obs, unknownCandidates);
-    if (lake41 !== null) return lake41;
-    // ── AgentTuning.goodLake39（第 39 回合；BlueRound39.ts）── 第 1、2 湖照比分順序的分類、不湖出過兩張失敗的隊、同分不照座位序。
-    const lake39 = goodLake39Pick(tuning, obs, unknownCandidates);
-    if (lake39 !== null) return lake39;
     if (tuning.goodLakeInfoMax) {
       // Round 38 `goodLakeHuman` / `percivalLakeNoMorgana` (BlueRound38.ts): the holder's candidates, then the same common-information pick.
       const humanPool = goodLakeHumanPool(tuning, obs, unknownCandidates);
@@ -472,9 +453,7 @@ export function decideLakeClaimForTeam(
     return null;
   }
 
-  // RSI red-blue `redLakeFrameRB`／`redLakeCoverRB`（站長 12/03「湖到藍說紅，湖到紅說藍」的比例）；關：照原本的規則（同樣的亂數）。
-  const claim = ((tuning.redLakeFrameRB ?? 0) > 0 || (tuning.redLakeCoverRB ?? 0) > 0 ? redLakeClaimOverride(tuning, obs, targetId, actualTargetTeam) : null)
-    ?? decideEvilLakeClaim(targetId, obs, actualTargetTeam, tuning);
+  const claim = decideEvilLakeClaim(targetId, obs, actualTargetTeam, tuning);
   // ── AgentTuning.redPossibleClaimsOnly (logic-first batch 1F, S1-10) ──
   // C8 / K5: a claim that cannot be true for a good holder — no public L1
   // world (L0 when A0 leaves none) has the holder good and the target's
