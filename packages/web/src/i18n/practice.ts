@@ -2,7 +2,7 @@
  * 網站「與機器人練習」strings (namespace `practice`). Registered on import so
  * the shared i18n setup and locale JSON files stay untouched.
  */
-import i18n from './index';
+import { registerNamespaceBundles } from './index';
 
 export const PRACTICE_NS = 'practice';
 
@@ -16,6 +16,7 @@ const zhTW = {
   historyEmpty: '還沒有練習局。打完一局就會出現在這裡（不用先回饋）。',
   historyLoading: '讀取練習局中…',
   historyLoadFailed: '讀取失敗：{{error}}',
+  historyWrongGame: '讀取的練習局與所選場次不符。',
   historyRefresh: '重新整理',
   historyBack: '回列表',
   historyWon: '你贏了',
@@ -29,6 +30,15 @@ const zhTW = {
   historyCopied: '已複製',
   historyCopyFailed: '沒辦法自動複製，請手動複製：{{url}}',
   historyOff: '這台伺服器目前存不了練習局紀錄',
+  observedCard: {
+    title: 'AI 騎士的一步出牌',
+    context: '第 {{round}} 局・第 {{attempt}} 次派隊',
+    action: '{{seat}} 家（{{team}}・{{role}}）打出{{card}}。',
+    team: { good: '藍方', evil: '紅方' },
+    card: { success: '成功牌', fail: '失敗牌' },
+    source: '出牌來源：已結束練習局的逐步紀錄。',
+    unavailable: '這局沒有可核對的個別出牌紀錄。',
+  },
   scoresheetTitle: '派票紀錄',
   scoresheetNote: '每一列是一次派隊（白＝贊成、黑＝反對、盾牌＝隊員），任務和湖中照順序排；黃色座位號是你。',
   entry: '與機器人練習（測試用，不計戰績）',
@@ -206,6 +216,7 @@ const en: typeof zhTW = {
   historyEmpty: 'No practice games yet. A finished game shows up here (no feedback needed).',
   historyLoading: 'Loading practice games…',
   historyLoadFailed: 'Could not load: {{error}}',
+  historyWrongGame: 'The returned practice game did not match the selected game.',
   historyRefresh: 'Refresh',
   historyBack: 'Back to list',
   historyWon: 'You won',
@@ -219,6 +230,15 @@ const en: typeof zhTW = {
   historyCopied: 'Copied',
   historyCopyFailed: 'Could not copy automatically; copy it by hand: {{url}}',
   historyOff: 'This server cannot keep practice games right now',
+  observedCard: {
+    title: 'A recorded AI Knight card',
+    context: 'Quest {{round}} · Proposal {{attempt}}',
+    action: 'Seat {{seat}} ({{team}} · {{role}}) played a {{card}} card.',
+    team: { good: 'Good', evil: 'Evil' },
+    card: { success: 'success', fail: 'fail' },
+    source: 'Source: the decision log from this finished practice game.',
+    unavailable: 'No individual quest card could be verified for this game.',
+  },
   scoresheetTitle: 'Scoresheet',
   scoresheetNote: 'Each row is one proposal (white = approve, black = reject, shield = on the team); quests and lake checks follow in order. Your seat number is yellow.',
   entry: 'Practice with bots (test only, not recorded)',
@@ -386,5 +406,4 @@ const en: typeof zhTW = {
   },
 };
 
-if (!i18n.hasResourceBundle('zh-TW', PRACTICE_NS)) i18n.addResourceBundle('zh-TW', PRACTICE_NS, zhTW, true, true);
-if (!i18n.hasResourceBundle('en', PRACTICE_NS)) i18n.addResourceBundle('en', PRACTICE_NS, en, true, true);
+registerNamespaceBundles(PRACTICE_NS, zhTW, en);
