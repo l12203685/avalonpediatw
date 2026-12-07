@@ -134,6 +134,12 @@ describe('reviewDiagnostics', () => {
           role: 'morgana',
           deltaWinRate: -0.42,
           mistakeTag: 'red_match_point_no_fail',
+          questEvidence: {
+            card: 'success',
+            failedQuestsBefore: 2,
+            failCardsRecorded: 1,
+            failCardsRequired: 2,
+          },
         },
         expectedTag: 'red_match_point_no_fail',
         expectedWiki: '#wiki=wiki-177',
@@ -301,7 +307,24 @@ describe('reviewDiagnostics', () => {
     const clean = diagnoseReviewMoments({ events: events.slice(0, 2) });
     expect(clean.moments).toHaveLength(0);
     expect(clean.counts).toEqual({ blunder: 0, mistake: 0, inaccuracy: 0 });
-    expect(clean.summary).toContain('未偵測到明顯勝率驟降');
+    expect(clean.summary).toContain('沒有足夠證據');
+  });
+
+  it('does not label a quest card without actual, decisive mission evidence', () => {
+    const common = { round: 4, attempt: 1, phase: 'quest_card', seat: 2, team: 'evil', deltaWinRate: -0.32 } as const;
+    const questEvidence = { card: 'success', failedQuestsBefore: 2, failCardsRecorded: 1, failCardsRequired: 2 } as const;
+    expect(diagnoseReviewMoments({ events: [{ ...common, questEvidence }] }).moments[0]?.mistakeTag).toBe('red_match_point_no_fail');
+    for (const overrides of [
+      {},
+      { questEvidence: { ...questEvidence, card: 'fail' as const } },
+      { questEvidence: { ...questEvidence, failCardsRecorded: 0 } },
+      { questEvidence: { ...questEvidence, failedQuestsBefore: 1 } },
+      { questEvidence, round: 1 },
+      { questEvidence, team: 'good' as const, role: 'morgana' as const },
+    ]) {
+      expect(diagnoseReviewMoments({ events: [{ ...common, ...overrides }] }).moments).toEqual([]);
+      expect(diagnoseReviewMoments({ events: [{ ...common, ...overrides, mistakeTag: 'red_match_point_no_fail' }] }).moments).toEqual([]);
+    }
   });
 
   it('is pure and read-only without mutating input events', () => {

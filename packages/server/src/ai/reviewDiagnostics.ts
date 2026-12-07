@@ -63,6 +63,13 @@ export interface ReviewEventInput {
   winRateAfter?: number;
   /** 該行動造成的陣營勝率變化（負值代表勝率下滑，例如 -0.24 代表下滑 24%）。 */
   deltaWinRate?: number;
+  /** 正式結算牌譜的出牌與任務狀態；估計勝率或玩家陣營不能替代。 */
+  questEvidence?: Readonly<{
+    card: 'success' | 'fail';
+    failedQuestsBefore: number;
+    failCardsRecorded: number;
+    failCardsRequired: 1 | 2;
+  }>;
   /** 顯式標記的關鍵失誤類型。 */
   mistakeTag?: ReviewMistakeTag;
   /** 若由 ObserverRules 偵測到表壞違規，可直接傳入規則代碼。 */
@@ -345,7 +352,16 @@ function computeDeltaWinRate(event: ReviewEventInput): number | null {
   return null;
 }
 
-function inferMistakeTag(event: ReviewEventInput): ReviewMistakeTag {
+function supportsRedMatchPointNoFail(event: ReviewEventInput): boolean {
+  const q = event.questEvidence;
+  return event.phase === 'quest_card' && (event.team === 'evil' || (event.team == null && !!event.role && isEvilRole(event.role))) &&
+    event.round >= 3 && event.round <= 5 && Number.isInteger(event.round) && q?.card === 'success' &&
+    q.failedQuestsBefore === 2 && (q.failCardsRequired === 1 || q.failCardsRequired === 2) &&
+    q.failCardsRecorded === q.failCardsRequired - 1;
+}
+
+function inferMistakeTag(event: ReviewEventInput): ReviewMistakeTag | null {
+  if (event.mistakeTag === 'red_match_point_no_fail' && !supportsRedMatchPointNoFail(event)) return null;
   if (event.mistakeTag) return event.mistakeTag;
   if (event.observerRule) {
     if (event.observerRule === 'OBS-LR' || event.observerRule === 'OBS-LG') {
@@ -355,8 +371,8 @@ function inferMistakeTag(event: ReviewEventInput): ReviewMistakeTag {
   }
   if (event.phase === 'assassination') return 'assassination_miss';
   if (event.phase === 'lake') return 'lake_mischeck_or_expose';
-  if (event.phase === 'quest_card' && (event.team === 'evil' || (event.role && isEvilRole(event.role)))) {
-    return 'red_match_point_no_fail';
+  if (event.phase === 'quest_card') {
+    return supportsRedMatchPointNoFail(event) ? 'red_match_point_no_fail' : null;
   }
   if (event.role === 'merlin' && event.round === 1 && event.attempt === 5) {
     return 'r1_5_merlin_leak';
@@ -627,6 +643,7 @@ export function diagnoseReviewMoments(input: ReviewDiagnosticsInput): ReviewDiag
     if (!hasExplicitMarker && drop < minDrop) continue;
 
     const tag = inferMistakeTag(event);
+    if (!tag) continue;
     const severity = classifySeverity(drop, tag, hasExplicitMarker);
     if (!severity) continue;
 
@@ -686,7 +703,7 @@ export function diagnoseReviewMoments(input: ReviewDiagnosticsInput): ReviewDiag
   });
 
   const summary = moments.length === 0
-    ? '本局未偵測到明顯勝率驟降或公開鐵邏輯違規，整體決策穩定。'
+    ? '目前沒有足夠證據列出關鍵失誤。'
     : `共偵測到 ${candidates.length} 處關鍵失誤（嚴重失誤 ${counts.blunder}、明顯失誤 ${counts.mistake}、瑕疵 ${counts.inaccuracy}），最關鍵轉折為 ${moments[0].stageLabel}（${moments[0].seatLabel}${moments[0].mistakeLabel}）。`;
 
   return {
