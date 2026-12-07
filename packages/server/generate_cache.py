@@ -1519,6 +1519,8 @@ class GameLogMerge:
     raw_rows: list[list[str]] = field(default_factory=list, repr=False)
     # 百科AI 局（is_bot_game；分類改成 BOT_CATEGORY）：不在 games、raw_rows 裡，只進每局資料集。
     bot_games: list[GameRow] = field(default_factory=list)
+    # 原始主分頁，只供當次日更辨識未結束的強制派隊。別用已合併、補空欄的 raw_rows。
+    primary_rows: list[list[str]] = field(default_factory=list, repr=False)
 
     def rewritten_since(self, day: dt.date | None) -> tuple[int, int]:
         """(Discord匯入 rows rewritten from an edited post on or after `day` -- all of them when `day`
@@ -1557,7 +1559,7 @@ def merge_game_logs(main_rows: list[list[str]], extra_rows: list[list[str]] | No
             values.setdefault((header or "").strip(), row[i] if i < len(row) else "")
         return [values.get(header, "") for header in headers]
 
-    merged = GameLogMerge(games=games, main_games=len(games),
+    merged = GameLogMerge(games=games, main_games=len(games), primary_rows=main_rows,
                           raw_rows=[headers] + [align(main_rows, row) for row in main_kept])
     if not extra_rows:
         return split_bot_games(merged)
@@ -6543,6 +6545,29 @@ def _set_step_output(name: str, value: str) -> None:
         f.write(f"{name}={value}\n")
 
 
+def publish_game_db_facts(dataset: Mapping[str, Any], merged: GameLogMerge, path: Path) -> None:
+    """Only attest fresh facts after the structured dataset passed every producer guard."""
+    # game_db imports this module. The delayed import keeps normal producer starts independent
+    # of the DB consumer and uses the very same eligibility and text parser as the legacy rebuild.
+    import game_db as gd
+    import game_db_forced_facts as facts
+
+    def sheet_game_id(raw_id: str) -> str:
+        game = GameRow()
+        game.id, game.source = raw_id, GAME_SOURCE_SHEET
+        return _dataset_game_id(game)
+
+    try:
+        batch, digest = facts.produce(dataset, merged.primary_rows, path,
+                                      eligible=gd.forced_facts_eligible(gd.dataset_sources(dataset)),
+                                      sheet_game_id=sheet_game_id, raw_forced_rounds=gd.raw_forced_rounds)
+    except (facts.FactsError, OSError):
+        print("::warning title=Game database facts unavailable::Fresh private evidence could not be sealed; keep the previous game database.")
+        return
+    _set_step_output("forced_facts_batch", batch)
+    _set_step_output("forced_facts_sha256", digest)
+
+
 def run(
     output_path: Path = OUTPUT_PATH,
     allow_shrink: bool = False,
@@ -6551,12 +6576,17 @@ def run(
     compare_threshold: float = COMPARE_FIELD_CHANGE_PCT,
     games_output: Path | None = None,
     export_raw_sheets_path: Path | None = None,
+    forced_facts_output: Path | None = None,
 ) -> int:
     games_output = games_output or output_path.with_name(GAMES_OUTPUT_NAME)
     raw_path = (raw_sheets_export_path(export_raw_sheets_path, output_path, compare)
                 if export_raw_sheets_path is not None else None)
     if raw_path is not None and raw_path == games_output.resolve():
         raise FatalError("牌譜暫存檔不能覆蓋每局資料集。", EXIT_CONFIG, "匯出設定錯誤")
+    facts_path = (raw_sheets_export_path(forced_facts_output, output_path, compare)
+                  if forced_facts_output is not None else None)
+    if facts_path is not None and facts_path in (games_output.resolve(), raw_path):
+        raise FatalError("強制派隊暫存檔不能覆蓋每局資料集或原始牌譜匯出。", EXIT_CONFIG, "匯出設定錯誤")
     source = resolve_credentials_source()
     sheet_id = resolve_sheet_id()
     if _in_github_actions():
@@ -6679,6 +6709,8 @@ def run(
         export_raw_sheets(merged, raw_path)
 
     if unchanged:
+        if not withheld and facts_path is not None:
+            publish_game_db_facts(dataset, merged, facts_path)
         print(f"{output_path.name} differs from the existing file only by the as-of day "
               f"(existing asOf {previous_as_of(previous)}, this run {as_of.isoformat()}); not written, nothing to commit.")
         _append_step_summary(["### 戰績分析快取", f"- {same_but_day}，未寫入", *dataset_lines, *note_lines])
@@ -6690,6 +6722,8 @@ def run(
         write_games_dataset_atomically(dataset, games_output)
     print(f"Writing to {output_path}...")
     write_cache_atomically(cache, output_path)
+    if not withheld and facts_path is not None:
+        publish_game_db_facts(dataset, merged, facts_path)
 
     size_mb = output_path.stat().st_size / (1024 * 1024)
     prev_games = _count(previous, "overview", "totalGames")
@@ -6746,6 +6780,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--export-raw-sheets", type=Path, metavar="PATH",
                         help="將當次去重合併的牌譜列寫至 Git 工作目錄外的暫存檔；不得提交或上傳 artifact，"
                              "消費步驟結束後須刪除；不可與 --compare 同用")
+    parser.add_argument("--forced-facts-output", type=Path, metavar="PATH",
+                        help="日更專用：把當次已驗證資料集的強制派隊證據寫到 Git 工作目錄外；不可與 --compare 同用")
     return parser.parse_args(argv)
 
 
@@ -6753,7 +6789,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     try:
         return run(args.output, args.allow_shrink, args.allow_field_loss, args.compare, args.compare_threshold,
-                   args.games_output, args.export_raw_sheets)
+                   args.games_output, args.export_raw_sheets, args.forced_facts_output)
     except FatalError as exc:
         emit_error(str(exc), exc.title)
         return exc.exit_code
