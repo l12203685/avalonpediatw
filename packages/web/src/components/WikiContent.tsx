@@ -19,7 +19,7 @@ import RoleVideoCard from './RoleVideoCard';
 import WikiMindMap from './wikiMap/WikiMindMap';
 import WikiConceptCards, { ConceptSectionChip, useConceptCards } from './WikiConceptCards';
 import { conceptsBySection } from '../utils/conceptLinks';
-import { rehypeWikiHeadingIds } from '../utils/wikiSections';
+import { rehypeWikiHeadingIds, wikiHeadingLocaleAliases } from '../utils/wikiSections';
 import { clearWikiHash, closeWikiArticle, currentWikiTarget, openWikiArticle, useOpenWiki } from './wikiLink';
 import ConceptCards from './ConceptCards';
 import { conceptsHash, parseConceptsHash } from '../utils/concepts';
@@ -372,7 +372,12 @@ export default function WikiContent({ selectedCategory, onPublishedCountChange }
   // 角色文章：即時的實戰數據卡緊接在〈實戰數據怎麼讀〉一節後面（那一節在解讀這張卡；2026-11-11 角色數據併進角色文章），
   // 沒有這一節時放文末；短片放文末。
   const selectedRole = selectedArticle ? WIKI_ARTICLE_ROLE[selectedArticle.id] : undefined;
-  const selectedMarkup = useMemo(() => (selectedArticle ? displayWikiText(normalizeWikiMarkup(selectedArticle.content)) : ''), [selectedArticle, displayWikiText]);
+  const canonicalMarkup = useMemo(() => (selectedArticle ? normalizeWikiMarkup(selectedArticle.content) : ''), [selectedArticle]);
+  const selectedMarkup = useMemo(() => displayWikiText(canonicalMarkup), [canonicalMarkup, displayWikiText]);
+  const canonicalIds = useMemo(
+    () => selectedMarkup === canonicalMarkup ? undefined : wikiHeadingLocaleAliases(canonicalMarkup, selectedMarkup),
+    [canonicalMarkup, selectedMarkup],
+  );
   const [markupBeforeCard, markupAfterCard] = useMemo(
     () => (selectedRole ? splitAfterSection(selectedMarkup, displayWikiText(STATS_SECTION)) : [selectedMarkup, '']),
     [selectedMarkup, selectedRole, displayWikiText],
@@ -444,7 +449,11 @@ export default function WikiContent({ selectedCategory, onPublishedCountChange }
       placedAt = box.scrollTop;
     };
     const go = (): void => {
-      const el = Array.from(box.querySelectorAll<HTMLElement>('[id]')).find((x) => x.id === openSection);
+      const sections = Array.from(box.querySelectorAll<HTMLElement>('.wiki-prose :is(h1,h2,h3,h4,h5,h6)[id]'));
+      const exact = (id: string): HTMLElement | undefined => sections.find((heading) => heading.id === id);
+      // Prefer canonical URLs; also keep previously shared localized slugs usable.
+      const alias = canonicalIds?.get(openSection);
+      const el = exact(openSection) ?? (alias ? exact(alias) : undefined) ?? exact(displayWikiText(openSection));
       if (el) {
         place(el);
         // once the opening animation and late layout (images) settle, place it again unless the reader has scrolled
@@ -460,7 +469,7 @@ export default function WikiContent({ selectedCategory, onPublishedCountChange }
       window.clearTimeout(timer);
       window.clearTimeout(settled);
     };
-  }, [selectedArticle?.id, selectedArticle, openSection, openNonce]);
+  }, [selectedArticle?.id, selectedArticle, openSection, openNonce, canonicalIds, displayWikiText]);
 
   const viewToggle = (
     <div className="flex items-center gap-2">
@@ -738,7 +747,7 @@ export default function WikiContent({ selectedCategory, onPublishedCountChange }
                   {hasWikiLayers(selectedMarkup) && <WikiLayerLegend />}
                   <ReactMarkdown
                     remarkPlugins={[remarkGfm]}
-                    rehypePlugins={[rehypeWikiHeadingIds]}
+                    rehypePlugins={[[rehypeWikiHeadingIds, { canonicalIds }]]}
                     components={articleComponents}
                     urlTransform={(url) => wikiUrlTransform(url, defaultUrlTransform)}
                   >
@@ -756,7 +765,7 @@ export default function WikiContent({ selectedCategory, onPublishedCountChange }
                   <div className="wiki-prose">
                     <ReactMarkdown
                       remarkPlugins={[remarkGfm]}
-                      rehypePlugins={[[rehypeWikiHeadingIds, { after: markupBeforeCard }]]}
+                      rehypePlugins={[[rehypeWikiHeadingIds, { after: markupBeforeCard, canonicalIds }]]}
                       components={articleComponents}
                       urlTransform={(url) => wikiUrlTransform(url, defaultUrlTransform)}
                     >

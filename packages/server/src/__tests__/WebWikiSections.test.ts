@@ -11,6 +11,7 @@ import {
   wikiHeadingSlug,
   wikiHeadings,
   wikiHeadingText,
+  wikiHeadingLocaleAliases,
 } from '../../../web/src/utils/wikiSections';
 
 describe('wikiHeadingSlug', () => {
@@ -94,5 +95,31 @@ describe('rehypeWikiHeadingIds', () => {
     const ids = tree.children.map((c) => (c.properties as { id?: string }).id);
     expect(ids).toEqual(wikiHeadings(`${before}## 結論\n## 延伸閱讀\n`).slice(2).map((h) => h.slug));
     expect(ids).toEqual(['結論-2', '延伸閱讀']);
+  });
+});
+
+describe('locale-stable heading IDs', () => {
+  it('preserves canonical IDs for repeat headings and localized collisions across the role card split', () => {
+    const canonical = '## 後備\n## 結論\n## 後備\n## 后備';
+    const before = '## 后备\n## 结论';
+    const after = '## 后备\n## 后备';
+    const aliases = wikiHeadingLocaleAliases(canonical, `${before}\n${after}`);
+    expect([...aliases]).toEqual([
+      ['后备', '後備'], ['结论', '結論'], ['后备-2', '後備-2'], ['后备-3', '后備'],
+    ]);
+    const heading = (value: string) => ({
+      type: 'element', tagName: 'h2', children: [{ type: 'text', value }],
+      properties: {} as { id?: string },
+    });
+    const first = { type: 'root', children: ['后备', '结论'].map(heading) };
+    const second = { type: 'root', children: ['后备', '后备'].map(heading) };
+    rehypeWikiHeadingIds({ canonicalIds: aliases })(first);
+    rehypeWikiHeadingIds({ after: before, canonicalIds: aliases })(second);
+    expect([...first.children, ...second.children].map((h) => h.properties.id)).toEqual(wikiHeadings(canonical).map((h) => h.slug));
+  });
+
+  it('does not pair by position when the heading count or level changes', () => {
+    expect(wikiHeadingLocaleAliases('## 結論\n## 後記', '## 结论').size).toBe(0);
+    expect(wikiHeadingLocaleAliases('## 結論', '### 结论').size).toBe(0);
   });
 });
