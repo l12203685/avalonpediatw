@@ -8,7 +8,7 @@ import { assassinatorRole, isAssassinator } from '../game/assassinator';
 import { fitTeamToSize } from '../game/teamSize';
 import { getAsyncNotifier } from '../services/AsyncNotifier';
 import { HeuristicAgent } from '../ai/HeuristicAgent';
-import { OPPONENT_LABEL, PROFILE_OVERRIDES, opponentTypeOfTable, type OpponentType } from '../ai/humanProfile';
+import { OPPONENT_LABEL, PROFILE_OVERRIDES, opponentTypeOfTable, overridesForTable, type OpponentType } from '../ai/humanProfile';
 import { liveTableS } from '../ai/tableStrength';
 import {
   DEFAULT_KNIGHT_ID, createKnightAgent, getKnight, knightsForLineup, knightsForSeats, listKnightSummaries, nextKnightSeatName, resolveKnightId,
@@ -653,7 +653,8 @@ export class GameServer implements LiveSnapshotHost {
     for (const bot of snap.bots) {
       if (!room.players[bot.id]) continue;
       const profile = bot.profile !== null && bot.profile in PROFILE_OVERRIDES ? (bot.profile as OpponentType) : null;
-      const overrides = profile ? PROFILE_OVERRIDES[profile] : undefined;
+      // 練習房再加練習房的開關（第 98 回合 B、C，`overridesForTable`）：和開局時 applyOpponentProfile 同一套。
+      const overrides = profile ? overridesForTable(profile, { practice: isPracticeRoomId(roomId) }) : undefined;
       // 指定的 AI騎士 也接回來（不然接回來的房間會變回百科）；名冊裡已經沒有這一位 → 百科。
       const knightId = bot.knight === null ? null : getKnight(bot.knight) ? bot.knight : DEFAULT_KNIGHT_ID;
       if (knightId) this.botKnights.set(bot.id, knightId);
@@ -2545,7 +2546,8 @@ export class GameServer implements LiveSnapshotHost {
     const humans = humanNamesOfRoom(room);
     const tableS = humans.length > 0 ? this.tableStrengthOf(humans) : null;
     const type = opponentTypeForRoom(room, tableS);
-    const overrides = PROFILE_OVERRIDES[type];
+    // 練習房（PRACTICE-…）在真人桌讀法上再加練習房的開關（第 98 回合 B、C；站長決定 #406）。
+    const overrides = overridesForTable(type, { practice: isPracticeRoomId(room.id) });
     for (const [pid, p] of Object.entries(room.players)) {
       if (!p.isBot) continue;
       const agent = this.botAgents.get(pid);
@@ -5195,7 +5197,7 @@ export class GameServer implements LiveSnapshotHost {
       p.status = 'active';
       // 和這一桌其他機器人同一套策略層；百科本身（沒有騎士的開關）。記憶從公開的派票、任務紀錄重算（同伺服器更新後接回來的機器人）。
       const profile = duo.hostBots.map((id) => this.botProfiles.get(id)).find((x): x is OpponentType => !!x) ?? null;
-      const agent = new HeuristicAgent(target, undefined, undefined, profile ? PROFILE_OVERRIDES[profile] : undefined);
+      const agent = new HeuristicAgent(target, undefined, undefined, profile ? overridesForTable(profile, { practice: isPracticeRoomId(roomId) }) : undefined);
       this.botAgents.set(target, agent);
       this.botKnights.set(target, DEFAULT_KNIGHT_ID);
       if (profile) this.botProfiles.set(target, profile);

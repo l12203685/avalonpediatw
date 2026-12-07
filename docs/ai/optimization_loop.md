@@ -15424,6 +15424,25 @@ A0（好人持湖說實話）、A1（紅方已兩勝必出失敗）、鐵邏輯�
 4. **第 1 局成功後整隊再派（89.2%，真人 75.6%）**：引擎這一層碰不到，要在 AI騎士 殘差層做護欄 → 排下一回合。
 5. 以上都是預設關的開關，**這個 PR 沒有預設開的改動**；唯一的行為修正是 `engineCopyGuard98` 換隊時派西第 1 局不放拇指（開關關著時不會走到）。
 
+#### 5. 套用（站長決定 #406；站長 11/25「沒回就照建議做」、12/08 再說一次「全部照建議做下去」）
+
+#406 到 2026-12-08 沒有站長的留言，照第 4 節的建議套用（基準線 `DEFAULT_AGENT_TUNING` 一個都沒動，機器人桌、擂台、自我對打照舊）：
+
+| 題 | 建議 | 改了哪個鍵 | 之前 → 之後 | 放在哪裡 |
+|---|---|---|---|---|
+| A 紅方少爆牌 | 1.(a) 兩個都開（練習房、真人桌），`overFail98c` 不開 | `overFail98a` | 0 → **6**（第 2、3 局） | `humanProfile.ts` `HUMAN_READING`（弱／一般／強真人桌共用；練習房也走這一份） |
+| | | `overFail98b` | 0 → **1** | 同上 |
+| | | `overFail98c` | 0 → 0（不開） | — |
+| B 藍方不照派 | 2.(b) 只開練習房 | `engineCopyGuard98` | 0 → **0.9**（只有練習房） | `humanProfile.ts` `PRACTICE_ROOM_READING`；`GameServer` 看房號 `PRACTICE-…` 才加（`overridesForTable`） |
+| | | `engineCopyKeep98` | 0 → 0（不開） | — |
+| C 讀內黑在說什麼 | 3.(b) 練習房開 μ = 1，真人桌不開 | `neiHeiRepeat98` | 0 → **1**（只有練習房） | 同上 |
+
+「練習房」在程式裡原本沒有自己的一層（就是真人桌讀法＋AI騎士），這次加了 `PRACTICE_ROOM_READING`：開局（`applyOpponentProfile`）、伺服器更新後接回來的房間、
+雙人瓦代打三個地方都走 `overridesForTable(type, { practice })`。一般房間（有真人）只多 A 的兩個紅方開關。
+
+要知道的事（都寫在第 3、4 節）：A 沒有跑人類 PR 量尺（量的是練習房自我對打與像真人的格子）；真人和 AI騎士 同隊當紅時真人不知道座位約定；
+第 78 回合真人桌把 `redPairOne78` 關成 0 的理由（座位約定只在機器人之間有用）和這次 A 的 `overFail98a` 是同一類，站長要改回只開 (b) 的話把 `HUMAN_READING` 的 `overFail98a` 拿掉就好。
+
 完整的表：`docs/ai/gap/r98/`（`README.md` A、B 各組；`neihei_diff.md` C 的校準、重播、練習房）。
 腳本：`scripts/practice1203c.ts`（12/03 那一局的重播）、`scripts/neihei98.py`（C 的校準與 `--follow`）。測試：`Round98.test.ts`、`belief/neiHeiRepeat98.test.ts`、`AgentTuning.test.ts`；局面 `PG1203C-neihei-diff`。
 
