@@ -56,11 +56,18 @@ import { merlinDoomedRedCover } from '../MerlinCover';
 import { mordredHideR1Card, redCleanApproveVote, redHideEarlyCard, redHideR1Card, redHideReuseCard } from '../RedRound2';
 import { goodCleanVoteReject, goodKeyVoteReject, goodTailVote } from '../GoodCleanVote';
 import { loyalTailWhiteNow, mpTailWhiteNow } from '../GoodVoteAlt';
+import { exposedWhiteNowWC } from '../wikicov/ExposedWhite';
+import { rbrR4TeamWC } from '../wikicov/RbrR4';
+import { noNextTailTeamWC } from '../wikicov/NoNextTail';
+import { oberonHideNowWC } from '../wikicov/OberonHide';
+import { doubleTailBlackWC } from '../wikicov/DoubleTail';
+import { sourceReadTargetWC } from '../wikicov/SourceRead';
 import { redCleanWhiteNow, redKeyWhiteVote, redLoyalLeadEarlyNow, redNormalVoteNow, redVoteCritical } from '../RedVoteCamouflage';
 import { redCleanLookTeam, redDivisionReject } from '../RedRound4';
 import { goodCleanLeadTeam } from '../GoodRound5';
 import { goodReuseExactTeam } from '../GoodReuseExact';
-import { enforceObserverRules, observerTeamBreach } from '../ObserverRules';
+import { enforceObserverRules, observerTeamBreach, observerVoteBreach } from '../ObserverRules';
+import { IRON_TRACE, enforceIronRules } from '../IronGate';
 import { nearTieTeam91, saveTimeRedLead91, saveTimeVote91 } from '../Realism91';
 import { infoTeam92, tablePlanTeam92 } from '../Round92';
 import { exactCopyTeam93, ironBiteTeam93, redSpreadTeam93 } from '../Round93';
@@ -69,6 +76,7 @@ import { neiHeiConsistencyTeam95 } from '../Round95';
 import { ownViewRiskTeam96, signalTeam96 } from '../Round96';
 import { engineCopyGuardTeam98, overFailPairCard98 } from '../Round98';
 import { entropyAssassinInfo97, entropyCard97, entropyCoreTeam97, entropyVoteInfo97 } from '../Round97';
+import { consensusActRB, consensusTeamRB } from '../consensus/ConsensusTeam';
 import { worldLineReadout75 } from '../Round75';
 import { ai01TwoRedR3White, ai02SplitR1AnchorTeam, ai03ClarifySplitTeam, ai04TwoBlueR3Team, ai04TwoBlueR3Vote } from '../Issue238Exp';
 import { loyalR2ReuseTeam, merlinR2PublicTeam } from '../BlueRound30';
@@ -110,6 +118,7 @@ import { gatedThumb83Applies, gatedThumb83Team } from '../Round83';
 import { failTest85Applies, failTest85Team, r1Split85Applies, r1Split85Team } from '../Round85';
 import { shield87Decide } from '../Round87';
 import { loyalMimicMerlinFlip, poolNeiHeiFlip, redHideMidFlip, spreadLeadTeam } from '../RsiRedBlue';
+import { r3Card, r3CardOn, r3Vote, r3VoteOn } from '../RsiRedBlueR3';
 import { ev88Applies, ev88Team } from '../Round88';
 import { lookahead91Team, lookahead91Vote } from '../Round91';
 import type { Role } from '@avalon/shared';
@@ -782,7 +791,8 @@ export class ForwardAgent implements AvalonAgent {
    * when the caller wants the reasoning trace (PR3 wiring + tests).
    */
   act(obs: PlayerObservation): AgentAction {
-    return this.decide(obs).action;
+    // 共識層的投票、刺殺（consensusLayerRB；關著時回傳同一個物件）
+    return consensusActRB(this.baseline.tuning, obs, this.decide(obs).action);
   }
 
   /**
@@ -795,12 +805,44 @@ export class ForwardAgent implements AvalonAgent {
    *
    * On any internal error → fallback to baseline.act(obs).
    */
+  /**
+   * 診斷（不影響決策）：上一次 `decide` 在鐵邏輯閘門之前的動作。explain.ts 重播「閘門關掉時會派什麼」用來說明理由；
+   * 實際送出的動作一定經過閘門。
+   */
+  preIronAction: AgentAction | null = null;
+
   decide(obs: PlayerObservation): ForwardDecision {
     if (obs.seatTeam === undefined) obs = withSeatTeam(obs);
     const d = this.decide0(obs);
     // 表壞認定規則（ObserverRules.ts；站長 2026-11-30「不論怎麼樣只要做了就會被當成紅方的 => 這種行動應該是所有角色都不會做」）：所有角色、
     // 非強制的提議與投票；已經被公開證明是紅的座位不管。最後一步，任何一條路徑挑出來的動作都要過。
     let a = (this.baseline.tuning.showBadRules ?? 0) > 0 ? enforceObserverRules(obs, d.action) : d.action;
+    // 百科覆蓋缺口 3 `wcExposedWhiteWC`（wikicov/ExposedWhite.ts；站長 11/05「表壞就一直表壞」）：已曝光的紅方無限開白；硬約束（奧伯倫在藍方聽牌、
+    // 紅方持湖者自己宣紅的人在隊上）照舊。關著：不變。
+    let wcNote = '';
+    if (a.type === 'team_vote' && !a.vote && exposedWhiteNowWC(this.baseline.tuning, obs)
+      && !oberonMatchPointReject(this.baseline.tuning, obs) && !redVouchOnTeamReject(this.baseline.tuning, obs)) {
+      a = { type: 'team_vote', vote: true };
+      wcNote = 'exposed red: white on every proposal (wiki gap 3)';
+    }
+    // 百科覆蓋缺口 6 `wcDoubleTailWC`（wikicov/DoubleTail.ts；百科 W206-22）：洗尾的外白先看雙尾派。關著：不變。
+    if (a.type === 'team_vote' && a.vote && obs.currentLeader !== obs.myPlayerId && doubleTailBlackWC(this.baseline.tuning, obs, a.vote)) {
+      a = { type: 'team_vote', vote: false };
+      wcNote = 'double tail: washing this tail hands next round to a more suspect tail (wiki gap 6)';
+    }
+    // 百科覆蓋缺口 9 `wcSourceReadWC`（wikicov/SourceRead.ts；百科 W12-21、W12-15）：刺客不刺只跟隨別人資訊的人。關著：不變。
+    if (a.type === 'assassinate') {
+      const src = sourceReadTargetWC(this.baseline.tuning, obs, a.targetId);
+      if (src !== null && src !== a.targetId) {
+        a = { type: 'assassinate', targetId: src };
+        wcNote = 'assassin: the target only followed others; shoot the source (wiki gap 9)';
+      }
+    }
+    // 鐵邏輯（IronGate.ts／IronRead.ts，站長 2026-12-05）：第三方讀自己的主觀視角也要成立。沒有開關（INV-IR-LOCK）。
+    const preIron = a;
+    a = enforceIronRules(obs, a);
+    const ironChanged = a !== preIron;
+    this.preIronAction = preIron;
     // Round 97 `entropyCore97` (Round97.ts): bit 4 = the recognised reds never put in more fail cards than the mission needs; bit 8 = the
     // per-term breakdown of votes / assassinations for the decision trace (does not change them). Off: unchanged.
     if ((this.baseline.tuning.entropyCore97 ?? 0) > 0) {
@@ -813,7 +855,8 @@ export class ForwardAgent implements AvalonAgent {
         entropyAssassinInfo97(this.baseline.tuning, obs, worldLineReadout75(this.baseline.tuning, obs)?.merlin ?? null);
       }
     }
-    return a === d.action ? d : { ...d, action: a, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → ${a.type === 'quest_vote' ? 'information core: no more fail cards than needed (round 97)' : '表壞認定規則（公開確定）'}` } };
+    const tag = ironChanged ? IRON_TRACE : wcNote ? wcNote : a.type === 'quest_vote' ? 'information core: no more fail cards than needed (round 97)' : '表壞認定規則（公開確定）';
+    return a === d.action ? d : { ...d, action: a, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → ${tag}` } };
   }
 
   private decide0(obs: PlayerObservation): ForwardDecision {
@@ -872,6 +915,9 @@ export class ForwardAgent implements AvalonAgent {
           // Round 97 `entropyCore97` bit 2 (Round97.ts, info/core97.ts): the information-theoretic objective picks among the allowed teams. Off: unchanged.
           const ec = entropyCoreTeam97(this.baseline.tuning, obs, act, allowed);
           if (ec !== act) { act = ec; summary = `${summary} → information core: lower risk / more information / clearer signal (round 97)`; }
+          // 共識層 `consensusLayerRB`（consensus/ConsensusTeam.ts；預設關）：照五格決策鐵規則（鐵藍 → 偏藍 → 中立，不放偏紅、鐵紅）在同樣的關卡裡換隊。
+          const cs = consensusTeamRB(this.baseline.tuning, obs, act, allowed);
+          if (cs !== act) { act = cs; summary = `${summary} → consensus layer (consensusLayerRB)`; }
           // Round 98 `engineCopyGuard98` (default off): not exactly an earlier proposal of this round unless the alternatives are clearly riskier.
           const cg = engineCopyGuardTeam98(this.baseline.tuning, obs, act, allowed);
           if (cg !== act) { act = cg; summary = `${summary} → not a repeat of an earlier team this round (round 98)`; }
@@ -1045,6 +1091,9 @@ export class ForwardAgent implements AvalonAgent {
         // robustness − γ·Merlin leak, weights fitted on strong humans' choices, among the same allowed teams. Off: unchanged.
         const ec = entropyCoreTeam97(this.baseline.tuning, obs, d.action, allowed93);
         if (ec !== d.action) return { ...d, action: ec, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → information core: lower risk / more information / clearer signal (round 97)` } };
+        // 共識層 `consensusLayerRB`（consensus/ConsensusTeam.ts；預設關）：同上。
+        const cs = consensusTeamRB(this.baseline.tuning, obs, d.action, allowed93);
+        if (cs !== d.action) return { ...d, action: cs, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → consensus layer (consensusLayerRB)` } };
         // Round 98 `engineCopyGuard98` (Round98.ts; practice 12/03: the engine itself re-proposes an earlier team of the round): a blue leader's
         // non-forced team that repeats an earlier proposal of this round → the cleanest unused team within δ of it (off: unchanged).
         const cg = engineCopyGuardTeam98(this.baseline.tuning, obs, d.action, allowed93);
@@ -1212,10 +1261,52 @@ export class ForwardAgent implements AvalonAgent {
       const sp = spreadLeadTeam(t, obs, d.action.teamIds, ok);
       if (sp) return { ...d, action: { type: 'team_select', teamIds: sp }, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a team without me (外灑; RSI red-blue pooling)` } };
     }
+    // 百科覆蓋缺口 2 `wcRbrR4WC`（wikicov/RbrR4.ts；百科 W207-4）：紅藍紅進第 4 局，忠臣／派西隊長不照派第 2 局開藍的隊。關著：不變。
+    if (d.action.type === 'team_select' && (this.baseline.tuning.wcRbrR4WC ?? 0) > 0) {
+      const t = this.baseline.tuning;
+      const ok = (team: readonly string[]): boolean => observerTeamBreach(obs, team) === null && (!anyGate(this.gates)
+        || teamGateBreach(obs, certaintyFor(obs), team, obs.currentRound ?? 1, this.gates) === null) && !ownVoteRejects(t, obs, team) && this.thumbOk39(obs, team);
+      const rbr = rbrR4TeamWC(t, obs, d.action.teamIds, ok);
+      if (rbr) return { ...d, action: { type: 'team_select', teamIds: rbr }, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → red-blue-red: not the R2 team whole (wiki gap 2)` } };
+    }
+    // 百科覆蓋缺口 4 `wcNoNextTailWC`（wikicov/NoNextTail.ts；百科 W21-10、W206-15）：相認紅隊長帶隊友時不帶下一局的尾家。關著：不變。
+    if (d.action.type === 'team_select' && (this.baseline.tuning.wcNoNextTailWC ?? 0) > 0) {
+      const nt = noNextTailTeamWC(this.baseline.tuning, obs, d.action.teamIds, (team) => observerTeamBreach(obs, team) === null);
+      if (nt) return { ...d, action: { type: 'team_select', teamIds: nt }, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → with a teammate: not next round's tail leader (wiki gap 4)` } };
+    }
+    // 百科覆蓋缺口 5 `wcOberonHideWC`（wikicov/OberonHide.ts；百科 W156-4、W32-3）：奧伯倫確認隊上有夠多相認紅才藏。聽牌照舊（A1 不動）。關著：不變。
+    if (d.action.type === 'quest_vote' && d.action.vote === 'fail' && oberonHideNowWC(this.baseline.tuning, obs, true)) {
+      return this.ruleDecision(obs, { type: 'quest_vote', vote: 'success' }, 'oberon: a sure recognised red on the mission fails it (wiki gap 5)');
+    }
     // RSI red-blue `redHideMidRB` (owner 12/03「出失敗的時機與機率」): a red alone on an R3+ mission before red's match point plays success at a rate (A1 untouched).
     if (d.action.type === 'quest_vote' && d.action.vote === 'fail' && (this.baseline.tuning.redHideMidRB ?? 0) > 0
       && redHideMidFlip(this.baseline.tuning, obs, true)) {
       return this.ruleDecision(obs, { type: 'quest_vote', vote: 'success' }, 'red: hide on this mission (RSI red-blue mixing)');
+    }
+    // RSI red-blue round 3 (RsiRedBlueR3.ts; docs/ai/rsi/PAPERS.md): human-mimic votes / cards, wiki-derived vote habits, Merlin's pivotal-only
+    // signals, red's public-belief guard. Red hard constraints keep their vote; an approve passes the observer rules and, for blue, the vote gates
+    // (Merlin on the team: the loyal-style approve, must-fail gate off as in decideBase). Off: never evaluated.
+    if (d.action.type === 'team_vote' && r3VoteOn(this.baseline.tuning)) {
+      const t = this.baseline.tuning;
+      const team = obs.proposedTeam ?? [];
+      const merlinOn = obs.myRole === 'merlin' && team.includes(obs.myPlayerId);
+      const r3 = r3Vote(t, obs, d.action.vote, {
+        redHard: obs.myTeam === 'evil' && (!!leaderSelfApproveReason(t, obs) || oberonMatchPointReject(t, obs) || redVouchOnTeamReject(t, obs)
+          || redMatchPointApprove(t, obs) || mordredSoloApproveVote(t, obs) || redMatchPointDecisiveApprove(t, obs)),
+        observerOk: () => observerVoteBreach(obs, obs.myPlayerId, team) === null,
+        blueApproveOk: () => {
+          if (merlinOn) return goodVoteGate(obs, { ...this.gates, mustFail: false }) === null;
+          if (goodVoteGate(obs, this.gates) !== null || ownVoteRejects(t, obs, team)) return false;
+          if (obs.myRole === 'merlin' && team.some((id) => obs.knownEvils.includes(id))) return false;
+          const thumbs = obs.knownWizards ?? [];
+          return !(obs.myRole === 'percival' && (obs.currentRound ?? 1) >= 3 && thumbs.length >= 2 && thumbs.every((id) => team.includes(id)));
+        },
+      });
+      if (r3) return this.ruleDecision(obs, { type: 'team_vote', vote: r3.vote }, r3.why);
+    }
+    if (d.action.type === 'quest_vote' && r3CardOn(this.baseline.tuning)) {
+      const r3 = r3Card(this.baseline.tuning, obs, d.action.vote);
+      if (r3) return this.ruleDecision(obs, { type: 'quest_vote', vote: r3.card }, r3.why);
     }
     return d;
   }

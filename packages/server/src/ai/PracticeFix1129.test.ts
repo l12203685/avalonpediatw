@@ -28,7 +28,8 @@ function setup(record: string[], ask: ScenarioAsk, tuning: AgentTuning) {
 }
 
 const ON: AgentTuning = { ...DEFAULT_AGENT_TUNING };
-const OFF: AgentTuning = { ...DEFAULT_AGENT_TUNING, practiceFix1129: 0 };
+// 共識層（PR #410，藍方位元預設開）會換掉這一隊；「關」量的是練習局原本的派法，所以共識層也關
+const OFF: AgentTuning = { ...DEFAULT_AGENT_TUNING, practiceFix1129: 0, consensusLayerRB: 0 };
 const sorted = (ids: readonly string[]): string[] => [...ids].sort();
 
 describe('practiceFix1129 bit 1 — no re-proposal of a successful team the leader proves held a red', () => {

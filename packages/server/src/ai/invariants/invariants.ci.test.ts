@@ -1,7 +1,7 @@
 /**
  * Invariant harness — CI sample (logic-first plan §5.2; docs/ai/logic_first.md).
  *
- * 60 fixed replay games (the first 60 replayable games of the 牌譜, with the
+ * 60 canonical replay games (stable ascending sheet IDs first, with the
  * loyal-leader probe) and 30 self-play games (seeds 7101 / 7102 / 7103, ten
  * games each), production default tuning; since the 2026-10-26 review also
  * 5-, 7- and 9-player self-play (seeds 7101 / 7102, five games each) and
@@ -17,15 +17,15 @@
  *     no rule is pending — the ratchet stays for the next new rule);
  *   - the registered exemptions are counted (the R1–R2 normal-vote rule);
  *   - 0 ForwardAgent fallbacks.
- * The full run (all 1970 replays + 2000 self-play games) is
- * `scripts/invariantHarness.ts`; its first run reproduces the logic audit's
- * counts (docs/ai/logic_first.md §4).
+ * The full canonical replay run is `scripts/invariantHarness.ts`.
+ * Historical 1970-game baseline: docs/ai/logic_first.md §4.
  */
 import { describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import { DEFAULT_AGENT_TUNING } from '../AgentTuning';
-import { parseReplayGame, rowsFromSheet, type ReplayGame } from '../benchmark/sheetsReplay';
+import type { ReplayGame } from '../benchmark/sheetsReplay';
+import { loadGameDbReplays, orderReplayAuditGames } from '../benchmark/gameDbReplay';
 import { INVARIANTS } from './catalog';
 import { auditReplayGame, auditSelfPlay, emptyResult, type HarnessResult } from './sources';
 import { staticResultReads } from './staticScan';
@@ -71,16 +71,12 @@ const PENDING_BASELINE: Record<'replay' | 'probe' | 'selfplay', Record<string, n
 };
 
 function loadGames(n: number): ReplayGame[] {
-  const cache = path.resolve(__dirname, '../../../sheets_cache.json');
-  const data = JSON.parse(fs.readFileSync(cache, 'utf8')) as Record<string, string[][]>;
-  const games: ReplayGame[] = [];
-  for (const row of rowsFromSheet(data['牌譜'] ?? [])) {
-    if (games.length >= n) break;
-    if (!(row['文字記錄'] ?? '').trim()) continue;
-    const r = parseReplayGame(row);
-    if (r.ok) games.push(r.game);
-  }
-  return games;
+  const db = path.resolve(__dirname, '../../../game_db.json');
+  const data: unknown = JSON.parse(fs.readFileSync(db, 'utf8'));
+  const games = orderReplayAuditGames(loadGameDbReplays(data).games);
+  // Avoid a silently empty or reduced audit after a schema change.
+  expect(games.length).toBeGreaterThanOrEqual(n);
+  return games.slice(0, n);
 }
 
 describe('invariant harness — CI sample', () => {

@@ -2,14 +2,14 @@ name: Test & Lint
 
 on:
   push:
-    branches: [main, develop, 'claude/**', 'gpt/**']
+    branches: [main, 'claude/**', 'gpt/**']
     paths-ignore:
       - '**.md'
       - 'docs/**'
       - 'LICENSE'
       - 'avalon-game-records/**'
   pull_request:
-    branches: [main, develop]
+    branches: [main]
     paths-ignore:
       - '**.md'
       - 'docs/**'

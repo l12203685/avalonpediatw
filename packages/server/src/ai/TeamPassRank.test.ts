@@ -64,8 +64,9 @@ describe('teamPassRank', () => {
     for (const scope of [1, 2, 3, 4]) expect(decide(scope)).toBe(false);
   });
 
-  it('switch off = the average-suspicion scorer of before (approved)', () => {
-    expect(decide(0)).toBe(true);
+  it('switch off = the average-suspicion scorer of before (approved) — now the iron gate rejects it', () => {
+    // 鐵邏輯（IronGate.ts，站長 2026-12-05；沒有開關）：S1 在 3-1 派了湖說他壞的 S10（S1 若是好人 S10 就說謊、是紅：R-RED），S7 贊成那一隊（V-RED）——兩個都是讀成的鐵紅，這一隊有他們，派西開關關著也不贊成（V-RED）。
+    expect(decide(0)).toBe(false);
   });
 
   it('scopes: votes only, match point only', () => {

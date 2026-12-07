@@ -44,7 +44,10 @@ import { goodLakeHumanPool } from './BlueRound38';
 import { claimPossibleForGoodHolder, returnLakeOptions } from './belief/Certainty';
 import { redLakeDisguiseNow } from './Round50';
 import { redLakePlan92 } from './Round92';
+import { ironFixDeclare, ironLakeTargets } from './IronGate';
 import { merlinLakeMix82Now } from './Round82';
+import { consensusLakeRB } from './consensus/ConsensusTeam';
+import { tailLakeTargetWC } from './wikicov/TailLake';
 
 type Camp = 'good' | 'evil';
 
@@ -206,12 +209,24 @@ export function pickLakeTargetForTeam(
   validTargets: string[],
   tuning: AgentTuning = getDefaultAgentTuning(),
 ): string {
+  // 共識層的湖（consensusLayerRB；關著時原樣）
+  return consensusLakeRB(tuning, obs, pickLakeTargetForTeamBase(holderTeam, obs, validTargets, tuning), validTargets);
+}
+
+function pickLakeTargetForTeamBase(
+  holderTeam: Camp | undefined,
+  obs: PlayerObservation,
+  validTargets: string[],
+  tuning: AgentTuning,
+): string {
   // ── AgentTuning.returnLake（還湖，Edward 2026-10-26）──
   // The previous lake declared this holder red and a publicly certain-good seat may be laked: return
   // the lake to it (first by seat order). Not doing so admits being red (Certainty A2), so a red holder
   // does it too.
   // 表壞認定規則（ObserverRules.ts；站長 2026-11-30）：不湖公開確定的紅；公開確定的好只有還湖可以；已經被公開證明是紅的持湖者照紅方策略、不把湖交給公開確定的好人。
   // RSI red-blue `redLakeShowBadRB`（站長 12/03 混同分類「湖中：要不要表壞」）：紅方以比例湖一個藍方不會湖的人（在旁觀規則過濾之前）。關：不算。
+  // 鐵邏輯（IronGate.ts／IronRead.ts，站長 2026-12-05；沒有開關）：湖鐵紅（L-RED）、湖鐵藍（L-BLUE，還湖除外）的目標先拿掉，所有路徑都一樣。
+  validTargets = ironLakeTargets(obs, validTargets);
   if (holderTeam === 'evil' && (tuning.redLakeShowBadRB ?? 0) > 0) {
     const bad = redLakeShowBadTarget(tuning, obs, validTargets);
     if (bad !== null) return bad;
@@ -221,6 +236,11 @@ export function pickLakeTargetForTeam(
   if (tuning.returnLake && !(sb && exposedRed(obs))) {
     const back = returnLakeOptions(obs, obs.myPlayerId, validTargets);
     if (back.length > 0) return back[0];
+  }
+  // 百科覆蓋缺口 7 `wcTailLakeWC`（wikicov/TailLake.ts；百科 W147-6、W147-27）：紅方兩勝或最後一湖，下一局的尾家可疑就湖他（定尾派）。關著：不變。
+  if (holderTeam === 'good' && (tuning.wcTailLakeWC ?? 0) > 0) {
+    const tail = tailLakeTargetWC(tuning, obs, validTargets);
+    if (tail !== null) return tail;
   }
 
   if (!isSmartLakeEnabled()) {
@@ -473,7 +493,8 @@ export function decideLakeClaimForTeam(
     const other: Camp = claim === 'good' ? 'evil' : 'good';
     return claimPossibleForGoodHolder(obs, obs.myPlayerId, targetId, other) ? other : null;
   }
-  return claim;
+  // 鐵邏輯（IronGate.ts；沒有開關）：和自己主觀視角矛盾的宣告（L-DECL）換成另一個說法。
+  return ironFixDeclare(obs, targetId, claim);
 }
 
 /** The evil holder's claim before the batch-1F guard (see `decideLakeClaimForTeam`). */

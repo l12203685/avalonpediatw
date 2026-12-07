@@ -18,6 +18,7 @@ import {
   CO_ANSWER_MARK,
   NO_SESSION_TEXT,
   analysisHiddenText,
+  ownFailNote,
   PROPOSE_USAGE,
   RATE_LIMITED_TEXT,
   SIM_HELP_TEXT,
@@ -28,7 +29,8 @@ import {
   simHelpText,
 } from '../bots/simulation/replies';
 import { SimEngine, type SimRequest } from '../bots/simulation/session';
-import { TEAM_SIZES } from '../bots/simulation/scenario';
+import { TEAM_SIZES, type PublicEvent } from '../bots/simulation/scenario';
+import type { Role } from '@avalon/shared';
 import { FAKE_NAMES, fixtureBank, fixtureBankWithMid } from './fixtures/simGames';
 
 const BANK = fixtureBank();
@@ -147,7 +149,8 @@ describe('2-5 and 3-5 starts, linked games first (Edward 2026-11-16)', () => {
     const text = (await say(e, '/模擬 3-5')) ?? '';
     expect(text.split('\n')[0]).toBe('【模擬瓦 M0000-3-5】你是 5家・莫甘娜，隊友 3 7');
     expect(text).toContain('\n157\nooo\n1246\n');
-    expect(text).toContain('\n1450\nooox\n0>4 o\n1246');
+    // 隊上只有自己一個紅、一張失敗 → 那張是自己出的（2026-12-05 群組：題目沒說失敗是不是自己出的）。
+    expect(text).toContain('\n1450\nooox（你出失敗）\n0>4 o\n1246');
     expect(text).not.toContain('第 2 局');
     expect(text).not.toContain('確定的事');
     expect(await say(e, '/派 1458')).toBe('【M0000-3-5】你派 1458：3 好 1 壞\n/分析 看完整解讀｜/區間 AI騎士 怎麼讀｜/公布');
@@ -196,14 +199,19 @@ describe('2-5 and 3-5 starts, linked games first (Edward 2026-11-16)', () => {
   it('刺殺: you are the assassin, see the whole record; only /刺 /公布 /結束; teammates refused; 公布 says hit/miss, Merlin and the real pick', async () => {
     const e = engine({ bank: async () => MID });
     const start = (await say(e, '/模擬 刺殺')) ?? '';
-    expect(start.split('\n')[0]).toBe('【模擬瓦 W0000-A】你是 7家・刺客，隊友 3 5');
+    // 站長 2026-12-05：刺殺時紅方全部開牌——其他紅方的座位和角色全列，奧伯倫（9家）也列，不是只有夜裡的「隊友 3 5」。
+    expect(start.split('\n').slice(0, 2)).toEqual(['【模擬瓦 W0000-A】你是 7家・刺客', '紅方全部開牌：5家 莫甘娜、3家 莫德雷德、9家 奧伯倫']);
+    expect(start).not.toContain('隊友 3 5');
     expect(start).toContain('\n13579\n12468 0+\nooooo\n');
     expect(start.split('\n').slice(-6)).toEqual([
       '三藍，輪到你刺', '同樣局面的其他局：/模擬 W0010 刺殺、/模擬 W0021 刺殺、/模擬 W0018 刺殺', '', '/刺 座位 作答', '/help 模擬', '/公布 (結束這題)',
     ]);
     for (const t of ['/派 123', '/分析', '/區間', '/區間 12=1']) expect(await say(e, t)).toBe('W0000-A 是刺殺題：用 /刺 座位 作答，/公布 看結果');
-    expect(await say(e, '/刺 3')).toBe('3家 是你的隊友，換一個座位。');
-    expect(await say(e, '/刺 7')).toBe('你就是刺客，換一個座位。');
+    expect(await say(e, '/刺 3')).toBe('3家 是紅方的莫德雷德（刺殺時紅方全部開牌），換一個座位。');
+    expect(await say(e, '/刺 5')).toBe('5家 是紅方的莫甘娜（刺殺時紅方全部開牌），換一個座位。');
+    // 奧伯倫夜裡看不到，但刺殺時開牌，也擋下來。
+    expect(await say(e, '/刺 9')).toBe('9家 是紅方的奧伯倫（刺殺時紅方全部開牌），換一個座位。');
+    expect(await say(e, '/刺 7')).toBe('你自己是刺客，換一個座位。');
     expect(await say(e, '/刺 2')).toBe('【W0000-A】你刺 2家（可以再刺一次改答案）\n/公布 看結果｜/結束');
     const miss = (await say(e, '/公布')) ?? '';
     // Edward 2026-11-17：公布＝配置、（刺殺題多一行刺中沒有）、原始結果、完整牌譜。
@@ -239,7 +247,7 @@ describe('2-5 and 3-5 starts, linked games first (Edward 2026-11-16)', () => {
     expect(await say(e, '/刺 2', G('B'))).toBe(`${CO_ANSWER_MARK}\n【W0000-A】收到（第 1 位作答）\n結果 /公布 時一起看`);
     expect(await say(e, '/刺 1', G('A'))).toBe('【W0000-A】收到（第 2 位作答）\n結果 /公布 時一起看');
     // A teammate is refused once, marked once.
-    expect(await say(e, '/刺 3', G('B'))).toBe(`${CO_ANSWER_MARK}\n3家 是你的隊友，換一個座位。`);
+    expect(await say(e, '/刺 3', G('B'))).toBe(`${CO_ANSWER_MARK}\n3家 是紅方的莫德雷德（刺殺時紅方全部開牌），換一個座位。`);
     expect(await say(e, '/刺 4', G('B'))).toBe(`${CO_ANSWER_MARK}\n【W0000-A】收到（第 1 位作答，第 2 次作答，最後一次算數）\n結果 /公布 時一起看`);
     const reveal = (await say(e, '/公布', G('A'))) ?? '';
     expect(reveal).toContain('作答（2 位）：\n第1位：刺 4家 ✗\n第2位：刺 1家 ✓ 刺中梅林');
@@ -414,7 +422,7 @@ describe('a whole exercise', () => {
         // 精簡牌譜沒有「輪到你派 N 人」：人數照目前第幾局（前面有幾行任務牌）算。
         let missions = 0;
         while (prompt.includes('/派 座位 作答')) {
-          missions += prompt.split('\n').filter((l) => /^[ox]+$/u.test(l)).length;
+          missions += prompt.split('\n').filter((l) => /^[ox]+(（你出失敗）)?$/u.test(l)).length;
           const size = TEAM_SIZES[missions];
           const team = [1, 2, 3, 4, 5].slice(0, size).map((s) => (s === seat ? 6 : s)).join('');
           const fb = (await sayN(`/派 ${team}`)) ?? '';
@@ -930,5 +938,19 @@ describe('similarSpotsLine 不洩漏角色（站長 2026-12-02）', () => {
     const line = similarSpotsLine(['FPPNS-3-2', 'K7Q2M-3-2', 'W0000-A', 'W0001-L1']);
     expect(line).toBe('同樣局面的其他局：/模擬 FPPNS 3-2、/模擬 K7Q2M 3-2、/模擬 W0000 刺殺、/模擬 W0001 L1');
     expect(line).not.toMatch(/梅林|派西|莫甘娜|刺客|莫德雷德|奧伯倫|忠臣/u);
+  });
+});
+
+describe('ownFailNote (2026-12-05)', () => {
+  const game = { seatRoles: ['loyal', 'mordred', 'oberon', 'percival', 'merlin', 'loyal', 'loyal', 'assassin', 'morgana', 'loyal'] as Role[] };
+  const quest = (teamSeats: number[], failCount: number) =>
+    ({ kind: 'quest', round: 2, teamSeats, successCount: teamSeats.length - failCount, failCount, failed: failCount > 0 }) as Extract<PublicEvent, { kind: 'quest' }>;
+  it('says you played fail only when the fails equal the reds on the team', () => {
+    expect(ownFailNote(quest([5, 8, 9, 10], 1), 10, game)).toBe(''); // 10 is blue
+    expect(ownFailNote(quest([3, 5, 6, 7], 1), 3, game)).toBe('（你出失敗）'); // the only red on the team
+    expect(ownFailNote(quest([3, 5, 8, 9], 1), 3, game)).toBe(''); // three reds, one fail: can't tell
+    expect(ownFailNote(quest([3, 5, 8, 9], 3), 8, game)).toBe('（你出失敗）');
+    expect(ownFailNote(quest([3, 5, 6, 7], 0), 3, game)).toBe('');
+    expect(ownFailNote(quest([4, 5, 6, 7], 1), 3, game)).toBe(''); // not on the team
   });
 });

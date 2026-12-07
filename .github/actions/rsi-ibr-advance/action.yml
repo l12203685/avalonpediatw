@@ -21,7 +21,7 @@ inputs:
     default: '20'
 outputs:
   phase:
-    description: 下一階段 screen／confirm／big／idle／done
+    description: 下一階段 screen／confirm／big／fill／idle／done
     value: ${{ steps.a.outputs.phase }}
   done:
     value: ${{ steps.a.outputs.done }}
@@ -91,7 +91,7 @@ runs:
         path: ${{ runner.temp }}/next/
         retention-days: 30
     - uses: actions/upload-artifact@v4
-      if: steps.a.outputs.phase == 'screen' || steps.a.outputs.phase == 'confirm' || steps.a.outputs.phase == 'big'
+      if: steps.a.outputs.phase == 'screen' || steps.a.outputs.phase == 'confirm' || steps.a.outputs.phase == 'big' || steps.a.outputs.phase == 'fill'
       with:
         name: ibr-cfg-${{ inputs.tag }}
         path: ${{ runner.temp }}/cfgout/

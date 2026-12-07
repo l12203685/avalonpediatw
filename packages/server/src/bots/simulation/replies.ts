@@ -59,7 +59,7 @@ import {
 } from './reading';
 import { serialiseRecord } from './bankCodec';
 import type { ReplayGame } from '../../ai/benchmark/sheetsReplay';
-import { FAILS_REQUIRED, isRed, type PublicEvent, type Sight, type SimGame } from './scenario';
+import { FAILS_REQUIRED, assassinationReds, isRed, type PublicEvent, type Sight, type SimGame } from './scenario';
 import { maskDigits, seatChar, seatList, seatsOfMask, sortSeats, teamDigits } from './seats';
 import type { EndedReason } from './session';
 import type { AiPicks, AiReading } from './aiRead';
@@ -240,6 +240,16 @@ export function identityLine(seat: number, role: Role, sight: Sight): string {
   }
 }
 
+/**
+ * 紅方自己在隊上、任務有失敗時，自己出了什麼（2026-12-05 群組：奧伯倫湖中題沒說那張失敗是不是自己出的）。
+ * 好人只能出成功，所以失敗張數剛好等於隊上紅的人數時，隊上每個紅都出了失敗 → 回「（你出失敗）」；推不出來就是空字串。
+ */
+export function ownFailNote(e: Extract<PublicEvent, { kind: 'quest' }>, viewerSeat: number, game: Pick<SimGame, 'seatRoles'>): string {
+  if (e.failCount <= 0 || !e.teamSeats.includes(viewerSeat) || !isRed(game.seatRoles[viewerSeat - 1])) return '';
+  const redsOnTeam = e.teamSeats.filter((s) => isRed(game.seatRoles[s - 1])).length;
+  return e.failCount === redsOnTeam ? '（你出失敗）' : '';
+}
+
 function anomalyTokens(p: Pick<ProposalEvent, 'plusSeats' | 'minusSeats'>): string {
   let s = '';
   if (p.minusSeats.length) s += ` ${teamDigits(p.minusSeats)}-`;
@@ -295,7 +305,7 @@ export function eventLines(events: readonly PublicEvent[], viewerSeat: number, g
       lines.push(`第 ${round} 局：`);
     }
     if (e.kind === 'proposal') lines.push(proposalLine(e, { showOutcome: true }));
-    else if (e.kind === 'quest') lines.push(questLine(e));
+    else if (e.kind === 'quest') lines.push(questLine(e) + ownFailNote(e, viewerSeat, game));
     else lines.push(lakeLine(e, viewerSeat, game));
   }
   return lines;
@@ -327,7 +337,7 @@ export function compactLakeLine(e: Extract<PublicEvent, { kind: 'lake' }>, viewe
 
 export function compactEventLines(events: readonly PublicEvent[], viewerSeat: number, game: SimGame): string[] {
   return events.map((e) =>
-    e.kind === 'proposal' ? compactProposalLine(e) : e.kind === 'quest' ? compactQuestLine(e) : compactLakeLine(e, viewerSeat, game),
+    e.kind === 'proposal' ? compactProposalLine(e) : e.kind === 'quest' ? compactQuestLine(e) + ownFailNote(e, viewerSeat, game) : compactLakeLine(e, viewerSeat, game),
   );
 }
 
@@ -411,14 +421,26 @@ export function assassinFooter(shared?: boolean, resultsPrivate?: boolean): stri
 export const ASSASSIN_FOOTER = assassinFooter(false);
 
 /**
- * 刺殺題的開題（Threads 週一「刺殺梅林」）：你是刺客，看得到紅方隊友（奧伯倫除外）和整局的公開紀錄，三藍之後輪到你刺。
+ * 刺殺題的紅方那一行（站長 2026-12-05：「模擬的刺殺應該給所有紅方的位置和角色 不是只給夜間資訊」）：
+ * 刺殺時紅方全部開牌討論，所以其他紅方的座位和角色全部列出來，奧伯倫也列（`assassinationReds`）。
+ * 例：「紅方全部開牌：5家 莫甘娜、8家 莫德雷德、7家 奧伯倫」。
+ */
+export function assassinationRedLine(game: Pick<SimGame, 'seatRoles'>, seat: number): string {
+  const reds = assassinationReds(game, seat);
+  return reds.length ? `紅方全部開牌：${reds.map((m) => `${seatLabel(m.seat)} ${ROLE_ZH[m.role]}`).join('、')}` : '紅方只有你一個';
+}
+
+/**
+ * 刺殺題的開題（Threads 週一「刺殺梅林」）：你是刺客，刺殺時紅方全部開牌（其他紅方的座位和角色都知道，含奧伯倫），
+ * 看得到整局的公開紀錄，三藍之後輪到你刺。開題的人是其他紅方角色時也一樣。
  */
 export function formatAssassinStart(input: Omit<StartInput, 'decision'>): string {
-  const { game, seat, sight, shown, platform } = input;
+  const { game, seat, shown, platform } = input;
   const parts: ReplyPart[] = [];
   if (input.replacedId) parts.push({ text: `（上一題 ${input.replacedId} 已結束，換這一題）` });
-  parts.push({ text: `【模擬瓦 ${input.exerciseId}】${identityLine(seat, game.seatRoles[seat - 1], sight)}` });
+  parts.push({ text: `【模擬瓦 ${input.exerciseId}】你是 ${seatLabel(seat)}・${ROLE_ZH[game.seatRoles[seat - 1]]}` });
   if (input.theme) parts.push({ text: `（今天${input.theme}）` });
+  parts.push({ text: assassinationRedLine(game, seat) });
   parts.push({ text: codeBlock(compactEventLines(shown, seat, game), platform) });
   parts.push({ text: '三藍，輪到你刺' });
   if (input.similar?.length) parts.push({ text: similarSpotsLine(input.similar) });
@@ -456,8 +478,9 @@ export function notAssassinText(exerciseId: string): string {
   return `${exerciseId} 不是刺殺題：用 /派 座位 作答（刺殺題：/模擬 刺殺）`;
 }
 
-export function killTeammateText(target: number, self: boolean): string {
-  return self ? '你就是刺客，換一個座位。' : `${seatLabel(target)} 是你的隊友，換一個座位。`;
+/** /刺 刺到紅方（自己或其他紅方，含奧伯倫）：擋下來，說那一家是紅方的什麼角色。 */
+export function killTeammateText(target: number, self: boolean, role: Role): string {
+  return self ? `你自己是${ROLE_ZH[role]}，換一個座位。` : `${seatLabel(target)} 是紅方的${ROLE_ZH[role]}（刺殺時紅方全部開牌），換一個座位。`;
 }
 
 // ─── 湖中題（站長 2026-11-27） ───────────────────────────────────────────
@@ -1253,7 +1276,7 @@ const HELP_ANALYSIS_WORDS = '剛剛那次 /派 的完整解讀（真人怎麼派
 const HELP_MID_WORDS = '從那一局第 5 次（尾派）或第 5 局開始，坐那次的隊長（2-5、3-5 有篩；4局＝第 4 局忠臣當隊長的任何一次；可以加角色、座位）';
 /** 什麼都沒指定的 /模擬（2026-11-19：抽一局，從最值得想的 spot 開始，見 spotValue.ts）。 */
 const HELP_RANDOM_WORDS = '抽一局，從這局最值得想的地方開始（最後附同樣局面的其他局）';
-const HELP_KILL_WORDS = '刺殺題：你是刺客，看完整局後 /刺 座位';
+const HELP_KILL_WORDS = '刺殺題：你是刺客，紅方全部開牌、看完整局後 /刺 座位';
 const HELP_TODAY_WORDS = '每週主題：一刺殺 二派西 三1-5 四3-5 五2-5 六第4局忠臣 日第5局';
 
 /** 牌譜怎麼讀和術語（2026-11-16 起回覆裡不再重複解釋，集中在說明）。 */
