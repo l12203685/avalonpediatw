@@ -59,11 +59,11 @@ def correction_kind(c: Mapping[str, Any]) -> str:
     return "other"
 
 
-def build(srv: Path, sha: str) -> dict[str, Any]:
+def build(srv: Path, sha: str, *, forced_facts: tuple[Path, str, str] | None = None) -> dict[str, Any]:
     sys.path.insert(0, str(srv))
     import console_export as CE  # noqa: E402  (packages/server)
 
-    inputs = CE.load_inputs(srv, None)
+    inputs = CE.load_inputs(srv, None, forced_facts=forced_facts)
     rows = CE.problem_rows(inputs["db"]["games"], inputs["excluded"], inputs["sources"], inputs["texts"])
     records, _missing = CE.problem_records(rows, inputs["sources"], inputs["texts"], inputs["snapshot"], None)
     pub_records: dict[str, Any] = {}
@@ -89,9 +89,23 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", required=True)
     ap.add_argument("--srv", default=str(ROOT / "packages" / "server"))
     ap.add_argument("--sha", default="")
+    ap.add_argument("--forced-facts", help="opt-in: private evidence from the same stats run as game_db.json")
+    ap.add_argument("--forced-facts-batch", help="batch token from the producer step")
+    ap.add_argument("--forced-facts-sha256", help="digest from the producer step")
     a = ap.parse_args(argv)
     sha = a.sha or subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
-    data = build(Path(a.srv), sha)
+    args = (a.forced_facts, a.forced_facts_batch, a.forced_facts_sha256)
+    if any(arg is not None for arg in args):
+        try:
+            if not all(args):
+                raise ValueError("incomplete evidence")
+            data = build(Path(a.srv), sha, forced_facts=(Path(args[0]), args[1], args[2]))
+        except (ValueError, OSError, KeyError, TypeError, IndexError, AttributeError, SystemExit):
+            print("public problem games: current evidence or database disagrees; previous list left untouched",
+                  file=sys.stderr)
+            return 1
+    else:
+        data = build(Path(a.srv), sha)
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
