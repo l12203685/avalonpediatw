@@ -61,7 +61,8 @@ FIELD = re.compile(r"(結果|刺殺|日期|線上／面對面|湖中女神|投�
 # Inputs
 # ---------------------------------------------------------------------------
 
-def load_inputs(srv: Path, with_proavalon: bool | None = None) -> dict[str, Any]:
+def load_inputs(srv: Path, with_proavalon: bool | None = None, *,
+                forced_facts: tuple[Path, str, str] | None = None) -> dict[str, Any]:
     """Everything the export reads, from one packages/server directory (no network, no credentials). ProAvalon
     follows game_db.py: off by default since 2026-11-18 (G.INCLUDE_PROAVALON), on with --with-proavalon."""
     if with_proavalon is None:
@@ -72,14 +73,25 @@ def load_inputs(srv: Path, with_proavalon: bool | None = None) -> dict[str, Any]
     if not db or not games_doc or not records_doc:
         missing = [n for n, d in (("game_db.json", db), ("games_cache.json", games_doc), ("records_cache.json", records_doc)) if not d]
         raise SystemExit(f"console_export: {'、'.join(missing)} missing or empty in {srv}")
-    snapshot = load("sheets_cache.json")
-    texts = G.snapshot_texts(snapshot)
-    sources = G.dataset_sources(games_doc, texts)
+    if forced_facts is None:
+        snapshot = load("sheets_cache.json")
+        texts = G.snapshot_texts(snapshot)
+        sources = G.dataset_sources(games_doc, texts)
+    else:
+        # This proof only authenticates round numbers for unstructured Sheet games. The
+        # checked-in raw snapshot isn't current evidence and must not supply public details.
+        snapshot, texts = None, {}
+        sources = G.current_dataset_sources(games_doc, *forced_facts)
     sources += G.records_sources(records_doc)[0]
     sources += G.proavalon_sources(load("proavalon_games.json") if with_proavalon else None)
     G.apply_corrections(sources, load("game_db_corrections.json"))
     excluded: list[dict[str, Any]] = []
     rebuilt = G.build(sources, excluded)
+    if forced_facts is not None and (
+        db.get("format") != G.FORMAT or db.get("version") != G.VERSION
+        or db.get("games") != rebuilt or db.get("counts") != G.summarize(rebuilt, excluded)
+    ):
+        raise G.facts.FactsError("game database does not match this evidence and its current inputs")
     return {"db": db, "sources": sources, "texts": texts, "excluded": excluded, "rebuilt": rebuilt,
             "snapshot": snapshot, "records_doc": records_doc, "games_doc": games_doc}
 
@@ -176,9 +188,12 @@ def problem_rows(games: Sequence[Mapping[str, Any]], excluded: Sequence[Mapping[
                     if c["rule"] in G.EXCLUDE_RULES:
                         parts.append(plain(c["msg"]))
             if s.get("forced_rounds") and s["src"] == G.SRC_SHEET:
-                sizes, pending = per_round(texts.get(s["id"], ""))
+                raw = texts.get(s["id"])
+                sizes, pending = per_round(raw) if raw is not None else ([], 0)
                 for r in s["forced_rounds"]:
-                    if r <= len(sizes):
+                    if raw is None:  # The same-batch proof attests only the round, not the original text.
+                        parts.append(f"第 {r} 局的第 5 次提議沒有出任務")
+                    elif r <= len(sizes):
                         parts.append(f"第 {r} 局有 {sizes[r - 1][0]} 次提議（第 5 次提議沒有出任務）")
                     else:
                         parts.append(f"紀錄停在第 {r} 局第 {pending} 次提議，沒有任務結果")
