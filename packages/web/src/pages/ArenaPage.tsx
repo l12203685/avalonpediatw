@@ -14,6 +14,7 @@ import { openAiKnightsTab } from '../components/aiKnights/AiKnightsHub';
 import JoinKnightBlock from '../components/aiKnights/JoinKnightBlock';
 import DuoArenaBlock from '../components/aiKnights/DuoArenaBlock';
 import { AcdSummary } from '../components/arena/AcdSummary';
+import KnightRadarCard from '../components/arena/KnightRadarCard';
 
 /**
  * 擂台（AI騎士團的分頁，#arena）。不用登入。排行榜在瀏覽器裡讀 GitHub main 上的 arena/leaderboard.json
@@ -25,7 +26,7 @@ import { AcdSummary } from '../components/arena/AcdSummary';
  *   2. 哪些能在練習台對打（「可練習」）＋ 去練習。
  *   3. 想做自己的 AI騎士：一段話貼給你的 AI（JoinKnightBlock）。
  *   4. 擂台 5 對 5（站長 2026-12-03 裁定）：兩位騎士各坐 5 個座位的對戰結果（DuoArenaBlock；arena/duo-matches.json）。
- * 開關表、紅藍分、區間、樣本數、全騎士桌、「像不像」表都不放在頁面上（資料和 leaderboard.json 照舊）；
+ * 個別騎士的模擬戰績收在預設折疊的雷達明細；其他開關表、全騎士桌、「像不像」表仍不放在頁面上；
  * 細節見 community-bots/README.md、docs/BOTS.md（頁面最下面一個「進階（開發者）」連結）。
  */
 
@@ -151,9 +152,9 @@ function KnightRow({ bot: b, toDisplay }: { bot: ArenaBot; toDisplay: (text: str
     ? t('referenceStyle')
     : toDisplay(knightBlurb(b.style.replace(/^示範對手[。：:]\s*/, '')));
   return (
-    <li className="flex items-start gap-2 py-2 text-xs" data-testid="arena-row">
+    <li className="grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-start gap-x-2 py-2 text-xs" data-testid="arena-row">
       <span className="w-6 flex-shrink-0 pt-px text-right tabular-nums text-zinc-500">{strength === 'unrated' ? '—' : b.rank}</span>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0">
         <div className="flex min-w-0 flex-wrap items-center gap-1">
           <span className="break-all font-semibold text-white">{toDisplay(b.name)}</span>
           {b.source === 'example' && <span className="rounded border border-zinc-700 px-1 text-[10px] text-zinc-400">{t('example')}</span>}
@@ -166,10 +167,14 @@ function KnightRow({ bot: b, toDisplay }: { bot: ArenaBot; toDisplay: (text: str
         </div>
         <p className="mt-0.5 line-clamp-2 break-words leading-relaxed text-zinc-400 sm:line-clamp-1" title={style}>{style}</p>
       </div>
-      <div className="flex-shrink-0 text-right">
+      <div className="text-right">
         <span className="block text-sm font-bold tabular-nums">{strength === 'unrated' ? '—' : fmtRating(b.rating.overall)}</span>
         <span className={`block text-[10px] ${STRENGTH_CLS[strength]}`}>{t(strength)}</span>
       </div>
+      <details className="col-start-2 col-end-4 min-w-0" data-testid="knight-radar-details">
+        <summary className="w-fit cursor-pointer rounded py-1 font-medium text-violet-300">{t('radarTitle')}</summary>
+        <KnightRadarCard bot={b} />
+      </details>
     </li>
   );
 }
