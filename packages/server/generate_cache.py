@@ -6560,7 +6560,7 @@ def publish_game_db_facts(dataset: Mapping[str, Any], merged: GameLogMerge, path
     try:
         batch, digest = facts.produce(dataset, merged.primary_rows, path,
                                       eligible=gd.forced_facts_eligible(gd.dataset_sources(dataset)),
-                                      sheet_game_id=sheet_game_id, raw_forced_rounds=gd.raw_forced_rounds)
+                                      sheet_game_id=sheet_game_id, raw_sheet_facts=gd.raw_sheet_rule_facts)
     except (facts.FactsError, OSError):
         print("::warning title=Game database facts unavailable::Fresh private evidence could not be sealed; keep the previous game database.")
         return
