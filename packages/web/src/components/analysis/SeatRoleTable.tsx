@@ -1,3 +1,4 @@
+import { addCounts } from '../../utils/analysisDisplay';
 import { Loader } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { outcomeBlocks, roleFaction, theorySettings, type OutcomeCounts } from '../../services/api';
@@ -24,14 +25,6 @@ interface SeatRoleRow {
 }
 
 const BLOCKS: readonly MetricBlockKey[] = ['mission', 'assassination', 'final'];
-
-function addCounts(a: OutcomeCounts | undefined, b: OutcomeCounts): OutcomeCounts {
-  return {
-    三紅: (a?.三紅 ?? 0) + b.三紅,
-    三藍死: (a?.三藍死 ?? 0) + b.三藍死,
-    三藍活: (a?.三藍活 ?? 0) + b.三藍活,
-  };
-}
 
 export default function SeatRoleTable(): JSX.Element {
   const { t } = useTranslation('common');

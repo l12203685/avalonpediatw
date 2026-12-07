@@ -1,3 +1,4 @@
+import { seatText } from './seatDisplay';
 /**
  * 網站「百科AI 對局」頁的型別與純函式（Edward 2026-11-05：「只要有百科AI參與的牌局就自動記錄在網站&DC上 我們可以直接針對AI的動作作反饋」）。
  *
@@ -39,7 +40,6 @@ const ROLE_ZH: Readonly<Record<string, string>> = {
 };
 export const roleZh = (role: string): string => ROLE_ZH[role] ?? role;
 /** 座位 10 寫成 0家。 */
-export const seatText = (seat: number): string => `${seat === 10 ? '0' : String(seat)}家`;
 export function seatsText(seats: readonly number[]): string {
   if (!seats.length) return '無';
   return `${[...seats].sort((a, b) => a - b).map((s) => (s === 10 ? '0' : String(s))).join('、')}家`;
@@ -157,3 +157,5 @@ export function decisionWhere(d: Pick<AiDecision, 'kind' | 'round' | 'attempt'>)
   if (d.kind === 'mission') return `第 ${d.round} 局${d.attempt ? `第 ${d.attempt} 次` : ''}任務`;
   return `第 ${d.round} 局第 ${d.attempt} 次`;
 }
+
+export { seatText };

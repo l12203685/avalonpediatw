@@ -1,3 +1,4 @@
+import { subscribeHashChannel } from '../../utils/hashChannel';
 import { useEffect, useState } from 'react';
 import { recordsHash, parseRecordsHash, type RecordCut } from '../../utils/records';
 
@@ -76,14 +77,7 @@ export function useRecordsCut(): RecordCut | null {
   const [raw, setRaw] = useState<string>(read);
   useEffect(() => {
     const sync = (): void => setRaw(read());
-    window.addEventListener('hashchange', sync);
-    window.addEventListener('popstate', sync);
-    window.addEventListener(RECORDS_EVENT, sync);
-    return (): void => {
-      window.removeEventListener('hashchange', sync);
-      window.removeEventListener('popstate', sync);
-      window.removeEventListener(RECORDS_EVENT, sync);
-    };
+    return subscribeHashChannel(RECORDS_EVENT, sync);
   }, []);
   return JSON.parse(raw) as RecordCut | null;
 }
@@ -110,14 +104,7 @@ export function useOpenRecords(): string | null {
   const [id, setId] = useState<string | null>(currentRecords);
   useEffect(() => {
     const sync = (): void => setId(currentRecords());
-    window.addEventListener('hashchange', sync);
-    window.addEventListener('popstate', sync);
-    window.addEventListener(RECORDS_EVENT, sync);
-    return (): void => {
-      window.removeEventListener('hashchange', sync);
-      window.removeEventListener('popstate', sync);
-      window.removeEventListener(RECORDS_EVENT, sync);
-    };
+    return subscribeHashChannel(RECORDS_EVENT, sync);
   }, []);
   return id;
 }

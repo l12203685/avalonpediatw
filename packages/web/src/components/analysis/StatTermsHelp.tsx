@@ -1,3 +1,4 @@
+import { useIsEn } from '../../hooks/useIsEn';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BarChart3, ChevronDown } from 'lucide-react';
@@ -36,11 +37,6 @@ const CHEMISTRY_GUIDES: ReadonlyArray<[string, string[]]> = [
   ['coWinMinusLose', ['analytics.deep.chemistry.guideCoWinMinusLose1', 'analytics.deep.chemistry.guideCoWinMinusLose2']],
   ['outcomePair', ['analytics.r6.tabsb.chemistry.pairDescription']],
 ];
-
-function useIsEn(): boolean {
-  const { i18n } = useTranslation('common');
-  return Boolean(i18n.language?.toLowerCase().startsWith('en'));
-}
 
 /** 可收合的一段 (原生 details，鍵盤、螢幕閱讀器都可用)。 */
 function Group({ id, title, children, defaultOpen = false }: {

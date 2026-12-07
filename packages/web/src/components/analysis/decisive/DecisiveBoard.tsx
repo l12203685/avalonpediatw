@@ -1,3 +1,4 @@
+import { rankClass } from '../ui/tokens';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader, AlertCircle } from 'lucide-react';
@@ -53,13 +54,6 @@ const TABLE_MAX_HEIGHT = 'max(15rem, calc(100vh - 25rem))';
 /** 0..1 → 百分比字串，只四捨五入一次；null → —。 */
 const pct = (x: number | null, digits = 0): string => (x === null ? '—' : `${(x * 100).toFixed(digits)}%`);
 const share = (k: number, n: number, digits = 0): string => pct(n > 0 ? k / n : null, digits);
-
-function rankClass(rank: number): string {
-  if (rank === 1) return 'text-amber-300';
-  if (rank === 2) return 'text-gray-200';
-  if (rank === 3) return 'text-orange-300';
-  return 'text-zinc-500';
-}
 
 const nonNeutral = (c: Pick<DecisiveCell, 'right' | 'wrong'>): number => c.right + c.wrong;
 

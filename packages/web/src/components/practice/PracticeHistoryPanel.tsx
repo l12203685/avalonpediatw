@@ -5,6 +5,7 @@
  * 列表：自己打過的練習局（伺服器存的；訪客＝同一個瀏覽器的身分，加上瀏覽器記得讀取碼的局）。
  * 打開一局：派票紀錄（每一次派隊、投票、任務、湖中；角色結束後公開）＋機器人每一步的理由，「這步怪怪的」和整局回饋照樣能按。
  */
+import { seatText } from '../../utils/seatDisplay';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, ChevronRight, ClipboardList, Loader2, RefreshCw } from 'lucide-react';
@@ -22,10 +23,6 @@ import {
 import { knightShortName } from '../../services/knights';
 import FullScoresheetLayout from '../FullScoresheetLayout';
 import { HistoryNote, PracticeReviewBody } from './PracticeReviewPanel';
-
-function seatText(seat: number): string {
-  return `${seat === 10 ? '0' : String(seat)}家`;
-}
 
 /** 台北時間「11/30 14:05」。 */
 function when(ms: number): string {

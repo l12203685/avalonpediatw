@@ -1,3 +1,4 @@
+import { BlockHeader } from '../ui/BlockHeader';
 import { useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StatTable, Term, type StatColumn, type StatTermKey, type Tone } from '../ui';
@@ -70,16 +71,6 @@ export const BLOCK_TERM: Readonly<Record<OutcomeBlockKey, StatTermKey>> = {
   assassination: 'killRate',
   final: 'redGameWinRate',
 };
-
-/** 兩行表頭：塊名 + 這格算的是什麼 (固定寬度，窄螢幕不撐開)。 */
-export function BlockHeader({ name, sub }: { name: ReactNode; sub: ReactNode }): JSX.Element {
-  return (
-    <span className="inline-flex flex-col items-center gap-0.5">
-      <span className="text-[11px] font-semibold text-zinc-300">{name}</span>
-      <span className="block max-w-[7.5rem] whitespace-normal text-[10px] font-normal leading-snug text-zinc-500">{sub}</span>
-    </span>
-  );
-}
 
 /** 有 outcomes 的列算三塊；沒有時 null。 */
 function withBlocks<R extends OutcomeGroupRow>(rows: readonly R[]): OutcomeGroupRowWithBlocks<R>[] {
@@ -177,3 +168,5 @@ export function OutcomeBlocksNote({ pending = false }: { pending?: boolean }): J
   if (!pending) return null;
   return <p className="text-[10px] leading-relaxed text-amber-300/80">{t('analytics.r6.teams.blocks.pendingNote')}</p>;
 }
+
+export { BlockHeader };

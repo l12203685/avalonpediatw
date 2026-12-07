@@ -99,3 +99,11 @@ export function outcomeTotal(counts: Partial<OutcomeCounts> | null | undefined):
   if (!counts) return 0;
   return OUTCOME_ORDER.reduce((sum, k) => sum + (isFiniteNum(counts[k]) ? Math.max(0, counts[k] as number) : 0), 0);
 }
+
+/** 名次配色：前三名各有顏色，其餘弱化。 */
+export function rankClass(rank: number): string {
+  if (rank === 1) return 'text-amber-300';
+  if (rank === 2) return 'text-gray-200';
+  if (rank === 3) return 'text-orange-300';
+  return 'text-zinc-500';
+}

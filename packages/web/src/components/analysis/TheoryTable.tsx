@@ -1,3 +1,4 @@
+import { rankClass } from './ui/tokens';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useGameStore } from '../../store/gameStore';
@@ -83,13 +84,6 @@ export function sortTheoryRows(rows: readonly Row[], key: TheorySortKey): Row[] 
     if (ca !== cb) return cb - ca;
     return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
   });
-}
-
-function rankClass(rank: number): string {
-  if (rank === 1) return 'text-amber-300';
-  if (rank === 2) return 'text-gray-200';
-  if (rank === 3) return 'text-orange-300';
-  return 'text-zinc-500';
 }
 
 export default function TheoryTable({
