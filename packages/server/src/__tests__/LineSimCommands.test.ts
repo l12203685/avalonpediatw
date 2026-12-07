@@ -394,7 +394,9 @@ describe('mirror group', () => {
     const h = setup();
     await deliver(h, groupText('/模擬 忠臣 4', 'k1', 'rk1'));
     // The group start reply tells the owner others may help and /公布 or /結束 ends it for everyone.
-    expect(h.replies.at(-1)?.messages[0].text.split('\n').at(-1)).toBe('/公布 (結束這題)');
+    expect(h.replies.at(-1)?.messages[0].text.split('\n').at(-2)).toBe('/公布 (結束這題)');
+    // 2026-12-08（#407）：最後一行是這一題用到的記號。
+    expect(h.replies.at(-1)?.messages[0].text.split('\n').at(-1)).toBe('記號：一行一次派票，數字＝隊員（0＝0家）｜「1+」＝1家在隊外投贊成（沒寫的＝隊內贊成、隊外反對）');
     expect(h.replies.at(-1)?.messages[0].text).toContain('/派 座位 作答 (沒開題的人也能作答，結果 /公布 時一起看)');
     const fromU2 = { ...groupText(typed('/派 469'), 'k2', 'rk2'), source: { type: 'group', groupId: GROUP, userId: 'U2' } };
     await deliver(h, fromU2);

@@ -360,6 +360,28 @@ export function compactEventLines(events: readonly PublicEvent[], viewerSeat: nu
 export const HELP_HINT = '/help 模擬';
 
 /**
+ * 開題訊息最後一行的記號說明（站長決定 #407「模擬瓦題目的記號提示」，建議 (a)）：12/3–12/4 兩天內有 3 次把精簡牌譜的記號看錯
+ * （任務牌 ooox、派票後面的 +／-、湖 0>9 x）。只講這一題牌譜裡出現的那幾種；前面還沒有派票（沒有牌譜）就不加。
+ * 完整的說明照舊在 /help 模擬。
+ */
+export function notationLine(shown: readonly PublicEvent[]): string {
+  const proposals = shown.filter((e): e is ProposalEvent => e.kind === 'proposal');
+  if (proposals.length === 0) return '';
+  const bits: string[] = ['一行一次派票，數字＝隊員（0＝0家）'];
+  const plus = proposals.some((p) => p.plusSeats.length > 0);
+  const minus = proposals.some((p) => p.minusSeats.length > 0);
+  if (plus || minus) {
+    const marks: string[] = [];
+    if (plus) marks.push('「1+」＝1家在隊外投贊成');
+    if (minus) marks.push('「1-」＝1家在隊內投反對');
+    bits.push(`${marks.join('、')}（沒寫的＝隊內贊成、隊外反對）`);
+  }
+  if (shown.some((e) => e.kind === 'quest')) bits.push('ooox＝這一隊出發的任務牌（o 成功、x 失敗）');
+  if (shown.some((e) => e.kind === 'lake')) bits.push('「0>9 x」＝0家湖 9家、說他是紅方（o＝說好人）');
+  return `記號：${bits.join('｜')}`;
+}
+
+/**
  * 大家都看得到回覆的聊天室（LINE 群組、公開的 Discord 頻道）：開題回覆的最後一行
  * （題主知道別人可以代答、/公布 /結束 是對整題的）。2026-11-16 起只在開題講一次。
  */
@@ -425,6 +447,7 @@ export function formatStart(input: StartInput): string {
   else parts.push({ text: codeBlock(compactEventLines(shown, seat, game), platform) });
   if (input.similar?.length) parts.push({ text: similarSpotsLine(input.similar) });
   parts.push({ text: `\n${answerFooter(input.shared, input.resultsPrivate)}` });
+  parts.push({ text: notationLine(shown), optional: true });
   return assembleReply(parts);
 }
 
@@ -461,6 +484,7 @@ export function formatAssassinStart(input: Omit<StartInput, 'decision'>): string
   parts.push({ text: '三藍，輪到你刺' });
   if (input.similar?.length) parts.push({ text: similarSpotsLine(input.similar) });
   parts.push({ text: `\n${assassinFooter(input.shared, input.resultsPrivate)}` });
+  parts.push({ text: notationLine(shown), optional: true });
   return assembleReply(parts);
 }
 
@@ -516,6 +540,7 @@ export function formatLakeStart(input: Omit<StartInput, 'decision'> & { fails: s
   parts.push({ text: `湖中女神在你手上（${input.fails}），要湖誰？可以湖：${input.targets.map(seatLabel).join(' ')}` });
   if (input.similar?.length) parts.push({ text: similarSpotsLine(input.similar) });
   parts.push({ text: `\n${lakeFooter(input.shared, input.resultsPrivate)}` });
+  parts.push({ text: notationLine(shown), optional: true });
   return assembleReply(parts);
 }
 
