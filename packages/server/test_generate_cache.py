@@ -26,6 +26,7 @@ import json
 import math
 import os
 import stat
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -44,7 +45,8 @@ FAKE_KEY = {
     "client_email": "stats-bot@fake-project.iam.gserviceaccount.com",
     "private_key": "-----BEGIN PRIVATE KEY-----\nSECRET-MARKER\n-----END PRIVATE KEY-----\n",
 }
-CI_ENV = ("GITHUB_ACTIONS", "GITHUB_STEP_SUMMARY", gc.ENV_CREDENTIALS_FILE, gc.ENV_CREDENTIALS_JSON, gc.ENV_SHEET_ID, gc.ENV_AS_OF)
+CI_ENV = ("GITHUB_ACTIONS", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY", gc.ENV_CREDENTIALS_FILE,
+          gc.ENV_CREDENTIALS_JSON, gc.ENV_SHEET_ID, gc.ENV_AS_OF)
 AS_OF = dt.date(2026, 10, 12)
 
 # The LEADERBOARD_CONFIG every hand-computed example below was worked out with. The whole module
@@ -4474,6 +4476,134 @@ class DatasetEndToEndTest(unittest.TestCase):
         self.assertEqual(rc, 0, log)
         self.assertTrue((other / "g.json").exists())
         self.assertFalse(self.games_file().exists())
+
+
+class CachePairCliTest(unittest.TestCase):
+    """Run the workflow's actual Python entry point with an offline Google client."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.analysis = self.root / "analysis_cache.json"
+        self.games = self.root / "games_cache.json"
+        self.github_output = self.root / "github_output"
+        self.sheet = self.root / "sheet.json"
+        self.tabs = fake_tabs()
+        # Only stub Google's auth and Sheet client. The CLI, parsers, guards, and disk writes are real.
+        (self.root / "sitecustomize.py").write_text(
+            '''import json
+import os
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+class WorksheetNotFound(Exception):
+    pass
+
+def worksheet(name):
+    tabs = json.loads(Path(os.environ["AVALON_TEST_SHEET"]).read_text(encoding="utf-8"))
+    if name not in tabs:
+        raise WorksheetNotFound(name)
+    return SimpleNamespace(get_all_values=lambda: tabs[name])
+
+sys.modules["gspread"] = SimpleNamespace(
+    exceptions=SimpleNamespace(WorksheetNotFound=WorksheetNotFound),
+    authorize=lambda _: SimpleNamespace(open_by_key=lambda _: SimpleNamespace(worksheet=worksheet)),
+)
+sys.modules["google.oauth2.service_account"] = SimpleNamespace(
+    Credentials=SimpleNamespace(from_service_account_info=lambda *args, **kwargs: object()),
+)
+''',
+            encoding="utf-8",
+        )
+
+    def run_cli(self, *args: str, output: Path | None = None, as_of: dt.date = AS_OF
+                ) -> tuple[subprocess.CompletedProcess[str], dict[str, str]]:
+        self.sheet.write_text(json.dumps(self.tabs, ensure_ascii=False), encoding="utf-8")
+        self.github_output.write_text("", encoding="utf-8")  # GitHub gives each step its own file.
+        env = {k: v for k, v in os.environ.items() if k not in CI_ENV}
+        env.update({"PYTHONPATH": str(self.root), "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1",
+                    "AVALON_TEST_SHEET": str(self.sheet), "GITHUB_ACTIONS": "true",
+                    "GITHUB_OUTPUT": str(self.github_output), gc.ENV_CREDENTIALS_JSON: json.dumps(FAKE_KEY),
+                    gc.ENV_AS_OF: as_of.isoformat()})
+        result = subprocess.run(
+            [sys.executable, gc.__file__, "--output", str(output or self.analysis),
+             "--games-output", str(self.games), *args],
+            env=env, capture_output=True, text=True, encoding="utf-8", timeout=30, check=False,
+        )
+        receipt = dict(line.split("=", 1) for line in self.github_output.read_text(encoding="utf-8").splitlines())
+        return result, receipt
+
+    def assert_cli(self, expected_rc: int, expected_receipt: dict[str, str], candidate_allowed: bool,
+                   *args: str, output: Path | None = None, as_of: dt.date = AS_OF) -> None:
+        result, receipt = self.run_cli(*args, output=output, as_of=as_of)
+        self.assertEqual(result.returncode, expected_rc, result.stdout + result.stderr)
+        self.assertEqual(receipt, expected_receipt)
+        # Future caller's first gate; matching batch keys and TS parity are still separate checks.
+        self.assertEqual(result.returncode == 0 and receipt.get("cache_pair") == "written", candidate_allowed)
+        self.assertNotIn("SECRET-MARKER", result.stdout + result.stderr)
+
+    def test_written_and_unchanged_pair(self) -> None:
+        self.assert_cli(0, {"games_dataset": "ok", "cache_pair": "written"}, True)
+        old = (self.analysis.read_bytes(), self.games.read_bytes())
+        self.assertEqual(json.loads(old[0])["overview"]["gamesKey"], json.loads(old[1])["key"])
+
+        self.assert_cli(0, {"games_dataset": "ok", "cache_pair": "unchanged"}, False,
+                        as_of=AS_OF + dt.timedelta(days=1))
+        self.assertEqual((self.analysis.read_bytes(), self.games.read_bytes()), old)
+
+        self.tabs = fake_tabs(5)
+        self.assert_cli(0, {"games_dataset": "ok", "cache_pair": "written"}, True)
+        analysis = json.loads(self.analysis.read_bytes())
+        games = json.loads(self.games.read_bytes())
+        self.assertEqual((analysis["overview"]["totalGames"], len(games["games"])), (5, 5))
+        self.assertEqual(analysis["overview"]["gamesKey"], games["key"])
+        self.assertNotEqual(games["key"], json.loads(old[1])["key"])
+
+    def test_withheld_pair_and_withheld_noop(self) -> None:
+        self.assert_cli(0, {"games_dataset": "ok", "cache_pair": "written"}, True)
+        old_games = self.games.read_bytes()
+        self.tabs = fake_tabs(5)
+        row = self.tabs["牌譜"][1]
+        row[LOG_HEADERS.index("配置")] = "12a456"
+        row[LOG_HEADERS.index("首湖")] = "7o>1"
+        withheld = {"games_dataset": "withheld", "cache_pair": "withheld"}
+        self.assert_cli(0, withheld, False)
+        self.assertEqual(self.games.read_bytes(), old_games)
+        analysis = self.analysis.read_bytes()
+        self.assertEqual(json.loads(analysis)["overview"]["totalGames"], 5)
+        self.assertNotEqual(json.loads(analysis)["overview"]["gamesKey"], json.loads(old_games)["key"])
+
+        self.assert_cli(0, withheld, False, as_of=AS_OF + dt.timedelta(days=1))
+        self.assertEqual((self.analysis.read_bytes(), self.games.read_bytes()), (analysis, old_games))
+
+    def test_compare_and_guard_failure_do_not_attest(self) -> None:
+        self.assert_cli(0, {"games_dataset": "ok", "cache_pair": "written"}, True)
+        before = (self.analysis.read_bytes(), self.games.read_bytes())
+        self.tabs = fake_tabs(5)
+        self.assert_cli(0, {"cache_pair": "dry_run"}, False, "--compare")
+        self.assertEqual((self.analysis.read_bytes(), self.games.read_bytes()), before)
+
+        self.tabs = fake_tabs(3)
+        self.assert_cli(gc.EXIT_DATA, {}, False)
+        self.assertEqual((self.analysis.read_bytes(), self.games.read_bytes()), before)
+
+    def test_analysis_write_failure_after_games_write_emits_no_pair_receipt(self) -> None:
+        self.assert_cli(0, {"games_dataset": "ok", "cache_pair": "written"}, True)
+        old_analysis, old_games = self.analysis.read_bytes(), self.games.read_bytes()
+        self.tabs = fake_tabs(5)
+        missing_parent = self.root / "missing" / "analysis_cache.json"
+        self.assert_cli(1, {"games_dataset": "ok"}, False, output=missing_parent)
+        self.assertFalse(missing_parent.exists())
+        self.assertEqual(self.analysis.read_bytes(), old_analysis)
+        games = json.loads(self.games.read_bytes())
+        self.assertEqual(len(games["games"]), 5)  # first write really happened before the filesystem error
+        self.assertNotEqual(games["key"], json.loads(old_games)["key"])
+
+    def test_same_path_cannot_attest_to_two_files(self) -> None:
+        self.assert_cli(gc.EXIT_CONFIG, {}, False, output=self.games)
+        self.assertFalse(self.games.exists())
 
 
 class RawSheetsExportTest(unittest.TestCase):
