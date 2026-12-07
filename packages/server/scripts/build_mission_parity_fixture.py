@@ -10,7 +10,8 @@ missions、rounds、captainAnalysis 僅依保留的對局計算，不因隱藏�
 若清理異常文字改變正式統計，產生器的 round-trip 守門會停寫資料集。
 
 --source invented 可提交虛構測試檔；--source snapshot 含名字，只能寫至暫存目錄，
-不得提交或上傳 artifact。只用標準函式庫，輸出僅有計數。
+不得提交或上傳 artifact。--source canonical 使用配對的每日快取，同樣只寫至私用暫存，
+並依主統計 fixture 的分類規則篩選百科 AI 局。只用標準函式庫，輸出僅有計數。
 
     python3.11 packages/server/scripts/build_mission_parity_fixture.py --source snapshot --out /tmp/stats-parity
 """
@@ -93,17 +94,24 @@ def decoded_games(games: list[gc.GameRow]) -> tuple[dict, list[gc.GameRow]]:
 
 
 def build(source: str, out: Path) -> None:
-    as_of = bpf.INVENTED_AS_OF if source == "invented" else bpf.SNAPSHOT_AS_OF
-    games = bpf.run_like_games(bpf.invented_log() if source == "invented" else bpf.snapshot_log(), as_of)
-    _, decoded = decoded_games(games)
+    if source == "canonical":
+        as_of, _dataset, decoded, _roster = bpf.canonical_input()
+        default_games = [g for g in decoded if g.category != gc.BOT_CATEGORY]
+    else:
+        as_of = bpf.INVENTED_AS_OF if source == "invented" else bpf.SNAPSHOT_AS_OF
+        games = bpf.run_like_games(bpf.invented_log() if source == "invented" else bpf.snapshot_log(), as_of)
+        _, decoded = decoded_games(games)
+        default_games = decoded
     presets = json.loads(bpf.PRESETS_PATH.read_text(encoding="utf-8"))
     bundle: dict = {"presets": {}}
     for preset in presets:
-        g2, *_ = ref.apply_reference_filter(decoded, preset["filter"], as_of)
+        flt = preset["filter"]
+        population = decoded if bpf.includes_bot_games(flt) else default_games
+        g2, *_ = ref.apply_reference_filter(population, flt, as_of)
         bundle["presets"][preset["id"]] = {
             "id": preset["id"], "filter": preset["filter"], "games": len(g2), "sections": mission_sections(g2, as_of),
         }
-        print(f"  {preset['id']}: {len(g2)} of {len(decoded)} games")
+        print(f"  {preset['id']}: {len(g2)} of {len(population)} games")
     if source == "invented":
         dataset, odd = decoded_games(bpf.run_like_games(odd_log(), as_of))
         bundle["odd"] = {"dataset": dataset, "sections": mission_sections(odd, as_of)}
@@ -117,12 +125,12 @@ def build(source: str, out: Path) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--source", choices=("invented", "snapshot"), required=True)
+    parser.add_argument("--source", choices=("invented", "snapshot", "canonical"), required=True)
     parser.add_argument("--out", type=Path, help=f"default for --source invented: {INVENTED_FIXTURE}")
     args = parser.parse_args(argv)
     out = args.out or (INVENTED_FIXTURE if args.source == "invented" else None)
     if out is None:
-        parser.error("--out is required for --source snapshot")
+        parser.error(f"--out is required for --source {args.source}")
     build(args.source, out)
     return 0
 
