@@ -5,7 +5,8 @@
 PREVIOUS_STUDIES 是虛構沿用區塊，用來確認替換 L141 時保留其他研究與額外欄位。
 
 --source invented 寫入可提交的 lake_refs.json.gz；--source snapshot 使用固定牌譜
-快照，含名字的資料只能寫入 AVALON_STATS_PARITY_DIR 等暫存目錄，不得提交或上傳。
+快照；--source canonical 使用配對的每日快取，依主統計 fixture 的分類規則篩選百科 AI 局。
+兩種資料皆限 AVALON_STATS_PARITY_DIR 等私用暫存目錄，不得提交或上傳。
 只使用標準函式庫，輸出僅有計數。
 
     python3.11 packages/server/scripts/build_lake_parity_fixture.py --source snapshot --out /tmp/stats-parity
@@ -41,17 +42,23 @@ PREVIOUS_STUDIES = {
 
 def lake_references(source: str) -> tuple[dict, int, str]:
     """回傳各條件的答案、對局數與資料集批次鍵。"""
-    as_of = fixtures.INVENTED_AS_OF if source == "invented" else fixtures.SNAPSHOT_AS_OF
-    log = fixtures.invented_log() if source == "invented" else fixtures.snapshot_log()
-    games = fixtures.run_like_games(log, as_of)
-    aliases = {"Tovo Wren": games[0].seat_players["1"]} if source == "invented" else {}
-    dataset = gc.encode_games_dataset(games, aliases=aliases)
-    # 與引擎相同，先經過資料集編碼與解碼。
-    decoded = gc.decode_games_dataset(json.loads(gc.dump_games_dataset(dataset)))
+    if source == "canonical":
+        as_of, dataset, decoded, _roster = fixtures.canonical_input()
+        default_games = [g for g in decoded if g.category != gc.BOT_CATEGORY]
+    else:
+        as_of = fixtures.INVENTED_AS_OF if source == "invented" else fixtures.SNAPSHOT_AS_OF
+        log = fixtures.invented_log() if source == "invented" else fixtures.snapshot_log()
+        games = fixtures.run_like_games(log, as_of)
+        aliases = {"Tovo Wren": games[0].seat_players["1"]} if source == "invented" else {}
+        dataset = gc.encode_games_dataset(games, aliases=aliases)
+        # 與引擎相同，先經過資料集編碼與解碼。
+        decoded = default_games = gc.decode_games_dataset(json.loads(gc.dump_games_dataset(dataset)))
     presets = json.loads(fixtures.PRESETS_PATH.read_text(encoding="utf-8"))
     bodies: dict[str, dict] = {}
     for preset in presets:
-        g2, _hidden, _dropped, preset_as_of, _n1 = ref.apply_reference_filter(decoded, preset["filter"], as_of)
+        flt = preset["filter"]
+        population = decoded if fixtures.includes_bot_games(flt) else default_games
+        g2, _hidden, _dropped, preset_as_of, _n1 = ref.apply_reference_filter(population, flt, as_of)
         cache = gc.build_cache(list(g2), {}, preset_as_of, games_key=dataset["key"])
         studies = gc.refresh_feature_studies(None, list(g2), preset_as_of)
         merged = gc.refresh_feature_studies(PREVIOUS_STUDIES, list(g2), preset_as_of)
@@ -64,7 +71,7 @@ def lake_references(source: str) -> tuple[dict, int, str]:
             "previousStudies": PREVIOUS_STUDIES,
             "featureStudiesMerged": merged,
         }
-        print(f"  {preset['id']}: {len(g2)} of {len(decoded)} games, "
+        print(f"  {preset['id']}: {len(g2)} of {len(population)} games, "
               f"{studies['sampleSize']['lakeLinks']} lake line(s), as of {preset_as_of.isoformat()}")
     return bodies, len(decoded), dataset["key"]
 
@@ -90,7 +97,7 @@ def build(source: str, out: Path) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--source", choices=("invented", "snapshot"), required=True)
+    parser.add_argument("--source", choices=("invented", "snapshot", "canonical"), required=True)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
     build(args.source, args.out)
