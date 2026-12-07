@@ -47,7 +47,7 @@ describe('Wave 0 候選：innerBlackEvGate63 休眠', () => {
     }
   });
 
-  it('引用面：只有 AgentTuning、Round63、BlueRound33 和它們的測試提到', () => {
+  it('引用面：只有 AgentTuning、Round63 和它們的測試提到（BlueRound33 的呼叫點已拿掉）', () => {
     const root = path.resolve(__dirname, '../../../..');
     const skip = new Set(['node_modules', '.git', 'dist', 'build', '.next', 'coverage', 'docs']);
     const hits: string[] = [];
@@ -66,7 +66,6 @@ describe('Wave 0 候選：innerBlackEvGate63 休眠', () => {
     expect(hits.sort()).toEqual([
       'packages/server/src/ai/AgentTuning.test.ts',
       'packages/server/src/ai/AgentTuning.ts',
-      'packages/server/src/ai/BlueRound33.ts',
       'packages/server/src/ai/Round63.test.ts',
       'packages/server/src/ai/Round63.ts',
       'packages/server/src/ai/Round63.wave0.test.ts',
