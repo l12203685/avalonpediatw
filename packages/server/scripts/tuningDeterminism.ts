@@ -22,6 +22,8 @@
  *
  * `--overlap`：兩份局號範圍不同時只比重疊的局（冷啟動抽樣對整份基準）。`--only a,b`：只跑名稱以這些字開頭的設定。
  * 冷啟動對照（每一格＝一種設定的一局，各開一個全新的程序，沒有任何先前的局）：`scripts/wave0_cold.sh`。
+ * `--strict --expect-start N --expect-games M`（合併與比較）：每一份都要帶來源（種子、提交、原始碼樹雜湊、工具雜湊、工作區乾淨），
+ * 設定要剛好是固定的 12 種、局號要剛好是 N 起 M 局；缺格、重複、空檔、不同版本或種子混在一起、比到的格數不對都會失敗（`scripts/wave0Check.ts`）。
  * 逐設定、逐局比對行動串雜湊與紀錄雜湊；有不同就列出第一局、第一個不同的動作（需要兩份 trace）。全部一致時結束碼 0，否則 1。
  */
 import * as crypto from 'crypto';
@@ -34,6 +36,7 @@ import { OPPONENT_TYPES, tuningForOpponent } from '../src/ai/humanProfile';
 import { createKnightAgent, listKnights } from '../src/arena/knights';
 import { EXPLOITER_PROFILES, resolveExploiterTuning } from '../src/ai/league/exploiterProfiles';
 import type { AgentAction, AvalonAgent, PlayerObservation } from '../src/ai/types';
+import { FIXED_CONFIGS, compareRuns, configsOf, mergeRuns, type Expect, type GameRow, type RunFile, type RunMeta, type Segment } from './wave0Check';
 
 type Factory = (agentId: string, role: string, team: 'good' | 'evil') => HeuristicAgent;
 
@@ -95,11 +98,8 @@ function stable(v: unknown): unknown {
 
 const sha = (x: string): string => crypto.createHash('sha256').update(x).digest('hex');
 
-type GameRow = { a: string; r: string; n: number; w: string };
-type RunFile = Record<string, { evilWins: number; games: GameRow[]; digest: string; start?: number }>;
-
-/** 比較兩次執行（`--compare`）：逐設定、逐局比行動串與紀錄；回傳不一致的局數。 */
-function compare(fa: string, fb: string, ta: string, tb: string, partial = false): number {
+/** 比較兩次執行（`--compare`）：逐設定、逐局比行動串與紀錄；回傳不一致的局數。資料不合格（空、缺格、來源不符…）時丟例外。 */
+function compare(fa: string, fb: string, ta: string, tb: string, partial: boolean, expect: Expect): number {
   const A = JSON.parse(fs.readFileSync(fa, 'utf8')) as RunFile;
   const B = JSON.parse(fs.readFileSync(fb, 'utf8')) as RunFile;
   const traces = (f: string): Map<string, unknown[]> => {
@@ -114,68 +114,68 @@ function compare(fa: string, fb: string, ta: string, tb: string, partial = false
   };
   const TA = traces(ta);
   const TB = traces(tb);
-  let bad = 0;
-  const names = [...new Set([...Object.keys(A), ...Object.keys(B)])];
-  for (const name of names) {
-    // 兩份的局號範圍不同時只比重疊的部分（冷啟動抽樣對整份基準）；`off` = 這一段的第一個局號。
-    const sa = A[name]?.start ?? 0;
-    const sb = B[name]?.start ?? 0;
-    const off = Math.max(sa, sb);
-    const end = Math.min(sa + (A[name]?.games.length ?? 0), sb + (B[name]?.games.length ?? 0));
-    const overlap = partial && end > off;
-    const a = overlap ? A[name].games.slice(off - sa, end - sa) : A[name]?.games ?? [];
-    const b = overlap ? B[name].games.slice(off - sb, end - sb) : B[name]?.games ?? [];
-    if (a.length !== b.length) { console.log(`${name}: 局數不同 ${a.length} vs ${b.length}`); bad += Math.max(a.length, b.length); continue; }
-    const diff: number[] = [];
-    for (let g = 0; g < a.length; g++) if (a[g].a !== b[g].a || a[g].r !== b[g].r) diff.push(g);
-    bad += diff.length;
-    console.log(`${name.padEnd(36)} 一致 ${a.length - diff.length}/${a.length}` + (diff.length ? `  不一致局：${diff.slice(0, 10).map((g) => g + (overlap ? off : 0)).join(',')}${diff.length > 10 ? '…' : ''}` : ''));
+  const res = compareRuns(A, B, expect, partial);
+  for (const [label, f, run] of [['A', fa, A], ['B', fb, B]] as const) {
+    const m = run._meta;
+    console.log(`${label} ${f}\n  檔案 sha256=${sha(fs.readFileSync(f, 'utf8'))}\n  來源 ${m ? `seed=${m.seed} commit=${m.commit} srcHash=${m.srcHash} toolHash=${m.toolHash} srcDirty=${m.srcDirty} node=${m.node}` : '（沒有）'}`);
+  }
+  for (const { name, compared, diff } of res.perConfig) {
+    console.log(`${name.padEnd(36)} 一致 ${compared - diff.length}/${compared}` + (diff.length ? `  不一致局：${diff.slice(0, 10).join(',')}${diff.length > 10 ? '…' : ''}` : ''));
     if (diff.length) {
-      const g = diff[0];
-      const gn = g + (overlap ? off : 0);
+      const gn = diff[0];
       const la = TA.get(`${name}#${gn}`);
       const lb = TB.get(`${name}#${gn}`);
       if (la && lb) {
         let i = 0;
         while (i < la.length && i < lb.length && JSON.stringify(la[i]) === JSON.stringify(lb[i])) i++;
         console.log(`  第 ${gn} 局第一個不同的動作 #${i}（共 ${la.length}／${lb.length} 個）：\n    A ${JSON.stringify(la[i] ?? null)}\n    B ${JSON.stringify(lb[i] ?? null)}`);
-      } else if (a[g].a === b[g].a) {
-        console.log(`  第 ${gn} 局行動串相同、紀錄不同（看 v2Record）`);
       }
     }
   }
-  console.log(bad === 0 ? '全部一致（行動順序與紀錄逐位元相同）' : `不一致 ${bad} 局`);
-  return bad;
+  console.log(`比了 ${res.compared} 格（${res.perConfig.length} 種設定）${expect.strict ? '，嚴格模式' : ''}`);
+  console.log(res.bad === 0 ? '全部一致（行動順序與紀錄逐位元相同）' : `不一致 ${res.bad} 局`);
+  return res.bad;
 }
 
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);
   const opt = (name: string, def: string): string => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : def; };
+  // `--strict`：要有完整來源而且集合完整（見 wave0Check.ts）；預期的設定預設是固定的 12 種，`--expect-start`／`--expect-games` 給局號範圍。
+  const strict = argv.includes('--strict');
+  const expect: Expect = {
+    strict,
+    configs: strict ? FIXED_CONFIGS : undefined,
+    start: argv.includes('--expect-start') ? Number.parseInt(opt('--expect-start', '0'), 10) : undefined,
+    games: argv.includes('--expect-games') ? Number.parseInt(opt('--expect-games', '0'), 10) : undefined,
+  };
+  if (strict && (expect.start === undefined || expect.games === undefined) && (argv.includes('--merge') || argv.includes('--compare'))) {
+    throw new Error('--strict 要同時給 --expect-start 和 --expect-games');
+  }
   // `--merge out.json a.json b.json …`（或目錄）：把分片（`--start`）接成一份，照局號排好。
   const mi = argv.indexOf('--merge');
   if (mi >= 0) {
-    const [outFile, ...given] = argv.slice(mi + 1);
+    const rest = argv.slice(mi + 1);
+    const cut = rest.findIndex((x) => x.startsWith('--'));
+    const [outFile, ...given] = cut >= 0 ? rest.slice(0, cut) : rest;
     // 給的是目錄就接裡面所有的 .json（冷啟動對照一萬多格，命令列放不下）。
-    const parts = given.flatMap((f) => (fs.statSync(f).isDirectory() ? fs.readdirSync(f).filter((n) => n.endsWith('.json')).sort().map((n) => `${f}/${n}`) : [f]));
-    const merged: RunFile = {};
-    const loaded = parts.map((f) => JSON.parse(fs.readFileSync(f, 'utf8')) as RunFile);
-    for (const name of [...new Set(loaded.flatMap((x) => Object.keys(x)))]) {
-      const segs = loaded.map((x) => x[name]).filter(Boolean).sort((a, b) => (a.start ?? 0) - (b.start ?? 0));
-      let next = segs[0]?.start ?? 0;
-      for (const sg of segs) {
-        if ((sg.start ?? 0) !== next) throw new Error(`${name}: 分片不連續（期待第 ${next} 局，拿到 ${sg.start}）`);
-        next += sg.games.length;
-      }
-      const games = segs.flatMap((x) => x.games);
-      merged[name] = { evilWins: segs.reduce((n, x) => n + x.evilWins, 0), games, digest: sha(games.map((x) => x.a + x.r).join(',')), start: segs[0]?.start ?? 0 };
-      console.log(`${name.padEnd(36)} games=${games.length} evilWins=${merged[name].evilWins} digest=${merged[name].digest.slice(0, 16)}`);
+    const files = given.flatMap((f) => (fs.statSync(f).isDirectory() ? fs.readdirSync(f).filter((n) => n.endsWith('.json')).sort().map((n) => `${f}/${n}`) : [f]));
+    const parts = files.map((file) => {
+      const text = fs.readFileSync(file, 'utf8');
+      if (text.trim() === '') throw new Error(`${file}: 空檔`);
+      return { file, run: JSON.parse(text) as RunFile };
+    });
+    const merged = mergeRuns(parts, expect);
+    for (const name of configsOf(merged)) {
+      const sg = merged[name] as Segment;
+      console.log(`${name.padEnd(36)} games=${sg.games.length} evilWins=${sg.evilWins} digest=${sg.digest.slice(0, 16)}`);
     }
+    console.log(`接了 ${parts.length} 個檔${expect.strict ? '，嚴格模式' : ''}`);
     fs.writeFileSync(outFile, JSON.stringify(merged));
     return;
   }
   const ci = argv.indexOf('--compare');
   if (ci >= 0) {
-    process.exit(compare(argv[ci + 1], argv[ci + 2], opt('--trace-a', ''), opt('--trace-b', ''), argv.includes('--overlap')) === 0 ? 0 : 1);
+    process.exit(compare(argv[ci + 1], argv[ci + 2], opt('--trace-a', ''), opt('--trace-b', ''), argv.includes('--overlap'), expect) === 0 ? 0 : 1);
   }
   const games = Number.parseInt(opt('--games', '200'), 10);
   // `--start N`：從第 N 局起跑（分片平行用；種子只看局號，所以分片接起來跟一次跑完逐局相同）。
@@ -236,9 +236,20 @@ async function main(): Promise<void> {
       if (process.env.TD_PROGRESS) process.stderr.write(`${name} ${g + 1 - start}/${games}\n`);
     }
     const digest = sha(rows.map((x) => x.a + x.r).join(','));
-    result[name] = { evilWins, games: rows, digest, start } as RunFile[string];
+    result[name] = { evilWins, games: rows, digest, start };
     console.log(`${name.padEnd(36)} games=${games} evilWins=${evilWins} actions=${rows.reduce((s, x) => s + x.n, 0)} digest=${digest.slice(0, 16)}`);
   }
+  if (configsOf(result).length === 0) throw new Error(`沒有任何設定符合 --only ${only}`);
+  // 來源：冷啟動腳本算好後用環境變數傳進來（這支程式打包後不在 git 工作區裡跑，自己查不到）。
+  const meta: RunMeta = {
+    seed,
+    commit: process.env.W0_COMMIT ?? 'unknown',
+    srcHash: process.env.W0_SRC_HASH ?? 'unknown',
+    toolHash: process.env.W0_TOOL_HASH ?? 'unknown',
+    srcDirty: process.env.W0_SRC_DIRTY !== '0',
+    node: process.version,
+  };
+  result._meta = meta;
   if (out) fs.writeFileSync(out, JSON.stringify(result));
 }
 
