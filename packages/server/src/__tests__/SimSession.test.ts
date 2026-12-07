@@ -19,6 +19,8 @@ import {
   NO_SESSION_TEXT,
   analysisHiddenText,
   ownFailNote,
+  compactEventLines,
+  eventLines,
   PROPOSE_USAGE,
   RATE_LIMITED_TEXT,
   SIM_HELP_TEXT,
@@ -149,8 +151,8 @@ describe('2-5 and 3-5 starts, linked games first (Edward 2026-11-16)', () => {
     const text = (await say(e, '/模擬 3-5')) ?? '';
     expect(text.split('\n')[0]).toBe('【模擬瓦 M0000-3-5】你是 5家・莫甘娜，隊友 3 7');
     expect(text).toContain('\n157\nooo\n1246\n');
-    // 隊上只有自己一個紅、一張失敗 → 那張是自己出的（2026-12-05 群組：題目沒說失敗是不是自己出的）。
-    expect(text).toContain('\n1450\nooox（你出失敗）\n0>4 o\n1246');
+    // 隊上看得到的紅只有自己、一張失敗，但 1、4、0家 裡可能有奧伯倫：照莫甘娜知道的事推不出那張是誰出的，不寫提示（2026-12-07）。
+    expect(text).toContain('\n1450\nooox\n0>4 o\n1246');
     expect(text).not.toContain('第 2 局');
     expect(text).not.toContain('確定的事');
     expect(await say(e, '/派 1458')).toBe('【M0000-3-5】你派 1458：3 好 1 壞\n/分析 看完整解讀｜/區間 AI騎士 怎麼讀｜/公布');
@@ -941,16 +943,54 @@ describe('similarSpotsLine 不洩漏角色（站長 2026-12-02）', () => {
   });
 });
 
-describe('ownFailNote (2026-12-05)', () => {
+describe('ownFailNote (2026-12-05; leak fix 2026-12-07)', () => {
   const game = { seatRoles: ['loyal', 'mordred', 'oberon', 'percival', 'merlin', 'loyal', 'loyal', 'assassin', 'morgana', 'loyal'] as Role[] };
   const quest = (teamSeats: number[], failCount: number) =>
     ({ kind: 'quest', round: 2, teamSeats, successCount: teamSeats.length - failCount, failCount, failed: failCount > 0 }) as Extract<PublicEvent, { kind: 'quest' }>;
-  it('says you played fail only when the fails equal the reds on the team', () => {
+  it('says you played fail only when your own knowledge proves it', () => {
     expect(ownFailNote(quest([5, 8, 9, 10], 1), 10, game)).toBe(''); // 10 is blue
-    expect(ownFailNote(quest([3, 5, 6, 7], 1), 3, game)).toBe('（你出失敗）'); // the only red on the team
-    expect(ownFailNote(quest([3, 5, 8, 9], 1), 3, game)).toBe(''); // three reds, one fail: can't tell
-    expect(ownFailNote(quest([3, 5, 8, 9], 3), 8, game)).toBe('（你出失敗）');
     expect(ownFailNote(quest([3, 5, 6, 7], 0), 3, game)).toBe('');
     expect(ownFailNote(quest([4, 5, 6, 7], 1), 3, game)).toBe(''); // not on the team
+    // Oberon sees no teammates: any other seat on the team could be the one who failed.
+    expect(ownFailNote(quest([3, 5, 6, 7], 1), 3, game)).toBe('');
+    expect(ownFailNote(quest([3, 5, 8, 9], 3), 3, game)).toBe('');
+    expect(ownFailNote(quest([3, 5, 6, 7], 4), 3, game)).toBe('（你出失敗）'); // more fails than the other three reds
+    // The other reds see their teammates but not Oberon.
+    expect(ownFailNote(quest([5, 6, 7, 8], 1), 8, game)).toBe(''); // an unseen seat could be Oberon
+    expect(ownFailNote(quest([5, 6, 7, 8], 2), 8, game)).toBe('（你出失敗）'); // at most one of the others (Oberon) failed
+    expect(ownFailNote(quest([3, 5, 8, 9], 3), 8, game)).toBe('（你出失敗）'); // one teammate + Oberon at most
+    expect(ownFailNote(quest([3, 5, 8, 9], 2), 8, game)).toBe('');
+    expect(ownFailNote(quest([2, 8, 9], 3), 8, game)).toBe('（你出失敗）'); // everyone on the team failed
+    expect(ownFailNote(quest([2, 8, 9], 2), 8, game)).toBe('');
+  });
+  it('without Oberon in the game, a red who sees every teammate keeps the note', () => {
+    const noOberon = { seatRoles: ['loyal', 'mordred', 'loyal', 'percival', 'merlin', 'loyal', 'assassin', 'morgana'] as Role[] };
+    expect(ownFailNote(quest([4, 5, 6, 7], 1), 7, noOberon)).toBe('（你出失敗）');
+    expect(ownFailNote(quest([2, 5, 6, 7], 1), 7, noOberon)).toBe('');
+    expect(ownFailNote(quest([2, 5, 6, 7], 2), 7, noOberon)).toBe('（你出失敗）');
+  });
+
+  // #414 的審查意見：1家 奧伯倫 和 2家、6家 出任務，1家 出失敗、另外兩家出成功。2家 是好人或是出成功的莫甘娜，
+  // 奧伯倫看到的都要一樣；莫甘娜那邊則是 6家 是好人或是出成功的奧伯倫都要一樣。
+  describe('same public result renders the same whoever the hidden reds are', () => {
+    const roles = (r2: Role, r6: Role): Role[] => ['oberon', r2, 'merlin', 'percival', 'loyal', r6, 'assassin', 'mordred', 'loyal', 'loyal'];
+    const events: PublicEvent[] = [quest([1, 2, 6], 1)];
+    const render = (seatRoles: Role[], viewer: number) => {
+      const g = { seatRoles } as unknown as Parameters<typeof eventLines>[2];
+      return { compact: compactEventLines(events, viewer, g), full: eventLines(events, viewer, g) };
+    };
+    it('Oberon: both blue vs. a Morgana who played success', () => {
+      const blue = render(roles('loyal', 'loyal'), 1);
+      const morgana = render(roles('morgana', 'loyal'), 1);
+      expect(morgana).toEqual(blue);
+      expect(blue.compact).toEqual(['oox']);
+      expect(blue.full.join('\n')).not.toContain('你出失敗');
+    });
+    it('Morgana: the unseen seat is blue vs. an Oberon who played success', () => {
+      const withBlue: Role[] = ['loyal', 'morgana', 'merlin', 'percival', 'oberon', 'loyal', 'assassin', 'mordred', 'loyal', 'loyal'];
+      const withOberon: Role[] = ['loyal', 'morgana', 'merlin', 'percival', 'loyal', 'oberon', 'assassin', 'mordred', 'loyal', 'loyal'];
+      expect(render(withOberon, 2)).toEqual(render(withBlue, 2));
+      expect(render(withBlue, 2).compact).toEqual(['oox']);
+    });
   });
 });
