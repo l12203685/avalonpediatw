@@ -84,7 +84,7 @@ has_receipt "$T/b" "搬開重跑之後"
 [ "$(sha "$T/b/cold.json")" = "$A_SHA" ] && ok "重跑後 cold.json 和原本逐位元相同" || bad "重跑後 cold.json 不同"
 
 echo "6. 環境覆寫"
-AVALON_TUNING_INNER_BLACK_EV_GATE_63=1 run "$T/c" 0 1 20261207 4; expect_rc 2 $? "帶 AVALON_TUNING_* 啟動腳本"
+AVALON_TUNING_TAIL_RED_NO_VOUCH_45=0 run "$T/c" 0 1 20261207 4; expect_rc 2 $? "帶 AVALON_TUNING_* 啟動腳本"
 no_receipt "$T/c" "帶 AVALON_TUNING_* 啟動腳本"
 M=$(cat "$T/a/RUN.json")
 envfix() { env -i PATH="$PATH" HOME="$HOME" TZ=UTC LANG=C.UTF-8 \
@@ -93,13 +93,13 @@ envfix() { env -i PATH="$PATH" HOME="$HOME" TZ=UTC LANG=C.UTF-8 \
   W0_TOOL_HASH="$(printf '%s' "$M" | python3 -c 'import json,sys;print(json.load(sys.stdin)["toolHash"])')" W0_SRC_DIRTY=0 "$@"; }
 envfix node "$T/a/harness.cjs" --cell default 0 --seed 20261207 --out "$T/cell_ok.json" > /dev/null 2>&1; expect_rc 0 $? "固定環境直接跑一格"
 cmp -s "$T/cell_ok.json" "$T/a/cells/c00_g00000.json" && ok "直接跑的那一格和批次裡的逐位元相同" || bad "直接跑的那一格和批次裡的不同"
-envfix AVALON_TUNING_INNER_BLACK_EV_GATE_63=1 node "$T/a/harness.cjs" --cell default 0 --seed 20261207 --out "$T/cell_bad.json" > /dev/null 2> "$T/cell_bad.err"; rc=$?
+envfix AVALON_TUNING_TAIL_RED_NO_VOUCH_45=0 node "$T/a/harness.cjs" --cell default 0 --seed 20261207 --out "$T/cell_bad.json" > /dev/null 2> "$T/cell_bad.err"; rc=$?
 [ "$rc" -ne 0 ] && [ ! -e "$T/cell_bad.json" ] && ok "直接跑一格時帶 AVALON_TUNING_*：拒跑、沒有輸出" || bad "直接跑一格時帶 AVALON_TUNING_* 沒有被拒（結束碼 $rc）"
 envfix FOO=1 node "$T/a/harness.cjs" --cell default 0 --seed 20261207 --out "$T/cell_bad2.json" > /dev/null 2>&1; rc=$?
 [ "$rc" -ne 0 ] && [ ! -e "$T/cell_bad2.json" ] && ok "直接跑一格時帶其他不在清單的變數：拒跑" || bad "不在清單的變數沒有被拒"
 # 非嚴格的一般模式不擋環境，但調參雜湊要跟著變（同一局有／無覆寫，來源不能相同）
 node "$T/a/harness.cjs" --games 1 --only default --seed 20261207 --out "$T/g0.json" > /dev/null 2>&1
-AVALON_TUNING_INNER_BLACK_EV_GATE_63=1 node "$T/a/harness.cjs" --games 1 --only default --seed 20261207 --out "$T/g1.json" > /dev/null 2>&1
+AVALON_TUNING_TAIL_RED_NO_VOUCH_45=0 node "$T/a/harness.cjs" --games 1 --only default --seed 20261207 --out "$T/g1.json" > /dev/null 2>&1
 t0=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["_meta"]["tuningHash"])' "$T/g0.json"); t1=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["_meta"]["tuningHash"])' "$T/g1.json")
 [ -n "$t0" ] && [ "$t0" != "$t1" ] && ok "有／無調參覆寫的來源（tuningHash）不同" || bad "有／無調參覆寫的來源相同"
 
