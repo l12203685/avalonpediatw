@@ -441,6 +441,52 @@ def off_team_approvals(d: Data) -> str:
             f"（中位數 {med(per_game_votes)} 顆）。")
 
 
+def lake_r2_split(d: Data) -> str:
+    """1:1、0 家為藍方且為三加一的新增成員、2-1～2-4 至少一次拆原組合。"""
+    game_count = original_red = unused_red = original_n = unused_n = 0
+    lake_count = lake_original = vote_count = rejects = 0
+    seats = set(SEATS)
+
+    for g in d.games:
+        if (len(g.round_results) < 2 or g.round_results[0] != "ooo"
+                or len(g.round_results[1]) != 4 or gc.count_mission_fails(g.round_results[1]) != 1
+                or faction_of(g, "0") != "藍方"):
+            continue
+        first = set(_mission_team(g, 1) or "")
+        second = set(_mission_team(g, 2) or "")
+        if len(first) != 3 or "0" in first or second != first | {"0"} or not second <= seats:
+            continue
+        # decode_games_dataset 只保留能完整解析的提議；第 5 次是強制派隊，沒有投票。
+        splits = [(first - set(team), set(approved)) for rnd, attempt, team, approved in g.voting_proposals
+                  if rnd == 2 and 1 <= attempt <= 4 and not first <= set(team)]
+        if not splits:
+            continue
+
+        unused = seats - second
+        game_count += 1
+        original_n += len(first)
+        unused_n += len(unused)
+        original_red += sum(faction_of(g, seat) == "紅方" for seat in first)
+        unused_red += sum(faction_of(g, seat) == "紅方" for seat in unused)
+        if g.lake1 is not None and g.lake1[0] == "0" and g.lake1[1] in seats - {"0"}:
+            lake_count += 1
+            lake_original += g.lake1[1] in first
+        for removed, approved in splits:
+            vote_count += len(removed)
+            rejects += len(removed - approved)
+
+    sample = (f"{d.source_phrase()}：第一局開藍，第 2 局由原組合加藍方 0 家出任務、只開一張失敗，"
+              "且 2-1～2-4 至少一次拆原組合")
+    if not game_count:
+        return f"{sample}的對局，目前沒有可用牌譜。"
+    lake = (f"；有可辨識首湖目標的 {n(lake_count)} 局中，{n(lake_original)} 局湖原組合（{pct(lake_original, lake_count)}）"
+            if lake_count else "；沒有可辨識首湖目標的牌譜")
+    return (f"{sample}的 {n(game_count)} 局中，原組合紅方占 {pct(original_red, original_n)}（{n(original_n)} 個座位次），"
+            f"前兩局未上任務者紅方占 {pct(unused_red, unused_n)}（{n(unused_n)} 個座位次）{lake}。"
+            f"拆組合時，被拿掉的原組合成員投了 {n(rejects)} 張黑球（共 {n(vote_count)} 張票，{pct(rejects, vote_count)}）。"
+            "同一局可能計入多個座位或票；座位比例不是實際湖到紅方的比例，也不能預測個別玩家的陣營。")
+
+
 BLOCKS: dict[str, Callable[[Data], str]] = {
     "wiki40.data": wiki40_data,
     "wiki40.outcomes": wiki40_outcomes,
@@ -455,6 +501,7 @@ BLOCKS: dict[str, Callable[[Data], str]] = {
     "seat1.win": seat1_win,
     "seat6.afterForced": seat6_after_forced,
     "votes.offTeam": off_team_approvals,
+    "lake.r2Split": lake_r2_split,
 }
 
 

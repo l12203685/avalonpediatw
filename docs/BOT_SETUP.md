@@ -749,7 +749,6 @@ const token = 'secret_token'
 | `RENDER_GIT_COMMIT` | [`routes/version.ts`](../packages/server/src/routes/version.ts) | 未設回退 SOURCE_COMMIT | 否 | **原文件未提及** |
 | `SOURCE_COMMIT` | [`routes/version.ts`](../packages/server/src/routes/version.ts) | 未設回退程式推導 | 否 | **原文件未提及** |
 | `BUILD_TIMESTAMP` | [`routes/version.ts`](../packages/server/src/routes/version.ts) | 選填；未設行為請依模組源碼核對 | 否 | **原文件未提及** |
-| `WIKI_CONTENT_DIR` | [`services/WikiContentLoader.ts`](../packages/server/src/services/WikiContentLoader.ts) | 選填；未設行為請依模組源碼核對 | 否 | **原文件未提及** |
 | `STATS_LEADERBOARD_CHART` | [`bots/stats/statsQueries.ts`](../packages/server/src/bots/stats/statsQueries.ts) | 選填；未設行為請依模組源碼核對 | 否 | **原文件未提及** |
 | `THREADS_STATE_REPO` | [`bots/conceptDaily/threadsToday.ts`](../packages/server/src/bots/conceptDaily/threadsToday.ts) | 選填；未設行為請依模組源碼核對 | 否 | **原文件未提及** |
 | `THREADS_LIVE_FROM` | [`bots/conceptDaily/threadsToday.ts`](../packages/server/src/bots/conceptDaily/threadsToday.ts) | 選填；未設行為請依模組源碼核對 | 否 | 原文件已提及 |
