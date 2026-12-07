@@ -24,10 +24,13 @@ import { getChatMirror } from '../bots/ChatMirror';
 
 // ─── 回報的類型與欄位（原 feedbackForum.ts） ────────────────────────────────────────
 
-/** correction（2026-11-17）＝ bot 指令 /更正 的牌譜更正；網站的問題回報表單不收（FEEDBACK_KINDS 沒有它）。 */
-export type FeedbackKind = 'bug' | 'suggestion' | 'content' | 'correction';
+/**
+ * correction（2026-11-17）＝ bot 指令 /更正 的牌譜更正；網站的問題回報表單不收（FEEDBACK_KINDS 沒有它）。
+ * question（2026-12-08 留言板）＝ 提問；MESSAGE_BOARD=on 才收（services/messageBoard.ts）。
+ */
+export type FeedbackKind = 'bug' | 'suggestion' | 'content' | 'correction' | 'question';
 
-/** 網站 POST /api/feedback 收的類型（不含 correction）。 */
+/** 網站 POST /api/feedback 收的類型（不含 correction；question 要 MESSAGE_BOARD=on，見 routes/feedback.ts）。 */
 export const FEEDBACK_KINDS: readonly FeedbackKind[] = ['bug', 'suggestion', 'content'];
 
 export const FEEDBACK_KIND_LABEL: Record<FeedbackKind, string> = {
@@ -35,7 +38,16 @@ export const FEEDBACK_KIND_LABEL: Record<FeedbackKind, string> = {
   suggestion: '建議',
   content: '文章內容',
   correction: '牌譜更正',
+  question: '提問',
 };
+
+/**
+ * 留言板的總開關（站長 2026-12-08：Q&A 和問題回饋做成同一個留言板、和 DC／LINE 連動）。預設關：
+ * 關著時不收「提問」、沒有 /reply、網站「回報與修正」頁照舊。開：MESSAGE_BOARD=on（1／true／yes 也算）。
+ */
+export function messageBoardEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return ['on', '1', 'true', 'yes'].includes((env.MESSAGE_BOARD ?? '').trim().toLowerCase());
+}
 
 export const FEEDBACK_MESSAGE_MAX = 1000;
 export const FEEDBACK_NAME_MAX = 32;
@@ -53,7 +65,13 @@ export interface FeedbackReport {
   name?: string;
   /** 回報時所在的頁面（網址路徑＋#，選填）。 */
   page?: string;
+  /** 留言板開著（MESSAGE_BOARD=on）：訊息最後加一行「回覆這串：/reply 編號 內容」。 */
+  replyHint?: boolean;
 }
+
+/** 留言板的回覆用法那一行的開頭（在「（來自…）」後面，讀回內容時不算進去）。 */
+export const REPLY_HINT_PREFIX = '回覆這串：';
+export const replyHintLine = (id: string): string => `${REPLY_HINT_PREFIX}/reply ${id} 內容`;
 
 function oneLine(s: string): string {
   return s.replace(/\s+/g, ' ').trim();
@@ -255,7 +273,7 @@ function reportParts(id: string, r: FeedbackReport, platform: SyncPlatform): { h
   if (name) from.push(show(name));
   if (page) from.push(platform === 'discord' ? `頁面 <${pageUrl(page)}>` : `頁面 ${pageUrl(page)}`);
   const head = `${REPORT_PREFIX}・${label}】#${id} `;
-  const tail = `\n（${from.join('・')}）`;
+  const tail = `\n（${from.join('・')}）${r.replyHint ? `\n${replyHintLine(id)}` : ''}`;
   const room = (platform === 'discord' ? DISCORD_MAX : LINE_MAX) - head.length - tail.length;
   return { head, body: show(message), tail, room, cleaned };
 }
@@ -334,6 +352,10 @@ export interface SyncDeps {
   linePusher?: () => SyncLinePusher | null;
   now?: () => number;
   log?: (m: string) => void;
+  /** DC 那則要回覆哪一則訊息（留言板的回覆：接在那一串下面）。 */
+  discordReplyTo?: string;
+  /** 只排進 LINE 的 reply_token 佇列（免費），沒有佇列就不送、不 push（留言板的提問與回覆）。 */
+  noLinePush?: boolean;
 }
 
 let registeredLinePusher: (() => SyncLinePusher | null) | null = null;
@@ -372,7 +394,10 @@ async function postDiscord(text: string, deps: SyncDeps): Promise<DiscordPostRes
       const res = await f(`${DISCORD_API}/channels/${channelId}/messages`, {
         method: 'POST',
         headers: { Authorization: `Bot ${token}`, 'Content-Type': 'application/json', 'User-Agent': 'DiscordBot (avalonpediatw, 1.0)' },
-        body: JSON.stringify({ content: text, allowed_mentions: { parse: [] }, flags: SUPPRESS_EMBEDS }),
+        body: JSON.stringify({
+          content: text, allowed_mentions: { parse: [] }, flags: SUPPRESS_EMBEDS,
+          ...(deps.discordReplyTo ? { message_reference: { message_id: deps.discordReplyTo, fail_if_not_exists: false } } : {}),
+        }),
       });
       if (!res.ok) {
         log(`DC 發文失敗：HTTP ${res.status}`);
@@ -397,6 +422,7 @@ async function postLine(text: string, deps: SyncDeps): Promise<LinePostOutcome> 
   if (!groupId) return 'skipped';
   const mirror = (deps.mirror ?? getChatMirror)();
   if (mirror && mirror.enqueueLineReplyText(text)) return 'queued';
+  if (deps.noLinePush) return 'skipped';
   const pusher = (deps.linePusher ?? registeredLinePusher ?? ((): null => null))();
   if (!pusher) return 'skipped';
   const now = (deps.now ?? Date.now)();
@@ -441,6 +467,11 @@ export const SUBMIT_LIMITS = { perUser: 5, perUserWindowMs: 10 * 60_000, globalP
 const userStamps = new Map<string, number[]>();
 let globalStamps: number[] = [];
 
+/** 頻率限制（回報、認領、留言板回覆共用同一組計數）。 */
+export function allowCommunitySubmit(userKey: string | undefined, now: number): boolean {
+  return allow(userKey, now);
+}
+
 function allow(userKey: string | undefined, now: number): boolean {
   globalStamps = globalStamps.filter((t) => now - t < 3600_000);
   if (globalStamps.length >= SUBMIT_LIMITS.globalPerHour) return false;
@@ -473,7 +504,11 @@ export async function submitReport(r: FeedbackReport, opts: SyncDeps & { userKey
   const now = (opts.now ?? Date.now)();
   if (!allow(opts.userKey, now)) return { ok: false, error: 'rate_limited' };
   const id = makeItemId('R', now, opts.rand);
-  const res = await postToSyncTargets({ discord: formatReportMessage(id, r, 'discord'), line: formatReportMessage(id, r, 'line') }, opts);
+  // 留言板開著：每一則帶回覆用法；提問不 push LINE（只用免費的 reply_token 佇列）。
+  const board = messageBoardEnabled(opts.env ?? process.env);
+  const report: FeedbackReport = board ? { ...r, replyHint: true } : r;
+  const deps: SyncDeps = r.kind === 'question' ? { ...opts, noLinePush: true } : opts;
+  const res = await postToSyncTargets({ discord: formatReportMessage(id, report, 'discord'), line: formatReportMessage(id, report, 'line') }, deps);
   if (res.discord.outcome !== 'sent') return { ok: false, error: 'unavailable' };
   return { ok: true, id, ...res };
 }

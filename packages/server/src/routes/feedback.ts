@@ -22,7 +22,7 @@ import { verifyIdToken, isFirebaseAdminReady, getAdminFirestore } from '../servi
 import { getSupabaseClient, isSupabaseReady, getSupabaseIdByFirebaseUid } from '../services/supabase';
 import { createHttpRateLimit } from '../middleware/rateLimit';
 import {
-  FEEDBACK_KINDS, FEEDBACK_MESSAGE_MAX, cleanPage, parseIdClaim, submitClaim, submitReport, type FeedbackKind,
+  FEEDBACK_KINDS, FEEDBACK_MESSAGE_MAX, cleanPage, messageBoardEnabled, parseIdClaim, submitClaim, submitReport, type FeedbackKind,
 } from '../services/communityReports';
 import { invalidateReportBoard } from '../services/reportBoard';
 
@@ -120,7 +120,8 @@ router.post('/', feedbackLimit, async (req: Request, res: Response) => {
     res.status(400).json({ error: 'message required' });
     return;
   }
-  if (!FEEDBACK_KINDS.includes(type as FeedbackKind)) {
+  // 留言板開著（MESSAGE_BOARD=on）才收「提問」。
+  if (!FEEDBACK_KINDS.includes(type as FeedbackKind) && !(type === 'question' && messageBoardEnabled())) {
     res.status(400).json({ error: 'type must be bug, suggestion or content' });
     return;
   }

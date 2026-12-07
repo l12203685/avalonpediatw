@@ -6,6 +6,10 @@
  *           /認領 主ID 其他ID1 其他ID2 …            （名字有空白用「」包起來；也可以用 、 或 , 隔開）
  *   Discord /回報 類型:… 內容:…、/認領 主id:… 其他id:…
  *
+ * 留言板（站長 2026-12-08；MESSAGE_BOARD=on 才有，預設關，services/messageBoard.ts）：
+ *   LINE    /提問 內容（＝/回報 提問 內容）、/reply 代號 內容（/回覆 也可以）— 回覆留言板的某一串
+ *   Discord /回報 類型:提問、/reply 代號:… 內容:…
+ *
  * docs/BOT_SETUP.md「百科回報與 ID 認領」.
  */
 
@@ -14,6 +18,7 @@ import {
   CLAIM_NAME_MAX,
   FEEDBACK_KIND_LABEL,
   FEEDBACK_MESSAGE_MAX,
+  messageBoardEnabled,
   parseIdClaim,
   submitClaim,
   submitReport,
@@ -23,6 +28,8 @@ import {
   type SyncDeps,
 } from '../../services/communityReports';
 import { isCorrectionCommandText } from '../recordCorrection/parse';
+import { normalizeThreadCode, REPLY_MESSAGE_MAX } from '../../services/messageBoard';
+import { submitBoardReply, type ReplyDeps, type ReplyResult } from '../../services/messageBoardReply';
 
 export type ReportPlatform = 'line' | 'discord';
 
@@ -44,12 +51,29 @@ export const SUBMIT_UNAVAILABLE_TEXT = '現在送不出去（DC 暫時連不上�
 export const SUBMIT_RATE_LIMITED_TEXT = '送出太頻繁了，請過幾分鐘再試。';
 export const SUBMIT_REDELIVERY_TEXT = '這則已經處理過了，不會重複送出。';
 
+// ─── 留言板（MESSAGE_BOARD=on） ───────────────────────────────────────────────────
+export const REPLY_USAGE: Record<ReportPlatform, string> = {
+  line: '/reply 代號 內容',
+  discord: '/reply 代號 內容',
+};
+export const QUESTION_RECEIVED_TEXT = '已貼出提問，大家可以用 /reply 代號 內容 回答；管理者核可後會出現在網站留言板';
+export const REPLY_RECEIVED_TEXT = '已貼出回覆；管理者核可後會出現在網站留言板';
+export const REPLY_NOT_FOUND_TEXT = '找不到這個代號的留言（可能打錯，或是超過 60 天的舊留言）。';
+export const BOARD_DISABLED_TEXT = '留言板還沒開放。';
+
 /** 類型的寫法 → 類型（第一個字是類型就拿掉，否則整段都是內容、類型＝錯誤）。 */
 const KIND_WORDS: Record<string, FeedbackKind> = {
   錯誤: 'bug', 错误: 'bug', 錯: 'bug', bug: 'bug', 問題: 'bug',
   建議: 'suggestion', 建议: 'suggestion', suggestion: 'suggestion',
   文章內容: 'content', 文章内容: 'content', 文章: 'content', 內容: 'content', content: 'content',
 };
+/** 留言板開著才認的類型。 */
+const BOARD_KIND_WORDS: Record<string, FeedbackKind> = { 提問: 'question', 提问: 'question', 發問: 'question', question: 'question', 'q&a': 'question', qa: 'question' };
+
+/** Discord /回報 類型選單：留言板開著多一個「提問」（指令在啟動時註冊，改開關要重啟）。 */
+export function reportKindChoices(env: NodeJS.ProcessEnv = process.env): ReadonlyArray<{ name: string; value: FeedbackKind }> {
+  return messageBoardEnabled(env) ? [...REPORT_KIND_CHOICES, { name: '提問', value: 'question' }] : REPORT_KIND_CHOICES;
+}
 
 /** Discord /回報 類型選單（value＝FeedbackKind）。 */
 export const REPORT_KIND_CHOICES: ReadonlyArray<{ name: string; value: FeedbackKind }> = [
@@ -61,10 +85,12 @@ export const REPORT_KIND_CHOICES: ReadonlyArray<{ name: string; value: FeedbackK
 export function kindOf(word: string | null | undefined): FeedbackKind | null {
   if (!word) return null;
   const w = word.normalize('NFKC').trim().toLowerCase();
-  return KIND_WORDS[w] ?? null;
+  return KIND_WORDS[w] ?? (messageBoardEnabled() ? BOARD_KIND_WORDS[w] ?? null : null);
 }
 
 const REPORT_RE = /^[/／][\s\u3000]*(?:回報|回报)(?=[\s\u3000]|$)([\s\S]*)$/u;
+const QUESTION_RE = /^[/／][\s\u3000]*(?:提問|提问)(?=[\s\u3000]|$)([\s\S]*)$/u;
+const REPLY_RE = /^[/／][\s\u3000]*(?:reply|回覆|回复)(?=[\s\u3000]|$)([\s\S]*)$/iu;
 const CLAIM_RE = /^[/／][\s\u3000]*(?:認領|认领|ID認領|id認領)(?=[\s\u3000]|$)([\s\S]*)$/iu;
 
 export interface ReportTextCommand {
@@ -75,6 +101,8 @@ export interface ReportTextCommand {
 
 /** "/回報 建議 加深色模式" → { kind: 'suggestion', message: '加深色模式' }；"/回報 首頁打不開" → 類型＝錯誤；不是指令 → null。 */
 export function parseReportText(text: string): ReportTextCommand | null {
+  const q = messageBoardEnabled() ? QUESTION_RE.exec((text ?? '').trim()) : null;
+  if (q) return { kind: 'question', message: q[1].trim() };
   const m = REPORT_RE.exec((text ?? '').trim());
   if (!m) return null;
   const body = m[1].trim();
@@ -109,9 +137,41 @@ export function parseClaimText(text: string): ClaimTextCommand | null {
   return { names: splitClaimNames(m[1]) };
 }
 
-/** 是不是回報／認領／更正指令（意見主題計數、聊天匯出、LINE→DC 同步都略過；送出的那則已經貼到兩邊）。 */
+export interface ReplyTextCommand {
+  /** 第一個字（代號，原樣；'' = 沒寫）。 */
+  code: string;
+  message: string;
+}
+
+/** "/reply R1KZ8Q4M7 先看第一輪的票" → { code: 'R1KZ8Q4M7', message: '…' }；不是指令、或留言板關著 → null。 */
+export function parseReplyText(text: string): ReplyTextCommand | null {
+  if (!messageBoardEnabled()) return null;
+  const m = REPLY_RE.exec((text ?? '').trim());
+  if (!m) return null;
+  const first = /^(\S+)(?:[\s\u3000]+([\s\S]*))?$/u.exec(m[1].trim());
+  return { code: first?.[1] ?? '', message: (first?.[2] ?? '').trim() };
+}
+
+/** 是不是回報／認領／更正／留言板回覆指令（意見主題計數、聊天匯出、LINE→DC 同步都略過；送出的那則已經貼到兩邊）。 */
 export function isCommunityCommandText(text: string): boolean {
-  return parseReportText(text) !== null || parseClaimText(text) !== null || isCorrectionCommandText(text);
+  return parseReportText(text) !== null || parseClaimText(text) !== null || parseReplyText(text) !== null || isCorrectionCommandText(text);
+}
+
+export function replyUsageText(platform: ReportPlatform): string {
+  const example = platform === 'line' ? '/reply R1KZ8Q4M7 我會先看第一輪的票' : '/reply 代號:R1KZ8Q4M7 內容:我會先看第一輪的票';
+  return `用法：${REPLY_USAGE[platform]}，例如 ${example}。代號是留言開頭 # 後面那 9 個字（R 開頭）。內容最多 ${REPLY_MESSAGE_MAX} 字，會公開貼到 DC 同步閒聊和 LINE 群組；管理者核可後出現在網站留言板。`;
+}
+
+export function replyResultText(result: ReplyResult, platform: ReportPlatform): string {
+  if (result.ok) return `${REPLY_RECEIVED_TEXT}（#${result.code}）`;
+  switch (result.error) {
+    case 'disabled': return BOARD_DISABLED_TEXT;
+    case 'bad_code': return `代號不對。${replyUsageText(platform)}`;
+    case 'empty': return replyUsageText(platform);
+    case 'not_found': return `${REPLY_NOT_FOUND_TEXT}${replyUsageText(platform)}`;
+    case 'rate_limited': return SUBMIT_RATE_LIMITED_TEXT;
+    default: return SUBMIT_UNAVAILABLE_TEXT;
+  }
 }
 
 export function reportUsageText(platform: ReportPlatform): string {
@@ -144,7 +204,7 @@ export interface CommandContext {
   userId?: string;
   /** LINE 重送了這個程序處理過的事件：回覆，但不再送一次。 */
   redelivery?: boolean;
-  deps?: SyncDeps;
+  deps?: SyncDeps & Pick<ReplyDeps, 'board'>;
 }
 
 /** 送一筆回報 → 回覆文字。 */
@@ -156,7 +216,19 @@ export async function answerReport(kind: FeedbackKind, message: string, ctx: Com
     { kind, message: text.slice(0, FEEDBACK_MESSAGE_MAX), source },
     { ...ctx.deps, userKey: ctx.userId ? `${ctx.platform}:${ctx.userId}` : undefined },
   );
-  return submitResultText(result, REPORT_RECEIVED_TEXT);
+  return submitResultText(result, kind === 'question' ? QUESTION_RECEIVED_TEXT : REPORT_RECEIVED_TEXT);
+}
+
+/** 留言板：回覆某一串 → 回覆文字。 */
+export async function answerReply(code: string, message: string, ctx: CommandContext): Promise<string> {
+  if (!messageBoardEnabled(ctx.deps?.env)) return BOARD_DISABLED_TEXT;
+  if (!code.trim()) return replyUsageText(ctx.platform);
+  if (!normalizeThreadCode(code)) return replyResultText({ ok: false, error: 'bad_code' }, ctx.platform);
+  const result = await submitBoardReply(
+    { code, message, source: ctx.platform },
+    { ...ctx.deps, userKey: ctx.userId ? `${ctx.platform}:${ctx.userId}` : undefined },
+  );
+  return replyResultText(result, ctx.platform);
 }
 
 /** 送一筆認領 → 回覆文字。 */
@@ -179,6 +251,11 @@ export async function answerCommunityTextCommand(text: string, ctx: CommandConte
   if (claim) {
     if (ctx.redelivery) return SUBMIT_REDELIVERY_TEXT;
     return answerClaim(claim.names, ctx);
+  }
+  const reply = parseReplyText(text);
+  if (reply) {
+    if (ctx.redelivery) return SUBMIT_REDELIVERY_TEXT;
+    return answerReply(reply.code, reply.message, ctx);
   }
   return null;
 }

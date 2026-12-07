@@ -6,7 +6,7 @@
  */
 
 export type ReportStatus = '收到' | '處理中' | '已修正' | '已處理' | '不處理';
-export type ReportKind = 'bug' | 'suggestion' | 'content' | 'correction';
+export type ReportKind = 'bug' | 'suggestion' | 'content' | 'correction' | 'question';
 export type ReportSource = 'web' | 'line' | 'discord';
 
 export interface PublicReport {
@@ -21,6 +21,41 @@ export interface PublicReport {
   note: string | null;
   link: string | null;
   updatedAt: string | null;
+  /** 留言板開著（伺服器 MESSAGE_BOARD=on）才有：核可過的回覆，舊的在前。 */
+  replies?: PublicReply[];
+}
+
+/** 留言板的一則回覆（沒有暱稱）。 */
+export interface PublicReply {
+  createdAt: string;
+  source: ReportSource | null;
+  text: string;
+}
+
+// ── 留言板的分類（站長 2026-12-08：Q&A 和問題回饋做成同一個留言板） ─────────────────────
+
+export type BoardCategory = 'all' | 'question' | 'problem' | 'suggestion';
+export const BOARD_CATEGORIES: readonly BoardCategory[] = ['all', 'question', 'problem', 'suggestion'];
+
+/** 類型 → 分類：提問／回報問題（錯誤、文章內容、牌譜更正、認不得的）／功能建議。 */
+export function categoryOf(kind: ReportKind | null): Exclude<BoardCategory, 'all'> {
+  if (kind === 'question') return 'question';
+  return kind === 'suggestion' ? 'suggestion' : 'problem';
+}
+
+export function filterByCategory(reports: readonly PublicReport[], category: BoardCategory): PublicReport[] {
+  return category === 'all' ? [...reports] : reports.filter((r) => categoryOf(r.kind) === category);
+}
+
+export function countByCategory(reports: readonly PublicReport[]): Record<BoardCategory, number> {
+  const out: Record<BoardCategory, number> = { all: reports.length, question: 0, problem: 0, suggestion: 0 };
+  for (const r of reports) out[categoryOf(r.kind)] += 1;
+  return out;
+}
+
+/** 一串的代號格式（R＋8 碼）。 */
+export function isThreadCode(code: string): boolean {
+  return /^R[0-9A-HJKMNP-TV-Z]{8}$/.test(code);
 }
 
 /** 篩選的順序與顏色（Tailwind class）。 */

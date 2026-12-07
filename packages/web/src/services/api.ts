@@ -309,7 +309,7 @@ export async function addFriendByShortCode(
 // ── Feedback / Error Reporting ────────────────────────────────
 
 export async function submitFeedback(
-  data: { type: 'bug' | 'suggestion' | 'content'; message: string; name?: string; page?: string },
+  data: { type: 'bug' | 'suggestion' | 'content' | 'question'; message: string; name?: string; page?: string },
   token?: string
 ): Promise<{ id: string | null }> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
