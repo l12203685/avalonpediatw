@@ -211,6 +211,9 @@ function bannedComboSetFor5p(playerCount: number): ReadonlySet<string> {
   return new Set<string>();
 }
 
+/** `enforceR1P1Ban` 換隊時記在決策軌跡上的字樣。 */
+export const R1P1_BAN_TRACE = 'R1 first proposal: not a banned seat combo (owner rule 2026-04-24 / 2026-05-06)';
+
 /** 第 1 局第 1 次提議不是固定的「無腦組合」（其他時候都 true）。 */
 function r1p1ComboOk(obs: PlayerObservation, team: readonly string[]): boolean {
   if ((obs.currentRound ?? 1) !== 1 || obs.voteHistory.length !== 0) return true;
@@ -814,9 +817,11 @@ export class ForwardAgent implements AvalonAgent {
   decide(obs: PlayerObservation): ForwardDecision {
     if (obs.seatTeam === undefined) obs = withSeatTeam(obs);
     const d = this.decide0(obs);
+    // 第 1 局第 1 次提議的固定座位禁派組合（站長明文規則，見 `enforceR1P1Ban`；Issue #488）：所有角色，任何一條路徑挑出來的隊都要過。
+    const unbanned = this.enforceR1P1Ban(obs, d.action);
     // 表壞認定規則（ObserverRules.ts；站長 2026-11-30「不論怎麼樣只要做了就會被當成紅方的 => 這種行動應該是所有角色都不會做」）：所有角色、
     // 非強制的提議與投票；已經被公開證明是紅的座位不管。最後一步，任何一條路徑挑出來的動作都要過。
-    let a = (this.baseline.tuning.showBadRules ?? 0) > 0 ? enforceObserverRules(obs, d.action) : d.action;
+    let a = (this.baseline.tuning.showBadRules ?? 0) > 0 ? enforceObserverRules(obs, unbanned) : unbanned;
     // 百科覆蓋缺口 3 `wcExposedWhiteWC`（wikicov/ExposedWhite.ts；站長 11/05「表壞就一直表壞」）：已曝光的紅方無限開白；硬約束（奧伯倫在藍方聽牌、
     // 紅方持湖者自己宣紅的人在隊上）照舊。關著：不變。
     let wcNote = '';
@@ -855,8 +860,46 @@ export class ForwardAgent implements AvalonAgent {
         entropyAssassinInfo97(this.baseline.tuning, obs, worldLineReadout75(this.baseline.tuning, obs)?.merlin ?? null);
       }
     }
-    const tag = ironChanged ? IRON_TRACE : wcNote ? wcNote : a.type === 'quest_vote' ? 'information core: no more fail cards than needed (round 97)' : '表壞認定規則（公開確定）';
+    const tag = ironChanged ? IRON_TRACE : wcNote ? wcNote : a.type === 'quest_vote' ? 'information core: no more fail cards than needed (round 97)'
+      : a === unbanned && unbanned !== d.action ? R1P1_BAN_TRACE : '表壞認定規則（公開確定）';
     return a === d.action ? d : { ...d, action: a, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → ${tag}` } };
+  }
+
+  /**
+   * 第 1 局第 1 次提議不派固定的「無腦組合」——所有角色、正式路徑的最後一步（Issue #488）。
+   *
+   * 這是**站長的明文規則**，不是 AI 之間的事先約定：Edward 2026-04-24（10 人局 123／150／234／678）、2026-05-06（5 人局 12／34／45／15；
+   * 同日 16:09 校正「23 不算無腦組合, 因為這是五人局」）。規格與原話在 `HeuristicAgent.ts` 的 `R1_P1_BANNED_COMBOS_5P`／`_10P`。
+   * 候選隊產生器本來就會濾掉這些組合，但後面改隊的步驟（梅林的「照忠臣的樣子派」）沒有再檢查，5 人局梅林當第一任隊長時會派出禁派組合
+   * （其他角色實測 0）。這裡比照基準路徑 `HeuristicAgent.rewriteIfBannedR1P1Combo` 補在最後：隊長留在隊上，只換掉一個隊員。
+   *
+   * 換誰進來：藍方不把自己私下知道有問題的人（梅林看得到的紅、派西維爾的拇指）換進來（基準路徑 2026-05-06「v2 backlog #1」的既有決定），
+   * 也不換成自己的確定層認定必敗／被支配的隊；紅方盡量維持隊上看得到的隊友人數。同分用座位代號的雜湊挑（固定、不用亂數、不照座位順序）。
+   * 找不到這樣的換法就維持原隊，和基準路徑一樣——實際上只剩一種情況：5 人局隊長能合法同隊的兩個人剛好都是他看得到的紅／拇指（約六分之一）。
+   * 那一格要「派禁派組合」還是「放一個看得到的紅上注定被否決的提議」，沒有站長裁定，這裡不自己決定。
+   */
+  private enforceR1P1Ban(obs: PlayerObservation, action: AgentAction): AgentAction {
+    if (action.type !== 'team_select' || r1p1ComboOk(obs, action.teamIds)) return action;
+    const me = obs.myPlayerId;
+    const team = action.teamIds;
+    const good = (obs.seatTeam ?? obs.myTeam) === 'good';
+    const privateBar = new Set<string>(good ? [...obs.knownEvils, ...(obs.knownWizards ?? [])] : []);
+    const mates = (t: readonly string[]): number => (good ? 0 : t.filter((id) => obs.knownEvils.includes(id)).length);
+    const view = good && anyGate(this.gates) ? certaintyFor(obs) : null;
+    let best: { team: string[]; rank: number; h: number } | null = null;
+    for (const out of team) {
+      if (out === me) continue;
+      for (const inn of obs.allPlayerIds) {
+        if (inn === me || team.includes(inn) || privateBar.has(inn)) continue;
+        const trial = team.map((id) => (id === out ? inn : id));
+        if (!r1p1ComboOk(obs, trial)) continue;
+        if (view && teamGateBreach(obs, view, trial, obs.currentRound ?? 1, this.gates) !== null) continue;
+        const rank = Math.abs(mates(trial) - mates(team));
+        const h = fnv1a32(`${me}|r1p1ban|${trial.join(',')}`);
+        if (!best || rank < best.rank || (rank === best.rank && h < best.h)) best = { team: trial, rank, h };
+      }
+    }
+    return best ? { type: 'team_select', teamIds: best.team } : action;
   }
 
   private decide0(obs: PlayerObservation): ForwardDecision {
