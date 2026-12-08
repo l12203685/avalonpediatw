@@ -32,11 +32,7 @@ import { beliefFailCards, missionFailed } from './missionFacts';
 import { analyzeGoodLake, pickGoodLakeTargetInfoMax } from './GoodLakeInfo';
 import { untaintedLakePick51 } from './Round51';
 import { lakeChain68Pick } from './Round68';
-import { lookahead91LakeTarget } from './Round91';
 import { pickGoodLakeTargetEntropy } from './BlueRound30';
-import { pickGoodLakeTargetChain } from './BlueRound32';
-import { goodLake39Pick } from './BlueRound39';
-import { goodLake41Pick } from './BlueRound41';
 import { percivalThumbLake1129 } from './PracticeFix1129';
 import { exposedRed, observerLakeTargets } from './ObserverRules';
 import { percivalRead39 } from './BlueRound39Percival';
@@ -288,24 +284,11 @@ function pickLakeTargetForTeamBase(
     // the record. Deterministic; no Math.random.
     // ── AgentTuning.goodLakeEntropy（第 30 回合；Edward 2026-11-05）── expected gain of the table's public information,
     // the holder's own trustworthiness included (BlueRound30.publicLakeGain).
-    // ── AgentTuning.goodLakeChain（第 32 回合；Edward 2026-11-05「好人湖中鏈」）── the table's public information over every
-    // remaining lake (the laked seat holds the next one; each holder's trustworthiness in every declaration; BlueRound32).
-    // ── AgentTuning.lookahead91（第 91 回合；路線圖 Phase D）── 2 層前瞻選湖（資訊增益 × 對手拿湖反制）。
     // ── AgentTuning.practiceFix1129 bit 2（PracticeFix1129.ts；站長 2026-11-29 裁定）── 兩根拇指、讀成梅林的那根坐過失敗的任務 → 湖他（宣藍傳出公共資訊）。
     const thumbLake = percivalThumbLake1129(tuning, obs, unknownCandidates);
     if (thumbLake !== null) return thumbLake;
-    const la91Lake = lookahead91LakeTarget(tuning, obs, unknownCandidates);
-    if (la91Lake !== null) return la91Lake;
-    const chainPick = pickGoodLakeTargetChain(tuning, obs, unknownCandidates);
-    if (chainPick !== null) return chainPick;
     const entropyPick = pickGoodLakeTargetEntropy(tuning, obs, unknownCandidates);
     if (entropyPick !== null) return entropyPick;
-    // ── AgentTuning.goodLake41（第 41 回合；BlueRound41.ts）── 湖中分數（資訊 ＋ 權重 × 好人機率）照局勢的人選範圍；同分不用亂數、不用座位。
-    const lake41 = goodLake41Pick(tuning, obs, unknownCandidates);
-    if (lake41 !== null) return lake41;
-    // ── AgentTuning.goodLake39（第 39 回合；BlueRound39.ts）── 第 1、2 湖照比分順序的分類、不湖出過兩張失敗的隊、同分不照座位序。
-    const lake39 = goodLake39Pick(tuning, obs, unknownCandidates);
-    if (lake39 !== null) return lake39;
     if (tuning.goodLakeInfoMax) {
       // Round 38 `goodLakeHuman` / `percivalLakeNoMorgana` (BlueRound38.ts): the holder's candidates, then the same common-information pick.
       const humanPool = goodLakeHumanPool(tuning, obs, unknownCandidates);
