@@ -1,6 +1,7 @@
 # 統一效用函數（任務收益 − 暴露代價 ＋ 情報增益）整合 A1＋A2 架構藍圖與離線實驗規格
 
-> **狀態**：純研究架構規格與離線實驗設計（基準 `main`：`d97bae6`；分支 `gemini/track1-unified-utility-a1-a2-spec`）。
+> **狀態**：純研究架構規格與離線實驗設計（基準 `main`：`b75aa63`；對應 `#451` 與 `#484` 補寫）。
+> **站長 2026-12-08 設計裁定**：每個 AI 各自獨立思考，**不得有任何事先約定**（座位順序約定、共用亂數、假設隊友配合皆屬禁止）；紅方大原則為**位階法＋出者恆出、藏者恆藏**，大原則無法決定時由各紅方 AI 各自獨立判斷。本規格全面以此裁定為準。
 > **邊界**：本文件不修改任何程式碼、不更動既有預設開關、不宣稱已完成自我對打或採用裁定。所有檔案路徑、函式名稱與實驗數據均核對自 `d97bae6` 真實程式碼與公開彙總報表（`docs/ai/research/merlin_seat5.md`、`docs/ai/research/tuning_retirement_audit.md`、`docs/ai/research/decision_integration_audit.md`）。
 
 ---
@@ -55,7 +56,8 @@ U(a \mid \mathcal{H}_i) = \text{EV}_{\text{mission}}(a \mid \mathcal{H}_i) - \la
 $$
 
 其中：
-- $i$ 為決策座位（角色 $\text{role}_i \in \{\text{merlin}, \text{percival}, \text{loyal}, \text{evil}\}$ 與座位別 `1家`–`9家`、`0家`），$r \in \{1,2,3,4,5\}$ 為局數，$s = (w_B, w_R)$ 為目前藍紅比分（$w_B, w_R \in \{0,1,2\}$）。
+- $i$ 為**藍方**決策座位（角色 $\text{role}_i \in \{\text{merlin}, \text{percival}, \text{loyal}\}$ 與座位別 `1家`–`9家`、`0家`），$r \in \{1,2,3,4,5\}$ 為局數，$s = (w_B, w_R)$ 為目前藍紅比分（$w_B, w_R \in \{0,1,2\}$）。
+- **紅方（`evil`）管轄邊界**：紅方**不歸本統一效用函數管轄**；依站長 2026-12-08 裁定，紅方維持以「**位階法＋出者恆出、藏者恆藏**」為核心大原則，大原則定不了時由各紅方 AI 各自獨立判斷，絕不套用藍方效用式，也不設任何跨座位事先約定。
 - **尺度統一**：所有三項均正規化為**無量綱「單局任務勝率等價單位」**（$[0, 1]$ 量級）：
   - $\text{EV}_{\text{mission}}(a) \in [-1, 1]$：採納動作 $a$ 後，於自己後驗世界分布 $P_{\text{own}}(w \mid \mathcal{H}_i)$（來自 `core97.ts` `views97` 或 E1 分解 `factorView97`）下之任務推進期望值。
   - $\text{Cost}_{\text{exposure}}(a) \ge 0$：動作 $a$ 相對於「同座位忠臣基準動作 $a_{\text{loyal}}^*$」所造成的**額外刺殺風險增量**（或對派西維爾為**負代價＝主動掩護收益**，見 §2.3）。
@@ -70,7 +72,7 @@ $$
    $$
    \text{EV}_{\text{mission}}(T) = \rho_r \cdot \left[\, (1 - p_{\text{dirty}}(T)) \cdot V_{\text{succ}}(s) + p_{\text{dirty}}(T) \cdot V_{\text{fail}}(s) \,\right] + (1 - \rho_r) \cdot V_{\text{none}}(s) - \eta_{\text{rob}} \cdot p_{\text{robust}}(T) - \eta_{\text{cas}} \cdot p_{\text{cascade}}(T)
    $$
-   - $p_{\text{dirty}}(T) = \sum_{w} P_{\text{own}}(w) \cdot \mathbb{I}[|w \cap T| \ge f_r]$（直接對應 `TeamTerms97.pDirty`，$f_r$ 為 `Round93.ts` `failsRequired`）。
+   - $p_{\text{dirty}}(T) = \sum_{w} P_{\text{own}}(w) \cdot \mathbb{I}[|w \cap T| \ge f_r]$（直接對應 `TeamTerms97.pDirty`，$f_r$ 為 `Round93.ts` `failsRequired`）。**模型近似註記**：直接將 $p_{\text{dirty}}(T)$ 等同任務失敗機率屬於「假設隊上紅方必出失敗」的**保守上界近似**，與紅方「藏者恆藏」（例如 R1 藏牌或已暴露紅方與隱藏紅方分工）並不完全一致；實作上 PR-1 第一階段可先以 $p_{\text{dirty}}(T)$ 作為一階近似，後續（Stage 1 視需要）應替換為計入局數、聽牌狀態與紅方出牌機率的任務失敗模型 $p_{\text{fail}}(T \mid \mathcal{H}_i)$。
    - $p_{\text{robust}}(T)$ 與 $p_{\text{cascade}}(T)$ 直接對應 `TeamTerms97.robust`（共識最信賴者 $F$ 為紅時的失敗率）與 `TeamTerms97.cascade`（E8 瀑布核心最可疑者為紅時的失敗率）。
    - $V_{\text{succ}}, V_{\text{fail}}, V_{\text{none}}$ 與過關機率 $\rho_r$ 複用 `Round88.ts` `p3bParts88`；對於非強制局之 1-1～1-4、2-1～2-4（$\rho_r \approx 0$ 規則下），$\text{EV}_{\text{mission}}(T)$ 以「若此隊出任務之等效勝率」（設定等效權重 $\tilde{\rho}_r = 1$，對齊 `goLike56` 語意）與「向下傳遞好人共識之品質」計算，避免效用退化為常數。
 2. **暴露代價 $\text{Cost}_{\text{exposure}}(T)$**：詳見 §2（梅林分級暴露模型、派西維爾主動掩護項；忠臣此項恆為 $0$）。
@@ -83,7 +85,7 @@ $$
   $$
   \text{EV}_{\text{mission}}(\text{approve}) - \text{EV}_{\text{mission}}(\text{reject}) = \pi_{\text{pivotal}}(T) \cdot \left[\, (1 - p_{\text{dirty}}(T)) V_{\text{succ}}(s) + p_{\text{dirty}}(T) V_{\text{fail}}(s) - V_{\text{next}}(s) \,\right]
   $$
-  其中 $\pi_{\text{pivotal}}(T) \in [0, 1]$ 為自己這一票成為關鍵票（改變過關與否）的估計機率。
+  其中 $\pi_{\text{pivotal}}(T) \in [0, 1]$ 為自己這一票成為關鍵票（改變過關與否）的估計機率；$p_{\text{dirty}}(T)$ 同 §1.3(1) 為「假設紅方必出失敗」之保守上界近似（與「藏者恆藏」有落差，後續應改由出牌失敗模型 $p_{\text{fail}}(T \mid \mathcal{H}_i)$ 取代）。
 - **暴露代價**：對梅林為「投出與同位置忠臣公開投票傾向相反之票」所引發的刺客世界線對數概似比增量（見 §2.2）；對派西維爾為主動掩護梅林之反向獎勵（見 §2.3）。
 - **公開情報增益**：投票本身對公開後驗的期望熵減（僅在 $r \ge 3$ 非強制局計入，避免扭曲前期正常票）。
 
@@ -99,6 +101,7 @@ $$
 
 **整合藍圖（新增純模組 `packages/server/src/ai/info/unifiedUtility.ts`）**：
 - 在 `ForwardAgent.decide0` 中取代分散於 `entropyCoreTeam97`、`merlinEvAssassin88`（line 1772）、`shield87Decide` 與 `infoTeam92` 的多頭決策入口，於統一候選池 $\mathcal{A}_{\text{iron}}(\mathcal{H}_i)$ 上計算 $U(a \mid \mathcal{H}_i)$。
+- **獨立思考與禁止事先約定契約（站長 2026-12-08 裁定）**：取代 `entropyCoreTeam97` 時，**不得沿用 `entropyCore97` 位元 4 的座位約定**（任何座位順序約定、共用亂數序列、或假設隊友默契配合均嚴格禁止）；所有決定性抽樣（包含 §2.2 防反制 Softmax 所用之 `hash01`）之雜湊種子**必須納入決策者自己的座位（`obs.myPlayerId` / 自身座位鍵）**，確保每位 AI 各自獨立運算。
 - **零變動冷啟動契約**：當所有新核心權重（見 §4.2）皆為預設值 `0` 時，`unifiedUtility` 立即短迴路回傳原始 `action`（同物件參照），確保與 `d97bae6` 逐局雜湊 100% 相同。
 - 決策拆解輸出直接沿用 `core97.ts` 之 `InfoBreakdown97` 與 `recordInfo97`，新增 `unified?: { evMission: number; costExposure: number; eigPublic: number; seatTier: string; percivalShield: number }` 供決定紀錄與離線稽核使用。
 
@@ -150,7 +153,7 @@ $$
    - 效果：當梅林坐 `5家`（初始假設值 $\omega_{\text{seat}} = 1.60$，待 Stage 1 校準）且隊伍非致命、公開視角幾乎一致贊成（如 $p_{\text{pub}}^{\text{app}} \ge 0.75$，初始假設值，待 Stage 1 校準）時，獨自內黑的高暴露代價會促使梅林改投贊成（藏身）；但若進入關鍵局（$S_{\text{stake}} = 2$）或該票為致命防線（$\text{EV}_{\text{mission}}$ 差距大），任務收益仍壓倒暴露代價，梅林果斷投反對。
 
 3. **防反制混合策略（Anti-Exploit Softmax）**：
-   在梅林的派隊與藏身投票最終決策時，於所有滿足 $U(a) \ge U(a^*) - \delta_{\text{band}}$ 的前 $K$ 個近優合法動作中，以決定性局勢雜湊（`hash01`）按溫度 $\tau_{\text{mix}}$（對應統一權重鍵 `unifiedMerlinTemp`，預設 `0`＝確定性）抽樣，消除 `Round88` 確定性規則被刺客重學鎖死的弱點。
+   在梅林的派隊與藏身投票最終決策時，於所有滿足 $U(a) \ge U(a^*) - \delta_{\text{band}}$ 的前 $K$ 個近優合法動作中，以決定性局勢雜湊（`hash01`，**種子必須包含決策者自己的座位**，不可與其他座位共用亂數序列）按溫度 $\tau_{\text{mix}}$（對應統一權重鍵 `unifiedMerlinTemp`，預設 `0`＝確定性）抽樣，消除 `Round88` 確定性規則被刺客重學鎖死的弱點。
 
 ### 2.3 派西維爾主動掩護梅林設計（Active Shielding）
 
@@ -208,7 +211,9 @@ $$
 \text{EIG}_{\text{lake}}^{\text{joint}}(c) = H_{\text{joint}}(P_{\text{pub}}) - \sum_{x \in \{\text{good}, \text{evil}\}} P_{\text{own}}(c = x) \cdot H_{\text{joint}}\!\left(P_{\text{pub}}(\cdot \mid c = x)\right)
 $$
 
-並保留 `GoodLakeInfo.ts` 既有的信任鏈延續價值 $T_{\text{chain}}(c)$（於還有後續湖且非兩紅局面時啟用）：
+**湖中鏈鐵邏輯硬過濾（不可降格為加分項）**：依「藍方不說謊」鐵邏輯，湖中鏈約束（對應現行 `goodLakeChain*` 中「已知藍方湖出之結果必為真、持湖者宣告藍的鏈結成員不可矛盾」之確定性排除規則）必須在計算效用前即作為**硬過濾**（直接裁切非法世界與非法候選集合 $\mathcal{A}_{\text{iron}}^{\text{lake}}$），**而非僅作為下方 $\lambda_{\text{trust}}$ 軟加分項**。未來 Wave 2 退役舊選湖評分開關時，**嚴禁把湖中鏈鐵邏輯硬過濾一併退掉**。
+
+在硬過濾通過的可行候選上，再保留 `GoodLakeInfo.ts` 既有的信任鏈延續價值 $T_{\text{chain}}(c)$（於還有後續湖且非兩紅局面時啟用）：
 
 $$
 U_{\text{lake}}(c) = \text{EIG}_{\text{lake}}^{\text{joint}}(c) + \lambda_{\text{trust}}(r, s) \cdot (1 - 2 P_{\text{own}}(c = \text{evil})) \cdot V_{\text{next\_lake}}
@@ -293,11 +298,12 @@ $$
 
 | 退役批次 | 所屬機制群 | 精確鍵名（已逐鍵核對 `d97bae6` `DEFAULT_AGENT_TUNING`） | 替代歸宿 |
 |---|---|---|---|
-| **Wave 1（零風險死開關，經核對 `DEFAULT_AGENT_TUNING` 全為 `0` 且非生效裁定／非 `humanProfile.ts` 啟用鍵）** | 梅林舊藏身／EV 補丁群 | `merlinInnerBlackShield87`、`merlinInnerBlackShieldTemp87`、`merlinInnerBlackShieldRate87`、`merlinInnerBlackShieldScope87`、`merlinEvAssassin88`、`merlinEvScope88`、`merlinEvTemp88`、`merlinCK97`、`merlinTierCover82`、`merlinTierCoverScope82`、`merlinLakeMix82`（以上 11 鍵預設全為 `0`） | `unifiedExpWeight`＋`unifiedMerlinTemp` |
-| **Wave 1（零風險死開關，經核對 `DEFAULT_AGENT_TUNING` 全為 `0` 且非生效裁定／非 `humanProfile.ts` 啟用鍵）** | 資訊探索與照派補丁群（未啟用） | `branch92`、`branch92Rule`、`tablePlan92`、`ownViewRisk96`、`ownViewRiskMode96`、`signal96`、`engineCopyGuard98`、`engineCopyKeep98`（以上 8 鍵預設全為 `0`） | `unifiedInfoWeight`＋`unifiedIdsMode`（公開聯合 EIG＋照派資訊歸零） |
-| **Wave 1（零風險死開關，經核對 `DEFAULT_AGENT_TUNING` 全為 `0`；例外參數值已明註）** | 派西與角色釋放舊補丁群 | `roleCK97`（`0`）、`roleCKPrice97`（預設 `0.25`，**受 `roleCK97 = 0` 控管之參數值，非開關**）、`percivalNoInfo74`（`0`）、`merlinPivotalRB`（`0`）、`merlinWithinLoyalRB`（`0`）、`percivalWithinLoyalRB`（`0`）、`merlinSecondOrderRB`（`0`） | `unifiedPercivalShield`＋`unifiedExpWeight` |
+| **Wave 1（零風險死開關，經核對 `DEFAULT_AGENT_TUNING` 全為 `0`、非生效裁定、非外部 profile 啟用鍵、非待量測裁定機制）** | 梅林舊藏身／EV 補丁群 | `merlinInnerBlackShield87`、`merlinInnerBlackShieldTemp87`、`merlinInnerBlackShieldRate87`、`merlinInnerBlackShieldScope87`、`merlinEvAssassin88`、`merlinEvScope88`、`merlinEvTemp88`、`merlinLakeMix82`（以上 8 鍵預設全為 `0`） | `unifiedExpWeight`＋`unifiedMerlinTemp` |
+| **Wave 1（零風險死開關，經核對 `DEFAULT_AGENT_TUNING` 全為 `0`、非生效裁定、非外部 profile 啟用鍵）** | 資訊探索舊補丁群（未啟用） | `branch92`、`branch92Rule`、`tablePlan92`、`ownViewRisk96`、`ownViewRiskMode96`、`signal96`、`engineCopyKeep98`（以上 7 鍵預設全為 `0`） | `unifiedInfoWeight`＋`unifiedIdsMode`（公開聯合 EIG＋照派資訊歸零） |
+| **Wave 1（零風險死開關，經核對 `DEFAULT_AGENT_TUNING` 全為 `0`）** | 派西與角色釋放舊補丁群 | `percivalNoInfo74`（`0`）、`merlinPivotalRB`（`0`）、`merlinWithinLoyalRB`（`0`）、`percivalWithinLoyalRB`（`0`）、`merlinSecondOrderRB`（`0`） | `unifiedPercivalShield`＋`unifiedExpWeight` |
+| **但書移出 Wave 1（非零風險或屬待量測機制，不稱死開關）** | 外部 profile／練習房啟用與站長 12/03 待量測機制 | (1) **`merlinTierCover82`**（及 `merlinTierCoverScope82`）：於 `packages/server/src/ai/league/exploiterProfiles.ts` 被設為 `1`，**不算零風險**；<br>(2) **`engineCopyGuard98`**：在 PR `#470`（站長決定 `#406`）將於練習房開成 `0.9`，**`#470` 合併後本清單須同步改歸啟用鍵**；<br>(3) **`merlinCK97`、`roleCK97`**（及受 `roleCK97` 控管之參數值 `roleCKPrice97 = 0.25`）：依站長 2026-12-03 裁定實作之**待量測機制**，不應稱為「死開關」 | 須先完成對應環境（剝削者測試／`#470` 練習房）核對或站長 12/03 機制量測與確認，方可決定保留或替換 |
 | **需成對消融＋站長確認（含站長生效裁定鍵、其附屬鍵與 `humanProfile.ts` 啟用鍵）** | 生效裁定之梅林／資訊／照派機制與真人桌啟用鍵 | **站長生效裁定及附屬鍵**：`merlinGatedThumb83`（預設 `1`，站長 2026-11-26 裁定）與附屬鍵 `merlinGatedThumbA83`、`merlinGatedThumbB83`、`merlinGatedThumbLake83`、`merlinGatedThumbScope83`；`infoValue92`（預設 `0.3`，站長 2026-12-02 #302 裁定）與附屬鍵 `infoCont92`、`infoScope92`；`exactCopy93`（預設 `0.6`，站長 2026-12-02 #303 裁定）與附屬鍵 `exactCopyRoles93`。<br>**`humanProfile.ts` 真人桌啟用／相關鍵**：`merlinLoyalFree80`（`DEFAULT` 為 `0`，`humanProfile.ts` 設 `0.5`，站長 2026-11-25 裁定）與 `merlinLoyalFreeScope80`；`copyDiscount55`（`humanProfile.ts` 設 `0.75`）、`copyRepeat55b`、`copyFreq55b`、`loyalCopyCap63`（`tuning_retirement_audit.md` 標為成對消融）；`thumbBlend74`（`humanProfile.ts` 設 `0.25`） | 須在統一效用通過驗證後，逐機制執行成對消融並取得**站長確認**方可替換或退役 |
-| **Wave 2（需經成對消融後退役）** | R97 細碎權重與舊選湖補丁 | `entropyDirty97`、`entropyKappa97`、`entropyAlpha97`、`entropyAlphaVotes97`、`entropyBeta97`、`entropyRho97`、`entropyGamma97`、`entropyTau97`、`entropyCascade97`、`goodLakeEntropy`、`goodLakeChain`、`goodLakeChainFuture`、`goodLake39`、`goodLake41` | 整合進 `unifiedUtilityMode`（核心內部固定由真人條件 logit 校準常數，不再暴露 9 個自由旋鈕） |
+| **Wave 2（需經成對消融後退役；湖中鏈硬過濾除外）** | R97 細碎權重與舊選湖評分補丁 | `entropyDirty97`、`entropyKappa97`、`entropyAlpha97`、`entropyAlphaVotes97`、`entropyBeta97`、`entropyRho97`、`entropyGamma97`、`entropyTau97`、`entropyCascade97`、`goodLakeEntropy`、`goodLakeChainFuture`、`goodLake39`、`goodLake41`（**注意**：`goodLakeChain*` 中對應「藍方不說謊」之**湖中鏈硬過濾**屬鐵邏輯，Wave 2 退役舊選湖評分項時**絕不可將該硬過濾一併退掉**） | 整合進 `unifiedUtilityMode`（核心內部固定由真人條件 logit 校準常數，並保留湖中鏈硬過濾） |
 | **永久保護（嚴禁退役或關閉）** | 鐵邏輯與硬規則核心 | `HARD_RULE_PROTECTED_KEYS`（10 鍵：`goodQuestSuccessGuard`、`mustFailGate`、`teamDominanceGate`、`beliefCertainFacts`、`redPossibleClaimsOnly`、`redMatchPointFail`、`percivalLoyalVote`、`percivalCertainExclusion`、`percivalBlueLake`、`returnLake`）、`showBadRules`（預設 `1`，控管 `enforceObserverRules`）、`practiceFix1129`（預設 `3`）、`humanProfile.ts` 專屬鍵與 `packages/server/src/arena/knobs.ts` 白名單 | 無開關鎖死（`IronGate.ts`、`IRON_LOGIC_GATE_KEYS`）或永久保護鍵 |
 
 ---
