@@ -9,6 +9,7 @@ import type { AvalonAgent, PlayerObservation } from './types';
 import { ForwardAgent } from './forward/ForwardAgent';
 import { IRON_TRACE } from './IronGate';
 import { isForwardRoutingActive } from './explain';
+import { consensusActRB } from './consensus/ConsensusTeam';
 
 /**
  * Edward 2026-04-24 batch 8 — R1-R2 zero-anomaly invariant.
@@ -327,19 +328,24 @@ describe('HeuristicAgent · batch 8 R1-R2 zero-anomaly assertion (100 games)', (
 //   - 2026-11-04 改成**分階段解除**：① 忠臣用公開資訊、有把握時可以開（尾家外白 `loyalTailWhite`，軌跡字樣 D3 stage 1）；
 //     ② 梅林／派西維爾只在「同樣公開資訊下的忠臣也會開」的範圍內開（`mpTailWhite`，軌跡字樣 D3 stage 2）。
 //   - 表壞認定規則（2026-11-30）與鐵邏輯（2026-12-05）：公開確定的事實任何人都讀得到，第 1、2 局也成立（例如隊上有公開證明是紅的人就不贊成）。
+//   - 共識層的五格鐵規則（2026-12-05，`consensus/ConsensusTeam.ts`，只有 10 人局）：隊上有鐵紅／偏紅就反對，藍方在隊上也一樣（內黑）。
 //   - 強制局（第 5 次提議）不投票。
 // 除此之外的第 1、2 局異常票都算違反：尤其是用私人資訊開的（梅林靠看得到的紅「省時間」外白：5 人 600 局 256 張、全部是梅林），
 // 以及紅方做了忠臣不會做的事（第 67 回合的第 2 局內黑：機器人桌第 1、2 局的內黑 100% 是紅方）。
 describe('production path (ForwardAgent) · R1–R2 anomaly votes only where the owner\'s rulings allow them (Issue #488)', () => {
-  function mulberry32(seed: number): () => number {
+  /** Seeded random stream whose position can be read (`state`), so a decision can be replayed from the same point. */
+  function mulberry32(seed: number): (() => number) & { state: () => number } {
     let a = seed >>> 0;
-    return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const next = (): number => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    return Object.assign(next, { state: () => a });
   }
+  const CONSENSUS = 'consensus layer (consensusLayerRB): a lean-red / iron-red seat on the team';
   interface Anomaly { players: number; game: number; role: string; round: number; attempt: number; kind: 'inner black' | 'outer white'; rule: string }
   /** The documented exceptions, by the rule the vote came from (the decision trace of a shadow replay). */
   function allowed(a: Anomaly): boolean {
     if (a.rule.includes('D3 stage 1')) return a.role === 'loyal' && a.kind === 'outer white';
     if (a.rule.includes('D3 stage 2')) return (a.role === 'merlin' || a.role === 'percival') && a.kind === 'outer white';
+    if (a.rule === CONSENSUS) return a.players === 10 && a.kind === 'inner black' && ['loyal', 'percival', 'merlin'].includes(a.role);
     return a.rule.includes(IRON_TRACE) || a.rule.includes('表壞認定規則');
   }
   async function scan(players: number, games: number): Promise<{ votes: number; anomalies: Anomaly[] }> {
@@ -358,17 +364,22 @@ describe('production path (ForwardAgent) · R1–R2 anomaly votes only where the
             onGameStart: (obs: PlayerObservation) => inner.onGameStart(obs),
             onGameEnd: (obs: PlayerObservation, won: boolean) => inner.onGameEnd(obs, won),
             act: (obs: PlayerObservation) => {
+              const before = stream.state();
               const action = inner.act(obs);
               if (obs.gamePhase !== 'team_vote' || action.type !== 'team_vote' || (obs.currentRound ?? 1) > 2 || (obs.failCount ?? 0) >= 4) return action;
               votes += 1;
               const on = (obs.proposedTeam ?? []).includes(obs.myPlayerId);
               if (on === action.vote) return action;
-              // Which rule cast it: the same decision on a shadow agent, on its own random stream (the game's stream is untouched).
+              // Which rule cast it: the same decision replayed on a shadow agent from the same point of the random stream
+              // (on a copy: the game's own stream is untouched).
               let rule = 'unknown';
               try {
-                Math.random = mulberry32(1);
+                Math.random = mulberry32(before);
                 const d = new ForwardAgent(obs.myPlayerId, new HeuristicAgent(obs.myPlayerId, undefined, undefined, { ...inner.tuning })).decide(obs);
-                rule = d.action.type === 'team_vote' && d.action.vote === action.vote ? d.reasoningTrace.summary : `replay differs: ${d.reasoningTrace.summary}`;
+                // `ForwardAgent.act` = `decide` + the consensus layer's vote step (it can only turn an approve into a reject).
+                const after = consensusActRB(inner.tuning, { ...obs, seatTeam: obs.seatTeam ?? obs.myTeam }, d.action);
+                const same = (x: typeof action): boolean => x.type === 'team_vote' && x.vote === action.vote;
+                rule = same(d.action) ? d.reasoningTrace.summary : same(after) ? CONSENSUS : `replay differs: ${d.reasoningTrace.summary}`;
               } finally {
                 Math.random = stream;
               }
@@ -386,7 +397,7 @@ describe('production path (ForwardAgent) · R1–R2 anomaly votes only where the
   }
 
   // 5、6 人局梅林看得到全部紅方，是「省時間」外白出事的地方，所以局數放多一點；7 人以上主要看第 2 局。
-  it.each([[5, 40], [6, 25], [7, 10], [8, 10], [9, 10], [10, 12]])('%i players × %i games', async (players, games) => {
+  it.each([[5, 40], [6, 25], [7, 10], [8, 10], [9, 10], [10, 16]])('%i players × %i games', async (players, games) => {
     expect(isForwardRoutingActive()).toBe(true);
     const { votes, anomalies } = await scan(players, games);
     expect(votes).toBeGreaterThan(games * players * 2);
