@@ -16,6 +16,7 @@ import { usePracticeStore } from '../../store/practiceStore';
 import { knightShortName } from '../../services/knights';
 import type { Room } from '@avalon/shared';
 import { practiceHistoryUrl } from '../../utils/practiceLinks';
+import { separatePracticeReason } from '../../utils/practiceReason';
 import PracticeExploitAsk, { END_CARD_TEXT_ID, isExploitAskMuted } from './PracticeExploitAsk';
 import DuoResultCard from './DuoResultCard';
 import PracticeReplayExportCard from './PracticeReplayExportCard';
@@ -373,6 +374,7 @@ function SeatChip({ seat, isMe }: { seat: PracticeSeatInfo; isMe: boolean }): JS
 
 function EntryCard({ entry, trace, seat }: { entry: PracticeTraceEntry; trace: PracticeTracePayload; seat?: PracticeSeatInfo }): JSX.Element {
   const { t } = useTranslation(PRACTICE_NS);
+  const reasonClues = separatePracticeReason(entry.reason);
   const flagged = usePracticeStore((s) => Boolean(s.flagged[`${trace.roomId}:${entry.id}`]));
   const markFlagged = usePracticeStore((s) => s.markFlagged);
   const [open, setOpen] = useState(false);
@@ -413,9 +415,19 @@ function EntryCard({ entry, trace, seat }: { entry: PracticeTraceEntry; trace: P
           <span className="rounded bg-amber-900/60 px-1.5 py-0.5 text-[10px] text-amber-200">{t('fallback')}</span>
         )}
       </header>
-      <p className="text-[12px] leading-relaxed text-zinc-100">{entry.reason}</p>
+      <div className="space-y-1 text-[12px] leading-relaxed text-zinc-100" data-testid="practice-reason">
+        <p className="font-medium text-zinc-300">{t(entry.source === 'fallback' ? 'reasonFallback' : 'reasonAtDecision')}</p>
+        {reasonClues.length > 0 ? (
+          <ul className="list-disc space-y-0.5 pl-5">
+            {reasonClues.map((part, i) => <li key={i}>{part}</li>)}
+          </ul>
+        ) : <p>{t('reasonMissing')}</p>}
+        {entry.source === 'agent' && reasonClues.length > 0 && (
+          <p className="text-[11px] text-zinc-400">{t('reasonScope')}</p>
+        )}
+      </div>
       <div className="space-y-0.5 text-[11px] leading-relaxed text-zinc-300/90">
-        {entry.rule && <p><span className="text-zinc-400">{t('rule')}：</span>{entry.rule}</p>}
+        {entry.rule && <p><span className="text-zinc-400">{t('ruleInterpretation')}：</span>{entry.rule}</p>}
         {entry.knowledge && <p><span className="text-zinc-400">{t('knowledge')}：</span>{entry.knowledge}</p>}
         {entry.suspects && entry.suspects.length > 0 ? (
           <p>
