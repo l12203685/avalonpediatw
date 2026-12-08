@@ -68,8 +68,10 @@ describe('evaluateDeploySafety', () => {
   it.each([
     [{}, { roomsInGame: 1, roomsInGameWithHumans: 1 }, 'rooms_in_game_with_humans'],
     [{}, { roomsInGame: 1, roomsInGameHumansAway: 1 }, 'rooms_in_game_humans_away'],
-    [{}, { practiceInGame: 1 }, 'practice_in_game'],
-    [{}, { redTalkWaits: 1 }, 'red_talk_waits'],
+    [{}, { practiceInGame: 1 }, 'practice_in_game_unsaved'],
+    [{}, { redTalkWaits: 1 }, 'red_talk_waits_unsaved'],
+    [{ liveRestartConfigured: false }, { practiceInGame: 1 }, 'practice_in_game_unsaved'],
+    [{ liveRestartConfigured: false }, { redTalkWaits: 1 }, 'red_talk_waits_unsaved'],
     [{ simSessionsActive: 1, simSessionsPersisted: false }, {}, 'sim_sessions_unsaved'],
     [{ pendingFeedbackRows: 2 }, {}, 'feedback_unsaved'],
     [{}, { practiceExploitPending: 1 }, 'practice_exploit_pending'],
@@ -78,6 +80,22 @@ describe('evaluateDeploySafety', () => {
     expect(s.safeToDeploy).toBe(false);
     expect(s.blocking).toEqual([code]);
     expect(s.reasons[0]).toBe(code);
+  });
+
+  it('伺服器更新存檔有設定 → 練習局、刺殺等指令只列出來不擋；真人桌照樣擋', () => {
+    const saved = evaluateDeploySafety(input({ liveRestartConfigured: true }, { practiceInGame: 1, redTalkWaits: 1 }));
+    expect(saved.safeToDeploy).toBe(true);
+    expect(saved.blocking).toEqual([]);
+    expect(saved.reasons).toEqual(['practice_in_game', 'red_talk_waits']);
+    for (const r of saved.reasons) expect((MINOR_REASONS as readonly string[]).includes(r)).toBe(true);
+
+    const withHumans = evaluateDeploySafety(input(
+      { liveRestartConfigured: true },
+      { practiceInGame: 1, roomsInGame: 2, roomsInGameWithHumans: 1, roomsInGameHumansAway: 1 },
+    ));
+    expect(withHumans.safeToDeploy).toBe(false);
+    expect(withHumans.blocking).toEqual(['rooms_in_game_with_humans', 'rooms_in_game_humans_away']);
+    expect(withHumans.reasons).toEqual(['rooms_in_game_with_humans', 'rooms_in_game_humans_away', 'practice_in_game']);
   });
 
   it('room counts not wired → unsafe (unknown is not safe)', () => {
@@ -217,6 +235,19 @@ describe('buildBotStatus().live', () => {
     expect(buildBotStatus().live.restart).toEqual({ configured: true, restoredRooms: 2, lastRead: 'restored', savedRooms: 0, saveFailures: 0 });
     setLiveRestartStatusSource(null);
   });
+
+  it('練習局進行中：存檔有設定才不擋（follows live.restart.configured）', () => {
+    setLiveRoomCountsSource(() => ({ ...ZERO, practiceInGame: 1, redTalkWaits: 1 }));
+    // 沒接上存檔狀態 → 當成沒設定 → 擋
+    expect(buildBotStatus().live).toMatchObject({ safeToDeploy: false, blocking: ['practice_in_game_unsaved', 'red_talk_waits_unsaved'] });
+    setLiveRestartStatusSource(() => ({ configured: false, restoredRooms: 0, lastRead: 'none', savedRooms: 0, saveFailures: 0 }));
+    expect(buildBotStatus().live.safeToDeploy).toBe(false);
+    setLiveRestartStatusSource(() => ({ configured: true, restoredRooms: 0, lastRead: 'none', savedRooms: 0, saveFailures: 0 }));
+    expect(buildBotStatus().live).toMatchObject({ safeToDeploy: true, blocking: [], reasons: ['practice_in_game', 'red_talk_waits'] });
+    setLiveRestartStatusSource(() => { throw new Error('boom'); });
+    expect(buildBotStatus().live.safeToDeploy).toBe(false);
+    setLiveRestartStatusSource(null);
+  });
 });
 
 // ─── scripts/deployGate.mjs（合併前跑的閘門） ────────────────────────────────
@@ -245,6 +276,14 @@ describe('scripts/deployGate.mjs decide()', () => {
     const live = evaluateDeploySafety(input({}, { roomsInGame: 1, roomsInGameHumansAway: 1 }));
     expect(decide({ live })).toMatchObject({ safe: false, blocking: ['rooms_in_game_humans_away'] });
     expect(decide({ live }, new Set(['rooms_in_game_humans_away']))).toMatchObject({ safe: true, blocking: [] });
+  });
+
+  it('存檔有設定的練習局 → 閘門放行、列在 minor；沒設定 → 擋', async () => {
+    const { decide } = await load();
+    const saved = evaluateDeploySafety(input({ liveRestartConfigured: true }, { practiceInGame: 1 }));
+    expect(decide({ live: saved })).toMatchObject({ safe: true, blocking: [], minor: ['practice_in_game'] });
+    const unsaved = evaluateDeploySafety(input({}, { practiceInGame: 1 }));
+    expect(decide({ live: unsaved })).toMatchObject({ safe: false, blocking: ['practice_in_game_unsaved'] });
   });
 
   it('old server without live, garbage, null → not safe', async () => {
