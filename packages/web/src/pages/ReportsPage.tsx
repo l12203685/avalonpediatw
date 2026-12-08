@@ -160,8 +160,9 @@ export default function ReportsPage(): JSX.Element {
               </ul>
             )}
             <p className="pt-1 text-[11px] leading-relaxed text-zinc-500">
-              列出最近約 60 天的回報。內容照回報者寫的顯示，@提及與暱稱已隱藏成「○○」；不想公開的內容請跟管理者說，可以從這頁拿掉。
-              {board ? t('footer') : null}
+              {board
+                ? <>{t('listNote')}{t('footer')}</>
+                : '列出最近約 60 天的回報。內容照回報者寫的顯示，@提及與暱稱已隱藏成「○○」；不想公開的內容請跟管理者說，可以從這頁拿掉。'}
             </p>
           </>
         )}
@@ -189,7 +190,7 @@ function ReportItem({ report: r, mine, board }: { report: PublicReport; mine: bo
         <span className="min-w-0 break-words">{meta.join('・')}</span>
       </div>
       <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-relaxed text-zinc-100">{r.text}</p>
-      {board && r.name && <p className="mt-0.5 text-[11px] text-zinc-400" data-testid="board-asker">{t('askedBy', { name: r.name })}</p>}
+      {board && r.name && <p className="mt-0.5 text-[11px] text-zinc-400" data-testid="board-asker">{t(r.kind === 'question' ? 'askedBy' : 'postedBy', { name: r.name })}</p>}
       {(r.note || r.link) && (
         <div className="mt-2 rounded-md border-l-2 border-emerald-600 bg-emerald-950/30 px-2.5 py-1.5 text-xs leading-relaxed text-emerald-100">
           <span className="font-semibold">管理者：</span>

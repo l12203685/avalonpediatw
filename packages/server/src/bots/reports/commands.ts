@@ -57,6 +57,7 @@ export const REPLY_USAGE: Record<ReportPlatform, string> = {
   discord: '/reply 代號 內容',
 };
 export const QUESTION_RECEIVED_TEXT = '已貼出提問（會公開在網站留言板，顯示你的名字），大家可以用 /reply 代號 內容 回答';
+export const BOARD_REPORT_RECEIVED_TEXT = '已收到，會在每天的處理裡看（會公開在網站留言板，顯示你的名字）';
 export const REPLY_RECEIVED_TEXT = '已貼出回覆（會公開在網站留言板，顯示你的名字）';
 export const REPLY_NOT_FOUND_TEXT = '找不到這個代號的留言（可能打錯，或是超過 60 天的舊留言）。';
 export const BOARD_DISABLED_TEXT = '留言板還沒開放。';
@@ -227,11 +228,11 @@ export async function answerReport(kind: FeedbackKind, message: string, ctx: Com
   if (!text) return reportUsageText(ctx.platform);
   const source: ReportSource = ctx.platform;
   const result = await submitReport(
-    // 留言板的提問具名（站長 2026-12-08）；其他類型照舊不帶名字。
-    { kind, message: text.slice(0, FEEDBACK_MESSAGE_MAX), source, ...(kind === 'question' ? { name: await boardNameOf(ctx) } : {}) },
+    // 留言板開著：每一類都具名（站長 2026-12-08：不接受匿名回覆或回饋）；關著照舊不帶名字。
+    { kind, message: text.slice(0, FEEDBACK_MESSAGE_MAX), source, ...(messageBoardEnabled(ctx.deps?.env ?? process.env) ? { name: await boardNameOf(ctx) } : {}) },
     { ...ctx.deps, userKey: ctx.userId ? `${ctx.platform}:${ctx.userId}` : undefined },
   );
-  return submitResultText(result, kind === 'question' ? QUESTION_RECEIVED_TEXT : REPORT_RECEIVED_TEXT);
+  return submitResultText(result, kind === 'question' ? QUESTION_RECEIVED_TEXT : messageBoardEnabled(ctx.deps?.env ?? process.env) ? BOARD_REPORT_RECEIVED_TEXT : REPORT_RECEIVED_TEXT);
 }
 
 /** 留言板：回覆某一串 → 回覆文字。 */

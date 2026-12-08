@@ -131,9 +131,13 @@ export default function FeedbackForm({ onSent, extra, board: boardProp = false }
       )}
       {extra}
       {type === 'question' && <p className="text-xs leading-relaxed text-violet-200/90" data-testid="feedback-question-note">{t('questionNote')}</p>}
-      <p className="text-xs leading-relaxed text-zinc-500">
-        內容會貼到 LINE 群組和 DC 的「同步閒聊」（群組成員看得到暱稱），也會公開在網站「回報與修正」頁（不顯示暱稱）。
-        請不要寫別人的名字或個人資料。管理者每天處理，修好會在那頁寫怎麼改的。也可以在 LINE 或 DC 打 /回報 內容。
+      <p className="text-xs leading-relaxed text-zinc-500" data-testid="feedback-public-note">
+        {board ? t('formNote') : (
+          <>
+            內容會貼到 LINE 群組和 DC 的「同步閒聊」（群組成員看得到暱稱），也會公開在網站「回報與修正」頁（不顯示暱稱）。
+            請不要寫別人的名字或個人資料。管理者每天處理，修好會在那頁寫怎麼改的。也可以在 LINE 或 DC 打 /回報 內容。
+          </>
+        )}
       </p>
       {/* 訪客：可以先用 GitHub 登入（站長 2026-12-02「網站哪邊有用 github 登入?」）；不登入也能回報 */}
       {!board && <GuestGitHubLogin testId="feedback-github-login" hint="不登入也能回報；登入後可以改用自己的 GitHub 帳號開 Issue。" />}

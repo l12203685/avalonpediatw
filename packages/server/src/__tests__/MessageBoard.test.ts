@@ -43,13 +43,15 @@ const NOW = T + 3_600_000;
 const Q1 = sf(T); // 提問（LINE，對到玩家）
 const Q2 = sf(T + 60_000); // 提問（網站，登入的）
 const Q4 = sf(T + 180_000); // 提問，整串標了「隱藏」
-const B1 = sf(T + 240_000); // 舊的錯誤回報（有自己填的暱稱：不公開）
+const B1 = sf(T + 240_000); // 留言板開以前的舊錯誤回報（有自己填的暱稱：不公開、不回溯）
+const B2 = sf(T + 200_000); // 留言板開著時送的功能建議（登入的名字：具名）
+const B3 = sf(T + 210_000); // 留言板開著時 LINE 送的錯誤回報（具名）
 const A1 = sf(T + 300_000); // bot 貼的回覆（LINE 的 /reply）
 const A2 = sf(T + 360_000); // 有人在 DC 直接按回覆打字：不算
 const A3 = sf(T + 420_000); // bot 貼的回覆（網站，登入的）
 const A4 = sf(T + 480_000); // bot 的其他回覆（不是留言板回覆）
 const A5 = sf(T + 540_000); // 回覆舊的錯誤回報（DC 的 /reply）
-const CODE = { q1: 'R0000000A', q2: 'R0000000B', q4: 'R0000000D', b1: 'R0000000E' };
+const CODE = { q1: 'R0000000A', q2: 'R0000000B', q4: 'R0000000D', b1: 'R0000000E', b2: 'R0000000F', b3: 'R0000000G' };
 const ENV_ON = { DISCORD_BOT_TOKEN: 't', LOBBY_MIRROR_LINE_GROUP_ID: 'Cgroup', MESSAGE_BOARD: 'on' } as NodeJS.ProcessEnv;
 const ENV_OFF = { DISCORD_BOT_TOKEN: 't', LOBBY_MIRROR_LINE_GROUP_ID: 'Cgroup' } as NodeJS.ProcessEnv;
 /** 假的玩家名單（場數多的在前）與 player_aliases（舊名 → 正式名字）。 */
@@ -71,7 +73,9 @@ function channel() {
     bot(A3, formatReplyMessage({ code: CODE.q1, message: '看發言順序 <@123456789012345678>', source: 'web', name: '星野路' }, 'discord'), { message_reference: { message_id: Q1 } }),
     { id: A2, author: { id: HUMAN, username: 'someaccount', global_name: '路過的人' }, content: '我只是在 DC 隨口回一句', message_reference: { message_id: Q1 } },
     bot(A1, formatReplyMessage({ code: CODE.q1, message: '先聽 *隊長* 的理由', source: 'line', name: '測試玩家' }, 'discord'), { message_reference: { message_id: Q1 } }),
-    bot(B1, formatReportMessage(CODE.b1, { kind: 'bug', message: '排行頁很慢', source: 'web', name: '測試丙', replyHint: true }, 'discord')),
+    bot(B1, formatReportMessage(CODE.b1, { kind: 'bug', message: '排行頁很慢', source: 'web', name: '測試丙' }, 'discord')),
+    bot(B3, formatReportMessage(CODE.b3, { kind: 'bug', message: '房間進不去', source: 'line', name: '測試玩家', replyHint: true }, 'discord')),
+    bot(B2, formatReportMessage(CODE.b2, { kind: 'suggestion', message: '想要夜間模式', source: 'web', name: '@octo-user', page: '/#reports', replyHint: true }, 'discord')),
     bot(Q4, `${question(CODE.q4, '這題被下架了', '測試丁')}\n${formatStatusLine({ status: '隱藏', note: '', link: null })}`),
     bot(Q2, question(CODE.q2, '湖中女神可以驗自己嗎', 'Kip Lune', 'web')),
     bot(Q1, question(CODE.q1, '第一輪被派上車要怎麼表態', '星野路')),
@@ -157,10 +161,11 @@ describe('開關 MESSAGE_BOARD（預設關）', () => {
     expect((await request(a).post(`/api/reports/${CODE.b1}/replies`).set('Authorization', LOGIN()).send({ message: '回覆' })).status).toBe(404);
     const res = await request(a).get('/api/reports');
     expect(res.body.board).toBe(false);
-    expect(res.body.reports.map((r: { id: string }) => r.id)).toEqual([CODE.b1]);
+    expect(res.body.reports.map((r: { id: string }) => r.id)).toEqual([CODE.b1, CODE.b3, CODE.b2]);
+    for (const r of res.body.reports) expect(r).not.toHaveProperty('name'); // 關著：留言板開著時送的也不給名字
     expect(res.body.reports[0]).not.toHaveProperty('replies');
     expect(res.body.reports[0]).not.toHaveProperty('name');
-    expect(JSON.stringify(res.body)).not.toMatch(/星野路|Kip Lune|測試[玩丙丁]/);
+    expect(JSON.stringify(res.body)).not.toMatch(/星野路|Kip Lune|測試[玩丙丁]|octo-user/);
     expect(dc.posts).toEqual([]);
   });
 
@@ -223,7 +228,7 @@ describe('訊息格式與名字', () => {
 });
 
 describe('GET /api/reports（留言板開著）：不用審核、具名', () => {
-  it('提問送出就列、帶名字；回覆帶名字；舊回報不給名字；DC 直接回覆的不算', async () => {
+  it('提問、回報問題、功能建議送出就列、都帶名字；回覆帶名字；留言板開以前的舊回報不回溯；DC 直接回覆的不算', async () => {
     vi.stubEnv('MESSAGE_BOARD', 'on');
     const dc = fakeDiscord();
     setReportBoardServiceForTests(boardService(dc));
@@ -231,7 +236,10 @@ describe('GET /api/reports（留言板開著）：不用審核、具名', () => 
     expect(res.status).toBe(200);
     expect(res.body.board).toBe(true);
     const reports = res.body.reports as Array<Record<string, unknown> & { id: string; replies: unknown[] }>;
-    expect(reports.map((r) => r.id)).toEqual([CODE.b1, CODE.q2, CODE.q1]); // Q4 標了隱藏
+    expect(reports.map((r) => r.id)).toEqual([CODE.b1, CODE.b3, CODE.b2, CODE.q2, CODE.q1]); // Q4 標了隱藏
+    // 三類統一具名（站長 2026-12-08）：留言板開著時送的回報問題、功能建議也帶名字
+    expect(reports.find((r) => r.id === CODE.b2)).toMatchObject({ kind: 'suggestion', text: '想要夜間模式', name: '@octo-user' });
+    expect(reports.find((r) => r.id === CODE.b3)).toMatchObject({ kind: 'bug', text: '房間進不去', name: '測試玩家' });
     const q1 = reports.find((r) => r.id === CODE.q1)!;
     expect(q1).toMatchObject({ kind: 'question', kindLabel: '提問', text: '第一輪被派上車要怎麼表態', name: '星野路' });
     expect(reports.find((r) => r.id === CODE.q2)).toMatchObject({ name: 'Kip Lune', page: '/#reports', replies: [] });
@@ -241,7 +249,7 @@ describe('GET /api/reports（留言板開著）：不用審核、具名', () => 
       { createdAt: new Date(T + 300_000).toISOString(), source: 'line', text: '先聽 *隊長* 的理由', name: '測試玩家' },
       { createdAt: new Date(T + 420_000).toISOString(), source: 'web', text: '看發言順序 @○○', name: '星野路' },
     ]);
-    // 舊的回報：自己不具名（沒有 name 欄位），底下的回覆具名
+    // 留言板開以前的舊回報：不回溯（沒有 name 欄位、自己填的暱稱不公開），底下的回覆具名
     const b1 = reports.find((r) => r.id === CODE.b1)!;
     expect(b1).not.toHaveProperty('name');
     expect(b1.replies).toEqual([{ createdAt: new Date(T + 540_000).toISOString(), source: 'discord', text: '我這邊也很慢', name: 'Kip Lune' }]);
@@ -263,7 +271,7 @@ describe('GET /api/reports（留言板開著）：不用審核、具名', () => 
     q2.content = `${q2.content}\n${formatStatusLine({ status: '隱藏', note: '', link: null })}`; // listCommunityReports --status 隱藏
     svc.invalidate();
     const after = await svc.listReports();
-    expect(after.ok && after.reports.map((r) => r.id)).toEqual([CODE.b1, CODE.q1]);
+    expect(after.ok && after.reports.map((r) => r.id)).toEqual([CODE.b1, CODE.b3, CODE.b2, CODE.q1]);
     expect(after.ok && after.reports.find((r) => r.id === CODE.q1)!.replies!.map((r) => r.name)).toEqual(['測試玩家']);
     expect(await svc.findThread(CODE.q2)).toEqual({ ok: false, error: 'not_found' });
   });
@@ -378,7 +386,7 @@ describe('回覆寫回同一個後端（LINE／DC 具名）', () => {
     expect(await submitBoardReply(reply, { ...deps, userKey: 'line:U3', fetchImpl: failing as unknown as typeof fetch })).toEqual({ ok: false, error: 'unavailable' });
   });
 
-  it('LINE：/提問 內容、/回報 提問 內容 → 類型＝提問，訊息帶名字、代號與回覆用法；/回報 錯誤 照舊不帶名字', async () => {
+  it('LINE：/提問 內容、/回報 提問 內容 → 類型＝提問，訊息帶名字、代號與回覆用法；/回報 錯誤 也帶名字（三類統一具名）', async () => {
     vi.stubEnv('MESSAGE_BOARD', 'on');
     expect(parseReportText('/提問 怎麼表態')).toEqual({ kind: 'question', message: '怎麼表態' });
     expect(parseReportText('/回報 提問 怎麼表態')).toEqual({ kind: 'question', message: '怎麼表態' });
@@ -391,8 +399,15 @@ describe('回覆寫回同一個後端（LINE／DC 具名）', () => {
     expect(text).toContain('/reply');
     expect(dc.posts[0].content).toBe(`【百科回報・提問】#${code} 第一輪被派上車要怎麼表態\n（來自LINE・Kip Lune）\n回覆這串：/reply ${code} 內容`);
     expect(m.queued[0]).toContain(`回覆這串：/reply ${code} 內容`);
-    await answerCommunityTextCommand('/回報 錯誤 排行頁很慢', ctx);
-    expect(dc.posts[1].content).toContain('排行頁很慢\n（來自LINE）\n');
+    const got = await answerCommunityTextCommand('/回報 錯誤 排行頁很慢', ctx);
+    expect(got).toContain('顯示你的名字');
+    expect(dc.posts[1].content).toContain('排行頁很慢\n（來自LINE・Kip Lune）\n回覆這串：');
+    // 留言板關著：照舊不帶名字、不去讀名字
+    const read = vi.fn(async () => 'kip lune');
+    const off = await answerCommunityTextCommand('/回報 錯誤 排行頁很慢', { ...ctx, deps: { ...(ctx.deps as object), env: ENV_OFF } as never, submitterName: read });
+    expect(off).not.toContain('顯示你的名字');
+    expect(dc.posts[2].content).toContain('排行頁很慢\n（來自LINE）');
+    expect(read).not.toHaveBeenCalled();
   });
 
   it('Discord 斜線指令 /reply：開著才註冊；handler 讀 代號／內容 → 具名（伺服器顯示名稱）寫回；回覆只有本人看得到', async () => {

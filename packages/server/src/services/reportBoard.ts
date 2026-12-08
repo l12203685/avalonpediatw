@@ -16,6 +16,7 @@
 import {
   DISCORD_API, FEEDBACK_KIND_LABEL, hasDoneMark, messageBoardEnabled, REPORT_DONE_MARK, REPORT_PREFIX, resolveSyncDiscordChannelId,
   type FeedbackKind, type ReportSource,
+  REPLY_HINT_PREFIX,
 } from './communityReports';
 import { parseReportMessage } from './communityReportsList';
 import { snowflakeTime } from './aiGameForum';
@@ -51,7 +52,7 @@ export interface PublicReport {
   updatedAt: string | null;
   /** 留言板開著才有：這一串的回覆（舊的在前）。 */
   replies?: PublicReply[];
-  /** 留言板的提問才有：提問者的名字（對過玩家名單的）。其他類型不給名字。 */
+  /** 留言板開著時貼的才有（每一類）：留言者的名字（對過玩家名單的）。留言板開以前的舊回報不給名字。 */
   name?: string | null;
 }
 
@@ -249,11 +250,13 @@ export function createReportBoardService(options: ReportBoardOptions) {
     for (const m of fromBot) {
       const r = toPublicReport(m, doneByReply.has(m.id as string));
       if (!r || Date.parse(r.createdAt) < cutoff) continue;
-      if (r.kind === 'question') {
-        // 提問：留言板關著不列；開著就列，帶提問者的名字（其他類型照舊不給名字）。
-        if (!board) continue;
-        const from = (m.content ?? '').split('\n').map((l) => l.trim()).find((l) => l.startsWith('（來自')) ?? '';
-        known.set(m.id as string, { ...r, name: parseFromLine(from) });
+      // 提問：留言板關著不列。
+      if (r.kind === 'question' && !board) continue;
+      // 留言板開著：每一類都具名（站長 2026-12-08：不接受匿名回覆或回饋）。舊資料不回溯——只有留言板開著時貼的
+      // （帶「回覆這串：」那一行）才給名字；以前的回報名字是自己填的暱稱，當時說好不公開。
+      const lines = (m.content ?? '').split('\n').map((l) => l.trim());
+      if (board && lines.some((l) => l.startsWith(REPLY_HINT_PREFIX))) {
+        known.set(m.id as string, { ...r, name: parseFromLine(lines.find((l) => l.startsWith('（來自')) ?? '') });
         continue;
       }
       known.set(m.id as string, r);

@@ -8,13 +8,16 @@ export const BOARD_NS = 'board';
 
 const zhTW = {
   title: '留言板',
-  intro: '想問打瓦的問題、網站哪裡壞了、想要什麼功能，都可以在這裡留言。留言會同步貼到 LINE 群組和 DC 的「同步閒聊」，大家可以在那邊或這裡回覆。提問和回覆會顯示名字；回報問題和功能建議不顯示。',
+  intro: '想問打瓦的問題、網站哪裡壞了、想要什麼功能，都可以在這裡留言。留言會同步貼到 LINE 群組和 DC 的「同步閒聊」，大家可以在那邊或這裡回覆。留言和回覆都會顯示名字。',
   formTitle: '我要留言',
   typeQuestion: '提問',
   questionPlaceholder: '想問什麼？例如：第一輪被派上車的忠臣，要怎麼表態比較好',
   questionNote: '提問送出後馬上公開在這頁，也會貼到 LINE 群組和 DC，並顯示你登入的名字。',
   nameLoggedIn: '會用你登入的名字',
   askedBy: '{{name}} 提問',
+  postedBy: '{{name}} 留言',
+  formNote: '內容會貼到 LINE 群組和 DC 的「同步閒聊」，也會公開在這頁，並顯示你登入的名字。請不要寫別人的名字或個人資料。管理者每天處理，修好會在這頁寫怎麼改的。也可以在 LINE 或 DC 打 /回報 內容。',
+  listNote: '列出最近約 60 天的留言。內容照留言者寫的顯示，內容裡的 @提及 已換成「○○」；不想公開的內容請跟管理者說，可以從這頁拿掉。',
   catAll: '全部',
   catQuestion: '提問',
   catProblem: '回報問題',
@@ -37,18 +40,21 @@ const zhTW = {
   loginOther: '其他登入方式',
   loginKeepsDraft: '已經打的內容會留在這個瀏覽器，登入完回到這裡繼續。',
   loginRequiredToast: '請先登入再送出',
-  footer: '提問和回覆會顯示名字（LINE／DC 的顯示名稱，或網站登入的名字）；想拿掉自己的留言請跟管理者說。',
+  footer: '留言和回覆會顯示名字（LINE／DC 的顯示名稱，或網站登入的名字）；留言板開放以前的舊回報不顯示名字。',
 };
 
 const en: typeof zhTW = {
   title: 'Message board',
-  intro: 'Ask about the game, report something broken, or suggest a feature. Posts are mirrored to the LINE group and the Discord sync channel, and anyone can reply there or here. Questions and replies show a name; problem reports and suggestions do not.',
+  intro: 'Ask about the game, report something broken, or suggest a feature. Posts are mirrored to the LINE group and the Discord sync channel, and anyone can reply there or here. Posts and replies show a name.',
   formTitle: 'Post a message',
   typeQuestion: 'Question',
   questionPlaceholder: 'What would you like to ask?',
   questionNote: 'Questions appear here right away, are posted to LINE and Discord, and show your signed-in name.',
   nameLoggedIn: 'Your signed-in name will be used',
   askedBy: 'Asked by {{name}}',
+  postedBy: 'Posted by {{name}}',
+  formNote: 'Your message is posted to the LINE group and the Discord sync channel, and is public on this page with your signed-in name. Please do not include other people\'s names or personal data. Admins check daily and note the fix here. You can also type /回報 on LINE or Discord.',
+  listNote: 'Posts from roughly the last 60 days. Text is shown as written, with @mentions replaced by ○○. Ask an admin if something should be taken down.',
   catAll: 'All',
   catQuestion: 'Questions',
   catProblem: 'Problems',
@@ -71,7 +77,7 @@ const en: typeof zhTW = {
   loginOther: 'Other sign-in options',
   loginKeepsDraft: 'What you typed stays in this browser; you will come back here after signing in.',
   loginRequiredToast: 'Please sign in first',
-  footer: 'Questions and replies show a name (your LINE / Discord display name, or your signed-in name on the site). Ask an admin to remove your own post.',
+  footer: 'Posts and replies show a name (your LINE / Discord display name, or your signed-in name on the site). Reports from before the board opened show no name.',
 };
 
 registerNamespaceBundles(BOARD_NS, zhTW, en);
