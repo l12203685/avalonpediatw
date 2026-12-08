@@ -464,9 +464,9 @@ export class KnightAgent extends HeuristicAgent {
       const r = keepCard99(this.tuning, obs, loneRedCard98(this.tuning, obs, v ? this.moodAct(obs, a, v) : this.residualAct(obs, a)));
       const o = (this.tuning.showBadRules ?? 0) > 0 ? enforceObserverRules(obs, r) : r;
       // 鐵邏輯（IronGate.ts；沒有開關）：殘差層／心情換掉的提議與票也要過。
-      const final = enforceIronRules(obs, o);
-      rememberCard99(this.tuning, obs, final);
-      return final;
+      // （閘門只管提議與票、不動任務牌，所以任務牌在這裡就定案了：先記下來，最後一步照舊無條件過閘門。）
+      rememberCard99(this.tuning, obs, o);
+      return enforceIronRules(obs, o);
     }, enforceIronRules(obs, a));
   }
 
