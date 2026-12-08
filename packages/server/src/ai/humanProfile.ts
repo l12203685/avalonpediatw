@@ -162,6 +162,9 @@ export const TIER_SWITCH_KEYS: readonly AgentTuningKey[] = ['assassinWorldLine75
  *   第 1 關拇指一致 `=0.5` −0.5 ± 0.4、`=1` −1.8 ± 0.6。對真人刺客帶這根拇指是扣分（對世界線刺客是加分）。
  * - （不是覆寫）紅方第 1、2 局在隊上的內黑 `redEarlyBlack67=0.89` 是第 67 回合改進基準線的，真人桌直接沿用：在這組讀法上量，人類 PR 量尺紅方 +0.08 ± 0.01 pp／座位局
  *   （莫甘娜 +0.12、莫德雷德 +0.22；弱／一般／強／S 不明 +0.05／+0.09／+0.14／+0.07，偶數局 +0.09、奇數局 +0.08），沒有一格是負的。
+ * - （沒有開）第 98 回合 A 紅方少爆牌 `overFail98a`、`overFail98b`、`overFail98c` 真人桌、練習房都不開。站長 12/08 裁定（轉述）：紅方出失敗的大原則是位階法＋「出者恆出、藏者恆藏」，大原則定不出來時各自判斷、不靠事先約定
+ *   （實際的局開始前不知道隊友在哪、也不知道自己是不是紅方）。`overFail98a` 是座位約定；`overFail98b` 讓殘差層的牌照機率抽，
+ *   同一個人這一局出過失敗、下一次可能改藏（模型的特徵裡沒有自己之前出過什麼），和「出者恆出、藏者恆藏」衝突。鍵都留著、預設 0。
  */
 const HUMAN_READING: Readonly<Partial<AgentTuning>> = { copyDiscount55: 0.75, viewpoint53: 0, viewpointPow53: 0, blueVoteTemper57: 0.4, missionRole56: 1, merlinOwnRank58: 0.5, onTeamVote59: 0.55, assassinPath61: 1, redR2Lead61: 1, merlinPublicThumb58: 0, goLike56: 31, oberonNormalVote: true, r2InnerBlack66: 0.9, redStackRate65: 0, lakeChain68: 0.25, redKeyCrowd69: 1, redR5Red71: 1, thumbBlend74: 0.25, redRankOrderR2Fix45: 1, redPairOne78: 0, merlinLoyalFree80: 0.5, merlinGatedThumb83: 0, earlyGo84: 0, mlBelief90: 3 };
 
@@ -190,6 +193,26 @@ export const PROFILE_OVERRIDES: Readonly<Record<OpponentType, Readonly<Partial<A
 
 /** 三種真人桌共用的讀法（測試、說明用）。 */
 export const HUMAN_TABLE_READING: Readonly<Partial<AgentTuning>> = HUMAN_READING;
+
+/**
+ * 練習房（網站「與機器人練習」、雙人瓦；房號 `PRACTICE-…`）在這一桌的真人桌讀法上再加的開關（第 98 回合 B、C；站長決定 #406，
+ * 11/25、12/08「沒回的照建議做」→ 建議「只在練習房開」）。真人桌（一般房間）和基準線都不開。A（紅方少爆牌）站長 12/08 裁定不開，見上面：
+ * - `engineCopyGuard98=0.9`（B 藍方不照派）：藍方隊長不再原封不動派這一局前面派過的隊。練習房藍方照派 19.5 → 12.3%（真人 13.9%）、
+ *   紅方勝率 +0.37 [−0.39, +1.12]（中性）、第 1F 節過；擂台藍方變差（RWS 三藍活 −1.07 ± 0.81）、真人桌量尺 −0.09 ± 0.03，所以只放練習房。
+ * - `neiHeiRepeat98=1`（C 讀內黑在說什麼，站長 12/03）：藍方把同一個人「贊成過的隊」和「內黑的隊」的差別讀成他懷疑誰。12/03 那一局重播
+ *   內黑後下一個隊長還帶被懷疑的人 62 → 17／84；練習房紅方勝率 −0.37 [−0.79, +0.06]、第 1F 節過；真人桌量尺 −0.22 ± 0.05，所以真人桌不開。
+ * 數字與其他選項：`docs/ai/optimization_loop.md` 第 98 回合。
+ */
+export const PRACTICE_ROOM_KEYS: readonly AgentTuningKey[] = ['engineCopyGuard98', 'neiHeiRepeat98'];
+export const PRACTICE_ROOM_READING: Readonly<Partial<AgentTuning>> = { engineCopyGuard98: 0.9, neiHeiRepeat98: 1 };
+
+/**
+ * 這一桌機器人的策略層：對手類型的讀法（`PROFILE_OVERRIDES`），練習房再加 `PRACTICE_ROOM_READING`。
+ * 練習房一定有真人，`ai`（全機器人桌 = 基準線）不加。
+ */
+export function overridesForTable(type: OpponentType, opts: { practice?: boolean } = {}): Readonly<Partial<AgentTuning>> {
+  return opts.practice && type !== 'ai' ? { ...PROFILE_OVERRIDES[type], ...PRACTICE_ROOM_READING } : PROFILE_OVERRIDES[type];
+}
 
 /** 桌上強度 S → 網站數據分析「分組」的三層（S < sLo 弱、sLo ≤ S < sHi 一般、≥ sHi 強；預設 38／55）。 */
 export function strengthTierOfS(s: number, cuts: { sLo: number; sHi: number } = DEFAULT_COHORT_CUTS): StrengthTier {
