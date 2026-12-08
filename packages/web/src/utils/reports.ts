@@ -6,7 +6,7 @@
  */
 
 export type ReportStatus = '收到' | '處理中' | '已修正' | '已處理' | '不處理';
-export type ReportKind = 'bug' | 'suggestion' | 'content' | 'correction';
+export type ReportKind = 'bug' | 'suggestion' | 'content' | 'correction' | 'question';
 export type ReportSource = 'web' | 'line' | 'discord';
 
 export interface PublicReport {
@@ -21,6 +21,127 @@ export interface PublicReport {
   note: string | null;
   link: string | null;
   updatedAt: string | null;
+  /** 留言板開著（伺服器 MESSAGE_BOARD=on）才有：這一串的回覆，舊的在前。 */
+  replies?: PublicReply[];
+  /** 留言板的提問才有：提問者的名字（其他類型不顯示名字）。 */
+  name?: string | null;
+}
+
+/** 留言板的一則回覆（具名；只有名字，沒有帳號）。 */
+export interface PublicReply {
+  createdAt: string;
+  source: ReportSource | null;
+  text: string;
+  name: string | null;
+}
+
+/**
+ * 登入的人（Email／Google／Discord／LINE／GitHub；自動訪客不算）。留言板開著時網站要登入才能留言
+ * （站長 2026-12-08：「不接受匿名回覆或回饋，要求登入」），伺服器也會擋（401）。
+ */
+export function isLoggedInPlayer(player: { provider?: string } | null | undefined): boolean {
+  return Boolean(player?.provider) && player?.provider !== 'guest';
+}
+
+/** 留言板的表單要不要先請人登入：留言板開著而且還沒登入。關著 → 照舊不用登入。 */
+export function boardNeedsLogin(board: boolean, player: { provider?: string } | null | undefined): boolean {
+  return board && !isLoggedInPlayer(player);
+}
+
+// ── 留言板：去登入前記住草稿與要回來的地方（只存在這個瀏覽器） ─────────────────────────
+
+export const BOARD_DRAFT_KEY = 'avalon.board.draft';
+export const BOARD_RETURN_KEY = 'avalon.board.return';
+/** 去登入之後多久內回來還算（超過就照平常回首頁）。 */
+export const BOARD_RETURN_TTL_MS = 30 * 60_000;
+
+/** 草稿：thread＝'' 是上面的留言表單，R… 是那一串的回覆。 */
+export interface BoardDraft {
+  thread: string;
+  type?: string;
+  message: string;
+}
+
+/** localStorage 的字串 → 草稿（壞的、空的 → null）。 */
+export function parseBoardDraft(raw: string | null | undefined): BoardDraft | null {
+  try {
+    const v = JSON.parse(raw ?? 'null') as Partial<BoardDraft> | null;
+    if (!v || typeof v.message !== 'string' || !v.message.trim() || typeof v.thread !== 'string') return null;
+    if (v.thread !== '' && !isThreadCode(v.thread)) return null;
+    return { thread: v.thread, type: typeof v.type === 'string' ? v.type : undefined, message: v.message.slice(0, 1000) };
+  } catch {
+    return null;
+  }
+}
+
+/** 記下的「去登入」時間 → 現在還要不要回留言板。 */
+export function shouldReturnToBoard(raw: string | null | undefined, now: number = Date.now()): boolean {
+  const at = Number(raw);
+  return Number.isFinite(at) && at > 0 && now - at >= 0 && now - at < BOARD_RETURN_TTL_MS;
+}
+
+export function loadBoardDraft(): BoardDraft | null {
+  try {
+    return parseBoardDraft(localStorage.getItem(BOARD_DRAFT_KEY));
+  } catch {
+    return null;
+  }
+}
+
+/** 存草稿（內容空的＝清掉）。 */
+export function saveBoardDraft(draft: BoardDraft | null): void {
+  try {
+    if (draft && draft.message.trim()) localStorage.setItem(BOARD_DRAFT_KEY, JSON.stringify(draft));
+    else localStorage.removeItem(BOARD_DRAFT_KEY);
+  } catch {
+    // 私密視窗等：不記也沒關係
+  }
+}
+
+/** 按了登入：記下登入完要回留言板。 */
+export function markBoardReturn(now: number = Date.now()): void {
+  try {
+    localStorage.setItem(BOARD_RETURN_KEY, String(now));
+  } catch {
+    // 不記也沒關係（登入完回首頁）
+  }
+}
+
+/** 登入完：要不要回留言板（問一次就清掉）。 */
+export function takeBoardReturn(now: number = Date.now()): boolean {
+  try {
+    const raw = localStorage.getItem(BOARD_RETURN_KEY);
+    localStorage.removeItem(BOARD_RETURN_KEY);
+    return shouldReturnToBoard(raw, now);
+  } catch {
+    return false;
+  }
+}
+
+// ── 留言板的分類（站長 2026-12-08：Q&A 和問題回饋做成同一個留言板） ─────────────────────
+
+export type BoardCategory = 'all' | 'question' | 'problem' | 'suggestion';
+export const BOARD_CATEGORIES: readonly BoardCategory[] = ['all', 'question', 'problem', 'suggestion'];
+
+/** 類型 → 分類：提問／回報問題（錯誤、文章內容、牌譜更正、認不得的）／功能建議。 */
+export function categoryOf(kind: ReportKind | null): Exclude<BoardCategory, 'all'> {
+  if (kind === 'question') return 'question';
+  return kind === 'suggestion' ? 'suggestion' : 'problem';
+}
+
+export function filterByCategory(reports: readonly PublicReport[], category: BoardCategory): PublicReport[] {
+  return category === 'all' ? [...reports] : reports.filter((r) => categoryOf(r.kind) === category);
+}
+
+export function countByCategory(reports: readonly PublicReport[]): Record<BoardCategory, number> {
+  const out: Record<BoardCategory, number> = { all: reports.length, question: 0, problem: 0, suggestion: 0 };
+  for (const r of reports) out[categoryOf(r.kind)] += 1;
+  return out;
+}
+
+/** 一串的代號格式（R＋8 碼）。 */
+export function isThreadCode(code: string): boolean {
+  return /^R[0-9A-HJKMNP-TV-Z]{8}$/.test(code);
 }
 
 /** 篩選的順序與顏色（Tailwind class）。 */

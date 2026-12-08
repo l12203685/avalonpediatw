@@ -1,0 +1,191 @@
+name: Wave 0 cold compare
+
+# 手動觸發：把「基準版 vs 候選版」的冷啟動確定性比對（12 種設定 x N 局，逐格完全一致）搬到 GitHub 上跑。
+# 每一格（一種設定 x 一局）在一個全新的程序裡跑；矩陣把「邊 x 設定 x 局號段」拆成平行 job，
+# 最後一個 job 把各段接成兩份 cold.json，跑 --strict compare，結果寫進 job summary。
+# 說明見 ops/wave0-compare/README.md。不需要任何 secrets。
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_ref:
+        description: '基準版（commit sha 或分支）。預設是 #473 的第一個父提交 = main + claude/tuning-audit 合併後的樣子'
+        required: true
+        default: 'eacaf0732f39b3f04a8c4c741ee14d5bba8d1489'
+      cand_ref:
+        description: '候選版（commit sha 或分支）。預設是 #473 的 head'
+        required: true
+        default: 'db98ec601bfe2a1433886c765748f04cda566e7d'
+      games:
+        description: '每種設定的局數（12 種設定，總格數 = 12 x 局數）'
+        required: true
+        default: '1000'
+      seed:
+        description: '種子'
+        required: true
+        default: '20261207'
+      tool_ref:
+        description: '提供 wave0 工具（tuningDeterminism.ts、wave0Check.ts、wave0_cold.sh）的 ref；兩邊都用這一份覆蓋，確保工具相同'
+        required: true
+        default: 'claude/tuning-audit'
+      segments:
+        description: '每種設定的局數切成幾段平行（每段一個 job）'
+        required: true
+        default: '2'
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '22.14.0'
+  PNPM_VERSION: '8'
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - name: Validate inputs and build matrix
+        id: m
+        env:
+          GAMES: ${{ inputs.games }}
+          SEGMENTS: ${{ inputs.segments }}
+          SEED: ${{ inputs.seed }}
+        run: |
+          set -euo pipefail
+          [[ "$GAMES" =~ ^[1-9][0-9]{0,5}$ ]] || { echo "games 要是正整數：$GAMES" >&2; exit 1; }
+          [[ "$SEGMENTS" =~ ^[1-9][0-9]?$ ]] || { echo "segments 要是正整數：$SEGMENTS" >&2; exit 1; }
+          [[ "$SEED" =~ ^[0-9]{1,12}$ ]] || { echo "seed 要是數字：$SEED" >&2; exit 1; }
+          size=$(( (GAMES + SEGMENTS - 1) / SEGMENTS ))
+          matrix=$(jq -nc --argjson games "$GAMES" --argjson size "$size" '
+            [ ("base","cand") as $side | range(0;12) as $c | range(0; $games; $size) as $s
+              | {side:$side, cidx:$c, seg:($s/$size), start:$s, count:([$size, $games-$s]|min)} ]')
+          echo "jobs=$(jq length <<<"$matrix")  每段 $size 局"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  cells:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    name: ${{ matrix.side }} c${{ matrix.cidx }} s${{ matrix.seg }}
+    steps:
+      - name: Checkout scripts (workflow ref)
+        uses: actions/checkout@v4
+        with:
+          path: ci
+          sparse-checkout: ops/wave0-compare
+
+      - name: Checkout ${{ matrix.side }} tree
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.side == 'base' && inputs.base_ref || inputs.cand_ref }}
+          path: tree-${{ matrix.side }}
+
+      - name: Overlay wave0 tools from tool_ref
+        working-directory: tree-${{ matrix.side }}
+        env:
+          TOOL_REF: ${{ inputs.tool_ref }}
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin "$TOOL_REF"
+          git checkout FETCH_HEAD -- packages/server/scripts/tuningDeterminism.ts packages/server/scripts/wave0Check.ts packages/server/scripts/wave0_cold.sh
+          echo "HEAD=$(git rev-parse HEAD) tree=$(git rev-parse 'HEAD^{tree}') tools_from=$(git rev-parse FETCH_HEAD)"
+
+      - uses: pnpm/action-setup@v3
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: tree-${{ matrix.side }}/pnpm-lock.yaml
+
+      - name: Install dependencies
+        working-directory: tree-${{ matrix.side }}
+        run: pnpm install --frozen-lockfile --filter "@avalon/server..."
+
+      - name: Run cells
+        env:
+          GAMES: ${{ inputs.games }}
+          SEED: ${{ inputs.seed }}
+        run: |
+          bash ci/ops/wave0-compare/run_cells.sh "tree-${{ matrix.side }}" "/tmp/w0/${{ matrix.side }}" \
+            ${{ matrix.cidx }} ${{ matrix.start }} ${{ matrix.count }} "$SEED" "$(nproc)" "$GAMES"
+
+      - name: Stage artifact
+        run: |
+          set -euo pipefail
+          mkdir -p stage
+          cp -r "/tmp/w0/${{ matrix.side }}/cells" stage/cells
+          if [ "${{ matrix.cidx }}" = 0 ] && [ "${{ matrix.seg }}" = 0 ]; then
+            cp "/tmp/w0/${{ matrix.side }}/harness.cjs" "/tmp/w0/${{ matrix.side }}/RUN.json" stage/
+            git -C "tree-${{ matrix.side }}" log -1 --format='%H %s' > stage/head.txt
+            git -C "tree-${{ matrix.side }}" rev-parse 'HEAD^{tree}' > stage/tree.txt
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: w0-${{ matrix.side }}-c${{ matrix.cidx }}-s${{ matrix.seg }}
+          path: stage
+          retention-days: 7
+          if-no-files-found: error
+
+  compare:
+    needs: cells
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: ops/wave0-compare
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Download base cells
+        uses: actions/download-artifact@v4
+        with:
+          pattern: w0-base-*
+          path: dl/base
+
+      - name: Download cand cells
+        uses: actions/download-artifact@v4
+        with:
+          pattern: w0-cand-*
+          path: dl/cand
+
+      - name: Merge and compare (strict)
+        env:
+          GAMES: ${{ inputs.games }}
+          SEED: ${{ inputs.seed }}
+          BASE_REF: ${{ inputs.base_ref }}
+          CAND_REF: ${{ inputs.cand_ref }}
+          TOOL_REF: ${{ inputs.tool_ref }}
+        run: |
+          set -euo pipefail
+          note="base_ref=\`$BASE_REF\` (HEAD tree \`$(cat dl/base/w0-base-c0-s0/tree.txt)\`)  "$'\n'"cand_ref=\`$CAND_REF\` (HEAD tree \`$(cat dl/cand/w0-cand-c0-s0/tree.txt)\`)  "$'\n'"tool_ref=\`$TOOL_REF\`"
+          bash ops/wave0-compare/merge_compare.sh dl work "$GAMES" "$SEED" "$note"
+
+      - name: Upload compare output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wave0-compare-result
+          path: |
+            work/compare.txt
+            work/base/merge.txt
+            work/cand/merge.txt
+            work/base/RUN.json
+            work/cand/RUN.json
+            work/base/missing.tsv
+            work/cand/missing.tsv
+          retention-days: 30
+          if-no-files-found: warn

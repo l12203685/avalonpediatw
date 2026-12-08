@@ -28,6 +28,7 @@ import {
   type ReportSource,
 } from './communityReports';
 import { DEFAULT_AI_GAME_GUILD_ID, snowflakeTime } from './aiGameForum';
+import { REPLY_PREFIX } from './messageBoard';
 import {
   applyStatus, cleanStatusLink, cleanStatusNote, findStatus, parseStatusLine, parseStatusName, STATUS_LINK_MAX, STATUS_NOTE_MAX,
   type ReportStatus, type StatusInfo,
@@ -193,7 +194,8 @@ export async function listCommunityItems(opts: ListOptions): Promise<CommunityLi
   const doneByReply = new Set<string>();
   for (const m of fromBot) {
     const ref = m.message_reference?.message_id;
-    if (ref && /已合併|已處理/u.test(m.content ?? '')) doneByReply.add(ref);
+    // 留言板的回覆（【留言板回覆】…，內容是使用者寫的）不算處理標記
+    if (ref && !(m.content ?? '').startsWith(REPLY_PREFIX) && /已合併|已處理/u.test(m.content ?? '')) doneByReply.add(ref);
   }
 
   const url = (id: string): string => `https://discord.com/channels/${guildId}/${channelId}/${id}`;

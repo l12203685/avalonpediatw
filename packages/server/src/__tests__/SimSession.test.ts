@@ -40,7 +40,7 @@ const clock = { now: 1_000_000_000 };
 const MIN = 60_000;
 
 function engine(opts: Partial<ConstructorParameters<typeof SimEngine>[0]> = {}): SimEngine {
-  return new SimEngine({ bank: async () => BANK, now: () => clock.now, random: () => () => 0, ...opts });
+  return new SimEngine({ bank: async () => BANK, now: () => clock.now, random: () => () => 0, avoidRecent: false, ...opts });
 }
 
 const LINE_USER: SimRequest = { platform: 'line', chatId: 'U-chat', userId: 'U1' };
@@ -93,7 +93,7 @@ describe('selection', () => {
     expect(await say(e, '/模擬 娜 5')).toContain('你是 5家・莫甘娜，隊友 3 7\n');
   });
   it('seat 1 only when asked; the default pool (a role, no seat) is R1 seats 2–5', async () => {
-    const e = engine({ random: () => () => 0.999 });
+    const e = engine({ random: () => () => 0.999, avoidRecent: false });
     for (let i = 0; i < 5; i++) {
       const text = (await say(e, '/模擬 忠臣')) ?? '';
       expect(text).toMatch(/【模擬瓦 [WS]\d{4}-[2-5]】/);
@@ -118,7 +118,7 @@ describe('selection', () => {
   });
 
   it('紅 / 藍 pick a role of that camp', async () => {
-    const red = (await say(engine({ random: () => () => 0 }), '/模擬 紅 3')) ?? '';
+    const red = (await say(engine({ random: () => () => 0, avoidRecent: false }), '/模擬 紅 3')) ?? '';
     expect(red).toMatch(/你是 3家・(刺客|莫甘娜|莫德雷德|奧伯倫)|只有 0 題/);
     const blue = (await say(engine(), '/模擬 藍 4')) ?? '';
     expect(blue).toMatch(/你是 4家・(梅林|派西維爾|忠臣)|只有 0 題/);
@@ -875,7 +875,7 @@ describe('commit after delivery, LINE redelivery', () => {
 describe('status', () => {
   it('only numbers and booleans; no ids, no text', async () => {
     const loader = new SimBankLoader(() => BANK);
-    const e = new SimEngine({ bank: () => loader.get(), now: () => clock.now, random: () => () => 0 });
+    const e = new SimEngine({ bank: () => loader.get(), now: () => clock.now, random: () => () => 0, avoidRecent: false });
     __setSimForTests({ loader, engine: e });
     await say(e, '/模擬 忠臣 4', { platform: 'discord', chatId: 'CHAN-123', userId: 'USER-456' });
     await say(e, `/區間 789=2`, { platform: 'discord', chatId: 'CHAN-123', userId: 'USER-456' });

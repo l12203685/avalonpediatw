@@ -15,7 +15,8 @@
  * 看不懂的主題就回最基本的說明。純函式（範圍文字 scope 由呼叫的人讀快取後傳進來）。
  */
 
-import { CLAIM_HELP_TEXT, CLAIM_USAGE, REPORT_HELP_TEXT, REPORT_USAGE } from './reports/commands';
+import { CLAIM_HELP_TEXT, CLAIM_USAGE, REPLY_USAGE, REPORT_HELP_TEXT, REPORT_USAGE } from './reports/commands';
+import { messageBoardEnabled } from '../services/communityReports';
 import { CORRECTION_HELP_TEXT, CORRECTION_USAGE } from './recordCorrection/commands';
 import { PAIPU_FIX_HELP_TEXT, PAIPU_FIX_USAGE } from './paipuFix/commands';
 import { SEAT_FILLER_ALIAS_TEXT, SEAT_FILLER_HELP_TEXT, SEAT_FILLER_LIMITS_TEXT, SEAT_FILLER_USAGE } from './seatFiller/commands';
@@ -116,7 +117,12 @@ export function topicHelpText(topic: HelpTopic, platform: HelpPlatform, scope: s
     case '待修正':
       return `📝 ${PAIPU_FIX_USAGE[platform]}\u3000${PAIPU_FIX_HELP_TEXT}（每天凌晨匯入讀不懂的貼文）`;
     case '回報':
-      return [`📮 ${REPORT_USAGE[platform]}\u3000${REPORT_HELP_TEXT}`, `${CLAIM_USAGE[platform]}\u3000${CLAIM_HELP_TEXT}`].join('\n');
+      return [
+        `📮 ${REPORT_USAGE[platform]}\u3000${REPORT_HELP_TEXT}`,
+        `${CLAIM_USAGE[platform]}\u3000${CLAIM_HELP_TEXT}`,
+        // 留言板（MESSAGE_BOARD=on 才有）
+        ...(messageBoardEnabled() ? [`${REPLY_USAGE[platform]}\u3000回覆留言板的某一串（代號是留言開頭 # 後面那 9 個字；想發問：${platform === 'line' ? '/提問 內容' : '/回報 類型:提問'}）`] : []),
+      ].join('\n');
     case '更正':
       return [
         `✏️ ${CORRECTION_USAGE[platform]}\u3000${CORRECTION_HELP_TEXT}`,

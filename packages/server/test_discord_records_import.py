@@ -224,6 +224,38 @@ class ParserTest(unittest.TestCase):
         self.assertEqual(skip_reason(post(tags=("三藍被刀",)), RED_BODY), dri.SKIP_RESULT_MISMATCH)
         self.assertEqual(skip_reason(post(tags=()), RED_BODY), "parsed")  # 3 red missions need no tag
 
+    def test_same_name_on_two_seats_with_seat_suffix(self) -> None:
+        """站長 2026-12-08 方案 (a)：記錄員在同一局撞名的名字後面加「（N家）」，這局照收；
+        戰績用的名字不帶後綴（不會多出新玩家），牌譜紀錄頁顯示帶後綴的名字。"""
+        marked = RECENT_BODY.replace("3.Kai", "3.Kai（3家）").replace("8.Zed", "8.ｋａｉ（8家）")
+        self.assertEqual(skip_reason(post(), RECENT_BODY.replace("8.Zed", "8.kai")), dri.SKIP_NAMES_MALFORMED)
+        game = dri.parse_post(post(), marked)
+        self.assertEqual((game.names["3"], game.names["8"]), ("Kai（3家）", "ｋａｉ（8家）"))  # 顯示：照貼文
+        stats = game.stat_names()
+        self.assertEqual((stats["3"], stats["8"]), ("Kai", "ｋａｉ"))
+        self.assertEqual({s: n for s, n in stats.items() if s not in "38"},
+                         {s: n for s, n in zip(gc.SEATS, NAMES) if s not in "38"})
+        self.assertEqual(game.seat_marked, frozenset("38"))
+        cells = dri.row_cells(post(), game)
+        self.assertEqual((cells[gc.PLAYER_COLUMNS["3"]], cells[gc.PLAYER_COLUMNS["8"]]), ("Kai", "ｋａｉ"))
+        self.assertNotIn("家）", "".join(cells.values()))
+        # 10 號位寫 0家；半形括號也認
+        tenth = dri.parse_post(post(), RECENT_BODY.replace("3.Kai", "3.Kai(3家)").replace("0.菜", "0.kai（0家）"))
+        self.assertEqual((tenth.stat_names()["3"], tenth.stat_names()["0"]), ("Kai", "kai"))
+        still_blocked = {
+            "only one of the two is marked": RECENT_BODY.replace("3.Kai", "3.Kai（3家）").replace("8.Zed", "8.kai"),
+            "the suffix names another seat": RECENT_BODY.replace("3.Kai", "3.Kai（3家）").replace("8.Zed", "8.kai（3家）"),
+            "both unmarked, a third seat marked": RECENT_BODY.replace("3.Kai", "3.Kai（3家）").replace("8.Zed", "8.kai")
+            .replace("0.菜", "0.KAI"),
+        }
+        for why, body in still_blocked.items():
+            with self.subTest(why=why):
+                self.assertEqual(skip_reason(post(), body), dri.SKIP_NAMES_MALFORMED)
+        # 沒撞名：名字本來就長這樣的人不動（不拿掉任何字）
+        alone = dri.parse_post(post(), RECENT_BODY.replace("3.Kai", "3.Kai（3家）"))
+        self.assertEqual((alone.names["3"], alone.stat_names()["3"]), ("Kai（3家）", "Kai（3家）"))
+        self.assertEqual(dri.parse_post(post(), RECENT_BODY).stat_names(), dict(zip(gc.SEATS, NAMES)))
+
     def test_mixed_anomaly_styles(self) -> None:
         body = RECENT_BODY.replace("469\n", "469 57-6+\n").replace("5678\n", "5678 5-1467+\n") \
             .replace("5689\n", "5689 3+46-\n").replace("1458\n", "1458 +7-5\n")
@@ -2756,7 +2788,11 @@ class EndToEndTest(unittest.TestCase):
         env = {gc.ENV_CREDENTIALS_JSON: json.dumps(FAKE_KEY), gc.ENV_AS_OF: as_of, "GITHUB_ACTIONS": "true",
                "GITHUB_STEP_SUMMARY": str(summary)}
         out = io.StringIO()
+        # 這裡的試算表是編的（兩三局）：站長的 player_aliases.json 不適用——它的 seatFixes 指名真實局號，
+        # 那些局不在這份假資料裡，每日更新照規則會 exit 2 停下。跟 test_generate_cache.py 的 run 測試一樣改指暫存目錄
+        # （沒有檔案 = 沒有別名）。
         with quiet_env(**env), \
+                mock.patch.object(gc, "ALIASES_PATH", Path(self.tmp.name) / "aliases" / "player_aliases.json"), \
                 mock.patch.object(gc, "open_spreadsheet", lambda source, sheet_id: FakeSheet(tabs)), \
                 mock.patch.object(gc, "gspread", mock.Mock(exceptions=mock.Mock(WorksheetNotFound=WorksheetNotFound))), \
                 mock.patch.object(gc, "default_strength_builder", lambda: (lambda players: {"perPlayer": {}})), \

@@ -6,11 +6,12 @@
  * 網站首頁 HTML、Threads 留言與範本、伺服器程式（LINE／DC 機器人、模擬瓦、AI騎士 的開關說明、對局紀錄文字），以及
  * repo 裡 AI騎士 的設定檔（community-bots）。
  *
- * 不掃（不是我們寫給人看的字）：玩家原始紀錄（records_cache.json 等）、試算表來的文字、content/wiki_legacy 封存、
+ * 不掃（不是我們寫給人看的字）：玩家原始紀錄（records_cache.json 等）、試算表來的文字、
  * 練習台頁面的存檔（assets/素材）、測試檔。
  *
  * 「聽得懂」的地方必須留著「雜魚」：下面的 INPUT_ALIASES 逐行列出（檔案＋那一行要符合的樣子＋理由），其他行出現就擋。
  * 站長 2026-12-06（百科回報 RNHAJR9EF）：只在 wiki-165 的忠臣暱稱表列出「雜魚」，其他用字照舊。
+ * 站長 2026-12-08：wiki-204（牌譜記錄格式與常用術語）的別稱對照表也列，正文仍寫忠臣。
  * 檔名不改（GitHub 上的 docs/avalon-wiki 沒有轉址），所以 `…雜魚….md` 這種路徑不算。
  */
 import * as fs from 'fs';
@@ -47,15 +48,18 @@ const INPUT_ALIASES: Record<string, { line: RegExp; why: string }[]> = {
   ],
 };
 
-// 正式角色名仍用「忠臣」；唯一的顯示例外是這一列的社群口語。
+// 正式角色名仍用「忠臣」；顯示例外只有這兩篇別稱對照表裡各一列的社群口語。
 const LOYAL_NICKNAME_ROW = '| 亞瑟的忠臣 | 雜魚、忠、平民、村民、民、水民（源自狼人殺的「表水」） |';
+const LOYAL_NICKNAME_ROW_204 = '| 亞瑟的忠臣 | 忠 | 雜魚、平民、村民、水民 |';
+const NICKNAME_ROWS: Record<string, string> = { 'wiki-165': LOYAL_NICKNAME_ROW, 'wiki-204': LOYAL_NICKNAME_ROW_204 };
 
 function wikiContentForScan(id: string, content: unknown): unknown {
-  if (id !== 'wiki-165' || typeof content !== 'string') return content;
+  const allowedRow = NICKNAME_ROWS[id];
+  if (allowedRow === undefined || typeof content !== 'string') return content;
   // Only exempt the first exact row; two copies or any other wording still fail.
   let rowSeen = false;
   return content.split('\n').map((line) => {
-    if (rowSeen || line !== LOYAL_NICKNAME_ROW) return line;
+    if (rowSeen || line !== allowedRow) return line;
     rowSeen = true;
     return '';
   }).join('\n');
@@ -149,6 +153,23 @@ describe('no 雜魚 in user-facing text (站長 2026-12-02：一律稱「忠臣�
     scanText('wiki-165', String(wikiContentForScan('wiki-165', LOYAL_NICKNAME_ROW + '\n' + LOYAL_NICKNAME_ROW)), hits);
     scanText('wiki-165', String(wikiContentForScan('wiki-165', LOYAL_NICKNAME_ROW + ' 雜魚')), hits);
     expect(hits.map((h) => h.where)).toEqual(['wiki-165 title:1', 'wiki-25:1', 'wiki-165:2', 'wiki-165:1']);
+  });
+
+  it('keeps the authorized nickname row in wiki-204', () => {
+    const wiki = JSON.parse(fs.readFileSync(path.join(SERVER, 'wiki_data.json'), 'utf8')) as Array<{ id: string; content: string }>;
+    const lines = wiki.find((a) => a.id === 'wiki-204')?.content.split('\n') ?? [];
+    expect(lines.filter((line) => line === LOYAL_NICKNAME_ROW_204)).toHaveLength(1);
+  });
+
+  it('allows the exact wiki-204 row only in wiki-204 article content', () => {
+    const hits: Hit[] = [];
+    scanText('wiki-204 title', LOYAL_NICKNAME_ROW_204, hits);
+    scanText('wiki-204', String(wikiContentForScan('wiki-204', LOYAL_NICKNAME_ROW_204)), hits);
+    scanText('wiki-165', String(wikiContentForScan('wiki-165', LOYAL_NICKNAME_ROW_204)), hits);
+    scanText('wiki-204', String(wikiContentForScan('wiki-204', LOYAL_NICKNAME_ROW)), hits);
+    scanText('wiki-204', String(wikiContentForScan('wiki-204', LOYAL_NICKNAME_ROW_204 + '\n' + LOYAL_NICKNAME_ROW_204)), hits);
+    scanText('wiki-204', String(wikiContentForScan('wiki-204', LOYAL_NICKNAME_ROW_204 + ' 雜魚')), hits);
+    expect(hits.map((h) => h.where)).toEqual(['wiki-204 title:1', 'wiki-165:1', 'wiki-204:1', 'wiki-204:2', 'wiki-204:1']);
   });
 
   it('the guard catches the slang and lets file paths through', () => {

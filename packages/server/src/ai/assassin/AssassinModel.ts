@@ -20,7 +20,19 @@
 
 import type { PlayerObservation, VoteRecord } from '../types';
 import { missionFailed } from '../missionFacts';
-import { ASSASSIN_MODEL_WEIGHTS } from './assassinModelWeights';
+import { ASSASSIN_MODEL_WEIGHTS as ASSASSIN_MODEL_WEIGHTS_SNAPSHOT } from './assassinModelWeights';
+import { ASSASSIN_MODEL_WEIGHTS_GAMEDB } from './assassinModelWeights.gamedb';
+import { AI_TABLE_SOURCE } from '../aiTableSource';
+
+/**
+ * The bundled weights: the frozen-snapshot fit, or the game-database refit with `AVALON_AI_TABLES=gamedb`
+ * (`aiTableSource.ts`; default snapshot — production behaviour is unchanged).
+ */
+const ASSASSIN_MODEL_WEIGHTS: AssassinModelWeights = AI_TABLE_SOURCE === 'gamedb' ? ASSASSIN_MODEL_WEIGHTS_GAMEDB : ASSASSIN_MODEL_WEIGHTS_SNAPSHOT;
+/** Which bundled weights this process scores with (tests, measurement reports). */
+export function bundledAssassinModelWeights(): AssassinModelWeights {
+  return ASSASSIN_MODEL_WEIGHTS;
+}
 
 export interface AssassinModelWeights {
   /** 版本字串（訓練日期 + 資料快照）。 */
