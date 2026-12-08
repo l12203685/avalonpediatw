@@ -91,6 +91,12 @@ import {
   teamGateBreach,
   type GateOptions,
 } from './LogicGates';
+// Circular dependency with `./forward/ForwardAgent` (which imports `HeuristicAgent`)
+// is call-time only: `ForwardAgent` instantiates `HeuristicAgent` inside methods and
+// `HeuristicAgent` references `ForwardAgent` / `USE_FORWARD_REASONING` inside `act()`.
+// Using a static ES import avoids top-level TDZ conflicts while keeping vitest, tsx,
+// and compiled CJS (`node dist/`) routing behavior identical (Issue #475).
+import { ForwardAgent, USE_FORWARD_REASONING } from './forward/ForwardAgent';
 
 // ── Strategy thresholds ────────────────────────────────────────
 // #97 Phase 1 (2026-04-22): SUSPICION_REJECT_THRESHOLD / STRICT_THRESHOLD /
@@ -721,58 +727,31 @@ function getDefaultPriors(): PriorLookup {
   return DEFAULT_PRIORS;
 }
 
-// ── Wave E PR2 (2026-05-03) — forward reasoning lazy loader ─────
+// ── Wave E PR2 (2026-05-03) / Issue #475 — forward reasoning routing ──
 /**
- * Lazy-load the ForwardAgent module to break the circular import
- * (`./forward/ForwardAgent` itself imports `HeuristicAgent` for the
- * baseline fallback). Loaded once, cached on the module scope.
+ * Whether forward reasoning is enabled. Reads statically imported
+ * `USE_FORWARD_REASONING` so vitest, tsx, and compiled CJS (`node dist/`)
+ * behave identically without runtime `require()` failures.
  *
- * Returns `null` if the module fails to load — defensive: any load
- * error falls back to the legacy baseline path silently.
- */
-type ForwardAgentModule = typeof import('./forward/ForwardAgent');
-let _forwardModule: ForwardAgentModule | null | 'failed' = null;
-
-function loadForwardModule(): ForwardAgentModule | null {
-  if (_forwardModule === 'failed') return null;
-  if (_forwardModule !== null) return _forwardModule;
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires, @typescript-eslint/no-require-imports
-    _forwardModule = require('./forward/ForwardAgent') as ForwardAgentModule;
-    return _forwardModule;
-  } catch {
-    _forwardModule = 'failed';
-    return null;
-  }
-}
-
-/**
- * Whether forward reasoning is enabled. Reads `USE_FORWARD_REASONING`
- * from the lazy-loaded module. Defaults false (PR2 ship default).
- *
- * Type-widening note: `USE_FORWARD_REASONING` is exported as a literal
- * `false`, which makes a direct `=== true` comparison a TS narrowing
- * error. We widen via `Boolean(...)` so the strict comparison narrows
- * cleanly and the flag can be flipped without retyping the export.
+ * Type-widening note: `USE_FORWARD_REASONING` is exported as a boolean
+ * literal, which can trigger a TS narrowing error on direct `=== true`.
+ * Widening via `unknown` keeps the comparison clean regardless of flag value.
  */
 function forwardReasoningEnabled(): boolean {
-  const m = loadForwardModule();
-  if (!m) return false;
-  const flag: unknown = m.USE_FORWARD_REASONING;
+  const flag: unknown = USE_FORWARD_REASONING;
   return flag === true;
 }
 
 /**
- * Construct a ForwardAgent for the given baseline + agentId. Returns
- * null if module load fails — caller should fall back to baseline.
+ * Construct a ForwardAgent for the given baseline + agentId.
+ * Safe across circular import because both sides only reference each other
+ * at call time (never during module top-level evaluation).
  */
 function createForwardAgent(
   agentId: string,
   baseline: HeuristicAgent,
-): { act: (obs: PlayerObservation) => AgentAction } | null {
-  const m = loadForwardModule();
-  if (!m) return null;
-  return new m.ForwardAgent(agentId, baseline);
+): { act: (obs: PlayerObservation) => AgentAction } {
+  return new ForwardAgent(agentId, baseline);
 }
 
 /** The terms of one candidate's assassination log-score (model path); they add up to the score `assassinate` ranks by. */
@@ -912,16 +891,14 @@ export class HeuristicAgent implements AvalonAgent {
     this.ingestLeaderStats(obs);
     this.memory.lastKnownPhase = obs.gamePhase;
 
-    // Wave E PR2 (2026-05-03) — forward reasoning gate.
-    // Feature flag `USE_FORWARD_REASONING` defaults false → baseline
-    // path runs unchanged. Flip to true (manual edit + rebuild) to
-    // route decisions through the 5-step forward pipeline. Lazy-loaded
-    // to avoid circular import (ForwardAgent imports HeuristicAgent).
+    // Wave E PR2 (2026-05-03) / Issue #475 — forward reasoning gate.
+    // Statically imported (call-time circular reference only) so vitest,
+    // tsx, and compiled CJS (`node dist/`) all follow `USE_FORWARD_REASONING`.
     if (forwardReasoningEnabled()) {
       const fa = createForwardAgent(this.agentId, this);
       // Round 53 `exactPick53` (Round53.ts): a loyal / Percival leader's final team → the highest P(no red) team (off by default).
       // Round 98 `overFail98c` (Round98.ts): a lone red's fail card may turn into a success when a red it cannot see may be on the team (off: unchanged).
-      if (fa) return loneRedCard98(this.tuning, obs, exactPick53Team(this.tuning, obs, fa.act(obs)));
+      return loneRedCard98(this.tuning, obs, exactPick53Team(this.tuning, obs, fa.act(obs)));
     }
 
     switch (obs.gamePhase) {
