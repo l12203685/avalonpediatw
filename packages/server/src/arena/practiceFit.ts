@@ -78,8 +78,10 @@ export function replayGameFromPracticeRecord(rec: PracticeGameRecord): ReplayGam
   if (seats.length !== 10 || seats.some((s, i) => s.seat !== i + 1 || !s.role)) return null;
   if (rec.humanSeat < 1 || rec.humanSeat > 10 || seats[rec.humanSeat - 1].isBot) return null;
   const roleOf = new Map(seats.map((s) => [s.playerId, s.role as Role]));
+  // 自動代刺（真人刺客超過 5 分鐘未選擇，伺服器照 AI 建議刺；trace 的 source: 'auto'）不是玩家的決定：刺殺那一點不拿來擬合
+  const autoStab = (rec.entries ?? []).some((e) => e.kind === 'assassinate' && e.source === 'auto');
   try {
-    return replayGameFromSelfPlay(
+    const game = replayGameFromSelfPlay(
       rec.gameId,
       {
         allPlayerIds: seats.map((s) => s.playerId),
@@ -91,6 +93,7 @@ export function replayGameFromPracticeRecord(rec: PracticeGameRecord): ReplayGam
       (id) => roleOf.get(id) as Role,
       rec.assassinTargetSeat ? `s${rec.assassinTargetSeat}` : undefined,
     );
+    return game && autoStab ? { ...game, assassinTargetSeat: undefined } : game;
   } catch {
     return null;
   }

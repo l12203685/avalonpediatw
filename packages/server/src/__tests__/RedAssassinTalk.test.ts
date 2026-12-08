@@ -6,8 +6,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Player, Role, Room, VoteRecord } from '@avalon/shared';
 import {
-  ASSASSIN_ASK_TEXT, AssassinCommandWait, RED_TALK_NO_TIMER_WAIT_MS, RED_TALK_SAFETY_MARGIN_MS, RED_TALK_SUBMIT_DELAY_MS,
-  assassinWaitDeadline, parseAssassinCommand, redAssassinView, redTalkEnabled, redViewMessage, seatLabel,
+  ASSASSIN_ASK_TEXT, ASSASSIN_AUTO_STAB_MS, AssassinCommandWait, RED_TALK_NO_TIMER_WAIT_MS, RED_TALK_SAFETY_MARGIN_MS,
+  RED_TALK_SUBMIT_DELAY_MS, assassinAutoNotice, assassinAutoStabEnabled, assassinWaitDeadline, autoStabRuleText, autoStabText,
+  humanAssassinAutoDeadline, parseAssassinCommand, pickShownSuggestion, redAssassinView, redTalkEnabled, redViewMessage, seatLabel,
+  waitText,
 } from '../ai/redAssassinTalk';
 import { HeuristicAgent } from '../ai/HeuristicAgent';
 import type { PlayerObservation } from '../ai/types';
@@ -87,7 +89,7 @@ describe('AssassinCommandWait', () => {
     w.onChat(3, '/刺殺 4', 100); // 藍方的不算
     expect(w.poll(59_999)).toBeNull();
     expect(w.poll(60_000)).toEqual({
-      seat: 1, source: 'timeout', reply: '沒有收到紅方隊友的 /刺殺 指令，時間快到了，我照自己的判斷刺 1家',
+      seat: 1, source: 'timeout', reply: '沒有收到紅方隊友的 /刺殺 指令，時間到了，我照 AI 的建議刺 1家',
     });
   });
 
@@ -97,11 +99,48 @@ describe('AssassinCommandWait', () => {
     expect(w.poll(60_000)?.seat).toBe(6);
   });
 
-  it('等多久：有倒數留安全時間，沒有倒數約 3 分鐘', () => {
-    expect(assassinWaitDeadline(1000, null)).toBe(1000 + RED_TALK_NO_TIMER_WAIT_MS);
+  it('等多久：沒有倒數 5 分鐘；有倒數取較短的、不超過倒數', () => {
+    expect(RED_TALK_NO_TIMER_WAIT_MS).toBe(300_000);
+    expect(assassinWaitDeadline(1000, null)).toBe(1000 + 300_000);
     expect(assassinWaitDeadline(0, 180_000)).toBe(180_000 - RED_TALK_SAFETY_MARGIN_MS);
     expect(assassinWaitDeadline(0, 30_000)).toBe(15_000);
-    expect(assassinWaitDeadline(0, 3_600_000)).toBe(RED_TALK_NO_TIMER_WAIT_MS);
+    expect(assassinWaitDeadline(0, 3_600_000)).toBe(300_000);
+    expect(assassinWaitDeadline(0, 310_000)).toBe(290_000);
+  });
+});
+
+describe('5 分鐘代刺的小工具', () => {
+  it('waitText / assassinAutoNotice：N家、0家、分秒', () => {
+    expect(waitText(300_000)).toBe('5 分鐘');
+    expect(waitText(160_000)).toBe('2 分 40 秒');
+    expect(waitText(15_000)).toBe('15 秒');
+    expect(assassinAutoNotice(3, 300_000)).toBe('5 分鐘內沒有收到 /刺殺 指令，我就照 AI 的建議刺 3家。');
+    expect(assassinAutoNotice(10, 160_000)).toBe('2 分 40 秒內沒有收到 /刺殺 指令，我就照 AI 的建議刺 0家。');
+    expect(autoStabText(10)).toBe('系統: 刺客超過 5 分鐘未選擇，照 AI 建議刺殺 0家');
+    expect(autoStabRuleText(null)).toBe('系統: 刺客 5 分鐘內沒有選擇刺殺對象，就照 AI 建議代刺。');
+    expect(autoStabRuleText(2)).toBe('系統: 刺客 5 分鐘內沒有選擇刺殺對象，就照 AI 建議代刺（目前 AI 建議 2家）。');
+  });
+
+  it('humanAssassinAutoDeadline：平台倒數不長於 5 分鐘就照倒數（null），否則開始後 5 分鐘', () => {
+    expect(humanAssassinAutoDeadline(1000, null)).toBe(1000 + ASSASSIN_AUTO_STAB_MS);
+    expect(humanAssassinAutoDeadline(0, 600_000)).toBe(300_000);
+    expect(humanAssassinAutoDeadline(0, 300_000)).toBeNull();
+    expect(humanAssassinAutoDeadline(0, 180_000)).toBeNull();
+  });
+
+  it('pickShownSuggestion：票數最多；同票取最先說出的；不能刺的不算', () => {
+    const ok = new Set(['p1', 'p2', 'p3', 'p4']);
+    expect(pickShownSuggestion(['p2', 'p1', 'p1'], ok)).toBe('p1');
+    expect(pickShownSuggestion(['p3', 'p2'], ok)).toBe('p3');
+    expect(pickShownSuggestion(['p3', 'p2', 'p2', 'p3'], ok)).toBe('p3');
+    expect(pickShownSuggestion(['p9', 'p9', 'p4'], ok)).toBe('p4');
+    expect(pickShownSuggestion([], ok)).toBeNull();
+    expect(pickShownSuggestion(['p9'], ok)).toBeNull();
+  });
+
+  it('ASSASSIN_AUTO_STAB=off 關掉，預設開', () => {
+    expect(assassinAutoStabEnabled({})).toBe(true);
+    expect(assassinAutoStabEnabled({ ASSASSIN_AUTO_STAB: 'off' })).toBe(false);
   });
 });
 
@@ -176,7 +215,7 @@ describe('練習台補位：刺殺階段與真人紅方', () => {
 });
 
 // ── 自己網站：GameServer 的刺殺階段 ─────────────────────────────────────────────────────
-function serverWith(humans: string[], timerMs: number | null = 180_000) {
+function serverWith(humans: string[], timerMs: number | null = 180_000, opts: { practice?: boolean } = {}) {
   vi.useFakeTimers();
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
   const players: Record<string, Player> = Object.fromEntries(IDS.map((id, i) => [id, {
@@ -186,11 +225,18 @@ function serverWith(humans: string[], timerMs: number | null = 180_000) {
     id: 'r1', state: 'discussion', players, currentRound: 4, questTeam: [], questResults: ['success', 'success', 'success'],
     failCount: 0, voteHistory: VOTES, questHistory: QUESTS, votes: {},
   } as unknown as Room;
-  const engine = {
+  const makeEngine = () => ({
     getCurrentLeaderId: () => 'p6',
     getAssassinationTimeoutMs: () => timerMs,
-    submitAssassination: vi.fn((_a: string, t: string) => { if (players[t].team === 'evil') throw new Error('red'); room.state = 'ended'; }),
-  };
+    submitAssassination: vi.fn((_a: string, t: string) => {
+      if (room.state !== 'discussion') throw new Error('not discussion');
+      if (players[t].team === 'evil') throw new Error('red');
+      room.state = 'ended';
+      room.assassinTargetId = t;
+    }),
+  });
+  const engine = makeEngine();
+  const gameEngines = new Map<string, unknown>([['r1', engine]]);
   const chat: { playerId: string; message: string }[] = [];
   const io = { to: () => ({ emit: (_e: string, m: { playerId: string; message: string }) => chat.push({ playerId: m.playerId, message: m.message }) }) };
   const server = Object.create(GameServer.prototype) as GameServer;
@@ -198,20 +244,24 @@ function serverWith(humans: string[], timerMs: number | null = 180_000) {
   Object.assign(server, {
     io,
     roomManager: { getRoom: () => room },
-    gameEngines: new Map([['r1', engine]]),
+    gameEngines,
     botAgents: new Map(IDS.filter((id) => !humans.includes(id)).map((id) => [id, new HeuristicAgent(id)])),
     botDelayScale: 0,
     redTalkWaitScale: 1,
     redTalk: new Map(),
-    isPracticeRoom: () => false,
+    isPracticeRoom: () => opts.practice === true,
     broadcastRoomState: vi.fn(),
     commitPracticeTrace: vi.fn(),
+    botKnights: new Map(),
     onGameEnded,
   });
   const s = server as unknown as { scheduleBotActions(id: string): void; handleChatMessage(sock: unknown, roomId: string, msg: string): void };
   const say = (playerId: string, msg: string): void => s.handleChatMessage({ id: `sock-${playerId}-${Math.random()}`, data: { playerId }, emit: vi.fn() }, 'r1', msg);
-  return { room, engine, chat, onGameEnded, schedule: () => s.scheduleBotActions('r1'), say };
+  /** 換掉 engine（斷線重連、engine 重建）但房間還在刺殺階段；不重新排機器人。 */
+  const swapEngine = () => { const e = makeEngine(); gameEngines.set('r1', e); return e; };
+  return { server, room, engine, chat, onGameEnded, schedule: () => s.scheduleBotActions('r1'), say, swapEngine };
 }
+const seatIn = (msg: string, re: RegExp): string => { const n = Number(re.exec(msg)![1]); return IDS[(n || 10) - 1]; };
 const botLines = (chat: { playerId: string; message: string }[]) => chat.filter((c) => c.playerId !== 'system' && IDS.includes(c.playerId) && !c.message.startsWith('/'));
 
 describe('GameServer 刺殺階段紅方討論', () => {
@@ -230,7 +280,8 @@ describe('GameServer 刺殺階段紅方討論', () => {
     await vi.advanceTimersByTimeAsync(10);
     const lines = botLines(t.chat);
     expect(lines.filter((c) => c.message.startsWith('我覺得梅林是')).map((c) => c.playerId)).toEqual(['p7', 'p9', 'p10']);
-    expect(lines.at(-1)).toEqual({ playerId: 'p7', message: ASSASSIN_ASK_TEXT });
+    expect(lines.at(-2)).toEqual({ playerId: 'p7', message: ASSASSIN_ASK_TEXT });
+    expect(lines.at(-1)?.message).toMatch(/^2 分 40 秒內沒有收到 \/刺殺 指令，我就照 AI 的建議刺 [0-9]家。$/);
     expect(t.engine.submitAssassination).not.toHaveBeenCalled();
     // 再排一次（畫面更新時常會這樣）也不會重說或自己刺
     t.schedule();
@@ -252,34 +303,67 @@ describe('GameServer 刺殺階段紅方討論', () => {
     expect(t.onGameEnded).toHaveBeenCalledTimes(1);
   });
 
-  it('沒人下指令：在刺殺倒數結束前刺自己的第一人選', async () => {
+  it('有更短的刺殺倒數：照倒數（倒數結束前留安全時間）刺聊天裡講過的那一家', async () => {
     const t = serverWith(['p9'], 180_000);
     t.schedule();
     await vi.advanceTimersByTimeAsync(10);
     const view = botLines(t.chat).find((c) => c.playerId === 'p7' && c.message.startsWith('我覺得梅林是'))!;
-    const pickSeat = Number(/^我覺得梅林是 (\d)家/.exec(view.message)![1]);
+    const pick = seatIn(view.message, /^我覺得梅林是 (\d)家/);
+    // 請隊友下指令後緊接一句：多久內沒指令就照 AI 建議刺哪一家（倒數 3 分鐘 → 2 分 40 秒）
+    const notice = botLines(t.chat).at(-1)!;
+    expect(notice).toEqual({ playerId: 'p7', message: assassinAutoNotice(IDS.indexOf(pick) + 1, 180_000 - RED_TALK_SAFETY_MARGIN_MS) });
+    expect(notice.message).toMatch(/^2 分 40 秒內沒有收到 \/刺殺 指令，我就照 AI 的建議刺 [0-9]家。$/);
     await vi.advanceTimersByTimeAsync(180_000 - RED_TALK_SAFETY_MARGIN_MS - 2000);
     expect(t.engine.submitAssassination).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(3000);
-    expect(t.engine.submitAssassination).toHaveBeenCalledWith('p7', IDS[(pickSeat || 10) - 1]);
+    expect(t.engine.submitAssassination).toHaveBeenCalledTimes(1);
+    expect(t.engine.submitAssassination).toHaveBeenCalledWith('p7', pick);
     expect(t.chat.some((c) => c.playerId === 'p7' && c.message.startsWith('沒有收到紅方隊友的 /刺殺 指令'))).toBe(true);
   });
 
-  it('沒有倒數的房間：約 3 分鐘後刺', async () => {
+  it('沒有倒數的房間：等滿 5 分鐘，刺聊天裡顯示過的建議', async () => {
     const t = serverWith(['p9'], null);
     t.schedule();
-    await vi.advanceTimersByTimeAsync(RED_TALK_NO_TIMER_WAIT_MS - 2000);
+    await vi.advanceTimersByTimeAsync(10);
+    const lines = botLines(t.chat);
+    expect(lines.at(-2)).toEqual({ playerId: 'p7', message: ASSASSIN_ASK_TEXT });
+    const notice = lines.at(-1)!;
+    expect(notice.playerId).toBe('p7');
+    expect(notice.message).toMatch(/^5 分鐘內沒有收到 \/刺殺 指令，我就照 AI 的建議刺 [0-9]家。$/);
+    const shown = seatIn(notice.message, /刺 (\d)家。$/);
+    // 機器人自己的看法和緊接那句講的是同一家
+    expect(lines.find((c) => c.playerId === 'p7' && c.message.startsWith('我覺得梅林是'))!.message).toContain(`我覺得梅林是 ${seatLabel(IDS.indexOf(shown) + 1)}`);
+    await vi.advanceTimersByTimeAsync(300_000 - 2000);
     expect(t.engine.submitAssassination).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(3000);
     expect(t.engine.submitAssassination).toHaveBeenCalledTimes(1);
+    expect(t.engine.submitAssassination).toHaveBeenCalledWith('p7', shown);
+    expect(t.chat.some((c) => c.playerId === 'p7' && c.message === `沒有收到紅方隊友的 /刺殺 指令，時間到了，我照 AI 的建議刺 ${seatLabel(IDS.indexOf(shown) + 1)}`)).toBe(true);
   });
 
-  it('真人是刺客：紅方機器人只說看法，不替他刺', async () => {
+  it('engine 被換掉（等指令的計時器停了）：期限一到，看門狗用新的 engine 刺聊天裡顯示過的建議', async () => {
+    const t = serverWith(['p9'], null);
+    t.schedule();
+    await vi.advanceTimersByTimeAsync(10);
+    const shown = seatIn(botLines(t.chat).at(-1)!.message, /刺 (\d)家。$/);
+    const fresh = t.swapEngine();
+    await vi.advanceTimersByTimeAsync(5000); // pollRedTalk 看到 engine 不同就停了
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(t.engine.submitAssassination).not.toHaveBeenCalled();
+    expect(fresh.submitAssassination).toHaveBeenCalledTimes(1);
+    expect(fresh.submitAssassination).toHaveBeenCalledWith('p7', shown);
+    expect(t.room.state).toBe('ended');
+    expect(t.chat.some((c) => c.playerId === 'system' && c.message === `系統: 7 刺殺 ${IDS.indexOf(shown) + 1 === 10 ? 0 : IDS.indexOf(shown) + 1}`)).toBe(true);
+    expect(t.onGameEnded).toHaveBeenCalledTimes(1);
+  });
+
+  it('真人是刺客、有 3 分鐘倒數（不長於 5 分鐘）：照原本倒數處理，紅方機器人只說看法，不另外代刺', async () => {
     const t = serverWith(['p7']);
     t.schedule();
     await vi.advanceTimersByTimeAsync(RED_TALK_NO_TIMER_WAIT_MS + 5000);
     expect(botLines(t.chat).map((c) => c.playerId)).toEqual(['p8', 'p9', 'p10']);
     expect(botLines(t.chat).every((c) => c.message.startsWith('我覺得梅林是'))).toBe(true);
+    expect(t.chat.some((c) => c.playerId === 'system')).toBe(false);
     expect(t.engine.submitAssassination).not.toHaveBeenCalled();
   });
 
@@ -291,6 +375,99 @@ describe('GameServer 刺殺階段紅方討論', () => {
       await vi.advanceTimersByTimeAsync(10);
       expect(t.engine.submitAssassination).toHaveBeenCalledTimes(1);
       expect(botLines(t.chat)).toEqual([]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
+describe('GameServer 真人刺客 5 分鐘沒選：照 AI 建議代刺', () => {
+  const lineSeat = (m: string): string => seatIn(m, /^我覺得梅林是 (\d)家/);
+
+  it('沒有倒數：5 分鐘到，照紅方機器人在聊天說過的人選代刺，聊天有說明', async () => {
+    const t = serverWith(['p7'], null);
+    t.schedule();
+    await vi.advanceTimersByTimeAsync(10);
+    const views = botLines(t.chat).filter((c) => c.message.startsWith('我覺得梅林是'));
+    expect(views.map((c) => c.playerId)).toEqual(['p8', 'p9', 'p10']);
+    const expected = pickShownSuggestion(views.map((c) => lineSeat(c.message)), new Set(IDS.filter((id) => !REDS.includes(id))))!;
+    const seat = IDS.indexOf(expected) + 1;
+    expect(t.chat.filter((c) => c.playerId === 'system').map((c) => c.message)).toEqual([autoStabRuleText(seat)]);
+    await vi.advanceTimersByTimeAsync(ASSASSIN_AUTO_STAB_MS - 1000);
+    expect(t.engine.submitAssassination).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(t.engine.submitAssassination).toHaveBeenCalledTimes(1);
+    expect(t.engine.submitAssassination).toHaveBeenCalledWith('p7', expected);
+    const sys = t.chat.filter((c) => c.playerId === 'system').map((c) => c.message);
+    expect(sys.slice(1)).toEqual([autoStabText(seat), `系統: 7 刺殺 ${seat === 10 ? 0 : seat}`]);
+    expect(sys[1]).toMatch(/^系統: 刺客超過 5 分鐘未選擇，照 AI 建議刺殺 [0-9]家$/);
+    expect(t.onGameEnded).toHaveBeenCalledTimes(1);
+  });
+
+  it('真人在 5 分鐘內自己刺了：不代刺', async () => {
+    const t = serverWith(['p7'], null);
+    t.schedule();
+    await vi.advanceTimersByTimeAsync(60_000);
+    t.engine.submitAssassination('p7', 'p3'); // 真人自己選（按鈕；這裡直接呼叫 engine）
+    await vi.advanceTimersByTimeAsync(ASSASSIN_AUTO_STAB_MS);
+    expect(t.engine.submitAssassination).toHaveBeenCalledTimes(1);
+    expect(t.chat.some((c) => c.message.startsWith('系統: 刺客超過'))).toBe(false);
+  });
+
+  it('紅方沒有機器人說過看法：用刺客座位的視角算，先在聊天顯示建議和理由再代刺', async () => {
+    const t = serverWith(['p7', 'p8', 'p9', 'p10'], null);
+    t.schedule();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(botLines(t.chat)).toEqual([]);
+    expect(t.chat.filter((c) => c.playerId === 'system').map((c) => c.message)).toEqual([autoStabRuleText(null)]);
+    await vi.advanceTimersByTimeAsync(ASSASSIN_AUTO_STAB_MS + 10);
+    const sys = t.chat.filter((c) => c.playerId === 'system').map((c) => c.message);
+    expect(sys[1]).toMatch(/^系統: AI 建議刺殺 [0-9]家（第二人選 [0-9]家）：.+。$/);
+    const suggested = seatIn(sys[1], /^系統: AI 建議刺殺 (\d)家/);
+    expect(REDS).not.toContain(suggested);
+    expect(sys[2]).toBe(autoStabText(IDS.indexOf(suggested) + 1));
+    expect(t.engine.submitAssassination).toHaveBeenCalledWith('p7', suggested);
+  });
+
+  it('平台倒數比 5 分鐘長：5 分鐘就代刺', async () => {
+    const t = serverWith(['p7'], 600_000);
+    t.schedule();
+    await vi.advanceTimersByTimeAsync(ASSASSIN_AUTO_STAB_MS + 10);
+    expect(t.engine.submitAssassination).toHaveBeenCalledTimes(1);
+  });
+
+  it('engine 被換掉：同一間房還在刺殺階段，期限一到用新的 engine 代刺（不會因為再排一次就重算期限）', async () => {
+    const t = serverWith(['p7'], null);
+    t.schedule();
+    await vi.advanceTimersByTimeAsync(120_000);
+    const fresh = t.swapEngine();
+    t.schedule(); // 換 engine 後再排一次：紅方機器人重講看法，但期限照第一次算
+    await vi.advanceTimersByTimeAsync(ASSASSIN_AUTO_STAB_MS - 120_000 + 10);
+    expect(t.engine.submitAssassination).not.toHaveBeenCalled();
+    expect(fresh.submitAssassination).toHaveBeenCalledTimes(1);
+    expect(t.room.state).toBe('ended');
+    expect(t.chat.filter((c) => c.message.startsWith('系統: 刺客超過'))).toHaveLength(1);
+  });
+
+  it('練習房：照 practice trace 記一筆，來源是自動代刺（source: auto），不是玩家的決定', async () => {
+    const t = serverWith(['p7'], null, { practice: true });
+    const commit = (t.server as unknown as { commitPracticeTrace: ReturnType<typeof vi.fn> }).commitPracticeTrace;
+    t.schedule();
+    await vi.advanceTimersByTimeAsync(ASSASSIN_AUTO_STAB_MS + 10);
+    expect(t.engine.submitAssassination).toHaveBeenCalledTimes(1);
+    const entry = commit.mock.calls.map((c) => c[1]).find((e) => e && e.kind === 'assassinate');
+    expect(entry).toMatchObject({ kind: 'assassinate', botSeat: 7, botRole: 'assassin', source: 'auto' });
+    expect(entry.reason).toContain('自動代刺');
+    expect(entry.detail.target).toBe(IDS.indexOf(t.engine.submitAssassination.mock.calls[0][1]) + 1);
+  });
+
+  it('ASSASSIN_AUTO_STAB=off：真人刺客不代刺', async () => {
+    vi.stubEnv('ASSASSIN_AUTO_STAB', 'off');
+    try {
+      const t = serverWith(['p7'], null);
+      t.schedule();
+      await vi.advanceTimersByTimeAsync(ASSASSIN_AUTO_STAB_MS + 10_000);
+      expect(t.engine.submitAssassination).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllEnvs();
     }

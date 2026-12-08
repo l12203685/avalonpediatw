@@ -68,7 +68,8 @@ export interface PracticeTraceEntry {
   /** Instead of an empty `suspects` list, or after it when ties decide the order. */
   suspectsNote?: string;
   knowledge?: string;
-  source: 'agent' | 'fallback';
+  /** 'auto' = 自動代刺：刺客超過 5 分鐘未選擇，伺服器照 AI 建議替真人刺（不是玩家自己的決定）。 */
+  source: 'agent' | 'fallback' | 'auto';
 }
 
 export interface PracticeSeatInfo {

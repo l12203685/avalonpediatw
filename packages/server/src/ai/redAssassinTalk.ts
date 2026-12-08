@@ -18,6 +18,9 @@
  *   - `parseAssassinCommand`：隊友在聊天打的「/刺殺 N」。
  *   - `AssassinCommandWait`：機器人是刺客時，等紅方隊友的指令（最新一則有效的算數；收到後等幾秒才刺，讓人還能改；
  *     時間快到還沒收到就刺自己的第一人選），不讓遊戲卡住。
+ *   - 刺殺等太久（站長 2026-12-09 新規則，轉述）：刺殺階段的選擇等超過 5 分鐘，就直接刺 AI 建議的對象，建議要先顯示在房間聊天。
+ *     機器人刺客：沒有平台倒數時最多等 5 分鐘（有倒數仍取較短、不超過倒數），請隊友下指令的下一句就講明到時刺幾家
+ *     （`assassinAutoNotice`）。真人刺客：`humanAssassinAutoDeadline`／`pickShownSuggestion`／`autoStabText`。
  */
 import { HeuristicAgent } from './HeuristicAgent';
 import type { AvalonAgent, PlayerObservation } from './types';
@@ -28,12 +31,20 @@ import { merlinSightFromAssassin } from './assassin/VisibleRedProposals';
 export const RED_TALK_SUBMIT_DELAY_MS = 5_000;
 /** 平台有刺殺倒數時，剩這麼多時間還沒收到指令就自己刺（留安全時間給網路延遲）。 */
 export const RED_TALK_SAFETY_MARGIN_MS = 20_000;
-/** 平台沒有刺殺倒數（或不知道有沒有）時，最多等這麼久（約 3 分鐘）就自己刺。 */
-export const RED_TALK_NO_TIMER_WAIT_MS = 180_000;
+/** 刺殺階段的選擇最多等這麼久（5 分鐘），之後照 AI 建議刺（站長 2026-12-09 新規則，轉述）。 */
+export const ASSASSIN_AUTO_STAB_MS = 300_000;
+/** 平台沒有刺殺倒數（或不知道有沒有）時，最多等這麼久（5 分鐘）就照 AI 的建議刺。 */
+export const RED_TALK_NO_TIMER_WAIT_MS = ASSASSIN_AUTO_STAB_MS;
 
 /** 環境變數 `RED_ASSASSIN_TALK=off`（或 false／0／no）關掉這個功能；預設開（真人桌才會用到）。 */
 export function redTalkEnabled(env: Record<string, string | undefined> = process.env): boolean {
   const v = String(env.RED_ASSASSIN_TALK ?? '').trim().toLowerCase();
+  return !['off', 'false', '0', 'no'].includes(v);
+}
+
+/** 環境變數 `ASSASSIN_AUTO_STAB=off`（或 false／0／no）關掉「真人刺客 5 分鐘沒選，照 AI 建議代刺」；預設開。 */
+export function assassinAutoStabEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  const v = String(env.ASSASSIN_AUTO_STAB ?? '').trim().toLowerCase();
   return !['off', 'false', '0', 'no'].includes(v);
 }
 
@@ -44,6 +55,23 @@ export function seatLabel(seat: number): string {
 
 /** 刺客機器人請隊友下指令的那一句。 */
 export const ASSASSIN_ASK_TEXT = '我是刺客，請紅方討論後在聊天輸入 /刺殺 座位號碼（例如 /刺殺 3），我照你們決定的刺。';
+
+/** 等待時間寫成中文：「5 分鐘」「2 分 40 秒」「40 秒」（不足 1 秒進位成 1 秒）。 */
+export function waitText(ms: number): string {
+  const total = Math.max(1, Math.ceil(ms / 1000));
+  const m = Math.floor(total / 60);
+  const sec = total % 60;
+  if (m === 0) return `${sec} 秒`;
+  return sec === 0 ? `${m} 分鐘` : `${m} 分 ${sec} 秒`;
+}
+
+/**
+ * 刺客機器人緊接在 `ASSASSIN_ASK_TEXT` 後面說的一句：等多久、到時候刺誰。`fallbackSeat` 就是到期真的會刺的座位
+ * （`AssassinWaitOptions.fallbackSeat`），所以聊天裡顯示過的建議和到期刺的人一定一樣。`waitMs` = 實際等待（正式環境的時間）。
+ */
+export function assassinAutoNotice(fallbackSeat: number, waitMs: number): string {
+  return `${waitText(waitMs)}內沒有收到 /刺殺 指令，我就照 AI 的建議刺 ${seatLabel(fallbackSeat)}。`;
+}
 
 // ── 「/刺殺 N」────────────────────────────────────────────────────────────────────────
 /**
@@ -157,7 +185,10 @@ export function redViewMessage(view: RedTalkView, seatOf: (id: string) => number
 }
 
 // ── 刺客機器人等隊友的指令 ───────────────────────────────────────────────────────────────
-/** 等到什麼時候：平台有倒數就在倒數結束前留 `RED_TALK_SAFETY_MARGIN_MS`；沒有倒數就 `RED_TALK_NO_TIMER_WAIT_MS`。 */
+/**
+ * 等到什麼時候：平台有倒數就在倒數結束前留 `RED_TALK_SAFETY_MARGIN_MS`（倒數很短時取一半），而且最多 `RED_TALK_NO_TIMER_WAIT_MS`；
+ * 沒有倒數就 `RED_TALK_NO_TIMER_WAIT_MS`（5 分鐘）。不會超過平台倒數。
+ */
 export function assassinWaitDeadline(startedAt: number, timerMs: number | null): number {
   if (timerMs === null || !Number.isFinite(timerMs) || timerMs <= 0) return startedAt + RED_TALK_NO_TIMER_WAIT_MS;
   const wait = Math.max(timerMs / 2, timerMs - RED_TALK_SAFETY_MARGIN_MS);
@@ -171,7 +202,7 @@ export interface AssassinWaitOptions {
   redSeats: ReadonlySet<number>;
   /** 桌上所有座位。 */
   tableSeats: ReadonlySet<number>;
-  /** 到時間沒收到指令時刺的座位（機器人自己的第一人選）。 */
+  /** 到時間沒收到指令時刺的座位（機器人自己的第一人選，也就是 `assassinAutoNotice` 在聊天講過的那一家）。 */
   fallbackSeat: number;
   /** 最晚什麼時候刺（`assassinWaitDeadline`）。 */
   deadlineAt: number;
@@ -228,9 +259,61 @@ export class AssassinCommandWait {
       this.finished = true;
       return {
         seat: this.o.fallbackSeat, source: 'timeout',
-        reply: `沒有收到紅方隊友的 /刺殺 指令，時間快到了，我照自己的判斷刺 ${seatLabel(this.o.fallbackSeat)}`,
+        reply: `沒有收到紅方隊友的 /刺殺 指令，時間到了，我照 AI 的建議刺 ${seatLabel(this.o.fallbackSeat)}`,
       };
     }
     return null;
   }
+}
+
+// ── 真人刺客等太久：照 AI 建議代刺（站長 2026-12-09 新規則，轉述）────────────────────────────────
+/**
+ * 真人刺客最晚什麼時候由伺服器代刺：刺殺階段開始起算 `ASSASSIN_AUTO_STAB_MS`（5 分鐘）。
+ * 平台的刺殺倒數不長於 5 分鐘時回 null：照原本的倒數處理（倒數結束 = 沒刺，好人贏），不另外代刺。
+ */
+export function humanAssassinAutoDeadline(startedAt: number, timerMs: number | null): number | null {
+  if (timerMs !== null && Number.isFinite(timerMs) && timerMs > 0 && timerMs <= ASSASSIN_AUTO_STAB_MS) return null;
+  return startedAt + ASSASSIN_AUTO_STAB_MS;
+}
+
+/**
+ * 紅方機器人在聊天說過的梅林人選 → 代刺的對象。`shown` 照機器人發言的順序（座位順序），每個機器人一個第一人選；
+ * 刺客自己的座位、不能刺的對象（`allowed` 以外，例如紅方）不算。
+ *
+ * 多個機器人不一致時的規則：**票數最多的人選**；同票時取**最先說出那個人選的機器人**（發言順序＝座位順序，1家先、0家最後）。
+ * 理由：每個紅方機器人用的是同一套刺客算法（`redAssassinView`），差別只在各自看得到的資訊（刺殺階段紅方開牌後其實一樣），
+ * 多數代表多數視角都同意；同票時沒有更好的依據，選最早出現在聊天的那一個，讓看聊天的人最容易對得上。
+ * 沒有可用的人選回 null（呼叫的人改用刺客座位的視角算）。
+ */
+export function pickShownSuggestion(shown: readonly string[], allowed: ReadonlySet<string>): string | null {
+  const counts = new Map<string, { n: number; first: number }>();
+  shown.forEach((id, i) => {
+    if (!allowed.has(id)) return;
+    const c = counts.get(id);
+    if (c) c.n += 1;
+    else counts.set(id, { n: 1, first: i });
+  });
+  let best: string | null = null;
+  let bestC: { n: number; first: number } | null = null;
+  for (const [id, c] of counts) {
+    if (!bestC || c.n > bestC.n || (c.n === bestC.n && c.first < bestC.first)) { best = id; bestC = c; }
+  }
+  return best;
+}
+
+/** 沒有紅方機器人說過看法時，代刺前在聊天顯示的建議和理由（刺客座位的視角）。 */
+export function autoSuggestionText(view: RedTalkView, seatOf: (id: string) => number): string {
+  const second = view.second ? `（第二人選 ${seatLabel(seatOf(view.second))}）` : '';
+  return `系統: AI 建議刺殺 ${seatLabel(seatOf(view.pick))}${second}：${view.reasons.join('；')}。`;
+}
+
+/** 代刺時的系統訊息。 */
+export function autoStabText(seat: number): string {
+  return `系統: 刺客超過 ${waitText(ASSASSIN_AUTO_STAB_MS)}未選擇，照 AI 建議刺殺 ${seatLabel(seat)}`;
+}
+
+/** 真人刺客的刺殺階段一開始就說清楚規則（`suggestedSeat`：紅方機器人已經說過的建議，沒有就 null）。 */
+export function autoStabRuleText(suggestedSeat: number | null): string {
+  const now = suggestedSeat !== null ? `（目前 AI 建議 ${seatLabel(suggestedSeat)}）` : '';
+  return `系統: 刺客 ${waitText(ASSASSIN_AUTO_STAB_MS)}內沒有選擇刺殺對象，就照 AI 建議代刺${now}。`;
 }

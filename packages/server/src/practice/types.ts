@@ -118,8 +118,12 @@ export interface PracticeTraceEntry {
   suspectsNote?: string;
   /** Private knowledge used (梅林看到的紅方、派西看到的兩位、紅方隊友…). */
   knowledge?: string;
-  /** 'agent' = the bot's own AI; 'fallback' = AI failed / missing, backup rule used. */
-  source: 'agent' | 'fallback';
+  /**
+   * 'agent' = the bot's own AI; 'fallback' = AI failed / missing, backup rule used;
+   * 'auto' = 自動代刺：真人刺客超過 5 分鐘未選擇，伺服器照 AI 建議替他刺（`botSeat` 是真人的座位，但這不是他的決定：
+   * 不能當成真人的選擇進「我的 AI騎士」練習擬合、學習語料或統計）。
+   */
+  source: 'agent' | 'fallback' | 'auto';
 }
 
 export interface PracticeSeatInfo {

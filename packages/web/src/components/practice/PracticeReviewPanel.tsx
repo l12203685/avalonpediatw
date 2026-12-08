@@ -412,6 +412,9 @@ function EntryCard({ entry, trace, seat }: { entry: PracticeTraceEntry; trace: P
         {entry.source === 'fallback' && (
           <span className="rounded bg-amber-900/60 px-1.5 py-0.5 text-[10px] text-amber-200">{t('fallback')}</span>
         )}
+        {entry.source === 'auto' && (
+          <span className="rounded bg-sky-900/60 px-1.5 py-0.5 text-[10px] text-sky-200">{t('autoStab')}</span>
+        )}
       </header>
       <p className="text-[12px] leading-relaxed text-zinc-100">{entry.reason}</p>
       <div className="space-y-0.5 text-[11px] leading-relaxed text-zinc-300/90">
