@@ -94,7 +94,7 @@ beforeEach(() => {
   delete process.env.SIM_DISCORD_PUBLIC_CHANNEL_IDS;
   SIM_CONFIG.commandsEnabled = true;
   const loader = new SimBankLoader(() => BANK);
-  engine = new SimEngine({ bank: () => loader.get(), random: () => () => 0 });
+  engine = new SimEngine({ bank: () => loader.get(), random: () => () => 0, avoidRecent: false });
   __setSimForTests({ loader, engine });
 });
 afterEach(() => {
@@ -248,7 +248,7 @@ describe('handlers', () => {
     const i = BANK.byId.get('W0000') as number;
     const names = ['_甲蟲_', '乙鳥', '', '丁香', '戊己', '庚辛', '壬癸', '子丑', '@everyone', '辰*巳'];
     const loader = new SimBankLoader(() => ({ ...BANK, names: new Map([[i, names]]) }));
-    engine = new SimEngine({ bank: () => loader.get(), random: () => () => 0 });
+    engine = new SimEngine({ bank: () => loader.get(), random: () => () => 0, avoidRecent: false });
     __setSimForTests({ loader, engine });
     await run(COMMANDS.SIM, { [SIM_OPTIONS.ROLE]: '忠臣', [SIM_OPTIONS.SEAT]: 4 });
     const revealIt = makeInteraction(COMMANDS.SIM_REVEAL);

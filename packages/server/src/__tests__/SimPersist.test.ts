@@ -737,7 +737,17 @@ describe('隱私', () => {
       for (const [, list] of s.answers) for (const ans of list) expect(ans.by).toMatch(/^(line|discord):[0-9a-f]{12}$/u);
     }
     for (const e of file.events) expect(e).toMatch(/^[0-9a-f]{12}$/u);
-    expect(Object.keys(JSON.parse(text)).sort()).toEqual(['closed', 'ended', 'events', 'noticed', 'savedAt', 'sessions', 'version']);
+    expect(Object.keys(JSON.parse(text)).sort()).toEqual(['closed', 'ended', 'events', 'noticed', 'savedAt', 'served', 'sessions', 'version']);
+    // 出過的題（#407 選題不重複）：局號、位置、雜湊過的聊天室、時間；沒有使用者。
+    const served = (JSON.parse(text) as { served: unknown[][] }).served;
+    expect(served.length).toBeGreaterThan(0);
+    for (const e of served) {
+      expect(e).toHaveLength(4);
+      expect(e[0]).toMatch(/^[0-9A-Z]+$/u);
+      expect(e[1]).toMatch(/^(d\d+|A|L[1-3])$/u);
+      expect(e[2]).toMatch(/^(line|discord):[0-9a-f]{12}$/u);
+      expect(typeof e[3]).toBe('number');
+    }
 
     const logs = [...a.logs, ...b.logs].join('\n');
     expect(logs).toBe('no saved exercises in fake yet; starting empty\nrestored 3 open exercises from fake');
