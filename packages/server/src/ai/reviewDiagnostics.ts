@@ -7,6 +7,14 @@
  *   2. 繁體中文白話診斷與具體修正建議（座位一律 1家–9家／0家，角色一律用「忠臣」）
  *   3. 對應百科連結（#wiki=wiki-NNN，皆為 wiki_data.json 真實條目）
  *   4. 一鍵重練模擬瓦指令（對齊 LINE 與 Discord 真實指令語法）
+ *
+ * ⚠ 尚未接線（2026-12-08）：目前只有自己的測試引用這個模組。接線前必須先解決兩件事：
+ *   1. 角色外洩防護——輸出直接帶角色（role／roleLabel、診斷裡的「N家（梅林）」、失誤名稱、重練指令裡的角色），
+ *      勝率落差本身也是用隱藏資訊算的。這裡沒有「誰在看」的參數，也不檢查對局是否結束；
+ *      呼叫端必須保證只在對局結束、角色已公開之後才呼叫，並決定每個觀看者能看到哪些座位。
+ *   2. 勝率來源——repo 裡還沒有「每一手勝率」的來源，也沒有定義一次投票的落差怎麼歸給個人。
+ *      在有來源之前不接線（站長裁定）。
+ * 沒有明確標記（mistakeTag／observerRule）的事件一律是中性的「關鍵勝率驟降」，不猜失誤類型。
  */
 import type { Role } from '@avalon/shared';
 
@@ -358,18 +366,9 @@ function inferMistakeTag(event: ReviewEventInput): ReviewMistakeTag {
     }
     return 'iron_logic_breach';
   }
-  if (event.phase === 'assassination') return 'assassination_miss';
-  if (event.phase === 'lake') return 'lake_mischeck_or_expose';
-  // 任務牌：事件裡沒有「出了哪張牌」與比數，單憑勝率下滑推不出「聽牌未出失敗」（第 1 局出失敗而掉勝率也會中），
-  // 這個標記只能由呼叫端顯式傳入。
-  if (event.phase === 'quest_card') return 'general_blunder';
-  // 1-5 梅林洩露講的是尾派那一手，投票不算。
-  if (event.role === 'merlin' && event.round === 1 && event.attempt === 5 && event.phase === 'team_select') {
-    return 'r1_5_merlin_leak';
-  }
-  if (event.role === 'percival' && (event.phase === 'team_select' || event.phase === 'team_vote')) {
-    return 'percival_misread';
-  }
+  // 站長裁定（2026-12-08）：沒有明確標記（mistakeTag 或 observerRule）時不猜失誤類型。
+  // 事件裡只有勝率落差，沒有牌面、比數、湖的結果、刺殺是否命中、拇指資訊；單憑勝率下滑推不出
+  // 「湖中誤驗」「刺殺失誤」「聽牌未出失敗」「梅林洩露」「派西維爾誤判」任何一種，一律用中性的「關鍵勝率驟降」。
   return 'general_blunder';
 }
 
