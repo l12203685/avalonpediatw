@@ -10,7 +10,7 @@ import {
   Message,
   TextChannel,
 } from 'discord.js';
-import { DISCORD_CONFIG, COMMANDS, PLAY_PLATFORM_COMMANDS, STATS_OPTIONS, FEEDBACK_OPTIONS, SIM_OPTIONS, SIM_ROLE_CHOICES, SIM_STAGE_CHOICES, SEAT_FILLER_OPTIONS, REPORT_OPTIONS, CLAIM_OPTIONS, CORRECTION_OPTIONS, DAILY_QUESTION_OPTIONS, DAILY_QUESTION_DAY_CHOICES } from './config';
+import { DISCORD_CONFIG, COMMANDS, PLAY_PLATFORM_COMMANDS, STATS_OPTIONS, FEEDBACK_OPTIONS, SIM_OPTIONS, SIM_ROLE_CHOICES, SIM_STAGE_CHOICES, SEAT_FILLER_OPTIONS, REPORT_OPTIONS, REPLY_OPTIONS, CLAIM_OPTIONS, CORRECTION_OPTIONS, DAILY_QUESTION_OPTIONS, DAILY_QUESTION_DAY_CHOICES } from './config';
 import {
   handleHelpCommand,
   HELP_TOPIC_OPTION,
@@ -38,11 +38,12 @@ import { HELP_TOPICS } from '../help';
 import { handleSeatFillerCommand } from '../seatFiller/discordCommand';
 import { SEAT_FILLER_BOTS } from '../../services/signagePlayerDispatch';
 import { handlePaipuFixCommand } from '../paipuFix/discordCommand';
-import { handleClaimCommand, handleReportCommand } from '../reports/discordCommand';
+import { handleClaimCommand, handleReplyCommand, handleReportCommand } from '../reports/discordCommand';
 import { handleCorrectionCommand } from '../recordCorrection/discordCommand';
 import { handleDailyQuestionCommand } from '../dailyQuestion/discordCommand';
-import { REPORT_KIND_CHOICES } from '../reports/commands';
-import { CLAIM_NAME_MAX, FEEDBACK_MESSAGE_MAX } from '../../services/communityReports';
+import { reportKindChoices } from '../reports/commands';
+import { CLAIM_NAME_MAX, FEEDBACK_MESSAGE_MAX, messageBoardEnabled } from '../../services/communityReports';
+import { REPLY_MESSAGE_MAX } from '../../services/messageBoard';
 
 /**
  * Slash command definitions registered by `registerCommands()`. Exported so
@@ -274,7 +275,7 @@ export function buildSlashCommands(): Array<Pick<SlashCommandBuilder, 'toJSON'>>
           .setName(REPORT_OPTIONS.KIND)
           .setDescription('類型（預設錯誤）/ Kind')
           .setRequired(false)
-          .addChoices(...REPORT_KIND_CHOICES.map((c) => ({ name: c.name, value: c.value })))
+          .addChoices(...reportKindChoices().map((c) => ({ name: c.name, value: c.value })))
       ),
 
     new SlashCommandBuilder()
@@ -305,6 +306,21 @@ export function buildSlashCommands(): Array<Pick<SlashCommandBuilder, 'toJSON'>>
           .setRequired(false)
           .setMaxLength(FEEDBACK_MESSAGE_MAX)
       ),
+
+    // 2026-12-08 留言板 (services/messageBoard.ts): only while MESSAGE_BOARD=on (default off).
+    ...(messageBoardEnabled()
+      ? [
+          new SlashCommandBuilder()
+            .setName(COMMANDS.REPLY)
+            .setDescription('回覆留言板的某一串（貼到同步閒聊＋LINE 群組）/ Reply to a board thread')
+            .addStringOption((o) =>
+              o.setName(REPLY_OPTIONS.CODE).setDescription('那一串的代號，例如 R1KZ8Q4M7 / Thread code').setRequired(true).setMaxLength(12)
+            )
+            .addStringOption((o) =>
+              o.setName(REPLY_OPTIONS.CONTENT).setDescription('回覆內容 / Your reply').setRequired(true).setMaxLength(REPLY_MESSAGE_MAX)
+            ),
+        ]
+      : []),
   ];
 }
 
@@ -498,6 +514,10 @@ export class DiscordBotClient {
 
         case COMMANDS.CLAIM:
           await handleClaimCommand(interaction);
+          break;
+
+        case COMMANDS.REPLY:
+          await handleReplyCommand(interaction);
           break;
 
         case COMMANDS.CORRECTION:
