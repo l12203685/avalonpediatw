@@ -7,6 +7,14 @@
  *   2. 繁體中文白話診斷與具體修正建議（座位一律 1家–9家／0家，角色一律用「忠臣」）
  *   3. 對應百科連結（#wiki=wiki-NNN，皆為 wiki_data.json 真實條目）
  *   4. 一鍵重練模擬瓦指令（對齊 LINE 與 Discord 真實指令語法）
+ *
+ * ⚠ 尚未接線（2026-12-08）：目前只有自己的測試引用這個模組。接線前必須先解決兩件事：
+ *   1. 角色外洩防護——輸出直接帶角色（role／roleLabel、診斷裡的「N家（梅林）」、失誤名稱、重練指令裡的角色），
+ *      勝率落差本身也是用隱藏資訊算的。這裡沒有「誰在看」的參數，也不檢查對局是否結束；
+ *      呼叫端必須保證只在對局結束、角色已公開之後才呼叫，並決定每個觀看者能看到哪些座位。
+ *   2. 勝率來源——repo 裡還沒有「每一手勝率」的來源，也沒有定義一次投票的落差怎麼歸給個人。
+ *      在有來源之前不接線（站長裁定）。
+ * 沒有明確標記（mistakeTag／observerRule）的事件一律是中性的「關鍵勝率驟降」，不猜失誤類型。
  */
 import type { Role } from '@avalon/shared';
 
@@ -304,13 +312,18 @@ export function seatDigit(seat: number): string {
   return seat === 10 ? '0' : String(seat);
 }
 
+/** 0家 的兩種寫法（0、10）對到同一個鍵。 */
+function seatKey(seat: number): number {
+  return seat === 0 ? 10 : seat;
+}
+
 export function formatSeat(seat: number): string {
   return `${seatDigit(seat)}家`;
 }
 
 export function formatSeats(seats: readonly number[]): string {
   if (seats.length === 0) return '無';
-  const sorted = [...seats].sort((a, b) => a - b);
+  const sorted = [...new Set(seats.map(seatKey))].sort((a, b) => a - b);
   return `${sorted.map(seatDigit).join('、')}家`;
 }
 
@@ -330,16 +343,16 @@ function formatStage(event: ReviewEventInput): string {
 
 // ── 勝率落差與失誤推導 ────────────────────────────────────────────────
 
+/** 勝率是 0–1 的比例；超出範圍（例如把 24% 傳成 24）一律當成沒有資料，不拿來排序或寫進診斷。 */
+function isRate(value: unknown, min: number): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= 1;
+}
+
 function computeDeltaWinRate(event: ReviewEventInput): number | null {
-  if (typeof event.deltaWinRate === 'number' && Number.isFinite(event.deltaWinRate)) {
+  if (isRate(event.deltaWinRate, -1)) {
     return event.deltaWinRate;
   }
-  if (
-    typeof event.winRateBefore === 'number' &&
-    Number.isFinite(event.winRateBefore) &&
-    typeof event.winRateAfter === 'number' &&
-    Number.isFinite(event.winRateAfter)
-  ) {
+  if (isRate(event.winRateBefore, 0) && isRate(event.winRateAfter, 0)) {
     return event.winRateAfter - event.winRateBefore;
   }
   return null;
@@ -353,20 +366,10 @@ function inferMistakeTag(event: ReviewEventInput): ReviewMistakeTag {
     }
     return 'iron_logic_breach';
   }
-  if (event.phase === 'assassination') return 'assassination_miss';
-  if (event.phase === 'lake') return 'lake_mischeck_or_expose';
-  if (event.phase === 'quest_card' && (event.team === 'evil' || (event.role && isEvilRole(event.role)))) {
-    return 'red_match_point_no_fail';
-  }
-  if (event.role === 'merlin' && event.round === 1 && event.attempt === 5) {
-    return 'r1_5_merlin_leak';
-  }
-  if (event.role === 'percival') return 'percival_misread';
+  // 站長裁定（2026-12-08）：沒有明確標記（mistakeTag 或 observerRule）時不猜失誤類型。
+  // 事件裡只有勝率落差，沒有牌面、比數、湖的結果、刺殺是否命中、拇指資訊；單憑勝率下滑推不出
+  // 「湖中誤驗」「刺殺失誤」「聽牌未出失敗」「梅林洩露」「派西維爾誤判」任何一種，一律用中性的「關鍵勝率驟降」。
   return 'general_blunder';
-}
-
-function isEvilRole(role: Role): boolean {
-  return role === 'assassin' || role === 'morgana' || role === 'mordred' || role === 'oberon' || role === 'minion';
 }
 
 function classifySeverity(
@@ -511,10 +514,12 @@ export function buildSimulationDrill(
   const generic = buildGenericDrill(event, tag);
   const code = normalizeGameCode(gameId);
   if (!code) return generic;
+  // 全是數字的局號，LINE 要加「題」字才會被當成題號（不然會被當成座位數字，回用法）。
+  const lineCode = /[A-Z]/.test(code) ? code : `題 ${code}`;
 
   if (event.phase === 'assassination') {
     return {
-      line: `/模擬 ${code} 刺殺`,
+      line: `/模擬 ${lineCode} 刺殺`,
       discord: `/模擬 題號:${code} 刺殺`,
       label: `重練原局 ${code} 刺殺`,
       genericLine: generic.line,
@@ -525,7 +530,7 @@ export function buildSimulationDrill(
   if (event.phase === 'lake') {
     const lakeIdx = event.lakeIndex && event.lakeIndex >= 1 && event.lakeIndex <= 3 ? event.lakeIndex : 1;
     return {
-      line: `/模擬 ${code} 湖${lakeIdx}`,
+      line: `/模擬 ${lineCode} 湖${lakeIdx}`,
       discord: `/模擬 題號:${code} 湖${lakeIdx}`,
       label: `重練原局 ${code} 第 ${lakeIdx} 次湖中`,
       genericLine: generic.line,
@@ -536,7 +541,7 @@ export function buildSimulationDrill(
   if (event.round >= 1 && event.round <= 5 && event.attempt && event.attempt >= 1 && event.attempt <= 5) {
     const spot = `${event.round}-${event.attempt}`;
     return {
-      line: `/模擬 ${code} ${spot}`,
+      line: `/模擬 ${lineCode} ${spot}`,
       discord: `/模擬 題號:${code} ${spot}`,
       label: `重練原局 ${code} ${spot}`,
       genericLine: generic.line,
@@ -545,7 +550,7 @@ export function buildSimulationDrill(
   }
 
   return {
-    line: `/模擬 ${code}`,
+    line: `/模擬 ${lineCode}`,
     discord: `/模擬 題號:${code}`,
     label: `重練原局 ${code} 關鍵手`,
     genericLine: generic.line,
@@ -569,7 +574,8 @@ function buildDiagnosisText(
   const targetPart = event.targetSeat ? `指向 ${formatSeat(event.targetSeat)} ` : '';
   const dropPart = dropPct > 0 ? `，勝率落差 -${dropPct.toFixed(1)}%` : '';
   const rulePart = event.observerRule ? `（觸犯公開規則 ${event.observerRule}）` : '';
-  const extraPart = event.detail?.trim() ? `。${event.detail.trim()}` : '';
+  const detail = event.detail?.trim().replace(/[。.．]+$/u, '') ?? '';
+  const extraPart = detail ? `。${detail}` : '';
 
   switch (tag) {
     case 'iron_logic_breach':
@@ -599,12 +605,18 @@ function buildDiagnosisText(
 // ── 主函式：診斷對局關鍵手 ────────────────────────────────────────────
 
 export function diagnoseReviewMoments(input: ReviewDiagnosticsInput): ReviewDiagnosticsResult {
-  const maxMoments = Math.max(1, Math.floor(input.maxMoments ?? 3));
-  const minDrop = Math.max(0, input.minWinRateDrop ?? 0.05);
+  const maxMoments = typeof input.maxMoments === 'number' && Number.isFinite(input.maxMoments)
+    ? Math.max(1, Math.floor(input.maxMoments))
+    : 3;
+  const minDrop = typeof input.minWinRateDrop === 'number' && Number.isFinite(input.minWinRateDrop)
+    ? Math.max(0, input.minWinRateDrop)
+    : 0.05;
 
-  const filtered = input.focusSeat
-    ? input.events.filter((e) => e.seat === input.focusSeat)
-    : input.events;
+  // 0家 可能被傳成 0 或 10：兩種都當同一個座位。只要有給 focusSeat 就一定過濾（0 不能被當成「沒給」而回傳全桌）。
+  const focusSeat = input.focusSeat === undefined ? undefined : seatKey(input.focusSeat);
+  const filtered = focusSeat === undefined
+    ? input.events
+    : input.events.filter((e) => seatKey(e.seat) === focusSeat);
 
   interface Candidate {
     event: ReviewEventInput;
