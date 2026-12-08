@@ -7,8 +7,10 @@
  * （services/reportBoard.ts）。不給暱稱、帳號或 DC 連結；內容的 @提及與「暱稱：…」換成 ○○。
  * 沒設 token（或 REPORTS_BOARD=off）→ 503 { ok: false, reports: [] }。每個 IP 每分鐘 30 次。log 只寫狀態碼。
  *
- * 留言板（MESSAGE_BOARD=on，services/messageBoard.ts；預設關）：GET 多回 board: true，清單多了核可過的提問與每一串的 replies；
- *   POST /api/reports/:code/replies  { message, name? }  回覆某一串（貼到 DC 同步閒聊＋LINE；核可的人按 ✅ 才上網站）
+ * 留言板（MESSAGE_BOARD=on，services/messageBoard.ts；預設關）：GET 多回 board: true，清單多了提問（帶名字）與每一串的 replies（帶名字）；
+ *   GET  /api/reports/board          { board }  留言板開了沒（不讀 DC；網站的表單用它決定要不要先請人登入）
+ *   POST /api/reports/:code/replies  { message }  回覆某一串（貼到 DC 同步閒聊＋LINE，馬上公開；不用審核）。
+ *     要登入（Authorization: Bearer；訪客不算）：沒登入 → 401。名字用登入的顯示名稱（對過玩家名單）。
  * 關著時 POST 回 404。每個 IP 10 分鐘 5 次。
  */
 import { Router, type IRouter, type Request, type Response } from 'express';
@@ -16,10 +18,16 @@ import { createHttpRateLimit } from '../middleware/rateLimit';
 import { REPORTS_NOT_CONFIGURED, reportBoardService } from '../services/reportBoard';
 import { messageBoardEnabled } from '../services/communityReports';
 import { submitBoardReply } from '../services/messageBoardReply';
+import { boardAuthor, LOGIN_REQUIRED } from './feedback';
 
 const router: IRouter = Router();
 const readLimit = createHttpRateLimit(60_000, 30);
 const replyLimit = createHttpRateLimit(10 * 60_000, 5);
+
+router.get('/board', readLimit, (_req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'public, max-age=60');
+  res.json({ board: messageBoardEnabled() });
+});
 
 router.get('/', readLimit, async (_req: Request, res: Response) => {
   const service = reportBoardService();
@@ -41,19 +49,21 @@ router.get('/', readLimit, async (_req: Request, res: Response) => {
   }
 });
 
-const REPLY_ERROR_STATUS = { disabled: 404, bad_code: 400, empty: 400, not_found: 404, rate_limited: 429, unavailable: 503 } as const;
+const REPLY_ERROR_STATUS = { disabled: 404, bad_code: 400, empty: 400, name_required: 400, not_found: 404, rate_limited: 429, unavailable: 503 } as const;
 
 router.post('/:code/replies', replyLimit, async (req: Request, res: Response) => {
   if (!messageBoardEnabled()) {
     res.status(404).json({ ok: false, error: 'disabled' });
     return;
   }
-  const { message, name } = (req.body ?? {}) as { message?: unknown; name?: unknown };
+  const { message } = (req.body ?? {}) as { message?: unknown };
   try {
-    const result = await submitBoardReply(
-      { code: req.params.code, message: typeof message === 'string' ? message : '', name: typeof name === 'string' ? name : undefined, source: 'web' },
-      { publicOnly: true },
-    );
+    const author = await boardAuthor(req.headers.authorization);
+    if (!author) {
+      res.status(401).json({ ok: false, error: LOGIN_REQUIRED, message: '請先登入再回覆（訪客不能留言）' });
+      return;
+    }
+    const result = await submitBoardReply({ code: req.params.code, message: typeof message === 'string' ? message : '', name: author.name, source: 'web' });
     if (!result.ok) {
       res.status(REPLY_ERROR_STATUS[result.error]).json({ ok: false, error: result.error });
       return;

@@ -26,19 +26,33 @@ export async function fetchReports(fresh = false): Promise<{ reports: PublicRepo
 }
 
 /**
- * 留言板：回覆某一串（POST /api/reports/:code/replies）。伺服器貼到 DC 同步閒聊＋LINE；管理者核可後才出現在網站。
- * 失敗丟 ReportsError（404 找不到或沒開、429 太頻繁、503 DC 暫時連不上）。
+ * 留言板：回覆某一串（POST /api/reports/:code/replies）。伺服器貼到 DC 同步閒聊＋LINE，馬上公開（不用審核）。
+ * 要登入（token＝站上的 JWT；訪客不算），名字用登入的顯示名稱。
+ * 失敗丟 ReportsError（401 沒登入、404 找不到或沒開、429 太頻繁、503 DC 暫時連不上）。
  */
-export async function submitReply(code: string, message: string, name?: string): Promise<void> {
+export async function submitReply(code: string, message: string, token?: string): Promise<void> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(`${SERVER_URL}/api/reports/${encodeURIComponent(code)}/replies`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message, name: name || undefined }),
+    headers,
+    body: JSON.stringify({ message }),
   });
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     throw new ReportsError(res.status, body.error ?? `HTTP ${res.status}`);
   }
+}
+
+let boardFlag: Promise<boolean> | null = null;
+
+/** 伺服器開了留言板沒（GET /api/reports/board；一次頁面載入只問一次，問不到＝沒開）。 */
+export function fetchBoardEnabled(): Promise<boolean> {
+  boardFlag ??= fetch(`${SERVER_URL}/api/reports/board`)
+    .then((res) => (res.ok ? res.json() : {}))
+    .then((body: { board?: unknown }) => body.board === true)
+    .catch(() => false);
+  return boardFlag;
 }
 
 export function reportsErrorText(err: unknown): string {

@@ -319,7 +319,8 @@ export async function submitFeedback(
     headers,
     body: JSON.stringify(data),
   });
-  if (!res.ok) throw new Error(`feedback ${res.status}`);
+  // 401＝留言板開著、還沒登入（表單改顯示登入按鈕）
+  if (!res.ok) throw Object.assign(new Error(`feedback ${res.status}`), { status: res.status });
   // 有貼到 DC 時伺服器回編號（#R…），網站「回報與修正」頁用它標「你送的」
   const body = (await res.json().catch(() => ({}))) as { id?: unknown };
   return { id: typeof body.id === 'string' ? body.id : null };

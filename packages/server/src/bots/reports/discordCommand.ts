@@ -8,12 +8,13 @@
 import { ChatInputCommandInteraction, MessageFlags } from 'discord.js';
 import { CLAIM_OPTIONS, REPLY_OPTIONS, REPORT_OPTIONS } from '../discord/config';
 import { answerClaim, answerReply, answerReport, kindOf, splitClaimNames } from './commands';
+import { askerName } from '../discord/replyRelay';
 
 export async function handleReportCommand(interaction: ChatInputCommandInteraction): Promise<void> {
   const kind = kindOf(interaction.options.getString(REPORT_OPTIONS.KIND, false)) ?? 'bug';
   const content = interaction.options.getString(REPORT_OPTIONS.CONTENT, true) ?? '';
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-  const text = await answerReport(kind, content, { platform: 'discord', userId: interaction.user?.id });
+  const text = await answerReport(kind, content, { platform: 'discord', userId: interaction.user?.id, submitterName: () => askerName(interaction) });
   await interaction.editReply({ content: text, allowedMentions: { parse: [] } });
 }
 
@@ -22,7 +23,7 @@ export async function handleReplyCommand(interaction: ChatInputCommandInteractio
   const code = interaction.options.getString(REPLY_OPTIONS.CODE, true) ?? '';
   const content = interaction.options.getString(REPLY_OPTIONS.CONTENT, true) ?? '';
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-  const text = await answerReply(code, content, { platform: 'discord', userId: interaction.user?.id });
+  const text = await answerReply(code, content, { platform: 'discord', userId: interaction.user?.id, submitterName: () => askerName(interaction) });
   await interaction.editReply({ content: text, allowedMentions: { parse: [] } });
 }
 

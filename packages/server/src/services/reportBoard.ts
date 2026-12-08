@@ -17,10 +17,10 @@ import {
   DISCORD_API, FEEDBACK_KIND_LABEL, hasDoneMark, messageBoardEnabled, REPORT_DONE_MARK, REPORT_PREFIX, resolveSyncDiscordChannelId,
   type FeedbackKind, type ReportSource,
 } from './communityReports';
-import { parseAdminIds, parseReportMessage } from './communityReportsList';
-import { resolveAiGameGuildId, snowflakeTime } from './aiGameForum';
+import { parseReportMessage } from './communityReportsList';
+import { snowflakeTime } from './aiGameForum';
 import { findStatus, type PublicReportStatus } from './reportStatus';
-import { BOARD_APPROVE_EMOJI, parseReplyMessage, REPLIES_PER_THREAD_MAX, REPLY_PREFIX } from './messageBoard';
+import { parseFromLine, parseReplyMessage, REPLIES_PER_THREAD_MAX, REPLY_PREFIX } from './messageBoard';
 
 export const REPORT_BOARD_TTL_MS = 5 * 60_000;
 export const REPORT_BOARD_DAYS = 60;
@@ -49,27 +49,23 @@ export interface PublicReport {
   link: string | null;
   /** 狀態最後一次更新（DC 那則被編輯的時間）；沒有狀態行 → null。 */
   updatedAt: string | null;
-  /** 留言板開著才有：核可過的回覆（舊的在前；沒有暱稱）。 */
+  /** 留言板開著才有：這一串的回覆（舊的在前）。 */
   replies?: PublicReply[];
+  /** 留言板的提問才有：提問者的名字（對過玩家名單的）。其他類型不給名字。 */
+  name?: string | null;
 }
 
-/** 留言板的一則回覆（網站版：沒有暱稱、帳號、DC 連結）。 */
+/** 留言板的一則回覆（網站版：只有名字，沒有帳號、使用者 id、DC 連結）。 */
 export interface PublicReply {
   createdAt: string;
-  /** 從哪裡回的（DC 裡直接按「回覆」的＝discord）。 */
   source: ReportSource | null;
   text: string;
-}
-
-/** 留言板的設定（MESSAGE_BOARD=on 才給）：誰按 ✅ 算核可。 */
-export interface BoardOptions {
-  guildId: string;
-  /** ADMIN_DISCORD_IDS 拆好的 id（群組擁有者另外查）。 */
-  adminIds: readonly string[];
+  /** 回覆者的名字（對過玩家名單的）；讀不到 → null。 */
+  name: string | null;
 }
 
 export type ThreadLookup =
-  | { ok: true; messageId: string; isPublic: boolean }
+  | { ok: true; messageId: string }
   | { ok: false; error: 'not_found' | 'unavailable' };
 
 interface DiscordMessage {
@@ -78,7 +74,6 @@ interface DiscordMessage {
   author?: { id?: string };
   message_reference?: { message_id?: string };
   edited_timestamp?: string | null;
-  reactions?: { emoji?: { name?: string | null }; count?: number }[];
 }
 
 // 控制字元、雙向文字控制、BOM。
@@ -170,8 +165,8 @@ export interface ReportBoardOptions {
   log?: (m: string) => void;
   days?: number;
   maxPages?: number;
-  /** 留言板（沒給＝關：不列提問、沒有回覆）。 */
-  board?: BoardOptions;
+  /** 留言板（MESSAGE_BOARD=on；沒給＝關：不列提問、沒有回覆）。 */
+  board?: boolean;
 }
 
 /** 找不到代號時最多多久重掃一次（/reply 打錯代號不會每次都去讀 DC）。 */
@@ -189,14 +184,9 @@ export function createReportBoardService(options: ReportBoardOptions) {
   let botId = '';
   /** 讀過的回報（DC 訊息 id → 網站版）。 */
   const known = new Map<string, PublicReport>();
-  const board = options.board ?? null;
-  /** 留言板：還沒核可的提問（DC 訊息 id；可以回覆，但網站不列）。 */
-  const pending = new Set<string>();
-  /** 留言板：核可過的回覆（回覆的 DC 訊息 id → 哪一串、網站版）。 */
+  const board = options.board === true;
+  /** 留言板：回覆（回覆的 DC 訊息 id → 哪一串、網站版）。 */
   const replies = new Map<string, { thread: string; reply: PublicReply }>();
-  /** ✅ 查過的結果（訊息 id → 當時的 ✅ 數、有沒有核可的人按）。 */
-  const approvals = new Map<string, { count: number; approved: boolean }>();
-  let ownerId: string | null = null;
   let lastForcedScan = 0;
   let cache: { reports: PublicReport[]; fetchedAt: number } | null = null;
   let task: Promise<ReportBoardLoad> | null = null;
@@ -212,41 +202,12 @@ export function createReportBoardService(options: ReportBoardOptions) {
     return { status: res.status, body: res.ok ? await res.json() : null };
   }
 
-  /** 核可的人（群組擁有者＋ADMIN_DISCORD_IDS）。擁有者讀不到就只認名單，下次再試。 */
-  async function approverIds(): Promise<Set<string>> {
-    const ids = new Set<string>(board?.adminIds ?? []);
-    if (board && ownerId === null) {
-      const guild = await get(`/guilds/${board.guildId}`).catch(() => ({ status: 0, body: null }));
-      const id = String((guild.body as { owner_id?: string } | null)?.owner_id ?? '');
-      if (guild.status === 200 && id) ownerId = id;
-      else log(`讀群組擁有者失敗：HTTP ${guild.status}（只認 ADMIN_DISCORD_IDS）`);
-    }
-    if (ownerId) ids.add(ownerId);
-    return ids;
-  }
-
-  /** 這則有沒有核可的人按 ✅（✅ 數沒變就用上次查的）。讀不到＝沒核可。 */
-  async function isApproved(m: DiscordMessage, approvers: Set<string>): Promise<boolean> {
-    const id = m.id as string;
-    const count = (m.reactions ?? []).find((r) => r.emoji?.name === BOARD_APPROVE_EMOJI)?.count ?? 0;
-    if (count <= 0 || approvers.size === 0) return false;
-    const seen = approvals.get(id);
-    if (seen && seen.count === count) return seen.approved;
-    const res = await get(`/channels/${options.channelId}/messages/${id}/reactions/${encodeURIComponent(BOARD_APPROVE_EMOJI)}?limit=100`)
-      .catch(() => ({ status: 0, body: null }));
-    if (res.status !== 200 || !Array.isArray(res.body)) return false;
-    const approved = (res.body as { id?: string }[]).some((u) => typeof u.id === 'string' && approvers.has(u.id));
-    approvals.set(id, { count, approved });
-    if (approvals.size > 2000) approvals.delete(approvals.keys().next().value as string);
-    return approved;
-  }
-
-  /** 網站版清單：留言板開著時拿掉還沒核可的提問、接上核可過的回覆。 */
+  /** 網站版清單：留言板開著時接上每一串的回覆。 */
   function assemble(sorted: { key: string; r: PublicReport }[]): PublicReport[] {
     if (!board) return sorted.map((x) => x.r);
     const byThread = new Map<string, { key: string; reply: PublicReply }[]>();
     for (const [key, v] of replies) byThread.set(v.thread, [...(byThread.get(v.thread) ?? []), { key, reply: v.reply }]);
-    return sorted.filter((x) => !pending.has(x.key)).map(({ key, r }) => ({
+    return sorted.map(({ key, r }) => ({
       ...r,
       replies: (byThread.get(key) ?? []).sort((a, b) => -byNewest(a, b)).slice(0, REPLIES_PER_THREAD_MAX).map((x) => x.reply),
     }));
@@ -283,39 +244,39 @@ export function createReportBoardService(options: ReportBoardOptions) {
     // 這次掃到的範圍裡：重新算（刪掉的、改成隱藏的拿掉）；範圍外的舊回報留著。
     const ids = messages.map((m) => m.id).filter((x): x is string => typeof x === 'string' && /^\d+$/.test(x));
     const oldest = reachedEnd ? 0n : ids.reduce((min, x) => (BigInt(x) < min ? BigInt(x) : min), ids.length ? BigInt(ids[0]) : 0n);
-    for (const key of [...known.keys()]) if (BigInt(key) >= oldest) { known.delete(key); pending.delete(key); }
+    for (const key of [...known.keys()]) if (BigInt(key) >= oldest) known.delete(key);
     for (const key of [...replies.keys()]) if (BigInt(key) >= oldest) replies.delete(key);
-    const approvers = board ? await approverIds() : new Set<string>();
     for (const m of fromBot) {
       const r = toPublicReport(m, doneByReply.has(m.id as string));
       if (!r || Date.parse(r.createdAt) < cutoff) continue;
       if (r.kind === 'question') {
-        // 提問：留言板關著不列；開著要核可（按 ✅，或每日例行作業標過狀態）才上網站。
+        // 提問：留言板關著不列；開著就列，帶提問者的名字（其他類型照舊不給名字）。
         if (!board) continue;
-        if (!findStatus(m.content ?? '') && !(await isApproved(m, approvers))) pending.add(m.id as string);
+        const from = (m.content ?? '').split('\n').map((l) => l.trim()).find((l) => l.startsWith('（來自')) ?? '';
+        known.set(m.id as string, { ...r, name: parseFromLine(from) });
+        continue;
       }
       known.set(m.id as string, r);
     }
     if (board) {
-      // 回覆：回覆某一串原訊息的訊息（bot 貼的【留言板回覆】，或群組裡的人在 DC 直接按「回覆」），核可的人按了 ✅ 才列。
-      for (const m of messages) {
-        const id = m.id;
+      // 回覆：bot 貼的【留言板回覆】（網站、LINE／DC 的 /reply），而且是回覆某一串的原訊息。DC 裡直接按「回覆」打的字不算。
+      // 下架＝在 DC 把那一則刪掉：下一次掃描就不在了。
+      for (const m of fromBot) {
+        const id = m.id as string;
         const ref = m.message_reference?.message_id;
-        if (typeof id !== 'string' || !/^\d+$/.test(id) || !ref || !known.has(ref)) continue;
         const content = m.content ?? '';
-        const own = m.author?.id === botId;
-        const parsed = own ? parseReplyMessage(content) : null;
-        if (own && (!parsed || !content.startsWith(REPLY_PREFIX))) continue; // bot 的其他回覆（「已處理，謝謝」）不算
-        const text = anonymizeReportText(parsed ? parsed.text : content);
-        if (!text || !(await isApproved(m, approvers))) continue;
-        replies.set(id, { thread: ref, reply: { createdAt: snowflakeTime(id), source: parsed ? parsed.source : 'discord', text } });
+        if (!ref || !known.has(ref) || !content.startsWith(REPLY_PREFIX)) continue;
+        const parsed = parseReplyMessage(content);
+        const text = parsed ? anonymizeReportText(parsed.text) : '';
+        if (!parsed || !text) continue;
+        replies.set(id, { thread: ref, reply: { createdAt: snowflakeTime(id), source: parsed.source, text, name: parsed.name } });
       }
     }
-    for (const [key, r] of known) if (Date.parse(r.createdAt) < cutoff) { known.delete(key); pending.delete(key); }
+    for (const [key, r] of known) if (Date.parse(r.createdAt) < cutoff) known.delete(key);
     const sorted = [...known.entries()].map(([key, r]) => ({ key, r })).sort(byNewest);
-    for (const { key } of sorted.slice(REPORT_BOARD_LIST_MAX)) { known.delete(key); pending.delete(key); }
+    for (const { key } of sorted.slice(REPORT_BOARD_LIST_MAX)) known.delete(key);
     for (const [key, v] of replies) if (!known.has(v.thread)) replies.delete(key);
-    log(`讀了 ${messages.length} 則訊息，回報 ${known.size} 則${board ? `（待核可的提問 ${pending.size}、回覆 ${replies.size}）` : ''}`);
+    log(`讀了 ${messages.length} 則訊息，回報 ${known.size} 則${board ? `（回覆 ${replies.size}）` : ''}`);
     return assemble(sorted.slice(0, REPORT_BOARD_LIST_MAX));
   }
 
@@ -345,13 +306,10 @@ export function createReportBoardService(options: ReportBoardOptions) {
     dirty = true;
   }
 
-  /**
-   * 留言板：代號（R…）→ 那一串在 DC 的原訊息（/reply 與網站回覆用）。清單裡沒有就重掃一次（最多每分鐘一次）。
-   * isPublic＝網站上看得到（還沒核可的提問＝false：DC／LINE 可以回，網站不能）。
-   */
+  /** 留言板：代號（R…）→ 那一串在 DC 的原訊息（/reply 與網站回覆用）。清單裡沒有就重掃一次（最多每分鐘一次）。 */
   async function findThread(code: string): Promise<ThreadLookup> {
     const lookup = (): ThreadLookup | null => {
-      for (const [key, r] of known) if (r.id === code) return { ok: true, messageId: key, isPublic: !pending.has(key) };
+      for (const [key, r] of known) if (r.id === code) return { ok: true, messageId: key };
       return null;
     };
     const first = await listReports();
@@ -366,7 +324,7 @@ export function createReportBoardService(options: ReportBoardOptions) {
     return lookup() ?? { ok: false, error: 'not_found' };
   }
 
-  return { listReports, invalidate, findThread, boardEnabled: board !== null };
+  return { listReports, invalidate, findThread };
 }
 
 export type ReportBoardService = ReturnType<typeof createReportBoardService>;
@@ -381,10 +339,8 @@ export function reportBoardService(env: NodeJS.ProcessEnv = process.env): Report
   const token = (env.DISCORD_BOT_TOKEN ?? '').trim();
   if (!token || ['off', 'none', 'false', '0', 'no'].includes((env.REPORTS_BOARD ?? '').trim().toLowerCase())) return null;
   const channelId = resolveSyncDiscordChannelId(env);
-  const board: BoardOptions | undefined = messageBoardEnabled(env)
-    ? { guildId: resolveAiGameGuildId(env), adminIds: parseAdminIds(env.ADMIN_DISCORD_IDS) }
-    : undefined;
-  const key = `${token}:${channelId}:${board ? `${board.guildId}:${board.adminIds.join(',')}` : 'off'}`;
+  const board = messageBoardEnabled(env);
+  const key = `${token}:${channelId}:${board ? 'board' : 'off'}`;
   if (!service || serviceKey !== key) {
     service = createReportBoardService({ token, channelId, board });
     serviceKey = key;

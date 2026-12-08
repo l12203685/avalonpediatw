@@ -61,7 +61,7 @@ export interface FeedbackReport {
   kind: FeedbackKind;
   message: string;
   source: ReportSource;
-  /** 回報者自己填的暱稱（選填）。 */
+  /** 回報者自己填的暱稱（選填）。留言板的提問：顯示的名字（必填，對過玩家名單的；services/messageBoard.ts）。 */
   name?: string;
   /** 回報時所在的頁面（網址路徑＋#，選填）。 */
   page?: string;

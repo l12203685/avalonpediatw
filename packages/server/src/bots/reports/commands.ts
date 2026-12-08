@@ -28,7 +28,7 @@ import {
   type SyncDeps,
 } from '../../services/communityReports';
 import { isCorrectionCommandText } from '../recordCorrection/parse';
-import { normalizeThreadCode, REPLY_MESSAGE_MAX } from '../../services/messageBoard';
+import { FALLBACK_NAME, normalizeThreadCode, REPLY_MESSAGE_MAX, resolveBoardName, type BoardNameDeps } from '../../services/messageBoard';
 import { submitBoardReply, type ReplyDeps, type ReplyResult } from '../../services/messageBoardReply';
 
 export type ReportPlatform = 'line' | 'discord';
@@ -56,8 +56,8 @@ export const REPLY_USAGE: Record<ReportPlatform, string> = {
   line: '/reply 代號 內容',
   discord: '/reply 代號 內容',
 };
-export const QUESTION_RECEIVED_TEXT = '已貼出提問，大家可以用 /reply 代號 內容 回答；管理者核可後會出現在網站留言板';
-export const REPLY_RECEIVED_TEXT = '已貼出回覆；管理者核可後會出現在網站留言板';
+export const QUESTION_RECEIVED_TEXT = '已貼出提問（會公開在網站留言板，顯示你的名字），大家可以用 /reply 代號 內容 回答';
+export const REPLY_RECEIVED_TEXT = '已貼出回覆（會公開在網站留言板，顯示你的名字）';
 export const REPLY_NOT_FOUND_TEXT = '找不到這個代號的留言（可能打錯，或是超過 60 天的舊留言）。';
 export const BOARD_DISABLED_TEXT = '留言板還沒開放。';
 
@@ -159,7 +159,7 @@ export function isCommunityCommandText(text: string): boolean {
 
 export function replyUsageText(platform: ReportPlatform): string {
   const example = platform === 'line' ? '/reply R1KZ8Q4M7 我會先看第一輪的票' : '/reply 代號:R1KZ8Q4M7 內容:我會先看第一輪的票';
-  return `用法：${REPLY_USAGE[platform]}，例如 ${example}。代號是留言開頭 # 後面那 9 個字（R 開頭）。內容最多 ${REPLY_MESSAGE_MAX} 字，會公開貼到 DC 同步閒聊和 LINE 群組；管理者核可後出現在網站留言板。`;
+  return `用法：${REPLY_USAGE[platform]}，例如 ${example}。代號是留言開頭 # 後面那 9 個字（R 開頭）。內容最多 ${REPLY_MESSAGE_MAX} 字，會公開貼到 DC 同步閒聊、LINE 群組和網站留言板，顯示你在這裡的名字。`;
 }
 
 export function replyResultText(result: ReplyResult, platform: ReportPlatform): string {
@@ -168,6 +168,7 @@ export function replyResultText(result: ReplyResult, platform: ReportPlatform): 
     case 'disabled': return BOARD_DISABLED_TEXT;
     case 'bad_code': return `代號不對。${replyUsageText(platform)}`;
     case 'empty': return replyUsageText(platform);
+    case 'name_required': return SUBMIT_UNAVAILABLE_TEXT;
     case 'not_found': return `${REPLY_NOT_FOUND_TEXT}${replyUsageText(platform)}`;
     case 'rate_limited': return SUBMIT_RATE_LIMITED_TEXT;
     default: return SUBMIT_UNAVAILABLE_TEXT;
@@ -204,7 +205,20 @@ export interface CommandContext {
   userId?: string;
   /** LINE 重送了這個程序處理過的事件：回覆，但不再送一次。 */
   redelivery?: boolean;
-  deps?: SyncDeps & Pick<ReplyDeps, 'board'>;
+  deps?: SyncDeps & Pick<ReplyDeps, 'board'> & BoardNameDeps;
+  /** 留言板具名用：打指令的人在這個平台的顯示名稱（LINE 群組顯示名稱／DC 伺服器顯示名稱）；用到才讀。 */
+  submitterName?: () => Promise<string> | string;
+}
+
+/** 留言板上要顯示的名字：平台顯示名稱對玩家名單（對不到用原來的）；讀不到 →「LINE 成員」／「DC 成員」。 */
+async function boardNameOf(ctx: CommandContext): Promise<string> {
+  let raw = '';
+  try {
+    raw = (await ctx.submitterName?.()) ?? '';
+  } catch {
+    raw = '';
+  }
+  return (await resolveBoardName(raw, ctx.deps)) || FALLBACK_NAME[ctx.platform];
 }
 
 /** 送一筆回報 → 回覆文字。 */
@@ -213,7 +227,8 @@ export async function answerReport(kind: FeedbackKind, message: string, ctx: Com
   if (!text) return reportUsageText(ctx.platform);
   const source: ReportSource = ctx.platform;
   const result = await submitReport(
-    { kind, message: text.slice(0, FEEDBACK_MESSAGE_MAX), source },
+    // 留言板的提問具名（站長 2026-12-08）；其他類型照舊不帶名字。
+    { kind, message: text.slice(0, FEEDBACK_MESSAGE_MAX), source, ...(kind === 'question' ? { name: await boardNameOf(ctx) } : {}) },
     { ...ctx.deps, userKey: ctx.userId ? `${ctx.platform}:${ctx.userId}` : undefined },
   );
   return submitResultText(result, kind === 'question' ? QUESTION_RECEIVED_TEXT : REPORT_RECEIVED_TEXT);
@@ -224,8 +239,9 @@ export async function answerReply(code: string, message: string, ctx: CommandCon
   if (!messageBoardEnabled(ctx.deps?.env)) return BOARD_DISABLED_TEXT;
   if (!code.trim()) return replyUsageText(ctx.platform);
   if (!normalizeThreadCode(code)) return replyResultText({ ok: false, error: 'bad_code' }, ctx.platform);
+  if (!message.trim()) return replyUsageText(ctx.platform);
   const result = await submitBoardReply(
-    { code, message, source: ctx.platform },
+    { code, message, source: ctx.platform, name: await boardNameOf(ctx) },
     { ...ctx.deps, userKey: ctx.userId ? `${ctx.platform}:${ctx.userId}` : undefined },
   );
   return replyResultText(result, ctx.platform);

@@ -25,6 +25,8 @@ import {
   FEEDBACK_KINDS, FEEDBACK_MESSAGE_MAX, cleanPage, messageBoardEnabled, parseIdClaim, submitClaim, submitReport, type FeedbackKind,
 } from '../services/communityReports';
 import { invalidateReportBoard } from '../services/reportBoard';
+import { FALLBACK_NAME, resolveBoardName } from '../services/messageBoard';
+import { findAccountByUserId } from '../services/githubAuthAccounts';
 
 // 2026-04-24 #supabase-retire Batch 1.1+1.2 (hineko_20260424_1240):
 // Dual-write feedback / error_reports to Firestore alongside Supabase.
@@ -103,6 +105,28 @@ async function resolveUser(authHeader: string | undefined): Promise<{ supabaseId
   return null;
 }
 
+/**
+ * 留言板（MESSAGE_BOARD=on）：網站要登入才能留言（站長 2026-12-08：「不接受匿名回覆或回饋，要求登入」）。
+ * 登入的人（Email／Google／Discord／LINE／GitHub；自動訪客不算）→ 要顯示的名字，跟右上角帳號鈕同一條規則
+ * （web utils/accountChip.ts）：綁了 GitHub → `@login`；否則登入的顯示名稱，再對玩家名單
+ * （services/messageBoard.ts 的 resolveBoardName）；名字是空的或只有電子郵件 →「網站會員」。沒登入、訪客 → null。
+ * 只回名字，不回帳號 id。`githubLoginOf` 測試用（預設查私人帳號庫，同 GET /auth/github/me）。
+ */
+export async function boardAuthor(
+  authHeader: string | undefined,
+  githubLoginOf: (userId: string) => Promise<string | null> = async (id) => (await findAccountByUserId(id))?.github?.login ?? null,
+): Promise<{ name: string } | null> {
+  const user = await resolveUser(authHeader);
+  if (!user) return null;
+  const login = await githubLoginOf(user.supabaseId).catch(() => null);
+  if (login && /^[A-Za-z0-9-]{1,39}$/.test(login)) return { name: `@${login}` };
+  const raw = (user.displayName ?? '').trim();
+  const name = raw && raw !== '匿名' && !raw.includes('@') ? await resolveBoardName(raw) : '';
+  return { name: name || FALLBACK_NAME.web };
+}
+
+export const LOGIN_REQUIRED = 'login required';
+
 // POST /api/feedback — 網站「問題回報」（錯誤／建議／文章內容）。
 // 2026-11-09 起（Edward「網站上的回報跟ID認領都同步傳到 line群組/dc 同步閒聊頻道」）貼到 DC 同步閒聊＋LINE 群組，
 // 格式「【百科回報・錯誤】#編號 …」（services/communityReports.ts；DC 論壇 #百科問題回報 已刪除）。大家看得到，
@@ -126,6 +150,13 @@ router.post('/', feedbackLimit, async (req: Request, res: Response) => {
     return;
   }
   const kind = type as FeedbackKind;
+  // 留言板開著：網站的回報與提問都要登入（訪客不算），貼出去的名字用登入的顯示名稱（對過玩家名單）。關著：照舊。
+  const board = messageBoardEnabled();
+  const author = board ? await boardAuthor(req.headers.authorization) : null;
+  if (board && !author) {
+    res.status(401).json({ error: LOGIN_REQUIRED, message: '請先登入再留言（訪客不能留言）' });
+    return;
+  }
 
   const user         = await resolveUser(req.headers.authorization);
   const displayName  = user?.displayName || '匿名玩家';
@@ -153,7 +184,7 @@ router.post('/', feedbackLimit, async (req: Request, res: Response) => {
     game_state:   pagePath || null,
   });
 
-  const posted = await submitReport({ kind, message: trimmedMsg, name: publicName, page: pagePath, source: 'web' });
+  const posted = await submitReport({ kind, message: trimmedMsg, name: author ? author.name : publicName, page: pagePath, source: 'web' });
   // 網站「回報與修正」頁下一次讀就重新掃，剛送出的那筆馬上看得到（routes/reports.ts）
   if (posted.ok) invalidateReportBoard();
   if (!posted.ok) {

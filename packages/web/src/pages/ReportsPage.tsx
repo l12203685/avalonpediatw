@@ -3,10 +3,12 @@ import { AlertTriangle, ClipboardList, ExternalLink, Loader2, MessageCircle, Ref
 import { useTranslation } from 'react-i18next';
 import { BOARD_NS } from '../i18n/board';
 import { useGameStore } from '../store/gameStore';
+import { getStoredToken } from '../services/socket';
+import BoardLoginPrompt from '../components/BoardLoginPrompt';
 import FeedbackForm from '../components/FeedbackForm';
 import { fetchReports, ReportsError, reportsErrorText, submitReply } from '../services/reports';
 import {
-  BOARD_CATEGORIES, REPORT_STATUS_HINT, REPORT_STATUS_ORDER, REPORT_STATUS_STYLE, SOURCE_LABEL, countByCategory, countByStatus, filterByCategory,
+  BOARD_CATEGORIES, boardNeedsLogin, loadBoardDraft, saveBoardDraft, REPORT_STATUS_HINT, REPORT_STATUS_ORDER, REPORT_STATUS_STYLE, SOURCE_LABEL, countByCategory, countByStatus, filterByCategory,
   filterCount, filterReports, loadMyReports, pageLabel, reportDateText, reportLinkText, sortNewest,
   type BoardCategory, type PublicReport, type StatusFilter,
 } from '../utils/reports';
@@ -19,7 +21,9 @@ import {
  * 狀態行；伺服器快取 5 分鐘，剛送出的會馬上重讀）。不顯示暱稱。網址 #reports。不用登入。
  *
  * 留言板（站長 2026-12-08；伺服器 MESSAGE_BOARD=on 時 API 回 board: true，預設關）：同一頁變成留言板 — 多一個類型「提問」、
- * 分類篩選（提問／回報問題／功能建議）、每一串底下列核可過的回覆與回覆表單（也可以在 LINE／DC 打 /reply 代號 內容）。
+ * 分類篩選（提問／回報問題／功能建議）、每一串底下的回覆與回覆表單（也可以在 LINE／DC 打 /reply 代號 內容）。不用審核；
+ * 提問與回覆顯示名字（LINE／DC 顯示名稱或網站登入的名字，伺服器對過玩家名單），回報問題／功能建議照舊不顯示。
+ * 網站要登入才能留言與回覆：沒登入時表單的位置是說明＋登入按鈕，草稿存在瀏覽器，登入完回到這頁。
  * 新加的字走 i18n（namespace board）。關著時這頁跟以前一樣。
  */
 
@@ -170,6 +174,7 @@ function ReportItem({ report: r, mine, board }: { report: PublicReport; mine: bo
   const where = pageLabel(r.page);
   const meta = [reportDateText(r.createdAt), r.kindLabel, r.source ? `來自${SOURCE_LABEL[r.source]}` : '', where ? `頁面：${where}` : ''].filter(Boolean);
   const updated = r.updatedAt ? reportDateText(r.updatedAt) : '';
+  const { t } = useTranslation(BOARD_NS);
   return (
     <li className={`rounded-lg border bg-zinc-900/70 p-3 ${mine ? 'border-sky-700' : 'border-zinc-800'}`} data-testid="report-item">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-zinc-400">
@@ -184,6 +189,7 @@ function ReportItem({ report: r, mine, board }: { report: PublicReport; mine: bo
         <span className="min-w-0 break-words">{meta.join('・')}</span>
       </div>
       <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-relaxed text-zinc-100">{r.text}</p>
+      {board && r.name && <p className="mt-0.5 text-[11px] text-zinc-400" data-testid="board-asker">{t('askedBy', { name: r.name })}</p>}
       {(r.note || r.link) && (
         <div className="mt-2 rounded-md border-l-2 border-emerald-600 bg-emerald-950/30 px-2.5 py-1.5 text-xs leading-relaxed text-emerald-100">
           <span className="font-semibold">管理者：</span>
@@ -201,26 +207,35 @@ function ReportItem({ report: r, mine, board }: { report: PublicReport; mine: bo
   );
 }
 
-/** 留言板：一串底下核可過的回覆＋回覆表單。 */
+/** 留言板：一串底下的回覆（具名）＋回覆表單（要登入；沒登入＝說明＋登入按鈕，草稿留著）。 */
 function Replies({ report: r }: { report: PublicReport }): JSX.Element {
   const { t } = useTranslation(BOARD_NS);
   const addToast = useGameStore((s) => s.addToast);
-  const [open, setOpen] = useState(false);
-  const [message, setMessage] = useState('');
-  const [name, setName] = useState('');
+  // 去登入前打到一半的回覆：回來時這一串的表單直接打開、內容還在
+  const [draft] = useState(() => { const d = loadBoardDraft(); return d && d.thread === r.id ? d.message : ''; });
+  const [open, setOpen] = useState(draft !== '');
+  const [message, setMessage] = useState(draft);
+  const [rejected, setRejected] = useState(false);
+  const needLogin = boardNeedsLogin(true, useGameStore((s) => s.currentPlayer)) || rejected;
   const [sending, setSending] = useState(false);
   const replies = r.replies ?? [];
 
   const send = async (): Promise<void> => {
-    if (!message.trim() || sending) return;
+    if (!message.trim() || sending || needLogin) return;
     setSending(true);
     try {
-      await submitReply(r.id, message.trim(), name.trim());
+      await submitReply(r.id, message.trim(), getStoredToken() ?? undefined);
       addToast(t('replySent'), 'success');
       setMessage('');
+      saveBoardDraft(null);
       setOpen(false);
     } catch (err) {
       const status = err instanceof ReportsError ? err.status : 0;
+      if (status === 401) {
+        setRejected(true);
+        addToast(t('loginRequiredToast'), 'error');
+        return;
+      }
       addToast(status === 429 ? t('replyTooFast') : status === 404 ? t('replyGone') : t('replyFailed', { code: r.id }), 'error');
     } finally {
       setSending(false);
@@ -243,6 +258,7 @@ function Replies({ report: r }: { report: PublicReport }): JSX.Element {
             <li key={`${reply.createdAt}-${i}`} className="rounded-md border-l-2 border-violet-600 bg-violet-950/20 px-2.5 py-1.5" data-testid="board-reply">
               <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-zinc-100">{reply.text}</p>
               <p className="mt-0.5 text-[11px] text-zinc-500">
+                {reply.name && <span className="font-semibold text-zinc-300" data-testid="board-reply-name">{reply.name}・</span>}
                 {[reportDateText(reply.createdAt), reply.source ? t('replyFrom', { source: SOURCE_LABEL[reply.source] }) : ''].filter(Boolean).join('・')}
               </p>
             </li>
@@ -253,22 +269,15 @@ function Replies({ report: r }: { report: PublicReport }): JSX.Element {
         <div className="space-y-2" data-testid="board-reply-form">
           <textarea
             value={message}
-            onChange={(e) => setMessage(e.target.value)}
+            onChange={(e) => { setMessage(e.target.value); saveBoardDraft({ thread: r.id, message: e.target.value }); }}
             placeholder={t('replyPlaceholder')}
             aria-label={t('replyPlaceholder')}
             rows={3}
             maxLength={800}
             className="w-full resize-none rounded-lg border border-zinc-700 bg-zinc-800 p-2.5 text-sm text-white placeholder-zinc-500 focus:border-violet-500 focus:outline-none"
           />
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder={t('replyName')}
-            aria-label={t('replyName')}
-            maxLength={32}
-            className="w-full rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1.5 text-sm text-white placeholder-zinc-500 focus:border-violet-500 focus:outline-none"
-          />
           <p className="text-[11px] leading-relaxed text-zinc-500">{t('replyHint', { code: r.id })}</p>
+          {needLogin ? <BoardLoginPrompt testId="board-reply-login" /> : (
           <div className="flex items-center justify-end gap-2">
             <button type="button" onClick={() => setOpen(false)} className="rounded-lg border border-zinc-700 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800">{t('replyCancel')}</button>
             <button
@@ -281,6 +290,7 @@ function Replies({ report: r }: { report: PublicReport }): JSX.Element {
               {t('replySend')}
             </button>
           </div>
+          )}
         </div>
       )}
     </div>
