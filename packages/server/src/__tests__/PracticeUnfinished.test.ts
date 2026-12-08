@@ -239,6 +239,18 @@ describe('伺服器重啟：live snapshot 接回來不當成未完成', () => {
     await vi.waitFor(() => expect(B.sheets.dataRows()).toBe(1));
     expect(A.sheets.dataRows()).toBe(0);
   });
+
+  it('舊的那台拍完照（freeze）之後，閒置掃描不再清房間、不寫未完成（不然新的那台接回來後可以先看角色再連回去）', async () => {
+    const A = newStore();
+    const a = makeServer(A.store);
+    startPractice(a.s, 'PRACTICE-FROZEN0001');
+    a.server.freezeForShutdown(['PRACTICE-FROZEN0001']);
+    a.s.practice.get('PRACTICE-FROZEN0001')!.lastActivityAt = Date.now() - PRACTICE_LIMITS.idleTtlMs - 1000;
+    a.s.sweepPracticeRooms();
+    await settle();
+    expect(a.s.practice.has('PRACTICE-FROZEN0001')).toBe(true);
+    expect(A.sheets.dataRows()).toBe(0);
+  });
 });
 
 describe('未完成的局不進統計、訓練、重播', () => {

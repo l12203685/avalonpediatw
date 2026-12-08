@@ -5356,6 +5356,9 @@ export class GameServer implements LiveSnapshotHost {
 
   /** Periodic cleanup: ended (review window over), idle, or orphaned practice rooms. */
   private sweepPracticeRooms(): void {
+    // 伺服器要關了、房間已經拍進存檔：不再清（不然清掉時寫的「未完成」紀錄會跟新的那台接回來的房間同時存在——
+    // 玩家可以先看紀錄裡的角色再連回去；新的那台之後清掉還會再寫一筆）。
+    if (this.frozen) return;
     try {
       this.flushStalePracticeExploitAnswers();
       for (const roomId of this.practice.expired((sess) => this.practiceHumanOnline(sess))) this.disposePracticeRoom(roomId, 'idle');
