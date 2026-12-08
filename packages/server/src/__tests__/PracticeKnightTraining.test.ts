@@ -157,6 +157,23 @@ describe('「用我的練習局訓練我的 AI騎士」— opt-in and ownership'
     expect((await refitAndWait(app, 'uid-alice')).status).toBe(202);
   }, 120_000);
 
+  it('沒打完的練習局不進訓練：不算局數、不佔上限、不重播', async () => {
+    const { app, store, history } = setup();
+    await claimAndApprove(app, 'uid-alice', 'ED');
+    await request(app).put('/api/knights/me/practice').set('Authorization', `Bearer ${token('uid-alice')}`).send({ enabled: true });
+    for (let i = 0; i < 4; i++) history.add('uid-alice', fakePracticeRecord(`PRACTICE-F${i}`));
+    // 未完成的：有勝負欄位也一樣被排除（以 status 為準）。
+    for (let i = 0; i < 5; i++) history.add('uid-alice', { ...fakePracticeRecord(`PRACTICE-U${i}`), status: 'unfinished', unfinishedReason: 'idle' });
+    const res = await refitAndWait(app, 'uid-alice');
+    expect(res.status).toBe(202);
+    const rec = store.getApprovedKnightByUid('uid-alice')!;
+    expect(rec.practice?.last?.note).toBe('tooFewGames');
+    expect(rec.practice?.last?.games).toBe(4);
+    expect(rec.practice?.layer).toBeUndefined();
+    // 未完成的連讀都沒讀（列表就排除了）。
+    expect(history.reads).toBe(4);
+  }, 120_000);
+
   it('public payload carries only the switch values, only for GitHub-bound knights; turning off clears them', async () => {
     const { app, store } = setup();
     await claimAndApprove(app, 'uid-alice', 'ED');
