@@ -4,6 +4,32 @@ Pure Python 3.9+ standard-library module with zero external dependencies.
 Unifies seat normalization, mission result evaluation, proposal/vote anomaly
 parsing, Lady of the Lake chain parsing, and assassination parsing across
 ``generate_cache.py``, ``voting_stats.py``, and ``discord_records_import.py``.
+
+Scope of alignment & deliberate behavioral differences from legacy parsers:
+- **Seat display labels (``SEAT_LABELS`` / ``seat_label``)**:
+  Follows Taiwan Avalon convention (``"1家"``..``"9家"``, ``"0家"`` — never
+  ``"10"``). ``seat_to_number("0")`` still returns ``10`` for table-order sorting.
+- **vs ``voting_stats.parse_voting_proposals``**:
+  Matches on valid rounds, attempt numbering, forced P5 handling, and round
+  advancement (empty duplicate mission lines do not advance ``round_no``;
+  corrupted rounds with noise/invalid lines do advance ``round_no``).
+- **vs ``generate_cache._parse_captain_per_mission``**:
+  Deliberately fixes four legacy quirks: (1) ignores duplicate/orphan mission
+  result lines instead of pushing ``None`` and shifting Round 4 (protected
+  mission); (2) splits lone ``\\r`` line breaks; (3) normalizes full-width digits
+  and supports 2023-style inline missions (``147 OOO``); (4) skips player-name,
+  config, assassination, and result footer lines.
+- **vs ``generate_cache.parse_lake_claims``**:
+  Matches all ``H>T`` lake lines and deliberately adds support for 2023-style
+  compact lake lines (``04O``) and Unicode symbols (``×``, ``○``, ``＞``).
+- **vs ``discord_records_import.parse_post``**:
+  ``discord_records_import`` is a strict ingestion validator that raises
+  ``SkipPost`` on any structural or metadata defect (orphan mission, mid-block
+  noise, trailing proposal, bad vote token, broken lake chain, or missing
+  assassination on a 3-blue game). ``paipu_parser`` is a lenient analytical
+  parser: it never raises on malformed paipu text, recording ``warnings``,
+  ``valid_voting=False``, ``VoteBreakdown.valid=False``, ``validate_lake_chain()``,
+  and returning ``""`` from ``infer_outcome()`` when the outcome is undetermined.
 """
 
 from __future__ import annotations
@@ -17,10 +43,10 @@ from typing import Any, Mapping, Sequence
 # Constants
 # ---------------------------------------------------------------------------
 
-# 10-player Avalon table order; "0" represents seat 10.
+# 10-player Avalon table order; "0" represents seat 10 (displayed as "0家").
 SEATS: tuple[str, ...] = ("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
 SEAT_SET: frozenset[str] = frozenset(SEATS)
-SEAT_LABELS: Mapping[str, str] = {s: ("10" if s == "0" else s) for s in SEATS}
+SEAT_LABELS: Mapping[str, str] = {s: f"{s}家" for s in SEATS}
 
 TEAM_SIZES: tuple[int, ...] = (3, 4, 4, 5, 5)
 # 0-based index of Round 4 (protected mission in 10-player Avalon: requires 2 fails).
@@ -117,8 +143,11 @@ def seat_to_number(seat: str) -> int:
 
 
 def seat_label(seat: str) -> str:
-    """Return display label ``'1'..'10'`` for a seat."""
-    return str(seat_to_number(seat))
+    """Return Taiwan Avalon display label ``'1家'..'9家'`` or ``'0家'`` (never ``'10'``)."""
+    norm = normalize_seat(seat)
+    if norm is None:
+        raise ValueError(f"Invalid seat: {seat!r}")
+    return SEAT_LABELS[norm]
 
 
 def normalize_seat_sequence(raw: object, *, deduplicate: bool = False, sort: bool = False) -> str:
@@ -333,7 +362,17 @@ class ParsedPaipu:
         return True
 
     def infer_outcome(self, config: str = "") -> str:
-        """Infer game outcome (``三紅`` / ``三藍死`` / ``三藍活`` / ``''``) from missions & assassination."""
+        """Infer game outcome (``三紅`` / ``三藍死`` / ``三藍活`` / ``''``) from missions & assassination.
+
+        Returns ``""`` (undetermined) intentionally in two cases:
+        1. Incomplete / in-progress games where neither side has reached 3 mission wins
+           (e.g. ``sim`` puzzles in ``game_db.json``).
+        2. 3-blue games where both the assassination target (or ``explicit_none`` with
+           a 6-digit ``config``) and ``declared_outcome`` (``遊戲結果:``) are absent.
+           Without knowing the assassination outcome, ``三藍死`` vs ``三藍活`` cannot be
+           distinguished (e.g. 28 legacy ``status="warn"`` real games in ``game_db.json``
+           whose ``assassination`` field is empty: 26 ``三藍活`` and 2 ``三藍死``).
+        """
         if self.red_wins >= 3:
             return OUTCOME_THREE_RED
         if self.blue_wins >= 3:
@@ -523,7 +562,8 @@ def _claim_label(raw_claim: str) -> str:
 def parse_lake_claims(text: str) -> list[tuple[str, str, str]]:
     """Return ``[(holder, target, '紅'|'藍'|''), ...]`` for every lake line in ``text``.
 
-    Matches ``generate_cache.parse_lake_claims`` (and also handles 2023-style ``04O``).
+    Matches ``generate_cache.parse_lake_claims`` on standard ``H>T`` lines and also
+    supports 2023-style compact lake lines (``04O``) and Unicode symbols (``×``, ``○``).
     """
     out: list[tuple[str, str, str]] = []
     for raw in re.split(r"\r\n|\r|\n", text or ""):
@@ -564,7 +604,10 @@ def parse_assassination_line(raw: str, *, line_no: int = 0) -> AssassinationReco
 def parse_captains_per_mission(text: str) -> list[str | None]:
     """Return the captain seat char (first digit of last proposal) for each completed mission.
 
-    Matches ``generate_cache._parse_captain_per_mission`` (lake lines reset candidate).
+    Follows ``generate_cache._parse_captain_per_mission`` (lake lines reset candidate)
+    while also supporting normalized full-width digits, 2023 inline missions (``147 OOO``),
+    and skipping footer/name lines. Note: unlike ``parse_game_text().captains``, this
+    low-level helper still preserves legacy behavior on lone ``\\r`` and orphan mission lines.
     """
     missions: list[str | None] = []
     last_captain: str | None = None
@@ -597,7 +640,10 @@ def parse_captains_per_mission(text: str) -> list[str | None]:
 def parse_voting_proposals(text: str) -> list[VotingProposal]:
     """Return ``[(round_no, attempt, team, approved_seats), ...]`` for valid rounds.
 
-    100% aligned with ``voting_stats.parse_voting_proposals``.
+    Matches ``voting_stats.parse_voting_proposals`` on valid rounds, attempt numbering,
+    forced P5 handling, and round advancement (empty duplicate mission lines do not
+    advance ``round_no``; corrupted rounds with noise/invalid lines do advance).
+    Verified across ``game_db.json`` and ``sheets_cache.json`` raw paipu records.
     """
     return list(parse_game_text(text).voting_proposals)
 
@@ -610,13 +656,18 @@ def parse_game_text(text: str) -> ParsedPaipu:
     """Parse raw paipu text into a complete structured ``ParsedPaipu`` object.
 
     Handles:
-    - Full-width digits/symbols, markdown wrappers, irregular spacing
+    - Full-width digits/symbols, markdown wrappers, irregular spacing, lone ``\\r`` breaks
     - Standard proposals (``147``, ``389 +7``, ``469 57-6+``, glued ``389+7``)
     - 2023-style inline mission results (``569 OOX``) and spaced results (``o o x``)
     - Lake lines (``0>8 o``, ``0>8 x``, ``0>8 ?``, ``0>8``, 2023-style ``04O``)
-    - Protected Round 4 rule (2 fails required for red)
+    - Protected Round 4 rule (2 fails required for red); duplicate/orphan mission lines
+      on an empty round are ignored with a warning so Round 4 is never shifted
     - Assassination lines (same line or next line: ``刺客刺殺: 3``, ``刺殺對象: 無``)
     - Optional 6-digit config and ``遊戲結果:`` lines
+
+    Lenient mode (unlike ``discord_records_import.parse_post`` which raises ``SkipPost``):
+    structural or metadata defects are recorded in ``warnings`` / ``valid_voting=False`` /
+    ``validate_lake_chain() == False`` rather than raising exceptions.
     """
     if not text or not str(text).strip():
         return ParsedPaipu(rounds=(), lakes=())
@@ -730,10 +781,16 @@ def parse_game_text(text: str) -> ParsedPaipu:
         # Mission result line
         if _MISSION_RE.fullmatch(line):
             if round_no <= 5:
-                close_round(line, line_no)
+                if not pending_proposals and not round_invalid:
+                    # Empty round (duplicate/orphan mission line): ignore without advancing
+                    # round_no so protected Round 4 is never misjudged as Round 5.
+                    warnings.append(f"line {line_no}: mission result without preceding proposal (ignored)")
+                else:
+                    close_round(line, line_no)
             continue
 
         # Lake line
+        strict_lake = bool(_LAKE_RE.fullmatch(line) or _OLD_LAKE_RE.fullmatch(line))
         parsed_lake = parse_lake_line(line)
         if parsed_lake is not None:
             holder, target, raw_claim = parsed_lake
@@ -747,6 +804,11 @@ def parse_game_text(text: str) -> ParsedPaipu:
                 line_no=line_no,
             ))
             last_captain = None
+            if not strict_lake and round_no <= 5:
+                # Non-standard trailing text on lake line (e.g. glued proposal):
+                # keep the lake claim like generate_cache, invalidate voting like voting_stats.
+                round_invalid = True
+                warnings.append(f"line {line_no}: non-standard trailing text on lake line")
             continue
 
         # Proposal line (possibly with 2023-style inline mission result)
@@ -803,7 +865,7 @@ def parse_game_text(text: str) -> ParsedPaipu:
 # Game DB bridge helper (pure, no player names)
 # ---------------------------------------------------------------------------
 
-def render_game_db_entry_to_text(game_obj: Mapping[str, Any]) -> str:
+def render_game_db_entry_to_text(game_obj: Mapping[str, Any], *, include_outcome: bool = False) -> str:
     """Render a ``game_db.json`` ``entry['game']`` dict into canonical paipu text."""
     rounds = game_obj.get("rounds") or []
     lakes = game_obj.get("lakes") or []
@@ -830,6 +892,10 @@ def render_game_db_entry_to_text(game_obj: Mapping[str, Any]) -> str:
     assassination = str(game_obj.get("assassination") or "").strip()
     if assassination:
         lines.append(f"刺客刺殺: {assassination}")
+    if include_outcome:
+        outcome = str(game_obj.get("outcome") or "").strip()
+        if outcome:
+            lines.append(f"遊戲結果: {outcome}")
     config = str(game_obj.get("config") or "").strip()
     if config:
         lines.append(config)

@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import sys
 import unittest
@@ -13,11 +14,24 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+import discord_records_import as dri  # noqa: E402
 import generate_cache as gc  # noqa: E402
 import paipu_parser as pp  # noqa: E402
 import voting_stats as vs  # noqa: E402
 
 GAME_DB_PATH = HERE / "game_db.json"
+SHEETS_CACHE_PATH = HERE / "sheets_cache.json"
+
+
+def _make_dri_post(tags: tuple[str, ...] = (), title: str = "20250101 第1局") -> dri.Post:
+    """Create a synthetic Discord forum Post for strict-vs-lenient comparison tests."""
+    snowflake = dri.snowflake_at(dt.datetime(2025, 1, 1, 12, 0, tzinfo=dt.timezone.utc))
+    return dri.Post(id=snowflake, title=title, tags=tags)
+
+
+def _synthetic_names_footer() -> list[str]:
+    """Synthetic anonymous 10-seat player roster (never uses real player names)."""
+    return [f"{s}.Seat{s}" for s in pp.SEATS]
 
 
 class SeatNormalizationTest(unittest.TestCase):
@@ -45,10 +59,19 @@ class SeatNormalizationTest(unittest.TestCase):
         self.assertEqual(pp.seat_to_number("9"), 9)
         self.assertEqual(pp.seat_to_number("0"), 10)
         self.assertEqual(pp.seat_to_number("１０"), 10)
-        self.assertEqual(pp.seat_label("0"), "10")
-        self.assertEqual(pp.seat_label("4"), "4")
+
+        # Taiwan Avalon convention: seat "0" is always "0家", never "10"
+        self.assertEqual(pp.SEAT_LABELS["0"], "0家")
+        self.assertEqual(pp.SEAT_LABELS["1"], "1家")
+        self.assertNotIn("10", pp.SEAT_LABELS.values())
+        self.assertEqual(pp.seat_label("0"), "0家")
+        self.assertEqual(pp.seat_label("10"), "0家")
+        self.assertEqual(pp.seat_label("０"), "0家")
+        self.assertEqual(pp.seat_label("4"), "4家")
         with self.assertRaises(ValueError):
             pp.seat_to_number("x")
+        with self.assertRaises(ValueError):
+            pp.seat_label("x")
 
     def test_normalize_seat_sequence_and_config(self) -> None:
         self.assertEqual(pp.normalize_seat_sequence(" ０ ３ １ "), "031")
@@ -233,24 +256,27 @@ class FullGameParsingTest(unittest.TestCase):
         self.assertEqual(reparsed.captains, parsed.captains)
         self.assertEqual(reparsed.voting_proposals, parsed.voting_proposals)
 
-    def test_2023_inline_mission_and_old_lake_format(self) -> None:
-        text = "\n".join([
-            "147 OOO",
-            "2680 OOOX",
-            "04O",
-            "3579 OOOO",
-            "46890 OOOXX",
-            "48X",
-            "57890 OOOOO",
-            "刺殺對象: 6",
-            "123459",  # Merlin = 9, killed 6 -> 三藍活
+    def test_infer_outcome_returns_empty_for_three_blue_without_assassination(self) -> None:
+        # 3-blue game with config but NO assassination target and NO 遊戲結果 line:
+        # cannot distinguish 三藍死 vs 三藍活, so infer_outcome() intentionally returns "".
+        text_no_ass = "\n".join([
+            "123", "ooo",
+            "4567", "oooo",
+            "0>5 o",
+            "8901", "oooo",
+            "123450",
         ])
-        parsed = pp.parse_game_text(text)
-        self.assertEqual(parsed.game_state, "藍紅藍紅藍")
-        self.assertEqual(parsed.captains, ("1", "2", "3", "4", "5"))
-        self.assertEqual(parsed.lake_claims, (("0", "4", "藍"), ("4", "8", "紅")))
-        self.assertTrue(parsed.validate_lake_chain())
-        self.assertEqual(parsed.infer_outcome(), pp.OUTCOME_BLUE_ALIVE)
+        parsed = pp.parse_game_text(text_no_ass)
+        self.assertEqual(parsed.blue_wins, 3)
+        self.assertEqual(parsed.infer_outcome(), "")
+
+        # Adding 遊戲結果 line resolves it via declared_outcome fallback
+        parsed_with_res = pp.parse_game_text(text_no_ass + "\n遊戲結果: 三藍活")
+        self.assertEqual(parsed_with_res.infer_outcome(), pp.OUTCOME_BLUE_ALIVE)
+
+        # Adding explicit assassination target resolves it directly against Merlin
+        parsed_with_kill = pp.parse_game_text(text_no_ass + "\n刺客刺殺: 0")
+        self.assertEqual(parsed_with_kill.infer_outcome(), pp.OUTCOME_BLUE_DEAD)
 
     def test_invalid_lake_chains_detected(self) -> None:
         # Broken continuity: 0>5 then 3>8
@@ -292,6 +318,302 @@ class FullGameParsingTest(unittest.TestCase):
         self.assertEqual(corrupted.voting_proposals[0][0], 2)
 
 
+class LegacyParserComparisonTest(unittest.TestCase):
+    """Explicit comparison of 5 paipu variants: aligned behavior vs deliberate fixes."""
+
+    def test_variant_1_duplicate_mission_preserves_protected_round_4(self) -> None:
+        # Duplicate 'ooo' after R1 must NOT advance round_no or shift R4 (oooox) to R5.
+        text = "\n".join([
+            "123 +0",
+            "ooo",
+            "ooo",       # Duplicate mission result on empty round
+            "2345 +1",
+            "ooox",
+            "0>5 o",
+            "3456 +2",
+            "ooox",
+            "5>2 x",
+            "45678 +3",
+            "oooox",     # Must stay Round 4 (protected: 1 fail -> Blue!)
+        ])
+        parsed = pp.parse_game_text(text)
+
+        # Deliberate fix: 4 missions (not 5), R4 stays protected Blue, warning emitted
+        self.assertEqual(len(parsed.missions), 4)
+        self.assertEqual(parsed.rounds[3].round_no, 4)
+        assert parsed.rounds[3].mission is not None
+        self.assertEqual(parsed.rounds[3].mission.required_fails, 2)
+        self.assertFalse(parsed.rounds[3].mission.is_red)
+        self.assertEqual(parsed.game_state, "藍紅紅藍")
+        self.assertEqual(parsed.captains, ("1", "2", "3", "4"))
+        self.assertTrue(any("without preceding proposal" in w for w in parsed.warnings))
+
+        # Aligned with voting_stats (also does not advance round_no on empty mission)
+        self.assertEqual(list(parsed.voting_proposals), vs.parse_voting_proposals(text))
+
+        # Deliberate fix divergence vs generate_cache._parse_captain_per_mission
+        # (legacy generate_cache blindly pushes None and shifts R4 to index 4)
+        gc_caps = gc._parse_captain_per_mission(text)
+        self.assertEqual(gc_caps, ["1", None, "2", "3", "4"])
+
+    def test_variant_2_mid_game_noise_line(self) -> None:
+        # Noise line in Round 1 invalidates R1 voting only; R2 parses cleanly.
+        text = "\n".join([
+            "123 +0",
+            "這局大家討論很久",
+            "ooo",
+            "2345 +1",
+            "oooo",
+        ])
+        parsed = pp.parse_game_text(text)
+
+        self.assertEqual(len(parsed.rounds), 2)
+        self.assertFalse(parsed.rounds[0].valid_voting)
+        self.assertTrue(parsed.rounds[1].valid_voting)
+        self.assertTrue(any("unrecognized" in w for w in parsed.warnings))
+
+        # Aligned with voting_stats: R1 excluded, R2 included identically
+        self.assertEqual(list(parsed.voting_proposals), vs.parse_voting_proposals(text))
+        self.assertEqual(len(parsed.voting_proposals), 1)
+        self.assertEqual(parsed.voting_proposals[0][0], 2)
+
+    def test_variant_3_full_width_digits_and_symbols(self) -> None:
+        text = "\n".join([
+            "１２３ ＋０",
+            "○○○",
+            "２３４５ －５",
+            "○○○×",
+            "０＞５　×",
+            "３４５６ ＋１",
+            "○○○○",
+        ])
+        parsed = pp.parse_game_text(text)
+
+        # Canonical ASCII seats & normalized claims
+        self.assertEqual(parsed.game_state, "藍紅藍")
+        self.assertEqual(parsed.captains, ("1", "2", "3"))
+        self.assertEqual(parsed.lake_claims, (("0", "5", "紅"),))
+
+        # Aligned with voting_stats (also normalizes NFKC + symbols)
+        self.assertEqual(list(parsed.voting_proposals), vs.parse_voting_proposals(text))
+
+        # Deliberate fix divergence vs generate_cache:
+        # legacy generate_cache does not translate × -> x in lake claims or full-width digits in captains
+        self.assertEqual(gc.parse_lake_claims(text), [("0", "5", "")])
+        self.assertEqual(gc._parse_captain_per_mission(text), [])
+
+    def test_variant_4_2023_inline_mission_line(self) -> None:
+        text = "\n".join([
+            "147 OOO",
+            "2680 OOOX",
+            "0>4 o",
+            "3579 OOOO",
+        ])
+        parsed = pp.parse_game_text(text)
+
+        self.assertEqual(parsed.game_state, "藍紅藍")
+        self.assertEqual(parsed.captains, ("1", "2", "3"))
+        self.assertEqual(parsed.mission_results, ("ooo", "ooox", "oooo"))
+
+        # Aligned with voting_stats (also supports 2023 inline mission format)
+        self.assertEqual(list(parsed.voting_proposals), vs.parse_voting_proposals(text))
+
+        # Deliberate fix divergence vs generate_cache._parse_captain_per_mission
+        # (legacy generate_cache only recognizes standalone mission lines)
+        self.assertEqual(gc._parse_captain_per_mission(text), [])
+
+    def test_variant_5_2023_old_lake_format(self) -> None:
+        text = "\n".join([
+            "147 OOO",
+            "2680 OOOX",
+            "04O",
+            "3579 OOOO",
+            "46890 OOOXX",
+            "48X",
+            "57890 OOOOO",
+            "刺殺對象: 6",
+            "123459",
+        ])
+        parsed = pp.parse_game_text(text)
+
+        self.assertEqual(parsed.game_state, "藍紅藍紅藍")
+        self.assertEqual(parsed.captains, ("1", "2", "3", "4", "5"))
+        self.assertEqual(parsed.lake_claims, (("0", "4", "藍"), ("4", "8", "紅")))
+        self.assertTrue(parsed.validate_lake_chain())
+        self.assertEqual(parsed.infer_outcome(), pp.OUTCOME_BLUE_ALIVE)
+
+        # Aligned with voting_stats (recognizes 04O / 48X as lake lines, no voting invalidation)
+        self.assertEqual(list(parsed.voting_proposals), vs.parse_voting_proposals(text))
+
+        # Deliberate fix divergence vs generate_cache.parse_lake_claims
+        # (legacy generate_cache requires '>' and misses 2023-style 04O / 48X)
+        self.assertEqual(gc.parse_lake_claims(text), [])
+
+
+class DiscordRecordsImportComparisonTest(unittest.TestCase):
+    """Explicit comparison: discord_records_import strict SkipPost vs paipu_parser lenient warnings."""
+
+    def test_valid_game_aligned_with_discord_records_import(self) -> None:
+        lines = [
+            "123 +0", "ooo",
+            "4567 -7", "ooox",
+            "0>5 o",
+            "7890 +2", "oooo",
+            "5>2 x",
+            "89012 +3", "oooox",  # Protected R4: 1 fail -> Blue (3rd blue!)
+            "刺客刺殺: 9",
+            "123459",             # Merlin = 9 -> 三藍死
+            *_synthetic_names_footer(),
+        ]
+        text = "\n".join(lines)
+        dri_game = dri.parse_post(_make_dri_post(tags=("三藍死",)), text)
+        pp_game = pp.parse_game_text(text)
+
+        self.assertEqual(len(pp_game.rounds), len(dri_game.rounds))
+        self.assertEqual(pp_game.mission_results, tuple(r.mission for r in dri_game.rounds))
+        self.assertEqual(
+            tuple((lk.holder, lk.target, lk.raw_claim) for lk in pp_game.lakes),
+            tuple((u.lake.holder, u.lake.target, u.lake.declared) for u in dri_game.lakes),
+        )
+        assert pp_game.assassination is not None
+        self.assertEqual(pp_game.assassination.target, dri_game.kill)
+        self.assertEqual(pp_game.infer_outcome(), dri_game.outcome)
+
+    def test_strict_rejections_vs_lenient_warnings(self) -> None:
+        base_footer = ["123459", *_synthetic_names_footer()]
+
+        # 1. Duplicate/orphan mission line: dri raises SKIP_MISSION_NO_TEAM, pp ignores with warning
+        dup_mission = "\n".join(["123", "ooo", "ooo", "4567", "oooo", "0>5 o", "7890", "oooo", "刺客刺殺: 9", *base_footer])
+        with self.assertRaises(dri.SkipPost) as cm1:
+            dri.parse_post(_make_dri_post(tags=("三藍死",)), dup_mission)
+        self.assertEqual(cm1.exception.reason, dri.SKIP_MISSION_NO_TEAM)
+        p1 = pp.parse_game_text(dup_mission)
+        self.assertEqual(len(p1.missions), 3)
+        self.assertTrue(any("without preceding proposal" in w for w in p1.warnings))
+
+        # 2. Noise line inside game block: dri raises SKIP_UNRECOGNIZED, pp marks round invalid + warning
+        mid_noise = "\n".join(["123", "這行是雜訊", "ooo", "4567", "oooo", "0>5 o", "7890", "oooo", "刺客刺殺: 9", *base_footer])
+        with self.assertRaises(dri.SkipPost) as cm2:
+            dri.parse_post(_make_dri_post(tags=("三藍死",)), mid_noise)
+        self.assertEqual(cm2.exception.reason, dri.SKIP_UNRECOGNIZED)
+        p2 = pp.parse_game_text(mid_noise)
+        self.assertFalse(p2.rounds[0].valid_voting)
+        self.assertTrue(p2.rounds[1].valid_voting)
+        self.assertTrue(any("unrecognized" in w for w in p2.warnings))
+
+        # 3. Trailing proposal without mission: dri raises SKIP_TRAILING_PROPOSAL, pp preserves + warning
+        trailing = "\n".join(["123", "ooo", "4567", "oooo", "0>5 o", "7890", "oooo", "89012", "刺客刺殺: 9", *base_footer])
+        with self.assertRaises(dri.SkipPost) as cm3:
+            dri.parse_post(_make_dri_post(tags=("三藍死",)), trailing)
+        self.assertEqual(cm3.exception.reason, dri.SKIP_TRAILING_PROPOSAL)
+        p3 = pp.parse_game_text(trailing)
+        self.assertIsNone(p3.rounds[-1].mission)
+        self.assertTrue(any("trailing" in w for w in p3.warnings))
+
+        # 4. Bad vote token: dri raises SKIP_BAD_VOTE, pp marks VoteBreakdown.valid=False
+        bad_vote = "\n".join(["123 7++", "ooo", "4567", "oooo", "0>5 o", "7890", "oooo", "刺客刺殺: 9", *base_footer])
+        with self.assertRaises(dri.SkipPost) as cm4:
+            dri.parse_post(_make_dri_post(tags=("三藍死",)), bad_vote)
+        self.assertEqual(cm4.exception.reason, dri.SKIP_BAD_VOTE)
+        p4 = pp.parse_game_text(bad_vote)
+        self.assertFalse(p4.rounds[0].proposals[0].votes.valid)
+        self.assertFalse(p4.rounds[0].valid_voting)
+
+        # 5. Broken lake chain: dri raises SKIP_BAD_LAKE, pp keeps lakes & validate_lake_chain() == False
+        bad_lake = "\n".join(["123", "ooo", "0>5 o", "4567", "oooo", "7890", "oooo", "刺客刺殺: 9", *base_footer])
+        with self.assertRaises(dri.SkipPost) as cm5:
+            dri.parse_post(_make_dri_post(tags=("三藍死",)), bad_lake)
+        self.assertEqual(cm5.exception.reason, dri.SKIP_BAD_LAKE)
+        p5 = pp.parse_game_text(bad_lake)
+        self.assertFalse(p5.validate_lake_chain())
+
+        # 6. 3-blue game without assassination or result tag/line: dri raises SKIP_NO_RESULT, pp returns ""
+        no_result = "\n".join(["123", "ooo", "4567", "oooo", "0>5 o", "7890", "oooo", *base_footer])
+        with self.assertRaises(dri.SkipPost) as cm6:
+            dri.parse_post(_make_dri_post(tags=()), no_result)
+        self.assertEqual(cm6.exception.reason, dri.SKIP_NO_RESULT)
+        p6 = pp.parse_game_text(no_result)
+        self.assertEqual(p6.infer_outcome(), "")
+
+
+@unittest.skipUnless(SHEETS_CACHE_PATH.is_file(), "sheets_cache.json not present")
+class SheetsCacheRawTextConsistencyTest(unittest.TestCase):
+    """Anonymous consistency verification against real raw paipu text in sheets_cache.json.
+
+    Reads ONLY the raw '文字記錄' and mission-result columns; never reads or prints player names.
+    """
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        raw = json.loads(SHEETS_CACHE_PATH.read_text(encoding="utf-8"))
+        rows = raw.get("牌譜", [])
+        hdr = rows[0] if rows else []
+        text_idx = hdr.index("文字記錄")
+        m_cols = [hdr.index(f"第{c}局成功失敗") for c in ("一", "二", "三", "四", "五")]
+        cls.records: list[tuple[int, str, list[str]]] = []
+        for row_no, row in enumerate(rows[1:], 2):
+            if text_idx >= len(row):
+                continue
+            text = str(row[text_idx] or "")
+            if not text.strip():
+                continue
+            sheet_ms = [str(row[c]).strip() for c in m_cols if c < len(row) and str(row[c]).strip()]
+            cls.records.append((row_no, text, sheet_ms))
+
+    def test_real_raw_paipu_alignment_with_legacy_parsers(self) -> None:
+        self.assertGreater(len(self.records), 2000)
+
+        captain_diffs = 0
+        lone_cr_fixes = 0
+        sheet_col_mismatches = 0
+        for row_no, text, sheet_ms in self.records:
+            parsed = pp.parse_game_text(text)
+
+            # 1. voting_proposals: 100% exact match with voting_stats across all real raw texts
+            self.assertEqual(
+                list(parsed.voting_proposals),
+                vs.parse_voting_proposals(text),
+                f"sheets_cache row {row_no}: voting_proposals mismatch",
+            )
+
+            # 2. lake_claims: 100% exact match with generate_cache.parse_lake_claims
+            gc_claims = gc.parse_lake_claims(text)
+            self.assertEqual(
+                list(parsed.lake_claims),
+                gc_claims,
+                f"sheets_cache row {row_no}: lake_claims mismatch",
+            )
+            self.assertEqual(
+                pp.parse_lake_claims(text),
+                gc_claims,
+                f"sheets_cache row {row_no}: parse_lake_claims mismatch",
+            )
+
+            # 3. captains: matches generate_cache except known deliberate fixes (lone \r / name-prefix typo)
+            gc_caps = tuple(gc._parse_captain_per_mission(text)[:5])
+            if parsed.captains != gc_caps:
+                captain_diffs += 1
+                if "\r" in text.replace("\r\n", ""):
+                    lone_cr_fixes += 1
+
+            # 4. Mission fail counts & protected Round 4 winner match sheet columns
+            #    (1 known sheet row omitted R4 oooxx from its manual sheet column while 文字記錄 has all 5)
+            if len(parsed.missions) != len(sheet_ms):
+                sheet_col_mismatches += 1
+            else:
+                for round_idx, (pm, raw_m) in enumerate(zip(parsed.missions, sheet_ms)):
+                    gc_fails = gc.count_mission_fails(raw_m)
+                    self.assertEqual(pm.fails, gc_fails, f"sheets_cache row {row_no} R{round_idx + 1}: fail count mismatch")
+                    expected_red = gc_fails >= (2 if round_idx == 3 else 1)
+                    self.assertEqual(pm.is_red, expected_red, f"sheets_cache row {row_no} R{round_idx + 1}: winner mismatch")
+
+        # Only 4 known deliberate-fix rows diverge from legacy _parse_captain_per_mission
+        # (2 lone-\r line breaks, 1 orphan duplicate mission line, 1 name-prefix typo line)
+        self.assertLessEqual(captain_diffs, 4)
+        self.assertGreaterEqual(lone_cr_fixes, 2)
+        self.assertLessEqual(sheet_col_mismatches, 3)
+
+
 @unittest.skipUnless(GAME_DB_PATH.is_file(), "game_db.json not present")
 class GameDbConsistencyTest(unittest.TestCase):
     """Anonymous consistency verification against packages/server/game_db.json.
@@ -302,7 +624,8 @@ class GameDbConsistencyTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         raw = json.loads(GAME_DB_PATH.read_text(encoding="utf-8"))
-        cls.entries = [e["game"] for e in raw.get("games", []) if isinstance(e.get("game"), dict)]
+        cls.raw_games = [e for e in raw.get("games", []) if isinstance(e.get("game"), dict)]
+        cls.entries = [e["game"] for e in cls.raw_games]
 
     def test_matches_generate_cache_and_voting_stats_across_all_games(self) -> None:
         self.assertGreater(len(self.entries), 0)
@@ -356,6 +679,31 @@ class GameDbConsistencyTest(unittest.TestCase):
         self.assertEqual(total_missions, total_red_missions + total_blue_missions)
         self.assertGreater(total_missions, 0)
         self.assertGreater(total_lakes, 0)
+
+    def test_infer_outcome_empty_cases_are_exclusively_three_blue_without_assassination(self) -> None:
+        # Every real game in game_db.json where infer_outcome() returns "" is a 3-blue game
+        # whose assassination target was not recorded (status="warn": 26 三藍活 + 2 三藍死 = 28).
+        empty_real = 0
+        for entry in self.raw_games:
+            if entry.get("kind") != "real":
+                continue
+            game_obj = entry["game"]
+            parsed = pp.parse_game_text(pp.render_game_db_entry_to_text(game_obj))
+            inferred = parsed.infer_outcome()
+            if not inferred:
+                empty_real += 1
+                self.assertEqual(parsed.blue_wins, 3)
+                self.assertEqual((game_obj.get("assassination") or "").strip(), "")
+                self.assertEqual(entry.get("status"), "warn")
+                # With declared 遊戲結果 line included, infer_outcome() resolves to game_obj["outcome"]
+                parsed_with_res = pp.parse_game_text(
+                    pp.render_game_db_entry_to_text(game_obj, include_outcome=True)
+                )
+                self.assertEqual(parsed_with_res.infer_outcome(), game_obj.get("outcome"))
+            else:
+                self.assertEqual(inferred, game_obj.get("outcome"))
+
+        self.assertEqual(empty_real, 28)
 
 
 if __name__ == "__main__":
