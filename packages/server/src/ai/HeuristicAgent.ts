@@ -10,6 +10,7 @@
  */
 
 import { loneRedCard98 } from './Round98';
+import { keepCard99, rememberCard99 } from './RedKeepCard99';
 import { assassinSight71 } from './Round71';
 import { worldLineParts75 } from './Round75';
 import { softTierScores86 } from './Round86';
@@ -921,13 +922,14 @@ export class HeuristicAgent implements AvalonAgent {
       const fa = createForwardAgent(this.agentId, this);
       // Round 53 `exactPick53` (Round53.ts): a loyal / Percival leader's final team → the highest P(no red) team (off by default).
       // Round 98 `overFail98c` (Round98.ts): a lone red's fail card may turn into a success when a red it cannot see may be on the team (off: unchanged).
-      if (fa) return loneRedCard98(this.tuning, obs, exactPick53Team(this.tuning, obs, fa.act(obs)));
+      // `redKeepCard99` (RedKeepCard99.ts): a red keeps playing the card it played on its last mission this game (off: unchanged, nothing remembered).
+      if (fa) return this.keptCard99(obs, loneRedCard98(this.tuning, obs, exactPick53Team(this.tuning, obs, fa.act(obs))));
     }
 
     switch (obs.gamePhase) {
       case 'team_select':  return exactPick53Team(this.tuning, obs, this.selectTeam(obs));
       case 'team_vote':    return this.voteOnTeam(obs);
-      case 'quest_vote':   return loneRedCard98(this.tuning, obs, this.voteOnQuest(obs));
+      case 'quest_vote':   return this.keptCard99(obs, loneRedCard98(this.tuning, obs, this.voteOnQuest(obs)));
       case 'assassination': return this.assassinate(obs);
     }
   }
@@ -2486,6 +2488,14 @@ export class HeuristicAgent implements AvalonAgent {
    * 位階法 (Edward 2026-04-24 batch 10) for the production ForwardAgent path (`AgentTuning.redRankOrder`): the
    * recognised reds' fail / success split, or null when it does not apply (blue, Oberon, switch off).
    */
+  /** `redKeepCard99`: apply the own-card rule to a quest card and remember the card (a wrapping agent that changes it remembers again). */
+  private keptCard99(obs: PlayerObservation, action: AgentAction): AgentAction {
+    if (!((this.tuning.redKeepCard99 ?? 0) > 0) || action.type !== 'quest_vote') return action;
+    const kept = keepCard99(this.tuning, obs, action);
+    rememberCard99(this.tuning, obs, kept);
+    return kept;
+  }
+
   redRankOrderQuestVote(obs: PlayerObservation): 'fail' | 'success' | null {
     if (obs.myTeam !== 'evil' || !EVIL_HIERARCHY_ROLES.has(obs.myRole as string)) return null;
     return this.chooseRedHierarchyVote(obs);
