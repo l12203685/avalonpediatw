@@ -764,7 +764,11 @@ export class GameServer implements LiveSnapshotHost {
         if (!this.roomManager.getRoom(roomId)) {
           this.gameEngines.delete(roomId);
           this.roomStartTimes.delete(roomId);
+          this.clearRedTalk(roomId);
         }
+      }
+      for (const roomId of [...this.redTalk.keys()]) {
+        if (!this.roomManager.getRoom(roomId)) this.clearRedTalk(roomId);
       }
       for (const roomId of this.restoredGreeting.keys()) {
         if (!this.roomManager.getRoom(roomId)) this.restoredGreeting.delete(roomId);
@@ -2260,6 +2264,12 @@ export class GameServer implements LiveSnapshotHost {
     if (st) st.timer = null;
   }
 
+  /** 停計時器並把這間房的紅方等待從 Map 移除（房間消失／離開刺殺階段時用，否則 redTalkWaits 會一直算 1）。 */
+  private clearRedTalk(roomId: string): void {
+    this.stopRedTalk(roomId);
+    this.redTalk.delete(roomId);
+  }
+
   /** A human's chat line while a bot assassin waits for 「/刺殺 N」. */
   private onRedTalkChat(roomId: string, playerId: string, text: string): void {
     const st = this.redTalk.get(roomId);
@@ -2272,9 +2282,9 @@ export class GameServer implements LiveSnapshotHost {
 
   private pollRedTalk(roomId: string): void {
     const st = this.redTalk.get(roomId);
-    if (!st?.wait || !st.assassinId) { this.stopRedTalk(roomId); return; }
+    if (!st?.wait || !st.assassinId) { this.clearRedTalk(roomId); return; }
     const r = this.roomManager.getRoom(roomId);
-    if (!r || r.state !== 'discussion' || this.gameEngines.get(roomId) !== st.engine) { this.stopRedTalk(roomId); return; }
+    if (!r || r.state !== 'discussion' || this.gameEngines.get(roomId) !== st.engine) { this.clearRedTalk(roomId); return; }
     const step = st.wait.poll(Date.now());
     if (!step) return;
     this.stopRedTalk(roomId);
@@ -3383,6 +3393,7 @@ export class GameServer implements LiveSnapshotHost {
         this.roomManager.deleteRoom(roomId);
         this.gameEngines.delete(roomId);
         this.roomStartTimes.delete(roomId);
+        this.clearRedTalk(roomId);
         socket.emit('game:left-room');
         console.log(`✓ Host ${playerId} left room ${roomId} — no other humans, room dissolved`);
         return;
@@ -4779,6 +4790,7 @@ export class GameServer implements LiveSnapshotHost {
       }
     }
     this.chatMoodSignals.delete(roomId);
+    this.clearRedTalk(roomId);
     // Also when the room is already gone (removed by another cleanup path).
     for (const botId of session?.botIds ?? []) { this.botAgents.delete(botId); this.botProfiles.delete(botId); this.botKnights.delete(botId); }
     this.spectators.delete(roomId);
