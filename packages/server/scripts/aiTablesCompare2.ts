@@ -20,6 +20,7 @@
  *   5. 每一個真人刺殺點用 `worldLines75` 算梅林的邊際：第一名是不是梅林、對數損失、Brier、兩張表第一名一不一樣。
  *        - 全部刺殺點：現行表、總庫表（都看過這些局）；`--wl-even`／`--wl-odd`（`worldLineStudy75.py --part export` 的 even／odd 表）
  *          給的話加一欄交叉擬合（偶數號的局用奇數號擬合的表），這一欄才是總庫版的樣本外。
+ *        - 不在凍結快照（sheets_cache）的局的刺殺點：同上三欄（現行世界線表是 11/25 用 games_cache 擬合的，這批局大多在它的訓練資料裡）。
  *        - `--wl-cut`（現行表擬合的那一天）之後的刺殺點：現行表沒看過；`--wl-time`（`keySpotStudy.ts --source gamedb --until 那一天` 再 export）
  *          是總庫版對應的表。
  *
@@ -219,9 +220,10 @@ function main(): void {
   const strongTime = { cut: STRONG_CUT, train: trainT.length, ...evalSet('time', testT.map((game) => ({ game, f: fT, p: pT }))) };
   console.error(`strong time split done (${((Date.now() - started) / 1000).toFixed(0)}s)`);
   const fresh = games.filter((g) => !(db.sheetIds.get(g.id) ?? []).some((id) => sheetIds.has(id)));
+  const freshIds = new Set(fresh.map((g) => g.id));
   const foldOf = (g: ReplayGame): number => fnv1a(`aiTablesCompare|${g.id}`) % FOLDS;
   const foldTables = Array.from({ length: FOLDS }, (_, k) => {
-    const train = games.filter((g) => !(fresh.includes(g) && foldOf(g) === k));
+    const train = games.filter((g) => !(freshIds.has(g.id) && foldOf(g) === k));
     return { f: fitOn(train, selFacet), p: fitOn(train, selPr80) };
   });
   const strongFresh = { folds: FOLDS, ...evalSet('fresh', fresh.map((game) => ({ game, ...foldTables[foldOf(game)] }))) };
@@ -238,7 +240,7 @@ function main(): void {
     const e = Math.abs(hit / n - b[1] / b[0]);
     cellN++; cellSum += e; cellW += n; cellWs += e * n; cellMax = Math.max(cellMax, e);
   }
-  interface Spot { gi: number; late: boolean; human: boolean; scores: Record<string, { hit: number; ll: number; brier: number; top: string; percHit: number }> }
+  interface Spot { gi: number; late: boolean; fresh: boolean; human: boolean; scores: Record<string, { hit: number; ll: number; brier: number; top: string; percHit: number }> }
   const spots: Spot[] = [];
   const excluded = new Set(['flag:badGame', 'flag:incident']);
   games.forEach((g, gi) => {
@@ -260,7 +262,7 @@ function main(): void {
       const top = best(wl.merlin);
       scores[name] = { hit: top === seatId(mSeat) ? 1 : 0, ll: -lp, brier: (1 - Math.exp(lp)) ** 2, top, percHit: pSeat > 0 && best(wl.percival) === seatId(pSeat) ? 1 : 0 };
     }
-    spots.push({ gi, late: dateOf(g) > WL_CUT, human: g.assassinTargetSeat === mSeat, scores });
+    spots.push({ gi, late: dateOf(g) > WL_CUT, fresh: freshIds.has(g.id), human: g.assassinTargetSeat === mSeat, scores });
   });
   const wlEval = (rows: readonly Spot[], names: readonly string[], label: string): Record<string, unknown> => {
     const out: Record<string, unknown> = { spots: rows.length, humanHit: rows.length ? rows.filter((r) => r.human).length / rows.length : 0 };
@@ -286,6 +288,7 @@ function main(): void {
     comps: wlOld.comps, weights: { current: wlOld.weights, gamedb: wlNew.weights, ...(wlEven && wlOdd ? { even: wlEven.weights, odd: wlOdd.weights } : {}), ...(wlTime ? { time: wlTime.weights } : {}) },
     cells: { current: Object.keys(wlOld.bin).length, gamedb: Object.keys(wlNew.bin).length, comparedAtN50: cellN, meanAbs: cellN ? cellSum / cellN : 0, weightedMeanAbs: cellW ? cellWs / cellW : 0, maxAbs: cellMax },
     allSpots: wlEval(spots, ['current', 'gamedb', 'crossfit'], 'all'),
+    notInSnapshot: wlEval(spots.filter((r) => r.fresh), ['current', 'gamedb', 'crossfit'], 'fresh'),
     afterCut: { cut: WL_CUT, ...wlEval(spots.filter((r) => r.late), ['current', 'gamedb', 'time'], 'late') },
   };
 
