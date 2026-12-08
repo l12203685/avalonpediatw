@@ -11,6 +11,7 @@
 
 import { loneRedCard98 } from './Round98';
 import { keepCard99, rememberCard99 } from './RedKeepCard99';
+import { oberonLateHide99 } from './RedOwnCard99';
 import { assassinSight71 } from './Round71';
 import { worldLineParts75 } from './Round75';
 import { softTierScores86 } from './Round86';
@@ -2490,8 +2491,11 @@ export class HeuristicAgent implements AvalonAgent {
    */
   /** `redKeepCard99`: apply the own-card rule to a quest card and remember the card (a wrapping agent that changes it remembers again). */
   private keptCard99(obs: PlayerObservation, action: AgentAction): AgentAction {
-    if (!((this.tuning.redKeepCard99 ?? 0) > 0) || action.type !== 'quest_vote') return action;
-    const kept = keepCard99(this.tuning, obs, action);
+    if (action.type !== 'quest_vote') return action;
+    // `redOwnCard99` 位元 2（RedOwnCard99.ts）：奧伯倫第 2 局 0:1、第 1 局自己不在隊上 → 照真人比例多藏一些（關著 → 同一個物件）。
+    const own = oberonLateHide99(this.tuning, obs, action);
+    if (!((this.tuning.redKeepCard99 ?? 0) > 0)) return own;
+    const kept = keepCard99(this.tuning, obs, own);
     rememberCard99(this.tuning, obs, kept);
     return kept;
   }

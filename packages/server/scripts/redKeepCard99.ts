@@ -5,6 +5,10 @@
  *
  *   --config ai        十個座位都是基準線（DEFAULT_AGENT_TUNING）的引擎。
  *   --config practice  練習房：一般真人桌讀法＋每座隨機一位 AI騎士＋殘差層（同 `practice1203c.ts`；沒有真人，十座都是 AI騎士）。
+ *   --config human     只有一般真人桌讀法（沒有騎士、沒有殘差層）。
+ *   --config knight    一般真人桌讀法＋每座隨機一位 AI騎士的開關，沒有殘差層。
+ *
+ * 練習房每一張紅方任務牌另外記：引擎原本要出的牌（`engine`）、殘差層算出的出失敗機率（`p`，照引擎的局面是 null）。
  *
  *   cd packages/server && USE_FORWARD_REASONING=true npx tsx scripts/redKeepCard99.ts --config practice --games 250 --seed 991001 --out /tmp/a.json [--flag redKeepCard99=3]
  *
@@ -17,7 +21,7 @@ import type { AgentAction, AvalonAgent, PlayerObservation } from '../src/ai/type
 const argv = process.argv.slice(2);
 const arg = (name: string): string | undefined => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
 
-interface CardRow { round: number; seat: number; role: string; card: 'fail' | 'success'; matesOnTeam: number; redWins: number; blueWins: number; teamSize: number }
+interface CardRow { round: number; seat: number; role: string; card: 'fail' | 'success'; matesOnTeam: number; redWins: number; blueWins: number; teamSize: number; engine?: 'fail' | 'success'; p?: number | null }
 
 async function main(): Promise<void> {
   const { HeuristicAgent } = await import('../src/ai/HeuristicAgent');
@@ -35,6 +39,15 @@ async function main(): Promise<void> {
   const flags: Record<string, unknown> = {};
   argv.forEach((a, i) => { if (a === '--flag') Object.assign(flags, parseTuningFlag(argv[i + 1])); });
   const cards: CardRow[] = [];
+  // 引擎那一步原本要出的牌（殘差層之前）：包一層記下來，不改任何決定。
+  const engineCard = new WeakMap<object, 'fail' | 'success'>();
+  const engineAct = HeuristicAgent.prototype.act;
+  HeuristicAgent.prototype.act = function patched(this: InstanceType<typeof HeuristicAgent>, obs: PlayerObservation): AgentAction {
+    const a = engineAct.call(this, obs);
+    if (a.type === 'quest_vote') engineCard.set(this, a.vote);
+    return a;
+  };
+  const sigmoid = (z: number): number => 1 / (1 + Math.exp(-z));
 
   class Seat {
     readonly agentType = 'heuristic' as const;
@@ -49,9 +62,11 @@ async function main(): Promise<void> {
     }
     onGameStart(obs: PlayerObservation): void {
       this.role = obs.myRole as Role;
-      if (config === 'practice') {
+      if (config === 'practice' || config === 'knight') {
         const kid = knightsForSeats(KNIGHT_MIX_ID, 1, seededRandom(`${this.gameSeed}|knight|${this.seat}`))[0];
-        this.inner = createKnightAgent(this.agentId, kid, obs.myRole as string, obs.myTeam === 'evil' ? 'evil' : 'good', { ...PROFILE_OVERRIDES.avgHuman, ...flags }, {}) as unknown as AvalonAgent;
+        this.inner = createKnightAgent(this.agentId, kid, obs.myRole as string, obs.myTeam === 'evil' ? 'evil' : 'good', { ...PROFILE_OVERRIDES.avgHuman, ...flags }, config === 'knight' ? { residual: false } : {}) as unknown as AvalonAgent;
+      } else if (config === 'human') {
+        this.inner = new HeuristicAgent(this.agentId, undefined, undefined, { ...DEFAULT_AGENT_TUNING, ...PROFILE_OVERRIDES.avgHuman, ...flags }) as unknown as AvalonAgent;
       } else {
         this.inner = new HeuristicAgent(this.agentId, undefined, undefined, { ...DEFAULT_AGENT_TUNING, ...flags }) as unknown as AvalonAgent;
       }
@@ -61,7 +76,11 @@ async function main(): Promise<void> {
       const a = withSeededRandom(this.seedFor(obs), () => this.inner!.act(obs));
       if (a.type === 'quest_vote' && obs.myTeam === 'evil') {
         const mates = obs.myRole === 'oberon' ? 0 : obs.proposedTeam.filter((id) => id !== obs.myPlayerId && obs.knownEvils.includes(id)).length;
+        const eng = engineCard.get(this.inner as object);
+        const policy = (this.inner as unknown as { residualPolicy?: { questFailLogit(o: PlayerObservation, e: 'fail' | 'success'): number | null } }).residualPolicy;
+        const z = config === 'practice' && policy && eng ? policy.questFailLogit(obs, eng) : null;
         cards.push({
+          engine: eng, p: z === null ? null : Math.round(sigmoid(z) * 1000) / 1000,
           round: obs.currentRound, seat: this.seat, role: obs.myRole as string, card: a.vote, matesOnTeam: mates,
           redWins: obs.questResults.filter((r) => r === 'fail').length, blueWins: obs.questResults.filter((r) => r === 'success').length, teamSize: obs.proposedTeam.length,
         });
