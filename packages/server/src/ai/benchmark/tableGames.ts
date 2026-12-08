@@ -13,6 +13,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { loadGameDbReplays } from './gameDbReplay';
 import { parseReplayGame, rowsFromSheet, type ReplayGame } from './sheetsReplay';
+import { replayGamesFromDataset, type DatasetHeader, type DatasetTuple } from './datasetReplay';
+import { humanGamesFromDataset } from '../infl/strongData';
 
 export type TableDataSource = 'sheets' | 'gamedb';
 
@@ -96,4 +98,43 @@ export function loadTableGames(source: TableDataSource, serverDir: string, file?
 export function parseTableDataSource(raw: string): TableDataSource {
   if (raw === 'sheets' || raw === 'gamedb') return raw;
   throw new Error(`--source 只能是 sheets 或 gamedb（收到 ${raw}）`);
+}
+
+// ── 總庫的局對到每局資料集（名字、開打前 PR、桌上 S、站上的標記） ─────────────────
+
+/** 一局在每局資料集（`games_cache.json`）裡的座位資訊。只在記憶體裡用；名字不可以寫進任何輸出。 */
+export interface DatasetSeatInfo {
+  /** names[seat − 1]；沒有 = ''。 */
+  names: string[];
+  /** 開打前的 PR（0–100）；沒有 lineup = null。 */
+  prs: number[] | null;
+  /** 暫定座位（當時生涯未滿 30 場）。 */
+  prov: boolean[] | null;
+  s: number | null;
+  noteTags: string[];
+}
+
+/** 一局的內容指紋：角色、每次提議的隊、每個任務的失敗張數、刺殺目標。 */
+export function contentKey(g: ReplayGame): string {
+  return JSON.stringify([g.seatRoles, g.proposals.map((p) => [p.round, p.teamSeats]), g.quests.map((q) => q.failCount), g.assassinTargetSeat ?? 0]);
+}
+
+/**
+ * 總庫是匿名的；強者表要知道「這個座位是誰、開打前 PR 多少」，只有每局資料集有。用內容指紋把兩邊的局對起來，
+ * 只收一對一的（資料集裡指紋重複的不收）；對不到的局沒有名字與 PR（仍然算進「全體真人」）。
+ */
+export function joinDataset(games: readonly ReplayGame[], dataset: unknown): Map<string, DatasetSeatInfo> {
+  const ds = dataset as DatasetHeader & { games: readonly DatasetTuple[]; players: readonly string[] };
+  const replays = replayGamesFromDataset(ds).games;
+  const named = humanGamesFromDataset(ds, 0).games;
+  const byKey = new Map<string, number[]>();
+  replays.forEach((d, i) => { const k = contentKey(d.game); byKey.set(k, [...(byKey.get(k) ?? []), i]); });
+  const out = new Map<string, DatasetSeatInfo>();
+  for (const g of games) {
+    const hit = byKey.get(contentKey(g));
+    if (!hit || hit.length !== 1) continue;
+    const d = replays[hit[0]];
+    out.set(g.id, { names: [...named[hit[0]].game.names], prs: d.prs, prov: d.prov, s: d.s, noteTags: [...d.noteTags] });
+  }
+  return out;
 }
