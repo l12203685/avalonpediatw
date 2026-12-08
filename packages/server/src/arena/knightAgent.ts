@@ -461,7 +461,7 @@ export class KnightAgent extends HeuristicAgent {
     // 表壞認定規則（ObserverRules.ts）：殘差層／心情換掉的提議與票也要過（兩個陣營都一樣；已經被公開證明是紅的座位不管）。
     return safely(() => {
       // 第 98 回合 `overFail98c`：殘差層換出來的牌也一樣（同一個固定雜湊，引擎那一步已經換過時結果不變；關著 → 同一個物件）。
-      // `redKeepCard99`（RedKeepCard99.ts）：殘差層／心情換出來的牌也照「出過照出、藏過照藏」（關著 → 同一個物件）；定案的牌再記一次。
+      // `redKeepCard99`（RedKeepCard99.ts）：殘差層／心情換出來的牌也照「相認紅同隊：舊的照慣性、新進的看隊友上次的牌」（關著 → 同一個物件）；定案的牌再記一次。
       // `redOwnCard99`（RedOwnCard99.ts）：殘差層／心情不改紅方的任務牌，照引擎自己那一張（關著 → 同一個物件）。
       const moved = engineRedCard99(this.tuning, obs, a, v ? this.moodAct(obs, a, v) : this.residualAct(obs, a));
       const r = keepCard99(this.tuning, obs, oberonLateHide99(this.tuning, obs, loneRedCard98(this.tuning, obs, moved)));

@@ -923,7 +923,7 @@ export class HeuristicAgent implements AvalonAgent {
       const fa = createForwardAgent(this.agentId, this);
       // Round 53 `exactPick53` (Round53.ts): a loyal / Percival leader's final team → the highest P(no red) team (off by default).
       // Round 98 `overFail98c` (Round98.ts): a lone red's fail card may turn into a success when a red it cannot see may be on the team (off: unchanged).
-      // `redKeepCard99` (RedKeepCard99.ts): a red keeps playing the card it played on its last mission this game (off: unchanged, nothing remembered).
+      // `redKeepCard99` (RedKeepCard99.ts): two recognised reds on one team — the one who already played a mission keeps its card, the newcomer reads the mate's last card from the record (off: unchanged, nothing remembered).
       if (fa) return this.keptCard99(obs, loneRedCard98(this.tuning, obs, exactPick53Team(this.tuning, obs, fa.act(obs))));
     }
 
@@ -2489,7 +2489,7 @@ export class HeuristicAgent implements AvalonAgent {
    * 位階法 (Edward 2026-04-24 batch 10) for the production ForwardAgent path (`AgentTuning.redRankOrder`): the
    * recognised reds' fail / success split, or null when it does not apply (blue, Oberon, switch off).
    */
-  /** `redKeepCard99`: apply the own-card rule to a quest card and remember the card (a wrapping agent that changes it remembers again). */
+  /** `redKeepCard99`: apply the old-hand / newcomer rule to a quest card and remember the card (a wrapping agent that changes it remembers again). */
   private keptCard99(obs: PlayerObservation, action: AgentAction): AgentAction {
     if (action.type !== 'quest_vote') return action;
     // `redOwnCard99` 位元 2（RedOwnCard99.ts）：奧伯倫第 2 局 0:1、第 1 局自己不在隊上 → 照真人比例多藏一些（關著 → 同一個物件）。

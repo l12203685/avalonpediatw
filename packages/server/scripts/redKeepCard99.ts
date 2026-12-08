@@ -1,6 +1,6 @@
 /* eslint-disable no-console -- CLI script: stdout is the interface */
 /**
- * `redKeepCard99`（出者恆出、藏者恆藏做成各自判斷；`src/ai/RedKeepCard99.ts`）的自我對打量測：每一局每個紅方在任務上出了什麼牌。
+ * `redKeepCard99`（相認紅同隊時誰負責出失敗：舊的照慣性、新進的看隊友上次的牌；`src/ai/RedKeepCard99.ts`）的自我對打量測：每一局每個紅方在任務上出了什麼牌。
  * 跑法同 `strongSelfPlay.ts`（第 i 局的座位、角色與每個決策的亂數都由 (seed, i) 決定，所以兩組開關可以逐局配對）。
  *
  *   --config ai        十個座位都是基準線（DEFAULT_AGENT_TUNING）的引擎。
@@ -10,7 +10,7 @@
  *
  * 練習房每一張紅方任務牌另外記：引擎原本要出的牌（`engine`）、殘差層算出的出失敗機率（`p`，照引擎的局面是 null）。
  *
- *   cd packages/server && USE_FORWARD_REASONING=true npx tsx scripts/redKeepCard99.ts --config practice --games 250 --seed 991001 --out /tmp/a.json [--flag redKeepCard99=3]
+ *   cd packages/server && USE_FORWARD_REASONING=true npx tsx scripts/redKeepCard99.ts --config practice --games 250 --seed 991001 --out /tmp/a.json [--flag redKeepCard99=1]
  *
  * 輸出：每一局的勝方與每個任務隊上每個紅的牌（只有座位與角色，沒有名字）。彙總用 `scripts/redKeepCard99.py`。
  */

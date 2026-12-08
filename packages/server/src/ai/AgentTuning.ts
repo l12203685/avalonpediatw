@@ -1859,7 +1859,7 @@ export interface AgentTuning extends ConsensusTuningRB {
   overFail98b: number;
   /** 第 98 回合 `overFail98c` = λ：隊上唯一（看得到的）紅、一張失敗就夠的第 1–3 局、本來要出失敗 → 以 λ × P(隊上還有看不到的紅) 改出成功。 */
   overFail98c: number;
-  /** `redKeepCard99`（位元；站長 2026-12-08「出者恆出、藏者恆藏」做成各自判斷，`RedKeepCard99.ts`）：紅方照自己這一局最近一次出任務時出的牌——出過失敗照出、藏過照藏；不看座位、不靠隊友。1 = 落單的紅（含奧伯倫）；2 = 莫甘娜和一個認得的隊友同隊（位階法定不了的那一格）；4 = 第 3 局也照藏（站長 12/08 再裁定、轉述：藏者恆藏只到第 2 局，不採用、只留著量測）。聽牌、要兩張失敗的任務照引擎。0 = 關。 */
+  /** `redKeepCard99`（位元；站長 2026-12-08「出者恆出、藏者恆藏」的本意、轉述，`RedKeepCard99.ts`）：兩個相認的紅同隊時誰負責出失敗——這一局出過任務的照慣性（藏過繼續藏、出過繼續出），新進任務的從公開紀錄推隊友上次的牌（隊友藏 → 我負責決定；隊友出 → 我藏）。1 = 位階法定不了的那一格（莫甘娜和一個認得的隊友同隊）；2 = 推廣到刺客、莫德雷德（只量測）；4 = 推斷放寬（只量測）。落單的紅、奧伯倫、三個相認紅同隊、聽牌、要兩張失敗的任務照引擎；第 3 局起「隊上有紅就至少一張失敗」優先。不看座位、沒有共用亂數。0 = 關。 */
   redKeepCard99: number;
   /** `redOwnCard99`（位元；練習房紅方多出失敗的病根，`RedOwnCard99.ts`）：1 = AI騎士 殘差層不改紅方的任務牌（照引擎自己那一張：位階法、各角色各局的藏牌比例、聽牌必出）；2 = 奧伯倫第 2 局 0:1、第 1 局自己不在隊上時，照真人奧伯倫的比例多藏一些（自己的固定雜湊）。都只用自己看得到的東西，不看座位、不靠隊友。0 = 關。 */
   redOwnCard99: number;
@@ -4836,7 +4836,7 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     return { redOwnCard99: value };
   }
   if (name === 'redKeepCard99') {
-    const value = raw === undefined ? 3 : Number.parseInt(raw, 10);
+    const value = raw === undefined ? 1 : Number.parseInt(raw, 10);
     if (!Number.isInteger(value) || value < 0 || value > 7) throw new Error(`redKeepCard99 needs an integer 0–7 (bits), got "${raw}"`);
     return { redKeepCard99: value };
   }
