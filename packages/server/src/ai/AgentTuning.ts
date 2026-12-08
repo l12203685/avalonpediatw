@@ -3420,7 +3420,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   merlinCoverScope77: 0,
   r4KeyFail78: 0,
   r4KeyFail78Roles: 0,
-  redPairOne78: 4, // 第 78 回合：基準線採用（兩個相認紅第 3 局同隊照座位只出一張；自我對打紅方篩選 +0.20、確認 +0.20 [+0.08, +0.32]）；真人桌在 humanProfile 維持 0
+  redPairOne78: 0, // 站長 2026-12-08 裁定（轉述）：紅方出失敗照位階法＋「出者恆出、藏者恆藏」，定不出來時各自判斷、不靠事先約定 → 4 → 0（第 78 回合採用的第 3 局座位約定關掉，回到位階法）。第 78 回合量的是 +0.20 [+0.08, +0.32]（自我對打紅方）
   redPairOne78Who: 0,
   redPairAlways78: 0,
   merlinLoyalFree80: 0,
@@ -3442,7 +3442,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   innerBlackBar84: 0,
   redTailWhite84: 0,
   redSixWhite84: 1, // round 84 R2, ON for bot tables and the human tables: a recognised red off a teammate team at red's match point outer-whites when the estimated whites reach the majority (only the reds needed, scope 4)
-  redWhiteScope84: 4,
+  redWhiteScope84: 0, // 站長 2026-12-08 裁定（同 `redPairOne78`）：位元 4「只讓座位排前面、需要的那幾個紅外白」是相認紅之間的座位約定 → 4 → 0（每一個紅各自照同一個估計決定；`redSixWhite84=1` 照舊）
   r1Ride86: 0,
   assassinTierSoft86: 0,
   assassinFailReuse86: 0,

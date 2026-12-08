@@ -55,8 +55,8 @@ describe('one baseline, small per-opponent adjustments', () => {
     // Round 78: Morgana fails on R2 with one recognised teammate (the round-46 switch) — human tables only.
     expect(HUMAN_TABLE_READING.redRankOrderR2Fix45).toBe(1);
     expect(DEFAULT_AGENT_TUNING.redRankOrderR2Fix45).toBe(0);
-    // Round 78: two recognised reds on one R3 team play exactly one fail by seat — a bot-to-bot convention, baseline only.
-    expect(DEFAULT_AGENT_TUNING.redPairOne78).toBe(4);
+    // Round 78's seat convention (two recognised reds on one R3 team play exactly one fail by seat) is off everywhere since the site owner's 2026-12-08 ruling.
+    expect(DEFAULT_AGENT_TUNING.redPairOne78).toBe(0);
     expect(HUMAN_TABLE_READING.redPairOne78).toBe(0);
     expect(PROFILE_OVERRIDES.avgHuman).toEqual(HUMAN_TABLE_READING);
     expect(PROFILE_OVERRIDES.weakHuman.blueVoteTemper57).toBe(0.5);
