@@ -4241,7 +4241,9 @@ export class GameServer implements LiveSnapshotHost {
     const room = this.roomManager.getRoom(roomId);
     if (!session || !room || session.endedAt !== null) return;
     if (room.state === 'lobby' || room.state === 'ended') return;
-    if (session.entries.length === 0 && (room.voteHistory ?? []).length === 0) return;
+    // 「一步都還沒走」看的是派票紀錄（至少一次派隊投票結算過，真人也投過票），不看機器人決策：
+    // 機器人開局幾秒內就會派隊、投票（entries 就不是空的），只看 entries 的話「開局看一眼就離開／開新局」也會存一筆、佔掉 50 局上限。
+    if ((room.voteHistory ?? []).length === 0) return;
     session.historyToken ??= newPracticeHistoryToken();
     if (session.duo) session.duo.guestHistoryToken ??= newPracticeHistoryToken();
     void this.savePracticeHistory(session, room, { reason });

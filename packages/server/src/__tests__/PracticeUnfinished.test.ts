@@ -146,6 +146,15 @@ describe('沒打完的練習局：房間清掉前存一筆「未完成」', () =
     startPractice(a.s, 'PRACTICE-EMPTY00001', { progress: false });
     a.s.disposePracticeRoom('PRACTICE-EMPTY00001', 'left');
 
+    // 機器人已經派隊、投票（有決策紀錄），但第一次派票還沒結算（真人還沒投）：開局看一眼就開新局 → 也不存。
+    startPractice(a.s, 'PRACTICE-BOTONLY001', { progress: false });
+    a.s.practice.record('PRACTICE-BOTONLY001', {
+      round: 1, attempt: 1, kind: 'team_vote', botSeat: 2, botRole: 'loyal', botTeam: 'good',
+      action: '贊成', detail: { vote: true }, reason: 'r', source: 'agent',
+    } as never);
+    expect(a.s.practice.get('PRACTICE-BOTONLY001')!.entries).toHaveLength(1);
+    a.s.disposePracticeRoom('PRACTICE-BOTONLY001', 'replaced');
+
     const ended = startPractice(a.s, 'PRACTICE-ENDED00001');
     a.s.practice.markEnded('PRACTICE-ENDED00001');
     ended.state = 'ended';
