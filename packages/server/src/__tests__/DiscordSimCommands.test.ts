@@ -24,7 +24,7 @@ import { SIM_CONFIG, SIM_REPLY_MAX_CHARS } from '../bots/simulation/config';
 import { handleSimCommand, simCommandFromInteraction, simReplyIsPublic, SIM_ERROR_TEXT } from '../bots/simulation/discordCommand';
 import { __setSimForTests } from '../bots/simulation';
 import { SimEngine } from '../bots/simulation/session';
-import { CO_ANSWER_MARK, NO_SESSION_TEXT, SIM_HELP_TEXT, SIM_HELP_TEXT_DISCORD, sharedNote } from '../bots/simulation/replies';
+import { CO_ANSWER_MARK, NOTATION_ARTICLE_URL, NO_SESSION_TEXT, SIM_HELP_TEXT, SIM_HELP_TEXT_DISCORD, sharedNote } from '../bots/simulation/replies';
 import { formatStatsHelp } from '../bots/stats/statsReplies';
 import { fixtureBank } from './fixtures/simGames';
 
@@ -274,8 +274,8 @@ describe('handlers', () => {
     const start = await run(COMMANDS.SIM, { [SIM_OPTIONS.ROLE]: '忠臣', [SIM_OPTIONS.SEAT]: 4 }, 'CH-1', 'a');
     // Public channel: the owner is told others may help and that /公布 or /結束 ends it for everyone.
     expect(start.split('\n').at(-2)).toBe('/公布 (結束這題)');
-    // 2026-12-08（#407）：最後一行是這一題用到的記號。
-    expect(start.split('\n').at(-1)).toBe('記號：一行一次派票，數字＝隊員（0＝0家）｜「1+」＝1家在隊外投贊成（沒寫的＝隊內贊成、隊外反對）');
+    // 2026-12-08（#407，站長裁定）：Discord 的開題訊息最後一行是牌譜記號那一節的文章連結（LINE 沒有）。
+    expect(start.split('\n').at(-1)).toBe(`記號怎麼讀：<${NOTATION_ARTICLE_URL}>`);
     expect(start).toContain('/派 座位 作答 (沒開題的人也能作答，結果只有自己看得到)');
     expect(sharedNote('discord')).toContain('頻道裡');
     const co = await run(COMMANDS.SIM_PROPOSE, { [SIM_OPTIONS.TEAM]: '469' }, 'CH-1', 'b');

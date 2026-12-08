@@ -36,6 +36,7 @@ import {
   sightSeats,
   viewAt,
 } from '../bots/simulation/scenario';
+import { NOTATION_ARTICLE_URL } from '../bots/simulation/replies';
 import { maskOf, seatBit, teamDigits } from '../bots/simulation/seats';
 import { popcount } from '../ai/worlds';
 import { builderRows, FAKE_DATE, FAKE_NAMES, FAKE_NOTE, GAME_MID_TEXT, GAME_WIKI_CFG, midRow, parsedGame, shortRow, simRow, wikiRow } from './fixtures/simGames';
@@ -277,8 +278,6 @@ describe('committed sim_bank.json (property test over the real bank)', () => {
       '/區間 (AI騎士 怎麼讀)',
       '/help 模擬',
       '/公布 (結束這題)',
-      // 2026-12-08（站長決定 #407，建議 (a)）：最後一行講這一題用到的記號（+、-、任務牌、湖）。
-      '記號：一行一次派票，數字＝隊員（0＝0家）｜「1+」＝1家在隊外投贊成、「1-」＝1家在隊內投反對（沒寫的＝隊內贊成、隊外反對）｜ooox＝這一隊出發的任務牌（o 成功、x 失敗）｜「0>9 x」＝0家湖 9家、說他是紅方（o＝說好人）',
     ].join('\n'));
   });
 
@@ -383,8 +382,11 @@ describe('committed sim_bank.json (property test over the real bank)', () => {
             expect(r.text.length).toBeLessThanOrEqual(SIM_REPLY_MAX_CHARS);
             // /派 is the two-line result since 2026-11-16 (the full reading is /分析).
             if (r.kind === 'propose') expect(r.text).toMatch(/^(（代答：[^\n]*\n)?【[^】]+】你派 \d+：\d 好 \d 壞\n(（只有你看得到；\/公布 時會列出大家的答案）\n)?\/分析 看完整解讀｜\/區間 AI騎士 怎麼讀｜\/公布$/u);
-            if (!ALLOWED.test(r.text)) {
-              const bad = [...r.text].filter((ch) => !ALLOWED.test(ch)).map((ch) => `U+${ch.codePointAt(0)?.toString(16)}`);
+            // 2026-12-08（#407）：Discord 的開題訊息最後一行是記號文章的連結（網址裡有 #、&），整行拿掉再檢查其他字元。
+            const body = r.text.replace(`\n記號怎麼讀：<${NOTATION_ARTICLE_URL}>`, '');
+            if (platform === 'line') expect(body).toBe(r.text);
+            if (!ALLOWED.test(body)) {
+              const bad = [...body].filter((ch) => !ALLOWED.test(ch)).map((ch) => `U+${ch.codePointAt(0)?.toString(16)}`);
               throw new Error(`unexpected character ${bad.join(',')} in a reply for ${g.id}-${seat}`);
             }
             return r.kind;

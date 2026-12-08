@@ -360,25 +360,18 @@ export function compactEventLines(events: readonly PublicEvent[], viewerSeat: nu
 export const HELP_HINT = '/help 模擬';
 
 /**
- * 開題訊息最後一行的記號說明（站長決定 #407「模擬瓦題目的記號提示」，建議 (a)）：12/3–12/4 兩天內有 3 次把精簡牌譜的記號看錯
- * （任務牌 ooox、派票後面的 +／-、湖 0>9 x）。只講這一題牌譜裡出現的那幾種；前面還沒有派票（沒有牌譜）就不加。
- * 完整的說明照舊在 /help 模擬。
+ * 開題訊息最後一行：牌譜記號怎麼讀的文章連結（站長決定 #407「模擬瓦題目的記號提示」；站長 12/08 裁定：不要每一題解釋記號，
+ * 給文章連結就好，而且新人主要在 Discord）。只有 Discord 加；LINE 的開題訊息照舊不加。前面還沒有派票（沒有牌譜）也不加。
+ * 連到百科〈牌譜記錄格式與常用術語〉的「二、牌譜記號」那一節：網址的組法同 `threads/conceptEdits.ts` `conceptArticleUrl`
+ * （`<網站>/#wiki=<id>&sec=<章節>`，測試對過，也對過文章裡真的有這個標題）。用 `<…>` 包起來，Discord 才不會每一題都展開預覽。
+ * 這裡不 import 戰績模組（同 `config.ts` 的理由），網址直接寫。
  */
-export function notationLine(shown: readonly PublicEvent[]): string {
-  const proposals = shown.filter((e): e is ProposalEvent => e.kind === 'proposal');
-  if (proposals.length === 0) return '';
-  const bits: string[] = ['一行一次派票，數字＝隊員（0＝0家）'];
-  const plus = proposals.some((p) => p.plusSeats.length > 0);
-  const minus = proposals.some((p) => p.minusSeats.length > 0);
-  if (plus || minus) {
-    const marks: string[] = [];
-    if (plus) marks.push('「1+」＝1家在隊外投贊成');
-    if (minus) marks.push('「1-」＝1家在隊內投反對');
-    bits.push(`${marks.join('、')}（沒寫的＝隊內贊成、隊外反對）`);
-  }
-  if (shown.some((e) => e.kind === 'quest')) bits.push('ooox＝這一隊出發的任務牌（o 成功、x 失敗）');
-  if (shown.some((e) => e.kind === 'lake')) bits.push('「0>9 x」＝0家湖 9家、說他是紅方（o＝說好人）');
-  return `記號：${bits.join('｜')}`;
+export const NOTATION_ARTICLE = { id: 'wiki-204', section: '二、牌譜記號' } as const;
+export const NOTATION_ARTICLE_URL = `https://avalon-game-platform.web.app/#wiki=${NOTATION_ARTICLE.id}&sec=${encodeURIComponent(NOTATION_ARTICLE.section)}`;
+
+export function notationLinkLine(shown: readonly PublicEvent[], platform: SimPlatform): string {
+  if (platform !== 'discord' || !shown.some((e) => e.kind === 'proposal')) return '';
+  return `記號怎麼讀：<${NOTATION_ARTICLE_URL}>`;
 }
 
 /**
@@ -447,7 +440,7 @@ export function formatStart(input: StartInput): string {
   else parts.push({ text: codeBlock(compactEventLines(shown, seat, game), platform) });
   if (input.similar?.length) parts.push({ text: similarSpotsLine(input.similar) });
   parts.push({ text: `\n${answerFooter(input.shared, input.resultsPrivate)}` });
-  parts.push({ text: notationLine(shown), optional: true });
+  parts.push({ text: notationLinkLine(shown, platform), optional: true });
   return assembleReply(parts);
 }
 
@@ -484,7 +477,7 @@ export function formatAssassinStart(input: Omit<StartInput, 'decision'>): string
   parts.push({ text: '三藍，輪到你刺' });
   if (input.similar?.length) parts.push({ text: similarSpotsLine(input.similar) });
   parts.push({ text: `\n${assassinFooter(input.shared, input.resultsPrivate)}` });
-  parts.push({ text: notationLine(shown), optional: true });
+  parts.push({ text: notationLinkLine(shown, platform), optional: true });
   return assembleReply(parts);
 }
 
@@ -540,7 +533,7 @@ export function formatLakeStart(input: Omit<StartInput, 'decision'> & { fails: s
   parts.push({ text: `湖中女神在你手上（${input.fails}），要湖誰？可以湖：${input.targets.map(seatLabel).join(' ')}` });
   if (input.similar?.length) parts.push({ text: similarSpotsLine(input.similar) });
   parts.push({ text: `\n${lakeFooter(input.shared, input.resultsPrivate)}` });
-  parts.push({ text: notationLine(shown), optional: true });
+  parts.push({ text: notationLinkLine(shown, platform), optional: true });
   return assembleReply(parts);
 }
 

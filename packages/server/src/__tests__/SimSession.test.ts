@@ -26,13 +26,12 @@ import {
   SIM_HELP_TEXT,
   SIM_HELP_TEXT_DISCORD,
   endedNoticeText,
-  notationLine,
   sharedNote,
   unknownIdText,
   simHelpText,
 } from '../bots/simulation/replies';
 import { SimEngine, type SimRequest } from '../bots/simulation/session';
-import { TEAM_SIZES, publicEvents, type PublicEvent } from '../bots/simulation/scenario';
+import { TEAM_SIZES, type PublicEvent } from '../bots/simulation/scenario';
 import type { Role } from '@avalon/shared';
 import { FAKE_NAMES, fixtureBank, fixtureBankWithMid } from './fixtures/simGames';
 
@@ -84,8 +83,6 @@ describe('selection', () => {
       '/區間 (AI騎士 怎麼讀)',
       '/help 模擬',
       '/公布 (結束這題)',
-      // 2026-12-08（站長決定 #407，建議 (a)）：最後一行講這一題用到的記號（這一題只有 +）。
-      '記號：一行一次派票，數字＝隊員（0＝0家）｜「1+」＝1家在隊外投贊成（沒寫的＝隊內贊成、隊外反對）',
     ]);
   });
   it('identity lines per role', async () => {
@@ -208,11 +205,9 @@ describe('2-5 and 3-5 starts, linked games first (Edward 2026-11-16)', () => {
     expect(start.split('\n').slice(0, 2)).toEqual(['【模擬瓦 W0000-A】你是 7家・刺客', '紅方全部開牌：5家 莫甘娜、3家 莫德雷德、9家 奧伯倫']);
     expect(start).not.toContain('隊友 3 5');
     expect(start).toContain('\n13579\n12468 0+\nooooo\n');
-    expect(start.split('\n').slice(-7)).toEqual([
+    expect(start.split('\n').slice(-6)).toEqual([
       '三藍，輪到你刺', '同樣局面的其他局：/模擬 W0010 刺殺、/模擬 W0021 刺殺、/模擬 W0018 刺殺', '', '/刺 座位 作答', '/help 模擬', '/公布 (結束這題)',
-      notationLine(publicEvents(MID.games[0])),
     ]);
-    expect(start.split('\n').at(-1)).toMatch(/^記號：一行一次派票/u);
     for (const t of ['/派 123', '/分析', '/區間', '/區間 12=1']) expect(await say(e, t)).toBe('W0000-A 是刺殺題：用 /刺 座位 作答，/公布 看結果');
     expect(await say(e, '/刺 3')).toBe('3家 是紅方的莫德雷德（刺殺時紅方全部開牌），換一個座位。');
     expect(await say(e, '/刺 5')).toBe('5家 是紅方的莫甘娜（刺殺時紅方全部開牌），換一個座位。');
@@ -423,8 +418,7 @@ describe('a whole exercise', () => {
       for (let seat = 1; seat <= 10; seat++) {
         const start = (await sayN(`/模擬 題 ${id}-${seat}`)) ?? '';
         if (!start.includes('【模擬瓦')) continue; // a seat without a decision in that game
-        // 2026-12-08（#407）：指令列後面最多再一行記號說明（前面還沒有派票的題目沒有）。
-        expect(start.replace(/\n記號：[^\n]*$/u, '').endsWith(`\n\n${answerFooter(false)}`)).toBe(true);
+        expect(start.endsWith(`\n\n${answerFooter(false)}`)).toBe(true);
         expect(start).not.toMatch(/例：|(?<!AI騎士 )怎麼讀/u);
         let prompt = start;
         // 精簡牌譜沒有「輪到你派 N 人」：人數照目前第幾局（前面有幾行任務牌）算。
@@ -528,8 +522,7 @@ describe('help and co-answering (2026-10-22, first real players)', () => {
     const [A, B, C] = [G('A'), G('B'), G('C')];
     const start = (await say(e, '/模擬 忠臣 4', A)) ?? '';
     // (2) one line: others may help, and /公布 or /結束 ends the exercise for everyone.
-    expect(start.split('\n').at(-2)).toBe('/公布 (結束這題)');
-    expect(start.split('\n').at(-1)).toBe('記號：一行一次派票，數字＝隊員（0＝0家）｜「1+」＝1家在隊外投贊成（沒寫的＝隊內贊成、隊外反對）');
+    expect(start.split('\n').at(-1)).toBe('/公布 (結束這題)');
     expect(start).toContain('/派 座位 作答 (沒開題的人也能作答，結果 /公布 時一起看)');
     // 2026-11-21（玩家回饋：第一個人一作答，大家就看到答案）：LINE 群組的 /派 只回收到第幾位，/分析 公布前不給。
     const fb = (await say(e, '/派 468', B)) ?? '';
