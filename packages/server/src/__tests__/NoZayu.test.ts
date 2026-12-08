@@ -6,7 +6,7 @@
  * 網站首頁 HTML、Threads 留言與範本、伺服器程式（LINE／DC 機器人、模擬瓦、AI騎士 的開關說明、對局紀錄文字），以及
  * repo 裡 AI騎士 的設定檔（community-bots）。
  *
- * 不掃（不是我們寫給人看的字）：玩家原始紀錄（records_cache.json 等）、試算表來的文字、content/wiki_legacy 封存、
+ * 不掃（不是我們寫給人看的字）：玩家原始紀錄（records_cache.json 等）、試算表來的文字、
  * 練習台頁面的存檔（assets/素材）、測試檔。
  *
  * 「聽得懂」的地方必須留著「雜魚」：下面的 INPUT_ALIASES 逐行列出（檔案＋那一行要符合的樣子＋理由），其他行出現就擋。
