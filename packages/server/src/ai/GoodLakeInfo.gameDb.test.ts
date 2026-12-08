@@ -4,8 +4,19 @@
  * Replaces the hard CI dependency on legacy `sheets_cache.json` by auditing
  * `analyzeGoodLake` and `pickGoodLakeTargetInfoMax` directly against the
  * anonymous structured replays in `packages/server/game_db.json`.
+ *
+ * Pinned behavioral regression digest (`DIGEST_GAMEDB_FIXED`):
+ * - Fixed ID snapshot: all eligible games in `orderReplayAuditGames` with
+ *   sheet ID `S1..S2146` (1,307 games) or Discord snowflake ID
+ *   `<= 1578801971505397951` (1,016 games) — 2,323 games total (2,321 with
+ *   lakes, 2,249 legal lake chains, 8,818 decision points across `all` and
+ *   `nothumb`, 12 null analyses).
+ * - Future additions to `game_db.json` with newer IDs fall outside the fixed
+ *   snapshot so they are still audited by the full-DB invariants without
+ *   breaking the pinned SHA-256 digest.
  */
 import { describe, expect, it } from 'vitest';
+import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { loadGameDbReplays, orderReplayAuditGames } from './benchmark/gameDbReplay';
@@ -14,6 +25,21 @@ import { analyzeGoodLake, pickGoodLakeTargetInfoMax, type GoodLakeInfoAnalysis }
 
 const GAME_DB_PATH = path.resolve(__dirname, '../../game_db.json');
 const SEAT_ID_RE = /^P(?:[1-9]|10)$/;
+
+const FIXED_MAX_SHEET_ID = 2146;
+const FIXED_MAX_SNOWFLAKE_ID = '1578801971505397951';
+const DIGEST_GAMEDB_FIXED = 'dbb77ce101638628a4df5630b50846098df5805f2f52052deb14a948c3572d7f';
+
+function isFixedSnapshotGame(id: string): boolean {
+  if (/^S[0-9]+$/.test(id)) {
+    return Number(id.slice(1)) <= FIXED_MAX_SHEET_ID;
+  }
+  if (/^[0-9]+$/.test(id)) {
+    return id.length < FIXED_MAX_SNOWFLAKE_ID.length
+      || (id.length === FIXED_MAX_SNOWFLAKE_ID.length && id <= FIXED_MAX_SNOWFLAKE_ID);
+  }
+  return false;
+}
 
 function serializeAnalysis(a: GoodLakeInfoAnalysis | null): string {
   return JSON.stringify(
@@ -28,33 +54,48 @@ function serializeAnalysis(a: GoodLakeInfoAnalysis | null): string {
   );
 }
 
-describe('GoodLakeInfo — canonical game_db.json invariants and determinism', () => {
+describe('GoodLakeInfo — canonical game_db.json invariants and regression digest', () => {
   const doc = JSON.parse(fs.readFileSync(GAME_DB_PATH, 'utf8')) as unknown;
   const loaded = loadGameDbReplays(doc);
   const games = orderReplayAuditGames(loaded.games);
 
   it('loads anonymous replays without exposing player nicknames', () => {
     expect(loaded.named).toBe(0);
-    expect(games.length).toBeGreaterThanOrEqual(1500);
+    expect(games.length).toBeGreaterThanOrEqual(2300);
+    expect(games.filter((g) => isFixedSnapshotGame(g.id))).toHaveLength(2323);
     const leaked = games.filter((g) => g.names.some((n) => n !== ''));
     expect(leaked).toEqual([]);
   });
 
-  it('satisfies numerical invariants, legal picks, and bit-for-bit determinism across all game_db lake decision points', () => {
+  it('satisfies numerical invariants, legal picks, bit-for-bit determinism, and pinned SHA-256 regression across game_db', () => {
     let gamesWithLakes = 0;
     let legalLakeChainGames = 0;
     let decisionPoints = 0;
     let nonNullAnalyses = 0;
     let nullAnalyses = 0;
+
+    let fixedGames = 0;
+    let fixedGamesWithLakes = 0;
+    let fixedLegalLakeChainGames = 0;
+    let fixedNullAnalyses = 0;
+    const fixedLines: string[] = [];
+
     const violations: string[] = [];
     const record = (msg: string): void => {
       if (violations.length < 20) violations.push(msg);
     };
 
     for (const g of games) {
+      const inFixed = isFixedSnapshotGame(g.id);
+      if (inFixed) fixedGames++;
+
       if (g.lakes.length > 0) {
         gamesWithLakes++;
-        if (g.lakeChainValid) legalLakeChainGames++;
+        if (inFixed) fixedGamesWithLakes++;
+        if (g.lakeChainValid) {
+          legalLakeChainGames++;
+          if (inFixed) fixedLegalLakeChainGames++;
+        }
       }
 
       for (let li = 0; li < g.lakes.length; li++) {
@@ -78,12 +119,20 @@ describe('GoodLakeInfo — canonical game_db.json invariants and determinism', (
 
           const analysis1 = analyzeGoodLake(obs, pool);
           const pick1 = pickGoodLakeTargetInfoMax(obs, pool);
+          const serialized1 = serializeAnalysis(analysis1);
 
           // Bit-for-bit determinism on repeated calls with identical inputs.
           const analysis2 = analyzeGoodLake(obs, pool);
           const pick2 = pickGoodLakeTargetInfoMax(obs, pool);
-          if (pick2 !== pick1 || serializeAnalysis(analysis2) !== serializeAnalysis(analysis1)) {
+          if (pick2 !== pick1 || serializeAnalysis(analysis2) !== serialized1) {
             record(`${g.id}#L${li}[${tag}]: non-deterministic output`);
+          }
+
+          if (inFixed) {
+            if (!analysis1) fixedNullAnalyses++;
+            fixedLines.push(
+              `${g.id}|${g.lakeChainValid ? 1 : 0}|${li}|${tag}|${pick1 ?? 'null'}|${serialized1}`,
+            );
           }
 
           if (!analysis1) {
@@ -132,10 +181,21 @@ describe('GoodLakeInfo — canonical game_db.json invariants and determinism', (
     }
 
     expect(violations).toEqual([]);
-    expect(gamesWithLakes).toBeGreaterThanOrEqual(1500);
-    expect(legalLakeChainGames).toBeGreaterThanOrEqual(1500);
-    expect(decisionPoints).toBeGreaterThanOrEqual(5000);
-    expect(nonNullAnalyses).toBeGreaterThan(0);
-    expect(nullAnalyses / decisionPoints).toBeLessThan(0.01);
+
+    // Pinned exact counts and SHA-256 behavioral regression digest on the fixed snapshot.
+    expect(fixedGames).toBe(2323);
+    expect(fixedGamesWithLakes).toBe(2321);
+    expect(fixedLegalLakeChainGames).toBe(2249);
+    expect(fixedLines).toHaveLength(8818);
+    expect(fixedNullAnalyses).toBe(12);
+    const digest = crypto.createHash('sha256').update(`${fixedLines.join('\n')}\n`).digest('hex');
+    expect(digest).toBe(DIGEST_GAMEDB_FIXED);
+
+    // Full-DB coverage thresholds tightened close to actual counts.
+    expect(gamesWithLakes).toBeGreaterThanOrEqual(2300);
+    expect(legalLakeChainGames).toBeGreaterThanOrEqual(2200);
+    expect(decisionPoints).toBeGreaterThanOrEqual(8500);
+    expect(nonNullAnalyses).toBeGreaterThanOrEqual(8500);
+    expect(nullAnalyses / decisionPoints).toBeLessThan(0.005);
   }, 60_000);
 });
