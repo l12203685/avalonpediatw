@@ -392,7 +392,7 @@
         "section": "一、紅方聽牌（關鍵局）",
         "url": "https://avalon-game-platform.web.app/#wiki=wiki-207&sec=%E4%B8%80%E3%80%81%E7%B4%85%E6%96%B9%E8%81%BD%E7%89%8C%EF%BC%88%E9%97%9C%E9%8D%B5%E5%B1%80%EF%BC%89",
         "shareUrl": "https://avalon-game-platform.web.app/w/wiki-207/",
-        "sectionHash": "bcb307aa028f",
+        "sectionHash": "d61b6c145e90",
         "sourceQuote": "這時派票求的是「最穩」，不是資訊。"
       },
       "情境": "紅方已兩勝，這一局開紅遊戲就直接結束。",
@@ -464,7 +464,7 @@
         "section": "紅方-2",
         "url": "https://avalon-game-platform.web.app/#wiki=wiki-207&sec=%E7%B4%85%E6%96%B9-2",
         "shareUrl": "https://avalon-game-platform.web.app/w/wiki-207/",
-        "sectionHash": "82840b9f6dc3",
+        "sectionHash": "516d2d51f9ec",
         "sourceQuote": "推一個看起來合理、裡面只有莫德雷德的組合：梅林看不到他，任務有機會直接開紅（莫德雷德）"
       },
       "情境": "藍方已聽牌或2:2，你是紅方隊長。",
@@ -488,7 +488,7 @@
         "section": "三、22-決勝局",
         "url": "https://avalon-game-platform.web.app/#wiki=wiki-207&sec=%E4%B8%89%E3%80%8122-%E6%B1%BA%E5%8B%9D%E5%B1%80",
         "shareUrl": "https://avalon-game-platform.web.app/w/wiki-207/",
-        "sectionHash": "c9a3d97173e5",
+        "sectionHash": "75c2e7341ff1",
         "sourceQuote": "5 人全好，代表場外 5 人包含全部 4 個壞人。"
       },
       "情境": "2:2決勝局，你要派5人隊。",
@@ -511,7 +511,7 @@
         "section": "藍方-3",
         "url": "https://avalon-game-platform.web.app/#wiki=wiki-207&sec=%E8%97%8D%E6%96%B9-3",
         "shareUrl": "https://avalon-game-platform.web.app/w/wiki-207/",
-        "sectionHash": "317a767873bc",
+        "sectionHash": "7d9b1201b54c",
         "sourceQuote": "決勝局的動作最新，紅方會優先回頭看這一局是誰在主導。"
       },
       "情境": "2:2決勝局，你是派西維爾或忠臣。",
@@ -874,12 +874,12 @@
     {
       "id": "w207-percival-no-gamble",
       "article": {
-        "slug": "wiki-207",
-        "title": "聽牌與決勝局",
-        "section": "紅方-2",
-        "url": "https://avalon-game-platform.web.app/#wiki=wiki-207&sec=%E7%B4%85%E6%96%B9-2",
-        "shareUrl": "https://avalon-game-platform.web.app/w/wiki-207/",
-        "sectionHash": "82840b9f6dc3",
+        "slug": "wiki-12",
+        "title": "刺客 - 如何找出梅林",
+        "section": "2.-分辨要點",
+        "url": "https://avalon-game-platform.web.app/#wiki=wiki-12&sec=2.-%E5%88%86%E8%BE%A8%E8%A6%81%E9%BB%9E",
+        "shareUrl": "https://avalon-game-platform.web.app/w/wiki-12/",
+        "sectionHash": "7332ad975cec",
         "sourceQuote": "換句話說：派西維爾前期就選進組合的人，通常不是他的拇指"
       },
       "情境": "刺殺時，你們已經認出誰像派西維爾。",
