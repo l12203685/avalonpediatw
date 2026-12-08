@@ -209,6 +209,17 @@ describe('redKeepCard99 位元 2：推廣到刺客、莫德雷德（只量測）
     expect(keepCard99(wide, card([r1Team('3'), 'oox'], '3', R2_23), HIDE)).toEqual(FAIL);
   });
 
+  it('只開位元 2（沒有位元 1）：隊友可能是不在範圍裡的莫甘娜 → 第 3 局起舊的藏過也不靠隊友，照引擎', () => {
+    const only2 = T({ redKeepCard99: 2 });
+    // 第 1 局刺客 1 落單藏了（0 張失敗）、第 2 局奧伯倫那一隊失敗；第 3 局刺客（舊的）和莫甘娜（新進的）同隊
+    const rec = [r1Team('1'), 'ooo', '4789 123560+', 'ooox', '0>9 o'];
+    for (const t of [only2, wide]) rememberCard99(t, card([], '1', r1Team('1')), HIDE);
+    const o = card(rec, '1', '1289 345670+');
+    expect(keepCard99(only2, o, FAIL)).toBe(FAIL);
+    // 對照：=3 時兩個人都在機制裡，莫甘娜看得出刺客藏過、第 3 局一定出 → 刺客繼續藏
+    expect(keepCard99(wide, o, FAIL)).toEqual(HIDE);
+  });
+
   it('新進的刺客、隊友上次確定出了 → 藏', () => {
     expect(keepCard99(wide, card(['247 135680+', 'oxx'], '1', R2_12), FAIL)).toEqual(HIDE);
   });

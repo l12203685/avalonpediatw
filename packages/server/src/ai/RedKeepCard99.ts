@@ -15,8 +15,11 @@
  *       還是莫德雷德——位階比她高、她出）。刺客、莫德雷德和一個隊友同隊時位階法定得了（刺客出、莫德雷德藏），照位階法。
  *   2 = 推廣到刺客、莫德雷德（和剛好一個認得的隊友同隊時也照上面的分工，位階法只在「各自判斷」時用）。
  *       不在站長說明的範圍裡，只為了量「兩個人都照這個分工」是什麼樣子；不要開。
+ *       要和位元 1 一起開（=3、=7）才算「兩個人都在這個機制裡」；只開位元 2 時第 3 局起不靠隊友（見 `mateInScope`）。
  *   4 = 推斷隊友上次的牌放寬：隊友上次那個任務有失敗、隊上自己認得的紅只有他 → 當成他出的（不是確定：也可能是奧伯倫出的）。
  *       沒有這個位元時只用確定的推斷。只量測用。
+ *       注意：這是新的位元 4，和第一版的位元 4（「藏者恆藏」到第 3 局也照藏）不是同一件事；那一個照站長 12/08 的裁定
+ *       （藏者恆藏碰到第 3 局起的硬規則時硬規則優先）整個拿掉了，現在沒有任何位元會讓紅方第 3 局起為了「恆藏」而不出。
  *
  * 推斷隊友上次的牌（`mateCard99`）：他上次那個任務 0 張失敗 → 藏（確定）；失敗張數扣掉自己出的之後，比隊上其他可能出失敗的人
  * （自己認得的其他紅、有不認得的人時加一個可能的奧伯倫）還多 → 出（確定）；其他 → 推不出來（當成未知，照引擎）。
@@ -152,7 +155,9 @@ export function keepCard99(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerOb
   if (!inScope) return action;
   const mates = team.filter((id) => id !== me && obs.knownEvils.includes(id));
   if (mates.length !== 1) return action;
-  const mateInScope = (mode & 2) !== 0;
+  // 隊友也在這個機制裡：我不知道隊友是哪個角色（莫甘娜只認得人；刺客、莫德雷德也不知道隊友是誰），所以只有三個角色都在範圍裡
+  // （位元 1＋2，=3／=7）時才算得準；只開位元 2 時隊友可能是不在範圍裡的莫甘娜 → 當成不在（第 3 局起不靠隊友）。
+  const mateInScope = (mode & 3) === 3;
   const hard = round >= 3; // 第 3 局起隊上有紅就至少一張失敗
   const myLast = (obs.questHistory ?? []).filter((q) => q.round < round && q.team.includes(me)).sort((a, b) => b.round - a.round)[0];
   const own: OwnCard99 = myLast ? ownCard99(obs) : 'N';
