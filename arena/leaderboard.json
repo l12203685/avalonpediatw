@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-08T07:45:40.338Z",
+  "generatedAt": "2026-12-08T08:20:52.278Z",
   "seed": "arena-v-886209b22e97",
   "games": 461200,
   "sizes": [
@@ -10207,10 +10207,10 @@
     "gamesToday": 523197,
     "runsToday": 6,
     "gamesTotal": 7751576,
-    "shards": 5,
+    "shards": 0,
     "missingGames": 20000,
-    "gamesPerSecPerRunner": 2.63,
-    "slowestShardSec": 7984.2
+    "gamesPerSecPerRunner": 0,
+    "slowestShardSec": 0
   },
   "trend": {
     "dates": [
