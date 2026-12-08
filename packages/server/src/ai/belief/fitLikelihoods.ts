@@ -3,7 +3,7 @@
  * 只數彙總次數：不含名字、不含單局紀錄。表的說明見那支腳本的開頭。
  */
 import { campOf } from '../benchmark/sheetsReplay';
-import type { Role } from '../types';
+import type { Role } from '@avalon/shared';
 
 /** The fields the tables read (a `ReplayGame` has them; bot games are converted to it). */
 export interface FitGame {
