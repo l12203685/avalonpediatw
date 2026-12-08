@@ -2,31 +2,40 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { FilterChip, SeatChip } from '../ReviewChips';
 import {
   SEVERITY_ORDER,
-  buildPracticeDrillCommand,
-  buildWikiDeepLink,
+  collectMomentWikiRefs,
   countDiagnosticsBySeverity,
   filterDiagnostics,
+  formatDeltaWinRate,
   formatSeatLabel,
-  formatWinRateDelta,
+  getMomentKey,
   getSeverityMeta,
+  resolveWikiHref,
+  roleToTeam,
+  selectDrillCommand,
+  selectGenericDrillCommand,
+  type DiagnosedReviewMoment,
   type DiagnosticFilter,
   type DiagnosticPlatform,
-  type ReviewDiagnosticItem,
+  type DiagnosticWikiRef,
 } from '../../utils/reviewDiagnosticsView';
 
 export interface ReviewDiagnosticsCardProps {
-  /** 復盤診斷失誤清單。 */
-  items: readonly ReviewDiagnosticItem[];
-  /** 可選對局編號（組裝 /模擬 局號用）。 */
-  gameId?: string;
-  /** 可選整體準確度分數（0–100）。 */
-  accuracyScore?: number;
+  /** 後端 reviewDiagnostics.ts 產出的復盤診斷關鍵手清單。 */
+  moments: readonly DiagnosedReviewMoment[];
+  /** 可選後端診斷摘要文字（對應 ReviewDiagnosticsResult.summary）。 */
+  summary?: string;
+  /** 可選已評估事件筆數（對應 ReviewDiagnosticsResult.evaluatedCount）。 */
+  evaluatedCount?: number;
   /** 預設複製指令平台（LINE 或 Discord）。 */
   defaultPlatform?: DiagnosticPlatform;
   /** 自訂百科開啟回呼；未提供時使用原生 #wiki=wiki-NNN 錨點跳轉。 */
-  onOpenWiki?: (wikiId: string, section?: string) => void;
+  onOpenWiki?: (ref: DiagnosticWikiRef) => void;
   /** 自訂複製動作（利於測試或特殊環境覆寫）。 */
-  onCopyCommand?: (command: string, item: ReviewDiagnosticItem, platform: DiagnosticPlatform) => void | Promise<void>;
+  onCopyCommand?: (
+    command: string,
+    moment: DiagnosedReviewMoment,
+    platform: DiagnosticPlatform,
+  ) => void | Promise<void>;
   className?: string;
 }
 
@@ -59,9 +68,9 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
 }
 
 export function ReviewDiagnosticsCard({
-  items,
-  gameId,
-  accuracyScore,
+  moments,
+  summary,
+  evaluatedCount,
   defaultPlatform = 'line',
   onOpenWiki,
   onCopyCommand,
@@ -70,8 +79,8 @@ export function ReviewDiagnosticsCard({
   const headingId = useId();
   const [filter, setFilter] = useState<DiagnosticFilter>('all');
   const [platform, setPlatform] = useState<DiagnosticPlatform>(defaultPlatform);
-  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [copyStatusMessage, setCopyStatusMessage] = useState<string>('');
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -83,19 +92,22 @@ export function ReviewDiagnosticsCard({
     };
   }, []);
 
-  const counts = useMemo(() => countDiagnosticsBySeverity(items), [items]);
-  const visibleItems = useMemo(() => filterDiagnostics(items, filter), [items, filter]);
+  const counts = useMemo(() => countDiagnosticsBySeverity(moments), [moments]);
+  const visibleMoments = useMemo(() => filterDiagnostics(moments, filter), [moments, filter]);
 
-  const toggleExpand = (id: string): void => {
-    setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  const toggleExpand = (key: string): void => {
+    setExpandedKeys((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const handleCopy = async (item: ReviewDiagnosticItem): Promise<void> => {
-    const command = buildPracticeDrillCommand(item, { platform, gameId });
+  const handleCopy = async (
+    moment: DiagnosedReviewMoment,
+    command: string,
+    targetKey: string,
+  ): Promise<void> => {
     let succeeded = false;
     if (onCopyCommand) {
       try {
-        await onCopyCommand(command, item, platform);
+        await onCopyCommand(command, moment, platform);
         succeeded = true;
       } catch {
         succeeded = false;
@@ -109,13 +121,13 @@ export function ReviewDiagnosticsCard({
     }
 
     if (succeeded) {
-      setCopiedId(item.id);
+      setCopiedKey(targetKey);
       setCopyStatusMessage(`已複製 ${platform === 'discord' ? 'Discord' : 'LINE'} 模擬瓦指令`);
       copyTimerRef.current = setTimeout(() => {
-        setCopiedId(null);
+        setCopiedKey(null);
       }, 2200);
     } else {
-      setCopiedId(null);
+      setCopiedKey(null);
       setCopyStatusMessage('複製失敗，請手動選取指令文字複製');
     }
   };
@@ -132,15 +144,16 @@ export function ReviewDiagnosticsCard({
             復盤關鍵診斷
           </h2>
           <p className="mt-0.5 text-xs text-zinc-300">
-            標記高影響力決策轉折點，對照百科攻略並一鍵重練殘局。
+            {summary?.trim() || '標記高影響力決策轉折點，對照百科攻略並一鍵重練模擬瓦。'}
           </p>
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          {typeof accuracyScore === 'number' && Number.isFinite(accuracyScore) && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/60 bg-emerald-950/80 px-2.5 py-1 text-xs font-semibold text-emerald-100">
-              <span>準確度</span>
-              <span className="font-mono">{accuracyScore.toFixed(1)}%</span>
+          {typeof evaluatedCount === 'number' && Number.isFinite(evaluatedCount) && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs font-semibold text-zinc-200">
+              <span>已評估</span>
+              <span className="font-mono">{evaluatedCount}</span>
+              <span>手</span>
             </span>
           )}
 
@@ -187,7 +200,7 @@ export function ReviewDiagnosticsCard({
         className="mt-3 flex flex-wrap items-center gap-1.5"
       >
         <FilterChip active={filter === 'all'} onClick={(): void => setFilter('all')}>
-          全部 ({items.length})
+          全部 ({moments.length})
         </FilterChip>
         {SEVERITY_ORDER.map((severity) => {
           const meta = getSeverityMeta(severity);
@@ -209,14 +222,14 @@ export function ReviewDiagnosticsCard({
       </div>
 
       {/* 內容列表或空狀態 */}
-      {items.length === 0 ? (
+      {moments.length === 0 ? (
         <div className="mt-4 rounded-xl border border-zinc-800 bg-zinc-900/70 px-4 py-6 text-center">
-          <p className="text-sm font-medium text-zinc-100">本局未偵測到關鍵失誤</p>
-          <p className="mt-1 text-xs text-zinc-300">
-            各回合提隊與投票決策維持穩定，沒有明顯勝率滑落點。
-          </p>
+          <p className="text-sm font-medium text-zinc-100">沒有診斷資料</p>
+          {summary?.trim() && (
+            <p className="mt-1 text-xs text-zinc-300">{summary.trim()}</p>
+          )}
         </div>
-      ) : visibleItems.length === 0 ? (
+      ) : visibleMoments.length === 0 ? (
         <div className="mt-4 rounded-xl border border-zinc-800 bg-zinc-900/70 px-4 py-5 text-center">
           <p className="text-sm text-zinc-200">目前篩選條件下沒有符合的診斷項目。</p>
           <button
@@ -230,24 +243,29 @@ export function ReviewDiagnosticsCard({
         </div>
       ) : (
         <ul className="mt-3.5 space-y-3" aria-label="關鍵失誤清單">
-          {visibleItems.map((item) => {
-            const meta = getSeverityMeta(item.severity);
-            const isExpanded = Boolean(expandedIds[item.id]);
-            const detailId = `${headingId}-detail-${item.id}`;
-            const deltaText = formatWinRateDelta(item.winRateDelta);
-            const seatLabel = formatSeatLabel(item.seat);
-            const drillCommand = buildPracticeDrillCommand(item, { platform, gameId });
-            const hasExpandableDetail = Boolean(
-              item.detail || item.actualMove || item.recommendedMove,
-            );
-            const isCopied = copiedId === item.id;
+          {visibleMoments.map((moment) => {
+            const key = getMomentKey(moment);
+            const meta = getSeverityMeta(moment.severity);
+            const severityText = moment.severityLabel || meta.label;
+            const isExpanded = Boolean(expandedKeys[key]);
+            const detailId = `${headingId}-detail-${key}`;
+            const deltaText = formatDeltaWinRate(moment.deltaWinRate);
+            const seatLabel = moment.seatLabel || formatSeatLabel(moment.seat);
+            const team = roleToTeam(moment.role);
+            const wikiRefs = collectMomentWikiRefs(moment);
+            const primaryDrillCommand = selectDrillCommand(moment.drill, platform);
+            const genericDrillCommand = selectGenericDrillCommand(moment.drill, platform);
+            const primaryCopyKey = `${key}:primary`;
+            const genericCopyKey = `${key}:generic`;
+            const isPrimaryCopied = copiedKey === primaryCopyKey;
+            const isGenericCopied = copiedKey === genericCopyKey;
 
             return (
               <li
-                key={item.id}
+                key={key}
                 className={`min-w-0 rounded-xl border bg-zinc-900/85 p-3 sm:p-4 ${meta.borderClass}`}
               >
-                {/* 上排：嚴重度、回合、座位角色與勝率落差徽章 */}
+                {/* 上排：嚴重度、階段、座位角色與勝率落差徽章 */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                     <span
@@ -256,17 +274,16 @@ export function ReviewDiagnosticsCard({
                       <span className="font-mono" aria-hidden="true">
                         {meta.symbol}
                       </span>
-                      <span>{meta.label}</span>
+                      <span>{severityText}</span>
                     </span>
 
-                    <span className="inline-flex shrink-0 items-center rounded-full border border-zinc-700 bg-zinc-950 px-2 py-0.5 font-mono text-[11px] font-semibold text-zinc-200">
-                      R{item.round}
-                      {item.voteTurn ? `·第${item.voteTurn}提` : ''}
+                    <span className="inline-flex shrink-0 items-center rounded-full border border-zinc-700 bg-zinc-950 px-2 py-0.5 text-[11px] font-semibold text-zinc-200">
+                      {moment.stageLabel}
                     </span>
 
-                    <SeatChip seat={item.seat} team={item.team} marked={false}>
+                    <SeatChip seat={moment.seat} team={team} marked={false}>
                       <span className="whitespace-nowrap">
-                        家{item.role ? ` ${item.role}` : ''}
+                        家{moment.roleLabel ? ` ${moment.roleLabel}` : ''}
                       </span>
                     </SeatChip>
                   </div>
@@ -279,121 +296,124 @@ export function ReviewDiagnosticsCard({
                   </span>
                 </div>
 
-                {/* 標題與摘要 */}
+                {/* 失誤類型標題與白話診斷 */}
                 <div className="mt-2.5 min-w-0">
                   <h3 className="break-words text-sm font-bold text-zinc-50 sm:text-[15px]">
-                    {item.title}
+                    {moment.mistakeLabel}
                   </h3>
                   <p className="mt-1 break-words text-xs leading-relaxed text-zinc-200 sm:text-sm">
-                    {item.summary}
+                    {moment.diagnosis}
                   </p>
                 </div>
 
-                {/* 可展開詳情區 */}
-                {hasExpandableDetail && (
+                {/* 可展開修正建議區 */}
+                {moment.actionableTip && (
                   <div className="mt-2.5">
                     <button
                       type="button"
                       aria-expanded={isExpanded}
                       aria-controls={detailId}
-                      aria-label={`${isExpanded ? '收合' : '展開'} ${seatLabel} ${item.title} 的復盤詳情`}
-                      onClick={(): void => toggleExpand(item.id)}
+                      aria-label={`${isExpanded ? '收合' : '展開'} ${seatLabel} ${moment.mistakeLabel} 的修正建議`}
+                      onClick={(): void => toggleExpand(key)}
                       className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1 text-xs font-semibold text-zinc-200 transition-colors hover:border-zinc-500 hover:bg-zinc-800 hover:text-zinc-50"
                     >
-                      <span>{isExpanded ? '收合解析' : '展開解析'}</span>
+                      <span>{isExpanded ? '收合修正建議' : '展開修正建議'}</span>
                       <span aria-hidden="true">{isExpanded ? '▲' : '▼'}</span>
                     </button>
 
                     {isExpanded && (
                       <div
                         id={detailId}
-                        className="mt-2 space-y-2 rounded-lg border border-zinc-800 bg-zinc-950/90 p-2.5 text-xs text-zinc-200"
+                        className="mt-2 rounded-lg border border-emerald-700/50 bg-emerald-950/35 p-2.5 text-xs text-emerald-50"
                       >
-                        {(item.actualMove || item.recommendedMove) && (
-                          <dl className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                            {item.actualMove && (
-                              <div className="min-w-0 rounded-md border border-zinc-800 bg-zinc-900/70 px-2.5 py-1.5">
-                                <dt className="text-[11px] font-semibold text-zinc-400">實戰操作</dt>
-                                <dd className="mt-0.5 break-words text-zinc-100">{item.actualMove}</dd>
-                              </div>
-                            )}
-                            {item.recommendedMove && (
-                              <div className="min-w-0 rounded-md border border-emerald-700/50 bg-emerald-950/35 px-2.5 py-1.5">
-                                <dt className="text-[11px] font-semibold text-emerald-200">
-                                  建議替代走法
-                                </dt>
-                                <dd className="mt-0.5 break-words text-emerald-50">
-                                  {item.recommendedMove}
-                                </dd>
-                              </div>
-                            )}
-                          </dl>
-                        )}
-                        {item.detail && (
-                          <p className="break-words leading-relaxed text-zinc-200">{item.detail}</p>
-                        )}
+                        <p className="text-[11px] font-semibold text-emerald-200">修正建議</p>
+                        <p className="mt-1 break-words leading-relaxed">{moment.actionableTip}</p>
                       </div>
                     )}
                   </div>
                 )}
 
-                {/* 底部操作列：百科直連連結 + 模擬瓦一鍵複製 */}
+                {/* 底部操作列：主百科＋相關百科連結 + 模擬瓦一鍵複製 */}
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/90 pt-2.5">
                   <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                    {item.wikiRefs && item.wikiRefs.length > 0 ? (
-                      item.wikiRefs.map((ref) => {
-                        const href = buildWikiDeepLink(ref);
-                        return (
-                          <a
-                            key={`${item.id}-${ref.id}-${ref.section ?? ''}`}
-                            href={href}
-                            onClick={(e): void => {
-                              if (onOpenWiki) {
-                                e.preventDefault();
-                                onOpenWiki(ref.id, ref.section);
-                              }
-                            }}
-                            aria-label={`前往阿瓦隆百科：${ref.title}（${href}）`}
-                            className="inline-flex max-w-full items-center gap-1 rounded-lg border border-sky-500/60 bg-sky-950/70 px-2.5 py-1 text-xs font-semibold text-sky-100 transition-colors hover:bg-sky-900/80"
-                          >
-                            <span className="truncate">百科：{ref.title}</span>
-                            <span aria-hidden="true" className="shrink-0">
-                              ↗
-                            </span>
-                          </a>
-                        );
-                      })
-                    ) : (
-                      <span className="text-[11px] text-zinc-400">
-                        {seatLabel} · {meta.shortLabel}
-                      </span>
-                    )}
+                    {wikiRefs.map((ref, idx) => {
+                      const href = resolveWikiHref(ref);
+                      const isPrimary = idx === 0;
+                      return (
+                        <a
+                          key={`${key}-${ref.id}`}
+                          href={href}
+                          onClick={(e): void => {
+                            if (onOpenWiki) {
+                              e.preventDefault();
+                              onOpenWiki(ref);
+                            }
+                          }}
+                          aria-label={`前往阿瓦隆百科：${ref.title}（${href}）`}
+                          className={`inline-flex max-w-full items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                            isPrimary
+                              ? 'border-sky-500/60 bg-sky-950/70 text-sky-100 hover:bg-sky-900/80'
+                              : 'border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-zinc-500 hover:bg-zinc-800'
+                          }`}
+                        >
+                          <span className="truncate">
+                            {isPrimary ? `百科：${ref.title}` : ref.title}
+                          </span>
+                          <span aria-hidden="true" className="shrink-0">
+                            ↗
+                          </span>
+                        </a>
+                      );
+                    })}
                   </div>
 
                   <button
                     type="button"
                     onClick={(): void => {
-                      void handleCopy(item);
+                      void handleCopy(moment, primaryDrillCommand, primaryCopyKey);
                     }}
-                    aria-label={`複製 ${platform === 'discord' ? 'Discord' : 'LINE'} 模擬瓦重練指令：${drillCommand}`}
+                    aria-label={`複製 ${platform === 'discord' ? 'Discord' : 'LINE'} 模擬瓦指令：${primaryDrillCommand}`}
                     className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
-                      isCopied
+                      isPrimaryCopied
                         ? 'border-emerald-400 bg-emerald-900/80 text-emerald-50'
                         : 'border-zinc-600 bg-zinc-800 text-zinc-100 hover:border-zinc-400 hover:bg-zinc-700'
                     }`}
                   >
                     <span>
-                      {isCopied
+                      {isPrimaryCopied
                         ? '已複製 /模擬 指令'
-                        : `複製 ${platform === 'discord' ? 'Discord' : 'LINE'} /模擬`}
+                        : moment.drill.label || `複製 ${platform === 'discord' ? 'Discord' : 'LINE'} /模擬`}
                     </span>
                   </button>
                 </div>
 
-                {/* 指令預覽（390px 手機版自動折行不溢位） */}
+                {/* 主指令預覽（390px 手機版自動折行不溢位） */}
                 <p className="mt-2 break-all rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-[11px] text-zinc-300">
-                  {drillCommand}
+                  {primaryDrillCommand}
                 </p>
+
+                {/* 可選通用同題型練習指令 */}
+                {genericDrillCommand && genericDrillCommand !== primaryDrillCommand && (
+                  <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-md border border-zinc-800/80 bg-zinc-950/70 px-2.5 py-1.5">
+                    <span className="min-w-0 break-all font-mono text-[11px] text-zinc-400">
+                      通用同題型：{genericDrillCommand}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(): void => {
+                        void handleCopy(moment, genericDrillCommand, genericCopyKey);
+                      }}
+                      aria-label={`複製 ${platform === 'discord' ? 'Discord' : 'LINE'} 通用同題型模擬瓦指令：${genericDrillCommand}`}
+                      className={`shrink-0 rounded border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+                        isGenericCopied
+                          ? 'border-emerald-400 bg-emerald-900/80 text-emerald-50'
+                          : 'border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-zinc-500 hover:bg-zinc-800'
+                      }`}
+                    >
+                      {isGenericCopied ? '已複製' : '複製通用題'}
+                    </button>
+                  </div>
+                )}
               </li>
             );
           })}
