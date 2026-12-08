@@ -86,6 +86,14 @@ export async function fetchDuoMatches(signal?: AbortSignal): Promise<DuoMatch[] 
   return parseDuoMatches(await res.json());
 }
 
+/** A/B 只用於篩選，不改寫原報告方向或勝率差。 */
+export function filterDuoMatches(matches: readonly DuoMatch[], first: string, second: string): DuoMatch[] {
+  if (first && first === second) return [];
+  return matches.filter(({ a, b }) =>
+    (!first || a.id === first || b.id === first) &&
+    (!second || a.id === second || b.id === second));
+}
+
 /** 勝率差的結論：區間跨過 0 → 分不出高下；不然是哪一位比較強。 */
 export type DuoVerdict = { kind: 'even' } | { kind: 'a' } | { kind: 'b' };
 

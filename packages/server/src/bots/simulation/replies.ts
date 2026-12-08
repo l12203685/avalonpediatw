@@ -242,12 +242,28 @@ export function identityLine(seat: number, role: Role, sight: Sight): string {
 
 /**
  * 紅方自己在隊上、任務有失敗時，自己出了什麼（2026-12-05 群組：奧伯倫湖中題沒說那張失敗是不是自己出的）。
- * 好人只能出成功，所以失敗張數剛好等於隊上紅的人數時，隊上每個紅都出了失敗 → 回「（你出失敗）」；推不出來就是空字串。
+ *
+ * 牌譜只記每個任務幾張失敗，沒記誰出的，所以只有「照你這個角色知道的事就推得出來」才寫「（你出失敗）」：
+ * 失敗張數比「隊上其他可能是紅的人」還多，你一定出了失敗。其他可能是紅的人只用你看得到的東西算——
+ *   - 奧伯倫看不到隊友：隊上其他每一家都可能是紅（最多是其他紅方的人數）；
+ *   - 刺客／莫甘娜／莫德雷德：隊上看得到的隊友，加上奧伯倫（有這個角色、而且隊上還有不是隊友的人時算 1）。
+ * 不能拿真正的陣營去算：那樣奧伯倫從有沒有這句話就看得出隊上有沒有別的紅方（#414 的審查意見），
+ * 其他紅方也看得出奧伯倫在不在隊上。推不出來就是空字串。
  */
 export function ownFailNote(e: Extract<PublicEvent, { kind: 'quest' }>, viewerSeat: number, game: Pick<SimGame, 'seatRoles'>): string {
-  if (e.failCount <= 0 || !e.teamSeats.includes(viewerSeat) || !isRed(game.seatRoles[viewerSeat - 1])) return '';
-  const redsOnTeam = e.teamSeats.filter((s) => isRed(game.seatRoles[s - 1])).length;
-  return e.failCount === redsOnTeam ? '（你出失敗）' : '';
+  const role = game.seatRoles[viewerSeat - 1];
+  if (e.failCount <= 0 || !e.teamSeats.includes(viewerSeat) || !isRed(role)) return '';
+  const others = e.teamSeats.filter((s) => s !== viewerSeat);
+  let maxOtherFails: number;
+  if (role === 'oberon') {
+    const otherReds = game.seatRoles.filter((r) => isRed(r)).length - 1;
+    maxOtherFails = Math.min(others.length, otherReds);
+  } else {
+    const mates = others.filter((s) => isRed(game.seatRoles[s - 1]) && game.seatRoles[s - 1] !== 'oberon').length;
+    const oberonMaybe = game.seatRoles.includes('oberon') && others.length > mates ? 1 : 0;
+    maxOtherFails = mates + oberonMaybe;
+  }
+  return e.failCount > maxOtherFails ? '（你出失敗）' : '';
 }
 
 function anomalyTokens(p: Pick<ProposalEvent, 'plusSeats' | 'minusSeats'>): string {
