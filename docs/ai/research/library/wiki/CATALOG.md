@@ -59,41 +59,43 @@
 
 ## QnA 問答子樹
 
+> 2026-12-08：下列各題原本只有對話截圖（共 44 張 jpg），因「聊天原文不得放在 repo」已移除，資料夾隨之消失，故不再附連結；題目名稱保留作為待補主題。內容重點已另行改寫於站內百科〈阿瓦隆心法語錄（各角色重點）與社群問答〉（`wiki-72`）。目前仍有文字檔的只有「Ｑ：梅林是否能躲刺派拇指？」。
+
 ### 01 新手觀念相關
 
-- [Q：派個票幹嘛想那麼多？](https://github.com/l12203685/avalonpediatw/tree/main/docs/avalon-wiki/QnA/01%20%E6%96%B0%E6%89%8B%E8%A7%80%E5%BF%B5%E7%9B%B8%E9%97%9C/Q%EF%BC%9A%E6%B4%BE%E5%80%8B%E7%A5%A8%E5%B9%B9%E5%98%9B%E6%83%B3%E9%82%A3%E9%BA%BC%E5%A4%9A%EF%BC%9F)
-- [Q：為什麼我需要會看派票？](https://github.com/l12203685/avalonpediatw/tree/main/docs/avalon-wiki/QnA/01%20%E6%96%B0%E6%89%8B%E8%A7%80%E5%BF%B5%E7%9B%B8%E9%97%9C/Q%EF%BC%9A%E7%82%BA%E4%BB%80%E9%BA%BC%E6%88%91%E9%9C%80%E8%A6%81%E6%9C%83%E7%9C%8B%E6%B4%BE%E7%A5%A8%EF%BC%9F)
-- [機率與算數相關概念](https://github.com/l12203685/avalonpediatw/tree/main/docs/avalon-wiki/QnA/01%20%E6%96%B0%E6%89%8B%E8%A7%80%E5%BF%B5%E7%9B%B8%E9%97%9C/%E6%A9%9F%E7%8E%87%E8%88%87%E7%AE%97%E6%95%B8%E7%9B%B8%E9%97%9C%E6%A6%82%E5%BF%B5)
+- Q：派個票幹嘛想那麼多？（原圖為對話截圖，已移除）
+- Q：為什麼我需要會看派票？（原圖為對話截圖，已移除）
+- 機率與算數相關概念（原圖為對話截圖，已移除）
 
 ### 02 派票辨識相關
 
-- [區間思考](https://github.com/l12203685/avalonpediatw/tree/main/docs/avalon-wiki/QnA/02%20%E6%B4%BE%E7%A5%A8%E8%BE%A8%E8%AD%98%E7%9B%B8%E9%97%9C/%E5%8D%80%E9%96%93%E6%80%9D%E8%80%83)
-- [能力者票型](https://github.com/l12203685/avalonpediatw/tree/main/docs/avalon-wiki/QnA/02%20%E6%B4%BE%E7%A5%A8%E8%BE%A8%E8%AD%98%E7%9B%B8%E9%97%9C/%E8%83%BD%E5%8A%9B%E8%80%85%E7%A5%A8%E5%9E%8B)
+- 區間思考（原圖為對話截圖，已移除）
+- 能力者票型（原圖為對話截圖，已移除）
 
 ### 03 派票相關問題
 
-- [基本派票觀念](https://github.com/l12203685/avalonpediatw/tree/main/docs/avalon-wiki/QnA/03%20%E6%B4%BE%E7%A5%A8%E7%9B%B8%E9%97%9C%E5%95%8F%E9%A1%8C/%E5%9F%BA%E6%9C%AC%E6%B4%BE%E7%A5%A8%E8%A7%80%E5%BF%B5)
-- [資訊相關](https://github.com/l12203685/avalonpediatw/tree/main/docs/avalon-wiki/QnA/03%20%E6%B4%BE%E7%A5%A8%E7%9B%B8%E9%97%9C%E5%95%8F%E9%A1%8C/%E8%B3%87%E8%A8%8A%E7%9B%B8%E9%97%9C)
+- 基本派票觀念（原圖為對話截圖，已移除）
+- 資訊相關（原圖為對話截圖，已移除）
 
 ### 04 梅林問題相關
 
-- [Q：我是梅林尾家，但拇指票很高拔不掉怎麼辦？](https://github.com/l12203685/avalonpediatw/tree/main/docs/avalon-wiki/QnA/04%20%E6%A2%85%E6%9E%97%E5%95%8F%E9%A1%8C%E7%9B%B8%E9%97%9C/Q%EF%BC%9A%E6%88%91%E6%98%AF%E6%A2%85%E6%9E%97%E5%B0%BE%E5%AE%B6%EF%BC%8C%E4%BD%86%E6%8B%87%E6%8C%87%E7%A5%A8%E5%BE%88%E9%AB%98%E6%8B%94%E4%B8%8D%E6%8E%89%E6%80%8E%E9%BA%BC%E8%BE%A6%EF%BC%9F)
-- [Q：梅林派票應該以忠臣視角為主，還是給出資訊為主？](https://github.com/l12203685/avalonpediatw/tree/main/docs/avalon-wiki/QnA/04%20%E6%A2%85%E6%9E%97%E5%95%8F%E9%A1%8C%E7%9B%B8%E9%97%9C/Q%EF%BC%9A%E6%A2%85%E6%9E%97%E6%B4%BE%E7%A5%A8%E6%87%89%E8%A9%B2%E4%BB%A5%E9%9B%9C%E9%AD%9A%E8%A6%96%E8%A7%92%E7%82%BA%E4%B8%BB%EF%BC%8C%E9%82%84%E6%98%AF%E7%B5%A6%E5%87%BA%E8%B3%87%E8%A8%8A%E7%82%BA%E4%B8%BB%EF%BC%9F)
-- [Ｑ：梅林放資訊的方法？](https://github.com/l12203685/avalonpediatw/tree/main/docs/avalon-wiki/QnA/04%20%E6%A2%85%E6%9E%97%E5%95%8F%E9%A1%8C%E7%9B%B8%E9%97%9C/%EF%BC%B1%EF%BC%9A%E6%A2%85%E6%9E%97%E6%94%BE%E8%B3%87%E8%A8%8A%E7%9A%84%E6%96%B9%E6%B3%95%EF%BC%9F)
+- Q：我是梅林尾家，但拇指票很高拔不掉怎麼辦？（原圖為對話截圖，已移除）
+- Q：梅林派票應該以忠臣視角為主，還是給出資訊為主？（原圖為對話截圖，已移除）
+- Ｑ：梅林放資訊的方法？（原圖為對話截圖，已移除）
 - [Ｑ：梅林是否能躲刺派拇指？](https://github.com/l12203685/avalonpediatw/tree/main/docs/avalon-wiki/QnA/04%20%E6%A2%85%E6%9E%97%E5%95%8F%E9%A1%8C%E7%9B%B8%E9%97%9C/%EF%BC%B1%EF%BC%9A%E6%A2%85%E6%9E%97%E6%98%AF%E5%90%A6%E8%83%BD%E8%BA%B2%E5%88%BA%E6%B4%BE%E6%8B%87%E6%8C%87%EF%BC%9F)
 
 ### 05 派西問題相關
 
-- [Q：我是派西，我應該開能力打還是維持忠臣視角？](https://github.com/l12203685/avalonpediatw/tree/main/docs/avalon-wiki/QnA/05%20%E6%B4%BE%E8%A5%BF%E5%95%8F%E9%A1%8C%E7%9B%B8%E9%97%9C/Q%EF%BC%9A%E6%88%91%E6%98%AF%E6%B4%BE%E8%A5%BF%EF%BC%8C%E6%88%91%E6%87%89%E8%A9%B2%E9%96%8B%E8%83%BD%E5%8A%9B%E6%89%93%E9%82%84%E6%98%AF%E7%B6%AD%E6%8C%81%E9%9B%9C%E9%AD%9A%E8%A6%96%E8%A7%92%EF%BC%9F)
-- [Q：要怎麼處理_梅林幹事導致我資訊錯亂_的狀況？](https://github.com/l12203685/avalonpediatw/tree/main/docs/avalon-wiki/QnA/05%20%E6%B4%BE%E8%A5%BF%E5%95%8F%E9%A1%8C%E7%9B%B8%E9%97%9C/Q%EF%BC%9A%E8%A6%81%E6%80%8E%E9%BA%BC%E8%99%95%E7%90%86_%E6%A2%85%E6%9E%97%E5%B9%B9%E4%BA%8B%E5%B0%8E%E8%87%B4%E6%88%91%E8%B3%87%E8%A8%8A%E9%8C%AF%E4%BA%82_%E7%9A%84%E7%8B%80%E6%B3%81%EF%BC%9F)
+- Q：我是派西，我應該開能力打還是維持忠臣視角？（原圖為對話截圖，已移除）
+- Q：要怎麼處理_梅林幹事導致我資訊錯亂_的狀況？（原圖為對話截圖，已移除）
 
 ### 06 湖中問題相關
 
-- [Ｑ：我應該湖鐵好定尾派嗎？](https://github.com/l12203685/avalonpediatw/tree/main/docs/avalon-wiki/QnA/06%20%E6%B9%96%E4%B8%AD%E5%95%8F%E9%A1%8C%E7%9B%B8%E9%97%9C/%EF%BC%B1%EF%BC%9A%E6%88%91%E6%87%89%E8%A9%B2%E6%B9%96%E9%90%B5%E5%A5%BD%E5%AE%9A%E5%B0%BE%E6%B4%BE%E5%97%8E%EF%BC%9F)
+- Ｑ：我應該湖鐵好定尾派嗎？（原圖為對話截圖，已移除）
 
 ### 07 其他
 
-- [Ｑ：推不出來的時候怎麼辦？](https://github.com/l12203685/avalonpediatw/tree/main/docs/avalon-wiki/QnA/07%20%E5%85%B6%E4%BB%96/%EF%BC%B1%EF%BC%9A%E6%8E%A8%E4%B8%8D%E5%87%BA%E4%BE%86%E7%9A%84%E6%99%82%E5%80%99%E6%80%8E%E9%BA%BC%E8%BE%A6%EF%BC%9F)
+- Ｑ：推不出來的時候怎麼辦？（原圖為對話截圖，已移除）
 
 ## 正式百科 JSON 與 SOP 對照
 
