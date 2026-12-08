@@ -13,7 +13,9 @@ export default function SeatFillerCard(): JSX.Element {
   const [room, setRoom] = useState('');
   const [bots, setBots] = useState('1');
   const [password, setPassword] = useState('');
-  const [knight, setKnight] = useState('');
+  const [roster, setRoster] = useState<string[]>([]);
+  const slots = bots === '補滿' ? 9 : Number(bots);
+  const [customize, setCustomize] = useState(false);
   const [knights, setKnights] = useState<KnightSummary[]>([]);
 
   useEffect(() => {
@@ -33,7 +35,7 @@ export default function SeatFillerCard(): JSX.Element {
     }
     setSending(true);
     setReply(null);
-    const r = await requestSeatFiller({ room, bots, password, knight });
+    const r = await requestSeatFiller({ room, bots, password, roster: customize ? roster : [] });
     setReply(r);
     setSending(false);
   };
@@ -49,7 +51,7 @@ export default function SeatFillerCard(): JSX.Element {
         開了房但缺人？不用進 LINE／DC 群組，在這裡叫AI騎士 進房，約 1–2 分鐘後坐下。局數不限，要它走就在房內聊天室打「離開」。
       </p>
       <form onSubmit={(e) => { void submit(e); }} className="space-y-2">
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_6.5rem_10rem_8rem]">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_6.5rem_8rem]">
           <label className="block space-y-1 text-[11px] text-zinc-400">
             <span>房號或房間描述</span>
             <input
@@ -63,18 +65,13 @@ export default function SeatFillerCard(): JSX.Element {
           </label>
           <label className="block space-y-1 text-[11px] text-zinc-400">
             <span>人數</span>
-            <select data-testid="seat-filler-bots" value={bots} onChange={(e) => setBots(e.target.value)} className={field}>
+            <select data-testid="seat-filler-bots" value={bots} onChange={(e) => {
+              const next = e.currentTarget.value;
+              setBots(next);
+              setRoster((prev) => prev.slice(0, next === '補滿' ? 9 : Number(next)));
+            }} className={field}>
               {SEAT_FILLER_BOT_OPTIONS.map((o) => (
                 <option key={o} value={o}>{o === '補滿' ? '補滿（到 10 人）' : `${o} 個`}</option>
-              ))}
-            </select>
-          </label>
-          <label className="block space-y-1 text-[11px] text-zinc-400">
-            <span>指定騎士（選填）</span>
-            <select data-testid="seat-filler-knight" value={knight} onChange={(e) => setKnight(e.target.value)} className={field}>
-              <option value="">AI騎士_百科（預設）</option>
-              {knights.filter((k) => k.id !== 'baike').map((k) => (
-                <option key={k.id} value={k.id}>{k.name}</option>
               ))}
             </select>
           </label>
@@ -91,6 +88,33 @@ export default function SeatFillerCard(): JSX.Element {
             />
           </label>
         </div>
+        <label className="flex items-center gap-2 text-xs text-zinc-300">
+          <input type="checkbox" checked={customize} onChange={(e) => setCustomize(e.target.checked)} />
+          指定不同騎士（選填）
+        </label>
+        {customize && (
+          <fieldset className="grid gap-2 sm:grid-cols-3">
+            <legend className="mb-1 text-xs text-zinc-300">依補位順序選騎士，沒指定的用百科</legend>
+            {Array.from({ length: slots }, (_, i) => (
+              <label key={i} className="block space-y-1 text-[11px] text-zinc-400">
+                <span>第 {i + 1} 位補位騎士</span>
+                <select
+                  value={roster[i] ?? ''}
+                  onChange={(e) => {
+                    const next = e.currentTarget.value;
+                    setRoster((prev) => Array.from({ length: slots }, (_, j) => j === i ? next : (prev[j] ?? '')));
+                  }}
+                  className={field}
+                >
+                  <option value="">AI騎士_百科（預設）</option>
+                  {knights.filter((k) => k.id !== 'baike').map((k) => (
+                    <option key={k.id} value={k.id}>{k.name}</option>
+                  ))}
+                </select>
+              </label>
+            ))}
+          </fieldset>
+        )}
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="submit"

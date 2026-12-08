@@ -377,7 +377,7 @@ Avalon **不是**「三任務定生死」遊戲。兩條勝利路線同時存在
 2. **per-outcome granularity**(已知即將勝負時的條件機率)
 3. **external signal parsing**(聊天 / 發言分析,code 層暫無)
 4. **bayesian update**(從隨機 prior 走到 Bayesian posterior update)
-5. **RL 自對弈優化**(`analysis/avalon_analysis.py` 已有 pipeline,agent 層尚未接)
+5. **RL 自對弈優化**(`analysis/avalon_analysis.py` 曾有 pipeline,已移除 #477;agent 層尚未接)
 6. **tempo / tilt 類情緒模擬**(玩家在連輸/領先時的決策偏移)
 
 ---
