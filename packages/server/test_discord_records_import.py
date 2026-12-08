@@ -2756,7 +2756,11 @@ class EndToEndTest(unittest.TestCase):
         env = {gc.ENV_CREDENTIALS_JSON: json.dumps(FAKE_KEY), gc.ENV_AS_OF: as_of, "GITHUB_ACTIONS": "true",
                "GITHUB_STEP_SUMMARY": str(summary)}
         out = io.StringIO()
+        # 這裡的試算表是編的（兩三局）：站長的 player_aliases.json 不適用——它的 seatFixes 指名真實局號，
+        # 那些局不在這份假資料裡，每日更新照規則會 exit 2 停下。跟 test_generate_cache.py 的 run 測試一樣改指暫存目錄
+        # （沒有檔案 = 沒有別名）。
         with quiet_env(**env), \
+                mock.patch.object(gc, "ALIASES_PATH", Path(self.tmp.name) / "aliases" / "player_aliases.json"), \
                 mock.patch.object(gc, "open_spreadsheet", lambda source, sheet_id: FakeSheet(tabs)), \
                 mock.patch.object(gc, "gspread", mock.Mock(exceptions=mock.Mock(WorksheetNotFound=WorksheetNotFound))), \
                 mock.patch.object(gc, "default_strength_builder", lambda: (lambda players: {"perPlayer": {}})), \
