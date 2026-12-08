@@ -7,8 +7,8 @@
 
 | 站長要的環節 | 狀態 | 依據（檔案與行號） |
 |---|---|---|
-| 用練習局訓練（擬合） | 有 | `packages/server/src/services/practiceKnightTraining.ts:92-124` 起、`:127-176` 擬合；玩家按了才跑、6 小時冷卻（`:28`）、整台一次一個（`:106`）；路由 `routes/knights.ts:379`（開關）、`:398`（refit）；網站 `web/src/components/aiKnights/PracticeTrainCard.tsx`、`MyKnightPage.tsx:275` |
-| 訓練完讓那位 AI 自動打局 | **沒有** | `runRefit` 只讀玩家自己的練習局、重播、擬合開關值，結果只存開關與數字（`practiceKnightTraining.ts:12`、`:172` `savePracticeRun`）；全 repo 沒有「訓練後觸發自打」的程式（git grep selfPlay／自動打 只命中通用的 `ai/SelfPlayScheduler.ts`，它是百科AI 的學習語料排程，跟玩家騎士無關） |
+| 用練習局訓練（擬合） | 有 | `packages/server/src/services/practiceKnightTraining.ts:93` 起、`:125-170` 擬合；玩家按了才跑、6 小時冷卻（`:26`）、整台一次一個（`:106`）；路由 `routes/knights.ts:379`（開關）、`:398`（refit）；網站 `web/src/components/aiKnights/PracticeTrainCard.tsx`、`MyKnightPage.tsx:275` |
+| 訓練完讓那位 AI 自動打局 | **沒有** | `runRefit` 只讀玩家自己的練習局、重播、擬合開關值，結果只存開關與數字（`practiceKnightTraining.ts:12`、`:170` `savePracticeRun`）；全 repo 沒有「訓練後觸發自打」的程式（git grep selfPlay／自動打 只命中通用的 `ai/SelfPlayScheduler.ts`，它是百科AI 的學習語料排程，跟玩家騎士無關） |
 | AI 打的局有沒有存 | **沒有（玩家騎士這條線）** | 「我的練習局」只存玩家本人打的局（`practice/PracticeHistoryStore.ts:1-26`、保留每人最近 50 局／30 天；存在私人試算表分頁「練習局紀錄」，加密）。每局一定有一位真人座位（`humanSeat`）。`arena/table.ts:119` `playTable` 能純機器人打一局，但結果只回輸贏（`TableResult`，`:34`），沒有逐步理由、也不落任何玩家可讀的儲存 |
 | 網站有沒有頁面看 | 看得到「我和 AI 打的局」，看不到「AI 自己打的局」 | 練習頁分頁「我的練習局」`web/src/pages/PracticePage.tsx:129-137`、`components/practice/PracticeHistoryPanel.tsx`；AI騎士團「對局」分頁 `pages/AiGamesPage.tsx` 讀的是百科AI 在遊玩頁打的局（DC 貼文），不分玩家、不含自己的騎士 |
 | 玩家騎士跟自己有多像 | 有（彙總，不是逐局） | `services/knightFidelity.ts`＋`components/aiKnights/KnightFidelity.tsx`：各決策類型的一致率（每日 workflow `knight-fidelity-daily.yml`），看不到「哪一局哪一步不像」 |
