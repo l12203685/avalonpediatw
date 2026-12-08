@@ -723,9 +723,10 @@ export class LineBotClient {
    * 百科回報／ID 認領 (2026-11-09, bots/reports), or null (not the command).
    * Never throws. A redelivery is answered without a second submission.
    */
-  private async reportAnswerFor(text: string, userId: string | undefined, redelivery: boolean): Promise<string | null> {
+  private async reportAnswerFor(text: string, ctx: LeadContext): Promise<string | null> {
     try {
-      return await answerCommunityTextCommand(text, { platform: 'line', userId, redelivery });
+      // submitterName: 留言板的提問／回覆具名用（用到才讀群組顯示名稱）
+      return await answerCommunityTextCommand(text, { platform: 'line', userId: ctx.userId, redelivery: ctx.duplicate, submitterName: () => this.lineNameFor(ctx) });
     } catch (error) {
       console.error(`[LINE reports] handling /回報 /認領 failed (${describeError(error)})`);
       return null;
@@ -859,7 +860,7 @@ export class LineBotClient {
     if (paipuFix !== null) return { kind: 'paipuFix', text: paipuFix };
     const daily = await this.dailyQuestionAnswerFor(text);
     if (daily !== null) return { kind: 'dailyQuestion', text: daily };
-    const report = await this.reportAnswerFor(text, ctx.userId, ctx.duplicate);
+    const report = await this.reportAnswerFor(text, ctx);
     if (report !== null) return { kind: 'report', text: report, quoteToken: ctx.quoteToken };
     // 2026-11-17 /更正: same kind as /回報 (never relayed to Discord; a sent correction is posted to both sides by the bot).
     const correction = await this.correctionAnswerFor(text, ctx);

@@ -21,7 +21,7 @@ const BANK = fixtureBank();
 const AT_1130 = Date.parse('2026-11-30T03:30:00Z');
 
 function engine(opts: Partial<ConstructorParameters<typeof SimEngine>[0]> = {}, now = AT_1130): SimEngine {
-  return new SimEngine({ bank: async () => BANK, now: () => now, random: () => () => 0, rateLimit: { windowMs: 1, max: 1_000_000 }, ...opts });
+  return new SimEngine({ bank: async () => BANK, now: () => now, random: () => () => 0, avoidRecent: false, rateLimit: { windowMs: 1, max: 1_000_000 }, ...opts });
 }
 
 /** 台北 `hh:mm`（2026-11-30）。 */
