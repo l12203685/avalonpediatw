@@ -147,7 +147,7 @@ export const TIER_SWITCH_KEYS: readonly AgentTuningKey[] = ['assassinWorldLine75
  *   派西 −0.04 ± 0.02，兩半正負都有（偶數局一般桌 +0.02、強桌 −0.07；奇數局一般桌 −0.04、強桌 +0.02），不是「全部變好」。
  * - （不是覆寫）紅方聽牌時的六白外白 `redSixWhite84=1`／`redWhiteScope84=4` 是第 84 回合改進基準線的，真人桌直接沿用：人類 PR 量尺紅方（真人桌讀法上）+0.08 ± 0.01，
  *   每一層兩半都不負（最差：一般桌偶數局刺客 −0.03 ± 0.02）；第 1 關投票一致 +0.00（改到 88 票）。
- * - （不是覆寫）紅方第 1、2 局在隊上的內黑 `redEarlyBlack67=0.89` 是第 67 回合改進基準線的，真人桌直接沿用：在這組讀法上量，人類 PR 量尺紅方 +0.08 ± 0.01 pp／座位局
+ * - （不是覆寫）紅方第 1、2 局在隊上的內黑 `redEarlyBlack67`：第 67 回合基準線採用 0.89、真人桌沿用；Issue #488 起基準線改回 0（等站長裁定紅方能不能在第 1、2 局開異常票），真人桌跟著關。當時的量測：在這組讀法上量，人類 PR 量尺紅方 +0.08 ± 0.01 pp／座位局
  *   （莫甘娜 +0.12、莫德雷德 +0.22；弱／一般／強／S 不明 +0.05／+0.09／+0.14／+0.07，偶數局 +0.09、奇數局 +0.08），沒有一格是負的。
  * - 梅林的提議（`merlinLoyalFree80=0.5`，第 80 回合；站長 2026-11-25「梅林學忠臣的意思是 在忠臣資訊視角內 可以派出的全沒拇指組合 但如果只用忠臣資訊一定會派到拇指
  *   那當然還是用能力避開」）：在坐在他位置、只看公開紀錄的忠臣說得通的隊（公開的「這隊沒有紅」≥ 最高的一半）裡挑不帶他看得到的紅的；沒有就用自己的資訊避開。
@@ -160,7 +160,7 @@ export const TIER_SWITCH_KEYS: readonly AgentTuningKey[] = ['assassinWorldLine75
  * - 梅林有條件的拇指 `merlinGatedThumb83` = 0（第 83 回合；站長 2026-11-26 裁定允許、基準線採用 `=1`）：真人桌關掉。
  *   人類 PR 量尺梅林（真人桌讀法上，候選 − 真人桌，pp／座位局）：`=0.5` −0.29 ± 0.06、`=1` −0.79 ± 0.10，每一層兩半都是負的；
  *   第 1 關拇指一致 `=0.5` −0.5 ± 0.4、`=1` −1.8 ± 0.6。對真人刺客帶這根拇指是扣分（對世界線刺客是加分）。
- * - （不是覆寫）紅方第 1、2 局在隊上的內黑 `redEarlyBlack67=0.89` 是第 67 回合改進基準線的，真人桌直接沿用：在這組讀法上量，人類 PR 量尺紅方 +0.08 ± 0.01 pp／座位局
+ * - （不是覆寫）紅方第 1、2 局在隊上的內黑 `redEarlyBlack67`：第 67 回合基準線採用 0.89、真人桌沿用；Issue #488 起基準線改回 0（等站長裁定紅方能不能在第 1、2 局開異常票），真人桌跟著關。當時的量測：在這組讀法上量，人類 PR 量尺紅方 +0.08 ± 0.01 pp／座位局
  *   （莫甘娜 +0.12、莫德雷德 +0.22；弱／一般／強／S 不明 +0.05／+0.09／+0.14／+0.07，偶數局 +0.09、奇數局 +0.08），沒有一格是負的。
  */
 const HUMAN_READING: Readonly<Partial<AgentTuning>> = { copyDiscount55: 0.75, viewpoint53: 0, viewpointPow53: 0, blueVoteTemper57: 0.4, missionRole56: 1, merlinOwnRank58: 0.5, onTeamVote59: 0.55, assassinPath61: 1, redR2Lead61: 1, merlinPublicThumb58: 0, goLike56: 31, oberonNormalVote: true, r2InnerBlack66: 0.9, redStackRate65: 0, lakeChain68: 0.25, redKeyCrowd69: 1, redR5Red71: 1, thumbBlend74: 0.25, redRankOrderR2Fix45: 1, redPairOne78: 0, merlinLoyalFree80: 0.5, merlinGatedThumb83: 0, earlyGo84: 0, mlBelief90: 3 };

@@ -74,7 +74,7 @@ W90-15	wiki-90	異常票	投票	通用	R3+	經驗	沒有意義的內黑外白不
 W90-16	wiki-90	必須外白衝刺	投票	藍方	R3+	經驗	好人可能三加一開三藍、或只差你一顆白就能洗掉壞人尾派 ⇒ 外白衝刺	已實作	goodBayesVote=3 隊外外白（到尾家沒有更乾淨的隊）、loyalTailWhite、goodReuseWhite=1	舊表 D9
 W90-17	wiki-90	必須外白衝刺	投票	紅方	R3+	經驗	壞人知道這隊可能衝出去拿三紅 ⇒ 外白衝刺	部分	redKeyWhite=1（關鍵隊過得了才白）、redSixWhite84=1	
 W90-18	wiki-90	必須內黑防守	投票	藍方	R3+	經驗	有鐵壞在裡面、壞人可能衝刺、或兩紅且尾派是鐵好 ⇒ 內黑防守	部分	mustFailGate、goodBayesVote θ_bad；「兩紅且尾派鐵好 ⇒ 內黑等尾派」沒有	舊表 D10
-W90-19	wiki-90	必須內黑防守	投票	紅方	R3+	經驗	組合爛到誰都看得出來 ⇒ 紅方內黑演戲	已實作	redNormalVote=1、redEarlyBlack67=0.89（第 1、2 局公開視角看出有紅就內黑）	
+W90-19	wiki-90	必須內黑防守	投票	紅方	R3+	經驗	組合爛到誰都看得出來 ⇒ 紅方內黑演戲	已實作	redNormalVote=1（第 3 局起）；redEarlyBlack67（第 1、2 局公開視角看出有紅就內黑）Issue #488 起預設關，等站長裁定	
 W90-20	wiki-90	必須內黑防守	投票	藍方	投票	經驗	場上共識要在某家通過（下一家是壞人）時不要開黑	部分	loyalTailWhite（尾家紅的機率 ≥ τ ⇒ 白）；innerBlackEvGate63（關）	
 W90-21	wiki-90	湖使用錯誤	湖	通用	湖	經驗	鐵壞把湖還給鐵好、鐵好沒理由湖鐵好或鐵壞 ⇒ 錯	已實作	GoodLakeInfo（確定者 ΔH=0）、showBadRules=1（公開確定的人不湖）；returnLake 是站長例外	
 W90-22	wiki-90	湖中線優先序	讀人	通用	湖後	邏輯	A 湖 B 好、B 湖 C 好 ⇒ C>B>A；認 A、B 好就要認 C 好	已實作	beliefChainProjection、teamDominanceGate	
