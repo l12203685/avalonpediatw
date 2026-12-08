@@ -449,6 +449,71 @@ class LegacyParserComparisonTest(unittest.TestCase):
         # (legacy generate_cache requires '>' and misses 2023-style 04O / 48X)
         self.assertEqual(gc.parse_lake_claims(text), [])
 
+    def test_mid_game_metadata_noise_assassin_and_result_lines(self) -> None:
+        # Noise (a): mid-game "刺客: 3" is classified uniformly as footer metadata
+        # (preserved vs legacy voting_stats: round voting remains valid; target recorded).
+        text_assassin_meta = "\n".join([
+            "123 +0",
+            "刺客: 3",
+            "ooo",
+            "2345 +1",
+            "oooo",
+        ])
+        parsed_a = pp.parse_game_text(text_assassin_meta)
+        self.assertTrue(parsed_a.rounds[0].valid_voting)
+        self.assertTrue(parsed_a.rounds[1].valid_voting)
+        assert parsed_a.assassination is not None
+        self.assertEqual(parsed_a.assassination.target, "3")
+        self.assertEqual(
+            pp.parse_voting_proposals(text_assassin_meta),
+            [(1, 1, "123", "1230"), (2, 1, "2345", "12345")],
+        )
+        self.assertEqual(
+            vs.parse_voting_proposals(text_assassin_meta),
+            pp.parse_voting_proposals(text_assassin_meta),
+        )
+
+        # Free-form chat starting with "刺" (without colon) is still unrecognized noise -> invalidates R1 only.
+        text_assassin_chat = "\n".join([
+            "123 +0",
+            "刺客這局藏很好",
+            "ooo",
+            "2345 +1",
+            "oooo",
+        ])
+        parsed_chat = pp.parse_game_text(text_assassin_chat)
+        self.assertFalse(parsed_chat.rounds[0].valid_voting)
+        self.assertTrue(parsed_chat.rounds[1].valid_voting)
+        self.assertEqual(pp.parse_voting_proposals(text_assassin_chat), [(2, 1, "2345", "12345")])
+
+        # Noise (b): mid-game "遊戲結果: 三紅" is classified uniformly as footer metadata
+        # (deliberate fix vs legacy voting_stats: does not invalidate round voting; outcome recorded).
+        text_result_meta = "\n".join([
+            "123 +0",
+            "遊戲結果: 三紅",
+            "ooo",
+            "2345 +1",
+            "oooo",
+        ])
+        parsed_r = pp.parse_game_text(text_result_meta)
+        self.assertTrue(parsed_r.rounds[0].valid_voting)
+        self.assertTrue(parsed_r.rounds[1].valid_voting)
+        self.assertEqual(parsed_r.declared_outcome, pp.OUTCOME_THREE_RED)
+        self.assertEqual(
+            pp.parse_voting_proposals(text_result_meta),
+            [(1, 1, "123", "1230"), (2, 1, "2345", "12345")],
+        )
+        self.assertEqual(
+            vs.parse_voting_proposals(text_result_meta),
+            pp.parse_voting_proposals(text_result_meta),
+        )
+
+    def test_voting_stats_delegates_to_paipu_parser(self) -> None:
+        # Confirm voting_stats.parse_voting_proposals delegates directly to paipu_parser.
+        self.assertIs(vs._parse_voting_proposals, pp.parse_voting_proposals)
+        sample = "123 +0\nooo\n4567 -7\nooox"
+        self.assertEqual(vs.parse_voting_proposals(sample), pp.parse_voting_proposals(sample))
+
 
 class DiscordRecordsImportComparisonTest(unittest.TestCase):
     """Explicit comparison: discord_records_import strict SkipPost vs paipu_parser lenient warnings."""

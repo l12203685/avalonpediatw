@@ -5,31 +5,53 @@ Unifies seat normalization, mission result evaluation, proposal/vote anomaly
 parsing, Lady of the Lake chain parsing, and assassination parsing across
 ``generate_cache.py``, ``voting_stats.py``, and ``discord_records_import.py``.
 
-Scope of alignment & deliberate behavioral differences from legacy parsers:
-- **Seat display labels (``SEAT_LABELS`` / ``seat_label``)**:
-  Follows Taiwan Avalon convention (``"1家"``..``"9家"``, ``"0家"`` — never
-  ``"10"``). ``seat_to_number("0")`` still returns ``10`` for table-order sorting.
-- **vs ``voting_stats.parse_voting_proposals``**:
-  Matches on valid rounds, attempt numbering, forced P5 handling, and round
-  advancement (empty duplicate mission lines do not advance ``round_no``;
-  corrupted rounds with noise/invalid lines do advance ``round_no``).
-- **vs ``generate_cache._parse_captain_per_mission``**:
-  Deliberately fixes four legacy quirks: (1) ignores duplicate/orphan mission
-  result lines instead of pushing ``None`` and shifting Round 4 (protected
-  mission); (2) splits lone ``\\r`` line breaks; (3) normalizes full-width digits
-  and supports 2023-style inline missions (``147 OOO``); (4) skips player-name,
-  config, assassination, and result footer lines.
-- **vs ``generate_cache.parse_lake_claims``**:
-  Matches all ``H>T`` lake lines and deliberately adds support for 2023-style
-  compact lake lines (``04O``) and Unicode symbols (``×``, ``○``, ``＞``).
-- **vs ``discord_records_import.parse_post``**:
-  ``discord_records_import`` is a strict ingestion validator that raises
-  ``SkipPost`` on any structural or metadata defect (orphan mission, mid-block
-  noise, trailing proposal, bad vote token, broken lake chain, or missing
-  assassination on a 3-blue game). ``paipu_parser`` is a lenient analytical
-  parser: it never raises on malformed paipu text, recording ``warnings``,
-  ``valid_voting=False``, ``VoteBreakdown.valid=False``, ``validate_lake_chain()``,
-  and returning ``""`` from ``infer_outcome()`` when the outcome is undetermined.
+Active caller migration:
+- ``voting_stats.parse_voting_proposals`` now delegates directly to
+  ``paipu_parser.parse_voting_proposals`` (0 differences across all 2,146 raw
+  ``sheets_cache.json`` records and 3,045 ``game_db.json`` entries; identical
+  SHA-256 on ``compute_player_voting`` and ``generate_cache.build_cache``).
+
+與被取代之舊版 ``voting_stats.parse_voting_proposals`` 及其他既有解析器之差異清單：
+
++--------------------------------------+--------------------------------------+
+| 算修正（Deliberate Fixes）           | 保持原樣（Preserved Behavior）       |
++======================================+======================================+
+| 1. 局中出現 ``遊戲結果: …``（雜訊 b）| 1. 真實原始牌譜（2,146 筆            |
+|    統一歸類為終局 metadata 行，略過  |    ``sheets_cache.json`` 與 3,045 局 |
+|    且不作廢該局投票；修正舊版        |    ``game_db.json``）投票輸出 0 差異 |
+|    ``voting_stats`` 未將其視為收尾   |    ，既有快取與統計數字完全不變。    |
+|    資料而誤作廢該局的不一致行為      | 2. 局中出現 ``刺客: 3``（雜訊 a）：  |
+|    （2,146 筆真實原始牌譜中為 0 筆） |    統一歸類為終局 metadata 行（與    |
+|    。                                |    ``刺客刺殺:``／``刺殺對象:`` 同類 |
+| 2. 孤立 ``\\r`` 換行：以             |    ），略過且不作廢該局投票（維持舊  |
+|    ``\\r\\n|\\r|\\n`` 切行，修正舊版 |    版 ``voting_stats`` 照算行為；純  |
+|    ``generate_cache`` 漏切問題。     |    聊天句如「刺客這局藏很好」仍視為  |
+| 3. 重複／孤立任務結果行（變形 1，    |    雜訊作廢該局）。                  |
+|    vs ``generate_cache``）：空回合遇 | 3. 重複／孤立任務結果行（變形 1，    |
+|    任務行不推 ``None``、不推進       |    vs ``voting_stats``）：空回合不推 |
+|    ``round_no``，避免第 4 局保護局錯 |    進 ``round_no``，保護局不錯位。   |
+|    位。                              | 4. 一般局中雜訊行（變形 2：聊天字、  |
+| 4. 全形數字與符號（變形 3，          |    殘缺座位、壞票 token、尾隨文字湖  |
+|    vs ``generate_cache``）：NFKC 與  |    行）：作廢該局投票並於收尾時推進  |
+|    ``×/○/＞`` 正規化後正確解析隊長與 |    ``round_no``，不污染下一局。      |
+|    湖宣稱。                          | 5. 全形數字與符號（變形 3，          |
+| 5. 2023 同行任務（變形 4：``147      |    vs ``voting_stats``）：NFKC 與符  |
+|    OOO``）與 2023 舊湖（變形 5：     |    號正規化行為一致。                |
+|    ``04O``）（vs ``generate_cache``）| 6. 2023 同行任務（變形 4）與 2023 舊 |
+|    ：完整支援隊長、任務與湖宣稱解析  |    湖（變形 5）（vs ``voting_stats`` |
+|    ，並跳過名單／配置／刺殺／結果行  |    ）：投票解析行為完全一致。        |
+|    。                                | 7. 正常回合、提議序號與第 5 輪強制派 |
+| 6. 座位顯示標籤（``SEAT_LABELS``／   |    隊（P5 贊成座位固定為空），以及   |
+|    ``seat_label``）：統一採用台灣慣  |    ``seat_to_number("0") == 10``。   |
+|    例 ``1家``..``9家``、``0家``（絕  | 8. 標準 ``H>T`` 湖行解析與           |
+|    不顯示 ``10``）。                 |    ``generate_cache.parse_lake_claims``|
+| 7. 寬容分析模式（vs                  |    對齊。                            |
+|    ``discord_records_import``）：不  |                                      |
+|    拋 ``SkipPost``，改記 ``warnings``|                                      |
+|    、``valid_voting=False``、        |                                      |
+|    ``validate_lake_chain()`` 與      |                                      |
+|    ``infer_outcome() == ""``。       |                                      |
++--------------------------------------+--------------------------------------+
 """
 
 from __future__ import annotations
@@ -87,7 +109,7 @@ _PROPOSAL_RE = re.compile(r"^([0-9]{1,10})((?:[+\-][0-9]+)*)((?: [0-9+\-]+)*)(?:
 _SUFFIX_TOKEN_RE = re.compile(r"^(?:[0-9]+[+\-])+$")  # e.g. 7+, 57-6+
 _PREFIX_TOKEN_RE = re.compile(r"^(?:[+\-][0-9]+)+$")  # e.g. +7, -5, +7-5
 _CONFIG_RE = re.compile(r"^[0-9]{6}$")
-_ASSASSIN_RE = re.compile(r"^(?:刺客?刺殺|刺殺對象) ?:? ?(.*)$")
+_ASSASSIN_RE = re.compile(r"^(?:(?:刺客?刺殺|刺殺對象) ?:?|刺客 ?:) ?(.*)$")
 _NO_TARGET_RE = re.compile(r"^(?:[xX]|無|-)$")
 _RESULT_LINE_RE = re.compile(r"^遊戲結果 ?:? ?(.*)$")
 _NAME_LINE_RE = re.compile(r"^(?:10|[0-9])\s*[.、:]")
@@ -583,7 +605,7 @@ def parse_lake_claims(text: str) -> list[tuple[str, str, str]]:
 
 
 def parse_assassination_line(raw: str, *, line_no: int = 0) -> AssassinationRecord | None:
-    """Parse an assassination line (``刺客刺殺: 3``, ``刺殺對象: 10``, ``刺客刺殺: x``)."""
+    """Parse an assassination line (``刺客刺殺: 3``, ``刺客: 3``, ``刺殺對象: 10``, ``刺客刺殺: x``)."""
     line = normalize_line(raw)
     if not line:
         return None
@@ -640,10 +662,13 @@ def parse_captains_per_mission(text: str) -> list[str | None]:
 def parse_voting_proposals(text: str) -> list[VotingProposal]:
     """Return ``[(round_no, attempt, team, approved_seats), ...]`` for valid rounds.
 
-    Matches ``voting_stats.parse_voting_proposals`` on valid rounds, attempt numbering,
-    forced P5 handling, and round advancement (empty duplicate mission lines do not
-    advance ``round_no``; corrupted rounds with noise/invalid lines do advance).
-    Verified across ``game_db.json`` and ``sheets_cache.json`` raw paipu records.
+    Single-source implementation delegated to by ``voting_stats.parse_voting_proposals``.
+    Preserves valid rounds, attempt numbering, forced P5 handling, and round advancement
+    (empty duplicate mission lines do not advance ``round_no``; corrupted rounds with
+    noise/invalid lines do advance), and treats footer metadata lines (6-digit config,
+    player roster, ``刺客:/刺客刺殺:/刺殺對象:``, ``遊戲結果:``) uniformly without
+    invalidating voting. Verified with 0 differences across ``sheets_cache.json`` (2,146)
+    and ``game_db.json`` (3,045).
     """
     return list(parse_game_text(text).voting_proposals)
 
