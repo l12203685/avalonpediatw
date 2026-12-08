@@ -35,7 +35,7 @@
  *     任務結果不是個人的結論（同隊幾個人共用一個結果），只透過結論層蓋過讀法。
  *   - 「要避開」（超前未定、拇指未定）也照這個優先序：結論層定好、或湖一致說好的人不避開（`avoids`）。
  *
- * 純函式＋快取（同一個觀察者、同一段公開紀錄只算一次；快取鍵只有座位與紀錄的雜湊）。
+ * 快取（同一個觀察者、同一段公開紀錄只算一次；快取鍵只有座位與紀錄的雜湊；有 `obs.gameId` 時一局一份，見 `gameCaches`，#435）。
  */
 import type { PlayerObservation, VoteRecord } from '../types';
 import { bayesWorlds, type BayesOptions } from '../belief/BayesBelief';
@@ -320,9 +320,44 @@ function evSig(obs: PlayerObservation, e: Ev): string {
   return `L${l.round}.${l.holderId}.${l.targetId}.${l.declaredClaim}`;
 }
 
+/** 沒有 `obs.gameId` 的呼叫（重播、量測、測試）共用的快取：照舊，滿了整個清空。 */
 const cache = new Map<string, MachineState>();
 /** 每一個狀態都帶後驗（世界與權重），很佔記憶體：真人全量跑 3 萬筆會到 3.5 GB。2000 筆夠一局所有視角的前綴重用。 */
-const CACHE_MAX = 2000;
+export const CACHE_MAX = 2000;
+/**
+ * 有 `obs.gameId` 的呼叫：一局一份快取（#435）。`step()` 的結果不只看前綴（後驗會看 `gamePhase`、`currentLeader`、`failCount`），
+ * 所以同一把鍵存的狀態取決於誰先算；所有局共用一份時，別的局先填、或快取在這一局中途被別的局擠到清空，都會改變這一局的決定。
+ * 分局之後，一局裡每一把鍵都是這一局自己第一次算到的狀態，和全新程序只跑這一局相同。
+ * 各局加起來仍以 `CACHE_MAX` 筆為限：超過時整份丟掉最久沒用的「別的局」（最近用過的排在後面）；自己這一局滿了才清自己。
+ */
+const gameCaches = new Map<string, Map<string, MachineState>>();
+let gameEntries = 0;
+
+function cacheOf(gameId: string | undefined): Map<string, MachineState> {
+  if (gameId === undefined) return cache;
+  let c = gameCaches.get(gameId);
+  if (c) gameCaches.delete(gameId);
+  else c = new Map();
+  gameCaches.set(gameId, c);
+  return c;
+}
+
+function store(gameId: string | undefined, c: Map<string, MachineState>, key: string, state: MachineState): void {
+  if (gameId === undefined) {
+    if (c.size >= CACHE_MAX) c.clear();
+    c.set(key, state);
+    return;
+  }
+  if (c.size >= CACHE_MAX) { gameEntries -= c.size; c.clear(); }
+  for (const [id, old] of gameCaches) {
+    if (gameEntries < CACHE_MAX) break;
+    if (id === gameId) continue;
+    gameEntries -= old.size;
+    gameCaches.delete(id);
+  }
+  c.set(key, state);
+  gameEntries++;
+}
 
 function initialState(obs: PlayerObservation): MachineState {
   const seats = new Map<string, SeatState>();
@@ -503,14 +538,14 @@ export function spectrumMachine(obs: PlayerObservation, opts: Readonly<BayesOpti
   const viewKey = `${ironProviderRB() ? 'ext' : 'int'}${ironProviderGenRB()}|${optsKey}|${obs.myPlayerId}|${obs.myRole}|${(obs.knownEvils ?? []).join(',')}|${thumbs.join(',')}|${obs.publicLoyalView ? 1 : 0}|${obs.allPlayerIds.join(',')}`;
   let h = fnv(0x811c9dc5, viewKey);
   let state = initialState(obs);
+  const scoped = cacheOf(obs.gameId);
   for (let k = 0; k < evs.length; k++) {
     h = fnv(h, evSig(obs, evs[k]));
     const key = `${viewKey.length}|${h.toString(36)}|${k}`;
-    const hit = cache.get(key);
+    const hit = scoped.get(key);
     if (hit) { state = hit; continue; }
     state = step(obs, evs[k], k + 1, state, opts, thumbs, propEvent);
-    if (cache.size >= CACHE_MAX) cache.clear();
-    cache.set(key, state);
+    store(obs.gameId, scoped, key, state);
   }
   return state;
 }
