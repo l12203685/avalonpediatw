@@ -13,7 +13,7 @@ import { getKnight, listKnights, type Knight } from '../arena/knights';
 import { collectPracticeSpots, fitPracticeLayer, PRACTICE_MIN_GAMES, replayGameFromPracticeRecord } from '../arena/practiceFit';
 import { layerKnobKeys } from '../arena/profile';
 import type { ReplayGame } from '../ai/benchmark/sheetsReplay';
-import type { PracticeHistoryStore } from '../practice/PracticeHistoryStore';
+import { isUnfinishedRecord, type PracticeHistoryStore } from '../practice/PracticeHistoryStore';
 import {
   getPlayerKnightsStore,
   normalizePlayerIdKey,
@@ -133,11 +133,12 @@ async function runRefit(
 ): Promise<void> {
   // 1. 這個帳號自己的練習局（玩家欄 = HMAC(帳號)；只有同一個登入帳號打的）。
   const ownerKey = history.ownerKeyOf(uid);
-  const summaries = (await history.list(ownerKey)).slice(0, PRACTICE_REFIT_MAX_GAMES);
+  // 沒打完的局先排除（不佔訓練用的局數上限）。
+  const summaries = (await history.list(ownerKey)).filter((sum) => !sum.unfinished).slice(0, PRACTICE_REFIT_MAX_GAMES);
   const games: Array<{ game: ReplayGame; seat: number }> = [];
   for (const sum of summaries) {
     const stored = await history.get(sum.gameId);
-    if (!stored || stored.ownerKey !== ownerKey) continue;
+    if (!stored || stored.ownerKey !== ownerKey || isUnfinishedRecord(stored.record)) continue;
     const game = replayGameFromPracticeRecord(stored.record);
     if (game) games.push({ game, seat: stored.record.humanSeat });
   }

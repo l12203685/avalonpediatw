@@ -10,8 +10,8 @@ import { HeuristicAgent } from './HeuristicAgent';
 import type { AvalonAgent, PlayerObservation } from './types';
 import { bayesOptionsOf, bayesRedShare } from './belief/BayesBelief';
 import {
-  HUMAN_TABLE_READING, OPPONENT_TYPES, PROFILE_KEYS, PROFILE_OVERRIDES, TIER_MAX_KEYS, TIER_MAX_STEP, TIER_SWITCH_KEYS, opponentTypeOfTable, parseOpponentType,
-  strengthTierOfS, tuningForOpponent,
+  HUMAN_TABLE_READING, OPPONENT_TYPES, PRACTICE_ROOM_KEYS, PRACTICE_ROOM_READING, PROFILE_KEYS, PROFILE_OVERRIDES, TIER_MAX_KEYS, TIER_MAX_STEP, TIER_SWITCH_KEYS,
+  opponentTypeOfTable, overridesForTable, parseOpponentType, strengthTierOfS, tuningForOpponent,
 } from './humanProfile';
 import { GameServer, opponentTypeForRoom } from '../socket/GameServer';
 import { SIM_OPPONENT } from '../bots/simulation/aiRead';
@@ -26,7 +26,7 @@ describe('one baseline, small per-opponent adjustments', () => {
   it('human profiles only touch the listed belief keys, a few of them', () => {
     for (const type of OPPONENT_TYPES) {
       const keys = Object.keys(PROFILE_OVERRIDES[type]) as AgentTuningKey[];
-      expect(keys.length).toBeLessThanOrEqual(25); // round 90 (owner 2026-11-27 ruling): + mlBelief90 (= 3, human tables only, AI table stays 0); round 84: + earlyGo84 (= 0; baseline only: the blue early-go outer white at red's match point, its human-replay yardstick is neutral with halves of both signs); round 83: + merlinGatedThumb83 (= 0; baseline only: the site owner's 2026-11-26 gated thumb, its human-replay yardstick is negative in every tier); round 80: + merlinLoyalFree80 (Merlin: a red-free team among the loyal-plausible ones, else his sight; real-game replay); round 78: + redPairOne78 (= 0; baseline only: a bot-to-bot seat convention), + redRankOrderR2Fix45 (Morgana fails on R2 with one recognised teammate, real-game replay); round 79: + assassinWorldLine75 (a baseline default now; the weak and strong tables turn it back off — their human-replay yardstick is not positive in both halves); round 74: + thumbBlend74 (Percival's thumb split mixed with the read fitted on human records, real-game replay); round 71: + redR5Red71 (red R5 outer white on a team that certainly holds a red, real-game replay); round 69: + redKeyCrowd69 (red key-team outer white on the 4th proposal, real-game replay); round 68: + lakeChain68 (blue lake target, real-game replay); 2026-11-23 ruling: + redStackRate65 (= 0; baseline only); round 66: + r2InnerBlack66 (Percival / Merlin R2 on-team inner black, real-game replay); round 58: + merlinOwnRank58 (site owner 2026-11-20 ruling); round 59: + onTeamVote59; round 61: + assassinPath61, redR2Lead61 (red, real-game replay); 2026-11-23 rulings: + goLike56, merlinPublicThumb58 (= 0); round 65: + oberonNormalVote (red, real-game replay)
+      expect(keys.length).toBeLessThanOrEqual(25); // (round 98 adds none: the owner's 2026-12-08 ruling keeps overFail98a/b/c off at every table), the AI table stays 0; round 90 (owner 2026-11-27 ruling): + mlBelief90 (= 3, human tables only, AI table stays 0); round 84: + earlyGo84 (= 0; baseline only: the blue early-go outer white at red's match point, its human-replay yardstick is neutral with halves of both signs); round 83: + merlinGatedThumb83 (= 0; baseline only: the site owner's 2026-11-26 gated thumb, its human-replay yardstick is negative in every tier); round 80: + merlinLoyalFree80 (Merlin: a red-free team among the loyal-plausible ones, else his sight; real-game replay); round 78: + redPairOne78 (= 0; baseline only: a bot-to-bot seat convention), + redRankOrderR2Fix45 (Morgana fails on R2 with one recognised teammate, real-game replay); round 79: + assassinWorldLine75 (a baseline default now; the weak and strong tables turn it back off — their human-replay yardstick is not positive in both halves); round 74: + thumbBlend74 (Percival's thumb split mixed with the read fitted on human records, real-game replay); round 71: + redR5Red71 (red R5 outer white on a team that certainly holds a red, real-game replay); round 69: + redKeyCrowd69 (red key-team outer white on the 4th proposal, real-game replay); round 68: + lakeChain68 (blue lake target, real-game replay); 2026-11-23 ruling: + redStackRate65 (= 0; baseline only); round 66: + r2InnerBlack66 (Percival / Merlin R2 on-team inner black, real-game replay); round 58: + merlinOwnRank58 (site owner 2026-11-20 ruling); round 59: + onTeamVote59; round 61: + assassinPath61, redR2Lead61 (red, real-game replay); 2026-11-23 rulings: + goLike56, merlinPublicThumb58 (= 0); round 65: + oberonNormalVote (red, real-game replay)
       for (const k of keys) expect(PROFILE_KEYS).toContain(k);
       const t = tuningForOpponent(type, DEFAULT_AGENT_TUNING);
       const changed = (Object.keys(DEFAULT_AGENT_TUNING) as AgentTuningKey[]).filter((k) => t[k] !== DEFAULT_AGENT_TUNING[k]);
@@ -55,8 +55,8 @@ describe('one baseline, small per-opponent adjustments', () => {
     // Round 78: Morgana fails on R2 with one recognised teammate (the round-46 switch) — human tables only.
     expect(HUMAN_TABLE_READING.redRankOrderR2Fix45).toBe(1);
     expect(DEFAULT_AGENT_TUNING.redRankOrderR2Fix45).toBe(0);
-    // Round 78: two recognised reds on one R3 team play exactly one fail by seat — a bot-to-bot convention, baseline only.
-    expect(DEFAULT_AGENT_TUNING.redPairOne78).toBe(4);
+    // Round 78's seat convention (two recognised reds on one R3 team play exactly one fail by seat) is off everywhere since the site owner's 2026-12-08 ruling.
+    expect(DEFAULT_AGENT_TUNING.redPairOne78).toBe(0);
     expect(HUMAN_TABLE_READING.redPairOne78).toBe(0);
     expect(PROFILE_OVERRIDES.avgHuman).toEqual(HUMAN_TABLE_READING);
     expect(PROFILE_OVERRIDES.weakHuman.blueVoteTemper57).toBe(0.5);
@@ -90,6 +90,41 @@ describe('one baseline, small per-opponent adjustments', () => {
       for (const k of steps) expect(Math.abs(Number(t[k] ?? 0) - Number(shared[k] ?? 0))).toBeLessThanOrEqual(TIER_MAX_STEP + 1e-9);
       expect(differ.filter((k) => TIER_SWITCH_KEYS.includes(k)).length).toBeLessThanOrEqual(1);
     }
+  });
+  it('round 98 A (#406, owner ruling 12/08): no red mission-card switch is on anywhere — not the seat convention (overFail98a), not the sampled card (overFail98b), not overFail98c; human tables, practice rooms and the baseline', () => {
+    expect(DEFAULT_AGENT_TUNING.overFail98a).toBe(0);
+    expect(DEFAULT_AGENT_TUNING.overFail98b).toBe(0);
+    expect(DEFAULT_AGENT_TUNING.overFail98c).toBe(0);
+    expect(tuningForOpponent('ai', DEFAULT_AGENT_TUNING).overFail98a).toBe(0);
+    for (const type of ['weakHuman', 'avgHuman', 'strongHuman'] as const) {
+      const t = tuningForOpponent(type, DEFAULT_AGENT_TUNING);
+      for (const k of ['overFail98a', 'overFail98b', 'overFail98c'] as const) {
+        expect(t[k]).toBe(0);
+        expect(PROFILE_OVERRIDES[type]).not.toHaveProperty(k);
+        expect(overridesForTable(type, { practice: true })).not.toHaveProperty(k);
+        expect(PROFILE_KEYS).not.toContain(k);
+        expect(PRACTICE_ROOM_KEYS).not.toContain(k);
+      }
+      // B and C are for practice rooms only (below): a plain human table keeps them off.
+      expect(t.engineCopyGuard98).toBe(0);
+      expect(t.neiHeiRepeat98).toBe(0);
+    }
+  });
+  it('round 98 B, C (#406): practice rooms add engineCopyGuard98=0.9 and neiHeiRepeat98=1 on top of the table reading; nothing else', () => {
+    expect(PRACTICE_ROOM_READING).toEqual({ engineCopyGuard98: 0.9, neiHeiRepeat98: 1 });
+    expect(Object.keys(PRACTICE_ROOM_READING).sort()).toEqual([...PRACTICE_ROOM_KEYS].sort());
+    for (const k of PRACTICE_ROOM_KEYS) {
+      expect(DEFAULT_AGENT_TUNING[k]).toBe(0);
+      expect(PROFILE_KEYS).not.toContain(k);
+    }
+    expect(DEFAULT_AGENT_TUNING.engineCopyKeep98).toBe(0);
+    for (const type of ['weakHuman', 'avgHuman', 'strongHuman'] as const) {
+      expect(overridesForTable(type)).toBe(PROFILE_OVERRIDES[type]);
+      expect(overridesForTable(type, { practice: false })).toBe(PROFILE_OVERRIDES[type]);
+      expect(overridesForTable(type, { practice: true })).toEqual({ ...PROFILE_OVERRIDES[type], engineCopyGuard98: 0.9, neiHeiRepeat98: 1 });
+    }
+    // An all-bot table is the baseline, practice room or not.
+    expect(overridesForTable('ai', { practice: true })).toEqual({});
   });
   it('the baseline keeps the environment overrides (deploy-time switches still apply under a profile)', () => {
     vi.stubEnv('AVALON_TUNING_LOYAL_RATIONALITY_50', '0');
@@ -194,6 +229,34 @@ describe('wiring', () => {
     server.botAgents.set('p1', new HeuristicAgent('p1'));
     expect(server.applyOpponentProfile(allBots)).toBe('ai');
     expect((server.botAgents.get('p2') as HeuristicAgent).tuning).toEqual(getDefaultAgentTuning());
+  });
+  it('a practice room (PRACTICE-…) plays the table reading plus the practice-room switches; a normal room with humans does not', () => {
+    type Srv = { botAgents: Map<string, AvalonAgent>; tableStrengthOf: (n: readonly string[]) => number | null; applyOpponentProfile(r: Room): string };
+    const make = (): Srv => {
+      const srv = new GameServer(new SocketIOServer(createServer())) as unknown as Srv;
+      srv.tableStrengthOf = () => null;
+      for (let i = 2; i <= 10; i++) srv.botAgents.set(`p${i}`, new HeuristicAgent(`p${i}`));
+      return srv;
+    };
+    let server = make();
+    const practice = { ...room(1), id: 'PRACTICE-TEST01' } as Room;
+    expect(server.applyOpponentProfile(practice)).toBe('avgHuman');
+    const t = (server.botAgents.get('p2') as HeuristicAgent).tuning;
+    for (const [k, val] of Object.entries(PROFILE_OVERRIDES.avgHuman)) expect(t[k as AgentTuningKey]).toBe(val);
+    expect(t.engineCopyGuard98).toBe(0.9);
+    expect(t.neiHeiRepeat98).toBe(1);
+    expect(t.overFail98a).toBe(0);
+    expect(t.overFail98b).toBe(0);
+    expect(t.overFail98c).toBe(0);
+
+    server = make();
+    const normal = room(1);
+    expect(server.applyOpponentProfile(normal)).toBe('avgHuman');
+    const n = (server.botAgents.get('p2') as HeuristicAgent).tuning;
+    expect(n.engineCopyGuard98).toBe(0);
+    expect(n.neiHeiRepeat98).toBe(0);
+    expect(n.overFail98a).toBe(0);
+    expect(n.overFail98b).toBe(0);
   });
   it('the simulation (human records) reads with the human profile', () => {
     expect(SIM_OPPONENT).toBe('avgHuman');

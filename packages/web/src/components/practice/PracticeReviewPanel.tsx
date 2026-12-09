@@ -198,7 +198,7 @@ function ReviewBody({ trace, room, currentPlayerId, hideHistoryNote, botSeat, se
     }
     setWholeOpen((n) => (n > 0 ? 0 : Date.now()));
   };
-  const winnerText = trace.winner === 'good' ? t('winnerGood') : trace.winner === 'evil' ? t('winnerEvil') : '';
+  const winnerText = trace.unfinished ? t('historyUnfinished') : trace.winner === 'good' ? t('winnerGood') : trace.winner === 'evil' ? t('winnerEvil') : '';
   const reasonText = trace.endReason ? t(`endReason.${trace.endReason}`, { defaultValue: '' }) : '';
 
   return (

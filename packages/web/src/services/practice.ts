@@ -102,6 +102,9 @@ export interface PracticeTracePayload {
   /** 玩家坐哪個座位（1-based；舊版伺服器沒有）。 */
   humanSeat?: number;
   endedAt?: number;
+  /** 「我的練習局」：沒打完的局（打到一半房間就清掉了）。 */
+  unfinished?: boolean;
+  unfinishedReason?: PracticeUnfinishedReason;
   /** 「我的練習局」：這局存了沒、連結用的讀取碼（舊版伺服器沒有）。 */
   history?: PracticeHistoryInfo;
   /** 派票紀錄（從「我的練習局」打開的局才有；id 是 `s{座位}`，對到 seats 的 playerId）。 */
@@ -124,6 +127,8 @@ export interface PracticeHistoryInfo {
   maxGames: number;
 }
 
+export type PracticeUnfinishedReason = 'idle' | 'left' | 'replaced' | 'abandoned' | 'closed';
+
 /** 「我的練習局」列表上的一局。 */
 export interface PracticeGameSummary {
   gameId: string;
@@ -136,6 +141,9 @@ export interface PracticeGameSummary {
   knights: string[];
   decisionCount: number;
   flaggedCount: number;
+  /** 沒打完的局（沒有這欄 = 已完成）。 */
+  unfinished?: boolean;
+  unfinishedReason?: PracticeUnfinishedReason;
 }
 
 export interface PracticeHistoryList {

@@ -591,6 +591,15 @@ class ParsedGame:
     date: str  # 日期時間 YYYY/MM/DD
     game_no: str  # 場次
     date_from_title: bool
+    # Seats whose name carries the recorder's seat suffix because another seat of this game has the
+    # same name (站長 2026-12-08 方案 a; see _names). Empty for nearly every game.
+    seat_marked: frozenset[str] = frozenset()
+
+    def stat_names(self) -> dict[str, str]:
+        """seat -> the name 戰績 counts (玩1..玩0 of the Discord匯入 row, dedupe, 新玩家): `names`
+        without the seat suffix on the seat_marked seats. 「路人甲（3家）」 is how that seat is shown
+        in this one game, never a player of its own."""
+        return {s: (strip_seat_suffix(n, s) if s in self.seat_marked else n) for s, n in self.names.items()}
 
     def text(self) -> str:
         """文字記錄: one proposal / mission / lake per line (the 牌譜 format)."""
@@ -815,7 +824,19 @@ def _outcome(rounds: list[Round], config: str, tags: Sequence[str], target: str 
     return outcome, target or ""
 
 
-def _names(footer: list[Item]) -> dict[str, str]:
+# 「路人甲（3家）」: the seat suffix scripts/signagePaipu.ts (seatSuffix) writes after a name that two
+# seats of one game share. Full- or half-width brackets; the seat is 1..9 or 0 (seat 10).
+_SEAT_SUFFIX_RE = re.compile(r"^(.*\S)\s*[（(]\s*([0-9])\s*家\s*[)）]$")
+
+
+def strip_seat_suffix(name: str, seat: str) -> str:
+    """`name` without its 「（N家）」 suffix when N is `seat` (and a name is left); else `name`."""
+    m = _SEAT_SUFFIX_RE.match(name)
+    return gc.normalize_player_name(m.group(1)) if m and m.group(2) == seat else name
+
+
+def _names(footer: list[Item]) -> tuple[dict[str, str], frozenset[str]]:
+    """(seat -> name as posted, seats marked with a seat suffix that tells apart one name on two seats)."""
     names: dict[str, str] = {}
     lines: dict[str, int] = {}
     for item in footer:
@@ -832,15 +853,33 @@ def _names(footer: list[Item]) -> dict[str, str]:
     # One player on two seats: the same gc.player_identity_key (who a player is for the cache —
     # "Nova" and "ｎｏｖａ" are one player, "Straße" and "STRASSE" two, and so are an old name in
     # player_aliases.json and its official name). The names are written as posted, never renamed.
-    keys: dict[str, str] = {}
-    for seat, name in names.items():  # post order
-        key = gc.player_identity_key(name)
+    #
+    # 站長 2026-12-08 方案 (a): two different people with the same nickname in one game. The recorder
+    # writes every one of them as 「名字（N家）」 (N = that line's own seat); such a group is let through,
+    # the names are shown as posted and 戰績 gets the name without the suffix (ParsedGame.stat_names),
+    # so no new player appears. One of the group unmarked, or a suffix naming another seat: skipped
+    # as before. A suffix on a name nobody else has is just part of that name.
+    def key_of(name: str) -> str:
         if gc.is_pedia_bot_name(name):  # 百科AI_1、百科AI_2：不同座位的機器人（player_aliases.json 把它們併成「百科AI」）
-            key = gc.player_name_key(name)
+            return gc.player_name_key(name)
+        return gc.player_identity_key(name)
+
+    bare = {seat: strip_seat_suffix(name, seat) for seat, name in names.items()}  # post order
+    groups: dict[str, list[str]] = {}
+    for seat in names:
+        groups.setdefault(key_of(bare[seat]), []).append(seat)
+    marked = frozenset(seat for seats in groups.values() if len(seats) > 1 for seat in seats
+                       if bare[seat] != names[seat])
+    keys: dict[str, str] = {}
+    for seat, name in names.items():
+        key = f"{key_of(bare[seat])}\x00{seat}" if seat in marked else key_of(name)
         if key in keys:
             raise SkipPost(SKIP_NAMES_MALFORMED, lines[seat])
         keys[key] = seat
-    return {s: names[s] for s in SEATS}
+    for seats in groups.values():  # a marked name next to the same name unmarked
+        if len(seats) > 1 and not marked.issuperset(seats):
+            raise SkipPost(SKIP_NAMES_MALFORMED, lines[next((s for s in seats[1:] if s not in marked), seats[1])])
+    return {s: names[s] for s in SEATS}, marked
 
 
 def title_date(title: str, created: dt.datetime) -> tuple[str, str, bool]:
@@ -933,7 +972,7 @@ def parse_post(post: Post, content: str | None) -> ParsedGame:
         line_outcome, result_line = _result_line(footer)
         outcome, kill = _outcome(rounds, config, post.tags, target, marked_none, assassin_line,
                                  line_outcome, result_line)
-        names = _names(footer)
+        names, seat_marked = _names(footer)
     except SkipPost as exc:
         if exc.reason == SKIP_NO_RECORD and not meant_as_record(post, lines):
             raise SkipPost(SKIP_NOT_A_RECORD) from None
@@ -948,6 +987,7 @@ def parse_post(post: Post, content: str | None) -> ParsedGame:
     return ParsedGame(
         rounds=rounds, lakes=lakes, config=config, names=names, outcome=outcome, kill=kill,
         category=category, date=date, game_no=game_no, date_from_title=from_title,
+        seat_marked=seat_marked,
     )
 
 
@@ -1031,11 +1071,12 @@ def row_cells(post: Post, game: ParsedGame, signature: str = "") -> dict[str, st
     """Every Discord匯入 cell this script writes for a post, by column name (匯入時間 and 更新時間
     aside, which say when)."""
     text = game.text()
-    cols = derive_columns(text, game.config, game.names)
+    names = game.stat_names()  # 戰績用的名字：撞名的座位後綴不寫進試算表
+    cols = derive_columns(text, game.config, names)
     cols.update({
         "流水號": f"D{post.id}", "文字記錄": text, "配置": game.config, "刺殺": game.kill,
         "分類": game.category, "日期時間": game.date, "場次": game.game_no, "結果": game.outcome,
-        **{gc.PLAYER_COLUMNS[s]: game.names[s] for s in SEATS},
+        **{gc.PLAYER_COLUMNS[s]: names[s] for s in SEATS},
         "discord_post_id": post.id, "discord_title": post.title,
         "discord_tags": "、".join(post.tags), HASH_COLUMN: signature,
     })
@@ -1259,7 +1300,7 @@ def plan_import(
         if fp in sheet.fingerprints:
             report.in_sheet += 1
             report.note(post, "already in 牌譜")
-        elif sheet.near_duplicate(game.config, text, game.names):
+        elif sheet.near_duplicate(game.config, text, game.stat_names()):
             report.near_dup_sheet += 1
             report.note(post, "near-duplicate of a 牌譜 game")
         elif TAG_RECORDED in post.tags:
@@ -1281,7 +1322,7 @@ def plan_import(
             report.note(post, "new")
             report.bot_games += game.category == gc.BOT_CATEGORY
             report.date_from_post_time += not game.date_from_title
-            unknown_names.update(key for key in map(gc.player_identity_key, game.names.values())
+            unknown_names.update(key for key in map(gc.player_identity_key, game.stat_names().values())
                                  if key and key not in sheet.names and key not in imported.names)
     report.new_unknown_names = len(unknown_names)
     return report

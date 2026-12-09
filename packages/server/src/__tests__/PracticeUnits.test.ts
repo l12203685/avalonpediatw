@@ -289,12 +289,12 @@ describe('explain (read-only reasons)', () => {
     expect(ex.suspectsLabel).toBe('紅方嫌疑');
     expect(ex.suspects).toHaveLength(3);
     expect(ex.suspects.map((s) => s.seat).some((seat) => [2, 5, 6].includes(seat))).toBe(true);
-    // Under vitest HeuristicAgent's lazy forward require fails → baseline path, and the text says so.
-    expect(isForwardRoutingActive()).toBe(false);
-    expect(ex.rule).toBe('基準策略（HeuristicAgent；前向推理未啟用）');
-    // With forward routing (the compiled server), an R2 vote is the R1–R2 delegation.
-    expect(replayRule(o, agent, { type: 'team_vote', vote: false }, { forwardActive: true })?.rule)
-      .toBe('R1–R2 只投正常票（在隊上贊成、不在隊上反對）');
+    // Issue #475: static ES import keeps vitest aligned with tsx / compiled server (forward routing active).
+    expect(isForwardRoutingActive()).toBe(true);
+    expect(ex.rule).toBe('R1–R2 只投正常票（在隊上贊成、不在隊上反對）');
+    // Explicitly passing forwardActive: false still reports the baseline-disabled explanation.
+    expect(replayRule(o, agent, { type: 'team_vote', vote: false }, { forwardActive: false })?.rule)
+      .toBe('基準策略（HeuristicAgent；前向推理未啟用）');
   });
 
   it('forward replay reports the pipeline score and flags a mismatching action', () => {

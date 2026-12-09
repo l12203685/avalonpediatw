@@ -35,7 +35,7 @@ describe('redRankOrder', () => {
     }
   });
   it('switch off: the old production behaviour (Mordred fails too)', () => {
-    // round 78: the baseline's R3 seat convention (redPairOne78=4) also decides this card, so switch it off too to see the old behaviour
+    // round 78's R3 seat convention (redPairOne78=4, off again in the baseline since 2026-12-08) also decides this card, so keep it off to see the old behaviour
     expect(card('mordred', 'P2', 3, { ...DEFAULT_AGENT_TUNING, redRankOrder: false, redPairOne78: 0 })).toBe('fail');
   });
 });

@@ -4,8 +4,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  addMyReport, countByStatus, feedbackPage, filterCount, filterReports, isReportsHash, pageLabel, parseMyReports, reportDateText,
-  reportLinkText, sortNewest, type PublicReport as WebReport,
+  addMyReport, boardNeedsLogin, categoryOf, countByCategory, isLoggedInPlayer, parseBoardDraft, shouldReturnToBoard, BOARD_RETURN_TTL_MS, countByStatus, feedbackPage, filterByCategory, filterCount, filterReports, isReportsHash, isThreadCode,
+  pageLabel, parseMyReports, reportDateText, reportLinkText, sortNewest, type PublicReport as WebReport,
 } from '../../../web/src/utils/reports';
 import { PUBLIC_STATS_STATES, parseStatsHash } from '../../../web/src/utils/statsLinks';
 import type { PublicReport } from '../services/reportBoard';
@@ -76,5 +76,49 @@ describe('#reports 深連結', () => {
     }
     expect(isReportsHash('#records')).toBe(false);
     expect(PUBLIC_STATS_STATES.has('reports')).toBe(true);
+  });
+});
+
+describe('留言板：分類（站長 2026-12-08）', () => {
+  // 伺服器格式（含 replies）直接餵網站函式：型別要對得上
+  const question: PublicReport = { ...base, id: 'R0000009', kind: 'question', kindLabel: '提問', name: '星野路', replies: [{ createdAt: '2026-12-08T04:00:00.000Z', source: 'line', text: '先看票', name: '測試玩家' }] };
+  const board: WebReport[] = [question, base, { ...base, id: 'R0000007', kind: 'suggestion' }, { ...base, id: 'R0000008', kind: 'correction' }, { ...base, id: 'R0000006', kind: null }];
+
+  it('提問／回報問題（錯誤、文章內容、牌譜更正、認不得的）／功能建議', () => {
+    expect((['question', 'bug', 'content', 'correction', 'suggestion', null] as const).map((k) => categoryOf(k)))
+      .toEqual(['question', 'problem', 'problem', 'problem', 'suggestion', 'problem']);
+    expect(countByCategory(board)).toEqual({ all: 5, question: 1, problem: 3, suggestion: 1 });
+    expect(filterByCategory(board, 'question').map((r) => r.id)).toEqual(['R0000009']);
+    expect(filterByCategory(board, 'all')).toHaveLength(5);
+    expect(filterByCategory(board, 'question')[0].replies?.[0].text).toBe('先看票');
+  });
+
+  it('登入按鈕的顯示條件：留言板開著而且沒登入（訪客不算登入）；關著 → 不用登入', () => {
+    expect(isLoggedInPlayer({ provider: 'github' })).toBe(true);
+    expect(isLoggedInPlayer({ provider: 'guest' })).toBe(false);
+    expect(isLoggedInPlayer({})).toBe(false);
+    expect(isLoggedInPlayer(null)).toBe(false);
+    expect(boardNeedsLogin(true, null)).toBe(true);
+    expect(boardNeedsLogin(true, { provider: 'guest' })).toBe(true);
+    expect(boardNeedsLogin(true, { provider: 'discord' })).toBe(false);
+    expect(boardNeedsLogin(false, null)).toBe(false);
+    expect(boardNeedsLogin(false, { provider: 'guest' })).toBe(false);
+  });
+
+  it('去登入前的草稿與回來的地方', () => {
+    expect(parseBoardDraft(JSON.stringify({ thread: '', type: 'question', message: '怎麼表態' }))).toEqual({ thread: '', type: 'question', message: '怎麼表態' });
+    expect(parseBoardDraft(JSON.stringify({ thread: 'R1KZ8Q4M7', message: '先看票' }))).toEqual({ thread: 'R1KZ8Q4M7', type: undefined, message: '先看票' });
+    for (const bad of [null, '', 'x', '{}', JSON.stringify({ thread: 'abc', message: 'x' }), JSON.stringify({ thread: '', message: '  ' })]) expect(parseBoardDraft(bad)).toBeNull();
+    const t0 = Date.UTC(2026, 11, 8, 4);
+    expect(shouldReturnToBoard(String(t0), t0 + 60_000)).toBe(true);
+    expect(shouldReturnToBoard(String(t0), t0 + BOARD_RETURN_TTL_MS)).toBe(false);
+    expect(shouldReturnToBoard(null, t0)).toBe(false);
+    expect(shouldReturnToBoard('abc', t0)).toBe(false);
+  });
+
+  it('代號格式', () => {
+    expect(isThreadCode('R1KZ8Q4M7')).toBe(true);
+    expect(isThreadCode('r1kz8q4m7')).toBe(false);
+    expect(isThreadCode('C1KZ8Q4M7')).toBe(false);
   });
 });

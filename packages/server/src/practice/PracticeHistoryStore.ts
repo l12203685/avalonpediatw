@@ -48,6 +48,12 @@ function columnLetter(n: number): string {
 }
 const LAST_COLUMN = columnLetter(COLUMNS);
 
+/**
+ * 沒打完的練習局為什麼結束（站長 2026-12-08 裁定：沒打完的練習局也存）：
+ *   idle 閒置過期；left 玩家按了離開；replaced 玩家開了新的一局、舊的被換掉；abandoned 雙人瓦「結束這一局」；closed 其他清掉的路徑。
+ */
+export type PracticeUnfinishedReason = 'idle' | 'left' | 'replaced' | 'abandoned' | 'closed';
+
 /** 列表上一局的樣子（不含任何決策內容）。 */
 export interface PracticeGameSummary {
   gameId: string;
@@ -63,6 +69,9 @@ export interface PracticeGameSummary {
   flaggedCount: number;
   /** 雙人瓦的局（列表上標出來）。 */
   duo?: boolean;
+  /** 沒打完的局（列表上標「未完成」）。舊紀錄沒有這欄 = 已完成。 */
+  unfinished?: true;
+  unfinishedReason?: PracticeUnfinishedReason;
 }
 
 /** 一個座位的 id 在紀錄裡寫成 `s1`…`s10`（不存帳號 id）。 */
@@ -93,6 +102,17 @@ export interface PracticeGameRecord {
   decisionsWritten: boolean;
   /** 雙人瓦：這一局兩邊各自的結果（這份紀錄主人的角度；practice/duo.ts）。 */
   duo?: DuoGameSummary;
+  /**
+   * 沒有這欄（舊紀錄）= 已完成。`unfinished` = 房間在打完前就結束（閒置過期、離開、被換掉…），內容是到那一刻為止；
+   * `endedAt` 是結束的時間、`winner` 一定是 null。未完成的局不進任何統計、訓練、評分（用 `isUnfinishedRecord` 排除）。
+   */
+  status?: 'finished' | 'unfinished';
+  unfinishedReason?: PracticeUnfinishedReason;
+}
+
+/** 這一局沒打完嗎（舊紀錄沒有 status → 已完成）。 */
+export function isUnfinishedRecord(rec: Pick<PracticeGameRecord, 'status'>): boolean {
+  return rec.status === 'unfinished';
 }
 
 export function summarizeRecord(rec: PracticeGameRecord): PracticeGameSummary {
@@ -110,6 +130,7 @@ export function summarizeRecord(rec: PracticeGameRecord): PracticeGameSummary {
     decisionCount: rec.entries.length,
     flaggedCount: rec.flaggedEntryIds.length,
     ...(rec.duo ? { duo: true } : {}),
+    ...(isUnfinishedRecord(rec) ? { unfinished: true as const, ...(rec.unfinishedReason ? { unfinishedReason: rec.unfinishedReason } : {}) } : {}),
   };
 }
 
@@ -275,6 +296,8 @@ export class PracticeHistoryStore {
       if (!cells) return false;
       const index = await this.loadIndex();
       const existing = index.find((r) => r.gameId === stored.record.gameId);
+      // 同一局只留一筆：已經是完成版，就不讓晚到的「未完成」蓋回去（反過來——完成蓋掉未完成——照常）。
+      if (existing && isUnfinishedRecord(stored.record) && existing.summary && !existing.summary.unfinished) return true;
       if (existing) {
         await this.sheets.updateValues(a1Range(this.tab, `A${existing.row}:${LAST_COLUMN}${existing.row}`), [cells]);
         existing.ownerKey = stored.ownerKey;
@@ -425,6 +448,8 @@ export function buildPracticeGameRecord(args: {
   room: Room;
   session: Pick<PracticeSession, 'roomId' | 'ownerId' | 'createdAt' | 'endedAt' | 'entries' | 'flaggedEntryIds' | 'exploit' | 'exploitDecisionsWritten'>;
   seats: readonly PracticeSeatInfo[];
+  /** 房間在打完前就清掉：寫成「未完成」（結束時間 = 這一刻、沒有勝負）。 */
+  unfinished?: { reason: PracticeUnfinishedReason; at?: number };
 }): PracticeGameRecord {
   const { room, session } = args;
   const ids = Object.keys(room.players);
@@ -441,13 +466,15 @@ export function buildPracticeGameRecord(args: {
   const humanSeat = ids.indexOf(session.ownerId) + 1;
   const assassinTarget = room.assassinTargetId ? ids.indexOf(room.assassinTargetId) + 1 : 0;
   const exploit = session.exploit ? { ...session.exploit, flags: [...session.exploit.flags], pending: null } : null;
+  const unfinished = args.unfinished;
   return {
     v: 1,
     gameId: session.roomId,
     startedAt: session.createdAt,
-    endedAt: session.endedAt ?? Date.now(),
-    winner: room.evilWins === true ? 'evil' : room.evilWins === false ? 'good' : null,
-    ...(room.endReason ? { endReason: room.endReason } : {}),
+    endedAt: unfinished ? unfinished.at ?? Date.now() : session.endedAt ?? Date.now(),
+    winner: unfinished ? null : room.evilWins === true ? 'evil' : room.evilWins === false ? 'good' : null,
+    ...(!unfinished && room.endReason ? { endReason: room.endReason } : {}),
+    ...(unfinished ? { status: 'unfinished' as const, unfinishedReason: unfinished.reason } : {}),
     humanSeat,
     seats: args.seats.map((s) => ({ ...s, playerId: seatKey(s.seat), name: s.isBot ? s.name : '' })),
     voteHistory: (room.voteHistory ?? []).map((v) => ({ ...v, leader: key(v.leader), team: keys(v.team), votes: votes(v.votes) })),

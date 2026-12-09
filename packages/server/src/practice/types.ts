@@ -161,6 +161,9 @@ export interface PracticeTracePayload {
   humanSeat?: number;
   /** 局結束的時間（epoch ms）。 */
   endedAt?: number;
+  /** 「我的練習局」：這局沒打完（房間在打完前清掉）；內容是到那一刻為止、沒有勝負。 */
+  unfinished?: boolean;
+  unfinishedReason?: 'idle' | 'left' | 'replaced' | 'abandoned' | 'closed';
   /** 「我的練習局」：這局存了沒、連結用的讀取碼（只給這局的玩家）。 */
   history?: PracticeHistoryInfo;
   /** 派票紀錄（「我的練習局」讀回來的局才有；id 都是 `s{座位}`，對到 seats 的 playerId）。 */

@@ -5,7 +5,19 @@
  *
  *   pnpm --filter @avalon/server exec tsx scripts/assassinModel.ts \
  *     [--write] [--json out.json] [--cache PATH] [--train-share 0.7] \
- *     [--l2 auto|VALUE] [--folds 5] [--iters 3000]
+ *     [--l2 auto|VALUE] [--folds 5] [--iters 3000] \
+ *     [--source sheets|gamedb] [--out FILE]
+ *
+ * `--source gamedb` (2026-12-08, 站長裁定「改用總庫重算」): the same procedure on
+ * the game database `game_db.json` (`benchmark/tableGames.ts`) instead of the
+ * frozen `sheets_cache.json` snapshot. Same sampling as before (every replayable
+ * 10-player game with a recorded assassination target; no strength or date
+ * filter), same split rule (the ids differ, so the buckets do too). `--write`
+ * then goes to `assassinModelWeights.gamedb.ts` (export
+ * `ASSASSIN_MODEL_WEIGHTS_GAMEDB`), never to the current weights file; the
+ * runtime reads it only with `AVALON_AI_TABLES=gamedb` (`aiTableSource.ts`).
+ * The version line carries the latest game date and the input digest, not the
+ * day of the run: the same database gives byte-identical output.
  *
  * Data: every replayable game (`parseReplayGame`) that reached three blue
  * and has a recorded assassination target. Label = the real Merlin seat;
@@ -36,18 +48,25 @@ import { HeuristicAgent } from '../src/ai/HeuristicAgent';
 import { LEGACY_AGENT_TUNING } from '../src/ai/AgentTuning';
 import {
   ASSASSIN_FEATURE_NAMES,
-  assassinCandidateFeatures,
   pickAssassinTargetByModel,
   type AssassinModelWeights,
 } from '../src/ai/assassin/AssassinModel';
+import {
+  buildExample, dot, evaluate, fitAssassinWeights, renderAssassinWeightsTs, standardise, wilson,
+  type Eval, type Example,
+} from '../src/ai/assassin/assassinTrain';
 import { replaySeat, ruleAssassinate } from '../src/ai/benchmark/agreement';
-import { buildReplayObservation, seatId, seatOfId } from '../src/ai/benchmark/replayObservation';
-import { campOf, parseReplayGame, rowsFromSheet, type ReplayGame } from '../src/ai/benchmark/sheetsReplay';
+import { buildReplayObservation, seatOfId } from '../src/ai/benchmark/replayObservation';
+import { loadTableGames, parseTableDataSource, type TableDataSource } from '../src/ai/benchmark/tableGames';
 
 interface Args {
   write: boolean;
   json?: string;
-  cache: string;
+  /** Input file; default `sheets_cache.json` / `game_db.json` by `source`. */
+  cache?: string;
+  source: TableDataSource;
+  /** `--write` target; default by `source`. */
+  out?: string;
   trainShare: number;
   l2: number | 'auto';
   folds: number;
@@ -57,7 +76,7 @@ interface Args {
 function parseArgs(argv: string[]): Args {
   const args: Args = {
     write: false,
-    cache: path.resolve(__dirname, '..', 'sheets_cache.json'),
+    source: 'sheets',
     trainShare: 0.7,
     l2: 'auto',
     folds: 5,
@@ -74,6 +93,8 @@ function parseArgs(argv: string[]): Args {
       case '--write': args.write = true; break;
       case '--json': args.json = next(); break;
       case '--cache': args.cache = path.resolve(next()); break;
+      case '--source': args.source = parseTableDataSource(next()); break;
+      case '--out': args.out = path.resolve(next()); break;
       case '--train-share': args.trainShare = Number.parseFloat(next()); break;
       case '--l2': { const v = next(); args.l2 = v === 'auto' ? 'auto' : Number.parseFloat(v); break; }
       case '--folds': args.folds = Number.parseInt(next(), 10); break;
@@ -86,163 +107,6 @@ function parseArgs(argv: string[]): Args {
     }
   }
   return args;
-}
-
-// ── Data ───────────────────────────────────────────────────────
-
-function fnv1a(input: string): number {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < input.length; i++) {
-    h ^= input.charCodeAt(i);
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  return h >>> 0;
-}
-
-interface Example {
-  game: ReplayGame;
-  assassinSeat: number;
-  merlinSeat: number;
-  humanSeat: number;
-  /** Candidate ids (good seats), seat order. */
-  candidates: string[];
-  /** rows[i] = features of candidates[i]. */
-  rows: number[][];
-  /** Index of Merlin in `candidates`. */
-  label: number;
-  bucket: number;
-}
-
-function buildExample(game: ReplayGame): Example | null {
-  if (game.assassinTargetSeat === undefined) return null;
-  const assassinSeat = game.seatRoles.indexOf('assassin') + 1;
-  const merlinSeat = game.seatRoles.indexOf('merlin') + 1;
-  if (assassinSeat === 0 || merlinSeat === 0) return null;
-  const obs = buildReplayObservation(game, assassinSeat, { kind: 'assassination' });
-  const candidates = game.seatRoles
-    .map((r, i) => ({ r, id: seatId(i + 1) }))
-    .filter(({ r }) => campOf(r) === 'good')
-    .map(({ id }) => id);
-  const rows = candidates.map((id) => assassinCandidateFeatures(obs, id));
-  return {
-    game,
-    assassinSeat,
-    merlinSeat,
-    humanSeat: game.assassinTargetSeat,
-    candidates,
-    rows,
-    label: candidates.indexOf(seatId(merlinSeat)),
-    bucket: fnv1a(`assassin|${game.id}`) % 100,
-  };
-}
-
-// ── Model ──────────────────────────────────────────────────────
-
-interface Standardiser {
-  mean: number[];
-  std: number[];
-}
-
-function fitStandardiser(examples: readonly Example[]): Standardiser {
-  const d = ASSASSIN_FEATURE_NAMES.length;
-  const mean = new Array<number>(d).fill(0);
-  const std = new Array<number>(d).fill(0);
-  let n = 0;
-  for (const ex of examples) for (const row of ex.rows) {
-    n++;
-    for (let j = 0; j < d; j++) mean[j] += row[j];
-  }
-  for (let j = 0; j < d; j++) mean[j] /= Math.max(1, n);
-  for (const ex of examples) for (const row of ex.rows) {
-    for (let j = 0; j < d; j++) std[j] += (row[j] - mean[j]) ** 2;
-  }
-  for (let j = 0; j < d; j++) {
-    std[j] = Math.sqrt(std[j] / Math.max(1, n - 1));
-    if (!(std[j] > 1e-9)) std[j] = 1;
-  }
-  return { mean, std };
-}
-
-function standardise(ex: Example, s: Standardiser): number[][] {
-  return ex.rows.map((row) => row.map((v, j) => (v - s.mean[j]) / s.std[j]));
-}
-
-function softmax(scores: readonly number[]): number[] {
-  const max = Math.max(...scores);
-  const exps = scores.map((v) => Math.exp(v - max));
-  const z = exps.reduce((a, b) => a + b, 0);
-  return exps.map((e) => e / z);
-}
-
-function dot(w: readonly number[], x: readonly number[]): number {
-  let s = 0;
-  for (let i = 0; i < w.length; i++) s += w[i] * x[i];
-  return s;
-}
-
-/** Conditional logit by full-batch Adam. Returns standardised-scale weights. */
-function train(xs: readonly number[][][], labels: readonly number[], l2: number, iters: number): number[] {
-  const d = ASSASSIN_FEATURE_NAMES.length;
-  const n = xs.length;
-  const w = new Array<number>(d).fill(0);
-  const m = new Array<number>(d).fill(0);
-  const v = new Array<number>(d).fill(0);
-  const lr = 0.05, b1 = 0.9, b2 = 0.999, eps = 1e-8;
-  for (let t = 1; t <= iters; t++) {
-    const grad = new Array<number>(d).fill(0);
-    for (let g = 0; g < n; g++) {
-      const rows = xs[g];
-      const p = softmax(rows.map((row) => dot(w, row)));
-      const y = labels[g];
-      for (let c = 0; c < rows.length; c++) {
-        const coef = (c === y ? 1 : 0) - p[c];
-        for (let j = 0; j < d; j++) grad[j] -= coef * rows[c][j];
-      }
-    }
-    for (let j = 0; j < d; j++) {
-      const gj = grad[j] / n + l2 * w[j];
-      m[j] = b1 * m[j] + (1 - b1) * gj;
-      v[j] = b2 * v[j] + (1 - b2) * gj * gj;
-      const mh = m[j] / (1 - b1 ** t);
-      const vh = v[j] / (1 - b2 ** t);
-      w[j] -= (lr * mh) / (Math.sqrt(vh) + eps);
-    }
-  }
-  return w;
-}
-
-interface Eval {
-  n: number;
-  hits: number;
-  top2: number;
-  /** Mean log P(Merlin). */
-  logLik: number;
-  wilson: { rate: number; low: number; high: number };
-}
-
-function wilson(k: number, n: number): { rate: number; low: number; high: number } {
-  if (n === 0) return { rate: 0, low: 0, high: 0 };
-  const z = 1.959964;
-  const p = k / n;
-  const denom = 1 + (z * z) / n;
-  const centre = (p + (z * z) / (2 * n)) / denom;
-  const half = (z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))) / denom;
-  return { rate: p, low: Math.max(0, centre - half), high: Math.min(1, centre + half) };
-}
-
-function evaluate(w: readonly number[], xs: readonly number[][][], labels: readonly number[]): Eval {
-  let hits = 0, top2 = 0, logLik = 0;
-  for (let g = 0; g < xs.length; g++) {
-    const scores = xs[g].map((row) => dot(w, row));
-    const p = softmax(scores);
-    const y = labels[g];
-    logLik += Math.log(Math.max(p[y], 1e-12));
-    const order = scores.map((s, i) => ({ s, i })).sort((a, b) => b.s - a.s || a.i - b.i);
-    if (order[0].i === y) hits++;
-    if (order[0].i === y || order[1]?.i === y) top2++;
-  }
-  const n = xs.length;
-  return { n, hits, top2, logLik: n === 0 ? 0 : logLik / n, wilson: wilson(hits, n) };
 }
 
 function pct(x: number): string {
@@ -297,16 +161,11 @@ function baselineHits(examples: readonly Example[], model: AssassinModelWeights)
 function main(): void {
   const args = parseArgs(process.argv.slice(2));
   const started = Date.now();
-  const data = JSON.parse(fs.readFileSync(args.cache, 'utf8')) as Record<string, string[][]>;
-  const rows = rowsFromSheet(data['牌譜'] ?? []);
-  let replayable = 0;
+  const loaded = loadTableGames(args.source, path.resolve(__dirname, '..'), args.cache);
+  const replayable = loaded.games.length;
   const examples: Example[] = [];
-  for (const row of rows) {
-    if (!(row['文字記錄'] ?? '').trim()) continue;
-    const res = parseReplayGame(row);
-    if (!res.ok) continue;
-    replayable++;
-    const ex = buildExample(res.game);
+  for (const game of loaded.games) {
+    const ex = buildExample(game);
     if (ex) examples.push(ex);
   }
   const trainCut = Math.round(args.trainShare * 100);
@@ -314,50 +173,27 @@ function main(): void {
   const testSet = examples.filter((e) => e.bucket >= trainCut);
   console.log(`replayable games ${replayable}; with assassination ${examples.length}; train ${trainSet.length}; test ${testSet.length}`);
 
-  const scaler = fitStandardiser(trainSet);
+  const fit = fitAssassinWeights(trainSet, {
+    l2: args.l2, folds: args.folds, iters: args.iters,
+    onCvRow: (row) => console.log(`  cv λ=${row.l2}: mean log-lik ${row.logLik.toFixed(4)}, hit ${pct(row.hit)}`),
+  });
+  const { scaler, w, l2 } = fit;
+  const cvRows = fit.cv;
+  if (args.l2 === 'auto') console.log(`chosen λ=${l2}`);
   const xTrain = trainSet.map((e) => standardise(e, scaler));
   const yTrain = trainSet.map((e) => e.label);
   const xTest = testSet.map((e) => standardise(e, scaler));
   const yTest = testSet.map((e) => e.label);
-
-  // λ by k-fold CV on the training games (fold = hash bucket).
-  let l2 = typeof args.l2 === 'number' ? args.l2 : 0.01;
-  const cvRows: Array<{ l2: number; logLik: number; hit: number }> = [];
-  if (args.l2 === 'auto') {
-    const grid = [0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1];
-    let best = { l2: grid[0], logLik: Number.NEGATIVE_INFINITY };
-    for (const lam of grid) {
-      let ll = 0, hits = 0, n = 0;
-      for (let f = 0; f < args.folds; f++) {
-        const foldOf = (e: Example): number => fnv1a(`fold|${e.game.id}`) % args.folds;
-        const trIdx: number[] = [];
-        const vaIdx: number[] = [];
-        trainSet.forEach((e, i) => (foldOf(e) === f ? vaIdx : trIdx).push(i));
-        const w = train(trIdx.map((i) => xTrain[i]), trIdx.map((i) => yTrain[i]), lam, args.iters);
-        const ev = evaluate(w, vaIdx.map((i) => xTrain[i]), vaIdx.map((i) => yTrain[i]));
-        ll += ev.logLik * ev.n;
-        hits += ev.hits;
-        n += ev.n;
-      }
-      const row = { l2: lam, logLik: ll / n, hit: hits / n };
-      cvRows.push(row);
-      console.log(`  cv λ=${lam}: mean log-lik ${row.logLik.toFixed(4)}, hit ${pct(row.hit)}`);
-      if (row.logLik > best.logLik) best = { l2: lam, logLik: row.logLik };
-    }
-    l2 = best.l2;
-    console.log(`chosen λ=${l2}`);
-  }
-
-  const w = train(xTrain, yTrain, l2, args.iters);
   const trainEval = evaluate(w, xTrain, yTrain);
   const testEval = evaluate(w, xTest, yTest);
 
-  // Fold the standardisation into raw-scale weights (bias cancels in softmax).
+  // Standardisation folded into raw-scale weights (bias cancels in softmax).
   const rawWeights = w.map((wj, j) => wj / scaler.std[j]);
+  const stamp = args.source === 'gamedb' ? `game_db（資料到 ${loaded.lastDate}）` : '2026-10-12 sheets_cache';
   const model: AssassinModelWeights = {
-    version: `2026-10-12 sheets_cache ${examples.length} games (train ${trainSet.length}), λ=${l2}`,
+    version: `${stamp} ${examples.length} games (train ${trainSet.length}), λ=${l2}`,
     features: [...ASSASSIN_FEATURE_NAMES],
-    weights: rawWeights.map((x) => Number(x.toFixed(6))),
+    weights: fit.weights,
   };
   // Sanity: raw-scale model picks the same target as the standardised one.
   let agreeRaw = 0;
@@ -370,26 +206,11 @@ function main(): void {
   }
 
   if (args.write) {
-    const file = path.resolve(__dirname, '..', 'src', 'ai', 'assassin', 'assassinModelWeights.ts');
-    const body = [
-      '/**',
-      ' * 刺殺模型權重 — 由 `scripts/assassinModel.ts --write` 產生，請勿手改。',
-      ` * ${model.version}`,
-      ' * 測試集刺中率等數字見 docs/ai/strength_benchmark.md。',
-      ' */',
-      "import type { AssassinModelWeights } from './AssassinModel';",
-      '',
-      'export const ASSASSIN_MODEL_WEIGHTS: AssassinModelWeights = {',
-      `  version: ${JSON.stringify(model.version)},`,
-      '  features: [',
-      ...model.features.map((f) => `    ${JSON.stringify(f)},`),
-      '  ],',
-      '  weights: [',
-      ...model.weights.map((x, i) => `    ${x}, // ${model.features[i]}`),
-      '  ],',
-      '};',
-      '',
-    ].join('\n');
+    const gamedb = args.source === 'gamedb';
+    const file = args.out ?? path.resolve(__dirname, '..', 'src', 'ai', 'assassin', gamedb ? 'assassinModelWeights.gamedb.ts' : 'assassinModelWeights.ts');
+    const body = gamedb
+      ? renderAssassinWeightsTs(model, 'ASSASSIN_MODEL_WEIGHTS_GAMEDB', [`${loaded.label}；可重播 ${replayable} 局`, `inputDigest ${loaded.digest}`, '執行期要 `AVALON_AI_TABLES=gamedb` 才會讀這個檔（`aiTableSource.ts`）；和現行權重的對照量測：`scripts/aiTablesCompare.ts`。'])
+      : renderAssassinWeightsTs(model);
     fs.writeFileSync(file, body);
     console.log(`wrote ${file}`);
   }
@@ -422,8 +243,8 @@ function main(): void {
   if (args.json) {
     const out = {
       generatedBy: 'packages/server/scripts/assassinModel.ts',
-      options: { ...args, cache: path.basename(args.cache) },
-      dataset: { replayable, withAssassination: examples.length, train: trainSet.length, test: testSet.length },
+      options: { ...args, cache: args.cache ? path.basename(args.cache) : undefined, out: undefined },
+      dataset: { source: args.source, digest: loaded.digest, lastDate: loaded.lastDate, replayable, withAssassination: examples.length, train: trainSet.length, test: testSet.length },
       l2,
       cv: cvRows,
       train: trainEval,

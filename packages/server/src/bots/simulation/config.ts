@@ -47,6 +47,15 @@ export const SIM_MAX_SESSIONS_PER_CHAT = 30;
  * 不能把全站 500 題的名額擠光）。
  */
 export const SIM_MAX_SESSIONS_PER_USER = 2;
+/**
+ * 選題不重複（站長決定 #407「模擬瓦選題太常重複」，建議 (b)）：最近 14 天出過的局（不分聊天室）不再出；
+ * 同一個聊天室 30 天內出過的題（同一局的同一個位置）也不再出。指定題號／局號的不受影響；
+ * 篩完沒有題目時照順序放寬（先只擋同聊天室 30 天的題，再不行就照舊從全部出），不會因為這條開不了題。
+ */
+export const SIM_RECENT_GAME_MS = 14 * 24 * 60 * 60 * 1000;
+export const SIM_RECENT_CHAT_SPOT_MS = 30 * 24 * 60 * 60 * 1000;
+/** 「出過哪些題」最多記幾筆（存檔也是；一筆約 60 位元組）。超過就丟最舊的。 */
+export const SIM_SERVED_MAX = 2000;
 /** 同一題的指令排隊：前一個指令（算回覆＋送出）最久等這麼久，之後照樣處理。 */
 export const SIM_LOCK_WAIT_MS = 15_000;
 /**
