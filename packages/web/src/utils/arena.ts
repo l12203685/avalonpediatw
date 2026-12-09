@@ -43,7 +43,14 @@ export interface ArenaBot {
 }
 
 /** 勝率差（百分點）與 95% 區間；n = 局數。 */
-export interface ArenaPaired { n: number; diff: number; low: number; high: number; complete: boolean }
+export interface ArenaPaired {
+  n: number; diff: number; low: number; high: number; complete: boolean;
+  /** 各角色、各座位（[0] = 1家 … [9] = 0家）：局數、這位騎士的勝率、同一批全換百科的勝率（百分點）。雷達圖用（utils/knightRadar）。 */
+  roles?: Record<string, ArenaCell>;
+  seats?: ArenaCell[];
+}
+/** 一個角色或一個座位的成對抽樣：局數與兩邊的勝率（百分點）。 */
+export interface ArenaCell { n: number; knight: number; control: number }
 
 /** 涵蓋率（伺服器 fullBoard.ts `CoverageInfo` 的一部分）。 */
 export interface ArenaCoverage {
@@ -110,9 +117,32 @@ export interface ArenaLeaderboard {
 const num = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
 
 function parsePaired(raw: unknown): ArenaPaired | undefined {
-  const p = raw as { all?: { n?: unknown; diff?: unknown; low?: unknown; high?: unknown }; complete?: unknown } | null | undefined;
+  const p = raw as { all?: { n?: unknown; diff?: unknown; low?: unknown; high?: unknown }; complete?: unknown; roles?: unknown; seats?: unknown } | null | undefined;
   if (!p?.all || typeof p.all.diff !== 'number') return undefined;
-  return { n: num(p.all.n), diff: num(p.all.diff), low: num(p.all.low), high: num(p.all.high), complete: p.complete !== false };
+  const roles = parseCells(p.roles);
+  const seats = Array.isArray(p.seats) ? p.seats.map(parseCell) : undefined;
+  return {
+    n: num(p.all.n), diff: num(p.all.diff), low: num(p.all.low), high: num(p.all.high), complete: p.complete !== false,
+    ...(roles ? { roles } : {}),
+    ...(seats && seats.every((c): c is ArenaCell => c !== null) ? { seats } : {}),
+  };
+}
+
+function parseCell(raw: unknown): ArenaCell | null {
+  const c = raw as { n?: unknown; knight?: unknown; control?: unknown } | null | undefined;
+  if (typeof c?.n !== 'number' || typeof c.knight !== 'number' || typeof c.control !== 'number') return null;
+  if (![c.n, c.knight, c.control].every(Number.isFinite)) return null;
+  return { n: c.n, knight: c.knight, control: c.control };
+}
+
+function parseCells(raw: unknown): Record<string, ArenaCell> | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const out: Record<string, ArenaCell> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    const c = parseCell(v);
+    if (c) out[k] = c;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 function parseToday(raw: unknown): ArenaBot['today'] {
