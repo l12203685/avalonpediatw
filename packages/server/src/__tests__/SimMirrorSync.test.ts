@@ -189,7 +189,7 @@ beforeEach(() => {
   LINE_CONFIG.commandsEnabled = false;
   SIM_CONFIG.commandsEnabled = true;
   const loader = new SimBankLoader(() => BANK);
-  engine = new SimEngine({ bank: () => loader.get(), random: () => () => 0, rateLimit: { windowMs: 1, max: 1_000_000 } });
+  engine = new SimEngine({ bank: () => loader.get(), random: () => () => 0, avoidRecent: false, rateLimit: { windowMs: 1, max: 1_000_000 } });
   __setSimForTests({ loader, engine, dailyQuiz: null });
 });
 
@@ -450,7 +450,7 @@ describe('restart', () => {
     const boot = (): { engine: SimEngine; persist: SimPersistence } => {
       const persist = new SimPersistence({ backend: repo, catchUpDelaysMs: [], handoverMs: 0, debounceMs: 3_600_000, firstDelayMs: 3_600_000, logger: { info: () => undefined, warn: () => undefined } });
       const loader = new SimBankLoader(() => BANK);
-      const e = new SimEngine({ bank: () => loader.get(), random: () => () => 0, persistence: persist, rateLimit: { windowMs: 1, max: 1_000_000 } });
+      const e = new SimEngine({ bank: () => loader.get(), random: () => () => 0, avoidRecent: false, persistence: persist, rateLimit: { windowMs: 1, max: 1_000_000 } });
       __setSimForTests({ loader, engine: e, persistence: persist });
       return { engine: e, persist };
     };

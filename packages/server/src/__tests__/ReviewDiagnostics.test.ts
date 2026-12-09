@@ -165,6 +165,7 @@ describe('reviewDiagnostics', () => {
           role: 'merlin',
           proposedTeam: [1, 5, 6],
           deltaWinRate: -0.21,
+          mistakeTag: 'r1_5_merlin_leak',
         },
         expectedTag: 'r1_5_merlin_leak',
         expectedWiki: '#wiki=wiki-175',
@@ -211,6 +212,7 @@ describe('reviewDiagnostics', () => {
           role: 'assassin',
           targetSeat: 3,
           deltaWinRate: -0.5,
+          mistakeTag: 'assassination_miss',
         },
         expectedTag: 'assassination_miss',
         expectedWiki: '#wiki=wiki-12',
@@ -324,5 +326,106 @@ describe('reviewDiagnostics', () => {
 
     expect(JSON.stringify(events)).toBe(snapshot);
     expect(first).toEqual(second);
+  });
+  it('does not assert a specific mistake that the event data cannot support', () => {
+    const tagOf = (event: ReviewEventInput): ReviewMistakeTag => diagnoseReviewMoments({ events: [event] }).moments[0].mistakeTag;
+
+    // 紅方第 1 局出牌後勝率下滑：沒有比數、沒有牌面，不能說成「聽牌未出失敗」。
+    const redCard = diagnoseReviewMoments({
+      events: [{ round: 1, attempt: 1, phase: 'quest_card', seat: 3, role: 'morgana', deltaWinRate: -0.08 }],
+    }).moments[0];
+    expect(redCard.mistakeTag).toBe('general_blunder');
+    expect(redCard.diagnosis).not.toContain('未出失敗牌');
+    expect(tagOf({ round: 4, phase: 'quest_card', seat: 3, team: 'evil', deltaWinRate: -0.3 })).toBe('general_blunder');
+    // 顯式標記照舊。
+    expect(tagOf({ round: 4, phase: 'quest_card', seat: 3, role: 'morgana', mistakeTag: 'red_match_point_no_fail' })).toBe('red_match_point_no_fail');
+
+    // 梅林在 1-5 的「投票」不是尾派洩露；派西維爾的任務牌沒有判讀可言。
+    expect(tagOf({ round: 1, attempt: 5, phase: 'team_vote', seat: 3, role: 'merlin', deltaWinRate: -0.08 })).toBe('general_blunder');
+    expect(tagOf({ round: 2, phase: 'quest_card', seat: 3, role: 'percival', deltaWinRate: -0.08 })).toBe('general_blunder');
+    expect(tagOf({ round: 2, attempt: 3, phase: 'team_vote', seat: 3, role: 'percival', deltaWinRate: -0.08 })).toBe('general_blunder');
+    expect(tagOf({ round: 1, attempt: 5, phase: 'team_select', seat: 3, role: 'merlin', deltaWinRate: -0.2 })).toBe('general_blunder');
+  });
+
+  it('stays neutral for unmarked lake and assassination events (no guessed type, wiki or wording)', () => {
+    const lake = diagnoseReviewMoments({
+      events: [{ round: 2, phase: 'lake', seat: 10, targetSeat: 4, lakeIndex: 1, prevQuestFails: 1, deltaWinRate: -0.19 }],
+    }).moments[0];
+    expect(lake.mistakeTag).toBe('general_blunder');
+    expect(lake.mistakeLabel).toBe('關鍵勝率驟降');
+    expect(lake.wiki.hash).toBe('#wiki=wiki-90');
+    expect(lake.relatedWikis.map((w) => w.id)).not.toContain('wiki-147');
+    expect(lake.diagnosis).not.toContain('資訊浪費');
+    expect(lake.diagnosis).not.toContain('自曝');
+    expect(lake.actionableTip).not.toContain('持湖');
+    expect(parseSimCommand(lake.drill.line)).toMatchObject({ kind: 'start' });
+
+    const kill = diagnoseReviewMoments({
+      events: [{ round: 5, phase: 'assassination', seat: 9, role: 'assassin', targetSeat: 3, deltaWinRate: -0.5 }],
+    }).moments[0];
+    expect(kill.mistakeTag).toBe('general_blunder');
+    expect(kill.wiki.hash).toBe('#wiki=wiki-90');
+    expect(kill.relatedWikis.map((w) => w.id)).not.toContain('wiki-12');
+    expect(kill.diagnosis).not.toContain('未能命中');
+    expect(kill.actionableTip).not.toContain('刺殺');
+    expect(parseSimCommand(kill.drill.line)).toMatchObject({ kind: 'start' });
+
+    // 有明確標記時照舊：表壞規則的湖、顯式的刺殺失誤。
+    const marked = diagnoseReviewMoments({
+      events: [
+        { round: 2, phase: 'lake', seat: 10, targetSeat: 4, observerRule: 'OBS-LR' },
+        { round: 5, phase: 'assassination', seat: 9, targetSeat: 3, mistakeTag: 'assassination_miss' },
+      ],
+    }).moments.map((m) => [m.mistakeTag, m.wiki.id]);
+    expect(marked).toEqual(expect.arrayContaining([
+      ['lake_mischeck_or_expose', 'wiki-147'],
+      ['assassination_miss', 'wiki-12'],
+    ]));
+  });
+
+  it('never widens focusSeat to the whole table and treats 0 and 10 as the same seat', () => {
+    const events: ReviewEventInput[] = [
+      { round: 1, attempt: 1, phase: 'team_select', seat: 1, role: 'merlin', deltaWinRate: -0.3 },
+      { round: 1, attempt: 2, phase: 'team_select', seat: 10, deltaWinRate: -0.2 },
+    ];
+    const zero = diagnoseReviewMoments({ events, focusSeat: 0 });
+    expect(zero.evaluatedCount).toBe(1);
+    expect(zero.moments.map((m) => m.seat)).toEqual([10]);
+    expect(diagnoseReviewMoments({ events, focusSeat: 7 }).moments).toHaveLength(0);
+    expect(formatSeats([0, 10, 4])).toBe('4、0家');
+  });
+
+  it('ignores malformed options and out-of-range win rates instead of producing nonsense', () => {
+    const events: ReviewEventInput[] = [
+      { round: 1, attempt: 1, phase: 'team_select', seat: 1, deltaWinRate: -0.3 },
+      { round: 1, attempt: 2, phase: 'team_select', seat: 2, deltaWinRate: -0.2 },
+    ];
+    const res = diagnoseReviewMoments({ events, maxMoments: Number.NaN, minWinRateDrop: Number.NaN });
+    expect(res.moments).toHaveLength(2);
+    expect(res.summary).toContain('共偵測到 2 處');
+
+    // 把 24% 傳成 -24：不當成 2400% 的落差。
+    expect(diagnoseReviewMoments({ events: [{ round: 1, attempt: 1, phase: 'team_select', seat: 1, deltaWinRate: -24 }] }).moments).toHaveLength(0);
+    expect(diagnoseReviewMoments({ events: [{ round: 1, attempt: 1, phase: 'team_select', seat: 1, winRateBefore: 78, winRateAfter: 44 }] }).moments).toHaveLength(0);
+
+    const withDetail = diagnoseReviewMoments({
+      events: [{ round: 2, phase: 'lake', seat: 10, targetSeat: 4, deltaWinRate: -0.1, detail: '湖了公開確定的好人。' }],
+    }).moments[0];
+    expect(withDetail.diagnosis.endsWith('湖了公開確定的好人。')).toBe(true);
+    expect(withDetail.diagnosis).not.toContain('。。');
+  });
+
+  it('emits a parseable LINE command for an all-digit game code', () => {
+    for (const event of [
+      { round: 3, attempt: 2, phase: 'team_select', seat: 4 },
+      { round: 2, phase: 'lake', seat: 4, lakeIndex: 1 },
+      { round: 5, phase: 'assassination', seat: 4 },
+      { round: 3, phase: 'quest_card', seat: 4 },
+    ] satisfies ReviewEventInput[]) {
+      const drill = buildSimulationDrill(event, 'general_blunder', '12345');
+      const parsed = parseSimCommand(drill.line);
+      expect(parsed, drill.line).toMatchObject({ kind: 'start' });
+      expect(JSON.stringify(parsed)).toContain('12345');
+    }
   });
 });

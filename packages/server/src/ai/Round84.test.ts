@@ -44,7 +44,7 @@ const OFF = (): AgentTuning => tun({});
 describe('round 84 switches', () => {
   it('legacy off; the adopted defaults (B1 bot tables only, R2 everywhere); flags parse', () => {
     // Round 84 adoption: the baseline turns on B1 (earlyGo84 = 0.3) and R2 (redSixWhite84 = 1, scope 4); the human tables keep B1 off and follow R2.
-    const adopted: Partial<Record<(typeof KEYS)[number], number>> = { earlyGo84: 0.3, redSixWhite84: 1, redWhiteScope84: 4 };
+    const adopted: Partial<Record<(typeof KEYS)[number], number>> = { earlyGo84: 0.3, redSixWhite84: 1 }; // redWhiteScope84 was 4 until the site owner's 2026-12-08 ruling (bit 4 is a seat convention between reds): 0 now
     for (const k of KEYS) {
       expect(LEGACY_AGENT_TUNING[k]).toBe(0);
       expect(DEFAULT_AGENT_TUNING[k]).toBe(adopted[k] ?? 0);

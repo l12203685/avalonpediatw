@@ -144,3 +144,37 @@ describe('Discord 送出內容', () => {
     });
   });
 });
+
+describe('同一局兩位玩家同名：名字後面加座位（站長 2026-12-08 方案 a）', () => {
+  // 虛構暱稱。3 家與 0 家同名（只差大小寫／全形也算同名，跟每日匯入認人的規則一樣）。
+  const sameName = (a: string, b: string): RecordedGame => {
+    const e = end();
+    e.users[2].name = a;
+    e.users[9].name = b;
+    return game({ end: e });
+  };
+  const nameLines = (g: RecordedGame): string[] => (gameToPaipu(g) ?? '').split('\n').filter((l) => /^[0-9]\./.test(l));
+
+  it('撞名的兩家都加「（N家）」，10 號位寫 0家；其他人不變', () => {
+    const lines = nameLines(sameName('路人甲', '路人甲'));
+    expect(lines).toContain('3.路人甲（3家）');
+    expect(lines).toContain('0.路人甲（0家）');
+    expect(lines).toContain('1.測試1');
+    expect(lines.filter((l) => l.includes('家）'))).toHaveLength(2);
+  });
+
+  it('只差大小寫、全形半形、空白、零寬字元也算同名', () => {
+    expect(nameLines(sameName('Nova', 'ｎｏｖａ'))).toEqual(expect.arrayContaining(['3.Nova（3家）', '0.ｎｏｖａ（0家）']));
+    expect(nameLines(sameName('Nova', ' no\u200bva '))).toEqual(expect.arrayContaining(['3.Nova（3家）']));
+  });
+
+  it('沒撞名：名單跟原本一模一樣', () => {
+    expect(nameLines(game())).toEqual(['1.測試1', '2.測試2', '3.測試3', '4.測試4', '5.測試5', '6.測試6', '7.測試7', '8.測試8', '9.測試9', '0.測試10']);
+  });
+
+  it('照樣是通過檢查的正式貼文', () => {
+    const p = buildPaipuPost(sameName('路人甲', '路人甲'), 1);
+    expect(p.verified).toBe(true);
+    expect(p.content.split('\n')).toContain('3.路人甲（3家）');
+  });
+});

@@ -35,8 +35,9 @@ import { analyzeGoodLake, pickGoodLakeTargetInfoMax } from './GoodLakeInfo';
 const DIGEST_BEFORE_REFACTOR = '6f11738ccd239d6bca8bed8b0fb26c6e63a67474240d6245a608d2fea35a4b40';
 
 describe('GoodLakeInfo — identical analyses after the certainty-layer refactor', () => {
-  it('every lake decision point of the 牌譜 reproduces the pre-refactor analysis exactly', () => {
-    const cache = path.resolve(__dirname, '../../sheets_cache.json');
+  const cache = path.resolve(__dirname, '../../sheets_cache.json');
+
+  it.skipIf(!fs.existsSync(cache))('every lake decision point of the 牌譜 reproduces the pre-refactor analysis exactly', () => {
     const data = JSON.parse(fs.readFileSync(cache, 'utf8')) as Record<string, string[][]>;
     const lines: string[] = [];
     let legal = 0;

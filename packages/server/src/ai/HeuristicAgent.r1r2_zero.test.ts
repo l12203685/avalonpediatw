@@ -43,9 +43,20 @@ interface AnomalyReport {
  * get access to the raw voteHistory after the game ends.
  */
 async function runOneR1R2Game(gameIdx: number): Promise<{ roomId: string; voteHistory: VoteRecord[] }> {
+  // Issue #475: this 2026-04-24 batch-8 invariant tests the baseline HeuristicAgent path
+  // directly via actDirect() (production ForwardAgent routing is covered by ForwardRoutingParity.test.ts).
   const agents: AvalonAgent[] = Array.from(
     { length: 10 },
-    (_, i) => new HeuristicAgent(`H-${String(i + 1).padStart(2, '0')}`, 'hard'),
+    (_, i) => {
+      const inner = new HeuristicAgent(`H-${String(i + 1).padStart(2, '0')}`, 'hard');
+      return {
+        agentId: inner.agentId,
+        name: inner.name,
+        onGameStart: (obs: PlayerObservation) => inner.onGameStart(obs),
+        onGameEnd: (obs: PlayerObservation, won: boolean) => inner.onGameEnd(obs, won),
+        act: (obs: PlayerObservation) => inner.actDirect(obs),
+      };
+    },
   );
 
   const roomManager = new RoomManager();
