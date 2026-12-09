@@ -499,6 +499,10 @@ const TEAM_STEPS: ReadonlyArray<[RegExp, string]> = [
   [/^picked as if it goes/, '當作這隊真的會出任務來挑'],
   [/^re-read on the real proposal/, '照實際的提議重新讀一次'],
   [/^a team that cannot fail/, '挑一支一定不會失敗的隊（省提議次數）'],
+  // `ForwardAgent.decide` 最後幾道關卡換掉動作時記在摘要裡的字樣。
+  [/^R1 first proposal: not a banned seat combo/, '第 1 局第 1 次派隊不能派站長明文禁止的固定座位組合，所以隊長留在隊上、換掉一個隊員'],
+  [/^表壞認定規則/, '最後過「表壞認定」這一關：任何人看了都會把它當成紅方的派法不做'],
+  [/^鐵邏輯/, '最後過「鐵邏輯」這一關：別人從它的視角讀得出破綻的派法要換掉'],
 ];
 
 /** 一條決策路徑的白話；認不得的回傳 null。 */
