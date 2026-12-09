@@ -11,6 +11,11 @@
  *   - `PUT  /api/knights/me/adjust`           需登入且已核准：儲存第 2 層白名單調整與改動紀錄（含私人回饋）
  *   - `PUT  /api/knights/me/practice`         需登入且已核准：打開／關掉「用我的練習局訓練我的 AI騎士」（預設關；關掉＝清掉練習層）
  *   - `POST /api/knights/me/practice/refit`   需登入、已核准、已打開：「用我的練習局更新」（背景跑；每 6 小時一次，`services/practiceKnightTraining.ts`）
+ *   - `GET  /api/knights/me/self-games`       需登入：「讓我的 AI 打 10 局」的狀態（排隊／進行中／看完門檻）與保留著的局（只有自己的；`services/myKnightSelfGames.ts`）
+ *   - `POST /api/knights/me/self-games`       需登入、已核准：開始一批 10 局（背景跑；上一批每一局都按過「這局看完了」才能按）
+ *   - `GET  /api/knights/me/self-games/:id`   需登入：打開自己的一局（牌譜、玩家騎士每一步與理由、改過的步、看完了沒）
+ *   - `POST /api/knights/me/self-games/:id/review` 需登入：改騎士的一步（我不會這樣＋我會怎麼做，寫進練習回報、只當驗證）或撤回（回到預設的像我）
+ *   - `POST /api/knights/me/self-games/:id/viewed` 需登入：「這局看完了」（一局一次）
  *   - `GET  /api/knights/admin/claims`        限站長：列出全部認領申請（pending 優先）
  *   - `POST /api/knights/admin/claims/:id/review` 限站長：逐筆核准（approved）或退回（rejected）
  */
@@ -28,6 +33,15 @@ import {
 } from '../services/knightAdminAuth';
 import { findKnightFidelity, type KnightFidelitySummary } from '../services/knightFidelity';
 import { practiceStatusOf, startPracticeRefit, type PracticeTrainingDeps } from '../services/practiceKnightTraining';
+import {
+  getMyKnightSelfGame,
+  myKnightSelfStatus,
+  markMyKnightSelfViewed,
+  reviewMyKnightSelf,
+  startMyKnightSelfBatch,
+  type MyKnightSelfDeps,
+} from '../services/myKnightSelfGames';
+import { myKnightUnviewedLines, seatKey, type PracticeGameRecord } from '../practice/PracticeHistoryStore';
 import {
   getPlayerKnightsStore,
   normalizePlayerIdKey,
@@ -65,6 +79,47 @@ export interface KnightsRouterDeps {
   disableRateLimit?: boolean;
   /** 「用我的練習局更新」的依賴（測試注入）。 */
   practice?: Omit<PracticeTrainingDeps, 'store'>;
+  /** 「讓我的 AI 打 10 局」的依賴（測試注入）。 */
+  myKnightSelf?: Omit<MyKnightSelfDeps, 'store'>;
+}
+
+/** 「我的 AI 打的局」→ 網站看的樣子（同練習局局後回顧的資料形狀，加上改過的步、看完了沒與 if 世界線分支的位置）。 */
+export function myKnightGameView(rec: PracticeGameRecord): Record<string, unknown> {
+  const info = rec.myKnight!;
+  return {
+    trace: {
+      roomId: rec.gameId,
+      ownerId: seatKey(rec.humanSeat),
+      winner: rec.winner,
+      ...(rec.endReason ? { endReason: rec.endReason } : {}),
+      seats: rec.seats,
+      entries: rec.entries,
+      canFlag: false,
+      flagsLeft: 0,
+      flaggedEntryIds: [],
+      humanSeat: rec.humanSeat,
+      endedAt: rec.endedAt,
+      scoresheet: {
+        voteHistory: rec.voteHistory,
+        questHistory: rec.questHistory,
+        ladyOfTheLakeHistory: rec.ladyOfTheLakeHistory,
+        ...(rec.assassinTargetSeat ? { assassinTargetSeat: rec.assassinTargetSeat } : {}),
+      },
+    },
+    myKnight: {
+      batchId: info.batchId,
+      index: info.index,
+      batchSize: info.batchSize,
+      knightName: info.knightName,
+      knightSeat: info.knightSeat,
+      // 改過的步（沒有的步 = 預設「像我」）、「這局看完了」的時間。
+      reviews: info.reviews,
+      ...(info.viewedAt ? { viewedAt: info.viewedAt } : {}),
+      // 樹狀 if 世界線（下一張 PR）：分支的牌譜、步驟、改過的步、看完了沒。完整動作紀錄（actionLog）不送到網站。
+      branches: (info.branches ?? []).map((b) => ({ ...b, line: { ...b.line, actionLog: undefined } })),
+      unviewed: myKnightUnviewedLines(rec).length,
+    },
+  };
 }
 
 export function buildKnobCatalog(): KnobMeta[] {
@@ -157,6 +212,11 @@ export function createKnightsRouter(deps: KnightsRouterDeps = {}): IRouter {
   const writeLimiter = deps.disableRateLimit
     ? (_req: Request, _res: Response, next: () => void): void => next()
     : createHttpRateLimit(60 * 1000, 20);
+  // 「我的 AI 打的局」改步驟、按「看完了」：一批 10 局、可能改很多步，所以比一般寫入寬。
+  const reviewLimiter = deps.disableRateLimit
+    ? (_req: Request, _res: Response, next: () => void): void => next()
+    : createHttpRateLimit(60 * 1000, 120);
+  const selfDeps = (): MyKnightSelfDeps => ({ ...deps.myKnightSelf, store: getStore() });
 
   async function requireUser(req: Request, res: Response): Promise<AuthenticatedKnightUser | null> {
     const user = await resolveAuthenticatedKnightUser(req.headers.authorization, deps.auth);
@@ -410,6 +470,95 @@ export function createKnightsRouter(deps: KnightsRouterDeps = {}): IRouter {
       return;
     }
     res.status(202).json({ ok: true, practice: practiceStatusOf(store.getApprovedKnightByUid(user.uid), user.uid) });
+  });
+
+  // ── GET /api/knights/me/self-games ──────────────────────────────────
+  // 「讓我的 AI 打 10 局」：狀態、看完門檻、保留著的局（只有自己的）。
+  router.get('/me/self-games', publicLimiter, async (req: Request, res: Response) => {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    await getStore().ready();
+    try {
+      res.json(await myKnightSelfStatus(user.uid, selfDeps()));
+    } catch (err) {
+      console.warn(`[my-knight-self] status failed (${err instanceof Error ? err.name : 'unknown'})`);
+      res.status(503).json({ error: '讀取失敗，請稍後再試', code: 'unavailable' });
+    }
+  });
+
+  // ── POST /api/knights/me/self-games ─────────────────────────────────
+  // 開始一批 10 局（背景跑，馬上回 202）。上一批還有局沒按「這局看完了」→ 409。
+  router.post('/me/self-games', writeLimiter, async (req: Request, res: Response) => {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    await getStore().ready();
+    try {
+      const start = await startMyKnightSelfBatch(user.uid, selfDeps());
+      if (!start.ok) {
+        const status = start.code === 'not_approved' ? 403
+          : start.code === 'unconfirmed' || start.code === 'running' ? 409
+            : start.code === 'queue_full' ? 429
+              : start.code === 'unavailable' ? 503
+                : 400;
+        res.status(status).json({ error: start.error, code: start.code, ...(start.pending !== undefined ? { pending: start.pending } : {}) });
+        return;
+      }
+      res.status(202).json({ ok: true, status: await myKnightSelfStatus(user.uid, selfDeps()) });
+    } catch (err) {
+      console.warn(`[my-knight-self] start failed (${err instanceof Error ? err.name : 'unknown'})`);
+      res.status(503).json({ error: '沒有開始，請稍後再試', code: 'unavailable' });
+    }
+  });
+
+  // ── GET /api/knights/me/self-games/:gameId ──────────────────────────
+  router.get('/me/self-games/:gameId', publicLimiter, async (req: Request, res: Response) => {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    try {
+      const rec = await getMyKnightSelfGame(user.uid, req.params.gameId, selfDeps());
+      if (!rec) {
+        res.status(404).json({ error: '找不到這一局', code: 'not_found' });
+        return;
+      }
+      res.json(myKnightGameView(rec));
+    } catch (err) {
+      console.warn(`[my-knight-self] get failed (${err instanceof Error ? err.name : 'unknown'})`);
+      res.status(503).json({ error: '讀取失敗，請稍後再試', code: 'unavailable' });
+    }
+  });
+
+  // ── POST /api/knights/me/self-games/:gameId/review ──────────────────
+  router.post('/me/self-games/:gameId/review', reviewLimiter, async (req: Request, res: Response) => {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    try {
+      const result = await reviewMyKnightSelf(user.uid, req.params.gameId, (req.body ?? {}) as Record<string, unknown>, selfDeps());
+      if (!result.ok) {
+        res.status(result.code === 'not_found' ? 404 : result.code === 'unavailable' ? 503 : 400).json({ error: result.error, code: result.code });
+        return;
+      }
+      res.json(result);
+    } catch (err) {
+      console.warn(`[my-knight-self] review failed (${err instanceof Error ? err.name : 'unknown'})`);
+      res.status(503).json({ error: '沒有存成功，請稍後再試', code: 'unavailable' });
+    }
+  });
+
+  // ── POST /api/knights/me/self-games/:gameId/viewed ──────────────────
+  router.post('/me/self-games/:gameId/viewed', reviewLimiter, async (req: Request, res: Response) => {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    try {
+      const result = await markMyKnightSelfViewed(user.uid, req.params.gameId, (req.body ?? {}) as Record<string, unknown>, selfDeps());
+      if (!result.ok) {
+        res.status(result.code === 'not_found' ? 404 : result.code === 'unavailable' ? 503 : 400).json({ error: result.error, code: result.code });
+        return;
+      }
+      res.json(result);
+    } catch (err) {
+      console.warn(`[my-knight-self] viewed failed (${err instanceof Error ? err.name : 'unknown'})`);
+      res.status(503).json({ error: '沒有存成功，請稍後再試', code: 'unavailable' });
+    }
   });
 
   // ── GET /api/knights/admin/claims ───────────────────────────────────

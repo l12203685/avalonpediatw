@@ -1,0 +1,549 @@
+/**
+ * 「讓我的 AI 打 10 局」（services/myKnightSelfGames.ts、practice/myKnightSelfPlay.ts）：
+ * 一局的格式與可重現、存檔與保留、只列給本人、不進訓練、排程（整台一次一批、看完門檻、RSS 暫停、有真人時放慢）、API 路由。
+ */
+import express from 'express';
+import { sign } from 'jsonwebtoken';
+import request from 'supertest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { replayGameFromPracticeRecord } from '../arena/practiceFit';
+import {
+  derivePracticeHistoryKey,
+  hashPracticeHistoryToken,
+  isMyKnightSelfRecord,
+  MY_KNIGHT_SELF_KEEP,
+  MY_KNIGHT_SELF_SOURCE,
+  myKnightReviewKeys,
+  myKnightUnviewedLines,
+  PracticeHistoryStore,
+  summarizeRecord,
+  type PracticeGameRecord,
+} from '../practice/PracticeHistoryStore';
+import { flagRowValues, type PracticeFlagRow } from '../practice/PracticeReportWriter';
+import { MY_KNIGHT_AGENT_ID, playMyKnightSelfGame } from '../practice/myKnightSelfPlay';
+import { createKnightsRouter } from '../routes/knights';
+import {
+  gateOf,
+  MY_KNIGHT_BATCH_SIZE,
+  MY_KNIGHT_BUSY_STEP_MS,
+  MY_KNIGHT_RSS_MAX_WAITS,
+  myKnightSelfIdle,
+  myKnightSelfStatus,
+  resetMyKnightSelfForTests,
+  reportRow,
+  reviewMyKnightSelf,
+  startMyKnightSelfBatch,
+  type MyKnightSelfDeps,
+} from '../services/myKnightSelfGames';
+import { MemoryPlayerKnightsBackend, PlayerKnightsStore } from '../services/playerKnightsStore';
+import type { AccountRecord } from '../services/githubAuthAccounts';
+import { listKnights } from '../arena/knights';
+import { FakeHistorySheets } from './fixtures/fakeHistorySheets';
+import { fakePracticeRecord } from './fixtures/practiceRecord';
+
+const SECRET = 'test-my-knight-self-secret';
+const KEY = derivePracticeHistoryKey('test-jwt-secret');
+const token = (sub: string): string => sign({ sub, displayName: sub, provider: 'email' }, SECRET, { expiresIn: '1h' });
+const account = (userId: string, primaryEmail: string): AccountRecord => ({
+  userId, accountName: userId, primaryEmail, emails: [primaryEmail], emailsVerified: [primaryEmail], displayName: userId, photoUrl: null,
+});
+const T0 = Date.UTC(2026, 11, 9, 4, 0);
+
+/** 快的假局：玩家騎士 3 步（不跑引擎）。 */
+function fakeSelfGame(args: { gameId: string; seed: string; knightId: string; knightName: string; batch: { batchId: string; batchStartedAt: number; index: number; batchSize: number }; now?: () => number }): PracticeGameRecord {
+  const rec = fakePracticeRecord(args.gameId, 4);
+  const at = (args.now ?? Date.now)();
+  rec.endedAt = at;
+  rec.startedAt = at - 1000;
+  rec.seats = rec.seats.map((s) => ({ ...s, isBot: true, name: s.seat === 4 ? `${args.knightName}_01` : 'AI騎士_百科_01', knightId: s.seat === 4 ? args.knightId : 'baike', knightName: s.seat === 4 ? args.knightName : 'AI騎士_百科' }));
+  const entry = (id: number, kind: 'team_vote' | 'quest_card' | 'team_propose', action: string): PracticeGameRecord['entries'][number] => ({
+    id, at, round: id, attempt: 1, kind, botSeat: 4, botRole: 'loyal', botTeam: 'good', action, detail: {}, reason: `理由 ${id}`, source: 'agent',
+  });
+  rec.entries = [entry(1, 'team_vote', '贊成'), entry(2, 'quest_card', '出成功'), entry(3, 'team_propose', '派隊 1、4、5家')];
+  rec.source = MY_KNIGHT_SELF_SOURCE;
+  rec.myKnight = {
+    ...args.batch, seed: args.seed, knightId: args.knightId, knightName: args.knightName, knightSeat: 4, reviews: {},
+    actionLog: rec.entries.map((e, i) => ({ d: i + 1, seat: 4, kind: e.kind, e: e.id })),
+    branches: [],
+  };
+  return rec;
+}
+
+class MemorySink {
+  rows: PracticeFlagRow[] = [];
+  async appendFlag(row: PracticeFlagRow): Promise<void> { this.rows.push(row); }
+}
+
+function setup(opts: Partial<MyKnightSelfDeps> = {}) {
+  const store = new PlayerKnightsStore(new MemoryPlayerKnightsBackend());
+  const sheets = new FakeHistorySheets();
+  const clock = { now: T0 };
+  const history = new PracticeHistoryStore(sheets, KEY, { now: () => clock.now });
+  const sink = new MemorySink();
+  const deps: Omit<MyKnightSelfDeps, 'store'> = {
+    history: () => history,
+    reportSink: () => sink,
+    now: () => { clock.now += 1000; return clock.now; },
+    sleep: async () => undefined,
+    yieldLoop: async () => undefined,
+    rssBytes: () => 100 * 1024 * 1024,
+    maxRssMb: 380,
+    play: async (args) => fakeSelfGame(args),
+    ...opts,
+  };
+  const app = express();
+  app.use(express.json());
+  app.use('/api/knights', createKnightsRouter({
+    store,
+    disableRateLimit: true,
+    auth: {
+      jwtSecret: SECRET,
+      findAccountByUserId: async (uid) => ({
+        'uid-admin': account('uid-admin', 'L12203685@gmail.com'),
+        'uid-alice': account('uid-alice', 'alice@example.com'),
+        'uid-bob': account('uid-bob', 'bob@example.com'),
+        'uid-carol': account('uid-carol', 'carol@example.com'),
+      } as Record<string, AccountRecord>)[uid] ?? null,
+    },
+    findFidelity: () => null,
+    myKnightSelf: deps,
+  }));
+  return { app, store, history, sheets, sink, clock, deps: { ...deps, store } as MyKnightSelfDeps };
+}
+
+/** 名冊裡兩位有 profile 的官方騎士的玩家 ID。 */
+function twoPlayerIds(): [string, string] {
+  const ids = listKnights().filter((k) => k.profile).map((k) => k.profile!.playerId ?? k.baseName.replace(/^AI騎士_/i, ''));
+  return [ids[0], ids[1]];
+}
+
+async function claimAndApprove(app: express.Express, uid: string, playerId: string): Promise<void> {
+  const claim = await request(app).post('/api/knights/claim').set('Authorization', `Bearer ${token(uid)}`).send({ playerId });
+  expect(claim.status).toBe(201);
+  const review = await request(app)
+    .post(`/api/knights/admin/claims/${claim.body.claim.id as string}/review`)
+    .set('Authorization', `Bearer ${token('uid-admin')}`)
+    .send({ decision: 'approved' });
+  expect(review.status).toBe(200);
+}
+
+async function viewAll(app: express.Express, uid: string, skip = 0): Promise<void> {
+  const st = await request(app).get('/api/knights/me/self-games').set('Authorization', `Bearer ${token(uid)}`);
+  for (const g of (st.body.games as Array<{ gameId: string }>).slice(skip)) {
+    const res = await request(app).post(`/api/knights/me/self-games/${g.gameId}/viewed`).set('Authorization', `Bearer ${token(uid)}`).send({});
+    expect(res.status).toBe(200);
+  }
+}
+
+afterEach(() => {
+  resetMyKnightSelfForTests();
+});
+
+describe('一局（真的引擎）', () => {
+  it('1 席玩家騎士＋9 席百科AI；只記玩家騎士那一席；完整動作紀錄；同一個種子打出同一局', async () => {
+    const knight = listKnights().find((k) => k.profile)!;
+    const args = {
+      gameId: 'MYKNIGHT-TEST1', seed: 'test|1', knightId: knight.id, knightName: knight.baseName,
+      batch: { batchId: 'b1', batchStartedAt: T0, index: 1, batchSize: 10 },
+    };
+    let pauses = 0;
+    const a = await playMyKnightSelfGame({ ...args, pause: async () => { pauses++; } });
+    expect(a.source).toBe(MY_KNIGHT_SELF_SOURCE);
+    expect(a.gameId).toBe('MYKNIGHT-TEST1');
+    expect(a.seats).toHaveLength(10);
+    expect(a.seats.every((s) => s.isBot)).toBe(true);
+    const mine = a.seats.filter((s) => s.knightId === knight.id);
+    expect(mine).toHaveLength(1);
+    expect(a.seats.filter((s) => s.knightId === 'baike')).toHaveLength(9);
+    expect(a.humanSeat).toBe(mine[0].seat);
+    expect(a.myKnight!.knightSeat).toBe(mine[0].seat);
+    expect(a.entries.length).toBeGreaterThan(0);
+    expect(a.entries.every((e) => e.botSeat === a.humanSeat && e.reason.length > 0)).toBe(true);
+    expect(a.winner === 'good' || a.winner === 'evil').toBe(true);
+    // 每一個決定之前都讓出一次。
+    expect(pauses).toBeGreaterThan(a.entries.length);
+    // 完整動作紀錄：每一席的每一個決定都有一筆，d 從 1 連號；騎士的步驟用 e 連到 entries（玩家可以改的步）。
+    const log = a.myKnight!.actionLog;
+    expect(log.length).toBeGreaterThan(a.entries.length);
+    expect(log.map((x) => x.d)).toEqual(log.map((_, i) => i + 1));
+    expect(new Set(log.map((x) => x.seat)).size).toBeGreaterThan(1);
+    const linked = log.filter((x) => x.e !== undefined);
+    expect(linked.map((x) => x.e)).toEqual(a.entries.map((e) => e.id));
+    expect(linked.every((x) => x.seat === a.humanSeat)).toBe(true);
+    for (const x of log) {
+      if (x.kind === 'team_propose') expect(x.team?.length).toBeGreaterThan(0);
+      if (x.kind === 'team_vote') expect(typeof x.vote).toBe('boolean');
+      if (x.kind === 'quest_card') expect(['success', 'fail']).toContain(x.card);
+    }
+    expect(a.myKnight!.branches).toEqual([]);
+    // 可以改的步 = 騎士的每一步；預設都是「像我」，只差「這局看完了」（分支下一張 PR 才會長出來）。
+    expect(myKnightReviewKeys(a)).toHaveLength(a.entries.length);
+    expect(a.myKnight!.reviews).toEqual({});
+    expect(myKnightUnviewedLines(a)).toEqual(['root']);
+    // 不是真人資料：擬合用的重播拒絕這一局。
+    expect(replayGameFromPracticeRecord(a)).toBeNull();
+    // 可重現。
+    const b = await playMyKnightSelfGame({ ...args, gameId: 'MYKNIGHT-TEST2' });
+    expect(b.voteHistory).toEqual(a.voteHistory);
+    expect(b.questHistory).toEqual(a.questHistory);
+    expect(b.seats.map((s) => s.role)).toEqual(a.seats.map((s) => s.role));
+    expect(b.myKnight!.actionLog).toEqual(log);
+    expect(MY_KNIGHT_AGENT_ID).toBe('P1');
+  }, 120_000);
+});
+
+describe('存檔：同一個分頁、分開算、只列給本人', () => {
+  it('list() 不列「我的 AI 打的局」；listMyKnightSelf 只列自己的；兩邊各自保留', async () => {
+    const sheets = new FakeHistorySheets();
+    let now = T0;
+    const store = new PracticeHistoryStore(sheets, KEY, { now: () => now, maxPerPlayer: 3, maxSelfPerPlayer: 2 });
+    const alice = store.ownerKeyOf('uid-alice');
+    const bob = store.ownerKeyOf('uid-bob');
+    const save = (rec: PracticeGameRecord, owner: string): Promise<boolean> => store.save({ record: rec, ownerKey: owner, tokenHash: hashPracticeHistoryToken('k'.repeat(20)) });
+    for (let i = 0; i < 3; i++) {
+      now += 1000;
+      const own = fakePracticeRecord(`PRACTICE-A${i}`);
+      own.endedAt = now;
+      await save(own, alice);
+    }
+    for (let i = 0; i < 4; i++) {
+      now += 1000;
+      await save(fakeSelfGame({ gameId: `MYKNIGHT-A${i}`, seed: 's', knightId: 'k', knightName: 'AI騎士_X', batch: { batchId: 'b1', batchStartedAt: T0, index: i + 1, batchSize: 10 }, now: () => now }), alice);
+    }
+    now += 1000;
+    await save(fakeSelfGame({ gameId: 'MYKNIGHT-B0', seed: 's', knightId: 'k', knightName: 'AI騎士_Y', batch: { batchId: 'b9', batchStartedAt: T0, index: 1, batchSize: 10 }, now: () => now }), bob);
+
+    const own = await store.list(alice);
+    expect(own.map((g) => g.gameId)).toEqual(['PRACTICE-A2', 'PRACTICE-A1', 'PRACTICE-A0']);
+    expect(own.some((g) => isMyKnightSelfRecord(g))).toBe(false);
+    // 帶著讀取碼也列不出來。
+    expect((await store.list(null, [{ gameId: 'MYKNIGHT-A3', key: 'k'.repeat(20) }])).length).toBe(0);
+    // 自己的 AI 局：只留最近 2 局（不佔本人 3 局的額度——本人 3 局都還在）。
+    const self = await store.listMyKnightSelf(alice);
+    expect(self.map((g) => g.gameId)).toEqual(['MYKNIGHT-A3', 'MYKNIGHT-A2']);
+    expect(self[0].source).toBe(MY_KNIGHT_SELF_SOURCE);
+    expect(self[0].myKnight).toMatchObject({ batchId: 'b1', index: 4, lines: 1, unviewed: 1, changed: 0 });
+    expect((await store.listMyKnightSelf(bob)).map((g) => g.gameId)).toEqual(['MYKNIGHT-B0']);
+    // 被刪掉的局真的不在了。
+    expect(await store.get('MYKNIGHT-A0')).toBeNull();
+    // 改了一步、按了「看完了」→ 摘要跟著變。
+    await store.update('MYKNIGHT-A3', (r) => { r.myKnight!.reviews.e1 = { verdict: 'unlike', note: 'x', at: now }; r.myKnight!.viewedAt = now; });
+    const after = (await store.listMyKnightSelf(alice))[0];
+    expect(after.myKnight).toMatchObject({ unviewed: 0, changed: 1 });
+    expect(MY_KNIGHT_SELF_KEEP).toBe(20);
+  });
+
+  it('門檻算世界線：根局＋每個分支都要按過「看完了」，分支還要打完；改過的步數含分支（分支在下一張 PR，這裡先驗資料結構）', () => {
+    const rec = fakeSelfGame({ gameId: 'MYKNIGHT-X', seed: 's', knightId: 'k', knightName: 'AI騎士_X', batch: { batchId: 'b', batchStartedAt: 1, index: 1, batchSize: 10 } });
+    // 每一步預設就是「像我」：沒改任何一步也不擋，只差「這局看完了」。
+    expect(summarizeRecord(rec).myKnight).toMatchObject({ lines: 1, unviewed: 1, changed: 0 });
+    expect(gateOf([summarizeRecord(rec)])).toMatchObject({ batchId: 'b', pending: 1, games: [{ gameId: 'MYKNIGHT-X', index: 1, unviewed: 1 }] });
+    rec.myKnight!.viewedAt = 5;
+    expect(gateOf([summarizeRecord(rec)])).toMatchObject({ pending: 0, games: [] });
+    // 從第 2 步分出去：分歧點以後的騎士步驟（e3、e4）可以改；分支沒按「看完了」→ 擋。
+    rec.myKnight!.branches.push({
+      id: 1, parent: 0, depth: 1, fromEntryId: 2, fromDecision: 2, playerAction: { kind: 'quest_card', card: 'fail' }, createdAt: 1,
+      line: { ...rec, entries: [...rec.entries, { ...rec.entries[2], id: 4 }], actionLog: [...rec.myKnight!.actionLog, { d: 4, seat: 4, kind: 'team_vote', e: 4 }] },
+      reviews: { e3: { verdict: 'unlike', note: '我會反對', at: 1 } },
+    });
+    expect(myKnightReviewKeys(rec)).toEqual(['e1', 'e2', 'e3', 'b1e3', 'b1e4']);
+    expect(myKnightUnviewedLines(rec)).toEqual(['b1']);
+    expect(summarizeRecord(rec).myKnight).toMatchObject({ lines: 2, unviewed: 1, changed: 1 });
+    rec.myKnight!.branches[0].viewedAt = 6;
+    expect(myKnightUnviewedLines(rec)).toEqual([]);
+    // 還沒打完的分支：就算按過也擋。
+    rec.myKnight!.branches[0].line.winner = null;
+    expect(myKnightUnviewedLines(rec)).toEqual(['b1']);
+  });
+});
+
+describe('排程：整台一次一批、看完門檻、記憶體、放慢', () => {
+  it('一批固定 10 局；同一時間整台只跑一批，第二位排隊；10 局沒都按「這局看完了」不能再按', async () => {
+    let release: () => void = () => undefined;
+    const hold = new Promise<void>((resolve) => { release = resolve; });
+    const { app, history } = setup({ play: async (args) => { await hold; return fakeSelfGame(args); } });
+    const [p1, p2] = twoPlayerIds();
+    await claimAndApprove(app, 'uid-alice', p1);
+    await claimAndApprove(app, 'uid-bob', p2);
+    const a = await request(app).post('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-alice')}`);
+    expect(a.status).toBe(202);
+    const b = await request(app).post('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-bob')}`);
+    expect(b.status).toBe(202);
+    expect(b.body.status.state).toBe('queued');
+    // 同一個人不能同時兩批。
+    const again = await request(app).post('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-bob')}`);
+    expect(again.status).toBe(409);
+    expect(again.body.code).toBe('running');
+    const running = await request(app).get('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-alice')}`);
+    expect(running.body).toMatchObject({ state: 'running', canStart: false, progress: { done: 0, total: 10 } });
+    const queued = await request(app).get('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-bob')}`);
+    expect(queued.body).toMatchObject({ state: 'queued', queuePosition: 1 });
+    release();
+    await myKnightSelfIdle();
+    expect(await history.listMyKnightSelf(history.ownerKeyOf('uid-alice'))).toHaveLength(MY_KNIGHT_BATCH_SIZE);
+    expect(await history.listMyKnightSelf(history.ownerKeyOf('uid-bob'))).toHaveLength(MY_KNIGHT_BATCH_SIZE);
+
+    // 看完門檻：10 局都還沒按「這局看完了」。
+    const st = await request(app).get('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-alice')}`);
+    expect(st.status).toBe(200);
+    expect(st.body).toMatchObject({ eligible: true, state: 'idle', canStart: false, batchSize: 10 });
+    expect(st.body.gate.pending).toBe(10);
+    expect(st.body.gate.games).toHaveLength(10);
+    const blocked = await request(app).post('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-alice')}`);
+    expect(blocked.status).toBe(409);
+    expect(blocked.body).toMatchObject({ code: 'unconfirmed', pending: 10 });
+
+    // 按了 9 局還是不行（不用逐步點，但每一局都要按）。
+    await viewAll(app, 'uid-alice', 1);
+    const nine = await request(app).get('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-alice')}`);
+    expect(nine.body.gate).toMatchObject({ pending: 1 });
+    expect(nine.body.gate.games).toHaveLength(1);
+    expect(nine.body.canStart).toBe(false);
+    const stillBlocked = await request(app).post('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-alice')}`);
+    expect(stillBlocked.body.error).toContain(`第 ${nine.body.gate.games[0].index as number} 局`);
+    await viewAll(app, 'uid-alice');
+    const ready = await request(app).get('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-alice')}`);
+    expect(ready.body.gate.pending).toBe(0);
+    expect(ready.body.canStart).toBe(true);
+    const next = await request(app).post('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-alice')}`);
+    expect(next.status).toBe(202);
+    await myKnightSelfIdle();
+    // 新的一批是門檻；保留 20 局（兩批）。
+    const st2 = await request(app).get('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-alice')}`);
+    expect(st2.body.games).toHaveLength(20);
+    expect(st2.body.gate.pending).toBe(10);
+  });
+
+  it('沒有騎士、沒登入：不能按；沒訓練過要說明', async () => {
+    const { app } = setup();
+    const anon = await request(app).post('/api/knights/me/self-games');
+    expect(anon.status).toBe(401);
+    const bob = await request(app).post('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-bob')}`);
+    expect(bob.status).toBe(403);
+    expect(bob.body.code).toBe('not_approved');
+    const st = await request(app).get('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-bob')}`);
+    expect(st.body).toMatchObject({ eligible: false, code: 'not_approved', canStart: false, trained: false });
+    expect(st.body.reason).toContain('訓練');
+    await claimAndApprove(app, 'uid-alice', twoPlayerIds()[0]);
+    const alice = await request(app).get('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-alice')}`);
+    expect(alice.body).toMatchObject({ eligible: true, trained: false, canStart: true });
+  });
+
+  it('記憶體太高：等一下再打；一直太高就停在這裡', async () => {
+    let checks = 0;
+    const sleeps: number[] = [];
+    const { app, history } = setup({
+      rssBytes: () => { checks++; return (checks <= 2 ? 500 : 100) * 1024 * 1024; },
+      sleep: async (ms) => { sleeps.push(ms); },
+    });
+    await claimAndApprove(app, 'uid-alice', twoPlayerIds()[0]);
+    expect((await request(app).post('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-alice')}`)).status).toBe(202);
+    await myKnightSelfIdle();
+    expect(sleeps.filter((ms) => ms === 30_000)).toHaveLength(2);
+    expect(await history.listMyKnightSelf(history.ownerKeyOf('uid-alice'))).toHaveLength(10);
+
+    resetMyKnightSelfForTests();
+    const stuck = setup({ rssBytes: () => 500 * 1024 * 1024 });
+    await claimAndApprove(stuck.app, 'uid-alice', twoPlayerIds()[0]);
+    expect((await request(stuck.app).post('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-alice')}`)).status).toBe(202);
+    await myKnightSelfIdle();
+    const st = await myKnightSelfStatus('uid-alice', stuck.deps);
+    expect(st.lastNote).toBe('memory');
+    expect(st.games).toHaveLength(0);
+    expect(MY_KNIGHT_RSS_MAX_WAITS).toBeGreaterThan(0);
+  });
+
+  it('有真人在打：每個決定之前多等；沒人時只讓出', async () => {
+    const sleeps: number[] = [];
+    let yields = 0;
+    let busy = 1;
+    const { app } = setup({
+      activity: () => busy,
+      sleep: async (ms) => { sleeps.push(ms); },
+      yieldLoop: async () => { yields++; },
+      play: async (args) => {
+        for (let i = 0; i < 3; i++) await args.pause!();
+        return fakeSelfGame(args);
+      },
+    });
+    await claimAndApprove(app, 'uid-alice', twoPlayerIds()[0]);
+    await request(app).post('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-alice')}`);
+    await myKnightSelfIdle();
+    expect(sleeps.filter((ms) => ms >= MY_KNIGHT_BUSY_STEP_MS && ms <= 500).length).toBeGreaterThanOrEqual(30);
+    expect(sleeps).toContain(3000);
+    expect(yields).toBe(0);
+
+    resetMyKnightSelfForTests();
+    busy = 0;
+    sleeps.length = 0;
+    const idle = setup({
+      activity: () => busy,
+      sleep: async (ms) => { sleeps.push(ms); },
+      yieldLoop: async () => { yields++; },
+      play: async (args) => {
+        for (let i = 0; i < 3; i++) await args.pause!();
+        return fakeSelfGame(args);
+      },
+    });
+    await claimAndApprove(idle.app, 'uid-alice', twoPlayerIds()[0]);
+    await request(idle.app).post('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-alice')}`);
+    await myKnightSelfIdle();
+    expect(yields).toBe(30);
+    expect(sleeps.every((ms) => ms === 200)).toBe(true);
+  });
+
+  it('伺服器中途重開：排隊與進行中清掉，不會卡住；門檻只算存下來的局，看完就能再打', async () => {
+    let played = 0;
+    // 打完 4 局後「伺服器重開」（第 5 局永遠不回來，舊的那一批不會再動到之後的狀態）。
+    const { app, history } = setup({ play: async (args) => { if (++played > 4) await new Promise(() => undefined); return fakeSelfGame(args); } });
+    const [p1, p2] = twoPlayerIds();
+    await claimAndApprove(app, 'uid-alice', p1);
+    await claimAndApprove(app, 'uid-bob', p2);
+    expect((await request(app).post('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-alice')}`)).status).toBe(202);
+    expect((await request(app).post('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-bob')}`)).body.status.state).toBe('queued');
+    for (let i = 0; i < 50 && (await history.listMyKnightSelf(history.ownerKeyOf('uid-alice'))).length < 4; i++) await new Promise((r) => setImmediate(r));
+    expect(await history.listMyKnightSelf(history.ownerKeyOf('uid-alice'))).toHaveLength(4);
+    resetMyKnightSelfForTests(); // = 重開：記憶體裡的佇列、進行中都沒了，存下來的局還在
+    const st = await request(app).get('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-alice')}`);
+    expect(st.body).toMatchObject({ state: 'idle', canStart: false, gate: { pending: 4, played: 4, batchSize: 10 } });
+    // 排在後面的人也不會卡在「排隊中」：可以直接再按。
+    const bob = await request(app).get('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-bob')}`);
+    expect(bob.body).toMatchObject({ state: 'idle', canStart: true });
+    await viewAll(app, 'uid-alice');
+    const ready = await request(app).get('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-alice')}`);
+    expect(ready.body).toMatchObject({ canStart: true, gate: { pending: 0, played: 4 } });
+  });
+
+  it('排隊上限', async () => {
+    const { deps, app } = setup({ play: () => new Promise(() => undefined) });
+    await claimAndApprove(app, 'uid-alice', twoPlayerIds()[0]);
+    expect((await startMyKnightSelfBatch('uid-alice', deps)).ok).toBe(true);
+    // 用同一位騎士的不同帳號塞滿佇列（測試直接呼叫服務，跳過認領）。
+    const fakeStore = { getApprovedKnightByUid: () => deps.store!.getApprovedKnightByUid('uid-alice') } as unknown as PlayerKnightsStore;
+    const results = [];
+    for (let i = 0; i < 6; i++) results.push(await startMyKnightSelfBatch(`uid-q${i}`, { ...deps, store: fakeStore }));
+    expect(results.slice(0, 5).every((r) => r.ok && r.state === 'queued')).toBe(true);
+    expect(results[5]).toMatchObject({ ok: false, code: 'queue_full' });
+  });
+});
+
+describe('權限、改步驟、看完了與回報', () => {
+  it('只能看、只能標自己的局；「我不會這樣」要寫怎麼做，寫進練習回報並標 source', async () => {
+    const { app, sink } = setup();
+    const [p1, p2] = twoPlayerIds();
+    await claimAndApprove(app, 'uid-alice', p1);
+    await claimAndApprove(app, 'uid-bob', p2);
+    await request(app).post('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-alice')}`);
+    await myKnightSelfIdle();
+    const st = await request(app).get('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-alice')}`);
+    const gameId = st.body.games[0].gameId as string;
+    expect(gameId.startsWith('MYKNIGHT-')).toBe(true);
+
+    const view = await request(app).get(`/api/knights/me/self-games/${gameId}`).set('Authorization', `Bearer ${token('uid-alice')}`);
+    expect(view.status).toBe(200);
+    expect(view.body.trace.entries).toHaveLength(3);
+    expect(view.body.trace.scoresheet.voteHistory.length).toBeGreaterThan(0);
+    expect(view.body.myKnight).toMatchObject({ knightSeat: 4, unviewed: 1, branches: [], reviews: {} });
+    expect(view.body.myKnight.viewedAt).toBeUndefined();
+    // 完整動作紀錄留在伺服器，不送到網站。
+    expect(view.body.myKnight.actionLog).toBeUndefined();
+
+    // 別人、沒登入、不是 AI 局的局號：都看不到。
+    expect((await request(app).get(`/api/knights/me/self-games/${gameId}`).set('Authorization', `Bearer ${token('uid-bob')}`)).status).toBe(404);
+    expect((await request(app).get(`/api/knights/me/self-games/${gameId}`)).status).toBe(401);
+    expect((await request(app).get('/api/knights/me/self-games/PRACTICE-ABC').set('Authorization', `Bearer ${token('uid-alice')}`)).status).toBe(404);
+    const bobMark = await request(app).post(`/api/knights/me/self-games/${gameId}/review`).set('Authorization', `Bearer ${token('uid-bob')}`).send({ id: 1, verdict: 'unlike', note: 'x' });
+    expect(bobMark.status).toBe(404);
+    expect((await request(app).post(`/api/knights/me/self-games/${gameId}/viewed`).set('Authorization', `Bearer ${token('uid-bob')}`).send({})).status).toBe(404);
+    expect((await request(app).post(`/api/knights/me/self-games/${gameId}/viewed`).send({})).status).toBe(401);
+
+    const url = `/api/knights/me/self-games/${gameId}/review`;
+    const auth = { Authorization: `Bearer ${token('uid-alice')}` };
+    // 「改」一定要寫我會怎麼做；不存在的步、亂寫的 verdict、不存在的分支：拒絕。
+    expect((await request(app).post(url).set(auth).send({ id: 1, verdict: 'unlike' })).status).toBe(400);
+    expect((await request(app).post(url).set(auth).send({ id: 99, verdict: 'unlike', note: 'x' })).status).toBe(400);
+    expect((await request(app).post(url).set(auth).send({ id: 1, verdict: 'maybe' })).status).toBe(400);
+    expect((await request(app).post(url).set(auth).send({ branch: 7, id: 1, verdict: 'unlike', note: 'x' })).status).toBe(400);
+
+    const change = await request(app).post(url).set(auth).send({ id: 2, verdict: 'unlike', note: '我會出失敗' });
+    expect(change.status).toBe(200);
+    expect(change.body).toMatchObject({ ok: true, key: 'e2', changed: 1, reportSaved: true, mark: { verdict: 'unlike', note: '我會出失敗' } });
+    expect(sink.rows[0]).toMatchObject({ roomId: gameId, source: 'myKnightSelf', decision: '出成功', botSeat: 4 });
+    expect(sink.rows[0].note).toContain('我會出失敗');
+
+    // 再改：後面的蓋前面的，也再寫一列回報。
+    const again = await request(app).post(url).set(auth).send({ id: 2, verdict: 'unlike', note: '我會出成功但下一輪反對' });
+    expect(again.body).toMatchObject({ changed: 1, reportSaved: true });
+    expect(sink.rows).toHaveLength(2);
+
+    // 撤回：回到預設的「像我」，不寫回報。
+    const revert = await request(app).post(url).set(auth).send({ id: 2, verdict: 'like' });
+    expect(revert.body).toMatchObject({ ok: true, key: 'e2', mark: null, changed: 0, reportSaved: null });
+    expect(sink.rows).toHaveLength(2);
+    const mid = await request(app).get(`/api/knights/me/self-games/${gameId}`).set(auth);
+    expect(mid.body.myKnight.reviews).toEqual({});
+
+    // 這局看完了：一次就好，重按不改時間；改步驟不影響看完。
+    const viewedUrl = `/api/knights/me/self-games/${gameId}/viewed`;
+    expect((await request(app).post(viewedUrl).set(auth).send({ branch: 3 })).status).toBe(400);
+    const v1 = await request(app).post(viewedUrl).set(auth).send({});
+    expect(v1.body).toMatchObject({ ok: true, line: 'root', unviewed: 0 });
+    const v2 = await request(app).post(viewedUrl).set(auth).send({});
+    expect(v2.body.viewedAt).toBe(v1.body.viewedAt);
+    await request(app).post(url).set(auth).send({ id: 1, verdict: 'unlike', note: '我會反對' });
+    const after = await request(app).get(`/api/knights/me/self-games/${gameId}`).set(auth);
+    expect(after.body.myKnight).toMatchObject({ unviewed: 0, viewedAt: v1.body.viewedAt });
+    expect(after.body.myKnight.reviews.e1).toMatchObject({ verdict: 'unlike', note: '我會反對' });
+  });
+
+  it('練習回報寫不了：標記照樣存', async () => {
+    const { deps, app } = setup({ reportSink: () => null });
+    await claimAndApprove(app, 'uid-alice', twoPlayerIds()[0]);
+    await startMyKnightSelfBatch('uid-alice', deps);
+    await myKnightSelfIdle();
+    const st = await myKnightSelfStatus('uid-alice', deps);
+    const res = await reviewMyKnightSelf('uid-alice', st.games[0].gameId, { id: 1, verdict: 'unlike', note: '我會反對' }, deps);
+    expect(res).toMatchObject({ ok: true, reportSaved: false, changed: 1 });
+  });
+
+  it('分支裡的「我不會這樣」：練習回報 source = ifWorld，局號帶分支編號', () => {
+    const rec = fakeSelfGame({ gameId: 'MYKNIGHT-B', seed: 's', knightId: 'k', knightName: 'AI騎士_B', batch: { batchId: 'b', batchStartedAt: 1, index: 1, batchSize: 10 } });
+    expect(reportRow(rec, 0, 2, '我會出失敗', T0)).toMatchObject({ roomId: 'MYKNIGHT-B', source: 'myKnightSelf' });
+    rec.myKnight!.branches.push({
+      id: 2, parent: 0, depth: 1, fromEntryId: 1, fromDecision: 1, playerAction: { kind: 'team_propose', team: [1, 4, 7] }, createdAt: 1,
+      line: { ...rec, actionLog: rec.myKnight!.actionLog }, reviews: {},
+    });
+    expect(reportRow(rec, 2, 3, '我會贊成', T0)).toMatchObject({ roomId: 'MYKNIGHT-B#2', source: 'ifWorld', botSeat: 4 });
+  });
+
+  it('練習回報的 source 寫在第 11 欄；一般回報沒有這欄', () => {
+    const row: PracticeFlagRow = { at: T0, roomId: 'MYKNIGHT-1', round: 1, attempt: 1, botSeat: 10, botRole: 'loyal', kind: 'team_vote', decision: '贊成', reason: 'r', note: 'n' };
+    expect(flagRowValues(row)).toHaveLength(10);
+    const tagged = flagRowValues({ ...row, source: 'ifWorld' });
+    expect(tagged).toHaveLength(11);
+    expect(String(tagged[10])).toContain('ifWorld');
+    expect(String(tagged[10])).toContain('只當驗證');
+    expect(tagged[4]).toBe('0家');
+  });
+});
+
+describe('不進訓練', () => {
+  it('「用我的練習局更新」讀不到「我的 AI 打的局」', async () => {
+    const { startPracticeRefit, resetPracticeTrainingForTests } = await import('../services/practiceKnightTraining');
+    const { app, store, history } = setup();
+    await claimAndApprove(app, 'uid-alice', twoPlayerIds()[0]);
+    await store.setPracticeEnabled({ uid: 'uid-alice', enabled: true });
+    const owner = history.ownerKeyOf('uid-alice');
+    for (let i = 0; i < 8; i++) {
+      await history.save({ record: fakeSelfGame({ gameId: `MYKNIGHT-T${i}`, seed: 's', knightId: 'k', knightName: 'AI騎士_X', batch: { batchId: 'b', batchStartedAt: T0, index: i + 1, batchSize: 10 }, now: () => T0 + i }), ownerKey: owner, tokenHash: 'x' });
+    }
+    const getSpy = vi.spyOn(history, 'get');
+    const { start, done } = startPracticeRefit('uid-alice', { store, history: () => history, pause: async () => undefined });
+    expect(start.ok).toBe(true);
+    await done;
+    // 一局都沒讀（list() 不列），結果是「練習局不夠」。
+    expect(getSpy).not.toHaveBeenCalled();
+    expect(store.getApprovedKnightByUid('uid-alice')?.practice?.last).toMatchObject({ note: 'tooFewGames', games: 0 });
+    resetPracticeTrainingForTests();
+  });
+});

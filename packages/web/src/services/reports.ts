@@ -21,7 +21,7 @@ export async function fetchReports(fresh = false): Promise<{ reports: PublicRepo
   const res = await fetch(`${SERVER_URL}/api/reports`, fresh ? { cache: 'no-cache' } : undefined);
   const body = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; reports?: PublicReport[]; stale?: boolean; fetchedAt?: string; board?: boolean };
   if (!res.ok || body.ok !== true || !Array.isArray(body.reports)) throw new ReportsError(res.status, body.error ?? `HTTP ${res.status}`);
-  // board＝伺服器開了留言板（MESSAGE_BOARD=on；預設關）：頁面才顯示提問、分類與回覆。
+  // board＝伺服器開了留言板（MESSAGE_BOARD 預設開，off 才關）：頁面才顯示提問、分類與回覆。
   return { reports: body.reports, stale: Boolean(body.stale), fetchedAt: body.fetchedAt ?? null, board: body.board === true };
 }
 

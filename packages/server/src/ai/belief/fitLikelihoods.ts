@@ -4,6 +4,7 @@
  */
 import { campOf } from '../benchmark/sheetsReplay';
 import type { Role } from '@avalon/shared';
+import { inFacetTop, type StrongCohorts } from '../infl/strongCohort';
 
 /** The fields the tables read (a `ReplayGame` has them; bot games are converted to it). */
 export interface FitGame {
@@ -152,3 +153,75 @@ export function renderMissionFailCountsTs(counts: readonly (readonly (readonly n
     '',
   ].join('\n');
 }
+
+// ── 強者表（`--strong`） ───────────────────────────────────────
+
+/**
+ * `--strong`: the strong counts backed off to the all-human cell — [hit + K·p, n + K] for the vote-like cells, K pseudo-proposals per
+ * (camp, bucket) spread by the all-human distribution, K / 10 for the red lake; the mission cells are the all-human ones.
+ */
+export function backoff(strong: Tables, all: Tables, k: number): Tables {
+  const cells = (s: Record<string, [number, number]>, a: Record<string, [number, number]>, kk: number): Record<string, [number, number]> => {
+    const out: Record<string, [number, number]> = {};
+    for (const key of new Set([...Object.keys(s), ...Object.keys(a)])) {
+      const [sh, sn] = s[key] ?? [0, 0];
+      const [ah, an] = a[key] ?? [0, 0];
+      const pa = an > 0 ? ah / an : 0.5;
+      out[key] = [Number((sh + kk * pa).toFixed(3)), sn + kk];
+    }
+    return out;
+  };
+  const dist = (s: Record<string, number>, a: Record<string, number>): Record<string, number> => {
+    const tot = new Map<string, number>();
+    for (const [key, c] of Object.entries(a)) { const pre = key.split('|').slice(0, -1).join('|'); tot.set(pre, (tot.get(pre) ?? 0) + c); }
+    const out: Record<string, number> = {};
+    for (const key of new Set([...Object.keys(s), ...Object.keys(a)])) {
+      const pre = key.split('|').slice(0, -1).join('|');
+      const t = tot.get(pre) ?? 0;
+      out[key] = Number(((s[key] ?? 0) + (t > 0 ? k * (a[key] ?? 0) / t : 0)).toFixed(3));
+    }
+    return out;
+  };
+  return {
+    vote: cells(strong.vote, all.vote, k), voteRole: cells(strong.voteRole, all.voteRole, k), voteKey: cells(strong.voteKey, all.voteKey, k),
+    voteAlone: cells(strong.voteAlone, all.voteAlone, k), voteBite: cells(strong.voteBite, all.voteBite, k / 4), redLake: cells(strong.redLake, all.redLake, k / 10),
+    proposal: dist(strong.proposal, all.proposal), proposalRole: dist(strong.proposalRole, all.proposalRole), mission: all.mission,
+  };
+}
+
+
+/** 強者表的欄位（現行 `likelihoods_strong.json` 的順序）。 */
+export const STRONG_TABLE_SECTIONS = ['vote', 'proposal', 'mission', 'redLake', 'voteRole', 'proposalRole', 'voteKey', 'voteAlone', 'voteBite'] as const;
+
+/** 強者的定義：`facet` = 原定義（每個動作對到的強者分面前 5 名，`infl/strongCohort.ts`；名單怎麼排由呼叫端給的 `StrongCohorts` 決定）；`pr80` = 站長 12/5（生涯 ≥ 30 場且開打前 PR ≥ 80 的座位）。 */
+export type StrongDef = 'facet' | 'pr80';
+export const STRONG_PR_MIN = 80;
+export const STRONG_FACET_TOP = 5;
+
+interface SeatInfo { names: string[]; prs: number[] | null; prov: boolean[] | null }
+
+/** 原定義：那個動作對到的分面（藍方派隊／票／湖 → 藍方任務王、梅林 → 梅林存活王、紅方 → 紅方任務王）前 5 名的座位。 */
+export function facetSelector(games: readonly { id: string; seatRoles: Role[] }[], info: ReadonlyMap<string, SeatInfo>, cohorts: StrongCohorts): Selector {
+  const top = (kind: 'vote' | 'team' | 'lakeClaim') => (g: number, seat: number): boolean =>
+    inFacetTop(cohorts, games[g].seatRoles[seat - 1], kind, info.get(games[g].id)?.names[seat - 1] ?? '', STRONG_FACET_TOP);
+  return { vote: top('vote'), lead: top('team'), lake: top('lakeClaim') };
+}
+
+/** 12/5 定義：開打前 PR ≥ 80、不是暫定（暫定 = 當時生涯未滿 30 場）的座位；沒有 PR 的局沒有強者座位。 */
+export function pr80Selector(games: readonly { id: string }[], info: ReadonlyMap<string, SeatInfo>): Selector {
+  const strong = (g: number, seat: number): boolean => {
+    const d = info.get(games[g].id);
+    return !!d?.prs && !d.prov?.[seat - 1] && d.prs[seat - 1] >= STRONG_PR_MIN;
+  };
+  return { vote: strong, lead: strong, lake: strong };
+}
+
+/** 強者表的內容：強者座位的次數向全體真人的同一格收縮（`backoff`，K），key 排序。 */
+export function fitStrongTable(games: readonly FitGame[], sel: Selector, k: number, meta: HumanTableMeta): Record<string, unknown> {
+  const t = backoff(fitTables(games, sel), fitTables(games), k);
+  const out: Record<string, unknown> = { ...meta };
+  for (const name of STRONG_TABLE_SECTIONS) out[name] = sortKeys(t[name] as Record<string, unknown>);
+  return out;
+}
+
+export const renderStrongTable = renderHumanTable;

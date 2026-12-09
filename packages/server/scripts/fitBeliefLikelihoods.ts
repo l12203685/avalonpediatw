@@ -9,6 +9,8 @@
  *   npx tsx scripts/fitBeliefLikelihoods.ts --merge a.json b.json [...] --out merged.json
  *   npx tsx scripts/fitBeliefLikelihoods.ts --strong [--strong-k 200] [--out src/ai/belief/likelihoods_strong.json]
  *   npx tsx scripts/fitBeliefLikelihoods.ts --source gamedb [--db game_db.json] [--out src/ai/belief/likelihoods_gamedb.json]
+ *   npx tsx scripts/fitBeliefLikelihoods.ts --strong --source gamedb [--strong-def facet|pr80|facet-s] [--strong-k 200]
+ *       （強者表從牌譜總庫重算：facet → likelihoods_strong_gamedb.json、pr80 → likelihoods_strong_gamedb_pr80.json；見檔內 `fitStrongFromGameDb`）
  *     [--mission-ts src/ai/missionFailCounts.gamedb.ts]
  *
  * `--source gamedb`（2026-12-08，站長裁定「改用總庫重算」）：真人表改從牌譜總庫 `game_db.json` 統計（`benchmark/tableGames.ts`：
@@ -49,8 +51,8 @@ import { HeuristicAgent } from '../src/ai/HeuristicAgent';
 import { SelfPlayEngine } from '../src/ai/SelfPlayEngine';
 import { seededRandom } from '../src/ai/benchmark/agreement';
 import { parseReplayGame, rowsFromSheet } from '../src/ai/benchmark/sheetsReplay';
-import { loadTableGames, parseTableDataSource } from '../src/ai/benchmark/tableGames';
-import { buildHumanTable, fitTables, missionFailCounts, renderHumanTable, renderMissionFailCountsTs, type FitGame, type Selector, type Tables } from '../src/ai/belief/fitLikelihoods';
+import { joinDataset, loadTableGames, parseTableDataSource } from '../src/ai/benchmark/tableGames';
+import { backoff, buildHumanTable, facetSelector, fitStrongTable, pr80Selector, renderStrongTable, fitTables, missionFailCounts, renderHumanTable, renderMissionFailCountsTs, type FitGame, type Selector, type Tables } from '../src/ai/belief/fitLikelihoods';
 import type { PlayerObservation, Role } from '../src/ai/types';
 import { parseTuningFlag, type AgentTuning } from '../src/ai/AgentTuning';
 
@@ -62,7 +64,7 @@ const seedPrefix = arg('--seed-prefix') ?? 'fitbot';
 const mergeAt = process.argv.indexOf('--merge');
 const mergeFiles = mergeAt >= 0 ? process.argv.slice(mergeAt + 1).filter((_, i, xs) => !xs.slice(0, i + 1).some((x) => x.startsWith('--'))) : [];
 const dataSource = parseTableDataSource(arg('--source') ?? 'sheets');
-const out = arg('--out') ?? path.resolve(__dirname, dataSource === 'gamedb' ? '../src/ai/belief/likelihoods_gamedb.json' : botGames > 0 ? '../src/ai/belief/likelihoods_bot.json' : process.argv.includes('--strong') ? '../src/ai/belief/likelihoods_strong.json' : '../src/ai/belief/likelihoods.json');
+const out = arg('--out') ?? path.resolve(__dirname, dataSource === 'gamedb' && !process.argv.includes('--strong') ? '../src/ai/belief/likelihoods_gamedb.json' : botGames > 0 ? '../src/ai/belief/likelihoods_bot.json' : process.argv.includes('--strong') ? '../src/ai/belief/likelihoods_strong.json' : '../src/ai/belief/likelihoods.json');
 
 class Rec extends HeuristicAgent {
   constructor(id: string) { super(id, undefined, undefined, flags); }
@@ -135,39 +137,6 @@ function mergeTables(files: string[]): void {
   console.log(`wrote ${out}: ${sum.games} games from ${files.length} tables`);
 }
 
-/**
- * `--strong`: the strong counts backed off to the all-human cell — [hit + K·p, n + K] for the vote-like cells, K pseudo-proposals per
- * (camp, bucket) spread by the all-human distribution, K / 10 for the red lake; the mission cells are the all-human ones.
- */
-function backoff(strong: Tables, all: Tables, k: number): Tables {
-  const cells = (s: Record<string, [number, number]>, a: Record<string, [number, number]>, kk: number): Record<string, [number, number]> => {
-    const out: Record<string, [number, number]> = {};
-    for (const key of new Set([...Object.keys(s), ...Object.keys(a)])) {
-      const [sh, sn] = s[key] ?? [0, 0];
-      const [ah, an] = a[key] ?? [0, 0];
-      const pa = an > 0 ? ah / an : 0.5;
-      out[key] = [Number((sh + kk * pa).toFixed(3)), sn + kk];
-    }
-    return out;
-  };
-  const dist = (s: Record<string, number>, a: Record<string, number>): Record<string, number> => {
-    const tot = new Map<string, number>();
-    for (const [key, c] of Object.entries(a)) { const pre = key.split('|').slice(0, -1).join('|'); tot.set(pre, (tot.get(pre) ?? 0) + c); }
-    const out: Record<string, number> = {};
-    for (const key of new Set([...Object.keys(s), ...Object.keys(a)])) {
-      const pre = key.split('|').slice(0, -1).join('|');
-      const t = tot.get(pre) ?? 0;
-      out[key] = Number(((s[key] ?? 0) + (t > 0 ? k * (a[key] ?? 0) / t : 0)).toFixed(3));
-    }
-    return out;
-  };
-  return {
-    vote: cells(strong.vote, all.vote, k), voteRole: cells(strong.voteRole, all.voteRole, k), voteKey: cells(strong.voteKey, all.voteKey, k),
-    voteAlone: cells(strong.voteAlone, all.voteAlone, k), voteBite: cells(strong.voteBite, all.voteBite, k / 4), redLake: cells(strong.redLake, all.redLake, k / 10),
-    proposal: dist(strong.proposal, all.proposal), proposalRole: dist(strong.proposalRole, all.proposalRole), mission: all.mission,
-  };
-}
-
 /** `--source gamedb`: the human table and the mission fail-count table from the game database, to their own files. */
 function fitFromGameDb(): void {
   const loaded = loadTableGames('gamedb', path.resolve(__dirname, '..'), arg('--db') ? path.resolve(arg('--db') as string) : undefined);
@@ -179,10 +148,38 @@ function fitFromGameDb(): void {
   console.log(`wrote ${out} and ${missionTs}: ${loaded.games.length} games (to ${loaded.lastDate}), digest ${loaded.digest.slice(0, 12)}; skipped ${JSON.stringify(loaded.rejected)}`);
 }
 
+/**
+ * `--strong --source gamedb [--strong-def facet|facet-s|pr80]`: the strong table from the game database. The database is anonymous, so names and
+ * pre-game PR come from `games_cache.json` by content fingerprint (`joinDataset`); unmatched games still count in the all-human cells.
+ */
+async function fitStrongFromGameDb(): Promise<void> {
+  const def = arg('--strong-def') ?? 'facet';
+  if (def !== 'facet' && def !== 'facet-s' && def !== 'pr80') throw new Error('--strong-def 只能是 facet、facet-s 或 pr80');
+  if (def === 'facet-s' && !arg('--out')) throw new Error('--strong-def facet-s 只做對照，要給 --out');
+  const k = Number(arg('--strong-k') ?? 200);
+  const serverDir = path.resolve(__dirname, '..');
+  const loaded = loadTableGames('gamedb', serverDir, arg('--db') ? path.resolve(arg('--db') as string) : undefined);
+  const { loadStrongCohorts } = await import('./strongCohort');
+  // facet = 現行強者表（11/04）擬合時的名單：高強度局 = 桌上平均 Elo 前 30%；facet-s = 11/20 之後 strongCohort 的預設（S ≥ 65）
+  // `--cohort-dataset`／`--cohort-analysis`：名單改用另一份（例如 11/04 那天的）資料排，只做對照；座位的名字與 PR 仍然從現在的 games_cache 對
+  const { dataset } = loadStrongCohorts({});
+  const { cohorts } = loadStrongCohorts({ dataset: arg('--cohort-dataset'), analysis: arg('--cohort-analysis'), ...(def === 'facet' ? { hiEloShare: 0.3 } : {}) });
+  const info = joinDataset(loaded.games, dataset);
+  const sel = def === 'pr80' ? pr80Selector(loaded.games, info) : facetSelector(loaded.games, info, cohorts);
+  const source = `${loaded.label}；強者 = ${def === 'pr80' ? '生涯 ≥ 30 場且開打前 PR ≥ 80 的座位（站長 12/5）' : def === 'facet' ? '強者分面前 5（原定義：高強度局 = 桌上平均 Elo 前 30%）' : '強者分面前 5（高強度局 = S ≥ 65）'}，向全體真人收縮，K = ${k}`;
+  const table = fitStrongTable(loaded.games, sel, k, { source, games: loaded.games.length, fittedAt: loaded.lastDate, inputDigest: loaded.digest });
+  const file = arg('--out') ?? path.resolve(serverDir, 'src/ai/belief', def === 'pr80' ? 'likelihoods_strong_gamedb_pr80.json' : 'likelihoods_strong_gamedb.json');
+  fs.writeFileSync(file, renderStrongTable(table));
+  const all = fitTables(loaded.games), strong = fitTables(loaded.games, sel);
+  const n = (t: Record<string, [number, number]>): number => Object.values(t).reduce((a, [, x]) => a + x, 0);
+  console.log(`wrote ${file}: ${loaded.games.length} games (${info.size} joined to games_cache); strong votes ${n(strong.vote)} of ${n(all.vote)}; strong proposals ${Object.values(strong.proposal).reduce((a, b) => a + b, 0)} of ${Object.values(all.proposal).reduce((a, b) => a + b, 0)}; def ${def}, K = ${k}`);
+}
+
 (async () => {
 if (mergeFiles.length > 0) { mergeTables(mergeFiles); return; }
+if (dataSource === 'gamedb' && process.argv.includes('--strong')) { await fitStrongFromGameDb(); process.exit(0); }
 if (dataSource === 'gamedb') {
-  if (botGames > 0 || process.argv.includes('--strong')) throw new Error('--source gamedb 只給真人表用，不能和 --bots／--strong 一起');
+  if (botGames > 0) throw new Error('--source gamedb 不能和 --bots 一起');
   fitFromGameDb();
   return;
 }
