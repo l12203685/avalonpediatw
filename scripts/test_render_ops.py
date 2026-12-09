@@ -62,6 +62,9 @@ APP_LOGS = [
                                  f"player \"{PLAYER_NAME}\" key {LEAKY_TOKEN}", level="error"),
     _app("2026-12-09T03:46:05Z", "    at GameServer.handleLeaveRoom (/app/packages/server/dist/socket/GameServer.js:3390:17)",
          level="error"),
+    _app("2026-12-09T03:46:06Z", '{"event":"voting_resolved","rejections":7,"result":"rejected"}'),
+    _app("2026-12-09T03:46:07Z", '{"event":"voting_resolved","rejections":7,"result":"rejected"}'),
+    _app("2026-12-09T03:46:08Z", '{"event":"voting_resolved","rejections":7,"result":"rejected"}'),
     _app("2026-12-09T03:46:30Z", "Avalon server running on port 10000", inst="srv-target-def34"),
 ]
 
@@ -113,7 +116,13 @@ class FakeRender:
                 return 200, {"hasMore": True, "nextStartTime": APP_PAGE_2_START,
                              "nextEndTime": query["endTime"][0], "logs": APP_LOGS[:2]}
             return 200, {"hasMore": False, "logs": self.logs}
+        if method == "GET" and path == "/metrics/memory":
+            assert query["startTime"][0].endswith("Z"), query  # Z, not +00:00
+            return 200, [{"labels": [{"field": "instance", "value": "srv-target-abc12"}], "unit": "bytes",
+                          "values": [{"timestamp": "2026-12-09T03:45:00Z", "value": 300 * 1048576},
+                                     {"timestamp": "2026-12-09T03:46:00Z", "value": 510 * 1048576}]}]
         if method == "GET" and path == f"/services/{TARGET_ID}/events":
+            assert query["startTime"][0].endswith("Z"), query
             return 200, [{"cursor": "e1", "event": {"id": "evt-1", "timestamp": "2026-12-09T03:46:07Z",
                                                     "type": "server_failed",
                                                     "details": {"reason": {"nonZeroExit": 1}}}}]
@@ -417,7 +426,9 @@ class RenderOpsTest(unittest.TestCase):
         self.assertIn("(reading 'flags')", out)
         self.assertIn("/app/packages/server/dist/socket/GameServer.js:3390:17", out)
         self.assertIn(" i2 info Avalon server running on port 10000", out)
-        self.assertIn("app log lines in window: 5, printed (error/lifecycle only): 4, instances seen: 2", out)
+        self.assertIn("app log lines in window: 8, printed (error/lifecycle only): 7, instances seen: 2", out)
+        self.assertIn("    (same line 2 more times, last 2026-12-09T03:46:08Z)", out)
+        self.assertIn("memory srv-t…bc12 (bytes): 03:45=300MB 03:46=510MB", out)
         for leak in (PLAYER_NAME, CHAT_TEXT, LEAKY_TOKEN, "[chat]"):
             self.assertNotIn(leak, out)
 

@@ -204,7 +204,7 @@ class Render:
         out: list[dict] = []
         query: dict[str, Any] = {
             "ownerId": service["ownerId"], "resource": [service["id"]], "type": ["app"],
-            "startTime": start.isoformat(), "endTime": end.isoformat(), "direction": "forward", "limit": 100,
+            "startTime": _ts(start), "endTime": _ts(end), "direction": "forward", "limit": 100,
         }
         for _ in range(max_pages):
             page = self.call("GET", "/logs", query) or {}
@@ -217,8 +217,14 @@ class Render:
     def events(self, service_id: str, start: datetime, end: datetime) -> list[dict]:
         """Service events (deploy, instance failed, restarts) between start and end."""
         rows = self.call("GET", f"/services/{service_id}/events", {
-            "startTime": start.isoformat(), "endTime": end.isoformat(), "limit": 100}) or []
+            "startTime": _ts(start), "endTime": _ts(end), "limit": 100}) or []
         return [row.get("event") or row for row in rows if isinstance(row, dict)]
+
+    def memory(self, service_id: str, start: datetime, end: datetime) -> list[dict]:
+        """Memory usage series (bytes) of the service's instances, one point a minute."""
+        rows = self.call("GET", "/metrics/memory", {
+            "resource": service_id, "startTime": _ts(start), "endTime": _ts(end), "resolutionSeconds": 60}) or []
+        return [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
 
     def wait_for(self, service_id: str, deploy_id: str, timeout_s: int = 900, every_s: int = 15) -> str:
         waited = 0
@@ -385,6 +391,11 @@ def _label(entry: dict, name: str) -> str:
     return ""
 
 
+def _ts(t: datetime) -> str:
+    """Render's query parsers want 2026-12-09T03:43:00Z (a '+00:00' offset arrives as a space)."""
+    return t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def _parse_time(value: str) -> datetime:
     t = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
     return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
@@ -415,10 +426,28 @@ def logs(api: Render, since: str, until: str) -> int:
     print(f"service events: {len(evs)}")
     for ev in sorted(evs, key=lambda e: str(e.get("timestamp", ""))):
         print(f"  {ev.get('timestamp', '-')} {ev.get('type', '-')} {_safe_details(ev.get('details'))}".rstrip())
+    try:
+        series = api.memory(target["id"], start, end)
+    except OpsError as exc:
+        series = []
+        print(f"memory metrics not readable: {exc}")
+    for i, ser in enumerate(series, 1):
+        labels = {str(lab.get("field") or lab.get("name")): str(lab.get("value")) for lab in ser.get("labels") or []
+                  if isinstance(lab, dict)}
+        points = [f"{str(v.get('timestamp', ''))[11:16]}={float(v.get('value') or 0) / 1048576:.0f}MB"
+                  for v in ser.get("values") or [] if isinstance(v, dict)]
+        tag = labels.get("instance", f"series{i}")
+        print(f"memory {short(tag)} ({ser.get('unit', 'bytes')}): {' '.join(points) or '-'}")
     entries = api.logs(target, start, end)
     entries.sort(key=lambda e: str(e.get("timestamp", "")))
     instances: dict[str, str] = {}
     kept = 0
+    last_line, repeats, last_ts = "", 0, ""
+
+    def flush_repeats() -> None:
+        if repeats:
+            print(f"    (same line {repeats} more times, last {last_ts})")
+
     for entry in entries:
         msg = str(entry.get("message") or "")
         inst = _label(entry, "instance")
@@ -428,7 +457,15 @@ def logs(api: Render, since: str, until: str) -> int:
             continue
         kept += 1
         level = _label(entry, "level") or "-"
-        print(f"  {entry.get('timestamp', '-')} {instances.get(inst, '-')} {level} {scrub(msg)}")
+        line = f"{instances.get(inst, '-')} {level} {scrub(msg)}"
+        ts = str(entry.get("timestamp", "-"))
+        if line == last_line:
+            repeats, last_ts = repeats + 1, ts
+            continue
+        flush_repeats()
+        last_line, repeats = line, 0
+        print(f"  {ts} {line}")
+    flush_repeats()
     print(f"app log lines in window: {len(entries)}, printed (error/lifecycle only): {kept}, "
           f"instances seen: {len(instances)}")
     return 0
