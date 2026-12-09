@@ -13,6 +13,7 @@ import { apiRouter } from './routes/api';
 import { friendsRouter } from './routes/friends';
 import { feedbackRouter } from './routes/feedback';
 import { aiGamesRouter } from './routes/aiGames';
+import { dailyQuizRouter } from './routes/dailyQuiz';
 import { knightsRouter } from './routes/knights';
 import { replayQuizRouter } from './routes/replayQuiz';
 import { spotQuizRouter } from './routes/spotQuiz';
@@ -113,6 +114,7 @@ app.use('/api/friends', friendsRouter);
 app.use('/api/feedback', feedbackRouter);
 // 網站「百科AI 對局」：DC 論壇的百科AI對局紀錄＋「這步怪怪的」回饋（Edward 2026-11-05）
 app.use('/api/ai-games', aiGamesRouter);
+app.use('/api/daily-quiz', dailyQuizRouter);
 // 統一 AI騎士（B2）：帳號認領玩家 ID、站長審核、第 2 層私人儲存與公開開關 API
 app.use('/api/knights', knightsRouter);
 // 統一 AI騎士（C）：站長私人重玩測驗（30 天以前歷史局，全匿名座位，私人作答統計）
