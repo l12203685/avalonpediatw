@@ -17,11 +17,42 @@ export class ReportsError extends Error {
 }
 
 /** fresh＝不用瀏覽器快取（剛送出回報後重讀）。 */
-export async function fetchReports(fresh = false): Promise<{ reports: PublicReport[]; stale: boolean; fetchedAt: string | null }> {
+export async function fetchReports(fresh = false): Promise<{ reports: PublicReport[]; stale: boolean; fetchedAt: string | null; board: boolean }> {
   const res = await fetch(`${SERVER_URL}/api/reports`, fresh ? { cache: 'no-cache' } : undefined);
-  const body = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; reports?: PublicReport[]; stale?: boolean; fetchedAt?: string };
+  const body = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; reports?: PublicReport[]; stale?: boolean; fetchedAt?: string; board?: boolean };
   if (!res.ok || body.ok !== true || !Array.isArray(body.reports)) throw new ReportsError(res.status, body.error ?? `HTTP ${res.status}`);
-  return { reports: body.reports, stale: Boolean(body.stale), fetchedAt: body.fetchedAt ?? null };
+  // board＝伺服器開了留言板（MESSAGE_BOARD 預設開，off 才關）：頁面才顯示提問、分類與回覆。
+  return { reports: body.reports, stale: Boolean(body.stale), fetchedAt: body.fetchedAt ?? null, board: body.board === true };
+}
+
+/**
+ * 留言板：回覆某一串（POST /api/reports/:code/replies）。伺服器貼到 DC 同步閒聊＋LINE，馬上公開（不用審核）。
+ * 要登入（token＝站上的 JWT；訪客不算），名字用登入的顯示名稱。
+ * 失敗丟 ReportsError（401 沒登入、404 找不到或沒開、429 太頻繁、503 DC 暫時連不上）。
+ */
+export async function submitReply(code: string, message: string, token?: string): Promise<void> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(`${SERVER_URL}/api/reports/${encodeURIComponent(code)}/replies`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ message }),
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new ReportsError(res.status, body.error ?? `HTTP ${res.status}`);
+  }
+}
+
+let boardFlag: Promise<boolean> | null = null;
+
+/** 伺服器開了留言板沒（GET /api/reports/board；一次頁面載入只問一次，問不到＝沒開）。 */
+export function fetchBoardEnabled(): Promise<boolean> {
+  boardFlag ??= fetch(`${SERVER_URL}/api/reports/board`)
+    .then((res) => (res.ok ? res.json() : {}))
+    .then((body: { board?: unknown }) => body.board === true)
+    .catch(() => false);
+  return boardFlag;
 }
 
 export function reportsErrorText(err: unknown): string {

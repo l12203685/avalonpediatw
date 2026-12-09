@@ -98,6 +98,9 @@ export const COMMANDS = {
   // deleted DC forum 百科問題回報; posts to #同步閒聊 and the LINE group.
   REPORT: '回報',
   CLAIM: '認領',
+  // 2026-12-08 留言板 (services/messageBoard.ts): reply to one thread by its short code. Registered only
+  // unless MESSAGE_BOARD=off (default on).
+  REPLY: 'reply',
   // 2026-11-17 牌譜更正 (bots/recordCorrection): look up a record, or send a correction (posted like /回報).
   CORRECTION: '更正',
   // 2026-11-25 每日一題 (bots/dailyQuestion): today's Threads／IG question — the question line, the record
@@ -157,6 +160,12 @@ export const SEAT_FILLER_OPTIONS = {
 /** Option names of /回報 (bots/reports). */
 export const REPORT_OPTIONS = {
   KIND: '類型',
+  CONTENT: '內容',
+} as const;
+
+/** Option names of /reply (留言板, bots/reports). */
+export const REPLY_OPTIONS = {
+  CODE: '代號',
   CONTENT: '內容',
 } as const;
 

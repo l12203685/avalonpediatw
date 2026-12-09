@@ -53,7 +53,10 @@ import {
   SIM_MAX_SESSIONS_PER_USER,
   SIM_RATE_LIMIT_MAX,
   SIM_RATE_LIMIT_WINDOW_MS,
+  SIM_RECENT_CHAT_SPOT_MS,
+  SIM_RECENT_GAME_MS,
   SIM_RESTORE_WAIT_MS,
+  SIM_SERVED_MAX,
   SIM_SESSION_HARD_CAP_MS,
   isSimMirrorChat,
   simBeliefModelId,
@@ -123,9 +126,11 @@ import {
   exerciseIdOf,
   isRed,
   publicEvents,
+  spotKeyOf,
   taipeiWeekday,
   viewAt,
   type PublicEvent,
+  type SelectAvoid,
   type SimGame,
 } from './scenario';
 import { recordUrl } from './recordsIndex';
@@ -340,7 +345,15 @@ export interface SimStoreSnapshot {
   closed: [string, number][];
   noticed: string[];
   events: string[];
+  /** 出過哪些題（選題不重複用，#407）；舊的存檔沒有這一欄。 */
+  served?: SimServed[];
 }
+
+/**
+ * 出過的一題：局號、位置（spotKeyOf 冒號後面那一段：`d12`／`A`／`L1`）、聊天室（雜湊過的 chatKey）、什麼時候開的。
+ * 沒有使用者、沒有答案。
+ */
+export type SimServed = [gameId: string, spot: string, chatKey: string, at: number];
 
 export function emptySnapshot(): SimStoreSnapshot {
   return { sessions: [], ended: [], closed: [], noticed: [], events: [] };
@@ -364,6 +377,8 @@ export class SimSessionStore {
   private readonly answeredEvents = new Set<string>();
   /** 剛聽過「你的題目已經結束」的人：打別的指令之前，/公布 /結束 不代答。 */
   private readonly noticed = new Set<string>();
+  /** 出過哪些題（選題不重複用，#407）：`聊天室|局號:位置` → 那一筆；舊的在前。 */
+  private readonly served = new Map<string, SimServed>();
   private readonly now: () => number;
   private readonly changed: (hard: boolean) => void;
 
@@ -512,6 +527,42 @@ export class SimSessionStore {
     return this.sessions.size;
   }
 
+  private putServed(e: SimServed): void {
+    const k = `${e[2]}|${e[0]}:${e[1]}`;
+    const have = this.served.get(k);
+    if (have && have[3] >= e[3]) return;
+    this.served.delete(k);
+    this.served.set(k, e);
+  }
+
+  private trimServed(now: number): void {
+    const cutoff = now - Math.max(SIM_RECENT_GAME_MS, SIM_RECENT_CHAT_SPOT_MS);
+    for (const [k, e] of this.served) if (e[3] < cutoff) this.served.delete(k);
+    while (this.served.size > SIM_SERVED_MAX) {
+      const oldest = this.served.keys().next().value;
+      if (oldest === undefined) break;
+      this.served.delete(oldest);
+    }
+  }
+
+  /** 這個聊天室開了這一題（選題不重複用，#407）。跟 set() 同一次 commit 裡叫（存檔由 set() 觸發）。 */
+  noteServed(gameId: string, spot: string, chatKey: string, now: number): void {
+    this.putServed([gameId, spot, chatKey, now]);
+    this.trimServed(now);
+  }
+
+  /** 選題時要避開的：最近 14 天出過的局（不分聊天室）、這個聊天室 30 天內出過的題。 */
+  avoidFor(chatKey: string, now: number): SelectAvoid {
+    const games = new Set<string>();
+    const spots = new Set<string>();
+    for (const [gameId, spot, chat, at] of this.served.values()) {
+      if (at > now) continue;
+      if (now - at < SIM_RECENT_GAME_MS) games.add(gameId);
+      if (chat === chatKey && now - at < SIM_RECENT_CHAT_SPOT_MS) spots.add(`${gameId}:${spot}`);
+    }
+    return { games, spots };
+  }
+
   /** 整份內容（存檔用；不會改到 store）。 */
   snapshot(): SimStoreSnapshot {
     const cutoff = this.now() - CLOSED_KEEP_MS;
@@ -522,6 +573,7 @@ export class SimSessionStore {
       closed: [...this.closed.entries()],
       noticed: [...this.noticed],
       events: [...this.answeredEvents],
+      served: [...this.served.values()],
     };
   }
 
@@ -535,6 +587,9 @@ export class SimSessionStore {
     this.closed.clear();
     this.noticed.clear();
     this.answeredEvents.clear();
+    this.served.clear();
+    for (const e of [...(snap.served ?? [])].sort((a, b) => a[3] - b[3])) this.putServed(e);
+    this.trimServed(this.now());
     for (const [key, info] of snap.ended.slice(-ENDED_MEMORY_MAX)) this.ended.set(key, info);
     for (const [key, at] of snap.closed.slice(-CLOSED_MAX)) this.closed.set(key, at);
     for (const key of snap.noticed.slice(-ENDED_MEMORY_MAX)) this.noticed.add(key);
@@ -596,6 +651,11 @@ export interface SimEngineOptions {
   model?: SimBeliefModel;
   /** 選題亂數（測試可以固定）。 */
   random?: (seed: string) => () => number;
+  /**
+   * 選題避開最近出過的（#407：14 天內出過的局、同一個聊天室 30 天內出過的題）。預設開；
+   * false = 不避開（把亂數固定住、要每次選到同一題的測試用）。出過的題照樣記。
+   */
+  avoidRecent?: boolean;
   /** withLock 等前一個指令最久多久（毫秒）；之後照樣處理，不會卡死。 */
   lockWaitMs?: number;
   /** 進行中的題目存檔（persist.ts）；沒給 = 只在記憶體。 */
@@ -616,6 +676,12 @@ export interface SimEngineOptions {
    * 公布時，這題有人寫了「為什麼」：答案＋理由交給這裡存（index.ts 接私人那份試算表，answerLog.ts）。不等它、不丟錯。
    */
   answerSink?: (rows: SimWhyRow[]) => void;
+  /**
+   * 每一次作答（不管有沒有寫為什麼）當下就交給這裡存（站長 2026-12-09：玩家選了什麼動作也要記錄；index.ts 接私人那份試算表
+   * 「模擬瓦作答紀錄」，answerLog.ts）。題目沒公布（/結束、閒置、重啟）也不會漏。公布時另外送一列「公布AI」（百科AI 的首選）。
+   * 不等它、不丟錯；沒給 = 不記。
+   */
+  choiceSink?: (rows: SimChoiceRow[]) => void;
   /**
    * 每一題 /公布 拿來跟百科比的 AI騎士（名冊 id，先試的在前；站長 2026-12-01，見 chooseRevealKnights）。
    * 沒給 = 只列百科（測試的全題庫掃描不用每題都重派）。最多看 REVEAL_KNIGHT_SCAN_MAX 位。
@@ -1112,6 +1178,12 @@ export class SimEngine {
    * 綁在一題上的回覆：commit 時更新 lastActiveAt（以及 `update` 的狀態）；送出過的事件由 handle() 記。
    * 代答的文字由呼叫端標好（算在長度裡）；這裡只計數。
    */
+  /** 作答紀錄交給 choiceSink（不等、不丟錯；存不進去不影響作答和公布）。 */
+  private emitChoice(row: SimChoiceRow): void {
+    if (!this.opts.choiceSink) return;
+    try { this.opts.choiceSink([row]); } catch { /* 存不進去不影響作答 */ }
+  }
+
   private reply(
     text: string,
     kind: SimReplyKind,
@@ -1154,7 +1226,9 @@ export class SimEngine {
     if (!bank || bank.games.length === 0) return { text: BANK_NOT_READY_TEXT, kind: 'bank', commit: NOOP, sessionOpen: !!previous };
     // 選題的亂數種子用原本的 id（不存，只在這裡用一次）：跟雜湊前選到的題目一樣。
     const rng = this.random(`${req.platform}:${req.chatId}:${req.userId ?? '*'}:${now}`);
-    const picked = cmd.lake ? selectLake(bank, cmd.lake.fails, rng) : selectStart(bank, { ...cmd, weekday: taipeiWeekday(now) }, rng);
+    // 最近出過的不再出（#407：14 天內出過的局、這個聊天室 30 天內出過的題）；指定題號／局號的不受影響。
+    const avoid = this.opts.avoidRecent === false ? undefined : this.store.avoidFor(chatKeyFor(req), now);
+    const picked = cmd.lake ? selectLake(bank, cmd.lake.fails, rng, avoid) : selectStart(bank, { ...cmd, weekday: taipeiWeekday(now) }, rng, avoid);
     if (!picked.ok) {
       let text: string;
       if (picked.reason === 'thin') text = thinPoolText(picked.role, picked.seat, picked.n, picked.available);
@@ -1210,6 +1284,7 @@ export class SimEngine {
       kind: 'start',
       sessionOpen: true,
       commit: (): void => {
+        this.store.noteServed(game.id, spotKeyOf(game.id, picked.decision, picked.assassin, lakeSpot?.lake).slice(game.id.length + 1), chatKeyFor(req), now);
         this.store.set({
           key,
           chatKey: chatKeyFor(req),
@@ -1255,6 +1330,7 @@ export class SimEngine {
       : formatKillAnswer(session.exerciseId, seat, t.coAnswer, privateNote(req));
     return this.reply(text, 'assassinate', t, now, () => {
       this.counts.kills += 1;
+      this.emitChoice(choiceRowOf(game, session, req, now, seatLabel(seat), undefined, game.assassinTargetSeat === undefined ? '' : seatLabel(game.assassinTargetSeat), game.assassinTargetSeat === undefined ? undefined : seat === game.assassinTargetSeat));
       try {
         void recordLearningCorpus(buildCorpusFromSimAnswer({
           game,
@@ -1287,7 +1363,10 @@ export class SimEngine {
     const text = hidesResults(req)
       ? formatAnswerAck(session.exerciseId, ordinalOf(kills.map((k) => k.by), by), kills.filter((k) => k.by === by).length + 1, t.coAnswer)
       : formatLakeAnswer(session.exerciseId, seat, !!why, t.coAnswer, privateNote(req));
-    return this.reply(text, 'assassinate', t, now, () => { this.counts.answers += 1; }, (s) => ({
+    return this.reply(text, 'assassinate', t, now, () => {
+      this.counts.answers += 1;
+      this.emitChoice(choiceRowOf(game, session, req, now, seatLabel(seat), why, seatLabel(game.lakes[session.lake as number].targetSeat), seat === game.lakes[session.lake as number].targetSeat));
+    }, (s) => ({
       kills: [...(s.kills ?? []), { target: seat, coAnswer: t.coAnswer, by, ...(why ? { why } : {}) }].slice(-SIM_ANSWERS_PER_DECISION_TOTAL),
       phase: 'answered',
     }));
@@ -1319,6 +1398,7 @@ export class SimEngine {
     return this.reply(text, 'propose', t, now, () => {
       this.counts.answers += 1;
       if (same) this.counts.sameAsReal += 1;
+      this.emitChoice(choiceRowOf(game, session, req, now, teamLabel(team), why, teamLabel(decision.teamSeats), same));
       try {
         void recordLearningCorpus(buildCorpusFromSimAnswer({
           game,
@@ -1501,6 +1581,16 @@ export class SimEngine {
         if (whyRows.length && this.opts.answerSink) {
           try { this.opts.answerSink(whyRows); } catch { /* 存不進去不影響公布 */ }
         }
+        // 作答紀錄（站長 2026-12-09）：公布時補一列百科AI 的首選，跟同一題的作答列用題號對。
+        const aiTop = ai?.picks[0];
+        if (aiTop) {
+          this.emitChoice({
+            ...choiceRowOf(game, current, req, this.now(), '', undefined, '', undefined),
+            by: '',
+            type: '公布AI',
+            aiPick: ai.kind === 'team' ? teamLabel(aiTop.seats) : seatLabel(aiTop.seats[0]),
+          });
+        }
         // 玩家回饋（feedback.ts）：記得這個聊天室剛公布了哪一題。
         const chatKey = chatKeyFor(req);
         this.recentReveals.delete(chatKey);
@@ -1593,6 +1683,62 @@ export interface SimWhyRow {
   by: string;
   answer: string;
   why: string;
+}
+
+/**
+ * 每一次作答（或公布時百科AI 的首選）存進私人那份試算表「模擬瓦作答紀錄」的一列（answerLog.ts）。
+ * 公開 repo、log 都不放答案或理由，只有筆數。
+ */
+export interface SimChoiceRow {
+  at: number;
+  exerciseId: string;
+  kind: string;
+  quiz: string;
+  seat: number;
+  /** 作答者（`平台:使用者` 的雜湊；沒有就空字串）。 */
+  by: string;
+  platform: SimPlatform;
+  /** 作答：`123`（派票）或 `3家`（刺、湖）；公布AI 列空白。 */
+  answer: string;
+  /** 沒寫就空白。 */
+  why: string;
+  /** 原局真人在這個點的選擇（題庫裡就有，不用另外算）；沒有就空白。 */
+  real: string;
+  sameAsReal?: boolean;
+  /** 百科AI 的首選：只有「公布AI」那一列有（作答當下拿不到，不另外跑 AI）。 */
+  aiPick: string;
+  /** 作答｜公布AI */
+  type: '作答' | '公布AI';
+}
+
+const seatLabel = (n: number): string => `${n === 10 ? 0 : n}家`;
+const teamLabel = (team: readonly number[]): string => team.map((x) => (x === 10 ? 0 : x)).join('');
+
+function choiceRowOf(
+  game: SimGame,
+  session: SimSession,
+  req: Pick<SimRequest, 'platform' | 'userId'>,
+  now: number,
+  answer: string,
+  why: string | undefined,
+  real: string,
+  sameAsReal: boolean | undefined,
+): SimChoiceRow {
+  return {
+    at: now,
+    exerciseId: session.exerciseId,
+    kind: whyKindOf(game, session),
+    quiz: session.quiz ?? '',
+    seat: session.seat,
+    by: answererKey(req),
+    platform: req.platform,
+    answer,
+    why: why ?? '',
+    real,
+    ...(sameAsReal === undefined ? {} : { sameAsReal }),
+    aiPick: '',
+    type: '作答',
+  };
 }
 
 function whyKindOf(game: SimGame, session: SimSession): string {

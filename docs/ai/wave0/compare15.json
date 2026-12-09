@@ -1,0 +1,1374 @@
+{
+ "gitHead": "421f097b6fa4283b85519b069c643219cec3a967",
+ "both": [
+  "BlueRound32",
+  "BlueRound39",
+  "BlueRound40",
+  "BlueRound41",
+  "BlueRound47",
+  "RedRound46",
+  "Round62",
+  "Round63",
+  "Round73",
+  "Round74",
+  "Round87",
+  "Round88",
+  "Round91",
+  "Round96",
+  "Round98"
+ ],
+ "geminiOnly": [
+  "BlueRound30",
+  "Round53",
+  "Round89",
+  "RsiRedBlue"
+ ],
+ "mineOnly": [
+  "Round70",
+  "Round72",
+  "Round76",
+  "Round81"
+ ],
+ "keep38Extra": [
+  "lakeChain68Scope",
+  "neiHeiConsistency95",
+  "overFail98b",
+  "overFail98c",
+  "r2InnerBlack66Roles"
+ ],
+ "rows": [
+  {
+   "file": "packages/server/src/ai/BlueRound32.ts",
+   "name": "BlueRound32",
+   "keys": {
+    "goodLakeChain": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/BlueRound32.test.ts"
+     ],
+     "dynamic": false,
+     "keep38": false
+    },
+    "goodLakeChainFuture": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/BlueRound32.test.ts"
+     ],
+     "dynamic": false,
+     "keep38": false
+    },
+    "goodOnTeamSuspect": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/BlueRound32.test.ts"
+     ],
+     "dynamic": false,
+     "keep38": false
+    },
+    "goodOnTeamSuspectKey": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/BlueRound32.test.ts"
+     ],
+     "dynamic": false,
+     "keep38": false
+    }
+   },
+   "externalSymbols": {
+    "onTeamSuspectKeeps": {
+     "src": [
+      "packages/server/src/ai/GoodCleanVote.ts:14",
+      "packages/server/src/ai/GoodCleanVote.ts:55",
+      "packages/server/src/ai/GoodCleanVote.ts:135"
+     ],
+     "scripts": []
+    },
+    "pickGoodLakeTargetChain": {
+     "src": [
+      "packages/server/src/ai/LakePolicy.ts:37",
+      "packages/server/src/ai/LakePolicy.ts:299"
+     ],
+     "scripts": []
+    }
+   },
+   "importers": [
+    "packages/server/src/ai/GoodCleanVote.ts",
+    "packages/server/src/ai/LakePolicy.ts"
+   ],
+   "needsEvidence": []
+  },
+  {
+   "file": "packages/server/src/ai/BlueRound39.ts",
+   "name": "BlueRound39",
+   "keys": {
+    "goodLake39": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/BlueRound39.test.ts"
+     ],
+     "dynamic": false,
+     "keep38": false
+    }
+   },
+   "externalSymbols": {
+    "Lake39Candidate": {
+     "src": [
+      "packages/server/src/ai/BlueRound41.ts:30",
+      "packages/server/src/ai/BlueRound41.ts:125"
+     ],
+     "scripts": []
+    },
+    "LakeClass": {
+     "src": [
+      "packages/server/src/ai/BlueRound41.ts:30",
+      "packages/server/src/ai/BlueRound41.ts:66"
+     ],
+     "scripts": []
+    },
+    "certainReds": {
+     "src": [
+      "packages/server/src/ai/BlueRound41.ts:30",
+      "packages/server/src/ai/BlueRound41.ts:130",
+      "packages/server/src/ai/IronGate.ts:60",
+      "packages/server/src/ai/IronRead.ts:363",
+      "packages/server/src/ai/IronRead.ts:512"
+     ],
+     "scripts": []
+    },
+    "goodLake39Pick": {
+     "src": [
+      "packages/server/src/ai/LakePolicy.ts:38",
+      "packages/server/src/ai/LakePolicy.ts:307"
+     ],
+     "scripts": []
+    },
+    "lake39Candidates": {
+     "src": [
+      "packages/server/src/ai/BlueRound41.ts:30",
+      "packages/server/src/ai/BlueRound41.ts:145"
+     ],
+     "scripts": []
+    },
+    "lake39State": {
+     "src": [
+      "packages/server/src/ai/BlueRound41.ts:30",
+      "packages/server/src/ai/BlueRound41.ts:55",
+      "packages/server/src/ai/BlueRound41.ts:67",
+      "packages/server/src/ai/BlueRound41.ts:119"
+     ],
+     "scripts": []
+    },
+    "lakeHolderBarred40": {
+     "src": [
+      "packages/server/src/ai/forward/ForwardAgent.ts:88",
+      "packages/server/src/ai/forward/ForwardAgent.ts:870",
+      "packages/server/src/ai/forward/ForwardAgent.ts:1743"
+     ],
+     "scripts": []
+    },
+    "lakePairBarred": {
+     "src": [
+      "packages/server/src/ai/forward/ForwardAgent.ts:88",
+      "packages/server/src/ai/forward/ForwardAgent.ts:870",
+      "packages/server/src/ai/forward/ForwardAgent.ts:1743"
+     ],
+     "scripts": []
+    }
+   },
+   "importers": [
+    "packages/server/src/ai/BlueRound41.ts",
+    "packages/server/src/ai/LakePolicy.ts",
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "needsEvidence": []
+  },
+  {
+   "file": "packages/server/src/ai/BlueRound40.ts",
+   "name": "BlueRound40",
+   "keys": {
+    "percivalThumbVote40": {
+     "readsOutsideFile": [
+      "packages/server/src/ai/BlueRound33.ts:24",
+      "packages/server/src/ai/BlueRound33.ts:92"
+     ],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/BlueRound40.test.ts"
+     ],
+     "dynamic": false,
+     "keep38": false
+    },
+    "vote40KeyOffL": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts"
+     ],
+     "dynamic": true,
+     "keep38": false
+    },
+    "vote40KeyOffM": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts"
+     ],
+     "dynamic": true,
+     "keep38": false
+    },
+    "vote40KeyOffP": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts"
+     ],
+     "dynamic": true,
+     "keep38": false
+    },
+    "vote40KeyOnL": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/BlueRound42.test.ts"
+     ],
+     "dynamic": true,
+     "keep38": false
+    },
+    "vote40KeyOnM": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/BlueRound42.test.ts"
+     ],
+     "dynamic": true,
+     "keep38": false
+    },
+    "vote40KeyOnP": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/BlueRound42.test.ts"
+     ],
+     "dynamic": true,
+     "keep38": false
+    },
+    "vote40OffL": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts"
+     ],
+     "dynamic": true,
+     "keep38": false
+    },
+    "vote40OffM": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts"
+     ],
+     "dynamic": true,
+     "keep38": false
+    },
+    "vote40OffP": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts"
+     ],
+     "dynamic": true,
+     "keep38": false
+    },
+    "vote40OnL": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/BlueRound40.test.ts"
+     ],
+     "dynamic": true,
+     "keep38": false
+    },
+    "vote40OnM": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts"
+     ],
+     "dynamic": true,
+     "keep38": false
+    },
+    "vote40OnP": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/BlueRound40.test.ts"
+     ],
+     "dynamic": true,
+     "keep38": false
+    },
+    "vote40R5OffL": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/BlueRound42.test.ts"
+     ],
+     "dynamic": true,
+     "keep38": false
+    },
+    "vote40R5OffM": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/BlueRound42.test.ts"
+     ],
+     "dynamic": true,
+     "keep38": false
+    },
+    "vote40R5OffP": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/BlueRound42.test.ts"
+     ],
+     "dynamic": true,
+     "keep38": false
+    },
+    "vote40R5OnL": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/BlueRound42.test.ts"
+     ],
+     "dynamic": true,
+     "keep38": false
+    },
+    "vote40R5OnM": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts"
+     ],
+     "dynamic": true,
+     "keep38": false
+    },
+    "vote40R5OnP": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/BlueRound42.test.ts"
+     ],
+     "dynamic": true,
+     "keep38": false
+    },
+    "vote40TailL": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts"
+     ],
+     "dynamic": true,
+     "keep38": false
+    },
+    "vote40TailM": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/BlueRound40.test.ts"
+     ],
+     "dynamic": true,
+     "keep38": false
+    },
+    "vote40TailP": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts"
+     ],
+     "dynamic": true,
+     "keep38": false
+    }
+   },
+   "externalSymbols": {
+    "percivalThumbVote40": {
+     "src": [
+      "packages/server/src/ai/AgentTuning.ts:1931",
+      "packages/server/src/ai/AgentTuning.ts:2493",
+      "packages/server/src/ai/AgentTuning.ts:2951",
+      "packages/server/src/ai/AgentTuning.ts:3558",
+      "packages/server/src/ai/AgentTuning.ts:4014",
+      "packages/server/src/ai/AgentTuning.ts:4470",
+      "packages/server/src/ai/AgentTuning.ts:4472",
+      "packages/server/src/ai/AgentTuning.ts:4473",
+      "packages/server/src/ai/AgentTuning.ts:5432",
+      "packages/server/src/ai/BlueRound33.ts:24",
+      "packages/server/src/ai/BlueRound33.ts:92"
+     ],
+     "scripts": []
+    },
+    "vote40Bar": {
+     "src": [
+      "packages/server/src/ai/BlueRound33.ts:24",
+      "packages/server/src/ai/BlueRound33.ts:105",
+      "packages/server/src/ai/BlueRound33.ts:155"
+     ],
+     "scripts": []
+    },
+    "vote40TailBar": {
+     "src": [
+      "packages/server/src/ai/GoodVoteAlt.ts:19",
+      "packages/server/src/ai/GoodVoteAlt.ts:95",
+      "packages/server/src/ai/GoodVoteAlt.ts:170"
+     ],
+     "scripts": []
+    }
+   },
+   "importers": [
+    "packages/server/src/ai/BlueRound33.ts",
+    "packages/server/src/ai/GoodVoteAlt.ts"
+   ],
+   "needsEvidence": [
+    "動態組名"
+   ]
+  },
+  {
+   "file": "packages/server/src/ai/BlueRound41.ts",
+   "name": "BlueRound41",
+   "keys": {
+    "goodLake41": {
+     "readsOutsideFile": [
+      "packages/server/src/ai/invariants/checks.ts:698"
+     ],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/BlueRound41.test.ts",
+      "packages/server/src/ai/BlueRound42.test.ts"
+     ],
+     "dynamic": false,
+     "keep38": false
+    },
+    "merlinKeyApprove41": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/BlueRound41.test.ts",
+      "packages/server/src/ai/BlueRound42.test.ts"
+     ],
+     "dynamic": false,
+     "keep38": false
+    }
+   },
+   "externalSymbols": {
+    "goodLake41On": {
+     "src": [
+      "packages/server/src/ai/invariants/AuditAgent.ts:26",
+      "packages/server/src/ai/invariants/AuditAgent.ts:168"
+     ],
+     "scripts": []
+    },
+    "goodLake41Pick": {
+     "src": [
+      "packages/server/src/ai/LakePolicy.ts:39",
+      "packages/server/src/ai/LakePolicy.ts:304",
+      "packages/server/src/ai/invariants/AuditAgent.ts:26",
+      "packages/server/src/ai/invariants/AuditAgent.ts:174"
+     ],
+     "scripts": []
+    },
+    "merlinKeyApprove41Now": {
+     "src": [
+      "packages/server/src/ai/forward/ForwardAgent.ts:112",
+      "packages/server/src/ai/forward/ForwardAgent.ts:1595"
+     ],
+     "scripts": []
+    }
+   },
+   "importers": [
+    "packages/server/src/ai/LakePolicy.ts",
+    "packages/server/src/ai/forward/ForwardAgent.ts",
+    "packages/server/src/ai/invariants/AuditAgent.ts"
+   ],
+   "needsEvidence": []
+  },
+  {
+   "file": "packages/server/src/ai/BlueRound47.ts",
+   "name": "BlueRound47",
+   "keys": {
+    "missedOpp47": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/BlueRound47.test.ts"
+     ],
+     "dynamic": false,
+     "keep38": false
+    },
+    "r1SuccessTrust47": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/BlueRound47.test.ts"
+     ],
+     "dynamic": false,
+     "keep38": false
+    },
+    "respectRead47": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/BlueRound47.test.ts"
+     ],
+     "dynamic": false,
+     "keep38": false
+    },
+    "standing47": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/BlueRound47.test.ts"
+     ],
+     "dynamic": false,
+     "keep38": false
+    }
+   },
+   "externalSymbols": {
+    "currentLakeHolder": {
+     "src": [
+      "packages/server/src/ai/GoodRound5.ts:14",
+      "packages/server/src/ai/GoodRound5.ts:59"
+     ],
+     "scripts": []
+    },
+    "failsRequired47": {
+     "src": [
+      "packages/server/src/ai/GoodRound5.ts:14",
+      "packages/server/src/ai/GoodRound5.ts:56",
+      "packages/server/src/ai/GoodRound5.ts:58",
+      "packages/server/src/ai/GoodRound5.ts:69"
+     ],
+     "scripts": []
+    },
+    "lakeAfterThisRound": {
+     "src": [
+      "packages/server/src/ai/GoodRound5.ts:14",
+      "packages/server/src/ai/GoodRound5.ts:59"
+     ],
+     "scripts": []
+    },
+    "lakePlanValue47": {
+     "src": [
+      "packages/server/src/ai/GoodRound5.ts:14",
+      "packages/server/src/ai/GoodRound5.ts:81",
+      "packages/server/src/ai/GoodRound5.ts:85"
+     ],
+     "scripts": []
+    },
+    "overlay47": {
+     "src": [
+      "packages/server/src/ai/GoodRound5.ts:14",
+      "packages/server/src/ai/GoodRound5.ts:53"
+     ],
+     "scripts": []
+    },
+    "publicFeatures47": {
+     "src": [],
+     "scripts": [
+      "packages/server/scripts/fitRound47.ts:15",
+      "packages/server/scripts/fitRound47.ts:40"
+     ]
+    },
+    "teamRedsBelow47": {
+     "src": [
+      "packages/server/src/ai/GoodRound5.ts:14",
+      "packages/server/src/ai/GoodRound5.ts:63",
+      "packages/server/src/ai/GoodRound5.ts:70"
+     ],
+     "scripts": []
+    },
+    "weightedWorlds47": {
+     "src": [
+      "packages/server/src/ai/GoodRound5.ts:14",
+      "packages/server/src/ai/GoodRound5.ts:60"
+     ],
+     "scripts": []
+    }
+   },
+   "importers": [
+    "packages/server/src/ai/GoodRound5.ts"
+   ],
+   "needsEvidence": [
+    "研究腳本用到"
+   ]
+  },
+  {
+   "file": "packages/server/src/ai/RedRound46.ts",
+   "name": "RedRound46",
+   "keys": {
+    "redLeadOff45": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [
+      "docs/ai/rsi/redblue/ibr_catalog.json:32",
+      "docs/ai/rsi/redblue/ibr_catalog.json:40",
+      "docs/ai/rsi/redblue/ibr_catalog.json:44",
+      "docs/ai/rsi/redblue/ibr_state.json:4735",
+      "docs/ai/rsi/redblue/ibr_state.json:4758",
+      "docs/ai/rsi/redblue/ibr_state.json:4875",
+      "docs/ai/rsi/redblue/ibr_state.json:4898",
+      "docs/ai/rsi/redblue/ibr_state.json:5059",
+      "docs/ai/rsi/redblue/ibr_state.json:5105",
+      "docs/ai/rsi/redblue/ibr_state.json:5174",
+      "docs/ai/rsi/redblue/ibr_state.json:5197",
+      "docs/ai/rsi/redblue/ibr_state_r3.json:1989",
+      "docs/ai/rsi/redblue/ibr_state_r3.json:7237",
+      "docs/ai/rsi/redblue/ibr_state_r3.json:12671",
+      "docs/ai/rsi/redblue/ibr_state_r3b.json:1205",
+      "docs/ai/rsi/redblue/ibr_state_r3b.json:7620"
+     ],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/Round46.test.ts"
+     ],
+     "dynamic": false,
+     "keep38": false
+    }
+   },
+   "externalSymbols": {
+    "redLeadOffNow": {
+     "src": [
+      "packages/server/src/ai/forward/ForwardAgent.ts:139",
+      "packages/server/src/ai/forward/ForwardAgent.ts:1417"
+     ],
+     "scripts": []
+    },
+    "tailCleanLogRatio": {
+     "src": [
+      "packages/server/src/ai/HeuristicAgent.ts:44",
+      "packages/server/src/ai/HeuristicAgent.ts:2771"
+     ],
+     "scripts": []
+    },
+    "teamWithoutSelf": {
+     "src": [
+      "packages/server/src/ai/forward/ForwardAgent.ts:139",
+      "packages/server/src/ai/forward/ForwardAgent.ts:1422"
+     ],
+     "scripts": []
+    }
+   },
+   "importers": [
+    "packages/server/src/ai/HeuristicAgent.ts",
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "needsEvidence": [
+    "RSI／資料檔用到鍵"
+   ]
+  },
+  {
+   "file": "packages/server/src/ai/Round62.ts",
+   "name": "Round62",
+   "keys": {
+    "tailRead62": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/Round62.test.ts"
+     ],
+     "dynamic": false,
+     "keep38": false
+    }
+   },
+   "externalSymbols": {
+    "FEATURES_62": {
+     "src": [],
+     "scripts": [
+      "packages/server/scripts/tailSpot62.ts:33",
+      "packages/server/scripts/tailSpot62.ts:124"
+     ]
+    },
+    "SeatFeatures62": {
+     "src": [],
+     "scripts": [
+      "packages/server/scripts/tailSpot62.ts:33",
+      "packages/server/scripts/tailSpot62.ts:85"
+     ]
+    },
+    "overlay62": {
+     "src": [
+      "packages/server/src/ai/GoodRound5.ts:15",
+      "packages/server/src/ai/GoodRound5.ts:55"
+     ],
+     "scripts": []
+    },
+    "setTailRead62Weights": {
+     "src": [],
+     "scripts": [
+      "packages/server/scripts/tailSpot62.ts:33",
+      "packages/server/scripts/tailSpot62.ts:97"
+     ]
+    },
+    "tailRead62Features": {
+     "src": [],
+     "scripts": [
+      "packages/server/scripts/tailSpot62.ts:33",
+      "packages/server/scripts/tailSpot62.ts:124"
+     ]
+    }
+   },
+   "importers": [
+    "packages/server/src/ai/GoodRound5.ts"
+   ],
+   "needsEvidence": [
+    "研究腳本用到"
+   ]
+  },
+  {
+   "file": "packages/server/src/ai/Round63.ts",
+   "name": "Round63",
+   "keys": {
+    "innerBlackEvGate63": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/Round63.test.ts"
+     ],
+     "dynamic": false,
+     "keep38": false
+    },
+    "innerBlackEvGate63Mode": {
+     "readsOutsideFile": [
+      "packages/server/src/ai/BlueRound33.ts:110"
+     ],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/Round63.test.ts"
+     ],
+     "dynamic": false,
+     "keep38": false
+    }
+   },
+   "externalSymbols": {
+    "evGate63": {
+     "src": [
+      "packages/server/src/ai/BlueRound33.ts:29",
+      "packages/server/src/ai/BlueRound33.ts:108"
+     ],
+     "scripts": []
+    }
+   },
+   "importers": [
+    "packages/server/src/ai/BlueRound33.ts"
+   ],
+   "needsEvidence": []
+  },
+  {
+   "file": "packages/server/src/ai/Round73.ts",
+   "name": "Round73",
+   "keys": {
+    "assassinNeedTwo73": {
+     "readsOutsideFile": [
+      "packages/server/src/ai/explain.ts:808",
+      "packages/server/src/ai/invariants/AuditAgent.ts:43",
+      "packages/server/src/ai/invariants/AuditAgent.ts:139",
+      "packages/server/src/ai/invariants/checks.ts:74",
+      "packages/server/src/ai/invariants/checks.ts:622"
+     ],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/Round73.test.ts"
+     ],
+     "dynamic": false,
+     "keep38": false
+    }
+   },
+   "externalSymbols": {
+    "NEED_TWO_LEAD_LR": {
+     "src": [
+      "packages/server/src/ai/HeuristicAgent.ts:39",
+      "packages/server/src/ai/HeuristicAgent.ts:2755"
+     ],
+     "scripts": []
+    },
+    "needTwoParts73": {
+     "src": [
+      "packages/server/src/ai/HeuristicAgent.ts:39",
+      "packages/server/src/ai/HeuristicAgent.ts:2740",
+      "packages/server/src/ai/HeuristicAgent.ts:2755",
+      "packages/server/src/ai/HeuristicAgent.ts:2849",
+      "packages/server/src/ai/HeuristicAgent.ts:2896"
+     ],
+     "scripts": []
+    },
+    "needTwoSingleSeen73": {
+     "src": [
+      "packages/server/src/ai/assassin/VisibleRedProposals.ts:63",
+      "packages/server/src/ai/assassin/VisibleRedProposals.ts:226"
+     ],
+     "scripts": []
+    },
+    "needsTwoFails73": {
+     "src": [
+      "packages/server/src/ai/assassin/MerlinLeadRead.ts:17",
+      "packages/server/src/ai/assassin/MerlinLeadRead.ts:75",
+      "packages/server/src/ai/assassin/MerlinVoteRead.ts:12",
+      "packages/server/src/ai/assassin/MerlinVoteRead.ts:85"
+     ],
+     "scripts": []
+    },
+    "round73Stats": {
+     "src": [
+      "packages/server/src/ai/assassin/MerlinLeadRead.ts:17",
+      "packages/server/src/ai/assassin/MerlinLeadRead.ts:77",
+      "packages/server/src/ai/assassin/MerlinVoteRead.ts:12",
+      "packages/server/src/ai/assassin/MerlinVoteRead.ts:85",
+      "packages/server/src/ai/assassin/VisibleRedProposals.ts:63",
+      "packages/server/src/ai/assassin/VisibleRedProposals.ts:226"
+     ],
+     "scripts": []
+    }
+   },
+   "importers": [
+    "packages/server/src/ai/HeuristicAgent.ts",
+    "packages/server/src/ai/assassin/MerlinLeadRead.ts",
+    "packages/server/src/ai/assassin/MerlinVoteRead.ts",
+    "packages/server/src/ai/assassin/VisibleRedProposals.ts"
+   ],
+   "needsEvidence": []
+  },
+  {
+   "file": "packages/server/src/ai/Round74.ts",
+   "name": "Round74",
+   "keys": {
+    "percivalNoInfo74": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/Round74.test.ts"
+     ],
+     "dynamic": false,
+     "keep38": false
+    }
+   },
+   "externalSymbols": {
+    "blendThumbSplit74": {
+     "src": [
+      "packages/server/src/ai/belief/BayesBelief.ts:30",
+      "packages/server/src/ai/belief/BayesBelief.ts:851"
+     ],
+     "scripts": []
+    },
+    "noInfoPlan74": {
+     "src": [
+      "packages/server/src/ai/forward/ForwardAgent.ts:93",
+      "packages/server/src/ai/forward/ForwardAgent.ts:867"
+     ],
+     "scripts": []
+    },
+    "round74Stats": {
+     "src": [
+      "packages/server/src/ai/belief/BayesBelief.ts:30",
+      "packages/server/src/ai/belief/BayesBelief.ts:852"
+     ],
+     "scripts": []
+    }
+   },
+   "importers": [
+    "packages/server/src/ai/belief/BayesBelief.ts",
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "needsEvidence": []
+  },
+  {
+   "file": "packages/server/src/ai/Round87.ts",
+   "name": "Round87",
+   "keys": {
+    "merlinInnerBlackShield87": {
+     "readsOutsideFile": [
+      "packages/server/src/ai/forward/ForwardAgent.ts:1237"
+     ],
+     "config": [],
+     "rsiOrData": [
+      "docs/ai/rsi/redblue/gen1.json:17",
+      "docs/ai/rsi/redblue/gen1_meta.json:66"
+     ],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/Round87.test.ts"
+     ],
+     "dynamic": false,
+     "keep38": false
+    },
+    "merlinInnerBlackShieldRate87": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/Round87.test.ts"
+     ],
+     "dynamic": false,
+     "keep38": false
+    },
+    "merlinInnerBlackShieldScope87": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/Round87.test.ts"
+     ],
+     "dynamic": false,
+     "keep38": false
+    },
+    "merlinInnerBlackShieldTemp87": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/Round87.test.ts"
+     ],
+     "dynamic": false,
+     "keep38": false
+    }
+   },
+   "externalSymbols": {
+    "shield87Decide": {
+     "src": [
+      "packages/server/src/ai/forward/ForwardAgent.ts:119",
+      "packages/server/src/ai/forward/ForwardAgent.ts:1238"
+     ],
+     "scripts": []
+    }
+   },
+   "importers": [
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "needsEvidence": [
+    "RSI／資料檔用到鍵"
+   ]
+  },
+  {
+   "file": "packages/server/src/ai/Round88.ts",
+   "name": "Round88",
+   "keys": {
+    "merlinEvAssassin88": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/Round88.test.ts"
+     ],
+     "dynamic": false,
+     "keep38": false
+    },
+    "merlinEvScope88": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/Round88.test.ts"
+     ],
+     "dynamic": false,
+     "keep38": false
+    },
+    "merlinEvTemp88": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/Round88.test.ts"
+     ],
+     "dynamic": false,
+     "keep38": false
+    }
+   },
+   "externalSymbols": {
+    "ev88Applies": {
+     "src": [
+      "packages/server/src/ai/forward/ForwardAgent.ts:122",
+      "packages/server/src/ai/forward/ForwardAgent.ts:1774"
+     ],
+     "scripts": []
+    },
+    "ev88Team": {
+     "src": [
+      "packages/server/src/ai/forward/ForwardAgent.ts:122",
+      "packages/server/src/ai/forward/ForwardAgent.ts:1778"
+     ],
+     "scripts": []
+    },
+    "merlinExposure88": {
+     "src": [
+      "packages/server/src/ai/info/core97.ts:41",
+      "packages/server/src/ai/info/core97.ts:388"
+     ],
+     "scripts": [
+      "packages/server/scripts/merlinEvStudy88.ts:22",
+      "packages/server/scripts/merlinEvStudy88.ts:62"
+     ]
+    }
+   },
+   "importers": [
+    "packages/server/src/ai/forward/ForwardAgent.ts",
+    "packages/server/src/ai/info/core97.ts"
+   ],
+   "needsEvidence": [
+    "研究腳本用到"
+   ]
+  },
+  {
+   "file": "packages/server/src/ai/Round91.ts",
+   "name": "Round91",
+   "keys": {
+    "lookahead91": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/Round91.test.ts"
+     ],
+     "dynamic": false,
+     "keep38": false
+    },
+    "lookahead91Scope": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/Round91.test.ts"
+     ],
+     "dynamic": false,
+     "keep38": false
+    }
+   },
+   "externalSymbols": {
+    "lookahead91LakeTarget": {
+     "src": [
+      "packages/server/src/ai/LakePolicy.ts:35",
+      "packages/server/src/ai/LakePolicy.ts:297"
+     ],
+     "scripts": []
+    },
+    "lookahead91Team": {
+     "src": [
+      "packages/server/src/ai/forward/ForwardAgent.ts:123",
+      "packages/server/src/ai/forward/ForwardAgent.ts:1014"
+     ],
+     "scripts": []
+    },
+    "lookahead91Vote": {
+     "src": [
+      "packages/server/src/ai/forward/ForwardAgent.ts:123",
+      "packages/server/src/ai/forward/ForwardAgent.ts:1496"
+     ],
+     "scripts": []
+    }
+   },
+   "importers": [
+    "packages/server/src/ai/LakePolicy.ts",
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "needsEvidence": []
+  },
+  {
+   "file": "packages/server/src/ai/Round96.ts",
+   "name": "Round96",
+   "keys": {
+    "ownViewRisk96": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/Round96.test.ts"
+     ],
+     "dynamic": false,
+     "keep38": false
+    },
+    "ownViewRiskMode96": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/Round96.test.ts"
+     ],
+     "dynamic": false,
+     "keep38": false
+    },
+    "signal96": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/Round96.test.ts"
+     ],
+     "dynamic": false,
+     "keep38": false
+    }
+   },
+   "externalSymbols": {
+    "ownViewRiskTeam96": {
+     "src": [
+      "packages/server/src/ai/forward/ForwardAgent.ts:76",
+      "packages/server/src/ai/forward/ForwardAgent.ts:903",
+      "packages/server/src/ai/forward/ForwardAgent.ts:1086"
+     ],
+     "scripts": []
+    },
+    "signalTeam96": {
+     "src": [
+      "packages/server/src/ai/forward/ForwardAgent.ts:76",
+      "packages/server/src/ai/forward/ForwardAgent.ts:905",
+      "packages/server/src/ai/forward/ForwardAgent.ts:1088"
+     ],
+     "scripts": []
+    }
+   },
+   "importers": [
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "needsEvidence": []
+  },
+  {
+   "file": "packages/server/src/ai/Round98.ts",
+   "name": "Round98",
+   "keys": {
+    "engineCopyGuard98": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/Round98.test.ts"
+     ],
+     "dynamic": false,
+     "keep38": false
+    },
+    "engineCopyKeep98": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/Round98.test.ts"
+     ],
+     "dynamic": false,
+     "keep38": false
+    },
+    "overFail98a": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/Round98.test.ts"
+     ],
+     "dynamic": false,
+     "keep38": false
+    },
+    "overFail98b": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/Round98.test.ts"
+     ],
+     "dynamic": false,
+     "keep38": true
+    },
+    "overFail98c": {
+     "readsOutsideFile": [],
+     "config": [],
+     "rsiOrData": [],
+     "scripts": [],
+     "tests": [
+      "packages/server/src/ai/AgentTuning.test.ts",
+      "packages/server/src/ai/Round98.test.ts"
+     ],
+     "dynamic": false,
+     "keep38": true
+    }
+   },
+   "externalSymbols": {
+    "engineCopyGuardTeam98": {
+     "src": [
+      "packages/server/src/ai/forward/ForwardAgent.ts:77",
+      "packages/server/src/ai/forward/ForwardAgent.ts:922",
+      "packages/server/src/ai/forward/ForwardAgent.ts:1099"
+     ],
+     "scripts": []
+    },
+    "loneRedCard98": {
+     "src": [
+      "packages/server/src/ai/HeuristicAgent.ts:12",
+      "packages/server/src/ai/HeuristicAgent.ts:924",
+      "packages/server/src/ai/HeuristicAgent.ts:930",
+      "packages/server/src/arena/knightAgent.ts:17",
+      "packages/server/src/arena/knightAgent.ts:462"
+     ],
+     "scripts": []
+    },
+    "overFailPairCard98": {
+     "src": [
+      "packages/server/src/ai/forward/ForwardAgent.ts:77",
+      "packages/server/src/ai/forward/ForwardAgent.ts:1395"
+     ],
+     "scripts": []
+    },
+    "sampledQuestCard98": {
+     "src": [
+      "packages/server/src/arena/imitation.ts:16",
+      "packages/server/src/arena/imitation.ts:430",
+      "packages/server/src/arena/residual.ts:22",
+      "packages/server/src/arena/residual.ts:576"
+     ],
+     "scripts": []
+    }
+   },
+   "importers": [
+    "packages/server/src/ai/HeuristicAgent.ts",
+    "packages/server/src/ai/forward/ForwardAgent.ts",
+    "packages/server/src/arena/imitation.ts",
+    "packages/server/src/arena/knightAgent.ts",
+    "packages/server/src/arena/residual.ts"
+   ],
+   "needsEvidence": [
+    "鍵在保留 38"
+   ]
+  }
+ ]
+}

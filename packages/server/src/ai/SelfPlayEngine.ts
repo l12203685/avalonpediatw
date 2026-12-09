@@ -47,6 +47,7 @@ import { declarerPostActionConsistencyPrior } from './priors/EvActionPriors';
 import { pickLakeTargetForTeam, decideLakeClaimForTeam, hasLakeApi } from './LakePolicy';
 import { getDefaultAgentTuning, type AgentTuning } from './AgentTuning';
 import { privateLakeResults, publicLakeHistory } from './lakeRecords';
+import { gameIdOf } from './gameId';
 
 export class SelfPlayEngine {
   private roomManager = new RoomManager();
@@ -332,15 +333,18 @@ export class SelfPlayEngine {
         v2Ok = true;
       }
 
-      persisted = eventsOk || v2Ok;
-
-      // Fire-and-forget into unified learning corpus (never blocks or throws)
-      void recordLearningCorpus(buildCorpusFromSelfPlay({
+      // 學習語料庫（Supabase／GitHub 後備）也算有效落地：只設 GitHub 後備、
+      // 沒有 Supabase／Firebase 時，過去因此永遠判成「寫入失敗」而卡在 write_backoff。
+      // 語料庫寫入內部已捕獲所有錯誤、不會丟例外；memory／skipped 不算落地。
+      const corpusRes = await recordLearningCorpus(buildCorpusFromSelfPlay({
         record: v2Record,
         mode,
         knightIds: knightIdsBySeat,
         knightVersion,
       }));
+      const corpusOk = corpusRes.ok && (corpusRes.backend === 'supabase' || corpusRes.backend === 'github');
+
+      persisted = eventsOk || v2Ok || corpusOk;
     }
 
     this.roomManager.deleteRoom(roomId);
@@ -443,7 +447,11 @@ export class SelfPlayEngine {
     return declarerPostActionConsistencyPrior(declarerTeam, declaredCamp, targetActualTeam);
   }
 
-  private buildObservation(
+  /**
+   * 一個座位此刻看得到的東西（`practice/myKnightSelfPlay.ts` 也用：「我的 AI 打 10 局」逐步讓出事件迴圈、
+   * 記下每一席每一個決定的完整動作紀錄，所以要從外面呼叫）。
+   */
+  public buildObservation(
     playerId:     string,
     room:         Room,
     roleMap:      Map<string, Role>,
@@ -512,6 +520,8 @@ export class SelfPlayEngine {
       myLakeResults,
       evilCount:     Array.from(teamMap.values()).filter((t) => t === 'evil').length,
       lobbyRoles:    Array.from(roleMap.values()),
+      // #435：跟著一局累積的快取以這個字串分局（一次 `runGame` 一個房間物件）。
+      gameId:        gameIdOf(room),
     };
   }
 

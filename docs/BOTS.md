@@ -344,8 +344,8 @@ AI騎士 打的每一局打完後自動貼到 Discord #牌譜紀錄與覆盤（�
 |---|---|---|
 | `rooms_in_game_with_humans` | 擋 | 有真人的對局正在進行 |
 | `rooms_in_game_humans_away` | 擋 | 對局進行中、真人暫時斷線。確定不會回來（例如已經放著很久）可以 `--allow rooms_in_game_humans_away` |
-| `practice_in_game` | 擋 | 有人在跟機器人練習 |
-| `red_talk_waits` | 擋 | 刺客在等紅方真人下指令 |
+| `practice_in_game_unsaved` | 擋 | 有人在跟機器人練習，而且伺服器更新存檔沒設定（`live.restart.configured` 是 false） |
+| `red_talk_waits_unsaved` | 擋 | 刺客在等紅方真人下指令，而且伺服器更新存檔沒設定 |
 | `sim_sessions_unsaved` | 擋 | 模擬瓦有題目，而且沒有存檔（private repo 沒設定） |
 | `feedback_unsaved` | 擋 | 遊戲內回饋還沒寫進試算表 |
 | `practice_exploit_pending` | 擋 | 練習局的回答還沒寫進試算表 |
@@ -354,6 +354,8 @@ AI騎士 打的每一局打完後自動貼到 Discord #牌譜紀錄與覆盤（�
 | `line_reply_queue` | 不擋 | LINE 待送的同步訊息會不見（要等群組裡有人講話才送得出去，可能放好幾個小時） |
 | `sim_sessions_saved` | 不擋 | 模擬瓦有題目、有存檔，重啟後讀得回來 |
 | `bot_only_rooms` | 不擋 | 只有機器人的房間 |
+| `practice_in_game` | 不擋 | 有人在跟機器人練習；存檔有設定，重啟時存好、新的那台接回（`socket/liveSnapshot.ts`） |
+| `red_talk_waits` | 不擋 | 刺客在等紅方真人下指令；存檔有設定，接回後紅方討論重新開始 |
 
 程式：`packages/server/src/services/deploySafety.ts`（判斷）、`GameServer.liveCounts()`（房間數）、`scripts/deployGate.mjs`（閘門）；測試 `DeploySafety.test.ts`。
 
@@ -425,6 +427,13 @@ Discord 的指令清單從 29 個變 32 個（多 `/規則`、`/角色`、`/補�
 > 站長 2026-11-26：「以後整個系統裡面的百科AI 都改名成 AI騎士_{風格}_{##} / 如果風格沒指定 就是「百科」 就是目前訓練出來的」。
 > 擂台的參考點是 `AI騎士_百科`；社群機器人的名字不能用「AI騎士」開頭（`isHouseKnightName`，只給 `community-bots/_knights/` 的官方風格騎士），也不能含「百科AI」。
 
+- **點開一位騎士看雷達**（玩家建議：「點開 AI騎士 後能看雷達資料，跟真人玩家統計的雷達一樣」）：擂台排行榜每一列有「看雷達」，畫的是玩家統計同一個元件
+  （`RadarPanel`）、同一組八個軸，數字取自 `arena/leaderboard.json` 現有的欄位，不另外模擬。算法寫在 `packages/web/src/utils/knightRadar.ts` 開頭：
+  最終勝率＝紅藍坐位數加權的勝率；紅方最終勝率＝紅方勝率；紅方刺中率＝當刺客、藍方做完三個任務的局梅林被刺中的比例（只算刺客座位）；
+  角色理論＝七個角色各自的勝率照 10 人局抽到機率加權（忠臣 4/10、其他各 1/10）；位置理論＝十個座位勝率平均；經驗＝擂台局數 ÷ 10（上限 100，通常滿格）。
+  **藍方梅林存活率、任務勝率**：擂台只記每邊的勝負、沒分任務結果和刺殺結果，所以先不畫、寫「樣本不足」，不用別的數字硬湊（要補得改擂台的統計與排行榜格式）。
+  樣本不夠（一邊坐位 < 100、刺客局 < 30、任一個角色或座位 < 30 局）也是「樣本不足」。AI騎士_百科 沒有自己的成對抽樣，角色、座位勝率用各騎士那一批「全換成百科」的對照合併。
+  圖上的白線是真人玩家全體（跟玩家雷達同一份對照），只能大致比：騎士打的是 1 位騎士＋9 位百科，不是真人局。
 - **一隻社群機器人 = AI騎士 的引擎 ＋ 作者選的打法開關**（`community-bots/<id>/profile.json`）。第 1 階段不執行任何人的程式碼；
   開關只開放 `packages/server/src/arena/knobs.ts` 的白名單（每個都量過真的會改變打法、有範圍），邏輯防護不開放。
 - **檢查**：`pnpm --filter @avalon/server arena:check <資料夾>`（`--all` 再查整個名冊：名字不重複、一人一隻）。PR 動到 `community-bots/` 時

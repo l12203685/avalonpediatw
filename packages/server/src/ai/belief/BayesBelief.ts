@@ -17,9 +17,13 @@ import type { AgentTuning } from '../AgentTuning';
 import { buildCertainty, conventionCounter } from './Certainty';
 import { zoneTeamLogProb, type PriorProposal } from './ZoneModel';
 import TABLE from './likelihoods.json';
+import TABLE_GAMEDB from './likelihoods_gamedb.json';
+import { AI_STRONG_TABLE_SOURCE, AI_TABLE_SOURCE } from '../aiTableSource';
 import BOT_TABLE from './likelihoods_bot.json';
 import BOT_TABLE_NEXT from './likelihoods_bot_next.json';
 import STRONG_TABLE from './likelihoods_strong.json';
+import STRONG_TABLE_GAMEDB from './likelihoods_strong_gamedb.json';
+import STRONG_TABLE_GAMEDB_PR80 from './likelihoods_strong_gamedb_pr80.json';
 // Round 26 `beliefPolicyVotes`: the INFL vote reader. A circular import (its vote features call this module's posterior inside methods only).
 import { policyVoteLog } from '../infl/policyRead';
 // Round 33 `beliefRecursive`: the level-1 recursive reader (its level-0 seat views call this module's posterior: `useMix` restores its state).
@@ -53,7 +57,8 @@ interface Table {
   /** Round 24: the 鐵咬 vote — the one member of the last failed mission a team drops (`good` / `evil`; `BayesOptions.biteCell`). */
   voteBite?: Record<string, [number, number]>;
 }
-const T = TABLE as unknown as Table;
+/** The human table: the frozen snapshot, or the game-database refit with `AVALON_AI_TABLES=gamedb` (`aiTableSource.ts`; default snapshot). */
+const T = (AI_TABLE_SOURCE === 'gamedb' ? TABLE_GAMEDB : TABLE) as unknown as Table;
 /** The same tables fitted on bot self-play (`scripts/fitBeliefLikelihoods.ts --bots`; `BayesOptions.botTables`). */
 const TB_CURRENT = BOT_TABLE as unknown as Table;
 /** The refit candidate (`BayesOptions.botTablesNext`): fitted on the latest defaults, measured against the current table. */
@@ -63,7 +68,8 @@ let TB = TB_CURRENT;
  * Round 26 `beliefStrongTables` (Edward 2026-11-04「一套讀人模型」): the tables fitted on the strong-facet players' actions, backed off to
  * all humans (`scripts/fitBeliefLikelihoods.ts --strong`). When on it replaces the human table and the bot-table weight is not used.
  */
-const TS = STRONG_TABLE as unknown as Table;
+const TS = (AI_STRONG_TABLE_SOURCE === 'gamedb-pr80' ? STRONG_TABLE_GAMEDB_PR80
+  : AI_STRONG_TABLE_SOURCE === 'gamedb' ? STRONG_TABLE_GAMEDB : STRONG_TABLE) as unknown as Table;
 /**
  * The human-side table the posterior being computed reads per component (`T`, or `TS` with `BayesOptions.strongTables`): votes,
  * proposals, missions, red lake; and the bot-table weight of each (0 where the strong table is read). `BayesOptions.strongParts`

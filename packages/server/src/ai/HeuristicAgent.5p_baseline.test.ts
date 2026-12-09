@@ -61,6 +61,8 @@ describe('5p Baseline R1-P1 banned combos', () => {
       // Force deterministic behaviour for any RNG branches.
       const rng = vi.spyOn(Math, 'random').mockReturnValue(0.001);
       try {
+        // Issue #488: act() is the production (ForwardAgent) path again — #475 had to switch this one to actDirect() because the
+        // production path proposed 12 here; the final R1-P1 ban step (ForwardAgent.enforceR1P1Ban) fixes that.
         const action = agent.act(obs);
         expect(action.type).toBe('team_select');
         if (action.type !== 'team_select') return;
@@ -352,3 +354,72 @@ describe('5p Baseline R1-P1 banned combos', () => {
     });
   });
 });
+
+// ── Issue #488 A — the production path (ForwardAgent) keeps the owner's R1-P1 ban for every role ──
+//
+// 站長明文規則（Edward 2026-05-06；16:09 校正「23 不算無腦組合, 因為這是五人局」）：5 人局第 1 局第 1 次提議不派 12／34／45／15。
+// 這不是 AI 之間的事先約定。正式路徑原本只有候選隊產生器會濾，梅林後面「照忠臣的樣子派」的步驟沒有再檢查。
+describe('5p R1-P1 banned combos on the production path (Issue #488)', () => {
+  const IDS = ['p1', 'p2', 'p3', 'p4', 'p5'];
+  const BANNED = new Set(['12', '34', '45', '15']);
+  const ROLES = ['merlin', 'percival', 'loyal', 'assassin', 'morgana'] as const;
+  type Role5 = (typeof ROLES)[number];
+  /** Every arrangement of the five roles over the five seats (120). */
+  function arrangements(): Role5[][] {
+    const out: Role5[][] = [];
+    const walk = (left: Role5[], acc: Role5[]): void => {
+      if (left.length === 0) { out.push(acc); return; }
+      left.forEach((r, i) => walk([...left.slice(0, i), ...left.slice(i + 1)], [...acc, r]));
+    };
+    walk([...ROLES], []);
+    return out;
+  }
+  function obsFor(seats: readonly Role5[], leader: number): PlayerObservation {
+    const role = seats[leader];
+    const reds = IDS.filter((_, i) => seats[i] === 'assassin' || seats[i] === 'morgana');
+    const me = IDS[leader];
+    const knownEvils = role === 'merlin' ? reds : role === 'assassin' || role === 'morgana' ? reds.filter((id) => id !== me) : [];
+    const knownWizards = role === 'percival' ? IDS.filter((_, i) => seats[i] === 'merlin' || seats[i] === 'morgana') : [];
+    return buildR1P1Obs(me, role, role === 'assassin' || role === 'morgana' ? 'evil' : 'good', knownEvils, knownWizards);
+  }
+  const seatString = (obs: PlayerObservation, team: readonly string[]): string =>
+    team.map((id) => obs.allPlayerIds.indexOf(id) + 1).sort((a, b) => a - b).join('');
+  /** The leader's two legal partners are both seats his private knowledge bars (Merlin: the reds he sees; Percival: his thumbs). */
+  function noCleanLegalPartner(obs: PlayerObservation): boolean {
+    if (obs.myTeam !== 'good') return false;
+    const barred = new Set([...obs.knownEvils, ...(obs.knownWizards ?? [])]);
+    return IDS.filter((id) => id !== obs.myPlayerId && !BANNED.has(seatString(obs, [obs.myPlayerId, id]))).every((id) => barred.has(id));
+  }
+
+  it('every role, every seat, every arrangement: no banned combo (except the one cell with no clean legal partner)', () => {
+    const seen: Record<string, number> = {};
+    let corner = 0;
+    for (const [n, seats] of arrangements().entries()) {
+      // Seat 1 leads the first proposal in self-play; the other seats are covered in rotation to keep the test short.
+      const leaders = [0, 1 + (n % 4)];
+      for (const leader of leaders) {
+        const obs = obsFor(seats, leader);
+        const agent = new HeuristicAgent(obs.myPlayerId, 'hard');
+        agent.onGameStart(obs);
+        const action = agent.act(obs);
+        expect(action.type).toBe('team_select');
+        if (action.type !== 'team_select') continue;
+        expect(action.teamIds).toContain(obs.myPlayerId);
+        expect(action.teamIds.length).toBe(2);
+        const combo = seatString(obs, action.teamIds);
+        seen[obs.myRole] = (seen[obs.myRole] ?? 0) + 1;
+        if (noCleanLegalPartner(obs)) {
+          // Baseline decision of 2026-05-06 (v2 backlog #1), kept: a blue leader never swaps in a seat his private knowledge bars.
+          corner += 1;
+          if (obs.myRole === 'merlin') for (const id of obs.knownEvils) expect(action.teamIds).not.toContain(id);
+          continue;
+        }
+        expect(BANNED.has(combo), `${obs.myRole} at seat ${leader + 1} (${seats.join(',')}) proposed ${combo}`).toBe(false);
+        if (obs.myRole === 'merlin') for (const id of obs.knownEvils) expect(action.teamIds).not.toContain(id);
+      }
+    }
+    for (const r of ROLES) expect(seen[r] ?? 0).toBeGreaterThan(20);
+    expect(corner).toBeGreaterThan(0);
+  }, 240_000);
+});
+

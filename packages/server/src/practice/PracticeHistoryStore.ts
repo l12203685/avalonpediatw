@@ -12,6 +12,9 @@
  *   回報過哪幾步）都先 gzip 再用 AES-256-GCM 加密（金鑰從伺服器本來就有的 JWT_SECRET 導出，跟「伺服器暫存」不同的用途字串），
  *   看得到試算表的人也看不到內容。JWT_SECRET 換了就解不開（當成沒有這局）。
  * - 保留：每位玩家最近 50 局、最多 30 天；超過的列在下一次寫入時刪掉（整列刪，不留空列）。
+ * - 「我的 AI 打 10 局」（`source: 'myKnightSelf'`，局號 `MYKNIGHT-…`；services/myKnightSelfGames.ts）存在同一個分頁、同一個玩家欄，
+ *   但跟玩家本人的局分開算：不佔 50 局額度、另外保留最近 `MY_KNIGHT_SELF_KEEP` 局；`list()` 不列它們（訓練、我的練習局都讀 `list()`），
+ *   要用 `listMyKnightSelf()` 才讀得到。這些局不是真人資料，不進任何統計、訓練、擬合、模仿層、精準度。
  * - 公開 repo 不放任何一局的內容；log 只印步驟和 HTTP 狀態。
  *
  * 環境變數（都不用設）：
@@ -23,7 +26,7 @@ import { a1Range, contiguousRuns, createSheetsClient, type CellValue, type RowRu
 import { openJson, sealJson } from '../services/liveStateStore';
 import { DEFAULT_PRACTICE_REPORT_SHEET_ID, formatTaipeiTime } from './PracticeReportWriter';
 import type { PracticeExploitState, PracticeSession } from './PracticeSessions';
-import type { PracticeSeatInfo, PracticeTraceEntry } from './types';
+import type { PracticeDecisionKind, PracticeSeatInfo, PracticeTraceEntry } from './types';
 import type { DuoGameSummary } from './duo';
 
 export const PRACTICE_HISTORY_TAB = '練習局紀錄';
@@ -48,6 +51,107 @@ function columnLetter(n: number): string {
 }
 const LAST_COLUMN = columnLetter(COLUMNS);
 
+/**
+ * 沒打完的練習局為什麼結束（站長 2026-12-08 裁定：沒打完的練習局也存）：
+ *   idle 閒置過期；left 玩家按了離開；replaced 玩家開了新的一局、舊的被換掉；abandoned 雙人瓦「結束這一局」；closed 其他清掉的路徑。
+ */
+export type PracticeUnfinishedReason = 'idle' | 'left' | 'replaced' | 'abandoned' | 'closed';
+
+/** 「我的 AI 打 10 局」的局：紀錄與列表上的 `source`。 */
+export const MY_KNIGHT_SELF_SOURCE = 'myKnightSelf' as const;
+/** 「我的 AI 打 10 局」的局號開頭（不是 `PRACTICE-`：練習頁的讀取、回報路徑一律不認這些局）。 */
+export const MY_KNIGHT_SELF_PREFIX = 'MYKNIGHT-';
+/**
+ * 每位玩家保留最近幾局「我的 AI 打的局」：20 局 = 最新一批 10 局＋上一批 10 局
+ * （下一批要等最新一批每一局都按過「這局看完了」才能開始，所以上一批一定已經看完；留著給玩家回頭看）。
+ */
+export const MY_KNIGHT_SELF_KEEP = 20;
+
+/**
+ * 玩家改了騎士的一步（站長 12/9 最後定案：每一步預設就是「確認沒問題（像我）」，玩家按「改」才會有這筆）。
+ * 只存改過的步；撤回 = 刪掉這筆、回到預設的「像我」。
+ */
+export interface SelfReviewMark {
+  verdict: 'unlike';
+  /** 我會怎麼做（必填）。 */
+  note: string;
+  at: number;
+}
+
+/**
+ * 完整動作紀錄的一筆：一局裡第 `d` 個決定（從 1 起，所有座位依序）是 `seat` 這一家做的什麼。
+ * `e` = 玩家騎士的這一步在 `entries` 裡的 id（百科AI 的步驟沒有）。任務牌也記（派票紀錄只有失敗張數）。
+ */
+export interface MyKnightActionLogItem {
+  d: number;
+  seat: number;
+  kind: PracticeDecisionKind;
+  /** 派隊：照隊長選的順序（不排序；重播要一模一樣）。 */
+  team?: number[];
+  vote?: boolean;
+  card?: 'success' | 'fail';
+  target?: number;
+  claim?: 'good' | 'evil' | null;
+  e?: number;
+}
+
+/** 一條世界線（根局或分支）打出來的東西。 */
+export interface MyKnightLine {
+  winner: 'good' | 'evil' | null;
+  endReason?: string;
+  voteHistory: VoteRecord[];
+  questHistory: QuestRecord[];
+  ladyOfTheLakeHistory: LadyOfTheLakeRecord[];
+  assassinTargetSeat?: number;
+  /** 玩家騎士那一席的每一步與理由。 */
+  entries: PracticeTraceEntry[];
+  actionLog: MyKnightActionLogItem[];
+}
+
+/**
+ * 樹狀 if 世界線的一個分支（下一張 PR 才會產生；這張先把位置留好，門檻已經會算分支）：
+ * 從 `parent`（0 = 根局）那條線上玩家騎士的一步（`fromEntryId`／第 `fromDecision` 個決定）改成玩家給的動作，接著打完。
+ * 分支要打完（`line.winner` 有值）、玩家按過「看完了」（`viewedAt`）才算看完；還沒打完的分支也擋門檻。
+ * 分歧點之後的騎士步驟可以再改（`reviews` 的鍵是 `e{entry id}`，只算 `d` > `fromDecision` 的步）。
+ */
+export interface MyKnightBranch {
+  id: number;
+  parent: number;
+  depth: number;
+  fromEntryId: number;
+  fromDecision: number;
+  playerAction: Omit<MyKnightActionLogItem, 'd' | 'seat' | 'e'>;
+  note?: string;
+  createdAt: number;
+  line: MyKnightLine;
+  reviews: Record<string, SelfReviewMark>;
+  /** 玩家按「看完了」的時間。 */
+  viewedAt?: number;
+}
+
+/** 「我的 AI 打 10 局」一局的附加資料。 */
+export interface MyKnightSelfInfo {
+  /** 同一批 10 局共用（`b` ＋ 開始的時間）。 */
+  batchId: string;
+  batchStartedAt: number;
+  /** 這一批的第幾局（1 起）。 */
+  index: number;
+  batchSize: number;
+  /** 這一局的種子（同一個種子、同樣的騎士開關 → 同一局）。 */
+  seed: string;
+  knightId: string;
+  knightName: string;
+  knightSeat: number;
+  /** 根局裡改過的步：`e{entryId}`（沒有 = 預設「像我」）。 */
+  reviews: Record<string, SelfReviewMark>;
+  /** 玩家按「這局看完了」的時間（門檻：最新一批每一局都要有）。 */
+  viewedAt?: number;
+  /** 根局的完整動作紀錄（所有座位）。 */
+  actionLog: MyKnightActionLogItem[];
+  /** 樹狀 if 世界線的分支（這張 PR 一律是空的）。 */
+  branches: MyKnightBranch[];
+}
+
 /** 列表上一局的樣子（不含任何決策內容）。 */
 export interface PracticeGameSummary {
   gameId: string;
@@ -63,6 +167,22 @@ export interface PracticeGameSummary {
   flaggedCount: number;
   /** 雙人瓦的局（列表上標出來）。 */
   duo?: boolean;
+  /** 沒打完的局（列表上標「未完成」）。舊紀錄沒有這欄 = 已完成。 */
+  unfinished?: true;
+  unfinishedReason?: PracticeUnfinishedReason;
+  /** 「我的 AI 打 10 局」的局（`list()` 不會列出）。 */
+  source?: typeof MY_KNIGHT_SELF_SOURCE;
+  myKnight?: {
+    batchId: string;
+    batchStartedAt: number;
+    index: number;
+    batchSize: number;
+    knightName: string;
+    /** 要按「看完了」的世界線數（根局＋分支）、還沒按的（含還沒打完的分支）、改過的步數。 */
+    lines: number;
+    unviewed: number;
+    changed: number;
+  };
 }
 
 /** 一個座位的 id 在紀錄裡寫成 `s1`…`s10`（不存帳號 id）。 */
@@ -93,6 +213,69 @@ export interface PracticeGameRecord {
   decisionsWritten: boolean;
   /** 雙人瓦：這一局兩邊各自的結果（這份紀錄主人的角度；practice/duo.ts）。 */
   duo?: DuoGameSummary;
+  /**
+   * 沒有這欄（舊紀錄）= 已完成。`unfinished` = 房間在打完前就結束（閒置過期、離開、被換掉…），內容是到那一刻為止；
+   * `endedAt` 是結束的時間、`winner` 一定是 null。未完成的局不進任何統計、訓練、評分（用 `isUnfinishedRecord` 排除）。
+   */
+  status?: 'finished' | 'unfinished';
+  unfinishedReason?: PracticeUnfinishedReason;
+  /**
+   * `myKnightSelf` = 「我的 AI 打 10 局」：10 席都是機器人（玩家騎士 1 席＋百科AI 9 席），`humanSeat` 是玩家騎士的座位、
+   * `entries` 只有玩家騎士那一席。不是真人資料：不進任何統計、訓練、擬合（`replayGameFromPracticeRecord` 也會因為 humanSeat 是機器人而拒絕）。
+   */
+  source?: typeof MY_KNIGHT_SELF_SOURCE;
+  myKnight?: MyKnightSelfInfo;
+}
+
+/** 這一局是「我的 AI 打 10 局」嗎。 */
+export function isMyKnightSelfRecord(rec: Pick<PracticeGameRecord, 'source'> | Pick<PracticeGameSummary, 'source'> | null | undefined): boolean {
+  return rec?.source === MY_KNIGHT_SELF_SOURCE;
+}
+
+/**
+ * 這一局玩家可以改的步：根局玩家騎士的每一步（`e{id}`），加上每個分支分歧點之後玩家騎士的每一步（`b{分支}e{id}`）。
+ */
+export function myKnightReviewKeys(rec: Pick<PracticeGameRecord, 'entries' | 'myKnight'>): string[] {
+  const seat = rec.myKnight?.knightSeat;
+  const keys = rec.entries.filter((e) => e.botSeat === seat).map((e) => `e${e.id}`);
+  for (const br of rec.myKnight?.branches ?? []) {
+    const after = new Set(br.line.actionLog.filter((a) => a.e !== undefined && a.d > br.fromDecision).map((a) => a.e as number));
+    for (const e of br.line.entries) if (e.botSeat === seat && after.has(e.id)) keys.push(`b${br.id}e${e.id}`);
+  }
+  return keys;
+}
+
+/** 一步改過的紀錄存在哪裡（根局或某個分支）。 */
+export function myKnightReviewOf(info: Pick<MyKnightSelfInfo, 'reviews' | 'branches'>, key: string): SelfReviewMark | undefined {
+  const m = /^b(\d+)(e\d+)$/.exec(key);
+  if (!m) return info.reviews[key];
+  return (info.branches ?? []).find((b) => b.id === Number(m[1]))?.reviews[m[2]];
+}
+
+/** 改過的步數（根局＋分支）。 */
+export function myKnightChangedCount(rec: Pick<PracticeGameRecord, 'entries' | 'myKnight'>): number {
+  const info = rec.myKnight;
+  if (!info) return 0;
+  return myKnightReviewKeys(rec).filter((k) => myKnightReviewOf(info, k)).length;
+}
+
+/** 這一局要按「看完了」的世界線：`root`（根局）與每個分支 `b{id}`。 */
+export function myKnightLineKeys(rec: Pick<PracticeGameRecord, 'myKnight'>): string[] {
+  return rec.myKnight ? ['root', ...(rec.myKnight.branches ?? []).map((b) => `b${b.id}`)] : [];
+}
+
+/** 還沒看完的世界線：沒按「看完了」，或分支還沒打完。 */
+export function myKnightUnviewedLines(rec: Pick<PracticeGameRecord, 'myKnight'>): string[] {
+  const info = rec.myKnight;
+  if (!info) return [];
+  const out = info.viewedAt ? [] : ['root'];
+  for (const b of info.branches ?? []) if (!b.viewedAt || !b.line.winner) out.push(`b${b.id}`);
+  return out;
+}
+
+/** 這一局沒打完嗎（舊紀錄沒有 status → 已完成）。 */
+export function isUnfinishedRecord(rec: Pick<PracticeGameRecord, 'status'>): boolean {
+  return rec.status === 'unfinished';
 }
 
 export function summarizeRecord(rec: PracticeGameRecord): PracticeGameSummary {
@@ -110,6 +293,20 @@ export function summarizeRecord(rec: PracticeGameRecord): PracticeGameSummary {
     decisionCount: rec.entries.length,
     flaggedCount: rec.flaggedEntryIds.length,
     ...(rec.duo ? { duo: true } : {}),
+    ...(isUnfinishedRecord(rec) ? { unfinished: true as const, ...(rec.unfinishedReason ? { unfinishedReason: rec.unfinishedReason } : {}) } : {}),
+    ...(isMyKnightSelfRecord(rec) && rec.myKnight ? {
+      source: MY_KNIGHT_SELF_SOURCE,
+      myKnight: {
+        batchId: rec.myKnight.batchId,
+        batchStartedAt: rec.myKnight.batchStartedAt,
+        index: rec.myKnight.index,
+        batchSize: rec.myKnight.batchSize,
+        knightName: rec.myKnight.knightName,
+        lines: myKnightLineKeys(rec).length,
+        unviewed: myKnightUnviewedLines(rec).length,
+        changed: myKnightChangedCount(rec),
+      },
+    } : {}),
   };
 }
 
@@ -161,6 +358,8 @@ export interface PracticeHistoryStoreOptions {
   now?: () => number;
   tab?: string;
   maxPerPlayer?: number;
+  /** 「我的 AI 打的局」每位玩家保留幾局（預設 `MY_KNIGHT_SELF_KEEP`）。 */
+  maxSelfPerPlayer?: number;
   days?: number;
   /** 最近讀寫過的幾局留在記憶體（省得每次都讀試算表）。 */
   cacheSize?: number;
@@ -170,6 +369,7 @@ export class PracticeHistoryStore {
   private readonly now: () => number;
   private readonly tab: string;
   private readonly maxPerPlayer: number;
+  private readonly maxSelfPerPlayer: number;
   private readonly ttlMs: number;
   private readonly cacheSize: number;
   private sheetId: number | null = null;
@@ -183,6 +383,7 @@ export class PracticeHistoryStore {
     this.now = opts.now ?? Date.now;
     this.tab = opts.tab ?? PRACTICE_HISTORY_TAB;
     this.maxPerPlayer = opts.maxPerPlayer ?? PRACTICE_HISTORY_MAX_PER_PLAYER;
+    this.maxSelfPerPlayer = opts.maxSelfPerPlayer ?? MY_KNIGHT_SELF_KEEP;
     this.ttlMs = (opts.days ?? PRACTICE_HISTORY_DAYS) * DAY_MS;
     this.cacheSize = opts.cacheSize ?? 40;
   }
@@ -275,6 +476,8 @@ export class PracticeHistoryStore {
       if (!cells) return false;
       const index = await this.loadIndex();
       const existing = index.find((r) => r.gameId === stored.record.gameId);
+      // 同一局只留一筆：已經是完成版，就不讓晚到的「未完成」蓋回去（反過來——完成蓋掉未完成——照常）。
+      if (existing && isUnfinishedRecord(stored.record) && existing.summary && !existing.summary.unfinished) return true;
       if (existing) {
         await this.sheets.updateValues(a1Range(this.tab, `A${existing.row}:${LAST_COLUMN}${existing.row}`), [cells]);
         existing.ownerKey = stored.ownerKey;
@@ -300,22 +503,27 @@ export class PracticeHistoryStore {
     });
   }
 
-  /** 刪掉超過 30 天、或同一位玩家第 51 局以後的列。 */
+  /**
+   * 刪掉超過 30 天、或同一位玩家第 51 局以後的列。「我的 AI 打的局」分開算：同一位玩家第 `maxSelfPerPlayer`＋1 局以後的刪掉，
+   * 不佔玩家本人 50 局的額度。
+   */
   private async prune(): Promise<void> {
     const index = this.index;
     if (!index || this.sheetId === null) return;
     const drop = new Set<number>();
-    const byOwner = new Map<string, IndexRow[]>();
+    const byOwner = new Map<string, { rows: IndexRow[]; limit: number }>();
     for (const r of index) {
       if (!this.alive(r)) { drop.add(r.row); continue; }
-      const list = byOwner.get(r.ownerKey) ?? [];
-      list.push(r);
-      byOwner.set(r.ownerKey, list);
+      const self = isMyKnightSelfRecord(r.summary);
+      const key = `${self ? 'self' : 'own'}|${r.ownerKey}`;
+      const group = byOwner.get(key) ?? { rows: [], limit: self ? this.maxSelfPerPlayer : this.maxPerPlayer };
+      group.rows.push(r);
+      byOwner.set(key, group);
     }
-    for (const list of byOwner.values()) {
-      if (list.length <= this.maxPerPlayer) continue;
+    for (const { rows: list, limit } of byOwner.values()) {
+      if (list.length <= limit) continue;
       list.sort((a, b) => b.endedAt - a.endedAt);
-      for (const r of list.slice(this.maxPerPlayer)) drop.add(r.row);
+      for (const r of list.slice(limit)) drop.add(r.row);
     }
     if (drop.size === 0) return;
     // 試算表列號（1-based）→ 0-based 的列區段。
@@ -376,16 +584,29 @@ export class PracticeHistoryStore {
 
   /**
    * 一位玩家的練習局（新的在前）＋玩家手上有讀取碼的那幾局（訪客換了瀏覽器身分、或分享的連結）。
-   * `keys`：[{ gameId, key }]；碼不對的不列。
+   * `keys`：[{ gameId, key }]；碼不對的不列。「我的 AI 打的局」不列（用 `listMyKnightSelf`）：訓練、我的練習局都讀這裡。
    */
   list(ownerKey: string | null, keys: ReadonlyArray<{ gameId: string; key: string }> = []): Promise<PracticeGameSummary[]> {
     return this.serial(async () => {
       const index = await this.loadIndex();
       const wanted = new Map(keys.map((k) => [k.gameId, hashPracticeHistoryToken(k.key)]));
       return index
-        .filter((r) => this.alive(r) && r.summary && ((ownerKey && r.ownerKey === ownerKey) || sameHash(wanted.get(r.gameId) ?? '', r.tokenHash)))
+        .filter((r) => this.alive(r) && r.summary && !isMyKnightSelfRecord(r.summary)
+          && ((ownerKey && r.ownerKey === ownerKey) || sameHash(wanted.get(r.gameId) ?? '', r.tokenHash)))
         .sort((a, b) => b.endedAt - a.endedAt)
         .slice(0, this.maxPerPlayer * 2)
+        .map((r) => r.summary as PracticeGameSummary);
+    });
+  }
+
+  /** 一位玩家的「我的 AI 打的局」（只看玩家欄；沒有讀取碼這條路；新的在前）。 */
+  listMyKnightSelf(ownerKey: string): Promise<PracticeGameSummary[]> {
+    return this.serial(async () => {
+      const index = await this.loadIndex();
+      return index
+        .filter((r) => this.alive(r) && r.ownerKey === ownerKey && isMyKnightSelfRecord(r.summary))
+        .sort((a, b) => b.endedAt - a.endedAt)
+        .slice(0, this.maxSelfPerPlayer)
         .map((r) => r.summary as PracticeGameSummary);
     });
   }
@@ -425,6 +646,8 @@ export function buildPracticeGameRecord(args: {
   room: Room;
   session: Pick<PracticeSession, 'roomId' | 'ownerId' | 'createdAt' | 'endedAt' | 'entries' | 'flaggedEntryIds' | 'exploit' | 'exploitDecisionsWritten'>;
   seats: readonly PracticeSeatInfo[];
+  /** 房間在打完前就清掉：寫成「未完成」（結束時間 = 這一刻、沒有勝負）。 */
+  unfinished?: { reason: PracticeUnfinishedReason; at?: number };
 }): PracticeGameRecord {
   const { room, session } = args;
   const ids = Object.keys(room.players);
@@ -441,13 +664,15 @@ export function buildPracticeGameRecord(args: {
   const humanSeat = ids.indexOf(session.ownerId) + 1;
   const assassinTarget = room.assassinTargetId ? ids.indexOf(room.assassinTargetId) + 1 : 0;
   const exploit = session.exploit ? { ...session.exploit, flags: [...session.exploit.flags], pending: null } : null;
+  const unfinished = args.unfinished;
   return {
     v: 1,
     gameId: session.roomId,
     startedAt: session.createdAt,
-    endedAt: session.endedAt ?? Date.now(),
-    winner: room.evilWins === true ? 'evil' : room.evilWins === false ? 'good' : null,
-    ...(room.endReason ? { endReason: room.endReason } : {}),
+    endedAt: unfinished ? unfinished.at ?? Date.now() : session.endedAt ?? Date.now(),
+    winner: unfinished ? null : room.evilWins === true ? 'evil' : room.evilWins === false ? 'good' : null,
+    ...(!unfinished && room.endReason ? { endReason: room.endReason } : {}),
+    ...(unfinished ? { status: 'unfinished' as const, unfinishedReason: unfinished.reason } : {}),
     humanSeat,
     seats: args.seats.map((s) => ({ ...s, playerId: seatKey(s.seat), name: s.isBot ? s.name : '' })),
     voteHistory: (room.voteHistory ?? []).map((v) => ({ ...v, leader: key(v.leader), team: keys(v.team), votes: votes(v.votes) })),

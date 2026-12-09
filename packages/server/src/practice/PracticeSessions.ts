@@ -45,8 +45,16 @@ export interface PracticeExploitState {
 export const PRACTICE_LIMITS = Object.freeze({
   /** Ended practice rooms stay reviewable this long, then are removed. */
   endedTtlMs: 30 * 60 * 1000,
-  /** In-progress practice rooms with no player action for this long are removed. */
+  /**
+   * In-progress practice rooms whose human player(s) are all DISCONNECTED are removed after this long
+   * (counted from the moment they dropped / last acted, whichever is later).
+   */
   idleTtlMs: 30 * 60 * 1000,
+  /**
+   * 玩家還連線著（只是想很久、沒送任何事件）的練習房不算閒置；但連線中卻超過這麼久完全沒動作，
+   * 還是清掉，免得永遠不清（站長 2026-12-08：停在強制第 5 派想了 30 分鐘就被清掉的問題）。
+   */
+  connectedIdleMaxMs: 6 * 60 * 60 * 1000,
   /** At most this many flags per practice room. */
   maxFlagsPerRoom: 30,
   /** Minimum gap between two flags in the same room. */
@@ -77,6 +85,8 @@ export interface PracticeSession {
   botIds: string[];
   createdAt: number;
   lastActivityAt: number;
+  /** 清理掃描最後一次看到真人還連線的時間（真人斷線後的閒置計時從這裡或最後動作起算）。 */
+  lastOnlineAt?: number;
   endedAt: number | null;
   entries: PracticeTraceEntry[];
   flaggedEntryIds: Set<number>;
@@ -306,13 +316,17 @@ export class PracticeSessions {
   }
 
   /** Room ids whose TTL has passed (ended too long ago, or idle too long). */
-  expired(): string[] {
+  expired(isHumanOnline: (session: PracticeSession) => boolean = () => false): string[] {
     const t = this.now();
     const out: string[] = [];
     for (const s of this.sessions.values()) {
       if (s.endedAt !== null) {
         if (t - s.endedAt > PRACTICE_LIMITS.endedTtlMs) out.push(s.roomId);
-      } else if (t - s.lastActivityAt > PRACTICE_LIMITS.idleTtlMs) {
+      } else if (isHumanOnline(s)) {
+        // 真人還連線：不算閒置（想很久不會送事件）；計時從他斷線那一刻起算。只設一個很長的總上限。
+        s.lastOnlineAt = t;
+        if (t - s.lastActivityAt > PRACTICE_LIMITS.connectedIdleMaxMs) out.push(s.roomId);
+      } else if (t - Math.max(s.lastActivityAt, s.lastOnlineAt ?? 0) > PRACTICE_LIMITS.idleTtlMs) {
         out.push(s.roomId);
       }
     }

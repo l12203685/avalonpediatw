@@ -134,7 +134,7 @@ beforeEach(() => {
   LINE_CONFIG.commandsEnabled = false;
   SIM_CONFIG.commandsEnabled = true;
   const loader = new SimBankLoader(() => BANK);
-  __setSimForTests({ loader, engine: new SimEngine({ bank: () => loader.get(), random: () => () => 0 }) });
+  __setSimForTests({ loader, engine: new SimEngine({ bank: () => loader.get(), random: () => () => 0, avoidRecent: false }) });
 });
 
 afterEach(() => {

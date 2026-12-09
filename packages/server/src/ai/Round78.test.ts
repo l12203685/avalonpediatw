@@ -13,7 +13,7 @@ import { enoughRedsProb78, inR4KeyCell78, lastJointHid78, pairCard78, pairMate78
 
 const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
 const asObs = (o: object) => o as unknown as PlayerObservation;
-/** the baseline with every round-78 switch off (the baseline adopts `redPairOne78=4`; the tests switch things on from here). */
+/** the baseline with every round-78 switch off (the baseline adopted `redPairOne78=4` in round 78 and went back to 0 on 2026-12-08; the tests switch things on from here). */
 const OFF: AgentTuning = { ...DEFAULT_AGENT_TUNING, redPairOne78: 0 };
 const on = (over: Partial<AgentTuning>): AgentTuning => ({ ...OFF, ...over });
 
@@ -45,16 +45,17 @@ const play = (tuning: AgentTuning, obs: PlayerObservation): string => {
 };
 
 describe('round 78 tuning fields', () => {
-  it('off in the legacy table and on every human profile, redPairOne78=4 on the baseline; flags parse and describe', () => {
+  it('off in the legacy table, on every human profile and (since the 2026-12-08 ruling) on the baseline; flags parse and describe', () => {
     for (const k of ['r4KeyFail78', 'r4KeyFail78Roles', 'redPairOne78', 'redPairOne78Who', 'redPairAlways78'] as const) {
-      expect(DEFAULT_AGENT_TUNING[k]).toBe(k === 'redPairOne78' ? 4 : 0); // round 78: baseline adopts redPairOne78=4 (R3 only)
+      expect(DEFAULT_AGENT_TUNING[k]).toBe(0); // round 78 adopted redPairOne78=4 (R3 only); the site owner's 2026-12-08 ruling (no prior convention between reds) turned it back off
       expect(LEGACY_AGENT_TUNING[k]).toBe(0);
     }
     expect(round78On(LEGACY_AGENT_TUNING)).toBe(false);
-    expect(round78On(DEFAULT_AGENT_TUNING)).toBe(true);
+    expect(round78On(DEFAULT_AGENT_TUNING)).toBe(false);
+    expect(round78On({ ...DEFAULT_AGENT_TUNING, redPairOne78: 4 })).toBe(true);
     expect(round78On({ ...DEFAULT_AGENT_TUNING, redPairOne78: 0 })).toBe(false);
-    // human tables keep the rank order (the seat convention needs a bot teammate); the ai profile is the baseline itself
-    for (const t of OPPONENT_TYPES) expect(round78On(tuningForOpponent(t, DEFAULT_AGENT_TUNING))).toBe(t === 'ai');
+    // every table keeps the rank order since the 2026-12-08 ruling (the seat convention is off on the baseline too)
+    for (const t of OPPONENT_TYPES) expect(round78On(tuningForOpponent(t, DEFAULT_AGENT_TUNING))).toBe(false);
     expect(parseTuningFlag('r4KeyFail78')).toEqual({ r4KeyFail78: 1 });
     expect(parseTuningFlag('r4KeyFail78=0.3')).toEqual({ r4KeyFail78: 0.3 });
     expect(parseTuningFlag('r4KeyFail78Roles=1')).toEqual({ r4KeyFail78Roles: 1 });

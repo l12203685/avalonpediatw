@@ -66,29 +66,24 @@ describe('innerBlackEvGate63 (G1)', () => {
     expect(evGate63(DEFAULT_AGENT_TUNING, o, o.proposedTeam, opts)).toBeNull();
     expect(evGate63(t, asObs({ ...o, publicLoyalView: true }), o.proposedTeam, opts)).toBeNull();
     expect(evGate63(t, r4('P9', ['P4', 'P6', 'P7', 'P8', 'P10']), ['P4', 'P6', 'P7', 'P8', 'P10'], opts)).toBeNull();
-    const merlin = asObs({ ...o, publicLoyalView: true });
-    expect(bayesVoteCriteria(t, merlin)).toEqual(bayesVoteCriteria(DEFAULT_AGENT_TUNING, merlin));
-    const off = r4('P9', ['P4', 'P6', 'P7', 'P8', 'P10']);
-    expect(bayesVoteCriteria(t, off)).toEqual(bayesVoteCriteria(DEFAULT_AGENT_TUNING, off));
   });
   it('R4 one-red-likely team: the current default inner-blacks, the gate approves (the tail cannot do clearly better)', () => {
     const o = r4('P10', ['P4', 'P6', 'P7', 'P8', 'P10']);
     const g = evGate63({ ...DEFAULT_AGENT_TUNING, innerBlackEvGate63: 1 }, o, o.proposedTeam, opts)!;
     expect(g.reject).toBe(g.pAlt - g.pNow > 0.18);
     expect(bayesVoteCriteria(DEFAULT_AGENT_TUNING, o)).toEqual({ vote: false, reason: 'bad' });
-    if (!g.reject) expect(bayesVoteCriteria({ ...DEFAULT_AGENT_TUNING, innerBlackEvGate63: 1 }, o)).toEqual({ vote: true, reason: 'onDefault' });
+    // Wave 0：呼叫點拿掉之後，開關開著也不再改這一票。
+    expect(bayesVoteCriteria({ ...DEFAULT_AGENT_TUNING, innerBlackEvGate63: 1 }, o)).toEqual({ vote: false, reason: 'bad' });
   });
-  it('a margin of ~0 rejects whenever the tail is better; mode 1 never adds a reject the bar did not make', () => {
+  it('a margin of ~0 still computes a gate; the vote no longer reads it', () => {
     const o = r3('P10', ['P1', 'P2', 'P4', 'P10']);
     const tiny: AgentTuning = { ...DEFAULT_AGENT_TUNING, innerBlackEvGate63: 0.001 };
     const g = evGate63(tiny, o, o.proposedTeam, opts)!;
     expect(g).not.toBeNull();
-    const v = bayesVoteCriteria(tiny, o)!;
-    if (!(g.pAlt - g.pNow > g.margin)) expect(v).toEqual({ vote: true, reason: 'onDefault' });
-    else expect(v.vote === false || v.reason === 'onState').toBe(true);
+    // Wave 0：呼叫點拿掉之後，開關和做法都不再改這一票。
     const base = bayesVoteCriteria(DEFAULT_AGENT_TUNING, o)!;
-    const andMode = bayesVoteCriteria({ ...tiny, innerBlackEvGate63Mode: 1 }, o)!;
-    if (base.vote) expect(andMode.vote).toBe(true);
+    expect(bayesVoteCriteria(tiny, o)).toEqual(base);
+    expect(bayesVoteCriteria({ ...tiny, innerBlackEvGate63Mode: 1 }, o)).toEqual(base);
   });
   it('mode 2 (max over later leaders) is never below the tail-only value', () => {
     const o = r3('P10', ['P1', 'P2', 'P4', 'P10']);
