@@ -47,8 +47,7 @@ reserved. Future relicensing to CC remains possible but is not the default.
 | Firebase Hosting | Frontend static hosting | Yes | `~/.claude/credentials/` (planned) |
 | Firebase Realtime DB + Auth | Session state, user auth | Yes (Spark plan) | same |
 | Firebase Firestore | Game history, rankings | Yes (Spark plan) | same |
-| ~~Render.com (Singapore)~~ Google Cloud Run (asia-east1) | Backend Socket.IO server | Cloud Run min-instances=0 免費 | same |  <!-- 2026-05-13 J98: Render 已淘汰 2026-04-23 全刪, 後端遷 Cloud Run; 見 tree_registry/architecture/render_deprecation.md -->
-
+| Render.com (Singapore) | Backend Socket.IO server | Free web service tier | same |
 | Cloudflare R2 | Media (videos, images, audio) | Yes — 10 GB storage + free egress | Shares CF account with M0.4 Pages (due 2026-04-20); no separate signup |
 | Cloudflare Pages | Static hosting for avalonpediatw.com (M0.4) | Yes | Opens the single shared CF account |
 | Discord API | Bot (slash commands, broadcast) | Yes | `~/.claude/credentials/all_bot_tokens.json` |
