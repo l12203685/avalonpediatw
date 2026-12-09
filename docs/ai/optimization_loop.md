@@ -15627,6 +15627,8 @@ A0（好人持湖說實話）、A1（紅方已兩勝必出失敗）、鐵邏輯�
 
 **建議（還沒開）**：練習房（`PRACTICE_ROOM_READING`，#470 合併之後）`loneRedR1Card99=1`。基準線、真人桌預設 0 不動。
 
+**採用（2026-12-09）**：站長確認（轉述）練習房開 `loneRedR1Card99=1`，寫在 `humanProfile.ts` 的 `PRACTICE_ROOM_READING`（開局 `applyOpponentProfile`、接回房間時同一套，經 `createKnightAgent` 進到 AI騎士 的殘差層）。基準線、真人桌照舊 0；百科沒有殘差層，不受影響。
+
 **沒有跑**：第 1F 節、人類 PR 量尺、擂台、不變量（`invariantHarness.ts`）、真人桌讀法單獨一組、心情層開著的房間（有聊天的練習房：心情層亂掉時本來就照溫度抽，專心或溫度 0 時走殘差層，所以也吃得到這個開關，但沒有量）。
 
 ### 5A. Gemini 策略第二意見（Issue #149，`docs/ai/gemini_strategy_review.md`，PR #152 於 2026-11-23 合併）
