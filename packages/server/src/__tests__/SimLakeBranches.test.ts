@@ -11,7 +11,7 @@ import { COMMANDS, SIM_OPTIONS } from '../bots/discord/config';
 import { branchGame, branchKindLabel, branchOptions, branchTargets, lakeBranchApplies } from '../bots/simulation/lakeBranches';
 import { firstLakeFact, lakeHumanAggFor } from '../bots/simulation/human';
 import { parseStoredSession, snapshotFromFile, snapshotToFileText } from '../bots/simulation/persist';
-import { SimEngine, whyRowsOf, type SimRequest, type SimSession, type SimWhyRow } from '../bots/simulation/session';
+import { SimEngine, whyRowsOf, type SimRequest, type SimSession, type SimWhyRow, type SimChoiceRow } from '../bots/simulation/session';
 import { decisionObservation, type AiPickPoint, type AiPicks } from '../bots/simulation/aiRead';
 import { seatId } from '../ai/benchmark/replayObservation';
 import type { SimGame } from '../bots/simulation/scenario';
@@ -127,8 +127,9 @@ describe('which exercises get the lake step, and which results can happen', () =
 describe('end to end: 1 對 1 (LINE)', () => {
   it('after /派 asks the three results, takes each, reveals yours + AI + humans + the real game, and records every pick', async () => {
     const rows: SimWhyRow[] = [];
+    const choices: SimChoiceRow[] = [];
     const calls: AiCall[] = [];
-    const e = engine({ answerSink: (r) => rows.push(...r), aiPicks: fakeAi(calls), aiLakeReason: () => ({ good: true, redShare: 0.6 }) });
+    const e = engine({ answerSink: (r) => rows.push(...r), choiceSink: (r) => choices.push(...r), aiPicks: fakeAi(calls), aiLakeReason: () => ({ good: true, redShare: 0.6 }) });
     const me: SimRequest = { platform: 'line', chatId: 'U1', userId: 'U1' };
     const start = (await say(e, '/模擬 M0000 2-5', me)) ?? '';
     expect(start).toContain('【模擬瓦 M0000-2-5】');
@@ -157,13 +158,17 @@ describe('end to end: 1 對 1 (LINE)', () => {
     const lakeCalls = calls.filter((c) => c.point.kind === 'lake');
     expect(lakeCalls.map((c) => [c.seat, c.game.quests.at(-1)?.failCount, c.game.proposals.at(-1)?.teamSeats.join('')])).toEqual([[10, 0, '14510'], [10, 1, '14510'], [10, 2, '14510']]);
     expect(lakeCalls.every((c) => c.game.id.startsWith('M0000~'))).toBe(true);
-    // 每一個選擇都記（沒寫為什麼也記），題型分得開。
-    const branchRows = rows.filter((r) => r.kind.startsWith('2-5＋湖'));
-    expect(branchRows.map((r) => [r.kind, r.answer, r.why])).toEqual([
-      ['2-5＋湖（全藍）', '3家（派 1450）', '隊外最可疑'],
-      ['2-5＋湖（1 失敗）', '4家（派 1450）', ''],
-      ['2-5＋湖（2 失敗）', '5家（派 1450）', ''],
+    // 每一個選擇都記（作答紀錄 choiceSink，#504；沒寫為什麼也記），題型分得開；真人那一欄只有跟真人同一個結果（1 失敗）的那一列有。
+    const branchChoices = choices.filter((r) => r.kind.startsWith('2-5＋湖'));
+    expect(branchChoices.map((r) => [r.kind, r.answer, r.why, r.real, r.sameAsReal, r.type])).toEqual([
+      ['2-5＋湖（全藍）', '3家（派 1450）', '隊外最可疑', '', undefined, '作答'],
+      ['2-5＋湖（1 失敗）', '4家（派 1450）', '', '4家', true, '作答'],
+      ['2-5＋湖（2 失敗）', '5家（派 1450）', '', '', undefined, '作答'],
     ]);
+    expect(branchChoices.every((r) => r.exerciseId === 'M0000-2-5' && r.seat === 10 && r.platform === 'line')).toBe(true);
+    // 「為什麼」那一份（answerSink）跟其他答案一樣只收有寫理由的。
+    const branchRows = rows.filter((r) => r.kind.startsWith('2-5＋湖'));
+    expect(branchRows.map((r) => [r.kind, r.answer, r.why])).toEqual([['2-5＋湖（全藍）', '3家（派 1450）', '隊外最可疑']]);
     expect(branchRows.every((r) => r.exerciseId === 'M0000-2-5' && r.seat === 10)).toBe(true);
   });
 
@@ -254,13 +259,13 @@ describe('saved exercises: the new field round-trips, old saves still load', () 
   });
 
   it('the whole file survives a restart with branch answers in it', () => {
-    const s = parseStoredSession({ ...base, branchLakes: [{ fails: 0, target: 3, team: [1, 4, 5, 10], coAnswer: false, by: 'line:u1' }] }) as SimSession;
+    const s = parseStoredSession({ ...base, branchLakes: [{ fails: 0, target: 3, team: [1, 4, 5, 10], coAnswer: false, by: 'line:u1', why: '隊外' }] }) as SimSession;
     const text = snapshotToFileText({ sessions: [s], ended: [], closed: [], noticed: [], events: [] }, 10);
     const back = snapshotFromFile(JSON.parse(text));
     expect(back).not.toBe('version');
     if (back === 'version') return;
     expect(back.dropped).toBe(0);
-    expect(back.snapshot.sessions[0].branchLakes).toEqual([{ fails: 0, target: 3, team: [1, 4, 5, 10], coAnswer: false, by: 'line:u1' }]);
+    expect(back.snapshot.sessions[0].branchLakes).toEqual([{ fails: 0, target: 3, team: [1, 4, 5, 10], coAnswer: false, by: 'line:u1', why: '隊外' }]);
     expect(whyRowsOf(MID, back.snapshot.sessions[0], 5).map((r) => [r.kind, r.answer])).toEqual([[branchKindLabel(0), '3家（派 1450）']]);
   });
 });

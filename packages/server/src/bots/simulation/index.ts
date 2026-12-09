@@ -17,7 +17,7 @@ import type { SimulationStatus } from './metrics';
 import { getLiveStateStore } from '../../services/liveStateStore';
 import { GitHubSimBackend, SheetsSimBackend, SimPersistence, simStateRepoConfig, type SimStateBackend } from './persist';
 import { SimEngine } from './session';
-import { createSimWhyLog, type SimWhyLog } from './answerLog';
+import { createSimChoiceLog, createSimWhyLog, type SimChoiceLog, type SimWhyLog } from './answerLog';
 import { DailyQuiz, dailyQuizConfig } from './dailyQuiz';
 import { relaySimToPeer } from './mirrorRelay';
 
@@ -25,6 +25,7 @@ let loader: SimBankLoader | null = null;
 let engine: SimEngine | null = null;
 let persistence: SimPersistence | null = null;
 let whyLog: SimWhyLog | null | undefined;
+let choiceLog: SimChoiceLog | null | undefined;
 let dailyQuiz: DailyQuiz | null = null;
 
 /** 每日思考題（dailyQuiz.ts）：LINE 的回覆、Discord 的計時器都用這一個。 */
@@ -80,6 +81,8 @@ export function getSimEngine(): SimEngine {
       feedbackSink: (record): void => { void getFeedbackService().recordSimFeedback(record); },
       // 站長 2026-11-27 出題學思考：公布時把寫了「為什麼」的答案存進私人那份試算表（answerLog.ts）。
       answerSink: (rows): void => { whyLog ??= createSimWhyLog(); void whyLog?.append(rows); },
+      // 站長 2026-12-09：每一次作答（不管有沒有寫理由）當下就存「模擬瓦作答紀錄」分頁（answerLog.ts SimChoiceLog，排隊、不等）。
+      choiceSink: (rows): void => { choiceLog ??= createSimChoiceLog(); choiceLog?.append(rows); },
       // 每一題公布時拿來跟百科比的 AI騎士（先試 SIM_DAILY_QUIZ_KNIGHTS，再照學習樣本多到少；dailyQuiz.ts）。
       revealKnights: (): string[] => dailyQuizConfig().knights,
     });
@@ -102,12 +105,16 @@ export function startSimulation(): void {
  * 模擬沒被用過（沒建過引擎）就什麼都不做。
  */
 export async function flushSimulation(timeoutMs = 8_000): Promise<void> {
-  if (!persistence) return;
+  const choicesDone = choiceLog ? choiceLog.flush() : Promise.resolve();
+  if (!persistence) {
+    await Promise.race([choicesDone, new Promise<void>((resolve) => { setTimeout(resolve, timeoutMs).unref?.(); })]);
+    return;
+  }
   const p = persistence;
   p.stop();
   let timer: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([
-    p.flush().catch(() => undefined),
+    Promise.all([p.flush().catch(() => undefined), choicesDone]),
     new Promise<void>((resolve) => { timer = setTimeout(resolve, timeoutMs); timer.unref?.(); }),
   ]);
   if (timer) clearTimeout(timer);

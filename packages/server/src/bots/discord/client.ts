@@ -315,7 +315,7 @@ export function buildSlashCommands(): Array<Pick<SlashCommandBuilder, 'toJSON'>>
           .setMaxLength(FEEDBACK_MESSAGE_MAX)
       ),
 
-    // 2026-12-08 留言板 (services/messageBoard.ts): only while MESSAGE_BOARD=on (default off).
+    // 2026-12-08 留言板 (services/messageBoard.ts): unless MESSAGE_BOARD=off (default on).
     ...(messageBoardEnabled()
       ? [
           new SlashCommandBuilder()
