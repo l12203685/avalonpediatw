@@ -46,6 +46,11 @@ import { seatLabelZh, type PracticeDecisionKind, type PracticeSeatInfo, type Pra
 
 export const MY_KNIGHT_AGENT_ID = 'P1';
 const PLAYERS = 10;
+/**
+ * 一局最多跑幾輪主迴圈（派隊／投票／任務／湖中／刺殺各算一輪）。10 人局正常不到 50 輪（最多 5 個任務 × 5 次派隊＋湖中＋刺殺）；
+ * 超過就當這局卡住、丟錯（這一批停在這裡，已經打完的局照樣留著），不讓引擎卡在某個狀態時佔住整台的那一批、或同步空轉卡住事件迴圈。
+ */
+export const MY_KNIGHT_MAX_LOOPS = 300;
 
 /** 玩家改的動作（跟完整動作紀錄同一種寫法，座位用 1–10）。 */
 export type MyKnightPlayerAction = Omit<MyKnightActionLogItem, 'd' | 'seat' | 'e'>;
@@ -293,7 +298,9 @@ export async function playMyKnightSelfGame(args: MyKnightSelfGameArgs): Promise<
   };
 
   try {
+    let loops = 0;
     while (room.state !== 'ended') {
+      if (++loops > MY_KNIGHT_MAX_LOOPS) throw new Error('my-knight self game did not finish');
       // ── 派隊 ──
       if (room.state === 'voting' && room.questTeam.length === 0) {
         const leaderId = engine.getCurrentLeaderId();
