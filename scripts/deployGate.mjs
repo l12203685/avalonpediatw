@@ -21,8 +21,8 @@ const POLL_MS = 60_000;
 export const REASON_TEXT = {
   rooms_in_game_with_humans: '有真人的對局正在進行',
   rooms_in_game_humans_away: '有對局進行中，真人暫時斷線（可能會回來）',
-  practice_in_game: '有人在跟機器人練習',
-  red_talk_waits: '刺殺階段，機器人刺客在等紅方真人下指令',
+  practice_in_game_unsaved: '有人在跟機器人練習，而且伺服器更新存檔沒設定',
+  red_talk_waits_unsaved: '刺殺階段，機器人刺客在等紅方真人下指令，而且伺服器更新存檔沒設定',
   sim_sessions_unsaved: '模擬瓦有進行中的題目，而且沒有存檔',
   feedback_unsaved: '遊戲內回饋還沒寫進試算表',
   practice_exploit_pending: '練習局的回答還沒寫進試算表',
@@ -31,6 +31,8 @@ export const REASON_TEXT = {
   line_reply_queue: 'LINE 有待送的同步訊息（不擋）',
   sim_sessions_saved: '模擬瓦有進行中的題目，有存檔、重啟後讀得回來（不擋）',
   bot_only_rooms: '只有機器人的房間（不擋）',
+  practice_in_game: '有人在跟機器人練習，有存檔、重啟後接回（不擋）',
+  red_talk_waits: '刺殺階段在等紅方真人下指令，有存檔、重啟後接回（不擋）',
 };
 
 export function parseArgs(argv) {

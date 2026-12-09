@@ -7,10 +7,14 @@
  * 只有數字和固定的代碼，沒有房間代號、名字、聊天內容。
  *
  * safeToDeploy = 沒有任何真人會丟掉東西：
- *   - 擋（blocking）：有真人的對局進行中、練習局進行中、刺殺等指令中、模擬瓦題目沒存檔、遊戲內回饋還沒寫進試算表、
- *     練習局「被針對」的回答還沒寫進試算表、伺服器還沒把房間數接上來（不知道 = 不安全）。
+ *   - 擋（blocking）：有真人的對局進行中（連線中或暫時斷線）、模擬瓦題目沒存檔、遊戲內回饋還沒寫進試算表、
+ *     練習局「被針對」的回答還沒寫進試算表、伺服器還沒把房間數接上來（不知道 = 不安全）；
+ *     伺服器更新存檔（live.restart.configured）沒設定時，練習局進行中、刺殺等指令中也擋（代碼結尾 _unsaved）。
  *   - 不擋，只列出來（minor）：大廳裡有真人在等（重啟後重新開房就好）、LINE 待送的同步訊息、模擬瓦題目有存檔
- *     （重啟後讀回來）、只有機器人的房間。
+ *     （重啟後讀回來）、只有機器人的房間；存檔有設定時的練習局進行中、刺殺等指令中（重啟時存好、新的那台接回，
+ *     見 socket/liveSnapshot.ts）。
+ *
+ * 2026-12-09 站長同意（轉述）：練習局、刺殺等指令有存檔接回後改成不擋；有真人的一般對局（連線中或暫時斷線）照樣擋。
  */
 
 /** GameServer 算的房間數（liveCounts()）。 */
@@ -43,6 +47,11 @@ export interface DeployLiveInput {
   pendingFeedbackRows: number;
   /** LINE 待送的同步訊息。 */
   lineReplyQueue: number;
+  /**
+   * 伺服器更新時保存進度有設定（/api/bots/status → live.restart.configured）。true 時練習局、刺殺等指令
+   * 重啟後接得回來，只列出來不擋；false／沒給 → 照樣擋。
+   */
+  liveRestartConfigured?: boolean;
 }
 
 export type DeployLiveStatus = LiveRoomCounts & {
@@ -61,8 +70,8 @@ export type DeployLiveStatus = LiveRoomCounts & {
 export const BLOCKING_REASONS = [
   'rooms_in_game_with_humans',
   'rooms_in_game_humans_away',
-  'practice_in_game',
-  'red_talk_waits',
+  'practice_in_game_unsaved',
+  'red_talk_waits_unsaved',
   'sim_sessions_unsaved',
   'feedback_unsaved',
   'practice_exploit_pending',
@@ -75,6 +84,8 @@ export const MINOR_REASONS = [
   'line_reply_queue',
   'sim_sessions_saved',
   'bot_only_rooms',
+  'practice_in_game',
+  'red_talk_waits',
 ] as const;
 
 const EMPTY_ROOMS: LiveRoomCounts = {
@@ -96,8 +107,15 @@ export function evaluateDeploySafety(input: DeployLiveInput): DeployLiveStatus {
   if (!input.rooms) blocking.push('live_counts_unavailable');
   if (rooms.roomsInGameWithHumans > 0) blocking.push('rooms_in_game_with_humans');
   if (rooms.roomsInGameHumansAway > 0) blocking.push('rooms_in_game_humans_away');
-  if (rooms.practiceInGame > 0) blocking.push('practice_in_game');
-  if (rooms.redTalkWaits > 0) blocking.push('red_talk_waits');
+  const restartSaved = input.liveRestartConfigured === true;
+  if (rooms.practiceInGame > 0) {
+    if (restartSaved) minor.push('practice_in_game');
+    else blocking.push('practice_in_game_unsaved');
+  }
+  if (rooms.redTalkWaits > 0) {
+    if (restartSaved) minor.push('red_talk_waits');
+    else blocking.push('red_talk_waits_unsaved');
+  }
   if (input.simSessionsActive > 0) {
     if (input.simSessionsPersisted) minor.push('sim_sessions_saved');
     else blocking.push('sim_sessions_unsaved');
