@@ -6,10 +6,12 @@
  * 也就是 /公布 連結的那一篇）的 game.names。
  *
  * 名字照網站戰績的規則換成正式名字（player_aliases.json，generate_cache.py 同一套）：
- *   1. 拆分（splits）先套：那個名字（任何寫法、別名也算）在規則挑到的局（局號在 games 裡，或符合 from／to／venue）
+ *   0. 座位更正（seatFixes，座位打錯的局）最先套：那一局的那個座位直接是檔案寫的那個人，不管原本寫什麼名字
+ *      （那個座位原本沒有名字就不動）。局號比對同下面的拆分。
+ *   1. 拆分（splits）再套：那個名字（任何寫法、別名也算）在規則挑到的局（局號在 games 裡，或符合 from／to／venue）
  *      的座位（有寫 seat 就只有那個座位）改成規則的 as；同一個名字第一條挑到的規則算數。
  *      局號比對：那一篇的 id，加上牌譜總庫 game_db.json 同一局的所有來源 id（S…／D…／DC 貼文 id）。
- *   2. 別名（aliases）再套：舊寫法（大小寫、全半形不同也算）→ 正式名字。
+ *   2. 別名（aliases）最後套：舊寫法（大小寫、全半形不同也算）→ 正式名字。
  * 某一家沒有名字就只寫座位，不報錯；檔案讀不到就照原樣（拆分、別名只是讓名字跟網站一樣）。
  *
  * 純函式 + 讀檔各一；log 只有固定文字（不寫任何名字）。
@@ -42,6 +44,8 @@ export interface SeatNameRules {
   /** 舊寫法的 playerNameKey → 正式名字（大小寫、全半形不同也算同一個舊寫法）。 */
   aliases: ReadonlyMap<string, string>;
   splits: SeatSplitRule[];
+  /** seatFixes：局號（S…／D…）→ 座位（'1'..'9'、'0'）→ 那個座位的人（generate_cache.SeatFix）。沒有 = 沒有座位更正。 */
+  seatFixes?: ReadonlyMap<string, ReadonlyMap<string, string>>;
 }
 
 export const NO_SEAT_NAME_RULES: SeatNameRules = { aliases: new Map(), splits: [] };
@@ -89,7 +93,7 @@ const day = (v: unknown): string => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2
  */
 export function parseSeatNameRules(doc: unknown): SeatNameRules {
   if (!doc || typeof doc !== 'object') return NO_SEAT_NAME_RULES;
-  const d = doc as { aliases?: unknown; splits?: unknown };
+  const d = doc as { aliases?: unknown; splits?: unknown; seatFixes?: unknown };
   const aliases = new Map<string, string>();
   if (d.aliases && typeof d.aliases === 'object') {
     for (const [from, to] of Object.entries(d.aliases as Record<string, unknown>)) {
@@ -122,7 +126,20 @@ export function parseSeatNameRules(doc: unknown): SeatNameRules {
       }
     }
   }
-  return { aliases, splits };
+  const seatFixes = new Map<string, Map<string, string>>();
+  for (const raw of Array.isArray(d.seatFixes) ? d.seatFixes : []) {
+    const r = (raw ?? {}) as { game?: unknown; seats?: unknown };
+    const gid = normalizeSplitGameId(r.game);
+    if (!gid || /^\d{15,21}$/u.test(gid) || !r.seats || typeof r.seats !== 'object') continue;
+    for (const [seat, value] of Object.entries(r.seats as Record<string, unknown>)) {
+      const name = tidySeatName(value);
+      if (!SEAT_CHARS.includes(seat) || !playerNameKey(name)) continue;
+      const seats = seatFixes.get(gid) ?? new Map<string, string>();
+      if (!seats.has(seat)) seats.set(seat, name);
+      seatFixes.set(gid, seats);
+    }
+  }
+  return seatFixes.size > 0 ? { aliases, splits, seatFixes } : { aliases, splits };
 }
 
 /** generate_cache.PlayerSplit.picks：局號在 games 裡，或有篩選條件且全部符合。 */
@@ -135,12 +152,15 @@ export function splitPicks(rule: SeatSplitRule, game: SeatNameGame): boolean {
   return !rule.venue || game.venue.trim() === rule.venue;
 }
 
-/** 一篇的十個名字 → 網站戰績上的名字（拆分、別名套過）；沒有名字的座位是 ''。 */
+/** 一篇的十個名字 → 網站戰績上的名字（座位更正、拆分、別名套過）；沒有名字的座位是 ''。 */
 export function resolveSeatNames(names: readonly unknown[], game: SeatNameGame, rules: SeatNameRules = NO_SEAT_NAME_RULES): string[] {
+  const fixId = rules.seatFixes ? game.ids.find((id) => rules.seatFixes?.has(id)) : undefined;
+  const fixes = fixId === undefined ? undefined : rules.seatFixes?.get(fixId);
   return SEAT_CHARS.map((seat, i) => {
-    const name = tidySeatName(names[i]);
+    const written = tidySeatName(names[i]);
+    if (!playerNameKey(written)) return '';
+    const name = fixes?.get(seat) ?? written;
     const nameKey = playerNameKey(name);
-    if (!nameKey) return '';
     const official = rules.aliases.get(nameKey);
     const key = official === undefined ? nameKey : playerNameKey(official);
     const split = rules.splits.find((r) => r.key === key && (!r.seat || r.seat === seat) && splitPicks(r, game));
@@ -218,12 +238,12 @@ function readJson(paths: readonly string[], label: string): unknown {
   }
 }
 
-/** 名字的規則和局號對照（開機讀題庫時讀一次）。總庫只有在拆分規則列了局號時才讀。 */
+/** 名字的規則和局號對照（開機讀題庫時讀一次）。總庫只有在拆分規則列了局號、或有座位更正時才讀。 */
 export function readSeatNameSources(
   aliasPaths: readonly string[] = playerAliasesPaths(),
   dbPaths: readonly string[] = gameDbPaths(),
 ): { rules: SeatNameRules; ids: Map<string, string[]> } {
   const rules = parseSeatNameRules(readJson(aliasPaths, PLAYER_ALIASES_FILE));
-  const ids = rules.splits.some((r) => r.games.size > 0) ? gameIdIndex(readJson(dbPaths, 'game_db.json')) : new Map<string, string[]>();
+  const ids = rules.splits.some((r) => r.games.size > 0) || rules.seatFixes ? gameIdIndex(readJson(dbPaths, 'game_db.json')) : new Map<string, string[]>();
   return { rules, ids };
 }

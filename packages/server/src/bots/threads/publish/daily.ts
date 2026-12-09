@@ -173,7 +173,7 @@ export function draftNeedsImage(draft: Pick<ThreadsDraft, 'post' | 'parts'>): bo
 /** 角色名與陣營用語：玩家暱稱撞到時不算名字。 */
 const ROLE_WORDS: readonly string[] = ['梅林', '派西維爾', '派西', '莫甘娜', '莫德雷德', '奧伯倫', '刺客', '忠臣', '亞瑟的忠臣'];
 
-/** 玩家名字（只拿來擋，不輸出）：games_cache.json 的 players 加上 player_aliases.json 兩邊（別名的左右、拆分的名字與 as）。 */
+/** 玩家名字（只拿來擋，不輸出）：games_cache.json 的 players 加上 player_aliases.json 兩邊（別名的左右、拆分的名字與 as、座位更正的名字）。 */
 export function loadPlayerNames(serverRoot: string): string[] {
   const names = new Set<string>();
   try {
@@ -186,6 +186,7 @@ export function loadPlayerNames(serverRoot: string): string[] {
     const a = JSON.parse(fs.readFileSync(path.join(serverRoot, 'player_aliases.json'), 'utf8')) as {
       aliases?: Record<string, string>;
       splits?: Record<string, unknown>;
+      seatFixes?: unknown;
     };
     for (const [k, v] of Object.entries(a.aliases ?? {})) {
       names.add(k);
@@ -194,6 +195,10 @@ export function loadPlayerNames(serverRoot: string): string[] {
     for (const [k, rules] of Object.entries(a.splits ?? {})) {
       names.add(k);
       if (Array.isArray(rules)) for (const r of rules) if (r && typeof (r as { as?: unknown }).as === 'string') names.add((r as { as: string }).as);
+    }
+    for (const fix of Array.isArray(a.seatFixes) ? a.seatFixes : []) {
+      const seats = (fix as { seats?: unknown } | null)?.seats;
+      if (seats && typeof seats === 'object') for (const n of Object.values(seats)) if (typeof n === 'string' && n.trim()) names.add(n);
     }
   } catch {
     /* ignore */

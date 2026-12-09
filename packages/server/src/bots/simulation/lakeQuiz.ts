@@ -11,7 +11,7 @@
  * 公布：真人湖了誰、宣告什麼、那一家其實是好是壞，每位作答者湖誰，AI騎士 會湖的前幾名。
  */
 import type { SimBank } from './bank';
-import { isRed, publicEvents, type PublicEvent, type SelectResult, type SimGame } from './scenario';
+import { freshOnly, isRed, publicEvents, spotKeyOf, type PublicEvent, type SelectAvoid, type SelectResult, type SimGame } from './scenario';
 
 export interface LakeSpot {
   /** game.lakes[] 的索引。 */
@@ -58,15 +58,18 @@ export function lastProposalBefore(events: readonly PublicEvent[], cursor: numbe
 }
 
 /** 選一題湖中題：`fails` = 前一局 0／1／2 張失敗（null = 不限），隨機一局。沒有符合的 → no-lake。 */
-export function selectLake(bank: Pick<SimBank, 'games'>, fails: number | null, rng: () => number): SelectResult {
-  const pool: { game: number; spot: LakeSpot; decision: number }[] = [];
+export function selectLake(bank: Pick<SimBank, 'games'>, fails: number | null, rng: () => number, avoid?: SelectAvoid): SelectResult {
+  let pool: readonly { game: number; spot: LakeSpot; decision: number }[] = [];
+  const all: { game: number; spot: LakeSpot; decision: number }[] = [];
   bank.games.forEach((g, gi) => {
     const events = publicEvents(g);
     for (const spot of lakeSpots(g, events)) {
-      if (fails === null || spot.fails === fails) pool.push({ game: gi, spot, decision: lastProposalBefore(events, spot.cursor) });
+      if (fails === null || spot.fails === fails) all.push({ game: gi, spot, decision: lastProposalBefore(events, spot.cursor) });
     }
   });
-  if (pool.length === 0) return { ok: false, reason: 'no-lake', fails };
+  if (all.length === 0) return { ok: false, reason: 'no-lake', fails };
+  // 最近出過的不再出（#407）。
+  pool = freshOnly(all, avoid, (p) => bank.games[p.game].id, (p) => spotKeyOf(bank.games[p.game].id, p.decision, false, p.spot.lake));
   const pick = pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))];
   return { ok: true, game: pick.game, seat: pick.spot.holderSeat, decision: pick.decision, lake: pick.spot.lake };
 }

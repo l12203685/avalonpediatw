@@ -152,6 +152,8 @@ function projectObsFromSeat(
     publicLoyalView: true,
     // Round 39: the projecting seat's own camp (blue-only readings such as `beliefPendingProposal` stay off for a red seat's projections).
     seatTeam: obs.seatTeam ?? obs.myTeam,
+    // #435：推想出來的視角和原本的觀察是同一局（分局的快取照同一局算）。
+    gameId: obs.gameId,
   };
 }
 

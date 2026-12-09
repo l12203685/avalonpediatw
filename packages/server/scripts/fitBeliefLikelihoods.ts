@@ -8,6 +8,13 @@
  *     [--flag NAME[=V] ...] [--seed-prefix fitbot]
  *   npx tsx scripts/fitBeliefLikelihoods.ts --merge a.json b.json [...] --out merged.json
  *   npx tsx scripts/fitBeliefLikelihoods.ts --strong [--strong-k 200] [--out src/ai/belief/likelihoods_strong.json]
+ *   npx tsx scripts/fitBeliefLikelihoods.ts --source gamedb [--db game_db.json] [--out src/ai/belief/likelihoods_gamedb.json]
+ *     [--mission-ts src/ai/missionFailCounts.gamedb.ts]
+ *
+ * `--source gamedb`（2026-12-08，站長裁定「改用總庫重算」）：真人表改從牌譜總庫 `game_db.json` 統計（`benchmark/tableGames.ts`：
+ * 實戰、狀態 ok／warn、10 人、可重播），抽樣條件和原本一樣（全部可重播的 10 人局，不分強度、不分時間），寫到新的檔名、不動現行表；
+ * 同時產生 `GoodLakeInfo` 用的任務失敗牌次數表。欄位照現行真人表（不含 `voteKey`、`voteAlone`），`fittedAt` 是用到的局裡最晚的日期、
+ * `inputDigest` 是那批局的 SHA-256：同一份總庫重跑，輸出逐位元相同。執行期用 `AVALON_AI_TABLES=gamedb` 才會讀這兩個檔（`aiTableSource.ts`）。
  *
  * `--flag`（第 17 回合）：自我對打的十個座位都在正式預設上再套這些開關（例如用上一回合的紅方擬合）；`--seed-prefix` 換種子。
  * `--merge`（第 17 回合）：把幾張用同一個腳本擬合的表的次數加起來（例如幾個最近的紅方策略各擬合一張再合併，
@@ -41,17 +48,11 @@ import * as path from 'path';
 import { HeuristicAgent } from '../src/ai/HeuristicAgent';
 import { SelfPlayEngine } from '../src/ai/SelfPlayEngine';
 import { seededRandom } from '../src/ai/benchmark/agreement';
-import { campOf, parseReplayGame, rowsFromSheet } from '../src/ai/benchmark/sheetsReplay';
+import { parseReplayGame, rowsFromSheet } from '../src/ai/benchmark/sheetsReplay';
+import { loadTableGames, parseTableDataSource } from '../src/ai/benchmark/tableGames';
+import { buildHumanTable, fitTables, missionFailCounts, renderHumanTable, renderMissionFailCountsTs, type FitGame, type Selector, type Tables } from '../src/ai/belief/fitLikelihoods';
 import type { PlayerObservation, Role } from '../src/ai/types';
 import { parseTuningFlag, type AgentTuning } from '../src/ai/AgentTuning';
-
-/** The fields the tables read (a `ReplayGame` has them; bot games are converted to it). */
-interface FitGame {
-  seatRoles: Role[];
-  proposals: { round: number; leaderSeat: number; teamSeats: number[]; forced: boolean; votesReliable: boolean; votes: boolean[] }[];
-  quests: { round: number; teamSeats: number[]; failCount: number }[];
-  lakes: { holderSeat: number; targetSeat: number; claim: 'good' | 'evil' | null }[];
-}
 
 const arg = (name: string): string | undefined => { const i = process.argv.indexOf(name); return i >= 0 ? process.argv[i + 1] : undefined; };
 const botGames = Number(arg('--bots') ?? 0);
@@ -60,7 +61,8 @@ process.argv.forEach((a, i) => { if (a === '--flag') Object.assign(flags, parseT
 const seedPrefix = arg('--seed-prefix') ?? 'fitbot';
 const mergeAt = process.argv.indexOf('--merge');
 const mergeFiles = mergeAt >= 0 ? process.argv.slice(mergeAt + 1).filter((_, i, xs) => !xs.slice(0, i + 1).some((x) => x.startsWith('--'))) : [];
-const out = arg('--out') ?? path.resolve(__dirname, botGames > 0 ? '../src/ai/belief/likelihoods_bot.json' : process.argv.includes('--strong') ? '../src/ai/belief/likelihoods_strong.json' : '../src/ai/belief/likelihoods.json');
+const dataSource = parseTableDataSource(arg('--source') ?? 'sheets');
+const out = arg('--out') ?? path.resolve(__dirname, dataSource === 'gamedb' ? '../src/ai/belief/likelihoods_gamedb.json' : botGames > 0 ? '../src/ai/belief/likelihoods_bot.json' : process.argv.includes('--strong') ? '../src/ai/belief/likelihoods_strong.json' : '../src/ai/belief/likelihoods.json');
 
 class Rec extends HeuristicAgent {
   constructor(id: string) { super(id, undefined, undefined, flags); }
@@ -103,7 +105,6 @@ function loadHumanGames(): FitGame[] {
 }
 
 /** `--strong`: games_cache.json replayed games with names, and the strong-facet filters (top 5 of the facet each action maps to). */
-interface Selector { vote: (g: number, seat: number) => boolean; lead: (g: number, seat: number) => boolean; lake: (g: number, seat: number) => boolean }
 async function loadStrongGames(): Promise<{ games: FitGame[]; strong: Selector }> {
   const { loadStrongCohorts } = await import('./strongCohort');
   const { humanGamesFromDataset } = await import('../src/ai/infl/strongData');
@@ -132,71 +133,6 @@ function mergeTables(files: string[]): void {
   }
   fs.writeFileSync(out, JSON.stringify(sum, null, 1) + '\n');
   console.log(`wrote ${out}: ${sum.games} games from ${files.length} tables`);
-}
-
-type Tables = ReturnType<typeof fitTables>;
-const ALL: Selector = { vote: () => true, lead: () => true, lake: () => true };
-
-function fitTables(games: readonly FitGame[], sel: Selector = ALL) {
-const vote: Record<string, [number, number]> = {};
-const proposal: Record<string, number> = {};
-const mission: Record<string, number[]> = {};
-const redLake: Record<string, [number, number]> = {};
-const voteRole: Record<string, [number, number]> = {};
-const voteKey: Record<string, [number, number]> = {};
-const voteAlone: Record<string, [number, number]> = {};
-const voteBite: Record<string, [number, number]> = {};
-const proposalRole: Record<string, number> = {};
-const bump = (t: Record<string, [number, number]>, k: string, hit: boolean) => { const v = (t[k] ??= [0, 0]); if (hit) v[0]++; v[1]++; };
-const bucket = (round: number) => (round <= 2 ? 'r12' : 'r3');
-
-games.forEach((g, gi) => {
-  const red = (seat: number) => campOf(g.seatRoles[seat - 1]) === 'evil';
-  // 10 人局：第 4 局要兩張失敗才算失敗。
-  const failsBefore = (round: number) => g.quests.filter((q) => q.round < round && q.failCount >= (q.round === 4 ? 2 : 1)).length;
-  for (const p of g.proposals) {
-    const reds = p.teamSeats.filter(red).length;
-    if (p.teamSeats.includes(p.leaderSeat) && sel.lead(gi, p.leaderSeat)) {
-      const k = p.teamSeats.filter((s) => s !== p.leaderSeat && red(s)).length;
-      const key = `${red(p.leaderSeat) ? 'evil' : 'good'}|${bucket(p.round)}|${k}`;
-      proposal[key] = (proposal[key] ?? 0) + 1;
-      const role = g.seatRoles[p.leaderSeat - 1];
-      if (role === 'merlin' || role === 'morgana') {
-        const rk = `${role}|${bucket(p.round)}|${k}`;
-        proposalRole[rk] = (proposalRole[rk] ?? 0) + 1;
-      }
-    }
-    if (p.forced || !p.votesReliable) continue;
-    // 鐵咬: the most recent failed mission before this round keeps all but one member X (off the team, not the leader).
-    const failedBefore = g.quests.filter((q) => q.round < p.round && q.failCount >= (q.round === 4 ? 2 : 1));
-    const lastFail = failedBefore[failedBefore.length - 1];
-    const bitten = lastFail ? lastFail.teamSeats.filter((s) => !p.teamSeats.includes(s)) : [];
-    if (bitten.length === 1 && bitten[0] !== p.leaderSeat && sel.vote(gi, bitten[0])) bump(voteBite, red(bitten[0]) ? 'evil' : 'good', p.votes[bitten[0] - 1]);
-    for (let seat = 1; seat <= 10; seat++) {
-      if (!sel.vote(gi, seat)) continue;
-      const key = `${red(seat) ? 'evil' : 'good'}|${p.teamSeats.includes(seat) ? 'on' : 'off'}|${reds > 0 ? 'red' : 'clean'}|${bucket(p.round)}`;
-      bump(vote, key, p.votes[seat - 1]);
-      if (p.round >= 3 && failsBefore(p.round) >= 2) bump(voteKey, key.split('|').slice(0, 3).join('|'), p.votes[seat - 1]);
-      if (p.round >= 3 && red(seat) && p.teamSeats.includes(seat)) {
-        const cell = `evil|${reds === 1 ? 'alone' : 'ally'}`;
-        bump(voteAlone, `${cell}|r3`, p.votes[seat - 1]);
-        if (failsBefore(p.round) >= 2) bump(voteAlone, `${cell}|key`, p.votes[seat - 1]);
-      }
-      const role = g.seatRoles[seat - 1];
-      if (role === 'merlin' || role === 'morgana') bump(voteRole, `${role}|${key.split('|').slice(1).join('|')}`, p.votes[seat - 1]);
-    }
-  }
-  for (const q of g.quests) {
-    const key = `${q.round}|${q.teamSeats.filter(red).length}`;
-    const dist = (mission[key] ??= [0, 0, 0, 0, 0, 0]);
-    dist[Math.min(5, q.failCount)]++;
-  }
-  for (const l of g.lakes) {
-    if (!red(l.holderSeat) || l.claim === null || !sel.lake(gi, l.holderSeat)) continue;
-    bump(redLake, red(l.targetSeat) ? 'evil' : 'good', l.claim === 'evil');
-  }
-});
-return { vote, proposal, mission, redLake, voteRole, proposalRole, voteKey, voteAlone, voteBite };
 }
 
 /**
@@ -232,8 +168,24 @@ function backoff(strong: Tables, all: Tables, k: number): Tables {
   };
 }
 
+/** `--source gamedb`: the human table and the mission fail-count table from the game database, to their own files. */
+function fitFromGameDb(): void {
+  const loaded = loadTableGames('gamedb', path.resolve(__dirname, '..'), arg('--db') ? path.resolve(arg('--db') as string) : undefined);
+  const meta = { source: loaded.label, games: loaded.games.length, fittedAt: loaded.lastDate, inputDigest: loaded.digest };
+  const table = buildHumanTable(loaded.games, meta);
+  fs.writeFileSync(out, renderHumanTable(table));
+  const missionTs = arg('--mission-ts') ?? path.resolve(__dirname, '../src/ai/missionFailCounts.gamedb.ts');
+  fs.writeFileSync(missionTs, renderMissionFailCountsTs(missionFailCounts(table.mission as Record<string, number[]>), meta));
+  console.log(`wrote ${out} and ${missionTs}: ${loaded.games.length} games (to ${loaded.lastDate}), digest ${loaded.digest.slice(0, 12)}; skipped ${JSON.stringify(loaded.rejected)}`);
+}
+
 (async () => {
 if (mergeFiles.length > 0) { mergeTables(mergeFiles); return; }
+if (dataSource === 'gamedb') {
+  if (botGames > 0 || process.argv.includes('--strong')) throw new Error('--source gamedb 只給真人表用，不能和 --bots／--strong 一起');
+  fitFromGameDb();
+  return;
+}
 const strongMode = process.argv.includes('--strong');
 let tables: Tables;
 let games: readonly FitGame[];
