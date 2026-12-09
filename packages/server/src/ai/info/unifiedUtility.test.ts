@@ -21,6 +21,7 @@ import {
   percivalTeamShieldBonus,
   percivalVoteShieldBonus,
   pickGoodLakeTargetJoint,
+  pickProposalUnified,
   scoreProposalsUnified,
 } from './unifiedUtility.js';
 
@@ -329,5 +330,66 @@ describe('unifiedUtility core (A1 + A2)', () => {
       expect(scored[0].utility).toBe(0.80);
       expect(scored[1].utility).toBe(0.77);
     });
+    it('does NOT degenerate to pure EV argmax for loyal servants in IDS mode (#517 δ_floor)', () => {
+      const cfg = {
+        ...DEFAULT_UNIFIED_UTILITY_CONFIG,
+        mode: UNIFIED_MODE_TEAM,
+        expWeight: 0,
+        infoWeight: 0.3,
+        idsMode: 1 as const,
+      };
+      const scored = scoreProposalsUnified(
+        [
+          { team: ['p1', 'p2', 'p3'], evMission: 0.80, costExposure: 0, eigPublic: 0.05 },
+          { team: ['p1', 'p4', 'p5'], evMission: 0.79, costExposure: 0, eigPublic: 0.90 },
+        ],
+        cfg,
+        { role: 'loyal', round: 1, failCount: 0, blueWins: 0, redWins: 0 },
+      );
+      expect(scored[0].usedIds).toBe(true);
+      expect(scored[1].utility).toBeGreaterThan(scored[0].utility);
+      const picked = pickProposalUnified(scored, cfg, 'loyal', 'p1', 'r1-state');
+      expect(picked).toEqual(['p1', 'p4', 'p5']);
+    });
+
+    it('breaks utility ties in favor of higher eigPublic via pickProposalUnified', () => {
+      const cfg = { ...DEFAULT_UNIFIED_UTILITY_CONFIG, mode: UNIFIED_MODE_TEAM };
+      const picked = pickProposalUnified(
+        [
+          { team: ['p1', 'p2', 'p3'], utility: 0.75, regret: 0, eigPublic: 0.1, idsRatio: null, usedIds: false },
+          { team: ['p1', 'p4', 'p5'], utility: 0.75, regret: 0, eigPublic: 0.9, idsRatio: null, usedIds: false },
+        ],
+        cfg,
+        'loyal',
+        'p1',
+        'tie-state',
+      );
+      expect(picked).toEqual(['p1', 'p4', 'p5']);
+    });
+
+    it('applies Tier-M (0家) 1.10 multiplier after lake only when no other seat has an untainted success cover (#517)', () => {
+      const obsTainted = makeObs({
+        myPlayerId: 'p10',
+        myRole: 'merlin',
+        questHistory: [
+          { round: 1, team: ['p1', 'p2', 'p3'], failCount: 0, result: 'success' },
+          { round: 2, team: ['p1', 'p2', 'p3', 'p4'], failCount: 1, result: 'fail' },
+        ],
+        lakeHistory: [{ round: 2, holderId: 'p10', targetId: 'p4', declaredResult: 'good' }],
+      });
+      expect(merlinExposureMultiplier(obsTainted).total).toBeCloseTo(1.15 * 1.1, 6);
+
+      const obsCleanCover = makeObs({
+        myPlayerId: 'p10',
+        myRole: 'merlin',
+        questHistory: [
+          { round: 1, team: ['p1', 'p2', 'p3'], failCount: 0, result: 'success' },
+          { round: 2, team: ['p4', 'p5', 'p6', 'p7'], failCount: 1, result: 'fail' },
+        ],
+        lakeHistory: [{ round: 2, holderId: 'p10', targetId: 'p4', declaredResult: 'good' }],
+      });
+      expect(merlinExposureMultiplier(obsCleanCover).total).toBeCloseTo(1.15, 6);
+    });
+
   });
 });
