@@ -344,8 +344,8 @@ AI騎士 打的每一局打完後自動貼到 Discord #牌譜紀錄與覆盤（�
 |---|---|---|
 | `rooms_in_game_with_humans` | 擋 | 有真人的對局正在進行 |
 | `rooms_in_game_humans_away` | 擋 | 對局進行中、真人暫時斷線。確定不會回來（例如已經放著很久）可以 `--allow rooms_in_game_humans_away` |
-| `practice_in_game` | 擋 | 有人在跟機器人練習 |
-| `red_talk_waits` | 擋 | 刺客在等紅方真人下指令 |
+| `practice_in_game_unsaved` | 擋 | 有人在跟機器人練習，而且伺服器更新存檔沒設定（`live.restart.configured` 是 false） |
+| `red_talk_waits_unsaved` | 擋 | 刺客在等紅方真人下指令，而且伺服器更新存檔沒設定 |
 | `sim_sessions_unsaved` | 擋 | 模擬瓦有題目，而且沒有存檔（private repo 沒設定） |
 | `feedback_unsaved` | 擋 | 遊戲內回饋還沒寫進試算表 |
 | `practice_exploit_pending` | 擋 | 練習局的回答還沒寫進試算表 |
@@ -354,6 +354,8 @@ AI騎士 打的每一局打完後自動貼到 Discord #牌譜紀錄與覆盤（�
 | `line_reply_queue` | 不擋 | LINE 待送的同步訊息會不見（要等群組裡有人講話才送得出去，可能放好幾個小時） |
 | `sim_sessions_saved` | 不擋 | 模擬瓦有題目、有存檔，重啟後讀得回來 |
 | `bot_only_rooms` | 不擋 | 只有機器人的房間 |
+| `practice_in_game` | 不擋 | 有人在跟機器人練習；存檔有設定，重啟時存好、新的那台接回（`socket/liveSnapshot.ts`） |
+| `red_talk_waits` | 不擋 | 刺客在等紅方真人下指令；存檔有設定，接回後紅方討論重新開始 |
 
 程式：`packages/server/src/services/deploySafety.ts`（判斷）、`GameServer.liveCounts()`（房間數）、`scripts/deployGate.mjs`（閘門）；測試 `DeploySafety.test.ts`。
 
