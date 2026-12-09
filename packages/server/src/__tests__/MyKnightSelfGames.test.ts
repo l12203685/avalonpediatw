@@ -49,7 +49,7 @@ const account = (userId: string, primaryEmail: string): AccountRecord => ({
 });
 const T0 = Date.UTC(2026, 11, 9, 4, 0);
 
-/** 快的假局：玩家騎士 3 步＋2 題 if（不跑引擎）。 */
+/** 快的假局：玩家騎士 3 步（不跑引擎）。 */
 function fakeSelfGame(args: { gameId: string; seed: string; knightId: string; knightName: string; batch: { batchId: string; batchStartedAt: number; index: number; batchSize: number }; now?: () => number }): PracticeGameRecord {
   const rec = fakePracticeRecord(args.gameId, 4);
   const at = (args.now ?? Date.now)();
@@ -140,7 +140,7 @@ afterEach(() => {
 });
 
 describe('一局（真的引擎）', () => {
-  it('1 席玩家騎士＋9 席百科AI；只記玩家騎士那一席；兩題 if；同一個種子打出同一局', async () => {
+  it('1 席玩家騎士＋9 席百科AI；只記玩家騎士那一席；完整動作紀錄；同一個種子打出同一局', async () => {
     const knight = listKnights().find((k) => k.profile)!;
     const args = {
       gameId: 'MYKNIGHT-TEST1', seed: 'test|1', knightId: knight.id, knightName: knight.baseName,
