@@ -7,6 +7,7 @@
  */
 import { knightDisplayName } from './knightNames';
 import { REPO_URL } from '../i18n/collab';
+import { parseRadarPaired, type ArenaPaired, type KnightRadarInput } from './knightRadar';
 
 export const LEADERBOARD_URL = 'https://raw.githubusercontent.com/l12203685/avalonpediatw/main/arena/leaderboard.json';
 export const BOTS_README_URL = `${REPO_URL}/blob/main/community-bots/README.md`;
@@ -17,7 +18,7 @@ export const JOIN_PROMPT_URL = `${REPO_URL}/blob/main/docs/JOIN_PROMPT.md`;
 
 export interface SideRating { rating: number; low: number; high: number }
 
-export interface ArenaBot {
+export interface ArenaBot extends KnightRadarInput {
   rank: number;
   id: string;
   name: string;
@@ -29,9 +30,6 @@ export interface ArenaBot {
   rating: { overall: SideRating; red: SideRating; blue: SideRating };
   seats: number;
   games: number;
-  red: { seats: number; winRate: number };
-  blue: { seats: number; winRate: number };
-  assassin: { tries: number; hits: number };
   /** 官方 AI騎士 的學習樣本數（站長 2026-11-27；舊的排行榜、其他機器人沒有）。 */
   samples?: ArenaSamples | null;
   /** 全配置大賽：換上這位騎士，他那一邊比全 AI騎士_百科 多贏幾個百分點（舊的排行榜沒有）。 */
@@ -41,9 +39,6 @@ export interface ArenaBot {
   /** 附加功能「發言狀態影響行為」開著時的一行說明（沒開、舊的排行榜沒有）。 */
   chatMood?: string | null;
 }
-
-/** 勝率差（百分點）與 95% 區間；n = 局數。 */
-export interface ArenaPaired { n: number; diff: number; low: number; high: number; complete: boolean }
 
 /** 涵蓋率（伺服器 fullBoard.ts `CoverageInfo` 的一部分）。 */
 export interface ArenaCoverage {
@@ -109,12 +104,6 @@ export interface ArenaLeaderboard {
 
 const num = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
 
-function parsePaired(raw: unknown): ArenaPaired | undefined {
-  const p = raw as { all?: { n?: unknown; diff?: unknown; low?: unknown; high?: unknown }; complete?: unknown } | null | undefined;
-  if (!p?.all || typeof p.all.diff !== 'number') return undefined;
-  return { n: num(p.all.n), diff: num(p.all.diff), low: num(p.all.low), high: num(p.all.high), complete: p.complete !== false };
-}
-
 function parseToday(raw: unknown): ArenaBot['today'] {
   const d = raw as { typeA?: { n?: unknown }; typeB?: unknown } | null | undefined;
   if (!d) return undefined;
@@ -163,8 +152,8 @@ export function parseLeaderboard(raw: unknown): ArenaLeaderboard | null {
   if (!d || d.schema !== 1 || !Array.isArray(d.bots)) return null;
   const okBot = (b: unknown): b is ArenaBot => {
     const x = b as Partial<ArenaBot>;
-    return typeof x?.id === 'string' && typeof x.name === 'string' && typeof x.rating?.overall?.rating === 'number'
-      && typeof x.red?.winRate === 'number' && typeof x.blue?.winRate === 'number';
+    // Optional radar data is checked per axis; do not lose the whole board when one metric is missing.
+    return typeof x?.id === 'string' && typeof x.name === 'string' && typeof x.rating?.overall?.rating === 'number';
   };
   if (!d.bots.every(okBot)) return null;
   return {
@@ -175,7 +164,7 @@ export function parseLeaderboard(raw: unknown): ArenaLeaderboard | null {
     // 舊排行榜上的「百科AI」顯示成「AI騎士_百科」（站長 2026-11-26 改名；下一次重算就是新名字）
     bots: d.bots.map((b) => ({
       ...(b.id === 'baike' ? { ...b, name: knightDisplayName(b.name) } : b),
-      paired: parsePaired((b as { paired?: unknown }).paired),
+      paired: parseRadarPaired(b.paired),
       today: parseToday((b as { today?: unknown }).today),
     })),
     knobCatalog: Array.isArray(d.knobCatalog) ? d.knobCatalog : undefined,
