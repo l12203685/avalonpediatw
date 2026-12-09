@@ -1,0 +1,5903 @@
+{
+ "summary": {
+  "gitHead": "421f097b6fa4283b85519b069c643219cec3a967",
+  "keys": 464,
+  "defaultOff": 317,
+  "roundFiles": 66,
+  "roundByClass": {
+   "全關、有留用": 18,
+   "全關、無留用": 12,
+   "有開著的鍵": 36
+  },
+  "branchSites": 457,
+  "branchKeys": 294,
+  "branchFiles": 85,
+  "keepCandidates": 85,
+  "keepByGroup": {
+   "真人桌": 19,
+   "個人騎士": 6,
+   "競技場": 12,
+   "RSI": 64
+  },
+  "offKeysNotReadByProperty": [
+   "vote40KeyOffL",
+   "vote40KeyOffM",
+   "vote40KeyOffP",
+   "vote40KeyOnL",
+   "vote40KeyOnM",
+   "vote40KeyOnP",
+   "vote40OffL",
+   "vote40OffM",
+   "vote40OffP",
+   "vote40OnL",
+   "vote40OnM",
+   "vote40OnP",
+   "vote40R5OffL",
+   "vote40R5OffM",
+   "vote40R5OffP",
+   "vote40R5OnL",
+   "vote40R5OnM",
+   "vote40R5OnP",
+   "vote40TailL",
+   "vote40TailM",
+   "vote40TailP"
+  ],
+  "keep33": 33,
+  "cand19": 19
+ },
+ "cand19": [
+  "packages/server/src/ai/BlueRound32.ts",
+  "packages/server/src/ai/BlueRound39.ts",
+  "packages/server/src/ai/BlueRound40.ts",
+  "packages/server/src/ai/BlueRound41.ts",
+  "packages/server/src/ai/BlueRound47.ts",
+  "packages/server/src/ai/RedRound46.ts",
+  "packages/server/src/ai/Round62.ts",
+  "packages/server/src/ai/Round63.ts",
+  "packages/server/src/ai/Round70.ts",
+  "packages/server/src/ai/Round72.ts",
+  "packages/server/src/ai/Round73.ts",
+  "packages/server/src/ai/Round74.ts",
+  "packages/server/src/ai/Round76.ts",
+  "packages/server/src/ai/Round81.ts",
+  "packages/server/src/ai/Round87.ts",
+  "packages/server/src/ai/Round88.ts",
+  "packages/server/src/ai/Round91.ts",
+  "packages/server/src/ai/Round96.ts",
+  "packages/server/src/ai/Round98.ts"
+ ],
+ "keep33": [
+  "assassinLakeRead",
+  "assassinPath61",
+  "assassinTierSoft86",
+  "assassinVoteEps",
+  "beliefPolicyVotes",
+  "blueVoteTemper57",
+  "copyDiscount55",
+  "copyFreq55b",
+  "copyRepeat55b",
+  "goLike56",
+  "lakeChain68",
+  "merlinCover77",
+  "merlinLoyalFree80",
+  "merlinOwnRank58",
+  "merlinTierCover82",
+  "missionRole56",
+  "mlBelief90",
+  "oberonNormalVote",
+  "oberonR1AlwaysFail64",
+  "onTeamVote59",
+  "r1Ride86",
+  "r1Split85",
+  "r2InnerBlack66",
+  "redCleanApprove",
+  "redCleanWhite",
+  "redKeyCrowd69",
+  "redR2Lead61",
+  "redR5Red71",
+  "redRankOrderR2Fix45",
+  "redTailWhite84",
+  "splitMix86",
+  "thumbBlend74",
+  "worldShareBelief"
+ ],
+ "rounds": [
+  {
+   "file": "packages/server/src/ai/BlueRound30.ts",
+   "keys": [
+    "goodLakeEntropy",
+    "goodVouchFollowUp",
+    "loyalR2Reuse",
+    "merlinR2Public"
+   ],
+   "dynamic": [],
+   "on": [
+    "goodVouchFollowUp"
+   ],
+   "kept": [
+    "loyalR2Reuse"
+   ],
+   "keptBy": {
+    "loyalR2Reuse": [
+     "RSI"
+    ]
+   },
+   "importers": [
+    "packages/server/src/ai/LakePolicy.ts",
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "有開著的鍵",
+   "own": [
+    "goodLakeEntropy",
+    "goodVouchFollowUp",
+    "loyalR2Reuse",
+    "merlinR2Public"
+   ],
+   "w0": "本回合的鍵有開著的"
+  },
+  {
+   "file": "packages/server/src/ai/BlueRound32.ts",
+   "keys": [
+    "goodLakeChain",
+    "goodLakeChainFuture",
+    "goodOnTeamSuspect",
+    "goodOnTeamSuspectKey"
+   ],
+   "dynamic": [],
+   "on": [],
+   "kept": [],
+   "keptBy": {},
+   "importers": [
+    "packages/server/src/ai/GoodCleanVote.ts",
+    "packages/server/src/ai/LakePolicy.ts"
+   ],
+   "class": "全關、無留用",
+   "own": [
+    "goodLakeChain",
+    "goodLakeChainFuture",
+    "goodOnTeamSuspect",
+    "goodOnTeamSuspectKey"
+   ],
+   "w0": "候選 19"
+  },
+  {
+   "file": "packages/server/src/ai/BlueRound33.ts",
+   "keys": [
+    "goodBayesBad",
+    "goodBayesBadKey",
+    "goodBayesFsReuse",
+    "goodBayesGood",
+    "goodBayesGoodKey",
+    "goodBayesR4Kept",
+    "goodBayesR4Mix",
+    "goodBayesVote",
+    "goodR4White",
+    "goodR5NoWhite",
+    "goodVouchFollowUp",
+    "innerBlackEvGate63Mode",
+    "loyalR1Spread"
+   ],
+   "dynamic": [],
+   "on": [
+    "goodBayesBad",
+    "goodBayesBadKey",
+    "goodBayesGood",
+    "goodBayesGoodKey",
+    "goodBayesR4Kept",
+    "goodBayesVote",
+    "goodVouchFollowUp"
+   ],
+   "kept": [],
+   "keptBy": {},
+   "importers": [
+    "packages/server/src/ai/MerlinLoyalStyle.ts",
+    "packages/server/src/ai/Round80.ts",
+    "packages/server/src/ai/Round87.ts",
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "有開著的鍵",
+   "own": [
+    "goodBayesBad",
+    "goodBayesBadKey",
+    "goodBayesFsReuse",
+    "goodBayesGood",
+    "goodBayesGoodKey",
+    "goodBayesR4Kept",
+    "goodBayesR4Mix",
+    "goodBayesVote",
+    "goodR4White",
+    "goodR5NoWhite",
+    "goodVouchFollowUp",
+    "innerBlackEvGate63Mode",
+    "loyalR1Spread"
+   ],
+   "w0": "本回合的鍵有開著的"
+  },
+  {
+   "file": "packages/server/src/ai/BlueRound34.ts",
+   "keys": [
+    "loyalFlowPick"
+   ],
+   "dynamic": [],
+   "on": [
+    "loyalFlowPick"
+   ],
+   "kept": [],
+   "keptBy": {},
+   "importers": [
+    "packages/server/src/ai/BlueRound33.ts",
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "有開著的鍵",
+   "own": [
+    "loyalFlowPick"
+   ],
+   "w0": "本回合的鍵有開著的"
+  },
+  {
+   "file": "packages/server/src/ai/BlueRound35.ts",
+   "keys": [
+    "loyalFlowPick"
+   ],
+   "dynamic": [],
+   "on": [
+    "loyalFlowPick"
+   ],
+   "kept": [],
+   "keptBy": {},
+   "importers": [
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "有開著的鍵",
+   "own": [
+    "loyalFlowPick"
+   ],
+   "w0": "本回合的鍵有開著的"
+  },
+  {
+   "file": "packages/server/src/ai/BlueRound37.ts",
+   "keys": [
+    "loyalR2View",
+    "loyalR2ViewKeep",
+    "loyalSetPick",
+    "percivalThumbSure"
+   ],
+   "dynamic": [],
+   "on": [
+    "loyalR2View"
+   ],
+   "kept": [
+    "loyalSetPick"
+   ],
+   "keptBy": {
+    "loyalSetPick": [
+     "RSI"
+    ]
+   },
+   "importers": [
+    "packages/server/src/ai/Round58.ts",
+    "packages/server/src/ai/Round77.ts",
+    "packages/server/src/ai/Round80.ts",
+    "packages/server/src/ai/Round88.ts",
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "有開著的鍵",
+   "own": [
+    "loyalR2View",
+    "loyalR2ViewKeep",
+    "loyalSetPick",
+    "percivalThumbSure"
+   ],
+   "w0": "本回合的鍵有開著的"
+  },
+  {
+   "file": "packages/server/src/ai/BlueRound38.ts",
+   "keys": [
+    "goodEarlyVote",
+    "goodFourthWhite",
+    "goodLakeHuman",
+    "goodOnTeamState",
+    "goodReuseWhite",
+    "merlinOwnWhite",
+    "ownView",
+    "ownViewRounds",
+    "ownViewScope",
+    "percivalLakeNoMorgana",
+    "percivalMerlinWhite",
+    "percivalRead39",
+    "percivalThumbRead"
+   ],
+   "dynamic": [],
+   "on": [
+    "goodReuseWhite",
+    "ownView",
+    "percivalRead39"
+   ],
+   "kept": [],
+   "keptBy": {},
+   "importers": [
+    "packages/server/src/ai/BlueRound33.ts",
+    "packages/server/src/ai/LakePolicy.ts",
+    "packages/server/src/ai/Round51.ts",
+    "packages/server/src/ai/RsiRedBlueR3.ts",
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "有開著的鍵",
+   "own": [
+    "goodEarlyVote",
+    "goodFourthWhite",
+    "goodLakeHuman",
+    "goodOnTeamState",
+    "goodReuseWhite",
+    "merlinOwnWhite",
+    "ownView",
+    "ownViewRounds",
+    "ownViewScope",
+    "percivalLakeNoMorgana",
+    "percivalMerlinWhite",
+    "percivalRead39",
+    "percivalThumbRead"
+   ],
+   "w0": "本回合的鍵有開著的"
+  },
+  {
+   "file": "packages/server/src/ai/BlueRound39.ts",
+   "keys": [
+    "goodLake39",
+    "loyalLakeHolderP42",
+    "loyalLakePair"
+   ],
+   "dynamic": [],
+   "on": [],
+   "kept": [],
+   "keptBy": {},
+   "importers": [
+    "packages/server/src/ai/BlueRound41.ts",
+    "packages/server/src/ai/LakePolicy.ts",
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "全關、無留用",
+   "own": [
+    "goodLake39"
+   ],
+   "w0": "候選 19"
+  },
+  {
+   "file": "packages/server/src/ai/BlueRound39Percival.ts",
+   "keys": [
+    "percivalCarry39",
+    "percivalRead39"
+   ],
+   "dynamic": [],
+   "on": [
+    "percivalCarry39",
+    "percivalRead39"
+   ],
+   "kept": [],
+   "keptBy": {},
+   "importers": [
+    "packages/server/src/ai/BlueRound40.ts",
+    "packages/server/src/ai/BlueRound41.ts",
+    "packages/server/src/ai/LakePolicy.ts",
+    "packages/server/src/ai/Round74.ts",
+    "packages/server/src/ai/belief/BayesBelief.ts",
+    "packages/server/src/ai/forward/ForwardAgent.ts",
+    "packages/server/src/ai/invariants/AuditAgent.ts"
+   ],
+   "class": "有開著的鍵",
+   "own": [
+    "percivalCarry39",
+    "percivalRead39"
+   ],
+   "w0": "本回合的鍵有開著的"
+  },
+  {
+   "file": "packages/server/src/ai/BlueRound40.ts",
+   "keys": [
+    "percivalRead39",
+    "percivalThumbVote40",
+    "vote40KeyOffL",
+    "vote40KeyOffM",
+    "vote40KeyOffP",
+    "vote40KeyOnL",
+    "vote40KeyOnM",
+    "vote40KeyOnP",
+    "vote40OffL",
+    "vote40OffM",
+    "vote40OffP",
+    "vote40OnL",
+    "vote40OnM",
+    "vote40OnP",
+    "vote40R5OffL",
+    "vote40R5OffM",
+    "vote40R5OffP",
+    "vote40R5OnL",
+    "vote40R5OnM",
+    "vote40R5OnP",
+    "vote40TailL",
+    "vote40TailM",
+    "vote40TailP"
+   ],
+   "dynamic": [
+    "vote40KeyOffL",
+    "vote40KeyOffM",
+    "vote40KeyOffP",
+    "vote40KeyOnL",
+    "vote40KeyOnM",
+    "vote40KeyOnP",
+    "vote40OffL",
+    "vote40OffM",
+    "vote40OffP",
+    "vote40OnL",
+    "vote40OnM",
+    "vote40OnP",
+    "vote40R5OffL",
+    "vote40R5OffM",
+    "vote40R5OffP",
+    "vote40R5OnL",
+    "vote40R5OnM",
+    "vote40R5OnP",
+    "vote40TailL",
+    "vote40TailL",
+    "vote40TailM",
+    "vote40TailM",
+    "vote40TailP",
+    "vote40TailP"
+   ],
+   "on": [
+    "percivalRead39"
+   ],
+   "kept": [],
+   "keptBy": {},
+   "importers": [
+    "packages/server/src/ai/BlueRound33.ts",
+    "packages/server/src/ai/GoodVoteAlt.ts"
+   ],
+   "class": "有開著的鍵",
+   "own": [
+    "percivalThumbVote40",
+    "vote40KeyOffL",
+    "vote40KeyOffM",
+    "vote40KeyOffP",
+    "vote40KeyOnL",
+    "vote40KeyOnM",
+    "vote40KeyOnP",
+    "vote40OffL",
+    "vote40OffM",
+    "vote40OffP",
+    "vote40OnL",
+    "vote40OnM",
+    "vote40OnP",
+    "vote40R5OffL",
+    "vote40R5OffM",
+    "vote40R5OffP",
+    "vote40R5OnL",
+    "vote40R5OnM",
+    "vote40R5OnP",
+    "vote40TailL",
+    "vote40TailM",
+    "vote40TailP"
+   ],
+   "w0": "候選 19"
+  },
+  {
+   "file": "packages/server/src/ai/BlueRound41.ts",
+   "keys": [
+    "goodLake41",
+    "merlinKeyApprove41",
+    "merlinKeyApprove42"
+   ],
+   "dynamic": [],
+   "on": [],
+   "kept": [],
+   "keptBy": {},
+   "importers": [
+    "packages/server/src/ai/LakePolicy.ts",
+    "packages/server/src/ai/forward/ForwardAgent.ts",
+    "packages/server/src/ai/invariants/AuditAgent.ts"
+   ],
+   "class": "全關、無留用",
+   "own": [
+    "goodLake41",
+    "merlinKeyApprove41"
+   ],
+   "w0": "候選 19"
+  },
+  {
+   "file": "packages/server/src/ai/BlueRound43.ts",
+   "keys": [
+    "loyalFresh43",
+    "loyalFresh43Tau"
+   ],
+   "dynamic": [],
+   "on": [
+    "loyalFresh43"
+   ],
+   "kept": [],
+   "keptBy": {},
+   "importers": [
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "有開著的鍵",
+   "own": [
+    "loyalFresh43",
+    "loyalFresh43Tau"
+   ],
+   "w0": "本回合的鍵有開著的"
+  },
+  {
+   "file": "packages/server/src/ai/BlueRound47.ts",
+   "keys": [
+    "missedOpp47",
+    "r1SuccessTrust47",
+    "respectRead47",
+    "standing47"
+   ],
+   "dynamic": [],
+   "on": [],
+   "kept": [],
+   "keptBy": {},
+   "importers": [
+    "packages/server/src/ai/GoodRound5.ts"
+   ],
+   "class": "全關、無留用",
+   "own": [
+    "missedOpp47",
+    "r1SuccessTrust47",
+    "respectRead47",
+    "standing47"
+   ],
+   "w0": "候選 19"
+  },
+  {
+   "file": "packages/server/src/ai/BlueRound49.ts",
+   "keys": [
+    "earlyWhite49",
+    "earlyWhite49Mix",
+    "r1ReuseRate49"
+   ],
+   "dynamic": [],
+   "on": [
+    "earlyWhite49"
+   ],
+   "kept": [
+    "r1ReuseRate49"
+   ],
+   "keptBy": {
+    "r1ReuseRate49": [
+     "RSI"
+    ]
+   },
+   "importers": [
+    "packages/server/src/ai/GoodVoteAlt.ts",
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "有開著的鍵",
+   "own": [
+    "earlyWhite49",
+    "earlyWhite49Mix",
+    "r1ReuseRate49"
+   ],
+   "w0": "本回合的鍵有開著的"
+  },
+  {
+   "file": "packages/server/src/ai/GoodRound5.ts",
+   "keys": [
+    "goodCleanLead",
+    "goodCleanLeadR4Fix47",
+    "goodCleanLeadR4Fix49",
+    "lakePlanLead47",
+    "percivalCleanNoThumbs",
+    "percivalCleanNoThumbsEarly",
+    "r1ReadPrior"
+   ],
+   "dynamic": [],
+   "on": [
+    "goodCleanLead",
+    "r1ReadPrior"
+   ],
+   "kept": [],
+   "keptBy": {},
+   "importers": [
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "有開著的鍵",
+   "own": [
+    "goodCleanLead",
+    "goodCleanLeadR4Fix47",
+    "goodCleanLeadR4Fix49",
+    "lakePlanLead47",
+    "percivalCleanNoThumbs",
+    "percivalCleanNoThumbsEarly",
+    "r1ReadPrior"
+   ],
+   "w0": "本回合的鍵有開著的"
+  },
+  {
+   "file": "packages/server/src/ai/RedRound2.ts",
+   "keys": [
+    "mordredHideR1",
+    "redCleanApprove",
+    "redHideEarly",
+    "redHideR1",
+    "redHideR1Who",
+    "redHideReuse"
+   ],
+   "dynamic": [],
+   "on": [
+    "mordredHideR1",
+    "redHideR1",
+    "redHideR1Who"
+   ],
+   "kept": [
+    "redCleanApprove",
+    "redHideEarly"
+   ],
+   "keptBy": {
+    "redCleanApprove": [
+     "RSI",
+     "個人騎士",
+     "競技場"
+    ],
+    "redHideEarly": [
+     "RSI"
+    ]
+   },
+   "importers": [
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "有開著的鍵",
+   "own": [
+    "mordredHideR1",
+    "redCleanApprove",
+    "redHideEarly",
+    "redHideR1",
+    "redHideR1Who",
+    "redHideReuse"
+   ],
+   "w0": "本回合的鍵有開著的"
+  },
+  {
+   "file": "packages/server/src/ai/RedRound25.ts",
+   "keys": [
+    "oberonBiteReject",
+    "oberonMatchPoint",
+    "redMatchPointApprove",
+    "redReuseExact",
+    "redVouchConsistent"
+   ],
+   "dynamic": [],
+   "on": [
+    "oberonMatchPoint",
+    "redVouchConsistent"
+   ],
+   "kept": [],
+   "keptBy": {},
+   "importers": [
+    "packages/server/src/ai/Issue238Exp.ts",
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "有開著的鍵",
+   "own": [
+    "oberonBiteReject",
+    "oberonMatchPoint",
+    "redMatchPointApprove",
+    "redReuseExact",
+    "redVouchConsistent"
+   ],
+   "w0": "本回合的鍵有開著的"
+  },
+  {
+   "file": "packages/server/src/ai/RedRound27.ts",
+   "keys": [
+    "goodCleanVote",
+    "goodKeyVote",
+    "redHideHuman",
+    "redHideR4Solo",
+    "redHumanVote",
+    "redMatchPointApprove"
+   ],
+   "dynamic": [],
+   "on": [
+    "goodCleanVote",
+    "goodKeyVote",
+    "redHideHuman",
+    "redHideR4Solo"
+   ],
+   "kept": [
+    "redHumanVote"
+   ],
+   "keptBy": {
+    "redHumanVote": [
+     "RSI"
+    ]
+   },
+   "importers": [
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "有開著的鍵",
+   "own": [
+    "goodCleanVote",
+    "goodKeyVote",
+    "redHideHuman",
+    "redHideR4Solo",
+    "redHumanVote",
+    "redMatchPointApprove"
+   ],
+   "w0": "本回合的鍵有開著的"
+  },
+  {
+   "file": "packages/server/src/ai/RedRound29.ts",
+   "keys": [
+    "mordredSoloApprove",
+    "redLakeHuman",
+    "redMatchPointFail",
+    "redStackHide",
+    "redTailVote"
+   ],
+   "dynamic": [],
+   "on": [
+    "mordredSoloApprove",
+    "redMatchPointFail"
+   ],
+   "kept": [
+    "redStackHide"
+   ],
+   "keptBy": {
+    "redStackHide": [
+     "RSI"
+    ]
+   },
+   "importers": [
+    "packages/server/src/ai/GoodCleanVote.ts",
+    "packages/server/src/ai/LakePolicy.ts",
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "有開著的鍵",
+   "own": [
+    "mordredSoloApprove",
+    "redLakeHuman",
+    "redMatchPointFail",
+    "redStackHide",
+    "redTailVote"
+   ],
+   "w0": "本回合的鍵有開著的"
+  },
+  {
+   "file": "packages/server/src/ai/RedRound4.ts",
+   "keys": [
+    "redCleanLook",
+    "redCleanLookBot",
+    "redDivisionVote",
+    "redFavoriteMate",
+    "redStackRatio",
+    "redTwoLines"
+   ],
+   "dynamic": [],
+   "on": [
+    "redCleanLook",
+    "redStackRatio"
+   ],
+   "kept": [],
+   "keptBy": {},
+   "importers": [
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "有開著的鍵",
+   "own": [
+    "redCleanLook",
+    "redCleanLookBot",
+    "redDivisionVote",
+    "redFavoriteMate",
+    "redStackRatio",
+    "redTwoLines"
+   ],
+   "w0": "本回合的鍵有開著的"
+  },
+  {
+   "file": "packages/server/src/ai/RedRound46.ts",
+   "keys": [
+    "redLeadOff45"
+   ],
+   "dynamic": [],
+   "on": [],
+   "kept": [
+    "redLeadOff45"
+   ],
+   "keptBy": {
+    "redLeadOff45": [
+     "RSI"
+    ]
+   },
+   "importers": [
+    "packages/server/src/ai/HeuristicAgent.ts",
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "全關、有留用",
+   "own": [
+    "redLeadOff45"
+   ],
+   "w0": "候選 19"
+  },
+  {
+   "file": "packages/server/src/ai/RedRound61.ts",
+   "keys": [
+    "assassinPath61",
+    "redR2Lead61"
+   ],
+   "dynamic": [],
+   "on": [],
+   "kept": [
+    "assassinPath61",
+    "redR2Lead61"
+   ],
+   "keptBy": {
+    "assassinPath61": [
+     "真人桌"
+    ],
+    "redR2Lead61": [
+     "真人桌"
+    ]
+   },
+   "importers": [
+    "packages/server/src/ai/HeuristicAgent.ts",
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "全關、有留用",
+   "own": [
+    "assassinPath61",
+    "redR2Lead61"
+   ],
+   "w0": "本回合的鍵在必留 33"
+  },
+  {
+   "file": "packages/server/src/ai/Round50.ts",
+   "keys": [
+    "redLakeDisguise50"
+   ],
+   "dynamic": [],
+   "on": [
+    "redLakeDisguise50"
+   ],
+   "kept": [],
+   "keptBy": {},
+   "importers": [
+    "packages/server/src/ai/HeuristicAgent.ts",
+    "packages/server/src/ai/LakePolicy.ts",
+    "packages/server/src/ai/Viewpoint53.ts",
+    "packages/server/src/ai/belief/BayesBelief.ts",
+    "packages/server/src/ai/consensus/ConsensusLayer.ts"
+   ],
+   "class": "有開著的鍵",
+   "own": [
+    "redLakeDisguise50"
+   ],
+   "w0": "本回合的鍵有開著的"
+  },
+  {
+   "file": "packages/server/src/ai/Round51.ts",
+   "keys": [
+    "lakeUntainted51",
+    "leaderOppVote51",
+    "leaderOppVote51Delta",
+    "leaderOppVote51DeltaOut",
+    "leaderOppVoteRed51"
+   ],
+   "dynamic": [],
+   "on": [
+    "leaderOppVote51",
+    "leaderOppVote51Delta"
+   ],
+   "kept": [
+    "lakeUntainted51"
+   ],
+   "keptBy": {
+    "lakeUntainted51": [
+     "RSI"
+    ]
+   },
+   "importers": [
+    "packages/server/src/ai/BlueRound33.ts",
+    "packages/server/src/ai/LakePolicy.ts",
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "有開著的鍵",
+   "own": [
+    "lakeUntainted51",
+    "leaderOppVote51",
+    "leaderOppVote51Delta",
+    "leaderOppVote51DeltaOut",
+    "leaderOppVoteRed51"
+   ],
+   "w0": "本回合的鍵有開著的"
+  },
+  {
+   "file": "packages/server/src/ai/Round52.ts",
+   "keys": [
+    "goodCleanLead",
+    "tailClean52"
+   ],
+   "dynamic": [],
+   "on": [
+    "goodCleanLead",
+    "tailClean52"
+   ],
+   "kept": [],
+   "keptBy": {},
+   "importers": [
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "有開著的鍵",
+   "own": [
+    "tailClean52"
+   ],
+   "w0": "本回合的鍵有開著的"
+  },
+  {
+   "file": "packages/server/src/ai/Round53.ts",
+   "keys": [
+    "exactPick53"
+   ],
+   "dynamic": [],
+   "on": [],
+   "kept": [
+    "exactPick53"
+   ],
+   "keptBy": {
+    "exactPick53": [
+     "腳本"
+    ]
+   },
+   "importers": [
+    "packages/server/src/ai/HeuristicAgent.ts"
+   ],
+   "class": "全關、有留用",
+   "own": [
+    "exactPick53"
+   ],
+   "w0": "本回合的鍵有研究腳本用到"
+  },
+  {
+   "file": "packages/server/src/ai/Round54.ts",
+   "keys": [
+    "failedReuse54",
+    "merlinKnownRed54"
+   ],
+   "dynamic": [],
+   "on": [
+    "merlinKnownRed54"
+   ],
+   "kept": [],
+   "keptBy": {},
+   "importers": [
+    "packages/server/src/ai/MerlinLoyalStyle.ts",
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "有開著的鍵",
+   "own": [
+    "failedReuse54",
+    "merlinKnownRed54"
+   ],
+   "w0": "本回合的鍵有開著的"
+  },
+  {
+   "file": "packages/server/src/ai/Round56.ts",
+   "keys": [
+    "goLike56",
+    "missionJoint56"
+   ],
+   "dynamic": [],
+   "on": [],
+   "kept": [
+    "goLike56",
+    "missionJoint56"
+   ],
+   "keptBy": {
+    "goLike56": [
+     "真人桌",
+     "腳本"
+    ],
+    "missionJoint56": [
+     "腳本"
+    ]
+   },
+   "importers": [
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "全關、有留用",
+   "own": [
+    "goLike56",
+    "missionJoint56"
+   ],
+   "w0": "本回合的鍵在必留 33"
+  },
+  {
+   "file": "packages/server/src/ai/Round58.ts",
+   "keys": [
+    "merlinForcedThumbGate64",
+    "merlinForecast64",
+    "merlinOwnRank58",
+    "merlinPublicThumb58",
+    "merlinPublicThumbScope58"
+   ],
+   "dynamic": [],
+   "on": [
+    "merlinPublicThumb58"
+   ],
+   "kept": [
+    "merlinOwnRank58"
+   ],
+   "keptBy": {
+    "merlinOwnRank58": [
+     "真人桌"
+    ]
+   },
+   "importers": [
+    "packages/server/src/ai/MerlinLoyalStyle.ts"
+   ],
+   "class": "有開著的鍵",
+   "own": [
+    "merlinOwnRank58",
+    "merlinPublicThumb58",
+    "merlinPublicThumbScope58"
+   ],
+   "w0": "本回合的鍵有開著的"
+  },
+  {
+   "file": "packages/server/src/ai/Round59.ts",
+   "keys": [
+    "onTeamVote59",
+    "onTeamVote59R3"
+   ],
+   "dynamic": [],
+   "on": [],
+   "kept": [
+    "onTeamVote59"
+   ],
+   "keptBy": {
+    "onTeamVote59": [
+     "真人桌"
+    ]
+   },
+   "importers": [
+    "packages/server/src/ai/BlueRound33.ts"
+   ],
+   "class": "全關、有留用",
+   "own": [
+    "onTeamVote59",
+    "onTeamVote59R3"
+   ],
+   "w0": "本回合的鍵在必留 33"
+  },
+  {
+   "file": "packages/server/src/ai/Round62.ts",
+   "keys": [
+    "tailRead62"
+   ],
+   "dynamic": [],
+   "on": [],
+   "kept": [],
+   "keptBy": {},
+   "importers": [
+    "packages/server/src/ai/GoodRound5.ts"
+   ],
+   "class": "全關、無留用",
+   "own": [
+    "tailRead62"
+   ],
+   "w0": "候選 19"
+  },
+  {
+   "file": "packages/server/src/ai/Round63.ts",
+   "keys": [
+    "innerBlackEvGate63",
+    "innerBlackEvGate63Mode"
+   ],
+   "dynamic": [],
+   "on": [],
+   "kept": [],
+   "keptBy": {},
+   "importers": [
+    "packages/server/src/ai/BlueRound33.ts"
+   ],
+   "class": "全關、無留用",
+   "own": [
+    "innerBlackEvGate63",
+    "innerBlackEvGate63Mode"
+   ],
+   "w0": "候選 19"
+  },
+  {
+   "file": "packages/server/src/ai/Round64.ts",
+   "keys": [
+    "merlinForcedThumbGate64",
+    "merlinForecast64",
+    "oberonR1AlwaysFail64"
+   ],
+   "dynamic": [],
+   "on": [],
+   "kept": [
+    "oberonR1AlwaysFail64"
+   ],
+   "keptBy": {
+    "oberonR1AlwaysFail64": [
+     "個人騎士",
+     "競技場"
+    ]
+   },
+   "importers": [
+    "packages/server/src/ai/Round58.ts",
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "全關、有留用",
+   "own": [
+    "merlinForcedThumbGate64",
+    "merlinForecast64",
+    "oberonR1AlwaysFail64"
+   ],
+   "w0": "本回合的鍵在必留 33"
+  },
+  {
+   "file": "packages/server/src/ai/Round65.ts",
+   "keys": [
+    "redCrowdWhite65",
+    "redStackRate65"
+   ],
+   "dynamic": [],
+   "on": [
+    "redStackRate65"
+   ],
+   "kept": [
+    "redCrowdWhite65"
+   ],
+   "keptBy": {
+    "redCrowdWhite65": [
+     "RSI"
+    ]
+   },
+   "importers": [
+    "packages/server/src/ai/RedRound4.ts",
+    "packages/server/src/ai/Round67.ts",
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "有開著的鍵",
+   "own": [
+    "redCrowdWhite65",
+    "redStackRate65"
+   ],
+   "w0": "本回合的鍵有開著的"
+  },
+  {
+   "file": "packages/server/src/ai/Round66.ts",
+   "keys": [
+    "r2InnerBlack66",
+    "r2InnerBlack66Mix",
+    "r2InnerBlack66Roles"
+   ],
+   "dynamic": [],
+   "on": [],
+   "kept": [
+    "r2InnerBlack66",
+    "r2InnerBlack66Mix"
+   ],
+   "keptBy": {
+    "r2InnerBlack66": [
+     "RSI",
+     "真人桌"
+    ],
+    "r2InnerBlack66Mix": [
+     "RSI"
+    ]
+   },
+   "importers": [
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "全關、有留用",
+   "own": [
+    "r2InnerBlack66",
+    "r2InnerBlack66Mix",
+    "r2InnerBlack66Roles"
+   ],
+   "w0": "本回合的鍵在必留 33"
+  },
+  {
+   "file": "packages/server/src/ai/Round67.ts",
+   "keys": [
+    "redEarlyBlack67",
+    "redEarlyBlack67Scope"
+   ],
+   "dynamic": [],
+   "on": [
+    "redEarlyBlack67"
+   ],
+   "kept": [],
+   "keptBy": {},
+   "importers": [
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "有開著的鍵",
+   "own": [
+    "redEarlyBlack67",
+    "redEarlyBlack67Scope"
+   ],
+   "w0": "本回合的鍵有開著的"
+  },
+  {
+   "file": "packages/server/src/ai/Round68.ts",
+   "keys": [
+    "lakeChain68",
+    "lakeChain68Good",
+    "lakeChain68Mix",
+    "lakeChain68Roles",
+    "lakeChain68Scope"
+   ],
+   "dynamic": [],
+   "on": [],
+   "kept": [
+    "lakeChain68"
+   ],
+   "keptBy": {
+    "lakeChain68": [
+     "RSI",
+     "真人桌"
+    ]
+   },
+   "importers": [
+    "packages/server/src/ai/LakePolicy.ts",
+    "packages/server/src/ai/belief/BayesBelief.ts"
+   ],
+   "class": "全關、有留用",
+   "own": [
+    "lakeChain68",
+    "lakeChain68Good",
+    "lakeChain68Mix",
+    "lakeChain68Roles",
+    "lakeChain68Scope"
+   ],
+   "w0": "本回合的鍵在必留 33"
+  },
+  {
+   "file": "packages/server/src/ai/Round69.ts",
+   "keys": [
+    "goodKeyVote",
+    "redKeyCrowd69",
+    "redKeyCrowd69Tau"
+   ],
+   "dynamic": [],
+   "on": [
+    "goodKeyVote"
+   ],
+   "kept": [
+    "redKeyCrowd69"
+   ],
+   "keptBy": {
+    "redKeyCrowd69": [
+     "RSI",
+     "真人桌"
+    ]
+   },
+   "importers": [
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "有開著的鍵",
+   "own": [
+    "redKeyCrowd69",
+    "redKeyCrowd69Tau"
+   ],
+   "w0": "本回合的鍵在必留 33"
+  },
+  {
+   "file": "packages/server/src/ai/Round70.ts",
+   "keys": [
+    "blueVoteTemper57",
+    "r5Lead70",
+    "r5Lead70Temper",
+    "viewpoint53",
+    "viewpointPow53"
+   ],
+   "dynamic": [],
+   "on": [
+    "viewpoint53",
+    "viewpointPow53"
+   ],
+   "kept": [
+    "blueVoteTemper57"
+   ],
+   "keptBy": {
+    "blueVoteTemper57": [
+     "真人桌"
+    ]
+   },
+   "importers": [
+    "packages/server/src/ai/HeuristicAgent.ts"
+   ],
+   "class": "有開著的鍵",
+   "own": [
+    "r5Lead70",
+    "r5Lead70Temper"
+   ],
+   "w0": "候選 19"
+  },
+  {
+   "file": "packages/server/src/ai/Round71.ts",
+   "keys": [
+    "assassinSight71",
+    "redR5Red71",
+    "redR5Red71Scope"
+   ],
+   "dynamic": [],
+   "on": [],
+   "kept": [
+    "assassinSight71",
+    "redR5Red71"
+   ],
+   "keptBy": {
+    "assassinSight71": [
+     "腳本"
+    ],
+    "redR5Red71": [
+     "RSI",
+     "真人桌"
+    ]
+   },
+   "importers": [
+    "packages/server/src/ai/HeuristicAgent.ts",
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "全關、有留用",
+   "own": [
+    "assassinSight71",
+    "redR5Red71",
+    "redR5Red71Scope"
+   ],
+   "w0": "本回合的鍵在必留 33"
+  },
+  {
+   "file": "packages/server/src/ai/Round72.ts",
+   "keys": [
+    "beliefLeadRecursive",
+    "blueVoteTemper57",
+    "r2Lead72",
+    "r2Lead72Temper",
+    "viewpoint53",
+    "viewpointPow53"
+   ],
+   "dynamic": [],
+   "on": [
+    "beliefLeadRecursive",
+    "viewpoint53",
+    "viewpointPow53"
+   ],
+   "kept": [
+    "blueVoteTemper57"
+   ],
+   "keptBy": {
+    "blueVoteTemper57": [
+     "真人桌"
+    ]
+   },
+   "importers": [
+    "packages/server/src/ai/HeuristicAgent.ts"
+   ],
+   "class": "有開著的鍵",
+   "own": [
+    "r2Lead72",
+    "r2Lead72Temper"
+   ],
+   "w0": "候選 19"
+  },
+  {
+   "file": "packages/server/src/ai/Round73.ts",
+   "keys": [
+    "assassinNeedTwo73"
+   ],
+   "dynamic": [],
+   "on": [],
+   "kept": [],
+   "keptBy": {},
+   "importers": [
+    "packages/server/src/ai/HeuristicAgent.ts",
+    "packages/server/src/ai/assassin/MerlinLeadRead.ts",
+    "packages/server/src/ai/assassin/MerlinVoteRead.ts",
+    "packages/server/src/ai/assassin/VisibleRedProposals.ts"
+   ],
+   "class": "全關、無留用",
+   "own": [
+    "assassinNeedTwo73"
+   ],
+   "w0": "候選 19"
+  },
+  {
+   "file": "packages/server/src/ai/Round74.ts",
+   "keys": [
+    "percivalNoInfo74"
+   ],
+   "dynamic": [],
+   "on": [],
+   "kept": [],
+   "keptBy": {},
+   "importers": [
+    "packages/server/src/ai/belief/BayesBelief.ts",
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "全關、無留用",
+   "own": [
+    "percivalNoInfo74"
+   ],
+   "w0": "候選 19"
+  },
+  {
+   "file": "packages/server/src/ai/Round75.ts",
+   "keys": [
+    "assassinWorldLine75",
+    "assassinWorldLineOwn75"
+   ],
+   "dynamic": [],
+   "on": [
+    "assassinWorldLine75"
+   ],
+   "kept": [],
+   "keptBy": {},
+   "importers": [
+    "packages/server/src/ai/HeuristicAgent.ts",
+    "packages/server/src/ai/Round88.ts",
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "有開著的鍵",
+   "own": [
+    "assassinWorldLine75",
+    "assassinWorldLineOwn75"
+   ],
+   "w0": "本回合的鍵有開著的"
+  },
+  {
+   "file": "packages/server/src/ai/Round76.ts",
+   "keys": [
+    "onTeamR4Key76",
+    "onTeamR4Open76",
+    "onTeamR4Prov76",
+    "onTeamR4Soft76",
+    "onTeamVote59"
+   ],
+   "dynamic": [],
+   "on": [],
+   "kept": [
+    "onTeamVote59"
+   ],
+   "keptBy": {
+    "onTeamVote59": [
+     "真人桌"
+    ]
+   },
+   "importers": [
+    "packages/server/src/ai/BlueRound33.ts"
+   ],
+   "class": "全關、有留用",
+   "own": [
+    "onTeamR4Key76",
+    "onTeamR4Open76",
+    "onTeamR4Prov76",
+    "onTeamR4Soft76"
+   ],
+   "w0": "候選 19"
+  },
+  {
+   "file": "packages/server/src/ai/Round77.ts",
+   "keys": [
+    "merlinCover77",
+    "merlinCoverScope77"
+   ],
+   "dynamic": [],
+   "on": [],
+   "kept": [
+    "merlinCover77"
+   ],
+   "keptBy": {
+    "merlinCover77": [
+     "RSI",
+     "個人騎士",
+     "競技場"
+    ]
+   },
+   "importers": [
+    "packages/server/src/ai/belief/BayesBelief.ts",
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "全關、有留用",
+   "own": [
+    "merlinCover77",
+    "merlinCoverScope77"
+   ],
+   "w0": "本回合的鍵在必留 33"
+  },
+  {
+   "file": "packages/server/src/ai/Round78.ts",
+   "keys": [
+    "r4KeyFail78",
+    "r4KeyFail78Roles",
+    "redPairAlways78",
+    "redPairOne78",
+    "redPairOne78Who"
+   ],
+   "dynamic": [],
+   "on": [
+    "redPairOne78"
+   ],
+   "kept": [
+    "redPairOne78Who"
+   ],
+   "keptBy": {
+    "redPairOne78Who": [
+     "RSI"
+    ]
+   },
+   "importers": [
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "有開著的鍵",
+   "own": [
+    "r4KeyFail78",
+    "r4KeyFail78Roles",
+    "redPairAlways78",
+    "redPairOne78",
+    "redPairOne78Who"
+   ],
+   "w0": "本回合的鍵有開著的"
+  },
+  {
+   "file": "packages/server/src/ai/Round80.ts",
+   "keys": [
+    "merlinLoyalFree80",
+    "merlinLoyalFreeScope80"
+   ],
+   "dynamic": [],
+   "on": [],
+   "kept": [
+    "merlinLoyalFree80"
+   ],
+   "keptBy": {
+    "merlinLoyalFree80": [
+     "RSI",
+     "真人桌"
+    ]
+   },
+   "importers": [
+    "packages/server/src/ai/Round82.ts",
+    "packages/server/src/ai/Round83.ts",
+    "packages/server/src/ai/Round88.ts",
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "全關、有留用",
+   "own": [
+    "merlinLoyalFree80",
+    "merlinLoyalFreeScope80"
+   ],
+   "w0": "本回合的鍵在必留 33"
+  },
+  {
+   "file": "packages/server/src/ai/Round81.ts",
+   "keys": [
+    "mpOwnRead81",
+    "mpOwnRead81Scope",
+    "oberonNormalRate81",
+    "oberonNormalVote"
+   ],
+   "dynamic": [],
+   "on": [],
+   "kept": [
+    "oberonNormalVote"
+   ],
+   "keptBy": {
+    "oberonNormalVote": [
+     "真人桌"
+    ]
+   },
+   "importers": [
+    "packages/server/src/ai/RedVoteCamouflage.ts",
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "全關、有留用",
+   "own": [
+    "mpOwnRead81",
+    "mpOwnRead81Scope",
+    "oberonNormalRate81"
+   ],
+   "w0": "候選 19"
+  },
+  {
+   "file": "packages/server/src/ai/Round82.ts",
+   "keys": [
+    "merlinLakeMix82",
+    "merlinTierCover82",
+    "merlinTierCoverScope82"
+   ],
+   "dynamic": [],
+   "on": [],
+   "kept": [
+    "merlinLakeMix82",
+    "merlinTierCover82"
+   ],
+   "keptBy": {
+    "merlinLakeMix82": [
+     "RSI"
+    ],
+    "merlinTierCover82": [
+     "RSI",
+     "競技場"
+    ]
+   },
+   "importers": [
+    "packages/server/src/ai/LakePolicy.ts",
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "全關、有留用",
+   "own": [
+    "merlinLakeMix82",
+    "merlinTierCover82",
+    "merlinTierCoverScope82"
+   ],
+   "w0": "本回合的鍵在必留 33"
+  },
+  {
+   "file": "packages/server/src/ai/Round83.ts",
+   "keys": [
+    "merlinGatedThumb83",
+    "merlinGatedThumbA83",
+    "merlinGatedThumbB83",
+    "merlinGatedThumbLake83",
+    "merlinGatedThumbScope83"
+   ],
+   "dynamic": [],
+   "on": [
+    "merlinGatedThumb83"
+   ],
+   "kept": [],
+   "keptBy": {},
+   "importers": [
+    "packages/server/src/ai/Round88.ts",
+    "packages/server/src/ai/forward/ForwardAgent.ts",
+    "packages/server/src/ai/invariants/checks.ts",
+    "packages/server/src/ai/invariants/knightSources.ts",
+    "packages/server/src/ai/invariants/sources.ts"
+   ],
+   "class": "有開著的鍵",
+   "own": [
+    "merlinGatedThumb83",
+    "merlinGatedThumbA83",
+    "merlinGatedThumbB83",
+    "merlinGatedThumbLake83",
+    "merlinGatedThumbScope83"
+   ],
+   "w0": "本回合的鍵有開著的"
+  },
+  {
+   "file": "packages/server/src/ai/Round84.ts",
+   "keys": [
+    "earlyGo84",
+    "earlyGoNear84",
+    "earlyGoOn84",
+    "earlyGoScope84",
+    "goodBayesGoodKey",
+    "goodKeyVote",
+    "innerBlackBar84",
+    "redSixWhite84",
+    "redTailWhite84",
+    "redWhiteScope84"
+   ],
+   "dynamic": [],
+   "on": [
+    "earlyGo84",
+    "goodBayesGoodKey",
+    "goodKeyVote",
+    "redSixWhite84",
+    "redWhiteScope84"
+   ],
+   "kept": [
+    "earlyGoOn84",
+    "innerBlackBar84",
+    "redTailWhite84"
+   ],
+   "keptBy": {
+    "earlyGoOn84": [
+     "RSI"
+    ],
+    "innerBlackBar84": [
+     "RSI"
+    ],
+    "redTailWhite84": [
+     "RSI",
+     "競技場"
+    ]
+   },
+   "importers": [
+    "packages/server/src/ai/BlueRound33.ts",
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "有開著的鍵",
+   "own": [
+    "earlyGo84",
+    "earlyGoNear84",
+    "earlyGoOn84",
+    "earlyGoScope84",
+    "innerBlackBar84",
+    "redSixWhite84",
+    "redTailWhite84",
+    "redWhiteScope84"
+   ],
+   "w0": "本回合的鍵有開著的"
+  },
+  {
+   "file": "packages/server/src/ai/Round85.ts",
+   "keys": [
+    "failTest85",
+    "failTest85Scope",
+    "goodVouchFollowUp",
+    "r1Split85",
+    "r1Split85Scope"
+   ],
+   "dynamic": [],
+   "on": [
+    "goodVouchFollowUp"
+   ],
+   "kept": [
+    "r1Split85"
+   ],
+   "keptBy": {
+    "r1Split85": [
+     "競技場"
+    ]
+   },
+   "importers": [
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "有開著的鍵",
+   "own": [
+    "failTest85",
+    "failTest85Scope",
+    "r1Split85",
+    "r1Split85Scope"
+   ],
+   "w0": "本回合的鍵在必留 33"
+  },
+  {
+   "file": "packages/server/src/ai/Round86.ts",
+   "keys": [
+    "assassinTierSoft86",
+    "r1Ride86",
+    "splitMix86"
+   ],
+   "dynamic": [],
+   "on": [],
+   "kept": [
+    "assassinTierSoft86",
+    "r1Ride86",
+    "splitMix86"
+   ],
+   "keptBy": {
+    "assassinTierSoft86": [
+     "RSI",
+     "競技場"
+    ],
+    "r1Ride86": [
+     "RSI",
+     "競技場"
+    ],
+    "splitMix86": [
+     "RSI",
+     "競技場"
+    ]
+   },
+   "importers": [
+    "packages/server/src/ai/HeuristicAgent.ts",
+    "packages/server/src/ai/Round85.ts",
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "全關、有留用",
+   "own": [
+    "assassinTierSoft86",
+    "r1Ride86",
+    "splitMix86"
+   ],
+   "w0": "本回合的鍵在必留 33"
+  },
+  {
+   "file": "packages/server/src/ai/Round87.ts",
+   "keys": [
+    "merlinInnerBlackShield87",
+    "merlinInnerBlackShieldRate87",
+    "merlinInnerBlackShieldScope87",
+    "merlinInnerBlackShieldTemp87"
+   ],
+   "dynamic": [],
+   "on": [],
+   "kept": [
+    "merlinInnerBlackShield87"
+   ],
+   "keptBy": {
+    "merlinInnerBlackShield87": [
+     "RSI"
+    ]
+   },
+   "importers": [
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "全關、有留用",
+   "own": [
+    "merlinInnerBlackShield87",
+    "merlinInnerBlackShieldRate87",
+    "merlinInnerBlackShieldScope87",
+    "merlinInnerBlackShieldTemp87"
+   ],
+   "w0": "候選 19"
+  },
+  {
+   "file": "packages/server/src/ai/Round88.ts",
+   "keys": [
+    "merlinEvAssassin88",
+    "merlinEvScope88",
+    "merlinEvTemp88"
+   ],
+   "dynamic": [],
+   "on": [],
+   "kept": [],
+   "keptBy": {},
+   "importers": [
+    "packages/server/src/ai/forward/ForwardAgent.ts",
+    "packages/server/src/ai/info/core97.ts"
+   ],
+   "class": "全關、無留用",
+   "own": [
+    "merlinEvAssassin88",
+    "merlinEvScope88",
+    "merlinEvTemp88"
+   ],
+   "w0": "候選 19"
+  },
+  {
+   "file": "packages/server/src/ai/Round89.ts",
+   "keys": [
+    "worldDM89",
+    "worldDM89Scope"
+   ],
+   "dynamic": [],
+   "on": [],
+   "kept": [
+    "worldDM89",
+    "worldDM89Scope"
+   ],
+   "keptBy": {
+    "worldDM89": [
+     "腳本"
+    ],
+    "worldDM89Scope": [
+     "腳本"
+    ]
+   },
+   "importers": [
+    "packages/server/src/ai/belief/BayesBelief.ts"
+   ],
+   "class": "全關、有留用",
+   "own": [
+    "worldDM89",
+    "worldDM89Scope"
+   ],
+   "w0": "本回合的鍵有研究腳本用到"
+  },
+  {
+   "file": "packages/server/src/ai/Round90.ts",
+   "keys": [
+    "mlAssassin90",
+    "mlBelief90",
+    "mlBelief90Scope"
+   ],
+   "dynamic": [],
+   "on": [],
+   "kept": [
+    "mlAssassin90",
+    "mlBelief90",
+    "mlBelief90Scope"
+   ],
+   "keptBy": {
+    "mlAssassin90": [
+     "腳本"
+    ],
+    "mlBelief90": [
+     "真人桌",
+     "腳本"
+    ],
+    "mlBelief90Scope": [
+     "腳本"
+    ]
+   },
+   "importers": [
+    "packages/server/src/ai/HeuristicAgent.ts",
+    "packages/server/src/ai/belief/BayesBelief.ts"
+   ],
+   "class": "全關、有留用",
+   "own": [
+    "mlAssassin90",
+    "mlBelief90",
+    "mlBelief90Scope"
+   ],
+   "w0": "本回合的鍵在必留 33"
+  },
+  {
+   "file": "packages/server/src/ai/Round91.ts",
+   "keys": [
+    "lookahead91",
+    "lookahead91Scope"
+   ],
+   "dynamic": [],
+   "on": [],
+   "kept": [],
+   "keptBy": {},
+   "importers": [
+    "packages/server/src/ai/LakePolicy.ts",
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "全關、無留用",
+   "own": [
+    "lookahead91",
+    "lookahead91Scope"
+   ],
+   "w0": "候選 19"
+  },
+  {
+   "file": "packages/server/src/ai/Round92.ts",
+   "keys": [
+    "branch92",
+    "branch92Rule",
+    "infoCont92",
+    "infoScope92",
+    "infoValue92",
+    "redPlan92",
+    "tablePlan92"
+   ],
+   "dynamic": [],
+   "on": [
+    "infoValue92",
+    "redPlan92"
+   ],
+   "kept": [],
+   "keptBy": {},
+   "importers": [
+    "packages/server/src/ai/LakePolicy.ts",
+    "packages/server/src/ai/forward/ForwardAgent.ts",
+    "packages/server/src/ai/info/core97.ts"
+   ],
+   "class": "有開著的鍵",
+   "own": [
+    "branch92",
+    "branch92Rule",
+    "infoCont92",
+    "infoScope92",
+    "infoValue92",
+    "redPlan92",
+    "tablePlan92"
+   ],
+   "w0": "本回合的鍵有開著的"
+  },
+  {
+   "file": "packages/server/src/ai/Round93.ts",
+   "keys": [
+    "exactCopy93",
+    "exactCopyRoles93",
+    "ironBite93",
+    "redSpread93"
+   ],
+   "dynamic": [],
+   "on": [
+    "exactCopy93",
+    "redSpread93"
+   ],
+   "kept": [],
+   "keptBy": {},
+   "importers": [
+    "packages/server/src/ai/Round94.ts",
+    "packages/server/src/ai/Round95.ts",
+    "packages/server/src/ai/Round96.ts",
+    "packages/server/src/ai/Round97.ts",
+    "packages/server/src/ai/Round98.ts",
+    "packages/server/src/ai/RsiRedBlue.ts",
+    "packages/server/src/ai/RsiRedBlueR3.ts",
+    "packages/server/src/ai/consensus/ConsensusTeam.ts",
+    "packages/server/src/ai/consensus/SpectrumMachine.ts",
+    "packages/server/src/ai/forward/ForwardAgent.ts",
+    "packages/server/src/ai/info/core97.ts",
+    "packages/server/src/ai/wikicov/NoNextTail.ts",
+    "packages/server/src/ai/wikicov/OberonHide.ts"
+   ],
+   "class": "有開著的鍵",
+   "own": [
+    "exactCopy93",
+    "exactCopyRoles93",
+    "ironBite93",
+    "redSpread93"
+   ],
+   "w0": "本回合的鍵有開著的"
+  },
+  {
+   "file": "packages/server/src/ai/Round94.ts",
+   "keys": [
+    "knightRideGuard94",
+    "merlinCK97",
+    "merlinCover77",
+    "merlinCoverRate",
+    "merlinCoverScope77",
+    "merlinDoomedAvoid",
+    "merlinDoomedAvoidMix",
+    "merlinDoomedPublic",
+    "merlinDoomedPublicHalf",
+    "merlinDoomedRed",
+    "merlinEvAssassin88",
+    "merlinEvScope88",
+    "merlinEvTemp88",
+    "merlinFatalR4",
+    "merlinFlowFollow",
+    "merlinForcedThumbGate64",
+    "merlinForecast64",
+    "merlinGatedThumb83",
+    "merlinGatedThumbA83",
+    "merlinGatedThumbB83",
+    "merlinGatedThumbLake83",
+    "merlinGatedThumbScope83",
+    "merlinInnerBlackShield87",
+    "merlinInnerBlackShieldRate87",
+    "merlinInnerBlackShieldScope87",
+    "merlinInnerBlackShieldTemp87",
+    "merlinKeyApprove41",
+    "merlinKeyApprove42",
+    "merlinKnownRed54",
+    "merlinLakeLoyal",
+    "merlinLakeMix82",
+    "merlinLoyalCover",
+    "merlinLoyalFree80",
+    "merlinLoyalFreeScope80",
+    "merlinLoyalStyle",
+    "merlinNormalVote",
+    "merlinOnTeamOwn",
+    "merlinOwnRank58",
+    "merlinOwnWhite",
+    "merlinPivotalRB",
+    "merlinPublicPipeline",
+    "merlinPublicThumb58",
+    "merlinPublicThumbScope58",
+    "merlinPublicTieBreak",
+    "merlinR2Public",
+    "merlinReuseExact",
+    "merlinReuseNoEarly",
+    "merlinReuseNorm",
+    "merlinReusePublic",
+    "merlinReuseSkip",
+    "merlinSecondOrderRB",
+    "merlinTierCover82",
+    "merlinTierCoverScope82",
+    "merlinVoteCover",
+    "merlinWithinLoyalRB",
+    "merlinZoneSignal",
+    "percivalBlueLake",
+    "percivalCarry39",
+    "percivalCertainExclusion",
+    "percivalCleanNoThumbs",
+    "percivalCleanNoThumbsEarly",
+    "percivalLakeGuard39",
+    "percivalLakeNoMorgana",
+    "percivalLoyalStyle",
+    "percivalLoyalVote",
+    "percivalMerlinWhite",
+    "percivalMorganaR1",
+    "percivalNoInfo74",
+    "percivalNoThumbsR1",
+    "percivalR1ThumbOnThumb",
+    "percivalRead39",
+    "percivalThumbLogic",
+    "percivalThumbRead",
+    "percivalThumbSure",
+    "percivalThumbVote40",
+    "percivalWithinLoyalRB",
+    "r12Mix94",
+    "r12MixSide94",
+    "r12Respect94",
+    "r12RespectRoles94",
+    "r12RespectScope94",
+    "redBreak94",
+    "redBreakScope94"
+   ],
+   "dynamic": [
+    "merlinCK97",
+    "merlinCover77",
+    "merlinCoverRate",
+    "merlinCoverScope77",
+    "merlinDoomedAvoid",
+    "merlinDoomedAvoidMix",
+    "merlinDoomedPublic",
+    "merlinDoomedPublicHalf",
+    "merlinDoomedRed",
+    "merlinEvAssassin88",
+    "merlinEvScope88",
+    "merlinEvTemp88",
+    "merlinFatalR4",
+    "merlinFlowFollow",
+    "merlinForcedThumbGate64",
+    "merlinForecast64",
+    "merlinGatedThumb83",
+    "merlinGatedThumbA83",
+    "merlinGatedThumbB83",
+    "merlinGatedThumbLake83",
+    "merlinGatedThumbScope83",
+    "merlinInnerBlackShield87",
+    "merlinInnerBlackShieldRate87",
+    "merlinInnerBlackShieldScope87",
+    "merlinInnerBlackShieldTemp87",
+    "merlinKeyApprove41",
+    "merlinKeyApprove42",
+    "merlinKnownRed54",
+    "merlinLakeLoyal",
+    "merlinLakeMix82",
+    "merlinLoyalCover",
+    "merlinLoyalFree80",
+    "merlinLoyalFreeScope80",
+    "merlinLoyalStyle",
+    "merlinNormalVote",
+    "merlinOnTeamOwn",
+    "merlinOwnRank58",
+    "merlinOwnWhite",
+    "merlinPivotalRB",
+    "merlinPublicPipeline",
+    "merlinPublicThumb58",
+    "merlinPublicThumbScope58",
+    "merlinPublicTieBreak",
+    "merlinR2Public",
+    "merlinReuseExact",
+    "merlinReuseNoEarly",
+    "merlinReuseNorm",
+    "merlinReusePublic",
+    "merlinReuseSkip",
+    "merlinSecondOrderRB",
+    "merlinTierCover82",
+    "merlinTierCoverScope82",
+    "merlinVoteCover",
+    "merlinWithinLoyalRB",
+    "merlinZoneSignal",
+    "percivalBlueLake",
+    "percivalCarry39",
+    "percivalCertainExclusion",
+    "percivalCleanNoThumbs",
+    "percivalCleanNoThumbsEarly",
+    "percivalLakeGuard39",
+    "percivalLakeNoMorgana",
+    "percivalLoyalStyle",
+    "percivalLoyalVote",
+    "percivalMerlinWhite",
+    "percivalMorganaR1",
+    "percivalNoInfo74",
+    "percivalNoThumbsR1",
+    "percivalR1ThumbOnThumb",
+    "percivalRead39",
+    "percivalThumbLogic",
+    "percivalThumbRead",
+    "percivalThumbSure",
+    "percivalThumbVote40",
+    "percivalWithinLoyalRB"
+   ],
+   "on": [
+    "knightRideGuard94",
+    "merlinCoverRate",
+    "merlinDoomedRed",
+    "merlinFatalR4",
+    "merlinFlowFollow",
+    "merlinGatedThumb83",
+    "merlinKnownRed54",
+    "merlinLoyalStyle",
+    "merlinNormalVote",
+    "merlinOnTeamOwn",
+    "merlinPublicThumb58",
+    "merlinReuseExact",
+    "merlinReuseNorm",
+    "percivalBlueLake",
+    "percivalCarry39",
+    "percivalCertainExclusion",
+    "percivalLoyalVote",
+    "percivalNoThumbsR1",
+    "percivalR1ThumbOnThumb",
+    "percivalRead39",
+    "percivalThumbLogic",
+    "r12Mix94",
+    "r12MixSide94"
+   ],
+   "kept": [
+    "merlinCK97",
+    "merlinCover77",
+    "merlinInnerBlackShield87",
+    "merlinLakeLoyal",
+    "merlinLakeMix82",
+    "merlinLoyalFree80",
+    "merlinOwnRank58",
+    "merlinPivotalRB",
+    "merlinReuseSkip",
+    "merlinSecondOrderRB",
+    "merlinTierCover82",
+    "merlinVoteCover",
+    "merlinWithinLoyalRB",
+    "percivalLoyalStyle",
+    "percivalWithinLoyalRB",
+    "redBreak94"
+   ],
+   "keptBy": {
+    "merlinCK97": [
+     "RSI"
+    ],
+    "merlinCover77": [
+     "RSI",
+     "個人騎士",
+     "競技場"
+    ],
+    "merlinInnerBlackShield87": [
+     "RSI"
+    ],
+    "merlinLakeLoyal": [
+     "RSI"
+    ],
+    "merlinLakeMix82": [
+     "RSI"
+    ],
+    "merlinLoyalFree80": [
+     "RSI",
+     "真人桌"
+    ],
+    "merlinOwnRank58": [
+     "真人桌"
+    ],
+    "merlinPivotalRB": [
+     "RSI"
+    ],
+    "merlinReuseSkip": [
+     "RSI"
+    ],
+    "merlinSecondOrderRB": [
+     "RSI"
+    ],
+    "merlinTierCover82": [
+     "RSI",
+     "競技場"
+    ],
+    "merlinVoteCover": [
+     "RSI"
+    ],
+    "merlinWithinLoyalRB": [
+     "RSI"
+    ],
+    "percivalLoyalStyle": [
+     "RSI"
+    ],
+    "percivalWithinLoyalRB": [
+     "RSI"
+    ],
+    "redBreak94": [
+     "RSI"
+    ]
+   },
+   "importers": [
+    "packages/server/src/ai/forward/ForwardAgent.ts",
+    "packages/server/src/arena/knightAgent.ts"
+   ],
+   "class": "有開著的鍵",
+   "own": [
+    "knightRideGuard94",
+    "r12Mix94",
+    "r12MixSide94",
+    "r12Respect94",
+    "r12RespectRoles94",
+    "r12RespectScope94",
+    "redBreak94",
+    "redBreakScope94"
+   ],
+   "w0": "本回合的鍵有開著的"
+  },
+  {
+   "file": "packages/server/src/ai/Round95.ts",
+   "keys": [
+    "knightCopyAny95",
+    "knightExactCopy95",
+    "neiHeiConsistency95"
+   ],
+   "dynamic": [],
+   "on": [
+    "knightCopyAny95",
+    "knightExactCopy95"
+   ],
+   "kept": [],
+   "keptBy": {},
+   "importers": [
+    "packages/server/src/ai/forward/ForwardAgent.ts",
+    "packages/server/src/arena/knightAgent.ts"
+   ],
+   "class": "有開著的鍵",
+   "own": [
+    "knightCopyAny95",
+    "knightExactCopy95",
+    "neiHeiConsistency95"
+   ],
+   "w0": "本回合的鍵有開著的"
+  },
+  {
+   "file": "packages/server/src/ai/Round96.ts",
+   "keys": [
+    "ownViewRisk96",
+    "ownViewRiskMode96",
+    "signal96"
+   ],
+   "dynamic": [],
+   "on": [],
+   "kept": [],
+   "keptBy": {},
+   "importers": [
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "全關、無留用",
+   "own": [
+    "ownViewRisk96",
+    "ownViewRiskMode96",
+    "signal96"
+   ],
+   "w0": "候選 19"
+  },
+  {
+   "file": "packages/server/src/ai/Round97.ts",
+   "keys": [
+    "entropyAlpha97",
+    "entropyAlphaVotes97",
+    "entropyBeta97",
+    "entropyCascade97",
+    "entropyCore97",
+    "entropyDirty97",
+    "entropyGamma97",
+    "entropyKappa97",
+    "entropyRho97",
+    "entropyTau97",
+    "merlinCK97",
+    "roleCK97",
+    "roleCKPrice97"
+   ],
+   "dynamic": [],
+   "on": [
+    "entropyAlpha97",
+    "entropyAlphaVotes97",
+    "entropyBeta97",
+    "entropyDirty97",
+    "entropyKappa97",
+    "entropyRho97",
+    "entropyTau97",
+    "roleCKPrice97"
+   ],
+   "kept": [
+    "merlinCK97",
+    "roleCK97"
+   ],
+   "keptBy": {
+    "merlinCK97": [
+     "RSI"
+    ],
+    "roleCK97": [
+     "RSI"
+    ]
+   },
+   "importers": [
+    "packages/server/src/ai/consensus/ConsensusTeam.ts",
+    "packages/server/src/ai/forward/ForwardAgent.ts"
+   ],
+   "class": "有開著的鍵",
+   "own": [
+    "entropyAlpha97",
+    "entropyAlphaVotes97",
+    "entropyBeta97",
+    "entropyCascade97",
+    "entropyCore97",
+    "entropyDirty97",
+    "entropyGamma97",
+    "entropyKappa97",
+    "entropyRho97",
+    "entropyTau97",
+    "merlinCK97",
+    "roleCK97",
+    "roleCKPrice97"
+   ],
+   "w0": "本回合的鍵有開著的"
+  },
+  {
+   "file": "packages/server/src/ai/Round98.ts",
+   "keys": [
+    "engineCopyGuard98",
+    "engineCopyKeep98",
+    "overFail98a",
+    "overFail98b",
+    "overFail98c"
+   ],
+   "dynamic": [],
+   "on": [],
+   "kept": [],
+   "keptBy": {},
+   "importers": [
+    "packages/server/src/ai/HeuristicAgent.ts",
+    "packages/server/src/ai/forward/ForwardAgent.ts",
+    "packages/server/src/arena/imitation.ts",
+    "packages/server/src/arena/knightAgent.ts",
+    "packages/server/src/arena/residual.ts"
+   ],
+   "class": "全關、無留用",
+   "own": [
+    "engineCopyGuard98",
+    "engineCopyKeep98",
+    "overFail98a",
+    "overFail98b",
+    "overFail98c"
+   ],
+   "w0": "候選 19"
+  }
+ ],
+ "branches": [
+  {
+   "site": "packages/server/src/ai/BlueRound30.ts:63",
+   "key": "loyalR2Reuse",
+   "code": "const lambda = tuning.loyalR2Reuse ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound30.ts:103",
+   "key": "loyalR2Reuse",
+   "code": "if (tuning.merlinR2Public !== true || !((tuning.loyalR2Reuse ?? 0) > 0)) return action;"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound30.ts:103",
+   "key": "merlinR2Public",
+   "code": "if (tuning.merlinR2Public !== true || !((tuning.loyalR2Reuse ?? 0) > 0)) return action;"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound30.ts:177",
+   "key": "goodLakeEntropy",
+   "code": "const mode = tuning.goodLakeEntropy ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound32.ts:175",
+   "key": "goodLakeChain",
+   "code": "const spec = lakeChainSpec(tuning.goodLakeChain ?? 0, lakesLeft(obs));"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound32.ts:178",
+   "key": "goodLakeChainFuture",
+   "code": "const w = (tuning.goodLakeChainFuture ?? 0) > 0 ? tuning.goodLakeChainFuture : 1;"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound32.ts:185",
+   "key": "goodLakeChain",
+   "code": "if (!((tuning.goodLakeChain ?? 0) > 0) || obs.myTeam !== 'good' || candidates.length === 0) return null;"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound32.ts:212",
+   "key": "goodOnTeamSuspect",
+   "code": "const t = key ? tuning.goodOnTeamSuspectKey ?? 0 : tuning.goodOnTeamSuspect ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound32.ts:212",
+   "key": "goodOnTeamSuspectKey",
+   "code": "const t = key ? tuning.goodOnTeamSuspectKey ?? 0 : tuning.goodOnTeamSuspect ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound33.ts:87",
+   "key": "goodBayesR4Mix",
+   "code": "const r4Mix = tuning.goodBayesR4Mix === true && mode >= 3 && failsRequiredNow(obs) >= 2;"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound33.ts:110",
+   "key": "innerBlackEvGate63Mode",
+   "code": "if (!ev63.reject || (((tuning.innerBlackEvGate63Mode ?? 0) & 1) !== 0 && !(1 - below >= bad))) return { vote: true, reason: 'onDefault' };"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound33.ts:133",
+   "key": "goodBayesFsReuse",
+   "code": "const fsBar = tuning.goodBayesFsReuse ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound33.ts:146",
+   "key": "goodR4White",
+   "code": "if ((tuning.goodR4White ?? 0) > 0 && failsRequiredNow(obs) >= 2) {"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound33.ts:148",
+   "key": "goodR4White",
+   "code": "if (below2 !== null && below2 >= (tuning.goodR4White ?? 0)) return { vote: true, reason: 'r4' };"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound33.ts:151",
+   "key": "goodR5NoWhite",
+   "code": "if (tuning.goodR5NoWhite === true && (obs.currentRound ?? 1) === 5) return { vote: false, reason: 'offDefault' };"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound33.ts:279",
+   "key": "loyalR1Spread",
+   "code": "const mode = tuning.loyalR1Spread ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound37.ts:76",
+   "key": "loyalR2ViewKeep",
+   "code": "const gamma = tuning.loyalR2ViewKeep ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound37.ts:99",
+   "key": "percivalThumbSure",
+   "code": "const theta = tuning.percivalThumbSure ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound37.ts:145",
+   "key": "loyalSetPick",
+   "code": "const lambda = tuning.loyalSetPick ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound38.ts:39",
+   "key": "ownViewRounds",
+   "code": "return ownViewStrength(obs, Math.max(1, tuning.ownViewScope ?? 0), tuning.ownViewRounds ?? 0) > 0;"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound38.ts:39",
+   "key": "ownViewScope",
+   "code": "return ownViewStrength(obs, Math.max(1, tuning.ownViewScope ?? 0), tuning.ownViewRounds ?? 0) > 0;"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound38.ts:78",
+   "key": "percivalThumbRead",
+   "code": "const theta = (tuning.percivalRead39 ?? 0) > 0 ? 0 : tuning.percivalThumbRead ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound38.ts:132",
+   "key": "goodOnTeamState",
+   "code": "const mode = tuning.goodOnTeamState ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound38.ts:174",
+   "key": "goodFourthWhite",
+   "code": "if (!((tuning.goodFourthWhite ?? 0) > 0) || (obs.failCount ?? 0) !== 3 || (obs.currentRound ?? 1) !== 3) return false;"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound38.ts:191",
+   "key": "percivalMerlinWhite",
+   "code": "const theta = tuning.percivalMerlinWhite ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound38.ts:207",
+   "key": "merlinOwnWhite",
+   "code": "const theta = tuning.merlinOwnWhite ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound38.ts:223",
+   "key": "goodEarlyVote",
+   "code": "if (!((tuning.goodEarlyVote ?? 0) > 0) || obs.gamePhase !== 'team_vote' || obs.myRole !== 'loyal' || obs.myTeam !== 'good' || obs.publicLoya"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound38.ts:277",
+   "key": "percivalLakeNoMorgana",
+   "code": "if (tuning.percivalLakeNoMorgana === true && obs.myRole === 'percival' && (obs.knownWizards ?? []).length === 2) {"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound38.ts:284",
+   "key": "goodLakeHuman",
+   "code": "if ((tuning.goodLakeHuman ?? 0) > 0) {"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound39.ts:118",
+   "key": "goodLake39",
+   "code": "return (tuning.goodLake39 ?? 0) > 0 && (obs.seatTeam ?? obs.myTeam) === 'good';"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound39.ts:123",
+   "key": "goodLake39",
+   "code": "const bits = tuning.goodLake39 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound39.ts:198",
+   "key": "loyalLakePair",
+   "code": "if (!((tuning.loyalLakePair ?? 0) & 1) || (obs.seatTeam ?? obs.myTeam) !== 'good' || obs.gamePhase !== 'team_select') return null;"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound39.ts:209",
+   "key": "loyalLakePair",
+   "code": "if ((tuning.loyalLakePair ?? 0) & 4) return last.targetId;"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound39.ts:221",
+   "key": "loyalLakePair",
+   "code": "const bits = tuning.loyalLakePair ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound39.ts:232",
+   "key": "loyalLakeHolderP42",
+   "code": "const tau = tuning.loyalLakeHolderP42 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound40.ts:60",
+   "key": "percivalThumbVote40",
+   "code": "const mode = tuning.percivalThumbVote40 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound41.ts:35",
+   "key": "goodLake41",
+   "code": "return ((tuning.goodLake41 ?? 0) & 3) !== 0 && (obs.seatTeam ?? obs.myTeam) === 'good';"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound41.ts:43",
+   "key": "goodLake41",
+   "code": "const m = (tuning.goodLake41 ?? 0) & 3;"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound41.ts:118",
+   "key": "goodLake41",
+   "code": "const bits = tuning.goodLake41 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound41.ts:191",
+   "key": "merlinKeyApprove41",
+   "code": "const q = tuning.merlinKeyApprove41 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound41.ts:201",
+   "key": "merlinKeyApprove42",
+   "code": "const cond = tuning.merlinKeyApprove42 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound43.ts:71",
+   "key": "loyalFresh43Tau",
+   "code": "const tau = (tuning.loyalFresh43Tau ?? 0) > 0 ? tuning.loyalFresh43Tau : 0.5;"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound47.ts:96",
+   "key": "missedOpp47",
+   "code": "const on = (tuning.missedOpp47 ?? 0) > 0 || (tuning.standing47 ?? 0) > 0 || (tuning.respectRead47 ?? 0) > 0 || (tuning.r1SuccessTrust47 ?? 0"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound47.ts:96",
+   "key": "r1SuccessTrust47",
+   "code": "const on = (tuning.missedOpp47 ?? 0) > 0 || (tuning.standing47 ?? 0) > 0 || (tuning.respectRead47 ?? 0) > 0 || (tuning.r1SuccessTrust47 ?? 0"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound47.ts:96",
+   "key": "respectRead47",
+   "code": "const on = (tuning.missedOpp47 ?? 0) > 0 || (tuning.standing47 ?? 0) > 0 || (tuning.respectRead47 ?? 0) > 0 || (tuning.r1SuccessTrust47 ?? 0"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound47.ts:96",
+   "key": "standing47",
+   "code": "const on = (tuning.missedOpp47 ?? 0) > 0 || (tuning.standing47 ?? 0) > 0 || (tuning.respectRead47 ?? 0) > 0 || (tuning.r1SuccessTrust47 ?? 0"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound47.ts:104",
+   "key": "missedOpp47",
+   "code": "if ((tuning.missedOpp47 ?? 0) > 0) a += tuning.missedOpp47 * W47.missed * x.missed;"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound47.ts:105",
+   "key": "standing47",
+   "code": "if ((tuning.standing47 ?? 0) > 0) a += tuning.standing47 * W47.standing[x.shareBucket];"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound47.ts:106",
+   "key": "respectRead47",
+   "code": "if ((tuning.respectRead47 ?? 0) > 0) a += tuning.respectRead47 * W47.ignore * x.ignore;"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound47.ts:107",
+   "key": "r1SuccessTrust47",
+   "code": "if ((tuning.r1SuccessTrust47 ?? 0) > 0 && x.r1succ && round >= 2 && round <= 3) a += tuning.r1SuccessTrust47 * W47.r1succ;"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound49.ts:43",
+   "key": "r1ReuseRate49",
+   "code": "const q = tuning.r1ReuseRate49 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/BlueRound49.ts:69",
+   "key": "earlyWhite49Mix",
+   "code": "if ((tuning.earlyWhite49Mix ?? 0) > 0"
+  },
+  {
+   "site": "packages/server/src/ai/GoodCleanVote.ts:27",
+   "key": "goodR4TwoFail",
+   "code": "const m = tuning.goodR4TwoFail ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/GoodCleanVote.ts:45",
+   "key": "goodCleanVotePercivalOnly",
+   "code": "const loyal = obs.myRole === 'loyal' && !tuning.goodCleanVotePercivalOnly;"
+  },
+  {
+   "site": "packages/server/src/ai/GoodCleanVote.ts:46",
+   "key": "goodCleanVoteLoyalOnly",
+   "code": "const percival = obs.myRole === 'percival' && !tuning.goodCleanVoteLoyalOnly;"
+  },
+  {
+   "site": "packages/server/src/ai/GoodCleanVote.ts:70",
+   "key": "goodTailVoteLoyalOnly",
+   "code": "if (percival && tuning.goodTailVoteLoyalOnly) return null;"
+  },
+  {
+   "site": "packages/server/src/ai/GoodCleanVote.ts:73",
+   "key": "goodTailVotePercival",
+   "code": "?? (percival && (tuning.goodTailVotePercival ?? 0) > 0 && (tuning.goodTailVote ?? 0) > 0 ? tuning.goodTailVotePercival : tuning.goodTailVote"
+  },
+  {
+   "site": "packages/server/src/ai/GoodCleanVote.ts:99",
+   "key": "goodTailCleanR3",
+   "code": "const tau = tuning.goodTailCleanR3 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/GoodCleanVote.ts:112",
+   "key": "goodKeyVoteHalf",
+   "code": "if (!((tuning.goodKeyVoteHalf ?? 0) > 0)) return false;"
+  },
+  {
+   "site": "packages/server/src/ai/GoodCleanVote.ts:127",
+   "key": "goodKeyVoteHalf",
+   "code": "const tau = goodKeyVoteHalfNow(tuning, obs) ? tuning.goodKeyVoteHalf : tuning.goodKeyVote ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/GoodLeadConsistent.ts:31",
+   "key": "redLeadConsistent",
+   "code": "const mode = tuning.redLeadConsistent ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/GoodLeadConsistent.ts:38",
+   "key": "goodLeadConsistent",
+   "code": "return (tuning.goodLeadConsistent ?? 0) >= 1 && obs.myTeam === 'good';"
+  },
+  {
+   "site": "packages/server/src/ai/GoodLeadConsistent.ts:71",
+   "key": "goodLeadConsistent",
+   "code": "if ((tuning.goodLeadConsistent ?? 0) < 1 || action.type !== 'team_select' || !goodLeader(obs)) return action;"
+  },
+  {
+   "site": "packages/server/src/ai/GoodRound5.ts:49",
+   "key": "percivalCleanNoThumbs",
+   "code": "const noThumbs = tuning.percivalCleanNoThumbs === true || (tuning.percivalCleanNoThumbsEarly === true && round <= 2);"
+  },
+  {
+   "site": "packages/server/src/ai/GoodRound5.ts:49",
+   "key": "percivalCleanNoThumbsEarly",
+   "code": "const noThumbs = tuning.percivalCleanNoThumbs === true || (tuning.percivalCleanNoThumbsEarly === true && round <= 2);"
+  },
+  {
+   "site": "packages/server/src/ai/GoodRound5.ts:56",
+   "key": "goodCleanLeadR4Fix47",
+   "code": "const need = (tuning.goodCleanLeadR4Fix47 ?? 0) > 0 ? failsRequired47(obs) : 1;"
+  },
+  {
+   "site": "packages/server/src/ai/GoodRound5.ts:58",
+   "key": "goodCleanLeadR4Fix49",
+   "code": "const floorEps = (tuning.goodCleanLeadR4Fix49 ?? 0) > 0 && failsRequired47(obs) > 1 ? tuning.goodCleanLeadR4Fix49 : 0;"
+  },
+  {
+   "site": "packages/server/src/ai/GoodRound5.ts:59",
+   "key": "lakePlanLead47",
+   "code": "const plan = (tuning.lakePlanLead47 ?? 0) > 0 && lakeAfterThisRound(obs) && currentLakeHolder(obs) === me;"
+  },
+  {
+   "site": "packages/server/src/ai/GoodVoteAlt.ts:74",
+   "key": "goodVoteAlt",
+   "code": "const lambda = tuning.goodVoteAlt ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/GoodVoteAlt.ts:78",
+   "key": "goodVoteAltLast",
+   "code": "if (tuning.goodVoteAltLast === true && (obs.failCount ?? 0) !== 3) return false;"
+  },
+  {
+   "site": "packages/server/src/ai/GoodVoteAlt.ts:152",
+   "key": "loyalTailWhiteLambda",
+   "code": "const lambda = (tuning.loyalTailWhiteLambda ?? 0) > 0 ? tuning.loyalTailWhiteLambda : 1;"
+  },
+  {
+   "site": "packages/server/src/ai/HeuristicAgent.ts:895",
+   "key": "r5Lead70",
+   "code": "if ((this.tuning.r5Lead70 ?? 0) > 0 && r5Lead70Applies(this.tuning, obs)) {"
+  },
+  {
+   "site": "packages/server/src/ai/HeuristicAgent.ts:903",
+   "key": "r2Lead72",
+   "code": "if ((this.tuning.r2Lead72 ?? 0) > 0 && r2Lead72Applies(this.tuning, obs)) {"
+  },
+  {
+   "site": "packages/server/src/ai/HeuristicAgent.ts:2424",
+   "key": "redRankOrderR2Fix45",
+   "code": "if (round >= 3 || (round === 2 && (this.tuning.redRankOrderR2Fix45 ?? 0) > 0)) {"
+  },
+  {
+   "site": "packages/server/src/ai/HeuristicAgent.ts:2718",
+   "key": "assassinLakeRead",
+   "code": "const lakeWeight = this.tuning.assassinLakeRead ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/HeuristicAgent.ts:2738",
+   "key": "assassinVoteEps",
+   "code": "const eps = this.tuning.assassinVoteEps ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/HeuristicAgent.ts:2750",
+   "key": "assassinDerivability50",
+   "code": "const deriv50 = this.tuning.assassinDerivability50 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/HeuristicAgent.ts:2753",
+   "key": "assassinLeadReadBot",
+   "code": "const leadOpts = this.tuning.assassinLeadReadBot ? { botTables: this.tuning.beliefBotTables ?? 0 } : {};"
+  },
+  {
+   "site": "packages/server/src/ai/HeuristicAgent.ts:2768",
+   "key": "assassinTailRead45",
+   "code": "const tailMode = this.tuning.assassinTailRead45 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/HeuristicAgent.ts:2851",
+   "key": "assassinFailReuse86",
+   "code": "failReuse: (this.tuning.assassinFailReuse86 ?? 0) > 0,"
+  },
+  {
+   "site": "packages/server/src/ai/HeuristicAgent.ts:2898",
+   "key": "assassinFailReuse86",
+   "code": "failReuse: (this.tuning.assassinFailReuse86 ?? 0) > 0,"
+  },
+  {
+   "site": "packages/server/src/ai/HeuristicAgent.ts:2914",
+   "key": "assassinLakeRead",
+   "code": "const lakeWeight = this.tuning.assassinLakeRead ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/HeuristicAgent.ts:2919",
+   "key": "assassinTierSoft86",
+   "code": "if ((this.tuning.assassinTierSoft86 ?? 0) > 0 && goodPlayers.length < allGood.length) {"
+  },
+  {
+   "site": "packages/server/src/ai/Issue238Exp.ts:128",
+   "key": "issue238Ai01",
+   "code": "const tau = tuning.issue238Ai01 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Issue238Exp.ts:170",
+   "key": "issue238Ai02",
+   "code": "const lambda = tuning.issue238Ai02 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Issue238Exp.ts:234",
+   "key": "issue238Ai03",
+   "code": "const lambda = tuning.issue238Ai03 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Issue238Exp.ts:317",
+   "key": "issue238Ai04",
+   "code": "const bits = tuning.issue238Ai04 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Issue238Exp.ts:356",
+   "key": "issue238Ai04",
+   "code": "if (((tuning.issue238Ai04 ?? 0) & 1) === 0 || vote || obs.gamePhase !== 'team_vote') return vote;"
+  },
+  {
+   "site": "packages/server/src/ai/LakePolicy.ts:147",
+   "key": "percivalLakeGuard39",
+   "code": "if ((tuning.percivalLakeGuard39 ?? 0) > 0 && obs.myRole === 'percival' && (obs.seatTeam ?? obs.myTeam) === 'good') {"
+  },
+  {
+   "site": "packages/server/src/ai/LakePolicy.ts:230",
+   "key": "redLakeShowBadRB",
+   "code": "if (holderTeam === 'evil' && (tuning.redLakeShowBadRB ?? 0) > 0) {"
+  },
+  {
+   "site": "packages/server/src/ai/LakePolicy.ts:241",
+   "key": "wcTailLakeWC",
+   "code": "if (holderTeam === 'good' && (tuning.wcTailLakeWC ?? 0) > 0) {"
+  },
+  {
+   "site": "packages/server/src/ai/LakePolicy.ts:259",
+   "key": "merlinLakeLoyal",
+   "code": "if ((tuning.merlinLakeLoyal || merlinLakeMix82Now(tuning, obs)) && obs.myRole === 'merlin') {"
+  },
+  {
+   "site": "packages/server/src/ai/LakePolicy.ts:318",
+   "key": "goodLakeHuman",
+   "code": "const pick = pickGoodLakeTargetInfoMax(obs, humanPool, undefined, tuning.goodLakeTieSpread || (tuning.goodLakeHuman ?? 0) > 0 ? Math.random "
+  },
+  {
+   "site": "packages/server/src/ai/LakePolicy.ts:318",
+   "key": "goodLakeTieSpread",
+   "code": "const pick = pickGoodLakeTargetInfoMax(obs, humanPool, undefined, tuning.goodLakeTieSpread || (tuning.goodLakeHuman ?? 0) > 0 ? Math.random "
+  },
+  {
+   "site": "packages/server/src/ai/LakePolicy.ts:347",
+   "key": "redLakeLoyal",
+   "code": "if (tuning.redLakeLoyal || redLakeDisguiseNow(tuning, obs) || redLakePlan92(tuning, obs)) {"
+  },
+  {
+   "site": "packages/server/src/ai/LakePolicy.ts:476",
+   "key": "redLakeCoverRB",
+   "code": "const claim = ((tuning.redLakeFrameRB ?? 0) > 0 || (tuning.redLakeCoverRB ?? 0) > 0 ? redLakeClaimOverride(tuning, obs, targetId, actualTarg"
+  },
+  {
+   "site": "packages/server/src/ai/LakePolicy.ts:476",
+   "key": "redLakeFrameRB",
+   "code": "const claim = ((tuning.redLakeFrameRB ?? 0) > 0 || (tuning.redLakeCoverRB ?? 0) > 0 ? redLakeClaimOverride(tuning, obs, targetId, actualTarg"
+  },
+  {
+   "site": "packages/server/src/ai/LakePolicy.ts:514",
+   "key": "evilLakeClaimAlwaysGood",
+   "code": "if (tuning.evilLakeClaimAlwaysGood) return 'good';"
+  },
+  {
+   "site": "packages/server/src/ai/LakePolicy.ts:694",
+   "key": "oberonLakeSeeksTeammates",
+   "code": "const oberonSeeks = tuning.oberonLakeSeeksTeammates && active.oberonTarget === DEFAULT_EVIL_LAKE_HUMAN_OPTIONS.oberonTarget;"
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:56",
+   "key": "ownViewKeep",
+   "code": "const ownView = (tuning.ownView ?? 0) > 0 && (tuning.ownViewScope ?? 0) >= 3 ? { ownView: { sigma: tuning.ownView ?? 0, keep: tuning.ownView"
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:56",
+   "key": "ownViewRounds",
+   "code": "const ownView = (tuning.ownView ?? 0) > 0 && (tuning.ownViewScope ?? 0) >= 3 ? { ownView: { sigma: tuning.ownView ?? 0, keep: tuning.ownView"
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:56",
+   "key": "ownViewScope",
+   "code": "const ownView = (tuning.ownView ?? 0) > 0 && (tuning.ownViewScope ?? 0) >= 3 ? { ownView: { sigma: tuning.ownView ?? 0, keep: tuning.ownView"
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:60",
+   "key": "beliefBotMissionNext",
+   "code": ": { botTables: tuning.beliefBotTables ?? 0, botTablesNext: tuning.beliefBotTablesNext === true, botMissionNext: tuning.beliefBotMissionNext "
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:60",
+   "key": "beliefBotTablesNext",
+   "code": ": { botTables: tuning.beliefBotTables ?? 0, botTablesNext: tuning.beliefBotTablesNext === true, botMissionNext: tuning.beliefBotMissionNext "
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:62",
+   "key": "merlinPublicTieBreak",
+   "code": "const zoneWeight = tuning.merlinPublicTieBreak === true ? 0 : 0.05;"
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:74",
+   "key": "merlinPublicPipeline",
+   "code": "const v = tuning.merlinPublicPipeline ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:192",
+   "key": "merlinReuseNoEarly",
+   "code": "if (!later && tuning.merlinReuseNoEarly === true) return null;"
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:251",
+   "key": "merlinDoomedPublic",
+   "code": "if ((tuning.merlinDoomedPublic ?? 0) <= 0 || obs.myRole !== 'merlin') return null;"
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:252",
+   "key": "merlinDoomedPublic",
+   "code": "const mode = tuning.merlinDoomedPublic ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:259",
+   "key": "merlinDoomedPublicHalf",
+   "code": "if (tuning.merlinDoomedPublicHalf) {"
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:266",
+   "key": "ownViewKeep",
+   "code": "const ownView = (tuning.ownView ?? 0) > 0 && (tuning.ownViewScope ?? 0) >= 3 ? { ownView: { sigma: tuning.ownView ?? 0, keep: tuning.ownView"
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:266",
+   "key": "ownViewRounds",
+   "code": "const ownView = (tuning.ownView ?? 0) > 0 && (tuning.ownViewScope ?? 0) >= 3 ? { ownView: { sigma: tuning.ownView ?? 0, keep: tuning.ownView"
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:266",
+   "key": "ownViewScope",
+   "code": "const ownView = (tuning.ownView ?? 0) > 0 && (tuning.ownViewScope ?? 0) >= 3 ? { ownView: { sigma: tuning.ownView ?? 0, keep: tuning.ownView"
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:270",
+   "key": "beliefBotMissionNext",
+   "code": ": { botTables: tuning.beliefBotTables ?? 0, botTablesNext: tuning.beliefBotTablesNext === true, botMissionNext: tuning.beliefBotMissionNext "
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:270",
+   "key": "beliefBotTablesNext",
+   "code": ": { botTables: tuning.beliefBotTables ?? 0, botTablesNext: tuning.beliefBotTablesNext === true, botMissionNext: tuning.beliefBotMissionNext "
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:272",
+   "key": "merlinPublicTieBreak",
+   "code": "const zoneWeight = tuning.merlinPublicTieBreak === true ? 0 : 0.05;"
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:300",
+   "key": "merlinDoomedAvoid",
+   "code": "const r = tuning.merlinDoomedAvoid ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:308",
+   "key": "ownViewKeep",
+   "code": "const ownView = (tuning.ownView ?? 0) > 0 && (tuning.ownViewScope ?? 0) >= 3 ? { ownView: { sigma: tuning.ownView ?? 0, keep: tuning.ownView"
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:308",
+   "key": "ownViewRounds",
+   "code": "const ownView = (tuning.ownView ?? 0) > 0 && (tuning.ownViewScope ?? 0) >= 3 ? { ownView: { sigma: tuning.ownView ?? 0, keep: tuning.ownView"
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:308",
+   "key": "ownViewScope",
+   "code": "const ownView = (tuning.ownView ?? 0) > 0 && (tuning.ownViewScope ?? 0) >= 3 ? { ownView: { sigma: tuning.ownView ?? 0, keep: tuning.ownView"
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:312",
+   "key": "beliefBotMissionNext",
+   "code": ": { botTables: tuning.beliefBotTables ?? 0, botTablesNext: tuning.beliefBotTablesNext === true, botMissionNext: tuning.beliefBotMissionNext "
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:312",
+   "key": "beliefBotTablesNext",
+   "code": ": { botTables: tuning.beliefBotTables ?? 0, botTablesNext: tuning.beliefBotTablesNext === true, botMissionNext: tuning.beliefBotMissionNext "
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:314",
+   "key": "merlinPublicTieBreak",
+   "code": "const zoneWeight = tuning.merlinPublicTieBreak === true ? 0 : 0.05;"
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:340",
+   "key": "merlinReuseSkip",
+   "code": "const s = tuning.merlinReuseSkip ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:354",
+   "key": "merlinReusePublic",
+   "code": "if (!tuning.merlinReusePublic) return true;"
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:364",
+   "key": "ownViewKeep",
+   "code": "const ownView = (tuning.ownView ?? 0) > 0 && (tuning.ownViewScope ?? 0) >= 3 ? { ownView: { sigma: tuning.ownView ?? 0, keep: tuning.ownView"
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:364",
+   "key": "ownViewRounds",
+   "code": "const ownView = (tuning.ownView ?? 0) > 0 && (tuning.ownViewScope ?? 0) >= 3 ? { ownView: { sigma: tuning.ownView ?? 0, keep: tuning.ownView"
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:364",
+   "key": "ownViewScope",
+   "code": "const ownView = (tuning.ownView ?? 0) > 0 && (tuning.ownViewScope ?? 0) >= 3 ? { ownView: { sigma: tuning.ownView ?? 0, keep: tuning.ownView"
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:379",
+   "key": "beliefBotMissionNext",
+   "code": "const pubOpts = { botTables: tuning.beliefBotTables ?? 0, botTablesNext: tuning.beliefBotTablesNext === true, botMissionNext: tuning.beliefB"
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:379",
+   "key": "beliefBotTablesNext",
+   "code": "const pubOpts = { botTables: tuning.beliefBotTables ?? 0, botTablesNext: tuning.beliefBotTablesNext === true, botMissionNext: tuning.beliefB"
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:393",
+   "key": "merlinLoyalCover",
+   "code": "const c = tuning.merlinLoyalCover ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:421",
+   "key": "percivalLoyalStyle",
+   "code": "if (!tuning.percivalLoyalStyle || action.type !== 'team_select' || obs.myRole !== 'percival' || thumbs.length !== 2) {"
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:427",
+   "key": "bayesThumbRoles",
+   "code": "const opts = { strictMerlin: tuning.percivalThumbLogic === true, thumbRoles: tuning.bayesThumbRoles === true, botTables: tuning.beliefBotTab"
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:427",
+   "key": "beliefBotMissionNext",
+   "code": "const opts = { strictMerlin: tuning.percivalThumbLogic === true, thumbRoles: tuning.bayesThumbRoles === true, botTables: tuning.beliefBotTab"
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:427",
+   "key": "beliefBotTablesNext",
+   "code": "const opts = { strictMerlin: tuning.percivalThumbLogic === true, thumbRoles: tuning.bayesThumbRoles === true, botTables: tuning.beliefBotTab"
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:433",
+   "key": "beliefBotMissionNext",
+   "code": "const pub = bayesTeamClean(publicView, team, { botTables: tuning.beliefBotTables ?? 0, botTablesNext: tuning.beliefBotTablesNext === true, b"
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:433",
+   "key": "beliefBotTablesNext",
+   "code": "const pub = bayesTeamClean(publicView, team, { botTables: tuning.beliefBotTables ?? 0, botTablesNext: tuning.beliefBotTablesNext === true, b"
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:458",
+   "key": "merlinVoteCover",
+   "code": "const q = tuning.merlinVoteCover ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:467",
+   "key": "beliefBotMissionNext",
+   "code": "const p = bayesTeamClean(publicView, team, { botTables: tuning.beliefBotTables ?? 0, botTablesNext: tuning.beliefBotTablesNext === true, bot"
+  },
+  {
+   "site": "packages/server/src/ai/MerlinLoyalStyle.ts:467",
+   "key": "beliefBotTablesNext",
+   "code": "const p = bayesTeamClean(publicView, team, { botTables: tuning.beliefBotTables ?? 0, botTablesNext: tuning.beliefBotTablesNext === true, bot"
+  },
+  {
+   "site": "packages/server/src/ai/Realism91.ts:89",
+   "key": "ironBite91",
+   "code": "const dBite = tuning.ironBite91 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Realism91.ts:90",
+   "key": "branch91",
+   "code": "const dBranch = tuning.branch91 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Realism91.ts:208",
+   "key": "loyalReuse91",
+   "code": "const rho = tuning.loyalReuse91 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/RedRound2.ts:15",
+   "key": "redHideEarly",
+   "code": "if (!(tuning.redHideEarly > 0) || obs.myTeam !== 'evil' || obs.myRole === 'oberon') return null;"
+  },
+  {
+   "site": "packages/server/src/ai/RedRound2.ts:19",
+   "key": "redHideEarly",
+   "code": "return Math.random() < tuning.redHideEarly ? 'success' : null;"
+  },
+  {
+   "site": "packages/server/src/ai/RedRound2.ts:24",
+   "key": "redCleanApprove",
+   "code": "if (!(tuning.redCleanApprove > 0) || obs.myTeam !== 'evil') return null;"
+  },
+  {
+   "site": "packages/server/src/ai/RedRound2.ts:29",
+   "key": "redCleanApprove",
+   "code": "return Math.random() < tuning.redCleanApprove ? true : null;"
+  },
+  {
+   "site": "packages/server/src/ai/RedRound2.ts:64",
+   "key": "redHideReuse",
+   "code": "const p = tuning.redHideReuse ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/RedRound25.ts:88",
+   "key": "oberonBiteReject",
+   "code": "const mode = tuning.oberonBiteReject ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/RedRound25.ts:138",
+   "key": "redReuseExact",
+   "code": "const mode = tuning.redReuseExact ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/RedRound25.ts:165",
+   "key": "redMatchPointApprove",
+   "code": "const mode = tuning.redMatchPointApprove ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/RedRound27.ts:187",
+   "key": "redHumanVote",
+   "code": "const mode = tuning.redHumanVote ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/RedRound27.ts:207",
+   "key": "redMatchPointApprove",
+   "code": "if ((tuning.redMatchPointApprove ?? 0) !== 3 || obs.gamePhase !== 'team_vote' || obs.myTeam !== 'evil') return false;"
+  },
+  {
+   "site": "packages/server/src/ai/RedRound29.ts:71",
+   "key": "redStackHide",
+   "code": "if (!tuning.redStackHide || obs.gamePhase !== 'quest_vote' || obs.myTeam !== 'evil' || obs.myRole === 'oberon') return null;"
+  },
+  {
+   "site": "packages/server/src/ai/RedRound29.ts:112",
+   "key": "redTailVote",
+   "code": "const tau = tuning.redTailVote ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/RedRound29.ts:191",
+   "key": "redLakeHuman",
+   "code": "const mode = tuning.redLakeHuman ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/RedRound4.ts:65",
+   "key": "redCleanLookBot",
+   "code": "const blueOpts: Readonly<BayesOptions> = tuning.redCleanLookBot ? bayesOptionsOf({ ...tuning, ownView: 0, ownViewKeep: 0 }) : {};"
+  },
+  {
+   "site": "packages/server/src/ai/RedRound4.ts:113",
+   "key": "redDivisionVote",
+   "code": "const hidden = tuning.redDivisionVote ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/RedRound4.ts:160",
+   "key": "redFavoriteMate",
+   "code": "let mode = tuning.redFavoriteMate ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/RedRound4.ts:161",
+   "key": "redTwoLines",
+   "code": "if (tuning.redTwoLines) {"
+  },
+  {
+   "site": "packages/server/src/ai/RedRound46.ts:46",
+   "key": "redLeadOff45",
+   "code": "const q = tuning.redLeadOff45 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/RedRound61.ts:96",
+   "key": "assassinPath61",
+   "code": "if ((tuning.assassinPath61 ?? 0) <= 0) return null;"
+  },
+  {
+   "site": "packages/server/src/ai/RedRound61.ts:125",
+   "key": "redR2Lead61",
+   "code": "if ((tuning.redR2Lead61 ?? 0) <= 0 || obs.gamePhase !== 'quest_vote' || obs.myTeam !== 'evil') return null;"
+  },
+  {
+   "site": "packages/server/src/ai/RedVoteCamouflage.ts:46",
+   "key": "redCleanWhite",
+   "code": "const q = tuning.redCleanWhite ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/RedVoteCamouflage.ts:93",
+   "key": "redLoyalLeadEarly",
+   "code": "if (!tuning.redLoyalLeadEarly || obs.gamePhase !== 'team_select' || obs.myTeam !== 'evil' || obs.myRole === 'oberon') return false;"
+  },
+  {
+   "site": "packages/server/src/ai/Round51.ts:65",
+   "key": "leaderOppVote51DeltaOut",
+   "code": "const deltaOut = (tuning.leaderOppVote51DeltaOut ?? 0) > 0 ? (tuning.leaderOppVote51DeltaOut as number) : delta;"
+  },
+  {
+   "site": "packages/server/src/ai/Round51.ts:87",
+   "key": "leaderOppVoteRed51",
+   "code": "const q = tuning.leaderOppVoteRed51 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round51.ts:108",
+   "key": "lakeUntainted51",
+   "code": "const w = tuning.lakeUntainted51 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round53.ts:78",
+   "key": "exactPick53",
+   "code": "const mode = tuning.exactPick53 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round53.ts:87",
+   "key": "exactPick53",
+   "code": "const weighting: CleanWeighting = tuning.exactPick53 === 1 ? 'posterior' : 'uniform';"
+  },
+  {
+   "site": "packages/server/src/ai/Round54.ts:78",
+   "key": "failedReuse54",
+   "code": "const mode = tuning.failedReuse54 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round56.ts:44",
+   "key": "missionJoint56",
+   "code": "const k = tuning.missionJoint56 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round56.ts:82",
+   "key": "missionJoint56",
+   "code": "const kappa = Math.min(1, tuning.missionJoint56 ?? 0);"
+  },
+  {
+   "site": "packages/server/src/ai/Round56.ts:110",
+   "key": "goLike56",
+   "code": "const bits = tuning.goLike56 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round58.ts:35",
+   "key": "merlinOwnRank58",
+   "code": "return (tuning.merlinOwnRank58 ?? 0) > 0 || publicThumb58FallbackOn(tuning, obs);"
+  },
+  {
+   "site": "packages/server/src/ai/Round58.ts:41",
+   "key": "merlinPublicThumbScope58",
+   "code": "const scope = tuning.merlinPublicThumbScope58 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round58.ts:88",
+   "key": "merlinOwnRank58",
+   "code": "const r = Math.min((tuning.merlinPublicThumb58 ?? 0) > 0 ? tuning.merlinPublicThumb58 : tuning.merlinOwnRank58 ?? 0, 1);"
+  },
+  {
+   "site": "packages/server/src/ai/Round58.ts:112",
+   "key": "merlinOwnRank58",
+   "code": "if (!ctx.ownClean || (tuning.merlinOwnRank58 ?? 0) <= 0) return ok[0].team;"
+  },
+  {
+   "site": "packages/server/src/ai/Round58.ts:120",
+   "key": "merlinForecast64",
+   "code": "const forecastOn = (tuning.merlinForecast64 ?? 0) > 0 && ctx.forecast !== undefined;"
+  },
+  {
+   "site": "packages/server/src/ai/Round58.ts:122",
+   "key": "merlinForcedThumbGate64",
+   "code": "const theta = tuning.merlinForcedThumbGate64 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round58.ts:140",
+   "key": "merlinForecast64",
+   "code": "if (((tuning.merlinForecast64 ?? 0) & 4) !== 0) pick = temperedPick64(obs, pub, floor, allowed) ?? pick;"
+  },
+  {
+   "site": "packages/server/src/ai/Round59.ts:25",
+   "key": "onTeamVote59",
+   "code": "const t4 = tuning.onTeamVote59 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round59.ts:29",
+   "key": "onTeamVote59R3",
+   "code": "const t3 = tuning.onTeamVote59R3 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round62.ts:128",
+   "key": "tailRead62",
+   "code": "const k = tuning.tailRead62 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round63.ts:87",
+   "key": "innerBlackEvGate63",
+   "code": "const scale = tuning.innerBlackEvGate63 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round63.ts:94",
+   "key": "innerBlackEvGate63Mode",
+   "code": "const mode = tuning.innerBlackEvGate63Mode ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round64.ts:125",
+   "key": "merlinForecast64",
+   "code": "const mode = tuning.merlinForecast64 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round64.ts:162",
+   "key": "merlinForcedThumbGate64",
+   "code": "return (tuning.merlinForecast64 ?? 0) > 0 || (tuning.merlinForcedThumbGate64 ?? 0) > 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round64.ts:162",
+   "key": "merlinForecast64",
+   "code": "return (tuning.merlinForecast64 ?? 0) > 0 || (tuning.merlinForcedThumbGate64 ?? 0) > 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round64.ts:169",
+   "key": "oberonR1AlwaysFail64",
+   "code": "if ((tuning.oberonR1AlwaysFail64 ?? 0) <= 0 || obs.gamePhase !== 'quest_vote' || obs.myRole !== 'oberon') return null;"
+  },
+  {
+   "site": "packages/server/src/ai/Round65.ts:57",
+   "key": "redCrowdWhite65",
+   "code": "const tau = tuning.redCrowdWhite65 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round66.ts:50",
+   "key": "r2InnerBlack66",
+   "code": "const theta = tuning.r2InnerBlack66 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round66.ts:55",
+   "key": "r2InnerBlack66Roles",
+   "code": "const roles = (tuning.r2InnerBlack66Roles ?? 0) || 6;"
+  },
+  {
+   "site": "packages/server/src/ai/Round66.ts:71",
+   "key": "r2InnerBlack66Mix",
+   "code": "const mix = tuning.r2InnerBlack66Mix ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round67.ts:47",
+   "key": "redEarlyBlack67Scope",
+   "code": "const scope = (tuning.redEarlyBlack67Scope ?? 0) || 25;"
+  },
+  {
+   "site": "packages/server/src/ai/Round68.ts:59",
+   "key": "lakeChain68",
+   "code": "const w = tuning.lakeChain68 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round68.ts:60",
+   "key": "lakeChain68Good",
+   "code": "const g = tuning.lakeChain68Good ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round68.ts:63",
+   "key": "lakeChain68Roles",
+   "code": "const roles = (tuning.lakeChain68Roles ?? 0) || 3;"
+  },
+  {
+   "site": "packages/server/src/ai/Round68.ts:66",
+   "key": "lakeChain68Scope",
+   "code": "const scope = (tuning.lakeChain68Scope ?? 0) || 1;"
+  },
+  {
+   "site": "packages/server/src/ai/Round68.ts:70",
+   "key": "lakeChain68Mix",
+   "code": "const mix = tuning.lakeChain68Mix ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round69.ts:71",
+   "key": "redKeyCrowd69",
+   "code": "const bits = tuning.redKeyCrowd69 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round69.ts:89",
+   "key": "redKeyCrowd69",
+   "code": "const bits = tuning.redKeyCrowd69 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round69.ts:94",
+   "key": "redKeyCrowd69Tau",
+   "code": "const tau = (tuning.redKeyCrowd69Tau ?? 0) || 0.5;"
+  },
+  {
+   "site": "packages/server/src/ai/Round70.ts:28",
+   "key": "r5Lead70",
+   "code": "const mode = tuning.r5Lead70 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round70.ts:44",
+   "key": "r5Lead70",
+   "code": "const mode = tuning.r5Lead70 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round70.ts:47",
+   "key": "blueVoteTemper57",
+   "code": "if ((mode & 2) !== 0) out.blueVoteTemper57 = (tuning.r5Lead70Temper ?? 0) > 0 ? tuning.r5Lead70Temper : 0.2;"
+  },
+  {
+   "site": "packages/server/src/ai/Round70.ts:47",
+   "key": "r5Lead70Temper",
+   "code": "if ((mode & 2) !== 0) out.blueVoteTemper57 = (tuning.r5Lead70Temper ?? 0) > 0 ? tuning.r5Lead70Temper : 0.2;"
+  },
+  {
+   "site": "packages/server/src/ai/Round71.ts:42",
+   "key": "assassinSight71",
+   "code": "const parts = tuning.assassinSight71 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round71.ts:52",
+   "key": "redR5Red71",
+   "code": "if ((tuning.redR5Red71 ?? 0) <= 0 || obs.gamePhase !== 'team_vote' || obs.myTeam !== 'evil') return false;"
+  },
+  {
+   "site": "packages/server/src/ai/Round71.ts:54",
+   "key": "redR5Red71Scope",
+   "code": "const scope = ((tuning.redR5Red71Scope ?? 0) & 3) || 3;"
+  },
+  {
+   "site": "packages/server/src/ai/Round71.ts:71",
+   "key": "redR5Red71",
+   "code": "const theta = tuning.redR5Red71 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round71.ts:77",
+   "key": "redR5Red71Scope",
+   "code": "const level = ((tuning.redR5Red71Scope ?? 0) & 4) !== 0 ? 'L1*' : 'L0';"
+  },
+  {
+   "site": "packages/server/src/ai/Round72.ts:30",
+   "key": "r2Lead72",
+   "code": "const mode = tuning.r2Lead72 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round72.ts:49",
+   "key": "r2Lead72",
+   "code": "const mode = tuning.r2Lead72 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round72.ts:52",
+   "key": "blueVoteTemper57",
+   "code": "if ((mode & 2) !== 0) out.blueVoteTemper57 = (tuning.r2Lead72Temper ?? 0) > 0 ? tuning.r2Lead72Temper : 0.2;"
+  },
+  {
+   "site": "packages/server/src/ai/Round72.ts:52",
+   "key": "r2Lead72Temper",
+   "code": "if ((mode & 2) !== 0) out.blueVoteTemper57 = (tuning.r2Lead72Temper ?? 0) > 0 ? tuning.r2Lead72Temper : 0.2;"
+  },
+  {
+   "site": "packages/server/src/ai/Round73.ts:41",
+   "key": "assassinNeedTwo73",
+   "code": "const bits = tuning.assassinNeedTwo73 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round74.ts:34",
+   "key": "percivalNoInfo74",
+   "code": "const v = tuning.percivalNoInfo74 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round75.ts:65",
+   "key": "assassinWorldLineOwn75",
+   "code": "const own = tuning.assassinWorldLineOwn75 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round76.ts:37",
+   "key": "onTeamR4Key76",
+   "code": "return (tuning.onTeamR4Key76 ?? 0) > 0 || (tuning.onTeamR4Open76 ?? 0) > 0 || (tuning.onTeamR4Soft76 ?? 0) > 0 || (tuning.onTeamR4Prov76 ?? "
+  },
+  {
+   "site": "packages/server/src/ai/Round76.ts:37",
+   "key": "onTeamR4Open76",
+   "code": "return (tuning.onTeamR4Key76 ?? 0) > 0 || (tuning.onTeamR4Open76 ?? 0) > 0 || (tuning.onTeamR4Soft76 ?? 0) > 0 || (tuning.onTeamR4Prov76 ?? "
+  },
+  {
+   "site": "packages/server/src/ai/Round76.ts:37",
+   "key": "onTeamR4Prov76",
+   "code": "return (tuning.onTeamR4Key76 ?? 0) > 0 || (tuning.onTeamR4Open76 ?? 0) > 0 || (tuning.onTeamR4Soft76 ?? 0) > 0 || (tuning.onTeamR4Prov76 ?? "
+  },
+  {
+   "site": "packages/server/src/ai/Round76.ts:37",
+   "key": "onTeamR4Soft76",
+   "code": "return (tuning.onTeamR4Key76 ?? 0) > 0 || (tuning.onTeamR4Open76 ?? 0) > 0 || (tuning.onTeamR4Soft76 ?? 0) > 0 || (tuning.onTeamR4Prov76 ?? "
+  },
+  {
+   "site": "packages/server/src/ai/Round76.ts:45",
+   "key": "onTeamR4Prov76",
+   "code": "if (!((tuning.onTeamR4Prov76 ?? 0) > 0) || obs.publicLoyalView === true) return req;"
+  },
+  {
+   "site": "packages/server/src/ai/Round76.ts:48",
+   "key": "onTeamR4Key76",
+   "code": "const literal = (tuning.onTeamVote59 ?? 0) > 0 || (key ? (tuning.onTeamR4Key76 ?? 0) : (tuning.onTeamR4Open76 ?? 0)) > 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round76.ts:48",
+   "key": "onTeamR4Open76",
+   "code": "const literal = (tuning.onTeamVote59 ?? 0) > 0 || (key ? (tuning.onTeamR4Key76 ?? 0) : (tuning.onTeamR4Open76 ?? 0)) > 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round76.ts:48",
+   "key": "onTeamVote59",
+   "code": "const literal = (tuning.onTeamVote59 ?? 0) > 0 || (key ? (tuning.onTeamR4Key76 ?? 0) : (tuning.onTeamR4Open76 ?? 0)) > 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round76.ts:60",
+   "key": "onTeamR4Key76",
+   "code": "const own = key ? (tuning.onTeamR4Key76 ?? 0) : (tuning.onTeamR4Open76 ?? 0);"
+  },
+  {
+   "site": "packages/server/src/ai/Round76.ts:60",
+   "key": "onTeamR4Open76",
+   "code": "const own = key ? (tuning.onTeamR4Key76 ?? 0) : (tuning.onTeamR4Open76 ?? 0);"
+  },
+  {
+   "site": "packages/server/src/ai/Round76.ts:61",
+   "key": "onTeamVote59",
+   "code": "const theta = own > 0 ? own : (tuning.onTeamVote59 ?? 0);"
+  },
+  {
+   "site": "packages/server/src/ai/Round76.ts:63",
+   "key": "onTeamR4Soft76",
+   "code": "const w = tuning.onTeamR4Soft76 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round77.ts:38",
+   "key": "merlinCoverScope77",
+   "code": "const bits = (tuning.merlinCoverScope77 ?? 0) & 3;"
+  },
+  {
+   "site": "packages/server/src/ai/Round77.ts:44",
+   "key": "merlinCover77",
+   "code": "const q = tuning.merlinCover77 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round77.ts:52",
+   "key": "merlinCoverScope77",
+   "code": "if (((tuning.merlinCoverScope77 ?? 0) & 8) !== 0) {"
+  },
+  {
+   "site": "packages/server/src/ai/Round77.ts:65",
+   "key": "merlinCoverScope77",
+   "code": "if (((tuning.merlinCoverScope77 ?? 0) & 4) !== 0 && team.filter((id) => obs.knownEvils.includes(id)).length >= 2) return false;"
+  },
+  {
+   "site": "packages/server/src/ai/Round77.ts:74",
+   "key": "merlinCover77",
+   "code": "const q = tuning.merlinCover77 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round77.ts:76",
+   "key": "merlinCoverScope77",
+   "code": "const bits = ((tuning.merlinCoverScope77 ?? 0) & 3) || 3;"
+  },
+  {
+   "site": "packages/server/src/ai/Round78.ts:50",
+   "key": "r4KeyFail78",
+   "code": "return (tuning.r4KeyFail78 ?? 0) > 0 || (tuning.redPairOne78 ?? 0) > 0 || (tuning.redPairAlways78 ?? 0) > 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round78.ts:50",
+   "key": "redPairAlways78",
+   "code": "return (tuning.r4KeyFail78 ?? 0) > 0 || (tuning.redPairOne78 ?? 0) > 0 || (tuning.redPairAlways78 ?? 0) > 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round78.ts:79",
+   "key": "r4KeyFail78",
+   "code": "const v = tuning.r4KeyFail78 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round78.ts:81",
+   "key": "r4KeyFail78Roles",
+   "code": "const mask = (tuning.r4KeyFail78Roles ?? 0) > 0 ? tuning.r4KeyFail78Roles : 3;"
+  },
+  {
+   "site": "packages/server/src/ai/Round78.ts:164",
+   "key": "redPairAlways78",
+   "code": "const always = tuning.redPairAlways78 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round78.ts:171",
+   "key": "redPairOne78Who",
+   "code": "const who = (tuning.redPairOne78Who ?? 0) > 0 ? tuning.redPairOne78Who : 1;"
+  },
+  {
+   "site": "packages/server/src/ai/Round80.ts:38",
+   "key": "merlinLoyalFree80",
+   "code": "if (!((tuning.merlinLoyalFree80 ?? 0) > 0) || obs.myRole !== 'merlin' || obs.gamePhase !== 'team_select') return false;"
+  },
+  {
+   "site": "packages/server/src/ai/Round80.ts:39",
+   "key": "merlinLoyalFreeScope80",
+   "code": "const bits = tuning.merlinLoyalFreeScope80 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round80.ts:121",
+   "key": "merlinLoyalFreeScope80",
+   "code": "const bits = tuning.merlinLoyalFreeScope80 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round80.ts:124",
+   "key": "merlinLoyalFree80",
+   "code": "const r = tuning.merlinLoyalFree80 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round81.ts:42",
+   "key": "mpOwnRead81",
+   "code": "if ((tuning.mpOwnRead81 ?? 0) <= 0 || obs.gamePhase !== 'team_vote' || obs.myTeam !== 'evil') return false;"
+  },
+  {
+   "site": "packages/server/src/ai/Round81.ts:45",
+   "key": "mpOwnRead81Scope",
+   "code": "const scope = tuning.mpOwnRead81Scope ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round81.ts:76",
+   "key": "mpOwnRead81",
+   "code": "if (p >= (tuning.mpOwnRead81 ?? 0)) { round81Stats.mpWhite++; return true; }"
+  },
+  {
+   "site": "packages/server/src/ai/Round81.ts:77",
+   "key": "mpOwnRead81Scope",
+   "code": "if (((tuning.mpOwnRead81Scope ?? 0) & 4) !== 0) { round81Stats.mpBlack++; return false; }"
+  },
+  {
+   "site": "packages/server/src/ai/Round81.ts:86",
+   "key": "oberonNormalVote",
+   "code": "if (!tuning.oberonNormalVote) return false;"
+  },
+  {
+   "site": "packages/server/src/ai/Round81.ts:87",
+   "key": "oberonNormalRate81",
+   "code": "const q = tuning.oberonNormalRate81 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round82.ts:39",
+   "key": "merlinTierCover82",
+   "code": "if (!((tuning.merlinTierCover82 ?? 0) > 0) || obs.myRole !== 'merlin' || obs.gamePhase !== 'team_select') return false;"
+  },
+  {
+   "site": "packages/server/src/ai/Round82.ts:40",
+   "key": "merlinTierCoverScope82",
+   "code": "const bits = tuning.merlinTierCoverScope82 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round82.ts:69",
+   "key": "merlinTierCover82",
+   "code": "const q = tuning.merlinTierCover82 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round82.ts:71",
+   "key": "merlinTierCoverScope82",
+   "code": "const bits = tuning.merlinTierCoverScope82 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round82.ts:98",
+   "key": "merlinLakeMix82",
+   "code": "const q = tuning.merlinLakeMix82 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round83.ts:67",
+   "key": "merlinGatedThumbA83",
+   "code": "const a = tuning.merlinGatedThumbA83 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round83.ts:68",
+   "key": "merlinGatedThumbB83",
+   "code": "const b = tuning.merlinGatedThumbB83 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round83.ts:69",
+   "key": "merlinGatedThumbLake83",
+   "code": "const lake = tuning.merlinGatedThumbLake83 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round83.ts:190",
+   "key": "merlinGatedThumbScope83",
+   "code": "const bits = tuning.merlinGatedThumbScope83 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round84.ts:149",
+   "key": "earlyGoOn84",
+   "code": "const tau = on ? (tuning.earlyGoOn84 ?? 0) : (tuning.earlyGo84 ?? 0);"
+  },
+  {
+   "site": "packages/server/src/ai/Round84.ts:151",
+   "key": "earlyGoScope84",
+   "code": "const scope = tuning.earlyGoScope84 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round84.ts:161",
+   "key": "earlyGoNear84",
+   "code": "const nu = (tuning.earlyGoNear84 ?? 0) || NEAR_DEFAULT;"
+  },
+  {
+   "site": "packages/server/src/ai/Round84.ts:175",
+   "key": "innerBlackBar84",
+   "code": "const bar = tuning.innerBlackBar84 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round84.ts:177",
+   "key": "earlyGoScope84",
+   "code": "if (((tuning.earlyGoScope84 ?? 0) & 4) !== 0 && (obs.currentRound ?? 1) !== 3) return null;"
+  },
+  {
+   "site": "packages/server/src/ai/Round84.ts:178",
+   "key": "earlyGoScope84",
+   "code": "if (obs.myRole === 'percival' && ((tuning.earlyGoScope84 ?? 0) & 2) !== 0) return null;"
+  },
+  {
+   "site": "packages/server/src/ai/Round84.ts:234",
+   "key": "redTailWhite84",
+   "code": "const q1 = tuning.redTailWhite84 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round85.ts:78",
+   "key": "r1Split85",
+   "code": "if (!((tuning.r1Split85 ?? 0) > 0) || obs.myTeam !== 'good' || obs.publicLoyalView === true) return false;"
+  },
+  {
+   "site": "packages/server/src/ai/Round85.ts:80",
+   "key": "r1Split85Scope",
+   "code": "const scope = tuning.r1Split85Scope ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round85.ts:96",
+   "key": "r1Split85Scope",
+   "code": "const core = r1SplitCore85(obs, tuning.r1Split85Scope ?? 0)!;"
+  },
+  {
+   "site": "packages/server/src/ai/Round85.ts:99",
+   "key": "r1Split85",
+   "code": "const lambda = tuning.r1Split85 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round85.ts:136",
+   "key": "failTest85",
+   "code": "if (!((tuning.failTest85 ?? 0) > 0) || obs.myTeam !== 'good' || obs.publicLoyalView === true) return false;"
+  },
+  {
+   "site": "packages/server/src/ai/Round85.ts:138",
+   "key": "failTest85Scope",
+   "code": "const scope = tuning.failTest85Scope ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round85.ts:158",
+   "key": "failTest85",
+   "code": "const lambda = tuning.failTest85 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round86.ts:32",
+   "key": "r1Ride86",
+   "code": "const mode = tuning.r1Ride86 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round86.ts:56",
+   "key": "assassinTierSoft86",
+   "code": "const lr = tuning.assassinTierSoft86 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round86.ts:76",
+   "key": "splitMix86",
+   "code": "const q = tuning.splitMix86 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round87.ts:40",
+   "key": "merlinInnerBlackShieldRate87",
+   "code": "const rate = tuning.merlinInnerBlackShieldRate87 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round87.ts:42",
+   "key": "merlinInnerBlackShield87",
+   "code": "tau: tuning.merlinInnerBlackShield87 ?? 0,"
+  },
+  {
+   "site": "packages/server/src/ai/Round87.ts:43",
+   "key": "merlinInnerBlackShieldTemp87",
+   "code": "temp: tuning.merlinInnerBlackShieldTemp87 ?? 0,"
+  },
+  {
+   "site": "packages/server/src/ai/Round87.ts:45",
+   "key": "merlinInnerBlackShieldScope87",
+   "code": "scope: tuning.merlinInnerBlackShieldScope87 ?? 0,"
+  },
+  {
+   "site": "packages/server/src/ai/Round88.ts:188",
+   "key": "merlinEvScope88",
+   "code": "const raw = tuning.merlinEvScope88 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round88.ts:202",
+   "key": "merlinEvAssassin88",
+   "code": "return (tuning.merlinEvAssassin88 ?? 0) > 0 && ev88InScope(tuning, obs);"
+  },
+  {
+   "site": "packages/server/src/ai/Round88.ts:224",
+   "key": "merlinEvAssassin88",
+   "code": "const lambda = tuning.merlinEvAssassin88 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round88.ts:225",
+   "key": "merlinEvScope88",
+   "code": "const raw = tuning.merlinEvScope88 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round88.ts:289",
+   "key": "merlinEvTemp88",
+   "code": "const tau = tuning.merlinEvTemp88 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round89.ts:57",
+   "key": "worldDM89",
+   "code": "const lambda = t.worldDM89 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round89.ts:59",
+   "key": "worldDM89Scope",
+   "code": "const s = t.worldDM89Scope ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round90.ts:69",
+   "key": "mlBelief90",
+   "code": "const m = t.mlBelief90 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round90.ts:71",
+   "key": "mlBelief90Scope",
+   "code": "const s = t.mlBelief90Scope ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round90.ts:168",
+   "key": "mlAssassin90",
+   "code": "const m = t.mlAssassin90 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round91.ts:51",
+   "key": "lookahead91",
+   "code": "const m = t.lookahead91 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round91.ts:53",
+   "key": "lookahead91Scope",
+   "code": "const rawScope = t.lookahead91Scope ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round92.ts:123",
+   "key": "infoCont92",
+   "code": "const mu = tuning.infoCont92 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round92.ts:124",
+   "key": "branch92",
+   "code": "const tau = tuning.branch92 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round92.ts:127",
+   "key": "infoScope92",
+   "code": "const scope = tuning.infoScope92 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round92.ts:186",
+   "key": "branch92Rule",
+   "code": "const sign = tau !== 0 ? branchSign(tuning.branch92Rule ?? 0, obs) : 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round92.ts:218",
+   "key": "tablePlan92",
+   "code": "const delta = tuning.tablePlan92 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round93.ts:129",
+   "key": "ironBite93",
+   "code": "const bits = tuning.ironBite93 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round93.ts:233",
+   "key": "exactCopyRoles93",
+   "code": "const rb = (tuning.exactCopyRoles93 ?? 0) || 7;"
+  },
+  {
+   "site": "packages/server/src/ai/Round94.ts:220",
+   "key": "redBreakScope94",
+   "code": "const scope = (tuning.redBreakScope94 ?? 0) || 3;"
+  },
+  {
+   "site": "packages/server/src/ai/Round94.ts:234",
+   "key": "redBreak94",
+   "code": "const delta = tuning.redBreak94 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round94.ts:281",
+   "key": "r12RespectScope94",
+   "code": "const scope = (tuning.r12RespectScope94 ?? 0) || 1;"
+  },
+  {
+   "site": "packages/server/src/ai/Round94.ts:292",
+   "key": "r12Respect94",
+   "code": "const delta = tuning.r12Respect94 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round94.ts:294",
+   "key": "r12RespectRoles94",
+   "code": "const rb = (tuning.r12RespectRoles94 ?? 0) || 7;"
+  },
+  {
+   "site": "packages/server/src/ai/Round95.ts:62",
+   "key": "neiHeiConsistency95",
+   "code": "if (!((tuning.neiHeiConsistency95 ?? 0) > 0) || camp(obs) !== 'good' || obs.publicLoyalView === true) return false;"
+  },
+  {
+   "site": "packages/server/src/ai/Round95.ts:76",
+   "key": "neiHeiConsistency95",
+   "code": "const delta = tuning.neiHeiConsistency95 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round96.ts:74",
+   "key": "ownViewRisk96",
+   "code": "const kappa = tuning.ownViewRisk96 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round96.ts:75",
+   "key": "ownViewRiskMode96",
+   "code": "const mode = tuning.ownViewRiskMode96 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round96.ts:143",
+   "key": "signal96",
+   "code": "const lambda = tuning.signal96 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round97.ts:55",
+   "key": "entropyCore97",
+   "code": "return Math.max(0, Math.floor(t.entropyCore97 ?? 0));"
+  },
+  {
+   "site": "packages/server/src/ai/Round97.ts:66",
+   "key": "entropyGamma97",
+   "code": "gamma: t.entropyGamma97 ?? 0,"
+  },
+  {
+   "site": "packages/server/src/ai/Round97.ts:68",
+   "key": "entropyCascade97",
+   "code": "cascade: (entropyMode97(t) & 16) !== 0 ? t.entropyCascade97 ?? 0 : 0,"
+  },
+  {
+   "site": "packages/server/src/ai/Round97.ts:112",
+   "key": "merlinCK97",
+   "code": "const ck = (tuning.merlinCK97 ?? 0) > 0 && obs.myRole === 'merlin';"
+  },
+  {
+   "site": "packages/server/src/ai/Round97.ts:113",
+   "key": "roleCK97",
+   "code": "const rk = Math.floor(tuning.roleCK97 ?? 0);"
+  },
+  {
+   "site": "packages/server/src/ai/Round97.ts:215",
+   "key": "merlinCK97",
+   "code": "const g0 = tuning.merlinCK97 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round98.ts:54",
+   "key": "overFail98a",
+   "code": "const mask = tuning.overFail98a ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round98.ts:84",
+   "key": "overFail98b",
+   "code": "if (!((tuning.overFail98b ?? 0) > 0)) return null;"
+  },
+  {
+   "site": "packages/server/src/ai/Round98.ts:122",
+   "key": "overFail98c",
+   "code": "const lambda = tuning.overFail98c ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round98.ts:146",
+   "key": "engineCopyGuard98",
+   "code": "const delta = tuning.engineCopyGuard98 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/Round98.ts:157",
+   "key": "engineCopyKeep98",
+   "code": "const keep = tuning.engineCopyKeep98 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/RsiRedBlue.ts:33",
+   "key": "poolNeiHeiRB",
+   "code": "if (!((tuning.poolNeiHeiRB ?? 0) > 0) || !vote) return false;"
+  },
+  {
+   "site": "packages/server/src/ai/RsiRedBlue.ts:39",
+   "key": "poolNeiHeiScopeRB",
+   "code": "const scope = tuning.poolNeiHeiScopeRB ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/RsiRedBlue.ts:52",
+   "key": "poolNeiHeiMixRB",
+   "code": "const q = tuning.poolNeiHeiMixRB ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/RsiRedBlue.ts:56",
+   "key": "poolNeiHeiRB",
+   "code": "if (p === null || !(p < tuning.poolNeiHeiRB)) return false;"
+  },
+  {
+   "site": "packages/server/src/ai/RsiRedBlue.ts:71",
+   "key": "spreadLeadRB",
+   "code": "const q = tuning.spreadLeadRB ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/RsiRedBlue.ts:73",
+   "key": "spreadLeadRolesRB",
+   "code": "const roles = (tuning.spreadLeadRolesRB ?? 0) || 3;"
+  },
+  {
+   "site": "packages/server/src/ai/RsiRedBlue.ts:103",
+   "key": "loyalMimicMerlinRB",
+   "code": "const q = tuning.loyalMimicMerlinRB ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/RsiRedBlue.ts:126",
+   "key": "redHideMidRB",
+   "code": "const p = tuning.redHideMidRB ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/RsiRedBlue.ts:144",
+   "key": "redLakeShowBadRB",
+   "code": "const p = tuning.redLakeShowBadRB ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/RsiRedBlue.ts:162",
+   "key": "redLakeFrameRB",
+   "code": "const frame = tuning.redLakeFrameRB ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/RsiRedBlue.ts:163",
+   "key": "redLakeCoverRB",
+   "code": "const cover = tuning.redLakeCoverRB ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/RsiRedBlueR3.ts:106",
+   "key": "merlinPivotalRB",
+   "code": "const theta = t.merlinPivotalRB ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/RsiRedBlueR3.ts:116",
+   "key": "merlinWithinLoyalRB",
+   "code": "const eps = obs.myRole === 'merlin' ? (t.merlinWithinLoyalRB ?? 0) : obs.myRole === 'percival' ? (t.percivalWithinLoyalRB ?? 0) : 0;"
+  },
+  {
+   "site": "packages/server/src/ai/RsiRedBlueR3.ts:116",
+   "key": "percivalWithinLoyalRB",
+   "code": "const eps = obs.myRole === 'merlin' ? (t.merlinWithinLoyalRB ?? 0) : obs.myRole === 'percival' ? (t.percivalWithinLoyalRB ?? 0) : 0;"
+  },
+  {
+   "site": "packages/server/src/ai/RsiRedBlueR3.ts:127",
+   "key": "merlinSecondOrderRB",
+   "code": "const k2 = t.merlinSecondOrderRB ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/RsiRedBlueR3.ts:139",
+   "key": "topTierCellRB",
+   "code": "const pTop = t.topTierCellRB ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/RsiRedBlueR3.ts:145",
+   "key": "bottomTierGuardRB",
+   "code": "const pBad = t.bottomTierGuardRB ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/RsiRedBlueR3.ts:155",
+   "key": "humanBlueVoteRB",
+   "code": "const p = t.humanBlueVoteRB ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/RsiRedBlueR3.ts:156",
+   "key": "humanBlueVoteRolesRB",
+   "code": "const roles = (t.humanBlueVoteRolesRB ?? 0) || 3;"
+  },
+  {
+   "site": "packages/server/src/ai/RsiRedBlueR3.ts:164",
+   "key": "humanRedVoteRB",
+   "code": "const p = t.humanRedVoteRB ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/RsiRedBlueR3.ts:170",
+   "key": "redBlueHabitRB",
+   "code": "const ph = t.redBlueHabitRB ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/RsiRedBlueR3.ts:176",
+   "key": "redPublicVoteRB",
+   "code": "const kappa = t.redPublicVoteRB ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/RsiRedBlueR3.ts:186",
+   "key": "noWhiteBeforeLeadRB",
+   "code": "const pw = t.noWhiteBeforeLeadRB ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/RsiRedBlueR3.ts:213",
+   "key": "redPublicCardRB",
+   "code": "const tau = t.redPublicCardRB ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/RsiRedBlueR3.ts:220",
+   "key": "topTierCellRB",
+   "code": "const pTop = t.topTierCellRB ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/RsiRedBlueR3.ts:227",
+   "key": "bottomTierGuardRB",
+   "code": "if ((t.bottomTierGuardRB ?? 0) > 0 && bad && (bad[1] === 1) === (card === 'fail') && hashR3(`bc|${key}`) < (t.bottomTierGuardRB ?? 0)) {"
+  },
+  {
+   "site": "packages/server/src/ai/RsiRedBlueR3.ts:231",
+   "key": "humanRedCardRB",
+   "code": "const p = t.humanRedCardRB ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:779",
+   "key": "thumbBlend74",
+   "code": "if ((opts.thumbBlend74 ?? 0) > 0 && obs.myRole === 'percival' && (obs.knownWizards ?? []).length === 2 && (obs.seatTeam ?? obs.myTeam) === '"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:795",
+   "key": "biteRead96",
+   "code": "const blendKey = `${(opts.blueVoteTemper ?? 0) > 0 ? `bvt${opts.blueVoteTemper}|` : ''}${(opts.copyWeight55 ?? 1) !== 1 ? `cd${opts.copyWeig"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:795",
+   "key": "copyFreq55b",
+   "code": "const blendKey = `${(opts.blueVoteTemper ?? 0) > 0 ? `bvt${opts.blueVoteTemper}|` : ''}${(opts.copyWeight55 ?? 1) !== 1 ? `cd${opts.copyWeig"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:795",
+   "key": "missionRole56",
+   "code": "const blendKey = `${(opts.blueVoteTemper ?? 0) > 0 ? `bvt${opts.blueVoteTemper}|` : ''}${(opts.copyWeight55 ?? 1) !== 1 ? `cd${opts.copyWeig"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:795",
+   "key": "missionScore68",
+   "code": "const blendKey = `${(opts.blueVoteTemper ?? 0) > 0 ? `bvt${opts.blueVoteTemper}|` : ''}${(opts.copyWeight55 ?? 1) !== 1 ? `cd${opts.copyWeig"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:795",
+   "key": "neiHeiRead95",
+   "code": "const blendKey = `${(opts.blueVoteTemper ?? 0) > 0 ? `bvt${opts.blueVoteTemper}|` : ''}${(opts.copyWeight55 ?? 1) !== 1 ? `cd${opts.copyWeig"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:795",
+   "key": "neiHeiRepeat98",
+   "code": "const blendKey = `${(opts.blueVoteTemper ?? 0) > 0 ? `bvt${opts.blueVoteTemper}|` : ''}${(opts.copyWeight55 ?? 1) !== 1 ? `cd${opts.copyWeig"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:795",
+   "key": "neiHeiRounds95",
+   "code": "const blendKey = `${(opts.blueVoteTemper ?? 0) > 0 ? `bvt${opts.blueVoteTemper}|` : ''}${(opts.copyWeight55 ?? 1) !== 1 ? `cd${opts.copyWeig"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:795",
+   "key": "r1HideBelief92",
+   "code": "const blendKey = `${(opts.blueVoteTemper ?? 0) > 0 ? `bvt${opts.blueVoteTemper}|` : ''}${(opts.copyWeight55 ?? 1) !== 1 ? `cd${opts.copyWeig"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:795",
+   "key": "winWhiten91",
+   "code": "const blendKey = `${(opts.blueVoteTemper ?? 0) > 0 ? `bvt${opts.blueVoteTemper}|` : ''}${(opts.copyWeight55 ?? 1) !== 1 ? `cd${opts.copyWeig"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:948",
+   "key": "copyFreq55b",
+   "code": "const copyFreq = blueSeat && opts.copyFreq55b === true;"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:952",
+   "key": "missionRole56",
+   "code": "const mr56 = blueSeat && opts.missionRole56 === true && obs.allPlayerIds.length === 10;"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:954",
+   "key": "missionScore68",
+   "code": "const ms68 = blueSeat && obs.allPlayerIds.length === 10 ? opts.missionScore68 ?? 0 : 0;"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:958",
+   "key": "neiHeiRead95",
+   "code": "const nh95 = blueSeat ? Math.max(0, opts.neiHeiRead95 ?? 0) : 0;"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:959",
+   "key": "neiHeiRounds95",
+   "code": "const nh95r3 = nh95 > 0 && opts.neiHeiRounds95 === 3;"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:961",
+   "key": "biteRead96",
+   "code": "const bt96 = blueSeat ? Math.max(0, opts.biteRead96 ?? 0) : 0;"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:963",
+   "key": "neiHeiRepeat98",
+   "code": "const nr98 = blueSeat ? Math.max(0, opts.neiHeiRepeat98 ?? 0) : 0;"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:964",
+   "key": "winWhiten91",
+   "code": "const ww91 = blueSeat ? Math.min(1, opts.winWhiten91 ?? 0) : 0;"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:967",
+   "key": "recursiveRead92",
+   "code": "const rr92 = blueSeat && obs.myRole === 'loyal' ? opts.recursiveRead92 ?? 0 : 0;"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:969",
+   "key": "r1HideBelief92",
+   "code": "const r1Hide92 = blueSeat ? Math.min(1, Math.max(0, opts.r1HideBelief92 ?? 0)) : 0;"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:979",
+   "key": "worldDM89",
+   "code": "const dm89 = dm89Loyal || dm89Perc ? opts.worldDM89! : null;"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1333",
+   "key": "merlinDoomedPublic",
+   "code": "const m = t.merlinDoomedPublic ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1335",
+   "key": "merlinDoomedAvoidMix",
+   "code": "const q = t.merlinDoomedAvoidMix ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1338",
+   "key": "merlinDoomedPublicHalf",
+   "code": "if (m >= 3) return { merlinEarlyStrict: true, merlinEarlyMix: t.merlinDoomedPublicHalf === true ? 0.5 : 0, merlinEarlyMixRound: m === 3 ? 1 "
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1339",
+   "key": "merlinDoomedPublicHalf",
+   "code": "if (t.merlinDoomedPublicHalf === true) return { merlinEarlyStrict: true, merlinEarlyMix: 0.5 };"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1403",
+   "key": "beliefRecalib",
+   "code": "const r = RECALIB_48[t.beliefRecalib ?? 0];"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1404",
+   "key": "beliefConventionTremble",
+   "code": "const eps = t.beliefConventionTremble ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1405",
+   "key": "trembleConventions56b",
+   "code": "const mask = t.trembleConventions56b ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1442",
+   "key": "bayesThumbRoles",
+   "code": "thumbRoles: t.bayesThumbRoles === true,"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1446",
+   "key": "merlinZoneSignal",
+   "code": "zoneMerlin: t.merlinZoneSignal === true,"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1449",
+   "key": "beliefBotTablesNext",
+   "code": "botTablesNext: t.beliefBotTablesNext === true,"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1450",
+   "key": "beliefBotMissionNext",
+   "code": "botMissionNext: t.beliefBotMissionNext === true,"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1452",
+   "key": "percivalMorganaR1",
+   "code": "morganaR1: t.percivalMorganaR1 === true,"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1454",
+   "key": "beliefBiteCell",
+   "code": "biteCell: t.beliefBiteCell ?? 0,"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1457",
+   "key": "beliefStrongParts",
+   "code": "...((t.beliefStrongParts ?? 0) > 0 ? { strongParts: t.beliefStrongParts } : {}),"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1458",
+   "key": "beliefPolicyVotes",
+   "code": "policyVotes: t.beliefPolicyVotes === true,"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1462",
+   "key": "beliefRecursive",
+   "code": "...((t.beliefRecursive ?? 0) > 0 ? { recursive: t.beliefRecursive, recursiveLevel0: bayesOptionsOf({ ...t, beliefRecursive: 0, beliefLeadRec"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1462",
+   "key": "beliefRecursiveNoLead",
+   "code": "...((t.beliefRecursive ?? 0) > 0 ? { recursive: t.beliefRecursive, recursiveLevel0: bayesOptionsOf({ ...t, beliefRecursive: 0, beliefLeadRec"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1463",
+   "key": "beliefRecursive",
+   "code": "...((t.beliefRecursive ?? 0) <= 0 && (t.beliefLeadRecursive ?? 0) > 0"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1466",
+   "key": "beliefLeadTemper",
+   "code": "...leadTemperOf(t.beliefLeadTemper ?? 0),"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1467",
+   "key": "ownViewKeep",
+   "code": "...((t.ownView ?? 0) > 0 || (t.ownViewKeep ?? 0) > 0 ? { ownView: { sigma: t.ownView ?? 0, keep: t.ownViewKeep ?? 0, scope: Math.max(1, t.ow"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1467",
+   "key": "ownViewRounds",
+   "code": "...((t.ownView ?? 0) > 0 || (t.ownViewKeep ?? 0) > 0 ? { ownView: { sigma: t.ownView ?? 0, keep: t.ownViewKeep ?? 0, scope: Math.max(1, t.ow"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1467",
+   "key": "ownViewScope",
+   "code": "...((t.ownView ?? 0) > 0 || (t.ownViewKeep ?? 0) > 0 ? { ownView: { sigma: t.ownView ?? 0, keep: t.ownViewKeep ?? 0, scope: Math.max(1, t.ow"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1469",
+   "key": "beliefThumbNoStain",
+   "code": "...(t.beliefThumbNoStain === true && !((t.percivalRead39 ?? 0) > 0) ? { thumbNoStain: true } : {}),"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1471",
+   "key": "thumbBlend74",
+   "code": "...(t.percivalRead39 !== 1 && (t.thumbBlend74 ?? 0) > 0 ? { thumbBlend74: Math.min(t.thumbBlend74 as number, 1) } : {}),"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1472",
+   "key": "beliefPendingProposal",
+   "code": "...(t.beliefPendingProposal === true ? { pendingProposal: true } : {}),"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1473",
+   "key": "beliefPendingProposal",
+   "code": "...(t.beliefPendingProposal === true && (t.beliefPendingSkip43 ?? 0) > 0 ? { pendingSkip: t.beliefPendingSkip43 } : {}),"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1473",
+   "key": "beliefPendingSkip43",
+   "code": "...(t.beliefPendingProposal === true && (t.beliefPendingSkip43 ?? 0) > 0 ? { pendingSkip: t.beliefPendingSkip43 } : {}),"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1474",
+   "key": "beliefLakeCal40",
+   "code": "...((t.beliefLakeCal40 ?? 0) > 0 && t.beliefLakeCal40 !== 1 ? { lakeCal: t.beliefLakeCal40 } : {}),"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1475",
+   "key": "beliefLakeIso41",
+   "code": "...((t.beliefLakeIso41 ?? 0) > 0 ? { lakeIso: true } : {}),"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1476",
+   "key": "beliefLakePick45",
+   "code": "...((t.beliefLakePick45 ?? 0) > 0 ? { lakePick: t.beliefLakePick45 } : {}),"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1479",
+   "key": "lakePickSuspicion50",
+   "code": "...((t.lakePickSuspicion50 ?? 0) > 0 ? { lakeSusp50: t.lakePickSuspicion50 } : {}),"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1480",
+   "key": "copyDiscount55",
+   "code": "...((t.copyDiscount55 ?? 0) > 0 ? { copyWeight55: 1 - Math.min(1, t.copyDiscount55 ?? 0) } : {}),"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1481",
+   "key": "blueVoteTemper57",
+   "code": "...((t.blueVoteTemper57 ?? 0) > 0 && (t.blueVoteTemper57 ?? 0) < 1 ? { blueVoteTemper: t.blueVoteTemper57 } : {}),"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1482",
+   "key": "copyRepeat55b",
+   "code": "...((t.copyRepeat55b ?? 0) > 0 ? { copyRepeatWeight55b: 1 - Math.min(1, t.copyRepeat55b ?? 0) } : {}),"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1483",
+   "key": "copyFreq55b",
+   "code": "...((t.copyFreq55b ?? 0) > 0 ? { copyFreq55b: true } : {}),"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1484",
+   "key": "loyalCopyCap63",
+   "code": "...((t.loyalCopyCap63 ?? 0) > 0 ? { copyCap63: t.loyalCopyCap63 } : {}),"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1485",
+   "key": "missionRole56",
+   "code": "...((t.missionRole56 ?? 0) > 0 ? { missionRole56: true } : {}),"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1486",
+   "key": "missionScore68",
+   "code": "...((t.missionScore68 ?? 0) > 0 ? { missionScore68: t.missionScore68 } : {}),"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1488",
+   "key": "neiHeiRead95",
+   "code": "...((t.neiHeiRead95 ?? 0) > 0 ? { neiHeiRead95: t.neiHeiRead95, ...(t.neiHeiRounds95 === 3 ? { neiHeiRounds95: 3 } : {}) } : {}),"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1488",
+   "key": "neiHeiRounds95",
+   "code": "...((t.neiHeiRead95 ?? 0) > 0 ? { neiHeiRead95: t.neiHeiRead95, ...(t.neiHeiRounds95 === 3 ? { neiHeiRounds95: 3 } : {}) } : {}),"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1489",
+   "key": "biteRead96",
+   "code": "...((t.biteRead96 ?? 0) > 0 ? { biteRead96: t.biteRead96 } : {}),"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1490",
+   "key": "neiHeiRepeat98",
+   "code": "...((t.neiHeiRepeat98 ?? 0) > 0 ? { neiHeiRepeat98: t.neiHeiRepeat98 } : {}),"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1491",
+   "key": "winWhiten91",
+   "code": "...((t.winWhiten91 ?? 0) > 0 ? { winWhiten91: t.winWhiten91 } : {}),"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1492",
+   "key": "recursiveRead92",
+   "code": "...((t.recursiveRead92 ?? 0) > 0 ? { recursiveRead92: t.recursiveRead92 } : {}),"
+  },
+  {
+   "site": "packages/server/src/ai/belief/BayesBelief.ts:1493",
+   "key": "r1HideBelief92",
+   "code": "...((t.r1HideBelief92 ?? 0) > 0 ? { r1HideBelief92: t.r1HideBelief92 } : {}),"
+  },
+  {
+   "site": "packages/server/src/ai/explain.ts:808",
+   "key": "assassinNeedTwo73",
+   "code": "const evidence = visibleRedEvidence(obs, candidates, tuning.assassinIgnoreDoomed, (tuning.assassinReuseRead ?? 0) >= 1, ((tuning.assassinNee"
+  },
+  {
+   "site": "packages/server/src/ai/forward/ForwardAgent.ts:848",
+   "key": "entropyCore97",
+   "code": "if ((this.baseline.tuning.entropyCore97 ?? 0) > 0) {"
+  },
+  {
+   "site": "packages/server/src/ai/forward/ForwardAgent.ts:854",
+   "key": "entropyCore97",
+   "code": "} else if (a.type === 'assassinate' && ((this.baseline.tuning.entropyCore97 ?? 0) & 8) !== 0) {"
+  },
+  {
+   "site": "packages/server/src/ai/forward/ForwardAgent.ts:885",
+   "key": "goLike56",
+   "code": "const alt = this.decide(goLike56Obs(obs, ((this.baseline.tuning.goLike56 ?? 0) & 16) !== 0));"
+  },
+  {
+   "site": "packages/server/src/ai/forward/ForwardAgent.ts:908",
+   "key": "r1ReuseRate49",
+   "code": "if (act.type === 'team_select' && (this.baseline.tuning.r1ReuseRate49 ?? 0) > 0) {"
+  },
+  {
+   "site": "packages/server/src/ai/forward/ForwardAgent.ts:989",
+   "key": "r1ReuseRate49",
+   "code": "if ((this.baseline.tuning.r1ReuseRate49 ?? 0) > 0) {"
+  },
+  {
+   "site": "packages/server/src/ai/forward/ForwardAgent.ts:998",
+   "key": "failedReuse54",
+   "code": "if ((this.baseline.tuning.failedReuse54 ?? 0) > 0) {"
+  },
+  {
+   "site": "packages/server/src/ai/forward/ForwardAgent.ts:1195",
+   "key": "issue238Ai04",
+   "code": "if (d.action.type === 'team_vote' && !d.action.vote && ((this.baseline.tuning.issue238Ai04 ?? 0) & 1) !== 0) {"
+  },
+  {
+   "site": "packages/server/src/ai/forward/ForwardAgent.ts:1207",
+   "key": "loyalSetPick",
+   "code": "if (d0.action.type !== 'team_select' || !((this.baseline.tuning.loyalSetPick ?? 0) > 0)) return d0;"
+  },
+  {
+   "site": "packages/server/src/ai/forward/ForwardAgent.ts:1222",
+   "key": "redHumanVote",
+   "code": "if ((t.redHumanVote ?? 0) > 0 && !leaderSelfApproveReason(t, obs) && !oberonMatchPointReject(t, obs)"
+  },
+  {
+   "site": "packages/server/src/ai/forward/ForwardAgent.ts:1237",
+   "key": "merlinInnerBlackShield87",
+   "code": "&& (this.baseline.tuning.merlinInnerBlackShield87 ?? 0) > 0) {"
+  },
+  {
+   "site": "packages/server/src/ai/forward/ForwardAgent.ts:1244",
+   "key": "poolNeiHeiRB",
+   "code": "if (d.action.type === 'team_vote' && d.action.vote && (this.baseline.tuning.poolNeiHeiRB ?? 0) > 0"
+  },
+  {
+   "site": "packages/server/src/ai/forward/ForwardAgent.ts:1250",
+   "key": "loyalMimicMerlinRB",
+   "code": "if (d.action.type === 'team_vote' && d.action.vote && (this.baseline.tuning.loyalMimicMerlinRB ?? 0) > 0"
+  },
+  {
+   "site": "packages/server/src/ai/forward/ForwardAgent.ts:1256",
+   "key": "spreadLeadRB",
+   "code": "if (d.action.type === 'team_select' && (this.baseline.tuning.spreadLeadRB ?? 0) > 0) {"
+  },
+  {
+   "site": "packages/server/src/ai/forward/ForwardAgent.ts:1265",
+   "key": "wcRbrR4WC",
+   "code": "if (d.action.type === 'team_select' && (this.baseline.tuning.wcRbrR4WC ?? 0) > 0) {"
+  },
+  {
+   "site": "packages/server/src/ai/forward/ForwardAgent.ts:1273",
+   "key": "wcNoNextTailWC",
+   "code": "if (d.action.type === 'team_select' && (this.baseline.tuning.wcNoNextTailWC ?? 0) > 0) {"
+  },
+  {
+   "site": "packages/server/src/ai/forward/ForwardAgent.ts:1282",
+   "key": "redHideMidRB",
+   "code": "if (d.action.type === 'quest_vote' && d.action.vote === 'fail' && (this.baseline.tuning.redHideMidRB ?? 0) > 0"
+  },
+  {
+   "site": "packages/server/src/ai/forward/ForwardAgent.ts:1449",
+   "key": "redKeyCrowd69",
+   "code": "if (forced === true && (this.baseline.tuning.redKeyCrowd69 ?? 0) > 0 && !redKeyWhiteVote(this.baseline.tuning, obs) && redKeyCrowd69(this.ba"
+  },
+  {
+   "site": "packages/server/src/ai/forward/ForwardAgent.ts:1599",
+   "key": "merlinKeyApprove42",
+   "code": "const keyAlone = keyApprove && ((this.baseline.tuning.merlinKeyApprove42 ?? 0) & 8) !== 0;"
+  },
+  {
+   "site": "packages/server/src/ai/forward/ForwardAgent.ts:1703",
+   "key": "percivalLoyalStyle",
+   "code": "if (this.baseline.tuning.percivalLoyalStyle && obs.myRole === 'percival' && d.action.type === 'team_select') {"
+  },
+  {
+   "site": "packages/server/src/ai/forward/ForwardAgent.ts:1739",
+   "key": "merlinPublicPipeline",
+   "code": "if ((this.baseline.tuning.merlinPublicPipeline ?? 0) >= 2 && merlinPublicPipelineOn(this.baseline.tuning, obs)) {"
+  },
+  {
+   "site": "packages/server/src/ai/forward/ForwardAgent.ts:1821",
+   "key": "merlinZoneSignal",
+   "code": "if (this.baseline.tuning.merlinZoneSignal && obs.myRole === 'merlin' && d.action.type === 'team_select'"
+  },
+  {
+   "site": "packages/server/src/ai/forward/ForwardAgent.ts:2026",
+   "key": "teamPassRank",
+   "code": "decisionType === 'team_vote' && this.baseline.tuning.teamPassRank > 0 &&"
+  },
+  {
+   "site": "packages/server/src/ai/forward/ForwardAgent.ts:2435",
+   "key": "reuseByVotes",
+   "code": "? teamReusePlan(obs, this.belief, this.baseline.tuning.reuseByVotes === true, leadConsistentSkip(this.baseline.tuning, obs))"
+  },
+  {
+   "site": "packages/server/src/ai/forward/ForwardAgent.ts:2467",
+   "key": "goodLeaderWorldPick",
+   "code": "const worldPick = decisionType === 'team_select' && this.baseline.tuning.goodLeaderWorldPick > 0"
+  },
+  {
+   "site": "packages/server/src/ai/forward/ForwardAgent.ts:3166",
+   "key": "redSelfOnTeam",
+   "code": "const selfRedOn = this.baseline.tuning.redSelfOnTeam || (this.baseline.tuning.redSelfOnTeamHalf && halfOf(`${obs.myPlayerId}|${obs.currentRo"
+  },
+  {
+   "site": "packages/server/src/ai/forward/ForwardAgent.ts:3166",
+   "key": "redSelfOnTeamHalf",
+   "code": "const selfRedOn = this.baseline.tuning.redSelfOnTeam || (this.baseline.tuning.redSelfOnTeamHalf && halfOf(`${obs.myPlayerId}|${obs.currentRo"
+  },
+  {
+   "site": "packages/server/src/ai/forward/ForwardAgent.ts:3656",
+   "key": "goodLeaderWorldPick",
+   "code": "if (!(tuning.goodLeaderWorldPick > 0) || obs.myTeam !== 'good' || (obs.currentRound ?? 1) < 3) return null;"
+  },
+  {
+   "site": "packages/server/src/ai/info/read97.ts:14",
+   "key": "entropyCore97",
+   "code": "if ((Math.floor(t.entropyCore97 ?? 0) & 1) === 0) return t;"
+  },
+  {
+   "site": "packages/server/src/ai/info/read97.ts:17",
+   "key": "biteRead96",
+   "code": "biteRead96: (t.biteRead96 ?? 0) > 0 ? t.biteRead96 : READ97.biteRead96,"
+  },
+  {
+   "site": "packages/server/src/ai/info/read97.ts:18",
+   "key": "copyDiscount55",
+   "code": "copyDiscount55: (t.copyDiscount55 ?? 0) > 0 ? t.copyDiscount55 : READ97.copyDiscount55,"
+  },
+  {
+   "site": "packages/server/src/ai/info/read97.ts:19",
+   "key": "neiHeiRead95",
+   "code": "neiHeiRead95: (t.neiHeiRead95 ?? 0) > 0 ? t.neiHeiRead95 : READ97.neiHeiRead95,"
+  },
+  {
+   "site": "packages/server/src/ai/invariants/AuditAgent.ts:139",
+   "key": "assassinNeedTwo73",
+   "code": "rec.assassinNeedTwo73 = this.base.tuning.assassinNeedTwo73 ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/invariants/checks.ts:622",
+   "key": "assassinNeedTwo73",
+   "code": "const needTwoRead = ((rec.assassinNeedTwo73 ?? 0) & 1) !== 0 && obs.allEvilRoles !== undefined;"
+  },
+  {
+   "site": "packages/server/src/ai/wikicov/DoubleTail.ts:18",
+   "key": "wcDoubleTailWC",
+   "code": "const delta = tuning.wcDoubleTailWC ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/wikicov/ExposedWhite.ts:28",
+   "key": "wcExposedWhiteWC",
+   "code": "const bits = tuning.wcExposedWhiteWC ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/wikicov/NoNextTail.ts:34",
+   "key": "wcNoNextTailWC",
+   "code": "const bits = tuning.wcNoNextTailWC ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/wikicov/OberonHide.ts:19",
+   "key": "wcOberonHideWC",
+   "code": "const bits = tuning.wcOberonHideWC ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/wikicov/RbrR4.ts:22",
+   "key": "wcRbrR4WC",
+   "code": "const k = tuning.wcRbrR4WC ?? 0;"
+  },
+  {
+   "site": "packages/server/src/ai/wikicov/SourceRead.ts:42",
+   "key": "wcSourceReadWC",
+   "code": "if (!((tuning.wcSourceReadWC ?? 0) > 0) || obs.myRole !== 'assassin') return null;"
+  },
+  {
+   "site": "packages/server/src/ai/wikicov/TailLake.ts:28",
+   "key": "wcTailLakeWC",
+   "code": "const theta = tuning.wcTailLakeWC ?? 0;"
+  }
+ ],
+ "keep": [
+  {
+   "key": "assassinFailReuse86",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:462",
+    "docs/ai/rsi/redblue/ibr_catalog.json:467",
+    "docs/ai/rsi/redblue/ibr_state_r2.json:2319",
+    "docs/ai/rsi/redblue/ibr_state_r2.json:2363",
+    "docs/ai/rsi/redblue/ibr_state_r2.json:2407",
+    "docs/ai/rsi/redblue/ibr_state_r2.json:2451"
+   ]
+  },
+  {
+   "key": "assassinLakeRead",
+   "default": 0,
+   "groups": [
+    "競技場"
+   ],
+   "sources": [
+    "packages/server/src/ai/league/exploiterProfiles.ts:161"
+   ]
+  },
+  {
+   "key": "assassinPath61",
+   "default": 0,
+   "groups": [
+    "真人桌"
+   ],
+   "sources": [
+    "packages/server/src/ai/humanProfile.ts:57",
+    "packages/server/src/ai/humanProfile.ts:166"
+   ]
+  },
+  {
+   "key": "assassinTierSoft86",
+   "default": 0,
+   "groups": [
+    "RSI",
+    "競技場"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/gen1.json:11",
+    "docs/ai/rsi/redblue/gen1_meta.json:54",
+    "packages/server/src/ai/league/exploiterProfiles.ts:162"
+   ]
+  },
+  {
+   "key": "assassinVoteEps",
+   "default": 0,
+   "groups": [
+    "競技場"
+   ],
+   "sources": [
+    "packages/server/src/ai/league/exploiterProfiles.ts:160"
+   ]
+  },
+  {
+   "key": "beliefPolicyVotes",
+   "default": false,
+   "groups": [
+    "個人騎士"
+   ],
+   "sources": [
+    "packages/server/src/arena/knightAgent.ts:208"
+   ]
+  },
+  {
+   "key": "blueVoteTemper57",
+   "default": 0,
+   "groups": [
+    "真人桌"
+   ],
+   "sources": [
+    "packages/server/src/ai/humanProfile.ts:57",
+    "packages/server/src/ai/humanProfile.ts:166",
+    "packages/server/src/ai/humanProfile.ts:186",
+    "packages/server/src/ai/humanProfile.ts:188"
+   ]
+  },
+  {
+   "key": "bottomTierGuardRB",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:667",
+    "docs/ai/rsi/redblue/ibr_catalog.json:673",
+    "docs/ai/rsi/redblue/ibr_catalog.json:676",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1488",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1494",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1497"
+   ]
+  },
+  {
+   "key": "copyDiscount55",
+   "default": 0,
+   "groups": [
+    "真人桌"
+   ],
+   "sources": [
+    "packages/server/src/ai/humanProfile.ts:57",
+    "packages/server/src/ai/humanProfile.ts:166"
+   ]
+  },
+  {
+   "key": "copyFreq55b",
+   "default": 0,
+   "groups": [
+    "真人桌"
+   ],
+   "sources": [
+    "packages/server/src/ai/humanProfile.ts:57"
+   ]
+  },
+  {
+   "key": "copyRepeat55b",
+   "default": 0,
+   "groups": [
+    "真人桌"
+   ],
+   "sources": [
+    "packages/server/src/ai/humanProfile.ts:57"
+   ]
+  },
+  {
+   "key": "earlyGoOn84",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:998",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1003",
+    "docs/ai/rsi/redblue/ibr_state.json:905",
+    "docs/ai/rsi/redblue/ibr_state.json:4250",
+    "docs/ai/rsi/redblue/ibr_state.json:5244",
+    "docs/ai/rsi/redblue/ibr_state_r2.json:3378"
+   ]
+  },
+  {
+   "key": "goLike56",
+   "default": 0,
+   "groups": [
+    "真人桌"
+   ],
+   "sources": [
+    "packages/server/src/ai/humanProfile.ts:57",
+    "packages/server/src/ai/humanProfile.ts:166"
+   ]
+  },
+  {
+   "key": "goodLakeTieSpread",
+   "default": false,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:1124",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1129",
+    "docs/ai/rsi/redblue/ibr_state.json:1183",
+    "docs/ai/rsi/redblue/ibr_state.json:2174",
+    "docs/ai/rsi/redblue/ibr_state.json:3397",
+    "docs/ai/rsi/redblue/ibr_state.json:4459"
+   ]
+  },
+  {
+   "key": "humanBlueVoteRB",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:1197",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1208",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1212",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:5186",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:10868",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:16371"
+   ]
+  },
+  {
+   "key": "humanBlueVoteRolesRB",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:1202",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1209",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:5186",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:10868",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:16371",
+    "docs/ai/rsi/redblue/ibr_state_r3b.json:5201"
+   ]
+  },
+  {
+   "key": "humanRedCardRB",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:502",
+    "docs/ai/rsi/redblue/ibr_catalog.json:509",
+    "docs/ai/rsi/redblue/ibr_catalog.json:512",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:1785",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:7135",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:12722"
+   ]
+  },
+  {
+   "key": "humanRedVoteRB",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:478",
+    "docs/ai/rsi/redblue/ibr_catalog.json:486",
+    "docs/ai/rsi/redblue/ibr_catalog.json:489",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:2142",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:6368",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:6419"
+   ]
+  },
+  {
+   "key": "innerBlackBar84",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:983",
+    "docs/ai/rsi/redblue/ibr_catalog.json:989"
+   ]
+  },
+  {
+   "key": "lakeChain68",
+   "default": 0,
+   "groups": [
+    "RSI",
+    "真人桌"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:1138",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1144",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1148",
+    "docs/ai/rsi/redblue/ibr_state.json:859",
+    "docs/ai/rsi/redblue/ibr_state.json:1321",
+    "docs/ai/rsi/redblue/ibr_state.json:1942"
+   ]
+  },
+  {
+   "key": "lakePickSuspicion50",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/gen1.json:19",
+    "docs/ai/rsi/redblue/gen1_meta.json:72",
+    "docs/ai/rsi/redblue/gen2.json:16",
+    "docs/ai/rsi/redblue/gen2.json:17",
+    "docs/ai/rsi/redblue/gen2.json:19",
+    "docs/ai/rsi/redblue/gen2.json:20"
+   ]
+  },
+  {
+   "key": "lakeUntainted51",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:1159",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1164",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1168",
+    "docs/ai/rsi/redblue/ibr_state.json:951",
+    "docs/ai/rsi/redblue/ibr_state.json:2011"
+   ]
+  },
+  {
+   "key": "loyalMimicMerlinRB",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:1013",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1024",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1029",
+    "docs/ai/rsi/redblue/ibr_state_r2.json:1481",
+    "docs/ai/rsi/redblue/ibr_state_r2.json:1703",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:3758"
+   ]
+  },
+  {
+   "key": "loyalR2Reuse",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/gen1.json:16",
+    "docs/ai/rsi/redblue/gen1_meta.json:63"
+   ]
+  },
+  {
+   "key": "loyalSetPick",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:798",
+    "docs/ai/rsi/redblue/ibr_catalog.json:805",
+    "docs/ai/rsi/redblue/ibr_catalog.json:809",
+    "docs/ai/rsi/redblue/ibr_state.json:1160",
+    "docs/ai/rsi/redblue/ibr_state.json:2312",
+    "docs/ai/rsi/redblue/ibr_state.json:3165"
+   ]
+  },
+  {
+   "key": "merlinCK97",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:1245",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1252",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1255"
+   ]
+  },
+  {
+   "key": "merlinCover77",
+   "default": 0,
+   "groups": [
+    "RSI",
+    "個人騎士",
+    "競技場"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:761",
+    "docs/ai/rsi/redblue/ibr_catalog.json:766",
+    "docs/ai/rsi/redblue/ibr_final.json:21",
+    "docs/ai/rsi/redblue/ibr_state.json:75",
+    "docs/ai/rsi/redblue/ibr_state.json:78",
+    "docs/ai/rsi/redblue/ibr_state.json:95"
+   ]
+  },
+  {
+   "key": "merlinInnerBlackShield87",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/gen1.json:17",
+    "docs/ai/rsi/redblue/gen1_meta.json:66"
+   ]
+  },
+  {
+   "key": "merlinLakeLoyal",
+   "default": false,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:1081",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1086",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1091",
+    "docs/ai/rsi/redblue/ibr_state.json:222",
+    "docs/ai/rsi/redblue/ibr_state.json:1137",
+    "docs/ai/rsi/redblue/ibr_state.json:1142"
+   ]
+  },
+  {
+   "key": "merlinLakeMix82",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:1101",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1108",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1112",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1392",
+    "docs/ai/rsi/redblue/ibr_final.json:22",
+    "docs/ai/rsi/redblue/ibr_state.json:75"
+   ]
+  },
+  {
+   "key": "merlinLoyalFree80",
+   "default": 0,
+   "groups": [
+    "RSI",
+    "真人桌"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:776",
+    "docs/ai/rsi/redblue/ibr_catalog.json:782",
+    "docs/ai/rsi/redblue/ibr_catalog.json:786",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1391",
+    "docs/ai/rsi/redblue/ibr_state.json:2220",
+    "docs/ai/rsi/redblue/ibr_state.json:4436"
+   ]
+  },
+  {
+   "key": "merlinOwnRank58",
+   "default": 0,
+   "groups": [
+    "真人桌"
+   ],
+   "sources": [
+    "packages/server/src/ai/humanProfile.ts:57",
+    "packages/server/src/ai/humanProfile.ts:166"
+   ]
+  },
+  {
+   "key": "merlinPivotalRB",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:1282",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1290",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1293",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:5084",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:10766",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:16065"
+   ]
+  },
+  {
+   "key": "merlinReuseSkip",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:690",
+    "docs/ai/rsi/redblue/ibr_catalog.json:697",
+    "docs/ai/rsi/redblue/ibr_catalog.json:701",
+    "docs/ai/rsi/redblue/ibr_state.json:1114",
+    "docs/ai/rsi/redblue/ibr_state.json:2151",
+    "docs/ai/rsi/redblue/ibr_state.json:3374"
+   ]
+  },
+  {
+   "key": "merlinSecondOrderRB",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:1445",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1452",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1455",
+    "packages/server/src/ai/RsiRedBlueR3.ts:45",
+    "packages/server/src/ai/RsiRedBlueR3.ts:127"
+   ]
+  },
+  {
+   "key": "merlinTierCover82",
+   "default": 0,
+   "groups": [
+    "RSI",
+    "競技場"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/gen1.json:18",
+    "docs/ai/rsi/redblue/gen1_meta.json:69",
+    "docs/ai/rsi/redblue/gen2.json:20",
+    "docs/ai/rsi/redblue/gen2_meta.json:70",
+    "docs/ai/rsi/redblue/ibr_catalog.json:738",
+    "docs/ai/rsi/redblue/ibr_catalog.json:745"
+   ]
+  },
+  {
+   "key": "merlinVoteCover",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:901",
+    "docs/ai/rsi/redblue/ibr_catalog.json:906",
+    "docs/ai/rsi/redblue/ibr_catalog.json:912",
+    "docs/ai/rsi/redblue/ibr_catalog.json:916",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:9030",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:9035"
+   ]
+  },
+  {
+   "key": "merlinWithinLoyalRB",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:1375",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1382",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1385",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1401",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1408",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1411"
+   ]
+  },
+  {
+   "key": "missionRole56",
+   "default": 0,
+   "groups": [
+    "真人桌"
+   ],
+   "sources": [
+    "packages/server/src/ai/humanProfile.ts:57",
+    "packages/server/src/ai/humanProfile.ts:166"
+   ]
+  },
+  {
+   "key": "mlBelief90",
+   "default": 0,
+   "groups": [
+    "真人桌"
+   ],
+   "sources": [
+    "packages/server/src/ai/humanProfile.ts:57",
+    "packages/server/src/ai/humanProfile.ts:166"
+   ]
+  },
+  {
+   "key": "neiHeiRead95",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/gen1.json:20",
+    "docs/ai/rsi/redblue/gen1_meta.json:75",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1179",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1186"
+   ]
+  },
+  {
+   "key": "noWhiteBeforeLeadRB",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:547",
+    "docs/ai/rsi/redblue/ibr_catalog.json:553",
+    "docs/ai/rsi/redblue/ibr_catalog.json:556",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1224",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1230",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1233"
+   ]
+  },
+  {
+   "key": "oberonNormalVote",
+   "default": false,
+   "groups": [
+    "真人桌"
+   ],
+   "sources": [
+    "packages/server/src/ai/humanProfile.ts:57",
+    "packages/server/src/ai/humanProfile.ts:166"
+   ]
+  },
+  {
+   "key": "oberonR1AlwaysFail64",
+   "default": 0,
+   "groups": [
+    "個人騎士",
+    "競技場"
+   ],
+   "sources": [
+    "packages/server/src/ai/league/exploiterProfiles.ts:184",
+    "packages/server/src/arena/knights.generated.json:31",
+    "packages/server/src/arena/knights.generated.json:3554",
+    "packages/server/src/arena/knights.generated.json:5318",
+    "packages/server/src/arena/knights.generated.json:10577",
+    "packages/server/src/arena/knights.generated.json:12338"
+   ]
+  },
+  {
+   "key": "onTeamVote59",
+   "default": 0,
+   "groups": [
+    "真人桌"
+   ],
+   "sources": [
+    "packages/server/src/ai/humanProfile.ts:57",
+    "packages/server/src/ai/humanProfile.ts:166"
+   ]
+  },
+  {
+   "key": "percivalLoyalStyle",
+   "default": false,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:821",
+    "docs/ai/rsi/redblue/ibr_catalog.json:826",
+    "docs/ai/rsi/redblue/ibr_state.json:1022",
+    "docs/ai/rsi/redblue/ibr_state.json:2266",
+    "docs/ai/rsi/redblue/ibr_state.json:3305",
+    "docs/ai/rsi/redblue/ibr_state.json:4505"
+   ]
+  },
+  {
+   "key": "percivalWithinLoyalRB",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:1423",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1430",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1433",
+    "packages/server/src/ai/RsiRedBlueR3.ts:45",
+    "packages/server/src/ai/RsiRedBlueR3.ts:116"
+   ]
+  },
+  {
+   "key": "poolNeiHeiMixRB",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/gen2.json:21",
+    "docs/ai/rsi/redblue/gen2_meta.json:74",
+    "docs/ai/rsi/redblue/ibr_catalog.json:870",
+    "docs/ai/rsi/redblue/ibr_catalog.json:885",
+    "docs/ai/rsi/redblue/ibr_catalog.json:894",
+    "docs/ai/rsi/redblue/ibr_state.json:1229"
+   ]
+  },
+  {
+   "key": "poolNeiHeiRB",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/gen1.json:15",
+    "docs/ai/rsi/redblue/gen1_meta.json:60",
+    "docs/ai/rsi/redblue/gen2.json:21",
+    "docs/ai/rsi/redblue/gen2_meta.json:73",
+    "docs/ai/rsi/redblue/ibr_catalog.json:864",
+    "docs/ai/rsi/redblue/ibr_catalog.json:884"
+   ]
+  },
+  {
+   "key": "poolNeiHeiScopeRB",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:876",
+    "docs/ai/rsi/redblue/ibr_catalog.json:886",
+    "docs/ai/rsi/redblue/ibr_state.json:1229",
+    "docs/ai/rsi/redblue/ibr_state.json:2335",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:5135",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:10817"
+   ]
+  },
+  {
+   "key": "r1ReuseRate49",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/gen2.json:18",
+    "docs/ai/rsi/redblue/gen2.json:19",
+    "docs/ai/rsi/redblue/gen2_meta.json:62",
+    "docs/ai/rsi/redblue/gen2_meta.json:66",
+    "docs/ai/rsi/redblue/ibr_catalog.json:713",
+    "docs/ai/rsi/redblue/ibr_catalog.json:722"
+   ]
+  },
+  {
+   "key": "r1Ride86",
+   "default": 0,
+   "groups": [
+    "RSI",
+    "競技場"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/gen1.json:8",
+    "docs/ai/rsi/redblue/gen1_meta.json:45",
+    "docs/ai/rsi/redblue/gen2.json:9",
+    "docs/ai/rsi/redblue/gen2.json:11",
+    "docs/ai/rsi/redblue/gen2_meta.json:40",
+    "docs/ai/rsi/redblue/gen2_meta.json:46"
+   ]
+  },
+  {
+   "key": "r1Split85",
+   "default": 0,
+   "groups": [
+    "競技場"
+   ],
+   "sources": [
+    "packages/server/src/ai/league/exploiterProfiles.ts:215"
+   ]
+  },
+  {
+   "key": "r2InnerBlack66",
+   "default": 0,
+   "groups": [
+    "RSI",
+    "真人桌"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:928",
+    "docs/ai/rsi/redblue/ibr_catalog.json:938",
+    "docs/ai/rsi/redblue/ibr_catalog.json:943",
+    "docs/ai/rsi/redblue/ibr_final.json:24",
+    "docs/ai/rsi/redblue/ibr_state.json:75",
+    "docs/ai/rsi/redblue/ibr_state.json:81"
+   ]
+  },
+  {
+   "key": "r2InnerBlack66Mix",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:932",
+    "docs/ai/rsi/redblue/ibr_catalog.json:939",
+    "docs/ai/rsi/redblue/ibr_catalog.json:947",
+    "docs/ai/rsi/redblue/ibr_final.json:25",
+    "docs/ai/rsi/redblue/ibr_state.json:75",
+    "docs/ai/rsi/redblue/ibr_state.json:82"
+   ]
+  },
+  {
+   "key": "redBlueHabitRB",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:525",
+    "docs/ai/rsi/redblue/ibr_catalog.json:532",
+    "docs/ai/rsi/redblue/ibr_catalog.json:535",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:865",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:1173",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:7390"
+   ]
+  },
+  {
+   "key": "redBreak94",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:70",
+    "docs/ai/rsi/redblue/ibr_catalog.json:76",
+    "docs/ai/rsi/redblue/ibr_catalog.json:80",
+    "docs/ai/rsi/redblue/ibr_state.json:1458"
+   ]
+  },
+  {
+   "key": "redCleanApprove",
+   "default": 0,
+   "groups": [
+    "RSI",
+    "個人騎士",
+    "競技場"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:180",
+    "docs/ai/rsi/redblue/ibr_catalog.json:187",
+    "docs/ai/rsi/redblue/ibr_catalog.json:191",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:1836",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:7645",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:13130"
+   ]
+  },
+  {
+   "key": "redCleanWhite",
+   "default": 0,
+   "groups": [
+    "個人騎士",
+    "競技場"
+   ],
+   "sources": [
+    "packages/server/src/ai/league/exploiterProfiles.ts:125",
+    "packages/server/src/ai/league/exploiterProfiles.ts:181",
+    "packages/server/src/arena/knights.generated.json:15838",
+    "packages/server/src/arena/knights.generated.json:15862",
+    "packages/server/src/arena/knights.generated.json:15898",
+    "packages/server/src/arena/knights.generated.json:15903"
+   ]
+  },
+  {
+   "key": "redCrowdWhite65",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:134",
+    "docs/ai/rsi/redblue/ibr_catalog.json:141",
+    "docs/ai/rsi/redblue/ibr_catalog.json:145",
+    "docs/ai/rsi/redblue/ibr_state.json:3951",
+    "docs/ai/rsi/redblue/ibr_state.json:5082",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:1326"
+   ]
+  },
+  {
+   "key": "redHideEarly",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/gen1.json:9",
+    "docs/ai/rsi/redblue/gen1_meta.json:48"
+   ]
+  },
+  {
+   "key": "redHideMidRB",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:425",
+    "docs/ai/rsi/redblue/ibr_catalog.json:432",
+    "docs/ai/rsi/redblue/ibr_catalog.json:436",
+    "docs/ai/rsi/redblue/ibr_state_r2.json:290",
+    "docs/ai/rsi/redblue/ibr_state_r2.json:556",
+    "docs/ai/rsi/redblue/ibr_state_r2.json:2981"
+   ]
+  },
+  {
+   "key": "redHumanVote",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:118",
+    "docs/ai/rsi/redblue/ibr_catalog.json:124",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:2193",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:7900",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:13640",
+    "docs/ai/rsi/redblue/ibr_state_r3b.json:2265"
+   ]
+  },
+  {
+   "key": "redKeyCrowd69",
+   "default": 0,
+   "groups": [
+    "RSI",
+    "真人桌"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:257",
+    "docs/ai/rsi/redblue/ibr_catalog.json:262",
+    "packages/server/src/ai/humanProfile.ts:57",
+    "packages/server/src/ai/humanProfile.ts:166"
+   ]
+  },
+  {
+   "key": "redLakeCoverRB",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:343",
+    "docs/ai/rsi/redblue/ibr_catalog.json:351",
+    "docs/ai/rsi/redblue/ibr_catalog.json:355",
+    "docs/ai/rsi/redblue/ibr_state_r2.json:334",
+    "docs/ai/rsi/redblue/ibr_state_r2.json:600",
+    "docs/ai/rsi/redblue/ibr_state_r2.json:2539"
+   ]
+  },
+  {
+   "key": "redLakeFrameRB",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:319",
+    "docs/ai/rsi/redblue/ibr_catalog.json:327",
+    "docs/ai/rsi/redblue/ibr_catalog.json:331",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:1683",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:7186",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:13181"
+   ]
+  },
+  {
+   "key": "redLakeShowBadRB",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:296",
+    "docs/ai/rsi/redblue/ibr_catalog.json:303",
+    "docs/ai/rsi/redblue/ibr_catalog.json:307",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:1020",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:7798",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:13691"
+   ]
+  },
+  {
+   "key": "redLeadOff45",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:32",
+    "docs/ai/rsi/redblue/ibr_catalog.json:40",
+    "docs/ai/rsi/redblue/ibr_catalog.json:44",
+    "docs/ai/rsi/redblue/ibr_state.json:4735",
+    "docs/ai/rsi/redblue/ibr_state.json:4758",
+    "docs/ai/rsi/redblue/ibr_state.json:4875"
+   ]
+  },
+  {
+   "key": "redLoyalLeadEarly",
+   "default": false,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:56",
+    "docs/ai/rsi/redblue/ibr_catalog.json:61",
+    "docs/ai/rsi/redblue/ibr_state.json:537",
+    "docs/ai/rsi/redblue/ibr_state.json:1481",
+    "docs/ai/rsi/redblue/ibr_state.json:1575",
+    "docs/ai/rsi/redblue/ibr_state.json:1736"
+   ]
+  },
+  {
+   "key": "redPairOne78Who",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:577",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:27",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:34",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:159",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:166",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:194"
+   ]
+  },
+  {
+   "key": "redPublicCardRB",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:624",
+    "docs/ai/rsi/redblue/ibr_catalog.json:631",
+    "docs/ai/rsi/redblue/ibr_catalog.json:634",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:1734",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:7747",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:13079"
+   ]
+  },
+  {
+   "key": "redPublicVoteRB",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:601",
+    "docs/ai/rsi/redblue/ibr_catalog.json:608",
+    "docs/ai/rsi/redblue/ibr_catalog.json:611",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:1122",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:6880",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:12824"
+   ]
+  },
+  {
+   "key": "redR2Lead61",
+   "default": 0,
+   "groups": [
+    "真人桌"
+   ],
+   "sources": [
+    "packages/server/src/ai/humanProfile.ts:57",
+    "packages/server/src/ai/humanProfile.ts:166"
+   ]
+  },
+  {
+   "key": "redR5Red71",
+   "default": 0,
+   "groups": [
+    "RSI",
+    "真人桌"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:242",
+    "docs/ai/rsi/redblue/ibr_catalog.json:248",
+    "docs/ai/rsi/redblue/ibr_state.json:3604",
+    "docs/ai/rsi/redblue/ibr_state.json:3696",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:508",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:763"
+   ]
+  },
+  {
+   "key": "redRankOrderR2Fix45",
+   "default": 0,
+   "groups": [
+    "真人桌"
+   ],
+   "sources": [
+    "packages/server/src/ai/humanProfile.ts:57",
+    "packages/server/src/ai/humanProfile.ts:166"
+   ]
+  },
+  {
+   "key": "redSelfOnTeamHalf",
+   "default": false,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:228",
+    "docs/ai/rsi/redblue/ibr_catalog.json:233",
+    "docs/ai/rsi/redblue/ibr_state.json:1713",
+    "docs/ai/rsi/redblue/ibr_state_r2.json:466",
+    "docs/ai/rsi/redblue/ibr_state_r2.json:732",
+    "docs/ai/rsi/redblue/ibr_state_r2.json:908"
+   ]
+  },
+  {
+   "key": "redStackHide",
+   "default": false,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:410",
+    "docs/ai/rsi/redblue/ibr_catalog.json:415",
+    "docs/ai/rsi/redblue/ibr_state.json:652",
+    "docs/ai/rsi/redblue/ibr_state.json:675",
+    "docs/ai/rsi/redblue/ibr_state.json:1667",
+    "docs/ai/rsi/redblue/ibr_state.json:2659"
+   ]
+  },
+  {
+   "key": "redTailWhite84",
+   "default": 0,
+   "groups": [
+    "RSI",
+    "競技場"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:157",
+    "docs/ai/rsi/redblue/ibr_catalog.json:164",
+    "docs/ai/rsi/redblue/ibr_catalog.json:168",
+    "docs/ai/rsi/redblue/ibr_state.json:491",
+    "docs/ai/rsi/redblue/ibr_state.json:560",
+    "docs/ai/rsi/redblue/ibr_state.json:1690"
+   ]
+  },
+  {
+   "key": "roleCK97",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:586",
+    "docs/ai/rsi/redblue/ibr_catalog.json:591",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1267",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1272",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:16",
+    "docs/ai/rsi/redblue/ibr_state_r3.json:22"
+   ]
+  },
+  {
+   "key": "splitMix86",
+   "default": 0,
+   "groups": [
+    "RSI",
+    "競技場"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:447",
+    "docs/ai/rsi/redblue/ibr_catalog.json:453",
+    "packages/server/src/ai/league/exploiterProfiles.ts:216"
+   ]
+  },
+  {
+   "key": "spreadLeadRB",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:95",
+    "docs/ai/rsi/redblue/ibr_catalog.json:102",
+    "docs/ai/rsi/redblue/ibr_catalog.json:106",
+    "docs/ai/rsi/redblue/ibr_catalog.json:836",
+    "docs/ai/rsi/redblue/ibr_catalog.json:847",
+    "docs/ai/rsi/redblue/ibr_catalog.json:852"
+   ]
+  },
+  {
+   "key": "spreadLeadRolesRB",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:92",
+    "docs/ai/rsi/redblue/ibr_catalog.json:841",
+    "docs/ai/rsi/redblue/ibr_catalog.json:848",
+    "docs/ai/rsi/redblue/ibr_state_r2.json:776",
+    "docs/ai/rsi/redblue/ibr_state_r2.json:952",
+    "docs/ai/rsi/redblue/ibr_state_r2.json:996"
+   ]
+  },
+  {
+   "key": "thumbBlend74",
+   "default": 0,
+   "groups": [
+    "真人桌"
+   ],
+   "sources": [
+    "packages/server/src/ai/humanProfile.ts:57",
+    "packages/server/src/ai/humanProfile.ts:166"
+   ]
+  },
+  {
+   "key": "topTierCellRB",
+   "default": 0,
+   "groups": [
+    "RSI"
+   ],
+   "sources": [
+    "docs/ai/rsi/redblue/ibr_catalog.json:646",
+    "docs/ai/rsi/redblue/ibr_catalog.json:652",
+    "docs/ai/rsi/redblue/ibr_catalog.json:655",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1467",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1473",
+    "docs/ai/rsi/redblue/ibr_catalog.json:1476"
+   ]
+  },
+  {
+   "key": "worldShareBelief",
+   "default": false,
+   "groups": [
+    "個人騎士"
+   ],
+   "sources": [
+    "packages/server/src/arena/knightAgent.ts:206"
+   ]
+  }
+ ]
+}
