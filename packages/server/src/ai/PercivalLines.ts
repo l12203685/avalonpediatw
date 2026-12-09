@@ -1,5 +1,5 @@
 /**
- * 派西維爾的五條線（`AgentTuning.percivalLines`，2026-12-09；站長 12/09 回報「百科AI 騎士 的派西維爾打得很差」，教學轉述見
+ * 派西維爾的五條線（`AgentTuning.percivalLines`，2026-12-09；站長 12/09 回報百科AI騎士 的派西維爾打得差（轉述），說明見
  * `docs/ai/percival_thumbs.md` 第 13 節）。
  *
  * 派西看到兩根拇指 A、B（一梅林一莫甘娜，分不出來）。對自己當隊長的隊，他有五條線：認 A 派 A、認 A 不派 A、認 B 派 B、認 B 不派 B、
