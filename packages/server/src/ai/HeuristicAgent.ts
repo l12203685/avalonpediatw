@@ -866,11 +866,15 @@ export class HeuristicAgent implements AvalonAgent {
     if (obs.seatTeam === undefined) obs = { ...obs, seatTeam: obs.myTeam };
     // 鐵邏輯（IronGate.ts／IronRead.ts，站長 2026-12-05「從任意第三方去讀每個人的主觀視角，也必須成立」）：任何一條路徑挑出來的
     // 提議與投票，最後一步都要過。沒有開關（INV-IR-LOCK）。
-    // 派西的五條線（`percivalLines`，PercivalLines.ts）：派西當隊長的提議在所有層之後、鐵邏輯之前再看一次（關著：同一個動作）。
-    return enforceIronRules(obs, percivalLinesVote(this.tuning, obs, percivalLinesTeam(this.tuning, obs, this.act0(obs))));
+    return enforceIronRules(obs, this.act0(obs));
   }
 
+  /** 派西的五條線（`percivalLines`，PercivalLines.ts）：派西的提議與投票在所有層之後、鐵邏輯之前再看一次（關著：同一個動作）。 */
   private act0(obs: PlayerObservation): AgentAction {
+    return percivalLinesVote(this.tuning, obs, percivalLinesTeam(this.tuning, obs, this.act1(obs)));
+  }
+
+  private act1(obs: PlayerObservation): AgentAction {
     // Round 70 `r5Lead70` (Round70.ts): a blue leader's non-forced R5 proposal is picked with the recalibrated reading — a delegate agent
     // with the adjusted switches, its memory rebuilt from the public history (the ingestion below is idempotent). Off = this path is skipped.
     if ((this.tuning.r5Lead70 ?? 0) > 0 && r5Lead70Applies(this.tuning, obs)) {
