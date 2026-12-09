@@ -206,10 +206,18 @@ export function merlinExposureMultiplier(obs: Readonly<PlayerObservation>): Merl
   } else if (tier === 'M') {
     const lakes = obs.lakeHistory ?? [];
     if (lakes.length > 0) {
-      const otherOnSuccess = obs.questHistory.some(
-        (q) => !missionFailed(q) && q.team.some((id) => id !== obs.myPlayerId),
+      const tainted = new Set<string>();
+      for (const q of obs.questHistory) {
+        if (missionFailed(q)) {
+          for (const id of q.team) tainted.add(id);
+        }
+      }
+      const hasOtherCleanCover = obs.questHistory.some(
+        (q) =>
+          !missionFailed(q) &&
+          q.team.some((id) => id !== obs.myPlayerId && !tainted.has(id)),
       );
-      if (!otherOnSuccess) {
+      if (!hasOtherCleanCover) {
         pubFactor *= 1.1;
       }
     }
@@ -523,14 +531,19 @@ export interface ProposalUnifiedContext {
   redWins: number;
   /** IDS 安全遺憾護欄 Δ_max（預設 0.08） */
   idsDeltaMax?: number;
+  /** IDS 後驗遺憾下界 δ_floor（預設 0.02；依 #517 修正忠臣 Δ=0 時退化問題） */
+  idsRegretFloor?: number;
   /** IDS 分母防零常數 ε_ids（預設 0.05） */
   idsEpsilon?: number;
 }
+
+export const DEFAULT_IDS_REGRET_FLOOR = 0.02;
 
 export interface ScoredProposal<T = readonly string[]> {
   team: T;
   utility: number;
   regret: number;
+  eigPublic: number;
   idsRatio: number | null;
   usedIds: boolean;
 }
@@ -554,6 +567,7 @@ export function scoreProposalsUnified<T>(
       team: c.team,
       utility: c.evMission,
       regret: 0,
+      eigPublic: Math.max(0, c.eigPublic),
       idsRatio: null,
       usedIds: false,
     }));
@@ -582,47 +596,89 @@ export function scoreProposalsUnified<T>(
     !(ctx.round <= 2 && ctx.failCount >= 4);
 
   const deltaMax = ctx.idsDeltaMax ?? 0.08;
+  const regretFloor = Math.max(0, ctx.idsRegretFloor ?? DEFAULT_IDS_REGRET_FLOOR);
   const eps = ctx.idsEpsilon ?? 0.05;
 
   if (idsEligible) {
-    const withinGuard = candidates.some((c) => maxEv - c.evMission <= deltaMax + 1e-12);
-    if (withinGuard) {
-      return candidates.map((c) => {
-        const regret = Math.max(0, maxEv - c.evMission);
-        if (regret > deltaMax + 1e-12) {
-          return {
-            team: c.team,
-            utility: -Infinity,
-            regret,
-            idsRatio: Infinity,
-            usedIds: true,
-          };
-        }
-        const exposureTerm = lambdaExp * Math.max(0, c.costExposure);
-        const shieldBonus = lambdaExp * Math.max(0, -c.costExposure);
-        const numerator = Math.max(0, regret * regret + exposureTerm - shieldBonus);
-        const ratio = numerator / (Math.max(0, c.eigPublic) + eps);
+    return candidates.map((c) => {
+      const regret = Math.max(0, maxEv - c.evMission);
+      const eig = Math.max(0, c.eigPublic);
+      if (regret > deltaMax + 1e-12) {
         return {
           team: c.team,
-          utility: -ratio,
+          utility: -Infinity,
           regret,
-          idsRatio: ratio,
+          eigPublic: eig,
+          idsRatio: Infinity,
           usedIds: true,
         };
-      });
-    }
+      }
+      // §3.2 (#517)：後驗遺憾下界 δ̃(T) = max(Δ(T), δ_floor)，避免忠臣最佳隊 Δ=0 退化為純 EV argmax
+      const effRegret = Math.max(regret, regretFloor);
+      const exposureTerm = lambdaExp * Math.max(0, c.costExposure);
+      const shieldBonus = lambdaExp * Math.max(0, -c.costExposure);
+      const numerator = Math.max(0, effRegret * effRegret + exposureTerm - shieldBonus);
+      const ratio = numerator / (eig + eps);
+      return {
+        team: c.team,
+        utility: -ratio,
+        regret,
+        eigPublic: eig,
+        idsRatio: ratio,
+        usedIds: true,
+      };
+    });
   }
 
   return candidates.map((c) => {
     const regret = Math.max(0, maxEv - c.evMission);
-    const utility =
-      c.evMission - lambdaExp * c.costExposure + lambdaInfo * Math.max(0, c.eigPublic);
+    const eig = Math.max(0, c.eigPublic);
+    const utility = c.evMission - lambdaExp * c.costExposure + lambdaInfo * eig;
     return {
       team: c.team,
       utility,
       regret,
+      eigPublic: eig,
       idsRatio: null,
       usedIds: false,
     };
   });
+}
+
+/**
+ * 從已評分候選中選出最終派隊（§2.2 ＋ §3.2 #517）：
+ * - 梅林且 `merlinTemp > 0` 時，在近優帶內以自身座位獨立雜湊 Softmax 抽樣；
+ * - 其餘情況採確定性最高效用，效用同分（誤差 <= 1e-12）時優先取較高 `eigPublic`。
+ */
+export function pickProposalUnified<T>(
+  scored: readonly ScoredProposal<T>[],
+  cfg: Readonly<UnifiedUtilityConfig>,
+  role: Role,
+  seatKey: string,
+  stateKey: string,
+  deltaBand = 0.05,
+): T {
+  if (scored.length === 0) {
+    throw new Error('pickProposalUnified requires at least one scored proposal');
+  }
+  if (role === 'merlin' && cfg.merlinTemp > 0) {
+    return antiExploitSoftmaxSelect(
+      scored.map((s) => ({ item: s.team, score: s.utility })),
+      cfg.merlinTemp,
+      seatKey,
+      stateKey,
+      deltaBand,
+    );
+  }
+  let best = scored[0];
+  for (let i = 1; i < scored.length; i++) {
+    const cur = scored[i];
+    if (
+      cur.utility > best.utility + 1e-12 ||
+      (Math.abs(cur.utility - best.utility) <= 1e-12 && cur.eigPublic > best.eigPublic + 1e-12)
+    ) {
+      best = cur;
+    }
+  }
+  return best.team;
 }
