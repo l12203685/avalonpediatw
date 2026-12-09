@@ -29,6 +29,11 @@ Actions
            line is dropped, and what is kept is scrubbed (quoted text, CJK runs, e-mail addresses
            and secret-looking tokens replaced) so no chat text, player name or secret reaches the
            job log. Used to find out why the server restarted.
+  setenv   change ONE non-secret feature switch on the target (--key NAME --value VALUE, or
+           --unset to delete it), then deploy unless --no-deploy. Only keys in SETENV_ALLOWLIST
+           are accepted and any name containing KEY/TOKEN/SECRET/PASSWORD/CREDENTIAL/PRIVATE/
+           AUTH/DSN/URL is refused even if listed. Uses the single-variable endpoint (never PUTs
+           the whole list) and prints only that switch's old -> new value.
 
 Stdlib only. RENDER_API_BASE overrides the API URL (tests run against a fake server).
 """
@@ -81,6 +86,41 @@ RETIRED_KEYS = ("GITHUB_RECORDS_TOKEN", "ANTHROPIC_API_KEY", "COMMUNITY_DIGEST_S
 DORMANT_KEYS = ("GITHUB_ACCOUNTS_TOKEN",)
 ROTATE_KEYS = ("JWT_SECRET", "ADMIN_SECRET")
 REQUIRED_KEYS = ("JWT_SECRET",) + BOT_SECRET_KEYS
+
+# `setenv`: the only keys the maintainer bot may change (all read in packages/server/src; non-secret
+# on/off switches, modes and numeric tuning). Values are re-checked by SETENV_VALUE_RE.
+SETENV_ALLOWLIST: dict[str, str] = {
+    "SELFPLAY_ENABLED": "background self-play scheduler on/off (false = stop it; the restart-loop stopgap)",
+    "SELFPLAY_GAMES_PER_BATCH": "self-play games per batch (1-20)",
+    "SELFPLAY_STARTUP_DELAY_MS": "self-play wait after boot before the first batch, ms",
+    "SELFPLAY_INTER_GAME_DELAY_MS": "self-play pause between games, ms",
+    "SELFPLAY_BATCH_COOLDOWN_MS": "self-play pause between batches, ms",
+    "SELFPLAY_YIELD_RETRY_MS": "self-play retry wait when it yields to live games, ms",
+    "SELFPLAY_MEMORY_COOLDOWN_MS": "self-play wait when memory is above the cap, ms",
+    "SELFPLAY_QUOTA_RETRY_MS": "self-play retry wait when the storage quota is hit, ms",
+    "SELFPLAY_BACKOFF_BASE_MS": "self-play error backoff start, ms",
+    "SELFPLAY_BACKOFF_MAX_MS": "self-play error backoff ceiling, ms",
+    "SELFPLAY_MAX_RSS_MB": "self-play pauses above this process memory, MB",
+    "SELFPLAY_MAX_GAMES_PER_HOUR": "self-play hourly game cap",
+    "SELFPLAY_MAX_GAMES_PER_DAY": "self-play daily game cap",
+    "AI_CORPUS_MAX_MEMORY_RECORDS": "AI learning corpus: records kept in memory",
+    "AI_CORPUS_MAX_WRITES_PER_HOUR": "AI learning corpus: storage writes per hour cap",
+    "AI_CORPUS_MAX_WRITES_PER_DAY": "AI learning corpus: storage writes per day cap",
+    "AVALON_USE_SMART_LAKE": "AI lake-lady policy (0 = old behaviour)",
+    "AVALON_EVIL_LAKE_BRING_FRIEND": "evil AI lake-lady bring-a-friend rule (0 = off)",
+    "USE_EV_ACTION_PRIORS": "AI expected-value action priors on/off",
+    "USE_HISTORICAL_PRIOR": "AI historical-game priors on/off (default on)",
+    "MIRROR_BOT_REPLIES": "mirror bot replies into the lobby chat mirror (false = off)",
+    "CHAT_MIRROR_USE_LEGACY_FORMAT": "chat mirror message format (true = legacy)",
+    "STATS_LEADERBOARD_CHART": "/排行 answers with a chart (false/0/off/no = text only)",
+    "FEEDBACK_COMMAND_ENABLED": "feedback chat command on/off",
+    "LINE_BOT_COMMANDS_ENABLED": "LINE bot chat commands on/off",
+    "LINE_STATS_COMMANDS_ENABLED": "LINE stats chat commands on/off",
+    "SIM_COMMANDS_ENABLED": "simulation chat commands on/off",
+}
+# Refused outright, whatever SETENV_ALLOWLIST says.
+SETENV_DENY_RE = re.compile(r"KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL|PRIVATE|AUTH|DSN|URL", re.IGNORECASE)
+SETENV_VALUE_RE = re.compile(r"^[A-Za-z0-9_.,:-]{1,64}$")
 
 GROUP_ID_RE = re.compile(r"event from group (C[0-9a-f]{32})")
 LIVE, FAILED = "live", ("build_failed", "update_failed", "canceled", "pre_deploy_failed", "deactivated")
@@ -172,6 +212,16 @@ class Render:
     def put_env(self, service_id: str, key: str, value: str) -> None:
         mask(value)
         self.call("PUT", f"/services/{service_id}/env-vars/{urllib.parse.quote(key)}", body={"value": value})
+
+    def get_env(self, service_id: str, key: str) -> str | None:
+        """Value of one variable (single-variable endpoint), None when it does not exist."""
+        try:
+            row = self.call("GET", f"/services/{service_id}/env-vars/{urllib.parse.quote(key)}")
+        except OpsError as exc:
+            if "HTTP 404" in str(exc):
+                return None
+            raise
+        return str((row or {}).get("value") or "")
 
     def delete_env(self, service_id: str, key: str) -> None:
         self.call("DELETE", f"/services/{service_id}/env-vars/{urllib.parse.quote(key)}")
@@ -345,6 +395,44 @@ def apply(api: Render, github_env: dict[str, str], rotate: bool, suspend_duplica
     return 0
 
 
+def setenv(api: Render, key: str, value: str | None, deploy: bool = True, wait: bool = True) -> int:
+    """Set (value) or delete (value None) ONE allowlisted switch on the target, then deploy."""
+    key = key.strip()
+    if SETENV_DENY_RE.search(key):
+        raise OpsError(f"{key!r} looks like a secret/URL setting; setenv refuses it")
+    if key not in SETENV_ALLOWLIST:
+        raise OpsError(f"{key!r} is not in SETENV_ALLOWLIST ({', '.join(sorted(SETENV_ALLOWLIST))})")
+    if value is not None and not SETENV_VALUE_RE.match(value):
+        raise OpsError("value must be 1-64 characters of letters, digits and _ . , : -")
+    target = find(api.services(), TARGET_NAME)
+    if not target:
+        raise OpsError(f"no Render service named {TARGET_NAME!r}")
+    sid = target["id"]
+    old = api.get_env(sid, key)
+    show = lambda v: "(unset)" if v is None else v  # noqa: E731
+    print(f"{TARGET_NAME}: {key}: {show(old)} -> {show(value)}")
+    if old == value:
+        print("nothing to change")
+        return 0
+    if value is None:
+        api.delete_env(sid, key)
+    else:
+        api.put_env(sid, key, value)
+    if not deploy:
+        print("not deploying (--no-deploy): the change applies at the next deploy")
+        return 0
+    dep = api.deploy(sid)
+    print(f"deploy {dep.get('id')} started")
+    if not wait or not dep.get("id"):
+        return 0
+    final = api.wait_for(sid, dep["id"])
+    print(f"deploy {dep['id']} -> {final}")
+    if final != LIVE:
+        print(f"::error::Render deploy {dep['id']} ended {final}")
+        return 1
+    return 0
+
+
 # `logs`: only lines that look like an error, a stack frame or process lifecycle are printed.
 KEEP_LINE_RE = re.compile(
     r"(error|exception|unhandled|rejection|fatal|uncaught|traceback|throw|crash|panic|abort|"
@@ -488,13 +576,22 @@ def github_secrets(environ: dict[str, str]) -> dict[str, str]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("action", choices=("status", "apply", "logs"))
+    parser.add_argument("action", choices=("status", "apply", "logs", "setenv"))
     parser.add_argument("--since", default="", help="logs: window start, ISO 8601 (UTC when no offset)")
     parser.add_argument("--until", default="", help="logs: window end (default: since + 30 min, or now)")
     parser.add_argument("--rotate-app-secrets", action="store_true")
     parser.add_argument("--suspend-duplicate", action="store_true")
     parser.add_argument("--no-wait", action="store_true")
+    parser.add_argument("--key", default="", help="setenv: switch name (must be in SETENV_ALLOWLIST)")
+    parser.add_argument("--value", default=None, help="setenv: new value")
+    parser.add_argument("--unset", action="store_true", help="setenv: delete the variable instead of setting it")
+    parser.add_argument("--no-deploy", action="store_true", help="setenv: change the variable but do not deploy")
     args = parser.parse_args(argv)
+
+    if args.action == "setenv" and not args.key.strip():
+        parser.error("setenv needs --key")
+    if args.action == "setenv" and args.unset == (args.value is not None):
+        parser.error("setenv needs exactly one of --value or --unset")
 
     api_key = os.environ.get("RENDER_API_KEY", "").strip()
     if not api_key:
@@ -510,6 +607,9 @@ def main(argv: list[str] | None = None) -> int:
             since = args.since.strip() or (now - timedelta(minutes=30)).isoformat()
             until = args.until.strip() or min(now, _parse_time(since) + timedelta(minutes=30)).isoformat()
             return logs(api, since, until)
+        if args.action == "setenv":
+            return setenv(api, args.key, None if args.unset else args.value,
+                          deploy=not args.no_deploy, wait=not args.no_wait)
         return apply(api, github_env, args.rotate_app_secrets, args.suspend_duplicate, wait=not args.no_wait)
     except OpsError as exc:
         print(f"::error::{exc}")
