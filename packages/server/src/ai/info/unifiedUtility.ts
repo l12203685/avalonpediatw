@@ -21,6 +21,7 @@ import {
   type GoodLakeInfoOptions,
   type World,
 } from '../GoodLakeInfo.js';
+import { missionFailed } from '../missionFacts.js';
 
 // ── 1. 統一效用權重配置（≤ 6 正交鍵，預設全關 = 0） ─────────────
 
@@ -206,7 +207,7 @@ export function merlinExposureMultiplier(obs: Readonly<PlayerObservation>): Merl
     const lakes = obs.lakeHistory ?? [];
     if (lakes.length > 0) {
       const otherOnSuccess = obs.questHistory.some(
-        (q) => q.result === 'success' && q.team.some((id) => id !== obs.myPlayerId),
+        (q) => !missionFailed(q) && q.team.some((id) => id !== obs.myPlayerId),
       );
       if (!otherOnSuccess) {
         pubFactor *= 1.1;
@@ -214,7 +215,7 @@ export function merlinExposureMultiplier(obs: Readonly<PlayerObservation>): Merl
     }
   } else {
     const meOnSuccess = obs.questHistory.some(
-      (q) => q.result === 'success' && q.team.includes(obs.myPlayerId),
+      (q) => !missionFailed(q) && q.team.includes(obs.myPlayerId),
     );
     if (meOnSuccess) {
       pubFactor *= 0.85;
