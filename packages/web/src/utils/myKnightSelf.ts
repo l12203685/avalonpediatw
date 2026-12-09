@@ -45,6 +45,17 @@ export function lastNoteText(note: MyKnightSelfStatus['lastNote']): string | nul
   return null;
 }
 
+/**
+ * 最新一批沒打滿（伺服器中途重新啟動、或打到一半停了）：說明只打了幾局、看完這幾局就能再打。
+ * 正在打、排隊中、已經有 `lastNote` 說明時不顯示。
+ */
+export function partialBatchText(status: MyKnightSelfStatus): string | null {
+  const { batchId, played, batchSize } = status.gate;
+  if (!batchId || status.state !== 'idle' || status.lastNote || played === undefined || batchSize === undefined || played >= batchSize) return null;
+  const stopped = `上一批只打完 ${played}／${batchSize} 局就停了（例如伺服器中途重新啟動）`;
+  return status.gate.pending > 0 ? `${stopped}；這 ${played} 局都按過「這局看完了」就能再打 10 局。` : `${stopped}，可以再打 10 局。`;
+}
+
 /** 列表上一局的狀態文字（看完了沒、改了幾步）。 */
 export function gameReviewText(g: MyKnightSelfGameSummary): string {
   const m = g.myKnight;

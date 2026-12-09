@@ -458,8 +458,8 @@ export interface MyKnightSelfStatus {
   state: 'idle' | 'queued' | 'running';
   queuePosition?: number;
   progress?: { done: number; total: number; waitingMemory: boolean };
-  /** 最新一批還沒看完的：幾條世界線（根局＋分支）、哪幾局。 */
-  gate: { batchId: string | null; pending: number; games: MyKnightGateGame[] };
+  /** 最新一批還沒看完的：幾條世界線（根局＋分支）、哪幾局；這一批存下來幾局（`played`）、一批應該幾局（`batchSize`）。 */
+  gate: { batchId: string | null; pending: number; games: MyKnightGateGame[]; played?: number; batchSize?: number };
   canStart: boolean;
   lastNote?: 'memory' | 'error' | 'unavailable';
   games: MyKnightSelfGameSummary[];

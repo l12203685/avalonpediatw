@@ -392,6 +392,28 @@ describe('排程：整台一次一批、看完門檻、記憶體、放慢', () =
     expect(sleeps.every((ms) => ms === 200)).toBe(true);
   });
 
+  it('伺服器中途重開：排隊與進行中清掉，不會卡住；門檻只算存下來的局，看完就能再打', async () => {
+    let played = 0;
+    // 打完 4 局後「伺服器重開」（第 5 局永遠不回來，舊的那一批不會再動到之後的狀態）。
+    const { app, history } = setup({ play: async (args) => { if (++played > 4) await new Promise(() => undefined); return fakeSelfGame(args); } });
+    const [p1, p2] = twoPlayerIds();
+    await claimAndApprove(app, 'uid-alice', p1);
+    await claimAndApprove(app, 'uid-bob', p2);
+    expect((await request(app).post('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-alice')}`)).status).toBe(202);
+    expect((await request(app).post('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-bob')}`)).body.status.state).toBe('queued');
+    for (let i = 0; i < 50 && (await history.listMyKnightSelf(history.ownerKeyOf('uid-alice'))).length < 4; i++) await new Promise((r) => setImmediate(r));
+    expect(await history.listMyKnightSelf(history.ownerKeyOf('uid-alice'))).toHaveLength(4);
+    resetMyKnightSelfForTests(); // = 重開：記憶體裡的佇列、進行中都沒了，存下來的局還在
+    const st = await request(app).get('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-alice')}`);
+    expect(st.body).toMatchObject({ state: 'idle', canStart: false, gate: { pending: 4, played: 4, batchSize: 10 } });
+    // 排在後面的人也不會卡在「排隊中」：可以直接再按。
+    const bob = await request(app).get('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-bob')}`);
+    expect(bob.body).toMatchObject({ state: 'idle', canStart: true });
+    await viewAll(app, 'uid-alice');
+    const ready = await request(app).get('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-alice')}`);
+    expect(ready.body).toMatchObject({ canStart: true, gate: { pending: 0, played: 4 } });
+  });
+
   it('排隊上限', async () => {
     const { deps, app } = setup({ play: () => new Promise(() => undefined) });
     await claimAndApprove(app, 'uid-alice', twoPlayerIds()[0]);

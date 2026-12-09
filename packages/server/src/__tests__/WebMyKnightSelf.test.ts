@@ -7,6 +7,7 @@ import {
   gameReviewText,
   lastNoteText,
   MY_KNIGHT_SELF_BUTTON,
+  partialBatchText,
   seatZh,
   selfGamesHint,
   sortSelfGames,
@@ -47,6 +48,15 @@ describe('我的 AI 打 10 局：網站文字', () => {
     expect(blocked).toContain('第 2 局、');
     expect(blocked).toContain('第 9 局（2 條世界線）');
     expect(lastNoteText('memory')).toContain('記憶體');
+    // 伺服器中途重開：上一批只存下 4 局。
+    const partial = { ...base, canStart: false, gate: { batchId: 'b', pending: 2, games: [{ gameId: 'a', index: 1, unviewed: 1 }, { gameId: 'c', index: 3, unviewed: 1 }], played: 4, batchSize: 10 } };
+    expect(partialBatchText(partial)).toContain('只打完 4／10 局');
+    expect(partialBatchText(partial)).toContain('都按過「這局看完了」就能再打');
+    expect(partialBatchText({ ...partial, canStart: true, gate: { ...partial.gate, pending: 0, games: [] } })).toContain('可以再打 10 局');
+    expect(partialBatchText({ ...partial, state: 'running' })).toBeNull();
+    expect(partialBatchText({ ...partial, lastNote: 'error' })).toBeNull();
+    expect(partialBatchText({ ...partial, gate: { ...partial.gate, played: 10 } })).toBeNull();
+    expect(partialBatchText(base)).toBeNull();
     expect(lastNoteText(undefined)).toBeNull();
   });
 

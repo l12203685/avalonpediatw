@@ -20,6 +20,7 @@ import {
   gameReviewText,
   lastNoteText,
   MY_KNIGHT_SELF_BUTTON,
+  partialBatchText,
   ROLE_ZH,
   seatZh,
   selfGamesHint,
@@ -89,7 +90,7 @@ export default function MyKnightSelfGames(): JSX.Element {
   }
 
   const hint = status ? selfGamesHint(status) : null;
-  const note = status ? lastNoteText(status.lastNote) : null;
+  const note = status ? lastNoteText(status.lastNote) ?? partialBatchText(status) : null;
   const games = status ? sortSelfGames(status.games) : [];
   const pendingIds = new Set(status?.gate.games.map((g) => g.gameId) ?? []);
 
