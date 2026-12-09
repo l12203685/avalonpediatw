@@ -48,9 +48,11 @@ describe('SelfPlayEngine：一局中間讓出事件迴圈', () => {
     const engine = new SelfPlayEngine();
     const { ticks, longestMs } = await longestStall(() => engine.runGame(lineup(), false));
     expect(ticks).toBeGreaterThan(5);
-    // 一段最多 sliceMs＋一個決定（4ms 空轉＋機器人本身）；留很寬的餘裕給慢的 CI。
-    expect(longestMs).toBeLessThan(250);
-  }, 60_000);
+    // 一段最多 sliceMs＋一個決定（4ms 空轉＋機器人本身）。牆鐘毫秒數看機器快慢（CI 曾量到 252ms），
+    // 所以跟同一台機器上整局同步（sliceMs = 0）的最長卡頓比：本機約 85–140ms 對 1500–2200ms，要求小於四分之一。
+    const sync = await longestStall(() => new SelfPlayEngine().runGame(lineup(), false, undefined, { sliceMs: 0 }));
+    expect(longestMs * 4).toBeLessThan(sync.longestMs);
+  }, 120_000);
 
   it('sliceMs = 0：整局同步（離線批次照舊），一局打得完', async () => {
     const engine = new SelfPlayEngine();
