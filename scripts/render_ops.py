@@ -23,6 +23,12 @@ Actions
            ANTHROPIC_API_KEY of the removed paid digest; dormant keys such as
            GITHUB_ACCOUNTS_TOKEN are left alone), optionally rotate JWT_SECRET/ADMIN_SECRET,
            optionally suspend the duplicate, then deploy if anything changed and wait.
+  logs     read-only: for a time window (--since/--until, ISO 8601 UTC), the service events
+           (deploy started/ended, instance failed with exit code or out of memory, restarts) and
+           the app log lines that look like errors, stack frames or process lifecycle. Every other
+           line is dropped, and what is kept is scrubbed (quoted text, CJK runs, e-mail addresses
+           and secret-looking tokens replaced) so no chat text, player name or secret reaches the
+           job log. Used to find out why the server restarted.
 
 Stdlib only. RENDER_API_BASE overrides the API URL (tests run against a fake server).
 """
@@ -193,6 +199,27 @@ class Render:
                     found.append(gid)
         return found
 
+    def logs(self, service: dict, start: datetime, end: datetime, max_pages: int = 40) -> list[dict]:
+        """App log entries of `service` between start and end, oldest first (pages of 100)."""
+        out: list[dict] = []
+        query: dict[str, Any] = {
+            "ownerId": service["ownerId"], "resource": [service["id"]], "type": ["app"],
+            "startTime": start.isoformat(), "endTime": end.isoformat(), "direction": "forward", "limit": 100,
+        }
+        for _ in range(max_pages):
+            page = self.call("GET", "/logs", query) or {}
+            out.extend(page.get("logs") or [])
+            if not page.get("hasMore") or not page.get("nextStartTime"):
+                break
+            query = dict(query, startTime=page["nextStartTime"], endTime=page.get("nextEndTime") or query["endTime"])
+        return out
+
+    def events(self, service_id: str, start: datetime, end: datetime) -> list[dict]:
+        """Service events (deploy, instance failed, restarts) between start and end."""
+        rows = self.call("GET", f"/services/{service_id}/events", {
+            "startTime": start.isoformat(), "endTime": end.isoformat(), "limit": 100}) or []
+        return [row.get("event") or row for row in rows if isinstance(row, dict)]
+
     def wait_for(self, service_id: str, deploy_id: str, timeout_s: int = 900, every_s: int = 15) -> str:
         waited = 0
         while True:
@@ -312,6 +339,101 @@ def apply(api: Render, github_env: dict[str, str], rotate: bool, suspend_duplica
     return 0
 
 
+# `logs`: only lines that look like an error, a stack frame or process lifecycle are printed.
+KEEP_LINE_RE = re.compile(
+    r"(error|exception|unhandled|rejection|fatal|uncaught|traceback|throw|crash|panic|abort|"
+    r"exit(ed)?\b|exit code|status \d|SIGTERM|SIGKILL|SIGINT|heap|out of memory|\boom\b|memory|"
+    r"\[live-state\]|server running on port|bootstrap|Practice room \S+ closed|^\s*at\s|^\s*\^|"
+    r"node:internal|\.(?:js|ts|mjs|cjs):\d+)", re.IGNORECASE)
+_QUOTED_RE = re.compile(r"(['\"`「“])(?:(?!\1).){1,400}?(?:\1|[」”])")
+_NON_ASCII_RUN_RE = re.compile(r"[^\x00-\x7f]+")
+_EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+_TOKEN_RE = re.compile(r"[A-Za-z0-9+/=_.:-]{16,}")
+MAX_LINE = 400
+
+
+_IDENT_RE = re.compile(r"^[A-Za-z_$][\w$.]{0,40}$")
+
+
+def _quoted(m: re.Match) -> str:
+    """Quoted text goes, except a short code identifier (the property in a TypeError)."""
+    q, inner = m.group(1), m.group(0)[1:-1]
+    return m.group(0) if _IDENT_RE.match(inner) else f"{q}...{q}"
+
+
+def scrub(message: str) -> str:
+    """A log line with anything that could be chat text, a name or a secret replaced."""
+    line = message.replace("\r", " ").replace("\n", " ")
+    line = _QUOTED_RE.sub(_quoted, line)
+    line = _EMAIL_RE.sub("<email>", line)
+    line = _NON_ASCII_RUN_RE.sub(lambda m: f"<{len(m.group(0))}>", line)
+
+    def tok(m: re.Match) -> str:
+        t = m.group(0)
+        # file paths with line numbers and stack frames stay readable
+        if "/" in t and re.search(r"\.(?:js|ts|mjs|cjs)(?::\d+){0,2}$", t):
+            return t
+        return "***" if looks_like_secret(t) else t
+    line = _TOKEN_RE.sub(tok, line)
+    return line if len(line) <= MAX_LINE else line[:MAX_LINE] + "…"
+
+
+def _label(entry: dict, name: str) -> str:
+    for lab in entry.get("labels") or []:
+        if isinstance(lab, dict) and lab.get("name") == name:
+            return str(lab.get("value") or "")
+    return ""
+
+
+def _parse_time(value: str) -> datetime:
+    t = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+
+
+def _safe_details(details: Any) -> str:
+    """Event details are Render metadata (exit codes, deploy ids, reasons); scrubbed and capped anyway."""
+    if not details:
+        return ""
+    return scrub(json.dumps(details, ensure_ascii=True, sort_keys=True))
+
+
+def logs(api: Render, since: str, until: str) -> int:
+    start, end = _parse_time(since), _parse_time(until)
+    if end <= start:
+        raise OpsError("--until must be after --since")
+    if end - start > timedelta(hours=6):
+        raise OpsError("window longer than 6 hours; narrow --since/--until")
+    target = find(api.services(), TARGET_NAME)
+    if not target:
+        raise OpsError(f"no Render service named {TARGET_NAME!r}")
+    print(f"{TARGET_NAME}: {start.isoformat()} .. {end.isoformat()}")
+    try:
+        evs = api.events(target["id"], start, end)
+    except OpsError as exc:
+        evs = []
+        print(f"events not readable: {exc}")
+    print(f"service events: {len(evs)}")
+    for ev in sorted(evs, key=lambda e: str(e.get("timestamp", ""))):
+        print(f"  {ev.get('timestamp', '-')} {ev.get('type', '-')} {_safe_details(ev.get('details'))}".rstrip())
+    entries = api.logs(target, start, end)
+    entries.sort(key=lambda e: str(e.get("timestamp", "")))
+    instances: dict[str, str] = {}
+    kept = 0
+    for entry in entries:
+        msg = str(entry.get("message") or "")
+        inst = _label(entry, "instance")
+        if inst and inst not in instances:
+            instances[inst] = f"i{len(instances) + 1}"
+        if not KEEP_LINE_RE.search(msg):
+            continue
+        kept += 1
+        level = _label(entry, "level") or "-"
+        print(f"  {entry.get('timestamp', '-')} {instances.get(inst, '-')} {level} {scrub(msg)}")
+    print(f"app log lines in window: {len(entries)}, printed (error/lifecycle only): {kept}, "
+          f"instances seen: {len(instances)}")
+    return 0
+
+
 def github_secrets(environ: dict[str, str]) -> dict[str, str]:
     """Render key -> value from the GH_<secret> variables the workflow sets (masked first).
 
@@ -329,7 +451,9 @@ def github_secrets(environ: dict[str, str]) -> dict[str, str]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("action", choices=("status", "apply"))
+    parser.add_argument("action", choices=("status", "apply", "logs"))
+    parser.add_argument("--since", default="", help="logs: window start, ISO 8601 (UTC when no offset)")
+    parser.add_argument("--until", default="", help="logs: window end (default: since + 30 min, or now)")
     parser.add_argument("--rotate-app-secrets", action="store_true")
     parser.add_argument("--suspend-duplicate", action="store_true")
     parser.add_argument("--no-wait", action="store_true")
@@ -344,6 +468,11 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.action == "status":
             return status(api, github_env)
+        if args.action == "logs":
+            now = datetime.now(timezone.utc)
+            since = args.since.strip() or (now - timedelta(minutes=30)).isoformat()
+            until = args.until.strip() or min(now, _parse_time(since) + timedelta(minutes=30)).isoformat()
+            return logs(api, since, until)
         return apply(api, github_env, args.rotate_app_secrets, args.suspend_duplicate, wait=not args.no_wait)
     except OpsError as exc:
         print(f"::error::{exc}")

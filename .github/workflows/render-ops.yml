@@ -14,15 +14,20 @@
 # gone) and COMMUNITY_DIGEST_SHEET_ID (it would override the 阿瓦隆百科 default)
 # from Render. `status` prints present/absent only. No chat text or name ever
 # passes through this workflow.
+#
+# `logs` (2026-12-09, read-only): service events and the error / stack / lifecycle
+# lines of the app log for a window (since/until, ISO 8601 UTC, at most 6 h). Every
+# other line is dropped and kept lines are scrubbed (quoted text, CJK, e-mails,
+# secret-looking tokens), so no chat text or player name reaches the job log.
 name: Render ops
 
 on:
   workflow_dispatch:
     inputs:
       action:
-        description: 'status = read-only report; apply = copy bot (and chat-export) secrets, fill LINE group id from logs, drop retired keys, deploy'
+        description: 'status = read-only report; apply = copy bot (and chat-export) secrets, fill LINE group id from logs, drop retired keys, deploy; logs = read-only error lines for a window'
         type: choice
-        options: [status, apply]
+        options: [status, apply, logs]
         default: status
       rotate_app_secrets:
         description: 'apply only: replace JWT_SECRET and ADMIN_SECRET with fresh random values'
@@ -32,6 +37,14 @@ on:
         description: 'apply only: suspend the stale duplicate service named avalonpediatw'
         type: boolean
         default: false
+      since:
+        description: 'logs only: window start, ISO 8601 UTC (e.g. 2026-12-09T03:44:00Z; empty = 30 min ago)'
+        type: string
+        default: ''
+      until:
+        description: 'logs only: window end (empty = since + 30 min)'
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -59,8 +72,14 @@ jobs:
           GH_LOBBY_MIRROR_LINE_GROUP_ID: ${{ secrets.LOBBY_MIRROR_LINE_GROUP_ID }}
           GH_AVALON_STATS_SHEETS_CREDENTIALS_JSON: ${{ secrets.AVALON_STATS_SHEETS_CREDENTIALS_JSON }}
           GH_GOOGLE_SHEETS_CREDENTIALS_JSON: ${{ secrets.GOOGLE_SHEETS_CREDENTIALS_JSON }}
+          IN_SINCE: ${{ inputs.since }}
+          IN_UNTIL: ${{ inputs.until }}
         run: |
           args="${{ inputs.action }}"
+          if [ "${{ inputs.action }}" = "logs" ]; then
+            python3 scripts/render_ops.py logs --since "$IN_SINCE" --until "$IN_UNTIL"
+            exit $?
+          fi
           if [ "${{ inputs.action }}" = "apply" ]; then
             [ "${{ inputs.rotate_app_secrets }}" = "true" ] && args="$args --rotate-app-secrets"
             [ "${{ inputs.suspend_duplicate }}" = "true" ] && args="$args --suspend-duplicate"

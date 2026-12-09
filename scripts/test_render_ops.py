@@ -45,6 +45,27 @@ SA_SECRET_LINES = [line for line in SA_JSON.splitlines() if "private_key" in lin
 OTHER_SA_JSON = SA_JSON.replace("0123456789abcdef0123", "fedcba9876543210fedc")
 
 
+# `logs` action fixtures: a chat line, a player name and a secret must never reach the output.
+PLAYER_NAME, CHAT_TEXT, LEAKY_TOKEN = "小明", "今天要不要打", "rnd_" + "Q7" * 12
+APP_PAGE_2_START = "2026-12-09T03:46:05Z"
+
+
+def _app(ts: str, msg: str, inst: str = "srv-target-abc12", level: str = "info") -> dict:
+    return {"id": ts, "timestamp": ts, "message": msg,
+            "labels": [{"name": "instance", "value": inst}, {"name": "level", "value": level}]}
+
+
+APP_LOGS = [
+    _app("2026-12-09T03:45:00Z", f"[chat] {PLAYER_NAME}: {CHAT_TEXT}"),
+    _app("2026-12-09T03:45:01Z", "[live-state] room restored (voting, 1 human, 9 bot)"),
+    _app("2026-12-09T03:46:05Z", f"Error leaving room: TypeError: Cannot read properties of undefined (reading 'flags') "
+                                 f"player \"{PLAYER_NAME}\" key {LEAKY_TOKEN}", level="error"),
+    _app("2026-12-09T03:46:05Z", "    at GameServer.handleLeaveRoom (/app/packages/server/dist/socket/GameServer.js:3390:17)",
+         level="error"),
+    _app("2026-12-09T03:46:30Z", "Avalon server running on port 10000", inst="srv-target-def34"),
+]
+
+
 class FakeRender:
     def __init__(self) -> None:
         self.env = dict(SECRETS, **PLAIN)
@@ -86,7 +107,16 @@ class FakeRender:
             return 202, None
         if method == "GET" and path == "/logs":
             assert query["ownerId"] == [OWNER] and query["resource"] == [TARGET_ID], query
+            if query.get("type") == ["app"]:  # `logs` action: two pages
+                if query["startTime"] == [APP_PAGE_2_START]:
+                    return 200, {"hasMore": False, "logs": APP_LOGS[2:]}
+                return 200, {"hasMore": True, "nextStartTime": APP_PAGE_2_START,
+                             "nextEndTime": query["endTime"][0], "logs": APP_LOGS[:2]}
             return 200, {"hasMore": False, "logs": self.logs}
+        if method == "GET" and path == f"/services/{TARGET_ID}/events":
+            return 200, [{"cursor": "e1", "event": {"id": "evt-1", "timestamp": "2026-12-09T03:46:07Z",
+                                                    "type": "server_failed",
+                                                    "details": {"reason": {"nonZeroExit": 1}}}}]
         return 404, {"message": f"unexpected {method} {path}"}
 
 
@@ -377,6 +407,32 @@ class RenderOpsTest(unittest.TestCase):
         self.assertEqual(self.fake.env["GOOGLE_SERVICE_ACCOUNT_JSON"], SA_JSON)
         self.assertNotIn("ANTHROPIC_API_KEY", self.fake.env)
         self.assert_no_values_leak(out, SA_SECRET_LINES)
+
+    def test_logs_prints_events_and_error_lines_only_scrubbed(self) -> None:
+        code, out = self.run_quiet(ops.logs, self.api, "2026-12-09T03:45:00Z", "2026-12-09T03:47:00Z")
+        self.assertEqual(code, 0)
+        self.assertTrue(all(m == "GET" for m, _ in self.fake.calls))
+        self.assertIn('server_failed {"reason": {"nonZeroExit": 1}}', out)
+        self.assertIn("[live-state] room restored (voting, 1 human, 9 bot)", out)
+        self.assertIn("(reading 'flags')", out)
+        self.assertIn("/app/packages/server/dist/socket/GameServer.js:3390:17", out)
+        self.assertIn(" i2 info Avalon server running on port 10000", out)
+        self.assertIn("app log lines in window: 5, printed (error/lifecycle only): 4, instances seen: 2", out)
+        for leak in (PLAYER_NAME, CHAT_TEXT, LEAKY_TOKEN, "[chat]"):
+            self.assertNotIn(leak, out)
+
+    def test_logs_refuses_a_backwards_or_huge_window(self) -> None:
+        with self.assertRaises(ops.OpsError):
+            ops.logs(self.api, "2026-12-09T04:00:00Z", "2026-12-09T03:00:00Z")
+        with self.assertRaises(ops.OpsError):
+            ops.logs(self.api, "2026-12-08T00:00:00Z", "2026-12-09T03:00:00Z")
+
+    def test_main_logs_defaults_until_to_thirty_minutes(self) -> None:
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), unittest.mock.patch.dict(
+                "os.environ", {"RENDER_API_KEY": "rnd_test", "RENDER_API_BASE": self.server.base}):
+            self.assertEqual(ops.main(["logs", "--since", "2026-12-01T03:40:00Z"]), 0)
+        self.assertIn("2026-12-01T03:40:00+00:00 .. 2026-12-01T04:10:00+00:00", buf.getvalue())
 
     def test_main_without_key_exits_2(self) -> None:
         buf = io.StringIO()
