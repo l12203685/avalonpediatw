@@ -40,6 +40,9 @@ import {
   midDecision,
   round4LoyalDecisions,
   selectExercise,
+  freshOnly,
+  spotKeyOf,
+  type SelectAvoid,
   type SelectRequest,
   type SelectResult,
   type SimGame,
@@ -241,17 +244,23 @@ const SPOT_DRAWS = 8;
  * 抽一局（有網站牌譜連結的優先），從分數最高的 spot 開始。
  * 抽 SPOT_DRAWS 次都沒有 spot 就 null（呼叫端改用舊的選法）。
  */
-export function selectValueSpot(bank: SelectBank, rng: () => number): SelectResult | null {
+export function selectValueSpot(bank: SelectBank, rng: () => number, avoid?: SelectAvoid): SelectResult | null {
   const all = bank.games.map((_, i) => i);
   const linked = bank.records && bank.records.size > 0 ? all.filter((i) => bank.records?.has(i)) : [];
-  const list = linked.length > 0 ? linked : all;
+  const base = linked.length > 0 ? linked : all;
+  // 最近 14 天出過的局先拿掉（#407；全部被拿光就照舊）。這個聊天室 30 天內出過的題在下面抽到時跳過。
+  const list = freshOnly(base, avoid, (gi) => bank.games[gi].id, () => '');
   if (list.length === 0) return null;
+  let seen: SelectResult | null = null;
   for (let n = 0; n < SPOT_DRAWS; n++) {
     const gi = list[Math.min(list.length - 1, Math.floor(rng() * list.length))];
     const r = bestSpotOf(bank, gi);
-    if (r) return r;
+    if (!r || !r.ok) continue;
+    if (avoid && avoid.spots.has(spotKeyOf(bank.games[r.game].id, r.decision, r.assassin, r.lake))) { seen ??= r; continue; }
+    return r;
   }
-  return null;
+  // 抽到的都是這個聊天室出過的題：照舊出（不讓它因為這條改走別的選法）。
+  return seen;
 }
 
 /** 這一局分數最高的 spot；這局沒有任何 spot 就 null。 */
@@ -272,7 +281,7 @@ export function bestSpotOf(bank: SelectBank, gi: number): SelectResult | null {
  * （沒有 spot 的局改出 1 家的第一次派票，再沒有就第一個有派票的座位）；湖中題的題號（`K7Q2M-L1`，2026-12-02）→ 那一次湖；
  * 其他（指定角色、座位、局面、題號、刺殺、今天）照舊 selectExercise。
  */
-export function selectStart(bank: SelectBank, req: SelectRequest, rng: () => number): SelectResult {
+export function selectStart(bank: SelectBank, req: SelectRequest, rng: () => number, avoid?: SelectAvoid): SelectResult {
   const lakeId = req.exerciseId ? splitLakeId(req.exerciseId) : null;
   if (lakeId) {
     const gi = bank.byId.get(lakeId.gameId);
@@ -291,8 +300,8 @@ export function selectStart(bank: SelectBank, req: SelectRequest, rng: () => num
     return { ok: false, reason: 'unknown-id' };
   }
   if (isBareStart(req)) {
-    const r = selectValueSpot(bank, rng);
+    const r = selectValueSpot(bank, rng, avoid);
     if (r) return r;
   }
-  return selectExercise(bank, req, rng);
+  return selectExercise(bank, req, rng, avoid);
 }

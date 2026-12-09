@@ -159,7 +159,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from fractions import Fraction
 from pathlib import Path
-from typing import Any, Callable, Iterable, Mapping, Sequence
+from typing import Any, Callable, Collection, Iterable, Mapping, Sequence
 
 try:
     import gspread
@@ -782,6 +782,9 @@ class PlayerAliases:
     # "splits" of the file (parse_player_splits): seats of some games that belong to another person
     # than the name says (a stranger who used the same nickname). Applied before the aliases.
     splits: tuple["PlayerSplit", ...] = ()
+    # "seatFixes" of the file (parse_seat_fixes): seats of one game that were typed wrong; the seat
+    # is set to the name the owner gave, whatever the record says. Applied before the splits.
+    seat_fixes: tuple["SeatFix", ...] = ()
 
     def identity_key(self, name: object) -> str:
         """player_name_key, or the official name's key when the name is an alias source."""
@@ -995,6 +998,157 @@ def resolve_split_post_ids(aliases: PlayerAliases, game_db: Mapping[str, Any] | 
     return dataclasses.replace(aliases, splits=tuple(rules))
 
 
+# ---------------------------------------------------------------------------
+# Seat fixes (player_aliases.json "seatFixes"): a game whose 玩1..玩0 were typed wrong (站長 2026-12,
+# GitHub #305: a whole row shifted by one seat; two seats swapped). A split renames a seat by the name
+# it holds and cannot chain; a seat fix names the seat itself: "in game G, seat N is X". The Sheet is
+# not edited; removing the entry restores the record.
+# ---------------------------------------------------------------------------
+
+SEAT_FIX_KEYS = frozenset({"game", "seats", "note"})
+
+
+@dataclass(frozen=True)
+class SeatFix:
+    """One entry of player_aliases.json "seatFixes": in game `game` (S<流水號> / D<hash>, split_game_id)
+    each seat of `seats` ((seat "1".."0", name) pairs) is that player, whatever name the record holds."""
+
+    game: str
+    seats: tuple[tuple[str, str], ...]
+
+
+def parse_seat_fixes(raw: Any, aliases: PlayerAliases) -> tuple[SeatFix, ...]:
+    """The "seatFixes" section ([{"game": id, "seats": {seat: name, ...}, "note"}, ...]) as SeatFix
+    entries in file order, or ValueError saying what is wrong (entry numbers, game ids and seats only:
+    no names). Rules: "game" is S<流水號>, a bare 流水號 or D<hash> (no Discord post id: one entry names
+    one stats game); "seats" is a non-empty object of seat ("1".."9", "0") -> non-empty name; a name is
+    no alias source (write the official name); one entry does not seat one player twice; a seat of a
+    game is set once in the whole section."""
+    if raw is None:
+        return ()
+    if not isinstance(raw, list):
+        raise ValueError('"seatFixes" is not a list of {"game": id, "seats": {seat: name}}')
+    out: list[SeatFix] = []
+    seen: dict[tuple[str, str], int] = {}
+    for i, item in enumerate(raw, 1):
+        at = f"seatFixes entry {i}"
+        if not isinstance(item, Mapping):
+            raise ValueError(f"{at}: an entry is an object with \"game\" and \"seats\"")
+        unknown = sorted(str(k) for k in item if k not in SEAT_FIX_KEYS)
+        if unknown:
+            raise ValueError(f"{at}: unknown field(s) {', '.join(unknown)} (allowed: {', '.join(sorted(SEAT_FIX_KEYS))})")
+        gid = normalize_split_game_id(item.get("game"))
+        if not gid or _SPLIT_POST_ID_RE.match(gid):
+            raise ValueError(f"{at}: \"game\" must be a game id of the stats (S<流水號>, a 流水號 or D<hash>)")
+        seats_raw = item.get("seats")
+        if not isinstance(seats_raw, Mapping) or not seats_raw:
+            raise ValueError(f"{at}: \"seats\" must be a non-empty object of seat: name")
+        if not isinstance(item.get("note", ""), str):
+            raise ValueError(f"{at}: \"note\" must be a string")
+        seats: list[tuple[str, str]] = []
+        players: dict[str, str] = {}
+        for seat, name_raw in seats_raw.items():
+            if seat not in SEATS:
+                raise ValueError(f"{at}: seat {seat!r} must be one of 1..9, 0")
+            name = normalize_player_name(name_raw) if isinstance(name_raw, str) else ""
+            key = player_name_key(name)
+            if not key:
+                raise ValueError(f"{at}: seat {seat} needs a non-empty name")
+            if key in aliases.keys:
+                raise ValueError(f"{at}: seat {seat} holds an alias source; write the official name")
+            if key in players:
+                raise ValueError(f"{at}: seats {players[key]} and {seat} are one player")
+            players[key] = seat
+            if (gid, seat) in seen:
+                raise ValueError(f"{at}: seat {seat} of game {gid} is already set by entry {seen[(gid, seat)]}")
+            seen[(gid, seat)] = i
+            seats.append((seat, name))
+        out.append(SeatFix(game=gid, seats=tuple(seats)))
+    return tuple(out)
+
+
+@dataclass
+class SeatFixResult:
+    """What apply_seat_fixes did (counts, game ids and seats; names stay out of public logs)."""
+
+    rules: int = 0  # entries of the file
+    seats: int = 0  # seats whose name changed
+    games_changed: int = 0
+    # the name a fixed game no longer holds (as the record wrote it) -> games it left: the guard's
+    # allowance, like SplitResult.moves
+    moves: dict[str, int] = field(default_factory=dict)
+    unknown_ids: list[str] = field(default_factory=list)  # listed games that are not in `games`
+    empty_seats: list[str] = field(default_factory=list)  # "<game>:<seat>" where the game seats nobody
+
+    def summary(self) -> str:
+        """Counts only (public logs)."""
+        return (f"{self.rules} seat fix(es) ({ALIASES_PATH.name}): {self.seats} seat(s) in "
+                f"{self.games_changed} game(s) set to the name the owner gave")
+
+
+def apply_seat_fixes(games: list[GameRow], aliases: PlayerAliases = NO_ALIASES) -> tuple[list[GameRow], SeatFixResult]:
+    """`games` with the seats the seatFixes of `aliases` name set to the given player, plus what was
+    done. Only the listed game changes (by split_game_id) and only the listed seats; a seat that already
+    holds that player (any spelling) is left as written. Changed games are copied; the input is
+    untouched. Idempotent. A listed game that is not in `games`, or a listed seat the game leaves empty
+    (fewer players), is reported, not guessed (check_seat_fixes turns both into exit 2)."""
+    result = SeatFixResult(rules=len(aliases.seat_fixes))
+    if not aliases.seat_fixes:
+        return games, result
+    by_game: dict[str, dict[str, str]] = defaultdict(dict)
+    for fix in aliases.seat_fixes:
+        by_game[fix.game].update(fix.seats)
+    seen_ids: set[str] = set()
+    out: list[GameRow] = []
+    for g in games:
+        gid = split_game_id(g)
+        wanted = by_game.get(gid)
+        if not wanted:
+            out.append(g)
+            continue
+        seen_ids.add(gid)
+        renamed = dict(g.seat_players)
+        for seat, name in wanted.items():
+            if seat not in renamed:
+                result.empty_seats.append(f"{gid}:{seat}")
+            elif aliases.identity_key(renamed[seat]) != aliases.identity_key(name):
+                renamed[seat] = name
+                result.seats += 1
+        if renamed != g.seat_players:
+            still = {aliases.identity_key(n) for n in renamed.values()}
+            gone: dict[str, str] = {}
+            for old in g.seat_players.values():
+                key = aliases.identity_key(old)
+                if key not in still:
+                    gone.setdefault(key, old)
+            for old in gone.values():
+                result.moves[old] = result.moves.get(old, 0) + 1
+            g = copy.copy(g)
+            g.seat_players = renamed
+            result.games_changed += 1
+        out.append(g)
+    result.unknown_ids = sorted(gid for gid in by_game if gid not in seen_ids)
+    result.empty_seats.sort()
+    return (out if result.games_changed else games), result
+
+
+def check_seat_fixes(result: "SeatFixResult | None", other_ids: Collection[str] = ()) -> None:
+    """FatalError (exit 2, nothing written) when a seat fix names a game the stats do not have (a typo:
+    it would silently do nothing) or a seat that game leaves empty. `other_ids`: split_game_id of the
+    games that are fixed in a separate pass (百科AI 局), which are not unknown."""
+    if result is None:
+        return
+    unknown = [gid for gid in result.unknown_ids if gid not in other_ids]
+    if unknown:
+        raise FatalError(
+            f"{ALIASES_PATH.name} seatFixes: game id(s) not in the stats: {', '.join(unknown)}. Fix the id or "
+            "remove the entry (see its _comment).", EXIT_CONFIG, "Seat fix names an unknown game")
+    if result.empty_seats:
+        raise FatalError(
+            f"{ALIASES_PATH.name} seatFixes: seat(s) the game leaves empty (game:seat): "
+            f"{', '.join(result.empty_seats)}. Fix the seat or remove it.", EXIT_CONFIG, "Seat fix names an empty seat")
+
+
 def _alias_entry(i: int, source: object, target: object, show_names: bool) -> str:
     return f"aliases entry {i}" + (f" ({source!r}: {target!r})" if show_names else "")
 
@@ -1036,7 +1190,10 @@ def parse_player_aliases(data: Any, show_names: bool = True) -> PlayerAliases:
                              "(the source of another entry); point every old spelling straight at the official name")
     aliases = PlayerAliases(names=names, keys=keys, official=official)
     splits = parse_player_splits(data.get("splits"), aliases, show_names)
-    return dataclasses.replace(aliases, splits=splits) if splits else aliases
+    seat_fixes = parse_seat_fixes(data.get("seatFixes"), aliases)
+    if not splits and not seat_fixes:
+        return aliases
+    return dataclasses.replace(aliases, splits=splits, seat_fixes=seat_fixes)
 
 
 def load_player_aliases(path: Path | None = None, show_names: bool | None = None) -> PlayerAliases:
@@ -1123,6 +1280,8 @@ class NameMerge:
     # player_aliases.json "splits" (apply_player_splits): the result of this call. Counts for the log;
     # split_moves (split name as written -> seats moved to another person) lets the guard accept the drop.
     splits: "SplitResult | None" = None
+    # player_aliases.json "seatFixes" (apply_seat_fixes): the result of this call.
+    seat_fixes: "SeatFixResult | None" = None
 
     @property
     def merged_players(self) -> int:
@@ -1154,6 +1313,8 @@ class NameMerge:
         if self.aliased:
             text += (f"; {self.aliased_names} name(s) shown under their official name "
                      f"({ALIASES_PATH.name}, {self.aliased_players} player(s))")
+        if self.seat_fixes and self.seat_fixes.rules:
+            text += f"; {self.seat_fixes.summary()}"
         if self.splits and self.splits.rules:
             text += f"; {self.splits.summary()}"
         if self.doubled_games:
@@ -1181,6 +1342,7 @@ def canonicalize_player_names(
     says what they did.
     """
     original = games
+    games, fix_result = apply_seat_fixes(games, aliases)  # the record first, then who the name is
     games, split_result = apply_player_splits(games, aliases)
     counts: dict[str, Counter] = {}  # identity key -> spelling -> seats
     by_name_key: dict[str, set[str]] = {}  # player_name_key -> spellings
@@ -1204,7 +1366,7 @@ def canonicalize_player_names(
             by_name_key.setdefault(name_key, set()).add(name)
             first_seen.setdefault(name, len(first_seen))
         doubled += len(keys) < seated
-    merge = NameMerge(doubled_games=doubled, aliased=aliased, splits=split_result)
+    merge = NameMerge(doubled_games=doubled, aliased=aliased, splits=split_result, seat_fixes=fix_result)
     shown = {
         key: aliases.official.get(key) or min(spellings, key=lambda s: (-spellings[s], first_seen[s]))
         for key, spellings in counts.items()
@@ -1217,7 +1379,7 @@ def canonicalize_player_names(
             merge.display.setdefault(source_key, shown[key])
     merge.aliases = {s: t for s, t in aliases.names.items() if aliases.identity_key(s) in shown}
     out: list[GameRow] = []
-    changed = split_result.games_changed > 0
+    changed = split_result.games_changed > 0 or fix_result.games_changed > 0
     for g in games:
         renamed = {seat: merge.display[player_name_key(name)] for seat, name in g.seat_players.items()}
         if renamed != g.seat_players:
@@ -6571,7 +6733,8 @@ def run(
 
     aliases = load_player_aliases()  # before the Sheet: a malformed file fails fast (exit 2)
     print(f"Player aliases ({ALIASES_PATH.name}): {len(aliases.names)}"
-          + (f"; split rules: {len(aliases.splits)}" if aliases.splits else ""))
+          + (f"; split rules: {len(aliases.splits)}" if aliases.splits else "")
+          + (f"; seat fixes: {len(aliases.seat_fixes)}" if aliases.seat_fixes else ""))
     if any(r.post_ids for r in aliases.splits):
         with contextlib.suppress(OSError, ValueError):
             aliases = resolve_split_post_ids(aliases, json.loads(GAME_DB_PATH.read_text(encoding="utf-8")))
@@ -6593,7 +6756,15 @@ def run(
                           f"（{names.aliased_players} 位玩家）")
     if names.doubled_games:
         name_lines.append(f"- 同一位玩家同時坐兩個座位的局：{names.doubled_games}（請檢查那幾局的 玩1～玩0）")
-    split_moves = names.splits.moves if names.splits else {}
+    # A seat fix that names a game the stats do not have (or an empty seat) stops here: exit 2.
+    check_seat_fixes(names.seat_fixes, {split_game_id(g) for g in merged.bot_games})
+    # The guard's allowance: seats the splits and the seat fixes took away from a name.
+    split_moves = dict(Counter(names.splits.moves if names.splits else {})
+                       + Counter(names.seat_fixes.moves if names.seat_fixes else {}))
+    if names.seat_fixes and names.seat_fixes.rules:  # counts only
+        sf = names.seat_fixes
+        name_lines.append(f"- {ALIASES_PATH.name} 的座位更正（座位打錯）：{sf.rules} 筆，{sf.games_changed} 局的 {sf.seats} 個座位"
+                          "改成站長指定的玩家")
     if names.splits and names.splits.rules:  # counts only
         sr = names.splits
         line = (f"- {ALIASES_PATH.name} 的拆分（同名不同人）：{sr.rules} 條規則，{sr.games_changed} 局的 {sr.seats} 個座位"

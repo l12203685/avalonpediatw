@@ -252,7 +252,7 @@
     {
       "id": "legacy-analysis",
       "domain": "stats",
-      "path": "analysis/、voting_stats.py",
+      "path": "voting_stats.py",
       "kind": "legacy",
       "producedBy": "舊 Python 分析",
       "derivedFrom": [
@@ -261,7 +261,7 @@
       "consumers": [],
       "refresh": "不更新",
       "targetPhase": "cleanup",
-      "notes": ""
+      "notes": "analysis/ 已移除（#477）"
     },
     {
       "id": "player-aliases",
@@ -368,7 +368,7 @@
       "consumers": [],
       "refresh": "不更新",
       "targetPhase": "cleanup",
-      "notes": ""
+      "notes": "已移除（#477）；要找回看 git 歷史"
     },
     {
       "id": "wiki-proposals",

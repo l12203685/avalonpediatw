@@ -164,7 +164,7 @@ beforeEach(() => {
   LINE_CONFIG.commandsEnabled = false;
   SIM_CONFIG.commandsEnabled = true;
   const loader = new SimBankLoader(() => BANK);
-  __setSimForTests({ loader, engine: new SimEngine({ bank: () => loader.get(), random: () => () => 0 }) });
+  __setSimForTests({ loader, engine: new SimEngine({ bank: () => loader.get(), random: () => () => 0, avoidRecent: false }) });
   consoleSpies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((m) => vi.spyOn(console, m).mockImplementation(() => undefined));
   TYPED.length = 0;
 });
@@ -252,7 +252,7 @@ describe('mirror group', () => {
     const i = BANK.byId.get('W0000') as number;
     const names = ['_甲蟲_', '乙鳥', '丙丁', '丁香', '戊己', '庚辛', '壬癸', '子丑', 'Nova Two', '辰巳'];
     const loader = new SimBankLoader(() => ({ ...BANK, names: new Map([[i, names]]) }));
-    __setSimForTests({ loader, engine: new SimEngine({ bank: () => loader.get(), random: () => () => 0 }) });
+    __setSimForTests({ loader, engine: new SimEngine({ bank: () => loader.get(), random: () => () => 0, avoidRecent: false }) });
     const h = setup();
     await deliver(h, groupText('/模擬 忠臣 4', 'n1', 'rn1'));
     await deliver(h, groupText('/公布', 'n2', 'rn2'));
@@ -265,7 +265,7 @@ describe('mirror group', () => {
   it('2026-11-26: a complaint right after /公布 is recorded and acknowledged once; it is still mirrored like any chat', async () => {
     const records: unknown[] = [];
     const loader = new SimBankLoader(() => BANK);
-    __setSimForTests({ loader, engine: new SimEngine({ bank: () => loader.get(), random: () => () => 0, feedbackSink: (r) => records.push(r) }) });
+    __setSimForTests({ loader, engine: new SimEngine({ bank: () => loader.get(), random: () => () => 0, avoidRecent: false, feedbackSink: (r) => records.push(r) }) });
     const h = setup();
     await deliver(h, groupText('/模擬 忠臣 4', 'f1', 'rf1'));
     await deliver(h, groupText('/公布', 'f2', 'rf2'));
@@ -325,7 +325,7 @@ describe('mirror group', () => {
 
   it('a commit that throws after the reply went out never re-queues the drained mirror messages', async () => {
     const h = setup();
-    const engine = new SimEngine({ bank: async () => BANK, random: () => () => 0 });
+    const engine = new SimEngine({ bank: async () => BANK, random: () => () => 0, avoidRecent: false });
     vi.spyOn(engine, 'handleText').mockResolvedValue({
       text: '模擬回覆', kind: 'start', sessionOpen: true, commit: () => { throw new Error('boom'); },
     });
@@ -436,7 +436,7 @@ describe('daily question rides the reveal (站長 2026-12-01「不可能 因為�
   const AT = Date.parse('2026-11-30T03:30:00Z');
   const useQuiz = (): void => {
     const loader = new SimBankLoader(() => BANK);
-    const engine = new SimEngine({ bank: () => loader.get(), random: () => () => 0, now: () => AT });
+    const engine = new SimEngine({ bank: () => loader.get(), random: () => () => 0, avoidRecent: false, now: () => AT });
     const cfg: DailyQuizConfig = { enabled: true, times: [420, 660, 900, 1140], lineGroupIds: new Set([GROUP]), discordChannelIds: new Set(), knights: [] };
     __setSimForTests({ loader, engine, dailyQuiz: new DailyQuiz(() => engine, () => cfg, () => AT) });
   };
@@ -537,7 +537,7 @@ describe('1:1 and other groups', () => {
   it('1:1 with the legacy commands on: a rate-limited 模擬 command gets no 「未知指令」', async () => {
     LINE_CONFIG.commandsEnabled = true;
     const loader = new SimBankLoader(() => BANK);
-    __setSimForTests({ loader, engine: new SimEngine({ bank: () => loader.get(), random: () => () => 0, rateLimit: { windowMs: 600_000, max: 2 } }) });
+    __setSimForTests({ loader, engine: new SimEngine({ bank: () => loader.get(), random: () => () => 0, avoidRecent: false, rateLimit: { windowMs: 600_000, max: 2 } }) });
     const h = setup();
     for (let i = 0; i < 6; i++) await deliver(h, userText('/結束', `r${i}`, `rr${i}`));
     const texts = h.replies.map((r) => r.messages[0].text);

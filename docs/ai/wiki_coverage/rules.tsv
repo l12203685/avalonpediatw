@@ -2,7 +2,7 @@ id	article	section	action	role	spot	kind	rule	status	code	note
 W71-1	wiki-71	資訊可信度	讀人	通用	全局	邏輯	資訊可信度：任務結果 > 湖中 > 派票＋黑白球 > 發言／狀態	已實作	belief/Certainty.ts（任務、視野＝硬）、belief/BayesBelief.ts（派票、投票＝軟概似）	發言、狀態不建模
 W71-2	wiki-71	化學效應	讀人	通用	全局	邏輯	每個人的派票與黑白球都含大量資訊，要讀	已實作	BayesBelief 派隊／投票概似（beliefStrongTables、beliefTemper=73）	
 W71-3	wiki-71	狼人殺玩家嘗試阿瓦隆	讀人	忠臣	全局	經驗	派錯票（隊上有紅）的人先放任務外，發言好也一樣	已實作	BayesBelief 派隊概似 P(隊上 k 紅｜隊長陣營)	
-W71-4	wiki-71	宣告湖中結果	湖	藍方	湖後	經驗	藍方照實宣告湖中結果，宣告要簡單	已實作	LakePolicy.declareLake（A0 硬規則）	wiki-66 標邏輯
+W71-4	wiki-71	宣告湖中結果	湖	藍方	湖後	邏輯	藍方照實宣告湖中結果，宣告要簡單	已實作	LakePolicy.declareLake（A0 硬規則）	
 W71-5	wiki-71	宣告湖中結果	讀人	通用	湖後	經驗	拿了湖不宣告＝紅方訊號	不適用	引擎每次都宣告（GameServer），沒有「不宣告」這個動作	
 W71-6	wiki-71	依角色・梅林	派隊	梅林	全局	經驗	梅林不用嘴指拇指，用忠臣也派得出來的派票	已實作	merlinLoyalStyle（MerlinLoyalStyle.ts）	
 W71-7	wiki-71	什麼時候該說話	發言	通用	全局	經驗	整理公開資訊、一句話說明延伸／修正、湖中宣告；不跳身分、不貼臉、不爆水、不喊炸車、不要求讀心	不適用	發言（redAssassinTalk.ts 只有刺殺階段的紅方討論）	依賴發言

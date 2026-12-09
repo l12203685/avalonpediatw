@@ -1241,10 +1241,32 @@ def split_games(rows: Sequence[Mapping[str, Any]], excluded: Sequence[Mapping[st
     }
 
 
+def seat_fix_games(rows: Sequence[Mapping[str, Any]], excluded: Sequence[Mapping[str, Any]],
+                   fixes: Sequence["gc.SeatFix"]) -> dict[str, Any]:
+    """player_aliases.json "seatFixes" (a game whose seats were typed wrong) against the database, like split_games:
+    ``entries`` / ``seats`` = how many entries and seats the file sets, ``games`` = the database games they name,
+    ``missing`` = ids no row has, ``excluded`` = ids of 錯誤局. Game ids only, no names."""
+    known: dict[str, str] = {}
+    for r in rows:
+        known[r["id"]] = r["id"]
+        for s in r["sources"]:
+            known[s["id"]] = r["id"]
+    gone = {sid for e in excluded for sid in [e["id"], *e.get("sources", [])]}
+    listed = sorted({f.game for f in fixes})
+    return {
+        "entries": len(fixes),
+        "seats": sum(len(f.seats) for f in fixes),
+        "games": sorted({known[g] for g in listed if g in known}),
+        "missing": [g for g in listed if g not in known and g not in gone],
+        "excluded": [g for g in listed if g in gone],
+    }
+
+
 def write_report(rows: Sequence[Mapping[str, Any]], counts: Mapping[str, Any], cov: Mapping[str, Any], path: Path,
                  excluded: Sequence[Mapping[str, Any]] = (), hammer: int = 0,
                  corrections: Sequence[Mapping[str, Any]] = (), proavalon_off: bool = False,
-                 collisions: Mapping[str, Any] | None = None, splits: Mapping[str, Any] | None = None) -> None:
+                 collisions: Mapping[str, Any] | None = None, splits: Mapping[str, Any] | None = None,
+                 seat_fixes: Mapping[str, Any] | None = None) -> None:
     """docs/data/game_db_report.md: counts by rule and the list of games to look at (ids only)."""
     L: list[str] = []
     L.append("# 牌譜總庫：檢查報告")
@@ -1408,6 +1430,17 @@ def write_report(rows: Sequence[Mapping[str, Any]], counts: Mapping[str, Any], c
         if splits["excluded"]:
             L.append(f"- 是錯誤局（不記錄，戰績本來就不算）：{'、'.join(splits['excluded'])}")
         L.append("")
+    if seat_fixes and seat_fixes["entries"]:
+        L.append("### 座位打錯的局（`player_aliases.json` 的 `seatFixes`）")
+        L.append("")
+        L.append(f"站長指定正確座位的局：{seat_fixes['entries']} 筆、共 {seat_fixes['seats']} 個座位，對到總庫的 "
+                 f"{len(seat_fixes['games'])} 局（{'、'.join(seat_fixes['games']) or '無'}）；那些座位在戰績裡改成站長指定的玩家"
+                 "（`generate_cache.py` 每晚套用，試算表不改）。")
+        if seat_fixes["missing"]:
+            L.append(f"- 總庫裡找不到的局號（每日更新會停下來）：{'、'.join(seat_fixes['missing'])}")
+        if seat_fixes["excluded"]:
+            L.append(f"- 是錯誤局（不記錄，戰績本來就不算）：{'、'.join(seat_fixes['excluded'])}")
+        L.append("")
     L.append("## 每個來源進了哪裡")
     L.append("")
     L.append("| 類型 | 來源組合 | 讀得懂 | 局數 |")
@@ -1536,18 +1569,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     # 同名不同人：候選只寫數量（名字只進私人主控台）；站長已拆開的（player_aliases.json splits）對到總庫的局號
     collisions = nc.counts(nc.candidates(nc.stats_games(games_doc, {"games": rows}, records_doc)))
     try:
-        splits = split_games(rows, excluded, gc.load_player_aliases(Path(args.aliases), show_names=False).splits)
+        alias_rules = gc.load_player_aliases(Path(args.aliases), show_names=False)
+        splits = split_games(rows, excluded, alias_rules.splits)
+        seat_fixes = seat_fix_games(rows, excluded, alias_rules.seat_fixes)
     except gc.FatalError as exc:
         print(f"game_db: {exc}", file=sys.stderr)
-        splits = None
+        splits = seat_fixes = None
     if args.report:
         write_report(rows, counts, cov, Path(args.report), excluded, hammer, corrections, proavalon_off=not args.with_proavalon,
-                     collisions=collisions, splits=splits)
+                     collisions=collisions, splits=splits, seat_fixes=seat_fixes)
     print(f"game_db: {counts['games']} games {counts['byKind']}; merged {counts['merged']}; status {counts['byStatus']}; "
           f"excluded {len(excluded)} {counts['excluded']}; name collisions "
           + ", ".join(f"{k} {v['names']}" for k, v in collisions.items())
           + (f"; split rules {splits['rules']} ({len(splits['games'])} games, {len(splits['missing'])} ids not found)"
-             if splits and splits["rules"] else ""))
+             if splits and splits["rules"] else "")
+          + (f"; seat fixes {seat_fixes['entries']} ({len(seat_fixes['games'])} games, {len(seat_fixes['missing'])} ids not found)"
+             if seat_fixes and seat_fixes["entries"] else ""))
     return 0
 
 

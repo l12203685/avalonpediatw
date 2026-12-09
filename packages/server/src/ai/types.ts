@@ -151,6 +151,12 @@ export interface PlayerObservation {
    * assassin's teammates when the host switched Mordred off.
    */
   lobbyRoles?:   Role[];
+  /**
+   * 這一局在這個程序裡的識別字串（`gameId.ts` 的 `gameIdOf`；#435）。帶局面的那一層（`SelfPlayEngine`、`GameServer`）填；
+   * 從這份觀察做出來的其他視角照抄。只用來把「跟著一局累積」的快取分局（`consensus/SpectrumMachine.ts` 的前綴快取），
+   * 不是局面的一部分、不進任何決策。沒填（重播、量測、測試）= 不分局，照舊用全程序共用的快取。
+   */
+  gameId?:       string;
 }
 
 // ── Actions ────────────────────────────────────────────────────

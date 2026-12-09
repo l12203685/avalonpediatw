@@ -39,7 +39,7 @@
 | `analysis_cache.json`（6.4 MB，gzip 0.47 MB） | 總覽、玩家、默契、任務、湖、座位、隊長、陣容強度、排行、Elo… | `generate_cache.py`（Python，每晚） | 網站 API、Discord/LINE 數據指令、排行 V3 |
 | `packages/shared/src/stats/*`（TS） | 同一批數據的 TS 版引擎＋複合篩選、自動發現、決定性票、兩紅分組 | 網站即時算（讀 `games_cache`） | 網站分析分頁 |
 | `scripts/build_stats_parity_fixtures.py`＋`parity.ts` | 檢查 Python 與 TS 兩套算出來一模一樣 | CI | — |
-| `voting_stats.py`、`analysis/avalon_analysis.py` | 更早的 Python 分析 | 手動 | 沒有網站功能讀 |
+| `voting_stats.py`（`analysis/` 已移除，#477） | 更早的 Python 分析 | 手動 | 沒有網站功能讀 |
 | `docs/ai/strong_metrics.md` 等 | AI 用的強者指標（文件） | 手動 | 人讀 |
 
 ### 1.3 玩家
@@ -58,7 +58,7 @@
 | `packages/web/src/data/wiki.ts` | 11 篇寫死在程式裡的文章 | 網站 |
 | `packages/web/src/data/wikiRedirects.ts` | 舊編號 → 新編號（11/11 整併 57 → 40） | 網站 |
 | `docs/avalon-wiki/`（32 篇 Markdown） | 較早的 Markdown 版 | 只有 `llmsTxt.ts` |
-| `content/wiki_legacy/`、`content/hackmd_backup/` | 更早的備份 | 沒有程式讀 |
+| `content/wiki_legacy/`、`content/hackmd_backup/` | 更早的備份 | 已移除（#477）；要找回看 git 歷史 |
 | `docs/wiki-proposals/2026-11_research_proposals.md` | 47 條提案，等站長勾選（#36） | 人讀 |
 | 角色文章裡的「實戰數據卡」 | 即時數據 | 只有角色文章有 |
 
@@ -101,7 +101,7 @@
 | 4 | 數據引擎 Python（`generate_cache.py`）與 TS（`shared/src/stats`）各一套，靠 parity 檢查維持一致 | 每加一個指標要寫兩次 |
 | 5 | 「強者」三種定義：網站分組用 PR 切點（`cohort.ts`）、AI 強者池用 Elo 前 20%＋50 場（`strongCohort.ts`）、高強度局 AI 用平均 Elo 前 30% vs 網站用 S ≥ 65（`strength.ts`） | 「跟強者比」的結論依定義不同而不同 |
 | 6 | 百科 255 個寫死的百分比（18 篇；最多的兩篇各 74～75 個） | 數據更新後文章過時 |
-| 7 | 百科文章 4 份：`wiki_data.json`（40）、`wiki.ts`（11 篇寫死）、`docs/avalon-wiki`（32）、`content/wiki_legacy`＋`hackmd_backup` | 改一處其他不會跟著改；舊任務 #6 一直沒做 |
+| 7 | 百科文章 4 份：`wiki_data.json`（40）、`wiki.ts`（11 篇寫死）、`docs/avalon-wiki`（32）、`content/wiki_legacy`＋`hackmd_backup`（後兩者已移除，#477） | 改一處其他不會跟著改；舊任務 #6 一直沒做 |
 | 8 | 紅方角色、座位寫法在多處各自定義（`RED_ROLES` 至少 4 處、`seatLabel` 至少 3 處） | 「0 家」這類規則要逐處改 |
 | 9 | 策略 ↔ 程式 ↔ 數據沒有共用編號：`wiki_sop_map.md` 用 B27 這類編號、開關用程式名、自動發現沒有編號、百科文章用 `wiki-NNN` | 無法從一篇文章找到對應的 AI 行為、支撐數據、例局 |
 | 10 | 舊資料夾仍在 repo：`avalon-game-platform/`（整個舊平台）、`data/sheets_export/`、`analysis/`、`content/_data` 的舊匯出 | 搜尋與維護時混淆，新人／其他 AI 會讀錯 |
@@ -168,7 +168,7 @@ flowchart LR
 | 0 | 本文件與 `sources.json` | 站長看過；ChatGPT 審查合併 | Claude（寫）、ChatGPT（審） |
 | 1 | 牌譜總庫：盤點各來源、逐條檢查規則、去重、錯誤清單、每晚更新 | 每一局只有一筆；每筆列出所有來源；錯誤清單按規則統計；舊輸出不變 | Claude（分支 `claude/game-db`）；互相矛盾、只有站長能判斷的局 → 站長 |
 | 2 | 各處改讀牌譜總庫：`games_cache`、`records_cache`、`sim_bank`、AI（刺客權重、湖中、不變量、基準）、Threads 都從總庫產生；**淘汰 `sheets_cache.json` 快照**；玩家表統一一種「強者」定義；牌譜解析器只留一套 | 換來源前後逐局比對（差異都能用「多了 4 月後的局」或「錯誤已修正」解釋）；AI 預設對局逐局相同或差異有說明；CI 綠 | Claude；強者定義由站長選 |
-| 3 | 百科文章庫：40＋11 篇轉成一篇一個 Markdown，`wiki_data.json` 改由建置產生；寫死的數字換成即時引用；`docs/avalon-wiki`、`content/wiki_legacy`、`hackmd_backup` 標成封存 | 網站顯示前後一致（逐篇比對）；255 個寫死百分比逐一換掉或標「歷史數字」 | Claude（轉檔與建置）、ChatGPT（逐篇校對內容、換數字引用）、站長（47 條提案勾選 #36） |
+| 3 | 百科文章庫：40＋11 篇轉成一篇一個 Markdown，`wiki_data.json` 改由建置產生；寫死的數字換成即時引用；`docs/avalon-wiki` 標成封存（`content/wiki_legacy`、`hackmd_backup` 已移除，#477） | 網站顯示前後一致（逐篇比對）；255 個寫死百分比逐一換掉或標「歷史數字」 | Claude（轉檔與建置）、ChatGPT（逐篇校對內容、換數字引用）、站長（47 條提案勾選 #36） |
 | 4 | 策略總表：`wiki_sop_map.md` 180 條轉成機器可讀；接上 AI 開關、第 1 關決策點、自動發現編號、例局 | 每條策略至少有出處文章；AI 開關都有對應策略；自動發現的「可能的策略」能指到策略編號或標「新策略候選」 | Claude（結構與連結）、ChatGPT（文字與出處核對） |
 | 5 | 全部用策略總表當鑰匙：AI 每回合候選從總表與自動發現挑；Threads／模擬瓦題目帶策略與文章；百科文章顯示「AI 怎麼做、數據怎麼說、例局」 | 從任一篇文章能點到：數據、例局、AI 行為；從任一題能點到文章 | Claude、ChatGPT |
 | 清理 | `avalon-game-platform/`、`data/sheets_export/`、`analysis/`、`content/_data` 舊匯出：先標封存，確認沒有讀取者後再刪 | 刪檔前列清單 | 刪檔要站長親口同意 |
