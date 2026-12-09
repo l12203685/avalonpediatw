@@ -100,6 +100,11 @@ export function setMyKnightSelfSources(deps: Pick<MyKnightSelfDeps, 'reportSink'
   globalDeps = { ...deps };
 }
 
+/** 「練習回報」（沒接上 → null）。 */
+export function myKnightReportSink(deps: MyKnightSelfDeps = {}): PracticeFlagSink | null {
+  return (deps.reportSink ?? globalDeps.reportSink ?? ((): null => null))();
+}
+
 interface BatchJob {
   type: 'batch';
   uid: string;
@@ -126,7 +131,25 @@ interface BranchJob {
   deps: MyKnightSelfDeps;
 }
 
-type Job = BatchJob | BranchJob;
+/**
+ * 其他背景工作（例如本人練習局對照 `services/myKnightOwnPractice.ts`）：排進同一個佇列，一次一件、用同一套限流。
+ * `run` 回 'memory' = 記憶體一直太高沒做；丟錯 = 失敗。`key` 同一位玩家同一件工作只排一次。
+ */
+interface TaskJob {
+  type: 'task';
+  uid: string;
+  key: string;
+  run: (pace: MyKnightPace) => Promise<'memory' | 'invalid' | void>;
+  deps: MyKnightSelfDeps;
+}
+
+/** 給背景工作用的限流：每個決定之前呼叫 `pause`；開工前 `waitMemory`（false = 一直太高）。 */
+export interface MyKnightPace {
+  pause: () => Promise<void>;
+  waitMemory: () => Promise<boolean>;
+}
+
+type Job = BatchJob | BranchJob | TaskJob;
 
 interface Running {
   job: Job;
@@ -141,6 +164,8 @@ let current: Running | null = null;
 const lastNote = new Map<string, 'memory' | 'error' | 'unavailable'>();
 /** 分支沒打成的原因（局號 → 代碼；只在記憶體）。 */
 const branchNote = new Map<string, 'invalid' | 'memory' | 'error' | 'limit'>();
+/** 背景工作上一次沒做成的原因（`uid|key` → 代碼；只在記憶體）。 */
+const taskNote = new Map<string, 'invalid' | 'memory' | 'error'>();
 let pumping: Promise<void> | null = null;
 
 /** 只給測試用。 */
@@ -149,6 +174,7 @@ export function resetMyKnightSelfForTests(): void {
   current = null;
   lastNote.clear();
   branchNote.clear();
+  taskNote.clear();
   pumping = null;
   globalDeps = {};
 }
@@ -178,9 +204,37 @@ function historyOf(deps: MyKnightSelfDeps): PracticeHistoryStore | null {
   return (deps.history ?? practiceHistorySource)();
 }
 
+/** 這位玩家的這件背景工作：排隊中（前面還有幾件）／正在做／沒有。 */
+export function myKnightTaskState(uid: string, key: string): { state: 'queued' | 'running'; queuePosition?: number } | null {
+  if (current?.job.type === 'task' && current.job.uid === uid && current.job.key === key) return { state: 'running' };
+  const i = queue.findIndex((j) => j.type === 'task' && j.uid === uid && j.key === key);
+  return i >= 0 ? { state: 'queued', queuePosition: i + (current ? 1 : 0) } : null;
+}
+
+/** 這件背景工作上一次沒做成的原因（做成了就清掉）。 */
+export function myKnightTaskNote(uid: string, key: string): 'invalid' | 'memory' | 'error' | undefined {
+  return taskNote.get(`${uid}|${key}`);
+}
+
+/** 排一件背景工作（同一件已經在排 → exists；排隊的太多 → queue_full）。 */
+export function enqueueMyKnightTask(
+  uid: string,
+  key: string,
+  run: TaskJob['run'],
+  deps: MyKnightSelfDeps = {},
+): 'queued' | 'running' | 'exists' | 'queue_full' {
+  if (myKnightTaskState(uid, key)) return 'exists';
+  if (queue.length >= MY_KNIGHT_QUEUE_MAX * 2) return 'queue_full';
+  queue.push({ type: 'task', uid, key, run, deps });
+  taskNote.delete(`${uid}|${key}`);
+  const state = current ? 'queued' : 'running';
+  kick();
+  return state;
+}
+
 export type MyKnightSelfCode = 'not_approved' | 'no_knight' | 'unavailable' | 'unconfirmed' | 'running' | 'queue_full';
 
-interface Eligibility {
+export interface MyKnightEligibility {
   ok: boolean;
   code?: 'not_approved' | 'no_knight';
   reason?: string;
@@ -189,7 +243,12 @@ interface Eligibility {
   trained: boolean;
 }
 
-function eligibility(uid: string, deps: MyKnightSelfDeps): Eligibility {
+/** 有沒有自己的 AI騎士（給其他用到騎士的功能，例如本人練習局對照）。 */
+export function myKnightEligibility(uid: string, deps: MyKnightSelfDeps = {}): MyKnightEligibility {
+  return eligibility(uid, deps);
+}
+
+function eligibility(uid: string, deps: MyKnightSelfDeps): MyKnightEligibility {
   const store = deps.store ?? getPlayerKnightsStore();
   const owned = store.getApprovedKnightByUid(uid);
   if (!owned) return { ok: false, code: 'not_approved', reason: '要先有自己的 AI騎士：完成玩家 ID 認領並由站長核准，再用練習局訓練。', trained: false };
@@ -351,10 +410,12 @@ function kick(): void {
         current = { job, done: 0, total: job.type === 'batch' ? MY_KNIGHT_BATCH_SIZE : 1, waitingMemory: false };
         try {
           if (job.type === 'batch') await runBatch(job, current);
-          else await runBranch(job, current);
+          else if (job.type === 'branch') await runBranch(job, current);
+          else await runTask(job, current);
         } catch (err) {
           if (job.type === 'batch') lastNote.set(job.uid, 'error');
-          else branchNote.set(job.gameId, err instanceof MyKnightReplayError ? 'invalid' : 'error');
+          else if (job.type === 'branch') branchNote.set(job.gameId, err instanceof MyKnightReplayError ? 'invalid' : 'error');
+          else taskNote.set(`${job.uid}|${job.key}`, 'error');
           console.warn(`[my-knight-self] ${job.type} failed (${err instanceof Error ? err.name : 'unknown'})`);
         } finally {
           current = null;
@@ -495,6 +556,14 @@ async function runBranch(job: BranchJob, run: Running): Promise<void> {
   });
   if (!saved) branchNote.set(job.gameId, 'limit');
   else branchNote.delete(job.gameId);
+  run.done = 1;
+}
+
+async function runTask(job: TaskJob, run: Running): Promise<void> {
+  const { pause, waitMemory } = pacing(job.deps, run);
+  const result = await job.run({ pause, waitMemory });
+  if (result) taskNote.set(`${job.uid}|${job.key}`, result);
+  else taskNote.delete(`${job.uid}|${job.key}`);
   run.done = 1;
 }
 
@@ -639,7 +708,7 @@ export async function reviewMyKnightSelf(
   if (!updated) return { ok: false, code: 'not_found', error: '找不到這一局' };
   let reportSaved: boolean | null = null;
   if (mark) {
-    const sink = (deps.reportSink ?? globalDeps.reportSink ?? ((): null => null))();
+    const sink = myKnightReportSink(deps);
     if (!sink) reportSaved = false;
     else {
       try {

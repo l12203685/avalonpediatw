@@ -562,3 +562,104 @@ export function markMyKnightSelfViewed(token: string, gameId: string, branch?: n
     body: JSON.stringify(branch ? { branch } : {}),
   });
 }
+
+// ── 本人練習局對照（伺服器 services/myKnightOwnPractice.ts） ─────────────────
+
+/** 一個決策點：我實際的動作、我的 AI騎士 在同一個局面會怎麼做與理由。 */
+export interface OwnCompareItem {
+  id: number;
+  kind: PracticeTraceEntry['kind'];
+  round: number;
+  attempt: number;
+  human: string;
+  ai: string;
+  same: boolean;
+  reason: string;
+  rule?: string;
+  knowledge?: string;
+  suspectsLabel?: string;
+  suspects?: PracticeTraceEntry['suspects'];
+}
+
+/** 我對一個不一樣的決策點的判斷。 */
+export interface OwnCompareMark {
+  verdict: 'ai_right' | 'me_right';
+  note?: string;
+  at: number;
+}
+
+export interface OwnCompareInfo {
+  knightId: string;
+  knightName: string;
+  at: number;
+  items: OwnCompareItem[];
+  marks: Record<string, OwnCompareMark>;
+}
+
+export type OwnCompareJob = { state: 'queued' | 'running'; queuePosition?: number };
+export type OwnCompareNote = 'invalid' | 'memory' | 'error';
+
+export interface OwnPracticeListItem {
+  gameId: string;
+  endedAt: number;
+  winner: 'good' | 'evil' | null;
+  humanSeat: number;
+  humanRole: string | null;
+  decisionCount: number;
+  duo?: boolean;
+  ownCompare?: { knightName: string; at: number; total: number; different: number; marked: number };
+  job?: OwnCompareJob;
+  note?: OwnCompareNote;
+}
+
+export interface OwnPracticeList {
+  eligible: boolean;
+  code?: 'not_approved' | 'no_knight' | 'unavailable';
+  reason?: string;
+  knightName: string | null;
+  games: OwnPracticeListItem[];
+}
+
+export interface OwnCompareView {
+  gameId: string;
+  endedAt: number;
+  winner: 'good' | 'evil' | null;
+  humanSeat: number;
+  humanRole: string | null;
+  ownCompare: OwnCompareInfo | null;
+  job?: OwnCompareJob;
+  note?: OwnCompareNote;
+}
+
+export interface OwnCompareMarkResponse {
+  ok: true;
+  id: number;
+  /** null = 撤回。 */
+  mark: OwnCompareMark | null;
+  marked: number;
+  /** null = 撤回不寫回報；false = 練習回報目前寫不了（標記照樣存了）。 */
+  reportSaved: boolean | null;
+}
+
+export function fetchOwnPractice(token: string): Promise<OwnPracticeList> {
+  return knightFetch<OwnPracticeList>('/api/knights/me/own-practice', token);
+}
+
+export function startOwnCompare(token: string, gameId: string): Promise<{ ok: true; state: 'queued' | 'running' }> {
+  return knightFetch(`/api/knights/me/own-practice/${encodeURIComponent(gameId)}/compare`, token, { method: 'POST', body: '{}' });
+}
+
+export function fetchOwnCompare(token: string, gameId: string): Promise<OwnCompareView> {
+  return knightFetch<OwnCompareView>(`/api/knights/me/own-practice/${encodeURIComponent(gameId)}`, token);
+}
+
+export function markOwnCompare(
+  token: string,
+  gameId: string,
+  body: { id: number; verdict: 'ai_right' | 'me_right' | 'clear'; note?: string },
+): Promise<OwnCompareMarkResponse> {
+  return knightFetch<OwnCompareMarkResponse>(`/api/knights/me/own-practice/${encodeURIComponent(gameId)}/mark`, token, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}

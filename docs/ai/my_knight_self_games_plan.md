@@ -1,8 +1,7 @@
-# 「我的 AI騎士」自己打的局與 if 世界線：現況與實作方案（2026-12-08 提案；2026-12-09 階段 A 與樹狀 if 世界線已實作）
+# 「我的 AI騎士」自己打的局與 if 世界線：現況與實作方案（2026-12-08 提案；2026-12-09 階段 A、樹狀 if 世界線、本人練習局對照已實作）
 
-> **狀態（2026-12-09）：已實作「10 局＋看完門檻＋完整動作紀錄」（#506）與樹狀 if 世界線（疊在 #506 上的下一張）**，規格以第 0 節（站長 12/9 改的版本）為準，
+> **狀態（2026-12-09）：已實作「10 局＋看完門檻＋完整動作紀錄」（#506）、樹狀 if 世界線（#511，疊在 #506 上）、本人練習局對照（疊在 #511 上）**，規格以第 0 節（站長 12/9 改的版本）為準，
 > 取代下面第 2、3 節原本的「20／30／40 局」「10 席都是自己的騎士」「GitHub Actions 跑」「單步問答」等建議。
-> 本人練習局對照（source=ownPractice）再下一張。
 > 下面第 1～3 節保留當時的盤點與提案，當作背景。
 
 ## 0. 已實作的規格（2026-12-09 站長定案）
@@ -20,13 +19,16 @@
 | 分支上限 | `MY_KNIGHT_MAX_BRANCHES = 3`（每局最多 3 個分支，含還在打的）、`MY_KNIGHT_MAX_DEPTH = 2`（從根局分出去是第 1 層、從分支再分是第 2 層）。到上限、改成跟原本一樣、同一步已經改成同一個動作分過 → 「我不會這樣」照樣記、照樣寫回報，只是不分支 | `PracticeHistoryStore.ts` |
 | 分支存哪 | `myKnight.branches: MyKnightBranch[]`：分支編號、`parent`（0 = 根局）、`depth`、分歧點（`fromEntryId`／`fromDecision`）、玩家改的動作與理由、分支自己的牌譜與騎士步驟（`line`）、分支裡改過的步（`reviews`）、分支看完的時間（`viewedAt`）。跟根局存在同一筆紀錄（3 個分支約多 3 倍大小，試算表一筆上限 36 萬字，夠） | `PracticeHistoryStore.ts` |
 | 確認方式（站長 12/9 最後定案） | 騎士的每一步**預設就是「確認沒問題（像我）」**，玩家不用逐步點；每一步旁邊一個「改」，按了才寫「我不會這樣（必填：我會怎麼做）」，可以再改或撤回（撤回 = 回到預設的像我）。只存改過的步（`reviews`）。每局下面一個「**這局看完了**」，一局按一次（存 `viewedAt`），按過之後還是可以回來改步驟。**門檻算分支**：每個分支要打完（`line.winner` 有值；還在排隊或打的也擋）、按過「看完了」才算；分支裡分歧點之後騎士的步驟一樣預設像我、可以改 | `myKnightUnviewedLines`、`reviewMyKnightSelf`、`markMyKnightSelfViewed` |
-| 回報 | 改過的步（「我不會這樣」）寫一列「練習回報」（再改一次就再寫一列；撤回不寫），第 11 欄標 `myKnightSelf（只當驗證，不進訓練）`；分支裡的步驟標 `ifWorld（…）`、局號寫 `MYKNIGHT-…#分支編號`；寫不了也不擋，標記照樣存 | `PracticeReportWriter.ts` `flagSourceLabel` |
+| 回報 | 改過的步（「我不會這樣」）寫一列「練習回報」（再改一次就再寫一列；撤回不寫），第 11 欄標 `myKnightSelf（只當驗證，不進訓練）`；分支裡的步驟標 `ifWorld（…）`、局號寫 `MYKNIGHT-…#分支編號`；本人練習局對照的標記標 `ownPractice（…）`（動作欄寫「AI：…｜我：…」、理由欄是 AI 的理由、備註是「AI 說得對」或「我是對的：原因」）；寫不了也不擋，標記照樣存 | `PracticeReportWriter.ts` `flagSourceLabel` |
 | 隔離 | 不進任何統計、訓練、擬合、模仿層、精準度：`PracticeHistoryStore.list()` 不列這些局（訓練與「我的練習局」都讀 `list()`），訓練再擋一次；`replayGameFromPracticeRecord` 也會因為 humanSeat 是機器人而拒絕；局號不是 `PRACTICE-`，練習頁的讀取、回報路徑一律不認；不寫戰績、學習語料、自我對打紀錄 | |
 | 權限 | 只有登入的本人（玩家欄 HMAC 相同）看得到、標得了；沒有讀取碼這條路 | `routes/knights.ts` `/me/self-games*` |
+| 本人練習局對照 | 「我的騎士」頁另一張卡片「本人練習局對照」：列出本人打完的練習局（沒打完的、「我的 AI 打的局」不列），按「讓我的 AI 對照」→ 排進同一個佇列（整台一次一件、同樣的讓出與 RSS 保護）→ 在玩家座位的每個決策點（派隊、投票（票可靠的那幾次）、確定得出來的紅方任務牌、刺殺；跟「用我的練習局更新」的擬合同一套 `seatSpots`，每個決策點只給那個座位當時知道的東西，之後照真人牌譜走）問玩家自己的 AI騎士，種子 = 局號｜座位｜決策點，同一局、同樣的騎士開關結果一樣。湖中不在裡面（真人局的牌譜沒有湖中看到的真相）。結果存在那一局的 `ownCompare`（同一筆紀錄、不改牌譜，訓練只讀牌譜）。打開：不一樣的放前面，「你」和「你的 AI」並排（AI 的理由、規則、知道的、嫌疑排序）；不一樣的才能標「AI 說得對」或「我是對的（必填原因）」，可撤回；再按「重新對照」用現在的騎士重算，同一位騎士、同一步 AI 動作沒變的標記保留。**不算進「這局看完了」的門檻** | `practice/myKnightOwnCompare.ts`、`services/myKnightOwnPractice.ts`、`MyKnightOwnPractice.tsx` |
 | 檢視 | 列表（第幾局、你的 AI 坐哪一家拿什麼、勝負、看完了沒）；點進去：世界線清單（根局＋分支照樹縮排、勝負、看完了沒、還在打的分支；有分支時每 4 秒更新）、選了分支時「分歧之後比一比」（分歧那一回合起每回合的任務結果與勝負並排）、派票紀錄表、玩家騎士每一步（預設「像我」＋「改」，改的時候可以選動作開分支；分支裡分歧點以前的步不能改）、最下面「這局／這條世界線看完了」（沿用 `PracticeReviewBody`） | `MyKnightSelfGames.tsx` |
 
 API（都要登入正式帳號）：`GET /api/knights/me/self-games`（狀態、門檻、保留著的局）、`POST /api/knights/me/self-games`（開始；409 = 上一批還有局沒按「這局看完了」或已在跑）、
 `GET /api/knights/me/self-games/:id`、`POST /api/knights/me/self-games/:id/review`（改一步：`{ branch?, id, verdict: 'unlike', note, action? }`，給 `action` 就開分支，回傳 `branch` = queued／same／limit／depth／duplicate／queue_full；撤回：`verdict: 'like'`；不給 `branch` = 根局）、`POST /api/knights/me/self-games/:id/viewed`（「這局看完了」：`{ branch? }`）。
+本人練習局對照：`GET /api/knights/me/own-practice`（本人打完的練習局與對照狀況）、`POST /api/knights/me/own-practice/:id/compare`（排進佇列；409 = 這局已經在對照）、
+`GET /api/knights/me/own-practice/:id`、`POST /api/knights/me/own-practice/:id/mark`（`{ id, verdict: 'ai_right' | 'me_right' | 'clear', note? }`；`me_right` 要寫原因；一樣的步不能標）。都只有本人（玩家欄 HMAC 相同；讀取碼這條路不行）。
 
 沒有騎士（沒認領核准、或名冊裡找不到）→ 按鈕停用並說明要先認領、訓練；有騎士但還沒用練習局訓練過 → 可以打，旁邊提醒先訓練。
 
@@ -34,10 +36,7 @@ API（都要登入正式帳號）：`GET /api/knights/me/self-games`（狀態、
 連續打 5 局 RSS 從約 173MB 漲到 287MB（主要是引擎一局一份的推理快取，總量有上限 `SpectrumMachine.CACHE_MAX`），正式機的實際數字要上線後看。
 一局存檔約 4–15KB（加密前的 JSON）。
 
-### 下一張 PR（還沒做）
-- **本人練習局對照**（`source: 'ownPractice'`）：逐一走過本人打完的練習局每個決策點，問他的 AI騎士 同一個局面會怎麼做，標「同動作／不同動作」，
-  不同的顯示 AI 的理由並排真人的實際動作，不同的排前面；玩家標「AI 說得對」或「我是對的（附原因）」寫進練習回報、只當驗證。不算進看完門檻。
-  沿用這張的標記元件與回報寫入。
+本人練習局對照實測（開發機，load 約 3–5；拿 6 局完整的 10 人局當真人局）：玩家座位 13–18 個決策點，對照一局 0.14–0.34 秒、單一步最長約 0.25 秒（不用打整局，只在每個決策點問一次），`ownCompare` 約 4–6KB。
 
 
 玩家回報：找不到可以看「自己的 AI（我的 AI騎士）玩過的場」的地方。站長的設計意圖：玩家用自己的練習局訓練出自己的 AI騎士 →

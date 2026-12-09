@@ -10,10 +10,24 @@ import type {
   MyKnightSelfGameSummary,
   MyKnightSelfGameView,
   MyKnightSelfStatus,
+  OwnCompareItem,
+  OwnCompareJob,
+  OwnCompareMark,
+  OwnCompareNote,
+  OwnPracticeListItem,
 } from '../services/myKnight';
 import type { PracticeTraceEntry } from '../services/practice';
 
 export const MY_KNIGHT_SELF_BUTTON = '讓我的 AI 打 10 局';
+
+/** 時間（台北，「12/09 14:05」）。 */
+export function whenZh(ms: number): string {
+  try {
+    return new Date(ms).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+  } catch {
+    return '';
+  }
+}
 
 /** 座位 → N家（10 → 0家）。 */
 export function seatZh(seat: number): string {
@@ -194,4 +208,41 @@ export function compareAfterFork(parent: MyKnightLineView, branch: MyKnightLineV
   }
   const win = (w: MyKnightLineView['winner']): string => (w === 'good' ? '好人贏' : w === 'evil' ? '壞人贏' : '沒打完');
   return { rows, winner: { parent: win(parent.winner), branch: win(branch.winner) } };
+}
+
+// ── 本人練習局對照 ───────────────────────────────────────────────
+
+/** 不一樣的放前面，同一類照時間順序。 */
+export function sortOwnCompare(items: readonly OwnCompareItem[]): OwnCompareItem[] {
+  return [...items].sort((a, b) => Number(a.same) - Number(b.same) || a.id - b.id);
+}
+
+/** 列表上一局的對照狀況。 */
+export function ownCompareStateText(g: Pick<OwnPracticeListItem, 'ownCompare' | 'job' | 'note'>): string {
+  if (g.job) return g.job.state === 'running' ? '你的 AI 正在對照…' : `排隊中（前面還有 ${g.job.queuePosition ?? 0} 件）`;
+  const note = ownCompareNoteText(g.note);
+  if (note) return note;
+  const c = g.ownCompare;
+  if (!c) return '還沒對照';
+  if (c.different === 0) return `對照 ${c.total} 步，全部跟你一樣`;
+  return `對照 ${c.total} 步，${c.different} 步不一樣，標了 ${c.marked} 步`;
+}
+
+/** 上一次沒對照成的原因。 */
+export function ownCompareNoteText(note: OwnCompareNote | undefined): string | null {
+  if (note === 'invalid') return '上一次沒對照成：這局的牌譜不完整（沒打完或座位不齊）。';
+  if (note === 'memory') return '上一次沒對照成：伺服器記憶體太高，請晚點再按。';
+  if (note === 'error') return '上一次沒對照成：伺服器出錯，請晚點再按。';
+  return null;
+}
+
+/** 對照中也在排隊或在做。 */
+export function ownCompareActive(job: OwnCompareJob | undefined): boolean {
+  return job?.state === 'queued' || job?.state === 'running';
+}
+
+/** 標記的文字。 */
+export function ownMarkText(mark: OwnCompareMark | undefined): string | null {
+  if (!mark) return null;
+  return mark.verdict === 'ai_right' ? 'AI 說得對' : `我是對的${mark.note ? `：${mark.note}` : ''}`;
 }
