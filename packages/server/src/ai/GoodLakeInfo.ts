@@ -74,6 +74,8 @@ import { AVALON_CONFIG } from '@avalon/shared';
 import type { PlayerObservation } from './types';
 import { certaintyParamsFor, declaredLakes, enumerateWorlds } from './belief/Certainty';
 import { evilCountFor, popcount } from './worlds';
+import { AI_TABLE_SOURCE } from './aiTableSource';
+import { MISSION_FAIL_COUNTS_GAMEDB } from './missionFailCounts.gamedb';
 
 export { evilCountFor };
 
@@ -94,6 +96,9 @@ export const MISSION_FAIL_COUNTS: readonly (readonly (readonly number[])[])[] = 
   /* R5 */ [[436], [7, 143], [0, 5, 20], [0, 1, 0, 3], [0, 0, 0, 0, 12]],
 ];
 
+/** The table `missionLikelihood` reads: the snapshot above, or the game-database refit with `AVALON_AI_TABLES=gamedb` (`aiTableSource.ts`). */
+const ACTIVE_MISSION_FAIL_COUNTS = AI_TABLE_SOURCE === 'gamedb' ? MISSION_FAIL_COUNTS_GAMEDB : MISSION_FAIL_COUNTS;
+
 /**
  * P(f fail cards | k reds on the team, round), add-½ smoothed over
  * f ∈ 0..k. f > k is impossible (0); k = 0 ⇒ f = 0 with certainty.
@@ -101,7 +106,7 @@ export const MISSION_FAIL_COUNTS: readonly (readonly (readonly number[])[])[] = 
 export function missionLikelihood(round: number, k: number, f: number): number {
   if (f < 0 || f > k) return 0;
   if (k === 0) return 1;
-  const row = MISSION_FAIL_COUNTS[Math.min(Math.max(round, 1), 5) - 1]?.[k] ?? [];
+  const row = ACTIVE_MISSION_FAIL_COUNTS[Math.min(Math.max(round, 1), 5) - 1]?.[k] ?? [];
   let total = 0;
   for (let i = 0; i <= k; i++) total += (row[i] ?? 0) + 0.5;
   return ((row[f] ?? 0) + 0.5) / total;
