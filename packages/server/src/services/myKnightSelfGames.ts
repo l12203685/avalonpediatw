@@ -277,8 +277,11 @@ export interface MyKnightSelfStatus {
   state: 'idle' | 'queued' | 'running';
   queuePosition?: number;
   progress?: { done: number; total: number; waitingMemory: boolean };
-  /** 最新一批還沒看完的：幾條世界線（根局＋分支，含還在打的分支）、哪幾局。 */
-  gate: { batchId: string | null; pending: number; games: MyKnightGateGame[] };
+  /**
+   * 最新一批還沒看完的：幾條世界線（根局＋分支，含還在打的分支）、哪幾局。`played` = 這一批存下來幾局、`batchSize` = 一批應該幾局：
+   * 伺服器中途重開（排隊與進行中只在記憶體）或打到一半停了，這一批就只有 `played` 局；門檻只算存下來的局，看完就能再打下一批。
+   */
+  gate: { batchId: string | null; pending: number; games: MyKnightGateGame[]; played: number; batchSize: number };
   /** 排隊中或正在打的分支數（打完才能叫下一批）。 */
   branchesRunning?: number;
   canStart: boolean;
@@ -294,15 +297,18 @@ export function gateOf(games: readonly PracticeGameSummary[]): MyKnightSelfStatu
     const m = g.myKnight;
     if (m && (!latest || m.batchStartedAt > latest.at)) latest = { batchId: m.batchId, at: m.batchStartedAt };
   }
-  if (!latest) return { batchId: null, pending: 0, games: [] };
+  if (!latest) return { batchId: null, pending: 0, games: [], played: 0, batchSize: MY_KNIGHT_BATCH_SIZE };
   const batch = games
     .filter((g) => g.myKnight?.batchId === latest!.batchId)
     .map((g) => ({ gameId: g.gameId, index: g.myKnight!.index, unviewed: g.myKnight!.unviewed }))
     .sort((a, b) => a.index - b.index);
+  const size = games.find((g) => g.myKnight?.batchId === latest!.batchId)?.myKnight?.batchSize ?? MY_KNIGHT_BATCH_SIZE;
   return {
     batchId: latest.batchId,
     pending: batch.reduce((n, g) => n + g.unviewed, 0),
     games: batch.filter((g) => g.unviewed > 0),
+    played: batch.length,
+    batchSize: size,
   };
 }
 
