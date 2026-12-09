@@ -15,7 +15,7 @@ import { AttachmentBuilder, ChatInputCommandInteraction, MessageFlags } from 'di
 import { COMMANDS, SIM_OPTIONS } from '../discord/config';
 import { DEFAULT_KNIGHT_ID } from '../../arena/knights';
 import { describeError } from '../media/bytes';
-import { clipWhy as whyOf, parseBranchWord, parseExerciseRef, parseInterval, parseRoleChoice, parseTeam, refCommand, type BranchFails, type SimCommand } from './commands';
+import { clipWhy as whyOf, parseBranchWord, parseExerciseRef, parseInterval, parseRoleChoice, playerNameToken, parseTeam, refCommand, type BranchFails, type SimCommand } from './commands';
 import { SIM_CONFIG, isSimMirrorChat, simDiscordPublicChannelIds } from './config';
 import { getDailyQuiz, getSimEngine } from './index';
 import { resolveSimKnight } from './knightChoice';
@@ -43,6 +43,13 @@ export function simCommandFromInteraction(interaction: Pick<ChatInputCommandInte
       if (idRaw) return refCommand(parseExerciseRef(idRaw));
       const role = roleRaw ? parseRoleChoice(roleRaw) : null;
       if (roleRaw && !role) return { kind: 'usage', command: 'start' };
+      // 玩家題（2026-12-09）：玩家:HAO 要跟 角色 一起，不能再加座位、局面（跟 LINE 的 /模擬 派西 HAO 同一套暱稱規則）。
+      const playerRaw = opts.getString(SIM_OPTIONS.PLAYER, false);
+      if (playerRaw) {
+        const player = playerNameToken(playerRaw);
+        if (!role || !player || seat || opts.getString(SIM_OPTIONS.STAGE, false)) return { kind: 'usage', command: 'start' };
+        return { kind: 'start', role, player };
+      }
       if (seat !== null && seat !== undefined && (seat < 1 || seat > 10)) return { kind: 'usage', command: 'start' };
       // 局面:2-5／3-5（2026-11-16）：從那一局第 5 次派票開始。
       const stageRaw = opts.getString(SIM_OPTIONS.STAGE, false)?.normalize('NFKC').trim();

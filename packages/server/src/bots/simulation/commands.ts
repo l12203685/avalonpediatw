@@ -12,6 +12,8 @@
  *   /區間 789=2 460=1     區間（選填；百科寫法 `7 8 9 *2 4 6 0 *1`、`12=1-2`、`3=紅`、`3 壞`、`5=好`、
  *                         `1 5 9 *1+` 也可以；各組可以重疊，跟百科「1 2 *1-2」「2 3 7 *2」一樣）
  *   /分析                 剛剛那次 /派 的完整解讀（2026-11-16：/派 只回幾好幾壞，解讀改用這個指令看）
+ *   /模擬 派西 HAO        玩家題（站長 2026-12-09）：HAO 當派西維爾、輪到他派隊的真實局面（第 n 局至少 (n-1)/2 紅，見 scenario.playerSpotCondition）；
+ *                         `/模擬 忠臣 ED` 同理。角色在前、後面剛好一個非數字的字（不是角色、關鍵字、題號）才當玩家暱稱
  *   /模擬 1-5～4-5、5局   從那一局第 5 次派票（尾派）／第 5 局開始（可以加角色、座位：/模擬 3-5 梅林）
  *   /模擬 4局             第 4 局隨機一次忠臣當隊長的派票（2026-11-19；加角色就出那個角色）
  *   /模擬 刺殺            刺殺題（你是刺客），/刺 座位 作答
@@ -50,7 +52,7 @@ export type SimUsageCommand = 'start' | 'propose' | 'interval' | 'assassinate' |
 
 export type SimCommand =
   | {
-    kind: 'start'; role?: SimRoleChoice; seat?: number; exerciseId?: string; midRound?: number; anyAttempt?: boolean; special?: 'assassin' | 'today';
+    kind: 'start'; role?: SimRoleChoice; seat?: number; player?: string; exerciseId?: string; midRound?: number; anyAttempt?: boolean; special?: 'assassin' | 'today';
     /**
      * 湖中題（`/模擬 湖`、`/模擬 湖1`，站長 2026-11-27）：拿湖的人要湖誰；`fails` = 湖前面那一局幾張失敗牌（0／1／2；null = 不限；
      * 站長 2026-12-01 改成張數，藍已經兩次成功的湖不出，見 lakeQuiz.ts）。
@@ -376,6 +378,28 @@ export function refCommand(ref: ExerciseRef | null): SimCommand {
   return { kind: 'usage', command: 'start', problem: ref ? ref.problem : `題號長得像 K7Q2M-4 或 K7Q2M 3-5。${SAME_GAME_HINT}` };
 }
 
+/** 玩家暱稱最多幾個字（跟網站戰績的名字上限一樣：seatNames.SEAT_NAME_MAX）。 */
+export const PLAYER_NAME_MAX = 20;
+
+/** `/模擬 湖`、`湖1` 這類整段就是湖中題的寫法（parseStartArgs 與玩家暱稱共用）。 */
+const LAKE_WORD_RE = /^湖中?\s*(?:([0-2])\s*(?:張|张)?\s*(?:失敗|失败|敗)?)?$/u;
+
+/**
+ * 玩家題（`/模擬 派西 HAO`，站長 2026-12-09）的暱稱：一個非數字的字，而且不是現有的關鍵字。
+ * 不能是：純數字（座位）、角色別名、說明字、刺殺／今天、湖中題、局面字（3-5、4局）、題號（K7Q2M、K7Q2M-4；局號都有數字）、`題…`／`#…`。
+ * 通過 → 整理過的暱稱（NFKC、去頭尾空白）；不行 → null。比對時不分大小寫由 scenario.selectPlayerSpot 做。
+ */
+export function playerNameToken(raw: string): string | null {
+  const t = (raw ?? '').normalize('NFKC').trim();
+  if (!t || [...t].length > PLAYER_NAME_MAX || /[\s/\\]/u.test(t)) return null;
+  if (/^\d+\s*[家號号]?$/u.test(t)) return null;
+  if (parseRoleChoice(t) !== null || HELP_WORDS.has(t.toLowerCase()) || SPECIAL_WORDS.has(t) || LAKE_WORD_RE.test(t)) return null;
+  // 局號（K7Q2M）有數字；純字母的 5～8 字（Qwerty）算暱稱，真的不是玩家就回「找不到這位玩家」。
+  if (MID_RE.test(t) || normalizeExerciseId(t) || (/\d/u.test(t) && normalizeGameCode(t))) return null;
+  if (/^(?:題號?|题号?|#)/u.test(t)) return null;
+  return t;
+}
+
 /**
  * /模擬 後面的內容。照段落看：數字（可以接「家」）是座位、其他字要剛好是角色別名。
  * 一個都認不得（`/模擬什麼時候可以玩`）→ null，當一般聊天；認得一部分 → 用法。
@@ -393,7 +417,7 @@ function parseStartArgs(rest: string): SimCommand | null {
   }
 
   // 湖中題（站長 2026-11-27）：/模擬 湖、/模擬 湖0、湖1、湖2 = 前一局 0／1／2 張失敗（2026-12-01 起是失敗牌張數，lakeQuiz.ts）。
-  const lake = /^湖中?\s*(?:([0-2])\s*(?:張|张)?\s*(?:失敗|失败|敗)?)?$/u.exec(t);
+  const lake = LAKE_WORD_RE.exec(t);
   if (lake) return { kind: 'start', lake: { fails: lake[1] === undefined ? null : Number(lake[1]) } };
 
   const special = SPECIAL_WORDS.get(t);
@@ -409,6 +433,14 @@ function parseStartArgs(rest: string): SimCommand | null {
     if (parsed.kind !== 'start' || parsed.exerciseId || parsed.gameId || parsed.midRound !== undefined || parsed.special) return { kind: 'usage', command: 'start' };
     if (mid[1]) return { ...parsed, midRound: Number(mid[1]) };
     return mid[2] === '4' || mid[2] === '四' ? { ...parsed, midRound: 4, anyAttempt: true } : { ...parsed, midRound: 5 };
+  }
+
+  // 玩家題（站長 2026-12-09）：角色在前、後面剛好一個玩家暱稱（`派西 HAO`）；暱稱不能是現有關鍵字或題號，見 playerNameToken。
+  const words = t.split(/\s+/u);
+  if (words.length === 2) {
+    const asRole = parseRoleChoice(words[0]);
+    const player = asRole ? playerNameToken(words[1]) : null;
+    if (asRole && player) return { kind: 'start', role: asRole, player };
   }
 
   let role: SimRoleChoice | undefined;
