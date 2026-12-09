@@ -57,6 +57,17 @@ export interface PracticeFlagRow {
   reason: string;
   /** Player's optional note. */
   note: string;
+  /**
+   * 不是「這步怪怪的」、而是驗證用的回饋（只當驗證，不進訓練）：
+   *   myKnightSelf 「我的 AI 打 10 局」裡玩家騎士的一步標了「我不會這樣」；ifWorld 樹狀 if 世界線（下一張 PR）分支裡騎士的一步標了「我不會這樣」；
+   *   ownPractice 本人練習局對照（下一張 PR）。寫在第 11 欄（K 欄）；一般的回報沒有這一欄。
+   */
+  source?: 'myKnightSelf' | 'ifWorld' | 'ownPractice';
+}
+
+/** 第 11 欄的文字（看試算表的人一眼知道這列不是一般回報、不能拿去訓練）。 */
+export function flagSourceLabel(source: NonNullable<PracticeFlagRow['source']>): string {
+  return `${source}（只當驗證，不進訓練）`;
 }
 
 /** Anything that can store a flag (the Sheets writer, or a fake in tests). */
@@ -87,6 +98,7 @@ export function flagRowValues(row: PracticeFlagRow): Array<string | number> {
     cell(row.decision),
     cell(row.reason),
     cell(row.note),
+    ...(row.source ? [flagSourceLabel(row.source)] : []),
   ];
 }
 

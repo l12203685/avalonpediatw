@@ -27,7 +27,9 @@
  */
 import type { PlayerObservation } from '../types';
 import { missionFailed } from '../missionFacts';
+import { AI_WORLDLINE_TABLE_SOURCE } from '../aiTableSource';
 import FULL_TABLES from './worldLines75Tables.json';
+import FULL_TABLES_GAMEDB from './worldLines75Tables.gamedb.json';
 
 export const WORLD_LINE_COMPS = ['Pk', 'Pv', 'Pl', 'Mk', 'Mv', 'Ml', 'Lk', 'Lv', 'Ll'] as const;
 export type WorldLineComp = (typeof WORLD_LINE_COMPS)[number];
@@ -46,7 +48,8 @@ export interface WorldLineTables {
   lake: Readonly<Record<string, Readonly<Record<string, number>>>>;
 }
 
-export const WORLD_LINE_TABLES_75: WorldLineTables = FULL_TABLES as unknown as WorldLineTables;
+/** 正式的表：現行的（預設），或 `AVALON_AI_TABLES` 帶 `worldline` 時用牌譜總庫重算的（`aiTableSource.ts`）。 */
+export const WORLD_LINE_TABLES_75: WorldLineTables = (AI_WORLDLINE_TABLE_SOURCE === 'gamedb' ? FULL_TABLES_GAMEDB : FULL_TABLES) as unknown as WorldLineTables;
 
 type Part = string | number;
 type RoleHyp = 'L' | 'P' | 'M';
