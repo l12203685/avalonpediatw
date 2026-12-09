@@ -99,7 +99,7 @@ export const COMMANDS = {
   REPORT: '回報',
   CLAIM: '認領',
   // 2026-12-08 留言板 (services/messageBoard.ts): reply to one thread by its short code. Registered only
-  // when MESSAGE_BOARD=on (default off).
+  // unless MESSAGE_BOARD=off (default on).
   REPLY: 'reply',
   // 2026-11-17 牌譜更正 (bots/recordCorrection): look up a record, or send a correction (posted like /回報).
   CORRECTION: '更正',

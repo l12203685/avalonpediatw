@@ -30,14 +30,15 @@ const r1Obs = (over: Partial<PlayerObservation> = {}): PlayerObservation =>
 
 describe('round 67 switches', () => {
   it('default off in the default and the legacy tables and on every opponent profile; flags parse', () => {
-    // Round 67: the default (bot-only baseline) carries θ = 0.89 with the default scope (Morgana / Mordred, R2 after an R1 fail, a teammate on
-    // the team, not the decisive vote); the legacy table is off; the human tables inherit the baseline (no override).
-    expect(DEFAULT_AGENT_TUNING.redEarlyBlack67).toBe(0.89);
+    // Round 67 adopted θ = 0.89 in the default; Issue #488 turned it back off (0): the owner's 2026-11-04 staged release of the R1–R2 normal
+    // vote covers loyal → Merlin / Percival only, and a red R1–R2 inner black no loyal casts is a tell. The legacy table is off; the human
+    // tables inherit the baseline (no override).
+    expect(DEFAULT_AGENT_TUNING.redEarlyBlack67).toBe(0);
     expect(LEGACY_AGENT_TUNING.redEarlyBlack67).toBe(0);
     for (const t of [DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING]) expect(t.redEarlyBlack67Scope).toBe(0);
     for (const k of OPPONENT_TYPES) {
       expect(PROFILE_OVERRIDES[k].redEarlyBlack67).toBeUndefined();
-      expect(tuningForOpponent(k).redEarlyBlack67).toBe(0.89);
+      expect(tuningForOpponent(k).redEarlyBlack67).toBe(0);
     }
     expect(parseTuningFlag('redEarlyBlack67')).toEqual({ redEarlyBlack67: 0.8 });
     expect(parseTuningFlag('redEarlyBlack67=0.6')).toEqual({ redEarlyBlack67: 0.6 });

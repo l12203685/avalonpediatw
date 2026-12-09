@@ -6,7 +6,7 @@
  *           /認領 主ID 其他ID1 其他ID2 …            （名字有空白用「」包起來；也可以用 、 或 , 隔開）
  *   Discord /回報 類型:… 內容:…、/認領 主id:… 其他id:…
  *
- * 留言板（站長 2026-12-08；MESSAGE_BOARD=on 才有，預設關，services/messageBoard.ts）：
+ * 留言板（站長 2026-12-08；預設開、MESSAGE_BOARD=off 才關，services/messageBoard.ts）：
  *   LINE    /提問 內容（＝/回報 提問 內容）、/reply 代號 內容（/回覆 也可以）— 回覆留言板的某一串
  *   Discord /回報 類型:提問、/reply 代號:… 內容:…
  *

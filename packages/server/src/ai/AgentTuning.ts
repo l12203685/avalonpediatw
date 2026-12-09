@@ -1443,7 +1443,7 @@ export interface AgentTuning extends ConsensusTuningRB {
   r2InnerBlack66Roles: number;
   /** 第 66 回合：`r2InnerBlack66` 的混合比例（第 1C 節：中性改測 50%）；照局面雜湊 < p 才內黑。0 = 一律（100%）。 */
   r2InnerBlack66Mix: number;
-  /** 第 67 回合（`Round67.ts`；紅方第 1、2 局在隊上的票）：紅方在隊上（不是隊長、非強制），同座位的公開視角忠臣讀出「這隊有紅」≥ θ 就內黑（偽裝成讀得出來的藍方）；值 = θ。0 = 關。 */
+  /** 第 67 回合（`Round67.ts`；紅方第 1、2 局在隊上的票）：紅方在隊上（不是隊長、非強制），同座位的公開視角忠臣讀出「這隊有紅」≥ θ 就內黑（偽裝成讀得出來的藍方）；值 = θ。0 = 關（預設；Issue #488 起，等站長裁定紅方能不能在第 1、2 局開異常票）。 */
   redEarlyBlack67: number;
   /** 第 67 回合：`redEarlyBlack67` 的範圍（位元）：1 = 第 2 局、第 1 局失敗之後；2 = 第 2 局、第 1 局成功之後；4 = 第 1 局；8 = 隊上要有看得到的隊友；
    *  16 = 只在自己這一票決定不了過不過時（估其他人的贊成數 ≠ 過半 − 1）；32 = 奧伯倫也適用；64 = 刺客也適用（預設只給莫甘娜、莫德雷德）。0 = 25（1＋8＋16）。 */
@@ -3386,7 +3386,10 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   r2InnerBlack66: 0,
   r2InnerBlack66Roles: 0,
   r2InnerBlack66Mix: 0,
-  redEarlyBlack67: 0.89,
+  // Issue #488：改回 0（關）。第 67 回合採用 0.89 時就把「D3 對紅方的範圍」列為要站長決定的事（`optimization_loop.md` 第 67 回合）：
+  // 站長 2026-11-04 的分階段解除只寫到忠臣→梅林／派西維爾，沒有放寬到紅方；而我們的忠臣在這一格不內黑（第 66 回合沒採用），
+  // 所以機器人桌第 1、2 局的內黑 100% 是紅方，本身就是破綻。站長若裁定紅方可以先開，改回 0.89 即可（開關與量測都還在）。
+  redEarlyBlack67: 0,
   redEarlyBlack67Scope: 0,
   lakeChain68: 0,
   lakeChain68Good: 0,
