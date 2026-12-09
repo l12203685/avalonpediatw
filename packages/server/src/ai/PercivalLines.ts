@@ -26,9 +26,10 @@ import { anyGate, certaintyFor, gateOptionsFrom, teamGateBreach } from './LogicG
 import { ironTeamBreach } from './IronGate';
 import { provenReds } from './ProvenRed';
 import { ownVoteRejects } from './GoodLeadConsistent';
+import { isForcedVoteRecord } from './belief/BeliefOptions';
 
 /** 診斷計數（不影響決策）。 */
-export const percivalLinesStats = { decisions: 0, replaced: 0, resolved: 0, noCandidate: 0 };
+export const percivalLinesStats = { decisions: 0, replaced: 0, resolved: 0, noCandidate: 0, freshForced: 0, votes: 0, voteRejected: 0 };
 
 /** 原本的隊在這個差距以內就照舊。 */
 export const PERCIVAL_LINES_EPS = 0.02;
@@ -95,6 +96,51 @@ export function percivalLinesRead(tuning: Readonly<Partial<AgentTuning>>, obs: P
   return { thumbs: [a, b], pFirst, certainMerlin, merlin };
 }
 
+/**
+ * 讀兩根拇指以外的人（`percivalInformedRead`）：派西知道全桌有資訊的好人只有兩根拇指裡的梅林，所以拇指以外「像有額外資訊」的人偏壞、
+ * 「像一般忠臣」的人偏好。用公開的票：非強制的提議，不在隊上卻贊成（外白：在隊外替這隊背書）+1；在隊上卻反對（內黑：一般忠臣懷疑同隊的人）−1。
+ * 隊長自己的票、拇指、自己不算。回傳每個人的分數（沒有出現的人 = 0）。
+ */
+export function percivalInformedScores(obs: PlayerObservation): Map<string, number> {
+  const thumbs = new Set(obs.knownWizards ?? []);
+  const me = obs.myPlayerId;
+  const out = new Map<string, number>();
+  for (const v of obs.voteHistory ?? []) {
+    if (isForcedVoteRecord(v)) continue;
+    const team = new Set(v.team);
+    for (const [id, yes] of Object.entries(v.votes)) {
+      if (id === me || id === v.leader || thumbs.has(id)) continue;
+      const on = team.has(id);
+      if (!on && yes) out.set(id, (out.get(id) ?? 0) + 1);
+      if (on && !yes) out.set(id, (out.get(id) ?? 0) - 1);
+    }
+  }
+  return out;
+}
+
+/** 後驗的世界權重照 `percivalInformedScores` 傾斜：世界裡每一個紅 j 乘 exp(κ·s_j)（κ = `percivalInformedRead`；0 = 原樣）。 */
+export function percivalTiltedPost(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, post: Post): Post {
+  const kappa = tuning.percivalInformedRead ?? 0;
+  if (!(kappa > 0)) return post;
+  const scores = [...percivalInformedScores(obs)].filter(([, v]) => v !== 0).map(([id, v]) => [post.bitOf(id), v] as const);
+  if (scores.length === 0) return post;
+  let tot = 0;
+  const wts = post.worlds.map((w, i) => {
+    let z = 0;
+    for (const [b, v] of scores) if (w & b) z += v;
+    const x = post.wts[i] * Math.exp(kappa * z);
+    tot += x;
+    return x;
+  });
+  return { worlds: post.worlds, wts: tot > 0 ? wts.map((x) => x / tot) : post.wts, bitOf: post.bitOf };
+}
+
+/** 派西這一局第一次當隊長的提議（`percivalLinesFresh`：第 2 局起不再整隊照派它）。 */
+export function percivalFirstProposal(obs: PlayerObservation): string[] | null {
+  const v = (obs.voteHistory ?? []).find((r) => r.leader === obs.myPlayerId);
+  return v ? [...v.team] : null;
+}
+
 function combos(pool: readonly string[], k: number): string[][] {
   const out: string[][] = [];
   const rec = (start: number, acc: string[]): void => {
@@ -152,7 +198,7 @@ export function percivalLinesScore(
 export function percivalLinesTeam(tuning: Readonly<AgentTuning>, obs: PlayerObservation, action: AgentAction): AgentAction {
   if (action.type !== 'team_select' || !percivalLinesApplies(tuning, obs)) return action;
   percivalLinesStats.decisions++;
-  const post = bayesWorlds(obs, bayesOptionsOf(tuning));
+  const post = percivalTiltedPost(tuning, obs, bayesWorlds(obs, bayesOptionsOf(tuning)));
   if (post.worlds.length === 0) return action;
   const read = percivalLinesRead(tuning, obs, post);
   if (read.merlin) percivalLinesStats.resolved++;
@@ -174,10 +220,47 @@ export function percivalLinesTeam(tuning: Readonly<AgentTuning>, obs: PlayerObse
     // 同分照隨機順序（不照座位序：11/10 裁定）。
     .map((team) => ({ team, s: percivalLinesScore(tuning, obs, post, read, team).score, key: Math.random() }))
     .sort((x, y) => y.s - x.s || x.key - y.key);
-  const best = scored.find((c) => ok(c.team));
+  // `percivalLinesFresh`：拇指的資訊進來之後（第 2 局起），不再整隊照派自己第一次的提議（原車＋1 也算）。沒有別的隊可以派時照舊。
+  const first = (tuning.percivalLinesFresh ?? 0) > 0 ? percivalFirstProposal(obs) : null;
+  const stale = (team: readonly string[]): boolean => !!first && first.every((id) => team.includes(id));
+  const best = scored.find((c) => ok(c.team) && !stale(c.team)) ?? scored.find((c) => ok(c.team));
   if (!best) { percivalLinesStats.noCandidate++; return action; }
   const cur = percivalLinesScore(tuning, obs, post, read, action.teamIds).score;
+  if (stale(action.teamIds) && !stale(best.team)) {
+    percivalLinesStats.freshForced++;
+    percivalLinesStats.replaced++;
+    return { type: 'team_select', teamIds: best.team };
+  }
   if (cur >= best.s - PERCIVAL_LINES_EPS) return action;
   percivalLinesStats.replaced++;
   return { type: 'team_select', teamIds: best.team };
+}
+
+/** `percivalInformedRead` 的投票門檻：拇指以外分數 ≥ 這個值的人在隊上、而且隊伍的成功率 < `PERCIVAL_VOTE_REJECT_BELOW` 時反對。 */
+export const PERCIVAL_INFORMED_VOTE_SCORE = 2;
+export const PERCIVAL_VOTE_REJECT_BELOW = 0.35;
+
+/**
+ * 派西的票（`percivalLines` 且 `percivalInformedRead` > 0）：第 3 局起非強制的提議（第 1、2 局照 D3 的一般票規則不動）、自己不是隊長；
+ * 隊上有拇指以外「像有資訊」的人（分數 ≥ 2），而且傾斜後的後驗（分出梅林時只看梅林那一邊）說這隊成功率 < 0.35 → 反對。其他情況同一個動作。
+ */
+export function percivalLinesVote(tuning: Readonly<AgentTuning>, obs: PlayerObservation, action: AgentAction): AgentAction {
+  if (action.type !== 'team_vote' || !action.vote) return action;
+  if (!((tuning.percivalLines ?? 0) > 0) || !((tuning.percivalInformedRead ?? 0) > 0)) return action;
+  if (obs.myRole !== 'percival' || (obs.seatTeam ?? obs.myTeam) !== 'good' || obs.publicLoyalView === true) return action;
+  if ((obs.knownWizards ?? []).length !== 2 || (obs.currentRound ?? 1) < 3 || (obs.failCount ?? 0) >= 4) return action;
+  if (obs.currentLeader === obs.myPlayerId) return action;
+  const team = obs.proposedTeam ?? [];
+  if (team.length === 0) return action;
+  const scores = percivalInformedScores(obs);
+  if (!team.some((id) => (scores.get(id) ?? 0) >= PERCIVAL_INFORMED_VOTE_SCORE)) return action;
+  percivalLinesStats.votes++;
+  const post = percivalTiltedPost(tuning, obs, bayesWorlds(obs, bayesOptionsOf(tuning)));
+  if (post.worlds.length === 0) return action;
+  const read = percivalLinesRead(tuning, obs, post);
+  const sc = percivalLinesScore({ ...tuning, percivalLinesHide: 0 }, obs, post, read, team);
+  const p = read.merlin ? (read.merlin === read.thumbs[0] ? sc.pA : sc.pB) : read.pFirst * sc.pA + (1 - read.pFirst) * sc.pB;
+  if (p >= PERCIVAL_VOTE_REJECT_BELOW) return action;
+  percivalLinesStats.voteRejected++;
+  return { type: 'team_vote', vote: false };
 }

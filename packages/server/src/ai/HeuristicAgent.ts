@@ -45,7 +45,7 @@ import { tailCleanLogRatio } from './RedRound46';
 import { derivabilityLogRatio50, LAMBDA_ASSASSIN_50, reuseSkip50 } from './Round50';
 import { DOOMED_LEAD_EPS, doomedTierCandidates, merlinSightFromAssassin, pickWithVisibleRed, tierCandidates, visibleRedEvidence, withoutReuseLeaders, missedReuseLeads, MISSED_REUSE_LOG_LR, reuseLeadLogRatio, REUSE_STACK_WEIGHTS } from './assassin/VisibleRedProposals';
 import { percivalBothThumbsReject, percivalNoThumbsR1Active, percivalR1ThumbException } from './PercivalThumbs';
-import { percivalLinesTeam } from './PercivalLines';
+import { percivalLinesTeam, percivalLinesVote } from './PercivalLines';
 import { beliefOptionsFrom, isForcedVoteRecord, type BeliefOptions } from './belief/BeliefOptions';
 import { beliefFailCards, missionFailed } from './missionFacts';
 import {
@@ -867,7 +867,7 @@ export class HeuristicAgent implements AvalonAgent {
     // 鐵邏輯（IronGate.ts／IronRead.ts，站長 2026-12-05「從任意第三方去讀每個人的主觀視角，也必須成立」）：任何一條路徑挑出來的
     // 提議與投票，最後一步都要過。沒有開關（INV-IR-LOCK）。
     // 派西的五條線（`percivalLines`，PercivalLines.ts）：派西當隊長的提議在所有層之後、鐵邏輯之前再看一次（關著：同一個動作）。
-    return enforceIronRules(obs, percivalLinesTeam(this.tuning, obs, this.act0(obs)));
+    return enforceIronRules(obs, percivalLinesVote(this.tuning, obs, percivalLinesTeam(this.tuning, obs, this.act0(obs))));
   }
 
   private act0(obs: PlayerObservation): AgentAction {
