@@ -118,6 +118,11 @@ export interface PracticeTraceEntry {
   suspectsNote?: string;
   /** Private knowledge used (梅林看到的紅方、派西看到的兩位、紅方隊友…). */
   knowledge?: string;
+  /**
+   * 白話理由（站長 2026-12-09，`ai/explainPlain.ts`）：know＝這時候它知道什麼、read＝它怎麼看各家、choice＝所以選了什麼。
+   * 舊紀錄沒有這一欄（網站照舊顯示 reason）；有的時候 reason／rule／suspects 收在「細節」。
+   */
+  plain?: { know: string; read: string; choice: string };
   /** 'agent' = the bot's own AI; 'fallback' = AI failed / missing, backup rule used. */
   source: 'agent' | 'fallback';
 }
