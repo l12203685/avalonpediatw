@@ -47,7 +47,7 @@ import { liveTableS, opponentTypeOfHumans } from '../src/ai/tableStrength';
 import type { PlayerObservation, PrivateLakeResult, QuestRecord, VoteRecord } from '../src/ai/types';
 import { postAiGameTrace } from '../src/services/aiGameForum';
 import {
-  ASSASSIN_ASK_TEXT, AssassinCommandWait, assassinWaitDeadline, redAssassinView, redTalkEnabled, redViewMessage, seatLabel,
+  ASSASSIN_ASK_TEXT, AssassinCommandWait, assassinAutoNotice, assassinWaitDeadline, redAssassinView, redTalkEnabled, redViewMessage, seatLabel,
 } from '../src/ai/redAssassinTalk';
 import type { Role } from '@avalon/shared';
 import {
@@ -763,11 +763,15 @@ async function redTalkStep(p: Page, seat: Seat, s: Snap): Promise<'hold' | 'go'>
     const goods = s.users.map((u) => u.set).filter((x) => !st!.redSeats.includes(x));
     const fallback = st.pick !== null && goods.includes(st.pick) ? st.pick : goods[0];
     if (fallback === undefined) { st.active = false; return 'go'; }
+    const askAt = Date.now();
+    const deadlineAt = assassinWaitDeadline(askAt, SIGNAGE_ASSASSIN_TIMER_MS);
     st.wait = new AssassinCommandWait({
       mySeat: s.myself.set, redSeats: new Set(st.redSeats), tableSeats: new Set(s.users.map((u) => u.set)),
-      fallbackSeat: fallback, deadlineAt: assassinWaitDeadline(Date.now(), SIGNAGE_ASSASSIN_TIMER_MS),
+      fallbackSeat: fallback, deadlineAt,
     });
     await chatConfirmed(p, ASSASSIN_ASK_TEXT);
+    // 緊接一句：到時候沒有指令就刺哪一家（到期刺的就是這一家）
+    await chatConfirmed(p, assassinAutoNotice(fallback, deadlineAt - askAt));
     plog(`${seat.label} 刺殺：請紅方隊友用 /刺殺 決定`);
   }
   const now = await chats(p);
@@ -779,7 +783,7 @@ async function redTalkStep(p: Page, seat: Seat, s: Snap): Promise<'hold' | 'go'>
   const step = st.wait.poll(Date.now());
   if (!step) return 'hold';
   await chatConfirmed(p, step.reply);
-  plog(`${seat.label} 刺殺 → ${step.seat}（${step.source === 'command' ? '紅方隊友指令' : '時間到，自己的判斷'}）`);
+  plog(`${seat.label} 刺殺 → ${step.seat}（${step.source === 'command' ? '紅方隊友指令' : '時間到，照 AI 的建議'}）`);
   const key = 'assassinate-redtalk';
   seat.draft(key, { kind: 'assassinate', targetId: sid(step.seat) },
     seat.obs(s, 'assassination', { allEvilIds: st.redSeats.map(sid), allEvilRoles: evilRolesAtAssassination(s, seat.k) }),

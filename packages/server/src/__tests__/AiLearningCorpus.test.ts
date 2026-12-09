@@ -545,6 +545,26 @@ describe('AiLearningCorpusService — unified schema, privacy & failure isolatio
     expect(parsed.records[0].recordId).toBe(rec.recordId);
   });
 
+  it('真人刺客被自動代刺（超過 5 分鐘未選擇）：學習語料不記成他的刺殺決定', () => {
+    const room = makeTestRoom({ id: 'ROOM-AUTO-1', withHuman: true });
+    const assassinId = Object.keys(room.players).find((id) => room.players[id].role === 'assassin')!;
+    room.players[assassinId].isBot = false;
+    const normal = buildCorpusFromAiRoomGame(room);
+    expect(normal.decisions.filter((d) => d.phase === 'assassinate').map((d) => d.isBot)).toEqual([false]);
+    const auto = buildCorpusFromAiRoomGame(room, undefined, { autoAssassination: true });
+    expect(auto.decisions.some((d) => d.phase === 'assassinate')).toBe(false);
+
+    // 練習房：trace 的 source: 'auto' → 真人那一筆、trace 那一筆都不記
+    const session = makePracticeSession(room.id, assassinId);
+    session.entries.push({
+      id: 2, at: 1_700_000_050_000, round: 3, attempt: 1, kind: 'assassinate', botSeat: Object.keys(room.players).indexOf(assassinId) + 1,
+      botRole: 'assassin', botTeam: 'evil', action: '刺殺 3家', detail: { target: 3 }, reason: '自動代刺', source: 'auto',
+    });
+    const practice = buildCorpusFromPracticeGame(room, session);
+    expect(practice.decisions.some((d) => d.phase === 'assassinate')).toBe(false);
+    expect(practice.decisions.length).toBeGreaterThan(0);
+  });
+
   it('sanitizes sensitive text patterns cleanly', () => {
     expect(sanitizeCorpusText('聯絡 test@foo.bar 或 https://x.y/z 電話 0912-345-678')).toBe(
       '聯絡 [redacted] 或 [redacted] 電話 [redacted]',
