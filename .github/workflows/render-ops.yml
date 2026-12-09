@@ -49,8 +49,11 @@ on:
 permissions:
   contents: read
 
+# status/apply share one group (apply changes Render). A pending run in a group is
+# replaced by a newer one, so each read-only `logs` run gets its own group and
+# several log pulls queued at once all run.
 concurrency:
-  group: render-ops
+  group: ${{ inputs.action == 'logs' && format('render-ops-logs-{0}', github.run_id) || 'render-ops' }}
   cancel-in-progress: false
 
 jobs:
