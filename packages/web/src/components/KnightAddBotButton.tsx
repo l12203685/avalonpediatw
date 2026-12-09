@@ -7,6 +7,7 @@ import { createPortal } from 'react-dom';
 import { ChevronDown } from 'lucide-react';
 import { addBot } from '../services/socket';
 import { DEFAULT_KNIGHT_ID, knightBlurb, knightSamplesLine, useKnights } from '../services/knights';
+import KnightAvatar from './aiKnights/KnightAvatar';
 
 export default function KnightAddBotButton({ roomId }: { roomId: string }): JSX.Element {
   const [open, setOpen] = useState(false);
@@ -90,6 +91,7 @@ export default function KnightAddBotButton({ roomId }: { roomId: string }): JSX.
               className="block w-full rounded px-2 py-1.5 text-left hover:bg-emerald-900/40 focus:bg-emerald-900/40 focus:outline-none"
             >
               <span className="flex flex-wrap items-center gap-1">
+                <KnightAvatar name={k.name} size={20} />
                 <span className="text-sm font-semibold text-white">{k.name}</span>
                 {k.id === DEFAULT_KNIGHT_ID && <span className="text-[10px] text-zinc-400">預設</span>}
                 {knightSamplesLine(k) && <span className="text-[10px] text-zinc-400">{knightSamplesLine(k)}</span>}

@@ -202,10 +202,13 @@ export const HUMAN_TABLE_READING: Readonly<Partial<AgentTuning>> = HUMAN_READING
  *   紅方勝率 +0.37 [−0.39, +1.12]（中性）、第 1F 節過；擂台藍方變差（RWS 三藍活 −1.07 ± 0.81）、真人桌量尺 −0.09 ± 0.03，所以只放練習房。
  * - `neiHeiRepeat98=1`（C 讀內黑在說什麼，站長 12/03）：藍方把同一個人「贊成過的隊」和「內黑的隊」的差別讀成他懷疑誰。12/03 那一局重播
  *   內黑後下一個隊長還帶被懷疑的人 62 → 17／84；練習房紅方勝率 −0.37 [−0.79, +0.06]、第 1F 節過；真人桌量尺 −0.22 ± 0.05，所以真人桌不開。
- * 數字與其他選項：`docs/ai/optimization_loop.md` 第 98 回合。
+ * - `loneRedR1Card99=1`（#495；站長 2026-12-09 確認練習房開 1，轉述）：第 1 局落單的紅（隊上沒有自己認得的紅），AI騎士 殘差層的任務牌照殘差層的 p
+ *   抽（自己座位的固定雜湊），不再取最大值。練習房第 1 局落單的紅出成功 4.7% → 22.3%（真人 25.9%）、紅方勝率 +0.50 [−0.90, +1.90]（雜訊內）。
+ *   只動殘差層（AI騎士），百科（沒有殘差層）不受影響；基準線、真人桌照舊 0。
+ * 數字與其他選項：`docs/ai/optimization_loop.md` 第 98 回合（`loneRedR1Card99` 在第 98 回合之後那一節）。
  */
-export const PRACTICE_ROOM_KEYS: readonly AgentTuningKey[] = ['engineCopyGuard98', 'neiHeiRepeat98'];
-export const PRACTICE_ROOM_READING: Readonly<Partial<AgentTuning>> = { engineCopyGuard98: 0.9, neiHeiRepeat98: 1 };
+export const PRACTICE_ROOM_KEYS: readonly AgentTuningKey[] = ['engineCopyGuard98', 'neiHeiRepeat98', 'loneRedR1Card99'];
+export const PRACTICE_ROOM_READING: Readonly<Partial<AgentTuning>> = { engineCopyGuard98: 0.9, neiHeiRepeat98: 1, loneRedR1Card99: 1 };
 
 /**
  * 這一桌機器人的策略層：對手類型的讀法（`PROFILE_OVERRIDES`），練習房再加 `PRACTICE_ROOM_READING`。

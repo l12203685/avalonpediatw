@@ -1,0 +1,209 @@
+/**
+ * 練習局局後回顧的白話理由（`explainPlain`，站長 2026-12-09：玩家說 AI 的選擇理由看不太懂）。
+ *
+ * - 每種決策（派隊、投票、任務牌、湖人、宣告、刺殺）都有三段白話：它知道什麼／它怎麼看各家／所以它選什麼；
+ * - 白話裡沒有內部代號、英文規則名、小數分數（那些留在原本的 reason／rule，網站收在「細節」）；
+ * - 不洩漏：只用那個座位當下看得到的；好人的白話跟有沒有 `allEvilIds` 無關，刺客不把奧伯倫當成它認得的隊友。
+ * 觀察都是編的（s1…s10）。
+ */
+import { describe, expect, it } from 'vitest';
+import {
+  explainAssassination,
+  explainLakeClaim,
+  explainLakeTarget,
+  explainQuestCard,
+  explainTeamProposal,
+  explainTeamVote,
+  type DecisionExplanation,
+} from '../ai/explain';
+import { plainRuleText, plainSeat, plainSeats, plainTeamSteps, leanTxt, chengTxt, plainFallback } from '../ai/explainPlain';
+import { HeuristicAgent } from '../ai/HeuristicAgent';
+import { DEFAULT_AGENT_TUNING } from '../ai/AgentTuning';
+import type { PlayerObservation } from '../ai/types';
+
+const IDS = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9', 's10'];
+
+function obs(over: Partial<PlayerObservation>): PlayerObservation {
+  return {
+    myPlayerId: 's1', myRole: 'loyal', myTeam: 'good', playerCount: 10, allPlayerIds: IDS,
+    knownEvils: [], currentRound: 2, currentLeader: 's3', failCount: 0, questResults: ['fail'],
+    gamePhase: 'team_vote',
+    voteHistory: [{
+      round: 1, attempt: 1, leader: 's2', team: ['s2', 's5', 's6'], approved: true,
+      votes: Object.fromEntries(IDS.map((id) => [id, ['s2', 's5', 's6', 's8'].includes(id)])),
+    }],
+    questHistory: [{ round: 1, team: ['s2', 's5', 's6'], result: 'fail', failCount: 1 }],
+    proposedTeam: ['s3', 's5', 's7', 's9'],
+    lakeHistory: [],
+    ...over,
+  } as PlayerObservation;
+}
+
+const agentFor = (id: string): HeuristicAgent => new HeuristicAgent(id, undefined, undefined, { ...DEFAULT_AGENT_TUNING });
+
+/** 白話裡不該出現的東西：小數分數、內部名詞、英文規則原文。 */
+const JARGON = /\d\.\d\d|前向推理|bits|ToM|金字塔|信任鏈|模型總分|R1–R2|R1-R2|baseline|forward|Bayes|score|onDefault/;
+
+function expectPlain(ex: DecisionExplanation): void {
+  expect(ex.plain, ex.reason).toBeDefined();
+  const p = ex.plain!;
+  for (const part of [p.know, p.read, p.choice]) {
+    expect(part.trim().length).toBeGreaterThan(4);
+    expect(part).not.toMatch(JARGON);
+    expect(part).not.toMatch(/[A-Za-z]{3,}/);
+    expect(part).not.toMatch(/(^|[^0-9])10家/); // 10 號位寫「0家」
+  }
+  expect(p.choice).not.toMatch(/^所以/); // 網站的標籤已經是「所以」
+}
+
+function allPlain(o: PlayerObservation, ex: DecisionExplanation): string {
+  void o;
+  return `${ex.plain?.know}\n${ex.plain?.read}\n${ex.plain?.choice}`;
+}
+
+// 一局裡各種決策（好人與紅方都有）。
+function decisions(extra: Partial<PlayerObservation> = {}): Record<string, { o: PlayerObservation; ex: DecisionExplanation }> {
+  const out: Record<string, { o: PlayerObservation; ex: DecisionExplanation }> = {};
+  const add = (k: string, o: PlayerObservation, f: (o: PlayerObservation) => DecisionExplanation): void => {
+    out[k] = { o, ex: f(o) };
+  };
+  const lead = obs({ myPlayerId: 's3', gamePhase: 'team_select', proposedTeam: [], ...extra });
+  add('propose (loyal)', lead, (o) => explainTeamProposal(o, ['s3', 's4', 's7', 's9'], agentFor('s3')));
+  add('vote (loyal)', obs({ ...extra }), (o) => explainTeamVote(o, false, agentFor('s1')));
+  add('vote (merlin)', obs({ myRole: 'merlin', knownEvils: ['s2', 's5'], ...extra }), (o) => explainTeamVote(o, false, agentFor('s1')));
+  add('vote (percival)', obs({ myRole: 'percival', knownWizards: ['s4', 's9'], ...extra }), (o) => explainTeamVote(o, true, agentFor('s1')));
+  add('quest (loyal)', obs({ myPlayerId: 's3', gamePhase: 'quest_vote', ...extra }), (o) => explainQuestCard(o, 'success', agentFor('s3')));
+  add('lake (loyal)', obs({ myPlayerId: 's10', ...extra }), (o) => explainLakeTarget(o, 's7', ['s1', 's2', 's7', 's8']));
+  add('declare (loyal)', obs({ myPlayerId: 's10', ...extra }), (o) => explainLakeClaim(o, 's7', 'good', 'good'));
+  const red = { myPlayerId: 's5', myRole: 'morgana', myTeam: 'evil', knownEvils: ['s2', 's6'] } as Partial<PlayerObservation>;
+  add('vote (morgana)', obs({ ...red, ...extra }), (o) => explainTeamVote(o, true, agentFor('s5')));
+  add('quest (morgana)', obs({ ...red, gamePhase: 'quest_vote', proposedTeam: ['s2', 's5', 's7', 's9'], ...extra }), (o) => explainQuestCard(o, 'fail', agentFor('s5')));
+  add('propose (morgana)', obs({ ...red, myPlayerId: 's5', currentLeader: 's5', gamePhase: 'team_select', proposedTeam: [], ...extra }), (o) => explainTeamProposal(o, ['s5', 's1', 's3', 's4'], agentFor('s5')));
+  add('lake (morgana)', obs({ ...red, ...extra }), (o) => explainLakeTarget(o, 's4', ['s1', 's3', 's4', 's7']));
+  add('declare (morgana)', obs({ ...red, ...extra }), (o) => explainLakeClaim(o, 's6', 'evil', 'good'));
+  return out;
+}
+
+describe('白話理由：每種決策都有', () => {
+  it('派隊、投票、任務牌、湖人、宣告（好人與紅方）都有三段白話，沒有內部代號', () => {
+    for (const [k, { ex }] of Object.entries(decisions())) {
+      try {
+        expectPlain(ex);
+      } catch (e) {
+        throw new Error(`${k}: ${String(e)}\n${JSON.stringify(ex.plain)}`);
+      }
+    }
+  });
+
+  it('刺殺有白話：先說誰被排除、最後怎麼挑', () => {
+    const o = obs({ myPlayerId: 's2', myRole: 'assassin', myTeam: 'evil', knownEvils: ['s5', 's6'], allEvilIds: ['s2', 's5', 's6', 's8'], gamePhase: 'assassination', questResults: ['fail', 'success', 'success', 'success'] });
+    const ex = explainAssassination(o, 's4', agentFor('s2'));
+    expectPlain(ex);
+    expect(ex.plain!.know).toContain('刺中梅林');
+    expect(ex.plain!.choice).toContain('它刺 4家');
+    // 原本的 reason 沒變（細節裡還看得到）
+    expect(ex.reason).toMatch(/^刺 4家：候選 6 人（排除紅方）/);
+  });
+
+  it('第 2 局的投票：說出它是照「正常票」投，也說它知道什麼', () => {
+    const ex = explainTeamVote(obs({}), false, agentFor('s1'));
+    expect(ex.rule).toBe('R1–R2 只投正常票（在隊上贊成、不在隊上反對）'); // 細節照舊
+    expect(ex.plain!.choice).toContain('正常票');
+    expect(ex.plain!.choice).toContain('反對');
+    expect(ex.plain!.know).toContain('它是忠臣');
+    expect(ex.plain!.know).toContain('第 2 局');
+    expect(ex.plain!.know).toContain('失敗過的任務：第 1 局（2、5、6家，1 張失敗）');
+    expect(ex.plain!.know).toContain('它不在隊上');
+  });
+
+  it('好人看各家：說最懷疑誰、為什麼（出過失敗的任務、外白）', () => {
+    const ex = explainTeamVote(obs({}), false, agentFor('s1'));
+    expect(ex.plain!.read).toMatch(/它最懷疑 [0-9、]+家（(偏壞|中立|鐵壞)）/);
+    expect(ex.plain!.read).toMatch(/出過第 1 局失敗的任務|不在隊上卻贊成（外白）/);
+  });
+
+  it('紅方任務牌：說隊上看得到幾個隊友、這局要幾張失敗', () => {
+    const { ex } = decisions()['quest (morgana)'];
+    expect(ex.plain!.know).toContain('它是莫甘娜（紅方），認得紅方隊友 2、6家');
+    expect(ex.plain!.choice).toMatch(/出失敗/);
+  });
+
+  it('紅方看各家是在找梅林，不是找紅方', () => {
+    const { ex } = decisions()['vote (morgana)'];
+    expect(ex.plain!.read).toContain('像梅林');
+  });
+});
+
+describe('白話理由：不洩漏', () => {
+  it('好人的白話不會說「親眼看到」或「紅方隊友」', () => {
+    for (const k of ['propose (loyal)', 'vote (loyal)', 'quest (loyal)', 'lake (loyal)', 'declare (loyal)', 'vote (percival)']) {
+      const { o, ex } = decisions()[k];
+      expect(allPlain(o, ex), k).not.toMatch(/親眼看到|紅方隊友|認得/);
+    }
+  });
+
+  it('多給一份不該看到的 allEvilIds，非刺殺決策的白話一字不差', () => {
+    const plainOf = (r: ReturnType<typeof decisions>): Record<string, unknown> =>
+      Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v.ex.plain]));
+    const without = plainOf(decisions());
+    const leaked = plainOf(decisions({ allEvilIds: ['s2', 's5', 's6', 's8'] }));
+    expect(leaked).toEqual(without);
+  });
+
+  it('梅林的白話不提莫德雷德是誰；刺客不把奧伯倫說成認得的隊友', () => {
+    const merlin = decisions()['vote (merlin)'].ex.plain!;
+    expect(merlin.know).toContain('看得到紅方 2、5家（莫德雷德它看不到）');
+    const o = obs({ myPlayerId: 's2', myRole: 'assassin', myTeam: 'evil', knownEvils: ['s5', 's6'], allEvilIds: ['s2', 's5', 's6', 's8'], gamePhase: 'assassination', questResults: ['fail', 'success', 'success', 'success'] });
+    const kill = explainAssassination(o, 's4', agentFor('s2')).plain!;
+    expect(kill.know).toContain('認得紅方隊友 5、6家（奧伯倫它看不到）');
+    expect(kill.know).not.toMatch(/(^|[^0-9])8家/);
+  });
+
+  it('奧伯倫：說它不認識隊友，只看公開紀錄', () => {
+    const o = obs({ myRole: 'oberon', myTeam: 'evil', knownEvils: [] });
+    const ex = explainTeamVote(o, true, agentFor('s1'));
+    expectPlain(ex);
+    expect(ex.plain!.know).toContain('不知道其他紅方是誰');
+    expect(ex.plain!.read).toContain('只能跟好人一樣看公開紀錄');
+  });
+});
+
+describe('白話的小工具', () => {
+  it('座位寫法：10 號位是「0家」，排在最後', () => {
+    const o = obs({});
+    expect(plainSeat(o, 's10')).toBe('0家');
+    expect(plainSeats(o, ['s10', 's4', 's1'])).toBe('1、4、0家');
+    expect(plainSeats(o, [])).toBe('沒有人');
+  });
+
+  it('嫌疑用 wiki 的光譜、權重用「幾成」', () => {
+    expect([0, 0.2, 0.45, 0.7, 1].map(leanTxt)).toEqual(['鐵好', '偏好', '中立', '偏壞', '鐵壞']);
+    expect(chengTxt(0.5)).toBe('五成');
+    expect(chengTxt(0.02)).toBe('不到一成');
+  });
+
+  it('常見的規則路徑都翻得出來', () => {
+    const o = obs({});
+    const vote = { type: 'team_vote', vote: true } as const;
+    for (const desc of [
+      'baseline R1-R2 force normal',
+      'leader approves its own team',
+      'good Bayesian vote criteria (onDefault)',
+      'red normal vote (as a loyal)',
+    ]) {
+      const t = plainRuleText(desc, o, vote);
+      expect(t, desc).not.toBeNull();
+      expect(t!, desc).not.toMatch(/[A-Za-z]{3,}/);
+    }
+    expect(plainRuleText('some unknown rule', o, vote)).toBeNull();
+  });
+
+  it('派隊摘要：評分最高的隊那一段不算調整步驟', () => {
+    expect(plainTeamSteps('team_select → team [s6,s2,s9] (score=0.378)').unknown).toBe(0);
+    expect(plainTeamSteps('team_select → team [s6,s2,s9] (score=0.378)').steps).toEqual([]);
+  });
+
+  it('預設動作有自己的說法', () => {
+    expect(plainFallback()).not.toMatch(/[A-Za-z]{3,}/);
+  });
+});

@@ -70,6 +70,10 @@ curl https://<你的服務>.onrender.com/health
 
 ---
 
+## 不進 Dashboard 改開關（Render ops → setenv）
+
+Actions →「Render ops」→ `setenv`，填 `env_key`、`env_value`（或勾 `env_unset` 刪除）：只能改 `scripts/render_ops.py` 的 `SETENV_ALLOWLIST` 裡的非機密開關（例如 `SELFPLAY_ENABLED=false` 可止住自對弈造成的重開迴圈），一次只動一個變數，改完自動重新部署；名稱含 KEY／TOKEN／SECRET／PASSWORD／CREDENTIAL／PRIVATE／AUTH／DSN／URL 的一律拒絕。日誌只印該開關的新舊值。
+
 ## Free 方案要知道的事
 
 - 閒置 **15 分鐘**後休眠 → 記憶體清空、Discord bot 離線。**20261009 起 server 每 10 分鐘

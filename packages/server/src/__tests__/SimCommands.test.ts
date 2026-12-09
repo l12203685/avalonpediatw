@@ -94,8 +94,13 @@ describe('/模擬', () => {
     expect(parseSimCommand(text)).toEqual(expected);
   });
 
-  it.each(['/模擬 派西 2 3', '/模擬 11', '/模擬 題 ???', '/模擬 派西 xyz', '/模擬 12345'])('usage for %s', (text) => {
+  it.each(['/模擬 派西 2 3', '/模擬 11', '/模擬 題 ???', '/模擬 派西 xyz abc', '/模擬 12345'])('usage for %s', (text) => {
     expect(parseSimCommand(text)).toMatchObject({ kind: 'usage', command: 'start' });
+  });
+
+  // 站長 2026-12-09：角色後面接一個非數字字串＝玩家暱稱（/模擬 派西 HAO），不再回用法。
+  it('/模擬 派西 xyz is a player quiz now', () => {
+    expect(parseSimCommand('/模擬 派西 xyz')).toEqual({ kind: 'start', role: 'percival', player: 'xyz' });
   });
 
   // 局號看得懂、位置看不懂（例如一個範圍）：回同一局換位置的寫法，不回顯打的字。

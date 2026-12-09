@@ -92,6 +92,8 @@ class FakeRender:
             key = urllib.parse.unquote(path.rsplit("/", 1)[1]) if path.count("/") == 4 else None
             if method == "GET" and key is None:
                 return 200, [{"cursor": k, "envVar": {"key": k, "value": v}} for k, v in self.env.items()]
+            if method == "GET" and key:
+                return (200, {"key": key, "value": self.env[key]}) if key in self.env else (404, {"message": "not found"})
             if method == "PUT" and key:
                 if body["value"] == REJECTED_VALUE:
                     return 400, {"message": f"invalid value {body['value']} for {key}"}
@@ -444,6 +446,90 @@ class RenderOpsTest(unittest.TestCase):
                 "os.environ", {"RENDER_API_KEY": "rnd_test", "RENDER_API_BASE": self.server.base}):
             self.assertEqual(ops.main(["logs", "--since", "2026-12-01T03:40:00Z"]), 0)
         self.assertIn("2026-12-01T03:40:00+00:00 .. 2026-12-01T04:10:00+00:00", buf.getvalue())
+
+    def setenv_main(self, *args: str) -> tuple[int, str]:
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), unittest.mock.patch.dict(
+                "os.environ", {"RENDER_API_KEY": "rnd_test", "RENDER_API_BASE": self.server.base}):
+            code = ops.main(["setenv", "--no-wait", *args])
+        return code, buf.getvalue()
+
+    def test_setenv_sets_one_allowlisted_key_via_single_var_endpoint_and_deploys(self) -> None:
+        self.fake.env["SELFPLAY_ENABLED"] = "true"
+        before = dict(self.fake.env)
+        code, out = self.setenv_main("--key", "SELFPLAY_ENABLED", "--value", "false")
+        self.assertEqual(code, 0)
+        self.assertIn("SELFPLAY_ENABLED: true -> false", out)
+        self.assertEqual(self.fake.env["SELFPLAY_ENABLED"], "false")
+        self.assertEqual({k: v for k, v in self.fake.env.items() if k != "SELFPLAY_ENABLED"},
+                         {k: v for k, v in before.items() if k != "SELFPLAY_ENABLED"})
+        self.assertIn(("PUT", f"/services/{TARGET_ID}/env-vars/SELFPLAY_ENABLED"), self.fake.calls)
+        self.assertNotIn(("PUT", f"/services/{TARGET_ID}/env-vars"), self.fake.calls)
+        self.assertNotIn(("GET", f"/services/{TARGET_ID}/env-vars"), self.fake.calls)  # never lists all values
+        self.assertIn(("POST", f"/services/{TARGET_ID}/deploys"), self.fake.calls)
+
+    def test_setenv_no_other_env_value_is_printed(self) -> None:
+        self.fake.env["SELFPLAY_ENABLED"] = "yes"
+        _, out = self.setenv_main("--key", "SELFPLAY_ENABLED", "--value", "no")
+        self.assertIn("SELFPLAY_ENABLED: yes -> no", out)
+        for v in list(SECRETS.values()) + list(PLAIN.values()):
+            self.assertNotIn(v, out)
+
+    def test_setenv_no_deploy_skips_deploy(self) -> None:
+        code, out = self.setenv_main("--key", "SELFPLAY_MAX_GAMES_PER_HOUR", "--value", "10", "--no-deploy")
+        self.assertEqual(code, 0)
+        self.assertIn("(unset) -> 10", out)
+        self.assertEqual(self.fake.env["SELFPLAY_MAX_GAMES_PER_HOUR"], "10")
+        self.assertNotIn(("POST", f"/services/{TARGET_ID}/deploys"), self.fake.calls)
+
+    def test_setenv_unset_deletes_only_that_key(self) -> None:
+        self.fake.env["SELFPLAY_ENABLED"] = "false"
+        code, out = self.setenv_main("--key", "SELFPLAY_ENABLED", "--unset")
+        self.assertEqual(code, 0)
+        self.assertIn("SELFPLAY_ENABLED: false -> (unset)", out)
+        self.assertNotIn("SELFPLAY_ENABLED", self.fake.env)
+        self.assertIn("JWT_SECRET", self.fake.env)
+        self.assertIn(("DELETE", f"/services/{TARGET_ID}/env-vars/SELFPLAY_ENABLED"), self.fake.calls)
+
+    def test_setenv_unchanged_value_does_nothing(self) -> None:
+        self.fake.env["SELFPLAY_ENABLED"] = "false"
+        code, out = self.setenv_main("--key", "SELFPLAY_ENABLED", "--value", "false")
+        self.assertEqual(code, 0)
+        self.assertIn("nothing to change", out)
+        self.assertFalse([c for c in self.fake.calls if c[0] in ("PUT", "DELETE", "POST")])
+
+    def test_setenv_rejects_key_not_on_allowlist(self) -> None:
+        for key in ("NODE_ENV", "PORT", "CORS_ORIGIN", "LOG_LEVEL"):
+            code, out = self.setenv_main("--key", key, "--value", "x")
+            self.assertEqual(code, 1, key)
+            self.assertIn("not in SETENV_ALLOWLIST", out)
+        self.assertFalse([c for c in self.fake.calls if c[0] in ("PUT", "DELETE", "POST")])
+
+    def test_setenv_rejects_secret_looking_key_even_if_allowlisted(self) -> None:
+        names = ("JWT_SECRET", "DISCORD_BOT_TOKEN", "WEB_BASE_URL", "SOME_API_KEY", "DB_PASSWORD",
+                 "AUTH_MODE", "SENTRY_DSN", "PRIVATE_FLAG", "X_CREDENTIAL")
+        patched = dict(ops.SETENV_ALLOWLIST, **{n: "test" for n in names})
+        with unittest.mock.patch.object(ops, "SETENV_ALLOWLIST", patched):
+            for key in names:
+                code, out = self.setenv_main("--key", key.lower(), "--value", "x")
+                self.assertEqual(code, 1, key)
+                self.assertIn("refuses it", out)
+        self.assertFalse([c for c in self.fake.calls if c[0] in ("PUT", "DELETE", "POST")])
+
+    def test_setenv_allowlist_has_no_secret_looking_names(self) -> None:
+        self.assertIn("SELFPLAY_ENABLED", ops.SETENV_ALLOWLIST)
+        for key, why in ops.SETENV_ALLOWLIST.items():
+            self.assertIsNone(ops.SETENV_DENY_RE.search(key), key)
+            self.assertTrue(why)
+
+    def test_setenv_rejects_odd_values_and_bad_args(self) -> None:
+        code, out = self.setenv_main("--key", "SELFPLAY_ENABLED", "--value", "a b\nc")
+        self.assertEqual(code, 1)
+        self.assertEqual(self.fake.env.get("SELFPLAY_ENABLED"), None)
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            self.setenv_main("--key", "SELFPLAY_ENABLED")
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            self.setenv_main("--key", "SELFPLAY_ENABLED", "--value", "x", "--unset")
 
     def test_main_without_key_exits_2(self) -> None:
         buf = io.StringIO()

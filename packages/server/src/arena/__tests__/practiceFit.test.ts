@@ -43,6 +43,18 @@ describe('practice records → replay games', () => {
     expect(g.winner).toBe('evil');
   });
 
+  it('自動代刺（trace source: auto）的刺殺不當成玩家的決定：沒有刺殺那一點，勝負照舊', () => {
+    const rec = fakePracticeRecord('PRACTICE-AUTO', 7);
+    rec.entries = [{
+      id: 1, at: 1, round: 4, attempt: 1, kind: 'assassinate', botSeat: 7, botRole: rec.seats[6].role!, botTeam: 'evil',
+      action: '刺殺 1家', detail: { target: 1 }, reason: '（刺客超過 5 分鐘未選擇，伺服器照 AI 建議自動代刺）', source: 'auto',
+    }];
+    const g = replayGameFromPracticeRecord(rec)!;
+    expect(g.assassinTargetSeat).toBeUndefined();
+    expect(g.winner).toBe('evil');
+    expect(replayGameFromPracticeRecord(fakePracticeRecord('PRACTICE-AUTO', 7))!.assassinTargetSeat).toBe(1);
+  });
+
   it('skips unfinished games and records whose own seat is a bot', () => {
     expect(replayGameFromPracticeRecord(fakePracticeRecord('PRACTICE-B', 3, null))).toBeNull();
     const rec = fakePracticeRecord('PRACTICE-C');
