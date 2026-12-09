@@ -51,6 +51,10 @@ import { startThreadsDispatch } from './services/threadsDispatch';
 import { setLiveRestartStatusSource, setLiveRoomCountsSource } from './services/deploySafety';
 import { getLiveStateStore } from './services/liveStateStore';
 import { LiveRestore } from './socket/liveSnapshot';
+import { getProcessGuardStatus, installProcessGuards } from './services/processGuards';
+
+// 漏接的 promise 錯誤只記一行，不讓整台重開、房間全丟（2026-12-09；services/processGuards.ts）。
+installProcessGuards();
 
 const app: Express = express();
 
@@ -153,6 +157,7 @@ app.get('/health', (_req, res) => {
     environment: NODE_ENV,
     supabase: isSupabaseReady() ? 'connected' : 'not configured',
     selfPlay: getSelfPlayStatus(),
+    process: getProcessGuardStatus(),
   });
 });
 
