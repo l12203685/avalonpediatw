@@ -32,8 +32,8 @@ import { conceptStateRepoConfig, type ConceptStateRepoConfig } from '../conceptD
 import { GitHubJsonFile, hashChatId } from '../conceptDaily/store';
 import type { LiveStateStore } from '../../services/liveStateStore';
 import type { IntervalGroup } from './commands';
-import { SIM_PERSIST_DEBOUNCE_MS, SIM_PERSIST_FIRST_DELAY_MS, SIM_PERSIST_MAX_BYTES } from './config';
-import type { EndedInfo, EndedReason, SimAnswer, SimKill, SimPhase, SimSession, SimSessionStore, SimStoreSnapshot } from './session';
+import { SIM_PERSIST_DEBOUNCE_MS, SIM_PERSIST_FIRST_DELAY_MS, SIM_PERSIST_MAX_BYTES, SIM_SERVED_MAX } from './config';
+import type { EndedInfo, EndedReason, SimAnswer, SimKill, SimPhase, SimServed, SimSession, SimSessionStore, SimStoreSnapshot } from './session';
 
 export const SIM_SESSIONS_VERSION = 1;
 export const SIM_SESSIONS_FILE = 'sim-sessions.json';
@@ -63,6 +63,8 @@ export interface SimSessionsFile {
   closed: [string, number][];
   noticed: string[];
   events: string[];
+  /** 出過哪些題（#407 選題不重複）：[局號, 位置, 聊天室雜湊, 時間]；2026-12-08 之前的存檔沒有。 */
+  served?: SimServed[];
 }
 
 const ROLES: readonly Role[] = ['merlin', 'percival', 'loyal', 'assassin', 'morgana', 'mordred', 'oberon'];
@@ -177,6 +179,19 @@ export function snapshotToFileText(snap: SimStoreSnapshot, now: number, maxBytes
     events: snap.events.slice(-PERSIST_EVENTS_MAX),
   };
   let size = Buffer.byteLength(JSON.stringify(file), 'utf8') + sizes.reduce((n, x) => n + x, 0);
+  // 出過的題（#407）排在題目後面：放得下才存，從最新的開始放；不會為了它少存進行中的題目。
+  const served: SimServed[] = [];
+  const recent = (snap.served ?? []).slice(-SIM_SERVED_MAX);
+  let room = maxBytes - size - 12;
+  for (let i = recent.length - 1; i >= 0; i--) {
+    room -= Buffer.byteLength(JSON.stringify(recent[i]), 'utf8') + 1;
+    if (room < 0) break;
+    served.unshift(recent[i]);
+  }
+  if (served.length > 0) {
+    file.served = served;
+    size = Buffer.byteLength(JSON.stringify(file), 'utf8') + sizes.reduce((n, x) => n + x, 0);
+  }
   let from = 0;
   while (from < stored.length && size > maxBytes) {
     const dropped = stored[from];
@@ -211,6 +226,11 @@ export function snapshotFromFile(json: unknown): { snapshot: SimStoreSnapshot; d
   }
   for (const k of Array.isArray(json.noticed) ? json.noticed : []) if (isStr(k)) snapshot.noticed.push(k);
   for (const k of Array.isArray(json.events) ? json.events : []) if (isStr(k)) snapshot.events.push(k);
+  const served: SimServed[] = [];
+  for (const e of Array.isArray(json.served) ? json.served.slice(-SIM_SERVED_MAX) : []) {
+    if (Array.isArray(e) && e.length === 4 && isStr(e[0]) && isStr(e[1]) && isStr(e[2]) && isTime(e[3])) served.push([e[0], e[1], e[2], e[3]]);
+  }
+  if (served.length > 0) snapshot.served = served;
   return { snapshot, dropped };
 }
 
@@ -240,12 +260,20 @@ export function mergeSnapshots(remote: SimStoreSnapshot, local: SimStoreSnapshot
     else ended.delete(k);
   }
   for (const [k, info] of ended) if ((closed.get(k) ?? -1) >= info.at) ended.delete(k);
+  // 出過的題取聯集（同一個聊天室的同一題取比較晚的那一次）。
+  const served = new Map<string, SimServed>();
+  for (const e of [...(remote.served ?? []), ...(local.served ?? [])]) {
+    const k = `${e[2]}|${e[0]}:${e[1]}`;
+    const have = served.get(k);
+    if (!have || have[3] < e[3]) served.set(k, e);
+  }
   return {
     sessions: [...sessions.values()].sort((a, b) => a.lastActiveAt - b.lastActiveAt),
     ended: [...ended.entries()].sort((a, b) => a[1].at - b[1].at),
     closed: [...closed.entries()].sort((a, b) => a[1] - b[1]),
     noticed: [...new Set([...remote.noticed, ...local.noticed])].filter((k) => !sessions.has(k)),
     events: [...new Set([...remote.events, ...local.events])],
+    ...(served.size > 0 ? { served: [...served.values()].sort((a, b) => a[3] - b[3]).slice(-SIM_SERVED_MAX) } : {}),
   };
 }
 

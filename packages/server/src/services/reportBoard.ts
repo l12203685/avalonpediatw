@@ -14,12 +14,14 @@
  * log 只寫數量與狀態碼。
  */
 import {
-  DISCORD_API, FEEDBACK_KIND_LABEL, hasDoneMark, REPORT_DONE_MARK, REPORT_PREFIX, resolveSyncDiscordChannelId,
+  DISCORD_API, FEEDBACK_KIND_LABEL, hasDoneMark, messageBoardEnabled, REPORT_DONE_MARK, REPORT_PREFIX, resolveSyncDiscordChannelId,
   type FeedbackKind, type ReportSource,
+  REPLY_HINT_PREFIX,
 } from './communityReports';
 import { parseReportMessage } from './communityReportsList';
 import { snowflakeTime } from './aiGameForum';
 import { findStatus, type PublicReportStatus } from './reportStatus';
+import { parseFromLine, parseReplyMessage, REPLIES_PER_THREAD_MAX, REPLY_PREFIX } from './messageBoard';
 
 export const REPORT_BOARD_TTL_MS = 5 * 60_000;
 export const REPORT_BOARD_DAYS = 60;
@@ -48,7 +50,24 @@ export interface PublicReport {
   link: string | null;
   /** 狀態最後一次更新（DC 那則被編輯的時間）；沒有狀態行 → null。 */
   updatedAt: string | null;
+  /** 留言板開著才有：這一串的回覆（舊的在前）。 */
+  replies?: PublicReply[];
+  /** 留言板開著時貼的才有（每一類）：留言者的名字（對過玩家名單的）。留言板開以前的舊回報不給名字。 */
+  name?: string | null;
 }
+
+/** 留言板的一則回覆（網站版：只有名字，沒有帳號、使用者 id、DC 連結）。 */
+export interface PublicReply {
+  createdAt: string;
+  source: ReportSource | null;
+  text: string;
+  /** 回覆者的名字（對過玩家名單的）；讀不到 → null。 */
+  name: string | null;
+}
+
+export type ThreadLookup =
+  | { ok: true; messageId: string }
+  | { ok: false; error: 'not_found' | 'unavailable' };
 
 interface DiscordMessage {
   id?: string;
@@ -147,7 +166,12 @@ export interface ReportBoardOptions {
   log?: (m: string) => void;
   days?: number;
   maxPages?: number;
+  /** 留言板（MESSAGE_BOARD=on；沒給＝關：不列提問、沒有回覆）。 */
+  board?: boolean;
 }
+
+/** 找不到代號時最多多久重掃一次（/reply 打錯代號不會每次都去讀 DC）。 */
+export const THREAD_LOOKUP_RESCAN_MS = 60_000;
 
 const byNewest = (a: { key: string }, b: { key: string }): number => (BigInt(b.key) > BigInt(a.key) ? 1 : BigInt(b.key) < BigInt(a.key) ? -1 : 0);
 
@@ -161,6 +185,10 @@ export function createReportBoardService(options: ReportBoardOptions) {
   let botId = '';
   /** 讀過的回報（DC 訊息 id → 網站版）。 */
   const known = new Map<string, PublicReport>();
+  const board = options.board === true;
+  /** 留言板：回覆（回覆的 DC 訊息 id → 哪一串、網站版）。 */
+  const replies = new Map<string, { thread: string; reply: PublicReply }>();
+  let lastForcedScan = 0;
   let cache: { reports: PublicReport[]; fetchedAt: number } | null = null;
   let task: Promise<ReportBoardLoad> | null = null;
   let dirty = false;
@@ -173,6 +201,17 @@ export function createReportBoardService(options: ReportBoardOptions) {
       res = await f(`${DISCORD_API}${path}`, { headers });
     }
     return { status: res.status, body: res.ok ? await res.json() : null };
+  }
+
+  /** 網站版清單：留言板開著時接上每一串的回覆。 */
+  function assemble(sorted: { key: string; r: PublicReport }[]): PublicReport[] {
+    if (!board) return sorted.map((x) => x.r);
+    const byThread = new Map<string, { key: string; reply: PublicReply }[]>();
+    for (const [key, v] of replies) byThread.set(v.thread, [...(byThread.get(v.thread) ?? []), { key, reply: v.reply }]);
+    return sorted.map(({ key, r }) => ({
+      ...r,
+      replies: (byThread.get(key) ?? []).sort((a, b) => -byNewest(a, b)).slice(0, REPLIES_PER_THREAD_MAX).map((x) => x.reply),
+    }));
   }
 
   async function scan(): Promise<PublicReport[]> {
@@ -200,21 +239,48 @@ export function createReportBoardService(options: ReportBoardOptions) {
     const doneByReply = new Set<string>();
     for (const m of fromBot) {
       const ref = m.message_reference?.message_id;
-      if (ref && /已處理/u.test(m.content ?? '')) doneByReply.add(ref);
+      // 留言板的回覆（【留言板回覆】…，內容是使用者寫的）不算處理標記
+      if (ref && !(m.content ?? '').startsWith(REPLY_PREFIX) && /已處理/u.test(m.content ?? '')) doneByReply.add(ref);
     }
     // 這次掃到的範圍裡：重新算（刪掉的、改成隱藏的拿掉）；範圍外的舊回報留著。
     const ids = messages.map((m) => m.id).filter((x): x is string => typeof x === 'string' && /^\d+$/.test(x));
     const oldest = reachedEnd ? 0n : ids.reduce((min, x) => (BigInt(x) < min ? BigInt(x) : min), ids.length ? BigInt(ids[0]) : 0n);
     for (const key of [...known.keys()]) if (BigInt(key) >= oldest) known.delete(key);
+    for (const key of [...replies.keys()]) if (BigInt(key) >= oldest) replies.delete(key);
     for (const m of fromBot) {
       const r = toPublicReport(m, doneByReply.has(m.id as string));
-      if (r && Date.parse(r.createdAt) >= cutoff) known.set(m.id as string, r);
+      if (!r || Date.parse(r.createdAt) < cutoff) continue;
+      // 提問：留言板關著不列。
+      if (r.kind === 'question' && !board) continue;
+      // 留言板開著：每一類都具名（站長 2026-12-08：不接受匿名回覆或回饋）。舊資料不回溯——只有留言板開著時貼的
+      // （帶「回覆這串：」那一行）才給名字；以前的回報名字是自己填的暱稱，當時說好不公開。
+      const lines = (m.content ?? '').split('\n').map((l) => l.trim());
+      if (board && lines.some((l) => l.startsWith(REPLY_HINT_PREFIX))) {
+        known.set(m.id as string, { ...r, name: parseFromLine(lines.find((l) => l.startsWith('（來自')) ?? '') });
+        continue;
+      }
+      known.set(m.id as string, r);
+    }
+    if (board) {
+      // 回覆：bot 貼的【留言板回覆】（網站、LINE／DC 的 /reply），而且是回覆某一串的原訊息。DC 裡直接按「回覆」打的字不算。
+      // 下架＝在 DC 把那一則刪掉：下一次掃描就不在了。
+      for (const m of fromBot) {
+        const id = m.id as string;
+        const ref = m.message_reference?.message_id;
+        const content = m.content ?? '';
+        if (!ref || !known.has(ref) || !content.startsWith(REPLY_PREFIX)) continue;
+        const parsed = parseReplyMessage(content);
+        const text = parsed ? anonymizeReportText(parsed.text) : '';
+        if (!parsed || !text) continue;
+        replies.set(id, { thread: ref, reply: { createdAt: snowflakeTime(id), source: parsed.source, text, name: parsed.name } });
+      }
     }
     for (const [key, r] of known) if (Date.parse(r.createdAt) < cutoff) known.delete(key);
     const sorted = [...known.entries()].map(([key, r]) => ({ key, r })).sort(byNewest);
     for (const { key } of sorted.slice(REPORT_BOARD_LIST_MAX)) known.delete(key);
-    log(`讀了 ${messages.length} 則訊息，回報 ${known.size} 則`);
-    return sorted.slice(0, REPORT_BOARD_LIST_MAX).map((x) => x.r);
+    for (const [key, v] of replies) if (!known.has(v.thread)) replies.delete(key);
+    log(`讀了 ${messages.length} 則訊息，回報 ${known.size} 則${board ? `（回覆 ${replies.size}）` : ''}`);
+    return assemble(sorted.slice(0, REPORT_BOARD_LIST_MAX));
   }
 
   /** 最近的回報（快取 REPORT_BOARD_TTL_MS；讀不到時有舊的回舊的）。 */
@@ -243,7 +309,25 @@ export function createReportBoardService(options: ReportBoardOptions) {
     dirty = true;
   }
 
-  return { listReports, invalidate };
+  /** 留言板：代號（R…）→ 那一串在 DC 的原訊息（/reply 與網站回覆用）。清單裡沒有就重掃一次（最多每分鐘一次）。 */
+  async function findThread(code: string): Promise<ThreadLookup> {
+    const lookup = (): ThreadLookup | null => {
+      for (const [key, r] of known) if (r.id === code) return { ok: true, messageId: key };
+      return null;
+    };
+    const first = await listReports();
+    if (!first.ok) return { ok: false, error: 'unavailable' };
+    const hit = lookup();
+    if (hit) return hit;
+    if (first.stale || now() - lastForcedScan < THREAD_LOOKUP_RESCAN_MS || now() - (cache?.fetchedAt ?? 0) < 5_000) return { ok: false, error: 'not_found' };
+    lastForcedScan = now();
+    dirty = true;
+    const again = await listReports();
+    if (!again.ok) return { ok: false, error: 'unavailable' };
+    return lookup() ?? { ok: false, error: 'not_found' };
+  }
+
+  return { listReports, invalidate, findThread };
 }
 
 export type ReportBoardService = ReturnType<typeof createReportBoardService>;
@@ -258,9 +342,10 @@ export function reportBoardService(env: NodeJS.ProcessEnv = process.env): Report
   const token = (env.DISCORD_BOT_TOKEN ?? '').trim();
   if (!token || ['off', 'none', 'false', '0', 'no'].includes((env.REPORTS_BOARD ?? '').trim().toLowerCase())) return null;
   const channelId = resolveSyncDiscordChannelId(env);
-  const key = `${token}:${channelId}`;
+  const board = messageBoardEnabled(env);
+  const key = `${token}:${channelId}:${board ? 'board' : 'off'}`;
   if (!service || serviceKey !== key) {
-    service = createReportBoardService({ token, channelId });
+    service = createReportBoardService({ token, channelId, board });
     serviceKey = key;
   }
   return service;

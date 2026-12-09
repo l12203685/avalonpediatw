@@ -144,7 +144,7 @@ describe('the line in the question', () => {
 
   it('a started question ends with the line; re-asking gives the same one; the lake ids open', async () => {
     const now = { t: 1_000_000_000 };
-    const e = new SimEngine({ bank: async () => BANK, now: () => now.t, random: () => () => 0 });
+    const e = new SimEngine({ bank: async () => BANK, now: () => now.t, random: () => () => 0, avoidRecent: false });
     const ask = async (text: string, userId: string): Promise<string> => {
       now.t += 1000;
       const r = await e.handleText(text, { platform: 'line', chatId: `C-${userId}`, userId });

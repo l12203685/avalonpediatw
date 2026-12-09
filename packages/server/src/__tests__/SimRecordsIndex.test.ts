@@ -130,6 +130,31 @@ describe('/公布 seat names (Edward 2026-11-20: list who sat 1～0 under the se
     expect(tidySeatName(42)).toBe('');
   });
 
+  it('applies seatFixes first: in that game the listed seats are the named players, whatever was written (#305)', () => {
+    const fixed = parseSeatNameRules({
+      aliases: { 舊甲蟲: '甲蟲王' },
+      splits: { 丁香: [{ as: '丁香（新）', games: ['S42'], seat: '3' }] },
+      seatFixes: [
+        { game: 's0042', seats: { 1: '寅卯', 2: '舊甲蟲', 3: '丁香', 0: '乙鳥', 11: 'x', 9: '' }, note: 'row typed one seat off' },
+        { game: 'S42', seats: { 1: '不算（同一個座位第二次）' } },
+        { game: '1397438863340998720', seats: { 1: 'x' } },
+        { game: 'M3', seats: { 1: 'x' } },
+        'bad',
+      ],
+    });
+    expect([...(fixed.seatFixes?.entries() ?? [])].map(([g, m]) => [g, [...m.entries()]])).toEqual([
+      ['S42', [['0', '乙鳥'], ['1', '寅卯'], ['2', '舊甲蟲'], ['3', '丁香']]], // JS 物件的數字鍵照數字順序
+    ]);
+    const game = { ids: ['1397438863340998720', 'S42'], date: '2026-11-03', venue: '線瓦' };
+    // 1家 改名；2家 改成舊寫法 → 別名再換成正式名字；3家 改名後被拆分挑到；9家 原本沒有名字不動；0家 改名。
+    expect(resolveSeatNames(['甲蟲', '乙鳥', 'Nova', '丁香', '戊己', '庚辛', '壬癸', '子丑', '', '辰巳'], game, fixed)).toEqual(
+      ['寅卯', '甲蟲王', '丁香（新）', '丁香', '戊己', '庚辛', '壬癸', '子丑', '', '乙鳥'],
+    );
+    // 別的局完全不動。
+    expect(resolveSeatNames(NAMES, { ids: ['S43'], date: '2026-11-03', venue: '線瓦' }, fixed)).toEqual(NAMES);
+    expect(parseSeatNameRules({ aliases: {}, seatFixes: [] }).seatFixes).toBeUndefined();
+  });
+
   it('game ids come from game_db (the post id plus every source id of the same game)', () => {
     const idx = gameIdIndex({ games: [{ id: 'S42', sources: [{ src: 'sheet', id: 'S42' }, { src: 'discord', id: '1397438863340998720' }, { src: 'dc_import', id: 'D0123456789' }] }] });
     expect(idx.get('1397438863340998720')).toEqual(['S42', '1397438863340998720', 'D0123456789']);
@@ -166,6 +191,8 @@ describe('/公布 seat names (Edward 2026-11-20: list who sat 1～0 under the se
     fs.writeFileSync(aliasFile, JSON.stringify({ aliases: { 舊甲蟲: '甲蟲王' } }));
     expect(readSeatNameSources([aliasFile], [dbFile]).ids.size).toBe(0);
     fs.writeFileSync(aliasFile, JSON.stringify({ aliases: {}, splits: { 乙鳥: [{ as: '乙鳥（2）', games: ['S42'] }] } }));
+    expect(readSeatNameSources([aliasFile], [dbFile]).ids.get('D0123456789')).toEqual(['S42', 'D0123456789']);
+    fs.writeFileSync(aliasFile, JSON.stringify({ aliases: {}, seatFixes: [{ game: 'S42', seats: { 1: '乙鳥' } }] }));
     expect(readSeatNameSources([aliasFile], [dbFile]).ids.get('D0123456789')).toEqual(['S42', 'D0123456789']);
     const none = readSeatNameSources([path.join(dir, 'missing.json')], [dbFile]);
     expect(none.rules.aliases.size).toBe(0);

@@ -576,7 +576,7 @@ describe('模擬瓦：存在私人試算表（SheetsSimBackend），重啟後接
       firstDelayMs: 3_600_000,
       logger: quiet,
     });
-    const engine = new SimEngine({ bank: async () => BANK, random: () => () => 0, persistence: persist });
+    const engine = new SimEngine({ bank: async () => BANK, random: () => () => 0, avoidRecent: false, persistence: persist });
     return { engine, persist };
   }
 
