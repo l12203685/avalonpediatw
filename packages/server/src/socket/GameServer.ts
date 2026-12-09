@@ -4995,10 +4995,12 @@ export class GameServer implements LiveSnapshotHost {
         suspects: ex.suspects,
         suspectsNote: ex.suspectsNote,
         knowledge: ex.knowledge,
-        // 白話理由（explainPlain.ts）：備援規則代打時不說成 AI 自己的判斷；心情不是平常時標在「所以」前面。
+        // 白話理由（explainPlain.ts）：備援規則代打時不說成 AI 自己的判斷；自動代刺標明不是玩家自己的決定；
+        // 心情不是平常時標在「所以」前面。
         ...(ex.plain ? {
           plain: input.source === 'fallback'
             ? { ...ex.plain, choice: `${plainFallback()}（${action}）` }
+            : input.source === 'auto' ? { ...ex.plain, choice: `${fallbackNote}${ex.plain.choice}` }
             : moodNote ? { ...ex.plain, choice: `${moodNote}${ex.plain.choice}` } : ex.plain,
         } : {}),
         source: input.source,

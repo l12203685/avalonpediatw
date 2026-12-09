@@ -481,6 +481,8 @@ describe('GameServer 真人刺客 5 分鐘沒選：照 AI 建議代刺', () => {
     const entry = commit.mock.calls.map((c) => c[1]).find((e) => e && e.kind === 'assassinate');
     expect(entry).toMatchObject({ kind: 'assassinate', botSeat: 7, botRole: 'assassin', source: 'auto' });
     expect(entry.reason).toContain('自動代刺');
+    // 白話理由（局後回顧預設顯示這個）也要標明是自動代刺
+    expect(entry.plain?.choice).toContain('自動代刺');
     expect(entry.detail.target).toBe(IDS.indexOf(t.engine.submitAssassination.mock.calls[0][1]) + 1);
   });
 
