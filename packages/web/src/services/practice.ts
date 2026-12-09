@@ -68,6 +68,8 @@ export interface PracticeTraceEntry {
   /** Instead of an empty `suspects` list, or after it when ties decide the order. */
   suspectsNote?: string;
   knowledge?: string;
+  /** 白話理由（它知道什麼／它怎麼看／所以）；舊版伺服器、舊紀錄沒有。 */
+  plain?: { know: string; read: string; choice: string };
   source: 'agent' | 'fallback';
 }
 

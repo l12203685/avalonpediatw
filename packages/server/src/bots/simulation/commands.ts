@@ -63,8 +63,12 @@ export type SimCommand =
   | { kind: 'assassinate'; seat: number }
   /** `why`：同一行後面寫的一句「為什麼」（站長 2026-11-27 出題學思考；只存私人那份試算表）。 */
   | { kind: 'propose'; team: number[]; why?: string }
-  /** /湖 座位 為什麼：湖中題的答案。 */
-  | { kind: 'lake'; seat: number; why?: string }
+  /**
+   * /湖 座位 為什麼：湖中題的答案。
+   * `branches`：2-5＋湖（lakeBranches.ts，2026-12-09）的分支作答，`/湖 全藍 3`、`/湖 1失敗 5 2失敗 7 因為…`；
+   * 有 branches 時 `seat` = 第一組的座位。
+   */
+  | { kind: 'lake'; seat: number; why?: string; branches?: BranchPick[] }
   /** /分析：這個決定點最後一次 /派 的完整解讀。 */
   | { kind: 'analyze' }
   | { kind: 'interval'; groups: IntervalGroup[] }
@@ -120,6 +124,50 @@ export function splitAnswerWhy(rest: string): { seats: string; why?: string } {
 export function clipWhy(raw: string | null | undefined): string | undefined {
   const t = (raw ?? '').normalize('NFKC').replace(/\s+/gu, ' ').replace(/^[：:，,。.\-—]+/u, '').trim();
   return t ? [...t].slice(0, SIM_WHY_MAX).join('') : undefined;
+}
+
+// ─── 2-5＋湖的分支（lakeBranches.ts，2026-12-09） ─────────────────────────
+
+/** 三個分支：前一局（第 2 局）幾張失敗。 */
+export type BranchFails = 0 | 1 | 2;
+export const BRANCH_FAILS: readonly BranchFails[] = [0, 1, 2];
+
+/** 一次分支作答：哪一個結果、湖誰。 */
+export interface BranchPick {
+  fails: BranchFails;
+  seat: number;
+}
+
+/** 分支字 → 幾張失敗：全藍、藍、沒失敗、0張；1張、一失敗、1失敗；2張、兩張失敗…；看不懂 null。 */
+export function parseBranchWord(raw: string): BranchFails | null {
+  const t = (raw ?? '').normalize('NFKC').replace(/\s+/gu, '');
+  if (/^(全藍|全蓝|藍|蓝|沒有?失敗|没有?失败|無失敗|无失败|零失敗|零失败|0張(失敗|失败|敗|败)?|0张(失敗|失败|敗|败)?|0(失敗|失败|敗|败))$/u.test(t)) return 0;
+  const m = /^([12一二兩两])(?:張|张)?(?:失敗|失败|敗|败)?$/u.exec(t);
+  if (!m || (!/[張张敗败]/u.test(t))) return null;
+  return m[1] === '1' || m[1] === '一' ? 1 : 2;
+}
+
+/** `/湖` 後面一段開頭的分支字＋座位（`全藍 3`、`1失敗:5`、`兩張湖7`）。 */
+const BRANCH_PAIR_RE = /^\s*(全藍|全蓝|藍|蓝|沒有?失敗|没有?失败|無失敗|无失败|零失敗|零失败|[0-2一二兩两]\s*(?:張|张)\s*(?:失敗|失败|敗|败)?|[0-2一二兩两]\s*(?:失敗|失败|敗|败))\s*[：:=]?\s*湖?\s*(10|[0-9])\s*[家號号]?(?![0-9])\s*[,，、;；/]?/u;
+
+/**
+ * `/湖` 後面的內容是不是分支作答：一組或幾組「分支字 座位」，後面可以接一句為什麼（`/湖 全藍 3 1失敗 5 因為…`）。
+ * 不是分支寫法（開頭不是分支字）→ null（照一般的 /湖 座位 讀）。同一個分支寫兩次 → 後面的算數。
+ */
+export function parseBranchPicks(rest: string): { picks: BranchPick[]; tail: string } | null {
+  let t = (rest ?? '').normalize('NFKC');
+  const got = new Map<BranchFails, number>();
+  for (;;) {
+    const m = BRANCH_PAIR_RE.exec(t);
+    if (!m) break;
+    const fails = parseBranchWord(m[1]);
+    if (fails === null) break;
+    got.set(fails, m[2] === '0' || m[2] === '10' ? 10 : Number(m[2]));
+    t = t.slice(m[0].length);
+  }
+  if (got.size === 0) return null;
+  const picks = BRANCH_FAILS.filter((f) => got.has(f)).map((f) => ({ fails: f, seat: got.get(f) as number }));
+  return { picks, tail: t };
 }
 
 /** 角色別名 → 角色（長的先比）。 */
@@ -412,6 +460,12 @@ export function parseSimCommand(text: string): SimCommand | null {
     case '湖': {
       // `/湖中女神好難`：沒有數字 → 聊天。
       if (chatty || rest.trim() === '') return null;
+      // 2-5＋湖（2026-12-09）：`/湖 全藍 3`、`/湖 1失敗 5 2失敗 7 因為…`（分支字在前）。
+      const branched = parseBranchPicks(rest);
+      if (branched) {
+        const bwhy = clipWhy(branched.tail);
+        return { kind: 'lake', seat: branched.picks[0].seat, branches: branched.picks, ...(bwhy ? { why: bwhy } : {}) };
+      }
       const { seats, why } = splitAnswerWhy(rest);
       const picked = parseSeatDigits(seats);
       if (!picked || picked.length !== 1) return { kind: 'usage', command: 'lake', problem: '只能湖一個座位，例如 /湖 3 因為…' };

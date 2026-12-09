@@ -19,6 +19,7 @@ import { practiceHistoryUrl } from '../../utils/practiceLinks';
 import PracticeExploitAsk, { END_CARD_TEXT_ID, isExploitAskMuted } from './PracticeExploitAsk';
 import DuoResultCard from './DuoResultCard';
 import PracticeReplayExportCard from './PracticeReplayExportCard';
+import PracticeEntryReason from './PracticeEntryReason';
 import {
   fetchPracticeTrace,
   flagPracticeDecision,
@@ -423,20 +424,7 @@ function EntryCard({ entry, trace, seat, actions }: {
           <span className="rounded bg-amber-900/60 px-1.5 py-0.5 text-[10px] text-amber-200">{t('fallback')}</span>
         )}
       </header>
-      <p className="text-[12px] leading-relaxed text-zinc-100">{entry.reason}</p>
-      <div className="space-y-0.5 text-[11px] leading-relaxed text-zinc-300/90">
-        {entry.rule && <p><span className="text-zinc-400">{t('rule')}：</span>{entry.rule}</p>}
-        {entry.knowledge && <p><span className="text-zinc-400">{t('knowledge')}：</span>{entry.knowledge}</p>}
-        {entry.suspects && entry.suspects.length > 0 ? (
-          <p>
-            <span className="text-zinc-400">{entry.suspectsLabel ?? ''}：</span>
-            {entry.suspects.map((s) => `${seatText(s.seat)} ${s.score.toFixed(2)}`).join('、')}
-            {entry.suspectsNote && <span className="text-zinc-400">（{entry.suspectsNote}）</span>}
-          </p>
-        ) : entry.suspectsNote ? (
-          <p><span className="text-zinc-400">{entry.suspectsLabel ?? ''}：</span>{entry.suspectsNote}</p>
-        ) : null}
-      </div>
+      <PracticeEntryReason entry={entry} />
       {actions ? actions(entry) : (
       <>
       <div className="flex flex-wrap items-center gap-2 pt-0.5">
