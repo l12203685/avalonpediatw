@@ -53,7 +53,7 @@ const A4 = sf(T + 480_000); // bot 的其他回覆（不是留言板回覆）
 const A5 = sf(T + 540_000); // 回覆舊的錯誤回報（DC 的 /reply）
 const CODE = { q1: 'R0000000A', q2: 'R0000000B', q4: 'R0000000D', b1: 'R0000000E', b2: 'R0000000F', b3: 'R0000000G' };
 const ENV_ON = { DISCORD_BOT_TOKEN: 't', LOBBY_MIRROR_LINE_GROUP_ID: 'Cgroup', MESSAGE_BOARD: 'on' } as NodeJS.ProcessEnv;
-const ENV_OFF = { DISCORD_BOT_TOKEN: 't', LOBBY_MIRROR_LINE_GROUP_ID: 'Cgroup' } as NodeJS.ProcessEnv;
+const ENV_OFF = { DISCORD_BOT_TOKEN: 't', LOBBY_MIRROR_LINE_GROUP_ID: 'Cgroup', MESSAGE_BOARD: 'off' } as NodeJS.ProcessEnv;
 /** 假的玩家名單（場數多的在前）與 player_aliases（舊名 → 正式名字）。 */
 const NAMES = { playerNames: async () => ['星野路', 'Kip Lune', '測試玩家'], aliases: async () => ({ 小路: '星野路' }) };
 
@@ -133,10 +133,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('開關 MESSAGE_BOARD（預設關）', () => {
-  it('沒設＝關；on／1／true 才開', () => {
-    expect(messageBoardEnabled({} as NodeJS.ProcessEnv)).toBe(false);
+describe('開關 MESSAGE_BOARD（預設開，off 才關）', () => {
+  it('沒設＝開；off／0／false／no 才關', () => {
+    expect(messageBoardEnabled({} as NodeJS.ProcessEnv)).toBe(true);
     expect(messageBoardEnabled({ MESSAGE_BOARD: 'off' } as NodeJS.ProcessEnv)).toBe(false);
+    expect(messageBoardEnabled({ MESSAGE_BOARD: ' 0 ' } as NodeJS.ProcessEnv)).toBe(false);
     expect(messageBoardEnabled({ MESSAGE_BOARD: ' ON ' } as NodeJS.ProcessEnv)).toBe(true);
     expect(messageBoardEnabled({ MESSAGE_BOARD: '1' } as NodeJS.ProcessEnv)).toBe(true);
   });

@@ -1,6 +1,6 @@
 /**
  * 留言板 strings (namespace `board`)。站長 2026-12-08：Q&A（提問、老手回答）和問題回饋做成同一個留言板，和 DC／LINE 連動。
- * 伺服器 MESSAGE_BOARD=on（預設關）時 GET /api/reports 回 board: true，「回報與修正」頁才用到這些字；關著時那頁照舊。
+ * 伺服器 MESSAGE_BOARD 開著（預設開）時 GET /api/reports 回 board: true，「回報與修正」頁才用到這些字；關著時那頁照舊。
  */
 import { registerNamespaceBundles } from './index';
 
