@@ -151,6 +151,7 @@ export function describeDecision(obs: PlayerObservation, input: Input, agent: Av
     ...(ex.suspects.length > 0 ? { suspects: ex.suspects } : {}),
     ...(ex.suspectsNote ? { suspectsNote: ex.suspectsNote } : {}),
     ...(ex.knowledge ? { knowledge: ex.knowledge } : {}),
+    ...(ex.plain ? { plain: ex.plain } : {}),
     source: 'agent',
   };
 }

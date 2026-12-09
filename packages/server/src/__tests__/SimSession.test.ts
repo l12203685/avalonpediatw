@@ -429,7 +429,7 @@ describe('a whole exercise', () => {
           const team = [1, 2, 3, 4, 5].slice(0, size).map((s) => (s === seat ? 6 : s)).join('');
           const fb = (await sayN(`/派 ${team}`)) ?? '';
           proposals++;
-          expect(fb, `${id}-${seat}`).toMatch(new RegExp(`^【${id}-${seat === 10 ? 0 : seat}】你派 \\d+：\\d 好 \\d 壞\\n/分析 看完整解讀｜/區間 AI騎士 怎麼讀｜/公布$`, 'u'));
+          expect(fb, `${id}-${seat}`).toMatch(new RegExp(`^【${id}-${seat === 10 ? 0 : seat}】你派 \\d+：\\d 好 \\d 壞\\n/分析 看完整解讀｜/區間 AI騎士 怎麼讀｜/公布(\\n\\n接著 2-5＋湖：[\\s\\S]*)?$`, 'u')); // 2-5＋湖（2026-12-09）在後面接湖的分支
           expect(fb).not.toContain(sharedNote('line'));
           const an = (await sayN('/分析')) ?? '';
           expect(an.length, `${id}-${seat}`).toBeLessThanOrEqual(1800);
@@ -497,7 +497,8 @@ describe('help and co-answering (2026-10-22, first real players)', () => {
     // 2026-11-16：術語和牌譜讀法從回覆裡移到這裡（回覆不再括號解釋），說明變長一點。
     // 2026-11-21：多了「局號 位置」的題號寫法和群組作答不公開的說明。
     // 2026-11-27：多了湖中題（/模擬 湖、/湖）。
-    expect(SIM_HELP_TEXT.length).toBeLessThanOrEqual(1250);
+    // 2026-12-09：多了 2-5＋湖（/湖 全藍 3、/湖 1失敗 5）一行。
+    expect(SIM_HELP_TEXT.length).toBeLessThanOrEqual(1280);
     for (const cmd of ['/分析', '/模擬 1-5～4-5', '/模擬 5局', '/模擬 刺殺', '/刺 3', '/模擬 今天', '術語：', '牌譜：']) expect(SIM_HELP_TEXT).toContain(cmd);
   });
 

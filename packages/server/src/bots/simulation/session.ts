@@ -44,7 +44,7 @@
 import type { Role } from '@avalon/shared';
 import { seededRandom } from '../../ai/benchmark/agreement';
 import type { SimBank } from './bank';
-import { isCoAnswerable, isFollowUpCommand, parseSimCommand, type IntervalGroup, type SimCommand } from './commands';
+import { isCoAnswerable, isFollowUpCommand, parseSimCommand, type BranchFails, type BranchPick, type IntervalGroup, type SimCommand } from './commands';
 import {
   SIM_CONFIG,
   SIM_LOCK_WAIT_MS,
@@ -63,7 +63,7 @@ import {
   simRoomOf,
   simSessionTtlMs,
 } from './config';
-import { campShares, humanAggFor, proposalFeatures } from './human';
+import { campShares, humanAggFor, lakeHumanAggFor, proposalFeatures } from './human';
 import { beliefModelFor, type SimBeliefModel } from './logic';
 import { emptySimCounts, type SimCounts } from './metrics';
 import { simIdHash, type SimPersistence } from './persist';
@@ -90,6 +90,14 @@ import {
   formatAssassinStart,
   formatLakeAnswer,
   formatLakeStart,
+  formatBranchAck,
+  formatBranchLakeAnswer,
+  formatBranchPrompt,
+  branchImpossibleText,
+  branchNeedsTeamText,
+  lakeBranchUsageText,
+  notBranchText,
+  type BranchRevealInput,
   lakeOnlyText,
   lakeTargetText,
   noLakeText,
@@ -148,6 +156,7 @@ import { maskOf } from './seats';
 import { selectStart } from './spotValue';
 import { similarSpots } from './similarSpots';
 import { lakeSpotLabel, lakeSpots, lakeTargetIsRed, selectLake, validLakeTargets } from './lakeQuiz';
+import { BRANCH_FAILS, branchGame, branchKindLabel, branchOptions, branchTargets, lakeBranchApplies } from './lakeBranches';
 import { DEFAULT_KNIGHT_ID } from '../../arena/knights';
 import {
   assembleBoard,
@@ -190,12 +199,27 @@ export interface SimKill {
   by?: string;
 }
 
+/**
+ * 2-5＋湖（lakeBranches.ts，2026-12-09）的一次分支作答：你派的 `team` 出任務、第 2 局 `fails` 張失敗時湖 `target`。
+ * 每一次都留（公布時每一筆都交給 answerSink 記下來）；同一個人同一隊同一個分支以最後一次為準。
+ */
+export interface SimBranchLake {
+  fails: BranchFails;
+  target: number;
+  /** 前提的隊伍：這個人那時最後一次 /派 的隊（座位遞增）。 */
+  team: number[];
+  coAnswer: boolean;
+  why?: string;
+  by?: string;
+}
+
 /** 這題已經有幾個人作答（派、刺、湖都算；同一個人算一次）。 */
 function answererCount(session: SimSession): number {
   const by = new Set<string>();
   let anonymous = 0;
   for (const list of session.answers.values()) for (const a of list) a.by ? by.add(a.by) : (anonymous += 1);
   for (const k of session.kills ?? []) k.by ? by.add(k.by) : (anonymous += 1);
+  for (const b of session.branchLakes ?? []) b.by ? by.add(b.by) : (anonymous += 1);
   return by.size + (anonymous > 0 && by.size === 0 ? 1 : 0);
 }
 
@@ -232,6 +256,8 @@ export interface SimSession {
   kills?: SimKill[];
   /** 湖中題（站長 2026-11-27）：game.lakes[] 的索引；seat = 拿湖的人。 */
   lake?: number;
+  /** 2-5＋湖（2026-12-09）：/派 之後每一次分支作答（照順序）。只有 2-5＋湖 的題目有（lakeBranches.lakeBranchApplies）。 */
+  branchLakes?: SimBranchLake[];
   /** 每日思考題（dailyQuiz.ts）：哪一天哪一個時段（`2026-11-30#0`）。 */
   quiz?: string;
   startedAt: number;
@@ -700,6 +726,11 @@ export interface SimEngineOptions {
    */
   aiPicks?: (game: SimGame, seat: number, point: AiPickPoint, knightId?: string, budgetMs?: number) => Promise<AiPicks | null>;
   /**
+   * 2-5＋湖（2026-12-09）每個分支「AI騎士 為什麼湖這一家」（aiRead.aiLakeReason：同一個觀察下那一家是紅的機率）。
+   * 沒給 = 不寫理由。丟錯 = 不寫。
+   */
+  aiLakeReason?: (game: SimGame, seat: number, lake: number, target: number) => { good: boolean; redShare: number | null } | null;
+  /**
    * 玩家對題目的回饋（feedback.ts，站長 2026-11-26）記到哪裡：正式機（index.ts）交給 /意見 同一個地方（feedback/service.ts，
    * 管理員頻道）。沒給 = 照樣認得、回覆、計數，只是不轉出去。從不等它（不擋回覆），丟錯也不影響回覆。
    */
@@ -731,6 +762,10 @@ export const REVEAL_KNIGHT_SCAN_MAX = 6;
 export const REVEAL_KNIGHT_BUDGET_MS = 4_000;
 export const REVEAL_KNIGHT_EACH_MS = 1_000;
 export const REVEAL_KNIGHTS_SHOWN = 2;
+/** 2-5＋湖 的 /公布：AI騎士 最多算幾種隊伍、每一個分支最多花多久、全部最多花多久（第二種隊伍起看這個）。 */
+export const BRANCH_AI_TEAMS_MAX = 2;
+export const BRANCH_AI_EACH_MS = 1_000;
+export const BRANCH_AI_BUDGET_MS = 3_000;
 
 /** 一位騎士的「決策」＝它最常派（刺、湖）的那一種。 */
 function topPickKey(ai: AiPicks | null | undefined): string {
@@ -1181,8 +1216,17 @@ export class SimEngine {
     if (session.lake !== undefined && (pickOnly || isKillCmd)) {
       return this.reply(lakeOnlyText(session.exerciseId), 'usage', target, now, () => { this.counts.usage += 1; });
     }
+    // 2-5＋湖（2026-12-09）：0家 當 2-5 隊長的派票題，/派 之後用 /湖 全藍 3 這種分支作答。
+    const branchQuiz = lakeBranchApplies(game, session);
+    if (branchQuiz && isLakeCmd) {
+      if (cmd.kind === 'lake' && cmd.branches?.length) return this.branchLakeAnswer(cmd.branches, game, target, now, req, cmd.why);
+      return this.reply(lakeBranchUsageText(session.exerciseId, req.platform), 'usage', target, now, () => { this.counts.usage += 1; });
+    }
     if (session.lake === undefined && isLakeCmd) {
       return this.reply(notLakeText(session.exerciseId), 'usage', target, now, () => { this.counts.usage += 1; });
+    }
+    if (cmd.kind === 'lake' && cmd.branches?.length) {
+      return this.reply(notBranchText(session.exerciseId), 'usage', target, now, () => { this.counts.usage += 1; });
     }
     if (session.assassin && pickOnly) {
       return this.reply(assassinOnlyText(session.exerciseId), 'usage', target, now, () => { this.counts.usage += 1; });
@@ -1211,7 +1255,7 @@ export class SimEngine {
         if (cmd.gameId && session.exerciseId.split('-')[0] !== cmd.gameId) {
           return this.reply(withCoAnswerMark(revealOtherIdText(session.exerciseId, cmd.gameId), coAnswer), 'usage', t, now, () => { this.counts.usage += 1; });
         }
-        return this.reveal(game, target, bank.records.get(session.game), req, bank.names?.get(session.game), cmd.knightId);
+        return this.reveal(game, target, bank.records.get(session.game), req, bank.names?.get(session.game), cmd.knightId, bank);
       case 'end':
         return {
           text: withCoAnswerMark(endedText(session.exerciseId), coAnswer),
@@ -1359,7 +1403,11 @@ export class SimEngine {
       ? formatAssassinStart(common)
       : lakeSpot
         ? formatLakeStart({ ...common, fails: lakeSpotLabel(lakeSpot), targets: validLakeTargets(game, lakeSpot.lake) })
-        : formatStart({ ...common, decision: events[cursor] as ProposalEvent });
+        : formatStart({
+          ...common,
+          decision: events[cursor] as ProposalEvent,
+          ...(lakeBranchApplies(game, { decision: picked.decision, seat: picked.seat }) ? { lakeBranch: true } : {}),
+        });
     if (quiz) text = quizStartText(quiz.label, text, req.platform, !!quiz.asked);
     if (sameOpen && previous) {
       return { text: `${stillOpenText(exerciseId, answererCount(previous))}\n${text}`, kind: 'start', sessionOpen: true, commit: NOOP };
@@ -1459,6 +1507,66 @@ export class SimEngine {
   }
 
   /**
+   * /湖 全藍 3（2-5＋湖，2026-12-09）：前提是這個人在這一題最後一次 /派 的隊伍；每一組分支都要是從他的角度可能出現的結果
+   * （lakeBranches.branchOptions）、座位要能湖（0家 以外）。每一組都當下記進作答紀錄（choiceSink），有寫為什麼的公布時另交給 answerSink；結果在 /公布。
+   */
+  private branchLakeAnswer(asked: readonly BranchPick[], game: SimGame, t: SimTarget & { session: SimSession }, now: number, req: SimRequest, why?: string): SimReply {
+    const { session } = t;
+    let picks = asked;
+    const by = answererKey(req);
+    const team = (session.answers.get(session.decision) ?? []).filter((a) => a.by === by).at(-1)?.team;
+    if (!team) return this.reply(branchNeedsTeamText(session.exerciseId), 'usage', t, now, () => { this.counts.usage += 1; });
+    const options = branchOptions(game, session.seat, session.decision, team);
+    const valid = branchTargets(session.seat);
+    // 一行寫了好幾組時，能收的照收，不能收的（出不了那麼多張失敗、湖自己）另外講；一組都不能收才整個擋下來。
+    const problemOf = (p: BranchPick): string | null => (!options.includes(p.fails)
+      ? branchImpossibleText(team, p.fails, options)
+      : !valid.includes(p.seat) ? lakeTargetText(p.seat, p.seat === session.seat, valid) : null);
+    const problems = picks.map(problemOf);
+    const kept = picks.filter((_, i) => problems[i] === null);
+    if (kept.length === 0) return this.reply(problems.find((x) => x !== null) as string, 'usage', t, now, () => { this.counts.usage += 1; });
+    const skippedNote = [...new Set(problems.filter((x): x is string => x !== null))].map((x) => `（沒收：${x}）`).join('\n');
+    picks = kept;
+    const list = session.branchLakes ?? [];
+    const teamKey = maskOf(team);
+    const answered = new Set<BranchFails>(list.filter((b) => b.by === by && maskOf(b.team) === teamKey).map((b) => b.fails));
+    for (const p of picks) answered.add(p.fails);
+    const answerText = hidesResults(req)
+      ? formatBranchAck(session.exerciseId, ordinalOf([...session.answers.get(session.decision) ?? []].map((a) => a.by), by), picks, t.coAnswer)
+      : formatBranchLakeAnswer({
+        exerciseId: session.exerciseId,
+        team,
+        picks,
+        answered: BRANCH_FAILS.filter((f) => answered.has(f)),
+        options,
+        hasWhy: !!why,
+        coAnswer: t.coAnswer,
+        privateNote: privateNote(req),
+      });
+    const text = skippedNote ? `${answerText}\n${skippedNote}` : answerText;
+    // 作答紀錄（#504 的「模擬瓦作答紀錄」分頁）：每一組分支一列，當下就記。真人那一欄只在「真人第 2 局的失敗數＝這個分支」時填首湖湖誰。
+    const realQ2 = game.quests.find((q) => q.round === 2);
+    const realLake = game.lakes[0];
+    const realFor = (f: BranchFails): number | undefined => (realLake && realQ2 && realQ2.failCount === f ? realLake.targetSeat : undefined);
+    return this.reply(text, 'assassinate', t, now, () => {
+      this.counts.answers += 1;
+      for (const p of picks) {
+        const real = realFor(p.fails);
+        this.emitChoice({
+          ...choiceRowOf(game, session, req, now, `${seatLabel(p.seat)}（派 ${teamLabel(team)}）`, why, real === undefined ? '' : seatLabel(real), real === undefined ? undefined : real === p.seat),
+          kind: branchKindLabel(p.fails),
+        });
+      }
+    }, (s) => ({
+      branchLakes: [
+        ...(s.branchLakes ?? []),
+        ...picks.map((p) => ({ fails: p.fails, target: p.seat, team: [...team], coAnswer: t.coAnswer, by, ...(why ? { why } : {}) })),
+      ].slice(-SIM_ANSWERS_PER_DECISION_TOTAL),
+      phase: 'answered',
+    }));
+  }
+
+  /**
    * /派：記下答案，只回「你派 469：2 好 1 壞」（Edward 2026-11-16）；完整解讀用 /分析。
    * 群組（2026-11-21，玩家回饋：第一個人一作答，答案就被大家看到）：LINE 群組只回「收到（第 N 位作答）」，
    * 幾好幾壞等 /公布 一起列；Discord 公開頻道的回覆改成只有本人看得到（privateReply），內容照舊。
@@ -1477,9 +1585,13 @@ export class SimEngine {
     const reds = team.filter((s) => isRed(game.seatRoles[s - 1])).length;
     const by = answererKey(req);
     const before = session.answers.get(session.decision) ?? [];
-    const text = hidesResults(req)
+    let text = hidesResults(req)
       ? formatAnswerAck(session.exerciseId, ordinalOf(before.map((a) => a.by), by), before.filter((a) => a.by === by).length + 1, t.coAnswer)
       : formatProposeResult({ exerciseId: session.exerciseId, team, goods: team.length - reds, reds, coAnswer: t.coAnswer, privateNote: privateNote(req) });
+    // 2-5＋湖（2026-12-09）：派完接著問湖——這一隊出任務，三種結果（從你的角度可能的）各湖誰。
+    if (lakeBranchApplies(game, session)) {
+      text = `${text}\n\n${formatBranchPrompt(team, branchOptions(game, session.seat, session.decision, team), req.platform, !hidesResults(req))}`;
+    }
     const same = maskOf(team) === maskOf(decision.teamSeats);
     return this.reply(text, 'propose', t, now, () => {
       this.counts.answers += 1;
@@ -1590,6 +1702,90 @@ export class SimEngine {
   }
 
   /**
+   * /公布 的 2-5＋湖 那一段（2026-12-09）：每一位作答者（派的隊、各分支湖誰、湖到的是不是紅）、AI騎士 在那幾隊各分支會湖誰
+   * （現有湖中題的解法：aiPicks 的 `{ kind: 'lake', lake: 0 }`，用 lakeBranches.branchGame 的假想紀錄；最多算
+   * BRANCH_AI_TEAMS_MAX 種隊伍、全部最多花 BRANCH_AI_BUDGET_MS）、題庫同處境真人的首湖（human.ts）、真人這一局的結果和湖。
+   * 沒有人 /派 時 AI騎士 照真人那一隊算。
+   */
+  private async branchRevealOf(game: SimGame, session: SimSession, shared: boolean, coAnswer: boolean, bank?: SimBank): Promise<BranchRevealInput> {
+    const holderRole = game.seatRoles[session.seat - 1];
+    const humans = BRANCH_FAILS.map((f) => ({ fails: f, ...(bank ? lakeHumanAggFor(bank.games, game, holderRole, f).agg : { n: 0, inTeam: 0, red: 0 }) }));
+    const proposals = session.answers.get(session.decision) ?? [];
+    const branchList = session.branchLakes ?? [];
+    const order: string[] = [];
+    for (const k of [...proposals.map((a) => a.by ?? ''), ...branchList.map((b) => b.by ?? '')]) if (!order.includes(k)) order.push(k);
+    const answerers = order.map((by) => {
+      const mine = branchList.filter((b) => (b.by ?? '') === by);
+      const team = mine.at(-1)?.team ?? proposals.filter((a) => (a.by ?? '') === by).at(-1)?.team ?? [];
+      const last = new Map<BranchFails, SimBranchLake>();
+      for (const b of mine) if (maskOf(b.team) === maskOf(team)) last.set(b.fails, b);
+      const picks = BRANCH_FAILS.filter((f) => last.has(f)).map((f) => {
+        const b = last.get(f) as SimBranchLake;
+        return { fails: f, target: b.target, red: isRed(game.seatRoles[b.target - 1]), coAnswer: b.coAnswer };
+      });
+      return { team: [...team], picks };
+    }).filter((a) => a.team.length > 0);
+    // AI騎士 要算的隊伍：作答者的隊（人多的先），沒有人派就用真人那一隊。
+    const counts = new Map<number, { team: number[]; n: number }>();
+    for (const a of answerers) {
+      const k = maskOf(a.team);
+      const hit = counts.get(k);
+      if (hit) hit.n += 1;
+      else counts.set(k, { team: a.team, n: 1 });
+    }
+    const realTeam = [...game.proposals[session.decision].teamSeats];
+    const teams = counts.size > 0 ? [...counts.values()].sort((a, b) => b.n - a.n).map((c) => c.team) : [realTeam];
+    const ai: BranchRevealInput['ai'] = [];
+    const t0 = Date.now();
+    let aiSkipped = 0;
+    for (const team of teams) {
+      if (ai.length >= BRANCH_AI_TEAMS_MAX || (ai.length > 0 && Date.now() - t0 > BRANCH_AI_BUDGET_MS)) { aiSkipped += 1; continue; }
+      const branches: BranchRevealInput['ai'][number]['branches'] = [];
+      for (const f of branchOptions(game, session.seat, session.decision, team)) {
+        const hypo = branchGame(game, session.decision, team, f);
+        const picks = await this.branchAiPicks(hypo, session.seat);
+        let reason: { good: boolean; redShare: number | null } | null = null;
+        const top = picks?.picks[0]?.seats[0];
+        if (top !== undefined && this.opts.aiLakeReason) {
+          try { reason = this.opts.aiLakeReason(hypo, session.seat, 0, top); } catch { reason = null; }
+        }
+        branches.push({ fails: f, picks, reason });
+      }
+      ai.push({ team: [...team], branches });
+    }
+    if (!this.opts.aiPicks) ai.length = 0;
+    const q2 = game.quests.find((q) => q.round === 2);
+    const real = game.lakes[0];
+    return {
+      holderSeat: session.seat,
+      holderRole,
+      humans,
+      answerers,
+      shared,
+      coAnswer,
+      ai,
+      aiSkipped: this.opts.aiPicks ? aiSkipped : 0,
+      real: {
+        team: realTeam,
+        fails: q2?.failCount ?? 0,
+        lake: real && real.round === 2 ? { target: real.targetSeat, claim: real.claim, red: isRed(game.seatRoles[real.targetSeat - 1]) } : null,
+      },
+    };
+  }
+
+  /** 2-5＋湖 一個分支：AI騎士_百科 在假想紀錄裡會湖誰（aiPicks；沒設定、算不出來或丟錯 → null）。 */
+  private async branchAiPicks(game: SimGame, seat: number): Promise<AiPicks | null> {
+    const fn = this.opts.aiPicks;
+    if (!fn) return null;
+    try {
+      return await fn(game, seat, { kind: 'lake', lake: 0 }, undefined, BRANCH_AI_EACH_MS);
+    } catch (err) {
+      console.warn(`[sim] /公布 2-5＋湖 AI picks failed (${err instanceof Error ? err.name : typeof err})`);
+      return null;
+    }
+  }
+
+  /**
    * /公布 的 AI騎士 那幾行（站長 2026-12-01，見 chooseRevealKnights）：百科一定算；名冊裡的騎士照順序最多看
    * REVEAL_KNIGHT_SCAN_MAX 位，找到兩位決策彼此不同、也跟百科不同的就停。`/公布 藿藿` 指定的那一位排在百科後面一定列，
    * 不算在那兩位裡。`ai` = 第一行（沒指定 = 百科；指定 = 那一位，百科改列在 more 的第一行）。
@@ -1621,9 +1817,11 @@ export class SimEngine {
     req: SimRequest,
     seatNames?: readonly string[],
     knightId?: string,
+    bank?: SimBank,
   ): Promise<SimReply> {
     const { session } = t;
     const { ai, more } = await this.revealKnightPicks(game, session, knightId);
+    const branches = lakeBranchApplies(game, session) ? await this.branchRevealOf(game, session, !!req.shared, t.coAnswer, bank) : undefined;
     const events = publicEvents(game);
     const answers = [...session.answers.entries()]
       .sort((a, b) => a[0] - b[0])
@@ -1647,6 +1845,7 @@ export class SimEngine {
       ...(ai ? { aiPicks: ai } : {}),
       ...(more.length ? { moreAiPicks: more } : {}),
       ...(session.lake !== undefined ? { lake: lakeRevealOf(game, session, t.coAnswer) } : {}),
+      ...(branches ? { branches } : {}),
       platform: req.platform,
       coAnswer: t.coAnswer,
     });
@@ -1774,6 +1973,20 @@ export interface SimWhyRow {
 }
 
 /**
+ * 2-5＋湖（2026-12-09）的分支作答裡**有寫為什麼**的（跟其他答案一樣；每一筆作答不管有沒有理由，作答當下已經由 choiceSink 記進
+ * 「模擬瓦作答紀錄」，#504）。題型 `2-5＋湖（全藍）`、`2-5＋湖（1 失敗）`、`2-5＋湖（2 失敗）`，答案 `3家（派 2570）`（湖誰、前提的隊伍）。
+ */
+export function branchWhyRows(session: SimSession, base: Omit<SimWhyRow, 'kind' | 'by' | 'answer' | 'why'>): SimWhyRow[] {
+  return (session.branchLakes ?? []).filter((b) => b.why).map((b) => ({
+    ...base,
+    kind: branchKindLabel(b.fails),
+    by: b.by ?? '',
+    answer: `${b.target === 10 ? 0 : b.target}家（派 ${b.team.map((x) => (x === 10 ? 0 : x)).join('')}）`,
+    why: b.why ?? '',
+  }));
+}
+
+/**
  * 每一次作答（或公布時百科AI 的首選）存進私人那份試算表「模擬瓦作答紀錄」的一列（answerLog.ts）。
  * 公開 repo、log 都不放答案或理由，只有筆數。
  */
@@ -1849,6 +2062,7 @@ export function whyRowsOf(game: SimGame, session: SimSession, now: number): SimW
   for (const list of session.answers.values()) {
     for (const a of list) if (a.why) rows.push({ ...base, by: a.by ?? '', answer: a.team.map((x) => (x === 10 ? 0 : x)).join(''), why: a.why });
   }
+  rows.push(...branchWhyRows(session, { at: base.at, exerciseId: base.exerciseId, quiz: base.quiz, seat: base.seat }));
   return rows;
 }
 

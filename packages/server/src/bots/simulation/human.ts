@@ -14,7 +14,7 @@
  */
 
 import type { Role } from '@avalon/shared';
-import { sightFor, sightSeats, type SimGame } from './scenario';
+import { isRed, sightFor, sightSeats, type SimGame } from './scenario';
 import { maskOf, seatBit } from './seats';
 
 export interface ProposalFeatures {
@@ -250,4 +250,71 @@ export function campShares(aggs: ReadonlyMap<string, HumanAgg>, game: SimGame, p
     }
     return { camp, n, same };
   });
+}
+
+// ─── 首湖（2-5＋湖，lakeBranches.ts） ───────────────────────────────────────
+
+/**
+ * 「同處境真人」的首湖（2026-12-09，2-5＋湖）：題庫裡第 2 局結束後 0家 拿湖的那一次，照（拿湖的人的角色, 第 2 局幾張失敗）分組，
+ * 數湖的是不是第 2 局任務隊上的人、湖到的是不是紅。只數湖鏈對得上的局、第 2 局 0～2 張失敗的。
+ * 比較時拿掉這一局（那一次湖就是這一題的答案）；n 一定印出來，少於 SIM_HUMAN_SMALL_SAMPLE 註明樣本少（跟派票的同一套）。
+ */
+export interface LakeHumanAgg {
+  n: number;
+  /** 湖第 2 局任務隊上的人。 */
+  inTeam: number;
+  /** 湖到紅。 */
+  red: number;
+}
+
+export function lakeHumanKey(role: Role, fails: number): string {
+  return `${role}|${fails}`;
+}
+
+/** 一局的首湖（第 2 局後、0家 拿湖、湖鏈對得上、第 2 局 0～2 張失敗）；沒有就 null。 */
+export function firstLakeFact(g: SimGame): { key: string; inTeam: boolean; red: boolean } | null {
+  if (!g.lakeChainValid) return null;
+  const lake = g.lakes[0];
+  if (!lake || lake.round !== 2 || lake.holderSeat !== 10) return null;
+  const q = g.quests.find((x) => x.round === 2);
+  if (!q || q.failCount > 2) return null;
+  return {
+    key: lakeHumanKey(g.seatRoles[lake.holderSeat - 1], q.failCount),
+    inTeam: q.teamSeats.includes(lake.targetSeat),
+    red: isRed(g.seatRoles[lake.targetSeat - 1]),
+  };
+}
+
+const LAKE_AGG_CACHE = new WeakMap<readonly SimGame[], Map<string, LakeHumanAgg>>();
+
+/** 整個題庫的首湖統計（第一次用到時算一次，跟著題庫的 games[] 快取）。 */
+export function lakeHumanAggregates(games: readonly SimGame[]): Map<string, LakeHumanAgg> {
+  let out = LAKE_AGG_CACHE.get(games);
+  if (out) return out;
+  out = new Map();
+  for (const g of games) {
+    const f = firstLakeFact(g);
+    if (!f) continue;
+    const agg = out.get(f.key) ?? { n: 0, inTeam: 0, red: 0 };
+    agg.n += 1;
+    if (f.inTeam) agg.inTeam += 1;
+    if (f.red) agg.red += 1;
+    out.set(f.key, agg);
+  }
+  LAKE_AGG_CACHE.set(games, out);
+  return out;
+}
+
+/** 這一題（0家 是 `role`、第 2 局 `fails` 張失敗）要比的真人：同一組，拿掉這一局的首湖。 */
+export function lakeHumanAggFor(games: readonly SimGame[], game: SimGame, role: Role, fails: number): { key: string; agg: LakeHumanAgg } {
+  const key = lakeHumanKey(role, fails);
+  const base = lakeHumanAggregates(games).get(key) ?? { n: 0, inTeam: 0, red: 0 };
+  const agg = { ...base };
+  const own = games.includes(game) ? firstLakeFact(game) : null;
+  if (own && own.key === key) {
+    agg.n -= 1;
+    if (own.inTeam) agg.inTeam -= 1;
+    if (own.red) agg.red -= 1;
+  }
+  return { key, agg };
 }
