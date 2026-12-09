@@ -4,12 +4,14 @@ import { PLAY_PLATFORM_URL } from '@avalon/shared';
 import '../../i18n/start';
 import { BEGINNER_READS, START_NS } from '../../i18n/start';
 import { COMMUNITY_LINKS, DISCORD_URL, LINE_GROUP_URL, goSitePage } from './siteGo';
+import DailyQuizLive from './DailyQuizLive';
 
 /**
  * 首頁「一起玩阿瓦隆」（站長 2026-12-02 目標 1：加入群組來玩阿瓦隆）。第二輪：「[一起玩阿瓦隆] => 就應該包含
  * 群組(line/dc), 開局, AI騎士補位, AI練習局」——這四張在前，後面是每日一題、新手先讀。
  * 第三輪：「社群的 IG/YT直撥回放 現在還有 threads 可以放到 [一起玩阿瓦隆] 這個區塊下」——群組那張多一排 IG、YT、直播回放。
  * 與 AI 練習只有這一個入口（「跟AI練習 (你對上AI，隨時開局，不用登入)」，整張卡都可以按）。
+ * 每日一題下面接 DailyQuizLive：現在 LINE／Discord 開著的每日思考題（題目、怎麼答、截止時間；公布後顯示答案與牌譜連結）。
  * 新手文章是百科裡現有的（i18n/start.ts 的 BEGINNER_READS），這裡不寫新的攻略。
  */
 
@@ -103,6 +105,9 @@ export default function PlayBlock(): JSX.Element {
             <a href={DISCORD_URL} target="_blank" rel="noopener noreferrer" className="text-indigo-300 underline underline-offset-2">Discord</a>
           </div>
         </div>
+
+        {/* 現在 LINE／Discord 開著的每日思考題（玩家建議：正在進行的每日一題顯示在平台上） */}
+        <DailyQuizLive />
 
         <div className={cardCls}>
           <h3 className={h3Cls}><BookOpen size={15} className="text-amber-200" aria-hidden="true" />{t('readsTitle')}</h3>

@@ -149,6 +149,19 @@ import { selectStart } from './spotValue';
 import { similarSpots } from './similarSpots';
 import { lakeSpotLabel, lakeSpots, lakeTargetIsRed, selectLake, validLakeTargets } from './lakeQuiz';
 import { DEFAULT_KNIGHT_ID } from '../../arena/knights';
+import {
+  assembleBoard,
+  mirrorLineGroupId,
+  openQuizView,
+  revealedQuizView,
+  REVEALED_KEEP_MS,
+  REVEALED_MAX,
+  showableQuiz,
+  type DailyQuizBoard,
+  type PublicOpenQuiz,
+  type PublicRevealedQuiz,
+} from './dailyQuizPublic';
+import type { DailyQuizConfig } from './dailyQuiz';
 
 export type SimPhase = 'answering' | 'answered' | 'no-more-decisions';
 
@@ -487,6 +500,25 @@ export class SimSessionStore {
     return false;
   }
 
+  /**
+   * 網站「每日一題」（dailyQuizPublic.ts）用：現在還開著的每日思考題（只讀；每日題的 `quiz` 欄位有時段 key）。
+   * `closesAt`：這一題最晚什麼時候會因為時間結束；沒有時間限制（預設）是 null。
+   */
+  quizSessions(now: number): { session: SimSession; closesAt: number | null }[] {
+    this.sweep(now);
+    const out: { session: SimSession; closesAt: number | null }[] = [];
+    for (const s of this.sessions.values()) {
+      if (!s.quiz) continue;
+      const ends = [
+        Number.isFinite(this.opts.ttlMs) ? s.lastActiveAt + this.opts.ttlMs : Number.POSITIVE_INFINITY,
+        Number.isFinite(this.opts.hardCapMs) ? s.startedAt + this.opts.hardCapMs : Number.POSITIVE_INFINITY,
+      ];
+      const closesAt = Math.min(...ends);
+      out.push({ session: s, closesAt: Number.isFinite(closesAt) ? closesAt : null });
+    }
+    return out;
+  }
+
   /** 超過上限就結束最久沒動的（同一個聊天室、同一個人、全部）。 */
   private enforceCaps(session: SimSession): void {
     const sameChat = [...this.sessions.values()].filter((s) => s.chatKey === session.chatKey);
@@ -733,6 +765,8 @@ export class SimEngine {
   readonly counts: SimCounts = emptySimCounts();
   /** `平台:聊天室` → 最近一次 /公布 的題目（玩家回饋用；只在記憶體）。 */
   private readonly recentReveals = new Map<string, { exerciseId: string; gameId: string; at: number }>();
+  /** 公布過的每日題（網站每日一題用，dailyQuizPublic.ts；只在記憶體，最多 REVEALED_MAX 題）。 */
+  private readonly revealedQuizzes: { session: SimSession; game: SimGame; postId?: string; ai: AiPicks | null; more: AiPicks[]; at: number }[] = [];
   /** `題號|平台:使用者`：已經回過「收到」的。 */
   private readonly feedbackAcked = new Set<string>();
   /** 局號 → 說爛局的人（`平台:使用者`，雜湊）。 */
@@ -760,6 +794,58 @@ export class SimEngine {
   activeSessions(): number {
     this.store.sweep(this.now());
     return this.store.size();
+  }
+
+  /**
+   * 網站「每日一題」（GET /api/daily-quiz，routes/dailyQuiz.ts）：現在開著的每日思考題，和最近公布的幾題。只讀，不改任何題目；
+   * 題目內容照開題時貼的那一局重新算（dailyQuizPublic.ts），不含答案、題號、任何人的作答。
+   */
+  async dailyQuizBoard(cfg: DailyQuizConfig): Promise<DailyQuizBoard> {
+    const now = this.now();
+    const persistence = this.opts.persistence;
+    const restoring = !!persistence && !persistence.isReady();
+    const open = restoring ? [] : this.store.quizSessions(now).filter((q) => showableQuiz(q.session, now));
+    const cutoff = now - REVEALED_KEEP_MS;
+    const kept = this.revealedQuizzes.filter((r) => r.at >= cutoff);
+    let bank: SimBank | null = null;
+    if (open.length > 0 || kept.length > 0) {
+      try { bank = await this.opts.bank(); } catch { bank = null; }
+    }
+    const pair = mirrorLineGroupId();
+    const mirrorChatKey = pair ? chatKeyFor({ platform: 'line', chatId: pair }) : null;
+    const views: PublicOpenQuiz[] = [];
+    if (bank) {
+      for (const { session, closesAt } of open) {
+        try {
+          const game = this.gameOf(bank, session);
+          if (!game) continue;
+          const view = openQuizView(session, game, { cfg, mirrorChatKey, closesAt });
+          if (view) views.push(view);
+        } catch { /* 這一題算不出來就不列，不影響其他題 */ }
+      }
+    }
+    const revealed: PublicRevealedQuiz[] = [];
+    for (const r of kept) {
+      try {
+        const view = revealedQuizView(r.session, r.game, {
+          cfg, mirrorChatKey, now: r.at, ai: r.ai, more: r.more,
+          recordUrl: r.postId ? recordUrl(r.postId) : null,
+        });
+        if (view) revealed.push(view);
+      } catch { /* 同上 */ }
+    }
+    return assembleBoard({ cfg, now, restoring, open: views, revealed });
+  }
+
+  /** 公布了一題每日思考題：留一份可以公開的資料給網站（只在記憶體，不碰存檔）。 */
+  private noteQuizRevealed(entry: { session: SimSession; game: SimGame; postId?: string; ai: AiPicks | null; more: AiPicks[] }): void {
+    const slot = entry.session.quiz;
+    if (!slot) return;
+    // 同一個時段、同一間聊天室只留最新的一份
+    const i = this.revealedQuizzes.findIndex((r) => r.session.quiz === slot && r.session.chatKey === entry.session.chatKey);
+    if (i >= 0) this.revealedQuizzes.splice(i, 1);
+    this.revealedQuizzes.push({ ...entry, at: this.now() });
+    while (this.revealedQuizzes.length > REVEALED_MAX) this.revealedQuizzes.shift();
   }
 
   /** 這個人在這個聊天室有沒有開著的題目。 */
@@ -1570,6 +1656,8 @@ export class SimEngine {
         this.recentReveals.set(chatKey, { exerciseId: session.exerciseId, gameId: session.gameId, at: this.now() });
         trimOldest(this.recentReveals, RECENT_REVEALS_MAX);
         if (t.coAnswer) this.counts.coAnswers += 1;
+        // 每日思考題：留一份公開的資料給網站（不含任何人的作答，dailyQuizPublic.ts）
+        if (current.quiz) this.noteQuizRevealed({ session: current, game, ...(postId ? { postId } : {}), ai, more });
         for (const g of session.interval ?? []) {
           this.counts.intervalGroupsTotal += 1;
           if (intervalGroupTrue(g, redMask)) this.counts.intervalGroupsRight += 1;
