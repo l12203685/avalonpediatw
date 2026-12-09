@@ -321,5 +321,7 @@ describe('Round 91 (Phase D): Depth-Limited Lookahead & Terminal Value Estimator
     const r1 = await run(91001, onTuning);
     const r2 = await run(91001, onTuning);
     expect(r1).toEqual(r2);
-  });
+    // #483 起 vitest 也會真的走 ForwardAgent（以前 lazy require 在 vitest 失敗、靜默退回基準線），
+    // 這個測試跑四次完整 10 人自我對局，本機約 5～8 秒，預設 5 秒上限在忙的 CI runner 上會逾時。
+  }, 30_000);
 });
