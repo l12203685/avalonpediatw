@@ -10,7 +10,7 @@
         "section": "一、1-1-誰能有計畫",
         "url": "https://avalon-game-platform.web.app/#wiki=wiki-205&sec=%E4%B8%80%E3%80%811-1-%E8%AA%B0%E8%83%BD%E6%9C%89%E8%A8%88%E7%95%AB",
         "shareUrl": "https://avalon-game-platform.web.app/w/wiki-205/",
-        "sectionHash": "87ede49a6f70",
+        "sectionHash": "356f1ff7265f",
         "sourceQuote": "1-1 嚴格來說只有 梅林 和 相認紅方（刺客、莫甘娜、莫德雷德）能有策略"
       },
       "情境": "全場第一次提議1-1，還沒有任務結果、湖中和任何派票。",
@@ -258,7 +258,7 @@
         "section": "原則",
         "url": "https://avalon-game-platform.web.app/#wiki=wiki-206&sec=%E5%8E%9F%E5%89%87",
         "shareUrl": "https://avalon-game-platform.web.app/w/wiki-206/",
-        "sectionHash": "0aa9459b5ad3",
+        "sectionHash": "1ff0a8f507b4",
         "sourceQuote": "尾家強制局派出超前組合又開紅，等於自己承認是壞人能力者（能力者與超前資訊 - 誰有內建資訊、怎麼分辨好壞能力者）"
       },
       "情境": "你是紅方尾家，組合一定會出任務。",
@@ -281,7 +281,7 @@
         "section": "原則",
         "url": "https://avalon-game-platform.web.app/#wiki=wiki-206&sec=%E5%8E%9F%E5%89%87",
         "shareUrl": "https://avalon-game-platform.web.app/w/wiki-206/",
-        "sectionHash": "0aa9459b5ad3",
+        "sectionHash": "1ff0a8f507b4",
         "sourceQuote": "以 1-5 為例就是不帶 0 家：如果 0 是好人又在失敗組合裡，他的視角會比場上清楚得多（另外兩人至少一壞）"
       },
       "情境": "你是紅方1-5尾家，打算讓任務失敗。",
@@ -304,7 +304,7 @@
         "section": "原則",
         "url": "https://avalon-game-platform.web.app/#wiki=wiki-206&sec=%E5%8E%9F%E5%89%87",
         "shareUrl": "https://avalon-game-platform.web.app/w/wiki-206/",
-        "sectionHash": "0aa9459b5ad3",
+        "sectionHash": "1ff0a8f507b4",
         "sourceQuote": "不要派一個很好的 A 和一個很壞的 B：外面會自然選 A，兩個壞人一起被丟在外面（wiki-21）"
       },
       "情境": "你是紅方尾家，組合裡要放一個紅方出失敗。",
@@ -392,7 +392,7 @@
         "section": "一、紅方聽牌（關鍵局）",
         "url": "https://avalon-game-platform.web.app/#wiki=wiki-207&sec=%E4%B8%80%E3%80%81%E7%B4%85%E6%96%B9%E8%81%BD%E7%89%8C%EF%BC%88%E9%97%9C%E9%8D%B5%E5%B1%80%EF%BC%89",
         "shareUrl": "https://avalon-game-platform.web.app/w/wiki-207/",
-        "sectionHash": "bcb307aa028f",
+        "sectionHash": "314816d7e73b",
         "sourceQuote": "這時派票求的是「最穩」，不是資訊。"
       },
       "情境": "紅方已兩勝，這一局開紅遊戲就直接結束。",
@@ -464,7 +464,7 @@
         "section": "紅方-2",
         "url": "https://avalon-game-platform.web.app/#wiki=wiki-207&sec=%E7%B4%85%E6%96%B9-2",
         "shareUrl": "https://avalon-game-platform.web.app/w/wiki-207/",
-        "sectionHash": "82840b9f6dc3",
+        "sectionHash": "516d2d51f9ec",
         "sourceQuote": "推一個看起來合理、裡面只有莫德雷德的組合：梅林看不到他，任務有機會直接開紅（莫德雷德）"
       },
       "情境": "藍方已聽牌或2:2，你是紅方隊長。",
@@ -488,7 +488,7 @@
         "section": "三、22-決勝局",
         "url": "https://avalon-game-platform.web.app/#wiki=wiki-207&sec=%E4%B8%89%E3%80%8122-%E6%B1%BA%E5%8B%9D%E5%B1%80",
         "shareUrl": "https://avalon-game-platform.web.app/w/wiki-207/",
-        "sectionHash": "c9a3d97173e5",
+        "sectionHash": "75c2e7341ff1",
         "sourceQuote": "5 人全好，代表場外 5 人包含全部 4 個壞人。"
       },
       "情境": "2:2決勝局，你要派5人隊。",
@@ -511,7 +511,7 @@
         "section": "藍方-3",
         "url": "https://avalon-game-platform.web.app/#wiki=wiki-207&sec=%E8%97%8D%E6%96%B9-3",
         "shareUrl": "https://avalon-game-platform.web.app/w/wiki-207/",
-        "sectionHash": "317a767873bc",
+        "sectionHash": "7d9b1201b54c",
         "sourceQuote": "決勝局的動作最新，紅方會優先回頭看這一局是誰在主導。"
       },
       "情境": "2:2決勝局，你是派西維爾或忠臣。",
@@ -534,8 +534,8 @@
         "section": "四、排除法：誰不可能（或不太可能）是梅林",
         "url": "https://avalon-game-platform.web.app/#wiki=wiki-12&sec=%E5%9B%9B%E3%80%81%E6%8E%92%E9%99%A4%E6%B3%95%EF%BC%9A%E8%AA%B0%E4%B8%8D%E5%8F%AF%E8%83%BD%EF%BC%88%E6%88%96%E4%B8%8D%E5%A4%AA%E5%8F%AF%E8%83%BD%EF%BC%89%E6%98%AF%E6%A2%85%E6%9E%97",
         "shareUrl": "https://avalon-game-platform.web.app/w/wiki-12/",
-        "sectionHash": "ccd2b5c03199",
-        "sourceQuote": "給出的「超前資訊」只有知道莫德雷德的位置才做得到、且無法從公開資訊推出的人（梅林看不到莫德；"
+        "sectionHash": "5511891f238d",
+        "sourceQuote": "給出的「超前資訊」只有知道莫德雷德的位置才做得到、且無法從公開資訊推出的人（梅林看不到莫德雷德；"
       },
       "情境": "三藍後進入刺殺，紅方開牌討論誰是梅林。",
       "觀念": "梅林看得到三根拇指，非不得已不會派他們，派過拇指的人比較不像梅林。",
@@ -557,7 +557,7 @@
         "section": "二、核心思路：找出正確資訊的源頭",
         "url": "https://avalon-game-platform.web.app/#wiki=wiki-12&sec=%E4%BA%8C%E3%80%81%E6%A0%B8%E5%BF%83%E6%80%9D%E8%B7%AF%EF%BC%9A%E6%89%BE%E5%87%BA%E6%AD%A3%E7%A2%BA%E8%B3%87%E8%A8%8A%E7%9A%84%E6%BA%90%E9%A0%AD",
         "shareUrl": "https://avalon-game-platform.web.app/w/wiki-12/",
-        "sectionHash": "b741c1ab97b4",
+        "sectionHash": "f16c49e38c1f",
         "sourceQuote": "好人能力者通常不會在非必要時開能力，所以梅林的痕跡多半不在「最亮眼的一手」，而在「整場資訊都對、而且對得比別人早」。"
       },
       "情境": "刺殺時還剩幾個梅林人選。",
@@ -580,8 +580,8 @@
         "section": "二、核心思路：找出正確資訊的源頭",
         "url": "https://avalon-game-platform.web.app/#wiki=wiki-12&sec=%E4%BA%8C%E3%80%81%E6%A0%B8%E5%BF%83%E6%80%9D%E8%B7%AF%EF%BC%9A%E6%89%BE%E5%87%BA%E6%AD%A3%E7%A2%BA%E8%B3%87%E8%A8%8A%E7%9A%84%E6%BA%90%E9%A0%AD",
         "shareUrl": "https://avalon-game-platform.web.app/w/wiki-12/",
-        "sectionHash": "b741c1ab97b4",
-        "sourceQuote": "關於莫德雷德的資訊不比公開推理快（梅林看不到莫德）"
+        "sectionHash": "f16c49e38c1f",
+        "sourceQuote": "關於莫德雷德的資訊不比公開推理快（梅林看不到莫德雷德）"
       },
       "情境": "刺殺時檢查一位候選人整場的派票。",
       "觀念": "梅林的指紋是關於拇指的資訊幾乎都對，關於莫德雷德卻不比公開推理快。",
@@ -700,7 +700,7 @@
       },
       "情境": "刺殺時檢查紅方兩勝那局誰在內黑。",
       "觀念": "關鍵局好人本來就常用內黑擋車，有人內黑本身資訊量較低。",
-      "應用": "看內黑準不準：只黑有拇指的組合、放過只有莫德的，像梅林。",
+      "應用": "看內黑準不準：只黑有拇指的組合、放過只有莫德雷德的，像梅林。",
       "tags": {
         "decision": ["刺殺"],
         "round": ["A"],
@@ -810,8 +810,8 @@
         "section": "七、紅方內部的刺殺討論流程",
         "url": "https://avalon-game-platform.web.app/#wiki=wiki-12&sec=%E4%B8%83%E3%80%81%E7%B4%85%E6%96%B9%E5%85%A7%E9%83%A8%E7%9A%84%E5%88%BA%E6%AE%BA%E8%A8%8E%E8%AB%96%E6%B5%81%E7%A8%8B",
         "shareUrl": "https://avalon-game-platform.web.app/w/wiki-12/",
-        "sectionHash": "dffc6559b871",
-        "sourceQuote": "用莫德雷德和奧伯倫做交叉檢查：候選人的資訊是否「拇指全對、莫德沒看到」？"
+        "sectionHash": "c056cd887e47",
+        "sourceQuote": "用莫德雷德和奧伯倫做交叉檢查：候選人的資訊是否「拇指全對、莫德雷德沒看到」？"
       },
       "情境": "刺殺階段，紅方開牌一起討論。",
       "觀念": "紅方每人看到的線索不同，莫甘娜、莫德雷德、奧伯倫各有觀察。",
@@ -856,7 +856,7 @@
         "section": "重點摘要",
         "url": "https://avalon-game-platform.web.app/#wiki=wiki-12&sec=%E9%87%8D%E9%BB%9E%E6%91%98%E8%A6%81",
         "shareUrl": "https://avalon-game-platform.web.app/w/wiki-12/",
-        "sectionHash": "3b71e3da3fb2",
+        "sectionHash": "11d208028866",
         "sourceQuote": "留意狀態變化：莫甘娜被當成壞人後，梅林常開始進任務；"
       },
       "情境": "刺殺時回想莫甘娜被當成壞人前後誰的行為變了。",
@@ -874,12 +874,12 @@
     {
       "id": "w207-percival-no-gamble",
       "article": {
-        "slug": "wiki-207",
-        "title": "聽牌與決勝局",
-        "section": "紅方-2",
-        "url": "https://avalon-game-platform.web.app/#wiki=wiki-207&sec=%E7%B4%85%E6%96%B9-2",
-        "shareUrl": "https://avalon-game-platform.web.app/w/wiki-207/",
-        "sectionHash": "82840b9f6dc3",
+        "slug": "wiki-12",
+        "title": "刺客 - 如何找出梅林",
+        "section": "2.-分辨要點",
+        "url": "https://avalon-game-platform.web.app/#wiki=wiki-12&sec=2.-%E5%88%86%E8%BE%A8%E8%A6%81%E9%BB%9E",
+        "shareUrl": "https://avalon-game-platform.web.app/w/wiki-12/",
+        "sectionHash": "7332ad975cec",
         "sourceQuote": "換句話說：派西維爾前期就選進組合的人，通常不是他的拇指"
       },
       "情境": "刺殺時，你們已經認出誰像派西維爾。",
@@ -1072,7 +1072,7 @@
         "section": "派西為什麼不要盲採拇指",
         "url": "https://avalon-game-platform.web.app/#wiki=wiki-176&sec=%E6%B4%BE%E8%A5%BF%E7%82%BA%E4%BB%80%E9%BA%BC%E4%B8%8D%E8%A6%81%E7%9B%B2%E6%8E%A1%E6%8B%87%E6%8C%87",
         "shareUrl": "https://avalon-game-platform.web.app/w/wiki-176/",
-        "sectionHash": "5fd5fa6ff3e6",
+        "sectionHash": "78a8117c448e",
         "sourceQuote": "單看那一席，盲採的拇指一半是莫甘娜，比非拇指的 1/4 高一倍"
       },
       "情境": "你是派西維爾，兩根拇指都還沒派過票。",
@@ -1306,7 +1306,7 @@
         "section": "梅林可以派拇指嗎-順應局勢，不是為了躲刺",
         "url": "https://avalon-game-platform.web.app/#wiki=wiki-175&sec=%E6%A2%85%E6%9E%97%E5%8F%AF%E4%BB%A5%E6%B4%BE%E6%8B%87%E6%8C%87%E5%97%8E-%E9%A0%86%E6%87%89%E5%B1%80%E5%8B%A2%EF%BC%8C%E4%B8%8D%E6%98%AF%E7%82%BA%E4%BA%86%E8%BA%B2%E5%88%BA",
         "shareUrl": "https://avalon-game-platform.web.app/w/wiki-175/",
-        "sectionHash": "1913bedb288f",
+        "sectionHash": "09b6c08fa747",
         "sourceQuote": "但不是為了躲刺而派，而是 順應局勢跟資訊，有時可以派就派下去"
       },
       "情境": "你是梅林，場上共識的組合裡有一根你看得到的拇指。",
@@ -1377,11 +1377,11 @@
         "section": "重點摘要",
         "url": "https://avalon-game-platform.web.app/#wiki=wiki-175&sec=%E9%87%8D%E9%BB%9E%E6%91%98%E8%A6%81",
         "shareUrl": "https://avalon-game-platform.web.app/w/wiki-175/",
-        "sectionHash": "458e4d73c985",
-        "sourceQuote": "這是你找莫德的主要方法，但說出來要小心，別讓人看出你「知道那些人沒拇指」。"
+        "sectionHash": "b7f20eab56d8",
+        "sourceQuote": "這是你找莫德雷德的主要方法，但說出來要小心，別讓人看出你「知道那些人沒拇指」。"
       },
       "情境": "你是梅林，兩次你看不到拇指的隊伍都開出失敗。",
-      "觀念": "莫德雷德就在兩隊共同的人裡，這是你找莫德的主要方法。",
+      "觀念": "莫德雷德就在兩隊共同的人裡，這是你找莫德雷德的主要方法。",
       "應用": "說出來要小心，別讓人看出你知道那些人沒拇指。",
       "tags": {
         "decision": ["派隊"],
@@ -1400,7 +1400,7 @@
         "section": "重點摘要",
         "url": "https://avalon-game-platform.web.app/#wiki=wiki-175&sec=%E9%87%8D%E9%BB%9E%E6%91%98%E8%A6%81",
         "shareUrl": "https://avalon-game-platform.web.app/w/wiki-175/",
-        "sectionHash": "458e4d73c985",
+        "sectionHash": "b7f20eab56d8",
         "sourceQuote": "幫自己找擋刀牌：讓派西或推理清楚的忠臣看起來比你更有資訊，刺客的選擇就會變多。"
       },
       "情境": "你是梅林，擔心三藍後被刺客找出來。",
@@ -1989,11 +1989,11 @@
         "section": "騙梅林：做出假的莫德雷德",
         "url": "https://avalon-game-platform.web.app/#wiki=wiki-170&sec=%E9%A8%99%E6%A2%85%E6%9E%97%EF%BC%9A%E5%81%9A%E5%87%BA%E5%81%87%E7%9A%84%E8%8E%AB%E5%BE%B7%E9%9B%B7%E5%BE%B7",
         "shareUrl": "https://avalon-game-platform.web.app/w/wiki-170/",
-        "sectionHash": "4776938c2392",
+        "sectionHash": "15a78b298eab",
         "sourceQuote": "莫甘娜可以把一位忠臣做成梅林眼中的莫德雷德"
       },
       "情境": "你是莫甘娜，想讓梅林在錯的人身上開能力。",
-      "觀念": "梅林眼中沒拇指的人都可能是莫德，你可以把一位忠臣做成假莫德。",
+      "觀念": "梅林眼中沒拇指的人都可能是莫德雷德，你可以把一位忠臣做成假莫德雷德。",
       "應用": "讓那位忠臣一直和失敗的組合綁在一起，梅林去處理他就會暴露。",
       "tags": {
         "decision": ["派隊"],
@@ -2012,7 +2012,7 @@
         "section": "和莫德雷德怎麼配合",
         "url": "https://avalon-game-platform.web.app/#wiki=wiki-170&sec=%E5%92%8C%E8%8E%AB%E5%BE%B7%E9%9B%B7%E5%BE%B7%E6%80%8E%E9%BA%BC%E9%85%8D%E5%90%88",
         "shareUrl": "https://avalon-game-platform.web.app/w/wiki-170/",
-        "sectionHash": "b12d041ab947",
+        "sectionHash": "8b56d3df6a2a",
         "sourceQuote": "莫甘娜騙派西、莫德雷德騙梅林，兩條線同時進行，藍方兩個能力者都在處理錯的人"
       },
       "情境": "你和相認隊友分別是莫甘娜和莫德雷德。",
@@ -2035,11 +2035,11 @@
         "section": "位階法（與刺客同時出任務時）",
         "url": "https://avalon-game-platform.web.app/#wiki=wiki-170&sec=%E4%BD%8D%E9%9A%8E%E6%B3%95%EF%BC%88%E8%88%87%E5%88%BA%E5%AE%A2%E5%90%8C%E6%99%82%E5%87%BA%E4%BB%BB%E5%8B%99%E6%99%82%EF%BC%89",
         "shareUrl": "https://avalon-game-platform.web.app/w/wiki-170/",
-        "sectionHash": "ce4f473ea5f2",
-        "sourceQuote": "和一位相認隊友同車、分不出對方是刺客還是莫德 => 先出成功確認位階，下一次由莫甘娜出。"
+        "sectionHash": "d00348ee57db",
+        "sourceQuote": "和一位相認隊友同車、分不出對方是刺客還是莫德雷德 => 先出成功確認位階，下一次由莫甘娜出。"
       },
-      "情境": "你是莫甘娜，和一位分不出是刺客還是莫德的相認隊友同車。",
-      "觀念": "你在位階中間，對方是刺客會出失敗，任務成功就代表對方是莫德。",
+      "情境": "你是莫甘娜，和一位分不出是刺客還是莫德雷德的相認隊友同車。",
+      "觀念": "你在位階中間，對方是刺客會出失敗，任務成功就代表對方是莫德雷德。",
       "應用": "先出成功確認位階，下一次再由你出失敗。",
       "tags": {
         "decision": ["出任務"],
@@ -2081,8 +2081,8 @@
         "section": "核心：失敗出在看得到的地方，乾淨留在看不到的地方",
         "url": "https://avalon-game-platform.web.app/#wiki=wiki-166&sec=%E6%A0%B8%E5%BF%83%EF%BC%9A%E5%A4%B1%E6%95%97%E5%87%BA%E5%9C%A8%E7%9C%8B%E5%BE%97%E5%88%B0%E7%9A%84%E5%9C%B0%E6%96%B9%EF%BC%8C%E4%B9%BE%E6%B7%A8%E7%95%99%E5%9C%A8%E7%9C%8B%E4%B8%8D%E5%88%B0%E7%9A%84%E5%9C%B0%E6%96%B9",
         "shareUrl": "https://avalon-game-platform.web.app/w/wiki-166/",
-        "sectionHash": "60c049e862be",
-        "sourceQuote": "任務交集：兩次沒拇指的組合都開紅 => 莫德一定在兩次都參與的人裡"
+        "sectionHash": "e194f6ee1d43",
+        "sourceQuote": "任務交集：兩次沒拇指的組合都開紅 => 莫德雷德一定在兩次都參與的人裡"
       },
       "情境": "你是莫德雷德，又被派進了梅林看不到拇指的組合。",
       "觀念": "兩次沒拇指的組合都開紅，梅林用任務交集就能鎖定你。",
@@ -2104,7 +2104,7 @@
         "section": "核心：失敗出在看得到的地方，乾淨留在看不到的地方",
         "url": "https://avalon-game-platform.web.app/#wiki=wiki-166&sec=%E6%A0%B8%E5%BF%83%EF%BC%9A%E5%A4%B1%E6%95%97%E5%87%BA%E5%9C%A8%E7%9C%8B%E5%BE%97%E5%88%B0%E7%9A%84%E5%9C%B0%E6%96%B9%EF%BC%8C%E4%B9%BE%E6%B7%A8%E7%95%99%E5%9C%A8%E7%9C%8B%E4%B8%8D%E5%88%B0%E7%9A%84%E5%9C%B0%E6%96%B9",
         "shareUrl": "https://avalon-game-platform.web.app/w/wiki-166/",
-        "sectionHash": "60c049e862be",
+        "sectionHash": "e194f6ee1d43",
         "sourceQuote": "照位階法由隊友出失敗 => 梅林會把失敗算在看得到的拇指頭上（紅方基礎原則 - 出失敗、位階法、派隊友與常見破綻〈紅方進"
       },
       "情境": "你是莫德雷德，和相認隊友一起進了任務。",
@@ -2150,7 +2150,7 @@
         "section": "分裂不同角色對你的看法",
         "url": "https://avalon-game-platform.web.app/#wiki=wiki-166&sec=%E5%88%86%E8%A3%82%E4%B8%8D%E5%90%8C%E8%A7%92%E8%89%B2%E5%B0%8D%E4%BD%A0%E7%9A%84%E7%9C%8B%E6%B3%95",
         "shareUrl": "https://avalon-game-platform.web.app/w/wiki-166/",
-        "sectionHash": "b3b16d00ce58",
+        "sectionHash": "37064802cd74",
         "sourceQuote": "你可以讓梅林眼中的你偏好、讓忠臣眼中的你偏壞"
       },
       "情境": "你是莫德雷德，梅林看你是沒拇指，忠臣看你是未知。",
@@ -2173,12 +2173,12 @@
         "section": "分裂不同角色對你的看法",
         "url": "https://avalon-game-platform.web.app/#wiki=wiki-166&sec=%E5%88%86%E8%A3%82%E4%B8%8D%E5%90%8C%E8%A7%92%E8%89%B2%E5%B0%8D%E4%BD%A0%E7%9A%84%E7%9C%8B%E6%B3%95",
         "shareUrl": "https://avalon-game-platform.web.app/w/wiki-166/",
-        "sectionHash": "b3b16d00ce58",
+        "sectionHash": "37064802cd74",
         "sourceQuote": "遊戲中會有某個玩家給你比其他人更大的包容，通常那個玩家就是梅林（本文）"
       },
       "情境": "刺殺時，你是莫德雷德，要幫刺客找梅林。",
       "觀念": "整場給你比其他人更大包容的玩家，通常就是梅林。",
-      "應用": "但梅林本來就可能派到莫德，派過你不能拿來排除他。",
+      "應用": "但梅林本來就可能派到莫德雷德，派過你不能拿來排除他。",
       "tags": {
         "decision": ["刺殺"],
         "round": ["A"],
