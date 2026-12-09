@@ -23,6 +23,75 @@ GAME_DB_PATH = HERE / "game_db.json"
 SHEETS_CACHE_PATH = HERE / "sheets_cache.json"
 
 
+# Frozen copy of the pre-#450 voting_stats.parse_voting_proposals (main @ d97bae609), kept only as a test
+# oracle: voting_stats now delegates to paipu_parser, so comparing against vs.* would compare the parser with
+# itself. Do not "fix" this copy; real-data differences from it must be listed in paipu_parser's docstring.
+def _legacy_parse_voting_proposals(text: str) -> list[tuple[int, int, str, str]]:
+    import re
+    import unicodedata
+
+    team_sizes = (3, 4, 4, 5, 5)
+    proposal = re.compile(r"^([0-9]{3,5})((?:[+-][0-9]+)*)((?: [0-9+-]+)*)(?: ?([oxOX]{1,5}))?$")
+    result: list[tuple[int, int, str, str]] = []
+    pending: list[tuple[str, str]] = []
+    round_no = 1
+    invalid = False
+
+    def finish(mission: str) -> None:
+        nonlocal pending, round_no, invalid
+        if round_no > 5:
+            return
+        size = team_sizes[round_no - 1]
+        if pending and not invalid and 1 <= len(pending) <= 5 and len(mission) == size:
+            result.extend((round_no, i, team, approved if i < 5 else "")
+                          for i, (team, approved) in enumerate(pending, 1))
+        if pending or invalid:
+            round_no += 1
+        pending, invalid = [], False
+
+    for raw in (text or "").splitlines():
+        line = " ".join(unicodedata.normalize("NFKC", raw).translate(vs._SYMBOLS).strip().strip("`*_~|").split())
+        if not line or round_no > 5:
+            continue
+        if re.fullmatch(r"[oxOX](?: ?[oxOX]){0,4}", line):
+            finish(line.replace(" ", ""))
+            continue
+        if re.fullmatch(r"[0-9] ?> ?[0-9](?: ?[oxOX?])?|[0-9]{2} ?[oxOX]", line):
+            continue
+        match = proposal.fullmatch(line)
+        if not match:
+            if re.fullmatch(r"[0-9]{6}", line) or line.startswith("刺") or re.match(r"[0-9]{1,2}[.、:]", line):
+                continue
+            invalid = True
+            continue
+        team, glued, rest, mission = match.groups()
+        if len(team) != team_sizes[round_no - 1] or len(set(team)) != len(team):
+            invalid = True
+        approved = set(team)
+        seen: dict[str, str] = {}
+        for token in ([glued] if glued else []) + rest.split():
+            if re.fullmatch(r"(?:[0-9]+[+-])+", token):
+                groups = re.findall(r"([0-9]+)([+-])", token)
+            elif re.fullmatch(r"(?:[+-][0-9]+)+", token):
+                groups = [(digits, sign) for sign, digits in re.findall(r"([+-])([0-9]+)", token)]
+            else:
+                invalid = True
+                continue
+            for digits, sign in groups:
+                for seat in digits:
+                    if seat in seen and seen[seat] != sign:
+                        invalid = True
+                    seen[seat] = sign
+                    if sign == "+":
+                        approved.add(seat)
+                    else:
+                        approved.discard(seat)
+        pending.append((team, "".join(s for s in pp.SEATS if s in approved)))
+        if mission:
+            finish(mission)
+    return result
+
+
 def _make_dri_post(tags: tuple[str, ...] = (), title: str = "20250101 第1局") -> dri.Post:
     """Create a synthetic Discord forum Post for strict-vs-lenient comparison tests."""
     snowflake = dri.snowflake_at(dt.datetime(2025, 1, 1, 12, 0, tzinfo=dt.timezone.utc))
@@ -634,10 +703,10 @@ class SheetsCacheRawTextConsistencyTest(unittest.TestCase):
         for row_no, text, sheet_ms in self.records:
             parsed = pp.parse_game_text(text)
 
-            # 1. voting_proposals: 100% exact match with voting_stats across all real raw texts
+            # 1. voting_proposals: 100% exact match with the frozen pre-#450 voting_stats across all real raw texts
             self.assertEqual(
                 list(parsed.voting_proposals),
-                vs.parse_voting_proposals(text),
+                _legacy_parse_voting_proposals(text),
                 f"sheets_cache row {row_no}: voting_proposals mismatch",
             )
 
@@ -732,9 +801,9 @@ class GameDbConsistencyTest(unittest.TestCase):
             gc_captains = tuple(gc._parse_captain_per_mission(text)[:5])
             self.assertEqual(parsed.captains, gc_captains, f"game index {idx}: captains mismatch")
 
-            # 4. Voting proposals vs voting_stats.parse_voting_proposals
-            vs_proposals = vs.parse_voting_proposals(text)
-            self.assertEqual(list(parsed.voting_proposals), vs_proposals, f"game index {idx}: voting mismatch")
+            # 4. Voting proposals vs the frozen pre-#450 voting_stats.parse_voting_proposals
+            legacy_proposals = _legacy_parse_voting_proposals(text)
+            self.assertEqual(list(parsed.voting_proposals), legacy_proposals, f"game index {idx}: voting mismatch")
 
             # 5. Assassination target alignment
             expected_ass = (game_obj.get("assassination") or "").strip()
@@ -747,8 +816,7 @@ class GameDbConsistencyTest(unittest.TestCase):
 
     def test_infer_outcome_empty_cases_are_exclusively_three_blue_without_assassination(self) -> None:
         # Every real game in game_db.json where infer_outcome() returns "" is a 3-blue game
-        # whose assassination target was not recorded (status="warn": 26 三藍活 + 2 三藍死 = 28).
-        empty_real = 0
+        # whose assassination target was not recorded (status="warn"; 26 三藍活 + 2 三藍死 = 28 on 2026-12-08).
         for entry in self.raw_games:
             if entry.get("kind") != "real":
                 continue
@@ -756,7 +824,6 @@ class GameDbConsistencyTest(unittest.TestCase):
             parsed = pp.parse_game_text(pp.render_game_db_entry_to_text(game_obj))
             inferred = parsed.infer_outcome()
             if not inferred:
-                empty_real += 1
                 self.assertEqual(parsed.blue_wins, 3)
                 self.assertEqual((game_obj.get("assassination") or "").strip(), "")
                 self.assertEqual(entry.get("status"), "warn")
@@ -768,7 +835,8 @@ class GameDbConsistencyTest(unittest.TestCase):
             else:
                 self.assertEqual(inferred, game_obj.get("outcome"))
 
-        self.assertEqual(empty_real, 28)
+        # game_db.json is rebuilt nightly, so the count (28 as of 2026-12-08) is not pinned; the per-game checks
+        # above carry the rule.
 
 
 if __name__ == "__main__":
