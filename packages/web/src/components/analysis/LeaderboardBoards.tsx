@@ -1,3 +1,5 @@
+import { useIsEn } from '../../hooks/useIsEn';
+import { rankClass } from './ui/tokens';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -117,11 +119,6 @@ const RED_ROLES = new Set(['刺客', '莫甘娜', '莫德雷德', '奧伯倫']);
 type Row = AnalysisLeaderboardRow;
 type Translate = (key: string, opts?: Record<string, unknown>) => string;
 
-function useIsEn(): boolean {
-  const { i18n } = useTranslation('common');
-  return Boolean(i18n.language?.toLowerCase().startsWith('en'));
-}
-
 function boardTitle(board: AnalysisLeaderboardBoard, isEn: boolean): string {
   return isEn && board.titleEn ? board.titleEn : board.title;
 }
@@ -132,13 +129,6 @@ function isNum(v: unknown): v is number {
 
 function hasField(rows: readonly Row[], key: keyof Row): boolean {
   return rows.some(r => isNum(r[key]));
-}
-
-function rankClass(rank: number): string {
-  if (rank === 1) return 'text-amber-300';
-  if (rank === 2) return 'text-gray-200';
-  if (rank === 3) return 'text-orange-300';
-  return 'text-zinc-500';
 }
 
 function deltaClass(v: unknown): string {

@@ -137,8 +137,30 @@ function paipuText(end: Snapshot, game: RecordedGame): string {
   // Edward 10/31：牌譜各行 → 刺客刺殺:X（三紅寫 x，照頻道格式）→ 六碼配置（刺娜德奧派梅）→ 依座位「1.暱稱」每人一行
   lines.push(`刺客刺殺:${Number.isFinite(stabbed) ? d(stabbed) : 'x'}`);
   lines.push(paipuConfig(game));
-  for (const u of users) lines.push(`${d(u.set)}.${u.name}`);
+  const names = seatNames(users);
+  for (const u of users) lines.push(`${d(u.set)}.${names.get(u.set) ?? u.name}`);
   return lines.join('\n');
+}
+
+/**
+ * 認人用的名字（同 generate_cache.py 的 player_name_key、@avalon/shared 的 playerNameKey）：NFKC（全形→半形）、
+ * 去零寬字元、空白收成一格、小寫。記錄員的 workflow 只 checkout scripts/，所以這裡自己寫一份，不 import shared。
+ */
+const nameKey = (name: unknown): string =>
+  String(name ?? '').normalize('NFKC').replace(/[\u200b\u200c\u200d\u2060\ufeff]/g, '').split(/\s+/).filter(Boolean).join(' ').toLowerCase();
+
+/** 撞名時加在名字後面的座位：「（3家）」，10 號位「（0家）」。每日匯入（discord_records_import.py 的 _SEAT_SUFFIX_RE）認這個寫法。 */
+export const seatSuffix = (seat: number): string => `（${d(seat)}家）`;
+
+/**
+ * 名單上每個座位要寫的名字。站長 2026-12-08 方案 (a)：同一局有兩位（以上）玩家同名（nameKey 相同）時，那幾位的名字後面加座位
+ * （`路人甲（3家）`），每日匯入才不會當成「同一名字兩個座位」整局擋下（12/4 晚上第 1 局）。沒撞名的人、沒撞名的局一個字都不變。
+ * 後綴只是這一局的顯示與分辨用：匯入寫進戰績的名字會拿掉後綴，不會多出一位叫「路人甲（3家）」的新玩家。
+ */
+export function seatNames(users: { set: number; name: string }[]): Map<number, string> {
+  const count = new Map<string, number>();
+  for (const u of users) { const k = nameKey(u.name); if (k) count.set(k, (count.get(k) ?? 0) + 1); }
+  return new Map(users.map((u) => [u.set, (count.get(nameKey(u.name)) ?? 0) > 1 ? `${u.name}${seatSuffix(u.set)}` : u.name]));
 }
 
 /** 局的結果（三紅／三藍死／三藍活），討論串標題用。 */

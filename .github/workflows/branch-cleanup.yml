@@ -1,0 +1,60 @@
+name: Branch cleanup
+
+# 手動執行：刪除「已合併的舊分支」。清單在 ops/branch-cleanup/。
+# 預設 dry_run=true 只列出；要真的刪，dry_run 設 false 且 confirm 填 DELETE-MERGED-BRANCHES。
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "只列出會刪哪些（true）；要真的刪請設 false"
+        type: boolean
+        default: true
+      confirm:
+        description: "真的刪除時必須填 DELETE-MERGED-BRANCHES"
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+  pull-requests: read
+
+concurrency:
+  group: branch-cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Check confirmation
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          if [ "$DRY_RUN" != "true" ] && [ "$CONFIRM" != "DELETE-MERGED-BRANCHES" ]; then
+            echo "::error::要真的刪除，confirm 必須填 DELETE-MERGED-BRANCHES"
+            exit 1
+          fi
+
+      - name: Run cleanup
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          LIST: ops/branch-cleanup/2026-12-08-merged-branches.tsv
+          DRY_RUN: ${{ inputs.dry_run }}
+          OUT_DIR: ${{ runner.temp }}/branch-cleanup-out
+        run: bash ops/branch-cleanup/cleanup.sh
+
+      - name: Upload result (name -> sha, usable for restore)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: branch-cleanup-${{ inputs.dry_run == true && 'dryrun' || 'deleted' }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/branch-cleanup-out/
+          retention-days: 90

@@ -61,7 +61,8 @@ describe('5p Baseline R1-P1 banned combos', () => {
       // Force deterministic behaviour for any RNG branches.
       const rng = vi.spyOn(Math, 'random').mockReturnValue(0.001);
       try {
-        const action = agent.act(obs);
+        // Issue #475: tests 5p baseline HeuristicAgent path directly via actDirect().
+        const action = agent.actDirect(obs);
         expect(action.type).toBe('team_select');
         if (action.type !== 'team_select') return;
         const seats = action.teamIds

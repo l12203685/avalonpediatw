@@ -244,10 +244,6 @@ export function fmtInterval(r: SideRating): string {
   return `${Math.round(r.low)}–${Math.round(r.high)}`;
 }
 
-export function fmtPct(x: number): string {
-  return `${(x * 100).toFixed(1)}%`;
-}
-
 /** 勝率差：「+1.2」「−0.8」（百分點）。 */
 export function fmtDiff(x: number): string {
   const r = Math.round(x * 10) / 10;
@@ -274,3 +270,5 @@ export function knightStrength(bot: Pick<ArenaBot, 'source' | 'seats' | 'rating'
 export function canPracticeWith(bot: Pick<ArenaBot, 'source'>): boolean {
   return bot.source === 'reference' || bot.source === 'house';
 }
+
+export { formatFractionPercent as fmtPct } from './arenaFormat';

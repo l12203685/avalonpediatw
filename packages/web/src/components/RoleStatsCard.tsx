@@ -1,3 +1,4 @@
+import { addCounts } from '../utils/analysisDisplay';
 import { BarChart3, Loader, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { outcomeBlocks, roleFaction, theorySettings, type OutcomeCounts } from '../services/api';
@@ -22,14 +23,6 @@ import { CampDisc } from './CampDisc';
 interface RoleStatsCardProps {
   /** 角色代號 (merlin、percival、loyal_servant、mordred、morgana、assassin、oberon)。 */
   role: string;
-}
-
-function addCounts(a: OutcomeCounts | undefined, b: OutcomeCounts): OutcomeCounts {
-  return {
-    三紅: (a?.三紅 ?? 0) + b.三紅,
-    三藍死: (a?.三藍死 ?? 0) + b.三藍死,
-    三藍活: (a?.三藍活 ?? 0) + b.三藍活,
-  };
 }
 
 export default function RoleStatsCard({ role }: RoleStatsCardProps): JSX.Element | null {

@@ -3267,6 +3267,148 @@ class PlayerSplitTest(unittest.TestCase):
         gc.load_player_aliases(gc.ALIASES_PATH)  # valid
 
 
+class SeatFixTest(unittest.TestCase):
+    """player_aliases.json "seatFixes": in one game, a seat is the player the owner names (a row typed
+    one seat off, two seats swapped). Invented names only."""
+
+    SHIFTED = ["Orla Pike"] + SEAT_NAMES[:9]  # the whole row one seat later; 癸 (seat 0) was never there
+
+    def doc(self, *entries: dict, aliases: dict | None = None) -> dict:
+        return {"aliases": aliases or {}, "seatFixes": list(entries)}
+
+    def test_parse(self) -> None:
+        a = gc.parse_player_aliases(self.doc({"game": "s2", "seats": {"6": "Orla Pike", "7": "己"}, "note": "swapped"},
+                                             {"game": "D0123456789", "seats": {"0": "Zed Ash"}}))
+        self.assertEqual(a.seat_fixes, (gc.SeatFix("S2", (("6", "Orla Pike"), ("7", "己"))),
+                                        gc.SeatFix("D0123456789", (("0", "Zed Ash"),))))
+        self.assertEqual(gc.parse_player_aliases({"aliases": {}}).seat_fixes, ())
+        self.assertEqual(gc.parse_player_aliases(self.doc()).seat_fixes, ())
+
+    def test_malformed_seat_fixes_are_refused(self) -> None:
+        ok = {"game": "S2", "seats": {"6": "Orla Pike"}}
+        bad = [
+            ({"aliases": {}, "seatFixes": {"S2": {"6": "Orla Pike"}}}, "not a list"),
+            (self.doc("S2"), "an object"),
+            (self.doc({**ok, "as": "x"}), "unknown field"),
+            (self.doc({"seats": {"6": "Orla Pike"}}), "game id of the stats"),
+            (self.doc({**ok, "game": "M12"}), "game id of the stats"),
+            (self.doc({**ok, "game": "1571000000000000001"}), "game id of the stats"),  # one stats game per entry
+            (self.doc({"game": "S2"}), "non-empty object"),
+            (self.doc({"game": "S2", "seats": {}}), "non-empty object"),
+            (self.doc({"game": "S2", "seats": {"10": "Orla Pike"}}), "one of 1..9, 0"),
+            (self.doc({"game": "S2", "seats": {"6": " "}}), "non-empty name"),
+            (self.doc({"game": "S2", "seats": {"6": 7}}), "non-empty name"),
+            (self.doc({**ok, "note": 3}), "note"),
+            (self.doc({"game": "S2", "seats": {"6": "Orla Pike", "7": "ORLA PIKE"}}), "one player"),
+            (self.doc({"game": "S2", "seats": {"6": "Tovo Wren"}}, aliases={"Tovo Wren": "Ilse Marr"}), "alias source"),
+            # the same seat of the same game twice (also written as a bare 流水號)
+            (self.doc(ok, {"game": "2", "seats": {"6": "Zed Ash"}}), "already set by entry 1"),
+        ]
+        for doc, why in bad:
+            with self.subTest(why=why, doc=doc):
+                with self.assertRaises(ValueError) as caught:
+                    gc.parse_player_aliases(doc)
+                self.assertIn(why, str(caught.exception))
+                self.assertNotRegex(str(caught.exception), "Orla|Zed|Tovo")  # no names, in any log
+        # the same game in two entries is fine when the seats differ
+        self.assertEqual(len(gc.parse_player_aliases(self.doc(ok, {"game": "S2", "seats": {"7": "Zed Ash"}})).seat_fixes), 2)
+
+    def test_malformed_file_is_exit_2(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "player_aliases.json"
+            path.write_text(json.dumps(self.doc({"game": "S2", "seats": {"6": "Orla Pike"}},
+                                                {"game": "S2", "seats": {"6": "Zed Ash"}})), encoding="utf-8")
+            with quiet_env(GITHUB_ACTIONS="true"), self.assertRaises(gc.FatalError) as caught:
+                gc.load_player_aliases(path)
+            self.assertEqual(caught.exception.exit_code, gc.EXIT_CONFIG)
+
+    def test_only_the_listed_game_and_seats_change(self) -> None:
+        games = gc.parse_game_log(split_log(6))
+        before = [dict(g.seat_players) for g in games]
+        aliases = gc.parse_player_aliases(self.doc(
+            {"game": "S2", "seats": dict(zip(SEAT_ORDER, self.SHIFTED))},  # a whole row one seat off
+            {"game": "S4", "seats": {"6": "庚", "7": "己"}},  # two seats swapped
+        ))
+        fixed, result = gc.apply_seat_fixes(games, aliases)
+        by_id = {g.id: g.seat_players for g in fixed}
+        self.assertEqual([by_id["2"][s] for s in SEAT_ORDER], self.SHIFTED)
+        self.assertEqual((by_id["4"]["6"], by_id["4"]["7"]), ("庚", "己"))
+        for g, was in zip(fixed, before):
+            if g.id == "4":
+                self.assertEqual({s: n for s, n in g.seat_players.items() if s not in "67"},
+                                 {s: n for s, n in was.items() if s not in "67"})
+            elif g.id != "2":
+                self.assertEqual(g.seat_players, was)  # every other game: untouched
+        self.assertEqual([dict(g.seat_players) for g in games], before)  # the input too
+        self.assertEqual((result.rules, result.seats, result.games_changed), (2, 12, 2))
+        # S2: 癸 no longer sits there, and neither does Ilse Marr (seat 1 was hers); S4: nobody left
+        self.assertEqual(result.moves, {"Ilse Marr": 1, "癸": 1})
+        self.assertEqual((result.unknown_ids, result.empty_seats), ([], []))
+        gc.check_seat_fixes(result)  # nothing to refuse
+        again, second = gc.apply_seat_fixes(fixed, aliases)  # idempotent
+        self.assertIs(again, fixed)
+        self.assertEqual((second.seats, second.moves), (0, {}))
+        self.assertEqual(result.summary(), "2 seat fix(es) (player_aliases.json): 12 seat(s) in 2 game(s) set to the "
+                                           "name the owner gave")
+
+    def test_a_seat_already_holding_that_player_keeps_its_spelling(self) -> None:
+        aliases = gc.parse_player_aliases(self.doc({"game": "S1", "seats": {"1": "Ilse Marr", "2": "乙"}},
+                                                   aliases={"Tovo Wren": "Ilse Marr"}))
+        games = gc.parse_game_log(split_log(3))  # S1 seat 1 is typed Tovo Wren, her old name
+        fixed, result = gc.apply_seat_fixes(games, aliases)
+        self.assertIs(fixed, games)
+        self.assertEqual(result.seats, 0)
+
+    def test_unknown_game_and_empty_seat_stop_the_refresh(self) -> None:
+        rows = split_log(3)
+        rows[2] = dated("2", s_date(1), "三紅", SEAT_NAMES[:9] + [""])  # nine players: seat 0 is empty
+        games = gc.parse_game_log(rows)
+        aliases = gc.parse_player_aliases(self.doc({"game": "S999", "seats": {"1": "Orla Pike"}},
+                                                   {"game": "S2", "seats": {"0": "Orla Pike"}}))
+        fixed, result = gc.apply_seat_fixes(games, aliases)
+        self.assertEqual((result.unknown_ids, result.empty_seats, result.seats), (["S999"], ["S2:0"], 0))
+        self.assertIs(fixed, games)
+        with self.assertRaises(gc.FatalError) as caught:
+            gc.check_seat_fixes(result)
+        self.assertEqual((caught.exception.exit_code, caught.exception.title),
+                         (gc.EXIT_CONFIG, "Seat fix names an unknown game"))
+        self.assertIn("S999", str(caught.exception))
+        with self.assertRaises(gc.FatalError) as caught:
+            gc.check_seat_fixes(result, {"S999"})  # a game fixed in the other pass (百科AI 局) is not unknown
+        self.assertEqual(caught.exception.title, "Seat fix names an empty seat")
+        gc.check_seat_fixes(None)
+
+    def test_cache_counts_the_fixed_game_for_the_named_players(self) -> None:
+        log = split_log()
+        aliases = gc.parse_player_aliases(self.doc({"game": "S2", "seats": dict(zip(SEAT_ORDER, self.SHIFTED))},
+                                                   aliases={"Tovo Wren": "Ilse Marr"}))
+        plain = {p["name"]: p["totalGames"] for p in build_named(log, name_chemistry(["丙"]),
+                 gc.parse_player_aliases({"aliases": {"Tovo Wren": "Ilse Marr"}}))["players"]["players"]}
+        rows = {p["name"]: p["totalGames"] for p in build_named(log, name_chemistry(["丙"]), aliases)["players"]["players"]}
+        self.assertEqual(rows["Orla Pike"], 1.0)
+        self.assertEqual((rows["Ilse Marr"], rows["癸"]), (plain["Ilse Marr"] - 1, plain["癸"] - 1))
+        self.assertEqual(rows["乙"], plain["乙"])  # moved one seat in S2, still one game
+        games, names = gc.canonicalize_player_names(gc.parse_game_log(log), aliases)
+        self.assertIn("1 seat fix(es)", names.summary())
+        self.assertEqual(names.seat_fixes.moves, {"Ilse Marr": 1, "癸": 1})
+        again, names2 = gc.canonicalize_player_names(games, aliases)  # idempotent as a whole
+        self.assertIs(again, games)
+        self.assertEqual(names2.seat_fixes.seats, 0)
+
+    def test_a_fix_goes_before_the_splits(self) -> None:
+        """The fixed seat holds the name the owner gave; a split of that name then applies to it."""
+        doc = self.doc({"game": "S2", "seats": {"3": "Ilse Marr"}})
+        doc["splits"] = {"Ilse Marr": [{"as": "Zed Ash", "games": ["S2"], "seat": "3"}]}
+        games, _ = gc.canonicalize_player_names(gc.parse_game_log(split_log(3)), gc.parse_player_aliases(doc))
+        self.assertEqual((games[1].seat_players["1"], games[1].seat_players["3"]), ("Ilse Marr", "Zed Ash"))
+
+    def test_the_repo_file_has_a_seat_fixes_section(self) -> None:
+        doc = json.loads(gc.ALIASES_PATH.read_text(encoding="utf-8"))
+        self.assertIsInstance(doc.get("seatFixes"), list)
+        self.assertIn("seatFixes", doc["_comment"])
+        gc.load_player_aliases(gc.ALIASES_PATH)  # valid
+
+
 # ---------------------------------------------------------------------------
 # rating: 團隊 Elo (compute_rating, Edward 2026-10-30). Invented names only.
 # ---------------------------------------------------------------------------

@@ -86,6 +86,14 @@ export async function fetchDuoMatches(signal?: AbortSignal): Promise<DuoMatch[] 
   return parseDuoMatches(await res.json());
 }
 
+/** A/B 只用於篩選，不改寫原報告方向或勝率差。 */
+export function filterDuoMatches(matches: readonly DuoMatch[], first: string, second: string): DuoMatch[] {
+  if (first && first === second) return [];
+  return matches.filter(({ a, b }) =>
+    (!first || a.id === first || b.id === first) &&
+    (!second || a.id === second || b.id === second));
+}
+
 /** 勝率差的結論：區間跨過 0 → 分不出高下；不然是哪一位比較強。 */
 export type DuoVerdict = { kind: 'even' } | { kind: 'a' } | { kind: 'b' };
 
@@ -95,14 +103,11 @@ export function duoVerdict(diff: DuoMatchEstimate): DuoVerdict {
   return { kind: 'even' };
 }
 
-/** 0.2957 → '29.6%'。 */
-export function pct(x: number): string {
-  return `${(x * 100).toFixed(1)}%`;
-}
-
 /** 百分點，帶正負號：-0.0092 → '−0.9'。 */
 export function pp(x: number): string {
   const v = Math.round(x * 1000) / 10;
   if (v === 0) return '0.0';
   return `${v > 0 ? '+' : '−'}${Math.abs(v).toFixed(1)}`;
 }
+
+export { formatFractionPercent as pct } from './arenaFormat';

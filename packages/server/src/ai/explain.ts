@@ -299,26 +299,15 @@ interface ReplayResult {
   mismatch: boolean;
 }
 
-let forwardRouting: boolean | null = null;
-
 /**
- * Whether `HeuristicAgent.act` actually routes through ForwardAgent here.
- * Mirrors its lazy `require('./forward/ForwardAgent')` (same directory, same
- * relative path): in the compiled server it loads and the flag decides; under
- * vitest the lazy require fails, so the agents play the baseline path and the
- * explanation must say so too.
+ * Whether `HeuristicAgent.act` routes through ForwardAgent.
+ * `HeuristicAgent` uses a static ES import of `ForwardAgent` /
+ * `USE_FORWARD_REASONING` (Issue #475), so vitest, tsx, and compiled CJS
+ * (`node dist/`) all follow `USE_FORWARD_REASONING === true` consistently.
  */
 export function isForwardRoutingActive(): boolean {
-  if (forwardRouting !== null) return forwardRouting;
   const flag: unknown = USE_FORWARD_REASONING;
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires, @typescript-eslint/no-require-imports
-    require('./forward/ForwardAgent');
-    forwardRouting = flag === true;
-  } catch {
-    forwardRouting = false;
-  }
-  return forwardRouting;
+  return flag === true;
 }
 
 /** 鐵邏輯閘門換掉動作時的理由（IronGate.ts）。 */

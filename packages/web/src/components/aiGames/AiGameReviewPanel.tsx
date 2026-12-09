@@ -4,7 +4,9 @@
  * 可以依百科AI 座位、決定種類篩選；每一步有「這步怪怪的」按鈕，寫原因（暱稱選填）送出 → 伺服器貼成那篇 DC 討論串的回覆。
  * 網站上不顯示真人暱稱（只有座位與角色）。
  */
-import { useMemo, useState, type ReactNode } from 'react';
+import { teamTone } from '../../utils/reviewTeamTone';
+import { FilterChip, SeatChip as ReviewSeatChip } from '../ReviewChips';
+import { useMemo, useState } from 'react';
 import { Check, ExternalLink, Flag, Loader2 } from 'lucide-react';
 import {
   AI_DECISION_KINDS, AI_DECISION_KIND_LABEL, decisionWhere, resultText, reviewSections, roleZh, seatText,
@@ -22,12 +24,6 @@ function readName(): string {
 }
 function saveName(name: string): void {
   try { localStorage.setItem(NAME_KEY, name); } catch { /* 無痕／封鎖儲存：只是不記住 */ }
-}
-
-function teamTone(team: 'good' | 'evil' | null | undefined): string {
-  if (team === 'good') return 'border-sky-600/70 bg-sky-950/50 text-sky-100';
-  if (team === 'evil') return 'border-rose-600/70 bg-rose-950/50 text-rose-100';
-  return 'border-zinc-700 bg-zinc-900 text-zinc-200';
 }
 
 interface Props {
@@ -135,26 +131,10 @@ export default function AiGameReviewPanel({ threadId, trace, discordUrl }: Props
 
 function SeatChip({ seat }: { seat: AiGameSeat }): JSX.Element {
   return (
-    <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] ${teamTone(seat.team)} ${seat.ai ? 'ring-2 ring-amber-400' : ''}`}>
-      <span className="font-mono font-bold">{seat.seat === 10 ? '0' : seat.seat}</span>
+    <ReviewSeatChip seat={seat.seat} team={seat.team} marked={seat.ai}>
       <span>{displayRoleName(seat.role) || '?'}</span>
       {seat.ai && <span className="font-semibold text-amber-300">AI騎士</span>}
-    </span>
-  );
-}
-
-function FilterChip({ active, onClick, children, team }: { active: boolean; onClick: () => void; children: ReactNode; team?: 'good' | 'evil' | null }): JSX.Element {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-        active ? 'bg-white text-black border-white' : team ? `${teamTone(team)} hover:brightness-125` : 'border-zinc-700 bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
-      }`}
-    >
-      {children}
-    </button>
+    </ReviewSeatChip>
   );
 }
 

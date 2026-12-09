@@ -69,7 +69,7 @@ def tuples_of(path: str) -> list[tuple]:
 
 
 CODE_EXT = (".py", ".ts", ".tsx", ".js", ".mjs", ".cjs", ".yml", ".yaml", ".json", ".sh")
-SKIP_DIRS = ("content/_data/", "data/sheets_export/", "avalon-game-platform/")
+SKIP_DIRS = ("content/_data/", "data/sheets_export/")
 
 
 def code_files(root: str) -> list[str]:

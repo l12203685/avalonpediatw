@@ -1,3 +1,4 @@
+import { rankClass } from './ui/tokens';
 import { useTranslation } from 'react-i18next';
 import { Crown } from 'lucide-react';
 import { useGameStore } from '../../store/gameStore';
@@ -20,13 +21,6 @@ import { fmtPct, type AnalysisLeaderboardBoard, type AnalysisRoleTopRow } from '
 const CARD_ORDER: readonly string[] = ['梅林', '派西維爾', '忠臣', '莫德雷德', '莫甘娜', '刺客', '奧伯倫'];
 const RED_ROLES = new Set(['刺客', '莫甘娜', '莫德雷德', '奧伯倫']);
 const TOP_N = 10;
-
-function rankClass(rank: number): string {
-  if (rank === 1) return 'text-amber-300';
-  if (rank === 2) return 'text-gray-200';
-  if (rank === 3) return 'text-orange-300';
-  return 'text-zinc-500';
-}
 
 export default function RoleChampions({
   board, isEn, activeDays,

@@ -242,12 +242,28 @@ export function identityLine(seat: number, role: Role, sight: Sight): string {
 
 /**
  * 紅方自己在隊上、任務有失敗時，自己出了什麼（2026-12-05 群組：奧伯倫湖中題沒說那張失敗是不是自己出的）。
- * 好人只能出成功，所以失敗張數剛好等於隊上紅的人數時，隊上每個紅都出了失敗 → 回「（你出失敗）」；推不出來就是空字串。
+ *
+ * 牌譜只記每個任務幾張失敗，沒記誰出的，所以只有「照你這個角色知道的事就推得出來」才寫「（你出失敗）」：
+ * 失敗張數比「隊上其他可能是紅的人」還多，你一定出了失敗。其他可能是紅的人只用你看得到的東西算——
+ *   - 奧伯倫看不到隊友：隊上其他每一家都可能是紅（最多是其他紅方的人數）；
+ *   - 刺客／莫甘娜／莫德雷德：隊上看得到的隊友，加上奧伯倫（有這個角色、而且隊上還有不是隊友的人時算 1）。
+ * 不能拿真正的陣營去算：那樣奧伯倫從有沒有這句話就看得出隊上有沒有別的紅方（#414 的審查意見），
+ * 其他紅方也看得出奧伯倫在不在隊上。推不出來就是空字串。
  */
 export function ownFailNote(e: Extract<PublicEvent, { kind: 'quest' }>, viewerSeat: number, game: Pick<SimGame, 'seatRoles'>): string {
-  if (e.failCount <= 0 || !e.teamSeats.includes(viewerSeat) || !isRed(game.seatRoles[viewerSeat - 1])) return '';
-  const redsOnTeam = e.teamSeats.filter((s) => isRed(game.seatRoles[s - 1])).length;
-  return e.failCount === redsOnTeam ? '（你出失敗）' : '';
+  const role = game.seatRoles[viewerSeat - 1];
+  if (e.failCount <= 0 || !e.teamSeats.includes(viewerSeat) || !isRed(role)) return '';
+  const others = e.teamSeats.filter((s) => s !== viewerSeat);
+  let maxOtherFails: number;
+  if (role === 'oberon') {
+    const otherReds = game.seatRoles.filter((r) => isRed(r)).length - 1;
+    maxOtherFails = Math.min(others.length, otherReds);
+  } else {
+    const mates = others.filter((s) => isRed(game.seatRoles[s - 1]) && game.seatRoles[s - 1] !== 'oberon').length;
+    const oberonMaybe = game.seatRoles.includes('oberon') && others.length > mates ? 1 : 0;
+    maxOtherFails = mates + oberonMaybe;
+  }
+  return e.failCount > maxOtherFails ? '（你出失敗）' : '';
 }
 
 function anomalyTokens(p: Pick<ProposalEvent, 'plusSeats' | 'minusSeats'>): string {
@@ -344,6 +360,21 @@ export function compactEventLines(events: readonly PublicEvent[], viewerSeat: nu
 export const HELP_HINT = '/help 模擬';
 
 /**
+ * 開題訊息最後一行：牌譜記號怎麼讀的文章連結（站長決定 #407「模擬瓦題目的記號提示」；站長 12/08 裁定：不要每一題解釋記號，
+ * 給文章連結就好，而且新人主要在 Discord）。只有 Discord 加；LINE 的開題訊息照舊不加。前面還沒有派票（沒有牌譜）也不加。
+ * 連到百科〈牌譜記錄格式與常用術語〉的「二、牌譜記號」那一節：網址的組法同 `threads/conceptEdits.ts` `conceptArticleUrl`
+ * （`<網站>/#wiki=<id>&sec=<章節>`，測試對過，也對過文章裡真的有這個標題）。用 `<…>` 包起來，Discord 才不會每一題都展開預覽。
+ * 這裡不 import 戰績模組（同 `config.ts` 的理由），網址直接寫。
+ */
+export const NOTATION_ARTICLE = { id: 'wiki-204', section: '二、牌譜記號' } as const;
+export const NOTATION_ARTICLE_URL = `https://avalon-game-platform.web.app/#wiki=${NOTATION_ARTICLE.id}&sec=${encodeURIComponent(NOTATION_ARTICLE.section)}`;
+
+export function notationLinkLine(shown: readonly PublicEvent[], platform: SimPlatform): string {
+  if (platform !== 'discord' || !shown.some((e) => e.kind === 'proposal')) return '';
+  return `記號怎麼讀：<${NOTATION_ARTICLE_URL}>`;
+}
+
+/**
  * 大家都看得到回覆的聊天室（LINE 群組、公開的 Discord 頻道）：開題回覆的最後一行
  * （題主知道別人可以代答、/公布 /結束 是對整題的）。2026-11-16 起只在開題講一次。
  */
@@ -409,6 +440,7 @@ export function formatStart(input: StartInput): string {
   else parts.push({ text: codeBlock(compactEventLines(shown, seat, game), platform) });
   if (input.similar?.length) parts.push({ text: similarSpotsLine(input.similar) });
   parts.push({ text: `\n${answerFooter(input.shared, input.resultsPrivate)}` });
+  parts.push({ text: notationLinkLine(shown, platform), optional: true });
   return assembleReply(parts);
 }
 
@@ -445,6 +477,7 @@ export function formatAssassinStart(input: Omit<StartInput, 'decision'>): string
   parts.push({ text: '三藍，輪到你刺' });
   if (input.similar?.length) parts.push({ text: similarSpotsLine(input.similar) });
   parts.push({ text: `\n${assassinFooter(input.shared, input.resultsPrivate)}` });
+  parts.push({ text: notationLinkLine(shown, platform), optional: true });
   return assembleReply(parts);
 }
 
@@ -500,6 +533,7 @@ export function formatLakeStart(input: Omit<StartInput, 'decision'> & { fails: s
   parts.push({ text: `湖中女神在你手上（${input.fails}），要湖誰？可以湖：${input.targets.map(seatLabel).join(' ')}` });
   if (input.similar?.length) parts.push({ text: similarSpotsLine(input.similar) });
   parts.push({ text: `\n${lakeFooter(input.shared, input.resultsPrivate)}` });
+  parts.push({ text: notationLinkLine(shown, platform), optional: true });
   return assembleReply(parts);
 }
 

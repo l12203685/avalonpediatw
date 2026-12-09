@@ -1,3 +1,4 @@
+import { dayValue, timeTicks, fmtTick } from './timeAxis';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertCircle, Loader } from 'lucide-react';
@@ -39,30 +40,6 @@ interface Row {
   smoothed: Record<Key, number> | null;
   full: Record<Key, boolean>;
   [line: string]: unknown;
-}
-
-const dayValue = (date: string): number => Date.parse(`${date}T00:00:00Z`);
-
-/** 日期軸刻度：跨兩年以上標年份，不然標月份；最多約 maxTicks 個（同 Elo 走勢）。 */
-function timeTicks(t0: number, t1: number, maxTicks: number): number[] {
-  const a = new Date(t0);
-  const b = new Date(t1);
-  const years = b.getUTCFullYear() - a.getUTCFullYear();
-  const out: number[] = [];
-  if (years >= 2) {
-    const step = Math.max(1, Math.ceil((years + 1) / maxTicks));
-    for (let y = a.getUTCFullYear() + 1; y <= b.getUTCFullYear(); y += step) out.push(Date.UTC(y, 0, 1));
-    return out;
-  }
-  const months = years * 12 + b.getUTCMonth() - a.getUTCMonth();
-  const step = Math.max(1, Math.ceil((months + 1) / maxTicks));
-  for (let m = 1; m <= months; m += step) out.push(Date.UTC(a.getUTCFullYear(), a.getUTCMonth() + m, 1));
-  return out;
-}
-
-function fmtTick(t: number, years: boolean): string {
-  const d = new Date(t);
-  return years ? String(d.getUTCFullYear()) : `${d.getUTCFullYear()}/${d.getUTCMonth() + 1}`;
 }
 
 /**

@@ -1,3 +1,4 @@
+import { seatText } from './seatDisplay';
 /**
  * 百科主控台（網站版，#console，公開、不用登入）的純函式：GitHub「站長決定」Issue 的整理、開到 GitHub 的意見（網址與預先寫好的留言）、草稿與「別處改過就不寫」。
  *
@@ -190,8 +191,6 @@ export const GAME_FIX_OPTION: Record<GameFixAction, string> = {
 };
 
 /** 座位寫法：10 號位寫「0家」。 */
-export const seatText = (n: number): string => `${n === 10 ? 0 : n}家`;
-
 export interface GameFix {
   gameId: string;
   action: GameFixAction;
@@ -362,3 +361,5 @@ export function extractJoinPrompt(md: string): string | null {
   const m = /^(`{3,})[^\n]*\n([\s\S]*?)\n\1\s*$/m.exec(from);
   return m ? m[2].trim() || null : null;
 }
+
+export { seatText };

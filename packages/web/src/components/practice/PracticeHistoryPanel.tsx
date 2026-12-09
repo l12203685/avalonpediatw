@@ -5,6 +5,7 @@
  * 列表：自己打過的練習局（伺服器存的；訪客＝同一個瀏覽器的身分，加上瀏覽器記得讀取碼的局）。
  * 打開一局：派票紀錄（每一次派隊、投票、任務、湖中；角色結束後公開）＋機器人每一步的理由，「這步怪怪的」和整局回饋照樣能按。
  */
+import { seatText } from '../../utils/seatDisplay';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, ChevronRight, ClipboardList, Loader2, RefreshCw } from 'lucide-react';
@@ -22,10 +23,6 @@ import {
 import { knightShortName } from '../../services/knights';
 import FullScoresheetLayout from '../FullScoresheetLayout';
 import { HistoryNote, PracticeReviewBody } from './PracticeReviewPanel';
-
-function seatText(seat: number): string {
-  return `${seat === 10 ? '0' : String(seat)}家`;
-}
 
 /** 台北時間「11/30 14:05」。 */
 function when(ms: number): string {
@@ -164,7 +161,8 @@ function HistoryList({ isGuest }: { isGuest: boolean }): JSX.Element {
 
 function GameRow({ game, onOpen }: { game: PracticeGameSummary; onOpen: () => void }): JSX.Element {
   const { t } = useTranslation(PRACTICE_NS);
-  const won = game.humanTeam !== null && game.winner !== null ? game.humanTeam === game.winner : null;
+  const unfinished = game.unfinished === true;
+  const won = !unfinished && game.humanTeam !== null && game.winner !== null ? game.humanTeam === game.winner : null;
   const result = game.winner === 'good' ? t('winnerGood') : game.winner === 'evil' ? t('winnerEvil') : '';
   const reason = game.endReason ? t(`endReason.${game.endReason}`, { defaultValue: '' }) : '';
   const knights = game.knights.length === 1 ? game.knights[0] : game.knights.length > 1 ? t('historyKnightsMix', { count: game.knights.length }) : '';
@@ -183,6 +181,9 @@ function GameRow({ game, onOpen }: { game: PracticeGameSummary; onOpen: () => vo
             <span className={`rounded px-1.5 text-[11px] font-bold ${won ? 'bg-emerald-900/70 text-emerald-200' : 'bg-zinc-800 text-zinc-300'}`}>
               {won ? t('historyWon') : t('historyLost')}
             </span>
+          )}
+          {unfinished && (
+            <span data-testid="practice-history-unfinished" className="rounded bg-amber-900/70 px-1.5 text-[11px] font-bold text-amber-200">{t('historyUnfinished')}</span>
           )}
           <span className={`text-xs ${game.winner === 'evil' ? 'text-rose-300' : 'text-sky-300'}`}>{result}{reason ? `（${reason}）` : ''}</span>
         </span>
@@ -256,6 +257,12 @@ function HistoryGame({ id, linkKey }: { id: string; linkKey?: string }): JSX.Ele
         {back}
         <h2 className="text-sm font-bold text-white">{t('historyGameTitle', { when: trace.endedAt ? when(trace.endedAt) : '' })}</h2>
       </div>
+      {trace.unfinished && (
+        <p data-testid="practice-history-unfinished-note" className="rounded-lg border border-amber-800 bg-amber-950/40 px-3 py-2 text-xs leading-relaxed text-amber-100">
+          <span className="mr-1.5 rounded bg-amber-900/70 px-1.5 font-bold text-amber-200">{t('historyUnfinished')}</span>
+          {t('historyUnfinishedNote', { reason: t(`unfinishedReason.${trace.unfinishedReason ?? 'closed'}`, { defaultValue: '' }) })}
+        </p>
+      )}
       {trace.history?.key && <HistoryNoteLink trace={trace} />}
       {sheet && (
         <section className="space-y-2 rounded-lg border border-zinc-700 bg-zinc-900/80 p-2 sm:p-3" data-testid="practice-history-scoresheet">

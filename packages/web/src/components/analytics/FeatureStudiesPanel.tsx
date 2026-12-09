@@ -1,3 +1,4 @@
+import { useIsEn } from '../../hooks/useIsEn';
 import { useState, useEffect, useCallback, Component, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
@@ -235,11 +236,6 @@ function campTone(camp: unknown): Tone | undefined {
 export function studyMinSample(feature: FeatureStudyEntry): number {
   const v = num((feature.data as Record<string, unknown> | undefined)?.minSample);
   return v !== null && v > 0 ? v : LOW_SAMPLE_N;
-}
-
-function useIsEn(): boolean {
-  const { i18n } = useTranslation('common');
-  return i18n.language?.toLowerCase().startsWith('en') ?? false;
 }
 
 // ─── Panel (全部列出) ─────────────────────────────────────────────────────────

@@ -8,7 +8,7 @@ import { assassinatorRole, isAssassinator } from '../game/assassinator';
 import { fitTeamToSize } from '../game/teamSize';
 import { getAsyncNotifier } from '../services/AsyncNotifier';
 import { HeuristicAgent } from '../ai/HeuristicAgent';
-import { OPPONENT_LABEL, PROFILE_OVERRIDES, opponentTypeOfTable, type OpponentType } from '../ai/humanProfile';
+import { OPPONENT_LABEL, PROFILE_OVERRIDES, opponentTypeOfTable, overridesForTable, type OpponentType } from '../ai/humanProfile';
 import { liveTableS } from '../ai/tableStrength';
 import {
   DEFAULT_KNIGHT_ID, createKnightAgent, getKnight, knightsForLineup, knightsForSeats, listKnightSummaries, nextKnightSeatName, resolveKnightId,
@@ -18,6 +18,7 @@ import { chatMoodTarget, classifyChatMood, mentionedSeats } from '../arena/chatM
 import { hasLakeApi } from '../ai/LakePolicy';
 import { privateLakeResults, publicLakeHistory } from '../ai/lakeRecords';
 import { PlayerObservation, AvalonAgent } from '../ai/types';
+import { gameIdOf } from '../ai/gameId';
 import {
   ASSASSIN_ASK_TEXT, AssassinCommandWait, RED_TALK_SUBMIT_DELAY_MS, assassinWaitDeadline, redAssassinView, redTalkEnabled,
   redViewMessage,
@@ -82,11 +83,13 @@ import {
   createPracticeHistoryStore,
   newPracticeHistoryToken,
   hashPracticeHistoryToken,
+  isUnfinishedRecord,
   practiceHistoryUnavailableReason,
   seatKey,
   PRACTICE_HISTORY_DAYS,
   PRACTICE_HISTORY_MAX_PER_PLAYER,
   type PracticeGameRecord,
+  type PracticeUnfinishedReason,
   type PracticeHistoryStatus,
   type PracticeHistoryStore,
   type StoredPracticeGame,
@@ -653,7 +656,8 @@ export class GameServer implements LiveSnapshotHost {
     for (const bot of snap.bots) {
       if (!room.players[bot.id]) continue;
       const profile = bot.profile !== null && bot.profile in PROFILE_OVERRIDES ? (bot.profile as OpponentType) : null;
-      const overrides = profile ? PROFILE_OVERRIDES[profile] : undefined;
+      // 練習房再加練習房的開關（第 98 回合 B、C，`overridesForTable`）：和開局時 applyOpponentProfile 同一套。
+      const overrides = profile ? overridesForTable(profile, { practice: isPracticeRoomId(roomId) }) : undefined;
       // 指定的 AI騎士 也接回來（不然接回來的房間會變回百科）；名冊裡已經沒有這一位 → 百科。
       const knightId = bot.knight === null ? null : getKnight(bot.knight) ? bot.knight : DEFAULT_KNIGHT_ID;
       if (knightId) this.botKnights.set(bot.id, knightId);
@@ -764,7 +768,11 @@ export class GameServer implements LiveSnapshotHost {
         if (!this.roomManager.getRoom(roomId)) {
           this.gameEngines.delete(roomId);
           this.roomStartTimes.delete(roomId);
+          this.clearRedTalk(roomId);
         }
+      }
+      for (const roomId of [...this.redTalk.keys()]) {
+        if (!this.roomManager.getRoom(roomId)) this.clearRedTalk(roomId);
       }
       for (const roomId of this.restoredGreeting.keys()) {
         if (!this.roomManager.getRoom(roomId)) this.restoredGreeting.delete(roomId);
@@ -1316,6 +1324,8 @@ export class GameServer implements LiveSnapshotHost {
         // Either marked disconnected, or the previous socket is stale /
         // identical — either way this is a reconnect.
         playerExists.status = 'active';
+        // 練習房：真人連回來 → 閒置計時重置。
+        if (this.practice.has(roomId)) this.practice.touch(roomId);
         socket.join(roomId);
         socket.data.roomId = roomId;
         socket.data.playerId = playerId;
@@ -2260,6 +2270,12 @@ export class GameServer implements LiveSnapshotHost {
     if (st) st.timer = null;
   }
 
+  /** 停計時器並把這間房的紅方等待從 Map 移除（房間消失／離開刺殺階段時用，否則 redTalkWaits 會一直算 1）。 */
+  private clearRedTalk(roomId: string): void {
+    this.stopRedTalk(roomId);
+    this.redTalk.delete(roomId);
+  }
+
   /** A human's chat line while a bot assassin waits for 「/刺殺 N」. */
   private onRedTalkChat(roomId: string, playerId: string, text: string): void {
     const st = this.redTalk.get(roomId);
@@ -2272,9 +2288,9 @@ export class GameServer implements LiveSnapshotHost {
 
   private pollRedTalk(roomId: string): void {
     const st = this.redTalk.get(roomId);
-    if (!st?.wait || !st.assassinId) { this.stopRedTalk(roomId); return; }
+    if (!st?.wait || !st.assassinId) { this.clearRedTalk(roomId); return; }
     const r = this.roomManager.getRoom(roomId);
-    if (!r || r.state !== 'discussion' || this.gameEngines.get(roomId) !== st.engine) { this.stopRedTalk(roomId); return; }
+    if (!r || r.state !== 'discussion' || this.gameEngines.get(roomId) !== st.engine) { this.clearRedTalk(roomId); return; }
     const step = st.wait.poll(Date.now());
     if (!step) return;
     this.stopRedTalk(roomId);
@@ -2545,7 +2561,8 @@ export class GameServer implements LiveSnapshotHost {
     const humans = humanNamesOfRoom(room);
     const tableS = humans.length > 0 ? this.tableStrengthOf(humans) : null;
     const type = opponentTypeForRoom(room, tableS);
-    const overrides = PROFILE_OVERRIDES[type];
+    // 練習房（PRACTICE-…）在真人桌讀法上再加練習房的開關（第 98 回合 B、C；站長決定 #406）。
+    const overrides = overridesForTable(type, { practice: isPracticeRoomId(room.id) });
     for (const [pid, p] of Object.entries(room.players)) {
       if (!p.isBot) continue;
       const agent = this.botAgents.get(pid);
@@ -2780,6 +2797,8 @@ export class GameServer implements LiveSnapshotHost {
       evilCount:     Object.values(r.players).filter((p) => p.team === 'evil').length,
       // The public lobby setup (which roles are dealt, never who holds them).
       lobbyRoles:    dealtRoles.filter((x): x is NonNullable<typeof x> => x !== null && x !== undefined),
+      // #435：跟著一局累積的快取以這個字串分局（一局一個 `GameEngine`；同一個房間再開一局是新的引擎）。
+      gameId:        gameIdOf(engine),
     };
   }
 
@@ -3349,7 +3368,7 @@ export class GameServer implements LiveSnapshotHost {
         }
         const practiceOwner = this.practice.get(roomId)?.ownerId;
         if (practiceOwner && socket.data.playerId === practiceOwner) {
-          this.disposePracticeRoom(roomId);
+          this.disposePracticeRoom(roomId, 'left');
           this.playerToSocket.delete(practiceOwner);
           socket.leave(roomId);
           socket.data.roomId = undefined;
@@ -3383,6 +3402,7 @@ export class GameServer implements LiveSnapshotHost {
         this.roomManager.deleteRoom(roomId);
         this.gameEngines.delete(roomId);
         this.roomStartTimes.delete(roomId);
+        this.clearRedTalk(roomId);
         socket.emit('game:left-room');
         console.log(`✓ Host ${playerId} left room ${roomId} — no other humans, room dissolved`);
         return;
@@ -3718,6 +3738,8 @@ export class GameServer implements LiveSnapshotHost {
       const room = this.roomManager.getRoom(roomId);
       if (room && room.players[playerId]) {
         room.players[playerId].status = 'disconnected';
+        // 練習房：閒置計時從真人斷線這一刻起算。
+        if (this.practice.has(roomId)) this.practice.touch(roomId);
         this.io.to(roomId).emit('game:player-left', playerId);
 
         // Push updated room state so all clients reflect the disconnect immediately
@@ -3883,7 +3905,7 @@ export class GameServer implements LiveSnapshotHost {
         return;
       }
       // One practice room per player: a new one replaces the old.
-      for (const old of this.practice.findByOwner(uid)) this.disposePracticeRoom(old.roomId);
+      for (const old of this.practice.findByOwner(uid)) this.disposePracticeRoom(old.roomId, 'replaced');
       // Server-wide cap: make room by dropping the review of the game that
       // ended first; refuse when every practice room is still being played.
       if (this.practice.isFull()) {
@@ -4186,34 +4208,61 @@ export class GameServer implements LiveSnapshotHost {
     });
   }
 
-  /** 整局存進「我的練習局」（局剛結束時）。從不丟錯。 */
-  private async savePracticeHistory(session: PracticeSession, room: Room): Promise<void> {
+  /**
+   * 整局存進「我的練習局」（局剛結束時）。從不丟錯。
+   * `unfinished`：房間在打完前清掉（站長 2026-12-08 裁定：沒打完的練習局也存）→ 存到那一刻為止、標「未完成」。
+   * 紀錄都在第一個 await 之前建好（呼叫端接著就清房間）。
+   */
+  private async savePracticeHistory(session: PracticeSession, room: Room, unfinished?: { reason: PracticeUnfinishedReason }): Promise<void> {
     const store = this.practiceHistory;
     if (!store || !session.historyToken) return;
     try {
+      const at = Date.now();
       const seats = this.practiceSeats(room);
-      const record = buildPracticeGameRecord({ room, session, seats });
+      const record = buildPracticeGameRecord({ room, session, seats, ...(unfinished ? { unfinished: { ...unfinished, at } } : {}) });
       if (session.duo) record.duo = this.duoSummaryFor(session, room, session.ownerId);
+      // 雙人瓦：對方也有一份（局號 = 房間 id + -B；座位、回報是他自己的）。
+      const duo = session.duo;
+      let guestRecord: PracticeGameRecord | null = null;
+      if (duo?.guestHistoryToken) {
+        guestRecord = buildPracticeGameRecord({
+          room,
+          session: { ...session, roomId: `${session.roomId}${DUO_GUEST_GAME_SUFFIX}`, ownerId: duo.guestId, flaggedEntryIds: new Set(duo.guestFlagged), exploit: null },
+          seats,
+          ...(unfinished ? { unfinished: { ...unfinished, at } } : {}),
+        });
+        guestRecord.duo = this.duoSummaryFor(session, room, duo.guestId);
+      }
       const ok = await store.save({
         record,
         ownerKey: store.ownerKeyOf(session.ownerId),
         tokenHash: hashPracticeHistoryToken(session.historyToken),
       });
       if (!ok) console.warn(`[practice-history] game ${session.roomId} too large to save`);
-      // 雙人瓦：對方也有一份（局號 = 房間 id + -B；座位、回報是他自己的）。
-      const duo = session.duo;
-      if (duo?.guestHistoryToken) {
-        const guestRecord = buildPracticeGameRecord({
-          room,
-          session: { ...session, roomId: `${session.roomId}${DUO_GUEST_GAME_SUFFIX}`, ownerId: duo.guestId, flaggedEntryIds: new Set(duo.guestFlagged), exploit: null },
-          seats,
-        });
-        guestRecord.duo = this.duoSummaryFor(session, room, duo.guestId);
+      if (guestRecord && duo?.guestHistoryToken) {
         await store.save({ record: guestRecord, ownerKey: store.ownerKeyOf(duo.guestId), tokenHash: hashPracticeHistoryToken(duo.guestHistoryToken) });
       }
     } catch (error) {
       console.warn(`[practice-history] game ${session.roomId} not saved: ${error instanceof Error ? error.name : 'unknown'}`);
     }
+  }
+
+  /**
+   * 練習房在打完前被清掉（閒置過期、玩家離開、被新的一局換掉、雙人瓦結束這一局）→ 清之前先存一筆「未完成」。
+   * 不存：已經打完的、還在大廳的、一步都還沒走的；伺服器重啟（沒經過這裡，房間由 live snapshot 接回來）。
+   */
+  private saveUnfinishedPracticeGame(roomId: string, reason: PracticeUnfinishedReason): void {
+    if (!this.practiceHistory) return;
+    const session = this.practice.get(roomId);
+    const room = this.roomManager.getRoom(roomId);
+    if (!session || !room || session.endedAt !== null) return;
+    if (room.state === 'lobby' || room.state === 'ended') return;
+    // 「一步都還沒走」看的是派票紀錄（至少一次派隊投票結算過，真人也投過票），不看機器人決策：
+    // 機器人開局幾秒內就會派隊、投票（entries 就不是空的），只看 entries 的話「開局看一眼就離開／開新局」也會存一筆、佔掉 50 局上限。
+    if ((room.voteHistory ?? []).length === 0) return;
+    session.historyToken ??= newPracticeHistoryToken();
+    if (session.duo) session.duo.guestHistoryToken ??= newPracticeHistoryToken();
+    void this.savePracticeHistory(session, room, { reason });
   }
 
   /** 局後回報／回饋改了狀態：1.5 秒後寫回「我的練習局」（同一局合併成一次）。 */
@@ -4319,6 +4368,7 @@ export class GameServer implements LiveSnapshotHost {
       },
       humanSeat: rec.humanSeat,
       endedAt: rec.endedAt,
+      ...(isUnfinishedRecord(rec) ? { unfinished: true, ...(rec.unfinishedReason ? { unfinishedReason: rec.unfinishedReason } : {}) } : {}),
       history: this.practiceHistoryInfo(rec.gameId, key, true),
       ...(rec.duo ? { duo: rec.duo } : {}),
       scoresheet: {
@@ -4752,8 +4802,10 @@ export class GameServer implements LiveSnapshotHost {
   }
 
   /** Remove a practice room completely (engine timers, bots, session, room). */
-  private disposePracticeRoom(roomId: string): void {
+  private disposePracticeRoom(roomId: string, reason: PracticeUnfinishedReason = 'closed'): void {
     const session = this.practice.get(roomId);
+    // 還沒打完 → 先存一筆「未完成」（要在下面清房間之前；紀錄同步建好）。
+    this.saveUnfinishedPracticeGame(roomId, reason);
     // 練習局「被針對」：還在等追問的照現況寫；被自動標記、玩家沒回答也沒略過 → 清掉前寫一列（不等它寫完）。
     if (session?.exploit) {
       const st = session.exploit;
@@ -4779,6 +4831,7 @@ export class GameServer implements LiveSnapshotHost {
       }
     }
     this.chatMoodSignals.delete(roomId);
+    this.clearRedTalk(roomId);
     // Also when the room is already gone (removed by another cleanup path).
     for (const botId of session?.botIds ?? []) { this.botAgents.delete(botId); this.botProfiles.delete(botId); this.botKnights.delete(botId); }
     this.spectators.delete(roomId);
@@ -5015,7 +5068,7 @@ export class GameServer implements LiveSnapshotHost {
   private startDuoRoom(series: DuoSeries, hostSock: Socket, guestSock: Socket): string | null {
     const host = series.host;
     const guest = series.guest!;
-    if (series.roomId) this.disposePracticeRoom(series.roomId);
+    if (series.roomId) this.disposePracticeRoom(series.roomId, 'replaced');
     if (this.practice.isFull()) {
       const oldest = this.practice.oldestEnded();
       if (oldest) this.disposePracticeRoom(oldest);
@@ -5195,7 +5248,7 @@ export class GameServer implements LiveSnapshotHost {
       p.status = 'active';
       // 和這一桌其他機器人同一套策略層；百科本身（沒有騎士的開關）。記憶從公開的派票、任務紀錄重算（同伺服器更新後接回來的機器人）。
       const profile = duo.hostBots.map((id) => this.botProfiles.get(id)).find((x): x is OpponentType => !!x) ?? null;
-      const agent = new HeuristicAgent(target, undefined, undefined, profile ? PROFILE_OVERRIDES[profile] : undefined);
+      const agent = new HeuristicAgent(target, undefined, undefined, profile ? overridesForTable(profile, { practice: isPracticeRoomId(roomId) }) : undefined);
       this.botAgents.set(target, agent);
       this.botKnights.set(target, DEFAULT_KNIGHT_ID);
       if (profile) this.botProfiles.set(target, profile);
@@ -5239,7 +5292,7 @@ export class GameServer implements LiveSnapshotHost {
       .map((id) => this.io.sockets.sockets.get(this.playerToSocket.get(id) ?? ''))
       .filter((s): s is Socket => !!s && s.data.roomId === roomId);
     const code = session.duo.code;
-    this.disposePracticeRoom(roomId);
+    this.disposePracticeRoom(roomId, 'abandoned');
     for (const s of sockets) {
       s.emit('duo:abandoned', { roomId });
       s.emit('game:left-room');
@@ -5311,11 +5364,21 @@ export class GameServer implements LiveSnapshotHost {
     }
   }
 
+  /** 這間練習房的真人（雙人瓦：任一位）現在還連線著嗎。 */
+  private practiceHumanOnline(session: PracticeSession): boolean {
+    const room = this.roomManager.getRoom(session.roomId);
+    if (!room) return false;
+    return practiceHumans(session).some((uid) => room.players[uid]?.status === 'active' && this.playerToSocket.has(uid));
+  }
+
   /** Periodic cleanup: ended (review window over), idle, or orphaned practice rooms. */
   private sweepPracticeRooms(): void {
+    // 伺服器要關了、房間已經拍進存檔：不再清（不然清掉時寫的「未完成」紀錄會跟新的那台接回來的房間同時存在——
+    // 玩家可以先看紀錄裡的角色再連回去；新的那台之後清掉還會再寫一筆）。
+    if (this.frozen) return;
     try {
       this.flushStalePracticeExploitAnswers();
-      for (const roomId of this.practice.expired()) this.disposePracticeRoom(roomId);
+      for (const roomId of this.practice.expired((sess) => this.practiceHumanOnline(sess))) this.disposePracticeRoom(roomId, 'idle');
       this.sweepDuoSeries();
       // A room removed by some other path (e.g. RoomManager's own cleanup)
       // leaves its session and bot agents behind — free them too.
