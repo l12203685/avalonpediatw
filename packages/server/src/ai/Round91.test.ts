@@ -321,5 +321,7 @@ describe('Round 91 (Phase D): Depth-Limited Lookahead & Terminal Value Estimator
     const r1 = await run(91001, onTuning);
     const r2 = await run(91001, onTuning);
     expect(r1).toEqual(r2);
-  });
+    // 四場完整 10 人自我對局：CI 上約 5.6 秒，超過預設 5 秒逾時（main 的 CI 也在這裡失敗）。這題測的是決定性，
+    // 不是速度（速度另外由上面的 <50ms 斷言管），所以給足 30 秒。
+  }, 30_000);
 });
