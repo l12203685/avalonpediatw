@@ -105,7 +105,7 @@ function fakeMirror(queueOn = true) {
   };
 }
 
-const ENV = { DISCORD_BOT_TOKEN: 't', LOBBY_MIRROR_DISCORD_CHANNEL_ID: SYNC, LOBBY_MIRROR_LINE_GROUP_ID: 'Cgroup' };
+const ENV = { DISCORD_BOT_TOKEN: 't', LOBBY_MIRROR_DISCORD_CHANNEL_ID: SYNC, LOBBY_MIRROR_LINE_GROUP_ID: 'Cgroup', MESSAGE_BOARD: 'off' };
 
 beforeEach(() => {
   __resetSubmitLimitsForTests();

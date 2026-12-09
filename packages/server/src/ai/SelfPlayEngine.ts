@@ -333,15 +333,18 @@ export class SelfPlayEngine {
         v2Ok = true;
       }
 
-      persisted = eventsOk || v2Ok;
-
-      // Fire-and-forget into unified learning corpus (never blocks or throws)
-      void recordLearningCorpus(buildCorpusFromSelfPlay({
+      // 學習語料庫（Supabase／GitHub 後備）也算有效落地：只設 GitHub 後備、
+      // 沒有 Supabase／Firebase 時，過去因此永遠判成「寫入失敗」而卡在 write_backoff。
+      // 語料庫寫入內部已捕獲所有錯誤、不會丟例外；memory／skipped 不算落地。
+      const corpusRes = await recordLearningCorpus(buildCorpusFromSelfPlay({
         record: v2Record,
         mode,
         knightIds: knightIdsBySeat,
         knightVersion,
       }));
+      const corpusOk = corpusRes.ok && (corpusRes.backend === 'supabase' || corpusRes.backend === 'github');
+
+      persisted = eventsOk || v2Ok || corpusOk;
     }
 
     this.roomManager.deleteRoom(roomId);

@@ -9,7 +9,7 @@ import type { AnalysisTheorySettings } from '../../../services/api';
 import { Advanced, GlanceRow, MeterBar, Takeaway, formatInt, type GlanceTone } from '../ui';
 import { pctText, radarGlance, type Sentence } from '../core/glance';
 import { useBenchmarkSection } from '../../../stats/benchmarkRows';
-import { fieldAxisValues, roleWindowSizes, type AxisKey, type PlayerRadarModel } from './radarModel';
+import { fieldAxisValues, roleWindowSizes, type AxisKey, type AxisRow } from './radarModel';
 
 /**
  * 玩家雷達 > 雷達圖 (2026-10-14 Edward：數字用表格、圖只留形狀有意義的)。
@@ -101,9 +101,19 @@ function shortAxis(key: AxisKey, v: number): string {
 
 const G = 'analytics.glance.radar';
 
+/** 畫雷達要的最少資料：名字與八個軸（真人的 PlayerRadarModel 就符合；AI騎士 用 utils/knightRadar 算同一組軸）。 */
+export interface RadarPanelModel {
+  player: { name: string };
+  axes: AxisRow[];
+}
+
+/**
+ * `knight` = true：這是 AI騎士 (擂台排行榜算出來的，utils/knightRadar)，不是真人。圖、長條、跟真人全體的對照都一樣，
+ * 只有文字換成騎士的：算不出來的軸寫「樣本不足」（任務結果、刺殺結果擂台沒記，另外說明）、每一項的定義寫騎士的算法。
+ */
 export default function RadarPanel({
-  model, settings,
-}: { model: PlayerRadarModel; settings: AnalysisTheorySettings }): JSX.Element {
+  model, settings, knight = false,
+}: { model: RadarPanelModel; settings: AnalysisTheorySettings; knight?: boolean }): JSX.Element {
   const { t } = useTranslation('common');
   const label = (k: AxisKey): string => t(`analytics.r6.radar.axes.${k}`);
   const { special, loyal } = roleWindowSizes(settings);
@@ -166,7 +176,7 @@ export default function RadarPanel({
               </ResponsiveContainer>
             </div>
           ) : (
-            <p className="px-3 py-10 text-center text-xs text-zinc-500">{t('analytics.r6.radar.tooFewAxes')}</p>
+            <p className="px-3 py-10 text-center text-xs text-zinc-500">{knight ? t(`${G}.knightTooFew`) : t('analytics.r6.radar.tooFewAxes')}</p>
           )}
         </div>
 
@@ -187,7 +197,9 @@ export default function RadarPanel({
               if (!row) {
                 return (
                   <GlanceRow key={a.key} label={dotted}>
-                    <p className="text-xs text-zinc-500">{t('analytics.r6.radar.pending')}</p>
+                    <p className="text-xs text-zinc-500" data-testid={knight ? 'knight-radar-pending' : undefined}>
+                      {knight ? t(`${G}.knightPending.${a.key}`) : t('analytics.r6.radar.pending')}
+                    </p>
                   </GlanceRow>
                 );
               }
@@ -206,7 +218,7 @@ export default function RadarPanel({
             })}
           </div>
           <p className="mt-2 text-[11px] leading-snug text-zinc-500">
-            {hasField && benchmarks ? t(`${G}.refLine`, { n: benchmarks.maxGames }) : t(`${G}.refLineNone`)}
+            {hasField && benchmarks ? t(knight ? `${G}.knightRefLine` : `${G}.refLine`, { n: benchmarks.maxGames }) : t(`${G}.refLineNone`)}
           </p>
         </section>
       </div>
@@ -218,11 +230,11 @@ export default function RadarPanel({
               {model.axes.map(a => (
                 <div key={a.key} className="sm:flex sm:gap-2">
                   <dt className="shrink-0 font-semibold text-zinc-100 sm:w-28">{label(a.key)}</dt>
-                  <dd className="min-w-0 text-zinc-300">{t(`${G}.def.${a.key}`, { special, loyal, games: settings.positionGames })}</dd>
+                  <dd className="min-w-0 text-zinc-300">{t(`${G}.${knight ? 'knightDef' : 'def'}.${a.key}`, { special, loyal, games: settings.positionGames })}</dd>
                 </div>
               ))}
             </dl>
-            <p className="text-zinc-500">{t(`${G}.note`)}</p>
+            <p className="text-zinc-500">{t(`${G}.${knight ? 'knightNote' : 'note'}`)}</p>
           </div>
         )}
       </Advanced>

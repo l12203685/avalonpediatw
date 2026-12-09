@@ -138,7 +138,7 @@ function fakeMirror() {
     }),
   };
 }
-const ENV = { DISCORD_BOT_TOKEN: 't', LOBBY_MIRROR_DISCORD_CHANNEL_ID: '1132901301802504242', LOBBY_MIRROR_LINE_GROUP_ID: 'Cgroup' };
+const ENV = { DISCORD_BOT_TOKEN: 't', LOBBY_MIRROR_DISCORD_CHANNEL_ID: '1132901301802504242', LOBBY_MIRROR_LINE_GROUP_ID: 'Cgroup', MESSAGE_BOARD: 'off' };
 
 describe('parseCorrectionText', () => {
   it('reads the id and the (multi-line) content; aliases and full-width slash', () => {

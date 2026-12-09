@@ -126,7 +126,7 @@ $$
 | 梅林座位分級 | 座位集合 | 基礎風險倍率 $\omega_{\text{seat}}$（初始假設值，待 Stage 1 校準） | 公開動態加權因子 $\phi_{\text{pub}}(\mathcal{H}_i)$（初始假設值，待 Stage 1 校準） |
 |---|---|---|---|
 | **Tier-S（高危強制首尾）** | `5家` | $1.60$ | 若 1-1～1-4 `5家` 被派次數 $= 0$，加乘 $1.25$；若 1-1～1-3 提議重疊度低（缺乏公開脈絡），再加乘 $1.15$ |
-| **Tier-M（次尾持湖位）** | `0家` | $1.15$ | 若第一湖宣告後場上仍無明顯第二嫌疑藍方，加乘 $1.10$ |
+| **Tier-M（次尾持湖位）** | `0家` | $1.15$ | 若第一湖宣告後場上仍無明顯第二嫌疑藍方（量化操作定義：公開視角下不含 `0家` 在內，尚無任一位其他藍方候選具備低於平均紅率之乾淨領隊／成功任務掩護，即擋刀牌數 $= 0$），加乘 $1.10$ |
 | **Tier-L（非尾家位）** | `1家`–`4家`、`6家`–`9家` | $1.00$ | 若自己已被前任隊長帶進成功任務，降權為 $0.85$（已有公開白身分掩護） |
 
 **單步暴露代價定義**：
@@ -263,12 +263,13 @@ $$
   | `R3`（未聽牌，1:1） | $0.40 \cdot \lambda_{\text{info},0}$ | 平衡過關與鎖定第 4–5 個好人 |
   | 聽牌局（$w_B = 2$ 或 $w_R = 2$）或 `R4`/`R5` | $0.00$ | **零探索**：全力收斂任務勝率，杜絕為換資訊送掉賽點 |
 
-- **IDS 資訊比率模式（進階對照變體）**：
-  於 `R1`–`R2` 非強制局與 `R3` 1:1 局面，可在可行集合內比較 IDS 資訊比率：
+- **IDS 資訊比率模式（進階對照變體；依 PR `#510` 審查修正退化問題）**：
+  於 `R1`–`R2` 非強制局與 `R3` 1:1 局面，可在可行集合內比較 IDS 資訊比率。注意若直接代入點估計遺憾 $\Delta(T) = \max_{T'} \text{EV}(T') - \text{EV}(T)$，當最高 EV 隊伍 $T^*$ 之 $\text{Cost}_{\text{exposure}}(T^*) = 0$（例如所有忠臣或零暴露梅林派隊）時，分子 $\Delta(T^*)^2 = 0$ 會使 $\Psi(T^*) = 0$ 永遠勝出，導致 `idsMode = 1` 退化為純 EV argmax 而完全不探索。
+  為貼近標準 Russo & Van Roy IDS 的後驗期望遺憾語意（在尚不確定壞人集合時，連最佳點估計動作的後驗遺憾亦非零），定義**後驗遺憾下界** $\tilde{\Delta}(T) = \max(\Delta(T),\, \delta_{\text{floor}})$（或直接代入後驗期望遺憾 $\mathbb{E}_{w \sim P_{\text{own}}}[\max_{T'} \text{EV}(T' \mid w) - \text{EV}(T \mid w)]$），於可行集合內最小化：
   $$
-  T_{\text{IDS}}^* = \arg\min_{T \in \mathcal{A}_{\text{iron}}^{\text{team}},\; \Delta(T) \le \Delta_{\max}} \frac{\Delta(T)^2 + \lambda_{\text{exp}} \cdot \text{Cost}_{\text{exposure}}(T)}{\text{EIG}_{\text{public}}(T) + \epsilon_{\text{ids}}}
+  T_{\text{IDS}}^* = \arg\min_{T \in \mathcal{A}_{\text{iron}}^{\text{team}},\; \Delta(T) \le \Delta_{\max}} \frac{\tilde{\Delta}(T)^2 + \lambda_{\text{exp}} \cdot \text{Cost}_{\text{exposure}}(T)}{\text{EIG}_{\text{public}}(T) + \epsilon_{\text{ids}}}
   $$
-  其中 $\Delta_{\max} = 0.08$（安全遺憾護欄，硬性防止為了高熵減而派出明顯高風險的髒隊）與 $\epsilon_{\text{ids}} = 0.05$（避免分母趨近零）皆為**初始假設值，待 Stage 1 校準**。此形式可作為 §5 Stage 1 之 A/B 對照組，直接比較線性拉格朗日 vs 非線性 IDS 資訊比率的實戰勝率與真人一致率。
+  其中 $\Delta_{\max} = 0.08$（安全遺憾護欄，硬性防止為了高熵減而派出明顯高風險的髒隊）、$\delta_{\text{floor}} = 0.02$（後驗遺憾下界，確保忠臣在近乎同分隊伍間會被高 $\text{EIG}_{\text{public}}$ 有效拉開，且在 $\Psi$ 同分時優先取較高 $\text{EIG}_{\text{public}}$）與 $\epsilon_{\text{ids}} = 0.05$（避免分母趨近零）皆為**初始假設值，待 Stage 1 校準**。PR-2 接線時須以此修正版實作 `scoreProposalsUnified`，確保 Stage 1 之 V4 消融在忠臣與梅林上皆具真實辨別力。
 
 ---
 
