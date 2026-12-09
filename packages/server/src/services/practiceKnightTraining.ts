@@ -13,7 +13,7 @@ import { getKnight, listKnights, type Knight } from '../arena/knights';
 import { collectPracticeSpots, fitPracticeLayer, PRACTICE_MIN_GAMES, replayGameFromPracticeRecord } from '../arena/practiceFit';
 import { layerKnobKeys } from '../arena/profile';
 import type { ReplayGame } from '../ai/benchmark/sheetsReplay';
-import { isUnfinishedRecord, type PracticeHistoryStore } from '../practice/PracticeHistoryStore';
+import { isMyKnightSelfRecord, isUnfinishedRecord, type PracticeHistoryStore } from '../practice/PracticeHistoryStore';
 import {
   getPlayerKnightsStore,
   normalizePlayerIdKey,
@@ -33,6 +33,11 @@ let historySource: (() => PracticeHistoryStore | null) | null = null;
 /** index.ts 接上 GameServer 的「我的練習局」（沒接 → 讀不到，回 unavailable）。 */
 export function setPracticeHistorySource(fn: (() => PracticeHistoryStore | null) | null): void {
   historySource = fn;
+}
+
+/** 目前接上的「我的練習局」（沒接 → null）。 */
+export function practiceHistorySource(): PracticeHistoryStore | null {
+  return historySource ? historySource() : null;
 }
 
 export interface PracticeTrainingDeps {
@@ -58,7 +63,8 @@ export function resetPracticeTrainingForTests(): void {
   busy = false;
 }
 
-function defaultKnightOf(rec: PlayerKnightRecord): Knight | null {
+/** 玩家騎士紀錄 → 名冊裡的官方騎士（「我的 AI 打 10 局」也用）。 */
+export function defaultKnightOf(rec: PlayerKnightRecord): Knight | null {
   if (rec.knightId) {
     const k = getKnight(rec.knightId);
     if (k?.profile) return k;
@@ -138,7 +144,8 @@ async function runRefit(
   const games: Array<{ game: ReplayGame; seat: number }> = [];
   for (const sum of summaries) {
     const stored = await history.get(sum.gameId);
-    if (!stored || stored.ownerKey !== ownerKey || isUnfinishedRecord(stored.record)) continue;
+    // 「我的 AI 打的局」不是真人資料，不進訓練（list() 本來就不列；這裡再擋一次）。
+    if (!stored || stored.ownerKey !== ownerKey || isUnfinishedRecord(stored.record) || isMyKnightSelfRecord(stored.record)) continue;
     const game = replayGameFromPracticeRecord(stored.record);
     if (game) games.push({ game, seat: stored.record.humanSeat });
   }

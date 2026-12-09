@@ -709,6 +709,12 @@ export interface SimEngineOptions {
    */
   answerSink?: (rows: SimWhyRow[]) => void;
   /**
+   * 每一次作答（不管有沒有寫為什麼）當下就交給這裡存（站長 2026-12-09：玩家選了什麼動作也要記錄；index.ts 接私人那份試算表
+   * 「模擬瓦作答紀錄」，answerLog.ts）。題目沒公布（/結束、閒置、重啟）也不會漏。公布時另外送一列「公布AI」（百科AI 的首選）。
+   * 不等它、不丟錯；沒給 = 不記。
+   */
+  choiceSink?: (rows: SimChoiceRow[]) => void;
+  /**
    * 每一題 /公布 拿來跟百科比的 AI騎士（名冊 id，先試的在前；站長 2026-12-01，見 chooseRevealKnights）。
    * 沒給 = 只列百科（測試的全題庫掃描不用每題都重派）。最多看 REVEAL_KNIGHT_SCAN_MAX 位。
    */
@@ -1258,6 +1264,12 @@ export class SimEngine {
    * 綁在一題上的回覆：commit 時更新 lastActiveAt（以及 `update` 的狀態）；送出過的事件由 handle() 記。
    * 代答的文字由呼叫端標好（算在長度裡）；這裡只計數。
    */
+  /** 作答紀錄交給 choiceSink（不等、不丟錯；存不進去不影響作答和公布）。 */
+  private emitChoice(row: SimChoiceRow): void {
+    if (!this.opts.choiceSink) return;
+    try { this.opts.choiceSink([row]); } catch { /* 存不進去不影響作答 */ }
+  }
+
   private reply(
     text: string,
     kind: SimReplyKind,
@@ -1404,6 +1416,7 @@ export class SimEngine {
       : formatKillAnswer(session.exerciseId, seat, t.coAnswer, privateNote(req));
     return this.reply(text, 'assassinate', t, now, () => {
       this.counts.kills += 1;
+      this.emitChoice(choiceRowOf(game, session, req, now, seatLabel(seat), undefined, game.assassinTargetSeat === undefined ? '' : seatLabel(game.assassinTargetSeat), game.assassinTargetSeat === undefined ? undefined : seat === game.assassinTargetSeat));
       try {
         void recordLearningCorpus(buildCorpusFromSimAnswer({
           game,
@@ -1436,7 +1449,10 @@ export class SimEngine {
     const text = hidesResults(req)
       ? formatAnswerAck(session.exerciseId, ordinalOf(kills.map((k) => k.by), by), kills.filter((k) => k.by === by).length + 1, t.coAnswer)
       : formatLakeAnswer(session.exerciseId, seat, !!why, t.coAnswer, privateNote(req));
-    return this.reply(text, 'assassinate', t, now, () => { this.counts.answers += 1; }, (s) => ({
+    return this.reply(text, 'assassinate', t, now, () => {
+      this.counts.answers += 1;
+      this.emitChoice(choiceRowOf(game, session, req, now, seatLabel(seat), why, seatLabel(game.lakes[session.lake as number].targetSeat), seat === game.lakes[session.lake as number].targetSeat));
+    }, (s) => ({
       kills: [...(s.kills ?? []), { target: seat, coAnswer: t.coAnswer, by, ...(why ? { why } : {}) }].slice(-SIM_ANSWERS_PER_DECISION_TOTAL),
       phase: 'answered',
     }));
@@ -1468,6 +1484,7 @@ export class SimEngine {
     return this.reply(text, 'propose', t, now, () => {
       this.counts.answers += 1;
       if (same) this.counts.sameAsReal += 1;
+      this.emitChoice(choiceRowOf(game, session, req, now, teamLabel(team), why, teamLabel(decision.teamSeats), same));
       try {
         void recordLearningCorpus(buildCorpusFromSimAnswer({
           game,
@@ -1650,6 +1667,16 @@ export class SimEngine {
         if (whyRows.length && this.opts.answerSink) {
           try { this.opts.answerSink(whyRows); } catch { /* 存不進去不影響公布 */ }
         }
+        // 作答紀錄（站長 2026-12-09）：公布時補一列百科AI 的首選，跟同一題的作答列用題號對。
+        const aiTop = ai?.picks[0];
+        if (aiTop) {
+          this.emitChoice({
+            ...choiceRowOf(game, current, req, this.now(), '', undefined, '', undefined),
+            by: '',
+            type: '公布AI',
+            aiPick: ai.kind === 'team' ? teamLabel(aiTop.seats) : seatLabel(aiTop.seats[0]),
+          });
+        }
         // 玩家回饋（feedback.ts）：記得這個聊天室剛公布了哪一題。
         const chatKey = chatKeyFor(req);
         this.recentReveals.delete(chatKey);
@@ -1744,6 +1771,62 @@ export interface SimWhyRow {
   by: string;
   answer: string;
   why: string;
+}
+
+/**
+ * 每一次作答（或公布時百科AI 的首選）存進私人那份試算表「模擬瓦作答紀錄」的一列（answerLog.ts）。
+ * 公開 repo、log 都不放答案或理由，只有筆數。
+ */
+export interface SimChoiceRow {
+  at: number;
+  exerciseId: string;
+  kind: string;
+  quiz: string;
+  seat: number;
+  /** 作答者（`平台:使用者` 的雜湊；沒有就空字串）。 */
+  by: string;
+  platform: SimPlatform;
+  /** 作答：`123`（派票）或 `3家`（刺、湖）；公布AI 列空白。 */
+  answer: string;
+  /** 沒寫就空白。 */
+  why: string;
+  /** 原局真人在這個點的選擇（題庫裡就有，不用另外算）；沒有就空白。 */
+  real: string;
+  sameAsReal?: boolean;
+  /** 百科AI 的首選：只有「公布AI」那一列有（作答當下拿不到，不另外跑 AI）。 */
+  aiPick: string;
+  /** 作答｜公布AI */
+  type: '作答' | '公布AI';
+}
+
+const seatLabel = (n: number): string => `${n === 10 ? 0 : n}家`;
+const teamLabel = (team: readonly number[]): string => team.map((x) => (x === 10 ? 0 : x)).join('');
+
+function choiceRowOf(
+  game: SimGame,
+  session: SimSession,
+  req: Pick<SimRequest, 'platform' | 'userId'>,
+  now: number,
+  answer: string,
+  why: string | undefined,
+  real: string,
+  sameAsReal: boolean | undefined,
+): SimChoiceRow {
+  return {
+    at: now,
+    exerciseId: session.exerciseId,
+    kind: whyKindOf(game, session),
+    quiz: session.quiz ?? '',
+    seat: session.seat,
+    by: answererKey(req),
+    platform: req.platform,
+    answer,
+    why: why ?? '',
+    real,
+    ...(sameAsReal === undefined ? {} : { sameAsReal }),
+    aiPick: '',
+    type: '作答',
+  };
 }
 
 function whyKindOf(game: SimGame, session: SimSession): string {
