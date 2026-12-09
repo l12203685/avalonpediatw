@@ -2630,7 +2630,30 @@
           "redMerlinKillRate": "As Red, in games where Blue completed three missions: share where Merlin was assassinated.",
           "experience": "Games played ÷ 10, capped at 100. Not a win rate, so it is not compared with everyone."
         },
-        "note": "Items that cannot be computed are not drawn (never shown as zero). The small text on each row is how many games the number uses."
+        "note": "Items that cannot be computed are not drawn (never shown as zero). The small text on each row is how many games the number uses.",
+        "knightNote": "Numbers come from the arena leaderboard; no extra simulation is run. Items that cannot be computed or have too few games are not drawn (never shown as zero). The small text on each row is how many games the number uses.",
+        "knightTooFew": "Fewer than three metrics can be drawn (not enough games); the numbers are on the right.",
+        "knightRefLine": "The white line = all human players (excluding casual players under {{n}} career games), the same reference as the player radar. Knights play one knight plus nine Encyclopedia AIs in the arena, not human games, so the comparison is rough.",
+        "knightPending": {
+          "winRate": "Not enough games",
+          "redWinRate": "Not enough games",
+          "blueMerlinProtect": "Not enough games (the arena records only win or loss, not mission or assassination results)",
+          "missionWinRate": "Not enough games (the arena records only win or loss, not mission or assassination results)",
+          "roleTheory": "Not enough games",
+          "positionTheory": "Not enough games",
+          "redMerlinKillRate": "Not enough games",
+          "experience": "Not enough games"
+        },
+        "knightDef": {
+          "winRate": "In the arena, how often the knight's own side wins (red and blue seats weighted by seat count).",
+          "redWinRate": "In arena games as Red, how often Red wins.",
+          "blueMerlinProtect": "As Blue, in games where Blue completed three missions: share where Merlin was not assassinated. The arena does not record assassination results yet, so this cannot be drawn.",
+          "missionWinRate": "How often the knight's own side wins the missions. The arena does not record mission results yet, so this cannot be drawn.",
+          "roleTheory": "Expected win rate when roles are dealt at normal 10-player odds: the knight's arena win rate in each of the seven roles (one knight plus nine Encyclopedia AIs, all configurations), Loyal Servant 4/10 and every other role 1/10.",
+          "positionTheory": "Expected win rate if all ten seats are equally likely: the average of the knight's arena win rate in each seat (seat 1 to seat 0).",
+          "redMerlinKillRate": "As the Assassin, in games where Blue completed three missions: share where Merlin was assassinated (Assassin seat only: that shot is the knight's own decision).",
+          "experience": "Arena games played ÷ 10, capped at 100. Most knights are at the cap; it only shows whether the knight has played, and is not compared with everyone."
+        }
       },
       "decisive": {
         "lead": "{{scope}}: when a Good player's vote alone decided whether the team went (a deciding vote), it was right {{rate}} of the time.",
