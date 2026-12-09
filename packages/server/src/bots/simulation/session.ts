@@ -98,9 +98,12 @@ import {
   lakeBranchUsageText,
   notBranchText,
   type BranchRevealInput,
+  type RevealInput,
   lakeOnlyText,
   lakeTargetText,
   noLakeText,
+  noPlayerText,
+  noPlayerSpotText,
   notLakeText,
   quizStartText,
   formatKillAnswer,
@@ -245,6 +248,8 @@ export interface SimSession {
   lake?: number;
   /** 2-5＋湖（2026-12-09）：/派 之後每一次分支作答（照順序）。只有 2-5＋湖 的題目有（lakeBranches.lakeBranchApplies）。 */
   branchLakes?: SimBranchLake[];
+  /** 玩家題（`/模擬 派西 HAO`，2026-12-09）：/公布 多印那位玩家當時實際派的隊。 */
+  player?: boolean;
   /** 每日思考題（dailyQuiz.ts）：哪一天哪一個時段（`2026-11-30#0`）。 */
   quiz?: string;
   startedAt: number;
@@ -1281,6 +1286,8 @@ export class SimEngine {
       else if (picked.reason === 'no-mid') text = noMidText(picked.round, picked.anyAttempt);
       else if (picked.reason === 'no-assassin') text = noAssassinText();
       else if (picked.reason === 'no-lake') text = noLakeText();
+      else if (picked.reason === 'no-player') text = noPlayerText();
+      else if (picked.reason === 'no-player-spot') text = noPlayerSpotText(picked.name, picked.role);
       else if (picked.reason === 'unknown-id') text = unknownIdText();
       else text = BANK_NOT_READY_TEXT;
       return { text, kind: 'select', commit: NOOP, sessionOpen: !!previous };
@@ -1349,6 +1356,7 @@ export class SimEngine {
           ...(picked.assassin ? { assassin: true } : {}),
           ...(lakeSpot ? { lake: lakeSpot.lake } : {}),
           ...(quiz ? { quiz: quiz.key } : {}),
+          ...(cmd.player !== undefined ? { player: true } : {}),
           startedAt: now,
           lastActiveAt: now,
           version: (previous?.version ?? 0) + 1,
@@ -1760,6 +1768,7 @@ export class SimEngine {
       ...(more.length ? { moreAiPicks: more } : {}),
       ...(session.lake !== undefined ? { lake: lakeRevealOf(game, session, t.coAnswer) } : {}),
       ...(branches ? { branches } : {}),
+      ...(session.player && !session.assassin && session.lake === undefined ? { playerSpot: playerSpotOf(game, session, events, seatNames) } : {}),
       platform: req.platform,
       coAnswer: t.coAnswer,
     });
@@ -1813,6 +1822,16 @@ export class SimEngine {
       },
     };
   }
+}
+
+/** 玩家題的 /公布：那位玩家這一次實際派的隊、有沒有出發、任務牌。 */
+function playerSpotOf(game: SimGame, session: SimSession, events: readonly PublicEvent[], seatNames?: readonly string[]): NonNullable<RevealInput['playerSpot']> {
+  const decision = events[eventIndexOfProposal(events, session.decision)] as ProposalEvent;
+  const quest = decision.approved
+    ? events.find((e): e is Extract<PublicEvent, { kind: 'quest' }> => e.kind === 'quest' && e.round === decision.round)
+    : undefined;
+  const name = seatNames?.[session.seat - 1]?.trim();
+  return { seat: session.seat, role: game.seatRoles[session.seat - 1], decision, ...(quest ? { quest } : {}), ...(name ? { name } : {}) };
 }
 
 /** Map 超過 `max` 筆就丟掉最早放進去的。 */

@@ -172,6 +172,9 @@ export function buildSlashCommands(): Array<Pick<SlashCommandBuilder, 'toJSON'>>
       )
       .addBooleanOption((o) =>
         o.setName(SIM_OPTIONS.HELP).setDescription('看全部指令的說明（不開題）/ Show the command list').setRequired(false)
+      )
+      .addStringOption((o) =>
+        o.setName(SIM_OPTIONS.PLAYER).setDescription('玩家暱稱（要跟角色一起）：抽他當那個角色派隊的局面 / Player nickname (with a role)').setRequired(false).setMaxLength(20)
       ),
 
     new SlashCommandBuilder()

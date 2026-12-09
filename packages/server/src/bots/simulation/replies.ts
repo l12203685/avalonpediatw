@@ -41,7 +41,7 @@
 
 import type { Role } from '@avalon/shared';
 import { COMMANDS, SIM_OPTIONS } from '../discord/config';
-import { ROLE_ZH, formatIntervalGroup, type BranchFails, type IntervalGroup } from './commands';
+import { ROLE_ZH, formatIntervalGroup, type BranchFails, type IntervalGroup, type SimRoleChoice } from './commands';
 import { SIM_HUMAN_SMALL_SAMPLE, SIM_REPLY_MAX_CHARS } from './config';
 import { hasHits, type Camp, type CampShare, type HumanAgg, type ProposalFeatures } from './human';
 import { RED_COUNT, type SimBeliefModel } from './logic';
@@ -1282,6 +1282,8 @@ export interface RevealInput {
   aiPicks?: AiPicks | null;
   /** 另外幾位 AI騎士 的前幾名（每一題都列，跟百科不同的才列；站長 2026-12-01，session.ts chooseRevealKnights）。 */
   moreAiPicks?: AiPicks[];
+  /** 玩家題（`/模擬 派西 HAO`）：那位玩家這一次實際派的隊；`name` = 牌譜紀錄裡的暱稱（對不到名字就沒有）。 */
+  playerSpot?: { seat: number; role: Role; name?: string; decision: ProposalEvent; quest?: Extract<PublicEvent, { kind: 'quest' }> };
   /** 湖中題：真人湖誰、宣告什麼、那一家其實是好是壞；1 對 1 時你湖誰。 */
   lake?: { holderSeat: number; realTarget: number; realRed: boolean; claim: 'good' | 'evil' | null; mine: { target: number; red: boolean; coAnswer: boolean } | null };
   /** 2-5＋湖（2026-12-09）：三種結果各湖誰、AI騎士、同處境真人、真人這一局。 */
@@ -1372,6 +1374,15 @@ export function seatNamesLine(names: readonly string[] | undefined, platform: Si
     .join(' ');
 }
 
+/** 玩家題 /公布 的一行：`真人 HAO（3家・派西維爾）派 469，通過出發，任務牌 oox（第 3 局第 2 次）`。 */
+export function playerSpotLine(s: NonNullable<RevealInput['playerSpot']>, platform: SimPlatform): string {
+  const d = s.decision;
+  const who = s.name ? `${platform === 'discord' ? escapeDiscord(s.name) : s.name}（${seatLabel(s.seat)}・${ROLE_ZH[s.role]}）` : `${seatLabel(s.seat)}（${ROLE_ZH[s.role]}）`;
+  let outcome = d.forced ? '第 5 次強制出發' : d.approved ? '通過出發' : '被否決';
+  if (s.quest) outcome += `，任務牌 ${'o'.repeat(s.quest.successCount)}${'x'.repeat(s.quest.failCount)}`;
+  return `真人 ${who}實際派 ${teamDigits(d.teamSeats)}，${outcome}（第 ${d.round} 局第 ${d.attempt} 次）`;
+}
+
 /**
  * /公布（Edward 2026-11-16：「給牌局連結就好」）：角色代碼、你的答案（幾好幾壞）、區間對答案、結果，
  * 加網站上這一局牌譜的連結；網站上沒有這一局（試算表裡比 DC 論壇早、或沒貼到論壇）就附文字牌譜。
@@ -1408,6 +1419,7 @@ export function formatReveal(input: RevealInput): string {
       parts.push({ text: `${l.mine.coAnswer ? '這題' : '你'}湖 ${seatLabel(l.mine.target)}（${l.mine.red ? '紅' : '好人'}）${l.mine.target === l.realTarget ? '＝真人' : ''}` });
     }
   }
+  if (input.playerSpot) parts.push({ text: playerSpotLine(input.playerSpot, input.platform) });
   // 站長 2026-11-26：現行百科AI 在這題那一刻會派的組合（前三種；只有一種就一種）。
   parts.push({ text: aiPicksLine(input.aiPicks) });
   for (const more of input.moreAiPicks ?? []) parts.push({ text: aiPicksLine(more) });
@@ -1446,7 +1458,7 @@ export function restartLostText(restartedAt: number): string {
 }
 export const BANK_NOT_READY_TEXT = '模擬瓦題庫還沒準備好，請稍後再試。';
 export const RATE_LIMITED_TEXT = '模擬指令太頻繁了，10 分鐘後再試。';
-export const START_USAGE = '用法：/模擬｜/模擬 角色 座位（例：/模擬 派西 2、/模擬 梅林、/模擬 7、/模擬 紅）｜/模擬 1-5～4-5、/模擬 4局、/模擬 5局（可以加角色）｜/模擬 刺殺｜/模擬 今天｜/模擬 湖（湖0／湖1／湖2）｜/模擬 題號（例：/模擬 K7Q2M 3-5、/模擬 K7Q2M 4家、/模擬 K7Q2M）｜/help 模擬';
+export const START_USAGE = '用法：/模擬｜/模擬 角色 座位（例：/模擬 派西 2、/模擬 梅林、/模擬 7、/模擬 紅）｜/模擬 角色 玩家（例：/模擬 派西 HAO）｜/模擬 1-5～4-5、/模擬 4局、/模擬 5局（可以加角色）｜/模擬 刺殺｜/模擬 今天｜/模擬 湖（湖0／湖1／湖2）｜/模擬 題號（例：/模擬 K7Q2M 3-5、/模擬 K7Q2M 4家、/模擬 K7Q2M）｜/help 模擬';
 export const PROPOSE_USAGE = '用法：/派 加座位，例如 /派 469 = 派 4、6、9家（0 家寫 0；4 6 9、4,6,9 也可以）';
 export const ASSASSINATE_USAGE = '用法：/刺 座位，例如 /刺 3（0 家寫 0）';
 export const INTERVAL_USAGE = '用法：/區間 789=2 460=1 = 7 8 9 裡有 2 紅、4 6 0 裡有 1 紅（也可以 7 8 9 *2、12=1-2、1 5 9 *1+、3 紅、5=好；各組可以重疊）';
@@ -1459,6 +1471,8 @@ const HELP_INTERVAL_WORDS = '（選填）檢查你自己的區間（7 8 9 裡 2 
 const HELP_END = '/結束\u3000不公布，直接結束';
 const HELP_ANALYSIS_WORDS = '剛剛那次 /派 的完整解讀（真人怎麼派、你放出的資訊、邏輯、同位置真人）';
 const HELP_MID_WORDS = '從那一局第 5 次（尾派）或第 5 局開始，坐那次的隊長（2-5、3-5 有篩；4局＝第 4 局忠臣當隊長的任何一次；可以加角色、座位）';
+/** 玩家題（站長 2026-12-09，scenario.playerSpotCondition）。 */
+const HELP_PLAYER_WORDS = '抽那位玩家當那個角色派隊的真實局面（紅方沒落後），/公布 看他怎麼派';
 /** 什麼都沒指定的 /模擬（2026-11-19：抽一局，從最值得想的 spot 開始，見 spotValue.ts）。 */
 const HELP_RANDOM_WORDS = '抽一局，從這局最值得想的地方開始（最後附同樣局面的其他局）';
 const HELP_KILL_WORDS = '刺殺題：你是刺客，紅方全部開牌、看完整局後 /刺 座位';
@@ -1486,6 +1500,7 @@ export const SIM_HELP_TEXT = [
   HELP_TITLE,
   `/模擬\u3000${HELP_RANDOM_WORDS}`,
   '/模擬 角色 座位\u3000指定角色或座位，例：/模擬 派西 2、/模擬 梅林、/模擬 7、/模擬 紅',
+  `/模擬 派西 HAO\u3000${HELP_PLAYER_WORDS}（/模擬 忠臣 ED 同理）`,
   `/模擬 1-5～4-5、/模擬 4局、/模擬 5局\u3000${HELP_MID_WORDS}`,
   `/模擬 刺殺\u3000${HELP_KILL_WORDS}（/刺 3）`,
   `/模擬 今天\u3000${HELP_TODAY_WORDS}`,
@@ -1509,6 +1524,7 @@ export const SIM_HELP_TEXT_DISCORD = [
   HELP_TITLE,
   `/${COMMANDS.SIM}\u3000${HELP_RANDOM_WORDS}`,
   `/${COMMANDS.SIM} ${SIM_OPTIONS.ROLE}:派西維爾 ${SIM_OPTIONS.SEAT}:2\u3000指定角色或座位（可以只選一個；${SIM_OPTIONS.ROLE}選 紅／藍 = 隨機紅方／藍方角色）`,
+  `/${COMMANDS.SIM} ${SIM_OPTIONS.ROLE}:派西維爾 ${SIM_OPTIONS.PLAYER}:HAO\u3000${HELP_PLAYER_WORDS}`,
   `/${COMMANDS.SIM} ${SIM_OPTIONS.STAGE}:3-5\u3000${HELP_MID_WORDS}；局面:刺殺 = ${HELP_KILL_WORDS}（/${COMMANDS.SIM_ASSASSINATE} ${SIM_OPTIONS.SEAT}:3）；局面:今天 = ${HELP_TODAY_WORDS}`,
   `/${COMMANDS.SIM} ${SIM_OPTIONS.STAGE}:湖\u3000${HELP_LAKE_WORDS}（/${COMMANDS.SIM_LAKE} ${SIM_OPTIONS.SEAT}:3 ${SIM_OPTIONS.WHY}:…）`,
   `/${COMMANDS.SIM_LAKE} ${SIM_OPTIONS.RESULT}:1 張失敗 ${SIM_OPTIONS.SEAT}:5\u3000${HELP_BRANCH_WORDS}`,
@@ -1617,6 +1633,17 @@ export function spacedExerciseId(exerciseId: string): string {
  */
 export function similarSpotsLine(exerciseIds: readonly string[]): string {
   return `同樣局面的其他局：${exerciseIds.map((id) => `/模擬 ${spacedExerciseId(id)}`).join('、')}`;
+}
+
+/** `/模擬 派西 HAO`：題庫牌譜裡沒有這個暱稱（不回顯輸入的字）。 */
+export function noPlayerText(): string {
+  return '題庫的牌譜裡找不到這位玩家（暱稱照網站戰績的寫法，不分大小寫）。';
+}
+
+/** 有這位玩家，但沒有符合的局面；名字用題庫裡的寫法。 */
+export function noPlayerSpotText(name: string, role?: SimRoleChoice): string {
+  const roleWords = role === 'red' ? '紅方' : role === 'blue' ? '藍方' : role ? ROLE_ZH[role] : '那個角色';
+  return `${name} 沒有當${roleWords}派隊、紅方沒落後的局面（第 n 局至少要 (n-1)/2 紅），換個角色試試。`;
 }
 
 export function noAssassinText(): string {

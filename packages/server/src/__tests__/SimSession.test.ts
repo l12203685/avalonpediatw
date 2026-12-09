@@ -498,7 +498,8 @@ describe('help and co-answering (2026-10-22, first real players)', () => {
     // 2026-11-21：多了「局號 位置」的題號寫法和群組作答不公開的說明。
     // 2026-11-27：多了湖中題（/模擬 湖、/湖）。
     // 2026-12-09：多了 2-5＋湖（/湖 全藍 3、/湖 1失敗 5）一行。
-    expect(SIM_HELP_TEXT.length).toBeLessThanOrEqual(1280);
+    // 2026-12-09：多了玩家題（/模擬 派西 HAO）一行。
+    expect(SIM_HELP_TEXT.length).toBeLessThanOrEqual(1360);
     for (const cmd of ['/分析', '/模擬 1-5～4-5', '/模擬 5局', '/模擬 刺殺', '/刺 3', '/模擬 今天', '術語：', '牌譜：']) expect(SIM_HELP_TEXT).toContain(cmd);
   });
 
@@ -515,7 +516,7 @@ describe('help and co-answering (2026-10-22, first real players)', () => {
     for (const lineOnly of ['/解答', '/模擬 題 ', '/派 469　', '/模擬 說明　']) expect(discord).not.toContain(lineOnly);
     // 2026-11-21：多了題號的「局號 位置」寫法和公開頻道作答只回給自己的說明。
     // 2026-11-27：多了湖中題和 /公布 騎士。
-    expect(discord.length).toBeLessThanOrEqual(1350);
+    expect(discord.length).toBeLessThanOrEqual(1430);
   });
 
   it('a member without an exercise answers the newest open one in a group; marked 代答, names nobody; the owner is told on start only', async () => {
