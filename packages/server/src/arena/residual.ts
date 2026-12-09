@@ -20,6 +20,7 @@
  * 權重存成 profile 的 `residual`（`{特徵名: 權重}`，沒寫的特徵 = 0），只有官方 AI騎士 可以帶（`profile.ts`）。
  */
 import { sampledQuestCard98 } from '../ai/Round98';
+import { loneRedR1Card99 } from '../ai/LoneRedR1Card99';
 import { AVALON_CONFIG } from '@avalon/shared';
 import type { AgentTuning } from '../ai/AgentTuning';
 import type { PlayerObservation } from '../ai/types';
@@ -573,7 +574,8 @@ export class ResidualPolicy {
     if (!w) return engineCard;
     const p = sigmoid(dot(w, QUEST_FEATURES, questFeatures(obs, engineCard)));
     // 第 98 回合 `overFail98b`：照機率抽（固定雜湊），不取最大值（關著 → null）。
-    return sampledQuestCard98(this.tuning, obs, p) ?? (p >= 0.5 ? 'fail' : 'success');
+    // `loneRedR1Card99`（LoneRedR1Card99.ts）：第 1 局落單的紅不取最大值（關著 → null，照原本）。
+    return loneRedR1Card99(this.tuning, obs, p, engineCard) ?? sampledQuestCard98(this.tuning, obs, p) ?? (p >= 0.5 ? 'fail' : 'success');
   }
 
   lakeTarget(obs: PlayerObservation, valid: readonly string[], engineTarget: string): string {

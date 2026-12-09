@@ -55,6 +55,7 @@ import {
   explainTeamVote,
   type DecisionExplanation,
 } from '../ai/explain';
+import { plainFallback } from '../ai/explainPlain';
 import { PRACTICE_LIMITS, PracticeSessions, sanitizeFlagNote } from '../practice/PracticeSessions';
 import {
   createPracticeReportWriter,
@@ -4994,6 +4995,12 @@ export class GameServer implements LiveSnapshotHost {
         suspects: ex.suspects,
         suspectsNote: ex.suspectsNote,
         knowledge: ex.knowledge,
+        // 白話理由（explainPlain.ts）：備援規則代打時不說成 AI 自己的判斷；心情不是平常時標在「所以」前面。
+        ...(ex.plain ? {
+          plain: input.source === 'fallback'
+            ? { ...ex.plain, choice: `${plainFallback()}（${action}）` }
+            : moodNote ? { ...ex.plain, choice: `${moodNote}${ex.plain.choice}` } : ex.plain,
+        } : {}),
         source: input.source,
       };
     } catch (err) {
