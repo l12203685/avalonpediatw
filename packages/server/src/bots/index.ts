@@ -608,6 +608,7 @@ export function buildBotStatus(): BotStatus {
   const lineBot = getLineBot();
   const mirror = getChatMirror();
   const simulation = simulationStatus();
+  const liveRestart = readLiveRestartStatus();
   const lineReplyQueue = mirror?.lineReplyQueueSize() ?? 0;
   return {
     generatedAt: new Date().toISOString(),
@@ -632,8 +633,9 @@ export function buildBotStatus(): BotStatus {
         simSessionsPersisted: simulation.sessions.persistence.configured && simulation.sessions.persistence.ready,
         pendingFeedbackRows: getInGameFeedback().heldFeedbackRows(),
         lineReplyQueue,
+        liveRestartConfigured: liveRestart?.configured === true,
       }),
-      restart: readLiveRestartStatus(),
+      restart: liveRestart,
     },
     discord: {
       enabled: !!process.env.DISCORD_BOT_TOKEN,

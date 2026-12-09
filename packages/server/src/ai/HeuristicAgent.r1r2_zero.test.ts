@@ -6,6 +6,10 @@ import { RoomManager } from '../game/RoomManager';
 import { HeuristicAgent } from './HeuristicAgent';
 import { SelfPlayEngine } from './SelfPlayEngine';
 import type { AvalonAgent, PlayerObservation } from './types';
+import { ForwardAgent } from './forward/ForwardAgent';
+import { IRON_TRACE } from './IronGate';
+import { isForwardRoutingActive } from './explain';
+import { consensusActRB } from './consensus/ConsensusTeam';
 
 /**
  * Edward 2026-04-24 batch 8 — R1-R2 zero-anomaly invariant.
@@ -263,33 +267,9 @@ describe('HeuristicAgent · batch 8 R1-R2 zero-anomaly assertion (100 games)', (
     for (let g = 0; g < GAMES; g++) {
       const { roomId, voteHistory } = await runOneR1R2Game(g);
 
-      // Edward batch 4 carve-out: `hasFailedMemberEarly` — when a
-      // proposed R2 team contains a member returning from a failed R1
-      // mission, good-side rejects are PUBLIC-EVIDENCE-driven (not
-      // private-role-driven) and therefore not role-leak anomalies.
-      // Batch 9 made R1 fail near-unconditionally (red-always-fail-on-
-      // mission invariant), so this carve-out fires on almost every
-      // game. See HeuristicAgent.ts `hasFailedMemberEarly` branch
-      // (batch 4 comment block) and EVIL_MISSION_ALWAYS_FAIL (batch 9).
-      const failedR1Members = new Set<string>();
-      const r1Quest = voteHistory.find(v => v.round === 1 && v.approved);
-      if (r1Quest) {
-        // If R1 team's mission resulted in fail, mark those members as
-        // failedR1Members. We approximate "failed" by checking whether
-        // R2 proposed teams produce rejects on returning members —
-        // simpler: look up questHistory via the room. Here we lack
-        // direct questHistory access post-game, but R1 mission record
-        // lives in voteHistory by attempt approval. Infer from
-        // subsequent R2 team composition + batch 9 guarantee: any R1
-        // approved team is a candidate failed team (batch 9 makes
-        // red-always-fail guarantee R1 fail whenever any red was on
-        // the approved team). To be safe, include all members from
-        // ANY approved R1 quest team — the `hasFailedMemberEarly`
-        // guard in HeuristicAgent.ts fires whenever ≥1 failed member
-        // appears, which we mirror conservatively here.
-        for (const m of r1Quest.team) failedR1Members.add(m);
-      }
-
+      // Issue #488 C：這裡原本有一條「第 2 局的隊含第 1 局任務隊員就不算」的豁免（batch 4 的 `hasFailedMemberEarly`）。它有兩個問題：
+      // (1) 寫成連第 1 局成功也算，等於第 2 局幾乎都不檢查；(2) 它對應的程式早就不在了——Edward 2026-04-30「R1R2 都先只能投正常票吧」
+      // 把基準路徑的第 1、2 局鎖成絕對正常票，明文取代那條例外（`HeuristicAgent.voteOnTeam` 的註解）。所以基準路徑這裡不留任何豁免。
       for (const v of voteHistory) {
         if (v.round > 2) continue;
         // Skip forced missions (5th proposal). Edward batch 8:
@@ -298,11 +278,6 @@ describe('HeuristicAgent · batch 8 R1-R2 zero-anomaly assertion (100 games)', (
         // agent-driven anomalies. Same invariant already codified in
         // selfplay_10p_1game.ts TSV renderer (attempt < 5 gate).
         if (v.attempt >= 5) continue;
-
-        // Batch 9 carve-out: R2 votes on a team that includes a returning
-        // failed-R1-mission member are evidence-driven, not role-leak
-        // anomalies. Exempt from the invariant (matches batch 4 guard).
-        if (v.round === 2 && v.team.some(m => failedR1Members.has(m))) continue;
 
         const teamSet = new Set(v.team);
         const innerBlacks: string[] = [];
@@ -342,3 +317,95 @@ describe('HeuristicAgent · batch 8 R1-R2 zero-anomaly assertion (100 games)', (
     expect(anomalies.length).toBe(0);
   }, 180_000);
 });
+
+// ── Issue #488 B／C — 正式路徑（ForwardAgent）的第 1、2 局異常票 ─────────────────────────────
+//
+// 上面那個測試走的是基準路徑（`actDirect()`）。正式站走的是 `act()` → ForwardAgent，它在基準的正常票之後還有好幾層會改票，
+// 這個測試直接在正式路徑上跑 5～10 人局，逐張檢查第 1、2 局（非強制）的異常票是哪一條規則投的。
+//
+// 站長的規則與文件明載的例外（`docs/ai/logic_first.md` D3、`docs/ai/iron_logic_full.md`）：
+//   - 2026-04-24「R1~R2 是不能有異常票的」；2026-04-30 鎖成絕對正常票；2026-10-14 維持。
+//   - 2026-11-04 改成**分階段解除**：① 忠臣用公開資訊、有把握時可以開（尾家外白 `loyalTailWhite`，軌跡字樣 D3 stage 1）；
+//     ② 梅林／派西維爾只在「同樣公開資訊下的忠臣也會開」的範圍內開（`mpTailWhite`，軌跡字樣 D3 stage 2）。
+//   - 表壞認定規則（2026-11-30）與鐵邏輯（2026-12-05）：公開確定的事實任何人都讀得到，第 1、2 局也成立（例如隊上有公開證明是紅的人就不贊成）。
+//   - 共識層的五格鐵規則（2026-12-05，`consensus/ConsensusTeam.ts`，只有 10 人局）：隊上有鐵紅／偏紅就反對，藍方在隊上也一樣（內黑）。
+//   - 強制局（第 5 次提議）不投票。
+// 除此之外的第 1、2 局異常票都算違反：尤其是用私人資訊開的（梅林靠看得到的紅「省時間」外白：5 人 600 局 256 張、全部是梅林），
+// 以及紅方做了忠臣不會做的事（第 67 回合的第 2 局內黑：機器人桌第 1、2 局的內黑 100% 是紅方）。
+describe('production path (ForwardAgent) · R1–R2 anomaly votes only where the owner\'s rulings allow them (Issue #488)', () => {
+  /** Seeded random stream whose position can be read (`state`), so a decision can be replayed from the same point. */
+  function mulberry32(seed: number): (() => number) & { state: () => number } {
+    let a = seed >>> 0;
+    const next = (): number => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    return Object.assign(next, { state: () => a });
+  }
+  const CONSENSUS = 'consensus layer (consensusLayerRB): a lean-red / iron-red seat on the team';
+  interface Anomaly { players: number; game: number; role: string; round: number; attempt: number; kind: 'inner black' | 'outer white'; rule: string }
+  /** The documented exceptions, by the rule the vote came from (the decision trace of a shadow replay). */
+  function allowed(a: Anomaly): boolean {
+    if (a.rule.includes('D3 stage 1')) return a.role === 'loyal' && a.kind === 'outer white';
+    if (a.rule.includes('D3 stage 2')) return (a.role === 'merlin' || a.role === 'percival') && a.kind === 'outer white';
+    if (a.rule === CONSENSUS) return a.players === 10 && a.kind === 'inner black' && ['loyal', 'percival', 'merlin'].includes(a.role);
+    return a.rule.includes(IRON_TRACE) || a.rule.includes('表壞認定規則');
+  }
+  async function scan(players: number, games: number): Promise<{ votes: number; anomalies: Anomaly[] }> {
+    const original = Math.random;
+    const anomalies: Anomaly[] = [];
+    let votes = 0;
+    try {
+      for (let g = 0; g < games; g++) {
+        const stream = mulberry32(4880000 + players * 1000 + g);
+        Math.random = stream;
+        const agents: AvalonAgent[] = Array.from({ length: players }, (_, i) => {
+          const inner = new HeuristicAgent(`P${i + 1}`);
+          return {
+            agentId: inner.agentId,
+            name: inner.name,
+            onGameStart: (obs: PlayerObservation) => inner.onGameStart(obs),
+            onGameEnd: (obs: PlayerObservation, won: boolean) => inner.onGameEnd(obs, won),
+            act: (obs: PlayerObservation) => {
+              const before = stream.state();
+              const action = inner.act(obs);
+              if (obs.gamePhase !== 'team_vote' || action.type !== 'team_vote' || (obs.currentRound ?? 1) > 2 || (obs.failCount ?? 0) >= 4) return action;
+              votes += 1;
+              const on = (obs.proposedTeam ?? []).includes(obs.myPlayerId);
+              if (on === action.vote) return action;
+              // Which rule cast it: the same decision replayed on a shadow agent from the same point of the random stream
+              // (on a copy: the game's own stream is untouched).
+              let rule = 'unknown';
+              try {
+                Math.random = mulberry32(before);
+                const d = new ForwardAgent(obs.myPlayerId, new HeuristicAgent(obs.myPlayerId, undefined, undefined, { ...inner.tuning })).decide(obs);
+                // `ForwardAgent.act` = `decide` + the consensus layer's vote step (it can only turn an approve into a reject).
+                const after = consensusActRB(inner.tuning, { ...obs, seatTeam: obs.seatTeam ?? obs.myTeam }, d.action);
+                const same = (x: typeof action): boolean => x.type === 'team_vote' && x.vote === action.vote;
+                rule = same(d.action) ? d.reasoningTrace.summary : same(after) ? CONSENSUS : `replay differs: ${d.reasoningTrace.summary}`;
+              } finally {
+                Math.random = stream;
+              }
+              anomalies.push({ players, game: g, role: obs.myRole, round: obs.currentRound ?? 1, attempt: (obs.failCount ?? 0) + 1, kind: on ? 'inner black' : 'outer white', rule });
+              return action;
+            },
+          };
+        });
+        await new SelfPlayEngine().runGame(agents, false);
+      }
+    } finally {
+      Math.random = original;
+    }
+    return { votes, anomalies };
+  }
+
+  // 5、6 人局梅林看得到全部紅方，是「省時間」外白出事的地方，所以局數放多一點；7 人以上主要看第 2 局。
+  it.each([[5, 40], [6, 25], [7, 10], [8, 10], [9, 10], [10, 16]])('%i players × %i games', async (players, games) => {
+    expect(isForwardRoutingActive()).toBe(true);
+    const { votes, anomalies } = await scan(players, games);
+    expect(votes).toBeGreaterThan(games * players * 2);
+    const bad = anomalies.filter((a) => !allowed(a));
+    const show = bad.slice(0, 8).map((a) => `game ${a.game} R${a.round}-P${a.attempt} ${a.role} ${a.kind}: ${a.rule}`).join('\n');
+    expect(bad.length, `${bad.length} R1–R2 anomaly vote(s) outside the documented exceptions (${players} players):\n${show}`).toBe(0);
+    // 第 1 局沒有任何公開資訊可以支持異常票：這批固定種子裡一張都不該有（梅林的 R1 外白就是 Issue #488 B）。
+    expect(anomalies.filter((a) => a.round === 1 && (a.role === 'merlin' || a.role === 'percival'))).toEqual([]);
+  }, 600_000);
+});
+

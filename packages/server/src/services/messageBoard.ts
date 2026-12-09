@@ -14,7 +14,7 @@
  * 原本三種回報（錯誤／建議／文章內容）與牌譜更正照舊不顯示暱稱。內容的 @提及 照舊換成 ○○（services/reportBoard.ts）。
  * 下架：在 DC 把那一則刪掉（網站最慢 5 分鐘後跟上）；整串可以照舊用 listCommunityReports --status 隱藏。
  *
- * 總開關 MESSAGE_BOARD（預設關，communityReports.messageBoardEnabled）。
+ * 總開關 MESSAGE_BOARD（預設開，MESSAGE_BOARD=off 才關，communityReports.messageBoardEnabled）。
  */
 import { findSamePlayerName } from '@avalon/shared';
 import {
