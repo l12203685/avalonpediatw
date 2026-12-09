@@ -147,7 +147,16 @@ export const SIM_OPTIONS = {
   KNIGHT: '騎士',
   /** /派 /湖 的一句為什麼（2026-11-27 出題學思考；只存私人那份試算表）。 */
   WHY: '為什麼',
+  /** /湖 結果:全藍｜1失敗｜2失敗（2026-12-09，2-5＋湖：你派的隊出任務是這個結果時湖誰；同 LINE 的 /湖 全藍 3）。 */
+  RESULT: '結果',
 } as const;
+
+/** /湖 結果: 的選項（2-5＋湖，bots/simulation/lakeBranches.ts）：value = 第 2 局幾張失敗。 */
+export const SIM_LAKE_RESULT_CHOICES: readonly { name: string; value: string }[] = [
+  { name: '全藍（0 張失敗）', value: '0' },
+  { name: '1 張失敗', value: '1' },
+  { name: '2 張失敗', value: '2' },
+];
 
 /** Option names of /補位 and /機器人補位 (bots/seatFiller). */
 export const SEAT_FILLER_OPTIONS = {
