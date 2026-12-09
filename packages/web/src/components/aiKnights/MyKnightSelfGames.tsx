@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Bot, Check, CheckCheck, ChevronRight, ClipboardList, Loader2, Pencil, RefreshCw, Undo2 } from 'lucide-react';
+import { ArrowLeft, Bot, Check, CheckCheck, ChevronRight, ClipboardList, GitBranch, Loader2, Pencil, RefreshCw, Undo2 } from 'lucide-react';
 import FullScoresheetLayout from '../FullScoresheetLayout';
 import { PracticeReviewBody } from '../practice/PracticeReviewPanel';
 import { scoresheetRoom } from '../practice/PracticeHistoryPanel';
@@ -10,20 +10,32 @@ import {
   markMyKnightSelfViewed,
   reviewMyKnightSelfItem,
   startMyKnightSelfGames,
+  type MyKnightBranchOutcome,
+  type MyKnightLineView,
+  type MyKnightPlayerAction,
   type MyKnightSelfGameSummary,
   type MyKnightSelfGameView,
   type MyKnightSelfStatus,
   type SelfReviewMark,
 } from '../../services/myKnight';
-import type { PracticeTraceEntry } from '../../services/practice';
+import type { PracticeTraceEntry, PracticeTracePayload } from '../../services/practice';
 import {
+  actionReady,
+  branchLabel,
+  branchNoteText,
+  branchOutcomeText,
+  compareAfterFork,
   gameReviewText,
+  initialActionFor,
   lastNoteText,
+  lineTree,
   MY_KNIGHT_SELF_BUTTON,
+  playerActionText,
   ROLE_ZH,
   seatZh,
   selfGamesHint,
   sortSelfGames,
+  stepWhere,
 } from '../../utils/myKnightSelf';
 
 function when(ms: number): string {
@@ -37,8 +49,9 @@ function when(ms: number): string {
 /**
  * 我的騎士頁：「讓我的 AI 打 10 局」（站長 2026-12-09 規格；伺服器 services/myKnightSelfGames.ts）。
  * 一批固定 10 局：1 席是你的 AI騎士、9 席百科AI，座位與角色每局隨機。你的 AI 每一步預設就是「確認沒問題（像我）」，
- * 不用逐步點；不像的按「改」→「我不會這樣（附我會怎麼做）」。每局看完按一次「這局看完了」，最新一批 10 局都按過才能再打下一批
- *（下一張 PR 起，玩家改出來的 if 世界線分支也要打完、按過「看完了」才算）。
+ * 不用逐步點；不像的按「改」→「我不會這樣（附我會怎麼做）」，還可以順便選「我會改成的動作」→ 開一條樹狀 if 世界線
+ *（同一副牌、同樣的 AI，從那一步照你改的接著打完）。每局看完按一次「這局看完了」，最新一批 10 局都按過才能再打下一批；
+ * 改出來的分支也要打完、按過「看完了」才算。
  * 打的時候每 4 秒重新讀一次進度。
  */
 export default function MyKnightSelfGames(): JSX.Element {
@@ -111,10 +124,11 @@ export default function MyKnightSelfGames(): JSX.Element {
       <p className="text-xs leading-relaxed text-zinc-300">
         讓你的 AI騎士 自己打 10 局：10 個座位裡 1 席是你的 AI騎士，另外 9 席是百科AI，你的 AI 坐哪一家、拿什麼角色每局隨機。
         打完後看你的 AI 每一步和理由：每一步預設就是「像我」，不用逐步點；不像你的，按那一步旁邊的「改」，寫下你會怎麼做。
+        想看看照你的打法會怎樣，可以順便選你會改成的動作（例如把 1-4 派的 1、4、9家 改成 4、7、8家），AI 會用同一副牌從那一步照你改的接著打完，變成這局的一條 if 世界線。
         每局看完按一次「這局看完了」。
       </p>
       <ul className="list-disc space-y-1 pl-4 text-[11px] leading-relaxed text-zinc-400">
-        <li>最新一批 10 局都按過「這局看完了」，才能再打下一批 10 局；整台伺服器一次只打一批，人多時要排隊。</li>
+        <li>最新一批 10 局都按過「這局看完了」，才能再打下一批 10 局；你改出來的 if 世界線也要打完、按過「看完了」才算。整台伺服器一次只打一批，人多時要排隊。</li>
         <li>改過的步（我不會這樣）會寫進練習回報，只用來檢查你的 AI 像不像你，不拿去訓練。</li>
         <li>這些局不是真人對局，不算進任何戰績、統計或訓練；只有你自己看得到，保留最近 {status?.keep ?? 20} 局。</li>
       </ul>
@@ -194,41 +208,124 @@ function GameRow({ game, pending, onOpen }: { game: MyKnightSelfGameSummary; pen
   );
 }
 
+/** 一條世界線（0 = 根局）在畫面上要用的東西。 */
+interface LineData {
+  id: number;
+  line: MyKnightLineView;
+  trace: PracticeTracePayload;
+  reviews: Record<string, SelfReviewMark>;
+  viewedAt?: number;
+  depth: number;
+  /** 分支：從哪一步分出去（這一步以前沿用父線，不能改）。 */
+  fromEntryId: number;
+}
+
+function linesOf(view: MyKnightSelfGameView): Map<number, LineData> {
+  const t = view.trace;
+  const info = view.myKnight;
+  const sheet = t.scoresheet;
+  const out = new Map<number, LineData>();
+  out.set(0, {
+    id: 0,
+    line: {
+      winner: t.winner as MyKnightLineView['winner'],
+      ...(t.endReason ? { endReason: t.endReason } : {}),
+      voteHistory: sheet?.voteHistory ?? [],
+      questHistory: sheet?.questHistory ?? [],
+      ladyOfTheLakeHistory: sheet?.ladyOfTheLakeHistory ?? [],
+      ...(sheet?.assassinTargetSeat ? { assassinTargetSeat: sheet.assassinTargetSeat } : {}),
+      entries: t.entries,
+    },
+    trace: t,
+    reviews: info.reviews,
+    viewedAt: info.viewedAt,
+    depth: 0,
+    fromEntryId: 0,
+  });
+  for (const b of info.branches) {
+    out.set(b.id, {
+      id: b.id,
+      line: b.line,
+      trace: {
+        ...t,
+        roomId: `${t.roomId}#${b.id}`,
+        winner: b.line.winner,
+        endReason: b.line.endReason,
+        entries: b.line.entries,
+        scoresheet: {
+          voteHistory: b.line.voteHistory,
+          questHistory: b.line.questHistory,
+          ladyOfTheLakeHistory: b.line.ladyOfTheLakeHistory,
+          ...(b.line.assassinTargetSeat ? { assassinTargetSeat: b.line.assassinTargetSeat } : {}),
+        },
+      },
+      reviews: b.reviews,
+      viewedAt: b.viewedAt,
+      depth: b.depth,
+      fromEntryId: b.fromEntryId,
+    });
+  }
+  return out;
+}
+
+const winnerZh = (w: MyKnightLineView['winner']): string => (w === 'good' ? '好人贏' : w === 'evil' ? '壞人贏' : '沒打完');
+
 function SelfGameDetail({ gameId, onBack, onChanged }: { gameId: string; onBack: () => void; onChanged: () => void }): JSX.Element {
   const [view, setView] = useState<MyKnightSelfGameView | null>(null);
-  const [reviews, setReviews] = useState<Record<string, SelfReviewMark>>({});
-  const [viewedAt, setViewedAt] = useState<number | null>(null);
+  const [lineId, setLineId] = useState(0);
   const [marking, setMarking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reloads, setReloads] = useState(0);
+  const reload = useCallback((): void => setReloads((n) => n + 1), []);
 
   useEffect(() => {
     const token = getStoredToken();
     if (!token) return undefined;
     let alive = true;
     fetchMyKnightSelfGame(token, gameId)
-      .then((v) => { if (alive) { setView(v); setReviews(v.myKnight.reviews); setViewedAt(v.myKnight.viewedAt ?? null); } })
+      .then((v) => { if (alive) { setView(v); setError(null); } })
       .catch((err: unknown) => { if (alive) setError(err instanceof Error ? err.message : '讀取失敗'); });
     return (): void => { alive = false; };
-  }, [gameId]);
+  }, [gameId, reloads]);
 
-  const sheet = useMemo(() => (view ? scoresheetRoom(view.trace) : null), [view]);
-  const onMarked = useCallback((key: string, mark: SelfReviewMark | null): void => {
-    setReviews((prev) => {
-      const next = { ...prev };
-      if (mark) next[key] = mark;
-      else delete next[key];
-      return next;
+  // 分支還在排隊或打：每 4 秒重新讀一次。
+  const jobs = view?.myKnight.branchJobs.length ?? 0;
+  useEffect(() => {
+    if (jobs === 0) return undefined;
+    const timer = window.setTimeout(reload, 4000);
+    return (): void => window.clearTimeout(timer);
+  }, [jobs, view, reload]);
+
+  const lines = useMemo(() => (view ? linesOf(view) : new Map<number, LineData>()), [view]);
+  const current = lines.get(lineId) ?? lines.get(0);
+  const sheet = useMemo(() => (current ? scoresheetRoom(current.trace) : null), [current]);
+
+  const onMarked = useCallback((line: number, key: string, mark: SelfReviewMark | null): void => {
+    setView((v) => {
+      if (!v) return v;
+      const apply = (r: Record<string, SelfReviewMark>): Record<string, SelfReviewMark> => {
+        const next = { ...r };
+        if (mark) next[key] = mark;
+        else delete next[key];
+        return next;
+      };
+      if (line === 0) return { ...v, myKnight: { ...v.myKnight, reviews: apply(v.myKnight.reviews) } };
+      return { ...v, myKnight: { ...v.myKnight, branches: v.myKnight.branches.map((b) => (b.id === line ? { ...b, reviews: apply(b.reviews) } : b)) } };
     });
   }, []);
 
   const markViewed = async (): Promise<void> => {
     const token = getStoredToken();
-    if (!token || marking) return;
+    if (!token || marking || !current) return;
     setMarking(true);
     setError(null);
     try {
-      const res = await markMyKnightSelfViewed(token, gameId);
-      setViewedAt(res.viewedAt);
+      const res = await markMyKnightSelfViewed(token, gameId, current.id || undefined);
+      setView((v) => {
+        if (!v) return v;
+        if (current.id === 0) return { ...v, myKnight: { ...v.myKnight, viewedAt: res.viewedAt, unviewed: res.unviewed } };
+        return { ...v, myKnight: { ...v.myKnight, unviewed: res.unviewed, branches: v.myKnight.branches.map((b) => (b.id === current.id ? { ...b, viewedAt: res.viewedAt } : b)) } };
+      });
       onChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : '沒有存成功');
@@ -247,7 +344,7 @@ function SelfGameDetail({ gameId, onBack, onChanged }: { gameId: string; onBack:
       <ArrowLeft size={14} aria-hidden="true" />回到我的 AI 打的局
     </button>
   );
-  if (!view) {
+  if (!view || !current) {
     return (
       <section className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/80 p-3 sm:p-4">
         {back}
@@ -256,22 +353,115 @@ function SelfGameDetail({ gameId, onBack, onChanged }: { gameId: string; onBack:
     );
   }
   const info = view.myKnight;
-  const changed = Object.keys(reviews).length;
-  const actions = (entry: PracticeTraceEntry): JSX.Element => (
-    <StepChange gameId={gameId} id={entry.id} mark={reviews[`e${entry.id}`]} onMarked={onMarked} />
-  );
-  const viewedLine = viewedAt ? `已看完（${when(viewedAt)}）${changed > 0 ? `，改了 ${changed} 步` : ''}` : `還沒按「這局看完了」${changed > 0 ? `（改了 ${changed} 步）` : ''}`;
+  const isRoot = current.id === 0;
+  const branch = isRoot ? null : info.branches.find((b) => b.id === current.id) ?? null;
+  const parent = branch ? lines.get(branch.parent) ?? null : null;
+  const forkEntry = branch && parent ? parent.line.entries.find((e) => e.id === branch.fromEntryId) ?? null : null;
+  const compare = branch && parent && forkEntry ? compareAfterFork(parent.line, branch.line, forkEntry.round) : null;
+  const changed = Object.keys(current.reviews).length;
+  const canBranchHere = current.depth < info.limits.maxDepth && info.branches.length + info.branchJobs.length < info.limits.maxBranches;
+  const branchBlocked = current.depth >= info.limits.maxDepth
+    ? `這條已經是第 ${info.limits.maxDepth} 層的世界線，不能再分支（改動照樣記）。`
+    : `這局已經有 ${info.limits.maxBranches} 條 if 世界線（含還在打的），不能再分支（改動照樣記）。`;
+
+  const actions = (entry: PracticeTraceEntry): JSX.Element => {
+    if (!isRoot && entry.id < current.fromEntryId) return <p className="text-[11px] text-zinc-500">分歧之前，跟上一條世界線一樣。</p>;
+    if (!isRoot && entry.id === current.fromEntryId) return <p className="text-[11px] text-sky-300">這一步是你改的動作，之後從這裡重打。</p>;
+    return (
+      <StepChange
+        key={`${current.id}-${entry.id}`}
+        gameId={gameId}
+        line={current.id}
+        entry={entry}
+        mark={current.reviews[`e${entry.id}`]}
+        canBranch={canBranchHere}
+        branchBlocked={branchBlocked}
+        limits={info.limits}
+        onMarked={onMarked}
+        onQueued={reload}
+      />
+    );
+  };
+  const viewedLine = current.viewedAt
+    ? `已看完（${when(current.viewedAt)}）${changed > 0 ? `，改了 ${changed} 步` : ''}`
+    : `還沒按「看完了」${changed > 0 ? `（改了 ${changed} 步）` : ''}`;
+  const tree = lineTree(info.branches);
+  const note = branchNoteText(info.branchNote);
+
   return (
     <section className="space-y-3" data-testid="my-knight-self-detail">
       <div className="flex flex-wrap items-center gap-2">
         {back}
         <h2 className="text-sm font-bold text-white">第 {info.index} 局 · 你的 AI：{seatZh(info.knightSeat)}</h2>
-        <span className={`text-xs ${viewedAt ? 'text-emerald-300' : 'text-amber-300'}`} data-testid="my-knight-self-viewed-state">{viewedLine}</span>
+        <span className={`text-xs ${info.unviewed > 0 ? 'text-amber-300' : 'text-emerald-300'}`} data-testid="my-knight-self-unviewed">
+          {info.unviewed > 0 ? `這局還有 ${info.unviewed} 條世界線沒看完` : '這局都看完了'}
+        </span>
       </div>
+
+      {(info.branches.length > 0 || info.branchJobs.length > 0 || note) && (
+        <section className="space-y-1.5 rounded-lg border border-sky-800/60 bg-sky-950/20 p-2.5" data-testid="my-knight-self-lines">
+          <h3 className="flex items-center gap-1.5 text-sm font-bold text-sky-200"><GitBranch size={14} aria-hidden="true" />世界線</h3>
+          <ul className="space-y-1">
+            {tree.map(({ id, depth }) => {
+              const d = lines.get(id);
+              if (!d) return null;
+              const b = info.branches.find((x) => x.id === id);
+              const parentEntries = b ? lines.get(b.parent)?.line.entries ?? [] : [];
+              const selected = id === current.id;
+              return (
+                <li key={id} style={{ paddingLeft: `${depth * 16}px` }}>
+                  <button
+                    type="button"
+                    onClick={() => setLineId(id)}
+                    className={`flex w-full flex-wrap items-center gap-x-2 gap-y-0.5 rounded border px-2 py-1 text-left text-[12px] ${selected ? 'border-sky-400 bg-sky-900/50 text-white' : 'border-zinc-700 bg-zinc-900/70 text-zinc-200 hover:bg-zinc-800'}`}
+                    data-testid="my-knight-self-line"
+                  >
+                    <span className="font-semibold">{b ? branchLabel(b, parentEntries) : '原本這局'}</span>
+                    <span className="text-[11px] text-zinc-400">{winnerZh(d.line.winner)}</span>
+                    <span className={`text-[11px] ${d.viewedAt ? 'text-emerald-300' : 'text-amber-300'}`}>{d.viewedAt ? '已看完' : '還沒看完'}</span>
+                  </button>
+                </li>
+              );
+            })}
+            {info.branchJobs.map((j) => (
+              <li key={`job-${j.parent}-${j.fromEntryId}`} className="flex items-center gap-1.5 text-[11px] text-sky-200">
+                <Loader2 size={12} className="animate-spin" aria-hidden="true" />
+                {j.state === 'running' ? 'AI 正在照你改的打這條世界線…' : '這條世界線排隊中…'}
+              </li>
+            ))}
+          </ul>
+          {note && <p className="text-[11px] text-amber-300">{note}</p>}
+          <p className="text-[11px] text-zinc-500">每局最多 {info.limits.maxBranches} 條 if 世界線、最多 {info.limits.maxDepth} 層；每一條都要按過「看完了」。</p>
+        </section>
+      )}
+
+      {branch && compare && forkEntry && (
+        <section className="space-y-2 rounded-lg border border-zinc-700 bg-zinc-900/80 p-2.5" data-testid="my-knight-self-compare">
+          <h3 className="text-sm font-bold text-zinc-100">分歧之後比一比</h3>
+          <p className="text-[11px] text-zinc-400">
+            {stepWhere(forkEntry)}：上一條線是「{forkEntry.action}」，這條改成「{playerActionText(branch.playerAction)}」{branch.note ? `（${branch.note}）` : ''}。
+          </p>
+          <table className="w-full text-[12px]">
+            <thead>
+              <tr className="text-zinc-400"><th className="py-0.5 text-left font-normal">回合</th><th className="py-0.5 text-left font-normal">上一條線</th><th className="py-0.5 text-left font-normal">這條線</th></tr>
+            </thead>
+            <tbody>
+              {compare.rows.map((r) => (
+                <tr key={r.round} className={r.parent !== r.branch ? 'text-amber-200' : 'text-zinc-200'}>
+                  <td className="py-0.5">第 {r.round} 回合</td><td className="py-0.5">{r.parent}</td><td className="py-0.5">{r.branch}</td>
+                </tr>
+              ))}
+              <tr className={`font-semibold ${compare.winner.parent !== compare.winner.branch ? 'text-amber-200' : 'text-zinc-100'}`}>
+                <td className="py-0.5">結果</td><td className="py-0.5">{compare.winner.parent}</td><td className="py-0.5">{compare.winner.branch}</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+      )}
 
       {sheet && (
         <section className="space-y-2 rounded-lg border border-zinc-700 bg-zinc-900/80 p-2 sm:p-3">
-          <h3 className="flex items-center gap-1.5 text-sm font-bold text-amber-200"><ClipboardList size={14} aria-hidden="true" />派票紀錄</h3>
+          <h3 className="flex items-center gap-1.5 text-sm font-bold text-amber-200"><ClipboardList size={14} aria-hidden="true" />派票紀錄{isRoot ? '' : `（分支 ${current.id}）`}</h3>
           <p className="text-[11px] leading-relaxed text-zinc-400">
             {seatZh(info.knightSeat)} 是你的 AI騎士（{info.knightName}），其他 9 家都是百科AI；百科AI 的動作只在這張表裡。
           </p>
@@ -280,13 +470,15 @@ function SelfGameDetail({ gameId, onBack, onChanged }: { gameId: string; onBack:
       )}
 
       <p className="text-[11px] leading-relaxed text-zinc-400">
-        下面是你的 AI 每一步和理由。每一步預設就是「像我」；不像你的，按那一步的「改」，寫下你會怎麼做（會寫進練習回報，只當驗證、不拿去訓練）。
+        下面是你的 AI 每一步和理由。每一步預設就是「像我」；不像你的，按那一步的「改」，寫下你會怎麼做（會寫進練習回報，只當驗證、不拿去訓練），
+        也可以選你會改成的動作，開一條 if 世界線。
       </p>
-      <PracticeReviewBody trace={view.trace} currentPlayerId="" hideHistoryNote entryActions={actions} />
+      <PracticeReviewBody key={current.id} trace={current.trace} currentPlayerId="" hideHistoryNote entryActions={actions} />
 
       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-900/80 p-2.5" data-testid="my-knight-self-viewed">
-        {viewedAt ? (
-          <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-300"><CheckCheck size={14} aria-hidden="true" />這局看完了</span>
+        <span className={`text-xs ${current.viewedAt ? 'text-emerald-300' : 'text-amber-300'}`} data-testid="my-knight-self-viewed-state">{viewedLine}</span>
+        {current.viewedAt ? (
+          <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-300"><CheckCheck size={14} aria-hidden="true" />{isRoot ? '這局看完了' : '這條世界線看完了'}</span>
         ) : (
           <button
             type="button"
@@ -295,10 +487,10 @@ function SelfGameDetail({ gameId, onBack, onChanged }: { gameId: string; onBack:
             className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-bold text-black hover:bg-emerald-400 disabled:opacity-60"
             data-testid="my-knight-self-mark-viewed"
           >
-            {marking ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <CheckCheck size={14} aria-hidden="true" />}這局看完了
+            {marking ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <CheckCheck size={14} aria-hidden="true" />}{isRoot ? '這局看完了' : '這條世界線看完了'}
           </button>
         )}
-        <span className="text-[11px] text-zinc-400">一局按一次；這一批 10 局都按過，才能再打下一批。按過之後還是可以回來改步驟。</span>
+        <span className="text-[11px] text-zinc-400">一條按一次；這一批 10 局和每一條 if 世界線都按過，才能再打下一批。按過之後還是可以回來改步驟。</span>
         {error && <span className="text-[11px] text-rose-300">{error}</span>}
       </div>
     </section>
@@ -307,19 +499,27 @@ function SelfGameDetail({ gameId, onBack, onChanged }: { gameId: string; onBack:
 
 /**
  * 一步旁邊的「改」：預設就是「像我」；按「改」寫下「我不會這樣（我會怎麼做）」→ 存起來、寫進練習回報。改過的可以再改或撤回。
- * `branch` = 樹狀 if 世界線的分支編號（下一張 PR；0 或不給 = 根局）。
+ * 也可以選「我會改成的動作」→ 開一條樹狀 if 世界線（`line` = 這一步在哪條世界線上，0 = 根局）。
  */
-function StepChange({ gameId, branch, id, mark, onMarked }: {
+function StepChange({ gameId, line, entry, mark, canBranch, branchBlocked, limits, onMarked, onQueued }: {
   gameId: string;
-  branch?: number;
-  id: number;
+  line: number;
+  entry: PracticeTraceEntry;
   mark?: SelfReviewMark;
-  onMarked: (key: string, mark: SelfReviewMark | null) => void;
+  canBranch: boolean;
+  branchBlocked: string;
+  limits: { maxBranches: number; maxDepth: number };
+  onMarked: (line: number, key: string, mark: SelfReviewMark | null) => void;
+  onQueued: () => void;
 }): JSX.Element {
+  const initial = useMemo(() => initialActionFor(entry), [entry]);
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState(mark?.note ?? '');
+  const [fork, setFork] = useState(false);
+  const [action, setAction] = useState<MyKnightPlayerAction | null>(initial);
   const [sending, setSending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const ready = action ? actionReady(action, entry) : { ok: false, same: true };
 
   const send = async (verdict: 'like' | 'unlike'): Promise<void> => {
     const token = getStoredToken();
@@ -328,14 +528,30 @@ function StepChange({ gameId, branch, id, mark, onMarked }: {
       setMessage('請寫下你會怎麼做');
       return;
     }
+    if (verdict === 'unlike' && fork && action && !ready.ok) {
+      setMessage(`要選 ${(entry.detail.team ?? []).length} 家`);
+      return;
+    }
     setSending(true);
     setMessage(null);
     try {
-      const res = await reviewMyKnightSelfItem(token, gameId, { ...(branch ? { branch } : {}), id, verdict, ...(verdict === 'unlike' ? { note: note.trim() } : {}) });
-      onMarked(`e${id}`, res.mark);
+      const withAction = verdict === 'unlike' && fork && action && canBranch;
+      const res = await reviewMyKnightSelfItem(token, gameId, {
+        ...(line ? { branch: line } : {}),
+        id: entry.id,
+        verdict,
+        ...(verdict === 'unlike' ? { note: note.trim() } : {}),
+        ...(withAction ? { action } : {}),
+      });
+      onMarked(line, `e${entry.id}`, res.mark);
       setOpen(false);
       if (!res.mark) setNote('');
-      if (res.reportSaved === false) setMessage('改好了；練習回報目前寫不進去，改動照樣存了。');
+      const parts = [
+        res.reportSaved === false ? '改好了；練習回報目前寫不進去，改動照樣存了。' : null,
+        branchOutcomeText(res.branch as MyKnightBranchOutcome | undefined, limits),
+      ].filter(Boolean);
+      setMessage(parts.length > 0 ? parts.join(' ') : null);
+      if (res.branch === 'queued') onQueued();
     } catch (err) {
       setMessage(err instanceof Error ? err.message : '沒有存成功');
     } finally {
@@ -389,6 +605,22 @@ function StepChange({ gameId, branch, id, mark, onMarked }: {
             placeholder="你會怎麼做？（例如：我會反對，因為 3家 剛出過失敗）"
             className="w-full rounded border border-zinc-700 bg-black/70 px-2 py-1 text-[12px] text-white placeholder-zinc-500 focus:border-zinc-400 focus:outline-none"
           />
+          {initial && (
+            canBranch ? (
+              <div className="space-y-1.5 rounded border border-sky-800/60 bg-sky-950/20 p-2">
+                <label className="flex items-center gap-1.5 text-[11px] text-sky-200">
+                  <input type="checkbox" checked={fork} onChange={(e) => setFork(e.target.checked)} />
+                  照我改的動作開一條 if 世界線（同一副牌、同樣的 AI，從這一步接著打完）
+                </label>
+                {fork && action && (
+                  <ActionPicker entry={entry} action={action} onChange={setAction} />
+                )}
+                {fork && ready.same && <p className="text-[11px] text-zinc-500">跟原本一樣的話不會開新的世界線。</p>}
+              </div>
+            ) : (
+              <p className="text-[11px] text-zinc-500">{branchBlocked}</p>
+            )
+          )}
           <button
             type="button"
             disabled={sending}
@@ -401,4 +633,59 @@ function StepChange({ gameId, branch, id, mark, onMarked }: {
       )}
     </div>
   );
+}
+
+const SEATS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+
+/** 選「我會改成的動作」：派隊選幾家、投票贊成反對、任務成功失敗、湖誰、宣告什麼、刺誰。 */
+function ActionPicker({ entry, action, onChange }: {
+  entry: PracticeTraceEntry;
+  action: MyKnightPlayerAction;
+  onChange: (a: MyKnightPlayerAction) => void;
+}): JSX.Element {
+  const chip = (active: boolean): string => `rounded border px-2 py-0.5 text-[11px] font-semibold ${active ? 'border-sky-400 bg-sky-800/70 text-white' : 'border-zinc-600 bg-zinc-900 text-zinc-300 hover:bg-zinc-800'}`;
+  const choice = <T,>(options: Array<[T, string]>, value: T, set: (v: T) => void): JSX.Element => (
+    <div className="flex flex-wrap gap-1">
+      {options.map(([v, label]) => (
+        <button key={label} type="button" className={chip(v === value)} onClick={() => set(v)}>{label}</button>
+      ))}
+    </div>
+  );
+  switch (action.kind) {
+    case 'team_propose': {
+      const need = (entry.detail.team ?? []).length;
+      const team = action.team ?? [];
+      const toggle = (seat: number): void => {
+        const next = team.includes(seat) ? team.filter((x) => x !== seat) : [...team, seat];
+        onChange({ ...action, team: next.sort((a, b) => a - b) });
+      };
+      return (
+        <div className="space-y-1">
+          <p className="text-[11px] text-zinc-400">選 {need} 家（已選 {team.length} 家）</p>
+          <div className="flex flex-wrap gap-1">
+            {SEATS.map((seat) => (
+              <button key={seat} type="button" className={chip(team.includes(seat))} onClick={() => toggle(seat)}>{seatZh(seat)}</button>
+            ))}
+          </div>
+        </div>
+      );
+    }
+    case 'team_vote':
+      return choice<boolean>([[true, '贊成'], [false, '反對']], action.vote ?? true, (vote) => onChange({ ...action, vote }));
+    case 'quest_card':
+      return choice<'success' | 'fail'>([['success', '出成功'], ['fail', '出失敗']], action.card ?? 'success', (card) => onChange({ ...action, card }));
+    case 'lake_declare':
+      return choice<'good' | 'evil' | null>([['good', '宣告好人'], ['evil', '宣告壞人'], [null, '不公開']], action.claim ?? null, (claim) => onChange({ ...action, claim }));
+    case 'lake_target':
+    case 'assassinate':
+      return (
+        <div className="flex flex-wrap gap-1">
+          {SEATS.filter((seat) => seat !== entry.botSeat).map((seat) => (
+            <button key={seat} type="button" className={chip(action.target === seat)} onClick={() => onChange({ ...action, target: seat })}>{seatZh(seat)}</button>
+          ))}
+        </div>
+      );
+    default:
+      return <></>;
+  }
 }

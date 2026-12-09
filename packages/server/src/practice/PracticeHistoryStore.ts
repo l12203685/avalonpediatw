@@ -86,6 +86,7 @@ export interface MyKnightActionLogItem {
   d: number;
   seat: number;
   kind: PracticeDecisionKind;
+  /** 派隊：照隊長選的順序（不排序；重播要一模一樣）。 */
   team?: number[];
   vote?: boolean;
   card?: 'success' | 'fail';
@@ -108,7 +109,7 @@ export interface MyKnightLine {
 }
 
 /**
- * 樹狀 if 世界線的一個分支（下一張 PR 才會產生；這張先把位置留好，門檻已經會算分支）：
+ * 樹狀 if 世界線的一個分支（`services/myKnightSelfGames.ts` `runBranch`）：
  * 從 `parent`（0 = 根局）那條線上玩家騎士的一步（`fromEntryId`／第 `fromDecision` 個決定）改成玩家給的動作，接著打完。
  * 分支要打完（`line.winner` 有值）、玩家按過「看完了」（`viewedAt`）才算看完；還沒打完的分支也擋門檻。
  * 分歧點之後的騎士步驟可以再改（`reviews` 的鍵是 `e{entry id}`，只算 `d` > `fromDecision` 的步）。
@@ -147,7 +148,7 @@ export interface MyKnightSelfInfo {
   viewedAt?: number;
   /** 根局的完整動作紀錄（所有座位）。 */
   actionLog: MyKnightActionLogItem[];
-  /** 樹狀 if 世界線的分支（這張 PR 一律是空的）。 */
+  /** 樹狀 if 世界線的分支（最多 `MY_KNIGHT_MAX_BRANCHES` 個、`MY_KNIGHT_MAX_DEPTH` 層）。 */
   branches: MyKnightBranch[];
 }
 
@@ -270,6 +271,31 @@ export function myKnightUnviewedLines(rec: Pick<PracticeGameRecord, 'myKnight'>)
   const out = info.viewedAt ? [] : ['root'];
   for (const b of info.branches ?? []) if (!b.viewedAt || !b.line.winner) out.push(`b${b.id}`);
   return out;
+}
+
+/** 樹狀 if 世界線：一局最多幾個分支、最多幾層（從根局分出去是第 1 層，從分支再分出去是第 2 層）。 */
+export const MY_KNIGHT_MAX_BRANCHES = 3;
+export const MY_KNIGHT_MAX_DEPTH = 2;
+
+/** 一局（或一個分支打出來的那一局）的世界線資料。 */
+export function myKnightLineOf(rec: PracticeGameRecord): MyKnightLine {
+  return {
+    winner: rec.winner,
+    ...(rec.endReason ? { endReason: rec.endReason } : {}),
+    voteHistory: rec.voteHistory,
+    questHistory: rec.questHistory,
+    ladyOfTheLakeHistory: rec.ladyOfTheLakeHistory,
+    ...(rec.assassinTargetSeat ? { assassinTargetSeat: rec.assassinTargetSeat } : {}),
+    entries: rec.entries,
+    actionLog: rec.myKnight?.actionLog ?? [],
+  };
+}
+
+/** `branch` 那條世界線（0 = 根局）；沒有這個分支 → null。 */
+export function myKnightLineById(rec: PracticeGameRecord, branch: number): { line: MyKnightLine; depth: number; fromDecision: number } | null {
+  if (branch === 0) return { line: myKnightLineOf(rec), depth: 0, fromDecision: 0 };
+  const br = rec.myKnight?.branches?.find((b) => b.id === branch);
+  return br ? { line: br.line, depth: br.depth, fromDecision: br.fromDecision } : null;
 }
 
 /** 這一局沒打完嗎（舊紀錄沒有 status → 已完成）。 */

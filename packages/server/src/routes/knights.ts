@@ -14,7 +14,8 @@
  *   - `GET  /api/knights/me/self-games`       需登入：「讓我的 AI 打 10 局」的狀態（排隊／進行中／看完門檻）與保留著的局（只有自己的；`services/myKnightSelfGames.ts`）
  *   - `POST /api/knights/me/self-games`       需登入、已核准：開始一批 10 局（背景跑；上一批每一局都按過「這局看完了」才能按）
  *   - `GET  /api/knights/me/self-games/:id`   需登入：打開自己的一局（牌譜、玩家騎士每一步與理由、改過的步、看完了沒）
- *   - `POST /api/knights/me/self-games/:id/review` 需登入：改騎士的一步（我不會這樣＋我會怎麼做，寫進練習回報、只當驗證）或撤回（回到預設的像我）
+ *   - `POST /api/knights/me/self-games/:id/review` 需登入：改騎士的一步（我不會這樣＋我會怎麼做，寫進練習回報、只當驗證）或撤回（回到預設的像我）；
+ *                                                 附上動作 → 開一條樹狀 if 世界線（從那一步換成這個動作接著打完）
  *   - `POST /api/knights/me/self-games/:id/viewed` 需登入：「這局看完了」（一局一次）
  *   - `GET  /api/knights/admin/claims`        限站長：列出全部認領申請（pending 優先）
  *   - `POST /api/knights/admin/claims/:id/review` 限站長：逐筆核准（approved）或退回（rejected）
@@ -37,6 +38,7 @@ import {
   getMyKnightSelfGame,
   myKnightSelfStatus,
   markMyKnightSelfViewed,
+  myKnightBranchStatus,
   reviewMyKnightSelf,
   startMyKnightSelfBatch,
   type MyKnightSelfDeps,
@@ -83,8 +85,8 @@ export interface KnightsRouterDeps {
   myKnightSelf?: Omit<MyKnightSelfDeps, 'store'>;
 }
 
-/** 「我的 AI 打的局」→ 網站看的樣子（同練習局局後回顧的資料形狀，加上改過的步、看完了沒與 if 世界線分支的位置）。 */
-export function myKnightGameView(rec: PracticeGameRecord): Record<string, unknown> {
+/** 「我的 AI 打的局」→ 網站看的樣子（同練習局局後回顧的資料形狀，加上改過的步、看完了沒與樹狀 if 世界線的分支）。 */
+export function myKnightGameView(rec: PracticeGameRecord): { trace: Record<string, unknown>; myKnight: Record<string, unknown> } {
   const info = rec.myKnight!;
   return {
     trace: {
@@ -115,7 +117,7 @@ export function myKnightGameView(rec: PracticeGameRecord): Record<string, unknow
       // 改過的步（沒有的步 = 預設「像我」）、「這局看完了」的時間。
       reviews: info.reviews,
       ...(info.viewedAt ? { viewedAt: info.viewedAt } : {}),
-      // 樹狀 if 世界線（下一張 PR）：分支的牌譜、步驟、改過的步、看完了沒。完整動作紀錄（actionLog）不送到網站。
+      // 樹狀 if 世界線：分支的牌譜、步驟、改過的步、看完了沒。完整動作紀錄（actionLog）不送到網站。
       branches: (info.branches ?? []).map((b) => ({ ...b, line: { ...b.line, actionLog: undefined } })),
       unviewed: myKnightUnviewedLines(rec).length,
     },
@@ -520,7 +522,8 @@ export function createKnightsRouter(deps: KnightsRouterDeps = {}): IRouter {
         res.status(404).json({ error: '找不到這一局', code: 'not_found' });
         return;
       }
-      res.json(myKnightGameView(rec));
+      const view = myKnightGameView(rec);
+      res.json({ ...view, myKnight: { ...view.myKnight, ...myKnightBranchStatus(user.uid, rec.gameId) } });
     } catch (err) {
       console.warn(`[my-knight-self] get failed (${err instanceof Error ? err.name : 'unknown'})`);
       res.status(503).json({ error: '讀取失敗，請稍後再試', code: 'unavailable' });

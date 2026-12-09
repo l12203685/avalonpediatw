@@ -1,8 +1,8 @@
-# 「我的 AI騎士」自己打的局與 if 世界線：現況與實作方案（2026-12-08 提案；2026-12-09 階段 A 已實作）
+# 「我的 AI騎士」自己打的局與 if 世界線：現況與實作方案（2026-12-08 提案；2026-12-09 階段 A 與樹狀 if 世界線已實作）
 
-> **狀態（2026-12-09）：已實作「10 局＋看完門檻＋完整動作紀錄」**，規格以第 0 節（站長 12/9 改的版本）為準，
+> **狀態（2026-12-09）：已實作「10 局＋看完門檻＋完整動作紀錄」（#506）與樹狀 if 世界線（疊在 #506 上的下一張）**，規格以第 0 節（站長 12/9 改的版本）為準，
 > 取代下面第 2、3 節原本的「20／30／40 局」「10 席都是自己的騎士」「GitHub Actions 跑」「單步問答」等建議。
-> 樹狀 if 世界線（改騎士的一步、從那一步接著打完）緊接著下一張 PR；本人練習局對照（source=ownPractice）再下一張。
+> 本人練習局對照（source=ownPractice）再下一張。
 > 下面第 1～3 節保留當時的盤點與提案，當作背景。
 
 ## 0. 已實作的規格（2026-12-09 站長定案）
@@ -15,16 +15,18 @@
 | 頻率 | **沒有冷卻時間**，改用看完門檻：最新一批 10 局每一局都按過「這局看完了」才能按下一批；一個人同時最多一批。按鈕停用時顯示還有哪幾局沒看完 | 同上 `gateOf` |
 | 限流 | 每個決定之前讓出事件迴圈；有真人在打（正式局＋練習局）時每個決定之前再等「上一段算了多久」（15–500ms，最多用一半 CPU）、每局之間等 3 秒（沒人在打 0.2 秒）。每局開打前看 RSS，超過 `MY_KNIGHT_SELF_MAX_RSS_MB`（預設跟 `SELFPLAY_MAX_RSS_MB` 一樣 380MB）就每 30 秒再看，連續 20 次（10 分鐘）還是太高就停在這一局 | 同上 |
 | 存檔 | 每局一筆 `PracticeGameRecord`（同「我的練習局」格式、加密、同一個分頁、同一個玩家欄 HMAC），標 `source: 'myKnightSelf'`、局號 `MYKNIGHT-…`。要看理由、可以改的只有玩家騎士那一席（`entries`）；百科AI 的動作只在派票紀錄。保留最近 20 局（= 最新一批＋上一批），不佔本人 50 局額度 | `PracticeHistoryStore.ts` |
-| 完整動作紀錄 | `myKnight.actionLog`：每一席的每一個決定照順序一筆（`d` 從 1 連號、座位、種類、隊伍／票／任務牌／湖中目標與宣告；玩家騎士的步驟用 `e` 連到 `entries` 的 id）。只存伺服器、不送到網站，給下一張 PR 從某一步分支重播用 | `myKnightSelfPlay.ts` |
-| 分支的位置 | `myKnight.branches: MyKnightBranch[]`（這張一律是空的）：分支編號、`parent`（0 = 根局）、`depth`、分歧點（`fromEntryId`／`fromDecision`）、玩家改的動作、分支自己的牌譜與騎士步驟（`line`）、分支裡改過的步（`reviews`）、分支看完的時間（`viewedAt`） | `PracticeHistoryStore.ts` |
-| 確認方式（站長 12/9 最後定案） | 騎士的每一步**預設就是「確認沒問題（像我）」**，玩家不用逐步點；每一步旁邊一個「改」，按了才寫「我不會這樣（必填：我會怎麼做）」，可以再改或撤回（撤回 = 回到預設的像我）。只存改過的步（`reviews`）。每局下面一個「**這局看完了**」，一局按一次（存 `viewedAt`），按過之後還是可以回來改步驟。**門檻已經會算分支**：每個分支要打完（`line.winner` 有值）、按過「看完了」才算，下一張 PR 一長出分支就自動算進去 | `myKnightUnviewedLines`、`reviewMyKnightSelf`、`markMyKnightSelfViewed` |
+| 完整動作紀錄 | `myKnight.actionLog`：每一席的每一個決定照順序一筆（`d` 從 1 連號、座位、種類、隊伍（照隊長選的順序，不排序）／票／任務牌／湖中目標與宣告；玩家騎士的步驟用 `e` 連到 `entries` 的 id）。只存伺服器、不送到網站，分支重播用 | `myKnightSelfPlay.ts` |
+| 樹狀 if 世界線 | 「改」的時候可以順便選「我會改成的動作」（例如 1-4 派 1、4、9家 改成 4、7、8家）→ 排進同一個佇列（整台一次一個、同樣限流與 RSS 保護）→ 用同一個種子重開（同一副牌、同樣座位與角色），分歧點之前每個決定照父線的 `actionLog` 走（每一席還是照常問 AI、理由也照算，讓 AI 的內部狀態跟原本一樣，只是動作換成紀錄裡的），分歧那一步換成玩家的動作，之後同樣的 AI 接著打完。改成跟原本一樣的動作 → 整局一模一樣（測試驗過）。對不上紀錄或動作在那個局面不合法 → 不存分支、打開那一局看得到原因 | `myKnightSelfPlay.ts` `script`、`myKnightSelfGames.ts` `runBranch` |
+| 分支上限 | `MY_KNIGHT_MAX_BRANCHES = 3`（每局最多 3 個分支，含還在打的）、`MY_KNIGHT_MAX_DEPTH = 2`（從根局分出去是第 1 層、從分支再分是第 2 層）。到上限、改成跟原本一樣、同一步已經改成同一個動作分過 → 「我不會這樣」照樣記、照樣寫回報，只是不分支 | `PracticeHistoryStore.ts` |
+| 分支存哪 | `myKnight.branches: MyKnightBranch[]`：分支編號、`parent`（0 = 根局）、`depth`、分歧點（`fromEntryId`／`fromDecision`）、玩家改的動作與理由、分支自己的牌譜與騎士步驟（`line`）、分支裡改過的步（`reviews`）、分支看完的時間（`viewedAt`）。跟根局存在同一筆紀錄（3 個分支約多 3 倍大小，試算表一筆上限 36 萬字，夠） | `PracticeHistoryStore.ts` |
+| 確認方式（站長 12/9 最後定案） | 騎士的每一步**預設就是「確認沒問題（像我）」**，玩家不用逐步點；每一步旁邊一個「改」，按了才寫「我不會這樣（必填：我會怎麼做）」，可以再改或撤回（撤回 = 回到預設的像我）。只存改過的步（`reviews`）。每局下面一個「**這局看完了**」，一局按一次（存 `viewedAt`），按過之後還是可以回來改步驟。**門檻算分支**：每個分支要打完（`line.winner` 有值；還在排隊或打的也擋）、按過「看完了」才算；分支裡分歧點之後騎士的步驟一樣預設像我、可以改 | `myKnightUnviewedLines`、`reviewMyKnightSelf`、`markMyKnightSelfViewed` |
 | 回報 | 改過的步（「我不會這樣」）寫一列「練習回報」（再改一次就再寫一列；撤回不寫），第 11 欄標 `myKnightSelf（只當驗證，不進訓練）`；分支裡的步驟標 `ifWorld（…）`、局號寫 `MYKNIGHT-…#分支編號`；寫不了也不擋，標記照樣存 | `PracticeReportWriter.ts` `flagSourceLabel` |
 | 隔離 | 不進任何統計、訓練、擬合、模仿層、精準度：`PracticeHistoryStore.list()` 不列這些局（訓練與「我的練習局」都讀 `list()`），訓練再擋一次；`replayGameFromPracticeRecord` 也會因為 humanSeat 是機器人而拒絕；局號不是 `PRACTICE-`，練習頁的讀取、回報路徑一律不認；不寫戰績、學習語料、自我對打紀錄 | |
 | 權限 | 只有登入的本人（玩家欄 HMAC 相同）看得到、標得了；沒有讀取碼這條路 | `routes/knights.ts` `/me/self-games*` |
-| 檢視 | 列表（第幾局、你的 AI 坐哪一家拿什麼、勝負、還剩幾項）；點進去：派票紀錄表、玩家騎士每一步（預設「像我」＋「改」）、最下面「這局看完了」（沿用 `PracticeReviewBody`，「這步怪怪的」換成「像我／我不會這樣」） | `MyKnightSelfGames.tsx` |
+| 檢視 | 列表（第幾局、你的 AI 坐哪一家拿什麼、勝負、看完了沒）；點進去：世界線清單（根局＋分支照樹縮排、勝負、看完了沒、還在打的分支；有分支時每 4 秒更新）、選了分支時「分歧之後比一比」（分歧那一回合起每回合的任務結果與勝負並排）、派票紀錄表、玩家騎士每一步（預設「像我」＋「改」，改的時候可以選動作開分支；分支裡分歧點以前的步不能改）、最下面「這局／這條世界線看完了」（沿用 `PracticeReviewBody`） | `MyKnightSelfGames.tsx` |
 
 API（都要登入正式帳號）：`GET /api/knights/me/self-games`（狀態、門檻、保留著的局）、`POST /api/knights/me/self-games`（開始；409 = 上一批還有局沒按「這局看完了」或已在跑）、
-`GET /api/knights/me/self-games/:id`、`POST /api/knights/me/self-games/:id/review`（改一步：`{ branch?, id, verdict: 'unlike', note }`；撤回：`verdict: 'like'`；不給 `branch` = 根局）、`POST /api/knights/me/self-games/:id/viewed`（「這局看完了」：`{ branch? }`）。
+`GET /api/knights/me/self-games/:id`、`POST /api/knights/me/self-games/:id/review`（改一步：`{ branch?, id, verdict: 'unlike', note, action? }`，給 `action` 就開分支，回傳 `branch` = queued／same／limit／depth／duplicate／queue_full；撤回：`verdict: 'like'`；不給 `branch` = 根局）、`POST /api/knights/me/self-games/:id/viewed`（「這局看完了」：`{ branch? }`）。
 
 沒有騎士（沒認領核准、或名冊裡找不到）→ 按鈕停用並說明要先認領、訓練；有騎士但還沒用練習局訓練過 → 可以打，旁邊提醒先訓練。
 
@@ -33,10 +35,6 @@ API（都要登入正式帳號）：`GET /api/knights/me/self-games`（狀態、
 一局存檔約 4–15KB（加密前的 JSON）。
 
 ### 下一張 PR（還沒做）
-- **樹狀 if 世界線**：玩家把騎士的某一步改成自己的動作（例如 1-4 派 149 改成 478），用 `actionLog` 把分歧點之前一步不差地重播，
-  從那一步起同一副牌、同樣座位、同樣的 AI 接著打完（可重現）。每局是一棵樹：每局最多 3 個分支、深度最多 2 層（寫成常數）；
-  到上限時「我不會這樣」照樣記，但不再分支。網站列出分支（或樹狀圖）、切換世界線，並排比較分歧之後的任務結果與勝負。
-  玩家改出來的分支也要打完、按過「看完了」才算進門檻（這張已經會算）；分支裡騎士的步驟一樣預設像我、可以改；分支裡的「我不會這樣」回報 source=ifWorld。
 - **本人練習局對照**（`source: 'ownPractice'`）：逐一走過本人打完的練習局每個決策點，問他的 AI騎士 同一個局面會怎麼做，標「同動作／不同動作」，
   不同的顯示 AI 的理由並排真人的實際動作，不同的排前面；玩家標「AI 說得對」或「我是對的（附原因）」寫進練習回報、只當驗證。不算進看完門檻。
   沿用這張的標記元件與回報寫入。

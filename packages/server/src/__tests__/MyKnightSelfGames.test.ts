@@ -17,10 +17,14 @@ import {
   myKnightUnviewedLines,
   PracticeHistoryStore,
   summarizeRecord,
+  MY_KNIGHT_MAX_BRANCHES,
+  MY_KNIGHT_MAX_DEPTH,
+  myKnightLineOf,
+  type MyKnightActionLogItem,
   type PracticeGameRecord,
 } from '../practice/PracticeHistoryStore';
 import { flagRowValues, type PracticeFlagRow } from '../practice/PracticeReportWriter';
-import { MY_KNIGHT_AGENT_ID, playMyKnightSelfGame } from '../practice/myKnightSelfPlay';
+import { MY_KNIGHT_AGENT_ID, MyKnightReplayError, playMyKnightSelfGame, type MyKnightScript } from '../practice/myKnightSelfPlay';
 import { createKnightsRouter } from '../routes/knights';
 import {
   gateOf,
@@ -49,8 +53,11 @@ const account = (userId: string, primaryEmail: string): AccountRecord => ({
 });
 const T0 = Date.UTC(2026, 11, 9, 4, 0);
 
-/** 快的假局：玩家騎士 3 步＋2 題 if（不跑引擎）。 */
-function fakeSelfGame(args: { gameId: string; seed: string; knightId: string; knightName: string; batch: { batchId: string; batchStartedAt: number; index: number; batchSize: number }; now?: () => number }): PracticeGameRecord {
+/**
+ * 快的假局（不跑引擎）：玩家騎士 3 步（投票、任務牌、派隊），完整動作紀錄只有騎士的步。
+ * 給了 `script`（樹狀 if 世界線）→ 分歧那一步換成玩家的動作、多打一步投票、壞人贏。
+ */
+function fakeSelfGame(args: { gameId: string; seed: string; knightId: string; knightName: string; batch: { batchId: string; batchStartedAt: number; index: number; batchSize: number }; now?: () => number; script?: MyKnightScript }): PracticeGameRecord {
   const rec = fakePracticeRecord(args.gameId, 4);
   const at = (args.now ?? Date.now)();
   rec.endedAt = at;
@@ -60,10 +67,21 @@ function fakeSelfGame(args: { gameId: string; seed: string; knightId: string; kn
     id, at, round: id, attempt: 1, kind, botSeat: 4, botRole: 'loyal', botTeam: 'good', action, detail: {}, reason: `理由 ${id}`, source: 'agent',
   });
   rec.entries = [entry(1, 'team_vote', '贊成'), entry(2, 'quest_card', '出成功'), entry(3, 'team_propose', '派隊 1、4、5家')];
+  let actionLog: MyKnightActionLogItem[] = [
+    { d: 1, seat: 4, kind: 'team_vote', vote: true, e: 1 },
+    { d: 2, seat: 4, kind: 'quest_card', card: 'success', e: 2 },
+    { d: 3, seat: 4, kind: 'team_propose', team: [1, 4, 5], e: 3 },
+  ];
+  if (args.script) {
+    const { fork, log } = args.script;
+    rec.entries.push(entry(4, 'team_vote', '反對'));
+    actionLog = [...log.slice(0, 3), { d: 4, seat: 4, kind: 'team_vote', vote: false, e: 4 }].map((x) => (x.d === fork.d ? { ...x, ...fork.action } : { ...x }));
+    rec.winner = 'evil';
+  }
   rec.source = MY_KNIGHT_SELF_SOURCE;
   rec.myKnight = {
     ...args.batch, seed: args.seed, knightId: args.knightId, knightName: args.knightName, knightSeat: 4, reviews: {},
-    actionLog: rec.entries.map((e, i) => ({ d: i + 1, seat: 4, kind: e.kind, e: e.id })),
+    actionLog,
     branches: [],
   };
   return rec;
@@ -140,7 +158,7 @@ afterEach(() => {
 });
 
 describe('一局（真的引擎）', () => {
-  it('1 席玩家騎士＋9 席百科AI；只記玩家騎士那一席；兩題 if；同一個種子打出同一局', async () => {
+  it('1 席玩家騎士＋9 席百科AI；只記玩家騎士那一席；完整動作紀錄；同一個種子打出同一局', async () => {
     const knight = listKnights().find((k) => k.profile)!;
     const args = {
       gameId: 'MYKNIGHT-TEST1', seed: 'test|1', knightId: knight.id, knightName: knight.baseName,
@@ -192,6 +210,48 @@ describe('一局（真的引擎）', () => {
   }, 120_000);
 });
 
+describe('樹狀 if 世界線：重播（真的引擎）', () => {
+  it('分歧點之前一步不差：改成原本的動作 → 整局一模一樣；改成別的 → 分歧點之前照紀錄、分歧那一步是玩家的', async () => {
+    const knight = listKnights().find((k) => k.profile)!;
+    const base = {
+      seed: 'test|tree', knightId: knight.id, knightName: knight.baseName,
+      batch: { batchId: 'b1', batchStartedAt: T0, index: 1, batchSize: 10 },
+    };
+    const root = await playMyKnightSelfGame({ ...base, gameId: 'MYKNIGHT-TREE' });
+    const log = root.myKnight!.actionLog;
+    const vote = log.find((x) => x.kind === 'team_vote' && x.e !== undefined && x.d > 1)!;
+    const fork = (action: Record<string, unknown>): MyKnightScript => ({
+      log, parentEntries: root.entries, fork: { d: vote.d, action: { kind: 'team_vote', ...action }, note: '我會反過來投' },
+    });
+
+    // 改成原本的動作：整局一模一樣（同一副牌、同樣座位、同樣的 AI）。
+    const same = await playMyKnightSelfGame({ ...base, gameId: 'MYKNIGHT-TREE-B1', script: fork({ vote: vote.vote }) });
+    expect(same.myKnight!.actionLog).toEqual(log);
+    expect(same.voteHistory).toEqual(root.voteHistory);
+    expect(same.questHistory).toEqual(root.questHistory);
+    expect(same.winner).toBe(root.winner);
+    expect(same.seats.map((x) => x.role)).toEqual(root.seats.map((x) => x.role));
+    // 分歧點之前騎士的步驟與理由沿用；分歧那一步寫玩家的理由。
+    const before = root.entries.filter((e) => e.id < vote.e!);
+    expect(same.entries.slice(0, before.length).map((e) => [e.action, e.reason])).toEqual(before.map((e) => [e.action, e.reason]));
+    expect(same.entries.find((e) => e.id === vote.e)!.reason).toBe('你改的：我會反過來投');
+
+    // 改成反過來投：分歧點之前照紀錄，分歧那一步是玩家的，之後 AI 接著打完。
+    const flipped = await playMyKnightSelfGame({ ...base, gameId: 'MYKNIGHT-TREE-B2', script: fork({ vote: !vote.vote }) });
+    const fl = flipped.myKnight!.actionLog;
+    expect(fl.slice(0, vote.d - 1)).toEqual(log.slice(0, vote.d - 1));
+    expect(fl[vote.d - 1]).toMatchObject({ d: vote.d, seat: vote.seat, kind: 'team_vote', vote: !vote.vote });
+    expect(flipped.winner === 'good' || flipped.winner === 'evil').toBe(true);
+    expect(myKnightLineOf(flipped).actionLog).toBe(fl);
+
+    // 對不上紀錄（分歧點指到百科AI 的決定）→ 不打。
+    const other = log.find((x) => x.e === undefined && x.kind === 'team_vote')!;
+    await expect(playMyKnightSelfGame({
+      ...base, gameId: 'MYKNIGHT-TREE-B3', script: { log, parentEntries: root.entries, fork: { d: other.d, action: { kind: 'team_vote', vote: true }, note: 'x' } },
+    })).rejects.toBeInstanceOf(MyKnightReplayError);
+  }, 240_000);
+});
+
 describe('存檔：同一個分頁、分開算、只列給本人', () => {
   it('list() 不列「我的 AI 打的局」；listMyKnightSelf 只列自己的；兩邊各自保留', async () => {
     const sheets = new FakeHistorySheets();
@@ -233,7 +293,7 @@ describe('存檔：同一個分頁、分開算、只列給本人', () => {
     expect(MY_KNIGHT_SELF_KEEP).toBe(20);
   });
 
-  it('門檻算世界線：根局＋每個分支都要按過「看完了」，分支還要打完；改過的步數含分支（分支在下一張 PR，這裡先驗資料結構）', () => {
+  it('門檻算世界線：根局＋每個分支都要按過「看完了」，分支還要打完；改過的步數含分支', () => {
     const rec = fakeSelfGame({ gameId: 'MYKNIGHT-X', seed: 's', knightId: 'k', knightName: 'AI騎士_X', batch: { batchId: 'b', batchStartedAt: 1, index: 1, batchSize: 10 } });
     // 每一步預設就是「像我」：沒改任何一步也不擋，只差「這局看完了」。
     expect(summarizeRecord(rec).myKnight).toMatchObject({ lines: 1, unviewed: 1, changed: 0 });
@@ -502,6 +562,128 @@ describe('權限、改步驟、看完了與回報', () => {
     expect(String(tagged[10])).toContain('ifWorld');
     expect(String(tagged[10])).toContain('只當驗證');
     expect(tagged[4]).toBe('0家');
+  });
+});
+
+describe('樹狀 if 世界線：改了動作就分支', () => {
+  async function ready(opts: Partial<MyKnightSelfDeps> = {}) {
+    const env = setup(opts);
+    await claimAndApprove(env.app, 'uid-alice', twoPlayerIds()[0]);
+    await request(env.app).post('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-alice')}`);
+    await myKnightSelfIdle();
+    await viewAll(env.app, 'uid-alice');
+    const st = await request(env.app).get('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-alice')}`);
+    expect(st.body.gate.pending).toBe(0);
+    const gameId = st.body.games[0].gameId as string;
+    const auth = { Authorization: `Bearer ${token('uid-alice')}` };
+    const review = (body: Record<string, unknown>) => request(env.app).post(`/api/knights/me/self-games/${gameId}/review`).set(auth).send(body);
+    const view = () => request(env.app).get(`/api/knights/me/self-games/${gameId}`).set(auth);
+    const status = () => request(env.app).get('/api/knights/me/self-games').set(auth);
+    return { ...env, gameId, auth, review, view, status };
+  }
+
+  it('改一步並給動作 → 排進佇列、重播出分支；分支要打完、按過「看完了」才放行下一批', async () => {
+    let release: () => void = () => undefined;
+    let hold: Promise<void> = Promise.resolve();
+    const scripts: MyKnightScript[] = [];
+    const t = await ready({
+      play: async (args) => {
+        if (args.script) { scripts.push(args.script); await hold; }
+        return fakeSelfGame(args);
+      },
+    });
+    hold = new Promise<void>((resolve) => { release = resolve; });
+    const res = await t.review({ id: 1, verdict: 'unlike', note: '我會反對', action: { kind: 'team_vote', vote: false } });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ ok: true, key: 'e1', branch: 'queued', reportSaved: true });
+    expect(t.sink.rows[0]).toMatchObject({ source: 'myKnightSelf', roomId: t.gameId });
+    // 還在打的分支也擋門檻。
+    const mid = await t.status();
+    expect(mid.body).toMatchObject({ canStart: false, branchesRunning: 1 });
+    expect(mid.body.gate.pending).toBe(1);
+    expect((await request(t.app).post('/api/knights/me/self-games').set(t.auth)).body.code).toBe('running');
+    const midView = await t.view();
+    expect(midView.body.myKnight.branchJobs).toEqual([{ parent: 0, fromEntryId: 1, state: 'running' }]);
+    expect(midView.body.myKnight.limits).toEqual({ maxBranches: MY_KNIGHT_MAX_BRANCHES, maxDepth: MY_KNIGHT_MAX_DEPTH });
+    release();
+    await myKnightSelfIdle();
+    // 重播用同一個種子、父線的完整動作紀錄，分歧在第 1 個決定。
+    expect(scripts[0].fork).toEqual({ d: 1, action: { kind: 'team_vote', vote: false }, note: '我會反對' });
+    expect(scripts[0].log.map((x) => x.d)).toEqual([1, 2, 3]);
+    const v = await t.view();
+    const b1 = v.body.myKnight.branches[0];
+    expect(b1).toMatchObject({ id: 1, parent: 0, depth: 1, fromEntryId: 1, fromDecision: 1, playerAction: { kind: 'team_vote', vote: false }, note: '我會反對', reviews: {} });
+    expect(b1.line.winner).toBe('evil');
+    expect(b1.line.entries).toHaveLength(4);
+    expect(b1.line.actionLog).toBeUndefined();
+    expect(v.body.myKnight.unviewed).toBe(1);
+    const st = await t.status();
+    expect(st.body).toMatchObject({ canStart: false, branchesRunning: 0 });
+    expect(st.body.gate.games).toEqual([{ gameId: t.gameId, index: st.body.games.find((g: { gameId: string }) => g.gameId === t.gameId).myKnight.index, unviewed: 1 }]);
+    // 分支裡的步也預設像我；改了寫 ifWorld 回報。
+    const inBranch = await t.review({ branch: 1, id: 2, verdict: 'unlike', note: '我會出成功但說出來' });
+    expect(inBranch.body).toMatchObject({ key: 'b1e2', reportSaved: true });
+    expect(t.sink.rows[1]).toMatchObject({ source: 'ifWorld', roomId: `${t.gameId}#1` });
+    // 分歧點（含）之前不能在分支裡改。
+    expect((await t.review({ branch: 1, id: 1, verdict: 'unlike', note: 'x' })).status).toBe(400);
+    // 按「這條世界線看完了」→ 放行。
+    const seen = await request(t.app).post(`/api/knights/me/self-games/${t.gameId}/viewed`).set(t.auth).send({ branch: 1 });
+    expect(seen.body).toMatchObject({ ok: true, line: 'b1', unviewed: 0 });
+    expect((await t.status()).body.canStart).toBe(true);
+  });
+
+  it('上限：每局最多 3 個分支、最多 2 層；到上限照樣記「我不會這樣」、寫回報，只是不分支', async () => {
+    const t = await ready();
+    expect(MY_KNIGHT_MAX_BRANCHES).toBe(3);
+    expect(MY_KNIGHT_MAX_DEPTH).toBe(2);
+    // 跟原本一樣 → 不分支。
+    expect((await t.review({ id: 1, verdict: 'unlike', note: '其實一樣', action: { kind: 'team_vote', vote: true } })).body.branch).toBe('same');
+    // 不合法的動作 → 整個不存。
+    expect((await t.review({ id: 3, verdict: 'unlike', note: 'x', action: { kind: 'team_propose', team: [1, 2] } })).status).toBe(400);
+    expect((await t.review({ id: 3, verdict: 'unlike', note: 'x', action: { kind: 'team_vote', vote: true } })).status).toBe(400);
+    expect((await t.review({ id: 2, verdict: 'unlike', note: 'x', action: { kind: 'quest_card', card: 'fail' } })).body.error).toBe('好人只能出成功');
+    const rowsBefore = t.sink.rows.length;
+
+    expect((await t.review({ id: 1, verdict: 'unlike', note: '反對', action: { kind: 'team_vote', vote: false } })).body.branch).toBe('queued');
+    await myKnightSelfIdle();
+    // 同一步改成同一個動作 → 已經分過。
+    expect((await t.review({ id: 1, verdict: 'unlike', note: '反對', action: { kind: 'team_vote', vote: false } })).body.branch).toBe('duplicate');
+    // 從分支 1 再分：第 2 層。
+    expect((await t.review({ branch: 1, id: 3, verdict: 'unlike', note: '派 1、2、3', action: { kind: 'team_propose', team: [3, 2, 1] } })).body.branch).toBe('queued');
+    await myKnightSelfIdle();
+    const v = await t.view();
+    expect(v.body.myKnight.branches.map((b: { id: number; parent: number; depth: number }) => [b.id, b.parent, b.depth])).toEqual([[1, 0, 1], [2, 1, 2]]);
+    expect(v.body.myKnight.branches[1].playerAction).toEqual({ kind: 'team_propose', team: [1, 2, 3] });
+    // 第 3 層 → 不分支，但照樣記。
+    const deep = await t.review({ branch: 2, id: 4, verdict: 'unlike', note: '我會贊成', action: { kind: 'team_vote', vote: true } });
+    expect(deep.body).toMatchObject({ ok: true, key: 'b2e4', branch: 'depth', reportSaved: true });
+    // 第 3 個分支可以；第 4 個 → 不分支，但照樣記。
+    expect((await t.review({ id: 3, verdict: 'unlike', note: '派 2、3、4', action: { kind: 'team_propose', team: [2, 3, 4] } })).body.branch).toBe('queued');
+    await myKnightSelfIdle();
+    const full = await t.review({ id: 3, verdict: 'unlike', note: '派 3、4、5', action: { kind: 'team_propose', team: [3, 4, 5] } });
+    expect(full.body).toMatchObject({ ok: true, branch: 'limit', reportSaved: true });
+    expect((await t.view()).body.myKnight.branches).toHaveLength(3);
+    expect((await t.view()).body.myKnight.reviews.e3).toMatchObject({ verdict: 'unlike', note: '派 3、4、5' });
+    // 每一次「我不會這樣」都寫了回報（有沒有分支都一樣）。
+    expect(t.sink.rows.length - rowsBefore).toBe(6);
+    // 門檻：三個分支都要看完。
+    const st = await t.status();
+    expect(st.body.gate.pending).toBe(3);
+  });
+
+  it('重播對不上（或動作在那個局面不合法）→ 不存分支，打開那一局看得到原因', async () => {
+    const t = await ready({
+      play: async (args) => {
+        if (args.script) throw new MyKnightReplayError('那一家在那個局面不能湖');
+        return fakeSelfGame(args);
+      },
+    });
+    expect((await t.review({ id: 1, verdict: 'unlike', note: '反對', action: { kind: 'team_vote', vote: false } })).body.branch).toBe('queued');
+    await myKnightSelfIdle();
+    const v = await t.view();
+    expect(v.body.myKnight.branches).toEqual([]);
+    expect(v.body.myKnight.branchNote).toBe('invalid');
+    expect((await t.status()).body.canStart).toBe(true);
   });
 });
 
