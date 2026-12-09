@@ -379,8 +379,8 @@ describe('committed sim_bank.json (property test over the real bank)', () => {
             replies++;
             longest = Math.max(longest, r.text.length);
             expect(r.text.length).toBeLessThanOrEqual(SIM_REPLY_MAX_CHARS);
-            // /派 is the two-line result since 2026-11-16 (the full reading is /分析).
-            if (r.kind === 'propose') expect(r.text).toMatch(/^(（代答：[^\n]*\n)?【[^】]+】你派 \d+：\d 好 \d 壞\n(（只有你看得到；\/公布 時會列出大家的答案）\n)?\/分析 看完整解讀｜\/區間 AI騎士 怎麼讀｜\/公布$/u);
+            // /派 is the two-line result since 2026-11-16 (the full reading is /分析); 2-5＋湖 (2026-12-09) appends the lake-branch prompt.
+            if (r.kind === 'propose') expect(r.text).toMatch(/^(（代答：[^\n]*\n)?【[^】]+】你派 \d+：\d 好 \d 壞\n(（只有你看得到；\/公布 時會列出大家的答案）\n)?\/分析 看完整解讀｜\/區間 AI騎士 怎麼讀｜\/公布(\n\n接著 2-5＋湖：[\s\S]*)?$/u);
             if (!ALLOWED.test(r.text)) {
               const bad = [...r.text].filter((ch) => !ALLOWED.test(ch)).map((ch) => `U+${ch.codePointAt(0)?.toString(16)}`);
               throw new Error(`unexpected character ${bad.join(',')} in a reply for ${g.id}-${seat}`);

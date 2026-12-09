@@ -148,7 +148,7 @@ describe('end to end: 1 對 1 (LINE)', () => {
     const rest = (await say(e, '/湖 1失敗 4 2失敗 5', me)) ?? '';
     expect(rest).toContain('三種結果都答了');
     const reveal = (await say(e, '/公布', me)) ?? '';
-    expect(reveal).toContain('── 2-5＋湖（第 2 局結束後 0家 拿首湖）──');
+    expect(reveal).toContain('【2-5＋湖：第 2 局結束後 0家 拿首湖】');
     expect(reveal).toContain('你（派 1450）：全藍 3家（紅）｜1 失敗 4家（好人）｜2 失敗 5家（紅）');
     expect(reveal).toContain('AI騎士（派 1450）會湖：全藍 4家（估紅 60%）｜1 失敗 4家（估紅 60%）｜2 失敗 4家（估紅 60%）');
     expect(reveal).toMatch(/同處境真人（0家・忠臣 的首湖[^）]*）：全藍（n=25，樣本少）湖隊內 \d+%・湖到紅 \d+%｜1 失敗（n=2，樣本少）湖隊內 100%・湖到紅 0%｜2 失敗 沒有樣本/u);

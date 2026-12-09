@@ -657,7 +657,7 @@ function aiBranchCell(b: BranchRevealInput['ai'][number]['branches'][number]): s
 
 /** /公布 的 2-5＋湖 那幾行。 */
 export function branchRevealLines(input: BranchRevealInput): ReplyPart[] {
-  const parts: ReplyPart[] = [{ text: `── 2-5＋湖（第 2 局結束後 ${seatLabel(input.holderSeat)} 拿首湖）──` }];
+  const parts: ReplyPart[] = [{ text: `【2-5＋湖：第 2 局結束後 ${seatLabel(input.holderSeat)} 拿首湖】` }];
   const pickCells = (a: BranchRevealInput['answerers'][number]): string => ([0, 1, 2] as BranchFails[])
     .map((f) => {
       const p = a.picks.find((x) => x.fails === f);
@@ -1462,7 +1462,7 @@ const HELP_GLOSSARY = [
 /** 湖中題（站長 2026-11-27）。 */
 const HELP_LAKE_WORDS = '湖中題：拿湖時要湖誰（湖0／1／2 = 前一局幾張失敗）';
 /** 2-5＋湖（2026-12-09，lakeBranches.ts）。 */
-const HELP_BRANCH_WORDS = '2-5＋湖（0家 當 2-5 隊長的題目）：/派 之後，你派的隊出任務是全藍／1 張失敗／2 張失敗時各湖誰';
+const HELP_BRANCH_WORDS = '2-5＋湖：0家 派完 2-5 接著答，結果全藍／1 張失敗／2 張失敗時各湖誰';
 
 export const SIM_HELP_TEXT = [
   HELP_TITLE,
@@ -1472,7 +1472,7 @@ export const SIM_HELP_TEXT = [
   `/模擬 刺殺\u3000${HELP_KILL_WORDS}（/刺 3）`,
   `/模擬 今天\u3000${HELP_TODAY_WORDS}`,
   `/模擬 湖、/模擬 湖0～湖2\u3000${HELP_LAKE_WORDS}（/湖 3 為什麼）`,
-  `/湖 全藍 3、/湖 1失敗 5、/湖 2失敗 7\u3000${HELP_BRANCH_WORDS}`,
+  `/湖 全藍 3、/湖 1失敗 5\u3000${HELP_BRANCH_WORDS}`,
   '/模擬 題 題號\u3000指定題目（大家做同一題，「題」可省）：K7Q2M 3-5、K7Q2M 4家、K7Q2M 刺殺、K7Q2M（這局最值得想的）',
   `/派 469\u3000${HELP_PROPOSE_WORDS}；回幾好幾壞（群組只回收到）`,
   `/分析\u3000${HELP_ANALYSIS_WORDS}`,

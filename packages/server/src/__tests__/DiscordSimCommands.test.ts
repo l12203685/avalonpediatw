@@ -127,11 +127,14 @@ describe('registration', () => {
       expect.objectContaining({ name: SIM_OPTIONS.TEAM, required: true }),
       expect.objectContaining({ name: SIM_OPTIONS.WHY, required: false }),
     ]);
-    // 2026-11-27 湖中題：/湖 座位（必填）＋為什麼（選填）。
-    expect(json.find((c) => c.name === COMMANDS.SIM_LAKE)?.options).toEqual([
+    // 2026-11-27 湖中題：/湖 座位（必填）＋為什麼（選填）；2026-12-09 2-5＋湖：結果（選填，全藍／1／2 張失敗）。
+    const lakeOpts = json.find((c) => c.name === COMMANDS.SIM_LAKE)?.options;
+    expect(lakeOpts).toEqual([
       expect.objectContaining({ name: SIM_OPTIONS.SEAT, required: true }),
       expect.objectContaining({ name: SIM_OPTIONS.WHY, required: false }),
+      expect.objectContaining({ name: SIM_OPTIONS.RESULT, required: false }),
     ]);
+    expect((lakeOpts?.[2] as { choices?: { value: string }[] } | undefined)?.choices?.map((c) => c.value)).toEqual(['0', '1', '2']);
     expect(json.find((c) => c.name === COMMANDS.SIM_INTERVAL)?.options).toEqual([expect.objectContaining({ name: SIM_OPTIONS.CONTENT, required: false })]);
   });
 
