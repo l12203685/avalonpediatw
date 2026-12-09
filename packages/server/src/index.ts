@@ -19,6 +19,8 @@ import { spotQuizRouter } from './routes/spotQuiz';
 import { setLiveKnightAdjustProvider } from './arena/knights';
 import { getPlayerKnightsStore } from './services/playerKnightsStore';
 import { setPracticeHistorySource } from './services/practiceKnightTraining';
+import { setMyKnightSelfSources } from './services/myKnightSelfGames';
+import { createPracticeReportWriter } from './practice/PracticeReportWriter';
 import { reportsRouter } from './routes/reports';
 import { seatFillerRouter } from './routes/seatFiller';
 import { analysisRouter } from './routes/analysis';
@@ -51,6 +53,10 @@ import { startThreadsDispatch } from './services/threadsDispatch';
 import { setLiveRestartStatusSource, setLiveRoomCountsSource } from './services/deploySafety';
 import { getLiveStateStore } from './services/liveStateStore';
 import { LiveRestore } from './socket/liveSnapshot';
+import { getProcessGuardStatus, installProcessGuards } from './services/processGuards';
+
+// 漏接的 promise 錯誤只記一行，不讓整台重開、房間全丟（2026-12-09；services/processGuards.ts）。
+installProcessGuards();
 
 const app: Express = express();
 
@@ -153,6 +159,7 @@ app.get('/health', (_req, res) => {
     environment: NODE_ENV,
     supabase: isSupabaseReady() ? 'connected' : 'not configured',
     selfPlay: getSelfPlayStatus(),
+    process: getProcessGuardStatus(),
   });
 });
 
@@ -215,6 +222,16 @@ async function main() {
   });
   // 「用我的練習局更新」讀 GameServer 的「我的練習局」（services/practiceKnightTraining.ts）。
   setPracticeHistorySource(() => gameServer.getPracticeHistoryStore());
+  // 「讓我的 AI 打 10 局」（services/myKnightSelfGames.ts）：「我不會這樣」寫進練習回報（標 source，只當驗證）；
+  // 有真人在打（正式局、練習局）時放慢。
+  const myKnightReport = createPracticeReportWriter(process.env).writer;
+  setMyKnightSelfSources({
+    reportSink: () => myKnightReport,
+    activity: () => {
+      const c = gameServer.liveCounts();
+      return c.roomsInGameWithHumans + c.practiceInGame;
+    },
+  });
 
   // 4. Start self-play scheduler after game server is ready (yields whenever human rooms are active)
   setSelfPlayActivityProbe(() => {

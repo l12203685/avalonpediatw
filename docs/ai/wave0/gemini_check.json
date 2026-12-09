@@ -1,0 +1,3155 @@
+{
+ "summary": {
+  "gitHead": "2451f8d16c74543e5a94087b5ae3684c84016b8d",
+  "geminiCommit": "08786632b25267de9679ee23597d130574c2738a",
+  "keys258": 258,
+  "keys258Unique": 258,
+  "files74": 74,
+  "keep38": 38,
+  "files19": 19,
+  "keysMissing": [],
+  "keysNowOn": [],
+  "keysHeld": 49,
+  "keysFree": 209,
+  "heldBy": {
+   "真人桌": 0,
+   "個人騎士／擂台": 1,
+   "RSI": 38,
+   "研究腳本": 10
+  },
+  "files74Missing": [],
+  "keep38Missing": [],
+  "keep38NotInMine33": [
+   "lakeChain68Scope",
+   "neiHeiConsistency95",
+   "overFail98b",
+   "overFail98c",
+   "r2InnerBlack66Roles"
+  ],
+  "mine33NotInKeep38": [],
+  "keep38In258": [],
+  "files19Both": [
+   "BlueRound32",
+   "BlueRound39",
+   "BlueRound40",
+   "BlueRound41",
+   "BlueRound47",
+   "RedRound46",
+   "Round62",
+   "Round63",
+   "Round73",
+   "Round74",
+   "Round87",
+   "Round88",
+   "Round91",
+   "Round96",
+   "Round98"
+  ],
+  "files19GeminiOnly": [
+   "BlueRound30",
+   "Round53",
+   "Round89",
+   "RsiRedBlue"
+  ],
+  "files19MineOnly": [
+   "Round70",
+   "Round72",
+   "Round76",
+   "Round81"
+  ],
+  "defaultOffNotInBlueprint": [
+   "bottomTierGuardRB",
+   "humanBlueVoteRB",
+   "humanBlueVoteRolesRB",
+   "humanRedCardRB",
+   "humanRedVoteRB",
+   "merlinPivotalRB",
+   "merlinSecondOrderRB",
+   "merlinWithinLoyalRB",
+   "noWhiteBeforeLeadRB",
+   "percivalWithinLoyalRB",
+   "redBlueHabitRB",
+   "redPublicCardRB",
+   "redPublicVoteRB",
+   "topTierCellRB",
+   "wcDoubleTailWC",
+   "wcExposedWhiteWC",
+   "wcNoNextTailWC",
+   "wcOberonHideWC",
+   "wcRbrR4WC",
+   "wcSourceReadWC",
+   "wcTailLakeWC"
+  ]
+ },
+ "keys": [
+  {
+   "key": "assassinDerivability50",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "assassinFailReuse86",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "RSI": [
+     "docs/ai/rsi/redblue/ibr_catalog.json",
+     "docs/ai/rsi/redblue/ibr_state_r2.json",
+     "docs/ai/rsi/redblue/ibr_state_r3.json",
+     "docs/ai/rsi/redblue/ibr_state_r3b.json"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "RSI引用"
+   ]
+  },
+  {
+   "key": "assassinLeadReadBot",
+   "exists": true,
+   "default": false,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "assassinNeedTwo73",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "assassinSight71",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "研究腳本": [
+     "packages/server/scripts/assassinFullRedStudy.ts",
+     "packages/server/scripts/assassinSightStudy71.ts"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "研究腳本引用"
+   ]
+  },
+  {
+   "key": "assassinTailRead45",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "assassinVisibleRedLikelihood",
+   "exists": true,
+   "default": false,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "assassinWorldLineOwn75",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "bayesThumbRoles",
+   "exists": true,
+   "default": false,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "beliefBiteCell",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "beliefBotMissionNext",
+   "exists": true,
+   "default": false,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "beliefBotTablesNext",
+   "exists": true,
+   "default": false,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "beliefConventionTremble",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "beliefLakeCal40",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "beliefLakeIso41",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "beliefLakePick45",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "beliefLeadTemper",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "beliefPendingProposal",
+   "exists": true,
+   "default": false,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "beliefPendingSkip43",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "beliefRecalib",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "beliefRecursive",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "研究腳本": [
+     "packages/server/scripts/fitRecursiveReader.ts"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "研究腳本引用"
+   ]
+  },
+  {
+   "key": "beliefRecursiveNoLead",
+   "exists": true,
+   "default": false,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "beliefStrongParts",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "beliefThumbNoStain",
+   "exists": true,
+   "default": false,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "biteRead96",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "branch91",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "branch92",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "branch92Rule",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "earlyGoNear84",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "earlyGoOn84",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "RSI": [
+     "docs/ai/rsi/redblue/ibr_catalog.json",
+     "docs/ai/rsi/redblue/ibr_state.json",
+     "docs/ai/rsi/redblue/ibr_state_r2.json",
+     "docs/ai/rsi/redblue/ibr_state_r3.json"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "RSI引用"
+   ]
+  },
+  {
+   "key": "earlyGoScope84",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "earlyWhite49Mix",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "engineCopyGuard98",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "engineCopyKeep98",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "entropyCascade97",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "entropyCore97",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "entropyGamma97",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "evilLakeClaimAlwaysGood",
+   "exists": true,
+   "default": false,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "exactCopyRoles93",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "exactPick53",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "研究腳本": [
+     "packages/server/scripts/diagRound53Game.ts"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "研究腳本引用"
+   ]
+  },
+  {
+   "key": "failTest85",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "個人騎士／擂台": [
+     "packages/server/src/bots/simulation/aiRead.ts"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "個人騎士／擂台引用"
+   ]
+  },
+  {
+   "key": "failTest85Scope",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "failedReuse54",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "goodBayesFsReuse",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "goodBayesR4Mix",
+   "exists": true,
+   "default": false,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "goodCleanLeadR4Fix47",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "goodCleanLeadR4Fix49",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "goodCleanVoteLoyalOnly",
+   "exists": true,
+   "default": false,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "goodCleanVotePercivalOnly",
+   "exists": true,
+   "default": false,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "goodEarlyVote",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "goodFourthWhite",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "goodKeyVoteHalf",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "goodLake39",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "goodLake41",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "goodLakeChain",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "goodLakeChainFuture",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "goodLakeEntropy",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "goodLakeHuman",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "goodLakeTieSpread",
+   "exists": true,
+   "default": false,
+   "off": true,
+   "refs": {
+    "RSI": [
+     "docs/ai/rsi/redblue/ibr_catalog.json",
+     "docs/ai/rsi/redblue/ibr_state.json",
+     "docs/ai/rsi/redblue/ibr_state_r2.json",
+     "docs/ai/rsi/redblue/ibr_state_r3.json"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "RSI引用"
+   ]
+  },
+  {
+   "key": "goodLeadConsistent",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "goodLeaderWorldPick",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "goodOnTeamState",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "goodOnTeamSuspect",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "goodOnTeamSuspectKey",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "goodR4TwoFail",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "goodR4White",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "goodR5NoWhite",
+   "exists": true,
+   "default": false,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "goodTailCleanR3",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "goodTailVoteLoyalOnly",
+   "exists": true,
+   "default": false,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "goodTailVotePercival",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "goodVoteAlt",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "goodVoteAltLast",
+   "exists": true,
+   "default": false,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "infoCont92",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "infoScope92",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "innerBlackBar84",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "RSI": [
+     "docs/ai/rsi/redblue/ibr_catalog.json"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "RSI引用"
+   ]
+  },
+  {
+   "key": "innerBlackEvGate63",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "innerBlackEvGate63Mode",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "ironBite91",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "ironBite93",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "issue238Ai01",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "issue238Ai02",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "issue238Ai03",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "issue238Ai04",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "lakeChain68Good",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "lakeChain68Mix",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "lakeChain68Roles",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "lakePickSuspicion50",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "RSI": [
+     "docs/ai/rsi/redblue/gen1.json",
+     "docs/ai/rsi/redblue/gen1_meta.json",
+     "docs/ai/rsi/redblue/gen2.json",
+     "docs/ai/rsi/redblue/gen2_meta.json"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "RSI引用"
+   ]
+  },
+  {
+   "key": "lakePlanLead47",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "lakeUntainted51",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "RSI": [
+     "docs/ai/rsi/redblue/ibr_catalog.json",
+     "docs/ai/rsi/redblue/ibr_state.json"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "RSI引用"
+   ]
+  },
+  {
+   "key": "leaderOppVote51DeltaOut",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "leaderOppVoteRed51",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "lookahead91",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "lookahead91Scope",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "loyalCopyCap63",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "loyalFresh43Tau",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "loyalLakeHolderP42",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "loyalLakePair",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "loyalMimicMerlinRB",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "RSI": [
+     "docs/ai/rsi/redblue/ibr_catalog.json",
+     "docs/ai/rsi/redblue/ibr_state_r2.json",
+     "docs/ai/rsi/redblue/ibr_state_r3.json",
+     "docs/ai/rsi/redblue/ibr_state_r3b.json"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "RSI引用"
+   ]
+  },
+  {
+   "key": "loyalR1Spread",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "loyalR2Reuse",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "RSI": [
+     "docs/ai/rsi/redblue/gen1.json",
+     "docs/ai/rsi/redblue/gen1_meta.json"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "RSI引用"
+   ]
+  },
+  {
+   "key": "loyalR2ViewKeep",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "loyalReuse91",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "loyalSetPick",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "RSI": [
+     "docs/ai/rsi/redblue/ibr_catalog.json",
+     "docs/ai/rsi/redblue/ibr_state.json",
+     "docs/ai/rsi/redblue/ibr_state_r2.json",
+     "docs/ai/rsi/redblue/ibr_state_r3.json"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "RSI引用"
+   ]
+  },
+  {
+   "key": "loyalTailWhiteLambda",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "merlinCK97",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "RSI": [
+     "docs/ai/rsi/redblue/ibr_catalog.json"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "RSI引用"
+   ]
+  },
+  {
+   "key": "merlinCoverScope77",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "merlinDoomedAvoid",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "merlinDoomedAvoidMix",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "merlinDoomedPublic",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "merlinDoomedPublicHalf",
+   "exists": true,
+   "default": false,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "merlinEvAssassin88",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "merlinEvScope88",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "merlinEvTemp88",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "merlinForcedThumbGate64",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "merlinForecast64",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "merlinGatedThumbA83",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "merlinGatedThumbB83",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "merlinGatedThumbLake83",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "merlinGatedThumbScope83",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "merlinInnerBlackShield87",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "RSI": [
+     "docs/ai/rsi/redblue/gen1.json",
+     "docs/ai/rsi/redblue/gen1_meta.json"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "RSI引用"
+   ]
+  },
+  {
+   "key": "merlinInnerBlackShieldRate87",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "merlinInnerBlackShieldScope87",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "merlinInnerBlackShieldTemp87",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "merlinKeyApprove41",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "merlinKeyApprove42",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "merlinLakeLoyal",
+   "exists": true,
+   "default": false,
+   "off": true,
+   "refs": {
+    "RSI": [
+     "docs/ai/rsi/redblue/ibr_catalog.json",
+     "docs/ai/rsi/redblue/ibr_state.json",
+     "docs/ai/rsi/redblue/ibr_state_r2.json",
+     "docs/ai/rsi/redblue/ibr_state_r3.json"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "RSI引用"
+   ]
+  },
+  {
+   "key": "merlinLakeMix82",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "RSI": [
+     "docs/ai/rsi/redblue/ibr_catalog.json",
+     "docs/ai/rsi/redblue/ibr_final.json",
+     "docs/ai/rsi/redblue/ibr_state.json",
+     "docs/ai/rsi/redblue/ibr_state_r2.json"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "RSI引用"
+   ]
+  },
+  {
+   "key": "merlinLoyalCover",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "merlinLoyalFreeScope80",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "merlinOwnWhite",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "merlinPublicPipeline",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "merlinPublicThumbScope58",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "merlinPublicTieBreak",
+   "exists": true,
+   "default": false,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "merlinR2Public",
+   "exists": true,
+   "default": false,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "merlinReuseNoEarly",
+   "exists": true,
+   "default": false,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "merlinReusePublic",
+   "exists": true,
+   "default": false,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "merlinReuseSkip",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "RSI": [
+     "docs/ai/rsi/redblue/ibr_catalog.json",
+     "docs/ai/rsi/redblue/ibr_state.json",
+     "docs/ai/rsi/redblue/ibr_state_r2.json",
+     "docs/ai/rsi/redblue/ibr_state_r3.json"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "RSI引用"
+   ]
+  },
+  {
+   "key": "merlinTierCoverScope82",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "merlinVoteCover",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "RSI": [
+     "docs/ai/rsi/redblue/ibr_catalog.json",
+     "docs/ai/rsi/redblue/ibr_state_r3.json"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "RSI引用"
+   ]
+  },
+  {
+   "key": "merlinZoneSignal",
+   "exists": true,
+   "default": false,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "missedOpp47",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "missionJoint56",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "研究腳本": [
+     "packages/server/scripts/acceptRound56.ts"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "研究腳本引用"
+   ]
+  },
+  {
+   "key": "missionScore68",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "mlAssassin90",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "研究腳本": [
+     "packages/server/scripts/ml/speed90.ts"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "研究腳本引用"
+   ]
+  },
+  {
+   "key": "mlBelief90Scope",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "研究腳本": [
+     "packages/server/scripts/ml/speed90.ts"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "研究腳本引用"
+   ]
+  },
+  {
+   "key": "mpOwnRead81",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "mpOwnRead81Scope",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "neiHeiRead95",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "RSI": [
+     "docs/ai/rsi/redblue/gen1.json",
+     "docs/ai/rsi/redblue/gen1_meta.json",
+     "docs/ai/rsi/redblue/ibr_catalog.json"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "RSI引用"
+   ]
+  },
+  {
+   "key": "neiHeiRepeat98",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "neiHeiRounds95",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "oberonBiteReject",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "oberonLakeSeeksTeammates",
+   "exists": true,
+   "default": false,
+   "off": true,
+   "refs": {
+    "研究腳本": [
+     "packages/server/scripts/evilLakeStudy.ts"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "研究腳本引用"
+   ]
+  },
+  {
+   "key": "oberonNormalRate81",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "onTeamR4Key76",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "onTeamR4Open76",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "onTeamR4Prov76",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "onTeamR4Soft76",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "onTeamVote59R3",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "overFail98a",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "ownViewKeep",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "研究腳本": [
+     "packages/server/scripts/diagRound53Game.ts",
+     "packages/server/scripts/pickStudy56.ts"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "研究腳本引用"
+   ]
+  },
+  {
+   "key": "ownViewRisk96",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "ownViewRiskMode96",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "ownViewRounds",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "ownViewScope",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "percivalCleanNoThumbs",
+   "exists": true,
+   "default": false,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "percivalCleanNoThumbsEarly",
+   "exists": true,
+   "default": false,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "percivalLakeGuard39",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "percivalLakeNoMorgana",
+   "exists": true,
+   "default": false,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "percivalLoyalStyle",
+   "exists": true,
+   "default": false,
+   "off": true,
+   "refs": {
+    "RSI": [
+     "docs/ai/rsi/redblue/ibr_catalog.json",
+     "docs/ai/rsi/redblue/ibr_state.json",
+     "docs/ai/rsi/redblue/ibr_state_r3.json",
+     "docs/ai/rsi/redblue/ibr_state_r3b.json"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "RSI引用"
+   ]
+  },
+  {
+   "key": "percivalMerlinWhite",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "percivalMorganaR1",
+   "exists": true,
+   "default": false,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "percivalNoInfo74",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "percivalThumbRead",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "percivalThumbSure",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "percivalThumbVote40",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "poolNeiHeiMixRB",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "RSI": [
+     "docs/ai/rsi/redblue/gen2.json",
+     "docs/ai/rsi/redblue/gen2_meta.json",
+     "docs/ai/rsi/redblue/ibr_catalog.json",
+     "docs/ai/rsi/redblue/ibr_state.json"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "RSI引用"
+   ]
+  },
+  {
+   "key": "poolNeiHeiRB",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "RSI": [
+     "docs/ai/rsi/redblue/gen1.json",
+     "docs/ai/rsi/redblue/gen1_meta.json",
+     "docs/ai/rsi/redblue/gen2.json",
+     "docs/ai/rsi/redblue/gen2_meta.json"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "RSI引用"
+   ]
+  },
+  {
+   "key": "poolNeiHeiScopeRB",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "RSI": [
+     "docs/ai/rsi/redblue/ibr_catalog.json",
+     "docs/ai/rsi/redblue/ibr_state.json",
+     "docs/ai/rsi/redblue/ibr_state_r3.json",
+     "docs/ai/rsi/redblue/ibr_state_r3b.json"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "RSI引用"
+   ]
+  },
+  {
+   "key": "r12Respect94",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "r12RespectRoles94",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "r12RespectScope94",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "r1HideBelief92",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "r1ReuseRate49",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "RSI": [
+     "docs/ai/rsi/redblue/gen2.json",
+     "docs/ai/rsi/redblue/gen2_meta.json",
+     "docs/ai/rsi/redblue/ibr_catalog.json",
+     "docs/ai/rsi/redblue/ibr_state.json"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "RSI引用"
+   ]
+  },
+  {
+   "key": "r1Split85Scope",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "r1SuccessTrust47",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "r2InnerBlack66Mix",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "RSI": [
+     "docs/ai/rsi/redblue/ibr_catalog.json",
+     "docs/ai/rsi/redblue/ibr_final.json",
+     "docs/ai/rsi/redblue/ibr_state.json",
+     "docs/ai/rsi/redblue/ibr_state_r2.json"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "RSI引用"
+   ]
+  },
+  {
+   "key": "r2Lead72",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "r2Lead72Temper",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "r4KeyFail78",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "r4KeyFail78Roles",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "r5Lead70",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "r5Lead70Temper",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "recursiveRead92",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "redBreak94",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "RSI": [
+     "docs/ai/rsi/redblue/ibr_catalog.json",
+     "docs/ai/rsi/redblue/ibr_state.json"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "RSI引用"
+   ]
+  },
+  {
+   "key": "redBreakScope94",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "redCleanLookBot",
+   "exists": true,
+   "default": false,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "redCrowdWhite65",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "RSI": [
+     "docs/ai/rsi/redblue/ibr_catalog.json",
+     "docs/ai/rsi/redblue/ibr_state.json",
+     "docs/ai/rsi/redblue/ibr_state_r3.json",
+     "docs/ai/rsi/redblue/ibr_state_r3b.json"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "RSI引用"
+   ]
+  },
+  {
+   "key": "redDivisionVote",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "redEarlyBlack67Scope",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "redFavoriteMate",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "redHideEarly",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "RSI": [
+     "docs/ai/rsi/redblue/gen1.json",
+     "docs/ai/rsi/redblue/gen1_meta.json"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "RSI引用"
+   ]
+  },
+  {
+   "key": "redHideMidRB",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "RSI": [
+     "docs/ai/rsi/redblue/ibr_catalog.json",
+     "docs/ai/rsi/redblue/ibr_state_r2.json",
+     "docs/ai/rsi/redblue/ibr_state_r3.json",
+     "docs/ai/rsi/redblue/ibr_state_r3b.json"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "RSI引用"
+   ]
+  },
+  {
+   "key": "redHideReuse",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "redHumanVote",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "RSI": [
+     "docs/ai/rsi/redblue/ibr_catalog.json",
+     "docs/ai/rsi/redblue/ibr_state_r3.json",
+     "docs/ai/rsi/redblue/ibr_state_r3b.json"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "RSI引用"
+   ]
+  },
+  {
+   "key": "redKeyCrowd69Tau",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "redLakeCoverRB",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "RSI": [
+     "docs/ai/rsi/redblue/ibr_catalog.json",
+     "docs/ai/rsi/redblue/ibr_state_r2.json",
+     "docs/ai/rsi/redblue/ibr_state_r3.json",
+     "docs/ai/rsi/redblue/ibr_state_r3b.json"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "RSI引用"
+   ]
+  },
+  {
+   "key": "redLakeFrameRB",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "RSI": [
+     "docs/ai/rsi/redblue/ibr_catalog.json",
+     "docs/ai/rsi/redblue/ibr_state_r3.json",
+     "docs/ai/rsi/redblue/ibr_state_r3b.json",
+     "packages/server/src/ai/RsiRedBlue.ts"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "RSI引用"
+   ]
+  },
+  {
+   "key": "redLakeHuman",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "redLakeLoyal",
+   "exists": true,
+   "default": false,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "redLakeShowBadRB",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "RSI": [
+     "docs/ai/rsi/redblue/ibr_catalog.json",
+     "docs/ai/rsi/redblue/ibr_state_r3.json",
+     "docs/ai/rsi/redblue/ibr_state_r3b.json",
+     "packages/server/src/ai/RsiRedBlue.ts"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "RSI引用"
+   ]
+  },
+  {
+   "key": "redLeadConsistent",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "redLeadOff45",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "RSI": [
+     "docs/ai/rsi/redblue/ibr_catalog.json",
+     "docs/ai/rsi/redblue/ibr_state.json",
+     "docs/ai/rsi/redblue/ibr_state_r3.json",
+     "docs/ai/rsi/redblue/ibr_state_r3b.json"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "RSI引用"
+   ]
+  },
+  {
+   "key": "redLoyalLeadEarly",
+   "exists": true,
+   "default": false,
+   "off": true,
+   "refs": {
+    "RSI": [
+     "docs/ai/rsi/redblue/ibr_catalog.json",
+     "docs/ai/rsi/redblue/ibr_state.json",
+     "docs/ai/rsi/redblue/ibr_state_r2.json",
+     "docs/ai/rsi/redblue/ibr_state_r3.json"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "RSI引用"
+   ]
+  },
+  {
+   "key": "redMatchPointApprove",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "redPairAlways78",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "redPairOne78Who",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "RSI": [
+     "docs/ai/rsi/redblue/ibr_catalog.json",
+     "docs/ai/rsi/redblue/ibr_state_r3.json",
+     "docs/ai/rsi/redblue/ibr_state_r3b.json"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "RSI引用"
+   ]
+  },
+  {
+   "key": "redR5Red71Scope",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "redReuseExact",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "redSelfOnTeam",
+   "exists": true,
+   "default": false,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "redSelfOnTeamHalf",
+   "exists": true,
+   "default": false,
+   "off": true,
+   "refs": {
+    "RSI": [
+     "docs/ai/rsi/redblue/ibr_catalog.json",
+     "docs/ai/rsi/redblue/ibr_state.json",
+     "docs/ai/rsi/redblue/ibr_state_r2.json",
+     "docs/ai/rsi/redblue/ibr_state_r3.json"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "RSI引用"
+   ]
+  },
+  {
+   "key": "redStackHide",
+   "exists": true,
+   "default": false,
+   "off": true,
+   "refs": {
+    "RSI": [
+     "docs/ai/rsi/redblue/ibr_catalog.json",
+     "docs/ai/rsi/redblue/ibr_state.json",
+     "docs/ai/rsi/redblue/ibr_state_r3.json",
+     "docs/ai/rsi/redblue/ibr_state_r3b.json"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "RSI引用"
+   ]
+  },
+  {
+   "key": "redTailVote",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "redTwoLines",
+   "exists": true,
+   "default": false,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "respectRead47",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "reuseByVotes",
+   "exists": true,
+   "default": false,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "roleCK97",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "RSI": [
+     "docs/ai/rsi/redblue/ibr_catalog.json",
+     "docs/ai/rsi/redblue/ibr_state_r3.json",
+     "docs/ai/rsi/redblue/ibr_state_r3b.json"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "RSI引用"
+   ]
+  },
+  {
+   "key": "signal96",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "spreadLeadRB",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "RSI": [
+     "docs/ai/rsi/redblue/ibr_catalog.json",
+     "docs/ai/rsi/redblue/ibr_state_r2.json",
+     "docs/ai/rsi/redblue/ibr_state_r3.json",
+     "docs/ai/rsi/redblue/ibr_state_r3b.json"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "RSI引用"
+   ]
+  },
+  {
+   "key": "spreadLeadRolesRB",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "RSI": [
+     "docs/ai/rsi/redblue/ibr_catalog.json",
+     "docs/ai/rsi/redblue/ibr_state_r2.json",
+     "docs/ai/rsi/redblue/ibr_state_r3.json",
+     "docs/ai/rsi/redblue/ibr_state_r3b.json"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "RSI引用"
+   ]
+  },
+  {
+   "key": "standing47",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "tablePlan92",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "tailRead62",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "teamPassRank",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "trembleConventions56b",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "vote40KeyOffL",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "vote40KeyOffM",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "vote40KeyOffP",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "vote40KeyOnL",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "vote40KeyOnM",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "vote40KeyOnP",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "vote40OffL",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "vote40OffM",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "vote40OffP",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "vote40OnL",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "vote40OnM",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "vote40OnP",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "vote40R5OffL",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "vote40R5OffM",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "vote40R5OffP",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "vote40R5OnL",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "vote40R5OnM",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "vote40R5OnP",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "vote40TailL",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "vote40TailM",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "vote40TailP",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "winWhiten91",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {},
+   "inKeep38": false,
+   "hold": []
+  },
+  {
+   "key": "worldDM89",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "研究腳本": [
+     "packages/server/scripts/acceptRound89.ts"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "研究腳本引用"
+   ]
+  },
+  {
+   "key": "worldDM89Scope",
+   "exists": true,
+   "default": 0,
+   "off": true,
+   "refs": {
+    "研究腳本": [
+     "packages/server/scripts/acceptRound89.ts"
+    ]
+   },
+   "inKeep38": false,
+   "hold": [
+    "研究腳本引用"
+   ]
+  }
+ ],
+ "files74": [
+  {
+   "file": "belief/BayesBelief.ts",
+   "exists": true
+  },
+  {
+   "file": "forward/ForwardAgent.ts",
+   "exists": true
+  },
+  {
+   "file": "MerlinLoyalStyle.ts",
+   "exists": true
+  },
+  {
+   "file": "BlueRound33.ts",
+   "exists": true
+  },
+  {
+   "file": "LakePolicy.ts",
+   "exists": true
+  },
+  {
+   "file": "BlueRound38.ts",
+   "exists": true
+  },
+  {
+   "file": "HeuristicAgent.ts",
+   "exists": true
+  },
+  {
+   "file": "Round97.ts",
+   "exists": true
+  },
+  {
+   "file": "GoodCleanVote.ts",
+   "exists": true
+  },
+  {
+   "file": "Round92.ts",
+   "exists": true
+  },
+  {
+   "file": "BlueRound49.ts",
+   "exists": true
+  },
+  {
+   "file": "GoodRound5.ts",
+   "exists": true
+  },
+  {
+   "file": "RedRound25.ts",
+   "exists": true
+  },
+  {
+   "file": "Round68.ts",
+   "exists": true
+  },
+  {
+   "file": "RedRound4.ts",
+   "exists": true
+  },
+  {
+   "file": "Round94.ts",
+   "exists": true
+  },
+  {
+   "file": "explain.ts",
+   "exists": true
+  },
+  {
+   "file": "Round70.ts",
+   "exists": true
+  },
+  {
+   "file": "Realism91.ts",
+   "exists": true
+  },
+  {
+   "file": "Round84.ts",
+   "exists": true
+  },
+  {
+   "file": "Round85.ts",
+   "exists": true
+  },
+  {
+   "file": "Issue238Exp.ts",
+   "exists": true
+  },
+  {
+   "file": "Round83.ts",
+   "exists": true
+  },
+  {
+   "file": "Round76.ts",
+   "exists": true
+  },
+  {
+   "file": "Round78.ts",
+   "exists": true
+  },
+  {
+   "file": "RedRound29.ts",
+   "exists": true
+  },
+  {
+   "file": "assassin/VisibleRedProposals.ts",
+   "exists": true
+  },
+  {
+   "file": "BlueRound34.ts",
+   "exists": true
+  },
+  {
+   "file": "info/read97.ts",
+   "exists": true
+  },
+  {
+   "file": "info/core97.ts",
+   "exists": true
+  },
+  {
+   "file": "GoodVoteAlt.ts",
+   "exists": true
+  },
+  {
+   "file": "Round51.ts",
+   "exists": true
+  },
+  {
+   "file": "BlueRound37.ts",
+   "exists": true
+  },
+  {
+   "file": "Round58.ts",
+   "exists": true
+  },
+  {
+   "file": "Round64.ts",
+   "exists": true
+  },
+  {
+   "file": "Round82.ts",
+   "exists": true
+  },
+  {
+   "file": "Round81.ts",
+   "exists": true
+  },
+  {
+   "file": "Round72.ts",
+   "exists": true
+  },
+  {
+   "file": "RedRound27.ts",
+   "exists": true
+  },
+  {
+   "file": "Round50.ts",
+   "exists": true
+  },
+  {
+   "file": "invariants/AuditAgent.ts",
+   "exists": true
+  },
+  {
+   "file": "invariants/checks.ts",
+   "exists": true
+  },
+  {
+   "file": "Round71.ts",
+   "exists": true
+  },
+  {
+   "file": "belief/BeliefOptions.ts",
+   "exists": true
+  },
+  {
+   "file": "belief/Certainty.ts",
+   "exists": true
+  },
+  {
+   "file": "types.ts",
+   "exists": true
+  },
+  {
+   "file": "BlueRound39Percival.ts",
+   "exists": true
+  },
+  {
+   "file": "Round93.ts",
+   "exists": true
+  },
+  {
+   "file": "GoodLakeInfo.ts",
+   "exists": true
+  },
+  {
+   "file": "GoodLeadConsistent.ts",
+   "exists": true
+  },
+  {
+   "file": "Round86.ts",
+   "exists": true
+  },
+  {
+   "file": "Round90.ts",
+   "exists": true
+  },
+  {
+   "file": "Round69.ts",
+   "exists": true
+  },
+  {
+   "file": "RedRound2.ts",
+   "exists": true
+  },
+  {
+   "file": "assassin/MerlinLeadRead.ts",
+   "exists": true
+  },
+  {
+   "file": "assassin/AssassinModel.ts",
+   "exists": true
+  },
+  {
+   "file": "Round75.ts",
+   "exists": true
+  },
+  {
+   "file": "BlueRound35.ts",
+   "exists": true
+  },
+  {
+   "file": "infl/recursiveRead.ts",
+   "exists": true
+  },
+  {
+   "file": "belief/bite96.ts",
+   "exists": true
+  },
+  {
+   "file": "Round54.ts",
+   "exists": true
+  },
+  {
+   "file": "BlueRound43.ts",
+   "exists": true
+  },
+  {
+   "file": "Round77.ts",
+   "exists": true
+  },
+  {
+   "file": "Round80.ts",
+   "exists": true
+  },
+  {
+   "file": "Round56.ts",
+   "exists": true
+  },
+  {
+   "file": "Round95.ts",
+   "exists": true
+  },
+  {
+   "file": "belief/neiHeiRepeat98.ts",
+   "exists": true
+  },
+  {
+   "file": "Round59.ts",
+   "exists": true
+  },
+  {
+   "file": "Round66.ts",
+   "exists": true
+  },
+  {
+   "file": "belief/levelK92.ts",
+   "exists": true
+  },
+  {
+   "file": "Round65.ts",
+   "exists": true
+  },
+  {
+   "file": "Round67.ts",
+   "exists": true
+  },
+  {
+   "file": "RedVoteCamouflage.ts",
+   "exists": true
+  },
+  {
+   "file": "TeamReuse.ts",
+   "exists": true
+  }
+ ],
+ "keep38": [
+  "assassinLakeRead",
+  "assassinPath61",
+  "assassinTierSoft86",
+  "assassinVoteEps",
+  "beliefPolicyVotes",
+  "blueVoteTemper57",
+  "copyDiscount55",
+  "copyFreq55b",
+  "copyRepeat55b",
+  "goLike56",
+  "lakeChain68",
+  "lakeChain68Scope",
+  "merlinCover77",
+  "merlinLoyalFree80",
+  "merlinOwnRank58",
+  "merlinTierCover82",
+  "missionRole56",
+  "mlBelief90",
+  "neiHeiConsistency95",
+  "oberonNormalVote",
+  "oberonR1AlwaysFail64",
+  "onTeamVote59",
+  "overFail98b",
+  "overFail98c",
+  "r1Ride86",
+  "r1Split85",
+  "r2InnerBlack66",
+  "r2InnerBlack66Roles",
+  "redCleanApprove",
+  "redCleanWhite",
+  "redKeyCrowd69",
+  "redR2Lead61",
+  "redR5Red71",
+  "redRankOrderR2Fix45",
+  "redTailWhite84",
+  "splitMix86",
+  "thumbBlend74",
+  "worldShareBelief"
+ ],
+ "files19": [
+  "BlueRound40",
+  "Round91",
+  "RsiRedBlue",
+  "Round88",
+  "BlueRound39",
+  "BlueRound41",
+  "BlueRound32",
+  "Round89",
+  "BlueRound47",
+  "BlueRound30",
+  "Round98",
+  "Round96",
+  "Round62",
+  "Round87",
+  "Round63",
+  "Round53",
+  "Round74",
+  "RedRound46",
+  "Round73"
+ ]
+}

@@ -35,8 +35,8 @@ function when(ms: number): string {
   }
 }
 
-/** 存下來的一局 → 派票紀錄表用的房間（座位 id 是 `s1`…`s10`）。 */
-function scoresheetRoom(trace: PracticeTracePayload): { room: Room; me: Player } | null {
+/** 存下來的一局 → 派票紀錄表用的房間（座位 id 是 `s1`…`s10`）。我的騎士頁「我的 AI 打的局」也用。 */
+export function scoresheetRoom(trace: PracticeTracePayload): { room: Room; me: Player } | null {
   const sheet = trace.scoresheet;
   if (!sheet) return null;
   const at = trace.endedAt ?? 0;
