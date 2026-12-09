@@ -3,6 +3,7 @@
  */
 
 import { CHAT_MOOD_RANGES, DEFAULT_CHAT_MOOD, type ChatMoodConfig } from '@avalon/shared';
+import type { PracticeGameSummary, PracticeTraceEntry, PracticeTracePayload } from './practice';
 
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:3001';
 
@@ -390,4 +391,143 @@ export function buildExternalAiPrompt(params: {
   ];
 
   return sections.join('\n');
+}
+
+// ── 讓我的 AI 打 10 局（伺服器 services/myKnightSelfGames.ts） ─────────────
+
+/** 玩家改了騎士的一步（每一步預設就是「像我」，只有按「改」的步才有這筆）。 */
+export interface SelfReviewMark {
+  verdict: 'unlike';
+  note: string;
+  at: number;
+}
+
+/**
+ * 樹狀 if 世界線的一個分支（下一張 PR 才會產生；這張先把型別留好）。
+ * 分支要打完、按過「看完了」才算看完；分歧點之後騎士的步驟可以改（`reviews` 的鍵是 `e{entry id}`）。
+ */
+export interface MyKnightBranchView {
+  id: number;
+  parent: number;
+  depth: number;
+  fromEntryId: number;
+  fromDecision: number;
+  note?: string;
+  createdAt: number;
+  line: {
+    winner: 'good' | 'evil' | null;
+    endReason?: string;
+    voteHistory: NonNullable<PracticeTracePayload['scoresheet']>['voteHistory'];
+    questHistory: NonNullable<PracticeTracePayload['scoresheet']>['questHistory'];
+    entries: PracticeTraceEntry[];
+  };
+  reviews: Record<string, SelfReviewMark>;
+  viewedAt?: number;
+}
+
+/** 列表上的一局（「我的 AI 打的局」）。 */
+export interface MyKnightSelfGameSummary extends PracticeGameSummary {
+  source?: 'myKnightSelf';
+  myKnight?: {
+    batchId: string;
+    batchStartedAt: number;
+    index: number;
+    batchSize: number;
+    knightName: string;
+    /** 要按「看完了」的世界線數（根局＋分支）、還沒按的、改過的步數。 */
+    lines: number;
+    unviewed: number;
+    changed: number;
+  };
+}
+
+export interface MyKnightGateGame {
+  gameId: string;
+  index: number;
+  unviewed: number;
+}
+
+export interface MyKnightSelfStatus {
+  eligible: boolean;
+  code?: 'not_approved' | 'no_knight' | 'unavailable';
+  reason?: string;
+  trained: boolean;
+  knightName: string | null;
+  batchSize: number;
+  keep: number;
+  state: 'idle' | 'queued' | 'running';
+  queuePosition?: number;
+  progress?: { done: number; total: number; waitingMemory: boolean };
+  /** 最新一批還沒看完的：幾條世界線（根局＋分支）、哪幾局。 */
+  gate: { batchId: string | null; pending: number; games: MyKnightGateGame[] };
+  canStart: boolean;
+  lastNote?: 'memory' | 'error' | 'unavailable';
+  games: MyKnightSelfGameSummary[];
+}
+
+export interface MyKnightSelfGameView {
+  trace: PracticeTracePayload;
+  myKnight: {
+    batchId: string;
+    index: number;
+    batchSize: number;
+    knightName: string;
+    knightSeat: number;
+    /** 樹狀 if 世界線（下一張 PR）；這張永遠是空的。 */
+    branches: MyKnightBranchView[];
+    /** 改過的步（沒有的步 = 預設「像我」）。 */
+    reviews: Record<string, SelfReviewMark>;
+    /** 「這局看完了」的時間。 */
+    viewedAt?: number;
+    /** 這局還沒看完的世界線數（根局＋分支）。 */
+    unviewed: number;
+  };
+}
+
+export interface MyKnightReviewResponse {
+  ok: true;
+  key: string;
+  /** null = 撤回，回到預設的「像我」。 */
+  mark: SelfReviewMark | null;
+  changed: number;
+  /** null = 撤回不寫回報；false = 練習回報目前寫不了（改動照樣存了）。 */
+  reportSaved: boolean | null;
+}
+
+export interface MyKnightViewedResponse {
+  ok: true;
+  line: string;
+  viewedAt: number;
+  unviewed: number;
+}
+
+export function fetchMyKnightSelfStatus(token: string): Promise<MyKnightSelfStatus> {
+  return knightFetch<MyKnightSelfStatus>('/api/knights/me/self-games', token);
+}
+
+export function startMyKnightSelfGames(token: string): Promise<{ ok: true; status: MyKnightSelfStatus }> {
+  return knightFetch('/api/knights/me/self-games', token, { method: 'POST', body: '{}' });
+}
+
+export function fetchMyKnightSelfGame(token: string, gameId: string): Promise<MyKnightSelfGameView> {
+  return knightFetch<MyKnightSelfGameView>(`/api/knights/me/self-games/${encodeURIComponent(gameId)}`, token);
+}
+
+export function reviewMyKnightSelfItem(
+  token: string,
+  gameId: string,
+  body: { branch?: number; id: number; verdict: 'like' | 'unlike'; note?: string },
+): Promise<MyKnightReviewResponse> {
+  return knightFetch<MyKnightReviewResponse>(`/api/knights/me/self-games/${encodeURIComponent(gameId)}/review`, token, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+/** 「這局看完了」（`branch` 沒給 = 根局）。 */
+export function markMyKnightSelfViewed(token: string, gameId: string, branch?: number): Promise<MyKnightViewedResponse> {
+  return knightFetch<MyKnightViewedResponse>(`/api/knights/me/self-games/${encodeURIComponent(gameId)}/viewed`, token, {
+    method: 'POST',
+    body: JSON.stringify(branch ? { branch } : {}),
+  });
 }

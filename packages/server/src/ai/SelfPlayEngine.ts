@@ -444,7 +444,11 @@ export class SelfPlayEngine {
     return declarerPostActionConsistencyPrior(declarerTeam, declaredCamp, targetActualTeam);
   }
 
-  private buildObservation(
+  /**
+   * 一個座位此刻看得到的東西（`practice/myKnightSelfPlay.ts` 也用：「我的 AI 打 10 局」逐步讓出事件迴圈、
+   * 記下每一席每一個決定的完整動作紀錄，所以要從外面呼叫）。
+   */
+  public buildObservation(
     playerId:     string,
     room:         Room,
     roleMap:      Map<string, Role>,
