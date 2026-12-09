@@ -36,7 +36,7 @@ import { getStoredToken } from '../services/socket';
 import { useLoginProviders } from '../hooks/useLoginProviders';
 import StatsNoLoginNote from './StatsNoLoginNote';
 
-export type AuthGateTarget = 'stats' | 'settings' | 'chat' | 'createRoom' | 'joinRoom';
+export type AuthGateTarget = 'stats' | 'settings' | 'chat' | 'createRoom' | 'joinRoom' | 'reports';
 
 interface AuthGateModalProps {
   isOpen: boolean;

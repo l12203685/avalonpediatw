@@ -1833,15 +1833,15 @@ export interface AgentTuning extends ConsensusTuningRB {
   knightCopyAny95: number;
   /** 第 95 回合 `knightExactCopy95`（0／1）：AI騎士 殘差層不能把引擎不是完全照派的隊換成完全照派（上一隊 − 上一個隊長 ＋ 自己）。站長 12/02 少照派（#303/#369）延伸到 AI騎士 那一層，12/03 練習房回饋：預設 1（兩個陣營）。 */
   knightExactCopy95: number;
-  /** 第 98 回合 `overFail98a`（位元：1 第 1 局、2 第 2 局、4 第 3 局、8 第 4 局）：兩個以上相認的紅同隊、比需要的多、兩邊都沒聽牌 → 照座位約定只有前面「需要的張數」個出失敗（`Round98.ts`）。 */
+  /** 第 98 回合 `overFail98a`（位元：1 第 1 局、2 第 2 局、4 第 3 局、8 第 4 局）：兩個以上相認的紅同隊、比需要的多、兩邊都沒聽牌 → 照座位約定只有前面「需要的張數」個出失敗（`Round98.ts`）。基準線 0；站長 12/08 裁定：紅方出牌不靠事先約定，所有層都不開（#406）。 */
   overFail98a: number;
-  /** 第 98 回合 `overFail98b`（0／1）：AI騎士 殘差層的紅方任務牌照模型機率抽（固定雜湊），不取最大值。 */
+  /** 第 98 回合 `overFail98b`（0／1）：AI騎士 殘差層的紅方任務牌照模型機率抽（固定雜湊），不取最大值。基準線 0；站長 12/08 裁定後所有層都不開：照機率抽會讓出過失敗的人下一次改藏，和「出者恆出、藏者恆藏」衝突（#406）。 */
   overFail98b: number;
-  /** 第 98 回合 `overFail98c` = λ：隊上唯一（看得到的）紅、一張失敗就夠的第 1–3 局、本來要出失敗 → 以 λ × P(隊上還有看不到的紅) 改出成功。 */
+  /** 第 98 回合 `overFail98c` = λ：隊上唯一（看得到的）紅、一張失敗就夠的第 1–3 局、本來要出失敗 → 以 λ × P(隊上還有看不到的紅) 改出成功。站長決定 #406（沒回照建議）：不開。 */
   overFail98c: number;
-  /** 第 98 回合 `engineCopyGuard98` = δ：藍方隊長非強制的隊和這一局前面某一次提議完全一樣 → 換成乾淨機率 ≥ δ × 原本、這一局沒派過的隊裡最乾淨的。 */
+  /** 第 98 回合 `engineCopyGuard98` = δ：藍方隊長非強制的隊和這一局前面某一次提議完全一樣 → 換成乾淨機率 ≥ δ × 原本、這一局沒派過的隊裡最乾淨的。基準線、真人桌 0；站長決定 #406（沒回照建議）：只有練習房 = 0.9（`humanProfile.ts` `PRACTICE_ROOM_READING`）。 */
   engineCopyGuard98: number;
-  /** 第 98 回合 C `neiHeiRepeat98` = μ（站長 12/03「讀內黑在說什麼」）：藍方信念把同一個人前後的票合起來讀：他內黑的隊扣掉他之前贊成過、重疊最多的隊 = 他懷疑的人（他是不是紅 × 那些人有沒有紅，真人比例的 μ 次方；`belief/neiHeiRepeat98.ts`）。 */
+  /** 第 98 回合 C `neiHeiRepeat98` = μ（站長 12/03「讀內黑在說什麼」）：藍方信念把同一個人前後的票合起來讀：他內黑的隊扣掉他之前贊成過、重疊最多的隊 = 他懷疑的人（他是不是紅 × 那些人有沒有紅，真人比例的 μ 次方；`belief/neiHeiRepeat98.ts`）。基準線、真人桌 0；站長決定 #406（沒回照建議）：只有練習房 = 1（`humanProfile.ts` `PRACTICE_ROOM_READING`）。 */
   neiHeiRepeat98: number;
   /** 第 98 回合 `engineCopyKeep98` = ρ：`engineCopyGuard98` 照固定雜湊保留 ρ 的照派。 */
   engineCopyKeep98: number;
@@ -3236,7 +3236,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   merlinCoverScope77: 0,
   r4KeyFail78: 0,
   r4KeyFail78Roles: 0,
-  redPairOne78: 4, // 第 78 回合：基準線採用（兩個相認紅第 3 局同隊照座位只出一張；自我對打紅方篩選 +0.20、確認 +0.20 [+0.08, +0.32]）；真人桌在 humanProfile 維持 0
+  redPairOne78: 0, // 站長 2026-12-08 裁定（轉述）：紅方出失敗照位階法＋「出者恆出、藏者恆藏」，定不出來時各自判斷、不靠事先約定 → 4 → 0（第 78 回合採用的第 3 局座位約定關掉，回到位階法）。第 78 回合量的是 +0.20 [+0.08, +0.32]（自我對打紅方）
   redPairOne78Who: 0,
   redPairAlways78: 0,
   merlinLoyalFree80: 0,
@@ -3258,7 +3258,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   innerBlackBar84: 0,
   redTailWhite84: 0,
   redSixWhite84: 1, // round 84 R2, ON for bot tables and the human tables: a recognised red off a teammate team at red's match point outer-whites when the estimated whites reach the majority (only the reds needed, scope 4)
-  redWhiteScope84: 4,
+  redWhiteScope84: 0, // 站長 2026-12-08 裁定（同 `redPairOne78`）：位元 4「只讓座位排前面、需要的那幾個紅外白」是相認紅之間的座位約定 → 4 → 0（每一個紅各自照同一個估計決定；`redSixWhite84=1` 照舊）
   r1Ride86: 0,
   assassinTierSoft86: 0,
   assassinFailReuse86: 0,

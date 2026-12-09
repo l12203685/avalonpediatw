@@ -47,6 +47,7 @@ import { declarerPostActionConsistencyPrior } from './priors/EvActionPriors';
 import { pickLakeTargetForTeam, decideLakeClaimForTeam, hasLakeApi } from './LakePolicy';
 import { getDefaultAgentTuning, type AgentTuning } from './AgentTuning';
 import { privateLakeResults, publicLakeHistory } from './lakeRecords';
+import { gameIdOf } from './gameId';
 
 export class SelfPlayEngine {
   private roomManager = new RoomManager();
@@ -512,6 +513,8 @@ export class SelfPlayEngine {
       myLakeResults,
       evilCount:     Array.from(teamMap.values()).filter((t) => t === 'evil').length,
       lobbyRoles:    Array.from(roleMap.values()),
+      // #435：跟著一局累積的快取以這個字串分局（一次 `runGame` 一個房間物件）。
+      gameId:        gameIdOf(room),
     };
   }
 

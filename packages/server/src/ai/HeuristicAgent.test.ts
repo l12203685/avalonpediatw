@@ -328,7 +328,7 @@ describe('HeuristicAgent · Team Vote off-team (Phase B)', () => {
 
     const agent = new HeuristicAgent('P1', 'hard');
     agent.onGameStart(obs);
-    const action = agent.act(obs);
+    const action = agent.actDirect(obs); // Issue #475: baseline unit test
     expect(action.type).toBe('team_vote');
     if (action.type === 'team_vote') {
       expect(action.vote).toBe(true);
@@ -805,7 +805,7 @@ describe('HeuristicAgent · evil role differentiation full (fix #5)', () => {
         const agent = new HeuristicAgent('P1', 'hard');
         const obs = leaderObs(role);
         agent.onGameStart(obs);
-        const action = agent.act(obs);
+        const action = agent.actDirect(obs); // Issue #475: baseline unit test
         if (action.type === 'team_select' && action.teamIds.includes('P4')) includes++;
       }
       return includes / samples;
@@ -863,7 +863,7 @@ describe('HeuristicAgent · evil role differentiation full (fix #5)', () => {
         const agent = new HeuristicAgent('P1', 'hard');
         const obs = earlyQuestObs(role);
         agent.onGameStart(obs);
-        const action = agent.act(obs);
+        const action = agent.actDirect(obs); // Issue #475: baseline unit test
         if (action.type === 'quest_vote' && action.vote === 'fail') fails++;
       }
       return fails / samples;
@@ -1213,7 +1213,7 @@ describe('HeuristicAgent · Percival thumb identification (Fix #4)', () => {
     });
     agent.onGameStart(obs);
 
-    const action = agent.act(obs);
+    const action = agent.actDirect(obs); // Issue #475: baseline unit test
     expect(action.type).toBe('team_select');
     if (action.type === 'team_select') {
       // Legacy: wizards[0] = P3 is picked even though P2 is more Merlin-like.
@@ -1593,7 +1593,7 @@ describe('HeuristicAgent · §0 Listening rule (batch 6 — force-fail incl. Obe
         const obs = make(me, role, [...known]);
         const agent = new HeuristicAgent(me, 'hard', undefined, { ...DEFAULT_AGENT_TUNING });
         agent.onGameStart(obs);
-        expect(agent.act(obs)).toEqual({ type: 'quest_vote', vote: 'fail' });
+        expect(agent.actDirect(obs)).toEqual({ type: 'quest_vote', vote: 'fail' }); // Issue #475: baseline unit test
         expect(agent.actDirect(obs)).toEqual({ type: 'quest_vote', vote: 'fail' });
         // Blue listening (2-1 blue): §0 as well.
         const blue = { ...obs, questResults: ['success', 'success', 'fail'] as ('success' | 'fail')[] };
@@ -1903,7 +1903,7 @@ describe('HeuristicAgent · batch 7 fix #3 (Oberon 5-point strategy)', () => {
       for (let i = 0; i < 50; i++) {
         const agent = new HeuristicAgent('P1', 'hard');
         agent.onGameStart(obs);
-        const action = agent.act(obs);
+        const action = agent.actDirect(obs); // Issue #475: baseline unit test
         expect(action.type).toBe('quest_vote');
         if (action.type === 'quest_vote') expect(action.vote).toBe('success');
       }
@@ -1927,7 +1927,7 @@ describe('HeuristicAgent · batch 7 fix #3 (Oberon 5-point strategy)', () => {
       for (let i = 0; i < 50; i++) {
         const agent = new HeuristicAgent('P1', 'hard');
         agent.onGameStart(obs);
-        const action = agent.act(obs);
+        const action = agent.actDirect(obs); // Issue #475: baseline unit test
         expect(action.type).toBe('team_vote');
         if (action.type === 'team_vote') expect(action.vote).toBe(true);
       }
@@ -2000,7 +2000,7 @@ describe('HeuristicAgent · batch 7 fix #3 (Oberon 5-point strategy)', () => {
       for (let i = 0; i < 50; i++) {
         const agent = new HeuristicAgent('P1', 'hard');
         agent.onGameStart(obs);
-        const action = agent.act(obs);
+        const action = agent.actDirect(obs); // Issue #475: baseline unit test
         expect(action.type).toBe('quest_vote');
         if (action.type === 'quest_vote') expect(action.vote).toBe('success');
       }
@@ -2300,7 +2300,7 @@ describe('HeuristicAgent · team-aware vote rewire (Edward 2026-04-30)', () => {
         quest(2, ['P4', 'P3'], 'success', 0),
       ],
     });
-    const rate = approveRate(obs, 300);
+    const rate = approveRate(obs, 300, undefined, true); // Issue #475: baseline unit test
     expect(rate).toBeGreaterThan(0.85);
   });
 });
@@ -2395,7 +2395,7 @@ describe('HeuristicAgent · batch 10 recognised-red hierarchy (位階法)', () =
           // Legacy tuning — see the 2026-10-12 default case below.
           const agent = new HeuristicAgent('P1', 'hard', undefined, LEGACY_TUNING);
           agent.onGameStart(soloObs);
-          const action = agent.act(soloObs);
+          const action = agent.actDirect(soloObs); // Issue #475: baseline unit test
           expect(action.type).toBe('quest_vote');
           if (action.type === 'quest_vote') expect(action.vote).toBe(expected);
         }
@@ -2551,7 +2551,7 @@ describe('HeuristicAgent · batch 10 recognised-red hierarchy (位階法)', () =
       for (let i = 0; i < 30; i++) {
         const agent = new HeuristicAgent('P1', 'hard');
         agent.onGameStart(obs);
-        const action = agent.act(obs);
+        const action = agent.actDirect(obs); // Issue #475: baseline unit test
         expect(action.type).toBe('quest_vote');
         if (action.type === 'quest_vote') expect(action.vote).toBe('success');
       }
@@ -3269,7 +3269,7 @@ describe('HeuristicAgent · batch 10 Point 3 (red outer-white limit)', () => {
       for (let i = 0; i < 30; i++) {
         const agent = new HeuristicAgent('P1', 'hard');
         agent.onGameStart(obs);
-        const action = agent.act(obs);
+        const action = agent.actDirect(obs); // Issue #475: baseline unit test
         expect(action.type).toBe('team_vote');
         if (action.type === 'team_vote') expect(action.vote).toBe(true);
       }

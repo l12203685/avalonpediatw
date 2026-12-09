@@ -786,6 +786,23 @@ class SplitTest(unittest.TestCase):
         self.assertIn("總庫裡找不到的局號（打錯、或不是統計用的局）：S2", text)
         self.assertNotRegex(text, "Ilse|Orla")
 
+    def test_seat_fix_ids_resolve_to_database_games(self):
+        import generate_cache as gc  # noqa: PLC0415
+        rows = gd.build([source(gd.SRC_SHEET, "1", GOOD)])
+        fixes = gc.parse_player_aliases({"aliases": {}, "seatFixes": [
+            {"game": "S1", "seats": {"6": "Orla Pike", "7": "Ilse Marr"}}, {"game": "S2", "seats": {"0": "Orla Pike"}},
+            {"game": "S3", "seats": {"1": "Orla Pike"}}]}).seat_fixes
+        got = gd.seat_fix_games(rows, [{"id": "S3", "sources": ["S3"]}], fixes)
+        self.assertEqual(got, {"entries": 3, "seats": 4, "games": ["S1"], "missing": ["S2"], "excluded": ["S3"]})
+        with tempfile.TemporaryDirectory() as tmp:
+            report = Path(tmp) / "r.md"
+            gd.write_report(rows, gd.summarize(rows), {}, report, seat_fixes=got)
+            text = report.read_text(encoding="utf-8")
+        self.assertIn("### 座位打錯的局", text)
+        self.assertIn("3 筆、共 4 個座位，對到總庫的 1 局（S1）", text)
+        self.assertIn("總庫裡找不到的局號（每日更新會停下來）：S2", text)
+        self.assertNotRegex(text, "Ilse|Orla")
+
 
 class WorkflowTest(unittest.TestCase):
     def test_nightly_workflow_builds_and_commits_the_database(self):

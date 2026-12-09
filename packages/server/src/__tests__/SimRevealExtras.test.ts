@@ -41,7 +41,7 @@ const clock = { now: 2_000_000_000 };
 const MIN = 60_000;
 
 function engine(opts: Partial<ConstructorParameters<typeof SimEngine>[0]> = {}): SimEngine {
-  return new SimEngine({ bank: async () => BANK, now: () => clock.now, random: () => () => 0, rateLimit: { windowMs: 1, max: 1_000_000 }, ...opts });
+  return new SimEngine({ bank: async () => BANK, now: () => clock.now, random: () => () => 0, avoidRecent: false, rateLimit: { windowMs: 1, max: 1_000_000 }, ...opts });
 }
 
 async function say(e: SimEngine, text: string, req: SimRequest): Promise<string | null> {
@@ -261,7 +261,7 @@ describe('record image: player names under the roles (owner 2026-11-26)', () => 
   it('/公布 hands the same names as the text line to the image', async () => {
     const names = [...FAKE_NAMES];
     const bank = { ...BANK, names: new Map([[BANK.byId.get('W0000') as number, names]]) };
-    const e = new SimEngine({ bank: async () => bank, now: () => clock.now, random: () => () => 0 });
+    const e = new SimEngine({ bank: async () => bank, now: () => clock.now, random: () => () => 0, avoidRecent: false });
     const req: SimRequest = { platform: 'line', chatId: 'C-img', userId: 'U-img' };
     await say(e, '/模擬 題 W0000-4', req);
     clock.now += 1000;

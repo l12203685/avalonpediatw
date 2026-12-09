@@ -17,6 +17,8 @@ import type { AgentTuning } from '../AgentTuning';
 import { buildCertainty, conventionCounter } from './Certainty';
 import { zoneTeamLogProb, type PriorProposal } from './ZoneModel';
 import TABLE from './likelihoods.json';
+import TABLE_GAMEDB from './likelihoods_gamedb.json';
+import { AI_TABLE_SOURCE } from '../aiTableSource';
 import BOT_TABLE from './likelihoods_bot.json';
 import BOT_TABLE_NEXT from './likelihoods_bot_next.json';
 import STRONG_TABLE from './likelihoods_strong.json';
@@ -53,7 +55,8 @@ interface Table {
   /** Round 24: the 鐵咬 vote — the one member of the last failed mission a team drops (`good` / `evil`; `BayesOptions.biteCell`). */
   voteBite?: Record<string, [number, number]>;
 }
-const T = TABLE as unknown as Table;
+/** The human table: the frozen snapshot, or the game-database refit with `AVALON_AI_TABLES=gamedb` (`aiTableSource.ts`; default snapshot). */
+const T = (AI_TABLE_SOURCE === 'gamedb' ? TABLE_GAMEDB : TABLE) as unknown as Table;
 /** The same tables fitted on bot self-play (`scripts/fitBeliefLikelihoods.ts --bots`; `BayesOptions.botTables`). */
 const TB_CURRENT = BOT_TABLE as unknown as Table;
 /** The refit candidate (`BayesOptions.botTablesNext`): fitted on the latest defaults, measured against the current table. */

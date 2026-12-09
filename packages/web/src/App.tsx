@@ -56,6 +56,7 @@ import AiKnightsHub, { isAiKnightsState } from './components/aiKnights/AiKnights
 import ToastContainer from './components/ToastContainer';
 import { submitError } from './services/api';
 import { PUBLIC_STATS_STATES, parseStatsHash, type StatsLink } from './utils/statsLinks';
+import { takeBoardReturn } from './utils/reports';
 import { applySharedFilter } from './stats/sharedFilter';
 import { isLegacyRecordsHash, recordsHash } from './utils/records';
 
@@ -318,7 +319,8 @@ function App(): JSX.Element {
       initializeSocket(oauthResult.token)
         .then(() => {
           setIsAuthenticated(true);
-          setGameState('home');
+          // 從留言板按登入的（BoardLoginPrompt）：登入完回留言板，草稿還在
+          setGameState(takeBoardReturn() ? 'reports' : 'home');
           setIsLoading(false);
           // 登入成功要看得到（站長 2026-12-02）：右上角帳號鈕會換成名字，這裡再跳一則提示。
           addToast(label ? `已用 ${label} 登入` : '登入成功', 'success');
@@ -336,7 +338,7 @@ function App(): JSX.Element {
     if (stashed) {
       const { setGameState } = useGameStore.getState();
       initializeSocket(stashed)
-        .then(() => { setGameState('home'); setIsLoading(false); })
+        .then(() => { setGameState(takeBoardReturn() ? 'reports' : 'home'); setIsLoading(false); })
         .catch(() => { setIsLoading(false); });
       return;
     }

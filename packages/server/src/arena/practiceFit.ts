@@ -27,7 +27,7 @@ import type { Role } from '@avalon/shared';
 import { DEFAULT_AGENT_TUNING, type AgentTuning } from '../ai/AgentTuning';
 import type { ReplayGame } from '../ai/benchmark/sheetsReplay';
 import { replayGameFromSelfPlay } from '../ai/infl/strongData';
-import type { PracticeGameRecord } from '../practice/PracticeHistoryStore';
+import { isUnfinishedRecord, type PracticeGameRecord } from '../practice/PracticeHistoryStore';
 import { ARENA_ROLES, type ArenaRole, type BotProfile, type KnobValues, type PracticeLayer } from './profile';
 import type { KnightSamples } from './samples';
 import {
@@ -73,7 +73,7 @@ export function practiceHalfOf(gameId: string): 0 | 1 {
 
 /** 存下來的一局練習局 → 重播用的牌譜（座位 id 是 `s1`…`s10`）。不完整、沒打完、角色缺 → null。 */
 export function replayGameFromPracticeRecord(rec: PracticeGameRecord): ReplayGame | null {
-  if (rec.winner === null) return null;
+  if (isUnfinishedRecord(rec) || rec.winner === null) return null;
   const seats = [...rec.seats].sort((a, b) => a.seat - b.seat);
   if (seats.length !== 10 || seats.some((s, i) => s.seat !== i + 1 || !s.role)) return null;
   if (rec.humanSeat < 1 || rec.humanSeat > 10 || seats[rec.humanSeat - 1].isBot) return null;
