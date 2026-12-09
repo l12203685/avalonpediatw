@@ -792,10 +792,14 @@ export class GameServer implements LiveSnapshotHost {
           this.gameEngines.delete(roomId);
           this.roomStartTimes.delete(roomId);
           this.clearRedTalk(roomId);
+          this.clearAssassinWatch(roomId);
         }
       }
       for (const roomId of [...this.redTalk.keys()]) {
         if (!this.roomManager.getRoom(roomId)) this.clearRedTalk(roomId);
+      }
+      for (const roomId of [...(this.assassinWatches?.keys() ?? [])]) {
+        if (!this.roomManager.getRoom(roomId)) this.clearAssassinWatch(roomId);
       }
       for (const roomId of this.restoredGreeting.keys()) {
         if (!this.roomManager.getRoom(roomId)) this.restoredGreeting.delete(roomId);
@@ -2281,7 +2285,7 @@ export class GameServer implements LiveSnapshotHost {
     if (!fallback) return false;
     const now = Date.now();
     // 實際要等多久（正式環境的時間；聊天裡講的也是這個）：沒有倒數 5 分鐘，有倒數取較短、不超過倒數
-    const waitMs = assassinWaitDeadline(now, engine.getAssassinationTimeoutMs()) - now;
+    const waitMs = assassinWaitDeadline(now, this.assassinationTimerLeftMs(engine)) - now;
     // `redTalkWaitScale` is 1 in production; game-flow tests shrink it so a practice game still finishes in seconds.
     const deadlineAt = now + this.redTalkWait(waitMs);
     state.wait = new AssassinCommandWait({
@@ -2298,6 +2302,16 @@ export class GameServer implements LiveSnapshotHost {
     state.timer = setInterval(() => this.pollRedTalk(roomId), Math.max(50, this.redTalkWait(1000)));
     this.armAssassinWatch(roomId, { kind: 'bot', assassinId, deadlineAt, picks: [fallback] });
     return true;
+  }
+
+  /**
+   * How long the platform's assassination timer still has (ms), or null when the room has none. Normally the full length
+   * (the phase just started); after a live-snapshot restore it is what was left, so neither the bot assassin's wait nor the
+   * human auto-stab is armed past the real countdown.
+   */
+  private assassinationTimerLeftMs(engine: GameEngine): number | null {
+    const left = typeof engine.getTimerRemainingMs === 'function' ? engine.getTimerRemainingMs() : null;
+    return left ?? engine.getAssassinationTimeoutMs();
   }
 
   private stopRedTalk(roomId: string): void {
@@ -2438,7 +2452,7 @@ export class GameServer implements LiveSnapshotHost {
     const existing = this.assassinWatches?.get(roomId);
     if (existing && existing.kind === 'human' && existing.assassinId === assassinId) return;
     const now = Date.now();
-    const deadline = humanAssassinAutoDeadline(now, engine.getAssassinationTimeoutMs());
+    const deadline = humanAssassinAutoDeadline(now, this.assassinationTimerLeftMs(engine));
     if (deadline === null) return;
     // startRedTalk 剛跑過：紅方機器人這一局在聊天說過的第一人選
     const picks = [...(this.redTalk.get(roomId)?.shown ?? [])];
@@ -3589,6 +3603,7 @@ export class GameServer implements LiveSnapshotHost {
         this.gameEngines.delete(roomId);
         this.roomStartTimes.delete(roomId);
         this.clearRedTalk(roomId);
+        this.clearAssassinWatch(roomId);
         socket.emit('game:left-room');
         console.log(`✓ Host ${playerId} left room ${roomId} — no other humans, room dissolved`);
         return;
@@ -5023,6 +5038,7 @@ export class GameServer implements LiveSnapshotHost {
     }
     this.chatMoodSignals.delete(roomId);
     this.clearRedTalk(roomId);
+    this.clearAssassinWatch(roomId);
     // Also when the room is already gone (removed by another cleanup path).
     for (const botId of session?.botIds ?? []) { this.botAgents.delete(botId); this.botProfiles.delete(botId); this.botKnights.delete(botId); }
     this.spectators.delete(roomId);

@@ -215,7 +215,7 @@ describe('練習台補位：刺殺階段與真人紅方', () => {
 });
 
 // ── 自己網站：GameServer 的刺殺階段 ─────────────────────────────────────────────────────
-function serverWith(humans: string[], timerMs: number | null = 180_000, opts: { practice?: boolean } = {}) {
+function serverWith(humans: string[], timerMs: number | null = 180_000, opts: { practice?: boolean; timerLeftMs?: number } = {}) {
   vi.useFakeTimers();
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
   const players: Record<string, Player> = Object.fromEntries(IDS.map((id, i) => [id, {
@@ -228,6 +228,8 @@ function serverWith(humans: string[], timerMs: number | null = 180_000, opts: { 
   const makeEngine = () => ({
     getCurrentLeaderId: () => 'p6',
     getAssassinationTimeoutMs: () => timerMs,
+    // 部署還原後：平台倒數只剩存檔時剩下的時間（沒給就跟沒有這個方法一樣，用整段倒數）
+    ...(opts.timerLeftMs !== undefined ? { getTimerRemainingMs: () => opts.timerLeftMs } : {}),
     submitAssassination: vi.fn((_a: string, t: string) => {
       if (room.state !== 'discussion') throw new Error('not discussion');
       if (players[t].team === 'evil') throw new Error('red');
@@ -357,6 +359,19 @@ describe('GameServer 刺殺階段紅方討論', () => {
     expect(t.onGameEnded).toHaveBeenCalledTimes(1);
   });
 
+  it('平台倒數只剩一點（部署還原後）：等的時間照剩下的倒數算，不會超過', async () => {
+    const t = serverWith(['p8'], 360_000, { timerLeftMs: 60_000 });
+    t.schedule();
+    await vi.advanceTimersByTimeAsync(10);
+    const notice = botLines(t.chat).at(-1)!.message;
+    expect(notice).toMatch(/^40 秒內沒有收到 \/刺殺 指令，我就照 AI 的建議刺 [0-9]家。$/);
+    await vi.advanceTimersByTimeAsync(39_000);
+    expect(t.engine.submitAssassination).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(t.engine.submitAssassination).toHaveBeenCalledTimes(1);
+    expect(t.engine.submitAssassination).toHaveBeenCalledWith('p7', seatIn(notice, /刺 (\d)家。$/));
+  });
+
   it('真人是刺客、有 3 分鐘倒數（不長於 5 分鐘）：照原本倒數處理，紅方機器人只說看法，不另外代刺', async () => {
     const t = serverWith(['p7']);
     t.schedule();
@@ -434,6 +449,14 @@ describe('GameServer 真人刺客 5 分鐘沒選：照 AI 建議代刺', () => {
     t.schedule();
     await vi.advanceTimersByTimeAsync(ASSASSIN_AUTO_STAB_MS + 10);
     expect(t.engine.submitAssassination).toHaveBeenCalledTimes(1);
+  });
+
+  it('部署還原後平台倒數只剩不到 5 分鐘：照剩下的倒數處理，不排代刺、不講 5 分鐘的規則', async () => {
+    const t = serverWith(['p7'], 360_000, { timerLeftMs: 120_000 });
+    t.schedule();
+    await vi.advanceTimersByTimeAsync(ASSASSIN_AUTO_STAB_MS + 10_000);
+    expect(t.engine.submitAssassination).not.toHaveBeenCalled();
+    expect(t.chat.some((c) => c.playerId === 'system')).toBe(false);
   });
 
   it('engine 被換掉：同一間房還在刺殺階段，期限一到用新的 engine 代刺（不會因為再排一次就重算期限）', async () => {
