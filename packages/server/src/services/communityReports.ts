@@ -42,11 +42,12 @@ export const FEEDBACK_KIND_LABEL: Record<FeedbackKind, string> = {
 };
 
 /**
- * 留言板的總開關（站長 2026-12-08：Q&A 和問題回饋做成同一個留言板、和 DC／LINE 連動）。預設關：
- * 關著時不收「提問」、沒有 /reply、網站「回報與修正」頁照舊。開：MESSAGE_BOARD=on（1／true／yes 也算）。
+ * 留言板的總開關（站長 2026-12-08：Q&A 和問題回饋做成同一個留言板、和 DC／LINE 連動）。預設開（站長 2026-12-08：不用審核、具名、要登入；
+ * 2026-12-09 預設改開，免得每次都要去 Render 後台設）。要關：MESSAGE_BOARD=off（0／false／no 也算）——關著時不收「提問」、
+ * 沒有 /reply、網站「回報與修正」頁照舊。
  */
 export function messageBoardEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return ['on', '1', 'true', 'yes'].includes((env.MESSAGE_BOARD ?? '').trim().toLowerCase());
+  return !['off', '0', 'false', 'no'].includes((env.MESSAGE_BOARD ?? '').trim().toLowerCase());
 }
 
 export const FEEDBACK_MESSAGE_MAX = 1000;

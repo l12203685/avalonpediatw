@@ -378,6 +378,34 @@ describe('SelfPlayEngine — full V2 DB persistence per game', () => {
     expect(savedEvents.some((e) => e.event_type === 'self_play_record_v2')).toBe(true);
     expect(savedV2).toHaveLength(1);
   });
+
+  it('counts a GitHub-fallback corpus write as persisted when Supabase and Firebase are absent (no endless write_backoff)', async () => {
+    setAiLearningCorpusForTest(new AiLearningCorpusService({
+      supabaseReady: () => false,
+      githubFlushDelayMs: 0,
+      githubFile: {
+        read: async () => null,
+        write: async () => ({ ok: true }),
+      } as never,
+    }));
+    const engine = new SelfPlayEngine();
+    const agents = Array.from({ length: 5 }, (_, i) => new HeuristicAgent(`K-baike-${i + 1}`, 'normal'));
+    const res = await engine.runGame(agents, true, undefined, {
+      mode: 'knights',
+      persistEvents: async () => false,
+    });
+    expect(res.persisted).toBe(true);
+  });
+
+  it('still reports not persisted when only the memory corpus backend exists', async () => {
+    const engine = new SelfPlayEngine();
+    const agents = Array.from({ length: 5 }, (_, i) => new HeuristicAgent(`K-baike-${i + 1}`, 'normal'));
+    const res = await engine.runGame(agents, true, undefined, {
+      mode: 'knights',
+      persistEvents: async () => false,
+    });
+    expect(res.persisted).toBe(false);
+  });
 });
 
 describe('AiLearningCorpusService — unified schema, privacy & failure isolation', () => {
