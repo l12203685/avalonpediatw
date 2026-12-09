@@ -210,7 +210,8 @@ export async function playMyKnightSelfGame(args: MyKnightSelfGameArgs): Promise<
   // 完整動作紀錄（每個座位每一步；d = 第幾個決定，從 1 起）。
   const actionLog: MyKnightActionLogItem[] = [];
   let decisions = 0;
-  const seatList = (obs: PlayerObservation, teamIds: readonly string[]): number[] => teamIds.map((id) => seatOf(obs, id)).sort((x, y) => x - y);
+  // 隊伍照隊長選的順序記（不排序）：之後每個決定的亂數種子含隊伍順序，重播要一模一樣才會打出同一局。
+  const seatList = (obs: PlayerObservation, teamIds: readonly string[]): number[] => teamIds.map((id) => seatOf(obs, id));
 
   /** 理由要重播引擎，算得久：先讓出一次再算。 */
   const note = async (fn: () => NewEntry): Promise<PracticeTraceEntry> => {

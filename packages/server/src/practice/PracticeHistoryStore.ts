@@ -86,6 +86,7 @@ export interface MyKnightActionLogItem {
   d: number;
   seat: number;
   kind: PracticeDecisionKind;
+  /** 派隊：照隊長選的順序（不排序；重播要一模一樣）。 */
   team?: number[];
   vote?: boolean;
   card?: 'success' | 'fail';
