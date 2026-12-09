@@ -20,6 +20,7 @@ import { GitHubJsonFile } from '../bots/conceptDaily/store';
 import { describeChatMood, validateChatMood, type ChatMoodConfig } from '@avalon/shared';
 import { knobFor } from '../arena/knobs';
 import { loadOwnersFile } from '../arena/registry';
+import { normalizeKnightLines, validateKnightLines, type KnightLines } from './knightLines';
 import {
   ARENA_ROLES,
   STYLE_MAX,
@@ -139,6 +140,8 @@ export interface PlayerKnightRecord {
   updatedAt: string;
   history: PlayerKnightHistoryEntry[];
   practice?: PlayerKnightPractice;
+  /** 個性化發言（站長 2026-12-09；`knightLines.ts`）。只有擁有者能改，不進公開投影。 */
+  lines?: KnightLines;
 }
 
 export interface PlayerKnightsState {
@@ -505,6 +508,7 @@ export function normalizePlayerKnightsState(raw: unknown): PlayerKnightsState {
         }
       }
       const practice = normalizePractice(k.practice);
+      const lines = normalizeKnightLines(k.lines);
       s.knights[key] = {
         playerId: k.playerId,
         knightId: typeof k.knightId === 'string' ? k.knightId : null,
@@ -513,6 +517,7 @@ export function normalizePlayerKnightsState(raw: unknown): PlayerKnightsState {
         updatedAt: typeof k.updatedAt === 'string' ? k.updatedAt : s.updatedAt,
         history: history.slice(-HISTORY_MAX),
         ...(practice ? { practice } : {}),
+        ...(lines ? { lines } : {}),
       };
     }
   }
@@ -918,6 +923,30 @@ export class PlayerKnightsStore {
     });
 
     return { ok: true, data: { record: saved, warnings: validated.warnings } };
+  }
+
+  /**
+   * 擁有者存自己騎士的個性化發言（站長 2026-12-09）。只認「登入帳號 = 這隻騎士已核准的擁有者」，
+   * 不收別人的 playerId：要改哪一隻完全由伺服器從 uid 查出來。整份取代；空物件 = 全部清掉。
+   */
+  async saveLines(params: { uid: string; lines: unknown }): Promise<StoreOpResult<PlayerKnightRecord>> {
+    await this.ready();
+    const owned = this.getApprovedKnightByUid(params.uid);
+    if (!owned) return { ok: false, code: 'not_approved', error: '請先完成玩家 ID 認領並由站長核准，才能設定自己騎士的發言' };
+    const checked = validateKnightLines(params.lines);
+    if (!checked.ok) return { ok: false, code: 'invalid_lines', error: checked.errors.join('；') };
+    const now = new Date().toISOString();
+    const key = normalizePlayerIdKey(owned.playerId);
+    let saved!: PlayerKnightRecord;
+    await this.mutate((s) => {
+      const current = s.knights[key] ?? owned;
+      const { lines: _old, ...rest } = current;
+      void _old;
+      saved = { ...rest, ...(Object.keys(checked.lines).length > 0 ? { lines: checked.lines } : {}), updatedAt: now };
+      s.knights[key] = saved;
+      s.updatedAt = now;
+    });
+    return { ok: true, data: saved };
   }
 
   /**

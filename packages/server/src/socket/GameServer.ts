@@ -143,6 +143,8 @@ import { duoBotSeats, duoLineup } from '../practice/duoLineup';
 import { createDuoInviteStore, type DuoInviteStore } from '../practice/duoInvites';
 import { flaggedFor, isPracticeHuman, practiceHumans } from '../practice/PracticeSessions';
 import { getPlayerKnightsStore } from '../services/playerKnightsStore';
+import { KnightLineTalk } from '../arena/knightLineTalk';
+import type { KnightLines } from '../services/knightLines';
 
 // Rate limiters for different events
 const voteLimiter = new SocketRateLimiter({
@@ -437,6 +439,8 @@ export class GameServer implements LiveSnapshotHost {
    * 完局時跟著學習語料存（`chatSignals`）。以引擎區分局（同一間房的下一局重新開始）。
    */
   private chatMoodSignals: Map<string, { engine: unknown; signals: LearningCorpusChatSignal[] }> = new Map();
+  /** AI騎士 個性化發言（站長 2026-12-09，`arena/knightLineTalk.ts`）：每間房這一局誰說過哪個時機。 */
+  private readonly knightLineTalk = new KnightLineTalk();
   /**
    * 刺殺階段紅方討論（站長 2026-11-25，`ai/redAssassinTalk.ts`）：紅方有真人時，每間房這一局的狀態——紅方機器人說過看法了沒、
    * 刺客機器人在等的隊友指令（`wait`）與它的計時器。紅方全是機器人的房間不會有這筆。
@@ -1161,6 +1165,7 @@ export class GameServer implements LiveSnapshotHost {
    * Also broadcasts spectator-sanitized state to any watching sockets.
    */
   private broadcastRoomState(roomId: string, room: Room, revealAll = false): void {
+    this.speakKnightLines(roomId, room);
     for (const [pid, socketId] of this.playerToSocket.entries()) {
       if (room.players[pid]) {
         this.io.to(socketId).emit('game:state-updated', this.sanitizeRoomForPlayer(room, pid, revealAll));
@@ -1173,6 +1178,27 @@ export class GameServer implements LiveSnapshotHost {
       for (const sid of spectatorSet) {
         this.io.to(sid).emit('game:state-updated', spectatorRoom);
       }
+    }
+  }
+
+  /** 這位機器人（AI騎士）的擁有者替它寫的台詞；不是騎士、百科、沒寫 → null。 */
+  private knightLinesOf(botId: string): KnightLines | null {
+    const knightId = this.botKnights.get(botId);
+    if (!knightId || knightId === DEFAULT_KNIGHT_ID) return null;
+    const store = getPlayerKnightsStore();
+    const baseName = getKnight(knightId)?.baseName ?? '';
+    const rec = store.getKnightByKnightId(knightId) ?? store.getKnightByPlayerId(baseName.replace(/^AI騎士_/i, ''));
+    return rec?.lines ?? null;
+  }
+
+  /** 房間狀態每次廣播前看一眼：開局、任務結果、整局結束時，有寫台詞的 AI騎士 說一句（只讀公開資訊，不洩漏角色）。 */
+  private speakKnightLines(roomId: string, room: Room): void {
+    try {
+      for (const s of this.knightLineTalk.observe(roomId, room, (id) => this.knightLinesOf(id))) {
+        this.emitBotChat(roomId, s.botId, s.text);
+      }
+    } catch (err) {
+      console.warn(`[knight-lines] failed in room ${roomId}: ${err instanceof Error ? err.name : 'unknown'}`);
     }
   }
 
@@ -1991,6 +2017,8 @@ export class GameServer implements LiveSnapshotHost {
     setTimeout(() => {
       this.gameEngines.delete(roomId);
       this.roomStartTimes.delete(roomId);
+      const still = this.roomManager.getRoom(roomId);
+      if (!still || still.state === 'ended') this.knightLineTalk.forget(roomId);
     }, 5 * 60 * 1000); // 5 minutes
   }
 

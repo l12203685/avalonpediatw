@@ -119,6 +119,21 @@ export interface MyKnightData {
   history: MyKnightHistoryItem[];
   /** 舊伺服器沒有這個欄位。 */
   practice?: MyKnightPracticeStatus;
+  /** 個性化發言（站長 2026-12-09）；舊伺服器沒有這個欄位。 */
+  lines?: KnightLinesPayload;
+  /** 頭貼（沒設或舊伺服器 = null／沒有欄位）；`v` 是版本（更新時間），拿來組圖片網址。 */
+  avatar?: { v: string } | null;
+}
+
+export type KnightLineSlot = 'greet' | 'questSuccess' | 'questFail' | 'win' | 'lose';
+export type KnightLinesPayload = Partial<Record<KnightLineSlot, string[]>>;
+
+/** 發言設定的規則（伺服器給，舊伺服器沒有 → 用預設）。 */
+export interface KnightLineRules {
+  slots: Array<{ id: KnightLineSlot; label: string }>;
+  perSlotMax: number;
+  maxChars: number;
+  avatarSize: number;
 }
 
 export interface FidelityMetricCell {
@@ -159,6 +174,7 @@ export interface MyKnightResponse {
   };
   claims: MyKnightClaim[];
   knight: MyKnightData | null;
+  lineRules?: KnightLineRules;
   fidelity: FidelitySummary | null;
   knobs: KnobMeta[];
   residualActions: ResidualActionKey[];
@@ -253,6 +269,20 @@ export function setKnightPractice(token: string, enabled: boolean): Promise<{ ok
 /** 「用我的練習局更新」（伺服器背景跑；之後重新讀 /me 看結果）。 */
 export function startKnightPracticeRefit(token: string): Promise<{ ok: true; practice: MyKnightPracticeStatus }> {
   return knightFetch('/api/knights/me/practice/refit', token, { method: 'POST', body: '{}' });
+}
+
+/** 存自己騎士的個性化發言（整份取代；全空 = 清掉）。 */
+export function saveKnightLines(token: string, lines: KnightLinesPayload): Promise<{ ok: true; lines: KnightLinesPayload; updatedAt: string }> {
+  return knightFetch('/api/knights/me/lines', token, { method: 'PUT', body: JSON.stringify({ lines }) });
+}
+
+/** 上傳自己騎士的頭貼（128×128 JPEG 的 base64）。 */
+export function uploadKnightAvatar(token: string, imageBase64: string): Promise<{ ok: true; avatar: { v: string } }> {
+  return knightFetch('/api/knights/me/avatar', token, { method: 'PUT', body: JSON.stringify({ image: imageBase64 }) });
+}
+
+export function removeKnightAvatar(token: string): Promise<{ ok: true; avatar: null }> {
+  return knightFetch('/api/knights/me/avatar', token, { method: 'DELETE' });
 }
 
 export function fetchAdminKnightClaims(token: string): Promise<{ claims: AdminKnightClaim[] }> {

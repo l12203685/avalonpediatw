@@ -12,6 +12,7 @@ import {
 import { knightBlurb } from '../services/knights';
 import { openAiKnightsTab } from '../components/aiKnights/AiKnightsHub';
 import JoinKnightBlock from '../components/aiKnights/JoinKnightBlock';
+import KnightAvatar from '../components/aiKnights/KnightAvatar';
 import DuoArenaBlock from '../components/aiKnights/DuoArenaBlock';
 import { AcdSummary } from '../components/arena/AcdSummary';
 
@@ -155,6 +156,7 @@ function KnightRow({ bot: b, toDisplay }: { bot: ArenaBot; toDisplay: (text: str
       <span className="w-6 flex-shrink-0 pt-px text-right tabular-nums text-zinc-500">{strength === 'unrated' ? '—' : b.rank}</span>
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 flex-wrap items-center gap-1">
+          <KnightAvatar name={b.name} size={20} />
           <span className="break-all font-semibold text-white">{toDisplay(b.name)}</span>
           {b.source === 'example' && <span className="rounded border border-zinc-700 px-1 text-[10px] text-zinc-400">{t('example')}</span>}
           {canPracticeWith(b) && <span className="rounded border border-sky-700/70 bg-sky-950/40 px-1 text-[10px] text-sky-200" data-testid="arena-practiceable">{t('practiceable')}</span>}
