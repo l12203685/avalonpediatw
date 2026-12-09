@@ -15,7 +15,7 @@ import { AttachmentBuilder, ChatInputCommandInteraction, MessageFlags } from 'di
 import { COMMANDS, SIM_OPTIONS } from '../discord/config';
 import { DEFAULT_KNIGHT_ID } from '../../arena/knights';
 import { describeError } from '../media/bytes';
-import { clipWhy as whyOf, parseExerciseRef, parseInterval, parseRoleChoice, parseTeam, refCommand, type SimCommand } from './commands';
+import { clipWhy as whyOf, parseBranchWord, parseExerciseRef, parseInterval, parseRoleChoice, parseTeam, refCommand, type BranchFails, type SimCommand } from './commands';
 import { SIM_CONFIG, isSimMirrorChat, simDiscordPublicChannelIds } from './config';
 import { getDailyQuiz, getSimEngine } from './index';
 import { resolveSimKnight } from './knightChoice';
@@ -92,7 +92,12 @@ export function simCommandFromInteraction(interaction: Pick<ChatInputCommandInte
       const target = raw === 0 ? 10 : raw;
       if (target === null || target === undefined || target < 1 || target > 10) return { kind: 'usage', command: 'lake' };
       const why = whyOf(opts.getString(SIM_OPTIONS.WHY, false));
-      return why ? { kind: 'lake', seat: target, why } : { kind: 'lake', seat: target };
+      // 2-5＋湖（2026-12-09）：結果:全藍／1失敗／2失敗 → 那一個分支（同 LINE 的 /湖 全藍 3）。
+      const resultRaw = (opts.getString(SIM_OPTIONS.RESULT, false) ?? '').normalize('NFKC').trim();
+      const fails = resultRaw === '' ? null : /^[0-2]$/.test(resultRaw) ? (Number(resultRaw) as BranchFails) : parseBranchWord(resultRaw);
+      if (resultRaw !== '' && fails === null) return { kind: 'usage', command: 'lake' };
+      const branches = fails !== null ? { branches: [{ fails, seat: target }] } : {};
+      return why ? { kind: 'lake', seat: target, why, ...branches } : { kind: 'lake', seat: target, ...branches };
     }
     case COMMANDS.SIM_REVEAL: {
       // 站長 2026-11-27：騎士:藿藿 → 看那一位 AI騎士 會派什麼（同 LINE 的 /公布 藿藿）。

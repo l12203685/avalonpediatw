@@ -10,7 +10,7 @@
  */
 
 import { getFeedbackService } from '../feedback/service';
-import { aiPicks } from './aiRead';
+import { aiLakeReason, aiPicks } from './aiRead';
 import { SimBankLoader, type SimBank } from './bank';
 import { SIM_CONFIG } from './config';
 import type { SimulationStatus } from './metrics';
@@ -75,6 +75,8 @@ export function getSimEngine(): SimEngine {
       // 站長 2026-12-01：每一題另外比幾位騎士（session.ts chooseRevealKnights），那幾位各自最多花 budgetMs。
       aiPicks: (game, seat, point, knightId, budgetMs): ReturnType<typeof aiPicks> =>
         aiPicks(game, seat, point, { ...(knightId ? { knightId } : {}), ...(budgetMs !== undefined ? { budgetMs } : {}) }),
+      // 2-5＋湖（2026-12-09）：每個分支 AI騎士 湖那一家的理由（它估那一家是紅的機率）。
+      aiLakeReason,
       // 站長 2026-11-26：玩家說爛局、吐槽的話記到 /意見 同一個地方（管理員頻道），不等它。
       feedbackSink: (record): void => { void getFeedbackService().recordSimFeedback(record); },
       // 站長 2026-11-27 出題學思考：公布時把寫了「為什麼」的答案存進私人那份試算表（answerLog.ts）。
