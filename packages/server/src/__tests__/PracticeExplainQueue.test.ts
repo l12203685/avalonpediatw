@@ -1,0 +1,176 @@
+import { describe, expect, it } from 'vitest';
+import { PracticeExplainQueue, type PracticeExplainJob } from '../socket/practiceExplainQueue';
+
+/** 一筆：`steps` 步，每一步記一次；走完 run 把 done 設 true。 */
+function job(roomId: string, steps: number, log: string[], tag: string): PracticeExplainJob & { done: () => boolean } {
+  let done = false;
+  function* gen(): Generator<void, void, void> {
+    for (let i = 0; i < steps; i++) {
+      log.push(`${tag}.${i}`);
+      yield;
+    }
+  }
+  return { roomId, steps: gen(), run: () => { done = true; log.push(`${tag}!`); }, done: () => done };
+}
+
+/** 手動排程：拿到的 callback 先收著，tick() 一次跑一個。 */
+function manual(): { schedule: (fn: () => void) => void; tick: () => boolean; size: () => number } {
+  const q: Array<() => void> = [];
+  return {
+    schedule: (fn): void => { q.push(fn); },
+    tick: (): boolean => { const fn = q.shift(); if (!fn) return false; fn(); return true; },
+    size: (): number => q.length,
+  };
+}
+
+describe('PracticeExplainQueue', () => {
+  it('空檔一次只做一段，房間輪流', () => {
+    const m = manual();
+    const log: string[] = [];
+    const q = new PracticeExplainQueue({ schedule: m.schedule });
+    q.push(job('A', 2, log, 'a'));
+    q.push(job('B', 1, log, 'b'));
+    expect(m.size()).toBe(1); // 只排一個 callback（合併）
+    m.tick();
+    m.tick();
+    expect(log).toEqual(['a.0', 'b.0']);
+    while (m.tick());
+    expect(log).toEqual(['a.0', 'b.0', 'a.1', 'b!', 'a!']);
+    expect(q.pending()).toBe(0);
+  });
+
+  it('flush 分段做、每一段讓出；同一房同時等的人共用一個 Promise', async () => {
+    let clock = 0;
+    const m = manual();
+    const log: string[] = [];
+    // 每一步 10ms；一段最多 15ms → 每一段做兩步就讓出。
+    const q = new PracticeExplainQueue({ schedule: m.schedule, now: () => clock, sliceMs: 15 });
+    const j = job('A', 5, log, 'a');
+    const steps = j.steps;
+    j.steps = { next: () => { clock += 10; return steps.next(); } } as Iterator<void>;
+    q.push(j);
+    const p1 = q.flush('A');
+    const p2 = q.flush('A');
+    expect(p1).toBe(p2);
+    expect(q.isFlushing('A')).toBe(true);
+    let resolved = false;
+    void p1.then(() => { resolved = true; });
+    let slices = 0;
+    while (!resolved && m.tick()) {
+      slices += 1;
+      await Promise.resolve();
+    }
+    await p1;
+    expect(j.done()).toBe(true);
+    expect(q.pending('A')).toBe(0);
+    expect(q.isFlushing('A')).toBe(false);
+    expect(slices).toBeGreaterThan(2);
+  });
+
+  it('沒有排隊的房間 flush 立刻好', async () => {
+    const q = new PracticeExplainQueue({ schedule: () => { throw new Error('不該排'); } });
+    await q.flush('none');
+  });
+
+  it('flushSync 只在時間內做，剩下的留著', () => {
+    let clock = 0;
+    const log: string[] = [];
+    const q = new PracticeExplainQueue({ schedule: () => undefined, now: () => clock });
+    for (let i = 0; i < 5; i++) {
+      const j = job('A', 1, log, `j${i}`);
+      const steps = j.steps;
+      j.steps = { next: () => { clock += 10; return steps.next(); } } as Iterator<void>;
+      q.push(j);
+    }
+    // 每筆兩段（一步 + 走完補欄位，第二段也 +10ms）→ 30ms 內做完一筆半
+    const left = q.flushSync('A', 30);
+    expect(left).toBeGreaterThan(0);
+    expect(left).toBeLessThan(5);
+    expect(q.flushSync('A', Infinity)).toBe(0);
+    expect(log.filter((x) => x.endsWith('!'))).toHaveLength(5);
+  });
+
+  it('一房超過上限：最舊的當場算掉，不會一直長', () => {
+    const log: string[] = [];
+    const q = new PracticeExplainQueue({ schedule: () => undefined, maxPerRoom: 3 });
+    const jobs = [0, 1, 2, 3, 4].map((i) => job('A', 2, log, `j${i}`));
+    for (const j of jobs) q.push(j);
+    expect(q.pending('A')).toBe(3);
+    expect(jobs[0].done()).toBe(true);
+    expect(jobs[1].done()).toBe(true);
+    expect(jobs[2].done()).toBe(false);
+  });
+
+  it('drop 丟掉；正在 flush 的房間不丟', async () => {
+    const m = manual();
+    const log: string[] = [];
+    const q = new PracticeExplainQueue({ schedule: m.schedule });
+    q.push(job('A', 1, log, 'a'));
+    q.drop('A');
+    expect(q.pending('A')).toBe(0);
+    const b = job('B', 1, log, 'b');
+    q.push(b);
+    const p = q.flush('B');
+    q.drop('B');
+    expect(q.take('B')).toEqual([]);
+    while (m.tick());
+    await p;
+    expect(b.done()).toBe(true);
+  });
+
+  it('take + runDetached：房間清掉之後照樣算完', async () => {
+    const m = manual();
+    const log: string[] = [];
+    const q = new PracticeExplainQueue({ schedule: m.schedule });
+    const a = job('A', 3, log, 'a');
+    q.push(a);
+    const taken = q.take('A');
+    expect(q.pending('A')).toBe(0);
+    const p = q.runDetached(taken);
+    while (m.tick());
+    await p;
+    expect(a.done()).toBe(true);
+  });
+
+  it('run 出錯不會卡住後面的', async () => {
+    const m = manual();
+    const errors: unknown[] = [];
+    const q = new PracticeExplainQueue({ schedule: m.schedule, onError: (e) => errors.push(e) });
+    const log: string[] = [];
+    q.push({ roomId: 'A', steps: [][Symbol.iterator](), run: () => { throw new Error('x'); } });
+    const ok = job('A', 0, log, 'ok');
+    q.push(ok);
+    const p = q.flush('A');
+    while (m.tick());
+    await p;
+    expect(errors).toHaveLength(1);
+    expect(ok.done()).toBe(true);
+  });
+
+  it('drainAll：期限到了就回，回還剩幾筆', async () => {
+    const q = new PracticeExplainQueue();
+    const log: string[] = [];
+    const a = job('A', 3, log, 'a');
+    const b = job('B', 2, log, 'b');
+    q.push(a);
+    q.push(b);
+    expect(await q.drainAll(5000)).toBe(0);
+    expect(a.done() && b.done()).toBe(true);
+    // 很慢的（40 步、每步 10ms）：期限到就回，之後照樣算完
+    let n = 0;
+    let cDone = false;
+    const slow: Iterator<void> = {
+      next: (): IteratorResult<void> => {
+        const end = performance.now() + 10;
+        while (performance.now() < end) { /* busy */ }
+        n += 1;
+        return n >= 40 ? { done: true, value: undefined } : { done: false, value: undefined };
+      },
+    };
+    q.push({ roomId: 'C', steps: slow, run: () => { cDone = true; } });
+    const left = await q.drainAll(50);
+    expect(left).toBe(1);
+    await q.flush('C');
+    expect(cDone).toBe(true);
+  });
+});
