@@ -1458,7 +1458,7 @@ export function restartLostText(restartedAt: number): string {
 }
 export const BANK_NOT_READY_TEXT = '模擬瓦題庫還沒準備好，請稍後再試。';
 export const RATE_LIMITED_TEXT = '模擬指令太頻繁了，10 分鐘後再試。';
-export const START_USAGE = '用法：/模擬｜/模擬 角色 座位（例：/模擬 派西 2、/模擬 梅林、/模擬 7、/模擬 紅）｜/模擬 角色 玩家（例：/模擬 派西 HAO）｜/模擬 1-5～4-5、/模擬 4局、/模擬 5局（可以加角色）｜/模擬 刺殺｜/模擬 今天｜/模擬 湖（湖0／湖1／湖2）｜/模擬 題號（例：/模擬 K7Q2M 3-5、/模擬 K7Q2M 4家、/模擬 K7Q2M）｜/help 模擬';
+export const START_USAGE = '用法：/模擬｜/模擬 角色 座位（例：/模擬 派西 2、/模擬 梅林、/模擬 7、/模擬 紅）｜/模擬 角色 玩家（例：/模擬 派西 HAO）｜/模擬 1-5～4-5、/模擬 4局、/模擬 5局、/模擬 3-2（可以加角色）｜/模擬 刺殺｜/模擬 今天｜/模擬 湖（湖0／湖1／湖2）｜/模擬 題號（例：/模擬 K7Q2M 3-5、/模擬 K7Q2M 4家、/模擬 K7Q2M）｜/help 模擬';
 export const PROPOSE_USAGE = '用法：/派 加座位，例如 /派 469 = 派 4、6、9家（0 家寫 0；4 6 9、4,6,9 也可以）';
 export const ASSASSINATE_USAGE = '用法：/刺 座位，例如 /刺 3（0 家寫 0）';
 export const INTERVAL_USAGE = '用法：/區間 789=2 460=1 = 7 8 9 裡有 2 紅、4 6 0 裡有 1 紅（也可以 7 8 9 *2、12=1-2、1 5 9 *1+、3 紅、5=好；各組可以重疊）';
@@ -1470,7 +1470,11 @@ const HELP_AI_READ_WORDS = 'AI騎士 怎麼讀這個局面：各家紅機率、�
 const HELP_INTERVAL_WORDS = '（選填）檢查你自己的區間（7 8 9 裡 2 紅、4 6 0 裡 1 紅），只用確定的資訊看跟局面合不合、還剩幾種可能';
 const HELP_END = '/結束\u3000不公布，直接結束';
 const HELP_ANALYSIS_WORDS = '剛剛那次 /派 的完整解讀（真人怎麼派、你放出的資訊、邏輯、同位置真人）';
-const HELP_MID_WORDS = '從那一局第 5 次（尾派）或第 5 局開始，坐那次的隊長（2-5、3-5 有篩；4局＝第 4 局忠臣當隊長的任何一次；可以加角色、座位）';
+const HELP_MID_WORDS = '從那一局第 5 次（尾派）或第 5 局開始，坐那次的隊長（4局＝第 4 局忠臣當隊長的任何一次；可以加角色、座位）';
+/**
+ * 出題標準（站長 2026-12-10，scenario.spotStandard）：派隊題只出紅方沒落後的局面。題號、刺殺、湖中題不受影響。
+ */
+const HELP_STANDARD_WORDS = '派隊題只出紅方沒落後的局面（第 n 局前至少 (n-1)/2 局失敗；第 3 局只出藍紅／紅紅的 3-5）；題號照出';
 /** 玩家題（站長 2026-12-09，scenario.playerSpotCondition）。 */
 const HELP_PLAYER_WORDS = '抽那位玩家當那個角色派隊的真實局面（紅方沒落後），/公布 看他怎麼派';
 /** 什麼都沒指定的 /模擬（2026-11-19：抽一局，從最值得想的 spot 開始，見 spotValue.ts）。 */
@@ -1501,7 +1505,8 @@ export const SIM_HELP_TEXT = [
   `/模擬\u3000${HELP_RANDOM_WORDS}`,
   '/模擬 角色 座位\u3000指定角色或座位，例：/模擬 派西 2、/模擬 梅林、/模擬 7、/模擬 紅',
   `/模擬 派西 HAO\u3000${HELP_PLAYER_WORDS}（/模擬 忠臣 ED 同理）`,
-  `/模擬 1-5～4-5、/模擬 4局、/模擬 5局\u3000${HELP_MID_WORDS}`,
+  `/模擬 1-5～4-5、/模擬 4局、/模擬 5局、/模擬 3-2\u3000${HELP_MID_WORDS}（3-2＝指定那一次）`,
+  `出題範圍\u3000${HELP_STANDARD_WORDS}`,
   `/模擬 刺殺\u3000${HELP_KILL_WORDS}（/刺 3）`,
   `/模擬 今天\u3000${HELP_TODAY_WORDS}`,
   `/模擬 湖、/模擬 湖0～湖2\u3000${HELP_LAKE_WORDS}（/湖 3 為什麼）`,
@@ -1529,6 +1534,7 @@ export const SIM_HELP_TEXT_DISCORD = [
   `/${COMMANDS.SIM} ${SIM_OPTIONS.STAGE}:湖\u3000${HELP_LAKE_WORDS}（/${COMMANDS.SIM_LAKE} ${SIM_OPTIONS.SEAT}:3 ${SIM_OPTIONS.WHY}:…）`,
   `/${COMMANDS.SIM_LAKE} ${SIM_OPTIONS.RESULT}:1 張失敗 ${SIM_OPTIONS.SEAT}:5\u3000${HELP_BRANCH_WORDS}`,
   `/${COMMANDS.SIM} ${SIM_OPTIONS.ID}:K7Q2M 3-5\u3000指定題目（大家做同一題）：K7Q2M 3-5、K7Q2M 4家、K7Q2M 刺殺、K7Q2M（這局最值得想的）`,
+  `出題範圍\u3000${HELP_STANDARD_WORDS}`,
   `/${COMMANDS.SIM_PROPOSE} ${SIM_OPTIONS.TEAM}:469\u3000${HELP_PROPOSE_WORDS}；回幾好幾壞`,
   `/${COMMANDS.SIM_ANALYSIS}\u3000${HELP_ANALYSIS_WORDS}`,
   `/${COMMANDS.SIM_INTERVAL}\u3000${HELP_AI_READ_WORDS}`,
@@ -1604,14 +1610,25 @@ export function noStageText(round: number, attempt: number): string {
   return `這一局沒有第 ${round} 局第 ${attempt} 次派票，換一題吧。`;
 }
 
-/** /模擬 1-5～4-5、4局、5局 找不到符合的題目。 */
-export function noMidText(round: number, anyAttempt?: boolean): string {
-  const what = round === 5 ? '第 5 局' : anyAttempt ? `第 ${round} 局` : `${round}-5`;
-  const why = round === 3 && !anyAttempt
-    ? '（3-5 只出第 2 局任務失敗的局）'
-    : round === 2 && !anyAttempt
-      ? '（2-5 只出第 1 局失敗、或 2-1～2-4 至少兩人不是派三加一的局）'
-      : '';
+/**
+ * 出題標準（紅方進度，站長 2026-12-10，scenario.spotStandard）的白話：第 n 局要紅方已經拿下幾局。
+ * 第 1、5 局沒有限制 → ''。
+ */
+export function spotStandardWords(round: number): string {
+  if (round === 2) return '第 2 局只出第 1 局任務失敗的局';
+  if (round === 3) return '第 3 局只出第 2 局任務失敗的局（藍紅或紅紅）';
+  if (round === 4) return '第 4 局只出前三局至少兩局任務失敗的局';
+  return '';
+}
+
+/**
+ * /模擬 1-5～4-5、4局、5局、3-2 找不到符合的題目。固定文字，不回顯打的字。
+ * `attempt`：明確指定的派次（`/模擬 3-2`）。
+ */
+export function noMidText(round: number, anyAttempt?: boolean, attempt?: number): string {
+  const what = attempt !== undefined ? `${round}-${attempt}` : round === 5 ? '第 5 局' : anyAttempt ? `第 ${round} 局` : `${round}-5`;
+  const rule = spotStandardWords(round);
+  const why = rule ? `（${rule}）` : '';
   return `題庫裡沒有符合的${what}題目${why}，換個角色或座位試試。`;
 }
 
@@ -1643,7 +1660,7 @@ export function noPlayerText(): string {
 /** 有這位玩家，但沒有符合的局面；名字用題庫裡的寫法。 */
 export function noPlayerSpotText(name: string, role?: SimRoleChoice): string {
   const roleWords = role === 'red' ? '紅方' : role === 'blue' ? '藍方' : role ? ROLE_ZH[role] : '那個角色';
-  return `${name} 沒有當${roleWords}派隊、紅方沒落後的局面（第 n 局至少要 (n-1)/2 紅），換個角色試試。`;
+  return `${name} 沒有當${roleWords}派隊、紅方沒落後的局面（第 n 局前至少 (n-1)/2 局任務失敗；第 3 局只出藍紅或紅紅的 3-5），換個角色試試。`;
 }
 
 export function noAssassinText(): string {

@@ -27,6 +27,10 @@
  *   - 沒有指定任何東西的 /模擬：抽一局、列出這局的 spot、照「值得想」打分數，從最高的那一個開始（spotValue.ts）。
  *     指定角色、座位、局面、題號、刺殺、今天的照舊。
  * 篩選寫在 midDecision 裡，模擬瓦的局面池和 Threads 的候選池（plan.ts tailPick）用同一個函式，兩邊一致。
+ *
+ * 2026-12-10（站長的出題標準：第 n 局只出紅方已拿下 ≥ (n-1)/2 局任務的局面，見 spotStandard）：模擬瓦所有派隊題的抽題
+ * （隨機、角色、座位、玩家、局面、今天、每日一題的 2-5）都在 selectExercise／spotValue 選題時再篩一次；題目池和 midDecision 不動
+ * （Threads、每日小觀念照舊）。指定題號／局號、刺殺、湖中題不篩。`/模擬 3-2` 這種明確指定的派次也在這裡出（SelectRequest.midAttempt）。
  * 題庫只有真人實戰（牌譜總庫 game_db.json 的實戰局；模擬的局不進題庫，見 bankSource.ts、bankCodec.buildBankFile）。
  */
 
@@ -413,6 +417,11 @@ export interface SelectRequest {
   midRound?: number;
   /** 跟 midRound 一起：那一局的任何一次（`/模擬 4局`；沒指定角色時只出忠臣當隊長的）。 */
   anyAttempt?: boolean;
+  /**
+   * 跟 midRound 一起：明確指定的派次（`/模擬 3-2` = 第 3 局第 2 次，2026-12-10）。1-5～4-5 照舊只給 midRound（尾派）；
+   * 5-x 才帶這個。出題標準照「明確指定」那一套（spotStandard explicit：第 3 局不限 3-5）。
+   */
+  midAttempt?: number;
   /** 刺殺題、今天的主題。 */
   special?: 'assassin' | 'today';
   /** `special: 'today'` 用的星期（台北，0 = 週日）。 */
@@ -436,7 +445,7 @@ export type SelectResult =
   | { ok: false; reason: 'unknown-id' }
   | { ok: false; reason: 'no-decision'; seat: number }
   | { ok: false; reason: 'no-stage'; stage: SimStage }
-  | { ok: false; reason: 'no-mid'; round: number; anyAttempt?: boolean }
+  | { ok: false; reason: 'no-mid'; round: number; anyAttempt?: boolean; attempt?: number }
   | { ok: false; reason: 'no-assassin' }
   | { ok: false; reason: 'no-lake'; fails: number | null }
   /** `/模擬 派西 HAO`：題庫裡沒有這個暱稱。 */
@@ -512,6 +521,9 @@ export function selectExercise(
   // 最近出過的不再出（#407）；指定題號的不看。
   const freshRefs = (list: readonly DecisionRef[]): readonly DecisionRef[] =>
     freshOnly(list, avoid, (r) => bank.games[r.game].id, (r) => spotKeyOf(bank.games[r.game].id, r.proposal));
+  // 出題標準（紅方進度，站長 2026-12-10，spotStandard）：題號以外的派隊題都經過這裡；題目池本身不動（Threads、每日小觀念也讀它）。
+  const standard = (list: readonly DecisionRef[], explicit = false): DecisionRef[] =>
+    list.filter((r) => spotAllowed(bank.games[r.game], r.proposal, { explicit }));
   if (req.exerciseId) {
     const parts = splitExerciseId(req.exerciseId);
     const gi = parts ? bank.byId.get(parts.gameId) : undefined;
@@ -557,19 +569,20 @@ export function selectExercise(
   else roles = SIM_ROLES;
 
   // 局面池（1-5～4-5、5局、4局）：角色、座位篩過。4局 沒指定角色時只出忠臣當隊長的（Edward 2026-11-19）。
+  // 出題標準（2026-12-10）：池裡只有尾派、第 4 局、第 5 局，第 3 局本來就只有 3-5，明確指定跟隨機用同一套結果一樣。
   const midFrom = (round: number, anyAttempt = false): DecisionRef[] => {
     const list: DecisionRef[] = [];
     const wanted = anyAttempt && round !== 5 && !req.role ? (['loyal'] as const) : roles;
     for (const role of wanted) list.push(...(bank.midPool?.get(midPoolKey(round, role, anyAttempt)) ?? []));
-    return req.seat !== undefined ? list.filter((r) => bank.games[r.game].proposals[r.proposal].leaderSeat === req.seat) : list;
+    return standard(req.seat !== undefined ? list.filter((r) => bank.games[r.game].proposals[r.proposal].leaderSeat === req.seat) : list);
   };
 
   if (req.special === 'today') {
     const theme = TODAY_THEMES.find((t) => t.day === (req.weekday ?? 0)) ?? TODAY_THEMES[0];
     if (theme.kind === 'assassin') return assassinPick(theme.label);
     if (theme.kind === 'percival') {
-      const late = bank.midPool?.get(PERCIVAL_LATE_KEY) ?? [];
-      const list = preferLinked(late.length > 0 ? late : bank.midPool?.get(PERCIVAL_EARLY_KEY) ?? [], bank.records);
+      const late = standard(bank.midPool?.get(PERCIVAL_LATE_KEY) ?? []);
+      const list = preferLinked(late.length > 0 ? late : standard(bank.midPool?.get(PERCIVAL_EARLY_KEY) ?? []), bank.records);
       if (list.length === 0) return { ok: false, reason: 'empty' };
       return fromRef(pick(freshRefs(list), rng), theme.label);
     }
@@ -608,6 +621,24 @@ export function selectExercise(
     const wanted = roll >= 1 - SIM_MID_SHARE ? 3 : roll >= 1 - 2 * SIM_MID_SHARE ? 2 : undefined;
     if (wanted !== undefined && midFrom(wanted).length > 0) midRound = wanted;
   }
+  // 明確指定的派次（`/模擬 3-2`、`/模擬 5-1`，2026-12-10）：掃整個題庫那一局那一次的派隊，角色、座位篩過，出題標準用明確指定那一套。
+  if (req.midRound !== undefined && req.midAttempt !== undefined) {
+    const round = req.midRound;
+    const attempt = req.midAttempt;
+    const wantedRoles = new Set<Role>(roles);
+    const list: DecisionRef[] = [];
+    bank.games.forEach((g, gi) => {
+      for (const p of g.proposals) {
+        if (p.round !== round || p.attempt !== attempt) continue;
+        if (req.seat !== undefined && p.leaderSeat !== req.seat) continue;
+        if (!wantedRoles.has(g.seatRoles[p.leaderSeat - 1])) continue;
+        list.push({ game: gi, proposal: p.globalIndex });
+      }
+    });
+    const kept = preferLinked(standard(list, true), bank.records);
+    if (kept.length === 0) return { ok: false, reason: 'no-mid', round, attempt };
+    return fromRef(pick(freshRefs(kept), rng));
+  }
   if (midRound !== undefined) {
     const anyAttempt = midRound === req.midRound && !!req.anyAttempt;
     const list = preferLinked(midFrom(midRound, anyAttempt), bank.records);
@@ -617,18 +648,21 @@ export function selectExercise(
 
   const seats = req.seat !== undefined ? [req.seat] : DEFAULT_SEATS;
 
+  // 每一家第一個決定：1～5 家是第 1 局（都出），6～0 家是第 2 局（第 1 局失敗才出，出題標準 2026-12-10）。
+  const firstFrom = (role: Role, seat: number): DecisionRef[] => standard(bank.pool.get(poolKey(role, seat)) ?? []);
+
   if (roles.length === 1 && req.seat !== undefined) {
-    const list = bank.pool.get(poolKey(roles[0], req.seat)) ?? [];
+    const list = firstFrom(roles[0], req.seat);
     if (list.length < SIM_THIN_POOL_MIN) {
       const available = Array.from({ length: 10 }, (_, i) => i + 1)
-        .filter((s) => (bank.pool.get(poolKey(roles[0], s))?.length ?? 0) >= SIM_THIN_POOL_MIN);
+        .filter((s) => firstFrom(roles[0], s).length >= SIM_THIN_POOL_MIN);
       return { ok: false, reason: 'thin', role: roles[0], seat: req.seat, n: list.length, available };
     }
   }
 
   const candidates: DecisionRef[] = [];
   for (const role of roles) {
-    for (const seat of seats) candidates.push(...(bank.pool.get(poolKey(role, seat)) ?? []));
+    for (const seat of seats) candidates.push(...firstFrom(role, seat));
   }
   if (candidates.length === 0) return { ok: false, reason: 'empty' };
   const ref = pick(freshRefs(preferLinked(candidates, bank.records)), rng);
@@ -636,15 +670,52 @@ export function selectExercise(
   return { ok: true, game: ref.game, seat, decision: ref.proposal };
 }
 
+// ─── 出題標準：紅方進度（站長 2026-12-10） ────────────────────────────────
+
+/**
+ * 派隊題的出題標準（站長 2026-12-10，原意轉述：每次出「n-x 派票」題（第 n 局第 x 次派隊），只出紅方已經拿下的任務
+ * 局數至少 (n-1)/2 的局面）：
+ *   - 第 1 局：紅方不可能拿過任務，條件自動成立 → 1-x 都出；
+ *   - 第 2 局：第 1 局是紅（任務失敗）才出；
+ *   - 第 3 局：前兩局至少 1 紅；但站長補充「紅藍」（第 1 局紅、第 2 局藍）時第 3 局通常照派，所以只出「藍紅」「紅紅」
+ *     （第 2 局失敗），而且隨機抽題只出 3-5；使用者明確指定的派次（`/模擬 3-2`，`explicit`）只要第 2 局失敗就出；
+ *   - 第 4 局：前三局至少 2 紅（紅紅藍／紅藍紅／藍紅紅）；
+ *   - 第 5 局：一定兩藍兩紅，全部都出。
+ * `questHistory[i]` = 第 i+1 局任務失敗（紅）與否（ReplayQuest.failed）；只看第 round 局之前的。
+ * 想調整標準只改這一個函式；玩家題、局面池、自動選 spot、每日一題的 2-5 都經過它（spotAllowed）。
+ * 不經過它的：指定題號／局號（大家做同一題）、刺殺題、湖中題（含 2-5＋湖的三個分支：分支是你派的那一隊假想的結果）。
+ */
+export function spotStandard(round: number, attempt: number, questHistory: readonly boolean[], opts: { explicit?: boolean } = {}): boolean {
+  const before = questHistory.slice(0, Math.max(0, round - 1));
+  const reds = before.filter(Boolean).length;
+  if (reds * 2 < round - 1) return false;
+  if (round === 3) {
+    if (!before[1]) return false;
+    if (!opts.explicit && attempt !== 5) return false;
+  }
+  return true;
+}
+
+/** 第 `round` 局之前每一局任務失敗與否（第 1 局在 [0]；用 ReplayQuest.failed，不讀 result）。 */
+export function questHistoryBefore(game: Pick<SimGame, 'quests'>, round: number): boolean[] {
+  const out: boolean[] = [];
+  for (let r = 1; r < round; r++) out.push(!!game.quests.find((q) => q.round === r)?.failed);
+  return out;
+}
+
+/** proposals[proposal] 這一次派隊過不過得了出題標準（spotStandard）。 */
+export function spotAllowed(game: Pick<SimGame, 'quests' | 'proposals'>, proposal: number, opts: { explicit?: boolean } = {}): boolean {
+  const p = game.proposals[proposal];
+  return !!p && spotStandard(p.round, p.attempt, questHistoryBefore(game, p.round), opts);
+}
+
 // ─── 玩家題（`/模擬 派西 HAO`，站長 2026-12-09） ─────────────────────────────
 
 /**
- * 玩家題的條件（站長：「第 n 局至少要 (n-1)/2 紅」）：第 n 局開始前打了 n-1 局，失敗的局數（紅）至少 (n-1)/2，
- * 也就是紅方沒有落後。第 1 局都可以；第 2、3 局至少 1 紅；第 4、5 局至少 2 紅。
- * 想改成別的解讀（例如「隊上至少幾紅」）只改這一個函式。
+ * 玩家題的條件：2026-12-10 起就是出題標準（spotStandard，隨機抽題那一套：第 3 局只出藍紅／紅紅的 3-5）。
  */
-export function playerSpotCondition(round: number, failsBefore: number): boolean {
-  return failsBefore * 2 >= round - 1;
+export function playerSpotCondition(game: Pick<SimGame, 'quests' | 'proposals'>, proposal: number): boolean {
+  return spotAllowed(game, proposal);
 }
 
 /** 第 `round` 局開始前失敗的任務數（用 ReplayQuest.failed，不讀 result）。 */
@@ -685,7 +756,7 @@ export function selectPlayerSpot(
     spelled ??= names[seat - 1];
     if (choice && !roleMatches(choice, game.seatRoles[seat - 1])) continue;
     for (const p of game.proposals) {
-      if (p.leaderSeat === seat && playerSpotCondition(p.round, failsBeforeRound(game, p.round))) refs.push({ game: gi, proposal: p.globalIndex });
+      if (p.leaderSeat === seat && playerSpotCondition(game, p.globalIndex)) refs.push({ game: gi, proposal: p.globalIndex });
     }
   }
   if (spelled === null) return { ok: false, reason: 'no-player' };

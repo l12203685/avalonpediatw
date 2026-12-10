@@ -15,6 +15,7 @@
  *   /模擬 派西 HAO        玩家題（站長 2026-12-09）：HAO 當派西維爾、輪到他派隊的真實局面（第 n 局至少 (n-1)/2 紅，見 scenario.playerSpotCondition）；
  *                         `/模擬 忠臣 ED` 同理。角色在前、後面剛好一個非數字的字（不是角色、關鍵字、題號）才當玩家暱稱
  *   /模擬 1-5～4-5、5局   從那一局第 5 次派票（尾派）／第 5 局開始（可以加角色、座位：/模擬 3-5 梅林）
+ *   /模擬 3-2             明確指定第 n 局第 x 次派票（2026-12-10，1-1～5-5；出題標準照明確指定那一套，見 scenario.spotStandard）
  *   /模擬 4局             第 4 局隨機一次忠臣當隊長的派票（2026-11-19；加角色就出那個角色）
  *   /模擬 刺殺            刺殺題（你是刺客），/刺 座位 作答
  *   /模擬 今天            照 Threads 的每週主題出題（2026-11-16）
@@ -53,6 +54,8 @@ export type SimUsageCommand = 'start' | 'propose' | 'interval' | 'assassinate' |
 export type SimCommand =
   | {
     kind: 'start'; role?: SimRoleChoice; seat?: number; player?: string; exerciseId?: string; midRound?: number; anyAttempt?: boolean; special?: 'assassin' | 'today';
+    /** 明確指定的派次（`/模擬 3-2`、`/模擬 5-1`，2026-12-10）：跟 midRound 一起；1-5～4-5（尾派）照舊只有 midRound。 */
+    midAttempt?: number;
     /**
      * 湖中題（`/模擬 湖`、`/模擬 湖1`，站長 2026-11-27）：拿湖的人要湖誰；`fails` = 湖前面那一局幾張失敗牌（0／1／2；null = 不限；
      * 站長 2026-12-01 改成張數，藍已經兩次成功的湖不出，見 lakeQuiz.ts）。
@@ -282,8 +285,9 @@ export function parseExerciseRef(raw: string): ExerciseRef | null {
 /**
  * `/模擬 1-5`～`4-5`（尾派）、`4局`（第 4 局任何一次，2026-11-19）、`5局`（第 5 局）的局面字（-、－、~ 都可以）。
  * 後面直接接角色也可以（`/模擬 3-5派西`，2026-11-30 群組裡打了回用法）。
+ * 2026-12-10：任何一次 `n-x`（`/模擬 3-2`）也是局面字：明確指定那一次派票（站長的出題標準，scenario.spotStandard）。
  */
-const MID_RE = /(?:^|\s)(?:([1-4])\s*[-－~～]\s*5|(?:第\s*)?([45四五])\s*局)(?=\s|$|[^\d\s\-－~～家號号])/u;
+const MID_RE = /(?:^|\s)(?:([1-5])\s*[-－~～]\s*([1-5])|(?:第\s*)?([45四五])\s*局)(?=\s|$|[^\d\s\-－~～家號号])/u;
 
 /** `/模擬 刺殺`、`/模擬 今天`（只能單獨用）。 */
 const SPECIAL_WORDS: ReadonlyMap<string, 'assassin' | 'today'> = new Map([
@@ -431,8 +435,13 @@ function parseStartArgs(rest: string): SimCommand | null {
     const parsed = others ? parseStartArgs(others) : { kind: 'start' as const };
     if (!parsed) return { kind: 'usage', command: 'start' };
     if (parsed.kind !== 'start' || parsed.exerciseId || parsed.gameId || parsed.midRound !== undefined || parsed.special) return { kind: 'usage', command: 'start' };
-    if (mid[1]) return { ...parsed, midRound: Number(mid[1]) };
-    return mid[2] === '4' || mid[2] === '四' ? { ...parsed, midRound: 4, anyAttempt: true } : { ...parsed, midRound: 5 };
+    if (mid[1]) {
+      const round = Number(mid[1]);
+      const attempt = Number(mid[2]);
+      // 1-5～4-5 照舊是尾派（局面池）；其他的 n-x 是明確指定的那一次。
+      return attempt === 5 && round <= 4 ? { ...parsed, midRound: round } : { ...parsed, midRound: round, midAttempt: attempt };
+    }
+    return mid[3] === '4' || mid[3] === '四' ? { ...parsed, midRound: 4, anyAttempt: true } : { ...parsed, midRound: 5 };
   }
 
   // 玩家題（站長 2026-12-09）：角色在前、後面剛好一個玩家暱稱（`派西 HAO`）；暱稱不能是現有關鍵字或題號，見 playerNameToken。

@@ -15,6 +15,7 @@ import {
   round3TailWorthy,
   round4LoyalDecisions,
   selectExercise,
+  spotAllowed,
   type SimGame,
 } from '../bots/simulation/scenario';
 import {
@@ -161,7 +162,9 @@ describe('spot value', () => {
     const r = selectValueSpot(bank, () => 0);
     expect(r?.ok).toBe(true);
     if (!r || !r.ok) return;
-    const top = bestPerKind(rankSpots(bank.games[0]));
+    // 2026-12-10 出題標準：從過得了紅方進度條件的最高分開始（刺殺不是派隊題，不篩）。
+    const g0 = bank.games[0];
+    const top = rankSpots(g0).filter((x) => x.spot.proposal === null || spotAllowed(g0, x.spot.proposal));
     expect(r.game).toBe(0);
     expect(r.seat).toBe(top[0].spot.seat);
     // 2026-12-02：不再附同一局的其他題（改成每一題都附「同樣局面的其他局」，SimSimilarSpots.test.ts）。

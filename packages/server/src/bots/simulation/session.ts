@@ -1369,7 +1369,7 @@ export class SimEngine {
       if (picked.reason === 'thin') text = thinPoolText(picked.role, picked.seat, picked.n, picked.available);
       else if (picked.reason === 'no-decision') text = noDecisionText(picked.seat);
       else if (picked.reason === 'no-stage') text = noStageText(picked.stage.round, picked.stage.attempt);
-      else if (picked.reason === 'no-mid') text = noMidText(picked.round, picked.anyAttempt);
+      else if (picked.reason === 'no-mid') text = noMidText(picked.round, picked.anyAttempt, picked.attempt);
       else if (picked.reason === 'no-assassin') text = noAssassinText();
       else if (picked.reason === 'no-lake') text = noLakeText();
       else if (picked.reason === 'no-player') text = noPlayerText();

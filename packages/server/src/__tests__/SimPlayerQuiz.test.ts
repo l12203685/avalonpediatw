@@ -1,11 +1,12 @@
 /**
  * 玩家題（站長 2026-12-09）：`/模擬 派西 HAO`、`/模擬 忠臣 ED` = 那位玩家當那個角色、輪到他派隊的真實局面，
- * 而且第 n 局至少 (n-1)/2 紅（scenario.playerSpotCondition）。
+ * 而且第 n 局至少 (n-1)/2 紅（scenario.playerSpotCondition；2026-12-10 起就是出題標準 spotStandard：第 3 局只出藍紅／紅紅的 3-5）。
  * 題庫是編的（fixtures/simGames.ts），暱稱是測試用的假名。
  *
  * 編的局（百科那局）：第 1 局失敗、第 2～4 局成功；2家＝派西維爾，6家、8家＝忠臣，5家＝莫甘娜。
  *   2家當隊長：1-2、3-2；6家：2-1、4-2；8家：2-3；5家：1-5（強制出發）、4-1。
- *   第 n 局開始前失敗數：第 1 局 0、第 2～4 局 1 → 第 4 局不夠（要 2 紅），其餘都符合。
+ *   第 n 局開始前失敗數：第 1 局 0、第 2～4 局 1 → 第 4 局不夠（要 2 紅）；第 3 局是「紅藍」（第 2 局成功），
+ *   2026-12-10 的出題標準不出（3-2 也不是 3-5）；第 1、2 局都符合。
  */
 import { describe, expect, it } from 'vitest';
 import { parseSimCommand } from '../bots/simulation/commands';
@@ -29,15 +30,12 @@ const stageOf = (r: ReturnType<typeof selectPlayerSpot>): string => {
   return `${r.stage.round}-${r.stage.attempt}`;
 };
 
-describe('playerSpotCondition: 第 n 局至少 (n-1)/2 紅', () => {
-  it.each([
-    [1, 0, true],
-    [2, 0, false], [2, 1, true],
-    [3, 0, false], [3, 1, true],
-    [4, 0, false], [4, 1, false], [4, 2, true],
-    [5, 1, false], [5, 2, true], [5, 3, true],
-  ])('round %i with %i red → %s', (round, reds, ok) => {
-    expect(playerSpotCondition(round, reds)).toBe(ok);
+describe('playerSpotCondition: 第 n 局至少 (n-1)/2 紅（出題標準 spotStandard）', () => {
+  it('on the wiki game (紅藍藍藍): 第 1、2 局 yes, 第 3 局 (紅藍) and 第 4 局 (one red) no', () => {
+    const g = BANK.games[0];
+    const ok = g.proposals.filter((p) => playerSpotCondition(g, p.globalIndex)).map((p) => p.round);
+    expect([...new Set(ok)]).toEqual([1, 2]);
+    expect(ok.length).toBe(g.proposals.filter((p) => p.round <= 2).length);
   });
 
   it('failsBeforeRound counts failed missions before that round only', () => {
@@ -51,7 +49,7 @@ describe('selectPlayerSpot', () => {
     for (const rng of [0, 0.3, 0.6, 0.99]) {
       const a = selectPlayerSpot(BANK, 'Bob', 'percival', () => rng);
       expect(a.ok && a.seat).toBe(2);
-      expect(['1-2', '3-2']).toContain(stageOf(a));
+      expect(stageOf(a)).toBe('1-2'); // 3-2 是紅藍之後、也不是 3-5：出題標準不出
       expect(stageOf(selectPlayerSpot(BANK, 'fox', 'loyal', () => rng))).toBe('2-1'); // 6家的 4-2 紅不夠，不出
       expect(stageOf(selectPlayerSpot(BANK, 'ＨＡＬ', 'loyal', () => rng))).toBe('2-3'); // 全形大寫也算同一個人
     }
@@ -171,7 +169,7 @@ describe('engine: 開題、答題、公布', () => {
     expect(unknown).toContain('找不到這位玩家');
     expect(unknown).not.toContain('Zedd');
     const none = await say(e, '/模擬 梅林 bob');
-    expect(none).toBe('Bob 沒有當梅林派隊、紅方沒落後的局面（第 n 局至少要 (n-1)/2 紅），換個角色試試。');
+    expect(none).toBe('Bob 沒有當梅林派隊、紅方沒落後的局面（第 n 局前至少 (n-1)/2 局任務失敗；第 3 局只出藍紅或紅紅的 3-5），換個角色試試。');
   });
 
   it('a normal /公布 has no 真人 line (only player quizzes get it)', async () => {

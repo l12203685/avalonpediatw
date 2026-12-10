@@ -20,6 +20,8 @@
  *           刺殺 = 真人刺的那一家的梅林機率比最高的低多少（相對差）；梅林、紅方 = 0.3。
  * 「百科AI」用的是正式參數（DEFAULT_AGENT_TUNING）的貝氏信念（跟 /區間、Threads 百科AI 答案的 top 同一套），不跑前向推理，
  * 一局幾毫秒；隨機數固定種子，同一局結果一樣。同分照列舉順序。開題從最高分開始。
+ * 2026-12-10（站長的出題標準，scenario.spotStandard）：隨機抽局時從「過得了紅方進度條件」的最高分開始
+ * （2-5 只剩第 1 局失敗的、第 4 局要前面兩紅、派西的第 3 局只剩 3-5）；只打局號的照舊。
  * （以前另外附同一局其他題型最高的 1～2 題的題號；站長 2026-12-02：「你的值得想 應該是放同樣狀況的其他局 而不是同一局」，
  * 改成每一題都附「同樣局面的其他局」，見 similarSpots.ts。）
  */
@@ -41,6 +43,7 @@ import {
   round4LoyalDecisions,
   selectExercise,
   freshOnly,
+  spotAllowed,
   spotKeyOf,
   type SelectAvoid,
   type SelectRequest,
@@ -254,7 +257,7 @@ export function selectValueSpot(bank: SelectBank, rng: () => number, avoid?: Sel
   let seen: SelectResult | null = null;
   for (let n = 0; n < SPOT_DRAWS; n++) {
     const gi = list[Math.min(list.length - 1, Math.floor(rng() * list.length))];
-    const r = bestSpotOf(bank, gi);
+    const r = bestSpotOf(bank, gi, { standard: true });
     if (!r || !r.ok) continue;
     if (avoid && avoid.spots.has(spotKeyOf(bank.games[r.game].id, r.decision, r.assassin, r.lake))) { seen ??= r; continue; }
     return r;
@@ -263,12 +266,17 @@ export function selectValueSpot(bank: SelectBank, rng: () => number, avoid?: Sel
   return seen;
 }
 
-/** 這一局分數最高的 spot；這局沒有任何 spot 就 null。 */
-export function bestSpotOf(bank: SelectBank, gi: number): SelectResult | null {
+/**
+ * 這一局分數最高的 spot；這局沒有任何 spot 就 null。
+ * `standard`：隨機抽局（什麼都沒指定的 /模擬）只出過得了出題標準的派隊題（紅方進度，站長 2026-12-10，scenario.spotStandard）；
+ * 刺殺不是派隊題，不受影響。只打局號（`/模擬 K7Q2M`）算指定題號，照舊從整局最高分出。
+ */
+export function bestSpotOf(bank: SelectBank, gi: number, opts: { standard?: boolean } = {}): SelectResult | null {
   const game = bank.games[gi];
   const ranked = rankSpots(game);
-  if (ranked.length === 0) return null;
-  const top = ranked[0].spot;
+  const best = opts.standard ? ranked.find((r) => r.spot.proposal === null || spotAllowed(game, r.spot.proposal)) : ranked[0];
+  if (!best) return null;
+  const top = best.spot;
   if (top.proposal === null) {
     return { ok: true, game: gi, seat: top.seat, decision: game.proposals.length - 1, assassin: true };
   }

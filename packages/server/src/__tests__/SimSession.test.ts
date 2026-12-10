@@ -165,7 +165,7 @@ describe('2-5 and 3-5 starts, linked games first (Edward 2026-11-16)', () => {
     // W0000 has no round-3 5th proposal (and its round 2 succeeded); S0000 ended early: only the M games are in the 3-5 pool.
     expect(MID.midPool.get('3:morgana')?.length).toBe(3);
     expect([...MID.midPool.keys()].filter((k) => k.startsWith('3:'))).toEqual(['3:morgana']);
-    expect(await say(e, '/模擬 3-5 梅林')).toBe('題庫裡沒有符合的3-5題目（3-5 只出第 2 局任務失敗的局），換個角色或座位試試。');
+    expect(await say(e, '/模擬 3-5 梅林')).toBe('題庫裡沒有符合的3-5題目（第 3 局只出第 2 局任務失敗的局（藍紅或紅紅）），換個角色或座位試試。');
     expect(await say(e, '/模擬 2-5')).toContain('【模擬瓦 W0000-2-5】你是 0家・忠臣');
     expect(await say(e, '/模擬 2-5 忠臣 0')).toContain('【模擬瓦 W0000-2-5】你是 0家・忠臣\n460 1+');
     expect(await say(e, '/模擬 2-5 3')).toContain('沒有符合的2-5題目');
@@ -190,7 +190,7 @@ describe('2-5 and 3-5 starts, linked games first (Edward 2026-11-16)', () => {
     const one = (await say(e, '/模擬 1-5')) ?? '';
     expect(one.split('\n')[0]).toBe('【模擬瓦 W0000-1-5】你是 5家・莫甘娜，隊友 3 7');
     expect(one).toMatch(/\n460 1\+\n279\n370\n469\n同樣局面的其他局：[^\n]*\n\n\/派 座位 作答/u);
-    expect(await say(e, '/模擬 4-5')).toBe('題庫裡沒有符合的4-5題目，換個角色或座位試試。');
+    expect(await say(e, '/模擬 4-5')).toBe('題庫裡沒有符合的4-5題目（第 4 局只出前三局至少兩局任務失敗的局），換個角色或座位試試。');
     const five = (await say(e, '/模擬 5局')) ?? '';
     expect(five).toContain('【模擬瓦 M0000-5-1】你是 7家・刺客，隊友 3 5');
     expect(five).not.toContain('確定的事');
@@ -267,7 +267,8 @@ describe('2-5 and 3-5 starts, linked games first (Edward 2026-11-16)', () => {
     const cases: [string, RegExp, string][] = [
       ['2026-11-15T04:00:00Z', /-5-1】/u, '（今天週日：第五局決策（派 5 人））'],
       ['2026-11-15T23:30:00Z', /-A】你是 7家・刺客/u, '（今天週一：刺殺梅林）'],
-      ['2026-11-17T04:00:00Z', /-[2-5]-\d】你是 2家・派西維爾/u, '（今天週二：派西維爾思考）'],
+      // 2026-12-10 出題標準：編的局裡派西維爾第 2 局起的派票都是紅藍之後的 3-2（不出），改出第 1 局的（PERCIVAL_EARLY_KEY）。
+      ['2026-11-17T04:00:00Z', /-1-2】你是 2家・派西維爾/u, '（今天週二：派西維爾思考）'],
       ['2026-11-18T04:00:00Z', /-1-5】/u, '（今天週三：1-5 尾派（派 3 人））'],
       ['2026-11-19T04:00:00Z', /M0000-3-5】/u, '（今天週四：3-5 尾派（第二局開紅，派 4 人））'],
       ['2026-11-20T04:00:00Z', /-2-5】/u, '（今天週五：2-5 尾派）'],
@@ -499,7 +500,8 @@ describe('help and co-answering (2026-10-22, first real players)', () => {
     // 2026-11-27：多了湖中題（/模擬 湖、/湖）。
     // 2026-12-09：多了 2-5＋湖（/湖 全藍 3、/湖 1失敗 5）一行。
     // 2026-12-09：多了玩家題（/模擬 派西 HAO）一行。
-    expect(SIM_HELP_TEXT.length).toBeLessThanOrEqual(1360);
+    // 2026-12-10：多了出題範圍（紅方進度）一行和 /模擬 3-2。
+    expect(SIM_HELP_TEXT.length).toBeLessThanOrEqual(1400);
     for (const cmd of ['/分析', '/模擬 1-5～4-5', '/模擬 5局', '/模擬 刺殺', '/刺 3', '/模擬 今天', '術語：', '牌譜：']) expect(SIM_HELP_TEXT).toContain(cmd);
   });
 
