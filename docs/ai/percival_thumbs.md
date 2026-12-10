@@ -541,3 +541,5 @@ node node_modules/tsx/dist/cli.mjs scripts/percivalSelfPlay.ts --only variant --
 ```
 
 沒有做：真人局一致性基準、人類 PR 量尺、擂台、刺客重新擬合。
+
+**採用（2026-12-10，站長未回、照建議的預設決定，可推翻）**：只有練習房開 `percivalLines=0.9`（`humanProfile.ts` 的 `PRACTICE_ROOM_READING`；開局 `applyOpponentProfile`、接回房間同一套，百科與 AI騎士 都吃得到）。`percivalLinesHide`、`percivalInformedRead`、`percivalLinesFresh` 在上表都沒有比 v1 更好，練習房也維持 0；基準線、真人桌照舊 0。

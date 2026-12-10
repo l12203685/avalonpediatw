@@ -106,14 +106,15 @@ describe('one baseline, small per-opponent adjustments', () => {
         expect(PROFILE_KEYS).not.toContain(k);
         expect(PRACTICE_ROOM_KEYS).not.toContain(k);
       }
-      // B and C (and loneRedR1Card99, #495) are for practice rooms only (below): a plain human table keeps them off.
+      // B and C (and loneRedR1Card99, #495; percivalLines, #520) are for practice rooms only (below): a plain human table keeps them off.
       expect(t.engineCopyGuard98).toBe(0);
       expect(t.neiHeiRepeat98).toBe(0);
       expect(t.loneRedR1Card99).toBe(0);
+      expect(t.percivalLines).toBe(0);
     }
   });
-  it('round 98 B, C (#406) and loneRedR1Card99 (#495): practice rooms add engineCopyGuard98=0.9, neiHeiRepeat98=1, loneRedR1Card99=1 on top of the table reading; nothing else', () => {
-    expect(PRACTICE_ROOM_READING).toEqual({ engineCopyGuard98: 0.9, neiHeiRepeat98: 1, loneRedR1Card99: 1 });
+  it('round 98 B, C (#406), loneRedR1Card99 (#495) and percivalLines (#520): practice rooms add engineCopyGuard98=0.9, neiHeiRepeat98=1, loneRedR1Card99=1, percivalLines=0.9 on top of the table reading; nothing else', () => {
+    expect(PRACTICE_ROOM_READING).toEqual({ engineCopyGuard98: 0.9, neiHeiRepeat98: 1, loneRedR1Card99: 1, percivalLines: 0.9 });
     expect(Object.keys(PRACTICE_ROOM_READING).sort()).toEqual([...PRACTICE_ROOM_KEYS].sort());
     for (const k of PRACTICE_ROOM_KEYS) {
       expect(DEFAULT_AGENT_TUNING[k]).toBe(0);
@@ -123,7 +124,7 @@ describe('one baseline, small per-opponent adjustments', () => {
     for (const type of ['weakHuman', 'avgHuman', 'strongHuman'] as const) {
       expect(overridesForTable(type)).toBe(PROFILE_OVERRIDES[type]);
       expect(overridesForTable(type, { practice: false })).toBe(PROFILE_OVERRIDES[type]);
-      expect(overridesForTable(type, { practice: true })).toEqual({ ...PROFILE_OVERRIDES[type], engineCopyGuard98: 0.9, neiHeiRepeat98: 1, loneRedR1Card99: 1 });
+      expect(overridesForTable(type, { practice: true })).toEqual({ ...PROFILE_OVERRIDES[type], engineCopyGuard98: 0.9, neiHeiRepeat98: 1, loneRedR1Card99: 1, percivalLines: 0.9 });
     }
     // An all-bot table is the baseline, practice room or not.
     expect(overridesForTable('ai', { practice: true })).toEqual({});
@@ -141,6 +142,38 @@ describe('one baseline, small per-opponent adjustments', () => {
           expect(practice.tuning.loneRedR1Card99, `practice:${type}:${k.id}:${role}`).toBe(1);
           const plain = createKnightAgent('P1', k.id, role, team, overridesForTable(type), { residual: true });
           expect(plain.tuning.loneRedR1Card99, `plain:${type}:${k.id}:${role}`).toBe(0);
+        }
+      }
+    }
+  });
+  it('percivalLines (#520, owner default decision 2026-12-10): all three practice-room readings carry 0.9 (百科 and every roster AI騎士); the other three percival keys stay 0; a plain human table and the baseline stay 0', () => {
+    const OTHERS = ['percivalLinesHide', 'percivalInformedRead', 'percivalLinesFresh'] as const;
+    for (const k of ['percivalLines', ...OTHERS] as const) {
+      expect(DEFAULT_AGENT_TUNING[k]).toBe(0);
+      expect(tuningForOpponent('ai', DEFAULT_AGENT_TUNING)[k]).toBe(0);
+      expect(overridesForTable('ai', { practice: true })).not.toHaveProperty(k);
+      expect(PROFILE_KEYS).not.toContain(k);
+    }
+    for (const k of OTHERS) expect(PRACTICE_ROOM_KEYS).not.toContain(k);
+    const ROLES = [['percival', 'good'], ['merlin', 'good'], ['assassin', 'evil']] as const;
+    const knights = listKnights();
+    expect(knights.length).toBeGreaterThan(0);
+    for (const type of ['weakHuman', 'avgHuman', 'strongHuman'] as const) {
+      const practice = overridesForTable(type, { practice: true });
+      const plain = overridesForTable(type);
+      expect(practice.percivalLines, `practice:${type}`).toBe(0.9);
+      expect(plain).not.toHaveProperty('percivalLines');
+      expect(tuningForOpponent(type, DEFAULT_AGENT_TUNING).percivalLines, `plain:${type}`).toBe(0);
+      for (const k of OTHERS) expect(practice).not.toHaveProperty(k);
+      // 百科（沒指定騎士）：GameServer.applyOpponentProfile 直接 new HeuristicAgent(…, overrides)。
+      expect(new HeuristicAgent('P1', undefined, undefined, practice).tuning.percivalLines, `practice:${type}:百科`).toBe(0.9);
+      expect(new HeuristicAgent('P1', undefined, undefined, plain).tuning.percivalLines, `plain:${type}:百科`).toBe(0);
+      for (const k of knights) {
+        for (const [role, team] of ROLES) {
+          const p = createKnightAgent('P1', k.id, role, team, practice, { residual: true });
+          expect(p.tuning.percivalLines, `practice:${type}:${k.id}:${role}`).toBe(0.9);
+          for (const o of OTHERS) expect(p.tuning[o], `practice:${type}:${k.id}:${role}:${o}`).toBe(0);
+          expect(createKnightAgent('P1', k.id, role, team, plain, { residual: true }).tuning.percivalLines, `plain:${type}:${k.id}:${role}`).toBe(0);
         }
       }
     }
