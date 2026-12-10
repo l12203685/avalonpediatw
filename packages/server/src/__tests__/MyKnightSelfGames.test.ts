@@ -39,6 +39,7 @@ import {
   startMyKnightSelfBatch,
   type MyKnightSelfDeps,
 } from '../services/myKnightSelfGames';
+import { getForcedGcStats, HEAP_GC_AFTER_CHECKS, resetForcedGcForTests } from '../services/heapPressure';
 import { MemoryPlayerKnightsBackend, PlayerKnightsStore } from '../services/playerKnightsStore';
 import type { AccountRecord } from '../services/githubAuthAccounts';
 import { listKnights } from '../arena/knights';
@@ -146,6 +147,8 @@ async function viewAll(app: express.Express, uid: string, skip = 0): Promise<voi
 
 afterEach(() => {
   resetMyKnightSelfForTests();
+  // 完整回收的冷卻時間是整個程序共用的：每個測試都從「沒叫過」開始。
+  resetForcedGcForTests();
 });
 
 describe('一局（真的引擎）', () => {
@@ -407,6 +410,77 @@ describe('排程：整台一次一批、看完門檻、記憶體、放慢', () =
     expect(sleeps.filter((ms) => ms === 30_000)).toHaveLength(2);
     expect(gcRuns).toBe(1);
     expect(await history.listMyKnightSelf(history.ownerKeyOf('uid-alice'))).toHaveLength(10);
+  });
+
+  it('回收也沒用（都是活的）：5 分鐘內只叫一次，等滿 20 次就停，停之前那一次不叫', async () => {
+    const MB = 1024 * 1024;
+    let t = 1_800_000_000_000;
+    let gcRuns = 0;
+    const gcAtSleepCount: number[] = [];
+    let sleeps = 0;
+    const stuck = setup({
+      rssBytes: () => 300 * MB,
+      maxHeapPct: 70,
+      // 200/259 = 77%，回收之後還是一樣
+      heapStats: () => ({ usedBytes: 200 * MB, limitBytes: 259 * MB }),
+      collectGarbage: () => { gcRuns++; gcAtSleepCount.push(sleeps); return true; },
+      now: () => { t += 1000; return t; },
+      sleep: async (ms) => { if (ms === 30_000) sleeps++; t += ms; },
+    });
+    await claimAndApprove(stuck.app, 'uid-alice', twoPlayerIds()[0]);
+    expect((await request(stuck.app).post('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-alice')}`)).status).toBe(202);
+    await myKnightSelfIdle();
+    expect(sleeps).toBe(MY_KNIGHT_RSS_MAX_WAITS);
+    // 等了 2 次之後叫第一次；之後每 30 秒看一次都在 5 分鐘內，要到等了 12 次（多過 300 秒）才叫第二次；等滿 20 次那一次不叫
+    expect(gcAtSleepCount).toEqual([2, 12]);
+    expect(gcRuns).toBe(2);
+    expect(getForcedGcStats()).toMatchObject({ runs: 2, skippedHumans: 0 });
+    const st = await myKnightSelfStatus('uid-alice', stuck.deps);
+    expect(st.lastNote).toBe('memory');
+    expect(st.games).toHaveLength(0);
+  });
+
+  it('有真人在打：記憶體卡住也不叫完整回收（只等）；真人走了才叫', async () => {
+    const MB = 1024 * 1024;
+    let garbageMb = 150;
+    let gcRuns = 0;
+    let humans = 1;
+    let sleeps = 0;
+    const { app, history } = setup({
+      rssBytes: () => 300 * MB,
+      maxHeapPct: 70,
+      heapStats: () => ({ usedBytes: (40 + garbageMb) * MB, limitBytes: 259 * MB }),
+      collectGarbage: () => { gcRuns++; garbageMb = 0; return true; },
+      activity: () => humans,
+      // 等到第 5 次時真人走了
+      sleep: async (ms) => { if (ms === 30_000) { sleeps++; if (sleeps === 5) humans = 0; } },
+    });
+    await claimAndApprove(app, 'uid-alice', twoPlayerIds()[0]);
+    expect((await request(app).post('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-alice')}`)).status).toBe(202);
+    await myKnightSelfIdle();
+    expect(sleeps).toBe(5);
+    expect(gcRuns).toBe(1);
+    // 等了 2、3、4 次那三次看都有真人 → 沒叫
+    expect(getForcedGcStats()).toEqual({ runs: 1, skippedCooldown: 0, skippedHumans: 3 });
+    expect(await history.listMyKnightSelf(history.ownerKeyOf('uid-alice'))).toHaveLength(10);
+
+    // 真人一直在打：一次都不叫，等滿就停
+    resetMyKnightSelfForTests();
+    resetForcedGcForTests();
+    let neverRuns = 0;
+    const stuck = setup({
+      rssBytes: () => 300 * MB,
+      maxHeapPct: 70,
+      heapStats: () => ({ usedBytes: 190 * MB, limitBytes: 259 * MB }),
+      collectGarbage: () => { neverRuns++; return true; },
+      activity: () => 1,
+    });
+    await claimAndApprove(stuck.app, 'uid-alice', twoPlayerIds()[0]);
+    expect((await request(stuck.app).post('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-alice')}`)).status).toBe(202);
+    await myKnightSelfIdle();
+    expect(neverRuns).toBe(0);
+    expect(getForcedGcStats()).toEqual({ runs: 0, skippedCooldown: 0, skippedHumans: MY_KNIGHT_RSS_MAX_WAITS - HEAP_GC_AFTER_CHECKS });
+    expect((await myKnightSelfStatus('uid-alice', stuck.deps)).lastNote).toBe('memory');
   });
 
   it('RSS 卡在門檻上（heap 沒超過）：等兩次還是太高，一樣叫一次回收、再量，接著打', async () => {

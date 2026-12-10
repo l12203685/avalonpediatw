@@ -12,6 +12,15 @@
  * 就叫一次完整回收再量一次；沒開就什麼都不做（不靠配置垃圾去逼它回收）。
  * 超過的是 RSS 門檻也一樣叫（那些垃圾也算在 RSS 裡）：「連續幾次超過」不分是 RSS 還是 heap 超過。
  *
+ * 完整回收會卡住事件迴圈，所以有兩道限制（`requestForcedGc`，背景自我對戰和「我的 AI 打 10 局」共用同一份紀錄）：
+ *   - 整個程序 `FORCED_GC_COOLDOWN_MS`（5 分鐘）內最多叫一次。剛叫過還是超過 = 那些是活的東西，再叫也沒用，就只是繼續等。
+ *   - 有真人在打的時候不叫（背景自我對戰本來就先讓路、走不到這裡；「我的 AI 打 10 局」看正式局＋練習局的數量）。
+ * 卡多久，本機實測（Node 18.16、`--max-old-space-size=259`、heap 189MB、每種 4 次）：全部是活的 142–159 毫秒；
+ * 150MB 垃圾＋40MB 活的 56–60 毫秒；全部是垃圾 34–40 毫秒。正式機只有 0.1 顆 CPU、比本機慢很多，
+ * 照 CPU 配額粗估大約是 10 倍（0.3–1.6 秒），正式機上還沒量過。
+ * `/health` 的 `selfPlay.memory.forcedGcRuns`（叫了幾次）、`forcedGcSkippedCooldown`（因為 5 分鐘內叫過而沒叫幾次）、
+ * `forcedGcSkippedHumans`（因為有真人在打而沒叫幾次）是開機以來的累計。
+ *
  * 正式機有開：`Dockerfile.server` 的 CMD 是 `node --expose-gc …`（`render.yaml` 沒有另外設啟動指令，跑的就是那一行）。
  * 有沒有生效看 `/health` 的 `selfPlay.memory.gcExposed`：true = 叫得到完整回收；false = 沒生效，heap 卡住時不會自己恢復，
  * 那時 `selfPlay.consecutiveMemoryPauses` 會一直往上加。正式機是 Node 20（alpine），部署後要看一次 `gcExposed` 才算確認。
@@ -60,8 +69,11 @@ export function isHeapOverLimit(stats: HeapStats, maxPct: number): boolean {
   return heapUsedPct(stats) >= maxPct;
 }
 
-/** 連續幾次看都超過門檻之後，才試著叫完整回收（先給 V8 自己回收的時間；之後每看一次最多叫一次）。 */
+/** 連續幾次看都超過門檻之後，才試著叫完整回收（先給 V8 自己回收的時間；之後多久能再叫一次看 `FORCED_GC_COOLDOWN_MS`）。 */
 export const HEAP_GC_AFTER_CHECKS = 2;
+
+/** 整個程序多久內最多叫一次完整回收（背景自我對戰和「我的 AI 打 10 局」共用）。 */
+export const FORCED_GC_COOLDOWN_MS = 5 * 60 * 1000;
 
 function exposedGc(): (() => void) | null {
   const gc = (globalThis as { gc?: unknown }).gc;
@@ -83,4 +95,63 @@ export function collectGarbageIfExposed(): boolean {
   } catch {
     return false;
   }
+}
+
+/** `requestForcedGc` 的結果：叫了／冷卻時間內叫過所以沒叫／有真人在打所以沒叫／叫不到（沒開 `--expose-gc`）。 */
+export type ForcedGcOutcome = 'ran' | 'cooldown' | 'humans_active' | 'unavailable';
+
+export interface ForcedGcRequest {
+  /** 現在有沒有真人在打（true 就不叫）。 */
+  humansActive?: boolean;
+  /** 真的去叫回收的函式（有做回 true）；沒給就用 `collectGarbageIfExposed`。 */
+  collect?: () => boolean;
+  /** 時鐘（測試用）；沒給就用 `Date.now`。 */
+  now?: () => number;
+  /** 多久內最多叫一次；沒給就用 `FORCED_GC_COOLDOWN_MS`。 */
+  cooldownMs?: number;
+}
+
+export interface ForcedGcStats {
+  runs: number;
+  skippedCooldown: number;
+  skippedHumans: number;
+}
+
+// 整個程序共用一份：兩個呼叫的地方加起來，一個冷卻時間內最多叫一次。
+let lastForcedGcAt: number | null = null;
+const forcedGcStats: ForcedGcStats = { runs: 0, skippedCooldown: 0, skippedHumans: 0 };
+
+/**
+ * 記憶體連續超過門檻時，兩個呼叫的地方都走這裡叫完整回收。只有回 `'ran'` 才是真的叫了（呼叫的人再量一次）；
+ * 其他三種都沒叫，照舊等下一次看。叫不到（`'unavailable'`）不算進冷卻時間。
+ */
+export function requestForcedGc(req: ForcedGcRequest = {}): ForcedGcOutcome {
+  if (req.humansActive === true) {
+    forcedGcStats.skippedHumans += 1;
+    return 'humans_active';
+  }
+  const t = (req.now ?? Date.now)();
+  const cooldownMs = req.cooldownMs ?? FORCED_GC_COOLDOWN_MS;
+  // 時鐘往回跳（t 比上次還早）就當成冷卻過了，不然會一直卡著不叫。
+  if (lastForcedGcAt !== null && t >= lastForcedGcAt && t - lastForcedGcAt < cooldownMs) {
+    forcedGcStats.skippedCooldown += 1;
+    return 'cooldown';
+  }
+  if (!(req.collect ?? collectGarbageIfExposed)()) return 'unavailable';
+  lastForcedGcAt = t;
+  forcedGcStats.runs += 1;
+  return 'ran';
+}
+
+/** 開機以來叫了幾次完整回收、因為冷卻時間或有真人在打而沒叫幾次（給 `/health` 看）。 */
+export function getForcedGcStats(): ForcedGcStats {
+  return { ...forcedGcStats };
+}
+
+/** 只給測試用：把冷卻時間和次數歸零。 */
+export function resetForcedGcForTests(): void {
+  lastForcedGcAt = null;
+  forcedGcStats.runs = 0;
+  forcedGcStats.skippedCooldown = 0;
+  forcedGcStats.skippedHumans = 0;
 }

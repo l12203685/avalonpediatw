@@ -14,6 +14,7 @@ import {
   setAiLearningCorpusForTest,
   type LearningCorpusRecord,
 } from '../services/aiLearningCorpus';
+import { requestForcedGc, resetForcedGcForTests } from '../services/heapPressure';
 import type { PracticeSession } from '../practice/PracticeSessions';
 import type { SimGame } from '../bots/simulation/scenario';
 import type { SimSession } from '../bots/simulation/session';
@@ -178,6 +179,11 @@ function makeSimSession(): SimSession {
 // ── Tests ───────────────────────────────────────────────────────────────────
 
 describe('SelfPlaySchedulerController — human yield, memory cap, quotas & backoff', () => {
+  // The forced-collection cooldown is process-wide: start every test outside the window
+  beforeEach(() => {
+    resetForcedGcForTests();
+  });
+
   it('automatically pauses and yields when active human rooms > 0 (before batch and mid-batch)', async () => {
     let activeHumans = 1;
     let gamesStarted = 0;
@@ -393,6 +399,93 @@ describe('SelfPlaySchedulerController — human yield, memory cap, quotas & back
     expect(resumed.pausedReason).toBeNull();
     expect(scheduler.getStatus().consecutiveMemoryPauses).toBe(0);
     expect(scheduler.getStatus().memoryPauses).toBe(2);
+  });
+
+  it('live memory over the line (a collection frees nothing): at most one forced collection per 5 minutes, shared across callers', async () => {
+    const MB = 1024 * 1024;
+    let t = 1_700_000_000_000;
+    let gcRuns = 0;
+    const scheduler = new SelfPlaySchedulerController({
+      gamesPerBatch: 1,
+      maxHeapPct: 70,
+      now: () => t,
+      isStorageReady: () => true,
+      getActiveHumanRooms: () => 0,
+      getRssBytes: () => 300 * MB,
+      // 200/259 = 77%, all of it live: collecting changes nothing
+      getHeapStats: () => ({ usedBytes: 200 * MB, limitBytes: 259 * MB }),
+      collectGarbage: () => { gcRuns += 1; return true; },
+      yieldLoop: async () => {},
+      runSingleGame: async () => ({ roomId: 'AI-LIVE', winner: 'good', rounds: 3, playerCount: 5, eventCount: 20, persisted: true }),
+    });
+    const check = async (): Promise<void> => {
+      expect((await scheduler.runOneBatch()).pausedReason).toBe('memory_limit');
+      t += 30_000;
+    };
+
+    await check();
+    await check();
+    expect(gcRuns).toBe(0);
+    await check(); // third check in a row: the one forced collection
+    expect(gcRuns).toBe(1);
+    // The next nine checks (30s apart, 4.5 minutes) only wait
+    for (let i = 0; i < 9; i++) await check();
+    expect(gcRuns).toBe(1);
+    expect(scheduler.getStatus().memory).toMatchObject({ forcedGcRuns: 1, forcedGcSkippedCooldown: 9, forcedGcSkippedHumans: 0 });
+    // The other caller (my-knight self games) is inside the same window
+    let otherRuns = 0;
+    expect(requestForcedGc({ collect: () => { otherRuns += 1; return true; }, now: () => t - 1 })).toBe('cooldown');
+    expect(otherRuns).toBe(0);
+    // Five minutes after the first one: allowed again
+    await check();
+    expect(gcRuns).toBe(2);
+    expect(scheduler.getStatus().consecutiveMemoryPauses).toBe(13);
+    expect(scheduler.getStatus().memory).toMatchObject({ forcedGcRuns: 2, forcedGcSkippedCooldown: 10 });
+  });
+
+  it('a human-room or storage pause in between restarts the streak: no forced collection on the first check after humans leave', async () => {
+    const MB = 1024 * 1024;
+    let humans = 0;
+    let storageReady = true;
+    let gcRuns = 0;
+    const scheduler = new SelfPlaySchedulerController({
+      gamesPerBatch: 1,
+      maxHeapPct: 70,
+      isStorageReady: () => storageReady,
+      getActiveHumanRooms: () => humans,
+      getRssBytes: () => 300 * MB,
+      getHeapStats: () => ({ usedBytes: 200 * MB, limitBytes: 259 * MB }),
+      collectGarbage: () => { gcRuns += 1; return true; },
+      yieldLoop: async () => {},
+      runSingleGame: async () => ({ roomId: 'AI-STREAK', winner: 'good', rounds: 3, playerCount: 5, eventCount: 20, persisted: true }),
+    });
+
+    await scheduler.runOneBatch();
+    await scheduler.runOneBatch();
+    expect(scheduler.getStatus().consecutiveMemoryPauses).toBe(2);
+
+    humans = 1;
+    expect((await scheduler.runOneBatch()).pausedReason).toBe('human_rooms_active');
+    expect(scheduler.getStatus().consecutiveMemoryPauses).toBe(0);
+    expect(gcRuns).toBe(0);
+
+    // Humans gone: two plain pauses first, the collection only on the third check
+    humans = 0;
+    await scheduler.runOneBatch();
+    expect(gcRuns).toBe(0);
+    await scheduler.runOneBatch();
+    expect(gcRuns).toBe(0);
+    expect(scheduler.getStatus().consecutiveMemoryPauses).toBe(2);
+
+    storageReady = false;
+    expect((await scheduler.runOneBatch()).pausedReason).toBe('storage_unavailable');
+    expect(scheduler.getStatus().consecutiveMemoryPauses).toBe(0);
+    storageReady = true;
+    await scheduler.runOneBatch();
+    await scheduler.runOneBatch();
+    expect(gcRuns).toBe(0);
+    await scheduler.runOneBatch();
+    expect(gcRuns).toBe(1);
   });
 
   it('spreads the hourly quota: the next batch waits games x (1h / hourly cap), never less than the cooldown', async () => {

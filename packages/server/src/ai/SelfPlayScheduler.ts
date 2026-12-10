@@ -27,11 +27,13 @@ import { isFirebaseAdminReady } from '../services/firebase';
 import { isLearningCorpusGitHubConfigured } from '../services/aiLearningCorpus';
 import {
   collectGarbageIfExposed,
+  getForcedGcStats,
   HEAP_GC_AFTER_CHECKS,
   heapUsedPct,
   isGcExposed,
   parseHeapPct,
   readHeapStats,
+  requestForcedGc,
   sanitizeHeapPct,
   type HeapStats,
 } from '../services/heapPressure';
@@ -178,7 +180,7 @@ export interface SelfPlayStatus {
   totalGamesPersisted: number;
   yieldCount: number;
   memoryPauses: number;
-  /** 連續幾次因為記憶體（RSS 或 V8 heap）沒開局；看過記憶體、沒超標就歸零。一直往上加 = 卡在門檻上。 */
+  /** 連續幾次因為記憶體（RSS 或 V8 heap）沒開局；沒超標、或中間有一次是因為別的原因沒開局（儲存還沒好、有真人在線）就歸零。一直往上加 = 卡在門檻上。 */
   consecutiveMemoryPauses: number;
   consecutiveWriteFailures: number;
   nextRunAt: number | null;
@@ -196,6 +198,12 @@ export interface SelfPlayStatus {
     maxHeapPct: number;
     /** 這個 Node 有沒有開 `--expose-gc`（沒開 = heap 卡在門檻上時沒辦法自己叫回收）。 */
     gcExposed: boolean;
+    /** 開機以來叫了幾次完整回收（整個程序，含「我的 AI 打 10 局」叫的）。 */
+    forcedGcRuns: number;
+    /** 開機以來因為冷卻時間內已經叫過而沒叫的次數。 */
+    forcedGcSkippedCooldown: number;
+    /** 開機以來因為有真人在打而沒叫的次數（只有「我的 AI 打 10 局」會遇到）。 */
+    forcedGcSkippedHumans: number;
   };
 }
 
@@ -300,12 +308,16 @@ export class SelfPlaySchedulerController {
 
   /** 檢查目前是否允許啟動新的一局；不允許則回傳暫停原因與建議下次重試延遲。 */
   public checkGuard(): { allowed: true } | { allowed: false; reason: Exclude<SelfPlayPauseReason, null>; retryMs: number } {
+    // 儲存還沒好、有真人在線：這兩種沒量記憶體就停，「連續幾次因為記憶體沒開局」從頭算。
+    // 不歸零的話，真人打了一小時走掉之後第一次看就會直接叫完整回收，沒給 V8 自己回收的那兩次機會。
     if (!this.isStorageReady()) {
+      this.consecutiveMemoryPauses = 0;
       return { allowed: false, reason: 'storage_unavailable', retryMs: this.quotaRetryMs };
     }
     const activeHumans = this.activeHumanRoomsFn();
     if (activeHumans > 0) {
       this.yieldCount += 1;
+      this.consecutiveMemoryPauses = 0;
       return { allowed: false, reason: 'human_rooms_active', retryMs: this.yieldRetryMs };
     }
     // RSS 和 V8 heap 兩個都量，任一個超過就停。heap 上限比 RSS 上限低的機器上，只有 heap 這一條擋得到 heap out of memory。
@@ -314,8 +326,13 @@ export class SelfPlaySchedulerController {
     const over = (): boolean => rssMb >= this.maxRssMb || heapPct >= this.maxHeapPct;
     // used_heap_size 含還沒回收的垃圾，V8 閒著不一定會自己回收（實測見 services/heapPressure.ts）；那些垃圾也算在 RSS 裡。
     // 已經連續停了幾次還是超過（不管是 RSS 還是 heap 超過）：叫得到完整回收就叫一次、兩個都再量一次；
-    // 叫不到就照舊停著（看得到 consecutiveMemoryPauses 一直加）。
-    if (over() && this.consecutiveMemoryPauses >= HEAP_GC_AFTER_CHECKS && this.collectGarbage()) {
+    // 叫不到、或冷卻時間內（整個程序 5 分鐘一次，跟「我的 AI 打 10 局」共用）已經叫過，就照舊停著
+    // （看得到 consecutiveMemoryPauses 一直加）。完整回收會卡住事件迴圈：走到這裡時上面已經確認沒有真人在線。
+    if (
+      over() &&
+      this.consecutiveMemoryPauses >= HEAP_GC_AFTER_CHECKS &&
+      requestForcedGc({ collect: this.collectGarbage, now: this.now }) === 'ran'
+    ) {
       rssMb = this.getRssBytes() / (1024 * 1024);
       heapPct = heapUsedPct(this.getHeapStats());
     }
@@ -324,8 +341,7 @@ export class SelfPlaySchedulerController {
       this.consecutiveMemoryPauses += 1;
       return { allowed: false, reason: 'memory_limit', retryMs: this.memoryCooldownMs };
     }
-    // 只有走到這裡（RSS、heap 都沒超標）才歸零。上面比記憶體先看的兩個提早 return（儲存還沒好、有真人在線）
-    // 不加也不歸零：那幾次根本沒量記憶體，數字停在上一次量到的結果。
+    // RSS、heap 都沒超標：歸零。
     this.consecutiveMemoryPauses = 0;
     const t = this.now();
     this.pruneStamps(t);
@@ -505,6 +521,7 @@ export class SelfPlaySchedulerController {
     const gamesLastHour = this.persistedStamps.filter((s) => t - s < HOUR_MS).length;
     const rssMb = Math.round((this.getRssBytes() / (1024 * 1024)) * 10) / 10;
     const heap = this.getHeapStats();
+    const forcedGc = getForcedGcStats();
     const toMb = (bytes: number): number => Math.round((bytes / (1024 * 1024)) * 10) / 10;
     return {
       enabled: this.running,
@@ -533,6 +550,9 @@ export class SelfPlaySchedulerController {
         heapLimitMb: toMb(heap.limitBytes),
         maxHeapPct: this.maxHeapPct,
         gcExposed: isGcExposed(),
+        forcedGcRuns: forcedGc.runs,
+        forcedGcSkippedCooldown: forcedGc.skippedCooldown,
+        forcedGcSkippedHumans: forcedGc.skippedHumans,
       },
     };
   }

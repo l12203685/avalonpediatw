@@ -18,7 +18,8 @@
  *   - 記憶體保護：每局開打前看 RSS 與 V8 heap（heap 用量到上限的 `MY_KNIGHT_SELF_MAX_HEAP_PCT`%，預設跟
  *     `SELFPLAY_MAX_HEAP_PCT` 一樣 70，也算太高）。RSS：超過 `MY_KNIGHT_SELF_MAX_RSS_MB`（預設跟 `SELFPLAY_MAX_RSS_MB` 一樣 380MB，
  *     Render 免費機 512MB）就等 `MY_KNIGHT_RSS_WAIT_MS` 再看；連續等 `MY_KNIGHT_RSS_MAX_WAITS` 次還是太高 → 這一批停在這裡
- *     （已經打完的局照樣留著、照樣要看完）。
+ *     （已經打完的局照樣留著、照樣要看完）。等了 2 次還是太高時會試著叫一次完整回收：整個程序 5 分鐘內最多一次
+ *     （跟背景自我對戰共用），有真人在打就不叫。
  *
  * 改過的步（「我不會這樣」）寫進「練習回報」分頁（根局 `source` = myKnightSelf、分支裡 = ifWorld；只當驗證，不進訓練）。
  * 這些局不是真人資料：不進任何統計、訓練、擬合、模仿層、精準度（`PracticeHistoryStore.list()` 不列；訓練再擋一次）。
@@ -51,6 +52,7 @@ import {
   isHeapOverLimit,
   parseHeapPct,
   readHeapStats,
+  requestForcedGc,
   sanitizeHeapPct,
   type HeapStats,
 } from './heapPressure';
@@ -370,10 +372,17 @@ async function runBatch(job: Job, run: Running): Promise<void> {
     // RSS 太高或 V8 heap 快滿都等（heap 上限比 RSS 上限低的機器上，只看 RSS 擋不到 heap 爆掉）。
     // 已經連續等了幾次還是超過（不管是 RSS 還是 heap；V8 閒著不一定自己回收，那些垃圾也算在 RSS 裡）：
     // 叫得到完整回收就叫一次、兩個都再量一次；叫不到就照舊等。
+    // 完整回收會卡住事件迴圈，所以：
+    //   - 整個程序 5 分鐘內最多叫一次（跟背景自我對戰共用，見 heapPressure.ts 的 requestForcedGc）；剛叫過還是超過就只是繼續等。
+    //   - 有真人在打（正式局＋練習局，跟上面放慢用的是同一個探測）就不叫。這一批是使用者自己按的，可是別人的局不該因此卡住；
+    //     代價是真人一直在打、垃圾又不會自己回收時，這一批等滿 MY_KNIGHT_RSS_MAX_WAITS 次就停（lastNote = memory）。
+    //     大廳裡還沒開打的人不算在這個探測裡：那裡卡一下不影響對局。
+    //   - 已經等滿次數、馬上要停了就不叫（叫了也用不到）。
     const memoryHigh = (): boolean => {
       const over = (): boolean => rss() >= maxRss || isHeapOverLimit(heapStats(), maxHeapPct);
       if (!over()) return false;
-      if (waits < HEAP_GC_AFTER_CHECKS || !collectGarbage()) return true;
+      if (waits < HEAP_GC_AFTER_CHECKS || waits >= MY_KNIGHT_RSS_MAX_WAITS) return true;
+      if (requestForcedGc({ humansActive: activity() > 0, collect: collectGarbage, now }) !== 'ran') return true;
       return over();
     };
     while (memoryHigh()) {
