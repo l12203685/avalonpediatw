@@ -6,7 +6,8 @@
  * - 要用到某一房的理由之前（局後回顧、存檔、回報）：`flush` 把那一房的補完，也是分段做、每一段讓出一次，
  *   同一房同時有好幾個地方要等，共用同一個等待；
  * - 不能等的地方（伺服器更新前拍照）：`flushSync` 只在給定的時間內做，做不完的回報剩幾筆；
- * - 關機：`drainAll` 只在給定的時間內輪流做（時間到就停，不留還在跑的迴圈）；不等了的那一房 `cancelFlush`（等的人當場放行、迴圈停掉）；
+ * - 關機：`drainAll` 只在給定的時間內輪流做（時間到就停，不留還在跑的迴圈）；之後 `pauseIdle`（空檔不再自己算，佇列留著給拍照的
+ *   `flushSync`）；不等了的那一房 `cancelFlush`、全部都不等了 `cancelAllFlushes`（等的人當場放行、迴圈停掉）；
  *   拍完照 `stop`（全部停掉，之後排進來的也不算）；
  * - 一房排太多（正常一局遠遠不到）：最舊的那筆當場算掉，排隊的筆數不會一直長。
  */
@@ -35,6 +36,9 @@ export const PRACTICE_EXPLAIN_MAX_PER_ROOM = 400;
 /** `flush` 每一段最多連續做 15 毫秒。 */
 export const PRACTICE_EXPLAIN_SLICE_MS = 15;
 
+/** `runDetached` 的佇列鍵（不會跟房間 id 撞）。 */
+const DETACHED_PREFIX = '\u0000detached:';
+
 const defaultNow = (): number => performance.now();
 const defaultSchedule = (fn: () => void): void => { setImmediate(fn); };
 
@@ -48,6 +52,10 @@ export class PracticeExplainQueue {
   private readonly flushing = new Map<string, { p: Promise<void>; stop: () => void }>();
   /** `stop` 之後：不再排、不再算。 */
   private stopped = false;
+  /** `pauseIdle` 之後：空檔不再自己算（`flush`／`flushSync`／`drainAll` 照常）。 */
+  private idlePaused = false;
+  /** `cancelAllFlushes` 之後：不再有人等（`flush`／`runDetached` 當場放行），佇列留著給 `flushSync`。 */
+  private noWait = false;
   private readonly schedule: (fn: () => void) => void;
   private readonly now: () => number;
   private readonly maxPerRoom: number;
@@ -103,7 +111,7 @@ export class PracticeExplainQueue {
   flush(roomId: string): Promise<void> {
     const running = this.flushing.get(roomId);
     if (running) return running.p;
-    if (this.stopped || !this.rooms.has(roomId)) return Promise.resolve();
+    if (this.stopped || this.noWait || !this.rooms.has(roomId)) return Promise.resolve();
     let release: () => void = () => undefined;
     const p = new Promise<void>((resolve) => { release = resolve; });
     let live = true;
@@ -141,6 +149,25 @@ export class PracticeExplainQueue {
    */
   cancelFlush(roomId: string): void {
     this.flushing.get(roomId)?.stop();
+  }
+
+  /**
+   * 空檔不再自己算（關機：`drainAll` 時間到之後，剩下的時間留給存檔；佇列留著，拍照的 `flushSync` 還能算）。
+   * 已經排好的那一段跑到時也不再做。
+   */
+  pauseIdle(): void {
+    this.idlePaused = true;
+  }
+
+  /**
+   * 全部都不等了（關機：打完的練習局改成當場存）：每一個 `flush` 迴圈停掉、等的人當場放行；
+   * 房間清掉後拿出來算的（`runDetached`）剩下的丟掉（沒有房間可以拍照，等的人會寫「來不及算」）。房間的佇列留著給拍照。
+   * 之後的 `flush`／`runDetached` 也不再開迴圈，當場放行。
+   */
+  cancelAllFlushes(): void {
+    this.noWait = true;
+    for (const f of [...this.flushing.values()]) f.stop();
+    for (const id of [...this.rooms.keys()]) if (id.startsWith(DETACHED_PREFIX)) this.rooms.delete(id);
   }
 
   /** 全部停掉（關機拍完照之後）：在等的都放行、佇列清空、之後排進來的也不算。 */
@@ -193,9 +220,9 @@ export class PracticeExplainQueue {
 
   /** 拿出來的那幾筆照樣分段算完（存「未完成」用；房間可能已經清掉了）。從不丟錯。 */
   runDetached(jobs: readonly PracticeExplainJob[]): Promise<void> {
-    if (jobs.length === 0) return Promise.resolve();
+    if (this.stopped || this.noWait || jobs.length === 0) return Promise.resolve();
     this.detachedSeq += 1;
-    const key = `\u0000detached:${this.detachedSeq}`;
+    const key = `${DETACHED_PREFIX}${this.detachedSeq}`;
     const list = jobs.map((j) => ({ ...j, roomId: key }));
     this.rooms.set(key, list);
     return this.flush(key);
@@ -235,10 +262,11 @@ export class PracticeExplainQueue {
 
   /** 空檔：輪流每房做一段。 */
   private kick(): void {
-    if (this.scheduled || this.rooms.size === 0) return;
+    if (this.scheduled || this.idlePaused || this.stopped || this.rooms.size === 0) return;
     this.scheduled = true;
     this.schedule(() => {
       this.scheduled = false;
+      if (this.idlePaused || this.stopped) return;
       const id = this.nextRoom();
       if (id !== null) this.unit(id);
       this.kick();

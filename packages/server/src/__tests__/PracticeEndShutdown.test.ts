@@ -36,6 +36,7 @@ interface Internals {
   createGameEngine(roomId: string, room: Room): GameEngine;
   onPracticeGameEnded(roomId: string, room: Room): void;
   flushPendingWrites(): Promise<void>;
+  disposePracticeRoom(roomId: string, reason?: string): void;
   buildLiveSnapshot(now?: number): { rooms: Array<{ room: Room }> };
 }
 
@@ -274,5 +275,62 @@ describe('練習局打完、理由還在補的時候伺服器要關', () => {
     await s.flushPendingWrites();
     expect(performance.now() - t0).toBeLessThan(1000);
     expect(log).toEqual([]);
+  });
+
+  it('打完的局在等理由那段就存好、語料也寫進去了：關機照樣把語料刷出去（不然那一局的語料留在緩衝裡）', async () => {
+    const { s, log, saved, corpus } = makeServer();
+    const knight = listKnights().find((k) => k.id !== DEFAULT_KNIGHT_ID)!;
+    const roomId = 'PRACTICE-SHUTDOWN07';
+    const room = startPractice(s, roomId, knight.id);
+    queueEntry(s, roomId, '它投贊成（很快算好）', 2);
+    endGame(s, roomId, room);
+    // 存檔和語料都在關機之前（等同在 drainAll 的等待裡）做完了。
+    while (s.practiceEndSaves.size > 0 || s.practiceCorpusWrites.size > 0) await new Promise((r) => setTimeout(r, 10));
+    expect(saved).toHaveLength(1);
+    expect(log).toContain('corpus:record');
+    expect(corpus).toHaveLength(0);
+    await s.flushPendingWrites();
+    expect(corpus).toHaveLength(1);
+  });
+
+  it('等理由那段時間到之後：空檔不再自己算、沒打完就清掉的那局不等理由當場存（寫「來不及算」），拍照照樣算得到', async () => {
+    const { s, saved } = makeServer();
+    const knight = listKnights().find((k) => k.id !== DEFAULT_KNIGHT_ID)!;
+    const gone = 'PRACTICE-SHUTDOWN08';
+    const live = 'PRACTICE-SHUTDOWN09';
+    const goneRoom = startPractice(s, gone, knight.id);
+    startPractice(s, live, knight.id);
+    // 沒打完的那局走了一步（派隊、投票），房間清掉時存一筆「未完成」。
+    const engine = s.gameEngines.get(gone)!;
+    engine.selectQuestTeam(Object.keys(goneRoom.players).slice(0, engine.getEffectiveQuestSizes()[0]));
+    for (const id of Object.keys(goneRoom.players)) engine.submitVote(id, true);
+    expect(goneRoom.voteHistory.length).toBeGreaterThan(0);
+    const stuckGone = queueEntry(s, gone, '它投贊成（清掉的那局、算不完）', Infinity);
+    // 進行中那一房：每走一步記一次，看關機後空檔還有沒有在算。
+    let liveSteps = 0;
+    let liveStopped = false;
+    stops.push(() => { liveStopped = true; });
+    s.practiceExplains.push({
+      roomId: live,
+      steps: { next: (): IteratorResult<void> => { liveSteps += 1; return { done: liveStopped, value: undefined }; } },
+      run: () => undefined,
+    });
+    s.disposePracticeRoom(gone, 'left');
+    expect(s.practiceExplains.pending()).toBeGreaterThan(s.practiceExplains.pending(live)); // 拿出來另外算的那幾筆
+    const drain = s.practiceExplains.drainAll.bind(s.practiceExplains);
+    vi.spyOn(s.practiceExplains, 'drainAll').mockImplementation(() => drain(200));
+    await s.flushPendingWrites();
+    // 拿出來另外算的那幾筆丟掉了，沒有還在跑的迴圈；進行中那一房的留著。
+    expect(s.practiceExplains.pending()).toBe(s.practiceExplains.pending(live));
+    expect(s.practiceExplains.pending(live)).toBe(1);
+    const at = liveSteps;
+    await new Promise((r) => setTimeout(r, 100));
+    expect(liveSteps).toBe(at);
+    // 清掉的那局：不等到拍完照才存，現在就存好了，算不完的寫「來不及算」。
+    const rec = saved.find((r) => r.gameId === gone);
+    expect(rec?.entries.find((e) => e.id === stuckGone.id)?.reason).toBe(LOST);
+    // 拍照（flushSync）照樣算得到。
+    s.buildLiveSnapshot();
+    expect(liveSteps).toBeGreaterThan(at);
   });
 });

@@ -531,7 +531,9 @@ export class GameServer implements LiveSnapshotHost {
   private practiceEndForce: Map<string, () => void> = new Map();
   /** 練習局寫進語料、還沒寫完的（關機前等它們）。 */
   private practiceCorpusWrites: Set<Promise<unknown>> = new Set();
-  /** 關機中（finishPracticeEndSavesNow 開始之後）：打完的練習局不等理由，當場存。 */
+  /** 練習局打完寫過語料（這個程序裡）：關機時要再刷一次語料（index.ts 那一次可能在寫進來之前就刷完了）。 */
+  private practiceCorpusDirty = false;
+  /** 關機中（等理由那段 drainAll 時間到之後，見 stopWaitingForPracticeReasons）：打完的練習局不等理由，當場存。 */
   private practiceEndNow = false;
   // 雙人瓦（站長 2026-12-03）：邀請、兩位玩家各帶哪一位騎士（practice/duo.ts）；對局本身是一間練習房（session.duo）。
   private duo: DuoLobby = new DuoLobby();
@@ -702,6 +704,8 @@ export class GameServer implements LiveSnapshotHost {
     const feedback = getInGameFeedback().closeAll();
     // 練習局還沒算的理由：拍照（buildLiveSnapshot，不能等）之前先分段算掉，最多等 SHUTDOWN_EXPLAIN_DRAIN_MS。
     await this.practiceExplains.drainAll(SHUTDOWN_EXPLAIN_DRAIN_MS);
+    // 時間到了：從這裡起不再等理由（空檔不再自己算、補理由的迴圈都停掉，CPU 留給下面的寫出和存檔；佇列留著給拍照）。
+    this.stopWaitingForPracticeReasons();
     // 還在等追問的：照現況寫掉，不再等理由（還空著的寫「來不及算」），最多等 SHUTDOWN_EXPLOIT_WRITE_MS——
     // 後面打完的練習局存檔和拍照一定要輪得到。
     const exploits: Promise<unknown>[] = [];
@@ -719,9 +723,9 @@ export class GameServer implements LiveSnapshotHost {
    * 再把語料刷出去。全部最多等 `budgetMs`。從不丟錯。
    */
   private async finishPracticeEndSavesNow(budgetMs: number): Promise<void> {
-    // 從這裡起才打完的練習局也不等理由，打完當場存（practiceGameEnded 看這個）。
-    this.practiceEndNow = true;
-    if (this.practiceEndSaves.size === 0 && this.practiceCorpusWrites.size === 0) return;
+    this.stopWaitingForPracticeReasons();
+    // 沒有要存的、這個程序也沒寫過練習局語料：不多等、不多刷。
+    if (this.practiceEndSaves.size === 0 && this.practiceCorpusWrites.size === 0 && !this.practiceCorpusDirty) return;
     const deadline = performance.now() + budgetMs;
     const left = (): number => Math.max(0, deadline - performance.now());
     // 等的時候又有存檔或語料進來（例如剛好在這段時間打完的）：再催一次、再等，直到都做完或時間到。
@@ -730,7 +734,20 @@ export class GameServer implements LiveSnapshotHost {
       await waitAtMost(Promise.allSettled([...this.practiceEndSaves.values(), ...this.practiceCorpusWrites]), left());
     }
     // index.ts 關機時也刷一次，但可能在這幾筆寫進來之前就刷完了；正在刷的那一次不含這幾筆，所以刷兩次。
+    // （存檔和語料在前面 drainAll 的等待裡就寫完了也要刷：那時候 index.ts 那一次可能已經刷過。）
     await waitAtMost(Promise.resolve().then(() => flushLearningCorpus()).then(() => flushLearningCorpus()), left());
+  }
+
+  /**
+   * 關機：從這裡起不再等理由。打完的練習局（現在和之後打完的）當場存、還空著的理由寫「來不及算」（practiceGameEnded、
+   * savePracticeHistory 看 practiceEndNow）；空檔不再自己算、每一個補理由的迴圈（含房間清掉後拿出來算的）都停掉——
+   * 不然在 0.1 CPU 上會一直搶關機存檔的時間。還在排隊的留著，拍照（buildLiveSnapshot 的 flushSync）照樣算。可以重複呼叫。
+   */
+  private stopWaitingForPracticeReasons(): void {
+    this.practiceEndNow = true;
+    this.practiceExplains.pauseIdle();
+    for (const force of [...this.practiceEndForce.values()]) force();
+    this.practiceExplains.cancelAllFlushes();
   }
 
   /**
@@ -4628,6 +4645,7 @@ export class GameServer implements LiveSnapshotHost {
     try {
       const write = recordLearningCorpus(attachChatSignals(buildCorpusFromPracticeGame(room, session, capture.botKnights), capture.chatSignals));
       this.practiceCorpusWrites.add(write);
+      this.practiceCorpusDirty = true;
       void write.finally(() => { this.practiceCorpusWrites.delete(write); });
     } catch (err) {
       console.warn('[ai-corpus] practice_table hook failed:', err instanceof Error ? err.message : 'unknown');

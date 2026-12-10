@@ -237,4 +237,61 @@ describe('PracticeExplainQueue', () => {
     expect(c.done()).toBe(false);
     expect(log.filter((x) => x.startsWith('c'))).toEqual([]);
   });
+
+  it('stop 之後 runDetached：當場放行，不留沒人處理的佇列', async () => {
+    const m = manual();
+    const log: string[] = [];
+    const q = new PracticeExplainQueue({ schedule: m.schedule });
+    q.stop();
+    await q.runDetached([job('A', 3, log, 'a')]);
+    expect(q.pending()).toBe(0);
+    expect(m.size()).toBe(0);
+  });
+
+  it('pauseIdle：空檔不再自己算（已經排好的那一段也不做），flushSync 照樣算', () => {
+    const m = manual();
+    const log: string[] = [];
+    const q = new PracticeExplainQueue({ schedule: m.schedule });
+    q.push(job('A', 3, log, 'a'));
+    expect(m.size()).toBe(1);
+    q.pauseIdle();
+    while (m.tick());
+    expect(log).toEqual([]);
+    q.push(job('A', 1, log, 'a2'));
+    expect(m.size()).toBe(0);
+    expect(q.pending('A')).toBe(2);
+    expect(q.flushSync('A', 1000)).toBe(0);
+    expect(log).toEqual(['a.0', 'a.1', 'a.2', 'a!', 'a2.0', 'a2!']);
+  });
+
+  it('cancelAllFlushes：每一個 flush（含 runDetached）都放行、迴圈停掉；之後的 flush 不再開迴圈；房間佇列留給 flushSync', async () => {
+    const m = manual();
+    const log: string[] = [];
+    const q = new PracticeExplainQueue({ schedule: m.schedule });
+    q.pauseIdle();
+    q.push(job('A', 50, log, 'a'));
+    q.push(job('B', 50, log, 'b'));
+    const pa = q.flush('A');
+    const pd = q.runDetached([job('gone', 50, log, 'd')]);
+    m.tick();
+    m.tick();
+    q.cancelAllFlushes();
+    await Promise.all([pa, pd]);
+    expect(q.isFlushing('A')).toBe(false);
+    // 房間清掉後拿出來算的丟掉；房間的留著。
+    expect(q.pending()).toBe(q.pending('A') + q.pending('B'));
+    expect(q.pending('B')).toBe(1);
+    const n = log.length;
+    while (m.tick());
+    expect(log.length).toBe(n);
+    // 之後的 flush／runDetached 當場放行、不排東西。
+    await q.flush('B');
+    await q.runDetached([job('late', 5, log, 'l')]);
+    expect(m.size()).toBe(0);
+    expect(q.pending('B')).toBe(1);
+    expect(log.length).toBe(n);
+    // 拍照照樣算得到。
+    expect(q.flushSync('B', 10_000)).toBe(0);
+    expect(log).toContain('b!');
+  });
 });

@@ -216,6 +216,27 @@ describe('白話：證據要對得上這一票實際讀的東西', () => {
     expect(yes).not.toMatch(/一定有紅|不只靠一件事|不是單靠哪一件事/);
   });
 
+  it('第 4 局要兩個紅、後驗裡湊不到兩個紅（沒有「最可能是誰」）但找得到推動的那件事：照樣引用，不整段丟掉', () => {
+    const o = r4({ proposedTeam: ['s1', 's2', 's4', 's5', 's7'] });
+    const team = o.proposedTeam!;
+    const real = BayesEvidence.of(o, DEFAULT_AGENT_TUNING)!;
+    const driver = { ev: { kind: 'quest', round: 1 } as const, effect: -0.3 };
+    const fake = (d: typeof driver | null): BayesEvidence => Object.assign(Object.create(real) as BayesEvidence, {
+      teamTop: (): string[] => [],
+      teamDriver: (): typeof driver | null => d,
+      teamRedsAtLeast: (): number => 0,
+      provenTeam: (): null => null,
+    });
+    const path = 'good Bayesian vote criteria (r4)';
+    const yes = voteEvidence(o, team, true, path, fake(driver), DEFAULT_AGENT_TUNING);
+    expect(yes).toHaveLength(1);
+    expect(yes[0]).toContain(eventZh(o, driver.ev));
+    expect(yes[0]).toContain('湊不到兩個紅');
+    expect(yes[0]).toContain('少了這件事，它會比較不放心這隊');
+    // 沒有推動的那件事、也沒有最可能的組合：沒有可說的證據（定局句另外處理）。
+    expect(voteEvidence(o, team, false, path, fake(null), DEFAULT_AGENT_TUNING)).toEqual([]);
+  });
+
   it('「相對最放心」只引用牽涉到那一家的事', () => {
     for (const o of [obs({}), r4({ proposedTeam: ['s1', 's2', 's4', 's5', 's7'] })]) {
       const ev = BayesEvidence.of(o, DEFAULT_AGENT_TUNING)!;
