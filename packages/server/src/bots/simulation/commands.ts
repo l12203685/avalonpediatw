@@ -409,12 +409,23 @@ export function playerNameToken(raw: string): string | null {
   return t;
 }
 
+/** 角色、座位的一段：數字（可以接「家」）是座位，其他字要是角色別名（parseStartArgs 與 isRoleSeatWord 共用）。 */
+const ROLE_SEAT_PIECE_RE = /(\d+)\s*[家號号]?|([^\d\s,、]+)/gu;
+
+/** 整個字都是角色別名、座位數字拼起來的（`派西2`、`7家梅林`、`梅林,7`、`2`、`派西`；只有逗號、頓號的字也算，本來就會被略過）。 */
+function isRoleSeatWord(word: string): boolean {
+  const pieces = [...word.normalize('NFKC').matchAll(ROLE_SEAT_PIECE_RE)];
+  return pieces.every((m) => m[1] !== undefined || parseRoleChoice(m[2]) !== null);
+}
+
 /**
  * 玩家局面題（`/模擬 3-2 HAO`，站長 2026-12-10）：最後一個字是玩家暱稱，前面剛好一個局面字 n-x，可以再多一個角色
  * （`3-2 派西 HAO`、`派西 3-2 HAO`）。不是這個樣子 → null（照舊往下讀）。
+ * 最後一個字整段都是角色、座位（`派西2`、`7家梅林`、`梅林,7`）→ 不當暱稱，照舊讀成尾派題的角色＋座位（`/模擬 3-5 派西2`）。
  */
 function stagePlayerArgs(words: readonly string[]): SimCommand | null {
   if (words.length !== 2 && words.length !== 3) return null;
+  if (isRoleSeatWord(words[words.length - 1])) return null;
   const player = playerNameToken(words[words.length - 1]);
   if (!player) return null;
   let stage: { round: number; attempt: number } | undefined;
@@ -481,7 +492,7 @@ function parseStartArgs(rest: string): SimCommand | null {
   let seat: number | undefined;
   let recognized = false;
   let junk = false;
-  for (const m of t.matchAll(/(\d+)\s*[家號号]?|([^\d\s,、]+)/gu)) {
+  for (const m of t.matchAll(ROLE_SEAT_PIECE_RE)) {
     if (m[1] !== undefined) {
       // 數字一定是想選座位（`/模擬 11` 給用法，不是聊天）。
       recognized = true;

@@ -64,6 +64,23 @@ describe('/模擬 n-x 玩家 parsing (LINE text)', () => {
     for (const s of ['', '3', '3-', '6-1', '3-0', '3-6', '4局', '湖1', '3-2 HAO', 'K7Q2M']) expect(parseStageWord(s), s).toBeNull();
   });
 
+  it('a last word made only of role aliases and seat numbers stays a tail question (role + seat), not a nickname', () => {
+    expect(parseSimCommand('/模擬 3-5 派西2')).toEqual({ kind: 'start', role: 'percival', seat: 2, midRound: 3 });
+    expect(parseSimCommand('/模擬 3-5 7家梅林')).toEqual({ kind: 'start', role: 'merlin', seat: 7, midRound: 3 });
+    expect(parseSimCommand('/模擬 3-5 梅林,7')).toEqual({ kind: 'start', role: 'merlin', seat: 7, midRound: 3 });
+    expect(parseSimCommand('/模擬 2-5 忠臣3家')).toEqual({ kind: 'start', role: 'loyal', seat: 3, midRound: 2 });
+    expect(parseSimCommand('/模擬 3－5 紅2')).toEqual({ kind: 'start', role: 'red', seat: 2, midRound: 3 });
+    expect(parseSimCommand('/模擬 1~5 2梅林')).toEqual({ kind: 'start', role: 'merlin', seat: 2, midRound: 1 });
+    // 落單的逗號、頓號照舊略過
+    expect(parseSimCommand('/模擬 3-5 ,')).toEqual({ kind: 'start', midRound: 3 });
+    expect(parseSimCommand('/模擬 3-5 、')).toEqual({ kind: 'start', midRound: 3 });
+    // 不是尾派的局面字本來就不接角色、座位：回用法，不當暱稱去找人
+    for (const text of ['/模擬 3-2 派西2', '/模擬 3-2 7家梅林', '/模擬 3-5 梅林 派西2', '/模擬 3-5 派西11']) expect(parseSimCommand(text), text).toMatchObject(USAGE);
+    // 夾了別的字的才是暱稱
+    expect(parseSimCommand('/模擬 3-5 HAO2')).toEqual({ kind: 'start', player: 'HAO2', stage: at(3, 5) });
+    expect(parseSimCommand('/模擬 3-2 阿華7')).toEqual({ kind: 'start', player: '阿華7', stage: at(3, 2) });
+  });
+
   it('leaves the existing forms alone', () => {
     expect(parseSimCommand('/模擬 派西 HAO')).toEqual({ kind: 'start', role: 'percival', player: 'HAO' });
     expect(parseSimCommand('/模擬 3-5')).toEqual({ kind: 'start', midRound: 3 });
