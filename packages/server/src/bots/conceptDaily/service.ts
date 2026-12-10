@@ -25,7 +25,7 @@ import {
 import { buildRecordIndexAsync, chooseDay, formatConceptMessage, type DayPlan, type RecordIndex } from './plan';
 import { dailyKeyAt, prepareKeyAt } from './schedule';
 import { ConceptStateStore, GitHubBackend, MemoryBackend, hashChatId, messageKey, sentKey } from './store';
-import { fetchThreadsInputs, threadsToday, type ThreadsInputs } from './threadsToday';
+import { fetchThreadsInputs, threadsOnRegularTable, threadsToday, type ThreadsInputs } from './threadsToday';
 
 export interface IncomingChatMessage {
   platform: ConceptPlatform;
@@ -148,7 +148,7 @@ export class ConceptDailyService {
     if (bank) {
       try {
         const inputs = await (this.deps.threadsInputs ?? ((d: string): Promise<ThreadsInputs> => fetchThreadsInputs(d)))(date);
-        threads = threadsToday(bank, date, inputs);
+        threads = threadsOnRegularTable(bank, threadsToday(bank, date, inputs));
       } catch (err) {
         this.warn(`today's Threads question unavailable, rotating (${err instanceof Error ? err.message.slice(0, 80) : typeof err})`);
       }

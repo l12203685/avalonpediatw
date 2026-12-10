@@ -26,7 +26,7 @@ import { linkRecords, readRecordPosts, fingerprintIndex } from './recordsIndex';
 import { linkSeatNames, readSeatNameSources, type SeatNameRules } from './seatNames';
 import { buildAssassinPool, buildDecisionPool, buildMidPool, type DecisionRef, type SimGame } from './scenario';
 import {
-  canPickGame, careerGamesIndex, minNamedSeatsFrom, regularTables, SIM_MIN_AVG_GAMES, SIM_MIN_NAMED_SEATS, type CareerGames,
+  canPickGame, careerGamesIndex, minNamedSeatsFrom, regularTables, SIM_MIN_AVG_GAMES, SIM_MIN_NAMED_SEATS, type CareerGames, type RegularRule,
 } from './tableExperience';
 import { getAnalysisCache } from '../../services/sheetsAnalysis';
 
@@ -64,6 +64,8 @@ export interface SimBank {
    * null = 不篩（名字或網站戰績讀不到，或沒給場數，例如 Threads 工具和測試）。
    */
   regulars: ReadonlySet<number> | null;
+  /** 算 regulars 用的門檻（平均要大於幾場、至少幾個名字）；回覆講門檻時照這個（replies.noPlayerSpotText）。 */
+  regularRule: RegularRule;
 }
 
 /**
@@ -104,7 +106,8 @@ function finish(
   const records: Map<number, string> = posts ? linkRecords(games, fingerprintIndex(posts)) : new Map();
   const names = posts ? linkSeatNames(records, posts, nameSources?.rules, nameSources?.ids) : new Map<number, string[]>();
   // 常客局（2026-12-10）：隨機選題的池子只收常客局；games／byId／同位置真人照舊是全部的局。
-  const regulars = regularTables(names, filter?.careerGames ?? null, SIM_MIN_AVG_GAMES, filter?.minNamedSeats ?? SIM_MIN_NAMED_SEATS);
+  const regularRule: RegularRule = { minAvg: SIM_MIN_AVG_GAMES, minNamed: filter?.minNamedSeats ?? SIM_MIN_NAMED_SEATS };
+  const regulars = regularTables(names, filter?.careerGames ?? null, regularRule.minAvg, regularRule.minNamed);
   const keep = (gi: number): boolean => canPickGame({ regulars }, gi);
   return {
     games,
@@ -119,6 +122,7 @@ function finish(
     filtered,
     decisionPoints: games.reduce((n, g) => n + g.proposals.length, 0),
     regulars,
+    regularRule,
   };
 }
 
@@ -173,10 +177,6 @@ export async function buildSimBankAsync(
   return finish(games, byId, humans, dropped, filtered, posts, nameSources, filter);
 }
 
-/**
- * 網站戰績的生涯場數（analysis_cache.json → players）：常客局用（tableExperience.ts，2026-12-10）。
- * 讀不到就 null（照舊不篩，log 只有固定文字）。
- */
 /** 網站陣容強度的「至少幾個座位有名字」（analysis_cache.json → rating.config.lineupMinNamedSeats）；讀不到 → SIM_MIN_NAMED_SEATS。 */
 export function readMinNamedSeats(): number {
   try {
@@ -186,6 +186,10 @@ export function readMinNamedSeats(): number {
   }
 }
 
+/**
+ * 網站戰績的生涯場數（analysis_cache.json → players）：常客局用（tableExperience.ts，2026-12-10）。
+ * 讀不到就 null（照舊不篩，log 只有固定文字）。
+ */
 export function readCareerGames(): CareerGames | null {
   try {
     const index = careerGamesIndex(getAnalysisCache().players);
@@ -265,9 +269,13 @@ export class SimBankLoader {
     if (posts) {
       await yieldToLoop();
       careerGames = readCareerGames();
-      minNamedSeats = readMinNamedSeats();
+      // 場數讀不到就不篩，門檻用不到：不要再讀一次讀不到的檔。
+      if (careerGames) minNamedSeats = readMinNamedSeats();
     }
-    return buildSimBankAsync(file, SIM_BANK_CHUNK, yieldToLoop, posts, nameSources, { exclude, careerGames, minNamedSeats });
+    const bank = await buildSimBankAsync(file, SIM_BANK_CHUNK, yieldToLoop, posts, nameSources, { exclude, careerGames, minNamedSeats });
+    // 有篩卻一局常客局都沒有：隨機 /模擬 會全部出不了題，要在 log 看得到（只有固定文字）。
+    if (bank.regulars?.size === 0) console.warn('[sim] no regular tables in the bank; random /模擬 has nothing to draw');
+    return bank;
   }) {}
 
   /** 開機後在背景開始讀（不擋開機）。 */

@@ -9,6 +9,8 @@
  *     （例如只在 Discord 用的暱稱）才不會被當成 0 場（2026-12-10 實測：43 個名字對不到，其中 6 個出現 10 局以上）；
  *   - 沒寫名字的座位算 0 場（同網站陣容強度：至少 8 個名字才評，其餘沒名字的座位當新人）。
  * 至少 SIM_MIN_NAMED_SEATS（8）個座位有名字、而且平均 > SIM_MIN_AVG_GAMES（嚴格大於）的局才是常客局。
+ * 同一個名字坐兩個座位的局不是常客局（同網站陣容強度：generate_cache.py _lineup_snapshot 的
+ * len(set(named)) != len(named) → 不評）：名字抄錯的局算不準，同一個字填好幾個座位的多半是佔位字。
  *
  * 只管「隨機選題」：一般 /模擬、角色／座位／局面、/模擬 角色 玩家、湖中題、刺殺題、相似局面推薦。
  * 指定題號（/模擬 K7Q2M-4、/模擬 K7Q2M）照舊出得到；同位置真人的統計照舊用全部的局。
@@ -48,11 +50,16 @@ export interface CareerGamesSource {
 /** 網站戰績 → 名字查場數。名字比對不分大小寫、全半形（playerNameKey）；舊寫法先換成正式名字。沒有任何玩家 → null。 */
 export function careerGamesIndex(source: CareerGamesSource | null | undefined): CareerGames | null {
   const games = new Map<string, number>();
-  for (const p of source?.players ?? []) {
+  // players 不是陣列（快取格式壞了）→ 當成沒有玩家，回 null 不篩，不要丟例外。
+  const raw: unknown = source?.players;
+  const rows = Array.isArray(raw) ? (raw as readonly { name?: unknown; totalGames?: unknown }[]) : [];
+  for (const p of rows) {
     const name = typeof p?.name === 'string' ? p.name : '';
     const n = typeof p?.totalGames === 'number' && Number.isFinite(p.totalGames) && p.totalGames > 0 ? p.totalGames : 0;
     const key = playerNameKey(name);
-    if (key !== '') games.set(key, Math.max(games.get(key) ?? 0, n));
+    // 場數讀不到或是 0 的列不收：整批場數都壞掉時要回 null（不篩），不能把大家當 0 場把題目池篩光；
+    // 也不能讓一列 0 場擋住下面的舊寫法對照。
+    if (key !== '' && n > 0) games.set(key, Math.max(games.get(key) ?? 0, n));
   }
   if (games.size === 0) return null;
   const aliases = new Map<string, string>();
@@ -76,26 +83,43 @@ export function averageCareerGames(names: readonly string[], careerGames: Career
   let total = 0;
   for (let i = 0; i < 10; i++) {
     const name = names[i];
-    total += typeof name === 'string' && name.trim() !== '' ? careerGames(name) : 0;
+    total += seatKey(name) !== '' ? careerGames(name) : 0;
   }
   return total / 10;
+}
+
+/** 座位上的名字 → playerNameKey；沒寫（空白、只有零寬字元、不是字串）= ''。有沒有名字全檔都用這一個判斷。 */
+function seatKey(name: unknown): string {
+  return typeof name === 'string' ? playerNameKey(name) : '';
 }
 
 /** 10 個座位裡寫了名字的有幾個。 */
 export function namedSeats(names: readonly string[]): number {
   let n = 0;
-  for (let i = 0; i < 10; i++) if (typeof names[i] === 'string' && names[i].trim() !== '') n++;
+  for (let i = 0; i < 10; i++) if (seatKey(names[i]) !== '') n++;
   return n;
 }
 
-/** 常客局：至少 `minNamed` 個座位有名字，而且平均生涯場數嚴格大於 `minAvg`。 */
+/** 10 個座位裡有沒有同一個名字（playerNameKey）坐兩個座位。 */
+export function hasRepeatedName(names: readonly string[]): boolean {
+  const seen = new Set<string>();
+  for (let i = 0; i < 10; i++) {
+    const key = seatKey(names[i]);
+    if (key === '') continue;
+    if (seen.has(key)) return true;
+    seen.add(key);
+  }
+  return false;
+}
+
+/** 常客局：至少 `minNamed` 個座位有名字、沒有同一個名字坐兩個座位，而且平均生涯場數嚴格大於 `minAvg`。 */
 export function isRegularTable(
   names: readonly string[],
   careerGames: CareerGames,
   minAvg: number = SIM_MIN_AVG_GAMES,
   minNamed: number = SIM_MIN_NAMED_SEATS,
 ): boolean {
-  return namedSeats(names) >= minNamed && averageCareerGames(names, careerGames) > minAvg;
+  return namedSeats(names) >= minNamed && !hasRepeatedName(names) && averageCareerGames(names, careerGames) > minAvg;
 }
 
 /** 每個名字（playerNameKey）出現在幾局；同一局出現兩次只算一局。 */
@@ -103,8 +127,8 @@ export function appearanceCounts(names: ReadonlyMap<number, readonly string[]>):
   const out = new Map<string, number>();
   for (const seats of names.values()) {
     const inGame = new Set<string>();
-    for (const name of seats) {
-      const key = typeof name === 'string' && name.trim() !== '' ? playerNameKey(name) : '';
+    for (let i = 0; i < 10; i++) {
+      const key = seatKey(seats[i]);
       if (key !== '') inGame.add(key);
     }
     for (const key of inGame) out.set(key, (out.get(key) ?? 0) + 1);
@@ -138,6 +162,16 @@ export function regularTables(
   for (const [gi, seats] of names) if (isRegularTable(seats, games, minAvg, minNamed)) out.add(gi);
   return out;
 }
+
+/** 這份題庫實際用的常客局門檻（SimBank.regularRule）：回覆要講的數字照這個，不寫死。 */
+export interface RegularRule {
+  /** 10 人平均生涯場數要大於這個數。 */
+  minAvg: number;
+  /** 至少幾個座位有名字。 */
+  minNamed: number;
+}
+
+export const DEFAULT_REGULAR_RULE: RegularRule = { minAvg: SIM_MIN_AVG_GAMES, minNamed: SIM_MIN_NAMED_SEATS };
 
 /** 隨機選題能不能出這一局：沒有篩選（regulars 是 null／沒給）就都可以。 */
 export function canPickGame(bank: { regulars?: ReadonlySet<number> | null }, gi: number): boolean {

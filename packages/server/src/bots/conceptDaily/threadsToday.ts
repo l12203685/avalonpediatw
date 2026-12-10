@@ -12,6 +12,8 @@
 import fs from 'fs';
 import path from 'path';
 import type { SimBank } from '../simulation/bank';
+import { splitExerciseId } from '../simulation/scenario';
+import { canPickGame } from '../simulation/tableExperience';
 import { exerciseOfPick } from '../threads/concepts';
 import { ThreadsGenerator } from '../threads/generate';
 import { hookQuestion, type ThreadsDraft } from '../threads/draft';
@@ -125,6 +127,17 @@ export function threadsGenerator(bank: Pick<SimBank, 'games' | 'byId' | 'records
     startDate: process.env.THREADS_LIVE_FROM || inputs.liveFrom || process.env.THREADS_START_DATE || THREADS_START_DATE,
     pickOverride: (d): string | null => inputs.picks.get(d) ?? null,
   });
+}
+
+/**
+ * 每日小觀念只配常客局（2026-12-10，simulation/tableExperience.ts）：當天的 Threads 題目那一局不是常客局 → null，
+ * 改用輪替（輪替的牌譜索引用模擬瓦的題目池，本來就只有常客局）。題庫沒有篩（regulars 是 null）就照舊。
+ * 只管小觀念配的牌譜；Threads 草稿和 /每日一題 的選題不動（要跟 GitHub 上的草稿腳本挑到同一題）。
+ */
+export function threadsOnRegularTable(bank: Pick<SimBank, 'byId'> & { regulars?: ReadonlySet<number> | null }, threads: ThreadsToday | null): ThreadsToday | null {
+  if (!threads) return null;
+  const gi = bank.byId.get(splitExerciseId(threads.exerciseId)?.gameId ?? '');
+  return gi !== undefined && canPickGame(bank, gi) ? threads : null;
 }
 
 /** 當天的 Threads 題目（跟草稿同一個 pickFor）；那天沒有題目或題庫沒有那一局就 null。 */

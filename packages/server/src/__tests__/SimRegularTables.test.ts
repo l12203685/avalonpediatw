@@ -3,10 +3,17 @@
  * 對局和暱稱都是編的（fixtures/simGames.ts），沒有真實玩家。
  */
 import { describe, expect, it } from 'vitest';
-import { buildSimBank, SimBankLoader, type SimBank } from '../bots/simulation/bank';
+import { threadsOnRegularTable } from '../bots/conceptDaily/threadsToday';
+import {
+  buildSimBank, buildSimBankAsync, readCareerGames, readMinNamedSeats, readSimBankFile, SimBankLoader, type SimBank,
+} from '../bots/simulation/bank';
 import { bankEntryFor } from '../bots/simulation/bankCodec';
+import { SIM_THIN_POOL_MIN } from '../bots/simulation/config';
 import { selectLake } from '../bots/simulation/lakeQuiz';
-import { NO_EXCLUSIONS } from '../bots/simulation/quality';
+import { NO_EXCLUSIONS, readSimExclusions } from '../bots/simulation/quality';
+import { readRecordPosts } from '../bots/simulation/recordsIndex';
+import { readSeatNameSources } from '../bots/simulation/seatNames';
+import { SimEngine } from '../bots/simulation/session';
 import { noPlayerSpotText } from '../bots/simulation/replies';
 import {
   buildAssassinPool, buildDecisionPool, buildMidPool, exerciseIdOf, firstDecision, selectExercise, selectPlayerSpot, stageDecision,
@@ -14,8 +21,8 @@ import {
 import { similarSpots } from '../bots/simulation/similarSpots';
 import { selectStart } from '../bots/simulation/spotValue';
 import {
-  appearanceCounts, averageCareerGames, canPickGame, careerGamesIndex, isRegularTable, minNamedSeatsFrom, namedSeats, regularTables,
-  SIM_MIN_AVG_GAMES, SIM_MIN_NAMED_SEATS, type CareerGames,
+  appearanceCounts, averageCareerGames, canPickGame, careerGamesIndex, DEFAULT_REGULAR_RULE, hasRepeatedName, isRegularTable, minNamedSeatsFrom,
+  namedSeats, regularTables, SIM_MIN_AVG_GAMES, SIM_MIN_NAMED_SEATS, type CareerGames,
 } from '../bots/simulation/tableExperience';
 import { fixtureBankWithMid, GAME_WIKI_CFG, parsedGame, shortRow, wikiRow } from './fixtures/simGames';
 
@@ -42,6 +49,27 @@ describe('careerGamesIndex：網站戰績的場數', () => {
     expect(games('路人')).toBe(0);
     expect(games('壞的')).toBe(0);
     expect(games('')).toBe(0);
+  });
+
+  it('rows without a usable 場數 are not kept: all bad → null (no filter), and a 0 row does not hide the alias', () => {
+    // 整批場數都壞掉（欄位改名、不是數字、0、負的）：要回 null 讓題庫不篩，不能把大家當 0 場。
+    expect(careerGamesIndex({ players: [{ name: 'Nova', totalGames: 0 }, { name: '甲蟲', totalGames: '45' }, { name: '乙鳥' }, { name: '丁香', totalGames: -3 }] })).toBeNull();
+    expect(careerGamesIndex({ players: [{ name: 'Nova', games: 120 } as { name: string }] })).toBeNull();
+    expect(regularTables(new Map([[0, NAMES]]), careerGamesIndex({ players: [{ name: 'Nova', totalGames: Number.NaN }] }))).toBeNull();
+    // 舊寫法自己有一列 0 場，又在 aliases 裡：照 aliases 找正式名字的場數。
+    const games = careerGamesIndex({
+      players: [{ name: '舊甲蟲', totalGames: 0 }, { name: '甲蟲王', totalGames: 45 }],
+      aliases: { 舊甲蟲: '甲蟲王' },
+    }) as CareerGames;
+    expect(games('舊甲蟲')).toBe(45);
+    // 同一個名字兩列（大小寫不同）取大的；有場數的那列不會被 0 場那列蓋掉。
+    const twice = careerGamesIndex({ players: [{ name: 'Nova', totalGames: 120 }, { name: 'NOVA', totalGames: 0 }] }) as CareerGames;
+    expect(twice('nova')).toBe(120);
+  });
+
+  it('players that is not an array → null instead of throwing', () => {
+    const broken: unknown[] = [{ players: { Nova: { totalGames: 120 } } }, { players: 'x' }, { players: 7 }, { players: null }, {}];
+    for (const source of broken) expect(careerGamesIndex(source as Parameters<typeof careerGamesIndex>[0])).toBeNull();
   });
 });
 
@@ -99,6 +127,35 @@ describe('平均場數 > 30（嚴格大於）', () => {
     expect(canPickGame({ regulars: null }, 7)).toBe(true);
     expect(canPickGame({}, 7)).toBe(true);
     expect(canPickGame({ regulars: new Set([0]) }, 7)).toBe(false);
+  });
+
+  it('the same name on two seats is not a regular table (website lineup strength: len(set(named)) != len(named))', () => {
+    expect(hasRepeatedName(NAMES)).toBe(false);
+    expect(hasRepeatedName([...NAMES.slice(0, 8), '', ''])).toBe(false); // 兩個空座位不算重複
+    const twice = [...NAMES.slice(0, 9), '甲蟲'];
+    expect(hasRepeatedName(twice)).toBe(true);
+    expect(namedSeats(twice)).toBe(10);
+    expect(averageCareerGames(twice, flat(100))).toBe(100);
+    expect(isRegularTable(twice, flat(100))).toBe(false);
+    expect(hasRepeatedName([...NAMES.slice(0, 9), 'ｎｏｖａ'])).toBe(true); // 大小寫、全半形不同也是同一個人
+    // 佔位字填滿座位：它在題庫出現很多局（appearanceCounts 會給它很多場），也不能變成常客局。
+    const filler = Array.from({ length: 10 }, () => '路人');
+    const names = new Map<number, readonly string[]>(Array.from({ length: 40 }, (_, gi) => [gi, filler] as [number, readonly string[]]));
+    names.set(40, NAMES);
+    expect([...(regularTables(names, flat(100)) ?? [])]).toEqual([40]);
+    // 第 11 格以後不是座位：不算重複。
+    expect(hasRepeatedName([...NAMES, '甲蟲'])).toBe(false);
+  });
+
+  it('a seat is named by playerNameKey everywhere: a zero-width-only name is an empty seat; only the first 10 seats count', () => {
+    const ghost = [...NAMES.slice(0, 7), '\u200b', '', ''];
+    expect(namedSeats(ghost)).toBe(7);
+    expect(averageCareerGames(ghost, flat(100))).toBe(70);
+    expect(isRegularTable(ghost, flat(100))).toBe(false);
+    const seen = appearanceCounts(new Map<number, readonly string[]>([[0, [...NAMES, '第十一']], [1, ['\u200b', '甲蟲']]]));
+    expect(seen.has('第十一')).toBe(false);
+    expect(seen.has('')).toBe(false);
+    expect(seen.get('甲蟲')).toBe(2);
   });
 
   it('appearanceCounts: distinct games per name; case / width do not matter; blank seats do not count', () => {
@@ -181,6 +238,62 @@ describe('buildSimBank：池子只收常客局', () => {
     const loose = buildSimBank(file, sevenPosts, undefined, { exclude: NO_EXCLUSIONS, careerGames: flat(100), minNamedSeats: 7 });
     expect([...(loose.regulars ?? [])]).toEqual([0]);
     expect(poolGames(loose)).toEqual([0]);
+    // 題庫記得實際用的門檻（回覆照它講）。
+    expect(strict.regularRule).toEqual({ minAvg: 30, minNamed: 8 });
+    expect(loose.regularRule).toEqual({ minAvg: 30, minNamed: 7 });
+    expect(buildSimBank(file).regularRule).toEqual(DEFAULT_REGULAR_RULE);
+  });
+
+  it('a post with the same name on two seats is not a regular table', () => {
+    const bank = buildSimBank(file, [wikiPost('S01ABC', [...NAMES.slice(0, 9), '甲蟲'])], undefined, { exclude: NO_EXCLUSIONS, careerGames: flat(100) });
+    expect(bank.names.get(0)?.filter(Boolean).length).toBe(10);
+    expect(bank.regulars?.size).toBe(0);
+    expect(poolGames(bank)).toEqual([]);
+  });
+
+  it('buildSimBankAsync (the boot path) filters exactly like buildSimBank', async () => {
+    const filter = { exclude: NO_EXCLUSIONS, careerGames: flat(100), minNamedSeats: 9 };
+    const sync = buildSimBank(file, posts, undefined, filter);
+    const chunked = await buildSimBankAsync(file, 1, async () => undefined, posts, undefined, filter);
+    expect([...(chunked.regulars ?? [])]).toEqual([...(sync.regulars ?? [])]);
+    expect([...(chunked.regulars ?? [])]).toEqual([0]);
+    expect(chunked.regularRule).toEqual({ minAvg: 30, minNamed: 9 });
+    expect(poolGames(chunked)).toEqual(poolGames(sync));
+    expect(chunked.assassinPool).toEqual(sync.assassinPool);
+    const plain = await buildSimBankAsync(file, 1, async () => undefined, posts);
+    expect(plain.regulars).toBeNull();
+    expect(poolGames(plain)).toEqual([0, 1]);
+  });
+
+  it('/模擬 角色 玩家 through the engine: the reply states the rule the bank really used, not a fixed 8', async () => {
+    const eight = [wikiPost('S01ABC', [...NAMES.slice(0, 8), '', ''])];
+    const ask = async (bank: SimBank): Promise<string> => {
+      const engine = new SimEngine({ bank: async () => bank, now: () => 1_800_000_000_000, random: () => () => 0, avoidRecent: false });
+      const reply = await engine.handleText('/模擬 派西 乙鳥', { platform: 'line', chatId: 'C-1', userId: 'U-1' });
+      return reply?.text ?? '';
+    };
+    const nine = await ask(buildSimBank(file, eight, undefined, { exclude: NO_EXCLUSIONS, careerGames: flat(100), minNamedSeats: 9 }));
+    expect(nine).toContain('乙鳥 出現的局都不是常客局');
+    expect(nine).toContain('不到 9 個人');
+    expect(nine).toContain('沒有超過 30');
+    expect(nine).not.toContain('8 個人');
+    // 門檻 8：同一局就是常客局，照常出題（不是常客局的說法）。
+    const ok = await ask(buildSimBank(file, eight, undefined, { exclude: NO_EXCLUSIONS, careerGames: flat(100) }));
+    expect(ok).not.toContain('常客局');
+    // 場數不夠（平均剛好 30）：講的是預設的 8 和 30。
+    const low = await ask(buildSimBank(file, posts, undefined, { exclude: NO_EXCLUSIONS, careerGames: flat(30) }));
+    expect(low).toContain('不到 8 個人');
+    expect(low).toContain('沒有超過 30');
+  });
+
+  it('noPlayerSpotText takes its numbers from the rule', () => {
+    expect(noPlayerSpotText('乙鳥', undefined, true)).toContain('不到 8 個人');
+    expect(noPlayerSpotText('乙鳥', undefined, true)).toContain('沒有超過 30');
+    const text = noPlayerSpotText('乙鳥', 'merlin', true, { minAvg: 45, minNamed: 10 });
+    expect(text).toContain('不到 10 個人');
+    expect(text).toContain('沒有超過 45');
+    expect(text).toContain('同一個名字坐了兩個座位');
+    expect(noPlayerSpotText('乙鳥', 'merlin', false, { minAvg: 45, minNamed: 10 })).not.toContain('常客局');
   });
 
   it('a passers-by table leaves nothing to draw at random, but an explicit 題號 still works', () => {
@@ -197,6 +310,8 @@ describe('buildSimBank：池子只收常客局', () => {
     const seat = Array.from({ length: 10 }, (_, i) => i + 1).find((s) => firstDecision(game, s) !== null) as number;
     expect(selectExercise(bank, { exerciseId: exerciseIdOf('W0000', seat) }, () => 0)).toMatchObject({ ok: true, game: 0, seat });
     expect(selectStart(bank, { gameId: 'W0000' }, () => 0)).toMatchObject({ ok: true, game: 0 });
+    // 指定的刺殺題（/模擬 W0000-A）也照常開。
+    expect(selectStart(bank, { exerciseId: 'W0000-A' }, () => 0)).toMatchObject({ ok: true, game: 0 });
   });
 
   it('SimBankLoader.status reports the regular count and whether the filter is on (numbers and booleans only)', async () => {
@@ -207,7 +322,30 @@ describe('buildSimBank：池子只收常客局', () => {
     await plain.get();
     expect(plain.status()).toMatchObject({ regulars: 0, regularsFiltered: false });
     for (const v of [...Object.values(filtered.status()), ...Object.values(plain.status())]) expect(['number', 'boolean']).toContain(typeof v);
+    // 有篩、但一局常客局都沒有：regulars 0 而 regularsFiltered 是 true（跟「沒有篩」分得出來）。
+    const none = new SimBankLoader(() => buildSimBank(file, posts, undefined, { exclude: NO_EXCLUSIONS, careerGames: flat(30) }));
+    await none.get();
+    expect(none.status()).toMatchObject({ loaded: true, regulars: 0, regularsFiltered: true });
   });
+
+  it('the committed bank + records + analysis cache keep enough regular tables (real data, numbers only)', () => {
+    const real = readSimBankFile();
+    const realPosts = readRecordPosts();
+    if (!real || !realPosts) return; // either file absent in this checkout
+    const careerGames = readCareerGames();
+    if (!careerGames) return; // analysis_cache.json absent in this checkout
+    const bank = buildSimBank(real, realPosts, readSeatNameSources(), { exclude: readSimExclusions(), careerGames, minNamedSeats: readMinNamedSeats() });
+    expect(bank.regularRule.minNamed).toBeGreaterThanOrEqual(1);
+    expect(bank.regulars).not.toBeNull();
+    const regulars = bank.regulars?.size ?? 0;
+    expect(regulars).toBeGreaterThan(1000); // 2026-12-10：2,082 局裡 1,640 局
+    expect(regulars).toBeLessThanOrEqual(bank.names.size);
+    // 角色×座位每一格都還出得了題（不到 SIM_THIN_POOL_MIN 題會回「題目太少」）；2026-12-10 最少的一格 112 題。
+    expect(bank.pool.size).toBe(70);
+    for (const list of bank.pool.values()) expect(list.length).toBeGreaterThanOrEqual(SIM_THIN_POOL_MIN);
+    expect(bank.assassinPool.length).toBeGreaterThan(300); // 2026-12-10：864 局
+    for (const gi of bank.regulars ?? []) expect(hasRepeatedName(bank.names.get(gi) ?? [])).toBe(false);
+  }, 60_000);
 });
 
 describe('every random path draws regular tables only', () => {
@@ -227,6 +365,9 @@ describe('every random path draws regular tables only', () => {
     const requests = [
       {}, { role: 'loyal' as const }, { role: 'red' as const }, { role: 'blue' as const }, { seat: 2 }, { midRound: 5 }, { midRound: 3 },
       { special: 'assassin' as const }, { special: 'today' as const, weekday: 0 }, { special: 'today' as const, weekday: 1 },
+      { special: 'today' as const, weekday: 2 }, { special: 'today' as const, weekday: 3 }, { special: 'today' as const, weekday: 4 },
+      { special: 'today' as const, weekday: 5 }, { special: 'today' as const, weekday: 6 },
+      { midRound: 4, anyAttempt: true }, { midRound: 4, anyAttempt: true, role: 'loyal' as const },
     ];
     let picked = 0;
     for (const req of requests) {
@@ -279,5 +420,35 @@ describe('every random path draws regular tables only', () => {
     expect(selectPlayerSpot(none, 'Zed', undefined, () => 0)).toEqual({ ok: false, reason: 'no-player' });
     expect(noPlayerSpotText('乙鳥', undefined, true)).toContain('常客局');
     expect(noPlayerSpotText('乙鳥', 'merlin')).not.toContain('常客局');
+  });
+
+  it('a player at both kinds of table: never a passers-by table, and a role miss is not blamed on 常客局', () => {
+    // 2家＝派西維爾。乙鳥 在常客局和路人局都坐 2家：問梅林 → 常客局裡角色不合，不是「都不是常客局」。
+    expect(selectPlayerSpot(bank, '乙鳥', 'merlin', () => 0)).toEqual({ ok: false, reason: 'no-player-spot', name: '乙鳥', role: 'merlin' });
+    for (const rng of RNGS) {
+      const r = selectPlayerSpot(bank, '乙鳥', 'percival', () => rng);
+      expect(r.ok && regulars.has(r.game)).toBe(true);
+    }
+    // 只有一局常客局、而且是沒有 2家派票可出的角色：照樣不出路人局。
+    const one = { ...bank, regulars: new Set([[...regulars][0]]) };
+    for (const rng of RNGS) {
+      const r = selectPlayerSpot(one, '乙鳥', 'percival', () => rng);
+      expect(r.ok && r.game).toBe([...regulars][0]);
+    }
+  });
+
+  it('每日小觀念: today\'s Threads question is dropped when its game is not a regular table (then the rotation is used)', () => {
+    const threads = (exerciseId: string) => ({ exerciseId, exercise: {} as never, recordUrl: null });
+    const regularId = ids[[...regulars][0]];
+    const casualId = ids.find((id) => !regularIds.has(id)) as string;
+    expect(threadsOnRegularTable(bank, threads(`${regularId}-2`))?.exerciseId).toBe(`${regularId}-2`);
+    expect(threadsOnRegularTable(bank, threads(`${regularId}-3-5`))?.exerciseId).toBe(`${regularId}-3-5`);
+    expect(threadsOnRegularTable(bank, threads(`${regularId}-A`))?.exerciseId).toBe(`${regularId}-A`);
+    expect(threadsOnRegularTable(bank, threads(`${casualId}-2`))).toBeNull();
+    expect(threadsOnRegularTable(bank, threads(`${casualId}-3-5`))).toBeNull();
+    expect(threadsOnRegularTable(bank, threads('NOPE9-2'))).toBeNull(); // 題庫沒有這一局
+    expect(threadsOnRegularTable(bank, null)).toBeNull();
+    // 題庫沒有篩（regulars 是 null）：照舊。
+    expect(threadsOnRegularTable(base, threads(`${casualId}-2`))?.exerciseId).toBe(`${casualId}-2`);
   });
 });
