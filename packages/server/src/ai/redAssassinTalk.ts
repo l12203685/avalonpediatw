@@ -312,6 +312,17 @@ export function autoStabText(seat: number): string {
   return `系統: 刺客超過 ${waitText(ASSASSIN_AUTO_STAB_MS)}未選擇，照 AI 建議刺殺 ${seatLabel(seat)}`;
 }
 
+/** 斷線自動刺殺的標記（局後回顧、聊天用同一句）。 */
+export const DISCONNECT_STAB_NOTE = '斷線自動刺殺，不是玩家自己的決定';
+
+/**
+ * 真人刺客斷線 3 秒還沒回來，伺服器隨機刺一個藍方（GameServer 斷線自動處理，2026-04 起的行為不變）時的系統訊息：
+ * 這一刀不是玩家選的，聊天裡講明（2026-12-10，照 #499 自動代刺的做法標記）。
+ */
+export function disconnectStabText(seat: number): string {
+  return `系統: 刺客斷線，伺服器隨機刺殺 ${seatLabel(seat)}（${DISCONNECT_STAB_NOTE}）`;
+}
+
 /** 真人刺客的刺殺階段一開始就說清楚規則（`suggestedSeat`：紅方機器人已經說過的建議，沒有就 null）。 */
 export function autoStabRuleText(suggestedSeat: number | null): string {
   const now = suggestedSeat !== null ? `（目前 AI 建議 ${seatLabel(suggestedSeat)}）` : '';

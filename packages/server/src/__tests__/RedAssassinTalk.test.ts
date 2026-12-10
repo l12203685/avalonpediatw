@@ -7,8 +7,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Player, Role, Room, VoteRecord } from '@avalon/shared';
 import {
   ASSASSIN_ASK_TEXT, ASSASSIN_AUTO_STAB_MS, AssassinCommandWait, RED_TALK_NO_TIMER_WAIT_MS, RED_TALK_SAFETY_MARGIN_MS,
-  RED_TALK_SUBMIT_DELAY_MS, assassinAutoNotice, assassinAutoStabEnabled, assassinWaitDeadline, autoStabRuleText, autoStabText,
-  humanAssassinAutoDeadline, parseAssassinCommand, pickShownSuggestion, redAssassinView, redTalkEnabled, redViewMessage, seatLabel,
+  DISCONNECT_STAB_NOTE, RED_TALK_SUBMIT_DELAY_MS, assassinAutoNotice, assassinAutoStabEnabled, assassinWaitDeadline, autoStabRuleText,
+  autoStabText, disconnectStabText, humanAssassinAutoDeadline, parseAssassinCommand, pickShownSuggestion, redAssassinView, redTalkEnabled, redViewMessage, seatLabel,
   waitText,
 } from '../ai/redAssassinTalk';
 import { HeuristicAgent } from '../ai/HeuristicAgent';
@@ -496,5 +496,51 @@ describe('GameServer 真人刺客 5 分鐘沒選：照 AI 建議代刺', () => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+});
+
+describe('GameServer 真人刺客斷線 3 秒：伺服器隨機刺一個藍方（行為不變），標記成不是玩家的決定', () => {
+  type Disc = { autoStabForDisconnected(roomId: string, r: Room, engine: unknown, playerId: string): void; autoStabbedRooms?: Set<string> };
+
+  it('disconnectStabText：N家／0家，帶「斷線自動刺殺，不是玩家自己的決定」', () => {
+    expect(DISCONNECT_STAB_NOTE).toBe('斷線自動刺殺，不是玩家自己的決定');
+    expect(disconnectStabText(3)).toBe('系統: 刺客斷線，伺服器隨機刺殺 3家（斷線自動刺殺，不是玩家自己的決定）');
+    expect(disconnectStabText(10)).toBe('系統: 刺客斷線，伺服器隨機刺殺 0家（斷線自動刺殺，不是玩家自己的決定）');
+  });
+
+  it('隨機刺一個藍方；局結束前標記這間房（學習語料不記成真人的刺殺決定）；聊天先講明是斷線自動刺殺，再照舊「系統: A 刺殺 T」', () => {
+    const t = serverWith(['p7'], null);
+    const s = t.server as unknown as Disc;
+    let markedAtEnd: boolean | undefined;
+    t.onGameEnded.mockImplementation(() => { markedAtEnd = s.autoStabbedRooms?.has('r1'); });
+    vi.spyOn(Math, 'random').mockReturnValue(0.4); // 藍方 p1..p6 第 3 個 = p3
+    s.autoStabForDisconnected('r1', t.room, t.engine, 'p7');
+    expect(t.engine.submitAssassination).toHaveBeenCalledTimes(1);
+    expect(t.engine.submitAssassination).toHaveBeenCalledWith('p7', 'p3');
+    expect(t.onGameEnded).toHaveBeenCalledTimes(1);
+    expect(markedAtEnd).toBe(true);
+    expect(t.chat.filter((c) => c.playerId === 'system').map((c) => c.message)).toEqual([
+      disconnectStabText(3),
+      '系統: 7 刺殺 3',
+    ]);
+  });
+
+  it('斷線的不是刺客：不刺、不標記', () => {
+    const t = serverWith(['p7', 'p8'], null);
+    const s = t.server as unknown as Disc;
+    s.autoStabForDisconnected('r1', t.room, t.engine, 'p8');
+    expect(t.engine.submitAssassination).not.toHaveBeenCalled();
+    expect(s.autoStabbedRooms?.has('r1') ?? false).toBe(false);
+    expect(t.chat).toEqual([]);
+  });
+
+  it('刺不成（狀態已變）：丟錯給呼叫端（照舊吞掉），不標記、不講斷線自動刺殺', () => {
+    const t = serverWith(['p7'], null);
+    const s = t.server as unknown as Disc;
+    t.room.state = 'ended' as Room['state'];
+    expect(() => s.autoStabForDisconnected('r1', t.room, t.engine, 'p7')).toThrow();
+    expect(s.autoStabbedRooms?.has('r1') ?? false).toBe(false);
+    expect(t.chat).toEqual([]);
+    expect(t.onGameEnded).not.toHaveBeenCalled();
   });
 });
