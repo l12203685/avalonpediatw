@@ -12,6 +12,7 @@
  *   守門不變：鐵邏輯 `ironOk97`（梅林不放看得見的紅、派西第 1 局不放拇指）優先；組成一樣的隊裡優先挑引擎允許的（湖禁區、拇指計畫）；
  *   都不行就不動並記下來（`ruleBlocked`）。
  * 投票（`consensusVoteRB`）：隊上有鐵紅或偏紅 → 反對；有鐵藍沒被放、隊上卻有可以換掉的非鐵藍隊員（隊長除外）→ 反對。
+ *   例外：尾家外白成立時不強制反對（站長 2026-12-10「尾家外白優先」；見 `consensusActRB`）。
  *   其他情況照引擎原本的票（規則只會強迫反對，不會強迫贊成）。強制局沒有投票。第 4 次提議一樣照規則（否決之後是下一家的強制局）。
  * 湖（`consensusLakeRB`）：站長 12/05 裁定（轉述）：「鐵藍必選」只用在派票，湖中照好人資訊最大化。五格的必選、排除都不套；
  *   引擎原本的湖（`goodLakeInfoMax`，預設開）就是資訊最大化，照它。只有它挑到五格裡的鐵藍或鐵紅（湖了沒有資訊）時才換：
@@ -38,6 +39,7 @@ import { observerLakeBreach } from '../ObserverRules';
 import { provenReds } from '../ProvenRed';
 import { teamsWithMe97 } from '../info/core97';
 import { hash01 } from '../Realism91';
+import { loyalTailWhiteNow, mpTailWhiteNow } from '../GoodVoteAlt';
 import { dirtyIn, type Post } from './ConsensusLayer';
 import { avoids, spectrumMachine, type MachineState, type SeatState } from './SpectrumMachine';
 
@@ -49,7 +51,7 @@ export const consensusStats = {
   seen: { loyal: 0, percival: 0, merlin: 0, red: 0 },
   swap: { loyal: 0, percival: 0, merlin: 0, red: 0 },
   ruleBlocked: 0,
-  vote: { seen: 0, forcedReject: 0 },
+  vote: { seen: 0, forcedReject: 0, tailWhiteKept: 0 },
   lake: { seen: 0, swap: 0 },
   kill: { seen: 0, swap: 0 },
   avoidLog: [] as { seat: string; a: number; kind: Kind }[],
@@ -208,7 +210,14 @@ export function consensusActRB(tuning: Readonly<AgentTuning>, obs: PlayerObserva
     consensusStats.vote.seen++;
     const m = machineOf(tuning, obs, kind);
     const leader = obs.currentLeader ?? last?.leader ?? '';
-    if (teamViolates(m, team, leader, obs.myPlayerId)) { consensusStats.vote.forcedReject++; return { type: 'team_vote', vote: false }; }
+    if (teamViolates(m, team, leader, obs.myPlayerId)) {
+      // 尾家外白優先（站長 2026-12-10 裁定：問「尾家外白成立時，共識層還要不要強制反對」，答「尾家外白優先」）：第 1–4 次提議，
+      // 忠臣的 `loyalTailWhite`（梅林／派西的 `mpTailWhite`，用同一座位只看公開紀錄的忠臣判斷）成立時，照引擎的贊成、不強制反對。
+      // 兩套「只看公開紀錄的忠臣」說法原本互相打架：尾家外白說忠臣會贊成，共識層的公開格子說要反對（遊戲 B 梅林 7 家對 01579 的內黑）。
+      if (loyalTailWhiteNow(tuning, obs) || mpTailWhiteNow(tuning, obs)) { consensusStats.vote.tailWhiteKept++; return action; }
+      consensusStats.vote.forcedReject++;
+      return { type: 'team_vote', vote: false };
+    }
     return action;
   }
   if (action.type === 'assassinate' && kind === 'red') {
