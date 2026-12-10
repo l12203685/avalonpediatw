@@ -37,6 +37,7 @@ import { roleKnowledge, seatOfId } from '../../ai/benchmark/replayObservation';
 import type { SimRoleChoice } from './commands';
 import { SIM_THIN_POOL_MIN } from './config';
 import { seatChar, sortSeats } from './seats';
+import { canPickGame } from './tableExperience';
 
 /** 題庫裡的一局：解析後的對局，沒有名字。 */
 export type SimGame = Omit<ReplayGame, 'names'>;
@@ -318,9 +319,14 @@ export function poolKey(role: Role, seat: number): string {
   return `${role}:${seat}`;
 }
 
-export function buildDecisionPool(games: readonly SimGame[]): Map<string, DecisionRef[]> {
+/** 池子收不收這一局（games[] 的索引）；預設全收。題庫用它只收常客局（tableExperience.ts，2026-12-10）。 */
+export type GameFilter = (gi: number) => boolean;
+const ALL_GAMES: GameFilter = () => true;
+
+export function buildDecisionPool(games: readonly SimGame[], keep: GameFilter = ALL_GAMES): Map<string, DecisionRef[]> {
   const pool = new Map<string, DecisionRef[]>();
   games.forEach((g, gi) => {
+    if (!keep(gi)) return;
     for (let seat = 1; seat <= 10; seat++) {
       const d = firstDecision(g, seat);
       if (d === null) continue;
@@ -345,7 +351,7 @@ export function midPoolKey(round: number, role: Role, anyAttempt = false): strin
 export const PERCIVAL_LATE_KEY = '派西:晚';
 export const PERCIVAL_EARLY_KEY = '派西:早';
 
-export function buildMidPool(games: readonly SimGame[]): Map<string, DecisionRef[]> {
+export function buildMidPool(games: readonly SimGame[], keep: GameFilter = ALL_GAMES): Map<string, DecisionRef[]> {
   const pool = new Map<string, DecisionRef[]>();
   const add = (key: string, ref: DecisionRef): void => {
     const list = pool.get(key) ?? [];
@@ -353,6 +359,7 @@ export function buildMidPool(games: readonly SimGame[]): Map<string, DecisionRef
     pool.set(key, list);
   };
   games.forEach((g, gi) => {
+    if (!keep(gi)) return;
     for (const round of TAIL_ROUNDS) {
       const d = midDecision(g, round);
       if (d !== null) add(midPoolKey(round, g.seatRoles[g.proposals[d].leaderSeat - 1]), { game: gi, proposal: d });
@@ -368,8 +375,8 @@ export function buildMidPool(games: readonly SimGame[]): Map<string, DecisionRef
 }
 
 /** 刺殺題的局（games[] 的索引）。 */
-export function buildAssassinPool(games: readonly SimGame[]): number[] {
-  return games.map((g, i) => (assassinSeat(g) !== null ? i : -1)).filter((i) => i >= 0);
+export function buildAssassinPool(games: readonly SimGame[], keep: GameFilter = ALL_GAMES): number[] {
+  return games.map((g, i) => (keep(i) && assassinSeat(g) !== null ? i : -1)).filter((i) => i >= 0);
 }
 
 /** 只指定角色的 /模擬（沒有座位、局面）出 2-5、3-5 的機率（各一份）；什麼都沒指定的 /模擬 改用 spotValue 選。 */
@@ -442,7 +449,8 @@ export type SelectResult =
   /** `/模擬 派西 HAO`：題庫裡沒有這個暱稱。 */
   | { ok: false; reason: 'no-player' }
   /** 有這位玩家，但他沒有當那個角色派隊、紅方沒落後的局面；`name` 是題庫裡的寫法（不是輸入的字）。 */
-  | { ok: false; reason: 'no-player-spot'; name: string; role?: SimRoleChoice }
+  /** casualOnly：這個人只出現在非常客局（tableExperience.ts），不是角色／比數不合。 */
+  | { ok: false; reason: 'no-player-spot'; name: string; role?: SimRoleChoice; casualOnly?: true }
   | { ok: false; reason: 'thin'; role: Role; seat: number; n: number; available: number[] }
   | { ok: false; reason: 'empty' };
 
@@ -504,6 +512,8 @@ export function selectExercise(
     records?: ReadonlyMap<number, string>;
     /** games[] 的索引 → 1～0 家的名字（seatNames.ts）。`/模擬 角色 玩家` 靠它找人。 */
     names?: ReadonlyMap<number, readonly string[]>;
+    /** 常客局（tableExperience.ts，2026-12-10）。池子建的時候已經只收常客局；玩家題另外看這個。 */
+    regulars?: ReadonlySet<number> | null;
   },
   req: SelectRequest,
   rng: () => number,
@@ -666,16 +676,24 @@ function roleMatches(choice: SimRoleChoice, role: Role): boolean {
 
 /**
  * 那位玩家當 `choice` 角色、輪到他當隊長派隊、而且過得了 playerSpotCondition 的局面。
- * 名字對不到題庫任何一局 → 'no-player'；有這個人但沒有符合的局面 → 'no-player-spot'（附題庫裡的寫法）。
+ * 名字對不到題庫任何一局 → 'no-player'；有這個人但沒有符合的局面 → 'no-player-spot'（附題庫裡的寫法）；
+ * 這個人只出現在非常客局 → 'no-player-spot' 加 casualOnly（回覆要講是常客局的關係，換角色也沒用）。
  */
 export function selectPlayerSpot(
-  bank: { games: readonly SimGame[]; records?: ReadonlyMap<number, string>; names?: ReadonlyMap<number, readonly string[]> },
+  bank: {
+    games: readonly SimGame[];
+    records?: ReadonlyMap<number, string>;
+    names?: ReadonlyMap<number, readonly string[]>;
+    /** 常客局（tableExperience.ts）；有給就只出這些局。 */
+    regulars?: ReadonlySet<number> | null;
+  },
   player: string,
   choice: SimRoleChoice | undefined,
   rng: () => number,
   avoid?: SelectAvoid,
 ): SelectResult {
   let spelled: string | null = null;
+  let inRegular = false;
   const refs: DecisionRef[] = [];
   for (const [gi, names] of bank.names ?? []) {
     const game = bank.games[gi];
@@ -683,13 +701,18 @@ export function selectPlayerSpot(
     const seat = names.findIndex((n) => sameName(n, player)) + 1;
     if (seat === 0) continue;
     spelled ??= names[seat - 1];
+    // 只出常客局（2026-12-10）；這個人只出現在非常客局 → 'no-player-spot'＋casualOnly，不是 'no-player'。
+    if (!canPickGame(bank, gi)) continue;
+    inRegular = true;
     if (choice && !roleMatches(choice, game.seatRoles[seat - 1])) continue;
     for (const p of game.proposals) {
       if (p.leaderSeat === seat && playerSpotCondition(p.round, failsBeforeRound(game, p.round))) refs.push({ game: gi, proposal: p.globalIndex });
     }
   }
   if (spelled === null) return { ok: false, reason: 'no-player' };
-  if (refs.length === 0) return { ok: false, reason: 'no-player-spot', name: spelled, ...(choice ? { role: choice } : {}) };
+  if (refs.length === 0) {
+    return { ok: false, reason: 'no-player-spot', name: spelled, ...(choice ? { role: choice } : {}), ...(inRegular ? {} : { casualOnly: true as const }) };
+  }
   const list = freshOnly(preferLinked(refs, bank.records), avoid, (r) => bank.games[r.game].id, (r) => spotKeyOf(bank.games[r.game].id, r.proposal));
   const ref = pick(list, rng);
   const p = bank.games[ref.game].proposals[ref.proposal];

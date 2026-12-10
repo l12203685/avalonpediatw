@@ -25,6 +25,8 @@ import { addGameToAggregates, buildHumanAggregates, type HumanAgg } from './huma
 import { linkRecords, readRecordPosts, fingerprintIndex } from './recordsIndex';
 import { linkSeatNames, readSeatNameSources, type SeatNameRules } from './seatNames';
 import { buildAssassinPool, buildDecisionPool, buildMidPool, type DecisionRef, type SimGame } from './scenario';
+import { canPickGame, careerGamesIndex, regularTables, type CareerGames } from './tableExperience';
+import { getAnalysisCache } from '../../services/sheetsAnalysis';
 
 export interface SimBank {
   games: SimGame[];
@@ -54,6 +56,12 @@ export interface SimBank {
   filtered: number;
   /** 所有派票數（每一次派票都是隊長的一個決定點）。 */
   decisionPoints: number;
+  /**
+   * 常客局（tableExperience.ts，Edward 2026-12-10）：10 人平均生涯場數 > 30 的局（games[] 的索引）。
+   * 隨機選題只出這些局（pool／midPool／assassinPool 建的時候就只收它們）；指定題號不受影響。
+   * null = 不篩（名字或網站戰績讀不到，或沒給場數，例如 Threads 工具和測試）。
+   */
+  regulars: ReadonlySet<number> | null;
 }
 
 /**
@@ -62,6 +70,8 @@ export interface SimBank {
  */
 export interface SimBankFilter {
   exclude: SimExclusions;
+  /** 名字 → 網站戰績的生涯場數（tableExperience.careerGamesIndex）；給了才篩常客局（2026-12-10）。 */
+  careerGames?: CareerGames | null;
 }
 
 /** 一列 → 加進 games／byId；壞的或重複的回 'dropped'，被篩掉的回 'filtered'。 */
@@ -85,21 +95,26 @@ export interface SeatNameSources {
 
 function finish(
   games: SimGame[], byId: Map<string, number>, humans: Map<string, HumanAgg>, dropped: number, filtered: number,
-  posts?: readonly unknown[] | null, nameSources?: SeatNameSources,
+  posts?: readonly unknown[] | null, nameSources?: SeatNameSources, filter?: SimBankFilter,
 ): SimBank {
   const records: Map<number, string> = posts ? linkRecords(games, fingerprintIndex(posts)) : new Map();
+  const names = posts ? linkSeatNames(records, posts, nameSources?.rules, nameSources?.ids) : new Map<number, string[]>();
+  // 常客局（2026-12-10）：隨機選題的池子只收常客局；games／byId／同位置真人照舊是全部的局。
+  const regulars = regularTables(names, filter?.careerGames ?? null);
+  const keep = (gi: number): boolean => canPickGame({ regulars }, gi);
   return {
     games,
     byId,
-    pool: buildDecisionPool(games),
-    midPool: buildMidPool(games),
-    assassinPool: buildAssassinPool(games),
+    pool: buildDecisionPool(games, keep),
+    midPool: buildMidPool(games, keep),
+    assassinPool: buildAssassinPool(games, keep),
     records,
-    names: posts ? linkSeatNames(records, posts, nameSources?.rules, nameSources?.ids) : new Map(),
+    names,
     humans,
     dropped,
     filtered,
     decisionPoints: games.reduce((n, g) => n + g.proposals.length, 0),
+    regulars,
   };
 }
 
@@ -117,7 +132,7 @@ export function buildSimBank(file: SimBankFile, posts?: readonly unknown[] | nul
     if (r === 'dropped') dropped++;
     else if (r === 'filtered') filtered++;
   }
-  return finish(games, byId, buildHumanAggregates(games), dropped, filtered, posts, nameSources);
+  return finish(games, byId, buildHumanAggregates(games), dropped, filtered, posts, nameSources, filter);
 }
 
 /** 開機讀題庫時每幾局讓出一次 CPU。 */
@@ -151,7 +166,22 @@ export async function buildSimBankAsync(
     if ((i + 1) % chunk === 0) await pause();
   }
   await pause();
-  return finish(games, byId, humans, dropped, filtered, posts, nameSources);
+  return finish(games, byId, humans, dropped, filtered, posts, nameSources, filter);
+}
+
+/**
+ * 網站戰績的生涯場數（analysis_cache.json → players）：常客局用（tableExperience.ts，2026-12-10）。
+ * 讀不到就 null（照舊不篩，log 只有固定文字）。
+ */
+export function readCareerGames(): CareerGames | null {
+  try {
+    const index = careerGamesIndex(getAnalysisCache().players);
+    if (!index) console.warn('[sim] analysis_cache.json has no players; random /模擬 is not limited to regular tables');
+    return index;
+  } catch (err) {
+    console.warn(`[sim] reading career games failed (${describeError(err)}); random /模擬 is not limited to regular tables`);
+    return null;
+  }
 }
 
 export const SIM_BANK_FILE = 'sim_bank.json';
@@ -196,6 +226,8 @@ export interface SimBankStatus {
   decisionPoints: number;
   /** 對得到網站牌譜紀錄的局數。 */
   linked: number;
+  /** 常客局數（隨機選題只出這些局，2026-12-10）；null = 沒有篩（名字或網站戰績讀不到）。 */
+  regulars: number | null;
 }
 
 /** 題庫只讀一次；`get()` 在讀完之前等它。 */
@@ -209,7 +241,9 @@ export class SimBankLoader {
     if (!file) return null;
     const posts = readRecordPosts();
     // 紀錄異常的局不出題（2026-11-21）：人工清單 sim_bank_exclude.json 加了就生效，不用等題庫重建。
-    return buildSimBankAsync(file, SIM_BANK_CHUNK, yieldToLoop, posts, posts ? readSeatNameSources() : undefined, { exclude: readSimExclusions() });
+    // 隨機選題只出常客局（2026-12-10）：要有名字（牌譜紀錄清單）才算得出來，沒有就不讀場數。
+    return buildSimBankAsync(file, SIM_BANK_CHUNK, yieldToLoop, posts, posts ? readSeatNameSources() : undefined,
+      { exclude: readSimExclusions(), careerGames: posts ? readCareerGames() : null });
   }) {}
 
   /** 開機後在背景開始讀（不擋開機）。 */
@@ -236,6 +270,9 @@ export class SimBankLoader {
 
   status(): SimBankStatus {
     const b = this.bank;
-    return { loaded: !!b, games: b?.games.length ?? 0, dropped: b?.dropped ?? 0, filtered: b?.filtered ?? 0, decisionPoints: b?.decisionPoints ?? 0, linked: b?.records.size ?? 0 };
+    return {
+      loaded: !!b, games: b?.games.length ?? 0, dropped: b?.dropped ?? 0, filtered: b?.filtered ?? 0, decisionPoints: b?.decisionPoints ?? 0,
+      linked: b?.records.size ?? 0, regulars: b?.regulars ? b.regulars.size : null,
+    };
   }
 }

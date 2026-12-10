@@ -12,6 +12,7 @@
  */
 import type { SimBank } from './bank';
 import { freshOnly, isRed, publicEvents, spotKeyOf, type PublicEvent, type SelectAvoid, type SelectResult, type SimGame } from './scenario';
+import { canPickGame } from './tableExperience';
 
 export interface LakeSpot {
   /** game.lakes[] 的索引。 */
@@ -57,11 +58,20 @@ export function lastProposalBefore(events: readonly PublicEvent[], cursor: numbe
   return 0;
 }
 
-/** 選一題湖中題：`fails` = 前一局 0／1／2 張失敗（null = 不限），隨機一局。沒有符合的 → no-lake。 */
-export function selectLake(bank: Pick<SimBank, 'games'>, fails: number | null, rng: () => number, avoid?: SelectAvoid): SelectResult {
+/**
+ * 選一題湖中題：`fails` = 前一局 0／1／2 張失敗（null = 不限），隨機一局。沒有符合的 → no-lake。
+ * 只出常客局（tableExperience.ts，2026-12-10；`regulars` 沒給或是 null 就不篩）。
+ */
+export function selectLake(
+  bank: Pick<SimBank, 'games'> & { regulars?: ReadonlySet<number> | null },
+  fails: number | null,
+  rng: () => number,
+  avoid?: SelectAvoid,
+): SelectResult {
   let pool: readonly { game: number; spot: LakeSpot; decision: number }[] = [];
   const all: { game: number; spot: LakeSpot; decision: number }[] = [];
   bank.games.forEach((g, gi) => {
+    if (!canPickGame(bank, gi)) return;
     const events = publicEvents(g);
     for (const spot of lakeSpots(g, events)) {
       if (fails === null || spot.fails === fails) all.push({ game: gi, spot, decision: lastProposalBefore(events, spot.cursor) });

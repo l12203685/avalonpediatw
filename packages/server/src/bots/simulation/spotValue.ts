@@ -32,6 +32,7 @@ import { DEFAULT_AGENT_TUNING } from '../../ai/AgentTuning';
 import { bayesOptionsOf, bayesWorlds } from '../../ai/belief/BayesBelief';
 import { decisionObservation, defaultBot } from './aiRead';
 import { selectLakeById, splitLakeId } from './lakeQuiz';
+import { canPickGame } from './tableExperience';
 import {
   TEAM_SIZES,
   assassinSeat,
@@ -245,7 +246,8 @@ const SPOT_DRAWS = 8;
  * 抽 SPOT_DRAWS 次都沒有 spot 就 null（呼叫端改用舊的選法）。
  */
 export function selectValueSpot(bank: SelectBank, rng: () => number, avoid?: SelectAvoid): SelectResult | null {
-  const all = bank.games.map((_, i) => i);
+  // 只抽常客局（tableExperience.ts，2026-12-10）；沒有篩選時是全部的局。
+  const all = bank.games.map((_, i) => i).filter((i) => canPickGame(bank, i));
   const linked = bank.records && bank.records.size > 0 ? all.filter((i) => bank.records?.has(i)) : [];
   const base = linked.length > 0 ? linked : all;
   // 最近 14 天出過的局先拿掉（#407；全部被拿光就照舊）。這個聊天室 30 天內出過的題在下面抽到時跳過。
