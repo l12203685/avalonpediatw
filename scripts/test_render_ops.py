@@ -685,8 +685,41 @@ class RenderOpsTest(unittest.TestCase):
 
     def deploy_image(self, sha: str | None = None, **kwargs) -> tuple[int, str]:
         self.fake.app_url = self.server.app
+        self.now = 0.0  # fake monotonic clock: advanced by api.sleep (and by a test's fetch)
+
+        def sleep(s: float) -> None:
+            self.now += s
+        self.api.sleep = sleep
+        kwargs.setdefault("clock", lambda: self.now)
         with unittest.mock.patch.dict("os.environ", {"PUBLIC_SERVER_URL": ""}):
             return self.run_quiet(ops.deploy_image, self.api, sha or self.SHA, **kwargs)
+
+    def test_is_image_backed_trusts_runtime_over_a_leftover_image_path(self) -> None:
+        leftover = {"imagePath": "ghcr.io/l12203685/avalon-server:main"}
+        self.assertFalse(ops.is_image_backed(dict(leftover, serviceDetails={"runtime": "docker"})))
+        self.assertFalse(ops.is_image_backed(dict(leftover, serviceDetails={"env": "node"})))
+        self.assertTrue(ops.is_image_backed(dict(leftover, serviceDetails={"runtime": "image"})))
+        self.assertTrue(ops.is_image_backed(dict(leftover, serviceDetails={})))  # fallback: no runtime/env
+        self.assertFalse(ops.is_image_backed({"serviceDetails": {}}))
+        self.switch_to_image()
+        self.fake.target_details["runtime"] = "docker"  # switched back to git, imagePath not cleared
+        with self.assertRaisesRegex(ops.OpsError, "服務尚未切換"):
+            self.deploy_image()
+
+    def test_deploy_image_counts_fetch_time_and_reports_an_unreadable_version(self) -> None:
+        self.switch_to_image()
+        calls: list[str] = []
+
+        def slow_unreadable(base: str) -> str | None:
+            calls.append(base)
+            self.now += 20  # each fetch times out after 20 s
+            return None
+        code, out = self.deploy_image(version_timeout_s=60, every_s=15, fetch=slow_unreadable)
+        self.assertEqual(code, 1)
+        self.assertEqual(len(calls), 3)  # t=20, 55, 90 (counting only sleeps would have fetched 5 times)
+        self.assertIn("for 90s", out)
+        self.assertIn("::error::could not read", out)
+        self.assertNotIn("version mismatch", out)
 
     def test_deploy_image_deploys_the_sha_tag_and_checks_api_version(self) -> None:
         self.switch_to_image()
@@ -704,7 +737,8 @@ class RenderOpsTest(unittest.TestCase):
         code, out = self.deploy_image(version_timeout_s=30, every_s=15)
         self.assertEqual(code, 1)
         self.assertEqual(len(self.fake.version_requests), 3)
-        self.assertIn(f"::error::/api/version is aaaaaaaaaaaa after 30s, expected {self.SHA[:12]}", out)
+        self.assertIn(f"::error::/api/version is aaaaaaaaaaaa after 30s, expected {self.SHA[:12]} — version mismatch",
+                      out)
 
     def test_deploy_image_fails_when_the_deploy_fails(self) -> None:
         self.switch_to_image()

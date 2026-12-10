@@ -364,8 +364,13 @@ def image_repo(ref: str) -> str:
 
 
 def is_image_backed(service: dict) -> bool:
+    """serviceDetails.runtime / env decide when Render reports them (a service switched back to git
+    may keep a stale imagePath); imagePath is only the fallback when neither field is there."""
     details = service.get("serviceDetails") or {}
-    return details.get("runtime") == "image" or details.get("env") == "image" or bool(image_path(service))
+    kinds = [details.get(k) for k in ("runtime", "env") if details.get(k)]
+    if kinds:
+        return "image" in kinds
+    return bool(image_path(service))
 
 
 def pulls_our_image(service: dict) -> bool:
@@ -602,7 +607,8 @@ def fetch_version(base_url: str, timeout: int = 20) -> str | None:
 
 
 def deploy_image(api: Render, sha: str, wait: bool = True, version_timeout_s: int = 300, every_s: int = 15,
-                 fetch: Callable[[str], str | None] = fetch_version) -> int:
+                 fetch: Callable[[str], str | None] = fetch_version,
+                 clock: Callable[[], float] = time.monotonic) -> int:
     sha = sha.strip().lower()
     if not SHA_RE.match(sha):
         raise OpsError("--sha must be the full 40-character commit sha (the image tag build-server-image.yml pushes)")
@@ -626,18 +632,25 @@ def deploy_image(api: Render, sha: str, wait: bool = True, version_timeout_s: in
     if not base:
         print("::warning::no service url to read /api/version from; deploy is live, version not checked")
         return 0
-    want, seen, waited = sha[:12], None, 0
+    # Elapsed time comes from the clock, so slow /api/version fetches (up to 20 s each) count too.
+    want, last_seen, start = sha[:12], None, clock()
     while True:
         seen = fetch(base)
         if seen == want:
             print(f"/api/version = {seen} (matches {want})")
             return 0
-        if waited >= version_timeout_s:
+        if seen is not None:
+            last_seen = seen
+        if clock() - start >= version_timeout_s:
             break
         api.sleep(every_s)
-        waited += every_s
-    print(f"::error::/api/version is {seen or 'unreadable'} after {version_timeout_s}s, expected {want} "
-          "(BUILD_HASH set on Render overrides the image's value — see `status`)")
+    elapsed = int(clock() - start)
+    if last_seen is None:
+        print(f"::error::could not read {base.rstrip('/')}/api/version for {elapsed}s after the deploy went live "
+              f"(expected {want}); the service may not be answering")
+    else:
+        print(f"::error::/api/version is {last_seen} after {elapsed}s, expected {want} — version mismatch "
+              "(BUILD_HASH set on Render overrides the image's value — see `status`)")
     return 1
 
 
