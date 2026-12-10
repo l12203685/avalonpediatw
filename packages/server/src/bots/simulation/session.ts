@@ -1295,6 +1295,15 @@ export class SimEngine {
     }
   }
 
+  /**
+   * 關機用（bots/simulation/index.ts flushSimulation）：現在排著隊的「算回覆 → 送出 → commit」都跑完才 resolve
+   * （已經送到一半的自動公布要等它 commit、排好存檔，最後那一次存檔才帶得到「這一題結束了」）。
+   * 只等呼叫當下已經在排的；之後才進來的不等。從不丟錯；送出卡住時會等很久，呼叫端自己設上限。
+   */
+  idle(): Promise<void> {
+    return Promise.allSettled([...this.locks.values()]).then(() => undefined);
+  }
+
   /** LINE：一段文字 → 回覆，或 null（不是模擬指令／不該回）。 */
   async handleText(text: string, req: SimRequest): Promise<SimReply | null> {
     if (!SIM_CONFIG.commandsEnabled) return null;

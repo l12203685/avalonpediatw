@@ -103,6 +103,9 @@ export function startSimulation(): void {
 /**
  * 關機前呼叫（server 的 index.ts 收到 SIGTERM）：把還沒寫進存檔的題目寫完。最久等 `timeoutMs`，從不丟錯。
  * 模擬沒被用過（沒建過引擎）就什麼都不做。
+ * 先照舊馬上存一次；再等正在跑的「算回覆 → 送出 → commit」（SimEngine.idle()）跑完之後存第二次：SIGTERM 落在
+ * 自動公布送出的那一兩秒時，第一次存的檔裡那一題還開著，等它 commit 完再存，新的那台才不會再公布一次
+ * （2026-12-10 外部審查修正）。送出卡住就等到 `timeoutMs` 為止，第一次存的那一份已經在檔案裡。
  */
 export async function flushSimulation(timeoutMs = 8_000): Promise<void> {
   const choicesDone = choiceLog ? choiceLog.flush() : Promise.resolve();
@@ -112,9 +115,10 @@ export async function flushSimulation(timeoutMs = 8_000): Promise<void> {
   }
   const p = persistence;
   p.stop();
+  const settled = engine ? engine.idle().catch(() => undefined) : Promise.resolve();
   let timer: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([
-    Promise.all([p.flush().catch(() => undefined), choicesDone]),
+    Promise.all([p.flush().catch(() => undefined), settled.then(() => p.flush()).catch(() => undefined), choicesDone]),
     new Promise<void>((resolve) => { timer = setTimeout(resolve, timeoutMs); timer.unref?.(); }),
   ]);
   if (timer) clearTimeout(timer);

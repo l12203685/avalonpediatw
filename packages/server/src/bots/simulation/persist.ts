@@ -495,6 +495,8 @@ export class SimPersistence {
    * 舊的那台在交接時公布掉的題目，這時已經併進來了，不會再公布一次。沒設定存檔 → 讀檔做完就可以。
    * 那一次回頭再讀要真的讀成功過（交接期之後；`syncedAt`）：讀失敗（GitHub／試算表逾時）就還不能動手，這裡順便再排一次讀
    * （最多每分鐘一次），讀成功之後才可以。`catchUpDelaysMs` 是空的（不回頭讀）→ 照舊只等交接期。
+   * 讀成功過之後又讀到一份併不進來的檔（`unmerged`：格式版本不同、合併出錯；回頭再讀或寫入衝突時）→ 又不能動手，
+   * 等併成功、或這台自己存檔成功（2026-12-10 外部審查修正：之前只看 `syncedAt`，讀成功過一次就一直算可以）。
    */
   autoRevealReady(): boolean {
     if (this.outcome === null || this.stopped) return false;
@@ -503,8 +505,8 @@ export class SimPersistence {
     const settleMs = Math.max(this.handoverMs, firstCatchUp === undefined ? 0 : firstCatchUp + 60_000);
     const now = this.now();
     if (now - this.readyAt < settleMs) return false;
-    if (firstCatchUp === undefined || this.syncedAt - this.readyAt >= this.handoverMs) return true;
-    if (now - this.syncAskedAt >= 60_000) {
+    if (!this.unmerged && (firstCatchUp === undefined || this.syncedAt - this.readyAt >= this.handoverMs)) return true;
+    if (firstCatchUp !== undefined && now - this.syncAskedAt >= 60_000) {
       this.syncAskedAt = now;
       void this.catchUp();
     }

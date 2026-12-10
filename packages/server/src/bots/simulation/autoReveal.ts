@@ -85,8 +85,9 @@ export interface AutoRevealChannelLike {
 }
 
 /**
- * 用戶端手上的頻道裡，可以貼公布的那些的 id：伺服器裡（不是私訊）、文字頻道、機器人可以發言。最多 `max` 個（記憶體和時間都有上限）。
- * 只拿 id 去算雜湊對題目在哪個頻道，不存、不記錄。
+ * 用戶端手上的頻道裡，可能貼得了公布的那些的 id：伺服器裡（不是私訊）、文字頻道。最多 `max` 個（記憶體和時間都有上限），每一輪都從頭數。
+ * `isSendable()` 只看這種頻道有沒有 send（discord.js：`'send' in this`），**不看機器人在那裡有沒有發言權限**，唯讀的頻道也算在 `max` 裡。
+ * 只拿 id 去算雜湊對題目在哪個頻道，不存、不記錄；真的要貼的時候貼不出去就照送出失敗處理（重試、放棄）。
  */
 export function discordChannelCandidates(channels: Iterable<AutoRevealChannelLike>, max: number = AUTO_REVEAL_MAX_CANDIDATES): string[] {
   const out: string[] = [];
@@ -95,7 +96,7 @@ export function discordChannelCandidates(channels: Iterable<AutoRevealChannelLik
     try {
       if (!ch.isDMBased() && ch.isTextBased() && ch.isSendable()) out.push(ch.id);
     } catch {
-      // 這個頻道看不出來能不能發言：不算。
+      // 這個頻道看不出來是哪一種：不算。
     }
   }
   return out;
@@ -122,7 +123,7 @@ export interface DiscordAutoRevealDeps {
 /** 這一輪額外的資訊（discord/client.ts）。 */
 export interface AutoRevealTickOptions {
   /**
-   * Discord 用戶端手上的頻道 id（伺服器裡、可以發言的文字頻道）。存檔裡只有雜湊過的聊天室，重啟後靠這些 id 雜湊回去對，
+   * Discord 用戶端手上的頻道 id（伺服器裡的文字頻道；不看機器人在那裡有沒有發言權限）。存檔裡只有雜湊過的聊天室，重啟後靠這些 id 雜湊回去對，
    * 沒列在設定裡的公開頻道才找得到要貼到哪裡。有到期的題目時才會呼叫；最多看 AUTO_REVEAL_MAX_CANDIDATES 個；照樣要過 isPublic。
    */
   candidates?: () => Iterable<string>;

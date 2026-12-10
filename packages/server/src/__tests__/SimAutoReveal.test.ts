@@ -30,7 +30,7 @@ import { LineReplyQueue } from '../bots/line/replyQueue';
 import { LineBotClient } from '../bots/line/client';
 import { LINE_CONFIG } from '../bots/line/config';
 import { __resetFeedbackForTests } from '../bots/feedback/service';
-import { __setSimForTests, simulationStatus } from '../bots/simulation';
+import { __setSimForTests, flushSimulation, simulationStatus } from '../bots/simulation';
 import {
   AUTO_REVEAL_MAX_CANDIDATES,
   AUTO_REVEAL_MAX_PER_TICK,
@@ -1365,6 +1365,90 @@ describe('durability: saved right after the reveal, nothing sent once the server
     expect(h.sent.length + hb.sent.length).toBe(1);
   });
 
+  it('SIGTERM while the post is on its way (flushSimulation): shutdown waits for the commit, so the last save has the question closed', async () => {
+    const repo = seeded();
+    const a = boot(repo);
+    await a.persist.restore();
+    await say(a.engine, '/模擬 忠臣 4', D('A'));
+    at(30);
+    __setSimForTests({ engine: a.engine, persistence: a.persist });
+    try {
+      const h = ticker(a.engine);
+      let land: () => void = () => undefined;
+      const landed = new Promise<void>((resolve) => { land = resolve; });
+      let started: () => void = () => undefined;
+      const sending = new Promise<void>((resolve) => { started = resolve; });
+      const send: AutoRevealSend = async (channelId, text, png) => {
+        started();
+        await landed;
+        return h.send(channelId, text, png);
+      };
+      const ticking = h.auto.tick(send);
+      await sending;
+      // 送出途中收到 SIGTERM：先存一次（這一份裡題目還開著），然後等這一則送完、commit。
+      let exited = false;
+      const shutdown = flushSimulation().then(() => { exited = true; });
+      await vi.waitFor(() => expect(fileSessions(repo)).toHaveLength(1));
+      await new Promise<void>((resolve) => { setTimeout(resolve, 30); });
+      expect(exited).toBe(false);
+      land();
+      await shutdown;
+      // 關機的存檔做完的時候（這之後程序就結束了），檔案裡那一題已經結束：不用再等。
+      expect(fileSessions(repo)).toEqual([]);
+      expect(await ticking).toBe(1);
+      const b = boot(repo);
+      await b.persist.restore();
+      expect(b.engine.activeSessions()).toBe(0);
+      const hb = ticker(b.engine, { channels: () => [CH] });
+      at(40);
+      expect(await hb.auto.tick(hb.send)).toBe(0);
+      expect(h.sent.length + hb.sent.length).toBe(1);
+    } finally {
+      __setSimForTests({ engine: null, persistence: null });
+    }
+  });
+
+  it('SIGTERM while a post is stuck: shutdown does not wait past its limit, and what was open is already in the file', async () => {
+    const repo = seeded();
+    const a = boot(repo);
+    await a.persist.restore();
+    await say(a.engine, '/模擬 忠臣 4', D('A'));
+    at(30);
+    __setSimForTests({ engine: a.engine, persistence: a.persist });
+    try {
+      const h = ticker(a.engine);
+      let started: () => void = () => undefined;
+      const sending = new Promise<void>((resolve) => { started = resolve; });
+      void h.auto.tick(() => { started(); return new Promise<boolean>(() => undefined); });
+      await sending;
+      const began = Date.now();
+      await flushSimulation(50);
+      expect(Date.now() - began).toBeLessThan(2_000);
+      expect(fileSessions(repo)).toHaveLength(1);
+    } finally {
+      __setSimForTests({ engine: null, persistence: null });
+    }
+  });
+
+  it('SimEngine.idle: resolves once the chats that are busy right now are done; at once when nothing is running', async () => {
+    const e = engine();
+    await e.idle();
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const order: string[] = [];
+    const first = e.withLock(D('A'), async () => { await held; order.push('first'); });
+    const second = e.withLock(D('B'), async () => { order.push('second'); });
+    const other = e.withLock(G('A'), async () => { order.push('other'); throw new Error('boom'); }).catch(() => undefined);
+    const idle = e.idle().then(() => { order.push('idle'); });
+    await other;
+    await new Promise<void>((resolve) => { setTimeout(resolve, 10); });
+    expect(order).toEqual(['other']);
+    release();
+    await idle;
+    await Promise.all([first, second]);
+    expect(order).toEqual(['other', 'first', 'second', 'idle']);
+  });
+
   it('LINE: the same — written at once', async () => {
     const repo = seeded();
     const a = boot(repo);
@@ -2195,6 +2279,63 @@ describe('second review: only where the question was shown, re-checked right bef
     expect(fileSessions(repo2)).toHaveLength(1);
     await t.persist.catchUp();
     expect(t.persist.autoRevealReady()).toBe(true);
+  });
+
+  it('autoRevealReady: after a good catch-up, a later file that cannot be merged takes it back until our own save (or a merge)', async () => {
+    const repo = seeded();
+    const s = boot(repo, { handoverMs: 180_000, catchUpDelaysMs: [300_000] });
+    await s.persist.restore();
+    clock.now = T0 + 360_000;
+    await s.persist.catchUp();
+    expect(s.persist.autoRevealReady()).toBe(true);
+    // 之後另一台寫了一份這台讀不懂的檔：回頭再讀到了，但併不進來 → 這一台又先不自動公布。
+    const mine = repo.text;
+    repo.text = `${JSON.stringify({ version: 999, sessions: [] })}\n`;
+    repo.sha += 1;
+    clock.now += 60_000;
+    await s.persist.catchUp();
+    expect(s.persist.autoRevealReady()).toBe(false);
+    // 上面那一次問順便排了一次讀；讀到的還是同一份，一樣不算。
+    await s.persist.catchUp();
+    expect(s.persist.autoRevealReady()).toBe(false);
+    // 這台自己存檔成功（檔案就是這台的這一份）→ 可以了。
+    await say(s.engine, '/模擬 忠臣 4', D('A'));
+    await s.persist.flush();
+    expect(fileSessions(repo)).toHaveLength(1);
+    expect(s.persist.autoRevealReady()).toBe(true);
+    // 又來一份讀不懂的，這次是另一台改回讀得懂的：併進來了也可以。
+    repo.text = `${JSON.stringify({ version: 999, sessions: [] })}\n`;
+    repo.sha += 1;
+    await s.persist.catchUp();
+    expect(s.persist.autoRevealReady()).toBe(false);
+    repo.text = mine;
+    repo.sha += 1;
+    await s.persist.catchUp();
+    expect(s.persist.autoRevealReady()).toBe(true);
+  });
+
+  it('autoRevealReady: no catch-ups configured, a write conflict whose re-read cannot be merged → not ready (and no read is scheduled)', async () => {
+    const repo = seeded();
+    const s = boot(repo, { handoverMs: 0, catchUpDelaysMs: [] });
+    await s.persist.restore();
+    expect(s.persist.autoRevealReady()).toBe(true);
+    await say(s.engine, '/模擬 忠臣 4', D('A'));
+    repo.text = `${JSON.stringify({ version: 999, sessions: [] })}\n`;
+    repo.sha += 1;
+    const realSave = repo.save.bind(repo);
+    let saves = 0;
+    repo.save = async (text, version) => {
+      saves += 1;
+      return saves === 1 ? realSave(text, version) : { ok: false, conflict: false };
+    };
+    await s.persist.flush();
+    const loads = repo.loads;
+    expect(s.persist.autoRevealReady()).toBe(false);
+    await new Promise<void>((resolve) => { setTimeout(resolve, 10); });
+    expect(repo.loads).toBe(loads);
+    repo.save = realSave;
+    await s.persist.flush();
+    expect(s.persist.autoRevealReady()).toBe(true);
   });
 
   it('a write conflict whose re-read cannot be merged does not count as read either', async () => {
