@@ -326,6 +326,8 @@ export class SelfPlaySchedulerController {
       this.consecutiveMemoryPauses += 1;
       return { allowed: false, reason: 'memory_limit', retryMs: this.memoryCooldownMs };
     }
+    // 只有走到這裡（RSS、heap 都沒超標）才歸零。上面比記憶體先看的兩個提早 return（儲存還沒好、有真人在線）
+    // 不加也不歸零：那幾次根本沒量記憶體，數字停在上一次量到的結果。
     this.consecutiveMemoryPauses = 0;
     const t = this.now();
     this.pruneStamps(t);
