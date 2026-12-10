@@ -11,7 +11,7 @@
  * 只檢查 `plain`，不檢查 reason／rule／suspects（`reason` 有受保護的測試鎖住）。觀察都是編的（s1…s10）。
  */
 import { describe, expect, it } from 'vitest';
-import { explainEvidenceSteps, explainTeamProposal, explainTeamVote, type DecisionExplanation } from '../ai/explain';
+import { explainEvidenceSteps, explainTeamProposal, explainTeamVote, voteEvidence, type DecisionExplanation } from '../ai/explain';
 import { BayesEvidence, eventZh, involves, stripEvent } from '../ai/explainEvidence';
 import { onTeamRedsRead } from '../ai/BlueRound33';
 import { bayesTeamRedsBelow } from '../ai/belief/BayesBelief';
@@ -199,6 +199,21 @@ describe('白話：證據要對得上這一票實際讀的東西', () => {
       const t = r4({ proposedTeam: team });
       expect(explainTeamVote(t, vote(t, agentFor('s1')), agentFor('s1')).plain!.choice).not.toMatch(/【邏輯】：/);
     }
+  });
+
+  it('單靠一件事就到定局的：引用那一件，不說「不只靠一件事」；定局的那句只配方向一致的票', () => {
+    // 2568 含第 1 局失敗的 256：這隊一定有紅，而且單靠那次任務失敗就推得出來。
+    const o = obs({ proposedTeam: ['s2', 's5', 's6', 's8'] });
+    const team = o.proposedTeam!;
+    const ev = BayesEvidence.of(o, DEFAULT_AGENT_TUNING)!;
+    expect(ev.teamRedsAtLeast(team, 1)).toBeGreaterThanOrEqual(0.999);
+    const path = 'good Bayesian vote criteria (alt)';
+    const no = voteEvidence(o, team, false, path, ev, DEFAULT_AGENT_TUNING).join('\n');
+    expect(no).toContain('第 1 局任務 256 失敗');
+    expect(no).not.toMatch(/不只靠一件事|不是單靠哪一件事/);
+    // 投贊成：不拿「這隊一定有紅」當贊成的證據。
+    const yes = voteEvidence(o, team, true, path, ev, DEFAULT_AGENT_TUNING).join('\n');
+    expect(yes).not.toMatch(/一定有紅|不只靠一件事|不是單靠哪一件事/);
   });
 
   it('「相對最放心」只引用牽涉到那一家的事', () => {

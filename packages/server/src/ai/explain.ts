@@ -677,8 +677,9 @@ function voteRead(obs: PlayerObservation, team: readonly string[], path: string,
  * - 公開邏輯推得出隊上一定有紅的：少了就推不出來的那件事【邏輯】；
  * - 被湖宣告壞人的：哪一次湖。
  * 其他路徑（第 1、2 局正常票、隊長、尾家…）規則本身就是理由，不另外附。
+ * （export 給測試用。）
  */
-function voteEvidence(
+export function voteEvidence(
   obs: PlayerObservation,
   team: readonly string[],
   approve: boolean,
@@ -695,24 +696,27 @@ function voteEvidence(
     // 那一票讀的後驗選項跟「它怎麼看」的不同（第 4 局角色混合讀法）：照那一票的後驗重算。
     const evv = read.opts && JSON.stringify(read.opts) !== JSON.stringify(ev.opts) ? BayesEvidence.withOpts(obs, read.opts) ?? ev : ev;
     const n = ZH_COUNT[k] ?? String(k);
-    // 這一票讀的量已經是定局（拿掉任何一件都一樣，所以找不到「那一件」）：直接說，不寫「先保留」。
-    // 公開邏輯推得出來的標【邏輯】；只是後驗幾乎確定（概似壓下去的）標【經驗】。
-    const p = evv.teamRedsAtLeast(team, k);
-    const reds = k >= 2 ? `至少${n}個紅` : '紅';
-    if (p >= 0.999) {
-      return [evv.provenTeam(team, k) === 'red'
-        ? `照公開紀錄推得出這隊一定有${reds}（不只靠一件事）【邏輯】`
-        : `照它讀的紀錄，這隊幾乎一定有${reds}（不是單靠哪一件事）【經驗】`];
-    }
-    if (p <= 0.001) {
-      const none = k >= 2 ? `${n}個紅` : '紅';
-      return [evv.provenTeam(team, k) === 'clean'
-        ? `照公開紀錄推得出這隊不可能有${none}（不只靠一件事）【邏輯】`
-        : `照它讀的紀錄，這隊幾乎不可能有${none}（不是單靠哪一件事）【經驗】`];
-    }
     const top = evv.teamTop(others, k);
-    if (top.length === 0) return [];
+    // 先找推動這一票的那一件事（跟 seatWhyOf 同一個順序）：單靠一件事就到定局的，引用那一件，不說「不只靠一件事」。
     const d = evv.teamDriver(team, !approve, top.length === 1 ? top[0] : undefined, k);
+    if (!d) {
+      // 找不到單一件事、這一票讀的量又已經是定局（拿掉任何一件都一樣）：直接說，不寫「先保留」——只在方向跟這一票一致時
+      // （反對＋一定有紅、贊成＋不可能有紅）。公開邏輯推得出來的標【邏輯】；只是後驗幾乎確定（概似壓下去的）標【經驗】。
+      const p = evv.teamRedsAtLeast(team, k);
+      if (!approve && p >= 0.999) {
+        const reds = k >= 2 ? `至少${n}個紅` : '紅';
+        return [evv.provenTeam(team, k) === 'red'
+          ? `照公開紀錄推得出這隊一定有${reds}（不只靠一件事）【邏輯】`
+          : `照它讀的紀錄，這隊幾乎一定有${reds}（不是單靠哪一件事）【經驗】`];
+      }
+      if (approve && p <= 0.001) {
+        const none = k >= 2 ? `${n}個紅` : '紅';
+        return [evv.provenTeam(team, k) === 'clean'
+          ? `照公開紀錄推得出這隊不可能有${none}（不只靠一件事）【邏輯】`
+          : `照它讀的紀錄，這隊幾乎不可能有${none}（不是單靠哪一件事）【經驗】`];
+      }
+    }
+    if (top.length === 0) return [];
     const who = k >= 2
       ? `要這隊出${n}張失敗，得有${n}個紅，最可能是 ${plainSeats(obs, top)} 都是紅`
       : `要這隊有紅，最可能是 ${plainSeat(obs, top[0])} 是紅`;

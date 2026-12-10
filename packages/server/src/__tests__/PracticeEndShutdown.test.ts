@@ -30,6 +30,7 @@ interface Internals {
   practiceEndSaves: Map<string, Promise<void>>;
   practiceEndForce: Map<string, () => void>;
   practiceCorpusWrites: Set<Promise<unknown>>;
+  practiceExploitSink: unknown;
   roomStartTimes: Map<string, number>;
   addBotToRoom(room: Room, knightId?: string): string;
   createGameEngine(roomId: string, room: Room): GameEngine;
@@ -219,6 +220,52 @@ describe('練習局打完、理由還在補的時候伺服器要關', () => {
     expect(s.practiceEndSaves.size).toBe(0);
     expect(s.practiceCorpusWrites.size).toBe(0);
     expect(performance.now() - t0).toBeLessThan(3000);
+  });
+
+  it('還在等追問、理由又補不完：不無限等理由，追問照現況寫（空著的寫「來不及算」），打完的局照樣存、照樣拍照', async () => {
+    const { s, log, saved } = makeServer();
+    const rows: Array<{ row: { traceId: string; followUpAnswer: string }; decisions: PracticeTraceEntry[] }> = [];
+    s.practiceExploitSink = {
+      appendExploit: async (row: { traceId: string; followUpAnswer: string }, decisions: readonly PracticeTraceEntry[]): Promise<void> => {
+        rows.push({ row, decisions: JSON.parse(JSON.stringify(decisions)) as PracticeTraceEntry[] });
+      },
+    };
+    const knight = listKnights().find((k) => k.id !== DEFAULT_KNIGHT_ID)!;
+    const roomId = 'PRACTICE-SHUTDOWN05';
+    const live = 'PRACTICE-SHUTDOWN06';
+    const room = startPractice(s, roomId, knight.id);
+    startPractice(s, live, knight.id);
+    const stuck = queueEntry(s, roomId, '它投贊成（算不完）', Infinity);
+    const liveStuck = queueEntry(s, live, '它投贊成（進行中、算不完）', Infinity);
+    endGame(s, roomId, room);
+    const session = s.practice.get(roomId)!;
+    session.exploit = {
+      base: { traceId: roomId, humanSeat: 1, humanRole: 'loyal', humanTeam: 'good', winner: 'good', endReason: '' },
+      flags: [], endCardDone: true, flagsRecorded: false, wholeGameCount: 0,
+      pending: { at: Date.now(), source: 'player', choices: [], text: '機器人一直針對我', followUpQuestion: '哪一步？' },
+    } as never;
+    const drain = s.practiceExplains.drainAll.bind(s.practiceExplains);
+    vi.spyOn(s.practiceExplains, 'drainAll').mockImplementation(() => drain(200));
+    const t0 = performance.now();
+    await s.flushPendingWrites();
+    expect(performance.now() - t0).toBeLessThan(3000);
+    // 追問照現況寫了，決策紀錄裡算不完的那步寫「來不及算」。
+    expect(rows).toHaveLength(1);
+    expect(rows[0].row.traceId).toBe(roomId);
+    expect(rows[0].decisions.find((e) => e.id === stuck.id)?.reason).toBe(LOST);
+    expect(session.exploit!.pending).toBeNull();
+    // 打完的局照樣存。
+    expect(log.filter((x) => x.startsWith('save:'))).toEqual([`save:${roomId}`]);
+    expect(saved[0].entries.find((e) => e.id === stuck.id)?.reason).toBe(LOST);
+    // 進行中的房間照樣拍照（理由算不完的寫「來不及算」）。
+    const snap = s.buildLiveSnapshot() as unknown as { rooms: Array<{ room: Room; practice: { entries: PracticeTraceEntry[] } | null }> };
+    const got = snap.rooms.find((r) => r.room.id === live);
+    expect(got?.practice?.entries.find((e) => e.id === liveStuck.id)?.reason).toBe(LOST);
+    // 關機用的等待都沒留下還在跑的迴圈；拍完照全部停掉。
+    expect(s.practiceExplains.isFlushing(roomId)).toBe(false);
+    expect(s.practiceExplains.isFlushing(live)).toBe(false);
+    (s as unknown as { freezeForShutdown(ids: string[]): void }).freezeForShutdown([]);
+    expect(s.practiceExplains.pending()).toBe(0);
   });
 
   it('沒有打完的練習局：關機不多等、不多刷語料', async () => {

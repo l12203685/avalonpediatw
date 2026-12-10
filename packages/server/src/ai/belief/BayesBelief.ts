@@ -13,7 +13,7 @@
 import { NEIHEI_DIFF_98, neiHeiDiffs98 } from './neiHeiRepeat98';
 import { readTuning97 } from '../info/read97';
 import type { PlayerObservation } from '../types';
-import { ownViewChain } from './ownViewLink';
+import { ownViewChain, ownViewParents } from './ownViewLink';
 import type { AgentTuning } from '../AgentTuning';
 import { buildCertainty, conventionCounter } from './Certainty';
 import { zoneTeamLogProb, type PriorProposal } from './ZoneModel';
@@ -701,8 +701,9 @@ export function ownViewOffsets(obs: PlayerObservation, cfg: { sigma: number; kee
   if (had) return had;
   // One draw per observation (the first proposal of a game draws from the decision's random numbers); the explanation side can hand an
   // observation another one's draws (`shareOwnViewOffsets`), the `keep` part below is always this observation's own record.
-  let draws = ownViewDrawCache.get(obs);
-  if (!draws) { draws = new Map(); ownViewDrawCache.set(obs, draws); }
+  let draws = ownViewDrawCache.get(obs) ?? inheritedDraws(obs);
+  if (!draws) draws = new Map();
+  ownViewDrawCache.set(obs, draws);
   let z = draws.get(ck);
   if (!z) { z = ownViewDraws(obs); draws.set(ck, z); }
   const made = ownViewOffsetsOf(obs, cfg, f, z);
@@ -712,6 +713,20 @@ export function ownViewOffsets(obs: PlayerObservation, cfg: { sigma: number; kee
 
 const ownViewOffsetCache = new WeakMap<PlayerObservation, Map<string, Map<string, number>>>();
 const ownViewDrawCache = new WeakMap<PlayerObservation, Map<string, Map<string, number>>>();
+/** 解釋端借過抽樣的觀察（`shareOwnViewOffsets` 的 `to`）。決策路徑從不寫進來。 */
+const ownViewSharedTo = new WeakSet<PlayerObservation>();
+
+/**
+ * 解釋端重算（例如 replayRule 對複本呼叫 ForwardAgent.decide）時，AI 會從複本再做一份帶座位陣營的觀察（`linkOwnViewView`）：
+ * 那份要沿用複本借到的抽樣，不然第一次派隊會重新抽、重算出另一隊。只認借過抽樣的上層（`ownViewSharedTo`），
+ * 正常對局裡沒有這種上層，所以決策用的隨機數一個都不動。
+ */
+function inheritedDraws(obs: PlayerObservation): Map<string, Map<string, number>> | undefined {
+  for (const p of ownViewParents(obs)) {
+    if (ownViewSharedTo.has(p)) return ownViewDrawCache.get(p);
+  }
+  return undefined;
+}
 
 /**
  * 解釋端用（決策路徑不呼叫）：讓 `to` 用 `from` 那一手讀的 Round 38 `ownView` 隨機抽樣（第一次派隊前沒有紀錄當種子，是隨機抽的；之後是
@@ -734,6 +749,7 @@ export function shareOwnViewOffsets(from: PlayerObservation, to: PlayerObservati
     if (!draws) { draws = new Map(); ownViewDrawCache.set(from, draws); }
   }
   ownViewDrawCache.set(to, draws);
+  ownViewSharedTo.add(to);
   ownViewOffsetCache.delete(to);
   if (ov) ownViewOffsets(to, ov);
 }

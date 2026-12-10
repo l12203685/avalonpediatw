@@ -368,9 +368,11 @@ const LIVE_SNAPSHOT_EXPLAIN_BUDGET_MS = 1500;
 const SHUTDOWN_EXPLAIN_DRAIN_MS = 8000;
 /** 伺服器更新前來不及算的理由：存檔裡寫這句，不留空白。 */
 const PRACTICE_REASON_LOST = '（伺服器更新前來不及算出這一步的理由）';
+/** 關機前（理由那段等完之後）：還在等追問的「練習被針對」照現況寫掉（不再等理由，還空著的寫「來不及算」），最多等多久。 */
+const SHUTDOWN_EXPLOIT_WRITE_MS = 3000;
 /**
  * 關機前（上面那段等完之後）：打完、理由還在補的練習局，不再等理由，當場存「我的練習局」和語料，最多等多久。
- * 合計：理由 8 秒 + 這裡 5 秒 + 拍照 1.5 秒 + 寫存檔，留在 Render 的 30 秒（index.ts 自己 25 秒就結束）裡面。
+ * 合計：理由 8 秒 + 追問 3 秒 + 這裡 5 秒 + 拍照 1.5 秒 + 寫存檔，留在 Render 的 30 秒（index.ts 自己 25 秒就結束）裡面。
  */
 const SHUTDOWN_END_SAVE_MS = 5000;
 
@@ -386,7 +388,12 @@ function waitAtMost(p: Promise<unknown>, ms: number): Promise<void> {
 /** 理由還是空的那幾步寫明「來不及算」（複本；原本那幾筆不動，跟拍照時一樣）。 */
 function withLostReasons(session: PracticeSession): PracticeSession {
   if (!session.entries.some((e) => e.reason === '')) return session;
-  return { ...session, entries: session.entries.map((e) => (e.reason === '' ? { ...e, reason: PRACTICE_REASON_LOST } : e)) };
+  return { ...session, entries: lostReasonEntries(session.entries) };
+}
+
+/** 同上，只換決策紀錄（複本）。 */
+function lostReasonEntries(entries: readonly PracticeTraceEntry[]): PracticeTraceEntry[] {
+  return entries.map((e) => (e.reason === '' ? { ...e, reason: PRACTICE_REASON_LOST } : e));
 }
 
 /** 學習語料加上罵／誇訊號（沒有就原樣）。 */
@@ -692,13 +699,17 @@ export class GameServer implements LiveSnapshotHost {
 
   /** 寫掉還在記憶體、重啟會丟的：遊戲內回饋（每一局收掉、寫進試算表）、練習局還在等追問的回答。 */
   public async flushPendingWrites(): Promise<void> {
+    const feedback = getInGameFeedback().closeAll();
     // 練習局還沒算的理由：拍照（buildLiveSnapshot，不能等）之前先分段算掉，最多等 SHUTDOWN_EXPLAIN_DRAIN_MS。
-    const jobs: Promise<unknown>[] = [getInGameFeedback().closeAll(), this.practiceExplains.drainAll(SHUTDOWN_EXPLAIN_DRAIN_MS)];
+    await this.practiceExplains.drainAll(SHUTDOWN_EXPLAIN_DRAIN_MS);
+    // 還在等追問的：照現況寫掉，不再等理由（還空著的寫「來不及算」），最多等 SHUTDOWN_EXPLOIT_WRITE_MS——
+    // 後面打完的練習局存檔和拍照一定要輪得到。
+    const exploits: Promise<unknown>[] = [];
     for (const roomId of this.practice.roomIds()) {
       const session = this.practice.get(roomId);
-      if (session?.exploit?.pending) jobs.push(this.flushPracticeExploitPending(session));
+      if (session?.exploit?.pending) exploits.push(this.flushPracticeExploitPending(session, { late: true }));
     }
-    await Promise.allSettled(jobs);
+    await Promise.allSettled([feedback, waitAtMost(Promise.allSettled(exploits), SHUTDOWN_EXPLOIT_WRITE_MS)]);
     // 已經打完的練習局拍照不會存（buildLiveSnapshot 跳過 ended）：理由還沒補完的不等了，當場存。
     await this.finishPracticeEndSavesNow(SHUTDOWN_END_SAVE_MS);
   }
@@ -776,6 +787,8 @@ export class GameServer implements LiveSnapshotHost {
   /** 存好之後：不再收對局動作、機器人不再動；跟存起來的房間說一聲。 */
   public freezeForShutdown(roomIds: readonly string[]): void {
     this.frozen = true;
+    // 拍完照了：還在排隊、還在算的理由都停掉（不再搶存檔的 CPU；之後也不會有人看）。
+    this.practiceExplains.stop();
     for (const roomId of roomIds) this.emitSystemChat(roomId, LIVE_SAVING_TEXT);
   }
 
@@ -4559,9 +4572,19 @@ export class GameServer implements LiveSnapshotHost {
     // 伺服器要關了（finishPracticeEndSavesNow）→ 不等理由，當場做；還空著的理由寫明「來不及算」。
     let late = false;
     let forceNow: () => void = () => undefined;
-    const forced = new Promise<void>((resolve) => { forceNow = (): void => { late = true; resolve(); }; });
+    const forced = new Promise<void>((resolve) => {
+      forceNow = (): void => {
+        if (late) return;
+        late = true;
+        resolve();
+        // 不等了：那個補理由的迴圈也停掉（不再搶關機存檔的 CPU）；這一局已經打完、沒有開新局的話，剩下的也丟掉。
+        this.practiceExplains.cancelFlush(roomId);
+        const now = this.roomManager.getRoom(roomId);
+        if (!now || now.state === 'ended') this.practiceExplains.drop(roomId);
+      };
+    });
     const done = Promise.race([this.practiceExplains.flush(roomId), forced])
-      .then(() => this.finishPracticeGameEnded(roomId, room, late ? withLostReasons(session) : session, capture))
+      .then(() => this.finishPracticeGameEnded(roomId, room, late || this.practiceEndNow ? withLostReasons(session) : session, capture))
       .catch((err: unknown) => {
         console.warn('[practice] game-end follow-up failed:', err instanceof Error ? err.message : 'unknown');
       })
@@ -4683,6 +4706,8 @@ export class GameServer implements LiveSnapshotHost {
           duo: duo ? { ...duo, guestFlagged: [...duo.guestFlagged] } : duo,
         };
         await explainsReady;
+        // 關機中（理由停掉、不等了）：還空著的寫明「來不及算」，不存成空白。
+        if (this.practiceEndNow) sessionAt = withLostReasons(sessionAt);
       }
       const record = buildPracticeGameRecord({ room: roomAt, session: sessionAt, seats, ...(unfinished ? { unfinished: { ...unfinished, at } } : {}) });
       if (duo) record.duo = ownerDuo;
@@ -5125,25 +5150,28 @@ export class GameServer implements LiveSnapshotHost {
   }
 
   /** 等追問的那一則照現況寫掉（追問沒答）。從不丟錯。 */
-  private async flushPracticeExploitPending(session: PracticeSession): Promise<void> {
+  private async flushPracticeExploitPending(session: PracticeSession, opts: { late?: boolean } = {}): Promise<void> {
     const pending = session.exploit?.pending;
     if (!session.exploit || !pending) return;
     session.exploit.pending = null;
-    await this.writePracticeExploitRow(session, { ...pending, followUpAnswer: '', status: 'answered' });
+    await this.writePracticeExploitRow(session, { ...pending, followUpAnswer: '', status: 'answered' }, opts);
   }
 
   /**
    * 寫一列「練習被針對」（有內容的列連同那局的決策紀錄），成功後有內容的也貼管理員頻道。
    * 這局還沒有一列帶自動標記時，這一列帶上（之後清房間就不用再寫「沒回答」）。從不丟錯。
+   * `late`（關機中也算）：不等理由補完，還空著的寫「來不及算」。
    */
   private async writePracticeExploitRow(
     session: Pick<PracticeSession, 'exploit' | 'entries' | 'exploitDecisionsWritten'>,
     answer: Pick<PracticeExploitRow, 'source' | 'choices' | 'text' | 'followUpQuestion' | 'followUpAnswer' | 'status'>,
+    opts: { late?: boolean } = {},
   ): Promise<boolean> {
     const st = session.exploit;
     const sink = this.practiceExploitSink;
     if (!st || !sink) return false;
-    await this.practiceExplains.flush(st.base.traceId);
+    const late = opts.late === true || this.practiceEndNow;
+    if (!late) await this.practiceExplains.flush(st.base.traceId);
     const carriesFlags = !st.flagsRecorded;
     const row: PracticeExploitRow = {
       at: Date.now(),
@@ -5159,7 +5187,7 @@ export class GameServer implements LiveSnapshotHost {
     if (withDecisions) session.exploitDecisionsWritten = true;
     const counter = getPracticeExploitAskCounter();
     try {
-      await sink.appendExploit(row, withDecisions ? [...session.entries] : []);
+      await sink.appendExploit(row, withDecisions ? (late || this.practiceEndNow ? lostReasonEntries(session.entries) : [...session.entries]) : []);
       counter.noteSaved(true);
     } catch (error) {
       counter.noteSaved(false);

@@ -6,6 +6,8 @@
  * - 要用到某一房的理由之前（局後回顧、存檔、回報）：`flush` 把那一房的補完，也是分段做、每一段讓出一次，
  *   同一房同時有好幾個地方要等，共用同一個等待；
  * - 不能等的地方（伺服器更新前拍照）：`flushSync` 只在給定的時間內做，做不完的回報剩幾筆；
+ * - 關機：`drainAll` 只在給定的時間內輪流做（時間到就停，不留還在跑的迴圈）；不等了的那一房 `cancelFlush`（等的人當場放行、迴圈停掉）；
+ *   拍完照 `stop`（全部停掉，之後排進來的也不算）；
  * - 一房排太多（正常一局遠遠不到）：最舊的那筆當場算掉，排隊的筆數不會一直長。
  */
 
@@ -42,7 +44,10 @@ export class PracticeExplainQueue {
   private cursor: string | null = null;
   private scheduled = false;
   private detachedSeq = 0;
-  private readonly flushing = new Map<string, Promise<void>>();
+  /** 正在 `flush` 的房間：等的那個 Promise，和停掉那個迴圈（放行等的人）的函式。 */
+  private readonly flushing = new Map<string, { p: Promise<void>; stop: () => void }>();
+  /** `stop` 之後：不再排、不再算。 */
+  private stopped = false;
   private readonly schedule: (fn: () => void) => void;
   private readonly now: () => number;
   private readonly maxPerRoom: number;
@@ -64,6 +69,7 @@ export class PracticeExplainQueue {
 
   /** 排一筆；一房超過上限就把那一房最舊的當場算掉。 */
   push(job: PracticeExplainJob): void {
+    if (this.stopped) return;
     let list = this.rooms.get(job.roomId);
     if (!list) {
       list = [];
@@ -95,44 +101,70 @@ export class PracticeExplainQueue {
    * 等的時候又排進來的也一起補完。
    */
   flush(roomId: string): Promise<void> {
-    if (!this.rooms.has(roomId)) return this.flushing.get(roomId) ?? Promise.resolve();
     const running = this.flushing.get(roomId);
-    if (running) return running;
-    const p = new Promise<void>((resolve) => {
-      const slice = (): void => {
-        const start = this.now();
-        while (this.rooms.has(roomId)) {
-          this.unit(roomId);
-          if (this.now() - start >= this.sliceMs) break;
-        }
-        if (this.rooms.has(roomId)) {
-          this.schedule(slice);
-          return;
-        }
-        this.flushing.delete(roomId);
-        resolve();
-      };
-      this.schedule(slice);
-    });
-    this.flushing.set(roomId, p);
+    if (running) return running.p;
+    if (this.stopped || !this.rooms.has(roomId)) return Promise.resolve();
+    let release: () => void = () => undefined;
+    const p = new Promise<void>((resolve) => { release = resolve; });
+    let live = true;
+    const entry = {
+      p,
+      stop: (): void => {
+        if (!live) return;
+        live = false;
+        if (this.flushing.get(roomId) === entry) this.flushing.delete(roomId);
+        release();
+      },
+    };
+    const slice = (): void => {
+      if (!live) return;
+      const start = this.now();
+      while (live && this.rooms.has(roomId)) {
+        this.unit(roomId);
+        if (this.now() - start >= this.sliceMs) break;
+      }
+      if (!live) return;
+      if (this.rooms.has(roomId)) {
+        this.schedule(slice);
+        return;
+      }
+      entry.stop();
+    };
+    this.flushing.set(roomId, entry);
+    this.schedule(slice);
     return p;
   }
 
-  /** 全部房間補完，最多等到 `budgetMs` 毫秒（關機前）。回還剩幾筆。 */
+  /**
+   * 不等這一房了（關機時打完的練習局改成當場存）：在等的人當場放行，那個 `flush` 迴圈不再排下一段。
+   * 還沒算的留在佇列裡（呼叫端要丟就再 `drop`）。
+   */
+  cancelFlush(roomId: string): void {
+    this.flushing.get(roomId)?.stop();
+  }
+
+  /** 全部停掉（關機拍完照之後）：在等的都放行、佇列清空、之後排進來的也不算。 */
+  stop(): void {
+    this.stopped = true;
+    this.rooms.clear();
+    for (const f of [...this.flushing.values()]) f.stop();
+  }
+
+  /**
+   * 全部房間輪流補，最多 `budgetMs` 毫秒（關機前）。回還剩幾筆。
+   * 自己一段一段做（每一段讓出一次），時間到就不再排下一段：不經過 `flush`，不會留下還在跑的迴圈或「有人在等」的標記。
+   */
   async drainAll(budgetMs: number): Promise<number> {
     const deadline = this.now() + budgetMs;
-    const ids = [...this.rooms.keys()];
-    const all = Promise.all(ids.map((id) => this.flush(id))).then(() => undefined);
-    await new Promise<void>((resolve) => {
-      let done = false;
-      void all.then(() => { if (!done) { done = true; resolve(); } });
-      const check = (): void => {
-        if (done) return;
-        if (this.now() >= deadline) { done = true; resolve(); return; }
-        setTimeout(check, 20).unref?.();
-      };
-      check();
-    });
+    while (!this.stopped && this.rooms.size > 0 && this.now() < deadline) {
+      const start = this.now();
+      do {
+        const id = this.nextRoom();
+        if (id === null) break;
+        this.unit(id);
+      } while (this.rooms.size > 0 && this.now() < deadline && this.now() - start < this.sliceMs);
+      if (this.rooms.size > 0 && this.now() < deadline) await new Promise<void>((resolve) => { this.schedule(resolve); });
+    }
     return this.pending();
   }
 

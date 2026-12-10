@@ -7,17 +7,19 @@
  * - 複製一份（接上原本的偏移，跟 GameServer 的 snapshotObservation 一樣）算出來也一模一樣；
  * - AI 自己決策讀的那一組偏移（原本的觀察）不受影響；
  * - 走真正的 `agent.act`（AI 會另外做一份帶座位陣營的觀察，在那份上抽）：拍照接到的就是 AI 派隊時讀的那一組；
+ * - 重算理由（replayRule 對複本再做一份帶座位陣營的觀察）沿用複本借到的那一組：第一次派隊重算出同一隊，不誤報「模仿層改寫」；
  * - 只釘隨機抽樣，`keep`（自己派過的人比較放心）照拿掉後的紀錄重算。
  * 觀察都是編的（s1…s10）。
  */
 import { describe, expect, it } from 'vitest';
 import { BayesEvidence, listEvents } from '../ai/explainEvidence';
 import { bayesOptionsOf, bayesRedShare, ownViewOffsets, shareOwnViewOffsets } from '../ai/belief/BayesBelief';
-import { ownViewChain } from '../ai/belief/ownViewLink';
+import { linkOwnViewView, ownViewChain } from '../ai/belief/ownViewLink';
 import { HeuristicAgent } from '../ai/HeuristicAgent';
 import { ForwardAgent } from '../ai/forward/ForwardAgent';
 import { withSeededRandom } from '../ai/benchmark/agreement';
 import { DEFAULT_AGENT_TUNING } from '../ai/AgentTuning';
+import { explainTeamProposal, replayRule } from '../ai/explain';
 import type { PlayerObservation } from '../ai/types';
 
 const IDS = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9', 's10'];
@@ -123,6 +125,43 @@ describe('拿掉一件事重算：每次都一樣', () => {
         expect([...withSeededRandom('z', () => bayesRedShare(snap, opts))]).toEqual([...bayesRedShare(view, opts)]);
       }
     }
+  });
+
+  it('第 1 局第一次派隊：對複本重算理由（replayRule）派出同一隊，不誤報「跟引擎不同」或「模仿層改寫」', () => {
+    const r1 = (): PlayerObservation => leadObs({ currentRound: 1, questResults: [], questHistory: [], voteHistory: [] });
+    for (const seed of ['a', 'b', 'c', 'd', 'e', 'f']) {
+      const agent = new HeuristicAgent('s3', undefined, undefined, TUNING);
+      agent.onGameStart?.(r1());
+      const o = r1();
+      const act = withSeededRandom(`r1|${seed}`, () => agent.act(o));
+      expect(act.type).toBe('team_select');
+      const team = act.type === 'team_select' ? act.teamIds : [];
+      // 練習局拍照（GameServer.snapshotObservation），之後的重算用的是另外的隨機數。
+      const snap = structuredClone(o);
+      shareOwnViewOffsets(o, snap);
+      const replay = withSeededRandom(`replay|${seed}`, () => replayRule(snap, agent, { type: 'team_select', teamIds: [...team] }, { forwardActive: true }));
+      expect(replay?.mismatch, seed).toBe(false);
+      // 帶模仿層的 AI騎士：模仿層沒改決定，白話不能說「這手是模仿」。
+      const snap2 = structuredClone(o);
+      shareOwnViewOffsets(o, snap2);
+      const knight = Object.assign(agent, { residualPolicy: {} });
+      const ex = withSeededRandom(`explain|${seed}`, () => explainTeamProposal(snap2, [...team], knight));
+      expect(ex.plain!.choice, seed).not.toContain('這手是模仿');
+    }
+  });
+
+  it('正常對局（沒有借過抽樣的上層）：AI 另外做的觀察照舊自己抽，決策用的隨機數不變', () => {
+    const ov = bayesOptionsOf(TUNING).ownView!;
+    const o = leadObs({ currentRound: 1, questResults: [], questHistory: [], voteHistory: [] });
+    const a = withSeededRandom('own', () => ownViewOffsets(o, ov))!;
+    const v = { ...o, seatTeam: o.myTeam } as PlayerObservation;
+    linkOwnViewView(o, v);
+    const b = withSeededRandom('own', () => ownViewOffsets(v, ov))!;
+    // 上層 o 自己抽過，但不是借來的：v 不沿用，照同一組隨機數重新抽（跟改之前一樣）。
+    expect(b).not.toBe(a);
+    expect([...b]).toEqual([...a]);
+    const c = withSeededRandom('other', () => ownViewOffsets({ ...o, seatTeam: o.myTeam } as PlayerObservation, ov))!;
+    expect([...c]).not.toEqual([...a]);
   });
 
   it('只釘隨機抽樣：keep 照拿掉後的紀錄重算（拿掉自己派過的隊，那幾家不再被算成比較放心）', () => {

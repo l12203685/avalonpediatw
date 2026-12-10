@@ -173,4 +173,68 @@ describe('PracticeExplainQueue', () => {
     await q.flush('C');
     expect(cDone).toBe(true);
   });
+
+  it('drainAll 時間到：不留還在跑的迴圈、不留「有人在等」，drop／take 照樣清得掉', async () => {
+    const q = new PracticeExplainQueue();
+    let n = 0;
+    const slow: Iterator<void> = {
+      next: (): IteratorResult<void> => {
+        const end = performance.now() + 5;
+        while (performance.now() < end) { /* busy */ }
+        n += 1;
+        return { done: false, value: undefined }; // 怎樣都算不完
+      },
+    };
+    q.push({ roomId: 'A', steps: slow, run: () => undefined });
+    expect(await q.drainAll(40)).toBe(1);
+    expect(q.isFlushing('A')).toBe(false);
+    q.drop('A');
+    expect(q.pending()).toBe(0);
+    const after = n;
+    for (let i = 0; i < 20; i++) await new Promise<void>((r) => { setImmediate(r); });
+    expect(n).toBe(after); // 沒有被放掉的迴圈在背景繼續算
+  });
+
+  it('cancelFlush：在等的人當場放行，那個迴圈不再排下一段；剩下的留著（要丟再 drop）', async () => {
+    const m = manual();
+    const log: string[] = [];
+    const q = new PracticeExplainQueue({ schedule: m.schedule, sliceMs: 0 });
+    const a = job('A', 50, log, 'a');
+    q.push(a);
+    const p = q.flush('A');
+    m.tick();
+    let released = false;
+    void p.then(() => { released = true; });
+    q.cancelFlush('A');
+    await p;
+    expect(released).toBe(true);
+    expect(q.isFlushing('A')).toBe(false);
+    expect(q.pending('A')).toBe(1);
+    q.drop('A');
+    expect(q.pending()).toBe(0);
+    const before = log.length;
+    while (m.tick());
+    expect(log.length).toBe(before);
+    expect(a.done()).toBe(false);
+  });
+
+  it('stop：在等的都放行、佇列清空，之後排進來的也不算', async () => {
+    const m = manual();
+    const log: string[] = [];
+    const q = new PracticeExplainQueue({ schedule: m.schedule });
+    q.push(job('A', 50, log, 'a'));
+    q.push(job('B', 50, log, 'b'));
+    const pa = q.flush('A');
+    q.stop();
+    await pa;
+    expect(q.pending()).toBe(0);
+    expect(q.isFlushing('A')).toBe(false);
+    const c = job('C', 1, log, 'c');
+    q.push(c);
+    await q.flush('C');
+    expect(await q.drainAll(1000)).toBe(0);
+    while (m.tick());
+    expect(c.done()).toBe(false);
+    expect(log.filter((x) => x.startsWith('c'))).toEqual([]);
+  });
 });
