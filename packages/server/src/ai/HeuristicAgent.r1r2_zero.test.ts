@@ -348,7 +348,10 @@ describe('production path (ForwardAgent) · R1–R2 anomaly votes only where the
   /** The documented exceptions, by the rule the vote came from (the decision trace of a shadow replay). */
   function allowed(a: Anomaly): boolean {
     // 派西 1-1 外灑：隊長對自己的隊投贊成（Edward 2026-12-10「當然是全套用」）。
-    if (a.spillLeader) return a.role === 'percival' && a.kind === 'outer white' && a.round === 1 && a.attempt === 1;
+    if (a.spillLeader) {
+      return a.players === 10 && a.role === 'percival' && a.kind === 'outer white' && a.round === 1 && a.attempt === 1
+        && a.rule.includes('leader approves its own team');
+    }
     if (a.rule.includes('D3 stage 1')) return a.role === 'loyal' && a.kind === 'outer white';
     if (a.rule.includes('D3 stage 2')) return (a.role === 'merlin' || a.role === 'percival') && a.kind === 'outer white';
     if (a.rule === CONSENSUS) return a.players === 10 && a.kind === 'inner black' && ['loyal', 'percival', 'merlin'].includes(a.role);
@@ -412,7 +415,7 @@ describe('production path (ForwardAgent) · R1–R2 anomaly votes only where the
     expect(bad.length, `${bad.length} R1–R2 anomaly vote(s) outside the documented exceptions (${players} players):\n${show}`).toBe(0);
     // 第 1 局沒有任何公開資訊可以支持異常票：這批固定種子裡一張都不該有（梅林的 R1 外白就是 Issue #488 B）。
     // 唯一例外：派西隊長對自己 1-1 外灑的隊投贊成（Edward 2026-12-10「先決定要不要外灑」「當然是全套用」）。
-    expect(anomalies.filter((a) => a.round === 1 && (a.role === 'merlin' || a.role === 'percival') && !a.spillLeader)).toEqual([]);
+    expect(anomalies.filter((a) => a.round === 1 && (a.role === 'merlin' || a.role === 'percival') && !(a.players === 10 && a.spillLeader))).toEqual([]);
   }, 600_000);
 });
 

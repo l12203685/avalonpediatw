@@ -7,7 +7,7 @@ import { DEFAULT_AGENT_TUNING, describeAgentTuning, parseTuningFlag } from './Ag
 import { HeuristicAgent } from './HeuristicAgent';
 import { withSeededRandom } from './benchmark/agreement';
 import {
-  PERCIVAL_R1_SPILL_BASE, PERCIVAL_R1_SPILL_BEHIND, isPercivalR1SpillLeaderVote, percivalR1LeadApplies, percivalR1Pick, percivalR1SpillProb,
+  PERCIVAL_R1_SPILL_BASE, PERCIVAL_R1_SPILL_FAR, PERCIVAL_R1_SPILL_NEAR, isPercivalR1SpillLeaderVote, percivalR1LeadApplies, percivalR1Pick, percivalR1SpillProb,
   sandwichesThumb,
 } from './PercivalR1Lead';
 import type { PlayerObservation, VoteRecord } from './types';
@@ -50,6 +50,9 @@ describe('percivalR1Seats: switch', () => {
     expect(percivalR1LeadApplies(t, lead(['P4', 'P8'], { myRole: 'loyal' }))).toBe(false);
     expect(percivalR1LeadApplies(t, lead(['P4', 'P8'], { playerCount: 9, allPlayerIds: IDS.slice(0, 9) }))).toBe(false);
     expect(percivalR1LeadApplies(t, lead(['P4', 'P8'], { gamePhase: 'team_vote' }))).toBe(false);
+    expect(percivalR1LeadApplies(t, lead(['P4', 'P8'], { currentLeader: 'P2' }))).toBe(false);
+    expect(percivalR1LeadApplies(t, lead(['P4', 'P8'], { failCount: 1 }))).toBe(false);
+    expect(percivalR1LeadApplies(t, lead(['P4', 'P4']))).toBe(false);
   });
 });
 
@@ -88,19 +91,26 @@ describe('Spot 1（派西 1 家、姆指 4、8、1-1 隊長）', () => {
   });
 });
 
-describe('外灑 by thumb position', () => {
-  it('both thumbs in the next three seats → never 外灑', () => {
-    for (const th of [['P2', 'P3'], ['P2', 'P4'], ['P3', 'P4']] as [string, string][]) {
-      expect(percivalR1SpillProb([IDS.indexOf(th[0]), IDS.indexOf(th[1])])).toBe(0);
-      for (const t of teams(th, 120)) expect(t).toContain('P1');
-    }
+describe('外灑 by thumb position（Edward：「外灑可能性 B 最高，A 次之，C 最低」）', () => {
+  const rate = (th: [string, string], seeds: number): number => teams(th, seeds).filter((t) => !t.includes('P1')).length / seeds;
+
+  it('rule: both thumbs in the next three seats 20%, both in the previous three 3%, otherwise 10%', () => {
+    expect(PERCIVAL_R1_SPILL_NEAR).toBe(0.2);
+    expect(PERCIVAL_R1_SPILL_FAR).toBe(0.03);
+    expect(PERCIVAL_R1_SPILL_BASE).toBe(0.1);
+    for (const o of [[1, 2], [1, 3], [2, 3]] as [number, number][]) expect(percivalR1SpillProb(o)).toBe(PERCIVAL_R1_SPILL_NEAR);
+    for (const o of [[7, 8], [7, 9], [8, 9]] as [number, number][]) expect(percivalR1SpillProb(o)).toBe(PERCIVAL_R1_SPILL_FAR);
+    for (const o of [[3, 7], [1, 9], [3, 4], [6, 7]] as [number, number][]) expect(percivalR1SpillProb(o)).toBe(PERCIVAL_R1_SPILL_BASE);
   });
 
-  it('both thumbs in the previous three seats → 20%; otherwise 10%', () => {
-    expect(percivalR1SpillProb([7, 9])).toBe(PERCIVAL_R1_SPILL_BEHIND);
-    expect(percivalR1SpillProb([3, 7])).toBe(PERCIVAL_R1_SPILL_BASE);
-    expect(PERCIVAL_R1_SPILL_BEHIND).toBe(0.2);
-    expect(PERCIVAL_R1_SPILL_BASE).toBe(0.1);
+  it('B（姆指 2、3）> A（姆指 4、8）> C（姆指 9、0）on the production path', () => {
+    const b = rate(['P2', 'P3'], 400);
+    const a = rate(['P4', 'P8'], 400);
+    const c = rate(['P9', 'P10'], 400);
+    expect(b).toBeGreaterThan(a);
+    expect(a).toBeGreaterThan(c);
+    expect(b).toBeGreaterThan(0.12);
+    expect(c).toBeLessThan(0.07);
   });
 
   it('every thumb pair: no thumb, no sandwich, right size (pure picker, 60 draws each)', () => {
@@ -134,6 +144,10 @@ describe('the leader vote on his own 外灑 team', () => {
     expect(isPercivalR1SpillLeaderVote(o)).toBe(true);
     expect(isPercivalR1SpillLeaderVote({ ...o, proposedTeam: ['P1', 'P3', 'P6'] })).toBe(false);
     expect(isPercivalR1SpillLeaderVote({ ...o, myRole: 'loyal' })).toBe(false);
+    expect(isPercivalR1SpillLeaderVote({ ...o, gamePhase: 'team_select', proposedTeam: [] })).toBe(false);
+    expect(isPercivalR1SpillLeaderVote({ ...o, proposedTeam: [] })).toBe(false);
+    expect(isPercivalR1SpillLeaderVote({ ...o, playerCount: 9, allPlayerIds: IDS.slice(0, 9) })).toBe(false);
+    expect(isPercivalR1SpillLeaderVote({ ...o, knownWizards: ['P4'] })).toBe(false);
     const a = new HeuristicAgent('P1').act(o);
     expect(a).toEqual({ type: 'team_vote', vote: true });
   });

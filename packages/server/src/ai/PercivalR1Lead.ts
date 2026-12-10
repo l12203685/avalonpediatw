@@ -15,8 +15,11 @@
  * 座位用相對自己的位移寫（+1 = 下一個隊長，+9 = 上家）。Spot 1 的 2、5、0 = +1、+4、+9。規則：
  *   - 硬規則：不派姆指；不同時派同一根姆指的兩側鄰座（夾姆指；姆指在 +1／+9 時自己也算鄰座）；1-1 的固定無腦組合
  *     （`r1p1ComboOk`）不派。
- *   - 外灑的機率：基準 10%（實測：Edward 1-1 當隊長外灑 28%、強者 10%、強者派西 4%；取 10%）；兩根姆指都在上家 3 位（+7..+9）
- *     提高到 20%（強者實測 2/13）；兩根都在下家 3 位（+1..+3）0%（強者實測 0/10）。
+ *   - 外灑的機率：基準 10%（實測：Edward 1-1 當隊長外灑 28%、強者 10%、強者派西 4%；取 10%）。姆指越緊接在自己後面（越早輪到
+ *     他們派）外灑越高：兩根都在下家 3 位（+1..+3）20%、兩根都在上家 3 位（+7..+9，最後才輪到）3%、其他 10%。
+ *     Edward 2026-12-10（「追問：姆指位置與外灑」，A 姆指 4、8／B 姆指 2、3／C 姆指 9、0）：「我沒辦法直接說外灑幾成，
+ *     但外灑想傳遞的資訊跟邏輯還有思考想法方式，都是跟 Spot 1 那邊講的相同」「外灑可能性 B 最高，A 次之，C 最低」。
+ *     （第一版照強者資料做成相反方向；那兩格只有 n=10、n=13，以 Edward 為準。）
  *   - 不外灑：自己＋兩人；+1 權重最低、其次 +4、+9（Edward 的順序「4、8 ＞ 2 ≧ 5 ≧ 0」）；強者最常見的「自己＋+3＋+6」在不衝突時加權。
  *   - 外灑：三人都不是自己、不是姆指；+1 低權重，+4／+9（指向 5／0 的強訊號）低權重；同一根姆指的鄰座最多一個。
  * 用 `Math.random`（`withSeededRandom` 下可重現）。最後一步仍是 `enforceIronRules`（`HeuristicAgent.act`）。
@@ -33,11 +36,13 @@ export const percivalR1LeadStats = { decisions: 0, spill: 0, noCandidate: 0 };
 
 /** 外灑的基準機率（強者 1-1 當隊長外灑 10%）。 */
 export const PERCIVAL_R1_SPILL_BASE = 0.1;
-/** 兩根姆指都在上家 3 位（+7..+9）時的外灑機率。 */
-export const PERCIVAL_R1_SPILL_BEHIND = 0.2;
+/** 兩根姆指都在下家 3 位（+1..+3，緊接在後、馬上輪到他們派）時的外灑機率（Edward：B 最高）。 */
+export const PERCIVAL_R1_SPILL_NEAR = 0.2;
+/** 兩根姆指都在上家 3 位（+7..+9，最後才輪到他們派）時的外灑機率（Edward：C 最低）。 */
+export const PERCIVAL_R1_SPILL_FAR = 0.03;
 
-/** 不外灑時每個位移的權重（沒列的 = 1）。+3、+6 = 強者最常見的組合。 */
-export const PERCIVAL_R1_SELF_WEIGHTS: Readonly<Record<number, number>> = { 1: 0.08, 3: 1.6, 4: 0.12, 6: 1.6, 9: 0.1 };
+/** 不外灑時每個位移的權重（沒列的 = 1）。+1 ≦ +4 ≦ +9 照 Edward「4、8 ＞ 2 ≧ 5 ≧ 0」（越不會派權重越低）；+3、+6 = 強者最常見的組合。 */
+export const PERCIVAL_R1_SELF_WEIGHTS: Readonly<Record<number, number>> = { 1: 0.08, 3: 1.6, 4: 0.1, 6: 1.6, 9: 0.1 };
 /** 外灑時每個位移的權重（沒列的 = 1）。 */
 export const PERCIVAL_R1_SPILL_WEIGHTS: Readonly<Record<number, number>> = { 1: 0.1, 4: 0.15, 9: 0.15 };
 
@@ -49,12 +54,15 @@ export function percivalR1LeadApplies(tuning: Readonly<Partial<AgentTuning>>, ob
     && (obs.seatTeam ?? obs.myTeam) === 'good'
     && obs.publicLoyalView !== true
     && obs.gamePhase === 'team_select'
+    && obs.currentLeader === obs.myPlayerId
     && (obs.currentRound ?? 1) === 1
+    && (obs.failCount ?? 0) === 0
     && (obs.voteHistory ?? []).length === 0
     && obs.playerCount === 10
     && obs.allPlayerIds.length === 10
     && obs.allPlayerIds.includes(obs.myPlayerId)
     && thumbs.length === 2
+    && thumbs[0] !== thumbs[1]
     && thumbs.every((id) => id !== obs.myPlayerId && obs.allPlayerIds.includes(id));
 }
 
@@ -66,10 +74,10 @@ export function thumbOffsets(obs: PlayerObservation): [number, number] {
   return [a, b];
 }
 
-/** 外灑的機率（只看姆指位置）。 */
+/** 外灑的機率（只看姆指位置）：姆指越早輪到派（越緊接在自己後面）越高——B（+1..+3）＞ A（其他）＞ C（+7..+9）。 */
 export function percivalR1SpillProb(offsets: readonly [number, number]): number {
-  if (offsets.every((o) => o >= 1 && o <= 3)) return 0;
-  if (offsets.every((o) => o >= 7 && o <= 9)) return PERCIVAL_R1_SPILL_BEHIND;
+  if (offsets.every((o) => o >= 1 && o <= 3)) return PERCIVAL_R1_SPILL_NEAR;
+  if (offsets.every((o) => o >= 7 && o <= 9)) return PERCIVAL_R1_SPILL_FAR;
   return PERCIVAL_R1_SPILL_BASE;
 }
 
@@ -134,11 +142,23 @@ export function percivalR1LeadTeam(tuning: Readonly<Partial<AgentTuning>>, obs: 
   return { type: 'team_select', teamIds: pick.offsets.map(idOf) };
 }
 
-/** 這一票是不是「派西隊長對自己 1-1 外灑的隊投贊成」（R1–R2 零異常票的唯一例外，`HeuristicAgent.r1r2_zero.test.ts`）。 */
+/**
+ * 這一票是不是「派西隊長對自己 1-1 外灑的隊投贊成」（R1–R2 零異常票的唯一例外，`HeuristicAgent.r1r2_zero.test.ts`）。
+ * 條件和 `percivalR1LeadApplies` 對齊（10 人、藍方、兩根姆指、1-1），只是階段換成投票、而且隊上有人但沒有自己。
+ */
 export function isPercivalR1SpillLeaderVote(obs: PlayerObservation): boolean {
+  const thumbs = obs.knownWizards ?? [];
+  const team = obs.proposedTeam ?? [];
   return obs.myRole === 'percival'
+    && (obs.seatTeam ?? obs.myTeam) === 'good'
+    && obs.gamePhase === 'team_vote'
     && obs.currentLeader === obs.myPlayerId
     && (obs.currentRound ?? 1) === 1
+    && (obs.failCount ?? 0) === 0
     && (obs.voteHistory ?? []).length === 0
-    && !(obs.proposedTeam ?? []).includes(obs.myPlayerId);
+    && obs.playerCount === 10
+    && obs.allPlayerIds.length === 10
+    && thumbs.length === 2
+    && team.length > 0
+    && !team.includes(obs.myPlayerId);
 }

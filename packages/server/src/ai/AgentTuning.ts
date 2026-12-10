@@ -2001,7 +2001,7 @@ export interface AgentTuning extends ConsensusTuningRB {
   percivalLinesFresh: number;
   /**
    * 派西 1-1 當隊長的派法（2026-12-10，`PercivalR1Lead.ts`，校正紀錄 `docs/ai/PERCIVAL_CALIBRATION.md`；Edward「當然是全套用」→ **預設開**）：
-   * 10 人局、藍方派西、兩根姆指、第 1 局第 1 次提議。絕不派姆指；外灑（自己不上）基準 10%，兩根姆指都在上家 3 位 20%、都在下家 3 位 0%；
+   * 10 人局、藍方派西、兩根姆指、第 1 局第 1 次提議。絕不派姆指；外灑（自己不上）基準 10%，兩根姆指都在下家 3 位 20%、都在上家 3 位 3%（Edward：姆指越早輪到派越常外灑）；
    * 下一個隊長（+1）、+4、+9 低權重；不同時派夾住同一根姆指的兩側鄰座；不外灑時偏好強者最常見的「自己＋+3＋+6」。0 = 關、1 = 開。
    */
   percivalR1Seats: number;
