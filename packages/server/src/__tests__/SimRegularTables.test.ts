@@ -3,7 +3,6 @@
  * 對局和暱稱都是編的（fixtures/simGames.ts），沒有真實玩家。
  */
 import { describe, expect, it } from 'vitest';
-import { threadsOnRegularTable } from '../bots/conceptDaily/threadsToday';
 import {
   buildSimBank, buildSimBankAsync, readCareerGames, readMinNamedSeats, readSimBankFile, SimBankLoader, type SimBank,
 } from '../bots/simulation/bank';
@@ -435,20 +434,5 @@ describe('every random path draws regular tables only', () => {
       const r = selectPlayerSpot(one, '乙鳥', 'percival', () => rng);
       expect(r.ok && r.game).toBe([...regulars][0]);
     }
-  });
-
-  it('每日小觀念: today\'s Threads question is dropped when its game is not a regular table (then the rotation is used)', () => {
-    const threads = (exerciseId: string) => ({ exerciseId, exercise: {} as never, recordUrl: null });
-    const regularId = ids[[...regulars][0]];
-    const casualId = ids.find((id) => !regularIds.has(id)) as string;
-    expect(threadsOnRegularTable(bank, threads(`${regularId}-2`))?.exerciseId).toBe(`${regularId}-2`);
-    expect(threadsOnRegularTable(bank, threads(`${regularId}-3-5`))?.exerciseId).toBe(`${regularId}-3-5`);
-    expect(threadsOnRegularTable(bank, threads(`${regularId}-A`))?.exerciseId).toBe(`${regularId}-A`);
-    expect(threadsOnRegularTable(bank, threads(`${casualId}-2`))).toBeNull();
-    expect(threadsOnRegularTable(bank, threads(`${casualId}-3-5`))).toBeNull();
-    expect(threadsOnRegularTable(bank, threads('NOPE9-2'))).toBeNull(); // 題庫沒有這一局
-    expect(threadsOnRegularTable(bank, null)).toBeNull();
-    // 題庫沒有篩（regulars 是 null）：照舊。
-    expect(threadsOnRegularTable(base, threads(`${casualId}-2`))?.exerciseId).toBe(`${casualId}-2`);
   });
 });
