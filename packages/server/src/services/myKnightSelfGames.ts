@@ -15,7 +15,8 @@
  *   - 每一個決定之前讓出事件迴圈（setImmediate）；有真人在打（正式局、練習局）時每個決定之前再等「上一段算了多久」
  *     （15–500ms，最多用一半 CPU），每局之間等 `MY_KNIGHT_BUSY_GAP_MS`，讓正式局優先。單一個決定沒辦法再切
  *     （引擎派一次隊在忙碌的主機上最長量到約 0.5 秒，跟正式局裡機器人做一次決定一樣）。
- *   - 記憶體保護：每局開打前看 RSS，超過 `MY_KNIGHT_SELF_MAX_RSS_MB`（預設跟 `SELFPLAY_MAX_RSS_MB` 一樣 380MB，
+ *   - 記憶體保護：每局開打前看 RSS 與 V8 heap（heap 用量到上限的 `MY_KNIGHT_SELF_MAX_HEAP_PCT`%，預設跟
+ *     `SELFPLAY_MAX_HEAP_PCT` 一樣 70，也算太高）。RSS：超過 `MY_KNIGHT_SELF_MAX_RSS_MB`（預設跟 `SELFPLAY_MAX_RSS_MB` 一樣 380MB，
  *     Render 免費機 512MB）就等 `MY_KNIGHT_RSS_WAIT_MS` 再看；連續等 `MY_KNIGHT_RSS_MAX_WAITS` 次還是太高 → 這一批停在這裡
  *     （已經打完的局照樣留著、照樣要看完）。
  *
@@ -44,6 +45,7 @@ import type { PracticeFlagRow, PracticeFlagSink } from '../practice/PracticeRepo
 import { sanitizeFlagNote } from '../practice/PracticeSessions';
 import { defaultKnightOf, practiceHistorySource } from './practiceKnightTraining';
 import { getPlayerKnightsStore, type PlayerKnightRecord, type PlayerKnightsStore } from './playerKnightsStore';
+import { isHeapOverLimit, parseHeapPct, readHeapStats, type HeapStats } from './heapPressure';
 
 /** 一批固定幾局。 */
 export const MY_KNIGHT_BATCH_SIZE = 10;
@@ -69,6 +71,11 @@ function rssLimitMb(env: NodeJS.ProcessEnv = process.env): number {
   return Number.isFinite(raw) && raw >= 128 && raw <= 4096 ? Math.round(raw) : 380;
 }
 
+/** V8 heap 用量門檻（百分比）：沒另外設就跟背景自我對戰同一個（`SELFPLAY_MAX_HEAP_PCT`，預設 70）。 */
+function heapLimitPct(env: NodeJS.ProcessEnv = process.env): number {
+  return parseHeapPct(env.MY_KNIGHT_SELF_MAX_HEAP_PCT ?? env.SELFPLAY_MAX_HEAP_PCT);
+}
+
 export interface MyKnightSelfDeps {
   store?: PlayerKnightsStore;
   history?: () => PracticeHistoryStore | null;
@@ -78,6 +85,9 @@ export interface MyKnightSelfDeps {
   activity?: () => number;
   rssBytes?: () => number;
   maxRssMb?: number;
+  /** V8 heap 用量與上限（bytes）；沒給就讀 `v8.getHeapStatistics()`。 */
+  heapStats?: () => HeapStats;
+  maxHeapPct?: number;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
   yieldLoop?: () => Promise<void>;
@@ -309,6 +319,8 @@ async function runBatch(job: Job, run: Running): Promise<void> {
   const activity = deps.activity ?? globalDeps.activity ?? ((): number => 0);
   const rss = deps.rssBytes ?? ((): number => process.memoryUsage().rss);
   const maxRss = (deps.maxRssMb ?? rssLimitMb()) * 1024 * 1024;
+  const heapStats = deps.heapStats ?? readHeapStats;
+  const maxHeapPct = deps.maxHeapPct ?? heapLimitPct();
   const play = deps.play ?? playMyKnightSelfGame;
   const now = deps.now ?? Date.now;
   let lastResume = Date.now();
@@ -320,7 +332,8 @@ async function runBatch(job: Job, run: Running): Promise<void> {
   };
   for (let i = 1; i <= MY_KNIGHT_BATCH_SIZE; i++) {
     let waits = 0;
-    while (rss() >= maxRss) {
+    // RSS 太高或 V8 heap 快滿都等（heap 上限比 RSS 上限低的機器上，只看 RSS 擋不到 heap 爆掉）。
+    while (rss() >= maxRss || isHeapOverLimit(heapStats(), maxHeapPct)) {
       if (waits >= MY_KNIGHT_RSS_MAX_WAITS) {
         lastNote.set(job.uid, 'memory');
         console.warn('[my-knight-self] batch stopped: memory stayed high');

@@ -353,6 +353,32 @@ describe('排程：整台一次一批、看完門檻、記憶體、放慢', () =
     expect(MY_KNIGHT_RSS_MAX_WAITS).toBeGreaterThan(0);
   });
 
+  it('V8 heap 快滿（RSS 還很低）：一樣等；一直太高就停在這裡', async () => {
+    const MB = 1024 * 1024;
+    let checks = 0;
+    const sleeps: number[] = [];
+    const { app, history } = setup({
+      rssBytes: () => 300 * MB,
+      maxHeapPct: 70,
+      heapStats: () => { checks++; return { usedBytes: (checks <= 2 ? 200 : 120) * MB, limitBytes: 259 * MB }; },
+      sleep: async (ms) => { sleeps.push(ms); },
+    });
+    await claimAndApprove(app, 'uid-alice', twoPlayerIds()[0]);
+    expect((await request(app).post('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-alice')}`)).status).toBe(202);
+    await myKnightSelfIdle();
+    expect(sleeps.filter((ms) => ms === 30_000)).toHaveLength(2);
+    expect(await history.listMyKnightSelf(history.ownerKeyOf('uid-alice'))).toHaveLength(10);
+
+    resetMyKnightSelfForTests();
+    const stuck = setup({ rssBytes: () => 300 * MB, maxHeapPct: 70, heapStats: () => ({ usedBytes: 200 * MB, limitBytes: 259 * MB }) });
+    await claimAndApprove(stuck.app, 'uid-alice', twoPlayerIds()[0]);
+    expect((await request(stuck.app).post('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-alice')}`)).status).toBe(202);
+    await myKnightSelfIdle();
+    const st = await myKnightSelfStatus('uid-alice', stuck.deps);
+    expect(st.lastNote).toBe('memory');
+    expect(st.games).toHaveLength(0);
+  });
+
   it('有真人在打：每個決定之前多等；沒人時只讓出', async () => {
     const sleeps: number[] = [];
     let yields = 0;

@@ -101,6 +101,8 @@ SETENV_ALLOWLIST: dict[str, str] = {
     "SELFPLAY_BACKOFF_BASE_MS": "self-play error backoff start, ms",
     "SELFPLAY_BACKOFF_MAX_MS": "self-play error backoff ceiling, ms",
     "SELFPLAY_MAX_RSS_MB": "self-play pauses above this process memory, MB",
+    "SELFPLAY_MAX_HEAP_PCT": "self-play pauses when the V8 heap is this full, percent of its limit (30-95, default 70)",
+    "MY_KNIGHT_SELF_MAX_HEAP_PCT": "same threshold for the my-knight self-games loop (30-95, default SELFPLAY_MAX_HEAP_PCT)",
     "SELFPLAY_MAX_GAMES_PER_HOUR": "self-play hourly game cap",
     "SELFPLAY_MAX_GAMES_PER_DAY": "self-play daily game cap",
     "AI_CORPUS_MAX_MEMORY_RECORDS": "AI learning corpus: records kept in memory",

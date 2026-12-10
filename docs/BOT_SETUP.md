@@ -742,6 +742,8 @@ const token = 'secret_token'
 | `SELFPLAY_BACKOFF_BASE_MS` | [`ai/SelfPlayScheduler.ts`](../packages/server/src/ai/SelfPlayScheduler.ts) | 15000 | 否 | **原文件未提及** |
 | `SELFPLAY_BACKOFF_MAX_MS` | [`ai/SelfPlayScheduler.ts`](../packages/server/src/ai/SelfPlayScheduler.ts) | 600000 | 否 | **原文件未提及** |
 | `SELFPLAY_MAX_RSS_MB` | [`ai/SelfPlayScheduler.ts`](../packages/server/src/ai/SelfPlayScheduler.ts) | 380 | 否 | **原文件未提及** |
+| `SELFPLAY_MAX_HEAP_PCT` | [`ai/SelfPlayScheduler.ts`](../packages/server/src/ai/SelfPlayScheduler.ts) | 70（V8 heap 用量占上限的百分比，30–95） | 否 | **原文件未提及** |
+| `MY_KNIGHT_SELF_MAX_HEAP_PCT` | [`services/myKnightSelfGames.ts`](../packages/server/src/services/myKnightSelfGames.ts) | 沒設就用 `SELFPLAY_MAX_HEAP_PCT`（30–95） | 否 | **原文件未提及** |
 | `SELFPLAY_MAX_GAMES_PER_HOUR` | [`ai/SelfPlayScheduler.ts`](../packages/server/src/ai/SelfPlayScheduler.ts) | 60 | 否 | **原文件未提及** |
 | `SELFPLAY_MAX_GAMES_PER_DAY` | [`ai/SelfPlayScheduler.ts`](../packages/server/src/ai/SelfPlayScheduler.ts) | 600 | 否 | **原文件未提及** |
 | `GMAIL_SMTP_USER` | [`services/mailer.ts`](../packages/server/src/services/mailer.ts) | 未設回退 GMAIL_USER | 否 | **原文件未提及** |

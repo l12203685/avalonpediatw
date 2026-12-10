@@ -254,6 +254,87 @@ describe('SelfPlaySchedulerController — human yield, memory cap, quotas & back
     expect(resumed.pausedReason).toBeNull();
   });
 
+  it('pauses on V8 heap pressure even when RSS is far below the RSS cap', async () => {
+    const MB = 1024 * 1024;
+    let heapUsedMb = 200;
+    let gamesStarted = 0;
+    const scheduler = new SelfPlaySchedulerController({
+      gamesPerBatch: 3,
+      maxRssMb: 380,
+      maxHeapPct: 70,
+      memoryCooldownMs: 30_000,
+      isStorageReady: () => true,
+      getActiveHumanRooms: () => 0,
+      // The production crash shape: RSS ~310MB never reaches the 380MB cap.
+      getRssBytes: () => 310 * MB,
+      getHeapStats: () => ({ usedBytes: heapUsedMb * MB, limitBytes: 259 * MB }),
+      yieldLoop: async () => {},
+      runSingleGame: async () => {
+        gamesStarted += 1;
+        // Heap fills up while game #2 runs -> game #3 must not start.
+        if (gamesStarted === 2) heapUsedMb = 190;
+        return { roomId: `AI-HEAP-${gamesStarted}`, winner: 'good', rounds: 3, playerCount: 5, eventCount: 20, persisted: true };
+      },
+    });
+
+    // 200/259 = 77% >= 70% -> paused before the batch, counted in memoryPauses
+    const paused = await scheduler.runOneBatch();
+    expect(paused.gamesRun).toBe(0);
+    expect(paused.pausedReason).toBe('memory_limit');
+    expect(paused.nextDelayMs).toBe(30_000);
+    expect(scheduler.getStatus().memoryPauses).toBe(1);
+
+    // /health numbers
+    const mem = scheduler.getStatus().memory;
+    expect(mem).toMatchObject({ rssMb: 310, maxRssMb: 380, heapUsedMb: 200, heapLimitMb: 259, maxHeapPct: 70 });
+
+    // 150/259 = 58% -> runs; heap crosses the line mid-batch -> stops after game #2
+    heapUsedMb = 150;
+    const resumed = await scheduler.runOneBatch();
+    expect(resumed.gamesRun).toBe(2);
+    expect(resumed.pausedReason).toBe('memory_limit');
+    expect(scheduler.getStatus().memoryPauses).toBe(2);
+
+    // Exactly at the threshold pauses (>=); just below runs; an unreadable limit never blocks
+    const at = (usedBytes: number, limitBytes: number): boolean => {
+      const s = new SelfPlaySchedulerController({
+        maxHeapPct: 70,
+        isStorageReady: () => true,
+        getRssBytes: () => 100 * MB,
+        getHeapStats: () => ({ usedBytes, limitBytes }),
+      });
+      return s.checkGuard().allowed;
+    };
+    expect(at(70 * MB, 100 * MB)).toBe(false);
+    expect(at(69 * MB, 100 * MB)).toBe(true);
+    expect(at(500 * MB, 0)).toBe(true);
+  });
+
+  it('spreads the hourly quota: the next batch waits games x (1h / hourly cap), never less than the cooldown', async () => {
+    const run = async (opts: { gamesPerBatch: number; maxGamesPerHour: number; batchCooldownMs: number }): Promise<number> => {
+      const scheduler = new SelfPlaySchedulerController({
+        ...opts,
+        maxGamesPerDay: 10_000,
+        isStorageReady: () => true,
+        getActiveHumanRooms: () => 0,
+        getRssBytes: () => 150 * 1024 * 1024,
+        getHeapStats: () => ({ usedBytes: 50, limitBytes: 100 }),
+        yieldLoop: async () => {},
+        runSingleGame: async () => ({ roomId: 'AI-PACE', winner: 'good', rounds: 3, playerCount: 5, eventCount: 20, persisted: true }),
+      });
+      const out = await scheduler.runOneBatch();
+      expect(out.gamesPersisted).toBe(opts.gamesPerBatch);
+      return out.nextDelayMs;
+    };
+
+    // Production defaults: 3 games per batch, 60/hr -> 3 minutes, not the 15s cooldown
+    expect(await run({ gamesPerBatch: 3, maxGamesPerHour: 60, batchCooldownMs: 15_000 })).toBe(180_000);
+    // A large hourly cap leaves the cooldown in charge
+    expect(await run({ gamesPerBatch: 3, maxGamesPerHour: 5000, batchCooldownMs: 15_000 })).toBe(15_000);
+    // A longer operator-set cooldown still wins
+    expect(await run({ gamesPerBatch: 1, maxGamesPerHour: 60, batchCooldownMs: 300_000 })).toBe(300_000);
+  });
+
   it('enforces hourly and daily write quotas and resumes after window rollover', async () => {
     let nowMs = 1_700_000_000_000;
     const scheduler = new SelfPlaySchedulerController({
