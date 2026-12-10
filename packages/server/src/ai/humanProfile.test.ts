@@ -15,6 +15,7 @@ import {
 } from './humanProfile';
 import { GameServer, opponentTypeForRoom } from '../socket/GameServer';
 import { SIM_OPPONENT } from '../bots/simulation/aiRead';
+import { createKnightAgent, listKnights } from '../arena/knights';
 
 afterEach(() => { vi.unstubAllEnvs(); });
 
@@ -105,13 +106,14 @@ describe('one baseline, small per-opponent adjustments', () => {
         expect(PROFILE_KEYS).not.toContain(k);
         expect(PRACTICE_ROOM_KEYS).not.toContain(k);
       }
-      // B and C are for practice rooms only (below): a plain human table keeps them off.
+      // B and C (and loneRedR1Card99, #495) are for practice rooms only (below): a plain human table keeps them off.
       expect(t.engineCopyGuard98).toBe(0);
       expect(t.neiHeiRepeat98).toBe(0);
+      expect(t.loneRedR1Card99).toBe(0);
     }
   });
-  it('round 98 B, C (#406): practice rooms add engineCopyGuard98=0.9 and neiHeiRepeat98=1 on top of the table reading; nothing else', () => {
-    expect(PRACTICE_ROOM_READING).toEqual({ engineCopyGuard98: 0.9, neiHeiRepeat98: 1 });
+  it('round 98 B, C (#406) and loneRedR1Card99 (#495): practice rooms add engineCopyGuard98=0.9, neiHeiRepeat98=1, loneRedR1Card99=1 on top of the table reading; nothing else', () => {
+    expect(PRACTICE_ROOM_READING).toEqual({ engineCopyGuard98: 0.9, neiHeiRepeat98: 1, loneRedR1Card99: 1 });
     expect(Object.keys(PRACTICE_ROOM_READING).sort()).toEqual([...PRACTICE_ROOM_KEYS].sort());
     for (const k of PRACTICE_ROOM_KEYS) {
       expect(DEFAULT_AGENT_TUNING[k]).toBe(0);
@@ -121,10 +123,27 @@ describe('one baseline, small per-opponent adjustments', () => {
     for (const type of ['weakHuman', 'avgHuman', 'strongHuman'] as const) {
       expect(overridesForTable(type)).toBe(PROFILE_OVERRIDES[type]);
       expect(overridesForTable(type, { practice: false })).toBe(PROFILE_OVERRIDES[type]);
-      expect(overridesForTable(type, { practice: true })).toEqual({ ...PROFILE_OVERRIDES[type], engineCopyGuard98: 0.9, neiHeiRepeat98: 1 });
+      expect(overridesForTable(type, { practice: true })).toEqual({ ...PROFILE_OVERRIDES[type], engineCopyGuard98: 0.9, neiHeiRepeat98: 1, loneRedR1Card99: 1 });
     }
     // An all-bot table is the baseline, practice room or not.
     expect(overridesForTable('ai', { practice: true })).toEqual({});
+  });
+  it('loneRedR1Card99 (#495): every roster AI騎士 on the practice-room path carries 1 into its residual layer; the same knight at a plain human table or the baseline stays 0', () => {
+    expect(DEFAULT_AGENT_TUNING.loneRedR1Card99).toBe(0);
+    expect(tuningForOpponent('ai', DEFAULT_AGENT_TUNING).loneRedR1Card99).toBe(0);
+    const ROLES = [['assassin', 'evil'], ['morgana', 'evil'], ['mordred', 'evil'], ['oberon', 'evil'], ['merlin', 'good']] as const;
+    const knights = listKnights();
+    expect(knights.length).toBeGreaterThan(0);
+    for (const type of ['weakHuman', 'avgHuman', 'strongHuman'] as const) {
+      for (const k of knights) {
+        for (const [role, team] of ROLES) {
+          const practice = createKnightAgent('P1', k.id, role, team, overridesForTable(type, { practice: true }), { residual: true });
+          expect(practice.tuning.loneRedR1Card99, `practice:${type}:${k.id}:${role}`).toBe(1);
+          const plain = createKnightAgent('P1', k.id, role, team, overridesForTable(type), { residual: true });
+          expect(plain.tuning.loneRedR1Card99, `plain:${type}:${k.id}:${role}`).toBe(0);
+        }
+      }
+    }
   });
   it('the baseline keeps the environment overrides (deploy-time switches still apply under a profile)', () => {
     vi.stubEnv('AVALON_TUNING_LOYAL_RATIONALITY_50', '0');

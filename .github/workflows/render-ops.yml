@@ -19,15 +19,18 @@
 # lines of the app log for a window (since/until, ISO 8601 UTC, at most 6 h). Every
 # other line is dropped and kept lines are scrubbed (quoted text, CJK, e-mails,
 # secret-looking tokens), so no chat text or player name reaches the job log.
+# `setenv` (2026-12-09): flip ONE non-secret feature switch (env_key / env_value, or env_unset)
+# from the allowlist in render_ops.py (SETENV_ALLOWLIST), then deploy. Secret-looking names
+# are refused by the script. Shares the `render-ops` concurrency group with apply.
 name: Render ops
 
 on:
   workflow_dispatch:
     inputs:
       action:
-        description: 'status = read-only report; apply = copy bot (and chat-export) secrets, fill LINE group id from logs, drop retired keys, deploy; logs = read-only error lines for a window'
+        description: 'status = read-only report; apply = copy bot (and chat-export) secrets, fill LINE group id from logs, drop retired keys, deploy; logs = read-only error lines for a window; setenv = change one allowlisted non-secret switch (env_key/env_value) and deploy'
         type: choice
-        options: [status, apply, logs]
+        options: [status, apply, logs, setenv]
         default: status
       rotate_app_secrets:
         description: 'apply only: replace JWT_SECRET and ADMIN_SECRET with fresh random values'
@@ -45,6 +48,19 @@ on:
         description: 'logs only: window end (empty = since + 30 min)'
         type: string
         default: ''
+
+      env_key:
+        description: 'setenv only: switch name from the allowlist in scripts/render_ops.py (e.g. SELFPLAY_ENABLED)'
+        type: string
+        default: ''
+      env_value:
+        description: 'setenv only: new value (e.g. false)'
+        type: string
+        default: ''
+      env_unset:
+        description: 'setenv only: delete the variable instead of setting env_value'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -77,10 +93,20 @@ jobs:
           GH_GOOGLE_SHEETS_CREDENTIALS_JSON: ${{ secrets.GOOGLE_SHEETS_CREDENTIALS_JSON }}
           IN_SINCE: ${{ inputs.since }}
           IN_UNTIL: ${{ inputs.until }}
+          IN_ENV_KEY: ${{ inputs.env_key }}
+          IN_ENV_VALUE: ${{ inputs.env_value }}
         run: |
           args="${{ inputs.action }}"
           if [ "${{ inputs.action }}" = "logs" ]; then
             python3 scripts/render_ops.py logs --since "$IN_SINCE" --until "$IN_UNTIL"
+            exit $?
+          fi
+          if [ "${{ inputs.action }}" = "setenv" ]; then
+            if [ "${{ inputs.env_unset }}" = "true" ]; then
+              python3 scripts/render_ops.py setenv --key "$IN_ENV_KEY" --unset
+            else
+              python3 scripts/render_ops.py setenv --key "$IN_ENV_KEY" --value "$IN_ENV_VALUE"
+            fi
             exit $?
           fi
           if [ "${{ inputs.action }}" = "apply" ]; then

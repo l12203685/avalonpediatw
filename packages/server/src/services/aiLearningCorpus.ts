@@ -636,6 +636,8 @@ function buildRoomDecisions(
   room: Room,
   participants: LearningCorpusParticipant[],
   seatMap: Map<string, number>,
+  /** 刺殺是伺服器替真人刺客代刺的（超過 5 分鐘未選擇）：不記成那位真人的刺殺決定。 */
+  autoAssassination = false,
 ): LearningCorpusDecision[] {
   const decisions: LearningCorpusDecision[] = [];
   const playerCount = participants.length;
@@ -736,8 +738,8 @@ function buildRoomDecisions(
     });
   }
 
-  // 4. Assassination decision
-  if (room.assassinTargetId) {
+  // 4. Assassination decision（自動代刺不是刺客自己的選擇，不記）
+  if (room.assassinTargetId && !autoAssassination) {
     const targetSeat = seatMap.get(room.assassinTargetId) ?? 0;
     const killerPart = participants.find((p) => p.role === 'assassin')
       ?? participants.find((p) => p.role === 'mordred')
@@ -778,9 +780,11 @@ export function buildCorpusFromPracticeGame(
   const playerCount = participants.length;
   const finalQuests = (room.questResults ?? []).filter((r): r is 'success' | 'fail' => r !== 'pending');
 
+  // 自動代刺（trace source: 'auto'）：不是真人的刺殺決定、也不是機器人的決定 → 兩邊都不記
+  const autoAssassination = session.entries.some((e) => e.kind === 'assassinate' && e.source === 'auto');
   // Start with room-level human + bot public decisions, then enrich with traced bot reasons
-  const baseDecisions = buildRoomDecisions(room, participants, seatMap);
-  const traceDecisions: LearningCorpusDecision[] = session.entries.map((e, i) => {
+  const baseDecisions = buildRoomDecisions(room, participants, seatMap, autoAssassination);
+  const traceDecisions: LearningCorpusDecision[] = session.entries.filter((e) => e.source !== 'auto').map((e, i) => {
     const p = partBySeat.get(e.botSeat);
     const phaseMap: Record<typeof e.kind, LearningCorpusPhase> = {
       team_propose: 'team_select',
@@ -849,10 +853,11 @@ export function buildCorpusFromPracticeGame(
 export function buildCorpusFromAiRoomGame(
   room: Room,
   botKnights?: ReadonlyMap<string, string>,
+  opts: { autoAssassination?: boolean } = {},
 ): LearningCorpusRecord {
   const participants = buildParticipantsFromRoom(room, botKnights);
   const seatMap = buildSeatMap(room);
-  const decisions = buildRoomDecisions(room, participants, seatMap);
+  const decisions = buildRoomDecisions(room, participants, seatMap, opts.autoAssassination === true);
   const finalQuests = (room.questResults ?? []).filter((r): r is 'success' | 'fail' => r !== 'pending');
   const refId = safeRoomRef(room.id);
 

@@ -94,7 +94,7 @@ export function parseStoredSession(raw: unknown): SimSession | null {
   if (!isSeat(r.seat) || !ROLES.includes(r.role as Role) || !PHASES.includes(r.phase as SimPhase)) return null;
   if (!isInt(r.decision, 0, 200) || !isInt(r.cursor, 0, 1000) || !isInt(r.version, 1, Number.MAX_SAFE_INTEGER)) return null;
   if (!isTime(r.startedAt) || !isTime(r.lastActiveAt)) return null;
-  if (!optBool(r.assassin) || !optBool(r.intervalByCoAnswer)) return null;
+  if (!optBool(r.assassin) || !optBool(r.intervalByCoAnswer) || !optBool(r.player)) return null;
   if ((r.lake !== undefined && !isInt(r.lake, 0, 5)) || !optStr(r.quiz)) return null;
   if (!Array.isArray(r.answers)) return null;
   const answers = new Map<number, SimAnswer[]>();
@@ -174,6 +174,7 @@ export function parseStoredSession(raw: unknown): SimSession | null {
     ...(r.lake !== undefined ? { lake: r.lake as number } : {}),
     ...(branchLakes ? { branchLakes } : {}),
     ...(r.quiz !== undefined ? { quiz: r.quiz as string } : {}),
+    ...(r.player !== undefined ? { player: r.player as boolean } : {}),
     startedAt: r.startedAt,
     lastActiveAt: r.lastActiveAt,
     version: r.version,
