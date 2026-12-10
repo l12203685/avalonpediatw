@@ -264,7 +264,7 @@ AI騎士 打的每一局打完後自動貼到 Discord #牌譜紀錄與覆盤（�
 
 伺服器（Render）每部署一次就重啟一次；免費方案閒置 15 分鐘也會休眠。重啟會清空記憶體。
 
-部署怎麼來的（2026-12-10）：Render 的 pipeline 分鐘用完後，改成 GitHub Actions（`build-server-image.yml`）建映像推到 GHCR，再叫 Render 拉映像部署（`scripts/render_ops.py deploy-image`）；部署前一樣先跑部署閘門（`deployGate.mjs --wait 30`），等 30 分鐘還不安全就不部署（映像已經推上去，之後重跑那個 job 就好）。站長把服務來源換成映像之前，workflow 只推映像、日誌寫「服務尚未切換」，正式機不動。細節：`docs/RENDER_FREE_DEPLOY.md`〈部署方式：GitHub 建映像〉。重啟本身（新的一台先起來、舊的那台收 SIGTERM、存檔接回）跟以前一樣。
+部署怎麼來的（2026-12-10）：Render 的 pipeline 分鐘用完後，改成 GitHub Actions（`build-server-image.yml`）建映像推到 GHCR，再叫 Render 拉映像部署（`scripts/render_ops.py deploy-image`）；服務已經換成映像後，部署前一樣先跑部署閘門（`deployGate.mjs --wait 30`），等 30 分鐘還不安全就不部署（映像已經推上去，之後重跑那個 job 就好）。站長把服務來源換成映像之前，workflow 只推映像、日誌寫「服務尚未切換」，正式機不動。細節：`docs/RENDER_FREE_DEPLOY.md`〈部署方式：GitHub 建映像〉。重啟本身（新的一台先起來、舊的那台收 SIGTERM、存檔接回）跟以前一樣。
 
 | 東西 | 重啟後 | 存在哪 |
 |---|---|---|

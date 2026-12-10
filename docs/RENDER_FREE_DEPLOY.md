@@ -87,7 +87,7 @@ Actions →「Render ops」→ `setenv`，填 `env_key`、`env_value`（或勾 `
 Render 的 pipeline 分鐘（build 指令、從 Dockerfile 建映像都算）用完以後，Git 來源的服務每次 push 都 build 失敗，正式機停在舊版。改成：
 
 1. **GitHub Actions 建映像**：`build-server-image.yml` 在 push 到 main（改到後端）或手動觸發時，用 `Dockerfile.server` 建映像、開機測 `/health`，推到 GHCR：`ghcr.io/l12203685/avalon-server:<commit sha>` 和 `:main`。映像裡用 `--build-arg` 寫進 `BUILD_HASH`（commit sha）和 `BUILD_TIMESTAMP`。每週一的排程只 build、不推、不部署（不會無故重開正式機）。repo 是公開的，Actions 不收費。
-2. **Render 拉映像**：同一個 workflow 的部署 job 先跑 `node scripts/deployGate.mjs --wait 30`，再跑 `render_ops.py check-image`：服務還是 Git 來源（或拉的不是這個映像）就只在日誌寫「服務尚未切換」、job 照樣成功；已經切換就跑 `render_ops.py deploy-image --sha <sha>`（送 `imageUrl`、等到 live、再確認 `/api/version` 等於 sha 前 12 碼），最後看 `/api/bots/status`。部署 job 和 Render ops 共用 `render-ops` 這個排隊群組、不會被新的 push 砍在半路。
+2. **Render 拉映像**：同一個 workflow 的部署 job 先跑 `render_ops.py check-image`：服務還是 Git 來源（或拉的不是這個映像）就只在日誌寫「服務尚未切換」、job 照樣成功；已經切換才跑 `node scripts/deployGate.mjs --wait 30`，再跑 `render_ops.py deploy-image --sha <sha>`（送 `imageUrl`、等到 live、再確認 `/api/version` 等於 sha 前 12 碼），最後看 `/api/bots/status`。部署 job 和 Render ops 共用 `render-ops` 這個排隊群組、不會被新的 push 砍在半路。
 3. **網址不換**：原地把服務 `avalon-server-z6c0` 的來源換成映像，環境變數、地區（singapore）、方案都跟著服務走。
 
 站長要做一次的事：
