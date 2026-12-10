@@ -84,9 +84,10 @@ describe('平均場數 > 30（嚴格大於）', () => {
     for (const config of bad) expect(minNamedSeatsFrom(config)).toBe(8);
   });
 
-  it('one long-time player cannot carry a table of passers-by', () => {
+  it('with all 10 names, one veteran carries a table of 2-game players only past 300 games (Edward chose the mean)', () => {
     const games: CareerGames = (n) => (n === '甲蟲' ? 300 : 2);
     expect(averageCareerGames(NAMES, games)).toBeCloseTo(31.8);
+    expect(isRegularTable(NAMES, games)).toBe(true);
     expect(isRegularTable(NAMES, (n) => (n === '甲蟲' ? 280 : 2))).toBe(false); // 29.8
   });
 
