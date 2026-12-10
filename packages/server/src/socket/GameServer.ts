@@ -531,6 +531,8 @@ export class GameServer implements LiveSnapshotHost {
   private practiceEndForce: Map<string, () => void> = new Map();
   /** 練習局寫進語料、還沒寫完的（關機前等它們）。 */
   private practiceCorpusWrites: Set<Promise<unknown>> = new Set();
+  /** 沒打完就清掉的練習局「未完成」存檔、還沒寫完的（理由算完才存，可能拖好幾秒；關機前等它們）。 */
+  private practiceUnfinishedSaves: Set<Promise<void>> = new Set();
   /** 練習局打完寫過語料（這個程序裡）：關機時要再刷一次語料（index.ts 那一次可能在寫進來之前就刷完了）。 */
   private practiceCorpusDirty = false;
   /** 關機中（等理由那段 drainAll 時間到之後，見 stopWaitingForPracticeReasons）：打完的練習局不等理由，當場存。 */
@@ -725,13 +727,15 @@ export class GameServer implements LiveSnapshotHost {
   private async finishPracticeEndSavesNow(budgetMs: number): Promise<void> {
     this.stopWaitingForPracticeReasons();
     // 沒有要存的、這個程序也沒寫過練習局語料：不多等、不多刷。
-    if (this.practiceEndSaves.size === 0 && this.practiceCorpusWrites.size === 0 && !this.practiceCorpusDirty) return;
+    // （沒打完就清掉的那幾局的「未完成」存檔也算：理由停掉後才開始寫，程序先結束就沒存到。）
+    const pendingSaves = (): number => this.practiceEndSaves.size + this.practiceCorpusWrites.size + this.practiceUnfinishedSaves.size;
+    if (pendingSaves() === 0 && !this.practiceCorpusDirty) return;
     const deadline = performance.now() + budgetMs;
     const left = (): number => Math.max(0, deadline - performance.now());
     // 等的時候又有存檔或語料進來（例如剛好在這段時間打完的）：再催一次、再等，直到都做完或時間到。
-    while (left() > 0 && (this.practiceEndSaves.size > 0 || this.practiceCorpusWrites.size > 0)) {
+    while (left() > 0 && pendingSaves() > 0) {
       for (const force of [...this.practiceEndForce.values()]) force();
-      await waitAtMost(Promise.allSettled([...this.practiceEndSaves.values(), ...this.practiceCorpusWrites]), left());
+      await waitAtMost(Promise.allSettled([...this.practiceEndSaves.values(), ...this.practiceCorpusWrites, ...this.practiceUnfinishedSaves]), left());
     }
     // index.ts 關機時也刷一次，但可能在這幾筆寫進來之前就刷完了；正在刷的那一次不含這幾筆，所以刷兩次。
     // （存檔和語料在前面 drainAll 的等待裡就寫完了也要刷：那時候 index.ts 那一次可能已經刷過。）
@@ -4782,7 +4786,10 @@ export class GameServer implements LiveSnapshotHost {
     const ready = jobs.length > 0
       ? this.practiceExplains.runDetached(jobs)
       : this.practiceExplains.isFlushing(roomId) ? this.practiceExplains.flush(roomId) : undefined;
-    void this.savePracticeHistory(session, room, { reason }, ready);
+    // 理由算完才存（可能拖好幾秒）：記下來，關機時等它寫完（finishPracticeEndSavesNow），不然程序先結束這一局就沒存到。
+    const save = this.savePracticeHistory(session, room, { reason }, ready);
+    this.practiceUnfinishedSaves.add(save);
+    void save.finally(() => { this.practiceUnfinishedSaves.delete(save); });
   }
 
   /** 局後回報／回饋改了狀態：1.5 秒後寫回「我的練習局」（同一局合併成一次）。 */

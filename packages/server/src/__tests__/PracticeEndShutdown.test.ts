@@ -63,7 +63,7 @@ interface Harness {
 }
 
 /** `onSave`：開始寫某一局的存檔時呼叫（測「關機等待中又打完一局」用）。 */
-function makeServer(onSave?: (gameId: string) => void): Harness {
+function makeServer(onSave?: (gameId: string) => void, saveMs = 30): Harness {
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
   const log: string[] = [];
   const saved: PracticeGameRecord[] = [];
@@ -71,7 +71,7 @@ function makeServer(onSave?: (gameId: string) => void): Harness {
     ownerKeyOf: (uid: string): string => `owner:${uid}`,
     save: async ({ record }: { record: PracticeGameRecord }): Promise<boolean> => {
       onSave?.(record.gameId);
-      await new Promise((r) => setTimeout(r, 30)); // 寫存檔要一點時間
+      await new Promise((r) => setTimeout(r, saveMs)); // 寫存檔要一點時間
       log.push(`save:${record.gameId}`);
       saved.push(JSON.parse(JSON.stringify(record)) as PracticeGameRecord);
       return true;
@@ -332,5 +332,22 @@ describe('練習局打完、理由還在補的時候伺服器要關', () => {
     // 拍照（flushSync）照樣算得到。
     s.buildLiveSnapshot();
     expect(liveSteps).toBeGreaterThan(at);
+  });
+  it('沒打完就清掉的那局：存檔寫得慢也等它寫完才結束（不然程序先結束就沒存到）', async () => {
+    const { s, saved } = makeServer(undefined, 400);
+    const knight = listKnights().find((k) => k.id !== DEFAULT_KNIGHT_ID)!;
+    const gone = 'PRACTICE-SHUTDOWN10';
+    const goneRoom = startPractice(s, gone, knight.id);
+    const engine = s.gameEngines.get(gone)!;
+    engine.selectQuestTeam(Object.keys(goneRoom.players).slice(0, engine.getEffectiveQuestSizes()[0]));
+    for (const id of Object.keys(goneRoom.players)) engine.submitVote(id, true);
+    const stuck = queueEntry(s, gone, '它投贊成（清掉的那局、算不完）', Infinity);
+    s.disposePracticeRoom(gone, 'left');
+    const drain = s.practiceExplains.drainAll.bind(s.practiceExplains);
+    vi.spyOn(s.practiceExplains, 'drainAll').mockImplementation(() => drain(100));
+    await s.flushPendingWrites();
+    const rec = saved.find((r) => r.gameId === gone);
+    expect(rec).toBeDefined();
+    expect(rec?.entries.find((e) => e.id === stuck.id)?.reason).toBe(LOST);
   });
 });
