@@ -14,6 +14,7 @@ import {
   setAiLearningCorpusForTest,
   type LearningCorpusRecord,
 } from '../services/aiLearningCorpus';
+import { requestForcedGc, resetForcedGcForTests } from '../services/heapPressure';
 import type { PracticeSession } from '../practice/PracticeSessions';
 import type { SimGame } from '../bots/simulation/scenario';
 import type { SimSession } from '../bots/simulation/session';
@@ -178,6 +179,11 @@ function makeSimSession(): SimSession {
 // ── Tests ───────────────────────────────────────────────────────────────────
 
 describe('SelfPlaySchedulerController — human yield, memory cap, quotas & backoff', () => {
+  // The forced-collection cooldown is process-wide: start every test outside the window
+  beforeEach(() => {
+    resetForcedGcForTests();
+  });
+
   it('automatically pauses and yields when active human rooms > 0 (before batch and mid-batch)', async () => {
     let activeHumans = 1;
     let gamesStarted = 0;
@@ -189,6 +195,7 @@ describe('SelfPlaySchedulerController — human yield, memory cap, quotas & back
       isStorageReady: () => true,
       getActiveHumanRooms: () => activeHumans,
       getRssBytes: () => 120 * 1024 * 1024,
+      getHeapStats: () => ({ usedBytes: 1, limitBytes: 100 }),
       yieldLoop: async () => {},
       runSingleGame: async () => {
         gamesStarted += 1;
@@ -218,6 +225,8 @@ describe('SelfPlaySchedulerController — human yield, memory cap, quotas & back
     expect(second.gamesRun).toBe(1);
     expect(second.gamesPersisted).toBe(1);
     expect(second.pausedReason).toBe('human_rooms_active');
+    // Quota spreading must not stretch the human-yield retry (1 game at the default 60/hr would be 60s)
+    expect(second.nextDelayMs).toBe(5_000);
     expect(scheduler.getStatus().yieldCount).toBe(2);
   });
 
@@ -230,6 +239,7 @@ describe('SelfPlaySchedulerController — human yield, memory cap, quotas & back
       isStorageReady: () => true,
       getActiveHumanRooms: () => 0,
       getRssBytes: () => rssMb * 1024 * 1024,
+      getHeapStats: () => ({ usedBytes: 1, limitBytes: 100 }),
       yieldLoop: async () => {},
       runSingleGame: async () => ({
         roomId: 'AI-MEM-1',
@@ -254,6 +264,386 @@ describe('SelfPlaySchedulerController — human yield, memory cap, quotas & back
     expect(resumed.pausedReason).toBeNull();
   });
 
+  it('pauses on V8 heap pressure even when RSS is far below the RSS cap', async () => {
+    const MB = 1024 * 1024;
+    let heapUsedMb = 200;
+    let gamesStarted = 0;
+    let gcAsked = 0;
+    const scheduler = new SelfPlaySchedulerController({
+      gamesPerBatch: 3,
+      maxRssMb: 380,
+      maxHeapPct: 70,
+      memoryCooldownMs: 30_000,
+      isStorageReady: () => true,
+      getActiveHumanRooms: () => 0,
+      // The production crash shape: RSS ~310MB never reaches the 380MB cap.
+      getRssBytes: () => 310 * MB,
+      getHeapStats: () => ({ usedBytes: heapUsedMb * MB, limitBytes: 259 * MB }),
+      // Node without --expose-gc: nothing can be collected on demand
+      collectGarbage: () => { gcAsked += 1; return false; },
+      yieldLoop: async () => {},
+      runSingleGame: async () => {
+        gamesStarted += 1;
+        // Heap fills up while game #2 runs -> game #3 must not start.
+        if (gamesStarted === 2) heapUsedMb = 190;
+        return { roomId: `AI-HEAP-${gamesStarted}`, winner: 'good', rounds: 3, playerCount: 5, eventCount: 20, persisted: true };
+      },
+    });
+
+    // 200/259 = 77% >= 70% -> paused before the batch, counted in memoryPauses
+    const paused = await scheduler.runOneBatch();
+    expect(paused.gamesRun).toBe(0);
+    expect(paused.pausedReason).toBe('memory_limit');
+    expect(paused.nextDelayMs).toBe(30_000);
+    expect(scheduler.getStatus().memoryPauses).toBe(1);
+    expect(scheduler.getStatus().consecutiveMemoryPauses).toBe(1);
+    expect(typeof scheduler.getStatus().memory.gcExposed).toBe('boolean');
+
+    // Still over the line on the next two checks -> the streak keeps counting (a stuck pause shows up in /health).
+    // A collection is only asked for once two checks in a row were over (V8 gets a minute to do it by itself first).
+    await scheduler.runOneBatch();
+    expect(gcAsked).toBe(0);
+    await scheduler.runOneBatch();
+    expect(gcAsked).toBe(1);
+    expect(scheduler.getStatus().memoryPauses).toBe(3);
+    expect(scheduler.getStatus().consecutiveMemoryPauses).toBe(3);
+
+    // /health numbers
+    const mem = scheduler.getStatus().memory;
+    expect(mem).toMatchObject({ rssMb: 310, maxRssMb: 380, heapUsedMb: 200, heapLimitMb: 259, maxHeapPct: 70 });
+
+    // 150/259 = 58% -> runs; heap crosses the line mid-batch -> stops after game #2
+    heapUsedMb = 150;
+    const resumed = await scheduler.runOneBatch();
+    expect(resumed.gamesRun).toBe(2);
+    expect(resumed.pausedReason).toBe('memory_limit');
+    expect(scheduler.getStatus().memoryPauses).toBe(4);
+    // Back to 0 when the batch was allowed to start, then 1 for the mid-batch pause
+    expect(scheduler.getStatus().consecutiveMemoryPauses).toBe(1);
+
+    // Exactly at the threshold pauses (>=); just below runs; an unreadable limit never blocks
+    const at = (usedBytes: number, limitBytes: number): boolean => {
+      const s = new SelfPlaySchedulerController({
+        maxHeapPct: 70,
+        isStorageReady: () => true,
+        getRssBytes: () => 100 * MB,
+        getHeapStats: () => ({ usedBytes, limitBytes }),
+      });
+      return s.checkGuard().allowed;
+    };
+    expect(at(70 * MB, 100 * MB)).toBe(false);
+    expect(at(69 * MB, 100 * MB)).toBe(true);
+    expect(at(500 * MB, 0)).toBe(true);
+  });
+
+  it('heap stuck over the line on uncollected garbage: after two paused checks a collection (when the runtime exposes one) lets it resume', async () => {
+    const MB = 1024 * 1024;
+    let garbageMb = 150;
+    let gcRuns = 0;
+    const scheduler = new SelfPlaySchedulerController({
+      gamesPerBatch: 1,
+      maxHeapPct: 70,
+      isStorageReady: () => true,
+      getActiveHumanRooms: () => 0,
+      getRssBytes: () => 300 * MB,
+      // 40MB live + 150MB dead-but-uncollected = 73% of 259MB
+      getHeapStats: () => ({ usedBytes: (40 + garbageMb) * MB, limitBytes: 259 * MB }),
+      collectGarbage: () => { gcRuns += 1; garbageMb = 0; return true; },
+      yieldLoop: async () => {},
+      runSingleGame: async () => ({ roomId: 'AI-GC', winner: 'good', rounds: 3, playerCount: 5, eventCount: 20, persisted: true }),
+    });
+
+    expect((await scheduler.runOneBatch()).pausedReason).toBe('memory_limit');
+    expect((await scheduler.runOneBatch()).pausedReason).toBe('memory_limit');
+    expect(gcRuns).toBe(0);
+    expect(scheduler.getStatus().consecutiveMemoryPauses).toBe(2);
+
+    const resumed = await scheduler.runOneBatch();
+    expect(gcRuns).toBe(1);
+    expect(resumed.gamesRun).toBe(1);
+    expect(resumed.pausedReason).toBeNull();
+    expect(scheduler.getStatus().consecutiveMemoryPauses).toBe(0);
+    expect(scheduler.getStatus().memoryPauses).toBe(2);
+
+    // Below the line: never asked
+    await scheduler.runOneBatch();
+    expect(gcRuns).toBe(1);
+  });
+
+  it('RSS stuck over the cap (heap below its line): after two paused checks a collection is asked for too, and play resumes once it clears', async () => {
+    const MB = 1024 * 1024;
+    let garbageMb = 150;
+    let gcRuns = 0;
+    const scheduler = new SelfPlaySchedulerController({
+      gamesPerBatch: 1,
+      maxRssMb: 380,
+      maxHeapPct: 70,
+      isStorageReady: () => true,
+      getActiveHumanRooms: () => 0,
+      // 250MB + 150MB of uncollected garbage = 400MB >= 380MB; heap stays at 39%
+      getRssBytes: () => (250 + garbageMb) * MB,
+      getHeapStats: () => ({ usedBytes: 100 * MB, limitBytes: 259 * MB }),
+      collectGarbage: () => { gcRuns += 1; garbageMb = 0; return true; },
+      yieldLoop: async () => {},
+      runSingleGame: async () => ({ roomId: 'AI-GC-RSS', winner: 'good', rounds: 3, playerCount: 5, eventCount: 20, persisted: true }),
+    });
+
+    expect((await scheduler.runOneBatch()).pausedReason).toBe('memory_limit');
+    expect((await scheduler.runOneBatch()).pausedReason).toBe('memory_limit');
+    expect(gcRuns).toBe(0);
+    expect(scheduler.getStatus().consecutiveMemoryPauses).toBe(2);
+
+    const resumed = await scheduler.runOneBatch();
+    expect(gcRuns).toBe(1);
+    expect(resumed.gamesRun).toBe(1);
+    expect(resumed.pausedReason).toBeNull();
+    expect(scheduler.getStatus().consecutiveMemoryPauses).toBe(0);
+    expect(scheduler.getStatus().memoryPauses).toBe(2);
+  });
+
+  it('live memory over the line (a collection frees nothing): at most one forced collection per 5 minutes, shared across callers', async () => {
+    const MB = 1024 * 1024;
+    let t = 1_700_000_000_000;
+    let gcRuns = 0;
+    const scheduler = new SelfPlaySchedulerController({
+      gamesPerBatch: 1,
+      maxHeapPct: 70,
+      now: () => t,
+      isStorageReady: () => true,
+      getActiveHumanRooms: () => 0,
+      getRssBytes: () => 300 * MB,
+      // 200/259 = 77%, all of it live: collecting changes nothing
+      getHeapStats: () => ({ usedBytes: 200 * MB, limitBytes: 259 * MB }),
+      collectGarbage: () => { gcRuns += 1; return true; },
+      yieldLoop: async () => {},
+      runSingleGame: async () => ({ roomId: 'AI-LIVE', winner: 'good', rounds: 3, playerCount: 5, eventCount: 20, persisted: true }),
+    });
+    const check = async (): Promise<void> => {
+      expect((await scheduler.runOneBatch()).pausedReason).toBe('memory_limit');
+      t += 30_000;
+    };
+
+    await check();
+    await check();
+    expect(gcRuns).toBe(0);
+    await check(); // third check in a row: the one forced collection
+    expect(gcRuns).toBe(1);
+    // The next nine checks (30s apart, 4.5 minutes) only wait
+    for (let i = 0; i < 9; i++) await check();
+    expect(gcRuns).toBe(1);
+    expect(scheduler.getStatus().memory).toMatchObject({ forcedGcRuns: 1, forcedGcSkippedCooldown: 9, forcedGcSkippedHumans: 0 });
+    // The other caller (my-knight self games) is inside the same window
+    let otherRuns = 0;
+    expect(requestForcedGc({ collect: () => { otherRuns += 1; return true; }, now: () => t - 1 })).toBe('cooldown');
+    expect(otherRuns).toBe(0);
+    // Five minutes after the first one: allowed again
+    await check();
+    expect(gcRuns).toBe(2);
+    expect(scheduler.getStatus().consecutiveMemoryPauses).toBe(13);
+    expect(scheduler.getStatus().memory).toMatchObject({ forcedGcRuns: 2, forcedGcSkippedCooldown: 10 });
+  });
+
+  it('a human-room or storage pause in between restarts the streak: no forced collection on the first check after humans leave', async () => {
+    const MB = 1024 * 1024;
+    let humans = 0;
+    let storageReady = true;
+    let gcRuns = 0;
+    const scheduler = new SelfPlaySchedulerController({
+      gamesPerBatch: 1,
+      maxHeapPct: 70,
+      isStorageReady: () => storageReady,
+      getActiveHumanRooms: () => humans,
+      getRssBytes: () => 300 * MB,
+      getHeapStats: () => ({ usedBytes: 200 * MB, limitBytes: 259 * MB }),
+      collectGarbage: () => { gcRuns += 1; return true; },
+      yieldLoop: async () => {},
+      runSingleGame: async () => ({ roomId: 'AI-STREAK', winner: 'good', rounds: 3, playerCount: 5, eventCount: 20, persisted: true }),
+    });
+
+    await scheduler.runOneBatch();
+    await scheduler.runOneBatch();
+    expect(scheduler.getStatus().consecutiveMemoryPauses).toBe(2);
+
+    humans = 1;
+    expect((await scheduler.runOneBatch()).pausedReason).toBe('human_rooms_active');
+    expect(scheduler.getStatus().consecutiveMemoryPauses).toBe(0);
+    expect(gcRuns).toBe(0);
+
+    // Humans gone: two plain pauses first, the collection only on the third check
+    humans = 0;
+    await scheduler.runOneBatch();
+    expect(gcRuns).toBe(0);
+    await scheduler.runOneBatch();
+    expect(gcRuns).toBe(0);
+    expect(scheduler.getStatus().consecutiveMemoryPauses).toBe(2);
+
+    storageReady = false;
+    expect((await scheduler.runOneBatch()).pausedReason).toBe('storage_unavailable');
+    expect(scheduler.getStatus().consecutiveMemoryPauses).toBe(0);
+    storageReady = true;
+    await scheduler.runOneBatch();
+    await scheduler.runOneBatch();
+    expect(gcRuns).toBe(0);
+    await scheduler.runOneBatch();
+    expect(gcRuns).toBe(1);
+  });
+
+  it('spreads the hourly quota: the next batch waits games x (1h / hourly cap), never less than the cooldown', async () => {
+    const run = async (opts: { gamesPerBatch: number; maxGamesPerHour: number; batchCooldownMs: number }): Promise<number> => {
+      const scheduler = new SelfPlaySchedulerController({
+        ...opts,
+        maxGamesPerDay: 10_000,
+        // Frozen clock: the spread is measured from the batch start, so a real clock would shave a few ms off
+        now: () => 1_700_000_000_000,
+        isStorageReady: () => true,
+        getActiveHumanRooms: () => 0,
+        getRssBytes: () => 150 * 1024 * 1024,
+        getHeapStats: () => ({ usedBytes: 50, limitBytes: 100 }),
+        // Explicit threshold: a SELFPLAY_MAX_HEAP_PCT <= 50 in the test environment must not pause this run
+        maxHeapPct: 70,
+        yieldLoop: async () => {},
+        runSingleGame: async () => ({ roomId: 'AI-PACE', winner: 'good', rounds: 3, playerCount: 5, eventCount: 20, persisted: true }),
+      });
+      const out = await scheduler.runOneBatch();
+      expect(out.gamesPersisted).toBe(opts.gamesPerBatch);
+      return out.nextDelayMs;
+    };
+
+    // Production defaults: 3 games per batch, 60/hr -> 3 minutes, not the 15s cooldown
+    expect(await run({ gamesPerBatch: 3, maxGamesPerHour: 60, batchCooldownMs: 15_000 })).toBe(180_000);
+    // A large hourly cap leaves the cooldown in charge
+    expect(await run({ gamesPerBatch: 3, maxGamesPerHour: 5000, batchCooldownMs: 15_000 })).toBe(15_000);
+    // A longer operator-set cooldown still wins
+    expect(await run({ gamesPerBatch: 1, maxGamesPerHour: 60, batchCooldownMs: 300_000 })).toBe(300_000);
+    // Does not divide evenly -> rounded up (3 x 3_600_000 / 7 = 1_542_857.14...)
+    expect(await run({ gamesPerBatch: 3, maxGamesPerHour: 7, batchCooldownMs: 15_000 })).toBe(1_542_858);
+  });
+
+  it('quota spreading is only a floor: counted from the batch start, and never applied to human-yield or write-backoff pauses', async () => {
+    const MB = 1024 * 1024;
+    const game = { roomId: 'AI-PACE', winner: 'good' as const, rounds: 3, playerCount: 5, eventCount: 20 };
+    let nowMs = 1_700_000_000_000;
+    const base = {
+      gamesPerBatch: 3,
+      maxGamesPerHour: 60,
+      maxGamesPerDay: 10_000,
+      batchCooldownMs: 15_000,
+      yieldRetryMs: 10_000,
+      memoryCooldownMs: 30_000,
+      backoffBaseMs: 15_000,
+      backoffMaxMs: 600_000,
+      now: () => nowMs,
+      isStorageReady: () => true,
+      getRssBytes: () => 150 * MB,
+      yieldLoop: async () => {},
+    };
+    const quiet = { getActiveHumanRooms: () => 0, getHeapStats: () => ({ usedBytes: 1, limitBytes: 100 }) };
+
+    // Each game takes 40s: 3 games -> 180s spread minus 120s already spent = 60s
+    const slow = new SelfPlaySchedulerController({
+      ...base, ...quiet,
+      runSingleGame: async () => { nowMs += 40_000; return { ...game, persisted: true }; },
+    });
+    expect((await slow.runOneBatch()).nextDelayMs).toBe(60_000);
+
+    // A batch that already took longer than the spread falls back to the plain cooldown
+    const verySlow = new SelfPlaySchedulerController({
+      ...base, ...quiet,
+      runSingleGame: async () => { nowMs += 90_000; return { ...game, persisted: true }; },
+    });
+    expect((await verySlow.runOneBatch()).nextDelayMs).toBe(15_000);
+
+    // Game #1 persisted, game #2 unconfirmed -> the delay is the logged backoff, not the 60s spread
+    let n = 0;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const unconfirmed = new SelfPlaySchedulerController({
+      ...base, ...quiet,
+      runSingleGame: async () => { n += 1; return { ...game, persisted: n === 1 }; },
+    });
+    const u = await unconfirmed.runOneBatch();
+    expect(u).toMatchObject({ gamesRun: 2, gamesPersisted: 1, pausedReason: 'write_backoff', nextDelayMs: 15_000 });
+    expect(JSON.parse(String(warn.mock.calls[0][0])).backoffMs).toBe(u.nextDelayMs);
+    warn.mockRestore();
+
+    // Game #1 persisted, game #2 throws -> same
+    n = 0;
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const thrown = new SelfPlaySchedulerController({
+      ...base, ...quiet,
+      runSingleGame: async () => { n += 1; if (n === 2) throw new Error('boom'); return { ...game, persisted: true }; },
+    });
+    const t = await thrown.runOneBatch();
+    expect(t).toMatchObject({ gamesRun: 1, gamesPersisted: 1, pausedReason: 'write_backoff', nextDelayMs: 15_000 });
+    expect(JSON.parse(String(error.mock.calls[0][0])).backoffMs).toBe(t.nextDelayMs);
+    error.mockRestore();
+
+    // Nothing persisted at all -> backoff only
+    const none = new SelfPlaySchedulerController({
+      ...base, ...quiet,
+      runSingleGame: async () => ({ ...game, persisted: false }),
+    });
+    const warn2 = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(await none.runOneBatch()).toMatchObject({ gamesPersisted: 0, pausedReason: 'write_backoff', nextDelayMs: 15_000 });
+    warn2.mockRestore();
+
+    // Two games persisted, then a human walks in -> retry stays at yieldRetryMs
+    let humans = 0;
+    n = 0;
+    const yielded = new SelfPlaySchedulerController({
+      ...base,
+      getActiveHumanRooms: () => humans,
+      getHeapStats: quiet.getHeapStats,
+      runSingleGame: async () => { n += 1; if (n === 2) humans = 1; return { ...game, persisted: true }; },
+    });
+    expect(await yielded.runOneBatch()).toMatchObject({ gamesPersisted: 2, pausedReason: 'human_rooms_active', nextDelayMs: 10_000 });
+
+    // Two games persisted, then the heap guard trips -> the spread still applies as a floor (120s > 30s)
+    let heapUsed = 10;
+    n = 0;
+    const heapStop = new SelfPlaySchedulerController({
+      ...base,
+      maxHeapPct: 70,
+      getActiveHumanRooms: () => 0,
+      getHeapStats: () => ({ usedBytes: heapUsed, limitBytes: 100 }),
+      runSingleGame: async () => { n += 1; if (n === 2) heapUsed = 80; return { ...game, persisted: true }; },
+    });
+    expect(await heapStop.runOneBatch()).toMatchObject({ gamesPersisted: 2, pausedReason: 'memory_limit', nextDelayMs: 120_000 });
+  });
+
+  it('heap threshold: reads SELFPLAY_MAX_HEAP_PCT, and an unusable injected value falls back instead of blocking forever / never', () => {
+    const allowedAt = (usedPct: number, maxHeapPct?: number): { allowed: boolean; maxHeapPct: number } => {
+      const s = new SelfPlaySchedulerController({
+        ...(maxHeapPct === undefined ? {} : { maxHeapPct }),
+        isStorageReady: () => true,
+        getRssBytes: () => 100 * 1024 * 1024,
+        getHeapStats: () => ({ usedBytes: usedPct, limitBytes: 100 }),
+      });
+      return { allowed: s.checkGuard().allowed, maxHeapPct: s.getStatus().memory.maxHeapPct };
+    };
+    const saved = process.env.SELFPLAY_MAX_HEAP_PCT;
+    try {
+      delete process.env.SELFPLAY_MAX_HEAP_PCT;
+      expect(allowedAt(69)).toEqual({ allowed: true, maxHeapPct: 70 });
+      expect(allowedAt(70)).toEqual({ allowed: false, maxHeapPct: 70 });
+      // 0 / negative would block forever, NaN would never block -> default instead
+      for (const bad of [0, -5, Number.NaN, Number.POSITIVE_INFINITY, 101]) {
+        expect(allowedAt(69, bad)).toEqual({ allowed: true, maxHeapPct: 70 });
+        expect(allowedAt(70, bad)).toEqual({ allowed: false, maxHeapPct: 70 });
+      }
+      process.env.SELFPLAY_MAX_HEAP_PCT = '55';
+      expect(allowedAt(54)).toEqual({ allowed: true, maxHeapPct: 55 });
+      expect(allowedAt(55)).toEqual({ allowed: false, maxHeapPct: 55 });
+      expect(allowedAt(55, Number.NaN)).toEqual({ allowed: false, maxHeapPct: 55 });
+      // An explicit option still wins over the env
+      expect(allowedAt(60, 80)).toEqual({ allowed: true, maxHeapPct: 80 });
+      process.env.SELFPLAY_MAX_HEAP_PCT = '95.9';
+      expect(allowedAt(70).maxHeapPct).toBe(70);
+    } finally {
+      if (saved === undefined) delete process.env.SELFPLAY_MAX_HEAP_PCT;
+      else process.env.SELFPLAY_MAX_HEAP_PCT = saved;
+    }
+  });
+
   it('enforces hourly and daily write quotas and resumes after window rollover', async () => {
     let nowMs = 1_700_000_000_000;
     const scheduler = new SelfPlaySchedulerController({
@@ -265,6 +655,7 @@ describe('SelfPlaySchedulerController — human yield, memory cap, quotas & back
       isStorageReady: () => true,
       getActiveHumanRooms: () => 0,
       getRssBytes: () => 150 * 1024 * 1024,
+      getHeapStats: () => ({ usedBytes: 1, limitBytes: 100 }),
       yieldLoop: async () => {},
       runSingleGame: async () => ({
         roomId: `AI-Q-${nowMs}`,
@@ -304,6 +695,7 @@ describe('SelfPlaySchedulerController — human yield, memory cap, quotas & back
       isStorageReady: () => true,
       getActiveHumanRooms: () => 0,
       getRssBytes: () => 150 * 1024 * 1024,
+      getHeapStats: () => ({ usedBytes: 1, limitBytes: 100 }),
       yieldLoop: async () => {},
       runSingleGame: async () => {
         if (shouldFail) throw new Error('supabase timeout');

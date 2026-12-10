@@ -1865,7 +1865,7 @@ export class SimEngine {
       else if (picked.reason === 'no-assassin') text = noAssassinText();
       else if (picked.reason === 'no-lake') text = noLakeText();
       else if (picked.reason === 'no-player') text = noPlayerText();
-      else if (picked.reason === 'no-player-spot') text = noPlayerSpotText(picked.name, picked.role);
+      else if (picked.reason === 'no-player-spot') text = noPlayerSpotText(picked.name, picked.role, picked.casualOnly, bank.regularRule);
       else if (picked.reason === 'unknown-id') text = unknownIdText();
       else text = BANK_NOT_READY_TEXT;
       return { text, kind: 'select', commit: NOOP, sessionOpen: !!previous };
