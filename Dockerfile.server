@@ -17,4 +17,8 @@ RUN pnpm --filter @avalon/shared build
 RUN pnpm -C packages/server build
 
 EXPOSE 3001
-CMD ["node", "packages/server/dist/index.js"]
+# --expose-gc：讓 global.gc 叫得到。自我對戰的 heap 卡在門檻上時（垃圾活了很久才放掉、V8 閒著不回收），
+# 要靠它叫一次完整回收才會恢復（packages/server/src/services/heapPressure.ts）。
+# 有沒有生效看 /health 的 selfPlay.memory.gcExposed（true = 有）。
+# render.yaml 沒有設 dockerCommand，正式機跑的就是這一行。
+CMD ["node", "--expose-gc", "packages/server/dist/index.js"]
