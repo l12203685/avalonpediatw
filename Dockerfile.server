@@ -16,6 +16,16 @@ RUN pnpm --filter @avalon/shared build
 # 再構建 server
 RUN pnpm -C packages/server build
 
+# 版本號（2026-12-10，預先建好的映像）：build-server-image.yml 用 --build-arg 傳 commit sha 和建置時間，
+# /api/version 讀 BUILD_HASH（packages/server/src/routes/version.ts，順序 BUILD_HASH → RENDER_GIT_COMMIT →
+# SOURCE_COMMIT）。映像來源的服務可能還留著切換前的 RENDER_GIT_COMMIT，所以一定要寫 BUILD_HASH。
+# 沒傳（本機 docker build、Render 從 Dockerfile 建）就是空字串，照舊往下一個找。
+# Render 服務上不要手動設 BUILD_HASH：會蓋掉這裡的值（`render_ops.py status` 會提醒）。
+# 放在 build 之後：sha 每次都不同，放前面會讓上面的 install／build 層快取全部失效。
+ARG BUILD_HASH=
+ARG BUILD_TIMESTAMP=
+ENV BUILD_HASH=$BUILD_HASH BUILD_TIMESTAMP=$BUILD_TIMESTAMP
+
 EXPOSE 3001
 # --expose-gc：讓 global.gc 叫得到。自我對戰的 heap 卡在門檻上時（垃圾活了很久才放掉、V8 閒著不回收），
 # 要靠它叫一次完整回收才會恢復（packages/server/src/services/heapPressure.ts）。
