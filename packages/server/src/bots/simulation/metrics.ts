@@ -86,7 +86,8 @@ export interface SimulationStatus {
    * 自動公布（autoReveal.ts，2026-12-10）：幾分鐘沒人作答就公布（0 = 關掉）；現在有幾題過了期限、還沒公布
    * （LINE 要等群組裡下一則訊息才送得出去；剛開機的幾分鐘先不動）。只算會自動公布的題目：開題時在大家都看得到的聊天室
    * （SimSession.shared）；1 對 1、只有本人看得到回覆的頻道、這個功能之前開的題目、對不到對局而跳過的都不算。
+   * `gaveUp`：這次開機有幾題送了幾次都送不出去（頻道沒了、機器人不能發言）、不再試了（題目照舊開著；重啟後歸零、會再試）。
    */
-  autoReveal: { minutes: number; due: number };
+  autoReveal: { minutes: number; due: number; gaveUp: number };
   counts: SimCounts;
 }

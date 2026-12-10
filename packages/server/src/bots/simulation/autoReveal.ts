@@ -21,9 +21,17 @@
  *   - 圖附不上去就只送文字；
  *   - 清過期的、狀態頁都不會觸發公布（只讀）；
  *   - 送不出去的頻道 10 分鐘後再試（不會每分鐘打一次 Discord）；上一輪還沒跑完就跳過這一輪。
+ * 審查修正（2026-12-10）：
+ *   - 模擬瓦的開關（SIM_COMMANDS_ENABLED）關著，計時器這一層就什麼都不做（不只靠 discord/client.ts）；
+ *   - 送出去的前一刻（在這個頻道的隊伍裡）再看一次這一題：同一版、還到期、還是公開聊天室開的才送（SimAutoReveal.stillDue）；
+ *   - 貼出去之後 commit 出錯，也不會下一分鐘再貼一次（引擎記得貼過了，session.ts）；
+ *   - 同一題送了 AUTO_REVEAL_MAX_SEND_FAILS 次都送不出去（頻道刪了、機器人被拿掉發言權限）→ 這次開機不再試這一題
+ *     （不擋住後面的題目；狀態頁 autoReveal.gaveUp 只有數字），重啟後會再試；
+ *   - 開始關機之後不接著貼每日題（來不及存檔，新的那台會再貼一次）；
+ *   - 哪些聊天室可以自動公布只問一個地方：config.ts simAutoRevealChatAllowed（之後要做逐群 opt-in 名單就改那裡）。
  * 記錄只寫固定文字和錯誤種類，不寫聊天室、使用者、題目內容。
  */
-import { simDiscordPublicChannelIds, simMirrorPair, simReplyIsPublic } from './config';
+import { SIM_CONFIG, simAutoRevealChatAllowed, simDiscordPublicChannelIds, simMirrorPair, simReplyIsPublic } from './config';
 import { getDailyQuiz, getSimEngine } from './index';
 import { relaySimToPeer, type SimRelayInput } from './mirrorRelay';
 import { renderRecordPng } from './recordImage';
@@ -31,6 +39,10 @@ import type { SimEngine } from './session';
 
 /** 送不出去的頻道多久之後再試。 */
 export const AUTO_REVEAL_RETRY_MS = 10 * 60 * 1000;
+/** 同一題最多送幾次（每次隔 AUTO_REVEAL_RETRY_MS）；都送不出去就這次開機不再試這一題。 */
+export const AUTO_REVEAL_MAX_SEND_FAILS = 5;
+/** 記得幾題「送失敗過幾次」（只在記憶體）。 */
+const AUTO_REVEAL_FAILS_MAX = 500;
 /** 每一輪（每分鐘）最多公布幾個頻道；其他的下一輪。 */
 export const AUTO_REVEAL_MAX_PER_TICK = 5;
 /** 每一輪最多拿 Discord 用戶端手上的幾個頻道 id 來對（重啟後找回題目在哪個頻道；只算雜湊，很便宜）。 */
@@ -145,6 +157,8 @@ function firstOf(ids: Iterable<string>, max: number): string[] {
 
 export class DiscordAutoReveal {
   private readonly retryAt = new Map<string, number>();
+  /** 題目（雜湊過的 key）→ 連續送失敗幾次。只在記憶體，最多 AUTO_REVEAL_FAILS_MAX 筆。 */
+  private readonly sendFails = new Map<string, number>();
   private running = false;
 
   constructor(private readonly deps: DiscordAutoRevealDeps = {}) {}
@@ -164,6 +178,8 @@ export class DiscordAutoReveal {
   }
 
   private async run(send: AutoRevealSend, opts: AutoRevealTickOptions): Promise<number> {
+    // 模擬瓦整個關掉（SIM_COMMANDS_ENABLED）：不看、不貼、不同步、不接每日題。
+    if (!SIM_CONFIG.commandsEnabled) return 0;
     const engine = (this.deps.engine ?? getSimEngine)();
     const now = (this.deps.now ?? Date.now)();
     for (const [id, at] of this.retryAt) if (at <= now) this.retryAt.delete(id);
@@ -184,7 +200,7 @@ export class DiscordAutoReveal {
     };
     const targets = engine
       .autoRevealDiscordTargets(candidates, quizOnly)
-      .filter((id) => (isPublic(id) || quizChannels.has(id)) && !this.retryAt.has(id))
+      .filter((id) => simAutoRevealChatAllowed({ platform: 'discord', chatId: id }) && (isPublic(id) || quizChannels.has(id)) && !this.retryAt.has(id))
       .slice(0, AUTO_REVEAL_MAX_PER_TICK);
     let revealed = 0;
     for (const channelId of targets) {
@@ -211,21 +227,39 @@ export class DiscordAutoReveal {
           console.error(`[sim] auto reveal record image failed, sending text (${errName(err)})`);
         }
       }
-      // 算回覆、畫圖的這幾秒裡伺服器開始關機了：不送（題目還開著，新的那台會公布；送了來不及存檔就會公布兩次）。
-      if (!engine.autoRevealAllowed()) return false;
+      // 送出去的前一刻再看一次（算回覆、畫圖要幾秒）：伺服器開始關機了（送了來不及存檔，新的那台會再公布一次）、
+      // 這一題被動過（有人作答、/公布、/結束、存檔合併進別台的變動）、不再到期 → 不送，題目照舊。
+      if (!reply.stillDue()) return false;
       let sent: boolean | 'text' = false;
       try {
         sent = await send(channelId, reply.text, png);
       } catch (err) {
         console.warn(`[sim] auto reveal send failed (${errName(err)})`);
       }
+      const failKey = reply.closes ?? channelId;
       if (!sent) {
         this.retryAt.set(channelId, now + AUTO_REVEAL_RETRY_MS);
+        const fails = (this.sendFails.get(failKey) ?? 0) + 1;
+        this.sendFails.delete(failKey);
+        if (fails >= AUTO_REVEAL_MAX_SEND_FAILS) {
+          // 一直送不出去（頻道沒了、不能發言）：這次開機不再試這一題，後面的題目照常。
+          reply.giveUp();
+          console.warn(`[sim] auto reveal gave up on one exercise after ${fails} failed sends`);
+        } else {
+          this.sendFails.set(failKey, fails);
+          while (this.sendFails.size > AUTO_REVEAL_FAILS_MAX) {
+            const oldest = this.sendFails.keys().next().value;
+            if (oldest === undefined) break;
+            this.sendFails.delete(oldest);
+          }
+        }
         return false;
       }
+      this.sendFails.delete(failKey);
       // 圖沒附上去（只送了文字）：同步到 LINE 的也不附，兩邊一樣。
       if (sent === 'text') png = undefined;
-      // 已經貼出去了：commit 出錯也不能再貼一次。commit 裡會馬上排一次存檔（SimEngine.autoRevealFor）。
+      // 已經貼出去了：commit 出錯也不能再貼一次（引擎在 commit 一開始就記下貼過了，下一輪不會再算到期）。
+      // commit 裡會馬上排一次存檔（SimEngine.autoRevealFor）。
       try {
         reply.commit();
       } catch (err) {
@@ -233,7 +267,8 @@ export class DiscordAutoReveal {
       }
       // 同步頻道：也排進 LINE 鏡像群（回覆佇列，不花推播額度）；其他頻道什麼都不做。在每日題之前，順序才對。
       await (this.deps.relay ?? relaySimToPeer)({ origin: 'discord', chatId: channelId, text: reply.text, ...(png ? { png } : {}) });
-      if (reply.closes) {
+      // 接著貼每日題：伺服器這時開始關機了就不貼（新開的題目來不及存檔，新的那台會再貼一次；它的計時器會照常出題）。
+      if (reply.closes && engine.autoRevealAllowed()) {
         const afterClose = this.deps.afterClose
           ?? ((id: string, s: (text: string) => Promise<boolean>, closedQuiz?: string): Promise<boolean> => getDailyQuiz().discordAfterClose(id, s, closedQuiz));
         await afterClose(channelId, async (text) => {

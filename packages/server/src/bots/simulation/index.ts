@@ -136,7 +136,7 @@ export function simulationStatus(): SimulationStatus {
     weighsBehaviour: e.weighsBehaviour,
     bank: getSimBankLoader().status(),
     sessions: { active: e.activeSessions(), persistence: (e.persistence ?? getSimPersistence()).status() },
-    autoReveal: { minutes: e.autoRevealMinutes(), due: e.autoRevealDueCount() },
+    autoReveal: { minutes: e.autoRevealMinutes(), due: e.autoRevealDueCount(), gaveUp: e.autoRevealGaveUpCount() },
     counts: JSON.parse(JSON.stringify(e.counts)) as SimulationStatus['counts'],
   };
 }

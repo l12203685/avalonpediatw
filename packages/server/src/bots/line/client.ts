@@ -33,7 +33,6 @@ import {
   hideSimFollowUp,
   isActiveSimCommand,
   isPlainSimStart,
-  simAutoRevealAllowed,
   simAutoRevealDue,
   simHelpFor,
   simQuickReply,
@@ -195,6 +194,11 @@ interface LeadReply {
   closes?: string;
   /** 結束掉的那一題是每日思考題：它的時段 key（SimReply.closesQuiz）→ 同一個時段不再接著出第二題。 */
   closesQuiz?: string;
+  /**
+   * 自動公布才有（SimAutoReveal.stillDue）：送出去的前一刻再看一次這一題還該不該公布（同一版、還到期、沒有在關機）；
+   * 不該了就這則訊息不帶公布（dropStaleAutoReveal）。
+   */
+  stillDue?: () => boolean;
   /** Group replies quote the command they answer (no name is ever written). */
   quoteToken?: string;
   /** 1:1 only: 模擬瓦 quick-reply buttons while the exercise is open. */
@@ -388,7 +392,8 @@ export class LineBotClient {
             const userId = source.userId;
             const sim = { platform: 'line' as const, chatId: groupId, userId, shared: true };
             // 自動公布（2026-12-10）：群組裡有題目超過期限沒人作答 → 這則一般訊息也排進隊伍，回覆時帶出公布（不花推播額度）。
-            const autoDue = !!replyToken && !duplicate && simAutoRevealDue(sim);
+            // 只跟著「不是模擬指令」的訊息：模擬指令沒有回覆（限流、重送、出錯）絕不改成帶出公布（2026-12-10 審查修正）。
+            const autoDue = !!replyToken && !duplicate && !isActiveSimCommand(textMessage.text) && simAutoRevealDue(sim);
             // 模擬瓦 (2026-10-14 review fix): one 模擬 command per chat at a
             // time — compute → reply → commit — so a second command never
             // reads a step that is still being sent.
@@ -415,15 +420,20 @@ export class LineBotClient {
               const autoLead = !lead && autoDue ? await this.simAutoRevealLead(groupId) : null;
               if (autoLead) {
                 lead = autoLead;
-                // 同步到 Discord：只貼公布，不附這則訊息（一般訊息本來就照常同步過去了）。
-                lead.relay = {};
+                // 同步到 Discord：只貼公布，不附這則訊息（一般訊息本來就照常同步過去了）。跟其他回覆同一個規則（relaysLead）。
+                if (relaysLead(lead)) lead.relay = {};
               }
               // 2026-11-17：回覆也同步到 Discord；指令那句沒同步時（模擬後續指令）附在回覆前面。重送的事件不再同步一次。
               if (lead && !autoLead && !duplicate && relaysLead(lead)) {
                 lead.relay = mirrored ? {} : { command: textMessage.text.trim() };
               }
               // 每日小觀念（2026-11-18）：今天的第一則訊息、或對小觀念的回饋，跟著這個 reply_token 一起回。
-              const concept = replyToken && !duplicate ? await this.conceptRepliesFor(groupId, userId, event.message, lead) : [];
+              let concept = replyToken && !duplicate ? await this.conceptRepliesFor(groupId, userId, event.message, lead) : [];
+              // 自動公布：送出去的前一刻再看一次；不該公布了就這則什麼都不帶（同步佇列照常送）。
+              if (this.dropStaleAutoReveal(lead, concept)) {
+                lead = null;
+                concept = [];
+              }
               if (replyToken) await this.drainQueuedReplies(replyToken, lead, concept, quoteTokenOf(event.message));
             }, { force: autoDue });
             continue;
@@ -499,7 +509,8 @@ export class LineBotClient {
           const groupId = source.groupId;
           const userId = source.userId;
           // 自動公布（2026-12-10）：群組裡有題目超過期限沒人作答 → 這則一般訊息也排進隊伍，回覆時帶出公布（不花推播額度）。
-          const autoDue = !duplicate && simAutoRevealDue({ platform: 'line', chatId: groupId });
+          // 只跟著「不是模擬指令」的訊息：模擬指令沒有回覆（限流、重送、出錯）絕不改成帶出公布（2026-12-10 審查修正）。
+          const autoDue = !duplicate && !isActiveSimCommand(textMessage.text) && simAutoRevealDue({ platform: 'line', chatId: groupId });
           await withSimLock({ platform: 'line', chatId: groupId }, textMessage.text, async () => {
             let lead = await this.leadReplyFor(textMessage.text, {
               duplicate,
@@ -512,7 +523,12 @@ export class LineBotClient {
             });
             // 自動公布：這則訊息自己沒有回覆（一般聊天）才帶；是指令就照舊回指令，公布等下一則。
             if (!lead && autoDue) lead = await this.simAutoRevealLead(groupId);
-            const concept = duplicate ? [] : await this.conceptRepliesFor(groupId, userId, messageEvent.message, lead);
+            let concept = duplicate ? [] : await this.conceptRepliesFor(groupId, userId, messageEvent.message, lead);
+            // 自動公布：送出去的前一刻再看一次；不該公布了就這則什麼都不帶。
+            if (this.dropStaleAutoReveal(lead, concept)) {
+              lead = null;
+              concept = [];
+            }
             if (lead !== null) await this.replyLead(messageEvent.replyToken, lead, false, concept);
             else if (concept.length > 0) await this.replyConcept(messageEvent.replyToken, concept, quoteTokenOf(messageEvent.message));
           }, { force: autoDue });
@@ -837,12 +853,37 @@ export class LineBotClient {
       const reply = await answerSimAutoReveal({ platform: 'line', chatId });
       if (!reply) return null;
       const lead = this.simLeadOf(reply, { chatId, shared: true });
-      // 算回覆、畫圖的這幾秒裡伺服器開始關機了：不送（來不及存檔，新的那台會再公布一次）。
-      return simAutoRevealAllowed() ? lead : null;
+      lead.stillDue = (): boolean => reply.stillDue();
+      // 算回覆、畫圖的這幾秒裡伺服器開始關機了、或這一題被動過：不送（來不及存檔的話新的那台會再公布一次）。
+      return reply.stillDue() ? lead : null;
     } catch (error) {
       console.error(`[LINE sim] auto reveal failed (${describeError(error)})`);
       return null;
     }
+  }
+
+  /**
+   * 自動公布送出去的前一刻（還在這個群組的隊伍裡，小觀念、每日題都算好之後）再看一次：這一題還是同一版、還到期、
+   * 伺服器沒有在關機才送（SimAutoReveal.stillDue）。不該公布了 → true：呼叫端這則訊息不帶公布，跟著它算的每日題、小觀念
+   * 也當作沒送出去（下一則訊息再試）。不是自動公布的回覆 → false。從不丟錯（看不出來就當作不該公布）。
+   */
+  private dropStaleAutoReveal(lead: LeadReply | null, concept: ConceptReply[]): boolean {
+    if (!lead?.stillDue) return false;
+    let ok = false;
+    try {
+      ok = lead.stillDue();
+    } catch (error) {
+      console.error(`[LINE sim] auto reveal recheck failed (${describeError(error)})`);
+    }
+    if (ok) return false;
+    for (const r of concept) {
+      try {
+        r.failed();
+      } catch {
+        // 當作沒送出去就好。
+      }
+    }
+    return true;
   }
 
   /**

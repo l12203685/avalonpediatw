@@ -34,6 +34,7 @@ import { __setSimForTests, simulationStatus } from '../bots/simulation';
 import {
   AUTO_REVEAL_MAX_CANDIDATES,
   AUTO_REVEAL_MAX_PER_TICK,
+  AUTO_REVEAL_MAX_SEND_FAILS,
   AUTO_REVEAL_RETRY_MS,
   DiscordAutoReveal,
   discordChannelCandidates,
@@ -42,11 +43,12 @@ import {
   type DiscordAutoRevealDeps,
 } from '../bots/simulation/autoReveal';
 import { SimBankLoader } from '../bots/simulation/bank';
-import { SIM_AUTO_REVEAL_MINUTES_DEFAULT, SIM_CONFIG, simAutoRevealMinutes } from '../bots/simulation/config';
+import { SIM_AUTO_REVEAL_MINUTES_DEFAULT, SIM_CONFIG, simAutoRevealChatAllowed, simAutoRevealMinutes } from '../bots/simulation/config';
 import { DailyQuiz, type DailyQuizConfig } from '../bots/simulation/dailyQuiz';
 import type { SimRelayInput } from '../bots/simulation/mirrorRelay';
 import { SimPersistence, parseStoredSession, snapshotToFileText, type SimStateBackend } from '../bots/simulation/persist';
 import { CO_ANSWER_MARK, autoRevealHeader, formatReveal } from '../bots/simulation/replies';
+import { answerSimAutoReveal, simAutoRevealDue } from '../bots/simulation/textCommands';
 import { SimEngine, autoRevealAt, chatKeyFor, emptySnapshot, type SimRequest, type SimSession, type SimSessionStore } from '../bots/simulation/session';
 import { fixtureBankWithMid } from './fixtures/simGames';
 
@@ -133,15 +135,20 @@ function mirrorEnv(): void {
 }
 
 describe('SIM_AUTO_REVEAL_MINUTES', () => {
-  it('default 20; 0 / off / false / no turn it off; 1–1440 set the minutes; anything else is the default', () => {
+  it('unset or empty: 20; a plain integer 1–1440: that many minutes; anything else turns it off (never back to the default)', () => {
     expect(SIM_AUTO_REVEAL_MINUTES_DEFAULT).toBe(20);
     expect(simAutoRevealMinutes({})).toBe(20);
     expect(simAutoRevealMinutes({ SIM_AUTO_REVEAL_MINUTES: '' })).toBe(20);
-    for (const off of ['0', 'off', 'OFF', ' false ', 'no']) expect(simAutoRevealMinutes({ SIM_AUTO_REVEAL_MINUTES: off }), off).toBe(0);
+    expect(simAutoRevealMinutes({ SIM_AUTO_REVEAL_MINUTES: '   ' })).toBe(20);
     expect(simAutoRevealMinutes({ SIM_AUTO_REVEAL_MINUTES: '1' })).toBe(1);
     expect(simAutoRevealMinutes({ SIM_AUTO_REVEAL_MINUTES: ' 45 ' })).toBe(45);
     expect(simAutoRevealMinutes({ SIM_AUTO_REVEAL_MINUTES: '1440' })).toBe(1440);
-    for (const bad of ['1441', '-5', 'abc', 'on', 'true']) expect(simAutoRevealMinutes({ SIM_AUTO_REVEAL_MINUTES: bad }), bad).toBe(20);
+    // 2026-12-10 審查修正：想關掉卻打了別的字、打錯單位、超出範圍，都是關掉——不會默默退回 20 分鐘繼續公布。
+    const off = [
+      '0', '00', 'off', 'OFF', ' false ', 'no', 'none', 'disabled', 'disable', '0ff', '-1', '-5', '2h', '1.5', '1.5h', '0m', '20m', '20 min', '1441', '2880', '10080',
+      '99999', '020', '+20', '2e1', '0x14', '１２', 'abc', 'on', 'true', 'yes', 'null', 'undefined', 'NaN', 'Infinity', '20,30', '20 30',
+    ];
+    for (const text of off) expect(simAutoRevealMinutes({ SIM_AUTO_REVEAL_MINUTES: text }), text).toBe(0);
   });
 
   it('the engine reads it when no autoRevealMs is given; the header names the minutes', () => {
@@ -150,6 +157,8 @@ describe('SIM_AUTO_REVEAL_MINUTES', () => {
     process.env.SIM_AUTO_REVEAL_MINUTES = '7';
     expect(new SimEngine(plain).autoRevealMinutes()).toBe(7);
     process.env.SIM_AUTO_REVEAL_MINUTES = 'off';
+    expect(new SimEngine(plain).autoRevealMinutes()).toBe(0);
+    process.env.SIM_AUTO_REVEAL_MINUTES = '2h';
     expect(new SimEngine(plain).autoRevealMinutes()).toBe(0);
     expect(engine({ autoRevealMs: 0 }).autoRevealMinutes()).toBe(0);
     expect(autoRevealHeader(20)).toBe(HEADER);
@@ -926,7 +935,7 @@ describe('DiscordAutoReveal.tick', () => {
 // ─── 狀態頁、網站每日一題 ─────────────────────────────────────────────────
 
 describe('status page and the daily quiz deadline', () => {
-  it('status: autoReveal { minutes, due } and counts.autoReveals, numbers only', async () => {
+  it('status: autoReveal { minutes, due, gaveUp } and counts.autoReveals, numbers only', async () => {
     const loader = new SimBankLoader(() => BANK);
     const e = engine({ bank: () => loader.get() });
     __setSimForTests({ loader, engine: e });
@@ -935,15 +944,15 @@ describe('status page and the daily quiz deadline', () => {
       // 1 對 1、只有本人看得到回覆的頻道開的題目不會自動公布：不算在 due 裡。
       await say(e, '/模擬 忠臣 4', DM);
       await say(e, '/模擬 忠臣 4', D_PRIVATE);
-      expect(simulationStatus().autoReveal).toEqual({ minutes: 20, due: 0 });
+      expect(simulationStatus().autoReveal).toEqual({ minutes: 20, due: 0, gaveUp: 0 });
       expect(simulationStatus().counts.autoReveals).toBe(0);
       at(20);
-      expect(simulationStatus().autoReveal).toEqual({ minutes: 20, due: 1 });
+      expect(simulationStatus().autoReveal).toEqual({ minutes: 20, due: 1, gaveUp: 0 });
       // 看狀態頁不會公布任何一題。
       expect(e.activeSessions()).toBe(3);
       (await e.autoRevealFor(LINE_ROOM))?.commit();
       const st = simulationStatus();
-      expect(st.autoReveal).toEqual({ minutes: 20, due: 0 });
+      expect(st.autoReveal).toEqual({ minutes: 20, due: 0, gaveUp: 0 });
       expect(st.counts).toMatchObject({ reveals: 1, autoReveals: 1 });
       const walk = (v: unknown, path: string): void => {
         if (v && typeof v === 'object') {
@@ -959,7 +968,7 @@ describe('status page and the daily quiz deadline', () => {
     }
   });
 
-  it('quizSessions closesAt: start + 20 min, later after an answer, the idle limit when that is sooner, null when both are off', async () => {
+  it('quizSessions closesAt: start + 20 min and it does NOT move when someone answers (public); the idle limit when that is sooner; null when both are off', async () => {
     /** 台北 2026-11-30 11:30（湖中題的時段；跟 DailyQuizOnSite.test.ts 同一個）。 */
     const AT_1130 = Date.parse('2026-11-30T03:30:00Z');
     const CFG: DailyQuizConfig = { enabled: true, times: [420, 660, 900, 1140], lineGroupIds: new Set([LINE_GROUP]), discordChannelIds: new Set(), knights: ['knight-ed-01'] };
@@ -975,9 +984,16 @@ describe('status page and the daily quiz deadline', () => {
     await open(e);
     expect(await closesAt(e)).toBe(AT_1130 + AUTO);
     clock.now = AT_1130 + 5 * MIN;
+    const before = JSON.stringify((await e.dailyQuizBoard(CFG)).open);
     expect(await say(e, '/湖 3 他第一局怪怪的', G('A'))).toContain('收到');
-    expect(await closesAt(e)).toBe(AT_1130 + 5 * MIN + AUTO);
-    // 到期 → 自動公布 → 從「開著的」移到「公布了的」。
+    // 2026-12-10 審查修正：GET /api/daily-quiz 是公開的。有人作答之後真正的期限往後延了（下面），但公開的那份資料
+    // 一個字都不變——截止時間跟著動就等於告訴外面「剛剛有人作答」（公布前不給任何人的作答、人數）。
+    expect(await closesAt(e)).toBe(AT_1130 + AUTO);
+    expect(JSON.stringify((await e.dailyQuizBoard(CFG)).open)).toBe(before);
+    clock.now = AT_1130 + AUTO;
+    expect(e.autoRevealDue(LINE_ROOM)).toBe(false);
+    expect(await e.autoRevealFor(LINE_ROOM)).toBeNull();
+    // 到期（最後一次作答 + 20 分鐘）→ 自動公布 → 從「開著的」移到「公布了的」。
     clock.now = AT_1130 + 5 * MIN + AUTO;
     (await e.autoRevealFor(LINE_ROOM))?.commit();
     const board = await e.dailyQuizBoard(CFG);
@@ -991,6 +1007,10 @@ describe('status page and the daily quiz deadline', () => {
     const long = engine({ ttlMs: 2 * 3_600_000 });
     await open(long);
     expect(await closesAt(long)).toBe(AT_1130 + AUTO);
+    // 兩個方向都取早的：自動公布設得比閒置期限久（60 分鐘 vs 10 分鐘）→ 閒置期限。
+    const slow = engine({ ttlMs: 10 * MIN, autoRevealMs: 60 * MIN });
+    await open(slow);
+    expect(await closesAt(slow)).toBe(AT_1130 + 10 * MIN);
     const off = engine({ autoRevealMs: 0 });
     await open(off);
     expect(await closesAt(off)).toBeNull();
@@ -1057,13 +1077,27 @@ describe('only questions opened where everyone sees the replies (SimSession.shar
     const repo = seeded();
     const a = boot(repo);
     await a.persist.restore();
-    // 上線前留下來的：群組裡 3 題、公開頻道 2 題、一題每日題（全部沒有 shared、沒有 answeredAt）。
-    for (const u of ['A', 'B', 'C']) await say(a.engine, '/模擬 忠臣 4', G(u));
-    for (const u of ['A', 'B']) await say(a.engine, '/模擬 忠臣 4', D(u));
+    // 上線前留下來的：兩題每日題（LINE 群組一題、Discord 每日題頻道一題）、群組裡 3 題、公開頻道 2 題
+    // （全部沒有 shared、沒有 answeredAt）。每日題要先開：聊天室裡還有開著的題目時不會出每日題。
     clock.now = QUIZ_AT;
-    (await new DailyQuiz(() => a.engine, () => QUIZ_CFG, () => clock.now).startFor('line', PRACTICE_GROUP))?.commit();
+    const daily = new DailyQuiz(() => a.engine, () => QUIZ_CFG, () => clock.now);
+    // 2026-12-10 審查修正：以前這裡用的群組不在每日題名單上，startFor 回 null、`?.commit()` 什麼都沒做，
+    // 這個測試其實沒有舊的每日題。現在沒開成就直接失敗。
+    for (const [platform, chatId] of [['line', LINE_GROUP], ['discord', CH]] as const) {
+      const quiz = await daily.startFor(platform, chatId);
+      expect(quiz, `daily quiz in ${platform}`).not.toBeNull();
+      quiz?.commit();
+    }
+    expect(sessionsOf(a.engine).map((s) => [!!s.quiz, s.shared])).toEqual([[true, true], [true, true]]);
+    for (const u of ['A', 'B', 'C']) expect(await say(a.engine, '/模擬 忠臣 4', G(u))).not.toBeNull();
+    for (const u of ['A', 'B']) expect(await say(a.engine, '/模擬 忠臣 4', D(u))).not.toBeNull();
+    expect(a.engine.activeSessions()).toBe(7);
     await a.persist.flush();
     const file = JSON.parse(repo.text ?? 'null') as { sessions: Record<string, unknown>[] };
+    // 存檔裡真的有那兩題每日題和 5 題一般題，而且這個版本存的都有記號（下面拿掉，變成上線前的樣子）。
+    expect(file.sessions).toHaveLength(7);
+    expect(file.sessions.filter((s) => typeof s.quiz === 'string')).toHaveLength(2);
+    expect(file.sessions.every((s) => s.shared === true)).toBe(true);
     for (const s of file.sessions) {
       delete s.shared;
       delete s.answeredAt;
@@ -1075,20 +1109,27 @@ describe('only questions opened where everyone sees the replies (SimSession.shar
     clock.now = QUIZ_AT + 21 * 24 * 60 * MIN; // 三個星期後才上線
     const b = boot(repo);
     await b.persist.restore();
-    expect(b.engine.activeSessions()).toBe(5);
+    expect(b.engine.activeSessions()).toBe(7);
+    expect(sessionsOf(b.engine).filter((s) => !!s.quiz)).toHaveLength(2);
+    expect(sessionsOf(b.engine).some((s) => 'shared' in s || 'answeredAt' in s)).toBe(false);
     expect(b.persist.autoRevealReady()).toBe(true);
     expect(b.engine.autoRevealDueCount()).toBe(0);
     expect(b.engine.autoRevealDue(LINE_ROOM)).toBe(false);
     expect(await b.engine.autoRevealFor(LINE_ROOM)).toBeNull();
+    expect(await b.engine.autoRevealFor(LINE_ROOM, { quizOnly: true })).toBeNull();
+    expect(await b.engine.autoRevealFor({ platform: 'discord', chatId: CH })).toBeNull();
     expect(b.engine.autoRevealDiscordTargets([CH])).toEqual([]);
-    const h = ticker(b.engine, { channels: () => [CH] });
+    // 每日題的頻道、設定裡的頻道、用戶端手上的頻道都給：舊的每日題還是不公布（有 quiz 不等於會自動公布，要有 shared）。
+    const h = ticker(b.engine, { channels: () => [CH], quizChannels: () => [CH] });
     for (let i = 0; i < 3; i++) {
       clock.now += MIN;
       expect(await h.auto.tick(h.send, { candidates: () => [CH] })).toBe(0);
     }
     expect(h.sent).toEqual([]);
-    expect(b.engine.activeSessions()).toBe(5);
+    expect(b.engine.activeSessions()).toBe(7);
     expect(b.engine.counts).toMatchObject({ reveals: 0, autoReveals: 0 });
+    // 網站上：兩題舊的每日題都沒有自動公布的截止時間。
+    expect((await b.engine.dailyQuizBoard(QUIZ_CFG)).open.map((q) => q.closesAt).filter((c) => c !== null)).toEqual([]);
 
     // 上線之後新開的題目照常：20 分鐘沒人答就公布，舊的還是不動。
     await say(b.engine, '/模擬 派西 2', D('N'));
@@ -1097,7 +1138,7 @@ describe('only questions opened where everyone sees the replies (SimSession.shar
     expect(await h.auto.tick(h.send)).toBe(1);
     expect(h.sent[0].text.split('\n')[1]).toMatch(/^【W\d{4}-2 公布】/u);
     expect(await h.auto.tick(h.send)).toBe(0);
-    expect(b.engine.activeSessions()).toBe(5);
+    expect(b.engine.activeSessions()).toBe(7);
     // 舊的每日題沒有記號：網站上也沒有自動公布的截止時間。
     clock.now = QUIZ_AT;
     const site = engine();
@@ -1311,6 +1352,9 @@ describe('durability: saved right after the reveal, nothing sent once the server
     };
     expect(await h.auto.tick(send)).toBe(1);
     expect(a.engine.activeSessions()).toBe(0);
+    // 已經在關機：公布貼出去了、照樣同步，但不接著貼每日題（新開的題目來不及存檔，新的那台會再貼一次）。
+    expect(h.order).toEqual(['send', 'relay']);
+    expect(h.closed).toEqual([]);
     await vi.waitFor(() => expect(fileSessions(repo)).toEqual([]));
     const b = boot(repo);
     await b.persist.restore();
@@ -1654,6 +1698,432 @@ describe('the daily quiz is not posted twice for one slot after a restart', () =
   });
 });
 
+// ─── 2026-12-10 第二輪審查修正 ────────────────────────────────────────────
+
+describe('second review: only where the question was shown, re-checked right before sending, bounded failures', () => {
+  afterEach(() => {
+    for (const s of servers.splice(0)) s.persist.stop();
+  });
+
+  it('SIM_COMMANDS_ENABLED off: the timer itself does nothing (engine not asked, channel list not read, nothing sent)', async () => {
+    const e = engine();
+    let asked = 0;
+    let listed = 0;
+    const h = ticker(e, { engine: () => { asked += 1; return e; } });
+    await say(e, '/模擬 忠臣 4', D('A'));
+    at(30);
+    SIM_CONFIG.commandsEnabled = false;
+    expect(await h.auto.tick(h.send, { candidates: () => { listed += 1; return [CH]; } })).toBe(0);
+    expect([asked, listed, h.sent.length, h.relays.length, h.closed.length]).toEqual([0, 0, 0, 0, 0]);
+    // 引擎這一層也一樣（不只靠計時器、用戶端）。
+    expect(e.autoRevealDiscordTargets([CH])).toEqual([]);
+    expect(await e.autoRevealFor({ platform: 'discord', chatId: CH })).toBeNull();
+    expect(e.activeSessions()).toBe(1);
+    SIM_CONFIG.commandsEnabled = true;
+    expect(await h.auto.tick(h.send)).toBe(1);
+  });
+
+  it('SIM_COMMANDS_ENABLED goes off while the reveal is being computed: not sent', async () => {
+    const e = engine();
+    const h = ticker(e, { render: () => { SIM_CONFIG.commandsEnabled = false; return PNG; } });
+    await say(e, '/模擬 忠臣 4', D('A'));
+    at(30);
+    expect(await h.auto.tick(h.send)).toBe(0);
+    expect(h.sent).toEqual([]);
+    expect(e.activeSessions()).toBe(1);
+  });
+
+  it('stillDue: false once the question changed, stopped being due, lost its shared mark, or was already posted', async () => {
+    const live = (e: SimEngine): SimSession => {
+      const s = [...(storeOf(e) as unknown as { sessions: Map<string, SimSession> }).sessions.values()][0];
+      expect(s).toBeTruthy();
+      return s;
+    };
+    const fresh = async (): Promise<{ e: SimEngine; reply: NonNullable<Awaited<ReturnType<SimEngine['autoRevealFor']>>> }> => {
+      at(0);
+      const e = engine();
+      await say(e, '/模擬 忠臣 4', G('A'));
+      at(20);
+      const reply = await e.autoRevealFor(LINE_ROOM);
+      expect(reply).not.toBeNull();
+      if (!reply) throw new Error('no reply');
+      expect(reply.stillDue()).toBe(true);
+      return { e, reply };
+    };
+    // 有人作答（版本變了、期限往後延）
+    let x = await fresh();
+    await say(x.e, '/派 469', G('B'));
+    expect(x.reply.stillDue()).toBe(false);
+    // /結束（題目沒了）
+    x = await fresh();
+    await say(x.e, '/結束', G('A'));
+    expect(x.reply.stillDue()).toBe(false);
+    // 同一個 key 換了一題（就算版本剛好一樣）
+    x = await fresh();
+    live(x.e).startedAt += 1;
+    expect(x.reply.stillDue()).toBe(false);
+    // 同一版，但不再到期（期限被往後延）
+    x = await fresh();
+    live(x.e).answeredAt = clock.now;
+    expect(x.reply.stillDue()).toBe(false);
+    // 同一版，但沒有 shared 記號了
+    x = await fresh();
+    delete live(x.e).shared;
+    expect(x.reply.stillDue()).toBe(false);
+    // 模擬瓦關掉了
+    x = await fresh();
+    SIM_CONFIG.commandsEnabled = false;
+    expect(x.reply.stillDue()).toBe(false);
+    SIM_CONFIG.commandsEnabled = true;
+    expect(x.reply.stillDue()).toBe(true);
+    // 貼出去、commit 之後
+    x.reply.commit();
+    expect(x.reply.stillDue()).toBe(false);
+    expect(x.e.counts).toMatchObject({ reveals: 1, autoReveals: 1 });
+  });
+
+  it('tick: someone answered / ended it while the reveal was being computed → not sent; revealed once, 20 minutes after that answer', async () => {
+    const e = engine();
+    let meddle: (() => void) | null = null;
+    const h = ticker(e, { render: () => { meddle?.(); return PNG; } });
+    await say(e, '/模擬 忠臣 4', D('A'));
+    at(20);
+    // 算回覆、畫圖的時候有人作答（排隊等太久、或另一台的變動併進來）：版本變了、期限往後延。
+    meddle = (): void => {
+      const s = sessionsOf(e)[0];
+      storeOf(e).set({ ...s, answeredAt: clock.now, lastActiveAt: clock.now, version: s.version + 1 });
+    };
+    expect(await h.auto.tick(h.send)).toBe(0);
+    expect(h.sent).toEqual([]);
+    expect(h.relays).toEqual([]);
+    expect(h.closed).toEqual([]);
+    expect(e.activeSessions()).toBe(1);
+    expect(e.counts).toMatchObject({ reveals: 0, autoReveals: 0 });
+    meddle = null;
+    // 不算送失敗：不用等 10 分鐘；到了新的期限就公布一次。
+    at(39);
+    expect(await h.auto.tick(h.send)).toBe(0);
+    at(40);
+    expect(await h.auto.tick(h.send)).toBe(1);
+    expect(h.sent).toHaveLength(1);
+    at(41);
+    expect(await h.auto.tick(h.send)).toBe(0);
+    expect(e.counts).toMatchObject({ reveals: 1, autoReveals: 1 });
+
+    // 算的時候有人 /結束 了：不公布。
+    await say(e, '/模擬 忠臣 4', D('A'));
+    at(70);
+    meddle = (): void => { storeOf(e).delete(sessionsOf(e)[0].key); };
+    expect(await h.auto.tick(h.send)).toBe(0);
+    expect(h.sent).toHaveLength(1);
+    expect(e.activeSessions()).toBe(0);
+    expect(e.counts).toMatchObject({ reveals: 1, autoReveals: 1 });
+  });
+
+  it('the commit failed after the post went out: never posted again (not every minute), and the question is still closed when it can be', async () => {
+    // commit 裡關題目的那一步出錯一次：公布已經貼出去了，補關一次，之後每一輪都沒有東西。
+    const e = engine();
+    const h = ticker(e);
+    await say(e, '/模擬 忠臣 4', D('A'));
+    at(20);
+    const store = storeOf(e);
+    const realDelete = store.delete.bind(store);
+    let failures = 1;
+    store.delete = (key: string): void => {
+      if (failures > 0) { failures -= 1; throw new Error(`cannot close ${CH}`); }
+      realDelete(key);
+    };
+    expect(await h.auto.tick(h.send)).toBe(1);
+    expect(h.sent).toHaveLength(1);
+    expect(e.activeSessions()).toBe(0);
+    expect(logged()).toContain('[sim] auto reveal commit failed (Error)');
+    for (let i = 1; i <= 30; i++) {
+      at(20 + i);
+      expect(await h.auto.tick(h.send)).toBe(0);
+    }
+    expect(h.sent).toHaveLength(1);
+
+    // 一直關不掉（最壞的情況）：題目還開著，但記得貼過了——不算到期，一次都不會再貼。
+    at(0);
+    const e2 = engine();
+    const h2 = ticker(e2);
+    await say(e2, '/模擬 忠臣 4', D('A'));
+    at(20);
+    storeOf(e2).delete = (): void => { throw new Error(`cannot close ${CH}`); };
+    expect(await h2.auto.tick(h2.send)).toBe(1);
+    expect(e2.activeSessions()).toBe(1);
+    expect(e2.autoRevealDueCount()).toBe(0);
+    expect(e2.autoRevealDiscordTargets([CH])).toEqual([]);
+    for (let i = 1; i <= 30; i++) {
+      at(20 + i);
+      expect(await h2.auto.tick(h2.send)).toBe(0);
+    }
+    expect(h2.sent).toHaveLength(1);
+    // LINE 那條路用同一個引擎的記號。
+    at(0);
+    const e3 = engine();
+    await say(e3, '/模擬 忠臣 4', G('A'));
+    at(20);
+    storeOf(e3).delete = (): void => { throw new Error('cannot close'); };
+    const r = await e3.autoRevealFor(LINE_ROOM);
+    let threw = false;
+    try { r?.commit(); } catch { threw = true; }
+    expect(threw).toBe(true);
+    expect(e3.autoRevealDue(LINE_ROOM)).toBe(false);
+    expect(await e3.autoRevealFor(LINE_ROOM)).toBeNull();
+  });
+
+  it('a channel that can never be posted to: 5 tries 10 minutes apart, then that question is left alone (status gaveUp, a fixed log line) and the next one goes out', async () => {
+    const loader = new SimBankLoader(() => BANK);
+    const e = engine({ bank: () => loader.get() });
+    __setSimForTests({ loader, engine: e });
+    try {
+      const h = ticker(e);
+      await say(e, '/模擬 忠臣 4', D('A'));
+      at(20);
+      h.sendResult.value = false;
+      for (let i = 0; i < AUTO_REVEAL_MAX_SEND_FAILS; i++) {
+        expect(simulationStatus().autoReveal).toEqual({ minutes: 20, due: 1, gaveUp: 0 });
+        clock.now = T0 + 20 * MIN + i * AUTO_REVEAL_RETRY_MS;
+        expect(await h.auto.tick(h.send)).toBe(0);
+        expect(h.sent).toHaveLength(i + 1);
+        // 10 分鐘內不再打 Discord。
+        clock.now += AUTO_REVEAL_RETRY_MS - 1;
+        expect(await h.auto.tick(h.send)).toBe(0);
+        expect(h.sent).toHaveLength(i + 1);
+      }
+      expect(simulationStatus().autoReveal).toEqual({ minutes: 20, due: 0, gaveUp: 1 });
+      expect(logged()).toContain(`[sim] auto reveal gave up on one exercise after ${AUTO_REVEAL_MAX_SEND_FAILS} failed sends`);
+      // 題目照舊開著（本人還是可以 /公布）；之後幾個小時都不再試。
+      expect(e.activeSessions()).toBe(1);
+      for (let i = 1; i <= 12; i++) {
+        clock.now += AUTO_REVEAL_RETRY_MS;
+        expect(await h.auto.tick(h.send)).toBe(0);
+      }
+      expect(h.sent).toHaveLength(AUTO_REVEAL_MAX_SEND_FAILS);
+      // 不擋住同一個頻道後面的題目：頻道又能貼了，下一題照常公布。
+      h.sendResult.value = true;
+      await say(e, '/模擬 派西 2', D('B'));
+      clock.now += 20 * MIN;
+      expect(await h.auto.tick(h.send)).toBe(1);
+      expect(h.sent.at(-1)?.text.split('\n')[1]).toMatch(/^【W\d{4}-2 公布】/u);
+      expect(e.activeSessions()).toBe(1);
+      expect(simulationStatus().autoReveal).toEqual({ minutes: 20, due: 0, gaveUp: 1 });
+      // 放棄的那一題有人再作答（版本變了）→ 照新的期限重新算。
+      await say(e, '/派 469', D('C'));
+      clock.now += 20 * MIN;
+      expect(await h.auto.tick(h.send)).toBe(1);
+      expect(e.activeSessions()).toBe(0);
+    } finally {
+      __setSimForTests({ loader: null, engine: null });
+    }
+  });
+
+  it('a send that worked in between resets the count (5 failures in a row, not 5 in total)', async () => {
+    const e = engine();
+    const h = ticker(e);
+    await say(e, '/模擬 忠臣 4', D('A'));
+    at(20);
+    h.sendResult.value = false;
+    for (let i = 0; i < AUTO_REVEAL_MAX_SEND_FAILS - 1; i++) {
+      expect(await h.auto.tick(h.send)).toBe(0);
+      clock.now += AUTO_REVEAL_RETRY_MS;
+    }
+    h.sendResult.value = true;
+    expect(await h.auto.tick(h.send)).toBe(1);
+    expect(e.activeSessions()).toBe(0);
+    expect(e.autoRevealGaveUpCount()).toBe(0);
+  });
+
+  it('the channel a question is posted to is the one remembered from this boot; the candidate list only fills in what is unknown', async () => {
+    mirrorEnv();
+    const e = engine();
+    // 同步頻道有人打過指令：這次開機記得「LINE 鏡像群那一間 → 這個頻道」。
+    await say(e, '/模擬 忠臣 4', D('A', MIRROR_DC));
+    at(20);
+    expect(e.autoRevealDiscordTargets()).toEqual([MIRROR_DC]);
+    // 設定被改成另一個頻道（它現在也對到同一間）：公布還是貼在題目貼過的那個頻道，不會被清單蓋掉。
+    const OTHER = '900000000000000066';
+    process.env.LOBBY_MIRROR_DISCORD_CHANNEL_ID = OTHER;
+    expect(e.autoRevealDiscordTargets([OTHER])).toEqual([MIRROR_DC]);
+    expect(e.autoRevealDiscordTargets(() => [OTHER, MIRROR_DC])).toEqual([MIRROR_DC]);
+  });
+
+  it('where a reveal can land with the real defaults: never a channel the question was not publicly opened in', async () => {
+    // SIM_DISCORD_PUBLIC_CHANNEL_IDS 沒設（到處都公開）、每日題關著：預設的 isPublic／channels／quizChannels。
+    const e = engine();
+    __setSimForTests({ engine: e, dailyQuiz: new DailyQuiz(() => e, () => ({ enabled: false, times: [], lineGroupIds: new Set(), discordChannelIds: new Set(), knights: [] }), () => clock.now) });
+    try {
+      const sent: string[] = [];
+      const auto = new DiscordAutoReveal({ engine: () => e, now: () => clock.now, render: () => PNG, relay: async () => false, afterClose: async () => false });
+      const send: AutoRevealSend = async (channelId) => { sent.push(channelId); return true; };
+      const OTHER = '900000000000000066';
+      const everything = (): string[] => [CH, CH_PRIVATE, OTHER, MIRROR_DC, DM_USER, LINE_GROUP, MIRROR_GROUP];
+      // 只有本人看得到回覆時開的（私訊、當時不公開的頻道）、LINE 1 對 1、LINE 群組：用戶端手上有那些頻道、現在的設定是
+      // 「到處都公開」，也一題都不貼——看的是題目開的時候有沒有公開貼出來（shared），不是現在的設定。
+      await say(e, '/模擬 忠臣 4', D_PRIVATE);
+      await say(e, '/模擬 忠臣 4', { platform: 'discord', chatId: 'dm', userId: 'u-auto-dm' });
+      await say(e, '/模擬 忠臣 4', DM);
+      await say(e, '/模擬 忠臣 4', G('A'));
+      await say(e, '/模擬 忠臣 4', G('M', MIRROR_GROUP));
+      at(30);
+      expect(e.activeSessions()).toBe(5);
+      for (let i = 0; i < 3; i++) {
+        expect(await auto.tick(send, { candidates: everything })).toBe(0);
+        clock.now += MIN;
+      }
+      expect(sent).toEqual([]);
+      // 鏡像沒開（或 MIRROR_BOT_REPLIES=false）：LINE 鏡像群開的題目不會貼到同步頻道。
+      process.env.LOBBY_MIRROR_LINE_GROUP_ID = MIRROR_GROUP;
+      process.env.LOBBY_MIRROR_DISCORD_CHANNEL_ID = MIRROR_DC;
+      process.env.MIRROR_BOT_REPLIES = 'false';
+      expect(await auto.tick(send, { candidates: everything })).toBe(0);
+      expect(sent).toEqual([]);
+      // 鏡像開著：那一題（題目當時也同步貼在同步頻道）只貼到同步頻道，不是別的頻道；LINE 群組那一題還是不貼。
+      delete process.env.MIRROR_BOT_REPLIES;
+      expect(await auto.tick(send, { candidates: everything })).toBe(1);
+      expect(sent).toEqual([MIRROR_DC]);
+      clock.now += MIN;
+      expect(await auto.tick(send, { candidates: everything })).toBe(0);
+      // 公開開題的頻道：只貼回那個頻道。
+      await say(e, '/模擬 忠臣 4', D('A'));
+      clock.now += 20 * MIN;
+      expect(await auto.tick(send, { candidates: everything })).toBe(1);
+      expect(sent).toEqual([MIRROR_DC, CH]);
+      expect(e.activeSessions()).toBe(4);
+    } finally {
+      __setSimForTests({ engine: null, dailyQuiz: null });
+    }
+  });
+
+  it('a daily quiz in a channel that is no longer a quiz channel and not public is not posted there', async () => {
+    clock.now = QUIZ_AT;
+    const e = engine();
+    const quiz = await new DailyQuiz(() => e, () => QUIZ_CFG, () => clock.now).startFor('discord', CH);
+    expect(quiz).not.toBeNull();
+    quiz?.commit();
+    clock.now += 20 * MIN;
+    const gone = ticker(e, { isPublic: () => false, quizChannels: () => [] });
+    expect(await gone.auto.tick(gone.send, { candidates: () => [CH] })).toBe(0);
+    expect(gone.sent).toEqual([]);
+    const still = ticker(e, { isPublic: () => false, quizChannels: () => [CH] });
+    expect(await still.auto.tick(still.send)).toBe(1);
+    expect(still.sent.map((s) => s.channelId)).toEqual([CH]);
+  });
+
+  it('a stored answeredAt earlier than the start never makes a question due early', () => {
+    expect(autoRevealAt({ startedAt: 1000, answeredAt: 0 }, AUTO)).toBe(1000 + AUTO);
+    expect(autoRevealAt({ startedAt: T0, answeredAt: T0 - 5 * MIN }, AUTO)).toBe(T0 + AUTO);
+  });
+
+  it('simAutoRevealChatAllowed (the one place for a future per-group list): LINE groups on the list now; Discord left to the timer', () => {
+    const env = { LOBBY_MIRROR_LINE_GROUP_ID: MIRROR_GROUP, SIM_LINE_GROUP_IDS: `${PRACTICE_GROUP}, C-auto-other` };
+    expect(simAutoRevealChatAllowed({ platform: 'line', chatId: MIRROR_GROUP }, env)).toBe(true);
+    expect(simAutoRevealChatAllowed({ platform: 'line', chatId: PRACTICE_GROUP }, env)).toBe(true);
+    expect(simAutoRevealChatAllowed({ platform: 'line', chatId: LINE_GROUP }, env)).toBe(false);
+    expect(simAutoRevealChatAllowed({ platform: 'line', chatId: DM_USER }, env)).toBe(false);
+    expect(simAutoRevealChatAllowed({ platform: 'line', chatId: '' }, env)).toBe(false);
+    expect(simAutoRevealChatAllowed({ platform: 'line', chatId: MIRROR_GROUP }, {})).toBe(false);
+    expect(simAutoRevealChatAllowed({ platform: 'discord', chatId: CH }, {})).toBe(true);
+    expect(simAutoRevealChatAllowed({ platform: 'discord', chatId: '' }, {})).toBe(false);
+  });
+
+  it('autoRevealReady: a changed file that could not be merged does not count as read; our own save or a later merge does', async () => {
+    const repo = seeded();
+    const s = boot(repo, { handoverMs: 180_000, catchUpDelaysMs: [300_000] });
+    await s.persist.restore();
+    clock.now = T0 + 360_000;
+    // 另一台寫了一份這台讀不懂的檔（格式版本不同）：讀得到，但併不進來。
+    const mine = repo.text;
+    repo.text = `${JSON.stringify({ version: 999, sessions: [] })}\n`;
+    repo.sha += 1;
+    await s.persist.catchUp();
+    expect(s.persist.autoRevealReady()).toBe(false);
+    // 同一份再讀一次（版本沒變）也不算。
+    await s.persist.catchUp();
+    expect(s.persist.autoRevealReady()).toBe(false);
+    // 那一份換成讀得懂的（另一台改回來）：併進來了才算。
+    repo.text = mine;
+    repo.sha += 1;
+    await s.persist.catchUp();
+    expect(s.persist.autoRevealReady()).toBe(true);
+
+    // 另一條路：讀不懂的檔被這台自己的存檔蓋掉（檔案就是這台的）→ 再讀一次就算。
+    clock.now = T0;
+    const repo2 = seeded();
+    const t = boot(repo2, { handoverMs: 180_000, catchUpDelaysMs: [300_000] });
+    await t.persist.restore();
+    clock.now = T0 + 360_000;
+    repo2.text = `${JSON.stringify({ version: 999, sessions: [] })}\n`;
+    repo2.sha += 1;
+    await t.persist.catchUp();
+    expect(t.persist.autoRevealReady()).toBe(false);
+    await say(t.engine, '/模擬 忠臣 4', D('A'));
+    await t.persist.flush();
+    expect(fileSessions(repo2)).toHaveLength(1);
+    await t.persist.catchUp();
+    expect(t.persist.autoRevealReady()).toBe(true);
+  });
+
+  it('a write conflict whose re-read cannot be merged does not count as read either', async () => {
+    const repo = seeded();
+    const s = boot(repo, { handoverMs: 180_000, catchUpDelaysMs: [300_000] });
+    await s.persist.restore();
+    clock.now = T0 + 360_000;
+    await say(s.engine, '/模擬 忠臣 4', D('A'));
+    // 存檔的時候發現別台寫過了（衝突），重讀到的那一份併不進來，接著再寫也沒寫成功。
+    repo.text = `${JSON.stringify({ version: 999, sessions: [] })}\n`;
+    repo.sha += 1;
+    const realSave = repo.save.bind(repo);
+    let saves = 0;
+    repo.save = async (text, version) => {
+      saves += 1;
+      return saves === 1 ? realSave(text, version) : { ok: false, conflict: false };
+    };
+    await s.persist.flush();
+    expect(saves).toBe(2);
+    expect(s.persist.status()).toMatchObject({ conflicts: 1, writeFailures: 1, pending: true });
+    await s.persist.catchUp();
+    expect(s.persist.autoRevealReady()).toBe(false);
+    // 這台之後寫成功了（檔案就是這台的這一份）→ 再讀一次才算。
+    repo.save = realSave;
+    await s.persist.flush();
+    expect(fileSessions(repo)).toHaveLength(1);
+    await s.persist.catchUp();
+    expect(s.persist.autoRevealReady()).toBe(true);
+  });
+
+  it('the save after a reveal hit a conflict and the other copy still has the question: it is not reopened, not revealed again', async () => {
+    const repo = seeded();
+    const a = boot(repo);
+    await a.persist.restore();
+    await say(a.engine, '/模擬 忠臣 4', D('A'));
+    await a.persist.flush();
+    // 另一台（還沒看到公布）拿著同一題又寫了一次檔：檔案的版本變了，裡面那一題還開著。
+    const other = boot(repo);
+    await other.persist.restore();
+    expect(other.engine.activeSessions()).toBe(1);
+    at(20);
+    const h = ticker(a.engine);
+    await say(other.engine, '/模擬 派西 2', D('Z', '900000000000000066'));
+    await other.persist.flush();
+    expect(fileSessions(repo)).toHaveLength(2);
+    // 這台公布、馬上存檔 → 衝突 → 重讀、合併、再寫：公布掉的那一題不會被那一份救回來。
+    expect(await h.auto.tick(h.send)).toBe(1);
+    await vi.waitFor(() => expect(fileSessions(repo).map((s) => s.exerciseId)).toEqual(['W0000-2']));
+    expect(a.persist.status().conflicts).toBeGreaterThan(0);
+    expect(sessionsOf(a.engine).map((s) => s.exerciseId)).toEqual(['W0000-2']);
+    for (let i = 1; i <= 5; i++) {
+      at(20 + i);
+      expect(await h.auto.tick(h.send)).toBe(0);
+    }
+    expect(h.sent).toHaveLength(1);
+    // 那一台之後回頭讀檔：它手上那一題也關掉了，不會再公布一次。
+    await other.persist.catchUp();
+    expect(sessionsOf(other.engine).map((s) => s.exerciseId)).toEqual(['W0000-2']);
+  });
+});
+
 // ─── LINE：跟著群組裡下一則一般訊息的回覆送 ───────────────────────────────
 
 const SECRET = 'test-channel-secret';
@@ -1719,10 +2189,10 @@ function signed(events: unknown[]): { req: Request; res: Response } {
 
 let lineSeq = 0;
 /** 一則 LINE 文字訊息（每次新的事件代號；`redeliverOf` = 重送那一次的事件）。回傳事件代號。 */
-async function lineSays(h: LineHarness, text: string, where: { groupId?: string; userId?: string; redeliverOf?: number } = {}): Promise<number> {
+async function lineSays(h: LineHarness, text: string, where: { groupId?: string; roomId?: string; userId?: string; redeliverOf?: number } = {}): Promise<number> {
   const n = where.redeliverOf ?? (lineSeq += 1);
   const userId = where.userId ?? 'U-auto-line1';
-  const source = where.groupId ? { type: 'group', groupId: where.groupId, userId } : { type: 'user', userId };
+  const source = where.groupId ? { type: 'group', groupId: where.groupId, userId } : where.roomId ? { type: 'room', roomId: where.roomId, userId } : { type: 'user', userId };
   const { req, res } = signed([{
     type: 'message', replyToken: where.redeliverOf ? `rt${n}-again` : `rt${n}`, webhookEventId: `EV${n}`,
     deliveryContext: { isRedelivery: where.redeliverOf !== undefined },
@@ -1737,11 +2207,13 @@ const headers = (h: LineHarness): string[] => h.replies.map((r) => r.messages[0]
 describe('LINE: the reveal rides on the reply to the next ordinary group message', () => {
   let lineEngine: SimEngine;
   let h: LineHarness;
+  let lineConfigBefore: { statsCommandsEnabled: boolean; commandsEnabled: boolean };
 
   beforeEach(() => {
     __resetChatMirrorForTests();
     __resetFeedbackForTests();
     process.env.LOBBY_MIRROR_LINE_GROUP_ID = MIRROR_GROUP;
+    lineConfigBefore = { statsCommandsEnabled: LINE_CONFIG.statsCommandsEnabled, commandsEnabled: LINE_CONFIG.commandsEnabled };
     LINE_CONFIG.statsCommandsEnabled = true;
     LINE_CONFIG.commandsEnabled = false;
     const loader = new SimBankLoader(() => BANK);
@@ -1756,6 +2228,121 @@ describe('LINE: the reveal rides on the reply to the next ordinary group message
     expect(h.pushes).toEqual([]);
     __setSimForTests({ loader: null, engine: null, dailyQuiz: null });
     __resetChatMirrorForTests();
+    // 這個檔改過的全域設定改回去（同一個 worker 後面的測試不受影響）。
+    LINE_CONFIG.statsCommandsEnabled = lineConfigBefore.statsCommandsEnabled;
+    LINE_CONFIG.commandsEnabled = lineConfigBefore.commandsEnabled;
+  });
+
+  it('a 模擬 command that gets no answer (the handler threw, returned nothing, or was rate limited) never turns into the reveal', async () => {
+    process.env.SIM_LINE_GROUP_IDS = PRACTICE_GROUP;
+    for (const groupId of [MIRROR_GROUP, PRACTICE_GROUP]) {
+      await lineSays(h, '/模擬 忠臣 4', { groupId });
+    }
+    expect(h.replies).toHaveLength(2);
+    at(21);
+    const real = lineEngine.handleText.bind(lineEngine);
+    // 指令處理丟錯：照舊只記一行固定的錯誤，不回；絕不改成公布（那個人是要作答，不是要看答案）。
+    lineEngine.handleText = async (): Promise<never> => { throw new Error(`boom in ${MIRROR_GROUP}`); };
+    for (const groupId of [MIRROR_GROUP, PRACTICE_GROUP]) {
+      for (const text of ['/派 469', '/刺 4', '/分析', '/區間', '/公布', '/結束', '/模擬', '/派西 2']) await lineSays(h, text, { groupId, userId: 'U-auto-line2' });
+    }
+    expect(h.replies).toHaveLength(2);
+    expect(logged()).toContain('[LINE sim] building answer failed');
+    // 指令處理什麼都沒回（限流、已經回過的重送…）。
+    lineEngine.handleText = async (): Promise<null> => null;
+    for (const groupId of [MIRROR_GROUP, PRACTICE_GROUP]) {
+      for (const text of ['/派 469', '/公布', '/派西 2']) await lineSays(h, text, { groupId, userId: 'U-auto-line2' });
+    }
+    expect(h.replies).toHaveLength(2);
+    expect(headers(h)).not.toContain(HEADER);
+    expect(lineEngine.activeSessions()).toBe(2);
+    expect(lineEngine.counts).toMatchObject({ reveals: 0, autoReveals: 0 });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(h.discordSent.filter((m) => m.includes(HEADER))).toEqual([]);
+    // 一般聊天才帶（指令處理壞掉也不影響自動公布：它不經過指令處理）。
+    await lineSays(h, '大家午安', { groupId: MIRROR_GROUP });
+    await lineSays(h, '晚點再說', { groupId: PRACTICE_GROUP });
+    expect(headers(h).slice(2)).toEqual([HEADER, HEADER]);
+    lineEngine.handleText = real;
+    expect(lineEngine.counts).toMatchObject({ reveals: 2, autoReveals: 2 });
+  });
+
+  it('a group taken off SIM_LINE_GROUP_IDS (or an unlisted group, or a LINE room) is not auto-revealed; back on the list it is', async () => {
+    // 這個測試用自己的群組代號：名單外的群組第一次出現時 LINE 用戶端會在 log 記一行設定提示（含群組代號；本來就有的
+    // 行為，給站長找 LOBBY_MIRROR_LINE_GROUP_ID 用，line/client.ts noteNonMirrorGroup），不是自動公布寫的 log。
+    const OFFLIST = 'C-offlist-practice';
+    process.env.SIM_LINE_GROUP_IDS = OFFLIST;
+    await lineSays(h, '/模擬 忠臣 4', { groupId: OFFLIST });
+    expect(h.replies).toHaveLength(1);
+    at(21);
+    const room = { platform: 'line' as const, chatId: OFFLIST };
+    expect(simAutoRevealDue(room)).toBe(true);
+    // 名單拿掉這個群組（機器人還在群組裡）：之前開的題目還在（shared 也還在），但不再自動公布。
+    process.env.SIM_LINE_GROUP_IDS = 'C-auto-someone-else';
+    expect(lineEngine.autoRevealDue(room)).toBe(true);
+    expect(simAutoRevealDue(room)).toBe(false);
+    expect(await answerSimAutoReveal(room)).toBeNull();
+    await lineSays(h, '大家午安', { groupId: OFFLIST });
+    await lineSays(h, '晚點再說', { groupId: OFFLIST, userId: 'U-auto-line2' });
+    // 沒列在名單上的群組、LINE 多人聊天室（room）：一樣沒有。
+    await lineSays(h, '大家午安', { groupId: 'C-offlist-unlisted' });
+    await lineSays(h, '大家午安', { roomId: 'R-auto-room' });
+    await lineSays(h, '大家午安', { roomId: OFFLIST });
+    expect(headers(h)).not.toContain(HEADER);
+    expect(lineEngine.activeSessions()).toBe(1);
+    expect(lineEngine.counts).toMatchObject({ reveals: 0, autoReveals: 0 });
+    // 模擬瓦整個關掉：也沒有。
+    process.env.SIM_LINE_GROUP_IDS = OFFLIST;
+    SIM_CONFIG.commandsEnabled = false;
+    expect(simAutoRevealDue(room)).toBe(false);
+    expect(await answerSimAutoReveal(room)).toBeNull();
+    await lineSays(h, '大家午安', { groupId: OFFLIST });
+    expect(headers(h)).not.toContain(HEADER);
+    SIM_CONFIG.commandsEnabled = true;
+    // 放回名單：下一則一般訊息帶出公布。
+    await lineSays(h, '大家午安', { groupId: OFFLIST });
+    expect(headers(h).at(-1)).toBe(HEADER);
+    expect(lineEngine.counts).toMatchObject({ reveals: 1, autoReveals: 1 });
+  });
+
+  it('re-checked right before the reply goes out: someone answered while the rest of the reply was being put together → no reveal, nothing else sent with it', async () => {
+    let meddle: (() => Promise<void>) | null = null;
+    const failed: string[] = [];
+    const quiz = new DailyQuiz(() => lineEngine, () => QUIZ_OFF, () => clock.now);
+    // 每日題／小觀念是在公布算好之後才算的（conceptRepliesFor）：在那裡插一腳。
+    quiz.lineReplies = async () => {
+      await meddle?.();
+      return meddle ? [{ kind: 'daily' as const, text: '跟著公布算的每日題', delivered: (): void => { failed.push('delivered'); }, failed: (): void => { failed.push('failed'); } }] : [];
+    };
+    __setSimForTests({ dailyQuiz: quiz });
+    for (const groupId of [MIRROR_GROUP, PRACTICE_GROUP]) {
+      process.env.SIM_LINE_GROUP_IDS = PRACTICE_GROUP;
+      at(0);
+      await lineSays(h, '/模擬 忠臣 4', { groupId });
+      const before = h.replies.length;
+      at(21);
+      meddle = async (): Promise<void> => {
+        const r = await lineEngine.handleText('/派 469', { platform: 'line', chatId: groupId, userId: 'U-auto-late', shared: true });
+        r?.commit();
+      };
+      await lineSays(h, '大家午安', { groupId });
+      meddle = null;
+      expect(h.replies.length, groupId).toBe(before);
+      expect(failed).toEqual(['failed']);
+      failed.length = 0;
+      expect(lineEngine.counts).toMatchObject({ reveals: groupId === MIRROR_GROUP ? 0 : 1 });
+      // 期限從那次作答重新算：21+19 分鐘還沒到，21+20 分鐘到了，公布一次（列出那個人的答案）。
+      at(40);
+      await lineSays(h, '晚點再說', { groupId });
+      expect(h.replies.length, groupId).toBe(before);
+      at(41);
+      await lineSays(h, '晚點再說', { groupId });
+      expect(h.replies.length, groupId).toBe(before + 1);
+      expect(h.replies.at(-1)?.messages[0].text?.split('\n')[0]).toBe(HEADER);
+      expect(h.replies.at(-1)?.messages[0].text).toContain('469');
+    }
+    expect(lineEngine.counts).toMatchObject({ reveals: 2, autoReveals: 2 });
+    expect(lineEngine.activeSessions()).toBe(0);
   });
 
   it('mirror group: nothing before the deadline; after it the next chat message gets the reveal (not quoting it), relayed to Discord once', async () => {

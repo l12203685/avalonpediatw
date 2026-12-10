@@ -139,10 +139,42 @@ describe('dailyQuizBoard: what the site shows while a daily quiz is open', () =>
     const both = engine(() => AT_1130, { ttlMs: 2 * 3_600_000 });
     await openDaily(both, AT_1130);
     expect((await both.dailyQuizBoard(CFG)).open[0].closesAt).toBe(AT_1130 + AUTO_REVEAL_MS);
+    // 反過來也是取早的：閒置期限（10 分鐘）比自動公布（20 分鐘）早。
+    const idle = engine(() => AT_1130, { ttlMs: 10 * 60_000 });
+    await openDaily(idle, AT_1130);
+    expect((await idle.dailyQuizBoard(CFG)).open[0].closesAt).toBe(AT_1130 + 10 * 60_000);
     // 都沒有：公布前一直開著。
     const none = engine(() => AT_1130, { autoRevealMs: 0 });
     await openDaily(none, AT_1130);
     expect((await none.dailyQuizBoard(CFG)).open[0].closesAt).toBeNull();
+  });
+
+  it('deadline does not move when someone answers or types /分析 (it is public; nothing about answers before the reveal)', async () => {
+    let now = AT_1130;
+    const e = engine(() => now);
+    await openDaily(e, AT_1130);
+    const before = JSON.stringify((await e.dailyQuizBoard(CFG)).open);
+    expect((await e.dailyQuizBoard(CFG)).open[0].closesAt).toBe(AT_1130 + AUTO_REVEAL_MS);
+    now = AT_1130 + 5 * 60_000;
+    expect(await say(e, '/湖 3 他第一局怪怪的', lineReq('Uplayer1'))).toContain('收到');
+    now = AT_1130 + 7 * 60_000;
+    await say(e, '/分析', lineReq('Uplayer2'));
+    // 有人作答之後真正的期限往後延了，但公開的資料跟作答之前一字不差（截止時間跟著動 = 告訴外面「剛剛有人作答」）。
+    expect(JSON.stringify((await e.dailyQuizBoard(CFG)).open)).toBe(before);
+    now = AT_1130 + AUTO_REVEAL_MS;
+    expect(e.autoRevealDue({ platform: 'line', chatId: 'Cgroup' })).toBe(false);
+    now = AT_1130 + 5 * 60_000 + AUTO_REVEAL_MS;
+    expect(e.autoRevealDue({ platform: 'line', chatId: 'Cgroup' })).toBe(true);
+  });
+
+  it('a daily quiz saved before the auto-reveal existed (no shared mark) has no auto-reveal deadline', async () => {
+    const e = engine(() => AT_1130);
+    await openDaily(e, AT_1130);
+    const sessions = (e as unknown as { store: { sessions: Map<string, { shared?: boolean }> } }).store.sessions;
+    expect([...sessions.values()].map((s) => s.shared)).toEqual([true]);
+    for (const s of sessions.values()) delete s.shared;
+    expect((await e.dailyQuizBoard(CFG)).open.map((q) => q.closesAt)).toEqual([null]);
+    expect(e.autoRevealDueCount()).toBe(0);
   });
 });
 
@@ -227,7 +259,7 @@ describe('restart: the open quiz comes back from the saved file and the site sti
     expect(file.version).toBe(1);
     expect(file.sessions[0].quiz).toBe('2026-11-30#1');
     expect(Object.keys(file.sessions[0]).sort()).toEqual([
-      'answers', 'assassin', 'chatKey', 'cursor', 'decision', 'exerciseId', 'gameId', 'key', 'lake', 'lastActiveAt', 'phase', 'quiz', 'role', 'seat', 'shared', 'startedAt', 'version',
+      'answeredAt', 'answers', 'assassin', 'chatKey', 'cursor', 'decision', 'exerciseId', 'gameId', 'key', 'lake', 'lastActiveAt', 'phase', 'quiz', 'role', 'seat', 'shared', 'startedAt', 'version',
     ].filter((k) => k in file.sessions[0]).sort());
     expect(file.sessions[0].shared).toBe(true);
 

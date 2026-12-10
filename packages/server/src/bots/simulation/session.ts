@@ -345,6 +345,16 @@ export interface SimReply {
   closesQuiz?: string;
 }
 
+/**
+ * 自動公布的回覆（SimEngine.autoRevealFor）：送出去的前一刻看 stillDue()，送出去之後 commit()，一直送不出去就 giveUp()。
+ */
+export interface SimAutoReveal extends SimReply {
+  /** 現在還該公布這一題嗎：同一版、還到期、還是在大家都看得到的聊天室開的、沒有在關機、還沒貼過。只讀。 */
+  stillDue(): boolean;
+  /** 這次開機不再自動公布這一題（題目照舊開著，等 /公布、/結束，或重啟後再試）。 */
+  giveUp(): void;
+}
+
 /** 每日思考題開什麼題（dailyQuiz.ts）：2-5（midRound 2）或湖中題（前一局幾張失敗；null = 不限）。 */
 export type QuizStartSpec = { midRound: number } | { lake: { fails: number | null } };
 
@@ -574,8 +584,10 @@ export class SimSessionStore {
 
   /**
    * 網站「每日一題」（dailyQuizPublic.ts）用：現在還開著的每日思考題（只讀；每日題的 `quiz` 欄位有時段 key）。
-   * `closesAt`：這一題最晚什麼時候會因為時間結束（閒置期限、上限、自動公布，取最早的；每日題一定在大家都看得到的聊天室，
-   * 所以會自動公布）；都沒有是 null。LINE 的自動公布要等群組裡下一則訊息才送得出去，所以是「最早」。
+   * `closesAt`：這一題最早什麼時候會因為時間結束（閒置期限、上限、自動公布，取最早的；每日題一定在大家都看得到的聊天室，
+   * 所以會自動公布）；都沒有是 null。自動公布那一項只從開題時間算（開題 + 期限），不跟著作答往後延：這個時間是公開的
+   * （GET /api/daily-quiz），會動就等於告訴外面「剛剛有人作答」（2026-12-10 審查修正；公布前不給任何人的作答、人數）。
+   * 所以是「最早」：有人作答會往後延，LINE 還要等群組裡下一則訊息才送得出去。
    */
   quizSessions(now: number): { session: SimSession; closesAt: number | null }[] {
     this.sweep(now);
@@ -587,7 +599,7 @@ export class SimSessionStore {
         Number.isFinite(this.opts.ttlMs) ? s.lastActiveAt + this.opts.ttlMs : Number.POSITIVE_INFINITY,
         Number.isFinite(this.opts.hardCapMs) ? s.startedAt + this.opts.hardCapMs : Number.POSITIVE_INFINITY,
         // 這個功能之前開的每日題沒有 shared：不會自動公布，也就沒有這個時間。
-        autoMs > 0 && s.shared === true ? autoRevealAt(s, autoMs) : Number.POSITIVE_INFINITY,
+        autoMs > 0 && s.shared === true ? s.startedAt + autoMs : Number.POSITIVE_INFINITY,
       ];
       const closesAt = Math.min(...ends);
       out.push({ session: s, closesAt: Number.isFinite(closesAt) ? closesAt : null });
@@ -848,8 +860,9 @@ export function chooseRevealKnights(baike: AiPicks | null, scanned: readonly AiP
 const RECENT_REVEALS_MAX = 500;
 /** 自動公布記得幾個回覆公開的 Discord 頻道（只在記憶體）。 */
 const DISCORD_CHATS_MAX = 500;
-/** 自動公布記得幾題「對不到對局、先跳過」（只在記憶體）。 */
+/** 自動公布記得幾題「對不到對局、先跳過」「送不出去、不再試」「已經貼出去了」（只在記憶體）。 */
 const AUTO_REVEAL_SKIPPED_MAX = 500;
+const AUTO_REVEAL_SENT_MAX = 500;
 const FEEDBACK_ACKED_MAX = 5000;
 const BAD_REPORT_GAMES_MAX = 2000;
 
@@ -885,6 +898,13 @@ export class SimEngine {
    * 只在記憶體，最多 AUTO_REVEAL_SKIPPED_MAX 筆。
    */
   private readonly autoRevealSkipped = new Set<string>();
+  /**
+   * 自動公布已經貼出去的題目（`key|開題時間|版本`，commit 一開始就記）：commit 中途出錯、題目沒關掉，也不會每分鐘再貼一次
+   * （2026-12-10 審查修正）。只在記憶體，最多 AUTO_REVEAL_SENT_MAX 筆；題目之後有人動過（版本變了）就照新的期限重新算。
+   */
+  private readonly autoRevealSent = new Set<string>();
+  /** 自動公布送了幾次都送不出去、這次開機不再試的題目數（狀態頁；重啟後歸零、會再試）。 */
+  private autoRevealGaveUp = 0;
 
   constructor(private readonly opts: SimEngineOptions) {
     this.now = opts.now ?? Date.now;
@@ -927,15 +947,26 @@ export class SimEngine {
     return this.dueShared().length;
   }
 
+  /** 這次開機有幾題自動公布一直送不出去、不再試了（狀態頁用；只有數字）。 */
+  autoRevealGaveUpCount(): number {
+    return this.autoRevealGaveUp;
+  }
+
   private skipKeyOf(s: SimSession): string {
     return `${s.key}|${s.startedAt}|${s.version}`;
   }
 
-  /** 到期、會自動公布的題目（期限早的在前）：`shared` 的，扣掉對不到對局而跳過的。`quizOnly`：只看每日題。 */
+  /**
+   * 到期、會自動公布的題目（期限早的在前）：`shared` 的，扣掉對不到對局而跳過的、送不出去不再試的、已經貼出去的。
+   * `quizOnly`：只看每日題。
+   */
   private dueShared(chatKey?: string, quizOnly = false): SimSession[] {
     const due = this.store.dueForReveal(this.now(), this.autoRevealMs, chatKey);
-    if (this.autoRevealSkipped.size === 0 && !quizOnly) return due;
-    return due.filter((s) => !this.autoRevealSkipped.has(this.skipKeyOf(s)) && (!quizOnly || !!s.quiz));
+    if (this.autoRevealSkipped.size === 0 && this.autoRevealSent.size === 0 && !quizOnly) return due;
+    return due.filter((s) => {
+      const mark = this.skipKeyOf(s);
+      return !this.autoRevealSkipped.has(mark) && !this.autoRevealSent.has(mark) && (!quizOnly || !!s.quiz);
+    });
   }
 
   /**
@@ -981,7 +1012,11 @@ export class SimEngine {
     const due = this.dueShared();
     if (due.length === 0) return [];
     const where = new Map(this.discordChats);
-    for (const id of typeof extra === 'function' ? extra() : extra) where.set(chatKeyFor({ platform: 'discord', chatId: id }), id);
+    // 這次開機記下來的（真的有人在那個頻道打過指令、或每日題貼過）優先；`extra` 只補還不知道的聊天室，不會蓋掉。
+    for (const id of typeof extra === 'function' ? extra() : extra) {
+      const k = chatKeyFor({ platform: 'discord', chatId: id });
+      if (!where.has(k)) where.set(k, id);
+    }
     const out: string[] = [];
     for (const s of due) {
       const id = where.get(s.chatKey);
@@ -1000,8 +1035,13 @@ export class SimEngine {
    * 呼叫端：已經在這個聊天室的 withLock 裡；只在大家都看得到的聊天室叫（LINE 群組、回覆公開的 Discord 頻道）；
    * 回覆送出去之後才呼叫 commit()（跟 /公布 一樣看版本：中間有人動過這一題就不算，同一題不會公布兩次）。
    * commit() 之後馬上存檔（不等平常的幾秒到幾十秒：沒有人在場，伺服器這時掛掉或關機，重啟後會再公布一次）。
+   * 2026-12-10 審查修正：
+   *   - 送出去的前一刻呼叫 stillDue()：題目還是同一版、還到期、還是 `shared`、現在還可以自動公布，才送（算回覆、畫圖要幾秒，
+   *     排隊最久只等 lockWaitMs，這中間題目可能被動過；送出去之後才發現就來不及了）；
+   *   - commit() 一開始就記下「貼出去了」：commit 中途出錯也不會每分鐘再貼一次，而且盡量把那一題關掉；
+   *   - giveUp()：送了幾次都送不出去（頻道沒了、機器人不能發言）→ 這次開機不再試這一題，不擋住後面的題目。
    */
-  async autoRevealFor(req: Pick<SimRequest, 'platform' | 'chatId'>, opts: { quizOnly?: boolean } = {}): Promise<SimReply | null> {
+  async autoRevealFor(req: Pick<SimRequest, 'platform' | 'chatId'>, opts: { quizOnly?: boolean } = {}): Promise<SimAutoReveal | null> {
     if (!this.autoRevealReady()) return null;
     const chatKey = chatKeyFor(req);
     if (this.dueShared(chatKey, !!opts.quizOnly).length === 0) return null;
@@ -1019,11 +1059,39 @@ export class SimEngine {
         minutes: this.autoRevealMinutes(),
       });
       const commit = reply.commit;
+      const mark = this.skipKeyOf(session);
+      const unchanged = (): SimSession | null => {
+        const current = this.store.get(session.key, this.now());
+        return current && current.version === session.version && current.startedAt === session.startedAt ? current : null;
+      };
       return {
         ...reply,
+        stillDue: (): boolean => {
+          if (!this.autoRevealReady() || this.autoRevealSent.has(mark) || this.autoRevealSkipped.has(mark)) return false;
+          const current = unchanged();
+          return !!current && current.shared === true && autoRevealAt(current, this.autoRevealMs) <= this.now();
+        },
+        giveUp: (): void => {
+          if (this.autoRevealSkipped.has(mark)) return;
+          capped(this.autoRevealSkipped, mark, AUTO_REVEAL_SKIPPED_MAX);
+          this.autoRevealGaveUp += 1;
+        },
         commit: (): void => {
+          // 已經貼出去了：不管下面順不順利，這一題（這一版）不會再貼第二次。
+          capped(this.autoRevealSent, mark, AUTO_REVEAL_SENT_MAX);
           const before = this.counts.reveals;
-          commit();
+          try {
+            commit();
+          } catch (err) {
+            // commit 中途出錯：公布已經貼出去了，這一題沒被別人動過的話還是關掉、存檔（不然會一直開著）。
+            try {
+              if (unchanged()) this.store.delete(session.key);
+            } catch {
+              // 關不掉就留著：上面記過了，不會再貼。
+            }
+            this.persistSoon();
+            throw err;
+          }
           if (this.counts.reveals <= before) return;
           this.counts.autoReveals += 1;
           this.persistSoon();

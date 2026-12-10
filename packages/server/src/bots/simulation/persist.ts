@@ -433,8 +433,13 @@ export class SimPersistence {
   /** 連續寫失敗幾次（失敗越多次隔越久再試，最久約 5 分鐘）。 */
   private failStreak = 0;
   private stopped = false;
-  /** 開機之後最後一次回頭讀檔成功（catchUp、寫入衝突時的重讀）是什麼時候；自動公布要等交接期之後成功過一次（autoRevealReady）。 */
+  /**
+   * 開機之後最後一次回頭讀檔成功（catchUp、寫入衝突時的重讀）是什麼時候；自動公布要等交接期之後成功過一次（autoRevealReady）。
+   * 「成功」= 讀到了，而且檔案裡別台寫的東西真的併進來了（或根本沒有要併的：沒有檔案、檔案沒變）。讀到了但併不進來不算。
+   */
   private syncedAt = Number.NEGATIVE_INFINITY;
+  /** 讀到一份被別台改過的檔案、但沒併進來（格式版本不同、合併出錯）；之後併成功、或這台自己寫成功（檔案就是這台的）才清掉。 */
+  private unmerged = false;
   /** autoRevealReady 上一次因為還沒讀成功而排讀檔的時間（最多每分鐘一次）。 */
   private syncAskedAt = Number.NEGATIVE_INFINITY;
   private readonly counts = { restoredSessions: 0, droppedSessions: 0, writes: 0, writeFailures: 0, conflicts: 0 };
@@ -584,12 +589,19 @@ export class SimPersistence {
       if (!backend || this.stopped || this.outcome === null) return;
       try {
         const got = await backend.load();
-        // 讀成功了（檔案沒變、還沒有檔案也算）：自動公布看這個時間（autoRevealReady）。
-        this.syncedAt = this.now();
-        if (!got || got.version === this.version) return;
+        if (!got || got.version === this.version) {
+          // 讀成功了，而且沒有還沒併進來的東西（還沒有檔案、或檔案就是手上這一版）：自動公布看這個時間（autoRevealReady）。
+          // 手上這一版當初沒併成功（unmerged）就不算。
+          if (!this.unmerged) this.syncedAt = this.now();
+          return;
+        }
         this.version = got.version;
+        // 檔案被改過：要真的併進來才算（2026-12-10 審查修正；併不進來——格式版本不同、內容讓合併出錯——就還不能自動公布）。
+        this.unmerged = true;
         const adopted = this.adopt(got.json, false);
         if (!adopted) return;
+        this.unmerged = false;
+        this.syncedAt = this.now();
         this.outcome = 'restored';
         if (adopted === 'ahead') this.touch(true);
       } catch {
@@ -637,6 +649,8 @@ export class SimPersistence {
         const res = await backend.save(snapshotToFileText(store.snapshot(), this.now(), this.maxBytes), this.version);
         if (res.ok) {
           this.version = res.version;
+          // 檔案現在就是這台手上的這一份：沒有還沒併進來的東西了。
+          this.unmerged = false;
           this.counts.writes += 1;
           this.failStreak = 0;
           return;
@@ -646,9 +660,20 @@ export class SimPersistence {
         this.counts.conflicts += 1;
         failure = 'conflict';
         const fresh = await backend.load();
-        this.syncedAt = this.now();
         this.version = fresh ? fresh.version : null;
-        if (fresh && this.adopt(fresh.json, false)) this.outcome = 'restored';
+        if (!fresh) {
+          // 檔案不見了：沒有東西要併。
+          this.unmerged = false;
+          this.syncedAt = this.now();
+        } else {
+          // 別台寫的那一份要真的併進來才算讀成功（autoRevealReady；併不進來就還不能自動公布）。
+          this.unmerged = true;
+          if (this.adopt(fresh.json, false)) {
+            this.unmerged = false;
+            this.syncedAt = this.now();
+            this.outcome = 'restored';
+          }
+        }
       } catch (err) {
         failure = err instanceof Error ? err.message.slice(0, 80) : typeof err;
         break;
