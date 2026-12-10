@@ -99,7 +99,7 @@ export const COMMANDS = {
   REPORT: '回報',
   CLAIM: '認領',
   // 2026-12-08 留言板 (services/messageBoard.ts): reply to one thread by its short code. Registered only
-  // when MESSAGE_BOARD=on (default off).
+  // unless MESSAGE_BOARD=off (default on).
   REPLY: 'reply',
   // 2026-11-17 牌譜更正 (bots/recordCorrection): look up a record, or send a correction (posted like /回報).
   CORRECTION: '更正',
@@ -143,11 +143,22 @@ export const SIM_OPTIONS = {
   HELP: '說明',
   /** /模擬 局面:1-5…4-5｜4局｜5局｜刺殺｜今天 (2026-11-16, 4局 2026-11-19; same words as LINE's /模擬 3-5 etc.). */
   STAGE: '局面',
+  /** /模擬 玩家:HAO（2026-12-09，要跟 角色 一起：那位玩家當那個角色、輪到他派隊的真實局面；同 LINE 的 /模擬 派西 HAO）。 */
+  PLAYER: '玩家',
   /** /公布 騎士:藿藿｜ED… (2026-11-27; same words as LINE's /公布 藿藿): which AI騎士's picks to show. */
   KNIGHT: '騎士',
   /** /派 /湖 的一句為什麼（2026-11-27 出題學思考；只存私人那份試算表）。 */
   WHY: '為什麼',
+  /** /湖 結果:全藍｜1失敗｜2失敗（2026-12-09，2-5＋湖：你派的隊出任務是這個結果時湖誰；同 LINE 的 /湖 全藍 3）。 */
+  RESULT: '結果',
 } as const;
+
+/** /湖 結果: 的選項（2-5＋湖，bots/simulation/lakeBranches.ts）：value = 第 2 局幾張失敗。 */
+export const SIM_LAKE_RESULT_CHOICES: readonly { name: string; value: string }[] = [
+  { name: '全藍（0 張失敗）', value: '0' },
+  { name: '1 張失敗', value: '1' },
+  { name: '2 張失敗', value: '2' },
+];
 
 /** Option names of /補位 and /機器人補位 (bots/seatFiller). */
 export const SEAT_FILLER_OPTIONS = {

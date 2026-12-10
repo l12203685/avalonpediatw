@@ -33,7 +33,7 @@ import { GitHubJsonFile, hashChatId } from '../conceptDaily/store';
 import type { LiveStateStore } from '../../services/liveStateStore';
 import type { IntervalGroup } from './commands';
 import { SIM_PERSIST_DEBOUNCE_MS, SIM_PERSIST_FIRST_DELAY_MS, SIM_PERSIST_MAX_BYTES, SIM_SERVED_MAX } from './config';
-import type { EndedInfo, EndedReason, SimAnswer, SimKill, SimPhase, SimServed, SimSession, SimSessionStore, SimStoreSnapshot } from './session';
+import type { EndedInfo, EndedReason, SimAnswer, SimBranchLake, SimKill, SimPhase, SimServed, SimSession, SimSessionStore, SimStoreSnapshot } from './session';
 
 export const SIM_SESSIONS_VERSION = 1;
 export const SIM_SESSIONS_FILE = 'sim-sessions.json';
@@ -94,7 +94,7 @@ export function parseStoredSession(raw: unknown): SimSession | null {
   if (!isSeat(r.seat) || !ROLES.includes(r.role as Role) || !PHASES.includes(r.phase as SimPhase)) return null;
   if (!isInt(r.decision, 0, 200) || !isInt(r.cursor, 0, 1000) || !isInt(r.version, 1, Number.MAX_SAFE_INTEGER)) return null;
   if (!isTime(r.startedAt) || !isTime(r.lastActiveAt)) return null;
-  if (!optBool(r.assassin) || !optBool(r.intervalByCoAnswer)) return null;
+  if (!optBool(r.assassin) || !optBool(r.intervalByCoAnswer) || !optBool(r.player)) return null;
   if ((r.lake !== undefined && !isInt(r.lake, 0, 5)) || !optStr(r.quiz)) return null;
   if (!Array.isArray(r.answers)) return null;
   const answers = new Map<number, SimAnswer[]>();
@@ -135,6 +135,23 @@ export function parseStoredSession(raw: unknown): SimSession | null {
       kills.push({ target: k.target, coAnswer: k.coAnswer, ...(k.by !== undefined ? { by: k.by as string } : {}), ...(k.why !== undefined ? { why: k.why as string } : {}) });
     }
   }
+  // 2-5＋湖（2026-12-09）的分支作答；之前的存檔沒有這一欄（照樣讀得回來）。
+  let branchLakes: SimBranchLake[] | undefined;
+  if (r.branchLakes !== undefined) {
+    if (!Array.isArray(r.branchLakes) || r.branchLakes.length > 500) return null;
+    branchLakes = [];
+    for (const b of r.branchLakes) {
+      if (!isObj(b) || !isInt(b.fails, 0, 2) || !isSeat(b.target) || !isSeats(b.team) || b.team.length === 0 || typeof b.coAnswer !== 'boolean' || !optStr(b.by) || !optStr(b.why)) return null;
+      branchLakes.push({
+        fails: b.fails as SimBranchLake['fails'],
+        target: b.target,
+        team: [...b.team],
+        coAnswer: b.coAnswer,
+        ...(b.by !== undefined ? { by: b.by as string } : {}),
+        ...(b.why !== undefined ? { why: b.why as string } : {}),
+      });
+    }
+  }
   return {
     key: r.key,
     chatKey: r.chatKey,
@@ -155,7 +172,9 @@ export function parseStoredSession(raw: unknown): SimSession | null {
     ...(kill ? { kill } : {}),
     ...(kills ? { kills } : {}),
     ...(r.lake !== undefined ? { lake: r.lake as number } : {}),
+    ...(branchLakes ? { branchLakes } : {}),
     ...(r.quiz !== undefined ? { quiz: r.quiz as string } : {}),
+    ...(r.player !== undefined ? { player: r.player as boolean } : {}),
     startedAt: r.startedAt,
     lastActiveAt: r.lastActiveAt,
     version: r.version,

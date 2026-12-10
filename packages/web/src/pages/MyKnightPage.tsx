@@ -19,6 +19,8 @@ import '../i18n/aiKnights';
 import { AI_KNIGHTS_NS } from '../i18n/aiKnights';
 import { openAiKnightsTab } from '../components/aiKnights/AiKnightsHub';
 import JoinKnightBlock from '../components/aiKnights/JoinKnightBlock';
+import KnightAvatar from '../components/aiKnights/KnightAvatar';
+import KnightPersonaCard from '../components/aiKnights/KnightPersonaCard';
 import PracticeTrainCard from '../components/aiKnights/PracticeTrainCard';
 import MyKnightSelfGames from '../components/aiKnights/MyKnightSelfGames';
 import MyKnightOwnPractice from '../components/aiKnights/MyKnightOwnPractice';
@@ -266,12 +268,16 @@ export default function MyKnightPage(): JSX.Element {
           {data.knight && (
             <section className={cardCls} data-testid="my-knight-card">
               <h2 className="flex flex-wrap items-center gap-2 break-all text-sm font-bold text-amber-200">
-                <Shield size={16} aria-hidden="true" className="flex-shrink-0" />{data.knight.displayName}
+                <KnightAvatar name={data.knight.displayName} size={28} fallback={<Shield size={16} aria-hidden="true" className="flex-shrink-0" />} />
+                {data.knight.displayName}
               </h2>
               {knightStyle && <p className="text-xs leading-relaxed text-zinc-300">{knightStyle}</p>}
               <p className="text-xs text-zinc-400">{t('mine.practiceHint')}</p>
             </section>
           )}
+
+          {/* 頭貼與個性化發言（站長 2026-12-09；只有自己的騎士） */}
+          {data.knight && <KnightPersonaCard knight={data.knight} rules={data.lineRules} />}
 
           {/* 用我的練習局訓練我的 AI騎士（預設關；站長 2026-12-03） */}
           {data.knight?.practice && <PracticeTrainCard initial={data.knight.practice} />}

@@ -20,8 +20,9 @@ import { privateLakeResults, publicLakeHistory } from '../ai/lakeRecords';
 import { PlayerObservation, AvalonAgent } from '../ai/types';
 import { gameIdOf } from '../ai/gameId';
 import {
-  ASSASSIN_ASK_TEXT, AssassinCommandWait, RED_TALK_SUBMIT_DELAY_MS, assassinWaitDeadline, redAssassinView, redTalkEnabled,
-  redViewMessage,
+  ASSASSIN_ASK_TEXT, AssassinCommandWait, RED_TALK_SUBMIT_DELAY_MS, assassinAutoNotice, assassinAutoStabEnabled, assassinWaitDeadline,
+  autoStabRuleText, autoStabText, autoSuggestionText, humanAssassinAutoDeadline, pickShownSuggestion, redAssassinView, redTalkEnabled,
+  redViewMessage, seatLabel,
 } from '../ai/redAssassinTalk';
 import { SocketRateLimiter } from '../middleware/rateLimit';
 import { LobbyChatBuffer, LobbyChatMessage } from './LobbyChatBuffer';
@@ -54,6 +55,7 @@ import {
   explainTeamVote,
   type DecisionExplanation,
 } from '../ai/explain';
+import { plainFallback } from '../ai/explainPlain';
 import { PRACTICE_LIMITS, PracticeSessions, sanitizeFlagNote } from '../practice/PracticeSessions';
 import {
   createPracticeReportWriter,
@@ -143,6 +145,8 @@ import { duoBotSeats, duoLineup } from '../practice/duoLineup';
 import { createDuoInviteStore, type DuoInviteStore } from '../practice/duoInvites';
 import { flaggedFor, isPracticeHuman, practiceHumans } from '../practice/PracticeSessions';
 import { getPlayerKnightsStore } from '../services/playerKnightsStore';
+import { KnightLineTalk } from '../arena/knightLineTalk';
+import type { KnightLines } from '../services/knightLines';
 
 // Rate limiters for different events
 const voteLimiter = new SocketRateLimiter({
@@ -204,6 +208,20 @@ function roomHasDiscordPlayer(room: Room): boolean {
     if (pid.startsWith('discord:')) return true;
   }
   return false;
+}
+
+/**
+ * 刺殺期限看門狗的一筆（`GameServer.assassinWatches`）。
+ *   - bot：刺客是機器人、在等紅方真人隊友的「/刺殺 N」；`picks[0]` = 到期要刺的人（聊天裡 `assassinAutoNotice` 講過的那一家）。
+ *   - human：刺客是真人；`picks` = 紅方機器人在聊天說過的第一人選（發言順序），到期照 `pickShownSuggestion` 選。
+ */
+interface AssassinWatch {
+  kind: 'bot' | 'human';
+  assassinId: string;
+  /** 最晚什麼時候刺（epoch ms，已乘 `redTalkWaitScale`）。 */
+  deadlineAt: number;
+  picks: string[];
+  timer: ReturnType<typeof setTimeout> | null;
 }
 
 /**
@@ -437,11 +455,21 @@ export class GameServer implements LiveSnapshotHost {
    * 完局時跟著學習語料存（`chatSignals`）。以引擎區分局（同一間房的下一局重新開始）。
    */
   private chatMoodSignals: Map<string, { engine: unknown; signals: LearningCorpusChatSignal[] }> = new Map();
+  /** AI騎士 個性化發言（站長 2026-12-09，`arena/knightLineTalk.ts`）：每間房這一局誰說過哪個時機。 */
+  private readonly knightLineTalk = new KnightLineTalk();
   /**
    * 刺殺階段紅方討論（站長 2026-11-25，`ai/redAssassinTalk.ts`）：紅方有真人時，每間房這一局的狀態——紅方機器人說過看法了沒、
    * 刺客機器人在等的隊友指令（`wait`）與它的計時器。紅方全是機器人的房間不會有這筆。
    */
-  private redTalk: Map<string, { engine: GameEngine; assassinId: string | null; wait: AssassinCommandWait | null; timer: ReturnType<typeof setInterval> | null }> = new Map();
+  private redTalk: Map<string, { engine: GameEngine; assassinId: string | null; wait: AssassinCommandWait | null; timer: ReturnType<typeof setInterval> | null; shown?: string[] }> = new Map();
+  /**
+   * 刺殺期限看門狗（站長 2026-12-09 新規則，轉述：刺殺等超過 5 分鐘就刺 AI 建議的對象）。每間房最多一筆，用 `assassinWatchMap()` 取
+   * （測試用 Object.create 造的 GameServer 沒有跑欄位初始化）。不靠 `pollRedTalk` 的計時器、也不綁 engine：同一間房還在刺殺階段，
+   * engine 被換掉或紅方討論的計時器被停掉，期限到時一樣用當下的 engine 刺下去。局結束（`onGameEnded`）時清掉。
+   */
+  private assassinWatches?: Map<string, AssassinWatch>;
+  /** 這一局是伺服器替真人刺客代刺的（`onGameEnded` 讀一次就清掉；學習語料不能當成真人的選擇）。 */
+  private autoStabbedRooms?: Set<string>;
   /**
    * 開局時桌上強度 S（真人的顯示名字 → 網站 Elo 的 PR 平均，`ai/tableStrength.ts`，讀網站同一份 analysis_cache.json）；
    * 讀不到 → null（一般真人桌）。測試可以換掉。
@@ -769,10 +797,14 @@ export class GameServer implements LiveSnapshotHost {
           this.gameEngines.delete(roomId);
           this.roomStartTimes.delete(roomId);
           this.clearRedTalk(roomId);
+          this.clearAssassinWatch(roomId);
         }
       }
       for (const roomId of [...this.redTalk.keys()]) {
         if (!this.roomManager.getRoom(roomId)) this.clearRedTalk(roomId);
+      }
+      for (const roomId of [...(this.assassinWatches?.keys() ?? [])]) {
+        if (!this.roomManager.getRoom(roomId)) this.clearAssassinWatch(roomId);
       }
       for (const roomId of this.restoredGreeting.keys()) {
         if (!this.roomManager.getRoom(roomId)) this.restoredGreeting.delete(roomId);
@@ -1161,6 +1193,7 @@ export class GameServer implements LiveSnapshotHost {
    * Also broadcasts spectator-sanitized state to any watching sockets.
    */
   private broadcastRoomState(roomId: string, room: Room, revealAll = false): void {
+    this.speakKnightLines(roomId, room);
     for (const [pid, socketId] of this.playerToSocket.entries()) {
       if (room.players[pid]) {
         this.io.to(socketId).emit('game:state-updated', this.sanitizeRoomForPlayer(room, pid, revealAll));
@@ -1173,6 +1206,27 @@ export class GameServer implements LiveSnapshotHost {
       for (const sid of spectatorSet) {
         this.io.to(sid).emit('game:state-updated', spectatorRoom);
       }
+    }
+  }
+
+  /** 這位機器人（AI騎士）的擁有者替它寫的台詞；不是騎士、百科、沒寫 → null。 */
+  private knightLinesOf(botId: string): KnightLines | null {
+    const knightId = this.botKnights.get(botId);
+    if (!knightId || knightId === DEFAULT_KNIGHT_ID) return null;
+    const store = getPlayerKnightsStore();
+    const baseName = getKnight(knightId)?.baseName ?? '';
+    const rec = store.getKnightByKnightId(knightId) ?? store.getKnightByPlayerId(baseName.replace(/^AI騎士_/i, ''));
+    return rec?.lines ?? null;
+  }
+
+  /** 房間狀態每次廣播前看一眼：開局、任務結果、整局結束時，有寫台詞的 AI騎士 說一句（只讀公開資訊，不洩漏角色）。 */
+  private speakKnightLines(roomId: string, room: Room): void {
+    try {
+      for (const s of this.knightLineTalk.observe(roomId, room, (id) => this.knightLinesOf(id))) {
+        this.emitBotChat(roomId, s.botId, s.text);
+      }
+    } catch (err) {
+      console.warn(`[knight-lines] failed in room ${roomId}: ${err instanceof Error ? err.name : 'unknown'}`);
     }
   }
 
@@ -1928,6 +1982,9 @@ export class GameServer implements LiveSnapshotHost {
     // 刺殺階段紅方討論：這局結束了，不再等指令
     this.stopRedTalk(roomId);
     this.redTalk?.delete(roomId);
+    this.clearAssassinWatch(roomId);
+    // 真人刺客被代刺：學習語料不能當成真人的選擇（練習房看 trace 的 source: 'auto'）
+    const autoStabbed = this.autoStabbedRooms?.delete(roomId) ?? false;
     // Practice rooms announce the end exactly once (the trace is sent once).
     if (this.isPracticeRoom(roomId) && !this.practice.markEnded(roomId)) return;
     // 遊戲內回饋：記下百科AI 的角色（寫試算表用），局後聊天再收 15 分鐘。
@@ -1969,7 +2026,7 @@ export class GameServer implements LiveSnapshotHost {
     // 統一學習資源語料層：一般房間含 AI 補位／AI 騎士時，非阻塞留存去個資學習語料
     if (Object.values(room.players).some((p) => p.isBot === true)) {
       try {
-        void recordLearningCorpus(this.withChatSignals(roomId, buildCorpusFromAiRoomGame(room, this.botKnights)));
+        void recordLearningCorpus(this.withChatSignals(roomId, buildCorpusFromAiRoomGame(room, this.botKnights, { autoAssassination: autoStabbed })));
       } catch (err) {
         console.warn('[ai-corpus] ai_room hook failed:', err instanceof Error ? err.message : 'unknown');
       }
@@ -1991,6 +2048,8 @@ export class GameServer implements LiveSnapshotHost {
     setTimeout(() => {
       this.gameEngines.delete(roomId);
       this.roomStartTimes.delete(roomId);
+      const still = this.roomManager.getRoom(roomId);
+      if (!still || still.state === 'ended') this.knightLineTalk.forget(roomId);
     }, 5 * 60 * 1000); // 5 minutes
   }
 
@@ -2210,7 +2269,9 @@ export class GameServer implements LiveSnapshotHost {
   // Only when at least one red is human. Every red bot posts its Merlin view in the room chat (there is no red-only channel;
   // reds are revealed to each other from the assassination on). A bot assassin does not pick by itself: it asks the reds for
   // 「/刺殺 N」 and assassinates the latest valid seat a few seconds after it arrives, or its own pick when time runs out
-  // (inside the room's assassination timer, or ~3 minutes without one). All-bot reds never reach this: unchanged.
+  // (inside the room's assassination timer, or 5 minutes without one; the line after the ask names that seat). All-bot reds
+  // never reach this: unchanged. The deadline is also kept by the assassination watchdog (`armAssassinWatch`), which does not
+  // depend on `pollRedTalk`'s interval or on the engine instance.
 
   /**
    * Start the red discussion for this game (once per engine). Returns true while a bot assassin is handed to the reds
@@ -2228,8 +2289,8 @@ export class GameServer implements LiveSnapshotHost {
     const seatOf = (id: string): number => ids.indexOf(id) + 1;
     // 刺殺階段紅方開牌相認：每個紅方都知道隊友的角色與位置
     const allEvilRoles = Object.fromEntries(reds.map((id) => [id, r.players[id].role as Role]));
-    const state: { engine: GameEngine; assassinId: string | null; wait: AssassinCommandWait | null; timer: ReturnType<typeof setInterval> | null } = {
-      engine, assassinId, wait: null, timer: null,
+    const state: { engine: GameEngine; assassinId: string | null; wait: AssassinCommandWait | null; timer: ReturnType<typeof setInterval> | null; shown?: string[] } = {
+      engine, assassinId, wait: null, timer: null, shown: [],
     };
     this.redTalk.set(roomId, state);
     let assassinPick: string | null = null;
@@ -2241,6 +2302,8 @@ export class GameServer implements LiveSnapshotHost {
         if (!view) continue;
         if (id === assassinId) assassinPick = view.pick;
         this.emitBotChat(roomId, id, redViewMessage(view, seatOf));
+        // 真人刺客等太久時，照紅方機器人在聊天說過的人選代刺（刺客座位以外的機器人）
+        if (id !== assassinId) state.shown!.push(view.pick);
       } catch (err) {
         console.error(`[bot] red talk view error in room ${roomId}:`, err);
       }
@@ -2250,18 +2313,34 @@ export class GameServer implements LiveSnapshotHost {
     const fallback = assassinPick && goods.includes(assassinPick) ? assassinPick : goods[0];
     if (!fallback) return false;
     const now = Date.now();
+    // 實際要等多久（正式環境的時間；聊天裡講的也是這個）：沒有倒數 5 分鐘，有倒數取較短、不超過倒數
+    const waitMs = assassinWaitDeadline(now, this.assassinationTimerLeftMs(engine)) - now;
+    // `redTalkWaitScale` is 1 in production; game-flow tests shrink it so a practice game still finishes in seconds.
+    const deadlineAt = now + this.redTalkWait(waitMs);
     state.wait = new AssassinCommandWait({
       mySeat: seatOf(assassinId),
       redSeats: new Set(reds.map(seatOf)),
       tableSeats: new Set(ids.map(seatOf)),
       fallbackSeat: seatOf(fallback),
-      // `redTalkWaitScale` is 1 in production; game-flow tests shrink it so a practice game still finishes in seconds.
-      deadlineAt: now + this.redTalkWait(assassinWaitDeadline(now, engine.getAssassinationTimeoutMs()) - now),
+      deadlineAt,
       submitDelayMs: this.redTalkWait(RED_TALK_SUBMIT_DELAY_MS),
     });
     this.emitBotChat(roomId, assassinId, ASSASSIN_ASK_TEXT);
+    // 緊接一句：到時候沒有指令就刺哪一家（就是 fallbackSeat，到期刺的一定是聊天裡講過的這一家）
+    this.emitBotChat(roomId, assassinId, assassinAutoNotice(seatOf(fallback), waitMs));
     state.timer = setInterval(() => this.pollRedTalk(roomId), Math.max(50, this.redTalkWait(1000)));
+    this.armAssassinWatch(roomId, { kind: 'bot', assassinId, deadlineAt, picks: [fallback] });
     return true;
+  }
+
+  /**
+   * How long the platform's assassination timer still has (ms), or null when the room has none. Normally the full length
+   * (the phase just started); after a live-snapshot restore it is what was left, so neither the bot assassin's wait nor the
+   * human auto-stab is armed past the real countdown.
+   */
+  private assassinationTimerLeftMs(engine: GameEngine): number | null {
+    const left = typeof engine.getTimerRemainingMs === 'function' ? engine.getTimerRemainingMs() : null;
+    return left ?? engine.getAssassinationTimeoutMs();
   }
 
   private stopRedTalk(roomId: string): void {
@@ -2294,21 +2373,25 @@ export class GameServer implements LiveSnapshotHost {
     const step = st.wait.poll(Date.now());
     if (!step) return;
     this.stopRedTalk(roomId);
-    const assassinId = st.assassinId;
+    this.redTalkStab(roomId, r, st.engine, st.assassinId, step.seat, step.reply);
+  }
+
+  /** The bot assassin assassinates `seat` (after saying `reply`); a backup good seat when that fails and the room still waits. */
+  private redTalkStab(roomId: string, r: Room, engine: GameEngine, assassinId: string, seat: number, reply: string): void {
     const ids = Object.keys(r.players);
-    this.emitBotChat(roomId, assassinId, step.reply);
-    const chosen = ids[step.seat - 1];
+    this.emitBotChat(roomId, assassinId, reply);
+    const chosen = ids[seat - 1];
     const backup = ids.find((id) => id !== assassinId && r.players[id].team !== 'evil');
     for (const targetId of [chosen, backup]) {
       if (!targetId) continue;
       try {
         const agent = this.botAgents.get(assassinId);
         const killTrace = this.isPracticeRoom(roomId)
-          ? this.preparePracticeTrace(r, assassinId, this.buildBotObservation(r, assassinId, st.engine, 'assassination'), {
+          ? this.preparePracticeTrace(r, assassinId, this.buildBotObservation(r, assassinId, engine, 'assassination'), {
               kind: 'assassinate', targetId, source: 'agent', agent,
             })
           : null;
-        st.engine.submitAssassination(assassinId, targetId);
+        engine.submitAssassination(assassinId, targetId);
         this.commitPracticeTrace(roomId, killTrace);
         const updated = this.roomManager.getRoom(roomId)!;
         this.emitSystemChat(roomId, `系統: ${seatOfInRoom(assassinId, updated)} 刺殺 ${seatOfInRoom(targetId, updated)}`);
@@ -2318,6 +2401,150 @@ export class GameServer implements LiveSnapshotHost {
       } catch (err) {
         console.error(`[bot] red talk assassination error in room ${roomId}:`, err);
         // 刺不成（例如狀態已變）：房間還在刺殺階段才試備用對象，不讓遊戲卡住
+        if (this.roomManager.getRoom(roomId)?.state !== 'discussion') return;
+      }
+    }
+  }
+
+  // ─── 刺殺期限看門狗（站長 2026-12-09 新規則，轉述：刺殺階段等超過 5 分鐘，就刺 AI 建議的對象，建議要顯示在房間聊天）──────
+  //
+  // One setTimeout per room at the deadline. It looks the room and its engine up again when it fires, so it still works when
+  // the engine was replaced or `pollRedTalk`'s interval was stopped while the room stayed in the assassination phase.
+  // A live-snapshot restore starts a fresh process: `scheduleBotActions` re-arms it from the restore time (a new 5 minutes).
+
+  private assassinWatchMap(): Map<string, AssassinWatch> {
+    if (!this.assassinWatches) this.assassinWatches = new Map();
+    return this.assassinWatches;
+  }
+
+  private clearAssassinWatch(roomId: string): void {
+    const map = this.assassinWatches;
+    const w = map?.get(roomId);
+    if (w?.timer) clearTimeout(w.timer);
+    map?.delete(roomId);
+  }
+
+  /** (Re)arm the watchdog of this room. A bot watch fires a little after the deadline so `pollRedTalk` normally acts first. */
+  private armAssassinWatch(roomId: string, w: Omit<AssassinWatch, 'timer'>): void {
+    this.clearAssassinWatch(roomId);
+    const entry: AssassinWatch = { ...w, timer: null };
+    this.assassinWatchMap().set(roomId, entry);
+    const grace = w.kind === 'bot' ? Math.max(50, this.redTalkWait(1500)) : 0;
+    entry.timer = setTimeout(() => this.fireAssassinWatch(roomId, entry), Math.max(0, w.deadlineAt - Date.now()) + grace);
+    entry.timer.unref?.();
+  }
+
+  private fireAssassinWatch(roomId: string, w: AssassinWatch): void {
+    const map = this.assassinWatchMap();
+    if (map.get(roomId) !== w) return; // 已經換成新的一筆
+    w.timer = null;
+    if (this.frozen) return; // 伺服器要關了、已經存檔：接回來後重新算
+    const r = this.roomManager.getRoom(roomId);
+    const engine = this.gameEngines.get(roomId);
+    if (!r || r.state !== 'discussion' || !engine) { map.delete(roomId); return; }
+    map.delete(roomId);
+    try {
+      if (w.kind === 'bot') this.watchdogBotStab(roomId, r, engine, w);
+      else this.autoStabForHuman(roomId, r, engine, w);
+    } catch (err) {
+      console.error(`[assassin-watch] error in room ${roomId}:`, err);
+    }
+  }
+
+  /** Bot assassin past its deadline and `pollRedTalk` did not finish it (stopped interval, replaced engine…). */
+  private watchdogBotStab(roomId: string, r: Room, engine: GameEngine, w: AssassinWatch): void {
+    const ids = Object.keys(r.players);
+    const killer = assassinatorRole(Object.values(r.players).map((p) => p.role));
+    const assassinId = killer ? ids.find((id) => r.players[id].role === killer) : undefined;
+    if (!assassinId || assassinId !== w.assassinId || !r.players[assassinId].isBot) return;
+    const st = this.redTalk.get(roomId);
+    // 還在等指令：照等待的規則收尾（有隊友的指令就照指令，沒有就是到期的人選）
+    const step = st?.wait && !st.wait.done && st.assassinId === assassinId ? st.wait.poll(Math.max(Date.now(), w.deadlineAt)) : null;
+    if (step) {
+      this.stopRedTalk(roomId);
+      this.redTalkStab(roomId, r, engine, assassinId, step.seat, step.reply);
+      return;
+    }
+    const target = w.picks[0];
+    if (!target || !r.players[target]) return;
+    const seat = ids.indexOf(target) + 1;
+    this.redTalkStab(roomId, r, engine, assassinId, seat, `沒有收到紅方隊友的 /刺殺 指令，時間到了，我照 AI 的建議刺 ${seatLabel(seat)}`);
+  }
+
+  /**
+   * Human assassin in the assassination phase: arm the 5-minute auto-stab once per game (kept when the engine is replaced).
+   * Not when the platform's assassination timer is 5 minutes or shorter (that timer decides, as before), not in async rooms
+   * (pause-and-wait, players may take days), and not when `ASSASSIN_AUTO_STAB=off`.
+   */
+  private armHumanAssassinAuto(roomId: string, r: Room, engine: GameEngine, assassinId: string): void {
+    if (!assassinAutoStabEnabled() || r.mode === 'async') return;
+    const existing = this.assassinWatches?.get(roomId);
+    if (existing && existing.kind === 'human' && existing.assassinId === assassinId) return;
+    const now = Date.now();
+    const deadline = humanAssassinAutoDeadline(now, this.assassinationTimerLeftMs(engine));
+    if (deadline === null) return;
+    // startRedTalk 剛跑過：紅方機器人這一局在聊天說過的第一人選
+    const picks = [...(this.redTalk.get(roomId)?.shown ?? [])];
+    this.armAssassinWatch(roomId, { kind: 'human', assassinId, deadlineAt: now + this.redTalkWait(deadline - now), picks });
+    const ids = Object.keys(r.players);
+    const goods = new Set(ids.filter((id) => r.players[id].team !== 'evil' && id !== assassinId));
+    const suggested = pickShownSuggestion(picks, goods);
+    this.emitSystemChat(roomId, autoStabRuleText(suggested ? ids.indexOf(suggested) + 1 : null));
+  }
+
+  /**
+   * The human assassin did not choose within 5 minutes: assassinate the AI suggestion. Red bots' picks already shown in chat
+   * come first (`pickShownSuggestion`); with none, the assassin seat's own view (same `redAssassinView` /
+   * `HeuristicAgent.assassinationReadout` as a bot assassin) is computed and shown in chat first. Practice rooms trace it with
+   * source 'auto' (not the player's decision); `autoStabbedRooms` keeps it out of the learning corpus as a human choice.
+   */
+  private autoStabForHuman(roomId: string, r: Room, engine: GameEngine, w: AssassinWatch): void {
+    const ids = Object.keys(r.players);
+    const killer = assassinatorRole(Object.values(r.players).map((p) => p.role));
+    const assassinId = killer ? ids.find((id) => r.players[id].role === killer) : undefined;
+    if (!assassinId || assassinId !== w.assassinId || r.players[assassinId].isBot) return;
+    const seatOf = (id: string): number => ids.indexOf(id) + 1;
+    const reds = ids.filter((id) => r.players[id].team === 'evil');
+    const goods = ids.filter((id) => r.players[id].team !== 'evil' && id !== assassinId);
+    if (goods.length === 0) return;
+    const agent = new HeuristicAgent(assassinId);
+    const obs: PlayerObservation = {
+      ...this.buildBotObservation(r, assassinId, engine, 'assassination'),
+      allEvilIds: [...reds],
+      allEvilRoles: Object.fromEntries(reds.map((id) => [id, r.players[id].role as Role])),
+    };
+    let targetId = pickShownSuggestion(w.picks, new Set(goods));
+    if (!targetId) {
+      let view: ReturnType<typeof redAssassinView> = null;
+      try { view = redAssassinView(agent, obs, seatOf); } catch { view = null; }
+      if (view && goods.includes(view.pick)) {
+        targetId = view.pick;
+        this.emitSystemChat(roomId, autoSuggestionText(view, seatOf));
+      }
+    }
+    if (!targetId) {
+      targetId = goods[0];
+      this.emitSystemChat(roomId, `系統: AI 建議刺殺 ${seatLabel(seatOf(targetId))}。`);
+    }
+    // 刺不成（例如狀態已變）：房間還在刺殺階段才換下一個藍方，不讓遊戲卡住
+    for (const id of [targetId, ...goods.filter((g) => g !== targetId)]) {
+      try {
+        this.emitSystemChat(roomId, autoStabText(seatOf(id)));
+        // 練習房照 trace 的寫法記錄，來源標成自動代刺（source: 'auto'），不是玩家自己的決定
+        const killTrace = this.isPracticeRoom(roomId)
+          ? this.preparePracticeTrace(r, assassinId, obs, { kind: 'assassinate', targetId: id, source: 'auto', agent })
+          : null;
+        engine.submitAssassination(assassinId, id);
+        this.commitPracticeTrace(roomId, killTrace);
+        if (!this.autoStabbedRooms) this.autoStabbedRooms = new Set();
+        this.autoStabbedRooms.add(roomId);
+        const updated = this.roomManager.getRoom(roomId)!;
+        this.emitSystemChat(roomId, `系統: ${seatOfInRoom(assassinId, updated)} 刺殺 ${seatOfInRoom(id, updated)}`);
+        this.broadcastRoomState(roomId, updated, true);
+        this.onGameEnded(roomId, updated);
+        return;
+      } catch (err) {
+        console.error(`[assassin-watch] auto-stab error in room ${roomId}:`, err);
         if (this.roomManager.getRoom(roomId)?.state !== 'discussion') return;
       }
     }
@@ -3263,6 +3490,8 @@ export class GameServer implements LiveSnapshotHost {
           const assassinEntry = killer ? Object.entries(r.players).find(([, p]) => p.role === killer) : undefined;
           // 紅方有真人：紅方機器人先在聊天說梅林看法；刺客是機器人時交給紅方隊友用「/刺殺 N」決定（紅方全是機器人：照舊，直接刺）
           const handedToReds = this.startRedTalk(roomId, r, engine, assassinEntry?.[0] ?? null);
+          // 真人刺客：刺殺階段開始起算 5 分鐘沒選，伺服器照 AI 建議代刺（站長 2026-12-09 新規則，轉述）
+          if (assassinEntry && !r.players[assassinEntry[0]]?.isBot) this.armHumanAssassinAuto(roomId, r, engine, assassinEntry[0]);
           if (!handedToReds && assassinEntry && r.players[assassinEntry[0]]?.isBot) {
             const assassinId = assassinEntry[0];
             const agent = this.botAgents.get(assassinId);
@@ -3403,6 +3632,7 @@ export class GameServer implements LiveSnapshotHost {
         this.gameEngines.delete(roomId);
         this.roomStartTimes.delete(roomId);
         this.clearRedTalk(roomId);
+        this.clearAssassinWatch(roomId);
         socket.emit('game:left-room');
         console.log(`✓ Host ${playerId} left room ${roomId} — no other humans, room dissolved`);
         return;
@@ -4142,7 +4372,9 @@ export class GameServer implements LiveSnapshotHost {
       try {
         const ids = Object.keys(room.players);
         const human = room.players[session.ownerId];
-        const flags = detectPracticeExploits(room, session.ownerId);
+        // 自動代刺（真人刺客超過 5 分鐘未選擇）不算玩家刺中
+        const assassinAuto = session.entries.some((e) => e.kind === 'assassinate' && e.source === 'auto');
+        const flags = detectPracticeExploits({ ...room, assassinAuto }, session.ownerId);
         session.exploit = {
           base: {
             traceId: roomId,
@@ -4712,7 +4944,8 @@ export class GameServer implements LiveSnapshotHost {
           actual?: 'good' | 'evil';
           source: 'agent' | 'fallback';
         }
-      | { kind: 'assassinate'; targetId: string; source: 'agent' | 'fallback'; agent?: AvalonAgent },
+      // 'auto'：真人刺客超過 5 分鐘未選擇，伺服器照 AI 建議代刺（記在真人的座位，但不是他的決定）
+      | { kind: 'assassinate'; targetId: string; source: 'agent' | 'fallback' | 'auto'; agent?: AvalonAgent },
   ): Omit<PracticeTraceEntry, 'id' | 'at'> | null {
     try {
       if (!this.isPracticeRoom(room.id)) return null;
@@ -4769,7 +5002,9 @@ export class GameServer implements LiveSnapshotHost {
       } catch {
         ex = { reason: '（理由產生失敗）', suspects: [] };
       }
-      const fallbackNote = input.source === 'fallback' ? '（AI 沒有給出可用的決定，改用備援規則）' : '';
+      const fallbackNote = input.source === 'fallback'
+        ? '（AI 沒有給出可用的決定，改用備援規則）'
+        : input.source === 'auto' ? '（刺客超過 5 分鐘未選擇，伺服器照 AI 建議自動代刺，不是玩家自己的決定）' : '';
       // 發言狀態影響行為：開了這個附加功能、心情不是平常 → 理由前面標出來（「心情：被罵了，打得比較隨便」）。
       const moodAgent = this.botAgents.get(botId);
       const moodNote = moodAgent instanceof KnightAgent ? moodAgent.chatMoodNote(obs.currentRound, (id) => seatsZh([id])) ?? '' : '';
@@ -4788,6 +5023,14 @@ export class GameServer implements LiveSnapshotHost {
         suspects: ex.suspects,
         suspectsNote: ex.suspectsNote,
         knowledge: ex.knowledge,
+        // 白話理由（explainPlain.ts）：備援規則代打時不說成 AI 自己的判斷；自動代刺標明不是玩家自己的決定；
+        // 心情不是平常時標在「所以」前面。
+        ...(ex.plain ? {
+          plain: input.source === 'fallback'
+            ? { ...ex.plain, choice: `${plainFallback()}（${action}）` }
+            : input.source === 'auto' ? { ...ex.plain, choice: `${fallbackNote}${ex.plain.choice}` }
+            : moodNote ? { ...ex.plain, choice: `${moodNote}${ex.plain.choice}` } : ex.plain,
+        } : {}),
         source: input.source,
       };
     } catch (err) {
@@ -4832,6 +5075,7 @@ export class GameServer implements LiveSnapshotHost {
     }
     this.chatMoodSignals.delete(roomId);
     this.clearRedTalk(roomId);
+    this.clearAssassinWatch(roomId);
     // Also when the room is already gone (removed by another cleanup path).
     for (const botId of session?.botIds ?? []) { this.botAgents.delete(botId); this.botProfiles.delete(botId); this.botKnights.delete(botId); }
     this.spectators.delete(roomId);

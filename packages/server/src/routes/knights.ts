@@ -11,6 +11,12 @@
  *   - `PUT  /api/knights/me/adjust`           需登入且已核准：儲存第 2 層白名單調整與改動紀錄（含私人回饋）
  *   - `PUT  /api/knights/me/practice`         需登入且已核准：打開／關掉「用我的練習局訓練我的 AI騎士」（預設關；關掉＝清掉練習層）
  *   - `POST /api/knights/me/practice/refit`   需登入、已核准、已打開：「用我的練習局更新」（背景跑；每 6 小時一次，`services/practiceKnightTraining.ts`）
+ *   - `PUT  /api/knights/me/lines`            需登入且已核准：存自己騎士的個性化發言（入場、任務成功／失敗、贏、輸；`services/knightLines.ts`）
+ *   - `PUT  /api/knights/me/avatar`           需登入且已核准：上傳自己騎士的頭貼（128×128 JPEG，伺服器驗尺寸、去中繼資料；`services/knightAvatar.ts`）
+ *   - `DELETE /api/knights/me/avatar`         需登入且已核准：移除自己騎士的頭貼
+ *   - `GET  /api/knights/avatars`             公開：有頭貼的騎士清單（玩家 ID＋版本，不含任何帳號資料）
+ *   - `GET  /api/knights/avatar/:playerId`    公開：頭貼圖檔（image/jpeg）
+ *   - `DELETE /api/knights/admin/avatar/:playerId` 限站長：移除不適當的頭貼
  *   - `GET  /api/knights/me/self-games`       需登入：「讓我的 AI 打 10 局」的狀態（排隊／進行中／看完門檻）與保留著的局（只有自己的；`services/myKnightSelfGames.ts`）
  *   - `POST /api/knights/me/self-games`       需登入、已核准：開始一批 10 局（背景跑；上一批每一局都按過「這局看完了」才能按）
  *   - `GET  /api/knights/me/self-games/:id`   需登入：打開自己的一局（牌譜、玩家騎士每一步與理由、改過的步、看完了沒）
@@ -37,6 +43,14 @@ import {
   type KnightAuthDeps,
 } from '../services/knightAdminAuth';
 import { findKnightFidelity, type KnightFidelitySummary } from '../services/knightFidelity';
+import {
+  AVATAR_SIZE,
+  canonicalizeAvatarJpeg,
+  decodeAvatarBase64,
+  getAvatarStore,
+  type AvatarStore,
+} from '../services/knightAvatar';
+import { LINE_MAX_CHARS, LINE_SLOTS, LINE_SLOT_LABELS, LINES_PER_SLOT_MAX } from '../services/knightLines';
 import { practiceStatusOf, startPracticeRefit, type PracticeTrainingDeps } from '../services/practiceKnightTraining';
 import {
   getMyKnightSelfGame,
@@ -80,6 +94,8 @@ export interface OfficialKnightOption {
 
 export interface KnightsRouterDeps {
   store?: PlayerKnightsStore;
+  /** 頭貼儲存（測試注入）。 */
+  avatarStore?: AvatarStore;
   auth?: KnightAuthDeps;
   listKnights?: () => readonly Knight[];
   findFidelity?: (playerIdOrKnight: string) => KnightFidelitySummary | null;
@@ -210,6 +226,7 @@ function summarizeLayer1Profile(knight: Knight | null): {
 export function createKnightsRouter(deps: KnightsRouterDeps = {}): IRouter {
   const router: IRouter = Router();
   const getStore = (): PlayerKnightsStore => deps.store ?? getPlayerKnightsStore();
+  const getAvatars = (): AvatarStore => deps.avatarStore ?? getAvatarStore();
   const getKnights = (): readonly Knight[] => (deps.listKnights ?? listKnights)();
   const getFidelity = (q: string): KnightFidelitySummary | null => (deps.findFidelity ?? findKnightFidelity)(q);
 
@@ -224,6 +241,17 @@ export function createKnightsRouter(deps: KnightsRouterDeps = {}): IRouter {
     ? (_req: Request, _res: Response, next: () => void): void => next()
     : createHttpRateLimit(60 * 1000, 120);
   const selfDeps = (): MyKnightSelfDeps => ({ ...deps.myKnightSelf, store: getStore() });
+
+  // 頭貼圖檔有帶版本號的網址、瀏覽器會快取，一頁可能同時載好幾張，上限放寬一些。
+  const imageLimiter = deps.disableRateLimit
+    ? (_req: Request, _res: Response, next: () => void): void => next()
+    : createHttpRateLimit(60 * 1000, 300);
+
+  /** 目前這位騎士有頭貼的話回 `{ v }`（版本 = 更新時間）；擁有者換人以後舊頭貼不跟著走。 */
+  function avatarInfoOf(playerId: string, ownerUid: string): { v: string } | null {
+    const e = getAvatars().get(playerId);
+    return e && e.ownerUid === ownerUid ? { v: e.updatedAt } : null;
+  }
 
   async function requireUser(req: Request, res: Response): Promise<AuthenticatedKnightUser | null> {
     const user = await resolveAuthenticatedKnightUser(req.headers.authorization, deps.auth);
@@ -297,6 +325,7 @@ export function createKnightsRouter(deps: KnightsRouterDeps = {}): IRouter {
     if (!user) return;
     const store = getStore();
     await store.ready();
+    await getAvatars().ready();
 
     const adminEmail = await resolveKnightAdminEmail(user, deps.auth);
     const claims = store.getClaimsByUid(user.uid).map((c) => ({
@@ -340,8 +369,16 @@ export function createKnightsRouter(deps: KnightsRouterDeps = {}): IRouter {
               adjust: h.adjust,
             })),
             practice: practiceStatusOf(owned, user.uid),
+            lines: owned.lines ?? {},
+            avatar: avatarInfoOf(owned.playerId, owned.ownerUid),
           }
         : null,
+      lineRules: {
+        slots: LINE_SLOTS.map((id) => ({ id, label: LINE_SLOT_LABELS[id] })),
+        perSlotMax: LINES_PER_SLOT_MAX,
+        maxChars: LINE_MAX_CHARS,
+        avatarSize: AVATAR_SIZE,
+      },
       fidelity,
       knobs: buildKnobCatalog(),
       residualActions: [...RESIDUAL_ACTION_KEYS],
@@ -477,6 +514,108 @@ export function createKnightsRouter(deps: KnightsRouterDeps = {}): IRouter {
       return;
     }
     res.status(202).json({ ok: true, practice: practiceStatusOf(store.getApprovedKnightByUid(user.uid), user.uid) });
+  });
+
+  // ── PUT /api/knights/me/lines ───────────────────────────────────────
+  // 個性化發言：要改哪一隻騎士完全由伺服器從登入帳號查（不收 playerId 參數），非擁有者（沒認領、待審、被退回）一律 403。
+  router.put('/me/lines', writeLimiter, async (req: Request, res: Response) => {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    const body = (req.body ?? {}) as { lines?: unknown };
+    const store = getStore();
+    const result = await store.saveLines({ uid: user.uid, lines: body.lines });
+    if (!result.ok) {
+      res.status(result.code === 'not_approved' ? 403 : 400).json({ error: result.error, code: result.code });
+      return;
+    }
+    res.json({ ok: true, lines: result.data.lines ?? {}, updatedAt: result.data.updatedAt });
+  });
+
+  // ── PUT /api/knights/me/avatar ──────────────────────────────────────
+  router.put('/me/avatar', writeLimiter, async (req: Request, res: Response) => {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    const store = getStore();
+    await store.ready();
+    const owned = store.getApprovedKnightByUid(user.uid);
+    if (!owned) {
+      res.status(403).json({ error: '請先完成玩家 ID 認領並由站長核准，才能設定自己騎士的頭貼', code: 'not_approved' });
+      return;
+    }
+    const raw = decodeAvatarBase64((req.body as { image?: unknown } | undefined)?.image);
+    if (!raw) {
+      res.status(400).json({ error: '沒有收到圖片，或圖片太大（原圖請小於 1 MB，網頁會自動縮小）', code: 'invalid_image' });
+      return;
+    }
+    const checked = canonicalizeAvatarJpeg(raw);
+    if (!checked.ok) {
+      res.status(400).json({ error: checked.error, code: 'invalid_image' });
+      return;
+    }
+    const entry = await getAvatars().set(owned.playerId, owned.ownerUid, checked.jpeg);
+    res.json({ ok: true, avatar: { v: entry.updatedAt } });
+  });
+
+  // ── DELETE /api/knights/me/avatar ───────────────────────────────────
+  router.delete('/me/avatar', writeLimiter, async (req: Request, res: Response) => {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    const store = getStore();
+    await store.ready();
+    const owned = store.getApprovedKnightByUid(user.uid);
+    if (!owned) {
+      res.status(403).json({ error: '這個帳號沒有已核准的騎士', code: 'not_approved' });
+      return;
+    }
+    await getAvatars().remove(owned.playerId, owned.ownerUid);
+    res.json({ ok: true, avatar: null });
+  });
+
+  // ── GET /api/knights/avatars ────────────────────────────────────────
+  router.get('/avatars', publicLimiter, async (_req: Request, res: Response) => {
+    const store = getStore();
+    await store.ready();
+    await getAvatars().ready();
+    const avatars = getAvatars().list()
+      .filter(({ entry }) => store.getKnightByPlayerId(entry.playerId)?.ownerUid === entry.ownerUid)
+      .map(({ entry }) => ({ playerId: entry.playerId, v: entry.updatedAt }))
+      .sort((a, b) => a.playerId.localeCompare(b.playerId, 'zh-Hant'));
+    res.set('Cache-Control', 'public, max-age=60');
+    res.json({ schema: 1, avatars });
+  });
+
+  // ── GET /api/knights/avatar/:playerId ───────────────────────────────
+  router.get('/avatar/:playerId', imageLimiter, async (req: Request, res: Response) => {
+    const store = getStore();
+    await store.ready();
+    await getAvatars().ready();
+    const entry = getAvatars().get(String(req.params.playerId ?? ''));
+    if (!entry || store.getKnightByPlayerId(entry.playerId)?.ownerUid !== entry.ownerUid || !entry.jpegBase64) {
+      res.status(404).json({ error: '沒有頭貼', code: 'not_found' });
+      return;
+    }
+    res.set({
+      'Content-Type': 'image/jpeg',
+      'Cache-Control': 'public, max-age=86400',
+      ETag: `"${entry.updatedAt}"`,
+      'X-Content-Type-Options': 'nosniff',
+    });
+    res.send(Buffer.from(entry.jpegBase64, 'base64'));
+  });
+
+  // ── DELETE /api/knights/admin/avatar/:playerId ──────────────────────
+  router.delete('/admin/avatar/:playerId', writeLimiter, async (req: Request, res: Response) => {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    const avatars = getAvatars();
+    await avatars.ready();
+    const entry = avatars.get(String(req.params.playerId ?? ''));
+    if (!entry) {
+      res.status(404).json({ error: '這位騎士沒有頭貼', code: 'not_found' });
+      return;
+    }
+    await avatars.remove(entry.playerId, entry.ownerUid);
+    res.json({ ok: true });
   });
 
   // ── GET /api/knights/me/self-games ──────────────────────────────────

@@ -14,7 +14,7 @@
  * - (b) `branch91` = δ（0 關）：同一群隊長、同樣的條件，在乾淨機率 ≥ δ × 正式流程那一隊的隊裡，挑和這一局前面的提議重疊最少的
  *   （「試另一邊」）；同分先比乾淨機率，再用座位＋局面的雜湊（固定、不用亂數）。只在重疊真的比較少時才換。
  * - (c) `saveTime91`（位元）：1 = 藍方投票：自己的確定層（L1*，含 A1：紅方兩勝之後成功的隊是乾淨的）證明這一隊不可能失敗
- *   （不確定的人數 < 這一局需要的失敗張數）→ 贊成（梅林隊上有他看得到的紅時不改：INV-M1）；
+ *   （不確定的人數 < 這一局需要的失敗張數）→ 贊成（梅林隊上有他看得到的紅時不改：INV-M1；第 1、2 局不啟動：Issue #488，見 `earlyRound91`）；
  *   2 = 紅方隊長：公開的確定層有「不可能失敗、又含自己」的隊（例如第 3 局 A1 乾淨隊＋自己）→ 派它（真人紅方 93%、機器人 22%）；
  *   4 = 紅方投票：公開的確定層證明這一隊不可能失敗 → 贊成（反對只是拖時間，也洩漏自己）。
  * - (c') `retroWhite91` = s（0 關）：信念（藍方座位）讀「出任務而且成功」的提議（第 3 局起、非強制）上隊外的票：贊成的人在紅的世界 × e^(−s·`RETRO_A`)、
@@ -144,11 +144,23 @@ export function nearTieTeam91(tuning: Readonly<AgentTuning>, obs: PlayerObservat
 }
 
 /**
+ * (c) 的投票（位元 1／4）在第 1、2 局不啟動（Issue #488）。這裡的「不可能失敗」是用自己的確定層證的，梅林的確定層含他看得到的紅：
+ * 5、6 人局梅林看得到全部紅方，第 1 局任何一支沒有紅的隊都「不可能失敗」，他就在隊外贊成——整桌只有梅林會這樣投，一票就把自己指出來
+ * （5 人 600 局 256 張第 1 局外白全部是梅林；6 人 200 局 226 張）。站長的規則：2026-04-24「R1~R2 是不能有異常票的」；2026-11-04 改成分階段解除
+ * （`docs/ai/logic_first.md` D3）也只放寬到「忠臣用公開資訊有把握時開；梅林／派西維爾只在同樣公開資訊下的忠臣也會開的範圍內開」——
+ * 用私人資訊開的第 1、2 局異常票不在範圍內。第 3 局起照舊。
+ */
+function earlyRound91(obs: PlayerObservation): boolean {
+  return (obs.currentRound ?? 1) <= 2;
+}
+
+/**
  * (c) 位元 1／4：投票。`vote` = 正式流程的票；回傳要投的票（不改就回傳原本的）。`gateOk(approve)` = 好人的投票閘門沒有擋。
  */
 export function saveTimeVote91(tuning: Readonly<AgentTuning>, obs: PlayerObservation, vote: boolean, gateOk: () => boolean): boolean {
   const bits = tuning.saveTime91 ?? 0;
   if (!bits || vote || obs.gamePhase !== 'team_vote' || (obs.failCount ?? 0) >= 4) return vote;
+  if (earlyRound91(obs)) return vote;
   const team = obs.proposedTeam ?? [];
   if (team.length === 0) return vote;
   const good = (obs.seatTeam ?? obs.myTeam) === 'good';
@@ -172,6 +184,7 @@ export function saveTimeVote91(tuning: Readonly<AgentTuning>, obs: PlayerObserva
  */
 export function saveTimeKeepsApprove91(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation): boolean {
   if (((tuning.saveTime91 ?? 0) & 1) === 0 || (obs.seatTeam ?? obs.myTeam) !== 'good' || obs.gamePhase !== 'team_vote' || (obs.failCount ?? 0) >= 4) return false;
+  if (earlyRound91(obs)) return false;
   const team = obs.proposedTeam ?? [];
   if (team.length === 0 || (obs.myRole === 'merlin' && team.some((id) => obs.knownEvils.includes(id)))) return false;
   return certainlyPasses(obs, buildCertainty(obs), team);

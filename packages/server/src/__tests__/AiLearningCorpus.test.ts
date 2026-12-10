@@ -378,6 +378,34 @@ describe('SelfPlayEngine — full V2 DB persistence per game', () => {
     expect(savedEvents.some((e) => e.event_type === 'self_play_record_v2')).toBe(true);
     expect(savedV2).toHaveLength(1);
   });
+
+  it('counts a GitHub-fallback corpus write as persisted when Supabase and Firebase are absent (no endless write_backoff)', async () => {
+    setAiLearningCorpusForTest(new AiLearningCorpusService({
+      supabaseReady: () => false,
+      githubFlushDelayMs: 0,
+      githubFile: {
+        read: async () => null,
+        write: async () => ({ ok: true }),
+      } as never,
+    }));
+    const engine = new SelfPlayEngine();
+    const agents = Array.from({ length: 5 }, (_, i) => new HeuristicAgent(`K-baike-${i + 1}`, 'normal'));
+    const res = await engine.runGame(agents, true, undefined, {
+      mode: 'knights',
+      persistEvents: async () => false,
+    });
+    expect(res.persisted).toBe(true);
+  });
+
+  it('still reports not persisted when only the memory corpus backend exists', async () => {
+    const engine = new SelfPlayEngine();
+    const agents = Array.from({ length: 5 }, (_, i) => new HeuristicAgent(`K-baike-${i + 1}`, 'normal'));
+    const res = await engine.runGame(agents, true, undefined, {
+      mode: 'knights',
+      persistEvents: async () => false,
+    });
+    expect(res.persisted).toBe(false);
+  });
 });
 
 describe('AiLearningCorpusService — unified schema, privacy & failure isolation', () => {
@@ -515,6 +543,26 @@ describe('AiLearningCorpusService — unified schema, privacy & failure isolatio
     const parsed = JSON.parse(storedText) as { records: LearningCorpusRecord[] };
     expect(parsed.records).toHaveLength(1);
     expect(parsed.records[0].recordId).toBe(rec.recordId);
+  });
+
+  it('真人刺客被自動代刺（超過 5 分鐘未選擇）：學習語料不記成他的刺殺決定', () => {
+    const room = makeTestRoom({ id: 'ROOM-AUTO-1', withHuman: true });
+    const assassinId = Object.keys(room.players).find((id) => room.players[id].role === 'assassin')!;
+    room.players[assassinId].isBot = false;
+    const normal = buildCorpusFromAiRoomGame(room);
+    expect(normal.decisions.filter((d) => d.phase === 'assassinate').map((d) => d.isBot)).toEqual([false]);
+    const auto = buildCorpusFromAiRoomGame(room, undefined, { autoAssassination: true });
+    expect(auto.decisions.some((d) => d.phase === 'assassinate')).toBe(false);
+
+    // 練習房：trace 的 source: 'auto' → 真人那一筆、trace 那一筆都不記
+    const session = makePracticeSession(room.id, assassinId);
+    session.entries.push({
+      id: 2, at: 1_700_000_050_000, round: 3, attempt: 1, kind: 'assassinate', botSeat: Object.keys(room.players).indexOf(assassinId) + 1,
+      botRole: 'assassin', botTeam: 'evil', action: '刺殺 3家', detail: { target: 3 }, reason: '自動代刺', source: 'auto',
+    });
+    const practice = buildCorpusFromPracticeGame(room, session);
+    expect(practice.decisions.some((d) => d.phase === 'assassinate')).toBe(false);
+    expect(practice.decisions.length).toBeGreaterThan(0);
   });
 
   it('sanitizes sensitive text patterns cleanly', () => {

@@ -7,6 +7,8 @@
  *   --export-human OUT            真人局 = games_cache.json 嚴格重播（`replayGamesFromDataset`：百科AI 局不算；ProAvalon 不在這份資料；
  *                                  網站標成壞局／事故的局不算），
  *                                  一局一列：gi、s（桌上強度）、roles、props、quests、lakes、at、out。
+ *                                  加 `--source gamedb` = 改用牌譜總庫 game_db.json（照 id 排序；S 與壞局標記用牌局內容對回 games_cache；
+ *                                  `--until YYYY-MM-DD` = 只收這一天以前的局，時間切分的樣本外量測用）。
  *   --export-bot DIR OUT          自我對打結果目錄（`selfplay/sp.ts` 的 detail=1 'g' 欄）轉成同一個格式。
  *   --replay OUT [--min-s 55]     真人局裡 S ≥ min-s 的桌（--min-s -1 = 全部，含沒有 S 的局；--only-role assassin = 只重播那個角色的座位），
  *                                  每個座位用現行預設（或 --flag）重播到每一個決策點（`agreement.replayGame`，
@@ -32,6 +34,7 @@ import { setTeamReuseOptions, teamReuseOptionsFromEnv } from '../src/ai/TeamReus
 import { redR1TeammateOptionsFromEnv, setRedR1TeammateOptions } from '../src/ai/RedR1Teammate';
 import { replayGamesFromDataset } from '../src/ai/benchmark/datasetReplay';
 import { replayGame } from '../src/ai/benchmark/agreement';
+import { joinDataset, loadTableGames } from '../src/ai/benchmark/tableGames';
 import type { ReplayGame } from '../src/ai/benchmark/sheetsReplay';
 import { CONFIG_ROLES, type BotDetail } from '../src/ai/benchmark/outcomeGap';
 
@@ -72,6 +75,20 @@ const EXCLUDED_TAGS = new Set(['flag:badGame', 'flag:incident']);
 function humanGames(): { game: ReplayGame; s: number | null; skip: boolean }[] {
   const root = path.resolve(__dirname, '..');
   const raw = JSON.parse(fs.readFileSync(arg('--dataset') ?? path.join(root, 'games_cache.json'), 'utf8'));
+  if (arg('--source') === 'gamedb') {
+    // 牌譜總庫（`game_db.json`，照 id 排序）。總庫沒有桌上強度與網站標記，這兩樣用牌局內容對回 games_cache（`joinDataset`）；
+    // 對不上的局 s = null、不排除。
+    const loaded = loadTableGames('gamedb', root, arg('--db') ? path.resolve(arg('--db') as string) : undefined);
+    const info = joinDataset(loaded.games, raw);
+    const until = arg('--until');
+    const out = loaded.games.map((game) => {
+      const d = info.get(game.id);
+      const late = until !== undefined && (loaded.dates.get(game.id) ?? '') > until;
+      return { game, s: d?.s ?? null, skip: late || (!!d && d.noteTags.some((t) => EXCLUDED_TAGS.has(t))) };
+    });
+    console.error(`human games: ${out.length} from ${loaded.label} (${info.size} joined to games_cache, ${out.filter((x) => x.skip).length} flagged)`);
+    return out;
+  }
   const { games, skipped } = replayGamesFromDataset(raw);
   console.error(`human games: ${games.length} (skipped ${JSON.stringify(skipped)})`);
   return games.map((d) => ({ game: d.game, s: d.s, skip: d.noteTags.some((t) => EXCLUDED_TAGS.has(t)) }));

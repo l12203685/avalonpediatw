@@ -118,8 +118,17 @@ export interface PracticeTraceEntry {
   suspectsNote?: string;
   /** Private knowledge used (梅林看到的紅方、派西看到的兩位、紅方隊友…). */
   knowledge?: string;
-  /** 'agent' = the bot's own AI; 'fallback' = AI failed / missing, backup rule used. */
-  source: 'agent' | 'fallback';
+  /**
+   * 白話理由（站長 2026-12-09，`ai/explainPlain.ts`）：know＝這時候它知道什麼、read＝它怎麼看各家、choice＝所以選了什麼。
+   * 舊紀錄沒有這一欄（網站照舊顯示 reason）；有的時候 reason／rule／suspects 收在「細節」。
+   */
+  plain?: { know: string; read: string; choice: string };
+  /**
+   * 'agent' = the bot's own AI; 'fallback' = AI failed / missing, backup rule used;
+   * 'auto' = 自動代刺：真人刺客超過 5 分鐘未選擇，伺服器照 AI 建議替他刺（`botSeat` 是真人的座位，但這不是他的決定：
+   * 不能當成真人的選擇進「我的 AI騎士」練習擬合、學習語料或統計）。
+   */
+  source: 'agent' | 'fallback' | 'auto';
 }
 
 export interface PracticeSeatInfo {

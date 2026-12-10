@@ -19,6 +19,9 @@ export default function RoleRevealModal({ room, currentPlayer, onClose }: RoleRe
   const info = ROLE_INFO[role] ?? ROLE_INFO.loyal;
   const knowledgeList = getKnowledgeList(role, room, currentPlayer);
   const isEvil = info.team === 'evil';
+  // 夜間資訊每一行的陣營圈：被看到的人是誰的陣營。梅林與紅方看到的都是紅方；
+  // 派西維爾看到的是「梅林或莫甘娜」，陣營不確定，不顯示陣營圈。
+  const seenTeam: 'evil' | null = role === 'percival' ? null : 'evil';
   // Edward 2026-04-25 19:40: 角色揭曉頁多顯一行「你是 N家」 — seat 由
   // currentPlayer 在 room.players 的順序計算（與 seatOf util 對齊），
   // 用 displaySeatNumber 把 seat 10 渲為 "0" 維持牌譜慣例。
@@ -149,9 +152,13 @@ export default function RoleRevealModal({ room, currentPlayer, onClose }: RoleRe
                         : 'bg-blue-900/40 text-blue-200'
                     }`}
                   >
-                    {/* Edward 2026-04-25 19:40 emoji→lake-disc swap: per-line camp glyph
-                        uses the lake-yes/lake-no painted disc instead of 👹/✨ emoji. */}
-                    <CampDisc team={isEvil ? 'evil' : 'good'} className="w-4 h-4" />
+                    {/* 每一行的圖示是「被看到的那個人」的陣營，不是自己的陣營：
+                        梅林、紅方看到的都是紅方 → 紅圈；派西維爾分不出梅林／莫甘娜 → 不給陣營圈。 */}
+                    {seenTeam && !item.startsWith('(') ? (
+                      <CampDisc team={seenTeam} className="w-4 h-4" />
+                    ) : (
+                      <Eye size={14} className="flex-shrink-0" />
+                    )}
                     {item}
                   </motion.li>
                 ))}

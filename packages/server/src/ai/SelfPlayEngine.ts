@@ -35,7 +35,18 @@ export interface SelfPlayRunOptions {
   persistV2?: (record: SelfPlayGameRecordV2) => Promise<boolean>;
   /** 測試或呼叫端覆寫事件寫入器。 */
   persistEvents?: typeof saveGameEvents;
+  /**
+   * 一局裡每隔多久讓出一次事件迴圈（毫秒；預設 SELF_PLAY_SLICE_MS）。0 = 不讓（離線批次、擂台這種沒有連線要顧的）。
+   * 2026-12-09：正式機一局 10 人局同步跑 20–40 秒，/health 和 socket 都沒回應，Render 回 503（hibernate-wake-error）、
+   * 把整台重開；#507 之後自對弈不再卡 write_backoff，一批接一批，幾乎一直卡著。
+   */
+  sliceMs?: number;
 }
+
+/** 正式機上一局自對弈每跑這麼久就讓出一次事件迴圈（其他連線、/health 最多等這麼久）。 */
+export const SELF_PLAY_SLICE_MS = 20;
+
+const yieldToEventLoop = (): Promise<void> => new Promise((resolve) => { setImmediate(resolve); });
 import {
   AvalonAgent,
   PlayerObservation,
@@ -118,12 +129,22 @@ export class SelfPlayEngine {
     const questHistory: QuestRecord[] = [];
     let   voteAttempt = 0;
 
+    // 每個決定之前：從上次讓出到現在超過 sliceMs 就讓出一次事件迴圈（一局不會整段同步卡住整台伺服器）。
+    const sliceMs = runOpts?.sliceMs ?? SELF_PLAY_SLICE_MS;
+    let sliceStart = Date.now();
+    const breathe = async (): Promise<void> => {
+      if (sliceMs <= 0 || Date.now() - sliceStart < sliceMs) return;
+      await yieldToEventLoop();
+      sliceStart = Date.now();
+    };
+
     // ── Game loop ──────────────────────────────────────────────
     while (room.state !== 'ended') {
       const currentLeaderId = engine.getCurrentLeaderId();
 
       // ── Team selection phase ───────────────────────────────
       if (room.state === 'voting' && room.questTeam.length === 0) {
+        await breathe();
         const leader = agents.find(a => a.agentId === currentLeaderId)!;
         const obs    = this.buildObservation(leader.agentId, room, roleMap, teamMap, voteHistory, questHistory);
         const action = leader.act({ ...obs, gamePhase: 'team_select' });
@@ -149,6 +170,7 @@ export class SelfPlayEngine {
         const votes: Record<string, boolean> = {};
 
         for (const agent of agents) {
+          await breathe();
           const obs    = this.buildObservation(agent.agentId, room, roleMap, teamMap, voteHistory, questHistory);
           const action = agent.act({ ...obs, gamePhase: 'team_vote' });
           if (action.type !== 'team_vote') throw new Error('Expected team_vote action');
@@ -191,6 +213,7 @@ export class SelfPlayEngine {
 
         let failCount = 0;
         for (const agent of teamAgents) {
+          await breathe();
           const obs    = this.buildObservation(agent.agentId, room, roleMap, teamMap, voteHistory, questHistory);
           const action = agent.act({ ...obs, gamePhase: 'quest_vote' });
           if (action.type !== 'quest_vote') throw new Error('Expected quest_vote action');
@@ -213,6 +236,7 @@ export class SelfPlayEngine {
         const holder    = agents.find(a => a.agentId === holderId);
         const validTargets = Object.keys(room.players).filter(id => id !== holderId && !used.has(id));
         if (holder && validTargets.length > 0) {
+          await breathe();
           const obs = this.buildObservation(holderId, room, roleMap, teamMap, voteHistory, questHistory);
           const holderTeam = teamMap.get(holderId);
           // Agents that expose the agent-level lake API (HeuristicAgent)
@@ -258,6 +282,7 @@ export class SelfPlayEngine {
           // No assassinator dealt (no assassin, Mordred or Morgana) — resolve to good win
           break;
         }
+        await breathe();
         const obs    = this.buildObservation(assassin.agentId, room, roleMap, teamMap, voteHistory, questHistory);
         const action = assassin.act({ ...obs, gamePhase: 'assassination' });
         if (action.type !== 'assassinate') throw new Error('Expected assassinate action');
@@ -333,15 +358,18 @@ export class SelfPlayEngine {
         v2Ok = true;
       }
 
-      persisted = eventsOk || v2Ok;
-
-      // Fire-and-forget into unified learning corpus (never blocks or throws)
-      void recordLearningCorpus(buildCorpusFromSelfPlay({
+      // 學習語料庫（Supabase／GitHub 後備）也算有效落地：只設 GitHub 後備、
+      // 沒有 Supabase／Firebase 時，過去因此永遠判成「寫入失敗」而卡在 write_backoff。
+      // 語料庫寫入內部已捕獲所有錯誤、不會丟例外；memory／skipped 不算落地。
+      const corpusRes = await recordLearningCorpus(buildCorpusFromSelfPlay({
         record: v2Record,
         mode,
         knightIds: knightIdsBySeat,
         knightVersion,
       }));
+      const corpusOk = corpusRes.ok && (corpusRes.backend === 'supabase' || corpusRes.backend === 'github');
+
+      persisted = eventsOk || v2Ok || corpusOk;
     }
 
     this.roomManager.deleteRoom(roomId);

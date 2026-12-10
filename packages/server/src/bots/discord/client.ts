@@ -10,7 +10,7 @@ import {
   Message,
   TextChannel,
 } from 'discord.js';
-import { DISCORD_CONFIG, COMMANDS, PLAY_PLATFORM_COMMANDS, STATS_OPTIONS, FEEDBACK_OPTIONS, SIM_OPTIONS, SIM_ROLE_CHOICES, SIM_STAGE_CHOICES, SEAT_FILLER_OPTIONS, REPORT_OPTIONS, REPLY_OPTIONS, CLAIM_OPTIONS, CORRECTION_OPTIONS, DAILY_QUESTION_OPTIONS, DAILY_QUESTION_DAY_CHOICES } from './config';
+import { DISCORD_CONFIG, COMMANDS, PLAY_PLATFORM_COMMANDS, STATS_OPTIONS, FEEDBACK_OPTIONS, SIM_OPTIONS, SIM_ROLE_CHOICES, SIM_STAGE_CHOICES, SIM_LAKE_RESULT_CHOICES, SEAT_FILLER_OPTIONS, REPORT_OPTIONS, REPLY_OPTIONS, CLAIM_OPTIONS, CORRECTION_OPTIONS, DAILY_QUESTION_OPTIONS, DAILY_QUESTION_DAY_CHOICES } from './config';
 import {
   handleHelpCommand,
   HELP_TOPIC_OPTION,
@@ -172,6 +172,9 @@ export function buildSlashCommands(): Array<Pick<SlashCommandBuilder, 'toJSON'>>
       )
       .addBooleanOption((o) =>
         o.setName(SIM_OPTIONS.HELP).setDescription('看全部指令的說明（不開題）/ Show the command list').setRequired(false)
+      )
+      .addStringOption((o) =>
+        o.setName(SIM_OPTIONS.PLAYER).setDescription('玩家暱稱（要跟角色一起）：抽他當那個角色派隊的局面 / Player nickname (with a role)').setRequired(false).setMaxLength(20)
       ),
 
     new SlashCommandBuilder()
@@ -203,6 +206,14 @@ export function buildSlashCommands(): Array<Pick<SlashCommandBuilder, 'toJSON'>>
       )
       .addStringOption((o) =>
         o.setName(SIM_OPTIONS.WHY).setDescription('選填：一句為什麼（只存私人紀錄）/ Optional: why').setRequired(false).setMaxLength(200)
+      )
+      // 2-5＋湖（2026-12-09）：你派的隊出任務是這個結果時湖誰（只有 2-5＋湖的題目要填）。
+      .addStringOption((o) =>
+        o
+          .setName(SIM_OPTIONS.RESULT)
+          .setDescription('2-5＋湖：任務結果是哪一種（全藍／1 張失敗／2 張失敗）/ 2-5 + lake: which result')
+          .setRequired(false)
+          .addChoices(...SIM_LAKE_RESULT_CHOICES)
       ),
 
     new SlashCommandBuilder()
@@ -307,7 +318,7 @@ export function buildSlashCommands(): Array<Pick<SlashCommandBuilder, 'toJSON'>>
           .setMaxLength(FEEDBACK_MESSAGE_MAX)
       ),
 
-    // 2026-12-08 留言板 (services/messageBoard.ts): only while MESSAGE_BOARD=on (default off).
+    // 2026-12-08 留言板 (services/messageBoard.ts): unless MESSAGE_BOARD=off (default on).
     ...(messageBoardEnabled()
       ? [
           new SlashCommandBuilder()

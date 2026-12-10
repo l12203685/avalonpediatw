@@ -15,6 +15,7 @@ import {
 } from './Realism91';
 import { buildCertainty, buildPublicCertainty } from './belief/Certainty';
 import { ResidualPolicy, type ResidualWeights } from '../arena/residual';
+import type { PlayerObservation } from './types';
 import { residualBlueVote } from '../arena/knightAgent';
 
 const KEYS = ['ironBite91', 'branch91', 'saveTime91', 'retroWhite91', 'winWhiten91', 'loyalReuse91'] as const;
@@ -85,6 +86,51 @@ describe('saveTime91 — R4 after an A1-clean R3 (red two fails, R3 1234 no fail
     const { obs } = setup([...SAVE, '12346'], { kind: 'vote', seat: '1', team: '12346' }, DEFAULT_AGENT_TUNING);
     expect(obs.knownEvils).toContain('P6');
     expect(saveTimeVote91(T({ saveTime91: 1 }), obs, false, () => true)).toBe(false);
+  });
+});
+
+// Issue #488 B：站長 2026-04-24「R1~R2 是不能有異常票的」；2026-11-04 的分階段解除只放寬到「忠臣用公開資訊；梅林／派西維爾只在同樣公開資訊下的
+// 忠臣也會開的範圍內」。5、6 人局梅林看得到全部紅方，第 1 局任何一支沒有紅的隊在他的確定層都「不可能失敗」——他一個人在隊外贊成，等於自己報身分。
+describe('saveTime91 — never in R1–R2 (Issue #488: Merlin\'s private certainty must not cast an R1–R2 outer white)', () => {
+  const merlin = (over: Partial<PlayerObservation>): PlayerObservation => ({
+    myPlayerId: 'P1', myRole: 'merlin', myTeam: 'good', playerCount: 5, allPlayerIds: ['P1', 'P2', 'P3', 'P4', 'P5'],
+    knownEvils: ['P4', 'P5'], currentRound: 1, currentLeader: 'P2', failCount: 0, questResults: [], gamePhase: 'team_vote',
+    voteHistory: [], questHistory: [], proposedTeam: ['P2', 'P3'], ...over,
+  } as PlayerObservation);
+  const proposal = (round: number, attempt: number, leader: string, team: string[], approvers: string[]) => ({
+    round, attempt, leader, team, approved: approvers.length >= 3,
+    votes: Object.fromEntries(['P1', 'P2', 'P3', 'P4', 'P5'].map((id) => [id, approvers.includes(id)])),
+  });
+  const quest = (round: number, team: string[]) => ({ round, team, result: 'success' as const, failCount: 0 });
+
+  it('5 players, R1, Merlin off a team with no red he sees: his certainty proves it, and the vote still stays a reject', () => {
+    const obs = merlin({});
+    expect(certainlyPasses(obs, buildCertainty(obs), ['P2', 'P3'])).toBe(true);
+    expect(saveTimeVote91(T({ saveTime91: 1 }), obs, false, () => true)).toBe(false);
+    for (const fc of [1, 2, 3]) expect(saveTimeVote91(T({ saveTime91: 1 }), merlin({ failCount: fc }), false, () => true)).toBe(false);
+    // Bit 4 (red, public certainty; not adopted) is under the same R1–R2 rule.
+    expect(saveTimeVote91(T({ saveTime91: 5 }), merlin({ myRole: 'assassin', myTeam: 'evil', knownEvils: ['P5'], myPlayerId: 'P4' }), false, () => true)).toBe(false);
+  });
+
+  it('R2 the same; from R3 on the rule is unchanged', () => {
+    const r1 = [proposal(1, 1, 'P1', ['P1', 'P2'], ['P1', 'P2', 'P3'])];
+    const r2obs = merlin({ currentRound: 2, questResults: ['success'], voteHistory: r1, questHistory: [quest(1, ['P1', 'P2'])], currentLeader: 'P2', proposedTeam: ['P2', 'P3', 'P1'] });
+    // (5 players: three blue in all, so a red-free R2 team holds Merlin himself; the R2 exclusion is checked on the call itself.)
+    expect(saveTimeVote91(T({ saveTime91: 1 }), r2obs, false, () => true)).toBe(false);
+    const r2 = [...r1, proposal(2, 1, 'P2', ['P1', 'P2', 'P3'], ['P1', 'P2', 'P3'])];
+    const r3obs = merlin({ currentRound: 3, questResults: ['success', 'success'], voteHistory: r2,
+      questHistory: [quest(1, ['P1', 'P2']), quest(2, ['P1', 'P2', 'P3'])], currentLeader: 'P3', proposedTeam: ['P2', 'P3'] });
+    expect(certainlyPasses(r3obs, buildCertainty(r3obs), ['P2', 'P3'])).toBe(true);
+    expect(saveTimeVote91(T({ saveTime91: 1 }), r3obs, false, () => true)).toBe(true);
+  });
+
+  it('ForwardAgent: the 5-player Merlin rejects an R1 team he is not on (was: approve, "this team cannot fail")', () => {
+    const obs = merlin({});
+    const base = new HeuristicAgent('P1', undefined, undefined, DEFAULT_AGENT_TUNING);
+    base.onGameStart(merlin({ gamePhase: 'team_select', proposedTeam: [] }));
+    const d = withSeededRandom('488-b', () => new ForwardAgent('P1', base).decide(obs));
+    expect(d.action).toEqual({ type: 'team_vote', vote: false });
+    expect(d.reasoningTrace.summary).not.toContain('save time');
   });
 });
 
