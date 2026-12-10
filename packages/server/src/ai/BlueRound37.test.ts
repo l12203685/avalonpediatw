@@ -28,8 +28,7 @@ const r2 = asObs({
 const copy = { type: 'team_select' as const, teamIds: ['P7', 'P2', 'P3', 'P4'] };
 // ownView 0 (round 38 default 0.3): the fixture is built on the shared prior; with this seat's own prior P6 crosses 0.5 and every kept-0 answer
 // is a reversed team (barred), so the "correct → keep none" case has nothing to pick.
-// 2026-12-10 flowRead1210／percivalMerlinInfo 在後驗最外層再乘一次權重；這裡量的是本回合的機制，關掉。
-const on = (mode: number) => ({ ...DEFAULT_AGENT_TUNING, ownView: 0, flowRead1210: 0, percivalMerlinInfo: 0, loyalR2View: mode });
+const on = (mode: number) => ({ ...DEFAULT_AGENT_TUNING, ownView: 0, loyalR2View: mode });
 const kept = (team: readonly string[]) => team.filter((id) => ['P6', 'P2', 'P3', 'P4'].includes(id)).length;
 
 describe('round 37 tuning fields', () => {

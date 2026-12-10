@@ -14,8 +14,7 @@ import { percivalRead39 } from './BlueRound39Percival';
 
 const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
 const asObs = (o: object) => o as unknown as PlayerObservation;
-// 2026-12-10 flowRead1210／percivalMerlinInfo 在後驗最外層再乘一次權重；這裡量的是本回合的機制，關掉。
-const T = (over: object) => ({ ...DEFAULT_AGENT_TUNING, flowRead1210: 0, percivalMerlinInfo: 0, percivalFlowLead: 0, ...over });
+const T = (over: object) => ({ ...DEFAULT_AGENT_TUNING, ...over });
 const vote = (round: number, attempt: number, leader: string, team: string[], yes: string[]) => ({
   round, attempt, leader, team, approved: yes.length > 5, votes: Object.fromEntries(IDS.map((id) => [id, yes.includes(id)])),
 });
@@ -109,7 +108,9 @@ describe('percivalRead39=1: the fitted read inside Percival\'s own posterior', (
   });
   it('P(thumb red) follows 1 − P(thumb is Merlin) of the read; the default keeps the old posterior', () => {
     const read = percivalRead39(perc)!;
-    const share = bayesRedShare(perc, bayesOptionsOf(T({ percivalRead39: 1 })));
+    // 這一題量的是讀法本身的恆等式（後驗的姆指分法 = 讀法）；2026-12-11 派西的梅林資訊（percivalMerlinInfo，牌譜校正後預設開）在最外層再分一次姆指，
+    // 恆等式就不會成立，只有這一行關掉它。預設的姆指分法見 PercivalFlow1210.test.ts。
+    const share = bayesRedShare(perc, bayesOptionsOf(T({ percivalRead39: 1, percivalMerlinInfo: 0 })));
     expect(share.get('P7')!).toBeCloseTo(1 - read.pFirst, 6);
     expect(share.get('P8')!).toBeCloseTo(read.pFirst, 6);
     expect(bayesOptionsOf(T({})).thumbRead39).toBeUndefined();

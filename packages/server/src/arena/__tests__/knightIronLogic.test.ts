@@ -91,8 +91,7 @@ describe('FPPNS-4-1（0>5 o）回歸', () => {
     const { obs } = fppns();
     const k = getKnight(HAO)!;
     // 模擬瓦騎士作答用的參數（真人桌 avgHuman ＋ 騎士的開關，同 `aiRead.simKnight`）。
-    // 2026-12-10 flowRead1210 開著時殘差層第一選擇已經是 2,3,6,8,10（不是被支配的隊）；這題要示範閘門，關掉資訊流三個開關。
-    const tuning = { ...tuningForOpponent('avgHuman', { ...DEFAULT_AGENT_TUNING, flowRead1210: 0, percivalMerlinInfo: 0, percivalFlowLead: 0 }), ...knightTuningOverrides(HAO, 'loyal', 'good') };
+    const tuning = { ...tuningForOpponent('avgHuman', DEFAULT_AGENT_TUNING), ...knightTuningOverrides(HAO, 'loyal', 'good') };
     const policy = knightPolicyOf(knightLayerOf(k.profile)!, tuning);
     expect(seats(policy.team(obs, ids('25670')))).toEqual([2, 6, 7, 8, 10]);
     expect(seats(residualTeam(policy, tuning, obs, ids('25670')))).not.toEqual([2, 6, 7, 8, 10]);

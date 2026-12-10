@@ -61,8 +61,7 @@ function obs(partial: Partial<PlayerObservation>): PlayerObservation {
 }
 
 function agentWith(tuning: Partial<AgentTuning>, id = 'P1'): ForwardAgent {
-  // 2026-12-10 flowRead1210／percivalMerlinInfo 在後驗最外層再乘一次權重；這裡量的是別的機制，關掉。
-  return new ForwardAgent(id, new HeuristicAgent(id, undefined, undefined, { ...DEFAULT_AGENT_TUNING, flowRead1210: 0, percivalMerlinInfo: 0, percivalFlowLead: 0, goodCleanLead: 0, loyalMerlinRead: 0, merlinLoyalStyle: false, r1ReadPrior: false, infoValue92: 0, exactCopy93: 0, ...tuning }));
+  return new ForwardAgent(id, new HeuristicAgent(id, undefined, undefined, { ...DEFAULT_AGENT_TUNING, goodCleanLead: 0, loyalMerlinRead: 0, merlinLoyalStyle: false, r1ReadPrior: false, infoValue92: 0, exactCopy93: 0, ...tuning }));
 }
 
 function pick(o: PlayerObservation, tuning: Partial<AgentTuning>): string[] {

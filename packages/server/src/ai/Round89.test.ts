@@ -8,8 +8,7 @@ import { Q1, Q2, q1Pass, q2Pass } from '../../scripts/acceptRound53';
 
 const ids = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
 const votes = (yes: readonly string[]): Record<string, boolean> => Object.fromEntries(ids.filter((id) => id !== 'P1').map((id) => [id, yes.includes(id)]));
-// 2026-12-10 flowRead1210／percivalMerlinInfo 在後驗最外層再乘一次權重；這裡量的是別的機制，關掉。
-const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, flowRead1210: 0, percivalMerlinInfo: 0, percivalFlowLead: 0, ...over });
+const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, ...over });
 
 /** A loyal P1 at R2: P2 led R1 with P2 P3 P4 (rejected), P5 led with P5 P6 P7 (rejected). No mission yet. */
 function obs(over: Partial<PlayerObservation> = {}): PlayerObservation {
@@ -93,7 +92,12 @@ describe('round 89 worldDM89 (roadmap Phase B: the joint (W, D, M) layer)', () =
     const mu = bayesRedShare(Q2(), bayesOptionsOf(T({ worldDM89: 1, worldDM89Scope: 17 })));
     const gap = (m: Map<string, number>): number => m.get('P8')! - m.get('P1')!;
     expect(gap(m1)).toBeGreaterThan(gap(m0));
-    expect(gap(mu)).toBeGreaterThan(0);
     expect(q2Pass(mu)).toBe(false);
+    // 2026-12-11 記錄的衝突（不藏）：派西的梅林資訊（percivalMerlinInfo，牌譜校正 ε 0.03／γ 0.3／κ 0.4，預設開）在這一題把姆指往「8 是梅林」推，
+    // 和站長的答案（1 是梅林）相反：P(1 紅) 0.653 → 0.703；不加梅林資訊時 worldDM89 不打折（scope 17）會把 8 翻到 1 上面，加了之後翻不過去。
+    const noInfo = (o: Partial<AgentTuning>): Map<string, number> => bayesRedShare(Q2(), bayesOptionsOf(T({ percivalMerlinInfo: 0, ...o })));
+    expect(gap(noInfo({ worldDM89: 1, worldDM89Scope: 17 }))).toBeGreaterThan(0);
+    expect(gap(mu)).toBeLessThan(0);
+    expect(m0.get('P1')!).toBeGreaterThan(noInfo({}).get('P1')!);
   });
 });
