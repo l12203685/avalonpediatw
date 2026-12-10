@@ -1,0 +1,140 @@
+/**
+ * 派西 1-1 當隊長的派法（`AgentTuning.percivalR1Seats`，PercivalR1Lead.ts；Edward 2026-12-10 Spot 1 校正，
+ * `docs/ai/PERCIVAL_CALIBRATION.md`）。假局面，走正式路徑（`HeuristicAgent.act` → ForwardAgent → 這一層 → 鐵邏輯）。
+ */
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_AGENT_TUNING, describeAgentTuning, parseTuningFlag } from './AgentTuning';
+import { HeuristicAgent } from './HeuristicAgent';
+import { withSeededRandom } from './benchmark/agreement';
+import {
+  PERCIVAL_R1_SPILL_BASE, PERCIVAL_R1_SPILL_BEHIND, isPercivalR1SpillLeaderVote, percivalR1LeadApplies, percivalR1Pick, percivalR1SpillProb,
+  sandwichesThumb,
+} from './PercivalR1Lead';
+import type { PlayerObservation, VoteRecord } from './types';
+
+const IDS = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P10'];
+
+function lead(thumbs: [string, string], partial: Partial<PlayerObservation> = {}): PlayerObservation {
+  return {
+    myPlayerId: 'P1', myRole: 'percival', myTeam: 'good', playerCount: 10, allPlayerIds: IDS, knownEvils: [], knownWizards: thumbs,
+    currentRound: 1, currentLeader: 'P1', failCount: 0, questResults: [], gamePhase: 'team_select', voteHistory: [], questHistory: [],
+    proposedTeam: [], lakeHistory: [], ...partial,
+  } as PlayerObservation;
+}
+
+function teams(thumbs: [string, string], seeds: number, tuning: Record<string, unknown> = {}): string[][] {
+  return Array.from({ length: seeds }, (_, i) => withSeededRandom(`p1l-${thumbs.join('')}-${i}`, () => {
+    const a = new HeuristicAgent('P1', undefined, undefined, tuning).act(lead(thumbs));
+    if (a.type !== 'team_select') throw new Error('expected a team');
+    return a.teamIds;
+  }));
+}
+
+describe('percivalR1Seats: switch', () => {
+  it('on in the default (Edward「當然是全套用」), flag 0/1, described', () => {
+    expect(DEFAULT_AGENT_TUNING.percivalR1Seats).toBe(1);
+    expect(parseTuningFlag('percivalR1Seats')).toEqual({ percivalR1Seats: 1 });
+    expect(parseTuningFlag('percivalR1Seats=0')).toEqual({ percivalR1Seats: 0 });
+    expect(() => parseTuningFlag('percivalR1Seats=2')).toThrow();
+    expect(describeAgentTuning(DEFAULT_AGENT_TUNING)).toContain('percivalR1Seats=1');
+  });
+
+  it('acts only on a blue Percival leading 1-1 of a 10-player game with two thumbs', () => {
+    const t = DEFAULT_AGENT_TUNING;
+    expect(percivalR1LeadApplies(t, lead(['P4', 'P8']))).toBe(true);
+    expect(percivalR1LeadApplies({ ...t, percivalR1Seats: 0 }, lead(['P4', 'P8']))).toBe(false);
+    const v: VoteRecord = { round: 1, attempt: 1, leader: 'P10', team: ['P10', 'P1', 'P2'], approved: false, votes: {} };
+    expect(percivalR1LeadApplies(t, lead(['P4', 'P8'], { voteHistory: [v], failCount: 1 }))).toBe(false);
+    expect(percivalR1LeadApplies(t, lead(['P4', 'P8'], { currentRound: 2 }))).toBe(false);
+    expect(percivalR1LeadApplies(t, lead(['P4', 'P8'], { knownWizards: ['P4'] }))).toBe(false);
+    expect(percivalR1LeadApplies(t, lead(['P4', 'P8'], { myRole: 'loyal' }))).toBe(false);
+    expect(percivalR1LeadApplies(t, lead(['P4', 'P8'], { playerCount: 9, allPlayerIds: IDS.slice(0, 9) }))).toBe(false);
+    expect(percivalR1LeadApplies(t, lead(['P4', 'P8'], { gamePhase: 'team_vote' }))).toBe(false);
+  });
+});
+
+describe('Spot 1（派西 1 家、姆指 4、8、1-1 隊長）', () => {
+  const picked = teams(['P4', 'P8'], 300);
+
+  it('「100% 不會派 4 和 8」', () => {
+    for (const t of picked) {
+      expect(t).toHaveLength(3);
+      expect(t).not.toContain('P4');
+      expect(t).not.toContain('P8');
+    }
+  });
+
+  it('7、9 不同時派（夾 8）；3、5 不同時派（夾 4）', () => {
+    for (const t of picked) {
+      expect(t.includes('P7') && t.includes('P9')).toBe(false);
+      expect(t.includes('P3') && t.includes('P5')).toBe(false);
+    }
+  });
+
+  it('shapes: self + two, or 外灑 with three non-thumbs; 外灑 rate around 10%', () => {
+    const spill = picked.filter((t) => !t.includes('P1'));
+    expect(spill.length / picked.length).toBeGreaterThan(0.04);
+    expect(spill.length / picked.length).toBeLessThan(0.18);
+    // 不外灑：主要是「1 ＋ 7／9 ＋ 3／6」（3、6 都上也可以）。
+    const core = picked.filter((t) => t.includes('P1') && t.every((id) => ['P1', 'P3', 'P6', 'P7', 'P9'].includes(id)));
+    expect(core.length / (picked.length - spill.length)).toBeGreaterThan(0.7);
+    // 外灑：主要是「3、6 ＋ 7 或 9」。
+    const spillCore = spill.filter((t) => t.includes('P3') && t.includes('P6'));
+    expect(spillCore.length).toBeGreaterThan(spill.length / 3);
+  });
+
+  it('下一個隊長（2）、5、0 低頻', () => {
+    for (const id of ['P2', 'P5', 'P10']) expect(picked.filter((t) => t.includes(id)).length / picked.length).toBeLessThan(0.12);
+  });
+});
+
+describe('外灑 by thumb position', () => {
+  it('both thumbs in the next three seats → never 外灑', () => {
+    for (const th of [['P2', 'P3'], ['P2', 'P4'], ['P3', 'P4']] as [string, string][]) {
+      expect(percivalR1SpillProb([IDS.indexOf(th[0]), IDS.indexOf(th[1])])).toBe(0);
+      for (const t of teams(th, 120)) expect(t).toContain('P1');
+    }
+  });
+
+  it('both thumbs in the previous three seats → 20%; otherwise 10%', () => {
+    expect(percivalR1SpillProb([7, 9])).toBe(PERCIVAL_R1_SPILL_BEHIND);
+    expect(percivalR1SpillProb([3, 7])).toBe(PERCIVAL_R1_SPILL_BASE);
+    expect(PERCIVAL_R1_SPILL_BEHIND).toBe(0.2);
+    expect(PERCIVAL_R1_SPILL_BASE).toBe(0.1);
+  });
+
+  it('every thumb pair: no thumb, no sandwich, right size (pure picker, 60 draws each)', () => {
+    let seed = 1;
+    const rand = (): number => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (let x = 1; x < 10; x++) for (let y = x + 1; y < 10; y++) {
+      for (let i = 0; i < 60; i++) {
+        const p = percivalR1Pick(10, 3, [x, y], undefined, rand);
+        expect(p).not.toBeNull();
+        expect(p!.offsets).toHaveLength(3);
+        expect(p!.offsets.includes(x) || p!.offsets.includes(y)).toBe(false);
+        expect(sandwichesThumb(p!.offsets, [x, y], 10)).toBe(false);
+        expect(p!.spill).toBe(!p!.offsets.includes(0));
+      }
+    }
+  });
+
+  it('banned 1-1 seat combos (123 / 150 / 234 / 678) never come out of the production path', () => {
+    for (const th of [['P7', 'P9'], ['P6', 'P9'], ['P5', 'P9']] as [string, string][]) {
+      for (const t of teams(th, 150)) {
+        const key = t.map((id) => { const i = IDS.indexOf(id); return i === 9 ? '0' : String(i + 1); }).sort().join('');
+        expect(['123', '015', '234', '678']).not.toContain(key);
+      }
+    }
+  });
+});
+
+describe('the leader vote on his own 外灑 team', () => {
+  it('is recognised (the R1–R2 zero-anomaly exception) and approved', () => {
+    const o = lead(['P4', 'P8'], { gamePhase: 'team_vote', proposedTeam: ['P3', 'P6', 'P7'] });
+    expect(isPercivalR1SpillLeaderVote(o)).toBe(true);
+    expect(isPercivalR1SpillLeaderVote({ ...o, proposedTeam: ['P1', 'P3', 'P6'] })).toBe(false);
+    expect(isPercivalR1SpillLeaderVote({ ...o, myRole: 'loyal' })).toBe(false);
+    const a = new HeuristicAgent('P1').act(o);
+    expect(a).toEqual({ type: 'team_vote', vote: true });
+  });
+});

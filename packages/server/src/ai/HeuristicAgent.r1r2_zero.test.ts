@@ -10,6 +10,7 @@ import { ForwardAgent } from './forward/ForwardAgent';
 import { IRON_TRACE } from './IronGate';
 import { isForwardRoutingActive } from './explain';
 import { consensusActRB } from './consensus/ConsensusTeam';
+import { isPercivalR1SpillLeaderVote } from './PercivalR1Lead';
 
 /**
  * Edward 2026-04-24 batch 8 — R1-R2 zero-anomaly invariant.
@@ -330,6 +331,9 @@ describe('HeuristicAgent · batch 8 R1-R2 zero-anomaly assertion (100 games)', (
 //   - 表壞認定規則（2026-11-30）與鐵邏輯（2026-12-05）：公開確定的事實任何人都讀得到，第 1、2 局也成立（例如隊上有公開證明是紅的人就不贊成）。
 //   - 共識層的五格鐵規則（2026-12-05，`consensus/ConsensusTeam.ts`，只有 10 人局）：隊上有鐵紅／偏紅就反對，藍方在隊上也一樣（內黑）。
 //   - 強制局（第 5 次提議）不投票。
+//   - 派西 1-1 外灑（2026-12-10，`percivalR1Seats`，PercivalR1Lead.ts，docs/ai/PERCIVAL_CALIBRATION.md）：Edward「先決定要不要外灑」
+//     「派法本身就是資訊傳遞的過程」「當然是全套用」——派西隊長 1-1 不派自己時，對自己派的隊投贊成（外白）。只限這一張：
+//     派西、隊長是自己、第 1 局第 1 次提議、自己不在隊上。
 // 除此之外的第 1、2 局異常票都算違反：尤其是用私人資訊開的（梅林靠看得到的紅「省時間」外白：5 人 600 局 256 張、全部是梅林），
 // 以及紅方做了忠臣不會做的事（第 67 回合的第 2 局內黑：機器人桌第 1、2 局的內黑 100% 是紅方）。
 describe('production path (ForwardAgent) · R1–R2 anomaly votes only where the owner\'s rulings allow them (Issue #488)', () => {
@@ -340,9 +344,11 @@ describe('production path (ForwardAgent) · R1–R2 anomaly votes only where the
     return Object.assign(next, { state: () => a });
   }
   const CONSENSUS = 'consensus layer (consensusLayerRB): a lean-red / iron-red seat on the team';
-  interface Anomaly { players: number; game: number; role: string; round: number; attempt: number; kind: 'inner black' | 'outer white'; rule: string }
+  interface Anomaly { players: number; game: number; role: string; round: number; attempt: number; kind: 'inner black' | 'outer white'; rule: string; spillLeader: boolean }
   /** The documented exceptions, by the rule the vote came from (the decision trace of a shadow replay). */
   function allowed(a: Anomaly): boolean {
+    // 派西 1-1 外灑：隊長對自己的隊投贊成（Edward 2026-12-10「當然是全套用」）。
+    if (a.spillLeader) return a.role === 'percival' && a.kind === 'outer white' && a.round === 1 && a.attempt === 1;
     if (a.rule.includes('D3 stage 1')) return a.role === 'loyal' && a.kind === 'outer white';
     if (a.rule.includes('D3 stage 2')) return (a.role === 'merlin' || a.role === 'percival') && a.kind === 'outer white';
     if (a.rule === CONSENSUS) return a.players === 10 && a.kind === 'inner black' && ['loyal', 'percival', 'merlin'].includes(a.role);
@@ -383,7 +389,7 @@ describe('production path (ForwardAgent) · R1–R2 anomaly votes only where the
               } finally {
                 Math.random = stream;
               }
-              anomalies.push({ players, game: g, role: obs.myRole, round: obs.currentRound ?? 1, attempt: (obs.failCount ?? 0) + 1, kind: on ? 'inner black' : 'outer white', rule });
+              anomalies.push({ players, game: g, role: obs.myRole, round: obs.currentRound ?? 1, attempt: (obs.failCount ?? 0) + 1, kind: on ? 'inner black' : 'outer white', rule, spillLeader: isPercivalR1SpillLeaderVote(obs) });
               return action;
             },
           };
@@ -405,7 +411,8 @@ describe('production path (ForwardAgent) · R1–R2 anomaly votes only where the
     const show = bad.slice(0, 8).map((a) => `game ${a.game} R${a.round}-P${a.attempt} ${a.role} ${a.kind}: ${a.rule}`).join('\n');
     expect(bad.length, `${bad.length} R1–R2 anomaly vote(s) outside the documented exceptions (${players} players):\n${show}`).toBe(0);
     // 第 1 局沒有任何公開資訊可以支持異常票：這批固定種子裡一張都不該有（梅林的 R1 外白就是 Issue #488 B）。
-    expect(anomalies.filter((a) => a.round === 1 && (a.role === 'merlin' || a.role === 'percival'))).toEqual([]);
+    // 唯一例外：派西隊長對自己 1-1 外灑的隊投贊成（Edward 2026-12-10「先決定要不要外灑」「當然是全套用」）。
+    expect(anomalies.filter((a) => a.round === 1 && (a.role === 'merlin' || a.role === 'percival') && !a.spillLeader)).toEqual([]);
   }, 600_000);
 });
 

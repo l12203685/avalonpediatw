@@ -214,8 +214,8 @@ function bannedComboSetFor5p(playerCount: number): ReadonlySet<string> {
 /** `enforceR1P1Ban` 換隊時記在決策軌跡上的字樣。 */
 export const R1P1_BAN_TRACE = 'R1 first proposal: not a banned seat combo (owner rule 2026-04-24 / 2026-05-06)';
 
-/** 第 1 局第 1 次提議不是固定的「無腦組合」（其他時候都 true）。 */
-function r1p1ComboOk(obs: PlayerObservation, team: readonly string[]): boolean {
+/** 第 1 局第 1 次提議不是固定的「無腦組合」（其他時候都 true）。`PercivalR1Lead.ts` 也用這一條。 */
+export function r1p1ComboOk(obs: PlayerObservation, team: readonly string[]): boolean {
   if ((obs.currentRound ?? 1) !== 1 || obs.voteHistory.length !== 0) return true;
   return !bannedComboSetFor5p(obs.playerCount).has(canonicalSeatStringForward(team, obs.allPlayerIds));
 }
