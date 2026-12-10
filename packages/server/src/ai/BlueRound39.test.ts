@@ -35,7 +35,8 @@ const lakeFF = asObs({
   questHistory: [{ round: 1, team: ['P5', 'P1', 'P8'], result: 'fail', failCount: 2 }, { round: 2, team: ['P10', 'P2', 'P3', 'P4'], result: 'fail', failCount: 1 }],
 });
 const VALID = IDS.filter((id) => id !== 'P10');
-const T = (over: object) => ({ ...DEFAULT_AGENT_TUNING, ...over });
+// 2026-12-10 flowRead1210／percivalMerlinInfo 在後驗最外層再乘一次權重；這裡量的是本回合的機制，關掉。
+const T = (over: object) => ({ ...DEFAULT_AGENT_TUNING, flowRead1210: 0, percivalMerlinInfo: 0, percivalFlowLead: 0, ...over });
 
 describe('round 39 tuning fields', () => {
   it('off in the legacy table and the default; flags parse', () => {

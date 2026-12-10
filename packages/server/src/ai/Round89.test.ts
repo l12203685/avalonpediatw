@@ -8,7 +8,8 @@ import { Q1, Q2, q1Pass, q2Pass } from '../../scripts/acceptRound53';
 
 const ids = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
 const votes = (yes: readonly string[]): Record<string, boolean> => Object.fromEntries(ids.filter((id) => id !== 'P1').map((id) => [id, yes.includes(id)]));
-const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, ...over });
+// 2026-12-10 flowRead1210／percivalMerlinInfo 在後驗最外層再乘一次權重；這裡量的是別的機制，關掉。
+const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, flowRead1210: 0, percivalMerlinInfo: 0, percivalFlowLead: 0, ...over });
 
 /** A loyal P1 at R2: P2 led R1 with P2 P3 P4 (rejected), P5 led with P5 P6 P7 (rejected). No mission yet. */
 function obs(over: Partial<PlayerObservation> = {}): PlayerObservation {

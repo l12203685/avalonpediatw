@@ -34,6 +34,7 @@ import { analyzeGoodLake } from './GoodLakeInfo';
 import { getDefaultAgentTuning, type AgentTuning } from './AgentTuning';
 import { redR1TeamPlanDraws, replayBothDraws, visibleTeammatesOn } from './RedR1Teammate';
 import { percivalNoThumbsR1Active, percivalR1ThumbException } from './PercivalThumbs';
+import { percivalFlowLeadTeam } from './PercivalFlowLead';
 import { AVALON_CONFIG } from '@avalon/shared';
 import { IRON_TRACE } from './IronGate';
 import { clearInfo97, infoText97, lastInfo97 } from './info/core97';
@@ -391,6 +392,17 @@ export function replayRule(
     const desc = trace.chosen.description;
     if (trace.usedFallback) {
       return { rule: `前向推理出錯（${trace.fallbackReason ?? '未知'}），改用基準策略`, mismatch: false, plain: '進階推理這步出錯，改用基本策略決定' };
+    }
+    // 2026-12-10 `percivalFlowLead`（PercivalFlowLead.ts）：派西當隊長的隊在所有層之後換過（HeuristicAgent.act0），前向推理的軌跡看不到。
+    if (obs.gamePhase === 'team_select' && action.type === 'team_select') {
+      const flow = percivalFlowLeadTeam(shadow.tuning, obs, action);
+      if (flow !== action) {
+        return {
+          rule: '派西照資訊流挑隊：讀第 1–2 局誰認誰的資訊（開白洗自己的人、剛外白就被帶上、不認派自己的人、疊、衝失敗的隊），姆指自己上隊的派法當梅林資訊檢查，挑最乾淨的隊（不同時帶兩根姆指）',
+          mismatch: !sameAction(flow, real),
+          plain: '派西維爾照前兩局的派票和黑白球反推誰認誰的資訊，把姆指的派法當成梅林的資訊對照，再挑最可能全是好人的隊，不同時帶兩根姆指',
+        };
+      }
     }
     if (obs.gamePhase === 'team_select' && percivalR1ThumbException(shadow.tuning, obs)) {
       return {

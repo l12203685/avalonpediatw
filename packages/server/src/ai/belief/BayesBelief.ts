@@ -42,6 +42,8 @@ import { merlinCoverMix77 } from '../Round77';
 import { dm89Applies, dm89Cfg, dm89Log, dm89Pre, dm89RedLakeEvil, type DM89Cfg } from '../Round89';
 import { ml90Applies, ml90Cfg, ml90Key, ml90Weights, type Ml90Cfg } from '../Round90';
 import { bite96, biteLog96 } from './bite96';
+// 2026-12-10 派西校正（`flowRead1210`、`percivalMerlinInfo`）：純計算，不讀這個檔案。
+import { flowLogs1210, flowReadApplies, merlinInfoApplies1210, percivalMerlinInfo1210, type FlowReadCfg } from './flowRead1210';
 
 interface Table {
   vote: Record<string, [number, number]>;
@@ -642,6 +644,11 @@ export interface BayesOptions {
    * trained world-posterior model's P(red) per seat (iterative proportional fitting on the same worlds). Blue seats only (red frozen).
    */
   ml90?: Ml90Cfg;
+  /**
+   * 2026-12-10 `flowRead1210`／`percivalMerlinInfo`（flowRead1210.ts；Edward 派西校正 Spot 2、Spot 3）：藍方忠臣／派西、10 人局，最外層——整個後驗
+   * 算完之後，每個世界乘上資訊流各項的 exp(Σ)，派西再疊梅林資訊（姆指自己上隊的提議當梅林讀＋姆指分法的一致性）。不經過 temper／viewpoint53。Absent = off.
+   */
+  flowRead?: FlowReadCfg;
 }
 
 /** Near-impossible event under the strict-Merlin model. */
@@ -723,6 +730,19 @@ function ownViewOffsetsOf(obs: PlayerObservation, cfg: { sigma: number; keep: nu
 }
 
 function posterior(obs: PlayerObservation, opts: Readonly<BayesOptions>): Posterior {
+  // 2026-12-10 `flowRead1210`／`percivalMerlinInfo`：在所有讀法（含 ml90、thumbBlend74）之上再乘資訊流各項與派西的梅林資訊（關著：這一段不跑）。
+  if (opts.flowRead && flowReadApplies(opts.flowRead, obs)) {
+    const cfg = opts.flowRead;
+    const base = posterior(obs, { ...opts, flowRead: undefined });
+    let store = ownViewCache.get(base);
+    if (!store) { store = new Map(); ownViewCache.set(base, store); }
+    const key = `fr|${cfg.phases}|${cfg.terms ? 1 : 0}${cfg.merlinInfo ? 1 : 0}`;
+    const hit = store.get(key);
+    if (hit) return hit;
+    const out = flowReadPosterior(obs, base, cfg);
+    store.set(key, out);
+    return out;
+  }
   // Round 90 `mlBelief90`: the whole posterior below, then the worlds tilted toward the model's marginals (off: this branch never runs).
   if (opts.ml90 && ml90Applies(opts.ml90, obs)) {
     const cfg = opts.ml90;
@@ -861,6 +881,36 @@ function thumbRead39Posterior(obs: PlayerObservation, base: Posterior, blend74?:
   const raw = base.worlds.map((w, i) => base.wts[i] * ((w & ta) !== 0 ? fa : fb));
   const tot = raw.reduce((x, y) => x + y, 0);
   return tot > 0 ? { ...base, wts: raw.map((x) => x / tot) } : base;
+}
+
+/** 2026-12-10：`base` 乘上資訊流各項（`terms`），派西再疊梅林資訊（`merlinInfo`）；都沒觸發就回傳 `base` 本身（`flowReadFired` 靠這個）。 */
+function flowReadPosterior(obs: PlayerObservation, base: Posterior, cfg: FlowReadCfg): Posterior {
+  if (base.worlds.length === 0) return base;
+  const percival = obs.myRole === 'percival' && (obs.knownWizards ?? []).length === 2;
+  let wts: number[] = base.wts;
+  let changed = false;
+  if (cfg.terms) {
+    const lp = flowLogs1210(obs, base.worlds, base.bitOf, percival ? obs.knownWizards ?? [] : []);
+    if (lp) {
+      const raw = base.wts.map((x, i) => x * Math.exp(lp[i]));
+      const tot = raw.reduce((a, b) => a + b, 0);
+      if (tot > 0) { wts = raw.map((x) => x / tot); changed = true; }
+    }
+  }
+  if (cfg.merlinInfo && percival && merlinInfoApplies1210(obs)) {
+    const mi = percivalMerlinInfo1210(obs, base.worlds, wts, base.bitOf);
+    if (mi) {
+      const tot = mi.wts.reduce((a, b) => a + b, 0);
+      if (tot > 0) { wts = mi.wts.map((x) => x / tot); changed = true; }
+    }
+  }
+  return changed ? { ...base, wts } : base;
+}
+
+/** 2026-12-10：這個決定的後驗有沒有被 `flowRead1210`／`percivalMerlinInfo` 改到（`PercivalFlowLead.ts` 只在有改到時換隊）。 */
+export function flowReadFired(obs: PlayerObservation, opts: Readonly<BayesOptions>): boolean {
+  if (!opts.flowRead || !flowReadApplies(opts.flowRead, obs)) return false;
+  return posterior(obs, opts) !== posterior(obs, { ...opts, flowRead: undefined });
 }
 
 /**
@@ -1465,9 +1515,9 @@ export function bayesOptionsOf(t0: Readonly<Partial<AgentTuning>>): BayesOptions
     // Level 0 of the recursive reader never reads the pending proposal (round 39 review): its voter views (`infl/flow.ts`
     // `seatViewObs`) carry no `seatTeam`, so the blue-only gate would pass for every voter, red seats' readings included, and the
     // recursive vote model was fitted on level-0 features without it.
-    ...((t.beliefRecursive ?? 0) > 0 ? { recursive: t.beliefRecursive, recursiveLevel0: bayesOptionsOf({ ...t, beliefRecursive: 0, beliefLeadRecursive: 0, ownView: 0, ownViewKeep: 0, beliefPendingProposal: false, beliefLakeCal40: 0, beliefLakeIso41: 0, beliefLakePick45: 0, beliefRecalib: 0, beliefConventionTremble: 0, loyalRationality50: 0, lakePickSuspicion50: 0, viewpoint53: 0, blueVoteTemper57: 0, worldDM89: 0, mlBelief90: 0, r1HideBelief92: 0 }), ...(t.beliefRecursiveNoLead === true ? { recursiveNoLead: true } : {}), ...((t.beliefRecursiveLeadScope ?? 0) > 0 ? { recursiveLeadScope: t.beliefRecursiveLeadScope } : {}) } : {}),
+    ...((t.beliefRecursive ?? 0) > 0 ? { recursive: t.beliefRecursive, recursiveLevel0: bayesOptionsOf({ ...t, beliefRecursive: 0, beliefLeadRecursive: 0, ownView: 0, ownViewKeep: 0, beliefPendingProposal: false, beliefLakeCal40: 0, beliefLakeIso41: 0, beliefLakePick45: 0, beliefRecalib: 0, beliefConventionTremble: 0, loyalRationality50: 0, lakePickSuspicion50: 0, viewpoint53: 0, blueVoteTemper57: 0, worldDM89: 0, mlBelief90: 0, r1HideBelief92: 0, flowRead1210: 0, percivalMerlinInfo: 0 }), ...(t.beliefRecursiveNoLead === true ? { recursiveNoLead: true } : {}), ...((t.beliefRecursiveLeadScope ?? 0) > 0 ? { recursiveLeadScope: t.beliefRecursiveLeadScope } : {}) } : {}),
     ...((t.beliefRecursive ?? 0) <= 0 && (t.beliefLeadRecursive ?? 0) > 0
-      ? { leadRecursive: t.beliefLeadRecursive, recursiveLevel0: bayesOptionsOf({ ...t, beliefRecursive: 0, beliefLeadRecursive: 0, ownView: 0, ownViewKeep: 0, beliefPendingProposal: false, beliefLakeCal40: 0, beliefLakeIso41: 0, beliefLakePick45: 0, beliefRecalib: 0, beliefConventionTremble: 0, loyalRationality50: 0, lakePickSuspicion50: 0, viewpoint53: 0, blueVoteTemper57: 0, worldDM89: 0, mlBelief90: 0, r1HideBelief92: 0 }), ...((t.beliefRecursiveLeadScope ?? 0) > 0 ? { recursiveLeadScope: t.beliefRecursiveLeadScope } : {}), ...((t.beliefLeadBlend ?? 0) > 0 ? { leadBlend: t.beliefLeadBlend } : {}) } : {}),
+      ? { leadRecursive: t.beliefLeadRecursive, recursiveLevel0: bayesOptionsOf({ ...t, beliefRecursive: 0, beliefLeadRecursive: 0, ownView: 0, ownViewKeep: 0, beliefPendingProposal: false, beliefLakeCal40: 0, beliefLakeIso41: 0, beliefLakePick45: 0, beliefRecalib: 0, beliefConventionTremble: 0, loyalRationality50: 0, lakePickSuspicion50: 0, viewpoint53: 0, blueVoteTemper57: 0, worldDM89: 0, mlBelief90: 0, r1HideBelief92: 0, flowRead1210: 0, percivalMerlinInfo: 0 }), ...((t.beliefRecursiveLeadScope ?? 0) > 0 ? { recursiveLeadScope: t.beliefRecursiveLeadScope } : {}), ...((t.beliefLeadBlend ?? 0) > 0 ? { leadBlend: t.beliefLeadBlend } : {}) } : {}),
     ...temperOf(t.beliefTemper ?? 0),
     ...leadTemperOf(t.beliefLeadTemper ?? 0),
     ...((t.ownView ?? 0) > 0 || (t.ownViewKeep ?? 0) > 0 ? { ownView: { sigma: t.ownView ?? 0, keep: t.ownViewKeep ?? 0, scope: Math.max(1, t.ownViewScope ?? 0), maxRound: t.ownViewRounds ?? 0 } } : {}),
@@ -1498,6 +1548,9 @@ export function bayesOptionsOf(t0: Readonly<Partial<AgentTuning>>): BayesOptions
     ...((t.recursiveRead92 ?? 0) > 0 ? { recursiveRead92: t.recursiveRead92 } : {}),
     ...((t.r1HideBelief92 ?? 0) > 0 ? { r1HideBelief92: t.r1HideBelief92 } : {}),
     ...(ml90Cfg(t) ? { ml90: ml90Cfg(t) } : {}),
+    // 2026-12-10 `flowRead1210`（位元 = 階段：1 挑隊、2 投票）／`percivalMerlinInfo`（只開後者時讀挑隊）。
+    ...((t.flowRead1210 ?? 0) > 0 || (t.percivalMerlinInfo ?? 0) > 0
+      ? { flowRead: { phases: (t.flowRead1210 ?? 0) > 0 ? t.flowRead1210 as number : 1, terms: (t.flowRead1210 ?? 0) > 0, merlinInfo: (t.percivalMerlinInfo ?? 0) > 0 } } : {}),
   }, t.viewpoint53 ?? 0, t.viewpointPow53 ?? 0, t.merlinLoyalStyle === true ? merlinCoverMix77(t) : null);
 }
 

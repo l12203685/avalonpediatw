@@ -47,6 +47,7 @@ import { derivabilityLogRatio50, LAMBDA_ASSASSIN_50, reuseSkip50 } from './Round
 import { DOOMED_LEAD_EPS, doomedTierCandidates, merlinSightFromAssassin, pickWithVisibleRed, tierCandidates, visibleRedEvidence, withoutReuseLeaders, missedReuseLeads, MISSED_REUSE_LOG_LR, reuseLeadLogRatio, REUSE_STACK_WEIGHTS } from './assassin/VisibleRedProposals';
 import { percivalBothThumbsReject, percivalNoThumbsR1Active, percivalR1ThumbException } from './PercivalThumbs';
 import { percivalLinesTeam, percivalLinesVote } from './PercivalLines';
+import { percivalFlowLeadTeam } from './PercivalFlowLead';
 import { beliefOptionsFrom, isForcedVoteRecord, type BeliefOptions } from './belief/BeliefOptions';
 import { beliefFailCards, missionFailed } from './missionFacts';
 import {
@@ -870,9 +871,13 @@ export class HeuristicAgent implements AvalonAgent {
     return enforceIronRules(obs, this.act0(obs));
   }
 
-  /** 派西的五條線（`percivalLines`，PercivalLines.ts）：派西的提議與投票在所有層之後、鐵邏輯之前再看一次（關著：同一個動作）。 */
+  /**
+   * 派西的五條線（`percivalLines`，PercivalLines.ts）：派西的提議與投票在所有層之後、鐵邏輯之前再看一次（關著：同一個動作）。
+   * 派西照資訊流挑隊（`percivalFlowLead`，PercivalFlowLead.ts；Edward 2026-12-10 Spot 2「5、9 ＋ 7」、Spot 3「2、3、5 ＋ 1」）：同一個位置，
+   * 資訊流反推／梅林資訊改到後驗時換成新後驗下最乾淨的隊。
+   */
   private act0(obs: PlayerObservation): AgentAction {
-    return percivalLinesVote(this.tuning, obs, percivalLinesTeam(this.tuning, obs, this.act1(obs)));
+    return percivalLinesVote(this.tuning, obs, percivalLinesTeam(this.tuning, obs, percivalFlowLeadTeam(this.tuning, obs, this.act1(obs))));
   }
 
   private act1(obs: PlayerObservation): AgentAction {

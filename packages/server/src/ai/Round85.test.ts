@@ -199,11 +199,12 @@ describe('round 85 模擬瓦 reveal (site owner 11/26「模擬瓦的非尾派忠
     expect(revealed).toEqual({ ...tuningForOpponent('avgHuman', DEFAULT_AGENT_TUNING), failTest85: 0.01 });
   });
 
-  it('「百科AI 會派的組合」 and /區間 now test part of the failed team; the plain bot still sends 2346', async () => {
+  // 2026-12-10 flowRead1210（忠臣讀第 1–2 局的資訊流）把一般機器人的隊從 2346 換成 2348（一樣沒帶 1／5：這一題的裁定還是沒過）。
+  it('「百科AI 會派的組合」 and /區間 now test part of the failed team; the plain bot still sends 2348 (2346 before flowRead1210)', async () => {
     const { aiPickOnce, aiReading, defaultBot, decisionObservation } = await import('../bots/simulation/aiRead');
     const { withSeededRandom } = await import('./benchmark/agreement');
     const plain = withSeededRandom(`${game.id}|${built.seat}|team-${point.proposal}`, () => defaultBot(game, built.seat).agent.act(decisionObservation(game, built.seat, point)));
-    expect(plain.type === 'team_select' ? plain.teamIds.map((id) => Number(id.replace(/\D/g, ''))).sort((a, b) => a - b) : []).toEqual([2, 3, 4, 6]);
+    expect(plain.type === 'team_select' ? plain.teamIds.map((id) => Number(id.replace(/\D/g, ''))).sort((a, b) => a - b) : []).toEqual([2, 3, 4, 8]);
     for (const k of [0, 1, 2]) {
       const pick = aiPickOnce(game, built.seat, point, k)!;
       expect(pick).toContain(2);

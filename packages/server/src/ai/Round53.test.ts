@@ -12,7 +12,8 @@ import { Q1, Q2, q1Pass, q2Pass } from '../../scripts/acceptRound53';
 
 const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
 // Round 56b: the acceptance cases compare against the reading before V3P became the default (2026-11-20); `T()` is that reading.
-const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, viewpoint53: 0, viewpointPow53: 0, ...over });
+// 2026-12-10 flowRead1210／percivalMerlinInfo 在後驗最外層再乘一次權重；這裡量的是別的機制，關掉。
+const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, viewpoint53: 0, viewpointPow53: 0, flowRead1210: 0, percivalMerlinInfo: 0, percivalFlowLead: 0, ...over });
 
 function vote(round: number, attempt: number, leader: string, team: string[], approvers: string[], approved = false): VoteRecord {
   return { round, attempt, leader, team, approved, votes: Object.fromEntries(IDS.map((id) => [id, approvers.includes(id)])) };

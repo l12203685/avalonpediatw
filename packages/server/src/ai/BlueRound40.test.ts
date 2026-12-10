@@ -14,7 +14,8 @@ import { percivalRead39 } from './BlueRound39Percival';
 
 const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
 const asObs = (o: object) => o as unknown as PlayerObservation;
-const T = (over: object) => ({ ...DEFAULT_AGENT_TUNING, ...over });
+// 2026-12-10 flowRead1210／percivalMerlinInfo 在後驗最外層再乘一次權重；這裡量的是本回合的機制，關掉。
+const T = (over: object) => ({ ...DEFAULT_AGENT_TUNING, flowRead1210: 0, percivalMerlinInfo: 0, percivalFlowLead: 0, ...over });
 const vote = (round: number, attempt: number, leader: string, team: string[], yes: string[]) => ({
   round, attempt, leader, team, approved: yes.length > 5, votes: Object.fromEntries(IDS.map((id) => [id, yes.includes(id)])),
 });

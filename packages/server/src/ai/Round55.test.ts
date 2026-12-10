@@ -10,7 +10,8 @@ import type { ReplayGame, ReplayProposal } from './benchmark/sheetsReplay';
 import type { PlayerObservation } from './types';
 
 // Round 56b: the reported-game numbers were pinned before the leader-viewpoint reading (V3P) became the default (2026-11-20).
-const PRE_V3P = { ...DEFAULT_AGENT_TUNING, viewpoint53: 0, viewpointPow53: 0 };
+// 2026-12-10 flowRead1210／percivalMerlinInfo 在後驗最外層再乘一次權重；這裡量的是別的機制，關掉。
+const PRE_V3P = { ...DEFAULT_AGENT_TUNING, viewpoint53: 0, viewpointPow53: 0, flowRead1210: 0, percivalMerlinInfo: 0, percivalFlowLead: 0 };
 
 function reportedGame(): ReplayGame {
   const rounds = [

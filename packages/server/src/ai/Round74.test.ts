@@ -93,7 +93,8 @@ describe('noInfoPlan74', () => {
 
 describe('thumbBlend74 in the posterior', () => {
   const obs = observationOf(buildScenario(STAINED));
-  const share = (flags: Partial<typeof DEFAULT_AGENT_TUNING>, o = obs): Map<string, number> => bayesRedShare(o, bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, ...flags }));
+  // 2026-12-10 flowRead1210／percivalMerlinInfo 在後驗最外層再乘一次權重；這裡量的是別的機制，關掉。
+  const share = (flags: Partial<typeof DEFAULT_AGENT_TUNING>, o = obs): Map<string, number> => bayesRedShare(o, bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, flowRead1210: 0, percivalMerlinInfo: 0, ...flags }));
 
   it('moves only the thumb split: weight 1 is the read, weights between lie between, the two thumbs still sum to one red', () => {
     const base = share({});

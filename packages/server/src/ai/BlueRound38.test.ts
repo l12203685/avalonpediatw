@@ -39,7 +39,8 @@ const r2 = asObs({
 // The round-38 cases are written on the round-37 default: the round-38 and round-39 adoptions are switched off here.
 // Round 56b: the leader-viewpoint reading (V3P, default since 2026-11-20) replaces the proposal tables; these rules were built before it.
 // Site owner 2026-11-23: Merlin's public-view thumb fallback (round 58 P7) joined the default; off here too.
-const OFF = { ...DEFAULT_AGENT_TUNING, viewpoint53: 0, viewpointPow53: 0, merlinPublicThumb58: 0, ownView: 0, merlinOnTeamOwn: 0, goodBayesR4Kept: 0, loyalTailWhiteLastTau: 0, goodReuseWhite: 0,
+// 2026-12-10 flowRead1210／percivalMerlinInfo 在後驗最外層再乘一次權重；這裡量的是本回合的機制，關掉。
+const OFF = { ...DEFAULT_AGENT_TUNING, flowRead1210: 0, percivalMerlinInfo: 0, percivalFlowLead: 0, viewpoint53: 0, viewpointPow53: 0, merlinPublicThumb58: 0, ownView: 0, merlinOnTeamOwn: 0, goodBayesR4Kept: 0, loyalTailWhiteLastTau: 0, goodReuseWhite: 0,
   percivalRead39: 0, percivalCarry39: 0, merlinFlowFollow: 0, beliefPendingProposal: false, goodBayesBad: 0.8, goodBayesBadKey: 0.7, goodBayesGood: 0.7, loyalTailWhite: 0.7 };
 const T = (over: object) => ({ ...OFF, ...over });
 
