@@ -781,6 +781,8 @@ export class LineBotClient {
         platform: 'line',
         chatId: ctx.chatId,
         userId: ctx.userId,
+        // 帳號對照（站長 2026-12-10，simulation/accountMap.ts）：遇到新帳號時拿一次 LINE 的顯示名稱，只寫進私人試算表。
+        ...(ctx.userId ? { nameOf: (): Promise<string> => this.lineNameFor(ctx) } : {}),
         eventKey: ctx.eventKey,
         duplicate: ctx.duplicate,
         shared: ctx.shared,

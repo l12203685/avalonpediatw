@@ -18,6 +18,7 @@ import { getLiveStateStore } from '../../services/liveStateStore';
 import { GitHubSimBackend, SheetsSimBackend, SimPersistence, simStateRepoConfig, type SimStateBackend } from './persist';
 import { SimEngine } from './session';
 import { createSimChoiceLog, createSimWhyLog, type SimChoiceLog, type SimWhyLog } from './answerLog';
+import { createSimAccountMap, type SimAccountMap } from './accountMap';
 import { DailyQuiz, dailyQuizConfig } from './dailyQuiz';
 import { relaySimToPeer } from './mirrorRelay';
 
@@ -26,6 +27,7 @@ let engine: SimEngine | null = null;
 let persistence: SimPersistence | null = null;
 let whyLog: SimWhyLog | null | undefined;
 let choiceLog: SimChoiceLog | null | undefined;
+let accountMap: SimAccountMap | null | undefined;
 let dailyQuiz: DailyQuiz | null = null;
 
 /** 每日思考題（dailyQuiz.ts）：LINE 的回覆、Discord 的計時器都用這一個。 */
@@ -59,6 +61,14 @@ export function getSimPersistence(): SimPersistence {
   return persistence;
 }
 
+/**
+ * 帳號對照（站長 2026-12-10，accountMap.ts）：作答紀錄同一份私人試算表的「模擬瓦帳號對照」分頁。沒有憑證或關掉 → null。
+ */
+export function getSimAccountMap(): SimAccountMap | null {
+  if (accountMap === undefined) accountMap = createSimAccountMap();
+  return accountMap;
+}
+
 export function getSimBankLoader(): SimBankLoader {
   if (!loader) loader = new SimBankLoader();
   return loader;
@@ -82,7 +92,14 @@ export function getSimEngine(): SimEngine {
       // 站長 2026-11-27 出題學思考：公布時把寫了「為什麼」的答案存進私人那份試算表（answerLog.ts）。
       answerSink: (rows): void => { whyLog ??= createSimWhyLog(); void whyLog?.append(rows); },
       // 站長 2026-12-09：每一次作答（不管有沒有寫理由）當下就存「模擬瓦作答紀錄」分頁（answerLog.ts SimChoiceLog，排隊、不等）。
-      choiceSink: (rows): void => { choiceLog ??= createSimChoiceLog(); choiceLog?.append(rows); },
+      // 站長 2026-12-10 帳號對照：同一批作答也記進「模擬瓦帳號對照」（新帳號加一列、舊帳號更新最近作答與作答數；批次寫）。
+      choiceSink: (rows, meta): void => {
+        choiceLog ??= createSimChoiceLog();
+        choiceLog?.append(rows);
+        getSimAccountMap()?.noteChoices(rows, meta);
+      },
+      // 作答紀錄的「玩家」欄、學習語料的玩家暱稱：照對照表（開機讀、每 10 分鐘讀一次）。
+      playerOf: (account, hash): string => getSimAccountMap()?.playerFor(account, hash) ?? '',
       // 每一題公布時拿來跟百科比的 AI騎士（先試 SIM_DAILY_QUIZ_KNIGHTS，再照學習樣本多到少；dailyQuiz.ts）。
       revealKnights: (): string[] => dailyQuizConfig().knights,
     });
@@ -98,6 +115,7 @@ export function startSimulation(): void {
   getSimBankLoader().start();
   getSimEngine();
   void getSimPersistence().restore();
+  getSimAccountMap()?.start();
 }
 
 /**
@@ -105,7 +123,11 @@ export function startSimulation(): void {
  * 模擬沒被用過（沒建過引擎）就什麼都不做。
  */
 export async function flushSimulation(timeoutMs = 8_000): Promise<void> {
-  const choicesDone = choiceLog ? choiceLog.flush() : Promise.resolve();
+  const choicesDone = Promise.all([
+    choiceLog ? choiceLog.flush() : Promise.resolve(),
+    accountMap ? accountMap.flush() : Promise.resolve(),
+  ]).then(() => undefined);
+  accountMap?.stop();
   if (!persistence) {
     await Promise.race([choicesDone, new Promise<void>((resolve) => { setTimeout(resolve, timeoutMs).unref?.(); })]);
     return;
@@ -121,8 +143,9 @@ export async function flushSimulation(timeoutMs = 8_000): Promise<void> {
 }
 
 /** 測試用：換掉單例。 */
-export function __setSimForTests(next: { loader?: SimBankLoader | null; engine?: SimEngine | null; persistence?: SimPersistence | null; dailyQuiz?: DailyQuiz | null }): void {
+export function __setSimForTests(next: { loader?: SimBankLoader | null; engine?: SimEngine | null; persistence?: SimPersistence | null; dailyQuiz?: DailyQuiz | null; accountMap?: SimAccountMap | null }): void {
   if (next.dailyQuiz !== undefined) dailyQuiz = next.dailyQuiz;
+  if (next.accountMap !== undefined) accountMap = next.accountMap;
   if (next.loader !== undefined) loader = next.loader;
   if (next.engine !== undefined) engine = next.engine;
   if (next.persistence !== undefined) persistence = next.persistence;

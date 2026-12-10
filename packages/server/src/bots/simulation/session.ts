@@ -276,6 +276,11 @@ export interface SimRequest {
   /** LINE：群組 id 或 1 對 1 的使用者 id；Discord：頻道 id。 */
   chatId: string;
   userId?: string;
+  /**
+   * 作答者的顯示名稱（LINE profile 的 displayName、Discord 的 global name／username），只給帳號對照分頁用（accountMap.ts）。
+   * 用到才叫（遇到新帳號時一次）；拿不到回空字串。沒給 = 顯示名稱留空。
+   */
+  nameOf?: () => Promise<string>;
   /** LINE 事件代號（重送判斷用）。 */
   eventKey?: string;
   /** 這是 LINE 對同一個事件的重送。 */
@@ -344,6 +349,19 @@ export function chatKeyFor(req: Pick<SimRequest, 'platform' | 'chatId'>): string
 /** `平台:使用者`（雜湊）；沒有使用者 id 時是 `平台:*`。 */
 export function userKeyFor(req: Pick<SimRequest, 'platform' | 'userId'>): string {
   return `${req.platform}:${req.userId ? simIdHash(req.userId) : '*'}`;
+}
+
+/**
+ * `平台:原始使用者 id`（站長 2026-12-10 帳號對照）；沒有使用者 id 時是 `平台:*`。
+ * **原始 id**：只放進作答紀錄的那一列（choiceSink → 私人試算表），不進記憶體裡的題目、存檔、回覆、log、語料。
+ */
+export function simAccountOf(req: Pick<SimRequest, 'platform' | 'userId'>): string {
+  return `${req.platform}:${req.userId || '*'}`;
+}
+
+/** 這個帳號（或雜湊）是「拿不到使用者 id」的共用那一個（`line:*`）。 */
+export function isSharedAccount(key: string): boolean {
+  return key === '' || key.endsWith(':*');
 }
 
 /** 一個指令要動的題目：自己的，或代答的（這個聊天室最新開的一題）。 */
@@ -749,7 +767,12 @@ export interface SimEngineOptions {
    * 「模擬瓦作答紀錄」，answerLog.ts）。題目沒公布（/結束、閒置、重啟）也不會漏。公布時另外送一列「公布AI」（百科AI 的首選）。
    * 不等它、不丟錯；沒給 = 不記。
    */
-  choiceSink?: (rows: SimChoiceRow[]) => void;
+  choiceSink?: (rows: SimChoiceRow[], meta?: SimChoiceMeta) => void;
+  /**
+   * 帳號對照（站長 2026-12-10，accountMap.ts）：`帳號`（`平台:原始id`）或 `雜湊`（`平台:simIdHash`）→ 站長填的玩家暱稱；
+   * 查不到回空字串。作答紀錄的「玩家」欄、學習語料（對到玩家就記暱稱，對不到照舊記雜湊）用。沒給 = 都查不到。
+   */
+  playerOf?: (account: string, hash: string) => string;
   /**
    * 每一題 /公布 拿來跟百科比的 AI騎士（名冊 id，先試的在前；站長 2026-12-01，見 chooseRevealKnights）。
    * 沒給 = 只列百科（測試的全題庫掃描不用每題都重派）。最多看 REVEAL_KNIGHT_SCAN_MAX 位。
@@ -1313,10 +1336,23 @@ export class SimEngine {
    * 綁在一題上的回覆：commit 時更新 lastActiveAt（以及 `update` 的狀態）；送出過的事件由 handle() 記。
    * 代答的文字由呼叫端標好（算在長度裡）；這裡只計數。
    */
-  /** 作答紀錄交給 choiceSink（不等、不丟錯；存不進去不影響作答和公布）。 */
-  private emitChoice(row: SimChoiceRow): void {
+  /** 作答紀錄交給 choiceSink（不等、不丟錯；存不進去不影響作答和公布）。「玩家」欄照帳號對照填。 */
+  private emitChoice(row: SimChoiceRow, req?: Pick<SimRequest, 'nameOf'>): void {
     if (!this.opts.choiceSink) return;
-    try { this.opts.choiceSink([row]); } catch { /* 存不進去不影響作答 */ }
+    try {
+      const player = row.type === '作答' ? this.playerOf(row.account ?? '', row.by) : '';
+      this.opts.choiceSink([{ ...row, player }], req?.nameOf ? { nameOf: req.nameOf } : undefined);
+    } catch { /* 存不進去不影響作答 */ }
+  }
+
+  /** 帳號對照查到的玩家暱稱（`line:*` 這種共用的不查）；查不到或丟錯 = 空字串。 */
+  private playerOf(account: string, hash: string): string {
+    if (!this.opts.playerOf) return '';
+    try {
+      return this.opts.playerOf(isSharedAccount(account) ? '' : account, isSharedAccount(hash) ? '' : hash).trim();
+    } catch {
+      return '';
+    }
   }
 
   private reply(
@@ -1472,7 +1508,7 @@ export class SimEngine {
       : formatKillAnswer(session.exerciseId, seat, t.coAnswer, privateNote(req));
     return this.reply(text, 'assassinate', t, now, () => {
       this.counts.kills += 1;
-      this.emitChoice(choiceRowOf(game, session, req, now, seatLabel(seat), undefined, game.assassinTargetSeat === undefined ? '' : seatLabel(game.assassinTargetSeat), game.assassinTargetSeat === undefined ? undefined : seat === game.assassinTargetSeat));
+      this.emitChoice(choiceRowOf(game, session, req, now, seatLabel(seat), undefined, game.assassinTargetSeat === undefined ? '' : seatLabel(game.assassinTargetSeat), game.assassinTargetSeat === undefined ? undefined : seat === game.assassinTargetSeat), req);
       try {
         void recordLearningCorpus(buildCorpusFromSimAnswer({
           game,
@@ -1481,6 +1517,7 @@ export class SimEngine {
           kind: 'assassinate',
           round: game.quests?.length || 5,
           targetSeat: seat,
+          player: this.playerOf(simAccountOf(req), answererKey(req)),
           now,
         }));
       } catch {
@@ -1507,7 +1544,7 @@ export class SimEngine {
       : formatLakeAnswer(session.exerciseId, seat, !!why, t.coAnswer, privateNote(req));
     return this.reply(text, 'assassinate', t, now, () => {
       this.counts.answers += 1;
-      this.emitChoice(choiceRowOf(game, session, req, now, seatLabel(seat), why, seatLabel(game.lakes[session.lake as number].targetSeat), seat === game.lakes[session.lake as number].targetSeat));
+      this.emitChoice(choiceRowOf(game, session, req, now, seatLabel(seat), why, seatLabel(game.lakes[session.lake as number].targetSeat), seat === game.lakes[session.lake as number].targetSeat), req);
     }, (s) => ({
       kills: [...(s.kills ?? []), { target: seat, coAnswer: t.coAnswer, by, ...(why ? { why } : {}) }].slice(-SIM_ANSWERS_PER_DECISION_TOTAL),
       phase: 'answered',
@@ -1563,7 +1600,7 @@ export class SimEngine {
         this.emitChoice({
           ...choiceRowOf(game, session, req, now, `${seatLabel(p.seat)}（派 ${teamLabel(team)}）`, why, real === undefined ? '' : seatLabel(real), real === undefined ? undefined : real === p.seat),
           kind: branchKindLabel(p.fails),
-        });
+        }, req);
       }
     }, (s) => ({
       branchLakes: [
@@ -1604,7 +1641,7 @@ export class SimEngine {
     return this.reply(text, 'propose', t, now, () => {
       this.counts.answers += 1;
       if (same) this.counts.sameAsReal += 1;
-      this.emitChoice(choiceRowOf(game, session, req, now, teamLabel(team), why, teamLabel(decision.teamSeats), same));
+      this.emitChoice(choiceRowOf(game, session, req, now, teamLabel(team), why, teamLabel(decision.teamSeats), same), req);
       try {
         void recordLearningCorpus(buildCorpusFromSimAnswer({
           game,
@@ -1614,6 +1651,7 @@ export class SimEngine {
           round: decision.round,
           teamSeats: team,
           matchedReal: same,
+          player: this.playerOf(simAccountOf(req), answererKey(req)),
           now,
         }));
       } catch {
@@ -1881,6 +1919,7 @@ export class SimEngine {
           this.emitChoice({
             ...choiceRowOf(game, current, req, this.now(), '', undefined, '', undefined),
             by: '',
+            account: '',
             type: '公布AI',
             aiPick: ai.kind === 'team' ? teamLabel(aiTop.seats) : seatLabel(aiTop.seats[0]),
           });
@@ -1902,6 +1941,7 @@ export class SimEngine {
             game,
             session: current,
             req,
+            playerOf: (by) => this.playerOf('', by),
             now: this.now(),
           }));
         } catch {
@@ -2029,6 +2069,18 @@ export interface SimChoiceRow {
   aiPick: string;
   /** 作答｜公布AI */
   type: '作答' | '公布AI';
+  /**
+   * `平台:原始使用者 id`（LINE 群組拿不到 id 時 `line:*`；公布AI 列空白）。**原始 id**：只寫進私人試算表（answerLog.ts、accountMap.ts）。
+   * 舊的呼叫端（測試）沒給 = 空白。
+   */
+  account?: string;
+  /** 帳號對照查到的玩家暱稱（emitChoice 填；查不到空白）。暱稱可以公開。 */
+  player?: string;
+}
+
+/** choiceSink 的附帶資料（不寫進試算表的那一列）：遇到新帳號時拿顯示名稱用。 */
+export interface SimChoiceMeta {
+  nameOf?: () => Promise<string>;
 }
 
 const seatLabel = (n: number): string => `${n === 10 ? 0 : n}家`;
@@ -2051,6 +2103,7 @@ function choiceRowOf(
     quiz: session.quiz ?? '',
     seat: session.seat,
     by: answererKey(req),
+    account: simAccountOf(req),
     platform: req.platform,
     answer,
     why: why ?? '',

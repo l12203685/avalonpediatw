@@ -22,6 +22,7 @@ import { resolveSimKnight } from './knightChoice';
 import { renderRecordPng } from './recordImage';
 import { relaySimToPeer } from './mirrorRelay';
 import { askerName } from '../discord/replyRelay';
+import { discordDisplayName } from './accountMap';
 
 export const SIM_DISABLED_TEXT = '模擬瓦目前停用。';
 
@@ -187,6 +188,8 @@ async function runSimCommand(interaction: ChatInputCommandInteraction): Promise<
     platform: 'discord' as const,
     chatId: interaction.channelId ?? 'dm',
     userId: interaction.user.id,
+    // 帳號對照（站長 2026-12-10，accountMap.ts）：global name／username，只寫進私人試算表。
+    nameOf: async (): Promise<string> => discordDisplayName(interaction.user),
     explicit: true,
     // 私訊沒有別人看得到：不代答、也不加「頻道裡…」那一行（全域註冊的指令在私訊也能用）。
     // 公開頻道裡只回給本人的 /派 /刺 /分析 照樣是 shared（代答、/公布 列大家的答案），回覆內容照舊（privateReply）。

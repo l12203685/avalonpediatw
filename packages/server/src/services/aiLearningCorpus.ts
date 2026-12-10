@@ -18,6 +18,8 @@
  *      加上每小時／每日寫入配額上限，確保不影響對局主流程與免費方案用量。
  *   5. 嚴格去個資：不存明文名字、email、原始 userId/chatId/Firebase UID；
  *      真人一律經 SHA-256 12 碼雜湊，文字理由經敏感格式清理與長度截斷。
+ *      例外（站長 2026-12-10 帳號對照）：群組模擬瓦的作答者若已在私人試算表「模擬瓦帳號對照」對到玩家，
+ *      記 `player:<玩家暱稱>`（暱稱是公開的、可以進語料與 repo）；對不到照舊記雜湊。原始帳號 id 永遠不進語料。
  */
 
 import type { GameRecordV2, Role, Room } from '@avalon/shared';
@@ -218,6 +220,18 @@ export function anonymizeActorId(
   }
   const salt = process.env.AI_CORPUS_ID_SALT || process.env.CONCEPT_ID_SALT || 'avalon-learning-corpus';
   return `u:${hashChatId(rawId || 'anon', salt)}`;
+}
+
+/**
+ * 模擬瓦作答者對到的玩家暱稱 → `player:<暱稱>`；空的回 null（照舊用雜湊）。
+ * 去掉控制字元與空白、最多 40 字；看起來像帳號 id（LINE 的 U+32 碼、Discord 的長數字）一律不收（防呆：暱稱欄填錯也不讓 id 進語料）。
+ */
+export function simPlayerActor(player: string | undefined | null): string | null {
+  // eslint-disable-next-line no-control-regex
+  const name = (player ?? '').normalize('NFKC').replace(/[\u0000-\u001f\u007f]/gu, '').replace(/\s+/gu, ' ').trim().slice(0, 40);
+  if (!name) return null;
+  if (/^U[0-9a-f]{32}$/iu.test(name) || /^\d{15,}$/u.test(name) || /^(line|discord):/iu.test(name)) return null;
+  return `player:${name}`;
 }
 
 /** 房間 ID 去個資：AI-* / PRACTICE-* 保留前綴，一般房間雜湊避免洩漏房號。 */
@@ -1063,11 +1077,13 @@ export function buildCorpusFromSimAnswer(input: {
   teamSeats?: number[];
   targetSeat?: number;
   matchedReal?: boolean;
+  /** 帳號對照查到的玩家暱稱（站長 2026-12-10）：有就記 `player:<暱稱>`，沒有照舊記雜湊。 */
+  player?: string;
   now?: number;
 }): LearningCorpusRecord {
   const { game, session, req, kind, round, teamSeats, targetSeat, matchedReal } = input;
   const ts = input.now ?? Date.now();
-  const actorHash = anonymizeActorId(req.userId ?? `${req.platform}:anon`, { isBot: false });
+  const actorHash = simPlayerActor(input.player) ?? anonymizeActorId(req.userId ?? `${req.platform}:anon`, { isBot: false });
   const participants: LearningCorpusParticipant[] = game.seatRoles.map((role, idx) => ({
     seat: idx + 1,
     actorHash: idx + 1 === session.seat ? actorHash : `sim_seat:s${idx + 1}`,
@@ -1124,10 +1140,18 @@ export function buildCorpusFromSimReveal(input: {
   game: SimGame;
   session: SimSession;
   req: Pick<SimRequest, 'platform'>;
+  /** 作答者雜湊（`平台:simIdHash`）→ 帳號對照查到的玩家暱稱（站長 2026-12-10）；查不到回空字串（照舊記雜湊）。 */
+  playerOf?: (by: string) => string;
   now?: number;
 }): LearningCorpusRecord {
   const { game, session, req } = input;
   const ts = input.now ?? Date.now();
+  const actorOf = (by: string | undefined, fallback: string): string => {
+    if (!by) return fallback;
+    let player: string | undefined;
+    try { player = input.playerOf?.(by); } catch { player = undefined; }
+    return simPlayerActor(player) ?? `u:${by.slice(-12)}`;
+  };
   const participants: LearningCorpusParticipant[] = game.seatRoles.map((role, idx) => ({
     seat: idx + 1,
     actorHash: `sim_seat:s${idx + 1}`,
@@ -1146,7 +1170,7 @@ export function buildCorpusFromSimReveal(input: {
     for (const a of answerList) {
       if (a.coAnswer) coAnswerCount += 1;
       seq += 1;
-      const actorHash = a.by ? `u:${a.by.slice(-12)}` : `u:sim-anon`;
+      const actorHash = actorOf(a.by, 'u:sim-anon');
       decisions.push({
         seq,
         round,
@@ -1169,7 +1193,7 @@ export function buildCorpusFromSimReveal(input: {
   for (const k of session.kills ?? []) {
     if (k.coAnswer) coAnswerCount += 1;
     seq += 1;
-    const actorHash = k.by ? `u:${k.by.slice(-12)}` : `u:sim-anon`;
+    const actorHash = actorOf(k.by, 'u:sim-anon');
     decisions.push({
       seq,
       round: game.quests?.length || 5,
@@ -1195,7 +1219,7 @@ export function buildCorpusFromSimReveal(input: {
       round: game.proposals[session.decision]?.round ?? 1,
       phase: 'interval',
       actorSeat: session.seat,
-      actorHash: session.userKey ? `u:${session.userKey.slice(-12)}` : 'u:sim-owner',
+      actorHash: actorOf(session.userKey, 'u:sim-owner'),
       isBot: false,
       role: session.role,
       stateSnapshot: {

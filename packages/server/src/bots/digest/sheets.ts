@@ -241,6 +241,24 @@ export class GoogleSheetsClient {
     });
   }
 
+  /** Overwrite several ranges in one call (RAW). Cells outside the given ranges are left alone. */
+  async batchUpdateValues(data: Array<{ range: string; values: CellValue[][] }>): Promise<void> {
+    if (data.length === 0) return;
+    await this.call('batch-update-values', '/values:batchUpdate', { method: 'POST', body: { valueInputOption: 'RAW', data } });
+  }
+
+  /** Make sure tab `sheetId` has at least `min` columns (adds columns at the end; never removes any). */
+  async ensureColumns(sheetId: number, min: number): Promise<void> {
+    const fields = encodeURIComponent('sheets.properties(sheetId,gridProperties.columnCount)');
+    const json = (await this.call('metadata', `?fields=${fields}`, { method: 'GET' })) as {
+      sheets?: Array<{ properties?: { sheetId?: number; gridProperties?: { columnCount?: number } } }>;
+    };
+    const tab = (json?.sheets ?? []).find((s) => Number(s.properties?.sheetId) === sheetId);
+    const have = Number(tab?.properties?.gridProperties?.columnCount ?? NaN);
+    if (!Number.isInteger(have) || have >= min) return;
+    await this.batchUpdate('append-columns', [{ appendDimension: { sheetId, dimension: 'COLUMNS', length: min - have } }]);
+  }
+
   /** Delete the given row runs of one tab in a single batchUpdate (bottom run first, so indices stay valid). */
   async deleteRows(sheetId: number, runs: RowRun[]): Promise<void> {
     if (runs.length === 0) return;
