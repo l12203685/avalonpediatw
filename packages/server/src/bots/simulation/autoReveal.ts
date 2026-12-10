@@ -25,8 +25,11 @@
  *   - 模擬瓦的開關（SIM_COMMANDS_ENABLED）關著，計時器這一層就什麼都不做（不只靠 discord/client.ts）；
  *   - 送出去的前一刻（在這個頻道的隊伍裡）再看一次這一題：同一版、還到期、還是公開聊天室開的才送（SimAutoReveal.stillDue）；
  *   - 貼出去之後 commit 出錯，也不會下一分鐘再貼一次（引擎記得貼過了，session.ts）；
- *   - 同一題送了 AUTO_REVEAL_MAX_SEND_FAILS 次都送不出去（頻道刪了、機器人被拿掉發言權限）→ 這次開機不再試這一題
- *     （不擋住後面的題目；狀態頁 autoReveal.gaveUp 只有數字），重啟後會再試；
+ *   - 同一題送了 AUTO_REVEAL_MAX_SEND_FAILS 次都送不出去（頻道刪了、機器人被拿掉發言權限）→ 這次開機 Discord 不再試這一題
+ *     （不擋住後面的題目；狀態頁 autoReveal.gaveUp 只有數字），重啟後會再試；那一題有人再作答（版本變了）次數從頭算；
+ *     只算在 Discord 這條路：鏡像那一對的題目，LINE 鏡像群的下一則訊息照樣帶出公布；
+ *   - 鏡像那一對：只把開題時就同步到這個頻道的題目貼到同步頻道（SimSession.mirrorDiscord）；開題時還沒有鏡像的
+ *     LINE 群組題目只在 LINE 那邊公布；
  *   - 開始關機之後不接著貼每日題（來不及存檔，新的那台會再貼一次）；
  *   - 哪些聊天室可以自動公布只問一個地方：config.ts simAutoRevealChatAllowed（之後要做逐群 opt-in 名單就改那裡）。
  * 記錄只寫固定文字和錯誤種類，不寫聊天室、使用者、題目內容。
@@ -157,7 +160,10 @@ function firstOf(ids: Iterable<string>, max: number): string[] {
 
 export class DiscordAutoReveal {
   private readonly retryAt = new Map<string, number>();
-  /** 題目（雜湊過的 key）→ 連續送失敗幾次。只在記憶體，最多 AUTO_REVEAL_FAILS_MAX 筆。 */
+  /**
+   * 題目的某一版（SimAutoReveal.attempt：雜湊過的 key｜開題時間｜版本）→ 連續送失敗幾次。只在記憶體，最多 AUTO_REVEAL_FAILS_MAX 筆。
+   * 記號裡有版本：那一題有人再作答之後次數從頭算（舊版本的那一筆留到被擠掉為止）。
+   */
   private readonly sendFails = new Map<string, number>();
   private running = false;
 
@@ -236,13 +242,15 @@ export class DiscordAutoReveal {
       } catch (err) {
         console.warn(`[sim] auto reveal send failed (${errName(err)})`);
       }
-      const failKey = reply.closes ?? channelId;
+      // 這一題的這一版：有人作答之後（版本變了）是新的記號，連續失敗的次數從頭算。
+      const failKey = reply.attempt;
       if (!sent) {
         this.retryAt.set(channelId, now + AUTO_REVEAL_RETRY_MS);
         const fails = (this.sendFails.get(failKey) ?? 0) + 1;
         this.sendFails.delete(failKey);
         if (fails >= AUTO_REVEAL_MAX_SEND_FAILS) {
-          // 一直送不出去（頻道沒了、不能發言）：這次開機不再試這一題，後面的題目照常。
+          // 一直送不出去（頻道沒了、不能發言）：這次開機 Discord 這邊不再試這一題，後面的題目照常。
+          // 只算在 Discord：鏡像那一對的題目，LINE 鏡像群的下一則訊息照樣帶出公布（引擎分開記，session.ts）。
           reply.giveUp();
           console.warn(`[sim] auto reveal gave up on one exercise after ${fails} failed sends`);
         } else {

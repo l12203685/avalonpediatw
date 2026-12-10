@@ -49,7 +49,7 @@ import type { SimRelayInput } from '../bots/simulation/mirrorRelay';
 import { SimPersistence, parseStoredSession, snapshotToFileText, type SimStateBackend } from '../bots/simulation/persist';
 import { CO_ANSWER_MARK, autoRevealHeader, formatReveal } from '../bots/simulation/replies';
 import { answerSimAutoReveal, simAutoRevealDue } from '../bots/simulation/textCommands';
-import { SimEngine, autoRevealAt, chatKeyFor, emptySnapshot, type SimRequest, type SimSession, type SimSessionStore } from '../bots/simulation/session';
+import { SimEngine, autoRevealAt, autoRevealShownInDiscord, chatKeyFor, emptySnapshot, type SimRequest, type SimSession, type SimSessionStore } from '../bots/simulation/session';
 import { fixtureBankWithMid } from './fixtures/simGames';
 
 const BANK = fixtureBankWithMid();
@@ -1935,6 +1935,131 @@ describe('second review: only where the question was shown, re-checked right bef
     expect(e.autoRevealGaveUpCount()).toBe(0);
   });
 
+  it('the failure count belongs to one version of the question: after someone answers it starts again from zero', async () => {
+    const e = engine();
+    const h = ticker(e);
+    await say(e, '/模擬 忠臣 4', D('A'));
+    at(20);
+    h.sendResult.value = false;
+    for (let i = 0; i < AUTO_REVEAL_MAX_SEND_FAILS - 1; i++) {
+      expect(await h.auto.tick(h.send)).toBe(0);
+      clock.now += AUTO_REVEAL_RETRY_MS;
+    }
+    expect(h.sent).toHaveLength(AUTO_REVEAL_MAX_SEND_FAILS - 1);
+    // 有人作答（版本變了、期限重新算）：之前失敗的 4 次不算在新的這一版上。
+    await say(e, '/派 469', D('B'));
+    clock.now += 20 * MIN;
+    for (let i = 0; i < AUTO_REVEAL_MAX_SEND_FAILS - 1; i++) {
+      expect(await h.auto.tick(h.send)).toBe(0);
+      clock.now += AUTO_REVEAL_RETRY_MS;
+    }
+    expect(h.sent).toHaveLength(2 * (AUTO_REVEAL_MAX_SEND_FAILS - 1));
+    expect(e.autoRevealGaveUpCount()).toBe(0);
+    expect(e.autoRevealDueCount()).toBe(1);
+    // 這一版的第 5 次才放棄。
+    expect(await h.auto.tick(h.send)).toBe(0);
+    expect(h.sent).toHaveLength(2 * (AUTO_REVEAL_MAX_SEND_FAILS - 1) + 1);
+    expect(e.autoRevealGaveUpCount()).toBe(1);
+    expect(e.autoRevealDueCount()).toBe(0);
+  });
+
+  it('mirror pair: Discord gives up after 5 failed sends, the LINE mirror group still gets the reveal (the give-up counts for Discord only)', async () => {
+    mirrorEnv();
+    const loader = new SimBankLoader(() => BANK);
+    const e = engine({ bank: () => loader.get() });
+    __setSimForTests({ loader, engine: e });
+    try {
+      const h = ticker(e, { channels: () => [MIRROR_DC] });
+      const lineRoom = { platform: 'line' as const, chatId: MIRROR_GROUP };
+      const syncChannel = { platform: 'discord' as const, chatId: MIRROR_DC };
+      await say(e, '/模擬 忠臣 4', G('A', MIRROR_GROUP));
+      at(20);
+      h.sendResult.value = false;
+      for (let i = 0; i < AUTO_REVEAL_MAX_SEND_FAILS; i++) {
+        clock.now = T0 + 20 * MIN + i * AUTO_REVEAL_RETRY_MS;
+        expect(await h.auto.tick(h.send)).toBe(0);
+      }
+      expect(h.sent).toHaveLength(AUTO_REVEAL_MAX_SEND_FAILS);
+      expect(h.relays).toEqual([]);
+      expect(e.activeSessions()).toBe(1);
+      // Discord 這邊這次開機不再試這一題（頻道又能貼了也一樣）…
+      h.sendResult.value = true;
+      clock.now += AUTO_REVEAL_RETRY_MS;
+      expect(await h.auto.tick(h.send)).toBe(0);
+      expect(h.sent).toHaveLength(AUTO_REVEAL_MAX_SEND_FAILS);
+      expect(e.autoRevealDiscordTargets([MIRROR_DC])).toEqual([]);
+      expect(e.autoRevealDue(syncChannel)).toBe(false);
+      expect(await e.autoRevealFor(syncChannel)).toBeNull();
+      // …狀態頁：gaveUp 加一；due 照算這一題——LINE 鏡像群的下一則訊息還會把它公布出來
+      //（只算在 Discord 頻道那一間的題目放棄之後才不算 due，見上面「a channel that can never be posted to」）。
+      expect(simulationStatus().autoReveal).toEqual({ minutes: 20, due: 1, gaveUp: 1 });
+      // LINE 那條路不受影響：群組的下一則一般訊息照樣帶出公布（line/client.ts 問的就是這兩個）。
+      expect(simAutoRevealDue(lineRoom)).toBe(true);
+      const reply = await answerSimAutoReveal(lineRoom);
+      expect(reply?.text.split('\n')[0]).toBe(HEADER);
+      expect(reply?.stillDue()).toBe(true);
+      reply?.commit();
+      expect(e.activeSessions()).toBe(0);
+      expect(e.counts).toMatchObject({ reveals: 1, autoReveals: 1 });
+      expect(simulationStatus().autoReveal).toEqual({ minutes: 20, due: 0, gaveUp: 1 });
+    } finally {
+      __setSimForTests({ loader: null, engine: null });
+    }
+  });
+
+  it('mirror pair switched on after a LINE-only question was opened: the sync channel never saw it, so Discord never posts it; LINE still does', async () => {
+    // LINE 群組已經在名單上，還沒有同步頻道（鏡像還沒開）。
+    process.env.LOBBY_MIRROR_LINE_GROUP_ID = MIRROR_GROUP;
+    const e = engine();
+    const h = ticker(e, { channels: () => [MIRROR_DC] });
+    const lineRoom = { platform: 'line' as const, chatId: MIRROR_GROUP };
+    const syncChannel = { platform: 'discord' as const, chatId: MIRROR_DC };
+    await say(e, '/模擬 忠臣 4', G('A', MIRROR_GROUP));
+    expect(sessionsOf(e)[0].shared).toBe(true);
+    expect('mirrorDiscord' in sessionsOf(e)[0]).toBe(false);
+    at(20);
+    // 鏡像開了：同步頻道現在對到同一間，但這一題沒有在那個頻道出現過。
+    process.env.LOBBY_MIRROR_DISCORD_CHANNEL_ID = MIRROR_DC;
+    expect(chatKeyFor(syncChannel)).toBe(sessionsOf(e)[0].chatKey);
+    expect(e.autoRevealDiscordTargets([MIRROR_DC])).toEqual([]);
+    expect(e.autoRevealDue(syncChannel)).toBe(false);
+    expect(await e.autoRevealFor(syncChannel)).toBeNull();
+    expect(await h.auto.tick(h.send, { candidates: () => [MIRROR_DC] })).toBe(0);
+    // 同步頻道有人打了指令（這次開機記得這個頻道了）也一樣不貼。
+    expect(await say(e, '/區間', D('B', MIRROR_DC))).toContain('AI騎士 怎麼讀');
+    expect(await h.auto.tick(h.send)).toBe(0);
+    expect(h.sent).toEqual([]);
+    // 還是算 due：LINE 群組的下一則訊息會公布。
+    expect(e.autoRevealDueCount()).toBe(1);
+    expect(e.autoRevealDue(lineRoom)).toBe(true);
+    const viaLine = await e.autoRevealFor(lineRoom);
+    expect(viaLine?.text.split('\n')[0]).toBe(HEADER);
+    viaLine?.commit();
+    expect(e.activeSessions()).toBe(0);
+
+    // 鏡像開著的時候開的題目：題目上記著同步頻道（雜湊，不是原本的 id），存檔讀回來也在；Discord 的計時器貼在那個頻道。
+    await say(e, '/模擬 忠臣 4', G('A', MIRROR_GROUP));
+    const stored = (JSON.parse(snapshotToFileText(storeOf(e).snapshot(), clock.now)) as { sessions: Record<string, unknown>[] }).sessions[0];
+    expect(stored.mirrorDiscord).toMatch(/^[0-9a-f]{12}$/u);
+    expect(JSON.stringify(stored)).not.toContain(MIRROR_DC);
+    const parsed = parseStoredSession(stored);
+    expect(parsed?.mirrorDiscord).toBe(stored.mirrorDiscord);
+    // 壞掉的值只丟那一欄（那一題變成只在 LINE 公布），不丟整題。
+    for (const bad of [5, '', 'not a hash', null, true]) {
+      const p = parseStoredSession({ ...stored, mirrorDiscord: bad });
+      expect(p, String(bad)).not.toBeNull();
+      expect(p && 'mirrorDiscord' in p, String(bad)).toBe(false);
+    }
+    // 同步頻道之後換成別的頻道：這一題沒有在新的頻道出現過。
+    expect(parsed && autoRevealShownInDiscord(parsed, MIRROR_DC)).toBe(true);
+    expect(parsed && autoRevealShownInDiscord(parsed, '900000000000000066')).toBe(false);
+    clock.now += 20 * MIN;
+    expect(await h.auto.tick(h.send)).toBe(1);
+    expect(h.sent.map((s) => s.channelId)).toEqual([MIRROR_DC]);
+    expect(h.relays).toHaveLength(1);
+    expect(e.activeSessions()).toBe(0);
+  });
+
   it('the channel a question is posted to is the one remembered from this boot; the candidate list only fills in what is unknown', async () => {
     mirrorEnv();
     const e = engine();
@@ -1979,8 +2104,15 @@ describe('second review: only where the question was shown, re-checked right bef
       process.env.MIRROR_BOT_REPLIES = 'false';
       expect(await auto.tick(send, { candidates: everything })).toBe(0);
       expect(sent).toEqual([]);
-      // 鏡像開著：那一題（題目當時也同步貼在同步頻道）只貼到同步頻道，不是別的頻道；LINE 群組那一題還是不貼。
+      // 鏡像後來才開：那一題開的時候同步頻道沒有出現過（題目上沒有記同步頻道）→ 還是不貼到同步頻道，
+      // 只在 LINE 那邊等下一則訊息（2026-12-10 審查修正；之前會貼到同步頻道）。LINE 群組那一題也不貼。
       delete process.env.MIRROR_BOT_REPLIES;
+      expect(await auto.tick(send, { candidates: everything })).toBe(0);
+      expect(sent).toEqual([]);
+      expect(e.autoRevealDue({ platform: 'line', chatId: MIRROR_GROUP })).toBe(true);
+      // 鏡像開著的時候開的題目（題目當時也同步貼在同步頻道）：只貼到同步頻道，不是別的頻道。
+      await say(e, '/模擬 忠臣 4', G('N', MIRROR_GROUP));
+      clock.now += 20 * MIN;
       expect(await auto.tick(send, { candidates: everything })).toBe(1);
       expect(sent).toEqual([MIRROR_DC]);
       clock.now += MIN;
@@ -1990,7 +2122,7 @@ describe('second review: only where the question was shown, re-checked right bef
       clock.now += 20 * MIN;
       expect(await auto.tick(send, { candidates: everything })).toBe(1);
       expect(sent).toEqual([MIRROR_DC, CH]);
-      expect(e.activeSessions()).toBe(4);
+      expect(e.activeSessions()).toBe(5);
     } finally {
       __setSimForTests({ engine: null, dailyQuiz: null });
     }
@@ -2378,6 +2510,41 @@ describe('LINE: the reveal rides on the reply to the next ordinary group message
     await lineSays(h, '晚點再說', { groupId: MIRROR_GROUP });
     expect(h.replies).toHaveLength(3);
     expect(lineEngine.counts).toMatchObject({ reveals: 1, autoReveals: 1 });
+  });
+
+  it('mirror group: Discord gave up on the question (5 failed posts in the sync channel) → the next chat message in the LINE group still gets the reveal', async () => {
+    // 鏡像那一對都設了（這個 describe 預設只設 LINE 那一邊）：題目兩邊共用。
+    process.env.LOBBY_MIRROR_DISCORD_CHANNEL_ID = MIRROR_DC;
+    await lineSays(h, '/模擬 忠臣 4', { groupId: MIRROR_GROUP });
+    expect(h.replies).toHaveLength(1);
+    expect(sessionsOf(lineEngine)[0].mirrorDiscord).toMatch(/^[0-9a-f]{12}$/u);
+    at(20);
+    // Discord 的計時器：同步頻道貼不出去（頻道沒了、機器人不能發言），5 次之後這次開機不再試。
+    const t = ticker(lineEngine, { channels: () => [MIRROR_DC] });
+    t.sendResult.value = false;
+    for (let i = 0; i < AUTO_REVEAL_MAX_SEND_FAILS; i++) {
+      clock.now = T0 + 20 * MIN + i * AUTO_REVEAL_RETRY_MS;
+      expect(await t.auto.tick(t.send)).toBe(0);
+    }
+    expect(t.sent).toHaveLength(AUTO_REVEAL_MAX_SEND_FAILS);
+    expect(lineEngine.autoRevealGaveUpCount()).toBe(1);
+    expect(lineEngine.activeSessions()).toBe(1);
+    expect(simulationStatus().autoReveal).toEqual({ minutes: 20, due: 1, gaveUp: 1 });
+    expect(h.replies).toHaveLength(1);
+    // LINE 鏡像群的下一則一般訊息：照樣帶出公布（之前 Discord 一放棄，LINE 這邊也永遠收不到）。
+    const n = await lineSays(h, '大家午安', { groupId: MIRROR_GROUP, userId: 'U-auto-line3' });
+    expect(h.replies).toHaveLength(2);
+    expect(h.replies[1].token).toBe(`rt${n}`);
+    expect(h.replies[1].messages[0].text?.split('\n').slice(0, 2)).toEqual([HEADER, '【W0000-4 公布】配置: 刺娜德奧派梅 753921']);
+    expect(lineEngine.activeSessions()).toBe(0);
+    expect(lineEngine.counts).toMatchObject({ reveals: 1, autoReveals: 1 });
+    expect(simulationStatus().autoReveal).toEqual({ minutes: 20, due: 0, gaveUp: 1 });
+    // 公布過了：之後的聊天沒有回覆，Discord 的計時器也沒有東西要貼。
+    t.sendResult.value = true;
+    clock.now += AUTO_REVEAL_RETRY_MS;
+    expect(await t.auto.tick(t.send)).toBe(0);
+    await lineSays(h, '晚點再說', { groupId: MIRROR_GROUP });
+    expect(h.replies).toHaveLength(2);
   });
 
   it('a command message after the deadline gets its own answer; the reveal waits for the next chat message', async () => {

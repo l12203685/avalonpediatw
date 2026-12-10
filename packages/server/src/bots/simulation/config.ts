@@ -89,7 +89,7 @@ export function simSessionTtlMs(env: NodeJS.ProcessEnv = process.env): number {
  * 沒人答就從開題算）之後超過這麼多分鐘，就自動公布（autoReveal.ts）。1 對 1、只有本人看得到回覆的地方不自動公布。
  * SIM_AUTO_REVEAL_MINUTES 怎麼讀（2026-12-10 審查修正：看不懂就關掉，不會退回預設繼續公布）：
  *   - 沒設、空的 → 預設 20 分鐘；
- *   - 只有數字的整數 1–1440（例如 `30`）→ 那個分鐘數；
+ *   - 只有數字的整數 1–1440（例如 `30`）→ 那個分鐘數；前面不能有 0（`020`、`05` 算看不懂 → 關掉，故意的：看不懂就關）；
  *   - 其他任何值（`0`、`off`、`false`、`no`、`none`、`disabled`、`-1`、`2h`、`1.5`、`1441`、打錯的字）→ 0 = 關掉。
  */
 export const SIM_AUTO_REVEAL_MINUTES_DEFAULT = 20;

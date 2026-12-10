@@ -181,6 +181,8 @@ export function parseStoredSession(raw: unknown): SimSession | null {
     ...(isTime(r.answeredAt) ? { answeredAt: r.answeredAt } : {}),
     // 在大家都看得到的聊天室開的（只有這種會自動公布）；之前的存檔沒有這一欄 = 不自動公布。只認 true。
     ...(r.shared === true ? { shared: true } : {}),
+    // 開題時同步到哪個 Discord 頻道（雜湊；鏡像那一對才有）。不對的值當作沒有：那一題只在 LINE 那邊自動公布（不丟掉整題）。
+    ...(typeof r.mirrorDiscord === 'string' && /^[0-9a-f]{1,64}$/.test(r.mirrorDiscord) ? { mirrorDiscord: r.mirrorDiscord } : {}),
     version: r.version,
   };
 }

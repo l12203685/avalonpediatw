@@ -254,12 +254,12 @@ describe('restart: the open quiz comes back from the saved file and the site sti
     const before = (await a.engine.dailyQuizBoard(CFG)).open;
     expect(before).toHaveLength(1);
     await a.persist.flush();
-    // 存檔裡的題目欄位照舊（quiz 還是 `日期#時段`）；2026-12-10 多一個選填的 `shared`（自動公布只看有這個記號的題目，版本不變）
+    // 存檔裡的題目欄位照舊（quiz 還是 `日期#時段`）；2026-12-10 多選填的 `shared`（自動公布只看有這個記號的題目，版本不變）、`mirrorDiscord`（鏡像那一對才有）
     const file = JSON.parse(repo.text ?? 'null') as { version: number; sessions: Record<string, unknown>[] };
     expect(file.version).toBe(1);
     expect(file.sessions[0].quiz).toBe('2026-11-30#1');
     expect(Object.keys(file.sessions[0]).sort()).toEqual([
-      'answeredAt', 'answers', 'assassin', 'chatKey', 'cursor', 'decision', 'exerciseId', 'gameId', 'key', 'lake', 'lastActiveAt', 'phase', 'quiz', 'role', 'seat', 'shared', 'startedAt', 'version',
+      'answeredAt', 'answers', 'assassin', 'chatKey', 'cursor', 'decision', 'exerciseId', 'gameId', 'key', 'lake', 'lastActiveAt', 'mirrorDiscord', 'phase', 'quiz', 'role', 'seat', 'shared', 'startedAt', 'version',
     ].filter((k) => k in file.sessions[0]).sort());
     expect(file.sessions[0].shared).toBe(true);
 
