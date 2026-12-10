@@ -5,8 +5,10 @@
  * 一局的平均場數 = 10 個座位的生涯場數加起來除以 10：
  *   - 生涯場數 = 網站戰績的「場數」（analysis_cache.json → players.players[].totalGames，就是現在的生涯總場數，不是那一局開打前的場數）；
  *   - 名字照 /公布 那一套（seatNames.ts：座位更正、拆分、別名都套過），再用 analysis_cache 的 players.aliases 對一次舊寫法；
- *   - 沒寫名字、或對不到網站戰績的座位算 0 場（同網站陣容強度「沒名字的座位當新人」）。
- * 平均 > SIM_MIN_AVG_GAMES（嚴格大於）的局才是常客局。
+ *   - 網站場數和「這個名字在題庫裡出現幾局」取大的：一個人至少玩過他出現的那幾局，網站戰績對不到的寫法
+ *     （例如只在 Discord 用的暱稱）才不會被當成 0 場（2026-12-10 實測：43 個名字對不到，其中 6 個出現 10 局以上）；
+ *   - 沒寫名字的座位算 0 場（同網站陣容強度「沒名字的座位當新人」）。
+ * 至少 SIM_MIN_NAMED_SEATS（8）個座位有名字、而且平均 > SIM_MIN_AVG_GAMES（嚴格大於）的局才是常客局。
  *
  * 只管「隨機選題」：一般 /模擬、角色／座位／局面、/模擬 角色 玩家、湖中題、刺殺題、相似局面推薦。
  * 指定題號（/模擬 K7Q2M-4、/模擬 K7Q2M）照舊出得到；同位置真人的統計照舊用全部的局。
@@ -19,6 +21,19 @@ import { playerNameKey } from '@avalon/shared';
 
 /** 常客局的門檻：10 人平均生涯場數要大於這個數（Edward 2026-12-10）。 */
 export const SIM_MIN_AVG_GAMES = 30;
+
+/**
+ * 至少要有幾個座位寫了名字，才算得出一局的平均。名字太少就看不出有沒有路人：只寫一個 755 場老手的局，
+ * 另外 9 個座位算 0 場也有 75.5（12/10 題庫裡有 280 局只寫一個名字）。門檻同網站陣容強度
+ * （analysis_cache.json → rating.config.lineupMinNamedSeats，generate_cache.py；名字不到 8 個網站也不評陣容強度）。
+ */
+export const SIM_MIN_NAMED_SEATS = 8;
+
+/** 網站陣容強度的「至少幾個座位有名字」：rating.config.lineupMinNamedSeats；讀不到或不是 1～10 的整數 → SIM_MIN_NAMED_SEATS。 */
+export function minNamedSeatsFrom(config: Readonly<Record<string, unknown>> | null | undefined): number {
+  const v = config?.lineupMinNamedSeats;
+  return typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 10 ? v : SIM_MIN_NAMED_SEATS;
+}
 
 /** 名字 → 生涯場數（對不到 = 0）。 */
 export type CareerGames = (name: string) => number;
@@ -66,23 +81,61 @@ export function averageCareerGames(names: readonly string[], careerGames: Career
   return total / 10;
 }
 
-/** 常客局：平均生涯場數嚴格大於 SIM_MIN_AVG_GAMES。 */
-export function isRegularTable(names: readonly string[], careerGames: CareerGames, minAvg: number = SIM_MIN_AVG_GAMES): boolean {
-  return averageCareerGames(names, careerGames) > minAvg;
+/** 10 個座位裡寫了名字的有幾個。 */
+export function namedSeats(names: readonly string[]): number {
+  let n = 0;
+  for (let i = 0; i < 10; i++) if (typeof names[i] === 'string' && names[i].trim() !== '') n++;
+  return n;
+}
+
+/** 常客局：至少 `minNamed` 個座位有名字，而且平均生涯場數嚴格大於 `minAvg`。 */
+export function isRegularTable(
+  names: readonly string[],
+  careerGames: CareerGames,
+  minAvg: number = SIM_MIN_AVG_GAMES,
+  minNamed: number = SIM_MIN_NAMED_SEATS,
+): boolean {
+  return namedSeats(names) >= minNamed && averageCareerGames(names, careerGames) > minAvg;
+}
+
+/** 每個名字（playerNameKey）出現在幾局；同一局出現兩次只算一局。 */
+export function appearanceCounts(names: ReadonlyMap<number, readonly string[]>): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const seats of names.values()) {
+    const inGame = new Set<string>();
+    for (const name of seats) {
+      const key = typeof name === 'string' && name.trim() !== '' ? playerNameKey(name) : '';
+      if (key !== '') inGame.add(key);
+    }
+    for (const key of inGame) out.set(key, (out.get(key) ?? 0) + 1);
+  }
+  return out;
 }
 
 /**
  * games[] 的索引 → 是不是常客局。`names` = 題庫對到的名字（SimBank.names）；沒有名字的局不是常客局。
+ * 每個名字的場數 = 網站場數和 appearanceCounts 取大的（見檔頭）。
  * 名字或場數讀不到（`names` 是空的、`careerGames` 是 null）→ null：不篩，照舊出題。
  */
 export function regularTables(
   names: ReadonlyMap<number, readonly string[]>,
   careerGames: CareerGames | null,
   minAvg: number = SIM_MIN_AVG_GAMES,
+  minNamed: number = SIM_MIN_NAMED_SEATS,
 ): Set<number> | null {
   if (!careerGames || names.size === 0) return null;
+  const seen = appearanceCounts(names);
+  const memo = new Map<string, number>();
+  const games: CareerGames = (name) => {
+    let n = memo.get(name);
+    if (n === undefined) {
+      n = Math.max(careerGames(name), seen.get(playerNameKey(name)) ?? 0);
+      memo.set(name, n);
+    }
+    return n;
+  };
   const out = new Set<number>();
-  for (const [gi, seats] of names) if (isRegularTable(seats, careerGames, minAvg)) out.add(gi);
+  for (const [gi, seats] of names) if (isRegularTable(seats, games, minAvg, minNamed)) out.add(gi);
   return out;
 }
 

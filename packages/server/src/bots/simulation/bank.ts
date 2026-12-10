@@ -25,7 +25,9 @@ import { addGameToAggregates, buildHumanAggregates, type HumanAgg } from './huma
 import { linkRecords, readRecordPosts, fingerprintIndex } from './recordsIndex';
 import { linkSeatNames, readSeatNameSources, type SeatNameRules } from './seatNames';
 import { buildAssassinPool, buildDecisionPool, buildMidPool, type DecisionRef, type SimGame } from './scenario';
-import { canPickGame, careerGamesIndex, regularTables, type CareerGames } from './tableExperience';
+import {
+  canPickGame, careerGamesIndex, minNamedSeatsFrom, regularTables, SIM_MIN_AVG_GAMES, SIM_MIN_NAMED_SEATS, type CareerGames,
+} from './tableExperience';
 import { getAnalysisCache } from '../../services/sheetsAnalysis';
 
 export interface SimBank {
@@ -72,6 +74,8 @@ export interface SimBankFilter {
   exclude: SimExclusions;
   /** 名字 → 網站戰績的生涯場數（tableExperience.careerGamesIndex）；給了才篩常客局（2026-12-10）。 */
   careerGames?: CareerGames | null;
+  /** 至少幾個座位有名字才算得出平均（網站陣容強度的 lineupMinNamedSeats）；沒給 = SIM_MIN_NAMED_SEATS。 */
+  minNamedSeats?: number;
 }
 
 /** 一列 → 加進 games／byId；壞的或重複的回 'dropped'，被篩掉的回 'filtered'。 */
@@ -100,7 +104,7 @@ function finish(
   const records: Map<number, string> = posts ? linkRecords(games, fingerprintIndex(posts)) : new Map();
   const names = posts ? linkSeatNames(records, posts, nameSources?.rules, nameSources?.ids) : new Map<number, string[]>();
   // 常客局（2026-12-10）：隨機選題的池子只收常客局；games／byId／同位置真人照舊是全部的局。
-  const regulars = regularTables(names, filter?.careerGames ?? null);
+  const regulars = regularTables(names, filter?.careerGames ?? null, SIM_MIN_AVG_GAMES, filter?.minNamedSeats ?? SIM_MIN_NAMED_SEATS);
   const keep = (gi: number): boolean => canPickGame({ regulars }, gi);
   return {
     games,
@@ -173,6 +177,15 @@ export async function buildSimBankAsync(
  * 網站戰績的生涯場數（analysis_cache.json → players）：常客局用（tableExperience.ts，2026-12-10）。
  * 讀不到就 null（照舊不篩，log 只有固定文字）。
  */
+/** 網站陣容強度的「至少幾個座位有名字」（analysis_cache.json → rating.config.lineupMinNamedSeats）；讀不到 → SIM_MIN_NAMED_SEATS。 */
+export function readMinNamedSeats(): number {
+  try {
+    return minNamedSeatsFrom(getAnalysisCache().rating?.config);
+  } catch {
+    return SIM_MIN_NAMED_SEATS;
+  }
+}
+
 export function readCareerGames(): CareerGames | null {
   try {
     const index = careerGamesIndex(getAnalysisCache().players);
@@ -226,8 +239,10 @@ export interface SimBankStatus {
   decisionPoints: number;
   /** 對得到網站牌譜紀錄的局數。 */
   linked: number;
-  /** 常客局數（隨機選題只出這些局，2026-12-10）；null = 沒有篩（名字或網站戰績讀不到）。 */
-  regulars: number | null;
+  /** 常客局數（隨機選題只出這些局，2026-12-10）；沒有篩的時候是 0，看 regularsFiltered。 */
+  regulars: number;
+  /** 有沒有只出常客局；false = 名字或網站戰績讀不到，照舊從全部的局出題。狀態頁只放數字和布林，所以不用 null。 */
+  regularsFiltered: boolean;
 }
 
 /** 題庫只讀一次；`get()` 在讀完之前等它。 */
@@ -241,9 +256,18 @@ export class SimBankLoader {
     if (!file) return null;
     const posts = readRecordPosts();
     // 紀錄異常的局不出題（2026-11-21）：人工清單 sim_bank_exclude.json 加了就生效，不用等題庫重建。
+    const nameSources = posts ? readSeatNameSources() : undefined;
+    const exclude = readSimExclusions();
     // 隨機選題只出常客局（2026-12-10）：要有名字（牌譜紀錄清單）才算得出來，沒有就不讀場數。
-    return buildSimBankAsync(file, SIM_BANK_CHUNK, yieldToLoop, posts, posts ? readSeatNameSources() : undefined,
-      { exclude: readSimExclusions(), careerGames: posts ? readCareerGames() : null });
+    // 網站戰績 analysis_cache.json 有 8 MB，解析要兩三百毫秒：先讓出一輪，不跟上面幾個檔案擠在同一段（見檔頭的免費方案 CPU）。
+    let careerGames: CareerGames | null = null;
+    let minNamedSeats = SIM_MIN_NAMED_SEATS;
+    if (posts) {
+      await yieldToLoop();
+      careerGames = readCareerGames();
+      minNamedSeats = readMinNamedSeats();
+    }
+    return buildSimBankAsync(file, SIM_BANK_CHUNK, yieldToLoop, posts, nameSources, { exclude, careerGames, minNamedSeats });
   }) {}
 
   /** 開機後在背景開始讀（不擋開機）。 */
@@ -272,7 +296,7 @@ export class SimBankLoader {
     const b = this.bank;
     return {
       loaded: !!b, games: b?.games.length ?? 0, dropped: b?.dropped ?? 0, filtered: b?.filtered ?? 0, decisionPoints: b?.decisionPoints ?? 0,
-      linked: b?.records.size ?? 0, regulars: b?.regulars ? b.regulars.size : null,
+      linked: b?.records.size ?? 0, regulars: b?.regulars?.size ?? 0, regularsFiltered: !!b?.regulars,
     };
   }
 }

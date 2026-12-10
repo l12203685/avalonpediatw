@@ -14,7 +14,8 @@ import {
 import { similarSpots } from '../bots/simulation/similarSpots';
 import { selectStart } from '../bots/simulation/spotValue';
 import {
-  averageCareerGames, canPickGame, careerGamesIndex, isRegularTable, regularTables, SIM_MIN_AVG_GAMES, type CareerGames,
+  appearanceCounts, averageCareerGames, canPickGame, careerGamesIndex, isRegularTable, minNamedSeatsFrom, namedSeats, regularTables,
+  SIM_MIN_AVG_GAMES, SIM_MIN_NAMED_SEATS, type CareerGames,
 } from '../bots/simulation/tableExperience';
 import { fixtureBankWithMid, GAME_WIKI_CFG, parsedGame, shortRow, wikiRow } from './fixtures/simGames';
 
@@ -55,6 +56,32 @@ describe('平均場數 > 30（嚴格大於）', () => {
     expect(isRegularTable(nineNamed, flat(34))).toBe(true);
     expect(isRegularTable(nineNamed, flat(33))).toBe(false); // 29.7
     expect(averageCareerGames(NAMES.slice(0, 5), flat(100))).toBe(50); // 只有 5 個名字：另外 5 個座位算 0
+    expect(isRegularTable(NAMES.slice(0, 5), flat(100))).toBe(false); // 名字不到 8 個：看不出有沒有路人
+  });
+
+  it('needs at least 8 named seats, like the website lineup strength (one veteran cannot vouch for 9 unknown seats)', () => {
+    expect(SIM_MIN_NAMED_SEATS).toBe(8);
+    const oneName = ['甲蟲', '', '', '', '', '', '', '', '', ''];
+    expect(namedSeats(oneName)).toBe(1);
+    expect(averageCareerGames(oneName, () => 755)).toBe(75.5);
+    expect(isRegularTable(oneName, () => 755)).toBe(false);
+    const eight = [...NAMES.slice(0, 8), '', ' '];
+    expect(namedSeats(eight)).toBe(8);
+    expect(isRegularTable(eight, flat(40))).toBe(true); // (8 × 40) / 10 = 32
+    const seven = [...NAMES.slice(0, 7), '', '', ''];
+    expect(isRegularTable(seven, flat(100))).toBe(false); // 平均 70，但只有 7 個名字
+    expect(isRegularTable(seven, flat(100), 30, 7)).toBe(true);
+    expect(regularTables(new Map([[0, seven]]), flat(100))?.size).toBe(0);
+    expect([...(regularTables(new Map([[0, seven]]), flat(100), 30, 7) ?? [])]).toEqual([0]);
+  });
+
+  it('minNamedSeatsFrom reads the website rule (rating.config.lineupMinNamedSeats) and falls back to 8', () => {
+    expect(minNamedSeatsFrom({ lineupMinNamedSeats: 8 })).toBe(8);
+    expect(minNamedSeatsFrom({ lineupMinNamedSeats: 9 })).toBe(9);
+    const bad: (Record<string, unknown> | null | undefined)[] = [
+      undefined, null, {}, { lineupMinNamedSeats: 0 }, { lineupMinNamedSeats: 11 }, { lineupMinNamedSeats: '8' }, { lineupMinNamedSeats: 8.5 },
+    ];
+    for (const config of bad) expect(minNamedSeatsFrom(config)).toBe(8);
   });
 
   it('one long-time player cannot carry a table of passers-by', () => {
@@ -71,6 +98,32 @@ describe('平均場數 > 30（嚴格大於）', () => {
     expect(canPickGame({ regulars: null }, 7)).toBe(true);
     expect(canPickGame({}, 7)).toBe(true);
     expect(canPickGame({ regulars: new Set([0]) }, 7)).toBe(false);
+  });
+
+  it('appearanceCounts: distinct games per name; case / width do not matter; blank seats do not count', () => {
+    const seen = appearanceCounts(new Map<number, readonly string[]>([
+      [0, ['Nova', 'nova', '甲蟲', '', '  ']],
+      [1, ['ＮＯＶＡ', '甲蟲']],
+      [2, ['乙鳥']],
+    ]));
+    expect(seen.get('nova')).toBe(2); // 同一局兩次只算一局
+    expect(seen.get('甲蟲')).toBe(2);
+    expect(seen.get('乙鳥')).toBe(1);
+    expect([...seen.keys()].sort()).toEqual(['nova', '乙鳥', '甲蟲'].sort());
+  });
+
+  it('a name the site does not know still counts the games it sits in (e.g. a Discord-only nickname)', () => {
+    // 甲蟲 不在網站戰績裡，但坐了題庫的 35 局；另外 9 個人網站場數各 30。
+    const site = careerGamesIndex({ players: NAMES.slice(1).map((name) => ({ name, totalGames: 30 })) }) as CareerGames;
+    const names = new Map<number, readonly string[]>([[0, NAMES]]);
+    for (let gi = 1; gi < 35; gi++) names.set(gi, ['甲蟲', 'Zed', '', '', '', '', '', '', '', '']);
+    expect(isRegularTable(NAMES, site)).toBe(false); // 只看網站：(0 + 9 × 30) / 10 = 27
+    expect(regularTables(names, site)?.has(0)).toBe(true); // 甲蟲 算 35 局：(35 + 270) / 10 = 30.5
+    // 取大的不會壓低網站場數：網站 500 場、題庫只出現 1 局的人照算 500。
+    const big = careerGamesIndex({ players: [{ name: '乙鳥', totalGames: 500 }] }) as CareerGames;
+    expect([...(regularTables(new Map([[0, NAMES]]), big) ?? [])]).toEqual([0]); // (500 + 9 × 1) / 10 = 50.9
+    // 一群只出現一局的生面孔撐不起常客局。
+    expect(regularTables(new Map([[0, NAMES]]), flat(0))?.size).toBe(0);
   });
 });
 
@@ -118,6 +171,17 @@ describe('buildSimBank：池子只收常客局', () => {
     expect([...bank.humans.entries()]).toEqual([...plain.humans.entries()]);
   });
 
+  it('a post with fewer than 8 names is not a regular table, unless the filter lowers the bar', () => {
+    const sevenPosts = [wikiPost('S01ABC', [...NAMES.slice(0, 7), '', '', ''])];
+    const strict = buildSimBank(file, sevenPosts, undefined, { exclude: NO_EXCLUSIONS, careerGames: flat(100) });
+    expect(strict.names.get(0)?.filter(Boolean).length).toBe(7);
+    expect(strict.regulars?.size).toBe(0);
+    expect(poolGames(strict)).toEqual([]);
+    const loose = buildSimBank(file, sevenPosts, undefined, { exclude: NO_EXCLUSIONS, careerGames: flat(100), minNamedSeats: 7 });
+    expect([...(loose.regulars ?? [])]).toEqual([0]);
+    expect(poolGames(loose)).toEqual([0]);
+  });
+
   it('a passers-by table leaves nothing to draw at random, but an explicit 題號 still works', () => {
     const bank = buildSimBank(file, posts, undefined, { exclude: NO_EXCLUSIONS, careerGames: flat(30) });
     expect(bank.regulars?.size).toBe(0);
@@ -134,13 +198,14 @@ describe('buildSimBank：池子只收常客局', () => {
     expect(selectStart(bank, { gameId: 'W0000' }, () => 0)).toMatchObject({ ok: true, game: 0 });
   });
 
-  it('SimBankLoader.status reports the regular count (null = not filtered)', async () => {
+  it('SimBankLoader.status reports the regular count and whether the filter is on (numbers and booleans only)', async () => {
     const filtered = new SimBankLoader(() => buildSimBank(file, posts, undefined, { exclude: NO_EXCLUSIONS, careerGames: flat(100) }));
     await filtered.get();
-    expect(filtered.status()).toMatchObject({ games: 2, linked: 1, regulars: 1 });
+    expect(filtered.status()).toMatchObject({ games: 2, linked: 1, regulars: 1, regularsFiltered: true });
     const plain = new SimBankLoader(() => buildSimBank(file, posts));
     await plain.get();
-    expect(plain.status().regulars).toBeNull();
+    expect(plain.status()).toMatchObject({ regulars: 0, regularsFiltered: false });
+    for (const v of [...Object.values(filtered.status()), ...Object.values(plain.status())]) expect(['number', 'boolean']).toContain(typeof v);
   });
 });
 

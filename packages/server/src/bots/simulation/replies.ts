@@ -1643,7 +1643,7 @@ export function noPlayerText(): string {
 /** 有這位玩家，但沒有符合的局面；名字用題庫裡的寫法。 */
 export function noPlayerSpotText(name: string, role?: SimRoleChoice, casualOnly?: boolean): string {
   // 只出常客局（2026-12-10，tableExperience.ts）：換角色也沒用，要講清楚是哪個條件擋住。
-  if (casualOnly) return `${name} 出現的局都不是常客局（那一局 10 個人的平均場數沒有超過 30），模擬題只從常客局出。`;
+  if (casualOnly) return `${name} 出現的局都不是常客局（寫了名字的不到 8 個人，或 10 個人平均場數沒有超過 30），模擬題只從常客局出。`;
   const roleWords = role === 'red' ? '紅方' : role === 'blue' ? '藍方' : role ? ROLE_ZH[role] : '那個角色';
   return `${name} 沒有當${roleWords}派隊、紅方沒落後的局面（第 n 局至少要 (n-1)/2 紅），換個角色試試。`;
 }
