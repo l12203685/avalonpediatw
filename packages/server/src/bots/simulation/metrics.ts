@@ -5,6 +5,7 @@
  */
 
 import type { Role } from '@avalon/shared';
+import type { SimBankStatus } from './bank';
 import type { SimPersistenceStatus } from './persist';
 
 export interface SimCounts {
@@ -72,11 +73,12 @@ export function emptySimCounts(): SimCounts {
   };
 }
 
+/** 狀態頁 simulation.bank 就是 SimBankLoader.status()（含 filtered、regulars、regularsFiltered）。 */
 export interface SimulationStatus {
   enabled: boolean;
   /** 世界模型有沒有算派票行為（v1 純邏輯：false）。 */
   weighsBehaviour: boolean;
-  bank: { loaded: boolean; games: number; dropped: number; decisionPoints: number; linked: number };
+  bank: SimBankStatus;
   /** persistence：進行中的題目存檔（persist.ts）——有沒有設定、開機有沒有讀回來、寫了幾次。 */
   sessions: { active: number; persistence: SimPersistenceStatus };
   counts: SimCounts;

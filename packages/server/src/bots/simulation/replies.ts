@@ -64,6 +64,7 @@ import { maskDigits, seatChar, seatList, seatsOfMask, sortSeats, teamDigits } fr
 import type { EndedReason } from './session';
 import type { AiPicks, AiReading } from './aiRead';
 import { originalResult } from './recordImage';
+import { DEFAULT_REGULAR_RULE, type RegularRule } from './tableExperience';
 
 export type SimPlatform = 'line' | 'discord';
 
@@ -1641,7 +1642,11 @@ export function noPlayerText(): string {
 }
 
 /** 有這位玩家，但沒有符合的局面；名字用題庫裡的寫法。 */
-export function noPlayerSpotText(name: string, role?: SimRoleChoice): string {
+export function noPlayerSpotText(name: string, role?: SimRoleChoice, casualOnly?: boolean, rule: RegularRule = DEFAULT_REGULAR_RULE): string {
+  // 只出常客局（2026-12-10，tableExperience.ts）：換角色也沒用，要講清楚是哪個條件擋住。門檻照題庫實際用的（SimBank.regularRule）。
+  if (casualOnly) {
+    return `${name} 出現的局都不是常客局（寫了名字的不到 ${rule.minNamed} 個人、同一個名字坐了兩個座位，或 10 個人平均場數沒有超過 ${rule.minAvg}），模擬題只從常客局出。`;
+  }
   const roleWords = role === 'red' ? '紅方' : role === 'blue' ? '藍方' : role ? ROLE_ZH[role] : '那個角色';
   return `${name} 沒有當${roleWords}派隊、紅方沒落後的局面（第 n 局至少要 (n-1)/2 紅），換個角色試試。`;
 }
