@@ -49,7 +49,16 @@ export interface BenchmarkAgent {
   declareLake(obs: PlayerObservation, targetId: string, trueFaction: Camp | undefined): Camp | null;
 }
 
-export type AgentFactory = (playerId: string) => BenchmarkAgent;
+/**
+ * Seat the agent is built for (2026-12-10): production builds an AI騎士 knowing the seat's role and camp
+ * (`createKnightAgent(id, knightId, role, team, …)`), so the factory gets them too. Older factories ignore it.
+ */
+export interface SeatContext {
+  role: string;
+  side: Camp;
+}
+
+export type AgentFactory = (playerId: string, seat?: SeatContext) => BenchmarkAgent;
 
 // ── Deterministic randomness ───────────────────────────────────
 
@@ -278,6 +287,25 @@ export interface ReplayOptions {
    * does not change its later decisions).
    */
   openQuestCards?: boolean;
+  /**
+   * Called right after each decision point is scored (2026-12-10, `baikeGap.ts`), with the observation the agent saw
+   * and the agent instance that decided (the same, stateful instance the rest of the seat's decisions go through).
+   * Read-only by contract: it must not change what the agent decides later. Default: none (nothing else changes).
+   */
+  onDecision?: (outcome: DecisionOutcome, ctx: DecisionContext) => void;
+}
+
+/** What `ReplayOptions.onDecision` gets besides the outcome. */
+export interface DecisionContext {
+  obs: PlayerObservation;
+  agent: BenchmarkAgent;
+  /** The PRNG seed of this decision (`game|seat|key`), for a hook that has to re-run something deterministically. */
+  seed: string;
+  /** lakeTarget: the valid targets. */
+  validTargets?: readonly string[];
+  /** lakeClaim: the laked seat id and its true camp. */
+  lakeTargetId?: string;
+  truth?: Camp;
 }
 
 /**
@@ -306,7 +334,11 @@ export function replaySeat(game: ReplayGame, seat: number, opts: ReplayOptions):
   const base = { gameId: game.id, seat, name, role, side };
   const seedOf = (key: string): string => `${game.id}|${seat}|${key}`;
 
-  const agent = opts.makeAgent(id);
+  const agent = opts.makeAgent(id, { role, side });
+  const emit = (o: DecisionOutcome, ctx: Omit<DecisionContext, 'agent'>): void => {
+    out.push(o);
+    opts.onDecision?.(o, { ...ctx, agent });
+  };
   agent.onGameStart(buildReplayObservation(game, seat, { kind: 'team_select', proposal: 0 }));
 
   const act = (obs: PlayerObservation, key: string): AgentAction =>
@@ -325,7 +357,7 @@ export function replaySeat(game: ReplayGame, seat: number, opts: ReplayOptions):
         const agentTeam = action.type === 'team_select' ? action.teamIds : [];
         const dTeam = defaultTeam(game, proposalIdx, obs);
         const rTeam = ruleTeam(obs);
-        out.push({
+        emit({
           ...base,
           type: 'team',
           round,
@@ -339,7 +371,7 @@ export function replaySeat(game: ReplayGame, seat: number, opts: ReplayOptions):
           defaultJaccard: jaccard(dTeam, humanTeam),
           ruleJaccard: jaccard(rTeam, humanTeam),
           ...teamSituation(obs, humanTeam, agentTeam, p.attempt),
-        });
+        }, { obs, seed: seedOf(`team-${proposalIdx}`) });
       }
       if (!p.forced && p.votesReliable) {
         const obs = buildReplayObservation(game, seat, { kind: 'team_vote', proposal: proposalIdx });
@@ -347,7 +379,7 @@ export function replaySeat(game: ReplayGame, seat: number, opts: ReplayOptions):
         const agentVote = action.type === 'team_vote' ? action.vote : defaultVote(obs);
         const humanVote = p.votes[seat - 1];
         const onTeam = p.teamSeats.includes(seat);
-        out.push({
+        emit({
           ...base,
           type: 'vote',
           round,
@@ -360,7 +392,7 @@ export function replaySeat(game: ReplayGame, seat: number, opts: ReplayOptions):
           humanNonDefault: humanVote !== onTeam,
           agentNonDefault: agentVote !== onTeam,
           ...voteSituation(obs, p.leaderSeat === seat, humanVote, agentVote),
-        });
+        }, { obs, seed: seedOf(`vote-${proposalIdx}`) });
       }
     }
 
@@ -371,7 +403,7 @@ export function replaySeat(game: ReplayGame, seat: number, opts: ReplayOptions):
       const action = act(obs, `quest-${round}`);
       const agentCard = action.type === 'quest_vote' ? action.vote : 'success';
       const evilOnTeam = quest.teamSeats.filter((s) => campOf(game.seatRoles[s - 1]) === 'evil').length;
-      out.push({
+      emit({
         ...base,
         type: 'quest',
         round,
@@ -382,13 +414,13 @@ export function replaySeat(game: ReplayGame, seat: number, opts: ReplayOptions):
         ruleMatch: ruleQuest(obs) === pinned ? 1 : 0,
         situation: `quest R${round} ${role} ${evilOnTeam === 1 ? 'solo' : `${evilOnTeam} evil on team`}`,
         divergence: agentCard === pinned ? 'match' : `human ${pinned} / agent ${agentCard}`,
-      });
+      }, { obs, seed: seedOf(`quest-${round}`) });
     } else if (opts.openQuestCards && side === 'evil' && quest.teamSeats.includes(seat)) {
       const obs = buildReplayObservation(game, seat, { kind: 'quest_vote', round });
       const action = act(obs, `quest-${round}`);
       const agentCard = action.type === 'quest_vote' ? action.vote : 'success';
       const evilOnTeam = quest.teamSeats.filter((s) => campOf(game.seatRoles[s - 1]) === 'evil').length;
-      out.push({
+      emit({
         ...base,
         type: 'questOpen',
         round,
@@ -400,7 +432,7 @@ export function replaySeat(game: ReplayGame, seat: number, opts: ReplayOptions):
         humanFailShare: quest.failCount / evilOnTeam,
         situation: `quest R${round} ${role} ${evilOnTeam} evil on team, card not pinned`,
         divergence: 'unknown',
-      });
+      }, { obs, seed: seedOf(`quest-${round}`) });
     }
 
     // ── Lady of the Lake after this round ──
@@ -411,7 +443,7 @@ export function replaySeat(game: ReplayGame, seat: number, opts: ReplayOptions):
       const valid = validLakeTargetSeats(game, lakeIdx).map(seatId);
       const agentTarget = withSeededRandom(seedOf(`lake-${lakeIdx}`), () => agent.pickLakeTarget(obs, valid));
       const humanTarget = seatId(lake.targetSeat);
-      out.push({
+      emit({
         ...base,
         type: 'lakeTarget',
         round,
@@ -421,7 +453,7 @@ export function replaySeat(game: ReplayGame, seat: number, opts: ReplayOptions):
         defaultMatch: valid.length > 0 ? 1 / valid.length : 0,
         ruleMatch: ruleLakeTarget(obs, valid) === humanTarget ? 1 : 0,
         ...lakeTargetSituation(obs, humanTarget, agentTarget),
-      });
+      }, { obs, seed: seedOf(`lake-${lakeIdx}`), validTargets: valid });
       if (lake.claim !== null) {
         const truth = campOf(game.seatRoles[lake.targetSeat - 1]);
         const agentClaim = withSeededRandom(
@@ -431,7 +463,7 @@ export function replaySeat(game: ReplayGame, seat: number, opts: ReplayOptions):
         const targetKind = side === 'evil'
           ? (obs.knownEvils.includes(humanTarget) ? 'ally' : truth === 'evil' ? 'hidden-evil' : 'opponent')
           : `target ${truth}`;
-        out.push({
+        emit({
           ...base,
           type: 'lakeClaim',
           round,
@@ -442,7 +474,7 @@ export function replaySeat(game: ReplayGame, seat: number, opts: ReplayOptions):
           ruleMatch: ruleLakeClaim(obs, truth) === lake.claim ? 1 : 0,
           situation: `lakeClaim ${side} ${targetKind} (truth ${truth})`,
           divergence: agentClaim === lake.claim ? 'match' : `human ${lake.claim} / agent ${agentClaim ?? 'none'}`,
-        });
+        }, { obs, seed: seedOf(`claim-${lakeIdx}`), lakeTargetId: humanTarget, truth });
       }
     }
   }
@@ -455,7 +487,7 @@ export function replaySeat(game: ReplayGame, seat: number, opts: ReplayOptions):
     const humanTarget = seatId(game.assassinTargetSeat);
     const merlin = seatId(game.seatRoles.indexOf('merlin') + 1);
     const goodCount = game.seatRoles.filter((r) => campOf(r) === 'good').length;
-    out.push({
+    emit({
       ...base,
       type: 'assassinate',
       round: game.quests.length,
@@ -470,7 +502,7 @@ export function replaySeat(game: ReplayGame, seat: number, opts: ReplayOptions):
       divergence: agentTarget === humanTarget
         ? 'match'
         : `human ${humanTarget === merlin ? 'hit' : 'miss'} / agent ${agentTarget === merlin ? 'hit' : 'miss'}`,
-    });
+    }, { obs, seed: seedOf('assassinate') });
   }
   return out;
 }

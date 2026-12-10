@@ -7,6 +7,12 @@
  *   npx tsx scripts/roleSpots.ts replay   --out DIR [--workers 2] [--limit N]     # 慢：機器人逐點重播 → DIR/raw.<k>.jsonl
  *   npx tsx scripts/roleSpots.ts annotate --out DIR                               # 快：補上局面欄位 → DIR/spots.jsonl、games.json
  *   npx tsx scripts/roleSpots.ts games    --out DIR                               # 只寫 games.json（選人用，不用等 replay）
+ *   npx tsx scripts/roleSpots.ts gap      --out DIR --agent knight-baike [--workers 2] [--limit N] [--reasons diff|all|none] [--salt S]
+ *                                                                                # 真人 × 現行 AI騎士_百科：每個決策點一筆 → DIR/gap.jsonl、gap.summary.md
+ *
+ * --agent KIND（replay、gap）：機器人用哪一種（`src/ai/benchmark/baikeGap.ts`）。heuristic = 11/25 那一套（預設，行為不變）；
+ *   knight-baike = 練習台的 AI騎士_百科（照正式機 `createKnightAgent(id, 'baike', 角色, 陣營, overridesForTable(桌層, { practice: true }))`）；
+ *   knight-baike-room = 一般房間的百科（`practice: false`）。replay 只換 agent 欄（真人桌那一欄），agentAi 欄一律是基準線。
  *
  * replay：同 `playerAgreement.ts` 的重播（`agreement.replaySeat`：機器人坐在那個座位、只看當時的公開紀錄＋自己角色的資訊），
  *   真人桌策略層（agent）與基準線（agentAi）各跑一次，合成一筆。另外開 `openQuestCards`：紅方出任務但牌譜看不出
@@ -16,21 +22,28 @@
  *   湖中對象、刺殺對象的角色……），所以欄位要改時不用重跑 replay。
  * games.json：算進來的每一局真人局（含無法嚴格重播的：`replayable` = false，只用來算勝率）的角色、結果、刺殺、
  *   每個座位的玩家編號（資料集 `players` 的索引，沒有名字）。
+ * gap：同一套座位重播，每個決策點一筆（`baikeGap.GapSpot`）：匿名局號（sha256(salt|局號) 前 12 碼；salt 沒給就隨機，記在
+ *   DIR/gap.meta.json，不要公開）、座位、角色、輪次／提議次、決策、真人動作、百科動作、是否相同、不同的種類、鐵邏輯有沒有換掉、
+ *   百科的一句理由（--reasons：diff = 只有不同的點（預設）、all = 每一點、none = 不附）。DIR 不可以在 repo 裡。
+ *   gap.summary.md 是匿名的分情境彙總（決策 × 陣營 × 角色 × 輪次的相同率、最常見的不同），只有這一份可以考慮放進 repo。
  * 後續：`roleBreakdown.py`（選各角色的強者、分情境比較、線索表）。
  */
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as readline from 'readline';
+import { randomBytes } from 'crypto';
 import { execSync, fork } from 'child_process';
 import { replaySeat, type DecisionOutcome } from '../src/ai/benchmark/agreement';
+import { AGENT_KIND_ZH, gapSpotsForGame, gapSummaryMd, parseAgentKind, summarizeGap, type AgentKind, type GapSpot, type ReasonMode } from '../src/ai/benchmark/baikeGap';
 import { replayGameFromDataset, seatOfChar, type DatasetReplayGame } from '../src/ai/benchmark/datasetReplay';
 import { REPLAY_PLAYER_COUNT, ROLE_CODE_ORDER } from '../src/ai/benchmark/sheetsReplay';
-import { excludedDatasetKeys, type GameDbCorrection, type GameDbRow, type Profile } from '../src/ai/benchmark/playerAgreement';
+import { excludedDatasetKeys, isInside, type GameDbCorrection, type GameDbRow, type Profile } from '../src/ai/benchmark/playerAgreement';
 import { spotContext } from '../src/ai/benchmark/spotContext';
 import { loadJson, makeAgentFor, opponentOf, type Dataset } from './playerAgreement';
 
 const SERVER = path.resolve(__dirname, '..');
+const REPO = path.resolve(SERVER, '..', '..');
 
 interface Args {
   mode: string;
@@ -41,6 +54,9 @@ interface Args {
   workers: number;
   limit?: number;
   shard?: [number, number];
+  agent: AgentKind;
+  reasons: ReasonMode;
+  salt?: string;
 }
 
 function parseArgs(argv: string[]): Args {
@@ -51,6 +67,8 @@ function parseArgs(argv: string[]): Args {
     gameDb: path.join(SERVER, 'game_db.json'),
     corrections: path.join(SERVER, 'game_db_corrections.json'),
     workers: Math.max(1, Math.min(2, os.cpus().length)),
+    agent: 'heuristic',
+    reasons: 'diff',
   };
   for (let i = 1; i < argv.length; i++) {
     const k = argv[i];
@@ -63,11 +81,19 @@ function parseArgs(argv: string[]): Args {
       case '--workers': a.workers = Math.max(1, Number.parseInt(next(), 10)); break;
       case '--limit': a.limit = Number.parseInt(next(), 10); break;
       case '--shard': { const [x, n] = next().split('/').map((v) => Number.parseInt(v, 10)); a.shard = [x, n]; break; }
+      case '--agent': a.agent = parseAgentKind(next()); break;
+      case '--reasons': {
+        const r = next();
+        if (r !== 'diff' && r !== 'all' && r !== 'none') throw new Error('--reasons diff | all | none');
+        a.reasons = r;
+        break;
+      }
+      case '--salt': a.salt = next(); break;
       case '--help': case '-h': console.log(fs.readFileSync(__filename, 'utf8').split('*/')[0]); process.exit(0); break;
       default: throw new Error(`unknown argument ${k}`);
     }
   }
-  if (!['replay', 'annotate', 'games'].includes(a.mode)) throw new Error('first argument: replay | annotate | games');
+  if (!['replay', 'annotate', 'games', 'gap'].includes(a.mode)) throw new Error('first argument: replay | annotate | games | gap');
   if (!a.out) throw new Error('--out DIR is required');
   return a;
 }
@@ -176,11 +202,11 @@ function eligibleGames(a: Args, ds: Dataset): Array<{ id: string; g: DatasetRepl
   return out;
 }
 
-function replayOne(g: DatasetReplayGame): RoleSpot[] {
+function replayOne(g: DatasetReplayGame, kind: AgentKind): RoleSpot[] {
   const opp = opponentOf(g);
   const out: RoleSpot[] = [];
   const run = (seat: number, profile: Profile): DecisionOutcome[] =>
-    replaySeat(g.game, seat, { makeAgent: makeAgentFor(profile, opp), openQuestCards: true });
+    replaySeat(g.game, seat, { makeAgent: makeAgentFor(profile, opp, kind), openQuestCards: true });
   for (let seat = 1; seat <= g.game.playerCount; seat++) {
     const h = run(seat, 'human');
     const b = run(seat, 'ai');
@@ -211,7 +237,7 @@ function runShard(a: Args): void {
   const started = Date.now();
   let done = 0;
   for (let j = k; j < games.length; j += n) {
-    fs.writeSync(fd, replayOne(games[j].g).map((s) => JSON.stringify(s)).join('\n') + '\n');
+    fs.writeSync(fd, replayOne(games[j].g, a.agent).map((s) => JSON.stringify(s)).join('\n') + '\n');
     done += 1;
     if (done % 50 === 0) console.error(`shard ${k}: ${done}/${Math.ceil((games.length - k) / n)} games, ${((Date.now() - started) / 1000).toFixed(0)}s`);
   }
@@ -222,14 +248,14 @@ function runShard(a: Args): void {
 async function replay(a: Args): Promise<void> {
   fs.mkdirSync(a.out, { recursive: true });
   const started = Date.now();
-  const pass = ['--out', a.out, '--dataset', a.dataset, '--game-db', a.gameDb, '--corrections', a.corrections, ...(a.limit !== undefined ? ['--limit', String(a.limit)] : [])];
+  const pass = ['--out', a.out, '--dataset', a.dataset, '--game-db', a.gameDb, '--corrections', a.corrections, '--agent', a.agent, ...(a.limit !== undefined ? ['--limit', String(a.limit)] : [])];
   await Promise.all(Array.from({ length: a.workers }, (_, k) => new Promise<void>((resolve, reject) => {
     const child = fork(process.argv[1], ['replay', ...pass, '--shard', `${k}/${a.workers}`], { execArgv: process.execArgv, stdio: 'inherit' });
     child.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`shard ${k} exited ${code}`))));
   })));
   let gitSha = '';
   try { gitSha = execSync('git rev-parse HEAD', { cwd: SERVER }).toString().trim(); } catch { /* not a checkout */ }
-  fs.writeFileSync(path.join(a.out, 'raw.meta.json'), JSON.stringify({ generatedAt: new Date().toISOString(), gitSha, workers: a.workers, dataset: path.basename(a.dataset) }));
+  fs.writeFileSync(path.join(a.out, 'raw.meta.json'), JSON.stringify({ generatedAt: new Date().toISOString(), gitSha, workers: a.workers, dataset: path.basename(a.dataset), agent: a.agent, agentDesc: AGENT_KIND_ZH[a.agent] }));
   console.error(`replay done in ${((Date.now() - started) / 1000).toFixed(0)}s (${a.workers} workers) → ${a.out}/raw.*.jsonl`);
 }
 
@@ -263,9 +289,65 @@ async function annotate(a: Args): Promise<void> {
   console.error(`annotated ${n} decision points of ${seen.size} games → ${a.out}/spots.jsonl`);
 }
 
+// ── gap：真人 × 現行 AI騎士_百科（每個決策點一筆，匿名局號）──────────────
+
+function gapShard(a: Args): void {
+  const ds = loadJson<Dataset>(a.dataset);
+  const games = eligibleGames(a, ds);
+  const [k, n] = a.shard!;
+  const fd = fs.openSync(path.join(a.out, `gap.${k}.jsonl`), 'w');
+  const started = Date.now();
+  let done = 0;
+  for (let j = k; j < games.length; j += n) {
+    const g = games[j].g;
+    const spots = gapSpotsForGame(g.game, { kind: a.agent, opp: opponentOf(g), salt: a.salt!, reasons: a.reasons, openQuestCards: true });
+    if (spots.length) fs.writeSync(fd, spots.map((s) => JSON.stringify(s)).join('\n') + '\n');
+    done += 1;
+    if (done % 50 === 0) console.error(`gap shard ${k}: ${done}/${Math.ceil((games.length - k) / n)} games, ${((Date.now() - started) / 1000).toFixed(0)}s`);
+  }
+  fs.closeSync(fd);
+}
+
+async function gap(a: Args): Promise<void> {
+  if (isInside(a.out, REPO)) throw new Error(`--out must be outside the repo (${REPO}): the game ids are hashed but seats and reasons can be traced back to the 牌譜`);
+  fs.mkdirSync(a.out, { recursive: true });
+  const salt = a.salt ?? randomBytes(12).toString('hex');
+  const started = Date.now();
+  const pass = ['--out', a.out, '--dataset', a.dataset, '--game-db', a.gameDb, '--corrections', a.corrections, '--agent', a.agent,
+    '--reasons', a.reasons, '--salt', salt, ...(a.limit !== undefined ? ['--limit', String(a.limit)] : [])];
+  await Promise.all(Array.from({ length: a.workers }, (_, k) => new Promise<void>((resolve, reject) => {
+    const child = fork(process.argv[1], ['gap', ...pass, '--shard', `${k}/${a.workers}`], { execArgv: process.execArgv, stdio: 'inherit' });
+    child.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`gap shard ${k} exited ${code}`))));
+  })));
+  const spots: GapSpot[] = [];
+  const merged = fs.openSync(path.join(a.out, 'gap.jsonl'), 'w');
+  for (let k = 0; k < a.workers; k++) {
+    const f = path.join(a.out, `gap.${k}.jsonl`);
+    const text = fs.readFileSync(f, 'utf8');
+    fs.writeSync(merged, text);
+    for (const line of text.split('\n')) if (line) spots.push(JSON.parse(line) as GapSpot);
+    fs.rmSync(f);
+  }
+  fs.closeSync(merged);
+  let gitSha = '';
+  try { gitSha = execSync('git rev-parse HEAD', { cwd: SERVER }).toString().trim(); } catch { /* not a checkout */ }
+  const meta = {
+    generatedAt: new Date().toISOString(), gitSha, dataset: path.basename(a.dataset), agent: a.agent, agentDesc: AGENT_KIND_ZH[a.agent],
+    reasons: a.reasons, games: new Set(spots.map((s) => s.game)).size, spots: spots.length,
+    seconds: Math.round((Date.now() - started) / 1000), workers: a.workers, ...(a.limit !== undefined ? { limit: a.limit } : {}),
+  };
+  // salt 只放在私人的 meta（DIR 在 repo 外）：有 salt 才對得回局號。
+  fs.writeFileSync(path.join(a.out, 'gap.meta.json'), JSON.stringify({ ...meta, salt }, null, 1));
+  const summary = summarizeGap(spots);
+  fs.writeFileSync(path.join(a.out, 'gap.summary.json'), JSON.stringify({ meta, summary }, null, 1));
+  fs.writeFileSync(path.join(a.out, 'gap.summary.md'), gapSummaryMd(summary, meta));
+  console.error(`gap: ${meta.games} games → ${spots.length} decision points in ${meta.seconds}s → ${a.out}/gap.jsonl, gap.summary.md`);
+}
+
 async function main(): Promise<void> {
   const a = parseArgs(process.argv.slice(2));
   if (a.mode === 'replay') { if (a.shard) runShard(a); else await replay(a); return; }
+  if (a.mode === 'gap') { if (a.shard) gapShard(a); else await gap(a); return; }
   if (a.mode === 'games') { writeGames(a, loadJson<Dataset>(a.dataset)); return; }
   await annotate(a);
 }

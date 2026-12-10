@@ -19,6 +19,9 @@
  *   --dump-spots         另外寫 spots.json：每一個決策點（每一張票都在，不只異常票）＋局面欄位（`spotContext.ts`：
  *                        比數、隊伍組成、湖中對象的種類、事後真相），給分情境的統計用（`playerAgreementBreakdown.py`）
  *   --dump-reasons       spots.json 裡和玩家不同的決策點（human 層）附上機器人的一句理由（要多跑一次解釋，比較慢）
+ *   --agent KIND         human 欄用哪一種機器人（`src/ai/benchmark/baikeGap.ts`）：heuristic（預設，同 11/25）、
+ *                        knight-baike（練習台的 AI騎士_百科，照正式機 createKnightAgent 建）、knight-baike-room（一般房間的百科）。
+ *                        ai 欄一律是基準線。
  *
  * 做法：網站的真人局（排除 flag:badGame 與總庫標的錯誤／重複局）裡玩家坐的每一個座位，用 `agreement.replaySeat`
  * （第 1 關的座位一致度、人類 PR 量尺的同一套重播：只給那個座位當時知道的東西）讓機器人在每個決策點做決定，和玩家實際的選擇比。
@@ -32,9 +35,10 @@ import * as os from 'os';
 import * as path from 'path';
 import { execSync, fork } from 'child_process';
 import { findSamePlayerName, playerIdentityKey } from '@avalon/shared';
-import { HeuristicAgent } from '../src/ai/HeuristicAgent';
-import { PROFILE_OVERRIDES, opponentTypeOfTable, type OpponentType } from '../src/ai/humanProfile';
-import { replaySeat, type DecisionOutcome } from '../src/ai/benchmark/agreement';
+import type { HeuristicAgent } from '../src/ai/HeuristicAgent';
+import { opponentTypeOfTable, type OpponentType } from '../src/ai/humanProfile';
+import { replaySeat, type DecisionOutcome, type SeatContext } from '../src/ai/benchmark/agreement';
+import { AGENT_KIND_ZH, agentFactoryFor, parseAgentKind, type AgentKind } from '../src/ai/benchmark/baikeGap';
 import { replayGameFromDataset, type DatasetHeader, type DatasetReplayGame, type DatasetTuple } from '../src/ai/benchmark/datasetReplay';
 import { campOf } from '../src/ai/benchmark/sheetsReplay';
 import { buildReplayObservation, seatId, validLakeTargetSeats } from '../src/ai/benchmark/replayObservation';
@@ -82,6 +86,7 @@ interface Args {
   shard?: [number, number];
   shardOut?: string;
   jobs?: string;
+  agent: AgentKind;
 }
 
 function parseArgs(argv: string[]): Args {
@@ -97,6 +102,7 @@ function parseArgs(argv: string[]): Args {
     examples: 2,
     dumpSpots: false,
     dumpReasons: false,
+    agent: 'heuristic',
   };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
@@ -124,6 +130,7 @@ function parseArgs(argv: string[]): Args {
       case '--shard': { const [x, n] = next().split('/').map((v) => Number.parseInt(v, 10)); a.shard = [x, n]; break; }
       case '--shard-out': a.shardOut = next(); break;
       case '--jobs': a.jobs = next(); break;
+      case '--agent': a.agent = parseAgentKind(next()); break;
       case '--help': case '-h': console.log(fs.readFileSync(__filename, 'utf8').split('*/')[0]); process.exit(0); break;
       default: throw new Error(`unknown argument ${k}`);
     }
@@ -141,17 +148,16 @@ export function opponentOf(g: DatasetReplayGame): OpponentType {
   return opponentTypeOfTable({ humans: 9, tableS: g.s });
 }
 
-export function makeAgentFor(profile: Profile, opp: OpponentType): (id: string) => HeuristicAgent {
-  // 同 GameServer：真人桌 = new HeuristicAgent(id, _, _, PROFILE_OVERRIDES[type])；機器人桌 = new HeuristicAgent(id)。
-  return profile === 'human'
-    ? (id): HeuristicAgent => new HeuristicAgent(id, undefined, undefined, PROFILE_OVERRIDES[opp])
-    : (id): HeuristicAgent => new HeuristicAgent(id);
+export function makeAgentFor(profile: Profile, opp: OpponentType, kind: AgentKind = 'heuristic'): (id: string, seat?: SeatContext) => HeuristicAgent {
+  // heuristic（預設）：真人桌 = new HeuristicAgent(id, _, _, PROFILE_OVERRIDES[type])；機器人桌 = new HeuristicAgent(id)。
+  // knight-baike／knight-baike-room：human 欄照正式機建 AI騎士_百科（baikeGap.ts）。
+  return agentFactoryFor(kind, profile, opp);
 }
 
 /** 一局、一位玩家的座位、一個策略層 → 決策點。 */
-function replayJob(g: DatasetReplayGame, player: string, seat: number, profile: Profile, assassinCache: Map<string, DecisionOutcome | null>): PlayerSpot[] {
+function replayJob(g: DatasetReplayGame, player: string, seat: number, profile: Profile, assassinCache: Map<string, DecisionOutcome | null>, kind: AgentKind): PlayerSpot[] {
   const opp = opponentOf(g);
-  const opts = { makeAgent: makeAgentFor(profile, opp) };
+  const opts = { makeAgent: makeAgentFor(profile, opp, kind) };
   const game = g.game;
   const role = game.seatRoles[seat - 1];
   const out = replaySeat(game, seat, opts).map((o) => spotFromOutcome(o, player, profile, opp));
@@ -190,7 +196,7 @@ function runShard(a: Args): void {
     const res = replayGameFromDataset(rowOf.get(gid)!, ds);
     if (!res.ok) continue;
     const cache = new Map<string, DecisionOutcome | null>();
-    for (const [player, seat] of seats) for (const profile of PROFILES) spots.push(...replayJob(res.value, player, seat, profile, cache));
+    for (const [player, seat] of seats) for (const profile of PROFILES) spots.push(...replayJob(res.value, player, seat, profile, cache, a.agent));
   }
   fs.writeFileSync(a.shardOut!, JSON.stringify(spots));
 }
@@ -201,7 +207,7 @@ async function replayAll(a: Args, jobs: Job[]): Promise<PlayerSpot[]> {
   fs.writeFileSync(jobsFile, JSON.stringify(jobs));
   const started = Date.now();
   await Promise.all(Array.from({ length: a.workers }, (_, k) => new Promise<void>((resolve, reject) => {
-    const child = fork(process.argv[1], ['--dataset', a.dataset, '--jobs', jobsFile, '--shard', `${k}/${a.workers}`, '--shard-out', path.join(dir, `s${k}.json`)], {
+    const child = fork(process.argv[1], ['--dataset', a.dataset, '--agent', a.agent, '--jobs', jobsFile, '--shard', `${k}/${a.workers}`, '--shard-out', path.join(dir, `s${k}.json`)], {
       execArgv: process.execArgv, stdio: 'inherit',
     });
     child.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`shard ${k} exited ${code}`))));
@@ -222,12 +228,13 @@ function oneLine(e: DecisionExplanation): string {
   return t.length > 180 ? `${t.slice(0, 178)}…` : t;
 }
 
-function explainSpot(g: DatasetReplayGame, s: PlayerSpot): string {
+function explainSpot(g: DatasetReplayGame, s: PlayerSpot, kind: AgentKind): string {
   try {
     const game = g.game;
     const opp = opponentOf(g);
     const actor = s.actorSeat ?? s.seat;
-    const agent = makeAgentFor(s.profile, opp)(seatId(actor));
+    const actorRole = game.seatRoles[actor - 1];
+    const agent = makeAgentFor(s.profile, opp, kind)(seatId(actor), { role: actorRole, side: campOf(actorRole) });
     switch (s.type) {
       case 'team': case 'vote': {
         const idx = game.proposals.findIndex((p) => p.round === s.round && p.attempt === s.attempt);
@@ -318,6 +325,7 @@ function summaryMd(
   L.push('**策略層**：human = 真人桌會用的層（照該局開打前的桌上強度 S：S<38 弱、38–55 一般、≥55 強，S 不明算一般）；ai = 基準線（自我對打那一套）。真人桌的開關只改藍方讀人，紅方決策兩欄相同。', '');
   L.push('**異常票**（同數據分析 `abnormalVotes.ts`）：內黑 = 在隊上投反對、外白 = 不在隊上投贊成；只算第 1～4 次提議、票數對得上結果的提議（強制局沒有投票）。兩個方向都列。');
   L.push('**出任務**只算紅方而且牌可以確定的（任務 0 張失敗 → 成功；失敗張數 = 隊上紅方數 → 失敗）；藍方只能出成功，不列。**刺殺**：玩家是任何紅方的局都算（紅方一起討論），AI = 機器人坐刺客座位的選擇。', '');
+  if (meta.agent && meta.agent !== 'heuristic') L.push(`**human 欄的機器人**：${AGENT_KIND_ZH[meta.agent as AgentKind]}。`, '');
   if (Array.isArray(meta.roles)) L.push(`**只算這些角色的座位**：${(meta.roles as string[]).map((r) => ROLE_ZH[r] ?? r).join('、')}（玩家拿其他角色的局不比）。`, '');
   L.push('## 玩家與局數', '');
   L.push('| 輸入 | 正式名字 | 併進來的寫法 | 資料集裡的局 | 排除 | 無法嚴格重播 | 比對的局 | 桌層（弱／一般／強） |');
@@ -491,7 +499,7 @@ async function main(): Promise<void> {
           gameId: s.gameId, round: s.round, ...(s.attempt !== undefined ? { attempt: s.attempt } : {}), seat: s.seat, role: s.role,
           ...(s.actorSeat ? { actorSeat: s.actorSeat } : {}),
           human: s.human, agent: s.agent, humanZh: choiceZh(s, s.human), agentZh: choiceZh(s, s.agent), tier: s.tier,
-          reason: g.ok ? explainSpot(g.value, s) : '',
+          reason: g.ok ? explainSpot(g.value, s, a.agent) : '',
         };
       }),
     }));
@@ -506,8 +514,11 @@ async function main(): Promise<void> {
     gitSha,
     dataset: path.basename(a.dataset),
     datasetGames: ds.games.length,
+    agent: a.agent,
     profiles: {
-      human: '真人桌策略層：HeuristicAgent(id, _, _, PROFILE_OVERRIDES[opponentTypeOfTable({ humans, tableS: 該局開打前 S })])',
+      human: a.agent === 'heuristic'
+        ? '真人桌策略層：HeuristicAgent(id, _, _, PROFILE_OVERRIDES[opponentTypeOfTable({ humans, tableS: 該局開打前 S })])'
+        : `${AGENT_KIND_ZH[a.agent]}（桌層 = opponentTypeOfTable({ humans, tableS: 該局開打前 S })）`,
       ai: '基準線：HeuristicAgent(id)（DEFAULT_AGENT_TUNING）',
     },
     ...(a.roles ? { roles: a.roles } : {}),
@@ -523,7 +534,7 @@ async function main(): Promise<void> {
       const g = replays.get(s.gameId)!.res;
       if (!g.ok) return s;
       const ctx = spotContext(g.value.game, s);
-      const reason = a.dumpReasons && !s.match && s.profile === 'human' ? explainSpot(g.value, s) : undefined;
+      const reason = a.dumpReasons && !s.match && s.profile === 'human' ? explainSpot(g.value, s, a.agent) : undefined;
       return { ...s, tableS: g.value.s, date: g.value.date, ...(ctx ? { ctx } : {}), ...(reason !== undefined ? { reason } : {}) };
     });
     fs.writeFileSync(path.join(a.out, 'spots.json'), JSON.stringify({ meta, players: infos, spots: dump }));
