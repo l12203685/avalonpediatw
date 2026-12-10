@@ -61,6 +61,7 @@ import {
   isSimMirrorChat,
   simAutoRevealMinutes,
   simMirrorPair,
+  simMirrorPeer,
   simBeliefModelId,
   simRoomOf,
   simSessionTtlMs,
@@ -81,6 +82,7 @@ import {
   NO_SESSION_TEXT,
   RATE_LIMITED_TEXT,
   RESTORING_TEXT,
+  REVEAL_IN_FLIGHT_TEXT,
   restartLostText,
   endedNoticeText,
   endedText,
@@ -280,12 +282,21 @@ export interface SimSession {
    */
   shared?: boolean;
   /**
-   * 開題的時候這一間是鏡像的那一對（LINE 鏡像群 ↔ Discord 同步頻道）：那個 Discord 同步頻道（雜湊）。題目當時兩邊都看得到，
-   * 所以 Discord 的計時器可以把自動公布貼到那個頻道。沒有這一欄的 LINE 群組題目（開題時還沒有鏡像、或同步頻道後來換了）
-   * 只在 LINE 那邊自動公布：Discord 的計時器不會把一題那個頻道沒出現過的題目貼出來（2026-12-10 審查修正）。
-   * 只給自動公布用；選填，存檔裡也有。
+   * 鏡像的那一對（LINE 鏡像群 ↔ Discord 同步頻道）開的題目：開題那一則出現過的 Discord 同步頻道（雜湊）。
+   *   - 在同步頻道開的：開題時就記（題目就是貼在那裡）；
+   *   - 在 LINE 鏡像群開的：開題那一則**交給同步（ChatMirror.relayBotReply 回 true）之後**才記（SimReply.mirrored）。
+   * 自動公布只貼／只同步到有這一欄、而且對得上現在那個頻道的地方（2026-12-10 審查修正）：沒有這一欄的 LINE 群組題目
+   * （開題時還沒有鏡像、那一則沒交出去、同步頻道後來換了）只在 LINE 那邊自動公布——Discord 的計時器不貼，LINE 那一則公布
+   * 也不同步過去。只給自動公布用；選填，存檔裡也有。
    */
   mirrorDiscord?: string;
+  /**
+   * 同上，另一個方向：開題那一則出現過的 LINE 鏡像群（雜湊）。在 LINE 鏡像群開的開題時就記；在 Discord 同步頻道開的，
+   * 開題那一則排進 LINE 的回覆佇列（或交給 listen-bot）之後才記。在同步頻道開、沒有這一欄的題目只在 Discord 那邊自動公布：
+   * LINE 鏡像群的訊息不帶出公布，Discord 那一則公布也不排進 LINE（autoRevealShownInLine）。
+   * 「交出去」不等於「送到」：Discord 送出鏈之後逾時、LINE 回覆佇列在送出前伺服器重啟，這一層看不到（docs/SIMULATION.md 已知限制）。
+   */
+  mirrorLine?: string;
   /** 每次 commit 加一；過期的轉移不會蓋掉較新的狀態。 */
   version: number;
 }
@@ -326,7 +337,9 @@ export interface SimRequest {
 
 export type SimReplyKind =
   | 'start' | 'propose' | 'analyze' | 'assassinate' | 'interval' | 'read' | 'removed' | 'reveal' | 'end'
-  | 'usage' | 'no-session' | 'bank' | 'select' | 'rate-limited' | 'no-more' | 'help' | 'restoring' | 'feedback';
+  | 'usage' | 'no-session' | 'bank' | 'select' | 'rate-limited' | 'no-more' | 'help' | 'restoring' | 'feedback'
+  /** 這一題的自動公布正在送出（SimAutoReveal.begin 到 commit／failed 之間）：固定的一句話，不動題目。 */
+  | 'revealing';
 
 export interface SimReply {
   text: string;
@@ -351,32 +364,67 @@ export interface SimReply {
    * （「這個時段出過了」只記在記憶體，重啟後靠這個；dailyQuiz.ts startFor）。
    */
   closesQuiz?: string;
+  /**
+   * 鏡像那一對的開題回覆才有：這一則（題目）交給鏡像的另一邊之後呼叫（ChatMirror.relayBotReply／relaySimToPeer 回 true）。
+   * 記下題目在另一邊出現過（SimSession.mirrorDiscord／mirrorLine）；沒呼叫 = 自動公布不會貼／同步到另一邊。
+   * 不改版本（不擋住正在算的作答），會存檔。重複呼叫沒關係；題目已經換了一題就不動。
+   */
+  mirrored?: () => void;
 }
 
 /**
- * 自動公布的回覆（SimEngine.autoRevealFor）：送出去的前一刻看 stillDue()，送出去之後 commit()，一直送不出去就 giveUp()。
+ * 自動公布的回覆（SimEngine.autoRevealFor）：送出去的前一刻 begin()，送出去之後 commit()、沒送出去 failed()，
+ * 一直送不出去就 giveUp()。
  */
 export interface SimAutoReveal extends SimReply {
-  /** 現在還該公布這一題嗎：同一版、還到期、還是在大家都看得到的聊天室開的、沒有在關機、還沒貼過。只讀。 */
+  /** 現在還該公布這一題嗎：同一版、還到期、還是在大家都看得到的聊天室開的、沒有在關機、還沒貼過、沒有別人正在送。只讀。 */
   stillDue(): boolean;
+  /**
+   * 送出去的前一刻呼叫：stillDue() 而且沒有別人正在送這一題 → 認領這一題、回 true，之後一定要 commit()（送出去了）或
+   * failed()（沒送出去）。回 false = 不要送。認領記在記憶體（題目 key＋開題時間），跟聊天室排隊等多久（lockWaitMs）無關：
+   * 送出卡住超過排隊的上限時，這個聊天室的 Discord 計時器、LINE 訊息帶出的公布、/公布、/結束、作答（/派 /刺 /湖 /區間）、
+   * /分析 都看得到這一題正在公布——不會再送一次，指令回固定的一句「正在公布」，不動題目（2026-12-10 外部審查修正）。
+   * 認領最久算 AUTO_REVEAL_CLAIM_MAX_MS（送出的 promise 永遠不回來時不會把這一題永遠卡住）。
+   */
+  begin(): boolean;
+  /** 沒送出去：放掉認領（題目照舊開著）。commit() 之後、或沒認領過，呼叫沒有作用。 */
+  failed(): void;
+  /**
+   * 這一則公布要不要同步到鏡像的另一邊：這一題開題那一則在現在的另一邊出現過才要（SimSession.mirrorDiscord／mirrorLine
+   * 對得上現在設定的那個頻道／群組）。不是鏡像那一對 → false。
+   */
+  relayToPeer: boolean;
   /**
    * 這次開機，這一條路（呼叫 autoRevealFor 時的平台）不再自動公布這一題（題目照舊開著，等 /公布、/結束，或重啟後再試）。
    * Discord 放棄的只算在 Discord：鏡像那一對的題目，LINE 鏡像群的下一則訊息照樣帶出公布（2026-12-10 審查修正）。
    */
   giveUp(): void;
   /**
-   * 這一題的這一版（`key|開題時間|版本`，key 是雜湊過的）：呼叫端數「連續送失敗幾次」用。有人作答之後版本變了，
-   * 就是新的一個記號，次數從頭算。
+   * 這一題、這一次作答之後（`key|開題時間|最後一次作答的時間`，key 是雜湊過的）：呼叫端數「連續送失敗幾次」用。
+   * 有人再作答（/派 /刺 /湖 /區間）之後是新的一個記號，次數從頭算；/分析、打錯的指令不算作答，不會讓次數歸零
+   * （2026-12-10 外部審查修正：之前記號裡是版本，任何指令都會讓它歸零）。
    */
   attempt: string;
 }
 
+/** 自動公布的認領最久算多久（毫秒）：送出的 promise 永遠不回來時，這一題不會永遠卡在「正在公布」。 */
+export const AUTO_REVEAL_CLAIM_MAX_MS = 5 * 60 * 1000;
+
 /**
  * Discord 的計時器可不可以把這一題的自動公布貼到這個頻道。題目算在 Discord 頻道那一間的：就是那個頻道（聊天室雜湊對得上才會問到這裡）。
- * 題目算在 LINE 群組那一間的（鏡像那一對）：開題時就同步到這個頻道才可以（SimSession.mirrorDiscord）。
+ * 題目算在 LINE 群組那一間的（鏡像那一對）：開題那一則在這個頻道出現過才可以（SimSession.mirrorDiscord）。
  */
 export function autoRevealShownInDiscord(s: Pick<SimSession, 'chatKey' | 'mirrorDiscord'>, channelId: string): boolean {
   return !s.chatKey.startsWith('line:') || s.mirrorDiscord === simIdHash(channelId);
+}
+
+/**
+ * LINE 群組的訊息可不可以帶出這一題的自動公布（聊天室雜湊對得上才會問到這裡）。不是鏡像那一對開的題目（兩欄都沒有）：可以。
+ * 鏡像那一對開的：開題那一則在這個群組出現過才可以（SimSession.mirrorLine；在 Discord 同步頻道開、沒交給 LINE 的不可以）。
+ */
+export function autoRevealShownInLine(s: Pick<SimSession, 'mirrorDiscord' | 'mirrorLine'>, groupId: string): boolean {
+  if (s.mirrorLine === undefined) return s.mirrorDiscord === undefined;
+  return s.mirrorLine === simIdHash(groupId);
 }
 
 /** 每日思考題開什麼題（dailyQuiz.ts）：2-5（midRound 2）或湖中題（前一局幾張失敗；null = 不限）。 */
@@ -917,22 +965,28 @@ export class SimEngine {
    */
   private readonly discordChats = new Map<string, string>();
   /**
-   * 自動公布對不到對局的題目（重啟後那一局已經不在題庫裡）：`key|開題時間|版本`。記下來之後不再算「到期」——不擋住同一個聊天室
-   * 後面的題目、不佔計時器每一輪的名額；題目照舊開著，本人打指令時照舊講明沒能接回來。題目一變（版本）或換了一題就不算跳過。
-   * 只在記憶體，最多 AUTO_REVEAL_SKIPPED_MAX 筆。
+   * 自動公布對不到對局的題目（重啟後那一局已經不在題庫裡）、公布算不出來的題目：記號見 skipKeyOf（`key|開題時間|最後一次作答的時間`）。
+   * 記下來之後不再算「到期」——不擋住同一個聊天室後面的題目、不佔計時器每一輪的名額；題目照舊開著，本人打指令時照舊講明
+   * 沒能接回來。有人再作答或換了一題就不算跳過。只在記憶體，最多 AUTO_REVEAL_SKIPPED_MAX 筆。
    */
   private readonly autoRevealSkipped = new Set<string>();
   /**
-   * Discord 那條路送了幾次都送不出去、這次開機不再試的題目（`key|開題時間|版本`）。只有 Discord 的計時器看這個
+   * Discord 那條路送了幾次都送不出去、這次開機不再試的題目（記號見 skipKeyOf）。只有 Discord 的計時器看這個
    * （autoRevealDiscordTargets、平台是 discord 的 autoRevealFor／stillDue）；LINE 那條路不看——鏡像那一對的題目，
    * Discord 貼不出去不該讓 LINE 鏡像群也收不到公布（2026-12-10 審查修正）。只在記憶體，最多 AUTO_REVEAL_SKIPPED_MAX 筆。
    */
   private readonly autoRevealDiscordGaveUp = new Set<string>();
   /**
-   * 自動公布已經貼出去的題目（`key|開題時間|版本`，commit 一開始就記）：commit 中途出錯、題目沒關掉，也不會每分鐘再貼一次
-   * （2026-12-10 審查修正）。只在記憶體，最多 AUTO_REVEAL_SENT_MAX 筆；題目之後有人動過（版本變了）就照新的期限重新算。
+   * 自動公布已經貼出去的題目（記號見 skipKeyOf，commit 一開始就記）：commit 中途出錯、題目沒關掉，也不會每分鐘再貼一次
+   * （2026-12-10 審查修正）。只在記憶體，最多 AUTO_REVEAL_SENT_MAX 筆；題目之後有人再作答就照新的期限重新算。
    */
   private readonly autoRevealSent = new Set<string>();
+  /**
+   * 正在送出的自動公布（SimAutoReveal.begin 到 commit／failed）：`題目 key|開題時間` → 認領的時間。只在記憶體。
+   * 跟聊天室的隊伍（withLock，最久等 lockWaitMs）分開：送出卡住、後面的指令等不及先跑了，也看得到這一題正在公布
+   * （autoRevealClaimed：不再送一次、指令不動這一題）。超過 AUTO_REVEAL_CLAIM_MAX_MS 的認領不算。
+   */
+  private readonly autoRevealFlights = new Map<string, number>();
   /** 自動公布送了幾次都送不出去、這次開機不再試的題目數（狀態頁；重啟後歸零、會再試）。 */
   private autoRevealGaveUp = 0;
 
@@ -978,7 +1032,9 @@ export class SimEngine {
   autoRevealDueCount(): number {
     const due = this.dueShared();
     if (this.autoRevealDiscordGaveUp.size === 0) return due.length;
-    return due.filter((s) => s.chatKey.startsWith('line:') || !this.autoRevealDiscordGaveUp.has(this.skipKeyOf(s))).length;
+    // LINE 那條路會公布的：算在 LINE 群組那一間、而且開題那一則在 LINE 那邊出現過（在同步頻道開、沒交給 LINE 的不會）。
+    const lineSide = (s: SimSession): boolean => s.chatKey.startsWith('line:') && (s.mirrorLine !== undefined || s.mirrorDiscord === undefined);
+    return due.filter((s) => lineSide(s) || !this.autoRevealDiscordGaveUp.has(this.skipKeyOf(s))).length;
   }
 
   /** 這次開機有幾題自動公布一直送不出去、不再試了（狀態頁用；只有數字）。 */
@@ -986,20 +1042,35 @@ export class SimEngine {
     return this.autoRevealGaveUp;
   }
 
-  private skipKeyOf(s: SimSession): string {
-    return `${s.key}|${s.startedAt}|${s.version}`;
+  /**
+   * 跳過／放棄／貼過的記號：`key|開題時間|最後一次作答的時間`。有人再作答（期限重新算）才是新的記號；/分析、打錯的指令
+   * 只動版本和 lastActiveAt，不會讓「送了 5 次不再試」「已經貼過」歸零（2026-12-10 外部審查修正：之前記號裡是版本）。
+   */
+  private skipKeyOf(s: Pick<SimSession, 'key' | 'startedAt' | 'answeredAt'>): string {
+    return `${s.key}|${s.startedAt}|${s.answeredAt ?? 0}`;
+  }
+
+  private flightKeyOf(s: Pick<SimSession, 'key' | 'startedAt'>): string {
+    return `${s.key}|${s.startedAt}`;
+  }
+
+  /** 這一題的自動公布正在送出（有人認領了、還沒 commit／failed，而且認領還沒超過 AUTO_REVEAL_CLAIM_MAX_MS）。只讀。 */
+  private autoRevealClaimed(s: Pick<SimSession, 'key' | 'startedAt'>): boolean {
+    if (this.autoRevealFlights.size === 0) return false;
+    const at = this.autoRevealFlights.get(this.flightKeyOf(s));
+    return at !== undefined && this.now() - at < AUTO_REVEAL_CLAIM_MAX_MS;
   }
 
   /**
-   * 到期、會自動公布的題目（期限早的在前）：`shared` 的，扣掉對不到對局而跳過的、已經貼出去的。兩個平台都看這個。
+   * 到期、會自動公布的題目（期限早的在前）：`shared` 的，扣掉對不到對局而跳過的、已經貼出去的、正在送出的。兩個平台都看這個。
    * `quizOnly`：只看每日題。Discord 送不出去而放棄的不在這裡扣（dueDiscord）。
    */
   private dueShared(chatKey?: string, quizOnly = false): SimSession[] {
     const due = this.store.dueForReveal(this.now(), this.autoRevealMs, chatKey);
-    if (this.autoRevealSkipped.size === 0 && this.autoRevealSent.size === 0 && !quizOnly) return due;
+    if (this.autoRevealSkipped.size === 0 && this.autoRevealSent.size === 0 && this.autoRevealFlights.size === 0 && !quizOnly) return due;
     return due.filter((s) => {
       const mark = this.skipKeyOf(s);
-      return !this.autoRevealSkipped.has(mark) && !this.autoRevealSent.has(mark) && (!quizOnly || !!s.quiz);
+      return !this.autoRevealSkipped.has(mark) && !this.autoRevealSent.has(mark) && !this.autoRevealClaimed(s) && (!quizOnly || !!s.quiz);
     });
   }
 
@@ -1011,12 +1082,13 @@ export class SimEngine {
   }
 
   /**
-   * 這個聊天室、這一條路（平台）現在該自動公布的題目。LINE：dueShared。Discord：扣掉 Discord 放棄的，
-   * 而且題目要在這個頻道出現過（autoRevealShownInDiscord）。
+   * 這個聊天室、這一條路（平台）現在該自動公布的題目。LINE：dueShared，而且題目要在這個群組出現過（autoRevealShownInLine：
+   * 在 Discord 同步頻道開、開題那一則沒交給 LINE 的不算）。Discord：扣掉 Discord 放棄的，而且題目要在這個頻道出現過
+   * （autoRevealShownInDiscord）。
    */
   private dueFor(req: Pick<SimRequest, 'platform' | 'chatId'>, quizOnly = false): SimSession[] {
     const chatKey = chatKeyFor(req);
-    if (req.platform !== 'discord') return this.dueShared(chatKey, quizOnly);
+    if (req.platform !== 'discord') return this.dueShared(chatKey, quizOnly).filter((s) => autoRevealShownInLine(s, req.chatId));
     return this.dueDiscord(chatKey, quizOnly).filter((s) => autoRevealShownInDiscord(s, req.chatId));
   }
 
@@ -1110,23 +1182,68 @@ export class SimEngine {
       }
       const full: SimRequest = { platform: req.platform, chatId: req.chatId, shared: true };
       const target = { key: session.key, session, coAnswer: false };
-      const reply = await this.reveal(game, target, bank.records.get(session.game), full, bank.names?.get(session.game), undefined, bank, {
-        minutes: this.autoRevealMinutes(),
-      });
-      const commit = reply.commit;
       const mark = this.skipKeyOf(session);
-      const unchanged = (): SimSession | null => {
-        const current = this.store.get(session.key, this.now());
-        return current && current.version === session.version && current.startedAt === session.startedAt ? current : null;
+      let reply: SimReply;
+      try {
+        reply = await this.reveal(game, target, bank.records.get(session.game), full, bank.names?.get(session.game), undefined, bank, {
+          minutes: this.autoRevealMinutes(),
+        });
+      } catch (err) {
+        // 這一題的公布算不出來（不該發生）：這次開機不再試這一題、看下一題——不然每一輪都卡在最早的這一題，
+        // 同一個聊天室後面到期的題目永遠輪不到（2026-12-10 外部審查修正）。題目照舊開著，等 /公布、/結束。
+        if (!this.autoRevealSkipped.has(mark)) {
+          capped(this.autoRevealSkipped, mark, AUTO_REVEAL_SKIPPED_MAX);
+          this.autoRevealGaveUp += 1;
+        }
+        console.warn(`[sim] auto reveal could not build one reply, skipping it (${err instanceof Error ? err.name : typeof err})`);
+        continue;
+      }
+      const commit = reply.commit;
+      const flight = this.flightKeyOf(session);
+      /** 這一則認領了這一題（begin 回 true 之後、commit／failed 之前）。 */
+      let mine = false;
+      let mineAt = 0;
+      const release = (): void => {
+        if (!mine) return;
+        mine = false;
+        // 認領過期之後被別人重新認領了（時間不同）就不動別人的那一筆。
+        if (this.autoRevealFlights.get(flight) === mineAt) this.autoRevealFlights.delete(flight);
       };
+      const sameQuestion = (): SimSession | null => {
+        const current = this.store.get(session.key, this.now());
+        return current && current.startedAt === session.startedAt ? current : null;
+      };
+      const unchanged = (): SimSession | null => {
+        const current = sameQuestion();
+        return current && current.version === session.version ? current : null;
+      };
+      const stillDue = (): boolean => {
+        if (!this.autoRevealReady() || this.autoRevealSent.has(mark) || this.autoRevealSkipped.has(mark)) return false;
+        if (discord && this.autoRevealDiscordGaveUp.has(mark)) return false;
+        // 別人（另一條路、上一輪卡住的送出）正在送這一題：不送。
+        if (!mine && this.autoRevealClaimed(session)) return false;
+        const current = unchanged();
+        return !!current && current.shared === true && autoRevealAt(current, this.autoRevealMs) <= this.now();
+      };
+      // 這一則公布要不要同步到鏡像的另一邊：開題那一則在現在的另一邊出現過才要。
+      const peer = simMirrorPeer(req);
+      const relayToPeer = !!peer
+        && (peer.platform === 'discord' ? session.mirrorDiscord : session.mirrorLine) === simIdHash(peer.chatId);
       return {
         ...reply,
-        stillDue: (): boolean => {
-          if (!this.autoRevealReady() || this.autoRevealSent.has(mark) || this.autoRevealSkipped.has(mark)) return false;
-          if (discord && this.autoRevealDiscordGaveUp.has(mark)) return false;
-          const current = unchanged();
-          return !!current && current.shared === true && autoRevealAt(current, this.autoRevealMs) <= this.now();
+        stillDue,
+        relayToPeer,
+        begin: (): boolean => {
+          if (mine) return true;
+          if (!stillDue()) return false;
+          mineAt = this.now();
+          this.autoRevealFlights.delete(flight);
+          this.autoRevealFlights.set(flight, mineAt);
+          trimOldest(this.autoRevealFlights, AUTO_REVEAL_SKIPPED_MAX);
+          mine = true;
+          return true;
         },
+        failed: release,
         attempt: mark,
         giveUp: (): void => {
           // Discord 放棄的只記在 Discord 自己那一份：LINE 那條路（鏡像群的下一則訊息）照樣公布。
@@ -1136,7 +1253,8 @@ export class SimEngine {
           this.autoRevealGaveUp += 1;
         },
         commit: (): void => {
-          // 已經貼出去了：不管下面順不順利，這一題（這一版）不會再貼第二次。
+          const claimed = mine;
+          // 已經貼出去了：不管下面順不順利，這一題不會再貼第二次（有人再作答、期限重新算之後才是新的）。
           capped(this.autoRevealSent, mark, AUTO_REVEAL_SENT_MAX);
           const before = this.counts.reveals;
           try {
@@ -1144,20 +1262,41 @@ export class SimEngine {
           } catch (err) {
             // commit 中途出錯：公布已經貼出去了，這一題沒被別人動過的話還是關掉、存檔（不然會一直開著）。
             try {
-              if (unchanged()) this.store.delete(session.key);
+              if (claimed ? sameQuestion() : unchanged()) this.store.delete(session.key);
             } catch {
               // 關不掉就留著：上面記過了，不會再貼。
             }
             this.persistSoon();
             throw err;
+          } finally {
+            release();
           }
-          if (this.counts.reveals <= before) return;
+          if (this.counts.reveals <= before) {
+            // 版本對不上、commit 沒有套用。認領過的（begin 之後才送）：答案已經貼出去了，同一題（同一個開題時間）還開著就關掉、
+            // 存檔——送出的那幾秒裡不管是誰動了版本，這一題都不會留著 20 分鐘後再公布一次（2026-12-10 外部審查修正）。
+            // 沒認領過的（呼叫端沒有 begin）：照舊不算，題目留著。
+            if (!claimed || !sameQuestion()) return;
+            this.store.delete(session.key);
+            this.counts.reveals += 1;
+          }
           this.counts.autoReveals += 1;
           this.persistSoon();
         },
       };
     }
     return null;
+  }
+
+  /**
+   * 鏡像那一對：開題那一則交給另一邊了（SimReply.mirrored）→ 記在題目上（就地改、不加版本：正在算的作答照常 commit；
+   * 排一次存檔）。題目不在了、已經換成另一題（開題時間不同）、不是 `shared` → 不動。
+   */
+  private noteMirrored(key: string, startedAt: number, side: Pick<SimSession, 'mirrorDiscord' | 'mirrorLine'>): void {
+    const current = this.store.get(key, this.now());
+    if (!current || current.startedAt !== startedAt || current.shared !== true) return;
+    if (current.mirrorDiscord === (side.mirrorDiscord ?? current.mirrorDiscord) && current.mirrorLine === (side.mirrorLine ?? current.mirrorLine)) return;
+    Object.assign(current, side);
+    this.opts.persistence?.touch(true);
   }
 
   /** 馬上寫一次存檔（不等、不丟錯；關機中也寫得進去）。這一次寫失敗的話，SimPersistence.writeNow 會照平常的排程再試。 */
@@ -1514,6 +1653,11 @@ export class SimEngine {
     }
     // 開題和 /模擬 的用法只看自己的題目（targetFor 對非後續指令回的就是自己的）。
     if (cmd.kind === 'start') return this.start(cmd, req, ownKey, session, now);
+    // 這一題的自動公布正在送出（autoRevealFor 的 begin 到 commit／failed；送出卡住、這個指令等不及隊伍先跑了才會遇到）：
+    // 不作答、不公布第二次、不結束、不動版本，只回固定的一句（2026-12-10 外部審查修正）。
+    if (session && this.autoRevealClaimed(session)) {
+      return { text: REVEAL_IN_FLIGHT_TEXT, kind: 'revealing', commit: NOOP, sessionOpen: true };
+    }
     if (cmd.kind === 'removed') {
       return this.reply(removedCommandText(cmd.command), 'removed', t, now, () => { this.counts.usage += 1; });
     }
@@ -1679,6 +1823,9 @@ export class SimEngine {
         const current = this.store.get(session.key, this.now());
         // 這段回覆算出來之後，這一題已經變了（呼叫端沒有用 withLock 時才可能）：不再套用，也不計數。
         if (!current || current.version !== session.version) return;
+        // 回覆算好之後、commit 之前，這一題的自動公布開始送了（認領）：不套用——公布的內容已經定了，這一次不算進去；
+        // 也不動版本，公布送完照常把題目關掉。
+        if (this.autoRevealClaimed(current)) return;
         count();
         if (coAnswer) this.counts.coAnswers += 1;
         this.store.set({
@@ -1760,16 +1907,29 @@ export class SimEngine {
           ...(lakeBranchApplies(game, { decision: picked.decision, seat: picked.seat }) ? { lakeBranch: true } : {}),
         });
     if (quiz) text = quizStartText(quiz.label, text, req.platform, !!quiz.asked);
+    // 開題的時候這一間是不是鏡像的那一對：題目在哪一邊出現過（SimSession.mirrorDiscord／mirrorLine）。開題的這一邊開題時就記；
+    // 另一邊等這一則交給同步之後才記（SimReply.mirrored）。自動公布只貼／只同步到題目出現過的地方。
+    const mirrorPair = req.shared && isSimMirrorChat(req) ? simMirrorPair() : null;
+    const discordSide = mirrorPair ? { mirrorDiscord: simIdHash(mirrorPair.discordChannelId) } : {};
+    const lineSide = mirrorPair ? { mirrorLine: simIdHash(mirrorPair.lineGroupId) } : {};
+    const hereSide: Pick<SimSession, 'mirrorDiscord' | 'mirrorLine'> = req.platform === 'discord' ? discordSide : lineSide;
+    const peerSide: Pick<SimSession, 'mirrorDiscord' | 'mirrorLine'> = req.platform === 'discord' ? lineSide : discordSide;
     if (sameOpen && previous) {
-      return { text: `${stillOpenText(exerciseId, answererCount(previous))}\n${text}`, kind: 'start', sessionOpen: true, commit: NOOP };
+      return {
+        text: `${stillOpenText(exerciseId, answererCount(previous))}\n${text}`,
+        kind: 'start',
+        sessionOpen: true,
+        commit: NOOP,
+        // 題目再貼了一次：這一則交給另一邊的話，題目也算在另一邊出現過。
+        ...(mirrorPair ? { mirrored: (): void => { this.noteMirrored(key, previous.startedAt, peerSide); } } : {}),
+      };
     }
     const role = game.seatRoles[picked.seat - 1];
-    // 開題的時候這一間是不是鏡像的那一對（自動公布只貼到題目出現過的 Discord 頻道，SimSession.mirrorDiscord）。
-    const mirrorPair = isSimMirrorChat(req) ? simMirrorPair() : null;
     return {
       text,
       kind: 'start',
       sessionOpen: true,
+      ...(mirrorPair ? { mirrored: (): void => { this.noteMirrored(key, now, peerSide); } } : {}),
       commit: (): void => {
         this.store.noteServed(game.id, spotKeyOf(game.id, picked.decision, picked.assassin, lakeSpot?.lake).slice(game.id.length + 1), chatKeyFor(req), now);
         this.store.set({
@@ -1791,8 +1951,8 @@ export class SimEngine {
           ...(cmd.player !== undefined ? { player: true } : {}),
           // 在大家都看得到回覆的聊天室開的：只有這種題目會自動公布（SimSession.shared）。
           ...(req.shared ? { shared: true } : {}),
-          // 鏡像那一對：記下開題時同步到哪個 Discord 頻道（雜湊），Discord 的計時器只把自動公布貼到題目出現過的頻道。
-          ...(req.shared && mirrorPair ? { mirrorDiscord: simIdHash(mirrorPair.discordChannelId) } : {}),
+          // 鏡像那一對：開題的這一邊先記（雜湊）；另一邊等開題那一則交給同步之後才記（上面的 mirrored）。
+          ...hereSide,
           startedAt: now,
           lastActiveAt: now,
           version: (previous?.version ?? 0) + 1,

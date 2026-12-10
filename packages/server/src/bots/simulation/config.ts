@@ -186,9 +186,11 @@ export function simRoomOf(chat: SimChat, env: NodeJS.ProcessEnv = process.env): 
  * LINE 那邊本來就看得到，回覆也要貼過去（站長 2026-12-02）。discordCommand.ts 照舊從那裡 export。
  */
 export function simReplyIsPublic(channelId: string | null | undefined, env: NodeJS.ProcessEnv = process.env): boolean {
+  // 沒有頻道 id（空字串、null）一律不算公開（2026-12-10 外部審查修正：之前名單是空的時候這裡回 true）。
+  if (!channelId) return false;
   const ids = simDiscordPublicChannelIds(env);
   if (ids.size === 0) return true;
-  return !!channelId && (ids.has(channelId) || isSimMirrorChat({ platform: 'discord', chatId: channelId }, env));
+  return ids.has(channelId) || isSimMirrorChat({ platform: 'discord', chatId: channelId }, env);
 }
 
 /**

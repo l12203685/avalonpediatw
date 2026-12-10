@@ -31,9 +31,8 @@ let dailyQuiz: DailyQuiz | null = null;
 /** 每日思考題（dailyQuiz.ts）：LINE 的回覆、Discord 的計時器都用這一個。 */
 export function getDailyQuiz(): DailyQuiz {
   // 鏡像的那一對（站長 2026-12-02）：一邊出的題也貼到另一邊（mirrorRelay.ts）。
-  dailyQuiz ??= new DailyQuiz(getSimEngine, dailyQuizConfig, Date.now, (origin, chatId, text) => {
-    void relaySimToPeer({ origin, chatId, text });
-  });
+  // 回 relaySimToPeer 的結果（true = 交給另一邊了）：DailyQuiz 照這個記下題目在另一邊出現過（SimReply.mirrored）。
+  dailyQuiz ??= new DailyQuiz(getSimEngine, dailyQuizConfig, Date.now, (origin, chatId, text) => relaySimToPeer({ origin, chatId, text }));
   return dailyQuiz;
 }
 

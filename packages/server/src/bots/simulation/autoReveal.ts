@@ -26,10 +26,15 @@
  *   - 送出去的前一刻（在這個頻道的隊伍裡）再看一次這一題：同一版、還到期、還是公開聊天室開的才送（SimAutoReveal.stillDue）；
  *   - 貼出去之後 commit 出錯，也不會下一分鐘再貼一次（引擎記得貼過了，session.ts）；
  *   - 同一題送了 AUTO_REVEAL_MAX_SEND_FAILS 次都送不出去（頻道刪了、機器人被拿掉發言權限）→ 這次開機 Discord 不再試這一題
- *     （不擋住後面的題目；狀態頁 autoReveal.gaveUp 只有數字），重啟後會再試；那一題有人再作答（版本變了）次數從頭算；
- *     只算在 Discord 這條路：鏡像那一對的題目，LINE 鏡像群的下一則訊息照樣帶出公布；
- *   - 鏡像那一對：只把開題時就同步到這個頻道的題目貼到同步頻道（SimSession.mirrorDiscord）；開題時還沒有鏡像的
- *     LINE 群組題目只在 LINE 那邊公布；
+ *     （不擋住後面的題目；狀態頁 autoReveal.gaveUp 只有數字），重啟後會再試；那一題有人再作答（/派 /刺 /湖 /區間）次數從頭算，
+ *     /分析、打錯的指令不算；只算在 Discord 這條路：鏡像那一對的題目，LINE 鏡像群的下一則訊息照樣帶出公布；
+ *   - 鏡像那一對：公布只貼／只同步到開題那一則出現過的地方（SimSession.mirrorDiscord／mirrorLine；在哪一邊開的開題時就記，
+ *     另一邊等開題那一則交給同步之後才記）。LINE 群組開、沒交到同步頻道的題目只在 LINE 那邊公布（計時器不貼、LINE 那一則
+ *     公布也不同步過去）；同步頻道開、沒交給 LINE 的題目只在 Discord 那邊公布（LINE 的訊息不帶出公布、也不排進 LINE）；
+ *   - 送出的那段時間認領這一題（SimAutoReveal.begin → commit／failed，記憶體，跟排隊等多久無關）：送出卡住超過排隊上限時，
+ *     另一條路不會再送一次，這一題的指令只回「正在公布」；送完之後這一題一定關掉（中間版本被動過也一樣）；
+ *   - 圖附不上去改送文字只在 Discord 明確拒絕時（4xx）；逾時、連線中斷不再補送文字（那一則可能已經貼出去了）；
+ *   - 一題的公布算不出來：這次開機跳過這一題，不擋住同一個聊天室後面的題目；
  *   - 開始關機之後不接著貼每日題（來不及存檔，新的那台會再貼一次）；
  *   - 哪些聊天室可以自動公布只問一個地方：config.ts simAutoRevealChatAllowed（之後要做逐群 opt-in 名單就改那裡）。
  * 記錄只寫固定文字和錯誤種類，不寫聊天室、使用者、題目內容。
@@ -58,8 +63,20 @@ export const AUTO_REVEAL_MAX_CANDIDATES = 2000;
 export type AutoRevealSend = (channelId: string, text: string, png?: Buffer) => Promise<boolean | 'text'>;
 
 /**
- * 先連圖一起送；送不出去（頻道不能附檔、圖太大、上傳失敗）就只送文字再試一次（圖是附帶的，跟 ChatMirror 送圖一樣）。
- * `post(withPng)` 送不出去就丟錯。回 true = 照原樣送出去了；'text' = 只送了文字；兩次都失敗 → 丟第二次的錯。
+ * 這個錯是不是「Discord 明確拒絕了這一則」（一定沒貼出去）：錯誤上有 HTTP 狀態碼 4xx（discord.js 的 DiscordAPIError／HTTPError
+ * 都有 `status`：不能附檔 403、圖太大 413、內容不對 400…），408（逾時）不算。逾時、連線中斷、被中止、5xx、看不出來的錯
+ * 都**不算**——那一則可能已經貼出去了，只是回應沒回來。
+ */
+export function definitelyNotPosted(err: unknown): boolean {
+  const status = (err as { status?: unknown } | null | undefined)?.status;
+  return typeof status === 'number' && Number.isInteger(status) && status >= 400 && status < 500 && status !== 408;
+}
+
+/**
+ * 先連圖一起送；Discord 明確拒絕（頻道不能附檔、圖太大；definitelyNotPosted）就只送文字再試一次（圖是附帶的）。
+ * 其他的錯（逾時、連線中斷…）不再送文字、直接丟出去：連圖的那一則可能已經貼出去了，馬上再送一則文字會貼兩次
+ * （2026-12-10 外部審查修正）；呼叫端當作沒送出去，照平常的 10 分鐘後再試。
+ * `post(withPng)` 送不出去就丟錯。回 true = 照原樣送出去了；'text' = 只送了文字；文字也失敗 → 丟那一次的錯。
  */
 export async function postWithPngFallback(hasPng: boolean, post: (withPng: boolean) => Promise<void>): Promise<true | 'text'> {
   if (!hasPng) {
@@ -70,6 +87,7 @@ export async function postWithPngFallback(hasPng: boolean, post: (withPng: boole
     await post(true);
     return true;
   } catch (err) {
+    if (!definitelyNotPosted(err)) throw err;
     console.warn(`[sim] auto reveal image not sent, sending text only (${errName(err)})`);
   }
   await post(false);
@@ -235,17 +253,20 @@ export class DiscordAutoReveal {
         }
       }
       // 送出去的前一刻再看一次（算回覆、畫圖要幾秒）：伺服器開始關機了（送了來不及存檔，新的那台會再公布一次）、
-      // 這一題被動過（有人作答、/公布、/結束、存檔合併進別台的變動）、不再到期 → 不送，題目照舊。
-      if (!reply.stillDue()) return false;
+      // 這一題被動過（有人作答、/公布、/結束、存檔合併進別台的變動）、不再到期、別人正在送 → 不送，題目照舊。
+      // 可以送就認領這一題（begin）：送出的這段時間這一題算「正在公布」，到 commit／failed 為止，跟排隊等多久無關——
+      // 送出卡住超過排隊的上限，後面的指令、LINE 那條路也不會動這一題、不會再送一次（SimAutoReveal.begin）。
+      if (!reply.begin()) return false;
       let sent: boolean | 'text' = false;
       try {
         sent = await send(channelId, reply.text, png);
       } catch (err) {
         console.warn(`[sim] auto reveal send failed (${errName(err)})`);
       }
-      // 這一題的這一版：有人作答之後（版本變了）是新的記號，連續失敗的次數從頭算。
+      // 這一題、這一次作答之後：有人再作答（/派 /刺 /湖 /區間）是新的記號，連續失敗的次數從頭算；/分析、打錯的指令不算。
       const failKey = reply.attempt;
       if (!sent) {
+        reply.failed();
         this.retryAt.set(channelId, now + AUTO_REVEAL_RETRY_MS);
         const fails = (this.sendFails.get(failKey) ?? 0) + 1;
         this.sendFails.delete(failKey);
@@ -275,7 +296,15 @@ export class DiscordAutoReveal {
         console.error(`[sim] auto reveal commit failed (${errName(err)})`);
       }
       // 同步頻道：也排進 LINE 鏡像群（回覆佇列，不花推播額度）；其他頻道什麼都不做。在每日題之前，順序才對。
-      await (this.deps.relay ?? relaySimToPeer)({ origin: 'discord', chatId: channelId, text: reply.text, ...(png ? { png } : {}) });
+      // 只有開題那一則交給過 LINE 鏡像群的題目才排（SimAutoReveal.relayToPeer：題目沒在 LINE 那邊出現過就不把答案送過去）。
+      // 同步出錯不影響已經貼出去的公布、後面的每日題。
+      if (reply.relayToPeer) {
+        try {
+          await (this.deps.relay ?? relaySimToPeer)({ origin: 'discord', chatId: channelId, text: reply.text, ...(png ? { png } : {}) });
+        } catch (err) {
+          console.warn(`[sim] auto reveal relay failed (${errName(err)})`);
+        }
+      }
       // 接著貼每日題：伺服器這時開始關機了就不貼（新開的題目來不及存檔，新的那台會再貼一次；它的計時器會照常出題）。
       if (reply.closes && engine.autoRevealAllowed()) {
         const afterClose = this.deps.afterClose

@@ -156,8 +156,12 @@ export class DailyQuiz {
     private readonly engine: () => SimEngine,
     private readonly config: () => DailyQuizConfig = dailyQuizConfig,
     private readonly now: () => number = Date.now,
-    /** 題目已經在 `origin` 這一邊送出：貼到鏡像的另一邊（不是鏡像的聊天室什麼都不做；mirrorRelay.ts）。不會丟錯。 */
-    private readonly relay: (origin: SimPlatform, chatId: string, text: string) => void = () => undefined,
+    /**
+     * 題目已經在 `origin` 這一邊送出：貼到鏡像的另一邊（不是鏡像的聊天室什麼都不做；mirrorRelay.ts）。不會丟錯。
+     * 回 true（或 resolve 成 true）= 交給另一邊了：這時才記下題目在另一邊出現過（SimReply.mirrored；自動公布只貼／只同步到
+     * 出現過的地方）。沒回東西 = 當作沒交出去。
+     */
+    private readonly relay: (origin: SimPlatform, chatId: string, text: string) => unknown = () => undefined,
   ) {}
 
   /** 「出過了」記在哪一間：鏡像的那一對是同一間。 */
@@ -190,9 +194,11 @@ export class DailyQuiz {
     return [...ids];
   }
 
-  private relayed(origin: SimPlatform, chatId: string, text: string): void {
+  private relayed(origin: SimPlatform, chatId: string, text: string, mirrored?: () => void): void {
     try {
-      this.relay(origin, chatId, text);
+      const handed: unknown = this.relay(origin, chatId, text);
+      if (!mirrored || handed === undefined) return;
+      void Promise.resolve(handed).then((ok) => { if (ok === true) mirrored(); }).catch(() => undefined);
     } catch {
       // 另一邊送不出去不影響這一邊。
     }
@@ -240,7 +246,7 @@ export class DailyQuiz {
         text: r.text,
         delivered: (): void => {
           r.commit();
-          this.relayed('line', groupId, r.text);
+          this.relayed('line', groupId, r.text, r.mirrored);
         },
         failed: (): void => undefined,
       }];
@@ -273,7 +279,7 @@ export class DailyQuiz {
       const r = await this.startFor('discord', channelId, closedQuiz ? { closedQuiz } : {});
       if (!r || !(await send(r.text))) return false;
       r.commit();
-      this.relayed('discord', channelId, r.text);
+      this.relayed('discord', channelId, r.text, r.mirrored);
       return true;
     } catch (err) {
       console.warn(`[sim] daily quiz (discord after reveal) failed (${err instanceof Error ? err.name : typeof err})`);
@@ -291,7 +297,7 @@ export class DailyQuiz {
           if (r && (await send(channelId, r.text))) {
             r.commit();
             sent += 1;
-            this.relayed('discord', channelId, r.text);
+            this.relayed('discord', channelId, r.text, r.mirrored);
           }
         });
       } catch (err) {
