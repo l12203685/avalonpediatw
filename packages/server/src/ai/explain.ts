@@ -40,9 +40,10 @@ import { clearInfo97, infoText97, lastInfo97 } from './info/core97';
 import { scoreAssassinCandidates } from './assassin/AssassinModel';
 import { adjustedProbabilities, doomedTierCandidates, tierCandidates, visibleRedEvidence } from './assassin/VisibleRedProposals';
 import {
-  type PlainKind, type PlainReason, plainAlliesOn, plainKnow, plainMismatch, plainReadMerlin, plainReadRed, plainRuleText,
-  plainScored, plainSeat, plainSeats, plainTeamCompare, unknownTeamSteps, voteKindTxt, leanTxt, chengTxt,
+  type PlainKind, type PlainReason, type SeatWhy, plainActionTxt, plainAlliesOn, plainKnow, plainMismatch, plainReadMerlin, plainReadRed, plainRuleText,
+  plainScored, plainSeat, plainSeats, plainTeamCompare, unknownTeamSteps, voteKindTxt, chengTxt,
 } from './explainPlain';
+import { BayesEvidence, certaintyDrivers, eventZh } from './explainEvidence';
 
 export type { PlainReason } from './explainPlain';
 
@@ -310,6 +311,10 @@ interface ReplayResult {
   mismatch: boolean;
   /** The same path in plain words (explainPlain.ts); undefined when it has none. */
   plain?: string;
+  /** The replayed (engine) action; undefined when the replay has two draws (red R1 teammate). */
+  engine?: AgentAction;
+  /** The replayed decision path (`trace.chosen.description`), set together with `engine`. */
+  path?: string;
 }
 
 /**
@@ -375,6 +380,18 @@ export function replayRule(
   if (!(agent instanceof HeuristicAgent)) return undefined;
   const forwardActive = opts.forwardActive ?? isForwardRoutingActive();
   if (!forwardActive) return { rule: '基準策略（HeuristicAgent；前向推理未啟用）', mismatch: false, plain: '照基本策略決定（進階推理沒有開）' };
+  // The engine's own action, kept so a mismatch can say what the engine would have done (explainPlain.plainMismatch).
+  const seen: { engine?: AgentAction; path?: string } = {};
+  const res = replayPath(obs, agent, real, (a, p) => { seen.engine = a; seen.path = p; });
+  return res && seen.engine ? { ...res, engine: seen.engine, path: seen.path } : res;
+}
+
+function replayPath(
+  obs: PlayerObservation,
+  agent: HeuristicAgent,
+  real: AgentAction,
+  seen: (engine: AgentAction, path: string) => void,
+): ReplayResult | undefined {
   try {
     const shadow = new HeuristicAgent(obs.myPlayerId, undefined, undefined, { ...agent.tuning });
     // redR1Teammate draws whether an R1 red leader brings a teammate; replay both outcomes.
@@ -389,6 +406,7 @@ export function replayRule(
     }
     const { action, reasoningTrace: trace } = new ForwardAgent(obs.myPlayerId, shadow).decide(obs);
     const desc = trace.chosen.description;
+    seen(action, desc);
     if (trace.usedFallback) {
       return { rule: `前向推理出錯（${trace.fallbackReason ?? '未知'}），改用基準策略`, mismatch: false, plain: '進階推理這步出錯，改用基本策略決定' };
     }
@@ -542,15 +560,111 @@ function hasResidualLayer(agent: AvalonAgent | undefined): boolean {
   return typeof agent === 'object' && agent !== null && 'residualPolicy' in agent;
 }
 
-/** 「所以…」：動作、規則的白話、取捨，最後是重算對不上的附註。 */
-function choiceTxt(parts: ReadonlyArray<string | undefined | null | false>, replay: ReplayResult | undefined, agent?: AvalonAgent): string {
-  const body = parts.filter((p): p is string => typeof p === 'string' && p.length > 0).join('。');
-  return `${body}。${replay?.mismatch ? plainMismatch(hasResidualLayer(agent)) : ''}`;
+type Part = string | undefined | null | false;
+
+function joinParts(parts: readonly Part[]): string {
+  return parts.filter((p): p is string => typeof p === 'string' && p.length > 0).join('。');
 }
 
-/** 這個座位「怎麼看各家」：好人與奧伯倫看紅方嫌疑，看得到隊友的紅方看誰像梅林。 */
-function readTxt(obs: PlayerObservation): string {
-  return seesAlliesOf(obs) ? plainReadMerlin(obs, rankMerlinLike(obs)) : plainReadRed(obs, rankRedSuspicion(obs));
+/**
+ * 「所以…」：`head`（實際的動作）、`engineParts`（引擎這一手的理由：規則的白話、它讀的證據）、`facts`（跟引擎無關的事實）。
+ * 重算的引擎決定跟實際不同時（AI騎士 的模仿層換掉、或抽籤），引擎的理由不拿來解釋實際的動作：開頭直接說「這手是模仿…，引擎本來會＿＿」，
+ * 只留 `facts`（站長 2026-12-10）。
+ */
+function choiceTxt(
+  obs: PlayerObservation,
+  real: AgentAction,
+  head: string,
+  engineParts: readonly Part[],
+  facts: readonly Part[],
+  replay: ReplayResult | undefined,
+  agent?: AvalonAgent,
+): string {
+  if (replay?.mismatch) {
+    const actual = head || `它${plainActionTxt(obs, real)}`;
+    // 殘差層換掉的：引擎的決定是確定的，說出來。抽籤的：重算那一次只是另一次抽籤，不說抽到什麼（說了也不固定）。
+    const residual = hasResidualLayer(agent);
+    const engine = residual && replay.engine ? plainActionTxt(obs, replay.engine) : null;
+    return `${joinParts([plainMismatch(residual, actual, engine), ...facts])}。`;
+  }
+  return `${joinParts([head, ...engineParts, ...facts])}。`;
+}
+
+/**
+ * 好人派隊、投票讀的那個後驗（`bayesOptionsOf(這位 AI 的參數)`，跟 `bayesTeamClean`／派隊評分同一個），加上「拿掉一件事重算」
+ * （explainEvidence.ts）。紅方（含奧伯倫）的決定不讀這個後驗：null。
+ */
+function evidenceFor(obs: PlayerObservation, agent?: AvalonAgent): BayesEvidence | null {
+  if (obs.myTeam !== 'good') return null;
+  return BayesEvidence.of(obs, agent instanceof HeuristicAgent ? agent.tuning : getDefaultAgentTuning());
+}
+
+/** 一家的理由：推動它在後驗裡那個判斷的那件事（拿掉就變的那件），沒有就 null（呼叫端寫「先保留」）。 */
+function seatWhyOf(obs: PlayerObservation, ev: BayesEvidence): SeatWhy {
+  return (id, up) => {
+    if (obs.myRole === 'merlin' && obs.knownEvils.includes(id)) return '是它親眼看到的紅方';
+    // 派西的拇指：兩根裡有一根是莫甘娜，嫌疑來自角色資訊，不是哪一件紀錄。
+    if (up && (obs.knownWizards ?? []).includes(id)) return '是它看到的拇指之一（兩根拇指裡有一位是莫甘娜）';
+    const d = ev.seatDriver(id, up);
+    if (d) return eventZh(obs, d.ev, id, up);
+    const s = ev.share(id);
+    if (up && s >= 0.999) return '照紀錄推得出他一定是紅方（不只靠一件事）【邏輯】';
+    if (!up && s <= 0.001) return '照紀錄推得出他一定是好人（不只靠一件事）【邏輯】';
+    return null;
+  };
+}
+
+/** 這個座位「怎麼看各家」：好人照這一手讀的後驗（有的話），奧伯倫看公開紀錄，看得到隊友的紅方看誰像梅林。 */
+function readTxt(obs: PlayerObservation, ev?: BayesEvidence | null): string {
+  if (seesAlliesOf(obs)) return plainReadMerlin(obs, rankMerlinLike(obs));
+  if (ev) return plainReadRed(obs, ev.ranked(), '', seatWhyOf(obs, ev));
+  return plainReadRed(obs, rankRedSuspicion(obs));
+}
+
+/** 好人投票靠後驗決定的路徑（贊成／反對都看「這隊有紅」的份量）；被投票關卡擋下的不算。 */
+const POSTERIOR_VOTE = /^(good Bayesian vote criteria \((onDefault|onState|bad|good|alt|r4|offDefault)\)$|good key-round vote|good clean vote)/;
+const PROVEN_VOTE = /^good Bayesian vote criteria \((provRed|provFail)\)$/;
+const LAKE_VOTE = /^good Bayesian vote criteria \(lakeRed\)$/;
+
+/**
+ * 好人投票「所以」裡的證據：只寫真的推動這一票的東西（站長 2026-12-10）。
+ * - 後驗決定的：這隊最可能藏紅的是誰，和推動「這隊有紅」最多的那件事（反對找推高的、贊成找壓低的；拿掉一件事重算）【經驗】；
+ * - 公開邏輯推得出隊上一定有紅的：少了就推不出來的那件事【邏輯】；
+ * - 被湖宣告壞人的：哪一次湖。
+ * 其他路徑（第 1、2 局正常票、隊長、尾家…）規則本身就是理由，不另外附。
+ */
+function voteEvidence(obs: PlayerObservation, team: readonly string[], approve: boolean, path: string | undefined, ev: BayesEvidence | null): string[] {
+  if (!path) return [];
+  const others = team.filter((id) => id !== obs.myPlayerId);
+  if (others.length === 0) return [];
+  if (ev && POSTERIOR_VOTE.test(path)) {
+    const top = ev.teamTop(others);
+    if (!top) return [];
+    const d = ev.teamDriver(team, !approve, top);
+    const who = `要這隊有紅，最可能是 ${plainSeat(obs, top)} 是紅`;
+    if (!d) return [`${who}；不過沒有哪一件紀錄特別${approve ? '替這隊擔保' : '指向這隊'}，先保留`];
+    return approve
+      ? [`${who}，可是${eventZh(obs, d.ev)}（少了這件事，它會比較不放心這隊）【經驗】`]
+      : [`${who}；讓它不放心這隊的主要是：${eventZh(obs, d.ev)}（少了這件事，它會比較放心這隊）【經驗】`];
+  }
+  const proven = path.match(PROVEN_VOTE);
+  if (proven) {
+    const need = proven[1] === 'provFail' ? failsRequiredFor(obs) : 1;
+    const evs = certaintyDrivers(obs, team, need) ?? (need > 1 ? certaintyDrivers(obs, team, 1) : null);
+    if (evs === null) return [];
+    if (evs.length === 0) return ['這點不只靠一件紀錄就推得出來【邏輯】'];
+    const shown = evs.slice(0, 2).map((e) => eventZh(obs, e));
+    return [`推得出來靠的是${shown.join('、')}：少了${shown.length > 1 ? '其中任何一件' : '這件事'}就推不出來【邏輯】`];
+  }
+  if (LAKE_VOTE.test(path)) {
+    const lakes = (obs.lakeHistory ?? []).filter((l) => l.holderId !== obs.myPlayerId && l.declaredClaim === 'evil' && team.includes(l.targetId));
+    return lakes.map((l) => `第 ${l.round} 局 ${plainSeat(obs, l.holderId)} 湖 ${plainSeat(obs, l.targetId)}、宣告是壞人，而 ${plainSeat(obs, l.targetId)} 在這隊上`);
+  }
+  return [];
+}
+
+function failsRequiredFor(obs: PlayerObservation): number {
+  return AVALON_CONFIG[obs.playerCount ?? obs.allPlayerIds.length]?.questFailsRequired?.[(obs.currentRound ?? 1) - 1] ?? 1;
 }
 
 function seesAlliesOf(obs: PlayerObservation): boolean {
@@ -600,13 +714,15 @@ export function explainTeamProposal(obs: PlayerObservation, teamIds: readonly st
   parts.push(teamIds.includes(obs.myPlayerId) ? '隊上含自己' : '隊上不含自己');
   const known = new Set(obs.knownEvils);
   const knownOnTeam = teamIds.filter((id) => known.has(id) && id !== obs.myPlayerId);
-  const notes: string[] = [];
+  // 白話「所以」：facts＝跟引擎理由無關的事實（引擎的決定被換掉時也留著）。
+  const facts: string[] = [];
+  let ranked: Ranked[] | null = null;
   if (obs.myTeam === 'evil' && !isOberon(obs)) {
     parts.push(`隊上的紅方隊友：${seatsTxt(obs, knownOnTeam)}`);
-    notes.push(plainAlliesOn(obs, teamIds));
+    facts.push(plainAlliesOn(obs, teamIds));
   } else {
     if (isOberon(obs)) parts.push(OBERON_NOTE);
-    const ranked = rankRedSuspicion(obs);
+    ranked = rankRedSuspicion(obs);
     const onTeam = ranked.filter((r) => teamIds.includes(r.id));
     const offTeam = ranked.filter((r) => !teamIds.includes(r.id));
     if (onTeam.length > 0) parts.push(topTxt(obs, '隊上最可疑', onTeam));
@@ -614,9 +730,8 @@ export function explainTeamProposal(obs: PlayerObservation, teamIds: readonly st
     if (knownOnTeam.length > 0) parts.push(`注意：隊上有自己知道的紅方 ${seatsTxt(obs, knownOnTeam)}`);
     const wizards = (obs.knownWizards ?? []).filter((id) => teamIds.includes(id));
     if (obs.myRole === 'percival' && wizards.length > 0) parts.push(`帶了梅林／莫甘娜候選 ${seatsTxt(obs, wizards)}`);
-    notes.push(plainTeamCompare(obs, teamIds, ranked));
-    if (knownOnTeam.length > 0) notes.push(`注意：隊上有它親眼看到的紅方 ${plainSeats(obs, knownOnTeam)}`);
-    if (obs.myRole === 'percival' && wizards.length > 0) notes.push(`隊上帶了拇指 ${plainSeats(obs, wizards)}`);
+    if (knownOnTeam.length > 0) facts.push(`注意：隊上有它親眼看到的紅方 ${plainSeats(obs, knownOnTeam)}`);
+    if (obs.myRole === 'percival' && wizards.length > 0) facts.push(`隊上帶了拇指 ${plainSeats(obs, wizards)}`);
   }
   const base: DecisionExplanation = {
     reason: `${parts.join('；')}。`,
@@ -627,8 +742,11 @@ export function explainTeamProposal(obs: PlayerObservation, teamIds: readonly st
     const real: AgentAction = { type: 'team_select', teamIds: [...teamIds] };
     const replay = replayRule(obs, agent, real);
     const self = teamIds.includes(obs.myPlayerId) ? '含自己' : '不含自己，外灑';
-    const choice = choiceTxt([`它派 ${plainSeats(obs, teamIds)}（${self}）`, replay?.plain, ...notes], replay, agent);
-    return { ...withReplay(base, replay, agent), plain: plainOf(obs, 'team_propose', choice) };
+    // 好人派隊評分讀的後驗（派隊的比較和「它怎麼看」都照它，理由是拿掉一件事重算推動那個判斷的那件事）。
+    const ev = evidenceFor(obs, agent);
+    const compare = ranked ? plainTeamCompare(obs, teamIds, ev ? ev.ranked() : ranked, ev ? seatWhyOf(obs, ev) : undefined) : null;
+    const choice = choiceTxt(obs, real, `它派 ${plainSeats(obs, teamIds)}（${self}）`, [replay?.plain, compare], facts, replay, agent);
+    return { ...withReplay(base, replay, agent), plain: plainOf(obs, 'team_propose', choice, readTxt(obs, ev)) };
   });
 }
 
@@ -642,22 +760,16 @@ export function explainTeamVote(obs: PlayerObservation, approve: boolean, agent?
   if (seriousHumanError(obs, team)) parts.push(SERIOUS_HUMAN_ERROR_TEXT);
   const known = new Set(obs.knownEvils);
   const knownOnTeam = team.filter((id) => known.has(id) && id !== obs.myPlayerId);
-  const notes: string[] = [];
+  const facts: string[] = [];
   if (obs.myTeam === 'evil' && !isOberon(obs)) {
     parts.push(`隊上的紅方隊友：${seatsTxt(obs, knownOnTeam)}`);
-    notes.push(plainAlliesOn(obs, team));
+    facts.push(plainAlliesOn(obs, team));
   } else {
     if (isOberon(obs)) parts.push(OBERON_NOTE);
     const onTeamRanked = rankRedSuspicion(obs, team);
     if (onTeamRanked.length > 0) parts.push(topTxt(obs, '隊上最可疑', onTeamRanked));
     if (knownOnTeam.length > 0) parts.push(`隊上有自己知道的紅方 ${seatsTxt(obs, knownOnTeam)}`);
-    if (onTeamRanked.length > 0) {
-      const top = onTeamRanked.filter((r) => Math.round(r.score * 100) === Math.round(onTeamRanked[0].score * 100)).slice(0, 3);
-      notes.push(allTied(onTeamRanked)
-        ? `隊上的人在它眼中都差不多（${leanTxt(onTeamRanked[0].score)}）`
-        : `它看隊上最可疑的是 ${plainSeats(obs, top.map((r) => r.id))}（${leanTxt(top[0].score)}）`);
-    }
-    if (knownOnTeam.length > 0) notes.push(`隊上有它親眼看到的紅方 ${plainSeats(obs, knownOnTeam)}`);
+    if (knownOnTeam.length > 0) facts.push(`隊上有它親眼看到的紅方 ${plainSeats(obs, knownOnTeam)}`);
   }
   const base: DecisionExplanation = {
     reason: `${approve ? '贊成' : '反對'}：${parts.join('；')}。`,
@@ -665,9 +777,13 @@ export function explainTeamVote(obs: PlayerObservation, approve: boolean, agent?
     ...campSuspects(obs),
   };
   return withInfo97(obs, () => {
-    const replay = replayRule(obs, agent, { type: 'team_vote', vote: approve });
-    const choice = choiceTxt([`它投${approve ? '贊成' : '反對'}（${voteKindTxt(onTeam, approve)}）`, replay?.plain, ...notes], replay, agent);
-    return { ...withReplay(base, replay, agent), plain: plainOf(obs, 'team_vote', choice) };
+    const real: AgentAction = { type: 'team_vote', vote: approve };
+    const replay = replayRule(obs, agent, real);
+    // 證據只附推動這一票的那條路徑讀的東西（voteEvidence）；引擎的決定被換掉時不附（choiceTxt）。
+    const ev = evidenceFor(obs, agent);
+    const evidence = replay && !replay.mismatch ? voteEvidence(obs, team, approve, replay.path, ev) : [];
+    const choice = choiceTxt(obs, real, `它投${approve ? '贊成' : '反對'}（${voteKindTxt(onTeam, approve)}）`, [replay?.plain, ...evidence], facts, replay, agent);
+    return { ...withReplay(base, replay, agent), plain: plainOf(obs, 'team_vote', choice, readTxt(obs, ev)) };
   });
 }
 
@@ -702,7 +818,7 @@ export function explainQuestCard(obs: PlayerObservation, card: 'success' | 'fail
     const facts = obs.myRole === 'oberon'
       ? `這局要 ${required} 張失敗才會失敗；奧伯倫看不到隊友，不知道隊上還有沒有其他紅方`
       : `這局要 ${required} 張失敗才會失敗；隊上它認得的紅方（含自己）有 ${visible.length} 位：${plainSeats(obs, visible)}`;
-    const choice = choiceTxt([`它${card === 'fail' ? '出失敗' : '出成功'}`, facts, replay?.plain], replay, agent);
+    const choice = choiceTxt(obs, { type: 'quest_vote', vote: card }, `它${card === 'fail' ? '出失敗' : '出成功'}`, [replay?.plain], [facts], replay, agent);
     return { ...withReplay(base, replay, agent), plain: plainOf(obs, 'quest_card', choice) };
   });
 }
@@ -1045,7 +1161,7 @@ export function explainAssassination(
   const plain: PlainReason = {
     know: plainKnow(obs, 'assassinate'),
     read: ap.read,
-    choice: choiceTxt([ap.choice], replay, agent),
+    choice: choiceTxt(obs, { type: 'assassinate', targetId }, '', [ap.choice], [], replay, agent),
   };
   const out = rule ? { ...replayed, rule: replayed.rule ? `${rule}（${replayed.rule}）` : rule } : replayed;
   return { ...out, plain };

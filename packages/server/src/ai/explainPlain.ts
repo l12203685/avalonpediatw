@@ -12,6 +12,8 @@
  *
  * 用語照站內寫法：座位「N家」、10 號位「0家」；正常票／異常票、內白／外黑／內黑／外白、尾家強制局、外灑、拇指、
  * 鐵好／偏好／中立／偏壞／鐵壞（docs/avalon-wiki 入門基礎〈黑白球投票〉、進階思考〈思考原理〉）。
+ * 站長 2026-12-10：真人講思路只講事情和邏輯，不講機率。好人的「它怎麼看」和派隊、投票的比較不再貼光譜標籤（標籤只是分數的換句話說），
+ * 改寫推動那個判斷的那件事（explainEvidence.ts，拿掉一件事重算）；找不到就寫「先保留」。
  */
 import type { AgentAction, PlayerObservation } from './types';
 import { isForcedVoteRecord } from './belief/BeliefOptions';
@@ -234,22 +236,41 @@ function factsTxt(obs: PlayerObservation, ids: readonly string[], fallback: stri
 }
 
 /**
- * 好人（含奧伯倫看公開紀錄）的讀法：`ranked` 是 explain.ts 的紅方嫌疑排名（高的在前，不含自己）。
- * 最可疑的一組、最放心的一組，用光譜的說法；附上跟最可疑那幾家有關的公開紀錄。
+ * 一家的理由：推動這個判斷的那件事（白話，主詞是那一家），`up` = true 找讓它更可疑的事、false 找讓它放心的事；
+ * 找不到（沒有哪一件事推得動）回 null。由 explain.ts 用 `explainEvidence` 的「拿掉一件事重算」算出來。
  */
-export function plainReadRed(obs: PlayerObservation, ranked: readonly PlainRanked[], scope = ''): string {
+export type SeatWhy = (id: string, up: boolean) => string | null;
+
+/** 「4家 他出過…；7家 先保留（沒有哪一件紀錄特別指向他）」。 */
+function whyTxt(obs: PlayerObservation, ids: readonly string[], up: boolean, why: SeatWhy): string {
+  return ids.map((id) => {
+    const w = why(id, up);
+    if (!w) return `${plainSeat(obs, id)} 先保留（沒有哪一件紀錄特別指向他）`;
+    return `${plainSeat(obs, id)}${w.startsWith('的') ? '' : ' '}${w}`;
+  }).join('；');
+}
+
+/**
+ * 好人（含奧伯倫看公開紀錄）的讀法：`ranked` 是紅方嫌疑的排名（高的在前，不含自己），只拿來決定先講誰。
+ * 有 `why`（這一手的決定讀的那個後驗）時，每一家講推動那個判斷的那件事；沒有時只列公開紀錄。
+ * 不貼「偏壞／偏好」之類的標籤：標籤只是分數的換句話說，不是理由（站長 2026-12-10）。
+ */
+export function plainReadRed(obs: PlayerObservation, ranked: readonly PlainRanked[], scope = '', why?: SeatWhy): string {
   const lead = `${isOberon(obs) ? '它不知道誰是隊友，只能跟好人一樣看公開紀錄。' : ''}${scope}`;
   if (ranked.length === 0) return `${lead}沒有可以比較的人。`;
-  if (allTied(ranked)) {
-    return `${lead}照公開紀錄還分不出誰比較可疑：每個人看起來都差不多（${leanTxt(ranked[0].score)}）。`;
-  }
+  if (allTied(ranked)) return `${lead}照公開紀錄還分不出誰比較可疑，先保留。`;
   const top = topGroup(ranked);
   const low = topGroup([...ranked].reverse(), 2);
   const topIds = top.map((r) => r.id);
   const lowIds = low.map((r) => r.id).filter((id) => !topIds.includes(id));
-  const parts = [`它最懷疑 ${plainSeats(obs, topIds)}（${leanTxt(top[0].score)}）`];
-  if (lowIds.length > 0) parts.push(`相對最放心 ${plainSeats(obs, lowIds)}（${leanTxt(low[0].score)}）`);
-  const facts = factsTxt(obs, topIds, '這幾家沒有任務或湖的紀錄，差別來自派隊和投票的紀錄');
+  if (why) {
+    const parts = [`它最懷疑 ${plainSeats(obs, topIds)}：${whyTxt(obs, topIds, true, why)}`];
+    if (lowIds.length > 0) parts.push(`相對最放心 ${plainSeats(obs, lowIds)}：${whyTxt(obs, lowIds, false, why)}`);
+    return `${lead}${parts.join('。')}。`;
+  }
+  const parts = [`它最懷疑 ${plainSeats(obs, topIds)}`];
+  if (lowIds.length > 0) parts.push(`相對最放心 ${plainSeats(obs, lowIds)}`);
+  const facts = factsTxt(obs, topIds, '這幾家沒有任務或湖的紀錄，先保留');
   return `${lead}${parts.join('，')}。${facts}。`;
 }
 
@@ -344,6 +365,9 @@ const BAYES_REASON: Readonly<Record<string, string>> = {
 
 const GATE_BLOCK = '（本來會贊成，但這隊被邏輯檢查擋下：公開邏輯看得出它一定會失敗，或有人選明顯比較好的替代隊）';
 
+/** 投票準則本來會贊成、被投票關卡換成反對：只說實際的反對，不說「所以贊成」（站長 2026-12-10：投的票和說的理由要一致）。 */
+const GATE_BLOCKED_VOTE = '照它的投票準則本來會贊成，但這隊被邏輯檢查擋下（公開邏輯看得出它一定會失敗，或有人選明顯比較好的替代隊），所以反對';
+
 /**
  * 決策路徑的原文（`ForwardAgent` 的 `chosen.description`）→ 白話。順序有意義：前面的先比。
  * 每一句都照那條規則本身的定義寫（見各規則檔的註解），不加規則沒用到的原因。
@@ -356,7 +380,7 @@ const RULES: ReadonlyArray<[RegExp, string | RuleFn]> = [
   [/^approves its own earlier team of the round/, '這支隊跟它這一局自己派過的隊一模一樣，所以贊成'],
   [/^forced fifth proposal approve/, '這是尾家強制局，反對也改變不了，直接贊成'],
   [/^good players play success/, '好人只能出成功，沒有別的選擇'],
-  [/^good Bayesian vote criteria \((\w+)(; blocked by a vote gate)?\)/, (m): string => `${BAYES_REASON[m[1]] ?? '照它對這隊乾不乾淨的估計投票'}${m[2] ? GATE_BLOCK : ''}`],
+  [/^good Bayesian vote criteria \((\w+)(; blocked by a vote gate)?\)/, (m): string => (m[2] ? GATE_BLOCKED_VOTE : BAYES_REASON[m[1]] ?? '照它對這隊乾不乾淨的估計投票')],
   [/^good key-round vote/, '紅方已經拿兩局（關鍵局）：它估計這隊完全沒有紅方的機會低於關鍵局的門檻，所以反對（在不在隊上都一樣）'],
   [/^good clean vote/, '第 3 局起，它估計這隊完全沒有紅方的機會太低，所以反對'],
   [/^good tail vote \(outer white: wash the tail\)/, '它不在隊上；這隊夠乾淨，而且尾家看起來可疑（或這隊通過好人就拿下三局），所以外白贊成，不讓局面拖到尾家'],
@@ -574,21 +598,26 @@ export function voteKindTxt(onTeam: boolean, approve: boolean): string {
   return approve ? '外白，異常票' : '外黑，正常票';
 }
 
-/** 派隊時跟沒選的人比（好人與奧伯倫；照紅方嫌疑）。只陳述比較的結果，不另外編原因。 */
-export function plainTeamCompare(obs: PlayerObservation, team: readonly string[], ranked: readonly PlainRanked[]): string {
+/**
+ * 派隊時跟沒選的人比（好人與奧伯倫；`ranked` 是這一手派隊讀的紅方嫌疑排名）。只陳述比較的結果，不另外編原因；
+ * 有 `why` 時附上推動那個判斷的那件事（見 `plainReadRed`）。
+ */
+export function plainTeamCompare(obs: PlayerObservation, team: readonly string[], ranked: readonly PlainRanked[], why?: SeatWhy): string {
   const on = ranked.filter((r) => team.includes(r.id));
   const off = ranked.filter((r) => !team.includes(r.id));
-  if (ranked.length === 0 || allTied(ranked)) return '每個人看起來都差不多，人選主要由上面的規則決定';
+  if (ranked.length === 0 || allTied(ranked)) return '照紀錄還分不出誰比較可疑，人選主要由上面的規則決定';
   const parts: string[] = [];
   if (on.length > 0) {
     const topOn = topGroup(on, 2);
-    parts.push(`隊上最可疑的是 ${plainSeats(obs, topOn.map((r) => r.id))}（${leanTxt(topOn[0].score)}）`);
+    const ids = topOn.map((r) => r.id);
+    parts.push(`隊上它最沒把握的是 ${plainSeats(obs, ids)}${why ? `：${whyTxt(obs, ids, true, why)}` : ''}`);
   }
   if (off.length > 0) {
     const topOff = topGroup(off, 3);
     const maxOn = on.length > 0 ? on[0].score : -1;
     if (topOff[0].score > maxOn && !same(topOff[0].score, maxOn)) {
-      parts.push(`它最懷疑的 ${plainSeats(obs, topOff.map((r) => r.id))}（${leanTxt(topOff[0].score)}）都沒有派`);
+      const ids = topOff.map((r) => r.id);
+      parts.push(`它最懷疑的 ${plainSeats(obs, ids)} 都沒有派${why ? `：${whyTxt(obs, ids, true, why)}` : ''}`);
     } else {
       const cleaner = off.filter((r) => r.score < maxOn && !same(r.score, maxOn));
       if (cleaner.length > 0) {
@@ -597,7 +626,7 @@ export function plainTeamCompare(obs: PlayerObservation, team: readonly string[]
       }
     }
   }
-  return parts.join('；');
+  return parts.join(why ? '。' : '；');
 }
 
 /** 紅方派隊／投票：隊上有沒有它認得的隊友。 */
@@ -606,11 +635,29 @@ export function plainAlliesOn(obs: PlayerObservation, team: readonly string[]): 
   return allies.length > 0 ? `隊上有它認得的紅方隊友 ${plainSeats(obs, allies)}` : '隊上沒有它認得的紅方隊友';
 }
 
-/** 重算對不上時的附註（殘差層＝模仿那位玩家的習慣）。 */
-export function plainMismatch(residual: boolean): string {
-  return residual
-    ? '（注意：這位 AI騎士 有模仿真人習慣的調整層，最後的決定被它換過，上面是引擎原本的判斷）'
-    : '（注意：這步有隨機成分，重算出來的結果和實際不同，上面的說明僅供參考）';
+/** 一個動作的白話（「投贊成」「派 1、2、5家」「出失敗」「刺 4家」）。 */
+export function plainActionTxt(obs: PlayerObservation, action: AgentAction): string {
+  switch (action.type) {
+    case 'team_vote': return `投${action.vote ? '贊成' : '反對'}`;
+    case 'team_select': return `派 ${plainSeats(obs, action.teamIds)}`;
+    case 'quest_vote': return action.vote === 'fail' ? '出失敗' : '出成功';
+    case 'assassinate': return `刺 ${plainSeat(obs, action.targetId)}`;
+    default: return '做別的決定';
+  }
+}
+
+/**
+ * 重算出來的引擎決定和實際的動作不同時，「所以」這一段的開頭。只說實際做了什麼、引擎本來會怎麼做；引擎的理由不拿來解釋實際的動作
+ * （站長 2026-12-10：玩家看到「它投反對…所以它贊成」）。
+ * - 殘差層（AI騎士 模仿那位真人的習慣）換掉的：「這手是模仿那位真人玩家的習慣【經驗】：它投反對（內黑，異常票）；引擎本來會投贊成。」
+ * - 其他（抽籤之類的隨機成分）：「這步有抽籤的成分：它投反對…；重算時引擎抽到的是投贊成。」
+ * `engine` 不知道（重算有兩種抽法）時只說換過。
+ */
+export function plainMismatch(residual: boolean, actual: string, engine: string | null): string {
+  if (residual) {
+    return `這手是模仿那位真人玩家的習慣【經驗】：${actual}${engine ? `；引擎本來會${engine}` : '；引擎本來的決定不一樣'}。引擎的理由不適用於這一手，所以不列（規則原文在細節裡）`;
+  }
+  return `這步有抽籤的成分：${actual}${engine ? `；重算時引擎抽到的是${engine}` : '；重算時引擎的決定不一樣'}。重算那一次的理由不適用於這一手，所以不列（規則原文在細節裡）`;
 }
 
 export function plainFallback(): string {

@@ -116,10 +116,11 @@ describe('白話理由：每種決策都有', () => {
     expect(ex.plain!.know).toContain('它不在隊上');
   });
 
-  it('好人看各家：說最懷疑誰、為什麼（出過失敗的任務、外白）', () => {
+  it('好人看各家：說最懷疑誰、為什麼（推動那個判斷的那件事），不貼「偏壞／偏好」的標籤', () => {
     const ex = explainTeamVote(obs({}), false, agentFor('s1'));
-    expect(ex.plain!.read).toMatch(/它最懷疑 [0-9、]+家（(偏壞|中立|鐵壞)）/);
-    expect(ex.plain!.read).toMatch(/出過第 1 局失敗的任務|不在隊上卻贊成（外白）/);
+    expect(ex.plain!.read).toMatch(/它最懷疑 [0-9、]+家：/);
+    expect(ex.plain!.read).toContain('2家 在第 1 局任務 256 的隊上（失敗，1 張失敗）');
+    expect(ex.plain!.read).not.toMatch(/鐵好|偏好|中立|偏壞|鐵壞/);
   });
 
   it('紅方任務牌：說隊上看得到幾個隊友、這局要幾張失敗', () => {
