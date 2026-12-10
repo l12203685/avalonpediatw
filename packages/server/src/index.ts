@@ -233,6 +233,8 @@ async function main() {
       const c = gameServer.liveCounts();
       return c.roomsInGameWithHumans + c.practiceInGame;
     },
+    // 背景自我對戰手上那一局還沒打完就先等（它打完會讓路），兩邊不同時開局。
+    backgroundBusy: () => getSelfPlayStatus().batchRunning,
   });
 
   // 4. Start self-play scheduler after game server is ready (yields whenever human rooms are active)

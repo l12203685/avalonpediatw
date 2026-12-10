@@ -262,6 +262,7 @@ describe('SelfPlaySchedulerController — human yield, memory cap, quotas & back
     const MB = 1024 * 1024;
     let heapUsedMb = 200;
     let gamesStarted = 0;
+    let gcAsked = 0;
     const scheduler = new SelfPlaySchedulerController({
       gamesPerBatch: 3,
       maxRssMb: 380,
@@ -272,6 +273,8 @@ describe('SelfPlaySchedulerController — human yield, memory cap, quotas & back
       // The production crash shape: RSS ~310MB never reaches the 380MB cap.
       getRssBytes: () => 310 * MB,
       getHeapStats: () => ({ usedBytes: heapUsedMb * MB, limitBytes: 259 * MB }),
+      // Node without --expose-gc: nothing can be collected on demand
+      collectGarbage: () => { gcAsked += 1; return false; },
       yieldLoop: async () => {},
       runSingleGame: async () => {
         gamesStarted += 1;
@@ -287,6 +290,17 @@ describe('SelfPlaySchedulerController — human yield, memory cap, quotas & back
     expect(paused.pausedReason).toBe('memory_limit');
     expect(paused.nextDelayMs).toBe(30_000);
     expect(scheduler.getStatus().memoryPauses).toBe(1);
+    expect(scheduler.getStatus().consecutiveMemoryPauses).toBe(1);
+    expect(typeof scheduler.getStatus().memory.gcExposed).toBe('boolean');
+
+    // Still over the line on the next two checks -> the streak keeps counting (a stuck pause shows up in /health).
+    // A collection is only asked for once two checks in a row were over (V8 gets a minute to do it by itself first).
+    await scheduler.runOneBatch();
+    expect(gcAsked).toBe(0);
+    await scheduler.runOneBatch();
+    expect(gcAsked).toBe(1);
+    expect(scheduler.getStatus().memoryPauses).toBe(3);
+    expect(scheduler.getStatus().consecutiveMemoryPauses).toBe(3);
 
     // /health numbers
     const mem = scheduler.getStatus().memory;
@@ -297,7 +311,9 @@ describe('SelfPlaySchedulerController — human yield, memory cap, quotas & back
     const resumed = await scheduler.runOneBatch();
     expect(resumed.gamesRun).toBe(2);
     expect(resumed.pausedReason).toBe('memory_limit');
-    expect(scheduler.getStatus().memoryPauses).toBe(2);
+    expect(scheduler.getStatus().memoryPauses).toBe(4);
+    // Back to 0 when the batch was allowed to start, then 1 for the mid-batch pause
+    expect(scheduler.getStatus().consecutiveMemoryPauses).toBe(1);
 
     // Exactly at the threshold pauses (>=); just below runs; an unreadable limit never blocks
     const at = (usedBytes: number, limitBytes: number): boolean => {
@@ -314,6 +330,40 @@ describe('SelfPlaySchedulerController — human yield, memory cap, quotas & back
     expect(at(500 * MB, 0)).toBe(true);
   });
 
+  it('heap stuck over the line on uncollected garbage: after two paused checks a collection (when the runtime exposes one) lets it resume', async () => {
+    const MB = 1024 * 1024;
+    let garbageMb = 150;
+    let gcRuns = 0;
+    const scheduler = new SelfPlaySchedulerController({
+      gamesPerBatch: 1,
+      maxHeapPct: 70,
+      isStorageReady: () => true,
+      getActiveHumanRooms: () => 0,
+      getRssBytes: () => 300 * MB,
+      // 40MB live + 150MB dead-but-uncollected = 73% of 259MB
+      getHeapStats: () => ({ usedBytes: (40 + garbageMb) * MB, limitBytes: 259 * MB }),
+      collectGarbage: () => { gcRuns += 1; garbageMb = 0; return true; },
+      yieldLoop: async () => {},
+      runSingleGame: async () => ({ roomId: 'AI-GC', winner: 'good', rounds: 3, playerCount: 5, eventCount: 20, persisted: true }),
+    });
+
+    expect((await scheduler.runOneBatch()).pausedReason).toBe('memory_limit');
+    expect((await scheduler.runOneBatch()).pausedReason).toBe('memory_limit');
+    expect(gcRuns).toBe(0);
+    expect(scheduler.getStatus().consecutiveMemoryPauses).toBe(2);
+
+    const resumed = await scheduler.runOneBatch();
+    expect(gcRuns).toBe(1);
+    expect(resumed.gamesRun).toBe(1);
+    expect(resumed.pausedReason).toBeNull();
+    expect(scheduler.getStatus().consecutiveMemoryPauses).toBe(0);
+    expect(scheduler.getStatus().memoryPauses).toBe(2);
+
+    // Below the line: never asked
+    await scheduler.runOneBatch();
+    expect(gcRuns).toBe(1);
+  });
+
   it('spreads the hourly quota: the next batch waits games x (1h / hourly cap), never less than the cooldown', async () => {
     const run = async (opts: { gamesPerBatch: number; maxGamesPerHour: number; batchCooldownMs: number }): Promise<number> => {
       const scheduler = new SelfPlaySchedulerController({
@@ -325,6 +375,8 @@ describe('SelfPlaySchedulerController — human yield, memory cap, quotas & back
         getActiveHumanRooms: () => 0,
         getRssBytes: () => 150 * 1024 * 1024,
         getHeapStats: () => ({ usedBytes: 50, limitBytes: 100 }),
+        // Explicit threshold: a SELFPLAY_MAX_HEAP_PCT <= 50 in the test environment must not pause this run
+        maxHeapPct: 70,
         yieldLoop: async () => {},
         runSingleGame: async () => ({ roomId: 'AI-PACE', winner: 'good', rounds: 3, playerCount: 5, eventCount: 20, persisted: true }),
       });

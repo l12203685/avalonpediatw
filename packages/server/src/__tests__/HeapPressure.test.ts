@@ -3,8 +3,11 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  collectGarbageIfExposed,
   DEFAULT_MAX_HEAP_PCT,
+  HEAP_GC_AFTER_CHECKS,
   heapUsedPct,
+  isGcExposed,
   isHeapOverLimit,
   parseHeapPct,
   readHeapStats,
@@ -69,6 +72,9 @@ describe('heapUsedPct / isHeapOverLimit', () => {
       { usedBytes: 500, limitBytes: Number.NaN },
       { usedBytes: -5, limitBytes: 100 },
       { usedBytes: Number.NaN, limitBytes: 100 },
+      { usedBytes: Number.POSITIVE_INFINITY, limitBytes: Number.POSITIVE_INFINITY },
+      { usedBytes: Number.POSITIVE_INFINITY, limitBytes: 100 },
+      { usedBytes: 50, limitBytes: Number.POSITIVE_INFINITY },
     ]) {
       expect(heapUsedPct(stats)).toBe(0);
       expect(isHeapOverLimit(stats, 70)).toBe(false);
@@ -79,5 +85,36 @@ describe('heapUsedPct / isHeapOverLimit', () => {
     const s = readHeapStats();
     expect(s.usedBytes).toBeGreaterThan(0);
     expect(s.limitBytes).toBeGreaterThan(s.usedBytes);
+  });
+});
+
+describe('collectGarbageIfExposed（有 global.gc 才叫）', () => {
+  const g = globalThis as { gc?: unknown };
+
+  it('沒有 global.gc → 什麼都不做、回 false；有 → 叫一次、回 true；它丟例外 → false', () => {
+    const saved = g.gc;
+    try {
+      expect(HEAP_GC_AFTER_CHECKS).toBeGreaterThanOrEqual(1);
+
+      delete g.gc;
+      expect(isGcExposed()).toBe(false);
+      expect(collectGarbageIfExposed()).toBe(false);
+
+      g.gc = 'not a function';
+      expect(isGcExposed()).toBe(false);
+      expect(collectGarbageIfExposed()).toBe(false);
+
+      let calls = 0;
+      g.gc = () => { calls += 1; };
+      expect(isGcExposed()).toBe(true);
+      expect(collectGarbageIfExposed()).toBe(true);
+      expect(calls).toBe(1);
+
+      g.gc = () => { throw new Error('gc'); };
+      expect(collectGarbageIfExposed()).toBe(false);
+    } finally {
+      if (saved === undefined) delete g.gc;
+      else g.gc = saved;
+    }
   });
 });

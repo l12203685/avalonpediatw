@@ -26,6 +26,8 @@ import {
   gateOf,
   heapLimitPct,
   MY_KNIGHT_BATCH_SIZE,
+  MY_KNIGHT_BG_MAX_WAITS,
+  MY_KNIGHT_BG_WAIT_MS,
   MY_KNIGHT_BUSY_STEP_MS,
   MY_KNIGHT_RSS_MAX_WAITS,
   myKnightSelfBusy,
@@ -93,6 +95,8 @@ function setup(opts: Partial<MyKnightSelfDeps> = {}) {
     // 不讀真的 V8 heap、不吃環境變數（測試機記憶體緊或設了 SELFPLAY_MAX_HEAP_PCT 也不會亂掉）。
     heapStats: () => ({ usedBytes: 10, limitBytes: 100 }),
     maxHeapPct: 70,
+    // 不叫真的 global.gc（測試用 --expose-gc 跑也一樣）。
+    collectGarbage: () => false,
     play: async (args) => fakeSelfGame(args),
     ...opts,
   };
@@ -384,6 +388,27 @@ describe('排程：整台一次一批、看完門檻、記憶體、放慢', () =
     expect(st.games).toHaveLength(0);
   });
 
+  it('V8 heap 卡在門檻上（都是還沒回收的垃圾）：等兩次還是太高，叫得到回收就叫一次、再量，接著打', async () => {
+    const MB = 1024 * 1024;
+    let garbageMb = 150;
+    let gcRuns = 0;
+    const sleeps: number[] = [];
+    const { app, history } = setup({
+      rssBytes: () => 300 * MB,
+      maxHeapPct: 70,
+      heapStats: () => ({ usedBytes: (40 + garbageMb) * MB, limitBytes: 259 * MB }),
+      collectGarbage: () => { gcRuns++; garbageMb = 0; return true; },
+      sleep: async (ms) => { sleeps.push(ms); },
+    });
+    await claimAndApprove(app, 'uid-alice', twoPlayerIds()[0]);
+    expect((await request(app).post('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-alice')}`)).status).toBe(202);
+    await myKnightSelfIdle();
+    // 先等兩次（給 V8 自己回收的時間），第三次看才叫回收；只叫一次
+    expect(sleeps.filter((ms) => ms === 30_000)).toHaveLength(2);
+    expect(gcRuns).toBe(1);
+    expect(await history.listMyKnightSelf(history.ownerKeyOf('uid-alice'))).toHaveLength(10);
+  });
+
   it('V8 heap 打到一半才滿：前面打完的局留著，這一批停在這裡', async () => {
     let played = 0;
     const stuck = setup({
@@ -448,6 +473,39 @@ describe('排程：整台一次一批、看完門檻、記憶體、放慢', () =
     expect(seen).toHaveLength(10);
     expect(seen.every((v) => v === 1)).toBe(true);
     expect(myKnightSelfBusy()).toBe(0);
+  });
+
+  it('背景自我對戰手上那一局還在打：先等它打完才開第一局；等太久或探測壞掉就照打', async () => {
+    // 每局之間等的是 200ms（沒有真人在打），跟等背景局的 MY_KNIGHT_BG_WAIT_MS 分得開。
+    expect(MY_KNIGHT_BG_WAIT_MS).toBe(1000);
+    const start = async (backgroundBusy: () => boolean): Promise<{ bgSleeps: number; busyAtFirstGame: boolean | null; games: number }> => {
+      resetMyKnightSelfForTests();
+      const sleeps: number[] = [];
+      let busyAtFirstGame: boolean | null = null;
+      const s = setup({
+        sleep: async (ms) => { sleeps.push(ms); },
+        backgroundBusy,
+        play: async (args) => {
+          if (busyAtFirstGame === null) { try { busyAtFirstGame = backgroundBusy(); } catch { busyAtFirstGame = true; } }
+          return fakeSelfGame(args);
+        },
+      });
+      await claimAndApprove(s.app, 'uid-alice', twoPlayerIds()[0]);
+      expect((await request(s.app).post('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-alice')}`)).status).toBe(202);
+      await myKnightSelfIdle();
+      const games = (await s.history.listMyKnightSelf(s.history.ownerKeyOf('uid-alice'))).length;
+      return { bgSleeps: sleeps.filter((ms) => ms === MY_KNIGHT_BG_WAIT_MS).length, busyAtFirstGame, games };
+    };
+
+    // 背景那一局再看 3 次才打完 → 等 3 次，第一局開打時背景已經停了
+    let polls = 0;
+    expect(await start(() => { polls++; return polls <= 3; })).toEqual({ bgSleeps: 3, busyAtFirstGame: false, games: 10 });
+    // 沒有背景局 → 一次都不等
+    expect(await start(() => false)).toEqual({ bgSleeps: 0, busyAtFirstGame: false, games: 10 });
+    // 一直顯示在打（不該發生）→ 等到上限就照打，不會卡住
+    expect(await start(() => true)).toEqual({ bgSleeps: MY_KNIGHT_BG_MAX_WAITS, busyAtFirstGame: true, games: 10 });
+    // 探測丟例外 → 當成沒有背景局，一次都不等
+    expect(await start(() => { throw new Error('probe'); })).toEqual({ bgSleeps: 0, busyAtFirstGame: true, games: 10 });
   });
 
   it('有真人在打：每個決定之前多等；沒人時只讓出', async () => {

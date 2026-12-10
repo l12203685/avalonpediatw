@@ -45,7 +45,15 @@ import type { PracticeFlagRow, PracticeFlagSink } from '../practice/PracticeRepo
 import { sanitizeFlagNote } from '../practice/PracticeSessions';
 import { defaultKnightOf, practiceHistorySource } from './practiceKnightTraining';
 import { getPlayerKnightsStore, type PlayerKnightRecord, type PlayerKnightsStore } from './playerKnightsStore';
-import { isHeapOverLimit, parseHeapPct, readHeapStats, sanitizeHeapPct, type HeapStats } from './heapPressure';
+import {
+  collectGarbageIfExposed,
+  HEAP_GC_AFTER_CHECKS,
+  isHeapOverLimit,
+  parseHeapPct,
+  readHeapStats,
+  sanitizeHeapPct,
+  type HeapStats,
+} from './heapPressure';
 
 /** 一批固定幾局。 */
 export const MY_KNIGHT_BATCH_SIZE = 10;
@@ -63,6 +71,9 @@ export const MY_KNIGHT_BUSY_GAP_MS = 3000;
 /** 記憶體太高時等多久再看、最多等幾次。 */
 export const MY_KNIGHT_RSS_WAIT_MS = 30_000;
 export const MY_KNIGHT_RSS_MAX_WAITS = 20;
+/** 背景自我對戰剛好有一局在打時，每隔多久再看、最多等幾次（等不到就照打，不會卡住）。 */
+export const MY_KNIGHT_BG_WAIT_MS = 1000;
+export const MY_KNIGHT_BG_MAX_WAITS = 120;
 /** 「我會怎麼做」最多幾個字（同「這步怪怪的」備註）。 */
 export const MY_KNIGHT_NOTE_MAX = 500;
 
@@ -84,11 +95,15 @@ export interface MyKnightSelfDeps {
   reportSink?: () => PracticeFlagSink | null;
   /** 現在有幾個真人在打的局（正式局＋練習局）。 */
   activity?: () => number;
+  /** 背景自我對戰現在是不是有一局正在打（它打完手上那一局就會讓路）。沒給 = 當成沒有。 */
+  backgroundBusy?: () => boolean;
   rssBytes?: () => number;
   maxRssMb?: number;
   /** V8 heap 用量與上限（bytes）；沒給就讀 `v8.getHeapStatistics()`。 */
   heapStats?: () => HeapStats;
   maxHeapPct?: number;
+  /** 「叫一次完整回收」（有做回 true）；沒給就用 `global.gc`（Node 沒開 `--expose-gc` 就什麼都不做）。 */
+  collectGarbage?: () => boolean;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
   yieldLoop?: () => Promise<void>;
@@ -96,10 +111,10 @@ export interface MyKnightSelfDeps {
   play?: (args: MyKnightSelfGameArgs) => Promise<PracticeGameRecord>;
 }
 
-let globalDeps: Pick<MyKnightSelfDeps, 'reportSink' | 'activity'> = {};
+let globalDeps: Pick<MyKnightSelfDeps, 'reportSink' | 'activity' | 'backgroundBusy'> = {};
 
-/** index.ts 接上「練習回報」與「現在有幾局真人在打」。 */
-export function setMyKnightSelfSources(deps: Pick<MyKnightSelfDeps, 'reportSink' | 'activity'>): void {
+/** index.ts 接上「練習回報」、「現在有幾局真人在打」、「背景自我對戰是不是正在打一局」。 */
+export function setMyKnightSelfSources(deps: Pick<MyKnightSelfDeps, 'reportSink' | 'activity' | 'backgroundBusy'>): void {
   globalDeps = { ...deps };
 }
 
@@ -327,6 +342,7 @@ async function runBatch(job: Job, run: Running): Promise<void> {
   const maxRss = (deps.maxRssMb ?? rssLimitMb()) * 1024 * 1024;
   const heapStats = deps.heapStats ?? readHeapStats;
   const maxHeapPct = sanitizeHeapPct(deps.maxHeapPct, heapLimitPct());
+  const collectGarbage = deps.collectGarbage ?? collectGarbageIfExposed;
   const play = deps.play ?? playMyKnightSelfGame;
   const now = deps.now ?? Date.now;
   let lastResume = Date.now();
@@ -336,10 +352,29 @@ async function runBatch(job: Job, run: Running): Promise<void> {
     else await yieldLoop();
     lastResume = Date.now();
   };
+  // 背景自我對戰手上那一局還在打就先等它打完（它每局開打前看得到我們在排隊，不會再開下一局），兩邊不疊在一起吃記憶體。
+  // 最多等 MY_KNIGHT_BG_MAX_WAITS 次；等不到（或探測壞掉）就照打，後面每局開打前還有記憶體檢查。
+  const backgroundBusy = deps.backgroundBusy ?? globalDeps.backgroundBusy ?? ((): boolean => false);
+  const backgroundStillPlaying = (): boolean => {
+    try {
+      return backgroundBusy() === true;
+    } catch {
+      return false;
+    }
+  };
+  for (let waited = 0; waited < MY_KNIGHT_BG_MAX_WAITS && backgroundStillPlaying(); waited++) {
+    await sleep(MY_KNIGHT_BG_WAIT_MS);
+  }
   for (let i = 1; i <= MY_KNIGHT_BATCH_SIZE; i++) {
     let waits = 0;
     // RSS 太高或 V8 heap 快滿都等（heap 上限比 RSS 上限低的機器上，只看 RSS 擋不到 heap 爆掉）。
-    while (rss() >= maxRss || isHeapOverLimit(heapStats(), maxHeapPct)) {
+    // heap 已經連續等了幾次還是超過（V8 閒著不一定自己回收）：叫得到完整回收就叫一次、再量一次；叫不到就照舊等。
+    const heapHigh = (): boolean => {
+      if (!isHeapOverLimit(heapStats(), maxHeapPct)) return false;
+      if (waits < HEAP_GC_AFTER_CHECKS || !collectGarbage()) return true;
+      return isHeapOverLimit(heapStats(), maxHeapPct);
+    };
+    while (rss() >= maxRss || heapHigh()) {
       if (waits >= MY_KNIGHT_RSS_MAX_WAITS) {
         lastNote.set(job.uid, 'memory');
         console.warn('[my-knight-self] batch stopped: memory stayed high');
