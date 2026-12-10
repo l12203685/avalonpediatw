@@ -367,6 +367,30 @@ const SHUTDOWN_EXPLAIN_DRAIN_MS = 8000;
 /** 伺服器更新前來不及算的理由：存檔裡寫這句，不留空白。 */
 const PRACTICE_REASON_LOST = '（伺服器更新前來不及算出這一步的理由）';
 
+/** 學習語料加上罵／誇訊號（沒有就原樣）。 */
+function attachChatSignals(rec: LearningCorpusRecord, signals: LearningCorpusChatSignal[] | undefined): LearningCorpusRecord {
+  return signals && signals.length > 0 ? { ...rec, chatSignals: signals } : rec;
+}
+
+/** 存「我的練習局」要的、房間清掉就讀不到的東西（座位裡的 AI騎士、雙人瓦摘要）：先讀好。 */
+interface PracticeHistoryPre {
+  seats: PracticeTracePayload['seats'];
+  ownerDuo: DuoGameSummary | undefined;
+  guestDuo: DuoGameSummary | undefined;
+}
+
+/**
+ * 練習局打完那一刻先拍下的東西：理由補完要等好幾秒，這段時間房間可能被清掉
+ * （disposePracticeRoom 會清掉 botKnights、罵／誇訊號、玩家的連線對照），之後的語料、存檔、局後回顧都用這份。
+ */
+interface PracticeEndCapture extends PracticeHistoryPre {
+  /** 這一房的機器人 → 帶的 AI騎士。 */
+  botKnights: ReadonlyMap<string, string>;
+  chatSignals: LearningCorpusChatSignal[] | undefined;
+  /** 局結束時每位真人的連線（送局後回顧時，他現在的連線找不到才用；那條連線還在才送）。 */
+  sockets: ReadonlyMap<string, string>;
+}
+
 /**
  * 出手當下的觀察複製一份（觀察跟房間共用紀錄陣列，晚一點算理由時房間已經往下走了）。複製不了（不是純資料）回 null，呼叫端當場算。
  */
@@ -464,6 +488,11 @@ export class GameServer implements LiveSnapshotHost {
   private practiceExplainPending: WeakMap<object, PracticeExplainWork> = new WeakMap();
   /** 練習局：記下了、理由還沒算的決策（空檔分段算；要用之前 await flush，見 socket/practiceExplainQueue.ts）。 */
   private practiceExplains = new PracticeExplainQueue();
+  /**
+   * 練習局打完、理由還在補的那段時間（本機 12～20 秒，0.1 CPU 更久）：局後要做的事（語料、存「我的練習局」、局後回顧）還沒做完。
+   * 這段時間玩家可能按再來一局或離開（房間清掉）：寫回「我的練習局」的那幾個地方先等這份做完，順序才不會反過來。
+   */
+  private practiceEndSaves: Map<string, Promise<void>> = new Map();
   // 雙人瓦（站長 2026-12-03）：邀請、兩位玩家各帶哪一位騎士（practice/duo.ts）；對局本身是一間練習房（session.duo）。
   private duo: DuoLobby = new DuoLobby();
   private duoRecords: DuoRecordStore;
@@ -2710,10 +2739,15 @@ export class GameServer implements LiveSnapshotHost {
 
   /** 學習語料加上這一局的罵／誇訊號（沒有就原樣），並清掉。 */
   private withChatSignals(roomId: string, rec: LearningCorpusRecord): LearningCorpusRecord {
+    return attachChatSignals(rec, this.takeChatSignals(roomId));
+  }
+
+  /** 這一局的罵／誇訊號拿出來（沒有 → undefined），並清掉。 */
+  private takeChatSignals(roomId: string): LearningCorpusChatSignal[] | undefined {
     const entry = this.chatMoodSignals.get(roomId);
     this.chatMoodSignals.delete(roomId);
-    if (!entry || entry.engine !== this.gameEngines.get(roomId) || entry.signals.length === 0) return rec;
-    return { ...rec, chatSignals: entry.signals };
+    if (!entry || entry.engine !== this.gameEngines.get(roomId) || entry.signals.length === 0) return undefined;
+    return entry.signals;
   }
 
   /** 遊戲內回饋（src/inGameFeedback）：有在收的局，交給它判斷；內容不寫 log。 */
@@ -4259,13 +4293,11 @@ export class GameServer implements LiveSnapshotHost {
       ack({ ok: false, error: '對局結束後才會公開機器人的決策' });
       return;
     }
-    // 理由還在排隊的先分段補完（不卡住別的房間）；等的時候房間可能被清掉。
+    // 理由還在排隊的先分段補完（不卡住別的房間）；等的時候房間可能被清掉（botKnights、練習紀錄都清掉）：
+    // 座位先讀好，之後用 await 之前拿到的紀錄和座位（局後回顧照樣完整，回報走「我的練習局」那條）。
+    const seats = this.practiceSeats(room);
     await this.practiceExplains.flush(roomId);
-    if (!this.roomManager.getRoom(roomId)) {
-      ack({ ok: false, error: '這個練習房已清除' });
-      return;
-    }
-    ack({ ok: true, payload: this.buildPracticePayload(roomId, room, uid) });
+    ack({ ok: true, payload: this.buildPracticePayload(roomId, room, uid, { session, seats }) });
   }
 
   private async handlePracticeFlag(
@@ -4282,12 +4314,19 @@ export class GameServer implements LiveSnapshotHost {
       reply({ ok: false, error: practiceReportUnavailableReason(this.practiceSinkStatus) ?? '目前無法儲存回報' });
       return;
     }
-    // 房間已經清掉（「我的練習局」裡打開的舊局）→ 從存下來的紀錄回報。
+    // 房間已經清掉（「我的練習局」裡打開的舊局）→ 從存下來的紀錄回報（局後的整局存檔還沒寫好就先等它）。
     if (!this.practice.has(roomId)) {
+      await this.awaitPracticeEndSave(roomId);
       await this.handleStoredPracticeFlag(uid, this.historyOwnerUid(socket), obj, sink, reply);
       return;
     }
     await this.practiceExplains.flush(roomId);
+    // 等理由的時候房間被清掉了 → 同上，從存下來的紀錄回報（不然這一則回報會丟掉）。
+    if (!this.practice.has(roomId)) {
+      await this.awaitPracticeEndSave(roomId);
+      await this.handleStoredPracticeFlag(uid, this.historyOwnerUid(socket), obj, sink, reply);
+      return;
+    }
     const check = this.practice.checkFlag(roomId, obj.entryId, uid);
     if (!check.ok) {
       reply({ ok: false, error: check.error });
@@ -4298,6 +4337,7 @@ export class GameServer implements LiveSnapshotHost {
     this.practice.commitFlag(roomId, entry.id, uid);
     // 不是百科的 AI騎士 做的決定：理由前面標出是哪一位（回報的人看的是那位騎士的打法，不是百科AI 本身）。
     const flagRoom = this.roomManager.getRoom(roomId);
+    const flagSession = this.practice.get(roomId);
     const flagBotId = flagRoom ? Object.keys(flagRoom.players)[entry.botSeat - 1] : undefined;
     const flagKnight = flagBotId ? getKnight(this.botKnights.get(flagBotId)) : undefined;
     const row = practiceFlagRow(roomId, entry, flagKnight && flagKnight.id !== DEFAULT_KNIGHT_ID ? flagKnight.baseName : '', note);
@@ -4312,7 +4352,8 @@ export class GameServer implements LiveSnapshotHost {
       return;
     }
     reply({ ok: true, flagsLeft: this.practice.flagsLeft(roomId, uid) });
-    this.schedulePracticeHistorySync(roomId);
+    // 寫試算表的時候房間可能被清掉：用 await 之前拿到的紀錄寫回「我的練習局」。
+    this.schedulePracticeHistorySync(roomId, flagSession);
     // Saved → also a short post in the admin channel 大劍管理員 (2026-10-14). Detached (the ack
     // never waits for Discord) and never rejects; only after the sheet write, so a failed write
     // that the player retries never posts twice.
@@ -4451,36 +4492,76 @@ export class GameServer implements LiveSnapshotHost {
         console.warn('[practice] exploit check failed:', err instanceof Error ? err.message : 'unknown');
       }
     }
-    // 語料、存檔、局後回顧都要完整的理由：還在排隊的分段補完（不一口氣算、卡住別的房間），補完再做。
-    void this.practiceExplains.flush(roomId)
-      .then(() => this.finishPracticeGameEnded(roomId, room, session))
-      .catch((err: unknown) => {
-        console.warn('[practice] game-end follow-up failed:', err instanceof Error ? err.message : 'unknown');
-      });
-  }
-
-  /** 練習局結束、理由都補完之後：語料、「我的練習局」、局後回顧、雙人瓦對戰紀錄。 */
-  private finishPracticeGameEnded(roomId: string, room: Room, session: PracticeSession): void {
-    // 統一學習資源語料層：練習台完局紀錄非阻塞留存（去個資，不寫公開戰績/ELO）
-    try {
-      void recordLearningCorpus(this.withChatSignals(roomId, buildCorpusFromPracticeGame(room, session, this.botKnights)));
-    } catch (err) {
-      console.warn('[ai-corpus] practice_table hook failed:', err instanceof Error ? err.message : 'unknown');
-    }
     // 「我的練習局」（站長 2026-11-30）：每一局打完都存（不管有沒有回饋）；連結用的讀取碼只給這局的玩家。
+    // 讀取碼現在就發（不等理由補完）：補的時候房間被清掉，清房間時的寫回（syncPracticeHistory）要認得這一局。
     if (this.practiceHistory) {
       session.historyToken ??= newPracticeHistoryToken();
       if (session.duo) session.duo.guestHistoryToken ??= newPracticeHistoryToken();
-      void this.savePracticeHistory(session, room);
     }
+    // 理由補完要等好幾秒，這段時間房間可能被清掉（再來一局、離開）：之後要讀、清房間會清掉的，現在先拍下。
+    const capture = this.capturePracticeEnd(roomId, room, session);
+    // 語料、存檔、局後回顧都要完整的理由：還在排隊的分段補完（不一口氣算、卡住別的房間），補完再做。
+    const done = this.practiceExplains.flush(roomId)
+      .then(() => this.finishPracticeGameEnded(roomId, room, session, capture))
+      .catch((err: unknown) => {
+        console.warn('[practice] game-end follow-up failed:', err instanceof Error ? err.message : 'unknown');
+      })
+      .finally(() => {
+        if (this.practiceEndSaves.get(roomId) === done) this.practiceEndSaves.delete(roomId);
+      });
+    this.practiceEndSaves.set(roomId, done);
+  }
+
+  /** 練習局打完那一刻：之後的語料、存檔、局後回顧要讀、房間清掉就讀不到的，先讀好。 */
+  private capturePracticeEnd(roomId: string, room: Room, session: PracticeSession): PracticeEndCapture {
+    const botKnights = new Map<string, string>();
+    for (const [pid, p] of Object.entries(room.players)) {
+      const knightId = p.isBot ? this.botKnights.get(pid) : undefined;
+      if (knightId !== undefined) botKnights.set(pid, knightId);
+    }
+    const sockets = new Map<string, string>();
+    for (const uid of practiceHumans(session)) {
+      const socketId = this.playerToSocket.get(uid);
+      if (socketId) sockets.set(uid, socketId);
+    }
+    return {
+      seats: this.practiceSeats(room),
+      ownerDuo: session.duo ? this.duoSummaryFor(session, room, session.ownerId) : undefined,
+      guestDuo: session.duo ? this.duoSummaryFor(session, room, session.duo.guestId) : undefined,
+      botKnights,
+      chatSignals: this.takeChatSignals(roomId),
+      sockets,
+    };
+  }
+
+  /**
+   * 練習局結束、理由都補完之後：語料、「我的練習局」、局後回顧、雙人瓦對戰紀錄。
+   * 房間可能已經清掉：全部用局結束時拍下的（`capture`）。回「我的練習局」存好（或不用存）。
+   */
+  private finishPracticeGameEnded(roomId: string, room: Room, session: PracticeSession, capture: PracticeEndCapture): Promise<void> {
+    // 統一學習資源語料層：練習台完局紀錄非阻塞留存（去個資，不寫公開戰績/ELO）
+    try {
+      void recordLearningCorpus(attachChatSignals(buildCorpusFromPracticeGame(room, session, capture.botKnights), capture.chatSignals));
+    } catch (err) {
+      console.warn('[ai-corpus] practice_table hook failed:', err instanceof Error ? err.message : 'unknown');
+    }
+    const saved = this.practiceHistory ? this.savePracticeHistory(session, room, undefined, undefined, capture) : Promise.resolve();
     // 雙人瓦：兩位都收到（各自的座位、各自的回報、各自的讀取碼）；對戰紀錄加這一局。
+    // 房間清掉了 → 送到他現在的連線（局後回顧照局號存，不會蓋掉新的一局）；找不到就用局結束時那條（還連著才送）。
     for (const uid of practiceHumans(session)) {
       if (session.duo?.replaced.includes(uid)) continue;
-      const socketId = this.playerToSocket.get(uid);
-      if (socketId) this.io.to(socketId).emit('practice:trace', this.buildPracticePayload(roomId, room, uid));
+      const then = capture.sockets.get(uid);
+      const socketId = this.playerToSocket.get(uid) ?? (then && this.io.sockets.sockets.has(then) ? then : undefined);
+      if (socketId) this.io.to(socketId).emit('practice:trace', this.buildPracticePayload(roomId, room, uid, { session, seats: capture.seats }));
     }
     if (session.duo) void this.recordDuoGame(session, room);
     console.log(`✓ Practice game ended in room ${roomId} (${session.entries.length} bot decisions traced)`);
+    return saved;
+  }
+
+  /** 這一房局後的「我的練習局」存檔還沒做完 → 等它（寫回、從存檔回報之前；從不丟錯）。 */
+  private awaitPracticeEndSave(roomId: string): Promise<void> {
+    return this.practiceEndSaves.get(roomId) ?? Promise.resolve();
   }
 
   /** 「我的練習局」（沒開、存不了 → null）。「用我的練習局訓練我的 AI騎士」讀這份（`services/practiceKnightTraining.ts`）。 */
@@ -4509,21 +4590,23 @@ export class GameServer implements LiveSnapshotHost {
    * 整局存進「我的練習局」（局剛結束時）。從不丟錯。
    * `unfinished`：房間在打完前清掉（站長 2026-12-08 裁定：沒打完的練習局也存）→ 存到那一刻為止、標「未完成」。
    * 座位、雙人瓦摘要在第一個 await 之前讀好（呼叫端接著就清房間）；`explainsReady`：理由還在算，先拍下房間和紀錄，算完再建紀錄。
+   * `pre`：呼叫端更早就讀好的座位、雙人瓦摘要（局後：局結束那一刻拍的，之後房間可能已經清掉）。
    */
   private async savePracticeHistory(
     session: PracticeSession,
     room: Room,
     unfinished?: { reason: PracticeUnfinishedReason },
     explainsReady?: Promise<void>,
+    pre?: PracticeHistoryPre,
   ): Promise<void> {
     const store = this.practiceHistory;
     if (!store || !session.historyToken) return;
     try {
       const at = Date.now();
-      const seats = this.practiceSeats(room);
+      const seats = pre?.seats ?? this.practiceSeats(room);
       const duo = session.duo;
-      const ownerDuo = duo ? this.duoSummaryFor(session, room, session.ownerId) : undefined;
-      const guestDuo = duo?.guestHistoryToken ? this.duoSummaryFor(session, room, duo.guestId) : undefined;
+      const ownerDuo = duo ? (pre ? pre.ownerDuo : this.duoSummaryFor(session, room, session.ownerId)) : undefined;
+      const guestDuo = duo?.guestHistoryToken ? (pre ? pre.guestDuo : this.duoSummaryFor(session, room, duo.guestId)) : undefined;
       let roomAt = room;
       let sessionAt = session;
       if (explainsReady) {
@@ -4596,13 +4679,14 @@ export class GameServer implements LiveSnapshotHost {
   }
 
   /** 局後回報／回饋改了狀態：1.5 秒後寫回「我的練習局」（同一局合併成一次）。 */
-  private schedulePracticeHistorySync(roomId: string): void {
+  private schedulePracticeHistorySync(roomId: string, known?: PracticeSession): void {
     if (!this.practiceHistory) return;
     const old = this.practiceHistorySyncTimers.get(roomId);
     if (old) clearTimeout(old);
     const timer = setTimeout(() => {
       this.practiceHistorySyncTimers.delete(roomId);
-      const session = this.practice.get(roomId);
+      // 呼叫端在 await 之前拿到的紀錄（await 的時候房間可能已經清掉、清房間時的寫回已經做過）。
+      const session = this.practice.get(roomId) ?? known;
       if (session) void this.syncPracticeHistory(session);
     }, 1500);
     timer.unref?.();
@@ -4613,6 +4697,8 @@ export class GameServer implements LiveSnapshotHost {
   private async syncPracticeHistory(session: PracticeSession): Promise<void> {
     const pending = this.practiceHistorySyncTimers.get(session.roomId);
     if (pending) { clearTimeout(pending); this.practiceHistorySyncTimers.delete(session.roomId); }
+    // 局後的整局存檔還沒寫（理由還在補）→ 先等它寫好，不然這裡改的是還不存在的紀錄、或被之後的整局存檔蓋掉。
+    await this.awaitPracticeEndSave(session.roomId);
     if (!this.practiceHistory || !session.historyToken || session.endedAt === null) return;
     const flagged = [...session.flaggedEntryIds];
     const exploit = session.exploit ? { ...session.exploit, flags: [...session.exploit.flags], pending: null } : null;
@@ -4643,10 +4729,18 @@ export class GameServer implements LiveSnapshotHost {
     return { ...base, enabled: true, ...(key ? { key } : {}), ...(stored ? { stored: true } : {}) };
   }
 
-  /** 呼叫端先 `await this.practiceExplains.flush(roomId)`（理由都補完）。 */
-  private buildPracticePayload(roomId: string, room: Room, viewer?: string): PracticeTracePayload {
-    const session = this.practice.get(roomId);
-    const seats = this.practiceSeats(room);
+  /**
+   * 呼叫端先 `await this.practiceExplains.flush(roomId)`（理由都補完）。
+   * `known`：呼叫端在 await 之前拿到的紀錄、座位（局後：房間可能已經清掉，練習紀錄和 botKnights 都讀不到了）。
+   */
+  private buildPracticePayload(
+    roomId: string,
+    room: Room,
+    viewer?: string,
+    known?: { session: PracticeSession; seats: PracticeTracePayload['seats'] },
+  ): PracticeTracePayload {
+    const session = known?.session ?? this.practice.get(roomId);
+    const seats = known?.seats ?? this.practiceSeats(room);
     // 雙人瓦：看的人是誰（房主或對方），座位、回報、讀取碼都是他自己的。
     const me = session && viewer && practiceHumans(session).includes(viewer) ? viewer : session?.ownerId;
     const isGuest = !!session?.duo && me === session.duo.guestId;
@@ -4663,7 +4757,7 @@ export class GameServer implements LiveSnapshotHost {
       entries: session ? [...session.entries] : [],
       canFlag: this.practiceSink !== null,
       flagUnavailableReason: this.practiceSink ? undefined : practiceReportUnavailableReason(this.practiceSinkStatus),
-      flagsLeft: this.practice.flagsLeft(roomId, me),
+      flagsLeft: session ? Math.max(0, PRACTICE_LIMITS.maxFlagsPerRoom - flagged.length) : 0,
       flaggedEntryIds: flagged,
       exploitAsk: {
         enabled: this.practiceExploitSink !== null && isPracticeExploitAskEnabled() && !session?.duo,
@@ -4782,18 +4876,21 @@ export class GameServer implements LiveSnapshotHost {
   ): Promise<void> {
     let roomId = '';
     let changed = false;
+    let liveSession: PracticeSession | undefined;
     const reply = (res: PracticeExploitAskResult): void => {
       if (ack) ack(res);
-      // 回答、略過、追問改了狀態 → 寫回「我的練習局」。
-      if (res.ok && changed) this.schedulePracticeHistorySync(roomId);
+      // 回答、略過、追問改了狀態 → 寫回「我的練習局」。寫之前要等理由補完，這段時間房間可能被清掉：用一開始拿到的紀錄。
+      if (res.ok && changed) this.schedulePracticeHistorySync(roomId, liveSession);
     };
     try {
       const obj = rawPayload && typeof rawPayload === 'object' ? rawPayload as Record<string, unknown> : {};
       roomId = typeof obj.roomId === 'string' ? obj.roomId : '';
       const uid = (socket.data.user as User | undefined)?.uid;
       const session = this.practice.get(roomId);
-      // 房間已經清掉（「我的練習局」裡打開的舊局）→ 從存下來的紀錄回饋。
+      liveSession = session;
+      // 房間已經清掉（「我的練習局」裡打開的舊局）→ 從存下來的紀錄回饋（局後的整局存檔還沒寫好就先等它）。
       if (!session && this.practiceHistory) {
+        await this.awaitPracticeEndSave(roomId);
         await this.handleStoredPracticeExploitAsk(this.historyOwnerUid(socket), obj, reply);
         return;
       }
