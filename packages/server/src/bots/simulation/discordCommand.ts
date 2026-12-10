@@ -15,7 +15,7 @@ import { AttachmentBuilder, ChatInputCommandInteraction, MessageFlags } from 'di
 import { COMMANDS, SIM_OPTIONS } from '../discord/config';
 import { DEFAULT_KNIGHT_ID } from '../../arena/knights';
 import { describeError } from '../media/bytes';
-import { clipWhy as whyOf, parseBranchWord, parseExerciseRef, parseInterval, parseRoleChoice, playerNameToken, parseTeam, refCommand, type BranchFails, type SimCommand } from './commands';
+import { clipWhy as whyOf, parseBranchWord, parseExerciseRef, parseInterval, parseRoleChoice, parseStageWord, playerNameToken, parseTeam, refCommand, type BranchFails, type SimCommand } from './commands';
 import { SIM_CONFIG, isSimMirrorChat, simDiscordPublicChannelIds } from './config';
 import { getDailyQuiz, getSimEngine } from './index';
 import { resolveSimKnight } from './knightChoice';
@@ -43,12 +43,19 @@ export function simCommandFromInteraction(interaction: Pick<ChatInputCommandInte
       if (idRaw) return refCommand(parseExerciseRef(idRaw));
       const role = roleRaw ? parseRoleChoice(roleRaw) : null;
       if (roleRaw && !role) return { kind: 'usage', command: 'start' };
-      // 玩家題（2026-12-09）：玩家:HAO 要跟 角色 一起，不能再加座位、局面（跟 LINE 的 /模擬 派西 HAO 同一套暱稱規則）。
+      // 玩家題（2026-12-09）：玩家:HAO 要跟 角色 一起，不能再加座位（跟 LINE 的 /模擬 派西 HAO 同一套暱稱規則）。
+      // 玩家局面題（站長 2026-12-10，同 LINE 的 /模擬 3-2 HAO）：局面:3-5 玩家:HAO，或局面寫在玩家前面 玩家:3-2 HAO
+      // （局面的選單只有尾派 1-5～4-5，其他次數只能這樣寫）；這時角色可以不選。局面的其他選項（4局、5局、刺殺、今天、湖）不能配玩家。
       const playerRaw = opts.getString(SIM_OPTIONS.PLAYER, false);
       if (playerRaw) {
-        const player = playerNameToken(playerRaw);
-        if (!role || !player || seat || opts.getString(SIM_OPTIONS.STAGE, false)) return { kind: 'usage', command: 'start' };
-        return { kind: 'start', role, player };
+        const words = playerRaw.normalize('NFKC').trim().split(/\s+/u);
+        const stageOpt = opts.getString(SIM_OPTIONS.STAGE, false);
+        if (words.length > 2 || (words.length === 2 && stageOpt)) return { kind: 'usage', command: 'start' };
+        const stageWord = words.length === 2 ? words[0] : stageOpt;
+        const stage = stageWord ? parseStageWord(stageWord) : null;
+        const player = playerNameToken(words[words.length - 1]);
+        if (!player || seat || (stageWord && !stage) || (!role && !stage)) return { kind: 'usage', command: 'start' };
+        return { kind: 'start', ...(role ? { role } : {}), player, ...(stage ? { stage } : {}) };
       }
       if (seat !== null && seat !== undefined && (seat < 1 || seat > 10)) return { kind: 'usage', command: 'start' };
       // 局面:2-5／3-5（2026-11-16）：從那一局第 5 次派票開始。

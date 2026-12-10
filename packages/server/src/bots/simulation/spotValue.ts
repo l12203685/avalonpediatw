@@ -235,7 +235,7 @@ type SelectBank = Parameters<typeof selectExercise>[0];
 
 /** 什麼都沒指定的 /模擬（沒有角色、座位、局面、題號、刺殺、今天）。 */
 export function isBareStart(req: SelectRequest): boolean {
-  return !req.role && req.seat === undefined && !req.exerciseId && !req.gameId && req.midRound === undefined && !req.special;
+  return !req.role && req.seat === undefined && !req.exerciseId && !req.gameId && req.midRound === undefined && !req.special && req.player === undefined;
 }
 
 /** 選局時最多抽幾局（抽到沒有任何 spot 的局就再抽）。 */

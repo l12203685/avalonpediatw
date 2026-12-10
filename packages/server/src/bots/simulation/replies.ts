@@ -1459,7 +1459,7 @@ export function restartLostText(restartedAt: number): string {
 }
 export const BANK_NOT_READY_TEXT = '模擬瓦題庫還沒準備好，請稍後再試。';
 export const RATE_LIMITED_TEXT = '模擬指令太頻繁了，10 分鐘後再試。';
-export const START_USAGE = '用法：/模擬｜/模擬 角色 座位（例：/模擬 派西 2、/模擬 梅林、/模擬 7、/模擬 紅）｜/模擬 角色 玩家（例：/模擬 派西 HAO）｜/模擬 1-5～4-5、/模擬 4局、/模擬 5局（可以加角色）｜/模擬 刺殺｜/模擬 今天｜/模擬 湖（湖0／湖1／湖2）｜/模擬 題號（例：/模擬 K7Q2M 3-5、/模擬 K7Q2M 4家、/模擬 K7Q2M）｜/help 模擬';
+export const START_USAGE = '用法：/模擬｜/模擬 角色 座位（例：/模擬 派西 2、/模擬 梅林、/模擬 7、/模擬 紅）｜/模擬 角色 玩家（例：/模擬 派西 HAO）｜/模擬 局-次 玩家（例：/模擬 3-2 HAO）｜/模擬 1-5～4-5、/模擬 4局、/模擬 5局（可以加角色）｜/模擬 刺殺｜/模擬 今天｜/模擬 湖（湖0／湖1／湖2）｜/模擬 題號（例：/模擬 K7Q2M 3-5、/模擬 K7Q2M 4家、/模擬 K7Q2M）｜/help 模擬';
 export const PROPOSE_USAGE = '用法：/派 加座位，例如 /派 469 = 派 4、6、9家（0 家寫 0；4 6 9、4,6,9 也可以）';
 export const ASSASSINATE_USAGE = '用法：/刺 座位，例如 /刺 3（0 家寫 0）';
 export const INTERVAL_USAGE = '用法：/區間 789=2 460=1 = 7 8 9 裡有 2 紅、4 6 0 裡有 1 紅（也可以 7 8 9 *2、12=1-2、1 5 9 *1+、3 紅、5=好；各組可以重疊）';
@@ -1474,6 +1474,8 @@ const HELP_ANALYSIS_WORDS = '剛剛那次 /派 的完整解讀（真人怎麼派
 const HELP_MID_WORDS = '從那一局第 5 次（尾派）或第 5 局開始，坐那次的隊長（2-5、3-5 有篩；4局＝第 4 局忠臣當隊長的任何一次；可以加角色、座位）';
 /** 玩家題（站長 2026-12-09，scenario.playerSpotCondition）。 */
 const HELP_PLAYER_WORDS = '抽那位玩家當那個角色派隊的真實局面（紅方沒落後），/公布 看他怎麼派';
+/** 玩家局面題（站長 2026-12-10：「/模擬 {n-x} {玩家}」）。 */
+const HELP_PLAYER_STAGE_WORDS = '他當隊長派第 3 局第 2 次的局面（1-1～5-5）';
 /** 什麼都沒指定的 /模擬（2026-11-19：抽一局，從最值得想的 spot 開始，見 spotValue.ts）。 */
 const HELP_RANDOM_WORDS = '抽一局，從這局最值得想的地方開始（最後附同樣局面的其他局）';
 const HELP_KILL_WORDS = '刺殺題：你是刺客，紅方全部開牌、看完整局後 /刺 座位';
@@ -1501,7 +1503,7 @@ export const SIM_HELP_TEXT = [
   HELP_TITLE,
   `/模擬\u3000${HELP_RANDOM_WORDS}`,
   '/模擬 角色 座位\u3000指定角色或座位，例：/模擬 派西 2、/模擬 梅林、/模擬 7、/模擬 紅',
-  `/模擬 派西 HAO\u3000${HELP_PLAYER_WORDS}（/模擬 忠臣 ED 同理）`,
+  `/模擬 派西 HAO\u3000${HELP_PLAYER_WORDS}；/模擬 3-2 HAO = ${HELP_PLAYER_STAGE_WORDS}`,
   `/模擬 1-5～4-5、/模擬 4局、/模擬 5局\u3000${HELP_MID_WORDS}`,
   `/模擬 刺殺\u3000${HELP_KILL_WORDS}（/刺 3）`,
   `/模擬 今天\u3000${HELP_TODAY_WORDS}`,
@@ -1525,7 +1527,7 @@ export const SIM_HELP_TEXT_DISCORD = [
   HELP_TITLE,
   `/${COMMANDS.SIM}\u3000${HELP_RANDOM_WORDS}`,
   `/${COMMANDS.SIM} ${SIM_OPTIONS.ROLE}:派西維爾 ${SIM_OPTIONS.SEAT}:2\u3000指定角色或座位（可以只選一個；${SIM_OPTIONS.ROLE}選 紅／藍 = 隨機紅方／藍方角色）`,
-  `/${COMMANDS.SIM} ${SIM_OPTIONS.ROLE}:派西維爾 ${SIM_OPTIONS.PLAYER}:HAO\u3000${HELP_PLAYER_WORDS}`,
+  `/${COMMANDS.SIM} ${SIM_OPTIONS.ROLE}:派西維爾 ${SIM_OPTIONS.PLAYER}:HAO\u3000${HELP_PLAYER_WORDS}；${SIM_OPTIONS.PLAYER}:3-2 HAO = ${HELP_PLAYER_STAGE_WORDS}，或 ${SIM_OPTIONS.STAGE}:3-5 ${SIM_OPTIONS.PLAYER}:HAO`,
   `/${COMMANDS.SIM} ${SIM_OPTIONS.STAGE}:3-5\u3000${HELP_MID_WORDS}；局面:刺殺 = ${HELP_KILL_WORDS}（/${COMMANDS.SIM_ASSASSINATE} ${SIM_OPTIONS.SEAT}:3）；局面:今天 = ${HELP_TODAY_WORDS}`,
   `/${COMMANDS.SIM} ${SIM_OPTIONS.STAGE}:湖\u3000${HELP_LAKE_WORDS}（/${COMMANDS.SIM_LAKE} ${SIM_OPTIONS.SEAT}:3 ${SIM_OPTIONS.WHY}:…）`,
   `/${COMMANDS.SIM_LAKE} ${SIM_OPTIONS.RESULT}:1 張失敗 ${SIM_OPTIONS.SEAT}:5\u3000${HELP_BRANCH_WORDS}`,
@@ -1641,13 +1643,29 @@ export function noPlayerText(): string {
   return '題庫的牌譜裡找不到這位玩家（暱稱照網站戰績的寫法，不分大小寫）。';
 }
 
-/** 有這位玩家，但沒有符合的局面；名字用題庫裡的寫法。 */
-export function noPlayerSpotText(name: string, role?: SimRoleChoice, casualOnly?: boolean, rule: RegularRule = DEFAULT_REGULAR_RULE): string {
+/**
+ * 有這位玩家，但沒有符合的局面；名字用題庫裡的寫法。
+ * `at`（`/模擬 3-2 HAO`，2026-12-10）：指定了局面而他沒有那一次，列出同樣條件下他有的局面。
+ */
+export function noPlayerSpotText(
+  name: string,
+  role?: SimRoleChoice,
+  casualOnly?: boolean,
+  rule: RegularRule = DEFAULT_REGULAR_RULE,
+  at?: { stage: { round: number; attempt: number }; has: readonly { round: number; attempt: number }[] },
+): string {
   // 只出常客局（2026-12-10，tableExperience.ts）：換角色也沒用，要講清楚是哪個條件擋住。門檻照題庫實際用的（SimBank.regularRule）。
   if (casualOnly) {
     return `${name} 出現的局都不是常客局（寫了名字的不到 ${rule.minNamed} 個人、同一個名字坐了兩個座位，或 10 個人平均場數沒有超過 ${rule.minAvg}），模擬題只從常客局出。`;
   }
   const roleWords = role === 'red' ? '紅方' : role === 'blue' ? '藍方' : role ? ROLE_ZH[role] : '那個角色';
+  if (at) {
+    const as = role ? `當${roleWords}、` : '';
+    const has = at.has.length > 0
+      ? `他${role ? `當${roleWords}` : ''}有的局面：${at.has.map((x) => `${x.round}-${x.attempt}`).join('、')}`
+      : role ? '換個角色試試' : '換一位玩家試試';
+    return `${name} 沒有${as}輪到他派 ${at.stage.round}-${at.stage.attempt}（第 ${at.stage.round} 局第 ${at.stage.attempt} 次）、紅方沒落後的局面（第 n 局至少要 (n-1)/2 紅）。${has}。`;
+  }
   return `${name} 沒有當${roleWords}派隊、紅方沒落後的局面（第 n 局至少要 (n-1)/2 紅），換個角色試試。`;
 }
 

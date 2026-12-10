@@ -135,12 +135,13 @@ describe('Discord option', () => {
     },
   }) as unknown as Parameters<typeof simCommandFromInteraction>[0];
 
-  it('角色 + 玩家 → the same command as LINE; alone, with a seat or a stage, or with a keyword → usage', () => {
+  // 2026-12-10：局面:3-5 加 玩家 不再是用法（玩家局面題，見 SimStagePlayer.test.ts）；局面的其他選項配玩家照舊是用法。
+  it('角色 + 玩家 → the same command as LINE; alone, with a seat or a non-(n-x) stage, or with a keyword → usage', () => {
     expect(simCommandFromInteraction(interaction({ [SIM_OPTIONS.ROLE]: '派西維爾', [SIM_OPTIONS.PLAYER]: 'HAO' }))).toEqual({ kind: 'start', role: 'percival', player: 'HAO' });
     for (const o of [
       { [SIM_OPTIONS.PLAYER]: 'HAO' },
       { [SIM_OPTIONS.ROLE]: '忠臣', [SIM_OPTIONS.PLAYER]: 'ED', [SIM_OPTIONS.SEAT]: 3 },
-      { [SIM_OPTIONS.ROLE]: '忠臣', [SIM_OPTIONS.PLAYER]: 'ED', [SIM_OPTIONS.STAGE]: '3-5' },
+      { [SIM_OPTIONS.ROLE]: '忠臣', [SIM_OPTIONS.PLAYER]: 'ED', [SIM_OPTIONS.STAGE]: '4局' },
       { [SIM_OPTIONS.ROLE]: '忠臣', [SIM_OPTIONS.PLAYER]: '12' },
     ]) expect(simCommandFromInteraction(interaction(o))).toMatchObject({ kind: 'usage', command: 'start' });
   });

@@ -14,6 +14,8 @@
  *   /分析                 剛剛那次 /派 的完整解讀（2026-11-16：/派 只回幾好幾壞，解讀改用這個指令看）
  *   /模擬 派西 HAO        玩家題（站長 2026-12-09）：HAO 當派西維爾、輪到他派隊的真實局面（第 n 局至少 (n-1)/2 紅，見 scenario.playerSpotCondition）；
  *                         `/模擬 忠臣 ED` 同理。角色在前、後面剛好一個非數字的字（不是角色、關鍵字、題號）才當玩家暱稱
+ *   /模擬 3-2 HAO         玩家局面題（站長 2026-12-10：「/模擬 {n-x} {玩家}」）：HAO 當隊長派第 3 局第 2 次的真實局面（1-1～5-5；條件同玩家題）；
+ *                         可以再加角色：`/模擬 3-2 派西 HAO`、`/模擬 派西 3-2 HAO`。暱稱一定放最後
  *   /模擬 1-5～4-5、5局   從那一局第 5 次派票（尾派）／第 5 局開始（可以加角色、座位：/模擬 3-5 梅林）
  *   /模擬 4局             第 4 局隨機一次忠臣當隊長的派票（2026-11-19；加角色就出那個角色）
  *   /模擬 刺殺            刺殺題（你是刺客），/刺 座位 作答
@@ -52,7 +54,7 @@ export type SimUsageCommand = 'start' | 'propose' | 'interval' | 'assassinate' |
 
 export type SimCommand =
   | {
-    kind: 'start'; role?: SimRoleChoice; seat?: number; player?: string; exerciseId?: string; midRound?: number; anyAttempt?: boolean; special?: 'assassin' | 'today';
+    kind: 'start'; role?: SimRoleChoice; seat?: number; player?: string; stage?: { round: number; attempt: number }; exerciseId?: string; midRound?: number; anyAttempt?: boolean; special?: 'assassin' | 'today';
     /**
      * 湖中題（`/模擬 湖`、`/模擬 湖1`，站長 2026-11-27）：拿湖的人要湖誰；`fails` = 湖前面那一局幾張失敗牌（0／1／2；null = 不限；
      * 站長 2026-12-01 改成張數，藍已經兩次成功的湖不出，見 lakeQuiz.ts）。
@@ -285,6 +287,13 @@ export function parseExerciseRef(raw: string): ExerciseRef | null {
  */
 const MID_RE = /(?:^|\s)(?:([1-4])\s*[-－~～]\s*5|(?:第\s*)?([45四五])\s*局)(?=\s|$|[^\d\s\-－~～家號号])/u;
 
+/** 一個局面字 `n-x`（1-1～5-5；－、~ 也可以）→ 第 n 局第 x 次。玩家局面題（`/模擬 3-2 HAO`）和 Discord 的 局面＋玩家 用。 */
+const STAGE_WORD_RE = /^([1-5])[-－~～]([1-5])$/u;
+export function parseStageWord(raw: string): { round: number; attempt: number } | null {
+  const m = STAGE_WORD_RE.exec((raw ?? '').normalize('NFKC').trim());
+  return m ? { round: Number(m[1]), attempt: Number(m[2]) } : null;
+}
+
 /** `/模擬 刺殺`、`/模擬 今天`（只能單獨用）。 */
 const SPECIAL_WORDS: ReadonlyMap<string, 'assassin' | 'today'> = new Map([
   ['刺殺', 'assassin'], ['刺杀', 'assassin'], ['刺殺題', 'assassin'],
@@ -386,7 +395,7 @@ const LAKE_WORD_RE = /^湖中?\s*(?:([0-2])\s*(?:張|张)?\s*(?:失敗|失败|�
 
 /**
  * 玩家題（`/模擬 派西 HAO`，站長 2026-12-09）的暱稱：一個非數字的字，而且不是現有的關鍵字。
- * 不能是：純數字（座位）、角色別名、說明字、刺殺／今天、湖中題、局面字（3-5、4局）、題號（K7Q2M、K7Q2M-4；局號都有數字）、`題…`／`#…`。
+ * 不能是：純數字（座位）、角色別名、說明字、刺殺／今天、湖中題、局面字（3-5、3-2、4局）、題號（K7Q2M、K7Q2M-4；局號都有數字）、`題…`／`#…`。
  * 通過 → 整理過的暱稱（NFKC、去頭尾空白）；不行 → null。比對時不分大小寫由 scenario.selectPlayerSpot 做。
  */
 export function playerNameToken(raw: string): string | null {
@@ -395,9 +404,29 @@ export function playerNameToken(raw: string): string | null {
   if (/^\d+\s*[家號号]?$/u.test(t)) return null;
   if (parseRoleChoice(t) !== null || HELP_WORDS.has(t.toLowerCase()) || SPECIAL_WORDS.has(t) || LAKE_WORD_RE.test(t)) return null;
   // 局號（K7Q2M）有數字；純字母的 5～8 字（Qwerty）算暱稱，真的不是玩家就回「找不到這位玩家」。
-  if (MID_RE.test(t) || normalizeExerciseId(t) || (/\d/u.test(t) && normalizeGameCode(t))) return null;
+  if (MID_RE.test(t) || STAGE_WORD_RE.test(t) || normalizeExerciseId(t) || (/\d/u.test(t) && normalizeGameCode(t))) return null;
   if (/^(?:題號?|题号?|#)/u.test(t)) return null;
   return t;
+}
+
+/**
+ * 玩家局面題（`/模擬 3-2 HAO`，站長 2026-12-10）：最後一個字是玩家暱稱，前面剛好一個局面字 n-x，可以再多一個角色
+ * （`3-2 派西 HAO`、`派西 3-2 HAO`）。不是這個樣子 → null（照舊往下讀）。
+ */
+function stagePlayerArgs(words: readonly string[]): SimCommand | null {
+  if (words.length !== 2 && words.length !== 3) return null;
+  const player = playerNameToken(words[words.length - 1]);
+  if (!player) return null;
+  let stage: { round: number; attempt: number } | undefined;
+  let role: SimRoleChoice | undefined;
+  for (const w of words.slice(0, -1)) {
+    const s = stage ? null : parseStageWord(w);
+    if (s) { stage = s; continue; }
+    const r = role ? null : parseRoleChoice(w);
+    if (!r) return null;
+    role = r;
+  }
+  return stage ? { kind: 'start', ...(role ? { role } : {}), player, stage } : null;
 }
 
 /**
@@ -424,13 +453,18 @@ function parseStartArgs(rest: string): SimCommand | null {
   if (special) return { kind: 'start', special };
   if ([...SPECIAL_WORDS.keys()].some((w) => t.split(/\s+/u).includes(w))) return { kind: 'usage', command: 'start' };
 
+  // 玩家局面題（2026-12-10）：`3-2 HAO`（`3 - 2 HAO` 也可以，跟尾派的局面字一樣容許空白）。
+  const staged = stagePlayerArgs(t.replace(/(^|\s)([1-5])\s*[-－~～]\s*([1-5])(?=\s)/u, '$1$2-$3').split(/\s+/u));
+  if (staged) return staged;
+
   // 局面（1-5～4-5、5局）：先拿掉局面字，剩下的照角色、座位讀（`/模擬 3-5 梅林`）。
   const mid = MID_RE.exec(t);
   if (mid) {
     const others = t.replace(MID_RE, ' ').trim();
     const parsed = others ? parseStartArgs(others) : { kind: 'start' as const };
     if (!parsed) return { kind: 'usage', command: 'start' };
-    if (parsed.kind !== 'start' || parsed.exerciseId || parsed.gameId || parsed.midRound !== undefined || parsed.special) return { kind: 'usage', command: 'start' };
+    // 玩家題不接尾派／4局／5局 的局面字（`派西 HAO 3-5`、`4局 派西 HAO`）：以前會默默不管局面，現在回用法（要指定局面：`3-5 派西 HAO`）。
+    if (parsed.kind !== 'start' || parsed.exerciseId || parsed.gameId || parsed.midRound !== undefined || parsed.special || parsed.player !== undefined) return { kind: 'usage', command: 'start' };
     if (mid[1]) return { ...parsed, midRound: Number(mid[1]) };
     return mid[2] === '4' || mid[2] === '四' ? { ...parsed, midRound: 4, anyAttempt: true } : { ...parsed, midRound: 5 };
   }

@@ -426,6 +426,8 @@ export interface SelectRequest {
   weekday?: number;
   /** `/模擬 派西 HAO`（站長 2026-12-09）：那位玩家（題庫牌譜裡的暱稱，不分大小寫）當 `role` 的派票；要跟 `role` 一起給。 */
   player?: string;
+  /** 跟 player 一起（`/模擬 3-2 HAO`，站長 2026-12-10）：只要他當隊長派第 round 局第 attempt 次的局面；這時 `role` 可以不給。 */
+  stage?: SimStage;
 }
 
 export type SelectResult =
@@ -450,7 +452,8 @@ export type SelectResult =
   | { ok: false; reason: 'no-player' }
   /** 有這位玩家，但他沒有當那個角色派隊、紅方沒落後的局面；`name` 是題庫裡的寫法（不是輸入的字）。 */
   /** casualOnly：這個人只出現在非常客局（tableExperience.ts），不是角色／比數不合。 */
-  | { ok: false; reason: 'no-player-spot'; name: string; role?: SimRoleChoice; casualOnly?: true }
+  /** at：指定了局面（`/模擬 3-2 HAO`）而他沒有那一次；`has` = 同樣條件下他有的局面（照局、次排，可能是空的）。 */
+  | { ok: false; reason: 'no-player-spot'; name: string; role?: SimRoleChoice; casualOnly?: true; at?: { stage: SimStage; has: SimStage[] } }
   | { ok: false; reason: 'thin'; role: Role; seat: number; n: number; available: number[] }
   | { ok: false; reason: 'empty' };
 
@@ -558,7 +561,7 @@ export function selectExercise(
   };
 
   if (req.special === 'assassin') return assassinPick();
-  if (req.player !== undefined) return selectPlayerSpot(bank, req.player, req.role, rng, avoid);
+  if (req.player !== undefined) return selectPlayerSpot(bank, req.player, req.role, rng, avoid, req.stage);
 
   let roles: readonly Role[];
   if (req.role === 'red') roles = [pick(RED_ROLES, rng)];
@@ -678,6 +681,8 @@ function roleMatches(choice: SimRoleChoice, role: Role): boolean {
  * 那位玩家當 `choice` 角色、輪到他當隊長派隊、而且過得了 playerSpotCondition 的局面。
  * 名字對不到題庫任何一局 → 'no-player'；有這個人但沒有符合的局面 → 'no-player-spot'（附題庫裡的寫法）；
  * 這個人只出現在非常客局 → 'no-player-spot' 加 casualOnly（回覆要講是常客局的關係，換角色也沒用）。
+ * `stage`（`/模擬 3-2 HAO`，站長 2026-12-10）：再只留第 round 局第 attempt 次；`choice` 可以不給（任何角色）。
+ * 他沒有那一次 → 'no-player-spot' 加 `at`（附同樣條件下他有的局面）。常客局、紅方沒落後的條件跟沒指定局面時一樣。
  */
 export function selectPlayerSpot(
   bank: {
@@ -691,10 +696,11 @@ export function selectPlayerSpot(
   choice: SimRoleChoice | undefined,
   rng: () => number,
   avoid?: SelectAvoid,
+  stage?: SimStage,
 ): SelectResult {
   let spelled: string | null = null;
   let inRegular = false;
-  const refs: DecisionRef[] = [];
+  let refs: DecisionRef[] = [];
   for (const [gi, names] of bank.names ?? []) {
     const game = bank.games[gi];
     if (!game) continue;
@@ -710,8 +716,22 @@ export function selectPlayerSpot(
     }
   }
   if (spelled === null) return { ok: false, reason: 'no-player' };
+  const stageOf = (r: DecisionRef): SimStage => {
+    const p = bank.games[r.game].proposals[r.proposal];
+    return { round: p.round, attempt: p.attempt };
+  };
+  let at: { stage: SimStage; has: SimStage[] } | undefined;
+  if (stage && refs.length > 0) {
+    const all = refs;
+    refs = all.filter((r) => { const st = stageOf(r); return st.round === stage.round && st.attempt === stage.attempt; });
+    if (refs.length === 0) {
+      const seen = new Map<number, SimStage>();
+      for (const r of all) { const st = stageOf(r); seen.set(st.round * 10 + st.attempt, st); }
+      at = { stage, has: [...seen.keys()].sort((a, b) => a - b).map((k) => seen.get(k) as SimStage) };
+    }
+  } else if (stage && inRegular) at = { stage, has: [] };
   if (refs.length === 0) {
-    return { ok: false, reason: 'no-player-spot', name: spelled, ...(choice ? { role: choice } : {}), ...(inRegular ? {} : { casualOnly: true as const }) };
+    return { ok: false, reason: 'no-player-spot', name: spelled, ...(choice ? { role: choice } : {}), ...(inRegular ? {} : { casualOnly: true as const }), ...(at ? { at } : {}) };
   }
   const list = freshOnly(preferLinked(refs, bank.records), avoid, (r) => bank.games[r.game].id, (r) => spotKeyOf(bank.games[r.game].id, r.proposal));
   const ref = pick(list, rng);
