@@ -16,7 +16,7 @@ import {
   explainTeamVote,
   type DecisionExplanation,
 } from '../ai/explain';
-import { plainRuleText, plainSeat, plainSeats, plainTeamSteps, leanTxt, chengTxt, plainFallback } from '../ai/explainPlain';
+import { plainRuleText, plainSeat, plainSeats, plainTeamSteps, leanTxt, chengTxt, plainFallback, plainReadRed } from '../ai/explainPlain';
 import { HeuristicAgent } from '../ai/HeuristicAgent';
 import { DEFAULT_AGENT_TUNING } from '../ai/AgentTuning';
 import type { PlayerObservation } from '../ai/types';
@@ -202,6 +202,16 @@ describe('白話的小工具', () => {
   it('派隊摘要：評分最高的隊那一段不算調整步驟', () => {
     expect(plainTeamSteps('team_select → team [s6,s2,s9] (score=0.378)').unknown).toBe(0);
     expect(plainTeamSteps('team_select → team [s6,s2,s9] (score=0.378)').steps).toEqual([]);
+  });
+
+  it('每一家的理由照座位順序寫，跟前面列的「4、7家」一樣（排名同分時名單和理由不會錯開）', () => {
+    const o = obs({});
+    // 排名裡 7家 在 4家 前面（同分），10 號位也同分：寫出來要是 4、7、0家，理由也照 4、7、0 的順序。
+    const ranked = [{ id: 's10', score: 0.9 }, { id: 's7', score: 0.9 }, { id: 's4', score: 0.9 }, { id: 's2', score: 0.1 }, { id: 's3', score: 0.05 }];
+    const t = plainReadRed(o, ranked, '', (id, up) => (up ? `理由${id}` : null));
+    expect(t).toContain('它最懷疑 4、7、0家：');
+    expect(t.indexOf('4家 理由s4')).toBeLessThan(t.indexOf('7家 理由s7'));
+    expect(t.indexOf('7家 理由s7')).toBeLessThan(t.indexOf('0家 理由s10'));
   });
 
   it('預設動作有自己的說法', () => {

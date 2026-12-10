@@ -44,6 +44,9 @@ import {
   plainScored, plainSeat, plainSeats, plainTeamCompare, unknownTeamSteps, voteKindTxt, chengTxt,
 } from './explainPlain';
 import { BayesEvidence, certaintyDrivers, eventZh } from './explainEvidence';
+import { onTeamRedsRead } from './BlueRound33';
+import { teamSafeMinReds } from './GoodCleanVote';
+import type { BayesOptions } from './belief/BayesBelief';
 
 export type { PlainReason } from './explainPlain';
 
@@ -596,7 +599,22 @@ function choiceTxt(
  */
 function evidenceFor(obs: PlayerObservation, agent?: AvalonAgent): BayesEvidence | null {
   if (obs.myTeam !== 'good') return null;
-  return BayesEvidence.of(obs, agent instanceof HeuristicAgent ? agent.tuning : getDefaultAgentTuning());
+  return BayesEvidence.of(obs, tuningOf(agent));
+}
+
+/**
+ * 練習局（GameServer）先分段把 `evidenceFor` 要的後驗和「拿掉一件事重算」算好：每一步一次後驗，步與步之間讓出 CPU，
+ * 最後再呼叫 explainTeamProposal／explainTeamVote（同一個觀察物件）就直接用算好的。觀察物件之後不能再改。
+ * 紅方沒有這一段（空的）。
+ */
+export function* explainEvidenceSteps(obs: PlayerObservation, agent?: AvalonAgent): Generator<void, void, void> {
+  if (obs.myTeam !== 'good') return;
+  yield* BayesEvidence.steps(obs, tuningOf(agent));
+}
+
+/** 這位 AI 決策用的參數（重算用的同一份）。 */
+function tuningOf(agent?: AvalonAgent): AgentTuning {
+  return agent instanceof HeuristicAgent ? agent.tuning : getDefaultAgentTuning();
 }
 
 /** 一家的理由：推動它在後驗裡那個判斷的那件事（拿掉就變的那件），沒有就 null（呼叫端寫「先保留」）。 */
@@ -607,9 +625,14 @@ function seatWhyOf(obs: PlayerObservation, ev: BayesEvidence): SeatWhy {
     if (up && (obs.knownWizards ?? []).includes(id)) return '是它看到的拇指之一（兩根拇指裡有一位是莫甘娜）';
     const d = ev.seatDriver(id, up);
     if (d) return eventZh(obs, d.ev, id, up);
+    // 後驗幾乎確定、又找不到單一件事：公開邏輯推得出來才標【邏輯】，否則說是它讀的紀錄（【經驗】）。
     const s = ev.share(id);
-    if (up && s >= 0.999) return '照紀錄推得出他一定是紅方（不只靠一件事）【邏輯】';
-    if (!up && s <= 0.001) return '照紀錄推得出他一定是好人（不只靠一件事）【邏輯】';
+    if (up && s >= 0.999) {
+      return ev.provenSeat(id) === 'red' ? '照公開紀錄推得出他一定是紅方（不只靠一件事）【邏輯】' : '照它讀的紀錄幾乎一定是紅方（不是單靠哪一件事）【經驗】';
+    }
+    if (!up && s <= 0.001) {
+      return ev.provenSeat(id) === 'good' ? '照公開紀錄推得出他一定是好人（不只靠一件事）【邏輯】' : '照它讀的紀錄幾乎一定是好人（不是單靠哪一件事）【經驗】';
+    }
     return null;
   };
 }
@@ -625,6 +648,28 @@ function readTxt(obs: PlayerObservation, ev?: BayesEvidence | null): string {
 const POSTERIOR_VOTE = /^(good Bayesian vote criteria \((onDefault|onState|bad|good|alt|r4|offDefault)\)$|good key-round vote|good clean vote)/;
 const PROVEN_VOTE = /^good Bayesian vote criteria \((provRed|provFail)\)$/;
 const LAKE_VOTE = /^good Bayesian vote criteria \(lakeRed\)$/;
+/** 在隊上那一格（`onTeamRedsRead`）。 */
+const ON_TEAM_VOTE = /^good Bayesian vote criteria \((onDefault|onState|bad)\)$/;
+
+/** 「要這隊出兩張失敗，得有兩個紅」。 */
+const ZH_COUNT = ['零', '一', '兩', '三', '四', '五'];
+
+/**
+ * 這一票實際讀的量：「隊上至少 `minReds` 個紅」，和那一票用的後驗選項（跟 `bayesOptionsOf(tuning)` 不同時才給）。跟決策同一套：
+ * - 在隊上（`onDefault`／`onState`／`bad`）：`onTeamRedsRead`（第 4 局照字面讀時是 2，例如 `onTeamBar76`／`onTeamBar59` 的 req）；
+ * - 不在隊上：`r4` 讀 P(隊上不到兩個紅)，其他（`good`／`alt`／`offDefault`）讀 P(這隊乾淨)；
+ * - 關鍵局票、乾淨票：`teamSafeMinReds`（第 24 回合 `goodR4TwoFail` 開著的第 4 局是 2）。
+ */
+function voteRead(obs: PlayerObservation, team: readonly string[], path: string, tuning: Readonly<AgentTuning>): { minReds: number; opts?: BayesOptions } {
+  if (ON_TEAM_VOTE.test(path)) {
+    const r = onTeamRedsRead(tuning, obs, team);
+    return { minReds: r.minReds, opts: r.opts };
+  }
+  if (path === 'good Bayesian vote criteria (r4)') return { minReds: 2 };
+  if (path.startsWith('good key-round vote')) return { minReds: teamSafeMinReds(tuning, obs, 1) };
+  if (path.startsWith('good clean vote')) return { minReds: teamSafeMinReds(tuning, obs, 2) };
+  return { minReds: 1 };
+}
 
 /**
  * 好人投票「所以」裡的證據：只寫真的推動這一票的東西（站長 2026-12-10）。
@@ -633,15 +678,44 @@ const LAKE_VOTE = /^good Bayesian vote criteria \(lakeRed\)$/;
  * - 被湖宣告壞人的：哪一次湖。
  * 其他路徑（第 1、2 局正常票、隊長、尾家…）規則本身就是理由，不另外附。
  */
-function voteEvidence(obs: PlayerObservation, team: readonly string[], approve: boolean, path: string | undefined, ev: BayesEvidence | null): string[] {
+function voteEvidence(
+  obs: PlayerObservation,
+  team: readonly string[],
+  approve: boolean,
+  path: string | undefined,
+  ev: BayesEvidence | null,
+  tuning: Readonly<AgentTuning>,
+): string[] {
   if (!path) return [];
   const others = team.filter((id) => id !== obs.myPlayerId);
   if (others.length === 0) return [];
   if (ev && POSTERIOR_VOTE.test(path)) {
-    const top = ev.teamTop(others);
-    if (!top) return [];
-    const d = ev.teamDriver(team, !approve, top);
-    const who = `要這隊有紅，最可能是 ${plainSeat(obs, top)} 是紅`;
+    const read = voteRead(obs, team, path, tuning);
+    const k = read.minReds;
+    // 那一票讀的後驗選項跟「它怎麼看」的不同（第 4 局角色混合讀法）：照那一票的後驗重算。
+    const evv = read.opts && JSON.stringify(read.opts) !== JSON.stringify(ev.opts) ? BayesEvidence.withOpts(obs, read.opts) ?? ev : ev;
+    const n = ZH_COUNT[k] ?? String(k);
+    // 這一票讀的量已經是定局（拿掉任何一件都一樣，所以找不到「那一件」）：直接說，不寫「先保留」。
+    // 公開邏輯推得出來的標【邏輯】；只是後驗幾乎確定（概似壓下去的）標【經驗】。
+    const p = evv.teamRedsAtLeast(team, k);
+    const reds = k >= 2 ? `至少${n}個紅` : '紅';
+    if (p >= 0.999) {
+      return [evv.provenTeam(team, k) === 'red'
+        ? `照公開紀錄推得出這隊一定有${reds}（不只靠一件事）【邏輯】`
+        : `照它讀的紀錄，這隊幾乎一定有${reds}（不是單靠哪一件事）【經驗】`];
+    }
+    if (p <= 0.001) {
+      const none = k >= 2 ? `${n}個紅` : '紅';
+      return [evv.provenTeam(team, k) === 'clean'
+        ? `照公開紀錄推得出這隊不可能有${none}（不只靠一件事）【邏輯】`
+        : `照它讀的紀錄，這隊幾乎不可能有${none}（不是單靠哪一件事）【經驗】`];
+    }
+    const top = evv.teamTop(others, k);
+    if (top.length === 0) return [];
+    const d = evv.teamDriver(team, !approve, top.length === 1 ? top[0] : undefined, k);
+    const who = k >= 2
+      ? `要這隊出${n}張失敗，得有${n}個紅，最可能是 ${plainSeats(obs, top)} 都是紅`
+      : `要這隊有紅，最可能是 ${plainSeat(obs, top[0])} 是紅`;
     if (!d) return [`${who}；不過沒有哪一件紀錄特別${approve ? '替這隊擔保' : '指向這隊'}，先保留`];
     return approve
       ? [`${who}，可是${eventZh(obs, d.ev)}（少了這件事，它會比較不放心這隊）【經驗】`]
@@ -653,7 +727,8 @@ function voteEvidence(obs: PlayerObservation, team: readonly string[], approve: 
     const evs = certaintyDrivers(obs, team, need) ?? (need > 1 ? certaintyDrivers(obs, team, 1) : null);
     if (evs === null) return [];
     if (evs.length === 0) return ['這點不只靠一件紀錄就推得出來【邏輯】'];
-    const shown = evs.slice(0, 2).map((e) => eventZh(obs, e));
+    // 整句最後已經標【邏輯】，引用的事自己帶的那個標記拿掉（湖到它自己、宣告壞人＝持湖者說謊）。
+    const shown = evs.slice(0, 2).map((e) => eventZh(obs, e).replace(/【邏輯】$/, ''));
     return [`推得出來靠的是${shown.join('、')}：少了${shown.length > 1 ? '其中任何一件' : '這件事'}就推不出來【邏輯】`];
   }
   if (LAKE_VOTE.test(path)) {
@@ -781,7 +856,7 @@ export function explainTeamVote(obs: PlayerObservation, approve: boolean, agent?
     const replay = replayRule(obs, agent, real);
     // 證據只附推動這一票的那條路徑讀的東西（voteEvidence）；引擎的決定被換掉時不附（choiceTxt）。
     const ev = evidenceFor(obs, agent);
-    const evidence = replay && !replay.mismatch ? voteEvidence(obs, team, approve, replay.path, ev) : [];
+    const evidence = replay && !replay.mismatch ? voteEvidence(obs, team, approve, replay.path, ev, tuningOf(agent)) : [];
     const choice = choiceTxt(obs, real, `它投${approve ? '贊成' : '反對'}（${voteKindTxt(onTeam, approve)}）`, [replay?.plain, ...evidence], facts, replay, agent);
     return { ...withReplay(base, replay, agent), plain: plainOf(obs, 'team_vote', choice, readTxt(obs, ev)) };
   });

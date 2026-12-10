@@ -11,7 +11,11 @@
  * 只檢查 `plain`，不檢查 reason／rule／suspects（`reason` 有受保護的測試鎖住）。觀察都是編的（s1…s10）。
  */
 import { describe, expect, it } from 'vitest';
-import { explainTeamProposal, explainTeamVote, type DecisionExplanation } from '../ai/explain';
+import { explainEvidenceSteps, explainTeamProposal, explainTeamVote, type DecisionExplanation } from '../ai/explain';
+import { BayesEvidence, eventZh, involves, stripEvent } from '../ai/explainEvidence';
+import { onTeamRedsRead } from '../ai/BlueRound33';
+import { bayesTeamRedsBelow } from '../ai/belief/BayesBelief';
+import { buildCertainty } from '../ai/belief/Certainty';
 import { plainReadRed, plainTeamCompare } from '../ai/explainPlain';
 import { HeuristicAgent } from '../ai/HeuristicAgent';
 import { DEFAULT_AGENT_TUNING } from '../ai/AgentTuning';
@@ -117,6 +121,105 @@ describe('白話：真人看得懂（第一批：派隊、投票）', () => {
       expect(c, k).not.toMatch(/上面是引擎原本的判斷|要這隊有紅/);
       // 跟引擎一樣的時候照常說理由。
       expect(explainTeamVote(o, engine, knightFor('s1')).plain!.choice, k).not.toContain('這手是模仿');
+    }
+  });
+});
+
+/** 第 4 局（10 人要兩張失敗）：第 1 局 256 失敗、第 2、3 局 1347 成功、0家 湖 3家 宣告好人、3家 湖 1家（它自己）宣告壞人。 */
+function r4(over: Partial<PlayerObservation>): PlayerObservation {
+  return obs({
+    currentRound: 4, currentLeader: 's2', failCount: 0, questResults: ['fail', 'success', 'success'],
+    voteHistory: [
+      { round: 1, attempt: 1, leader: 's2', team: ['s2', 's5', 's6'], approved: true, votes: votes(['s2', 's5', 's6', 's8', 's9', 's1']) },
+      { round: 2, attempt: 1, leader: 's3', team: ['s3', 's5', 's7', 's9'], approved: false, votes: votes(['s3', 's5', 's7']) },
+      { round: 2, attempt: 2, leader: 's4', team: ['s1', 's3', 's4', 's7'], approved: true, votes: votes(['s1', 's3', 's4', 's7', 's10', 's2']) },
+      { round: 3, attempt: 1, leader: 's7', team: ['s1', 's3', 's4', 's7'], approved: true, votes: votes(['s1', 's3', 's4', 's7', 's10', 's8']) },
+    ],
+    questHistory: [
+      { round: 1, team: ['s2', 's5', 's6'], result: 'fail', failCount: 1 },
+      { round: 2, team: ['s1', 's3', 's4', 's7'], result: 'success', failCount: 0 },
+      { round: 3, team: ['s1', 's3', 's4', 's7'], result: 'success', failCount: 0 },
+    ],
+    lakeHistory: [{ round: 2, holderId: 's10', targetId: 's3', declaredClaim: 'good' }, { round: 3, holderId: 's3', targetId: 's1', declaredClaim: 'evil' }],
+    ...over,
+  });
+}
+
+/** 第 4 局在隊上照字面讀「隊上的紅 ≥ 2」的 AI（第 35 回合 `goodBayesR4Mix`）。 */
+const r4MixAgent = (id: string): HeuristicAgent => new HeuristicAgent(id, undefined, undefined, { ...DEFAULT_AGENT_TUNING, goodBayesR4Mix: true });
+
+function vote(o: PlayerObservation, a: HeuristicAgent): boolean {
+  const act = a.act(o);
+  return act.type === 'team_vote' ? act.vote : true;
+}
+
+describe('白話：證據要對得上這一票實際讀的東西', () => {
+  it('第 4 局要兩張失敗：在隊上照「至少兩個紅」決定的票，講的是兩個紅，引用的事真的讓「至少兩個紅」變了', () => {
+    const o = r4({ proposedTeam: ['s1', 's2', 's4', 's5', 's7'] });
+    const a = r4MixAgent('s1');
+    const v = vote(o, a);
+    expect(onTeamRedsRead(a.tuning, o, o.proposedTeam!).minReds).toBe(2);
+    const c = explainTeamVote(o, v, a).plain!.choice;
+    expect(c).toContain('要這隊出兩張失敗，得有兩個紅');
+    expect(c).not.toContain('要這隊有紅');
+    // 引用的事拿掉後，用決策自己的量（bayesTeamRedsBelow(…, 2)、同一組後驗選項）重算，方向對得上這一票。
+    const read = onTeamRedsRead(a.tuning, o, o.proposedTeam!);
+    const ev = BayesEvidence.withOpts(o, read.opts)!;
+    const top = ev.teamTop(o.proposedTeam!.filter((id) => id !== 's1'), 2);
+    const d = ev.teamDriver(o.proposedTeam!, !v, top.length === 1 ? top[0] : undefined, 2);
+    expect(d).not.toBeNull();
+    expect(c).toContain(eventZh(o, d!.ev));
+    const before = bayesTeamRedsBelow(o, o.proposedTeam!, 2, read.opts)!;
+    const after = bayesTeamRedsBelow(stripEvent(o, d!.ev), o.proposedTeam!, 2, read.opts)!;
+    // 贊成：這件事讓「不到兩個紅」變多（拿掉就變少）；反對反過來。
+    expect(v ? before - after : after - before).toBeGreaterThanOrEqual(0.02);
+  });
+
+  it('這一票讀的量已經是定局、找不到單一件事時，直接說，不寫「先保留」；推不出來的不標【邏輯】', () => {
+    const o = r4({ proposedTeam: ['s1', 's2', 's3', 's5', 's8'], lakeHistory: [{ round: 2, holderId: 's10', targetId: 's3', declaredClaim: 'good' }] });
+    const a = agentFor('s1');
+    const v = vote(o, a);
+    const c = explainTeamVote(o, v, a).plain!.choice;
+    expect(c).toMatch(/這隊(幾乎一定|一定)有紅/);
+    expect(c).not.toContain('先保留');
+    // 公開邏輯推不出這隊一定有紅（6家 可以是第 1 局唯一的紅），所以不能標【邏輯】。
+    expect(buildCertainty(o).minReds(o.proposedTeam!)).toBe(0);
+    expect(c).toContain('幾乎一定有紅（不是單靠哪一件事）【經驗】');
+  });
+
+  it('被湖的是它自己、宣告壞人：它知道自己是好人，所以持湖者說謊【邏輯】', () => {
+    const o = r4({ proposedTeam: ['s1', 's2', 's5', 's8', 's9'] });
+    const lake = { kind: 'lake', index: 1 } as const;
+    expect(eventZh(o, lake)).toBe('第 3 局 3家 湖了它、宣告它是壞人；它知道自己是好人，所以 3家 說謊【邏輯】');
+    expect(eventZh(o, lake, 's3', true)).toBe('第 3 局湖了它、宣告它是壞人；它知道自己是好人，所以他說謊【邏輯】');
+    const read = explainTeamVote(o, vote(o, agentFor('s1')), agentFor('s1')).plain!.read;
+    expect(read).toContain('3家 第 3 局湖了它、宣告它是壞人；它知道自己是好人，所以他說謊【邏輯】');
+    // 整句已經標【邏輯】的地方不重複標。
+    for (const team of [['s1', 's3', 's4', 's7', 's8'], ['s1', 's3', 's4', 's7', 's10']]) {
+      const t = r4({ proposedTeam: team });
+      expect(explainTeamVote(t, vote(t, agentFor('s1')), agentFor('s1')).plain!.choice).not.toMatch(/【邏輯】：/);
+    }
+  });
+
+  it('「相對最放心」只引用牽涉到那一家的事', () => {
+    for (const o of [obs({}), r4({ proposedTeam: ['s1', 's2', 's4', 's5', 's7'] })]) {
+      const ev = BayesEvidence.of(o, DEFAULT_AGENT_TUNING)!;
+      for (const id of IDS.filter((x) => x !== o.myPlayerId)) {
+        const d = ev.seatDriver(id, false);
+        if (d) expect(involves(o, d.ev, id), `${id} ${JSON.stringify(d.ev)}`).toBe(true);
+      }
+    }
+  });
+
+  it('練習局分段先算的「拿掉一件事重算」跟當場算的一字不差', () => {
+    for (const [o, a] of [[r4({ proposedTeam: ['s1', 's2', 's4', 's5', 's7'] }), r4MixAgent('s1')], [obs({}), agentFor('s1')]] as const) {
+      const v = vote(o, a);
+      const direct = explainTeamVote(structuredClone(o), v, a).plain;
+      const snap = structuredClone(o);
+      let n = 0;
+      for (const step of explainEvidenceSteps(snap, a)) { void step; n++; }
+      expect(n).toBeGreaterThan(1);
+      expect(explainTeamVote(snap, v, a).plain).toEqual(direct);
     }
   });
 });

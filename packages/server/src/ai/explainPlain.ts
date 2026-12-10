@@ -241,9 +241,10 @@ function factsTxt(obs: PlayerObservation, ids: readonly string[], fallback: stri
  */
 export type SeatWhy = (id: string, up: boolean) => string | null;
 
-/** 「4家 他出過…；7家 先保留（沒有哪一件紀錄特別指向他）」。 */
+/** 「4家 他出過…；7家 先保留（沒有哪一件紀錄特別指向他）」。照座位順序（0家最後），跟前面 `plainSeats` 列的順序一樣。 */
 function whyTxt(obs: PlayerObservation, ids: readonly string[], up: boolean, why: SeatWhy): string {
-  return ids.map((id) => {
+  const ordered = [...ids].sort((a, b) => seatNo(obs, a) - seatNo(obs, b));
+  return ordered.map((id) => {
     const w = why(id, up);
     if (!w) return `${plainSeat(obs, id)} 先保留（沒有哪一件紀錄特別指向他）`;
     return `${plainSeat(obs, id)}${w.startsWith('的') ? '' : ' '}${w}`;

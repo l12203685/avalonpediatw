@@ -43,6 +43,9 @@ const BALLOT_SHARE = 0.4;
 /** 最多拿掉幾件事重算。 */
 export const MAX_EVENTS = 14;
 
+/** `BayesEvidence.steps` 分段算好的（觀察物件 → 後驗選項 → 那一份）。 */
+const WARMED = new WeakMap<PlayerObservation, Map<string, BayesEvidence | null>>();
+
 export function stripEvent(obs: PlayerObservation, ev: EvidenceEvent): PlayerObservation {
   switch (ev.kind) {
     case 'quest': {
@@ -95,13 +98,45 @@ function shareOf(worlds: readonly number[], wts: readonly number[], bitOf: (id: 
   return out;
 }
 
-function dirtyOf(a: Pick<Ablated, 'worlds' | 'wts' | 'bitOf'>, team: readonly string[]): number {
+function popcount(x: number): number {
+  let c = 0;
+  while (x) { x &= x - 1; c++; }
+  return c;
+}
+
+/**
+ * 後驗裡「這隊至少 `minReds` 個紅」的份量。`minReds` 照那一票實際讀的量：一般是 1（`bayesTeamClean`＝沒有紅），第 4 局要兩張失敗、
+ * 讀「隊上的紅 ≥ 2」（`bayesTeamRedsBelow(…, 2)`）的時候是 2。
+ */
+function dirtyOf(a: Pick<Ablated, 'worlds' | 'wts' | 'bitOf'>, team: readonly string[], minReds = 1): number {
   let mask = 0;
   for (const id of team) mask |= a.bitOf(id);
   let s = 0;
   let tot = 0;
-  a.worlds.forEach((w, i) => { tot += a.wts[i]; if (w & mask) s += a.wts[i]; });
+  a.worlds.forEach((w, i) => { tot += a.wts[i]; if (popcount(w & mask) >= minReds) s += a.wts[i]; });
   return tot > 0 ? s / tot : 0;
+}
+
+/**
+ * 這件事有沒有牽涉到 `id` 這一家（白話能寫成「他…」的事）：他在那次任務的隊上、或那次任務失敗而他不在隊上、他湖人或被湖、
+ * 他當隊長或在那一隊上、他投的那一票。別人湖別人、別人的票不算。
+ */
+export function involves(obs: PlayerObservation, ev: EvidenceEvent, id: string): boolean {
+  switch (ev.kind) {
+    case 'quest': {
+      const q = obs.questHistory.find((x) => x.round === ev.round);
+      return !!q && (q.team.includes(id) || missionFailed(q));
+    }
+    case 'lake': {
+      const l = (obs.lakeHistory ?? [])[ev.index];
+      return !!l && (l.holderId === id || l.targetId === id);
+    }
+    case 'proposal': {
+      const v = obs.voteHistory[ev.index];
+      return !!v && (v.leader === id || v.team.includes(id) || v.votes[id] !== undefined);
+    }
+    case 'ballot': return ev.voter === id;
+  }
 }
 
 /** 某一件事推了多少：正的＝這件事讓那個量變大（拿掉它就變小）。 */
@@ -118,7 +153,10 @@ export class BayesEvidence {
   readonly obs: PlayerObservation;
   readonly opts: BayesOptions;
   readonly full: Ablated;
-  private ablated: Ablated[] | null = null;
+  /** 已經算好的「拿掉一件事」（照 `events` 的順序，算不出來的不列）。 */
+  private readonly ablated: Ablated[] = [];
+  private events: EvidenceEvent[] | null = null;
+  private nextEvent = 0;
   private readonly extra = new Map<string, Ablated | null>();
 
   private constructor(obs: PlayerObservation, opts: BayesOptions, full: Ablated) {
@@ -130,7 +168,21 @@ export class BayesEvidence {
   /** 後驗沒有世界（紀錄矛盾）或算不出來時 null。 */
   static of(obs: PlayerObservation, tuning: Readonly<Partial<AgentTuning>>): BayesEvidence | null {
     try {
-      const opts = bayesOptionsOf(tuning);
+      return BayesEvidence.withOpts(obs, bayesOptionsOf(tuning));
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * 指定後驗選項（某一票讀的不是 `bayesOptionsOf(tuning)` 的時候，例如第 4 局的角色混合讀法）。
+   * 這個觀察先用 `evidenceSteps` 分段算過的話，直接拿那一份（含已經算好的「拿掉一件事」）。
+   */
+  static withOpts(obs: PlayerObservation, opts: BayesOptions): BayesEvidence | null {
+    const key = JSON.stringify(opts);
+    const warm = WARMED.get(obs);
+    if (warm?.has(key)) return warm.get(key) ?? null;
+    try {
       const full = BayesEvidence.run(obs, opts, { kind: 'proposal', index: -1 });
       return full ? new BayesEvidence(obs, opts, full) : null;
     } catch {
@@ -138,10 +190,89 @@ export class BayesEvidence {
     }
   }
 
+  /**
+   * 分段算：先算整個後驗，再一次拿掉一件事（每一步一次後驗），步與步之間呼叫端可以讓出 CPU。
+   * 算好的存在這個觀察物件上（WeakMap，觀察物件不在了就跟著不在），之後同一個觀察物件的 `of`／`withOpts` 直接用。
+   * 只給不會再被改的觀察（練習局出手當下複製的那一份；GameServer.preparePracticeTrace）。
+   */
+  static *steps(obs: PlayerObservation, tuning: Readonly<Partial<AgentTuning>>): Generator<void, void, void> {
+    let opts: BayesOptions;
+    try { opts = bayesOptionsOf(tuning); } catch { return; }
+    const key = JSON.stringify(opts);
+    let warm = WARMED.get(obs);
+    if (!warm) { warm = new Map(); WARMED.set(obs, warm); }
+    if (!warm.has(key)) {
+      warm.set(key, BayesEvidence.withOpts(obs, opts));
+      yield;
+    }
+    const ev = warm.get(key);
+    if (!ev) return;
+    while (ev.step()) yield;
+  }
+
+  /** 再拿掉下一件事重算；全部算完回 false。 */
+  private step(): boolean {
+    this.events ??= listEvents(this.obs);
+    if (this.nextEvent >= this.events.length) return false;
+    const ev = this.events[this.nextEvent++];
+    try {
+      const a = BayesEvidence.run(stripEvent(this.obs, ev), this.opts, ev);
+      if (a) this.ablated.push(a);
+    } catch {
+      // 這件事拿掉後算不出來（例如紀錄變得矛盾）：不列入。
+    }
+    return true;
+  }
+
   private static run(obs: PlayerObservation, opts: BayesOptions, ev: EvidenceEvent): Ablated | null {
     const post = bayesWorlds(obs, opts);
     if (post.worlds.length === 0) return null;
     return { ev, worlds: post.worlds, wts: post.wts, bitOf: post.bitOf, share: shareOf(post.worlds, post.wts, post.bitOf, obs.allPlayerIds) };
+  }
+
+  private certView: ReturnType<typeof buildCertainty> | null | undefined;
+
+  /** 公開邏輯（確定性層）在這個觀察上的結論；算不出來 null。 */
+  private cert(): ReturnType<typeof buildCertainty> | null {
+    if (this.certView === undefined) {
+      try { this.certView = buildCertainty(this.obs); } catch { this.certView = null; }
+    }
+    return this.certView;
+  }
+
+  /**
+   * 公開邏輯推得出這隊「一定至少 `minReds` 個紅」（'red'）或「一定不到 `minReds` 個紅」（'clean'）；推不出 null。
+   * 後驗說「幾乎一定」不等於推得出來（概似也會把世界壓到幾乎沒有），只有這裡成立才標【邏輯】。
+   */
+  provenTeam(team: readonly string[], minReds = 1): 'red' | 'clean' | null {
+    const c = this.cert();
+    if (!c) return null;
+    const ws = c.worlds();
+    if (ws.length === 0) return null;
+    const mask = c.maskOf(team);
+    let lo = Number.POSITIVE_INFINITY;
+    let hi = 0;
+    for (const w of ws) {
+      const r = popcount(w & mask);
+      if (r < lo) lo = r;
+      if (r > hi) hi = r;
+    }
+    if (lo >= minReds) return 'red';
+    if (hi < minReds) return 'clean';
+    return null;
+  }
+
+  /** 公開邏輯推得出 `id` 一定是紅方（'red'）或一定是好人（'good'）；推不出 null。 */
+  provenSeat(id: string): 'red' | 'good' | null {
+    const c = this.cert();
+    if (!c) return null;
+    try {
+      if (c.isCertRed(id)) return 'red';
+      if (c.isCertGood(id)) return 'good';
+    } catch {
+      return null;
+    }
+    return null;
   }
 
   /** 每一家的紅方嫌疑（自己不算）。 */
@@ -157,18 +288,8 @@ export class BayesEvidence {
   }
 
   private all(): Ablated[] {
-    if (this.ablated) return this.ablated;
-    const out: Ablated[] = [];
-    for (const ev of listEvents(this.obs)) {
-      try {
-        const a = BayesEvidence.run(stripEvent(this.obs, ev), this.opts, ev);
-        if (a) out.push(a);
-      } catch {
-        // 這件事拿掉後算不出來（例如紀錄變得矛盾）：不列入。
-      }
-    }
-    this.ablated = out;
-    return out;
+    while (this.step()) { /* 還沒分段算完的，這裡一次算完 */ }
+    return this.ablated;
   }
 
   private one(ev: EvidenceEvent): Ablated | null {
@@ -182,29 +303,55 @@ export class BayesEvidence {
 
   /**
    * 推動「`id` 是紅方」最多的一件事。`up` = true：推高嫌疑的；false：讓它放心的（拿掉就更可疑）。
+   * 讓它放心的只找牽涉到他本人的事（`involves`）：「7家 放心是因為 2家 湖了 5家」讀起來沒有道理，找不到就讓呼叫端寫「先保留」。
    * 那件事是一次派隊時，再看是不是 `id` 自己那一票就佔了大部分（是的話回傳那一票）。
    */
   seatDriver(id: string, up: boolean): Driver | null {
     const base = this.share(id);
-    return this.best((a) => base - (a.share.get(id) ?? 0), up, (ev) => this.refine(ev, id, (a) => base - (a.share.get(id) ?? 0)));
+    const f = (a: Ablated): number => base - (a.share.get(id) ?? 0);
+    return this.best(f, up, (ev) => this.refine(ev, id, f), up ? undefined : (ev) => involves(this.obs, ev, id));
   }
 
-  /** 推動「這隊有紅」最多的一件事（`up` 同上）。 */
-  teamDriver(team: readonly string[], up: boolean, focus?: string): Driver | null {
-    const base = dirtyOf(this.full, team);
-    const f = (a: Ablated): number => base - dirtyOf(a, team);
+  /** 推動「這隊至少 `minReds` 個紅」最多的一件事（`up` 同上）。 */
+  teamDriver(team: readonly string[], up: boolean, focus?: string, minReds = 1): Driver | null {
+    const base = dirtyOf(this.full, team, minReds);
+    const f = (a: Ablated): number => base - dirtyOf(a, team, minReds);
     return this.best(f, up, (ev) => (focus ? this.refine(ev, focus, f) : null));
   }
 
-  /** 這隊有紅的世界裡，誰是紅的份量最大（隊上、自己以外）。 */
-  teamTop(team: readonly string[]): string | null {
-    const on = this.ranked(team);
-    return on.length > 0 ? on[0].id : null;
+  /** 後驗裡「這隊至少 `minReds` 個紅」的份量（0..1）。 */
+  teamRedsAtLeast(team: readonly string[], minReds = 1): number {
+    return dirtyOf(this.full, team, minReds);
   }
 
-  private best(effect: (a: Ablated) => number, up: boolean, refine: (ev: Driver) => Driver | null): Driver | null {
+  /**
+   * 這隊要有 `minReds` 個紅的話，最可能是哪幾家（隊上、自己以外；照座位）。
+   * `minReds` = 1：紅方嫌疑最高的那一家；≥ 2：至少那麼多紅的世界裡，隊上紅方組合份量最大的那一組。
+   */
+  teamTop(team: readonly string[], minReds = 1): string[] {
+    const on = this.ranked(team);
+    if (on.length === 0) return [];
+    if (minReds <= 1) return [on[0].id];
+    const ids = on.map((r) => r.id);
+    let mask = 0;
+    for (const id of ids) mask |= this.full.bitOf(id);
+    const wt = new Map<number, number>();
+    this.full.worlds.forEach((w, i) => {
+      const k = w & mask;
+      if (popcount(k) >= minReds) wt.set(k, (wt.get(k) ?? 0) + this.full.wts[i]);
+    });
+    let best = 0;
+    let bw = -1;
+    for (const [k, v] of wt) if (v > bw) { best = k; bw = v; }
+    if (bw <= 0) return [];
+    const seat = (id: string): number => this.obs.allPlayerIds.indexOf(id);
+    return ids.filter((id) => (best & this.full.bitOf(id)) !== 0).sort((a, b) => seat(a) - seat(b));
+  }
+
+  private best(effect: (a: Ablated) => number, up: boolean, refine: (ev: Driver) => Driver | null, allow?: (ev: EvidenceEvent) => boolean): Driver | null {
     let top: Driver | null = null;
     for (const a of this.all()) {
+      if (allow && !allow(a.ev)) continue;
       const e = effect(a);
       const signed = up ? e : -e;
       if (signed >= MIN_EFFECT && (!top || signed > (up ? top.effect : -top.effect))) top = { ev: a.ev, effect: e };
@@ -314,6 +461,14 @@ export function eventZh(obs: PlayerObservation, ev: EvidenceEvent, about?: strin
         return about ? via(fact) : fact;
       }
       const claim = l.declaredClaim === 'evil' ? '壞人' : l.declaredClaim === 'good' ? '好人' : '（沒有宣告）';
+      // 湖的是它自己（好人）：它知道自己是好人，宣告壞人就是持湖者說謊（只有紅方會這樣說）。
+      if (l.targetId === obs.myPlayerId && obs.myTeam === 'good' && l.declaredClaim !== 'none') {
+        const lied = l.declaredClaim === 'evil';
+        const tail = lied ? '它知道自己是好人，所以' : '跟它知道的一樣（它是好人）';
+        if (about === l.holderId) return `第 ${l.round} 局湖了它、宣告它是${claim}；${lied ? `${tail}他說謊【邏輯】` : tail}`;
+        const fact = `第 ${l.round} 局 ${seatZh(obs, l.holderId)} 湖了它、宣告它是${claim}；${lied ? `${tail} ${seatZh(obs, l.holderId)} 說謊【邏輯】` : tail}`;
+        return about ? via(fact) : fact;
+      }
       if (about === l.targetId) return `第 ${l.round} 局被 ${seatZh(obs, l.holderId)} 湖、宣告是${claim}`;
       if (about === l.holderId) return `第 ${l.round} 局湖了 ${seatZh(obs, l.targetId)}、宣告是${claim}`;
       const fact = `第 ${l.round} 局 ${seatZh(obs, l.holderId)} 湖 ${seatZh(obs, l.targetId)}、宣告是${claim}`;
