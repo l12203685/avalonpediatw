@@ -39,7 +39,7 @@ import { observerLakeBreach } from '../ObserverRules';
 import { provenReds } from '../ProvenRed';
 import { teamsWithMe97 } from '../info/core97';
 import { hash01 } from '../Realism91';
-import { loyalTailWhiteNow, mpTailWhiteNow } from '../GoodVoteAlt';
+import { loyalTailWhiteFires, mpTailWhiteFires } from '../TailWhiteFires';
 import { dirtyIn, type Post } from './ConsensusLayer';
 import { avoids, spectrumMachine, type MachineState, type SeatState } from './SpectrumMachine';
 
@@ -212,9 +212,12 @@ export function consensusActRB(tuning: Readonly<AgentTuning>, obs: PlayerObserva
     const leader = obs.currentLeader ?? last?.leader ?? '';
     if (teamViolates(m, team, leader, obs.myPlayerId)) {
       // 尾家外白優先（站長 2026-12-10 裁定：問「尾家外白成立時，共識層還要不要強制反對」，答「尾家外白優先」）：第 1–4 次提議，
-      // 忠臣的 `loyalTailWhite`（梅林／派西的 `mpTailWhite`，用同一座位只看公開紀錄的忠臣判斷）成立時，照引擎的贊成、不強制反對。
+      // 忠臣的 `loyalTailWhite`（梅林／派西的 `mpTailWhite`，用同一座位只看公開紀錄的忠臣判斷）在引擎裡真的會投出贊成時，照引擎的贊成、不強制反對。
+      // 「真的會投出」= 規則成立且沒被引擎的投票閘門擋下（`goodVoteGate`、第 1–2 局 `teamGateBreach`、梅林 `merlinVoteFatal`；和引擎共用
+      // `TailWhiteFires.ts`）。被閘門擋下時照舊強制反對。依角色分流：忠臣看 `loyalTailWhite`，梅林／派西看 `mpTailWhite`。
       // 兩套「只看公開紀錄的忠臣」說法原本互相打架：尾家外白說忠臣會贊成，共識層的公開格子說要反對（遊戲 B 梅林 7 家對 01579 的內黑）。
-      if (loyalTailWhiteNow(tuning, obs) || mpTailWhiteNow(tuning, obs)) { consensusStats.vote.tailWhiteKept++; return action; }
+      const tailWhite = kind === 'loyal' ? loyalTailWhiteFires(tuning, obs) : mpTailWhiteFires(tuning, obs);
+      if (tailWhite) { consensusStats.vote.tailWhiteKept++; return action; }
       consensusStats.vote.forcedReject++;
       return { type: 'team_vote', vote: false };
     }

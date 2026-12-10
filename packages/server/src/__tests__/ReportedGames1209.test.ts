@@ -16,8 +16,11 @@ import { HeuristicAgent } from '../ai/HeuristicAgent';
 import { buildScenario, observationOf, type ScenarioAsk, type ScenarioFixture } from '../ai/scenarios/scenarioSuite';
 import { withSeededRandom } from '../ai/benchmark/agreement';
 import { buildReplayObservation, seatId } from '../ai/benchmark/replayObservation';
-import { consensusActRB, machineOf, teamViolates } from '../ai/consensus/ConsensusTeam';
-import { loyalTailWhiteNow } from '../ai/GoodVoteAlt';
+import { consensusActRB, consensusStats, machineOf, teamViolates } from '../ai/consensus/ConsensusTeam';
+import { machineStats } from '../ai/consensus/SpectrumMachine';
+import { loyalTailWhiteNow, mpTailWhiteNow } from '../ai/GoodVoteAlt';
+import { gateOptionsFrom, goodVoteGate } from '../ai/LogicGates';
+import { loyalTailWhiteFires, mpTailWhiteFires } from '../ai/TailWhiteFires';
 import type { PlayerObservation } from '../ai/types';
 
 const PRACTICE: AgentTuning = { ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman', { practice: true }) };
@@ -168,5 +171,94 @@ describe('尾家外白優先（裁定 2）', () => {
     expect(loyalTailWhiteNow(DEFAULT, obs)).toBe(false);
     expect(consensusActRB(DEFAULT, obs, { type: 'team_vote', vote: true })).toEqual({ type: 'team_vote', vote: false });
     for (const v of votes('450819', rec, '3', '4789', DEFAULT)) expect(v).toBe(false);
+  });
+});
+
+describe('尾家外白優先：依角色分流、只在引擎真的投出尾家外白時才豁免（Gemini 審查 1、2）', () => {
+  // 第 1 局 567 出兩張失敗（5、7 是紅），第 2 局 1238 全成功，0 湖 3 說好，第 3 局第 1 次提議 3456 被否決；第 2 次提議由 4 家派，尾家是 7 家（後驗 0.77）。
+  // 角色配置 `457819`（刺客 4、莫甘娜 5、莫德雷德 7、奧伯倫 8、派西 1、梅林 9）只為了讓局面成立（示意）。
+  const TW = ['567 1+ 2+ 3+', 'oxx', '1238 4+ 9+ 0+ 6+', 'oooo', '0>3 o', '3456'];
+  const ROLES = '457819';
+  const keep = (tuning: AgentTuning, obs: PlayerObservation): { action: ReturnType<typeof consensusActRB>; kept: number; forced: number } => {
+    const k0 = consensusStats.vote.tailWhiteKept;
+    const f0 = consensusStats.vote.forcedReject;
+    const action = consensusActRB(tuning, obs, { type: 'team_vote', vote: true });
+    return { action, kept: consensusStats.vote.tailWhiteKept - k0, forced: consensusStats.vote.forcedReject - f0 };
+  };
+
+  for (const [s, role, team, control] of [['9', 'merlin', '1290', '1237'], ['1', 'percival', '1238', '1237']] as const) {
+    it(`${role === 'merlin' ? '梅林' : '派西'} ${s} 家：違反五格、mpTailWhite 成立 → 保留贊成並記 tailWhiteKept；對照 ${control}（不成立）照舊強制反對`, () => {
+      const obs = obsOf(ROLES, TW, { kind: 'vote', seat: s, team });
+      expect(obs.myRole).toBe(role);
+      expect(teamViolates(machineOf(DEFAULT, obs, role), obs.proposedTeam ?? [], obs.currentLeader ?? '', obs.myPlayerId)).toBe(true);
+      expect(mpTailWhiteNow(DEFAULT, obs)).toBe(true);
+      expect(loyalTailWhiteNow(DEFAULT, obs)).toBe(false);
+      expect(mpTailWhiteFires(DEFAULT, obs)).toBe(true);
+      const r = keep(DEFAULT, obs);
+      expect(r.action).toEqual({ type: 'team_vote', vote: true });
+      expect([r.kept, r.forced]).toEqual([1, 0]);
+
+      const ctl = obsOf(ROLES, TW, { kind: 'vote', seat: s, team: control });
+      expect(teamViolates(machineOf(DEFAULT, ctl, role), ctl.proposedTeam ?? [], ctl.currentLeader ?? '', ctl.myPlayerId)).toBe(true);
+      expect(mpTailWhiteNow(DEFAULT, ctl)).toBe(false);
+      const c = keep(DEFAULT, ctl);
+      expect(c.action).toEqual({ type: 'team_vote', vote: false });
+      expect([c.kept, c.forced]).toEqual([0, 1]);
+    });
+  }
+
+  // 1280：隊上有持湖者 0、沒有 0 說好的 3 → 確定性閘門判「被支配」（dominated）；尾家外白的規則本身成立，但引擎被閘門擋下、不會投尾家外白。
+  for (const [s, role] of [['0', 'loyal'], ['1', 'percival']] as const) {
+    it(`${role === 'loyal' ? '忠臣' : '派西'} ${s} 家對 1280：尾家外白條件成立但被 goodVoteGate 擋下 → 共識層照舊強制反對`, () => {
+      const obs = obsOf(ROLES, TW, { kind: 'vote', seat: s, team: '1280' });
+      expect(obs.myRole).toBe(role);
+      expect(teamViolates(machineOf(DEFAULT, obs, role), obs.proposedTeam ?? [], obs.currentLeader ?? '', obs.myPlayerId)).toBe(true);
+      expect(role === 'loyal' ? loyalTailWhiteNow(DEFAULT, obs) : mpTailWhiteNow(DEFAULT, obs)).toBe(true);
+      expect(goodVoteGate(obs, gateOptionsFrom(DEFAULT))).toBe('dominated');
+      expect(role === 'loyal' ? loyalTailWhiteFires(DEFAULT, obs) : mpTailWhiteFires(DEFAULT, obs)).toBe(false);
+      const r = keep(DEFAULT, obs);
+      expect(r.action).toEqual({ type: 'team_vote', vote: false });
+      expect([r.kept, r.forced]).toEqual([0, 1]);
+      for (const v of votes(ROLES, TW, s, '1280', DEFAULT)) expect(v).toBe(false);
+    });
+  }
+});
+
+describe('只靠任務撐住的偏藍也退回中立；那一邊有非任務來源的偏格不動（Gemini 審查 2）', () => {
+  // 角色配置 `890716`（刺客 8、莫甘娜 9、莫德雷德 0、奧伯倫 7、派西 1、梅林 6）只為了讓局面成立（示意）；4 家是忠臣。
+  const ROLES = '890716';
+  const fresh = (obs: PlayerObservation, tag: string): PlayerObservation => ({ ...obs, gameId: `rg1209-${tag}-${Math.random()}` });
+
+  it('第 1 局 123 成功把 1、3 放進偏藍（來源只有任務 1）；第 2 局 4567 也成功、後驗回到 0.6 上下 → 退回中立，記 questOnlyNeutral', () => {
+    const rec = ['123 4+ 5+ 6+', 'ooo', '4567 1+ 2+ 3+ 8+', 'oooo'];
+    const obs = fresh(obsOf(ROLES, rec, { kind: 'vote', seat: '4', team: '1234' }), 'blue');
+    expect(obs.myRole).toBe('loyal');
+    const n0 = machineStats.questOnlyNeutral;
+    const m = machineOf(DEFAULT, obs, 'loyal');
+    for (const id of ['P1', 'P3']) {
+      const st = m.seats.get(id)!;
+      expect(st.blue).toEqual(['Q:1']);
+      expect(st.bin).toBe('neutral');
+      expect(m.history.some((h) => h.seat === id && h.from === 'leanBlue' && h.to === 'neutral' && h.trigger.includes('只靠任務撐住'))).toBe(true);
+    }
+    expect(machineStats.questOnlyNeutral - n0).toBeGreaterThanOrEqual(2);
+  });
+
+  it('同樣的局面但第 2 局失敗、0 湖 1 說好：1 的藍來源是 Q:1＋L:P10，第 3 局之後後驗 0.6 以上也留在偏藍（不是只靠任務）', () => {
+    const rec = ['123 4+ 5+ 6+', 'ooo', '4567 1+ 2+ 3+ 8+', 'ooox', '0>1 o', '5689 2+ 4+ 7+ 0+', 'oooo'];
+    const obs = fresh(obsOf(ROLES, rec, { kind: 'vote', seat: '4', team: '12345' }), 'mixed');
+    const m = machineOf(DEFAULT, obs, 'loyal');
+    const one = m.seats.get('P1')!;
+    expect([...one.blue].sort()).toEqual(['L:P10', 'Q:1']);
+    expect(one.pRed).toBeGreaterThan(0.6);
+    expect(one.bin).toBe('leanBlue');
+    expect(m.history.some((h) => h.seat === 'P1' && h.trigger.includes('只靠任務撐住'))).toBe(false);
+  });
+
+  it('遊戲 B 的 0 家退回中立時也記 questOnlyNeutral', () => {
+    const obs = fresh(obsOf('482019', PRE_B, { kind: 'team', seat: '6' }), 'gameB');
+    const n0 = machineStats.questOnlyNeutral;
+    expect(binOf(DEFAULT, obs, 'P10')).toBe('neutral');
+    expect(machineStats.questOnlyNeutral - n0).toBeGreaterThanOrEqual(1);
   });
 });
