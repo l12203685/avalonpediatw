@@ -225,8 +225,9 @@ export class BayesEvidence {
   }
 
   /**
-   * 拿掉一件事的觀察，用整個觀察那一組 Round 38 `ownView` 偏移（`shareOwnViewOffsets`）：偏移的種子是第一次派隊，第一次派隊之前是隨機抽的，
-   * 不釘住的話拿掉第一次派隊（或重新複製觀察）就換一組偏移，量到的變化有一部分是雜訊、每次算都不一樣。
+   * 拿掉一件事的觀察，用整個觀察那一組 Round 38 `ownView` 隨機抽樣（`shareOwnViewOffsets`）：抽樣的種子是第一次派隊，第一次派隊之前是隨機抽的，
+   * 不釘住的話拿掉第一次派隊（或重新複製觀察）就換一組，量到的變化有一部分是雜訊、每次算都不一樣。
+   * 只釘抽樣：`keep`（自己派過的人比較放心）照拿掉後的紀錄重算，拿掉自己的一次派隊，這部分的影響照樣量得到。
    */
   private stripped(ev: EvidenceEvent): PlayerObservation {
     const s = stripEvent(this.obs, ev);

@@ -19,6 +19,7 @@ import { r5Lead70Applies, r5Lead70Tuning, round70Stats } from './Round70';
 import { r2Lead72Applies, r2Lead72Tuning, round72Stats } from './Round72';
 import { exactPick53Team } from './Round53';
 import { enforceIronRules, ironFixLake } from './IronGate';
+import { linkOwnViewView } from './belief/ownViewLink';
 import {
   AvalonAgent,
   PlayerObservation,
@@ -864,7 +865,11 @@ export class HeuristicAgent implements AvalonAgent {
 
   act(obs: PlayerObservation): AgentAction {
     // Round 39: the deciding seat's own camp travels with every view built from this observation (`seatTeam`).
-    if (obs.seatTeam === undefined) obs = { ...obs, seatTeam: obs.myTeam };
+    if (obs.seatTeam === undefined) {
+      const src = obs;
+      obs = { ...obs, seatTeam: obs.myTeam };
+      linkOwnViewView(src, obs); // 練習覆盤拍照用（不影響決策）
+    }
     // 鐵邏輯（IronGate.ts／IronRead.ts，站長 2026-12-05「從任意第三方去讀每個人的主觀視角，也必須成立」）：任何一條路徑挑出來的
     // 提議與投票，最後一步都要過。沒有開關（INV-IR-LOCK）。
     return enforceIronRules(obs, this.act0(obs));

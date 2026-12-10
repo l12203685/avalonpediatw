@@ -3223,7 +3223,8 @@ export class GameServer implements LiveSnapshotHost {
             try {
               const agent = leaderAgent;
               if (agent) {
-                const obs = this.buildBotObservation(r, leaderId, engine, 'team_select');
+                // 練習局：交給 AI 的就是理由要拍照的那一份（Round 38 `ownView` 的偏移掛在 AI 從它做出來的觀察上，拍照才接得到）。
+                const obs = leaderObs ?? this.buildBotObservation(r, leaderId, engine, 'team_select');
                 const action = agent.act(obs);
                 if (action.type === 'team_select' && Array.isArray(action.teamIds) && action.teamIds.length > 0) {
                   chosenTeam = action.teamIds;
