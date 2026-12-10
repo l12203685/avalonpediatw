@@ -13,7 +13,8 @@
  *   - V8 heap 保護：每局前另外檢查 `v8.getHeapStatistics()` 的 used_heap_size / heap_size_limit，
  *     到門檻（預設 70%）一樣暫停。512MB 容器裡 V8 的 heap 上限比 RSS 上限低，只看 RSS 擋不到 heap 爆掉。
  *   - 每日／每小時寫入配額：滾動視窗追蹤落盤局數（預設 60 局/小時、600 局/日），超額自動暫停待視窗滑動。
- *   - 配額平均分散：一批落盤 N 局後，下一批至少等 N × (1 小時 / 每小時配額)，開機不會幾分鐘內跑完整小時的量。
+ *   - 配額平均分散：一批落盤 N 局後，下一批最早在「這一批開打後 N × (1 小時 / 每小時配額)」才開始，開機不會幾分鐘內跑完整小時的量。
+ *     真人房讓路、寫入失敗退避照各自的重試時間，不套用。
  *   - 寫入失敗自動退避：DB 寫入失敗時指數退避，不拋未捕獲例外、不中斷後續排程。
  */
 
@@ -24,7 +25,7 @@ import type { AvalonAgent, SelfPlayResult } from './types';
 import { isSupabaseReady } from '../services/supabase';
 import { isFirebaseAdminReady } from '../services/firebase';
 import { isLearningCorpusGitHubConfigured } from '../services/aiLearningCorpus';
-import { heapUsedPct, parseHeapPct, readHeapStats, type HeapStats } from '../services/heapPressure';
+import { heapUsedPct, parseHeapPct, readHeapStats, sanitizeHeapPct, type HeapStats } from '../services/heapPressure';
 import {
   DEFAULT_KNIGHT_ID,
   KNIGHT_MIX_ID,
@@ -256,7 +257,7 @@ export class SelfPlaySchedulerController {
     this.backoffBaseMs = opts.backoffBaseMs ?? parseIntEnv(process.env.SELFPLAY_BACKOFF_BASE_MS, 15_000, 100, 600_000);
     this.backoffMaxMs = opts.backoffMaxMs ?? parseIntEnv(process.env.SELFPLAY_BACKOFF_MAX_MS, 10 * 60 * 1000, 1000, 3_600_000);
     this.maxRssMb = opts.maxRssMb ?? parseIntEnv(process.env.SELFPLAY_MAX_RSS_MB, 380, 128, 4096);
-    this.maxHeapPct = opts.maxHeapPct ?? parseHeapPct(process.env.SELFPLAY_MAX_HEAP_PCT);
+    this.maxHeapPct = sanitizeHeapPct(opts.maxHeapPct, parseHeapPct(process.env.SELFPLAY_MAX_HEAP_PCT));
     this.maxGamesPerHour = opts.maxGamesPerHour ?? parseIntEnv(process.env.SELFPLAY_MAX_GAMES_PER_HOUR, 60, 1, 5000);
     this.maxGamesPerDay = opts.maxGamesPerDay ?? parseIntEnv(process.env.SELFPLAY_MAX_GAMES_PER_DAY, 600, 1, 50_000);
     this.now = opts.now ?? Date.now;
@@ -354,6 +355,7 @@ export class SelfPlaySchedulerController {
     let evilWins = 0;
     let totalRounds = 0;
     let nextDelayMs = this.batchCooldownMs;
+    const batchStartedAt = this.now();
 
     try {
       for (let i = 0; i < this.gamesPerBatch; i++) {
@@ -434,8 +436,13 @@ export class SelfPlaySchedulerController {
 
     // 把每小時配額平均分散：這一批落盤幾局，下一批就至少等「幾局 × (1 小時 / 每小時配額)」。
     // 不這樣做的話，開機後十幾分鐘就把整小時的量跑完，一小時後視窗滑開又是一波。
-    if (gamesPersisted > 0) {
-      nextDelayMs = Math.max(nextDelayMs, Math.ceil((gamesPersisted * HOUR_MS) / this.maxGamesPerHour));
+    // 只當「最少要等多久」，而且從這一批開打的時間算起（打的時間不另外加上去，不然實際局數會比配額少一截）。
+    // 真人房讓路、寫入失敗退避不套用：那兩種各有自己的重試時間，拉長會讓真人走了還久久不恢復，也會跟退避 log 的數字對不上。
+    const endReason = this.pausedReason as SelfPlayPauseReason;
+    if (gamesPersisted > 0 && endReason !== 'human_rooms_active' && endReason !== 'write_backoff') {
+      const paceMs = Math.ceil((gamesPersisted * HOUR_MS) / this.maxGamesPerHour);
+      const elapsedMs = Math.max(0, this.now() - batchStartedAt);
+      nextDelayMs = Math.max(nextDelayMs, paceMs - elapsedMs);
     }
 
     return { gamesRun, gamesPersisted, pausedReason: this.pausedReason, nextDelayMs };

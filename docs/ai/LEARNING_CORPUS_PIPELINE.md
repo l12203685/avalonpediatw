@@ -9,7 +9,7 @@
 
 ```
 [SelfPlayScheduler (持續非阻塞排程)]
-        │  每批／每局前檢查：真人房讓路 + RSS 記憶體上限 + 每小時/每日配額
+        │  每批／每局前檢查：真人房讓路 + RSS 記憶體上限 + V8 heap 上限 + 每小時/每日配額
         ▼
 [SelfPlayEngine.runGame]
         ├──▶ Supabase `game_events` (完整事件流 + `self_play_record_v2` 完整 V2 紀錄)
@@ -37,9 +37,9 @@
 | **Event Loop 讓出** | `setImmediate` + 50ms | `SELFPLAY_INTER_GAME_DELAY_MS` | 每局結束後讓出事件迴圈，避免阻塞 Socket.IO 與 HTTP 請求。 |
 | **小批次冷卻** | 3 局/批，批間 15s | `SELFPLAY_GAMES_PER_BATCH`, `SELFPLAY_BATCH_COOLDOWN_MS` | 控制單輪連續運算時間與記憶體尖峰。 |
 | **RSS 記憶體上限** | 380 MB（Render 512MB 安全餘裕） | `SELFPLAY_MAX_RSS_MB` | 超過門檻自動暫停冷卻 30 秒（`pausedReason: 'memory_limit'`），避免 OOM 重啟。 |
-| **V8 heap 上限** | heap 用量到 heap 上限的 70% | `SELFPLAY_MAX_HEAP_PCT`（30–95） | 每局前看 `v8.getHeapStatistics()` 的 `used_heap_size / heap_size_limit`，到門檻一樣暫停 30 秒（`pausedReason: 'memory_limit'`，計入 `memoryPauses`）。512MB 容器裡 V8 的 heap 上限比 RSS 上限低，只看 RSS 擋不到 `JavaScript heap out of memory`。`/health` 的 `selfPlay.memory` 有 `heapUsedMb`、`heapLimitMb`、`maxHeapPct`。「我的 AI 打 10 局」用同一個門檻（可用 `MY_KNIGHT_SELF_MAX_HEAP_PCT` 另設）。 |
+| **V8 heap 上限** | heap 用量到 heap 上限的 70% | `SELFPLAY_MAX_HEAP_PCT`（30–95） | 每局前看 `v8.getHeapStatistics()` 的 `used_heap_size / heap_size_limit`，到門檻一樣暫停 30 秒（`pausedReason: 'memory_limit'`，計入 `memoryPauses`）。512MB 容器裡 V8 的 heap 上限比 RSS 上限低，只看 RSS 擋不到 `JavaScript heap out of memory`。`/health` 的 `selfPlay.memory` 有 `heapUsedMb`、`heapLimitMb`、`maxHeapPct`。「我的 AI 打 10 局」用同一個門檻（可用 `MY_KNIGHT_SELF_MAX_HEAP_PCT` 另設；沒設、空的或寫錯就用 `SELFPLAY_MAX_HEAP_PCT`）。「我的 AI 打 10 局」在打或排隊時，背景自我對戰當成有真人在線、先讓路（`pausedReason: 'human_rooms_active'`），兩邊不同時開局。 |
 | **每小時／每日寫入配額** | 60 局/小時、600 局/日 | `SELFPLAY_MAX_GAMES_PER_HOUR`, `SELFPLAY_MAX_GAMES_PER_DAY` | 滾動視窗保護 Supabase 免費寫入額度，達上限暫停待視窗滑動自動恢復。 |
-| **配額平均分散** | 一批落盤 N 局後至少等 N × (1 小時 ÷ 每小時配額)；預設 3 局 → 3 分鐘 | 跟著 `SELFPLAY_MAX_GAMES_PER_HOUR`；`SELFPLAY_BATCH_COOLDOWN_MS` 比它長時以冷卻為準 | 開機不會在十幾分鐘內跑完整小時的量，也不會一小時後視窗滑開再來一波。 |
+| **配額平均分散** | 一批落盤 N 局後，下一批最早在「這一批開打後 N × (1 小時 ÷ 每小時配額)」才開始（打的時間算在裡面）；預設 3 局 → 每 3 分鐘一批 | 跟著 `SELFPLAY_MAX_GAMES_PER_HOUR`；`SELFPLAY_BATCH_COOLDOWN_MS` 比它長時以冷卻為準（預設值下批間間隔由這一條決定，不是 15 秒冷卻） | 開機不會在十幾分鐘內跑完整小時的量，也不會一小時後視窗滑開再來一波。真人房讓路、寫入失敗退避照各自的重試時間，不套用這一條。 |
 | **寫入失敗指數退避** | 15s 起跳，上限 10 分鐘 | `SELFPLAY_BACKOFF_BASE_MS`, `SELFPLAY_BACKOFF_MAX_MS` | DB 寫入失敗時指數退避，不拋未捕獲例外、不中斷後續排程；下次成功即歸零。 |
 
 ### 2. 統一學習語料層保護（`packages/server/src/services/aiLearningCorpus.ts`）

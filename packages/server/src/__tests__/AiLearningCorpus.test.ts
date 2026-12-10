@@ -189,6 +189,7 @@ describe('SelfPlaySchedulerController — human yield, memory cap, quotas & back
       isStorageReady: () => true,
       getActiveHumanRooms: () => activeHumans,
       getRssBytes: () => 120 * 1024 * 1024,
+      getHeapStats: () => ({ usedBytes: 1, limitBytes: 100 }),
       yieldLoop: async () => {},
       runSingleGame: async () => {
         gamesStarted += 1;
@@ -218,6 +219,8 @@ describe('SelfPlaySchedulerController — human yield, memory cap, quotas & back
     expect(second.gamesRun).toBe(1);
     expect(second.gamesPersisted).toBe(1);
     expect(second.pausedReason).toBe('human_rooms_active');
+    // Quota spreading must not stretch the human-yield retry (1 game at the default 60/hr would be 60s)
+    expect(second.nextDelayMs).toBe(5_000);
     expect(scheduler.getStatus().yieldCount).toBe(2);
   });
 
@@ -230,6 +233,7 @@ describe('SelfPlaySchedulerController — human yield, memory cap, quotas & back
       isStorageReady: () => true,
       getActiveHumanRooms: () => 0,
       getRssBytes: () => rssMb * 1024 * 1024,
+      getHeapStats: () => ({ usedBytes: 1, limitBytes: 100 }),
       yieldLoop: async () => {},
       runSingleGame: async () => ({
         roomId: 'AI-MEM-1',
@@ -315,6 +319,8 @@ describe('SelfPlaySchedulerController — human yield, memory cap, quotas & back
       const scheduler = new SelfPlaySchedulerController({
         ...opts,
         maxGamesPerDay: 10_000,
+        // Frozen clock: the spread is measured from the batch start, so a real clock would shave a few ms off
+        now: () => 1_700_000_000_000,
         isStorageReady: () => true,
         getActiveHumanRooms: () => 0,
         getRssBytes: () => 150 * 1024 * 1024,
@@ -333,6 +339,133 @@ describe('SelfPlaySchedulerController — human yield, memory cap, quotas & back
     expect(await run({ gamesPerBatch: 3, maxGamesPerHour: 5000, batchCooldownMs: 15_000 })).toBe(15_000);
     // A longer operator-set cooldown still wins
     expect(await run({ gamesPerBatch: 1, maxGamesPerHour: 60, batchCooldownMs: 300_000 })).toBe(300_000);
+    // Does not divide evenly -> rounded up (3 x 3_600_000 / 7 = 1_542_857.14...)
+    expect(await run({ gamesPerBatch: 3, maxGamesPerHour: 7, batchCooldownMs: 15_000 })).toBe(1_542_858);
+  });
+
+  it('quota spreading is only a floor: counted from the batch start, and never applied to human-yield or write-backoff pauses', async () => {
+    const MB = 1024 * 1024;
+    const game = { roomId: 'AI-PACE', winner: 'good' as const, rounds: 3, playerCount: 5, eventCount: 20 };
+    let nowMs = 1_700_000_000_000;
+    const base = {
+      gamesPerBatch: 3,
+      maxGamesPerHour: 60,
+      maxGamesPerDay: 10_000,
+      batchCooldownMs: 15_000,
+      yieldRetryMs: 10_000,
+      memoryCooldownMs: 30_000,
+      backoffBaseMs: 15_000,
+      backoffMaxMs: 600_000,
+      now: () => nowMs,
+      isStorageReady: () => true,
+      getRssBytes: () => 150 * MB,
+      yieldLoop: async () => {},
+    };
+    const quiet = { getActiveHumanRooms: () => 0, getHeapStats: () => ({ usedBytes: 1, limitBytes: 100 }) };
+
+    // Each game takes 40s: 3 games -> 180s spread minus 120s already spent = 60s
+    const slow = new SelfPlaySchedulerController({
+      ...base, ...quiet,
+      runSingleGame: async () => { nowMs += 40_000; return { ...game, persisted: true }; },
+    });
+    expect((await slow.runOneBatch()).nextDelayMs).toBe(60_000);
+
+    // A batch that already took longer than the spread falls back to the plain cooldown
+    const verySlow = new SelfPlaySchedulerController({
+      ...base, ...quiet,
+      runSingleGame: async () => { nowMs += 90_000; return { ...game, persisted: true }; },
+    });
+    expect((await verySlow.runOneBatch()).nextDelayMs).toBe(15_000);
+
+    // Game #1 persisted, game #2 unconfirmed -> the delay is the logged backoff, not the 60s spread
+    let n = 0;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const unconfirmed = new SelfPlaySchedulerController({
+      ...base, ...quiet,
+      runSingleGame: async () => { n += 1; return { ...game, persisted: n === 1 }; },
+    });
+    const u = await unconfirmed.runOneBatch();
+    expect(u).toMatchObject({ gamesRun: 2, gamesPersisted: 1, pausedReason: 'write_backoff', nextDelayMs: 15_000 });
+    expect(JSON.parse(String(warn.mock.calls[0][0])).backoffMs).toBe(u.nextDelayMs);
+    warn.mockRestore();
+
+    // Game #1 persisted, game #2 throws -> same
+    n = 0;
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const thrown = new SelfPlaySchedulerController({
+      ...base, ...quiet,
+      runSingleGame: async () => { n += 1; if (n === 2) throw new Error('boom'); return { ...game, persisted: true }; },
+    });
+    const t = await thrown.runOneBatch();
+    expect(t).toMatchObject({ gamesRun: 1, gamesPersisted: 1, pausedReason: 'write_backoff', nextDelayMs: 15_000 });
+    expect(JSON.parse(String(error.mock.calls[0][0])).backoffMs).toBe(t.nextDelayMs);
+    error.mockRestore();
+
+    // Nothing persisted at all -> backoff only
+    const none = new SelfPlaySchedulerController({
+      ...base, ...quiet,
+      runSingleGame: async () => ({ ...game, persisted: false }),
+    });
+    const warn2 = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(await none.runOneBatch()).toMatchObject({ gamesPersisted: 0, pausedReason: 'write_backoff', nextDelayMs: 15_000 });
+    warn2.mockRestore();
+
+    // Two games persisted, then a human walks in -> retry stays at yieldRetryMs
+    let humans = 0;
+    n = 0;
+    const yielded = new SelfPlaySchedulerController({
+      ...base,
+      getActiveHumanRooms: () => humans,
+      getHeapStats: quiet.getHeapStats,
+      runSingleGame: async () => { n += 1; if (n === 2) humans = 1; return { ...game, persisted: true }; },
+    });
+    expect(await yielded.runOneBatch()).toMatchObject({ gamesPersisted: 2, pausedReason: 'human_rooms_active', nextDelayMs: 10_000 });
+
+    // Two games persisted, then the heap guard trips -> the spread still applies as a floor (120s > 30s)
+    let heapUsed = 10;
+    n = 0;
+    const heapStop = new SelfPlaySchedulerController({
+      ...base,
+      maxHeapPct: 70,
+      getActiveHumanRooms: () => 0,
+      getHeapStats: () => ({ usedBytes: heapUsed, limitBytes: 100 }),
+      runSingleGame: async () => { n += 1; if (n === 2) heapUsed = 80; return { ...game, persisted: true }; },
+    });
+    expect(await heapStop.runOneBatch()).toMatchObject({ gamesPersisted: 2, pausedReason: 'memory_limit', nextDelayMs: 120_000 });
+  });
+
+  it('heap threshold: reads SELFPLAY_MAX_HEAP_PCT, and an unusable injected value falls back instead of blocking forever / never', () => {
+    const allowedAt = (usedPct: number, maxHeapPct?: number): { allowed: boolean; maxHeapPct: number } => {
+      const s = new SelfPlaySchedulerController({
+        ...(maxHeapPct === undefined ? {} : { maxHeapPct }),
+        isStorageReady: () => true,
+        getRssBytes: () => 100 * 1024 * 1024,
+        getHeapStats: () => ({ usedBytes: usedPct, limitBytes: 100 }),
+      });
+      return { allowed: s.checkGuard().allowed, maxHeapPct: s.getStatus().memory.maxHeapPct };
+    };
+    const saved = process.env.SELFPLAY_MAX_HEAP_PCT;
+    try {
+      delete process.env.SELFPLAY_MAX_HEAP_PCT;
+      expect(allowedAt(69)).toEqual({ allowed: true, maxHeapPct: 70 });
+      expect(allowedAt(70)).toEqual({ allowed: false, maxHeapPct: 70 });
+      // 0 / negative would block forever, NaN would never block -> default instead
+      for (const bad of [0, -5, Number.NaN, Number.POSITIVE_INFINITY, 101]) {
+        expect(allowedAt(69, bad)).toEqual({ allowed: true, maxHeapPct: 70 });
+        expect(allowedAt(70, bad)).toEqual({ allowed: false, maxHeapPct: 70 });
+      }
+      process.env.SELFPLAY_MAX_HEAP_PCT = '55';
+      expect(allowedAt(54)).toEqual({ allowed: true, maxHeapPct: 55 });
+      expect(allowedAt(55)).toEqual({ allowed: false, maxHeapPct: 55 });
+      expect(allowedAt(55, Number.NaN)).toEqual({ allowed: false, maxHeapPct: 55 });
+      // An explicit option still wins over the env
+      expect(allowedAt(60, 80)).toEqual({ allowed: true, maxHeapPct: 80 });
+      process.env.SELFPLAY_MAX_HEAP_PCT = '95.9';
+      expect(allowedAt(70).maxHeapPct).toBe(70);
+    } finally {
+      if (saved === undefined) delete process.env.SELFPLAY_MAX_HEAP_PCT;
+      else process.env.SELFPLAY_MAX_HEAP_PCT = saved;
+    }
   });
 
   it('enforces hourly and daily write quotas and resumes after window rollover', async () => {
@@ -346,6 +479,7 @@ describe('SelfPlaySchedulerController — human yield, memory cap, quotas & back
       isStorageReady: () => true,
       getActiveHumanRooms: () => 0,
       getRssBytes: () => 150 * 1024 * 1024,
+      getHeapStats: () => ({ usedBytes: 1, limitBytes: 100 }),
       yieldLoop: async () => {},
       runSingleGame: async () => ({
         roomId: `AI-Q-${nowMs}`,
@@ -385,6 +519,7 @@ describe('SelfPlaySchedulerController — human yield, memory cap, quotas & back
       isStorageReady: () => true,
       getActiveHumanRooms: () => 0,
       getRssBytes: () => 150 * 1024 * 1024,
+      getHeapStats: () => ({ usedBytes: 1, limitBytes: 100 }),
       yieldLoop: async () => {},
       runSingleGame: async () => {
         if (shouldFail) throw new Error('supabase timeout');

@@ -482,6 +482,15 @@ class RenderOpsTest(unittest.TestCase):
         self.assertEqual(self.fake.env["SELFPLAY_MAX_GAMES_PER_HOUR"], "10")
         self.assertNotIn(("POST", f"/services/{TARGET_ID}/deploys"), self.fake.calls)
 
+    def test_setenv_accepts_the_heap_guard_keys(self) -> None:
+        for key, value in (("SELFPLAY_MAX_HEAP_PCT", "60"), ("MY_KNIGHT_SELF_MAX_HEAP_PCT", "65")):
+            self.assertIn(key, ops.SETENV_ALLOWLIST)
+            code, out = self.setenv_main("--key", key, "--value", value, "--no-deploy")
+            self.assertEqual(code, 0, key)
+            self.assertIn(f"{key}: (unset) -> {value}", out)
+            self.assertEqual(self.fake.env[key], value)
+            self.assertIn(("PUT", f"/services/{TARGET_ID}/env-vars/{key}"), self.fake.calls)
+
     def test_setenv_unset_deletes_only_that_key(self) -> None:
         self.fake.env["SELFPLAY_ENABLED"] = "false"
         code, out = self.setenv_main("--key", "SELFPLAY_ENABLED", "--unset")

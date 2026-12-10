@@ -20,7 +20,7 @@ import { spotQuizRouter } from './routes/spotQuiz';
 import { setLiveKnightAdjustProvider } from './arena/knights';
 import { getPlayerKnightsStore } from './services/playerKnightsStore';
 import { setPracticeHistorySource } from './services/practiceKnightTraining';
-import { setMyKnightSelfSources } from './services/myKnightSelfGames';
+import { myKnightSelfBusy, setMyKnightSelfSources } from './services/myKnightSelfGames';
 import { createPracticeReportWriter } from './practice/PracticeReportWriter';
 import { reportsRouter } from './routes/reports';
 import { seatFillerRouter } from './routes/seatFiller';
@@ -238,7 +238,8 @@ async function main() {
   // 4. Start self-play scheduler after game server is ready (yields whenever human rooms are active)
   setSelfPlayActivityProbe(() => {
     const c = gameServer.liveCounts();
-    return c.roomsInGameWithHumans + c.practiceInGame + c.roomsInLobbyWithHumans;
+    // 「我的 AI 打 10 局」在打的時候背景自我對戰也讓路：兩邊各自只在開局前看記憶體，同時開局會疊在一起。
+    return c.roomsInGameWithHumans + c.practiceInGame + c.roomsInLobbyWithHumans + myKnightSelfBusy();
   });
   startSelfPlayScheduler();
 

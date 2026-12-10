@@ -45,7 +45,7 @@ import type { PracticeFlagRow, PracticeFlagSink } from '../practice/PracticeRepo
 import { sanitizeFlagNote } from '../practice/PracticeSessions';
 import { defaultKnightOf, practiceHistorySource } from './practiceKnightTraining';
 import { getPlayerKnightsStore, type PlayerKnightRecord, type PlayerKnightsStore } from './playerKnightsStore';
-import { isHeapOverLimit, parseHeapPct, readHeapStats, type HeapStats } from './heapPressure';
+import { isHeapOverLimit, parseHeapPct, readHeapStats, sanitizeHeapPct, type HeapStats } from './heapPressure';
 
 /** 一批固定幾局。 */
 export const MY_KNIGHT_BATCH_SIZE = 10;
@@ -72,8 +72,9 @@ function rssLimitMb(env: NodeJS.ProcessEnv = process.env): number {
 }
 
 /** V8 heap 用量門檻（百分比）：沒另外設就跟背景自我對戰同一個（`SELFPLAY_MAX_HEAP_PCT`，預設 70）。 */
-function heapLimitPct(env: NodeJS.ProcessEnv = process.env): number {
-  return parseHeapPct(env.MY_KNIGHT_SELF_MAX_HEAP_PCT ?? env.SELFPLAY_MAX_HEAP_PCT);
+export function heapLimitPct(env: NodeJS.ProcessEnv = process.env): number {
+  // 自己這個沒設、空的、寫錯 → 用 SELFPLAY_MAX_HEAP_PCT；那個也讀不懂才是 70。
+  return parseHeapPct(env.MY_KNIGHT_SELF_MAX_HEAP_PCT, parseHeapPct(env.SELFPLAY_MAX_HEAP_PCT));
 }
 
 export interface MyKnightSelfDeps {
@@ -133,6 +134,11 @@ export function resetMyKnightSelfForTests(): void {
   lastNote.clear();
   pumping = null;
   globalDeps = {};
+}
+
+/** 現在有沒有「我的 AI 打 10 局」在打或排隊（1／0）。背景自我對戰看這個讓路，兩邊不同時開局。 */
+export function myKnightSelfBusy(): number {
+  return current !== null || queue.length > 0 ? 1 : 0;
 }
 
 /** 只給測試用：等目前排的都跑完。 */
@@ -320,7 +326,7 @@ async function runBatch(job: Job, run: Running): Promise<void> {
   const rss = deps.rssBytes ?? ((): number => process.memoryUsage().rss);
   const maxRss = (deps.maxRssMb ?? rssLimitMb()) * 1024 * 1024;
   const heapStats = deps.heapStats ?? readHeapStats;
-  const maxHeapPct = deps.maxHeapPct ?? heapLimitPct();
+  const maxHeapPct = sanitizeHeapPct(deps.maxHeapPct, heapLimitPct());
   const play = deps.play ?? playMyKnightSelfGame;
   const now = deps.now ?? Date.now;
   let lastResume = Date.now();

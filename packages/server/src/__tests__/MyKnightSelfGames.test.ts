@@ -24,9 +24,11 @@ import { MY_KNIGHT_AGENT_ID, playMyKnightSelfGame } from '../practice/myKnightSe
 import { createKnightsRouter } from '../routes/knights';
 import {
   gateOf,
+  heapLimitPct,
   MY_KNIGHT_BATCH_SIZE,
   MY_KNIGHT_BUSY_STEP_MS,
   MY_KNIGHT_RSS_MAX_WAITS,
+  myKnightSelfBusy,
   myKnightSelfIdle,
   myKnightSelfStatus,
   resetMyKnightSelfForTests,
@@ -88,6 +90,9 @@ function setup(opts: Partial<MyKnightSelfDeps> = {}) {
     yieldLoop: async () => undefined,
     rssBytes: () => 100 * 1024 * 1024,
     maxRssMb: 380,
+    // 不讀真的 V8 heap、不吃環境變數（測試機記憶體緊或設了 SELFPLAY_MAX_HEAP_PCT 也不會亂掉）。
+    heapStats: () => ({ usedBytes: 10, limitBytes: 100 }),
+    maxHeapPct: 70,
     play: async (args) => fakeSelfGame(args),
     ...opts,
   };
@@ -377,6 +382,72 @@ describe('排程：整台一次一批、看完門檻、記憶體、放慢', () =
     const st = await myKnightSelfStatus('uid-alice', stuck.deps);
     expect(st.lastNote).toBe('memory');
     expect(st.games).toHaveLength(0);
+  });
+
+  it('V8 heap 打到一半才滿：前面打完的局留著，這一批停在這裡', async () => {
+    let played = 0;
+    const stuck = setup({
+      heapStats: () => ({ usedBytes: played >= 3 ? 80 : 10, limitBytes: 100 }),
+      play: async (args) => { played++; return fakeSelfGame(args); },
+    });
+    await claimAndApprove(stuck.app, 'uid-alice', twoPlayerIds()[0]);
+    expect((await request(stuck.app).post('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-alice')}`)).status).toBe(202);
+    await myKnightSelfIdle();
+    const st = await myKnightSelfStatus('uid-alice', stuck.deps);
+    expect(st.lastNote).toBe('memory');
+    expect(st.games).toHaveLength(3);
+    expect(played).toBe(3);
+  });
+
+  it('heap 門檻：自己的沒設、空的、寫錯都用 SELFPLAY_MAX_HEAP_PCT；都讀不懂才是 70', () => {
+    expect(heapLimitPct({})).toBe(70);
+    expect(heapLimitPct({ SELFPLAY_MAX_HEAP_PCT: '55' })).toBe(55);
+    expect(heapLimitPct({ MY_KNIGHT_SELF_MAX_HEAP_PCT: '60', SELFPLAY_MAX_HEAP_PCT: '55' })).toBe(60);
+    expect(heapLimitPct({ MY_KNIGHT_SELF_MAX_HEAP_PCT: '60' })).toBe(60);
+    for (const bad of ['', '   ', '0.6', 'abc', '96', '95.9', '-1']) {
+      expect(heapLimitPct({ MY_KNIGHT_SELF_MAX_HEAP_PCT: bad, SELFPLAY_MAX_HEAP_PCT: '55' })).toBe(55);
+      expect(heapLimitPct({ MY_KNIGHT_SELF_MAX_HEAP_PCT: bad })).toBe(70);
+      expect(heapLimitPct({ MY_KNIGHT_SELF_MAX_HEAP_PCT: bad, SELFPLAY_MAX_HEAP_PCT: bad })).toBe(70);
+    }
+  });
+
+  it('程式裡給的 heap 門檻不能用（0、NaN）→ 當成沒給，不會永遠擋或永遠不擋', async () => {
+    const saved = { mine: process.env.MY_KNIGHT_SELF_MAX_HEAP_PCT, shared: process.env.SELFPLAY_MAX_HEAP_PCT };
+    delete process.env.MY_KNIGHT_SELF_MAX_HEAP_PCT;
+    delete process.env.SELFPLAY_MAX_HEAP_PCT;
+    try {
+      // 0：heap 只有 10% 照樣打完（沒有被永遠擋住）
+      const zero = setup({ maxHeapPct: 0 });
+      await claimAndApprove(zero.app, 'uid-alice', twoPlayerIds()[0]);
+      expect((await request(zero.app).post('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-alice')}`)).status).toBe(202);
+      await myKnightSelfIdle();
+      expect(await zero.history.listMyKnightSelf(zero.history.ownerKeyOf('uid-alice'))).toHaveLength(10);
+
+      // NaN：heap 80% 照樣擋（用預設 70）
+      resetMyKnightSelfForTests();
+      const nan = setup({ maxHeapPct: Number.NaN, heapStats: () => ({ usedBytes: 80, limitBytes: 100 }) });
+      await claimAndApprove(nan.app, 'uid-alice', twoPlayerIds()[0]);
+      expect((await request(nan.app).post('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-alice')}`)).status).toBe(202);
+      await myKnightSelfIdle();
+      const st = await myKnightSelfStatus('uid-alice', nan.deps);
+      expect(st.lastNote).toBe('memory');
+      expect(st.games).toHaveLength(0);
+    } finally {
+      if (saved.mine !== undefined) process.env.MY_KNIGHT_SELF_MAX_HEAP_PCT = saved.mine;
+      if (saved.shared !== undefined) process.env.SELFPLAY_MAX_HEAP_PCT = saved.shared;
+    }
+  });
+
+  it('在打或排隊的時候 myKnightSelfBusy 是 1（背景自我對戰看這個讓路），打完回 0', async () => {
+    expect(myKnightSelfBusy()).toBe(0);
+    const seen: number[] = [];
+    const { app } = setup({ play: async (args) => { seen.push(myKnightSelfBusy()); return fakeSelfGame(args); } });
+    await claimAndApprove(app, 'uid-alice', twoPlayerIds()[0]);
+    expect((await request(app).post('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-alice')}`)).status).toBe(202);
+    await myKnightSelfIdle();
+    expect(seen).toHaveLength(10);
+    expect(seen.every((v) => v === 1)).toBe(true);
+    expect(myKnightSelfBusy()).toBe(0);
   });
 
   it('有真人在打：每個決定之前多等；沒人時只讓出', async () => {

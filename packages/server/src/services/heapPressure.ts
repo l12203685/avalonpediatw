@@ -27,9 +27,13 @@ export function parseHeapPct(raw: string | undefined, fallback: number = DEFAULT
   if (raw === undefined || raw.trim() === '') return fallback;
   const n = Number(raw);
   if (!Number.isFinite(n)) return fallback;
-  // 範圍外（例如寫成 0.7）一律用預設：夾到 30 會讓自我對戰幾乎一直停著。
-  const v = Math.floor(n);
-  return v >= MIN_HEAP_PCT && v <= MAX_HEAP_PCT ? v : fallback;
+  // 範圍外（例如寫成 0.7、95.9）一律用預設：夾到 30 會讓自我對戰幾乎一直停著。先看範圍再取整數。
+  return n >= MIN_HEAP_PCT && n <= MAX_HEAP_PCT ? Math.floor(n) : fallback;
+}
+
+/** 程式裡直接給的門檻（不是環境變數）：不是 0–100 之間的數字（0 以下會永遠擋、NaN 會永遠不擋）就用 fallback。 */
+export function sanitizeHeapPct(value: number | undefined, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 100 ? value : fallback;
 }
 
 /** heap 用量占上限的百分比（讀不到上限 → 0，等於不擋）。 */
