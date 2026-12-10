@@ -1102,14 +1102,15 @@ export class SimEngine {
     return !p || p.autoRevealReady();
   }
 
-  /** 這個聊天室有沒有該自動公布的題目（LINE 收到群組訊息時先看這個，有才排進這個聊天室的隊伍；只讀、很便宜）。 */
+  /** 這個聊天室有沒有該自動公布的題目（LINE 收到群組訊息時先看這個，有才排進這個聊天室的隊伍；很便宜，不會公布任何一題：
+   * 存檔還沒讀成功時可能順便排一次回頭讀，SimPersistence.autoRevealReady）。 */
   autoRevealDue(req: Pick<SimRequest, 'platform' | 'chatId'>): boolean {
     return this.autoRevealReady() && this.dueFor(req).length > 0;
   }
 
   /**
    * 現在還可以自動公布（沒有在關機…）：公布算好之後、送出去之前再看一次（算回覆、畫圖要幾秒，這中間伺服器可能開始關機：
-   * 那時送出去的公布來不及存檔，新的那台會再公布一次）。只讀、很便宜。
+   * 那時送出去的公布來不及存檔，新的那台會再公布一次）。很便宜，不會公布任何一題（存檔還沒讀成功時可能順便排一次回頭讀，SimPersistence.autoRevealReady）。
    */
   autoRevealAllowed(): boolean {
     return this.autoRevealReady();
@@ -1920,8 +1921,9 @@ export class SimEngine {
         kind: 'start',
         sessionOpen: true,
         commit: NOOP,
-        // 題目再貼了一次：這一則交給另一邊的話，題目也算在另一邊出現過。
-        ...(mirrorPair ? { mirrored: (): void => { this.noteMirrored(key, previous.startedAt, peerSide); } } : {}),
+        // 題目再貼了一次：這一則交給另一邊的話，題目在這一邊（剛再貼）和另一邊都算出現過。題目可能是鏡像設定之前在這一邊開的
+        // （那時沒有鏡像、沒記這一邊），這裡一起補上，不然開題的群組反而不自動公布。
+        ...(mirrorPair ? { mirrored: (): void => { this.noteMirrored(key, previous.startedAt, { ...hereSide, ...peerSide }); } } : {}),
       };
     }
     const role = game.seatRoles[picked.seat - 1];

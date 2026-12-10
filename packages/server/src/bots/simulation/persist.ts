@@ -606,9 +606,10 @@ export class SimPersistence {
           this.syncedAt = this.now();
           return;
         }
-        if (got.version === this.version) {
-          // 檔案就是手上併成功過的這一版。還有沒併進來的（unmerged；不該同時發生）就不算讀成功。
-          if (!this.unmerged) this.syncedAt = this.now();
+        if (got.version === this.version && !this.unmerged) {
+          // 檔案就是手上併成功過的這一版。還有沒併進來的（unmerged：例如檔案被改回跟這一版一模一樣的內容，版本號也一樣）
+          // → 往下照樣併一次（併過的再併一次結果一樣），併成功才清掉 unmerged，不然自動公布會一直停著。
+          this.syncedAt = this.now();
           return;
         }
         // 檔案被改過：要真的併進來才算（2026-12-10 審查修正；併不進來——格式版本不同、內容讓合併出錯——就還不能自動公布，

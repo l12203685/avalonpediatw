@@ -50,7 +50,7 @@ import { SimBankLoader } from '../bots/simulation/bank';
 import { SIM_AUTO_REVEAL_MINUTES_DEFAULT, SIM_CONFIG, simAutoRevealChatAllowed, simAutoRevealMinutes, simReplyIsPublic } from '../bots/simulation/config';
 import { DailyQuiz, type DailyQuizConfig } from '../bots/simulation/dailyQuiz';
 import type { SimRelayInput } from '../bots/simulation/mirrorRelay';
-import { SimPersistence, parseStoredSession, snapshotToFileText, type SimStateBackend } from '../bots/simulation/persist';
+import { SimPersistence, parseStoredSession, simIdHash, snapshotToFileText, type SimStateBackend } from '../bots/simulation/persist';
 import { CO_ANSWER_MARK, REVEAL_IN_FLIGHT_TEXT, autoRevealHeader, formatReveal } from '../bots/simulation/replies';
 import { answerSimAutoReveal, simAutoRevealDue } from '../bots/simulation/textCommands';
 import { AUTO_REVEAL_CLAIM_MAX_MS, SimEngine, autoRevealAt, autoRevealShownInDiscord, autoRevealShownInLine, chatKeyFor, emptySnapshot, type SimRequest, type SimSession, type SimSessionStore } from '../bots/simulation/session';
@@ -1703,14 +1703,16 @@ describe('the record picture cannot be attached', () => {
     }
     expect(definitelyNotPosted(refused)).toBe(true);
     expect(definitelyNotPosted(Object.assign(new Error('x'), { status: 413 }))).toBe(true);
-    // 文字也送不出去：丟錯（呼叫端當作沒送出，10 分鐘後再試）。
+    // 連圖被拒絕、改送的文字也送不出去：丟文字那一次的錯（呼叫端當作沒送出，10 分鐘後再試）。
     let threw = '';
+    calls.length = 0;
     try {
-      await postWithPngFallback(true, async () => { throw new TypeError('down'); });
+      await postWithPngFallback(true, async (withPng) => { calls.push(withPng); if (withPng) throw refused; throw new TypeError('down'); });
     } catch (err) {
       threw = (err as Error).name;
     }
     expect(threw).toBe('TypeError');
+    expect(calls).toEqual([true, false]);
     threw = '';
     try {
       await postWithPngFallback(false, async () => { throw new TypeError('down'); });
@@ -2444,6 +2446,34 @@ describe('second review: only where the question was shown, re-checked right bef
     expect(e.activeSessions()).toBe(0);
   });
 
+  it('a LINE question opened before the mirror pair existed, re-posted in LINE after it was switched on: still revealed in that LINE group (and in the sync channel)', async () => {
+    process.env.LOBBY_MIRROR_LINE_GROUP_ID = MIRROR_GROUP;
+    const e = engine();
+    const lineRoom = { platform: 'line' as const, chatId: MIRROR_GROUP };
+    const syncChannel = { platform: 'discord' as const, chatId: MIRROR_DC };
+    await say(e, '/模擬 忠臣 4', G('A', MIRROR_GROUP));
+    const startedAt = sessionsOf(e)[0].startedAt;
+    expect('mirrorLine' in sessionsOf(e)[0]).toBe(false);
+    // 鏡像開了之後，在 LINE 群組再開同一題（題目還開著：只再貼一次），這一則交給了同步頻道。
+    process.env.LOBBY_MIRROR_DISCORD_CHANNEL_ID = MIRROR_DC;
+    at(1);
+    expect(await say(e, '/模擬 忠臣 4', G('A', MIRROR_GROUP), true)).toContain('還在進行中，題目再貼一次');
+    const s = sessionsOf(e)[0];
+    expect(s.startedAt).toBe(startedAt);
+    // 兩邊都記：剛再貼的這一邊（LINE）和交出去的另一邊（同步頻道）。
+    expect(s.mirrorLine).toBe(simIdHash(MIRROR_GROUP));
+    expect(s.mirrorDiscord).toBe(simIdHash(MIRROR_DC));
+    at(20);
+    expect(e.autoRevealDue(lineRoom)).toBe(true);
+    expect(e.autoRevealDue(syncChannel)).toBe(true);
+    const viaLine = await e.autoRevealFor(lineRoom);
+    expect(viaLine?.text.split('\n')[0]).toBe(HEADER);
+    // LINE 帶出公布時也同步到 Discord（題目在那邊也出現過）。
+    expect(viaLine?.relayToPeer).toBe(true);
+    viaLine?.commit();
+    expect(e.activeSessions()).toBe(0);
+  });
+
   it('the channel a question is posted to is the one remembered from this boot; the candidate list only fills in what is unknown', async () => {
     mirrorEnv();
     const e = engine();
@@ -2582,6 +2612,27 @@ describe('second review: only where the question was shown, re-checked right bef
     await s.persist.flush();
     expect(fileSessions(repo)).toHaveLength(1);
     expect(s.persist.status()).toMatchObject({ writes: 1, pending: false });
+    expect(s.persist.autoRevealReady()).toBe(true);
+  });
+
+  it('catch-up: the file goes back to exactly the version this instance had merged (e.g. a revert; the version is content-addressed) while unmerged → merged again, ready again', async () => {
+    const repo = seeded();
+    const s = boot(repo, { handoverMs: 180_000, catchUpDelaysMs: [300_000] });
+    await s.persist.restore();
+    clock.now = T0 + 360_000;
+    await s.persist.catchUp();
+    expect(s.persist.autoRevealReady()).toBe(true);
+    const mine = repo.text;
+    const mySha = repo.sha;
+    repo.text = UNREADABLE;
+    repo.sha += 1;
+    clock.now += 60_000;
+    await s.persist.catchUp();
+    expect(s.persist.autoRevealReady()).toBe(false);
+    // 改回一模一樣的內容：版本號也回到這台併過的那一版（之前直接 return，unmerged 一直不清，自動公布一直停著）。
+    repo.text = mine;
+    repo.sha = mySha;
+    await s.persist.catchUp();
     expect(s.persist.autoRevealReady()).toBe(true);
   });
 

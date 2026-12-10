@@ -181,12 +181,12 @@ export class DailyQuiz {
     return !!peer && this.targets(peer.platform, cfg).has(peer.chatId);
   }
 
-  /** Discord 計時器要看的頻道：名單上的，加上鏡像那一對（LINE 那邊在名單上時）。 */
   /** 每日題會貼的 Discord 頻道（自動公布也看這些頻道，autoReveal.ts：重啟後還沒有人打指令也找得到題目要貼哪裡）。 */
   discordChannels(): string[] {
     return this.discordTargets(this.config());
   }
 
+  /** Discord 計時器要看的頻道：名單上的，加上鏡像那一對（LINE 那邊在名單上時）。 */
   private discordTargets(cfg: DailyQuizConfig): string[] {
     const ids = new Set(cfg.discordChannelIds);
     const pair = simMirrorPair();
