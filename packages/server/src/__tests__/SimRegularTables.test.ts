@@ -2,9 +2,10 @@
  * 模擬瓦 — 隨機出題只挑常客局（Edward 2026-12-10：「以後模擬題 只挑該局內玩家平均場數 > 30 場的那幾局 不然可能會挑到路人」）。
  * 對局和暱稱都是編的（fixtures/simGames.ts），沒有真實玩家。
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
-  buildSimBank, buildSimBankAsync, readCareerGames, readMinNamedSeats, readSimBankFile, SimBankLoader, type SimBank,
+  buildSimBank, buildSimBankAsync, loadSimBankFromDisk, readCareerGames, readMinNamedSeats, readSimBankFile, SimBankLoader, type SimBank,
+  type SimBankReaders,
 } from '../bots/simulation/bank';
 import { bankEntryFor } from '../bots/simulation/bankCodec';
 import { SIM_THIN_POOL_MIN } from '../bots/simulation/config';
@@ -157,16 +158,75 @@ describe('平均場數 > 30（嚴格大於）', () => {
     expect(seen.get('甲蟲')).toBe(2);
   });
 
-  it('appearanceCounts: distinct games per name; case / width do not matter; blank seats do not count', () => {
+  it('appearanceCounts: games per name; case / width do not matter; blank seats do not count; a table with a repeated name counts for nobody', () => {
     const seen = appearanceCounts(new Map<number, readonly string[]>([
-      [0, ['Nova', 'nova', '甲蟲', '', '  ']],
+      [0, ['Nova', 'nova', '甲蟲', '', '  ']], // Nova 坐兩個座位：這一局誰都不算
       [1, ['ＮＯＶＡ', '甲蟲']],
       [2, ['乙鳥']],
+      [3, ['nova', '乙鳥']],
     ]));
-    expect(seen.get('nova')).toBe(2); // 同一局兩次只算一局
-    expect(seen.get('甲蟲')).toBe(2);
-    expect(seen.get('乙鳥')).toBe(1);
+    expect(seen.get('nova')).toBe(2);
+    expect(seen.get('甲蟲')).toBe(1);
+    expect(seen.get('乙鳥')).toBe(2);
     expect([...seen.keys()].sort()).toEqual(['nova', '乙鳥', '甲蟲'].sort());
+  });
+
+  it('a placeholder that fills 40 rejected tables does not become a 40-game player elsewhere', () => {
+    // 40 局每個座位都填「路人」（重複名字，本來就不是常客局）；另一局 9 個 29 場的人加一個「路人」。
+    const site = careerGamesIndex({ players: NAMES.slice(0, 9).map((name) => ({ name, totalGames: 29 })) }) as CareerGames;
+    const filler = Array.from({ length: 10 }, () => '路人');
+    const names = new Map<number, readonly string[]>(Array.from({ length: 40 }, (_, gi) => [gi, filler] as [number, readonly string[]]));
+    names.set(40, [...NAMES.slice(0, 9), '路人']);
+    expect(appearanceCounts(names).get('路人')).toBe(1);
+    expect(regularTables(names, site)?.size).toBe(0); // (9 × 29 + 1) / 10 = 26.2；以前「路人」算 40 場 → 30.1
+  });
+
+  it('an old spelling and its official name on two seats are one person (website lineups run after the alias merge)', () => {
+    // 甲蟲王 200 場，另外 8 個人各 10 場；1 家寫舊寫法、2 家寫正式名字。
+    const eight = NAMES.slice(1, 9);
+    const site = careerGamesIndex({
+      players: [{ name: '甲蟲王', totalGames: 200 }, ...eight.map((name) => ({ name, totalGames: 10 }))],
+      aliases: { 舊甲蟲: '甲蟲王' },
+    }) as CareerGames;
+    const table = ['舊甲蟲', '甲蟲王', ...eight];
+    expect(hasRepeatedName(table)).toBe(false); // 只看名字本身：兩個不同的字
+    expect(hasRepeatedName(table, site.identity)).toBe(true);
+    expect(hasRepeatedName(['舊甲蟲', 'ＯＬＤ', ...eight], site.identity)).toBe(false);
+    expect(averageCareerGames(table, site)).toBe(48); // 沒擋的話 (200 + 200 + 80) / 10 > 30
+    expect(isRegularTable(table, site)).toBe(false);
+    expect(regularTables(new Map([[0, table]]), site)?.size).toBe(0);
+    // 舊寫法只坐一個座位：照舊是同一個人的場數，是常客局。
+    const single = ['舊甲蟲', '辰巳', ...eight];
+    expect(regularTables(new Map([[0, single]]), careerGamesIndex({
+      players: [{ name: '甲蟲王', totalGames: 300 }, ...eight.map((name) => ({ name, totalGames: 10 }))], aliases: { 舊甲蟲: '甲蟲王' },
+    }))?.has(0)).toBe(true); // (300 + 1 + 80) / 10 = 38.1
+    // 題庫出現的局數也照同一個人算：舊寫法 20 局 + 正式名字 20 局 = 40 局（網站戰績對不到這個人）。
+    const offSite = careerGamesIndex({ players: eight.map((name) => ({ name, totalGames: 33 })), aliases: { 舊甲蟲: '甲蟲王' } }) as CareerGames;
+    const many = new Map<number, readonly string[]>();
+    for (let gi = 0; gi < 39; gi++) many.set(gi, [gi % 2 === 0 ? '舊甲蟲' : '甲蟲王', '', '', '', '', '', '', '', '', '']);
+    many.set(39, ['甲蟲王', '辰巳', ...eight]);
+    expect(appearanceCounts(many).get('甲蟲王')).toBe(20); // 只看名字本身：兩個寫法各算各的
+    expect(appearanceCounts(many, offSite.identity).get('甲蟲王')).toBe(40);
+    expect(regularTables(many, offSite)?.has(39)).toBe(true); // (40 + 1 + 8 × 33) / 10 = 30.5；各算各的只有 28.5
+  });
+
+  it('careerGamesIndex: aliases that is not an object is ignored; an old spelling with its own small row takes the larger number', () => {
+    const rows = [{ name: 'a', totalGames: 77 }, { name: 'Nova', totalGames: 120 }];
+    for (const aliases of [['Nova', 'a'], 'a', 7, null]) {
+      const games = careerGamesIndex({ players: rows, aliases } as unknown as Parameters<typeof careerGamesIndex>[0]) as CareerGames;
+      expect(games('0')).toBe(0); // 陣列或字串的索引不是舊寫法
+      expect(games('1')).toBe(0);
+      expect(games('nova')).toBe(120);
+      expect(games.identity?.('0')).toBe('0');
+    }
+    const stale = careerGamesIndex({
+      players: [{ name: '舊甲蟲', totalGames: 2 }, { name: '甲蟲王', totalGames: 200 }, { name: '舊乙鳥', totalGames: 90 }, { name: '乙鳥', totalGames: 5 }],
+      aliases: { 舊甲蟲: '甲蟲王', 舊乙鳥: '乙鳥' },
+    }) as CareerGames;
+    expect(stale('舊甲蟲')).toBe(200);
+    expect(stale('甲蟲王')).toBe(200);
+    expect(stale('舊乙鳥')).toBe(90);
+    expect(stale.identity?.('舊甲蟲')).toBe(stale.identity?.('甲蟲王'));
   });
 
   it('a name the site does not know still counts the games it sits in (e.g. a Discord-only nickname)', () => {
@@ -327,7 +387,52 @@ describe('buildSimBank：池子只收常客局', () => {
     expect(none.status()).toMatchObject({ loaded: true, regulars: 0, regularsFiltered: true });
   });
 
-  it('the committed bank + records + analysis cache keep enough regular tables (real data, numbers only)', () => {
+  it('loadSimBankFromDisk (what SimBankLoader runs at boot): reads career games only with posts, the bar only with career games, warns on an empty pool', async () => {
+    const calls: string[] = [];
+    const readers = (over: Partial<SimBankReaders> = {}): SimBankReaders => ({
+      file: () => { calls.push('file'); return file; },
+      posts: () => { calls.push('posts'); return posts; },
+      nameSources: () => { calls.push('nameSources'); return undefined; },
+      exclude: () => { calls.push('exclude'); return NO_EXCLUSIONS; },
+      careerGames: () => { calls.push('careerGames'); return flat(100); },
+      minNamedSeats: () => { calls.push('minNamedSeats'); return 9; },
+      ...over,
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      // 全部讀得到：照網站的門檻篩。
+      const full = await loadSimBankFromDisk(readers());
+      expect(calls).toEqual(['file', 'posts', 'nameSources', 'exclude', 'careerGames', 'minNamedSeats']);
+      expect([...(full?.regulars ?? [])]).toEqual([0]);
+      expect(full?.regularRule).toEqual({ minAvg: 30, minNamed: 9 });
+      expect(warn).not.toHaveBeenCalled();
+      // 沒有題庫檔：其他檔都不讀。
+      calls.length = 0;
+      expect(await loadSimBankFromDisk(readers({ file: () => { calls.push('file'); return null; } }))).toBeNull();
+      expect(calls).toEqual(['file']);
+      // 沒有牌譜紀錄清單：不讀名字規則、場數、門檻；不篩。
+      calls.length = 0;
+      const noPosts = await loadSimBankFromDisk(readers({ posts: () => { calls.push('posts'); return null; } }));
+      expect(calls).toEqual(['file', 'posts', 'exclude']);
+      expect(noPosts?.regulars).toBeNull();
+      expect(noPosts?.games.length).toBe(2);
+      // 場數讀不到：不再讀門檻；不篩。
+      calls.length = 0;
+      const noGames = await loadSimBankFromDisk(readers({ careerGames: () => { calls.push('careerGames'); return null; } }));
+      expect(calls).toEqual(['file', 'posts', 'nameSources', 'exclude', 'careerGames']);
+      expect(noGames?.regulars).toBeNull();
+      expect(noGames?.regularRule).toEqual(DEFAULT_REGULAR_RULE);
+      expect(warn).not.toHaveBeenCalled();
+      // 有篩但一局常客局都沒有：log 一行固定文字。
+      const empty = await loadSimBankFromDisk(readers({ careerGames: () => flat(30) }));
+      expect(empty?.regulars?.size).toBe(0);
+      expect(warn.mock.calls).toEqual([['[sim] no regular tables in the bank; random /模擬 has nothing to draw']]);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('the committed bank + records + analysis cache keep enough regular tables (real data, numbers only)', async () => {
     const real = readSimBankFile();
     const realPosts = readRecordPosts();
     if (!real || !realPosts) return; // either file absent in this checkout
@@ -343,7 +448,11 @@ describe('buildSimBank：池子只收常客局', () => {
     expect(bank.pool.size).toBe(70);
     for (const list of bank.pool.values()) expect(list.length).toBeGreaterThanOrEqual(SIM_THIN_POOL_MIN);
     expect(bank.assassinPool.length).toBeGreaterThan(300); // 2026-12-10：864 局
-    for (const gi of bank.regulars ?? []) expect(hasRepeatedName(bank.names.get(gi) ?? [])).toBe(false);
+    for (const gi of bank.regulars ?? []) expect(hasRepeatedName(bank.names.get(gi) ?? [], careerGames.identity)).toBe(false);
+    // 開機那一段（讀同樣的檔）算出一樣的常客局。
+    const booted = await loadSimBankFromDisk();
+    expect(booted?.regulars?.size).toBe(regulars);
+    expect(booted?.regularRule).toEqual(bank.regularRule);
   }, 60_000);
 });
 

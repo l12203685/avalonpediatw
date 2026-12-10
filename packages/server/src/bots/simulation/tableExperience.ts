@@ -11,6 +11,8 @@
  * 至少 SIM_MIN_NAMED_SEATS（8）個座位有名字、而且平均 > SIM_MIN_AVG_GAMES（嚴格大於）的局才是常客局。
  * 同一個名字坐兩個座位的局不是常客局（同網站陣容強度：generate_cache.py _lineup_snapshot 的
  * len(set(named)) != len(named) → 不評）：名字抄錯的局算不準，同一個字填好幾個座位的多半是佔位字。
+ * 「同一個名字」照網站的算法：舊寫法和正式名字是同一個人（generate_cache.py 先把別名換成正式名字才算陣容，
+ * 這裡用 players.aliases 對，CareerGames.identity）。這種局也不算進「這個名字在題庫裡出現幾局」。
  *
  * 只管「隨機選題」：一般 /模擬、角色／座位／局面、/模擬 角色 玩家、湖中題、刺殺題、相似局面推薦。
  * 指定題號（/模擬 K7Q2M-4、/模擬 K7Q2M）照舊出得到；同位置真人的統計照舊用全部的局。
@@ -37,8 +39,15 @@ export function minNamedSeatsFrom(config: Readonly<Record<string, unknown>> | nu
   return typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 10 ? v : SIM_MIN_NAMED_SEATS;
 }
 
+/** 名字 → 是誰（同一個人回同一個字串）。 */
+export type NameIdentity = (name: string) => string;
+
 /** 名字 → 生涯場數（對不到 = 0）。 */
-export type CareerGames = (name: string) => number;
+export interface CareerGames {
+  (name: string): number;
+  /** 舊寫法和正式名字算同一個人（careerGamesIndex 會給）；沒給 = playerNameKey（只不分大小寫、全半形）。 */
+  identity?: NameIdentity;
+}
 
 /** 網站戰績 players 區塊的形狀（analysis_cache.json → players）；只讀這幾欄。 */
 export interface CareerGamesSource {
@@ -63,19 +72,26 @@ export function careerGamesIndex(source: CareerGamesSource | null | undefined): 
   }
   if (games.size === 0) return null;
   const aliases = new Map<string, string>();
-  for (const [oldName, official] of Object.entries(source?.aliases ?? {})) {
+  // aliases 不是物件（字串、陣列：快取格式壞了）→ 當成沒有舊寫法，不要把索引當成名字。
+  const rawAliases: unknown = source?.aliases;
+  const aliasRows = rawAliases && typeof rawAliases === 'object' && !Array.isArray(rawAliases) ? Object.entries(rawAliases) : [];
+  for (const [oldName, official] of aliasRows) {
     const from = playerNameKey(oldName);
     const to = typeof official === 'string' ? playerNameKey(official) : '';
     if (from !== '' && to !== '') aliases.set(from, to);
   }
-  return (name: string): number => {
+  const lookup: CareerGames = (name: string): number => {
     const key = playerNameKey(name);
     if (key === '') return 0;
-    const direct = games.get(key);
-    if (direct !== undefined) return direct;
+    // 舊寫法自己有一列、又在 aliases 裡：跟正式名字那一列取大的（同一個人）。
     const official = aliases.get(key);
-    return official === undefined ? 0 : games.get(official) ?? 0;
+    return Math.max(games.get(key) ?? 0, official === undefined ? 0 : games.get(official) ?? 0);
   };
+  lookup.identity = (name: string): string => {
+    const key = playerNameKey(name);
+    return aliases.get(key) ?? key;
+  };
+  return lookup;
 }
 
 /** 一局 10 個座位的平均生涯場數（不足 10 個名字的，缺的座位算 0 場）。 */
@@ -100,12 +116,15 @@ export function namedSeats(names: readonly string[]): number {
   return n;
 }
 
-/** 10 個座位裡有沒有同一個名字（playerNameKey）坐兩個座位。 */
-export function hasRepeatedName(names: readonly string[]): boolean {
+/**
+ * 10 個座位裡有沒有同一個人坐兩個座位。`identity` = 名字 → 是誰（CareerGames.identity：舊寫法和正式名字算同一個人）；
+ * 沒給 = playerNameKey。
+ */
+export function hasRepeatedName(names: readonly string[], identity: NameIdentity = playerNameKey): boolean {
   const seen = new Set<string>();
   for (let i = 0; i < 10; i++) {
-    const key = seatKey(names[i]);
-    if (key === '') continue;
+    if (seatKey(names[i]) === '') continue;
+    const key = identity(names[i]);
     if (seen.has(key)) return true;
     seen.add(key);
   }
@@ -119,18 +138,25 @@ export function isRegularTable(
   minAvg: number = SIM_MIN_AVG_GAMES,
   minNamed: number = SIM_MIN_NAMED_SEATS,
 ): boolean {
-  return namedSeats(names) >= minNamed && !hasRepeatedName(names) && averageCareerGames(names, careerGames) > minAvg;
+  return namedSeats(names) >= minNamed && !hasRepeatedName(names, careerGames.identity) && averageCareerGames(names, careerGames) > minAvg;
 }
 
-/** 每個名字（playerNameKey）出現在幾局；同一局出現兩次只算一局。 */
-export function appearanceCounts(names: ReadonlyMap<number, readonly string[]>): Map<string, number> {
+/**
+ * 每個人（`identity`，沒給 = playerNameKey）出現在幾局。同一個人坐兩個座位的局不算（hasRepeatedName：名字抄錯或佔位字，
+ * 不然一個填滿 40 局的佔位字會變成「玩過 40 場」）。
+ */
+export function appearanceCounts(names: ReadonlyMap<number, readonly string[]>, identity: NameIdentity = playerNameKey): Map<string, number> {
   const out = new Map<string, number>();
   for (const seats of names.values()) {
     const inGame = new Set<string>();
-    for (let i = 0; i < 10; i++) {
-      const key = seatKey(seats[i]);
-      if (key !== '') inGame.add(key);
+    let repeated = false;
+    for (let i = 0; i < 10 && !repeated; i++) {
+      if (seatKey(seats[i]) === '') continue;
+      const key = identity(seats[i]);
+      repeated = inGame.has(key);
+      inGame.add(key);
     }
+    if (repeated) continue;
     for (const key of inGame) out.set(key, (out.get(key) ?? 0) + 1);
   }
   return out;
@@ -148,16 +174,28 @@ export function regularTables(
   minNamed: number = SIM_MIN_NAMED_SEATS,
 ): Set<number> | null {
   if (!careerGames || names.size === 0) return null;
-  const seen = appearanceCounts(names);
+  // 同一個名字只正規化一次（題庫兩萬個座位、幾百個名字；這一段在開機時一口氣跑完，不讓出）。
+  const who = careerGames.identity ?? playerNameKey;
+  const ids = new Map<string, string>();
+  const identity: NameIdentity = (name) => {
+    let id = ids.get(name);
+    if (id === undefined) {
+      id = who(name);
+      ids.set(name, id);
+    }
+    return id;
+  };
+  const seen = appearanceCounts(names, identity);
   const memo = new Map<string, number>();
   const games: CareerGames = (name) => {
     let n = memo.get(name);
     if (n === undefined) {
-      n = Math.max(careerGames(name), seen.get(playerNameKey(name)) ?? 0);
+      n = Math.max(careerGames(name), seen.get(identity(name)) ?? 0);
       memo.set(name, n);
     }
     return n;
   };
+  games.identity = identity;
   const out = new Set<number>();
   for (const [gi, seats] of names) if (isRegularTable(seats, games, minAvg, minNamed)) out.add(gi);
   return out;

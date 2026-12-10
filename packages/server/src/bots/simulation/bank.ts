@@ -249,34 +249,56 @@ export interface SimBankStatus {
   regularsFiltered: boolean;
 }
 
+/** 開機讀題庫要讀的幾個檔（loadSimBankFromDisk）；測試換成假的。 */
+export interface SimBankReaders {
+  file: () => SimBankFile | null;
+  posts: () => readonly unknown[] | null;
+  nameSources: () => SeatNameSources | undefined;
+  exclude: () => SimExclusions;
+  careerGames: () => CareerGames | null;
+  minNamedSeats: () => number;
+}
+
+const DISK_READERS: SimBankReaders = {
+  file: () => readSimBankFile(),
+  posts: () => readRecordPosts(),
+  nameSources: () => readSeatNameSources(),
+  exclude: () => readSimExclusions(),
+  careerGames: () => readCareerGames(),
+  minNamedSeats: () => readMinNamedSeats(),
+};
+
+/** 伺服器開機讀題庫的整段（SimBankLoader 預設用這個）。`read` 只給測試換。 */
+export async function loadSimBankFromDisk(read: SimBankReaders = DISK_READERS): Promise<SimBank | null> {
+  const file = read.file();
+  // 網站牌譜紀錄清單（/公布 的連結和名字）：讀不到也照樣出題，只是沒有連結、沒有名字。
+  if (!file) return null;
+  const posts = read.posts();
+  // 紀錄異常的局不出題（2026-11-21）：人工清單 sim_bank_exclude.json 加了就生效，不用等題庫重建。
+  const nameSources = posts ? read.nameSources() : undefined;
+  const exclude = read.exclude();
+  // 隨機選題只出常客局（2026-12-10）：要有名字（牌譜紀錄清單）才算得出來，沒有就不讀場數。
+  // 網站戰績 analysis_cache.json 有 8 MB，解析要兩三百毫秒：先讓出一輪，不跟上面幾個檔案擠在同一段（見檔頭的免費方案 CPU）。
+  let careerGames: CareerGames | null = null;
+  let minNamedSeats = SIM_MIN_NAMED_SEATS;
+  if (posts) {
+    await yieldToLoop();
+    careerGames = read.careerGames();
+    // 場數讀不到就不篩，門檻用不到：不要再讀一次讀不到的檔。
+    if (careerGames) minNamedSeats = read.minNamedSeats();
+  }
+  const bank = await buildSimBankAsync(file, SIM_BANK_CHUNK, yieldToLoop, posts, nameSources, { exclude, careerGames, minNamedSeats });
+  // 有篩卻一局常客局都沒有：隨機 /模擬 會全部出不了題，要在 log 看得到（只有固定文字）。
+  if (bank.regulars?.size === 0) console.warn('[sim] no regular tables in the bank; random /模擬 has nothing to draw');
+  return bank;
+}
+
 /** 題庫只讀一次；`get()` 在讀完之前等它。 */
 export class SimBankLoader {
   private promise: Promise<SimBank | null> | null = null;
   private bank: SimBank | null = null;
 
-  constructor(private readonly load: () => SimBank | null | Promise<SimBank | null> = async () => {
-    const file = readSimBankFile();
-    // 網站牌譜紀錄清單（/公布 的連結和名字）：讀不到也照樣出題，只是沒有連結、沒有名字。
-    if (!file) return null;
-    const posts = readRecordPosts();
-    // 紀錄異常的局不出題（2026-11-21）：人工清單 sim_bank_exclude.json 加了就生效，不用等題庫重建。
-    const nameSources = posts ? readSeatNameSources() : undefined;
-    const exclude = readSimExclusions();
-    // 隨機選題只出常客局（2026-12-10）：要有名字（牌譜紀錄清單）才算得出來，沒有就不讀場數。
-    // 網站戰績 analysis_cache.json 有 8 MB，解析要兩三百毫秒：先讓出一輪，不跟上面幾個檔案擠在同一段（見檔頭的免費方案 CPU）。
-    let careerGames: CareerGames | null = null;
-    let minNamedSeats = SIM_MIN_NAMED_SEATS;
-    if (posts) {
-      await yieldToLoop();
-      careerGames = readCareerGames();
-      // 場數讀不到就不篩，門檻用不到：不要再讀一次讀不到的檔。
-      if (careerGames) minNamedSeats = readMinNamedSeats();
-    }
-    const bank = await buildSimBankAsync(file, SIM_BANK_CHUNK, yieldToLoop, posts, nameSources, { exclude, careerGames, minNamedSeats });
-    // 有篩卻一局常客局都沒有：隨機 /模擬 會全部出不了題，要在 log 看得到（只有固定文字）。
-    if (bank.regulars?.size === 0) console.warn('[sim] no regular tables in the bank; random /模擬 has nothing to draw');
-    return bank;
-  }) {}
+  constructor(private readonly load: () => SimBank | null | Promise<SimBank | null> = () => loadSimBankFromDisk()) {}
 
   /** 開機後在背景開始讀（不擋開機）。 */
   start(): void {
