@@ -706,6 +706,20 @@ export function ownViewOffsets(obs: PlayerObservation, cfg: { sigma: number; kee
 
 const ownViewOffsetCache = new WeakMap<PlayerObservation, Map<string, Map<string, number>>>();
 
+/**
+ * 解釋端用（決策路徑不呼叫）：讓 `to` 用 `from` 那一份 Round 38 `ownView` 偏移（同一份記錄，誰先算都一樣）。
+ * `ov` 給了就先在 `from` 上算好（`from` 已經算過就不再抽，所以不動決策用掉的隨機數）。
+ * 用途：「拿掉一件事重算」的觀察、出手當下複製的觀察（structuredClone 帶不走 WeakMap）要跟原本那一手讀同一組偏移，
+ * 不然第一次派隊（沒有紀錄可當種子）會重新抽、拿掉第一次派隊也會換種子，解釋量到的就有一部分是雜訊。
+ */
+export function shareOwnViewOffsets(from: PlayerObservation, to: PlayerObservation, ov?: { sigma: number; keep: number; scope: number; maxRound?: number }): void {
+  if (from === to) return;
+  if (ov) ownViewOffsets(from, ov);
+  let memo = ownViewOffsetCache.get(from);
+  if (!memo) { memo = new Map(); ownViewOffsetCache.set(from, memo); }
+  ownViewOffsetCache.set(to, memo);
+}
+
 function ownViewOffsetsOf(obs: PlayerObservation, cfg: { sigma: number; keep: number; scope: number; maxRound?: number }, f: number): Map<string, number> {
   const me = obs.myPlayerId;
   const first = obs.voteHistory[0];

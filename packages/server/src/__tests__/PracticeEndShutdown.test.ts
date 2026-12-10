@@ -1,0 +1,231 @@
+/**
+ * 練習局打完、理由還在分段補的時候伺服器收到 SIGTERM（flushPendingWrites → buildLiveSnapshot → 結束）。
+ * 拍照不存已經打完的房間，所以局後的「我的練習局」和語料一定要在關機前存好：
+ * 理由補不完的不等了，還空著的寫「（伺服器更新前來不及算出這一步的理由）」，當場存。
+ * 不連網路：玩家、存檔、語料都是編的。
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createServer } from 'http';
+import { Server as SocketIOServer } from 'socket.io';
+import type { Room } from '@avalon/shared';
+import type { PracticeTraceEntry } from '../practice/types';
+import { GameServer } from '../socket/GameServer';
+import type { GameEngine } from '../game/GameEngine';
+import type { RoomManager } from '../game/RoomManager';
+import type { PracticeSessions } from '../practice/PracticeSessions';
+import type { PracticeExplainQueue } from '../socket/practiceExplainQueue';
+import type { PracticeGameRecord, PracticeHistoryStore } from '../practice/PracticeHistoryStore';
+import { DEFAULT_KNIGHT_ID, listKnights } from '../arena/knights';
+import {
+  setAiLearningCorpusForTest,
+  type AiLearningCorpusService,
+  type LearningCorpusRecord,
+} from '../services/aiLearningCorpus';
+
+interface Internals {
+  roomManager: RoomManager;
+  gameEngines: Map<string, GameEngine>;
+  practice: PracticeSessions;
+  practiceExplains: PracticeExplainQueue;
+  practiceEndSaves: Map<string, Promise<void>>;
+  practiceEndForce: Map<string, () => void>;
+  practiceCorpusWrites: Set<Promise<unknown>>;
+  roomStartTimes: Map<string, number>;
+  addBotToRoom(room: Room, knightId?: string): string;
+  createGameEngine(roomId: string, room: Room): GameEngine;
+  onPracticeGameEnded(roomId: string, room: Room): void;
+  flushPendingWrites(): Promise<void>;
+  buildLiveSnapshot(now?: number): { rooms: Array<{ room: Room }> };
+}
+
+const LOST = '（伺服器更新前來不及算出這一步的理由）';
+const HUMAN = 'human-1';
+const servers: Array<{ s: Internals; io: SocketIOServer }> = [];
+const stops: Array<() => void> = [];
+
+afterEach(() => {
+  for (const stop of stops.splice(0)) stop();
+  for (const { s, io } of servers.splice(0)) {
+    for (const e of s.gameEngines.values()) e.cleanup();
+    void io.close();
+  }
+  setAiLearningCorpusForTest(null);
+  vi.restoreAllMocks();
+});
+
+interface Harness {
+  s: Internals;
+  log: string[];
+  saved: PracticeGameRecord[];
+  corpus: LearningCorpusRecord[];
+}
+
+/** `onSave`：開始寫某一局的存檔時呼叫（測「關機等待中又打完一局」用）。 */
+function makeServer(onSave?: (gameId: string) => void): Harness {
+  vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  const log: string[] = [];
+  const saved: PracticeGameRecord[] = [];
+  const store = {
+    ownerKeyOf: (uid: string): string => `owner:${uid}`,
+    save: async ({ record }: { record: PracticeGameRecord }): Promise<boolean> => {
+      onSave?.(record.gameId);
+      await new Promise((r) => setTimeout(r, 30)); // 寫存檔要一點時間
+      log.push(`save:${record.gameId}`);
+      saved.push(JSON.parse(JSON.stringify(record)) as PracticeGameRecord);
+      return true;
+    },
+    update: async (): Promise<boolean> => true,
+    get: async (): Promise<null> => null,
+    canAccess: (): boolean => false,
+  } as unknown as PracticeHistoryStore;
+  const corpus: LearningCorpusRecord[] = [];
+  const buffered: LearningCorpusRecord[] = [];
+  setAiLearningCorpusForTest({
+    // 跟 GitHub 備援一樣：record 先放著，flush 才真的寫出去。
+    record: async (entry: LearningCorpusRecord) => { buffered.push(entry); log.push('corpus:record'); return { ok: true, backend: 'github' }; },
+    flush: async (): Promise<void> => {
+      await new Promise((r) => setTimeout(r, 10));
+      if (buffered.length > 0) log.push('corpus:flush');
+      corpus.push(...buffered.splice(0));
+    },
+  } as unknown as AiLearningCorpusService);
+  const io = new SocketIOServer(createServer());
+  const server = new GameServer(io, { practiceReportSink: null, botDelayScale: 10_000, practiceHistoryStore: store });
+  const s = server as unknown as Internals;
+  servers.push({ s, io });
+  vi.spyOn(io, 'to').mockImplementation((() => ({ emit: (): boolean => true })) as never);
+  return { s, log, saved, corpus };
+}
+
+function startPractice(s: Internals, roomId: string, knightId: string): Room {
+  const room = s.roomManager.createRoom(roomId, '真人', HUMAN);
+  const botIds: string[] = [];
+  while (Object.keys(room.players).length < 10) botIds.push(s.addBotToRoom(room, knightId));
+  const engine = s.createGameEngine(roomId, room);
+  s.gameEngines.set(roomId, engine);
+  s.practice.create(roomId, HUMAN, { seat: null, role: null } as never, botIds);
+  engine.configurePractice({ playerId: HUMAN, quietEventLog: true });
+  engine.startGame();
+  s.roomStartTimes.set(roomId, 1_700_000_000_000);
+  return room;
+}
+
+/** 記一筆還沒有理由的決策；`steps` 步、每步 20 毫秒（Infinity = 關機前怎樣都算不完）。 */
+function queueEntry(s: Internals, roomId: string, reason: string, steps: number): PracticeTraceEntry {
+  const full = s.practice.record(roomId, {
+    round: 1, attempt: 1, kind: 'team_vote', botSeat: 2, botRole: 'loyal', botTeam: 'good',
+    action: '贊成', detail: { vote: true }, reason: '', source: 'agent',
+  } as never)!;
+  let left = steps;
+  let stopped = false;
+  stops.push(() => { stopped = true; });
+  const it: Iterator<void> = {
+    next: (): IteratorResult<void> => {
+      const end = performance.now() + 20;
+      while (performance.now() < end) { /* busy */ }
+      left -= 1;
+      return left > 0 && !stopped ? { done: false, value: undefined } : { done: true, value: undefined };
+    },
+  };
+  s.practiceExplains.push({ roomId, steps: it, run: () => { full.reason = reason; } });
+  return full;
+}
+
+function endGame(s: Internals, roomId: string, room: Room): void {
+  room.state = 'ended';
+  room.evilWins = false;
+  expect(s.practice.markEnded(roomId)).toBe(true);
+  s.onPracticeGameEnded(roomId, room);
+}
+
+describe('練習局打完、理由還在補的時候伺服器要關', () => {
+  it('理由補不完：不等了，空著的寫「來不及算」，存檔和語料都在關機前寫好', async () => {
+    const { s, log, saved, corpus } = makeServer();
+    const knight = listKnights().find((k) => k.id !== DEFAULT_KNIGHT_ID)!;
+    const roomId = 'PRACTICE-SHUTDOWN01';
+    const room = startPractice(s, roomId, knight.id);
+    const quick = queueEntry(s, roomId, '它投贊成（算好了）', 2);
+    const stuck = queueEntry(s, roomId, '它投贊成（算不完）', Infinity);
+    endGame(s, roomId, room);
+    expect(s.practiceEndSaves.has(roomId)).toBe(true);
+    expect(log).toEqual([]);
+
+    // 關機前等理由的那段（真的是 8 秒）縮短成 300 毫秒，其餘照真的跑。
+    const drain = s.practiceExplains.drainAll.bind(s.practiceExplains);
+    vi.spyOn(s.practiceExplains, 'drainAll').mockImplementation(() => drain(300));
+    const t0 = performance.now();
+    await s.flushPendingWrites();
+    const took = performance.now() - t0;
+
+    // 存檔：算好的那步是真的理由，算不完的那步寫「來不及算」。
+    expect(log.filter((x) => x.startsWith('save:'))).toEqual([`save:${roomId}`]);
+    const rec = saved[0];
+    expect(rec.entries.find((e) => e.id === quick.id)?.reason).toBe('它投贊成（算好了）');
+    expect(rec.entries.find((e) => e.id === stuck.id)?.reason).toBe(LOST);
+    expect(rec.entries.every((e) => e.reason !== '')).toBe(true);
+    expect(rec.seats.filter((x) => x.isBot).every((x) => x.knightId === knight.id)).toBe(true);
+    // 語料：寫了、也刷出去了（同一份理由）。
+    expect(corpus.length).toBe(1);
+    expect(log.indexOf('corpus:flush')).toBeGreaterThan(log.indexOf('corpus:record'));
+    // 原本那一筆不動（複本才寫「來不及算」）。
+    expect(stuck.reason).toBe('');
+    // 等完了、不留東西；而且很快（300 毫秒的等理由 + 存檔），遠低於 5 秒上限。
+    expect(s.practiceEndSaves.size).toBe(0);
+    expect(s.practiceEndForce.size).toBe(0);
+    expect(s.practiceCorpusWrites.size).toBe(0);
+    expect(took).toBeLessThan(3000);
+    // 拍照本來就不存打完的房間（所以上面一定要存好）。
+    expect(s.buildLiveSnapshot().rooms.some((r) => r.room.id === roomId)).toBe(false);
+  });
+
+  it('理由在關機前的等待裡補完：存真的理由，不寫「來不及算」', async () => {
+    const { s, log, saved, corpus } = makeServer();
+    const knight = listKnights().find((k) => k.id !== DEFAULT_KNIGHT_ID)!;
+    const roomId = 'PRACTICE-SHUTDOWN02';
+    const room = startPractice(s, roomId, knight.id);
+    const entry = queueEntry(s, roomId, '它投贊成（測試）', 6);
+    endGame(s, roomId, room);
+    await s.flushPendingWrites();
+    expect(log.filter((x) => x.startsWith('save:'))).toEqual([`save:${roomId}`]);
+    expect(saved[0].entries.find((e) => e.id === entry.id)?.reason).toBe('它投贊成（測試）');
+    expect(saved[0].entries.some((e) => e.reason === LOST)).toBe(false);
+    expect(corpus.length).toBe(1);
+    expect(s.practiceEndSaves.size).toBe(0);
+  });
+
+  it('關機等待中又打完一局：那一局也不等理由，當場存', async () => {
+    const roomA = 'PRACTICE-SHUTDOWN03';
+    const roomB = 'PRACTICE-SHUTDOWN04';
+    let endB: (() => void) | null = null;
+    const { s, log, saved, corpus } = makeServer((gameId) => {
+      // A 開始寫存檔（已經在關機的等待裡）時，B 剛好打完。
+      if (gameId === roomA && endB) { const f = endB; endB = null; f(); }
+    });
+    const knight = listKnights().find((k) => k.id !== DEFAULT_KNIGHT_ID)!;
+    const a = startPractice(s, roomA, knight.id);
+    const b = startPractice(s, roomB, knight.id);
+    queueEntry(s, roomA, '它投贊成（A 算不完）', Infinity);
+    const stuckB = queueEntry(s, roomB, '它投贊成（B 算不完）', Infinity);
+    endGame(s, roomA, a);
+    endB = (): void => endGame(s, roomB, b);
+    const drain = s.practiceExplains.drainAll.bind(s.practiceExplains);
+    vi.spyOn(s.practiceExplains, 'drainAll').mockImplementation(() => drain(200));
+    const t0 = performance.now();
+    await s.flushPendingWrites();
+    expect(endB).toBeNull(); // B 真的是在等待裡打完的
+    expect(log.filter((x) => x.startsWith('save:')).sort()).toEqual([`save:${roomA}`, `save:${roomB}`]);
+    expect(saved.find((r) => r.gameId === roomB)?.entries.find((e) => e.id === stuckB.id)?.reason).toBe(LOST);
+    expect(corpus.length).toBe(2);
+    expect(s.practiceEndSaves.size).toBe(0);
+    expect(s.practiceCorpusWrites.size).toBe(0);
+    expect(performance.now() - t0).toBeLessThan(3000);
+  });
+
+  it('沒有打完的練習局：關機不多等、不多刷語料', async () => {
+    const { s, log } = makeServer();
+    const t0 = performance.now();
+    await s.flushPendingWrites();
+    expect(performance.now() - t0).toBeLessThan(1000);
+    expect(log).toEqual([]);
+  });
+});

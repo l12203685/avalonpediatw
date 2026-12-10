@@ -42,6 +42,7 @@ import { archiveGameRecordToGitHub } from '../services/GitHubGameArchive';
 import {
   buildCorpusFromAiRoomGame,
   buildCorpusFromPracticeGame,
+  flushLearningCorpus,
   recordLearningCorpus,
   type LearningCorpusChatSignal,
   type LearningCorpusRecord,
@@ -56,6 +57,7 @@ import {
   explainEvidenceSteps,
   type DecisionExplanation,
 } from '../ai/explain';
+import { shareOwnViewOffsets } from '../ai/belief/BayesBelief';
 import { plainFallback } from '../ai/explainPlain';
 import { PRACTICE_LIMITS, PracticeSessions, sanitizeFlagNote } from '../practice/PracticeSessions';
 import {
@@ -366,6 +368,26 @@ const LIVE_SNAPSHOT_EXPLAIN_BUDGET_MS = 1500;
 const SHUTDOWN_EXPLAIN_DRAIN_MS = 8000;
 /** 伺服器更新前來不及算的理由：存檔裡寫這句，不留空白。 */
 const PRACTICE_REASON_LOST = '（伺服器更新前來不及算出這一步的理由）';
+/**
+ * 關機前（上面那段等完之後）：打完、理由還在補的練習局，不再等理由，當場存「我的練習局」和語料，最多等多久。
+ * 合計：理由 8 秒 + 這裡 5 秒 + 拍照 1.5 秒 + 寫存檔，留在 Render 的 30 秒（index.ts 自己 25 秒就結束）裡面。
+ */
+const SHUTDOWN_END_SAVE_MS = 5000;
+
+/** 等 `p`，最多 `ms` 毫秒（時間到就不等了；從不丟錯）。 */
+function waitAtMost(p: Promise<unknown>, ms: number): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, Math.max(0, ms));
+    const done = (): void => { clearTimeout(timer); resolve(); };
+    p.then(done, done);
+  });
+}
+
+/** 理由還是空的那幾步寫明「來不及算」（複本；原本那幾筆不動，跟拍照時一樣）。 */
+function withLostReasons(session: PracticeSession): PracticeSession {
+  if (!session.entries.some((e) => e.reason === '')) return session;
+  return { ...session, entries: session.entries.map((e) => (e.reason === '' ? { ...e, reason: PRACTICE_REASON_LOST } : e)) };
+}
 
 /** 學習語料加上罵／誇訊號（沒有就原樣）。 */
 function attachChatSignals(rec: LearningCorpusRecord, signals: LearningCorpusChatSignal[] | undefined): LearningCorpusRecord {
@@ -393,13 +415,18 @@ interface PracticeEndCapture extends PracticeHistoryPre {
 
 /**
  * 出手當下的觀察複製一份（觀察跟房間共用紀錄陣列，晚一點算理由時房間已經往下走了）。複製不了（不是純資料）回 null，呼叫端當場算。
+ * 複製帶不走掛在原本觀察上的 Round 38 `ownView` 偏移（WeakMap）：接過來共用同一份，不然第一次派隊（沒有紀錄當種子）
+ * 複本會重新抽，理由講的就不是那一手讀的後驗。
  */
 function snapshotObservation(obs: PlayerObservation): PlayerObservation | null {
+  let snap: PlayerObservation;
   try {
-    return structuredClone(obs);
+    snap = structuredClone(obs);
   } catch {
     return null;
   }
+  shareOwnViewOffsets(obs, snap);
+  return snap;
 }
 
 /** 「這步怪怪的」寫進「練習回報」的一列。`knightName`：不是百科的 AI騎士 做的決定，理由前面標出是哪一位。 */
@@ -493,6 +520,12 @@ export class GameServer implements LiveSnapshotHost {
    * 這段時間玩家可能按再來一局或離開（房間清掉）：寫回「我的練習局」的那幾個地方先等這份做完，順序才不會反過來。
    */
   private practiceEndSaves: Map<string, Promise<void>> = new Map();
+  /** 上面那幾房：不等理由了、當場存（關機用；還沒算的理由寫明「來不及算」）。 */
+  private practiceEndForce: Map<string, () => void> = new Map();
+  /** 練習局寫進語料、還沒寫完的（關機前等它們）。 */
+  private practiceCorpusWrites: Set<Promise<unknown>> = new Set();
+  /** 關機中（finishPracticeEndSavesNow 開始之後）：打完的練習局不等理由，當場存。 */
+  private practiceEndNow = false;
   // 雙人瓦（站長 2026-12-03）：邀請、兩位玩家各帶哪一位騎士（practice/duo.ts）；對局本身是一間練習房（session.duo）。
   private duo: DuoLobby = new DuoLobby();
   private duoRecords: DuoRecordStore;
@@ -666,6 +699,27 @@ export class GameServer implements LiveSnapshotHost {
       if (session?.exploit?.pending) jobs.push(this.flushPracticeExploitPending(session));
     }
     await Promise.allSettled(jobs);
+    // 已經打完的練習局拍照不會存（buildLiveSnapshot 跳過 ended）：理由還沒補完的不等了，當場存。
+    await this.finishPracticeEndSavesNow(SHUTDOWN_END_SAVE_MS);
+  }
+
+  /**
+   * 關機：打完、局後存檔還沒做完的練習局一定要存——理由還在補的不等了（還空著的寫「來不及算」），當場存「我的練習局」、寫語料，
+   * 再把語料刷出去。全部最多等 `budgetMs`。從不丟錯。
+   */
+  private async finishPracticeEndSavesNow(budgetMs: number): Promise<void> {
+    // 從這裡起才打完的練習局也不等理由，打完當場存（practiceGameEnded 看這個）。
+    this.practiceEndNow = true;
+    if (this.practiceEndSaves.size === 0 && this.practiceCorpusWrites.size === 0) return;
+    const deadline = performance.now() + budgetMs;
+    const left = (): number => Math.max(0, deadline - performance.now());
+    // 等的時候又有存檔或語料進來（例如剛好在這段時間打完的）：再催一次、再等，直到都做完或時間到。
+    while (left() > 0 && (this.practiceEndSaves.size > 0 || this.practiceCorpusWrites.size > 0)) {
+      for (const force of [...this.practiceEndForce.values()]) force();
+      await waitAtMost(Promise.allSettled([...this.practiceEndSaves.values(), ...this.practiceCorpusWrites]), left());
+    }
+    // index.ts 關機時也刷一次，但可能在這幾筆寫進來之前就刷完了；正在刷的那一次不含這幾筆，所以刷兩次。
+    await waitAtMost(Promise.resolve().then(() => flushLearningCorpus()).then(() => flushLearningCorpus()), left());
   }
 
   /**
@@ -4501,15 +4555,22 @@ export class GameServer implements LiveSnapshotHost {
     // 理由補完要等好幾秒，這段時間房間可能被清掉（再來一局、離開）：之後要讀、清房間會清掉的，現在先拍下。
     const capture = this.capturePracticeEnd(roomId, room, session);
     // 語料、存檔、局後回顧都要完整的理由：還在排隊的分段補完（不一口氣算、卡住別的房間），補完再做。
-    const done = this.practiceExplains.flush(roomId)
-      .then(() => this.finishPracticeGameEnded(roomId, room, session, capture))
+    // 伺服器要關了（finishPracticeEndSavesNow）→ 不等理由，當場做；還空著的理由寫明「來不及算」。
+    let late = false;
+    let forceNow: () => void = () => undefined;
+    const forced = new Promise<void>((resolve) => { forceNow = (): void => { late = true; resolve(); }; });
+    const done = Promise.race([this.practiceExplains.flush(roomId), forced])
+      .then(() => this.finishPracticeGameEnded(roomId, room, late ? withLostReasons(session) : session, capture))
       .catch((err: unknown) => {
         console.warn('[practice] game-end follow-up failed:', err instanceof Error ? err.message : 'unknown');
       })
       .finally(() => {
         if (this.practiceEndSaves.get(roomId) === done) this.practiceEndSaves.delete(roomId);
+        if (this.practiceEndForce.get(roomId) === forceNow) this.practiceEndForce.delete(roomId);
       });
     this.practiceEndSaves.set(roomId, done);
+    this.practiceEndForce.set(roomId, forceNow);
+    if (this.practiceEndNow) forceNow();
   }
 
   /** 練習局打完那一刻：之後的語料、存檔、局後回顧要讀、房間清掉就讀不到的，先讀好。 */
@@ -4541,7 +4602,9 @@ export class GameServer implements LiveSnapshotHost {
   private finishPracticeGameEnded(roomId: string, room: Room, session: PracticeSession, capture: PracticeEndCapture): Promise<void> {
     // 統一學習資源語料層：練習台完局紀錄非阻塞留存（去個資，不寫公開戰績/ELO）
     try {
-      void recordLearningCorpus(attachChatSignals(buildCorpusFromPracticeGame(room, session, capture.botKnights), capture.chatSignals));
+      const write = recordLearningCorpus(attachChatSignals(buildCorpusFromPracticeGame(room, session, capture.botKnights), capture.chatSignals));
+      this.practiceCorpusWrites.add(write);
+      void write.finally(() => { this.practiceCorpusWrites.delete(write); });
     } catch (err) {
       console.warn('[ai-corpus] practice_table hook failed:', err instanceof Error ? err.message : 'unknown');
     }

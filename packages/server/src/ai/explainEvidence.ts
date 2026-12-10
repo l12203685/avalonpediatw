@@ -12,7 +12,7 @@
  * 成本：每件事重算一次後驗（約 20～40ms）。件數有上限（`MAX_EVENTS`，任務和湖全收、派隊從最近的往前收），所以結果固定、不看時間。
  */
 import type { PlayerObservation, VoteRecord } from './types';
-import { bayesOptionsOf, bayesWorlds, type BayesOptions } from './belief/BayesBelief';
+import { bayesOptionsOf, bayesWorlds, shareOwnViewOffsets, type BayesOptions } from './belief/BayesBelief';
 import { buildCertainty } from './belief/Certainty';
 import { isForcedVoteRecord } from './belief/BeliefOptions';
 import { failCards, missionFailed } from './missionFacts';
@@ -216,12 +216,22 @@ export class BayesEvidence {
     if (this.nextEvent >= this.events.length) return false;
     const ev = this.events[this.nextEvent++];
     try {
-      const a = BayesEvidence.run(stripEvent(this.obs, ev), this.opts, ev);
+      const a = BayesEvidence.run(this.stripped(ev), this.opts, ev);
       if (a) this.ablated.push(a);
     } catch {
       // 這件事拿掉後算不出來（例如紀錄變得矛盾）：不列入。
     }
     return true;
+  }
+
+  /**
+   * 拿掉一件事的觀察，用整個觀察那一組 Round 38 `ownView` 偏移（`shareOwnViewOffsets`）：偏移的種子是第一次派隊，第一次派隊之前是隨機抽的，
+   * 不釘住的話拿掉第一次派隊（或重新複製觀察）就換一組偏移，量到的變化有一部分是雜訊、每次算都不一樣。
+   */
+  private stripped(ev: EvidenceEvent): PlayerObservation {
+    const s = stripEvent(this.obs, ev);
+    shareOwnViewOffsets(this.obs, s, this.opts.ownView);
+    return s;
   }
 
   private static run(obs: PlayerObservation, opts: BayesOptions, ev: EvidenceEvent): Ablated | null {
@@ -296,7 +306,7 @@ export class BayesEvidence {
     const k = JSON.stringify(ev);
     if (this.extra.has(k)) return this.extra.get(k) ?? null;
     let a: Ablated | null = null;
-    try { a = BayesEvidence.run(stripEvent(this.obs, ev), this.opts, ev); } catch { a = null; }
+    try { a = BayesEvidence.run(this.stripped(ev), this.opts, ev); } catch { a = null; }
     this.extra.set(k, a);
     return a;
   }
