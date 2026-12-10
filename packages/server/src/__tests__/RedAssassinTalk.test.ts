@@ -14,11 +14,13 @@ import {
 import { HeuristicAgent } from '../ai/HeuristicAgent';
 import type { PlayerObservation } from '../ai/types';
 import { GameServer } from '../socket/GameServer';
+import { AiLearningCorpusService, setAiLearningCorpusForTest } from '../services/aiLearningCorpus';
 import { assassinationPhase, humanRedSeats } from '../../scripts/signagePlayer';
 
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  setAiLearningCorpusForTest(null);
 });
 
 describe('parseAssassinCommand', () => {
@@ -542,5 +544,131 @@ describe('GameServer 真人刺客斷線 3 秒：伺服器隨機刺一個藍方�
     expect(s.autoStabbedRooms?.has('r1') ?? false).toBe(false);
     expect(t.chat).toEqual([]);
     expect(t.onGameEnded).not.toHaveBeenCalled();
+  });
+
+  it('第 10 位被刺：兩句系統訊息講的是同一家（0家／0）', () => {
+    const t = serverWith(['p7'], null);
+    t.room.players.p10.team = 'good'; // 只為了讓第 10 位可以被選到
+    vi.spyOn(Math, 'random').mockReturnValue(0.99); // 藍方 p1..p6、p10 的最後一個 = p10
+    (t.server as unknown as Disc).autoStabForDisconnected('r1', t.room, t.engine, 'p7');
+    expect(t.engine.submitAssassination).toHaveBeenCalledWith('p7', 'p10');
+    expect(t.chat.filter((c) => c.playerId === 'system').map((c) => c.message)).toEqual([disconnectStabText(10), '系統: 7 刺殺 0']);
+  });
+
+  it('標記只在 onGameEnded 那一下有：結束後就清掉；onGameEnded 丟錯也清掉', () => {
+    const t = serverWith(['p7'], null);
+    const s = t.server as unknown as Disc;
+    let markedAtEnd: boolean | undefined;
+    t.onGameEnded.mockImplementation(() => { markedAtEnd = s.autoStabbedRooms?.has('r1'); throw new Error('end failed'); });
+    expect(() => s.autoStabForDisconnected('r1', t.room, t.engine, 'p7')).toThrow('end failed');
+    expect(markedAtEnd).toBe(true);
+    expect(s.autoStabbedRooms?.has('r1') ?? false).toBe(false);
+  });
+
+  // ── 整條路：斷線 → 3 秒計時器 → 代刺 → 真的 onGameEnded → 學習語料 ──
+  type Sock = { id: string; data: { roomId: string; playerId: string } };
+  type Full = Disc & { handleDisconnect(sock: Sock): void; onGameEnded(roomId: string, room: Room): void };
+  /** `serverWith` 加上 handleDisconnect／真的 onGameEnded 用得到的欄位（不連任何外部服務；語料只留在記憶體）。 */
+  const discServer = (humans: string[], opts: { practice?: boolean; realEnd?: boolean } = {}) => {
+    const t = serverWith(humans, null, { practice: opts.practice });
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    Object.assign(t.server, {
+      spectators: new Map(), playerToSocket: new Map(), roomStartTimes: new Map(), chatMoodSignals: new Map(),
+      practice: { has: () => opts.practice === true, touch: vi.fn() },
+      onDuoSocketGone: vi.fn(), onDuoHumanAway: vi.fn(), knightLineTalk: { forget: vi.fn() },
+      persistGameResult: vi.fn(async () => undefined), persistGameToFirestore: vi.fn(async () => undefined),
+    });
+    // 真的 onGameEnded（GameServer.prototype 上的），不是 serverWith 的替身
+    if (opts.realEnd) delete (t.server as unknown as { onGameEnded?: unknown }).onGameEnded;
+    const corpus = new AiLearningCorpusService({ supabaseReady: () => false, githubFile: null });
+    setAiLearningCorpusForTest(corpus);
+    const record = vi.spyOn(corpus, 'record'); // 同一間房的兩局 recordId 一樣（緩衝區會蓋掉），所以看每一次寫入
+    const s = t.server as unknown as Full;
+    const disconnect = (playerId: string): void => s.handleDisconnect({ id: `sock-${playerId}`, data: { roomId: 'r1', playerId } });
+    /** 每一局語料裡刺殺決定的刺客座位（沒有刺殺決定 = []）。 */
+    const stabSeats = (): number[][] => record.mock.calls.map(([rec]) => rec.decisions.filter((d) => d.phase === 'assassinate').map((d) => d.actorSeat));
+    /** 同一間房再開一局，打到刺殺階段，這次真人刺客自己刺。 */
+    const humanStabsNextGame = (): void => {
+      Object.assign(t.room, { state: 'discussion', assassinTargetId: undefined });
+      t.room.players.p7.status = 'active';
+      t.engine.submitAssassination('p7', 'p1');
+      s.onGameEnded('r1', t.room);
+    };
+    const sys = (): string[] => t.chat.filter((c) => c.playerId === 'system').map((c) => c.message);
+    return { ...t, s, disconnect, stabSeats, humanStabsNextGame, sys };
+  };
+
+  it('斷線 3 秒到才刺：之前不刺；刺完講明是斷線自動刺殺，標記用完就清掉', async () => {
+    const t = discServer(['p7']);
+    let markedAtEnd: boolean | undefined;
+    t.onGameEnded.mockImplementation(() => { markedAtEnd = t.s.autoStabbedRooms?.has('r1'); });
+    vi.spyOn(Math, 'random').mockReturnValue(0.4);
+    t.disconnect('p7');
+    expect(t.room.players.p7.status).toBe('disconnected');
+    await vi.advanceTimersByTimeAsync(2999);
+    expect(t.engine.submitAssassination).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(t.engine.submitAssassination).toHaveBeenCalledTimes(1);
+    expect(t.engine.submitAssassination).toHaveBeenCalledWith('p7', 'p3');
+    expect(t.sys()).toEqual([disconnectStabText(3), '系統: 7 刺殺 3']);
+    expect(t.onGameEnded).toHaveBeenCalledTimes(1);
+    expect(markedAtEnd).toBe(true);
+    expect(t.s.autoStabbedRooms?.has('r1') ?? false).toBe(false);
+  });
+
+  it('3 秒內重連：不刺、不標記、聊天沒有系統訊息', async () => {
+    const t = discServer(['p7']);
+    t.disconnect('p7');
+    await vi.advanceTimersByTimeAsync(2000);
+    t.room.players.p7.status = 'active'; // 重連
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(t.engine.submitAssassination).not.toHaveBeenCalled();
+    expect(t.onGameEnded).not.toHaveBeenCalled();
+    expect(t.s.autoStabbedRooms?.has('r1') ?? false).toBe(false);
+    expect(t.sys()).toEqual([]);
+  });
+
+  it('斷線的是別的真人（不是刺客）：3 秒到也不刺', async () => {
+    const t = discServer(['p7', 'p8']);
+    t.disconnect('p8');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(t.engine.submitAssassination).not.toHaveBeenCalled();
+    expect(t.sys()).toEqual([]);
+  });
+
+  it('練習房：斷線不排自動處理，不刺', async () => {
+    const t = discServer(['p7'], { practice: true });
+    t.disconnect('p7');
+    expect(t.room.players.p7.status).toBe('disconnected');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(t.engine.submitAssassination).not.toHaveBeenCalled();
+    expect(t.onGameEnded).not.toHaveBeenCalled();
+    expect(t.sys()).toEqual([]);
+  });
+
+  it('真的 onGameEnded：斷線自動刺殺那一局的語料沒有刺殺決定，標記清掉；同一間房下一局真人自己刺的照常記', async () => {
+    const t = discServer(['p7'], { realEnd: true });
+    t.disconnect('p7');
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(t.engine.submitAssassination).toHaveBeenCalledTimes(1);
+    expect(t.sys()[0]).toContain(DISCONNECT_STAB_NOTE);
+    expect(t.sys().at(-1)).toBe('系統: 正義方獲勝');
+    expect(t.stabSeats()).toEqual([[]]);
+    expect(t.s.autoStabbedRooms?.has('r1') ?? false).toBe(false);
+    t.humanStabsNextGame();
+    expect(t.stabSeats()).toEqual([[], [7]]);
+  });
+
+  it('代刺成功後廣播丟錯（呼叫端吞掉）：不留標記，同一間房下一局真人自己刺的還是照常記進語料', async () => {
+    const t = discServer(['p7'], { realEnd: true });
+    const broadcast = (t.server as unknown as { broadcastRoomState: ReturnType<typeof vi.fn> }).broadcastRoomState;
+    t.disconnect('p7'); // 斷線當下的那次廣播照常
+    broadcast.mockImplementationOnce(() => { throw new Error('emit failed'); });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(t.engine.submitAssassination).toHaveBeenCalledTimes(1);
+    expect(t.stabSeats()).toEqual([]); // 這一局沒走到 onGameEnded
+    expect(t.s.autoStabbedRooms?.has('r1') ?? false).toBe(false);
+    t.humanStabsNextGame();
+    expect(t.stabSeats()).toEqual([[7]]);
   });
 });

@@ -312,7 +312,7 @@ export function autoStabText(seat: number): string {
   return `系統: 刺客超過 ${waitText(ASSASSIN_AUTO_STAB_MS)}未選擇，照 AI 建議刺殺 ${seatLabel(seat)}`;
 }
 
-/** 斷線自動刺殺的標記（局後回顧、聊天用同一句）。 */
+/** 斷線自動刺殺的標記（聊天的系統訊息 `disconnectStabText` 用）。 */
 export const DISCONNECT_STAB_NOTE = '斷線自動刺殺，不是玩家自己的決定';
 
 /**

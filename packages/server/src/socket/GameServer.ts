@@ -2506,9 +2506,6 @@ export class GameServer implements LiveSnapshotHost {
     if (goodPlayers.length === 0) return;
     const target = goodPlayers[Math.floor(Math.random() * goodPlayers.length)];
     engine.submitAssassination(playerId, target);
-    // 斷線自動刺殺不是真人的選擇：學習語料不記成那位真人的刺殺決定（`onGameEnded` 讀一次就清掉，同 #499 自動代刺）
-    if (!this.autoStabbedRooms) this.autoStabbedRooms = new Set();
-    this.autoStabbedRooms.add(roomId);
     const updated = this.roomManager.getRoom(roomId)!;
     this.emitSystemChat(roomId, disconnectStabText(Object.keys(updated.players).indexOf(target) + 1));
     // Edward 2026-04-26 19:31 spec 31 —「系統: A 刺殺 T」
@@ -2519,7 +2516,15 @@ export class GameServer implements LiveSnapshotHost {
       `系統: ${seatOfInRoom(playerId, updated)} 刺殺 ${seatOfInRoom(target, updated)}`
     );
     this.broadcastRoomState(roomId, updated, true);
-    this.onGameEnded(roomId, updated);
+    // 斷線自動刺殺不是真人的選擇：學習語料不記成那位真人的刺殺決定（同 #499 自動代刺）。標記緊貼著 `onGameEnded` 才設、
+    // 用完一定清掉：前面任何一步丟錯（呼叫端會吞掉）都不會留下標記，害同一間房下一局真人自己的刺殺被當成自動刺殺。
+    if (!this.autoStabbedRooms) this.autoStabbedRooms = new Set();
+    this.autoStabbedRooms.add(roomId);
+    try {
+      this.onGameEnded(roomId, updated);
+    } finally {
+      this.autoStabbedRooms.delete(roomId);
+    }
     console.log(`[auto] Submitted assassination for disconnected assassin ${playerId} → ${target}`);
   }
 
