@@ -34,6 +34,7 @@ export const SIM_PROPOSE_SOFT_MAX_CHARS = 900;
 /**
  * 閒置多久自動結束（分鐘）。Edward 2026-11-19「有人反應模擬瓦的等待時間太短了 先改成除非有人 /公布 否則不會結束」：
  * 預設不會因為閒置結束（0 = 不限）；SIM_SESSION_TTL_MINUTES 設 1–10080 才會閒置結束。
+ * 2026-12-10 起大家都看得到的聊天室另外有自動公布（SIM_AUTO_REVEAL_MINUTES，見下面）：那是公布，不是靜靜結束。
  */
 export const SIM_SESSION_TTL_MINUTES_DEFAULT = 0;
 /** 不論有沒有在動，一題最長多久：2026-11-19 起不限（只有 /公布、/結束、開新題、名額上限會結束；2026-11-25 起重啟也不會，見 persist.ts）。 */
@@ -80,6 +81,21 @@ export function simSessionTtlMs(env: NodeJS.ProcessEnv = process.env): number {
   const raw = Number.parseInt((env.SIM_SESSION_TTL_MINUTES || '').trim(), 10);
   const minutes = Number.isFinite(raw) && raw >= 1 && raw <= 10080 ? raw : SIM_SESSION_TTL_MINUTES_DEFAULT;
   return minutes > 0 ? minutes * 60 * 1000 : Number.POSITIVE_INFINITY;
+}
+
+/**
+ * 自動公布（Edward 2026-12-10：「設定個模擬瓦公布期限好了 超過20分鐘沒人作答就自動公布」，取代 11-19「除非有人 /公布
+ * 否則不會結束」）：大家都看得到的聊天室（LINE 群組、回覆公開的 Discord 頻道）裡，一題最後一次有人作答（/派 /刺 /湖 /區間；
+ * 沒人答就從開題算）之後超過這麼多分鐘，就自動公布（autoReveal.ts）。1 對 1、只有本人看得到回覆的地方不自動公布。
+ * SIM_AUTO_REVEAL_MINUTES=0（或 off）關掉；1–1440 改分鐘數；其他值照預設。
+ */
+export const SIM_AUTO_REVEAL_MINUTES_DEFAULT = 20;
+
+export function simAutoRevealMinutes(env: NodeJS.ProcessEnv = process.env): number {
+  const text = (env.SIM_AUTO_REVEAL_MINUTES || '').trim().toLowerCase();
+  if (['0', 'off', 'false', 'no'].includes(text)) return 0;
+  const raw = Number.parseInt(text, 10);
+  return Number.isFinite(raw) && raw >= 1 && raw <= 1440 ? raw : SIM_AUTO_REVEAL_MINUTES_DEFAULT;
 }
 
 function idList(raw: string | undefined): Set<string> {
@@ -159,6 +175,16 @@ export function simRoomOf(chat: SimChat, env: NodeJS.ProcessEnv = process.env): 
   const pair = simMirrorPair(env);
   if (pair && chat.platform === 'discord' && chat.chatId === pair.discordChannelId) return { platform: 'line', chatId: pair.lineGroupId };
   return { platform: chat.platform, chatId: chat.chatId };
+}
+
+/**
+ * 這個 Discord 頻道的模擬回覆要不要公開。同步頻道（跟 LINE 鏡像群共用題目，simMirrorPair）一律公開：
+ * LINE 那邊本來就看得到，回覆也要貼過去（站長 2026-12-02）。discordCommand.ts 照舊從那裡 export。
+ */
+export function simReplyIsPublic(channelId: string | null | undefined, env: NodeJS.ProcessEnv = process.env): boolean {
+  const ids = simDiscordPublicChannelIds(env);
+  if (ids.size === 0) return true;
+  return !!channelId && (ids.has(channelId) || isSimMirrorChat({ platform: 'discord', chatId: channelId }, env));
 }
 
 /** 鏡像那一對的另一邊；不是鏡像的聊天室 → null。 */

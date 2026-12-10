@@ -40,10 +40,38 @@ export function isActiveSimCommand(text: string): boolean {
 
 /**
  * 模擬指令時，把 `fn`（算回覆、送出、commit）排在同一個聊天室的前一個模擬指令後面；其他文字直接跑。
+ * `force`：一般文字也排（自動公布要跟著這則訊息的回覆送，simAutoRevealDue）。
  */
-export function withSimLock<T>(req: Pick<SimRequest, 'platform' | 'chatId'>, text: string, fn: () => Promise<T>): Promise<T> {
-  if (!isActiveSimCommand(text)) return fn();
+export function withSimLock<T>(req: Pick<SimRequest, 'platform' | 'chatId'>, text: string, fn: () => Promise<T>, opts: { force?: boolean } = {}): Promise<T> {
+  if (!opts.force && !isActiveSimCommand(text)) return fn();
   return getSimEngine().withLock(req, fn);
+}
+
+/**
+ * 自動公布（autoReveal.ts，2026-12-10）：這個 LINE 群組有題目超過期限沒人作答 → 這則訊息排進聊天室的隊伍
+ * （withSimLock 的 `force`），沒有別的回覆時帶出公布（answerSimAutoReveal）。只讀、很便宜；從不丟錯。
+ */
+export function simAutoRevealDue(req: Pick<SimRequest, 'platform' | 'chatId'>): boolean {
+  if (!SIM_CONFIG.commandsEnabled) return false;
+  try {
+    return getSimEngine().autoRevealDue(req);
+  } catch {
+    return false;
+  }
+}
+
+/** 自動公布的回覆算好之後、送出去之前再看一次：現在還可以自動公布嗎（伺服器開始關機了就不送）。從不丟錯。 */
+export function simAutoRevealAllowed(): boolean {
+  try {
+    return SIM_CONFIG.commandsEnabled && getSimEngine().autoRevealAllowed();
+  } catch {
+    return false;
+  }
+}
+
+/** 自動公布的回覆（呼叫端已經在這個聊天室的隊伍裡，回覆送出去之後才 commit）；沒有到期的 → null。 */
+export function answerSimAutoReveal(req: Pick<SimRequest, 'platform' | 'chatId'>): Promise<SimReply | null> {
+  return getSimEngine().autoRevealFor(req);
 }
 
 /**

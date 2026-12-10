@@ -177,6 +177,10 @@ export function parseStoredSession(raw: unknown): SimSession | null {
     ...(r.player !== undefined ? { player: r.player as boolean } : {}),
     startedAt: r.startedAt,
     lastActiveAt: r.lastActiveAt,
+    // 自動公布（2026-12-10）：最後一次有人作答的時間；之前的存檔沒有這一欄，不對的值當作沒有（不丟掉整題）。
+    ...(isTime(r.answeredAt) ? { answeredAt: r.answeredAt } : {}),
+    // 在大家都看得到的聊天室開的（只有這種會自動公布）；之前的存檔沒有這一欄 = 不自動公布。只認 true。
+    ...(r.shared === true ? { shared: true } : {}),
     version: r.version,
   };
 }
@@ -429,6 +433,10 @@ export class SimPersistence {
   /** 連續寫失敗幾次（失敗越多次隔越久再試，最久約 5 分鐘）。 */
   private failStreak = 0;
   private stopped = false;
+  /** 開機之後最後一次回頭讀檔成功（catchUp、寫入衝突時的重讀）是什麼時候；自動公布要等交接期之後成功過一次（autoRevealReady）。 */
+  private syncedAt = Number.NEGATIVE_INFINITY;
+  /** autoRevealReady 上一次因為還沒讀成功而排讀檔的時間（最多每分鐘一次）。 */
+  private syncAskedAt = Number.NEGATIVE_INFINITY;
   private readonly counts = { restoredSessions: 0, droppedSessions: 0, writes: 0, writeFailures: 0, conflicts: 0 };
 
   constructor(private readonly opts: SimPersistenceOptions) {
@@ -472,6 +480,28 @@ export class SimPersistence {
    */
   inHandover(): boolean {
     return !!this.backend && this.outcome !== null && !this.stopped && this.now() - this.readyAt < this.handoverMs;
+  }
+
+  /**
+   * 自動公布（autoReveal.ts，2026-12-10）可以動手了：讀檔做完、沒有在關機（stop() 之後舊的那台不再自動公布），
+   * 而且過了新舊兩台同時活著的那一段——交接期，加上開機後第一次回頭再讀（catchUp，預設 5 分鐘）之後再等 1 分鐘：
+   * 舊的那台在交接時公布掉的題目，這時已經併進來了，不會再公布一次。沒設定存檔 → 讀檔做完就可以。
+   * 那一次回頭再讀要真的讀成功過（交接期之後；`syncedAt`）：讀失敗（GitHub／試算表逾時）就還不能動手，這裡順便再排一次讀
+   * （最多每分鐘一次），讀成功之後才可以。`catchUpDelaysMs` 是空的（不回頭讀）→ 照舊只等交接期。
+   */
+  autoRevealReady(): boolean {
+    if (this.outcome === null || this.stopped) return false;
+    if (!this.backend) return true;
+    const firstCatchUp = (this.opts.catchUpDelaysMs ?? [300_000, 600_000])[0];
+    const settleMs = Math.max(this.handoverMs, firstCatchUp === undefined ? 0 : firstCatchUp + 60_000);
+    const now = this.now();
+    if (now - this.readyAt < settleMs) return false;
+    if (firstCatchUp === undefined || this.syncedAt - this.readyAt >= this.handoverMs) return true;
+    if (now - this.syncAskedAt >= 60_000) {
+      this.syncAskedAt = now;
+      void this.catchUp();
+    }
+    return false;
   }
 
   /** 開機讀一次（重複呼叫等同一個）。從不丟錯。 */
@@ -554,6 +584,8 @@ export class SimPersistence {
       if (!backend || this.stopped || this.outcome === null) return;
       try {
         const got = await backend.load();
+        // 讀成功了（檔案沒變、還沒有檔案也算）：自動公布看這個時間（autoRevealReady）。
+        this.syncedAt = this.now();
         if (!got || got.version === this.version) return;
         this.version = got.version;
         const adopted = this.adopt(got.json, false);
@@ -614,6 +646,7 @@ export class SimPersistence {
         this.counts.conflicts += 1;
         failure = 'conflict';
         const fresh = await backend.load();
+        this.syncedAt = this.now();
         this.version = fresh ? fresh.version : null;
         if (fresh && this.adopt(fresh.json, false)) this.outcome = 'restored';
       } catch (err) {
@@ -627,6 +660,17 @@ export class SimPersistence {
     // 之後再試（25 秒起，連續失敗就隔久一點）。
     this.dirty = true;
     this.wanted = true;
+  }
+
+  /**
+   * 不等平常的間隔、現在就寫一次（自動公布之後用）。寫失敗的話照平常的排程再試——flush() 不會再排，所以這裡不能用它。
+   * 關機中（stop() 之後）也寫這一次，只是不再排下一次（之後還有關機的 flush()）。從不丟錯。
+   */
+  writeNow(): Promise<void> {
+    if (!this.backend || this.outcome === null) return Promise.resolve();
+    if (this.timer) { clearTimeout(this.timer); this.timer = null; }
+    this.queue = this.queue.then(() => this.write()).then(() => { this.schedule(); }).catch(() => undefined);
+    return this.queue;
   }
 
   /** 關機：把還沒寫的寫完（正在寫的等它寫完）。從不丟錯。 */

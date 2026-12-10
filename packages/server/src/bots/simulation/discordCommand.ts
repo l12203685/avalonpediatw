@@ -16,7 +16,7 @@ import { COMMANDS, SIM_OPTIONS } from '../discord/config';
 import { DEFAULT_KNIGHT_ID } from '../../arena/knights';
 import { describeError } from '../media/bytes';
 import { clipWhy as whyOf, parseBranchWord, parseExerciseRef, parseInterval, parseRoleChoice, playerNameToken, parseTeam, refCommand, type BranchFails, type SimCommand } from './commands';
-import { SIM_CONFIG, isSimMirrorChat, simDiscordPublicChannelIds } from './config';
+import { SIM_CONFIG, simReplyIsPublic } from './config';
 import { getDailyQuiz, getSimEngine } from './index';
 import { resolveSimKnight } from './knightChoice';
 import { renderRecordPng } from './recordImage';
@@ -121,15 +121,8 @@ export function simCommandFromInteraction(interaction: Pick<ChatInputCommandInte
   }
 }
 
-/**
- * 這個頻道的模擬回覆要不要公開。同步頻道（跟 LINE 鏡像群共用題目，config.ts simMirrorPair）一律公開：
- * LINE 那邊本來就看得到，回覆也要貼過去（站長 2026-12-02）。
- */
-export function simReplyIsPublic(channelId: string | null | undefined, env: NodeJS.ProcessEnv = process.env): boolean {
-  const ids = simDiscordPublicChannelIds(env);
-  if (ids.size === 0) return true;
-  return !!channelId && (ids.has(channelId) || isSimMirrorChat({ platform: 'discord', chatId: channelId }, env));
-}
+/** 這個頻道的模擬回覆要不要公開（2026-12-10 搬到 config.ts，自動公布的計時器也用；這裡照舊 export）。 */
+export { simReplyIsPublic };
 
 /**
  * 不往外丟錯：discord.js 的錯誤物件帶著送出的內容（回覆可能回顯使用者打的字），
@@ -243,7 +236,7 @@ async function runSimCommand(interaction: ChatInputCommandInteraction): Promise<
           console.warn(`[sim] daily quiz follow-up failed (${describeError(err)})`);
           return false;
         }
-      });
+      }, reply.closesQuiz);
     }
   });
 }

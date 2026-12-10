@@ -28,10 +28,13 @@ import { answerStatsTextCommand, parseStatsCommand } from '../stats/textCommands
 import { leaderboardChart, leaderboardChartEnabled, WEEKLY_CHART_CAPTION } from '../stats/statsQueries';
 import { answerFeedbackTextCommand, getFeedbackService } from '../feedback/service';
 import {
+  answerSimAutoReveal,
   answerSimTextCommand,
   hideSimFollowUp,
   isActiveSimCommand,
   isPlainSimStart,
+  simAutoRevealAllowed,
+  simAutoRevealDue,
   simHelpFor,
   simQuickReply,
   withSimLock,
@@ -42,7 +45,7 @@ import { conceptDailyEnabledFor } from '../conceptDaily/config';
 import { getConceptDaily, type ConceptReply } from '../conceptDaily/service';
 import { renderRecordPng } from '../simulation/recordImage';
 import type { SimGame } from '../simulation/scenario';
-import type { SimReplyKind } from '../simulation/session';
+import type { SimReply, SimReplyKind } from '../simulation/session';
 import { answerSeatFillerTextCommand } from '../seatFiller/commands';
 import { answerPaipuFixTextCommand } from '../paipuFix/commands';
 import { answerCommunityTextCommand, isCommunityCommandText } from '../reports/commands';
@@ -190,6 +193,8 @@ interface LeadReply {
   commit?: () => void;
   /** 模擬瓦：commit() 會把開著的題目結束掉（/公布、/結束；SimReply.closes）→ 每日思考題接在後面（dailyQuiz.ts）。 */
   closes?: string;
+  /** 結束掉的那一題是每日思考題：它的時段 key（SimReply.closesQuiz）→ 同一個時段不再接著出第二題。 */
+  closesQuiz?: string;
   /** Group replies quote the command they answer (no name is ever written). */
   quoteToken?: string;
   /** 1:1 only: 模擬瓦 quick-reply buttons while the exercise is open. */
@@ -382,6 +387,8 @@ export class LineBotClient {
             const groupId = source.groupId;
             const userId = source.userId;
             const sim = { platform: 'line' as const, chatId: groupId, userId, shared: true };
+            // 自動公布（2026-12-10）：群組裡有題目超過期限沒人作答 → 這則一般訊息也排進隊伍，回覆時帶出公布（不花推播額度）。
+            const autoDue = !!replyToken && !duplicate && simAutoRevealDue(sim);
             // 模擬瓦 (2026-10-14 review fix): one 模擬 command per chat at a
             // time — compute → reply → commit — so a second command never
             // reads a step that is still being sent.
@@ -396,7 +403,7 @@ export class LineBotClient {
               if (mirrored) {
                 await this.handleGroupMessage(groupId, userId, textMessage.text, textMessage.id);
               }
-              const lead = await this.leadReplyFor(textMessage.text, {
+              let lead = await this.leadReplyFor(textMessage.text, {
                 duplicate,
                 chatId: groupId,
                 userId,
@@ -404,14 +411,21 @@ export class LineBotClient {
                 eventKey: eventKeyOf(event),
                 shared: true,
               });
+              // 自動公布：這則訊息自己沒有回覆（一般聊天）才帶；是指令就照舊回指令，公布等下一則。
+              const autoLead = !lead && autoDue ? await this.simAutoRevealLead(groupId) : null;
+              if (autoLead) {
+                lead = autoLead;
+                // 同步到 Discord：只貼公布，不附這則訊息（一般訊息本來就照常同步過去了）。
+                lead.relay = {};
+              }
               // 2026-11-17：回覆也同步到 Discord；指令那句沒同步時（模擬後續指令）附在回覆前面。重送的事件不再同步一次。
-              if (lead && !duplicate && relaysLead(lead)) {
+              if (lead && !autoLead && !duplicate && relaysLead(lead)) {
                 lead.relay = mirrored ? {} : { command: textMessage.text.trim() };
               }
               // 每日小觀念（2026-11-18）：今天的第一則訊息、或對小觀念的回饋，跟著這個 reply_token 一起回。
               const concept = replyToken && !duplicate ? await this.conceptRepliesFor(groupId, userId, event.message, lead) : [];
               if (replyToken) await this.drainQueuedReplies(replyToken, lead, concept, quoteTokenOf(event.message));
-            });
+            }, { force: autoDue });
             continue;
           }
           if (event.type === 'message' && !duplicate) {
@@ -484,8 +498,10 @@ export class LineBotClient {
         if (simGroup && source.type === 'group') {
           const groupId = source.groupId;
           const userId = source.userId;
+          // 自動公布（2026-12-10）：群組裡有題目超過期限沒人作答 → 這則一般訊息也排進隊伍，回覆時帶出公布（不花推播額度）。
+          const autoDue = !duplicate && simAutoRevealDue({ platform: 'line', chatId: groupId });
           await withSimLock({ platform: 'line', chatId: groupId }, textMessage.text, async () => {
-            const lead = await this.leadReplyFor(textMessage.text, {
+            let lead = await this.leadReplyFor(textMessage.text, {
               duplicate,
               chatId: groupId,
               userId,
@@ -494,10 +510,12 @@ export class LineBotClient {
               simOnly: true,
               shared: true,
             });
+            // 自動公布：這則訊息自己沒有回覆（一般聊天）才帶；是指令就照舊回指令，公布等下一則。
+            if (!lead && autoDue) lead = await this.simAutoRevealLead(groupId);
             const concept = duplicate ? [] : await this.conceptRepliesFor(groupId, userId, messageEvent.message, lead);
             if (lead !== null) await this.replyLead(messageEvent.replyToken, lead, false, concept);
             else if (concept.length > 0) await this.replyConcept(messageEvent.replyToken, concept, quoteTokenOf(messageEvent.message));
-          });
+          }, { force: autoDue });
           continue;
         }
 
@@ -786,19 +804,43 @@ export class LineBotClient {
         shared: ctx.shared,
       });
       if (!reply) return null;
-      const lead: LeadReply = { kind: 'sim', text: reply.text, commit: reply.commit, quoteToken: ctx.quoteToken, quickReply: reply.sessionOpen, simKind: reply.kind };
-      if (reply.closes) lead.closes = reply.closes;
-      if (reply.image) {
-        // 鏡像群：同一張圖也要附到 Discord（回覆同步時）；其他群只有中繼開著才畫。
-        const mirrored = !!ctx.shared && isSimMirrorChat({ platform: 'line', chatId: ctx.chatId });
-        const png = this.simRecordPng(reply.image.game, reply.image.title, reply.image.names, mirrored);
-        const image = png ? this.simRecordImage(png, `simrecord:${reply.image.game.id}|${reply.image.title}`, reply.text) : null;
-        if (image) lead.image = image;
-        if (png && mirrored) lead.relayPng = png;
-      }
-      return lead;
+      return this.simLeadOf(reply, ctx);
     } catch (error) {
       console.error(`[LINE sim] building answer failed (${describeError(error)})`);
+      return null;
+    }
+  }
+
+  /** 模擬瓦的回覆 → 這則訊息的回覆（/公布 附整局牌譜圖；鏡像群的圖也要附到 Discord）。 */
+  private simLeadOf(reply: SimReply, ctx: { chatId: string; shared?: boolean; quoteToken?: string }): LeadReply {
+    const lead: LeadReply = { kind: 'sim', text: reply.text, commit: reply.commit, quoteToken: ctx.quoteToken, quickReply: reply.sessionOpen, simKind: reply.kind };
+    if (reply.closes) lead.closes = reply.closes;
+    if (reply.closesQuiz) lead.closesQuiz = reply.closesQuiz;
+    if (reply.image) {
+      // 鏡像群：同一張圖也要附到 Discord（回覆同步時）；其他群只有中繼開著才畫。
+      const mirrored = !!ctx.shared && isSimMirrorChat({ platform: 'line', chatId: ctx.chatId });
+      const png = this.simRecordPng(reply.image.game, reply.image.title, reply.image.names, mirrored);
+      const image = png ? this.simRecordImage(png, `simrecord:${reply.image.game.id}|${reply.image.title}`, reply.text) : null;
+      if (image) lead.image = image;
+      if (png && mirrored) lead.relayPng = png;
+    }
+    return lead;
+  }
+
+  /**
+   * 自動公布（Edward 2026-12-10「超過20分鐘沒人作答就自動公布」，bots/simulation/autoReveal.ts）：這個群組有題目
+   * 超過期限沒人作答 → 跟 /公布 一樣的回覆，跟著這則一般訊息的 reply_token 送（LINE 推播要花額度，不推播）。
+   * 不引用這則訊息（不是回給打字的人）。呼叫端已經在這個群組的隊伍裡（withSimLock force）。沒有 → null。從不丟錯。
+   */
+  private async simAutoRevealLead(chatId: string): Promise<LeadReply | null> {
+    try {
+      const reply = await answerSimAutoReveal({ platform: 'line', chatId });
+      if (!reply) return null;
+      const lead = this.simLeadOf(reply, { chatId, shared: true });
+      // 算回覆、畫圖的這幾秒裡伺服器開始關機了：不送（來不及存檔，新的那台會再公布一次）。
+      return simAutoRevealAllowed() ? lead : null;
+    } catch (error) {
+      console.error(`[LINE sim] auto reveal failed (${describeError(error)})`);
       return null;
     }
   }
@@ -947,7 +989,7 @@ export class LineBotClient {
     // 「不可能 因為有人開題你才會出題」→ 這則把題目關掉（/公布、/結束）時，每日題接在公布後面一起回（排在小觀念前面，
     // 一則回覆最多 5 則訊息，放不下的小觀念下一則再送；fitConcept）。
     const quiz: ConceptReply[] = SIM_CONFIG.commandsEnabled
-      ? await getDailyQuiz().lineReplies(groupId, { sim: lead?.kind === 'sim', ...(lead?.closes ? { closes: lead.closes } : {}) })
+      ? await getDailyQuiz().lineReplies(groupId, { sim: lead?.kind === 'sim', ...(lead?.closes ? { closes: lead.closes } : {}), ...(lead?.closesQuiz ? { closesQuiz: lead.closesQuiz } : {}) })
       : [];
     const svc = getConceptDaily();
     if (!svc || !conceptDailyEnabledFor('line', groupId)) return quiz;

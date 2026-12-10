@@ -59,6 +59,7 @@ import {
   SIM_SERVED_MAX,
   SIM_SESSION_HARD_CAP_MS,
   isSimMirrorChat,
+  simAutoRevealMinutes,
   simBeliefModelId,
   simRoomOf,
   simSessionTtlMs,
@@ -267,9 +268,27 @@ export interface SimSession {
   quiz?: string;
   startedAt: number;
   lastActiveAt: number;
+  /**
+   * 最後一次有人作答（/派 /刺 /湖 /區間，代答也算）的時間；還沒人答過就沒有。自動公布從這個時間算（沒有就從 startedAt），
+   * 不看 lastActiveAt（/分析、打錯的指令也會動到它，而且只動它的變動不會馬上存檔）。
+   */
+  answeredAt?: number;
+  /**
+   * 在大家都看得到回覆的聊天室開的題目（LINE 群組、回覆公開的 Discord 頻道、每日題）。只有這種題目會自動公布（autoReveal.ts）；
+   * 1 對 1、只有本人看得到回覆的頻道開的沒有這一欄，這個功能上線之前開的題目也沒有 → 都不自動公布（照舊等 /公布、/結束）。
+   */
+  shared?: boolean;
   /** 每次 commit 加一；過期的轉移不會蓋掉較新的狀態。 */
   version: number;
 }
+
+/** 這一題什麼時候自動公布：最後一次作答（沒人答就是開題）之後 `ms`。 */
+export function autoRevealAt(s: Pick<SimSession, 'startedAt' | 'answeredAt'>, ms: number): number {
+  return Math.max(s.startedAt, s.answeredAt ?? 0) + ms;
+}
+
+/** 算作答的回覆種類（自動公布的時鐘從最後一次作答算）：/派、/刺 和 /湖（含 2-5＋湖 的分支）、寫了內容的 /區間。 */
+const ANSWER_KINDS: ReadonlySet<SimReplyKind> = new Set<SimReplyKind>(['propose', 'assassinate', 'interval']);
 
 export interface SimRequest {
   platform: SimPlatform;
@@ -319,6 +338,11 @@ export interface SimReply {
    * 「不可能 因為有人開題你才會出題」）看這個，在同一則回覆裡接著出下一題。
    */
   closes?: string;
+  /**
+   * 結束掉的那一題本身是每日思考題：它的時段 key（SimSession.quiz）。接著出題的那一步看這個，同一個時段不再出第二題
+   * （「這個時段出過了」只記在記憶體，重啟後靠這個；dailyQuiz.ts startFor）。
+   */
+  closesQuiz?: string;
 }
 
 /** 每日思考題開什麼題（dailyQuiz.ts）：2-5（midRound 2）或湖中題（前一局幾張失敗；null = 不限）。 */
@@ -363,6 +387,8 @@ export interface SimStoreOptions {
   maxSessions: number;
   maxPerChat: number;
   maxPerUser: number;
+  /** 自動公布（毫秒；0 或沒給 = 不自動公布）：網站每日一題的截止時間（quizSessions closesAt）也照這個算。 */
+  autoRevealMs?: number;
 }
 
 /** 'lost'：重啟後沒能接回來（那一局已經不在題庫裡，或存檔放不下）。 */
@@ -532,17 +558,36 @@ export class SimSessionStore {
   }
 
   /**
+   * 自動公布（autoReveal.ts）：已經過了期限（最後一次作答、沒人答就是開題，之後 `ms`）的題目，期限早的在前；
+   * `chatKey`：只看這個聊天室。只讀，不會公布或結束任何一題（狀態頁、清過期的都不會觸發公布）。
+   * 只看在大家都看得到的聊天室開的題目（SimSession.shared）：1 對 1、只有本人看得到回覆的頻道、這個功能之前開的題目都不算。
+   */
+  dueForReveal(now: number, ms: number, chatKey?: string): SimSession[] {
+    if (!(ms > 0)) return [];
+    this.sweep(now);
+    const due: SimSession[] = [];
+    for (const s of this.sessions.values()) {
+      if (s.shared === true && (chatKey === undefined || s.chatKey === chatKey) && autoRevealAt(s, ms) <= now) due.push(s);
+    }
+    return due.sort((a, b) => autoRevealAt(a, ms) - autoRevealAt(b, ms));
+  }
+
+  /**
    * 網站「每日一題」（dailyQuizPublic.ts）用：現在還開著的每日思考題（只讀；每日題的 `quiz` 欄位有時段 key）。
-   * `closesAt`：這一題最晚什麼時候會因為時間結束；沒有時間限制（預設）是 null。
+   * `closesAt`：這一題最晚什麼時候會因為時間結束（閒置期限、上限、自動公布，取最早的；每日題一定在大家都看得到的聊天室，
+   * 所以會自動公布）；都沒有是 null。LINE 的自動公布要等群組裡下一則訊息才送得出去，所以是「最早」。
    */
   quizSessions(now: number): { session: SimSession; closesAt: number | null }[] {
     this.sweep(now);
     const out: { session: SimSession; closesAt: number | null }[] = [];
+    const autoMs = this.opts.autoRevealMs ?? 0;
     for (const s of this.sessions.values()) {
       if (!s.quiz) continue;
       const ends = [
         Number.isFinite(this.opts.ttlMs) ? s.lastActiveAt + this.opts.ttlMs : Number.POSITIVE_INFINITY,
         Number.isFinite(this.opts.hardCapMs) ? s.startedAt + this.opts.hardCapMs : Number.POSITIVE_INFINITY,
+        // 這個功能之前開的每日題沒有 shared：不會自動公布，也就沒有這個時間。
+        autoMs > 0 && s.shared === true ? autoRevealAt(s, autoMs) : Number.POSITIVE_INFINITY,
       ];
       const closesAt = Math.min(...ends);
       out.push({ session: s, closesAt: Number.isFinite(closesAt) ? closesAt : null });
@@ -755,6 +800,11 @@ export interface SimEngineOptions {
    * 沒給 = 只列百科（測試的全題庫掃描不用每題都重派）。最多看 REVEAL_KNIGHT_SCAN_MAX 位。
    */
   revealKnights?: () => string[];
+  /**
+   * 自動公布（autoReveal.ts，Edward 2026-12-10「超過20分鐘沒人作答就自動公布」）：最後一次作答（沒人答就是開題）之後
+   * 多久（毫秒）。沒給 = SIM_AUTO_REVEAL_MINUTES（預設 20 分鐘）；0 = 關掉。
+   */
+  autoRevealMs?: number;
 }
 
 /**
@@ -796,6 +846,10 @@ export function chooseRevealKnights(baike: AiPicks | null, scanned: readonly AiP
 
 /** 記得幾個聊天室最近的 /公布、幾組「已經回過這題的回饋」（只在記憶體，重啟就忘）。 */
 const RECENT_REVEALS_MAX = 500;
+/** 自動公布記得幾個回覆公開的 Discord 頻道（只在記憶體）。 */
+const DISCORD_CHATS_MAX = 500;
+/** 自動公布記得幾題「對不到對局、先跳過」（只在記憶體）。 */
+const AUTO_REVEAL_SKIPPED_MAX = 500;
 const FEEDBACK_ACKED_MAX = 5000;
 const BAD_REPORT_GAMES_MAX = 2000;
 
@@ -817,9 +871,24 @@ export class SimEngine {
   private readonly feedbackAcked = new Set<string>();
   /** 局號 → 說爛局的人（`平台:使用者`，雜湊）。 */
   private readonly badReporters = new Map<string, Set<string>>();
+  /** 自動公布（autoReveal.ts）：最後一次作答之後多久（毫秒）；0 = 關掉。 */
+  private readonly autoRevealMs: number;
+  /**
+   * 自動公布要貼到哪個 Discord 頻道：`平台:聊天室`（雜湊，鏡像那一對是 LINE 那一間）→ 原本的頻道 id。只記回覆公開的頻道
+   * （`shared` 的指令、每日題），只在記憶體（存檔裡沒有原本的 id，persist.ts）；重啟後就忘了——計時器每一輪拿設定裡的頻道
+   * 和 Discord 用戶端手上的頻道 id 雜湊回去對（autoRevealDiscordTargets 的 `extra`，autoReveal.ts），或等那個頻道有人打指令。
+   */
+  private readonly discordChats = new Map<string, string>();
+  /**
+   * 自動公布對不到對局的題目（重啟後那一局已經不在題庫裡）：`key|開題時間|版本`。記下來之後不再算「到期」——不擋住同一個聊天室
+   * 後面的題目、不佔計時器每一輪的名額；題目照舊開著，本人打指令時照舊講明沒能接回來。題目一變（版本）或換了一題就不算跳過。
+   * 只在記憶體，最多 AUTO_REVEAL_SKIPPED_MAX 筆。
+   */
+  private readonly autoRevealSkipped = new Set<string>();
 
   constructor(private readonly opts: SimEngineOptions) {
     this.now = opts.now ?? Date.now;
+    this.autoRevealMs = Math.max(0, opts.autoRevealMs ?? simAutoRevealMinutes() * 60_000);
     this.store = new SimSessionStore(
       {
         ttlMs: opts.ttlMs ?? simSessionTtlMs(),
@@ -827,6 +896,7 @@ export class SimEngine {
         maxSessions: opts.maxSessions ?? SIM_MAX_SESSIONS,
         maxPerChat: opts.maxPerChat ?? SIM_MAX_SESSIONS_PER_CHAT,
         maxPerUser: opts.maxPerUser ?? SIM_MAX_SESSIONS_PER_USER,
+        autoRevealMs: this.autoRevealMs,
       },
       () => { this.counts.expired += 1; },
       { now: this.now, onChange: (hard): void => { opts.persistence?.touch(hard); } },
@@ -840,6 +910,138 @@ export class SimEngine {
   activeSessions(): number {
     this.store.sweep(this.now());
     return this.store.size();
+  }
+
+  // ─── 自動公布（autoReveal.ts；Edward 2026-12-10「設定個模擬瓦公布期限好了 超過20分鐘沒人作答就自動公布」）───
+
+  /** 自動公布是幾分鐘（0 = 關掉；狀態頁用）。 */
+  autoRevealMinutes(): number {
+    return Math.round(this.autoRevealMs / 60_000);
+  }
+
+  /**
+   * 現在有幾題過了自動公布的期限、還沒公布（狀態頁用；只讀，不會公布任何一題）。只算會自動公布的題目：
+   * 在大家都看得到的聊天室開的（SimSession.shared），不算對不到對局、已經跳過的。
+   */
+  autoRevealDueCount(): number {
+    return this.dueShared().length;
+  }
+
+  private skipKeyOf(s: SimSession): string {
+    return `${s.key}|${s.startedAt}|${s.version}`;
+  }
+
+  /** 到期、會自動公布的題目（期限早的在前）：`shared` 的，扣掉對不到對局而跳過的。`quizOnly`：只看每日題。 */
+  private dueShared(chatKey?: string, quizOnly = false): SimSession[] {
+    const due = this.store.dueForReveal(this.now(), this.autoRevealMs, chatKey);
+    if (this.autoRevealSkipped.size === 0 && !quizOnly) return due;
+    return due.filter((s) => !this.autoRevealSkipped.has(this.skipKeyOf(s)) && (!quizOnly || !!s.quiz));
+  }
+
+  /**
+   * 這次開機可以自動公布了：開關開著，而且（有存檔時）題目讀回來了、過了新舊兩台同時活著的那一段、沒有在關機
+   * （SimPersistence.autoRevealReady；舊的那台在交接時公布掉的題目要先併進來，才不會公布兩次）。
+   */
+  private autoRevealReady(): boolean {
+    if (!SIM_CONFIG.commandsEnabled || !(this.autoRevealMs > 0)) return false;
+    const p = this.opts.persistence;
+    return !p || p.autoRevealReady();
+  }
+
+  /** 這個聊天室有沒有該自動公布的題目（LINE 收到群組訊息時先看這個，有才排進這個聊天室的隊伍；只讀、很便宜）。 */
+  autoRevealDue(req: Pick<SimRequest, 'platform' | 'chatId'>): boolean {
+    return this.autoRevealReady() && this.dueShared(chatKeyFor(req)).length > 0;
+  }
+
+  /**
+   * 現在還可以自動公布（沒有在關機…）：公布算好之後、送出去之前再看一次（算回覆、畫圖要幾秒，這中間伺服器可能開始關機：
+   * 那時送出去的公布來不及存檔，新的那台會再公布一次）。只讀、很便宜。
+   */
+  autoRevealAllowed(): boolean {
+    return this.autoRevealReady();
+  }
+
+  /** 記下這個回覆公開的 Discord 頻道（自動公布要貼到哪裡；只在記憶體）。 */
+  private noteDiscordChat(req: Pick<SimRequest, 'platform' | 'chatId'>): void {
+    if (req.platform !== 'discord') return;
+    const key = chatKeyFor(req);
+    this.discordChats.delete(key);
+    this.discordChats.set(key, req.chatId);
+    trimOldest(this.discordChats, DISCORD_CHATS_MAX);
+  }
+
+  /**
+   * Discord 計時器（autoReveal.ts）要看的頻道：有該自動公布的題目、而且知道要貼到哪裡的（這次開機有人打過模擬指令的公開頻道，
+   * 加上 `extra`：設定裡的頻道、鏡像的同步頻道、Discord 用戶端手上的頻道清單——存檔裡只有雜湊，重啟後靠這些 id 雜湊回去對；
+   * 沒有到期的題目時不會去讀 `extra`）。期限早的在前。`quizOnly`：這個頻道只看每日題（回覆不公開的每日題頻道）。
+   * LINE 的群組不在這裡（跟著群組訊息的回覆送，line/client.ts）。
+   */
+  autoRevealDiscordTargets(extra: Iterable<string> | (() => Iterable<string>) = [], quizOnly?: (channelId: string) => boolean): string[] {
+    if (!this.autoRevealReady()) return [];
+    const due = this.dueShared();
+    if (due.length === 0) return [];
+    const where = new Map(this.discordChats);
+    for (const id of typeof extra === 'function' ? extra() : extra) where.set(chatKeyFor({ platform: 'discord', chatId: id }), id);
+    const out: string[] = [];
+    for (const s of due) {
+      const id = where.get(s.chatKey);
+      if (id === undefined || out.includes(id)) continue;
+      if (!s.quiz && quizOnly?.(id)) continue;
+      out.push(id);
+    }
+    return out;
+  }
+
+  /**
+   * 這個聊天室裡最早到期的一題，跟有人打 /公布 一樣的回覆（第一行講明是自動公布；大家的答案、AI騎士、牌譜圖都照樣有）。
+   * 只看在大家都看得到的聊天室開的題目（SimSession.shared；`opts.quizOnly`：只看每日題）。對不到對局的（重啟後那一局已經
+   * 不在題庫裡）記成跳過、看下一題：不擋住後面的題目；那一題照舊開著，本人打指令時照舊講明沒能接回來。
+   * 沒有到期的、這次開機還不能動手、題庫還沒好 → null。
+   * 呼叫端：已經在這個聊天室的 withLock 裡；只在大家都看得到的聊天室叫（LINE 群組、回覆公開的 Discord 頻道）；
+   * 回覆送出去之後才呼叫 commit()（跟 /公布 一樣看版本：中間有人動過這一題就不算，同一題不會公布兩次）。
+   * commit() 之後馬上存檔（不等平常的幾秒到幾十秒：沒有人在場，伺服器這時掛掉或關機，重啟後會再公布一次）。
+   */
+  async autoRevealFor(req: Pick<SimRequest, 'platform' | 'chatId'>, opts: { quizOnly?: boolean } = {}): Promise<SimReply | null> {
+    if (!this.autoRevealReady()) return null;
+    const chatKey = chatKeyFor(req);
+    if (this.dueShared(chatKey, !!opts.quizOnly).length === 0) return null;
+    const bank = await this.opts.bank();
+    if (!bank) return null;
+    for (const session of this.dueShared(chatKey, !!opts.quizOnly)) {
+      const game = this.gameOf(bank, session);
+      if (!game) {
+        capped(this.autoRevealSkipped, this.skipKeyOf(session), AUTO_REVEAL_SKIPPED_MAX);
+        continue;
+      }
+      const full: SimRequest = { platform: req.platform, chatId: req.chatId, shared: true };
+      const target = { key: session.key, session, coAnswer: false };
+      const reply = await this.reveal(game, target, bank.records.get(session.game), full, bank.names?.get(session.game), undefined, bank, {
+        minutes: this.autoRevealMinutes(),
+      });
+      const commit = reply.commit;
+      return {
+        ...reply,
+        commit: (): void => {
+          const before = this.counts.reveals;
+          commit();
+          if (this.counts.reveals <= before) return;
+          this.counts.autoReveals += 1;
+          this.persistSoon();
+        },
+      };
+    }
+    return null;
+  }
+
+  /** 馬上寫一次存檔（不等、不丟錯；關機中也寫得進去）。這一次寫失敗的話，SimPersistence.writeNow 會照平常的排程再試。 */
+  private persistSoon(): void {
+    const p = this.opts.persistence;
+    if (!p) return;
+    try {
+      void p.writeNow().catch(() => undefined);
+    } catch {
+      // 存不進去不影響已經送出去的公布。
+    }
   }
 
   /**
@@ -1082,6 +1284,7 @@ export class SimEngine {
     const full: SimRequest = { platform: req.platform, chatId: req.chatId, shared: true };
     const now = this.now();
     const chatKey = chatKeyFor(full);
+    this.noteDiscordChat(full);
     if (this.store.hasOpenInChat(chatKey, now, idleMs, opts.closing)) return null;
     const key = sessionKeyFor(full);
     // 正要結束的那一題剛好是上一題每日題（同一個 key）：不算「蓋掉」。
@@ -1113,6 +1316,8 @@ export class SimEngine {
 
   async handle(cmd: SimCommand, req: SimRequest): Promise<SimReply | null> {
     if (!SIM_CONFIG.commandsEnabled) return null;
+    // 自動公布要知道這個回覆公開的 Discord 頻道在哪裡（只在記憶體；不公開的頻道、私訊不記）。
+    if (req.shared) this.noteDiscordChat(req);
     // 剛重啟、進行中的題目還在讀回來：先等一下；還沒好就請他再打一次（不能回「你沒有題目」——題目可能正要讀回來）。
     const persistence = this.opts.persistence;
     if (persistence && cmd.kind !== 'help') {
@@ -1267,6 +1472,7 @@ export class SimEngine {
           kind: 'end',
           sessionOpen: false,
           closes: session.key,
+          ...(session.quiz ? { closesQuiz: session.quiz } : {}),
           commit: (): void => {
             if (this.store.get(session.key, this.now())?.version !== session.version) return;
             this.store.delete(session.key);
@@ -1342,6 +1548,8 @@ export class SimEngine {
         this.store.set({
           ...current,
           ...(update ? update(current) : {}),
+          // 自動公布的時鐘從最後一次作答算（/分析、打錯的指令不算；SimSession.answeredAt）。
+          ...(update && ANSWER_KINDS.has(kind) ? { answeredAt: now } : {}),
           lastActiveAt: now,
           version: current.version + 1,
         }, !update);
@@ -1443,6 +1651,8 @@ export class SimEngine {
           ...(lakeSpot ? { lake: lakeSpot.lake } : {}),
           ...(quiz ? { quiz: quiz.key } : {}),
           ...(cmd.player !== undefined ? { player: true } : {}),
+          // 在大家都看得到回覆的聊天室開的：只有這種題目會自動公布（SimSession.shared）。
+          ...(req.shared ? { shared: true } : {}),
           startedAt: now,
           lastActiveAt: now,
           version: (previous?.version ?? 0) + 1,
@@ -1826,10 +2036,14 @@ export class SimEngine {
     seatNames?: readonly string[],
     knightId?: string,
     bank?: SimBank,
+    /** 自動公布（autoRevealFor）：沒有人在看，「你的／你」一律寫「這題」，第一行講明是自動公布。 */
+    auto?: { minutes: number },
   ): Promise<SimReply> {
     const { session } = t;
+    // 誰在看這則公布：代答的人、或自動公布（沒有人）→ 寫「這題」；題主 → 寫「你」。
+    const viewerIsNotOwner = t.coAnswer || !!auto;
     const { ai, more } = await this.revealKnightPicks(game, session, knightId);
-    const branches = lakeBranchApplies(game, session) ? await this.branchRevealOf(game, session, !!req.shared, t.coAnswer, bank) : undefined;
+    const branches = lakeBranchApplies(game, session) ? await this.branchRevealOf(game, session, !!req.shared, viewerIsNotOwner, bank) : undefined;
     const events = publicEvents(game);
     const answers = [...session.answers.entries()]
       .sort((a, b) => a[0] - b[0])
@@ -1842,8 +2056,8 @@ export class SimEngine {
       answers,
       interval: session.interval,
       intervalWorlds: session.intervalWorlds,
-      // 標「（代答）」看誰寫的；「你的／這題目前的」看誰在看（代答者看到的一律是「這題目前的」）。
-      intervalYours: !t.coAnswer && !session.intervalByCoAnswer,
+      // 標「（代答）」看誰寫的；「你的／這題目前的」看誰在看（代答者、自動公布一律是「這題目前的」）。
+      intervalYours: !viewerIsNotOwner && !session.intervalByCoAnswer,
       intervalByCoAnswer: !!session.intervalByCoAnswer,
       ...(postId ? { recordUrl: recordUrl(postId) } : {}),
       ...(seatNames ? { seatNames } : {}),
@@ -1852,11 +2066,12 @@ export class SimEngine {
       ...(everyone.length > 0 ? { everyone } : {}),
       ...(ai ? { aiPicks: ai } : {}),
       ...(more.length ? { moreAiPicks: more } : {}),
-      ...(session.lake !== undefined ? { lake: lakeRevealOf(game, session, t.coAnswer) } : {}),
+      ...(session.lake !== undefined ? { lake: lakeRevealOf(game, session, viewerIsNotOwner) } : {}),
       ...(branches ? { branches } : {}),
       ...(session.player && !session.assassin && session.lake === undefined ? { playerSpot: playerSpotOf(game, session, events, seatNames) } : {}),
       platform: req.platform,
       coAnswer: t.coAnswer,
+      ...(auto ? { autoMinutes: auto.minutes } : {}),
     });
     const redMask = maskOf(game.seatRoles.map((r, i) => (isRed(r) ? i + 1 : 0)).filter(Boolean));
     return {
@@ -1864,6 +2079,7 @@ export class SimEngine {
       kind: 'reveal',
       sessionOpen: false,
       closes: session.key,
+      ...(session.quiz ? { closesQuiz: session.quiz } : {}),
       image: { game, title: session.exerciseId, ...(seatNames ? { names: seatNames } : {}) },
       commit: (): void => {
         const current = this.store.get(session.key, this.now());
