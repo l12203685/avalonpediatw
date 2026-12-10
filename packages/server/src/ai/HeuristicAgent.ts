@@ -46,6 +46,7 @@ import { tailCleanLogRatio } from './RedRound46';
 import { derivabilityLogRatio50, LAMBDA_ASSASSIN_50, reuseSkip50 } from './Round50';
 import { DOOMED_LEAD_EPS, doomedTierCandidates, merlinSightFromAssassin, pickWithVisibleRed, tierCandidates, visibleRedEvidence, withoutReuseLeaders, missedReuseLeads, MISSED_REUSE_LOG_LR, reuseLeadLogRatio, REUSE_STACK_WEIGHTS } from './assassin/VisibleRedProposals';
 import { percivalBothThumbsReject, percivalNoThumbsR1Active, percivalR1ThumbException } from './PercivalThumbs';
+import { percivalLinesTeam, percivalLinesVote } from './PercivalLines';
 import { beliefOptionsFrom, isForcedVoteRecord, type BeliefOptions } from './belief/BeliefOptions';
 import { beliefFailCards, missionFailed } from './missionFacts';
 import {
@@ -869,7 +870,12 @@ export class HeuristicAgent implements AvalonAgent {
     return enforceIronRules(obs, this.act0(obs));
   }
 
+  /** 派西的五條線（`percivalLines`，PercivalLines.ts）：派西的提議與投票在所有層之後、鐵邏輯之前再看一次（關著：同一個動作）。 */
   private act0(obs: PlayerObservation): AgentAction {
+    return percivalLinesVote(this.tuning, obs, percivalLinesTeam(this.tuning, obs, this.act1(obs)));
+  }
+
+  private act1(obs: PlayerObservation): AgentAction {
     // Round 70 `r5Lead70` (Round70.ts): a blue leader's non-forced R5 proposal is picked with the recalibrated reading — a delegate agent
     // with the adjusted switches, its memory rebuilt from the public history (the ingestion below is idempotent). Off = this path is skipped.
     if ((this.tuning.r5Lead70 ?? 0) > 0 && r5Lead70Applies(this.tuning, obs)) {
