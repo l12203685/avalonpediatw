@@ -84,7 +84,7 @@ describe('round 89 worldDM89 (roadmap Phase B: the joint (W, D, M) layer)', () =
     expect(total(off)).toBeCloseTo(4, 6);
   });
 
-  it('acceptance Q1 / Q2 (round 53): recorded — Q1 still fails; Percival with the layer moves the thumbs toward 1 = Merlin, untempered it flips 8 above 1', () => {
+  it('acceptance Q1 / Q2 (round 53): recorded — Q1 still fails; Percival with the layer moves the thumbs toward 1 = Merlin and flips 8 above 1 (Q2 still fails on seat 0)', () => {
     const base = bayesOptionsOf(T());
     expect(q1Pass(bayesRedShare(Q1(), bayesOptionsOf(T({ worldDM89: 1, worldDM89Scope: 1 }))))).toBe(false);
     const m0 = bayesRedShare(Q2(), base);
@@ -93,11 +93,12 @@ describe('round 89 worldDM89 (roadmap Phase B: the joint (W, D, M) layer)', () =
     const gap = (m: Map<string, number>): number => m.get('P8')! - m.get('P1')!;
     expect(gap(m1)).toBeGreaterThan(gap(m0));
     expect(q2Pass(mu)).toBe(false);
-    // 2026-12-11 記錄的衝突（不藏）：派西的梅林資訊（percivalMerlinInfo，牌譜校正 ε 0.03／γ 0.3／κ 0.4，預設開）在這一題把姆指往「8 是梅林」推，
-    // 和站長的答案（1 是梅林）相反：P(1 紅) 0.653 → 0.703；不加梅林資訊時 worldDM89 不打折（scope 17）會把 8 翻到 1 上面，加了之後翻不過去。
+    // 2026-12-11 派西的梅林資訊（percivalMerlinInfo，預設開）：審查 #2 改成每一次提議各自對「沒資訊的基準」之後，往站長的答案（1 是梅林）推：
+    // P(1 紅) 0.653 → 0.617（第一版是 0.703，往反方向）；worldDM89 打折／不打折都把 8 翻到 1 上面（Q2 的姆指部分成立；0 還不在前 4，Q2 仍不過）。
     const noInfo = (o: Partial<AgentTuning>): Map<string, number> => bayesRedShare(Q2(), bayesOptionsOf(T({ percivalMerlinInfo: 0, ...o })));
-    expect(gap(noInfo({ worldDM89: 1, worldDM89Scope: 17 }))).toBeGreaterThan(0);
-    expect(gap(mu)).toBeLessThan(0);
-    expect(m0.get('P1')!).toBeGreaterThan(noInfo({}).get('P1')!);
+    expect(m0.get('P1')!).toBeLessThan(noInfo({}).get('P1')!);
+    expect(gap(mu)).toBeGreaterThan(gap(noInfo({ worldDM89: 1, worldDM89Scope: 17 })));
+    expect(gap(mu)).toBeGreaterThan(0);
+    expect(gap(m1)).toBeGreaterThan(0);
   });
 });

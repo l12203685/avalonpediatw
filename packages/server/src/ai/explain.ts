@@ -35,8 +35,9 @@ import { getDefaultAgentTuning, type AgentTuning } from './AgentTuning';
 import { redR1TeamPlanDraws, replayBothDraws, visibleTeammatesOn } from './RedR1Teammate';
 import { percivalNoThumbsR1Active, percivalR1ThumbException } from './PercivalThumbs';
 import { percivalFlowLeadTeam } from './PercivalFlowLead';
+import { percivalLinesStats, percivalLinesTeam } from './PercivalLines';
 import { AVALON_CONFIG } from '@avalon/shared';
-import { IRON_TRACE } from './IronGate';
+import { IRON_TRACE, enforceIronRules, ironGateStats } from './IronGate';
 import { clearInfo97, infoText97, lastInfo97 } from './info/core97';
 import { scoreAssassinCandidates } from './assassin/AssassinModel';
 import { adjustedProbabilities, doomedTierCandidates, tierCandidates, visibleRedEvidence } from './assassin/VisibleRedProposals';
@@ -394,14 +395,33 @@ export function replayRule(
       return { rule: `前向推理出錯（${trace.fallbackReason ?? '未知'}），改用基準策略`, mismatch: false, plain: '進階推理這步出錯，改用基本策略決定' };
     }
     // 2026-12-10 `percivalFlowLead`（PercivalFlowLead.ts）：派西當隊長的隊在所有層之後換過（HeuristicAgent.act0），前向推理的軌跡看不到。
+    // 重播不動診斷計數（record: false）；同分照雜湊（不用亂數），所以和實際決定是同一隊。之後的兩步（`percivalLinesTeam`、鐵邏輯）也照
+    // act0 的順序重播（它們的計數先存起來、重播完放回去）：最後換掉的是後面那一步時，說是哪一步，不說成資訊流挑的隊。
     if (obs.gamePhase === 'team_select' && action.type === 'team_select') {
-      const flow = percivalFlowLeadTeam(shadow.tuning, obs, action);
+      const flow = percivalFlowLeadTeam(shadow.tuning, obs, action, { record: false });
       if (flow !== action) {
-        return {
-          rule: '派西照資訊流挑隊：姆指自己上隊的派法當梅林資訊讀，從五條世界線（信 A 派 A／信 A 不派 A／信 B 派 B／信 B 不派 B／兩根都不派）各挑一隊，再比整體成功率；帶姆指的隊預設扣分（強制局、公認一鐵紅一鐵藍、另一根還沒動作而這根明顯像梅林時不扣），不同時帶兩根姆指',
-          mismatch: !sameAction(flow, real),
-          plain: '派西維爾把姆指的派法當成梅林的資訊，分別假設哪根是梅林、要不要帶他，挑最可能全是好人的隊；沒有必要時盡量不帶梅林，不同時帶兩根姆指',
-        };
+        const linesSaved = { ...percivalLinesStats };
+        const ironSaved = { ...ironGateStats };
+        let afterLines: AgentAction = flow;
+        let final: AgentAction = flow;
+        try {
+          afterLines = percivalLinesTeam(shadow.tuning, obs, flow);
+          final = enforceIronRules(obs, afterLines);
+        } finally {
+          Object.assign(percivalLinesStats, linesSaved);
+          Object.assign(ironGateStats, ironSaved);
+        }
+        const base = '派西照資訊流挑隊：姆指自己上隊的派法當梅林資訊讀，從五條世界線（信 A 派 A／信 A 不派 A／信 B 派 B／信 B 不派 B／兩根都不派）各挑一隊，再比整體成功率；帶姆指的隊預設扣分（強制局、公認這根鐵藍另一根鐵紅、另一根還沒動作而這根明顯像梅林時不扣），不同時帶兩根姆指';
+        const basePlain = '派西維爾把姆指的派法當成梅林的資訊，分別假設哪根是梅林、要不要帶他，挑最可能全是好人的隊；沒有必要時盡量不帶梅林，不同時帶兩根姆指';
+        if (sameAction(final, flow)) return { rule: base, mismatch: !sameAction(flow, real), plain: basePlain };
+        if (!sameAction(afterLines, flow)) {
+          return {
+            rule: `${base}；之後派西的五條線（percivalLines）又換了隊`,
+            mismatch: !sameAction(final, real),
+            plain: `${basePlain}；之後再照「派西的五條線」換了一次隊`,
+          };
+        }
+        return { rule: `${base}；鐵邏輯檢查再換：${ironExplain(obs, final)}`, mismatch: !sameAction(final, real), plain: ironPlain(obs, final) };
       }
     }
     if (obs.gamePhase === 'team_select' && percivalR1ThumbException(shadow.tuning, obs)) {

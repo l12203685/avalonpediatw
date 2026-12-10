@@ -3,7 +3,7 @@
  * 派西校正 Spot 2、Spot 3（`docs/ai/PERCIVAL_CALIBRATION.md`）。
  *
  * 第 2 步（2026-12-11 牌譜校正）之後：
- *   - 每一項特徵各一個單元測試（計數；用 Edward 的強度算對數權重），強度本身照牌譜（`FLOW_1210` 全 0、梅林資訊 ε 0.03／γ 0.3／κ 0.4）。
+ *   - 每一項特徵各一個單元測試（計數；用 Edward 的強度算對數權重），強度本身照牌譜（`FLOW_1210` 全 0、梅林資訊 ε 0.03／γ 0.5／κ 0.4）。
  *   - Spot 的「Edward 的邏輯」：照 Edward 的強度疊在 AI 原本的後驗上，逐條檢查 Edward 原話的排序（不是門檻）。
  *     兩條 Edward 的排序第 1 步的邏輯也做不出來，記在「recorded」測試裡（不藏）。
  *   - Spot 的「預設（校正後）」：預設與練習房設定各跑一次，隊伍一定是 579／1235；忠臣視角和 Edward 不一樣的地方記在「recorded」測試裡。
@@ -13,13 +13,14 @@ import { AGENT_TUNING_ENV, DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, describeAg
 import { HeuristicAgent } from './HeuristicAgent';
 import { overridesForTable } from './humanProfile';
 import { withSeededRandom } from './benchmark/agreement';
-import { bayesOptionsOf, bayesWorlds, flowReadFired } from './belief/BayesBelief';
+import { bayesOptionsOf, bayesTeamClean, bayesWorlds, flowReadFired } from './belief/BayesBelief';
 import {
   EDWARD_FLOW_1210, EDWARD_FLOW_1210_LOGIC, EDWARD_MERLIN_INFO_1210, FLOW_1210, FLOW_TERMS_1210, MERLIN_INFO_1210, flowFeatures1210, flowLogs1210, flowMarks1210,
-  flowReadApplies, merlinInfoApplies1210, percivalMerlinInfo1210, type FlowTerm1210,
+  flowReadApplies, flowReadParts, merlinInfoApplies1210, merlinInfoBaseline1210, percivalMerlinInfo1210, type FlowTerm1210,
 } from './belief/flowRead1210';
 import {
-  PERCIVAL_FLOW_LAKE, PERCIVAL_FLOW_LIKELY_MERLIN, PERCIVAL_FLOW_THUMB_KEEP, PERCIVAL_FLOW_VOUCH, PERCIVAL_WORLDLINES, percivalFlowLeadApplies, percivalFlowLeadTeam, percivalFlowPick,
+  PERCIVAL_DECIDING_LINES, PERCIVAL_FLOW_LAKE, PERCIVAL_FLOW_LIKELY_MERLIN, PERCIVAL_FLOW_THUMB_KEEP, PERCIVAL_FLOW_VOUCH, PERCIVAL_WORLDLINES, percivalFlowLeadApplies,
+  percivalFlowLeadStats, percivalFlowLeadTeam, percivalFlowPick, thumbPenaltyException,
 } from './PercivalFlowLead';
 import { buildScenario, observationOf } from './scenarios/scenarioSuite';
 import { replayRule } from './explain';
@@ -136,15 +137,18 @@ describe('switches', () => {
   });
 
   it('bayesOptionsOf: the option follows the switches; the recursive reader level 0 never reads it', () => {
-    expect(bayesOptionsOf(DEFAULT_AGENT_TUNING).flowRead).toEqual({ phases: 1, terms: true, merlinInfo: true });
+    expect(bayesOptionsOf(DEFAULT_AGENT_TUNING).flowRead).toEqual({ termPhases: 1, merlinPhases: 1 });
     expect(bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, flowRead1210: 0, percivalMerlinInfo: 0 }).flowRead).toBeUndefined();
-    expect(bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, flowRead1210: 0 }).flowRead).toEqual({ phases: 1, terms: false, merlinInfo: true });
+    expect(bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, flowRead1210: 0 }).flowRead).toEqual({ termPhases: 0, merlinPhases: 1 });
+    // 審查 #1：資訊流的階段不帶著梅林資訊走（梅林資訊永遠只在挑隊）。
+    expect(bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, flowRead1210: 2 }).flowRead).toEqual({ termPhases: 2, merlinPhases: 1 });
+    expect(bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, flowRead1210: 3, percivalMerlinInfo: 0 }).flowRead).toEqual({ termPhases: 3, merlinPhases: 0 });
     const o = bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, beliefRecursive: 1 });
     expect(o.recursiveLevel0?.flowRead).toBeUndefined();
   });
 
   it('gate: blue loyal / Percival seats of 10-player games at the picked phases only (Merlin, reds, public views untouched)', () => {
-    const cfg = { phases: 1, terms: true, merlinInfo: true };
+    const cfg = { termPhases: 1, merlinPhases: 1 };
     const o = obsOf([rec(1, 1, 1, [1, 3, 7])]);
     expect(flowReadApplies(cfg, o)).toBe(true);
     expect(flowReadApplies(cfg, { ...o, myRole: 'percival' })).toBe(true);
@@ -153,9 +157,27 @@ describe('switches', () => {
     expect(flowReadApplies(cfg, { ...o, publicLoyalView: true })).toBe(false);
     expect(flowReadApplies(cfg, { ...o, redLoyalView: true })).toBe(false);
     expect(flowReadApplies(cfg, { ...o, gamePhase: 'team_vote' })).toBe(false);
-    expect(flowReadApplies({ ...cfg, phases: 3 }, { ...o, gamePhase: 'team_vote' })).toBe(true);
+    expect(flowReadApplies({ ...cfg, termPhases: 3 }, { ...o, gamePhase: 'team_vote' })).toBe(true);
     expect(flowReadApplies(cfg, { ...o, allPlayerIds: IDS.slice(0, 9), playerCount: 9 })).toBe(false);
-    expect(flowReadApplies({ phases: 1, terms: false, merlinInfo: false }, o)).toBe(false);
+    expect(flowReadApplies({ termPhases: 0, merlinPhases: 0 }, o)).toBe(false);
+  });
+
+  it('review #1: the flow terms and the Merlin info have separate phase gates', () => {
+    const o = obsOf([rec(1, 1, 1, [1, 3, 7])], { myRole: 'percival', knownWizards: ['P2', 'P9'] });
+    const vote = { ...o, gamePhase: 'team_vote' as const };
+    // flowRead1210 = 2（只有投票）：梅林資訊還是在挑隊讀、投票不讀。
+    const c2 = bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, flowRead1210: 2 }).flowRead!;
+    expect(flowReadParts(c2, o)).toEqual({ terms: false, merlinInfo: true });
+    expect(flowReadParts(c2, vote)).toEqual({ terms: true, merlinInfo: false });
+    const c3 = bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, flowRead1210: 3 }).flowRead!;
+    expect(flowReadParts(c3, vote)).toEqual({ terms: true, merlinInfo: false });
+    // 資訊流強度全 0：flowRead1210 1／2／3 的後驗逐字一樣（只剩梅林資訊，而它不跟著資訊流的階段）。
+    const s3 = { ...scenario('764953', SPOT3), currentLeader: 'P5' };
+    const at = (v: number, obs: PlayerObservation): number[] => [...bayesWorlds(obs, bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, flowRead1210: v })).wts];
+    for (const obs of [s3, { ...s3, gamePhase: 'team_vote' as const, proposedTeam: ['P5', 'P1', 'P2', 'P3'] }]) {
+      expect(at(2, obs)).toEqual(at(1, obs));
+      expect(at(3, obs)).toEqual(at(1, obs));
+    }
   });
 });
 
@@ -170,8 +192,8 @@ describe('strengths: the real-game calibration (2026-12-11)', () => {
     expect(flowLogs1210(o, [mask(8), mask(1)], bit, [])).toBeNull();
   });
 
-  it('Merlin info: ε 0.03, γ 0.3, κ 0.4 — inside Edward\'s bounds (ε not below 0.03, γ and κ not above 1 and 3)', () => {
-    expect(MERLIN_INFO_1210).toEqual({ eps: 0.03, kappa: 0.4, temper: 0.3 });
+  it('Merlin info: ε 0.03, γ 0.5, κ 0.4 — inside Edward\'s bounds (ε not below 0.03, γ and κ not above 1 and 3)', () => {
+    expect(MERLIN_INFO_1210).toEqual({ eps: 0.03, kappa: 0.4, temper: 0.5 });
     expect(MERLIN_INFO_1210.eps).toBeGreaterThanOrEqual(EDWARD_MERLIN_INFO_1210.eps);
     expect(MERLIN_INFO_1210.kappa).toBeLessThanOrEqual(EDWARD_MERLIN_INFO_1210.kappa);
     expect(MERLIN_INFO_1210.temper).toBeLessThanOrEqual(EDWARD_MERLIN_INFO_1210.temper);
@@ -287,30 +309,95 @@ describe('percivalMerlinInfo', () => {
   const wts = [0.25, 0.25, 0.25, 0.25];
 
   it('a thumb proposing the other thumb: Edward\'s strength makes him almost surely not Merlin; the calibrated one leans the same way (real games: 17% are Merlin)', () => {
+    // 一致性 = ε ÷ 沒資訊的基準（3 人隊、9 個其他座位、這幾個世界 2 紅）；沒派過自己的 9 = 1（中性）。
+    const b = merlinInfoBaseline1210(3, 10, 2, EDWARD_MERLIN_INFO_1210.eps);
     const ed = percivalMerlinInfo1210(o, worlds, wts, bit, EDWARD_MERLIN_INFO_1210)!;
-    expect(ed.consistency[0]).toBeCloseTo(0.03, 12);
-    expect(ed.consistency[1]).toBe(0.5);
+    expect(ed.consistency[0]).toBeCloseTo(0.03 / b, 12);
+    expect(ed.consistency[1]).toBe(1);
     expect(ed.pFirstBefore).toBeCloseTo(0.5, 12);
     expect(ed.pFirstAfter).toBeLessThan(0.01);
     const cal = percivalMerlinInfo1210(o, worlds, wts, bit)!;
-    // 0.5 → 1 / (1 + (0.5 / 0.03)^0.4) ≈ 0.25（牌譜：姆指派姆指的那根是梅林 17%）。
-    expect(cal.pFirstAfter).toBeCloseTo(1 / (1 + (0.5 / 0.03) ** 0.4), 6);
-    expect(cal.pFirstAfter).toBeLessThan(0.3);
+    expect(cal.pFirstAfter).toBeCloseTo(1 / (1 + (b / MERLIN_INFO_1210.eps) ** MERLIN_INFO_1210.kappa), 6);
+    expect(cal.pFirstAfter).toBeLessThan(0.5);
   });
 
   it('within a thumb world: Merlin\'s left-out seats lean red, his picks good (γ tempers it)', () => {
     const o3 = obsOf([rec(1, 1, 3, [1, 3, 5])], { myRole: 'percival', knownWizards: ['P3', 'P6'] });
-    const w = [mask(6, 1), mask(6, 8), mask(3, 1), mask(3, 8)];
+    // 每個世界 3 紅（9 固定紅）：3 帶了 1，1 紅只能是看不到的莫德雷德（另一根姆指以外 2 個紅裡的一個）。
+    const w = [mask(6, 1, 9), mask(6, 8, 9), mask(3, 1, 9), mask(3, 8, 9)];
     for (const params of [EDWARD_MERLIN_INFO_1210, MERLIN_INFO_1210]) {
       const mi = percivalMerlinInfo1210(o3, w, [0.25, 0.25, 0.25, 0.25], bit, params)!;
-      // 3 是梅林的世界裡 1 紅（3 帶了 1，只能是看不到的莫德雷德）比 8 紅輕。
       expect(mi.wts[0]).toBeLessThan(mi.wts[1]);
-      expect(mi.consistency[0]).toBeGreaterThan(0.5);
+      expect(mi.consistency[0]).toBeGreaterThan(1);
       expect(mi.pFirstAfter).toBeGreaterThan(mi.pFirstBefore);
     }
     const ed = percivalMerlinInfo1210(o3, w, [0.25, 0.25, 0.25, 0.25], bit, EDWARD_MERLIN_INFO_1210)!;
     const cal = percivalMerlinInfo1210(o3, w, [0.25, 0.25, 0.25, 0.25], bit)!;
     expect(cal.wts[1] / cal.wts[0]).toBeLessThan(ed.wts[1] / ed.wts[0]);
+    // 審查 #2：莫德雷德的機率是 1 / (紅人數 − 1)＝1/2（γ 1：世界內照係數整個讀）。
+    expect(ed.wts[1] / ed.wts[0]).toBeCloseTo(2, 9);
+  });
+
+  /** 10 人局、我 = 5：9 個其他座位 4 紅、兩根姆指剛好一紅的所有世界（均勻）。 */
+  function uniformThumbWorlds(A: number, B: number): number[] {
+    const out: number[] = [];
+    for (let m = 0; m < 1 << 10; m++) {
+      if ((m & bit('P5')) !== 0) continue;
+      let c = 0;
+      for (let x = m; x; x &= x - 1) c++;
+      if (c !== 4) continue;
+      if (((m & bit(P(A))) !== 0) === ((m & bit(P(B))) !== 0)) continue;
+      out.push(m);
+    }
+    return out;
+  }
+
+  it('review #2: evidence is per proposal against a no-information baseline — leading first, leading twice or a bigger team is not punished; a silent thumb is neutral', () => {
+    // 審查的例子：第 2 局，姆指 2 派自己＋3 個人（沒有 9、沒有我），9 還沒派過自己。均勻先驗下以前 c(2) ≈ 0.25 < 0.5 → 2 被推向莫甘娜。
+    const w = uniformThumbWorlds(2, 9);
+    const u = w.map(() => 1 / w.length);
+    const one = obsOf([rec(1, 1, 1, [1, 3, 7]), rec(2, 1, 2, [2, 4, 6, 8])], { myRole: 'percival', knownWizards: ['P2', 'P9'], currentRound: 2 });
+    const two = obsOf([rec(1, 1, 2, [2, 4, 6]), rec(2, 1, 2, [2, 4, 6, 8])], { myRole: 'percival', knownWizards: ['P2', 'P9'], currentRound: 2 });
+    for (const obs of [one, two]) {
+      const mi = percivalMerlinInfo1210(obs, w, u, bit)!;
+      expect(mi.consistency[1]).toBe(1);
+      expect(mi.pFirstBefore).toBeCloseTo(0.5, 12);
+      // 沒有帶 9（梅林那一邊一定是紅的人）：只會稍微更像梅林，不會被推向莫甘娜。
+      expect(mi.pFirstAfter).toBeGreaterThanOrEqual(mi.pFirstBefore);
+      expect(mi.consistency[0]).toBeGreaterThan(1);
+    }
+    // 均勻先驗下，隊員亂選（把我和 9 也算進去）時一致性的期望值正好是 1：基準就是這個期望值。
+    const b = merlinInfoBaseline1210(4, 10, 4, MERLIN_INFO_1210.eps);
+    expect(b).toBeGreaterThan(0);
+    expect(b).toBeLessThan(1);
+  });
+
+  it('review #3: numerically stable — tiny / zero masses, ε = 0, κ = 0 never give NaN or wipe a class out', () => {
+    const w = [mask(2, 1), mask(2, 3), mask(9, 1), mask(9, 3)];
+    // 9 是梅林的世界只有 1e-17：以前 p0 = 1、1 − q = 0 → 那一類整個變成 0。
+    const tiny = [0.5, 0.5, 1e-17, 1e-17];
+    const mi = percivalMerlinInfo1210(o, w, tiny, bit)!;
+    expect(mi.wts.every(Number.isFinite)).toBe(true);
+    expect(mi.wts[2]).toBeGreaterThan(0);
+    // ε = 0：2 派了 9 → 2 是梅林的世界全部不一致（c = 0），κ = 0 與 κ > 0 都不會出現 NaN。
+    for (const kappa of [0, 0.4, 3]) {
+      const z = percivalMerlinInfo1210(o, w, wts, bit, { eps: 0, kappa, temper: 1 });
+      expect(z).not.toBeNull();
+      expect(z!.wts.every(Number.isFinite)).toBe(true);
+    }
+    // κ = 0：只有世界內的重分配，姆指分法不動。
+    const k0 = percivalMerlinInfo1210(o, w, wts, bit, { eps: 0.03, kappa: 0, temper: 0.3 })!;
+    expect(k0.pFirstAfter).toBe(k0.pFirstBefore);
+    // 不正常的權重不讀。
+    expect(percivalMerlinInfo1210(o, w, [NaN, 0.5, 0.5, 0.5], bit)).toBeNull();
+  });
+
+  it('review #9: duplicate or missing thumbs are not read', () => {
+    const dup = { ...o, knownWizards: ['P2', 'P2'] };
+    expect(percivalMerlinInfo1210(dup, worlds, wts, bit)).toBeNull();
+    expect(percivalMerlinInfo1210({ ...o, knownWizards: undefined }, worlds, wts, bit)).toBeNull();
+    const g = obsOf([rec(1, 1, 2, [2, 4, 9]), rec(1, 2, 3, [3, 5, 9])], { myRole: 'percival', knownWizards: ['P9', 'P9'] });
+    expect(feat(g, [2], 'noGrounds', ['P9', 'P9'])).toBe(0);
   });
 
   it('gate: no own lake on a thumb, Percival only, nothing when neither thumb proposed himself', () => {
@@ -393,6 +480,76 @@ describe('percivalFlowLead: gate and the five worldlines', () => {
     expect(p3.exception).toBeNull();
     expect((s3.voteHistory ?? []).some((v) => v.leader === 'P3')).toBe(true);
     expect((s3.voteHistory ?? []).some((v) => v.leader === 'P6' || (v.votes?.P6 === true && !v.team.includes('P6')))).toBe(false);
+  });
+});
+
+describe('percivalFlowLead: review fixes (round 1)', () => {
+  it('review #4: Percival is on every candidate team; holding the lake himself costs nothing', () => {
+    // 第 1 局第 2 次提議：首湖持湖者 = 第一個隊長的上家 = 5 家（我）。
+    const o = obsOf([rec(1, 1, 6, [6, 7, 8])], { myRole: 'percival', knownWizards: ['P2', 'P9'], currentLeader: 'P5', failCount: 1 });
+    const pick = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, o))!;
+    expect(pick).not.toBeNull();
+    const opts = bayesOptionsOf(DEFAULT_AGENT_TUNING);
+    for (const c of pick.candidates) {
+      expect(c.team).toContain('P5');
+      // clean ÷ 後驗的乾淨機率 = 1.05 的整數次方（只有 ×vouch，沒有 ×lake）。
+      const k = Math.log(c.clean / bayesTeamClean(o, c.team, opts)!) / Math.log(PERCIVAL_FLOW_VOUCH);
+      expect(Math.abs(k - Math.round(k))).toBeLessThan(1e-6);
+    }
+  });
+
+  it('review #5: flowReadFired only when the weights really move (both thumbs put the other thumb on: the Merlin read is flat inside each class, c_A = c_B)', () => {
+    const o = obsOf([rec(1, 1, 2, [2, 9, 1]), rec(1, 2, 9, [9, 2, 1])], { myRole: 'percival', knownWizards: ['P2', 'P9'], failCount: 2 });
+    const t = DEFAULT_AGENT_TUNING;
+    const p = bayesWorlds(o, bayesOptionsOf(t));
+    const mi = percivalMerlinInfo1210(o, p.worlds, p.wts, p.bitOf)!;
+    expect(mi).not.toBeNull();
+    expect(mi.consistency[0]).toBeCloseTo(mi.consistency[1], 12);
+    expect(flowReadFired(o, bayesOptionsOf(t))).toBe(false);
+    const a = { type: 'team_select' as const, teamIds: ['P5', 'P6', 'P7'] };
+    expect(percivalFlowLeadTeam(t, { ...o, currentLeader: 'P5' }, a)).toBe(a);
+  });
+
+  it('review #6: the public-iron exception only for the thumb the public knows is good', () => {
+    const ctx = (good: string[], red: string[]) => ({ forced: false, isCertGood: (id: string) => good.includes(id), isCertRed: (id: string) => red.includes(id), silentOk: () => false });
+    expect(thumbPenaltyException('P2', 'P9', ctx(['P2'], ['P9']))).toBe('publicIron');
+    expect(thumbPenaltyException('P9', 'P2', ctx(['P2'], ['P9']))).toBeNull();
+    expect(thumbPenaltyException('P9', 'P2', { ...ctx(['P2'], ['P9']), forced: true })).toBe('forced');
+    expect(thumbPenaltyException('P9', 'P2', { ...ctx([], []), silentOk: (id) => id === 'P9' })).toBe('otherSilent');
+  });
+
+  it('review #7 / #8: ties never use Math.random (replay gives the same team); the keep-lines are reported, never decide', () => {
+    const s3 = { ...scenario('764953', SPOT3), currentLeader: 'P5' };
+    const a = withSeededRandom('one', () => percivalFlowPick(DEFAULT_AGENT_TUNING, s3))!;
+    const b = withSeededRandom('another', () => { for (let i = 0; i < 17; i++) Math.random(); return percivalFlowPick(DEFAULT_AGENT_TUNING, s3); })!;
+    expect(b.team).toEqual(a.team);
+    expect(b.candidates.map((c) => c.team)).toEqual(a.candidates.map((c) => c.team));
+    expect(PERCIVAL_DECIDING_LINES).toEqual(['trustA_sendA', 'trustB_sendB', 'neither']);
+    for (const c of a.candidates) expect(c.deciding).toBe(PERCIVAL_DECIDING_LINES.includes(c.line));
+    expect(PERCIVAL_DECIDING_LINES).toContain(a.line);
+    // 「信 X 不派 X」最後的分數不會超過「都不派」。
+    const neither = a.candidates.find((c) => c.line === 'neither')!;
+    for (const c of a.candidates.filter((x) => x.line.endsWith('keepA') || x.line.endsWith('keepB'))) expect(c.score).toBeLessThanOrEqual(neither.score + 1e-12);
+  });
+
+  it('review #8: the explanation replay leaves the diagnostic counters alone', () => {
+    const obs = scenario('324059', SPOT2);
+    const agent = new HeuristicAgent(obs.myPlayerId);
+    agent.onGameStart(obs);
+    const real = withSeededRandom('ex', () => agent.act(obs));
+    const before = { ...percivalFlowLeadStats };
+    const r = withSeededRandom('different', () => replayRule(obs, agent, real, { forwardActive: true }))!;
+    expect(r.rule.startsWith('派西照資訊流挑隊')).toBe(true);
+    expect(r.mismatch).toBe(false);
+    expect({ ...percivalFlowLeadStats }).toEqual(before);
+  });
+
+  it('review #9: malformed thumbs → no pick (no throw)', () => {
+    const o = obsOf([rec(1, 1, 6, [6, 7, 8])], { myRole: 'percival', currentLeader: 'P5', failCount: 1 });
+    expect(percivalFlowPick(DEFAULT_AGENT_TUNING, { ...o, knownWizards: undefined })).toBeNull();
+    expect(percivalFlowPick(DEFAULT_AGENT_TUNING, { ...o, knownWizards: ['P2', 'P2'] })).toBeNull();
+    expect(percivalFlowPick(DEFAULT_AGENT_TUNING, { ...o, knownWizards: ['P2', 'P42'] })).toBeNull();
+    expect(percivalFlowLeadApplies(DEFAULT_AGENT_TUNING, { ...o, knownWizards: ['P2', 'P2'] })).toBe(false);
   });
 });
 

@@ -19,8 +19,9 @@
  *   - 第 1 步的舊寫法與變體（給校正腳本對照用）：quickAny（任何更早的隊外白）、ingratOld（O 不必接在 A 後面、可以帶到我）、
  *     ingratExcl（只看「坐過 A 的隊卻不帶 A」）、stackNarrow（三個都紅）。
  * 派西的梅林資訊（兩根姆指、自己沒湖過姆指）：每個姆指世界裡，把那根姆指自己上隊的提議當梅林資訊——隊乾淨 1；一個紅而且不是另一根姆指
- * （可能是看不到的莫德雷德）1/紅人數；其他（含姆指派姆指）ε。各姆指世界的總量不變；姆指的分法再加 κ·ln(c_A / c_B)
- * （c = 照梅林讀之後留下的比例；沒派過自己的姆指 0.5）。「沒帶到的人＝梅林在說是壞人」「姆指派了姆指 → 他不可能是梅林」
+ * （可能是看不到的莫德雷德：另一根姆指以外的紅裡選一個）1/(紅人數 − 1)；其他（含姆指派姆指）ε。各姆指世界的總量不變（世界內 ^γ）；
+ * 姆指的分法再加 κ·ln(c_A / c_B)，c = 每一次提議的係數各自除以「隊員亂選時的期望值」之後、在那根姆指的世界裡的平均
+ * （2026-12-11 審查 #2：沒派過自己的姆指 c = 1 中性；提議次數、隊伍大小不再讓 c 變小）。「沒帶到的人＝梅林在說是壞人」「姆指派了姆指 → 他不可能是梅林」
  *
  * 這個檔案只做純計算（不讀 BayesBelief，避免循環 import）；掛點在 `BayesBelief.posterior` 最外層。
  */
@@ -65,11 +66,13 @@ export interface MerlinInfoParams1210 { eps: number; kappa: number; temper: numb
 /** Edward 第 1 步（牌譜校正的界線：ε 不低於、κ 和 γ 不高於）。 */
 export const EDWARD_MERLIN_INFO_1210: Readonly<MerlinInfoParams1210> = { eps: 0.03, kappa: 3, temper: 1 };
 /**
- * 現在用的參數（牌譜校正後，2026-12-11；2181 個派西決策點，格點找真實紅方集合的對數概似最大）：ε 0.03（格點下限＝Edward）、
- * γ 0.3 [0.3, 0.5]、κ 0.4 [0.3, 0.5]；比不用梅林資訊多 118.6 [98.0, 143.2]（Edward 的 γ 1、κ 3 反而少 666）。
- * 真實牌譜裡姆指派姆指的那根是梅林 88/507（17%），不是「不可能」；有效倍率 ε^κ ≈ 0.25 和這個比例對得上。
+ * 現在用的參數（牌譜校正後；2181 個派西決策點，格點找真實紅方集合的對數概似最大）。
+ * 2026-12-11 第 2 版（審查 #2：一致性改成每一次提議各自除以「隊員亂選時的期望值」、沒派過自己的姆指 = 1；莫德雷德 1/(紅人數 − 1)）重新校正：
+ * ε 0.03（格點下限＝Edward）、γ 0.5 [0.5, 0.5]、κ 0.4 [0.3, 0.5]；比不用梅林資訊多 136.3 [111.3, 162.9]
+ * （第 1 版的寫法最佳是 118.6；Edward 的 γ 1、κ 3 反而少 627.5）。
+ * 真實牌譜裡姆指派姆指的那根是梅林 88/507（17%），不是「不可能」。
  */
-export const MERLIN_INFO_1210: Readonly<MerlinInfoParams1210> = { eps: 0.03, kappa: 0.4, temper: 0.3 };
+export const MERLIN_INFO_1210: Readonly<MerlinInfoParams1210> = { eps: 0.03, kappa: 0.4, temper: 0.5 };
 /** 舊名字（測試、腳本用）。 */
 export const MERLIN_INFO_EPS_1210 = MERLIN_INFO_1210.eps;
 export const MERLIN_INFO_KAPPA_1210 = MERLIN_INFO_1210.kappa;
@@ -78,22 +81,27 @@ export const MERLIN_INFO_KAPPA_1210 = MERLIN_INFO_1210.kappa;
 export const FLOW_ROUNDS_1210 = 2;
 
 export interface FlowReadCfg {
-  /** 位元 1 = 挑隊、位元 2 = 投票。 */
-  phases: number;
-  /** 忠臣視角的資訊流各項。 */
-  terms: boolean;
-  /** 派西的梅林資訊。 */
-  merlinInfo: boolean;
+  /** 忠臣視角的資訊流各項（`flowRead1210`）讀哪些階段：位元 1 = 挑隊、位元 2 = 投票；0 = 不讀。 */
+  termPhases: number;
+  /** 派西的梅林資訊（`percivalMerlinInfo`）讀哪些階段（同上；自己的階段，不跟著 `termPhases`——審查 #1）。 */
+  merlinPhases: number;
 }
 
-/** 這個決定要不要讀（藍方忠臣／派西、10 人局、對的階段；梅林、紅方、公開忠臣視角都不動）。 */
-export function flowReadApplies(cfg: FlowReadCfg | undefined, obs: PlayerObservation): boolean {
-  if (!cfg || !(cfg.terms || cfg.merlinInfo)) return false;
-  if ((obs.seatTeam ?? obs.myTeam) !== 'good' || obs.redLoyalView === true || obs.publicLoyalView === true) return false;
-  if (obs.myRole !== 'loyal' && obs.myRole !== 'percival') return false;
-  if (obs.allPlayerIds.length !== 10) return false;
+/** 這個決定兩部分各要不要讀（藍方忠臣／派西、10 人局、各自的階段；梅林、紅方、公開忠臣視角都不動）。 */
+export function flowReadParts(cfg: FlowReadCfg | undefined, obs: PlayerObservation): { terms: boolean; merlinInfo: boolean } {
+  const none = { terms: false, merlinInfo: false };
+  if (!cfg || !((cfg.termPhases ?? 0) > 0 || (cfg.merlinPhases ?? 0) > 0)) return none;
+  if ((obs.seatTeam ?? obs.myTeam) !== 'good' || obs.redLoyalView === true || obs.publicLoyalView === true) return none;
+  if (obs.myRole !== 'loyal' && obs.myRole !== 'percival') return none;
+  if ((obs.allPlayerIds ?? []).length !== 10) return none;
   const bit = obs.gamePhase === 'team_select' ? 1 : obs.gamePhase === 'team_vote' ? 2 : 0;
-  return (cfg.phases & bit) !== 0;
+  return { terms: ((cfg.termPhases ?? 0) & bit) !== 0, merlinInfo: ((cfg.merlinPhases ?? 0) & bit) !== 0 };
+}
+
+/** 這個決定要不要讀（兩部分任一）。 */
+export function flowReadApplies(cfg: FlowReadCfg | undefined, obs: PlayerObservation): boolean {
+  const p = flowReadParts(cfg, obs);
+  return p.terms || p.merlinInfo;
 }
 
 /** 讀進來的提議：第 1–2 局、非強制。 */
@@ -245,7 +253,7 @@ export function flowFeatures1210(
   });
   // T6（派西）：姆指 t 是梅林的世界裡，藍隊長 L 帶 t，而之前帶過 t 的隊長（不是 t）全是紅（不能有我）。
   const grounds: { t: number; lb: number; before: number }[] = [];
-  if (thumbs.length === 2) {
+  if (thumbs.length === 2 && thumbs[0] !== thumbs[1]) {
     for (const t of thumbs) {
       vh.forEach((v, j) => {
         if (v.leader === me || v.leader === t || !v.team.includes(t)) return;
@@ -310,13 +318,49 @@ export function merlinInfoApplies1210(obs: PlayerObservation): boolean {
   return true;
 }
 
-/** 派西梅林資訊的結果：新權重、兩根姆指的一致性 c、姆指分法前後。null = 沒觸發（兩根都沒派過自己）。 */
+/** 派西梅林資訊的結果：新權重、兩根姆指的一致性 c、姆指分法前後。null = 沒觸發（兩根都沒派過自己）或數字不正常。 */
 export interface MerlinInfo1210 {
   wts: number[];
+  /** 兩根姆指各自的一致性：照梅林讀的概似 ÷ 沒資訊的基準（每一次提議各自除；沒派過自己 = 1，中性）。 */
   consistency: [number, number];
   pFirstBefore: number;
   pFirstAfter: number;
 }
+
+/** C(n, k)（小數字，直接乘）。 */
+function choose(n: number, k: number): number {
+  if (k < 0 || n < 0 || k > n) return 0;
+  let r = 1;
+  for (let i = 1; i <= k; i++) r = (r * (n - k + i)) / i;
+  return r;
+}
+
+/**
+ * 沒資訊的基準（2026-12-11 審查 #2）：梅林 M 的隊裡另外 size − 1 人從其他 n − 1 個座位亂選（其中 K 紅、一個是另一根姆指）時，
+ * 梅林讀法係數的期望值——隊乾淨 1；一紅、不是另一根姆指 1/(K − 1)（莫德雷德是另一根姆指以外 K − 1 個紅裡的一個）；其他 ε。
+ * 每一次提議的證據 = 係數 ÷ 這個基準：提議次數多、隊伍大的姆指不會因為「乘了比較多個小於 1 的數」吃虧，沒派過自己的姆指 = 1（中性）。
+ */
+export function merlinInfoBaseline1210(size: number, n: number, K: number, eps: number): number {
+  const N = n - 1;
+  const k = size - 1;
+  if (k <= 0 || N <= 0) return 1;
+  const all = choose(N, k);
+  if (!(all > 0)) return 1;
+  const p0 = choose(N - K, k) / all;
+  const p1 = (Math.max(0, K - 1) * choose(N - K, k - 1)) / all;
+  const b = p0 + p1 / Math.max(1, K - 1) + Math.max(0, 1 - p0 - p1) * eps;
+  return b > 0 && Number.isFinite(b) ? b : 1;
+}
+
+/** 數值穩定的 [1/(1 + e^(−z)), 1/(1 + e^z)]（z 很大時小的那一邊不會變成 1 − 1 = 0）。 */
+function sigmoidPair(z: number): [number, number] {
+  if (z >= 0) { const e = Math.exp(-z); return [1 / (1 + e), e / (1 + e)]; }
+  const e = Math.exp(z);
+  return [e / (1 + e), 1 / (1 + e)];
+}
+
+/** 一致性取對數時的下限（ε = 0 而且整類都不一致時不會變成 −∞／NaN）。 */
+const MERLIN_INFO_C_FLOOR = 1e-300;
 
 export function percivalMerlinInfo1210(
   obs: PlayerObservation,
@@ -326,51 +370,79 @@ export function percivalMerlinInfo1210(
   params: MerlinInfoParams1210 = MERLIN_INFO_1210,
 ): MerlinInfo1210 | null {
   const thumbs = obs.knownWizards ?? [];
-  if (thumbs.length !== 2 || worlds.length === 0) return null;
+  if (thumbs.length !== 2 || thumbs[0] === thumbs[1] || worlds.length === 0 || wts.length !== worlds.length) return null;
+  if (!wts.every((x) => Number.isFinite(x) && x >= 0)) return null;
+  const eps = Number.isFinite(params.eps) ? Math.min(1, Math.max(0, params.eps)) : 0;
+  const kappa = Number.isFinite(params.kappa) ? Math.max(0, params.kappa) : 0;
+  const temper = Number.isFinite(params.temper) ? Math.max(0, params.temper) : 0;
   const [A, B] = thumbs;
   const ba = bitOf(A);
   const bb = bitOf(B);
-  const own = (t: string): VoteRecord[] => (obs.voteHistory ?? []).filter((v) => v.attempt < 5 && v.leader === t && v.team.includes(t));
+  if (ba === 0 || bb === 0 || ba === bb) return null;
+  const n = obs.allPlayerIds.length;
+  const own = (t: string): VoteRecord[] => (obs.voteHistory ?? []).filter((v) => v.attempt < 5 && v.leader === t && Array.isArray(v.team) && v.team.includes(t));
   const props: Record<string, VoteRecord[]> = { [A]: own(A), [B]: own(B) };
   if (props[A].length === 0 && props[B].length === 0) return null;
   const merlinOf = (w: number): string | null => ((w & ba) === 0 && (w & bb) !== 0 ? A : (w & bb) === 0 && (w & ba) !== 0 ? B : null);
-  const f = worlds.map((w) => {
+  const teams: Record<string, { mask: number; size: number; other: boolean }[]> = {};
+  for (const t of [A, B]) {
+    const other = t === A ? B : A;
+    teams[t] = props[t].map((v) => { let m = 0; for (const id of v.team) m |= bitOf(id); return { mask: m, size: v.team.length, other: v.team.includes(other) }; });
+  }
+  const baseCache = new Map<string, number>();
+  const baseline = (size: number, K: number): number => {
+    const key = `${size}|${K}`;
+    let b = baseCache.get(key);
+    if (b === undefined) { b = merlinInfoBaseline1210(size, n, K, eps); baseCache.set(key, b); }
+    return b;
+  };
+  // f = 梅林讀法的係數（世界內重分配用）；r = 每一次提議各自除以沒資訊的基準之後的乘積（姆指分法的一致性用）。
+  const f: number[] = new Array<number>(worlds.length).fill(1);
+  const r: number[] = new Array<number>(worlds.length).fill(1);
+  worlds.forEach((w, i) => {
     const M = merlinOf(w);
-    if (!M) return 1;
-    const other = M === A ? B : A;
+    if (!M) return;
+    const K = pop(w);
     let x = 1;
-    for (const v of props[M]) {
-      let mask = 0;
-      for (const id of v.team) mask |= bitOf(id);
-      const reds = pop(w & mask);
-      if (reds === 0) continue;
-      x *= reds === 1 && !v.team.includes(other) ? 1 / Math.max(1, pop(w)) : params.eps;
+    let y = 1;
+    for (const v of teams[M]) {
+      const reds = pop(w & v.mask);
+      const k = reds === 0 ? 1 : reds === 1 && !v.other ? 1 / Math.max(1, K - 1) : eps;
+      x *= k;
+      y *= k / baseline(v.size, K);
     }
-    return x;
+    f[i] = x;
+    r[i] = y;
   });
-  // 世界內的重分配用 f^γ（γ = temper；姆指分法的一致性 c 用原本的 f）。
-  const ft = params.temper === 1 ? f : f.map((x) => x ** params.temper);
+  // 世界內的重分配用 f^γ（γ = temper；每一類總量不變，基準在同一類裡是同一個常數，約掉）。
+  const ft = temper === 1 ? f : f.map((x) => (temper === 0 ? 1 : x > 0 ? x ** temper : 0));
   const out = [...wts];
   const c: Record<string, number> = {};
   for (const t of [A, B]) {
-    const cls = worlds.map((w) => merlinOf(w) === t);
     let mass = 0;
     let rmass = 0;
     let tmass = 0;
-    worlds.forEach((_, i) => { if (cls[i]) { mass += wts[i]; rmass += wts[i] * f[i]; tmass += wts[i] * ft[i]; } });
-    c[t] = props[t].length > 0 && mass > 0 ? rmass / mass : 0.5;
-    if (tmass > 0) worlds.forEach((_, i) => { if (cls[i]) out[i] = (wts[i] * ft[i] * mass) / tmass; });
+    const idx: number[] = [];
+    worlds.forEach((w, i) => { if (merlinOf(w) === t) { idx.push(i); mass += wts[i]; rmass += wts[i] * r[i]; tmass += wts[i] * ft[i]; } });
+    c[t] = props[t].length > 0 && mass > 0 ? rmass / mass : 1;
+    if (tmass > 0 && mass > 0) for (const i of idx) out[i] = (wts[i] * ft[i] * mass) / tmass;
   }
   let pA = 0;
   let pB = 0;
   worlds.forEach((w, i) => { const M = merlinOf(w); if (M === A) pA += out[i]; else if (M === B) pB += out[i]; });
   const tot = pA + pB;
-  if (!(pA > 0 && pB > 0)) return { wts: out, consistency: [c[A], c[B]], pFirstBefore: tot > 0 ? pA / tot : 0.5, pFirstAfter: tot > 0 ? pA / tot : 0.5 };
-  const p0 = pA / tot;
-  const z = Math.log(p0 / (1 - p0)) + params.kappa * Math.log(c[A] / c[B]);
-  const q = 1 / (1 + Math.exp(-z));
+  const p0 = tot > 0 ? pA / tot : 0.5;
+  const consistency: [number, number] = [c[A], c[B]];
+  if (!(pA > 0 && pB > 0) || kappa === 0 || c[A] === c[B]) {
+    return out.every(Number.isFinite) ? { wts: out, consistency, pFirstBefore: p0, pFirstAfter: p0 } : null;
+  }
+  // 先驗的對數勝算直接用 ln pA − ln pB（不經過 p0 / (1 − p0)）；一致性有下限。
+  const z = Math.log(pA) - Math.log(pB) + kappa * (Math.log(Math.max(MERLIN_INFO_C_FLOOR, c[A])) - Math.log(Math.max(MERLIN_INFO_C_FLOOR, c[B])));
+  if (!Number.isFinite(z)) return null;
+  const [q, q1] = sigmoidPair(z);
   const fa = (q * tot) / pA;
-  const fb = ((1 - q) * tot) / pB;
+  const fb = (q1 * tot) / pB;
   const final = out.map((x, i) => { const M = merlinOf(worlds[i]); return M === A ? x * fa : M === B ? x * fb : x; });
-  return { wts: final, consistency: [c[A], c[B]], pFirstBefore: p0, pFirstAfter: q };
+  if (!final.every(Number.isFinite)) return null;
+  return { wts: final, consistency, pFirstBefore: p0, pFirstAfter: q };
 }

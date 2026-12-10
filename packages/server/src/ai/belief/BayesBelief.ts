@@ -43,7 +43,7 @@ import { dm89Applies, dm89Cfg, dm89Log, dm89Pre, dm89RedLakeEvil, type DM89Cfg }
 import { ml90Applies, ml90Cfg, ml90Key, ml90Weights, type Ml90Cfg } from '../Round90';
 import { bite96, biteLog96 } from './bite96';
 // 2026-12-10 派西校正（`flowRead1210`、`percivalMerlinInfo`）：純計算，不讀這個檔案。
-import { flowLogs1210, flowReadApplies, merlinInfoApplies1210, percivalMerlinInfo1210, type FlowReadCfg } from './flowRead1210';
+import { flowLogs1210, flowReadApplies, flowReadParts, merlinInfoApplies1210, percivalMerlinInfo1210, type FlowReadCfg } from './flowRead1210';
 
 interface Table {
   vote: Record<string, [number, number]>;
@@ -736,7 +736,7 @@ function posterior(obs: PlayerObservation, opts: Readonly<BayesOptions>): Poster
     const base = posterior(obs, { ...opts, flowRead: undefined });
     let store = ownViewCache.get(base);
     if (!store) { store = new Map(); ownViewCache.set(base, store); }
-    const key = `fr|${cfg.phases}|${cfg.terms ? 1 : 0}${cfg.merlinInfo ? 1 : 0}`;
+    const key = `fr|${cfg.termPhases}|${cfg.merlinPhases}`;
     const hit = store.get(key);
     if (hit) return hit;
     const out = flowReadPosterior(obs, base, cfg);
@@ -883,31 +883,39 @@ function thumbRead39Posterior(obs: PlayerObservation, base: Posterior, blend74?:
   return tot > 0 ? { ...base, wts: raw.map((x) => x / tot) } : base;
 }
 
-/** 2026-12-10：`base` 乘上資訊流各項（`terms`），派西再疊梅林資訊（`merlinInfo`）；都沒觸發就回傳 `base` 本身（`flowReadFired` 靠這個）。 */
+/** 2026-12-11（審查 #5）：權重真的動到才算「改到」（正規化後逐一比，容許誤差）。 */
+export const FLOW_READ_CHANGE_TOL = 1e-9;
+
+/** 2026-12-10：`base` 乘上資訊流各項（`terms`），派西再疊梅林資訊（`merlinInfo`）；兩部分各自看階段。權重沒有真的動到就回傳 `base` 本身（`flowReadFired` 靠這個）。 */
 function flowReadPosterior(obs: PlayerObservation, base: Posterior, cfg: FlowReadCfg): Posterior {
   if (base.worlds.length === 0) return base;
+  const parts = flowReadParts(cfg, obs);
   const percival = obs.myRole === 'percival' && (obs.knownWizards ?? []).length === 2;
   let wts: number[] = base.wts;
-  let changed = false;
-  if (cfg.terms) {
+  if (parts.terms) {
     const lp = flowLogs1210(obs, base.worlds, base.bitOf, percival ? obs.knownWizards ?? [] : []);
     if (lp) {
-      const raw = base.wts.map((x, i) => x * Math.exp(lp[i]));
+      // 對數權重減掉最大值再取 exp（不會溢位）。
+      const mx = Math.max(...lp.filter(Number.isFinite));
+      const raw = base.wts.map((x, i) => (Number.isFinite(lp[i]) ? x * Math.exp(lp[i] - mx) : 0));
       const tot = raw.reduce((a, b) => a + b, 0);
-      if (tot > 0) { wts = raw.map((x) => x / tot); changed = true; }
+      if (tot > 0 && Number.isFinite(tot)) wts = raw.map((x) => x / tot);
     }
   }
-  if (cfg.merlinInfo && percival && merlinInfoApplies1210(obs)) {
+  if (parts.merlinInfo && percival && merlinInfoApplies1210(obs)) {
     const mi = percivalMerlinInfo1210(obs, base.worlds, wts, base.bitOf);
     if (mi) {
       const tot = mi.wts.reduce((a, b) => a + b, 0);
-      if (tot > 0) { wts = mi.wts.map((x) => x / tot); changed = true; }
+      if (tot > 0 && Number.isFinite(tot)) wts = mi.wts.map((x) => x / tot);
     }
   }
+  if (wts === base.wts) return base;
+  const btot = base.wts.reduce((a, b) => a + b, 0);
+  const changed = wts.some((x, i) => Math.abs(x - (btot > 0 ? base.wts[i] / btot : base.wts[i])) > FLOW_READ_CHANGE_TOL);
   return changed ? { ...base, wts } : base;
 }
 
-/** 2026-12-10：這個決定的後驗有沒有被 `flowRead1210`／`percivalMerlinInfo` 改到（`PercivalFlowLead.ts` 只在有改到時換隊）。 */
+/** 2026-12-10：這個決定的後驗有沒有被 `flowRead1210`／`percivalMerlinInfo` 真的改到（`PercivalFlowLead.ts` 只在有改到時換隊）。 */
 export function flowReadFired(obs: PlayerObservation, opts: Readonly<BayesOptions>): boolean {
   if (!opts.flowRead || !flowReadApplies(opts.flowRead, obs)) return false;
   return posterior(obs, opts) !== posterior(obs, { ...opts, flowRead: undefined });
@@ -1548,9 +1556,9 @@ export function bayesOptionsOf(t0: Readonly<Partial<AgentTuning>>): BayesOptions
     ...((t.recursiveRead92 ?? 0) > 0 ? { recursiveRead92: t.recursiveRead92 } : {}),
     ...((t.r1HideBelief92 ?? 0) > 0 ? { r1HideBelief92: t.r1HideBelief92 } : {}),
     ...(ml90Cfg(t) ? { ml90: ml90Cfg(t) } : {}),
-    // 2026-12-10 `flowRead1210`（位元 = 階段：1 挑隊、2 投票）／`percivalMerlinInfo`（只開後者時讀挑隊）。
+    // 2026-12-10 `flowRead1210`（位元 = 資訊流各項的階段：1 挑隊、2 投票）／`percivalMerlinInfo`（自己的階段：挑隊；2026-12-11 審查 #1 拆開）。
     ...((t.flowRead1210 ?? 0) > 0 || (t.percivalMerlinInfo ?? 0) > 0
-      ? { flowRead: { phases: (t.flowRead1210 ?? 0) > 0 ? t.flowRead1210 as number : 1, terms: (t.flowRead1210 ?? 0) > 0, merlinInfo: (t.percivalMerlinInfo ?? 0) > 0 } } : {}),
+      ? { flowRead: { termPhases: Math.max(0, Math.round(t.flowRead1210 ?? 0)), merlinPhases: (t.percivalMerlinInfo ?? 0) > 0 ? 1 : 0 } } : {}),
   }, t.viewpoint53 ?? 0, t.viewpointPow53 ?? 0, t.merlinLoyalStyle === true ? merlinCoverMix77(t) : null);
 }
 
