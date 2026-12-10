@@ -2026,7 +2026,7 @@ export class GameServer implements LiveSnapshotHost {
     // 統一學習資源語料層：一般房間含 AI 補位／AI 騎士時，非阻塞留存去個資學習語料
     if (Object.values(room.players).some((p) => p.isBot === true)) {
       try {
-        void recordLearningCorpus(this.withChatSignals(roomId, buildCorpusFromAiRoomGame(room, this.botKnights, { autoAssassination: autoStabbed })));
+        void recordLearningCorpus(this.withChatSignals(roomId, buildCorpusFromAiRoomGame(room, this.botKnights, { autoAssassination: autoStabbed, startedAt: startTime })));
       } catch (err) {
         console.warn('[ai-corpus] ai_room hook failed:', err instanceof Error ? err.message : 'unknown');
       }
