@@ -308,20 +308,18 @@ export class SelfPlaySchedulerController {
       this.yieldCount += 1;
       return { allowed: false, reason: 'human_rooms_active', retryMs: this.yieldRetryMs };
     }
-    const rssMb = this.getRssBytes() / (1024 * 1024);
-    if (rssMb >= this.maxRssMb) {
-      this.memoryPauses += 1;
-      this.consecutiveMemoryPauses += 1;
-      return { allowed: false, reason: 'memory_limit', retryMs: this.memoryCooldownMs };
-    }
-    // V8 heap 快滿也要停：heap 上限比 RSS 上限低的機器上，只有這一條擋得到 heap out of memory。
+    // RSS 和 V8 heap 兩個都量，任一個超過就停。heap 上限比 RSS 上限低的機器上，只有 heap 這一條擋得到 heap out of memory。
+    let rssMb = this.getRssBytes() / (1024 * 1024);
     let heapPct = heapUsedPct(this.getHeapStats());
-    // used_heap_size 含還沒回收的垃圾，V8 閒著不一定會自己回收（實測見 services/heapPressure.ts）。
-    // 已經連續停了幾次還是超過：叫得到完整回收就叫一次、再量一次；叫不到就照舊停著（看得到 consecutiveMemoryPauses 一直加）。
-    if (heapPct >= this.maxHeapPct && this.consecutiveMemoryPauses >= HEAP_GC_AFTER_CHECKS && this.collectGarbage()) {
+    const over = (): boolean => rssMb >= this.maxRssMb || heapPct >= this.maxHeapPct;
+    // used_heap_size 含還沒回收的垃圾，V8 閒著不一定會自己回收（實測見 services/heapPressure.ts）；那些垃圾也算在 RSS 裡。
+    // 已經連續停了幾次還是超過（不管是 RSS 還是 heap 超過）：叫得到完整回收就叫一次、兩個都再量一次；
+    // 叫不到就照舊停著（看得到 consecutiveMemoryPauses 一直加）。
+    if (over() && this.consecutiveMemoryPauses >= HEAP_GC_AFTER_CHECKS && this.collectGarbage()) {
+      rssMb = this.getRssBytes() / (1024 * 1024);
       heapPct = heapUsedPct(this.getHeapStats());
     }
-    if (heapPct >= this.maxHeapPct) {
+    if (over()) {
       this.memoryPauses += 1;
       this.consecutiveMemoryPauses += 1;
       return { allowed: false, reason: 'memory_limit', retryMs: this.memoryCooldownMs };

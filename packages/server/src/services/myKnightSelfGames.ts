@@ -368,13 +368,15 @@ async function runBatch(job: Job, run: Running): Promise<void> {
   for (let i = 1; i <= MY_KNIGHT_BATCH_SIZE; i++) {
     let waits = 0;
     // RSS 太高或 V8 heap 快滿都等（heap 上限比 RSS 上限低的機器上，只看 RSS 擋不到 heap 爆掉）。
-    // heap 已經連續等了幾次還是超過（V8 閒著不一定自己回收）：叫得到完整回收就叫一次、再量一次；叫不到就照舊等。
-    const heapHigh = (): boolean => {
-      if (!isHeapOverLimit(heapStats(), maxHeapPct)) return false;
+    // 已經連續等了幾次還是超過（不管是 RSS 還是 heap；V8 閒著不一定自己回收，那些垃圾也算在 RSS 裡）：
+    // 叫得到完整回收就叫一次、兩個都再量一次；叫不到就照舊等。
+    const memoryHigh = (): boolean => {
+      const over = (): boolean => rss() >= maxRss || isHeapOverLimit(heapStats(), maxHeapPct);
+      if (!over()) return false;
       if (waits < HEAP_GC_AFTER_CHECKS || !collectGarbage()) return true;
-      return isHeapOverLimit(heapStats(), maxHeapPct);
+      return over();
     };
-    while (rss() >= maxRss || heapHigh()) {
+    while (memoryHigh()) {
       if (waits >= MY_KNIGHT_RSS_MAX_WAITS) {
         lastNote.set(job.uid, 'memory');
         console.warn('[my-knight-self] batch stopped: memory stayed high');

@@ -409,6 +409,28 @@ describe('排程：整台一次一批、看完門檻、記憶體、放慢', () =
     expect(await history.listMyKnightSelf(history.ownerKeyOf('uid-alice'))).toHaveLength(10);
   });
 
+  it('RSS 卡在門檻上（heap 沒超過）：等兩次還是太高，一樣叫一次回收、再量，接著打', async () => {
+    const MB = 1024 * 1024;
+    let garbageMb = 150;
+    let gcRuns = 0;
+    const sleeps: number[] = [];
+    const { app, history } = setup({
+      // 250MB + 150MB 還沒回收的垃圾 = 400MB >= 380MB；heap 只有 39%
+      rssBytes: () => (250 + garbageMb) * MB,
+      maxRssMb: 380,
+      maxHeapPct: 70,
+      heapStats: () => ({ usedBytes: 100 * MB, limitBytes: 259 * MB }),
+      collectGarbage: () => { gcRuns++; garbageMb = 0; return true; },
+      sleep: async (ms) => { sleeps.push(ms); },
+    });
+    await claimAndApprove(app, 'uid-alice', twoPlayerIds()[0]);
+    expect((await request(app).post('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-alice')}`)).status).toBe(202);
+    await myKnightSelfIdle();
+    expect(sleeps.filter((ms) => ms === 30_000)).toHaveLength(2);
+    expect(gcRuns).toBe(1);
+    expect(await history.listMyKnightSelf(history.ownerKeyOf('uid-alice'))).toHaveLength(10);
+  });
+
   it('V8 heap 打到一半才滿：前面打完的局留著，這一批停在這裡', async () => {
     let played = 0;
     const stuck = setup({

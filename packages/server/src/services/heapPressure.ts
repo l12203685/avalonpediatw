@@ -10,6 +10,7 @@
  *   - 垃圾是「先活著放了 150 秒以上、之後才放掉」的：停在 74% 整整 11 分鐘沒動（7 次都是，每 0.1 秒配置一點小東西也一樣）。
  * 第二種 V8 不會自己回收，所以連續 `HEAP_GC_AFTER_CHECKS` 次都超過門檻之後，有 `global.gc`（Node 用 `--expose-gc` 開）
  * 就叫一次完整回收再量一次；沒開就什麼都不做（不靠配置垃圾去逼它回收）。
+ * 超過的是 RSS 門檻也一樣叫（那些垃圾也算在 RSS 裡）：「連續幾次超過」不分是 RSS 還是 heap 超過。
  *
  * 正式機有開：`Dockerfile.server` 的 CMD 是 `node --expose-gc …`（`render.yaml` 沒有另外設啟動指令，跑的就是那一行）。
  * 有沒有生效看 `/health` 的 `selfPlay.memory.gcExposed`：true = 叫得到完整回收；false = 沒生效，heap 卡住時不會自己恢復，
