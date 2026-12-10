@@ -10,6 +10,7 @@
  */
 
 import { loneRedCard98 } from './Round98';
+import { keepCard99, rememberCard99 } from './RedKeepCard99';
 import { assassinSight71 } from './Round71';
 import { worldLineParts75 } from './Round75';
 import { softTierScores86 } from './Round86';
@@ -45,6 +46,7 @@ import { tailCleanLogRatio } from './RedRound46';
 import { derivabilityLogRatio50, LAMBDA_ASSASSIN_50, reuseSkip50 } from './Round50';
 import { DOOMED_LEAD_EPS, doomedTierCandidates, merlinSightFromAssassin, pickWithVisibleRed, tierCandidates, visibleRedEvidence, withoutReuseLeaders, missedReuseLeads, MISSED_REUSE_LOG_LR, reuseLeadLogRatio, REUSE_STACK_WEIGHTS } from './assassin/VisibleRedProposals';
 import { percivalBothThumbsReject, percivalNoThumbsR1Active, percivalR1ThumbException } from './PercivalThumbs';
+import { percivalLinesTeam, percivalLinesVote } from './PercivalLines';
 import { beliefOptionsFrom, isForcedVoteRecord, type BeliefOptions } from './belief/BeliefOptions';
 import { beliefFailCards, missionFailed } from './missionFacts';
 import {
@@ -868,7 +870,12 @@ export class HeuristicAgent implements AvalonAgent {
     return enforceIronRules(obs, this.act0(obs));
   }
 
+  /** 派西的五條線（`percivalLines`，PercivalLines.ts）：派西的提議與投票在所有層之後、鐵邏輯之前再看一次（關著：同一個動作）。 */
   private act0(obs: PlayerObservation): AgentAction {
+    return percivalLinesVote(this.tuning, obs, percivalLinesTeam(this.tuning, obs, this.act1(obs)));
+  }
+
+  private act1(obs: PlayerObservation): AgentAction {
     // Round 70 `r5Lead70` (Round70.ts): a blue leader's non-forced R5 proposal is picked with the recalibrated reading — a delegate agent
     // with the adjusted switches, its memory rebuilt from the public history (the ingestion below is idempotent). Off = this path is skipped.
     if ((this.tuning.r5Lead70 ?? 0) > 0 && r5Lead70Applies(this.tuning, obs)) {
@@ -898,13 +905,14 @@ export class HeuristicAgent implements AvalonAgent {
       const fa = createForwardAgent(this.agentId, this);
       // Round 53 `exactPick53` (Round53.ts): a loyal / Percival leader's final team → the highest P(no red) team (off by default).
       // Round 98 `overFail98c` (Round98.ts): a lone red's fail card may turn into a success when a red it cannot see may be on the team (off: unchanged).
-      return loneRedCard98(this.tuning, obs, exactPick53Team(this.tuning, obs, fa.act(obs)));
+      // `redKeepCard99` (RedKeepCard99.ts): two recognised reds on one team — the one who already played a mission keeps its card, the newcomer reads the mate's last card from the record (off: unchanged, nothing remembered).
+      return this.keptCard99(obs, loneRedCard98(this.tuning, obs, exactPick53Team(this.tuning, obs, fa.act(obs))));
     }
 
     switch (obs.gamePhase) {
       case 'team_select':  return exactPick53Team(this.tuning, obs, this.selectTeam(obs));
       case 'team_vote':    return this.voteOnTeam(obs);
-      case 'quest_vote':   return loneRedCard98(this.tuning, obs, this.voteOnQuest(obs));
+      case 'quest_vote':   return this.keptCard99(obs, loneRedCard98(this.tuning, obs, this.voteOnQuest(obs)));
       case 'assassination': return this.assassinate(obs);
     }
   }
@@ -2463,6 +2471,14 @@ export class HeuristicAgent implements AvalonAgent {
    * 位階法 (Edward 2026-04-24 batch 10) for the production ForwardAgent path (`AgentTuning.redRankOrder`): the
    * recognised reds' fail / success split, or null when it does not apply (blue, Oberon, switch off).
    */
+  /** `redKeepCard99`: apply the old-hand / newcomer rule to a quest card and remember the card (a wrapping agent that changes it remembers again). */
+  private keptCard99(obs: PlayerObservation, action: AgentAction): AgentAction {
+    if (!((this.tuning.redKeepCard99 ?? 0) > 0) || action.type !== 'quest_vote') return action;
+    const kept = keepCard99(this.tuning, obs, action);
+    rememberCard99(this.tuning, obs, kept);
+    return kept;
+  }
+
   redRankOrderQuestVote(obs: PlayerObservation): 'fail' | 'success' | null {
     if (obs.myTeam !== 'evil' || !EVIL_HIERARCHY_ROLES.has(obs.myRole as string)) return null;
     return this.chooseRedHierarchyVote(obs);

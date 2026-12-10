@@ -155,6 +155,10 @@ import stat
 import sys
 import tempfile
 import unicodedata
+from paipu_parser import (
+    parse_lake_cell as _paipu_parse_lake_cell,
+    parse_lake_claims as _paipu_parse_lake_claims,
+)
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from fractions import Fraction
@@ -614,13 +618,8 @@ def role_faction(role: str) -> str:
 
 
 def parse_lake(lake_str: str) -> tuple[str, str] | None:
-    if not lake_str or ">" not in lake_str:
-        return None
-    cleaned = lake_str.replace("x", "")
-    parts = cleaned.split(">")
-    if len(parts) == 2:
-        return (parts[0].strip(), parts[1].strip())
-    return None
+    """Delegate to single SSoT ``paipu_parser.parse_lake_cell``."""
+    return _paipu_parse_lake_cell(lake_str)
 
 
 def count_mission_fails(s: str) -> int:
@@ -5044,23 +5043,14 @@ def game_row_mistakes(g: GameRow) -> list[tuple[str, int, str]]:
 # featureStudies: L141 from the game log; caveats for the carried-over studies
 # ---------------------------------------------------------------------------
 
-_LAKE_LINE_RE = re.compile(r"^(\d)\s*>\s*(\d)(?!\d)\s*(.*)$")
 
 
 def parse_lake_claims(text: str) -> list[tuple[str, str, str]]:
     """(holder seat, target seat, claim) of every lake line of a 文字記錄, in order.
 
-    A lake line is "H>T x": x = the holder declared the target red, o = blue; no letter
-    (or ?) = no declaration recorded, claim ''. Seats are 牌譜 characters (0 = seat 10).
+    Delegates to single SSoT ``paipu_parser.parse_lake_claims``.
     """
-    out: list[tuple[str, str, str]] = []
-    for raw in re.split(r"\r\n|\r|\n", text or ""):
-        m = _LAKE_LINE_RE.match(unicodedata.normalize("NFKC", raw).strip())
-        if not m:
-            continue
-        suffix = m.group(3).strip().lower()
-        out.append((m.group(1), m.group(2), {"x": "紅", "o": "藍"}.get(suffix[:1], "") if suffix else ""))
-    return out
+    return _paipu_parse_lake_claims(text)
 
 
 def wilson_interval(hits: int, n: int, z: float = 1.959964) -> tuple[float, float]:

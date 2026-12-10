@@ -45,6 +45,30 @@ SA_SECRET_LINES = [line for line in SA_JSON.splitlines() if "private_key" in lin
 OTHER_SA_JSON = SA_JSON.replace("0123456789abcdef0123", "fedcba9876543210fedc")
 
 
+# `logs` action fixtures: a chat line, a player name and a secret must never reach the output.
+PLAYER_NAME, CHAT_TEXT, LEAKY_TOKEN = "小明", "今天要不要打", "rnd_" + "Q7" * 12
+APP_PAGE_2_START = "2026-12-09T03:46:05Z"
+
+
+def _app(ts: str, msg: str, inst: str = "srv-target-abc12", level: str = "info") -> dict:
+    return {"id": ts, "timestamp": ts, "message": msg,
+            "labels": [{"name": "instance", "value": inst}, {"name": "level", "value": level}]}
+
+
+APP_LOGS = [
+    _app("2026-12-09T03:45:00Z", f"[chat] {PLAYER_NAME}: {CHAT_TEXT}"),
+    _app("2026-12-09T03:45:01Z", "[live-state] room restored (voting, 1 human, 9 bot)"),
+    _app("2026-12-09T03:46:05Z", f"Error leaving room: TypeError: Cannot read properties of undefined (reading 'flags') "
+                                 f"player \"{PLAYER_NAME}\" key {LEAKY_TOKEN}", level="error"),
+    _app("2026-12-09T03:46:05Z", "    at GameServer.handleLeaveRoom (/app/packages/server/dist/socket/GameServer.js:3390:17)",
+         level="error"),
+    _app("2026-12-09T03:46:06Z", '{"event":"voting_resolved","rejections":7,"result":"rejected"}'),
+    _app("2026-12-09T03:46:07Z", '{"event":"voting_resolved","rejections":7,"result":"rejected"}'),
+    _app("2026-12-09T03:46:08Z", '{"event":"voting_resolved","rejections":7,"result":"rejected"}'),
+    _app("2026-12-09T03:46:30Z", "Avalon server running on port 10000", inst="srv-target-def34"),
+]
+
+
 class FakeRender:
     def __init__(self) -> None:
         self.env = dict(SECRETS, **PLAIN)
@@ -68,6 +92,8 @@ class FakeRender:
             key = urllib.parse.unquote(path.rsplit("/", 1)[1]) if path.count("/") == 4 else None
             if method == "GET" and key is None:
                 return 200, [{"cursor": k, "envVar": {"key": k, "value": v}} for k, v in self.env.items()]
+            if method == "GET" and key:
+                return (200, {"key": key, "value": self.env[key]}) if key in self.env else (404, {"message": "not found"})
             if method == "PUT" and key:
                 if body["value"] == REJECTED_VALUE:
                     return 400, {"message": f"invalid value {body['value']} for {key}"}
@@ -86,7 +112,22 @@ class FakeRender:
             return 202, None
         if method == "GET" and path == "/logs":
             assert query["ownerId"] == [OWNER] and query["resource"] == [TARGET_ID], query
+            if query.get("type") == ["app"]:  # `logs` action: two pages
+                if query["startTime"] == [APP_PAGE_2_START]:
+                    return 200, {"hasMore": False, "logs": APP_LOGS[2:]}
+                return 200, {"hasMore": True, "nextStartTime": APP_PAGE_2_START,
+                             "nextEndTime": query["endTime"][0], "logs": APP_LOGS[:2]}
             return 200, {"hasMore": False, "logs": self.logs}
+        if method == "GET" and path == "/metrics/memory":
+            assert query["startTime"][0].endswith("Z"), query  # Z, not +00:00
+            return 200, [{"labels": [{"field": "instance", "value": "srv-target-abc12"}], "unit": "bytes",
+                          "values": [{"timestamp": "2026-12-09T03:45:00Z", "value": 300 * 1048576},
+                                     {"timestamp": "2026-12-09T03:46:00Z", "value": 510 * 1048576}]}]
+        if method == "GET" and path == f"/services/{TARGET_ID}/events":
+            assert query["startTime"][0].endswith("Z"), query
+            return 200, [{"cursor": "e1", "event": {"id": "evt-1", "timestamp": "2026-12-09T03:46:07Z",
+                                                    "type": "server_failed",
+                                                    "details": {"reason": {"nonZeroExit": 1}}}}]
         return 404, {"message": f"unexpected {method} {path}"}
 
 
@@ -377,6 +418,118 @@ class RenderOpsTest(unittest.TestCase):
         self.assertEqual(self.fake.env["GOOGLE_SERVICE_ACCOUNT_JSON"], SA_JSON)
         self.assertNotIn("ANTHROPIC_API_KEY", self.fake.env)
         self.assert_no_values_leak(out, SA_SECRET_LINES)
+
+    def test_logs_prints_events_and_error_lines_only_scrubbed(self) -> None:
+        code, out = self.run_quiet(ops.logs, self.api, "2026-12-09T03:45:00Z", "2026-12-09T03:47:00Z")
+        self.assertEqual(code, 0)
+        self.assertTrue(all(m == "GET" for m, _ in self.fake.calls))
+        self.assertIn('server_failed {"reason": {"nonZeroExit": 1}}', out)
+        self.assertIn("[live-state] room restored (voting, 1 human, 9 bot)", out)
+        self.assertIn("(reading 'flags')", out)
+        self.assertIn("/app/packages/server/dist/socket/GameServer.js:3390:17", out)
+        self.assertIn(" i2 info Avalon server running on port 10000", out)
+        self.assertIn("app log lines in window: 8, printed (error/lifecycle only): 7, instances seen: 2", out)
+        self.assertIn("    (same line 2 more times, last 2026-12-09T03:46:08Z)", out)
+        self.assertIn("memory srv-t…bc12 (bytes): 03:45=300MB 03:46=510MB", out)
+        for leak in (PLAYER_NAME, CHAT_TEXT, LEAKY_TOKEN, "[chat]"):
+            self.assertNotIn(leak, out)
+
+    def test_logs_refuses_a_backwards_or_huge_window(self) -> None:
+        with self.assertRaises(ops.OpsError):
+            ops.logs(self.api, "2026-12-09T04:00:00Z", "2026-12-09T03:00:00Z")
+        with self.assertRaises(ops.OpsError):
+            ops.logs(self.api, "2026-12-08T00:00:00Z", "2026-12-09T03:00:00Z")
+
+    def test_main_logs_defaults_until_to_thirty_minutes(self) -> None:
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), unittest.mock.patch.dict(
+                "os.environ", {"RENDER_API_KEY": "rnd_test", "RENDER_API_BASE": self.server.base}):
+            self.assertEqual(ops.main(["logs", "--since", "2026-12-01T03:40:00Z"]), 0)
+        self.assertIn("2026-12-01T03:40:00+00:00 .. 2026-12-01T04:10:00+00:00", buf.getvalue())
+
+    def setenv_main(self, *args: str) -> tuple[int, str]:
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), unittest.mock.patch.dict(
+                "os.environ", {"RENDER_API_KEY": "rnd_test", "RENDER_API_BASE": self.server.base}):
+            code = ops.main(["setenv", "--no-wait", *args])
+        return code, buf.getvalue()
+
+    def test_setenv_sets_one_allowlisted_key_via_single_var_endpoint_and_deploys(self) -> None:
+        self.fake.env["SELFPLAY_ENABLED"] = "true"
+        before = dict(self.fake.env)
+        code, out = self.setenv_main("--key", "SELFPLAY_ENABLED", "--value", "false")
+        self.assertEqual(code, 0)
+        self.assertIn("SELFPLAY_ENABLED: true -> false", out)
+        self.assertEqual(self.fake.env["SELFPLAY_ENABLED"], "false")
+        self.assertEqual({k: v for k, v in self.fake.env.items() if k != "SELFPLAY_ENABLED"},
+                         {k: v for k, v in before.items() if k != "SELFPLAY_ENABLED"})
+        self.assertIn(("PUT", f"/services/{TARGET_ID}/env-vars/SELFPLAY_ENABLED"), self.fake.calls)
+        self.assertNotIn(("PUT", f"/services/{TARGET_ID}/env-vars"), self.fake.calls)
+        self.assertNotIn(("GET", f"/services/{TARGET_ID}/env-vars"), self.fake.calls)  # never lists all values
+        self.assertIn(("POST", f"/services/{TARGET_ID}/deploys"), self.fake.calls)
+
+    def test_setenv_no_other_env_value_is_printed(self) -> None:
+        self.fake.env["SELFPLAY_ENABLED"] = "yes"
+        _, out = self.setenv_main("--key", "SELFPLAY_ENABLED", "--value", "no")
+        self.assertIn("SELFPLAY_ENABLED: yes -> no", out)
+        for v in list(SECRETS.values()) + list(PLAIN.values()):
+            self.assertNotIn(v, out)
+
+    def test_setenv_no_deploy_skips_deploy(self) -> None:
+        code, out = self.setenv_main("--key", "SELFPLAY_MAX_GAMES_PER_HOUR", "--value", "10", "--no-deploy")
+        self.assertEqual(code, 0)
+        self.assertIn("(unset) -> 10", out)
+        self.assertEqual(self.fake.env["SELFPLAY_MAX_GAMES_PER_HOUR"], "10")
+        self.assertNotIn(("POST", f"/services/{TARGET_ID}/deploys"), self.fake.calls)
+
+    def test_setenv_unset_deletes_only_that_key(self) -> None:
+        self.fake.env["SELFPLAY_ENABLED"] = "false"
+        code, out = self.setenv_main("--key", "SELFPLAY_ENABLED", "--unset")
+        self.assertEqual(code, 0)
+        self.assertIn("SELFPLAY_ENABLED: false -> (unset)", out)
+        self.assertNotIn("SELFPLAY_ENABLED", self.fake.env)
+        self.assertIn("JWT_SECRET", self.fake.env)
+        self.assertIn(("DELETE", f"/services/{TARGET_ID}/env-vars/SELFPLAY_ENABLED"), self.fake.calls)
+
+    def test_setenv_unchanged_value_does_nothing(self) -> None:
+        self.fake.env["SELFPLAY_ENABLED"] = "false"
+        code, out = self.setenv_main("--key", "SELFPLAY_ENABLED", "--value", "false")
+        self.assertEqual(code, 0)
+        self.assertIn("nothing to change", out)
+        self.assertFalse([c for c in self.fake.calls if c[0] in ("PUT", "DELETE", "POST")])
+
+    def test_setenv_rejects_key_not_on_allowlist(self) -> None:
+        for key in ("NODE_ENV", "PORT", "CORS_ORIGIN", "LOG_LEVEL"):
+            code, out = self.setenv_main("--key", key, "--value", "x")
+            self.assertEqual(code, 1, key)
+            self.assertIn("not in SETENV_ALLOWLIST", out)
+        self.assertFalse([c for c in self.fake.calls if c[0] in ("PUT", "DELETE", "POST")])
+
+    def test_setenv_rejects_secret_looking_key_even_if_allowlisted(self) -> None:
+        names = ("JWT_SECRET", "DISCORD_BOT_TOKEN", "WEB_BASE_URL", "SOME_API_KEY", "DB_PASSWORD",
+                 "AUTH_MODE", "SENTRY_DSN", "PRIVATE_FLAG", "X_CREDENTIAL")
+        patched = dict(ops.SETENV_ALLOWLIST, **{n: "test" for n in names})
+        with unittest.mock.patch.object(ops, "SETENV_ALLOWLIST", patched):
+            for key in names:
+                code, out = self.setenv_main("--key", key.lower(), "--value", "x")
+                self.assertEqual(code, 1, key)
+                self.assertIn("refuses it", out)
+        self.assertFalse([c for c in self.fake.calls if c[0] in ("PUT", "DELETE", "POST")])
+
+    def test_setenv_allowlist_has_no_secret_looking_names(self) -> None:
+        self.assertIn("SELFPLAY_ENABLED", ops.SETENV_ALLOWLIST)
+        for key, why in ops.SETENV_ALLOWLIST.items():
+            self.assertIsNone(ops.SETENV_DENY_RE.search(key), key)
+            self.assertTrue(why)
+
+    def test_setenv_rejects_odd_values_and_bad_args(self) -> None:
+        code, out = self.setenv_main("--key", "SELFPLAY_ENABLED", "--value", "a b\nc")
+        self.assertEqual(code, 1)
+        self.assertEqual(self.fake.env.get("SELFPLAY_ENABLED"), None)
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            self.setenv_main("--key", "SELFPLAY_ENABLED")
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            self.setenv_main("--key", "SELFPLAY_ENABLED", "--value", "x", "--unset")
 
     def test_main_without_key_exits_2(self) -> None:
         buf = io.StringIO()

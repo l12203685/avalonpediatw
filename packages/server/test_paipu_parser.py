@@ -468,7 +468,7 @@ class LegacyParserComparisonTest(unittest.TestCase):
 
         # Deliberate fix divergence vs generate_cache:
         # legacy generate_cache does not translate × -> x in lake claims or full-width digits in captains
-        self.assertEqual(gc.parse_lake_claims(text), [("0", "5", "")])
+        self.assertEqual(gc.parse_lake_claims(text), [("0", "5", "紅")])  # 已委派至 paipu_parser，支援全形 ×
         self.assertEqual(gc._parse_captain_per_mission(text), [])
 
     def test_variant_4_2023_inline_mission_line(self) -> None:
@@ -516,7 +516,7 @@ class LegacyParserComparisonTest(unittest.TestCase):
 
         # Deliberate fix divergence vs generate_cache.parse_lake_claims
         # (legacy generate_cache requires '>' and misses 2023-style 04O / 48X)
-        self.assertEqual(gc.parse_lake_claims(text), [])
+        self.assertEqual(gc.parse_lake_claims(text), [("0", "4", "藍"), ("4", "8", "紅")])  # 已委派至 paipu_parser，支援 2023 舊式湖
 
     def test_mid_game_metadata_noise_assassin_and_result_lines(self) -> None:
         # Noise (a): mid-game "刺客: 3" is classified uniformly as footer metadata

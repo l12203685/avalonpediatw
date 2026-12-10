@@ -31,7 +31,7 @@
  */
 
 import type { Role } from '@avalon/shared';
-import { AVALON_CONFIG } from '@avalon/shared';
+import { AVALON_CONFIG, playerNameKey } from '@avalon/shared';
 import { EVIL_ROLES, type ReplayGame, type ReplayLake } from '../../ai/benchmark/sheetsReplay';
 import { roleKnowledge, seatOfId } from '../../ai/benchmark/replayObservation';
 import type { SimRoleChoice } from './commands';
@@ -417,6 +417,8 @@ export interface SelectRequest {
   special?: 'assassin' | 'today';
   /** `special: 'today'` 用的星期（台北，0 = 週日）。 */
   weekday?: number;
+  /** `/模擬 派西 HAO`（站長 2026-12-09）：那位玩家（題庫牌譜裡的暱稱，不分大小寫）當 `role` 的派票；要跟 `role` 一起給。 */
+  player?: string;
 }
 
 export type SelectResult =
@@ -437,6 +439,10 @@ export type SelectResult =
   | { ok: false; reason: 'no-mid'; round: number; anyAttempt?: boolean }
   | { ok: false; reason: 'no-assassin' }
   | { ok: false; reason: 'no-lake'; fails: number | null }
+  /** `/模擬 派西 HAO`：題庫裡沒有這個暱稱。 */
+  | { ok: false; reason: 'no-player' }
+  /** 有這位玩家，但他沒有當那個角色派隊、紅方沒落後的局面；`name` 是題庫裡的寫法（不是輸入的字）。 */
+  | { ok: false; reason: 'no-player-spot'; name: string; role?: SimRoleChoice }
   | { ok: false; reason: 'thin'; role: Role; seat: number; n: number; available: number[] }
   | { ok: false; reason: 'empty' };
 
@@ -496,6 +502,8 @@ export function selectExercise(
     midPool?: DecisionPool;
     assassinPool?: readonly number[];
     records?: ReadonlyMap<number, string>;
+    /** games[] 的索引 → 1～0 家的名字（seatNames.ts）。`/模擬 角色 玩家` 靠它找人。 */
+    names?: ReadonlyMap<number, readonly string[]>;
   },
   req: SelectRequest,
   rng: () => number,
@@ -540,6 +548,7 @@ export function selectExercise(
   };
 
   if (req.special === 'assassin') return assassinPick();
+  if (req.player !== undefined) return selectPlayerSpot(bank, req.player, req.role, rng, avoid);
 
   let roles: readonly Role[];
   if (req.role === 'red') roles = [pick(RED_ROLES, rng)];
@@ -625,4 +634,64 @@ export function selectExercise(
   const ref = pick(freshRefs(preferLinked(candidates, bank.records)), rng);
   const seat = bank.games[ref.game].proposals[ref.proposal].leaderSeat;
   return { ok: true, game: ref.game, seat, decision: ref.proposal };
+}
+
+// ─── 玩家題（`/模擬 派西 HAO`，站長 2026-12-09） ─────────────────────────────
+
+/**
+ * 玩家題的條件（站長：「第 n 局至少要 (n-1)/2 紅」）：第 n 局開始前打了 n-1 局，失敗的局數（紅）至少 (n-1)/2，
+ * 也就是紅方沒有落後。第 1 局都可以；第 2、3 局至少 1 紅；第 4、5 局至少 2 紅。
+ * 想改成別的解讀（例如「隊上至少幾紅」）只改這一個函式。
+ */
+export function playerSpotCondition(round: number, failsBefore: number): boolean {
+  return failsBefore * 2 >= round - 1;
+}
+
+/** 第 `round` 局開始前失敗的任務數（用 ReplayQuest.failed，不讀 result）。 */
+export function failsBeforeRound(game: Pick<SimGame, 'quests'>, round: number): number {
+  return game.quests.filter((q) => q.round < round && q.failed).length;
+}
+
+/** 玩家題的暱稱比對：不分大小寫、全半形（playerNameKey）。 */
+function sameName(a: string, b: string): boolean {
+  const ka = playerNameKey(a);
+  return ka !== '' && ka === playerNameKey(b);
+}
+
+function roleMatches(choice: SimRoleChoice, role: Role): boolean {
+  if (choice === 'red') return isRed(role);
+  if (choice === 'blue') return !isRed(role);
+  return choice === role;
+}
+
+/**
+ * 那位玩家當 `choice` 角色、輪到他當隊長派隊、而且過得了 playerSpotCondition 的局面。
+ * 名字對不到題庫任何一局 → 'no-player'；有這個人但沒有符合的局面 → 'no-player-spot'（附題庫裡的寫法）。
+ */
+export function selectPlayerSpot(
+  bank: { games: readonly SimGame[]; records?: ReadonlyMap<number, string>; names?: ReadonlyMap<number, readonly string[]> },
+  player: string,
+  choice: SimRoleChoice | undefined,
+  rng: () => number,
+  avoid?: SelectAvoid,
+): SelectResult {
+  let spelled: string | null = null;
+  const refs: DecisionRef[] = [];
+  for (const [gi, names] of bank.names ?? []) {
+    const game = bank.games[gi];
+    if (!game) continue;
+    const seat = names.findIndex((n) => sameName(n, player)) + 1;
+    if (seat === 0) continue;
+    spelled ??= names[seat - 1];
+    if (choice && !roleMatches(choice, game.seatRoles[seat - 1])) continue;
+    for (const p of game.proposals) {
+      if (p.leaderSeat === seat && playerSpotCondition(p.round, failsBeforeRound(game, p.round))) refs.push({ game: gi, proposal: p.globalIndex });
+    }
+  }
+  if (spelled === null) return { ok: false, reason: 'no-player' };
+  if (refs.length === 0) return { ok: false, reason: 'no-player-spot', name: spelled, ...(choice ? { role: choice } : {}) };
+  const list = freshOnly(preferLinked(refs, bank.records), avoid, (r) => bank.games[r.game].id, (r) => spotKeyOf(bank.games[r.game].id, r.proposal));
+  const ref = pick(list, rng);
+  const p = bank.games[ref.game].proposals[ref.proposal];
+  return { ok: true, game: ref.game, seat: p.leaderSeat, decision: ref.proposal, stage: { round: p.round, attempt: p.attempt } };
 }

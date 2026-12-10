@@ -298,3 +298,23 @@ export async function aiPicks(game: SimGame, seat: number, point: AiPickPoint, o
   const out = summarizePicks(point.kind === 'assassination' ? 'assassinate' : point.kind === 'lake' ? 'lake' : 'team', samples);
   return out && knight ? { ...out, knight: knight.name } : out;
 }
+
+/**
+ * 2-5＋湖（lakeBranches.ts，2026-12-09）每個分支「AI騎士 為什麼湖這一家」：引擎的湖法（pickLakeTarget）沒有文字理由，
+ * 這裡附上同一個觀察下機器人的信念（bayesRedShare，/區間 的紅機率同一套）裡那一家是紅的機率。
+ * 拿湖的人是紅方時湖誰是為了之後的宣告，不是查陣營：回 good=false（呼叫端照這樣寫）。算不出來 → null。
+ */
+export function aiLakeReason(game: SimGame, seat: number, lake: number, target: number): { good: boolean; redShare: number | null } | null {
+  try {
+    return withSeededRandom(`${game.id}|${seat}|lake-why-${lake}`, () => {
+      const obs = decisionObservation(game, seat, { kind: 'lake', lake });
+      if (obs.myTeam !== 'good') return { good: false, redShare: null };
+      const tuning = tuningForOpponent(SIM_OPPONENT, DEFAULT_AGENT_TUNING);
+      const share = bayesRedShare(obs, bayesOptionsOf(tuning));
+      const p = share.get(seatId(target));
+      return { good: true, redShare: typeof p === 'number' && Number.isFinite(p) ? p : null };
+    });
+  } catch {
+    return null;
+  }
+}

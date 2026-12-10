@@ -4,6 +4,7 @@ import { Player, Role } from '@avalon/shared';
 import { motion, AnimatePresence } from 'framer-motion';
 import { WifiOff } from 'lucide-react';
 import { displaySeatNumber } from '../utils/seatDisplay';
+import KnightAvatar from './aiKnights/KnightAvatar';
 import {
   pickAvatarUrl,
   getLakeImage,
@@ -449,9 +450,10 @@ export default function PlayerCard({
     窄卡名字放在底部最下層，字級 10–12px，必要時換行。
     AI 標記跟在名字前方，避開座位號與紅方問號。
   */
+  // 站長 2026-12-09：這位 AI騎士 的擁有者設了頭貼 → 換成頭貼；沒設就照舊 🤖。
   const aiInline = compact && player.isBot ? (
     <span aria-label="AI 玩家" className="mr-px">
-      🤖
+      <KnightAvatar name={player.name} size={12} className="mr-px inline-block align-middle" fallback={<>🤖</>} />
     </span>
   ) : null;
   // AI騎士 的座位名（AI騎士_ED_02）卡片上省掉「AI騎士_」：卡片已經有機器人標記，窄卡才看得到後面的 ED_02；完整名字在 title。
@@ -1032,7 +1034,7 @@ export default function PlayerCard({
             className="absolute top-4 sm:top-5 left-0.5 bg-slate-900/80 border border-slate-500 rounded-full w-5 h-5 sm:w-6 sm:h-6 flex items-center justify-center pointer-events-none z-10 shadow-sm"
             aria-label="AI 玩家"
           >
-            <span className="text-[10px] sm:text-xs leading-none">🤖</span>
+            <KnightAvatar name={player.name} size={24} className="!border-0" fallback={<span className="text-[10px] sm:text-xs leading-none">🤖</span>} />
           </div>
         )}
 
