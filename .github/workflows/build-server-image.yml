@@ -6,6 +6,21 @@
 # Paths mirror render.yaml buildFilter. The weekly schedule exists because the
 # Dockerfile installs the latest pnpm from npm, so the build can break with no
 # change in this repo.
+#
+# Prebuilt image (2026-12-10, docs/RENDER_FREE_DEPLOY.md〈部署方式：GitHub 建映像〉):
+# Render's pipeline minutes ran out, so Render can no longer build from the
+# Dockerfile. On a push to main (or a manual run on main) this workflow also
+#   * pushes the booted image to GHCR as ghcr.io/l12203685/avalon-server:<sha> and :main
+#     (BUILD_HASH / BUILD_TIMESTAMP baked in, so /api/version reports the sha);
+#   * deploy job: render_ops.py check-image — while avalon-server-z6c0 still builds
+#     from git it only logs 「服務尚未切換」 and succeeds; once the owner switched the
+#     source to the image: deployGate --wait 30 → render_ops.py deploy-image --sha
+#     (waits for live, compares /api/version to sha[:12]) → /api/bots/status.
+# The weekly schedule only builds and boots: it never pushes or deploys (that would
+# restart production for no reason and cut games in progress).
+# The build can be cancelled by a newer build of the same ref (never by the schedule or
+# another branch); the deploy job queues in the `render-ops` group with Render ops and is
+# never cancelled half way.
 name: Build server image
 
 on:
@@ -30,19 +45,33 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: build-server-image
-  cancel-in-progress: true
+env:
+  IMAGE: ghcr.io/l12203685/avalon-server
 
 jobs:
   build-and-boot:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+    # Per event/ref: a newer push to main cancels an older main build (its image would be
+    # superseded anyway), but the weekly schedule or a manual run on another branch never
+    # cancels an in-flight main build (that would silently skip its push/deploy).
+    concurrency:
+      group: build-server-image-${{ github.event_name == 'schedule' && 'schedule' || github.ref }}
+      cancel-in-progress: true
+    outputs:
+      pushed: ${{ steps.push.outputs.pushed }}
     steps:
       - uses: actions/checkout@v4
 
       - name: docker build -f Dockerfile.server
-        run: docker build -f Dockerfile.server -t avalon-server:ci .
+        run: |
+          docker build -f Dockerfile.server \
+            --build-arg BUILD_HASH="${GITHUB_SHA}" \
+            --build-arg BUILD_TIMESTAMP="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            -t avalon-server:ci .
 
       - name: Boot the image like Render (PORT=10000, no bot secrets) and wait for /health
         run: |
@@ -65,7 +94,94 @@ jobs:
           fi
           cat /tmp/health.json; echo
           curl -fsS --max-time 5 http://127.0.0.1:10000/api/bots/status | head -c 1500; echo
+          version="$(curl -fsS --max-time 5 http://127.0.0.1:10000/api/version | jq -r .version)"
+          if [ "$version" != "${GITHUB_SHA:0:12}" ]; then
+            echo "::error::/api/version in the image is '$version', expected ${GITHUB_SHA:0:12} (BUILD_HASH build-arg)"
+            exit 1
+          fi
+          echo "/api/version = $version"
 
       - name: Stop container
         if: always()
         run: docker rm -f avalon >/dev/null 2>&1 || true
+
+      # Only a push to main or a manual run on main publishes; the weekly schedule and runs on
+      # other branches stop after the boot test.
+      - name: Push to GHCR (:<sha> and :main)
+        id: push
+        if: ${{ github.event_name != 'schedule' && github.ref == 'refs/heads/main' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker tag avalon-server:ci "$IMAGE:$GITHUB_SHA"
+          docker tag avalon-server:ci "$IMAGE:main"
+          docker push "$IMAGE:$GITHUB_SHA"
+          docker push "$IMAGE:main"
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+          echo "pushed $IMAGE:$GITHUB_SHA and $IMAGE:main"
+          echo "First push: if GitHub → Packages → avalon-server shows Private, the owner switches it to Public once (Render pulls without credentials)."
+
+  deploy:
+    needs: build-and-boot
+    if: ${{ needs.build-and-boot.outputs.pushed == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60   # gate up to 30 min + deploy up to 15 min + version check 5 min
+    permissions:
+      contents: read
+      actions: write      # dispatch verify-line-webhook.yml after a deploy
+    concurrency:
+      group: render-ops
+      cancel-in-progress: false
+    # RENDER_API_KEY is set only on the two render_ops.py steps (not on the offline tests,
+    # deployGate, curl or gh).
+    env:
+      PUBLIC_SERVER_URL: ${{ vars.PUBLIC_SERVER_URL || 'https://avalon-server-z6c0-cs0s.onrender.com' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Offline tests of render_ops.py
+        run: env -u PUBLIC_SERVER_URL -u RENDER_API_KEY python3 scripts/test_render_ops.py
+
+      # Read-only. While the service still builds from git, deploying with imageUrl would be
+      # refused: log 「服務尚未切換」 and end green (the image is already pushed).
+      - name: Is avalon-server-z6c0 image-backed yet? (render_ops.py check-image)
+        id: source
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: python3 scripts/render_ops.py check-image
+
+      - name: Deploy gate (wait up to 30 min for no live game to be cut)
+        if: ${{ steps.source.outputs.switched == 'true' }}
+        env:
+          DEPLOY_GATE_URL: ${{ env.PUBLIC_SERVER_URL }}
+        run: node scripts/deployGate.mjs --wait 30
+
+      - name: Deploy ${{ github.sha }} (render_ops.py deploy-image)
+        if: ${{ steps.source.outputs.switched == 'true' }}
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: python3 scripts/render_ops.py deploy-image --sha "$GITHUB_SHA"
+
+      - name: Bot status after deploy (public /api/bots/status, no secrets)
+        if: ${{ steps.source.outputs.switched == 'true' }}
+        run: |
+          curl -fsS --max-time 60 "${PUBLIC_SERVER_URL%/}/api/bots/status" \
+            | jq '{discord: {enabled: .discord.enabled, ready: .discord.ready, error: .discord.error},
+                   line: {enabled: .line.enabled, ready: .line.ready, error: .line.error,
+                          webhook: {action: .line.webhook.action, active: .line.webhook.active, verified: .line.webhook.verified}},
+                   live: (.live // {} | {safeToDeploy, blocking})}' \
+            || echo "::warning::could not read /api/bots/status"
+
+      - name: Run Verify LINE webhook
+        if: ${{ steps.source.outputs.switched == 'true' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run verify-line-webhook.yml --ref main
+
+      - name: Not switched yet
+        if: ${{ steps.source.outputs.switched != 'true' }}
+        run: |
+          echo "服務尚未切換：只推了映像 $IMAGE:$GITHUB_SHA，正式機沒動。"
+          echo "Owner: Render → avalon-server-z6c0 → Settings → Update Source → $IMAGE:main (docs/RENDER_FREE_DEPLOY.md)."

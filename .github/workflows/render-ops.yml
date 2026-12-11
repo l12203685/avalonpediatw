@@ -22,15 +22,21 @@
 # `setenv` (2026-12-09): flip ONE non-secret feature switch (env_key / env_value, or env_unset)
 # from the allowlist in render_ops.py (SETENV_ALLOWLIST), then deploy. Secret-looking names
 # are refused by the script. Shares the `render-ops` concurrency group with apply.
+# Prebuilt image (2026-12-10, docs/RENDER_FREE_DEPLOY.md〈部署方式：GitHub 建映像〉):
+# `deploy-image` deploys ghcr.io/l12203685/avalon-server:<sha> (sha = full 40-character commit;
+# build-server-image.yml pushed that tag), waits for live and checks /api/version — also the
+# rollback (give the last good sha; no build). Refused while the service still builds from git.
+# `autodeploy-off` sets autoDeployTrigger=off (stops the doomed git builds before the switch).
+# Both share the `render-ops` group with apply and with build-server-image.yml's deploy job.
 name: Render ops
 
 on:
   workflow_dispatch:
     inputs:
       action:
-        description: 'status = read-only report; apply = copy bot (and chat-export) secrets, fill LINE group id from logs, drop retired keys, deploy; logs = read-only error lines for a window; setenv = change one allowlisted non-secret switch (env_key/env_value) and deploy'
+        description: 'status = read-only report; apply = copy bot (and chat-export) secrets, fill LINE group id from logs, drop retired keys, deploy; logs = read-only error lines for a window; setenv = change one allowlisted non-secret switch (env_key/env_value) and deploy; deploy-image = deploy the GHCR image of commit `sha` (also rollback); autodeploy-off = stop git auto-deploy'
         type: choice
-        options: [status, apply, logs, setenv]
+        options: [status, apply, logs, setenv, deploy-image, autodeploy-off]
         default: status
       rotate_app_secrets:
         description: 'apply only: replace JWT_SECRET and ADMIN_SECRET with fresh random values'
@@ -61,15 +67,20 @@ on:
         description: 'setenv only: delete the variable instead of setting env_value'
         type: boolean
         default: false
+      sha:
+        description: 'deploy-image only: full 40-character commit sha whose image to deploy (ghcr.io/l12203685/avalon-server:<sha>)'
+        type: string
+        default: ''
 
 permissions:
   contents: read
 
-# status/apply share one group (apply changes Render). A pending run in a group is
-# replaced by a newer one, so each read-only `logs` run gets its own group and
-# several log pulls queued at once all run.
+# Every action that changes Render (apply, setenv, deploy-image, autodeploy-off) shares the
+# `render-ops` group with build-server-image.yml's deploy job. A pending run in a group is
+# replaced by a newer one, so the read-only `status` and `logs` each get a group of their own
+# per run: they never queue behind a deploy nor replace a pending one.
 concurrency:
-  group: ${{ inputs.action == 'logs' && format('render-ops-logs-{0}', github.run_id) || 'render-ops' }}
+  group: ${{ (inputs.action == 'logs' || inputs.action == 'status') && format('render-ops-{0}-{1}', inputs.action, github.run_id) || 'render-ops' }}
   cancel-in-progress: false
 
 jobs:
@@ -95,8 +106,14 @@ jobs:
           IN_UNTIL: ${{ inputs.until }}
           IN_ENV_KEY: ${{ inputs.env_key }}
           IN_ENV_VALUE: ${{ inputs.env_value }}
+          IN_SHA: ${{ inputs.sha }}
+          PUBLIC_SERVER_URL: ${{ vars.PUBLIC_SERVER_URL || 'https://avalon-server-z6c0-cs0s.onrender.com' }}
         run: |
           args="${{ inputs.action }}"
+          if [ "${{ inputs.action }}" = "deploy-image" ]; then
+            python3 scripts/render_ops.py deploy-image --sha "$IN_SHA"
+            exit $?
+          fi
           if [ "${{ inputs.action }}" = "logs" ]; then
             python3 scripts/render_ops.py logs --since "$IN_SINCE" --until "$IN_UNTIL"
             exit $?
@@ -115,8 +132,8 @@ jobs:
           fi
           python3 scripts/render_ops.py $args
 
-      - name: Bot status after apply (public /api/bots/status, no secrets)
-        if: ${{ inputs.action == 'apply' }}
+      - name: Bot status after apply / deploy-image (public /api/bots/status, no secrets)
+        if: ${{ inputs.action == 'apply' || inputs.action == 'deploy-image' }}
         run: |
           url="${{ vars.PUBLIC_SERVER_URL || 'https://avalon-server-z6c0-cs0s.onrender.com' }}"
           sleep 20
