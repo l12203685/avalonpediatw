@@ -12,11 +12,11 @@
  *   1. rat（隊長合理度）：同一個座位、同樣的公開紀錄，忠臣隊長會不會這樣派（`Round50` 的不合理度 d，nats）→ 隊長紅。
  *      〈延伸與修正〉§三、分類與反饋〈合理性 vs 能力〉＋〈能力者〉§能力派票（給出場上當下跟不上的資訊）＋〈能力者〉§能力者（十人局能力者六位、四位是壞人）。
  *   2. 提議是回應（〈延伸與修正〉§一、延伸、修正與尊重：反對＝修正、尊重、認同＝延伸）：
- *      - recip（不認派自己的人、轉去認對面的資訊）：B 坐過 A 的隊；之後 O 派了和 A 的隊完全不重疊的隊（O 反對 A）；B 當隊長不帶 A，卻帶 O 的隊上的人
+ *      - recip（不認派自己的人、轉去認對面的資訊；A、O、B 三次提議在同一局——中間出過任務就照任務結果讀，〈入門行動方針〉§根本性原則）：B 坐過 A 的隊；之後 O 派了和 A 的隊完全不重疊的隊（O 反對 A）；B 當隊長不帶 A，卻帶 O 的隊上的人
  *        → B 紅（照「這一桌別人有同樣機會時多常這樣做」打折：一直這樣 = 沒資訊）；recipVictim：B 紅的世界裡 A 偏藍（紅方不會這樣對隊友）。
  *        「3 不認派了自己的 1，卻抄 2 的 9」。〈延伸與修正〉§一〈修正〉（修正通常代表認為 A 或 A 派的人有壞）、〈思考原理〉§一致性。
  *      - copy（抄 = 連坐，不是背書）：recip 抄過來的人、疊上去的人 X → 隊長、X 一起紅的世界加重（抵掉「很多人選過 = 乾淨」）。
- *      - stack（疊）：L 帶的人已經被兩個以上別的隊長選過 → L 紅。「4 疊 9」。
+ *      - stack（疊）：L 帶的人在同一局已經被兩個以上別的隊長選過 → L 紅（一次提議算一次；照這一桌別人有同樣機會時多常疊打折）。「4 疊 9」。
  *        〈角色/忠臣_雜魚_平民.md〉§票多的人與不要無腦疊票（票多第一局效果很小、無腦疊票不好）＋〈視角與區間派票法〉§邏輯互斥的區間（被紅方疊票的是紅方隊友）。
  *      - snub（整隊不認）：B 坐過 A 的隊，B 的隊上一個 A 的隊員都沒有 → A、B 一紅一藍的世界加重（照這一桌多常整隊不認打折）。
  *      - keep（帶回 A 的人）：B 坐過 A 的隊、B 的隊上有 A 的隊員 → A、B 同一邊（照這一桌多常整隊不認：大家都整隊不認時帶回才有資訊）。
@@ -26,7 +26,7 @@
  *   3. 白球（〈為什麼不該亂開場外白球〉§場外白球的意義、§所謂「亂開」；〈黑白球投票〉§三、外白〈藍方〉：外白 = 贊成整個組合、反對目前的尾派）：
  *      - hostile：隊外白一支沒有我的隊 → 對我有敵意。
  *      - hostileOther（時序）：Y 先對沒有我的隊開白；之後 X 對有我、沒有 Y 的隊開白 → X 的白球是對 Y 有敵意（X 紅、Y 藍）。「3 派過 5，8 的白反而是對 0」
- *      - whiteRecip：X 坐過 A 的隊，之後隊外白一支不帶 A、帶了 A 的反對者的人的隊 → X 紅。「9 突然外白」。
+ *      - whiteRecip（同一局）：X 坐過 A 的隊，之後隊外白一支不帶 A、帶了 A 的反對者的人的隊 → X 紅。「9 突然外白」。
  *        〈能力者〉§資訊與邏輯一致性（壞人能力者前後不一：派了 0，下一家外灑時馬上外白沒有 0 的組合）。
  *      - pushedFail：隊外白一支後來出任務失敗的隊（〈入門行動方針〉§任務結果是遊戲目標，也是具體事實）。
  *   4. leaderOff（外灑洗人）：隊長自己不上、隊上也沒有我 → 隊長很可疑。「正常 5 家尾派被洗掉本來就不可能去認外灑洗人的 4」。
@@ -68,7 +68,7 @@ export const LOYAL_FLOW_LOGIC: LoyalFlowStrengths = {
 export const LOYAL_FLOW_VIEW: LoyalFlowStrengths = { ...LOYAL_FLOW_LOGIC };
 
 /** 「這一桌多常這樣做」的平滑：先驗比例 r0、先驗份量 a（桌上同樣機會的次數少時不會一下子歸零）。 */
-export const LOYAL_FLOW_TABLE_PRIOR = { recip: { r0: 0.25, a: 2 }, snub: { r0: 0.5, a: 2 }, oppose: { r0: 0.5, a: 2 } } as const;
+export const LOYAL_FLOW_TABLE_PRIOR = { recip: { r0: 0.25, a: 2 }, stack: { r0: 0.25, a: 2 }, snub: { r0: 0.5, a: 2 }, oppose: { r0: 0.5, a: 2 } } as const;
 
 export interface LoyalFlowViewCfg {
   /** 階段位元：1 = 挑隊、2 = 投票；4 = 派西也讀（沒有 4 只有忠臣）。 */
@@ -142,7 +142,7 @@ export function loyalFlowItems(obs: PlayerObservation, maxRound: number, ratD?: 
     for (let i = 0; i < j && !viol; i++) {
       const va = vh[i];
       const A = va.leader;
-      if (A === B || !va.team.includes(B)) continue;
+      if (A === B || !va.team.includes(B) || va.round !== vb.round) continue;
       for (let o = i + 1; o < j && !viol; o++) {
         const vo = vh[o];
         if (vo.leader === A || vo.leader === B || !disjoint(vo.team, va.team)) continue;
@@ -165,23 +165,38 @@ export function loyalFlowItems(obs: PlayerObservation, maxRound: number, ratD?: 
     if (r.viol.A !== me) out.push({ term: 'recipVictim', a: r.B, b: r.viol.A, mode: 'redBlue', w: f, why: `${tag(v)} ${r.B} 紅 → ${r.viol.A} 偏藍` });
   }
 
-  // 2b. copy / stack：抄對面的人（recip 抄過來的）、疊（已經被兩個以上別的隊長選過的人）→ 隊長和那個人一起紅（抵掉「很多人選過 = 乾淨」）。
+  // 2b. copy / stack：抄對面的人（recip 抄過來的）、疊（同一局已經被兩個以上別的隊長選過的人）→ 隊長和那個人一起紅（抵掉「很多人選過 = 乾淨」）。
   for (const r of recipOpp) {
     if (!r.viol) continue;
     for (const X of r.viol.copied) out.push({ term: 'copy', a: r.B, b: X, mode: 'red', w: 1, why: `${tag(vh[r.j])} ${r.B} 抄對面的 ${X}` });
   }
+  // 疊只看同一局更早的提議（〈入門行動方針〉§根本性原則 任務結果 > 派票：上一局出過任務之後大家都選那幾個人是在讀任務結果，不是疊），
+  // 一次提議只算一次，照「這一桌別人有同樣機會時多常疊」打折（常態 = 沒資訊；〈角色/忠臣_雜魚_平民.md〉§票多的人與不要無腦疊票：票多的效果很小）。
+  const stackOpp: { j: number; L: string; xs: string[]; pickers: Map<string, string[]> }[] = [];
   vh.forEach((v, j) => {
     const L = v.leader;
     if (L === me) return;
-    const earlier = vh.slice(0, j);
-    for (const X of v.team) {
+    const earlier = vh.slice(0, j).filter((q) => q.round === v.round);
+    const pickers = new Map<string, string[]>();
+    for (const X of new Set(earlier.flatMap((q) => q.team))) {
       if (X === L || X === me) continue;
-      const pickers = new Set(earlier.filter((q) => q.leader !== L && q.leader !== X && q.leader !== me && q.team.includes(X)).map((q) => q.leader));
-      if (pickers.size < 2) continue;
-      out.push({ term: 'stack', a: L, mode: 'red', w: 1, why: `${tag(v)} ${L} 疊 ${X}（${[...pickers].join(',')} 都選過）` });
-      out.push({ term: 'copy', a: L, b: X, mode: 'red', w: 1, why: `${tag(v)} ${L} 疊 ${X}` });
+      const ps = new Set(earlier.filter((q) => q.leader !== L && q.leader !== X && q.leader !== me && q.team.includes(X)).map((q) => q.leader));
+      if (ps.size >= 2) pickers.set(X, [...ps]);
     }
+    if (pickers.size === 0) return;
+    stackOpp.push({ j, L, xs: v.team.filter((X) => pickers.has(X)), pickers });
   });
+  const pk = LOYAL_FLOW_TABLE_PRIOR.stack;
+  for (const s of stackOpp) {
+    if (s.xs.length === 0) continue;
+    const others = stackOpp.filter((x) => x.L !== s.L);
+    const rate = (others.filter((x) => x.xs.length > 0).length + pk.a * pk.r0) / (others.length + pk.a);
+    const f = Math.max(0, 1 - rate);
+    if (f === 0) continue;
+    const v = vh[s.j];
+    out.push({ term: 'stack', a: s.L, mode: 'red', w: f, why: `${tag(v)} ${s.L} 疊 ${s.xs.map((X) => `${X}（${s.pickers.get(X)!.join(',')} 都選過）`).join('、')}（桌上比例 ${rate.toFixed(2)}）` });
+    for (const X of s.xs) out.push({ term: 'copy', a: s.L, b: X, mode: 'red', w: f, why: `${tag(v)} ${s.L} 疊 ${X}` });
+  }
 
   // 2c. snub：B 坐過 A 的隊，B 的隊上一個 A 的隊員都沒有（照這一桌多常這樣打折）。
   const snubOpp: { j: number; A: string; B: string; snub: boolean }[] = [];
@@ -244,7 +259,7 @@ export function loyalFlowItems(obs: PlayerObservation, maxRound: number, ratD?: 
       for (let i = 0; i < j && !hit; i++) {
         const va = vh[i];
         const A = va.leader;
-        if (A === X || !va.team.includes(X) || v.team.includes(A) || v.leader === A) continue;
+        if (A === X || va.round !== v.round || !va.team.includes(X) || v.team.includes(A) || v.leader === A) continue;
         for (let o = i + 1; o < j && !hit; o++) {
           const vo = vh[o];
           if (vo.leader === A || !disjoint(vo.team, va.team)) continue;

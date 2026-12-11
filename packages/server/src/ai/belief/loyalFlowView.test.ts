@@ -98,6 +98,13 @@ describe('loyalFlowView：每一次提議當成對前面提議的回應', () => 
     const late = { ...o, voteHistory: o.voteHistory.map((v) => ({ ...v, round: 3 })) };
     expect(loyalFlowItems(late, 2)).toEqual([]);
   });
+  it('stack／recip reset at a mission result: picking last round\'s popular players is not a stack; one stack item per proposal, table-discounted', () => {
+    // 1-1 139、1-2 239、1-3 369 過、任務 ooo；2-1 4 派 4589（9 在第 1 局被 1、2、3 選過——但中間出過任務）。
+    const o = obsOf('324089', ['139', '239', '369 1247+', 'ooo', '4589']);
+    const its = loyalFlowItems(o, 2);
+    expect(its.filter((x) => x.term === 'stack').map((x) => `${x.a}:${x.w}`)).toEqual(['P3:0.75']);
+    expect(its.filter((x) => (x.term === 'stack' || x.term === 'copy' || x.term === 'recip') && x.a === 'P4')).toEqual([]);
+  });
   it('nothing fires → null (the posterior is left alone)', () => {
     expect(loyalFlowLogs([], [1, 2, 3], () => 1)).toBeNull();
   });
