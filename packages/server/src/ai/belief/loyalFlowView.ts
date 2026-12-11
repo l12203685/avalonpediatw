@@ -38,9 +38,12 @@
  *   6. 延伸與打對立（第 53 回合 Q1，2026-12-11；〈延伸與修正〉§一〈延伸〉〈修正〉）：
  *      - extend／extendLeader：A 的隊被別人（O，B 不在 O 的隊上）完全不重疊地反對過；B 的隊帶了我、帶回 A 的人、一個 O 那邊的人都沒有
  *        → A、B 同一邊；B 偏藍（延伸前面的資訊又帶已知是好人的我）。「4 的 459 完全延伸 1 的資訊，3、2 都不信 → 合理」
+ *      - extendReject：延伸的 B 的隊上一個隊員都沒有的同一局別人的提議 = B 不信那一隊 → B 藍的世界裡那一隊的隊員偏紅（每一隊總量 1，平分；強度 = extendLeader 的 0.3）。
+ *        「不信 3 跟 3 給的資訊，也同樣不信 2 → 670 多壞」（〈視角與區間派票法〉§視角：一個人的視角就是他認定的區間）。
  *      - contra／contraPick：A 的隊單獨空下一個座位 X（X 左右兩家都在 A 的隊上：少見的選法 = A 刻意說 X 偏壞——〈視角與區間派票法〉§區間派票法
  *        切蛋糕）；之後 B 的隊和 A 的隊完全不重疊、卻帶了 X → A、B 一紅一藍；B 紅的世界裡 X 也紅（B 說 X 偏好）。
- *        「1 派 149 = 0 偏壞，2 馬上派 0 = 直接跟 1 打對立」（〈能力者〉§能力者：被察覺是能力者時高機率是壞人）。
+ *        「1 派 149 = 0 偏壞，2 馬上派 0 = 直接跟 1 打對立」（〈能力者〉§能力者：被察覺是能力者時高機率是壞人）。B 的隊帶了 A 本人時不算（帶 A = 信 A 這個人）。
+ *      recip 的「抄過來的人」不含在 O 之前自己當過隊長的人（帶他是在回應他自己的提議，不是信 O；百科〈覆盤 - 第一局模擬題〉三、第二場 4 的 148）。
  * 只讀第 1–`maxRound` 局的非強制提議；兩次提議之間的讀法（recip、stack、snub、oppose、hostileOther、whiteRecip、quick、extend、contra）都只配同一局——
  * 中間出過任務，之後的提議是在讀任務結果（〈入門行動方針〉§根本性原則：任務結果 > 派票）。
  * 觀察者自己的提議只當作被回應的對象（我知道我是藍）：我的提議不算任何人的「反對者」、不當 contra／snub／oppose 的 A。
@@ -52,7 +55,7 @@ import { missionFailed } from '../missionFacts';
 
 export const LOYAL_FLOW_TERMS = [
   'rat', 'recip', 'recipVictim', 'copy', 'stack', 'snub', 'keep', 'oppose', 'hostile', 'hostileOther', 'whiteRecip', 'pushedFail', 'leaderOff', 'quick',
-  'extend', 'extendLeader', 'contra', 'contraPick',
+  'extend', 'extendLeader', 'extendReject', 'contra', 'contraPick',
 ] as const;
 export type LoyalFlowTerm = (typeof LOYAL_FLOW_TERMS)[number];
 export type LoyalFlowStrengths = Readonly<Record<LoyalFlowTerm, number>>;
@@ -64,7 +67,7 @@ export type LoyalFlowStrengths = Readonly<Record<LoyalFlowTerm, number>>;
 export const LOYAL_FLOW_LOGIC: LoyalFlowStrengths = {
   rat: 0.5, recip: 1.1, recipVictim: 0.5, copy: 0.6, stack: 0.6, snub: 0.5, keep: 0.3, oppose: 0.3,
   hostile: 0.7, hostileOther: 0.7, whiteRecip: 1.1, pushedFail: 0.5, leaderOff: 1.5, quick: 0.9,
-  extend: 0.6, extendLeader: 0.3, contra: 0.7, contraPick: 0.5,
+  extend: 0.6, extendLeader: 0.3, extendReject: 0.3, contra: 0.7, contraPick: 0.5,
 };
 
 /** 現在用的強度：= `LOYAL_FLOW_LOGIC`（Edward 的邏輯值就過了三題 Edward 的排序，沒有再調；`docs/ai/LOYAL_VIEW.md`）。 */
@@ -163,7 +166,10 @@ export function loyalFlowItems(obs: PlayerObservation, maxRound: number, ratD?: 
         if (vo.leader === A || vo.leader === B || vo.leader === me || vo.round !== vb.round || !disjoint(vo.team, va.team)) continue;
         opp = true;
         if (vb.team.includes(A)) continue;
-        const copied = vo.team.filter((id) => id !== B && id !== me && vb.team.includes(id));
+        // 抄過來的人不含「在 O 之前自己當過隊長的人」：帶一個更早的隊長是在回應他自己的那一次提議（〈換位思考〉§二、讀別人：派票要連續讀），
+        // 不是在信 O 的資訊（百科〈覆盤 - 第一局模擬題〉三、第二場：4 的 148 帶 1 是「1 是好人、但 1 派得全錯」，不是抄 3 的 169）。
+        const earlierLeaders = new Set(vh.slice(0, o).filter((q) => q.round === vb.round).map((q) => q.leader));
+        const copied = vo.team.filter((id) => id !== B && id !== me && !earlierLeaders.has(id) && vb.team.includes(id));
         if (copied.length > 0) viol = { j, B, A, copied };
       }
     }
@@ -348,7 +354,18 @@ export function loyalFlowItems(obs: PlayerObservation, maxRound: number, ratD?: 
       extended.push(A);
       out.push({ term: 'extend', a: A, b: B, mode: 'xor', w: -1, why: `${tag(vb)} ${B} 延伸 ${A} 的資訊（不信 ${opp.map((o) => o.leader).join(',')}）` });
     }
-    if (extended.length > 0) out.push({ term: 'extendLeader', a: B, mode: 'red', w: -1, why: `${tag(vb)} ${B} 帶我、延伸 ${extended.join(',')}` });
+    if (extended.length > 0) {
+      out.push({ term: 'extendLeader', a: B, mode: 'red', w: -1, why: `${tag(vb)} ${B} 帶我、延伸 ${extended.join(',')}` });
+      // extendReject：延伸的隊長 B 的隊 = B 的視角（〈視角與區間派票法〉§視角：一個人的視角就是他認定的區間）。同一局別人的提議，B 的隊上一個他的隊員都沒有
+      // （B 自己、我、B 延伸的隊長除外）= B 不信那一隊；B 藍的世界裡那一隊的隊員偏紅（每一次被不信的提議總量 1，平分給隊員；隊長本人交給 oppose／snub）。
+      // 「4 的 459 完全延伸 1 的資訊，不信 3 跟 3 給的資訊，也同樣不信 2 → 23 至少一壞且 670 多壞」（Edward 2026-12-11 第 53 回合 Q1）。
+      for (const vo of vh.slice(0, j)) {
+        if (vo.round !== vb.round || vo.leader === B || vo.leader === me || extended.includes(vo.leader)) continue;
+        const members = vo.team.filter((id) => id !== vo.leader && id !== B && id !== me && !extended.includes(id));
+        if (members.length === 0 || members.some((id) => vb.team.includes(id))) continue;
+        for (const X of members) out.push({ term: 'extendReject', a: X, b: B, mode: 'redBlue', w: 1 / members.length, why: `${tag(vb)} ${B} 延伸 ${extended.join(',')}、不信 ${vo.leader} 的隊 → ${X} 偏紅（B 藍時）` });
+      }
+    }
   });
 
   // 6b. contra：A 單獨空下 X（左右兩家都在 A 的隊上），之後同一局 B 的隊和 A 的完全不重疊卻帶 X（每個 X 只算第一個這樣做的 B）。
@@ -360,7 +377,8 @@ export function loyalFlowItems(obs: PlayerObservation, maxRound: number, ratD?: 
       const n = ring.length;
       const gaps = ring.filter((X, k) => X !== me && !va.team.includes(X) && va.team.includes(ring[(k + n - 1) % n]) && va.team.includes(ring[(k + 1) % n]));
       for (const X of gaps) {
-        const vb = vh.slice(i + 1).find((q) => q.leader !== A && q.leader !== me && q.leader !== X && q.round === va.round && q.team.includes(X) && disjoint(q.team, va.team));
+        // B 的隊帶了 A 本人就不是在跟 A 打對立（帶 A = 信 A 這個人；百科〈覆盤 - 第一局模擬題〉三、第二場 4 的 148）。
+        const vb = vh.slice(i + 1).find((q) => q.leader !== A && q.leader !== me && q.leader !== X && q.round === va.round && q.team.includes(X) && !q.team.includes(A) && disjoint(q.team, va.team));
         if (!vb) continue;
         out.push({ term: 'contra', a: A, b: vb.leader, mode: 'xor', w: 1, why: `${tag(vb)} ${vb.leader} 帶 ${A} 單獨空下的 ${X}（打對立）` });
         out.push({ term: 'contraPick', a: vb.leader, b: X, mode: 'red', w: 1, why: `${tag(vb)} ${vb.leader} 紅 → ${X} 也紅` });

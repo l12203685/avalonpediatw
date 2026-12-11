@@ -101,6 +101,19 @@ describe('loyalFlowView：每一次提議當成對前面提議的回應', () => 
     expect(t).toContain('contraPick:P2/P10');
     expect(t).toContain('extend:P1/P4');
     expect(t).toContain('extendLeader:P4');
+    // 4 延伸 1、不信 2 的 270、3 的 346 → B（4）藍的世界裡 7、0、6 偏紅（270 的兩個隊員各 1/2、346 的 6 是 1）。
+    const rej = loyalFlowItems(Q1(), 2).filter((x) => x.term === 'extendReject').map((x) => `${x.a}/${x.b}@${x.w}`).sort();
+    expect(rej).toEqual(['P10/P4@0.5', 'P6/P4@1', 'P7/P4@0.5']);
+    // B 延伸的隊長本人不會因為坐在別人的隊上被讀成「B 不信」（每日一題 SV1Q8 第 1 局：4 的 456 延伸 2 的 260；1 的 124 上的 2 不算）。
+    const sv = loyalFlowItems(obsAs('764983', ['124', '260', '389', '456'], '5'), 2).filter((x) => x.term === 'extendReject').map((x) => `${x.a}/${x.b}@${x.w}`).sort();
+    expect(sv).toEqual(['P8/P4@0.5', 'P9/P4@0.5']);
+  });
+  it('百科 W5（679 1+／247／169 3+／148）：4 帶的 1 是更早的隊長（不是抄 3 的）、4 帶了 1 本人（不是跟 1 打對立）', () => {
+    const t = terms(obsAs('927306', ['679 1+', '247', '169 3+', '148'], '5'));
+    expect(t.filter((x) => x.startsWith('recip') || x.startsWith('copy') || x.startsWith('contra'))).toEqual([]);
+    // 對照：Spot 2 的 3 抄 2 的 9（9 沒當過隊長）照樣是 recip；Spot 3 的 4 抄 3（3 就是 O 本人，不是更早的隊長）照樣是 recip。
+    expect(terms(S2())).toContain('recip:P3');
+    expect(terms(S3())).toContain('recip:P4');
   });
   it('my own proposals are only replied to, never read as a move; rounds 3+ are not read', () => {
     const o = S2();
