@@ -256,6 +256,8 @@ function serverWith(humans: string[], timerMs: number | null = 180_000, opts: { 
     isPracticeRoom: () => opts.practice === true,
     broadcastRoomState: vi.fn(),
     commitPracticeTrace: vi.fn(),
+    // 準備好、還沒記下的決策 → 算理由的函式（GameServer 的欄位；Object.create 不跑欄位初始化，這裡補上）
+    practiceExplainPending: new WeakMap(),
     botKnights: new Map(),
     onGameEnded,
   });
@@ -482,6 +484,10 @@ describe('GameServer 真人刺客 5 分鐘沒選：照 AI 建議代刺', () => {
     expect(t.engine.submitAssassination).toHaveBeenCalledTimes(1);
     const entry = commit.mock.calls.map((c) => c[1]).find((e) => e && e.kind === 'assassinate');
     expect(entry).toMatchObject({ kind: 'assassinate', botSeat: 7, botRole: 'assassin', source: 'auto' });
+    // 理由改在空檔算（practiceExplains）：記下時理由還是空的，這裡照佇列的做法補上（commitPracticeTrace 是 mock，不會排進佇列）。
+    const pending = (t.server as unknown as { practiceExplainPending: WeakMap<object, { fill: () => object }> }).practiceExplainPending.get(entry);
+    expect(pending).toBeDefined();
+    Object.assign(entry, pending!.fill());
     expect(entry.reason).toContain('自動代刺');
     // 白話理由（局後回顧預設顯示這個）也要標明是自動代刺
     expect(entry.plain?.choice).toContain('自動代刺');

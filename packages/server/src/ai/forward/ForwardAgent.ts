@@ -84,6 +84,7 @@ import { bayesVoteCriteria, r1SpreadTeam } from '../BlueRound33';
 import { loyalFlowPickTeam } from '../BlueRound34';
 import { loyalR2ViewTeam, loyalSetPickTeam, percivalThumbSureTeam } from '../BlueRound37';
 import { bayesOptionsOf, bayesTeamClean } from '../belief/BayesBelief';
+import { linkOwnViewView } from '../belief/ownViewLink';
 import { earlyOwnTeamWhite, merlinOnTeamOwnApprove, merlinOwnWhiteNow, ownViewFirstPickTeam, percivalThumbReadTeam } from '../BlueRound38';
 import { lakeHolderBarred40, lakePairBarred } from '../BlueRound39';
 import { loyalFresh43Team } from '../BlueRound43';
@@ -332,7 +333,7 @@ export function inferRedsFromTaskFails(
 const SEAT_TEAM_VIEWS = new WeakMap<PlayerObservation, PlayerObservation>();
 function withSeatTeam(obs: PlayerObservation): PlayerObservation {
   let v = SEAT_TEAM_VIEWS.get(obs);
-  if (!v) { v = { ...obs, seatTeam: obs.myTeam }; SEAT_TEAM_VIEWS.set(obs, v); }
+  if (!v) { v = { ...obs, seatTeam: obs.myTeam }; SEAT_TEAM_VIEWS.set(obs, v); linkOwnViewView(obs, v); }
   return v;
 }
 
