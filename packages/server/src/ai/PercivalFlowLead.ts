@@ -149,6 +149,11 @@ export interface PercivalFlowPick {
   best: Partial<Record<PercivalTeamKind, PercivalScored>>;
   /** 從交集挑出來的最好的隊（沒有 = null）。 */
   bestCommon: PercivalScored | null;
+  /**
+   * 每一型「照讀法」最好的隊：拿掉 vouch × lake 的乘數（score ÷ bonus）再用同一個全序比（說明用：
+   * 選到的平滑隊是不是靠被偏藍的隊長派過／沒帶持湖的人才贏，見 `percivalFlowPlain`）。
+   */
+  bestRaw: Partial<Record<PercivalTeamKind, PercivalScored>>;
   /** 所有可以派的隊裡，整個後驗乾淨機率最高的隊（說明用：強制局的隊是不是「最有機會全是好人」）。 */
   bestWhole: PercivalScored;
   /** 被別的偏藍隊長（不含自己、姆指）派過的人。 */
@@ -170,6 +175,8 @@ function tieKey(obs: PlayerObservation, team: readonly string[]): number {
 const SCORE_TOL = 1e-12;
 /** 分數量化到 SCORE_TOL 的格子（`percivalFlowBetter` 和說明文字的「照讀法誰比較好」用同一個格子）。 */
 const scoreBucket = (x: number): number => Math.round(x / SCORE_TOL);
+/** 「照讀法」的分數：拿掉 vouch × lake 的乘數（score ÷ bonus）。 */
+const rawScoreOf = (x: Pick<PercivalScored, 'score' | 'bonus'>): number => (x.bonus > 0 ? x.score / x.bonus : x.score);
 
 /**
  * 「a 比 b 好」：分數（量化到 SCORE_TOL 的格子）高；同一格先平滑，再照雜湊，最後照隊伍字串。
@@ -380,12 +387,16 @@ export function percivalFlowPick(
   if (finite.length === 0) return null;
   const better = percivalFlowBetter(obs);
   const best: Partial<Record<PercivalTeamKind, PercivalScored>> = {};
+  const bestRaw: Partial<Record<PercivalTeamKind, PercivalScored>> = {};
+  const rawBetter = (a: PercivalScored, b: PercivalScored): boolean => better({ ...a, score: rawScoreOf(a) }, { ...b, score: rawScoreOf(b) });
   let bestCommon: PercivalScored | null = null;
   let top = finite[0];
   for (const s of finite) {
     if (better(s, top)) top = s;
     const cur = best[s.kind];
     if (!cur || better(s, cur)) best[s.kind] = s;
+    const curRaw = bestRaw[s.kind];
+    if (!curRaw || rawBetter(s, curRaw)) bestRaw[s.kind] = s;
     if (s.fromCommon && (!bestCommon || better(s, bestCommon))) bestCommon = s;
   }
   // 交集湊得滿一隊（兩個世界都還在、不是強制局）：先從交集挑（交集的資訊可信度最高）。
@@ -406,6 +417,7 @@ export function percivalFlowPick(
     worlds,
     best,
     bestCommon,
+    bestRaw,
     // 照 whole 的實際值比（不量化；Codex 第 2 輪：說明裡「最乾淨」要是嚴格的最大值），同值再照 better 的順序。
     bestWhole: finite.reduce((m, x) => (x.whole > m.whole || (x.whole === m.whole && better({ ...x, score: x.whole }, { ...m, score: m.whole })) ? x : m)),
     vouched: [...vouched],
@@ -519,15 +531,45 @@ export function percivalFlowPlain(obs: PlayerObservation, p: PercivalFlowPick): 
     // 只有這隊真的是從交集挑出來的，才說「交集夠湊滿一隊」（審查 #2c，第 2 輪）。
     // 交集的人數夠、但湊不出可以派的一隊（有人不能派）時，不說「交集湊不滿一隊」。
     // 交集湊得出一隊、但信某根姆指極化的隊更好，所以離開交集；交集外兩根都不派的這隊又比極化好（審查第 3 輪 #1a）。
-    const noRoom = p.bestCommon
-      ? '交集湊得出一隊，但信一根姆指去極化都比交集的隊好；不過交集外兩根都不派的這隊又更好'
-      : w.room ? '交集的人雖然夠，但湊不出一隊可以派的' : '交集湊不滿一隊';
+    // 讀法以外的資訊（vouch、湖）有沒有決定勝負：拿掉乘數（score ÷ bonus）後，有沒有別的隊照讀法比這隊好（同一個全序，
+    // 同分照 `percivalFlowBetter` 的順序）；有的話這隊是靠乘數贏的，照實說（和極化那邊同分的寫法一樣），不說「照偏信的比重加起來挑最好的隊」。
+    const better = percivalFlowBetter(obs);
+    const rawBetter = (a: PercivalScored, b: PercivalScored): boolean => better({ ...a, score: rawScoreOf(a) }, { ...b, score: rawScoreOf(b) });
+    const mine = p.fromCommon ? null : p.scoreOf(p.team);
+    const sameTeam = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((id) => b.includes(id));
+    const pool = [p.bestRaw.smooth, p.bestRaw.polarA, p.bestRaw.polarB, p.best.smooth, p.best.polarA, p.best.polarB, p.bestCommon ?? undefined]
+      .filter((x): x is PercivalScored => !!x && !!mine && !sameTeam(x.team, mine.team));
+    const rival = pool.reduce<PercivalScored | null>((m, x) => (!m || rawBetter(x, m) ? x : m), null);
+    const decisive = !!mine && !!rival && rawBetter(rival, mine) && mine.bonus > rival.bonus + 1e-12;
+    // 離開交集（有極化的隊分數贏過交集最好的隊）是不是也靠乘數：照讀法沒有任何極化的隊比交集的隊好。
+    const common = p.bestCommon;
+    const leftByBonus = !!common && ![p.bestRaw.polarA, p.bestRaw.polarB, p.best.polarA, p.best.polarB].some((x) => !!x && rawBetter(x, common));
+    const leave = leftByBonus
+      ? '交集湊得出一隊；照讀法交集的隊不比極化的隊差，但算進被偏藍的隊長派過的人和湖的資訊後，信一根姆指去極化的隊比交集的隊好，所以不從交集挑'
+      : '交集湊得出一隊，但信一根姆指去極化都比交集的隊好，所以不從交集挑';
+    const noCommon = w.room ? '交集的人雖然夠，但湊不出一隊可以派的' : '交集湊不滿一隊';
+    const noRoom = p.bestCommon ? `${leave}；不過交集外兩根都不派的這隊又更好` : noCommon;
+    let bonusTxt = '';
+    if (decisive && mine && rival) {
+      const ex = extraInfo(mine, rival);
+      const txt = ex.length > 0 ? ex.join('，') : '被偏藍的隊長派過的人和湖的資訊補上了差距';
+      const tie = scoreBucket(rawScoreOf(rival)) === scoreBucket(rawScoreOf(mine));
+      const rivalTxt = rival.fromCommon
+        ? `從交集挑的隊（${seatsText(obs, rival.team)}）`
+        : rival.kind === 'smooth'
+          ? `兩根都不派的另一隊（${seatsText(obs, rival.team)}）`
+          : `派${seatText(obs, rival.kind === 'polarA' ? A : B)}的隊（${seatsText(obs, rival.team)}）`;
+      const prefix = p.bestCommon ? leave : noCommon;
+      bonusTxt = `${prefix}；${rivalTxt}照讀法（兩個世界照偏信的比重${rival.kind === 'smooth' ? '' : '、扣掉派梅林的代價'}）${tie ? '和這隊一樣好' : '比這隊好一點'}，但${txt}，所以選這隊、兩根姆指都不派（平滑）`;
+    }
     pick = p.fromCommon
       ? '交集夠湊滿一隊，就從交集挑、兩根姆指都不派（平滑，兩個世界都站得住，容錯最高）'
-      : w.even
-        ? `${noRoom}；兩個世界一樣可信，兩根姆指都不派（平滑，兩邊都留容錯空間）`
-        // 分數是兩個世界照偏信的比重加起來（Codex 第 2 輪：不說「挑偏信的世界的好人」——可能為了另一個世界的容錯或 vouch／湖選了在偏信的世界比較髒的人）。
-        : `${noRoom}；把兩個世界照偏信的比重加起來挑最好的隊，不派${seatText(obs, leanT)}本人（平滑，留下認錯${seatText(obs, leanT)}的容錯空間），${seatText(obs, otherT)}也不派`;
+      : bonusTxt
+        ? bonusTxt
+        : w.even
+          ? `${noRoom}；兩個世界一樣可信，兩根姆指都不派（平滑，兩邊都留容錯空間）`
+          // 分數是兩個世界照偏信的比重加起來（Codex 第 2 輪：不說「挑偏信的世界的好人」——可能為了另一個世界的容錯或 vouch／湖選了在偏信的世界比較髒的人）。
+          : `${noRoom}；把兩個世界照偏信的比重加起來挑最好的隊，不派${seatText(obs, leanT)}本人（平滑，留下認錯${seatText(obs, leanT)}的容錯空間），${seatText(obs, otherT)}也不派`;
   } else {
     const sent = p.kind === 'polarA' ? A : B;
     const k = p.kind === 'polarA' ? 0 : 1;
@@ -537,7 +579,7 @@ export function percivalFlowPlain(obs: PlayerObservation, p: PercivalFlowPick): 
     // 其他情況照實際的比較寫（Codex 審查 Medium：不說「平滑隊在兩個世界都不夠乾淨」——平滑隊在另一個世界可能很乾淨，是偏信後加起來輸）。
     // 讀法以外的資訊（vouch、湖）有沒有決定勝負：拿掉兩隊各自的乘數（score ÷ bonus）再比（Codex 第 2 輪）。
     // 決定勝負 → 照實說「照讀法那隊比較好，但……」；只是幫了一點 → 補「（也算進：……）」；這隊反而吃虧 → 不提。
-    const rawOf = (x: PercivalScored): number => (x.bonus > 0 ? x.score / x.bonus : x.score);
+    const rawOf = rawScoreOf;
     // 照讀法（拿掉乘數）同一格 = 同分：同分時平滑先（`percivalFlowBetter`），所以這隊是靠乘數贏的——也算決定勝負（Codex 第 4 輪：
     // 原本嚴格的 < 會把同分當成「只幫了一點」，說成照讀法就贏了）。
     const vsInfo = (other: PercivalScored): { decisive: boolean; tie: boolean; helped: boolean; txt: string } => {

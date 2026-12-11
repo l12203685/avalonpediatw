@@ -874,7 +874,8 @@ export class HeuristicAgent implements AvalonAgent {
   /**
    * 派西的五條線（`percivalLines`，PercivalLines.ts）：派西的提議與投票在所有層之後、鐵邏輯之前再看一次（關著：同一個動作）。
    * 派西照資訊流挑隊（`percivalFlowLead`，PercivalFlowLead.ts；Edward 2026-12-10 Spot 2「5、9 ＋ 7」、Spot 3「2、3、5 ＋ 1」）：同一個位置，
-   * 資訊流反推／梅林資訊改到後驗時換成新後驗下最乾淨的隊。
+   * 資訊流反推／梅林資訊改到後驗時換成兩個世界分數最好的隊：W'_A × 乾淨_A × 梅林位置_A ＋ W'_B × 乾淨_B × 梅林位置_B，再乘 vouch／湖
+   * （W' = 世界權重取 β 次方再正規化，β 從交集一個人都沒有的 3 降到湊得滿一隊的 1；交集湊得滿一隊時先從交集挑；強制局 = 整個後驗的乾淨機率 × vouch／湖）。
    */
   private act0(obs: PlayerObservation): AgentAction {
     return percivalLinesVote(this.tuning, obs, percivalLinesTeam(this.tuning, obs, percivalFlowLeadTeam(this.tuning, obs, this.act1(obs))));

@@ -67,6 +67,7 @@ const SETTINGS: [string, Partial<AgentTuning> | undefined][] = [['default', unde
 const SPOT2 = ['137', '249', '359', '479'];
 const SPOT3 = ['126 0+', '249', '135 8+', '378 149+', 'oox'];
 const ch = (id: string): string => (id === 'P10' ? '0' : id.slice(1));
+const seatsOf = (team: readonly string[]): string => `${team.map((id) => Number(id.slice(1))).sort((x, y) => x - y).map((n) => (n === 10 ? 0 : n)).join('、')}家`;
 
 function scenario(roles: string, record: string[]): PlayerObservation {
   const built = buildScenario({ id: 'flow1210', cls: 'x', title: '', source: '', roles, record, ask: { kind: 'team', seat: '5' }, expect: [] } as never);
@@ -1110,6 +1111,53 @@ describe('percivalFlowLead: Codex review', () => {
     // 交集那一句也一樣。
     const tc = percivalFlowPlain(obs, { ...tie, bestCommon: tie.best.smooth }).plain;
     expect(tc).toContain('從交集挑的隊照讀法也一樣好，但');
+  });
+
+  it('Round 6: a smooth team outside the intersection that wins only because of the vouch / Lake multiplier says so; never credits the weighted read', () => {
+    // 交集湊不滿一隊（Spot 3）：派 3 的隊照讀法比這隊好一點，但那隊帶了持湖的人 → 這隊靠乘數贏。
+    const obs = { ...scenario('764953', SPOT3), currentLeader: 'P5' };
+    const p = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, obs))!;
+    expect(p.bestCommon).toBeNull();
+    const sm = p.best.smooth!;
+    const mine = p.scoreOf(sm.team)!;
+    const polar = p.best[p.kind]!;
+    expect(polar.kind).not.toBe('smooth');
+    const lakeId = polar.team.find((id) => id !== 'P5' && !mine.team.includes(id))!;
+    const rivalBonus = mine.bonus * PERCIVAL_FLOW_LAKE;
+    const rival = { ...polar, bonus: rivalBonus, score: (mine.score / mine.bonus) * 1.01 * rivalBonus };
+    expect(rival.score).toBeLessThan(mine.score);
+    const asSmooth = { ...p, team: mine.team, score: mine.score, kind: 'smooth' as const, fromCommon: false, lakeHolder: lakeId };
+    const won = { ...asSmooth, best: { ...p.best, smooth: mine, [p.kind]: rival }, bestRaw: { smooth: mine, [p.kind]: rival } };
+    const t = percivalFlowPlain(obs, won).plain;
+    const thumb = ch(p.kind === 'polarA' ? p.worlds.thumbs[0] : p.worlds.thumbs[1]);
+    expect(t).toContain(`交集湊不滿一隊；派${thumb}家的隊（`);
+    expect(t).toContain(`照讀法（兩個世界照偏信的比重、扣掉派梅林的代價）比這隊好一點，但那隊帶了持湖的${ch(lakeId)}家，所以選這隊、兩根姆指都不派（平滑）`);
+    expect(t).not.toContain('把兩個世界照偏信的比重加起來挑最好的隊');
+    // 對照：那隊照讀法沒有比較好（乘數沒有決定勝負）→ 維持照偏信的比重加起來的說法。
+    const lower = { ...polar, bonus: mine.bonus, score: mine.score * 0.99 };
+    const plainWin = percivalFlowPlain(obs, { ...asSmooth, best: { ...p.best, smooth: mine, [p.kind]: lower }, bestRaw: { smooth: mine, [p.kind]: lower } }).plain;
+    expect(plainWin).toContain('把兩個世界照偏信的比重加起來挑最好的隊');
+    expect(plainWin).not.toContain('所以選這隊');
+
+    // 交集湊得出一隊、但選了交集外的平滑隊：交集的隊照讀法比較好、只輸在持湖的人 → 也照實說。
+    const o2 = { ...scenario('634952', ['178', '278 1+', '378', '178 234569+', 'ooo']), currentLeader: 'P5' };
+    const q = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, o2))!;
+    const common = q.bestCommon!;
+    const outside = q.scoreOf(['P5', 'P1', 'P7', 'P9']) ?? q.scoreOf(['P5', 'P1', 'P7', 'P6'])!;
+    expect(outside.fromCommon).toBe(false);
+    const lake2 = common.team.find((id) => id !== 'P5' && !outside.team.includes(id))!;
+    const cBonus = outside.bonus * PERCIVAL_FLOW_LAKE;
+    const cRival = { ...common, bonus: cBonus, score: (outside.score / outside.bonus) * 1.01 * cBonus };
+    const t2 = percivalFlowPlain(o2, {
+      ...q, team: outside.team, score: outside.score, kind: 'smooth', fromCommon: false, lakeHolder: lake2,
+      // 只留這隊和交集的隊（真的挑隊裡，照讀法比這隊好的隊一定乘數比較小；這裡只比交集那一隊）。
+      bestCommon: cRival, best: { smooth: outside }, bestRaw: {},
+    }).plain;
+    expect(t2).toContain(`從交集挑的隊（${seatsOf(cRival.team)}）照讀法（兩個世界照偏信的比重）比這隊好一點，但那隊帶了持湖的${ch(lake2)}家，所以選這隊、兩根姆指都不派（平滑）`);
+    expect(t2).not.toContain('把兩個世界照偏信的比重加起來挑最好的隊');
+    // 沒有極化的隊照讀法比交集的隊好：離開交集也是靠乘數，不說「信一根姆指去極化都比交集的隊好」。
+    expect(t2).toContain('照讀法交集的隊不比極化的隊差，但算進被偏藍的隊長派過的人和湖的資訊後');
+    expect(t2).not.toContain('但信一根姆指去極化都比交集的隊好');
   });
 
   it('Low (ties): the comparison is a total order — scores 0, 0.75e-12, 1.5e-12 give the same winner in every enumeration order', () => {
