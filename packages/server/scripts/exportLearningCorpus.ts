@@ -23,6 +23,7 @@ const VALID_SOURCES: readonly LearningCorpusSource[] = [
   'practice_table',
   'ai_room',
   'sim_group',
+  'spot_quiz',
 ];
 
 function parseArgs(argv: string[]): {
@@ -102,6 +103,7 @@ async function main(): Promise<void> {
       practice_table: { records: 0, decisions: 0 },
       ai_room: { records: 0, decisions: 0 },
       sim_group: { records: 0, decisions: 0 },
+      spot_quiz: { records: 0, decisions: 0 },
     };
     let totalDecisions = 0;
     for (const r of records) {

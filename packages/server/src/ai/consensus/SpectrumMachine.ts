@@ -18,6 +18,8 @@
  *      合理的派隊、照派、正常票（跟票）都是公開資訊的瀑布，不算來源。同一個來源對同一家只算一次。
  *   4. 只有來源集合有變（或某條鐵邏輯成立：後驗 ≥ 0.999／≤ 0.001）的人才重新定格：格子 = 後驗的格子，但紅（藍）那邊
  *      「一致的來源數 − 相反的來源數」≥ 2 才能到鐵、≥ 1 才能到偏，否則中立。沒有新來源的人不換格（機率飄不會換格）。
+ *      例外（站長 2026-12-10 裁定：問「只靠任務撐住的偏格，之後的任務或湖可不可以退回中立」，答「改」）：任務結果或湖之後，偏紅（偏藍）那一邊的
+ *      來源全部是任務來源（Q:k）的人，用同一條規則重判，只准退回中立、不准升級；鐵格、結論層、鐵邏輯模組的格子不動（`machineStats.questOnlyNeutral`）。
  *   5. 連鎖推論（站長 12/05：鐵規則，轉述）：某家是鐵紅 → 回頭掃描整份紀錄，派過他、贊成過含他的隊的人各多一個紅的來源「C:他」；
  *      某家是鐵藍 → 他進鐵藍之後派隊沒放他的隊長各多一個紅的來源「N:他」（只算進鐵藍之後：否則第 1 局每一個隊長都會中，見文件）。
  *      連鎖來源是鐵規則：不看後驗——一個來源到偏紅、加上另一個獨立的紅來源（一致的 − 相反的 ≥ 2）到鐵紅。在同一個事件裡反覆做到不再變。
@@ -98,7 +100,7 @@ export interface SeatState {
 }
 
 /** 診斷計數：回溯幾次、連鎖推論推出幾個鐵紅、高層結論作廢幾條低層讀法（量測用，不影響決策）。 */
-export const machineStats = { steps: 0, backtrack: 0, chainIron: 0, overruled: 0 };
+export const machineStats = { steps: 0, backtrack: 0, chainIron: 0, overruled: 0, questOnlyNeutral: 0 };
 
 export interface BinChange { event: number; round: number; eventLabel: string; seat: string; from: SpectrumBin; to: SpectrumBin; trigger: string }
 
@@ -469,6 +471,18 @@ function step(obs: PlayerObservation, e: Ev, k: number, prevState: MachineState,
         // 模組的鐵紅／鐵藍直接定格；模組的偏紅／偏藍（連坐讀，做法 B）也直接定在那一格（是鐵邏輯推得的，不看後驗）
         if (verdict && verdict.state !== 'fact') { s.moduleBin = true; if (s.bin !== verdict.state) { setBin(s, verdict.state, `鐵邏輯模組：${verdict.reason}`); moved = true; } continue; }
         if (s.moduleBin || s.bin === 'ironRed' || s.bin === 'ironBlue') { s.moduleBin = false; setBin(s, 'neutral', '鐵邏輯模組：不再成立'); moved = true; lostIron = true; }
+      }
+      // 只靠任務撐住的偏格重新判定（站長 2026-12-10 裁定：問「只靠任務來源的偏紅／偏藍，之後的任務或湖可不可以讓它退回中立」，答「改」；
+      // 只對這個情況蓋過 12/05 的「機率飄不換格」）：事件是任務結果或湖、來源集合沒變，這一家在偏紅（偏藍）而那一邊的來源全部是任務來源（Q:k）
+      // → 用 `cappedBin` 重判，只准退回中立、不准升級。鐵格、結論層（上面已 continue）、鐵邏輯模組的格子（上面已 continue）不動。
+      // 例：遊戲 B（12/09 回報）第 2 局失敗把 0 放進偏紅（來源只有任務 2），第 3 局 ooxx 之後 6、7 家的後驗已把 0 降到 0.45／0.43，原本格子不會動。
+      if (!changedVsPrev && !changedNow && !lostIron && (e.kind === 'quest' || e.kind === 'lake') && (s.bin === 'leanRed' || s.bin === 'leanBlue')) {
+        const sideSrc = s.bin === 'leanRed' ? red : blue;
+        if (sideSrc.length > 0 && sideSrc.every((x) => x.startsWith('Q:')) && cappedBin(p, red, blue) === 'neutral') {
+          setBin(s, 'neutral', `${label}：只靠任務撐住的${SPECTRUM_LABEL[s.bin]}，重新判定退回中立（後驗 ${p.toFixed(2)}）`);
+          machineStats.questOnlyNeutral++;
+          moved = true;
+        }
       }
       if (changedVsPrev || changedNow || lostIron || (ironNow && s.bin !== (p >= IRON_LOGIC ? 'ironRed' : 'ironBlue'))) {
         let to = cappedBin(p, red, blue);

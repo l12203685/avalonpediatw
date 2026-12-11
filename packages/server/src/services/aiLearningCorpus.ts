@@ -226,6 +226,28 @@ function safeRoomRef(roomId: string): string {
   return `room:${hashChatId(roomId, 'avalon-corpus-room')}`;
 }
 
+/**
+ * 一般房間「這一局」的去個資識別。同一間房「再來一局」沿用同一個房號，紀錄 id 只看房號的話，
+ * GitHub 檔合併與記憶體緩衝都以紀錄 id 去重，前面幾局會被後一局蓋掉。
+ * - 有開局時間（GameServer 的 roomStartTimes）：房號＋開局時間雜湊（`g:`）。
+ * - 沒有（例如重啟後沒還原到）：這一局派隊、投票、任務、湖中、刺殺內容的雜湊（`f:`）。
+ * 同一局重送得到同一個值（冪等）；不含房號、玩家 id 或開局時間原文。
+ */
+export function aiRoomGameKey(room: Room, startedAt?: number): string {
+  if (typeof startedAt === 'number' && Number.isFinite(startedAt) && startedAt > 0) {
+    return `g:${hashChatId(`${room.id}:${Math.floor(startedAt)}`, 'avalon-corpus-game')}`;
+  }
+  const fingerprint = JSON.stringify([
+    room.id,
+    room.voteHistory ?? [],
+    room.questHistory ?? [],
+    room.ladyOfTheLakeHistory ?? [],
+    room.assassinTargetId ?? null,
+    room.endReason ?? null,
+  ]);
+  return `f:${hashChatId(fingerprint, 'avalon-corpus-game')}`;
+}
+
 // ── GitHub Fallback Config ──────────────────────────────────────────────────
 
 export function corpusGitHubConfig(env: NodeJS.ProcessEnv = process.env): ConceptStateRepoConfig | null {
@@ -636,7 +658,7 @@ function buildRoomDecisions(
   room: Room,
   participants: LearningCorpusParticipant[],
   seatMap: Map<string, number>,
-  /** 刺殺是伺服器替真人刺客代刺的（超過 5 分鐘未選擇）：不記成那位真人的刺殺決定。 */
+  /** 刺殺是伺服器替真人刺客代刺的（超過 5 分鐘未選擇，或斷線 3 秒後隨機刺殺）：不記成那位真人的刺殺決定。 */
   autoAssassination = false,
 ): LearningCorpusDecision[] {
   const decisions: LearningCorpusDecision[] = [];
@@ -853,7 +875,8 @@ export function buildCorpusFromPracticeGame(
 export function buildCorpusFromAiRoomGame(
   room: Room,
   botKnights?: ReadonlyMap<string, string>,
-  opts: { autoAssassination?: boolean } = {},
+  /** startedAt：這一局的開局時間（ms），讓同房再來一局的每一局各有自己的紀錄 id（見 aiRoomGameKey）。 */
+  opts: { autoAssassination?: boolean; startedAt?: number } = {},
 ): LearningCorpusRecord {
   const participants = buildParticipantsFromRoom(room, botKnights);
   const seatMap = buildSeatMap(room);
@@ -863,7 +886,7 @@ export function buildCorpusFromAiRoomGame(
 
   return {
     schemaVersion: 1,
-    recordId: `ai_room:${refId}`,
+    recordId: `ai_room:${refId}:${aiRoomGameKey(room, opts.startedAt)}`,
     source: 'ai_room',
     capturedAt: Date.now(),
     playerCount: participants.length,
