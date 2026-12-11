@@ -50,7 +50,7 @@
  * 別人對我的提議開的外白不是任何白球讀法的對象（不算 hostile、hostileOther、whiteRecip、pushedFail，也不讓人變成 hostileOther 的 Y）。
  * 第五輪審查（Codex，2026-12-11）之後的三條共通規則：
  *   - 每一個訊號都照「這一桌別人同樣的機會多常這樣做」打折（`loyalTableWeight`）：每一次機會都這樣做 = 0（習慣沒有資訊；Edward「1 家派 4 很常見、派 9 很少見」）。
- *     外白（hostile、hostileOther、whiteRecip、pushedFail）、leaderOff、quick、extend（含 extendLeader、extendReject）、contra 的空格也照這樣量；比例只用這一局和更早的局。
+ *     外白（hostile、hostileOther、whiteRecip、pushedFail）、leaderOff、quick、extend（含 extendLeader、extendReject）、contra 的空格也照這樣量；比例只用這一局和更早的局；「也這樣做」和計分用同一個資格（延伸要帶我、空格不算空下我）。
  *   - 出過任務的局：那一局的讀法在之後的決定乘 `LOYAL_FLOW_DONE_ROUND_DECAY`（每多一局任務結果再乘一次；〈鐵邏輯_正邏輯_反邏輯〉§最重要的資訊參考依據）。
  *   - 一個選擇只算一次：同一次提議對同一對 (A, B) 的 snub／oppose／contra、keep／extend 只留最強的一個；contra 取代那一對的 oppose（空格只是加強反對）。
  * 沒做的（`docs/ai/LOYAL_VIEW.md` §沒做到的）：Q1 裡 3 的分支推理（「兩種讀法下 346 都不是延伸」→ 推到拇指位置）；「選法有多少見」只用單獨空下一格近似。
@@ -433,7 +433,7 @@ export function loyalFlowItems(
 
   // 6. extend：B 帶了我、帶回 A 的人、沒有任何反對 A 那一邊的人（B 也不在反對 A 的隊上：那是 recip）。
   // A、O、B 在同一局（中間出過任務就照任務結果讀）；extend 每一對 (A, B) 一次，extendLeader 每一次提議一次。
-  // 機會 = A 的隊被 O 完全不重疊地反對過、之後 B（不在 O 的隊上）當隊長的每一對 (A, B)（不管帶不帶我）；照這一桌多常延伸打折，
+  // 機會 = A 的隊被 O 完全不重疊地反對過、之後 B（不在 O 的隊上）當隊長的每一對 (A, B)（不管帶不帶我）、「也這樣做」= 帶了我又延伸（和計分同一個選擇）；照這一桌多常延伸打折，
   // extendLeader、extendReject 是同一個選擇（延伸）的另外兩面，用同一個權重（一個選擇只算一次的強度）。
   const extOpp: { j: number; i: number; A: string; round: number; hit: boolean }[] = [];
   vh.forEach((vb, j) => {
@@ -448,7 +448,9 @@ export function loyalFlowItems(
       if (opp.length === 0 || opp.some((vo) => vo.team.includes(B))) continue;
       seen.add(A);
       const kept = va.team.filter((id) => id !== B && id !== me && id !== A && vb.team.includes(id));
-      const hit = (kept.length > 0 || vb.team.includes(A)) && !opp.some((vo) => vo.team.some((id) => id !== me && vb.team.includes(id)));
+      // 「這一次」算不算延伸，用和計分同一個定義：計分的延伸要 B 的隊帶了我（extendLeader 讀的是「延伸前面的資訊又帶已知是好人的我」），
+      // 所以沒帶我的隊不算「也這樣做」（第六輪審查 Codex High：比例和計分的資格要一致；Q1 的 346 沒有 5，不再當成延伸過 1 一次）。
+      const hit = vb.team.includes(me) && (kept.length > 0 || vb.team.includes(A)) && !opp.some((vo) => vo.team.some((id) => id !== me && vb.team.includes(id)));
       extOpp.push({ j, i, A, round: vb.round, hit });
     }
   });
@@ -479,12 +481,13 @@ export function loyalFlowItems(
   // contra 是「反對 A」再加上「帶 A 刻意空下的人」：同一對 (A, B) 的一紅一藍只算一次（取代那一對的 oppose，不是另外再加一筆）。
   // 強度 × 權重 = oppose 的強度 × fOpp ＋（contra − oppose 的強度）× fOpp × fGap：反對本身照這一桌多常完全不重疊打折（fOpp），
   // 「空下的人是 A 刻意的」再照這一桌多常單獨空下一格打折（fGap；大家都這樣空 = 不是刻意的，退回單純的 oppose）。
-  // 「這一桌多常空下一格」只用 A、B 以外的提議（這一對本身的兩個選擇不拿來量自己）；空下的是誰（含我）都算同一個習慣。
+  // 「這一桌多常空下一格」只用 A、B 以外的提議（這一對本身的兩個選擇不拿來量自己）；空下的格子和計分用同一個資格：
+  // 計分不讀空下我的那一格（我知道自己是藍），所以空下我也不算「這一桌也這樣空」（第六輪審查 Codex High：比例和計分的資格要一致）。
   if (ring.length >= 3) {
     const n = ring.length;
     const gapsOf = (team: readonly string[], skipMe: boolean): string[] =>
       ring.filter((X, k) => (!skipMe || X !== me) && !team.includes(X) && team.includes(ring[(k + n - 1) % n]) && team.includes(ring[(k + 1) % n]));
-    const gapOpp = vh.map((v, i) => ({ i, round: v.round, hit: gapsOf(v.team, false).length > 0, mine: v.leader === me })).filter((x) => !x.mine);
+    const gapOpp = vh.map((v, i) => ({ i, round: v.round, hit: gapsOf(v.team, true).length > 0, mine: v.leader === me })).filter((x) => !x.mine);
     vh.forEach((va, i) => {
       const A = va.leader;
       if (A === me) return;
@@ -527,6 +530,8 @@ export function loyalFlowItems(
 
   // 出過任務的局：那一局的派票讀法乘 LOYAL_FLOW_DONE_ROUND_DECAY^（這一局和之後出過任務的局數）（任務結果 > 派票）；pushedFail 本身就是任務結果的讀法，不乘。
   const done = [...new Set((obs.questHistory ?? []).map((q) => q.round))];
+  // 同一張外白被 hostile（白一支沒有我的隊：對我的敵意）和 pushedFail（白的那一支後來出任務失敗：任務結果的事實）都讀到時兩個都留——
+  // 任務結果是外白之後才多出來的新資訊，不是同一個選擇被讀兩次；「任務結果 > 派票」已經由 hostile 衰減、pushedFail 不衰減表達（第六輪審查 §9）。
   return out
     .map((x) => {
       if (x.term === 'pushedFail' || x.round === undefined) return x;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, parseTuningFlag } from '../AgentTuning';
+import { overridesForTable } from '../humanProfile';
 import { buildScenario, observationOf } from '../scenarios/scenarioSuite';
 import type { ScenarioFixture } from '../scenarios/scenarioSuite';
 import type { PlayerObservation } from '../types';
@@ -105,8 +106,8 @@ describe('loyalFlowView：每一次提議當成對前面提議的回應', () => 
     expect(t).toContain('extend:P1/P4');
     expect(t).toContain('extendLeader:P4');
     // 4 延伸 1、不信 2 的 270、3 的 346 → B（4）藍的世界裡 7、0、6 偏紅（270 的兩個隊員各 1/2、346 的 6 是 1），再乘延伸的這一桌權重
-    // （同一局別的延伸機會：3 的 346 延伸 1〔帶回 4〕、沒有延伸 2 → 1／2 次）。
-    const fx = loyalTableWeight(1, 2, LOYAL_FLOW_TABLE_PRIOR.extend);
+    // （同一局別的延伸機會：3 的 346 帶回 1 的 4 但沒有帶我＝不是計分的那個選擇〔第六輪〕、沒有延伸 2 → 0／2 次）。
+    const fx = loyalTableWeight(0, 2, LOYAL_FLOW_TABLE_PRIOR.extend);
     const rej = loyalFlowItems(Q1(), 2).filter((x) => x.term === 'extendReject').map((x) => `${x.a}/${x.b}@${(x.w / fx).toFixed(6)}`).sort();
     expect(rej).toEqual(['P10/P4@0.500000', 'P6/P4@1.000000', 'P7/P4@0.500000']);
     // B 延伸的隊長本人不會因為坐在別人的隊上被讀成「B 不信」（每日一題 SV1Q8 第 1 局：4 的 456 延伸 2 的 260；1 的 124 上的 2 不算）。
@@ -158,16 +159,17 @@ describe('loyalFlowView：Edward 的忠臣排序（預設選項）', () => {
     expect(rankOf(m, '2')).toBeGreaterThanOrEqual(7);
     expect(rankOf(m, '6')).toBeGreaterThanOrEqual(7);
   });
-  it('第 53 回合 Q1（Edward 更正後：23 至少一壞、670 多壞、149 多好、8 容錯）——第五輪審查後「2、3 不會兩家都在 6、7、0 之上」沒過（記錄現況）', () => {
-    const m = pRed(Q1(), LFV);
-    const p = (c: string): number => m.get(P(c))!;
-    const good = Math.max(...[...'149'].map(p));
-    expect(Math.min(...[...'670'].map(p))).toBeGreaterThan(good);
-    expect(Math.max(p('2'), p('3'))).toBeGreaterThan(good);
-    expect(p('2') + p('3')).toBeLessThanOrEqual(1.3);
-    // 門檻沒過（docs/ai/LOYAL_VIEW.md §8）：照這一桌的比例打折之後（這一局四次提議裡三次單獨空下一格、3 的 346 也帶回 1 的 4 = 延伸過一次），
-    // contra、extend 變弱，2、3 都排在 6、7、0 之上。這裡記錄現況，讀法改了這一行會先失敗。
-    expect(Math.min(p('2'), p('3'))).toBeGreaterThan(Math.max(...[...'670'].map(p)));
+  it('第 53 回合 Q1（Edward 更正後：23 至少一壞、670 多壞、149 多好、8 容錯）：預設和練習房設定都過硬門檻', () => {
+    for (const t of [DEFAULT_AGENT_TUNING, { ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman', { practice: true }) }]) {
+      const pr = bayesWorlds(Q1(), bayesOptionsOf(t));
+      const p = (c: string): number => pr.worlds.reduce((a, w, i) => a + ((w & pr.bitOf(P(c))) !== 0 ? pr.wts[i] : 0), 0);
+      const good = Math.max(...[...'149'].map(p));
+      expect(Math.min(...[...'670'].map(p))).toBeGreaterThan(good);
+      expect(Math.max(p('2'), p('3'))).toBeGreaterThan(good);
+      expect(p('2') + p('3')).toBeLessThanOrEqual(1.3);
+      // 2、3 不會兩家都在 6、7、0 之上（第五輪審查後一度沒過；第六輪：比例和計分的資格一致之後恢復，docs/ai/LOYAL_VIEW.md §9）。
+      expect(Math.min(p('2'), p('3'))).toBeLessThanOrEqual(Math.max(...[...'670'].map(p)));
+    }
   });
   it('flag off: the three orderings fail (the old reading — recorded, so a change shows up here)', () => {
     const m2 = pRed(S2(), 0);
@@ -359,5 +361,34 @@ describe('loyalFlowView：第五輪審查（Codex）', () => {
     expect(on2).toEqual(off);
     // 對照：挑隊開著（位元 1）時 ownView 只讀第 1 局、而且讀資訊流，後驗不一樣。
     expect(bayesWorlds(S3(), bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 1 })).wts).not.toEqual(off);
+  });
+});
+
+/** 第六輪審查（Codex 複查 103fc50，2026-12-11）：「這一桌也這樣做」和計分用同一個資格（docs/ai/LOYAL_VIEW.md §9）。 */
+describe('loyalFlowView：第六輪審查（比例和計分的資格一致）', () => {
+  const its = (o: PlayerObservation) => loyalFlowItems(o, 2);
+  const w = (o: PlayerObservation, term: string, a: string, b?: string): number | undefined => its(o).find((x) => x.term === term && x.a === a && (b === undefined || x.b === b))?.w;
+
+  it('延伸：沒帶我的隊不算「也延伸過」（Q1 的 346 沒有 5）；帶了我的隊才算', () => {
+    // Q1：149／270／346／459。346 帶回 1 的 4 但沒有 5 → 不是延伸的「也這樣做」；4 的延伸權重 = 兩次別的機會都沒這樣做。
+    expect(w(Q1(), 'extend', 'P1', 'P4')).toBeCloseTo(-loyalTableWeight(0, 2, LOYAL_FLOW_TABLE_PRIOR.extend), 12);
+    // 對照：3 改派 345（帶回 4、也帶了我）= 延伸過 1 一次 → 4 的延伸權重照「別人也這樣做」打折。
+    const o = obsOf('286041', ['149', '270', '345', '459']);
+    expect(w(o, 'extend', 'P1', 'P4')).toBeCloseTo(-loyalTableWeight(1, 2, LOYAL_FLOW_TABLE_PRIOR.extend), 12);
+  });
+
+  it('空格：空下我的那一格不算「這一桌也這樣空」（計分也不讀空下我）；空下別人的才算', () => {
+    // 從 contra（= fOpp ×（oppose ＋（contra − oppose）× fGap）／contra）和 contraPick（= fOpp × fGap）解出 fGap。
+    const fGapOf = (o: PlayerObservation): number => {
+      const c = w(o, 'contra', 'P1', 'P2')!;
+      const pick = w(o, 'contraPick', 'P2', 'P10')!;
+      const { contra: sc, oppose: so } = LOYAL_FLOW_VIEW;
+      const fOpp = (c * sc - (sc - so) * pick) / so;
+      return pick / fOpp;
+    };
+    // Q1：346 空下的是 5（我）、459 沒有空格 → 別人的空格比例 0／2。
+    expect(fGapOf(Q1())).toBeCloseTo(loyalTableWeight(0, 2, LOYAL_FLOW_TABLE_PRIOR.gap), 12);
+    // 對照：3 改派 368（單獨空下 7）→ 別人的空格比例 1／2。
+    expect(fGapOf(obsOf('286041', ['149', '270', '368', '459']))).toBeCloseTo(loyalTableWeight(1, 2, LOYAL_FLOW_TABLE_PRIOR.gap), 12);
   });
 });
