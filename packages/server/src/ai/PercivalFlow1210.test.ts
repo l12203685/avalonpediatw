@@ -737,7 +737,11 @@ describe('explain: the two-worlds pick is described in plain logic, not reported
     expect(r.mismatch).toBe(false);
     expect(r.plain).toMatch(/2家是梅林，或9家是梅林/);
     expect(r.plain).toMatch(/兩個世界都認為偏好的是/);
-    expect(r.plain).toMatch(/強制局只看開不開藍：信9家是梅林、派他上去（極化）/);
+    // 強制局的分數不分世界（兩根同色也算）：帶姆指 9 不說成「信 9 是梅林」（Codex 第 2 輪）。
+    expect(r.plain).toMatch(/強制局只看開不開藍：這隊帶了姆指9家（強制局不分世界、不偏信/);
+    expect(r.plain).not.toContain('信9家是梅林');
+    expect(r.rule).toContain('強制局只看整體的乾淨機率（不分世界、不偏信）');
+    expect(r.rule).not.toContain('派姆指＝極化');
     expect(r.plain).not.toMatch(/\d\.\d|%|[A-Za-z]{3,}|(^|[^0-9])10家/);
   });
 
@@ -1026,17 +1030,27 @@ describe('percivalFlowLead: Codex review', () => {
     const tc = percivalFlowPlain(obs, codex).plain;
     expect(tc).toContain('在3家是梅林的世界沒有這隊乾淨；把另一個世界的容錯算進去');
     expect(tc).not.toContain('也算進');
-    // 平滑隊在 3 的世界不比這隊髒（Spot 3 的 1235 在 3 的世界不到 55%）：只靠讀法這隊贏不了，一定是 vouch／湖——照實寫，不說「照偏信的比重加起來」。
-    expect(mine.clean[0]).toBeLessThan(0.55);
-    const fake = { ...p, best: { ...p.best, smooth: { ...sm, clean: [0.55, 0.9] as [number, number], bonus: mine.bonus / PERCIVAL_FLOW_LAKE } } };
+    // vouch／湖決定勝負（拿掉乘數後平滑隊比較好）：照實說「照讀法那隊比較好一點，但……」，不說「照偏信的比重加起來還是這隊」。
+    const fake = { ...p, best: { ...p.best, smooth: { ...sm, score: mine.score * 0.99, bonus: mine.bonus * PERCIVAL_FLOW_LAKE } } };
     const t2 = percivalFlowPlain(obs, fake).plain;
     expect(t2).not.toContain('沒有這隊乾淨');
-    expect(t2).not.toContain('照偏信的比重加起來');
-    expect(t2).toContain('照讀法不比這隊差，但');
+    expect(t2).not.toContain('還是這隊比較好');
+    expect(t2).toContain('照讀法（兩個世界照偏信的比重、扣掉派梅林的代價）比這隊好一點，但');
     // 平滑隊帶了持湖的人、這隊沒帶：寫出來。
     const lakeId = sm.team.find((id) => id !== 'P5' && !p.team.includes(id))!;
     const t3 = percivalFlowPlain(obs, { ...fake, lakeHolder: lakeId }).plain;
-    expect(t3).toContain(`那隊帶了持湖的${ch(lakeId)}家`);
+    expect(t3).toContain(`但那隊帶了持湖的${ch(lakeId)}家，所以這隊比較好`);
+    // 乘數只幫了一點（沒有決定勝負）：第一句後面補「也算進」，不會「也算進：算進……」。
+    const helped = { ...p, lakeHolder: lakeId, best: { ...p.best, smooth: { ...sm, bonus: mine.bonus * PERCIVAL_FLOW_LAKE } } };
+    const t4 = percivalFlowPlain(obs, helped).plain;
+    expect(t4).toContain(`照偏信的比重加起來還是這隊比較好（也算進：那隊帶了持湖的${ch(lakeId)}家）`);
+    expect(t4).not.toContain('算進：算進');
+    // 這隊的乘數反而比較小（平滑隊有 vouch）：不提 vouch／湖。
+    const hurt = { ...p, best: { ...p.best, smooth: { ...sm, bonus: mine.bonus * PERCIVAL_FLOW_VOUCH } } };
+    expect(percivalFlowPlain(obs, hurt).plain).not.toContain('也算進');
+    // 交集那一句也一樣。
+    const common = { ...fake, bestCommon: fake.best.smooth };
+    expect(percivalFlowPlain(obs, common).plain).toContain('從交集挑的隊照讀法也比較好一點，但');
   });
 
   it('Round 2 (forced text): never「最有機會全是好人」when a cleaner team exists — the Lake is named too; the forced reason does not announce a lean', () => {
@@ -1052,6 +1066,11 @@ describe('percivalFlowLead: Codex review', () => {
     const t1 = percivalFlowPlain(obs, lake).plain;
     expect(t1).not.toContain('最有機會全是好人');
     expect(t1).toContain('那隊帶了持湖的6家');
+    // 只差一點點（小於 1e-12）也算更乾淨：嚴格比較，不說「最有機會全是好人」（Codex 第 2 輪）。
+    const mine0 = p.scoreOf(p.team)!;
+    const hair = { ...p, vouched: [], lakeHolder: null, bestWhole: { ...p.scoreOf(['P5', 'P9', 'P6'])!, whole: mine0.whole + 1e-13 } };
+    expect(percivalFlowPlain(obs, hair).plain).not.toContain('最有機會全是好人');
+    expect(percivalFlowPlain(obs, { ...p, bestWhole: { ...mine0 } }).plain).toContain('這隊最有機會全是好人');
     // 兩個都沒有（理論上不會）：也不說「最有機會全是好人」。
     const t2 = percivalFlowPlain(obs, { ...lake, lakeHolder: null }).plain;
     expect(t2).not.toContain('最有機會全是好人');
