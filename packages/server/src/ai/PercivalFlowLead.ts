@@ -7,13 +7,14 @@
  *   - 五種候選其實只來自兩個世界：A 梅 B 娜（世界 A）、A 娜 B 梅（世界 B）。
  *   - 每個世界各自的後驗 = 派西的後驗限制在那個世界（忠臣視角的讀法＋公開資訊＋那根姆指的派法當梅林資訊，`percivalMerlinInfo`）。
  *   - 世界的權重 = 兩個世界在派西後驗裡的質量（忠臣視角的概似 × 姆指／梅林資訊的概似）。
- *     另外算一份純忠臣視角（把自己當忠臣、不看姆指）的兩個世界比例，只用來說明「忠臣視角偏信哪個世界」。
+ *     另外算一份純忠臣視角（把自己當忠臣、不看姆指）的兩個世界比例：預設只用來說明「忠臣視角偏信哪個世界」；
+ *     `params.leanFromLoyal` 時交集湊不滿一隊的偏信照它（Codex 審查 High；預設關——Spot 3 會改派 5678，見文件「Codex 獨立審查後」）。
  *   - 共同資訊（交集）：兩個世界都認為偏好（P(紅) ≤ `PERCIVAL_FLOW_COMMON_GOOD`）或都認為偏壞（≥ `PERCIVAL_FLOW_COMMON_BAD`）的座位——可信度最高。
  *
  * 第二層：挑隊——極化 vs 平滑（2026-12-11 第 2 輪審查後）
  *   每一隊（大小正確、有自己、可以派）的分數 = W'_A × 乾淨_A × 梅林位置_A ＋ W'_B × 乾淨_B × 梅林位置_B，再乘 vouch、lake（Spot 2）。
  *   - W' = 兩個世界的權重各取 β 次方再正規化（「偏信 A 的資訊多一點」；連續的，50/50 還是 50/50）。
- *     β 跟交集走：交集湊得滿一隊 → β = 1（照實際權重，交集決定）；交集一個人都沒有 → β = `PERCIVAL_FLOW_LEAN`（兩個世界不相交時忠臣視角決定偏信哪個世界）；
+ *     β 跟交集走：交集湊得滿一隊 → β = 1（照實際權重，交集決定）；交集一個人都沒有 → β = `PERCIVAL_FLOW_LEAN`（兩個世界不相交時偏信多一點）；
  *     中間照「共同偏好人數 ÷ (隊伍人數 − 1)」線性內插。
  *   - 派姆指 X ＝ 極化：只在「X 是梅林」的世界可能乾淨（另一個世界 X 是紅，乾淨 = 0，沒有容錯）；
  *     而且在 X 是梅林的世界，X 的位置價值 θ（`PERCIVAL_FLOW_MERLIN_SLOT`）：「派梅林＝多一個忠臣被丟在選擇外」＋梅林上隊幫刺客認人。
@@ -24,10 +25,10 @@
  *   - 交集湊不滿一隊：照分數。偏信世界裡的好人先、姆指本人其次、另一個世界的好人最後（Edward 的例子：0 ＋ 2、3 ＋ 4 ＞ A ＞ 8）；
  *     平滑隊在偏信世界都不夠乾淨時（Spot 3：沒有共同偏好）才極化。這些不是例外，是同一個分數的結果。
  *   - 只剩一個世界（公開資訊、自己的湖、任務結果排除了另一個）：就是已知的世界——梅林已知，挑那個世界最乾淨的隊（梅林照 θ；公開鐵藍時 θ = 1）。
- *   - 強制局（第 5 次提議）不投票，只看開不開藍：分數 = 整個後驗的乾淨機率（θ = 1、不打折、不偏信）。
+ *   - 強制局（第 5 次提議）不投票，只看開不開藍：分數 = 整個後驗的乾淨機率 × vouch／lake（θ = 1、不打折、不偏信）。
  *   - 不同時帶兩根姆指；不帶確定紅（`provenRedBar`）；不違反鐵邏輯（`ironTeamBreach`）；第 1 局照 10/14 裁定不帶姆指
  *     （`percivalNoThumbsR1`，只有姆指派姆指的例外 `percivalR1ThumbOnThumb`）。
- *   - 同分：先不帶姆指（平滑），再照隊伍＋局面的雜湊（不照座位序、不用亂數，解釋重播一定同一隊）。
+ *   - 同分（分數量化到 1e-12 的格子，全序、跟列舉順序無關）：先不帶姆指（平滑），再照隊伍＋局面的雜湊，最後照隊伍字串（不照座位序、不用亂數，解釋重播一定同一隊）。
  *
  * 觸發：派西當隊長（10 人局、第 1 局第 2 次提議起或第 2 局；1-1 歸 `percivalR1Seats`），而且資訊流（`flowRead1210`）或梅林資訊真的改到後驗。
  * 其他時候回傳原本的動作。最後一步仍是 `enforceIronRules`。
@@ -94,11 +95,16 @@ export interface PercivalTwoWorlds {
   thumbs: [string, string];
   /** 兩個世界的權重（派西後驗；加起來 1）。 */
   weight: [number, number];
-  /** 挑隊用的權重：weight 的 β 次方再正規化（β 見 `PERCIVAL_FLOW_LEAN`；交集湊得滿一隊時 = weight）。 */
+  /**
+   * 挑隊用的權重：偏信的來源取 β 次方再正規化（β 見 `PERCIVAL_FLOW_LEAN`；交集湊得滿一隊時 = weight）。
+   * 預設偏信的來源＝weight；`params.leanFromLoyal` 時＝純忠臣視角的比例和 weight 照交集比例內插（`leanSourceOf`）。
+   */
   leanWeight: [number, number];
+  /** 偏信的方向和強度有用到忠臣視角（`params.leanFromLoyal`、交集湊不滿一隊、而且忠臣視角算得出來）。 */
+  leanFromLoyal: boolean;
   /** 兩個世界各自有沒有質量（只剩一個 = 已知的世界）。 */
   alive: [boolean, boolean];
-  /** 純忠臣視角（自己當忠臣、不看姆指）的兩個世界比例 [A, B]；算不出來 = null。只給說明用。 */
+  /** 純忠臣視角（自己當忠臣、不看姆指）的兩個世界比例 [A, B]（說明用；`params.leanFromLoyal` 時也決定偏信）。沒要求、算不出來、只剩一個世界、強制局 = null。 */
   loyalWeight: [number, number] | null;
   /** 每個世界裡每個座位的 P(紅)（沒有質量的世界照另一個世界）。 */
   red: [Map<string, number>, Map<string, number>];
@@ -107,7 +113,7 @@ export interface PercivalTwoWorlds {
   commonBad: string[];
   /** 交集有沒有空間：自己＋共同偏好的人湊得滿一隊。 */
   room: boolean;
-  /** 偏信的世界（權重大的；說明用）。 */
+  /** 偏信的世界（leanWeight 大的；說明用）。 */
   lean: 0 | 1;
   /** 兩個世界一樣重（差距在 `PERCIVAL_FLOW_EVEN` 內）：說明寫「不偏信」（分數本來就對稱，不讓座位序／姆指順序決定偏信哪邊）。 */
   even: boolean;
@@ -119,6 +125,8 @@ export interface PercivalScored {
   kind: PercivalTeamKind;
   /** 兩個世界各自的乾淨機率（不含梅林位置價值、vouch、lake）。 */
   clean: [number, number];
+  /** 整個後驗的乾淨機率（兩根同色的世界也算；不含 θ、vouch、lake）。 */
+  whole: number;
   score: number;
   /** 平滑、而且自己以外的人全是共同偏好（從交集挑出來的隊）。 */
   fromCommon: boolean;
@@ -137,6 +145,8 @@ export interface PercivalFlowPick {
   best: Partial<Record<PercivalTeamKind, PercivalScored>>;
   /** 從交集挑出來的最好的隊（沒有 = null）。 */
   bestCommon: PercivalScored | null;
+  /** 所有可以派的隊裡，整個後驗乾淨機率最高的隊（說明用：強制局的隊是不是「最有機會全是好人」）。 */
+  bestWhole: PercivalScored;
   /** 被別的偏藍隊長（不含自己、姆指）派過的人。 */
   vouched: string[];
   /** 任意一隊的分數（不能派的隊 = null）；測試、說明用。 */
@@ -152,10 +162,29 @@ function tieKey(obs: PlayerObservation, team: readonly string[]): number {
 }
 
 const SCORE_TOL = 1e-12;
+
+/**
+ * 「a 比 b 好」：分數（量化到 SCORE_TOL 的格子）高；同一格先平滑，再照雜湊，最後照隊伍字串。
+ * 這是全序（Codex 審查 Low：原本「差在 1e-12 內算同分」不可遞移，0、0.75e-12、1.5e-12 三隊的結果會跟列舉順序有關）。
+ */
+export function percivalFlowBetter(obs: PlayerObservation): (a: Pick<PercivalScored, 'team' | 'kind' | 'score'>, b: Pick<PercivalScored, 'team' | 'kind' | 'score'>) => boolean {
+  const bucket = (x: number): number => Math.round(x / SCORE_TOL);
+  const teamKey = (t: readonly string[]): string => [...t].sort().join(',');
+  return (a, b) => {
+    const qa = bucket(a.score);
+    const qb = bucket(b.score);
+    if (qa !== qb) return qa > qb;
+    if ((a.kind === 'smooth') !== (b.kind === 'smooth')) return a.kind === 'smooth';
+    const ha = tieKey(obs, a.team);
+    const hb = tieKey(obs, b.team);
+    if (ha !== hb) return ha < hb;
+    return teamKey(a.team) < teamKey(b.team);
+  };
+}
 /** 兩個世界的權重差在這以內 = 一樣重（不偏信）。 */
 const PERCIVAL_FLOW_EVEN = 1e-9;
 
-/** 純忠臣視角的兩個世界比例（自己當忠臣、不看姆指）；只給說明用。 */
+/** 純忠臣視角的兩個世界比例（自己當忠臣、不看姆指）；說明用（`params.leanFromLoyal` 時也決定偏信）。 */
 function loyalSplit(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, A: string, B: string): [number, number] | null {
   try {
     const lo: PlayerObservation = { ...obs, myRole: 'loyal', knownWizards: [] };
@@ -171,8 +200,11 @@ function loyalSplit(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservati
   }
 }
 
-/** 測試、校正用：覆寫 θ（梅林位置）與偏信的次方 β（不給就用常數）。 */
-export interface PercivalFlowParams { slot?: number; lean?: number }
+/**
+ * 測試、校正用：覆寫 θ（梅林位置）與偏信的次方 β（不給、或不是有效的數就用常數）；
+ * `leanFromLoyal`：交集湊不滿一隊時，偏信的來源改成純忠臣視角的比例（`leanSourceOf`；預設關，見 `percivalFlowPick` 裡的說明）。
+ */
+export interface PercivalFlowParams { slot?: number; lean?: number; leanFromLoyal?: boolean }
 
 /**
  * 偏信的次方：兩個世界的權重各取 β 次方再正規化（W'_k ∝ W_k^β）。
@@ -180,9 +212,28 @@ export interface PercivalFlowParams { slot?: number; lean?: number }
  * 中間照交集佔一隊的比例線性內插。50/50 時任何 β 都還是 50/50（沒有斷點）。
  */
 function leanPower(commonGood: number, size: number, lean: number): number {
-  const ov = size > 1 ? Math.min(1, commonGood / (size - 1)) : 1;
-  return 1 + (lean - 1) * (1 - ov);
+  return 1 + (lean - 1) * (1 - overlapOf(commonGood, size));
 }
+
+/** 交集佔一隊（扣掉自己）的比例：0 = 兩個世界不相交，1 = 交集湊得滿一隊。 */
+function overlapOf(commonGood: number, size: number): number {
+  return size > 1 ? Math.min(1, commonGood / (size - 1)) : 1;
+}
+
+/**
+ * 偏信的來源（取 β 次方之前）：交集一個人都沒有 → 純忠臣視角的兩個世界比例（「兩個世界不相交時忠臣視角決定偏信哪個世界」）；
+ * 交集湊得滿一隊 → 派西的後驗（交集決定）；中間照交集比例線性內插。忠臣視角算不出來（null、不是有限的數）→ 派西的後驗。
+ */
+export function leanSourceOf(weight: readonly [number, number], loyal: readonly [number, number] | null, overlap: number): [number, number] {
+  if (!loyal || !Number.isFinite(loyal[0]) || !Number.isFinite(loyal[1]) || !(loyal[0] + loyal[1] > 0)) return [weight[0], weight[1]];
+  const l0 = loyal[0] / (loyal[0] + loyal[1]);
+  const ov = Math.min(1, Math.max(0, overlap));
+  const a = ov * weight[0] + (1 - ov) * l0;
+  return [a, 1 - a];
+}
+
+function validSlot(x: number | undefined): boolean { return typeof x === 'number' && Number.isFinite(x) && x >= 0; }
+function validLean(x: number | undefined): boolean { return typeof x === 'number' && Number.isFinite(x) && x >= 1; }
 
 /** 兩個世界的讀法與每一隊的分數（不檢查閘門以外的條件）；沒有可以派的隊、或兩個世界都沒有質量時 null。 */
 export function percivalFlowPick(
@@ -200,8 +251,9 @@ export function percivalFlowPick(
   const size = AVALON_CONFIG[obs.playerCount]?.questTeams[round - 1] ?? 0;
   const need = AVALON_CONFIG[obs.playerCount]?.questFailsRequired[round - 1] ?? 1;
   if (!(size > 0) || size > ids.length) return null;
-  const THETA = opts.params?.slot ?? PERCIVAL_FLOW_MERLIN_SLOT;
-  const LEAN = opts.params?.lean ?? PERCIVAL_FLOW_LEAN;
+  // 覆寫值要是有限的數（θ ≥ 0、β ≥ 1），不然用預設（Codex 審查 Low：NaN 會讓每一隊的分數都不是數字、默默退回原本的隊）。
+  const THETA = validSlot(opts.params?.slot) ? opts.params!.slot! : PERCIVAL_FLOW_MERLIN_SLOT;
+  const LEAN = validLean(opts.params?.lean) ? opts.params!.lean! : PERCIVAL_FLOW_LEAN;
   const post = bayesWorlds(obs, bayesOptionsOf(tuning));
   if (post.worlds.length === 0 || post.wts.length !== post.worlds.length) return null;
   const ba = post.bitOf(A);
@@ -230,21 +282,32 @@ export function percivalFlowPick(
   const commonBad = plain.filter((id) => Math.min(red[0].get(id)!, red[1].get(id)!) >= PERCIVAL_FLOW_COMMON_BAD);
   const forced = (obs.failCount ?? 0) >= 4;
   const room = commonGood.length >= size - 1;
+  const overlap = overlapOf(commonGood.length, size);
+  const both = alive[0] && alive[1];
+  // 偏信的來源（Codex 審查 High，2026-12-11）：預設是派西的後驗（忠臣視角的概似 × 姆指／梅林資訊的概似）。
+  // 「只照純忠臣視角偏信」（`params.leanFromLoyal`）會讓 Spot 3 改派 5678：3 坐過失敗的 378，純忠臣視角 29:71 偏 6 是梅林（Edward 的強度也是 21:79），
+  // Edward 選 3 靠的是 3 的派法像梅林（姆指那一層）。這個衝突記在 `docs/ai/PERCIVAL_CALIBRATION.md`「Codex 審查後」，等 Edward 裁定，預設不改。
+  const fromLoyal = opts.params?.leanFromLoyal === true;
+  const loyalWeight = both && !forced && (opts.loyalView || (fromLoyal && overlap < 1)) ? loyalSplit(tuning, obs, A, B) : null;
+  const leanBase = leanSourceOf(weight, fromLoyal && overlap < 1 ? loyalWeight : null, overlap);
   const beta = leanPower(commonGood.length, size, LEAN);
-  const pw: [number, number] = [weight[0] > 0 ? weight[0] ** beta : 0, weight[1] > 0 ? weight[1] ** beta : 0];
-  const leanWeight: [number, number] = [pw[0] / (pw[0] + pw[1]), pw[1] / (pw[0] + pw[1])];
+  const pw: [number, number] = [leanBase[0] > 0 ? leanBase[0] ** beta : 0, leanBase[1] > 0 ? leanBase[1] ** beta : 0];
+  const pz = pw[0] + pw[1];
+  // 只剩一個世界時 leanBase = weight（沒有質量的世界是 0）；算不出來（不是有限的數）→ 照派西的後驗。
+  const leanWeight: [number, number] = pz > 0 && Number.isFinite(pz) ? [pw[0] / pz, pw[1] / pz] : [weight[0], weight[1]];
   const worlds: PercivalTwoWorlds = {
     thumbs: [A, B],
     weight,
     leanWeight,
+    leanFromLoyal: fromLoyal && overlap < 1 && loyalWeight !== null && Number.isFinite(loyalWeight[0]),
     alive,
-    loyalWeight: opts.loyalView ? loyalSplit(tuning, obs, A, B) : null,
+    loyalWeight,
     red,
     commonGood,
     commonBad,
     room,
-    lean: weight[1] > weight[0] ? 1 : 0,
-    even: Math.abs(weight[0] - weight[1]) <= PERCIVAL_FLOW_EVEN,
+    lean: leanWeight[1] > leanWeight[0] ? 1 : 0,
+    even: Math.abs(leanWeight[0] - leanWeight[1]) <= PERCIVAL_FLOW_EVEN,
     forced,
   };
   // 梅林位置價值：公開確定層已經認定這根鐵藍（梅林早就被認出來）→ 1。
@@ -298,17 +361,20 @@ export function percivalFlowPick(
       const k = cls[i]; if (k === 0 || k === 1) c[k] += post.wts[i];
     });
     const clean: [number, number] = [alive[0] ? c[0] / mass[0] : 0, alive[1] ? c[1] / mass[1] : 0];
+    const whole = all / total;
     const fromCommon = !sendA && !sendB && team.every((id) => id === me || commonSet.has(id));
     let score: number;
     if (forced) {
-      // 強制局只看開不開藍：整個後驗的乾淨機率（兩根同色的世界也算）。
-      score = (all / total) * bonus(team);
+      // 強制局只看開不開藍：整個後驗的乾淨機率（兩根同色的世界也算）× vouch／lake。
+      // Codex 審查 Medium（vouch 會讓後驗比較髒的隊贏）：拿掉 vouch 的話 Spot 2 預設設定變成 6、8、0 同分（後驗對稱）、7 少 0.0012 → 派 589，
+      // Edward 的「7 ＞ 6／8 ＞ 0」（1 派過 137）正是 vouch 這個後驗沒算到的資訊，所以保留；說明文字照實寫（`whole`，見 `percivalFlowPlain`）。
+      score = whole * bonus(team);
     } else {
       // 兩個世界照偏信後的權重加起來；派姆指 X 在「X 是梅林」的世界乘 θ（另一個世界 X 是紅，隊本來就不乾淨）。
       const valued: [number, number] = [clean[0] * (sendA ? slotA : 1), clean[1] * (sendB ? slotB : 1)];
       score = (leanWeight[0] * valued[0] + leanWeight[1] * valued[1]) * bonus(team);
     }
-    return { team: [...team], kind: sendA ? 'polarA' : sendB ? 'polarB' : 'smooth', clean, score, fromCommon };
+    return { team: [...team], kind: sendA ? 'polarA' : sendB ? 'polarB' : 'smooth', clean, whole, score, fromCommon };
   };
   // 所有大小正確、有自己（審查 #4）、可以派的隊。
   const others = ids.filter((id) => id !== me);
@@ -320,13 +386,7 @@ export function percivalFlowPick(
   walk(0, [me]);
   const finite = scored.filter((s) => Number.isFinite(s.score));
   if (finite.length === 0) return null;
-  // a 比 b 好：分數高；同分先平滑，再照雜湊。
-  const better = (a: PercivalScored, b: PercivalScored): boolean => {
-    if (a.score > b.score + SCORE_TOL) return true;
-    if (a.score < b.score - SCORE_TOL) return false;
-    if ((a.kind === 'smooth') !== (b.kind === 'smooth')) return a.kind === 'smooth';
-    return tieKey(obs, a.team) < tieKey(obs, b.team);
-  };
+  const better = percivalFlowBetter(obs);
   const best: Partial<Record<PercivalTeamKind, PercivalScored>> = {};
   let bestCommon: PercivalScored | null = null;
   let top = finite[0];
@@ -354,6 +414,7 @@ export function percivalFlowPick(
     worlds,
     best,
     bestCommon,
+    bestWhole: finite.reduce((m, x) => (better({ ...x, score: x.whole }, { ...m, score: m.whole }) ? x : m)),
     vouched: [...vouched],
     scoreOf: (team) => (legal(team) ? evaluate(team) : null),
   };
@@ -389,7 +450,8 @@ function seatText(obs: PlayerObservation, id: string): string {
 }
 function seatsText(obs: PlayerObservation, list: readonly string[]): string {
   if (list.length === 0) return '沒有人';
-  const ds = list.map((id) => { const n = obs.allPlayerIds.indexOf(id) + 1; return n === 10 ? 0 : n; });
+  // 照座位序（0 家排最後），不照傳進來的順序（隊伍的第一個是隊長自己）。
+  const ds = list.map((id) => obs.allPlayerIds.indexOf(id) + 1).sort((x, y) => x - y).map((n) => (n === 10 ? 0 : n));
   return `${ds.join('、')}家`;
 }
 
@@ -411,23 +473,38 @@ export function percivalFlowPlain(obs: PlayerObservation, p: PercivalFlowPick): 
     ? `這個世界裡偏好的是${seatsText(obs, w.commonGood)}，偏壞的是${seatsText(obs, w.commonBad)}`
     : `兩個世界都認為偏好的是${seatsText(obs, w.commonGood)}，都認為偏壞的是${seatsText(obs, w.commonBad)}`;
   const joined = single ? '' : w.even ? '合起來兩個世界一樣可信，不偏信哪一邊' : `合起來偏信${seatText(obs, leanT)}是梅林的世界`;
-  const leanTxt = single ? '' : loyalLean ? `忠臣視角比較支持${seatText(obs, loyalLean)}是梅林，${joined}` : joined;
+  const leanTxt = single
+    ? ''
+    : w.leanFromLoyal
+      ? w.even ? '兩個世界的交集湊不滿一隊，忠臣視角也分不出哪邊，不偏信哪一邊' : `兩個世界的交集湊不滿一隊，照忠臣視角偏信${seatText(obs, leanT)}是梅林的世界`
+      : loyalLean ? `忠臣視角比較支持${seatText(obs, loyalLean)}是梅林，${joined}` : joined;
   let pick: string;
   if (w.forced) {
+    // 這隊的後驗乾淨機率是不是最高：不是的話（vouch 讓它贏）照實說是「被偏藍的隊長派過」補上的（Codex 審查 Medium）。
+    const mine = p.scoreOf(p.team);
+    const top = !mine || mine.whole >= p.bestWhole.whole - SCORE_TOL;
+    // 讓這隊贏的是「這隊有、最乾淨的隊沒有」的被派過的人。
+    const vouchedHere = p.team.filter((id) => p.vouched.includes(id) && !p.bestWhole.team.includes(id));
+    const why = top || vouchedHere.length === 0
+      ? '這隊最有機會全是好人'
+      : `這隊照讀法沒有比最乾淨的隊乾淨，但${seatsText(obs, vouchedHere)}被偏藍的隊長派過（讀法沒算到的資訊），所以選這隊`;
     pick = p.kind === 'smooth'
-      ? '強制局只看開不開藍，兩根姆指都不派的這隊最有機會全是好人'
+      ? `強制局只看開不開藍，兩根姆指都不派：${why}`
       : single
-        ? `強制局只看開不開藍：梅林${seatText(obs, p.kind === 'polarA' ? A : B)}也上，這隊最有機會全是好人`
-        : `強制局只看開不開藍：信${seatText(obs, p.kind === 'polarA' ? A : B)}是梅林、派他上去（極化），這隊最有機會全是好人`;
+        ? `強制局只看開不開藍：梅林${seatText(obs, p.kind === 'polarA' ? A : B)}也上，${why}`
+        : `強制局只看開不開藍：信${seatText(obs, p.kind === 'polarA' ? A : B)}是梅林、派他上去（極化），${why}`;
   } else if (single) {
-    // 公開確定層已經認定梅林鐵藍（θ = 1）：帶不帶他一樣，不說「幫刺客認人」。
+    // 公開確定層已經認定梅林鐵藍（θ = 1）：他就是一個乾淨的位置，不說「幫刺客認人」。
+    // 這隊沒帶他 = 帶他的隊沒有比較好（Codex 審查 Low：不說「帶不帶一樣」——拿他換掉一個有風險的人可能更乾淨，那時就會帶他）。
     let pubKnown = false;
     try { pubKnown = buildCertainty(publicView93(obs)).isCertGood(knownT); } catch { pubKnown = false; }
     pick = p.kind === 'smooth'
       ? pubKnown
-        ? `照這個世界挑最乾淨的隊（梅林${seatText(obs, knownT)}大家都已經知道是好人，帶不帶一樣）`
-        : `照這個世界挑最乾淨的隊，不派梅林${seatText(obs, knownT)}（派梅林等於多丟一個忠臣在外面，也幫刺客認人）`
-      : `照這個世界挑最乾淨的隊，梅林${seatText(obs, knownT)}也上（這隊還是最有機會全是好人）`;
+        ? `照這個世界挑隊：梅林${seatText(obs, knownT)}大家都已經知道是好人，算一個乾淨的位置，但帶他的隊沒有這隊好`
+        : `照這個世界挑隊，不派梅林${seatText(obs, knownT)}（派梅林等於多丟一個忠臣在外面，也幫刺客認人；帶他的隊算進這個代價就沒有這隊好）`
+      : pubKnown
+        ? `照這個世界挑隊，梅林${seatText(obs, knownT)}也上（大家都已經知道他是好人，算一個乾淨的位置）`
+        : `照這個世界挑隊，梅林${seatText(obs, knownT)}也上（算進派梅林的代價，這隊還是最好）`;
   } else if (p.kind === 'smooth') {
     // 只有這隊真的是從交集挑出來的，才說「交集夠湊滿一隊」（審查 #2c，第 2 輪）。
     // 交集的人數夠、但湊不出可以派的一隊（有人不能派）時，不說「交集湊不滿一隊」。
@@ -442,10 +519,19 @@ export function percivalFlowPlain(obs: PlayerObservation, p: PercivalFlowPick): 
         : `${noRoom}；照偏信的世界挑那個世界的好人，但不派${seatText(obs, leanT)}本人（平滑，留下認錯${seatText(obs, leanT)}的容錯空間），${seatText(obs, otherT)}也不派`;
   } else {
     const sent = p.kind === 'polarA' ? A : B;
+    const k = p.kind === 'polarA' ? 0 : 1;
+    const sm = p.best.smooth;
+    const mine = p.scoreOf(p.team);
     // 交集湊得出可以派的一隊（bestCommon）才說「從交集挑的隊不如」。
+    // 其他情況照實際的比較寫（Codex 審查 Medium：不說「平滑隊在兩個世界都不夠乾淨」——平滑隊在另一個世界可能很乾淨，是偏信後加起來輸）。
+    const why = !sm
+      ? '沒有兩根都不派、又可以派的隊'
+      : mine && sm.clean[k] < mine.clean[k]
+        ? `兩根都不派最好的隊（${seatsText(obs, sm.team)}）在${seatText(obs, sent)}是梅林的世界沒有這隊乾淨；把另一個世界的容錯算進去、也扣掉派梅林的代價，照偏信的比重加起來還是這隊比較好`
+        : `兩根都不派最好的隊（${seatsText(obs, sm.team)}）把兩個世界照偏信的比重加起來，還是比不上這隊（已經扣掉派梅林的代價）`;
     pick = p.bestCommon
       ? `交集雖然湊得滿一隊，但從交集挑的隊還是不如信${seatText(obs, sent)}是梅林、派他上去（極化）`
-      : `兩根都不派的隊在兩個世界都不夠乾淨，交集沒有留出空間：信${seatText(obs, sent)}是梅林、派他上去（極化）`;
+      : `${why}：信${seatText(obs, sent)}是梅林、派他上去（極化）`;
   }
   const parts = (xs: string[]): string => xs.filter((x) => x.length > 0).join('；');
   const rule = single

@@ -19,8 +19,8 @@ import {
   flowReadApplies, flowReadParts, merlinInfoApplies1210, merlinInfoBaseline1210, percivalMerlinInfo1210, type FlowTerm1210,
 } from './belief/flowRead1210';
 import {
-  PERCIVAL_FLOW_COMMON_BAD, PERCIVAL_FLOW_COMMON_GOOD, PERCIVAL_FLOW_LAKE, PERCIVAL_FLOW_LEAN, PERCIVAL_FLOW_MERLIN_SLOT, PERCIVAL_FLOW_VOUCH, percivalFlowLeadApplies,
-  percivalFlowLeadStats, percivalFlowLeadTeam, percivalFlowPick, percivalFlowPlain,
+  PERCIVAL_FLOW_COMMON_BAD, PERCIVAL_FLOW_COMMON_GOOD, PERCIVAL_FLOW_LAKE, PERCIVAL_FLOW_LEAN, PERCIVAL_FLOW_MERLIN_SLOT, PERCIVAL_FLOW_VOUCH, leanSourceOf, percivalFlowBetter,
+  percivalFlowLeadApplies, percivalFlowLeadStats, percivalFlowLeadTeam, percivalFlowPick, percivalFlowPlain,
 } from './PercivalFlowLead';
 import { buildScenario, observationOf } from './scenarios/scenarioSuite';
 import { replayRule } from './explain';
@@ -595,7 +595,10 @@ describe('percivalFlowLead: gate and the two worlds (Edward 2026-12-11)', () => 
     const txt = percivalFlowPlain(obs, p).plain;
     expect(txt).not.toContain('幫刺客認人');
     expect(p.kind).toBe('smooth');
-    expect(txt).toContain('帶不帶一樣');
+    // Codex 審查 Low：不說「帶不帶一樣」（拿他換掉有風險的人可能更乾淨）；說的是實際的比較——帶他的隊沒有這隊好。
+    expect(txt).not.toContain('帶不帶一樣');
+    expect(txt).toContain('算一個乾淨的位置，但帶他的隊沒有這隊好');
+    for (const t of [['P5', 'P2', 'P1', 'P7'], ['P5', 'P2', 'P1', 'P9'], ['P5', 'P2', 'P7', 'P9']]) expect(p.scoreOf(t)!.score).toBeLessThanOrEqual(p.score + 1e-12);
   });
 
   it('review round 3 #1b: one world left → no two-world intersection filter; the pick is the best-scoring legal team of that world', () => {
@@ -930,4 +933,124 @@ describe('Edward\'s example (2026-12-11): the two worlds barely overlap, the loy
       expect(sA.clean[1]).toBe(0);
     });
   }
+});
+
+// Codex 獨立審查（PR #539，2026-12-11）。
+describe('percivalFlowLead: Codex review', () => {
+  it('High (recorded conflict): Spot 3 is a real fixture where the loyal view and the Percival posterior disagree — the default keeps the posterior lean (1235); the loyal-only lean would send 5678', () => {
+    for (const [name, ov] of SETTINGS) {
+      const obs = { ...scenario('764953', SPOT3), currentLeader: 'P5' };
+      const t = tuningOf(ov);
+      const p = withSeededRandom('pick', () => percivalFlowPick(t, obs, { loyalView: true }))!;
+      // 純忠臣視角偏 6 是梅林（3 坐過失敗的 378）；派西的後驗（加上 3 的派法像梅林）偏 3。
+      expect(p.worlds.loyalWeight![0], name).toBeLessThan(0.4);
+      expect(p.worlds.weight[0], name).toBeGreaterThan(0.5);
+      expect(p.worlds.commonGood, name).toEqual([]);
+      expect(p.worlds.leanFromLoyal).toBe(false);
+      expect(p.worlds.lean).toBe(0);
+      expect(p.team.map(ch).sort().join(''), name).toBe('1235');
+      const q = withSeededRandom('pick', () => percivalFlowPick(t, obs, { params: { leanFromLoyal: true } }))!;
+      expect(q.worlds.leanFromLoyal).toBe(true);
+      expect(q.worlds.lean).toBe(1);
+      // 交集一個人都沒有：偏信的來源 = 忠臣視角的比例，取 β 次方。
+      const l = q.worlds.loyalWeight!;
+      const z = l[0] ** PERCIVAL_FLOW_LEAN + l[1] ** PERCIVAL_FLOW_LEAN;
+      expect(q.worlds.leanWeight[0]).toBeCloseTo(l[0] ** PERCIVAL_FLOW_LEAN / z, 12);
+      expect(q.team.map(ch).sort().join(''), name).toBe('5678');
+      expect(percivalFlowPlain(obs, q).plain).toContain('照忠臣視角偏信6家是梅林的世界');
+    }
+  });
+
+  it('High: Edward\'s example keeps 0 ＋ 2、3 ＋ 4 ＞ A ＞ 8 with the loyal-only lean too (the loyal view and the posterior agree there)', () => {
+    for (const [name, ov] of SETTINGS) {
+      const obs = { ...edwardExample('153064'), currentLeader: 'P6' };
+      const q = withSeededRandom('pick', () => percivalFlowPick(tuningOf(ov), obs, { params: { leanFromLoyal: true } }))!;
+      expect(q.worlds.leanFromLoyal, name).toBe(true);
+      expect(q.worlds.lean).toBe(0);
+      expect(q.kind).toBe('smooth');
+      expect([...q.team].sort()).toEqual([...edTeam('0234')].sort());
+      expect(q.scoreOf(edTeam('0234'))!.score).toBeGreaterThan(q.scoreOf(edTeam('023A'))!.score);
+      expect(q.scoreOf(edTeam('023A'))!.score).toBeGreaterThan(q.scoreOf(edTeam('0238'))!.score);
+    }
+  });
+
+  it('High: leanSourceOf — no overlap → the loyal split (loyal 60:40 beats combined 45:55), full overlap → the posterior, linear between; null / NaN → the posterior', () => {
+    expect(leanSourceOf([0.45, 0.55], [0.6, 0.4], 0)).toEqual([0.6, expect.closeTo(0.4, 12)]);
+    expect(leanSourceOf([0.45, 0.55], [0.6, 0.4], 1)).toEqual([0.45, expect.closeTo(0.55, 12)]);
+    expect(leanSourceOf([0.45, 0.55], [0.6, 0.4], 0.5)[0]).toBeCloseTo(0.525, 12);
+    expect(leanSourceOf([0.45, 0.55], null, 0)).toEqual([0.45, 0.55]);
+    expect(leanSourceOf([0.45, 0.55], [Number.NaN, 0.4], 0)).toEqual([0.45, 0.55]);
+    expect(leanSourceOf([0.45, 0.55], [0, 0], 0)).toEqual([0.45, 0.55]);
+  });
+
+  it('Medium (forced): the score is the whole posterior\'s clean probability × vouch / lake; in Spot 2 (default) the vouch is what puts 7 over 6 / 8 / 0, and the explanation says so instead of「最有機會全是好人」', () => {
+    const obs = { ...scenario('324059', SPOT2), currentLeader: 'P5' };
+    const p = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, obs))!;
+    expect(p.worlds.forced).toBe(true);
+    for (const x of ['P6', 'P7', 'P8', 'P10']) {
+      const sc = p.scoreOf(['P5', 'P9', x])!;
+      expect(sc.whole).toBeCloseTo(bayesTeamClean(obs, sc.team, bayesOptionsOf(DEFAULT_AGENT_TUNING))!, 12);
+    }
+    const w = (x: string): number => p.scoreOf(['P5', 'P9', x])!.whole;
+    // recorded：後驗裡 6、8、0 一樣（對稱），7 略低；Edward「7 ＞ 6／8 ＞ 0」靠 1 派過 137（vouch）。拿掉 vouch 就是 6／8／0 三選一，不是 579。
+    expect(w('P6')).toBeCloseTo(w('P8'), 12);
+    expect(w('P6')).toBeCloseTo(w('P10'), 12);
+    expect(w('P7')).toBeLessThan(w('P6'));
+    expect(p.vouched).toContain('P7');
+    expect(p.team.map(ch).sort().join('')).toBe('579');
+    expect(p.scoreOf(p.team)!.whole).toBeLessThan(p.bestWhole.whole);
+    const txt = percivalFlowPlain(obs, p).plain;
+    expect(txt).not.toContain('最有機會全是好人');
+    expect(txt).toContain('但7家被偏藍的隊長派過');
+    expect(txt).not.toMatch(/\d\.\d|%|[A-Za-z]{3,}/);
+    // 練習房設定：579 本來就是後驗最乾淨的，照舊說「最有機會全是好人」。
+    const pp = withSeededRandom('pick', () => percivalFlowPick(tuningOf(PRACTICE), obs))!;
+    expect(pp.team.map(ch).sort().join('')).toBe('579');
+    expect(pp.scoreOf(pp.team)!.whole).toBeCloseTo(pp.bestWhole.whole, 12);
+    expect(percivalFlowPlain(obs, pp).plain).toContain('這隊最有機會全是好人');
+  });
+
+  it('Medium (polar text): the reason states the real comparison — never「兩根都不派的隊在兩個世界都不夠乾淨」', () => {
+    const obs = { ...scenario('764953', SPOT3), currentLeader: 'P5' };
+    const p = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, obs))!;
+    expect(p.kind).toBe('polarA');
+    const sm = p.best.smooth!;
+    const txt = percivalFlowPlain(obs, p).plain;
+    expect(txt).not.toContain('在兩個世界都不夠乾淨');
+    // Spot 3：最好的平滑隊在 3 的世界確實沒有 1235 乾淨。
+    expect(sm.clean[0]).toBeLessThan(p.scoreOf(p.team)!.clean[0]);
+    expect(txt).toContain(`兩根都不派最好的隊（${[...sm.team].sort((x, y) => Number(x.slice(1)) - Number(y.slice(1))).map(ch).join('、')}家）在3家是梅林的世界沒有這隊乾淨`);
+    // Codex 的例子：平滑隊在偏信的世界 55%、在另一個世界 90%（比極化的隊在它的世界還乾淨）時，只能說「加起來比不上」。
+    const fake = { ...p, best: { ...p.best, smooth: { ...sm, clean: [0.55, 0.9] as [number, number] } } };
+    const t2 = percivalFlowPlain(obs, fake).plain;
+    expect(t2).not.toContain('沒有這隊乾淨');
+    expect(t2).toContain('把兩個世界照偏信的比重加起來，還是比不上這隊');
+  });
+
+  it('Low (ties): the comparison is a total order — scores 0, 0.75e-12, 1.5e-12 give the same winner in every enumeration order', () => {
+    const obs = { ...scenario('764953', SPOT3), currentLeader: 'P5' };
+    const better = percivalFlowBetter(obs);
+    const teams = [
+      { team: ['P5', 'P1', 'P2', 'P7'], kind: 'smooth' as const, score: 0.3 },
+      { team: ['P5', 'P2', 'P7', 'P8'], kind: 'smooth' as const, score: 0.3 + 0.75e-12 },
+      { team: ['P5', 'P1', 'P2', 'P8'], kind: 'smooth' as const, score: 0.3 + 1.5e-12 },
+      { team: ['P5', 'P1', 'P2', 'P3'], kind: 'polarA' as const, score: 0.3 + 0.75e-12 },
+    ];
+    const perms = (xs: typeof teams): (typeof teams)[] => (xs.length <= 1 ? [xs] : xs.flatMap((x, i) => perms([...xs.slice(0, i), ...xs.slice(i + 1)]).map((r) => [x, ...r])));
+    const winners = new Set(perms(teams).map((order) => order.reduce((top, s) => (better(s, top) ? s : top)).team.join(',')));
+    expect(winners.size).toBe(1);
+    for (const a of teams) { expect(better(a, a)).toBe(false); for (const b of teams) if (a !== b) expect(better(a, b)).toBe(!better(b, a)); }
+  });
+
+  it('Low (overrides): a non-finite θ or β falls back to the constants (same team, finite score), never silently returns the upstream team', () => {
+    const obs = { ...scenario('764953', SPOT3), currentLeader: 'P5' };
+    const base = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, obs))!;
+    for (const params of [{ lean: Number.NaN }, { slot: Number.NaN }, { lean: Number.POSITIVE_INFINITY, slot: -1 }, { lean: 0.5 }]) {
+      const p = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, obs, { params }))!;
+      expect(p, JSON.stringify(params)).not.toBeNull();
+      expect(Number.isFinite(p.score)).toBe(true);
+      expect(p.team).toEqual(base.team);
+      expect(p.score).toBeCloseTo(base.score, 12);
+    }
+  });
 });
