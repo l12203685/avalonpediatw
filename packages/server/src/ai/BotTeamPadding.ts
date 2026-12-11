@@ -21,7 +21,10 @@ import { ironViewNow } from './IronRead';
 import { sandwichesThumb, thumbOffsets } from './PercivalR1Lead';
 import type { PlayerObservation } from './types';
 
-/** 這位隊長補人時要守姆指規則：藍方派西自己當隊長、看得到兩根不同的姆指、座位都在桌上。 */
+/**
+ * 這位隊長補人時要守姆指規則：藍方派西自己當隊長、看得到一或兩根不同的姆指、座位都在桌上。
+ * 只有一根（莫甘娜沒開）＝一定是梅林：一樣不補（補人不出賣梅林；夾姆指只看兩根的情形）。
+ */
 export function padKeepsThumbRules(obs: PlayerObservation | null | undefined, leaderId: string): obs is PlayerObservation {
   if (!obs) return false;
   const thumbs = obs.knownWizards ?? [];
@@ -29,8 +32,7 @@ export function padKeepsThumbRules(obs: PlayerObservation | null | undefined, le
     && obs.myPlayerId === leaderId
     && (obs.seatTeam ?? obs.myTeam) === 'good'
     && obs.allPlayerIds.includes(leaderId)
-    && thumbs.length === 2
-    && thumbs[0] !== thumbs[1]
+    && (thumbs.length === 1 || (thumbs.length === 2 && thumbs[0] !== thumbs[1]))
     && thumbs.every((id) => id !== leaderId && obs.allPlayerIds.includes(id));
 }
 
@@ -83,7 +85,7 @@ export function padBotTeam(
   const n = obs.allPlayerIds.length;
   const me = obs.allPlayerIds.indexOf(obs.myPlayerId);
   const offs = thumbOffsets(obs);
-  const noSandwich = (t: string[]): boolean => !r1 || !sandwichesThumb(t.map((id) => (obs.allPlayerIds.indexOf(id) - me + n) % n), offs, n);
+  const noSandwich = (t: string[]): boolean => !r1 || thumbs.length !== 2 || !sandwichesThumb(t.map((id) => (obs.allPlayerIds.indexOf(id) - me + n) % n), offs, n);
   const comboOk = (t: string[]): boolean => !r1 || r1p1ComboOk(obs, t);
   const ironTiers: ((t: string[]) => boolean)[] = [
     (t: string[]): boolean => ironOk(t) && noSandwich(t) && comboOk(t),

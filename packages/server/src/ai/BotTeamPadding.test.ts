@@ -117,6 +117,13 @@ describe('padBotTeam — iron logic outranks the no-thumb padding (GM ruling on 
     expect(team[2]).toBe('P2');
   });
 
+  it('lone thumb (Morgana off = certain Merlin): not padded either (Codex review of #546)', () => {
+    const obs = lead5({ knownWizards: ['P2'] });
+    expect(padKeepsThumbRules(obs, 'P1')).toBe(true);
+    const team = padBotTeam(obs, ['P1', 'P4'], 3, 'P1', IDS5);
+    expect(team).toEqual(['P1', 'P4', 'P3']);
+  });
+
   it('every pick, every thumb pair: an iron-clean fill is always chosen when one exists, thumb-free first', () => {
     for (const thumbs of combos(IDS.slice(1), 2) as [string, string][]) {
       const obs = lead(thumbs, {

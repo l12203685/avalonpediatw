@@ -91,6 +91,26 @@ describe('percivalSeatRulesBreach', () => {
     expect(percivalSeatRulesBreach(PROD, later, ['P1', 'P2'])).toBe(false);
   });
 
+  it('with the engine team (every knight path): no thumb the engine left out, whichever engine path chose it (Codex review of #546)', () => {
+    // 6 players, both switches off: the engine may take a thumb itself; an override may drop it but not add / swap in the other one.
+    const IDS6 = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6'];
+    const off = { ...LEAD_OFF, percivalNoThumbsR1: false };
+    const o = lead({ playerCount: 6, allPlayerIds: IDS6, knownWizards: ['P2', 'P3'] });
+    expect(percivalSeatRulesBreach(off, o, ['P1', 'P2'], ['P1', 'P2'])).toBe(false);
+    expect(percivalSeatRulesBreach(off, o, ['P1', 'P4'], ['P1', 'P2'])).toBe(false);
+    expect(percivalSeatRulesBreach(off, o, ['P1', 'P3'], ['P1', 'P2'])).toBe(true);
+    // Later R1 proposal where the engine left its predicted Morgana (P3) out: the override cannot bring her back.
+    const later = lead({ playerCount: 6, allPlayerIds: IDS6, knownWizards: ['P2', 'P3'], failCount: 1, voteHistory: [vote(1, 'P6', ['P6', 'P4'])] });
+    expect(blueTeamBreach(off, later, ['P1', 'P3'], ['P1', 'P2'])).toBe(true);
+    // Round 2+: not this rule.
+    expect(percivalSeatRulesBreach(off, { ...later, currentRound: 2 }, ['P1', 'P3'], ['P1', 'P2'])).toBe(false);
+  });
+
+  it("only Percival's own team proposal: voting on another leader's team is never a seat-rule breach (Gemini review of #546)", () => {
+    expect(percivalSeatRulesBreach(PROD, lead({ currentLeader: 'P9' }), THUMB)).toBe(false);
+    expect(percivalSeatRulesBreach(PROD, lead({ gamePhase: 'team_vote' } as Partial<PlayerObservation>), THUMB)).toBe(false);
+  });
+
   it('lone thumb (Morgana off): excluded on the first proposal unless percivalNoThumbsR1 marks it a certain Merlin', () => {
     const o = lead({ knownWizards: ['P2'] });
     const off = { ...LEAD_OFF, percivalNoThumbsR1: false };
