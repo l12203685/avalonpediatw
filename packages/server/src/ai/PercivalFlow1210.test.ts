@@ -20,7 +20,7 @@ import {
 } from './belief/flowRead1210';
 import {
   PERCIVAL_FLOW_COMMON_BAD, PERCIVAL_FLOW_COMMON_GOOD, PERCIVAL_FLOW_LAKE, PERCIVAL_FLOW_LEAN, PERCIVAL_FLOW_MERLIN_SLOT, PERCIVAL_FLOW_VOUCH, percivalFlowBetter,
-  percivalFlowLeadApplies, percivalFlowLeadStats, percivalFlowLeadTeam, percivalFlowPick, percivalFlowPlain,
+  percivalFlowLeadApplies, percivalFlowLeadStats, percivalFlowLeadTeam, percivalFlowPick, percivalFlowPlain, type PercivalScored,
 } from './PercivalFlowLead';
 import { buildScenario, observationOf } from './scenarios/scenarioSuite';
 import { replayRule } from './explain';
@@ -1151,13 +1151,43 @@ describe('percivalFlowLead: Codex review', () => {
     const t2 = percivalFlowPlain(o2, {
       ...q, team: outside.team, score: outside.score, kind: 'smooth', fromCommon: false, lakeHolder: lake2,
       // 只留這隊和交集的隊（真的挑隊裡，照讀法比這隊好的隊一定乘數比較小；這裡只比交集那一隊）。
-      bestCommon: cRival, best: { smooth: outside }, bestRaw: {},
+      bestCommon: cRival, bestCommonRaw: cRival, best: { smooth: outside }, bestRaw: {},
     }).plain;
     expect(t2).toContain(`從交集挑的隊（${seatsOf(cRival.team)}）照讀法（兩個世界照偏信的比重）比這隊好一點，但那隊帶了持湖的${ch(lake2)}家，所以選這隊、兩根姆指都不派（平滑）`);
     expect(t2).not.toContain('把兩個世界照偏信的比重加起來挑最好的隊');
     // 沒有極化的隊照讀法比交集的隊好：離開交集也是靠乘數，不說「信一根姆指去極化都比交集的隊好」。
     expect(t2).toContain('照讀法交集的隊不比極化的隊差，但算進被偏藍的隊長派過的人和湖的資訊後');
     expect(t2).not.toContain('但信一根姆指去極化都比交集的隊好');
+  });
+
+  it('Round 6b: leaving the intersection is credited to vouch / Lake when the RAW-best intersection team beats every polarized team (Codex: .50×1.05 and .53×.98 vs polarized .51×1.05)', () => {
+    const o2 = { ...scenario('634952', ['178', '278 1+', '378', '178 234569+', 'ooo']), currentLeader: 'P5' };
+    const q = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, o2))!;
+    const common = q.bestCommon!;
+    const outside = q.scoreOf(['P5', 'P1', 'P7', 'P9']) ?? q.scoreOf(['P5', 'P1', 'P7', 'P6'])!;
+    expect(outside.fromCommon).toBe(false);
+    const polarReal = (q.best.polarA ?? q.best.polarB)!;
+    expect(polarReal.kind).not.toBe('smooth');
+    // 讀法的單位：這隊（交集外的平滑隊）照讀法 .60，其他隊都比它低，所以不是靠乘數贏 rival。
+    const u = (outside.score / outside.bonus) / 0.6;
+    const mk = (x: PercivalScored, raw: number, bonus: number): PercivalScored => ({ ...x, bonus: outside.bonus * bonus, score: raw * u * outside.bonus * bonus });
+    const cAdj = mk(common, 0.5, 1.05); // 乘過乘數最好的交集隊（.525）
+    const cRaw = mk({ ...common, team: [...common.team].reverse() }, 0.53, 0.98); // 照讀法最好的交集隊（.5194）
+    const polar = mk(polarReal, 0.51, 1.05); // .5355：贏過 .525，所以離開交集
+    expect(polar.score).toBeGreaterThan(cAdj.score);
+    expect(cAdj.score).toBeGreaterThan(cRaw.score);
+    const base = {
+      ...q, team: outside.team, score: outside.score, kind: 'smooth' as const, fromCommon: false,
+      best: { smooth: outside, [polar.kind]: polar }, bestRaw: { smooth: outside, [polar.kind]: polar },
+    };
+    // 極化照讀法 .51 贏 .50 那隊，但輸 .53 那隊：離開交集靠乘數。
+    const t = percivalFlowPlain(o2, { ...base, bestCommon: cAdj, bestCommonRaw: cRaw }).plain;
+    expect(t).toContain('照讀法交集的隊不比極化的隊差，但算進被偏藍的隊長派過的人和湖的資訊後');
+    expect(t).not.toContain('但信一根姆指去極化都比交集的隊好');
+    // 對照：交集只有 .50 那隊（照讀法最好的也是它）→ 極化照讀法就贏，不歸功乘數。
+    const t0 = percivalFlowPlain(o2, { ...base, bestCommon: cAdj, bestCommonRaw: cAdj }).plain;
+    expect(t0).toContain('但信一根姆指去極化都比交集的隊好');
+    expect(t0).not.toContain('照讀法交集的隊不比極化的隊差');
   });
 
   it('Low (ties): the comparison is a total order — scores 0, 0.75e-12, 1.5e-12 give the same winner in every enumeration order', () => {

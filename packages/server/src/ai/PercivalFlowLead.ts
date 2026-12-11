@@ -154,6 +154,11 @@ export interface PercivalFlowPick {
    * 選到的平滑隊是不是靠被偏藍的隊長派過／沒帶持湖的人才贏，見 `percivalFlowPlain`）。
    */
   bestRaw: Partial<Record<PercivalTeamKind, PercivalScored>>;
+  /**
+   * 從交集挑出來、「照讀法」最好的隊（拿掉乘數再比；沒有 = null）。可能和 `bestCommon` 不是同一隊（Codex 第 6 輪）：
+   * 說明「離開交集是不是靠乘數」要拿極化的隊和這隊比，不是和乘過乘數才最好的那隊比。
+   */
+  bestCommonRaw: PercivalScored | null;
   /** 所有可以派的隊裡，整個後驗乾淨機率最高的隊（說明用：強制局的隊是不是「最有機會全是好人」）。 */
   bestWhole: PercivalScored;
   /** 被別的偏藍隊長（不含自己、姆指）派過的人。 */
@@ -355,6 +360,9 @@ export function percivalFlowPick(
       let x = w & mask;
       let n = 0;
       while (x) { x &= x - 1; n++; }
+      // 隊上紅的人數到 `need` 就失敗。派姆指 X 時，X 是紅的世界：一張失敗就失敗的局一定失敗（乾淨 = 0）；
+      // 要兩張失敗才失敗的局，那個世界的乾淨機率「可以」不是 0（隊上沒有別的紅仍會成功），
+      // 但如果那個世界裡每個還有權重的分配都把第二個紅放在隊上，也還是 0（Codex 第 6 輪）。
       if (n >= need) return;
       all += post.wts[i];
       const k = cls[i]; if (k === 0 || k === 1) c[k] += post.wts[i];
@@ -369,7 +377,8 @@ export function percivalFlowPick(
       // Edward 的「7 ＞ 6／8 ＞ 0」（1 派過 137）正是 vouch 這個後驗沒算到的資訊，所以保留；說明文字照實寫（`whole`，見 `percivalFlowPlain`）。
       score = whole * bonus(team);
     } else {
-      // 兩個世界照偏信後的權重加起來；派姆指 X 在「X 是梅林」的世界乘 θ（另一個世界 X 是紅，隊本來就不乾淨）。
+      // 兩個世界照偏信後的權重加起來；派姆指 X 在「X 是梅林」的世界乘 θ（另一個世界 X 是紅：一張失敗就失敗的局乾淨 = 0；
+      // 要兩張失敗才失敗的局只剩隊上沒有別的紅的分配會成功，可能大於 0，也可能還是 0）。
       const valued: [number, number] = [clean[0] * (sendA ? slotA : 1), clean[1] * (sendB ? slotB : 1)];
       score = (leanWeight[0] * valued[0] + leanWeight[1] * valued[1]) * bonus(team);
     }
@@ -390,6 +399,7 @@ export function percivalFlowPick(
   const bestRaw: Partial<Record<PercivalTeamKind, PercivalScored>> = {};
   const rawBetter = (a: PercivalScored, b: PercivalScored): boolean => better({ ...a, score: rawScoreOf(a) }, { ...b, score: rawScoreOf(b) });
   let bestCommon: PercivalScored | null = null;
+  let bestCommonRaw: PercivalScored | null = null;
   let top = finite[0];
   for (const s of finite) {
     if (better(s, top)) top = s;
@@ -398,6 +408,7 @@ export function percivalFlowPick(
     const curRaw = bestRaw[s.kind];
     if (!curRaw || rawBetter(s, curRaw)) bestRaw[s.kind] = s;
     if (s.fromCommon && (!bestCommon || better(s, bestCommon))) bestCommon = s;
+    if (s.fromCommon && (!bestCommonRaw || rawBetter(s, bestCommonRaw))) bestCommonRaw = s;
   }
   // 交集湊得滿一隊（兩個世界都還在、不是強制局）：先從交集挑（交集的資訊可信度最高）。
   // 只有極化的隊（已經乘 θ）贏過交集最好的隊時才離開交集——既然要離開，就照分數挑最好的隊（審查第 3 輪 #1a：
@@ -418,6 +429,7 @@ export function percivalFlowPick(
     best,
     bestCommon,
     bestRaw,
+    bestCommonRaw,
     // 照 whole 的實際值比（不量化；Codex 第 2 輪：說明裡「最乾淨」要是嚴格的最大值），同值再照 better 的順序。
     bestWhole: finite.reduce((m, x) => (x.whole > m.whole || (x.whole === m.whole && better({ ...x, score: x.whole }, { ...m, score: m.whole })) ? x : m)),
     vouched: [...vouched],
@@ -537,12 +549,14 @@ export function percivalFlowPlain(obs: PlayerObservation, p: PercivalFlowPick): 
     const rawBetter = (a: PercivalScored, b: PercivalScored): boolean => better({ ...a, score: rawScoreOf(a) }, { ...b, score: rawScoreOf(b) });
     const mine = p.fromCommon ? null : p.scoreOf(p.team);
     const sameTeam = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((id) => b.includes(id));
-    const pool = [p.bestRaw.smooth, p.bestRaw.polarA, p.bestRaw.polarB, p.best.smooth, p.best.polarA, p.best.polarB, p.bestCommon ?? undefined]
+    const pool = [p.bestRaw.smooth, p.bestRaw.polarA, p.bestRaw.polarB, p.best.smooth, p.best.polarA, p.best.polarB, p.bestCommon ?? undefined, p.bestCommonRaw ?? undefined]
       .filter((x): x is PercivalScored => !!x && !!mine && !sameTeam(x.team, mine.team));
     const rival = pool.reduce<PercivalScored | null>((m, x) => (!m || rawBetter(x, m) ? x : m), null);
     const decisive = !!mine && !!rival && rawBetter(rival, mine) && mine.bonus > rival.bonus + 1e-12;
-    // 離開交集（有極化的隊分數贏過交集最好的隊）是不是也靠乘數：照讀法沒有任何極化的隊比交集的隊好。
-    const common = p.bestCommon;
+    // 離開交集（有極化的隊分數贏過交集最好的隊）是不是也靠乘數：照讀法沒有任何極化的隊比交集「照讀法最好」的隊好。
+    // 要比的是交集照讀法最好的隊（`bestCommonRaw`），不是乘過乘數才最好的 `bestCommon`（Codex 第 6 輪：交集 .50×1.05、.53×.98，
+    // 極化 .51×1.05——極化照讀法贏 .50 那隊，但輸 .53 那隊，所以離開交集其實靠乘數）。兩隊取照讀法較好的那隊。
+    const common = [p.bestCommonRaw, p.bestCommon].reduce<PercivalScored | null>((m, x) => (x && (!m || rawBetter(x, m)) ? x : m), null);
     const leftByBonus = !!common && ![p.bestRaw.polarA, p.bestRaw.polarB, p.best.polarA, p.best.polarB].some((x) => !!x && rawBetter(x, common));
     const leave = leftByBonus
       ? '交集湊得出一隊；照讀法交集的隊不比極化的隊差，但算進被偏藍的隊長派過的人和湖的資訊後，信一根姆指去極化的隊比交集的隊好，所以不從交集挑'
