@@ -34,8 +34,10 @@ import { analyzeGoodLake } from './GoodLakeInfo';
 import { getDefaultAgentTuning, type AgentTuning } from './AgentTuning';
 import { redR1TeamPlanDraws, replayBothDraws, visibleTeammatesOn } from './RedR1Teammate';
 import { percivalNoThumbsR1Active, percivalR1ThumbException } from './PercivalThumbs';
+import { percivalFlowLeadTeam, percivalFlowPick, percivalFlowPlain } from './PercivalFlowLead';
+import { percivalLinesStats, percivalLinesTeam } from './PercivalLines';
 import { AVALON_CONFIG } from '@avalon/shared';
-import { IRON_TRACE } from './IronGate';
+import { IRON_TRACE, enforceIronRules, ironGateStats } from './IronGate';
 import { clearInfo97, infoText97, lastInfo97 } from './info/core97';
 import { scoreAssassinCandidates } from './assassin/AssassinModel';
 import { adjustedProbabilities, doomedTierCandidates, tierCandidates, visibleRedEvidence } from './assassin/VisibleRedProposals';
@@ -391,6 +393,39 @@ export function replayRule(
     const desc = trace.chosen.description;
     if (trace.usedFallback) {
       return { rule: `前向推理出錯（${trace.fallbackReason ?? '未知'}），改用基準策略`, mismatch: false, plain: '進階推理這步出錯，改用基本策略決定' };
+    }
+    // 2026-12-10 `percivalFlowLead`（PercivalFlowLead.ts）：派西當隊長的隊在所有層之後換過（HeuristicAgent.act0），前向推理的軌跡看不到。
+    // 重播不動診斷計數（record: false）；同分照雜湊（不用亂數），所以和實際決定是同一隊。之後的兩步（`percivalLinesTeam`、鐵邏輯）也照
+    // act0 的順序重播（它們的計數先存起來、重播完放回去）：最後換掉的是後面那一步時，說是哪一步，不說成資訊流挑的隊。
+    if (obs.gamePhase === 'team_select' && action.type === 'team_select') {
+      const flow = percivalFlowLeadTeam(shadow.tuning, obs, action, { record: false });
+      if (flow !== action) {
+        const linesSaved = { ...percivalLinesStats };
+        const ironSaved = { ...ironGateStats };
+        let afterLines: AgentAction = flow;
+        let final: AgentAction = flow;
+        try {
+          afterLines = percivalLinesTeam(shadow.tuning, obs, flow);
+          final = enforceIronRules(obs, afterLines);
+        } finally {
+          Object.assign(percivalLinesStats, linesSaved);
+          Object.assign(ironGateStats, ironSaved);
+        }
+        // 2026-12-11：理由照 Edward 的「兩個世界、交集、極化 vs 平滑」說（純邏輯、不寫機率）。
+        const pick = percivalFlowPick(shadow.tuning, obs, { loyalView: true });
+        const txt = pick ? percivalFlowPlain(obs, pick) : null;
+        const base = txt ? txt.rule : '派西照兩個世界挑隊';
+        const basePlain = txt ? txt.plain : '派西維爾把兩根姆指分成兩個世界來讀，挑最可能全是好人的隊';
+        if (sameAction(final, flow)) return { rule: base, mismatch: !sameAction(flow, real), plain: basePlain };
+        if (!sameAction(afterLines, flow)) {
+          return {
+            rule: `${base}；之後派西的五條線（percivalLines）又換了隊`,
+            mismatch: !sameAction(final, real),
+            plain: `${basePlain}；之後再照「派西的五條線」換了一次隊`,
+          };
+        }
+        return { rule: `${base}；鐵邏輯檢查再換：${ironExplain(obs, final)}`, mismatch: !sameAction(final, real), plain: ironPlain(obs, final) };
+      }
     }
     if (obs.gamePhase === 'team_select' && percivalR1ThumbException(shadow.tuning, obs)) {
       return {

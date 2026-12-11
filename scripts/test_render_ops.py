@@ -76,12 +76,29 @@ class FakeRender:
         self.calls: list[tuple[str, str]] = []
         self.deploy_status = "live"
         self.logs = [{"message": f"[LINE] event from group {GROUP} (type=message) — set LOBBY_MIRROR_LINE_GROUP_ID={GROUP}"}]
+        # Prebuilt-image deploys (2026-12-10). Default: the git-backed docker service of today.
+        self.target_extra: dict = {"repo": "https://github.com/l12203685/avalonpediatw", "branch": "main",
+                                   "autoDeploy": "yes", "autoDeployTrigger": "commit"}
+        self.target_details: dict = {"runtime": "docker", "healthCheckPath": "/health", "region": "singapore",
+                                     "plan": "free"}
+        self.deploy_bodies: list = []
+        self.live_image_ref = ""            # image.ref of the live deploy (image-backed services)
+        self.blueprints: list[tuple[str, str, list[str]]] = []
+        self.blueprints_status = 200
+        self.app_url = ""                   # set by Server: /api/version is served at the same port
+        self.version = "000000000000"
+        self.version_requests: list[str | None] = []  # Authorization header of each /api/version GET
 
     def services(self) -> list[dict]:
         def svc(sid, name, suspended="not_suspended"):
             return {"cursor": sid, "service": {"id": sid, "name": name, "type": "web_service", "ownerId": OWNER,
                                                "suspended": suspended, "serviceDetails": {"url": f"https://{name}.onrender.com"}}}
-        return [svc(TARGET_ID, "avalon-server-z6c0"), svc(DUP_ID, "avalonpediatw", self.dup_suspended),
+        target = svc(TARGET_ID, "avalon-server-z6c0")
+        target["service"].update(self.target_extra)
+        target["service"]["serviceDetails"].update(self.target_details)
+        if self.app_url:
+            target["service"]["serviceDetails"]["url"] = self.app_url
+        return [target, svc(DUP_ID, "avalonpediatw", self.dup_suspended),
                 svc(OTHER_ID, "eon-prototype")]
 
     def handle(self, method: str, path: str, query: dict, body):
@@ -104,9 +121,30 @@ class FakeRender:
                 return 204, None
         if path == f"/services/{TARGET_ID}/deploys":
             if method == "POST":
+                self.deploy_bodies.append(body)
+                if body and "imageUrl" in body and not self.target_extra.get("imagePath"):
+                    return 400, {"message": "imageUrl is only valid for image-backed services"}
                 return 201, {"id": "dep-new", "status": "created"}
-            return 200, [{"cursor": "x", "deploy": {"id": "dep-new", "status": self.deploy_status,
-                                                    "commit": {"id": "abcdef123"}, "createdAt": "now"}}]
+            dep = {"id": "dep-new", "status": self.deploy_status, "createdAt": "now"}
+            if self.live_image_ref:
+                dep["image"] = {"ref": self.live_image_ref, "sha": "sha256:" + "0" * 64}
+            else:
+                dep["commit"] = {"id": "abcdef123"}
+            return 200, [{"cursor": "x", "deploy": dep}]
+        if method == "PATCH" and path == f"/services/{TARGET_ID}":
+            self.target_extra.update(body)
+            return 200, self.services()[0]["service"]
+        if method == "GET" and path == "/blueprints":
+            if self.blueprints_status != 200:
+                return self.blueprints_status, {"message": "blueprints not available"}
+            return 200, [{"cursor": bid, "blueprint": {"id": bid, "name": name, "status": "in_sync"}}
+                         for bid, name, _ in self.blueprints]
+        if method == "GET" and path.startswith("/blueprints/"):
+            bid = path.rsplit("/", 1)[1]
+            for b_id, name, ids in self.blueprints:
+                if b_id == bid:
+                    return 200, {"id": b_id, "name": name, "resources": [{"id": i, "type": "web_service"} for i in ids]}
+            return 404, {"message": "no such blueprint"}
         if method == "POST" and path == f"/services/{DUP_ID}/suspend":
             self.dup_suspended = "suspended"
             return 202, None
@@ -143,7 +181,10 @@ class Server:
                 parsed = urllib.parse.urlparse(self.path)
                 length = int(self.headers.get("Content-Length") or 0)
                 body = json.loads(self.rfile.read(length)) if length else None
-                if self.headers["Authorization"] != "Bearer rnd_test":
+                if parsed.path == "/api/version":  # the app's public endpoint, not the Render API
+                    outer.version_requests.append(self.headers.get("Authorization"))
+                    code, payload = 200, {"version": outer.version, "builtAt": "x", "bootAt": "y"}
+                elif self.headers["Authorization"] != "Bearer rnd_test":
                     code, payload = 401, {"message": "unauthorized"}
                 else:
                     code, payload = outer.handle(self.command, parsed.path.removeprefix("/v1"),
@@ -154,10 +195,11 @@ class Server:
                 self.end_headers()
                 self.wfile.write(data)
 
-            do_GET = do_PUT = do_POST = do_DELETE = _do
+            do_GET = do_PUT = do_POST = do_DELETE = do_PATCH = _do
 
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.base = f"http://127.0.0.1:{self.httpd.server_address[1]}/v1"
+        self.app = f"http://127.0.0.1:{self.httpd.server_address[1]}"
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
 
     def close(self) -> None:
@@ -539,6 +581,202 @@ class RenderOpsTest(unittest.TestCase):
             self.setenv_main("--key", "SELFPLAY_ENABLED")
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             self.setenv_main("--key", "SELFPLAY_ENABLED", "--value", "x", "--unset")
+
+    # ── prebuilt image deploys (2026-12-10; docs/RENDER_FREE_DEPLOY.md) ──────────────────────────
+
+    SHA = "0123456789abcdef0123456789abcdef01234567"
+
+    def switch_to_image(self, path: str = "ghcr.io/l12203685/avalon-server:main") -> None:
+        self.fake.target_extra = {"imagePath": path}  # no repo / branch / autoDeployTrigger any more
+        self.fake.target_details = {"runtime": "image", "healthCheckPath": "/health", "region": "singapore",
+                                    "plan": "free"}
+
+    def test_image_repo_strips_tag_and_digest(self) -> None:
+        self.assertEqual(ops.image_repo("ghcr.io/l12203685/avalon-server:main"), "ghcr.io/l12203685/avalon-server")
+        self.assertEqual(ops.image_repo("GHCR.io/L12203685/avalon-server@sha256:abc"), "ghcr.io/l12203685/avalon-server")
+        self.assertEqual(ops.image_repo("localhost:5000/x/y"), "localhost:5000/x/y")
+        self.assertEqual(ops.image_repo("localhost:5000/x/y:1"), "localhost:5000/x/y")
+
+    def test_status_reports_git_source_autodeploy_health_blueprint_and_build_hash(self) -> None:
+        code, out = self.run_quiet(ops.status, self.api, {})
+        self.assertEqual(code, 0)
+        self.assertTrue(all(m == "GET" for m, _ in self.fake.calls))
+        self.assertIn("source: git repo=https://github.com/l12203685/avalonpediatw branch=main runtime=docker "
+                      "(not switched to ghcr.io/l12203685/avalon-server yet)", out)
+        self.assertIn("autodeploy: autoDeployTrigger=commit autoDeploy=yes", out)
+        self.assertIn("healthCheckPath: /health  region=singapore plan=free", out)
+        self.assertIn("blueprint: not managed by any Blueprint", out)
+        self.assertIn("BUILD_HASH: not set on Render", out)
+
+    def test_status_reports_image_source_blueprint_and_warnings(self) -> None:
+        self.switch_to_image()
+        self.fake.target_details["healthCheckPath"] = "/"
+        self.fake.blueprints = [("exs-other", "eon", [OTHER_ID]), ("exs-avalon01", "avalonpediatw", [TARGET_ID])]
+        self.fake.env["BUILD_HASH"] = "deadbeef"
+        self.fake.live_image_ref = f"ghcr.io/l12203685/avalon-server:{self.SHA}"
+        code, out = self.run_quiet(ops.status, self.api, {})
+        self.assertEqual(code, 0)
+        self.assertTrue(all(m == "GET" for m, _ in self.fake.calls))
+        self.assertIn("source: image ghcr.io/l12203685/avalon-server:main (matches)", out)
+        self.assertIn("healthCheckPath: /  <- expected /health", out)
+        self.assertIn("blueprint: managed by avalonpediatw (exs-a…on01) — unlink it", out)
+        self.assertIn("BUILD_HASH: set on Render — it overrides", out)
+        self.assertIn(f"image=ghcr.io/l12203685/avalon-server:{self.SHA}", out)
+        self.assertNotIn("deadbeef", out)
+
+    def test_status_survives_an_unreadable_blueprint_api(self) -> None:
+        self.fake.blueprints_status = 403
+        code, out = self.run_quiet(ops.status, self.api, {})
+        self.assertEqual(code, 0)
+        self.assertIn("blueprint: unknown (Render API GET /blueprints -> HTTP 403", out)
+
+    def test_deploy_body_git_vs_image(self) -> None:
+        target = lambda: ops.find(self.api.services(), ops.TARGET_NAME)  # noqa: E731
+        self.assertEqual(ops.deploy_body(self.api, target()), {"clearCache": "do_not_clear"})
+        self.switch_to_image()
+        self.assertEqual(ops.deploy_body(self.api, target()), {"imageUrl": "ghcr.io/l12203685/avalon-server:main"})
+        self.fake.live_image_ref = f"ghcr.io/l12203685/avalon-server:{self.SHA}"  # after a rollback: stays put
+        self.assertEqual(ops.deploy_body(self.api, target()), {"imageUrl": f"ghcr.io/l12203685/avalon-server:{self.SHA}"})
+        self.fake.deploy_status = "update_failed"  # the latest deploy is not live: fall back to :main
+        self.assertEqual(ops.deploy_body(self.api, target()), {"imageUrl": "ghcr.io/l12203685/avalon-server:main"})
+        self.switch_to_image("docker.io/library/nginx:latest")  # someone else's image: no imageUrl
+        self.assertEqual(ops.deploy_body(self.api, target()), {})
+
+    def test_setenv_on_an_image_service_redeploys_the_image_without_clear_cache(self) -> None:
+        self.switch_to_image()
+        code, out = self.setenv_main("--key", "SELFPLAY_ENABLED", "--value", "false")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.fake.deploy_bodies, [{"imageUrl": "ghcr.io/l12203685/avalon-server:main"}])
+
+    def test_apply_on_a_git_service_still_sends_clear_cache(self) -> None:
+        code, out = self.run_quiet(ops.apply, self.api, {"DISCORD_BOT_TOKEN": "x-token"}, rotate=False,
+                                   suspend_duplicate=False)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.fake.deploy_bodies, [{"clearCache": "do_not_clear"}])
+
+    def check_image_main(self) -> tuple[int, str, str]:
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            gh_out = str(Path(tmp) / "out.txt")
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf), unittest.mock.patch.dict("os.environ", {
+                    "RENDER_API_KEY": "rnd_test", "RENDER_API_BASE": self.server.base, "GITHUB_OUTPUT": gh_out}):
+                code = ops.main(["check-image"])
+            written = Path(gh_out).read_text(encoding="utf-8") if Path(gh_out).exists() else ""
+        return code, buf.getvalue(), written
+
+    def test_check_image_on_a_git_service_says_not_switched_and_succeeds(self) -> None:
+        code, out, written = self.check_image_main()
+        self.assertEqual(code, 0)
+        self.assertIn("服務尚未切換", out)
+        self.assertEqual(written, "switched=false\n")
+        self.assertTrue(all(m == "GET" for m, _ in self.fake.calls))
+
+    def test_check_image_on_an_image_service(self) -> None:
+        self.switch_to_image()
+        code, out, written = self.check_image_main()
+        self.assertEqual(code, 0)
+        self.assertNotIn("服務尚未切換", out)
+        self.assertEqual(written, "switched=true\n")
+        self.switch_to_image("ghcr.io/someone-else/avalon-server:main")
+        code, out, written = self.check_image_main()
+        self.assertEqual((code, written), (0, "switched=false\n"))
+        self.assertIn("服務尚未切換", out)
+
+    def deploy_image(self, sha: str | None = None, **kwargs) -> tuple[int, str]:
+        self.fake.app_url = self.server.app
+        self.now = 0.0  # fake monotonic clock: advanced by api.sleep (and by a test's fetch)
+
+        def sleep(s: float) -> None:
+            self.now += s
+        self.api.sleep = sleep
+        kwargs.setdefault("clock", lambda: self.now)
+        with unittest.mock.patch.dict("os.environ", {"PUBLIC_SERVER_URL": ""}):
+            return self.run_quiet(ops.deploy_image, self.api, sha or self.SHA, **kwargs)
+
+    def test_is_image_backed_trusts_runtime_over_a_leftover_image_path(self) -> None:
+        leftover = {"imagePath": "ghcr.io/l12203685/avalon-server:main"}
+        self.assertFalse(ops.is_image_backed(dict(leftover, serviceDetails={"runtime": "docker"})))
+        self.assertFalse(ops.is_image_backed(dict(leftover, serviceDetails={"env": "node"})))
+        self.assertTrue(ops.is_image_backed(dict(leftover, serviceDetails={"runtime": "image"})))
+        self.assertTrue(ops.is_image_backed(dict(leftover, serviceDetails={})))  # fallback: no runtime/env
+        self.assertFalse(ops.is_image_backed({"serviceDetails": {}}))
+        self.switch_to_image()
+        self.fake.target_details["runtime"] = "docker"  # switched back to git, imagePath not cleared
+        with self.assertRaisesRegex(ops.OpsError, "服務尚未切換"):
+            self.deploy_image()
+
+    def test_deploy_image_counts_fetch_time_and_reports_an_unreadable_version(self) -> None:
+        self.switch_to_image()
+        calls: list[str] = []
+
+        def slow_unreadable(base: str) -> str | None:
+            calls.append(base)
+            self.now += 20  # each fetch times out after 20 s
+            return None
+        code, out = self.deploy_image(version_timeout_s=60, every_s=15, fetch=slow_unreadable)
+        self.assertEqual(code, 1)
+        self.assertEqual(len(calls), 3)  # t=20, 55, 90 (counting only sleeps would have fetched 5 times)
+        self.assertIn("for 90s", out)
+        self.assertIn("::error::could not read", out)
+        self.assertNotIn("version mismatch", out)
+
+    def test_deploy_image_deploys_the_sha_tag_and_checks_api_version(self) -> None:
+        self.switch_to_image()
+        self.fake.version = self.SHA[:12]
+        code, out = self.deploy_image()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.fake.deploy_bodies, [{"imageUrl": f"ghcr.io/l12203685/avalon-server:{self.SHA}"}])
+        self.assertIn(f"/api/version = {self.SHA[:12]} (matches {self.SHA[:12]})", out)
+        self.assertTrue(self.fake.version_requests)
+        self.assertEqual(set(self.fake.version_requests), {None})  # the Render key never goes to the app
+
+    def test_deploy_image_fails_when_the_version_never_matches(self) -> None:
+        self.switch_to_image()
+        self.fake.version = "aaaaaaaaaaaa"
+        code, out = self.deploy_image(version_timeout_s=30, every_s=15)
+        self.assertEqual(code, 1)
+        self.assertEqual(len(self.fake.version_requests), 3)
+        self.assertIn(f"::error::/api/version is aaaaaaaaaaaa after 30s, expected {self.SHA[:12]} — version mismatch",
+                      out)
+
+    def test_deploy_image_fails_when_the_deploy_fails(self) -> None:
+        self.switch_to_image()
+        self.fake.deploy_status = "update_failed"
+        code, out = self.deploy_image()
+        self.assertEqual(code, 1)
+        self.assertIn("ended update_failed", out)
+        self.assertEqual(self.fake.version_requests, [])
+
+    def test_deploy_image_refuses_a_git_service_and_a_short_sha(self) -> None:
+        with self.assertRaisesRegex(ops.OpsError, "服務尚未切換"):
+            self.deploy_image()
+        self.switch_to_image()
+        for bad in ("0123456", "g" * 40, self.SHA + "0"):
+            with self.assertRaisesRegex(ops.OpsError, "40-character"):
+                self.deploy_image(bad)
+        self.assertEqual(self.fake.deploy_bodies, [])
+
+    def test_main_deploy_image_needs_sha(self) -> None:
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit), \
+                unittest.mock.patch.dict("os.environ", {"RENDER_API_KEY": "rnd_test"}):
+            ops.main(["deploy-image"])
+
+    def test_autodeploy_off(self) -> None:
+        code, out = self.run_quiet(ops.autodeploy_off, self.api)
+        self.assertEqual(code, 0, out)
+        self.assertIn("autoDeployTrigger commit -> off", out)
+        self.assertIn(("PATCH", f"/services/{TARGET_ID}"), self.fake.calls)
+        self.fake.calls.clear()
+        code, out = self.run_quiet(ops.autodeploy_off, self.api)
+        self.assertEqual(code, 0)
+        self.assertIn("already off", out)
+        self.assertNotIn("PATCH", [m for m, _ in self.fake.calls])
+        self.switch_to_image()
+        code, out = self.run_quiet(ops.autodeploy_off, self.api)
+        self.assertEqual(code, 0)
+        self.assertIn("no git auto-deploy", out)
+        self.assertNotIn("PATCH", [m for m, _ in self.fake.calls])
 
     def test_main_without_key_exits_2(self) -> None:
         buf = io.StringIO()

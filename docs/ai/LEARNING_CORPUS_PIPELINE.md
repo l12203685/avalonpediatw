@@ -47,6 +47,7 @@
 - **不新增必要環境變數**：優先寫入既有 Supabase `game_events` 表（`event_type: 'ai_learning_corpus'`）；若處於 GitHub-only 模式（未設 Supabase），自動退回既有私人儲存 `GitHubJsonFile`（`GITHUB_ACCOUNTS_*`，路徑 `bot-state/ai-learning-corpus.json`，經 `serializeRepoWrite` 排隊避免 409 衝突，檔案大小上限 500 KB）。
 - **嚴格去個資**：真人識別碼一律 SHA-256 12 碼雜湊（`u:<hash>`），一般房間 ID 雜湊化，不存明文暱稱／email／原始平台 ID；可選理由文字移除 email、URL、電話並截斷至 240 字元。
 - **非阻塞與記憶體有界**：所有對局／模擬瓦掛鉤皆為 fire-and-forget + `try/catch`；記憶體緩衝區上限 200 筆；具備每小時（預設 400）／每日（預設 4000）配額與失敗指數退避。
+- **一局一個紀錄 id**：GitHub 檔合併和記憶體緩衝都以紀錄 id 去重。一般房間「再來一局」沿用同一個房號，所以 `ai_room` 的 id 是 `ai_room:room:<房號雜湊>:g:<房號＋開局時間雜湊>`（沒有開局時間時用 `f:<這局內容雜湊>`）；同一局重送 id 不變。修正前（2026-12-10 之前）的舊紀錄是 `ai_room:room:<房號雜湊>`，同房前幾局已經被蓋掉，補不回來。練習房每局都開新房號，沒有這個問題。
 
 ## 唯讀查詢與匯出介面
 
@@ -60,3 +61,13 @@
    # 依來源匯出 JSONL
    pnpm --filter @avalon/server exec tsx scripts/exportLearningCorpus.ts --source practice_table --limit 500 > practice.jsonl
    ```
+   `--source` 可用 `self_play`、`practice_table`、`ai_room`、`sim_group`、`spot_quiz`。
+3. **本機真人訊號報告（`scripts/humanSignalReport.ts`）**：
+   ```bash
+   # 讀存下來的語料檔（私人 repo 的 bot-state/ai-learning-corpus.json，或上面匯出的 JSONL）
+   pnpm --filter @avalon/server exec tsx scripts/humanSignalReport.ts <語料檔> [--json]
+   ```
+   - 只讀檔案，不打 `/api`：`/api` 的各來源計數存在記憶體，重啟就歸零。
+   - 只印數字，不印名字、雜湊或文字：各來源每天幾筆紀錄／決策（台灣時間）、每月真人局數（`ai_room`、`practice_table` 至少一位真人），以及真人局裡預設百科AI 座位（機器人、沒指定騎士或騎士是 `baike`）的刺殺命中率（依刺的人的角色）和三藍時梅林存活率（依人數），都附 Wilson 95% 區間和 n。檔案裡有練習局被針對旗標欄位才數（目前寫入端沒寫）。
+   - 刻意不把「百科AI 對真人勝率」當主要數字：一般房間真人和機器人混在兩邊，陣營組成會干擾結果；勝率 50% 左右、要看出 3 個百分點的差，每組大約要 4,400 局。
+   - 報告輸出放本機或私人 repo，不要 commit 到這個公開 repo。

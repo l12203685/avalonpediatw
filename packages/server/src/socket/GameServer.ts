@@ -21,7 +21,7 @@ import { PlayerObservation, AvalonAgent } from '../ai/types';
 import { gameIdOf } from '../ai/gameId';
 import {
   ASSASSIN_ASK_TEXT, AssassinCommandWait, RED_TALK_SUBMIT_DELAY_MS, assassinAutoNotice, assassinAutoStabEnabled, assassinWaitDeadline,
-  autoStabRuleText, autoStabText, autoSuggestionText, humanAssassinAutoDeadline, pickShownSuggestion, redAssassinView, redTalkEnabled,
+  autoStabRuleText, autoStabText, autoSuggestionText, disconnectStabText, humanAssassinAutoDeadline, pickShownSuggestion, redAssassinView, redTalkEnabled,
   redViewMessage, seatLabel,
 } from '../ai/redAssassinTalk';
 import { SocketRateLimiter } from '../middleware/rateLimit';
@@ -468,7 +468,7 @@ export class GameServer implements LiveSnapshotHost {
    * engine 被換掉或紅方討論的計時器被停掉，期限到時一樣用當下的 engine 刺下去。局結束（`onGameEnded`）時清掉。
    */
   private assassinWatches?: Map<string, AssassinWatch>;
-  /** 這一局是伺服器替真人刺客代刺的（`onGameEnded` 讀一次就清掉；學習語料不能當成真人的選擇）。 */
+  /** 這一局是伺服器替真人刺客代刺的（5 分鐘代刺、斷線自動刺殺；`onGameEnded` 讀一次就清掉；學習語料不能當成真人的選擇）。 */
   private autoStabbedRooms?: Set<string>;
   /**
    * 開局時桌上強度 S（真人的顯示名字 → 網站 Elo 的 PR 平均，`ai/tableStrength.ts`，讀網站同一份 analysis_cache.json）；
@@ -1983,7 +1983,7 @@ export class GameServer implements LiveSnapshotHost {
     this.stopRedTalk(roomId);
     this.redTalk?.delete(roomId);
     this.clearAssassinWatch(roomId);
-    // 真人刺客被代刺：學習語料不能當成真人的選擇（練習房看 trace 的 source: 'auto'）
+    // 真人刺客被代刺（5 分鐘代刺、斷線自動刺殺）：學習語料不能當成真人的選擇（練習房看 trace 的 source: 'auto'）
     const autoStabbed = this.autoStabbedRooms?.delete(roomId) ?? false;
     // Practice rooms announce the end exactly once (the trace is sent once).
     if (this.isPracticeRoom(roomId) && !this.practice.markEnded(roomId)) return;
@@ -2026,7 +2026,7 @@ export class GameServer implements LiveSnapshotHost {
     // 統一學習資源語料層：一般房間含 AI 補位／AI 騎士時，非阻塞留存去個資學習語料
     if (Object.values(room.players).some((p) => p.isBot === true)) {
       try {
-        void recordLearningCorpus(this.withChatSignals(roomId, buildCorpusFromAiRoomGame(room, this.botKnights, { autoAssassination: autoStabbed })));
+        void recordLearningCorpus(this.withChatSignals(roomId, buildCorpusFromAiRoomGame(room, this.botKnights, { autoAssassination: autoStabbed, startedAt: startTime })));
       } catch (err) {
         console.warn('[ai-corpus] ai_room hook failed:', err instanceof Error ? err.message : 'unknown');
       }
@@ -2490,6 +2490,42 @@ export class GameServer implements LiveSnapshotHost {
     const goods = new Set(ids.filter((id) => r.players[id].team !== 'evil' && id !== assassinId));
     const suggested = pickShownSuggestion(picks, goods);
     this.emitSystemChat(roomId, autoStabRuleText(suggested ? ids.indexOf(suggested) + 1 : null));
+  }
+
+  /**
+   * Disconnected assassin (3 s after the disconnect, non-practice rooms only): auto-target a random good player. The behaviour is
+   * unchanged; since 2026-12-10 it is marked like #499's auto-stab — this kill is not the player's decision: `autoStabbedRooms`
+   * keeps it out of the learning corpus as a human choice, and the chat says 「斷線自動刺殺，不是玩家自己的決定」 before the
+   * usual 「系統: A 刺殺 T」. Practice rooms never get here (the disconnect auto-act skips them), so there is no practice trace.
+   */
+  private autoStabForDisconnected(roomId: string, r: Room, engine: GameEngine, playerId: string): void {
+    const killer = assassinatorRole(Object.values(r.players).map((p) => p.role));
+    const assassinId = killer ? Object.keys(r.players).find(id => r.players[id].role === killer) : undefined;
+    if (assassinId !== playerId) return;
+    const goodPlayers = Object.keys(r.players).filter(id => id !== playerId && r.players[id].team === 'good');
+    if (goodPlayers.length === 0) return;
+    const target = goodPlayers[Math.floor(Math.random() * goodPlayers.length)];
+    engine.submitAssassination(playerId, target);
+    const updated = this.roomManager.getRoom(roomId)!;
+    this.emitSystemChat(roomId, disconnectStabText(Object.keys(updated.players).indexOf(target) + 1));
+    // Edward 2026-04-26 19:31 spec 31 —「系統: A 刺殺 T」
+    // for disconnect-auto path too (consistent across all
+    // assassination entry points).
+    this.emitSystemChat(
+      roomId,
+      `系統: ${seatOfInRoom(playerId, updated)} 刺殺 ${seatOfInRoom(target, updated)}`
+    );
+    this.broadcastRoomState(roomId, updated, true);
+    // 斷線自動刺殺不是真人的選擇：學習語料不記成那位真人的刺殺決定（同 #499 自動代刺）。標記緊貼著 `onGameEnded` 才設、
+    // 用完一定清掉：前面任何一步丟錯（呼叫端會吞掉）都不會留下標記，害同一間房下一局真人自己的刺殺被當成自動刺殺。
+    if (!this.autoStabbedRooms) this.autoStabbedRooms = new Set();
+    this.autoStabbedRooms.add(roomId);
+    try {
+      this.onGameEnded(roomId, updated);
+    } finally {
+      this.autoStabbedRooms.delete(roomId);
+    }
+    console.log(`[auto] Submitted assassination for disconnected assassin ${playerId} → ${target}`);
   }
 
   /**
@@ -4040,27 +4076,7 @@ export class GameServer implements LiveSnapshotHost {
                   }
                 }
               } else if (r.state === 'discussion') {
-                // Disconnected assassin — auto-target a random good player
-                const killer = assassinatorRole(Object.values(r.players).map((p) => p.role));
-                const assassinId = killer ? Object.keys(r.players).find(id => r.players[id].role === killer) : undefined;
-                if (assassinId === playerId) {
-                  const goodPlayers = Object.keys(r.players).filter(id => id !== playerId && r.players[id].team === 'good');
-                  if (goodPlayers.length > 0) {
-                    const target = goodPlayers[Math.floor(Math.random() * goodPlayers.length)];
-                    engine.submitAssassination(playerId, target);
-                    const updated = this.roomManager.getRoom(roomId)!;
-                    // Edward 2026-04-26 19:31 spec 31 —「系統: A 刺殺 T」
-                    // for disconnect-auto path too (consistent across all
-                    // assassination entry points).
-                    this.emitSystemChat(
-                      roomId,
-                      `系統: ${seatOfInRoom(playerId, updated)} 刺殺 ${seatOfInRoom(target, updated)}`
-                    );
-                    this.broadcastRoomState(roomId, updated, true);
-                    this.onGameEnded(roomId, updated);
-                    console.log(`[auto] Submitted assassination for disconnected assassin ${playerId} → ${target}`);
-                  }
-                }
+                this.autoStabForDisconnected(roomId, r, engine, playerId);
               }
             } catch (err) {
               // Silently swallow — player may have reconnected or state may have changed
