@@ -9,7 +9,7 @@ import { withSeededRandom } from './benchmark/agreement';
 import { replayRule } from './explain';
 import {
   PERCIVAL_R1_SPILL_BASE, PERCIVAL_R1_SPILL_FAR, PERCIVAL_R1_SPILL_NEAR, isPercivalR1SpillLeaderVote, percivalR1LeadApplies, percivalR1Pick, percivalR1SpillProb,
-  sandwichesThumb,
+  percivalR1TeamLegal, percivalR1TeamSize, sandwichesThumb,
 } from './PercivalR1Lead';
 import type { PlayerObservation, VoteRecord } from './types';
 
@@ -23,9 +23,9 @@ function lead(thumbs: [string, string], partial: Partial<PlayerObservation> = {}
   } as PlayerObservation;
 }
 
-function teams(thumbs: [string, string], seeds: number, tuning: Record<string, unknown> = {}): string[][] {
+function teams(thumbs: [string, string], seeds: number, tuning: Record<string, unknown> = {}, partial: Partial<PlayerObservation> = {}): string[][] {
   return Array.from({ length: seeds }, (_, i) => withSeededRandom(`p1l-${thumbs.join('')}-${i}`, () => {
-    const a = new HeuristicAgent('P1', undefined, undefined, tuning).act(lead(thumbs));
+    const a = new HeuristicAgent('P1', undefined, undefined, tuning).act(lead(thumbs, partial));
     if (a.type !== 'team_select') throw new Error('expected a team');
     return a.teamIds;
   }));
@@ -176,5 +176,76 @@ describe('the proposal explanation (explain.replayRule)', () => {
     expect(replayRule(o, agent, { type: 'team_select', teamIds: ['P1', 'P4', 'P6'] }, { forwardActive: true })?.mismatch).toBe(true);
     expect(replayRule(o, agent, { type: 'team_select', teamIds: ['P1', 'P7', 'P9'] }, { forwardActive: true })?.mismatch).toBe(true);
     expect(replayRule(o, agent, { type: 'team_select', teamIds: ['P3', 'P3', 'P6'] }, { forwardActive: true })?.mismatch).toBe(true);
+  });
+});
+
+/** 房主開 `swapR1R2`：10 人局第 1 局是 4 人車（引擎的人數 `questTeamSizes`），上游層照表只給 3 人。 */
+describe('swapR1R2 room: 10-player R1 is a 4-seat team', () => {
+  const SWAP = { questTeamSizes: [4, 3, 4, 5, 5] };
+
+  it('team size comes from the game rules, not the upstream team', () => {
+    expect(percivalR1TeamSize(lead(['P4', 'P8']))).toBe(3);
+    expect(percivalR1TeamSize(lead(['P4', 'P8'], { questTeamSizes: [3, 4, 4, 5, 5] }))).toBe(3);
+    expect(percivalR1TeamSize(lead(['P4', 'P8'], SWAP))).toBe(4);
+  });
+
+  it('production path: 4 distinct seats, no thumb, no sandwich, 外灑 still happens', () => {
+    for (const th of [['P4', 'P8'], ['P2', 'P3'], ['P9', 'P10'], ['P3', 'P5']] as [string, string][]) {
+      const picked = teams(th, 200, {}, SWAP);
+      const [x, y] = th.map((id) => IDS.indexOf(id));
+      for (const t of picked) {
+        expect(t).toHaveLength(4);
+        expect(new Set(t).size).toBe(4);
+        expect(t.some((id) => th.includes(id))).toBe(false);
+        expect(sandwichesThumb(t.map((id) => IDS.indexOf(id)), [x, y], 10)).toBe(false);
+        expect(percivalR1TeamLegal(lead(th, SWAP), t)).toBe(true);
+      }
+      if (th[0] === 'P2') expect(picked.some((t) => !t.includes('P1'))).toBe(true);
+    }
+  });
+
+  it('pure picker at size 4: every thumb pair, right size, no thumb, no sandwich', () => {
+    let seed = 7;
+    const rand = (): number => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (let x = 1; x < 10; x++) for (let y = x + 1; y < 10; y++) {
+      for (let i = 0; i < 40; i++) {
+        const p = percivalR1Pick(10, 4, [x, y], undefined, rand);
+        expect(p).not.toBeNull();
+        expect(p!.offsets).toHaveLength(4);
+        expect(new Set(p!.offsets).size).toBe(4);
+        expect(p!.offsets.includes(x) || p!.offsets.includes(y)).toBe(false);
+        expect(sandwichesThumb(p!.offsets, [x, y], 10)).toBe(false);
+        expect(p!.spill).toBe(!p!.offsets.includes(0));
+      }
+    }
+  });
+
+  it('3-seat rooms are unchanged: the same seeds give the same teams with or without the standard sizes', () => {
+    for (const th of [['P4', 'P8'], ['P2', 'P3'], ['P9', 'P10']] as [string, string][]) {
+      expect(teams(th, 60, {}, { questTeamSizes: [3, 4, 4, 5, 5] })).toEqual(teams(th, 60));
+    }
+  });
+
+  it('the leader-vote exception accepts a legal 4-seat 外灑 team and rejects a 3-seat one', () => {
+    const o = lead(['P4', 'P8'], { ...SWAP, gamePhase: 'team_vote', proposedTeam: ['P2', 'P3', 'P6', 'P7'] });
+    expect(isPercivalR1SpillLeaderVote(o)).toBe(true);
+    expect(isPercivalR1SpillLeaderVote({ ...o, proposedTeam: ['P3', 'P6', 'P7'] })).toBe(false);  // wrong size for this room
+    expect(isPercivalR1SpillLeaderVote({ ...o, proposedTeam: ['P2', 'P3', 'P4', 'P6'] })).toBe(false);  // thumb P4
+    expect(isPercivalR1SpillLeaderVote({ ...o, proposedTeam: ['P3', 'P5', 'P6', 'P7'] })).toBe(false);  // P3+P5 sandwich P4
+    expect(isPercivalR1SpillLeaderVote({ ...o, proposedTeam: ['P2', 'P3', 'P3', 'P6'] })).toBe(false);  // repeated seat
+    expect(new HeuristicAgent('P1').act(o)).toEqual({ type: 'team_vote', vote: true });
+  });
+
+  it('the explanation checks the 4-seat team against the rules (forward reasoning still sizes from the table)', () => {
+    const o = lead(['P4', 'P8'], SWAP);
+    const agent = new HeuristicAgent('P1');
+    const self = replayRule(o, agent, { type: 'team_select', teamIds: ['P1', 'P3', 'P6', 'P7'] }, { forwardActive: true });
+    expect(self?.rule).toContain('percivalR1Seats');
+    expect(self?.mismatch).toBe(false);
+    const spill = replayRule(o, agent, { type: 'team_select', teamIds: ['P2', 'P3', 'P6', 'P7'] }, { forwardActive: true });
+    expect(spill?.rule).toContain('外灑');
+    expect(spill?.mismatch).toBe(false);
+    expect(replayRule(o, agent, { type: 'team_select', teamIds: ['P1', 'P3', 'P7'] }, { forwardActive: true })?.mismatch).toBe(true);
+    expect(replayRule(o, agent, { type: 'team_select', teamIds: ['P1', 'P3', 'P4', 'P6'] }, { forwardActive: true })?.mismatch).toBe(true);
   });
 });

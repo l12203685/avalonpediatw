@@ -30,12 +30,22 @@
 import type { AgentTuning } from './AgentTuning';
 import type { AgentAction, PlayerObservation } from './types';
 import { r1p1ComboOk } from './forward/ForwardAgent';
+import { AVALON_CONFIG } from '@avalon/shared';
 
 /** 診斷計數（不影響決策）。 */
 export const percivalR1LeadStats = { decisions: 0, spill: 0, noCandidate: 0 };
 
-/** 10 人局第 1 局的人數（這一層只在 10 人局生效）。 */
+/** 10 人局第 1 局的標準人數（這一層只在 10 人局生效；房主開 `swapR1R2` 時第 1 局是 4 人車，見 `percivalR1TeamSize`）。 */
 export const PERCIVAL_R1_TEAM_SIZE = 3;
+
+/**
+ * 這一局要派幾個人：照遊戲規則（引擎的人數 `obs.questTeamSizes`，`swapR1R2`／9 人變體會改），沒有時查 `AVALON_CONFIG`。
+ * 不看上游層給的隊有幾人——上游照表派，`swapR1R2` 房的 10 人第 1 局會少一人。
+ */
+export function percivalR1TeamSize(obs: PlayerObservation): number {
+  const round = obs.currentRound ?? 1;
+  return obs.questTeamSizes?.[round - 1] ?? AVALON_CONFIG[obs.playerCount]?.questTeams[round - 1] ?? PERCIVAL_R1_TEAM_SIZE;
+}
 /** 外灑的基準機率（強者 1-1 當隊長外灑 10%）。 */
 export const PERCIVAL_R1_SPILL_BASE = 0.1;
 /** 兩根姆指都在下家 3 位（+1..+3，緊接在後、馬上輪到他們派）時的外灑機率（Edward：B 最高）。 */
@@ -138,7 +148,8 @@ export function percivalR1LeadTeam(tuning: Readonly<Partial<AgentTuning>>, obs: 
   const n = obs.allPlayerIds.length;
   const me = obs.allPlayerIds.indexOf(obs.myPlayerId);
   const idOf = (o: number): string => obs.allPlayerIds[(me + o) % n];
-  const pick = percivalR1Pick(n, action.teamIds.length, thumbOffsets(obs), (t) => r1p1ComboOk(obs, t.map(idOf)));
+  // 人數照規則（`swapR1R2` 房 4 人），挑出來就是完整的一隊，不用再補人（補人不懂姆指與外灑的規則）。
+  const pick = percivalR1Pick(n, percivalR1TeamSize(obs), thumbOffsets(obs), (t) => r1p1ComboOk(obs, t.map(idOf)));
   if (!pick) { percivalR1LeadStats.noCandidate++; return action; }
   if (pick.spill) percivalR1LeadStats.spill++;
   return { type: 'team_select', teamIds: pick.offsets.map(idOf) };
@@ -176,8 +187,8 @@ export function isPercivalR1SpillLeaderVote(obs: PlayerObservation): boolean {
  */
 export function percivalR1TeamLegal(obs: PlayerObservation, team: readonly string[]): boolean {
   const thumbs = obs.knownWizards ?? [];
-  // 10 人局第 1 局是 3 人車；座位不能重複。
-  if (team.length !== PERCIVAL_R1_TEAM_SIZE || new Set(team).size !== team.length) return false;
+  // 人數照規則（10 人局第 1 局是 3 人車，`swapR1R2` 房 4 人）；座位不能重複。
+  if (team.length !== percivalR1TeamSize(obs) || new Set(team).size !== team.length) return false;
   if (team.some((id) => thumbs.includes(id) || !obs.allPlayerIds.includes(id))) return false;
   const n = obs.allPlayerIds.length;
   const me = obs.allPlayerIds.indexOf(obs.myPlayerId);

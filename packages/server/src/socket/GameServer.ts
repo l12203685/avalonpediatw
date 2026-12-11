@@ -3226,6 +3226,9 @@ export class GameServer implements LiveSnapshotHost {
       allPlayerIds:  Object.keys(r.players),
       knownEvils,
       knownWizards,
+      // The engine's sizes (swapR1R2 / the 9-player variant change them; `PercivalR1Lead` picks this size).
+      // Partial engine stand-ins (tests) may lack the method → undefined = the AVALON_CONFIG table.
+      questTeamSizes: typeof engine.getEffectiveQuestSizes === 'function' ? engine.getEffectiveQuestSizes() : undefined,
       allEvilIds,
       allEvilRoles,
       currentRound:  r.currentRound,

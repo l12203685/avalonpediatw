@@ -130,3 +130,21 @@ describe('GameServer bot path — Percival R1 thumbs', () => {
     expect(noException.filter((id) => id === 'p2' || id === 'p5')).toEqual([]);
   });
 });
+
+describe('GameServer bot path — swapR1R2 room, Percival leads 1-1 (4-seat R1)', () => {
+  it('the observation carries the engine sizes and the Percival 1-1 pick fills all 4 seats by its own rules', () => {
+    const swapEngine = { getCurrentLeaderId: () => 'p6', getEffectiveQuestSizes: () => [4, 3, 4, 5, 5] } as unknown as GameEngine;
+    const server = new GameServer(new SocketIOServer(createServer())) as unknown as ServerInternals;
+    const obs = server.buildBotObservation(makeRoom(true), 'p6', swapEngine, 'team_select');
+    expect(obs.questTeamSizes).toEqual([4, 3, 4, 5, 5]);
+    expect(serverObs(makeRoom(true)).questTeamSizes).toBeUndefined();
+    for (let i = 0; i < 40; i++) {
+      const a = new HeuristicAgent('p6', undefined, undefined, PROD).act(obs);
+      if (a.type !== 'team_select') throw new Error('expected a team');
+      // Exactly the engine's size: the socket fallback never pads it (padding knows no thumb / 外灑 rules).
+      expect(a.teamIds).toHaveLength(4);
+      expect(new Set(a.teamIds).size).toBe(4);
+      expect(a.teamIds.filter((id) => id === 'p2' || id === 'p5')).toEqual([]);
+    }
+  });
+});
