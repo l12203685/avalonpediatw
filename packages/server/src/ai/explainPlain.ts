@@ -488,7 +488,7 @@ const TEAM_STEPS: ReadonlyArray<[RegExp, string]> = [
   [/^percival: only the thumb he reads as Merlin/, '只放它讀得出是梅林的那根拇指'],
   [/^own vote would reject it: cleanest team/, '原本那隊連它自己投票時都會反對，改派它眼中最乾淨的隊'],
   // `loyalR1Spread` 1、2 是不疊人，3、4 是挑被投票之後最能讀出新東西的隊（可能還是帶前面派過的人）：只說共同的部分（#544）。
-  [/^R1: do not stack on the players already proposed/, '第 1 局照這一局前面的提議調整人選，讓這一輪的票能讀到更多人'],
+  [/^R1: do not stack on the players already proposed/, '第 1 局照這一局前面的提議調整人選'],
   [/^answer the earlier proposals/, '回應前面的提議：前一位隊長看起來像紅方就修正他的隊，像好人就尊重他的隊（解讀前人派票）'],
   [/^R2 after an R1 fail/, '第 1 局失敗後的第 2 局，照自己的看法回應前一個提議，不重派差不多的隊'],
   [/^R2: cleanest team without the whole R1 team/, '第 2 局不整隊照派第 1 局成功的隊，改派不含整隊的最乾淨隊伍'],
