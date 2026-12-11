@@ -71,6 +71,11 @@ export interface PlayerObservation {
   knownEvils:    string[];    // IDs of players I know are evil (my role's knowledge)
   knownWizards?: string[];   // IDs that look like Merlin/Morgana to Percival (can't tell which)
   /**
+   * The engine's quest team sizes per round (`GameEngine.getEffectiveQuestSizes`) when they can differ from
+   * `AVALON_CONFIG` (host `swapR1R2`, the 9-player variant). Public rule info. Undefined = the `AVALON_CONFIG` table.
+   */
+  questTeamSizes?: readonly number[];
+  /**
    * Edward 2026-04-24 batch 3 fix — assassinator POV only: the full evil
    * roster (including Oberon/Mordred that `knownEvils` hides mid-game).
    * Populated by the harness when `gamePhase === 'assassination'` so the

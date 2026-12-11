@@ -34,6 +34,7 @@ import { analyzeGoodLake } from './GoodLakeInfo';
 import { getDefaultAgentTuning, type AgentTuning } from './AgentTuning';
 import { redR1TeamPlanDraws, replayBothDraws, visibleTeammatesOn } from './RedR1Teammate';
 import { percivalNoThumbsR1Active, percivalR1ThumbException } from './PercivalThumbs';
+import { percivalR1LeadApplies, percivalR1TeamLegal } from './PercivalR1Lead';
 import { percivalFlowLeadTeam, percivalFlowPick, percivalFlowPlain } from './PercivalFlowLead';
 import { percivalLinesStats, percivalLinesTeam } from './PercivalLines';
 import { AVALON_CONFIG } from '@avalon/shared';
@@ -412,6 +413,23 @@ function replayPath(
     const { action, reasoningTrace: trace } = new ForwardAgent(obs.myPlayerId, shadow).decide(obs);
     const desc = trace.chosen.description;
     seen(action, desc);
+    // 2026-12-10 `percivalR1Seats`（PercivalR1Lead.ts）：派西 1-1 當隊長的隊在所有層之後換過（HeuristicAgent.act0），前向推理的軌跡看不到。
+    // 外灑與否、挑哪一隊是混合策略（Math.random），重播抽不到同一隊；所以照實際的隊說明，並核對它守住硬規則（不派姆指、不夾姆指、1-1 禁組、人數）。
+    if (obs.gamePhase === 'team_select' && action.type === 'team_select' && real.type === 'team_select' && percivalR1LeadApplies(shadow.tuning, obs)) {
+      const spill = !real.teamIds.includes(obs.myPlayerId);
+      // 人數照規則核對（`percivalR1TeamLegal`），不比前向推理的隊：`swapR1R2` 房 1-1 是 4 人，前向推理照表給 3 人。
+      const legal = percivalR1TeamLegal(obs, real.teamIds);
+      const others = real.teamIds.filter((id) => id !== obs.myPlayerId);
+      return {
+        rule: spill
+          ? '派西 1-1 當隊長（percivalR1Seats）：兩根姆指都不派、不夾姆指、避開 1-1 禁組；這次外灑（自己不上），把沒派到的人交給後面的隊長和梅林去讀'
+          : '派西 1-1 當隊長（percivalR1Seats）：兩根姆指都不派、不夾姆指、避開 1-1 禁組；不外灑時自己必上，下一個隊長、自己右手和對面暗示位少派',
+        mismatch: !legal,
+        plain: spill
+          ? `派西維爾第 1 局第 1 次當隊長：兩根姆指（梅林和莫甘娜）都不派，也不同時派同一根姆指兩邊的人；這次外灑、自己不上，派 ${plainSeats(obs, real.teamIds)}，讓沒被派到的人成為大家要讀的對象`
+          : `派西維爾第 1 局第 1 次當隊長：兩根姆指（梅林和莫甘娜）都不派，也不同時派同一根姆指兩邊的人；自己上，再派 ${plainSeats(obs, others)}`,
+      };
+    }
     if (trace.usedFallback) {
       return { rule: `前向推理出錯（${trace.fallbackReason ?? '未知'}），改用基準策略`, mismatch: false, plain: '進階推理這步出錯，改用基本策略決定' };
     }
