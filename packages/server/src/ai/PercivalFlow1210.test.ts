@@ -957,7 +957,7 @@ describe('percivalFlowLead: Codex review', () => {
       const z = l[0] ** PERCIVAL_FLOW_LEAN + l[1] ** PERCIVAL_FLOW_LEAN;
       expect(q.worlds.leanWeight[0]).toBeCloseTo(l[0] ** PERCIVAL_FLOW_LEAN / z, 12);
       expect(q.team.map(ch).sort().join(''), name).toBe('5678');
-      expect(percivalFlowPlain(obs, q).plain).toContain('照忠臣視角偏信6家是梅林的世界');
+      expect(percivalFlowPlain(obs, q).plain).toContain('照忠臣視角，偏信6家是梅林的世界');
     }
   });
 
@@ -1020,11 +1020,53 @@ describe('percivalFlowLead: Codex review', () => {
     // Spot 3：最好的平滑隊在 3 的世界確實沒有 1235 乾淨。
     expect(sm.clean[0]).toBeLessThan(p.scoreOf(p.team)!.clean[0]);
     expect(txt).toContain(`兩根都不派最好的隊（${[...sm.team].sort((x, y) => Number(x.slice(1)) - Number(y.slice(1))).map(ch).join('、')}家）在3家是梅林的世界沒有這隊乾淨`);
-    // Codex 的例子：平滑隊在偏信的世界 55%、在另一個世界 90%（比極化的隊在它的世界還乾淨）時，只能說「加起來比不上」。
-    const fake = { ...p, best: { ...p.best, smooth: { ...sm, clean: [0.55, 0.9] as [number, number] } } };
+    // Codex 的例子：極化的隊在它的世界 100%、平滑隊 55%／90% → 平滑隊在 3 的世界確實比較髒，走第一句（另一個世界的容錯也寫進去）。
+    const mine = p.scoreOf(p.team)!;
+    const codex = { ...p, best: { ...p.best, smooth: { ...sm, clean: [0.55, 0.9] as [number, number], bonus: mine.bonus } }, scoreOf: (t: readonly string[]) => (t === p.team ? { ...mine, clean: [1, 0] as [number, number] } : p.scoreOf(t)) };
+    const tc = percivalFlowPlain(obs, codex).plain;
+    expect(tc).toContain('在3家是梅林的世界沒有這隊乾淨；把另一個世界的容錯算進去');
+    expect(tc).not.toContain('也算進');
+    // 平滑隊在 3 的世界不比這隊髒（Spot 3 的 1235 在 3 的世界不到 55%）：只靠讀法這隊贏不了，一定是 vouch／湖——照實寫，不說「照偏信的比重加起來」。
+    expect(mine.clean[0]).toBeLessThan(0.55);
+    const fake = { ...p, best: { ...p.best, smooth: { ...sm, clean: [0.55, 0.9] as [number, number], bonus: mine.bonus / PERCIVAL_FLOW_LAKE } } };
     const t2 = percivalFlowPlain(obs, fake).plain;
     expect(t2).not.toContain('沒有這隊乾淨');
-    expect(t2).toContain('把兩個世界照偏信的比重加起來，還是比不上這隊');
+    expect(t2).not.toContain('照偏信的比重加起來');
+    expect(t2).toContain('照讀法不比這隊差，但');
+    // 平滑隊帶了持湖的人、這隊沒帶：寫出來。
+    const lakeId = sm.team.find((id) => id !== 'P5' && !p.team.includes(id))!;
+    const t3 = percivalFlowPlain(obs, { ...fake, lakeHolder: lakeId }).plain;
+    expect(t3).toContain(`那隊帶了持湖的${ch(lakeId)}家`);
+  });
+
+  it('Round 2 (forced text): never「最有機會全是好人」when a cleaner team exists — the Lake is named too; the forced reason does not announce a lean', () => {
+    const obs = { ...scenario('324059', SPOT2), currentLeader: 'P5' };
+    const p = withSeededRandom('pick', () => percivalFlowPick(tuningOf(PRACTICE), obs))!;
+    expect(p.worlds.forced).toBe(true);
+    const base = percivalFlowPlain(obs, p).plain;
+    expect(base).toContain('強制局只看開不開藍');
+    expect(base).not.toContain('合起來偏信');
+    // 最乾淨的隊帶了持湖的人（這隊沒帶）、沒有額外的 vouch：說湖。
+    const cleaner = { ...p.scoreOf(['P5', 'P9', 'P6'])!, whole: 0.99 };
+    const lake = { ...p, vouched: [], lakeHolder: 'P6', bestWhole: cleaner };
+    const t1 = percivalFlowPlain(obs, lake).plain;
+    expect(t1).not.toContain('最有機會全是好人');
+    expect(t1).toContain('那隊帶了持湖的6家');
+    // 兩個都沒有（理論上不會）：也不說「最有機會全是好人」。
+    const t2 = percivalFlowPlain(obs, { ...lake, lakeHolder: null }).plain;
+    expect(t2).not.toContain('最有機會全是好人');
+    expect(t2).toContain('沒有比最乾淨的隊（5、6、9家）乾淨');
+  });
+
+  it('Round 2 (opt-in loyal lean text): partial overlap says the two reads are blended, not「照忠臣視角」alone', () => {
+    const obs = { ...scenario('764953', SPOT3), currentLeader: 'P5' };
+    const q = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, obs, { params: { leanFromLoyal: true } }))!;
+    expect(q.worlds.overlap).toBe(0);
+    expect(percivalFlowPlain(obs, q).plain).toContain('照忠臣視角，偏信6家是梅林的世界');
+    const half = { ...q, worlds: { ...q.worlds, overlap: 0.5 } };
+    const t = percivalFlowPlain(obs, half).plain;
+    expect(t).toContain('把忠臣視角和合起來的讀法照交集的比例混在一起');
+    expect(t).not.toContain('照忠臣視角，');
   });
 
   it('Low (ties): the comparison is a total order — scores 0, 0.75e-12, 1.5e-12 give the same winner in every enumeration order', () => {

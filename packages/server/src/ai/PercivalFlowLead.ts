@@ -102,6 +102,8 @@ export interface PercivalTwoWorlds {
   leanWeight: [number, number];
   /** 偏信的方向和強度有用到忠臣視角（`params.leanFromLoyal`、交集湊不滿一隊、而且忠臣視角算得出來）。 */
   leanFromLoyal: boolean;
+  /** 交集佔一隊（扣掉自己）的比例：0 = 兩個世界不相交，1 = 交集湊得滿一隊（說明用：`leanFromLoyal` 時是純忠臣視角還是和後驗混合）。 */
+  overlap: number;
   /** 兩個世界各自有沒有質量（只剩一個 = 已知的世界）。 */
   alive: [boolean, boolean];
   /** 純忠臣視角（自己當忠臣、不看姆指）的兩個世界比例 [A, B]（說明用；`params.leanFromLoyal` 時也決定偏信）。沒要求、算不出來、只剩一個世界、強制局 = null。 */
@@ -127,6 +129,8 @@ export interface PercivalScored {
   clean: [number, number];
   /** 整個後驗的乾淨機率（兩根同色的世界也算；不含 θ、vouch、lake）。 */
   whole: number;
+  /** vouch × lake 的乘數（說明用：這隊贏是不是靠被偏藍的隊長派過／沒帶持湖的人）。 */
+  bonus: number;
   score: number;
   /** 平滑、而且自己以外的人全是共同偏好（從交集挑出來的隊）。 */
   fromCommon: boolean;
@@ -149,6 +153,8 @@ export interface PercivalFlowPick {
   bestWhole: PercivalScored;
   /** 被別的偏藍隊長（不含自己、姆指）派過的人。 */
   vouched: string[];
+  /** 持湖的人（自己持湖 = null；帶他的隊乘 `PERCIVAL_FLOW_LAKE`）。 */
+  lakeHolder: string | null;
   /** 任意一隊的分數（不能派的隊 = null）；測試、說明用。 */
   scoreOf: (team: readonly string[]) => PercivalScored | null;
 }
@@ -300,6 +306,7 @@ export function percivalFlowPick(
     weight,
     leanWeight,
     leanFromLoyal: fromLoyal && overlap < 1 && loyalWeight !== null && Number.isFinite(loyalWeight[0]),
+    overlap,
     alive,
     loyalWeight,
     red,
@@ -374,7 +381,7 @@ export function percivalFlowPick(
       const valued: [number, number] = [clean[0] * (sendA ? slotA : 1), clean[1] * (sendB ? slotB : 1)];
       score = (leanWeight[0] * valued[0] + leanWeight[1] * valued[1]) * bonus(team);
     }
-    return { team: [...team], kind: sendA ? 'polarA' : sendB ? 'polarB' : 'smooth', clean, whole, score, fromCommon };
+    return { team: [...team], kind: sendA ? 'polarA' : sendB ? 'polarB' : 'smooth', clean, whole, bonus: bonus(team), score, fromCommon };
   };
   // 所有大小正確、有自己（審查 #4）、可以派的隊。
   const others = ids.filter((id) => id !== me);
@@ -416,6 +423,7 @@ export function percivalFlowPick(
     bestCommon,
     bestWhole: finite.reduce((m, x) => (better({ ...x, score: x.whole }, { ...m, score: m.whole }) ? x : m)),
     vouched: [...vouched],
+    lakeHolder: lake && lake !== me ? lake : null,
     scoreOf: (team) => (legal(team) ? evaluate(team) : null),
   };
 }
@@ -473,21 +481,36 @@ export function percivalFlowPlain(obs: PlayerObservation, p: PercivalFlowPick): 
     ? `這個世界裡偏好的是${seatsText(obs, w.commonGood)}，偏壞的是${seatsText(obs, w.commonBad)}`
     : `兩個世界都認為偏好的是${seatsText(obs, w.commonGood)}，都認為偏壞的是${seatsText(obs, w.commonBad)}`;
   const joined = single ? '' : w.even ? '合起來兩個世界一樣可信，不偏信哪一邊' : `合起來偏信${seatText(obs, leanT)}是梅林的世界`;
+  // 強制局的分數不偏信（整個後驗的乾淨機率），不寫偏信哪個世界（Codex 第 2 輪；後面「強制局只看開不開藍」已經說了）。
+  // `leanFromLoyal`：交集一個人都沒有才是「照忠臣視角」；有一些交集時是忠臣視角和合起來的讀法照交集比例混合（Gemini／Codex 第 2 輪）。
+  const loyalSrc = w.overlap > 0 ? '把忠臣視角和合起來的讀法照交集的比例混在一起' : '照忠臣視角';
   const leanTxt = single
     ? ''
-    : w.leanFromLoyal
-      ? w.even ? '兩個世界的交集湊不滿一隊，忠臣視角也分不出哪邊，不偏信哪一邊' : `兩個世界的交集湊不滿一隊，照忠臣視角偏信${seatText(obs, leanT)}是梅林的世界`
-      : loyalLean ? `忠臣視角比較支持${seatText(obs, loyalLean)}是梅林，${joined}` : joined;
+    : w.forced
+      ? ''
+      : w.leanFromLoyal
+        ? w.even ? `兩個世界的交集湊不滿一隊，${loyalSrc}也分不出哪邊，不偏信哪一邊` : `兩個世界的交集湊不滿一隊，${loyalSrc}，偏信${seatText(obs, leanT)}是梅林的世界`
+        : loyalLean ? `忠臣視角比較支持${seatText(obs, loyalLean)}是梅林，${joined}` : joined;
+  // 兩隊的差別裡，讀法以外的資訊（vouch、湖）：a 有、b 沒有的被派過的人；b 帶了、a 沒帶的持湖者。
+  const extraInfo = (a: PercivalScored, b: PercivalScored): string[] => {
+    const out: string[] = [];
+    const v = a.team.filter((id) => p.vouched.includes(id) && !b.team.includes(id));
+    if (v.length > 0) out.push(`${seatsText(obs, v)}被偏藍的隊長派過（讀法沒算到的資訊）`);
+    if (p.lakeHolder && b.team.includes(p.lakeHolder) && !a.team.includes(p.lakeHolder)) out.push(`那隊帶了持湖的${seatText(obs, p.lakeHolder)}`);
+    return out;
+  };
   let pick: string;
   if (w.forced) {
-    // 這隊的後驗乾淨機率是不是最高：不是的話（vouch 讓它贏）照實說是「被偏藍的隊長派過」補上的（Codex 審查 Medium）。
+    // 這隊的後驗乾淨機率是不是最高：不是的話（vouch／湖讓它贏）照實說是哪個讀法以外的資訊補上的（Codex 審查 Medium、第 2 輪）。
+    // 不是最乾淨的時候，絕不說「最有機會全是好人」。
     const mine = p.scoreOf(p.team);
     const top = !mine || mine.whole >= p.bestWhole.whole - SCORE_TOL;
-    // 讓這隊贏的是「這隊有、最乾淨的隊沒有」的被派過的人。
-    const vouchedHere = p.team.filter((id) => p.vouched.includes(id) && !p.bestWhole.team.includes(id));
-    const why = top || vouchedHere.length === 0
+    const extra = mine && !top ? extraInfo(mine, p.bestWhole) : [];
+    const why = top
       ? '這隊最有機會全是好人'
-      : `這隊照讀法沒有比最乾淨的隊乾淨，但${seatsText(obs, vouchedHere)}被偏藍的隊長派過（讀法沒算到的資訊），所以選這隊`;
+      : extra.length > 0
+        ? `這隊照讀法沒有比最乾淨的隊（${seatsText(obs, p.bestWhole.team)}）乾淨，但${extra.join('，')}，所以選這隊`
+        : `這隊照讀法沒有比最乾淨的隊（${seatsText(obs, p.bestWhole.team)}）乾淨，算進被偏藍的隊長派過的人和湖的資訊後還是選這隊`;
     pick = p.kind === 'smooth'
       ? `強制局只看開不開藍，兩根姆指都不派：${why}`
       : single
@@ -524,11 +547,15 @@ export function percivalFlowPlain(obs: PlayerObservation, p: PercivalFlowPick): 
     const mine = p.scoreOf(p.team);
     // 交集湊得出可以派的一隊（bestCommon）才說「從交集挑的隊不如」。
     // 其他情況照實際的比較寫（Codex 審查 Medium：不說「平滑隊在兩個世界都不夠乾淨」——平滑隊在另一個世界可能很乾淨，是偏信後加起來輸）。
-    const why = !sm
+    // 讀法以外的資訊（vouch、湖）也影響比較時照實寫（Codex 第 2 輪）。
+    // 平滑隊在「派的那根是梅林」的世界不比這隊髒時，只靠讀法這隊不可能贏（θ ≤ 1、另一個世界這隊是 0），一定是 vouch／湖。
+    const extra = sm && mine && Math.abs(mine.bonus - sm.bonus) > 1e-12 ? extraInfo(mine, sm) : [];
+    const extraTxt = extra.length > 0 ? extra.join('，') : '算進被偏藍的隊長派過的人和湖的資訊';
+    const why = !sm || !mine
       ? '沒有兩根都不派、又可以派的隊'
-      : mine && sm.clean[k] < mine.clean[k]
-        ? `兩根都不派最好的隊（${seatsText(obs, sm.team)}）在${seatText(obs, sent)}是梅林的世界沒有這隊乾淨；把另一個世界的容錯算進去、也扣掉派梅林的代價，照偏信的比重加起來還是這隊比較好`
-        : `兩根都不派最好的隊（${seatsText(obs, sm.team)}）把兩個世界照偏信的比重加起來，還是比不上這隊（已經扣掉派梅林的代價）`;
+      : sm.clean[k] < mine.clean[k]
+        ? `兩根都不派最好的隊（${seatsText(obs, sm.team)}）在${seatText(obs, sent)}是梅林的世界沒有這隊乾淨；把另一個世界的容錯算進去、也扣掉派梅林的代價，照偏信的比重加起來還是這隊比較好${Math.abs(mine.bonus - sm.bonus) > 1e-12 ? `（也算進：${extraTxt}）` : ''}`
+        : `兩根都不派最好的隊（${seatsText(obs, sm.team)}）照讀法不比這隊差，但${extraTxt}，所以這隊比較好`;
     pick = p.bestCommon
       ? `交集雖然湊得滿一隊，但從交集挑的隊還是不如信${seatText(obs, sent)}是梅林、派他上去（極化）`
       : `${why}：信${seatText(obs, sent)}是梅林、派他上去（極化）`;
