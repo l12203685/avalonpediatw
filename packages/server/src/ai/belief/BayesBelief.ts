@@ -44,6 +44,9 @@ import { ml90Applies, ml90Cfg, ml90Key, ml90Weights, type Ml90Cfg } from '../Rou
 import { bite96, biteLog96 } from './bite96';
 // 2026-12-10 派西校正（`flowRead1210`、`percivalMerlinInfo`）：純計算，不讀這個檔案。
 import { flowLogs1210, flowReadApplies, flowReadParts, merlinInfoApplies1210, percivalMerlinInfo1210, type FlowReadCfg } from './flowRead1210';
+// 2026-12-11 忠臣視角的資訊流（`loyalFlowView`）：純計算；隊長合理度用 `Round50.proposalReads50` 的 d。
+import { loyalFlowItems, loyalFlowLogs, loyalFlowViewApplies, LOYAL_FLOW_VIEW, LOYAL_FLOW_TERMS, type LoyalFlowViewCfg } from './loyalFlowView';
+import { proposalReads50 } from '../Round50';
 
 interface Table {
   vote: Record<string, [number, number]>;
@@ -649,6 +652,11 @@ export interface BayesOptions {
    * 算完之後，每個世界乘上資訊流各項的 exp(Σ)，派西再疊梅林資訊（姆指自己上隊的提議當梅林讀＋姆指分法的一致性）。不經過 temper／viewpoint53。Absent = off.
    */
   flowRead?: FlowReadCfg;
+  /**
+   * 2026-12-11 `loyalFlowView`（loyalFlowView.ts；Edward 忠臣 Spot 2、Spot 3、第 53 回合 Q1）：藍方忠臣（位元 4 加派西）、10 人局，`flowRead` 之下、其他讀法之上——
+   * 每個世界乘上 exp(Σ 強度 × 特徵)，每一次提議當成對前面提議的回應來讀。Absent = off.
+   */
+  loyalFlow?: LoyalFlowViewCfg;
 }
 
 /** Near-impossible event under the strict-Merlin model. */
@@ -743,6 +751,20 @@ function posterior(obs: PlayerObservation, opts: Readonly<BayesOptions>): Poster
     store.set(key, out);
     return out;
   }
+  // 2026-12-11 `loyalFlowView`：其他讀法（含 ml90）算完之後再乘忠臣視角的資訊流（關著：這一段不跑）。
+  if (opts.loyalFlow && loyalFlowViewApplies(opts.loyalFlow, obs)) {
+    const cfg = opts.loyalFlow;
+    const base = posterior(obs, { ...opts, loyalFlow: undefined });
+    let store = ownViewCache.get(base);
+    if (!store) { store = new Map(); ownViewCache.set(base, store); }
+    const st = cfg.strengths ?? LOYAL_FLOW_VIEW;
+    const key = `lfv|${cfg.phases & 3}|${cfg.maxRound}|${LOYAL_FLOW_TERMS.map((t) => st[t]).join(',')}`;
+    const hit = store.get(key);
+    if (hit) return hit;
+    const out = loyalFlowPosterior(obs, base, cfg);
+    store.set(key, out);
+    return out;
+  }
   // Round 90 `mlBelief90`: the whole posterior below, then the worlds tilted toward the model's marginals (off: this branch never runs).
   if (opts.ml90 && ml90Applies(opts.ml90, obs)) {
     const cfg = opts.ml90;
@@ -818,7 +840,8 @@ function posterior(obs: PlayerObservation, opts: Readonly<BayesOptions>): Poster
   // (λ·recursive + (1 − λ)·level 0; same L1* worlds) — the pick stays near the current one and only leans toward the recursive read.
   const blend = opts.leadBlend ?? 0;
   if (blend > 0 && blend < 1 && (opts.leadRecursive ?? 0) > 0 && obs.gamePhase === 'team_select' && recursiveLeadInScope(obs, opts.recursiveLeadScope ?? 0)) {
-    const blendKey = `${(opts.blueVoteTemper ?? 0) > 0 ? `bvt${opts.blueVoteTemper}|` : ''}${(opts.copyWeight55 ?? 1) !== 1 ? `cd${opts.copyWeight55}|` : ''}${(opts.copyRepeatWeight55b ?? 1) !== 1 ? `cr${opts.copyRepeatWeight55b}|` : ''}${opts.copyFreq55b ? 'cf|' : ''}${(opts.copyCap63 ?? 0) > 0 ? `cc${opts.copyCap63}|` : ''}${opts.missionRole56 ? 'mr|' : ''}${(opts.missionScore68 ?? 0) > 0 ? `ms${opts.missionScore68}|` : ''}${(opts.retroWhite91 ?? 0) > 0 ? `rw${opts.retroWhite91}|` : ''}${(opts.neiHeiRead95 ?? 0) > 0 ? `nh${opts.neiHeiRead95}${opts.neiHeiRounds95 === 3 ? 'r3' : ''}|` : ''}${(opts.biteRead96 ?? 0) > 0 ? `bt${opts.biteRead96}|` : ''}${(opts.neiHeiRepeat98 ?? 0) > 0 ? `nr${opts.neiHeiRepeat98}|` : ''}${(opts.winWhiten91 ?? 0) > 0 ? `ww${opts.winWhiten91}|` : ''}${(opts.r1HideBelief92 ?? 0) > 0 ? `r1h${opts.r1HideBelief92}|` : ''}${opts.viewpoint53 ? `vp${opts.viewpoint53.scale},${opts.viewpoint53.skipForced ? 1 : 0},${opts.viewpoint53.power ?? 1}|` : ''}${blend}|${opts.lakeCal ?? 1}|${opts.lakeIso === true ? 1 : 0}|${opts.pendingProposal === true ? 1 : 0}${(opts.lakePick ?? 0) > 0 ? `|lp${opts.lakePick}` : ''}${opts.rationality50 ? `|ra${opts.rationality50.scale}${opts.rationality50.noVote ? 'n' : ''}${opts.rationality50.weights === 'all' ? 'A' : ''}` : ''}${(opts.lakeSusp50 ?? 0) > 0 ? `|ls${opts.lakeSusp50}` : ''}`;
+    // 2026-12-11：鍵 = blend ＋ 整組選項的簽名（以前手寫的鍵漏了 proposalTemper、voteTemper、merlinMixture、強者表等，兩組選項在同一個觀察物件上會拿到對方的結果）。
+    const blendKey = `${blend}|${level0Signature(opts)}`;
     let store = blendCaches.get(blendKey);
     if (!store) { store = new WeakMap(); blendCaches.set(blendKey, store); }
     const hit = store.get(obs);
@@ -913,6 +936,22 @@ function flowReadPosterior(obs: PlayerObservation, base: Posterior, cfg: FlowRea
   const btot = base.wts.reduce((a, b) => a + b, 0);
   const changed = wts.some((x, i) => Math.abs(x - (btot > 0 ? base.wts[i] / btot : base.wts[i])) > FLOW_READ_CHANGE_TOL);
   return changed ? { ...base, wts } : base;
+}
+
+/** 2026-12-11 `loyalFlowView`：`base` 乘上忠臣視角資訊流的對數權重；沒有任何一項觸發時回傳 `base` 本身。 */
+function loyalFlowPosterior(obs: PlayerObservation, base: Posterior, cfg: LoyalFlowViewCfg): Posterior {
+  if (base.worlds.length === 0) return base;
+  const st = cfg.strengths ?? LOYAL_FLOW_VIEW;
+  const d = st.rat !== 0 ? proposalReads50(obs).map((r) => (r ? r.d : null)) : undefined;
+  // 派西：碰到姆指的訊號不讀（姆指的分法交給派西自己的讀法；這一層只讀其他人）。
+  const thumbs = obs.myRole === 'percival' ? new Set(obs.knownWizards ?? []) : null;
+  const items = loyalFlowItems(obs, cfg.maxRound, d).filter((x) => !thumbs || (!thumbs.has(x.a) && (x.b === undefined || !thumbs.has(x.b))));
+  const lp = loyalFlowLogs(items, base.worlds, base.bitOf, st);
+  if (!lp) return base;
+  const mx = Math.max(...lp);
+  const raw = base.wts.map((x, i) => x * Math.exp(lp[i] - mx));
+  const tot = raw.reduce((a, b) => a + b, 0);
+  return tot > 0 && Number.isFinite(tot) ? { ...base, wts: raw.map((x) => x / tot) } : base;
 }
 
 /** 2026-12-10：這個決定的後驗有沒有被 `flowRead1210`／`percivalMerlinInfo` 真的改到（`PercivalFlowLead.ts` 只在有改到時換隊）。 */
@@ -1499,6 +1538,16 @@ function withViewpoint53(o: BayesOptions, x: number, pow = 0, cover: { mix: numb
 export const RETRO_A = 0.36;
 export const RETRO_R = 0.23;
 
+/**
+ * 2026-12-11：ownView（自己的先驗雜訊）只在第 1 局當平手時的打破器——開 `loyalFlowView`（沒有位元 8）而 `ownViewRounds` 沒設（0 = 每局）時改成只讀第 1 局：
+ * 第 2 局起已經有真的證據（任務、四次以上提議），雜訊（sigma 0.3、R2 權重約 0.95）會蓋過資訊流（Spot 3 把 4、9 拉乾淨）。
+ */
+export function ownViewMaxRound(t: Readonly<Partial<AgentTuning>>): number {
+  const r = t.ownViewRounds ?? 0;
+  const lfv = Math.round(t.loyalFlowView ?? 0);
+  return r === 0 && (lfv & 3) !== 0 && (lfv & 8) === 0 ? 1 : r;
+}
+
 export function bayesOptionsOf(t0: Readonly<Partial<AgentTuning>>): BayesOptions {
   // Round 97 `entropyCore97` bit 1 (info/read97.ts): the calibrated reading on top of this tuning (off: the same object).
   const t = readTuning97(t0);
@@ -1523,12 +1572,12 @@ export function bayesOptionsOf(t0: Readonly<Partial<AgentTuning>>): BayesOptions
     // Level 0 of the recursive reader never reads the pending proposal (round 39 review): its voter views (`infl/flow.ts`
     // `seatViewObs`) carry no `seatTeam`, so the blue-only gate would pass for every voter, red seats' readings included, and the
     // recursive vote model was fitted on level-0 features without it.
-    ...((t.beliefRecursive ?? 0) > 0 ? { recursive: t.beliefRecursive, recursiveLevel0: bayesOptionsOf({ ...t, beliefRecursive: 0, beliefLeadRecursive: 0, ownView: 0, ownViewKeep: 0, beliefPendingProposal: false, beliefLakeCal40: 0, beliefLakeIso41: 0, beliefLakePick45: 0, beliefRecalib: 0, beliefConventionTremble: 0, loyalRationality50: 0, lakePickSuspicion50: 0, viewpoint53: 0, blueVoteTemper57: 0, worldDM89: 0, mlBelief90: 0, r1HideBelief92: 0, flowRead1210: 0, percivalMerlinInfo: 0 }), ...(t.beliefRecursiveNoLead === true ? { recursiveNoLead: true } : {}), ...((t.beliefRecursiveLeadScope ?? 0) > 0 ? { recursiveLeadScope: t.beliefRecursiveLeadScope } : {}) } : {}),
+    ...((t.beliefRecursive ?? 0) > 0 ? { recursive: t.beliefRecursive, recursiveLevel0: bayesOptionsOf({ ...t, beliefRecursive: 0, beliefLeadRecursive: 0, ownView: 0, ownViewKeep: 0, beliefPendingProposal: false, beliefLakeCal40: 0, beliefLakeIso41: 0, beliefLakePick45: 0, beliefRecalib: 0, beliefConventionTremble: 0, loyalRationality50: 0, lakePickSuspicion50: 0, viewpoint53: 0, blueVoteTemper57: 0, worldDM89: 0, mlBelief90: 0, r1HideBelief92: 0, flowRead1210: 0, percivalMerlinInfo: 0, loyalFlowView: 0 }), ...(t.beliefRecursiveNoLead === true ? { recursiveNoLead: true } : {}), ...((t.beliefRecursiveLeadScope ?? 0) > 0 ? { recursiveLeadScope: t.beliefRecursiveLeadScope } : {}) } : {}),
     ...((t.beliefRecursive ?? 0) <= 0 && (t.beliefLeadRecursive ?? 0) > 0
-      ? { leadRecursive: t.beliefLeadRecursive, recursiveLevel0: bayesOptionsOf({ ...t, beliefRecursive: 0, beliefLeadRecursive: 0, ownView: 0, ownViewKeep: 0, beliefPendingProposal: false, beliefLakeCal40: 0, beliefLakeIso41: 0, beliefLakePick45: 0, beliefRecalib: 0, beliefConventionTremble: 0, loyalRationality50: 0, lakePickSuspicion50: 0, viewpoint53: 0, blueVoteTemper57: 0, worldDM89: 0, mlBelief90: 0, r1HideBelief92: 0, flowRead1210: 0, percivalMerlinInfo: 0 }), ...((t.beliefRecursiveLeadScope ?? 0) > 0 ? { recursiveLeadScope: t.beliefRecursiveLeadScope } : {}), ...((t.beliefLeadBlend ?? 0) > 0 ? { leadBlend: t.beliefLeadBlend } : {}) } : {}),
+      ? { leadRecursive: t.beliefLeadRecursive, recursiveLevel0: bayesOptionsOf({ ...t, beliefRecursive: 0, beliefLeadRecursive: 0, ownView: 0, ownViewKeep: 0, beliefPendingProposal: false, beliefLakeCal40: 0, beliefLakeIso41: 0, beliefLakePick45: 0, beliefRecalib: 0, beliefConventionTremble: 0, loyalRationality50: 0, lakePickSuspicion50: 0, viewpoint53: 0, blueVoteTemper57: 0, worldDM89: 0, mlBelief90: 0, r1HideBelief92: 0, flowRead1210: 0, percivalMerlinInfo: 0, loyalFlowView: 0 }), ...((t.beliefRecursiveLeadScope ?? 0) > 0 ? { recursiveLeadScope: t.beliefRecursiveLeadScope } : {}), ...((t.beliefLeadBlend ?? 0) > 0 ? { leadBlend: t.beliefLeadBlend } : {}) } : {}),
     ...temperOf(t.beliefTemper ?? 0),
     ...leadTemperOf(t.beliefLeadTemper ?? 0),
-    ...((t.ownView ?? 0) > 0 || (t.ownViewKeep ?? 0) > 0 ? { ownView: { sigma: t.ownView ?? 0, keep: t.ownViewKeep ?? 0, scope: Math.max(1, t.ownViewScope ?? 0), maxRound: t.ownViewRounds ?? 0 } } : {}),
+    ...((t.ownView ?? 0) > 0 || (t.ownViewKeep ?? 0) > 0 ? { ownView: { sigma: t.ownView ?? 0, keep: t.ownViewKeep ?? 0, scope: Math.max(1, t.ownViewScope ?? 0), maxRound: ownViewMaxRound(t) } } : {}),
     // Retired in round 39: not combined with `percivalRead39` (the round-39 read keeps the two-fail-card evidence it erased).
     ...(t.beliefThumbNoStain === true && !((t.percivalRead39 ?? 0) > 0) ? { thumbNoStain: true } : {}),
     ...(t.percivalRead39 === 1 ? { thumbRead39: true } : {}),
@@ -1559,6 +1608,8 @@ export function bayesOptionsOf(t0: Readonly<Partial<AgentTuning>>): BayesOptions
     // 2026-12-10 `flowRead1210`（位元 = 資訊流各項的階段：1 挑隊、2 投票）／`percivalMerlinInfo`（自己的階段：挑隊；2026-12-11 審查 #1 拆開）。
     ...((t.flowRead1210 ?? 0) > 0 || (t.percivalMerlinInfo ?? 0) > 0
       ? { flowRead: { termPhases: Math.max(0, Math.round(t.flowRead1210 ?? 0)), merlinPhases: (t.percivalMerlinInfo ?? 0) > 0 ? 1 : 0 } } : {}),
+    // 2026-12-11 `loyalFlowView`（位元：1 挑隊、2 投票、4 派西也讀；8 = ownView 照舊每局都讀；讀第 1–2 局）。
+    ...((t.loyalFlowView ?? 0) & 3 ? { loyalFlow: { phases: Math.round(t.loyalFlowView ?? 0) & 7, maxRound: 2 } } : {}),
   }, t.viewpoint53 ?? 0, t.viewpointPow53 ?? 0, t.merlinLoyalStyle === true ? merlinCoverMix77(t) : null);
 }
 

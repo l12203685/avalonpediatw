@@ -13,7 +13,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { seatId } from './benchmark/replayObservation';
 
-const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, ...over });
+// 2026-12-11: loyalFlowView (later default) off — these cases were recorded on the posterior before it.
+const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 0, ...over });
 // 紅：5 刺客、7 莫甘娜、8 莫德雷德、0 奧伯倫；9 派西、6 梅林；1–4 忠臣。
 const ROLES = '578096';
 const fx = (record: string[]): ScenarioFixture => ({ id: 'r85', cls: 'r85', title: '', source: '', roles: ROLES, record, ask: { kind: 'team' }, expect: [] });
@@ -108,7 +109,7 @@ describe('round 85 pick', () => {
     for (const rec of [R3_LEAD3, R3_LEAD4]) {
       const b = buildScenario(fx(rec));
       for (const seed of ['', 'a', 'b']) {
-        expect(answerScenario(b, T({ r1Split85: 0 }), seed).team).toEqual(answerScenario(b, DEFAULT_AGENT_TUNING, seed).team);
+        expect(answerScenario(b, T({ r1Split85: 0 }), seed).team).toEqual(answerScenario(b, T(), seed).team);
       }
     }
   });
@@ -182,7 +183,8 @@ describe('round 85 failTest85 (site owner 11/26「模擬瓦的非尾派忠臣/�
 });
 
 describe('round 85 模擬瓦 reveal (site owner 11/26「模擬瓦的非尾派忠臣/派西維爾也應該要找前一局開紅的」): failTest85 only on the reveal', () => {
-  // 第 1 局 125 一張失敗（5 家刺客）；第 2 局第 1 次是 2 家忠臣（在失敗那一隊上）。現行的機器人派 2346（1、5 家都沒帶）。
+  // 第 1 局 125 一張失敗（5 家刺客）；第 2 局第 1 次是 2 家忠臣（在失敗那一隊上）。機器人以前派 2346（1、5 家都沒帶）；
+  // 2026-12-11 起預設的 loyalFlowView 把外白失敗隊的 3、4、6 讀成衝失敗（pushedFail），改派 2789（1、5、3、4、6 都沒帶）。
   const built = buildScenario(fx(['125 346+', 'oox']));
   const { names: _names, ...game } = built.game;
   void _names;
@@ -199,11 +201,11 @@ describe('round 85 模擬瓦 reveal (site owner 11/26「模擬瓦的非尾派忠
     expect(revealed).toEqual({ ...tuningForOpponent('avgHuman', DEFAULT_AGENT_TUNING), failTest85: 0.01 });
   });
 
-  it('「百科AI 會派的組合」 and /區間 now test part of the failed team; the plain bot still sends 2346', async () => {
+  it('「百科AI 會派的組合」 and /區間 now test part of the failed team; the plain bot sends 2789 (2346 before loyalFlowView)', async () => {
     const { aiPickOnce, aiReading, defaultBot, decisionObservation } = await import('../bots/simulation/aiRead');
     const { withSeededRandom } = await import('./benchmark/agreement');
     const plain = withSeededRandom(`${game.id}|${built.seat}|team-${point.proposal}`, () => defaultBot(game, built.seat).agent.act(decisionObservation(game, built.seat, point)));
-    expect(plain.type === 'team_select' ? plain.teamIds.map((id) => Number(id.replace(/\D/g, ''))).sort((a, b) => a - b) : []).toEqual([2, 3, 4, 6]);
+    expect(plain.type === 'team_select' ? plain.teamIds.map((id) => Number(id.replace(/\D/g, ''))).sort((a, b) => a - b) : []).toEqual([2, 7, 8, 9]);
     for (const k of [0, 1, 2]) {
       const pick = aiPickOnce(game, built.seat, point, k)!;
       expect(pick).toContain(2);

@@ -8,11 +8,12 @@ import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, parseTuningFlag } from './Ag
 import { cleanScores53, exactPick53Applies, exactPick53Team, teamClean53 } from './Round53';
 import { viewpointLog53, type ViewpointTerm53 } from './Viewpoint53';
 import { bayesOptionsOf, bayesRedShare } from './belief/BayesBelief';
-import { Q1, Q2, q1Pass, q2Pass } from '../../scripts/acceptRound53';
+import { Q1, Q2, q1Pass, q1PassR53, q2Pass } from '../../scripts/acceptRound53';
 
 const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
-// Round 56b: the acceptance cases compare against the reading before V3P became the default (2026-11-20); `T()` is that reading.
-const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, viewpoint53: 0, viewpointPow53: 0, ...over });
+// Round 56b: the acceptance cases compare against the reading before V3P became the default (2026-11-20); `T()` is that reading
+// (2026-12-11: also without `loyalFlowView`, the loyal-view layer that became the default later).
+const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, viewpoint53: 0, viewpointPow53: 0, loyalFlowView: 0, ...over });
 
 function vote(round: number, attempt: number, leader: string, team: string[], approvers: string[], approved = false): VoteRecord {
   return { round, attempt, leader, team, approved, votes: Object.fromEntries(IDS.map((id) => [id, approvers.includes(id)])) };
@@ -113,9 +114,14 @@ describe('viewpoint53 (leader-viewpoint reading)', () => {
     expect(viewpointLog53([t], 1 | 8, 1)).toBeLessThan(0); // leader red, no mate on the team
     expect(viewpointLog53([t], 4, 0)).toBe(0);
   });
-  it('acceptance Q1: the default reads 1, 4, 9 as suspicious as 2, 3; viewpoint53=1 separates them', () => {
+  it('acceptance Q1 (round-53 criterion, q1PassR53): the default reads 1, 4, 9 as suspicious as 2, 3; viewpoint53=1 separates them', () => {
+    expect(q1PassR53(bayesRedShare(Q1(), bayesOptionsOf(T())))).toBe(false);
+    expect(q1PassR53(bayesRedShare(Q1(), bayesOptionsOf(T({ viewpoint53: 1 }))))).toBe(true);
+  });
+  it('acceptance Q1 (Edward 2026-12-11 criterion, corrected: 2,3 at least one red; 6,7,0 mostly red; 1,4,9 mostly blue; 8 tolerance): fails without loyalFlowView, passes with it (the current default)', () => {
     expect(q1Pass(bayesRedShare(Q1(), bayesOptionsOf(T())))).toBe(false);
-    expect(q1Pass(bayesRedShare(Q1(), bayesOptionsOf(T({ viewpoint53: 1 }))))).toBe(true);
+    expect(q1Pass(bayesRedShare(Q1(), bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 0 })))).toBe(false);
+    expect(q1Pass(bayesRedShare(Q1(), bayesOptionsOf(DEFAULT_AGENT_TUNING)))).toBe(true);
   });
   it('acceptance Q2 (recorded, not yet met): neither the default nor viewpoint53=1 reads thumb 1 as Merlin', () => {
     expect(q2Pass(bayesRedShare(Q2(), bayesOptionsOf(T())))).toBe(false);

@@ -4,11 +4,12 @@ import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, parseTuningFlag, type AgentT
 import { DM89_FIT, dm89Applies, dm89Cfg, dm89RedLakeEvil } from './Round89';
 import { bayesOptionsOf, bayesRedShare } from './belief/BayesBelief';
 import { tuningForOpponent } from './humanProfile';
-import { Q1, Q2, q1Pass, q2Pass } from '../../scripts/acceptRound53';
+import { Q1, Q2, q1PassR53 as q1Pass, q2Pass } from '../../scripts/acceptRound53';
 
 const ids = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
 const votes = (yes: readonly string[]): Record<string, boolean> => Object.fromEntries(ids.filter((id) => id !== 'P1').map((id) => [id, yes.includes(id)]));
-const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, ...over });
+// 2026-12-11：`loyalFlowView` 關著（這一檔記的是那之前的讀法；Q1 用第 53 回合的舊準則）。
+const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 0, ...over });
 
 /** A loyal P1 at R2: P2 led R1 with P2 P3 P4 (rejected), P5 led with P5 P6 P7 (rejected). No mission yet. */
 function obs(over: Partial<PlayerObservation> = {}): PlayerObservation {
