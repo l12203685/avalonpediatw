@@ -740,7 +740,7 @@ describe('explain: the two-worlds pick is described in plain logic, not reported
     // 強制局的分數不分世界（兩根同色也算）：帶姆指 9 不說成「信 9 是梅林」（Codex 第 2 輪）。
     expect(r.plain).toMatch(/強制局只看開不開藍：這隊帶了姆指9家（強制局不分世界、不偏信/);
     expect(r.plain).not.toContain('信9家是梅林');
-    expect(r.rule).toContain('強制局只看整體的乾淨機率（不分世界、不偏信）');
+    expect(r.rule).toContain('強制局只看整體的乾淨機率（不分世界、不偏信），再算進被偏藍的隊長派過的人和湖');
     expect(r.rule).not.toContain('派姆指＝極化');
     expect(r.plain).not.toMatch(/\d\.\d|%|[A-Za-z]{3,}|(^|[^0-9])10家/);
   });
@@ -749,7 +749,7 @@ describe('explain: the two-worlds pick is described in plain logic, not reported
     const ex = { ...edwardExample('153064'), currentLeader: 'P6' };
     const pe = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, ex, { loyalView: true }))!;
     const te = percivalFlowPlain(ex, pe).plain;
-    expect(te).toMatch(/只看投票和任務比較支持4家是梅林；把姆指的派法也算進來，合起來偏信4家是梅林的世界/);
+    expect(te).toMatch(/不看姆指的派法，比較支持4家是梅林；把姆指的派法也算進來，合起來偏信4家是梅林的世界/);
     expect(te).not.toContain('忠臣視角比較支持');
     expect(te).toMatch(/不派4家本人（平滑/);
     // 審查 #2c（第 2 輪）：這隊不是從交集挑的（交集湊不滿），就不說「交集夠湊滿一隊」。
@@ -947,7 +947,7 @@ describe('percivalFlowLead: Codex review', () => {
       const obs = { ...scenario('764953', SPOT3), currentLeader: 'P5' };
       const t = tuningOf(ov);
       const p = withSeededRandom('pick', () => percivalFlowPick(t, obs, { loyalView: true }))!;
-      // 只看投票和任務偏 6（3 坐過失敗的 378）；把 3 的派法（像梅林）算進來的忠臣視角偏 3——兩個世界不相交，照後者偏信。
+      // 不看姆指的派法偏 6（3 坐過失敗的 378）；把 3 的派法（像梅林）算進來的忠臣視角偏 3——兩個世界不相交，照後者偏信。
       expect(p.worlds.loyalWeight![0], name).toBeLessThan(0.4);
       expect(p.worlds.weight[0], name).toBeGreaterThan(0.5);
       expect(p.worlds.commonGood, name).toEqual([]);
@@ -958,13 +958,13 @@ describe('percivalFlowLead: Codex review', () => {
       expect(p.worlds.leanWeight[0], name).toBeCloseTo(p.worlds.weight[0] ** PERCIVAL_FLOW_LEAN / z, 12);
       expect(p.team.map(ch).sort().join(''), name).toBe('1235');
       expect(p.kind).toBe('polarA');
-      // 舊的「只看投票和任務決定偏信」開關（會改派 5678）拿掉了：傳進來也沒有作用。
+      // 舊的「不看姆指的派法決定偏信」開關（會改派 5678）拿掉了：傳進來也沒有作用。
       const q = withSeededRandom('pick', () => percivalFlowPick(t, obs, { params: { leanFromLoyal: true } as never }))!;
       expect(q.team.map(ch).sort().join(''), name).toBe('1235');
       expect(q.worlds.leanWeight[0]).toBeCloseTo(p.worlds.leanWeight[0], 12);
-      // 說明：只看投票和任務的讀法不叫「忠臣視角」，偏信寫的是合起來（＝忠臣視角）的讀法。
+      // 說明：不看姆指派法的讀法不叫「忠臣視角」，偏信寫的是合起來（＝忠臣視角）的讀法。
       const txt = percivalFlowPlain(obs, p).plain;
-      expect(txt).toContain('只看投票和任務比較支持6家是梅林；把姆指的派法也算進來，合起來偏信3家是梅林的世界');
+      expect(txt).toContain('不看姆指的派法，比較支持6家是梅林；把姆指的派法也算進來，合起來偏信3家是梅林的世界');
       expect(txt).not.toContain('照忠臣視角');
       expect(txt).not.toContain('忠臣視角比較支持');
     }

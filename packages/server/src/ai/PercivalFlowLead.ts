@@ -8,7 +8,7 @@
  *   - 每個世界各自的後驗 = 派西的後驗限制在那個世界（忠臣視角的讀法＋公開資訊＋那根姆指的派法當梅林資訊，`percivalMerlinInfo`）。
  *   - 世界的權重 = 兩個世界在派西後驗裡的質量（忠臣視角的概似 × 姆指／梅林資訊的概似）。
  *     Edward 2026-12-11 裁定：「忠臣視角就是完全公開、旁觀者可以看到的所有資訊＋假設自己是忠臣時會如何思考」——包含每根姆指自己的派法
- *     （誰派得像梅林）。所以「兩個世界不相交時忠臣視角決定偏信哪個世界」用的就是這份權重，不是只看投票和任務的比例
+ *     （誰派得像梅林）。所以「兩個世界不相交時忠臣視角決定偏信哪個世界」用的就是這份權重，不是不看姆指派法的比例
  *     （那份只在說明裡當對照，`loyalView`）。
  *   - 共同資訊（交集）：兩個世界都認為偏好（P(紅) ≤ `PERCIVAL_FLOW_COMMON_GOOD`）或都認為偏壞（≥ `PERCIVAL_FLOW_COMMON_BAD`）的座位——可信度最高。
  *
@@ -17,7 +17,8 @@
  *   - W' = 兩個世界的權重各取 β 次方再正規化（「偏信 A 的資訊多一點」；連續的，50/50 還是 50/50）。
  *     β 跟交集走：交集湊得滿一隊 → β = 1（照實際權重，交集決定）；交集一個人都沒有 → β = `PERCIVAL_FLOW_LEAN`（兩個世界不相交時偏信多一點）；
  *     中間照「共同偏好人數 ÷ (隊伍人數 − 1)」線性內插。
- *   - 派姆指 X ＝ 極化：只在「X 是梅林」的世界可能乾淨（另一個世界 X 是紅，乾淨 = 0，沒有容錯）；
+ *   - 派姆指 X ＝ 極化：押「X 是梅林」的世界（另一個世界 X 是紅：一張失敗就失敗的局乾淨 = 0，沒有容錯；
+ *     要兩張失敗才失敗的局，只剩隊上沒有別的紅才會成功）；
  *     而且在 X 是梅林的世界，X 的位置價值 θ（`PERCIVAL_FLOW_MERLIN_SLOT`）：「派梅林＝多一個忠臣被丟在選擇外」＋梅林上隊幫刺客認人。
  *     公開確定層已經認定 X 鐵藍時（梅林早就被公開認出來）θ = 1。
  *   - 兩根都不派 ＝ 平滑：兩個世界都可能乾淨（有容錯）。
@@ -105,7 +106,7 @@ export interface PercivalTwoWorlds {
   overlap: number;
   /** 兩個世界各自有沒有質量（只剩一個 = 已知的世界）。 */
   alive: [boolean, boolean];
-  /** 只看投票和任務（自己當忠臣、不讀姆指的派法）的兩個世界比例 [A, B]；只在說明裡當對照，不決定偏信（不是 Edward 定義的忠臣視角）。沒要求、算不出來、只剩一個世界、強制局 = null。 */
+  /** 不看姆指的派法（自己當忠臣；投票、任務、湖等公開資訊照算）的兩個世界比例 [A, B]；只在說明裡當對照，不決定偏信（不是 Edward 定義的忠臣視角）。沒要求、算不出來、只剩一個世界、強制局 = null。 */
   loyalWeight: [number, number] | null;
   /** 每個世界裡每個座位的 P(紅)（沒有質量的世界照另一個世界）。 */
   red: [Map<string, number>, Map<string, number>];
@@ -191,7 +192,7 @@ export function percivalFlowBetter(obs: PlayerObservation): (a: Pick<PercivalSco
 /** 兩個世界的權重差在這以內 = 一樣重（不偏信）。 */
 const PERCIVAL_FLOW_EVEN = 1e-9;
 
-/** 只看投票和任務的兩個世界比例（自己當忠臣、不讀姆指的派法）；只在說明裡當對照。 */
+/** 不看姆指派法的兩個世界比例（自己當忠臣、`percivalMerlinInfo` = 0；投票、任務、湖照算）；只在說明裡當對照。 */
 function loyalSplit(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, A: string, B: string): [number, number] | null {
   try {
     const lo: PlayerObservation = { ...obs, myRole: 'loyal', knownWizards: [] };
@@ -278,7 +279,7 @@ export function percivalFlowPick(
   const both = alive[0] && alive[1];
   // 偏信的來源 = 派西的後驗（投票、任務等公開資訊 × 姆指的派法當梅林資訊）。Edward 2026-12-11 裁定忠臣視角就是「旁觀者看得到的所有資訊＋
   // 假設自己是忠臣時怎麼想」，包含誰派得像梅林；兩個世界不相交時決定偏信的就是它（Spot 3：3 的派法像梅林 → 偏 3 → 1235）。
-  // 只看投票和任務的比例（`loyalSplit`）不是忠臣視角，只在說明裡當對照。
+  // 不看姆指派法的比例（`loyalSplit`）不是忠臣視角，只在說明裡當對照。
   const loyalWeight = both && !forced && opts.loyalView ? loyalSplit(tuning, obs, A, B) : null;
   const leanBase = weight;
   const beta = leanPower(commonGood.length, size, LEAN);
@@ -467,10 +468,10 @@ export function percivalFlowPlain(obs: PlayerObservation, p: PercivalFlowPick): 
     : `兩個世界都認為偏好的是${seatsText(obs, w.commonGood)}，都認為偏壞的是${seatsText(obs, w.commonBad)}`;
   const joined = single ? '' : w.even ? '合起來兩個世界一樣可信，不偏信哪一邊' : `合起來偏信${seatText(obs, leanT)}是梅林的世界`;
   // 強制局的分數不偏信（整個後驗的乾淨機率），不寫偏信哪個世界（Codex 第 2 輪；後面「強制局只看開不開藍」已經說了）。
-  // 「合起來」＝Edward 定義的忠臣視角（公開資訊＋姆指的派法，2026-12-11 裁定）；只看投票和任務的讀法不叫忠臣視角，只當對照。
+  // 「合起來」＝Edward 定義的忠臣視角（公開資訊＋姆指的派法，2026-12-11 裁定）；不看姆指派法的讀法不叫忠臣視角，只當對照。
   const leanTxt = single || w.forced
     ? ''
-    : loyalLean ? `只看投票和任務比較支持${seatText(obs, loyalLean)}是梅林；把姆指的派法也算進來，${joined}` : joined;
+    : loyalLean ? `不看姆指的派法，比較支持${seatText(obs, loyalLean)}是梅林；把姆指的派法也算進來，${joined}` : joined;
   // 這局要兩張失敗才失敗：「乾淨」是任務會成功（隊上最多一個紅），不是全是好人（Codex 第 4 輪）。
   const needTwo = (AVALON_CONFIG[obs.playerCount]?.questFailsRequired[(obs.currentRound ?? 1) - 1] ?? 1) >= 2;
   // 兩隊的差別裡，讀法以外的資訊（vouch、湖）：a 有、b 沒有的被派過的人；b 帶了、a 沒帶的持湖者。
@@ -572,7 +573,7 @@ export function percivalFlowPlain(obs: PlayerObservation, p: PercivalFlowPick): 
   const parts = (xs: string[]): string => xs.filter((x) => x.length > 0).join('；');
   const rule = single
     ? `派西照兩個世界挑隊：${parts([worldsTxt, pick])}`
-    : `派西照兩個世界挑隊：${parts([worldsTxt, '共同資訊（交集）可信度最高', leanTxt, w.forced ? '強制局只看整體的乾淨機率（不分世界、不偏信）' : needTwo ? '派姆指＝極化（押他是梅林；這局要兩張失敗才失敗，他是紅的世界只剩隊上沒有別的紅才會成功）、兩根都不派＝平滑（容錯）' : '派姆指＝極化（只在他是梅林的世界成立）、兩根都不派＝平滑（容錯）', pick])}`;
+    : `派西照兩個世界挑隊：${parts([worldsTxt, '共同資訊（交集）可信度最高', leanTxt, w.forced ? `強制局只看整體${needTwo ? '任務會成功的' : '的乾淨'}機率（不分世界、不偏信），再算進被偏藍的隊長派過的人和湖` : needTwo ? '派姆指＝極化（押他是梅林；這局要兩張失敗才失敗，他是紅的世界只剩隊上沒有別的紅才會成功）、兩根都不派＝平滑（容錯）' : '派姆指＝極化（只在他是梅林的世界成立）、兩根都不派＝平滑（容錯）', pick])}`;
   const head = single ? `派西維爾的兩根姆指已經分出來：${seatText(obs, knownT)}是梅林。` : `派西維爾把兩根姆指分成兩個世界來讀（${seatText(obs, A)}是梅林，或${seatText(obs, B)}是梅林）。`;
   const plainTxt = `${head}${common}。${leanTxt ? `${leanTxt}。` : ''}${pick}。`;
   return { rule, plain: plainTxt };
