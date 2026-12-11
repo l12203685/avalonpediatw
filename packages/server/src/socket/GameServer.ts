@@ -809,6 +809,8 @@ export class GameServer implements LiveSnapshotHost {
   public freezeForShutdown(roomIds: readonly string[]): void {
     this.frozen = true;
     // 拍完照了：還在排隊、還在算的理由都停掉（不再搶存檔的 CPU；之後也不會有人看）。
+    // 先標成「不再等理由」（flushPendingWrites 出錯沒走到也一樣）：停掉之後放行的局後存檔，還空著的理由寫「來不及算」，不存空白。
+    this.stopWaitingForPracticeReasons();
     this.practiceExplains.stop();
     for (const roomId of roomIds) this.emitSystemChat(roomId, LIVE_SAVING_TEXT);
   }

@@ -5,6 +5,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GameServer } from '../socket/GameServer';
+import { PracticeExplainQueue } from '../socket/practiceExplainQueue';
 
 afterEach(() => {
   vi.clearAllTimers();
@@ -25,6 +26,8 @@ function makeServer(rooms: Map<string, unknown>) {
     roomManager: { getRoom: (id: string) => rooms.get(id), getAllRooms: () => [...rooms.values()], deleteRoom: (id: string) => rooms.delete(id) },
     gameEngines: new Map(),
     redTalk: new Map(),
+    // 練習局理由佇列（GameServer 的欄位；Object.create 不跑欄位初始化，這裡補上）
+    practiceExplains: new PracticeExplainQueue(),
     practice: { has: () => false, get: () => undefined, roomIds: () => [], delete: () => undefined },
     duo: { findByRoom: () => undefined },
     chatMoodSignals: new Map(),
