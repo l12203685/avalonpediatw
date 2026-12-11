@@ -50,7 +50,9 @@
  * 別人對我的提議開的外白不是任何白球讀法的對象（不算 hostile、hostileOther、whiteRecip、pushedFail，也不讓人變成 hostileOther 的 Y）。
  * 第五輪審查（Codex，2026-12-11）之後的三條共通規則：
  *   - 每一個訊號都照「這一桌別人同樣的機會多常這樣做」打折（`loyalTableWeight`）：每一次機會都這樣做 = 0（習慣沒有資訊；Edward「1 家派 4 很常見、派 9 很少見」）。
- *     外白（hostile、hostileOther、whiteRecip、pushedFail）、leaderOff、quick、extend（含 extendLeader、extendReject）、contra 的空格也照這樣量；比例只用這一局和更早的局；「也這樣做」和計分用同一個資格（延伸要帶我、空格不算空下我）。
+ *     外白（hostile、hostileOther、whiteRecip、pushedFail）、leaderOff、quick、extend（含 extendLeader、extendReject）、contra 的空格也照這樣量。
+ *     第七輪：比例只用這一次提議之前的機會（後面的提議不改前面提議的意思）；機會和「也這樣做」照做選擇的人的位置定義（他不知道誰是觀察者：
+ *     我只是普通的座位、我的提議只是普通的提議）——「我知道自己是藍」只用在計分；延伸一次提議一個機會（`docs/ai/LOYAL_VIEW.md` §10）。
  *   - 出過任務的局：那一局的讀法在之後的決定乘 `LOYAL_FLOW_DONE_ROUND_DECAY`（每多一局任務結果再乘一次；〈鐵邏輯_正邏輯_反邏輯〉§最重要的資訊參考依據）。
  *   - 一個選擇只算一次：同一次提議對同一對 (A, B) 的 snub／oppose／contra、keep／extend 只留最強的一個；contra 取代那一對的 oppose（空格只是加強反對）。
  * 沒做的（`docs/ai/LOYAL_VIEW.md` §沒做到的）：Q1 裡 3 的分支推理（「兩種讀法下 346 都不是延伸」→ 推到拇指位置）；「選法有多少見」只用單獨空下一格近似。
@@ -129,14 +131,12 @@ export function loyalFlowSeatApplies(cfg: LoyalFlowViewCfg | undefined, obs: Pla
 }
 
 /**
- * ownView 只讀第 1 局（`BayesOptions.ownView.loyalMaxRound`）用不用在這個決定：座位在範圍裡，而且這個階段的位元沒有關掉
- * （位元 2 只開投票時，挑隊照舊每局都讀 ownView；挑隊、投票以外的階段照座位）。
+ * ownView 只讀第 1 局（`BayesOptions.ownView.loyalMaxRound`）用不用在這個決定：只在資訊流本身會讀的決定（= `loyalFlowViewApplies`；
+ * 位元 2 只開投票時，挑隊照舊每局都讀 ownView；挑隊、投票以外的階段也照舊）。
  */
 export function loyalFlowOwnViewApplies(cfg: LoyalFlowViewCfg | undefined, obs: PlayerObservation): boolean {
-  if (!cfg || !loyalFlowSeatApplies(cfg, obs)) return false;
-  if (obs.gamePhase === 'team_select') return (cfg.phases & 1) !== 0;
-  if (obs.gamePhase === 'team_vote') return (cfg.phases & 2) !== 0;
-  return true;
+  // 第七輪（Gemini Low）：和資訊流本身同一個條件——資訊流不跑的決定（挑隊、投票以外的階段，或這個階段的位元關著），ownView 也照舊每局都讀。
+  return loyalFlowViewApplies(cfg, obs);
 }
 
 /**
@@ -191,13 +191,21 @@ export function loyalFlowItems(
   const disjoint = (a: readonly string[], b: readonly string[]): boolean => !a.some((id) => b.includes(id));
   const P = LOYAL_FLOW_TABLE_PRIOR;
   /**
-   * 「這一桌多常這樣做」：opps 是所有同樣的機會（含這一次），same(x) = 和這一次是同一個選擇（不算進比例）；只用這一局和更早的局的機會
-   * （第 2 局的機會不回頭改第 1 局的讀法——讀第 1 局時還沒有第 2 局）。
+   * 「這一桌多常這樣做」：opps 是別人（不是我）的同樣的機會，at = 做這個選擇的那一次提議的索引（照時間順序）。
+   * - 第七輪（Codex High）：只用**這一次提議之前**的機會（at < 這一次）——後面才出現的提議不回頭改前面那一次提議的意思
+   *   （〈換位思考〉§二、讀別人 1：列出他當時看得到的公開資訊；派票要連續讀）。同一次提議上別人的票也不算（同時投的，不在「之前」）。
+   * - 第七輪（Gemini High）：機會和「也這樣做」照**做選擇的人的位置**定義——他看不到誰是觀察者：我只是普通的一個座位、我的提議只是普通的一次提議
+   *   （掃描時已知是藍的座位 = `NOBODY`）。我知道自己是藍只用在「這個選擇對我代表什麼」（計分），不用在「這一桌多常這樣做」
+   *   （〈換位思考〉§七、常見錯誤：只用自己的身分看別人）。所有比例（recip、stack、snub、keep、oppose、外白、leaderOff、quick、extend、空格）一律如此。
+   * same(x) = 不算進比例的機會（同一位隊長自己的其他選擇）。
    */
-  const tableW = <T extends { round: number; hit: boolean }>(opps: readonly T[], round: number, same: (x: T) => boolean, prior: { r0: number; a: number }): number => {
-    const others = opps.filter((x) => x.round <= round && !same(x));
+  const tableW = <T extends { at: number; hit: boolean }>(opps: readonly T[], at: number, same: (x: T) => boolean, prior: { r0: number; a: number }): number => {
+    const others = opps.filter((x) => x.at < at && !same(x));
     return loyalTableWeight(others.filter((x) => x.hit).length, others.length, prior);
   };
+  /** 掃描「這一桌多常這樣做」時用的「已知是藍的座位」：沒有（做選擇的人不知道誰是觀察者）。 */
+  const NOBODY = '';
+  const none = (): boolean => false;
 
   // 1. 隊長合理度。
   if (ratD) {
@@ -209,36 +217,42 @@ export function loyalFlowItems(
   }
 
   // 2a. recip：機會與違反（給「這一桌多常這樣做」用）。
+  // g = 已知是藍的座位：計分用 me，「這一桌多常這樣做」用 NOBODY（做選擇的人的位置）。
   type Recip = { j: number; B: string; A: string; copied: string[] };
-  const recipOpp: { j: number; B: string; round: number; hit: boolean; viol: Recip | null }[] = [];
-  vh.forEach((vb, j) => {
-    const B = vb.leader;
-    if (B === me) return;
-    let opp = false;
-    let viol: Recip | null = null;
-    for (let i = 0; i < j && !viol; i++) {
-      const va = vh[i];
-      const A = va.leader;
-      if (A === B || !va.team.includes(B) || va.round !== vb.round) continue;
-      for (let o = i + 1; o < j && !viol; o++) {
-        const vo = vh[o];
-        // 我（已知是好人）派的隊不算「A 的反對者」：讀我自己的提議永遠不是敵意（〈視角與區間派票法〉§視角：帶入自己的好人身分）。
-        if (vo.leader === A || vo.leader === B || vo.leader === me || vo.round !== vb.round || !disjoint(vo.team, va.team)) continue;
-        opp = true;
-        if (vb.team.includes(A)) continue;
-        // 抄過來的人不含「在 O 之前自己當過隊長的人」：帶一個更早的隊長是在回應他自己的那一次提議（〈換位思考〉§二、讀別人：派票要連續讀），
-        // 不是在信 O 的資訊（百科〈覆盤 - 第一局模擬題〉三、第二場：4 的 148 帶 1 是「1 是好人、但 1 派得全錯」，不是抄 3 的 169）。
-        const earlierLeaders = new Set(vh.slice(0, o).filter((q) => q.round === vb.round).map((q) => q.leader));
-        const copied = vo.team.filter((id) => id !== B && id !== me && !earlierLeaders.has(id) && vb.team.includes(id));
-        if (copied.length > 0) viol = { j, B, A, copied };
+  const recipScan = (g: string): { j: number; at: number; B: string; round: number; hit: boolean; viol: Recip | null }[] => {
+    const res: { j: number; at: number; B: string; round: number; hit: boolean; viol: Recip | null }[] = [];
+    vh.forEach((vb, j) => {
+      const B = vb.leader;
+      if (B === me) return;
+      let opp = false;
+      let viol: Recip | null = null;
+      for (let i = 0; i < j && !viol; i++) {
+        const va = vh[i];
+        const A = va.leader;
+        if (A === B || !va.team.includes(B) || va.round !== vb.round) continue;
+        for (let o = i + 1; o < j && !viol; o++) {
+          const vo = vh[o];
+          // 計分時我（已知是好人）派的隊不算「A 的反對者」：讀我自己的提議永遠不是敵意（〈視角與區間派票法〉§視角：帶入自己的好人身分）。
+          if (vo.leader === A || vo.leader === B || vo.leader === g || vo.round !== vb.round || !disjoint(vo.team, va.team)) continue;
+          opp = true;
+          if (vb.team.includes(A)) continue;
+          // 抄過來的人不含「在 O 之前自己當過隊長的人」：帶一個更早的隊長是在回應他自己的那一次提議（〈換位思考〉§二、讀別人：派票要連續讀），
+          // 不是在信 O 的資訊（百科〈覆盤 - 第一局模擬題〉三、第二場：4 的 148 帶 1 是「1 是好人、但 1 派得全錯」，不是抄 3 的 169）。
+          const earlierLeaders = new Set(vh.slice(0, o).filter((q) => q.round === vb.round).map((q) => q.leader));
+          const copied = vo.team.filter((id) => id !== B && id !== g && !earlierLeaders.has(id) && vb.team.includes(id));
+          if (copied.length > 0) viol = { j, B, A, copied };
+        }
       }
-    }
-    if (opp) recipOpp.push({ j, B, round: vb.round, hit: viol !== null, viol });
-  });
+      if (opp) res.push({ j, at: j, B, round: vb.round, hit: viol !== null, viol });
+    });
+    return res;
+  };
+  const recipOpp = recipScan(me);
+  const recipRate = recipScan(NOBODY);
   const recipW = new Map<number, number>();
   for (const r of recipOpp) {
     if (!r.viol) continue;
-    const f = tableW(recipOpp, r.round, (x) => x.B === r.B, P.recip);
+    const f = tableW(recipRate, r.j, (x) => x.B === r.B, P.recip);
     recipW.set(r.j, f);
     const v = vh[r.j];
     out.push({ term: 'recip', a: r.B, mode: 'red', w: f, why: `${tag(v)} ${r.B} 不認 ${r.viol.A}、抄 ${r.viol.copied.join(',')}（權重 ${f.toFixed(2)}）`, round: r.round });
@@ -259,24 +273,30 @@ export function loyalFlowItems(
   }
   // 疊只看同一局更早的提議（〈入門行動方針〉§根本性原則 任務結果 > 派票：上一局出過任務之後大家都選那幾個人是在讀任務結果，不是疊），
   // 一次提議只算一次，照「這一桌別人有同樣機會時多常疊」打折（常態 = 沒資訊；〈角色/忠臣_雜魚_平民.md〉§票多的人與不要無腦疊票：票多的效果很小）。
-  const stackOpp: { j: number; L: string; round: number; hit: boolean; xs: string[]; pickers: Map<string, string[]> }[] = [];
-  vh.forEach((v, j) => {
-    const L = v.leader;
-    if (L === me) return;
-    const earlier = vh.slice(0, j).filter((q) => q.round === v.round);
-    const pickers = new Map<string, string[]>();
-    for (const X of new Set(earlier.flatMap((q) => q.team))) {
-      if (X === L || X === me) continue;
-      const ps = new Set(earlier.filter((q) => q.leader !== L && q.leader !== X && q.leader !== me && q.team.includes(X)).map((q) => q.leader));
-      if (ps.size >= 2) pickers.set(X, [...ps]);
-    }
-    if (pickers.size === 0) return;
-    const xs = v.team.filter((X) => pickers.has(X));
-    stackOpp.push({ j, L, round: v.round, hit: xs.length > 0, xs, pickers });
-  });
+  type Stack = { j: number; at: number; L: string; round: number; hit: boolean; xs: string[]; pickers: Map<string, string[]> };
+  const stackScan = (g: string): Stack[] => {
+    const res: Stack[] = [];
+    vh.forEach((v, j) => {
+      const L = v.leader;
+      if (L === me) return;
+      const earlier = vh.slice(0, j).filter((q) => q.round === v.round);
+      const pickers = new Map<string, string[]>();
+      for (const X of new Set(earlier.flatMap((q) => q.team))) {
+        if (X === L || X === g) continue;
+        const ps = new Set(earlier.filter((q) => q.leader !== L && q.leader !== X && q.leader !== g && q.team.includes(X)).map((q) => q.leader));
+        if (ps.size >= 2) pickers.set(X, [...ps]);
+      }
+      if (pickers.size === 0) return;
+      const xs = v.team.filter((X) => pickers.has(X));
+      res.push({ j, at: j, L, round: v.round, hit: xs.length > 0, xs, pickers });
+    });
+    return res;
+  };
+  const stackOpp = stackScan(me);
+  const stackRate = stackScan(NOBODY);
   for (const s of stackOpp) {
     if (!s.hit) continue;
-    const f = tableW(stackOpp, s.round, (x) => x.L === s.L, P.stack);
+    const f = tableW(stackRate, s.j, (x) => x.L === s.L, P.stack);
     if (f === 0) continue;
     const v = vh[s.j];
     out.push({ term: 'stack', a: s.L, mode: 'red', w: f, why: `${tag(v)} ${s.L} 疊 ${s.xs.map((X) => `${X}（${s.pickers.get(X)!.join(',')} 都選過）`).join('、')}（權重 ${f.toFixed(2)}）`, round: s.round });
@@ -285,51 +305,63 @@ export function loyalFlowItems(
   out.push(...copyOf.values());
 
   // 2c. snub：B 坐過 A 的隊，B 的隊上一個 A 的隊員都沒有（照這一桌多常這樣打折）。只配同一局的提議（中間出過任務就照任務結果讀，〈入門行動方針〉§根本性原則）；
-  // 「這一桌的比例」拿掉 B 自己這一次提議出現在裡面的所有配對（不管它是後面回應的那一次、還是前面被回應的那一次：一次提議算一次，不讓同一次提議自己稀釋自己）。
-  const snubOpp: { j: number; i: number; A: string; B: string; round: number; hit: boolean }[] = [];
-  vh.forEach((vb, j) => {
-    const B = vb.leader;
-    if (B === me) return;
-    const seen = new Set<string>();
-    for (let i = 0; i < j; i++) {
-      const va = vh[i];
-      const A = va.leader;
-      if (A === B || A === me || va.round !== vb.round || seen.has(A) || !va.team.includes(B)) continue;
-      seen.add(A);
-      const kept = va.team.filter((id) => id !== B && id !== me && vb.team.includes(id));
-      snubOpp.push({ j, i, A, B, round: vb.round, hit: kept.length === 0 });
-    }
-  });
-  const keepOpp = snubOpp.map((x) => ({ ...x, hit: !x.hit }));
+  // 「這一桌的比例」只用 B 這一次提議之前的配對（一次提議算一次，不讓同一次提議自己稀釋自己；後面的提議不回頭改它的意思）。
+  type Snub = { j: number; at: number; i: number; A: string; B: string; round: number; hit: boolean };
+  const snubScan = (g: string): Snub[] => {
+    const res: Snub[] = [];
+    vh.forEach((vb, j) => {
+      const B = vb.leader;
+      if (B === me) return;
+      const seen = new Set<string>();
+      for (let i = 0; i < j; i++) {
+        const va = vh[i];
+        const A = va.leader;
+        if (A === B || A === g || va.round !== vb.round || seen.has(A) || !va.team.includes(B)) continue;
+        seen.add(A);
+        const kept = va.team.filter((id) => id !== B && id !== g && vb.team.includes(id));
+        res.push({ j, at: j, i, A, B, round: vb.round, hit: kept.length === 0 });
+      }
+    });
+    return res;
+  };
+  const snubOpp = snubScan(me);
+  const snubRate = snubScan(NOBODY);
+  const keepRate = snubRate.map((x) => ({ ...x, hit: !x.hit }));
   const keepPrior = { r0: 1 - P.snub.r0, a: P.snub.a };
-  snubOpp.forEach((s, k) => {
+  snubOpp.forEach((s) => {
     // 整隊不認：一紅一藍（這一桌越少這樣做越有資訊）；有帶回 A 的人：同一邊（這一桌越少帶回越有資訊；大家都帶回 = 沒資訊）。
     if (s.hit) {
-      const f = tableW(snubOpp, s.round, (x) => x.j === s.j || x.i === s.j, P.snub);
+      const f = tableW(snubRate, s.j, none, P.snub);
       if (f > 0) out.push({ term: 'snub', a: s.A, b: s.B, mode: 'xor', w: f, why: `${tag(vh[s.j])} ${s.B} 整隊不認 ${s.A}（權重 ${f.toFixed(2)}）`, round: s.round });
     } else {
-      const f = tableW(keepOpp, s.round, (x) => x.j === keepOpp[k].j || x.i === keepOpp[k].j, keepPrior);
+      const f = tableW(keepRate, s.j, none, keepPrior);
       if (f > 0) out.push({ term: 'keep', a: s.A, b: s.B, mode: 'xor', w: -f, why: `${tag(vh[s.j])} ${s.B} 帶回 ${s.A} 的人（權重 ${f.toFixed(2)}）`, round: s.round });
     }
   });
 
   // 2d. oppose：D 的隊和同一局更早 A 的隊完全不重疊（D 反對 A）→ D、A 一紅一藍（我是藍，前面的隊長至少有一個不是忠臣：反對是在放資訊；照這一桌多常完全不重疊打折，
   // 比例拿掉 D 這一次提議出現在裡面的所有配對——後面回應的、前面被回應的都算）。同一對 (A, D) 被 contra 讀到時只算一次（取 oppose、contra 裡比較強的那一個；見 6b）。
-  const oppOpp: { j: number; i: number; D: string; A: string; round: number; hit: boolean }[] = [];
-  vh.forEach((v, j) => {
-    const D = v.leader;
-    if (D === me) return;
-    const seen = new Set<string>();
-    for (let i = 0; i < j; i++) {
-      const q = vh[i];
-      if (q.leader === D || q.leader === me || q.round !== v.round || seen.has(q.leader)) continue;
-      seen.add(q.leader);
-      oppOpp.push({ j, i, D, A: q.leader, round: v.round, hit: disjoint(q.team, v.team) });
-    }
-  });
+  type Opp = { j: number; at: number; i: number; D: string; A: string; round: number; hit: boolean };
+  const oppScan = (g: string): Opp[] => {
+    const res: Opp[] = [];
+    vh.forEach((v, j) => {
+      const D = v.leader;
+      if (D === me) return;
+      const seen = new Set<string>();
+      for (let i = 0; i < j; i++) {
+        const q = vh[i];
+        if (q.leader === D || q.leader === g || q.round !== v.round || seen.has(q.leader)) continue;
+        seen.add(q.leader);
+        res.push({ j, at: j, i, D, A: q.leader, round: v.round, hit: disjoint(q.team, v.team) });
+      }
+    });
+    return res;
+  };
+  const oppOpp = oppScan(me);
+  const oppRate = oppScan(NOBODY);
   const opposeW = (j: number, A: string): number => {
     const o = oppOpp.find((x) => x.j === j && x.A === A);
-    return o && o.hit ? tableW(oppOpp, o.round, (x) => x.j === o.j || x.i === o.j, P.oppose) : 0;
+    return o && o.hit ? tableW(oppRate, o.j, none, P.oppose) : 0;
   };
   const opposeItems = new Map<string, LoyalFlowItem>();
   for (const o of oppOpp) {
@@ -339,12 +371,12 @@ export function loyalFlowItems(
   }
 
   // 3. 白球。外白的機會 = 每一次（非強制、第 1–maxRound 局）提議上、不在隊上的非隊長（不是我）的一票；照這一桌多常外白打折（一直外白 = 沒資訊，
-  // 〈為什麼不該亂開場外白球〉§所謂「亂開」）。拿掉的只有這一票本身。
-  const whiteOpp: { j: number; X: string; round: number; hit: boolean }[] = [];
+  // 〈為什麼不該亂開場外白球〉§所謂「亂開」）。只用這一次提議之前的提議上的票（同一次提議上的票是同時投的）；我的提議、有我的隊也照樣是機會（投票的人的位置）。
+  const whiteOpp: { at: number; X: string; hit: boolean }[] = [];
   vh.forEach((v, j) => {
-    for (const [id, yes] of Object.entries(v.votes ?? {})) if (id !== me && id !== v.leader && !v.team.includes(id)) whiteOpp.push({ j, X: id, round: v.round, hit: yes === true });
+    for (const [id, yes] of Object.entries(v.votes ?? {})) if (id !== me && id !== v.leader && !v.team.includes(id)) whiteOpp.push({ at: j, X: id, hit: yes === true });
   });
-  const whiteW = (j: number, X: string): number => tableW(whiteOpp, vh[j].round, (x) => x.j === j && x.X === X, P.white);
+  const whiteW = (j: number): number => tableW(whiteOpp, j, none, P.white);
   vh.forEach((v, j) => {
     // 我的提議永遠不當白球讀法的對象（〈視角與區間派票法〉§視角：我知道自己是藍；〈阿瓦隆名詞介紹 - 黑白球投票〉§三、外白〈藍方〉：外白 = 贊成我這一整組）：
     // 不算 hostile、不讓人變成 hostileOther、不當 whiteRecip 被白的那一支、也不當 pushedFail 被衝的那一支。
@@ -354,7 +386,7 @@ export function loyalFlowItems(
     const withMe = v.team.includes(me);
     if (!withMe) {
       for (const X of whites) {
-        const f = whiteW(j, X);
+        const f = whiteW(j);
         if (f > 0) out.push({ term: 'hostile', a: X, mode: 'red', w: f, why: `${tag(v)} ${X} 外白沒有我的隊（權重 ${f.toFixed(2)}）`, round: v.round });
       }
     } else {
@@ -364,7 +396,7 @@ export function loyalFlowItems(
       for (const q of vh.slice(0, j)) if (q.round === v.round && q.leader !== me && !q.team.includes(me)) for (const y of outsideWhites(q)) if (y !== me && !v.team.includes(y)) ys.add(y);
       for (const X of whites) {
         const targets = [...ys].filter((Y) => Y !== X);
-        const f = whiteW(j, X);
+        const f = whiteW(j);
         if (f > 0) for (const Y of targets) out.push({ term: 'hostileOther', a: X, b: Y, mode: 'redBlue', w: f / targets.length, why: `${tag(v)} ${X} 的白對 ${Y} 有敵意${targets.length > 1 ? `（1/${targets.length}）` : ''}`, round: v.round });
       }
     }
@@ -381,7 +413,7 @@ export function loyalFlowItems(
           if (vo.team.some((id) => id !== X && id !== me && v.team.includes(id))) hit = A;
         }
       }
-      const f = hit ? whiteW(j, X) : 0;
+      const f = hit ? whiteW(j) : 0;
       if (hit && f > 0) {
         out.push({ term: 'whiteRecip', a: X, mode: 'red', w: f, why: `${tag(v)} ${X} 坐過 ${hit} 的隊、卻白反對 ${hit} 的那一邊（權重 ${f.toFixed(2)}）`, round: v.round });
         if (hit !== me) out.push({ term: 'recipVictim', a: X, b: hit, mode: 'redBlue', w: f, why: `${tag(v)} ${X} 紅 → ${hit} 偏藍`, round: v.round });
@@ -392,15 +424,16 @@ export function loyalFlowItems(
     if (v.leader === me || !(v.approved && failedRound.has(v.round))) return;
     for (const X of outsideWhites(v)) {
       if (X === me) continue;
-      const f = whiteW(j, X);
+      const f = whiteW(j);
       if (f > 0) out.push({ term: 'pushedFail', a: X, mode: 'red', w: f, why: `${tag(v)} ${X} 衝失敗的隊（權重 ${f.toFixed(2)}）`, round: v.round });
     }
   });
 
   // 4. leaderOff：隊長自己不上、隊上也沒有我。第 1 局第 1 次不算（沒有可評估的合理性）；這一局後面還輪得到我派（洗掉我的尾派）= 1，否則 0.5；
-  // 照這一桌多常外灑打折（機會 = 每一次別人當隊長的提議；〈外灑相關討論〉§外灑的動機或原因：大家都外灑時外灑不是在洗我）。
+  // 照這一桌多常外灑打折（機會 = 這一次之前每一次別人當隊長的提議，「也這樣做」= 隊長自己不上——隊長的位置：帶不帶我、是不是第 1 局第 1 次都一樣是外灑；
+  // 〈外灑相關討論〉§外灑的動機或原因：大家都外灑時外灑不是在洗我）。
   const ring = obs.allPlayerIds ?? [];
-  const offOpp = vh.map((v, j) => ({ j, round: v.round, hit: !v.team.includes(v.leader), mine: v.leader === me })).filter((x) => !x.mine);
+  const offOpp = vh.map((v, j) => ({ at: j, hit: !v.team.includes(v.leader), mine: v.leader === me })).filter((x) => !x.mine);
   vh.forEach((v, j) => {
     if (v.leader === me || v.team.includes(v.leader) || v.team.includes(me) || (v.round === 1 && v.attempt === 1)) return;
     const n = ring.length;
@@ -409,58 +442,71 @@ export function loyalFlowItems(
     const k = n > 0 && im >= 0 && il >= 0 ? (((im - il) % n) + n) % n : 0;
     // 這一局後面還輪得到我派（第 attempt 次之後還有 5 − attempt 次；1-4 外灑時 5 家 = 尾派）：外灑想改的是我這一局的派票。
     const washesMine = k >= 1 && k <= 5 - v.attempt;
-    const f = tableW(offOpp, v.round, (x) => x.j === j, P.leaderOff);
+    const f = tableW(offOpp, j, none, P.leaderOff);
     if (f > 0) out.push({ term: 'leaderOff', a: v.leader, mode: 'red', w: f * (washesMine ? 1 : 0.5), why: `${tag(v)} ${v.leader} 外灑、不帶我${washesMine ? `（這一局後面還輪得到我派：${k === 5 - v.attempt ? '洗掉我的尾派' : '改我的派票'}）` : ''}（權重 ${f.toFixed(2)}）`, round: v.round });
   });
 
   // 5. quick：隊長選了上一次提議（同一局、非強制、沒有通過）剛隊外白的人。通過的提議出了任務，之後選誰是在讀任務結果（〈入門行動方針〉§根本性原則）。
-  // 機會 = 上一次提議有外白（不是我、不是這位隊長）的每一次提議；照這一桌多常「馬上選剛外白的人」打折。
-  const quickOpp: { j: number; round: number; hit: boolean; leader: string; xs: string[] }[] = [];
-  all.forEach((v, j) => {
-    if (j === 0 || v.leader === me || v.round > maxRound || v.attempt >= 5) return;
-    const prev = all[j - 1];
-    if (prev.attempt >= 5 || prev.round !== v.round || prev.approved) return;
-    const cand = outsideWhites(prev).filter((id) => id !== me && id !== v.leader);
-    if (cand.length === 0) return;
-    const xs = cand.filter((id) => v.team.includes(id));
-    quickOpp.push({ j, round: v.round, hit: xs.length > 0, leader: v.leader, xs });
-  });
-  for (const q of quickOpp) {
+  // 機會 = 上一次提議有外白（不是這位隊長；計分時也不是我）的每一次提議；照這一桌（這一次之前）多常「馬上選剛外白的人」打折。at 用 `all` 的索引。
+  type Quick = { j: number; at: number; round: number; hit: boolean; leader: string; xs: string[] };
+  const quickScan = (g: string): Quick[] => {
+    const res: Quick[] = [];
+    all.forEach((v, j) => {
+      if (j === 0 || v.leader === me || v.round > maxRound || v.attempt >= 5) return;
+      const prev = all[j - 1];
+      if (prev.attempt >= 5 || prev.round !== v.round || prev.approved) return;
+      const cand = outsideWhites(prev).filter((id) => id !== g && id !== v.leader);
+      if (cand.length === 0) return;
+      const xs = cand.filter((id) => v.team.includes(id));
+      res.push({ j, at: j, round: v.round, hit: xs.length > 0, leader: v.leader, xs });
+    });
+    return res;
+  };
+  const quickRate = quickScan(NOBODY);
+  for (const q of quickScan(me)) {
     if (!q.hit) continue;
-    const f = tableW(quickOpp, q.round, (x) => x.j === q.j, P.quick);
+    const f = tableW(quickRate, q.j, none, P.quick);
     if (f > 0) out.push({ term: 'quick', a: q.leader, mode: 'red', w: f, why: `${tag(all[q.j])} ${q.leader} 馬上選 ${q.xs.join(',')}（權重 ${f.toFixed(2)}）`, round: q.round });
   }
 
   // 6. extend：B 帶了我、帶回 A 的人、沒有任何反對 A 那一邊的人（B 也不在反對 A 的隊上：那是 recip）。
   // A、O、B 在同一局（中間出過任務就照任務結果讀）；extend 每一對 (A, B) 一次，extendLeader 每一次提議一次。
-  // 機會 = A 的隊被 O 完全不重疊地反對過、之後 B（不在 O 的隊上）當隊長的每一對 (A, B)（不管帶不帶我）、「也這樣做」= 帶了我又延伸（和計分同一個選擇）；照這一桌多常延伸打折，
-  // extendLeader、extendReject 是同一個選擇（延伸）的另外兩面，用同一個權重（一個選擇只算一次的強度）。
-  const extOpp: { j: number; i: number; A: string; round: number; hit: boolean }[] = [];
-  vh.forEach((vb, j) => {
+  // 「這一桌多常延伸」（第七輪，Gemini High）：一次提議一個機會（和 recip、stack 一樣）——這一次之前、別人當隊長、前面至少有一隊可以延伸（被不含 B 的隊完全不重疊地反對過）；
+  // 「也這樣做」= 延伸了其中至少一隊（隊長的位置：帶不帶我都算——他不知道我是藍）。以前一對 (A, B) 一個機會：兩隊互相反對時同一次提議不可能兩隊都延伸，
+  // 比例永遠到不了「每一次都延伸 = 0」。extendLeader、extendReject 是同一個選擇（延伸）的另外兩面，用同一個權重。
+  type Ext = { j: number; at: number; eligible: string[]; extended: string[]; hit: boolean };
+  const extScan = (g: string, needG: boolean): Ext[] => {
+    const res: Ext[] = [];
+    vh.forEach((vb, j) => {
+      const B = vb.leader;
+      if (B === me) return;
+      const seen = new Set<string>();
+      const eligible: string[] = [];
+      const extended: string[] = [];
+      for (let i = 0; i < j; i++) {
+        const va = vh[i];
+        const A = va.leader;
+        if (A === B || A === g || va.round !== vb.round || seen.has(A)) continue;
+        const opp = vh.slice(0, j).filter((vo) => vo !== va && vo.round === vb.round && vo.leader !== A && vo.leader !== B && vo.leader !== g && disjoint(vo.team, va.team));
+        if (opp.length === 0 || opp.some((vo) => vo.team.includes(B))) continue;
+        seen.add(A);
+        eligible.push(A);
+        const kept = va.team.filter((id) => id !== B && id !== g && id !== A && vb.team.includes(id));
+        if ((!needG || vb.team.includes(g)) && (kept.length > 0 || vb.team.includes(A)) && !opp.some((vo) => vo.team.some((id) => id !== g && vb.team.includes(id)))) extended.push(A);
+      }
+      if (eligible.length > 0) res.push({ j, at: j, eligible, extended, hit: extended.length > 0 });
+    });
+    return res;
+  };
+  const extRate = extScan(NOBODY, false);
+  for (const e of extScan(me, true)) {
+    if (!e.hit) continue;
+    const vb = vh[e.j];
+    const j = e.j;
     const B = vb.leader;
-    if (B === me) return;
-    const seen = new Set<string>();
-    for (let i = 0; i < j; i++) {
-      const va = vh[i];
-      const A = va.leader;
-      if (A === B || A === me || va.round !== vb.round || seen.has(A)) continue;
-      const opp = vh.slice(0, j).filter((vo) => vo !== va && vo.round === vb.round && vo.leader !== A && vo.leader !== B && vo.leader !== me && disjoint(vo.team, va.team));
-      if (opp.length === 0 || opp.some((vo) => vo.team.includes(B))) continue;
-      seen.add(A);
-      const kept = va.team.filter((id) => id !== B && id !== me && id !== A && vb.team.includes(id));
-      // 「這一次」算不算延伸，用和計分同一個定義：計分的延伸要 B 的隊帶了我（extendLeader 讀的是「延伸前面的資訊又帶已知是好人的我」），
-      // 所以沒帶我的隊不算「也這樣做」（第六輪審查 Codex High：比例和計分的資格要一致；Q1 的 346 沒有 5，不再當成延伸過 1 一次）。
-      const hit = vb.team.includes(me) && (kept.length > 0 || vb.team.includes(A)) && !opp.some((vo) => vo.team.some((id) => id !== me && vb.team.includes(id)));
-      extOpp.push({ j, i, A, round: vb.round, hit });
-    }
-  });
-  vh.forEach((vb, j) => {
-    const B = vb.leader;
-    if (B === me || !vb.team.includes(me)) return;
-    const extended = extOpp.filter((x) => x.j === j && x.hit).map((x) => x.A);
-    if (extended.length === 0) return;
-    const f = tableW(extOpp, vb.round, (x) => x.j === j || x.i === j, P.extend);
-    if (f === 0) return;
+    const extended = e.extended;
+    const f = tableW(extRate, j, none, P.extend);
+    if (f === 0) continue;
     for (const A of extended) {
       out.push({ term: 'extend', a: A, b: B, mode: 'xor', w: -f, why: `${tag(vb)} ${B} 延伸 ${A} 的資訊（權重 ${f.toFixed(2)}）`, round: vb.round });
     }
@@ -474,30 +520,31 @@ export function loyalFlowItems(
       if (members.length === 0 || members.some((id) => vb.team.includes(id))) continue;
       for (const X of members) out.push({ term: 'extendReject', a: X, b: B, mode: 'redBlue', w: f / members.length, why: `${tag(vb)} ${B} 延伸 ${extended.join(',')}、不信 ${vo.leader} 的隊 → ${X} 偏紅（B 藍時）`, round: vb.round });
     }
-  });
+  }
 
   // 6b. contra：A 單獨空下 X（左右兩家都在 A 的隊上），之後同一局 B 的隊和 A 的完全不重疊卻帶 X（每個 X 只算第一個這樣做的 B）。
-  // A 是我時不讀（我的提議只當被回應的對象；和 snub／oppose／extend 一樣）。
+  // A 是我時不讀（我的提議只當被回應的對象；和 snub／oppose／extend 一樣）；計分不讀空下我的那一格（我知道自己是藍）。
   // contra 是「反對 A」再加上「帶 A 刻意空下的人」：同一對 (A, B) 的一紅一藍只算一次（取代那一對的 oppose，不是另外再加一筆）。
-  // 強度 × 權重 = oppose 的強度 × fOpp ＋（contra − oppose 的強度）× fOpp × fGap：反對本身照這一桌多常完全不重疊打折（fOpp），
+  // 強度 × 權重 = oppose 的強度 × fOpp ＋（contra − oppose 的強度）× fOpp × fGap：反對本身照這一桌（B 之前）多常完全不重疊打折（fOpp），
   // 「空下的人是 A 刻意的」再照這一桌多常單獨空下一格打折（fGap；大家都這樣空 = 不是刻意的，退回單純的 oppose）。
-  // 「這一桌多常空下一格」只用 A、B 以外的提議（這一對本身的兩個選擇不拿來量自己）；空下的格子和計分用同一個資格：
-  // 計分不讀空下我的那一格（我知道自己是藍），所以空下我也不算「這一桌也這樣空」（第六輪審查 Codex High：比例和計分的資格要一致）。
+  // fGap 是 A 那一次提議的意思，只用 **A 之前**別人的提議量（第七輪，Codex High：後面的提議不回頭改 A 的意思）；
+  // 空格照隊長的位置算（第七輪，Gemini High：空下的是不是我，隊長不知道——空下我也是這一桌的一次單獨空格）。
   if (ring.length >= 3) {
     const n = ring.length;
-    const gapsOf = (team: readonly string[], skipMe: boolean): string[] =>
-      ring.filter((X, k) => (!skipMe || X !== me) && !team.includes(X) && team.includes(ring[(k + n - 1) % n]) && team.includes(ring[(k + 1) % n]));
-    const gapOpp = vh.map((v, i) => ({ i, round: v.round, hit: gapsOf(v.team, true).length > 0, mine: v.leader === me })).filter((x) => !x.mine);
+    // g = 不算的座位（計分：我；比例：NOBODY）。
+    const gapsOf = (team: readonly string[], g: string): string[] =>
+      ring.filter((X, k) => X !== g && !team.includes(X) && team.includes(ring[(k + n - 1) % n]) && team.includes(ring[(k + 1) % n]));
+    const gapRate = vh.map((v, i) => ({ at: i, hit: gapsOf(v.team, NOBODY).length > 0, mine: v.leader === me })).filter((x) => !x.mine);
     vh.forEach((va, i) => {
       const A = va.leader;
       if (A === me) return;
-      for (const X of gapsOf(va.team, true)) {
+      for (const X of gapsOf(va.team, me)) {
         // B 的隊帶了 A 本人就不是在跟 A 打對立（帶 A = 信 A 這個人；百科〈覆盤 - 第一局模擬題〉三、第二場 4 的 148）。
         const jb = vh.findIndex((q, k) => k > i && q.leader !== A && q.leader !== me && q.leader !== X && q.round === va.round && q.team.includes(X) && !q.team.includes(A) && disjoint(q.team, va.team));
         if (jb < 0) continue;
         const vb = vh[jb];
         const fOpp = opposeW(jb, A);
-        const fGap = tableW(gapOpp, va.round, (x) => x.i === i || x.i === jb, P.gap);
+        const fGap = tableW(gapRate, i, none, P.gap);
         if (fOpp <= 0) continue;
         const sc = strengths.contra;
         const so = strengths.oppose;
