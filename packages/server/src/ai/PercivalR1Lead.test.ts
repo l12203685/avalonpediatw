@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_AGENT_TUNING, describeAgentTuning, parseTuningFlag } from './AgentTuning';
 import { HeuristicAgent } from './HeuristicAgent';
 import { withSeededRandom } from './benchmark/agreement';
+import { replayRule } from './explain';
 import {
   PERCIVAL_R1_SPILL_BASE, PERCIVAL_R1_SPILL_FAR, PERCIVAL_R1_SPILL_NEAR, isPercivalR1SpillLeaderVote, percivalR1LeadApplies, percivalR1Pick, percivalR1SpillProb,
   sandwichesThumb,
@@ -148,7 +149,29 @@ describe('the leader vote on his own 外灑 team', () => {
     expect(isPercivalR1SpillLeaderVote({ ...o, proposedTeam: [] })).toBe(false);
     expect(isPercivalR1SpillLeaderVote({ ...o, playerCount: 9, allPlayerIds: IDS.slice(0, 9) })).toBe(false);
     expect(isPercivalR1SpillLeaderVote({ ...o, knownWizards: ['P4'] })).toBe(false);
+    // Only a spill team the picker itself could produce: no thumb, no sandwiched thumb.
+    expect(isPercivalR1SpillLeaderVote({ ...o, proposedTeam: ['P3', 'P4', 'P6'] })).toBe(false);  // thumb P4
+    expect(isPercivalR1SpillLeaderVote({ ...o, proposedTeam: ['P3', 'P5', 'P6'] })).toBe(false);  // P3+P5 sandwich P4
+    expect(isPercivalR1SpillLeaderVote({ ...o, proposedTeam: ['P6', 'P7', 'P9'] })).toBe(false);  // P7+P9 sandwich P8
+    expect(isPercivalR1SpillLeaderVote({ ...o, publicLoyalView: true })).toBe(false);
+    expect(isPercivalR1SpillLeaderVote({ ...o, knownWizards: ['P4', 'P4'] })).toBe(false);
     const a = new HeuristicAgent('P1').act(o);
     expect(a).toEqual({ type: 'team_vote', vote: true });
+  });
+});
+
+describe('the proposal explanation (explain.replayRule)', () => {
+  it('names the 1-1 Percival rule and checks the real team instead of crediting the old rule', () => {
+    const o = lead(['P4', 'P8']);
+    const agent = new HeuristicAgent('P1');
+    const self = replayRule(o, agent, { type: 'team_select', teamIds: ['P1', 'P3', 'P7'] }, { forwardActive: true });
+    expect(self?.rule).toContain('percivalR1Seats');
+    expect(self?.mismatch).toBe(false);
+    const spill = replayRule(o, agent, { type: 'team_select', teamIds: ['P3', 'P6', 'P7'] }, { forwardActive: true });
+    expect(spill?.rule).toContain('外灑');
+    expect(spill?.mismatch).toBe(false);
+    // A team the rule can never pick (a thumb on it, or both of a thumb's neighbours) is a mismatch.
+    expect(replayRule(o, agent, { type: 'team_select', teamIds: ['P1', 'P4', 'P6'] }, { forwardActive: true })?.mismatch).toBe(true);
+    expect(replayRule(o, agent, { type: 'team_select', teamIds: ['P1', 'P7', 'P9'] }, { forwardActive: true })?.mismatch).toBe(true);
   });
 });

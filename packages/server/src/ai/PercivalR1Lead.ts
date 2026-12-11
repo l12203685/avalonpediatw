@@ -158,7 +158,26 @@ export function isPercivalR1SpillLeaderVote(obs: PlayerObservation): boolean {
     && (obs.voteHistory ?? []).length === 0
     && obs.playerCount === 10
     && obs.allPlayerIds.length === 10
+    && obs.publicLoyalView !== true
+    && obs.allPlayerIds.includes(obs.myPlayerId)
     && thumbs.length === 2
+    && thumbs[0] !== thumbs[1]
+    && thumbs.every((id) => id !== obs.myPlayerId && obs.allPlayerIds.includes(id))
     && team.length > 0
-    && !team.includes(obs.myPlayerId);
+    && !team.includes(obs.myPlayerId)
+    && percivalR1TeamLegal(obs, team);
+}
+
+/**
+ * 1-1 的隊有沒有守住 `percivalR1Pick` 的硬規則（自己在不在隊上都適用）：不派姆指、不夾姆指（自己也算鄰座）、1-1 禁組（`r1p1ComboOk`）。
+ * 投票例外只認這種外灑隊——派西自己挑得出來的隊；別的不在隊上卻投贊成仍算異常票。重播理由（`explain.ts`）也用它核對實際的隊。
+ */
+export function percivalR1TeamLegal(obs: PlayerObservation, team: readonly string[]): boolean {
+  const thumbs = obs.knownWizards ?? [];
+  if (team.some((id) => thumbs.includes(id) || !obs.allPlayerIds.includes(id))) return false;
+  const n = obs.allPlayerIds.length;
+  const me = obs.allPlayerIds.indexOf(obs.myPlayerId);
+  const off = (id: string): number => (obs.allPlayerIds.indexOf(id) - me + n) % n;
+  if (sandwichesThumb(team.map(off), thumbOffsets(obs), n)) return false;
+  return r1p1ComboOk(obs, team);
 }
