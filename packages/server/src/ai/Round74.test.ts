@@ -93,7 +93,9 @@ describe('noInfoPlan74', () => {
 
 describe('thumbBlend74 in the posterior', () => {
   const obs = observationOf(buildScenario(STAINED));
-  const share = (flags: Partial<typeof DEFAULT_AGENT_TUNING>, o = obs): Map<string, number> => bayesRedShare(o, bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, ...flags }));
+  // 這一組量的是 thumbBlend74 的恆等式（權重 1 = 讀法）；2026-12-11 派西的梅林資訊（percivalMerlinInfo，牌譜校正後預設開）在最外層再分一次姆指，
+  // 恆等式就不會成立，所以這裡關掉它（只關這一個；資訊流各項校正後強度 0，本來就不動後驗）。
+  const share = (flags: Partial<typeof DEFAULT_AGENT_TUNING>, o = obs): Map<string, number> => bayesRedShare(o, bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, percivalMerlinInfo: 0, ...flags }));
 
   it('moves only the thumb split: weight 1 is the read, weights between lie between, the two thumbs still sum to one red', () => {
     const base = share({});
