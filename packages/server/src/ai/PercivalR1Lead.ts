@@ -31,6 +31,7 @@ import type { AgentTuning } from './AgentTuning';
 import type { AgentAction, PlayerObservation } from './types';
 import { r1p1ComboOk } from './forward/ForwardAgent';
 import { AVALON_CONFIG } from '@avalon/shared';
+import { percivalNoThumbsR1Active, percivalR1ThumbException } from './PercivalThumbs';
 
 /** 診斷計數（不影響決策）。 */
 export const percivalR1LeadStats = { decisions: 0, spill: 0, noCandidate: 0 };
@@ -195,4 +196,21 @@ export function percivalR1TeamLegal(obs: PlayerObservation, team: readonly strin
   const off = (id: string): number => (obs.allPlayerIds.indexOf(id) - me + n) % n;
   if (sandwichesThumb(team.map(off), thumbOffsets(obs), n)) return false;
   return r1p1ComboOk(obs, team);
+}
+
+/**
+ * 換掉引擎的隊的層（AI騎士 殘差層、心情、簡單判斷，`arena/knightAgent.ts` 的 `blueTeamBreach`；#545 (b)）換出來的隊有沒有破派西的姆指規則。
+ * 這些層會把引擎照規則挑的第 1 局隊換成別的隊，所以換出來的隊要守和引擎一樣的規則（docs/avalon-wiki/角色/派西維爾.md〈派西維爾要點〉）：
+ *   - 1-1 當隊長（`percivalR1LeadApplies`）：`percivalR1TeamLegal`——不派姆指、不夾姆指、不派 1-1 禁組；
+ *   - 第 1 局其他提議（`percivalNoThumbsR1Active`）：不派姆指，只有 `percivalR1ThumbOnThumb` 的例外姆指可以上。
+ * 都看這位座位自己的開關（`tuning`）；不是藍方派西、或規則沒開 → false。
+ */
+export function percivalSeatRulesBreach(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, team: readonly string[]): boolean {
+  if (obs.myRole !== 'percival' || (obs.seatTeam ?? obs.myTeam) !== 'good') return false;
+  if (percivalR1LeadApplies(tuning, obs)) return !percivalR1TeamLegal(obs, team);
+  const full = { percivalNoThumbsR1: tuning.percivalNoThumbsR1 ?? false, percivalR1ThumbOnThumb: tuning.percivalR1ThumbOnThumb ?? false };
+  if (!percivalNoThumbsR1Active(full, obs)) return false;
+  const allowed = percivalR1ThumbException(full, obs);
+  const thumbs = obs.knownWizards ?? [];
+  return team.some((id) => thumbs.includes(id) && id !== allowed);
 }

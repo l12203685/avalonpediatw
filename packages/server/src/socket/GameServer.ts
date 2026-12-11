@@ -5,7 +5,7 @@ import { RoomManager } from '../game/RoomManager';
 import { setSharedRoomManager } from '../game/roomManagerSingleton';
 import { GameEngine } from '../game/GameEngine';
 import { assassinatorRole, isAssassinator } from '../game/assassinator';
-import { fitTeamToSize } from '../game/teamSize';
+import { padBotTeam } from '../ai/BotTeamPadding';
 import { getAsyncNotifier } from '../services/AsyncNotifier';
 import { HeuristicAgent } from '../ai/HeuristicAgent';
 import { OPPONENT_LABEL, PROFILE_OVERRIDES, opponentTypeOfTable, overridesForTable, type OpponentType } from '../ai/humanProfile';
@@ -3294,8 +3294,6 @@ export class GameServer implements LiveSnapshotHost {
             const roundSize = (): number =>
               engine.getEffectiveQuestSizes()[r.currentRound - 1]
                 ?? AVALON_CONFIG[Object.keys(r.players).length]?.questTeams[r.currentRound - 1] ?? 2;
-            const pickFallbackTeam = (preferred: readonly string[] = []): string[] =>
-              fitTeamToSize(preferred, roundSize(), leaderId, Object.keys(r.players));
 
             let chosenTeam: string[] | null = null;
             const leaderAgent = this.botAgents.get(leaderId);
@@ -3303,12 +3301,27 @@ export class GameServer implements LiveSnapshotHost {
             const leaderObs = this.isPracticeRoom(roomId)
               ? this.buildBotObservation(r, leaderId, engine, 'team_select')
               : null;
+            // The leader's pre-decision view, reused by the padding below (#545 (a)).
+            let padObs: PlayerObservation | null = leaderObs;
+            // Padding keeps the leader's private seat rules: a Percival leader never gets a thumb
+            // padded in (`BotTeamPadding.ts`); other roles pad in seat order as before.
+            const pickFallbackTeam = (preferred: readonly string[] = []): string[] => {
+              if (!padObs) {
+                try {
+                  padObs = this.buildBotObservation(r, leaderId, engine, 'team_select');
+                } catch (obsErr) {
+                  console.error(`[bot] Padding view failed for ${leaderId} in room ${roomId}:`, obsErr);
+                }
+              }
+              return padBotTeam(padObs, preferred, roundSize(), leaderId, Object.keys(r.players));
+            };
             let teamSource: 'agent' | 'fallback' = 'agent';
             try {
               const agent = leaderAgent;
               if (agent) {
                 // 練習局：交給 AI 的就是理由要拍照的那一份（Round 38 `ownView` 的偏移掛在 AI 從它做出來的觀察上，拍照才接得到）。
                 const obs = leaderObs ?? this.buildBotObservation(r, leaderId, engine, 'team_select');
+                padObs = obs;
                 const action = agent.act(obs);
                 if (action.type === 'team_select' && Array.isArray(action.teamIds) && action.teamIds.length > 0) {
                   chosenTeam = action.teamIds;

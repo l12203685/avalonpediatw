@@ -1,0 +1,113 @@
+/**
+ * AI騎士 殘差層／心情／簡單判斷換掉的隊也守派西的姆指規則（#545 (b)，`blueTeamBreach` → `percivalSeatRulesBreach`）：
+ *   1-1 當隊長（`percivalR1Seats`）：不派姆指、不夾姆指、不派 1-1 禁組（`percivalR1TeamLegal`）；
+ *   第 1 局其他提議（`percivalNoThumbsR1`）：不派姆指，`percivalR1ThumbOnThumb` 的例外姆指可以。
+ * 依據：docs/avalon-wiki/角色/派西維爾.md〈派西維爾要點〉。
+ */
+import { describe, expect, it } from 'vitest';
+import type { PlayerObservation, VoteRecord } from '../../ai/types';
+import { DEFAULT_AGENT_TUNING, type AgentTuning } from '../../ai/AgentTuning';
+import { withSeededRandom } from '../../ai/benchmark/agreement';
+import { percivalR1TeamLegal, percivalSeatRulesBreach } from '../../ai/PercivalR1Lead';
+import { KnightAgent, blueTeamBreach, residualTeam, type KnightPolicy } from '../knightAgent';
+import { RESIDUAL_VERSION, ResidualPolicy, type RankedTeam } from '../residual';
+
+const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
+const PROD: AgentTuning = { ...DEFAULT_AGENT_TUNING };
+const LEAD_OFF: AgentTuning = { ...DEFAULT_AGENT_TUNING, percivalR1Seats: 0 };
+
+/** 派西 P1 當 1-1 隊長，姆指 P2（+1）、P5（+4）。 */
+function lead(over: Partial<PlayerObservation> = {}): PlayerObservation {
+  return {
+    myPlayerId: 'P1', myRole: 'percival', myTeam: 'good', playerCount: 10, allPlayerIds: IDS, knownEvils: [], knownWizards: ['P2', 'P5'],
+    currentRound: 1, currentLeader: 'P1', failCount: 0, questResults: [], gamePhase: 'team_select', voteHistory: [], questHistory: [],
+    proposedTeam: [], lakeHistory: [], myLakeResults: [], ...over,
+  } as PlayerObservation;
+}
+
+const vote = (attempt: number, leader: string, team: string[]): VoteRecord => ({ round: 1, attempt, leader, team, approved: false, votes: {} });
+
+function stubPolicy(teams: string[][]): KnightPolicy {
+  const base = new ResidualPolicy({ version: RESIDUAL_VERSION }, DEFAULT_AGENT_TUNING);
+  const rank = (engineTeam: readonly string[], top = 3): RankedTeam[] =>
+    [...teams, [...engineTeam]].slice(0, top).map((team) => ({ team: [...team], p: 1 / top }));
+  return Object.assign(Object.create(base) as KnightPolicy, {
+    rankTeams: (_o: PlayerObservation, engineTeam: readonly string[], top?: number) => rank(engineTeam, top),
+    team: (_o: PlayerObservation, engineTeam: readonly string[]) => rank(engineTeam, 1)[0].team,
+    teamScores: (_o: PlayerObservation, engineTeam: readonly string[], top: number) => rank(engineTeam, top).map(({ team }, i) => ({ team, z: -i })),
+  });
+}
+
+const SANDWICH = ['P1', 'P4', 'P6']; // P4、P6 夾住姆指 P5
+const THUMB = ['P1', 'P5', 'P7'];
+const key = (t: readonly string[]): string => [...t].sort().join(',');
+
+/** 一支守規則、又不是 SANDWICH／THUMB 的 1-1 隊（避開 1-1 禁組）。 */
+function legalTeams(o: PlayerObservation): string[][] {
+  const out: string[][] = [];
+  for (let a = 2; a <= 10; a++) for (let b = a + 1; b <= 10; b++) {
+    const t = ['P1', `P${a}`, `P${b}`];
+    if (percivalR1TeamLegal(o, t)) out.push(t);
+  }
+  return out;
+}
+
+describe('percivalSeatRulesBreach', () => {
+  it('1-1 lead: thumb and sandwich both breach; a legal team does not', () => {
+    const o = lead();
+    const [legal] = legalTeams(o);
+    expect(percivalSeatRulesBreach(PROD, o, SANDWICH)).toBe(true);
+    expect(percivalSeatRulesBreach(PROD, o, THUMB)).toBe(true);
+    expect(percivalSeatRulesBreach(PROD, o, legal)).toBe(false);
+  });
+
+  it('lead layer off: thumbs still breach (percivalNoThumbsR1), a sandwich is not this seat\'s rule', () => {
+    const o = lead();
+    expect(percivalSeatRulesBreach(LEAD_OFF, o, THUMB)).toBe(true);
+    expect(percivalSeatRulesBreach(LEAD_OFF, o, SANDWICH)).toBe(false);
+    expect(percivalSeatRulesBreach({ ...LEAD_OFF, percivalNoThumbsR1: false }, o, THUMB)).toBe(false);
+  });
+
+  it('later R1 proposal: only the thumb-on-thumb exception thumb may go on', () => {
+    // Morgana/Merlin P2 put P5 on her own R1 team → P5 is the exception, P2 never.
+    const o = lead({ failCount: 1, currentLeader: 'P1', voteHistory: [vote(1, 'P2', ['P2', 'P5', 'P8'])] });
+    expect(percivalSeatRulesBreach(PROD, o, ['P1', 'P5', 'P7'])).toBe(false);
+    expect(percivalSeatRulesBreach(PROD, o, ['P1', 'P2', 'P7'])).toBe(true);
+    expect(percivalSeatRulesBreach({ ...PROD, percivalR1ThumbOnThumb: false }, o, ['P1', 'P5', 'P7'])).toBe(true);
+  });
+
+  it('not a blue Percival or not R1 → never', () => {
+    expect(percivalSeatRulesBreach(PROD, lead({ myRole: 'loyal' }), THUMB)).toBe(false);
+    expect(percivalSeatRulesBreach(PROD, lead({ currentRound: 2 }), THUMB)).toBe(false);
+    expect(percivalSeatRulesBreach(PROD, lead({ seatTeam: 'evil' } as Partial<PlayerObservation>), THUMB)).toBe(false);
+  });
+});
+
+describe('knight layers keep the Percival seat rules', () => {
+  it('blueTeamBreach (residual, mood and shallow guards) flags a sandwich / thumb swap on 1-1', () => {
+    const o = lead();
+    const [legal] = legalTeams(o);
+    expect(blueTeamBreach(PROD, o, SANDWICH, legal)).toBe(true);
+    expect(blueTeamBreach(PROD, o, THUMB, legal)).toBe(true);
+    expect(blueTeamBreach(PROD, o, legal, legal)).toBe(false);
+  });
+
+  it('residualTeam skips the sandwich and thumb teams for the next legal one', () => {
+    const o = lead();
+    const [engine, other] = legalTeams(o);
+    expect(key(residualTeam(stubPolicy([SANDWICH, THUMB, other]), PROD, o, engine))).toBe(key(other));
+    // Nothing legal ranked → the engine's team.
+    expect(residualTeam(stubPolicy([SANDWICH, THUMB, SANDWICH, THUMB]), PROD, o, engine)).toEqual(engine);
+  });
+
+  it('KnightAgent.act: a residual layer that ranks a sandwich first still submits a legal 1-1 team', () => {
+    for (let i = 0; i < 30; i++) {
+      const o = lead();
+      const k = new KnightAgent('P1', PROD, { version: RESIDUAL_VERSION });
+      (k as unknown as { residualPolicy: KnightPolicy }).residualPolicy = stubPolicy([SANDWICH, THUMB]);
+      const a = withSeededRandom(`knight-p1l-${i}`, () => k.act(o));
+      if (a.type !== 'team_select') throw new Error('expected a team');
+      expect(percivalR1TeamLegal(o, a.teamIds)).toBe(true);
+    }
+  });
+});
