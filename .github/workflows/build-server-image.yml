@@ -84,6 +84,14 @@ jobs:
             --label org.opencontainers.image.source="https://github.com/${GITHUB_REPOSITORY}" \
             -t avalon-server:ci .
 
+      # Render free re-fetches the whole image for every new sha (docs/RENDER_FREE_DEPLOY.md
+      # 〈部署為什麼慢〉), so the total size is what a deploy waits on. Logged for comparison.
+      - name: Image size
+        run: |
+          docker image ls avalon-server:ci
+          echo "gzip of the whole image (about what a registry stores): $(( $(docker save avalon-server:ci | gzip -1 | wc -c) / 1048576 )) MB"
+          docker history --format '{{.Size}}  {{.CreatedBy}}' avalon-server:ci | cut -c1-160
+
       - name: Boot the image like Render (PORT=10000, no bot secrets) and wait for /health
         run: |
           docker run -d --name avalon -p 10000:10000 \
