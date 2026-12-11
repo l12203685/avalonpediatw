@@ -10,11 +10,11 @@
  *   - 說的票和投的票一致：投反對的那段不會出現「所以…贊成」，投贊成的不會出現「所以…反對」。
  * 只檢查 `plain`，不檢查 reason／rule／suspects（`reason` 有受保護的測試鎖住）。觀察都是編的（s1…s10）。
  */
-import { describe, expect, it } from 'vitest';
-import { explainEvidenceSteps, explainTeamProposal, explainTeamVote, voteEvidence, type DecisionExplanation } from '../ai/explain';
+import { describe, expect, it, vi } from 'vitest';
+import { explainEvidenceSteps, explainTeamProposal, explainTeamVote, r1SpreadTxt, voteEvidence, type DecisionExplanation } from '../ai/explain';
 import { BayesEvidence, eventZh, involves, stripEvent } from '../ai/explainEvidence';
 import { onTeamRedsRead } from '../ai/BlueRound33';
-import { bayesTeamRedsBelow } from '../ai/belief/BayesBelief';
+import { bayesOptionsOf, bayesTeamRedsBelow } from '../ai/belief/BayesBelief';
 import { buildCertainty } from '../ai/belief/Certainty';
 import { plainReadRed, plainTeamCompare } from '../ai/explainPlain';
 import { HeuristicAgent } from '../ai/HeuristicAgent';
@@ -257,5 +257,90 @@ describe('白話：證據要對得上這一票實際讀的東西', () => {
       expect(n).toBeGreaterThan(1);
       expect(explainTeamVote(snap, v, a).plain).toEqual(direct);
     }
+  });
+});
+
+describe('#544：理由要說到真的決定這一手的東西、分段算要算到這一票讀的那一份', () => {
+  it('第 4 局在隊上的角色混合讀法：練習局分段先算時連那一票的後驗也算好，最後產生理由不再重算每一件事', () => {
+    const o = r4({ proposedTeam: ['s1', 's2', 's4', 's5', 's7'] });
+    const a = r4MixAgent('s1');
+    const v = vote(o, a);
+    const read = onTeamRedsRead(a.tuning, o, o.proposedTeam!);
+    const key = JSON.stringify(read.opts);
+    expect(key).not.toBe(JSON.stringify(bayesOptionsOf(a.tuning)));
+    const spy = vi.spyOn(BayesEvidence as unknown as { run: (...args: unknown[]) => unknown }, 'run');
+    const runs = (): number => spy.mock.calls.filter((c) => JSON.stringify(c[1]) === key).length;
+    try {
+      // 沒有先算：產生理由時才把那一份的每一件事重算完。
+      const direct = explainTeamVote(structuredClone(o), v, a).plain;
+      expect(runs()).toBeGreaterThan(1);
+      spy.mockClear();
+      const snap = structuredClone(o);
+      for (const step of explainEvidenceSteps(snap, a, 'team_vote')) void step;
+      expect(runs()).toBeGreaterThan(1); // 分段那時候算的
+      spy.mockClear();
+      expect(explainTeamVote(snap, v, a).plain).toEqual(direct);
+      expect(runs()).toBe(0);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('派隊不分段算那一票的後驗（只有投票讀它）', () => {
+    const o = r4({ proposedTeam: ['s1', 's2', 's4', 's5', 's7'] });
+    const a = r4MixAgent('s1');
+    const key = JSON.stringify(onTeamRedsRead(a.tuning, o, o.proposedTeam!).opts);
+    const spy = vi.spyOn(BayesEvidence as unknown as { run: (...args: unknown[]) => unknown }, 'run');
+    try {
+      for (const step of explainEvidenceSteps(structuredClone(o), a, 'team_propose')) void step;
+      expect(spy.mock.calls.filter((c) => JSON.stringify(c[1]) === key)).toHaveLength(0);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  /** 第 1 局第 3 次派隊：前面 1家 派 1、2、3家，2家 派 2、3、4家；3家 是忠臣隊長。 */
+  const r1 = (): PlayerObservation => obs({
+    myPlayerId: 's3', currentRound: 1, currentLeader: 's3', failCount: 2, questResults: [], gamePhase: 'team_select',
+    voteHistory: [
+      { round: 1, attempt: 1, leader: 's1', team: ['s1', 's2', 's3'], approved: false, votes: votes(['s1', 's2', 's3']) },
+      { round: 1, attempt: 2, leader: 's2', team: ['s2', 's3', 's4'], approved: false, votes: votes(['s2', 's3', 's4']) },
+    ],
+    questHistory: [], proposedTeam: [], lakeHistory: [],
+  });
+  const spreadAgent = (mode: number): HeuristicAgent => new HeuristicAgent('s3', undefined, undefined, {
+    ...DEFAULT_AGENT_TUNING, loyalR1Spread: mode, loyalFresh43: 0, infoValue92: 0,
+  });
+
+  it('第 1 局不疊人換掉的隊：引用前面的提議，不拿後驗的嫌疑比較來解釋', () => {
+    for (const mode of [2, 3]) {
+      const o = r1();
+      const a = spreadAgent(mode);
+      const act = a.act(o);
+      if (act.type !== 'team_select') throw new Error(act.type);
+      const c = explainTeamProposal(o, act.teamIds, a).plain!.choice;
+      expect(c, String(mode)).toContain('這一局前面的提議：第 1 次 1家 派 1、2、3家、第 2 次 2家 派 2、3、4家');
+      expect(c, String(mode)).toContain('不是照誰比較可疑挑');
+      expect(c, String(mode)).not.toMatch(/它最沒把握的是|它最懷疑的 .* 都沒有派|其實比隊上的人更不可疑/);
+      expect(c, String(mode)).toContain(r1SpreadTxt(o, act.teamIds, a.tuning));
+      // 調整步驟那一句不分模式；「不疊人」只在模式 1、2 的那一句裡。
+      expect(c, String(mode)).toContain('第 1 局照這一局前面的提議調整人選');
+      if (mode >= 3) expect(c, String(mode)).not.toContain('疊');
+    }
+  });
+
+  it('不疊人那條沒有換人（或之後又有別的規則換過）：照舊跟沒選的人比', () => {
+    const o = r1();
+    const a = new HeuristicAgent('s3', undefined, undefined, { ...DEFAULT_AGENT_TUNING });
+    const act = a.act(o);
+    if (act.type !== 'team_select') throw new Error(act.type);
+    expect(explainTeamProposal(o, act.teamIds, a).plain!.choice).not.toContain('這一局前面的提議');
+  });
+
+  it('隊友裡哪些前面派過、哪些沒有', () => {
+    const o = r1();
+    const t = r1SpreadTxt(o, ['s3', 's2', 's7'], { ...DEFAULT_AGENT_TUNING, loyalR1Spread: 1 });
+    expect(t).toContain('它這隊的隊友裡 7家 前面都沒被派過，2家 前面派過');
+    expect(t).toContain('不一直疊前面派過的人');
   });
 });

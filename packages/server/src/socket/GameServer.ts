@@ -535,6 +535,11 @@ export class GameServer implements LiveSnapshotHost {
   private practiceUnfinishedSaves: Set<Promise<void>> = new Set();
   /** 練習局打完寫過語料（這個程序裡）：關機時要再刷一次語料（index.ts 那一次可能在寫進來之前就刷完了）。 */
   private practiceCorpusDirty = false;
+  /**
+   * 練習局寫進語料的筆數（這個程序裡，只增不減）。開了 GitHub 批次時，寫語料的 promise 在放進批次時就好了，還沒真的刷出去：
+   * 關機刷語料的期間又寫進來的（`practiceCorpusWrites` 已經空了）只能靠這個數字看出來，再刷一次（#544）。
+   */
+  private practiceCorpusSeq = 0;
   /** 關機中（等理由那段 drainAll 時間到之後，見 stopWaitingForPracticeReasons）：打完的練習局不等理由，當場存。 */
   private practiceEndNow = false;
   // 雙人瓦（站長 2026-12-03）：邀請、兩位玩家各帶哪一位騎士（practice/duo.ts）；對局本身是一間練習房（session.duo）。
@@ -733,21 +738,19 @@ export class GameServer implements LiveSnapshotHost {
     if (pendingSaves() === 0 && !this.practiceCorpusDirty) return;
     const deadline = performance.now() + budgetMs;
     const left = (): number => Math.max(0, deadline - performance.now());
-    // 等的時候又有存檔或語料進來（例如剛好在這段時間打完的）：再催一次、再等，直到都做完或時間到。
-    while (left() > 0 && pendingSaves() > 0) {
-      for (const force of [...this.practiceEndForce.values()]) force();
-      await waitAtMost(Promise.allSettled([...this.practiceEndSaves.values(), ...this.practiceCorpusWrites, ...this.practiceUnfinishedSaves]), left());
-    }
-    // index.ts 關機時也刷一次，但可能在這幾筆寫進來之前就刷完了；正在刷的那一次不含這幾筆，所以刷兩次。
-    // （存檔和語料在前面 drainAll 的等待裡就寫完了也要刷：那時候 index.ts 那一次可能已經刷過。）
-    await waitAtMost(Promise.resolve().then(() => flushLearningCorpus()).then(() => flushLearningCorpus()), left());
-    // 刷語料的時候又有局打完（拍照不存打完的局）：還有時間就再等它存完（存檔和語料都寫完）、再刷兩次（同上）。
-    while (left() > 0 && pendingSaves() > 0) {
+    for (;;) {
+      // 等的時候又有存檔或語料進來（例如剛好在這段時間打完的）：再催一次、再等，直到都做完或時間到。
       while (left() > 0 && pendingSaves() > 0) {
         for (const force of [...this.practiceEndForce.values()]) force();
         await waitAtMost(Promise.allSettled([...this.practiceEndSaves.values(), ...this.practiceCorpusWrites, ...this.practiceUnfinishedSaves]), left());
       }
+      // index.ts 關機時也刷一次，但可能在這幾筆寫進來之前就刷完了；正在刷的那一次不含這幾筆，所以刷兩次。
+      // （存檔和語料在前面 drainAll 的等待裡就寫完了也要刷：那時候 index.ts 那一次可能已經刷過。）
+      const seq = this.practiceCorpusSeq;
       await waitAtMost(Promise.resolve().then(() => flushLearningCorpus()).then(() => flushLearningCorpus()), left());
+      // 刷語料的時候又有局打完（拍照不存打完的局）：還有時間就再等它存完、再刷兩次。看筆數不只看還沒寫完的：開了 GitHub 批次時，
+      // 刷的期間寫進來的那筆可能已經「寫完」（只是放進批次），存檔也在刷完前寫好——`pendingSaves()` 是 0，但那筆還沒刷出去（#544）。
+      if (left() <= 0 || (pendingSaves() === 0 && this.practiceCorpusSeq === seq)) return;
     }
   }
 
@@ -4693,6 +4696,7 @@ export class GameServer implements LiveSnapshotHost {
       const write = recordLearningCorpus(attachChatSignals(buildCorpusFromPracticeGame(room, session, capture.botKnights), capture.chatSignals));
       this.practiceCorpusWrites.add(write);
       this.practiceCorpusDirty = true;
+      this.practiceCorpusSeq += 1;
       void write.finally(() => { this.practiceCorpusWrites.delete(write); });
     } catch (err) {
       console.warn('[ai-corpus] practice_table hook failed:', err instanceof Error ? err.message : 'unknown');
@@ -5404,7 +5408,7 @@ export class GameServer implements LiveSnapshotHost {
       const entry: Omit<PracticeTraceEntry, 'id' | 'at'> = { ...head, reason: '' };
       // 好人派隊、投票的白話要「拿掉一件事重算」（最花時間的部分）：先分段算在同一份觀察上，最後 fill 直接用。
       const steps: Iterator<void> = input.kind === 'team_propose' || input.kind === 'team_vote'
-        ? explainEvidenceSteps(snap, input.agent)
+        ? explainEvidenceSteps(snap, input.agent, input.kind)
         : [][Symbol.iterator]();
       this.practiceExplainPending.set(entry, { steps, fill: reasonFields });
       return entry;

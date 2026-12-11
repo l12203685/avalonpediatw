@@ -109,10 +109,21 @@ function startPractice(s: Internals, roomId: string, knightId: string): Room {
   return room;
 }
 
-/** 記一筆還沒有理由的決策（2 家），理由排進佇列：好幾步、每步 20 毫秒 → flush 要分好幾段、跨好幾輪事件迴圈。 */
-function queueSlowEntry(s: Internals, roomId: string, reason: string): PracticeTraceEntry {
+/**
+ * 一位機器人現在坐的座位（1 起算）。開局會洗座位（GameEngine.startGame → shufflePlayerSeats），真人可能坐任何一家：
+ * 不能寫死座位號，寫死的那一家有 1/10 的機會是真人（語料裡真人那家沒有 AI騎士）。
+ */
+function botSeatOf(room: Room): number {
+  const idx = Object.values(room.players).findIndex((p) => p.isBot === true);
+  if (idx < 0) throw new Error('no bot seated');
+  return idx + 1;
+}
+
+/** 記一筆某位機器人還沒有理由的決策，理由排進佇列：好幾步、每步 20 毫秒 → flush 要分好幾段、跨好幾輪事件迴圈。 */
+function queueSlowEntry(s: Internals, room: Room, reason: string): PracticeTraceEntry {
+  const roomId = room.id;
   const full = s.practice.record(roomId, {
-    round: 1, attempt: 1, kind: 'team_vote', botSeat: 2, botRole: 'loyal', botTeam: 'good',
+    round: 1, attempt: 1, kind: 'team_vote', botSeat: botSeatOf(room), botRole: 'loyal', botTeam: 'good',
     action: '贊成', detail: { vote: true }, reason: '', source: 'agent',
   } as never)!;
   let left = 6;
@@ -141,7 +152,7 @@ describe('練習局打完、理由還在補的時候房間被清掉', () => {
     s.playerToSocket.set(HUMAN, SOCKET);
     const signal: LearningCorpusChatSignal = { seat: 1, round: 1, scold: true, praise: false, targets: [2] };
     s.chatMoodSignals.set(roomId, { engine: s.gameEngines.get(roomId), signals: [signal] });
-    const entry = queueSlowEntry(s, roomId, '它投贊成（測試）');
+    const entry = queueSlowEntry(s, room, '它投贊成（測試）');
 
     // 局結束（handleGameEnded 做的那幾件）
     room.state = 'ended';
@@ -183,7 +194,7 @@ describe('練習局打完、理由還在補的時候房間被清掉', () => {
     const botParts = c.participants.filter((p) => p.isBot);
     expect(botParts.length).toBe(9);
     for (const p of botParts) expect(p.knightId).toBe(knight.id);
-    const traced = c.decisions.filter((d) => d.isBot && d.actorSeat === 2 && d.phase === 'team_vote');
+    const traced = c.decisions.filter((d) => d.isBot && d.actorSeat === entry.botSeat && d.phase === 'team_vote');
     expect(traced.some((d) => d.knightId === knight.id)).toBe(true);
 
     // 局後回顧：送到局結束時那條還連著的連線；座位有 AI騎士、理由補好了、帶讀取碼。
@@ -204,7 +215,7 @@ describe('練習局打完、理由還在補的時候房間被清掉', () => {
     const roomId = 'PRACTICE-ENDRACE02';
     const room = startPractice(s, roomId, knight.id);
     s.playerToSocket.set(HUMAN, SOCKET);
-    queueSlowEntry(s, roomId, '它投贊成（測試）');
+    queueSlowEntry(s, room, '它投贊成（測試）');
     room.state = 'ended';
     room.evilWins = true;
     s.practice.markEnded(roomId);
