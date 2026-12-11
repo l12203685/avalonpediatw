@@ -594,7 +594,43 @@ describe('percivalFlowLead: gate and the two worlds (Edward 2026-12-11)', () => 
     // 說明：梅林大家都已經知道是好人 → 不說「派梅林幫刺客認人」。
     const txt = percivalFlowPlain(obs, p).plain;
     expect(txt).not.toContain('幫刺客認人');
-    if (p.kind === 'smooth') expect(txt).toContain('帶不帶一樣');
+    expect(p.kind).toBe('smooth');
+    expect(txt).toContain('帶不帶一樣');
+  });
+
+  it('review round 3 #1b: one world left → no two-world intersection filter; the pick is the best-scoring legal team of that world', () => {
+    const base = { ...scenario('634952', ['178', '278 1+', '378', '178 234569+', 'ooo']), currentLeader: 'P5' };
+    const obs: PlayerObservation = { ...base, myLakeResults: [{ round: 1, targetId: 'P3', result: 'evil' }] };
+    for (const slot of [PERCIVAL_FLOW_MERLIN_SLOT, 1, 1.5]) {
+      const p = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, obs, { params: { slot } }))!;
+      expect(p.worlds.alive).toEqual([true, false]);
+      for (const k of ['smooth', 'polarA', 'polarB'] as const) if (p.best[k]) expect(p.score).toBeGreaterThanOrEqual(p.best[k]!.score - 1e-12);
+    }
+  });
+
+  it('review round 3 #1a: the intersection fills a team but a polarized team beats it → leave the intersection for the best-scoring team overall (never polarize over a better smooth team)', () => {
+    const obs = { ...scenario('634952', ['178', '278 1+', '378', '178 234569+', 'ooo']), currentLeader: 'P5' };
+    for (const slot of [PERCIVAL_FLOW_MERLIN_SLOT, 1, 1.5, 2]) {
+      const p = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, obs, { params: { slot } }))!;
+      expect(p.worlds.room).toBe(true);
+      const common = p.bestCommon!;
+      const polarWins = (['polarA', 'polarB'] as const).some((k) => p.best[k] && p.best[k]!.score > common.score + 1e-12);
+      if (polarWins) {
+        // 離開交集：照分數挑最好的隊（交集外平滑隊比極化好就派平滑）。
+        for (const k of ['smooth', 'polarA', 'polarB'] as const) if (p.best[k]) expect(p.score).toBeGreaterThanOrEqual(p.best[k]!.score - 1e-12);
+      } else {
+        expect(p.team).toEqual(common.team);
+      }
+      if (slot === 1.5) expect(polarWins).toBe(true);
+      if (slot === PERCIVAL_FLOW_MERLIN_SLOT) expect(polarWins).toBe(false);
+    }
+    // 說明：離開交集後選到交集外的平滑隊時，不說「交集湊不出一隊」。
+    const p = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, obs))!;
+    const outside = p.scoreOf(['P5', 'P1', 'P7', 'P9']) ?? p.scoreOf(['P5', 'P1', 'P7', 'P6'])!;
+    const txt = percivalFlowPlain(obs, { ...p, team: outside.team, score: outside.score, kind: 'smooth', fromCommon: false }).plain;
+    expect(txt).toContain('交集外兩根都不派的這隊又更好');
+    expect(txt).not.toContain('湊不出一隊');
+    expect(txt).not.toContain('湊不滿一隊');
   });
 
   it('review #5 (round 2): a thumb\'s own proposal does not vouch for its picks (its picks are already read as Merlin info in each world)', () => {

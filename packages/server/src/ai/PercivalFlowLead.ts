@@ -19,8 +19,8 @@
  *     而且在 X 是梅林的世界，X 的位置價值 θ（`PERCIVAL_FLOW_MERLIN_SLOT`）：「派梅林＝多一個忠臣被丟在選擇外」＋梅林上隊幫刺客認人。
  *     公開確定層已經認定 X 鐵藍時（梅林早就被公開認出來）θ = 1。
  *   - 兩根都不派 ＝ 平滑：兩個世界都可能乾淨（有容錯）。
- *   - 交集湊得滿一隊（自己＋共同偏好 ≥ 隊伍人數）：平滑隊只從交集挑（「AB 都不派，最平化、容錯率最高」「前提是共同資訊有空間」）；
- *     極化的隊要分數（已經乘 θ）贏過交集最好的隊才換。
+ *   - 交集湊得滿一隊（自己＋共同偏好 ≥ 隊伍人數；兩個世界都還在）：先從交集挑（「AB 都不派，最平化、容錯率最高」「前提是共同資訊有空間」）；
+ *     極化的隊要分數（已經乘 θ）贏過交集最好的隊才離開交集，離開時照分數挑最好的隊（交集外的平滑隊比極化好就派平滑）。
  *   - 交集湊不滿一隊：照分數。偏信世界裡的好人先、姆指本人其次、另一個世界的好人最後（Edward 的例子：0 ＋ 2、3 ＋ 4 ＞ A ＞ 8）；
  *     平滑隊在偏信世界都不夠乾淨時（Spot 3：沒有共同偏好）才極化。這些不是例外，是同一個分數的結果。
  *   - 只剩一個世界（公開資訊、自己的湖、任務結果排除了另一個）：就是已知的世界——梅林已知，挑那個世界最乾淨的隊（梅林照 θ；公開鐵藍時 θ = 1）。
@@ -336,11 +336,14 @@ export function percivalFlowPick(
     if (!cur || better(s, cur)) best[s.kind] = s;
     if (s.fromCommon && (!bestCommon || better(s, bestCommon))) bestCommon = s;
   }
-  // 交集湊得滿一隊（不是強制局）：平滑隊只從交集挑（交集的資訊可信度最高）；極化的隊要分數（已經乘 θ）贏過交集最好的隊才換。
+  // 交集湊得滿一隊（兩個世界都還在、不是強制局）：先從交集挑（交集的資訊可信度最高）。
+  // 只有極化的隊（已經乘 θ）贏過交集最好的隊時才離開交集——既然要離開，就照分數挑最好的隊（審查第 3 輪 #1a：
+  // 交集外兩根都不派的隊比極化的隊好時，不能為了「平滑只從交集挑」反而去極化）。
+  // 只剩一個世界時沒有「兩個世界的交集」可言，照分數挑那個世界最好的隊（審查第 3 輪 #1b）。
   let chosen = top;
-  if (room && !forced && bestCommon) {
-    chosen = bestCommon;
-    for (const s of finite) if (s.kind !== 'smooth' && better(s, chosen)) chosen = s;
+  if (alive[0] && alive[1] && room && !forced && bestCommon) {
+    const common = bestCommon;
+    chosen = finite.some((s) => s.kind !== 'smooth' && better(s, common)) ? top : common;
   }
   return {
     team: chosen.team,
@@ -413,7 +416,9 @@ export function percivalFlowPlain(obs: PlayerObservation, p: PercivalFlowPick): 
   if (w.forced) {
     pick = p.kind === 'smooth'
       ? '強制局只看開不開藍，兩根姆指都不派的這隊最有機會全是好人'
-      : `強制局只看開不開藍：信${seatText(obs, p.kind === 'polarA' ? A : B)}是梅林、派他上去（極化），這隊最有機會全是好人`;
+      : single
+        ? `強制局只看開不開藍：梅林${seatText(obs, p.kind === 'polarA' ? A : B)}也上，這隊最有機會全是好人`
+        : `強制局只看開不開藍：信${seatText(obs, p.kind === 'polarA' ? A : B)}是梅林、派他上去（極化），這隊最有機會全是好人`;
   } else if (single) {
     // 公開確定層已經認定梅林鐵藍（θ = 1）：帶不帶他一樣，不說「幫刺客認人」。
     let pubKnown = false;
@@ -426,7 +431,10 @@ export function percivalFlowPlain(obs: PlayerObservation, p: PercivalFlowPick): 
   } else if (p.kind === 'smooth') {
     // 只有這隊真的是從交集挑出來的，才說「交集夠湊滿一隊」（審查 #2c，第 2 輪）。
     // 交集的人數夠、但湊不出可以派的一隊（有人不能派）時，不說「交集湊不滿一隊」。
-    const noRoom = w.room ? '交集的人雖然夠，但湊不出一隊可以派的' : '交集湊不滿一隊';
+    // 交集湊得出一隊、但信某根姆指極化的隊更好，所以離開交集；交集外兩根都不派的這隊又比極化好（審查第 3 輪 #1a）。
+    const noRoom = p.bestCommon
+      ? '交集湊得出一隊，但信一根姆指去極化都比交集的隊好；不過交集外兩根都不派的這隊又更好'
+      : w.room ? '交集的人雖然夠，但湊不出一隊可以派的' : '交集湊不滿一隊';
     pick = p.fromCommon
       ? '交集夠湊滿一隊，就從交集挑、兩根姆指都不派（平滑，兩個世界都站得住，容錯最高）'
       : w.even
