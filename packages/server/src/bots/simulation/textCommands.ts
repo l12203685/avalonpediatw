@@ -16,10 +16,10 @@
  */
 
 import { isSimCommandText, parseSimCommand } from './commands';
-import { SIM_CONFIG, simMirrorFollowUps } from './config';
+import { SIM_CONFIG, simAutoRevealChatAllowed, simMirrorFollowUps } from './config';
 import { getSimEngine } from './index';
 import { SIM_HELP_TEXT } from './replies';
-import type { SimReply, SimRequest } from './session';
+import type { SimAutoReveal, SimReply, SimRequest } from './session';
 
 /** 模擬指令的回覆，或 null（不是模擬指令／不該回）。 */
 export function answerSimTextCommand(text: string, req: SimRequest): Promise<SimReply | null> {
@@ -40,10 +40,34 @@ export function isActiveSimCommand(text: string): boolean {
 
 /**
  * 模擬指令時，把 `fn`（算回覆、送出、commit）排在同一個聊天室的前一個模擬指令後面；其他文字直接跑。
+ * `force`：一般文字也排（自動公布要跟著這則訊息的回覆送，simAutoRevealDue）。
  */
-export function withSimLock<T>(req: Pick<SimRequest, 'platform' | 'chatId'>, text: string, fn: () => Promise<T>): Promise<T> {
-  if (!isActiveSimCommand(text)) return fn();
+export function withSimLock<T>(req: Pick<SimRequest, 'platform' | 'chatId'>, text: string, fn: () => Promise<T>, opts: { force?: boolean } = {}): Promise<T> {
+  if (!opts.force && !isActiveSimCommand(text)) return fn();
   return getSimEngine().withLock(req, fn);
+}
+
+/**
+ * 自動公布（autoReveal.ts，2026-12-10）：這個 LINE 群組有題目超過期限沒人作答 → 這則訊息排進聊天室的隊伍
+ * （withSimLock 的 `force`），沒有別的回覆時帶出公布（answerSimAutoReveal）。只讀、很便宜；從不丟錯。
+ */
+export function simAutoRevealDue(req: Pick<SimRequest, 'platform' | 'chatId'>): boolean {
+  if (!SIM_CONFIG.commandsEnabled) return false;
+  try {
+    // 這個群組現在還可不可以自動公布（還在名單上；config.ts simAutoRevealChatAllowed，之後的逐群名單也在那裡）。
+    return simAutoRevealChatAllowed(req) && getSimEngine().autoRevealDue(req);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 自動公布的回覆（呼叫端已經在這個聊天室的隊伍裡；送出去的前一刻看 stillDue()，送出去之後才 commit）；沒有到期的 → null。
+ * 這裡再看一次開關和名單（排隊的那幾秒設定不會變，但這是送出去之前最後一道，不靠呼叫端）。
+ */
+export async function answerSimAutoReveal(req: Pick<SimRequest, 'platform' | 'chatId'>): Promise<SimAutoReveal | null> {
+  if (!SIM_CONFIG.commandsEnabled || !simAutoRevealChatAllowed(req)) return null;
+  return getSimEngine().autoRevealFor(req);
 }
 
 /**

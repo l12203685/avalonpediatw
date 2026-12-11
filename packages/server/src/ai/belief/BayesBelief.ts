@@ -13,6 +13,7 @@
 import { NEIHEI_DIFF_98, neiHeiDiffs98 } from './neiHeiRepeat98';
 import { readTuning97 } from '../info/read97';
 import type { PlayerObservation } from '../types';
+import { ownViewChain, ownViewParents } from './ownViewLink';
 import type { AgentTuning } from '../AgentTuning';
 import { buildCertainty, conventionCounter } from './Certainty';
 import { zoneTeamLogProb, type PriorProposal } from './ZoneModel';
@@ -700,31 +701,88 @@ function hash01(input: string): number {
 export function ownViewOffsets(obs: PlayerObservation, cfg: { sigma: number; keep: number; scope: number; maxRound?: number }): Map<string, number> | null {
   const f = ownViewStrength(obs, cfg.scope, cfg.maxRound ?? 0);
   if (!(f > 0) || !(cfg.sigma > 0 || cfg.keep > 0)) return null;
-  // One draw per observation (the first proposal of a game draws from the decision's random numbers).
   const ck = `${cfg.sigma}|${cfg.keep}|${cfg.scope}|${cfg.maxRound ?? 0}`;
   let memo = ownViewOffsetCache.get(obs);
   if (!memo) { memo = new Map(); ownViewOffsetCache.set(obs, memo); }
   const had = memo.get(ck);
   if (had) return had;
-  const made = ownViewOffsetsOf(obs, cfg, f);
+  // One draw per observation (the first proposal of a game draws from the decision's random numbers); the explanation side can hand an
+  // observation another one's draws (`shareOwnViewOffsets`), the `keep` part below is always this observation's own record.
+  let draws = ownViewDrawCache.get(obs) ?? inheritedDraws(obs);
+  if (!draws) draws = new Map();
+  ownViewDrawCache.set(obs, draws);
+  let z = draws.get(ck);
+  if (!z) { z = ownViewDraws(obs); draws.set(ck, z); }
+  const made = ownViewOffsetsOf(obs, cfg, f, z);
   memo.set(ck, made);
   return made;
 }
 
 const ownViewOffsetCache = new WeakMap<PlayerObservation, Map<string, Map<string, number>>>();
+const ownViewDrawCache = new WeakMap<PlayerObservation, Map<string, Map<string, number>>>();
+/** 解釋端借過抽樣的觀察（`shareOwnViewOffsets` 的 `to`）。決策路徑從不寫進來。 */
+const ownViewSharedTo = new WeakSet<PlayerObservation>();
 
-function ownViewOffsetsOf(obs: PlayerObservation, cfg: { sigma: number; keep: number; scope: number; maxRound?: number }, f: number): Map<string, number> {
+/**
+ * 解釋端重算（例如 replayRule 對複本呼叫 ForwardAgent.decide）時，AI 會從複本再做一份帶座位陣營的觀察（`linkOwnViewView`）：
+ * 那份要沿用複本借到的抽樣，不然第一次派隊會重新抽、重算出另一隊。只認借過抽樣的上層（`ownViewSharedTo`），
+ * 正常對局裡沒有這種上層，所以決策用的隨機數一個都不動。
+ */
+function inheritedDraws(obs: PlayerObservation): Map<string, Map<string, number>> | undefined {
+  for (const p of ownViewParents(obs)) {
+    if (ownViewSharedTo.has(p)) return ownViewDrawCache.get(p);
+  }
+  return undefined;
+}
+
+/**
+ * 解釋端用（決策路徑不呼叫）：讓 `to` 用 `from` 那一手讀的 Round 38 `ownView` 隨機抽樣（第一次派隊前沒有紀錄當種子，是隨機抽的；之後是
+ * 第一次派隊的雜湊）。`from` 交給 AI 之後，AI 會另外做一份帶座位陣營的觀察（`linkOwnViewView`）在那份上抽：有的話用那份的。
+ * 只共用抽樣，`keep`（自己派過的人）照 `to` 自己的紀錄算，所以拿掉自己的一次派隊，這部分的影響還量得到。
+ * `ov` 給了就先在 `to` 上算好（`from` 那邊已經抽過就不再抽，所以不動決策用掉的隨機數）。
+ * 用途：「拿掉一件事重算」的觀察、出手當下複製的觀察（structuredClone 帶不走 WeakMap）要跟原本那一手讀同一組抽樣，
+ * 不然第一次派隊會重新抽、拿掉第一次派隊也會換種子，解釋量到的就有一部分是雜訊。
+ */
+export function shareOwnViewOffsets(from: PlayerObservation, to: PlayerObservation, ov?: { sigma: number; keep: number; scope: number; maxRound?: number }): void {
+  if (from === to) return;
+  let draws: Map<string, Map<string, number>> | undefined;
+  // AI 讀的是最後做出來的那一份觀察：從最裡面那份往回找，第一份抽過的就是它用的。
+  for (const o of ownViewChain(from).reverse()) {
+    const d = ownViewDrawCache.get(o);
+    if (d && d.size > 0) { draws = d; break; }
+  }
+  if (!draws) {
+    draws = ownViewDrawCache.get(from);
+    if (!draws) { draws = new Map(); ownViewDrawCache.set(from, draws); }
+  }
+  ownViewDrawCache.set(to, draws);
+  ownViewSharedTo.add(to);
+  ownViewOffsetCache.delete(to);
+  if (ov) ownViewOffsets(to, ov);
+}
+
+/** The per-player standard normal draws behind the offsets (same order and the same random numbers as before the split). */
+function ownViewDraws(obs: PlayerObservation): Map<string, number> {
   const me = obs.myPlayerId;
   const first = obs.voteHistory[0];
   const seedStr = first ? `${first.leader}:${first.team.join(',')}` : null;
-  const mine = new Set(obs.voteHistory.filter((v) => v.leader === me).flatMap((v) => v.team));
   const out = new Map<string, number>();
   for (const id of obs.allPlayerIds) {
     if (id === me) continue;
     const u1 = seedStr ? hash01(`ov1|${seedStr}|${me}|${id}`) : Math.max(1e-9, Math.random());
     const u2 = seedStr ? hash01(`ov2|${seedStr}|${me}|${id}`) : Math.random();
-    const z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
-    out.set(id, f * (cfg.sigma * z - (mine.has(id) ? cfg.keep : 0)));
+    out.set(id, Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2));
+  }
+  return out;
+}
+
+function ownViewOffsetsOf(obs: PlayerObservation, cfg: { sigma: number; keep: number; scope: number; maxRound?: number }, f: number, z: ReadonlyMap<string, number>): Map<string, number> {
+  const me = obs.myPlayerId;
+  const mine = new Set(obs.voteHistory.filter((v) => v.leader === me).flatMap((v) => v.team));
+  const out = new Map<string, number>();
+  for (const id of obs.allPlayerIds) {
+    if (id === me) continue;
+    out.set(id, f * (cfg.sigma * (z.get(id) ?? 0) - (mine.has(id) ? cfg.keep : 0)));
   }
   return out;
 }

@@ -42,6 +42,7 @@ import { archiveGameRecordToGitHub } from '../services/GitHubGameArchive';
 import {
   buildCorpusFromAiRoomGame,
   buildCorpusFromPracticeGame,
+  flushLearningCorpus,
   recordLearningCorpus,
   type LearningCorpusChatSignal,
   type LearningCorpusRecord,
@@ -53,8 +54,10 @@ import {
   explainQuestCard,
   explainTeamProposal,
   explainTeamVote,
+  explainEvidenceSteps,
   type DecisionExplanation,
 } from '../ai/explain';
+import { shareOwnViewOffsets } from '../ai/belief/BayesBelief';
 import { plainFallback } from '../ai/explainPlain';
 import { PRACTICE_LIMITS, PracticeSessions, sanitizeFlagNote } from '../practice/PracticeSessions';
 import {
@@ -109,6 +112,7 @@ import {
   type LiveSnapshotFile,
   type LiveSnapshotHost,
 } from './liveSnapshot';
+import { PracticeExplainQueue } from './practiceExplainQueue';
 import { LAKE_CHAT_SUFFIX, getLakeChatWatcher } from '../game/lakeChatDeclare';
 import {
   PRACTICE_PLAYER_COUNT,
@@ -349,6 +353,89 @@ const practiceCreateLimiter = new SocketRateLimiter({
   windowMs: 3000,
   maxRequests: 1,
 });
+/** 練習局一步決策的理由欄位（explain.ts 算的；可以晚一點才補進紀錄）。 */
+type PracticeReasonFields = Pick<PracticeTraceEntry, 'reason' | 'rule' | 'suspectsLabel' | 'suspects' | 'suspectsNote' | 'knowledge' | 'plain'>;
+
+/** 準備好、還沒記下的決策要算的理由：`steps` 是可以分段先算的部分（白話的「拿掉一件事重算」），`fill` 算出全部的欄位。 */
+interface PracticeExplainWork {
+  steps: Iterator<void>;
+  fill: () => PracticeReasonFields;
+}
+
+/** 伺服器更新前拍照時，還沒算的理由最多當場算多久（全部房間合計；其餘的在關機前的等待裡已經分段算過）。 */
+const LIVE_SNAPSHOT_EXPLAIN_BUDGET_MS = 1500;
+/** 關機前（拍照之前）等還沒算的理由分段算完，最多等多久。 */
+const SHUTDOWN_EXPLAIN_DRAIN_MS = 8000;
+/** 伺服器更新前來不及算的理由：存檔裡寫這句，不留空白。 */
+const PRACTICE_REASON_LOST = '（伺服器更新前來不及算出這一步的理由）';
+/** 關機前（理由那段等完之後）：還在等追問的「練習被針對」照現況寫掉（不再等理由，還空著的寫「來不及算」），最多等多久。 */
+const SHUTDOWN_EXPLOIT_WRITE_MS = 3000;
+/**
+ * 關機前（上面那段等完之後）：打完、理由還在補的練習局，不再等理由，當場存「我的練習局」和語料，最多等多久。
+ * 合計：理由 8 秒 + 追問 3 秒 + 這裡 5 秒 + 拍照 1.5 秒 + 寫存檔，留在 Render 的 30 秒（index.ts 自己 25 秒就結束）裡面。
+ */
+const SHUTDOWN_END_SAVE_MS = 5000;
+
+/** 等 `p`，最多 `ms` 毫秒（時間到就不等了；從不丟錯）。 */
+function waitAtMost(p: Promise<unknown>, ms: number): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, Math.max(0, ms));
+    const done = (): void => { clearTimeout(timer); resolve(); };
+    p.then(done, done);
+  });
+}
+
+/** 理由還是空的那幾步寫明「來不及算」（複本；原本那幾筆不動，跟拍照時一樣）。 */
+function withLostReasons(session: PracticeSession): PracticeSession {
+  if (!session.entries.some((e) => e.reason === '')) return session;
+  return { ...session, entries: lostReasonEntries(session.entries) };
+}
+
+/** 同上，只換決策紀錄（複本）。 */
+function lostReasonEntries(entries: readonly PracticeTraceEntry[]): PracticeTraceEntry[] {
+  return entries.map((e) => (e.reason === '' ? { ...e, reason: PRACTICE_REASON_LOST } : e));
+}
+
+/** 學習語料加上罵／誇訊號（沒有就原樣）。 */
+function attachChatSignals(rec: LearningCorpusRecord, signals: LearningCorpusChatSignal[] | undefined): LearningCorpusRecord {
+  return signals && signals.length > 0 ? { ...rec, chatSignals: signals } : rec;
+}
+
+/** 存「我的練習局」要的、房間清掉就讀不到的東西（座位裡的 AI騎士、雙人瓦摘要）：先讀好。 */
+interface PracticeHistoryPre {
+  seats: PracticeTracePayload['seats'];
+  ownerDuo: DuoGameSummary | undefined;
+  guestDuo: DuoGameSummary | undefined;
+}
+
+/**
+ * 練習局打完那一刻先拍下的東西：理由補完要等好幾秒，這段時間房間可能被清掉
+ * （disposePracticeRoom 會清掉 botKnights、罵／誇訊號、玩家的連線對照），之後的語料、存檔、局後回顧都用這份。
+ */
+interface PracticeEndCapture extends PracticeHistoryPre {
+  /** 這一房的機器人 → 帶的 AI騎士。 */
+  botKnights: ReadonlyMap<string, string>;
+  chatSignals: LearningCorpusChatSignal[] | undefined;
+  /** 局結束時每位真人的連線（送局後回顧時，他現在的連線找不到才用；那條連線還在才送）。 */
+  sockets: ReadonlyMap<string, string>;
+}
+
+/**
+ * 出手當下的觀察複製一份（觀察跟房間共用紀錄陣列，晚一點算理由時房間已經往下走了）。複製不了（不是純資料）回 null，呼叫端當場算。
+ * 複製帶不走掛在原本觀察上的 Round 38 `ownView` 偏移（WeakMap）：接過來共用同一份，不然第一次派隊（沒有紀錄當種子）
+ * 複本會重新抽，理由講的就不是那一手讀的後驗。
+ */
+function snapshotObservation(obs: PlayerObservation): PlayerObservation | null {
+  let snap: PlayerObservation;
+  try {
+    snap = structuredClone(obs);
+  } catch {
+    return null;
+  }
+  shareOwnViewOffsets(obs, snap);
+  return snap;
+}
+
 /** 「這步怪怪的」寫進「練習回報」的一列。`knightName`：不是百科的 AI騎士 做的決定，理由前面標出是哪一位。 */
 function practiceFlagRow(roomId: string, entry: PracticeTraceEntry, knightName: string, note: string): PracticeFlagRow {
   return {
@@ -431,6 +518,25 @@ export class GameServer implements LiveSnapshotHost {
   private practiceHistorySyncTimers: Map<string, ReturnType<typeof setTimeout>> = new Map();
   /** 「我的練習局」裡已清掉的局：上一則回報的時間（同一局兩則至少隔 2 秒）。 */
   private storedFlagLastAt: Map<string, number> = new Map();
+  /** 練習局：準備好、還沒記下的決策 → 算理由的函式（記下時排進 practiceExplains）。 */
+  private practiceExplainPending: WeakMap<object, PracticeExplainWork> = new WeakMap();
+  /** 練習局：記下了、理由還沒算的決策（空檔分段算；要用之前 await flush，見 socket/practiceExplainQueue.ts）。 */
+  private practiceExplains = new PracticeExplainQueue();
+  /**
+   * 練習局打完、理由還在補的那段時間（本機 12～20 秒，0.1 CPU 更久）：局後要做的事（語料、存「我的練習局」、局後回顧）還沒做完。
+   * 這段時間玩家可能按再來一局或離開（房間清掉）：寫回「我的練習局」的那幾個地方先等這份做完，順序才不會反過來。
+   */
+  private practiceEndSaves: Map<string, Promise<void>> = new Map();
+  /** 上面那幾房：不等理由了、當場存（關機用；還沒算的理由寫明「來不及算」）。 */
+  private practiceEndForce: Map<string, () => void> = new Map();
+  /** 練習局寫進語料、還沒寫完的（關機前等它們）。 */
+  private practiceCorpusWrites: Set<Promise<unknown>> = new Set();
+  /** 沒打完就清掉的練習局「未完成」存檔、還沒寫完的（理由算完才存，可能拖好幾秒；關機前等它們）。 */
+  private practiceUnfinishedSaves: Set<Promise<void>> = new Set();
+  /** 練習局打完寫過語料（這個程序裡）：關機時要再刷一次語料（index.ts 那一次可能在寫進來之前就刷完了）。 */
+  private practiceCorpusDirty = false;
+  /** 關機中（等理由那段 drainAll 時間到之後，見 stopWaitingForPracticeReasons）：打完的練習局不等理由，當場存。 */
+  private practiceEndNow = false;
   // 雙人瓦（站長 2026-12-03）：邀請、兩位玩家各帶哪一位騎士（practice/duo.ts）；對局本身是一間練習房（session.duo）。
   private duo: DuoLobby = new DuoLobby();
   private duoRecords: DuoRecordStore;
@@ -597,12 +703,64 @@ export class GameServer implements LiveSnapshotHost {
 
   /** 寫掉還在記憶體、重啟會丟的：遊戲內回饋（每一局收掉、寫進試算表）、練習局還在等追問的回答。 */
   public async flushPendingWrites(): Promise<void> {
-    const jobs: Promise<unknown>[] = [getInGameFeedback().closeAll()];
+    const feedback = getInGameFeedback().closeAll();
+    // 練習局還沒算的理由：拍照（buildLiveSnapshot，不能等）之前先分段算掉，最多等 SHUTDOWN_EXPLAIN_DRAIN_MS。
+    await this.practiceExplains.drainAll(SHUTDOWN_EXPLAIN_DRAIN_MS);
+    // 時間到了：從這裡起不再等理由（空檔不再自己算、補理由的迴圈都停掉，CPU 留給下面的寫出和存檔；佇列留著給拍照）。
+    this.stopWaitingForPracticeReasons();
+    // 還在等追問的：照現況寫掉，不再等理由（還空著的寫「來不及算」），最多等 SHUTDOWN_EXPLOIT_WRITE_MS——
+    // 後面打完的練習局存檔和拍照一定要輪得到。
+    const exploits: Promise<unknown>[] = [];
     for (const roomId of this.practice.roomIds()) {
       const session = this.practice.get(roomId);
-      if (session?.exploit?.pending) jobs.push(this.flushPracticeExploitPending(session));
+      if (session?.exploit?.pending) exploits.push(this.flushPracticeExploitPending(session, { late: true }));
     }
-    await Promise.allSettled(jobs);
+    // 遊戲內回饋也有時限（試算表卡住不能擋到後面的存檔和拍照；寫入照樣在背景繼續）。
+    await Promise.allSettled([waitAtMost(feedback, SHUTDOWN_EXPLOIT_WRITE_MS), waitAtMost(Promise.allSettled(exploits), SHUTDOWN_EXPLOIT_WRITE_MS)]);
+    // 已經打完的練習局拍照不會存（buildLiveSnapshot 跳過 ended）：理由還沒補完的不等了，當場存。
+    await this.finishPracticeEndSavesNow(SHUTDOWN_END_SAVE_MS);
+  }
+
+  /**
+   * 關機：打完、局後存檔還沒做完的練習局一定要存——理由還在補的不等了（還空著的寫「來不及算」），當場存「我的練習局」、寫語料，
+   * 再把語料刷出去。全部最多等 `budgetMs`。從不丟錯。
+   */
+  private async finishPracticeEndSavesNow(budgetMs: number): Promise<void> {
+    this.stopWaitingForPracticeReasons();
+    // 沒有要存的、這個程序也沒寫過練習局語料：不多等、不多刷。
+    // （沒打完就清掉的那幾局的「未完成」存檔也算：理由停掉後才開始寫，程序先結束就沒存到。）
+    const pendingSaves = (): number => this.practiceEndSaves.size + this.practiceCorpusWrites.size + this.practiceUnfinishedSaves.size;
+    if (pendingSaves() === 0 && !this.practiceCorpusDirty) return;
+    const deadline = performance.now() + budgetMs;
+    const left = (): number => Math.max(0, deadline - performance.now());
+    // 等的時候又有存檔或語料進來（例如剛好在這段時間打完的）：再催一次、再等，直到都做完或時間到。
+    while (left() > 0 && pendingSaves() > 0) {
+      for (const force of [...this.practiceEndForce.values()]) force();
+      await waitAtMost(Promise.allSettled([...this.practiceEndSaves.values(), ...this.practiceCorpusWrites, ...this.practiceUnfinishedSaves]), left());
+    }
+    // index.ts 關機時也刷一次，但可能在這幾筆寫進來之前就刷完了；正在刷的那一次不含這幾筆，所以刷兩次。
+    // （存檔和語料在前面 drainAll 的等待裡就寫完了也要刷：那時候 index.ts 那一次可能已經刷過。）
+    await waitAtMost(Promise.resolve().then(() => flushLearningCorpus()).then(() => flushLearningCorpus()), left());
+    // 刷語料的時候又有局打完（拍照不存打完的局）：還有時間就再等它存完（存檔和語料都寫完）、再刷兩次（同上）。
+    while (left() > 0 && pendingSaves() > 0) {
+      while (left() > 0 && pendingSaves() > 0) {
+        for (const force of [...this.practiceEndForce.values()]) force();
+        await waitAtMost(Promise.allSettled([...this.practiceEndSaves.values(), ...this.practiceCorpusWrites, ...this.practiceUnfinishedSaves]), left());
+      }
+      await waitAtMost(Promise.resolve().then(() => flushLearningCorpus()).then(() => flushLearningCorpus()), left());
+    }
+  }
+
+  /**
+   * 關機：從這裡起不再等理由。打完的練習局（現在和之後打完的）當場存、還空著的理由寫「來不及算」（practiceGameEnded、
+   * savePracticeHistory 看 practiceEndNow）；空檔不再自己算、每一個補理由的迴圈（含房間清掉後拿出來算的）都停掉——
+   * 不然在 0.1 CPU 上會一直搶關機存檔的時間。還在排隊的留著，拍照（buildLiveSnapshot 的 flushSync）照樣算。可以重複呼叫。
+   */
+  private stopWaitingForPracticeReasons(): void {
+    this.practiceEndNow = true;
+    this.practiceExplains.pauseIdle();
+    for (const force of [...this.practiceEndForce.values()]) force();
+    this.practiceExplains.cancelAllFlushes();
   }
 
   /**
@@ -611,6 +769,9 @@ export class GameServer implements LiveSnapshotHost {
    */
   public buildLiveSnapshot(now: number = Date.now()): LiveSnapshotFile {
     const rooms: LiveRoomSnapshot[] = [];
+    // 練習紀錄裡還在排隊的理由：存進檔案前補上（存檔接回來之後就沒辦法算了）。這裡不能等，所以全部房間合計只算
+    // LIVE_SNAPSHOT_EXPLAIN_BUDGET_MS；關機前 flushPendingWrites 已經分段算過，剩下的通常是最後幾步。
+    const explainStart = performance.now();
     for (const room of this.roomManager.getAllRooms()) {
       if (room.state === 'ended') continue;
       const players = Object.values(room.players);
@@ -621,6 +782,10 @@ export class GameServer implements LiveSnapshotHost {
       const engine = this.gameEngines.get(room.id);
       if (inGame && !engine) continue;
       const session = this.practice.get(room.id);
+      if (session) {
+        const budget = Math.max(0, LIVE_SNAPSHOT_EXPLAIN_BUDGET_MS - (performance.now() - explainStart));
+        this.practiceExplains.flushSync(room.id, budget);
+      }
       const supabaseIds: Record<string, string> = {};
       for (const p of players) {
         const sid = this.supabaseIds.get(p.id);
@@ -635,7 +800,14 @@ export class GameServer implements LiveSnapshotHost {
         bots: players.filter((p) => p.isBot).map((p) => ({ id: p.id, profile: this.botProfiles.get(p.id) ?? null, knight: this.botKnights.get(p.id) ?? null })),
         startedAt: this.roomStartTimes.get(room.id) ?? null,
         supabaseIds,
-        practice: session ? { ...session, flaggedEntryIds: [...session.flaggedEntryIds] } : null,
+        practice: session
+          ? {
+            ...session,
+            // 來不及算的（理由還是空的）寫明，不存成空白。
+            entries: session.entries.map((e) => (e.reason === '' ? { ...e, reason: PRACTICE_REASON_LOST } : e)),
+            flaggedEntryIds: [...session.flaggedEntryIds],
+          }
+          : null,
       };
       rooms.push(JSON.parse(JSON.stringify(snap)) as LiveRoomSnapshot);
     }
@@ -645,6 +817,10 @@ export class GameServer implements LiveSnapshotHost {
   /** 存好之後：不再收對局動作、機器人不再動；跟存起來的房間說一聲。 */
   public freezeForShutdown(roomIds: readonly string[]): void {
     this.frozen = true;
+    // 拍完照了：還在排隊、還在算的理由都停掉（不再搶存檔的 CPU；之後也不會有人看）。
+    // 先標成「不再等理由」（flushPendingWrites 出錯沒走到也一樣）：停掉之後放行的局後存檔，還空著的理由寫「來不及算」，不存空白。
+    this.stopWaitingForPracticeReasons();
+    this.practiceExplains.stop();
     for (const roomId of roomIds) this.emitSystemChat(roomId, LIVE_SAVING_TEXT);
   }
 
@@ -842,7 +1018,7 @@ export class GameServer implements LiveSnapshotHost {
       });
 
       socket.on('practice:get-trace', (roomId: unknown, ack?: unknown) => {
-        this.handlePracticeGetTrace(socket, roomId, typeof ack === 'function' ? ack as (res: unknown) => void : undefined);
+        void this.handlePracticeGetTrace(socket, roomId, typeof ack === 'function' ? ack as (res: unknown) => void : undefined);
       });
 
       socket.on('practice:flag', (payload: unknown, ack?: unknown) => {
@@ -2698,10 +2874,15 @@ export class GameServer implements LiveSnapshotHost {
 
   /** 學習語料加上這一局的罵／誇訊號（沒有就原樣），並清掉。 */
   private withChatSignals(roomId: string, rec: LearningCorpusRecord): LearningCorpusRecord {
+    return attachChatSignals(rec, this.takeChatSignals(roomId));
+  }
+
+  /** 這一局的罵／誇訊號拿出來（沒有 → undefined），並清掉。 */
+  private takeChatSignals(roomId: string): LearningCorpusChatSignal[] | undefined {
     const entry = this.chatMoodSignals.get(roomId);
     this.chatMoodSignals.delete(roomId);
-    if (!entry || entry.engine !== this.gameEngines.get(roomId) || entry.signals.length === 0) return rec;
-    return { ...rec, chatSignals: entry.signals };
+    if (!entry || entry.engine !== this.gameEngines.get(roomId) || entry.signals.length === 0) return undefined;
+    return entry.signals;
   }
 
   /** 遊戲內回饋（src/inGameFeedback）：有在收的局，交給它判斷；內容不寫 log。 */
@@ -3123,7 +3304,8 @@ export class GameServer implements LiveSnapshotHost {
             try {
               const agent = leaderAgent;
               if (agent) {
-                const obs = this.buildBotObservation(r, leaderId, engine, 'team_select');
+                // 練習局：交給 AI 的就是理由要拍照的那一份（Round 38 `ownView` 的偏移掛在 AI 從它做出來的觀察上，拍照才接得到）。
+                const obs = leaderObs ?? this.buildBotObservation(r, leaderId, engine, 'team_select');
                 const action = agent.act(obs);
                 if (action.type === 'team_select' && Array.isArray(action.teamIds) && action.teamIds.length > 0) {
                   chosenTeam = action.teamIds;
@@ -4209,7 +4391,7 @@ export class GameServer implements LiveSnapshotHost {
     }
   }
 
-  private handlePracticeGetTrace(socket: Socket, rawRoomId: unknown, ack?: (res: unknown) => void): void {
+  private async handlePracticeGetTrace(socket: Socket, rawRoomId: unknown, ack?: (res: unknown) => void): Promise<void> {
     if (!ack) return;
     const roomId = typeof rawRoomId === 'string' ? rawRoomId : '';
     const session = this.practice.get(roomId);
@@ -4227,7 +4409,11 @@ export class GameServer implements LiveSnapshotHost {
       ack({ ok: false, error: '對局結束後才會公開機器人的決策' });
       return;
     }
-    ack({ ok: true, payload: this.buildPracticePayload(roomId, room, uid) });
+    // 理由還在排隊的先分段補完（不卡住別的房間）；等的時候房間可能被清掉（botKnights、練習紀錄都清掉）：
+    // 座位先讀好，之後用 await 之前拿到的紀錄和座位（局後回顧照樣完整，回報走「我的練習局」那條）。
+    const seats = this.practiceSeats(room);
+    await this.practiceExplains.flush(roomId);
+    ack({ ok: true, payload: this.buildPracticePayload(roomId, room, uid, { session, seats }) });
   }
 
   private async handlePracticeFlag(
@@ -4244,8 +4430,16 @@ export class GameServer implements LiveSnapshotHost {
       reply({ ok: false, error: practiceReportUnavailableReason(this.practiceSinkStatus) ?? '目前無法儲存回報' });
       return;
     }
-    // 房間已經清掉（「我的練習局」裡打開的舊局）→ 從存下來的紀錄回報。
+    // 房間已經清掉（「我的練習局」裡打開的舊局）→ 從存下來的紀錄回報（局後的整局存檔還沒寫好就先等它）。
     if (!this.practice.has(roomId)) {
+      await this.awaitPracticeEndSave(roomId);
+      await this.handleStoredPracticeFlag(uid, this.historyOwnerUid(socket), obj, sink, reply);
+      return;
+    }
+    await this.practiceExplains.flush(roomId);
+    // 等理由的時候房間被清掉了 → 同上，從存下來的紀錄回報（不然這一則回報會丟掉）。
+    if (!this.practice.has(roomId)) {
+      await this.awaitPracticeEndSave(roomId);
       await this.handleStoredPracticeFlag(uid, this.historyOwnerUid(socket), obj, sink, reply);
       return;
     }
@@ -4259,6 +4453,7 @@ export class GameServer implements LiveSnapshotHost {
     this.practice.commitFlag(roomId, entry.id, uid);
     // 不是百科的 AI騎士 做的決定：理由前面標出是哪一位（回報的人看的是那位騎士的打法，不是百科AI 本身）。
     const flagRoom = this.roomManager.getRoom(roomId);
+    const flagSession = this.practice.get(roomId);
     const flagBotId = flagRoom ? Object.keys(flagRoom.players)[entry.botSeat - 1] : undefined;
     const flagKnight = flagBotId ? getKnight(this.botKnights.get(flagBotId)) : undefined;
     const row = practiceFlagRow(roomId, entry, flagKnight && flagKnight.id !== DEFAULT_KNIGHT_ID ? flagKnight.baseName : '', note);
@@ -4273,7 +4468,8 @@ export class GameServer implements LiveSnapshotHost {
       return;
     }
     reply({ ok: true, flagsLeft: this.practice.flagsLeft(roomId, uid) });
-    this.schedulePracticeHistorySync(roomId);
+    // 寫試算表的時候房間可能被清掉：用 await 之前拿到的紀錄寫回「我的練習局」。
+    this.schedulePracticeHistorySync(roomId, flagSession);
     // Saved → also a short post in the admin channel 大劍管理員 (2026-10-14). Detached (the ack
     // never waits for Discord) and never rejects; only after the sheet write, so a failed write
     // that the player retries never posts twice.
@@ -4412,26 +4608,96 @@ export class GameServer implements LiveSnapshotHost {
         console.warn('[practice] exploit check failed:', err instanceof Error ? err.message : 'unknown');
       }
     }
-    // 統一學習資源語料層：練習台完局紀錄非阻塞留存（去個資，不寫公開戰績/ELO）
-    try {
-      void recordLearningCorpus(this.withChatSignals(roomId, buildCorpusFromPracticeGame(room, session, this.botKnights)));
-    } catch (err) {
-      console.warn('[ai-corpus] practice_table hook failed:', err instanceof Error ? err.message : 'unknown');
-    }
     // 「我的練習局」（站長 2026-11-30）：每一局打完都存（不管有沒有回饋）；連結用的讀取碼只給這局的玩家。
+    // 讀取碼現在就發（不等理由補完）：補的時候房間被清掉，清房間時的寫回（syncPracticeHistory）要認得這一局。
     if (this.practiceHistory) {
       session.historyToken ??= newPracticeHistoryToken();
       if (session.duo) session.duo.guestHistoryToken ??= newPracticeHistoryToken();
-      void this.savePracticeHistory(session, room);
     }
+    // 理由補完要等好幾秒，這段時間房間可能被清掉（再來一局、離開）：之後要讀、清房間會清掉的，現在先拍下。
+    const capture = this.capturePracticeEnd(roomId, room, session);
+    // 語料、存檔、局後回顧都要完整的理由：還在排隊的分段補完（不一口氣算、卡住別的房間），補完再做。
+    // 伺服器要關了（finishPracticeEndSavesNow）→ 不等理由，當場做；還空著的理由寫明「來不及算」。
+    let late = false;
+    let forceNow: () => void = () => undefined;
+    const forced = new Promise<void>((resolve) => {
+      forceNow = (): void => {
+        if (late) return;
+        late = true;
+        resolve();
+        // 不等了：那個補理由的迴圈也停掉（不再搶關機存檔的 CPU）；這一局已經打完、沒有開新局的話，剩下的也丟掉。
+        this.practiceExplains.cancelFlush(roomId);
+        const now = this.roomManager.getRoom(roomId);
+        if (!now || now.state === 'ended') this.practiceExplains.drop(roomId);
+      };
+    });
+    const done = Promise.race([this.practiceExplains.flush(roomId), forced])
+      .then(() => this.finishPracticeGameEnded(roomId, room, late || this.practiceEndNow ? withLostReasons(session) : session, capture))
+      .catch((err: unknown) => {
+        console.warn('[practice] game-end follow-up failed:', err instanceof Error ? err.message : 'unknown');
+      })
+      .finally(() => {
+        if (this.practiceEndSaves.get(roomId) === done) this.practiceEndSaves.delete(roomId);
+        if (this.practiceEndForce.get(roomId) === forceNow) this.practiceEndForce.delete(roomId);
+      });
+    this.practiceEndSaves.set(roomId, done);
+    this.practiceEndForce.set(roomId, forceNow);
+    if (this.practiceEndNow) forceNow();
+  }
+
+  /** 練習局打完那一刻：之後的語料、存檔、局後回顧要讀、房間清掉就讀不到的，先讀好。 */
+  private capturePracticeEnd(roomId: string, room: Room, session: PracticeSession): PracticeEndCapture {
+    const botKnights = new Map<string, string>();
+    for (const [pid, p] of Object.entries(room.players)) {
+      const knightId = p.isBot ? this.botKnights.get(pid) : undefined;
+      if (knightId !== undefined) botKnights.set(pid, knightId);
+    }
+    const sockets = new Map<string, string>();
+    for (const uid of practiceHumans(session)) {
+      const socketId = this.playerToSocket.get(uid);
+      if (socketId) sockets.set(uid, socketId);
+    }
+    return {
+      seats: this.practiceSeats(room),
+      ownerDuo: session.duo ? this.duoSummaryFor(session, room, session.ownerId) : undefined,
+      guestDuo: session.duo ? this.duoSummaryFor(session, room, session.duo.guestId) : undefined,
+      botKnights,
+      chatSignals: this.takeChatSignals(roomId),
+      sockets,
+    };
+  }
+
+  /**
+   * 練習局結束、理由都補完之後：語料、「我的練習局」、局後回顧、雙人瓦對戰紀錄。
+   * 房間可能已經清掉：全部用局結束時拍下的（`capture`）。回「我的練習局」存好（或不用存）。
+   */
+  private finishPracticeGameEnded(roomId: string, room: Room, session: PracticeSession, capture: PracticeEndCapture): Promise<void> {
+    // 統一學習資源語料層：練習台完局紀錄非阻塞留存（去個資，不寫公開戰績/ELO）
+    try {
+      const write = recordLearningCorpus(attachChatSignals(buildCorpusFromPracticeGame(room, session, capture.botKnights), capture.chatSignals));
+      this.practiceCorpusWrites.add(write);
+      this.practiceCorpusDirty = true;
+      void write.finally(() => { this.practiceCorpusWrites.delete(write); });
+    } catch (err) {
+      console.warn('[ai-corpus] practice_table hook failed:', err instanceof Error ? err.message : 'unknown');
+    }
+    const saved = this.practiceHistory ? this.savePracticeHistory(session, room, undefined, undefined, capture) : Promise.resolve();
     // 雙人瓦：兩位都收到（各自的座位、各自的回報、各自的讀取碼）；對戰紀錄加這一局。
+    // 房間清掉了 → 送到他現在的連線（局後回顧照局號存，不會蓋掉新的一局）；找不到就用局結束時那條（還連著才送）。
     for (const uid of practiceHumans(session)) {
       if (session.duo?.replaced.includes(uid)) continue;
-      const socketId = this.playerToSocket.get(uid);
-      if (socketId) this.io.to(socketId).emit('practice:trace', this.buildPracticePayload(roomId, room, uid));
+      const then = capture.sockets.get(uid);
+      const socketId = this.playerToSocket.get(uid) ?? (then && this.io.sockets.sockets.has(then) ? then : undefined);
+      if (socketId) this.io.to(socketId).emit('practice:trace', this.buildPracticePayload(roomId, room, uid, { session, seats: capture.seats }));
     }
     if (session.duo) void this.recordDuoGame(session, room);
     console.log(`✓ Practice game ended in room ${roomId} (${session.entries.length} bot decisions traced)`);
+    return saved;
+  }
+
+  /** 這一房局後的「我的練習局」存檔還沒做完 → 等它（寫回、從存檔回報之前；從不丟錯）。 */
+  private awaitPracticeEndSave(roomId: string): Promise<void> {
+    return this.practiceEndSaves.get(roomId) ?? Promise.resolve();
   }
 
   /** 「我的練習局」（沒開、存不了 → null）。「用我的練習局訓練我的 AI騎士」讀這份（`services/practiceKnightTraining.ts`）。 */
@@ -4459,27 +4725,58 @@ export class GameServer implements LiveSnapshotHost {
   /**
    * 整局存進「我的練習局」（局剛結束時）。從不丟錯。
    * `unfinished`：房間在打完前清掉（站長 2026-12-08 裁定：沒打完的練習局也存）→ 存到那一刻為止、標「未完成」。
-   * 紀錄都在第一個 await 之前建好（呼叫端接著就清房間）。
+   * 座位、雙人瓦摘要在第一個 await 之前讀好（呼叫端接著就清房間）；`explainsReady`：理由還在算，先拍下房間和紀錄，算完再建紀錄。
+   * `pre`：呼叫端更早就讀好的座位、雙人瓦摘要（局後：局結束那一刻拍的，之後房間可能已經清掉）。
    */
-  private async savePracticeHistory(session: PracticeSession, room: Room, unfinished?: { reason: PracticeUnfinishedReason }): Promise<void> {
+  private async savePracticeHistory(
+    session: PracticeSession,
+    room: Room,
+    unfinished?: { reason: PracticeUnfinishedReason },
+    explainsReady?: Promise<void>,
+    pre?: PracticeHistoryPre,
+  ): Promise<void> {
     const store = this.practiceHistory;
     if (!store || !session.historyToken) return;
     try {
       const at = Date.now();
-      const seats = this.practiceSeats(room);
-      const record = buildPracticeGameRecord({ room, session, seats, ...(unfinished ? { unfinished: { ...unfinished, at } } : {}) });
-      if (session.duo) record.duo = this.duoSummaryFor(session, room, session.ownerId);
-      // 雙人瓦：對方也有一份（局號 = 房間 id + -B；座位、回報是他自己的）。
+      const seats = pre?.seats ?? this.practiceSeats(room);
       const duo = session.duo;
+      const ownerDuo = duo ? (pre ? pre.ownerDuo : this.duoSummaryFor(session, room, session.ownerId)) : undefined;
+      const guestDuo = duo?.guestHistoryToken ? (pre ? pre.guestDuo : this.duoSummaryFor(session, room, duo.guestId)) : undefined;
+      let roomAt = room;
+      let sessionAt = session;
+      if (explainsReady) {
+        // 還有理由在算、房間接著就清掉：先拍下現在的房間和紀錄（決策那幾筆是同一批物件，理由算完就補在上面），算完再建紀錄。
+        roomAt = JSON.parse(JSON.stringify(room)) as Room;
+        sessionAt = {
+          ...session,
+          entries: [...session.entries],
+          flaggedEntryIds: new Set(session.flaggedEntryIds),
+          duo: duo ? { ...duo, guestFlagged: [...duo.guestFlagged] } : duo,
+        };
+        await explainsReady;
+      }
+      // 關機中（理由停掉、不等了）：還空著的寫明「來不及算」，不存成空白（佇列已經停掉、沒有等到理由的也一樣）。
+      if (this.practiceEndNow) sessionAt = withLostReasons(sessionAt);
+      const record = buildPracticeGameRecord({ room: roomAt, session: sessionAt, seats, ...(unfinished ? { unfinished: { ...unfinished, at } } : {}) });
+      if (duo) record.duo = ownerDuo;
+      // 雙人瓦：對方也有一份（局號 = 房間 id + -B；座位、回報是他自己的）。
       let guestRecord: PracticeGameRecord | null = null;
-      if (duo?.guestHistoryToken) {
+      const guestDuoState = sessionAt.duo;
+      if (guestDuoState?.guestHistoryToken) {
         guestRecord = buildPracticeGameRecord({
-          room,
-          session: { ...session, roomId: `${session.roomId}${DUO_GUEST_GAME_SUFFIX}`, ownerId: duo.guestId, flaggedEntryIds: new Set(duo.guestFlagged), exploit: null },
+          room: roomAt,
+          session: {
+            ...sessionAt,
+            roomId: `${session.roomId}${DUO_GUEST_GAME_SUFFIX}`,
+            ownerId: guestDuoState.guestId,
+            flaggedEntryIds: new Set(guestDuoState.guestFlagged),
+            exploit: null,
+          },
           seats,
           ...(unfinished ? { unfinished: { ...unfinished, at } } : {}),
         });
-        guestRecord.duo = this.duoSummaryFor(session, room, duo.guestId);
+        guestRecord.duo = guestDuo;
       }
       const ok = await store.save({
         record,
@@ -4510,17 +4807,27 @@ export class GameServer implements LiveSnapshotHost {
     if ((room.voteHistory ?? []).length === 0) return;
     session.historyToken ??= newPracticeHistoryToken();
     if (session.duo) session.duo.guestHistoryToken ??= newPracticeHistoryToken();
-    void this.savePracticeHistory(session, room, { reason });
+    // 還在排隊的理由從這一房拿出來，房間清掉之後照樣分段算完，再存（不在這裡一口氣算）。
+    const jobs = this.practiceExplains.take(roomId);
+    // （有人正在等這一房的理由時 take 拿不到，等同一個 flush。）
+    const ready = jobs.length > 0
+      ? this.practiceExplains.runDetached(jobs)
+      : this.practiceExplains.isFlushing(roomId) ? this.practiceExplains.flush(roomId) : undefined;
+    // 理由算完才存（可能拖好幾秒）：記下來，關機時等它寫完（finishPracticeEndSavesNow），不然程序先結束這一局就沒存到。
+    const save = this.savePracticeHistory(session, room, { reason }, ready);
+    this.practiceUnfinishedSaves.add(save);
+    void save.finally(() => { this.practiceUnfinishedSaves.delete(save); });
   }
 
   /** 局後回報／回饋改了狀態：1.5 秒後寫回「我的練習局」（同一局合併成一次）。 */
-  private schedulePracticeHistorySync(roomId: string): void {
+  private schedulePracticeHistorySync(roomId: string, known?: PracticeSession): void {
     if (!this.practiceHistory) return;
     const old = this.practiceHistorySyncTimers.get(roomId);
     if (old) clearTimeout(old);
     const timer = setTimeout(() => {
       this.practiceHistorySyncTimers.delete(roomId);
-      const session = this.practice.get(roomId);
+      // 呼叫端在 await 之前拿到的紀錄（await 的時候房間可能已經清掉、清房間時的寫回已經做過）。
+      const session = this.practice.get(roomId) ?? known;
       if (session) void this.syncPracticeHistory(session);
     }, 1500);
     timer.unref?.();
@@ -4531,6 +4838,8 @@ export class GameServer implements LiveSnapshotHost {
   private async syncPracticeHistory(session: PracticeSession): Promise<void> {
     const pending = this.practiceHistorySyncTimers.get(session.roomId);
     if (pending) { clearTimeout(pending); this.practiceHistorySyncTimers.delete(session.roomId); }
+    // 局後的整局存檔還沒寫（理由還在補）→ 先等它寫好，不然這裡改的是還不存在的紀錄、或被之後的整局存檔蓋掉。
+    await this.awaitPracticeEndSave(session.roomId);
     if (!this.practiceHistory || !session.historyToken || session.endedAt === null) return;
     const flagged = [...session.flaggedEntryIds];
     const exploit = session.exploit ? { ...session.exploit, flags: [...session.exploit.flags], pending: null } : null;
@@ -4561,9 +4870,18 @@ export class GameServer implements LiveSnapshotHost {
     return { ...base, enabled: true, ...(key ? { key } : {}), ...(stored ? { stored: true } : {}) };
   }
 
-  private buildPracticePayload(roomId: string, room: Room, viewer?: string): PracticeTracePayload {
-    const session = this.practice.get(roomId);
-    const seats = this.practiceSeats(room);
+  /**
+   * 呼叫端先 `await this.practiceExplains.flush(roomId)`（理由都補完）。
+   * `known`：呼叫端在 await 之前拿到的紀錄、座位（局後：房間可能已經清掉，練習紀錄和 botKnights 都讀不到了）。
+   */
+  private buildPracticePayload(
+    roomId: string,
+    room: Room,
+    viewer?: string,
+    known?: { session: PracticeSession; seats: PracticeTracePayload['seats'] },
+  ): PracticeTracePayload {
+    const session = known?.session ?? this.practice.get(roomId);
+    const seats = known?.seats ?? this.practiceSeats(room);
     // 雙人瓦：看的人是誰（房主或對方），座位、回報、讀取碼都是他自己的。
     const me = session && viewer && practiceHumans(session).includes(viewer) ? viewer : session?.ownerId;
     const isGuest = !!session?.duo && me === session.duo.guestId;
@@ -4580,7 +4898,7 @@ export class GameServer implements LiveSnapshotHost {
       entries: session ? [...session.entries] : [],
       canFlag: this.practiceSink !== null,
       flagUnavailableReason: this.practiceSink ? undefined : practiceReportUnavailableReason(this.practiceSinkStatus),
-      flagsLeft: this.practice.flagsLeft(roomId, me),
+      flagsLeft: session ? Math.max(0, PRACTICE_LIMITS.maxFlagsPerRoom - flagged.length) : 0,
       flaggedEntryIds: flagged,
       exploitAsk: {
         enabled: this.practiceExploitSink !== null && isPracticeExploitAskEnabled() && !session?.duo,
@@ -4699,18 +5017,21 @@ export class GameServer implements LiveSnapshotHost {
   ): Promise<void> {
     let roomId = '';
     let changed = false;
+    let liveSession: PracticeSession | undefined;
     const reply = (res: PracticeExploitAskResult): void => {
       if (ack) ack(res);
-      // 回答、略過、追問改了狀態 → 寫回「我的練習局」。
-      if (res.ok && changed) this.schedulePracticeHistorySync(roomId);
+      // 回答、略過、追問改了狀態 → 寫回「我的練習局」。寫之前要等理由補完，這段時間房間可能被清掉：用一開始拿到的紀錄。
+      if (res.ok && changed) this.schedulePracticeHistorySync(roomId, liveSession);
     };
     try {
       const obj = rawPayload && typeof rawPayload === 'object' ? rawPayload as Record<string, unknown> : {};
       roomId = typeof obj.roomId === 'string' ? obj.roomId : '';
       const uid = (socket.data.user as User | undefined)?.uid;
       const session = this.practice.get(roomId);
-      // 房間已經清掉（「我的練習局」裡打開的舊局）→ 從存下來的紀錄回饋。
+      liveSession = session;
+      // 房間已經清掉（「我的練習局」裡打開的舊局）→ 從存下來的紀錄回饋（局後的整局存檔還沒寫好就先等它）。
       if (!session && this.practiceHistory) {
+        await this.awaitPracticeEndSave(roomId);
         await this.handleStoredPracticeExploitAsk(this.historyOwnerUid(socket), obj, reply);
         return;
       }
@@ -4881,24 +5202,28 @@ export class GameServer implements LiveSnapshotHost {
   }
 
   /** 等追問的那一則照現況寫掉（追問沒答）。從不丟錯。 */
-  private async flushPracticeExploitPending(session: PracticeSession): Promise<void> {
+  private async flushPracticeExploitPending(session: PracticeSession, opts: { late?: boolean } = {}): Promise<void> {
     const pending = session.exploit?.pending;
     if (!session.exploit || !pending) return;
     session.exploit.pending = null;
-    await this.writePracticeExploitRow(session, { ...pending, followUpAnswer: '', status: 'answered' });
+    await this.writePracticeExploitRow(session, { ...pending, followUpAnswer: '', status: 'answered' }, opts);
   }
 
   /**
    * 寫一列「練習被針對」（有內容的列連同那局的決策紀錄），成功後有內容的也貼管理員頻道。
    * 這局還沒有一列帶自動標記時，這一列帶上（之後清房間就不用再寫「沒回答」）。從不丟錯。
+   * `late`（關機中也算）：不等理由補完，還空著的寫「來不及算」。
    */
   private async writePracticeExploitRow(
     session: Pick<PracticeSession, 'exploit' | 'entries' | 'exploitDecisionsWritten'>,
     answer: Pick<PracticeExploitRow, 'source' | 'choices' | 'text' | 'followUpQuestion' | 'followUpAnswer' | 'status'>,
+    opts: { late?: boolean } = {},
   ): Promise<boolean> {
     const st = session.exploit;
     const sink = this.practiceExploitSink;
     if (!st || !sink) return false;
+    const late = opts.late === true || this.practiceEndNow;
+    if (!late) await this.practiceExplains.flush(st.base.traceId);
     const carriesFlags = !st.flagsRecorded;
     const row: PracticeExploitRow = {
       at: Date.now(),
@@ -4914,7 +5239,7 @@ export class GameServer implements LiveSnapshotHost {
     if (withDecisions) session.exploitDecisionsWritten = true;
     const counter = getPracticeExploitAskCounter();
     try {
-      await sink.appendExploit(row, withDecisions ? [...session.entries] : []);
+      await sink.appendExploit(row, withDecisions ? (late || this.practiceEndNow ? lostReasonEntries(session.entries) : [...session.entries]) : []);
       counter.noteSaved(true);
     } catch (error) {
       counter.noteSaved(false);
@@ -4967,6 +5292,10 @@ export class GameServer implements LiveSnapshotHost {
       if (!this.isPracticeRoom(room.id)) return null;
       const player = room.players[botId];
       if (!player?.role || (player.team !== 'good' && player.team !== 'evil')) return null;
+      // 理由（重算引擎、白話的「拿掉一件事重算」）很花 CPU：不在機器人出手的路上算，留到空檔（practiceExplains）。
+      // 觀察跟房間共用紀錄陣列，所以先複製一份當下的；複製不了就照舊當場算。
+      const snap = snapshotObservation(obs);
+      const src = snap ?? obs;
       const seatOf = (id: string): number => obs.allPlayerIds.indexOf(id) + 1;
       const seatsZh = (ids: readonly string[]): string =>
         ids.map(seatOf).sort((a, b) => a - b).map((n) => (n === 10 ? '0' : String(n))).join('、') + '家';
@@ -4981,50 +5310,69 @@ export class GameServer implements LiveSnapshotHost {
           attempt = proposalsSoFar + 1;
           action = `派隊 ${seatsZh(input.teamIds)}`;
           detail = { team: input.teamIds.map(seatOf).sort((a, b) => a - b) };
-          explain = (): DecisionExplanation => explainTeamProposal(obs, input.teamIds, input.agent);
+          explain = (): DecisionExplanation => explainTeamProposal(src, [...input.teamIds], input.agent);
           break;
         case 'team_vote':
           attempt = proposalsSoFar + 1;
           action = input.vote ? '贊成' : '反對';
           detail = { vote: input.vote, team: (obs.proposedTeam ?? []).map(seatOf).sort((a, b) => a - b) };
-          explain = (): DecisionExplanation => explainTeamVote(obs, input.vote, input.agent);
+          explain = (): DecisionExplanation => explainTeamVote(src, input.vote, input.agent);
           break;
         case 'quest_card':
           action = input.card === 'fail' ? '出失敗' : '出成功';
           detail = { card: input.card };
-          explain = (): DecisionExplanation => explainQuestCard(obs, input.card, input.agent);
+          explain = (): DecisionExplanation => explainQuestCard(src, input.card, input.agent);
           break;
         case 'lake_target':
           action = `湖 ${seatLabelZh(seatOf(input.targetId))}`;
           detail = { target: seatOf(input.targetId) };
-          explain = (): DecisionExplanation => explainLakeTarget(obs, input.targetId, input.eligible);
+          explain = (): DecisionExplanation => explainLakeTarget(src, input.targetId, [...input.eligible]);
           break;
         case 'lake_declare':
           action = input.claim === null
             ? `不公開 ${seatLabelZh(seatOf(input.targetId))} 的湖中結果`
             : `宣告 ${seatLabelZh(seatOf(input.targetId))} 是${input.claim === 'good' ? '好人' : '壞人'}`;
           detail = { target: seatOf(input.targetId), claim: input.claim, actual: input.actual };
-          explain = (): DecisionExplanation => explainLakeClaim(obs, input.targetId, input.actual, input.claim);
+          explain = (): DecisionExplanation => explainLakeClaim(src, input.targetId, input.actual, input.claim);
           break;
         case 'assassinate':
           action = `刺殺 ${seatLabelZh(seatOf(input.targetId))}`;
           detail = { target: seatOf(input.targetId) };
-          explain = (): DecisionExplanation => explainAssassination(obs, input.targetId, input.agent);
+          explain = (): DecisionExplanation => explainAssassination(src, input.targetId, input.agent);
           break;
-      }
-      let ex: DecisionExplanation;
-      try {
-        ex = explain();
-      } catch {
-        ex = { reason: '（理由產生失敗）', suspects: [] };
       }
       const fallbackNote = input.source === 'fallback'
         ? '（AI 沒有給出可用的決定，改用備援規則）'
         : input.source === 'auto' ? '（刺客超過 5 分鐘未選擇，伺服器照 AI 建議自動代刺，不是玩家自己的決定）' : '';
       // 發言狀態影響行為：開了這個附加功能、心情不是平常 → 理由前面標出來（「心情：被罵了，打得比較隨便」）。
+      // 心情是出手當下的狀態，所以在這裡讀，不等到算理由的時候。
       const moodAgent = this.botAgents.get(botId);
       const moodNote = moodAgent instanceof KnightAgent ? moodAgent.chatMoodNote(obs.currentRound, (id) => seatsZh([id])) ?? '' : '';
-      return {
+      const reasonFields = (): PracticeReasonFields => {
+        let ex: DecisionExplanation;
+        try {
+          ex = explain();
+        } catch {
+          ex = { reason: '（理由產生失敗）', suspects: [] };
+        }
+        return {
+          reason: `${fallbackNote}${moodNote}${ex.reason}`,
+          rule: ex.rule,
+          suspectsLabel: ex.suspectsLabel,
+          suspects: ex.suspects,
+          suspectsNote: ex.suspectsNote,
+          knowledge: ex.knowledge,
+          // 白話理由（explainPlain.ts）：備援規則代打時不說成 AI 自己的判斷；自動代刺標明不是玩家自己的決定；
+          // 心情不是平常時標在「所以」前面。
+          ...(ex.plain ? {
+            plain: input.source === 'fallback'
+              ? { ...ex.plain, choice: `${plainFallback()}（${action}）` }
+              : input.source === 'auto' ? { ...ex.plain, choice: `${fallbackNote}${ex.plain.choice}` }
+              : moodNote ? { ...ex.plain, choice: `${moodNote}${ex.plain.choice}` } : ex.plain,
+          } : {}),
+        };
+      };
+      const head = {
         round: obs.currentRound,
         attempt,
         kind,
@@ -5033,22 +5381,17 @@ export class GameServer implements LiveSnapshotHost {
         botTeam: player.team,
         action,
         detail,
-        reason: `${fallbackNote}${moodNote}${ex.reason}`,
-        rule: ex.rule,
-        suspectsLabel: ex.suspectsLabel,
-        suspects: ex.suspects,
-        suspectsNote: ex.suspectsNote,
-        knowledge: ex.knowledge,
-        // 白話理由（explainPlain.ts）：備援規則代打時不說成 AI 自己的判斷；自動代刺標明不是玩家自己的決定；
-        // 心情不是平常時標在「所以」前面。
-        ...(ex.plain ? {
-          plain: input.source === 'fallback'
-            ? { ...ex.plain, choice: `${plainFallback()}（${action}）` }
-            : input.source === 'auto' ? { ...ex.plain, choice: `${fallbackNote}${ex.plain.choice}` }
-            : moodNote ? { ...ex.plain, choice: `${moodNote}${ex.plain.choice}` } : ex.plain,
-        } : {}),
         source: input.source,
       };
+      if (!snap) return { ...head, ...reasonFields() };
+      // 先存一筆沒有理由的（記下來之後排進空檔算，局後回顧、存檔、回報前一定補完：practiceExplains.flush）。
+      const entry: Omit<PracticeTraceEntry, 'id' | 'at'> = { ...head, reason: '' };
+      // 好人派隊、投票的白話要「拿掉一件事重算」（最花時間的部分）：先分段算在同一份觀察上，最後 fill 直接用。
+      const steps: Iterator<void> = input.kind === 'team_propose' || input.kind === 'team_vote'
+        ? explainEvidenceSteps(snap, input.agent)
+        : [][Symbol.iterator]();
+      this.practiceExplainPending.set(entry, { steps, fill: reasonFields });
+      return entry;
     } catch (err) {
       console.warn('[practice] could not build a trace entry:', err instanceof Error ? err.message : 'unknown');
       return null;
@@ -5057,7 +5400,12 @@ export class GameServer implements LiveSnapshotHost {
 
   /** Store a prepared trace entry once the engine accepted the decision. */
   private commitPracticeTrace(roomId: string, entry: Omit<PracticeTraceEntry, 'id' | 'at'> | null): void {
-    if (entry) this.practice.record(roomId, entry);
+    if (!entry) return;
+    const full = this.practice.record(roomId, entry);
+    const work = this.practiceExplainPending.get(entry);
+    if (!full || !work) return;
+    this.practiceExplainPending.delete(entry);
+    this.practiceExplains.push({ roomId, steps: work.steps, run: () => { Object.assign(full, work.fill()); } });
   }
 
   /** Remove a practice room completely (engine timers, bots, session, room). */
@@ -5065,6 +5413,8 @@ export class GameServer implements LiveSnapshotHost {
     const session = this.practice.get(roomId);
     // 還沒打完 → 先存一筆「未完成」（要在下面清房間之前；紀錄同步建好）。
     this.saveUnfinishedPracticeGame(roomId, reason);
+    // 存完（或不用存）之後，這一房還在排隊的理由沒有人會看了：丟掉（有人正在等的不丟）。
+    this.practiceExplains.drop(roomId);
     // 練習局「被針對」：還在等追問的照現況寫；被自動標記、玩家沒回答也沒略過 → 清掉前寫一列（不等它寫完）。
     if (session?.exploit) {
       const st = session.exploit;

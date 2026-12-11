@@ -16,7 +16,7 @@ import {
   explainTeamVote,
   type DecisionExplanation,
 } from '../ai/explain';
-import { plainRuleText, plainSeat, plainSeats, plainTeamSteps, leanTxt, chengTxt, plainFallback } from '../ai/explainPlain';
+import { plainRuleText, plainSeat, plainSeats, plainTeamSteps, leanTxt, chengTxt, plainFallback, plainReadRed } from '../ai/explainPlain';
 import { HeuristicAgent } from '../ai/HeuristicAgent';
 import { DEFAULT_AGENT_TUNING } from '../ai/AgentTuning';
 import type { PlayerObservation } from '../ai/types';
@@ -116,10 +116,11 @@ describe('白話理由：每種決策都有', () => {
     expect(ex.plain!.know).toContain('它不在隊上');
   });
 
-  it('好人看各家：說最懷疑誰、為什麼（出過失敗的任務、外白）', () => {
+  it('好人看各家：說最懷疑誰、為什麼（推動那個判斷的那件事），不貼「偏壞／偏好」的標籤', () => {
     const ex = explainTeamVote(obs({}), false, agentFor('s1'));
-    expect(ex.plain!.read).toMatch(/它最懷疑 [0-9、]+家（(偏壞|中立|鐵壞)）/);
-    expect(ex.plain!.read).toMatch(/出過第 1 局失敗的任務|不在隊上卻贊成（外白）/);
+    expect(ex.plain!.read).toMatch(/它最懷疑 [0-9、]+家：/);
+    expect(ex.plain!.read).toContain('2家 在第 1 局任務 256 的隊上（失敗，1 張失敗）');
+    expect(ex.plain!.read).not.toMatch(/鐵好|偏好|中立|偏壞|鐵壞/);
   });
 
   it('紅方任務牌：說隊上看得到幾個隊友、這局要幾張失敗', () => {
@@ -201,6 +202,16 @@ describe('白話的小工具', () => {
   it('派隊摘要：評分最高的隊那一段不算調整步驟', () => {
     expect(plainTeamSteps('team_select → team [s6,s2,s9] (score=0.378)').unknown).toBe(0);
     expect(plainTeamSteps('team_select → team [s6,s2,s9] (score=0.378)').steps).toEqual([]);
+  });
+
+  it('每一家的理由照座位順序寫，跟前面列的「4、7家」一樣（排名同分時名單和理由不會錯開）', () => {
+    const o = obs({});
+    // 排名裡 7家 在 4家 前面（同分），10 號位也同分：寫出來要是 4、7、0家，理由也照 4、7、0 的順序。
+    const ranked = [{ id: 's10', score: 0.9 }, { id: 's7', score: 0.9 }, { id: 's4', score: 0.9 }, { id: 's2', score: 0.1 }, { id: 's3', score: 0.05 }];
+    const t = plainReadRed(o, ranked, '', (id, up) => (up ? `理由${id}` : null));
+    expect(t).toContain('它最懷疑 4、7、0家：');
+    expect(t.indexOf('4家 理由s4')).toBeLessThan(t.indexOf('7家 理由s7'));
+    expect(t.indexOf('7家 理由s7')).toBeLessThan(t.indexOf('0家 理由s10'));
   });
 
   it('預設動作有自己的說法', () => {
