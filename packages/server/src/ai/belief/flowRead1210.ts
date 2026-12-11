@@ -45,25 +45,31 @@ export const EDWARD_FLOW_1210: Readonly<Record<FlowTerm1210, number>> = {
   opposed: 0.3, stack: 0.6, stackNarrow: 0.6, pushedFail: 0.5, noGrounds: 0.5, taintPair: 0.35,
 };
 
-/** Edward 的邏輯（校正版的寫法、Edward 的值；舊寫法與變體 0）：測試拿來確認「照 Edward 的強度」時讀法和他的答案一致。 */
+/**
+ * Edward 的邏輯（校正版的寫法、Edward 的值；舊寫法與變體 0）：測試拿來確認「照 Edward 的強度」時讀法和他的答案一致。
+ * taintPair 0：它和 taint 量的是同一件事（隊長帶了洗過我的人），兩個都開等於算兩次（第 2 輪審查 #6）。
+ */
 export const EDWARD_FLOW_1210_LOGIC: Readonly<Record<FlowTerm1210, number>> = {
-  ...EDWARD_FLOW_1210, quickAny: 0, ingratOld: 0, ingratExcl: 0, stackNarrow: 0,
+  ...EDWARD_FLOW_1210, quickAny: 0, ingratOld: 0, ingratExcl: 0, stackNarrow: 0, taintPair: 0,
 };
 
 /**
  * taintPair（2026-12-11 重新量，Edward「選過可疑者的隊長」「這不就明顯超前資訊嗎」）：隊長 L 帶了一個「這次提議之前就洗過我」
  * （對沒有我的隊投隊外白）的人 X → L 和 X 同一邊的世界加權（L 知道 X 是誰）。第 2 步的 taint 用了整個第 1–2 局的標記（含選人之後才投的白球）、
  * 而且只量「L 紅」，單看沒有訊號；改成「選之前就可疑」＋「同一邊」：同一個決策點裡比（Mantel–Haenszel）對數勝算比 0.20 [0.07, 0.38]
- * （常客局 0.23 [0.05, 0.43]）。疊在 AI 原本的後驗上的值見 scripts/flowSignals1211.ts 的輸出（文件「重新量」段）。Edward 叫它超前資訊，
- * 照指示不因為疊加後 ≈ 0 就歸零：用單看的強度（上限 Edward 的 taint 0.35）當忠臣視角的讀法。
+ * （常客局 0.23 [0.05, 0.43]）。
+ * 第 2 輪審查（Gemini #3）重新量：那 0.20 是「好人隊長帶誰都比較常和那個人同一邊」的一般同邊偏好（同一次提議裡帶沒洗過我的人：+0.20 [0.16, 0.26]），
+ * 不是洗過我的人特有的。同一次提議裡比（洗過我的人 帶 vs 不帶 − 沒洗過我的人 帶 vs 不帶）：−0.17 [−0.38, 0.12]（常客局 −0.10 [−0.47, 0.30]）；
+ * 疊在 AI 原本的後驗上（交互作用版 taintPairX）：−0.00 [−0.09, 0.09]（常客局 +0.05 [−0.06, 0.16]）；確定性只用那次提議之前的資訊。
+ * 區間都含 0 → 0（項目和程式留著；Edward 的值在 `EDWARD_FLOW_1210`）。Edward 的 Spot 答案不靠這一項。
  */
-export const TAINT_PAIR_1211 = 0.2;
+export const TAINT_PAIR_1211 = 0;
 
 /**
  * 現在用的強度（牌譜校正後，2026-12-11；見 `docs/ai/PERCIVAL_CALIBRATION.md`「第 2 步：牌譜校正」）。2245 局、11185 個決策點：
  * 疊在 AI 原本的後驗之上，每一項的最佳強度都在 0 附近或是負的（hostile −0.08 [−0.15, −0.01]、ingratitude −0.08 [−0.15, −0.01]，
  * 其他區間都含 0）——AI 原本的後驗已經讀到這些訊號，再加一次只會過度自信 → 全部 0（程式留著，Edward 的值在 `EDWARD_FLOW_1210`）。
- * 2026-12-11 重新量（Edward「這不就明顯超前資訊嗎」）：taintPair 用單看的強度（`TAINT_PAIR_1211`），其他照舊 0。
+ * 2026-12-11 重新量（Edward「這不就明顯超前資訊嗎」）：taintPair 第一版用單看的 0.2；第 2 輪審查照同一次提議的交互作用重量是 0（`TAINT_PAIR_1211`）。
  */
 export const FLOW_1210: Readonly<Record<FlowTerm1210, number>> = {
   hostile: 0, hostileOther: 0, quick: 0, quickAny: 0, taint: 0, ingratitude: 0, ingratOld: 0, ingratExcl: 0,

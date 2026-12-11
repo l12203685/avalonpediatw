@@ -11,6 +11,15 @@
  *       打對立的兩個隊長「一紅一藍」的比例，對照沒有打對立的相鄰兩個隊長。
  * 每一項報：單看（全部、只算有機會的、同一局內比）＋疊在 AI 原本的後驗上（條件 logit），以局為單位 bootstrap 95% 區間；全部局與常客局各一次。
  *
+ * 2026-12-11 第 2 輪審查（Gemini #3）的修正：
+ *   - taintPair 要和「同一次提議裡帶沒洗過我的人」比（交互作用）：好人隊長（尤其梅林）帶誰都比較常和那個人同一邊（一般的同邊偏好），
+ *     單看「帶了洗過我的人 → 同一邊」會把一般的同邊偏好算進來。新的量法：同一次提議（層）裡，洗過我的人 帶 vs 不帶 的同一邊勝算比，
+ *     減掉沒洗過我的人 帶 vs 不帶 的同一邊勝算比（兩個 MH 對數勝算比的差；以局為單位 bootstrap 這個差）。
+ *     疊在後驗上的版本 taintPairX：每次提議 Σ_帶的洗過我的人 [同一邊] − (帶的洗過我的人數 ÷ 帶的沒洗過我的人數) × Σ_帶的沒洗過我的人 [同一邊]。
+ *   - 確定性只用那次提議之前的資訊（「不確定」的篩選用那次提議當下的觀察，不再用第 3 局的；之前用第 3-1 局的確定性 = 看了第 1–2 局的任務結果）。
+ *     ingratitude 的標記是整段紀錄算的，篩選仍用第 3-1 局（記在文件）。
+ *   - 打對立：同一局所有兩兩配對（不只相鄰），疊在後驗上的版本 opposeAllC 減掉這一桌打對立的比例（整桌都打對立 = 0）。
+ *
  *   cd packages/server && npx tsx scripts/flowSignals1211.ts [--boot 200] [--regular ids.json] [--limit N]
  * 輸出只有合計數字（沒有玩家名字）。
  */
@@ -33,15 +42,15 @@ const BOOT = Number(arg('--boot') ?? 200);
 const LIMIT = Number(arg('--limit') ?? 0);
 
 /** 新的特徵（每個世界一個計數）。 */
-const TERMS = ['quickFix', 'taintFix', 'ingratRel', 'opposeXor', 'quickOld', 'taintOld', 'quickPair', 'taintPair'] as const;
+const TERMS = ['quickFix', 'taintFix', 'ingratRel', 'opposeXor', 'quickOld', 'taintOld', 'quickPair', 'taintPair', 'taintPairX', 'opposeAllC'] as const;
 type Term = (typeof TERMS)[number];
 const NT = TERMS.length;
 const TI = (t: Term): number => TERMS.indexOf(t);
 
 /** 單看的單位：一個隊長事件（或一對隊長）；red = 被量的那個人紅（打對立 = 兩個隊長一紅一藍）；opp = 有機會；marked = 有做。 */
-interface Ev { opp: boolean; marked: boolean; red: boolean }
-type Kind = 'quickFix' | 'quickOld' | 'quickPair' | 'taintFix' | 'taintOld' | 'taintPair' | 'ingratitude' | 'opposeXor';
-const KINDS: Kind[] = ['quickFix', 'quickOld', 'quickPair', 'taintFix', 'taintOld', 'taintPair', 'ingratitude', 'opposeXor'];
+interface Ev { opp: boolean; marked: boolean; red: boolean; /** 層（同一個決策點裡再分；沒有 = 整個決策點一層）。 */ s?: number }
+type Kind = 'quickFix' | 'quickOld' | 'quickPair' | 'taintFix' | 'taintOld' | 'taintPair' | 'ingratitude' | 'opposeXor' | 'opposeAll' | 'pickSameT' | 'pickSameU';
+const KINDS: Kind[] = ['quickFix', 'quickOld', 'quickPair', 'taintFix', 'taintOld', 'taintPair', 'ingratitude', 'opposeXor', 'opposeAll', 'pickSameT', 'pickSameU'];
 
 interface Point { game: number; regular: boolean; wts: Float64Array; F: Float32Array; nW: number; truth: number }
 interface GameEv { regular: boolean; byPoint: Record<Kind, Ev[]>[] }
@@ -49,12 +58,14 @@ interface GameEv { regular: boolean; byPoint: Record<Kind, Ev[]>[] }
 const outsideWhites = (v: VoteRecord): string[] => Object.entries(v.votes ?? {}).filter(([id, yes]) => yes && id !== v.leader && !v.team.includes(id)).map(([id]) => id);
 
 /** 一個決策點的事件與每個世界的特徵。 */
-function analyse(obs: PlayerObservation, unsure: (id: string) => boolean, red: (id: string) => boolean): { ev: Record<Kind, Ev[]>; feats: (worlds: readonly number[], bitOf: (id: string) => number) => number[][] } {
+function analyse(obs: PlayerObservation, unsureAt: (k: number) => (id: string) => boolean, unsure: (id: string) => boolean, red: (id: string) => boolean): { ev: Record<Kind, Ev[]>; feats: (worlds: readonly number[], bitOf: (id: string) => number) => number[][] } {
   const me = obs.myPlayerId;
   const vh = flowRecords1210(obs);
   const all = obs.voteHistory ?? [];
   const m = flowMarks1210(obs);
-  const ev: Record<Kind, Ev[]> = { quickFix: [], quickOld: [], quickPair: [], taintFix: [], taintOld: [], taintPair: [], ingratitude: [], opposeXor: [] };
+  const ev: Record<Kind, Ev[]> = { quickFix: [], quickOld: [], quickPair: [], taintFix: [], taintOld: [], taintPair: [], ingratitude: [], opposeXor: [], opposeAll: [], pickSameT: [], pickSameU: [] };
+  const taintX: { L: string; pt: string[]; pu: string[] }[] = [];
+  const allPairs: { a: string; o: string; opposed: boolean }[] = [];
   const quickFix: string[] = [];
   const quickPairs: [string, string][] = [];
   const taintPairs: [string, string][] = [];
@@ -66,6 +77,7 @@ function analyse(obs: PlayerObservation, unsure: (id: string) => boolean, red: (
   // quick：緊接的上一筆。新版：同一局、上一筆被否決、非強制；機會 = 上一筆有可以帶的隊外白（不是我、不是這個隊長）。
   all.forEach((v, j) => {
     if (j === 0 || v.leader === me || v.round > 2 || v.attempt >= 5) return;
+    const unsure = unsureAt(j);
     const prev = all[j - 1];
     if (prev.attempt >= 5) return;
     const w = outsideWhites(prev).filter((id) => id !== me && id !== v.leader);
@@ -82,8 +94,20 @@ function analyse(obs: PlayerObservation, unsure: (id: string) => boolean, red: (
   // taint：新版只算這次提議之前就洗過我（對沒有我的隊投隊外白）的人；機會 = 之前有這種人（不是我、不是隊長）。
   const hostileBefore = new Set<string>();
   vh.forEach((v) => {
+    const k = all.indexOf(v);
+    const unsure = unsureAt(k);
     if (v.leader !== me) {
       const n = v.team.filter((id) => id !== v.leader && hostileBefore.has(id)).length;
+      // 交互作用：同一次提議（層 = k）裡，洗過我的人（T）和沒洗過我的人（U）各自 帶 vs 不帶 → 和隊長同一邊。
+      if (unsure(v.leader) && hostileBefore.size > 0) {
+        const cands = obs.allPlayerIds.filter((id) => id !== me && id !== v.leader && unsure(id));
+        for (const y of cands) (hostileBefore.has(y) ? ev.pickSameT : ev.pickSameU).push({ opp: true, marked: v.team.includes(y), red: red(v.leader) === red(y), s: k });
+      }
+      {
+        const pt = v.team.filter((id) => id !== v.leader && id !== me && hostileBefore.has(id));
+        const pu = v.team.filter((id) => id !== v.leader && id !== me && !hostileBefore.has(id));
+        if (pt.length > 0 && pu.length > 0) taintX.push({ L: v.leader, pt, pu });
+      }
       const cand = [...hostileBefore].filter((id) => id !== v.leader);
       if (unsure(v.leader) && cand.length > 0) ev.taintFix.push({ opp: true, marked: n > 0, red: red(v.leader) });
       for (const x of cand) if (v.team.includes(x)) taintPairs.push([v.leader, x]);
@@ -102,17 +126,31 @@ function analyse(obs: PlayerObservation, unsure: (id: string) => boolean, red: (
     ingrat.push({ B, marked: ingrSet.has(B) });
   }
   // 打對立：同一局相鄰兩筆非強制提議，兩個隊長都不是我、不同人；對立 = 兩隊完全不重疊。量「一紅一藍」。
+  // 「不確定」用後面那次提議當下的確定性（那時候看得到的資訊）。
   for (let j = 1; j < vh.length; j++) {
     const a = vh[j - 1];
     const o = vh[j];
     if (a.round !== o.round || a.leader === o.leader || a.leader === me || o.leader === me) continue;
     const opposed = !a.team.some((id) => o.team.includes(id));
-    if (unsure(a.leader) && unsure(o.leader)) ev.opposeXor.push({ opp: true, marked: opposed, red: red(a.leader) !== red(o.leader) });
+    const un = unsureAt(all.indexOf(o));
+    if (un(a.leader) && un(o.leader)) ev.opposeXor.push({ opp: true, marked: opposed, red: red(a.leader) !== red(o.leader) });
     oppPairs.push({ a: a.leader, o: o.leader, opposed });
+  }
+  // 第 2 輪：同一局所有兩兩配對（不只相鄰；例如 5 家和前面的 1–4 家都打對立）。
+  for (let j = 0; j < vh.length; j++) for (let i = 0; i < j; i++) {
+    const a = vh[i];
+    const o = vh[j];
+    if (a.round !== o.round || a.leader === o.leader || a.leader === me || o.leader === me) continue;
+    const opposed = !a.team.some((id) => o.team.includes(id));
+    const un = unsureAt(all.indexOf(o));
+    if (un(a.leader) && un(o.leader)) ev.opposeAll.push({ opp: true, marked: opposed, red: red(a.leader) !== red(o.leader) });
+    allPairs.push({ a: a.leader, o: o.leader, opposed });
   }
   const feats = (worlds: readonly number[], bitOf: (id: string) => number): number[][] => {
     // ingratRel：(有做 − 這一局有機會的人裡做的比例) × [B 紅]。
     const rate = ingrat.length > 0 ? ingrat.filter((x) => x.marked).length / ingrat.length : 0;
+    // opposeAllC：這一桌（這個決策點）打對立的比例。
+    const oRate = allPairs.length > 0 ? allPairs.filter((x) => x.opposed).length / allPairs.length : 0;
     return worlds.map((w) => {
       const r = (id: string): boolean => (w & bitOf(id)) !== 0;
       let qf = 0; for (const L of quickFix) if (r(L)) qf++;
@@ -123,7 +161,14 @@ function analyse(obs: PlayerObservation, unsure: (id: string) => boolean, red: (
       let ox = 0; for (const x of oppPairs) if (x.opposed && r(x.a) !== r(x.o)) ox++;
       let qp = 0; for (const [l, x] of quickPairs) if (r(l) === r(x)) qp++;
       let tp = 0; for (const [l, x] of taintPairs) if (r(l) === r(x)) tp++;
-      return [qf, tf, ir, ox, qo, to, qp, tp];
+      let tx = 0;
+      for (const x of taintX) {
+        let st = 0; for (const id of x.pt) if (r(x.L) === r(id)) st++;
+        let su = 0; for (const id of x.pu) if (r(x.L) === r(id)) su++;
+        tx += st - (x.pt.length / x.pu.length) * su;
+      }
+      let oc = 0; for (const x of allPairs) if (r(x.a) !== r(x.o)) oc += (x.opposed ? 1 : 0) - oRate;
+      return [qf, tf, ir, ox, qo, to, qp, tp, tx, oc];
     });
   };
   return { ev, feats };
@@ -158,7 +203,18 @@ function main(): void {
       const thumbs = role === 'percival' ? obs.knownWizards ?? [] : [];
       const cert = buildCertainty(obs);
       const unsure = (id: string): boolean => id !== me && !thumbs.includes(id) && !cert.isCertRed(id) && !cert.isCertGood(id);
-      const a = analyse(obs, unsure, red);
+      // 第 2 輪：每一次提議當下（那次提議之前）的確定性。
+      const atCache = new Map<number, (id: string) => boolean>();
+      const unsureAt = (k: number): ((id: string) => boolean) => {
+        let f = atCache.get(k);
+        if (!f) {
+          const c = buildCertainty({ ...hideLobbyOrder(buildReplayObservation(g, seat, { kind: 'team_select', proposal: k })), seatTeam: 'good' } as PlayerObservation);
+          f = (id: string): boolean => id !== me && !thumbs.includes(id) && !c.isCertRed(id) && !c.isCertGood(id);
+          atCache.set(k, f);
+        }
+        return f;
+      };
+      const a = analyse(obs, unsureAt, unsure, red);
       ge.byPoint.push(a.ev);
       const p = bayesWorlds(obs, off);
       if (p.worlds.length === 0) continue;
@@ -185,6 +241,16 @@ function main(): void {
     const gsel = gameEv.map((g, i) => [g, i] as const).filter(([g]) => subset === 'all' || g.regular).map(([, i]) => i);
     if (gsel.length === 0) continue;
     const boots = Array.from({ length: BOOT }, () => gsel.map(() => gsel[Math.floor(rnd() * gsel.length)]));
+    // MH：每一層（決策點；有 s 的再照 s 分）a=有做紅、b=有做藍、c=沒做紅、d=沒做藍。
+    const mhOf = (ix: number[], k: Kind): number => {
+      let num = 0; let den = 0;
+      for (const gi of ix) for (const pt of gameEv[gi].byPoint) {
+        const strata = new Map<number, number[]>();
+        for (const e of pt[k]) { if (!e.opp) continue; const key = e.s ?? -1; const c = strata.get(key) ?? [0, 0, 0, 0]; c[(e.marked ? 0 : 2) + (e.red ? 0 : 1)]++; strata.set(key, c); }
+        for (const c of strata.values()) { const n = c[0] + c[1] + c[2] + c[3]; if (n < 2) continue; num += (c[0] * c[3]) / n; den += (c[1] * c[2]) / n; }
+      }
+      return den > 0 && num > 0 ? Math.log(num / den) : NaN;
+    };
     console.log(`\n## Marginal — ${subset} (${gsel.length} games)`);
     console.log('| term | raw: marked red% / others red%, log OR [95%] | opportunity only: n, log OR [95%] | within the same decision point (MH, table-relative): log OR [95%] |');
     console.log('|---|---|---|---|');
@@ -192,7 +258,7 @@ function main(): void {
       const raw = (ix: number[]): number => { const c = [0, 0, 0, 0]; for (const gi of ix) for (const pt of gameEv[gi].byPoint) for (const e of pt[k]) c[(e.marked ? 0 : 2) + (e.red ? 0 : 1)]++; return Math.log(((c[0] + 0.5) * (c[3] + 0.5)) / ((c[1] + 0.5) * (c[2] + 0.5))); };
       const opp = (ix: number[]): number => { const c = [0, 0, 0, 0]; for (const gi of ix) for (const pt of gameEv[gi].byPoint) for (const e of pt[k]) if (e.opp) c[(e.marked ? 0 : 2) + (e.red ? 0 : 1)]++; return Math.log(((c[0] + 0.5) * (c[3] + 0.5)) / ((c[1] + 0.5) * (c[2] + 0.5))); };
       // MH：每個決策點一層；層裡 a=有做紅、b=有做藍、c=沒做紅、d=沒做藍。
-      const mh = (ix: number[]): number => { let num = 0; let den = 0; for (const gi of ix) for (const pt of gameEv[gi].byPoint) { const c = [0, 0, 0, 0]; for (const e of pt[k]) if (e.opp) c[(e.marked ? 0 : 2) + (e.red ? 0 : 1)]++; const n = c[0] + c[1] + c[2] + c[3]; if (n < 2) continue; num += (c[0] * c[3]) / n; den += (c[1] * c[2]) / n; } return den > 0 && num > 0 ? Math.log(num / den) : NaN; };
+      const mh = (ix: number[]): number => mhOf(ix, k);
       const cnt = ((): number[] => { const c = [0, 0, 0, 0]; for (const gi of gsel) for (const pt of gameEv[gi].byPoint) for (const e of pt[k]) c[(e.marked ? 0 : 2) + (e.red ? 0 : 1)]++; return c; })();
       const nOpp = ((): number[] => { let n = 0; let mk = 0; for (const gi of gsel) for (const pt of gameEv[gi].byPoint) for (const e of pt[k]) if (e.opp) { n++; if (e.marked) mk++; } return [n, mk]; })();
       const pct = (r: number, n: number): string => (n > 0 ? `${((100 * r) / n).toFixed(1)}%` : '—');
@@ -200,6 +266,13 @@ function main(): void {
       const [ol, oh] = ci(boots.map(opp));
       const [ml, mh2] = ci(boots.map(mh));
       console.log(`| ${k} | ${pct(cnt[0], cnt[0] + cnt[1])} (n ${cnt[0] + cnt[1]}) / ${pct(cnt[2], cnt[2] + cnt[3])}, ${f2(raw(gsel))} [${f2(rl)}, ${f2(rh)}] | ${nOpp[0]} (did ${nOpp[1]}), ${f2(opp(gsel))} [${f2(ol)}, ${f2(oh)}] | ${f2(mh(gsel))} [${f2(ml)}, ${f2(mh2)}] |`);
+    }
+
+    // taintPair 的交互作用：洗過我的人（帶 vs 不帶）− 沒洗過我的人（帶 vs 不帶），同一次提議一層。
+    {
+      const d = (ix: number[]): number => mhOf(ix, 'pickSameT') - mhOf(ix, 'pickSameU');
+      const [dl, dh] = ci(boots.map(d));
+      console.log(`\ntaintPair interaction (same proposal; tainted pick-vs-not minus untainted pick-vs-not, MH log OR): ${f2(d(gsel))} [${f2(dl)}, ${f2(dh)}]  (tainted ${f2(mhOf(gsel, 'pickSameT'))}, untainted ${f2(mhOf(gsel, 'pickSameU'))})`);
     }
 
     // 疊在 AI 原本的後驗上：條件 logit（每一項單獨、全部一起）。
