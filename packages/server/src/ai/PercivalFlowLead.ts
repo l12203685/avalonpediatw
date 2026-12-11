@@ -8,7 +8,7 @@
  *   - 每個世界各自的後驗 = 派西的後驗限制在那個世界（忠臣視角的讀法＋公開資訊＋那根姆指的派法當梅林資訊，`percivalMerlinInfo`）。
  *   - 世界的權重 = 兩個世界在派西後驗裡的質量（忠臣視角的概似 × 姆指／梅林資訊的概似）。
  *     Edward 2026-12-11 裁定：「忠臣視角就是完全公開、旁觀者可以看到的所有資訊＋假設自己是忠臣時會如何思考」——包含每根姆指自己的派法
- *     （誰派得像梅林）。所以「兩個世界不相交時忠臣視角決定偏信哪個世界」用的就是這份權重，不是不看姆指派法的比例
+ *     （誰派得像梅林）。所以「兩個世界不相交時忠臣視角決定偏信哪個世界」用的就是這份權重，不是不把姆指派法當梅林資訊的比例
  *     （那份只在說明裡當對照，`loyalView`）。
  *   - 共同資訊（交集）：兩個世界都認為偏好（P(紅) ≤ `PERCIVAL_FLOW_COMMON_GOOD`）或都認為偏壞（≥ `PERCIVAL_FLOW_COMMON_BAD`）的座位——可信度最高。
  *
@@ -106,7 +106,7 @@ export interface PercivalTwoWorlds {
   overlap: number;
   /** 兩個世界各自有沒有質量（只剩一個 = 已知的世界）。 */
   alive: [boolean, boolean];
-  /** 不看姆指的派法（自己當忠臣；投票、任務、湖等公開資訊照算）的兩個世界比例 [A, B]；只在說明裡當對照，不決定偏信（不是 Edward 定義的忠臣視角）。沒要求、算不出來、只剩一個世界、強制局 = null。 */
+  /** 不把姆指的派法當梅林資訊（自己當忠臣；投票、任務、湖等公開資訊照算）的兩個世界比例 [A, B]；只在說明裡當對照，不決定偏信（不是 Edward 定義的忠臣視角）。沒要求、算不出來、只剩一個世界、強制局 = null。 */
   loyalWeight: [number, number] | null;
   /** 每個世界裡每個座位的 P(紅)（沒有質量的世界照另一個世界）。 */
   red: [Map<string, number>, Map<string, number>];
@@ -192,7 +192,7 @@ export function percivalFlowBetter(obs: PlayerObservation): (a: Pick<PercivalSco
 /** 兩個世界的權重差在這以內 = 一樣重（不偏信）。 */
 const PERCIVAL_FLOW_EVEN = 1e-9;
 
-/** 不看姆指派法的兩個世界比例（自己當忠臣、`percivalMerlinInfo` = 0；投票、任務、湖照算）；只在說明裡當對照。 */
+/** 不把姆指派法當梅林資訊的兩個世界比例（自己當忠臣、`percivalMerlinInfo` = 0、不讀姆指專屬的梅林資訊；投票、任務、湖、提議的一般讀法照算）；只在說明裡當對照。 */
 function loyalSplit(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, A: string, B: string): [number, number] | null {
   try {
     const lo: PlayerObservation = { ...obs, myRole: 'loyal', knownWizards: [] };
@@ -279,7 +279,7 @@ export function percivalFlowPick(
   const both = alive[0] && alive[1];
   // 偏信的來源 = 派西的後驗（投票、任務等公開資訊 × 姆指的派法當梅林資訊）。Edward 2026-12-11 裁定忠臣視角就是「旁觀者看得到的所有資訊＋
   // 假設自己是忠臣時怎麼想」，包含誰派得像梅林；兩個世界不相交時決定偏信的就是它（Spot 3：3 的派法像梅林 → 偏 3 → 1235）。
-  // 不看姆指派法的比例（`loyalSplit`）不是忠臣視角，只在說明裡當對照。
+  // 不把姆指派法當梅林資訊的比例（`loyalSplit`）不是忠臣視角，只在說明裡當對照。
   const loyalWeight = both && !forced && opts.loyalView ? loyalSplit(tuning, obs, A, B) : null;
   const leanBase = weight;
   const beta = leanPower(commonGood.length, size, LEAN);
@@ -468,10 +468,10 @@ export function percivalFlowPlain(obs: PlayerObservation, p: PercivalFlowPick): 
     : `兩個世界都認為偏好的是${seatsText(obs, w.commonGood)}，都認為偏壞的是${seatsText(obs, w.commonBad)}`;
   const joined = single ? '' : w.even ? '合起來兩個世界一樣可信，不偏信哪一邊' : `合起來偏信${seatText(obs, leanT)}是梅林的世界`;
   // 強制局的分數不偏信（整個後驗的乾淨機率），不寫偏信哪個世界（Codex 第 2 輪；後面「強制局只看開不開藍」已經說了）。
-  // 「合起來」＝Edward 定義的忠臣視角（公開資訊＋姆指的派法，2026-12-11 裁定）；不看姆指派法的讀法不叫忠臣視角，只當對照。
+  // 「合起來」＝Edward 定義的忠臣視角（公開資訊＋姆指的派法，2026-12-11 裁定）；不把姆指派法當梅林資訊的讀法不叫忠臣視角，只當對照。
   const leanTxt = single || w.forced
     ? ''
-    : loyalLean ? `不看姆指的派法，比較支持${seatText(obs, loyalLean)}是梅林；把姆指的派法也算進來，${joined}` : joined;
+    : loyalLean ? `不把姆指的派法當梅林資訊，比較支持${seatText(obs, loyalLean)}是梅林；把姆指的派法當梅林資訊算進來，${joined}` : joined;
   // 這局要兩張失敗才失敗：「乾淨」是任務會成功（隊上最多一個紅），不是全是好人（Codex 第 4 輪）。
   const needTwo = (AVALON_CONFIG[obs.playerCount]?.questFailsRequired[(obs.currentRound ?? 1) - 1] ?? 1) >= 2;
   // 兩隊的差別裡，讀法以外的資訊（vouch、湖）：a 有、b 沒有的被派過的人；b 帶了、a 沒帶的持湖者。
