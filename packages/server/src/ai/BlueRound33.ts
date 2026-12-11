@@ -84,12 +84,8 @@ export function bayesVoteCriteria(tuning: Readonly<AgentTuning>, obs: PlayerObse
     const { req } = onTeamReq(tuning, obs);
     // 第 76 回合 `onTeamR4Prov76`（Round76.ts）：第 4 局照字面讀的時候，「公開邏輯證明會失敗」也要兩個確定的紅（關著時照原本的 req）。
     if (cert.minReds(team) >= provReq76(tuning, obs, failsRequiredNow(obs), req)) return { vote: false, reason: 'provFail' };
-    // 第 40 回合 `percivalThumbVote40`（PV-V2／PV-V3）：派西在隊上、隊上只有一根拇指。
-    const thumbVote = percivalThumbVote40(tuning, obs, team);
-    if (thumbVote !== null) return { vote: thumbVote, reason: thumbVote ? 'onDefault' : 'bad' };
-    // 第 38 回合 `goodBayesR4Kept`（1、3；檢查表 AV-03）：第 4 局第 1 次提議、隊長留下第 3 局成功的整支隊，公開邏輯沒有指出隊上有紅、也沒有人被湖宣告紅 → 贊成。
-    if (((tuning.goodBayesR4Kept ?? 0) & 1) !== 0 && r3TeamKeptAtR4(obs, team) && cert.minReds(team) === 0
-      && !(obs.lakeHistory ?? []).some((l) => l.declaredClaim === 'evil' && team.includes(l.targetId))) return { vote: true, reason: 'onDefault' };
+    const shortcut = onTeamRuleVote(tuning, obs, team, cert);
+    if (shortcut !== null) return { vote: shortcut, reason: shortcut ? 'onDefault' : 'bad' };
     // 第 59 回合 `onTeamVote59`／`onTeamVote59R3`（Round59.ts）：第 4 局照字面讀（P(隊上的紅 ≥ 2)）、第 3 局的門檻（關著時 null）。
     // 第 76 回合（Round76.ts）：第 4 局照比分分開的門檻、門檻附近的漸進（關著時 null → 照第 59 回合）。
     const read = onTeamRedsRead(tuning, obs, team);
@@ -159,6 +155,25 @@ export function bayesVoteCriteria(tuning: Readonly<AgentTuning>, obs: PlayerObse
     if (p >= alt) return { vote: true, reason: 'alt' };
   }
   return { vote: false, reason: 'offDefault' };
+}
+
+/**
+ * 在隊上、不讀後驗就定下來的票（`provFail` 之後、後驗之前）：贊成 true、反對 false、沒有 null。標籤跟後驗的
+ * `onDefault`／`bad` 一樣，所以白話（explain.ts）用這個分辨：這兩條規則本身就是理由，不引用後驗的那一件事。
+ */
+export function onTeamRuleVote(
+  tuning: Readonly<AgentTuning>,
+  obs: PlayerObservation,
+  team: readonly string[],
+  cert: ReturnType<typeof buildCertainty> = buildCertainty(obs),
+): boolean | null {
+  // 第 40 回合 `percivalThumbVote40`（PV-V2／PV-V3）：派西在隊上、隊上只有一根拇指。
+  const thumbVote = percivalThumbVote40(tuning, obs, team);
+  if (thumbVote !== null) return thumbVote;
+  // 第 38 回合 `goodBayesR4Kept`（1、3；檢查表 AV-03）：第 4 局第 1 次提議、隊長留下第 3 局成功的整支隊，公開邏輯沒有指出隊上有紅、也沒有人被湖宣告紅 → 贊成。
+  if (((tuning.goodBayesR4Kept ?? 0) & 1) !== 0 && r3TeamKeptAtR4(obs, team) && cert.minReds(team) === 0
+    && !(obs.lakeHistory ?? []).some((l) => l.declaredClaim === 'evil' && team.includes(l.targetId))) return true;
+  return null;
 }
 
 /**

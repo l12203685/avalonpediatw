@@ -715,7 +715,8 @@ export class GameServer implements LiveSnapshotHost {
       const session = this.practice.get(roomId);
       if (session?.exploit?.pending) exploits.push(this.flushPracticeExploitPending(session, { late: true }));
     }
-    await Promise.allSettled([feedback, waitAtMost(Promise.allSettled(exploits), SHUTDOWN_EXPLOIT_WRITE_MS)]);
+    // 遊戲內回饋也有時限（試算表卡住不能擋到後面的存檔和拍照；寫入照樣在背景繼續）。
+    await Promise.allSettled([waitAtMost(feedback, SHUTDOWN_EXPLOIT_WRITE_MS), waitAtMost(Promise.allSettled(exploits), SHUTDOWN_EXPLOIT_WRITE_MS)]);
     // 已經打完的練習局拍照不會存（buildLiveSnapshot 跳過 ended）：理由還沒補完的不等了，當場存。
     await this.finishPracticeEndSavesNow(SHUTDOWN_END_SAVE_MS);
   }
@@ -740,6 +741,12 @@ export class GameServer implements LiveSnapshotHost {
     // index.ts 關機時也刷一次，但可能在這幾筆寫進來之前就刷完了；正在刷的那一次不含這幾筆，所以刷兩次。
     // （存檔和語料在前面 drainAll 的等待裡就寫完了也要刷：那時候 index.ts 那一次可能已經刷過。）
     await waitAtMost(Promise.resolve().then(() => flushLearningCorpus()).then(() => flushLearningCorpus()), left());
+    // 刷語料的時候又有局打完（拍照不存打完的局）：還有時間就再等它存完、再刷一次。
+    while (left() > 0 && pendingSaves() > 0) {
+      for (const force of [...this.practiceEndForce.values()]) force();
+      await waitAtMost(Promise.allSettled([...this.practiceEndSaves.values(), ...this.practiceCorpusWrites, ...this.practiceUnfinishedSaves]), left());
+      await waitAtMost(Promise.resolve().then(() => flushLearningCorpus()), left());
+    }
   }
 
   /**
@@ -4730,9 +4737,9 @@ export class GameServer implements LiveSnapshotHost {
           duo: duo ? { ...duo, guestFlagged: [...duo.guestFlagged] } : duo,
         };
         await explainsReady;
-        // 關機中（理由停掉、不等了）：還空著的寫明「來不及算」，不存成空白。
-        if (this.practiceEndNow) sessionAt = withLostReasons(sessionAt);
       }
+      // 關機中（理由停掉、不等了）：還空著的寫明「來不及算」，不存成空白（佇列已經停掉、沒有等到理由的也一樣）。
+      if (this.practiceEndNow) sessionAt = withLostReasons(sessionAt);
       const record = buildPracticeGameRecord({ room: roomAt, session: sessionAt, seats, ...(unfinished ? { unfinished: { ...unfinished, at } } : {}) });
       if (duo) record.duo = ownerDuo;
       // 雙人瓦：對方也有一份（局號 = 房間 id + -B；座位、回報是他自己的）。

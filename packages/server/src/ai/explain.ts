@@ -44,7 +44,7 @@ import {
   plainScored, plainSeat, plainSeats, plainTeamCompare, unknownTeamSteps, voteKindTxt, chengTxt,
 } from './explainPlain';
 import { BayesEvidence, certaintyDrivers, eventZh } from './explainEvidence';
-import { onTeamRedsRead } from './BlueRound33';
+import { onTeamRedsRead, onTeamRuleVote } from './BlueRound33';
 import { teamSafeMinReds } from './GoodCleanVote';
 import type { BayesOptions } from './belief/BayesBelief';
 
@@ -690,6 +690,8 @@ export function voteEvidence(
   if (!path) return [];
   const others = team.filter((id) => id !== obs.myPlayerId);
   if (others.length === 0) return [];
+  // 在隊上的派西拇指票、第 4 局留下第 3 局成功的整隊：標籤跟後驗的一樣，但沒有讀後驗——規則本身就是理由，不引用後驗的那一件事。
+  if (ON_TEAM_VOTE.test(path) && team.includes(obs.myPlayerId) && onTeamRuleVote(tuning, obs, team) !== null) return [];
   if (ev && POSTERIOR_VOTE.test(path)) {
     const read = voteRead(obs, team, path, tuning);
     const k = read.minReds;

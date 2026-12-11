@@ -50,7 +50,11 @@ export function stripEvent(obs: PlayerObservation, ev: EvidenceEvent): PlayerObs
   switch (ev.kind) {
     case 'quest': {
       const keep = obs.questHistory.filter((q) => q.round !== ev.round);
-      const results = (obs.questResults ?? []).filter((_, i) => i !== ev.round - 1);
+      // questResults 照局數排（第 n 局在 n−1）：拿掉中間的一局不能讓後面的往前移（不然後面那幾局的結果會讀錯局），留一個空位；最後一局直接拿掉。
+      const all = obs.questResults ?? [];
+      const results = ev.round === all.length
+        ? all.slice(0, -1)
+        : all.map((r, i) => (i === ev.round - 1 ? undefined : r)) as PlayerObservation['questResults'];
       return { ...obs, questHistory: keep, questResults: results };
     }
     case 'lake': {
