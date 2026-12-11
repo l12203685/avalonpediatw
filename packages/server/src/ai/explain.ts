@@ -44,12 +44,12 @@ import { scoreAssassinCandidates } from './assassin/AssassinModel';
 import { adjustedProbabilities, doomedTierCandidates, tierCandidates, visibleRedEvidence } from './assassin/VisibleRedProposals';
 import {
   type PlainKind, type PlainReason, type SeatWhy, plainActionTxt, plainAlliesOn, plainKnow, plainMismatch, plainReadMerlin, plainReadRed, plainRuleText,
-  plainScored, plainSeat, plainSeats, plainTeamCompare, unknownTeamSteps, voteKindTxt, chengTxt,
+  plainScored, plainSeat, plainSeats, plainTeamCompare, teamStepLabels, unknownTeamSteps, voteKindTxt, chengTxt,
 } from './explainPlain';
 import { BayesEvidence, certaintyDrivers, eventZh } from './explainEvidence';
-import { offTeamR5NoWhite, onTeamRedsRead, onTeamRuleVote } from './BlueRound33';
+import { offTeamR5NoWhite, onTeamRedsRead, onTeamRuleVote, r1Appearances } from './BlueRound33';
 import { teamSafeMinReds } from './GoodCleanVote';
-import type { BayesOptions } from './belief/BayesBelief';
+import { bayesOptionsOf, type BayesOptions } from './belief/BayesBelief';
 
 export type { PlainReason } from './explainPlain';
 
@@ -321,6 +321,8 @@ interface ReplayResult {
   engine?: AgentAction;
   /** The replayed decision path (`trace.chosen.description`), set together with `engine`. */
   path?: string;
+  /** The replayed decision's `reasoningTrace.summary` (the adjustment steps after scoring), set together with `engine`. */
+  summary?: string;
 }
 
 /**
@@ -387,16 +389,16 @@ export function replayRule(
   const forwardActive = opts.forwardActive ?? isForwardRoutingActive();
   if (!forwardActive) return { rule: '基準策略（HeuristicAgent；前向推理未啟用）', mismatch: false, plain: '照基本策略決定（進階推理沒有開）' };
   // The engine's own action, kept so a mismatch can say what the engine would have done (explainPlain.plainMismatch).
-  const seen: { engine?: AgentAction; path?: string } = {};
-  const res = replayPath(obs, agent, real, (a, p) => { seen.engine = a; seen.path = p; });
-  return res && seen.engine ? { ...res, engine: seen.engine, path: seen.path } : res;
+  const seen: { engine?: AgentAction; path?: string; summary?: string } = {};
+  const res = replayPath(obs, agent, real, (a, p, s) => { seen.engine = a; seen.path = p; seen.summary = s; });
+  return res && seen.engine ? { ...res, engine: seen.engine, path: seen.path, summary: seen.summary } : res;
 }
 
 function replayPath(
   obs: PlayerObservation,
   agent: HeuristicAgent,
   real: AgentAction,
-  seen: (engine: AgentAction, path: string) => void,
+  seen: (engine: AgentAction, path: string, summary: string) => void,
 ): ReplayResult | undefined {
   try {
     const shadow = new HeuristicAgent(obs.myPlayerId, undefined, undefined, { ...agent.tuning });
@@ -412,7 +414,7 @@ function replayPath(
     }
     const { action, reasoningTrace: trace } = new ForwardAgent(obs.myPlayerId, shadow).decide(obs);
     const desc = trace.chosen.description;
-    seen(action, desc);
+    seen(action, desc, typeof trace.summary === 'string' ? trace.summary : '');
     // 2026-12-10 `percivalR1Seats`（PercivalR1Lead.ts）：派西 1-1 當隊長的隊在所有層之後換過（HeuristicAgent.act0），前向推理的軌跡看不到。
     // 外灑與否、挑哪一隊是混合策略（Math.random），重播抽不到同一隊；所以照實際的隊說明，並核對它守住硬規則（不派姆指、不夾姆指、1-1 禁組、人數）。
     if (obs.gamePhase === 'team_select' && action.type === 'team_select' && real.type === 'team_select' && percivalR1LeadApplies(shadow.tuning, obs)) {
@@ -659,10 +661,32 @@ function evidenceFor(obs: PlayerObservation, agent?: AvalonAgent): BayesEvidence
  * 練習局（GameServer）先分段把 `evidenceFor` 要的後驗和「拿掉一件事重算」算好：每一步一次後驗，步與步之間讓出 CPU，
  * 最後再呼叫 explainTeamProposal／explainTeamVote（同一個觀察物件）就直接用算好的。觀察物件之後不能再改。
  * 紅方沒有這一段（空的）。
+ * 投票（`kind`，沒給就看 `obs.gamePhase`）讀的後驗選項跟它平常的不同時（在隊上的第 4 局角色混合讀法，`voteRead`），那一份也先分段算好——
+ * 不然 `voteEvidence` 會在一步裡把每一件事都重算完（#544）。
  */
-export function* explainEvidenceSteps(obs: PlayerObservation, agent?: AvalonAgent): Generator<void, void, void> {
+export function* explainEvidenceSteps(obs: PlayerObservation, agent?: AvalonAgent, kind?: 'team_propose' | 'team_vote'): Generator<void, void, void> {
   if (obs.myTeam !== 'good') return;
-  yield* BayesEvidence.steps(obs, tuningOf(agent));
+  const tuning = tuningOf(agent);
+  yield* BayesEvidence.steps(obs, tuning);
+  if ((kind ?? (obs.gamePhase === 'team_vote' ? 'team_vote' : 'team_propose')) !== 'team_vote') return;
+  const opts = voteOptsToWarm(obs, tuning);
+  if (opts) yield* BayesEvidence.stepsWithOpts(obs, opts);
+}
+
+/**
+ * 這一票可能讀、而且跟平常不同的後驗選項（`voteRead` 在隊上那一格的 `onTeamRedsRead`）；沒有就 null。
+ * 投票路徑要等理由產生時才知道，這裡只看「在隊上、不是規則票」：在隊上的後驗票才會讀它。
+ */
+function voteOptsToWarm(obs: PlayerObservation, tuning: Readonly<AgentTuning>): BayesOptions | null {
+  try {
+    const team = obs.proposedTeam ?? [];
+    if (!team.includes(obs.myPlayerId) || team.every((id) => id === obs.myPlayerId)) return null;
+    if (onTeamRuleVote(tuning, obs, team) !== null) return null;
+    const { opts } = onTeamRedsRead(tuning, obs, team);
+    return JSON.stringify(opts) === JSON.stringify(bayesOptionsOf(tuning)) ? null : opts;
+  } catch {
+    return null;
+  }
 }
 
 /** 這位 AI 決策用的參數（重算用的同一份）。 */
@@ -887,10 +911,47 @@ export function explainTeamProposal(obs: PlayerObservation, teamIds: readonly st
     const self = teamIds.includes(obs.myPlayerId) ? '含自己' : '不含自己，外灑';
     // 好人派隊評分讀的後驗（派隊的比較和「它怎麼看」都照它，理由是拿掉一件事重算推動那個判斷的那件事）。
     const ev = evidenceFor(obs, agent);
-    const compare = ranked ? plainTeamCompare(obs, teamIds, ev ? ev.ranked() : ranked, ev ? seatWhyOf(obs, ev) : undefined) : null;
+    // 第 1 局不疊人（`loyalR1Spread`）換掉的隊：人選是照前面的提議挑的，不拿後驗的嫌疑比較來解釋（#544）。
+    const spread = ranked && replay && !replay.mismatch && r1SpreadReplaced(replay.summary) ? r1SpreadTxt(obs, teamIds, tuningOf(agent)) : null;
+    const compare = spread ?? (ranked ? plainTeamCompare(obs, teamIds, ev ? ev.ranked() : ranked, ev ? seatWhyOf(obs, ev) : undefined) : null);
     const choice = choiceTxt(obs, real, `它派 ${plainSeats(obs, teamIds)}（${self}）`, [replay?.plain, compare], facts, replay, agent);
     return { ...withReplay(base, replay, agent), plain: plainOf(obs, 'team_propose', choice, readTxt(obs, ev)) };
   });
+}
+
+/** 重算的派隊最後是第 1 局不疊人（`loyalR1Spread`，ForwardAgent）換的（之後還有別的規則換過人選的，人選就不是它決定的）。 */
+function r1SpreadReplaced(summary: string | undefined): boolean {
+  if (typeof summary !== 'string') return false;
+  const labels = teamStepLabels(summary);
+  return labels.length > 0 && R1_SPREAD_STEP.test(labels[labels.length - 1]);
+}
+
+const R1_SPREAD_STEP = /^R1: do not stack on the players already proposed/;
+
+/**
+ * 第 1 局不疊人換掉的隊：引用換掉它的那件事——這一局前面的提議派了誰、這隊的隊友裡哪些前面派過、哪些沒有。
+ * 同樣合格的隊裡才照後驗挑最乾淨的（`r1SpreadTeam`），所以不說「它最懷疑誰」。（export 給測試用。）
+ */
+export function r1SpreadTxt(obs: PlayerObservation, team: readonly string[], tuning: Readonly<AgentTuning>): string {
+  const round = obs.currentRound ?? 1;
+  const earlier = obs.voteHistory.filter((v) => v.round === round);
+  const props = earlier.map((v, i) => `第 ${i + 1} 次 ${plainSeat(obs, v.leader)} 派 ${plainSeats(obs, v.team)}`);
+  const seen = r1Appearances(obs);
+  const others = team.filter((id) => id !== obs.myPlayerId);
+  const reused = others.filter((id) => (seen.get(id) ?? 0) > 0);
+  const fresh = others.filter((id) => (seen.get(id) ?? 0) === 0);
+  const parts: string[] = [];
+  if (props.length > 0) parts.push(`這一局前面的提議：${props.join('、')}`);
+  const mine = [
+    fresh.length > 0 ? `${plainSeats(obs, fresh)} 前面都沒被派過` : '',
+    reused.length > 0 ? `${plainSeats(obs, reused)} 前面派過` : '',
+  ].filter((s) => s.length > 0);
+  if (mine.length > 0) parts.push(`它這隊的隊友裡 ${mine.join('，')}`);
+  const mode = tuning.loyalR1Spread ?? 0;
+  parts.push(mode >= 3
+    ? '所以人選照「這隊被投票之後，大家最能讀出新東西」來挑，不是照誰比較可疑挑（一樣好的隊裡才挑它眼中最乾淨的）'
+    : '所以人選照「不一直疊前面派過的人」來挑，不是照誰比較可疑挑（一樣不疊人的隊裡才挑它眼中最乾淨的）');
+  return parts.join('；');
 }
 
 export function explainTeamVote(obs: PlayerObservation, approve: boolean, agent?: AvalonAgent): DecisionExplanation {

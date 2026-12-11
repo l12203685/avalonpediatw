@@ -62,8 +62,15 @@ interface Harness {
   corpus: LearningCorpusRecord[];
 }
 
-/** `onSave`：開始寫某一局的存檔時呼叫（測「關機等待中又打完一局」用）。 */
-function makeServer(onSave?: (gameId: string) => void, saveMs = 30): Harness {
+/**
+ * `onSave`：開始寫某一局的存檔時呼叫（測「關機等待中又打完一局」用）。
+ * `flush`：`onFlush(第幾次)` 在每次刷語料一開始呼叫；`flushMs` 刷一次要多久；`snapshot` 照 GitHub 批次：刷的那一次只寫開始時已經在批次裡的。
+ */
+function makeServer(
+  onSave?: (gameId: string) => void,
+  saveMs = 30,
+  flush: { onFlush?: (n: number) => void; flushMs?: number; snapshot?: boolean } = {},
+): Harness {
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
   const log: string[] = [];
   const saved: PracticeGameRecord[] = [];
@@ -82,13 +89,18 @@ function makeServer(onSave?: (gameId: string) => void, saveMs = 30): Harness {
   } as unknown as PracticeHistoryStore;
   const corpus: LearningCorpusRecord[] = [];
   const buffered: LearningCorpusRecord[] = [];
+  let flushes = 0;
   setAiLearningCorpusForTest({
     // 跟 GitHub 備援一樣：record 先放著，flush 才真的寫出去。
     record: async (entry: LearningCorpusRecord) => { buffered.push(entry); log.push('corpus:record'); return { ok: true, backend: 'github' }; },
     flush: async (): Promise<void> => {
-      await new Promise((r) => setTimeout(r, 10));
-      if (buffered.length > 0) log.push('corpus:flush');
-      corpus.push(...buffered.splice(0));
+      flushes += 1;
+      flush.onFlush?.(flushes);
+      const batch = flush.snapshot ? buffered.splice(0) : null;
+      await new Promise((r) => setTimeout(r, flush.flushMs ?? 10));
+      const out = batch ?? buffered.splice(0);
+      if (out.length > 0) log.push('corpus:flush');
+      corpus.push(...out);
     },
   } as unknown as AiLearningCorpusService);
   const io = new SocketIOServer(createServer());
@@ -221,6 +233,34 @@ describe('練習局打完、理由還在補的時候伺服器要關', () => {
     expect(s.practiceEndSaves.size).toBe(0);
     expect(s.practiceCorpusWrites.size).toBe(0);
     expect(performance.now() - t0).toBeLessThan(3000);
+  });
+
+  it('#544：關機刷語料的第二次刷到一半又打完一局、存檔也在刷完前寫好：那一局的語料照樣刷出去', async () => {
+    const roomA = 'PRACTICE-SHUTDOWN11';
+    const roomB = 'PRACTICE-SHUTDOWN12';
+    let endB: (() => void) | null = null;
+    let endedAt = 0;
+    const { s, log, saved, corpus } = makeServer(undefined, 5, {
+      flushMs: 150,
+      snapshot: true,
+      // 第二次刷（關機時刷兩次的第二次）一開始，B 打完；它的存檔 5 毫秒就寫好，刷一次要 150 毫秒。
+      onFlush: (n) => { if (n === 2 && endB) { const f = endB; endB = null; endedAt = n; f(); } },
+    });
+    const knight = listKnights().find((k) => k.id !== DEFAULT_KNIGHT_ID)!;
+    const a = startPractice(s, roomA, knight.id);
+    const b = startPractice(s, roomB, knight.id);
+    queueEntry(s, roomA, '它投贊成（A 算不完）', Infinity);
+    queueEntry(s, roomB, '它投贊成（B 算不完）', Infinity);
+    endGame(s, roomA, a);
+    endB = (): void => endGame(s, roomB, b);
+    const drain = s.practiceExplains.drainAll.bind(s.practiceExplains);
+    vi.spyOn(s.practiceExplains, 'drainAll').mockImplementation(() => drain(100));
+    await s.flushPendingWrites();
+    expect(endedAt).toBe(2); // B 真的是在第二次刷的時候打完的
+    expect(log.filter((x) => x.startsWith('save:')).sort()).toEqual([`save:${roomA}`, `save:${roomB}`]);
+    expect(saved).toHaveLength(2);
+    expect(corpus).toHaveLength(2);
+    expect(s.practiceCorpusWrites.size).toBe(0);
   });
 
   it('還在等追問、理由又補不完：不無限等理由，追問照現況寫（空著的寫「來不及算」），打完的局照樣存、照樣拍照', async () => {
