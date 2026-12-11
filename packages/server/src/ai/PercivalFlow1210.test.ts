@@ -19,7 +19,7 @@ import {
   flowReadApplies, flowReadParts, merlinInfoApplies1210, merlinInfoBaseline1210, percivalMerlinInfo1210, type FlowTerm1210,
 } from './belief/flowRead1210';
 import {
-  PERCIVAL_FLOW_COMMON_BAD, PERCIVAL_FLOW_COMMON_GOOD, PERCIVAL_FLOW_LAKE, PERCIVAL_FLOW_LEAN, PERCIVAL_FLOW_MERLIN_SLOT, PERCIVAL_FLOW_VOUCH, leanSourceOf, percivalFlowBetter,
+  PERCIVAL_FLOW_COMMON_BAD, PERCIVAL_FLOW_COMMON_GOOD, PERCIVAL_FLOW_LAKE, PERCIVAL_FLOW_LEAN, PERCIVAL_FLOW_MERLIN_SLOT, PERCIVAL_FLOW_VOUCH, percivalFlowBetter,
   percivalFlowLeadApplies, percivalFlowLeadStats, percivalFlowLeadTeam, percivalFlowPick, percivalFlowPlain,
 } from './PercivalFlowLead';
 import { buildScenario, observationOf } from './scenarios/scenarioSuite';
@@ -749,7 +749,8 @@ describe('explain: the two-worlds pick is described in plain logic, not reported
     const ex = { ...edwardExample('153064'), currentLeader: 'P6' };
     const pe = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, ex, { loyalView: true }))!;
     const te = percivalFlowPlain(ex, pe).plain;
-    expect(te).toMatch(/忠臣視角比較支持4家是梅林，合起來偏信4家是梅林的世界/);
+    expect(te).toMatch(/只看投票和任務比較支持4家是梅林；把姆指的派法也算進來，合起來偏信4家是梅林的世界/);
+    expect(te).not.toContain('忠臣視角比較支持');
     expect(te).toMatch(/不派4家本人（平滑/);
     // 審查 #2c（第 2 輪）：這隊不是從交集挑的（交集湊不滿），就不說「交集夠湊滿一隊」。
     expect(pe.fromCommon).toBe(false);
@@ -941,50 +942,45 @@ describe('Edward\'s example (2026-12-11): the two worlds barely overlap, the loy
 
 // Codex 獨立審查（PR #539，2026-12-11）。
 describe('percivalFlowLead: Codex review', () => {
-  it('High (recorded conflict): Spot 3 is a real fixture where the loyal view and the Percival posterior disagree — the default keeps the posterior lean (1235); the loyal-only lean would send 5678', () => {
+  it('High (Edward 2026-12-11 ruling: the loyal view = all public info incl. how each thumb proposes): the lean comes from the Percival posterior; Spot 3 stays 1235; the old votes-only opt-in is gone', () => {
     for (const [name, ov] of SETTINGS) {
       const obs = { ...scenario('764953', SPOT3), currentLeader: 'P5' };
       const t = tuningOf(ov);
       const p = withSeededRandom('pick', () => percivalFlowPick(t, obs, { loyalView: true }))!;
-      // 純忠臣視角偏 6 是梅林（3 坐過失敗的 378）；派西的後驗（加上 3 的派法像梅林）偏 3。
+      // 只看投票和任務偏 6（3 坐過失敗的 378）；把 3 的派法（像梅林）算進來的忠臣視角偏 3——兩個世界不相交，照後者偏信。
       expect(p.worlds.loyalWeight![0], name).toBeLessThan(0.4);
       expect(p.worlds.weight[0], name).toBeGreaterThan(0.5);
       expect(p.worlds.commonGood, name).toEqual([]);
-      expect(p.worlds.leanFromLoyal).toBe(false);
+      expect(p.worlds.overlap, name).toBe(0);
       expect(p.worlds.lean).toBe(0);
+      expect('leanFromLoyal' in p.worlds, name).toBe(false);
+      const z = p.worlds.weight[0] ** PERCIVAL_FLOW_LEAN + p.worlds.weight[1] ** PERCIVAL_FLOW_LEAN;
+      expect(p.worlds.leanWeight[0], name).toBeCloseTo(p.worlds.weight[0] ** PERCIVAL_FLOW_LEAN / z, 12);
       expect(p.team.map(ch).sort().join(''), name).toBe('1235');
-      const q = withSeededRandom('pick', () => percivalFlowPick(t, obs, { params: { leanFromLoyal: true } }))!;
-      expect(q.worlds.leanFromLoyal).toBe(true);
-      expect(q.worlds.lean).toBe(1);
-      // 交集一個人都沒有：偏信的來源 = 忠臣視角的比例，取 β 次方。
-      const l = q.worlds.loyalWeight!;
-      const z = l[0] ** PERCIVAL_FLOW_LEAN + l[1] ** PERCIVAL_FLOW_LEAN;
-      expect(q.worlds.leanWeight[0]).toBeCloseTo(l[0] ** PERCIVAL_FLOW_LEAN / z, 12);
-      expect(q.team.map(ch).sort().join(''), name).toBe('5678');
-      expect(percivalFlowPlain(obs, q).plain).toContain('照忠臣視角，偏信6家是梅林的世界');
+      expect(p.kind).toBe('polarA');
+      // 舊的「只看投票和任務決定偏信」開關（會改派 5678）拿掉了：傳進來也沒有作用。
+      const q = withSeededRandom('pick', () => percivalFlowPick(t, obs, { params: { leanFromLoyal: true } as never }))!;
+      expect(q.team.map(ch).sort().join(''), name).toBe('1235');
+      expect(q.worlds.leanWeight[0]).toBeCloseTo(p.worlds.leanWeight[0], 12);
+      // 說明：只看投票和任務的讀法不叫「忠臣視角」，偏信寫的是合起來（＝忠臣視角）的讀法。
+      const txt = percivalFlowPlain(obs, p).plain;
+      expect(txt).toContain('只看投票和任務比較支持6家是梅林；把姆指的派法也算進來，合起來偏信3家是梅林的世界');
+      expect(txt).not.toContain('照忠臣視角');
+      expect(txt).not.toContain('忠臣視角比較支持');
     }
   });
 
-  it('High: Edward\'s example keeps 0 ＋ 2、3 ＋ 4 ＞ A ＞ 8 with the loyal-only lean too (the loyal view and the posterior agree there)', () => {
+  it('High: Edward\'s example keeps 0 ＋ 2、3 ＋ 4 ＞ A ＞ 8 (the votes-only read and the full loyal view agree there)', () => {
     for (const [name, ov] of SETTINGS) {
       const obs = { ...edwardExample('153064'), currentLeader: 'P6' };
-      const q = withSeededRandom('pick', () => percivalFlowPick(tuningOf(ov), obs, { params: { leanFromLoyal: true } }))!;
-      expect(q.worlds.leanFromLoyal, name).toBe(true);
+      const q = withSeededRandom('pick', () => percivalFlowPick(tuningOf(ov), obs, { loyalView: true }))!;
+      expect(q.worlds.loyalWeight![0], name).toBeGreaterThan(0.5);
       expect(q.worlds.lean).toBe(0);
       expect(q.kind).toBe('smooth');
       expect([...q.team].sort()).toEqual([...edTeam('0234')].sort());
       expect(q.scoreOf(edTeam('0234'))!.score).toBeGreaterThan(q.scoreOf(edTeam('023A'))!.score);
       expect(q.scoreOf(edTeam('023A'))!.score).toBeGreaterThan(q.scoreOf(edTeam('0238'))!.score);
     }
-  });
-
-  it('High: leanSourceOf — no overlap → the loyal split (loyal 60:40 beats combined 45:55), full overlap → the posterior, linear between; null / NaN → the posterior', () => {
-    expect(leanSourceOf([0.45, 0.55], [0.6, 0.4], 0)).toEqual([0.6, expect.closeTo(0.4, 12)]);
-    expect(leanSourceOf([0.45, 0.55], [0.6, 0.4], 1)).toEqual([0.45, expect.closeTo(0.55, 12)]);
-    expect(leanSourceOf([0.45, 0.55], [0.6, 0.4], 0.5)[0]).toBeCloseTo(0.525, 12);
-    expect(leanSourceOf([0.45, 0.55], null, 0)).toEqual([0.45, 0.55]);
-    expect(leanSourceOf([0.45, 0.55], [Number.NaN, 0.4], 0)).toEqual([0.45, 0.55]);
-    expect(leanSourceOf([0.45, 0.55], [0, 0], 0)).toEqual([0.45, 0.55]);
   });
 
   it('Medium (forced): the score is the whole posterior\'s clean probability × vouch / lake; in Spot 2 (default) the vouch is what puts 7 over 6 / 8 / 0, and the explanation says so instead of「最有機會全是好人」', () => {
@@ -1077,15 +1073,43 @@ describe('percivalFlowLead: Codex review', () => {
     expect(t2).toContain('沒有比最乾淨的隊（5、6、9家）乾淨');
   });
 
-  it('Round 2 (opt-in loyal lean text): partial overlap says the two reads are blended, not「照忠臣視角」alone', () => {
+  it('Round 4 (two-fail quests): the forced reason says「最有機會成功」, not「全是好人」; the polar rule admits the other world can still succeed', () => {
+    const obs = { ...scenario('324059', SPOT2), currentLeader: 'P5' };
+    const pp = withSeededRandom('pick', () => percivalFlowPick(tuningOf(PRACTICE), obs))!;
+    expect(pp.scoreOf(pp.team)!.whole).toBeCloseTo(pp.bestWhole.whole, 12);
+    // 10 人局第 4 局要兩張失敗：同一個判斷，說明改成「最有機會成功」。
+    const r4 = { ...obs, currentRound: 4 };
+    const t4 = percivalFlowPlain(r4, pp).plain;
+    expect(t4).toContain('這隊最有機會成功');
+    expect(t4).not.toContain('全是好人');
+    expect(percivalFlowPlain(obs, pp).plain).toContain('這隊最有機會全是好人');
+    const s3 = { ...scenario('764953', SPOT3), currentLeader: 'P5' };
+    const p3 = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, s3))!;
+    const rule4 = percivalFlowPlain({ ...s3, currentRound: 4 }, p3).rule;
+    expect(rule4).not.toContain('只在他是梅林的世界成立');
+    expect(rule4).toContain('他是紅的世界只剩隊上沒有別的紅才會成功');
+    expect(percivalFlowPlain(s3, p3).rule).toContain('只在他是梅林的世界成立');
+  });
+
+  it('Round 4 (exact tie): equal reads without the multipliers → the vouch / Lake decided it (smooth goes first on a tie); never「照偏信的比重加起來還是這隊比較好」', () => {
     const obs = { ...scenario('764953', SPOT3), currentLeader: 'P5' };
-    const q = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, obs, { params: { leanFromLoyal: true } }))!;
-    expect(q.worlds.overlap).toBe(0);
-    expect(percivalFlowPlain(obs, q).plain).toContain('照忠臣視角，偏信6家是梅林的世界');
-    const half = { ...q, worlds: { ...q.worlds, overlap: 0.5 } };
-    const t = percivalFlowPlain(obs, half).plain;
-    expect(t).toContain('把忠臣視角和合起來的讀法照交集的比例混在一起');
-    expect(t).not.toContain('照忠臣視角，');
+    const p = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, obs))!;
+    const sm = p.best.smooth!;
+    const mine = p.scoreOf(p.team)!;
+    const raw = mine.score / mine.bonus;
+    const smBonus = mine.bonus * PERCIVAL_FLOW_LAKE;
+    // 平滑隊照讀法比這隊少 1e-14（同一個 1e-12 的格子 = 同分），乘數比較小。
+    const smRaw = raw - 1e-14;
+    expect(Math.round(smRaw / 1e-12)).toBe(Math.round(raw / 1e-12));
+    const lakeId = sm.team.find((id) => id !== 'P5' && !p.team.includes(id))!;
+    const tie = { ...p, lakeHolder: lakeId, best: { ...p.best, smooth: { ...sm, score: smRaw * smBonus, bonus: smBonus } } };
+    const t = percivalFlowPlain(obs, tie).plain;
+    expect(t).toContain(`照讀法（兩個世界照偏信的比重、扣掉派梅林的代價）和這隊一樣好，但那隊帶了持湖的${ch(lakeId)}家，所以這隊比較好`);
+    expect(t).not.toContain('還是這隊比較好');
+    expect(t).not.toContain('比這隊好一點');
+    // 交集那一句也一樣。
+    const tc = percivalFlowPlain(obs, { ...tie, bestCommon: tie.best.smooth }).plain;
+    expect(tc).toContain('從交集挑的隊照讀法也一樣好，但');
   });
 
   it('Low (ties): the comparison is a total order — scores 0, 0.75e-12, 1.5e-12 give the same winner in every enumeration order', () => {
