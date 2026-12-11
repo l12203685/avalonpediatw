@@ -7,8 +7,9 @@
  *   - 名字照 /公布 那一套（seatNames.ts：座位更正、拆分、別名都套過），再用 analysis_cache 的 players.aliases 對一次舊寫法；
  *   - 網站場數和「這個名字在題庫裡出現幾局」取大的：一個人至少玩過他出現的那幾局，網站戰績對不到的寫法
  *     （例如只在 Discord 用的暱稱）才不會被當成 0 場（2026-12-10 實測：43 個名字對不到，其中 6 個出現 10 局以上）；
- *   - 沒寫名字的座位算 0 場（同網站陣容強度：至少 8 個名字才評，其餘沒名字的座位當新人）。
- * 至少 SIM_MIN_NAMED_SEATS（8）個座位有名字、而且平均 > SIM_MIN_AVG_GAMES（嚴格大於）的局才是常客局。
+ *   - 10 個座位都要寫名字（Edward 2026-12-10：「改成10個人都要有名字吧」），所以平均就是這 10 個人的平均，沒有當 0 場的空座位。
+ * 10 個座位都有名字（SIM_MIN_NAMED_SEATS）、而且平均 > SIM_MIN_AVG_GAMES（嚴格大於）的局才是常客局。
+ * 這是模擬瓦自己的門檻，跟網站陣容強度的「至少 8 個名字」（generate_cache.py 的 lineupMinNamedSeats）分開，網站那邊改了這裡不跟著變。
  * 同一個名字坐兩個座位的局不是常客局（同網站陣容強度：generate_cache.py _lineup_snapshot 的
  * len(set(named)) != len(named) → 不評）：名字抄錯的局算不準，同一個字填好幾個座位的多半是佔位字。
  * 「同一個名字」照網站的算法：舊寫法和正式名字是同一個人（generate_cache.py 先把別名換成正式名字才算陣容，
@@ -27,17 +28,11 @@ import { playerNameKey } from '@avalon/shared';
 export const SIM_MIN_AVG_GAMES = 30;
 
 /**
- * 至少要有幾個座位寫了名字，才算得出一局的平均。名字太少就看不出有沒有路人：只寫一個 755 場老手的局，
- * 另外 9 個座位算 0 場也有 75.5（12/10 題庫裡有 280 局只寫一個名字）。門檻同網站陣容強度
- * （analysis_cache.json → rating.config.lineupMinNamedSeats，generate_cache.py；名字不到 8 個網站也不評陣容強度）。
+ * 要有幾個座位寫了名字才是常客局：10 個都要（Edward 2026-12-10：「改成10個人都要有名字吧」）。
+ * 有一個座位不知道是誰就看不出有沒有路人：只寫一個 755 場老手的局，另外 9 個座位算 0 場也有 75.5
+ * （12/10 題庫裡有 280 局只寫一個名字）。模擬瓦自己的數字，不讀網站陣容強度的門檻（那邊是 8）。
  */
-export const SIM_MIN_NAMED_SEATS = 8;
-
-/** 網站陣容強度的「至少幾個座位有名字」：rating.config.lineupMinNamedSeats；讀不到或不是 1～10 的整數 → SIM_MIN_NAMED_SEATS。 */
-export function minNamedSeatsFrom(config: Readonly<Record<string, unknown>> | null | undefined): number {
-  const v = config?.lineupMinNamedSeats;
-  return typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 10 ? v : SIM_MIN_NAMED_SEATS;
-}
+export const SIM_MIN_NAMED_SEATS = 10;
 
 /** 名字 → 是誰（同一個人回同一個字串）。 */
 export type NameIdentity = (name: string) => string;
@@ -94,7 +89,7 @@ export function careerGamesIndex(source: CareerGamesSource | null | undefined): 
   return lookup;
 }
 
-/** 一局 10 個座位的平均生涯場數（不足 10 個名字的，缺的座位算 0 場）。 */
+/** 一局 10 個座位的平均生涯場數（沒寫名字的座位算 0 場；常客局 10 個座位都有名字，不會有這種座位）。 */
 export function averageCareerGames(names: readonly string[], careerGames: CareerGames): number {
   let total = 0;
   for (let i = 0; i < 10; i++) {
@@ -131,7 +126,7 @@ export function hasRepeatedName(names: readonly string[], identity: NameIdentity
   return false;
 }
 
-/** 常客局：至少 `minNamed` 個座位有名字、沒有同一個名字坐兩個座位，而且平均生涯場數嚴格大於 `minAvg`。 */
+/** 常客局：至少 `minNamed` 個座位有名字（預設 10 個都要）、沒有同一個名字坐兩個座位，而且平均生涯場數嚴格大於 `minAvg`。 */
 export function isRegularTable(
   names: readonly string[],
   careerGames: CareerGames,
@@ -205,7 +200,7 @@ export function regularTables(
 export interface RegularRule {
   /** 10 人平均生涯場數要大於這個數。 */
   minAvg: number;
-  /** 至少幾個座位有名字。 */
+  /** 至少幾個座位有名字（10 = 每個座位都要）。 */
   minNamed: number;
 }
 
