@@ -741,11 +741,13 @@ export class GameServer implements LiveSnapshotHost {
     // index.ts 關機時也刷一次，但可能在這幾筆寫進來之前就刷完了；正在刷的那一次不含這幾筆，所以刷兩次。
     // （存檔和語料在前面 drainAll 的等待裡就寫完了也要刷：那時候 index.ts 那一次可能已經刷過。）
     await waitAtMost(Promise.resolve().then(() => flushLearningCorpus()).then(() => flushLearningCorpus()), left());
-    // 刷語料的時候又有局打完（拍照不存打完的局）：還有時間就再等它存完、再刷一次。
+    // 刷語料的時候又有局打完（拍照不存打完的局）：還有時間就再等它存完（存檔和語料都寫完）、再刷兩次（同上）。
     while (left() > 0 && pendingSaves() > 0) {
-      for (const force of [...this.practiceEndForce.values()]) force();
-      await waitAtMost(Promise.allSettled([...this.practiceEndSaves.values(), ...this.practiceCorpusWrites, ...this.practiceUnfinishedSaves]), left());
-      await waitAtMost(Promise.resolve().then(() => flushLearningCorpus()), left());
+      while (left() > 0 && pendingSaves() > 0) {
+        for (const force of [...this.practiceEndForce.values()]) force();
+        await waitAtMost(Promise.allSettled([...this.practiceEndSaves.values(), ...this.practiceCorpusWrites, ...this.practiceUnfinishedSaves]), left());
+      }
+      await waitAtMost(Promise.resolve().then(() => flushLearningCorpus()).then(() => flushLearningCorpus()), left());
     }
   }
 

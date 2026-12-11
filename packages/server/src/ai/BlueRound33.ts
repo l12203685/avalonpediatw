@@ -137,8 +137,7 @@ export function bayesVoteCriteria(tuning: Readonly<AgentTuning>, obs: PlayerObse
     const below2 = bayesTeamRedsBelow(obs, team, 2, opts);
     if (below2 !== null && below2 >= (tuning.goodR4White ?? 0)) return { vote: true, reason: 'r4' };
   }
-  // `goodR5NoWhite`：第 5 局不在隊上不用後驗門檻外白。
-  if (tuning.goodR5NoWhite === true && (obs.currentRound ?? 1) === 5) return { vote: false, reason: 'offDefault' };
+  if (offTeamR5NoWhite(tuning, obs)) return { vote: false, reason: 'offDefault' };
   const p = bayesTeamClean(obs, team, opts);
   if (p === null) return null;
   // 第 51 回合 `leaderOppVote51`：這一局不會再當隊長 → 外白的門檻降低 δ（關著時 0）。
@@ -155,6 +154,13 @@ export function bayesVoteCriteria(tuning: Readonly<AgentTuning>, obs: PlayerObse
     if (p >= alt) return { vote: true, reason: 'alt' };
   }
   return { vote: false, reason: 'offDefault' };
+}
+
+/**
+ * `goodR5NoWhite`：第 5 局不在隊上不用後驗門檻外白（直接反對，沒有讀後驗）。標籤跟後驗的 `offDefault` 一樣，白話（explain.ts）用這個分辨。
+ */
+export function offTeamR5NoWhite(tuning: Readonly<AgentTuning>, obs: PlayerObservation): boolean {
+  return tuning.goodR5NoWhite === true && (obs.currentRound ?? 1) === 5;
 }
 
 /**
