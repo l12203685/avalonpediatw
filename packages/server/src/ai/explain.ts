@@ -34,7 +34,7 @@ import { analyzeGoodLake } from './GoodLakeInfo';
 import { getDefaultAgentTuning, type AgentTuning } from './AgentTuning';
 import { redR1TeamPlanDraws, replayBothDraws, visibleTeammatesOn } from './RedR1Teammate';
 import { percivalNoThumbsR1Active, percivalR1ThumbException } from './PercivalThumbs';
-import { percivalFlowLeadTeam } from './PercivalFlowLead';
+import { percivalFlowLeadTeam, percivalFlowPick, percivalFlowPlain } from './PercivalFlowLead';
 import { percivalLinesStats, percivalLinesTeam } from './PercivalLines';
 import { AVALON_CONFIG } from '@avalon/shared';
 import { IRON_TRACE, enforceIronRules, ironGateStats } from './IronGate';
@@ -411,8 +411,11 @@ export function replayRule(
           Object.assign(percivalLinesStats, linesSaved);
           Object.assign(ironGateStats, ironSaved);
         }
-        const base = '派西照資訊流挑隊：姆指自己上隊的派法當梅林資訊讀，從五條世界線（信 A 派 A／信 A 不派 A／信 B 派 B／信 B 不派 B／兩根都不派）各挑一隊，再比整體成功率；帶姆指的隊預設扣分（強制局、公認這根鐵藍另一根鐵紅、另一根還沒動作而這根明顯像梅林時不扣），不同時帶兩根姆指';
-        const basePlain = '派西維爾把姆指的派法當成梅林的資訊，分別假設哪根是梅林、要不要帶他，挑最可能全是好人的隊；沒有必要時盡量不帶梅林，不同時帶兩根姆指';
+        // 2026-12-11：理由照 Edward 的「兩個世界、交集、極化 vs 平滑」說（純邏輯、不寫機率）。
+        const pick = percivalFlowPick(shadow.tuning, obs, { loyalView: true });
+        const txt = pick ? percivalFlowPlain(obs, pick) : null;
+        const base = txt ? txt.rule : '派西照兩個世界挑隊';
+        const basePlain = txt ? txt.plain : '派西維爾把兩根姆指分成兩個世界來讀，挑最可能全是好人的隊';
         if (sameAction(final, flow)) return { rule: base, mismatch: !sameAction(flow, real), plain: basePlain };
         if (!sameAction(afterLines, flow)) {
           return {

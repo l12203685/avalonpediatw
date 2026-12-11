@@ -16,6 +16,7 @@
  *   - stack（T8 疊，校正版）：紅隊長 L 帶了別的隊長先派過的人，而且那人是紅（不再要求先派的隊長也是紅）。「3、4 疊的 9 也不好」
  *   - pushedFail（T9 衝失敗的隊）：X 對後來出任務失敗的隊投隊外白。「4、9 衝了 7、8 的壞人」
  *   - noGrounds（T6，只有派西）：這個世界的梅林之前只被紅隊長派過，藍隊長卻帶他。「3、4 憑什麼知道 9 是鐵好」
+ *   - taintPair（2026-12-11 重新量）：隊長 L 帶了這次提議之前就洗過我的 X → L、X 同一邊的世界加重。「選過可疑者的隊長」（超前資訊）
  *   - 第 1 步的舊寫法與變體（給校正腳本對照用）：quickAny（任何更早的隊外白）、ingratOld（O 不必接在 A 後面、可以帶到我）、
  *     ingratExcl（只看「坐過 A 的隊卻不帶 A」）、stackNarrow（三個都紅）。
  * 派西的梅林資訊（兩根姆指、自己沒湖過姆指）：每個姆指世界裡，把那根姆指自己上隊的提議當梅林資訊——隊乾淨 1；一個紅而且不是另一根姆指
@@ -31,6 +32,7 @@ import { missionFailed } from '../missionFacts';
 /** 特徵（每個世界一個計數；強度 × 計數 = 對數權重）。順序固定：校正腳本和 `FLOW_1210` 都照這個順序。 */
 export const FLOW_TERMS_1210 = [
   'hostile', 'hostileOther', 'quick', 'quickAny', 'taint', 'ingratitude', 'ingratOld', 'ingratExcl', 'opposed', 'stack', 'stackNarrow', 'pushedFail', 'noGrounds',
+  'taintPair',
 ] as const;
 export type FlowTerm1210 = (typeof FLOW_TERMS_1210)[number];
 
@@ -40,7 +42,7 @@ export type FlowTerm1210 = (typeof FLOW_TERMS_1210)[number];
  */
 export const EDWARD_FLOW_1210: Readonly<Record<FlowTerm1210, number>> = {
   hostile: 0.7, hostileOther: 0.7, quick: 0.9, quickAny: 0.9, taint: 0.35, ingratitude: 1.1, ingratOld: 1.1, ingratExcl: 1.1,
-  opposed: 0.3, stack: 0.6, stackNarrow: 0.6, pushedFail: 0.5, noGrounds: 0.5,
+  opposed: 0.3, stack: 0.6, stackNarrow: 0.6, pushedFail: 0.5, noGrounds: 0.5, taintPair: 0.35,
 };
 
 /** Edward 的邏輯（校正版的寫法、Edward 的值；舊寫法與變體 0）：測試拿來確認「照 Edward 的強度」時讀法和他的答案一致。 */
@@ -49,13 +51,23 @@ export const EDWARD_FLOW_1210_LOGIC: Readonly<Record<FlowTerm1210, number>> = {
 };
 
 /**
+ * taintPair（2026-12-11 重新量，Edward「選過可疑者的隊長」「這不就明顯超前資訊嗎」）：隊長 L 帶了一個「這次提議之前就洗過我」
+ * （對沒有我的隊投隊外白）的人 X → L 和 X 同一邊的世界加權（L 知道 X 是誰）。第 2 步的 taint 用了整個第 1–2 局的標記（含選人之後才投的白球）、
+ * 而且只量「L 紅」，單看沒有訊號；改成「選之前就可疑」＋「同一邊」：同一個決策點裡比（Mantel–Haenszel）對數勝算比 0.20 [0.07, 0.38]
+ * （常客局 0.23 [0.05, 0.43]）。疊在 AI 原本的後驗上的值見 scripts/flowSignals1211.ts 的輸出（文件「重新量」段）。Edward 叫它超前資訊，
+ * 照指示不因為疊加後 ≈ 0 就歸零：用單看的強度（上限 Edward 的 taint 0.35）當忠臣視角的讀法。
+ */
+export const TAINT_PAIR_1211 = 0.2;
+
+/**
  * 現在用的強度（牌譜校正後，2026-12-11；見 `docs/ai/PERCIVAL_CALIBRATION.md`「第 2 步：牌譜校正」）。2245 局、11185 個決策點：
  * 疊在 AI 原本的後驗之上，每一項的最佳強度都在 0 附近或是負的（hostile −0.08 [−0.15, −0.01]、ingratitude −0.08 [−0.15, −0.01]，
  * 其他區間都含 0）——AI 原本的後驗已經讀到這些訊號，再加一次只會過度自信 → 全部 0（程式留著，Edward 的值在 `EDWARD_FLOW_1210`）。
+ * 2026-12-11 重新量（Edward「這不就明顯超前資訊嗎」）：taintPair 用單看的強度（`TAINT_PAIR_1211`），其他照舊 0。
  */
 export const FLOW_1210: Readonly<Record<FlowTerm1210, number>> = {
   hostile: 0, hostileOther: 0, quick: 0, quickAny: 0, taint: 0, ingratitude: 0, ingratOld: 0, ingratExcl: 0,
-  opposed: 0, stack: 0, stackNarrow: 0, pushedFail: 0, noGrounds: 0,
+  opposed: 0, stack: 0, stackNarrow: 0, pushedFail: 0, noGrounds: 0, taintPair: TAINT_PAIR_1211,
 };
 
 /**
@@ -132,6 +144,8 @@ export interface FlowMarks1210 {
   ingratExcl: string[];
   /** T9：座位 → 次數。 */
   pushedFail: Map<string, number>;
+  /** taintPair：[L, X] = 隊長 L 帶了這次提議之前就洗過我的 X。 */
+  taintPairs: [string, string][];
 }
 
 export function flowMarks1210(obs: PlayerObservation): FlowMarks1210 {
@@ -145,6 +159,12 @@ export function flowMarks1210(obs: PlayerObservation): FlowMarks1210 {
   const ingratOld: string[] = [];
   const ingratExcl: string[] = [];
   const pushedFail = new Map<string, number>();
+  const taintPairs: [string, string][] = [];
+  const hostileBefore = new Set<string>();
+  for (const v of vh) {
+    if (v.leader !== me) for (const id of v.team) if (id !== v.leader && hostileBefore.has(id)) taintPairs.push([v.leader, id]);
+    if (!v.team.includes(me)) for (const id of outsideWhites(v)) if (id !== me) hostileBefore.add(id);
+  }
   const failedRound = new Set((obs.questHistory ?? []).filter(missionFailed).map((q) => q.round));
   vh.forEach((v, j) => {
     const whites = outsideWhites(v);
@@ -197,7 +217,7 @@ export function flowMarks1210(obs: PlayerObservation): FlowMarks1210 {
     if (corrected) ingratitude.push(B);
     if (old) ingratOld.push(B);
   });
-  return { hostile, hostileOther, quick, quickAny, ingratitude, ingratOld, ingratExcl, pushedFail };
+  return { hostile, hostileOther, quick, quickAny, ingratitude, ingratOld, ingratExcl, pushedFail, taintPairs };
 }
 
 const pop = (x: number): number => { let c = 0; while (x) { x &= x - 1; c++; } return c; };
@@ -265,6 +285,7 @@ export function flowFeatures1210(
       });
     }
   }
+  const tpBits = m.taintPairs.map(([l, x]) => ({ l: bitOf(l), x: bitOf(x) }));
   const count = (w: number, bits: number[]): number => { let c = 0; for (const b of bits) if ((w & b) !== 0) c++; return c; };
   return worlds.map((w) => {
     let hostile = 0;
@@ -282,7 +303,9 @@ export function flowFeatures1210(
     for (const x of opposed) if ((w & x.db) !== 0) opp -= pop(w & x.mask);
     let ng = 0;
     for (const x of grounds) if ((w & x.t) === 0 && (w & x.lb) === 0 && (x.before & ~w) === 0) ng -= 1;
-    return [hostile, other, count(w, quickBits), count(w, quickAnyBits), taintN, count(w, ingratBits), count(w, ingratOldBits), count(w, ingratExclBits), opp, st, stN, fail, ng];
+    let tp = 0;
+    for (const x of tpBits) if (((w & x.l) !== 0) === ((w & x.x) !== 0)) tp++;
+    return [hostile, other, count(w, quickBits), count(w, quickAnyBits), taintN, count(w, ingratBits), count(w, ingratOldBits), count(w, ingratExclBits), opp, st, stN, fail, ng, tp];
   });
 }
 

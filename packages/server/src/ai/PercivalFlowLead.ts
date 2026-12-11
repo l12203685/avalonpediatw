@@ -1,25 +1,34 @@
 /**
- * 派西照資訊流挑隊（`AgentTuning.percivalFlowLead`，2026-12-10；Edward 派西校正 Spot 2、Spot 3，`docs/ai/PERCIVAL_CALIBRATION.md`）。
+ * 派西照資訊流挑隊（`AgentTuning.percivalFlowLead`；Edward 派西校正 Spot 2、Spot 3，`docs/ai/PERCIVAL_CALIBRATION.md`）。
  *
- * 派西當隊長（10 人局、第 1 局第 2 次提議起或第 2 局；1-1 歸 `percivalR1Seats`），而且資訊流反推（`flowRead1210`）或梅林資訊
- * （`percivalMerlinInfo`）真的改到他的後驗時，候選隊只從 Edward 的五條世界線產生（「派西的三條世界線」＋「信 A 也可以分成派 A or 不派 A」）：
- *   1. 信 A＋派 A 2. 信 A＋不派 A 3. 信 B＋派 B 4. 信 B＋不派 B 5. 雙姆指交集、A、B 都不派。
- * 「信 A」= 只看 A 是梅林（B 是紅）的世界挑最乾淨的隊；「交集」= 整個後驗、兩根都不帶。每條線各出一隊，
- * 再用整個後驗比「紅人數少於這一局失敗張數」的機率（「看怎樣的資訊最能讓任務拿下三藍」）：
- *   - 派西一定在自己的隊上（持湖者是自己時不扣 ×lake）。
- *   - 「信 A 不派 A」「信 B 不派 B」和「都不派」可以派的隊一樣、最後比的分數也一樣（整個後驗、不扣姆指），所以最後一定不會贏過「都不派」：
- *     這兩條線只留在候選清單裡給解釋用（Edward 的五條線），不參加最後的比較，不會影響同分。
- *   - 同分（線內挑隊、線之間比較）：先不帶姆指，再照隊伍與局面的雜湊（不照座位序，11/10 裁定；不用亂數，解釋重播一定是同一隊）。
- *   - 帶姆指的隊 ×`PERCIVAL_FLOW_THUMB_KEEP`（「一般能不派梅林就盡量不派」：派梅林＝多一個忠臣被丟在選擇外），
- *     以下三種情況不扣（Edward「例外：什麼時候要帶梅林」）：
- *       (1) 強制局（第 5 次提議）：「一定是開藍最優先」；
- *       (2) 公開共識這一根鐵藍、另一根鐵紅（公開視角的確定層；帶的是公認鐵紅的那根照樣扣）；
- *       (3) 另一根姆指還沒動作過（沒派過隊、沒投過隊外白），這一根動作過，而且合起來明顯比較像梅林（P(梅林) ≥ `PERCIVAL_FLOW_LIKELY_MERLIN`）。
- *   - 不同時帶兩根姆指；不帶確定紅（`provenRedBar`）；不違反鐵邏輯（`ironTeamBreach`）。
- *   - 第 1 局照 10/14 裁定不帶姆指（`percivalNoThumbsR1`），只有姆指派姆指的例外（`percivalR1ThumbOnThumb`：被放進隊的那根可以帶）。
- *   - 被別的、讀起來偏藍（P(紅) < 0.5）的隊長派過的人 ×`PERCIVAL_FLOW_VOUCH`（Spot 2「5、9 ＋ 7」：7 是 1 給的好人資訊，1 偏好）。
- *   - 持湖者在隊上 ×`PERCIVAL_FLOW_LAKE`（Spot 2「0 有湖中，可能還是放最後選擇」）。
- * 其他時候（沒觸發、不是派西當隊長……）回傳原本的動作。最後一步仍是 `enforceIronRules`。
+ * 2026-12-11 改成 Edward 的「兩個世界、交集、極化 vs 平滑」（原話見文件末段；取代「帶姆指 ×0.8＋三個例外」）：
+ *
+ * 第一層：資訊解讀（還沒到挑隊）
+ *   - 五種候選其實只來自兩個世界：A 梅 B 娜（世界 A）、A 娜 B 梅（世界 B）。
+ *   - 每個世界各自的後驗 = 派西的後驗限制在那個世界（忠臣視角的讀法＋公開資訊＋那根姆指的派法當梅林資訊，`percivalMerlinInfo`）。
+ *   - 世界的權重 = 兩個世界在派西後驗裡的質量（忠臣視角的概似 × 姆指／梅林資訊的概似；不另外加係數）。
+ *     另外算一份純忠臣視角（把自己當忠臣、不看姆指）的兩個世界比例，只用來說明「忠臣視角偏信哪個世界」。
+ *   - 共同資訊（交集）：兩個世界都認為偏好（P(紅) ≤ `PERCIVAL_FLOW_COMMON_GOOD`）或都認為偏壞（≥ `PERCIVAL_FLOW_COMMON_BAD`）的座位——可信度最高。
+ *
+ * 第二層：挑隊——極化 vs 平滑
+ *   偏信的世界 L = 權重大的那個（兩個世界不相交時就是「忠臣視角決定偏信哪個世界」）。每一隊（大小正確、有自己、可以派）的分數 =
+ *     [W_L × 乾淨_L × 梅林位置_L ＋ τ × W_O × 乾淨_O × 梅林位置_O] ÷ (W_L ＋ τ W_O)
+ *   （O = 另一個世界；τ = `PERCIVAL_FLOW_TOLERANCE`：「偏信 A 的資訊多一點」，另一個世界留作認錯的容錯），
+ *   再乘「被別的偏藍隊長派過的人」×vouch、「持湖者」×lake（Spot 2）。
+ *   - 派姆指 X ＝ 極化：只在「X 是梅林」的世界可能乾淨（另一個世界 X 是紅，乾淨 = 0，沒有容錯）；
+ *     而且在 X 是梅林的世界，X 的位置價值 θ（`PERCIVAL_FLOW_MERLIN_SLOT`）：「派梅林＝多一個忠臣被丟在選擇外」＋梅林上隊幫刺客認人。
+ *     公開確定層已經認定 X 鐵藍時（梅林早就被公開認出來）θ = 1。
+ *   - 兩根都不派 ＝ 平滑：兩個世界都可能乾淨（有容錯）。共同資訊夠湊出一隊時，平滑隊通常最好（「AB 都不派，最平化、容錯率最高」）。
+ *   - 兩個世界幾乎不相交時（交集湊不出一隊）：先挑偏信世界裡的好人、而不是那根姆指本人，偏信世界裡的好人不夠好才派姆指，
+ *     另一個世界的好人最後（Edward 的例子：0 ＋ 2、3 ＋ 4 ＞ A ＞ 8）。平滑隊在偏信世界都不夠乾淨時（Spot 3：只剩 2、5 是共同偏好）才極化。
+ *     這些不是例外，是同一個分數的結果。
+ *   - 強制局（第 5 次提議）不投票，只看開不開藍：分數 = 整個後驗的乾淨機率（θ = 1、不打折）。
+ *   - 不同時帶兩根姆指；不帶確定紅（`provenRedBar`）；不違反鐵邏輯（`ironTeamBreach`）；第 1 局照 10/14 裁定不帶姆指
+ *     （`percivalNoThumbsR1`，只有姆指派姆指的例外 `percivalR1ThumbOnThumb`）。
+ *   - 同分：先不帶姆指（平滑），再照隊伍＋局面的雜湊（不照座位序、不用亂數，解釋重播一定同一隊）。
+ *
+ * 觸發：派西當隊長（10 人局、第 1 局第 2 次提議起或第 2 局；1-1 歸 `percivalR1Seats`），而且資訊流（`flowRead1210`）或梅林資訊真的改到後驗。
+ * 其他時候回傳原本的動作。最後一步仍是 `enforceIronRules`。
  */
 import { AVALON_CONFIG } from '@avalon/shared';
 import type { AgentTuning } from './AgentTuning';
@@ -33,17 +42,25 @@ import { currentLakeHolder } from './BlueRound47';
 import { percivalNoThumbsR1Active, percivalR1ThumbException } from './PercivalThumbs';
 import { publicView93 } from './Round93';
 
-/** 帶姆指的隊（沒有例外時）乘的係數：「一般能不派梅林就盡量不派」。 */
-export const PERCIVAL_FLOW_THUMB_KEEP = 0.8;
-/** 例外 (3)：動作過的那根姆指 P(梅林) 到這裡算「明顯比較像梅林」。 */
-export const PERCIVAL_FLOW_LIKELY_MERLIN = 0.6;
+/**
+ * 梅林位置的價值 θ（只在「這根姆指是梅林」的世界乘）：「派梅林＝多一個忠臣被丟在選擇外」＋梅林上隊幫刺客認人。
+ * 照 Edward 的答案定（不是牌譜擬合）：Spot 3 要派 3（3 的世界裡平滑隊只有派 3 的隊的四成乾淨）、他的例子要 4 ＞ A
+ * （A 的世界裡 0234 是 023A 的七成左右）——θ 要在兩者之間；0.6。
+ */
+export const PERCIVAL_FLOW_MERLIN_SLOT = 0.6;
+/** 容錯 τ：沒有偏信的那個世界打幾折（「偏信 A 的資訊多一點」；另一個世界留作「認錯 A」的容錯空間）。 */
+export const PERCIVAL_FLOW_TOLERANCE = 0.5;
+/** 共同資訊：兩個世界的 P(紅) 都不超過這個 → 兩個世界都認為偏好。 */
+export const PERCIVAL_FLOW_COMMON_GOOD = 0.3;
+/** 共同資訊：兩個世界的 P(紅) 都至少這個 → 兩個世界都認為偏壞。 */
+export const PERCIVAL_FLOW_COMMON_BAD = 0.55;
 /** 被別的偏藍隊長派過的人（每人）。 */
 export const PERCIVAL_FLOW_VOUCH = 1.05;
 /** 持湖者在隊上。 */
 export const PERCIVAL_FLOW_LAKE = 0.98;
 
 /** 診斷計數（不影響決策；解釋重播不算）。 */
-export const percivalFlowLeadStats = { decisions: 0, replaced: 0, thumbSent: 0 };
+export const percivalFlowLeadStats = { decisions: 0, replaced: 0, thumbSent: 0, smooth: 0 };
 
 /** 這一個決定要不要走（不含「後驗有沒有被改到」）。 */
 export function percivalFlowLeadApplies(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation): boolean {
@@ -64,39 +81,48 @@ function thumbsOf(obs: PlayerObservation): [string, string] | null {
   return [t[0], t[1]];
 }
 
-/** 五條世界線。 */
-export type PercivalWorldline = 'trustA_sendA' | 'trustA_keepA' | 'trustB_sendB' | 'trustB_keepB' | 'neither';
-export const PERCIVAL_WORLDLINES: readonly PercivalWorldline[] = ['trustA_sendA', 'trustA_keepA', 'trustB_sendB', 'trustB_keepB', 'neither'];
-/** 參加最後比較的線（「信 X 不派 X」被「都不派」支配，只給解釋用）。 */
-export const PERCIVAL_DECIDING_LINES: readonly PercivalWorldline[] = ['trustA_sendA', 'trustB_sendB', 'neither'];
+/** 隊伍的型：平滑（兩根都不派）、極化在 A（派 A）、極化在 B（派 B）。 */
+export type PercivalTeamKind = 'smooth' | 'polarA' | 'polarB';
 
-export interface PercivalLineCandidate {
-  line: PercivalWorldline;
+/** 兩個世界的讀法。 */
+export interface PercivalTwoWorlds {
+  /** [A, B]：世界 A = A 是梅林（B 是莫甘娜）。 */
+  thumbs: [string, string];
+  /** 兩個世界的權重（派西後驗；加起來 1）。 */
+  weight: [number, number];
+  /** 純忠臣視角（自己當忠臣、不看姆指）的兩個世界比例 [A, B]；算不出來 = null。只給說明用。 */
+  loyalWeight: [number, number] | null;
+  /** 每個世界裡每個座位的 P(紅)。 */
+  red: [Map<string, number>, Map<string, number>];
+  /** 共同資訊：兩個世界都偏好／都偏壞的座位（不含自己、姆指）。 */
+  commonGood: string[];
+  commonBad: string[];
+  /** 交集有沒有空間：自己＋共同偏好的人湊得滿一隊。 */
+  room: boolean;
+  /** 偏信的世界（權重大的；同分 = A）。 */
+  lean: 0 | 1;
+  forced: boolean;
+}
+
+export interface PercivalScored {
   team: string[];
-  /** 這條線自己的世界裡的乾淨機率（含 ×vouch／×lake）。 */
-  lineScore: number;
-  /** 整個後驗下的乾淨機率（含 ×vouch／×lake）。 */
-  clean: number;
-  /** 最後比較用的分數（clean × 姆指扣分）。 */
+  kind: PercivalTeamKind;
+  /** 兩個世界各自的乾淨機率（不含梅林位置價值、vouch、lake）。 */
+  clean: [number, number];
   score: number;
-  /** 有沒有參加最後的比較（`PERCIVAL_DECIDING_LINES`）。 */
-  deciding: boolean;
 }
 
 export interface PercivalFlowPick {
   team: string[];
   score: number;
-  line: PercivalWorldline;
-  /** P(thumbs[0] 是梅林)。 */
+  kind: PercivalTeamKind;
+  /** P(thumbs[0] 是梅林)（= weight[0]）。 */
   pFirstMerlin: number;
-  /** 帶姆指不扣分的原因（沒有 = null）。 */
-  exception: 'forced' | 'publicIron' | 'otherSilent' | null;
-  candidates: PercivalLineCandidate[];
-}
-
-/** 姆指有沒有「動作過」：非強制提議裡派過隊，或投過隊外白。 */
-function acted(obs: PlayerObservation, t: string): boolean {
-  return (obs.voteHistory ?? []).some((v) => v.attempt < 5 && (v.leader === t || (v.votes?.[t] === true && !(v.team ?? []).includes(t))));
+  worlds: PercivalTwoWorlds;
+  /** 每一型最好的隊（說明用：平滑的最好是哪隊、派 A／派 B 的最好是哪隊）。 */
+  best: Partial<Record<PercivalTeamKind, PercivalScored>>;
+  /** 任意一隊的分數（不能派的隊 = null）；測試、說明用。 */
+  scoreOf: (team: readonly string[]) => PercivalScored | null;
 }
 
 /** 同分的順序：隊伍＋局面的雜湊（FNV-1a；不照座位序，也不用亂數——解釋重播和實際決定一定一樣）。 */
@@ -109,22 +135,24 @@ function tieKey(obs: PlayerObservation, team: readonly string[]): number {
 
 const SCORE_TOL = 1e-12;
 
-/**
- * 帶姆指 `sent` 不扣分的原因（沒有 = null）：強制局；公開確定層 `sent` 鐵藍、另一根 `other` 鐵紅（審查 #6：帶的是公認鐵紅的那根不算）；
- * 另一根沒動作而這根明顯像梅林（`silentOk`）。
- */
-export function thumbPenaltyException(
-  sent: string,
-  other: string,
-  ctx: { forced: boolean; isCertGood: (id: string) => boolean; isCertRed: (id: string) => boolean; silentOk: (id: string) => boolean },
-): PercivalFlowPick['exception'] {
-  if (ctx.forced) return 'forced';
-  if (ctx.isCertGood(sent) && ctx.isCertRed(other)) return 'publicIron';
-  return ctx.silentOk(sent) ? 'otherSilent' : null;
+/** 純忠臣視角的兩個世界比例（自己當忠臣、不看姆指）；只給說明用。 */
+function loyalSplit(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, A: string, B: string): [number, number] | null {
+  try {
+    const lo: PlayerObservation = { ...obs, myRole: 'loyal', knownWizards: [] };
+    const p = bayesWorlds(lo, bayesOptionsOf({ ...tuning, percivalMerlinInfo: 0 }));
+    const ba = p.bitOf(A);
+    const bb = p.bitOf(B);
+    let a = 0;
+    let b = 0;
+    p.worlds.forEach((w, i) => { if ((w & ba) === 0 && (w & bb) !== 0) a += p.wts[i]; else if ((w & bb) === 0 && (w & ba) !== 0) b += p.wts[i]; });
+    return a + b > 0 ? [a / (a + b), b / (a + b)] : null;
+  } catch {
+    return null;
+  }
 }
 
-/** 新後驗下五條世界線的候選與最後的隊（不檢查閘門以外的條件）；沒有候選人時 null。 */
-export function percivalFlowPick(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation): PercivalFlowPick | null {
+/** 兩個世界的讀法與每一隊的分數（不檢查閘門以外的條件）；沒有可以派的隊、或兩個世界有一個沒有質量時 null。 */
+export function percivalFlowPick(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, opts: { loyalView?: boolean } = {}): PercivalFlowPick | null {
   const thumbs = thumbsOf(obs);
   if (!thumbs) return null;
   const [A, B] = thumbs;
@@ -139,30 +167,48 @@ export function percivalFlowPick(tuning: Readonly<Partial<AgentTuning>>, obs: Pl
   if (post.worlds.length === 0 || post.wts.length !== post.worlds.length) return null;
   const ba = post.bitOf(A);
   const bb = post.bitOf(B);
-  const pRed = new Map(ids.map((id) => { const b = post.bitOf(id); return [id, post.worlds.reduce((a, w, i) => a + ((w & b) !== 0 ? post.wts[i] : 0), 0)] as const; }));
-  // 世界類別：A 是梅林（A 藍 B 紅）、B 是梅林。
-  const isA = post.worlds.map((w) => (w & ba) === 0 && (w & bb) !== 0);
-  const isB = post.worlds.map((w) => (w & bb) === 0 && (w & ba) !== 0);
-  let pa = 0;
-  let pb = 0;
-  post.worlds.forEach((_, i) => { if (isA[i]) pa += post.wts[i]; else if (isB[i]) pb += post.wts[i]; });
-  const pFirst = pa + pb > 0 ? pa / (pa + pb) : 0.5;
+  // 世界類別：0 = A 是梅林（A 藍 B 紅）、1 = B 是梅林；其他（兩根同色）= −1。
+  const cls: number[] = post.worlds.map((w): number => ((w & ba) === 0 && (w & bb) !== 0 ? 0 : (w & bb) === 0 && (w & ba) !== 0 ? 1 : -1));
+  const mass: [number, number] = [0, 0];
+  let total = 0;
+  post.worlds.forEach((_, i) => { total += post.wts[i]; const k = cls[i]; if (k === 0 || k === 1) mass[k] += post.wts[i]; });
+  if (!(mass[0] > 0 && mass[1] > 0) || !(total > 0)) return null;
+  const weight: [number, number] = [mass[0] / (mass[0] + mass[1]), mass[1] / (mass[0] + mass[1])];
+  const redIn = (k: 0 | 1): Map<string, number> => new Map(ids.map((id) => {
+    const b = post.bitOf(id);
+    let r = 0;
+    post.worlds.forEach((w, i) => { if (cls[i] === k && (w & b) !== 0) r += post.wts[i]; });
+    return [id, r / mass[k]] as const;
+  }));
+  const red: [Map<string, number>, Map<string, number>] = [redIn(0), redIn(1)];
+  const plain = ids.filter((id) => id !== me && id !== A && id !== B);
+  const commonGood = plain.filter((id) => Math.max(red[0].get(id)!, red[1].get(id)!) <= PERCIVAL_FLOW_COMMON_GOOD);
+  const commonBad = plain.filter((id) => Math.min(red[0].get(id)!, red[1].get(id)!) >= PERCIVAL_FLOW_COMMON_BAD);
+  const forced = (obs.failCount ?? 0) >= 4;
+  const worlds: PercivalTwoWorlds = {
+    thumbs: [A, B],
+    weight,
+    loyalWeight: opts.loyalView ? loyalSplit(tuning, obs, A, B) : null,
+    red,
+    commonGood,
+    commonBad,
+    room: commonGood.length >= size - 1,
+    lean: weight[1] > weight[0] ? 1 : 0,
+    forced,
+  };
+  // 梅林位置價值：公開確定層已經認定這根鐵藍（梅林早就被認出來）→ 1。
+  let pub: ReturnType<typeof buildCertainty> | null = null;
+  if (!forced) { try { pub = buildCertainty(publicView93(obs)); } catch { pub = null; } }
+  const slot = (t: string): number => (forced || (pub && pub.isCertGood(t)) ? 1 : PERCIVAL_FLOW_MERLIN_SLOT);
+  const slotA = slot(A);
+  const slotB = slot(B);
   // 第 1 局不帶姆指的裁定（例外：另一根姆指當隊長時放進隊的那一根）。
   const r1NoThumbs = percivalNoThumbsR1Active(tuning as AgentTuning, obs);
   const r1Allowed = r1NoThumbs ? percivalR1ThumbException(tuning as AgentTuning, obs) : null;
   const thumbOk = (t: string): boolean => !r1NoThumbs || t === r1Allowed;
-  // 帶姆指不扣分的例外——看帶的是哪一根（審查 #6：公認鐵紅的那根不算）。
-  const forced = (obs.failCount ?? 0) >= 4;
-  let pub: ReturnType<typeof buildCertainty> | null = null;
-  if (!forced) { try { pub = buildCertainty(publicView93(obs)); } catch { pub = null; } }
-  const otherOf = (t: string): string => (t === A ? B : A);
-  const silentOk = (t: string): boolean => {
-    const pt = t === A ? pFirst : 1 - pFirst;
-    return acted(obs, t) && !acted(obs, otherOf(t)) && pt >= PERCIVAL_FLOW_LIKELY_MERLIN;
-  };
-  const whyFree = (sent: string): PercivalFlowPick['exception'] => thumbPenaltyException(sent, otherOf(sent), { forced, isCertGood: (id) => !!pub && pub.isCertGood(id), isCertRed: (id) => !!pub && pub.isCertRed(id), silentOk });
   const barred = new Set(provenRedBar(tuning, obs));
   const lake = currentLakeHolder(obs);
+  const pRed = new Map(ids.map((id) => { const b = post.bitOf(id); return [id, post.worlds.reduce((a, w, i) => a + ((w & b) !== 0 ? post.wts[i] : 0), 0) / total] as const; }));
   const vouched = new Set<string>();
   for (const v of obs.voteHistory ?? []) {
     if (v.attempt >= 5 || v.leader === me || (pRed.get(v.leader) ?? 1) >= 0.5) continue;
@@ -176,79 +222,76 @@ export function percivalFlowPick(tuning: Readonly<Partial<AgentTuning>>, obs: Pl
     if (lake && lake !== me && team.includes(lake)) x *= PERCIVAL_FLOW_LAKE;
     return x;
   };
-  const cleanIn = (team: readonly string[], sel: ((i: number) => boolean) | null): number => {
+  const legal = (team: readonly string[]): boolean => {
+    if (team.length !== size || !team.includes(me) || new Set(team).size !== size || team.some((id) => !ids.includes(id))) return false;
+    if (team.includes(A) && team.includes(B)) return false;
+    if ((team.includes(A) && !thumbOk(A)) || (team.includes(B) && !thumbOk(B))) return false;
+    if (team.some((id) => barred.has(id))) return false;
+    return ironTeamBreach(obs, [...team], view).length === 0;
+  };
+  const evaluate = (team: readonly string[]): PercivalScored => {
     let mask = 0;
     for (const id of team) mask |= post.bitOf(id);
-    let c = 0;
-    let tot = 0;
+    const sendA = team.includes(A);
+    const sendB = team.includes(B);
+    const c: [number, number] = [0, 0];
+    let all = 0;
     post.worlds.forEach((w, i) => {
-      if (sel && !sel(i)) return;
-      tot += post.wts[i];
       let x = w & mask;
       let n = 0;
       while (x) { x &= x - 1; n++; }
-      if (n < need) c += post.wts[i];
+      if (n >= need) return;
+      all += post.wts[i];
+      const k = cls[i]; if (k === 0 || k === 1) c[k] += post.wts[i];
     });
-    return tot > 0 ? c / tot : 0;
+    const clean: [number, number] = [c[0] / mass[0], c[1] / mass[1]];
+    let score: number;
+    if (forced) {
+      // 強制局只看開不開藍：整個後驗的乾淨機率（兩根同色的世界也算）。
+      score = (all / total) * bonus(team);
+    } else {
+      // 偏信的世界全算、另一個世界打 τ 折（容錯）；派姆指 X 在「X 是梅林」的世界乘 θ（另一個世界 X 是紅，隊本來就不乾淨）。
+      const valued: [number, number] = [clean[0] * (sendA ? slotA : 1), clean[1] * (sendB ? slotB : 1)];
+      const L = worlds.lean;
+      const wl = weight[L];
+      const wo = PERCIVAL_FLOW_TOLERANCE * weight[1 - L];
+      score = ((wl * valued[L] + wo * valued[1 - L]) / (wl + wo)) * bonus(team);
+    }
+    return { team: [...team], kind: sendA ? 'polarA' : sendB ? 'polarB' : 'smooth', clean, score };
   };
-  // 所有大小正確、有自己（審查 #4）、可以派的隊（鐵邏輯、確定紅、不同時帶兩根姆指、第 1 局的姆指裁定）。
+  // 所有大小正確、有自己（審查 #4）、可以派的隊。
   const others = ids.filter((id) => id !== me);
-  const teams: string[][] = [];
-  const pick = (start: number, cur: string[]): void => {
-    if (cur.length === size) {
-      if (cur.includes(A) && cur.includes(B)) return;
-      if ((cur.includes(A) && !thumbOk(A)) || (cur.includes(B) && !thumbOk(B))) return;
-      if (cur.some((id) => barred.has(id))) return;
-      if (ironTeamBreach(obs, cur, view).length > 0) return;
-      teams.push([...cur]);
-      return;
-    }
-    for (let k = start; k <= others.length - (size - cur.length); k++) pick(k + 1, [...cur, others[k]]);
+  const scored: PercivalScored[] = [];
+  const walk = (start: number, cur: string[]): void => {
+    if (cur.length === size) { if (legal(cur)) scored.push(evaluate(cur)); return; }
+    for (let k = start; k <= others.length - (size - cur.length); k++) walk(k + 1, [...cur, others[k]]);
   };
-  pick(0, [me]);
-  if (teams.length === 0) return null;
-  const hasThumb = (t: readonly string[]): boolean => t.includes(A) || t.includes(B);
-  // a 比 b 好：分數高；同分先不帶姆指，再照雜湊。
-  const better = (a: { s: number; team: readonly string[]; key: number }, b: { s: number; team: readonly string[]; key: number }): boolean => {
-    if (a.s > b.s + SCORE_TOL) return true;
-    if (a.s < b.s - SCORE_TOL) return false;
-    const at = hasThumb(a.team);
-    const bt = hasThumb(b.team);
-    if (at !== bt) return !at;
-    return a.key < b.key;
+  walk(0, [me]);
+  const finite = scored.filter((s) => Number.isFinite(s.score));
+  if (finite.length === 0) return null;
+  // a 比 b 好：分數高；同分先平滑，再照雜湊。
+  const better = (a: PercivalScored, b: PercivalScored): boolean => {
+    if (a.score > b.score + SCORE_TOL) return true;
+    if (a.score < b.score - SCORE_TOL) return false;
+    if ((a.kind === 'smooth') !== (b.kind === 'smooth')) return a.kind === 'smooth';
+    return tieKey(obs, a.team) < tieKey(obs, b.team);
   };
-  const lines: { line: PercivalWorldline; sel: ((i: number) => boolean) | null; allow: (t: string[]) => boolean }[] = [
-    { line: 'trustA_sendA', sel: (i) => isA[i], allow: (t) => t.includes(A) && !t.includes(B) },
-    { line: 'trustA_keepA', sel: (i) => isA[i], allow: (t) => !hasThumb(t) },
-    { line: 'trustB_sendB', sel: (i) => isB[i], allow: (t) => t.includes(B) && !t.includes(A) },
-    { line: 'trustB_keepB', sel: (i) => isB[i], allow: (t) => !hasThumb(t) },
-    { line: 'neither', sel: null, allow: (t) => !hasThumb(t) },
-  ];
-  const candidates: PercivalLineCandidate[] = [];
-  for (const L of lines) {
-    if (L.sel && !post.worlds.some((_, i) => L.sel!(i) && post.wts[i] > 0)) continue;
-    let best: { s: number; team: string[]; key: number } | null = null;
-    for (const t of teams) {
-      if (!L.allow(t)) continue;
-      const c = { s: cleanIn(t, L.sel) * bonus(t), team: t, key: tieKey(obs, t) };
-      if (!Number.isFinite(c.s)) continue;
-      if (!best || better(c, best)) best = c;
-    }
-    if (!best) continue;
-    const team = best.team;
-    const clean = cleanIn(team, null) * bonus(team);
-    const sent = team.includes(A) ? A : team.includes(B) ? B : null;
-    const free = sent === null || whyFree(sent) !== null;
-    candidates.push({ line: L.line, team, lineScore: best.s, clean, score: clean * (free ? 1 : PERCIVAL_FLOW_THUMB_KEEP), deciding: PERCIVAL_DECIDING_LINES.includes(L.line) });
+  const best: Partial<Record<PercivalTeamKind, PercivalScored>> = {};
+  let chosen = finite[0];
+  for (const s of finite) {
+    if (better(s, chosen)) chosen = s;
+    const cur = best[s.kind];
+    if (!cur || better(s, cur)) best[s.kind] = s;
   }
-  const deciding = candidates.filter((c) => c.deciding);
-  if (deciding.length === 0) return null;
-  let chosen = deciding[0];
-  for (const c of deciding.slice(1)) {
-    if (better({ s: c.score, team: c.team, key: tieKey(obs, c.team) }, { s: chosen.score, team: chosen.team, key: tieKey(obs, chosen.team) })) chosen = c;
-  }
-  const sent = chosen.team.includes(A) ? A : chosen.team.includes(B) ? B : null;
-  return { team: chosen.team, score: chosen.score, line: chosen.line, pFirstMerlin: pFirst, exception: sent === null ? null : whyFree(sent), candidates };
+  return {
+    team: chosen.team,
+    score: chosen.score,
+    kind: chosen.kind,
+    pFirstMerlin: weight[0],
+    worlds,
+    best,
+    scoreOf: (team) => (legal(team) ? evaluate(team) : null),
+  };
 }
 
 /**
@@ -267,9 +310,52 @@ export function percivalFlowLeadTeam(
   if (record) percivalFlowLeadStats.decisions += 1;
   const p = percivalFlowPick(tuning, obs);
   if (!p) return action;
-  if (record && (obs.knownWizards ?? []).some((t) => p.team.includes(t))) percivalFlowLeadStats.thumbSent += 1;
+  if (record) { if (p.kind === 'smooth') percivalFlowLeadStats.smooth += 1; else percivalFlowLeadStats.thumbSent += 1; }
   const same = p.team.length === action.teamIds.length && p.team.every((id) => action.teamIds.includes(id));
   if (same) return action;
   if (record) percivalFlowLeadStats.replaced += 1;
   return { ...action, teamIds: p.team };
+}
+
+/** 座位的白話（「4家」，10 號位「0家」）。 */
+function seatText(obs: PlayerObservation, id: string): string {
+  const n = obs.allPlayerIds.indexOf(id) + 1;
+  return `${n === 10 ? 0 : n}家`;
+}
+function seatsText(obs: PlayerObservation, list: readonly string[]): string {
+  if (list.length === 0) return '沒有人';
+  const ds = list.map((id) => { const n = obs.allPlayerIds.indexOf(id) + 1; return n === 10 ? 0 : n; });
+  return `${ds.join('、')}家`;
+}
+
+/**
+ * 給人看的理由（純邏輯，不寫機率；`explain.ts` 用）：兩個世界、共同資訊、偏信哪個世界、這隊是極化還是平滑。
+ */
+export function percivalFlowPlain(obs: PlayerObservation, p: PercivalFlowPick): { rule: string; plain: string } {
+  const [A, B] = p.worlds.thumbs;
+  const w = p.worlds;
+  const leanT = w.thumbs[w.lean];
+  const otherT = w.thumbs[1 - w.lean];
+  const loyalLean = w.loyalWeight ? (w.loyalWeight[0] >= w.loyalWeight[1] ? A : B) : null;
+  const worldsTxt = `兩個世界：${seatText(obs, A)}梅林${seatText(obs, B)}莫甘娜，或反過來`;
+  const common = `兩個世界都認為偏好的是${seatsText(obs, w.commonGood)}，都認為偏壞的是${seatsText(obs, w.commonBad)}`;
+  const leanTxt = loyalLean
+    ? `忠臣視角比較支持${seatText(obs, loyalLean)}是梅林，合起來偏信${seatText(obs, leanT)}是梅林的世界`
+    : `合起來偏信${seatText(obs, leanT)}是梅林的世界`;
+  let pick: string;
+  if (w.forced) {
+    pick = p.kind === 'smooth'
+      ? '強制局只看開不開藍，兩根姆指都不派的這隊最有機會全是好人'
+      : `強制局只看開不開藍：信${seatText(obs, p.kind === 'polarA' ? A : B)}是梅林、派他上去（極化），這隊最有機會全是好人`;
+  } else if (p.kind === 'smooth') {
+    pick = w.room
+      ? '交集夠湊滿一隊，兩根姆指都不派（平滑，兩個世界都站得住，容錯最高）'
+      : `交集湊不滿一隊；照偏信的世界挑那個世界的好人，但不派${seatText(obs, leanT)}本人（平滑，留下認錯${seatText(obs, leanT)}的容錯空間），${seatText(obs, otherT)}也不派`;
+  } else {
+    const sent = p.kind === 'polarA' ? A : B;
+    pick = `兩根都不派的隊在兩個世界都不夠乾淨，交集沒有留出空間：信${seatText(obs, sent)}是梅林、派他上去（極化）`;
+  }
+  const rule = `派西照兩個世界挑隊：${worldsTxt}；共同資訊（交集）可信度最高；${leanTxt}；派姆指＝極化（只在他是梅林的世界成立）、兩根都不派＝平滑（容錯）；${pick}`;
+  const plainTxt = `派西維爾把兩根姆指分成兩個世界來讀（${seatText(obs, A)}是梅林，或${seatText(obs, B)}是梅林）。${common}。${leanTxt}。${pick}。`;
+  return { rule, plain: plainTxt };
 }
