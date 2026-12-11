@@ -75,8 +75,10 @@ function main(): void {
     const human = r.type === 'team' ? seats(p.teamSeats) : p.votes[r.seat - 1] ? '白' : '黑';
     const bot = r.type === 'team' ? seats((r.botAction ?? '').split(',').map(Number).filter((x) => x > 0)) : r.botAction === 'approve' ? '白' : '黑';
     const reds = g.seatRoles.map((ro, j) => (EVIL_ROLES.has(ro) ? `${s0(j + 1)}${ro[0]}` : '')).filter(Boolean).join(' ');
-    const merlin = s0(g.seatRoles.indexOf('merlin' as never) + 1);
-    const perc = s0(g.seatRoles.indexOf('percival' as never) + 1);
+    // 沒有這個角色時印「-」（indexOf −1 + 1 = 0 會被 s0 印成座位 10 的「0」）。
+    const seatOfRole = (role: string): string => { const i = g.seatRoles.indexOf(role as never); return i >= 0 ? s0(i + 1) : '-'; };
+    const merlin = seatOfRole('merlin');
+    const perc = seatOfRole('percival');
     console.log(`\n--- gi ${r.gi} 差 ${(100 * gap).toFixed(1)}pp：強者 ${human}／機器人 ${bot}；真相 紅 ${reds} 梅${merlin} 派${perc} 勝方 ${g.winner}`);
     console.log(lines.join('\n'));
   }

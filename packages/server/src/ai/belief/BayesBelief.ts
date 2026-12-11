@@ -45,7 +45,7 @@ import { bite96, biteLog96 } from './bite96';
 // 2026-12-10 派西校正（`flowRead1210`、`percivalMerlinInfo`）：純計算，不讀這個檔案。
 import { flowLogs1210, flowReadApplies, flowReadParts, merlinInfoApplies1210, percivalMerlinInfo1210, type FlowReadCfg } from './flowRead1210';
 // 2026-12-11 忠臣視角的資訊流（`loyalFlowView`）：純計算；隊長合理度用 `Round50.proposalReads50` 的 d。
-import { loyalFlowItems, loyalFlowLogs, loyalFlowViewApplies, LOYAL_FLOW_VIEW, LOYAL_FLOW_TERMS, type LoyalFlowViewCfg } from './loyalFlowView';
+import { loyalFlowItems, loyalFlowLogs, loyalFlowSeatApplies, loyalFlowViewApplies, LOYAL_FLOW_VIEW, LOYAL_FLOW_TERMS, type LoyalFlowViewCfg } from './loyalFlowView';
 import { proposalReads50 } from '../Round50';
 
 interface Table {
@@ -493,7 +493,7 @@ export interface BayesOptions {
    * lower for the players he proposed earlier (`keep`) — instead of the same flat prior every loyal shares. The record then
    * updates it as usual, so the offsets decide only where the record says little. `scope`: 1 loyal, 2 + Percival, 3 + Merlin's public-view pick.
    */
-  ownView?: { sigma: number; keep: number; scope: number; maxRound?: number };
+  ownView?: { sigma: number; keep: number; scope: number; maxRound?: number; loyalMaxRound?: number };
   /**
    * Round 38 `beliefPendingProposal` (checklist BL-01): while the viewer votes, the proposal on the table is read as a proposal too (it enters
    * `voteHistory` only after the vote, so the vote rules scored the team on a posterior that had not read it).
@@ -754,7 +754,10 @@ function posterior(obs: PlayerObservation, opts: Readonly<BayesOptions>): Poster
   // 2026-12-11 `loyalFlowView`：其他讀法（含 ml90）算完之後再乘忠臣視角的資訊流（關著：這一段不跑）。
   if (opts.loyalFlow && loyalFlowViewApplies(opts.loyalFlow, obs)) {
     const cfg = opts.loyalFlow;
-    const base = posterior(obs, { ...opts, loyalFlow: undefined });
+    // 拿掉 loyalFlow 之前先把 ownView 的 loyalMaxRound 落實（這個座位在範圍裡），下面的 ownView 才不會因為看不到 loyalFlow 而用回 maxRound。
+    const ov = opts.ownView;
+    const ownView = ov && ov.loyalMaxRound !== undefined ? { sigma: ov.sigma, keep: ov.keep, scope: ov.scope, maxRound: ov.loyalMaxRound } : ov;
+    const base = posterior(obs, { ...opts, loyalFlow: undefined, ownView });
     let store = ownViewCache.get(base);
     if (!store) { store = new Map(); ownViewCache.set(base, store); }
     const st = cfg.strengths ?? LOYAL_FLOW_VIEW;
@@ -779,7 +782,11 @@ function posterior(obs: PlayerObservation, opts: Readonly<BayesOptions>): Poster
     return out;
   }
   // Round 38 `ownView`: the pick's posterior from the viewer's own prior — the world weights times exp(Σ offsets of the reds in the world).
-  const ov = opts.ownView;
+  // 2026-12-11：`loyalMaxRound`（`loyalFlowView` 開著）只用在開關範圍裡的座位（`loyalFlowSeatApplies`：10 人局藍方忠臣，位元 4 再加派西）；其他座位照 `maxRound`。
+  const ov0 = opts.ownView;
+  const ov = ov0 && ov0.loyalMaxRound !== undefined
+    ? { sigma: ov0.sigma, keep: ov0.keep, scope: ov0.scope, maxRound: opts.loyalFlow && loyalFlowSeatApplies(opts.loyalFlow, obs) ? ov0.loyalMaxRound : (ov0.maxRound ?? 0) }
+    : ov0;
   if (ov && ownViewStrength(obs, ov.scope, ov.maxRound ?? 0) > 0) {
     const base = posterior(obs, { ...opts, ownView: undefined });
     const key = `ov|${ov.sigma}|${ov.keep}|${ov.scope}|${ov.maxRound ?? 0}`;
@@ -1541,6 +1548,7 @@ export const RETRO_R = 0.23;
 /**
  * 2026-12-11：ownView（自己的先驗雜訊）只在第 1 局當平手時的打破器——開 `loyalFlowView`（沒有位元 8）而 `ownViewRounds` 沒設（0 = 每局）時改成只讀第 1 局：
  * 第 2 局起已經有真的證據（任務、四次以上提議），雜訊（sigma 0.3、R2 權重約 0.95）會蓋過資訊流（Spot 3 把 4、9 拉乾淨）。
+ * 這是**開關範圍裡的座位**用的上限（`BayesOptions.ownView.loyalMaxRound`；後驗裡用 `loyalFlowSeatApplies` 判斷）；範圍外（派西沒有位元 4、梅林、紅方、非 10 人局）照 `ownViewRounds`。
  */
 export function ownViewMaxRound(t: Readonly<Partial<AgentTuning>>): number {
   const r = t.ownViewRounds ?? 0;
@@ -1577,7 +1585,7 @@ export function bayesOptionsOf(t0: Readonly<Partial<AgentTuning>>): BayesOptions
       ? { leadRecursive: t.beliefLeadRecursive, recursiveLevel0: bayesOptionsOf({ ...t, beliefRecursive: 0, beliefLeadRecursive: 0, ownView: 0, ownViewKeep: 0, beliefPendingProposal: false, beliefLakeCal40: 0, beliefLakeIso41: 0, beliefLakePick45: 0, beliefRecalib: 0, beliefConventionTremble: 0, loyalRationality50: 0, lakePickSuspicion50: 0, viewpoint53: 0, blueVoteTemper57: 0, worldDM89: 0, mlBelief90: 0, r1HideBelief92: 0, flowRead1210: 0, percivalMerlinInfo: 0, loyalFlowView: 0 }), ...((t.beliefRecursiveLeadScope ?? 0) > 0 ? { recursiveLeadScope: t.beliefRecursiveLeadScope } : {}), ...((t.beliefLeadBlend ?? 0) > 0 ? { leadBlend: t.beliefLeadBlend } : {}) } : {}),
     ...temperOf(t.beliefTemper ?? 0),
     ...leadTemperOf(t.beliefLeadTemper ?? 0),
-    ...((t.ownView ?? 0) > 0 || (t.ownViewKeep ?? 0) > 0 ? { ownView: { sigma: t.ownView ?? 0, keep: t.ownViewKeep ?? 0, scope: Math.max(1, t.ownViewScope ?? 0), maxRound: ownViewMaxRound(t) } } : {}),
+    ...((t.ownView ?? 0) > 0 || (t.ownViewKeep ?? 0) > 0 ? { ownView: { sigma: t.ownView ?? 0, keep: t.ownViewKeep ?? 0, scope: Math.max(1, t.ownViewScope ?? 0), maxRound: t.ownViewRounds ?? 0, ...(ownViewMaxRound(t) !== (t.ownViewRounds ?? 0) ? { loyalMaxRound: ownViewMaxRound(t) } : {}) } } : {}),
     // Retired in round 39: not combined with `percivalRead39` (the round-39 read keeps the two-fail-card evidence it erased).
     ...(t.beliefThumbNoStain === true && !((t.percivalRead39 ?? 0) > 0) ? { thumbNoStain: true } : {}),
     ...(t.percivalRead39 === 1 ? { thumbRead39: true } : {}),
@@ -1609,7 +1617,7 @@ export function bayesOptionsOf(t0: Readonly<Partial<AgentTuning>>): BayesOptions
     ...((t.flowRead1210 ?? 0) > 0 || (t.percivalMerlinInfo ?? 0) > 0
       ? { flowRead: { termPhases: Math.max(0, Math.round(t.flowRead1210 ?? 0)), merlinPhases: (t.percivalMerlinInfo ?? 0) > 0 ? 1 : 0 } } : {}),
     // 2026-12-11 `loyalFlowView`（位元：1 挑隊、2 投票、4 派西也讀；8 = ownView 照舊每局都讀；讀第 1–2 局）。
-    ...((t.loyalFlowView ?? 0) & 3 ? { loyalFlow: { phases: Math.round(t.loyalFlowView ?? 0) & 7, maxRound: 2 } } : {}),
+    ...(Math.round(t.loyalFlowView ?? 0) & 3 ? { loyalFlow: { phases: Math.round(t.loyalFlowView ?? 0) & 7, maxRound: 2 } } : {}),
   }, t.viewpoint53 ?? 0, t.viewpointPow53 ?? 0, t.merlinLoyalStyle === true ? merlinCoverMix77(t) : null);
 }
 

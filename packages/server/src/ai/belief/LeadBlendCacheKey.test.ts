@@ -24,6 +24,10 @@ const variants: Array<[string, BayesOptions]> = [
   ['merlinMixture', { ...base, merlinMixture: (base.merlinMixture ?? 0) > 0 ? 0 : 2 }],
   // 強者表：預設挑隊時已經讀強者表（leadStrongTables），所以兩個都關才會改後驗。
   ['strongTables', base.strongTables === true || base.leadStrongTables === true ? { ...base, strongTables: false, leadStrongTables: false } : { ...base, strongTables: true }],
+  // 審查（Gemini round 1 Medium 8）：鍵的簽名是整組選項的 JSON（`level0Signature(opts)`），所以遞迴讀法本身的強度 leadRecursive、
+  // 和遞迴讀法第 0 層的選項 recursiveLevel0（巢狀物件）也在鍵裡。
+  ['leadRecursive', { ...base, leadRecursive: (base.leadRecursive ?? 1) * 2 }],
+  ['recursiveLevel0', { ...base, recursiveLevel0: { ...(base.recursiveLevel0 ?? {}), voteTemper: ((base.recursiveLevel0 ?? {}).voteTemper ?? 1) * 0.3 } }],
 ];
 
 describe('beliefLeadBlend 快取鍵（同一個觀察物件、不同選項）', () => {

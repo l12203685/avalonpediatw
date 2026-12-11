@@ -4407,7 +4407,7 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     return { ownViewRounds: value };
   }
   if (name === 'loyalFlowView') {
-    const value = raw === undefined ? 7 : Number.parseInt(raw, 10);
+    const value = raw === undefined ? DEFAULT_AGENT_TUNING.loyalFlowView : Number.parseInt(raw, 10);
     if (!Number.isInteger(value) || value < 0 || value > 15) throw new Error(`loyalFlowView needs an integer 0–15 (bits: 1 pick, 2 vote, 4 Percival too, 8 keep ownView in every round), got "${raw}"`);
     return { loyalFlowView: value };
   }
