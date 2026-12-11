@@ -68,10 +68,11 @@ jobs:
 
       # Layer reuse (2026-12-11): --cache-from the last pushed :main (its inline cache metadata,
       # BUILDKIT_INLINE_CACHE=1) so a commit that does not touch package.json / pnpm-lock.yaml
-      # reuses the same ~127 MB node_modules layer (same digest → the push says "Layer already
-      # exists" and Render only pulls the small changed layers). Without it every commit pushed a
-      # brand-new 155 MB of layers and Render free took 9 to >15 min to pull them (ba79b34 hit
-      # Render's ~15 min limit twice → update_failed with no log line from the new instance).
+      # reuses the same node_modules layer of the runtime stage (same digest → the push says "Layer
+      # already exists"). Inline cache covers only the final stage, so the build stage recompiles
+      # every run; that costs CI minutes, not image size. Render free still re-fetches the whole
+      # image for every new sha, reused layers or not (docs/RENDER_FREE_DEPLOY.md〈部署為什麼慢〉),
+      # which is why Dockerfile.server keeps the runtime stage to production dependencies only.
       # The package is public, so pulling the cache needs no login; a missing/unreadable :main
       # just means no cache (BuildKit warns and builds from scratch).
       - name: docker build -f Dockerfile.server

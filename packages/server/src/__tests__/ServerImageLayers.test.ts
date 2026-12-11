@@ -64,7 +64,9 @@ describe('Dockerfile.server stages', () => {
   it('the runtime stage installs production dependencies only, once', () => {
     const installs = runtime.filter(isInstall);
     expect(installs).toHaveLength(1);
-    expect(installs[0].args).toMatch(/\bpnpm install --prod\b/);
+    // `--prod` as its own flag: `--prod=false` / `--dev` would put the dev tools back.
+    expect(installs[0].args).toMatch(/\bpnpm install --prod(\s|$)/);
+    expect(installs[0].args).not.toMatch(/--prod=|--dev\b|--production=false/);
   });
 
   it('the runtime stage removes pnpm and its store in the same RUN as the install', () => {
