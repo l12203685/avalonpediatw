@@ -202,6 +202,14 @@ export class BayesEvidence {
   static *steps(obs: PlayerObservation, tuning: Readonly<Partial<AgentTuning>>): Generator<void, void, void> {
     let opts: BayesOptions;
     try { opts = bayesOptionsOf(tuning); } catch { return; }
+    yield* BayesEvidence.stepsWithOpts(obs, opts);
+  }
+
+  /**
+   * 同 `steps`，指定後驗選項（某一票讀的不是 `bayesOptionsOf(tuning)` 的時候，例如第 4 局的角色混合讀法；#544：
+   * 不先分段算好，`withOpts` 就得在一步裡把每一件事都重算完，關機前分段算的期限也管不到）。
+   */
+  static *stepsWithOpts(obs: PlayerObservation, opts: BayesOptions): Generator<void, void, void> {
     const key = JSON.stringify(opts);
     let warm = WARMED.get(obs);
     if (!warm) { warm = new Map(); WARMED.set(obs, warm); }
