@@ -95,8 +95,8 @@ function makeServer(
     record: async (entry: LearningCorpusRecord) => { buffered.push(entry); log.push('corpus:record'); return { ok: true, backend: 'github' }; },
     flush: async (): Promise<void> => {
       flushes += 1;
+      const batch = flush.snapshot ? buffered.splice(0) : null; // 刷的那一次只含開始時已經在批次裡的
       flush.onFlush?.(flushes);
-      const batch = flush.snapshot ? buffered.splice(0) : null;
       await new Promise((r) => setTimeout(r, flush.flushMs ?? 10));
       const out = batch ?? buffered.splice(0);
       if (out.length > 0) log.push('corpus:flush');

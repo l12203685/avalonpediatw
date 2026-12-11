@@ -323,6 +323,9 @@ describe('#544：理由要說到真的決定這一手的東西、分段算要算
       expect(c, String(mode)).toContain('不是照誰比較可疑挑');
       expect(c, String(mode)).not.toMatch(/它最沒把握的是|它最懷疑的 .* 都沒有派|其實比隊上的人更不可疑/);
       expect(c, String(mode)).toContain(r1SpreadTxt(o, act.teamIds, a.tuning));
+      // 調整步驟那一句不分模式；「不疊人」只在模式 1、2 的那一句裡。
+      expect(c, String(mode)).toContain('第 1 局照這一局前面的提議調整人選');
+      if (mode >= 3) expect(c, String(mode)).not.toContain('疊');
     }
   });
 
