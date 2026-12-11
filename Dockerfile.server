@@ -4,11 +4,21 @@ RUN npm install -g pnpm@8
 
 WORKDIR /app
 
-# 複製所有文件
-COPY . .
+# 先只複製裝依賴要的檔，裝完再複製原始碼（2026-12-11）：
+# 依賴那一層（node_modules，壓縮後約 127 MB）只有 lockfile／package.json 變了才重做。
+# 只改程式碼的 commit 沿用上一個映像同一層（build-server-image.yml 用 --cache-from 上一個 :main，層的 digest 不變），
+# Render 只要拉改過的那幾層。之前 COPY . . 在 install 前面，每個 commit 都換一整層 node_modules，
+# Render 免費方案每次都要重拉約 155 MB：516cfd6 第一次拉了約 9 分鐘才開機，ba79b34 兩次拉超過
+# 15 分鐘 → update_failed（新 instance 一行 log 都沒有；同一個映像在 CI 幾秒就過 /health）。
+COPY pnpm-workspace.yaml package.json pnpm-lock.yaml .npmrc ./
+COPY packages/shared/package.json packages/shared/package.json
+COPY packages/server/package.json packages/server/package.json
 
 # 安裝依賴（不 frozen — CI 環境 lockfile 可能 out-of-sync）
 RUN pnpm install --no-frozen-lockfile
+
+# 原始碼（.dockerignore 擋掉 node_modules、dist、packages/web）
+COPY . .
 
 # 先構建 shared（server 依賴 shared dist 的 emit type 才能 tsc）
 RUN pnpm --filter @avalon/shared build

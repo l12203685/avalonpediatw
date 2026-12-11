@@ -66,9 +66,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Layer reuse (2026-12-11): --cache-from the last pushed :main (its inline cache metadata,
+      # BUILDKIT_INLINE_CACHE=1) so a commit that does not touch package.json / pnpm-lock.yaml
+      # reuses the same ~127 MB node_modules layer (same digest → the push says "Layer already
+      # exists" and Render only pulls the small changed layers). Without it every commit pushed a
+      # brand-new 155 MB of layers and Render free took 9 to >15 min to pull them (ba79b34 hit
+      # Render's ~15 min limit twice → update_failed with no log line from the new instance).
+      # The package is public, so pulling the cache needs no login; a missing/unreadable :main
+      # just means no cache (BuildKit warns and builds from scratch).
       - name: docker build -f Dockerfile.server
         run: |
           docker build -f Dockerfile.server \
+            --cache-from "$IMAGE:main" \
+            --build-arg BUILDKIT_INLINE_CACHE=1 \
             --build-arg BUILD_HASH="${GITHUB_SHA}" \
             --build-arg BUILD_TIMESTAMP="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             --label org.opencontainers.image.source="https://github.com/${GITHUB_REPOSITORY}" \
