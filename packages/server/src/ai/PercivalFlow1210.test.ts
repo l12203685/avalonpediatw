@@ -1190,6 +1190,37 @@ describe('percivalFlowLead: Codex review', () => {
     expect(t0).not.toContain('照讀法交集的隊不比極化的隊差');
   });
 
+  it('Round 6c: a polarized winner credits vouch / Lake when the RAW-best smooth / intersection team beats it on the read (.50×b and .53×.98b/1.05 vs polarized .51×b)', () => {
+    const obs = { ...scenario('764953', SPOT3), currentLeader: 'P5' };
+    const p = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, obs))!;
+    expect(p.kind).not.toBe('smooth');
+    expect(p.bestCommon).toBeNull();
+    const mine = p.scoreOf(p.team)!;
+    const sm = p.best.smooth!;
+    const r = mine.score / mine.bonus;
+    const mk = (x: PercivalScored, raw: number, bonus: number): PercivalScored => ({ ...x, bonus: mine.bonus * bonus, score: r * (raw / 0.51) * mine.bonus * bonus });
+    const smAdj = mk(sm, 0.5, 1); // 乘過乘數最好的平滑隊：和這隊同乘數、照讀法較差
+    const smRaw = mk({ ...sm, team: [...sm.team].reverse() }, 0.53, 0.98 / 1.05); // 照讀法最好的平滑隊
+    expect(mine.score).toBeGreaterThan(smAdj.score);
+    expect(smAdj.score).toBeGreaterThan(smRaw.score);
+    // 交集湊不滿一隊：照讀法 .53 的平滑隊贏這隊，這隊靠乘數贏 → 照實說。
+    const t = percivalFlowPlain(obs, { ...p, best: { ...p.best, smooth: smAdj }, bestRaw: { ...p.bestRaw, smooth: smRaw } }).plain;
+    expect(t).toContain(`兩根都不派、照讀法最好的隊（${seatsOf(smRaw.team)}）照讀法（兩個世界照偏信的比重、扣掉派梅林的代價）比這隊好一點，但`);
+    expect(t).toContain('所以這隊比較好：信');
+    // 對照：照讀法最好的平滑隊就是 .50 那隊 → 不歸功乘數。
+    const t0 = percivalFlowPlain(obs, { ...p, best: { ...p.best, smooth: smAdj }, bestRaw: { ...p.bestRaw, smooth: smAdj } }).plain;
+    expect(t0).not.toContain('照讀法最好的隊');
+    expect(t0).not.toContain('比這隊好一點');
+    // 交集那一句：交集 .50（同乘數）和 .53（乘數較低），極化 .51 → 離開交集靠乘數。
+    const cAdj = { ...smAdj, fromCommon: true };
+    const cRaw = { ...smRaw, fromCommon: true };
+    const tc = percivalFlowPlain(obs, { ...p, bestCommon: cAdj, bestCommonRaw: cRaw }).plain;
+    expect(tc).toContain('交集雖然湊得滿一隊，從交集挑的隊照讀法也比較好一點，但');
+    const tc0 = percivalFlowPlain(obs, { ...p, bestCommon: cAdj, bestCommonRaw: cAdj }).plain;
+    expect(tc0).toContain('交集雖然湊得滿一隊，但從交集挑的隊還是不如信');
+    expect(tc0).not.toContain('照讀法也');
+  });
+
   it('Low (ties): the comparison is a total order — scores 0, 0.75e-12, 1.5e-12 give the same winner in every enumeration order', () => {
     const obs = { ...scenario('764953', SPOT3), currentLeader: 'P5' };
     const better = percivalFlowBetter(obs);

@@ -604,9 +604,19 @@ export function percivalFlowPlain(obs: PlayerObservation, p: PercivalFlowPick): 
       const ro = scoreBucket(rawOf(other));
       return { decisive: helped && rm <= ro, tie: rm === ro, helped, txt: ex.length > 0 ? ex.join('，') : '被偏藍的隊長派過的人和湖的資訊補上了差距' };
     };
+    // 照讀法最好的隊可能和乘過乘數才最好的隊不是同一隊（Codex、Gemini 第 6 輪：.50×1.05、.53×.98 對極化 .51×1.05）：
+    // 「vouch／湖有沒有決定勝負」要先拿這隊和照讀法最好的那隊比；沒有決定勝負，才照原本和分數最好的那隊比。
+    const better = percivalFlowBetter(obs);
+    const rawBetter = (a: PercivalScored, b: PercivalScored): boolean => better({ ...a, score: rawScoreOf(a) }, { ...b, score: rawScoreOf(b) });
+    const rawTop = (xs: (PercivalScored | null | undefined)[]): PercivalScored | null =>
+      xs.reduce<PercivalScored | null>((m, x) => (x && (!m || rawBetter(x, m)) ? x : m), null);
     let why: string;
+    const smRaw = rawTop([p.bestRaw.smooth, sm]);
+    const vRaw = smRaw && mine ? vsInfo(smRaw) : null;
     if (!sm || !mine) {
       why = '沒有兩根都不派、又可以派的隊';
+    } else if (smRaw && vRaw && vRaw.decisive && smRaw !== sm) {
+      why = `兩根都不派、照讀法最好的隊（${seatsText(obs, smRaw.team)}）照讀法（兩個世界照偏信的比重、扣掉派梅林的代價）${vRaw.tie ? '和這隊一樣好' : '比這隊好一點'}，但${vRaw.txt}，所以這隊比較好`;
     } else {
       const v = vsInfo(sm);
       const smTxt = `兩根都不派最好的隊（${seatsText(obs, sm.team)}）`;
@@ -620,7 +630,10 @@ export function percivalFlowPlain(obs: PlayerObservation, p: PercivalFlowPick): 
     }
     let commonTxt = `交集雖然湊得滿一隊，但從交集挑的隊還是不如信${seatText(obs, sent)}是梅林、派他上去（極化）`;
     if (p.bestCommon && mine) {
-      const v = vsInfo(p.bestCommon);
+      // 先和交集照讀法最好的隊比（`bestCommonRaw`），vouch／湖決定勝負就照實說；不然照原本和 `bestCommon` 比（有沒有幫一點）。
+      const cRaw = rawTop([p.bestCommonRaw, p.bestCommon]);
+      const vr = cRaw ? vsInfo(cRaw) : null;
+      const v = vr && vr.decisive ? vr : vsInfo(p.bestCommon);
       if (v.decisive) commonTxt = `交集雖然湊得滿一隊，從交集挑的隊照讀法也${v.tie ? '一樣好' : '比較好一點'}，但${v.txt}，所以信${seatText(obs, sent)}是梅林、派他上去（極化）`;
       else if (v.helped) commonTxt = `交集雖然湊得滿一隊，但從交集挑的隊還是不如信${seatText(obs, sent)}是梅林、派他上去（極化；也算進：${v.txt}）`;
     }
