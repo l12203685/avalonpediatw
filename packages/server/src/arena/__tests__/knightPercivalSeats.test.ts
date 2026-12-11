@@ -179,4 +179,18 @@ describe('knight layers keep the Percival seat rules', () => {
     const team = guardedKnightTeam(stubPolicy([candidate]), PROD, o, engine);
     expect(percivalSeatRulesBreach(PROD, o, team)).toBe(false);
   });
+
+  it('the final iron-logic rewrite does not add a lone thumb (Morgana off = Merlin) when a thumb-free repair exists (Codex review of #546)', () => {
+    const X = IDS.map((id) => `${id}x0`);
+    const [p1, p2, p4, p5, p6, p7, p8, p9] = [X[0], X[1], X[3], X[4], X[5], X[6], X[7], X[8]];
+    const o = lead({
+      myPlayerId: p1, currentLeader: p1, allPlayerIds: X, knownWizards: [p2], failCount: 1, questTeamSizes: [4, 3, 4, 5, 5],
+      voteHistory: [{ round: 1, attempt: 1, leader: p4, team: [p2, p4, p5, p6], approved: false, votes: { [p1]: true } }],
+    });
+    const candidate = [p1, p7, p8, p9];
+    const fixed = ironFixTeam(o, candidate);
+    expect(fixed).not.toEqual(candidate);
+    expect(fixed).not.toContain(p2);
+    expect(ironFixTeam(o, fixed)).toEqual(fixed); // already iron-clean
+  });
 });

@@ -139,7 +139,7 @@ function teamChecker(obs: PlayerObservation, view: IronView): (t: readonly strin
 }
 
 /**
- * 藍方派西第 1 局（看得到兩根不同的姆指）換隊時的姆指規則（#545；docs/avalon-wiki/角色/派西維爾.md〈派西維爾要點〉）：
+ * 藍方派西第 1 局（看得到一或兩根不同的姆指；只有一根＝莫甘娜沒開、一定是梅林，一樣不加）換隊時的姆指規則（#545；docs/avalon-wiki/角色/派西維爾.md〈派西維爾要點〉）：
  * 換出來的隊不加原本沒有的姆指，原本沒有夾住姆指（同一根姆指兩側鄰座都在隊上）就不夾。回傳依序放寬的過濾：先兩條都守，再只守不加姆指
  * （不加姆指比不夾重要）；不是這種局面 → 空陣列（不限制）。
  * 沒有開關：只看原本的隊（上游各層已經照自己的開關挑過），閘門不會比原本的隊多帶姆指。
@@ -147,10 +147,11 @@ function teamChecker(obs: PlayerObservation, view: IronView): (t: readonly strin
 function percivalR1ThumbFilters(obs: PlayerObservation, team: readonly string[]): ((t: readonly string[]) => boolean)[] {
   const thumbs = obs.knownWizards ?? [];
   if (campOf(obs) !== 'good' || obs.myRole !== 'percival' || (obs.currentRound ?? 1) !== 1) return [];
-  if (thumbs.length !== 2 || thumbs[0] === thumbs[1] || !thumbs.every((id) => obs.allPlayerIds.includes(id))) return [];
+  if (!(thumbs.length === 1 || (thumbs.length === 2 && thumbs[0] !== thumbs[1])) || !thumbs.every((id) => obs.allPlayerIds.includes(id))) return [];
   const ids = obs.allPlayerIds;
   const n = ids.length;
-  const sandwiches = (t: readonly string[]): boolean => thumbs.some((th) => {
+  // 夾姆指只看兩根姆指的情形（和 `BotTeamPadding`、`PercivalR1Lead` 一樣）。
+  const sandwiches = (t: readonly string[]): boolean => thumbs.length === 2 && thumbs.some((th) => {
     const i = ids.indexOf(th);
     return t.includes(ids[(i + n - 1) % n]) && t.includes(ids[(i + 1) % n]);
   });
