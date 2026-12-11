@@ -105,6 +105,28 @@ Render ops 的 `apply`、`setenv` 改完設定後的重新部署：Git 來源照
 
 **回滾**：Render ops → `deploy-image`，填上一個好的 commit 完整 sha（40 碼）；或 Render Dashboard → Deploys → Rollback。兩條路都不用 build。整個方案行不通時，Settings 把來源改回 Git main（要等下個月 pipeline 分鐘重置才 build 得起來，在那之前停在最後一個成功的版本）。
 
+### 部署為什麼慢（2026-12-11 查證）
+
+映像來源以後，每次部署還是要 13～15 分鐘，超過 Render 的 15 分鐘上限就 `update_failed`。時間全花在「新的 instance 起來之前」，不是程式開機：
+
+| 部署 | 新的層 | deploy_started → 新 instance 第一行 log | 開機到聽 port | 結果 |
+|---|---|---|---|---|
+| 80d9b00（dep-dcdt1b6…） | 約 20 MB（只有程式碼和 dist） | 10:30:05 → 10:42:32（12 分 27 秒） | 5 秒 | live，10:42:43 |
+| 516cfd6 重部署（dep-dcdq7al…，Render 已經有這個映像） | 0 | 07:18:02 → 07:18:22（20 秒） | 5 秒 | live，07:18:33 |
+| ba79b34（dep-dcdpvkm…） | 約 155 MB | 07:01:38 → 沒有任何 log（新 instance 的記憶體只有一個 4 MB 的點） | — | 15 分鐘後 failed |
+
+（來源：Render ops → `logs` 的 service events、記憶體、app log；deploy job 的 `render_ops.py deploy-image` 輸出。）
+
+所以：
+
+- 不是健康檢查：`/health` 在 `listen()` 之後馬上回（CI 和正式機都是開機約 5 秒就 live）。
+- 不是開機流程：Discord／LINE／Firebase 都在 5 秒內走完。
+- 是拿映像：Render 免費方案換一個 sha 就要把整個映像重新拿一次，GHCR 上沿用了多少層沒差（20 MB 新層和 155 MB 新層一樣 13～15 分鐘）；只有同一個映像重部署才快。部署多久跟著「整個映像多大」走。
+
+因此 `Dockerfile.server` 改成兩段式：build 那段裝全部依賴、編譯；正式映像只裝 `pnpm install --prod` 的依賴，拿編好的 dist，不帶 typescript／vitest／eslint／turbo，也不帶 pnpm。映像大小看 `build-server-image.yml` 的「Image size」那一步。
+
+還是太慢的話，剩下的路都要站長決定：Render 付費方案（Starter，比較快的機器、不會休眠），或換一個拉映像比較快的平台。
+
 ## 合併後端 PR 之前：部署閘門（2026-11-26）
 
 每次合併到 main、而且改到後端（`render.yaml` 的 `buildFilter`；換成映像來源後是 `build-server-image.yml` 的 `paths`），Render 就重新部署：先開新的一台，新的起來、流量切過去，**再等 60 秒**送 `SIGTERM` 給舊的那台，舊的那台最多再活 30 秒（`maxShutdownDelaySeconds`，預設 30、最多 300）就被強制關掉。記憶體裡的對局、練習房、刺殺等指令、LINE 待送訊息都會跟著消失。
