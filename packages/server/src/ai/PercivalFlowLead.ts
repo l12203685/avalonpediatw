@@ -25,6 +25,7 @@
  *   - 強制局（第 5 次提議）不投票，只看開不開藍：分數 = 整個後驗的乾淨機率（θ = 1、不打折）。
  *   - 不同時帶兩根姆指；不帶確定紅（`provenRedBar`）；不違反鐵邏輯（`ironTeamBreach`）；第 1 局照 10/14 裁定不帶姆指
  *     （`percivalNoThumbsR1`，只有姆指派姆指的例外 `percivalR1ThumbOnThumb`）。
+ *   - 兩個世界一樣重時不偏信（τ 不用，兩個世界都全算），不讓姆指順序（＝座位序）決定偏信哪邊。
  *   - 同分：先不帶姆指（平滑），再照隊伍＋局面的雜湊（不照座位序、不用亂數，解釋重播一定同一隊）。
  *
  * 觸發：派西當隊長（10 人局、第 1 局第 2 次提議起或第 2 局；1-1 歸 `percivalR1Seats`），而且資訊流（`flowRead1210`）或梅林資訊真的改到後驗。
@@ -99,8 +100,10 @@ export interface PercivalTwoWorlds {
   commonBad: string[];
   /** 交集有沒有空間：自己＋共同偏好的人湊得滿一隊。 */
   room: boolean;
-  /** 偏信的世界（權重大的；同分 = A）。 */
+  /** 偏信的世界（權重大的）。 */
   lean: 0 | 1;
+  /** 兩個世界一樣重（差距在 `PERCIVAL_FLOW_EVEN` 內）：不偏信、兩個世界都全算（不讓座位序／姆指順序決定偏信哪邊）。 */
+  even: boolean;
   forced: boolean;
 }
 
@@ -134,6 +137,8 @@ function tieKey(obs: PlayerObservation, team: readonly string[]): number {
 }
 
 const SCORE_TOL = 1e-12;
+/** 兩個世界的權重差在這以內 = 一樣重（不偏信）。 */
+const PERCIVAL_FLOW_EVEN = 1e-9;
 
 /** 純忠臣視角的兩個世界比例（自己當忠臣、不看姆指）；只給說明用。 */
 function loyalSplit(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, A: string, B: string): [number, number] | null {
@@ -194,6 +199,7 @@ export function percivalFlowPick(tuning: Readonly<Partial<AgentTuning>>, obs: Pl
     commonBad,
     room: commonGood.length >= size - 1,
     lean: weight[1] > weight[0] ? 1 : 0,
+    even: Math.abs(weight[0] - weight[1]) <= PERCIVAL_FLOW_EVEN,
     forced,
   };
   // 梅林位置價值：公開確定層已經認定這根鐵藍（梅林早就被認出來）→ 1。
@@ -254,7 +260,8 @@ export function percivalFlowPick(tuning: Readonly<Partial<AgentTuning>>, obs: Pl
       const valued: [number, number] = [clean[0] * (sendA ? slotA : 1), clean[1] * (sendB ? slotB : 1)];
       const L = worlds.lean;
       const wl = weight[L];
-      const wo = PERCIVAL_FLOW_TOLERANCE * weight[1 - L];
+      // 一樣重時不偏信：兩個世界都全算（否則 knownWizards 的順序＝座位序會決定偏信哪邊）。
+      const wo = (worlds.even ? 1 : PERCIVAL_FLOW_TOLERANCE) * weight[1 - L];
       score = ((wl * valued[L] + wo * valued[1 - L]) / (wl + wo)) * bonus(team);
     }
     return { team: [...team], kind: sendA ? 'polarA' : sendB ? 'polarB' : 'smooth', clean, score };
@@ -336,12 +343,11 @@ export function percivalFlowPlain(obs: PlayerObservation, p: PercivalFlowPick): 
   const w = p.worlds;
   const leanT = w.thumbs[w.lean];
   const otherT = w.thumbs[1 - w.lean];
-  const loyalLean = w.loyalWeight ? (w.loyalWeight[0] >= w.loyalWeight[1] ? A : B) : null;
+  const loyalLean = w.loyalWeight && Math.abs(w.loyalWeight[0] - w.loyalWeight[1]) > PERCIVAL_FLOW_EVEN ? (w.loyalWeight[0] > w.loyalWeight[1] ? A : B) : null;
   const worldsTxt = `兩個世界：${seatText(obs, A)}梅林${seatText(obs, B)}莫甘娜，或反過來`;
   const common = `兩個世界都認為偏好的是${seatsText(obs, w.commonGood)}，都認為偏壞的是${seatsText(obs, w.commonBad)}`;
-  const leanTxt = loyalLean
-    ? `忠臣視角比較支持${seatText(obs, loyalLean)}是梅林，合起來偏信${seatText(obs, leanT)}是梅林的世界`
-    : `合起來偏信${seatText(obs, leanT)}是梅林的世界`;
+  const joined = w.even ? '合起來兩個世界一樣可信，不偏信哪一邊' : `合起來偏信${seatText(obs, leanT)}是梅林的世界`;
+  const leanTxt = loyalLean ? `忠臣視角比較支持${seatText(obs, loyalLean)}是梅林，${joined}` : joined;
   let pick: string;
   if (w.forced) {
     pick = p.kind === 'smooth'
@@ -350,10 +356,14 @@ export function percivalFlowPlain(obs: PlayerObservation, p: PercivalFlowPick): 
   } else if (p.kind === 'smooth') {
     pick = w.room
       ? '交集夠湊滿一隊，兩根姆指都不派（平滑，兩個世界都站得住，容錯最高）'
-      : `交集湊不滿一隊；照偏信的世界挑那個世界的好人，但不派${seatText(obs, leanT)}本人（平滑，留下認錯${seatText(obs, leanT)}的容錯空間），${seatText(obs, otherT)}也不派`;
+      : w.even
+        ? '交集湊不滿一隊；兩個世界一樣可信，兩根姆指都不派（平滑，兩邊都留容錯空間）'
+        : `交集湊不滿一隊；照偏信的世界挑那個世界的好人，但不派${seatText(obs, leanT)}本人（平滑，留下認錯${seatText(obs, leanT)}的容錯空間），${seatText(obs, otherT)}也不派`;
   } else {
     const sent = p.kind === 'polarA' ? A : B;
-    pick = `兩根都不派的隊在兩個世界都不夠乾淨，交集沒有留出空間：信${seatText(obs, sent)}是梅林、派他上去（極化）`;
+    pick = w.room
+      ? `交集雖然湊得滿一隊，但兩根都不派的隊還是不如信${seatText(obs, sent)}是梅林、派他上去（極化）`
+      : `兩根都不派的隊在兩個世界都不夠乾淨，交集沒有留出空間：信${seatText(obs, sent)}是梅林、派他上去（極化）`;
   }
   const rule = `派西照兩個世界挑隊：${worldsTxt}；共同資訊（交集）可信度最高；${leanTxt}；派姆指＝極化（只在他是梅林的世界成立）、兩根都不派＝平滑（容錯）；${pick}`;
   const plainTxt = `派西維爾把兩根姆指分成兩個世界來讀（${seatText(obs, A)}是梅林，或${seatText(obs, B)}是梅林）。${common}。${leanTxt}。${pick}。`;

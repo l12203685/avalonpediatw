@@ -556,6 +556,20 @@ describe('percivalFlowLead: review fixes (round 1, carried over)', () => {
     expect(percivalFlowPick(DEFAULT_AGENT_TUNING, { ...o, knownWizards: ['P2', 'P42'] })).toBeNull();
     expect(percivalFlowLeadApplies(DEFAULT_AGENT_TUNING, { ...o, knownWizards: ['P2', 'P2'] })).toBe(false);
   });
+
+  it('re-check 2026-12-11: two equally weighted worlds → no lean (the thumb order / seat order never picks the leaned world); same team either way', () => {
+    // 兩根姆指 1、2 都沒有出現在紀錄裡：兩個世界對稱。
+    const o = obsOf([rec(1, 1, 6, [6, 7, 8], [9]), rec(1, 2, 7, [7, 8, 9], [6])], { myRole: 'percival', currentLeader: 'P5', failCount: 2 });
+    const a = percivalFlowPick(DEFAULT_AGENT_TUNING, { ...o, knownWizards: ['P1', 'P2'] }, { loyalView: true })!;
+    const b = percivalFlowPick(DEFAULT_AGENT_TUNING, { ...o, knownWizards: ['P2', 'P1'] }, { loyalView: true })!;
+    expect(a.worlds.even).toBe(true);
+    expect(b.worlds.even).toBe(true);
+    expect([...a.team].sort()).toEqual([...b.team].sort());
+    expect(a.score).toBeCloseTo(b.score, 12);
+    const txt = percivalFlowPlain(o, a).plain;
+    expect(txt).toContain('一樣可信');
+    expect(txt).not.toMatch(/[0-9.]+%|0.[0-9]/);
+  });
 });
 
 describe('explain: the two-worlds pick is described in plain logic, not reported as a mismatch', () => {
