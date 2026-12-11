@@ -591,6 +591,10 @@ describe('percivalFlowLead: gate and the two worlds (Edward 2026-12-11)', () => 
     // θ = 1：帶梅林和不帶一樣（不是 θ × 乾淨）。
     expect(withMerlin.score).toBeCloseTo(without.score, 12);
     expect(p.team.some((id) => ['P3', 'P4', 'P6', 'P8'].includes(id))).toBe(false);
+    // 說明：梅林大家都已經知道是好人 → 不說「派梅林幫刺客認人」。
+    const txt = percivalFlowPlain(obs, p).plain;
+    expect(txt).not.toContain('幫刺客認人');
+    if (p.kind === 'smooth') expect(txt).toContain('帶不帶一樣');
   });
 
   it('review #5 (round 2): a thumb\'s own proposal does not vouch for its picks (its picks are already read as Merlin info in each world)', () => {

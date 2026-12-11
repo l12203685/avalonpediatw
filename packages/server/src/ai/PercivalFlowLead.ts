@@ -415,19 +415,27 @@ export function percivalFlowPlain(obs: PlayerObservation, p: PercivalFlowPick): 
       ? '強制局只看開不開藍，兩根姆指都不派的這隊最有機會全是好人'
       : `強制局只看開不開藍：信${seatText(obs, p.kind === 'polarA' ? A : B)}是梅林、派他上去（極化），這隊最有機會全是好人`;
   } else if (single) {
+    // 公開確定層已經認定梅林鐵藍（θ = 1）：帶不帶他一樣，不說「幫刺客認人」。
+    let pubKnown = false;
+    try { pubKnown = buildCertainty(publicView93(obs)).isCertGood(knownT); } catch { pubKnown = false; }
     pick = p.kind === 'smooth'
-      ? `照這個世界挑最乾淨的隊，不派梅林${seatText(obs, knownT)}（派梅林等於多丟一個忠臣在外面，也幫刺客認人）`
+      ? pubKnown
+        ? `照這個世界挑最乾淨的隊（梅林${seatText(obs, knownT)}大家都已經知道是好人，帶不帶一樣）`
+        : `照這個世界挑最乾淨的隊，不派梅林${seatText(obs, knownT)}（派梅林等於多丟一個忠臣在外面，也幫刺客認人）`
       : `照這個世界挑最乾淨的隊，梅林${seatText(obs, knownT)}也上（這隊還是最有機會全是好人）`;
   } else if (p.kind === 'smooth') {
     // 只有這隊真的是從交集挑出來的，才說「交集夠湊滿一隊」（審查 #2c，第 2 輪）。
+    // 交集的人數夠、但湊不出可以派的一隊（有人不能派）時，不說「交集湊不滿一隊」。
+    const noRoom = w.room ? '交集的人雖然夠，但湊不出一隊可以派的' : '交集湊不滿一隊';
     pick = p.fromCommon
       ? '交集夠湊滿一隊，就從交集挑、兩根姆指都不派（平滑，兩個世界都站得住，容錯最高）'
       : w.even
-        ? '交集湊不滿一隊；兩個世界一樣可信，兩根姆指都不派（平滑，兩邊都留容錯空間）'
-        : `交集湊不滿一隊；照偏信的世界挑那個世界的好人，但不派${seatText(obs, leanT)}本人（平滑，留下認錯${seatText(obs, leanT)}的容錯空間），${seatText(obs, otherT)}也不派`;
+        ? `${noRoom}；兩個世界一樣可信，兩根姆指都不派（平滑，兩邊都留容錯空間）`
+        : `${noRoom}；照偏信的世界挑那個世界的好人，但不派${seatText(obs, leanT)}本人（平滑，留下認錯${seatText(obs, leanT)}的容錯空間），${seatText(obs, otherT)}也不派`;
   } else {
     const sent = p.kind === 'polarA' ? A : B;
-    pick = w.room
+    // 交集湊得出可以派的一隊（bestCommon）才說「從交集挑的隊不如」。
+    pick = p.bestCommon
       ? `交集雖然湊得滿一隊，但從交集挑的隊還是不如信${seatText(obs, sent)}是梅林、派他上去（極化）`
       : `兩根都不派的隊在兩個世界都不夠乾淨，交集沒有留出空間：信${seatText(obs, sent)}是梅林、派他上去（極化）`;
   }
