@@ -150,14 +150,14 @@ export function blueGateBreach(obs: PlayerObservation, team: readonly string[]):
  * 殘差層換掉的隊／票不能破引擎的邏輯閘門（`blueGateBreach`，一律開，不看 `tuning` 的開關——2026-12-02 FPPNS-4-1）；
  * 有引擎的隊可以比的時候，也不能比它多一個自己的確定層證明的紅
  * （第 4 局第 5 次派西照派 1、4、5、8＋自己：兩根拇指都在上面，一定有紅；引擎自己的隊沒有）。紅方座位不檢查（回傳 false）。
- * 派西的姆指規則（`percivalSeatRulesBreach`，#545 (b)）：第 1 局換出來的隊也不能派姆指（例外姆指除外）；1-1 當隊長再加上
- * 不夾姆指、不派 1-1 禁組。這一條照這位座位自己的開關（`percivalNoThumbsR1`、`percivalR1ThumbOnThumb`、`percivalR1Seats`），
- * 和引擎同一套；其他閘門不看 `tuning`。
+ * 派西的姆指規則（`percivalSeatRulesBreach`，#545 (b)）：第 1 局換出來的隊不能把引擎排除的姆指換回來（例外姆指除外；條件和
+ * `HeuristicAgent` 的不派姆指分支一樣，含 5 人局、開關都關的第一個提議）；1-1 當隊長再加上不夾姆指、不派 1-1 禁組。
+ * 這一條照這位座位自己的開關（`percivalNoThumbsR1`、`percivalR1ThumbOnThumb`、`percivalR1Seats`），和引擎同一套；其他閘門不看 `tuning`。
  */
 export function blueTeamBreach(tuning: Readonly<AgentTuning>, obs: PlayerObservation, team: readonly string[], engineTeam?: readonly string[]): boolean {
   if ((obs.seatTeam ?? obs.myTeam) !== 'good') return false;
   if (blueGateBreach(obs, team) !== null) return true;
-  if (percivalSeatRulesBreach(tuning, obs, team)) return true;
+  if (percivalSeatRulesBreach(tuning, obs, team, engineTeam)) return true;
   const view = certaintyFor(obs);
   return !!engineTeam && view.minReds(team, 'L1*') > view.minReds(engineTeam, 'L1*');
 }

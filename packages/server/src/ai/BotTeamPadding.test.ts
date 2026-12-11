@@ -93,6 +93,50 @@ describe('padBotTeam — iron logic first (Codex review of #546)', () => {
   });
 });
 
+describe('padBotTeam — iron logic outranks the no-thumb padding (GM ruling on #546)', () => {
+  const IDS5 = ['P1', 'P2', 'P3', 'P4', 'P5'];
+  const lead5 = (partial: Partial<PlayerObservation> = {}): PlayerObservation => lead(['P2', 'P3'], {
+    playerCount: 5, allPlayerIds: IDS5, questTeamSizes: [3, 2, 2, 3, 3], ...partial,
+  });
+
+  it('5-player swapR1R2, 1-2: the only iron-clean fill needs a thumb → pad the thumb (Gemini review example)', () => {
+    // 1-1: P1 himself led [P1,P2,P4] (a leader vouches for his own team; 5 players have only 3 goods). Gemini's version had P2
+    // leading with P1 on the team — an on-team approval vouches for nobody (`endorsedThisRound`), so the leader is P1 here.
+    const obs = lead5({
+      failCount: 1,
+      voteHistory: [{ round: 1, attempt: 1, leader: 'P1', team: ['P1', 'P2', 'P4'], approved: false, votes: { P1: true } }],
+    });
+    expect(ironTeamBreach(obs, ['P1', 'P4'])).toEqual([]);
+    // The old thumb-free padding: P5 is the only non-thumb seat → an iron breach (4 goods vouched for); P3 too (both thumbs → a red).
+    expect(ironTeamBreach(obs, ['P1', 'P4', 'P5'])).not.toEqual([]);
+    expect(ironTeamBreach(obs, ['P1', 'P4', 'P3'])).not.toEqual([]);
+    const team = padBotTeam(obs, ['P1', 'P4'], 3, 'P1', IDS5);
+    expect(team.slice(0, 2)).toEqual(['P1', 'P4']);
+    expect(team).toHaveLength(3);
+    expect(ironTeamBreach(obs, team)).toEqual([]);
+    expect(team[2]).toBe('P2');
+  });
+
+  it('every pick, every thumb pair: an iron-clean fill is always chosen when one exists, thumb-free first', () => {
+    for (const thumbs of combos(IDS.slice(1), 2) as [string, string][]) {
+      const obs = lead(thumbs, {
+        failCount: 1,
+        voteHistory: [{ round: 1, attempt: 1, leader: 'P10', team: ['P2', 'P4', 'P6', 'P7'], approved: false, votes: { P1: true } }],
+      });
+      for (const pick of combos(IDS.slice(1), 2).map((t) => ['P1', ...t])) {
+        if (ironTeamBreach(obs, pick).length > 0) continue;
+        const team = padBotTeam(obs, pick, 4, 'P1', IDS);
+        const fills = IDS.filter((id) => !pick.includes(id)).map((id) => [...pick, id]);
+        const clean = fills.filter((t) => ironTeamBreach(obs, t).length === 0);
+        if (clean.length === 0) continue;
+        expect(ironTeamBreach(obs, team)).toEqual([]);
+        const cleanFree = clean.some((t) => !thumbs.includes(t[3]));
+        if (cleanFree) expect(thumbs).not.toContain(team[3]);
+      }
+    }
+  });
+});
+
 describe('ironFixTeam — Percival R1 thumb rules relax in order (Gemini review of #546)', () => {
   it('when every iron-clean thumb-free team sandwiches a thumb, it still adds no thumb', () => {
     // P1 approved [P2,P3,P4,P6] off-team on 1-1 (one thumb P2): every clean 4-seat team with P1 needs two of P2/P3/P4/P6,

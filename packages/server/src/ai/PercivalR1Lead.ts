@@ -202,15 +202,26 @@ export function percivalR1TeamLegal(obs: PlayerObservation, team: readonly strin
  * 換掉引擎的隊的層（AI騎士 殘差層、心情、簡單判斷，`arena/knightAgent.ts` 的 `blueTeamBreach`；#545 (b)）換出來的隊有沒有破派西的姆指規則。
  * 這些層會把引擎照規則挑的第 1 局隊換成別的隊，所以換出來的隊要守和引擎一樣的規則（docs/avalon-wiki/角色/派西維爾.md〈派西維爾要點〉）：
  *   - 1-1 當隊長（`percivalR1LeadApplies`）：`percivalR1TeamLegal`——不派姆指、不夾姆指、不派 1-1 禁組；
- *   - 第 1 局其他提議（`percivalNoThumbsR1Active`）：不派姆指，只有 `percivalR1ThumbOnThumb` 的例外姆指可以上。
- * 都看這位座位自己的開關（`tuning`）；不是藍方派西、或規則沒開 → false。
+ *   - 其他情形照 `HeuristicAgent.selectTeam`／`selectPercivalTeam` 的第 1 局不派姆指分支，條件一模一樣：第 1 局、看得到姆指，而且
+ *     （全場第一個提議，但不是「`percivalNoThumbsR1` 開著、只有一根姆指＝一定是梅林」）或 `percivalNoThumbsR1Active`。
+ *     所以 5 人局、兩個開關都關的第一個提議也算（引擎在那裡照樣排除姆指）。只有 `percivalR1ThumbOnThumb` 的例外姆指可以上。
+ * `engineTeam`：引擎自己的隊已經帶的姆指（例如鐵邏輯閘門換隊時放進去的）不算破規則——換隊不能把引擎排除的姆指換回來，
+ * 引擎帶了的也不用硬拿掉。都看這位座位自己的開關（`tuning`）；不是藍方派西、或規則沒生效 → false。
  */
-export function percivalSeatRulesBreach(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, team: readonly string[]): boolean {
+export function percivalSeatRulesBreach(
+  tuning: Readonly<Partial<AgentTuning>>,
+  obs: PlayerObservation,
+  team: readonly string[],
+  engineTeam?: readonly string[],
+): boolean {
   if (obs.myRole !== 'percival' || (obs.seatTeam ?? obs.myTeam) !== 'good') return false;
   if (percivalR1LeadApplies(tuning, obs)) return !percivalR1TeamLegal(obs, team);
-  const full = { percivalNoThumbsR1: tuning.percivalNoThumbsR1 ?? false, percivalR1ThumbOnThumb: tuning.percivalR1ThumbOnThumb ?? false };
-  if (!percivalNoThumbsR1Active(full, obs)) return false;
-  const allowed = percivalR1ThumbException(full, obs);
   const thumbs = obs.knownWizards ?? [];
-  return team.some((id) => thumbs.includes(id) && id !== allowed);
+  if ((obs.currentRound ?? 1) !== 1 || thumbs.length === 0) return false;
+  const full = { percivalNoThumbsR1: tuning.percivalNoThumbsR1 ?? false, percivalR1ThumbOnThumb: tuning.percivalR1ThumbOnThumb ?? false };
+  const loneMerlin = full.percivalNoThumbsR1 && thumbs.length === 1;
+  const firstProposal = (obs.voteHistory ?? []).length === 0;
+  if (!((firstProposal && !loneMerlin) || percivalNoThumbsR1Active(full, obs))) return false;
+  const allowed = percivalR1ThumbException(full, obs);
+  return team.some((id) => thumbs.includes(id) && id !== allowed && !(engineTeam ?? []).includes(id));
 }

@@ -10,6 +10,7 @@ import { DEFAULT_AGENT_TUNING, type AgentTuning } from '../../ai/AgentTuning';
 import { withSeededRandom } from '../../ai/benchmark/agreement';
 import { percivalR1TeamLegal, percivalSeatRulesBreach } from '../../ai/PercivalR1Lead';
 import { ironFixTeam } from '../../ai/IronGate';
+import { HeuristicAgent } from '../../ai/HeuristicAgent';
 import { KnightAgent, blueTeamBreach, guardedKnightTeam, residualTeam, type KnightPolicy } from '../knightAgent';
 import { RESIDUAL_VERSION, ResidualPolicy, type RankedTeam } from '../residual';
 
@@ -66,7 +67,35 @@ describe('percivalSeatRulesBreach', () => {
     const o = lead();
     expect(percivalSeatRulesBreach(LEAD_OFF, o, THUMB)).toBe(true);
     expect(percivalSeatRulesBreach(LEAD_OFF, o, SANDWICH)).toBe(false);
-    expect(percivalSeatRulesBreach({ ...LEAD_OFF, percivalNoThumbsR1: false }, o, THUMB)).toBe(false);
+    // Both switches off: the engine still drops thumbs on the game's first proposal (HeuristicAgent R1P1 branch) …
+    expect(percivalSeatRulesBreach({ ...LEAD_OFF, percivalNoThumbsR1: false }, o, THUMB)).toBe(true);
+    // … but not on a later R1 proposal.
+    const later = lead({ failCount: 1, voteHistory: [vote(1, 'P9', ['P9', 'P8', 'P7'])] });
+    expect(percivalSeatRulesBreach({ ...LEAD_OFF, percivalNoThumbsR1: false }, later, THUMB)).toBe(false);
+    expect(percivalSeatRulesBreach(LEAD_OFF, later, THUMB)).toBe(true);
+  });
+
+  it('5-player first proposal (both thumb switches inactive): matches the engine, which still drops thumbs (Codex review of #546)', () => {
+    const IDS5 = ['P1', 'P2', 'P3', 'P4', 'P5'];
+    const o = lead({ playerCount: 5, allPlayerIds: IDS5, questTeamSizes: [2, 3, 2, 3, 3] });
+    const engine = new HeuristicAgent('P1', undefined, undefined, PROD).act(o);
+    if (engine.type !== 'team_select') throw new Error('expected a team');
+    expect(engine.teamIds.filter((id) => id === 'P2' || id === 'P5')).toEqual([]);
+    expect(percivalSeatRulesBreach(PROD, o, ['P1', 'P2'])).toBe(true);
+    expect(blueTeamBreach(PROD, o, ['P1', 'P2'], ['P1', 'P4'])).toBe(true);
+    expect(blueTeamBreach(PROD, o, ['P1', 'P3'], ['P1', 'P4'])).toBe(false);
+    // A thumb the engine's own team already carries (e.g. put there by the iron gate) is not swapped "back in".
+    expect(percivalSeatRulesBreach(PROD, o, ['P1', 'P2'], ['P1', 'P2'])).toBe(false);
+    // Later 5-player R1 proposal: the engine has no thumb rule there → neither does the guard.
+    const later = lead({ playerCount: 5, allPlayerIds: IDS5, failCount: 1, voteHistory: [vote(1, 'P4', ['P4', 'P3'])] });
+    expect(percivalSeatRulesBreach(PROD, later, ['P1', 'P2'])).toBe(false);
+  });
+
+  it('lone thumb (Morgana off): excluded on the first proposal unless percivalNoThumbsR1 marks it a certain Merlin', () => {
+    const o = lead({ knownWizards: ['P2'] });
+    const off = { ...LEAD_OFF, percivalNoThumbsR1: false };
+    expect(percivalSeatRulesBreach(off, o, ['P1', 'P2', 'P7'])).toBe(true);
+    expect(percivalSeatRulesBreach({ ...off, percivalNoThumbsR1: true }, o, ['P1', 'P2', 'P7'])).toBe(false);
   });
 
   it('later R1 proposal: only the thumb-on-thumb exception thumb may go on', () => {
