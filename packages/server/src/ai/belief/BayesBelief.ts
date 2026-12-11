@@ -45,7 +45,7 @@ import { bite96, biteLog96 } from './bite96';
 // 2026-12-10 派西校正（`flowRead1210`、`percivalMerlinInfo`）：純計算，不讀這個檔案。
 import { flowLogs1210, flowReadApplies, flowReadParts, merlinInfoApplies1210, percivalMerlinInfo1210, type FlowReadCfg } from './flowRead1210';
 // 2026-12-11 忠臣視角的資訊流（`loyalFlowView`）：純計算；隊長合理度用 `Round50.proposalReads50` 的 d。
-import { loyalFlowItems, loyalFlowLogs, loyalFlowSeatApplies, loyalFlowViewApplies, LOYAL_FLOW_VIEW, LOYAL_FLOW_TERMS, type LoyalFlowViewCfg } from './loyalFlowView';
+import { loyalFlowItems, loyalFlowLogs, loyalFlowOwnViewApplies, loyalFlowViewApplies, LOYAL_FLOW_VIEW, LOYAL_FLOW_TERMS, type LoyalFlowViewCfg } from './loyalFlowView';
 import { proposalReads50 } from '../Round50';
 
 interface Table {
@@ -783,9 +783,10 @@ function posterior(obs: PlayerObservation, opts: Readonly<BayesOptions>): Poster
   }
   // Round 38 `ownView`: the pick's posterior from the viewer's own prior — the world weights times exp(Σ offsets of the reds in the world).
   // 2026-12-11：`loyalMaxRound`（`loyalFlowView` 開著）只用在開關範圍裡的座位（`loyalFlowSeatApplies`：10 人局藍方忠臣，位元 4 再加派西）；其他座位照 `maxRound`。
+  // 這個階段的位元關著時（例如只開投票的 2 在挑隊）也照 `maxRound`（`loyalFlowOwnViewApplies`）。
   const ov0 = opts.ownView;
   const ov = ov0 && ov0.loyalMaxRound !== undefined
-    ? { sigma: ov0.sigma, keep: ov0.keep, scope: ov0.scope, maxRound: opts.loyalFlow && loyalFlowSeatApplies(opts.loyalFlow, obs) ? ov0.loyalMaxRound : (ov0.maxRound ?? 0) }
+    ? { sigma: ov0.sigma, keep: ov0.keep, scope: ov0.scope, maxRound: opts.loyalFlow && loyalFlowOwnViewApplies(opts.loyalFlow, obs) ? ov0.loyalMaxRound : (ov0.maxRound ?? 0) }
     : ov0;
   if (ov && ownViewStrength(obs, ov.scope, ov.maxRound ?? 0) > 0) {
     const base = posterior(obs, { ...opts, ownView: undefined });
@@ -952,7 +953,7 @@ function loyalFlowPosterior(obs: PlayerObservation, base: Posterior, cfg: LoyalF
   const d = st.rat !== 0 ? proposalReads50(obs).map((r) => (r ? r.d : null)) : undefined;
   // 派西：碰到姆指的訊號不讀（姆指的分法交給派西自己的讀法；這一層只讀其他人）。
   const thumbs = obs.myRole === 'percival' ? new Set(obs.knownWizards ?? []) : null;
-  const items = loyalFlowItems(obs, cfg.maxRound, d).filter((x) => !thumbs || (!thumbs.has(x.a) && (x.b === undefined || !thumbs.has(x.b))));
+  const items = loyalFlowItems(obs, cfg.maxRound, d, st).filter((x) => !thumbs || (!thumbs.has(x.a) && (x.b === undefined || !thumbs.has(x.b))));
   const lp = loyalFlowLogs(items, base.worlds, base.bitOf, st);
   if (!lp) return base;
   const mx = Math.max(...lp);

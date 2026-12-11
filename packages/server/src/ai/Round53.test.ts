@@ -118,10 +118,10 @@ describe('viewpoint53 (leader-viewpoint reading)', () => {
     expect(q1PassR53(bayesRedShare(Q1(), bayesOptionsOf(T())))).toBe(false);
     expect(q1PassR53(bayesRedShare(Q1(), bayesOptionsOf(T({ viewpoint53: 1 }))))).toBe(true);
   });
-  it('acceptance Q1 (Edward 2026-12-11 criterion, corrected: 2,3 at least one red; 6,7,0 mostly red; 1,4,9 mostly blue; 8 tolerance): fails without loyalFlowView, passes with it (the current default)', () => {
+  it('acceptance Q1 (Edward 2026-12-11 criterion, corrected: 2,3 at least one red; 6,7,0 mostly red; 1,4,9 mostly blue; 8 tolerance): fails without loyalFlowView; with it (the current default) recorded as failing since the 5th review (2 and 3 both above 6,7,0; docs/ai/LOYAL_VIEW.md §8)', () => {
     expect(q1Pass(bayesRedShare(Q1(), bayesOptionsOf(T())))).toBe(false);
     expect(q1Pass(bayesRedShare(Q1(), bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 0 })))).toBe(false);
-    expect(q1Pass(bayesRedShare(Q1(), bayesOptionsOf(DEFAULT_AGENT_TUNING)))).toBe(true);
+    expect(q1Pass(bayesRedShare(Q1(), bayesOptionsOf(DEFAULT_AGENT_TUNING)))).toBe(false);
   });
   it('acceptance Q2 (recorded, not yet met): neither the default nor viewpoint53=1 reads thumb 1 as Merlin', () => {
     expect(q2Pass(bayesRedShare(Q2(), bayesOptionsOf(T())))).toBe(false);
