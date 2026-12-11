@@ -636,7 +636,7 @@ function buildRoomDecisions(
   room: Room,
   participants: LearningCorpusParticipant[],
   seatMap: Map<string, number>,
-  /** 刺殺是伺服器替真人刺客代刺的（超過 5 分鐘未選擇）：不記成那位真人的刺殺決定。 */
+  /** 刺殺是伺服器替真人刺客代刺的（超過 5 分鐘未選擇，或斷線 3 秒後隨機刺殺）：不記成那位真人的刺殺決定。 */
   autoAssassination = false,
 ): LearningCorpusDecision[] {
   const decisions: LearningCorpusDecision[] = [];
