@@ -133,19 +133,22 @@ jobs:
     concurrency:
       group: render-ops
       cancel-in-progress: false
+    # RENDER_API_KEY is set only on the two render_ops.py steps (not on the offline tests,
+    # deployGate, curl or gh).
     env:
-      RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
       PUBLIC_SERVER_URL: ${{ vars.PUBLIC_SERVER_URL || 'https://avalon-server-z6c0-cs0s.onrender.com' }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Offline tests of render_ops.py
-        run: python3 scripts/test_render_ops.py
+        run: env -u PUBLIC_SERVER_URL -u RENDER_API_KEY python3 scripts/test_render_ops.py
 
       # Read-only. While the service still builds from git, deploying with imageUrl would be
       # refused: log 「服務尚未切換」 and end green (the image is already pushed).
       - name: Is avalon-server-z6c0 image-backed yet? (render_ops.py check-image)
         id: source
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
         run: python3 scripts/render_ops.py check-image
 
       - name: Deploy gate (wait up to 30 min for no live game to be cut)
@@ -156,6 +159,8 @@ jobs:
 
       - name: Deploy ${{ github.sha }} (render_ops.py deploy-image)
         if: ${{ steps.source.outputs.switched == 'true' }}
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
         run: python3 scripts/render_ops.py deploy-image --sha "$GITHUB_SHA"
 
       - name: Bot status after deploy (public /api/bots/status, no secrets)
