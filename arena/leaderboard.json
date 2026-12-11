@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-11T13:11:13.315Z",
+  "generatedAt": "2026-12-11T14:20:30.850Z",
   "seed": "arena-v-9462b15bfee4",
-  "games": 150000,
+  "games": 230000,
   "sizes": [
     10
   ],
@@ -300,6 +300,299 @@
     },
     {
       "rank": 3,
+      "id": "knight-e59066bf-01",
+      "name": "AI騎士_池",
+      "author": null,
+      "source": "house",
+      "title": "AI騎士團",
+      "style": "依一位玩家自己的真人牌局擬合的打法。藍方投票比其他 AI騎士鬆。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；梅林第 3 局起約 100% 的票照自己看到的紅投（比較明顯）；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在關鍵局比較願意放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
+      "knobs": [
+        "evil.redR1Teammate=false",
+        "merlin.merlinNormalVote=0",
+        "percival.goodBayesGood=0.5",
+        "percival.goodBayesBad=0.99",
+        "percival.goodBayesGoodKey=0.5",
+        "percival.goodBayesBadKey=0.95",
+        "loyal.goodBayesGood=0.5",
+        "loyal.goodBayesBad=0.99",
+        "loyal.goodBayesGoodKey=0.5",
+        "loyal.goodBayesBadKey=0.95",
+        "oberon.oberonR1AlwaysFail64=1"
+      ],
+      "rating": {
+        "overall": {
+          "rating": 1482.3,
+          "low": 1444.8,
+          "high": 1519.8
+        },
+        "red": {
+          "rating": 1556.1,
+          "low": 1507.6,
+          "high": 1604.6
+        },
+        "blue": {
+          "rating": 1408.4,
+          "low": 1351.2,
+          "high": 1465.6
+        }
+      },
+      "seats": 10000,
+      "games": 10000,
+      "red": {
+        "seats": 4000,
+        "winRate": 0.664
+      },
+      "blue": {
+        "seats": 6000,
+        "winRate": 0.334
+      },
+      "assassin": {
+        "tries": 588,
+        "hits": 237
+      },
+      "samples": {
+        "games": 775,
+        "seats": 744,
+        "bySeat": [
+          44,
+          71,
+          81,
+          82,
+          94,
+          73,
+          73,
+          78,
+          78,
+          70
+        ],
+        "byRole": {
+          "merlin": 56,
+          "percival": 65,
+          "loyal": 311,
+          "morgana": 71,
+          "assassin": 83,
+          "mordred": 86,
+          "oberon": 72
+        },
+        "byMissions": {
+          "blue3": 394,
+          "red3": 350
+        },
+        "byResult": {
+          "red3": 350,
+          "merlinKilled": 165,
+          "blueWin": 229
+        },
+        "decisions": {
+          "propose": 1082,
+          "vote": 11065,
+          "quest": 1165,
+          "lake": 145,
+          "assassinate": 44
+        }
+      },
+      "paired": {
+        "all": {
+          "n": 10000,
+          "knight": 46.6,
+          "control": 47.1,
+          "diff": -0.5,
+          "low": -1.4,
+          "high": 0.5
+        },
+        "good": {
+          "n": 6000,
+          "knight": 33.4,
+          "control": 35.4,
+          "diff": -2,
+          "low": -3.2,
+          "high": -0.7
+        },
+        "evil": {
+          "n": 4000,
+          "knight": 66.4,
+          "control": 64.6,
+          "diff": 1.8,
+          "low": 0.2,
+          "high": 3.4
+        },
+        "roles": {
+          "merlin": {
+            "n": 1000,
+            "knight": 33.8,
+            "control": 35.4,
+            "diff": -1.6,
+            "low": -4.9,
+            "high": 1.7
+          },
+          "percival": {
+            "n": 1000,
+            "knight": 33.7,
+            "control": 35.4,
+            "diff": -1.7,
+            "low": -4.7,
+            "high": 1.3
+          },
+          "loyal": {
+            "n": 4000,
+            "knight": 33.3,
+            "control": 35.4,
+            "diff": -2.1,
+            "low": -3.6,
+            "high": -0.7
+          },
+          "assassin": {
+            "n": 1000,
+            "knight": 64.9,
+            "control": 64.6,
+            "diff": 0.3,
+            "low": -2.9,
+            "high": 3.5
+          },
+          "morgana": {
+            "n": 1000,
+            "knight": 68.1,
+            "control": 64.6,
+            "diff": 3.5,
+            "low": 0.4,
+            "high": 6.6
+          },
+          "mordred": {
+            "n": 1000,
+            "knight": 67.7,
+            "control": 64.6,
+            "diff": 3.1,
+            "low": 0,
+            "high": 6.2
+          },
+          "oberon": {
+            "n": 1000,
+            "knight": 65,
+            "control": 64.6,
+            "diff": 0.4,
+            "low": -2.8,
+            "high": 3.6
+          }
+        },
+        "seats": [
+          {
+            "n": 1000,
+            "knight": 43.9,
+            "control": 43,
+            "diff": 0.9,
+            "low": -2.9,
+            "high": 4.7
+          },
+          {
+            "n": 1000,
+            "knight": 40.1,
+            "control": 42.8,
+            "diff": -2.7,
+            "low": -6.1,
+            "high": 0.7
+          },
+          {
+            "n": 1000,
+            "knight": 44.9,
+            "control": 46.8,
+            "diff": -1.9,
+            "low": -5.2,
+            "high": 1.4
+          },
+          {
+            "n": 1000,
+            "knight": 45.6,
+            "control": 46,
+            "diff": -0.4,
+            "low": -3.4,
+            "high": 2.6
+          },
+          {
+            "n": 1000,
+            "knight": 54.3,
+            "control": 55.8,
+            "diff": -1.5,
+            "low": -4.8,
+            "high": 1.8
+          },
+          {
+            "n": 1000,
+            "knight": 48.6,
+            "control": 45.6,
+            "diff": 3,
+            "low": 0.2,
+            "high": 5.8
+          },
+          {
+            "n": 1000,
+            "knight": 43.7,
+            "control": 43.6,
+            "diff": 0.1,
+            "low": -2.6,
+            "high": 2.8
+          },
+          {
+            "n": 1000,
+            "knight": 45.8,
+            "control": 46.2,
+            "diff": -0.4,
+            "low": -3.2,
+            "high": 2.4
+          },
+          {
+            "n": 1000,
+            "knight": 45.3,
+            "control": 46.6,
+            "diff": -1.3,
+            "low": -3.8,
+            "high": 1.2
+          },
+          {
+            "n": 1000,
+            "knight": 54,
+            "control": 54.4,
+            "diff": -0.4,
+            "low": -3.4,
+            "high": 2.6
+          }
+        ],
+        "complete": true
+      },
+      "today": {
+        "typeA": {
+          "n": 819,
+          "knight": 46.9,
+          "control": 48.1,
+          "diff": -1.2,
+          "low": -4.5,
+          "high": 2.1
+        },
+        "seatCounts": [
+          80,
+          72,
+          90,
+          85,
+          76,
+          82,
+          95,
+          89,
+          72,
+          78
+        ],
+        "roleCounts": {
+          "merlin": 71,
+          "percival": 76,
+          "loyal": 345,
+          "assassin": 92,
+          "morgana": 83,
+          "mordred": 70,
+          "oberon": 82
+        },
+        "typeB": 9030
+      }
+    },
+    {
+      "rank": 4,
       "id": "knight-2ee2cbf1-01",
       "name": "AI騎士_午夜",
       "author": null,
@@ -592,7 +885,7 @@
       }
     },
     {
-      "rank": 4,
+      "rank": 5,
       "id": "knight-5843615b-01",
       "name": "AI騎士_菜",
       "author": null,
@@ -884,7 +1177,7 @@
       }
     },
     {
-      "rank": 5,
+      "rank": 6,
       "id": "knight-146b7e9a-01",
       "name": "AI騎士_海月",
       "author": null,
@@ -1176,7 +1469,591 @@
       }
     },
     {
-      "rank": 6,
+      "rank": 7,
+      "id": "knight-e963f525-01",
+      "name": "AI騎士_豬豬",
+      "author": null,
+      "source": "house",
+      "title": "AI騎士團",
+      "style": "依一位玩家自己的真人牌局擬合的打法。藍方投票比其他 AI騎士鬆。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在關鍵局比較願意放行；忠臣和派西在關鍵局在隊上很少內黑。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
+      "knobs": [
+        "evil.redR1Teammate=false",
+        "percival.goodBayesGood=0.4",
+        "percival.goodBayesBad=0.99",
+        "percival.goodBayesGoodKey=0.5",
+        "percival.goodBayesBadKey=0.95",
+        "loyal.goodBayesGood=0.4",
+        "loyal.goodBayesBad=0.99",
+        "loyal.goodBayesGoodKey=0.5",
+        "loyal.goodBayesBadKey=0.95"
+      ],
+      "rating": {
+        "overall": {
+          "rating": 1478.7,
+          "low": 1443.4,
+          "high": 1514
+        },
+        "red": {
+          "rating": 1561.6,
+          "low": 1514.2,
+          "high": 1608.9
+        },
+        "blue": {
+          "rating": 1395.9,
+          "low": 1343.5,
+          "high": 1448.3
+        }
+      },
+      "seats": 10000,
+      "games": 10000,
+      "red": {
+        "seats": 4000,
+        "winRate": 0.666
+      },
+      "blue": {
+        "seats": 6000,
+        "winRate": 0.332
+      },
+      "assassin": {
+        "tries": 593,
+        "hits": 237
+      },
+      "samples": {
+        "games": 531,
+        "seats": 517,
+        "bySeat": [
+          58,
+          45,
+          49,
+          48,
+          42,
+          61,
+          48,
+          52,
+          55,
+          59
+        ],
+        "byRole": {
+          "merlin": 60,
+          "percival": 51,
+          "loyal": 218,
+          "morgana": 50,
+          "assassin": 42,
+          "mordred": 48,
+          "oberon": 48
+        },
+        "byMissions": {
+          "blue3": 263,
+          "red3": 254
+        },
+        "byResult": {
+          "red3": 254,
+          "merlinKilled": 120,
+          "blueWin": 143
+        },
+        "decisions": {
+          "propose": 777,
+          "vote": 7842,
+          "quest": 687,
+          "lake": 91,
+          "assassinate": 29
+        }
+      },
+      "paired": {
+        "all": {
+          "n": 10000,
+          "knight": 46.5,
+          "control": 47.1,
+          "diff": -0.5,
+          "low": -1.5,
+          "high": 0.4
+        },
+        "good": {
+          "n": 6000,
+          "knight": 33.2,
+          "control": 35.4,
+          "diff": -2.2,
+          "low": -3.4,
+          "high": -1.1
+        },
+        "evil": {
+          "n": 4000,
+          "knight": 66.6,
+          "control": 64.6,
+          "diff": 2,
+          "low": 0.5,
+          "high": 3.5
+        },
+        "roles": {
+          "merlin": {
+            "n": 1000,
+            "knight": 32,
+            "control": 35.4,
+            "diff": -3.4,
+            "low": -6.3,
+            "high": -0.5
+          },
+          "percival": {
+            "n": 1000,
+            "knight": 34.9,
+            "control": 35.4,
+            "diff": -0.5,
+            "low": -3.4,
+            "high": 2.4
+          },
+          "loyal": {
+            "n": 4000,
+            "knight": 33,
+            "control": 35.4,
+            "diff": -2.4,
+            "low": -3.8,
+            "high": -1
+          },
+          "assassin": {
+            "n": 1000,
+            "knight": 64.4,
+            "control": 64.6,
+            "diff": -0.2,
+            "low": -3.3,
+            "high": 2.9
+          },
+          "morgana": {
+            "n": 1000,
+            "knight": 65.9,
+            "control": 64.6,
+            "diff": 1.3,
+            "low": -1.8,
+            "high": 4.4
+          },
+          "mordred": {
+            "n": 1000,
+            "knight": 67.5,
+            "control": 64.6,
+            "diff": 2.9,
+            "low": -0.1,
+            "high": 5.9
+          },
+          "oberon": {
+            "n": 1000,
+            "knight": 68.6,
+            "control": 64.6,
+            "diff": 4,
+            "low": 1,
+            "high": 7
+          }
+        },
+        "seats": [
+          {
+            "n": 1000,
+            "knight": 43.9,
+            "control": 43,
+            "diff": 0.9,
+            "low": -2.9,
+            "high": 4.7
+          },
+          {
+            "n": 1000,
+            "knight": 41.3,
+            "control": 42.8,
+            "diff": -1.5,
+            "low": -4.8,
+            "high": 1.8
+          },
+          {
+            "n": 1000,
+            "knight": 44.4,
+            "control": 46.8,
+            "diff": -2.4,
+            "low": -5.5,
+            "high": 0.7
+          },
+          {
+            "n": 1000,
+            "knight": 45,
+            "control": 46,
+            "diff": -1,
+            "low": -3.7,
+            "high": 1.7
+          },
+          {
+            "n": 1000,
+            "knight": 55.1,
+            "control": 55.8,
+            "diff": -0.7,
+            "low": -3.7,
+            "high": 2.3
+          },
+          {
+            "n": 1000,
+            "knight": 48.8,
+            "control": 45.6,
+            "diff": 3.2,
+            "low": 0.6,
+            "high": 5.8
+          },
+          {
+            "n": 1000,
+            "knight": 43.1,
+            "control": 43.6,
+            "diff": -0.5,
+            "low": -3.1,
+            "high": 2.1
+          },
+          {
+            "n": 1000,
+            "knight": 44.2,
+            "control": 46.2,
+            "diff": -2,
+            "low": -4.4,
+            "high": 0.4
+          },
+          {
+            "n": 1000,
+            "knight": 43.7,
+            "control": 46.6,
+            "diff": -2.9,
+            "low": -5.2,
+            "high": -0.6
+          },
+          {
+            "n": 1000,
+            "knight": 55.8,
+            "control": 54.4,
+            "diff": 1.4,
+            "low": -1.6,
+            "high": 4.4
+          }
+        ],
+        "complete": true
+      },
+      "today": {
+        "typeA": {
+          "n": 812,
+          "knight": 46.8,
+          "control": 45.7,
+          "diff": 1.1,
+          "low": -2.2,
+          "high": 4.5
+        },
+        "seatCounts": [
+          88,
+          68,
+          75,
+          65,
+          84,
+          100,
+          77,
+          99,
+          91,
+          65
+        ],
+        "roleCounts": {
+          "merlin": 78,
+          "percival": 95,
+          "loyal": 321,
+          "assassin": 86,
+          "morgana": 75,
+          "mordred": 72,
+          "oberon": 85
+        },
+        "typeB": 9207
+      }
+    },
+    {
+      "rank": 8,
+      "id": "knight-dal-01",
+      "name": "AI騎士_Dal",
+      "author": null,
+      "source": "house",
+      "title": "AI騎士團",
+      "style": "依一位玩家自己的真人牌局擬合的打法。藍方投票比其他 AI騎士鬆。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；梅林第 3 局起約 100% 的票照自己看到的紅投（比較明顯）；梅林第 1、2 局約 100% 的提議照忠臣的派法（藏得比較深）；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在關鍵局比較願意放行；忠臣和派西在關鍵局在隊上很少內黑。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
+      "knobs": [
+        "evil.redR1Teammate=false",
+        "merlin.merlinNormalVote=0",
+        "merlin.merlinCover77=1",
+        "percival.goodBayesGood=0.5",
+        "percival.goodBayesBad=0.99",
+        "percival.goodBayesGoodKey=0.8",
+        "percival.goodBayesBadKey=0.95",
+        "loyal.goodBayesGood=0.5",
+        "loyal.goodBayesBad=0.99",
+        "loyal.goodBayesGoodKey=0.8",
+        "loyal.goodBayesBadKey=0.95"
+      ],
+      "rating": {
+        "overall": {
+          "rating": 1476.1,
+          "low": 1440,
+          "high": 1512.1
+        },
+        "red": {
+          "rating": 1543.7,
+          "low": 1497.3,
+          "high": 1590.1
+        },
+        "blue": {
+          "rating": 1408.4,
+          "low": 1353.1,
+          "high": 1463.7
+        }
+      },
+      "seats": 10000,
+      "games": 10000,
+      "red": {
+        "seats": 4000,
+        "winRate": 0.66
+      },
+      "blue": {
+        "seats": 6000,
+        "winRate": 0.334
+      },
+      "assassin": {
+        "tries": 616,
+        "hits": 250
+      },
+      "samples": {
+        "games": 83,
+        "seats": 77,
+        "bySeat": [
+          12,
+          10,
+          8,
+          6,
+          6,
+          6,
+          7,
+          5,
+          8,
+          9
+        ],
+        "byRole": {
+          "merlin": 7,
+          "percival": 8,
+          "loyal": 29,
+          "morgana": 7,
+          "assassin": 9,
+          "mordred": 11,
+          "oberon": 6
+        },
+        "byMissions": {
+          "blue3": 45,
+          "red3": 32
+        },
+        "byResult": {
+          "red3": 32,
+          "merlinKilled": 23,
+          "blueWin": 22
+        },
+        "decisions": {
+          "propose": 125,
+          "vote": 1176,
+          "quest": 110,
+          "lake": 18,
+          "assassinate": 5
+        }
+      },
+      "paired": {
+        "all": {
+          "n": 10000,
+          "knight": 46.5,
+          "control": 47.1,
+          "diff": -0.6,
+          "low": -1.6,
+          "high": 0.3
+        },
+        "good": {
+          "n": 6000,
+          "knight": 33.4,
+          "control": 35.4,
+          "diff": -2,
+          "low": -3.2,
+          "high": -0.8
+        },
+        "evil": {
+          "n": 4000,
+          "knight": 66,
+          "control": 64.6,
+          "diff": 1.4,
+          "low": -0.1,
+          "high": 2.9
+        },
+        "roles": {
+          "merlin": {
+            "n": 1000,
+            "knight": 33.9,
+            "control": 35.4,
+            "diff": -1.5,
+            "low": -4.8,
+            "high": 1.8
+          },
+          "percival": {
+            "n": 1000,
+            "knight": 35.5,
+            "control": 35.4,
+            "diff": 0.1,
+            "low": -2.8,
+            "high": 3
+          },
+          "loyal": {
+            "n": 4000,
+            "knight": 32.8,
+            "control": 35.4,
+            "diff": -2.6,
+            "low": -4.1,
+            "high": -1.2
+          },
+          "assassin": {
+            "n": 1000,
+            "knight": 63.4,
+            "control": 64.6,
+            "diff": -1.2,
+            "low": -4.3,
+            "high": 1.9
+          },
+          "morgana": {
+            "n": 1000,
+            "knight": 67.7,
+            "control": 64.6,
+            "diff": 3.1,
+            "low": 0,
+            "high": 6.2
+          },
+          "mordred": {
+            "n": 1000,
+            "knight": 66.3,
+            "control": 64.6,
+            "diff": 1.7,
+            "low": -1.3,
+            "high": 4.7
+          },
+          "oberon": {
+            "n": 1000,
+            "knight": 66.7,
+            "control": 64.6,
+            "diff": 2.1,
+            "low": -0.8,
+            "high": 5
+          }
+        },
+        "seats": [
+          {
+            "n": 1000,
+            "knight": 43.1,
+            "control": 43,
+            "diff": 0.1,
+            "low": -3.6,
+            "high": 3.8
+          },
+          {
+            "n": 1000,
+            "knight": 40.3,
+            "control": 42.8,
+            "diff": -2.5,
+            "low": -5.8,
+            "high": 0.8
+          },
+          {
+            "n": 1000,
+            "knight": 44.3,
+            "control": 46.8,
+            "diff": -2.5,
+            "low": -5.7,
+            "high": 0.7
+          },
+          {
+            "n": 1000,
+            "knight": 45.2,
+            "control": 46,
+            "diff": -0.8,
+            "low": -3.6,
+            "high": 2
+          },
+          {
+            "n": 1000,
+            "knight": 55.4,
+            "control": 55.8,
+            "diff": -0.4,
+            "low": -3.5,
+            "high": 2.7
+          },
+          {
+            "n": 1000,
+            "knight": 50.1,
+            "control": 45.6,
+            "diff": 4.5,
+            "low": 1.8,
+            "high": 7.2
+          },
+          {
+            "n": 1000,
+            "knight": 42.4,
+            "control": 43.6,
+            "diff": -1.2,
+            "low": -3.9,
+            "high": 1.5
+          },
+          {
+            "n": 1000,
+            "knight": 44.8,
+            "control": 46.2,
+            "diff": -1.4,
+            "low": -4,
+            "high": 1.2
+          },
+          {
+            "n": 1000,
+            "knight": 45,
+            "control": 46.6,
+            "diff": -1.6,
+            "low": -4,
+            "high": 0.8
+          },
+          {
+            "n": 1000,
+            "knight": 54,
+            "control": 54.4,
+            "diff": -0.4,
+            "low": -3.4,
+            "high": 2.6
+          }
+        ],
+        "complete": true
+      },
+      "today": {
+        "typeA": {
+          "n": 825,
+          "knight": 44.2,
+          "control": 45.1,
+          "diff": -0.8,
+          "low": -4,
+          "high": 2.3
+        },
+        "seatCounts": [
+          77,
+          91,
+          78,
+          89,
+          81,
+          71,
+          86,
+          90,
+          93,
+          69
+        ],
+        "roleCounts": {
+          "merlin": 76,
+          "percival": 72,
+          "loyal": 330,
+          "assassin": 88,
+          "morgana": 85,
+          "mordred": 88,
+          "oberon": 86
+        },
+        "typeB": 9176
+      }
+    },
+    {
+      "rank": 9,
       "id": "knight-04160113-01",
       "name": "AI騎士_豬羊",
       "author": null,
@@ -1468,7 +2345,7 @@
       }
     },
     {
-      "rank": 7,
+      "rank": 10,
       "id": "knight-3cc9e075-01",
       "name": "AI騎士_雪怪",
       "author": null,
@@ -1760,7 +2637,300 @@
       }
     },
     {
-      "rank": 8,
+      "rank": 11,
+      "id": "knight-dean-01",
+      "name": "AI騎士_Dean",
+      "author": null,
+      "source": "house",
+      "title": "AI騎士團",
+      "style": "依一位玩家自己的真人牌局擬合的打法。梅林比其他 AI騎士藏得深，藍方投票比其他 AI騎士嚴。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；梅林第 1、2 局約 100% 的提議照忠臣的派法（藏得比較深）；忠臣和派西第 3 局起不在隊上更常投反對；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；派西第 1 局當隊長會放一根拇指。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
+      "knobs": [
+        "evil.redR1Teammate=false",
+        "merlin.merlinCover77=1",
+        "percival.goodBayesGood=0.9",
+        "percival.goodBayesBad=0.99",
+        "percival.goodBayesGoodKey=0.95",
+        "percival.goodBayesBadKey=0.95",
+        "percival.percivalNoThumbsR1=false",
+        "loyal.goodBayesGood=0.9",
+        "loyal.goodBayesBad=0.99",
+        "loyal.goodBayesGoodKey=0.95",
+        "loyal.goodBayesBadKey=0.95"
+      ],
+      "rating": {
+        "overall": {
+          "rating": 1468.5,
+          "low": 1431.5,
+          "high": 1505.5
+        },
+        "red": {
+          "rating": 1564.7,
+          "low": 1517,
+          "high": 1612.4
+        },
+        "blue": {
+          "rating": 1372.3,
+          "low": 1315.6,
+          "high": 1429
+        }
+      },
+      "seats": 10000,
+      "games": 10000,
+      "red": {
+        "seats": 4000,
+        "winRate": 0.667
+      },
+      "blue": {
+        "seats": 6000,
+        "winRate": 0.327
+      },
+      "assassin": {
+        "tries": 605,
+        "hits": 245
+      },
+      "samples": {
+        "games": 513,
+        "seats": 479,
+        "bySeat": [
+          44,
+          51,
+          50,
+          49,
+          47,
+          56,
+          39,
+          54,
+          38,
+          51
+        ],
+        "byRole": {
+          "merlin": 56,
+          "percival": 54,
+          "loyal": 189,
+          "morgana": 36,
+          "assassin": 39,
+          "mordred": 47,
+          "oberon": 58
+        },
+        "byMissions": {
+          "blue3": 264,
+          "red3": 215
+        },
+        "byResult": {
+          "red3": 215,
+          "merlinKilled": 104,
+          "blueWin": 160
+        },
+        "decisions": {
+          "propose": 722,
+          "vote": 7166,
+          "quest": 795,
+          "lake": 88,
+          "assassinate": 16
+        }
+      },
+      "paired": {
+        "all": {
+          "n": 10000,
+          "knight": 46.3,
+          "control": 47.1,
+          "diff": -0.8,
+          "low": -1.8,
+          "high": 0.2
+        },
+        "good": {
+          "n": 6000,
+          "knight": 32.7,
+          "control": 35.4,
+          "diff": -2.7,
+          "low": -4,
+          "high": -1.5
+        },
+        "evil": {
+          "n": 4000,
+          "knight": 66.7,
+          "control": 64.6,
+          "diff": 2.1,
+          "low": 0.6,
+          "high": 3.6
+        },
+        "roles": {
+          "merlin": {
+            "n": 1000,
+            "knight": 28.3,
+            "control": 35.4,
+            "diff": -7.1,
+            "low": -10.2,
+            "high": -4
+          },
+          "percival": {
+            "n": 1000,
+            "knight": 34.1,
+            "control": 35.4,
+            "diff": -1.3,
+            "low": -4.3,
+            "high": 1.7
+          },
+          "loyal": {
+            "n": 4000,
+            "knight": 33.4,
+            "control": 35.4,
+            "diff": -2,
+            "low": -3.5,
+            "high": -0.5
+          },
+          "assassin": {
+            "n": 1000,
+            "knight": 64,
+            "control": 64.6,
+            "diff": -0.6,
+            "low": -3.9,
+            "high": 2.7
+          },
+          "morgana": {
+            "n": 1000,
+            "knight": 68.3,
+            "control": 64.6,
+            "diff": 3.7,
+            "low": 0.6,
+            "high": 6.8
+          },
+          "mordred": {
+            "n": 1000,
+            "knight": 66.4,
+            "control": 64.6,
+            "diff": 1.8,
+            "low": -1.2,
+            "high": 4.8
+          },
+          "oberon": {
+            "n": 1000,
+            "knight": 68.1,
+            "control": 64.6,
+            "diff": 3.5,
+            "low": 0.5,
+            "high": 6.5
+          }
+        },
+        "seats": [
+          {
+            "n": 1000,
+            "knight": 43.9,
+            "control": 43,
+            "diff": 0.9,
+            "low": -3,
+            "high": 4.8
+          },
+          {
+            "n": 1000,
+            "knight": 41,
+            "control": 42.8,
+            "diff": -1.8,
+            "low": -5.2,
+            "high": 1.6
+          },
+          {
+            "n": 1000,
+            "knight": 43.9,
+            "control": 46.8,
+            "diff": -2.9,
+            "low": -6.2,
+            "high": 0.4
+          },
+          {
+            "n": 1000,
+            "knight": 45.7,
+            "control": 46,
+            "diff": -0.3,
+            "low": -3.4,
+            "high": 2.8
+          },
+          {
+            "n": 1000,
+            "knight": 55.6,
+            "control": 55.8,
+            "diff": -0.2,
+            "low": -3.3,
+            "high": 2.9
+          },
+          {
+            "n": 1000,
+            "knight": 48.8,
+            "control": 45.6,
+            "diff": 3.2,
+            "low": 0.4,
+            "high": 6
+          },
+          {
+            "n": 1000,
+            "knight": 42.6,
+            "control": 43.6,
+            "diff": -1,
+            "low": -3.7,
+            "high": 1.7
+          },
+          {
+            "n": 1000,
+            "knight": 43.9,
+            "control": 46.2,
+            "diff": -2.3,
+            "low": -4.8,
+            "high": 0.2
+          },
+          {
+            "n": 1000,
+            "knight": 43.6,
+            "control": 46.6,
+            "diff": -3,
+            "low": -5.4,
+            "high": -0.6
+          },
+          {
+            "n": 1000,
+            "knight": 53.7,
+            "control": 54.4,
+            "diff": -0.7,
+            "low": -3.7,
+            "high": 2.3
+          }
+        ],
+        "complete": true
+      },
+      "today": {
+        "typeA": {
+          "n": 820,
+          "knight": 46.1,
+          "control": 46.8,
+          "diff": -0.7,
+          "low": -4.1,
+          "high": 2.7
+        },
+        "seatCounts": [
+          95,
+          74,
+          84,
+          82,
+          84,
+          66,
+          80,
+          76,
+          87,
+          92
+        ],
+        "roleCounts": {
+          "merlin": 89,
+          "percival": 89,
+          "loyal": 333,
+          "assassin": 70,
+          "morgana": 75,
+          "mordred": 71,
+          "oberon": 93
+        },
+        "typeB": 9081
+      }
+    },
+    {
+      "rank": 12,
       "id": "example-aggressive-red",
       "name": "激進派紅方",
       "author": null,
@@ -2006,7 +3176,7 @@
       }
     },
     {
-      "rank": 9,
+      "rank": 13,
       "id": "knight-93eabbbc-01",
       "name": "AI騎士_爾勵",
       "author": null,
@@ -2298,7 +3468,7 @@
       }
     },
     {
-      "rank": 10,
+      "rank": 14,
       "id": "knight-5b01f1bd-01",
       "name": "AI騎士_洋蔥",
       "author": null,
@@ -2589,7 +3759,7 @@
       }
     },
     {
-      "rank": 11,
+      "rank": 15,
       "id": "knight-c5-01",
       "name": "AI騎士_C5",
       "author": null,
@@ -2881,7 +4051,7 @@
       }
     },
     {
-      "rank": 12,
+      "rank": 16,
       "id": "knight-c2312439-01",
       "name": "AI騎士_轆",
       "author": null,
@@ -3162,7 +4332,7 @@
       }
     },
     {
-      "rank": 13,
+      "rank": 17,
       "id": "knight-239ef7f4-01",
       "name": "AI騎士_黃某人",
       "author": null,
@@ -3454,7 +4624,296 @@
       }
     },
     {
-      "rank": 14,
+      "rank": 18,
+      "id": "knight-c5d06842-01",
+      "name": "AI騎士_黑羊",
+      "author": null,
+      "source": "house",
+      "title": "AI騎士團",
+      "style": "依一位玩家自己的真人牌局擬合的打法。藍方投票比其他 AI騎士嚴。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
+      "knobs": [
+        "evil.redR1Teammate=false",
+        "percival.goodBayesBad=0.99",
+        "percival.goodBayesGoodKey=0.95",
+        "percival.goodBayesBadKey=0.9",
+        "loyal.goodBayesBad=0.99",
+        "loyal.goodBayesGoodKey=0.95",
+        "loyal.goodBayesBadKey=0.9"
+      ],
+      "rating": {
+        "overall": {
+          "rating": 1458.6,
+          "low": 1421.7,
+          "high": 1495.6
+        },
+        "red": {
+          "rating": 1522.1,
+          "low": 1474.7,
+          "high": 1569.5
+        },
+        "blue": {
+          "rating": 1395.1,
+          "low": 1338.4,
+          "high": 1451.8
+        }
+      },
+      "seats": 10000,
+      "games": 10000,
+      "red": {
+        "seats": 4000,
+        "winRate": 0.653
+      },
+      "blue": {
+        "seats": 6000,
+        "winRate": 0.331
+      },
+      "assassin": {
+        "tries": 606,
+        "hits": 250
+      },
+      "samples": {
+        "games": 740,
+        "seats": 715,
+        "bySeat": [
+          70,
+          68,
+          60,
+          88,
+          71,
+          54,
+          74,
+          79,
+          76,
+          75
+        ],
+        "byRole": {
+          "merlin": 68,
+          "percival": 87,
+          "loyal": 272,
+          "morgana": 77,
+          "assassin": 72,
+          "mordred": 71,
+          "oberon": 68
+        },
+        "byMissions": {
+          "blue3": 369,
+          "red3": 346
+        },
+        "byResult": {
+          "red3": 346,
+          "merlinKilled": 170,
+          "blueWin": 199
+        },
+        "decisions": {
+          "propose": 1055,
+          "vote": 10658,
+          "quest": 1156,
+          "lake": 136,
+          "assassinate": 34
+        }
+      },
+      "paired": {
+        "all": {
+          "n": 10000,
+          "knight": 46,
+          "control": 47.1,
+          "diff": -1.1,
+          "low": -2,
+          "high": -0.1
+        },
+        "good": {
+          "n": 6000,
+          "knight": 33.1,
+          "control": 35.4,
+          "diff": -2.3,
+          "low": -3.5,
+          "high": -1
+        },
+        "evil": {
+          "n": 4000,
+          "knight": 65.3,
+          "control": 64.6,
+          "diff": 0.7,
+          "low": -0.8,
+          "high": 2.3
+        },
+        "roles": {
+          "merlin": {
+            "n": 1000,
+            "knight": 30.8,
+            "control": 35.4,
+            "diff": -4.6,
+            "low": -7.6,
+            "high": -1.6
+          },
+          "percival": {
+            "n": 1000,
+            "knight": 34.8,
+            "control": 35.4,
+            "diff": -0.6,
+            "low": -3.6,
+            "high": 2.4
+          },
+          "loyal": {
+            "n": 4000,
+            "knight": 33.3,
+            "control": 35.4,
+            "diff": -2.1,
+            "low": -3.6,
+            "high": -0.6
+          },
+          "assassin": {
+            "n": 1000,
+            "knight": 64.4,
+            "control": 64.6,
+            "diff": -0.2,
+            "low": -3.4,
+            "high": 3
+          },
+          "morgana": {
+            "n": 1000,
+            "knight": 66.7,
+            "control": 64.6,
+            "diff": 2.1,
+            "low": -0.9,
+            "high": 5.1
+          },
+          "mordred": {
+            "n": 1000,
+            "knight": 65.3,
+            "control": 64.6,
+            "diff": 0.7,
+            "low": -2.4,
+            "high": 3.8
+          },
+          "oberon": {
+            "n": 1000,
+            "knight": 64.9,
+            "control": 64.6,
+            "diff": 0.3,
+            "low": -2.8,
+            "high": 3.4
+          }
+        },
+        "seats": [
+          {
+            "n": 1000,
+            "knight": 42.6,
+            "control": 43,
+            "diff": -0.4,
+            "low": -4.2,
+            "high": 3.4
+          },
+          {
+            "n": 1000,
+            "knight": 39.6,
+            "control": 42.8,
+            "diff": -3.2,
+            "low": -6.6,
+            "high": 0.2
+          },
+          {
+            "n": 1000,
+            "knight": 45.1,
+            "control": 46.8,
+            "diff": -1.7,
+            "low": -5,
+            "high": 1.6
+          },
+          {
+            "n": 1000,
+            "knight": 44.7,
+            "control": 46,
+            "diff": -1.3,
+            "low": -4.4,
+            "high": 1.8
+          },
+          {
+            "n": 1000,
+            "knight": 53.5,
+            "control": 55.8,
+            "diff": -2.3,
+            "low": -5.6,
+            "high": 1
+          },
+          {
+            "n": 1000,
+            "knight": 49.7,
+            "control": 45.6,
+            "diff": 4.1,
+            "low": 1.4,
+            "high": 6.8
+          },
+          {
+            "n": 1000,
+            "knight": 42,
+            "control": 43.6,
+            "diff": -1.6,
+            "low": -4.2,
+            "high": 1
+          },
+          {
+            "n": 1000,
+            "knight": 43.9,
+            "control": 46.2,
+            "diff": -2.3,
+            "low": -5,
+            "high": 0.4
+          },
+          {
+            "n": 1000,
+            "knight": 44.3,
+            "control": 46.6,
+            "diff": -2.3,
+            "low": -4.8,
+            "high": 0.2
+          },
+          {
+            "n": 1000,
+            "knight": 54.7,
+            "control": 54.4,
+            "diff": 0.3,
+            "low": -2.7,
+            "high": 3.3
+          }
+        ],
+        "complete": true
+      },
+      "today": {
+        "typeA": {
+          "n": 847,
+          "knight": 46.2,
+          "control": 48.1,
+          "diff": -1.9,
+          "low": -5.3,
+          "high": 1.5
+        },
+        "seatCounts": [
+          94,
+          85,
+          93,
+          88,
+          96,
+          77,
+          77,
+          78,
+          72,
+          87
+        ],
+        "roleCounts": {
+          "merlin": 89,
+          "percival": 80,
+          "loyal": 331,
+          "assassin": 79,
+          "morgana": 90,
+          "mordred": 88,
+          "oberon": 90
+        },
+        "typeB": 9001
+      }
+    },
+    {
+      "rank": 19,
       "id": "knight-3f557abd-01",
       "name": "AI騎士_發達",
       "author": null,
@@ -3735,7 +5194,591 @@
       }
     },
     {
-      "rank": 15,
+      "rank": 20,
+      "id": "knight-c583dbb3-01",
+      "name": "AI騎士_很乖",
+      "author": null,
+      "source": "house",
+      "title": "AI騎士團",
+      "style": "依一位玩家自己的真人牌局擬合的打法。藍方投票比其他 AI騎士鬆。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在關鍵局比較願意放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
+      "knobs": [
+        "evil.redR1Teammate=false",
+        "percival.goodBayesGood=0.5",
+        "percival.goodBayesBad=0.99",
+        "percival.goodBayesGoodKey=0.7",
+        "percival.goodBayesBadKey=0.95",
+        "loyal.goodBayesGood=0.5",
+        "loyal.goodBayesBad=0.99",
+        "loyal.goodBayesGoodKey=0.7",
+        "loyal.goodBayesBadKey=0.95",
+        "oberon.oberonR1AlwaysFail64=1"
+      ],
+      "rating": {
+        "overall": {
+          "rating": 1456.1,
+          "low": 1419.6,
+          "high": 1492.7
+        },
+        "red": {
+          "rating": 1534.4,
+          "low": 1486.4,
+          "high": 1582.4
+        },
+        "blue": {
+          "rating": 1377.8,
+          "low": 1322.7,
+          "high": 1433
+        }
+      },
+      "seats": 10000,
+      "games": 10000,
+      "red": {
+        "seats": 4000,
+        "winRate": 0.657
+      },
+      "blue": {
+        "seats": 6000,
+        "winRate": 0.328
+      },
+      "assassin": {
+        "tries": 603,
+        "hits": 243
+      },
+      "samples": {
+        "games": 259,
+        "seats": 256,
+        "bySeat": [
+          20,
+          28,
+          29,
+          26,
+          23,
+          29,
+          32,
+          21,
+          34,
+          14
+        ],
+        "byRole": {
+          "merlin": 17,
+          "percival": 26,
+          "loyal": 98,
+          "morgana": 35,
+          "assassin": 28,
+          "mordred": 35,
+          "oberon": 17
+        },
+        "byMissions": {
+          "blue3": 130,
+          "red3": 126
+        },
+        "byResult": {
+          "red3": 126,
+          "merlinKilled": 58,
+          "blueWin": 72
+        },
+        "decisions": {
+          "propose": 396,
+          "vote": 3940,
+          "quest": 341,
+          "lake": 30,
+          "assassinate": 14
+        }
+      },
+      "paired": {
+        "all": {
+          "n": 10000,
+          "knight": 46,
+          "control": 47.1,
+          "diff": -1.1,
+          "low": -2.1,
+          "high": -0.2
+        },
+        "good": {
+          "n": 6000,
+          "knight": 32.8,
+          "control": 35.4,
+          "diff": -2.6,
+          "low": -3.8,
+          "high": -1.4
+        },
+        "evil": {
+          "n": 4000,
+          "knight": 65.7,
+          "control": 64.6,
+          "diff": 1.1,
+          "low": -0.4,
+          "high": 2.7
+        },
+        "roles": {
+          "merlin": {
+            "n": 1000,
+            "knight": 31.6,
+            "control": 35.4,
+            "diff": -3.8,
+            "low": -6.8,
+            "high": -0.8
+          },
+          "percival": {
+            "n": 1000,
+            "knight": 34.7,
+            "control": 35.4,
+            "diff": -0.7,
+            "low": -3.7,
+            "high": 2.3
+          },
+          "loyal": {
+            "n": 4000,
+            "knight": 32.6,
+            "control": 35.4,
+            "diff": -2.8,
+            "low": -4.3,
+            "high": -1.4
+          },
+          "assassin": {
+            "n": 1000,
+            "knight": 64,
+            "control": 64.6,
+            "diff": -0.6,
+            "low": -3.8,
+            "high": 2.6
+          },
+          "morgana": {
+            "n": 1000,
+            "knight": 66.8,
+            "control": 64.6,
+            "diff": 2.2,
+            "low": -1,
+            "high": 5.4
+          },
+          "mordred": {
+            "n": 1000,
+            "knight": 66.4,
+            "control": 64.6,
+            "diff": 1.8,
+            "low": -1.2,
+            "high": 4.8
+          },
+          "oberon": {
+            "n": 1000,
+            "knight": 65.7,
+            "control": 64.6,
+            "diff": 1.1,
+            "low": -2,
+            "high": 4.2
+          }
+        },
+        "seats": [
+          {
+            "n": 1000,
+            "knight": 44.4,
+            "control": 43,
+            "diff": 1.4,
+            "low": -2.4,
+            "high": 5.2
+          },
+          {
+            "n": 1000,
+            "knight": 40.7,
+            "control": 42.8,
+            "diff": -2.1,
+            "low": -5.3,
+            "high": 1.1
+          },
+          {
+            "n": 1000,
+            "knight": 44,
+            "control": 46.8,
+            "diff": -2.8,
+            "low": -6,
+            "high": 0.4
+          },
+          {
+            "n": 1000,
+            "knight": 45.1,
+            "control": 46,
+            "diff": -0.9,
+            "low": -3.9,
+            "high": 2.1
+          },
+          {
+            "n": 1000,
+            "knight": 54.2,
+            "control": 55.8,
+            "diff": -1.6,
+            "low": -4.8,
+            "high": 1.6
+          },
+          {
+            "n": 1000,
+            "knight": 48.9,
+            "control": 45.6,
+            "diff": 3.3,
+            "low": 0.6,
+            "high": 6
+          },
+          {
+            "n": 1000,
+            "knight": 42.8,
+            "control": 43.6,
+            "diff": -0.8,
+            "low": -3.4,
+            "high": 1.8
+          },
+          {
+            "n": 1000,
+            "knight": 42.5,
+            "control": 46.2,
+            "diff": -3.7,
+            "low": -6.4,
+            "high": -1
+          },
+          {
+            "n": 1000,
+            "knight": 44,
+            "control": 46.6,
+            "diff": -2.6,
+            "low": -5,
+            "high": -0.2
+          },
+          {
+            "n": 1000,
+            "knight": 52.9,
+            "control": 54.4,
+            "diff": -1.5,
+            "low": -4.5,
+            "high": 1.5
+          }
+        ],
+        "complete": true
+      },
+      "today": {
+        "typeA": {
+          "n": 808,
+          "knight": 46.5,
+          "control": 46.4,
+          "diff": 0.1,
+          "low": -3.1,
+          "high": 3.4
+        },
+        "seatCounts": [
+          72,
+          79,
+          71,
+          83,
+          72,
+          76,
+          89,
+          86,
+          81,
+          99
+        ],
+        "roleCounts": {
+          "merlin": 78,
+          "percival": 78,
+          "loyal": 329,
+          "assassin": 82,
+          "morgana": 78,
+          "mordred": 79,
+          "oberon": 84
+        },
+        "typeB": 9109
+      }
+    },
+    {
+      "rank": 21,
+      "id": "knight-d7b16610-01",
+      "name": "AI騎士_尼克",
+      "author": null,
+      "source": "house",
+      "title": "AI騎士團",
+      "style": "依一位玩家自己的真人牌局擬合的打法。各方面都接近其他 AI騎士。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
+      "knobs": [
+        "evil.redR1Teammate=false",
+        "percival.goodBayesGood=0.5",
+        "percival.goodBayesBad=0.95",
+        "percival.goodBayesGoodKey=0.95",
+        "percival.goodBayesBadKey=0.95",
+        "loyal.goodBayesGood=0.5",
+        "loyal.goodBayesBad=0.95",
+        "loyal.goodBayesGoodKey=0.95",
+        "loyal.goodBayesBadKey=0.95",
+        "oberon.oberonR1AlwaysFail64=1"
+      ],
+      "rating": {
+        "overall": {
+          "rating": 1455.1,
+          "low": 1417.9,
+          "high": 1492.3
+        },
+        "red": {
+          "rating": 1522.1,
+          "low": 1473.9,
+          "high": 1570.3
+        },
+        "blue": {
+          "rating": 1388,
+          "low": 1331.3,
+          "high": 1444.7
+        }
+      },
+      "seats": 10000,
+      "games": 10000,
+      "red": {
+        "seats": 4000,
+        "winRate": 0.653
+      },
+      "blue": {
+        "seats": 6000,
+        "winRate": 0.33
+      },
+      "assassin": {
+        "tries": 614,
+        "hits": 249
+      },
+      "samples": {
+        "games": 927,
+        "seats": 896,
+        "bySeat": [
+          104,
+          89,
+          98,
+          72,
+          87,
+          100,
+          72,
+          95,
+          96,
+          83
+        ],
+        "byRole": {
+          "merlin": 106,
+          "percival": 91,
+          "loyal": 356,
+          "morgana": 74,
+          "assassin": 84,
+          "mordred": 83,
+          "oberon": 102
+        },
+        "byMissions": {
+          "blue3": 476,
+          "red3": 420
+        },
+        "byResult": {
+          "red3": 420,
+          "merlinKilled": 217,
+          "blueWin": 259
+        },
+        "decisions": {
+          "propose": 1382,
+          "vote": 13700,
+          "quest": 1344,
+          "lake": 158,
+          "assassinate": 51
+        }
+      },
+      "paired": {
+        "all": {
+          "n": 10000,
+          "knight": 45.9,
+          "control": 47.1,
+          "diff": -1.2,
+          "low": -2.1,
+          "high": -0.2
+        },
+        "good": {
+          "n": 6000,
+          "knight": 33,
+          "control": 35.4,
+          "diff": -2.4,
+          "low": -3.6,
+          "high": -1.2
+        },
+        "evil": {
+          "n": 4000,
+          "knight": 65.3,
+          "control": 64.6,
+          "diff": 0.7,
+          "low": -0.9,
+          "high": 2.3
+        },
+        "roles": {
+          "merlin": {
+            "n": 1000,
+            "knight": 31.5,
+            "control": 35.4,
+            "diff": -3.9,
+            "low": -6.9,
+            "high": -0.9
+          },
+          "percival": {
+            "n": 1000,
+            "knight": 33.5,
+            "control": 35.4,
+            "diff": -1.9,
+            "low": -5,
+            "high": 1.2
+          },
+          "loyal": {
+            "n": 4000,
+            "knight": 33.2,
+            "control": 35.4,
+            "diff": -2.2,
+            "low": -3.6,
+            "high": -0.7
+          },
+          "assassin": {
+            "n": 1000,
+            "knight": 63.5,
+            "control": 64.6,
+            "diff": -1.1,
+            "low": -4.3,
+            "high": 2.1
+          },
+          "morgana": {
+            "n": 1000,
+            "knight": 67.1,
+            "control": 64.6,
+            "diff": 2.5,
+            "low": -0.6,
+            "high": 5.6
+          },
+          "mordred": {
+            "n": 1000,
+            "knight": 64.7,
+            "control": 64.6,
+            "diff": 0.1,
+            "low": -3.1,
+            "high": 3.3
+          },
+          "oberon": {
+            "n": 1000,
+            "knight": 66,
+            "control": 64.6,
+            "diff": 1.4,
+            "low": -1.7,
+            "high": 4.5
+          }
+        },
+        "seats": [
+          {
+            "n": 1000,
+            "knight": 43,
+            "control": 43,
+            "diff": 0,
+            "low": -3.8,
+            "high": 3.8
+          },
+          {
+            "n": 1000,
+            "knight": 40.3,
+            "control": 42.8,
+            "diff": -2.5,
+            "low": -5.9,
+            "high": 0.9
+          },
+          {
+            "n": 1000,
+            "knight": 43,
+            "control": 46.8,
+            "diff": -3.8,
+            "low": -7.1,
+            "high": -0.5
+          },
+          {
+            "n": 1000,
+            "knight": 44.8,
+            "control": 46,
+            "diff": -1.2,
+            "low": -4.2,
+            "high": 1.8
+          },
+          {
+            "n": 1000,
+            "knight": 54.1,
+            "control": 55.8,
+            "diff": -1.7,
+            "low": -5,
+            "high": 1.6
+          },
+          {
+            "n": 1000,
+            "knight": 49.7,
+            "control": 45.6,
+            "diff": 4.1,
+            "low": 1.4,
+            "high": 6.8
+          },
+          {
+            "n": 1000,
+            "knight": 42.5,
+            "control": 43.6,
+            "diff": -1.1,
+            "low": -3.7,
+            "high": 1.5
+          },
+          {
+            "n": 1000,
+            "knight": 42.9,
+            "control": 46.2,
+            "diff": -3.3,
+            "low": -6,
+            "high": -0.6
+          },
+          {
+            "n": 1000,
+            "knight": 44.6,
+            "control": 46.6,
+            "diff": -2,
+            "low": -4.5,
+            "high": 0.5
+          },
+          {
+            "n": 1000,
+            "knight": 54.3,
+            "control": 54.4,
+            "diff": -0.1,
+            "low": -3.1,
+            "high": 2.9
+          }
+        ],
+        "complete": true
+      },
+      "today": {
+        "typeA": {
+          "n": 903,
+          "knight": 42.3,
+          "control": 46,
+          "diff": -3.7,
+          "low": -6.8,
+          "high": -0.5
+        },
+        "seatCounts": [
+          93,
+          95,
+          97,
+          69,
+          85,
+          102,
+          82,
+          89,
+          91,
+          100
+        ],
+        "roleCounts": {
+          "merlin": 87,
+          "percival": 85,
+          "loyal": 373,
+          "assassin": 85,
+          "morgana": 90,
+          "mordred": 96,
+          "oberon": 87
+        },
+        "typeB": 9071
+      }
+    },
+    {
+      "rank": 22,
       "id": "knight-885468a3-01",
       "name": "AI騎士_藿藿",
       "author": null,
@@ -4079,7 +6122,299 @@
       }
     },
     {
-      "rank": 16,
+      "rank": 23,
+      "id": "knight-d2c4009b-01",
+      "name": "AI騎士_大星",
+      "author": null,
+      "source": "house",
+      "title": "AI騎士團",
+      "style": "依一位玩家自己的真人牌局擬合的打法。藍方投票比其他 AI騎士鬆。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在關鍵局比較願意放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
+      "knobs": [
+        "evil.redR1Teammate=false",
+        "percival.goodBayesGood=0.5",
+        "percival.goodBayesBad=0.99",
+        "percival.goodBayesGoodKey=0.8",
+        "percival.goodBayesBadKey=0.95",
+        "loyal.goodBayesGood=0.5",
+        "loyal.goodBayesBad=0.99",
+        "loyal.goodBayesGoodKey=0.8",
+        "loyal.goodBayesBadKey=0.95",
+        "oberon.oberonR1AlwaysFail64=1"
+      ],
+      "rating": {
+        "overall": {
+          "rating": 1451.4,
+          "low": 1414.2,
+          "high": 1488.5
+        },
+        "red": {
+          "rating": 1535.2,
+          "low": 1486.8,
+          "high": 1583.6
+        },
+        "blue": {
+          "rating": 1367.5,
+          "low": 1311.1,
+          "high": 1424
+        }
+      },
+      "seats": 10000,
+      "games": 10000,
+      "red": {
+        "seats": 4000,
+        "winRate": 0.658
+      },
+      "blue": {
+        "seats": 6000,
+        "winRate": 0.326
+      },
+      "assassin": {
+        "tries": 625,
+        "hits": 259
+      },
+      "samples": {
+        "games": 344,
+        "seats": 340,
+        "bySeat": [
+          33,
+          34,
+          23,
+          25,
+          34,
+          36,
+          53,
+          34,
+          42,
+          26
+        ],
+        "byRole": {
+          "merlin": 36,
+          "percival": 33,
+          "loyal": 146,
+          "morgana": 29,
+          "assassin": 25,
+          "mordred": 38,
+          "oberon": 33
+        },
+        "byMissions": {
+          "blue3": 176,
+          "red3": 164
+        },
+        "byResult": {
+          "red3": 164,
+          "merlinKilled": 84,
+          "blueWin": 92
+        },
+        "decisions": {
+          "propose": 504,
+          "vote": 5166,
+          "quest": 479,
+          "lake": 48,
+          "assassinate": 13
+        }
+      },
+      "paired": {
+        "all": {
+          "n": 10000,
+          "knight": 45.8,
+          "control": 47.1,
+          "diff": -1.2,
+          "low": -2.2,
+          "high": -0.3
+        },
+        "good": {
+          "n": 6000,
+          "knight": 32.6,
+          "control": 35.4,
+          "diff": -2.8,
+          "low": -4.1,
+          "high": -1.6
+        },
+        "evil": {
+          "n": 4000,
+          "knight": 65.8,
+          "control": 64.6,
+          "diff": 1.2,
+          "low": -0.4,
+          "high": 2.7
+        },
+        "roles": {
+          "merlin": {
+            "n": 1000,
+            "knight": 30.2,
+            "control": 35.4,
+            "diff": -5.2,
+            "low": -8.2,
+            "high": -2.2
+          },
+          "percival": {
+            "n": 1000,
+            "knight": 33.9,
+            "control": 35.4,
+            "diff": -1.5,
+            "low": -4.3,
+            "high": 1.3
+          },
+          "loyal": {
+            "n": 4000,
+            "knight": 32.8,
+            "control": 35.4,
+            "diff": -2.6,
+            "low": -4.1,
+            "high": -1.1
+          },
+          "assassin": {
+            "n": 1000,
+            "knight": 63.4,
+            "control": 64.6,
+            "diff": -1.2,
+            "low": -4.3,
+            "high": 1.9
+          },
+          "morgana": {
+            "n": 1000,
+            "knight": 66.1,
+            "control": 64.6,
+            "diff": 1.5,
+            "low": -1.7,
+            "high": 4.7
+          },
+          "mordred": {
+            "n": 1000,
+            "knight": 65.5,
+            "control": 64.6,
+            "diff": 0.9,
+            "low": -2.2,
+            "high": 4
+          },
+          "oberon": {
+            "n": 1000,
+            "knight": 68,
+            "control": 64.6,
+            "diff": 3.4,
+            "low": 0.2,
+            "high": 6.6
+          }
+        },
+        "seats": [
+          {
+            "n": 1000,
+            "knight": 43.7,
+            "control": 43,
+            "diff": 0.7,
+            "low": -3.1,
+            "high": 4.5
+          },
+          {
+            "n": 1000,
+            "knight": 41.7,
+            "control": 42.8,
+            "diff": -1.1,
+            "low": -4.4,
+            "high": 2.2
+          },
+          {
+            "n": 1000,
+            "knight": 43.6,
+            "control": 46.8,
+            "diff": -3.2,
+            "low": -6.5,
+            "high": 0.1
+          },
+          {
+            "n": 1000,
+            "knight": 45.2,
+            "control": 46,
+            "diff": -0.8,
+            "low": -3.8,
+            "high": 2.2
+          },
+          {
+            "n": 1000,
+            "knight": 51.9,
+            "control": 55.8,
+            "diff": -3.9,
+            "low": -7.1,
+            "high": -0.7
+          },
+          {
+            "n": 1000,
+            "knight": 48.9,
+            "control": 45.6,
+            "diff": 3.3,
+            "low": 0.5,
+            "high": 6.1
+          },
+          {
+            "n": 1000,
+            "knight": 42.8,
+            "control": 43.6,
+            "diff": -0.8,
+            "low": -3.5,
+            "high": 1.9
+          },
+          {
+            "n": 1000,
+            "knight": 42.9,
+            "control": 46.2,
+            "diff": -3.3,
+            "low": -5.9,
+            "high": -0.7
+          },
+          {
+            "n": 1000,
+            "knight": 42.8,
+            "control": 46.6,
+            "diff": -3.8,
+            "low": -6.3,
+            "high": -1.3
+          },
+          {
+            "n": 1000,
+            "knight": 54.8,
+            "control": 54.4,
+            "diff": 0.4,
+            "low": -2.6,
+            "high": 3.4
+          }
+        ],
+        "complete": true
+      },
+      "today": {
+        "typeA": {
+          "n": 826,
+          "knight": 44.8,
+          "control": 47.7,
+          "diff": -2.9,
+          "low": -6.2,
+          "high": 0.4
+        },
+        "seatCounts": [
+          87,
+          72,
+          98,
+          90,
+          75,
+          76,
+          83,
+          87,
+          85,
+          73
+        ],
+        "roleCounts": {
+          "merlin": 83,
+          "percival": 87,
+          "loyal": 341,
+          "assassin": 84,
+          "morgana": 67,
+          "mordred": 87,
+          "oberon": 77
+        },
+        "typeB": 8952
+      }
+    },
+    {
+      "rank": 24,
       "id": "knight-56320d35-01",
       "name": "AI騎士_軒",
       "author": null,
@@ -4368,1005 +6703,6 @@
           "oberon": 86
         },
         "typeB": 9079
-      }
-    },
-    {
-      "rank": 17,
-      "id": "knight-c583dbb3-01",
-      "name": "AI騎士_很乖",
-      "author": null,
-      "source": "house",
-      "title": "AI騎士團",
-      "style": "依一位玩家自己的真人牌局擬合的打法。藍方投票比其他 AI騎士鬆。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在關鍵局比較願意放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
-      "knobs": [
-        "evil.redR1Teammate=false",
-        "percival.goodBayesGood=0.5",
-        "percival.goodBayesBad=0.99",
-        "percival.goodBayesGoodKey=0.7",
-        "percival.goodBayesBadKey=0.95",
-        "loyal.goodBayesGood=0.5",
-        "loyal.goodBayesBad=0.99",
-        "loyal.goodBayesGoodKey=0.7",
-        "loyal.goodBayesBadKey=0.95",
-        "oberon.oberonR1AlwaysFail64=1"
-      ],
-      "rating": {
-        "overall": {
-          "rating": 1500,
-          "low": 805,
-          "high": 2195
-        },
-        "red": {
-          "rating": 1500,
-          "low": 805,
-          "high": 2195
-        },
-        "blue": {
-          "rating": 1500,
-          "low": 805,
-          "high": 2195
-        }
-      },
-      "seats": 0,
-      "games": 0,
-      "red": {
-        "seats": 0,
-        "winRate": 0
-      },
-      "blue": {
-        "seats": 0,
-        "winRate": 0
-      },
-      "assassin": {
-        "tries": 0,
-        "hits": 0
-      },
-      "samples": {
-        "games": 259,
-        "seats": 256,
-        "bySeat": [
-          20,
-          28,
-          29,
-          26,
-          23,
-          29,
-          32,
-          21,
-          34,
-          14
-        ],
-        "byRole": {
-          "merlin": 17,
-          "percival": 26,
-          "loyal": 98,
-          "morgana": 35,
-          "assassin": 28,
-          "mordred": 35,
-          "oberon": 17
-        },
-        "byMissions": {
-          "blue3": 130,
-          "red3": 126
-        },
-        "byResult": {
-          "red3": 126,
-          "merlinKilled": 58,
-          "blueWin": 72
-        },
-        "decisions": {
-          "propose": 396,
-          "vote": 3940,
-          "quest": 341,
-          "lake": 30,
-          "assassinate": 14
-        }
-      },
-      "today": {
-        "typeA": {
-          "n": 808,
-          "knight": 46.5,
-          "control": 46.4,
-          "diff": 0.1,
-          "low": -3.1,
-          "high": 3.4
-        },
-        "seatCounts": [
-          72,
-          79,
-          71,
-          83,
-          72,
-          76,
-          89,
-          86,
-          81,
-          99
-        ],
-        "roleCounts": {
-          "merlin": 78,
-          "percival": 78,
-          "loyal": 329,
-          "assassin": 82,
-          "morgana": 78,
-          "mordred": 79,
-          "oberon": 84
-        },
-        "typeB": 9109
-      }
-    },
-    {
-      "rank": 18,
-      "id": "knight-c5d06842-01",
-      "name": "AI騎士_黑羊",
-      "author": null,
-      "source": "house",
-      "title": "AI騎士團",
-      "style": "依一位玩家自己的真人牌局擬合的打法。藍方投票比其他 AI騎士嚴。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
-      "knobs": [
-        "evil.redR1Teammate=false",
-        "percival.goodBayesBad=0.99",
-        "percival.goodBayesGoodKey=0.95",
-        "percival.goodBayesBadKey=0.9",
-        "loyal.goodBayesBad=0.99",
-        "loyal.goodBayesGoodKey=0.95",
-        "loyal.goodBayesBadKey=0.9"
-      ],
-      "rating": {
-        "overall": {
-          "rating": 1500,
-          "low": 805,
-          "high": 2195
-        },
-        "red": {
-          "rating": 1500,
-          "low": 805,
-          "high": 2195
-        },
-        "blue": {
-          "rating": 1500,
-          "low": 805,
-          "high": 2195
-        }
-      },
-      "seats": 0,
-      "games": 0,
-      "red": {
-        "seats": 0,
-        "winRate": 0
-      },
-      "blue": {
-        "seats": 0,
-        "winRate": 0
-      },
-      "assassin": {
-        "tries": 0,
-        "hits": 0
-      },
-      "samples": {
-        "games": 740,
-        "seats": 715,
-        "bySeat": [
-          70,
-          68,
-          60,
-          88,
-          71,
-          54,
-          74,
-          79,
-          76,
-          75
-        ],
-        "byRole": {
-          "merlin": 68,
-          "percival": 87,
-          "loyal": 272,
-          "morgana": 77,
-          "assassin": 72,
-          "mordred": 71,
-          "oberon": 68
-        },
-        "byMissions": {
-          "blue3": 369,
-          "red3": 346
-        },
-        "byResult": {
-          "red3": 346,
-          "merlinKilled": 170,
-          "blueWin": 199
-        },
-        "decisions": {
-          "propose": 1055,
-          "vote": 10658,
-          "quest": 1156,
-          "lake": 136,
-          "assassinate": 34
-        }
-      },
-      "today": {
-        "typeA": {
-          "n": 847,
-          "knight": 46.2,
-          "control": 48.1,
-          "diff": -1.9,
-          "low": -5.3,
-          "high": 1.5
-        },
-        "seatCounts": [
-          94,
-          85,
-          93,
-          88,
-          96,
-          77,
-          77,
-          78,
-          72,
-          87
-        ],
-        "roleCounts": {
-          "merlin": 89,
-          "percival": 80,
-          "loyal": 331,
-          "assassin": 79,
-          "morgana": 90,
-          "mordred": 88,
-          "oberon": 90
-        },
-        "typeB": 9001
-      }
-    },
-    {
-      "rank": 19,
-      "id": "knight-d2c4009b-01",
-      "name": "AI騎士_大星",
-      "author": null,
-      "source": "house",
-      "title": "AI騎士團",
-      "style": "依一位玩家自己的真人牌局擬合的打法。藍方投票比其他 AI騎士鬆。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在關鍵局比較願意放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
-      "knobs": [
-        "evil.redR1Teammate=false",
-        "percival.goodBayesGood=0.5",
-        "percival.goodBayesBad=0.99",
-        "percival.goodBayesGoodKey=0.8",
-        "percival.goodBayesBadKey=0.95",
-        "loyal.goodBayesGood=0.5",
-        "loyal.goodBayesBad=0.99",
-        "loyal.goodBayesGoodKey=0.8",
-        "loyal.goodBayesBadKey=0.95",
-        "oberon.oberonR1AlwaysFail64=1"
-      ],
-      "rating": {
-        "overall": {
-          "rating": 1500,
-          "low": 805,
-          "high": 2195
-        },
-        "red": {
-          "rating": 1500,
-          "low": 805,
-          "high": 2195
-        },
-        "blue": {
-          "rating": 1500,
-          "low": 805,
-          "high": 2195
-        }
-      },
-      "seats": 0,
-      "games": 0,
-      "red": {
-        "seats": 0,
-        "winRate": 0
-      },
-      "blue": {
-        "seats": 0,
-        "winRate": 0
-      },
-      "assassin": {
-        "tries": 0,
-        "hits": 0
-      },
-      "samples": {
-        "games": 344,
-        "seats": 340,
-        "bySeat": [
-          33,
-          34,
-          23,
-          25,
-          34,
-          36,
-          53,
-          34,
-          42,
-          26
-        ],
-        "byRole": {
-          "merlin": 36,
-          "percival": 33,
-          "loyal": 146,
-          "morgana": 29,
-          "assassin": 25,
-          "mordred": 38,
-          "oberon": 33
-        },
-        "byMissions": {
-          "blue3": 176,
-          "red3": 164
-        },
-        "byResult": {
-          "red3": 164,
-          "merlinKilled": 84,
-          "blueWin": 92
-        },
-        "decisions": {
-          "propose": 504,
-          "vote": 5166,
-          "quest": 479,
-          "lake": 48,
-          "assassinate": 13
-        }
-      },
-      "today": {
-        "typeA": {
-          "n": 826,
-          "knight": 44.8,
-          "control": 47.7,
-          "diff": -2.9,
-          "low": -6.2,
-          "high": 0.4
-        },
-        "seatCounts": [
-          87,
-          72,
-          98,
-          90,
-          75,
-          76,
-          83,
-          87,
-          85,
-          73
-        ],
-        "roleCounts": {
-          "merlin": 83,
-          "percival": 87,
-          "loyal": 341,
-          "assassin": 84,
-          "morgana": 67,
-          "mordred": 87,
-          "oberon": 77
-        },
-        "typeB": 8952
-      }
-    },
-    {
-      "rank": 20,
-      "id": "knight-d7b16610-01",
-      "name": "AI騎士_尼克",
-      "author": null,
-      "source": "house",
-      "title": "AI騎士團",
-      "style": "依一位玩家自己的真人牌局擬合的打法。各方面都接近其他 AI騎士。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
-      "knobs": [
-        "evil.redR1Teammate=false",
-        "percival.goodBayesGood=0.5",
-        "percival.goodBayesBad=0.95",
-        "percival.goodBayesGoodKey=0.95",
-        "percival.goodBayesBadKey=0.95",
-        "loyal.goodBayesGood=0.5",
-        "loyal.goodBayesBad=0.95",
-        "loyal.goodBayesGoodKey=0.95",
-        "loyal.goodBayesBadKey=0.95",
-        "oberon.oberonR1AlwaysFail64=1"
-      ],
-      "rating": {
-        "overall": {
-          "rating": 1500,
-          "low": 805,
-          "high": 2195
-        },
-        "red": {
-          "rating": 1500,
-          "low": 805,
-          "high": 2195
-        },
-        "blue": {
-          "rating": 1500,
-          "low": 805,
-          "high": 2195
-        }
-      },
-      "seats": 0,
-      "games": 0,
-      "red": {
-        "seats": 0,
-        "winRate": 0
-      },
-      "blue": {
-        "seats": 0,
-        "winRate": 0
-      },
-      "assassin": {
-        "tries": 0,
-        "hits": 0
-      },
-      "samples": {
-        "games": 927,
-        "seats": 896,
-        "bySeat": [
-          104,
-          89,
-          98,
-          72,
-          87,
-          100,
-          72,
-          95,
-          96,
-          83
-        ],
-        "byRole": {
-          "merlin": 106,
-          "percival": 91,
-          "loyal": 356,
-          "morgana": 74,
-          "assassin": 84,
-          "mordred": 83,
-          "oberon": 102
-        },
-        "byMissions": {
-          "blue3": 476,
-          "red3": 420
-        },
-        "byResult": {
-          "red3": 420,
-          "merlinKilled": 217,
-          "blueWin": 259
-        },
-        "decisions": {
-          "propose": 1382,
-          "vote": 13700,
-          "quest": 1344,
-          "lake": 158,
-          "assassinate": 51
-        }
-      },
-      "today": {
-        "typeA": {
-          "n": 903,
-          "knight": 42.3,
-          "control": 46,
-          "diff": -3.7,
-          "low": -6.8,
-          "high": -0.5
-        },
-        "seatCounts": [
-          93,
-          95,
-          97,
-          69,
-          85,
-          102,
-          82,
-          89,
-          91,
-          100
-        ],
-        "roleCounts": {
-          "merlin": 87,
-          "percival": 85,
-          "loyal": 373,
-          "assassin": 85,
-          "morgana": 90,
-          "mordred": 96,
-          "oberon": 87
-        },
-        "typeB": 9071
-      }
-    },
-    {
-      "rank": 21,
-      "id": "knight-dal-01",
-      "name": "AI騎士_Dal",
-      "author": null,
-      "source": "house",
-      "title": "AI騎士團",
-      "style": "依一位玩家自己的真人牌局擬合的打法。藍方投票比其他 AI騎士鬆。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；梅林第 3 局起約 100% 的票照自己看到的紅投（比較明顯）；梅林第 1、2 局約 100% 的提議照忠臣的派法（藏得比較深）；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在關鍵局比較願意放行；忠臣和派西在關鍵局在隊上很少內黑。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
-      "knobs": [
-        "evil.redR1Teammate=false",
-        "merlin.merlinNormalVote=0",
-        "merlin.merlinCover77=1",
-        "percival.goodBayesGood=0.5",
-        "percival.goodBayesBad=0.99",
-        "percival.goodBayesGoodKey=0.8",
-        "percival.goodBayesBadKey=0.95",
-        "loyal.goodBayesGood=0.5",
-        "loyal.goodBayesBad=0.99",
-        "loyal.goodBayesGoodKey=0.8",
-        "loyal.goodBayesBadKey=0.95"
-      ],
-      "rating": {
-        "overall": {
-          "rating": 1500,
-          "low": 805,
-          "high": 2195
-        },
-        "red": {
-          "rating": 1500,
-          "low": 805,
-          "high": 2195
-        },
-        "blue": {
-          "rating": 1500,
-          "low": 805,
-          "high": 2195
-        }
-      },
-      "seats": 0,
-      "games": 0,
-      "red": {
-        "seats": 0,
-        "winRate": 0
-      },
-      "blue": {
-        "seats": 0,
-        "winRate": 0
-      },
-      "assassin": {
-        "tries": 0,
-        "hits": 0
-      },
-      "samples": {
-        "games": 83,
-        "seats": 77,
-        "bySeat": [
-          12,
-          10,
-          8,
-          6,
-          6,
-          6,
-          7,
-          5,
-          8,
-          9
-        ],
-        "byRole": {
-          "merlin": 7,
-          "percival": 8,
-          "loyal": 29,
-          "morgana": 7,
-          "assassin": 9,
-          "mordred": 11,
-          "oberon": 6
-        },
-        "byMissions": {
-          "blue3": 45,
-          "red3": 32
-        },
-        "byResult": {
-          "red3": 32,
-          "merlinKilled": 23,
-          "blueWin": 22
-        },
-        "decisions": {
-          "propose": 125,
-          "vote": 1176,
-          "quest": 110,
-          "lake": 18,
-          "assassinate": 5
-        }
-      },
-      "today": {
-        "typeA": {
-          "n": 825,
-          "knight": 44.2,
-          "control": 45.1,
-          "diff": -0.8,
-          "low": -4,
-          "high": 2.3
-        },
-        "seatCounts": [
-          77,
-          91,
-          78,
-          89,
-          81,
-          71,
-          86,
-          90,
-          93,
-          69
-        ],
-        "roleCounts": {
-          "merlin": 76,
-          "percival": 72,
-          "loyal": 330,
-          "assassin": 88,
-          "morgana": 85,
-          "mordred": 88,
-          "oberon": 86
-        },
-        "typeB": 9176
-      }
-    },
-    {
-      "rank": 22,
-      "id": "knight-dean-01",
-      "name": "AI騎士_Dean",
-      "author": null,
-      "source": "house",
-      "title": "AI騎士團",
-      "style": "依一位玩家自己的真人牌局擬合的打法。梅林比其他 AI騎士藏得深，藍方投票比其他 AI騎士嚴。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；梅林第 1、2 局約 100% 的提議照忠臣的派法（藏得比較深）；忠臣和派西第 3 局起不在隊上更常投反對；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在紅方再贏一局就輸的關鍵局更不敢放行；忠臣和派西在關鍵局在隊上很少內黑；派西第 1 局當隊長會放一根拇指。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
-      "knobs": [
-        "evil.redR1Teammate=false",
-        "merlin.merlinCover77=1",
-        "percival.goodBayesGood=0.9",
-        "percival.goodBayesBad=0.99",
-        "percival.goodBayesGoodKey=0.95",
-        "percival.goodBayesBadKey=0.95",
-        "percival.percivalNoThumbsR1=false",
-        "loyal.goodBayesGood=0.9",
-        "loyal.goodBayesBad=0.99",
-        "loyal.goodBayesGoodKey=0.95",
-        "loyal.goodBayesBadKey=0.95"
-      ],
-      "rating": {
-        "overall": {
-          "rating": 1500,
-          "low": 805,
-          "high": 2195
-        },
-        "red": {
-          "rating": 1500,
-          "low": 805,
-          "high": 2195
-        },
-        "blue": {
-          "rating": 1500,
-          "low": 805,
-          "high": 2195
-        }
-      },
-      "seats": 0,
-      "games": 0,
-      "red": {
-        "seats": 0,
-        "winRate": 0
-      },
-      "blue": {
-        "seats": 0,
-        "winRate": 0
-      },
-      "assassin": {
-        "tries": 0,
-        "hits": 0
-      },
-      "samples": {
-        "games": 513,
-        "seats": 479,
-        "bySeat": [
-          44,
-          51,
-          50,
-          49,
-          47,
-          56,
-          39,
-          54,
-          38,
-          51
-        ],
-        "byRole": {
-          "merlin": 56,
-          "percival": 54,
-          "loyal": 189,
-          "morgana": 36,
-          "assassin": 39,
-          "mordred": 47,
-          "oberon": 58
-        },
-        "byMissions": {
-          "blue3": 264,
-          "red3": 215
-        },
-        "byResult": {
-          "red3": 215,
-          "merlinKilled": 104,
-          "blueWin": 160
-        },
-        "decisions": {
-          "propose": 722,
-          "vote": 7166,
-          "quest": 795,
-          "lake": 88,
-          "assassinate": 16
-        }
-      },
-      "today": {
-        "typeA": {
-          "n": 820,
-          "knight": 46.1,
-          "control": 46.8,
-          "diff": -0.7,
-          "low": -4.1,
-          "high": 2.7
-        },
-        "seatCounts": [
-          95,
-          74,
-          84,
-          82,
-          84,
-          66,
-          80,
-          76,
-          87,
-          92
-        ],
-        "roleCounts": {
-          "merlin": 89,
-          "percival": 89,
-          "loyal": 333,
-          "assassin": 70,
-          "morgana": 75,
-          "mordred": 71,
-          "oberon": 93
-        },
-        "typeB": 9081
-      }
-    },
-    {
-      "rank": 23,
-      "id": "knight-e59066bf-01",
-      "name": "AI騎士_池",
-      "author": null,
-      "source": "house",
-      "title": "AI騎士團",
-      "style": "依一位玩家自己的真人牌局擬合的打法。藍方投票比其他 AI騎士鬆。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；梅林第 3 局起約 100% 的票照自己看到的紅投（比較明顯）；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在關鍵局比較願意放行；忠臣和派西在關鍵局在隊上很少內黑；奧伯倫第 1 局上任務約 100% 直接出失敗。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
-      "knobs": [
-        "evil.redR1Teammate=false",
-        "merlin.merlinNormalVote=0",
-        "percival.goodBayesGood=0.5",
-        "percival.goodBayesBad=0.99",
-        "percival.goodBayesGoodKey=0.5",
-        "percival.goodBayesBadKey=0.95",
-        "loyal.goodBayesGood=0.5",
-        "loyal.goodBayesBad=0.99",
-        "loyal.goodBayesGoodKey=0.5",
-        "loyal.goodBayesBadKey=0.95",
-        "oberon.oberonR1AlwaysFail64=1"
-      ],
-      "rating": {
-        "overall": {
-          "rating": 1500,
-          "low": 805,
-          "high": 2195
-        },
-        "red": {
-          "rating": 1500,
-          "low": 805,
-          "high": 2195
-        },
-        "blue": {
-          "rating": 1500,
-          "low": 805,
-          "high": 2195
-        }
-      },
-      "seats": 0,
-      "games": 0,
-      "red": {
-        "seats": 0,
-        "winRate": 0
-      },
-      "blue": {
-        "seats": 0,
-        "winRate": 0
-      },
-      "assassin": {
-        "tries": 0,
-        "hits": 0
-      },
-      "samples": {
-        "games": 775,
-        "seats": 744,
-        "bySeat": [
-          44,
-          71,
-          81,
-          82,
-          94,
-          73,
-          73,
-          78,
-          78,
-          70
-        ],
-        "byRole": {
-          "merlin": 56,
-          "percival": 65,
-          "loyal": 311,
-          "morgana": 71,
-          "assassin": 83,
-          "mordred": 86,
-          "oberon": 72
-        },
-        "byMissions": {
-          "blue3": 394,
-          "red3": 350
-        },
-        "byResult": {
-          "red3": 350,
-          "merlinKilled": 165,
-          "blueWin": 229
-        },
-        "decisions": {
-          "propose": 1082,
-          "vote": 11065,
-          "quest": 1165,
-          "lake": 145,
-          "assassinate": 44
-        }
-      },
-      "today": {
-        "typeA": {
-          "n": 819,
-          "knight": 46.9,
-          "control": 48.1,
-          "diff": -1.2,
-          "low": -4.5,
-          "high": 2.1
-        },
-        "seatCounts": [
-          80,
-          72,
-          90,
-          85,
-          76,
-          82,
-          95,
-          89,
-          72,
-          78
-        ],
-        "roleCounts": {
-          "merlin": 71,
-          "percival": 76,
-          "loyal": 345,
-          "assassin": 92,
-          "morgana": 83,
-          "mordred": 70,
-          "oberon": 82
-        },
-        "typeB": 9030
-      }
-    },
-    {
-      "rank": 24,
-      "id": "knight-e963f525-01",
-      "name": "AI騎士_豬豬",
-      "author": null,
-      "source": "house",
-      "title": "AI騎士團",
-      "style": "依一位玩家自己的真人牌局擬合的打法。藍方投票比其他 AI騎士鬆。和百科AI 不同的地方：紅方第 1 局當隊長不帶隊友；忠臣和派西第 3 局起不在隊上更常放行；忠臣和派西第 3 局起在隊上很少內黑；忠臣和派西在關鍵局比較願意放行；忠臣和派西在關鍵局在隊上很少內黑。其他照百科AI。 另帶這位玩家的殘差層（v2）：每個動作再用他自己的牌局重新打分。",
-      "knobs": [
-        "evil.redR1Teammate=false",
-        "percival.goodBayesGood=0.4",
-        "percival.goodBayesBad=0.99",
-        "percival.goodBayesGoodKey=0.5",
-        "percival.goodBayesBadKey=0.95",
-        "loyal.goodBayesGood=0.4",
-        "loyal.goodBayesBad=0.99",
-        "loyal.goodBayesGoodKey=0.5",
-        "loyal.goodBayesBadKey=0.95"
-      ],
-      "rating": {
-        "overall": {
-          "rating": 1500,
-          "low": 805,
-          "high": 2195
-        },
-        "red": {
-          "rating": 1500,
-          "low": 805,
-          "high": 2195
-        },
-        "blue": {
-          "rating": 1500,
-          "low": 805,
-          "high": 2195
-        }
-      },
-      "seats": 0,
-      "games": 0,
-      "red": {
-        "seats": 0,
-        "winRate": 0
-      },
-      "blue": {
-        "seats": 0,
-        "winRate": 0
-      },
-      "assassin": {
-        "tries": 0,
-        "hits": 0
-      },
-      "samples": {
-        "games": 531,
-        "seats": 517,
-        "bySeat": [
-          58,
-          45,
-          49,
-          48,
-          42,
-          61,
-          48,
-          52,
-          55,
-          59
-        ],
-        "byRole": {
-          "merlin": 60,
-          "percival": 51,
-          "loyal": 218,
-          "morgana": 50,
-          "assassin": 42,
-          "mordred": 48,
-          "oberon": 48
-        },
-        "byMissions": {
-          "blue3": 263,
-          "red3": 254
-        },
-        "byResult": {
-          "red3": 254,
-          "merlinKilled": 120,
-          "blueWin": 143
-        },
-        "decisions": {
-          "propose": 777,
-          "vote": 7842,
-          "quest": 687,
-          "lake": 91,
-          "assassinate": 29
-        }
-      },
-      "today": {
-        "typeA": {
-          "n": 812,
-          "knight": 46.8,
-          "control": 45.7,
-          "diff": 1.1,
-          "low": -2.2,
-          "high": 4.5
-        },
-        "seatCounts": [
-          88,
-          68,
-          75,
-          65,
-          84,
-          100,
-          77,
-          99,
-          91,
-          65
-        ],
-        "roleCounts": {
-          "merlin": 78,
-          "percival": 95,
-          "loyal": 321,
-          "assassin": 86,
-          "morgana": 75,
-          "mordred": 72,
-          "oberon": 85
-        },
-        "typeB": 9207
       }
     },
     {
@@ -6806,7 +8142,7 @@
       "total": 151200
     },
     "sweep": {
-      "complete": 15,
+      "complete": 23,
       "knights": 33,
       "gamesPerKnight": 20000
     },
@@ -6822,7 +8158,7 @@
       "fullDay": 151200,
       "pct": 19.8
     },
-    "remainingGames": 331200
+    "remainingGames": 251200
   },
   "allKnights": {
     "date": "2026-12-11",
@@ -7196,13 +8532,13 @@
   "daily": {
     "date": "2026-12-11",
     "kind": "daily",
-    "gamesToday": 695197,
-    "runsToday": 8,
-    "gamesTotal": 9901167,
+    "gamesToday": 775197,
+    "runsToday": 9,
+    "gamesTotal": 9981167,
     "shards": 8,
     "missingGames": 0,
-    "gamesPerSecPerRunner": 3.75,
-    "slowestShardSec": 4074.2
+    "gamesPerSecPerRunner": 3.01,
+    "slowestShardSec": 4067.2
   },
   "trend": {
     "dates": [
@@ -7257,6 +8593,23 @@
         1500,
         1500
       ],
+      "knight-e59066bf-01": [
+        1501,
+        1476,
+        1468,
+        1500,
+        1467,
+        1521,
+        1481,
+        1499,
+        1499,
+        1500,
+        1511,
+        1503,
+        1491,
+        1498,
+        1482
+      ],
       "knight-2ee2cbf1-01": [
         1495,
         1477,
@@ -7308,6 +8661,40 @@
         1476,
         1480
       ],
+      "knight-e963f525-01": [
+        1476,
+        1479,
+        1456,
+        1500,
+        1468,
+        1480,
+        1463,
+        1487,
+        1490,
+        1500,
+        1481,
+        1463,
+        1462,
+        1467,
+        1479
+      ],
+      "knight-dal-01": [
+        1477,
+        1493,
+        1456,
+        1500,
+        1497,
+        1485,
+        1468,
+        1483,
+        1485,
+        1500,
+        1485,
+        1502,
+        1489,
+        1482,
+        1476
+      ],
       "knight-04160113-01": [
         1462,
         1482,
@@ -7341,6 +8728,23 @@
         1484,
         1481,
         1472
+      ],
+      "knight-dean-01": [
+        1502,
+        1484,
+        1466,
+        1500,
+        1474,
+        1496,
+        1475,
+        1513,
+        1478,
+        1500,
+        1475,
+        1488,
+        1456,
+        1483,
+        1469
       ],
       "example-aggressive-red": [
         1523,
@@ -7444,6 +8848,23 @@
         1463,
         1459
       ],
+      "knight-c5d06842-01": [
+        1496,
+        1487,
+        1454,
+        1500,
+        1461,
+        1485,
+        1460,
+        1475,
+        1464,
+        1500,
+        1481,
+        1471,
+        1465,
+        1472,
+        1459
+      ],
       "knight-3f557abd-01": [
         1497,
         1491,
@@ -7460,6 +8881,40 @@
         1468,
         1468,
         1458
+      ],
+      "knight-c583dbb3-01": [
+        1482,
+        1477,
+        1459,
+        1500,
+        1444,
+        1463,
+        1448,
+        1480,
+        1465,
+        1500,
+        1479,
+        1488,
+        1463,
+        1472,
+        1456
+      ],
+      "knight-d7b16610-01": [
+        1488,
+        1497,
+        1485,
+        1500,
+        1469,
+        1480,
+        1457,
+        1480,
+        1467,
+        1500,
+        1471,
+        1489,
+        1473,
+        1459,
+        1455
       ],
       "knight-885468a3-01": [
         1472,
@@ -7478,6 +8933,23 @@
         1453,
         1453
       ],
+      "knight-d2c4009b-01": [
+        1506,
+        1468,
+        1462,
+        1500,
+        1441,
+        1472,
+        1449,
+        1484,
+        1474,
+        1500,
+        1452,
+        1474,
+        1439,
+        1457,
+        1451
+      ],
       "knight-56320d35-01": [
         1513,
         1499,
@@ -7494,142 +8966,6 @@
         1489,
         1469,
         1449
-      ],
-      "knight-c583dbb3-01": [
-        1482,
-        1477,
-        1459,
-        1500,
-        1444,
-        1463,
-        1448,
-        1480,
-        1465,
-        1500,
-        1479,
-        1488,
-        1463,
-        1472,
-        1500
-      ],
-      "knight-c5d06842-01": [
-        1496,
-        1487,
-        1454,
-        1500,
-        1461,
-        1485,
-        1460,
-        1475,
-        1464,
-        1500,
-        1481,
-        1471,
-        1465,
-        1472,
-        1500
-      ],
-      "knight-d2c4009b-01": [
-        1506,
-        1468,
-        1462,
-        1500,
-        1441,
-        1472,
-        1449,
-        1484,
-        1474,
-        1500,
-        1452,
-        1474,
-        1439,
-        1457,
-        1500
-      ],
-      "knight-d7b16610-01": [
-        1488,
-        1497,
-        1485,
-        1500,
-        1469,
-        1480,
-        1457,
-        1480,
-        1467,
-        1500,
-        1471,
-        1489,
-        1473,
-        1459,
-        1500
-      ],
-      "knight-dal-01": [
-        1477,
-        1493,
-        1456,
-        1500,
-        1497,
-        1485,
-        1468,
-        1483,
-        1485,
-        1500,
-        1485,
-        1502,
-        1489,
-        1482,
-        1500
-      ],
-      "knight-dean-01": [
-        1502,
-        1484,
-        1466,
-        1500,
-        1474,
-        1496,
-        1475,
-        1513,
-        1478,
-        1500,
-        1475,
-        1488,
-        1456,
-        1483,
-        1500
-      ],
-      "knight-e59066bf-01": [
-        1501,
-        1476,
-        1468,
-        1500,
-        1467,
-        1521,
-        1481,
-        1499,
-        1499,
-        1500,
-        1511,
-        1503,
-        1491,
-        1498,
-        1500
-      ],
-      "knight-e963f525-01": [
-        1476,
-        1479,
-        1456,
-        1500,
-        1468,
-        1480,
-        1463,
-        1487,
-        1490,
-        1500,
-        1481,
-        1463,
-        1462,
-        1467,
-        1500
       ],
       "knight-ed-01": [
         1465,
