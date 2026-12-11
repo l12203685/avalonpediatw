@@ -8,11 +8,15 @@
  * 補人那一段（不是上游自己挑的人）：
  *   - 絕不補姆指（任何一局；補人是沒有資訊的填空，補姆指沒有好處）；
  *   - 第 1 局不補出夾住姆指的隊（同一根姆指兩側鄰座都在隊上，`PercivalR1Lead.sandwichesThumb`），也避開 1-1 固定無腦組合（`r1p1ComboOk`）；
- *     這兩條找不到時依序放寬，姆指那一條不放寬（真的湊不滿才退回原本的補法）。
+ *     這兩條找不到時依序放寬，姆指那一條不放寬（真的湊不滿才退回原本的補法）；
+ *   - 鐵邏輯（IronGate.ts，`ironTeamBreach`）優先：補出來的隊先找不違反鐵邏輯的（補人不能把上游已經過閘門的隊補成違反），
+ *     沒有才放寬。
  * 上游自己挑進來的人照留（例如 `percivalR1ThumbOnThumb` 的例外姆指）。其他角色照原本的座位順序補。
  */
 import { fitTeamToSize } from '../game/teamSize';
 import { r1p1ComboOk } from './forward/ForwardAgent';
+import { ironTeamBreach } from './IronGate';
+import { ironViewNow } from './IronRead';
 import { sandwichesThumb, thumbOffsets } from './PercivalR1Lead';
 import type { PlayerObservation } from './types';
 
@@ -63,12 +67,29 @@ export function padBotTeam(
   const cands = [...new Set([leaderId, ...seatOrder])].filter((id) => known.has(id) && !kept.includes(id) && !thumbs.includes(id));
   if (cands.length < need) return plain;
   const tries = combos(cands, need).map((add) => [...kept, ...add]);
-  if ((obs.currentRound ?? 1) !== 1) return tries[0];
+  let ironOk: (t: string[]) => boolean = () => true;
+  try {
+    const view = ironViewNow(obs);
+    ironOk = (t: string[]): boolean => ironTeamBreach(obs, t, view).length === 0;
+  } catch {
+    // 鐵邏輯讀不出來 → 不用這一層排序（補人不能因此失敗）。
+  }
+  const r1 = (obs.currentRound ?? 1) === 1;
   const n = obs.allPlayerIds.length;
   const me = obs.allPlayerIds.indexOf(obs.myPlayerId);
   const offs = thumbOffsets(obs);
-  const noSandwich = (t: string[]): boolean => !sandwichesThumb(t.map((id) => (obs.allPlayerIds.indexOf(id) - me + n) % n), offs, n);
-  return tries.find((t) => noSandwich(t) && r1p1ComboOk(obs, t))
-    ?? tries.find(noSandwich)
-    ?? tries[0];
+  const noSandwich = (t: string[]): boolean => !r1 || !sandwichesThumb(t.map((id) => (obs.allPlayerIds.indexOf(id) - me + n) % n), offs, n);
+  const comboOk = (t: string[]): boolean => !r1 || r1p1ComboOk(obs, t);
+  const tiers: ((t: string[]) => boolean)[] = [
+    (t: string[]): boolean => ironOk(t) && noSandwich(t) && comboOk(t),
+    (t: string[]): boolean => ironOk(t) && noSandwich(t),
+    ironOk,
+    (t: string[]): boolean => noSandwich(t) && comboOk(t),
+    noSandwich,
+  ];
+  for (const ok of tiers) {
+    const hit = tries.find((t) => { try { return ok(t); } catch { return false; } });
+    if (hit) return hit;
+  }
+  return tries[0];
 }

@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { fitTeamToSize } from '../game/teamSize';
 import { padBotTeam, padKeepsThumbRules } from './BotTeamPadding';
 import { sandwichesThumb } from './PercivalR1Lead';
+import { ironFixTeam, ironTeamBreach } from './IronGate';
 import type { PlayerObservation } from './types';
 
 const IDS = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P10'];
@@ -75,6 +76,36 @@ describe('padBotTeam — Percival leader (swapR1R2 4-seat R1)', () => {
 
   it('trimming never adds anyone', () => {
     expect(padBotTeam(lead(['P2', 'P5']), ['P1', 'P3', 'P4', 'P6'], 3, 'P1', IDS)).toEqual(['P1', 'P3', 'P4']);
+  });
+});
+
+describe('padBotTeam — iron logic first (Codex review of #546)', () => {
+  it('padding does not turn an iron-clean upstream pick into an iron breach when a clean thumb-free fill exists', () => {
+    // P1 approved P10's off-team [P2,P4,P6,P7] on 1-1; on 1-2 his upstream pick [P1,P4,P8] is iron-clean.
+    const obs = lead(['P2', 'P3'], {
+      failCount: 1,
+      voteHistory: [{ round: 1, attempt: 1, leader: 'P10', team: ['P2', 'P4', 'P6', 'P7'], approved: false, votes: { P1: true } }],
+    });
+    const team = padBotTeam(obs, ['P1', 'P4', 'P8'], 4, 'P1', IDS);
+    expect(team.slice(0, 3)).toEqual(['P1', 'P4', 'P8']);
+    expect(team.filter((id) => id === 'P2' || id === 'P3')).toEqual([]);
+    expect(ironTeamBreach(obs, team)).toEqual([]);
+  });
+});
+
+describe('ironFixTeam — Percival R1 thumb rules relax in order (Gemini review of #546)', () => {
+  it('when every iron-clean thumb-free team sandwiches a thumb, it still adds no thumb', () => {
+    // P1 approved [P2,P3,P4,P6] off-team on 1-1 (one thumb P2): every clean 4-seat team with P1 needs two of P2/P3/P4/P6,
+    // and every thumb-free choice sandwiches P2 (P1,P3) or P5 (P4,P6).
+    const obs = lead(['P2', 'P5'], {
+      failCount: 1,
+      voteHistory: [{ round: 1, attempt: 1, leader: 'P7', team: ['P2', 'P3', 'P4', 'P6'], approved: false, votes: { P1: true } }],
+    });
+    const candidate = ['P1', 'P7', 'P8', 'P9'];
+    expect(ironTeamBreach(obs, candidate)).not.toEqual([]);
+    const fixed = ironFixTeam(obs, candidate);
+    expect(ironTeamBreach(obs, fixed)).toEqual([]);
+    expect(fixed.filter((id) => id === 'P2' || id === 'P5')).toEqual([]);
   });
 });
 
