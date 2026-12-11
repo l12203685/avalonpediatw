@@ -957,6 +957,56 @@ describe('AiLearningCorpusService — unified schema, privacy & failure isolatio
     expect(practice.decisions.length).toBeGreaterThan(0);
   });
 
+  it('同一間房「再來一局」：每一局各有自己的紀錄 id，GitHub 檔與記憶體緩衝都不會被後一局蓋掉；同一局重送仍冪等', async () => {
+    const roomId = 'ROOM-REMATCH-1';
+    const game1 = makeTestRoom({ id: roomId, withHuman: true });
+    const game2 = makeTestRoom({ id: roomId, withHuman: true });
+    game2.evilWins = true;
+    game2.endReason = 'merlin_assassinated';
+    game2.assassinTargetId = Object.keys(game2.players)[0];
+
+    const rec1 = buildCorpusFromAiRoomGame(game1, undefined, { startedAt: 1_700_000_100_000 });
+    const rec2 = buildCorpusFromAiRoomGame(game2, undefined, { startedAt: 1_700_000_900_000 });
+    expect(rec1.refId).toBe(rec2.refId); // 同一間房：關聯代號一樣
+    expect(rec1.recordId).not.toBe(rec2.recordId);
+    // 同一局重送 → 同一個 id
+    expect(buildCorpusFromAiRoomGame(game1, undefined, { startedAt: 1_700_000_100_000 }).recordId).toBe(rec1.recordId);
+    // 去個資：不含房號、玩家 id、開局時間原文
+    for (const id of [rec1.recordId, rec2.recordId]) {
+      expect(id).not.toContain(roomId);
+      expect(id).not.toContain('firebase-uid-secret-alice');
+      expect(id).not.toContain('1700000100000');
+      expect(id.startsWith('ai_room:room:')).toBe(true);
+    }
+
+    // 沒有開局時間：用這一局內容的雜湊，不同局仍不同、同一局仍相同
+    const f1 = buildCorpusFromAiRoomGame(game1).recordId;
+    const f2 = buildCorpusFromAiRoomGame(game2).recordId;
+    expect(f1).not.toBe(f2);
+    expect(buildCorpusFromAiRoomGame(game1).recordId).toBe(f1);
+
+    let storedText = '';
+    let storedSha: string | null = null;
+    const ghSvc = new AiLearningCorpusService({
+      supabaseReady: () => false,
+      githubFlushDelayMs: 0,
+      githubFile: {
+        read: async () => (storedText ? { json: JSON.parse(storedText), sha: storedSha ?? 'sha-0' } : null),
+        write: async (text: string) => {
+          storedText = text;
+          storedSha = `sha-${text.length}`;
+          return { ok: true as const, sha: storedSha };
+        },
+      },
+    });
+    await ghSvc.record(rec1);
+    await ghSvc.record(rec2);
+    await ghSvc.record(rec1); // 重送第一局
+    const parsed = JSON.parse(storedText) as { records: LearningCorpusRecord[] };
+    expect(parsed.records.map((r) => r.recordId).sort()).toEqual([rec1.recordId, rec2.recordId].sort());
+    expect(ghSvc.exportSnapshot({ source: 'ai_room' })).toHaveLength(2);
+  });
+
   it('sanitizes sensitive text patterns cleanly', () => {
     expect(sanitizeCorpusText('聯絡 test@foo.bar 或 https://x.y/z 電話 0912-345-678')).toBe(
       '聯絡 [redacted] 或 [redacted] 電話 [redacted]',
