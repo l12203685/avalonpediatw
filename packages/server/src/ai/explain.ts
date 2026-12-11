@@ -392,12 +392,6 @@ export function replayRule(
     }
     const { action, reasoningTrace: trace } = new ForwardAgent(obs.myPlayerId, shadow).decide(obs);
     const desc = trace.chosen.description;
-    if (trace.usedFallback) {
-      return { rule: `前向推理出錯（${trace.fallbackReason ?? '未知'}），改用基準策略`, mismatch: false, plain: '進階推理這步出錯，改用基本策略決定' };
-    }
-    // 2026-12-10 `percivalFlowLead`（PercivalFlowLead.ts）：派西當隊長的隊在所有層之後換過（HeuristicAgent.act0），前向推理的軌跡看不到。
-    // 重播不動診斷計數（record: false）；同分照雜湊（不用亂數），所以和實際決定是同一隊。之後的兩步（`percivalLinesTeam`、鐵邏輯）也照
-    // act0 的順序重播（它們的計數先存起來、重播完放回去）：最後換掉的是後面那一步時，說是哪一步，不說成資訊流挑的隊。
     // 2026-12-10 `percivalR1Seats`（PercivalR1Lead.ts）：派西 1-1 當隊長的隊在所有層之後換過（HeuristicAgent.act0），前向推理的軌跡看不到。
     // 外灑與否、挑哪一隊是混合策略（Math.random），重播抽不到同一隊；所以照實際的隊說明，並核對它守住硬規則（不派姆指、不夾姆指、1-1 禁組、人數）。
     if (obs.gamePhase === 'team_select' && action.type === 'team_select' && real.type === 'team_select' && percivalR1LeadApplies(shadow.tuning, obs)) {
@@ -414,6 +408,12 @@ export function replayRule(
           : `派西維爾第 1 局第 1 次當隊長：兩根姆指（梅林和莫甘娜）都不派，也不同時派同一根姆指兩邊的人；自己上，再派 ${plainSeats(obs, others)}`,
       };
     }
+    if (trace.usedFallback) {
+      return { rule: `前向推理出錯（${trace.fallbackReason ?? '未知'}），改用基準策略`, mismatch: false, plain: '進階推理這步出錯，改用基本策略決定' };
+    }
+    // 2026-12-10 `percivalFlowLead`（PercivalFlowLead.ts）：派西當隊長的隊在所有層之後換過（HeuristicAgent.act0），前向推理的軌跡看不到。
+    // 重播不動診斷計數（record: false）；同分照雜湊（不用亂數），所以和實際決定是同一隊。之後的兩步（`percivalLinesTeam`、鐵邏輯）也照
+    // act0 的順序重播（它們的計數先存起來、重播完放回去）：最後換掉的是後面那一步時，說是哪一步，不說成資訊流挑的隊。
     if (obs.gamePhase === 'team_select' && action.type === 'team_select') {
       const flow = percivalFlowLeadTeam(shadow.tuning, obs, action, { record: false });
       if (flow !== action) {

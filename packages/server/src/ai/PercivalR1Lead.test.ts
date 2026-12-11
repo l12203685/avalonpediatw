@@ -154,6 +154,8 @@ describe('the leader vote on his own 外灑 team', () => {
     expect(isPercivalR1SpillLeaderVote({ ...o, proposedTeam: ['P3', 'P5', 'P6'] })).toBe(false);  // P3+P5 sandwich P4
     expect(isPercivalR1SpillLeaderVote({ ...o, proposedTeam: ['P6', 'P7', 'P9'] })).toBe(false);  // P7+P9 sandwich P8
     expect(isPercivalR1SpillLeaderVote({ ...o, publicLoyalView: true })).toBe(false);
+    expect(isPercivalR1SpillLeaderVote({ ...o, proposedTeam: ['P3'] })).toBe(false);  // not a 3-seat R1 team
+    expect(isPercivalR1SpillLeaderVote({ ...o, proposedTeam: ['P3', 'P3', 'P6'] })).toBe(false);  // repeated seat
     expect(isPercivalR1SpillLeaderVote({ ...o, knownWizards: ['P4', 'P4'] })).toBe(false);
     const a = new HeuristicAgent('P1').act(o);
     expect(a).toEqual({ type: 'team_vote', vote: true });
@@ -173,5 +175,6 @@ describe('the proposal explanation (explain.replayRule)', () => {
     // A team the rule can never pick (a thumb on it, or both of a thumb's neighbours) is a mismatch.
     expect(replayRule(o, agent, { type: 'team_select', teamIds: ['P1', 'P4', 'P6'] }, { forwardActive: true })?.mismatch).toBe(true);
     expect(replayRule(o, agent, { type: 'team_select', teamIds: ['P1', 'P7', 'P9'] }, { forwardActive: true })?.mismatch).toBe(true);
+    expect(replayRule(o, agent, { type: 'team_select', teamIds: ['P3', 'P3', 'P6'] }, { forwardActive: true })?.mismatch).toBe(true);
   });
 });

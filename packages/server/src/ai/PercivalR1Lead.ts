@@ -34,6 +34,8 @@ import { r1p1ComboOk } from './forward/ForwardAgent';
 /** 診斷計數（不影響決策）。 */
 export const percivalR1LeadStats = { decisions: 0, spill: 0, noCandidate: 0 };
 
+/** 10 人局第 1 局的人數（這一層只在 10 人局生效）。 */
+export const PERCIVAL_R1_TEAM_SIZE = 3;
 /** 外灑的基準機率（強者 1-1 當隊長外灑 10%）。 */
 export const PERCIVAL_R1_SPILL_BASE = 0.1;
 /** 兩根姆指都在下家 3 位（+1..+3，緊接在後、馬上輪到他們派）時的外灑機率（Edward：B 最高）。 */
@@ -174,6 +176,8 @@ export function isPercivalR1SpillLeaderVote(obs: PlayerObservation): boolean {
  */
 export function percivalR1TeamLegal(obs: PlayerObservation, team: readonly string[]): boolean {
   const thumbs = obs.knownWizards ?? [];
+  // 10 人局第 1 局是 3 人車；座位不能重複。
+  if (team.length !== PERCIVAL_R1_TEAM_SIZE || new Set(team).size !== team.length) return false;
   if (team.some((id) => thumbs.includes(id) || !obs.allPlayerIds.includes(id))) return false;
   const n = obs.allPlayerIds.length;
   const me = obs.allPlayerIds.indexOf(obs.myPlayerId);
