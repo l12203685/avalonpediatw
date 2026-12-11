@@ -243,6 +243,16 @@ describe('loyalFlowView：審查修正（同一局、我的提議、一次提議
     expect(t.find((x) => x.term === 'oppose' && x.a === 'P4' && x.b === 'P1')!.w).toBeCloseTo(0.8, 12);
   });
 
+  it('我外灑的提議：外白 = 贊成我的組合，不是 hostile；也不當 hostileOther 的「被排除的人」', () => {
+    // 我是 1：1-1 我外灑 234、0 外白；1-2 2 派 156（有我）、8 外白。
+    const a = its(obsAs('764983', ['234 0+', '156 8+'], '1'));
+    expect(a.filter((x) => x.term === 'hostile' || x.term === 'hostileOther')).toEqual([]);
+    // 對照：同樣的形狀、1-1 是別人（我是 5）外灑 → hostile:P10、hostileOther:P8/P10。
+    const b = terms(obsAs('764983', ['234 0+', '156 8+'], '5'));
+    expect(b).toContain('hostile:P10');
+    expect(b).toContain('hostileOther:P8/P10');
+  });
+
   it('Medium 7 contra：A 是我時不讀（不會出現 a = 我的項）', () => {
     const o = obsAs('764983', ['149', '270', '346', '459'], '1');
     expect(its(o).filter((x) => x.term === 'contra' || x.term === 'contraPick')).toEqual([]);

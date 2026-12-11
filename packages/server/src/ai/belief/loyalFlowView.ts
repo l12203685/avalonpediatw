@@ -46,7 +46,7 @@
  *      recip 的「抄過來的人」不含在 O 之前自己當過隊長的人（帶他是在回應他自己的提議，不是信 O；百科〈覆盤 - 第一局模擬題〉三、第二場 4 的 148）。
  * 只讀第 1–`maxRound` 局的非強制提議；兩次提議之間的讀法（recip、stack、snub、oppose、hostileOther、whiteRecip、quick、extend、contra）都只配同一局——
  * 中間出過任務，之後的提議是在讀任務結果（〈入門行動方針〉§根本性原則：任務結果 > 派票）。
- * 觀察者自己的提議只當作被回應的對象（我知道我是藍）：我的提議不算任何人的「反對者」、不當 contra／snub／oppose 的 A。
+ * 觀察者自己的提議只當作被回應的對象（我知道我是藍）：我的提議不算任何人的「反對者」、不當 contra／snub／oppose 的 A；我外灑時別人的外白不算 hostile、也不讓人變成 hostileOther 的 Y。
  * 沒做的（`docs/ai/LOYAL_VIEW.md` §沒做到的）：Q1 裡 3 的分支推理（「兩種讀法下 346 都不是延伸」→ 推到拇指位置）；「選法有多少見」只用單獨空下一格近似。
  * 這個檔案只做純計算（不 import BayesBelief）；隊長合理度由呼叫端給（`Round50.proposalReads50` 的 d）。
  */
@@ -280,12 +280,15 @@ export function loyalFlowItems(obs: PlayerObservation, maxRound: number, ratD?: 
     const whites = outsideWhites(v).filter((id) => id !== me);
     if (whites.length === 0) return;
     const withMe = v.team.includes(me);
-    if (!withMe) for (const X of whites) out.push({ term: 'hostile', a: X, mode: 'red', w: 1, why: `${tag(v)} ${X} 外白沒有我的隊` });
+    // 我自己外灑的提議（隊長是我、隊上沒有我）：外白 = 贊成我這一整組（〈阿瓦隆名詞介紹 - 黑白球投票〉§三、外白〈藍方〉：贊成這個組合整體），
+    // 不是對我有敵意——我知道自己是藍，讀我自己的提議永遠不是敵意（〈視角與區間派票法〉§視角）。
+    const mine = v.leader === me;
+    if (!withMe && !mine) for (const X of whites) out.push({ term: 'hostile', a: X, mode: 'red', w: 1, why: `${tag(v)} ${X} 外白沒有我的隊` });
     if (withMe) {
       // 只看同一局更早的提議（中間出過任務就照任務結果讀）；X 對這一次提議的敵意總量 = 1，平分給被排除的 Y（Y 多不會讓 X 變得更紅）。
       // 〈阿瓦隆名詞介紹 - 黑白球投票〉§三、外白〈藍方〉：外白 = 贊成整個組合、不信任目前的尾派。
       const ys = new Set<string>();
-      for (const q of vh.slice(0, j)) if (q.round === v.round && !q.team.includes(me)) for (const y of outsideWhites(q)) if (y !== me && !v.team.includes(y)) ys.add(y);
+      for (const q of vh.slice(0, j)) if (q.round === v.round && q.leader !== me && !q.team.includes(me)) for (const y of outsideWhites(q)) if (y !== me && !v.team.includes(y)) ys.add(y);
       for (const X of whites) {
         const targets = [...ys].filter((Y) => Y !== X);
         for (const Y of targets) out.push({ term: 'hostileOther', a: X, b: Y, mode: 'redBlue', w: 1 / targets.length, why: `${tag(v)} ${X} 的白對 ${Y} 有敵意${targets.length > 1 ? `（1/${targets.length}）` : ''}` });
