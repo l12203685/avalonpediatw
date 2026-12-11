@@ -27,6 +27,7 @@ import type { PlayerObservation } from '../ai/types';
 import type { GameEngine } from '../game/GameEngine';
 import { GameEngine as GameEngineImpl } from '../game/GameEngine';
 import { percivalR1TeamLegal } from '../ai/PercivalR1Lead';
+import { seededRandom } from '../ai/benchmark/agreement';
 
 const EVIL: Role[] = ['assassin', 'morgana', 'mordred', 'oberon', 'minion'];
 
@@ -180,6 +181,17 @@ function swappedRoom(seed: number): { room: Room; engine: GameEngineImpl; perciv
 
 /** Runs the server's bot team selection once; returns every team the server offered the engine. */
 async function botLeads(tuning: AgentTuning, seed: number): Promise<{ room: Room; percival: string; thumbs: string[]; offered: string[][]; obs: PlayerObservation }> {
+  // Seeded: seats, roles and the agent's pick are reproducible (the old seat-order padding fails on fixed seeds).
+  const random = Math.random;
+  Math.random = seededRandom(`swap-${seed}`);
+  try {
+    return await botLeadsSeeded(tuning, seed);
+  } finally {
+    Math.random = random;
+  }
+}
+
+async function botLeadsSeeded(tuning: AgentTuning, seed: number): Promise<{ room: Room; percival: string; thumbs: string[]; offered: string[][]; obs: PlayerObservation }> {
   const { room, engine, percival, thumbs } = swappedRoom(seed);
   expect(engine.getEffectiveQuestSizes()[0]).toBe(4);
   expect(engine.getCurrentLeaderId()).toBe(percival);

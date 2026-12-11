@@ -139,6 +139,25 @@ function teamChecker(obs: PlayerObservation, view: IronView): (t: readonly strin
 }
 
 /**
+ * 藍方派西第 1 局（看得到兩根不同的姆指）換隊時的姆指規則（#545；docs/avalon-wiki/角色/派西維爾.md〈派西維爾要點〉）：
+ * 換出來的隊不加原本沒有的姆指，原本沒有夾住姆指（同一根姆指兩側鄰座都在隊上）就不夾。不是這種局面 → null（不限制）。
+ * 沒有開關：只看原本的隊（上游各層已經照自己的開關挑過），閘門不會比原本的隊多帶姆指。
+ */
+function percivalR1ThumbSafe(obs: PlayerObservation, team: readonly string[]): ((t: readonly string[]) => boolean) | null {
+  const thumbs = obs.knownWizards ?? [];
+  if (campOf(obs) !== 'good' || obs.myRole !== 'percival' || (obs.currentRound ?? 1) !== 1) return null;
+  if (thumbs.length !== 2 || thumbs[0] === thumbs[1] || !thumbs.every((id) => obs.allPlayerIds.includes(id))) return null;
+  const ids = obs.allPlayerIds;
+  const n = ids.length;
+  const sandwiches = (t: readonly string[]): boolean => thumbs.some((th) => {
+    const i = ids.indexOf(th);
+    return t.includes(ids[(i + n - 1) % n]) && t.includes(ids[(i + 1) % n]);
+  });
+  const origSandwich = sandwiches(team);
+  return (t) => !t.some((id) => thumbs.includes(id) && !team.includes(id)) && (origSandwich || !sandwiches(t));
+}
+
+/**
  * 隊長的提議違反鐵邏輯 → 換成同樣人數、不違反的隊：原本有放自己就放自己，和原本的隊重疊最多，同分照局面雜湊（固定、不用亂數）。
  * 換的隊也要過表壞認定規則（非強制）與藍方自己的閘門（一定失敗、湖鏈支配、證明的紅、梅林看到的紅）。找不到就照原本的（計數）——
  * 那是鐵邏輯（公開＋自己是好人）和自己的私人資訊（自己的湖、梅林的視野）衝突：私人的真相優先（A0），不派自己證明的紅。
@@ -155,16 +174,23 @@ export function ironFixTeam(obs: PlayerObservation, team: readonly string[]): st
   const knownRedsIn = (t: readonly string[]): number => t.filter((id) => id === me || obs.knownEvils.includes(id)).length;
   const origReds = knownRedsIn(team);
   const ok = teamChecker(obs, view);
-  let best: { t: string[]; s: number; h: number } | null = null;
-  for (const t of combos(obs.allPlayerIds, team.length)) {
-    if (withMe && !t.includes(me)) continue;
-    if (good && obs.myRole === 'merlin' && !keepSeen && t.some((id) => obs.knownEvils.includes(id))) continue;
-    if (!ok(t)) continue;
-    // 紅方：盡量保留原本帶的紅（同分時）。
-    const s = t.filter((id) => orig.has(id)).length * 2 + (good ? 0 : (knownRedsIn(t) === origReds ? 1 : 0));
-    const h = hash01(`${me}|${round}|${obs.failCount ?? 0}|${[...t].sort().join(',')}|iron`);
-    if (!best || s > best.s || (s === best.s && h < best.h)) best = { t, s, h };
-  }
+  const thumbSafe = percivalR1ThumbSafe(obs, team);
+  const search = (keepThumbRules: boolean): { t: string[]; s: number; h: number } | null => {
+    let best: { t: string[]; s: number; h: number } | null = null;
+    for (const t of combos(obs.allPlayerIds, team.length)) {
+      if (withMe && !t.includes(me)) continue;
+      if (good && obs.myRole === 'merlin' && !keepSeen && t.some((id) => obs.knownEvils.includes(id))) continue;
+      if (keepThumbRules && thumbSafe && !thumbSafe(t)) continue;
+      if (!ok(t)) continue;
+      // 紅方：盡量保留原本帶的紅（同分時）。
+      const s = t.filter((id) => orig.has(id)).length * 2 + (good ? 0 : (knownRedsIn(t) === origReds ? 1 : 0));
+      const h = hash01(`${me}|${round}|${obs.failCount ?? 0}|${[...t].sort().join(',')}|iron`);
+      if (!best || s > best.s || (s === best.s && h < best.h)) best = { t, s, h };
+    }
+    return best;
+  };
+  // 派西第 1 局的姆指規則先守；沒有任何一隊同時守得住才只看鐵邏輯（鐵邏輯優先）。
+  const best = search(true) ?? (thumbSafe ? search(false) : null);
   if (!best) { ironGateStats.teamNoFix++; return [...team]; }
   ironGateStats.teamFixed++;
   return best.t;

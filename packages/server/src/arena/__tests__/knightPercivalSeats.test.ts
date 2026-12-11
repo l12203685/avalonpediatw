@@ -9,7 +9,8 @@ import type { PlayerObservation, VoteRecord } from '../../ai/types';
 import { DEFAULT_AGENT_TUNING, type AgentTuning } from '../../ai/AgentTuning';
 import { withSeededRandom } from '../../ai/benchmark/agreement';
 import { percivalR1TeamLegal, percivalSeatRulesBreach } from '../../ai/PercivalR1Lead';
-import { KnightAgent, blueTeamBreach, residualTeam, type KnightPolicy } from '../knightAgent';
+import { ironFixTeam } from '../../ai/IronGate';
+import { KnightAgent, blueTeamBreach, guardedKnightTeam, residualTeam, type KnightPolicy } from '../knightAgent';
 import { RESIDUAL_VERSION, ResidualPolicy, type RankedTeam } from '../residual';
 
 const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
@@ -109,5 +110,24 @@ describe('knight layers keep the Percival seat rules', () => {
       if (a.type !== 'team_select') throw new Error('expected a team');
       expect(percivalR1TeamLegal(o, a.teamIds)).toBe(true);
     }
+  });
+
+  it('the final iron-logic rewrite does not bring a thumb back (Codex review of #546: swapped R1, 2nd proposal)', () => {
+    // Seat ids as in the review's reproduction (the gate breaks ties by a hash of the ids).
+    const X = IDS.map((id) => `${id}x0`);
+    const [p1, p2, p3, p4, p5, p6, p7, p8, p9] = X;
+    // P1 approved P4's off-team [P2,P4,P5,P6]; P1's own team must then stay consistent with that endorsement (iron logic).
+    const o = lead({
+      myPlayerId: p1, currentLeader: p1, allPlayerIds: X, knownWizards: [p2, p3], failCount: 1, questTeamSizes: [4, 3, 4, 5, 5],
+      voteHistory: [{ round: 1, attempt: 1, leader: p4, team: [p2, p4, p5, p6], approved: false, votes: { [p1]: true } }],
+    });
+    const engine = [p1, p4, p5, p7];
+    const candidate = [p1, p7, p8, p9];
+    expect(blueTeamBreach(PROD, o, candidate, engine)).toBe(false);
+    const fixed = ironFixTeam(o, candidate);
+    expect(fixed).not.toEqual(candidate); // the iron gate does rewrite it…
+    expect(fixed.filter((id) => id === p2 || id === p3)).toEqual([]); // …without adding a thumb
+    const team = guardedKnightTeam(stubPolicy([candidate]), PROD, o, engine);
+    expect(percivalSeatRulesBreach(PROD, o, team)).toBe(false);
   });
 });
