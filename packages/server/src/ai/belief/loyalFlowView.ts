@@ -526,7 +526,8 @@ export function loyalFlowItems(
     }
     out.push({ term: 'extendLeader', a: B, mode: 'red', w: -f, why: `${tag(vb)} ${B} 帶我、延伸 ${extended.join(',')}`, round: vb.round });
     // extendReject：延伸的隊長 B 的隊 = B 的視角（〈視角與區間派票法〉§視角：一個人的視角就是他認定的區間）。同一局別人的提議，B 的隊上一個他的隊員都沒有、
-    // 也沒有帶那一隊的隊長（B 自己、我、B 延伸的隊長除外）= B 不信那一隊；B 藍的世界裡那一隊的隊員偏紅（每一次被不信的提議總量 1，平分給隊員；隊長本人交給 oppose／snub）。
+    // 也沒有帶那一隊的隊長（B 自己、我、B 延伸的隊長提的那一隊不讀；隊員裡的 B、我不看，B 延伸的隊長要看——帶回他也是沒有不信那一隊）= B 不信那一隊；
+    // B 藍的世界裡那一隊的隊員偏紅（B 延伸的隊長不放進偏紅的名單；每一次被不信的提議總量 1，平分給隊員；隊長本人交給 oppose／snub）。
     // 「4 的 459 完全延伸 1 的資訊，不信 3 跟 3 給的資訊，也同樣不信 2 → 23 至少一壞且 670 多壞」（Edward 2026-12-11 第 53 回合 Q1）。
     for (const vo of vh.slice(0, j)) {
       if (vo.round !== vb.round || vo.leader === B || vo.leader === me || extended.includes(vo.leader) || vb.team.includes(vo.leader)) continue;
