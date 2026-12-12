@@ -1025,6 +1025,9 @@ describe('Knight claims auto-approve (owner 2026-12-12: approve by default, adju
       // Revoked: still an explicit "no practice layer", by knight ID or by player ID.
       expect(store.liveOverlayFor('k-rev', 'AI騎士_Rev')).toEqual({ practice: null });
       expect(store.liveOverlayFor('k-unknown', 'AI騎士_rev')).toEqual({ practice: null });
+      // The daily GitHub sync is told to drop the synced layer of a GitHub-linked knight that has no owner now.
+      expect(buildPublicKnightsPayload(store.getState(), { practiceKnightIds: new Set(['k-rev']) }).unbound).toEqual(['k-rev']);
+      expect(buildPublicKnightsPayload(store.getState()).unbound).toBeUndefined();
     });
 
     it('startup migration resolves the official knight like a manual approval', async () => {

@@ -185,6 +185,11 @@ export interface PublicKnightsPayload {
   schema: 1;
   updatedAt: string;
   knights: PublicPlayerKnight[];
+  /**
+   * 綁了 GitHub 的騎士資料夾 ID 裡、網站上現在沒有擁有者的（站長撤銷以後）：每日同步拿掉 profile.json 裡前一個擁有者的練習層。
+   * 資料夾 ID 本來就公開（`_owners.json`）；沒有就不放這個欄位。
+   */
+  unbound?: string[];
 }
 
 export interface AdjustValidationResult {
@@ -825,10 +830,15 @@ export function buildPublicKnightsPayload(
     knights.push(pk);
   }
   knights.sort((a, b) => a.playerId.localeCompare(b.playerId, 'zh-Hant'));
+  const owned = new Set(knights.map((k) => k.knightId));
+  const unbound = [...new Set(Object.values(state.knights)
+    .filter((r) => !r.ownerUid && r.knightId !== null && !owned.has(r.knightId) && opts.practiceKnightIds?.has(r.knightId) === true)
+    .map((r) => r.knightId as string))].sort();
   return {
     schema: 1,
     updatedAt: state.updatedAt,
     knights,
+    ...(unbound.length > 0 ? { unbound } : {}),
   };
 }
 
