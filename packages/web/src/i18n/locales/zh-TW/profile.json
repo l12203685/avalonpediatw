@@ -58,7 +58,7 @@
     "noticeMerged": "{{provider}} 已綁定並合併舊帳號戰績",
     "noticeError": "{{provider}} 綁定失敗（{{reason}}）",
     "googleHint": "綁定 Google 信箱請用 Google 重新登入 — 系統會自動合併到此帳號",
-    "helpText": "綁多種登入方式到同一個帳號：綁定後從任一方式登入，戰績、徽章都看到同一份。目標帳號若已經有紀錄，會合併到目前登入的這個帳號。"
+    "helpText": "綁定後任一方式登入都看到同一份戰績；對方帳號已有紀錄會併進這個帳號。"
   },
   "edit": {
     "errLogin": "請先登入",

@@ -9,6 +9,7 @@ import PracticeSetupPanel from '../components/practice/PracticeSetupPanel';
 import DuoPanel from '../components/practice/DuoPanel';
 import { useDuoStore } from '../store/duoStore';
 import { PRACTICE_NS } from '../i18n/practice';
+import HelpLink from '../components/HelpLink';
 
 /**
  * 與機器人練習（站長 2026-11-03：「如果我希望自己跟 9 個機器人玩呢」）— 自己 + 9 個機器人的 10 人局，不計戰績。
@@ -111,7 +112,7 @@ export default function PracticePage(): JSX.Element {
           <Loader2 size={15} className="flex-shrink-0 animate-spin" />
           {t('waking')}
         </p>
-        <p className="mt-1 text-amber-200/80">{t('wakingDetail', { seconds: waited })}</p>
+        <p className="mt-1 text-amber-200/80">{t('wakingDetail', { seconds: waited })} <HelpLink anchor="help-server-wake" /></p>
         {waited >= SLOW_AFTER_S && (
           <>
             <p className="mt-1 text-amber-200/80">{t('wakingSlow')}</p>
@@ -175,7 +176,7 @@ export default function PracticePage(): JSX.Element {
         data-testid="practice-seat-filler-link"
         className="mt-2 flex w-full items-center justify-between gap-2 rounded-lg border border-zinc-700 bg-zinc-900/80 px-3 py-2 text-left text-xs text-zinc-200 transition-colors hover:bg-zinc-800"
       >
-        <span><span className="font-bold text-amber-200">叫AI騎士 補位</span>：signage-cloud 開房缺人時，不用進 LINE／DC 群組，在網站叫AI騎士 進房</span>
+        <span><span className="font-bold text-amber-200">叫AI騎士 補位</span>（開房缺人時）</span>
         <ChevronRight size={14} className="flex-shrink-0 text-zinc-500" />
       </button>
     </div>
