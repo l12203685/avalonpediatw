@@ -590,19 +590,23 @@ export class PracticeHistoryStore {
     return stored;
   }
 
-  /** 讀一局、改、寫回（找不到 → false）。 */
+  /**
+   * 讀一局、改、寫回（找不到、改完太大存不下 → false）。改的是一份複本，寫進試算表之後才換掉快取：
+   * 存不下或寫入丟例外時，快取裡還是原本那一局（打開那一局、列表、門檻看到的一致）。
+   */
   update(gameId: string, mutate: (rec: PracticeGameRecord) => void): Promise<boolean> {
     return this.serial(async () => {
       const stored = await this.getUnlocked(gameId);
       if (!stored) return false;
-      mutate(stored.record);
-      const cells = this.rowCells(stored);
+      const next: StoredPracticeGame = { ...stored, record: structuredClone(stored.record) };
+      mutate(next.record);
+      const cells = this.rowCells(next);
       if (!cells) return false;
       const meta = (await this.loadIndex()).find((r) => r.gameId === gameId);
       if (!meta) return false;
       await this.sheets.updateValues(a1Range(this.tab, `A${meta.row}:${LAST_COLUMN}${meta.row}`), [cells]);
-      meta.summary = summarizeRecord(stored.record);
-      this.remember(gameId, stored);
+      meta.summary = summarizeRecord(next.record);
+      this.remember(gameId, next);
       return true;
     });
   }

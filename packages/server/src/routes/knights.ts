@@ -662,7 +662,9 @@ export function createKnightsRouter(deps: KnightsRouterDeps = {}): IRouter {
         return;
       }
       const view = myKnightGameView(rec);
-      res.json({ ...view, myKnight: { ...view.myKnight, ...myKnightBranchStatus(user.uid, rec.gameId) } });
+      const status = myKnightBranchStatus(user.uid, rec.gameId);
+      // 還在排隊或打的分支也算沒看完（跟門檻、「看完了」回傳的 unviewed 一致）。
+      res.json({ ...view, myKnight: { ...view.myKnight, ...status, unviewed: myKnightUnviewedLines(rec).length + status.branchJobs.length } });
     } catch (err) {
       console.warn(`[my-knight-self] get failed (${err instanceof Error ? err.name : 'unknown'})`);
       res.status(503).json({ error: '讀取失敗，請稍後再試', code: 'unavailable' });

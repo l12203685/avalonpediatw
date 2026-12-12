@@ -424,8 +424,8 @@ function SelfGameDetail({ gameId, onBack, onChanged }: { gameId: string; onBack:
                 </li>
               );
             })}
-            {info.branchJobs.map((j) => (
-              <li key={`job-${j.parent}-${j.fromEntryId}`} className="flex items-center gap-1.5 text-[11px] text-sky-200">
+            {info.branchJobs.map((j, i) => (
+              <li key={`job-${i}-${j.parent}-${j.fromEntryId}`} className="flex items-center gap-1.5 text-[11px] text-sky-200">
                 <Loader2 size={12} className="animate-spin" aria-hidden="true" />
                 {j.state === 'running' ? 'AI 正在照你改的打這條世界線…' : '這條世界線排隊中…'}
               </li>
