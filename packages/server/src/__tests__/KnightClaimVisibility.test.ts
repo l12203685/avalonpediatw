@@ -62,7 +62,7 @@ describe('POST /api/knights/claim persistence', () => {
   it('returns 503 (not 201) when the claim cannot be saved, logs one error line without the player id, and lets the player retry', async () => {
     const backend = new FailingBackend();
     const store = new PlayerKnightsStore(backend, quietLogger);
-    const alert = { notify: vi.fn(async () => 'sent' as const) };
+    const alert = { notify: vi.fn<(pending: number) => Promise<'sent'>>(async () => 'sent') };
     const { a, claimLogger } = app(store, alert);
     const t = token('uid-p1', 'P1');
 
@@ -84,7 +84,7 @@ describe('POST /api/knights/claim persistence', () => {
 
   it('a saved claim answers 201 and tells the admin channel the pending count', async () => {
     const store = new PlayerKnightsStore(new MemoryPlayerKnightsBackend(), quietLogger);
-    const alert = { notify: vi.fn(async () => 'sent' as const) };
+    const alert = { notify: vi.fn<(pending: number) => Promise<'sent'>>(async () => 'sent') };
     const { a, claimLogger } = app(store, alert);
 
     const r1 = await request(a).post('/api/knights/claim').set('Authorization', `Bearer ${token('uid-a', 'A')}`).send({ playerId: 'AAA' });
@@ -106,6 +106,57 @@ describe('POST /api/knights/claim persistence', () => {
     expect(store.pendingClaimCount()).toBe(1);
     if (c.ok) await store.reviewClaim({ claimId: c.data.id, decision: 'rejected', adminEmail: 'admin@example.test' });
     expect(store.pendingClaimCount()).toBe(0);
+  });
+});
+
+describe('store write queue', () => {
+  it('a claim saved by an earlier successful write is not reported as failed by a later failing write', async () => {
+    let calls = 0;
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((r) => { release = r; });
+    let store: PlayerKnightsStore;
+    let p4: ReturnType<PlayerKnightsStore['submitClaim']> | null = null;
+    const backend: PlayerKnightsBackend = {
+      name: 'scripted',
+      load: async () => null,
+      save: async () => {
+        calls += 1;
+        if (calls === 1) await gate; // 第一輪卡住，讓 QA2、QA3 排隊
+        if (calls === 2) {
+          // 第二輪（帶走 QA2＋QA3）存檔途中又來一筆，QA3 那一輪就有東西要存——而且那輪會失敗。
+          p4 = store.submitClaim({ uid: 'u4', displayName: 'U4', playerId: 'QA4', knightId: null });
+          await new Promise((r) => setTimeout(r, 0));
+        }
+        return calls === 3 ? { ok: false, conflict: false } : { ok: true, version: String(calls) };
+      },
+    };
+    store = new PlayerKnightsStore(backend, quietLogger);
+    await store.ready();
+    const p1 = store.submitClaim({ uid: 'u1', displayName: 'U1', playerId: 'QA1', knightId: null });
+    await new Promise((r) => setTimeout(r, 0));
+    const p2 = store.submitClaim({ uid: 'u2', displayName: 'U2', playerId: 'QA2', knightId: null });
+    const p3 = store.submitClaim({ uid: 'u3', displayName: 'U3', playerId: 'QA3', knightId: null });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(store.pendingClaimCount()).toBe(0); // 還沒確定存到的不算
+    release();
+    const [r1, r2, r3] = await Promise.all([p1, p2, p3]);
+    expect([r1.ok, r2.ok, r3.ok]).toEqual([true, true, true]);
+    expect(p4).not.toBeNull();
+    const r4 = await p4!;
+    // QA3 那一輪（第 3 次）失敗了，但 QA3 已在第 2 次存進去；QA4 由自己的那一輪（第 4 次）存好。
+    expect(r4.ok).toBe(true);
+    expect(calls).toBe(4);
+    expect(store.pendingClaimCount()).toBe(4);
+  });
+
+  it('pendingClaimCount stays null when the first read failed', async () => {
+    const store = new PlayerKnightsStore({
+      name: 'broken',
+      load: async () => { throw new Error('offline'); },
+      save: async () => ({ ok: true, version: '1' }),
+    }, quietLogger);
+    await store.ready();
+    expect(store.pendingClaimCount()).toBeNull();
   });
 });
 

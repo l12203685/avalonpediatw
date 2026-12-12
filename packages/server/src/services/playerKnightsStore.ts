@@ -691,6 +691,11 @@ export class PlayerKnightsStore {
   private writing: Promise<void> = Promise.resolve();
   private dirty = false;
   private loaded = false;
+  /** 每次改動 +1；persistedGen＝最後一次存成功時已包含到第幾次改動（判斷「這一次改動存到了沒」）。 */
+  private gen = 0;
+  private persistedGen = 0;
+  /** 送出中、還沒確定存到的認領：不算進待審筆數、不給站長看。 */
+  private readonly unconfirmedClaimIds = new Set<string>();
 
   constructor(
     readonly backend: PlayerKnightsBackend,
@@ -707,6 +712,7 @@ export class PlayerKnightsStore {
         }
       } catch (err) {
         this.logger.warn(`loading state from ${this.backend.name} failed (${err instanceof Error ? err.message.slice(0, 80) : typeof err})`);
+        return;
       }
       this.loaded = true;
     })();
@@ -731,13 +737,13 @@ export class PlayerKnightsStore {
   pendingClaimCount(): number | null {
     if (!this.loaded) return null;
     let n = 0;
-    for (const c of Object.values(this.state.claims)) if (c.status === 'pending') n += 1;
+    for (const c of Object.values(this.state.claims)) if (c.status === 'pending' && !this.unconfirmedClaimIds.has(c.id)) n += 1;
     return n;
   }
 
   getAllClaims(): PlayerIdClaim[] {
     const rank = (s: ClaimStatus): number => (s === 'pending' ? 0 : s === 'approved' ? 1 : 2);
-    return Object.values(this.state.claims).sort((a, b) => {
+    return Object.values(this.state.claims).filter((c) => !this.unconfirmedClaimIds.has(c.id)).sort((a, b) => {
       const r = rank(a.status) - rank(b.status);
       if (r !== 0) return r;
       return a.createdAt < b.createdAt ? 1 : -1;
@@ -811,14 +817,16 @@ export class PlayerKnightsStore {
       createdAt: now,
     };
 
+    this.unconfirmedClaimIds.add(claim.id);
     const saved = await this.mutate((s) => {
       s.claims[claim.id] = claim;
       s.updatedAt = now;
     });
+    this.unconfirmedClaimIds.delete(claim.id);
     if (!saved) {
-      // 沒存進騎士庫：拿回這筆（還沒被動過才拿），玩家看到「沒存到、請再試」，重送不會撞到 duplicate_pending。
+      // 沒存進騎士庫：拿回這筆（還在待審才拿），玩家看到「沒存到、請再試」，重送不會撞到 duplicate_pending。
       // 下一次成功的寫入會寫出沒有這筆的狀態；萬一其實已寫進去（逾時），合併後會回來，等同送成功。
-      if (this.state.claims[claim.id] === claim) delete this.state.claims[claim.id];
+      if (this.state.claims[claim.id]?.status === 'pending') delete this.state.claims[claim.id];
       return { ok: false, code: 'persist_failed', error: '認領申請沒有存到，請稍後再試一次' };
     }
     return { ok: true, data: claim };
@@ -1034,30 +1042,38 @@ export class PlayerKnightsStore {
     return { ok: true, data: saved };
   }
 
-  /** 改狀態並排進寫入佇列；resolve 成 true＝這次改動已存進後端（或已被前一次寫入帶走），false＝沒存到。 */
+  /**
+   * 改狀態並排進寫入佇列；resolve 成 true＝有一次成功的存檔已包含這次改動（自己這輪或同一批的前一輪），
+   * false＝排到的那輪沒存到。
+   */
   private mutate(fn: (s: PlayerKnightsState) => void): Promise<boolean> {
     fn(this.state);
     this.dirty = true;
-    const done = this.writing.then(() => this.flush());
-    this.writing = done.then(() => undefined);
-    return done;
+    const mine = ++this.gen;
+    const flushed = this.writing.then(() => this.flush());
+    this.writing = flushed;
+    return flushed.then(() => this.persistedGen >= mine);
   }
 
-  private async flush(): Promise<boolean> {
-    if (!this.dirty) return true;
+  private async flush(): Promise<void> {
+    if (!this.dirty) return;
     this.dirty = false;
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
+        // backend.save 一開始就把 state 序列化，所以這輪存的是到 gen 為止的改動。
+        const gen = this.gen;
         const res = await this.backend.save(this.state, this.version);
         if (res.ok) {
           this.version = res.version;
-          return true;
+          this.persistedGen = Math.max(this.persistedGen, gen);
+          return;
         }
         if (!res.conflict) break;
         const fresh = await this.backend.load();
         if (fresh) {
           this.state = mergePlayerKnightsStates(fresh.state, this.state);
           this.version = fresh.version;
+          this.loaded = true;
         } else {
           this.version = null;
         }
@@ -1067,7 +1083,6 @@ export class PlayerKnightsStore {
       }
     }
     this.dirty = true;
-    return false;
   }
 }
 
