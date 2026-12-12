@@ -679,7 +679,7 @@ def autodeploy_off(api: Render) -> int:
 KEEP_LINE_RE = re.compile(
     r"(error|exception|unhandled|rejection|fatal|uncaught|traceback|throw|crash|panic|abort|"
     r"exit(ed)?\b|exit code|status \d|SIGTERM|SIGKILL|SIGINT|heap|out of memory|\boom\b|memory|"
-    r"\[live-state\]|server running on port|bootstrap|Practice room \S+ closed|^\s*at\s|^\s*\^|"
+    r"\[live-state\]|server running on port|bootstrap|Practice room \S+ closed|knight claim not saved|^\s*at\s|^\s*\^|"
     r"node:internal|\.(?:js|ts|mjs|cjs):\d+)", re.IGNORECASE)
 _QUOTED_RE = re.compile(r"(['\"`「“])(?:(?!\1).){1,400}?(?:\1|[」”])")
 _NON_ASCII_RUN_RE = re.compile(r"[^\x00-\x7f]+")

@@ -972,6 +972,16 @@ export class PlayerKnightsStore {
   private loadFailedAt: number | null = null;
   private resolveKnightId: ((playerId: string) => string | null) | null;
   readonly autoApprove: boolean;
+  /** 每次改動 +1；persistedGen＝最後一次存成功時已包含到第幾次改動（判斷「這一次改動存到了沒」）。 */
+  private gen = 0;
+  private persistedGen = 0;
+  /**
+   * 送出中、還沒確定存到的認領 → 送出前那個 ID 的騎士紀錄（沒有就 undefined）。這些認領不算進待審筆數、
+   * 不給站長看；直接核准綁上的騎士也先不對外（對外照送出前的樣子）。
+   */
+  private readonly unconfirmedClaimIds = new Map<string, PlayerKnightRecord | undefined>();
+  /** 存檔撞到衝突、跟儲存合併過幾次（合併過就不收回沒存到的認領：合併可能已經動到別人的認領）。 */
+  private merges = 0;
 
   constructor(
     readonly backend: PlayerKnightsBackend,
@@ -1025,18 +1035,51 @@ export class PlayerKnightsStore {
   }
 
   getPublicPayload(practiceKnightIds: ReadonlySet<string> = boundKnightIdsFromImage()): PublicKnightsPayload {
-    return buildPublicKnightsPayload(this.state, { practiceKnightIds });
+    const state = this.unconfirmedClaimIds.size === 0 ? this.state : { ...this.state, knights: this.visibleKnights() };
+    return buildPublicKnightsPayload(state, { practiceKnightIds });
+  }
+
+  /** 對外看到的騎士：送出中的認領綁上的換回送出前的紀錄。 */
+  private visibleKnights(): Record<string, PlayerKnightRecord> {
+    if (this.unconfirmedClaimIds.size === 0) return this.state.knights;
+    const out = emptyRecordMap<PlayerKnightRecord>();
+    for (const [key, k] of Object.entries(this.state.knights)) {
+      const shown = this.unconfirmed(k) ? this.unconfirmedClaimIds.get(k.claimId as string) : k;
+      if (shown) out[key] = shown;
+    }
+    return out;
+  }
+
+  /** 送出中、還沒確定存到的認領綁上的騎士。 */
+  private unconfirmed(k: PlayerKnightRecord): boolean {
+    return k.claimId !== undefined && this.unconfirmedClaimIds.has(k.claimId);
+  }
+
+  /** 帳號擁有的騎士，含送出中還沒確定存到的（擋同一個帳號同時綁兩個 ID 用）。 */
+  private ownedKnightByUid(uid: string): PlayerKnightRecord | null {
+    for (const k of Object.values(this.state.knights)) {
+      if (k.ownerUid === uid) return k;
+    }
+    return null;
   }
 
   getClaimsByUid(uid: string): PlayerIdClaim[] {
     return Object.values(this.state.claims)
-      .filter((c) => c.uid === uid)
+      .filter((c) => c.uid === uid && !this.unconfirmedClaimIds.has(c.id))
       .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+  }
+
+  /** 待站長審核的認領筆數；騎士庫還沒讀進來時回 null（/api/bots/status 只放這個數字）。 */
+  pendingClaimCount(): number | null {
+    if (!this.loaded) return null;
+    let n = 0;
+    for (const c of Object.values(this.state.claims)) if (c.status === 'pending' && !this.unconfirmedClaimIds.has(c.id)) n += 1;
+    return n;
   }
 
   getAllClaims(): PlayerIdClaim[] {
     const rank = (s: ClaimStatus): number => (s === 'pending' ? 0 : s === 'approved' ? 1 : 2);
-    return Object.values(this.state.claims).sort((a, b) => {
+    return Object.values(this.state.claims).filter((c) => !this.unconfirmedClaimIds.has(c.id)).sort((a, b) => {
       const r = rank(a.status) - rank(b.status);
       if (r !== 0) return r;
       return a.createdAt < b.createdAt ? 1 : -1;
@@ -1044,20 +1087,18 @@ export class PlayerKnightsStore {
   }
 
   getApprovedKnightByUid(uid: string): PlayerKnightRecord | null {
-    for (const k of Object.values(this.state.knights)) {
-      if (k.ownerUid === uid) return k;
-    }
-    return null;
+    const k = this.ownedKnightByUid(uid);
+    return k && !this.unconfirmed(k) ? k : null;
   }
 
   getKnightByPlayerId(playerId: string): PlayerKnightRecord | null {
     const k = this.state.knights[normalizePlayerIdKey(playerId)];
-    return k && k.ownerUid ? k : null;
+    return k && k.ownerUid && !this.unconfirmed(k) ? k : null;
   }
 
   getKnightByKnightId(knightId: string): PlayerKnightRecord | null {
     for (const k of Object.values(this.state.knights)) {
-      if (k.ownerUid && k.knightId === knightId) return k;
+      if (k.ownerUid && k.knightId === knightId && !this.unconfirmed(k)) return k;
     }
     return null;
   }
@@ -1076,7 +1117,7 @@ export class PlayerKnightsStore {
       return { ...rec.adjust, practice };
     }
     const key = normalizePlayerIdKey(playerId);
-    const unbound = Object.values(this.state.knights).some((k) => !k.ownerUid && (k.knightId === knightId || normalizePlayerIdKey(k.playerId) === key));
+    const unbound = Object.values(this.visibleKnights()).some((k) => !k.ownerUid && (k.knightId === knightId || normalizePlayerIdKey(k.playerId) === key));
     return unbound ? { practice: null } : null;
   }
 
@@ -1088,7 +1129,7 @@ export class PlayerKnightsStore {
     if (!this.loaded) return false;
     const key = normalizePlayerIdKey(claim.playerId);
     if (this.state.knights[key]?.ownerUid) return false;
-    if (this.getApprovedKnightByUid(claim.uid)) return false;
+    if (this.ownedKnightByUid(claim.uid)) return false;
     for (const c of Object.values(this.state.claims)) {
       if (c.id === claim.id || normalizePlayerIdKey(c.playerId) !== key) continue;
       if (c.uid !== claim.uid && (c.status === 'pending' || c.status === 'approved')) return false;
@@ -1176,6 +1217,10 @@ export class PlayerKnightsStore {
     if (noteErrors.length > 0) return { ok: false, code: 'invalid_note', error: noteErrors[0] };
 
     const key = normalizePlayerIdKey(checkedId.playerId);
+    // 同一個帳號上一筆還在存（例如開兩個分頁）：先別下結論，那筆可能存不進去而被收回。
+    if (Object.values(this.state.claims).some((c) => c.uid === params.uid && this.unconfirmedClaimIds.has(c.id))) {
+      return { ok: false, code: 'claim_in_flight', error: '上一筆認領還在送出，請稍後到「我的騎士」看結果' };
+    }
     const existingOwner = this.state.knights[key]?.ownerUid ? this.state.knights[key] : undefined;
     if (existingOwner && existingOwner.ownerUid !== params.uid) {
       return { ok: false, code: 'already_claimed', error: `玩家 ID「${checkedId.playerId}」已被其他帳號認領` };
@@ -1184,7 +1229,7 @@ export class PlayerKnightsStore {
       return { ok: false, code: 'already_owned', error: `你已經擁有玩家 ID「${existingOwner.playerId}」` };
     }
 
-    const myExistingKnight = this.getApprovedKnightByUid(params.uid);
+    const myExistingKnight = this.ownedKnightByUid(params.uid);
     if (myExistingKnight) {
       return { ok: false, code: 'user_already_has_knight', error: `你的帳號已綁定玩家 ID「${myExistingKnight.playerId}」` };
     }
@@ -1217,13 +1262,33 @@ export class PlayerKnightsStore {
       claim.demotedAt = now;
     }
 
-    await this.mutate((s) => {
-      s.claims[claim.id] = claim;
-      if (claim.status === 'approved') {
-        PlayerKnightsStore.bindKnight(s, claim, claim.knightId ?? s.knights[key]?.knightId ?? null, now);
-      }
-      s.updatedAt = now;
-    });
+    const prevKnight = this.state.knights[key];
+    this.unconfirmedClaimIds.set(claim.id, prevKnight);
+    const saved = await this.mutate(
+      (s) => {
+        s.claims[claim.id] = claim;
+        if (claim.status === 'approved') {
+          PlayerKnightsStore.bindKnight(s, claim, claim.knightId ?? s.knights[key]?.knightId ?? null, now);
+        }
+        s.updatedAt = now;
+      },
+      // 沒存進騎士庫：在寫入佇列裡、下一輪存檔之前收回這筆（站長還沒動過才收；直接核准綁上的騎士也還原），
+      // 玩家看到「沒存到、請再試」，重送不會撞到 duplicate_pending／already_owned。萬一其實已寫進去（逾時），
+      // 之後衝突合併會帶回來，等同送成功。
+      (s) => {
+        const c = s.claims[claim.id];
+        if (!c || !(c.status === 'pending' || c.reviewedBy === AUTO_REVIEWER)) return;
+        delete s.claims[claim.id];
+        if (s.knights[key]?.claimId === claim.id) {
+          if (prevKnight) s.knights[key] = prevKnight;
+          else delete s.knights[key];
+        }
+      },
+    );
+    this.unconfirmedClaimIds.delete(claim.id);
+    if (!saved) {
+      return { ok: false, code: 'persist_failed', error: '認領沒有存到，請稍後再試一次' };
+    }
     // 寫入衝突合併時可能被改回 pending（另一台同時核准了同一個 ID），回傳合併後的狀態。
     return { ok: true, data: this.state.claims[claim.id] ?? claim };
   }
@@ -1253,7 +1318,7 @@ export class PlayerKnightsStore {
       if (owned?.ownerUid && owned.ownerUid !== existing.uid) {
         return { ok: false, code: 'already_claimed', error: `玩家 ID「${existing.playerId}」已被其他帳號認領` };
       }
-      const userOwned = this.getApprovedKnightByUid(existing.uid);
+      const userOwned = this.ownedKnightByUid(existing.uid);
       if (userOwned && normalizePlayerIdKey(userOwned.playerId) !== key) {
         return { ok: false, code: 'user_already_has_knight', error: `該帳號已綁定其他玩家 ID（${userOwned.playerId}）` };
       }
@@ -1480,11 +1545,26 @@ export class PlayerKnightsStore {
     return { ok: true, data: saved };
   }
 
-  private mutate(fn: (s: PlayerKnightsState) => void): Promise<void> {
+  /**
+   * 改狀態並排進寫入佇列；resolve 成 true＝有一次成功的存檔已包含這次改動（自己這輪或同一批的前一輪），
+   * false＝排到的那輪沒存到。
+   */
+  private mutate(fn: (s: PlayerKnightsState) => void, onNotSaved?: (s: PlayerKnightsState) => void): Promise<boolean> {
     fn(this.state);
     this.dirty = true;
-    this.writing = this.writing.then(() => this.flush());
-    return this.writing;
+    const mine = ++this.gen;
+    const mergesBefore = this.merges;
+    const result = this.writing
+      .then(() => this.flush())
+      .then(() => {
+        const ok = this.persistedGen >= mine;
+        // 在佇列裡收尾：下一輪存檔一定在這之後才拿 state。合併過就不收（合併可能因為這筆改了別人的認領，
+        // 收掉這筆也改不回去；留著讓下一輪存檔一起存）。
+        if (!ok && onNotSaved && this.merges === mergesBefore) onNotSaved(this.state);
+        return ok;
+      });
+    this.writing = result.then(() => undefined);
+    return result;
   }
 
   private async flush(): Promise<void> {
@@ -1492,9 +1572,12 @@ export class PlayerKnightsStore {
     this.dirty = false;
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
+        // backend.save 一開始就把 state 序列化，所以這輪存的是到 gen 為止的改動。
+        const gen = this.gen;
         const res = await this.backend.save(this.state, this.version);
         if (res.ok) {
           this.version = res.version;
+          this.persistedGen = Math.max(this.persistedGen, gen);
           this.loaded = true;
           return;
         }
@@ -1502,6 +1585,7 @@ export class PlayerKnightsStore {
         const fresh = await this.backend.load();
         if (fresh) {
           this.state = mergePlayerKnightsStates(fresh.state, this.state);
+          this.merges += 1;
           this.version = fresh.version;
           this.loaded = true;
         } else {

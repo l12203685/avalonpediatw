@@ -567,7 +567,7 @@ describe('/api/bots/status → feedback', () => {
     for (const platform of [w.line, w.discord]) {
       for (const n of Object.values(platform)) expect(Number.isInteger(n)).toBe(true);
     }
-    expect(Object.keys(feedback).sort()).toEqual(['commandEnabled', 'inGame', 'inGameForwards', 'opinions', 'practiceReports', 'simFeedback', 'weeks']);
+    expect(Object.keys(feedback).sort()).toEqual(['commandEnabled', 'inGame', 'inGameForwards', 'knightClaimAlerts', 'opinions', 'practiceReports', 'simFeedback', 'weeks']);
     expect(JSON.stringify(feedback)).not.toMatch(/排行怪怪的|牌譜格式|u-1/);
   });
 
@@ -587,6 +587,8 @@ describe('/api/bots/status → feedback', () => {
       // 2026-11-26: 模擬瓦 players' feedback on an exercise, forwarded to the same admin channel (numbers only).
       simFeedback: { sent: 0, skipped: 0, failed: 0, throttled: 0 },
       inGameForwards: { sent: 0, skipped: 0, failed: 0, throttled: 0 },
+      // 2026-12-12: knight claims left pending for the admin, same admin channel (numbers only).
+      knightClaimAlerts: { enabled: true, sent: 0, skipped: 0, failed: 0, throttled: 0 },
     });
     process.env.PRACTICE_REPORT_DISCORD = 'off';
     expect(buildBotStatus().feedback.practiceReports.enabled).toBe(false);

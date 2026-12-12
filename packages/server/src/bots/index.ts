@@ -48,6 +48,8 @@ import {
 } from './feedback';
 import type { Client } from 'discord.js';
 import { getPracticeReportDiscord, type PracticeReportDiscordStats } from '../practice/PracticeReportDiscord';
+import { getKnightClaimAlert, type KnightClaimAlertStats } from '../services/knightClaimAlert';
+import { getPlayerKnightsStore } from '../services/playerKnightsStore';
 import { getPracticeExploitAskCounter, type PracticeExploitAskStats } from '../practice/PracticeExploitReport';
 import { getInGameFeedback, type InGameFeedbackStats } from '../inGameFeedback';
 import { lakeChatDeclareStatus } from '../game/lakeChatDeclare';
@@ -532,7 +534,15 @@ export interface BotStatus {
    * flagged, forwarded, throttled (per-game cap) and the private sheet's status / rows / failures; the
    * admin-channel outcomes are inGameForwards. Numbers only.
    */
-  feedback: FeedbackSnapshot & { commandEnabled: boolean; practiceReports: PracticeReportDiscordStats; inGame: InGameFeedbackStats };
+  feedback: FeedbackSnapshot & {
+    commandEnabled: boolean;
+    practiceReports: PracticeReportDiscordStats;
+    inGame: InGameFeedbackStats;
+    /** 騎士認領待審提醒（2026-12-12，services/knightClaimAlert.ts）：同一個管理員頻道；只有次數。 */
+    knightClaimAlerts: KnightClaimAlertStats;
+  };
+  /** 待站長審核的騎士認領筆數（只有數字；騎士庫還沒讀進來時 null）。 */
+  pendingKnightClaims: number | null;
   /**
    * 湖中宣告只打在聊天裡（2026-11-26，game/lakeChatDeclare.ts）：開關（LAKE_CHAT_DECLARE）、從聊天記下幾次宣告、
    * 驗湖的人在等宣告時說了但讀不準（沒記）的句數。只有數字。
@@ -595,6 +605,20 @@ export interface BotStatus {
 }
 
 /**
+ * 待站長審核的騎士認領筆數（只有數字）。騎士庫還沒讀進來 → 開始讀、這次回 null。
+ */
+export function pendingKnightClaimsCount(): number | null {
+  try {
+    const store = getPlayerKnightsStore();
+    const n = store.pendingClaimCount();
+    if (n === null) void store.ready();
+    return n;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Snapshot for /api/bots/status. Contract used by
  * .github/workflows/verify-line-webhook.yml:
  *   line.ready === true
@@ -618,8 +642,10 @@ export function buildBotStatus(): BotStatus {
       commandEnabled: FEEDBACK_CONFIG.commandEnabled,
       ...getFeedbackService().snapshot(),
       practiceReports: getPracticeReportDiscord().snapshot(),
+      knightClaimAlerts: getKnightClaimAlert().snapshot(),
       inGame: getInGameFeedback().snapshot(),
     },
+    pendingKnightClaims: pendingKnightClaimsCount(),
     lakeChatDeclare: lakeChatDeclareStatus(),
     practice: { exploitAsks: getPracticeExploitAskCounter().snapshot() },
     chatExport: chatExportStatus(),
