@@ -545,7 +545,41 @@ export function mergePlayerKnightsStates(base: PlayerKnightsState, mine: PlayerK
     const prev = out.knights[key];
     if (!prev || k.updatedAt >= prev.updatedAt) out.knights[key] = k;
   }
+  reconcileClaimsAndKnights(out);
   return out;
+}
+
+/**
+ * 合併以後讓認領和騎士對得起來（兩台伺服器同時寫的時候）：
+ *   - 騎士的擁有者在這個 ID 上沒有已核准的認領、只有被退回／撤銷的 → 解除綁定（另一台舊資料不會把撤銷蓋回去）。
+ *   - 自動核准的認領，ID 的騎士卻是別人的（兩台同時直接核准同一個 ID）→ 改回 pending 給站長。
+ */
+function reconcileClaimsAndKnights(s: PlayerKnightsState): void {
+  const claimsByKey = new Map<string, PlayerIdClaim[]>();
+  for (const c of Object.values(s.claims)) {
+    const key = normalizePlayerIdKey(c.playerId);
+    const list = claimsByKey.get(key) ?? [];
+    list.push(c);
+    claimsByKey.set(key, list);
+  }
+  for (const [key, k] of Object.entries(s.knights)) {
+    if (!k.ownerUid) continue;
+    const mine = (claimsByKey.get(key) ?? []).filter((c) => c.uid === k.ownerUid);
+    if (mine.length > 0 && !mine.some((c) => c.status === 'approved') && mine.some((c) => c.status === 'rejected')) {
+      const at = mine.reduce((m, c) => ((c.reviewedAt ?? '') > m ? (c.reviewedAt ?? '') : m), k.updatedAt);
+      s.knights[key] = { playerId: k.playerId, knightId: k.knightId, ownerUid: '', adjust: { schema: 1 }, updatedAt: at, history: [] };
+    }
+  }
+  for (const c of Object.values(s.claims)) {
+    if (c.status !== 'approved' || c.reviewedBy !== AUTO_REVIEWER) continue;
+    const owner = s.knights[normalizePlayerIdKey(c.playerId)]?.ownerUid;
+    if (owner && owner !== c.uid) {
+      const back: PlayerIdClaim = { ...c, status: 'pending' };
+      delete back.reviewedAt;
+      delete back.reviewedBy;
+      s.claims[c.id] = back;
+    }
+  }
 }
 
 /**
@@ -831,6 +865,7 @@ export class PlayerKnightsStore {
     const approvedUids = new Set<string>();
     for (const c of pending) {
       const key = normalizePlayerIdKey(c.playerId);
+      if (!validatePlayerId(c.playerId).ok) continue;
       if ((pendingIdsByUid.get(c.uid)?.size ?? 0) !== 1) continue;
       if (approvedKeys.has(key) || approvedUids.has(c.uid)) continue;
       if (!this.autoApprovable(c)) continue;

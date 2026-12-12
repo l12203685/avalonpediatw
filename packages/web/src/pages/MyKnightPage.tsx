@@ -329,7 +329,7 @@ export default function MyKnightPage(): JSX.Element {
             ) : (
               <form onSubmit={(e) => void handleClaimSubmit(e)} className="space-y-2.5">
                 <p className="text-xs text-zinc-400">
-                  輸入你在牌譜裡使用的玩家 ID（或從下方既有 AI騎士 名冊選取），送出後立刻綁到你的帳號（有爭議的才由站長確認）。
+                  輸入你在牌譜裡使用的玩家 ID（或從下方既有 AI騎士 名冊選取），送出後通常立刻綁到你的帳號（有爭議的由站長確認）。
                 </p>
                 <div className="grid gap-2 sm:grid-cols-2">
                   <div>

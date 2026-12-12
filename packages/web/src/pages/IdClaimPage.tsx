@@ -225,7 +225,7 @@ export default function IdClaimPage(): JSX.Element {
           <input type="checkbox" checked={bindToAccount} onChange={(e) => setBindToAccount(e.target.checked)} className="mt-0.5" />
           <span>
             <span className="inline-flex items-center gap-1 font-semibold text-zinc-100"><GitHubMark size={12} />同時把主 ID 綁到我的帳號（GitHub @{gh.login}）</span>
-            <br />私下存在站上帳號庫、送出就生效；公開貼文只有 ID，不會出現你的 GitHub 或信箱。
+            <br />私下存在站上帳號庫、通常送出就生效（有爭議的由站長確認）；公開貼文只有 ID，不會出現你的 GitHub 或信箱。
           </span>
         </label>
       )}

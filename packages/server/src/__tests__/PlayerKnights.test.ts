@@ -509,6 +509,40 @@ describe('Knight claims auto-approve (owner 2026-12-12: approve by default, adju
     expect(Object.values(merged.knights).every((k) => k.ownerUid === '')).toBe(true);
     expect(Object.values(merged.claims)[0].status).toBe('rejected');
     expect(buildPublicKnightsPayload(merged).knights).toEqual([]);
+
+    // A stale copy that saved a newer adjust for the former owner still cannot undo the revoke.
+    const stale = JSON.parse(JSON.stringify(before));
+    for (const k of Object.values(stale.knights) as Array<{ updatedAt: string }>) k.updatedAt = '2999-01-01T00:00:00.000Z';
+    const merged2 = mergePlayerKnightsStates(stale, reloaded.getState());
+    expect(Object.values(merged2.knights).every((k) => k.ownerUid === '')).toBe(true);
+    expect(buildPublicKnightsPayload(merged2).knights).toEqual([]);
+  });
+
+  it('two instances auto-approving the same ID: the merge sends the loser back to pending', async () => {
+    const a = new PlayerKnightsStore(new MemoryPlayerKnightsBackend(), quietLogger(), { autoApprove: true });
+    const b = new PlayerKnightsStore(new MemoryPlayerKnightsBackend(), quietLogger(), { autoApprove: true });
+    await a.submitClaim({ uid: 'uid-a', displayName: 'A', playerId: 'Race', knightId: null });
+    await new Promise((r) => setTimeout(r, 5));
+    await b.submitClaim({ uid: 'uid-b', displayName: 'B', playerId: 'Race', knightId: null });
+    const merged = mergePlayerKnightsStates(a.getState(), b.getState());
+    const owner = Object.values(merged.knights)[0].ownerUid;
+    const statuses = Object.values(merged.claims).map((c) => [c.uid, c.status]);
+    expect(statuses).toContainEqual([owner, 'approved']);
+    expect(statuses).toContainEqual([owner === 'uid-a' ? 'uid-b' : 'uid-a', 'pending']);
+  });
+
+  it('migration skips stored pending claims with an invalid player ID', async () => {
+    const backend = new MemoryPlayerKnightsBackend();
+    await backend.save({
+      version: 1,
+      updatedAt: '2026-12-01T00:00:00.000Z',
+      claims: { c1: { id: 'c1', uid: 'uid-z', displayName: 'z', playerId: '   ', knightId: null, status: 'pending', createdAt: '2026-12-01T00:00:00.000Z' } },
+      knights: {},
+    }, null);
+    const store = new PlayerKnightsStore(backend, quietLogger(), { autoApprove: true });
+    await store.ready();
+    expect(store.getAllClaims()[0].status).toBe('pending');
+    expect(store.getPublicPayload(new Set()).knights).toEqual([]);
   });
 
   it('leaves contested claims pending for the admin', async () => {
