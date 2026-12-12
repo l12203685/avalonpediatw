@@ -3894,7 +3894,9 @@ def study_game(outcome: str, proposals: list[tuple], claims: tuple = (), kill: s
     g.seat_roles = gc.decode_config(g.config)
     g.outcome, g.kill = outcome, kill
     g.voting_proposals = [tuple(p) for p in proposals]
+    g.missions = [{"round": r} for r in range(1, max((int(p[0]) for p in proposals), default=0) + 1)]
     g.lake_claims = tuple(claims)
+    g.lake1, g.lake2, g.lake3 = (list((c[0], c[1]) for c in claims) + [None, None, None])[:3]
     return g
 
 
@@ -3915,6 +3917,13 @@ class InPlaceStudiesTest(unittest.TestCase):
         self.assertEqual(gc.game_leaders(study_game("三紅", LED_PROPOSALS)), list(gc.SEATS))
         gap = study_game("三紅", [p for p in LED_PROPOSALS if p[0] != 2])  # R2's votes did not parse
         self.assertIsNone(gc.game_leaders(gap))
+        short = study_game("三紅", [p for p in LED_PROPOSALS if p[0] <= 4])  # R5 completed but its votes did not parse
+        short.missions.append({"round": 5})
+        self.assertIsNone(gc.game_leaders(short))
+        self.assertTrue(gc.roles_known(short))
+        for config in ("", "12345", "112345", "12345?", "1234567"):
+            short.config = config
+            self.assertFalse(gc.roles_known(short), config)
 
     def test_vote_flip(self) -> None:
         games = [
@@ -3955,6 +3964,10 @@ class InPlaceStudiesTest(unittest.TestCase):
         self.assertTrue(all(r["lowSample"] for r in f["data"]["rows"]))
         no_leaders = gc.compute_lake_follow_feature([study_game("三紅", LED_PROPOSALS[:3], claims)], AS_OF)
         self.assertEqual(no_leaders["sampleSize"]["leaderEvents"], 0)
+        # 二湖 / 三湖 columns empty, the 文字記錄 line for 首湖 present: only 首湖 counts, after R2
+        late = study_game("三紅", LED_PROPOSALS, claims)
+        late.lake2 = late.lake3 = None
+        self.assertEqual(gc.compute_lake_follow_feature([late], AS_OF)["sampleSize"]["leaderEvents"], 1)
 
     def test_lake_follow_takeaway_reads_the_camp_gap(self) -> None:
         def row(role: str, en: str, total: int, consistent: int) -> dict:

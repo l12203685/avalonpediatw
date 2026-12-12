@@ -5281,6 +5281,9 @@ def _annotate_l142(f: dict) -> None:
     if not rows:
         lead, lead_en = "", ""
         rest, rest_en = "目前沒有符合條件的事件。", "No events yet."
+    elif not enough:
+        rest = "還沒有角色達到這個樣本數，先別下結論。"
+        rest_en = "No role has enough cases yet: no conclusion."
     elif bn >= LAKE_CLAIM_MIN_SAMPLE and rn >= LAKE_CLAIM_MIN_SAMPLE and blue_rate - red_rate >= LAKE_FOLLOW_CAMP_GAP:
         evil_mostly = red_rate >= 50
         rest = (f"藍方持湖者之後派隊跟自己的宣告一致 {blue_rate:.0f}%（n={bn}），紅方 {red_rate:.0f}%（n={rn}）："
@@ -5406,16 +5409,18 @@ def _camp(role: str) -> str:
 
 
 def roles_known(g: GameRow) -> bool:
-    """配置 names all six special seats (decode_config fills any other seat with 忠臣)."""
-    return len(set(str(g.config or ""))) == len(CONFIG_ROLE_ORDER)
+    """配置 names six different seats (decode_config fills any other seat with 忠臣)."""
+    config = str(g.config or "")
+    return len(config) == len(set(config)) == len(CONFIG_ROLE_ORDER) and set(config) <= set(SEATS)
 
 
 def game_leaders(g: GameRow) -> list[str] | None:
-    """derive_leaders over g.voting_proposals, but only when those cover rounds 1..n without a gap: a round
-    whose votes do not parse is not in voting_proposals, and the rotation after it would be off by its
-    proposals. None when there is a gap or the rotation cannot be told."""
+    """derive_leaders over g.voting_proposals, but only when those cover every completed mission (rounds
+    1..len(g.missions)): a round whose votes do not parse is not in voting_proposals, so the rotation after
+    it would be off by its proposals, and lead counts would miss it. None then, or when the rotation
+    cannot be told."""
     rounds = sorted({int(p[0]) for p in g.voting_proposals})
-    if rounds != list(range(1, len(rounds) + 1)):
+    if not rounds or rounds != list(range(1, len(g.missions or []) + 1)):
         return None
     return derive_leaders([str(p[2]) for p in g.voting_proposals])
 
@@ -5511,8 +5516,9 @@ def compute_vote_flip_feature(games: list[GameRow], as_of: dt.date) -> dict:
 
 def compute_lake_follow_feature(games: list[GameRow], as_of: dt.date) -> dict:
     """featureStudies L142 (visualType table): after a lake claim, do the holder's own teams follow it? An event
-    = a proposal the holder leads (game_leaders) in a round after that lake (the k-th lake line follows round
-    k + 1); consistent = the team has the target if the claim was 藍 and lacks them if it was 紅. Undeclared
+    = a proposal the holder leads (game_leaders) in a round after that lake (首湖 / 二湖 / 三湖 follow rounds
+    2 / 3 / 4; the claim is the 文字記錄 lake line with the same holder and target, as in game_row_mistakes);
+    consistent = the team has the target if the claim was 藍 and lacks them if it was 紅. Undeclared
     claims, games whose leaders cannot be derived and games without a known 配置 give no events. rows: per holder role; highEvCells: the
     role x claim x consistency cells with n >= LAKE_CLAIM_MIN_SAMPLE whose 三紅 share differs most from all
     games' (deltaThreeRed, pp)."""
@@ -5526,12 +5532,17 @@ def compute_lake_follow_feature(games: list[GameRow], as_of: dt.date) -> dict:
         leaders = game_leaders(g)
         if leaders is None or not roles_known(g):
             continue
-        for i, (holder, target, claim) in enumerate(g.lake_claims):
+        claims = {(h, t): c for h, t, c in g.lake_claims}
+        for after, lake in zip((2, 3, 4), (g.lake1, g.lake2, g.lake3)):
+            if not lake:
+                continue
+            holder, target = lake[0], lake[1]
+            claim = claims.get((holder, target), "")
             if claim not in ("紅", "藍") or holder not in SEATS or target not in SEATS:
                 continue
             role = g.seat_roles.get(holder, "忠臣")
             for k, p in enumerate(g.voting_proposals):
-                if int(p[0]) <= i + 2 or leaders[k] != holder:
+                if int(p[0]) <= after or leaders[k] != holder:
                     continue
                 consistent = (target in str(p[2])) == (claim == "藍")
                 events += 1
@@ -7173,7 +7184,7 @@ def run(
         f"- Elo：{rating_summary(cache.get('rating'))}",
         f"- 理論勝率走勢：{theory_trend_summary(cache.get('theoryTrend'))}",
         f"- 由試算表重算：{', '.join(SHEET_SECTIONS)}；由 players 重算：{', '.join(DERIVED_SECTIONS)}",
-        f"- 沿用現有快取（需在擁有者電腦重建）：{carried_desc}；featureStudies 的 L141／L139（及既有的 L136／L142／L143）由牌譜重算、其餘沿用並改寫結論",
+        f"- 沿用現有快取（由手動腳本重建）：{carried_desc}；featureStudies 的 L141／L139（及既有的 L136／L142／L143）由牌譜重算、其餘沿用並改寫結論",
         *dataset_lines,
         *note_lines,
     ])

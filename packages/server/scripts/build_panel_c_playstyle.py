@@ -136,8 +136,12 @@ def player_counts(games: Iterable[Any], aliases: Optional[Mapping[str, str]] = N
     games = [g for g in games if g.category != gc.BOT_CATEGORY]
     out: Dict[str, Dict[str, Any]] = {}
 
-    def row(name: str) -> Dict[str, Any]:
-        key = player_name_key(name)
+    def row(name: Optional[str]) -> Dict[str, Any]:
+        """The player's counts; a throwaway row for a seat without a name (or one that folds to '')."""
+        key = player_name_key(name or "")
+        if not key:
+            return {"totalGames": 0, "assassinAttempts": 0, "assassinTargetSeatHist": Counter(),
+                    "leaderProposals": 0, "leaderProposalsSame": 0}
         key = (aliases or {}).get(key, key)
         return out.setdefault(key, {"totalGames": 0, "assassinAttempts": 0, "assassinTargetSeatHist": Counter(),
                                     "leaderProposals": 0, "leaderProposalsSame": 0})
@@ -149,17 +153,13 @@ def player_counts(games: Iterable[Any], aliases: Optional[Mapping[str, str]] = N
         if leaders is None:
             continue
         for k, a, b in gc.proposal_pairs(g):
-            name = g.seat_players.get(leaders[k + 1])
-            if name:
-                r = row(name)
-                r["leaderProposals"] += 1
-                r["leaderProposalsSame"] += set(str(a[2])) == set(str(b[2]))
+            r = row(g.seat_players.get(leaders[k + 1]))
+            r["leaderProposals"] += 1
+            r["leaderProposalsSame"] += set(str(a[2])) == set(str(b[2]))
     for g, assassin, target in gc.assassin_attempts(games):
-        name = g.seat_players.get(assassin)
-        if name:
-            r = row(name)
-            r["assassinAttempts"] += 1
-            r["assassinTargetSeatHist"][10 if target == "0" else int(target)] += 1
+        r = row(g.seat_players.get(assassin))
+        r["assassinAttempts"] += 1
+        r["assassinTargetSeatHist"][10 if target == "0" else int(target)] += 1
     return out
 
 
