@@ -1030,6 +1030,28 @@ describe('Knight claims auto-approve (owner 2026-12-12: approve by default, adju
       expect(buildPublicKnightsPayload(store.getState()).unbound).toBeUndefined();
     });
 
+    it('a claim that was contested when submitted stays for the admin after the other side is rejected and the server restarts', async () => {
+      const backend = new MemoryPlayerKnightsBackend();
+      const store = new PlayerKnightsStore(backend, quietLogger(), { autoApprove: true });
+      const first = await store.submitClaim({ uid: 'uid-a', displayName: 'a', playerId: 'Both', knightId: null });
+      expect(first.ok && first.data.status).toBe('approved');
+      if (!first.ok) return;
+      expect((await store.revokeClaim({ claimId: first.data.id, adminEmail: 'admin@example.com' })).ok).toBe(true);
+      const again = await store.submitClaim({ uid: 'uid-a', displayName: 'a', playerId: 'Both', knightId: null });
+      const other = await store.submitClaim({ uid: 'uid-b', displayName: 'b', playerId: 'Both', knightId: null });
+      expect(again.ok && again.data.status).toBe('pending');
+      expect(other.ok && other.data.status).toBe('pending');
+      if (!again.ok || !other.ok) return;
+      expect((await store.reviewClaim({ claimId: again.data.id, decision: 'rejected', adminEmail: 'admin@example.com' })).ok).toBe(true);
+      const restarted = new PlayerKnightsStore(backend, quietLogger(), { autoApprove: true });
+      await restarted.ready();
+      expect(restarted.getAllClaims().find((c) => c.id === other.data.id)?.status).toBe('pending');
+      expect(restarted.getKnightByPlayerId('Both')).toBeNull();
+      // The admin can still approve it.
+      expect((await restarted.reviewClaim({ claimId: other.data.id, decision: 'approved', adminEmail: 'admin@example.com' })).ok).toBe(true);
+      expect(restarted.getKnightByPlayerId('Both')?.ownerUid).toBe('uid-b');
+    });
+
     it('startup migration resolves the official knight like a manual approval', async () => {
       const backend = new MemoryPlayerKnightsBackend();
       const manual = new PlayerKnightsStore(backend, quietLogger(), { autoApprove: false });

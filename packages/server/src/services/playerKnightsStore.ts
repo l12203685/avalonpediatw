@@ -62,7 +62,10 @@ export interface PlayerIdClaim {
   reviewedAt?: string;
   reviewedBy?: string;
   reviewReason?: string;
-  /** 合併時因為衝突被改回 pending 的時間（讓另一台舊的自動核准蓋不回來）。 */
+  /**
+   * 有爭議、留給站長的時間：合併時因為衝突被改回 pending（讓另一台舊的自動核准蓋不回來），
+   * 或直接核准開著、送出時就有衝突。有這個的 pending 開機時不會被直接核准（就算之後站長只處理了爭議的另一方）。
+   */
   demotedAt?: string;
   /** 這筆認領的版本號（每次狀態轉換 +1；合併時同一級的兩份取版本較大的）。 */
   rev?: number;
@@ -700,7 +703,7 @@ export function mergePlayerKnightsStates(base: PlayerKnightsState, mine: PlayerK
     // 只有自動核准、但別的帳號在這個 ID 上還有一般 pending 的認領：直接核准時看得到的話根本不會核准
     //（有爭議留給站長；ID 已有擁有者時也收不到新的認領），所以這是兩台同時寫留下的 → 全部交給站長。
     if (best === 2 && claims.some((c) => c.uid !== owner && claimStateRank(c) === 0)) {
-      // 另一個帳號的一般 pending 也標成「合併時改回」：站長退回自動核准的那筆以後，重開機不會直接核准它（一樣留給站長）。
+      // 另一個帳號的 pending 也標成「有爭議」：站長退回自動核准的那筆以後，重開機不會直接核准它（一樣留給站長）。
       for (const c of claims) {
         if (c.uid !== owner && claimStateRank(c) === 0) demoteToPending(out, c, now);
       }
@@ -1199,6 +1202,9 @@ export class PlayerKnightsStore {
       claim.reviewedAt = now;
       claim.reviewedBy = AUTO_REVIEWER;
       claim.rev = 1;
+    } else if (this.autoApprove) {
+      // 送出時就有衝突：留給站長，之後站長只退回爭議的另一方再重開機，也不會被直接核准。
+      claim.demotedAt = now;
     }
 
     await this.mutate((s) => {
