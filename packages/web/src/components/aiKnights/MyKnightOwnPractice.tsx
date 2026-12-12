@@ -188,9 +188,10 @@ function OwnCompareDetail({ gameId, onBack }: { gameId: string; onBack: () => vo
     return (): void => { alive = false; window.clearTimeout(timer); };
   }, [gameId, reloads, reload]);
 
-  const onMarked = (id: number, mark: OwnCompareMark | null): void => {
+  // `rev` = 送出時畫面上那一份對照：回來時已經換成重新對照的那一份 → 不套用（伺服器那邊也不會留）。
+  const onMarked = (rev: number, id: number, mark: OwnCompareMark | null): void => {
     setView((v) => {
-      if (!v?.ownCompare) return v;
+      if (!v?.ownCompare || v.ownCompare.at !== rev) return v;
       const marks = { ...v.ownCompare.marks };
       if (mark) marks[String(id)] = mark;
       else delete marks[String(id)];
@@ -255,7 +256,7 @@ function OwnCompareRow({ gameId, rev, item, mark, onMarked }: {
   rev: number;
   item: OwnCompareItem;
   mark: OwnCompareMark | undefined;
-  onMarked: (id: number, mark: OwnCompareMark | null) => void;
+  onMarked: (rev: number, id: number, mark: OwnCompareMark | null) => void;
 }): JSX.Element {
   const [writing, setWriting] = useState(false);
   const [note, setNote] = useState('');
@@ -269,7 +270,7 @@ function OwnCompareRow({ gameId, rev, item, mark, onMarked }: {
     setMsg(null);
     try {
       const res = await markOwnCompare(token, gameId, { id: item.id, verdict, rev, ...(verdict === 'me_right' ? { note: note.trim() } : {}) });
-      onMarked(item.id, res.mark);
+      onMarked(rev, item.id, res.mark);
       setWriting(false);
       setMsg(res.reportSaved === false ? '標記存了，但練習回報目前寫不了。' : null);
     } catch (err) {
