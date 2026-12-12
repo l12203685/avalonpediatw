@@ -116,9 +116,9 @@ export function padBotTeam(
     // 鐵邏輯合法：補的姆指越少越先（0、1、2 根），同數再看夾姆指／1-1 禁組。
     const hit = pickIron(tries);
     if (hit) return hit;
-    // 留住上游所有人的補法都違反鐵邏輯 → 換掉上游的人（隊長在上游隊裡就一定留），換得越少越先；
+    // 留住上游所有人的補法都違反鐵邏輯 → 換掉上游的人（隊長在上游隊裡就一定留；上游沒挑人時預設補的隊長也能換），換得越少越先；
     // 同樣只在鐵邏輯合法的隊裡挑，補的姆指越少越先，再看夾姆指／1-1 禁組（Codex review of #546）。
-    const lockLeader = kept.includes(leaderId);
+    const lockLeader = preferred.includes(leaderId);
     const movable = kept.filter((id) => !(lockLeader && id === leaderId));
     for (let drop = 1; drop <= movable.length; drop++) {
       const pool: { t: string[]; k: number }[] = [];

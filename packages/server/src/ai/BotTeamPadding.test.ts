@@ -190,6 +190,22 @@ describe('padBotTeam — swap an upstream seat before breaching iron logic (Code
       }
     }
   });
+
+  it('upstream pick without the leader: every seat may be swapped (the leader is not forced in), still iron-clean with the fewest swaps', () => {
+    for (const thumbs of [['P2', 'P5'], ['P3', 'P9'], ['P6', 'P10']] as [string, string][]) {
+      const obs = offTeam(thumbs);
+      const clean = (t: readonly string[]): boolean => ironTeamBreach(obs, t).length === 0;
+      const cleanTeams = combos(IDS, 4).filter(clean);
+      for (const pick of combos(IDS.slice(1), 3)) {
+        const team = padBotTeam(obs, pick, 4, 'P1', IDS);
+        expect(new Set(team).size).toBe(4);
+        const keptOf = (t: readonly string[]): number => t.filter((id) => pick.includes(id)).length;
+        if (cleanTeams.length === 0) continue;
+        expect(clean(team)).toBe(true);
+        expect(keptOf(team)).toBe(Math.max(...cleanTeams.map(keptOf)));
+      }
+    }
+  });
 });
 
 describe('ironFixTeam — Percival R1 thumb rules relax in order (Gemini review of #546)', () => {
