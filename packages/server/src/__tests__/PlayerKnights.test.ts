@@ -15,6 +15,8 @@ import {
   MemoryPlayerKnightsBackend,
   PLAYER_KNIGHTS_PATH,
   playerKnightsRepoConfig,
+  knightClaimsAutoApprove,
+  mergePlayerKnightsStates,
   PlayerKnightsStore,
   validatePlayerKnightAdjust,
 } from '../services/playerKnightsStore';
@@ -241,7 +243,8 @@ describe('Knights API: claim lifecycle, admin review, Layer 2 adjust & public pr
   });
 
   it('enforces admin-only review and full claim -> approve -> adjust -> public flow without leaking PII', async () => {
-    const { app, store } = createTestApp();
+    // 手動審核模式（KNIGHT_CLAIMS_AUTO_APPROVE=0）的完整流程。
+    const { app, store } = createTestApp({ store: new PlayerKnightsStore(new MemoryPlayerKnightsBackend(), undefined, { autoApprove: false }) });
     const aliceToken = makeToken({ sub: 'uid-alice', displayName: 'Alice' });
     const bobToken = makeToken({ sub: 'uid-bob', displayName: 'Bob' });
     const adminToken = makeToken({ sub: 'uid-admin', displayName: 'Edward' });
@@ -424,5 +427,578 @@ describe('Knights API: claim lifecycle, admin review, Layer 2 adjust & public pr
     // Clean up restores original
     setLiveKnightAdjustProvider(null);
     expect(knightTuningOverrides(sample.id, 'loyal', 'good')).toEqual(before);
+  });
+});
+
+describe('Knight claims auto-approve (owner 2026-12-12: approve by default, adjust if someone reports a problem)', () => {
+  const quietLogger = (): { warn: ReturnType<typeof vi.fn>; info: ReturnType<typeof vi.fn> } => ({ warn: vi.fn(), info: vi.fn() });
+
+  it('defaults to auto-approve and can be switched back with KNIGHT_CLAIMS_AUTO_APPROVE', () => {
+    expect(knightClaimsAutoApprove({})).toBe(true);
+    expect(knightClaimsAutoApprove({ KNIGHT_CLAIMS_AUTO_APPROVE: '1' })).toBe(true);
+    for (const v of ['0', 'false', 'OFF', 'no']) expect(knightClaimsAutoApprove({ KNIGHT_CLAIMS_AUTO_APPROVE: v })).toBe(false);
+  });
+
+  it('approves a valid claim immediately, still rejects conflicts, and lets the admin revoke', async () => {
+    const store = new PlayerKnightsStore(new MemoryPlayerKnightsBackend(), quietLogger(), { autoApprove: true });
+    const { app } = createTestApp({ store });
+    const aliceToken = makeToken({ sub: 'uid-alice', displayName: 'Alice' });
+    const bobToken = makeToken({ sub: 'uid-bob', displayName: 'Bob' });
+    const adminToken = makeToken({ sub: 'uid-admin', displayName: 'Edward' });
+
+    const claimRes = await request(app).post('/api/knights/claim').set('Authorization', `Bearer ${aliceToken}`).send({ playerId: 'ED' });
+    expect(claimRes.status).toBe(201);
+    expect(claimRes.body.claim.status).toBe('approved');
+    const claimId = claimRes.body.claim.id as string;
+    const stored = store.getAllClaims().find((c) => c.id === claimId);
+    expect(stored?.reviewedBy).toBe('auto');
+    expect(typeof stored?.reviewedAt).toBe('string');
+
+    // Usable right away, no admin step.
+    const saveRes = await request(app).put('/api/knights/me/adjust').set('Authorization', `Bearer ${aliceToken}`)
+      .send({ adjust: { schema: 1, overrides: { redNormalVote: 0.6 } } });
+    expect(saveRes.status).toBe(200);
+    expect((await request(app).get('/api/knights/public')).body.knights).toHaveLength(1);
+
+    // Conflicts still rejected: ID owned by someone else; invalid ID; a second ID for the same account.
+    expect((await request(app).post('/api/knights/claim').set('Authorization', `Bearer ${bobToken}`).send({ playerId: 'ed' })).status).toBe(409);
+    expect((await request(app).post('/api/knights/claim').set('Authorization', `Bearer ${bobToken}`).send({ playerId: '' })).status).toBe(400);
+    expect((await request(app).post('/api/knights/claim').set('Authorization', `Bearer ${aliceToken}`).send({ playerId: 'Other' })).status).toBe(409);
+
+    // Only the admin can revoke, and only approved claims.
+    expect((await request(app).post(`/api/knights/admin/claims/${claimId}/revoke`).set('Authorization', `Bearer ${bobToken}`).send({})).status).toBe(403);
+    const revoke = await request(app).post(`/api/knights/admin/claims/${claimId}/revoke`).set('Authorization', `Bearer ${adminToken}`).send({ reason: '認錯人' });
+    expect(revoke.status).toBe(200);
+    expect(revoke.body.claim.status).toBe('rejected');
+    expect((await request(app).post(`/api/knights/admin/claims/${claimId}/revoke`).set('Authorization', `Bearer ${adminToken}`).send({})).status).toBe(409);
+    expect((await request(app).post('/api/knights/admin/claims/nope/revoke').set('Authorization', `Bearer ${adminToken}`).send({})).status).toBe(404);
+
+    // After revoke: Alice has no knight, public list is empty, she can no longer adjust.
+    const me = await request(app).get('/api/knights/me').set('Authorization', `Bearer ${aliceToken}`);
+    expect(me.body.knight).toBeNull();
+    expect((await request(app).get('/api/knights/public')).body.knights).toEqual([]);
+    expect(store.getKnightByPlayerId('ED')).toBeNull();
+    expect((await request(app).put('/api/knights/me/adjust').set('Authorization', `Bearer ${aliceToken}`)
+      .send({ adjust: { schema: 1, overrides: { redNormalVote: 0.5 } } })).status).toBe(403);
+
+    // The ID can be claimed again, starting from a blank knight (Alice's adjust is not inherited).
+    const bobClaim = await request(app).post('/api/knights/claim').set('Authorization', `Bearer ${bobToken}`).send({ playerId: 'ED' });
+    expect(bobClaim.status).toBe(201);
+    expect(bobClaim.body.claim.status).toBe('approved');
+    expect(store.getApprovedKnightByUid('uid-bob')?.adjust).toEqual({ schema: 1 });
+  });
+
+  it('a revoke survives reload and a merge against an older copy of the state', async () => {
+    const backend = new MemoryPlayerKnightsBackend();
+    const store = new PlayerKnightsStore(backend, quietLogger(), { autoApprove: true });
+    const claim = await store.submitClaim({ uid: 'uid-a', displayName: 'A', playerId: 'Rv', knightId: null });
+    expect(claim.ok && claim.data.status).toBe('approved');
+    await store.saveAdjust({ uid: 'uid-a', adjust: { schema: 1, overrides: { redNormalVote: 0.6 } } });
+    const before = JSON.parse(JSON.stringify(store.getState()));
+    await new Promise((r) => setTimeout(r, 5));
+    const rv = await store.revokeClaim({ claimId: claim.ok ? claim.data.id : '', adminEmail: 'admin@example.com' });
+    expect(rv.ok).toBe(true);
+
+    const reloaded = new PlayerKnightsStore(backend, quietLogger(), { autoApprove: true });
+    await reloaded.ready();
+    expect(reloaded.getApprovedKnightByUid('uid-a')).toBeNull();
+    expect(reloaded.getKnightByPlayerId('Rv')).toBeNull();
+    expect(reloaded.getPublicPayload(new Set()).knights).toEqual([]);
+
+    const merged = mergePlayerKnightsStates(before, reloaded.getState());
+    expect(Object.values(merged.knights).every((k) => k.ownerUid === '')).toBe(true);
+    expect(Object.values(merged.claims)[0].status).toBe('rejected');
+    expect(buildPublicKnightsPayload(merged).knights).toEqual([]);
+
+    // A stale copy that saved a newer adjust for the former owner still cannot undo the revoke.
+    const stale = JSON.parse(JSON.stringify(before));
+    for (const k of Object.values(stale.knights) as Array<{ updatedAt: string }>) k.updatedAt = '2999-01-01T00:00:00.000Z';
+    const merged2 = mergePlayerKnightsStates(stale, reloaded.getState());
+    expect(Object.values(merged2.knights).every((k) => k.ownerUid === '')).toBe(true);
+    expect(buildPublicKnightsPayload(merged2).knights).toEqual([]);
+  });
+
+  it('two instances auto-approving the same ID: the merge sends the loser back to pending', async () => {
+    const a = new PlayerKnightsStore(new MemoryPlayerKnightsBackend(), quietLogger(), { autoApprove: true });
+    const b = new PlayerKnightsStore(new MemoryPlayerKnightsBackend(), quietLogger(), { autoApprove: true });
+    await a.submitClaim({ uid: 'uid-a', displayName: 'A', playerId: 'Race', knightId: null });
+    await new Promise((r) => setTimeout(r, 5));
+    await b.submitClaim({ uid: 'uid-b', displayName: 'B', playerId: 'Race', knightId: null });
+    // The earlier auto-approval keeps the ID whichever side is merged in.
+    for (const merged of [mergePlayerKnightsStates(a.getState(), b.getState()), mergePlayerKnightsStates(b.getState(), a.getState())]) {
+      expect(Object.values(merged.knights)[0].ownerUid).toBe('uid-a');
+      const statuses = Object.values(merged.claims).map((c) => [c.uid, c.status]);
+      expect(statuses).toContainEqual(['uid-a', 'approved']);
+      expect(statuses).toContainEqual(['uid-b', 'pending']);
+    }
+  });
+
+  it('merge: a demotion, an admin decision or a revoke is not undone by a stale auto-approved copy', () => {
+    const t = (n: number): string => `2026-12-12T00:00:0${n}.000Z`;
+    const knight = (playerId: string, ownerUid: string, updatedAt: string) => ({
+      playerId, knightId: null, ownerUid, adjust: { schema: 1 as const }, updatedAt, history: [],
+    });
+    const auto = (id: string, uid: string, playerId: string, at: string) => ({
+      id, uid, displayName: uid, playerId, knightId: null, status: 'approved' as const, createdAt: at, reviewedAt: at, reviewedBy: 'auto',
+    });
+    // Alice (t1) and Bob (t2) auto-claimed the same ID on two instances; the merge keeps Alice and demotes Bob.
+    const sideA = { version: 1, updatedAt: t(1), claims: { a: auto('a', 'uid-alice', 'Z', t(1)) }, knights: { z: knight('Z', 'uid-alice', t(1)) } };
+    const sideB = { version: 1, updatedAt: t(2), claims: { b: auto('b', 'uid-bob', 'Z', t(2)) }, knights: { z: knight('Z', 'uid-bob', t(2)) } };
+    const m1 = mergePlayerKnightsStates(sideA, sideB);
+    expect(m1.knights.z.ownerUid).toBe('uid-alice');
+    expect(m1.claims.b.status).toBe('pending');
+    // Stale Bob instance saves a newer tweak: still Alice's, Bob still pending.
+    const staleB = { ...sideB, updatedAt: t(5), knights: { z: knight('Z', 'uid-bob', t(5)) } };
+    const m2 = mergePlayerKnightsStates(m1, staleB);
+    expect(m2.knights.z.ownerUid).toBe('uid-alice');
+    expect(m2.claims.b.status).toBe('pending');
+    // Admin revokes Alice: the stale Bob copy cannot grab the ID without the admin.
+    const revoked = JSON.parse(JSON.stringify(m2));
+    revoked.claims.a = { ...revoked.claims.a, status: 'rejected', reviewedAt: '2999-01-01T00:00:00.000Z', reviewedBy: 'admin@example.com' };
+    revoked.knights.z = knight('Z', '', '2999-01-01T00:00:00.000Z');
+    for (const merged of [mergePlayerKnightsStates(revoked, staleB), mergePlayerKnightsStates(staleB, revoked)]) {
+      expect(merged.knights.z.ownerUid).toBe('');
+      expect(merged.claims.a.status).toBe('rejected');
+      expect(merged.claims.b.status).toBe('pending');
+    }
+
+    // Admin rejected a pending claim on one instance; the other auto-approved its stale pending copy later.
+    const pending = { id: 'p', uid: 'uid-p', displayName: 'p', playerId: 'P', knightId: null, status: 'pending' as const, createdAt: t(0) };
+    const adminSide = { version: 1, updatedAt: t(1), claims: { p: { ...pending, status: 'rejected' as const, reviewedAt: t(1), reviewedBy: 'admin@example.com' } }, knights: {} };
+    const autoSide = { version: 1, updatedAt: t(3), claims: { p: { ...pending, status: 'approved' as const, reviewedAt: t(3), reviewedBy: 'auto' } }, knights: { p: knight('P', 'uid-p', t(3)) } };
+    for (const merged of [mergePlayerKnightsStates(adminSide, autoSide), mergePlayerKnightsStates(autoSide, adminSide)]) {
+      expect(merged.claims.p.status).toBe('rejected');
+      expect(merged.knights.p.ownerUid).toBe('');
+    }
+  });
+
+  it('merge: the earlier auto-approval wins even when its account sorts later, and a demotion survives a future-dated stale copy', () => {
+    const knight = (playerId: string, ownerUid: string, updatedAt: string) => ({
+      playerId, knightId: null, ownerUid, adjust: { schema: 1 as const }, updatedAt, history: [],
+    });
+    const auto = (id: string, uid: string, playerId: string, at: string) => ({
+      id, uid, displayName: uid, playerId, knightId: null, status: 'approved' as const, createdAt: at, reviewedAt: at, reviewedBy: 'auto',
+    });
+    // Timestamps after wall-clock time (clock skew between instances).
+    const early = '2999-01-01T00:00:01.000Z';
+    const late = '2999-01-01T00:00:02.000Z';
+    const zed = { version: 1, updatedAt: early, claims: { z: auto('z', 'uid-zed', 'Q', early) }, knights: { q: knight('Q', 'uid-zed', early) } };
+    const amy = { version: 1, updatedAt: late, claims: { y: auto('y', 'uid-amy', 'Q', late) }, knights: { q: knight('Q', 'uid-amy', late) } };
+    for (const m of [mergePlayerKnightsStates(zed, amy), mergePlayerKnightsStates(amy, zed)]) {
+      expect(m.knights.q.ownerUid).toBe('uid-zed');
+      expect(m.claims.z.status).toBe('approved');
+      expect(m.claims.y.status).toBe('pending');
+      // Amy's stale instance (approved, later timestamp) writes again: the demotion stays.
+      const staleAmy = { ...amy, updatedAt: '2999-01-01T00:00:09.000Z', knights: { q: knight('Q', 'uid-amy', '2999-01-01T00:00:09.000Z') } };
+      for (const m2 of [mergePlayerKnightsStates(m, staleAmy), mergePlayerKnightsStates(staleAmy, m)]) {
+        expect(m2.knights.q.ownerUid).toBe('uid-zed');
+        expect(m2.claims.y.status).toBe('pending');
+      }
+    }
+  });
+
+  it('a claim demoted by a merge stays with the admin after a restart, even once the ID is free', async () => {
+    const at = '2026-12-12T00:00:01.000Z';
+    const backend = new MemoryPlayerKnightsBackend();
+    await backend.save({
+      version: 1,
+      updatedAt: at,
+      claims: {
+        a: { id: 'a', uid: 'uid-a', displayName: 'a', playerId: 'Free', knightId: null, status: 'rejected', createdAt: at, reviewedAt: at, reviewedBy: 'admin@example.com' },
+        b: { id: 'b', uid: 'uid-b', displayName: 'b', playerId: 'Free', knightId: null, status: 'pending', createdAt: at, demotedAt: at },
+      },
+      knights: { free: { playerId: 'Free', knightId: null, ownerUid: '', adjust: { schema: 1 }, updatedAt: at, history: [] } },
+    }, null);
+    const store = new PlayerKnightsStore(backend, quietLogger(), { autoApprove: true });
+    await store.ready();
+    expect(store.getAllClaims().find((c) => c.id === 'b')?.status).toBe('pending');
+    expect(store.getKnightByPlayerId('Free')).toBeNull();
+  });
+
+  it('merge: a demotion beats a stale approval with the same timestamp; a legacy decision without reviewer beats auto', () => {
+    const at = '2026-12-12T00:00:01.000Z';
+    const base = { id: 'b', uid: 'uid-b', displayName: 'b', playerId: 'T', knightId: null, createdAt: at };
+    const demoted = { version: 1, updatedAt: at, claims: { b: { ...base, status: 'pending' as const, demotedAt: at } }, knights: {} };
+    const stale = { version: 1, updatedAt: at, claims: { b: { ...base, status: 'approved' as const, reviewedAt: at, reviewedBy: 'auto' } }, knights: { t: { playerId: 'T', knightId: null, ownerUid: 'uid-b', adjust: { schema: 1 as const }, updatedAt: at, history: [] } } };
+    for (const m of [mergePlayerKnightsStates(demoted, stale), mergePlayerKnightsStates(stale, demoted)]) {
+      expect(m.claims.b.status).toBe('pending');
+      expect(m.knights.t.ownerUid).toBe('');
+    }
+    const legacy = { version: 1, updatedAt: at, claims: { b: { ...base, status: 'rejected' as const, reviewedAt: at } }, knights: {} };
+    const later = { ...stale, claims: { b: { ...stale.claims.b, reviewedAt: '2026-12-12T00:00:05.000Z' } } };
+    for (const m of [mergePlayerKnightsStates(legacy, later), mergePlayerKnightsStates(later, legacy)]) {
+      expect(m.claims.b.status).toBe('rejected');
+      expect(m.knights.t.ownerUid).toBe('');
+    }
+  });
+
+  it('revoking also revokes a duplicate approval of the same account and ID (two instances)', async () => {
+    const at = '2026-12-12T00:00:01.000Z';
+    const backend = new MemoryPlayerKnightsBackend();
+    const dup = (id: string) => ({ id, uid: 'uid-d', displayName: 'd', playerId: 'Dup', knightId: null, status: 'approved' as const, createdAt: at, reviewedAt: at, reviewedBy: 'auto' });
+    const knights = { dup: { playerId: 'Dup', knightId: null, ownerUid: 'uid-d', adjust: { schema: 1 as const }, updatedAt: at, history: [] } };
+    await backend.save({ version: 1, updatedAt: at, claims: { c1: dup('c1'), c2: dup('c2') }, knights }, null);
+    const store = new PlayerKnightsStore(backend, quietLogger(), { autoApprove: true });
+    const rv = await store.revokeClaim({ claimId: 'c1', adminEmail: 'admin@example.com' });
+    expect(rv.ok).toBe(true);
+    expect(store.getAllClaims().map((c) => c.status)).toEqual(['rejected', 'rejected']);
+    // A stale copy that still has both approvals and a newer tweak cannot bring the binding back.
+    const stale = { version: 1, updatedAt: '2999-01-01T00:00:00.000Z', claims: { c1: dup('c1'), c2: dup('c2') }, knights: { dup: { ...knights.dup, updatedAt: '2999-01-01T00:00:00.000Z' } } };
+    for (const m of [mergePlayerKnightsStates(store.getState(), stale), mergePlayerKnightsStates(stale, store.getState())]) {
+      expect(m.knights.dup.ownerUid).toBe('');
+    }
+  });
+
+  it('merge: same account with two auto-approved IDs at the same time keeps the same one in both orders', () => {
+    const at = '2026-12-12T00:00:01.000Z';
+    const auto = (id: string, playerId: string) => ({
+      id, uid: 'uid-c', displayName: 'c', playerId, knightId: null, status: 'approved' as const, createdAt: at, reviewedAt: at, reviewedBy: 'auto',
+    });
+    const knight = (playerId: string) => ({ playerId, knightId: null, ownerUid: 'uid-c', adjust: { schema: 1 as const }, updatedAt: at, history: [] });
+    const one = { version: 1, updatedAt: at, claims: { p: auto('p', 'P1') }, knights: { p1: knight('P1') } };
+    const two = { version: 1, updatedAt: at, claims: { q: auto('q', 'P2') }, knights: { p2: knight('P2') } };
+    for (const m of [mergePlayerKnightsStates(one, two), mergePlayerKnightsStates(two, one)]) {
+      expect(m.knights.p1.ownerUid).toBe('uid-c');
+      expect(m.knights.p2.ownerUid).toBe('');
+      expect(m.claims.q.status).toBe('pending');
+    }
+  });
+
+  it('a revoked or rejected account re-claiming the same ID goes to the admin', async () => {
+    const store = new PlayerKnightsStore(new MemoryPlayerKnightsBackend(), quietLogger(), { autoApprove: true });
+    const first = await store.submitClaim({ uid: 'uid-a', displayName: 'A', playerId: 'Again', knightId: null });
+    await store.revokeClaim({ claimId: first.ok ? first.data.id : '', adminEmail: 'admin@example.com' });
+    const again = await store.submitClaim({ uid: 'uid-a', displayName: 'A', playerId: 'again', knightId: null });
+    expect(again.ok && again.data.status).toBe('pending');
+    expect(store.getApprovedKnightByUid('uid-a')).toBeNull();
+  });
+
+  it('merge: a stale former owner does not wipe the new owner; admin approval beats auto; one ID per account', async () => {
+    const t = (n: number): string => `2026-12-12T00:00:0${n}.000Z`;
+    const knight = (playerId: string, ownerUid: string, updatedAt: string, v = 0.5) => ({
+      playerId, knightId: null, ownerUid, adjust: { schema: 1 as const, overrides: { redNormalVote: v } }, updatedAt, history: [],
+    });
+    const claim = (id: string, uid: string, playerId: string, status: 'approved' | 'rejected', reviewedAt: string, reviewedBy = 'auto') => ({
+      id, uid, displayName: uid, playerId, knightId: null, status, createdAt: t(0), reviewedAt, reviewedBy,
+    });
+    // B revoked Alice and approved Bob; A (stale) saved a newer adjust for Alice.
+    const remote = { version: 1, updatedAt: t(3), claims: { c1: claim('c1', 'uid-alice', 'ED', 'rejected', t(2), 'admin'), c2: claim('c2', 'uid-bob', 'ED', 'approved', t(3)) }, knights: { ed: knight('ED', 'uid-bob', t(3), 0.7) } };
+    const stale = { version: 1, updatedAt: t(4), claims: { c1: claim('c1', 'uid-alice', 'ED', 'approved', t(1)) }, knights: { ed: knight('ED', 'uid-alice', t(4)) } };
+    const m1 = mergePlayerKnightsStates(remote, stale);
+    expect(m1.knights.ed.ownerUid).toBe('uid-bob');
+    expect(m1.knights.ed.adjust.overrides?.redNormalVote).toBe(0.7);
+    expect(m1.claims.c2.status).toBe('approved');
+
+    // Admin approved Ann on one instance; the other auto-approved Ben later on the same ID.
+    const adminSide = { version: 1, updatedAt: t(1), claims: { a: claim('a', 'uid-ann', 'X', 'approved', t(1), 'admin') }, knights: { x: knight('X', 'uid-ann', t(1)) } };
+    const autoSide = { version: 1, updatedAt: t(2), claims: { b: claim('b', 'uid-ben', 'X', 'approved', t(2)) }, knights: { x: knight('X', 'uid-ben', t(2)) } };
+    const m2 = mergePlayerKnightsStates(adminSide, autoSide);
+    expect(m2.knights.x.ownerUid).toBe('uid-ann');
+    expect(m2.claims.a.status).toBe('approved');
+    expect(m2.claims.b.status).toBe('pending');
+
+    // Same account auto-approved two different IDs on two instances: keep the earlier one.
+    const one = { version: 1, updatedAt: t(1), claims: { p: claim('p', 'uid-c', 'P1', 'approved', t(1)) }, knights: { p1: knight('P1', 'uid-c', t(1)) } };
+    const two = { version: 1, updatedAt: t(2), claims: { q: claim('q', 'uid-c', 'P2', 'approved', t(2)) }, knights: { p2: knight('P2', 'uid-c', t(2)) } };
+    const m3 = mergePlayerKnightsStates(one, two);
+    expect(m3.knights.p1.ownerUid).toBe('uid-c');
+    expect(m3.knights.p2.ownerUid).toBe('');
+    expect(m3.claims.p.status).toBe('approved');
+    expect(m3.claims.q.status).toBe('pending');
+  });
+
+  it('migration skips stored pending claims with an invalid player ID', async () => {
+    const backend = new MemoryPlayerKnightsBackend();
+    await backend.save({
+      version: 1,
+      updatedAt: '2026-12-01T00:00:00.000Z',
+      claims: { c1: { id: 'c1', uid: 'uid-z', displayName: 'z', playerId: '   ', knightId: null, status: 'pending', createdAt: '2026-12-01T00:00:00.000Z' } },
+      knights: {},
+    }, null);
+    const store = new PlayerKnightsStore(backend, quietLogger(), { autoApprove: true });
+    await store.ready();
+    expect(store.getAllClaims()[0].status).toBe('pending');
+    expect(store.getPublicPayload(new Set()).knights).toEqual([]);
+  });
+
+  it('leaves contested claims pending for the admin', async () => {
+    const store = new PlayerKnightsStore(new MemoryPlayerKnightsBackend(), quietLogger(), { autoApprove: false });
+    const first = await store.submitClaim({ uid: 'uid-a', displayName: 'A', playerId: 'Shared', knightId: null });
+    expect(first.ok && first.data.status).toBe('pending');
+    // Same store switched to auto-approve: another account claiming the same ID is contested -> pending.
+    (store as unknown as { autoApprove: boolean }).autoApprove = true;
+    const second = await store.submitClaim({ uid: 'uid-b', displayName: 'B', playerId: 'shared', knightId: null });
+    expect(second.ok && second.data.status).toBe('pending');
+  });
+
+  it('approves old pending claims without conflict once on load (idempotent, count-only log)', async () => {
+    const backend = new MemoryPlayerKnightsBackend();
+    const manual = new PlayerKnightsStore(backend, quietLogger(), { autoApprove: false });
+    const submit = (uid: string, playerId: string) => manual.submitClaim({ uid, displayName: uid, playerId, knightId: null });
+    await submit('uid-b', 'Contested');
+    await submit('uid-c', 'Contested');
+    await submit('uid-d', 'Many1');
+    await submit('uid-d', 'Many2');
+    await submit('uid-e', 'Solo');
+    await submit('uid-f', 'Taken');
+    await submit('uid-g', 'Taken');
+    const taken = manual.getAllClaims().find((c) => c.uid === 'uid-f');
+    await manual.reviewClaim({ claimId: taken!.id, decision: 'approved', adminEmail: 'admin@example.com' });
+
+    const logger = quietLogger();
+    const auto = new PlayerKnightsStore(backend, logger, { autoApprove: true });
+    await auto.ready();
+    const byUid = (uid: string) => auto.getAllClaims().filter((c) => c.uid === uid).map((c) => c.status);
+    expect(byUid('uid-e')).toEqual(['approved']);
+    expect(auto.getAllClaims().find((c) => c.uid === 'uid-e')?.reviewedBy).toBe('auto');
+    expect(auto.getApprovedKnightByUid('uid-e')?.playerId).toBe('Solo');
+    expect(byUid('uid-b')).toEqual(['pending']);
+    expect(byUid('uid-c')).toEqual(['pending']);
+    expect(byUid('uid-d')).toEqual(['pending', 'pending']);
+    expect(byUid('uid-g')).toEqual(['pending']);
+    expect(logger.info).toHaveBeenCalledTimes(1);
+    expect(logger.info.mock.calls[0][0]).toBe('auto-approved 1 pending claim(s)');
+
+    // Re-loading changes nothing and logs nothing.
+    const again = new PlayerKnightsStore(backend, logger, { autoApprove: true });
+    await again.ready();
+    expect(logger.info).toHaveBeenCalledTimes(1);
+    expect(again.getAllClaims().filter((c) => c.status === 'approved')).toHaveLength(2);
+
+    // With the flag off nothing is migrated.
+    const backend2 = new MemoryPlayerKnightsBackend();
+    const m2 = new PlayerKnightsStore(backend2, quietLogger(), { autoApprove: false });
+    await m2.submitClaim({ uid: 'uid-x', displayName: 'x', playerId: 'Xid', knightId: null });
+    const off = new PlayerKnightsStore(backend2, quietLogger(), { autoApprove: false });
+    await off.ready();
+    expect(off.getAllClaims()[0].status).toBe('pending');
+  });
+  describe('merge uses one total order for claim states (state rank, then per-claim rev)', () => {
+    const T = (n: number): string => `2026-12-12T00:00:${String(n).padStart(2, '0')}.000Z`;
+    type Status = 'pending' | 'approved' | 'rejected';
+    const claim = (id: string, uid: string, playerId: string, status: Status, at: string, reviewedBy = 'auto', extra: Record<string, unknown> = {}) => ({
+      id, uid, displayName: uid, playerId, knightId: null, status, createdAt: T(0),
+      ...(status === 'pending' ? {} : { reviewedAt: at, reviewedBy }), ...extra,
+    });
+    const knight = (playerId: string, ownerUid: string, updatedAt: string, extra: Record<string, unknown> = {}) => ({
+      playerId, knightId: null, ownerUid, adjust: { schema: 1 as const }, updatedAt, history: [], ...extra,
+    });
+    const state = (claims: Record<string, unknown>, knights: Record<string, unknown>, updatedAt = T(1)) =>
+      ({ version: 1, updatedAt, claims, knights }) as unknown as Parameters<typeof mergePlayerKnightsStates>[0];
+    const both = (a: Parameters<typeof mergePlayerKnightsStates>[0], b: Parameters<typeof mergePlayerKnightsStates>[0]) =>
+      [mergePlayerKnightsStates(a, b), mergePlayerKnightsStates(b, a)];
+
+    it('a duplicate approval first seen during the merge cannot undo a revoke', () => {
+      // Instance A revoked c1 without ever seeing c2 (same account + ID, auto-approved on instance B).
+      const revokedA = state(
+        { c1: claim('c1', 'uid-d', 'Dup', 'rejected', T(5), 'admin@example.com', { rev: 2 }) },
+        { dup: knight('Dup', '', T(5)) },
+      );
+      const staleB = state(
+        { c1: claim('c1', 'uid-d', 'Dup', 'approved', T(1), 'auto', { rev: 1 }), c2: claim('c2', 'uid-d', 'Dup', 'approved', T(2), 'auto', { rev: 1 }) },
+        { dup: knight('Dup', 'uid-d', T(9), { claimId: 'c2', adjust: { schema: 1, overrides: { redNormalVote: 0.6 } } }) },
+      );
+      for (const m of both(revokedA, staleB)) {
+        expect(m.knights.dup.ownerUid).toBe('');
+        expect(m.claims.c2.status).toBe('rejected');
+        expect(buildPublicKnightsPayload(m).knights).toEqual([]);
+      }
+      // Someone else auto-claimed the ID after the revoke: the revoked account's earlier approval does not steal it back.
+      const bobAfter = state(
+        { c1: claim('c1', 'uid-d', 'Dup', 'rejected', T(5), 'admin@example.com', { rev: 2 }), b: claim('b', 'uid-bob', 'Dup', 'approved', T(6), 'auto', { rev: 1 }) },
+        { dup: knight('Dup', 'uid-bob', T(6), { claimId: 'b' }) },
+      );
+      for (const m of both(bobAfter, staleB)) {
+        expect(m.knights.dup.ownerUid).toBe('uid-bob');
+        expect(m.claims.b.status).toBe('approved');
+        expect(m.claims.c2.status).toBe('rejected');
+      }
+    });
+
+    it('an admin revoke beats a stale admin approval with the same or a later timestamp', () => {
+      const approved = state({ a: claim('a', 'uid-a', 'Adm', 'approved', T(3), 'admin@example.com', { rev: 1 }) }, { adm: knight('Adm', 'uid-a', T(3), { claimId: 'a' }) });
+      const revoked = state({ a: claim('a', 'uid-a', 'Adm', 'rejected', T(3), 'admin@example.com', { rev: 2 }) }, { adm: knight('Adm', '', T(3)) });
+      const future = state({ a: claim('a', 'uid-a', 'Adm', 'approved', '2999-01-01T00:00:00.000Z', 'admin@example.com', { rev: 1 }) }, { adm: knight('Adm', 'uid-a', '2999-01-01T00:00:00.000Z', { claimId: 'a' }) });
+      for (const stale of [approved, future]) {
+        for (const m of both(revoked, stale)) {
+          expect(m.claims.a.status).toBe('rejected');
+          expect(m.knights.adm.ownerUid).toBe('');
+        }
+      }
+    });
+
+    it('one ID per account: every approval on the losing ID is demoted, and the earliest approval decides the winner', () => {
+      // Two auto-approvals for X (instances A and B) and an earlier one for Y: X loses, both X claims go back to pending.
+      const s1 = state(
+        { x1: claim('x1', 'uid-c', 'X', 'approved', T(3)), y: claim('y', 'uid-c', 'Y', 'approved', T(1)) },
+        { x: knight('X', 'uid-c', T(3), { claimId: 'x1' }), y: knight('Y', 'uid-c', T(1), { claimId: 'y' }) },
+      );
+      const s2 = state({ x2: claim('x2', 'uid-c', 'X', 'approved', T(4)) }, { x: knight('X', 'uid-c', T(4), { claimId: 'x2' }) });
+      for (const m of both(s1, s2)) {
+        expect(m.knights.y.ownerUid).toBe('uid-c');
+        expect(m.knights.x.ownerUid).toBe('');
+        expect(m.claims.x1.status).toBe('pending');
+        expect(m.claims.x2.status).toBe('pending');
+        expect(m.claims.y.status).toBe('approved');
+      }
+      // X's earliest approval is listed second: X still wins over Y.
+      const s3 = state(
+        { xa: claim('xa', 'uid-e', 'X', 'approved', T(8)), xb: claim('xb', 'uid-e', 'X', 'approved', T(0)), y: claim('y', 'uid-e', 'Y', 'approved', T(1)) },
+        { x: knight('X', 'uid-e', T(8), { claimId: 'xa' }), y: knight('Y', 'uid-e', T(1), { claimId: 'y' }) },
+      );
+      for (const m of both(s3, state({}, {}, T(0)))) {
+        expect(m.knights.x.ownerUid).toBe('uid-e');
+        expect(m.knights.y.ownerUid).toBe('');
+        expect(m.claims.y.status).toBe('pending');
+        expect(m.claims.xa.status).toBe('approved');
+      }
+    });
+
+    it('a stale record of a revoked binding does not restore cleared tweaks after the same account is re-approved', async () => {
+      const backend = new MemoryPlayerKnightsBackend();
+      const store = new PlayerKnightsStore(backend, quietLogger(), { autoApprove: true });
+      const first = await store.submitClaim({ uid: 'uid-a', displayName: 'A', playerId: 'Back', knightId: null });
+      await store.saveAdjust({ uid: 'uid-a', adjust: { schema: 1, overrides: { redNormalVote: 0.6 } } });
+      const before = JSON.parse(JSON.stringify(store.getState()));
+      await store.revokeClaim({ claimId: first.ok ? first.data.id : '', adminEmail: 'admin@example.com' });
+      const again = await store.submitClaim({ uid: 'uid-a', displayName: 'A', playerId: 'Back', knightId: null });
+      expect(again.ok && again.data.status).toBe('pending');
+      await store.reviewClaim({ claimId: again.ok ? again.data.id : '', decision: 'approved', adminEmail: 'admin@example.com' });
+      expect(store.getApprovedKnightByUid('uid-a')?.adjust).toEqual({ schema: 1 });
+      // The stale instance still serves the old binding and saves another tweak later.
+      const stale = JSON.parse(JSON.stringify(before));
+      for (const k of Object.values(stale.knights) as Array<{ updatedAt: string; adjust: unknown }>) {
+        k.updatedAt = '2999-01-01T00:00:00.000Z';
+        k.adjust = { schema: 1, overrides: { redNormalVote: 0.9 } };
+      }
+      for (const m of both(store.getState(), stale)) {
+        expect(m.knights.back.ownerUid).toBe('uid-a');
+        expect(m.knights.back.adjust).toEqual({ schema: 1 });
+        expect(m.knights.back.history).toEqual([]);
+      }
+    });
+
+    it('revoke, then admin re-approval: an unseen duplicate auto-approval is revoked and its old tweaks stay cleared', () => {
+      const aSide = state(
+        {
+          c1: claim('c1', 'uid-a', 'Re', 'rejected', T(5), 'admin@example.com', { rev: 2 }),
+          c3: claim('c3', 'uid-a', 'Re', 'approved', T(7), 'admin@example.com', { rev: 1 }),
+        },
+        { re: knight('Re', 'uid-a', T(7), { claimId: 'c3' }) },
+      );
+      const staleB = state(
+        { c1: claim('c1', 'uid-a', 'Re', 'approved', T(1), 'auto', { rev: 1 }), c2: claim('c2', 'uid-a', 'Re', 'approved', T(2), 'auto', { rev: 1 }) },
+        { re: knight('Re', 'uid-a', T(9), { claimId: 'c2', adjust: { schema: 1, overrides: { redNormalVote: 0.6 } } }) },
+      );
+      for (const m of both(aSide, staleB)) {
+        expect(m.knights.re.ownerUid).toBe('uid-a');
+        expect(m.knights.re.claimId).toBe('c3');
+        expect(m.knights.re.adjust).toEqual({ schema: 1 });
+        expect(m.claims.c2.status).toBe('rejected');
+        expect(m.claims.c2.reviewedBy).toBe('admin@example.com');
+        expect(m.claims.c3.status).toBe('approved');
+      }
+    });
+
+    it('voiding a duplicate copies one rejection deterministically, whichever side is merged first', () => {
+      const one = state({ r1: claim('r1', 'uid-a', 'Two', 'rejected', T(4), 'admin1@example.com', { rev: 1 }) }, {});
+      const two = state(
+        { r2: claim('r2', 'uid-a', 'Two', 'rejected', T(3), 'admin2@example.com', { rev: 1 }), d: claim('d', 'uid-a', 'Two', 'approved', T(1), 'auto', { rev: 1 }) },
+        { two: knight('Two', 'uid-a', T(1), { claimId: 'd' }) },
+      );
+      const [m1, m2] = both(one, two);
+      expect(m1.claims.d).toEqual(m2.claims.d);
+      expect(m1.claims.d.status).toBe('rejected');
+      expect(m1.claims.d.reviewedBy).toBe('admin2@example.com');
+      expect(m1.knights.two).toEqual(m2.knights.two);
+      // A legacy rejection without a reviewer does not leave 'auto' on the voided claim.
+      const legacy = state({ r: { ...claim('r', 'uid-b', 'Leg', 'rejected', T(2)), reviewedBy: undefined, reviewedAt: undefined } }, {});
+      const dupe = state({ e: claim('e', 'uid-b', 'Leg', 'approved', T(1)) }, { leg: knight('Leg', 'uid-b', T(1), { claimId: 'e' }) });
+      for (const m of both(legacy, dupe)) {
+        expect(m.claims.e.status).toBe('rejected');
+        expect(m.claims.e.reviewedBy).toBeUndefined();
+        expect(m.knights.leg.ownerUid).toBe('');
+      }
+    });
+
+    it('merging plain JSON objects never reads prototype keys for IDs like __proto__ or constructor', () => {
+      for (const id of ['__proto__', 'constructor', 'toString']) {
+        const withTomb = JSON.parse(`{"version":1,"updatedAt":"${T(1)}","claims":{},"knights":{"${id}":{"playerId":"${id}","knightId":null,"ownerUid":"","adjust":{"schema":1},"updatedAt":"${T(1)}","history":[]}}}`);
+        const empty = JSON.parse(`{"version":1,"updatedAt":"${T(0)}","claims":{},"knights":{}}`);
+        for (const m of both(withTomb, empty)) {
+          expect(Object.prototype.hasOwnProperty.call(m.knights, id)).toBe(true);
+          expect(m.knights[id].playerId).toBe(id);
+          expect(m.knights[id].ownerUid).toBe('');
+          expect(Object.keys(m.knights)).toEqual([id]);
+        }
+      }
+    });
+
+    it('an unseen pending claim of another account turns a racing auto-approval into an admin decision', () => {
+      const oldSide = state({ p: claim('p', 'uid-alice', 'Race2', 'pending', T(1)) }, {});
+      const newSide = state({ b: claim('b', 'uid-bob', 'Race2', 'approved', T(2), 'auto', { rev: 1 }) }, { race2: knight('Race2', 'uid-bob', T(2), { claimId: 'b' }) });
+      const [m1, m2] = both(oldSide, newSide);
+      for (const m of [m1, m2]) {
+        expect(m.knights.race2.ownerUid).toBe('');
+        expect(m.claims.b.status).toBe('pending');
+        expect(m.claims.p.status).toBe('pending');
+      }
+      // Same inputs give the same result whichever order (and whenever) they are merged.
+      expect(m1.claims).toEqual(m2.claims);
+      expect(m1.knights).toEqual(m2.knights);
+    });
+
+    it('does not auto-approve while the stored state could not be read', async () => {
+      const backend = new MemoryPlayerKnightsBackend();
+      let fail = true;
+      const load = backend.load.bind(backend);
+      backend.load = async () => { if (fail) throw new Error('offline'); return load(); };
+      const store = new PlayerKnightsStore(backend, quietLogger(), { autoApprove: true });
+      const res = await store.submitClaim({ uid: 'uid-a', displayName: 'A', playerId: 'Offline', knightId: null });
+      expect(res.ok && res.data.status).toBe('pending');
+      expect(store.getApprovedKnightByUid('uid-a')).toBeNull();
+      // Once a write has reached the store, claims are approved directly again.
+      fail = false;
+      const next = await store.submitClaim({ uid: 'uid-b', displayName: 'B', playerId: 'Online', knightId: null });
+      expect(next.ok && next.data.status).toBe('approved');
+    });
+
+    it('a practice fit started for a revoked binding is not saved on the next knight of the same account', async () => {
+      const store = new PlayerKnightsStore(new MemoryPlayerKnightsBackend(), quietLogger(), { autoApprove: true });
+      const first = await store.submitClaim({ uid: 'uid-a', displayName: 'A', playerId: 'FitA', knightId: null });
+      await store.setPracticeEnabled({ uid: 'uid-a', enabled: true });
+      const generation = store.getApprovedKnightByUid('uid-a')!.practice!.generation;
+      await store.revokeClaim({ claimId: first.ok ? first.data.id : '', adminEmail: 'admin@example.com' });
+      expect((await store.submitClaim({ uid: 'uid-a', displayName: 'A', playerId: 'FitB', knightId: null })).ok).toBe(true);
+      await store.setPracticeEnabled({ uid: 'uid-a', enabled: true });
+      const late = await store.savePracticeRun({
+        uid: 'uid-a', generation,
+        run: { ranAt: T(9), games: 5, decisions: 5, heldN: 1, heldCurrent: 0, heldNew: 1, changed: true, changes: [] },
+        layer: { roles: { merlin: { merlinNormalVote: 0 } } },
+      });
+      expect(late.ok).toBe(false);
+      expect(store.getApprovedKnightByUid('uid-a')?.practice?.layer).toBeUndefined();
+    });
+
+    it('player IDs such as __proto__ and constructor are stored, persisted and merged like any other ID', async () => {
+      const backend = new MemoryPlayerKnightsBackend();
+      const store = new PlayerKnightsStore(backend, quietLogger(), { autoApprove: true });
+      const ids = ['__proto__', 'constructor', 'toString'];
+      for (const [i, playerId] of ids.entries()) {
+        const res = await store.submitClaim({ uid: `uid-${i}`, displayName: `p${i}`, playerId, knightId: null });
+        expect(res.ok && res.data.status).toBe('approved');
+        expect(store.getApprovedKnightByUid(`uid-${i}`)?.playerId).toBe(playerId);
+        expect(store.getKnightByPlayerId(playerId)?.ownerUid).toBe(`uid-${i}`);
+      }
+      expect(store.getPublicPayload(new Set()).knights.map((k) => k.playerId).sort()).toEqual([...ids].sort());
+      const reloaded = new PlayerKnightsStore(backend, quietLogger(), { autoApprove: true });
+      await reloaded.ready();
+      for (const [i, playerId] of ids.entries()) expect(reloaded.getKnightByPlayerId(playerId)?.ownerUid).toBe(`uid-${i}`);
+      const merged = mergePlayerKnightsStates(JSON.parse(JSON.stringify(store.getState())), reloaded.getState());
+      expect(buildPublicKnightsPayload(merged).knights).toHaveLength(3);
+      // A claim ID that looks like a prototype key is just "not found".
+      expect((await store.revokeClaim({ claimId: '__proto__', adminEmail: 'admin@example.com' })).ok).toBe(false);
+      expect((await store.reviewClaim({ claimId: 'constructor', decision: 'approved', adminEmail: 'admin@example.com' })).ok).toBe(false);
+    });
   });
 });

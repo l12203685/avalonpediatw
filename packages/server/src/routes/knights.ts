@@ -6,7 +6,7 @@
  *   - `GET  /api/knights/knobs`               公開：白名單開關清單與預設值
  *   - `GET  /api/knights/fidelity`            公開：查詢指定玩家 ID／騎士的逐動作精準度（`docs/ai/gap/knight_fidelity.json`）
  *   - `GET  /api/knights/me`                  需登入：回傳自己的認領狀態、已核准騎士（第 1 層＋第 2 層＋改動紀錄＋精準度）、官方騎士清單與是否為站長
- *   - `POST /api/knights/claim`               需登入：送出「這個 ID 是我」認領申請（進入 pending，待站長逐筆核准）
+ *   - `POST /api/knights/claim`               需登入：送出「這個 ID 是我」認領申請（預設沒有衝突就直接核准；有衝突的進入 pending 等站長）
  *   - `POST /api/knights/me/adjust/validate`  需登入：檢查並預覽「用你自己的 AI 調整」貼回的 JSON（不寫入）
  *   - `PUT  /api/knights/me/adjust`           需登入且已核准：儲存第 2 層白名單調整與改動紀錄（含私人回饋）
  *   - `PUT  /api/knights/me/practice`         需登入且已核准：打開／關掉「用我的練習局訓練我的 AI騎士」（預設關；關掉＝清掉練習層）
@@ -29,6 +29,7 @@
  *   - `POST /api/knights/me/own-practice/:id/mark` 需登入：不一樣的那一步標「AI 說得對」或「我是對的（附原因）」（寫進練習回報、只當驗證）
  *   - `GET  /api/knights/admin/claims`        限站長：列出全部認領申請（pending 優先）
  *   - `POST /api/knights/admin/claims/:id/review` 限站長：逐筆核准（approved）或退回（rejected）
+ *   - `POST /api/knights/admin/claims/:id/revoke` 限站長：撤銷已核准的認領（騎士解除綁定、調整清掉）
  */
 
 import { Router, type IRouter, type Request, type Response } from 'express';
@@ -825,6 +826,24 @@ export function createKnightsRouter(deps: KnightsRouterDeps = {}): IRouter {
     });
     if (!result.ok) {
       const status = result.code === 'not_found' ? 404 : result.code === 'already_reviewed' || result.code === 'already_claimed' || result.code === 'user_already_has_knight' ? 409 : 400;
+      res.status(status).json({ error: result.error, code: result.code });
+      return;
+    }
+    res.json({ claim: result.data });
+  });
+
+  // ── POST /api/knights/admin/claims/:claimId/revoke ──────────────────
+  router.post('/admin/claims/:claimId/revoke', writeLimiter, async (req: Request, res: Response) => {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    const body = (req.body ?? {}) as { reason?: unknown };
+    const result = await getStore().revokeClaim({
+      claimId: req.params.claimId,
+      adminEmail: admin.adminEmail,
+      reason: typeof body.reason === 'string' ? body.reason : undefined,
+    });
+    if (!result.ok) {
+      const status = result.code === 'not_found' ? 404 : result.code === 'not_approved' ? 409 : 400;
       res.status(status).json({ error: result.error, code: result.code });
       return;
     }

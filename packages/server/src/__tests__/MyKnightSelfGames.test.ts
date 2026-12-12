@@ -101,7 +101,7 @@ class MemorySink {
 }
 
 function setup(opts: Partial<MyKnightSelfDeps> = {}) {
-  const store = new PlayerKnightsStore(new MemoryPlayerKnightsBackend());
+  const store = new PlayerKnightsStore(new MemoryPlayerKnightsBackend(), undefined, { autoApprove: false });
   const sheets = new FakeHistorySheets();
   const clock = { now: T0 };
   const history = new PracticeHistoryStore(sheets, KEY, { now: () => clock.now });
