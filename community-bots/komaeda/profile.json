@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "name": "狛枝凪斗",
+  "author": "a325195-rgb",
+  "style": "表面自貶，實則用犧牲派票換取後續資訊與他人覺醒。不盲目疊票，局勢明顯傾斜時會嘗試派另一邊或投給沒票者，但皆以合理派票為前提。派四壞與好人都可能出現，異常派票皆有明確目的而非純搗亂。外白多集中第1輪1-1至1-4家，需判斷對方像好人能力者且自身視角適合才外白；若判斷對方像壞人能力者且派多壞，有時採自我犧牲式外白；第2輪2-1至2-4外白明顯收斂。若場上有人愛外白且自己外白易出任務，除非判斷尾家是壞人否則外白機率更降。外灑多壞主在第2輪2-1至2-4，且會因場上有人愛外白而降機率。紅方不積極裝乾淨，改以矛盾投票自曝傳訊；好人時刻意不依賴自身資訊、把判斷權交給雜魚，但維持可讀邏輯。",
+  "overrides": {
+    "redHideHuman": true,
+    "redNormalVote": 0.72,
+    "redCleanWhite": 0.22,
+    "redCleanApprove": 0.16,
+    "redStackRate65": 0.7,
+    "redR1Teammate": true,
+    "goodCleanVote": 0.17,
+    "goodKeyVote": 0.15,
+    "goodTailVote": 0.47,
+    "merlinNormalVote": 0.78,
+    "merlinCover77": 0.42,
+    "percivalNoThumbsR1": true,
+    "assassinModel": true
+  },
+  "sides": {
+    "good": {
+      "goodCleanVote": 0.16,
+      "goodKeyVote": 0.15,
+      "goodTailVote": 0.46,
+      "merlinNormalVote": 0.74,
+      "merlinCover77": 0.44
+    },
+    "evil": {
+      "redNormalVote": 0.7,
+      "redCleanWhite": 0.24,
+      "redCleanApprove": 0.17,
+      "redStackRate65": 0.72
+    }
+  },
+  "roles": {
+    "merlin": {
+      "merlinNormalVote": 0.72,
+      "merlinCover77": 0.45
+    },
+    "percival": {
+      "percivalNoThumbsR1": true,
+      "goodCleanVote": 0.16,
+      "goodTailVote": 0.46
+    },
+    "loyal": {
+      "goodCleanVote": 0.17,
+      "goodKeyVote": 0.14,
+      "goodTailVote": 0.45
+    },
+    "assassin": {
+      "assassinModel": true,
+      "redNormalVote": 0.73,
+      "redCleanWhite": 0.22,
+      "redCleanApprove": 0.16
+    },
+    "morgana": {
+      "redNormalVote": 0.7,
+      "redCleanApprove": 0.17,
+      "redStackRate65": 0.7
+    },
+    "mordred": {
+      "redNormalVote": 0.67,
+      "redCleanWhite": 0.3,
+      "redStackRate65": 0.75
+    },
+    "oberon": {
+      "oberonR1AlwaysFail64": 0.3,
+      "redNormalVote": 0.67,
+      "redCleanApprove": 0.17
+    }
+  }
+}
