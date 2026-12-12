@@ -375,10 +375,7 @@ export default function RoomPage(): JSX.Element {
         {timedOut ? (
           <>
             <p className="text-red-400 font-semibold">
-              連線逾時 — 伺服器未回應房間資料
-            </p>
-            <p className="text-sm text-gray-400">
-              可能原因：伺服器冷啟動中、網路不穩、或 WebSocket 連線失敗
+              連線逾時，請重新整理再試。
             </p>
             <button
               onClick={() => { addToast('已返回首頁', 'info'); setGameState('home'); }}
@@ -1070,7 +1067,7 @@ export default function RoomPage(): JSX.Element {
           data-testid="practice-banner"
           className="relative z-10 shrink-0 flex items-center justify-between gap-2 mx-3 mt-2 rounded-lg border border-emerald-600/60 bg-emerald-950/50 px-3 py-1 text-[10px] sm:text-[11px] text-emerald-100"
         >
-          <span className="inline-flex items-center gap-1 min-w-0"><Bot size={12} className="shrink-0" /><span className="truncate">{isDuo ? '雙人瓦・不計戰績・機器人的理由在結束後公開' : tp('banner')}</span></span>
+          <span className="inline-flex items-center gap-1 min-w-0"><Bot size={12} className="shrink-0" /><span className="truncate">{isDuo ? '雙人瓦・不計戰績' : tp('banner')}</span></span>
           <button
             type="button"
             onClick={() => { if (window.confirm(isDuo && !isEndedPhase ? '確定離開這局雙人瓦？（對方可以讓百科代打你的座位）' : tp('leaveConfirm'))) leaveRoom(room.id); }}

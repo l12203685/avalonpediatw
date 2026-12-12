@@ -13,6 +13,7 @@ import {
 import { displaySeatNumber } from '../utils/seatDisplay';
 import { GitHubMark, GuestGitHubLogin, useGitHubStatus } from '../components/GitHubLogin';
 import { getStoredToken } from '../services/socket';
+import HelpLink from '../components/HelpLink';
 import { submitKnightClaim, KnightApiError } from '../services/myKnight';
 
 /**
@@ -42,7 +43,7 @@ export default function IdClaimPage(): JSX.Element {
   const [error, setError] = useState('');
   const [sent, setSent] = useState<{ main: string; others: string[]; account?: string } | null>(null);
   // 2026-12-02「用 github 帳號/信箱 來作唯一對應」：綁了 GitHub 的人可以把主 ID 同時綁到自己的帳號
-  // （POST /api/knights/claim，存在私人騎士庫、站長核准；公開貼文照舊只有 ID，不帶 GitHub 或信箱）。
+  // （POST /api/knights/claim，存在私人騎士庫、預設直接核准、有爭議的等站長；公開貼文照舊只有 ID，不帶 GitHub 或信箱）。
   const gh = useGitHubStatus();
   const [bindToAccount, setBindToAccount] = useState(true);
 
@@ -117,13 +118,11 @@ export default function IdClaimPage(): JSX.Element {
         <UserCheck size={22} className="text-emerald-400" /> ID 認領
       </h1>
       <p className="mt-1 text-sm leading-relaxed text-zinc-300">
-        紀錄裡同一個人用過好幾個 ID（慣用暱稱、一次性的玩笑名字）？選出你的主 ID 和其他 ID，管理者核准後，
-        其他 ID 的戰績會併到主 ID。
+        用過好幾個 ID？管理者核准後，其他 ID 的戰績會併到你的主 ID。 <HelpLink anchor="help-id-claim" />
       </p>
 
       <div className="mt-3 space-y-1 rounded-lg border border-sky-800/70 bg-sky-950/60 p-3 text-xs leading-relaxed text-sky-100" data-testid="id-claim-notice">
-        <p className="flex items-start gap-1.5"><Info size={14} className="mt-0.5 flex-shrink-0" /><span><b>不用登入。</b>送出的內容會<b>公開</b>貼到 LINE 群組和 DC「同步閒聊」（群組成員都看得到）；也可以直接在 LINE／DC 打「/認領 主ID 其他ID」。</span></p>
-        <p className="pl-5">管理者核准前不會改任何資料；核准後在<b>下一次每日資料更新</b>生效，不核准會在那則回覆原因。</p>
+        <p className="flex items-start gap-1.5"><Info size={14} className="mt-0.5 flex-shrink-0" /><span><b>不用登入。</b>送出後會<b>公開</b>貼到 LINE／DC 群組；核准後在下次每日更新生效。</span></p>
         <p className="pl-5">
           <a href={SYNC_CHANNEL_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 text-sky-300 underline-offset-2 hover:underline">
             到 DC 同步閒聊看認領進度 <ExternalLink size={11} />
@@ -136,7 +135,7 @@ export default function IdClaimPage(): JSX.Element {
           <CheckCircle2 size={18} className="mt-0.5 flex-shrink-0 text-emerald-400" />
           <div className="min-w-0">
             <p className="font-semibold">已送出：{sent.main} ← {sent.others.join('、')}</p>
-            <p className="mt-0.5 text-xs text-emerald-200/90">管理者核准後，會在下一次每日資料更新生效。還有別的 ID 可以再送一筆。</p>
+            <p className="mt-0.5 text-xs text-emerald-200/90">等管理者核准，下次每日更新生效。還有別的 ID 可以再送一筆。</p>
             {sent.account && <p className="mt-0.5 text-xs text-emerald-200/90" data-testid="id-claim-account-result">{sent.account}</p>}
           </div>
           <button type="button" onClick={() => setSent(null)} aria-label="關閉" className="ml-auto text-emerald-300 hover:text-white"><X size={16} /></button>
@@ -149,7 +148,7 @@ export default function IdClaimPage(): JSX.Element {
       {load.state === 'failed' && (
         <p className="mt-3 flex items-start gap-1.5 rounded-lg border border-amber-700/70 bg-amber-950/60 p-3 text-xs leading-relaxed text-amber-100" data-testid="id-claim-data-failed">
           <AlertTriangle size={14} className="mt-0.5 flex-shrink-0" />
-          <span>對局資料暫時載入不到，看不到場數與對局。仍然可以直接輸入 ID 送出（名字要跟紀錄裡寫的一樣），管理者會再核對。</span>
+          <span>對局資料暫時讀不到，仍可直接輸入 ID 送出（名字要跟紀錄一樣）。</span>
         </p>
       )}
 
@@ -218,14 +217,14 @@ export default function IdClaimPage(): JSX.Element {
 
       {/* 訪客：先用 GitHub 登入，主 ID 就能同時綁到自己的帳號（站長 2026-12-02「網站哪邊有用 github 登入?」） */}
       <div className="mt-3">
-        <GuestGitHubLogin testId="id-claim-github-login" hint="不登入也能送認領；用 GitHub 登入後，主 ID 可以同時綁到你的帳號。" />
+        <GuestGitHubLogin testId="id-claim-github-login" hint="登入 GitHub 可同時把主 ID 綁到帳號。" />
       </div>
       {gh.linked && gh.login && (
         <label className="mt-3 flex items-start gap-2 rounded-lg border border-zinc-700 bg-zinc-900/70 p-3 text-xs leading-relaxed text-zinc-300" data-testid="id-claim-bind-account">
           <input type="checkbox" checked={bindToAccount} onChange={(e) => setBindToAccount(e.target.checked)} className="mt-0.5" />
           <span>
             <span className="inline-flex items-center gap-1 font-semibold text-zinc-100"><GitHubMark size={12} />同時把主 ID 綁到我的帳號（GitHub @{gh.login}）</span>
-            <br />私下存在站上帳號庫、通常送出就生效（有爭議的由站長確認）；公開貼文只有 ID，不會出現你的 GitHub 或信箱。
+            <br />公開貼文只有 ID，不含你的 GitHub 或信箱。
           </span>
         </label>
       )}

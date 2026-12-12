@@ -1,15 +1,15 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-12T10:07:33.669Z",
+  "generatedAt": "2026-12-12T12:21:33.373Z",
   "seed": "arena-v-c5ff368adc06",
-  "games": 370000,
+  "games": 481200,
   "sizes": [
     10
   ],
   "reference": "baike",
   "method": "1 位風格騎士對 9 位 AI騎士_百科：151,200 種配置（角色坐哪一家）× 10 個座位，每一局都有一局「同樣的牌、同樣的亂數、10 位全是 AI騎士_百科」的對照。分數 = 騎士那一邊比對照多贏的機率換成 Elo 尺度（AI騎士_百科 = 1500；+100 分 ≈ 一整邊換成它時勝算 ×1.78），區間 = 95% 信賴區間。騎士新加入或改過才重跑（每位 20,000 局，10 個座位輪流坐）；只有引擎改了、騎士沒改時跑一半。",
   "baseRedWin": {
-    "10": 0.566
+    "10": 0.652
   },
   "bots": [
     {
@@ -1455,15 +1455,15 @@
           "high": 1500
         }
       },
-      "seats": 400000,
-      "games": 40000,
+      "seats": 1512000,
+      "games": 151200,
       "red": {
-        "seats": 160000,
-        "winRate": 0.566
+        "seats": 604800,
+        "winRate": 0.652
       },
       "blue": {
-        "seats": 240000,
-        "winRate": 0.434
+        "seats": 907200,
+        "winRate": 0.348
       },
       "assassin": {
         "tries": 0,
@@ -9810,7 +9810,7 @@
     "mode": "lean",
     "engineHash": "c5ff368adc06",
     "reference": {
-      "games": 40000,
+      "games": 151200,
       "total": 151200
     },
     "sweep": {
@@ -9830,7 +9830,7 @@
       "fullDay": 151200,
       "pct": 19.8
     },
-    "remainingGames": 111200
+    "remainingGames": 0
   },
   "allKnights": {
     "date": "2026-12-12",
@@ -10204,13 +10204,13 @@
   "daily": {
     "date": "2026-12-12",
     "kind": "daily",
-    "gamesToday": 1039997,
-    "runsToday": 13,
-    "gamesTotal": 11173164,
-    "shards": 8,
+    "gamesToday": 1151197,
+    "runsToday": 14,
+    "gamesTotal": 11284364,
+    "shards": 6,
     "missingGames": 0,
-    "gamesPerSecPerRunner": 3.22,
-    "slowestShardSec": 8277.6
+    "gamesPerSecPerRunner": 3.29,
+    "slowestShardSec": 7947.6
   },
   "trend": {
     "dates": [

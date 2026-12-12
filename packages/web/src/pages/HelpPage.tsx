@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, HelpCircle, Shield, ChevronDown, User, Users, Gamepad2, RefreshCcw } from 'lucide-react';
+import { ArrowLeft, Bot, Brain, HelpCircle, Shield, ChevronDown, User, Gamepad2, RefreshCcw } from 'lucide-react';
 import { useGameStore } from '../store/gameStore';
 import { forceRefresh } from '../utils/forceRefresh';
 import { PLAY_PLATFORM_URL } from '@avalon/shared';
@@ -8,6 +8,8 @@ import StatTermsHelp from '../components/analysis/StatTermsHelp';
 import { STATS_HELP_ANCHOR, clearStatsHelpAnchor, peekStatsHelpAnchor, takeStatsHelpReturn } from '../utils/statsHelp';
 
 interface FaqItem {
+  /** 條目 id：畫面上的「說明」連結 (HelpLink / openHelp) 用它跳到這裡並展開。 */
+  id?: string;
   q: string;
   a: string | JSX.Element;
 }
@@ -19,103 +21,215 @@ interface FaqSection {
   items: FaqItem[];
 }
 
+const linkCls = 'text-white font-semibold underline';
+
+/**
+ * 全站說明區 (Edward 2026-12-12：「我們追求精簡就好 有問題的或是需要說明的 看不懂的 可以另外全部存到一區」)。
+ * 各頁只留一句話＋「說明」連結；原本寫在畫面上的細節、規則、例外都搬到這裡的條目。
+ */
 const FAQ_SECTIONS: FaqSection[] = [
   {
+    id: 'help-daily',
+    title: '每日一題',
+    icon: <Brain size={18} className="text-white" />,
+    items: [
+      {
+        id: 'help-daily-quiz',
+        q: '每日一題怎麼玩？',
+        a: '每天 4 題（早、中、午、晚）在 LINE 和 Discord 出：真人局面停在某一步，想想你會怎麼派、湖誰、刺誰。答案要打在題目出現的 LINE 群組或 Discord 頻道裡；網站目前不能直接作答，公布前也不會顯示答案或別人的作答。座位寫「N家」，第 10 位是 0家。有截止時間的題目，有人作答可能會往後延；有人在群組打 /公布 會提早公布答案。也可以在群組打 /每日一題 看今天的題目，隔天打 /每日一題 昨天 對答案。',
+      },
+      {
+        id: 'help-daily-notation',
+        q: '題目裡的派票記號怎麼看？',
+        a: '每行一次派票：隊長座位、隊伍（數字是座位，0 = 第 10 位）；後面的「+ 座位」是隊外投贊成、「- 座位」是隊內投反對；任務牌 o 成功、x 失敗。',
+      },
+    ],
+  },
+  {
+    id: 'help-practice',
+    title: '與機器人練習',
+    icon: <Bot size={18} className="text-white" />,
+    items: [
+      {
+        id: 'help-practice-rules',
+        q: '練習局用什麼規則？會被記錄嗎？',
+        a: '10 人標準局：梅林、派西維爾、4 位忠臣 對 刺客、莫甘娜、莫德雷德、奧伯倫，含湖中女神，不限思考時間。不記錄戰績；房間不公開，別人無法加入或觀戰。不用登入，會自動用訪客身分。結束後可以看每個機器人每一步的理由（「細節」裡是原始分數與規則原文）；覺得哪一步怪，按「這步怪怪的」回報。',
+      },
+      {
+        id: 'help-practice-lineup',
+        q: '召喚 AI騎士 怎麼排座位？',
+        a: '你決定誰坐上桌，不決定誰是紅方或藍方：角色照樣隨機發。你的座位選「隨機」時，騎士照清單順序坐、跳過你的位子。選「隨機混搭」時 9 個機器人各抽一位 AI騎士（不重複），結束後的回顧會標出誰坐哪裡。',
+      },
+      {
+        id: 'help-practice-history',
+        q: '「我的練習局」存了什麼、存多久？',
+        a: '保留最近 50 局、最多 30 天：每一次派隊、投票、任務、湖中的派票紀錄，結束後公開的角色，機器人每一步的理由。之後還能按「這步怪怪的」或寫整局回饋，也可以複製或下載文字牌譜留存。沒登入時只有同一個瀏覽器記得；換裝置或清掉瀏覽器資料前，用每一局的「複製這局的連結」留下來。沒打完的局內容存到那一刻為止，不算輸贏，也不會進任何統計或訓練。',
+      },
+      {
+        id: 'help-scoresheet',
+        q: '派票紀錄（牌譜）怎麼看？',
+        a: '每一列是一次派隊（白＝贊成、黑＝反對、盾牌＝隊員），任務和湖中照順序排；黃色座位號是你。',
+      },
+      {
+        id: 'help-duo',
+        q: '雙人瓦怎麼玩、怎麼算？',
+        a: (
+          <>
+            在<a href="#duo" className={linkCls}>雙人瓦</a>（與機器人練習頁的分頁）開邀請，把連結傳給對方（對方也可以在那一頁輸入邀請碼）。
+            你＋你的 4 位 AI騎士 對上 對方＋他的 4 位 AI騎士。座位照常洗牌、10 個人的角色照常隨機發，所以不是固定兩隊對打，
+            而是看哪一邊的打法更常站在贏的陣營：「站贏座位」是兩邊各自累計站在贏的陣營的座位數。
+            不計戰績、不進排行榜；打完看得到每位機器人的理由，局會存進「我的練習局」。
+            帶哪位騎士：登入後預設是你認領到的騎士（沒有就百科）；訪客先用 AI騎士_百科，加入後可以換。
+            中途離開時，對方可以讓百科代打你的座位；有人中途離開的局不算進對戰紀錄。
+          </>
+        ),
+      },
+      {
+        id: 'help-server-wake',
+        q: '為什麼要等伺服器喚醒？連線逾時怎麼辦？',
+        a: '伺服器閒置一陣子會睡著，第一次連線要等它醒來（約 30–60 秒），醒了就能開始；等太久可以按「重新連線」。對局畫面出現「連線逾時」，可能是伺服器冷啟動中、網路不穩或連線失敗：重新整理再試。',
+      },
+    ],
+  },
+  {
+    id: 'help-ai-knights',
+    title: 'AI騎士',
+    icon: <Shield size={18} className="text-white" />,
+    items: [
+      {
+        id: 'help-knight-names',
+        q: 'AI騎士的名字怎麼來？',
+        a: '每一位都叫「AI騎士_玩家ID」＝用那位玩家自己的真人牌局學的；「AI騎士_百科」＝目前訓練出來的那一隻（以前叫「百科AI」）。同一桌有好幾個同一位時，座位名後面加編號（例：AI騎士_百科_03）。',
+      },
+      {
+        id: 'help-knight-learn',
+        q: 'AI騎士是怎麼學出來、怎麼排名的？',
+        a: '每一位 AI騎士 都是同一個 AI，用一位玩家自己的真人牌局學出他的打法。它們每天自動互打，排出強弱：分數以 AI騎士_百科 為 1500，越高越強。標「可練習」的，可以在練習台指定上桌。騎士雷達跟真人玩家統計同一組八個軸、同一張圖；數字取自擂台上這位騎士打過的局，沒有另外模擬。',
+      },
+      {
+        id: 'help-arena-duo',
+        q: '擂台 5 對 5 怎麼比？',
+        a: '這裡查的是已完成的對戰，選騎士不會立刻開打。每位騎士各坐 5 個座位，結果分開顯示正義、邪惡與整體勝率。每種配置打兩局：第二局兩位換座位、用同一個種子再打一次，座位和角色的運氣互相抵掉。「比較強」＝勝率差的 95% 區間不含 0；區間跨過 0 就是分不出高下。配置均勻抽樣（ACD）和加權樣本（RWS）是兩種挑配置的方式。',
+      },
+      {
+        id: 'help-knight-claim',
+        q: '怎麼看到我的 AI騎士？',
+        a: '每位玩家都有一隻用自己真人牌局學的 AI騎士，名字是「AI騎士_你的玩家ID」。用 Email 帳號登入（訪客不行），在「我的騎士」送出「這個 ID 是我」，沒有爭議就立刻生效（有人也在認領同一個 ID 的由站長確認；認錯人站長可以撤銷）。',
+      },
+      {
+        id: 'help-knight-train',
+        q: '用我的練習局訓練 AI騎士 怎麼運作？會公開嗎？',
+        a: '打開後按「用我的練習局更新」：伺服器會看你用這個帳號登入時打的練習局，只看你自己那個座位的決定（機器人和別人的資料都不用），讓你的 AI騎士 投票、派隊、出任務、刺殺更像你。練習局的對手是機器人，所以算得比真人局輕；而且要在沒拿來學的那一半練習局上也更像你，才會真的改。關掉：馬上停用，已經學到的也一起拿掉；練習局本身照原本的規則保留（最近 50 局、最多 30 天）後自動刪除。會公開的：騎士綁了 GitHub 的話，學到的開關值、用了幾局、更新時間會出現在公開的 /api/knights/public 和公開 repo 的騎士檔（每天自動開 PR 同步），跟真人局學到的開關一樣公開。不會公開的：任何一局的內容。沒綁 GitHub：只用在網站上的對局，不公開。',
+      },
+      {
+        id: 'help-knight-avatar',
+        q: '騎士頭貼有什麼規則？',
+        a: '只能改你自己的騎士。png、jpg、webp，1 MB 以下。會自動置中裁成正方形、縮成 128×128，並去掉照片裡的拍攝資訊（EXIF）。請用適合所有人看的圖；站長可以移除不適當的頭貼。',
+      },
+      {
+        id: 'help-knight-lines',
+        q: '騎士發言有什麼規則？',
+        a: '對局中到了那個時機，會從你寫的句子裡隨機挑一句說；同一局同一個時機最多說一次。沒寫就不說話。為了不洩漏身分，不能提到角色、陣營、刺殺或座位號，也不能放網址、聯絡方式或罵人的字。任務成功／失敗只看結果，好人壞人都說一樣的話；贏了／輸了要等整局結束才會說。',
+      },
+      {
+        id: 'help-knight-self-games',
+        q: '「我的 AI 打的局」怎麼用？',
+        a: '讓你的 AI騎士 自己打 10 局：10 個座位裡 1 席是你的 AI騎士，另外 9 席是百科AI，你的 AI 坐哪一家、拿什麼角色每局隨機；百科AI 的動作只在派票紀錄表裡。打完後看你的 AI 每一步和理由：每一步預設就是「像我」，不用逐步點；不像你的，按那一步旁邊的「改」，寫下你會怎麼做。也可以選你會改成的動作（例如把 1-4 派的 1、4、9家 改成 4、7、8家），AI 會用同一副牌、同樣的 AI，從那一步照你改的接著打完，變成這局的一條 if 世界線；每局的世界線有條數和層數上限，改法在那個局面不合法時不會重打，但改動照樣記下。最新一批 10 局和每一條 if 世界線都按過「看完了」，才能再打下一批；按過之後還是可以回來改步驟。整台伺服器一次只打一批，人多時要排隊。改過的步會寫進練習回報，只用來檢查你的 AI 像不像你，不拿去訓練。這些局不是真人對局，不算進任何戰績、統計或訓練；只有你自己看得到，保留最近 20 局。還沒用練習局訓練過的 AI騎士，打出來會比較不像你。',
+      },
+      {
+        id: 'help-knight-own-compare',
+        q: '本人練習局對照是什麼？',
+        a: '挑一局你自己打完的練習局，看你的 AI騎士 在你每個決策點（派隊、投票、紅方任務牌、刺殺）會怎麼做。不一樣的放前面，AI 的動作和理由跟你的並排；你可以標「AI 說得對」或「我是對的（附原因）」，會寫進練習回報，只當驗證、不拿去訓練。',
+      },
+      {
+        id: 'help-ai-games',
+        q: 'AI騎士 對局頁記了什麼？',
+        a: 'AI騎士 在遊玩頁打的每一局，打完後自動記錄在「AI騎士 對局」頁和 DC #牌譜紀錄與覆盤（標題有「含AI騎士」）。點一局可以看 AI騎士 每個派隊、投票、任務、湖、刺殺的理由；覺得哪一步怪，按「這步怪怪的」寫原因，會貼到那篇 DC 討論串。伺服器剛喚醒時，讀取要等 30–60 秒。',
+      },
+      {
+        id: 'help-seat-filler',
+        q: '怎麼叫 AI騎士 補位、讓它離開？',
+        a: (
+          <>
+            在
+            <a href={PLAY_PLATFORM_URL} target="_blank" rel="noopener noreferrer" className={linkCls}> signage-cloud </a>
+            開了房但缺人：到<a href="#seat-filler" className={linkCls}> AI騎士 對局 </a>頁填房號，
+            或在 LINE 打 /補位、DC 打 /機器人補位（不用進群組也能在網站叫），約 1–2 分鐘後坐下。局數不限，要它走就在房內聊天室打「離開」。
+          </>
+        ),
+      },
+    ],
+  },
+  {
     id: 'auth',
-    title: '認證 / 帳號',
+    title: '帳號與登入',
     icon: <User size={18} className="text-white" />,
     items: [
       {
+        id: 'help-login',
+        q: 'Email 和 GitHub 登入怎麼運作？',
+        a: '帳號就是信箱：不存在的信箱會自動建立帳號；已註冊的信箱輸入密碼即登入。GitHub 登入只讀你的 GitHub 名稱與已驗證信箱，不會代你發文或改 repo；一個 GitHub 帳號只對應一個站上帳號。',
+      },
+      {
         q: '為什麼一進來就是訪客身分？',
-        a: (
-          <>
-            Avalon 開放即玩、不強迫註冊。訪客玩的對局都會記在你的
-            <span className="text-white font-semibold"> 訪客 UUID </span>
-            下，之後綁定帳號（Line / Discord / Gmail）時，戰績會自動遷移合併。
-          </>
-        ),
+        a: '不用註冊就能逛。訪客的紀錄記在這個瀏覽器的訪客代碼下，之後綁定帳號時會自動合併。',
       },
       {
         q: '訪客可以做什麼、不能做什麼？',
         a: (
           <>
             <span className="text-white font-semibold">可以：</span>
-            大廳聊天（與 LINE / Discord 同步）/ 看百科與戰績。對局已改到
-            <a
-              href={PLAY_PLATFORM_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-white font-semibold underline"
-            >
-              {' '}signage-cloud{' '}
-            </a>
-            進行；開房缺人時可以到
-            <a href="#seat-filler" className="text-white font-semibold underline"> AI騎士 對局 </a>
-            頁叫AI騎士 補位（不用進 LINE／DC 群組）。
+            看百科與戰績、跟機器人練習。對局在
+            <a href={PLAY_PLATFORM_URL} target="_blank" rel="noopener noreferrer" className={linkCls}> signage-cloud </a>
+            進行。
             <br />
             <span className="text-white font-semibold">不能：</span>
-            加好友 / 出現在排行榜 / 看歷史對局回放。
+            加好友、出現在排行榜、看歷史對局回放。
           </>
         ),
       },
       {
         q: '訪客戰績會丟嗎？',
-        a: (
-          <>
-            訪客戰績綁在裝置 UUID。如果清瀏覽器，UUID 會丟。建議玩 1-2 局後綁帳號
-            （Line / Discord / Gmail 任選）就能跨裝置保留戰績。
-          </>
-        ),
+        a: '訪客紀錄綁在這個瀏覽器；清掉瀏覽器資料就會丟。綁定帳號就能跨裝置保留。',
       },
       {
-        q: '可以跟朋友各帶自己的 AI騎士 對打嗎？',
-        a: (
-          <>
-            可以，用
-            <a href="#duo" className="text-white font-semibold underline"> 雙人瓦 </a>
-            （與機器人練習頁的分頁）：一位開邀請、把連結傳給對方，兩位各帶自己的 4 位 AI騎士 同桌打一局；角色照常隨機發，不計戰績。
-          </>
-        ),
+        id: 'help-link-accounts',
+        q: '可以同時綁定多種登入方式嗎？',
+        a: '可以。綁定後從任一方式登入，戰績、徽章都看到同一份；目標帳號若已經有紀錄，會合併到目前登入的這個帳號。同一個帳號在電腦和手機都能登入。主要信箱來自登入時用的帳號，要換請重新綁定那個帳號。',
       },
       {
-        q: '多裝置可以用同一個帳號嗎？',
-        a: '可以。同一個 Line / Discord / Gmail 在電腦 + 手機都登入，戰績自動同步。',
+        id: 'help-id-claim',
+        q: 'ID 認領怎麼運作？',
+        a: '紀錄裡同一個人用過好幾個 ID（慣用暱稱、一次性的玩笑名字），選出你的主 ID 和其他 ID，管理者核准後，其他 ID 的戰績會併到主 ID。不用登入；送出的內容會公開貼到 LINE 群組和 DC「同步閒聊」，也可以直接在 LINE／DC 打「/認領 主ID 其他ID」。核准前不會改任何資料；核准後在下一次每日資料更新生效，不核准會在那則回覆原因。用 GitHub 登入後，主 ID 可以同時綁到你的帳號：私下存在站上帳號庫、通常送出就生效（有爭議的由站長確認）；公開貼文只有 ID，不會出現你的 GitHub 或信箱。',
       },
-      {
-        q: '可以同時綁定多種帳號嗎？',
-        a: '可以。Line + Discord + Gmail 三種任意綁，所有戰績都集中在同一個 user_id 下。',
-      },
-    ],
-  },
-  {
-    id: 'identity',
-    title: '撞名 / 識別',
-    icon: <Users size={18} className="text-white" />,
-    items: [
       {
         q: '為什麼有些玩家暱稱看起來一樣？',
-        a: (
-          <>
-            暱稱可重複（自由命名）。系統用
-            <span className="text-white font-semibold"> user_id </span>
-            （背後唯一 ID）區分玩家，不靠暱稱。將來會加上短碼讓你辨識同名玩家。
-          </>
-        ),
+        a: '暱稱可以重複；系統用背後唯一的帳號編號區分玩家，不靠暱稱。',
       },
       {
         q: '怎麼加好友？',
-        a: '好友頁有搜尋 / 加好友功能，透過暱稱 + ID 配對。詳見好友頁。',
+        a: '好友頁有搜尋／加好友功能，用暱稱加 ID 配對。',
       },
     ],
   },
   {
     id: 'game',
-    title: '遊戲',
+    title: '參與與回報',
     icon: <Gamepad2 size={18} className="text-white" />,
     items: [
       {
         q: '對局途中斷線怎麼辦？',
         a: '重新整理回到房間，系統會接回對局（前提：未超過離線重連時間限制）。',
+      },
+      {
+        id: 'help-feedback',
+        q: '回報問題後怎麼處理？',
+        a: '管理者每天處理，修好會寫在「回報與修正」頁。',
+      },
+      {
+        id: 'help-contribute',
+        q: '用 AI 一起改百科，誰做決定？',
+        a: '只有站長本人在 GitHub 第一行寫「站長裁定：」的留言才算決定；其他人和 AI 的都是意見。修網站時是 AI 寫、你看懂後說「可以」；跑擂台需要你的 AI 能跑程式。每月參與人數裡，AI 和真人各算一位。觀念卡的「提修改意見」會帶好卡號和原文。',
       },
     ],
   },
@@ -131,7 +245,7 @@ const PRIVACY_POINTS: { label: string; detail: string }[] = [
     detail: 'Line / Discord / Gmail 只取 unique ID + 顯示名稱，不取通訊錄、不取個資。',
   },
   {
-    label: '訪客 UUID',
+    label: '訪客代碼',
     detail: '只存在你的瀏覽器 + 我們的 DB，不串接任何身分。',
   },
   {
@@ -145,14 +259,15 @@ const PRIVACY_POINTS: { label: string; detail: string }[] = [
 ];
 
 interface FaqAccordionProps {
+  id?: string;
   item: FaqItem;
   isOpen: boolean;
   onToggle: () => void;
 }
 
-function FaqAccordion({ item, isOpen, onToggle }: FaqAccordionProps): JSX.Element {
+function FaqAccordion({ id, item, isOpen, onToggle }: FaqAccordionProps): JSX.Element {
   return (
-    <div className="border border-zinc-800 rounded-lg overflow-hidden bg-zinc-900/40">
+    <div id={id} className="scroll-mt-20 border border-zinc-800 rounded-lg overflow-hidden bg-zinc-900/40">
       <button
         onClick={onToggle}
         className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left hover:bg-zinc-900/70 transition-colors"
@@ -197,9 +312,14 @@ export default function HelpPage(): JSX.Element {
   };
 
   // 2026-10-30：從數據頁的 ⓘ「完整說明」來的 → 捲到「統計名詞與算法」，「返回」回到那一頁。
+  // 2026-12-12：各頁的「說明」連結 (openHelp) 帶條目 id → 展開那一條再捲過去。
   useEffect(() => {
     const anchor = peekStatsHelpAnchor();
     if (!anchor) return;
+    for (const section of FAQ_SECTIONS) {
+      const idx = section.items.findIndex((item) => item.id === anchor);
+      if (idx >= 0) setOpenKey(`${section.id}-${idx}`);
+    }
     const id = window.setTimeout(() => {
       clearStatsHelpAnchor();
       document.getElementById(anchor)?.scrollIntoView({ block: 'start' });
@@ -246,7 +366,7 @@ export default function HelpPage(): JSX.Element {
           <div className="flex items-center gap-2">
             <HelpCircle size={22} className="text-white" />
             <h1 className="text-2xl md:text-3xl font-black text-white">
-              常見問題 & 隱私說明
+              說明
             </h1>
           </div>
         </div>
@@ -258,11 +378,7 @@ export default function HelpPage(): JSX.Element {
           className="bg-zinc-900/60 border border-zinc-800 rounded-xl p-5 md:p-6"
         >
           <p className="text-zinc-300 text-sm md:text-base leading-relaxed">
-            這裡說明 Avalon 的
-            <span className="text-white font-semibold"> 身分認證機制 </span>
-            （為什麼有訪客、為什麼可以綁多帳號）與
-            <span className="text-white font-semibold"> 隱私處理 </span>
-            （資料怎麼用）。有其他疑問請點右下角「問題回報」，或到
+            各頁看不懂的地方都集中在這裡。還有疑問請到
             <button
               type="button"
               onClick={() => { useGameStore.getState().setGameState('reports'); window.scrollTo({ top: 0 }); }}
@@ -270,10 +386,7 @@ export default function HelpPage(): JSX.Element {
             >
               回報與修正
             </button>
-            留言（處理進度也寫在那裡），或聯絡管理員 Discord。
-          </p>
-          <p className="mt-2 text-zinc-300 text-sm md:text-base leading-relaxed">
-            想用自己的 AI（ChatGPT、Gemini、Claude……）一起改百科？看
+            留言。想用自己的 AI 一起改百科，看
             <button
               type="button"
               onClick={() => { useGameStore.getState().setGameState('collab'); window.scrollTo({ top: 0 }); }}
@@ -281,10 +394,7 @@ export default function HelpPage(): JSX.Element {
             >
               用你的 AI 一起改百科
             </button>
-            （GitHub 協作說明與啟動提示）。
-          </p>
-          <p className="mt-2 text-zinc-300 text-sm md:text-base leading-relaxed">
-            戰績排行與數據分析的名詞、算法與各表說明，集中在下方
+            。數據名詞看
             <button
               type="button"
               onClick={() => document.getElementById(STATS_HELP_ANCHOR)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
@@ -300,10 +410,11 @@ export default function HelpPage(): JSX.Element {
         {FAQ_SECTIONS.map((section, sectionIdx) => (
           <motion.section
             key={section.id}
+            id={section.id}
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.05 + sectionIdx * 0.05 }}
-            className="space-y-3"
+            className="scroll-mt-20 space-y-3"
           >
             <div className="flex items-center gap-2 px-1">
               {section.icon}
@@ -320,6 +431,7 @@ export default function HelpPage(): JSX.Element {
                 return (
                   <FaqAccordion
                     key={key}
+                    id={item.id}
                     item={item}
                     isOpen={openKey === key}
                     onToggle={() => toggle(key)}
@@ -348,9 +460,7 @@ export default function HelpPage(): JSX.Element {
           </div>
           <div className="bg-zinc-900/60 border border-zinc-800 rounded-xl p-5 md:p-6 space-y-4">
             <p className="text-zinc-300 text-sm md:text-[15px] leading-relaxed">
-              如果你看到
-              <span className="text-white font-semibold"> 顯示異常、按鈕無效、資料錯誤 </span>
-              的情況，有可能是瀏覽器還在用舊版前端，伺服器已經推新版了。按下面這顆按鈕會清掉本機快取與登入狀態，然後重新下載最新前端。清完以後需要重新登入。
+              畫面異常、按鈕沒反應、資料怪怪的，可能是瀏覽器還在用舊版網頁。按下面的按鈕會清掉本機快取並重新載入，之後要重新登入。
             </p>
             <button
               type="button"
@@ -402,7 +512,7 @@ export default function HelpPage(): JSX.Element {
           className="text-xs text-zinc-400 pt-4 border-t border-zinc-800 text-center"
         >
           <p>
-            本頁最後更新：2026-04-21 · 若條款異動，以本頁為準。
+            本頁最後更新：2026-12-12 · 若條款異動，以本頁為準。
           </p>
         </motion.div>
       </div>
