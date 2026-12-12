@@ -82,9 +82,54 @@ Actions →「Render ops」→ `setenv`，填 `env_key`、`env_value`（或勾 `
   **同 workspace 再開第二個常駐 Free 服務就會超額**（超額後所有 Free 服務停到下個月）。
 - 部署或 Render 重啟後仍有一次 ~30–60 秒冷啟動，之後自動恢復常駐。細節見 `docs/LINE_DISCORD_SYNC.md`。
 
+## 部署方式：GitHub 建映像、Render 只拉映像（2026-12-10）
+
+Render 的 pipeline 分鐘（build 指令、從 Dockerfile 建映像都算）用完以後，Git 來源的服務每次 push 都 build 失敗，正式機停在舊版。改成：
+
+> **生效時間**：下面寫到 workflow 的部分（`build-server-image.yml` 推映像／部署 job、Render ops 的 `deploy-image`、`autodeploy-off` 選項、`status`／`logs` 各自排隊）要等 `.github/workflows` 那個 commit 合進 main 才生效。在那之前 `scripts/render_ops.py deploy-image`／`check-image`／`autodeploy-off` 只能在本機帶 `RENDER_API_KEY` 跑。
+
+1. **GitHub Actions 建映像**：`build-server-image.yml` 在 push 到 main（改到後端）或手動觸發時，用 `Dockerfile.server` 建映像、開機測 `/health`，推到 GHCR：`ghcr.io/l12203685/avalon-server:<commit sha>` 和 `:main`。映像裡用 `--build-arg` 寫進 `BUILD_HASH`（commit sha）和 `BUILD_TIMESTAMP`。每週一的排程只 build、不推、不部署（不會無故重開正式機）。repo 是公開的，Actions 不收費。
+2. **Render 拉映像**：同一個 workflow 的部署 job 先跑 `render_ops.py check-image`：服務還是 Git 來源（或拉的不是這個映像）就只在日誌寫「服務尚未切換」、job 照樣成功；已經切換才跑 `node scripts/deployGate.mjs --wait 30`，再跑 `render_ops.py deploy-image --sha <sha>`（送 `imageUrl`、等到 live、再確認 `/api/version` 等於 sha 前 12 碼），最後看 `/api/bots/status`。部署 job 和 Render ops 共用 `render-ops` 這個排隊群組、不會被新的 push 砍在半路。
+3. **網址不換**：原地把服務 `avalon-server-z6c0` 的來源換成映像，環境變數、地區（singapore）、方案都跟著服務走。
+
+站長要做一次的事：
+
+- GitHub → Packages → `avalon-server`：第一次推上去如果是 Private，改成 **Public**（Render 才拉得到，不用設 registry credential）。
+- 先跑 Actions → Render ops → `status`，看 `blueprint:` 那一行。顯示 managed by … 的話，先在 Render Dashboard 解除 Blueprint 同步（不然下次同步可能把來源改回 Git，或另外建一個服務）。
+- Render Dashboard → `avalon-server-z6c0` → **Settings → Update Source** → `ghcr.io/l12203685/avalon-server:main`。切完立刻用原網址開 `/health`，再跑一次 `status`：`source: image … (matches)`、`healthCheckPath: /health`（跑掉了要改回來）、`BUILD_HASH: not set on Render`（有設就刪掉，不然 `/api/version` 永遠對不上）。
+- Billing：確認沒有綁付款方式，或超額上限是 0（Hobby 方案分鐘用完時可能自動加購）。
+
+切換之前想先止血（每次 push 都觸發一次注定失敗的 build）：Render ops → `autodeploy-off`（`autoDeployTrigger` 改成 off）。切換以後映像服務本來就沒有 Git 自動部署。
+
+Render ops 的 `apply`、`setenv` 改完設定後的重新部署：Git 來源照舊送 `clearCache: do_not_clear`；映像來源改送最近一次成功部署的那個映像（回滾過的話就停在回滾的版本），找不到才用 `:main`，不帶 clearCache。
+
+**回滾**：Render ops → `deploy-image`，填上一個好的 commit 完整 sha（40 碼）；或 Render Dashboard → Deploys → Rollback。兩條路都不用 build。整個方案行不通時，Settings 把來源改回 Git main（要等下個月 pipeline 分鐘重置才 build 得起來，在那之前停在最後一個成功的版本）。
+
+### 部署為什麼慢（2026-12-11 查證）
+
+映像來源以後，每次部署還是要 13～15 分鐘，超過 Render 的 15 分鐘上限就 `update_failed`。時間全花在「新的 instance 起來之前」，不是程式開機：
+
+| 部署 | 新的層 | deploy_started → 新 instance 第一行 log | 開機到聽 port | 結果 |
+|---|---|---|---|---|
+| 80d9b00（dep-dcdt1b6…） | 約 20 MB（只有程式碼和 dist） | 10:30:05 → 10:42:32（12 分 27 秒） | 5 秒 | live，10:42:43 |
+| 516cfd6 重部署（dep-dcdq7al…，Render 已經有這個映像） | 0 | 07:18:02 → 07:18:22（20 秒） | 5 秒 | live，07:18:33 |
+| ba79b34（dep-dcdpvkm…） | 約 155 MB | 07:01:38 → 沒有任何 log（新 instance 的記憶體只有一個 4 MB 的點） | — | 15 分鐘後 failed |
+
+（來源：Render ops → `logs` 的 service events、記憶體、app log；deploy job 的 `render_ops.py deploy-image` 輸出。）
+
+所以：
+
+- 不是健康檢查：`/health` 在 `listen()` 之後馬上回（CI 和正式機都是開機約 5 秒就 live）。
+- 不是開機流程：Discord／LINE／Firebase 都在 5 秒內走完。
+- 是拿映像：Render 免費方案換一個 sha 就要把整個映像重新拿一次，GHCR 上沿用了多少層沒差（20 MB 新層和 155 MB 新層一樣 13～15 分鐘）；只有同一個映像重部署才快。部署多久跟著「整個映像多大」走。
+
+因此 `Dockerfile.server` 改成兩段式：build 那段裝全部依賴、編譯；正式映像只裝 `pnpm install --prod` 的依賴，拿編好的 dist，不帶 typescript／vitest／eslint／turbo，也不帶 pnpm。映像大小看 `build-server-image.yml` 的「Image size」那一步。
+
+還是太慢的話，剩下的路都要站長決定：Render 付費方案（Starter，比較快的機器、不會休眠），或換一個拉映像比較快的平台。
+
 ## 合併後端 PR 之前：部署閘門（2026-11-26）
 
-每次合併到 main、而且改到後端（`render.yaml` 的 `buildFilter`），Render 就重新部署：先開新的一台，新的起來、流量切過去，**再等 60 秒**送 `SIGTERM` 給舊的那台，舊的那台最多再活 30 秒（`maxShutdownDelaySeconds`，預設 30、最多 300）就被強制關掉。記憶體裡的對局、練習房、刺殺等指令、LINE 待送訊息都會跟著消失。
+每次合併到 main、而且改到後端（`render.yaml` 的 `buildFilter`；換成映像來源後是 `build-server-image.yml` 的 `paths`），Render 就重新部署：先開新的一台，新的起來、流量切過去，**再等 60 秒**送 `SIGTERM` 給舊的那台，舊的那台最多再活 30 秒（`maxShutdownDelaySeconds`，預設 30、最多 300）就被強制關掉。記憶體裡的對局、練習房、刺殺等指令、LINE 待送訊息都會跟著消失。
 
 所以合併前先在 repo 根目錄跑：
 

@@ -20,8 +20,13 @@
  *   - `GET  /api/knights/me/self-games`       需登入：「讓我的 AI 打 10 局」的狀態（排隊／進行中／看完門檻）與保留著的局（只有自己的；`services/myKnightSelfGames.ts`）
  *   - `POST /api/knights/me/self-games`       需登入、已核准：開始一批 10 局（背景跑；上一批每一局都按過「這局看完了」才能按）
  *   - `GET  /api/knights/me/self-games/:id`   需登入：打開自己的一局（牌譜、玩家騎士每一步與理由、改過的步、看完了沒）
- *   - `POST /api/knights/me/self-games/:id/review` 需登入：改騎士的一步（我不會這樣＋我會怎麼做，寫進練習回報、只當驗證）或撤回（回到預設的像我）
+ *   - `POST /api/knights/me/self-games/:id/review` 需登入：改騎士的一步（我不會這樣＋我會怎麼做，寫進練習回報、只當驗證）或撤回（回到預設的像我）；
+ *                                                 附上動作 → 開一條樹狀 if 世界線（從那一步換成這個動作接著打完）
  *   - `POST /api/knights/me/self-games/:id/viewed` 需登入：「這局看完了」（一局一次）
+ *   - `GET  /api/knights/me/own-practice`     需登入：本人打完的練習局與每一局的「本人練習局對照」狀況（`services/myKnightOwnPractice.ts`）
+ *   - `POST /api/knights/me/own-practice/:id/compare` 需登入、已核准：讓我的 AI騎士 對照這一局（背景跑，跟「打 10 局」同一個佇列）
+ *   - `GET  /api/knights/me/own-practice/:id` 需登入：打開一局的對照（每個決策點：我的動作、AI 的動作與理由）
+ *   - `POST /api/knights/me/own-practice/:id/mark` 需登入：不一樣的那一步標「AI 說得對」或「我是對的（附原因）」（寫進練習回報、只當驗證）
  *   - `GET  /api/knights/admin/claims`        限站長：列出全部認領申請（pending 優先）
  *   - `POST /api/knights/admin/claims/:id/review` 限站長：逐筆核准（approved）或退回（rejected）
  */
@@ -51,11 +56,13 @@ import {
   getMyKnightSelfGame,
   myKnightSelfStatus,
   markMyKnightSelfViewed,
+  myKnightBranchStatus,
   reviewMyKnightSelf,
   startMyKnightSelfBatch,
   type MyKnightSelfDeps,
 } from '../services/myKnightSelfGames';
 import { myKnightUnviewedLines, seatKey, type PracticeGameRecord } from '../practice/PracticeHistoryStore';
+import { getOwnCompare, listOwnPractice, markOwnCompare, startOwnCompare } from '../services/myKnightOwnPractice';
 import {
   getPlayerKnightsStore,
   normalizePlayerIdKey,
@@ -99,8 +106,8 @@ export interface KnightsRouterDeps {
   myKnightSelf?: Omit<MyKnightSelfDeps, 'store'>;
 }
 
-/** 「我的 AI 打的局」→ 網站看的樣子（同練習局局後回顧的資料形狀，加上改過的步、看完了沒與 if 世界線分支的位置）。 */
-export function myKnightGameView(rec: PracticeGameRecord): Record<string, unknown> {
+/** 「我的 AI 打的局」→ 網站看的樣子（同練習局局後回顧的資料形狀，加上改過的步、看完了沒與樹狀 if 世界線的分支）。 */
+export function myKnightGameView(rec: PracticeGameRecord): { trace: Record<string, unknown>; myKnight: Record<string, unknown> } {
   const info = rec.myKnight!;
   return {
     trace: {
@@ -131,7 +138,7 @@ export function myKnightGameView(rec: PracticeGameRecord): Record<string, unknow
       // 改過的步（沒有的步 = 預設「像我」）、「這局看完了」的時間。
       reviews: info.reviews,
       ...(info.viewedAt ? { viewedAt: info.viewedAt } : {}),
-      // 樹狀 if 世界線（下一張 PR）：分支的牌譜、步驟、改過的步、看完了沒。完整動作紀錄（actionLog）不送到網站。
+      // 樹狀 if 世界線：分支的牌譜、步驟、改過的步、看完了沒。完整動作紀錄（actionLog）不送到網站。
       branches: (info.branches ?? []).map((b) => ({ ...b, line: { ...b.line, actionLog: undefined } })),
       unviewed: myKnightUnviewedLines(rec).length,
     },
@@ -659,7 +666,10 @@ export function createKnightsRouter(deps: KnightsRouterDeps = {}): IRouter {
         res.status(404).json({ error: '找不到這一局', code: 'not_found' });
         return;
       }
-      res.json(myKnightGameView(rec));
+      const view = myKnightGameView(rec);
+      const status = myKnightBranchStatus(user.uid, rec.gameId);
+      // 還在排隊或打的分支也算沒看完（跟門檻、「看完了」回傳的 unviewed 一致）。
+      res.json({ ...view, myKnight: { ...view.myKnight, ...status, unviewed: myKnightUnviewedLines(rec).length + status.branchJobs.length } });
     } catch (err) {
       console.warn(`[my-knight-self] get failed (${err instanceof Error ? err.name : 'unknown'})`);
       res.status(503).json({ error: '讀取失敗，請稍後再試', code: 'unavailable' });
@@ -696,6 +706,78 @@ export function createKnightsRouter(deps: KnightsRouterDeps = {}): IRouter {
       res.json(result);
     } catch (err) {
       console.warn(`[my-knight-self] viewed failed (${err instanceof Error ? err.name : 'unknown'})`);
+      res.status(503).json({ error: '沒有存成功，請稍後再試', code: 'unavailable' });
+    }
+  });
+
+  // ── GET /api/knights/me/own-practice ────────────────────────────────
+  // 本人練習局對照：本人打完的練習局與對照狀況（只有自己的）。
+  router.get('/me/own-practice', publicLimiter, async (req: Request, res: Response) => {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    await getStore().ready();
+    try {
+      res.json(await listOwnPractice(user.uid, selfDeps()));
+    } catch (err) {
+      console.warn(`[my-knight-own] list failed (${err instanceof Error ? err.name : 'unknown'})`);
+      res.status(503).json({ error: '讀取失敗，請稍後再試', code: 'unavailable' });
+    }
+  });
+
+  // ── POST /api/knights/me/own-practice/:gameId/compare ───────────────
+  router.post('/me/own-practice/:gameId/compare', writeLimiter, async (req: Request, res: Response) => {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    await getStore().ready();
+    try {
+      const start = await startOwnCompare(user.uid, req.params.gameId, selfDeps());
+      if (!start.ok) {
+        const status = start.code === 'not_approved' ? 403
+          : start.code === 'not_found' ? 404
+            : start.code === 'running' ? 409
+              : start.code === 'queue_full' ? 429
+                : start.code === 'unavailable' ? 503
+                  : 400;
+        res.status(status).json({ error: start.error, code: start.code });
+        return;
+      }
+      res.status(202).json(start);
+    } catch (err) {
+      console.warn(`[my-knight-own] start failed (${err instanceof Error ? err.name : 'unknown'})`);
+      res.status(503).json({ error: '沒有開始，請稍後再試', code: 'unavailable' });
+    }
+  });
+
+  // ── GET /api/knights/me/own-practice/:gameId ────────────────────────
+  router.get('/me/own-practice/:gameId', publicLimiter, async (req: Request, res: Response) => {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    try {
+      const view = await getOwnCompare(user.uid, req.params.gameId, selfDeps());
+      if (!view) {
+        res.status(404).json({ error: '找不到這一局', code: 'not_found' });
+        return;
+      }
+      res.json(view);
+    } catch (err) {
+      console.warn(`[my-knight-own] get failed (${err instanceof Error ? err.name : 'unknown'})`);
+      res.status(503).json({ error: '讀取失敗，請稍後再試', code: 'unavailable' });
+    }
+  });
+
+  // ── POST /api/knights/me/own-practice/:gameId/mark ──────────────────
+  router.post('/me/own-practice/:gameId/mark', reviewLimiter, async (req: Request, res: Response) => {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    try {
+      const result = await markOwnCompare(user.uid, req.params.gameId, (req.body ?? {}) as Record<string, unknown>, selfDeps());
+      if (!result.ok) {
+        res.status(result.code === 'not_found' ? 404 : result.code === 'unavailable' ? 503 : 400).json({ error: result.error, code: result.code });
+        return;
+      }
+      res.json(result);
+    } catch (err) {
+      console.warn(`[my-knight-own] mark failed (${err instanceof Error ? err.name : 'unknown'})`);
       res.status(503).json({ error: '沒有存成功，請稍後再試', code: 'unavailable' });
     }
   });

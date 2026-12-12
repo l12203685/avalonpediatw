@@ -27,8 +27,11 @@ const CFG: DailyQuizConfig = { enabled: true, times: [420, 660, 900, 1140], line
 
 const lineReq = (userId: string): SimRequest => ({ platform: 'line', chatId: 'Cgroup', userId, shared: true });
 
+/** 自動公布（2026-12-10，autoReveal.ts）：20 分鐘沒人作答（正式機的預設；這裡寫死，不看環境變數）。 */
+const AUTO_REVEAL_MS = 20 * 60_000;
+
 function engine(now: () => number, opts: Partial<ConstructorParameters<typeof SimEngine>[0]> = {}): SimEngine {
-  return new SimEngine({ bank: async () => BANK, now, random: () => () => 0, avoidRecent: false, rateLimit: { windowMs: 1, max: 1_000_000 }, ...opts });
+  return new SimEngine({ bank: async () => BANK, now, random: () => () => 0, avoidRecent: false, rateLimit: { windowMs: 1, max: 1_000_000 }, autoRevealMs: AUTO_REVEAL_MS, ...opts });
 }
 
 async function say(e: SimEngine, text: string, req: SimRequest): Promise<string | null> {
@@ -50,7 +53,7 @@ async function openDaily(e: SimEngine, at: number): Promise<string> {
 }
 
 describe('dailyQuizBoard: what the site shows while a daily quiz is open', () => {
-  it('lake quiz: kind, title, identity, public record, prompt, how to answer, no deadline, next slot', async () => {
+  it('lake quiz: kind, title, identity, public record, prompt, how to answer, the auto-reveal deadline, next slot', async () => {
     const e = engine(() => AT_1130);
     const posted = await openDaily(e, AT_1130);
     expect(posted).toContain('每日思考題');
@@ -61,7 +64,8 @@ describe('dailyQuizBoard: what the site shows while a daily quiz is open', () =>
     expect(board.next).toMatchObject({ time: '15:00', kind: 'midRound' });
     expect(board.open).toHaveLength(1);
     const q = board.open[0];
-    expect(q).toMatchObject({ state: 'open', slot: '2026-11-30#1', date: '2026-11-30', time: '11:00', kind: 'lake', where: 'line', closesAt: null });
+    // 2026-12-10：每日題在大家都看得到的聊天室，20 分鐘沒人作答會自動公布 → 截止時間是那個時間（之前是 null）。
+    expect(q).toMatchObject({ state: 'open', slot: '2026-11-30#1', date: '2026-11-30', time: '11:00', kind: 'lake', where: 'line', closesAt: AT_1130 + AUTO_REVEAL_MS });
     expect(q.title).toBe('湖中（前一局 0 張失敗，湖誰）');
     expect(q.identity).toMatch(/^你是 \d家・/u);
     expect(q.prompt).toMatch(/^湖中女神在你手上（1藍1紅，前一局 0 張失敗），要湖誰？可以湖：/u);
@@ -126,10 +130,51 @@ describe('dailyQuizBoard: what the site shows while a daily quiz is open', () =>
     }
   });
 
-  it('deadline: shows the idle limit when the server has one, otherwise none', async () => {
-    const e = engine(() => AT_1130, { ttlMs: 2 * 3_600_000 });
+  it('deadline: the earlier of the idle limit and the auto-reveal; none when both are off', async () => {
+    // 自動公布關掉：只剩閒置期限（2026-12-10 之前的行為）。
+    const e = engine(() => AT_1130, { ttlMs: 2 * 3_600_000, autoRevealMs: 0 });
     await openDaily(e, AT_1130);
     expect((await e.dailyQuizBoard(CFG)).open[0].closesAt).toBe(AT_1130 + 2 * 3_600_000);
+    // 兩個都有：早的那個（自動公布 20 分鐘）。
+    const both = engine(() => AT_1130, { ttlMs: 2 * 3_600_000 });
+    await openDaily(both, AT_1130);
+    expect((await both.dailyQuizBoard(CFG)).open[0].closesAt).toBe(AT_1130 + AUTO_REVEAL_MS);
+    // 反過來也是取早的：閒置期限（10 分鐘）比自動公布（20 分鐘）早。
+    const idle = engine(() => AT_1130, { ttlMs: 10 * 60_000 });
+    await openDaily(idle, AT_1130);
+    expect((await idle.dailyQuizBoard(CFG)).open[0].closesAt).toBe(AT_1130 + 10 * 60_000);
+    // 都沒有：公布前一直開著。
+    const none = engine(() => AT_1130, { autoRevealMs: 0 });
+    await openDaily(none, AT_1130);
+    expect((await none.dailyQuizBoard(CFG)).open[0].closesAt).toBeNull();
+  });
+
+  it('deadline does not move when someone answers or types /分析 (it is public; nothing about answers before the reveal)', async () => {
+    let now = AT_1130;
+    const e = engine(() => now);
+    await openDaily(e, AT_1130);
+    const before = JSON.stringify((await e.dailyQuizBoard(CFG)).open);
+    expect((await e.dailyQuizBoard(CFG)).open[0].closesAt).toBe(AT_1130 + AUTO_REVEAL_MS);
+    now = AT_1130 + 5 * 60_000;
+    expect(await say(e, '/湖 3 他第一局怪怪的', lineReq('Uplayer1'))).toContain('收到');
+    now = AT_1130 + 7 * 60_000;
+    await say(e, '/分析', lineReq('Uplayer2'));
+    // 有人作答之後真正的期限往後延了，但公開的資料跟作答之前一字不差（截止時間跟著動 = 告訴外面「剛剛有人作答」）。
+    expect(JSON.stringify((await e.dailyQuizBoard(CFG)).open)).toBe(before);
+    now = AT_1130 + AUTO_REVEAL_MS;
+    expect(e.autoRevealDue({ platform: 'line', chatId: 'Cgroup' })).toBe(false);
+    now = AT_1130 + 5 * 60_000 + AUTO_REVEAL_MS;
+    expect(e.autoRevealDue({ platform: 'line', chatId: 'Cgroup' })).toBe(true);
+  });
+
+  it('a daily quiz saved before the auto-reveal existed (no shared mark) has no auto-reveal deadline', async () => {
+    const e = engine(() => AT_1130);
+    await openDaily(e, AT_1130);
+    const sessions = (e as unknown as { store: { sessions: Map<string, { shared?: boolean }> } }).store.sessions;
+    expect([...sessions.values()].map((s) => s.shared)).toEqual([true]);
+    for (const s of sessions.values()) delete s.shared;
+    expect((await e.dailyQuizBoard(CFG)).open.map((q) => q.closesAt)).toEqual([null]);
+    expect(e.autoRevealDueCount()).toBe(0);
   });
 });
 
@@ -209,13 +254,15 @@ describe('restart: the open quiz comes back from the saved file and the site sti
     const before = (await a.engine.dailyQuizBoard(CFG)).open;
     expect(before).toHaveLength(1);
     await a.persist.flush();
-    // 存檔裡的題目欄位照舊（quiz 還是 `日期#時段`），沒有新欄位
+    // 存檔裡的題目欄位照舊（quiz 還是 `日期#時段`）；2026-12-10 多選填的 `shared`（自動公布只看有這個記號的題目，版本不變）、`answeredAt`（最後一次作答）、
+    // `mirrorDiscord`／`mirrorLine`（鏡像那一對才有）
     const file = JSON.parse(repo.text ?? 'null') as { version: number; sessions: Record<string, unknown>[] };
     expect(file.version).toBe(1);
     expect(file.sessions[0].quiz).toBe('2026-11-30#1');
     expect(Object.keys(file.sessions[0]).sort()).toEqual([
-      'answers', 'assassin', 'chatKey', 'cursor', 'decision', 'exerciseId', 'gameId', 'key', 'lake', 'lastActiveAt', 'phase', 'quiz', 'role', 'seat', 'startedAt', 'version',
+      'answeredAt', 'answers', 'assassin', 'chatKey', 'cursor', 'decision', 'exerciseId', 'gameId', 'key', 'lake', 'lastActiveAt', 'mirrorDiscord', 'mirrorLine', 'phase', 'quiz', 'role', 'seat', 'shared', 'startedAt', 'version',
     ].filter((k) => k in file.sessions[0]).sort());
+    expect(file.sessions[0].shared).toBe(true);
 
     const b = boot(repo);
     // 還在讀的時候：不回「沒有題目」，標 restoring

@@ -432,8 +432,31 @@ export interface SelfReviewMark {
   at: number;
 }
 
+/** 玩家改的動作（座位 1–10；跟伺服器的完整動作紀錄同一種寫法）。 */
+export interface MyKnightPlayerAction {
+  kind: PracticeTraceEntry['kind'];
+  team?: number[];
+  vote?: boolean;
+  card?: 'success' | 'fail';
+  target?: number;
+  claim?: 'good' | 'evil' | null;
+}
+
+type Scoresheet = NonNullable<PracticeTracePayload['scoresheet']>;
+
+/** 一條世界線（根局或分支）的牌譜與騎士步驟。 */
+export interface MyKnightLineView {
+  winner: 'good' | 'evil' | null;
+  endReason?: string;
+  voteHistory: Scoresheet['voteHistory'];
+  questHistory: Scoresheet['questHistory'];
+  ladyOfTheLakeHistory: Scoresheet['ladyOfTheLakeHistory'];
+  assassinTargetSeat?: number;
+  entries: PracticeTraceEntry[];
+}
+
 /**
- * 樹狀 if 世界線的一個分支（下一張 PR 才會產生；這張先把型別留好）。
+ * 樹狀 if 世界線的一個分支：從 `parent`（0 = 根局）那條線上騎士的 `fromEntryId` 那一步改成 `playerAction`，同一副牌、同樣的 AI 接著打完。
  * 分支要打完、按過「看完了」才算看完；分歧點之後騎士的步驟可以改（`reviews` 的鍵是 `e{entry id}`）。
  */
 export interface MyKnightBranchView {
@@ -442,18 +465,16 @@ export interface MyKnightBranchView {
   depth: number;
   fromEntryId: number;
   fromDecision: number;
+  playerAction: MyKnightPlayerAction;
   note?: string;
   createdAt: number;
-  line: {
-    winner: 'good' | 'evil' | null;
-    endReason?: string;
-    voteHistory: NonNullable<PracticeTracePayload['scoresheet']>['voteHistory'];
-    questHistory: NonNullable<PracticeTracePayload['scoresheet']>['questHistory'];
-    entries: PracticeTraceEntry[];
-  };
+  line: MyKnightLineView;
   reviews: Record<string, SelfReviewMark>;
   viewedAt?: number;
 }
+
+/** 「改」順便給動作時，分支的結果（見伺服器 `MyKnightBranchOutcome`）。 */
+export type MyKnightBranchOutcome = 'queued' | 'same' | 'limit' | 'depth' | 'duplicate' | 'queue_full';
 
 /** 列表上的一局（「我的 AI 打的局」）。 */
 export interface MyKnightSelfGameSummary extends PracticeGameSummary {
@@ -490,6 +511,8 @@ export interface MyKnightSelfStatus {
   progress?: { done: number; total: number; waitingMemory: boolean };
   /** 最新一批還沒看完的：幾條世界線（根局＋分支）、哪幾局；這一批存下來幾局（`played`）、一批應該幾局（`batchSize`）。 */
   gate: { batchId: string | null; pending: number; games: MyKnightGateGame[]; played?: number; batchSize?: number };
+  /** 排隊中或正在打的 if 世界線分支數。 */
+  branchesRunning?: number;
   canStart: boolean;
   lastNote?: 'memory' | 'error' | 'unavailable';
   games: MyKnightSelfGameSummary[];
@@ -503,8 +526,14 @@ export interface MyKnightSelfGameView {
     batchSize: number;
     knightName: string;
     knightSeat: number;
-    /** 樹狀 if 世界線（下一張 PR）；這張永遠是空的。 */
+    /** 樹狀 if 世界線的分支。 */
     branches: MyKnightBranchView[];
+    /** 每局最多幾個分支、最多幾層。 */
+    limits: { maxBranches: number; maxDepth: number };
+    /** 還在排隊或打的分支。 */
+    branchJobs: Array<{ parent: number; fromEntryId: number; state: 'queued' | 'running' }>;
+    /** 上一個分支沒打成的原因。 */
+    branchNote?: 'invalid' | 'memory' | 'error' | 'limit';
     /** 改過的步（沒有的步 = 預設「像我」）。 */
     reviews: Record<string, SelfReviewMark>;
     /** 「這局看完了」的時間。 */
@@ -522,6 +551,8 @@ export interface MyKnightReviewResponse {
   changed: number;
   /** null = 撤回不寫回報；false = 練習回報目前寫不了（改動照樣存了）。 */
   reportSaved: boolean | null;
+  /** 有給動作時：分支排進去了沒（沒排進去照樣記了「我不會這樣」）。 */
+  branch?: MyKnightBranchOutcome;
 }
 
 export interface MyKnightViewedResponse {
@@ -546,7 +577,7 @@ export function fetchMyKnightSelfGame(token: string, gameId: string): Promise<My
 export function reviewMyKnightSelfItem(
   token: string,
   gameId: string,
-  body: { branch?: number; id: number; verdict: 'like' | 'unlike'; note?: string },
+  body: { branch?: number; id: number; verdict: 'like' | 'unlike'; note?: string; action?: MyKnightPlayerAction },
 ): Promise<MyKnightReviewResponse> {
   return knightFetch<MyKnightReviewResponse>(`/api/knights/me/self-games/${encodeURIComponent(gameId)}/review`, token, {
     method: 'POST',
@@ -559,5 +590,107 @@ export function markMyKnightSelfViewed(token: string, gameId: string, branch?: n
   return knightFetch<MyKnightViewedResponse>(`/api/knights/me/self-games/${encodeURIComponent(gameId)}/viewed`, token, {
     method: 'POST',
     body: JSON.stringify(branch ? { branch } : {}),
+  });
+}
+
+// ── 本人練習局對照（伺服器 services/myKnightOwnPractice.ts） ─────────────────
+
+/** 一個決策點：我實際的動作、我的 AI騎士 在同一個局面會怎麼做與理由。 */
+export interface OwnCompareItem {
+  id: number;
+  kind: PracticeTraceEntry['kind'];
+  round: number;
+  attempt: number;
+  human: string;
+  ai: string;
+  same: boolean;
+  reason: string;
+  rule?: string;
+  knowledge?: string;
+  suspectsLabel?: string;
+  suspects?: PracticeTraceEntry['suspects'];
+}
+
+/** 我對一個不一樣的決策點的判斷。 */
+export interface OwnCompareMark {
+  verdict: 'ai_right' | 'me_right';
+  note?: string;
+  at: number;
+}
+
+export interface OwnCompareInfo {
+  knightId: string;
+  knightName: string;
+  at: number;
+  items: OwnCompareItem[];
+  marks: Record<string, OwnCompareMark>;
+}
+
+export type OwnCompareJob = { state: 'queued' | 'running'; queuePosition?: number };
+export type OwnCompareNote = 'invalid' | 'memory' | 'error';
+
+export interface OwnPracticeListItem {
+  gameId: string;
+  endedAt: number;
+  winner: 'good' | 'evil' | null;
+  humanSeat: number;
+  humanRole: string | null;
+  decisionCount: number;
+  duo?: boolean;
+  ownCompare?: { knightName: string; at: number; total: number; different: number; marked: number };
+  job?: OwnCompareJob;
+  note?: OwnCompareNote;
+}
+
+export interface OwnPracticeList {
+  eligible: boolean;
+  code?: 'not_approved' | 'no_knight' | 'unavailable';
+  reason?: string;
+  knightName: string | null;
+  games: OwnPracticeListItem[];
+}
+
+export interface OwnCompareView {
+  gameId: string;
+  endedAt: number;
+  winner: 'good' | 'evil' | null;
+  humanSeat: number;
+  humanRole: string | null;
+  ownCompare: OwnCompareInfo | null;
+  job?: OwnCompareJob;
+  note?: OwnCompareNote;
+}
+
+export interface OwnCompareMarkResponse {
+  ok: true;
+  id: number;
+  /** null = 撤回。 */
+  mark: OwnCompareMark | null;
+  marked: number;
+  /** null = 撤回不寫回報；false = 練習回報目前寫不了（標記照樣存了）。 */
+  reportSaved: boolean | null;
+}
+
+export function fetchOwnPractice(token: string): Promise<OwnPracticeList> {
+  return knightFetch<OwnPracticeList>('/api/knights/me/own-practice', token);
+}
+
+export function startOwnCompare(token: string, gameId: string): Promise<{ ok: true; state: 'queued' | 'running' }> {
+  return knightFetch(`/api/knights/me/own-practice/${encodeURIComponent(gameId)}/compare`, token, { method: 'POST', body: '{}' });
+}
+
+export function fetchOwnCompare(token: string, gameId: string): Promise<OwnCompareView> {
+  return knightFetch<OwnCompareView>(`/api/knights/me/own-practice/${encodeURIComponent(gameId)}`, token);
+}
+
+export function markOwnCompare(
+  token: string,
+  gameId: string,
+  /** `rev` = 畫面上那一份對照的時間（`ownCompare.at`）：伺服器那邊重新對照過就不標。 */
+  body: { id: number; verdict: 'ai_right' | 'me_right' | 'clear'; note?: string; rev?: number },
+): Promise<OwnCompareMarkResponse> {
+  return knightFetch<OwnCompareMarkResponse>(`/api/knights/me/own-practice/${encodeURIComponent(gameId)}/mark`, token, {
+    method: 'POST',
+    body: JSON.stringify(body),
   });
 }

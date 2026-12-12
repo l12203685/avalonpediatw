@@ -109,7 +109,7 @@ export interface MyKnightLine {
 }
 
 /**
- * 樹狀 if 世界線的一個分支（下一張 PR 才會產生；這張先把位置留好，門檻已經會算分支）：
+ * 樹狀 if 世界線的一個分支（`services/myKnightSelfGames.ts` `runBranch`）：
  * 從 `parent`（0 = 根局）那條線上玩家騎士的一步（`fromEntryId`／第 `fromDecision` 個決定）改成玩家給的動作，接著打完。
  * 分支要打完（`line.winner` 有值）、玩家按過「看完了」（`viewedAt`）才算看完；還沒打完的分支也擋門檻。
  * 分歧點之後的騎士步驟可以再改（`reviews` 的鍵是 `e{entry id}`，只算 `d` > `fromDecision` 的步）。
@@ -148,7 +148,7 @@ export interface MyKnightSelfInfo {
   viewedAt?: number;
   /** 根局的完整動作紀錄（所有座位）。 */
   actionLog: MyKnightActionLogItem[];
-  /** 樹狀 if 世界線的分支（這張 PR 一律是空的）。 */
+  /** 樹狀 if 世界線的分支（最多 `MY_KNIGHT_MAX_BRANCHES` 個、`MY_KNIGHT_MAX_DEPTH` 層）。 */
   branches: MyKnightBranch[];
 }
 
@@ -183,6 +183,8 @@ export interface PracticeGameSummary {
     unviewed: number;
     changed: number;
   };
+  /** 本人練習局對照（`ownCompare`）的摘要：對照過幾步、幾步不一樣、標了幾步。 */
+  ownCompare?: { knightName: string; at: number; total: number; different: number; marked: number };
 }
 
 /** 一個座位的 id 在紀錄裡寫成 `s1`…`s10`（不存帳號 id）。 */
@@ -225,6 +227,41 @@ export interface PracticeGameRecord {
    */
   source?: typeof MY_KNIGHT_SELF_SOURCE;
   myKnight?: MyKnightSelfInfo;
+  /** 本人練習局對照：玩家自己的 AI騎士 在這局玩家每個決策點會怎麼做（只當驗證，不進訓練；訓練只讀牌譜）。 */
+  ownCompare?: OwnCompareInfo;
+}
+
+/** 本人練習局對照的一個決策點：真人的動作、玩家 AI騎士 的動作與理由。 */
+export interface OwnCompareItem {
+  id: number;
+  kind: PracticeDecisionKind;
+  round: number;
+  /** 第幾次派隊（任務牌、刺殺 = 0）。 */
+  attempt: number;
+  human: string;
+  ai: string;
+  same: boolean;
+  reason: string;
+  rule?: string;
+  knowledge?: string;
+  suspectsLabel?: string;
+  suspects?: PracticeTraceEntry['suspects'];
+}
+
+/** 玩家對一個不一樣的決策點的判斷：AI 說得對／我是對的（附原因）。 */
+export interface OwnCompareMark {
+  verdict: 'ai_right' | 'me_right';
+  note?: string;
+  at: number;
+}
+
+export interface OwnCompareInfo {
+  knightId: string;
+  knightName: string;
+  at: number;
+  items: OwnCompareItem[];
+  /** 鍵 = item id。 */
+  marks: Record<string, OwnCompareMark>;
 }
 
 /** 這一局是「我的 AI 打 10 局」嗎。 */
@@ -273,6 +310,31 @@ export function myKnightUnviewedLines(rec: Pick<PracticeGameRecord, 'myKnight'>)
   return out;
 }
 
+/** 樹狀 if 世界線：一局最多幾個分支、最多幾層（從根局分出去是第 1 層，從分支再分出去是第 2 層）。 */
+export const MY_KNIGHT_MAX_BRANCHES = 3;
+export const MY_KNIGHT_MAX_DEPTH = 2;
+
+/** 一局（或一個分支打出來的那一局）的世界線資料。 */
+export function myKnightLineOf(rec: PracticeGameRecord): MyKnightLine {
+  return {
+    winner: rec.winner,
+    ...(rec.endReason ? { endReason: rec.endReason } : {}),
+    voteHistory: rec.voteHistory,
+    questHistory: rec.questHistory,
+    ladyOfTheLakeHistory: rec.ladyOfTheLakeHistory,
+    ...(rec.assassinTargetSeat ? { assassinTargetSeat: rec.assassinTargetSeat } : {}),
+    entries: rec.entries,
+    actionLog: rec.myKnight?.actionLog ?? [],
+  };
+}
+
+/** `branch` 那條世界線（0 = 根局）；沒有這個分支 → null。 */
+export function myKnightLineById(rec: PracticeGameRecord, branch: number): { line: MyKnightLine; depth: number; fromDecision: number } | null {
+  if (branch === 0) return { line: myKnightLineOf(rec), depth: 0, fromDecision: 0 };
+  const br = rec.myKnight?.branches?.find((b) => b.id === branch);
+  return br ? { line: br.line, depth: br.depth, fromDecision: br.fromDecision } : null;
+}
+
 /** 這一局沒打完嗎（舊紀錄沒有 status → 已完成）。 */
 export function isUnfinishedRecord(rec: Pick<PracticeGameRecord, 'status'>): boolean {
   return rec.status === 'unfinished';
@@ -305,6 +367,15 @@ export function summarizeRecord(rec: PracticeGameRecord): PracticeGameSummary {
         lines: myKnightLineKeys(rec).length,
         unviewed: myKnightUnviewedLines(rec).length,
         changed: myKnightChangedCount(rec),
+      },
+    } : {}),
+    ...(rec.ownCompare ? {
+      ownCompare: {
+        knightName: rec.ownCompare.knightName,
+        at: rec.ownCompare.at,
+        total: rec.ownCompare.items.length,
+        different: rec.ownCompare.items.filter((i) => !i.same).length,
+        marked: Object.keys(rec.ownCompare.marks).length,
       },
     } : {}),
   };
@@ -565,19 +636,23 @@ export class PracticeHistoryStore {
     return stored;
   }
 
-  /** 讀一局、改、寫回（找不到 → false）。 */
+  /**
+   * 讀一局、改、寫回（找不到、改完太大存不下 → false）。改的是一份複本，寫進試算表之後才換掉快取：
+   * 存不下或寫入丟例外時，快取裡還是原本那一局（打開那一局、列表、門檻看到的一致）。
+   */
   update(gameId: string, mutate: (rec: PracticeGameRecord) => void): Promise<boolean> {
     return this.serial(async () => {
       const stored = await this.getUnlocked(gameId);
       if (!stored) return false;
-      mutate(stored.record);
-      const cells = this.rowCells(stored);
+      const next: StoredPracticeGame = { ...stored, record: structuredClone(stored.record) };
+      mutate(next.record);
+      const cells = this.rowCells(next);
       if (!cells) return false;
       const meta = (await this.loadIndex()).find((r) => r.gameId === gameId);
       if (!meta) return false;
       await this.sheets.updateValues(a1Range(this.tab, `A${meta.row}:${LAST_COLUMN}${meta.row}`), [cells]);
-      meta.summary = summarizeRecord(stored.record);
-      this.remember(gameId, stored);
+      meta.summary = summarizeRecord(next.record);
+      this.remember(gameId, next);
       return true;
     });
   }

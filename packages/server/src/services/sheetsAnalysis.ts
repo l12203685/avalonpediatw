@@ -918,8 +918,8 @@ export interface PlaystyleData {
 // ---------------------------------------------------------------------------
 // 特徵研究 (Feature Studies) — AnalyticsPage 第三 tab
 // ---------------------------------------------------------------------------
-// 5 個高訊號 v7 features 萃取自 staging/selfplay/*.md 報告。
-// build_feature_studies.py hardcode 這 5 個 features → cache.featureStudies。
+// L141 / L139 / L136 / L142 / L143 每天由 generate_cache.py 從牌譜逐局資料重算（2026-12-12 起全部；
+// 之前寫死數字的 build_feature_studies.py 已移除）→ cache.featureStudies。
 // 結構是「open envelope」: data 內部 schema 隨 visualType 變化，前端 panel
 // 會 dispatch 不同 renderer (bar / table / divergent / line)。
 

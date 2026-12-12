@@ -8,6 +8,22 @@
 # 冷啟動。只要有人開著分頁（Socket.IO 心跳），進行中的對局通常不會被打斷。
 #
 # 機密類 envVar 設 `sync: false` → 不寫進 repo，請到 Dashboard 的 Environment 填。
+#
+# ── 預先建好的映像（2026-12-10 起；docs/RENDER_FREE_DEPLOY.md〈部署方式：GitHub 建映像〉）──
+# Render 的 pipeline 分鐘用完後，從 Dockerfile 建不起來。改成 GitHub Actions
+# （build-server-image.yml）建映像、推到 GHCR：ghcr.io/l12203685/avalon-server:<commit sha> 和 :main，
+# 再用 `render_ops.py deploy-image --sha` 叫 Render 拉那個映像（拉映像不跑 build）。
+# 站長在 Dashboard → avalon-server-z6c0 → Settings → Update Source 把來源換成
+# ghcr.io/l12203685/avalon-server:main 之後，下面的 runtime／dockerfilePath／dockerContext／branch／
+# autoDeploy／buildFilter 對正式機就不再生效（映像服務沒有 git 自動部署；buildFilter 的清單改由
+# build-server-image.yml 的 paths 決定什麼時候建映像、部署）。envVars、region、plan、healthCheckPath 照舊。
+# 這份檔案先不改成 `runtime: image`：還不確定這個服務是不是 Blueprint 同步建的
+# （`render_ops.py status` 的 blueprint 那一行會說）。如果是，要先在 Dashboard 解除同步，
+# 否則下次同步可能把來源改回 git，或照這份另外建一個服務。確認不是之後，才把這裡改成
+#   runtime: image
+#   image:
+#     url: ghcr.io/l12203685/avalon-server:main
+# 並刪掉 build 相關欄位。
 services:
   - type: web
     name: avalon-server
@@ -17,7 +33,7 @@ services:
     region: singapore        # 離台灣最近的 Render 節點
     plan: free
     branch: main
-    autoDeploy: true         # push 到 main 自動部署（不需 webhook / GitHub Action）
+    autoDeploy: true         # push 到 main 自動部署（不需 webhook / GitHub Action）；換成映像來源後不再適用（見檔頭）
     healthCheckPath: /health
     # 只有後端用得到的檔案變動才重新部署（20261009）。每次部署都會重開 server：
     # 進行中的對局、大廳聊天、LINE 待送佇列都在記憶體裡，會一起消失。戰績歸檔

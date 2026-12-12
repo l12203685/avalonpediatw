@@ -23,6 +23,7 @@ import KnightAvatar from '../components/aiKnights/KnightAvatar';
 import KnightPersonaCard from '../components/aiKnights/KnightPersonaCard';
 import PracticeTrainCard from '../components/aiKnights/PracticeTrainCard';
 import MyKnightSelfGames from '../components/aiKnights/MyKnightSelfGames';
+import MyKnightOwnPractice from '../components/aiKnights/MyKnightOwnPractice';
 import { getStoredToken } from '../services/socket';
 import { knightBlurb } from '../services/knights';
 import { useGameStore } from '../store/gameStore';
@@ -283,6 +284,9 @@ export default function MyKnightPage(): JSX.Element {
 
           {/* 讓我的 AI 打 10 局＋我的 AI 打過的局（站長 2026-12-09；沒有騎士時卡片上說明要先認領、訓練） */}
           <MyKnightSelfGames />
+
+          {/* 本人練習局對照：我的 AI 在我自己的練習局每個決策點會怎麼做（站長 2026-12-09；不算進看完門檻） */}
+          <MyKnightOwnPractice />
 
           {/* 1. 帳號 ↔ 玩家 ID 認領 */}
           <section className={cardCls} data-testid="my-knight-claim-section">

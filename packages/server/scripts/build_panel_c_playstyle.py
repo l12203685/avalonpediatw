@@ -1,68 +1,76 @@
 """
-Patch analysis_cache.json with `playstyle` (Panel C) section.
+Patch analysis_cache.json with the `playstyle` (Panel C) section, from games_cache.json.
 
-Inputs:
-- packages/server/analysis_cache.json (existing, mutated in-place)
-- staging/selfplay/real_games_panel_c_playstyle.tsv
-  (emitted by scripts/analyze_panel_c_playstyle.ts; per-player Firestore extract)
+Inputs (both committed next to this folder, read-only):
+- packages/server/games_cache.json      per-game dataset written by generate_cache.py every day
+- packages/server/analysis_cache.json   the players to write rows for (playerDetails) and players.aliases
+
+Until 2026-12 the counts came from a TSV that scripts/analyze_panel_c_playstyle.ts extracted from the
+production Firestore on the owner's PC; that extractor and its helper are gone, the counts are now taken
+from the same per-game fields as every other section (generate_cache.assassin_attempts,
+proposal_pairs, game_leaders), so this runs anywhere without credentials. Bot games
+(generate_cache.BOT_CATEGORY) are left out, like everywhere else.
 
 Output (top-level key `playstyle`):
 
   playstyle:
     perPlayer: {
       <playerName>: {
-        r3RejectRate: { red: float|null, blue: float|null }       # 0-100; null when sample <3 votes
-        r3RejectPercentile: { red: float|null, blue: float|null } # cohort percentile vs N>=20 R3+ vote players
-        assassinTopSeats: [int, int, int] | null                  # top-3 seats by count, only if assassinAttempts >= 3
-        assassinAttempts: int
-        captainStickiness: float|null                              # 0-100, null when leaderProposals <5
+        r3RejectRate: { red: null, blue: null }                    # retired: players[].voting replaced it
+        r3RejectPercentile: { red: null, blue: null }              # (docs/stats/two_stage_outcome.md)
+        assassinTopSeats: [int, ...] | null                        # top-3 target seats (10 = seat 0), only if assassinAttempts >= 3
+        assassinAttempts: int                                      # games as 刺客 that reached the assassination with a target
+        captainStickiness: float|null                              # 0-100: of the proposals this player led right after
+                                                                   # another one of the same round, % that re-proposed its team
         captainStickinessPercentile: float|null
-        sampleSize: int                                            # totalGames
-        hasData: bool                                              # true if any of the 3 metrics is non-null
+        sampleSize: int                                            # games played (bot games left out)
+        hasData: bool                                              # true if either metric is non-null
       }
     }
     cohort: {
-      r3Red:  { n: int, mean: float|null, std: float|null }
-      r3Blue: { n: int, mean: float|null, std: float|null }
+      r3Red:  { n: 0, mean: null, std: null }
+      r3Blue: { n: 0, mean: null, std: null }
       captainStickiness: { n: int, mean: float|null, std: float|null }
       assassinAttempts: { n: int }                                 # players with attempts>=3
     }
-    thresholds: {
-      r3MinVotes: int                                              # 10
-      assassinMinAttempts: int                                     # 3
-      captainMinProposals: int                                     # 5
-    }
-    labels: {
-      r3RejectRedLabel: '舊版紅方 R3+ 反對率（停止展示）'
-      r3RejectBlueLabel: '舊版藍方 R3+ 反對率（停止展示）'
-      assassinTargetLabel: '刺客目標座位偏好'
-      captainStickinessLabel: '隊長 stickiness'
-    }
+    thresholds: { r3MinVotes, assassinMinAttempts, captainMinProposals }
+    labels: { r3RejectRedLabel, r3RejectBlueLabel, assassinTargetLabel, captainStickinessLabel }
 
-Run:
-  python3 packages/server/scripts/build_panel_c_playstyle.py
+Run (dry run by default: prints counts only, writes nothing; --apply writes analysis_cache.json):
+  python3 packages/server/scripts/build_panel_c_playstyle.py [--apply]
 
-The TSV exists only on the owner's PC, so generate_cache.py (the daily GitHub
-Actions refresh) carries `playstyle` over unchanged and adds
-playstyle_placeholder() rows for players new since the last run.
+generate_cache.py (the daily refresh) carries `playstyle` over unchanged and adds
+playstyle_placeholder() rows for players new since the last run of this script.
 """
 
-import csv
+from __future__ import annotations
+
+import argparse
 import json
 import re
 import statistics
+import sys
 import unicodedata
+from collections import Counter
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Mapping, Optional
 
 ROOT = Path(__file__).resolve().parents[1]
 CACHE_PATH = ROOT / "analysis_cache.json"
-TSV_PATH = Path("/mnt/c/Users/admin/staging/selfplay/real_games_panel_c_playstyle.tsv")
+GAMES_PATH = ROOT / "games_cache.json"
 
-# 舊 r3 欄位僅保留相容；正式投票指標由 generate_cache.py 寫入 players[].voting。
-R3_MIN_VOTES = 10              # min R3+ votes (per camp) to compute reject rate
+R3_MIN_VOTES = 10              # kept in thresholds for the API shape; the r3 fields are retired
 ASSASSIN_MIN_ATTEMPTS = 3      # min assassin attempts to show top seats
 CAPTAIN_MIN_PROPOSALS = 5      # min leader proposals to show stickiness
+
+
+def _gc():
+    """generate_cache, imported on use: generate_cache itself loads this file (playstyle_placeholder)."""
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    import generate_cache  # noqa: PLC0415
+
+    return generate_cache
 
 
 def percentile_rank(value: float, sorted_values: List[float]) -> float:
@@ -87,8 +95,6 @@ def cohort_stats(values: List[float]) -> Dict[str, Optional[float]]:
 
 
 _INVISIBLE_CHARS_RE = re.compile("[\u200b\u200c\u200d\u2060\ufeff]")
-_COUNT_FIELDS = ("totalGames", "r3VotesRed", "r3RejectsRed", "r3VotesBlue", "r3RejectsBlue",
-                 "assassinAttempts", "leaderProposals", "leaderProposalsSame")
 
 
 def player_name_key(name: str) -> str:
@@ -98,45 +104,15 @@ def player_name_key(name: str) -> str:
     return " ".join(text.split()).lower()
 
 
-def alias_keys(cache: Dict) -> Dict[str, str]:
+def alias_keys(cache: Mapping[str, Any]) -> Dict[str, str]:
     """The cache's players.aliases (generate_cache.py, from player_aliases.json: old spelling ->
-    official name) by player_name_key: an old name's TSV row belongs to the official name's player."""
+    official name) by player_name_key: an old name's games belong to the official name's player."""
     raw = (cache.get("players") or {}).get("aliases") or {}
     return {player_name_key(s): player_name_key(t) for s, t in raw.items() if isinstance(s, str) and isinstance(t, str)}
 
 
-def merge_spellings(
-    rows: Dict[str, Dict[str, object]], aliases: Optional[Dict[str, str]] = None,
-) -> Dict[str, Dict[str, object]]:
-    """TSV rows (one per spelling) folded into one row per player_name_key (an old name in `aliases`,
-    alias_keys: its official name's key): the counts and the assassin target histogram are summed,
-    so the rates come out as if the spellings were one."""
-    merged: Dict[str, Dict[str, object]] = {}
-    for name, row in rows.items():
-        key = player_name_key(name)
-        key = (aliases or {}).get(key, key)
-        if key not in merged:
-            merged[key] = {**row, "assassinTargetSeatHist": dict(row["assassinTargetSeatHist"])}
-            continue
-        into = merged[key]
-        for f in _COUNT_FIELDS:
-            into[f] = int(into[f]) + int(row[f])
-        hist = into["assassinTargetSeatHist"]
-        assert isinstance(hist, dict)
-        for seat, count in dict(row["assassinTargetSeatHist"]).items():
-            hist[seat] = int(hist.get(seat, 0)) + int(count)
-    return merged
-
-
-def safe_int(v: str) -> int:
-    try:
-        return int(v)
-    except (TypeError, ValueError):
-        return 0
-
-
 def playstyle_placeholder(total_games: float) -> Dict[str, object]:
-    """playstyle.perPlayer row for a player without TSV data (UI shows 資料不足)."""
+    """playstyle.perPlayer row for a player without data (UI shows 資料不足)."""
     return {
         "r3RejectRate":               {"red": None, "blue": None},
         "r3RejectPercentile":         {"red": None, "blue": None},
@@ -149,146 +125,85 @@ def playstyle_placeholder(total_games: float) -> Dict[str, object]:
     }
 
 
-def main() -> None:
-    print(f"[panel_c] cache: {CACHE_PATH}")
-    print(f"[panel_c] tsv:   {TSV_PATH}")
+def player_counts(games: Iterable[Any], aliases: Optional[Mapping[str, str]] = None) -> Dict[str, Dict[str, Any]]:
+    """Per player_name_key (an old name in `aliases`: its official name's key): totalGames,
+    assassinAttempts + assassinTargetSeatHist (target seat number -> count, 10 = seat 0),
+    leaderProposals / leaderProposalsSame (proposals this player led right after another proposal of
+    the same round / of those, the ones that re-proposed the previous team as a set: the choice is
+    this captain's). Leaders come from generate_cache.game_leaders; a game where they cannot be
+    derived adds no leader proposals. Seats without a name are skipped."""
+    gc = _gc()
+    games = [g for g in games if g.category != gc.BOT_CATEGORY]
+    out: Dict[str, Dict[str, Any]] = {}
 
-    if not CACHE_PATH.exists():
-        raise SystemExit(f"analysis_cache.json not found: {CACHE_PATH}")
-    if not TSV_PATH.exists():
-        raise SystemExit(f"playstyle TSV not found: {TSV_PATH}")
+    def row(name: Optional[str]) -> Dict[str, Any]:
+        """The player's counts; a throwaway row for a seat without a name (or one that folds to '')."""
+        key = player_name_key(name or "")
+        if not key:
+            return {"totalGames": 0, "assassinAttempts": 0, "assassinTargetSeatHist": Counter(),
+                    "leaderProposals": 0, "leaderProposalsSame": 0}
+        key = (aliases or {}).get(key, key)
+        return out.setdefault(key, {"totalGames": 0, "assassinAttempts": 0, "assassinTargetSeatHist": Counter(),
+                                    "leaderProposals": 0, "leaderProposalsSame": 0})
 
-    with CACHE_PATH.open(encoding="utf-8") as f:
-        cache = json.load(f)
-
-    # Load TSV — keep only sheets:<name> entries (skip blank-seat unknown).
-    tsv_rows: Dict[str, Dict[str, object]] = {}
-    with TSV_PATH.open(encoding="utf-8") as f:
-        reader = csv.DictReader(f, delimiter="\t")
-        for row in reader:
-            pid = row["player_id"]
-            if not pid.startswith("sheets:"):
-                continue
-            name = pid.replace("sheets:", "", 1)
-            if name == "unknown":
-                continue
-            try:
-                hist = json.loads(row["assassin_target_seat_hist"]) if row["assassin_target_seat_hist"] else {}
-            except json.JSONDecodeError:
-                hist = {}
-            tsv_rows[name] = {
-                "totalGames":            safe_int(row["total_games"]),
-                "r3VotesRed":            safe_int(row["r3_votes_red"]),
-                "r3RejectsRed":          safe_int(row["r3_rejects_red"]),
-                "r3VotesBlue":           safe_int(row["r3_votes_blue"]),
-                "r3RejectsBlue":         safe_int(row["r3_rejects_blue"]),
-                "assassinAttempts":      safe_int(row["assassin_attempts"]),
-                "assassinTargetSeatHist": hist,
-                "leaderProposals":       safe_int(row["leader_proposals"]),
-                "leaderProposalsSame":   safe_int(row["leader_proposals_same"]),
-            }
-
-    print(f"[panel_c] TSV rows kept (sheets:* non-unknown): {len(tsv_rows)}")
-    spellings = len(tsv_rows)
-    tsv_rows = merge_spellings(tsv_rows, alias_keys(cache))  # keyed by player_name_key from here on
-    if len(tsv_rows) < spellings:
-        print(f"[panel_c] TSV spellings folded by case / width: {spellings - len(tsv_rows)}")
-
-    # ── Compute per-player metrics + cohort sets ────────────────────────────
-    r3_red_pcts: List[float] = []
-    r3_blue_pcts: List[float] = []
-    captain_stickiness_pcts: List[float] = []
-    assassin_eligible = 0
-
-    raw_per_player: Dict[str, Dict[str, object]] = {}
-    for name, row in tsv_rows.items():
-        # R3+ red reject rate
-        r3_red_pct: Optional[float] = None
-        if int(row["r3VotesRed"]) >= R3_MIN_VOTES:
-            r3_red_pct = round((int(row["r3RejectsRed"]) / int(row["r3VotesRed"])) * 100, 1)
-            r3_red_pcts.append(r3_red_pct)
-
-        # R3+ blue reject rate
-        r3_blue_pct: Optional[float] = None
-        if int(row["r3VotesBlue"]) >= R3_MIN_VOTES:
-            r3_blue_pct = round((int(row["r3RejectsBlue"]) / int(row["r3VotesBlue"])) * 100, 1)
-            r3_blue_pcts.append(r3_blue_pct)
-
-        # Captain stickiness
-        captain_stk: Optional[float] = None
-        if int(row["leaderProposals"]) >= CAPTAIN_MIN_PROPOSALS:
-            captain_stk = round((int(row["leaderProposalsSame"]) / int(row["leaderProposals"])) * 100, 1)
-            captain_stickiness_pcts.append(captain_stk)
-
-        # Assassin top seats
-        assassin_attempts = int(row["assassinAttempts"])
-        assassin_top_seats: Optional[List[int]] = None
-        if assassin_attempts >= ASSASSIN_MIN_ATTEMPTS:
-            hist = row["assassinTargetSeatHist"]
-            assert isinstance(hist, dict)
-            sorted_seats: List[Tuple[int, int]] = sorted(
-                ((int(s), int(c)) for s, c in hist.items()),
-                key=lambda t: (-t[1], t[0]),
-            )
-            assassin_top_seats = [s for s, _ in sorted_seats[:3]]
-            assassin_eligible += 1
-
-        raw_per_player[name] = {
-            "r3RedPct": r3_red_pct,
-            "r3BluePct": r3_blue_pct,
-            "captainStk": captain_stk,
-            "assassinTopSeats": assassin_top_seats,
-            "assassinAttempts": assassin_attempts,
-            "totalGames": int(row["totalGames"]),
-        }
-
-    # Sorted cohorts for percentile rank.
-    sorted_red = sorted(r3_red_pcts)
-    sorted_blue = sorted(r3_blue_pcts)
-    sorted_stk = sorted(captain_stickiness_pcts)
-
-    # ── Build playstyle.perPlayer for every player in cache.playerDetails ───
-    playstyle_per_player: Dict[str, Dict[str, object]] = {}
-    for name in cache["playerDetails"].keys():
-        agg = raw_per_player.get(player_name_key(name))
-        if agg is None:
-            playstyle_per_player[name] = playstyle_placeholder(
-                cache["playerDetails"][name]["player"].get("totalGames", 0)
-            )
+    for g in games:
+        for name in g.seat_players.values():
+            row(name)["totalGames"] += 1
+        leaders = gc.game_leaders(g)
+        if leaders is None:
             continue
+        for k, a, b in gc.proposal_pairs(g):
+            r = row(g.seat_players.get(leaders[k + 1]))
+            r["leaderProposals"] += 1
+            r["leaderProposalsSame"] += set(str(a[2])) == set(str(b[2]))
+    for g, assassin, target in gc.assassin_attempts(games):
+        r = row(g.seat_players.get(assassin))
+        r["assassinAttempts"] += 1
+        r["assassinTargetSeatHist"][10 if target == "0" else int(target)] += 1
+    return out
 
-        red_pct = agg["r3RedPct"]
-        blue_pct = agg["r3BluePct"]
-        stk = agg["captainStk"]
 
-        red_pctile = percentile_rank(red_pct, sorted_red) if isinstance(red_pct, (int, float)) else None
-        blue_pctile = percentile_rank(blue_pct, sorted_blue) if isinstance(blue_pct, (int, float)) else None
-        stk_pctile = percentile_rank(stk, sorted_stk) if isinstance(stk, (int, float)) else None
+def build_playstyle(cache: Mapping[str, Any], games: Iterable[Any]) -> Dict[str, Any]:
+    """The playstyle section for every player in cache.playerDetails, from `games` (GameRow, e.g.
+    generate_cache.decode_games_dataset of games_cache.json). Pure: `cache` is not changed."""
+    counts = player_counts(games, alias_keys(cache))
+    stickiness: List[float] = []
+    assassin_eligible = 0
+    raw: Dict[str, Dict[str, Any]] = {}
+    for key, row in counts.items():
+        stk: Optional[float] = None
+        if row["leaderProposals"] >= CAPTAIN_MIN_PROPOSALS:
+            stk = round(row["leaderProposalsSame"] / row["leaderProposals"] * 100, 1)
+            stickiness.append(stk)
+        top_seats: Optional[List[int]] = None
+        if row["assassinAttempts"] >= ASSASSIN_MIN_ATTEMPTS:
+            ranked = sorted(row["assassinTargetSeatHist"].items(), key=lambda t: (-t[1], t[0]))
+            top_seats = [seat for seat, _ in ranked[:3]]
+            assassin_eligible += 1
+        raw[key] = {"stk": stk, "topSeats": top_seats, "attempts": row["assassinAttempts"], "games": row["totalGames"]}
 
-        has_data = (
-            isinstance(red_pct, (int, float))
-            or isinstance(blue_pct, (int, float))
-            or isinstance(stk, (int, float))
-            or agg["assassinTopSeats"] is not None
-        )
-
-        playstyle_per_player[name] = {
-            "r3RejectRate":               {"red": red_pct, "blue": blue_pct},
-            "r3RejectPercentile":         {"red": red_pctile, "blue": blue_pctile},
-            "assassinTopSeats":           agg["assassinTopSeats"],
-            "assassinAttempts":           agg["assassinAttempts"],
+    sorted_stk = sorted(stickiness)
+    per_player: Dict[str, Dict[str, object]] = {}
+    for name, detail in (cache.get("playerDetails") or {}).items():
+        agg = raw.get(player_name_key(name))
+        if agg is None:
+            per_player[name] = playstyle_placeholder(((detail or {}).get("player") or {}).get("totalGames", 0))
+            continue
+        stk = agg["stk"]
+        per_player[name] = {
+            **playstyle_placeholder(agg["games"]),
+            "assassinTopSeats":           agg["topSeats"],
+            "assassinAttempts":           agg["attempts"],
             "captainStickiness":          stk,
-            "captainStickinessPercentile": stk_pctile,
-            "sampleSize":                 agg["totalGames"],
-            "hasData":                    has_data,
+            "captainStickinessPercentile": percentile_rank(stk, sorted_stk) if stk is not None else None,
+            "hasData":                    stk is not None or agg["topSeats"] is not None,
         }
-
-    cache["playstyle"] = {
-        "perPlayer": playstyle_per_player,
+    return {
+        "perPlayer": per_player,
         "cohort": {
-            "r3Red":             cohort_stats(r3_red_pcts),
-            "r3Blue":            cohort_stats(r3_blue_pcts),
-            "captainStickiness": cohort_stats(captain_stickiness_pcts),
+            "r3Red":             cohort_stats([]),
+            "r3Blue":            cohort_stats([]),
+            "captainStickiness": cohort_stats(stickiness),
             "assassinAttempts":  {"n": assassin_eligible},
         },
         "thresholds": {
@@ -304,37 +219,33 @@ def main() -> None:
         },
     }
 
-    # Sanity stats
-    with_data = sum(1 for v in playstyle_per_player.values() if v["hasData"])
-    print(
-        f"[panel_c] playstyle perPlayer: {len(playstyle_per_player)} entries; "
-        f"{with_data} hasData=true"
-    )
-    print(
-        f"[panel_c] cohort sizes: "
-        f"r3Red={len(r3_red_pcts)} r3Blue={len(r3_blue_pcts)} "
-        f"captainStk={len(captain_stickiness_pcts)} assassin>=3={assassin_eligible}"
-    )
-    if r3_red_pcts:
-        print(
-            f"[panel_c] r3Red mean={statistics.mean(r3_red_pcts):.1f} "
-            f"std={statistics.pstdev(r3_red_pcts):.1f}"
-        )
-    if r3_blue_pcts:
-        print(
-            f"[panel_c] r3Blue mean={statistics.mean(r3_blue_pcts):.1f} "
-            f"std={statistics.pstdev(r3_blue_pcts):.1f}"
-        )
-    if captain_stickiness_pcts:
-        print(
-            f"[panel_c] captainStk mean={statistics.mean(captain_stickiness_pcts):.1f} "
-            f"std={statistics.pstdev(captain_stickiness_pcts):.1f}"
-        )
 
-    with CACHE_PATH.open("w", encoding="utf-8") as f:
-        json.dump(cache, f, ensure_ascii=False, indent=2)
-    print(f"[panel_c] wrote {CACHE_PATH}")
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0].strip())
+    parser.add_argument("--apply", action="store_true", help="write analysis_cache.json (default: dry run)")
+    parser.add_argument("--cache", type=Path, default=CACHE_PATH)
+    parser.add_argument("--games", type=Path, default=GAMES_PATH)
+    args = parser.parse_args(argv)
+    for path in (args.cache, args.games):
+        if not path.exists():
+            raise SystemExit(f"not found: {path}")
+    cache = json.loads(args.cache.read_text(encoding="utf-8"))
+    games = _gc().decode_games_dataset(json.loads(args.games.read_text(encoding="utf-8")))
+    section = build_playstyle(cache, games)
+    rows = section["perPlayer"].values()
+    # Counts only: no names in the log.
+    print(f"[panel_c] games: {len(games)}; perPlayer: {len(section['perPlayer'])}, "
+          f"hasData: {sum(1 for r in rows if r['hasData'])}; cohort captainStickiness n={section['cohort']['captainStickiness']['n']} "
+          f"mean={section['cohort']['captainStickiness']['mean']}; assassin>={ASSASSIN_MIN_ATTEMPTS}: "
+          f"{section['cohort']['assassinAttempts']['n']}")
+    if not args.apply:
+        print("[panel_c] dry run: analysis_cache.json not written (pass --apply)")
+        return 0
+    cache["playstyle"] = section
+    _gc().write_cache_atomically(cache, args.cache)  # the daily refresh's format
+    print(f"[panel_c] wrote {args.cache.name}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

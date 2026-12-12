@@ -12,8 +12,11 @@
  *   - 只記玩家騎士那一席的每一步與理由（同練習局的理由產生器 `ai/explain.ts`）；百科AI 的動作只在派票紀錄裡。
  *
  * 完整動作紀錄（`myKnight.actionLog`）：每一個座位的每一個決定（派隊、投票、任務牌、湖中、刺殺）依序記下來。
- * 下一張 PR 的樹狀 if 世界線（玩家把騎士的某一步改成自己的動作、從那一步接著打完）要靠它把分歧點之前的局面一步不差地重播出來
- * ——就算玩家之後調了騎士的開關，分歧點之前也照紀錄走。
+ *
+ * 樹狀 if 世界線（`script`）：玩家把騎士的某一步改成自己的動作，用同一個種子（同一副牌、同樣座位與角色）重開，
+ * 分歧點之前每一個決定照父線的完整動作紀錄走（每一席還是照常問 AI，讓 AI 的內部狀態跟原本一樣，只是動作換成紀錄裡的；
+ * 就算玩家之後調了騎士的開關也一步不差），分歧那一步換成玩家的動作，之後同樣的 AI 接著打完。
+ * 分歧點之前騎士的步驟與理由直接沿用父線；對不上紀錄（座位或種類不同）就丟 `MyKnightReplayError`。
  */
 import type { Role, Room } from '@avalon/shared';
 import type { AvalonAgent, PlayerObservation, QuestRecord, VoteRecord } from '../ai/types';
@@ -49,6 +52,26 @@ const PLAYERS = 10;
  */
 export const MY_KNIGHT_MAX_LOOPS = 300;
 
+/** 玩家改的動作（跟完整動作紀錄同一種寫法，座位用 1–10）。 */
+export type MyKnightPlayerAction = Omit<MyKnightActionLogItem, 'd' | 'seat' | 'e'>;
+
+/** 樹狀 if 世界線：從父線的第 `fork.d` 個決定分出去。 */
+export interface MyKnightScript {
+  /** 父線的完整動作紀錄（分歧點之前照它走）。 */
+  log: readonly MyKnightActionLogItem[];
+  /** 父線騎士的步驟（分歧點之前沿用）。 */
+  parentEntries: readonly PracticeTraceEntry[];
+  fork: { d: number; action: MyKnightPlayerAction; note: string };
+}
+
+/** 重播對不上父線的紀錄（或玩家的動作在那個局面不合法）。 */
+export class MyKnightReplayError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'MyKnightReplayError';
+  }
+}
+
 export interface MyKnightSelfGameArgs {
   gameId: string;
   seed: string;
@@ -59,6 +82,8 @@ export interface MyKnightSelfGameArgs {
   /** 每一個決定之前呼叫一次。 */
   pause?: () => Promise<void>;
   now?: () => number;
+  /** 樹狀 if 世界線的分支（沒給 = 根局）。 */
+  script?: MyKnightScript;
 }
 
 type NewEntry = Omit<PracticeTraceEntry, 'id' | 'at'>;
@@ -76,6 +101,11 @@ function seedFor(seed: string, obs: PlayerObservation, extra = ''): string {
 }
 
 const seatOf = (obs: PlayerObservation, id: string): number => obs.allPlayerIds.indexOf(id) + 1;
+const idOfSeat = (obs: PlayerObservation, seat: number): string => {
+  const id = obs.allPlayerIds[seat - 1];
+  if (!id) throw new MyKnightReplayError(`沒有 ${seat} 號座位`);
+  return id;
+};
 const seatsZh = (obs: PlayerObservation, ids: readonly string[]): string =>
   ids.map((id) => seatOf(obs, id)).sort((a, b) => a - b).map((n) => (n === 10 ? '0' : String(n))).join('、') + '家';
 
@@ -230,6 +260,44 @@ export async function playMyKnightSelfGame(args: MyKnightSelfGameArgs): Promise<
     return withSeededRandom(seedFor(args.seed, obs, extra), fn);
   };
 
+  const script = args.script;
+  /** 第 `d` 個決定要不要換成父線紀錄或玩家的動作（null = 照 AI 的）。 */
+  const forced = (d: number, kind: PracticeDecisionKind, seat: number): MyKnightPlayerAction | null => {
+    if (!script || d > script.fork.d) return null;
+    const it = script.log[d - 1];
+    if (!it || it.d !== d || it.kind !== kind || it.seat !== seat) {
+      throw new MyKnightReplayError(`第 ${d} 個決定對不上紀錄（${kind}／${seat}家）`);
+    }
+    if (d < script.fork.d) return it;
+    if (script.fork.action.kind !== kind || it.e === undefined) throw new MyKnightReplayError('改的那一步不是玩家騎士的這一步');
+    return script.fork.action;
+  };
+  /**
+   * 玩家騎士這一步的紀錄：分歧點之前沿用父線的文字；分歧那一步寫玩家的理由；之後照常產生。
+   * 分歧點之前理由還是照算一次（產生理由會用到 AI 的推理快取，跳過的話之後的決定會跟父線不一樣）。
+   */
+  const knightEntry = async (d: number, build: () => NewEntry): Promise<PracticeTraceEntry> => {
+    const e = await note(build);
+    if (script && d < script.fork.d) {
+      const eid = script.log[d - 1]?.e;
+      const src = script.parentEntries.find((x) => x.id === eid);
+      if (src) {
+        const keep = { id: e.id, at: e.at };
+        for (const k of Object.keys(e) as Array<keyof PracticeTraceEntry>) delete e[k];
+        Object.assign(e, src, keep);
+      }
+      return e;
+    }
+    if (script && d === script.fork.d) {
+      e.reason = `你改的：${script.fork.note}`;
+      e.rule = '玩家改的動作；之後從這一步重打';
+      delete e.suspects;
+      delete e.suspectsLabel;
+      delete e.suspectsNote;
+    }
+    return e;
+  };
+
   try {
     let loops = 0;
     while (room.state !== 'ended') {
@@ -242,11 +310,18 @@ export async function playMyKnightSelfGame(args: MyKnightSelfGameArgs): Promise<
         const action = await decide(leaderId, obs, '', () => leader.act(obs));
         if (action.type !== 'team_select') throw new Error('Expected team_select action');
         const d = decisions;
+        const f = forced(d, 'team_propose', seatOf(obs, leaderId));
+        const teamIds = f ? (f.team ?? []).map((seat) => idOfSeat(obs, seat)) : action.teamIds;
         const e = leaderId === knightId
-          ? await note(() => describeDecision(obs, { kind: 'team_propose', teamIds: action.teamIds }, leader, knightRole, knightTeam))
+          ? await knightEntry(d, () => describeDecision(obs, { kind: 'team_propose', teamIds }, leader, knightRole, knightTeam))
           : null;
-        actionLog.push({ d, seat: seatOf(obs, leaderId), kind: 'team_propose', team: seatList(obs, action.teamIds), ...(e ? { e: e.id } : {}) });
-        engine.selectQuestTeam(action.teamIds);
+        actionLog.push({ d, seat: seatOf(obs, leaderId), kind: 'team_propose', team: seatList(obs, teamIds), ...(e ? { e: e.id } : {}) });
+        try {
+          engine.selectQuestTeam(teamIds);
+        } catch (err) {
+          if (f) throw new MyKnightReplayError(`這個隊伍在那個局面派不出去（${err instanceof Error ? err.message : 'invalid'}）`);
+          throw err;
+        }
         if ((room.state as string) === 'quest') {
           const latest = room.voteHistory[room.voteHistory.length - 1];
           if (latest) voteHistory.push(latest);
@@ -261,10 +336,12 @@ export async function playMyKnightSelfGame(args: MyKnightSelfGameArgs): Promise<
           const obs = observe(pid, 'team_vote');
           const action = await decide(pid, obs, '', () => agent.act(obs));
           if (action.type !== 'team_vote') throw new Error('Expected team_vote action');
-          votes[pid] = action.vote;
           const d = decisions;
-          const e = pid === knightId ? await note(() => describeDecision(obs, { kind: 'team_vote', vote: action.vote }, agent, knightRole, knightTeam)) : null;
-          actionLog.push({ d, seat: seatOf(obs, pid), kind: 'team_vote', vote: action.vote, ...(e ? { e: e.id } : {}) });
+          const f = forced(d, 'team_vote', seatOf(obs, pid));
+          const vote = f ? f.vote === true : action.vote;
+          votes[pid] = vote;
+          const e = pid === knightId ? await knightEntry(d, () => describeDecision(obs, { kind: 'team_vote', vote }, agent, knightRole, knightTeam)) : null;
+          actionLog.push({ d, seat: seatOf(obs, pid), kind: 'team_vote', vote, ...(e ? { e: e.id } : {}) });
         }
         for (const [pid, vote] of Object.entries(votes)) {
           engine.submitVote(pid, vote);
@@ -287,10 +364,13 @@ export async function playMyKnightSelfGame(args: MyKnightSelfGameArgs): Promise<
           const action = await decide(pid, obs, '', () => agent.act(obs));
           if (action.type !== 'quest_vote') throw new Error('Expected quest_vote action');
           const d = decisions;
-          const e = pid === knightId ? await note(() => describeDecision(obs, { kind: 'quest_card', card: action.vote }, agent, knightRole, knightTeam)) : null;
-          actionLog.push({ d, seat: seatOf(obs, pid), kind: 'quest_card', card: action.vote, ...(e ? { e: e.id } : {}) });
-          if (action.vote === 'fail') fails++;
-          engine.submitQuestVote(pid, action.vote);
+          const f = forced(d, 'quest_card', seatOf(obs, pid));
+          const card: 'success' | 'fail' = f ? (f.card === 'fail' ? 'fail' : 'success') : action.vote;
+          if (f && card === 'fail' && teamMap.get(pid) !== 'evil') throw new MyKnightReplayError('好人只能出成功');
+          const e = pid === knightId ? await knightEntry(d, () => describeDecision(obs, { kind: 'quest_card', card }, agent, knightRole, knightTeam)) : null;
+          actionLog.push({ d, seat: seatOf(obs, pid), kind: 'quest_card', card, ...(e ? { e: e.id } : {}) });
+          if (card === 'fail') fails++;
+          engine.submitQuestVote(pid, card);
           if ((room.state as string) !== 'quest') break;
         }
         const result = room.questResults[preRound - 1] ?? (fails > 0 ? 'fail' : 'success');
@@ -306,16 +386,21 @@ export async function playMyKnightSelfGame(args: MyKnightSelfGameArgs): Promise<
         const valid = Object.keys(room.players).filter((id) => id !== holderId && !used.has(id));
         if (holder && valid.length > 0 && hasLakeApi(holder)) {
           const obs = observe(holderId);
-          const targetId = await decide(holderId, obs, 'lake', () => holder.pickLakeTarget!(obs, valid));
+          const holderSeat = seatOf(obs, holderId);
+          const aiTarget = await decide(holderId, obs, 'lake', () => holder.pickLakeTarget!(obs, valid));
           const dTarget = decisions;
+          const fTarget = forced(dTarget, 'lake_target', holderSeat);
+          const targetId = fTarget ? idOfSeat(obs, fTarget.target ?? 0) : aiTarget;
+          if (fTarget && !valid.includes(targetId)) throw new MyKnightReplayError('那一家在那個局面不能湖');
           engine.submitLadyOfTheLakeTarget(holderId, targetId);
           const actual = teamMap.get(targetId);
-          const claim = await decide(holderId, obs, `claim-${targetId}`, () => holder.declareLake!(obs, targetId, actual));
+          const aiClaim = await decide(holderId, obs, `claim-${targetId}`, () => holder.declareLake!(obs, targetId, actual));
           const dClaim = decisions;
+          const fClaim = forced(dClaim, 'lake_declare', holderSeat);
+          const claim = fClaim ? (fClaim.claim === 'good' || fClaim.claim === 'evil' ? fClaim.claim : null) : aiClaim;
           const mine = holderId === knightId;
-          const eTarget = mine ? await note(() => describeDecision(obs, { kind: 'lake_target', targetId, eligible: valid }, holder, knightRole, knightTeam)) : null;
-          const eClaim = mine ? await note(() => describeDecision(obs, { kind: 'lake_declare', targetId, claim, actual }, holder, knightRole, knightTeam)) : null;
-          const holderSeat = seatOf(obs, holderId);
+          const eTarget = mine ? await knightEntry(dTarget, () => describeDecision(obs, { kind: 'lake_target', targetId, eligible: valid }, holder, knightRole, knightTeam)) : null;
+          const eClaim = mine ? await knightEntry(dClaim, () => describeDecision(obs, { kind: 'lake_declare', targetId, claim, actual }, holder, knightRole, knightTeam)) : null;
           actionLog.push({ d: dTarget, seat: holderSeat, kind: 'lake_target', target: seatOf(obs, targetId), ...(eTarget ? { e: eTarget.id } : {}) });
           actionLog.push({ d: dClaim, seat: holderSeat, kind: 'lake_declare', target: seatOf(obs, targetId), claim, ...(eClaim ? { e: eClaim.id } : {}) });
           if (claim !== null) {
@@ -337,9 +422,17 @@ export async function playMyKnightSelfGame(args: MyKnightSelfGameArgs): Promise<
         const action = await decide(assassinId, obs, '', () => agent.act(obs));
         if (action.type !== 'assassinate') throw new Error('Expected assassinate action');
         const d = decisions;
-        const e = assassinId === knightId ? await note(() => describeDecision(obs, { kind: 'assassinate', targetId: action.targetId }, agent, knightRole, knightTeam)) : null;
-        actionLog.push({ d, seat: seatOf(obs, assassinId), kind: 'assassinate', target: seatOf(obs, action.targetId), ...(e ? { e: e.id } : {}) });
-        engine.submitAssassination(assassinId, action.targetId);
+        const f = forced(d, 'assassinate', seatOf(obs, assassinId));
+        const targetId = f ? idOfSeat(obs, f.target ?? 0) : action.targetId;
+        if (f && (targetId === assassinId)) throw new MyKnightReplayError('不能刺殺自己');
+        const e = assassinId === knightId ? await knightEntry(d, () => describeDecision(obs, { kind: 'assassinate', targetId }, agent, knightRole, knightTeam)) : null;
+        actionLog.push({ d, seat: seatOf(obs, assassinId), kind: 'assassinate', target: seatOf(obs, targetId), ...(e ? { e: e.id } : {}) });
+        try {
+          engine.submitAssassination(assassinId, targetId);
+        } catch (err) {
+          if (f) throw new MyKnightReplayError(`那一家在那個局面不能刺（${err instanceof Error ? err.message : 'invalid'}）`);
+          throw err;
+        }
         break;
       }
     }

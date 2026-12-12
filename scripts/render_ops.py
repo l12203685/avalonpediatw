@@ -34,6 +34,20 @@ Actions
            are accepted and any name containing KEY/TOKEN/SECRET/PASSWORD/CREDENTIAL/PRIVATE/
            AUTH/DSN/URL is refused even if listed. Uses the single-variable endpoint (never PUTs
            the whole list) and prints only that switch's old -> new value.
+  check-image     read-only: is the target already an image-backed service pulling IMAGE_REPO
+           (ghcr.io/l12203685/avalon-server)? Prints 「服務尚未切換」 when not and writes
+           switched=true|false to $GITHUB_OUTPUT; exit 0 either way (build-server-image.yml uses it
+           so a merge before the owner switches the source still ends green).
+  deploy-image    --sha <40-hex commit>: deploy IMAGE_REPO:<sha> (the tag build-server-image.yml
+           pushes), wait until live, then poll <service url>/api/version until it reports sha[:12]
+           (the image bakes BUILD_HASH in; Dockerfile.server). Refused on a git-backed service.
+           Also the rollback: run it with the last good sha — no build, no pipeline minutes.
+  autodeploy-off  PATCH the target's autoDeployTrigger to "off" (stops the git auto-deploy that
+           only burns pipeline minutes once they run out; an image-backed service has none).
+
+Restarts by apply/setenv go through deploy_body(): a git-backed service redeploys with
+clearCache=do_not_clear (a build option); an image-backed one redeploys the image of its latest
+live deploy (so a rollback sticks), else IMAGE_REPO:main, and never sends clearCache.
 
 Stdlib only. RENDER_API_BASE overrides the API URL (tests run against a fake server).
 """
@@ -55,6 +69,10 @@ from typing import Any, Callable
 API_BASE = os.environ.get("RENDER_API_BASE", "https://api.render.com/v1").rstrip("/")
 TARGET_NAME = os.environ.get("RENDER_TARGET_SERVICE", "avalon-server-z6c0")
 DUPLICATE_NAME = os.environ.get("RENDER_DUPLICATE_SERVICE", "avalonpediatw")
+# The prebuilt server image (build-server-image.yml pushes :<commit sha> and :main to GHCR).
+IMAGE_REPO = os.environ.get("RENDER_IMAGE_REPO", "ghcr.io/l12203685/avalon-server").strip().lower()
+EXPECTED_HEALTH_PATH = "/health"
+SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
 # Copied from GitHub secrets of the same name when set there.
 BOT_SECRET_KEYS = (
@@ -180,7 +198,9 @@ class Render:
         self.base = (base or os.environ.get("RENDER_API_BASE") or API_BASE).rstrip("/")
         self.sleep = sleep
 
-    def call(self, method: str, path: str, query: dict[str, Any] | None = None, body: Any = None) -> Any:
+    def call(self, method: str, path: str, query: dict[str, Any] | None = None, body: Any = None,
+             reveal_error: bool = False) -> Any:
+        """reveal_error: show the error body even though a body was sent (only for bodies with no secret)."""
         url = self.base + path
         if query:
             url += "?" + urllib.parse.urlencode(query, doseq=True)
@@ -195,7 +215,7 @@ class Render:
                 raw = resp.read()
         except urllib.error.HTTPError as exc:
             # A response to a request that carried a value (PUT env-var) may echo it: withhold it.
-            detail = "(response withheld: the request carried a value)" if data is not None \
+            detail = "(response withheld: the request carried a value)" if data is not None and not reveal_error \
                 else exc.read()[:300].decode(errors="replace")
             hint = " (RENDER_API_KEY wrong or revoked?)" if exc.code in (401, 403) else ""
             raise OpsError(f"Render API {method} {path} -> HTTP {exc.code}{hint}: {detail}") from None
@@ -231,8 +251,29 @@ class Render:
     def deploys(self, service_id: str, limit: int = 3) -> list[dict]:
         return [row["deploy"] for row in self.call("GET", f"/services/{service_id}/deploys", {"limit": limit}) or []]
 
-    def deploy(self, service_id: str) -> dict:
-        return self.call("POST", f"/services/{service_id}/deploys", body={"clearCache": "do_not_clear"}) or {}
+    def deploy(self, service_id: str, body: dict | None = None) -> dict:
+        """Start a deploy. `body` comes from deploy_body() (git: clearCache; image: imageUrl)."""
+        # Deploy bodies never carry a secret (clearCache / imageUrl), so a refusal is shown in full.
+        return self.call("POST", f"/services/{service_id}/deploys",
+                         body=body if body is not None else {"clearCache": "do_not_clear"}, reveal_error=True) or {}
+
+    def set_auto_deploy_trigger(self, service_id: str, trigger: str) -> dict:
+        # `autoDeploy` is deprecated in the API; autoDeployTrigger is commit | checksPass | off.
+        return self.call("PATCH", f"/services/{service_id}", body={"autoDeployTrigger": trigger},
+                         reveal_error=True) or {}
+
+    def blueprint_of(self, service_id: str) -> str | None:
+        """Name (and short id) of the Blueprint that manages the service, None when none does.
+        Read-only; raises OpsError when the blueprint API is not readable."""
+        for row in self.call("GET", "/blueprints", {"limit": 100}) or []:
+            bp = (row.get("blueprint") or row) if isinstance(row, dict) else {}
+            if not bp.get("id"):
+                continue
+            detail = self.call("GET", f"/blueprints/{bp['id']}") or {}
+            resources = detail.get("resources") or []
+            if any(isinstance(r, dict) and r.get("id") == service_id for r in resources):
+                return f"{bp.get('name') or detail.get('name') or '-'} ({short(str(bp['id']))})"
+        return None
 
     def suspend(self, service_id: str) -> None:
         self.call("POST", f"/services/{service_id}/suspend")
@@ -303,6 +344,91 @@ def describe(service: dict) -> str:
             f"suspended={service.get('suspended')} url={details.get('url', '-')}")
 
 
+def image_path(service: dict) -> str:
+    """The image an image-backed service pulls ('' for a git-backed one). The API puts it at the
+    top level (imagePath); older shapes nest it under serviceDetails / image."""
+    details = service.get("serviceDetails") or {}
+    for value in (service.get("imagePath"), details.get("imagePath"),
+                  (service.get("image") or {}).get("imagePath") if isinstance(service.get("image"), dict) else None,
+                  (details.get("image") or {}).get("imagePath") if isinstance(details.get("image"), dict) else None):
+        if value:
+            return str(value).strip()
+    return ""
+
+
+def image_repo(ref: str) -> str:
+    """'ghcr.io/x/y:tag' / 'ghcr.io/x/y@sha256:…' -> 'ghcr.io/x/y' (lower case)."""
+    ref = ref.strip().lower().split("@", 1)[0]
+    slash, colon = ref.rfind("/"), ref.rfind(":")
+    return ref[:colon] if colon > slash else ref
+
+
+def is_image_backed(service: dict) -> bool:
+    """serviceDetails.runtime / env decide when Render reports them (a service switched back to git
+    may keep a stale imagePath); imagePath is only the fallback when neither field is there."""
+    details = service.get("serviceDetails") or {}
+    kinds = [details.get(k) for k in ("runtime", "env") if details.get(k)]
+    if kinds:
+        return "image" in kinds
+    return bool(image_path(service))
+
+
+def pulls_our_image(service: dict) -> bool:
+    return is_image_backed(service) and image_repo(image_path(service)) == IMAGE_REPO
+
+
+def deploy_body(api: Render, service: dict) -> dict:
+    """POST /deploys body for a restart by apply/setenv.
+
+    Git-backed: clearCache=do_not_clear (a build option). Image-backed: no clearCache; redeploy the
+    image of the latest live deploy when it is ours (a rollback via deploy-image stays put), else
+    IMAGE_REPO:main. An image-backed service pulling some other image gets {} (its own image)."""
+    if not is_image_backed(service):
+        return {"clearCache": "do_not_clear"}
+    if not pulls_our_image(service):
+        return {}
+    for d in api.deploys(service["id"], 10):
+        if d.get("status") != LIVE:
+            continue
+        ref = str((d.get("image") or {}).get("ref") or "") if isinstance(d.get("image"), dict) else ""
+        if ref and image_repo(ref) == IMAGE_REPO:
+            return {"imageUrl": ref}
+        break
+    return {"imageUrl": f"{IMAGE_REPO}:main"}
+
+
+def source_lines(api: Render, service: dict, env: dict[str, str]) -> list[str]:
+    """What `status` says about where the target's code comes from (no values of env vars)."""
+    details = service.get("serviceDetails") or {}
+    out: list[str] = []
+    if is_image_backed(service):
+        path = image_path(service) or "-"
+        match = "matches" if pulls_our_image(service) else f"does NOT match {IMAGE_REPO}"
+        out.append(f"  source: image {path} ({match})")
+    else:
+        out.append(f"  source: git repo={service.get('repo') or '-'} branch={service.get('branch') or '-'} "
+                   f"runtime={details.get('runtime') or details.get('env') or '-'} "
+                   f"(not switched to {IMAGE_REPO} yet)")
+    out.append(f"  autodeploy: autoDeployTrigger={service.get('autoDeployTrigger') or '-'} "
+               f"autoDeploy={service.get('autoDeploy') or '-'}")
+    health = details.get("healthCheckPath")
+    note = "" if health == EXPECTED_HEALTH_PATH else f"  <- expected {EXPECTED_HEALTH_PATH}"
+    out.append(f"  healthCheckPath: {health or '-'}{note}  region={details.get('region') or '-'} "
+               f"plan={details.get('plan') or '-'}")
+    try:
+        bp = api.blueprint_of(service["id"])
+        out.append(f"  blueprint: managed by {bp} — unlink it in the dashboard before switching the source"
+                   if bp else "  blueprint: not managed by any Blueprint")
+    except OpsError as exc:
+        out.append(f"  blueprint: unknown ({exc})")
+    if "BUILD_HASH" in env:
+        out.append("  BUILD_HASH: set on Render — it overrides the image's baked-in value, /api/version "
+                   "would never match a deployed sha; delete it")
+    else:
+        out.append("  BUILD_HASH: not set on Render (the image's value is used)")
+    return out
+
+
 def status(api: Render, github_env: dict[str, str]) -> int:
     services = api.services()
     print(f"Render services visible to the key: {len(services)}")
@@ -313,8 +439,13 @@ def status(api: Render, github_env: dict[str, str]) -> int:
         raise OpsError(f"no Render service named {TARGET_NAME!r}")
     for d in api.deploys(target["id"]):
         commit = (d.get("commit") or {}).get("id", "")[:7]
-        print(f"deploy {d.get('id')} {d.get('status')} commit={commit or '-'} created={d.get('createdAt')}")
+        image = (d.get("image") or {}).get("ref", "") if isinstance(d.get("image"), dict) else ""
+        print(f"deploy {d.get('id')} {d.get('status')} commit={commit or '-'}"
+              + (f" image={image}" if image else "") + f" created={d.get('createdAt')}")
     env = api.env_vars(target["id"])
+    print(f"{TARGET_NAME} source / deploy settings:")
+    for line in source_lines(api, target, env):
+        print(line)
     print(f"{TARGET_NAME} env keys: " + ", ".join(sorted(env)))
     for key in REQUIRED_KEYS:
         print(f"  {key}: {'set' if env.get(key) else 'MISSING'} on Render, "
@@ -385,7 +516,7 @@ def apply(api: Render, github_env: dict[str, str], rotate: bool, suspend_duplica
         return 0
     for line in changed:
         print(f"{TARGET_NAME}: {line}")
-    deploy = api.deploy(sid)
+    deploy = api.deploy(sid, deploy_body(api, target))
     print(f"deploy {deploy.get('id')} started")
     if not wait or not deploy.get("id"):
         return 0
@@ -423,7 +554,7 @@ def setenv(api: Render, key: str, value: str | None, deploy: bool = True, wait: 
     if not deploy:
         print("not deploying (--no-deploy): the change applies at the next deploy")
         return 0
-    dep = api.deploy(sid)
+    dep = api.deploy(sid, deploy_body(api, target))
     print(f"deploy {dep.get('id')} started")
     if not wait or not dep.get("id"):
         return 0
@@ -431,6 +562,115 @@ def setenv(api: Render, key: str, value: str | None, deploy: bool = True, wait: 
     print(f"deploy {dep['id']} -> {final}")
     if final != LIVE:
         print(f"::error::Render deploy {dep['id']} ended {final}")
+        return 1
+    return 0
+
+
+NOT_SWITCHED = "服務尚未切換"
+
+
+def _github_output(name: str, value: str) -> None:
+    path = os.environ.get("GITHUB_OUTPUT", "").strip()
+    if path:
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(f"{name}={value}\n")
+
+
+def check_image(api: Render) -> int:
+    """Read-only: is the target image-backed and pulling IMAGE_REPO? Always exit 0 (no error)."""
+    target = find(api.services(), TARGET_NAME)
+    if not target:
+        raise OpsError(f"no Render service named {TARGET_NAME!r}")
+    switched = pulls_our_image(target)
+    if switched:
+        print(f"{TARGET_NAME}: image-backed, pulls {image_path(target)} — deploy-image can run")
+    elif is_image_backed(target):
+        print(f"{NOT_SWITCHED}：{TARGET_NAME} is image-backed but pulls {image_path(target) or '-'}, "
+              f"not {IMAGE_REPO}; not deploying")
+    else:
+        print(f"{NOT_SWITCHED}：{TARGET_NAME} still builds from git; only the image was pushed. "
+              f"Owner: Render → {TARGET_NAME} → Settings → Update Source → {IMAGE_REPO}:main")
+    _github_output("switched", "true" if switched else "false")
+    return 0
+
+
+def fetch_version(base_url: str, timeout: int = 20) -> str | None:
+    """`version` from <base_url>/api/version (public, no credentials sent), None when unreadable."""
+    req = urllib.request.Request(base_url.rstrip("/") + "/api/version", headers={"Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read() or b"{}")
+    except (urllib.error.URLError, OSError, ValueError):
+        return None
+    version = data.get("version") if isinstance(data, dict) else None
+    return str(version) if version else None
+
+
+def deploy_image(api: Render, sha: str, wait: bool = True, version_timeout_s: int = 300, every_s: int = 15,
+                 fetch: Callable[[str], str | None] = fetch_version,
+                 clock: Callable[[], float] = time.monotonic) -> int:
+    sha = sha.strip().lower()
+    if not SHA_RE.match(sha):
+        raise OpsError("--sha must be the full 40-character commit sha (the image tag build-server-image.yml pushes)")
+    target = find(api.services(), TARGET_NAME)
+    if not target:
+        raise OpsError(f"no Render service named {TARGET_NAME!r}")
+    if not pulls_our_image(target):
+        raise OpsError(f"{NOT_SWITCHED}: {TARGET_NAME} is not an image-backed service pulling {IMAGE_REPO} "
+                       f"(source: {image_path(target) or 'git'}); switch the source first (docs/RENDER_FREE_DEPLOY.md)")
+    sid, url = target["id"], f"{IMAGE_REPO}:{sha}"
+    dep = api.deploy(sid, {"imageUrl": url})
+    print(f"deploy {dep.get('id')} started: {url}")
+    if not wait or not dep.get("id"):
+        return 0
+    final = api.wait_for(sid, dep["id"])
+    print(f"deploy {dep['id']} -> {final}")
+    if final != LIVE:
+        print(f"::error::Render deploy {dep['id']} of {url} ended {final}")
+        return 1
+    base = os.environ.get("PUBLIC_SERVER_URL", "").strip() or (target.get("serviceDetails") or {}).get("url", "")
+    if not base:
+        print("::warning::no service url to read /api/version from; deploy is live, version not checked")
+        return 0
+    # Elapsed time comes from the clock, so slow /api/version fetches (up to 20 s each) count too.
+    want, last_seen, start = sha[:12], None, clock()
+    while True:
+        seen = fetch(base)
+        if seen == want:
+            print(f"/api/version = {seen} (matches {want})")
+            return 0
+        if seen is not None:
+            last_seen = seen
+        if clock() - start >= version_timeout_s:
+            break
+        api.sleep(every_s)
+    elapsed = int(clock() - start)
+    if last_seen is None:
+        print(f"::error::could not read {base.rstrip('/')}/api/version for {elapsed}s after the deploy went live "
+              f"(expected {want}); the service may not be answering")
+    else:
+        print(f"::error::/api/version is {last_seen} after {elapsed}s, expected {want} — version mismatch "
+              "(BUILD_HASH set on Render overrides the image's value — see `status`)")
+    return 1
+
+
+def autodeploy_off(api: Render) -> int:
+    target = find(api.services(), TARGET_NAME)
+    if not target:
+        raise OpsError(f"no Render service named {TARGET_NAME!r}")
+    if is_image_backed(target):
+        print(f"{TARGET_NAME}: image-backed ({image_path(target) or '-'}) — no git auto-deploy to turn off")
+        return 0
+    before = target.get("autoDeployTrigger") or "-"
+    if before == "off":
+        print(f"{TARGET_NAME}: autoDeployTrigger already off — nothing to change")
+        return 0
+    after = (api.set_auto_deploy_trigger(target["id"], "off") or {}).get("autoDeployTrigger")
+    if not after:  # response without the field: read the service back
+        after = (find(api.services(), TARGET_NAME) or {}).get("autoDeployTrigger") or "?"
+    print(f"{TARGET_NAME}: autoDeployTrigger {before} -> {after}")
+    if after != "off":
+        print("::error::Render did not report autoDeployTrigger=off after the PATCH")
         return 1
     return 0
 
@@ -578,7 +818,9 @@ def github_secrets(environ: dict[str, str]) -> dict[str, str]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("action", choices=("status", "apply", "logs", "setenv"))
+    parser.add_argument("action", choices=("status", "apply", "logs", "setenv",
+                                           "check-image", "deploy-image", "autodeploy-off"))
+    parser.add_argument("--sha", default="", help="deploy-image: full 40-character commit sha (image tag)")
     parser.add_argument("--since", default="", help="logs: window start, ISO 8601 (UTC when no offset)")
     parser.add_argument("--until", default="", help="logs: window end (default: since + 30 min, or now)")
     parser.add_argument("--rotate-app-secrets", action="store_true")
@@ -594,6 +836,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("setenv needs --key")
     if args.action == "setenv" and args.unset == (args.value is not None):
         parser.error("setenv needs exactly one of --value or --unset")
+    if args.action == "deploy-image" and not args.sha.strip():
+        parser.error("deploy-image needs --sha")
 
     api_key = os.environ.get("RENDER_API_KEY", "").strip()
     if not api_key:
@@ -612,6 +856,12 @@ def main(argv: list[str] | None = None) -> int:
         if args.action == "setenv":
             return setenv(api, args.key, None if args.unset else args.value,
                           deploy=not args.no_deploy, wait=not args.no_wait)
+        if args.action == "check-image":
+            return check_image(api)
+        if args.action == "deploy-image":
+            return deploy_image(api, args.sha, wait=not args.no_wait)
+        if args.action == "autodeploy-off":
+            return autodeploy_off(api)
         return apply(api, github_env, args.rotate_app_secrets, args.suspend_duplicate, wait=not args.no_wait)
     except OpsError as exc:
         print(f"::error::{exc}")

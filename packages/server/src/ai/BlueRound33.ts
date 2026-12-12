@@ -16,7 +16,7 @@
 import { AVALON_CONFIG } from '@avalon/shared';
 import type { AgentAction, PlayerObservation } from './types';
 import type { AgentTuning } from './AgentTuning';
-import { bayesOptionsOf, bayesRedShare, bayesTeamClean, bayesTeamRedsBelow, bayesVoteCell, bayesWorlds } from './belief/BayesBelief';
+import { bayesOptionsOf, bayesRedShare, bayesTeamClean, bayesTeamRedsBelow, bayesVoteCell, bayesWorlds, type BayesOptions } from './belief/BayesBelief';
 import { buildCertainty } from './belief/Certainty';
 import { bestCleanWith, leaderAhead } from './GoodVoteAlt';
 import { goodVouchTeamConstraint } from './GoodLakeFollowUp';
@@ -81,22 +81,16 @@ export function bayesVoteCriteria(tuning: Readonly<AgentTuning>, obs: PlayerObse
   const opts = bayesOptionsOf(tuning);
   const cert = buildCertainty(obs);
   if (team.includes(me)) {
-    // 3 = 第 4 局也照「隊上有紅」讀（和現行 `goodKeyVote`／`goodCleanVote` 一樣，不分兩張失敗）。
-    // 第 35 回合 `goodBayesR4Mix`：第 4 局（要兩張失敗）照字面讀，P(≥ 2 紅) 用角色混合讀人（只有這一格）。
-    const r4Mix = tuning.goodBayesR4Mix === true && mode >= 3 && failsRequiredNow(obs) >= 2;
-    const req = mode >= 3 && !r4Mix ? 1 : failsRequiredNow(obs);
+    const { req } = onTeamReq(tuning, obs);
     // 第 76 回合 `onTeamR4Prov76`（Round76.ts）：第 4 局照字面讀的時候，「公開邏輯證明會失敗」也要兩個確定的紅（關著時照原本的 req）。
     if (cert.minReds(team) >= provReq76(tuning, obs, failsRequiredNow(obs), req)) return { vote: false, reason: 'provFail' };
-    // 第 40 回合 `percivalThumbVote40`（PV-V2／PV-V3）：派西在隊上、隊上只有一根拇指。
-    const thumbVote = percivalThumbVote40(tuning, obs, team);
-    if (thumbVote !== null) return { vote: thumbVote, reason: thumbVote ? 'onDefault' : 'bad' };
-    // 第 38 回合 `goodBayesR4Kept`（1、3；檢查表 AV-03）：第 4 局第 1 次提議、隊長留下第 3 局成功的整支隊，公開邏輯沒有指出隊上有紅、也沒有人被湖宣告紅 → 贊成。
-    if (((tuning.goodBayesR4Kept ?? 0) & 1) !== 0 && r3TeamKeptAtR4(obs, team) && cert.minReds(team) === 0
-      && !(obs.lakeHistory ?? []).some((l) => l.declaredClaim === 'evil' && team.includes(l.targetId))) return { vote: true, reason: 'onDefault' };
+    const shortcut = onTeamRuleVote(tuning, obs, team, cert);
+    if (shortcut !== null) return { vote: shortcut, reason: shortcut ? 'onDefault' : 'bad' };
     // 第 59 回合 `onTeamVote59`／`onTeamVote59R3`（Round59.ts）：第 4 局照字面讀（P(隊上的紅 ≥ 2)）、第 3 局的門檻（關著時 null）。
     // 第 76 回合（Round76.ts）：第 4 局照比分分開的門檻、門檻附近的漸進（關著時 null → 照第 59 回合）。
-    const lit59 = onTeamBar76(tuning, obs, failsRequiredNow(obs), team) ?? onTeamBar59(tuning, obs, failsRequiredNow(obs));
-    const below = bayesTeamRedsBelow(obs, team, lit59 ? lit59.req : req, r4Mix && !lit59 ? bayesOptionsOf({ ...tuning, beliefRecursive: 5 }) : opts);
+    const read = onTeamRedsRead(tuning, obs, team);
+    const lit59 = read.lit59;
+    const below = bayesTeamRedsBelow(obs, team, read.minReds, read.opts);
     if (below === null) return null;
     // 第 40 回合 `vote40*`：分局面、分角色的門檻（沒有設時用原本的）。
     // 第 51 回合 `leaderOppVote51`（站長 11/18）：這一局之後還會當隊長 → 內黑的門檻降低 δ（關著時 0）。
@@ -143,8 +137,7 @@ export function bayesVoteCriteria(tuning: Readonly<AgentTuning>, obs: PlayerObse
     const below2 = bayesTeamRedsBelow(obs, team, 2, opts);
     if (below2 !== null && below2 >= (tuning.goodR4White ?? 0)) return { vote: true, reason: 'r4' };
   }
-  // `goodR5NoWhite`：第 5 局不在隊上不用後驗門檻外白。
-  if (tuning.goodR5NoWhite === true && (obs.currentRound ?? 1) === 5) return { vote: false, reason: 'offDefault' };
+  if (offTeamR5NoWhite(tuning, obs)) return { vote: false, reason: 'offDefault' };
   const p = bayesTeamClean(obs, team, opts);
   if (p === null) return null;
   // 第 51 回合 `leaderOppVote51`：這一局不會再當隊長 → 外白的門檻降低 δ（關著時 0）。
@@ -161,6 +154,61 @@ export function bayesVoteCriteria(tuning: Readonly<AgentTuning>, obs: PlayerObse
     if (p >= alt) return { vote: true, reason: 'alt' };
   }
   return { vote: false, reason: 'offDefault' };
+}
+
+/**
+ * `goodR5NoWhite`：第 5 局不在隊上不用後驗門檻外白（直接反對，沒有讀後驗）。標籤跟後驗的 `offDefault` 一樣，白話（explain.ts）用這個分辨。
+ */
+export function offTeamR5NoWhite(tuning: Readonly<AgentTuning>, obs: PlayerObservation): boolean {
+  return tuning.goodR5NoWhite === true && (obs.currentRound ?? 1) === 5;
+}
+
+/**
+ * 在隊上、不讀後驗就定下來的票（`provFail` 之後、後驗之前）：贊成 true、反對 false、沒有 null。標籤跟後驗的
+ * `onDefault`／`bad` 一樣，所以白話（explain.ts）用這個分辨：這兩條規則本身就是理由，不引用後驗的那一件事。
+ */
+export function onTeamRuleVote(
+  tuning: Readonly<AgentTuning>,
+  obs: PlayerObservation,
+  team: readonly string[],
+  cert: ReturnType<typeof buildCertainty> = buildCertainty(obs),
+): boolean | null {
+  // 第 40 回合 `percivalThumbVote40`（PV-V2／PV-V3）：派西在隊上、隊上只有一根拇指。
+  const thumbVote = percivalThumbVote40(tuning, obs, team);
+  if (thumbVote !== null) return thumbVote;
+  // 第 38 回合 `goodBayesR4Kept`（1、3；檢查表 AV-03）：第 4 局第 1 次提議、隊長留下第 3 局成功的整支隊，公開邏輯沒有指出隊上有紅、也沒有人被湖宣告紅 → 贊成。
+  if (((tuning.goodBayesR4Kept ?? 0) & 1) !== 0 && r3TeamKeptAtR4(obs, team) && cert.minReds(team) === 0
+    && !(obs.lakeHistory ?? []).some((l) => l.declaredClaim === 'evil' && team.includes(l.targetId))) return true;
+  return null;
+}
+
+/**
+ * 在隊上那一格要幾個紅才算「會失敗」（`req`）。
+ * 3 = 第 4 局也照「隊上有紅」讀（和現行 `goodKeyVote`／`goodCleanVote` 一樣，不分兩張失敗）。
+ * 第 35 回合 `goodBayesR4Mix`：第 4 局（要兩張失敗）照字面讀，P(≥ 2 紅) 用角色混合讀人（只有這一格）。
+ */
+function onTeamReq(tuning: Readonly<AgentTuning>, obs: PlayerObservation): { r4Mix: boolean; req: number } {
+  const mode = tuning.goodBayesVote ?? 0;
+  const r4Mix = tuning.goodBayesR4Mix === true && mode >= 3 && failsRequiredNow(obs) >= 2;
+  return { r4Mix, req: mode >= 3 && !r4Mix ? 1 : failsRequiredNow(obs) };
+}
+
+/**
+ * 在隊上的內黑／贊成（`onDefault`／`onState`／`bad`）實際讀的量：P(隊上的紅 ≥ `minReds`)，用 `opts` 的後驗。
+ * 第 59、76 回合照字面讀時 `minReds` 是那一回合的 req。`bayesVoteCriteria` 和白話（explain.ts，引用推動這一票的那件事）共用。
+ */
+export function onTeamRedsRead(
+  tuning: Readonly<AgentTuning>,
+  obs: PlayerObservation,
+  team: readonly string[],
+): { minReds: number; opts: BayesOptions; lit59: { req: number; bar: number } | null } {
+  const { r4Mix, req } = onTeamReq(tuning, obs);
+  const lit59 = onTeamBar76(tuning, obs, failsRequiredNow(obs), team) ?? onTeamBar59(tuning, obs, failsRequiredNow(obs));
+  return {
+    minReds: lit59 ? lit59.req : req,
+    opts: r4Mix && !lit59 ? bayesOptionsOf({ ...tuning, beliefRecursive: 5 }) : bayesOptionsOf(tuning),
+    lit59,
+  };
 }
 
 // ── 第 1 局的提議不疊人（`loyalR1Spread`；Edward 2026-11-09）──────────────

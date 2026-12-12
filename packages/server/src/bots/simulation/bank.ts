@@ -26,7 +26,7 @@ import { linkRecords, readRecordPosts, fingerprintIndex } from './recordsIndex';
 import { linkSeatNames, readSeatNameSources, type SeatNameRules } from './seatNames';
 import { buildAssassinPool, buildDecisionPool, buildMidPool, type DecisionRef, type SimGame } from './scenario';
 import {
-  canPickGame, careerGamesIndex, minNamedSeatsFrom, regularTables, SIM_MIN_AVG_GAMES, SIM_MIN_NAMED_SEATS, type CareerGames, type RegularRule,
+  canPickGame, careerGamesIndex, DEFAULT_REGULAR_RULE, regularTables, type CareerGames, type RegularRule,
 } from './tableExperience';
 import { getAnalysisCache } from '../../services/sheetsAnalysis';
 
@@ -59,12 +59,12 @@ export interface SimBank {
   /** 所有派票數（每一次派票都是隊長的一個決定點）。 */
   decisionPoints: number;
   /**
-   * 常客局（tableExperience.ts，Edward 2026-12-10）：10 人平均生涯場數 > 30 的局（games[] 的索引）。
+   * 常客局（tableExperience.ts，Edward 2026-12-10）：10 個座位都有名字、10 人平均生涯場數 > 30 的局（games[] 的索引）。
    * 隨機選題只出這些局（pool／midPool／assassinPool 建的時候就只收它們）；指定題號不受影響。
    * null = 不篩（名字或網站戰績讀不到，或沒給場數，例如 Threads 工具和測試）。
    */
   regulars: ReadonlySet<number> | null;
-  /** 算 regulars 用的門檻（平均要大於幾場、至少幾個名字）；回覆講門檻時照這個（replies.noPlayerSpotText）。 */
+  /** 算 regulars 用的門檻（平均要大於幾場、幾個座位要有名字）；回覆講門檻時照這個（replies.noPlayerSpotText）。 */
   regularRule: RegularRule;
 }
 
@@ -76,8 +76,6 @@ export interface SimBankFilter {
   exclude: SimExclusions;
   /** 名字 → 網站戰績的生涯場數（tableExperience.careerGamesIndex）；給了才篩常客局（2026-12-10）。 */
   careerGames?: CareerGames | null;
-  /** 至少幾個座位有名字才算得出平均（網站陣容強度的 lineupMinNamedSeats）；沒給 = SIM_MIN_NAMED_SEATS。 */
-  minNamedSeats?: number;
 }
 
 /** 一列 → 加進 games／byId；壞的或重複的回 'dropped'，被篩掉的回 'filtered'。 */
@@ -106,7 +104,7 @@ function finish(
   const records: Map<number, string> = posts ? linkRecords(games, fingerprintIndex(posts)) : new Map();
   const names = posts ? linkSeatNames(records, posts, nameSources?.rules, nameSources?.ids) : new Map<number, string[]>();
   // 常客局（2026-12-10）：隨機選題的池子只收常客局；games／byId／同位置真人照舊是全部的局。
-  const regularRule: RegularRule = { minAvg: SIM_MIN_AVG_GAMES, minNamed: filter?.minNamedSeats ?? SIM_MIN_NAMED_SEATS };
+  const regularRule: RegularRule = DEFAULT_REGULAR_RULE;
   const regulars = regularTables(names, filter?.careerGames ?? null, regularRule.minAvg, regularRule.minNamed);
   const keep = (gi: number): boolean => canPickGame({ regulars }, gi);
   return {
@@ -177,15 +175,6 @@ export async function buildSimBankAsync(
   return finish(games, byId, humans, dropped, filtered, posts, nameSources, filter);
 }
 
-/** 網站陣容強度的「至少幾個座位有名字」（analysis_cache.json → rating.config.lineupMinNamedSeats）；讀不到 → SIM_MIN_NAMED_SEATS。 */
-export function readMinNamedSeats(): number {
-  try {
-    return minNamedSeatsFrom(getAnalysisCache().rating?.config);
-  } catch {
-    return SIM_MIN_NAMED_SEATS;
-  }
-}
-
 /**
  * 網站戰績的生涯場數（analysis_cache.json → players）：常客局用（tableExperience.ts，2026-12-10）。
  * 讀不到就 null（照舊不篩，log 只有固定文字）。
@@ -243,7 +232,7 @@ export interface SimBankStatus {
   decisionPoints: number;
   /** 對得到網站牌譜紀錄的局數。 */
   linked: number;
-  /** 常客局數（隨機選題只出這些局，2026-12-10）；沒有篩的時候是 0，看 regularsFiltered。 */
+  /** 常客局數（10 個座位都有名字、平均場數 > 30；隨機選題只出這些局，2026-12-10）；沒有篩的時候是 0，看 regularsFiltered。 */
   regulars: number;
   /** 有沒有只出常客局；false = 名字或網站戰績讀不到，照舊從全部的局出題。狀態頁只放數字和布林，所以不用 null。 */
   regularsFiltered: boolean;
@@ -256,7 +245,6 @@ export interface SimBankReaders {
   nameSources: () => SeatNameSources | undefined;
   exclude: () => SimExclusions;
   careerGames: () => CareerGames | null;
-  minNamedSeats: () => number;
 }
 
 const DISK_READERS: SimBankReaders = {
@@ -265,7 +253,6 @@ const DISK_READERS: SimBankReaders = {
   nameSources: () => readSeatNameSources(),
   exclude: () => readSimExclusions(),
   careerGames: () => readCareerGames(),
-  minNamedSeats: () => readMinNamedSeats(),
 };
 
 /** 伺服器開機讀題庫的整段（SimBankLoader 預設用這個）。`read` 只給測試換。 */
@@ -280,14 +267,11 @@ export async function loadSimBankFromDisk(read: SimBankReaders = DISK_READERS): 
   // 隨機選題只出常客局（2026-12-10）：要有名字（牌譜紀錄清單）才算得出來，沒有就不讀場數。
   // 網站戰績 analysis_cache.json 有 8 MB，解析要兩三百毫秒：先讓出一輪，不跟上面幾個檔案擠在同一段（見檔頭的免費方案 CPU）。
   let careerGames: CareerGames | null = null;
-  let minNamedSeats = SIM_MIN_NAMED_SEATS;
   if (posts) {
     await yieldToLoop();
     careerGames = read.careerGames();
-    // 場數讀不到就不篩，門檻用不到：不要再讀一次讀不到的檔。
-    if (careerGames) minNamedSeats = read.minNamedSeats();
   }
-  const bank = await buildSimBankAsync(file, SIM_BANK_CHUNK, yieldToLoop, posts, nameSources, { exclude, careerGames, minNamedSeats });
+  const bank = await buildSimBankAsync(file, SIM_BANK_CHUNK, yieldToLoop, posts, nameSources, { exclude, careerGames });
   // 有篩卻一局常客局都沒有：隨機 /模擬 會全部出不了題，要在 log 看得到（只有固定文字）。
   if (bank.regulars?.size === 0) console.warn('[sim] no regular tables in the bank; random /模擬 has nothing to draw');
   return bank;

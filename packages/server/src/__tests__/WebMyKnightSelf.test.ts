@@ -4,15 +4,28 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  actionReady,
+  branchLabel,
+  branchOutcomeText,
+  compareAfterFork,
   gameReviewText,
+  initialActionFor,
+  lineTree,
+  playerActionText,
   lastNoteText,
   MY_KNIGHT_SELF_BUTTON,
+  ownCompareActive,
+  ownCompareStateText,
+  ownMarkText,
+  sortOwnCompare,
+  whenZh,
   partialBatchText,
   seatZh,
   selfGamesHint,
   sortSelfGames,
 } from '../../../web/src/utils/myKnightSelf';
-import type { MyKnightSelfGameSummary, MyKnightSelfStatus } from '../../../web/src/services/myKnight';
+import type { MyKnightBranchView, MyKnightLineView, MyKnightSelfGameSummary, MyKnightSelfStatus, OwnCompareItem } from '../../../web/src/services/myKnight';
+import type { PracticeTraceEntry } from '../../../web/src/services/practice';
 
 const base: MyKnightSelfStatus = {
   eligible: true, trained: true, knightName: 'AI騎士_ED', batchSize: 10, keep: 20, state: 'idle',
@@ -52,6 +65,7 @@ describe('我的 AI 打 10 局：網站文字', () => {
     const partial = { ...base, canStart: false, gate: { batchId: 'b', pending: 2, games: [{ gameId: 'a', index: 1, unviewed: 1 }, { gameId: 'c', index: 3, unviewed: 1 }], played: 4, batchSize: 10 } };
     expect(partialBatchText(partial)).toContain('只打完 4／10 局');
     expect(partialBatchText(partial)).toContain('都按過「這局看完了」就能再打');
+    expect(partialBatchText({ ...partial, branchesRunning: 1 })).toBe('上一批只打完 4／10 局就停了（例如伺服器中途重新啟動）。');
     expect(partialBatchText({ ...partial, canStart: true, gate: { ...partial.gate, pending: 0, games: [] } })).toContain('可以再打 10 局');
     expect(partialBatchText({ ...partial, state: 'running' })).toBeNull();
     expect(partialBatchText({ ...partial, lastNote: 'error' })).toBeNull();
@@ -68,5 +82,95 @@ describe('我的 AI 打 10 局：網站文字', () => {
     expect(gameReviewText(game(1, 1, 2, 0, 3))).toBe('還有 2 條世界線沒按「看完了」');
     expect(gameReviewText(game(1, 1, 0))).toBe('已看完');
     expect(gameReviewText(game(1, 1, 0, 2))).toBe('已看完（改了 2 步）');
+  });
+
+  it('還有 if 世界線在打：按鈕說明先講這個', () => {
+    expect(selfGamesHint({ ...base, canStart: false, branchesRunning: 2 })).toContain('if 世界線還在打（2 條）');
+  });
+});
+
+const entry = (over: Partial<PracticeTraceEntry>): PracticeTraceEntry => ({
+  id: 3, at: 0, round: 1, attempt: 4, kind: 'team_propose', botSeat: 4, botRole: 'merlin', botTeam: 'good',
+  action: '派隊 1、4、9家', detail: { team: [1, 4, 9] }, reason: 'r', source: 'agent', ...over,
+});
+const line = (winner: 'good' | 'evil', quests: Array<['success' | 'fail', number]>): MyKnightLineView => ({
+  winner, voteHistory: [], ladyOfTheLakeHistory: [], entries: [],
+  questHistory: quests.map(([result, failCount], i) => ({ round: i + 1, team: [], result, failCount })),
+});
+const branch = (id: number, parent: number, depth: number, team: number[]): MyKnightBranchView => ({
+  id, parent, depth, fromEntryId: 3, fromDecision: 9, playerAction: { kind: 'team_propose', team }, createdAt: 0,
+  line: line('evil', []), reviews: {},
+});
+
+describe('我的 AI 打 10 局：樹狀 if 世界線（網站）', () => {
+  it('改的動作寫成中文；選單起始值是原本的動作；好人出任務不能改成失敗', () => {
+    expect(playerActionText({ kind: 'team_propose', team: [8, 4, 7] })).toBe('派隊 4、7、8家');
+    expect(playerActionText({ kind: 'team_propose', team: [10, 1] })).toBe('派隊 1、0家');
+    expect(playerActionText({ kind: 'team_vote', vote: false })).toBe('反對');
+    expect(playerActionText({ kind: 'lake_declare', target: 3, claim: null })).toBe('不公開湖中結果');
+    expect(playerActionText({ kind: 'assassinate', target: 10 })).toBe('刺殺 0家');
+    expect(initialActionFor(entry({}))).toEqual({ kind: 'team_propose', team: [1, 4, 9] });
+    expect(initialActionFor(entry({ kind: 'quest_card', detail: { card: 'success' } }))).toBeNull();
+    expect(initialActionFor(entry({ kind: 'quest_card', botTeam: 'evil', detail: { card: 'success' } }))).toEqual({ kind: 'quest_card', card: 'success' });
+  });
+
+  it('派隊要選滿同樣人數；跟原本一樣（順序不同也算）不開新世界線', () => {
+    const e = entry({});
+    expect(actionReady({ kind: 'team_propose', team: [4, 7] }, e)).toEqual({ ok: false, same: false });
+    expect(actionReady({ kind: 'team_propose', team: [4, 7, 8] }, e)).toEqual({ ok: true, same: false });
+    expect(actionReady({ kind: 'team_propose', team: [9, 4, 1] }, e)).toEqual({ ok: true, same: true });
+  });
+
+  it('到上限、已經分過：說明照樣記了、只是不分支', () => {
+    const limits = { maxBranches: 3, maxDepth: 2 };
+    expect(branchOutcomeText('limit', limits)).toContain('3 條');
+    expect(branchOutcomeText('depth', limits)).toContain('第 2 層');
+    expect(branchOutcomeText('queued', limits)).toContain('接著打完');
+    expect(branchOutcomeText(undefined, limits)).toBeNull();
+  });
+
+  it('世界線清單照樹的順序；分支名字寫哪一步改成什麼', () => {
+    const bs = [branch(1, 0, 1, [4, 7, 8]), branch(2, 0, 1, [2, 3, 4]), branch(3, 1, 2, [1, 2, 3])];
+    expect(lineTree(bs)).toEqual([{ id: 0, depth: 0 }, { id: 1, depth: 1 }, { id: 3, depth: 2 }, { id: 2, depth: 1 }]);
+    expect(branchLabel(bs[0], [entry({})])).toBe('分支 1：第 1 回合第 4 次派隊 派隊 1、4、9家 → 派隊 4、7、8家');
+  });
+
+  it('分歧之後並排：從分歧那一回合起的任務結果與勝負', () => {
+    const parent = line('good', [['success', 0], ['fail', 1], ['success', 0], ['success', 0]]);
+    const forked = line('evil', [['success', 0], ['fail', 2], ['fail', 1], ['success', 0], ['fail', 1]]);
+    const c = compareAfterFork(parent, forked, 2);
+    expect(c.rows).toEqual([
+      { round: 2, parent: '失敗（1 張）', branch: '失敗（2 張）' },
+      { round: 3, parent: '成功', branch: '失敗（1 張）' },
+      { round: 4, parent: '成功', branch: '成功' },
+      { round: 5, parent: '—', branch: '失敗（1 張）' },
+    ]);
+    expect(c.winner).toEqual({ parent: '好人贏', branch: '壞人贏' });
+  });
+});
+
+describe('本人練習局對照（網站）', () => {
+  const item = (id: number, same: boolean): OwnCompareItem => ({ id, kind: 'team_vote', round: 1, attempt: 1, human: '贊成', ai: same ? '贊成' : '反對', same, reason: 'r' });
+
+  it('不一樣的放前面，同一類照時間順序', () => {
+    expect(sortOwnCompare([item(1, true), item(2, false), item(3, true), item(4, false)]).map((i) => i.id)).toEqual([2, 4, 1, 3]);
+  });
+
+  it('列表上的狀況：還沒對照／排隊／正在對照／沒對照成／幾步不一樣', () => {
+    expect(ownCompareStateText({})).toBe('還沒對照');
+    expect(ownCompareStateText({ job: { state: 'queued', queuePosition: 2 } })).toBe('排隊中（前面還有 2 件）');
+    expect(ownCompareStateText({ job: { state: 'running' } })).toBe('你的 AI 正在對照…');
+    expect(ownCompareStateText({ note: 'invalid' })).toContain('牌譜不完整');
+    expect(ownCompareStateText({ ownCompare: { knightName: 'AI騎士_X', at: 1, total: 6, different: 0, marked: 0 } })).toBe('對照 6 步，全部跟你一樣');
+    expect(ownCompareStateText({ ownCompare: { knightName: 'AI騎士_X', at: 1, total: 6, different: 2, marked: 1 } })).toBe('對照 6 步，2 步不一樣，標了 1 步');
+    expect(ownCompareActive({ state: 'queued' })).toBe(true);
+    expect(ownCompareActive(undefined)).toBe(false);
+  });
+
+  it('標記文字與時間', () => {
+    expect(ownMarkText(undefined)).toBeNull();
+    expect(ownMarkText({ verdict: 'ai_right', at: 1 })).toBe('AI 說得對');
+    expect(ownMarkText({ verdict: 'me_right', note: '5 家很可疑', at: 1 })).toBe('我是對的：5 家很可疑');
+    expect(whenZh(Date.UTC(2026, 11, 9, 6, 5))).toContain('14:05');
   });
 });

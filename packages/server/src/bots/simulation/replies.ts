@@ -42,7 +42,7 @@
 import type { Role } from '@avalon/shared';
 import { COMMANDS, SIM_OPTIONS } from '../discord/config';
 import { ROLE_ZH, formatIntervalGroup, type BranchFails, type IntervalGroup, type SimRoleChoice } from './commands';
-import { SIM_HUMAN_SMALL_SAMPLE, SIM_REPLY_MAX_CHARS } from './config';
+import { SIM_HUMAN_SMALL_SAMPLE, SIM_REPLY_MAX_CHARS, simAutoRevealMinutes } from './config';
 import { hasHits, type Camp, type CampShare, type HumanAgg, type ProposalFeatures } from './human';
 import { RED_COUNT, type SimBeliefModel } from './logic';
 import {
@@ -1291,6 +1291,16 @@ export interface RevealInput {
   branches?: BranchRevealInput;
   platform: SimPlatform;
   coAnswer?: boolean;
+  /** 自動公布（autoReveal.ts，2026-12-10）：幾分鐘沒人作答；有 = 第一行講明是自動公布，「你」一律寫「這題」（沒有人在看）。 */
+  autoMinutes?: number;
+}
+
+/** 說明裡講自動公布的那半句（關掉時不講）。 */
+const AUTO_REVEAL_HELP = ((m: number): string => (m > 0 ? `，超過 ${m} 分鐘沒人作答會自動公布` : ''))(simAutoRevealMinutes());
+
+/** 自動公布的第一行（Edward 2026-12-10「超過20分鐘沒人作答就自動公布」）。 */
+export function autoRevealHeader(minutes: number): string {
+  return `超過 ${minutes} 分鐘沒人作答，自動公布`;
 }
 
 /** 一位作答者的答案：派票題每一次 /派 的幾好幾壞（＝真人：跟真人那一次派的一樣），刺殺題最後一次 /刺。 */
@@ -1392,7 +1402,10 @@ export function formatReveal(input: RevealInput): string {
   // Edward 2026-11-17：公布只要三行（配置、原始結果、完整牌譜），整局牌譜圖另外附（recordImage.ts）。
   const g = input.game;
   const parts: ReplyPart[] = [];
-  if (input.coAnswer) parts.push({ text: CO_ANSWER_MARK });
+  // 自動公布沒有人在看：「你刺／你湖」寫「這題」（跟代答一樣），但不標代答。
+  const notOwner = !!input.coAnswer || input.autoMinutes !== undefined;
+  if (input.autoMinutes !== undefined) parts.push({ text: autoRevealHeader(input.autoMinutes) });
+  else if (input.coAnswer) parts.push({ text: CO_ANSWER_MARK });
   const seats = CODE_ORDER.map((r) => {
     const i = g.seatRoles.indexOf(r);
     return i < 0 ? '?' : seatChar(i + 1);
@@ -1409,7 +1422,7 @@ export function formatReveal(input: RevealInput): string {
     // 刺殺題：只多這一行（不然看不出刺中沒有）。
     const merlin = g.seatRoles.indexOf('merlin') + 1;
     const t = input.kill.target;
-    const who = input.coAnswer || input.kill.coAnswer ? '這題' : '你';
+    const who = notOwner || input.kill.coAnswer ? '這題' : '你';
     parts.push({ text: t === null ? `${who}沒有刺` : `${who}刺 ${seatLabel(t)}${input.kill.coAnswer ? CO_ANSWER_TAG : ''}：${t === merlin ? '刺中梅林 ✓' : '沒刺中 ✗'}` });
   }
   if (input.lake) {
@@ -1417,7 +1430,7 @@ export function formatReveal(input: RevealInput): string {
     const said = l.claim === 'evil' ? '說是紅' : l.claim === 'good' ? '說是好人' : '沒有宣告';
     parts.push({ text: `真人：${seatLabel(l.holderSeat)} 湖 ${seatLabel(l.realTarget)}，${said}（其實是${l.realRed ? '紅' : '好人'}）` });
     if (!input.everyone && l.mine) {
-      parts.push({ text: `${l.mine.coAnswer ? '這題' : '你'}湖 ${seatLabel(l.mine.target)}（${l.mine.red ? '紅' : '好人'}）${l.mine.target === l.realTarget ? '＝真人' : ''}` });
+      parts.push({ text: `${notOwner || l.mine.coAnswer ? '這題' : '你'}湖 ${seatLabel(l.mine.target)}（${l.mine.red ? '紅' : '好人'}）${l.mine.target === l.realTarget ? '＝真人' : ''}` });
     }
   }
   if (input.playerSpot) parts.push({ text: playerSpotLine(input.playerSpot, input.platform) });
@@ -1459,6 +1472,8 @@ export function restartLostText(restartedAt: number): string {
 }
 export const BANK_NOT_READY_TEXT = '模擬瓦題庫還沒準備好，請稍後再試。';
 export const RATE_LIMITED_TEXT = '模擬指令太頻繁了，10 分鐘後再試。';
+/** 這一題的自動公布正在送出的那幾秒裡打的指令（/派 /刺 /湖 /區間 /分析 /公布 /結束）：不動題目，只回這一句（session.ts）。 */
+export const REVEAL_IN_FLIGHT_TEXT = '這一題超過時間、正在自動公布，這個指令沒有算進去。公布出來之後打 /模擬 開新的一題。';
 export const START_USAGE = '用法：/模擬｜/模擬 角色 座位（例：/模擬 派西 2、/模擬 梅林、/模擬 7、/模擬 紅）｜/模擬 角色 玩家（例：/模擬 派西 HAO）｜/模擬 1-5～4-5、/模擬 4局、/模擬 5局（可以加角色）｜/模擬 刺殺｜/模擬 今天｜/模擬 湖（湖0／湖1／湖2）｜/模擬 題號（例：/模擬 K7Q2M 3-5、/模擬 K7Q2M 4家、/模擬 K7Q2M）｜/help 模擬';
 export const PROPOSE_USAGE = '用法：/派 加座位，例如 /派 469 = 派 4、6、9家（0 家寫 0；4 6 9、4,6,9 也可以）';
 export const ASSASSINATE_USAGE = '用法：/刺 座位，例如 /刺 3（0 家寫 0）';
@@ -1516,7 +1531,7 @@ export const SIM_HELP_TEXT = [
   HELP_END,
   '/help 模擬\u3000這份說明（/模擬 說明 也可以）',
   '群組裡自己沒開題的人也可以幫忙答群組裡最新開的一題（/派 /分析 /區間 /公布 /結束），回覆會標「代答」；'
-    + '誰打 /公布 或 /結束 都會結束那一題。群組裡作答結果 /公布 才一起列。1 對 1 聊天沒有代答。',
+    + `誰打 /公布 或 /結束 都會結束那一題${AUTO_REVEAL_HELP}。群組裡作答結果 /公布 才一起列。1 對 1 聊天沒有代答、也不會自動公布。`,
   ...HELP_GLOSSARY,
 ].join('\n');
 
@@ -1538,7 +1553,7 @@ export const SIM_HELP_TEXT_DISCORD = [
   HELP_END,
   `/${COMMANDS.HELP} 主題:模擬\u3000這份說明（/${COMMANDS.SIM} ${SIM_OPTIONS.HELP}:True 也可以）`,
   '回覆公開的頻道裡，自己沒開題的人也可以幫忙答頻道裡最新開的一題（/派 /分析 /區間 /公布 /結束），回覆會標「代答」；'
-    + '誰打 /公布 或 /結束 都會結束那一題。公開頻道的 /派 /刺 /分析 只回給自己，/公布 列出大家的答案。只有自己看得到回覆的頻道沒有代答。',
+    + `誰打 /公布 或 /結束 都會結束那一題${AUTO_REVEAL_HELP}。公開頻道的 /派 /刺 /分析 只回給自己，/公布 列出大家的答案。只有自己看得到回覆的頻道沒有代答、也不會自動公布。`,
   ...HELP_GLOSSARY,
 ].join('\n');
 
@@ -1645,7 +1660,9 @@ export function noPlayerText(): string {
 export function noPlayerSpotText(name: string, role?: SimRoleChoice, casualOnly?: boolean, rule: RegularRule = DEFAULT_REGULAR_RULE): string {
   // 只出常客局（2026-12-10，tableExperience.ts）：換角色也沒用，要講清楚是哪個條件擋住。門檻照題庫實際用的（SimBank.regularRule）。
   if (casualOnly) {
-    return `${name} 出現的局都不是常客局（寫了名字的不到 ${rule.minNamed} 個人、同一個名字坐了兩個座位，或 10 個人平均場數沒有超過 ${rule.minAvg}），模擬題只從常客局出。`;
+    // 10 個都要（現在的門檻）就直接講「沒有都寫名字」，不講「不到 10 個人」。
+    const named = rule.minNamed >= 10 ? '10 個座位沒有都寫名字' : `寫了名字的不到 ${rule.minNamed} 個人`;
+    return `${name} 出現的局都不是常客局（${named}、同一個名字坐了兩個座位，或 10 個人平均場數沒有超過 ${rule.minAvg}），模擬題只從常客局出。`;
   }
   const roleWords = role === 'red' ? '紅方' : role === 'blue' ? '藍方' : role ? ROLE_ZH[role] : '那個角色';
   return `${name} 沒有當${roleWords}派隊、紅方沒落後的局面（第 n 局至少要 (n-1)/2 紅），換個角色試試。`;

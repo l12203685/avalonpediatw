@@ -19,6 +19,7 @@ import { r5Lead70Applies, r5Lead70Tuning, round70Stats } from './Round70';
 import { r2Lead72Applies, r2Lead72Tuning, round72Stats } from './Round72';
 import { exactPick53Team } from './Round53';
 import { enforceIronRules, ironFixLake } from './IronGate';
+import { linkOwnViewView } from './belief/ownViewLink';
 import {
   AvalonAgent,
   PlayerObservation,
@@ -47,6 +48,7 @@ import { derivabilityLogRatio50, LAMBDA_ASSASSIN_50, reuseSkip50 } from './Round
 import { DOOMED_LEAD_EPS, doomedTierCandidates, merlinSightFromAssassin, pickWithVisibleRed, tierCandidates, visibleRedEvidence, withoutReuseLeaders, missedReuseLeads, MISSED_REUSE_LOG_LR, reuseLeadLogRatio, REUSE_STACK_WEIGHTS } from './assassin/VisibleRedProposals';
 import { percivalBothThumbsReject, percivalNoThumbsR1Active, percivalR1ThumbException } from './PercivalThumbs';
 import { percivalLinesTeam, percivalLinesVote } from './PercivalLines';
+import { percivalR1LeadTeam } from './PercivalR1Lead';
 import { percivalFlowLeadTeam } from './PercivalFlowLead';
 import { beliefOptionsFrom, isForcedVoteRecord, type BeliefOptions } from './belief/BeliefOptions';
 import { beliefFailCards, missionFailed } from './missionFacts';
@@ -865,7 +867,11 @@ export class HeuristicAgent implements AvalonAgent {
 
   act(obs: PlayerObservation): AgentAction {
     // Round 39: the deciding seat's own camp travels with every view built from this observation (`seatTeam`).
-    if (obs.seatTeam === undefined) obs = { ...obs, seatTeam: obs.myTeam };
+    if (obs.seatTeam === undefined) {
+      const src = obs;
+      obs = { ...obs, seatTeam: obs.myTeam };
+      linkOwnViewView(src, obs); // 練習覆盤拍照用（不影響決策）
+    }
     // 鐵邏輯（IronGate.ts／IronRead.ts，站長 2026-12-05「從任意第三方去讀每個人的主觀視角，也必須成立」）：任何一條路徑挑出來的
     // 提議與投票，最後一步都要過。沒有開關（INV-IR-LOCK）。
     return enforceIronRules(obs, this.act0(obs));
@@ -873,11 +879,14 @@ export class HeuristicAgent implements AvalonAgent {
 
   /**
    * 派西的五條線（`percivalLines`，PercivalLines.ts）：派西的提議與投票在所有層之後、鐵邏輯之前再看一次（關著：同一個動作）。
+   * 派西 1-1 當隊長（`percivalR1Seats`，PercivalR1Lead.ts；Edward 2026-12-10「100% 不會派 4 和 8」「先決定要不要外灑」「當然是全套用」）：
+   * 同一個位置換成校正後的派法（不派姆指、外灑是混合策略、下一個隊長與夾姆指低頻）。
    * 派西照資訊流挑隊（`percivalFlowLead`，PercivalFlowLead.ts；Edward 2026-12-10 Spot 2「5、9 ＋ 7」、Spot 3「2、3、5 ＋ 1」）：同一個位置，
-   * 資訊流反推／梅林資訊改到後驗時換成新後驗下最乾淨的隊。
+   * 資訊流反推／梅林資訊改到後驗時換成兩個世界分數最好的隊：W'_A × 乾淨_A × 梅林位置_A ＋ W'_B × 乾淨_B × 梅林位置_B，再乘 vouch／湖
+   * （W' = 世界權重取 β 次方再正規化，β 從交集一個人都沒有的 3 降到湊得滿一隊的 1；交集湊得滿一隊時先從交集挑；強制局 = 整個後驗的乾淨機率 × vouch／湖）。
    */
   private act0(obs: PlayerObservation): AgentAction {
-    return percivalLinesVote(this.tuning, obs, percivalLinesTeam(this.tuning, obs, percivalFlowLeadTeam(this.tuning, obs, this.act1(obs))));
+    return percivalLinesVote(this.tuning, obs, percivalLinesTeam(this.tuning, obs, percivalFlowLeadTeam(this.tuning, obs, percivalR1LeadTeam(this.tuning, obs, this.act1(obs)))));
   }
 
   private act1(obs: PlayerObservation): AgentAction {
