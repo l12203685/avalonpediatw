@@ -8,7 +8,7 @@ Inputs (both committed next to this folder, read-only):
 Until 2026-12 the counts came from a TSV that scripts/analyze_panel_c_playstyle.ts extracted from the
 production Firestore on the owner's PC; that extractor and its helper are gone, the counts are now taken
 from the same per-game fields as every other section (generate_cache.assassin_attempts,
-proposal_pairs, derive_leaders), so this runs anywhere without credentials. Bot games
+proposal_pairs, game_leaders), so this runs anywhere without credentials. Bot games
 (generate_cache.BOT_CATEGORY) are left out, like everywhere else.
 
 Output (top-level key `playstyle`):
@@ -20,8 +20,8 @@ Output (top-level key `playstyle`):
         r3RejectPercentile: { red: null, blue: null }              # (docs/stats/two_stage_outcome.md)
         assassinTopSeats: [int, ...] | null                        # top-3 target seats (10 = seat 0), only if assassinAttempts >= 3
         assassinAttempts: int                                      # games as 刺客 that reached the assassination with a target
-        captainStickiness: float|null                              # 0-100: of the proposals this player led that the
-                                                                   # same round's next proposal followed, % with the same team
+        captainStickiness: float|null                              # 0-100: of the proposals this player led right after
+                                                                   # another one of the same round, % that re-proposed its team
         captainStickinessPercentile: float|null
         sampleSize: int                                            # games played (bot games left out)
         hasData: bool                                              # true if either metric is non-null
@@ -94,7 +94,7 @@ def cohort_stats(values: List[float]) -> Dict[str, Optional[float]]:
     }
 
 
-_INVISIBLE_CHARS_RE = re.compile("[​‌‍⁠﻿]")
+_INVISIBLE_CHARS_RE = re.compile("[\u200b\u200c\u200d\u2060\ufeff]")
 
 
 def player_name_key(name: str) -> str:
@@ -128,9 +128,10 @@ def playstyle_placeholder(total_games: float) -> Dict[str, object]:
 def player_counts(games: Iterable[Any], aliases: Optional[Mapping[str, str]] = None) -> Dict[str, Dict[str, Any]]:
     """Per player_name_key (an old name in `aliases`: its official name's key): totalGames,
     assassinAttempts + assassinTargetSeatHist (target seat number -> count, 10 = seat 0),
-    leaderProposals / leaderProposalsSame (proposals this player led that the next proposal of the
-    same round followed / of those, the ones whose team was the same set). Leaders come from
-    derive_leaders; a game where they cannot be derived adds no leader proposals."""
+    leaderProposals / leaderProposalsSame (proposals this player led right after another proposal of
+    the same round / of those, the ones that re-proposed the previous team as a set: the choice is
+    this captain's). Leaders come from generate_cache.game_leaders; a game where they cannot be
+    derived adds no leader proposals. Seats without a name are skipped."""
     gc = _gc()
     games = [g for g in games if g.category != gc.BOT_CATEGORY]
     out: Dict[str, Dict[str, Any]] = {}
@@ -144,11 +145,11 @@ def player_counts(games: Iterable[Any], aliases: Optional[Mapping[str, str]] = N
     for g in games:
         for name in g.seat_players.values():
             row(name)["totalGames"] += 1
-        leaders = gc.derive_leaders([str(p[2]) for p in g.voting_proposals])
+        leaders = gc.game_leaders(g)
         if leaders is None:
             continue
         for k, a, b in gc.proposal_pairs(g):
-            name = g.seat_players.get(leaders[k])
+            name = g.seat_players.get(leaders[k + 1])
             if name:
                 r = row(name)
                 r["leaderProposals"] += 1

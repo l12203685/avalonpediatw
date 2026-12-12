@@ -503,33 +503,41 @@ class CarryOverTest(unittest.TestCase):
         its official name, bot games are left out; assassin seats and captain stickiness."""
         panel = gc._load_local_script("build_panel_c_playstyle")
         g1 = study_game("三藍死", LED_PROPOSALS, kill="6")  # seat 1 = 刺客 hits seat 6
-        g1.seat_players = {"1": "Nova", "2": "Kite", "3": "Tovo Wren"}
+        g1.seat_players = {"1": "Nova", "2": "Ilse Marr", "4": "Tovo Wren"}
         same_team = list(LED_PROPOSALS)
-        same_team[1] = (1, 2, same_team[0][2][::-1], "")  # proposal 2 of R1 repeats proposal 1's team
+        same_team[1] = (1, 2, same_team[0][2][::-1], "")  # seat 2 re-proposes R1's first team
         g2 = study_game("三藍活", same_team, kill="0")  # misses seat 0 (= 10)
-        g2.seat_players = {"1": "NOVA", "2": "Ilse Marr"}
+        g2.seat_players = {"1": "NOVA", "2": "Kite"}
         bot = study_game("三藍死", LED_PROPOSALS, kill="6")
-        bot.seat_players, bot.category = {"1": "Nova"}, gc.BOT_CATEGORY
+        bot.seat_players, bot.category = {"1": "Nova", "2": "Kite"}, gc.BOT_CATEGORY
+        gap = study_game("三藍活", [p for p in LED_PROPOSALS if p[0] != 2])  # R2 votes unparsed: no leaders
+        gap.seat_players = {"4": "Kite"}
         cache = {"players": {"aliases": {"Tovo Wren": "Ilse Marr"}}, "playerDetails": {
-            "Nova": {"player": {"totalGames": 2}}, "Ilse Marr": {"player": {"totalGames": 2}}, "Nobody": {"player": {"totalGames": 4}}}}
-        counts = panel.player_counts([g1, g2, bot], panel.alias_keys(cache))
+            "Nova": {"player": {"totalGames": 2}}, "Ilse Marr": {"player": {"totalGames": 2}},
+            "Kite": {"player": {"totalGames": 2}}, "Nobody": {"player": {"totalGames": 4}}}}
+        counts = panel.player_counts([g1, g2, bot, gap], panel.alias_keys(cache))
         self.assertEqual(set(counts), {"nova", "kite", "ilse marr"})
         self.assertEqual(counts["nova"], {
             "totalGames": 2, "assassinAttempts": 2, "assassinTargetSeatHist": Counter({6: 1, 10: 1}),
-            "leaderProposals": 2, "leaderProposalsSame": 1})
-        self.assertEqual((counts["ilse marr"]["totalGames"], counts["ilse marr"]["leaderProposals"]), (2, 1))
-        self.assertEqual(counts["kite"]["leaderProposals"], 0)  # led R1's last proposal: no next one in the round
+            "leaderProposals": 0, "leaderProposalsSame": 0})  # led only each round's first proposal
+        # seat 2 and seat 4 (the alias) lead the 2nd proposal of R1 / R2 in g1: other teams
+        self.assertEqual((counts["ilse marr"]["totalGames"], counts["ilse marr"]["leaderProposals"],
+                          counts["ilse marr"]["leaderProposalsSame"]), (2, 2, 0))
+        self.assertEqual((counts["kite"]["totalGames"], counts["kite"]["leaderProposals"],
+                          counts["kite"]["leaderProposalsSame"]), (2, 1, 1))
         with mock.patch.object(panel, "CAPTAIN_MIN_PROPOSALS", 1), mock.patch.object(panel, "ASSASSIN_MIN_ATTEMPTS", 1):
-            section = panel.build_playstyle(cache, [g1, g2, bot])
-        nova, ilse = section["perPlayer"]["Nova"], section["perPlayer"]["Ilse Marr"]
-        self.assertEqual((nova["assassinTopSeats"], nova["assassinAttempts"], nova["captainStickiness"],
-                          nova["captainStickinessPercentile"], nova["sampleSize"], nova["hasData"]), ([6, 10], 2, 50.0, 75.0, 2, True))
-        self.assertEqual((ilse["assassinTopSeats"], ilse["captainStickiness"], ilse["hasData"]), (None, 0.0, True))
+            section = panel.build_playstyle(cache, [g1, g2, bot, gap])
+        nova, ilse, kite = (section["perPlayer"][n] for n in ("Nova", "Ilse Marr", "Kite"))
+        self.assertEqual((nova["assassinTopSeats"], nova["assassinAttempts"], nova["captainStickiness"], nova["sampleSize"],
+                          nova["hasData"]), ([6, 10], 2, None, 2, True))
+        self.assertEqual((ilse["captainStickiness"], ilse["captainStickinessPercentile"], ilse["assassinTopSeats"], ilse["hasData"]),
+                         (0.0, 25.0, None, True))
+        self.assertEqual((kite["captainStickiness"], kite["captainStickinessPercentile"]), (100.0, 75.0))
         self.assertEqual(nova["r3RejectRate"], {"red": None, "blue": None})  # retired
         self.assertEqual(section["perPlayer"]["Nobody"], panel.playstyle_placeholder(4))
-        self.assertEqual(section["cohort"]["captainStickiness"], {"n": 2, "mean": 25.0, "std": 25.0})
+        self.assertEqual(section["cohort"]["captainStickiness"], {"n": 2, "mean": 50.0, "std": 50.0})
         self.assertEqual(section["cohort"]["assassinAttempts"], {"n": 1})
-        self.assertEqual(panel.build_playstyle(cache, [g1, g2])["perPlayer"]["Nova"]["captainStickiness"], None)  # < 5 led
+        self.assertIsNone(panel.build_playstyle(cache, [g1, g2])["perPlayer"]["Kite"]["captainStickiness"])  # < 5 led
 
 
 # ---------------------------------------------------------------------------
@@ -3904,6 +3912,9 @@ class InPlaceStudiesTest(unittest.TestCase):
 
     def test_leader_fixture(self) -> None:
         self.assertEqual(gc.derive_leaders([p[2] for p in LED_PROPOSALS]), list(gc.SEATS))
+        self.assertEqual(gc.game_leaders(study_game("三紅", LED_PROPOSALS)), list(gc.SEATS))
+        gap = study_game("三紅", [p for p in LED_PROPOSALS if p[0] != 2])  # R2's votes did not parse
+        self.assertIsNone(gc.game_leaders(gap))
 
     def test_vote_flip(self) -> None:
         games = [
@@ -3952,7 +3963,7 @@ class InPlaceStudiesTest(unittest.TestCase):
 
         apart = {"loopId": "L142", "data": {"rows": [row("忠", "Loyal", 400, 396), row("德", "Mordred", 100, 84)]}}
         text = gc.annotate_feature_studies({"features": [apart]})["features"][0]["takeaway"]
-        self.assertIn("每個角色都有 30 筆以上", text)
+        self.assertIn("表上每個角色都有 30 筆以上", text)
         self.assertIn("藍方持湖者之後派隊跟自己的宣告一致 99%（n=400），紅方 84%（n=100）", text)
         close = {"loopId": "L142", "data": {"rows": [row("忠", "Loyal", 400, 360), row("德", "Mordred", 100, 88)]}}
         self.assertIn("差距不大", gc.annotate_feature_studies({"features": [close]})["features"][0]["takeaway"])

@@ -5267,8 +5267,8 @@ def _annotate_l142(f: dict) -> None:
         lead_en = (f"Read n first: {few_names_en} have fewer than {LAKE_CLAIM_MIN_SAMPLE} cases, so "
                    f"\"{top_few.get('roleEn')} {rate:.0f}% consistent\" is a {top_few.get('total')}-case coincidence, not a rule. ")
     else:
-        lead = f"每個角色都有 {LAKE_CLAIM_MIN_SAMPLE} 筆以上。"
-        lead_en = f"Every role has at least {LAKE_CLAIM_MIN_SAMPLE} cases. "
+        lead = f"表上每個角色都有 {LAKE_CLAIM_MIN_SAMPLE} 筆以上。"
+        lead_en = f"Every role in the table has at least {LAKE_CLAIM_MIN_SAMPLE} cases. "
     # Camp totals (rows with consistent counts, i.e. the recomputed study): the gap between the camps decides the read.
     camps = {"blue": [0, 0], "red": [0, 0]}
     for r in rows:
@@ -5278,14 +5278,18 @@ def _annotate_l142(f: dict) -> None:
             camp[1] += r["consistent"]
     (bn, bc), (rn, rc) = camps["blue"], camps["red"]
     blue_rate, red_rate = (100 * bc / bn if bn else 0.0), (100 * rc / rn if rn else 0.0)
-    if bn >= LAKE_CLAIM_MIN_SAMPLE and rn >= LAKE_CLAIM_MIN_SAMPLE and blue_rate - red_rate >= LAKE_FOLLOW_CAMP_GAP:
+    if not rows:
+        lead, lead_en = "", ""
+        rest, rest_en = "目前沒有符合條件的事件。", "No events yet."
+    elif bn >= LAKE_CLAIM_MIN_SAMPLE and rn >= LAKE_CLAIM_MIN_SAMPLE and blue_rate - red_rate >= LAKE_FOLLOW_CAMP_GAP:
+        evil_mostly = red_rate >= 50
         rest = (f"藍方持湖者之後派隊跟自己的宣告一致 {blue_rate:.0f}%（n={bn}），紅方 {red_rate:.0f}%（n={rn}）："
-                "藍方幾乎都照宣告派隊，所以持湖者派隊跟自己的宣告矛盾時，值得懷疑他是紅方；"
-                "但紅方多數也照宣告派，派隊一致不代表他是藍方。")
+                "藍方比紅方更常照宣告派隊，所以持湖者派隊跟自己的宣告矛盾時，值得懷疑他是紅方"
+                + ("；但紅方多半也照宣告派，派隊一致不代表他是藍方。" if evil_mostly else "。"))
         rest_en = (f"Good holders' later teams follow their own claim {blue_rate:.0f}% of the time (n={bn}), "
-                   f"evil holders' {red_rate:.0f}% (n={rn}): good almost always follows, so a holder whose team "
-                   "contradicts their own claim is worth suspecting as evil; most evil holders follow too, "
-                   "so a consistent team does not make someone good.")
+                   f"evil holders' {red_rate:.0f}% (n={rn}): good follows more often, so a holder whose team "
+                   "contradicts their own claim is worth suspecting as evil"
+                   + ("; most evil holders follow too, so a consistent team does not make someone good." if evil_mostly else "."))
     else:
         rest = f"樣本夠的角色一致率都落在 {span}，差距不大；言行不一致值得追問，但單憑它判不了陣營。"
         rest_en = (f"Roles with enough data all sit within {span_en}, a small spread; "
@@ -5401,6 +5405,21 @@ def _camp(role: str) -> str:
     return "red" if role in RED_ROLES else "blue"
 
 
+def roles_known(g: GameRow) -> bool:
+    """配置 names all six special seats (decode_config fills any other seat with 忠臣)."""
+    return len(set(str(g.config or ""))) == len(CONFIG_ROLE_ORDER)
+
+
+def game_leaders(g: GameRow) -> list[str] | None:
+    """derive_leaders over g.voting_proposals, but only when those cover rounds 1..n without a gap: a round
+    whose votes do not parse is not in voting_proposals, and the rotation after it would be off by its
+    proposals. None when there is a gap or the rotation cannot be told."""
+    rounds = sorted({int(p[0]) for p in g.voting_proposals})
+    if rounds != list(range(1, len(rounds) + 1)):
+        return None
+    return derive_leaders([str(p[2]) for p in g.voting_proposals])
+
+
 def proposal_pairs(g: GameRow) -> Iterable[tuple[int, tuple, tuple]]:
     """(index of a, a, b) for every two proposals in a row of one round of g.voting_proposals:
     b is the next attempt after a (rounds whose votes do not parse are not in voting_proposals)."""
@@ -5413,11 +5432,11 @@ def proposal_pairs(g: GameRow) -> Iterable[tuple[int, tuple, tuple]]:
 
 def assassin_attempts(games: Iterable[GameRow]) -> list[tuple[GameRow, str, str]]:
     """(game, assassin seat, target seat) of every game that reached the assassination (三藍活 / 三藍死)
-    with a recorded 刺殺 target. A hit is 三藍死 (docs/stats/two_stage_outcome.md). Shared by L143 and
+    with a recorded 刺殺 target and a known 配置. A hit is 三藍死 (docs/stats/two_stage_outcome.md). Shared by L143 and
     Panel C (scripts/build_panel_c_playstyle.py, assassinTopSeats)."""
     out = []
     for g in games:
-        if g.outcome not in (OUTCOME_BLUE_ALIVE, OUTCOME_BLUE_DEAD) or g.kill not in SEATS:
+        if g.outcome not in (OUTCOME_BLUE_ALIVE, OUTCOME_BLUE_DEAD) or g.kill not in SEATS or not roles_known(g):
             continue
         assassin = next((s for s in SEATS if g.seat_roles.get(s) == "刺客"), None)
         if assassin is not None and assassin != g.kill:
@@ -5433,7 +5452,7 @@ def compute_vote_flip_feature(games: list[GameRow], as_of: dt.date) -> dict:
     minus red (pp). summary = the flip rate of every good / evil seat over all games."""
     cells = {r: {o: [0, 0] for o in OUTCOMES} for r in _STUDY_ROLES}  # [chances, flips]
     for g in games:
-        if g.outcome not in OUTCOMES:
+        if g.outcome not in OUTCOMES or not roles_known(g):
             continue
         for _, a, b in proposal_pairs(g):
             if int(b[1]) >= 5 or set(a[2]) == set(b[2]):
@@ -5492,9 +5511,9 @@ def compute_vote_flip_feature(games: list[GameRow], as_of: dt.date) -> dict:
 
 def compute_lake_follow_feature(games: list[GameRow], as_of: dt.date) -> dict:
     """featureStudies L142 (visualType table): after a lake claim, do the holder's own teams follow it? An event
-    = a proposal the holder leads (derive_leaders) in a round after that lake (the k-th lake line follows round
+    = a proposal the holder leads (game_leaders) in a round after that lake (the k-th lake line follows round
     k + 1); consistent = the team has the target if the claim was 藍 and lacks them if it was 紅. Undeclared
-    claims and games whose leaders cannot be derived give no events. rows: per holder role; highEvCells: the
+    claims, games whose leaders cannot be derived and games without a known 配置 give no events. rows: per holder role; highEvCells: the
     role x claim x consistency cells with n >= LAKE_CLAIM_MIN_SAMPLE whose 三紅 share differs most from all
     games' (deltaThreeRed, pp)."""
     by_role = {r: [0, 0] for r in _STUDY_ROLES}  # [events, consistent]
@@ -5504,11 +5523,11 @@ def compute_lake_follow_feature(games: list[GameRow], as_of: dt.date) -> dict:
         if not g.lake_claims:
             continue
         links += len(g.lake_claims)
-        leaders = derive_leaders([str(p[2]) for p in g.voting_proposals])
-        if leaders is None:
+        leaders = game_leaders(g)
+        if leaders is None or not roles_known(g):
             continue
         for i, (holder, target, claim) in enumerate(g.lake_claims):
-            if claim not in ("紅", "藍"):
+            if claim not in ("紅", "藍") or holder not in SEATS or target not in SEATS:
                 continue
             role = g.seat_roles.get(holder, "忠臣")
             for k, p in enumerate(g.voting_proposals):
@@ -5563,7 +5582,7 @@ def compute_lake_follow_feature(games: list[GameRow], as_of: dt.date) -> dict:
 
 def compute_assassin_seat_feature(games: list[GameRow], as_of: dt.date) -> dict:
     """featureStudies L143 (visualType bar): who the assassin shoots and how often that is Merlin (hit = 三藍死),
-    over assassin_attempts. leaderTierRows: the target's lead count in that game (derive_leaders over every
+    over assassin_attempts. leaderTierRows: the target's lead count in that game (game_leaders over every
     proposal) ranked among the 10 seats, most first, ties in seat order 1..9, 0 (the original study's order):
     ranks 1-4 top, 5-7 mid, 8-10 low; games whose leaders cannot be derived are left out of the tiers.
     topSeatRows: the target seats with the highest hit rate among those with n >= LAKE_CLAIM_MIN_SAMPLE."""
@@ -5574,7 +5593,7 @@ def compute_assassin_seat_feature(games: list[GameRow], as_of: dt.date) -> dict:
         hit = g.outcome == OUTCOME_BLUE_DEAD
         seats[target][0] += 1
         seats[target][1] += hit
-        leaders = derive_leaders([str(p[2]) for p in g.voting_proposals])
+        leaders = game_leaders(g)
         if leaders is None:
             continue
         led = Counter(leaders)
@@ -7143,7 +7162,8 @@ def run(
     print(f"  refreshed from the Sheet: {', '.join(SHEET_SECTIONS)}")
     print(f"  recomputed from players: {', '.join(DERIVED_SECTIONS)}")
     print(f"  carried over from the existing cache: {carried_desc}")
-    print("  featureStudies: L141 recomputed from the game log; the other studies carried over with their conclusions annotated")
+    print("  featureStudies: L141 / L139 recomputed from the game log, L136 / L142 / L143 too where the section has them; "
+          "any other study carried over with its conclusion annotated")
     print(f"  {games_output.name}: " + ("withheld (see the error above)" if withheld else
                                        f"{len(dataset['games'])} games, {len(dataset['players'])} players"))
     _append_step_summary([
@@ -7153,7 +7173,7 @@ def run(
         f"- Elo：{rating_summary(cache.get('rating'))}",
         f"- 理論勝率走勢：{theory_trend_summary(cache.get('theoryTrend'))}",
         f"- 由試算表重算：{', '.join(SHEET_SECTIONS)}；由 players 重算：{', '.join(DERIVED_SECTIONS)}",
-        f"- 沿用現有快取（需在擁有者電腦重建）：{carried_desc}；featureStudies 的 L141 由牌譜重算、其餘沿用並改寫結論",
+        f"- 沿用現有快取（需在擁有者電腦重建）：{carried_desc}；featureStudies 的 L141／L139（及既有的 L136／L142／L143）由牌譜重算、其餘沿用並改寫結論",
         *dataset_lines,
         *note_lines,
     ])
