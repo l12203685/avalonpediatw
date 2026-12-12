@@ -541,8 +541,9 @@ export function mergePlayerKnightsStates(base: PlayerKnightsState, mine: PlayerK
   for (const [id, c] of Object.entries(mine.claims)) {
     const prev = out.claims[id];
     if (!prev) { out.claims[id] = c; continue; }
-    // 同一筆認領：站長的決定（核准／退回／撤銷）一定蓋過自動的（另一台舊的自動核准不會推翻站長）；同一級才看哪份較新。
-    const r = (isManualDecision(c) ? 1 : 0) - (isManualDecision(prev) ? 1 : 0);
+    // 同一筆認領：站長的決定（核准／退回／撤銷）> 合併時改回 pending > 一般 pending／自動核准；
+    // 另一台舊的自動核准推翻不了站長或改回 pending。同一級才看哪份較新。
+    const r = claimMergeRank(c) - claimMergeRank(prev);
     if (r > 0 || (r === 0 && claimChangedAt(c) >= claimChangedAt(prev))) out.claims[id] = c;
   }
   // 騎士：先看擁有者的認領（站長核准 > 自動核准 > 沒有認領的舊資料 > 沒有擁有者 > 已被撤銷／只剩 pending），同一級才看哪份較新。
@@ -565,8 +566,10 @@ export function mergePlayerKnightsStates(base: PlayerKnightsState, mine: PlayerK
   return out;
 }
 
-function isManualDecision(c: PlayerIdClaim): boolean {
-  return c.status !== 'pending' && !!c.reviewedBy && c.reviewedBy !== AUTO_REVIEWER;
+function claimMergeRank(c: PlayerIdClaim): number {
+  // 核准／退回而且不是自動核准的（舊資料沒記審核者的也算站長的決定）。
+  if (c.status !== 'pending' && c.reviewedBy !== AUTO_REVIEWER) return 2;
+  return c.demotedAt ? 1 : 0;
 }
 
 /** 認領最後一次變動的時間（建立、審核、合併時改回 pending 取最晚的）。 */
@@ -579,7 +582,8 @@ function claimChangedAt(c: PlayerIdClaim): string {
 
 /** 這個帳號在這個 ID 上自動核准的時間（沒有就回傳最大值，排最後）。 */
 function autoApprovedAt(s: PlayerKnightsState, key: string, uid: string): string {
-  let best = '￿';
+  const NONE = '9999-12-31T23:59:59.999Z';
+  let best = NONE;
   for (const c of Object.values(s.claims)) {
     if (c.uid !== uid || c.status !== 'approved' || c.reviewedBy !== AUTO_REVIEWER) continue;
     if (normalizePlayerIdKey(c.playerId) !== key) continue;
@@ -610,8 +614,7 @@ function ownerRanker(s: PlayerKnightsState): OwnerRanker {
 }
 
 function demoteToPending(s: PlayerKnightsState, c: PlayerIdClaim): void {
-  const at = new Date().toISOString();
-  const back: PlayerIdClaim = { ...c, status: 'pending', demotedAt: at > claimChangedAt(c) ? at : claimChangedAt(c) };
+  const back: PlayerIdClaim = { ...c, status: 'pending', demotedAt: new Date().toISOString() };
   delete back.reviewedAt;
   delete back.reviewedBy;
   s.claims[c.id] = back;
@@ -950,6 +953,7 @@ export class PlayerKnightsStore {
     for (const c of pending) {
       const key = normalizePlayerIdKey(c.playerId);
       if (!validatePlayerId(c.playerId).ok) continue;
+      if (c.demotedAt) continue; // 合併時因為衝突改回 pending 的，留給站長
       if ((pendingIdsByUid.get(c.uid)?.size ?? 0) !== 1) continue;
       if (approvedKeys.has(key) || approvedUids.has(c.uid)) continue;
       if (!this.autoApprovable(c)) continue;
@@ -1065,8 +1069,10 @@ export class PlayerKnightsStore {
     }
 
     const now = new Date().toISOString();
+    const existingRest: PlayerIdClaim = { ...existing };
+    delete existingRest.demotedAt;
     const updatedClaim: PlayerIdClaim = {
-      ...existing,
+      ...existingRest,
       status: params.decision,
       reviewedAt: now,
       reviewedBy: params.adminEmail,
@@ -1102,8 +1108,10 @@ export class PlayerKnightsStore {
     if (reasonErrors.length > 0) return { ok: false, code: 'invalid_reason', error: reasonErrors[0] };
 
     const now = new Date().toISOString();
+    const existingRest: PlayerIdClaim = { ...existing };
+    delete existingRest.demotedAt;
     const updatedClaim: PlayerIdClaim = {
-      ...existing,
+      ...existingRest,
       status: 'rejected',
       reviewedAt: now,
       reviewedBy: params.adminEmail,
@@ -1112,6 +1120,13 @@ export class PlayerKnightsStore {
     const key = normalizePlayerIdKey(existing.playerId);
     await this.mutate((s) => {
       s.claims[existing.id] = updatedClaim;
+      // 同一個帳號在這個 ID 上的其他核准（兩台同時自動核准留下的重複）一起撤銷，舊的那筆才不會把綁定帶回來。
+      for (const c of Object.values(s.claims)) {
+        if (c.id === existing.id || c.uid !== existing.uid || c.status !== 'approved' || normalizePlayerIdKey(c.playerId) !== key) continue;
+        const dup: PlayerIdClaim = { ...c, status: 'rejected', reviewedAt: now, reviewedBy: params.adminEmail, reviewReason: updatedClaim.reviewReason };
+        delete dup.demotedAt;
+        s.claims[c.id] = dup;
+      }
       const k = s.knights[key];
       if (k && k.ownerUid === existing.uid) {
         s.knights[key] = { playerId: k.playerId, knightId: k.knightId, ownerUid: '', adjust: { schema: 1 }, updatedAt: now, history: [] };
