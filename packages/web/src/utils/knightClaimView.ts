@@ -1,8 +1,8 @@
 /**
  * 騎士認領（帳號 ↔ 玩家 ID）給玩家看的狀態文字（2026-12-12）。
  *
- * 認領要站長逐筆核准；以前玩家分不出「在等」還是「壞了」：
- *   - 我的騎士：自己有待審的那筆 → 「待站長審核（送出於 …）」；
+ * 認領通常直接核准；有爭議（或站長關掉直接核准）的留給站長。玩家要分得出「在等站長」還是「沒送成」：
+ *   - 我的騎士：自己有留給站長的那筆 → 「等站長確認（送出於 …）」；
  *   - ID 認領頁勾了「同時綁到我的帳號」但沒送成 → 說清楚為什麼（沒登入／登入過期／伺服器的原因／沒存到），
  *     並指去「我的騎士」再送。
  * 純函式（tests/knight-claim-view.test.mjs）。
@@ -24,9 +24,9 @@ export function ownPendingClaim<T extends ClaimLike>(claims: readonly T[]): T | 
   return best;
 }
 
-/** 「待站長審核（送出於 2026/12/12 18:30）」 */
+/** 「等站長確認（送出於 2026/12/12 18:30）」 */
 export function pendingClaimText(claim: ClaimLike, fmtTime: (iso: string) => string): string {
-  return `待站長審核（送出於 ${fmtTime(claim.createdAt)}）`;
+  return `等站長確認（送出於 ${fmtTime(claim.createdAt)}）`;
 }
 
 /** 送出失敗的原因：沒登入（沒有 token），或伺服器回的狀態碼＋原因。 */

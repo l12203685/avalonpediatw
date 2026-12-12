@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Check, ChevronRight, Loader2, RefreshCw, Scale, Undo2, UserCheck } from 'lucide-react';
 import { getStoredToken } from '../../services/socket';
+import HelpLink from '../HelpLink';
 import {
   fetchOwnCompare,
   fetchOwnPractice,
@@ -100,8 +101,7 @@ export default function MyKnightOwnPractice(): JSX.Element {
         </button>
       </div>
       <p className="text-xs leading-relaxed text-zinc-300">
-        挑一局你自己打完的練習局，看你的 AI騎士 在你每個決策點（派隊、投票、紅方任務牌、刺殺）會怎麼做。
-        不一樣的放前面，AI 的動作和理由跟你的並排；你可以標「AI 說得對」或「我是對的（附原因）」，會寫進練習回報，只當驗證、不拿去訓練。
+        挑一局練習局，比比你和你的 AI 每一步哪裡不一樣。 <HelpLink anchor="help-knight-own-compare" />
       </p>
       {!list && !error && (
         <p className="flex items-center gap-2 text-xs text-zinc-400"><Loader2 size={14} className="animate-spin" aria-hidden="true" />讀取中…</p>

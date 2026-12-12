@@ -14,6 +14,7 @@ import { openAiKnightsTab } from '../components/aiKnights/AiKnightsHub';
 import JoinKnightBlock from '../components/aiKnights/JoinKnightBlock';
 import KnightAvatar from '../components/aiKnights/KnightAvatar';
 import DuoArenaBlock from '../components/aiKnights/DuoArenaBlock';
+import HelpLink from '../components/HelpLink';
 import { AcdSummary } from '../components/arena/AcdSummary';
 import { pooledControl, type PooledControl } from '../utils/knightRadar';
 
@@ -92,7 +93,7 @@ export default function ArenaPage(): JSX.Element {
     <div className="relative z-10 mx-auto max-w-4xl space-y-4 overflow-x-hidden px-3 py-4 text-white sm:px-4" data-testid="arena-page">
       <header className="space-y-1">
         <h1 className="flex items-center gap-2 text-lg font-bold"><Swords size={20} aria-hidden="true" className="flex-shrink-0 text-rose-300" />{t('title')}</h1>
-        <p className="text-xs leading-relaxed text-zinc-300">{t('intro')}</p>
+        <p className="text-xs leading-relaxed text-zinc-300">{t('intro')} <HelpLink anchor="help-knight-learn" /></p>
       </header>
 
       <section className={cardCls} aria-label={t('boardTitle')} data-testid="arena-board">

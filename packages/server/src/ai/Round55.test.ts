@@ -10,7 +10,8 @@ import type { ReplayGame, ReplayProposal } from './benchmark/sheetsReplay';
 import type { PlayerObservation } from './types';
 
 // Round 56b: the reported-game numbers were pinned before the leader-viewpoint reading (V3P) became the default (2026-11-20).
-const PRE_V3P = { ...DEFAULT_AGENT_TUNING, viewpoint53: 0, viewpointPow53: 0 };
+// 2026-12-11: also without loyalFlowView (the loyal-view layer that became the default later).
+const PRE_V3P = { ...DEFAULT_AGENT_TUNING, viewpoint53: 0, viewpointPow53: 0, loyalFlowView: 0 };
 
 function reportedGame(): ReplayGame {
   const rounds = [

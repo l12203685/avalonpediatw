@@ -28,7 +28,7 @@ function account(uid: string, email: string): AccountRecord {
 }
 
 function setup() {
-  const store = new PlayerKnightsStore(new MemoryPlayerKnightsBackend());
+  const store = new PlayerKnightsStore(new MemoryPlayerKnightsBackend(), undefined, { autoApprove: false });
   const avatarStore = new AvatarStore(new MemoryAvatarBackend());
   const accounts: Record<string, AccountRecord> = {
     'uid-admin': account('uid-admin', 'L12203685@gmail.com'),
@@ -203,6 +203,23 @@ describe('avatar routes: store, serve, remove', () => {
     expect(me.body.knight.avatar).toBeNull();
   });
 
+  it('revoking a claim removes the revoked account\'s avatar and leaves other avatars alone', async () => {
+    const { app, store, avatarStore } = setup();
+    await claim(app, 'uid-alice', 'ED', true);
+    expect((await request(app).put('/api/knights/me/avatar').set(...auth('uid-alice')).send({ image: b64('A') })).status).toBe(200);
+    expect(avatarStore.get('ED')?.ownerUid).toBe('uid-alice');
+    const claimId = store.getClaimsByUid('uid-alice')[0].id;
+    const revoke = await request(app).post(`/api/knights/admin/claims/${claimId}/revoke`).set(...auth('uid-admin')).send({});
+    expect(revoke.status).toBe(200);
+    expect(avatarStore.get('ED')).toBeNull();
+    // A revoke whose account has no avatar on the ID leaves the current avatar alone.
+    await claim(app, 'uid-bob', 'ED', true);
+    await avatarStore.set('ED', 'uid-carol', canonicalizeOk());
+    const bobClaim = store.getClaimsByUid('uid-bob')[0].id;
+    expect((await request(app).post(`/api/knights/admin/claims/${bobClaim}/revoke`).set(...auth('uid-admin')).send({})).status).toBe(200);
+    expect(avatarStore.get('ED')?.ownerUid).toBe('uid-carol');
+  });
+
   it('the avatar file is private-repo JSON and merges concurrent writes (newer wins, removal sticks)', async () => {
     const backend = new MemoryAvatarBackend();
     const a = new AvatarStore(backend);
@@ -219,6 +236,18 @@ describe('avatar routes: store, serve, remove', () => {
     await d.ready();
     expect(d.get('ED')).toBeNull();
     expect(d.get('小花')).not.toBeNull();
+  });
+
+  it('player IDs such as __proto__ and constructor keep their avatar across reloads', async () => {
+    const backend = new MemoryAvatarBackend();
+    const a = new AvatarStore(backend);
+    for (const id of ['__proto__', 'constructor']) await a.set(id, `owner-${id}`, canonicalizeOk());
+    expect(a.list().map((x) => x.entry.playerId).sort()).toEqual(['__proto__', 'constructor']);
+    const b = new AvatarStore(backend);
+    await b.ready();
+    expect(b.get('__proto__')?.ownerUid).toBe('owner-__proto__');
+    expect(b.get('constructor')?.ownerUid).toBe('owner-constructor');
+    expect(b.get('toString')).toBeNull();
   });
 });
 

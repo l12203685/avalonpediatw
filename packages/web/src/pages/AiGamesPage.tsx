@@ -5,6 +5,7 @@ import SeatFillerCard from '../components/aiGames/SeatFillerCard';
 import { closeAiGame, openAiGame, useOpenAiGame } from '../components/aiGames/aiGamesLink';
 import { aiGamesErrorText, fetchAiGame, fetchAiGames } from '../services/aiGames';
 import { parseAiGameName, type AiGameListItem, type AiGameTrace } from '../utils/aiGames';
+import HelpLink from '../components/HelpLink';
 
 /**
  * 百科AI 對局（Edward 2026-11-05：「剛剛玩的那場模擬局有紀錄嗎? 我想對百科AI的一些行動跟投票作回饋 像這樣回饋的功能可不可以寫在網站上
@@ -48,15 +49,15 @@ function ListView(): JSX.Element {
       <header className="space-y-1">
         <h1 className="flex items-center gap-2 text-lg font-bold"><Bot size={20} className="text-amber-300" />AI騎士 對局</h1>
         <p className="text-xs leading-relaxed text-zinc-300">
-          AI騎士 在遊玩頁打的每一局，打完後自動記錄在這裡和 DC
+          AI騎士 打過的局（也同步到 DC
           <a href={PAIPU_FORUM_URL} target="_blank" rel="noopener noreferrer" className="mx-1 text-emerald-300 underline underline-offset-2">#牌譜紀錄與覆盤</a>
-          （標題有「含AI騎士」）。點一局可以看AI騎士 每個派隊、投票、任務、湖、刺殺的理由；覺得哪一步怪，按「這步怪怪的」寫原因，會貼到那篇 DC 討論串。
+          ）。點一局看理由，覺得怪就按「這步怪怪的」。 <HelpLink anchor="help-ai-games" />
         </p>
       </header>
       {/* 叫百科AI 補位（站長 2026-11-19：不在 LINE／DC 群組的人也能叫） */}
       <SeatFillerCard />
       {list.state === 'loading' && (
-        <p className="inline-flex items-center gap-2 py-8 text-sm text-zinc-300"><Loader2 size={16} className="animate-spin" />讀取中…（伺服器剛喚醒時要等 30–60 秒）</p>
+        <p className="inline-flex items-center gap-2 py-8 text-sm text-zinc-300"><Loader2 size={16} className="animate-spin" />讀取中…</p>
       )}
       {list.state === 'failed' && (
         <div className="space-y-2 py-6 text-sm">

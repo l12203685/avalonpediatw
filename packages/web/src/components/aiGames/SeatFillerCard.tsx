@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { CheckCircle2, AlertTriangle, Loader2, UserPlus } from 'lucide-react';
 import { PLAY_PLATFORM_URL } from '@avalon/shared';
 import { requestSeatFiller } from '../../services/seatFiller';
+import HelpLink from '../HelpLink';
 import { fetchKnights, type KnightSummary } from '../../services/knights';
 import { SEAT_FILLER_BOT_OPTIONS, SEAT_FILLER_LIMITS_LINE, type SeatFillerReply } from '../../utils/seatFiller';
 
@@ -48,7 +49,7 @@ export default function SeatFillerCard(): JSX.Element {
       <p className="text-xs leading-relaxed text-zinc-300">
         在
         <a href={PLAY_PLATFORM_URL} target="_blank" rel="noopener noreferrer" className="mx-1 text-emerald-300 underline underline-offset-2">signage-cloud</a>
-        開了房但缺人？不用進 LINE／DC 群組，在這裡叫AI騎士 進房，約 1–2 分鐘後坐下。局數不限，要它走就在房內聊天室打「離開」。
+        開房缺人？叫AI騎士 進房（約 1–2 分鐘）；要它走就在聊天室打「離開」。 <HelpLink anchor="help-seat-filler" />
       </p>
       <form onSubmit={(e) => { void submit(e); }} className="space-y-2">
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_6.5rem_8rem]">

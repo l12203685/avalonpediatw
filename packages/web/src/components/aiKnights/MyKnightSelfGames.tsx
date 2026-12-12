@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Bot, Check, CheckCheck, ChevronRight, ClipboardList, GitBranch, Loader2, Pencil, RefreshCw, Undo2 } from 'lucide-react';
 import FullScoresheetLayout from '../FullScoresheetLayout';
+import HelpLink from '../HelpLink';
 import { PracticeReviewBody } from '../practice/PracticeReviewPanel';
 import { scoresheetRoom } from '../practice/PracticeHistoryPanel';
 import { getStoredToken } from '../../services/socket';
@@ -129,16 +130,9 @@ export default function MyKnightSelfGames(): JSX.Element {
         </button>
       </div>
       <p className="text-xs leading-relaxed text-zinc-300">
-        讓你的 AI騎士 自己打 10 局：10 個座位裡 1 席是你的 AI騎士，另外 9 席是百科AI，你的 AI 坐哪一家、拿什麼角色每局隨機。
-        打完後看你的 AI 每一步和理由：每一步預設就是「像我」，不用逐步點；不像你的，按那一步旁邊的「改」，寫下你會怎麼做。
-        想看看照你的打法會怎樣，可以順便選你會改成的動作（例如把 1-4 派的 1、4、9家 改成 4、7、8家），AI 會用同一副牌從那一步照你改的接著打完，變成這局的一條 if 世界線。
-        每局看完按一次「這局看完了」。
+        讓你的 AI騎士 和 9 位百科AI 打 10 局；看每一步，不像你就按「改」，看完按「這局看完了」。只有你看得到，不計戰績。{' '}
+        <HelpLink anchor="help-knight-self-games" />
       </p>
-      <ul className="list-disc space-y-1 pl-4 text-[11px] leading-relaxed text-zinc-400">
-        <li>最新一批 10 局都按過「這局看完了」，才能再打下一批 10 局；你改出來的 if 世界線也要打完、按過「看完了」才算。整台伺服器一次只打一批，人多時要排隊。</li>
-        <li>改過的步（我不會這樣）會寫進練習回報，只用來檢查你的 AI 像不像你，不拿去訓練。</li>
-        <li>這些局不是真人對局，不算進任何戰績、統計或訓練；只有你自己看得到，保留最近 {status?.keep ?? 20} 局。</li>
-      </ul>
 
       {!status && !error && (
         <p className="flex items-center gap-2 text-xs text-zinc-400"><Loader2 size={14} className="animate-spin" aria-hidden="true" />讀取中…</p>
@@ -162,7 +156,7 @@ export default function MyKnightSelfGames(): JSX.Element {
           {hint && <p className="text-xs leading-relaxed text-amber-200" data-testid="my-knight-self-hint">{hint}</p>}
           {status.eligible && !status.trained && (
             <p className="text-[11px] leading-relaxed text-zinc-400" data-testid="my-knight-self-untrained">
-              你的 AI騎士 還沒用你的練習局訓練過，打出來的會比較不像你。建議先在上面打開「用我的練習局訓練我的 AI騎士」並按「用我的練習局更新」。
+              還沒用你的練習局訓練過，可能不太像你（上面可以開啟訓練）。
             </p>
           )}
           {note && <p className="text-[11px] text-zinc-400">{note}</p>}
@@ -460,7 +454,7 @@ function SelfGameDetail({ gameId, onBack, onChanged }: { gameId: string; onBack:
             ))}
           </ul>
           {note && <p className="text-[11px] text-amber-300">{note}</p>}
-          <p className="text-[11px] text-zinc-500">每局最多 {info.limits.maxBranches} 條 if 世界線、最多 {info.limits.maxDepth} 層；每一條都要按過「看完了」。</p>
+          <p className="text-[11px] text-zinc-500">每局最多 {info.limits.maxBranches} 條、{info.limits.maxDepth} 層。</p>
         </section>
       )}
 
@@ -492,15 +486,14 @@ function SelfGameDetail({ gameId, onBack, onChanged }: { gameId: string; onBack:
         <section className="space-y-2 rounded-lg border border-zinc-700 bg-zinc-900/80 p-2 sm:p-3">
           <h3 className="flex items-center gap-1.5 text-sm font-bold text-amber-200"><ClipboardList size={14} aria-hidden="true" />派票紀錄{isRoot ? '' : `（分支 ${current.id}）`}</h3>
           <p className="text-[11px] leading-relaxed text-zinc-400">
-            {seatZh(info.knightSeat)} 是你的 AI騎士（{info.knightName}），其他 9 家都是百科AI；百科AI 的動作只在這張表裡。
+            {seatZh(info.knightSeat)}＝你的 AI騎士（{info.knightName}），其他 9 家是百科AI。
           </p>
           <FullScoresheetLayout room={sheet.room} currentPlayer={sheet.me} />
         </section>
       )}
 
       <p className="text-[11px] leading-relaxed text-zinc-400">
-        下面是你的 AI 每一步和理由。每一步預設就是「像我」；不像你的，按那一步的「改」，寫下你會怎麼做（會寫進練習回報，只當驗證、不拿去訓練），
-        也可以選你會改成的動作，開一條 if 世界線。
+        你的 AI 每一步和理由；不像你的按「改」。
       </p>
       <PracticeReviewBody key={current.id} trace={current.trace} currentPlayerId="" hideHistoryNote entryActions={actions} />
 
@@ -519,7 +512,7 @@ function SelfGameDetail({ gameId, onBack, onChanged }: { gameId: string; onBack:
             {marking ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <CheckCheck size={14} aria-hidden="true" />}{isRoot ? '這局看完了' : '這條世界線看完了'}
           </button>
         )}
-        <span className="text-[11px] text-zinc-400">一條按一次；這一批 10 局和每一條 if 世界線都按過，才能再打下一批。按過之後還是可以回來改步驟。</span>
+        <span className="text-[11px] text-zinc-400">按過仍可回來改。</span>
         {error && <span className="text-[11px] text-rose-300">{error}</span>}
       </div>
     </section>
@@ -639,7 +632,7 @@ function StepChange({ gameId, line, entry, mark, canBranch, branchBlocked, limit
               <div className="space-y-1.5 rounded border border-sky-800/60 bg-sky-950/20 p-2">
                 <label className="flex items-center gap-1.5 text-[11px] text-sky-200">
                   <input type="checkbox" checked={fork} onChange={(e) => setFork(e.target.checked)} />
-                  照我改的動作開一條 if 世界線（同一副牌、同樣的 AI，從這一步接著打完）
+                  從這步照我的改法重打（if 世界線）
                 </label>
                 {fork && action && (
                   <ActionPicker entry={entry} action={action} onChange={setAction} />

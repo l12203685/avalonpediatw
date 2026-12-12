@@ -17,6 +17,7 @@ import { isMyKnightSelfRecord, isUnfinishedRecord, type PracticeHistoryStore } f
 import {
   getPlayerKnightsStore,
   normalizePlayerIdKey,
+  practiceBindingOf,
   type PlayerKnightPracticeLayer,
   type PlayerKnightPracticeRun,
   type PlayerKnightRecord,
@@ -116,7 +117,7 @@ export function startPracticeRefit(uid: string, deps: PracticeTrainingDeps = {})
   const done = runRefit(uid, generation, owned, history, store, deps, now)
     .catch(async (err: unknown) => {
       console.warn(`[practice-knight] refit failed (${err instanceof Error ? err.name : 'unknown'})`);
-      await store.savePracticeRun({ uid, generation, run: emptyRun(now(), 'error') }).catch(() => undefined);
+      await store.savePracticeRun({ uid, generation, binding: practiceBindingOf(owned), run: emptyRun(now(), 'error') }).catch(() => undefined);
     })
     .finally(() => { running.delete(uid); busy = false; });
   return { start: { ok: true, started: true }, done };
@@ -150,7 +151,7 @@ async function runRefit(
     if (game) games.push({ game, seat: stored.record.humanSeat });
   }
   if (games.length < PRACTICE_MIN_GAMES) {
-    await store.savePracticeRun({ uid, generation, run: emptyRun(now(), 'tooFewGames', games.length) });
+    await store.savePracticeRun({ uid, generation, binding: practiceBindingOf(owned), run: emptyRun(now(), 'tooFewGames', games.length) });
     return;
   }
   // 2. 重播＋擬合（只有玩家自己的座位）。
@@ -175,7 +176,7 @@ async function runRefit(
     changed: result.changed,
     changes: result.changes,
   };
-  await store.savePracticeRun({ uid, generation, run, layer: result.layer });
+  await store.savePracticeRun({ uid, generation, binding: practiceBindingOf(owned), run, layer: result.layer });
 }
 
 /** 給網站看的練習訓練狀態（只有自己的；沒有任何一局的內容）。 */

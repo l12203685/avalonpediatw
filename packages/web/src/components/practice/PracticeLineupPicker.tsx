@@ -7,6 +7,7 @@
 import { useTranslation } from 'react-i18next';
 import { Eraser, Shuffle } from 'lucide-react';
 import { PRACTICE_NS } from '../../i18n/practice';
+import HelpLink from '../HelpLink';
 import { DEFAULT_KNIGHT_ID, knightBlurb, knightOptionLabel, stripStyleTitle, type KnightSummary } from '../../services/knights';
 
 export const LINEUP_SIZE = 9;
@@ -85,7 +86,7 @@ export default function PracticeLineupPicker({ knights, lineup, fill, playerSeat
   return (
     <fieldset data-testid="practice-lineup" className="space-y-2 rounded-lg border border-zinc-700/80 bg-black/30 p-2.5 sm:p-3">
       <legend className="px-1 text-xs font-semibold text-zinc-300">{t('lineupTitle')}</legend>
-      <p className="text-[11px] leading-relaxed text-zinc-500" data-testid="practice-lineup-roles-note">{t('lineupRolesNote')}</p>
+      <p className="text-[11px] leading-relaxed text-zinc-500" data-testid="practice-lineup-roles-note">{t('lineupRolesNote')} <HelpLink anchor="help-practice-lineup" /></p>
 
       {/* 快捷鍵：一次填滿 9 格（填完還能一格一格改） */}
       <div className="flex flex-wrap items-center gap-1.5">
@@ -118,7 +119,6 @@ export default function PracticeLineupPicker({ knights, lineup, fill, playerSeat
         </button>
       </div>
 
-      {seats === null && <p className="text-[11px] leading-relaxed text-zinc-500">{t('lineupRandomSeat')}</p>}
 
       <ol className="space-y-1.5">
         {lineup.map((id, i) => {

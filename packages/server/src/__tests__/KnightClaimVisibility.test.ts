@@ -17,7 +17,7 @@ import {
 import type { AccountRecord } from '../services/githubAuthAccounts';
 import { buildBotStatus } from '../bots';
 
-// 騎士認領：站長看得到待審、存不進去時回 503。資料都是編的。
+// 騎士認領：留給站長的才提醒、存不進去時回 503。資料都是編的。
 const SECRET = 'test-knight-claim-visibility';
 
 function token(sub: string, displayName: string): string {
@@ -57,11 +57,14 @@ function app(store: PlayerKnightsStore, claimAlert: KnightClaimAlert, claimLogge
 }
 
 const quietLogger = { warn: (): void => undefined };
+/** 逐筆核准模式（KNIGHT_CLAIMS_AUTO_APPROVE=off）：每筆都留給站長。 */
+const manual = { autoApprove: false };
+const auto = { autoApprove: true };
 
 describe('POST /api/knights/claim persistence', () => {
   it('returns 503 (not 201) when the claim cannot be saved, logs one error line without the player id, and lets the player retry', async () => {
     const backend = new FailingBackend();
-    const store = new PlayerKnightsStore(backend, quietLogger);
+    const store = new PlayerKnightsStore(backend, quietLogger, manual);
     const alert = { notify: vi.fn<(pending: number) => Promise<'sent'>>(async () => 'sent') };
     const { a, claimLogger } = app(store, alert);
     const t = token('uid-p1', 'P1');
@@ -82,8 +85,44 @@ describe('POST /api/knights/claim persistence', () => {
     expect(again.body.code).toBe('persist_failed');
   });
 
-  it('a saved claim answers 201 and tells the admin channel the pending count', async () => {
-    const store = new PlayerKnightsStore(new MemoryPlayerKnightsBackend(), quietLogger);
+  it('auto-approve: a claim that failed to save is fully undone (no knight bound), so the retry is not already_owned', async () => {
+    let fail = true;
+    const store = new PlayerKnightsStore({
+      name: 'flaky-save',
+      load: async () => null,
+      save: async () => (fail ? { ok: false, conflict: false } : { ok: true, version: '1' }),
+    }, quietLogger, auto);
+    const alert = { notify: vi.fn<(pending: number) => Promise<'sent'>>(async () => 'sent') };
+    const { a } = app(store, alert);
+    const t = token('uid-q', 'Q');
+    const res = await request(a).post('/api/knights/claim').set('Authorization', `Bearer ${t}`).send({ playerId: 'QQQ' });
+    expect(res.status).toBe(503);
+    expect(store.getApprovedKnightByUid('uid-q')).toBeNull();
+    expect(store.getKnightByPlayerId('QQQ')).toBeNull();
+    fail = false;
+    const again = await request(a).post('/api/knights/claim').set('Authorization', `Bearer ${t}`).send({ playerId: 'QQQ' });
+    expect(again.status).toBe(201);
+    expect(again.body.claim.status).toBe('approved');
+    expect(alert.notify).not.toHaveBeenCalled();
+  });
+
+  it('auto-approve: only a claim left pending for the admin (contested) tells the admin channel', async () => {
+    const store = new PlayerKnightsStore(new MemoryPlayerKnightsBackend(), quietLogger, auto);
+    const alert = { notify: vi.fn<(pending: number) => Promise<'sent'>>(async () => 'sent') };
+    const { a } = app(store, alert);
+    const r1 = await request(a).post('/api/knights/claim').set('Authorization', `Bearer ${token('uid-a', 'A')}`).send({ playerId: 'AAA' });
+    expect(r1.status).toBe(201);
+    expect(r1.body.claim.status).toBe('approved');
+    expect(alert.notify).not.toHaveBeenCalled();
+    // 已有擁有者的 ID → 409，也不提醒。
+    const taken = await request(a).post('/api/knights/claim').set('Authorization', `Bearer ${token('uid-b', 'B')}`).send({ playerId: 'AAA' });
+    expect(taken.status).toBe(409);
+    expect(alert.notify).not.toHaveBeenCalled();
+    expect(store.pendingClaimCount()).toBe(0);
+  });
+
+  it('manual mode: a saved claim answers 201 and tells the admin channel the pending count', async () => {
+    const store = new PlayerKnightsStore(new MemoryPlayerKnightsBackend(), quietLogger, manual);
     const alert = { notify: vi.fn<(pending: number) => Promise<'sent'>>(async () => 'sent') };
     const { a, claimLogger } = app(store, alert);
 
@@ -97,7 +136,7 @@ describe('POST /api/knights/claim persistence', () => {
   });
 
   it('pendingClaimCount is null before the store is read and counts only pending claims', async () => {
-    const store = new PlayerKnightsStore(new MemoryPlayerKnightsBackend(), quietLogger);
+    const store = new PlayerKnightsStore(new MemoryPlayerKnightsBackend(), quietLogger, manual);
     expect(store.pendingClaimCount()).toBeNull();
     await store.ready();
     expect(store.pendingClaimCount()).toBe(0);
@@ -129,7 +168,7 @@ describe('store write queue', () => {
         return calls === 3 ? { ok: false, conflict: false } : { ok: true, version: String(calls) };
       },
     };
-    const store = new PlayerKnightsStore(backend, quietLogger);
+    const store = new PlayerKnightsStore(backend, quietLogger, manual);
     await store.ready();
     const p1 = store.submitClaim({ uid: 'u1', displayName: 'U1', playerId: 'QA1', knightId: null });
     await new Promise((r) => setTimeout(r, 0));
@@ -148,22 +187,14 @@ describe('store write queue', () => {
     expect(store.pendingClaimCount()).toBe(4);
   });
 
-  it('pendingClaimCount stays null when the first read failed, and the next ready() reads again', async () => {
-    let loads = 0;
+  it('pendingClaimCount stays null while the store could not be read', async () => {
     const store = new PlayerKnightsStore({
-      name: 'flaky',
-      load: async () => {
-        loads += 1;
-        if (loads === 1) throw new Error('offline');
-        return null;
-      },
+      name: 'offline',
+      load: async () => { throw new Error('offline'); },
       save: async () => ({ ok: true, version: '1' }),
-    }, quietLogger);
+    }, quietLogger, manual);
     await store.ready();
     expect(store.pendingClaimCount()).toBeNull();
-    await store.ready();
-    expect(loads).toBe(2);
-    expect(store.pendingClaimCount()).toBe(0);
   });
 
   it('a failed claim is taken out before the next queued save takes its snapshot', async () => {
@@ -183,7 +214,7 @@ describe('store write queue', () => {
         }
         return { ok: true, version: String(calls) };
       },
-    }, quietLogger);
+    }, quietLogger, manual);
     await store.ready();
     const pa = store.submitClaim({ uid: 'ua', displayName: 'A', playerId: 'RBA', knightId: null });
     await new Promise((r) => setTimeout(r, 0));

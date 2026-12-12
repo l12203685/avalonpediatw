@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BarChart3, BookOpen, Flag, Home, LineChart, ScrollText, Shield } from 'lucide-react';
+import { BarChart3, BookOpen, Flag, HelpCircle, Home, LineChart, ScrollText, Shield } from 'lucide-react';
+import { openHelp } from '../utils/statsHelp';
 import { useGameStore, type GameState } from '../store/gameStore';
 import { fetchAdminMe } from '../services/api';
 import { getStoredToken } from '../services/socket';
@@ -96,6 +97,10 @@ export default function SiteNav({ active }: { active: GameState }): JSX.Element 
                 <Shield size={14} aria-hidden="true" /><span className="hidden sm:inline">{ts('nav.admin')}</span>
               </button>
             )}
+            {/* 全站說明區 (Edward 2026-12-12：看不懂的集中到一區) */}
+            <button type="button" onClick={() => openHelp()} data-testid="site-help" title={t('helpLink')} aria-label={t('helpLink')} aria-current={active === 'help' ? 'page' : undefined} className={iconBtn}>
+              <HelpCircle size={14} aria-hidden="true" /><span className="hidden sm:inline">{t('helpLink')}</span>
+            </button>
             <LanguageSwitcher className="flex-shrink-0" />
             <ForceUpdateButton
               compact

@@ -119,8 +119,12 @@ describe('白話理由：每種決策都有', () => {
   it('好人看各家：說最懷疑誰、為什麼（推動那個判斷的那件事），不貼「偏壞／偏好」的標籤', () => {
     const ex = explainTeamVote(obs({}), false, agentFor('s1'));
     expect(ex.plain!.read).toMatch(/它最懷疑 [0-9、]+家：/);
-    expect(ex.plain!.read).toContain('2家 在第 1 局任務 256 的隊上（失敗，1 張失敗）');
-    expect(ex.plain!.read).not.toMatch(/鐵好|偏好|中立|偏壞|鐵壞/);
+    // 最懷疑誰是讀法決定的：忠臣視角（`loyalFlowView`，預設開，docs/ai/LOYAL_VIEW.md）把 8 在 1-1 外白、那一隊後來任務失敗讀成紅（pushedFail），
+    // 8 變成最懷疑的人；推動判斷的那件事照實說出來。關掉忠臣視角時照舊是任務 256 的隊員（2家）。
+    expect(ex.plain!.read).toMatch(/它最懷疑 8家：8家 在 1-1 對 2家派的 256 投贊成（外白，這隊後來第 1 局任務失敗）/);
+    const off = explainTeamVote(obs({}), false, new HeuristicAgent('s1', undefined, undefined, { ...DEFAULT_AGENT_TUNING, loyalFlowView: 0 }));
+    expect(off.plain!.read).toContain('2家 在第 1 局任務 256 的隊上（失敗，1 張失敗）');
+    for (const r of [ex.plain!.read, off.plain!.read]) expect(r).not.toMatch(/鐵好|偏好|中立|偏壞|鐵壞/);
   });
 
   it('紅方任務牌：說隊上看得到幾個隊友、這局要幾張失敗', () => {

@@ -11,6 +11,18 @@ export const STATS_HELP_ANCHOR = 'stat-terms';
 let returnTo: GameState | null = null;
 let pendingAnchor: string | null = null;
 
+/**
+ * 全站說明區 (Edward 2026-12-12：「有問題的或是需要說明的 看不懂的 可以另外全部存到一區」)：
+ * 畫面上只留短句，細節放說明頁；任何畫面用 openHelp('help-xxx') 跳到對應條目 (條目會自動展開)。
+ */
+export function openHelp(anchor?: string): void {
+  const { gameState, setGameState } = useGameStore.getState();
+  if (gameState !== 'help') returnTo = gameState;
+  pendingAnchor = anchor ?? null;
+  setGameState('help');
+  if (!anchor) window.scrollTo({ top: 0 });
+}
+
 export function openStatsHelp(anchor: string = STATS_HELP_ANCHOR): void {
   const { gameState, setGameState } = useGameStore.getState();
   if (gameState !== 'help') returnTo = gameState;

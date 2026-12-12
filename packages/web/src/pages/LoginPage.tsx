@@ -71,7 +71,7 @@ export default function LoginPage(): JSX.Element {
           <div>
             <h1 className="text-white text-lg font-bold">登入 / 註冊</h1>
             <p className="text-xs text-zinc-400 leading-relaxed mt-1">
-              帳號就是信箱。不存在的信箱會自動建立帳號；已註冊則輸入密碼即登入。
+              帳號就是信箱；新信箱會自動註冊。
             </p>
           </div>
 

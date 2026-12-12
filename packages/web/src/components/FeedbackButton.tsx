@@ -51,7 +51,7 @@ export default function FeedbackButton(): JSX.Element {
               <div className="space-y-3" data-testid="feedback-sent">
                 <p className="flex items-start gap-1.5 text-sm text-emerald-200">
                   <CheckCircle2 size={16} className="mt-0.5 flex-shrink-0" />
-                  <span>已送出，謝謝！{sent ? <>編號 <span className="font-mono">#{sent}</span>。</> : null}管理者每天處理，修好會寫在「回報與修正」頁。</span>
+                  <span>已送出，謝謝！{sent ? <>編號 <span className="font-mono">#{sent}</span>。</> : null}處理進度在「回報與修正」頁。</span>
                 </p>
                 <button
                   type="button"

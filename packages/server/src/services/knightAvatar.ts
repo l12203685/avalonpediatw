@@ -122,7 +122,7 @@ export interface AvatarState {
 }
 
 export function emptyAvatarState(): AvatarState {
-  return { version: 1, updatedAt: new Date(0).toISOString(), avatars: {} };
+  return { version: 1, updatedAt: new Date(0).toISOString(), avatars: Object.create(null) as Record<string, AvatarEntry> };
 }
 
 export function normalizeAvatarState(raw: unknown): AvatarState {
@@ -143,7 +143,7 @@ export function normalizeAvatarState(raw: unknown): AvatarState {
 }
 
 export function mergeAvatarStates(base: AvatarState, mine: AvatarState): AvatarState {
-  const out: AvatarState = { version: 1, updatedAt: base.updatedAt > mine.updatedAt ? base.updatedAt : mine.updatedAt, avatars: { ...base.avatars } };
+  const out: AvatarState = { version: 1, updatedAt: base.updatedAt > mine.updatedAt ? base.updatedAt : mine.updatedAt, avatars: Object.assign(Object.create(null) as Record<string, AvatarEntry>, base.avatars) };
   for (const [k, e] of Object.entries(mine.avatars)) {
     const prev = out.avatars[k];
     if (!prev || e.updatedAt >= prev.updatedAt) out.avatars[k] = e;

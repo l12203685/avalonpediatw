@@ -9,6 +9,7 @@ import { Bot, Loader2, Play } from 'lucide-react';
 import '../../i18n/practice';
 import { PRACTICE_NS } from '../../i18n/practice';
 import { usePracticeStore } from '../../store/practiceStore';
+import HelpLink from '../HelpLink';
 import {
   PRACTICE_ROLE_CHOICES,
   startPractice,
@@ -66,8 +67,7 @@ export default function PracticeSetupPanel({ onBack, ready = true, status }: Pro
 
       <div className="space-y-1.5 text-xs sm:text-sm leading-relaxed text-zinc-300">
         <p>{t('setupIntro')}</p>
-        <p className="text-amber-200/90">{t('setupNotRecorded')}</p>
-        <p>{t('setupReview')}</p>
+        <p className="text-amber-200/90">{t('setupNotRecorded')} <HelpLink anchor="help-practice-rules" /></p>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

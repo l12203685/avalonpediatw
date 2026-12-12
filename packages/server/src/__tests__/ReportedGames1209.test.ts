@@ -25,6 +25,14 @@ import type { PlayerObservation } from '../ai/types';
 
 const PRACTICE: AgentTuning = { ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman', { practice: true }) };
 const DEFAULT: AgentTuning = { ...DEFAULT_AGENT_TUNING };
+/**
+ * 忠臣視角（`loyalFlowView`，docs/ai/LOYAL_VIEW.md）關掉的預設設定。下面幾個測試驗的是格子機（`SpectrumMachine`）的換格規則、
+ * 共識層的尾家外白豁免——這些規則本身和「怎麼讀派票」無關；它們的局面是照忠臣視角之前的後驗搭出來的（例如「任務 3 把 0 退回中立（0.59）」、
+ * 「尾家 7 家後驗 0.77」、「1 在第 2 局失敗時還有非任務的藍來源」）。忠臣視角開著時同一份牌譜的後驗不同，局面的前提就不成立
+ * （例如第 2 局失敗後 1 的後驗掉到 0.36，那時 1 的藍來源只有任務 1，照規則先退回中立、湖之後才回到偏藍——規則照樣對，只是不是這一題要驗的情形）。
+ * 所以只在這幾個測試把 `loyalFlowView` 釘成 0，讓局面的前提照舊成立；規則本身沒有改。
+ */
+const FLOW0: AgentTuning = { ...DEFAULT_AGENT_TUNING, loyalFlowView: 0 };
 const SEEDS = ['s1', 's2', 's3', 's4'];
 
 const R1 = ['178', '269', '367', '468', '568', 'ooo'];
@@ -145,7 +153,7 @@ describe('不該受影響的局面', () => {
 
   it('只准退回中立、不准升級：任務 3 把 0 退回中立（0.59）後，之後的湖把後驗拉回 0.78 也不會回到偏紅', () => {
     const obs = obsOf('682019', [...PRE_A, '3568 1+ 2+', 'ooox', '5>2 o'], { kind: 'team', seat: '4' });
-    const m = machineOf(DEFAULT, obs, 'loyal');
+    const m = machineOf(FLOW0, obs, 'loyal');
     const zero = m.seats.get('P10')!;
     expect(zero.pRed).toBeGreaterThan(0.7);
     expect(zero.bin).toBe('neutral');
@@ -190,18 +198,18 @@ describe('尾家外白優先：依角色分流、只在引擎真的投出尾家�
     it(`${role === 'merlin' ? '梅林' : '派西'} ${s} 家：違反五格、mpTailWhite 成立 → 保留贊成並記 tailWhiteKept；對照 ${control}（不成立）照舊強制反對`, () => {
       const obs = obsOf(ROLES, TW, { kind: 'vote', seat: s, team });
       expect(obs.myRole).toBe(role);
-      expect(teamViolates(machineOf(DEFAULT, obs, role), obs.proposedTeam ?? [], obs.currentLeader ?? '', obs.myPlayerId)).toBe(true);
-      expect(mpTailWhiteNow(DEFAULT, obs)).toBe(true);
-      expect(loyalTailWhiteNow(DEFAULT, obs)).toBe(false);
-      expect(mpTailWhiteFires(DEFAULT, obs)).toBe(true);
-      const r = keep(DEFAULT, obs);
+      expect(teamViolates(machineOf(FLOW0, obs, role), obs.proposedTeam ?? [], obs.currentLeader ?? '', obs.myPlayerId)).toBe(true);
+      expect(mpTailWhiteNow(FLOW0, obs)).toBe(true);
+      expect(loyalTailWhiteNow(FLOW0, obs)).toBe(false);
+      expect(mpTailWhiteFires(FLOW0, obs)).toBe(true);
+      const r = keep(FLOW0, obs);
       expect(r.action).toEqual({ type: 'team_vote', vote: true });
       expect([r.kept, r.forced]).toEqual([1, 0]);
 
       const ctl = obsOf(ROLES, TW, { kind: 'vote', seat: s, team: control });
-      expect(teamViolates(machineOf(DEFAULT, ctl, role), ctl.proposedTeam ?? [], ctl.currentLeader ?? '', ctl.myPlayerId)).toBe(true);
-      expect(mpTailWhiteNow(DEFAULT, ctl)).toBe(false);
-      const c = keep(DEFAULT, ctl);
+      expect(teamViolates(machineOf(FLOW0, ctl, role), ctl.proposedTeam ?? [], ctl.currentLeader ?? '', ctl.myPlayerId)).toBe(true);
+      expect(mpTailWhiteNow(FLOW0, ctl)).toBe(false);
+      const c = keep(FLOW0, ctl);
       expect(c.action).toEqual({ type: 'team_vote', vote: false });
       expect([c.kept, c.forced]).toEqual([0, 1]);
     });
@@ -212,14 +220,14 @@ describe('尾家外白優先：依角色分流、只在引擎真的投出尾家�
     it(`${role === 'loyal' ? '忠臣' : '派西'} ${s} 家對 1280：尾家外白條件成立但被 goodVoteGate 擋下 → 共識層照舊強制反對`, () => {
       const obs = obsOf(ROLES, TW, { kind: 'vote', seat: s, team: '1280' });
       expect(obs.myRole).toBe(role);
-      expect(teamViolates(machineOf(DEFAULT, obs, role), obs.proposedTeam ?? [], obs.currentLeader ?? '', obs.myPlayerId)).toBe(true);
-      expect(role === 'loyal' ? loyalTailWhiteNow(DEFAULT, obs) : mpTailWhiteNow(DEFAULT, obs)).toBe(true);
-      expect(goodVoteGate(obs, gateOptionsFrom(DEFAULT))).toBe('dominated');
-      expect(role === 'loyal' ? loyalTailWhiteFires(DEFAULT, obs) : mpTailWhiteFires(DEFAULT, obs)).toBe(false);
-      const r = keep(DEFAULT, obs);
+      expect(teamViolates(machineOf(FLOW0, obs, role), obs.proposedTeam ?? [], obs.currentLeader ?? '', obs.myPlayerId)).toBe(true);
+      expect(role === 'loyal' ? loyalTailWhiteNow(FLOW0, obs) : mpTailWhiteNow(FLOW0, obs)).toBe(true);
+      expect(goodVoteGate(obs, gateOptionsFrom(FLOW0))).toBe('dominated');
+      expect(role === 'loyal' ? loyalTailWhiteFires(FLOW0, obs) : mpTailWhiteFires(FLOW0, obs)).toBe(false);
+      const r = keep(FLOW0, obs);
       expect(r.action).toEqual({ type: 'team_vote', vote: false });
       expect([r.kept, r.forced]).toEqual([0, 1]);
-      for (const v of votes(ROLES, TW, s, '1280', DEFAULT)) expect(v).toBe(false);
+      for (const v of votes(ROLES, TW, s, '1280', FLOW0)) expect(v).toBe(false);
     });
   }
 });
@@ -247,7 +255,7 @@ describe('只靠任務撐住的偏藍也退回中立；那一邊有非任務來�
   it('同樣的局面但第 2 局失敗、0 湖 1 說好：1 的藍來源是 Q:1＋L:P10，第 3 局之後後驗 0.6 以上也留在偏藍（不是只靠任務）', () => {
     const rec = ['123 4+ 5+ 6+', 'ooo', '4567 1+ 2+ 3+ 8+', 'ooox', '0>1 o', '5689 2+ 4+ 7+ 0+', 'oooo'];
     const obs = fresh(obsOf(ROLES, rec, { kind: 'vote', seat: '4', team: '12345' }), 'mixed');
-    const m = machineOf(DEFAULT, obs, 'loyal');
+    const m = machineOf(FLOW0, obs, 'loyal');
     const one = m.seats.get('P1')!;
     expect([...one.blue].sort()).toEqual(['L:P10', 'Q:1']);
     expect(one.pRed).toBeGreaterThan(0.6);

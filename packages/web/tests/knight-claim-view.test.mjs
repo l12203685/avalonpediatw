@@ -9,10 +9,10 @@ const claims = [
   { status: 'pending', createdAt: '2026-12-11T03:00:00.000Z', playerId: 'P2' },
 ];
 
-test('我的騎士：自己最新的待審那筆，顯示「待站長審核（送出於 …）」', () => {
+test('我的騎士：自己最新的待審那筆，顯示「等站長確認（送出於 …）」', () => {
   const c = ownPendingClaim(claims);
   assert.equal(c?.playerId, 'P2');
-  assert.equal(pendingClaimText(c, (iso) => iso.slice(0, 10)), '待站長審核（送出於 2026-12-11）');
+  assert.equal(pendingClaimText(c, (iso) => iso.slice(0, 10)), '等站長確認（送出於 2026-12-11）');
   assert.equal(ownPendingClaim([claims[0]]), null);
   assert.equal(ownPendingClaim([]), null);
 });

@@ -1,4 +1,5 @@
 {
+  "helpLink": "說明",
   "app": {
     "name": "阿瓦隆百科",
     "tagline": "抵抗組織",
@@ -68,10 +69,10 @@
   },
   "gate": {
     "modalTitle": "登入以繼續",
-    "modalHint": "這個功能需要登入帳號，綁定後戰績自動保存",
+    "modalHint": "登入後才能用這個功能。",
     "backToLobby": "回大廳",
     "emailOption": "Email 登入 / 註冊",
-    "emailPanelHint": "不存在的信箱會自動建立帳號；已註冊的信箱輸入密碼即登入。",
+    "emailPanelHint": "新信箱會自動註冊。",
     "emailPasswordPlaceholder": "密碼（8 字以上，含英文字母與數字）",
     "emailSubmit": "Email 登入 / 註冊",
     "emailMissingFields": "信箱與密碼必填",
@@ -215,7 +216,7 @@
     "upgradeWithLine": "綁定 Line",
     "upgradeGoogleUnavailable": "此環境未設定 Google 登入",
     "upgradeFailed": "綁定失敗，請稍後再試",
-    "upgradeHint": "完成社群登入後，系統會把訪客戰績 / 追蹤列表合併到新帳號。",
+    "upgradeHint": "登入後，訪客戰績會併到新帳號。",
     "alreadyRegistered": "目前為正式帳號，不需要再綁定。",
     "currentName": "目前名稱",
     "comingSoon": "即將上線",
@@ -229,7 +230,7 @@
     "emailHint": "主要信箱用於忘密重設與帳號通知",
     "primaryEmailLabel": "主要",
     "noPrimaryEmail": "尚未設定主要信箱",
-    "emailManageHint": "主要信箱來自登入時使用的 Google / Discord / Email 帳號；如需更換請重新綁定對應帳號。",
+    "emailManageHint": "主要信箱來自登入帳號；要換請重新綁定。",
     "advanced": {
       "title": "進階",
       "clearLocalAndReload": "清除本機資料並重新載入",

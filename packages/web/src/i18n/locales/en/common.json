@@ -1,4 +1,5 @@
 {
+  "helpLink": "Help",
   "app": {
     "name": "Avalon Pedia",
     "tagline": "The Resistance",
@@ -68,10 +69,10 @@
   },
   "gate": {
     "modalTitle": "Sign in to continue",
-    "modalHint": "This feature needs a signed-in account — bind now so your stats carry over",
+    "modalHint": "Sign in to use this feature.",
     "backToLobby": "Back to lobby",
     "emailOption": "Email login / register",
-    "emailPanelHint": "New emails create an account automatically; existing ones log you in with your password.",
+    "emailPanelHint": "New emails sign up automatically.",
     "emailPasswordPlaceholder": "Password (8+ chars, letters + digits)",
     "emailSubmit": "Email login / register",
     "emailMissingFields": "Email and password are required",
@@ -215,7 +216,7 @@
     "upgradeWithLine": "Bind with Line",
     "upgradeGoogleUnavailable": "Google login is not configured in this environment",
     "upgradeFailed": "Bind failed, please try again later",
-    "upgradeHint": "After the social login completes, your guest match history / watchlist will be merged into the new account.",
+    "upgradeHint": "After signing in, your guest history moves to the new account.",
     "alreadyRegistered": "Already a registered account — no binding needed.",
     "currentName": "Current name",
     "comingSoon": "Coming soon",
@@ -229,7 +230,7 @@
     "emailHint": "Primary email is used for password reset and account notifications",
     "primaryEmailLabel": "primary",
     "noPrimaryEmail": "No primary email set",
-    "emailManageHint": "Your primary email comes from the Google / Discord / Email account you used to sign in — to change it, re-bind that provider.",
+    "emailManageHint": "Your primary email comes from your sign-in account; re-bind to change it.",
     "advanced": {
       "title": "Advanced",
       "clearLocalAndReload": "Clear local data and reload",

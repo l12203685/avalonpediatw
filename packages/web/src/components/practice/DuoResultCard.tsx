@@ -49,7 +49,7 @@ export default function DuoResultCard({ summary, roomId }: { summary: DuoGameSum
       </div>
       <p className="text-[11px] text-violet-200/90">
         {summary.counted ? '' : '有人中途離開，這局不算進你們的對戰紀錄。'}
-        {live ? `你們的對戰紀錄：${recordLine(live)}；累計站在贏的陣營的座位 你這一邊 ${live.meSeatWins}、對方那一邊 ${live.themSeatWins}。` : ''}
+        {live ? `你們的對戰紀錄：${recordLine(live)}（站贏座位 ${live.meSeatWins} : ${live.themSeatWins}）` : ''}
       </p>
     </div>
   );

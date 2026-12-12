@@ -22,6 +22,7 @@ import {
 } from '../../services/practice';
 import { knightShortName } from '../../services/knights';
 import FullScoresheetLayout from '../FullScoresheetLayout';
+import HelpLink from '../HelpLink';
 import { HistoryNote, PracticeReviewBody } from './PracticeReviewPanel';
 
 /** 台北時間「11/30 14:05」。 */
@@ -131,7 +132,7 @@ function HistoryList({ isGuest }: { isGuest: boolean }): JSX.Element {
             {loading ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}{t('historyRefresh')}
           </button>
         </div>
-        <p className="text-xs leading-relaxed text-zinc-300">{t('historyIntro', { days: data?.days ?? 30, max: data?.maxGames ?? 50 })}</p>
+        <p className="text-xs leading-relaxed text-zinc-300">{t('historyIntro', { days: data?.days ?? 30, max: data?.maxGames ?? 50 })} <HelpLink anchor="help-practice-history" /></p>
         {isGuest && <p className="text-[11px] leading-relaxed text-zinc-400">{t('historyGuestNote')}</p>}
       </div>
 
@@ -268,7 +269,7 @@ function HistoryGame({ id, linkKey }: { id: string; linkKey?: string }): JSX.Ele
         <section className="space-y-2 rounded-lg border border-zinc-700 bg-zinc-900/80 p-2 sm:p-3" data-testid="practice-history-scoresheet">
           <h3 className="flex items-center gap-1.5 text-sm font-bold text-amber-200"><ClipboardList size={14} />{t('scoresheetTitle')}</h3>
           <p className="text-[11px] leading-relaxed text-zinc-400">
-            {t('scoresheetNote')}{knightNames.length > 0 ? ` ${t('historyKnightsLine', { names: knightNames.join('、') })}` : ''}
+            {t('scoresheetNote')}{knightNames.length > 0 ? ` ${t('historyKnightsLine', { names: knightNames.join('、') })}` : ''} <HelpLink anchor="help-scoresheet" />
           </p>
           <FullScoresheetLayout room={sheet.room} currentPlayer={sheet.me} />
         </section>

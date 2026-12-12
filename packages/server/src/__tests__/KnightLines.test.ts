@@ -223,8 +223,7 @@ describe('GameServer: knight lines reach the room chat', () => {
     const claim = await store.submitClaim({ uid: 'uid-owner', displayName: 'Owner', playerId, knightId: official!.id });
     expect(claim.ok).toBe(true);
     if (!claim.ok) return;
-    const rv = await store.reviewClaim({ claimId: claim.data.id, decision: 'approved', reviewerEmail: 'admin@example.com' });
-    expect(rv.ok).toBe(true);
+    expect(claim.data.status).toBe('approved'); // 站長 2026-12-12：沒有衝突就直接核准
     const saved = await store.saveLines({ uid: 'uid-owner', lines: { greet: ['大家好，我來了'], questSuccess: ['派成功了！'], win: ['贏啦'] } });
     expect(saved.ok).toBe(true);
 
@@ -262,7 +261,7 @@ const token = (uid: string): string => sign({ sub: uid, displayName: uid, provid
 const account = (uid: string, email: string): AccountRecord => ({ userId: uid, accountName: uid, primaryEmail: email, emails: [email], emailsVerified: [email], displayName: uid, photoUrl: null });
 
 function setupRoutes() {
-  const store = new PlayerKnightsStore(new MemoryPlayerKnightsBackend());
+  const store = new PlayerKnightsStore(new MemoryPlayerKnightsBackend(), undefined, { autoApprove: false });
   const accounts: Record<string, AccountRecord> = {
     'uid-admin': account('uid-admin', 'L12203685@gmail.com'),
     'uid-alice': account('uid-alice', 'alice@example.com'),

@@ -77,7 +77,16 @@ export type ScenarioCheck =
   /** 信念：P(紅)(seat) ≥ p。 */
   | { pRedAtLeast: { seat: string; p: number } }
   /** 信念：seat 在其他九家裡 P(紅) 前 n 高。 */
-  | { pRedTop: { seat: string; n: number } };
+  | { pRedTop: { seat: string; n: number } }
+  /**
+   * 信念：這幾家（全部；any = 至少一家）在其他九家裡 P(紅) 的名次在 [min, max] 裡（1 = 最可疑；2026-12-11 忠臣視角題）。
+   * 名次 = 比他高的人數 + 1（同分不算比他高）。
+   */
+  | { pRedRank: { seats: string; min?: number; max?: number; any?: boolean } }
+  /** 信念：hi 這幾家（any = 至少一家）的 P(紅) 都高過 lo 每一家（2026-12-11 Q1「23 至少一壞」：any）。 */
+  | { pRedAbove: { hi: string; lo: string; any?: boolean } }
+  /** 信念：這幾家 P(紅) 加起來在 [min, max]（期望紅人數；2026-12-11 Q1「23 至少一壞」≈ 一紅）。 */
+  | { pRedSum: { seats: string; min?: number; max?: number } };
 
 export interface ScenarioFixture {
   id: string;
@@ -446,6 +455,27 @@ export function checkAnswer(built: Built, ans: ScenarioAnswer, check: ScenarioCh
     const mine = p(check.pRedTop.seat);
     const higher = (ans.pRed ?? []).filter((x, i) => i + 1 !== me && x > mine + 1e-12).length;
     return higher < check.pRedTop.n ? '' : `P(紅) ${check.pRedTop.seat} 家 ${mine.toFixed(2)}，排第 ${higher + 1}（要前 ${check.pRedTop.n}）`;
+  }
+  if ('pRedRank' in check) {
+    const me = built.seat;
+    const { seats, min = 1, max = PLAYERS - 1, any = false } = check.pRedRank;
+    const rankOf = (c: string): number => (ans.pRed ?? []).filter((x, i) => i + 1 !== me && x > p(c) + 1e-12).length + 1;
+    const ranks = [...seats].map((c) => ({ c, r: rankOf(c) }));
+    const ok = (r: number): boolean => r >= min && r <= max;
+    const pass = any ? ranks.some((x) => ok(x.r)) : ranks.every((x) => ok(x.r));
+    return pass ? '' : `P(紅) 名次 ${ranks.map((x) => `${x.c} 家第 ${x.r}`).join('、')}（要${any ? '至少一家' : ''}在第 ${min}–${max}）`;
+  }
+  if ('pRedAbove' in check) {
+    const { hi, lo, any = false } = check.pRedAbove;
+    const top = Math.max(...[...lo].map(p));
+    const above = (c: string): boolean => p(c) > top + 1e-12;
+    const pass = any ? [...hi].some(above) : [...hi].every(above);
+    return pass ? '' : `P(紅) ${[...hi].map((c) => `${c} 家 ${p(c).toFixed(2)}`).join('、')}，${lo} 最高 ${top.toFixed(2)}（要${any ? '至少一家' : '每一家'}比較高）`;
+  }
+  if ('pRedSum' in check) {
+    const { seats, min = 0, max = PLAYERS } = check.pRedSum;
+    const sum = [...seats].reduce((a, c) => a + p(c), 0);
+    return sum >= min - 1e-9 && sum <= max + 1e-9 ? '' : `P(紅) ${seats} 加起來 ${sum.toFixed(2)}（要在 ${min}–${max}）`;
   }
   throw new Error(`不認得的檢查：${JSON.stringify(check)}`);
 }

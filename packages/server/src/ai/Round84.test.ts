@@ -37,7 +37,8 @@ function obs(over: Partial<PlayerObservation> = {}): PlayerObservation {
 }
 
 /** The default table with the round-84 switches off, then `over` (the adopted defaults would otherwise fire in these unit checks). */
-const OFF84: Partial<AgentTuning> = { earlyGo84: 0, redSixWhite84: 0, redWhiteScope84: 0 };
+// 2026-12-11: loyalFlowView (later default) off too — the voter cases were recorded on the posterior before it.
+const OFF84: Partial<AgentTuning> = { earlyGo84: 0, redSixWhite84: 0, redWhiteScope84: 0, loyalFlowView: 0 };
 const tun = (over: Partial<AgentTuning>): AgentTuning => resolveAgentTuning({ ...OFF84, ...over });
 const OFF = (): AgentTuning => tun({});
 
@@ -78,7 +79,7 @@ describe('round 84 switches', () => {
 });
 
 describe('earlyGo84 / earlyGoOn84 (blue)', () => {
-  const opts = bayesOptionsOf(DEFAULT_AGENT_TUNING);
+  const opts = bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 0 }); // 2026-12-11: same posterior as tun() (loyalFlowView off there)
 
   it('the eval: later captains both red-leaning, the product is a probability, the team is compared with the later captains and the whole table', () => {
     const e = earlyGoEval84(obs(), opts);
