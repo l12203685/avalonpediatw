@@ -22,7 +22,7 @@
  * 分界一律下界含、上界不含。PR 是整數，切點也限整數；S 有一位小數，切點可以有一位小數。
  */
 import { DEFAULT_BENCHMARK_CUTS, seatPr } from './benchmarks';
-import { SEATS } from './constants';
+import { SEATS, STRONG_PLAYER_MIN_PR, STRONG_TABLE_MIN_S } from './constants';
 import type { Game } from './dataset';
 import { S_TIERS } from './strength';
 
@@ -50,9 +50,9 @@ export interface CohortCuts {
 
 /** 預設切點：PR 80／20（= 基準列預設的前 20%／後 20%）、S 55／38（= S_TIERS 偏強、一般的下界）。 */
 export const DEFAULT_COHORT_CUTS: Readonly<CohortCuts> = {
-  prHi: 100 - DEFAULT_BENCHMARK_CUTS.top,
+  prHi: STRONG_PLAYER_MIN_PR,
   prLo: DEFAULT_BENCHMARK_CUTS.bottom,
-  sHi: S_TIERS.find((t) => t.id === 'strong')!.min,
+  sHi: STRONG_TABLE_MIN_S,
   sLo: S_TIERS.find((t) => t.id === 'normal')!.min,
 };
 

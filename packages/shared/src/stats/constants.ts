@@ -1,10 +1,30 @@
 /**
  * 複合篩選的計算引擎 — 常數（Edward 2026-10-14「我希望所有數據都有可以複合篩選的功能」）。
  *
- * 全部照抄 packages/server/generate_cache.py；資料集（games_cache.json）的 `constants` 也帶一份，
+ * 角色與勝負規則對齊 packages/server/generate_cache.py；資料集（games_cache.json）的 `constants` 也帶一份，
  * decodeGamesDataset 會比對，不同就拒用（產生器改了規則而引擎沒跟上時，寧可停用篩選也不算出錯的數字）。
  * 可調的門檻（LEADERBOARD_CONFIG、MIN_GAMES_THRESHOLD…）不在這裡：引擎一律讀資料集的 `config`。
  */
+
+/** 正式強者與強桌定義（站長 2026-12-06）：一律看開打前的資料。 */
+export const STRONG_PLAYER_MIN_GAMES = 30;
+export const STRONG_PLAYER_MIN_PR = 80;
+export const STRONG_TABLE_MIN_S = 55;
+
+/** 當時已打滿 30 場且賽前 PR 至少 80。缺值或非法的分數不合格。 */
+export function isStrongPlayer(
+  gamesBefore: number | null | undefined,
+  preGamePr: number | null | undefined,
+): boolean {
+  return typeof gamesBefore === 'number' && Number.isInteger(gamesBefore) && gamesBefore >= STRONG_PLAYER_MIN_GAMES
+    && typeof preGamePr === 'number' && Number.isFinite(preGamePr)
+    && preGamePr >= STRONG_PLAYER_MIN_PR && preGamePr <= 100;
+}
+
+/** 強桌門檻和個人強者判別獨立：桌上賽前 PR 平均 S ≥ 55。 */
+export function isStrongTable(s: number | null | undefined): boolean {
+  return typeof s === 'number' && Number.isFinite(s) && s >= STRONG_TABLE_MIN_S && s <= 100;
+}
 
 /** generate_cache.ALL_ROLES：players 列、族群率、理論勝率都依這個順序。 */
 export const ALL_ROLES = ['刺客', '莫甘娜', '莫德雷德', '奧伯倫', '派西維爾', '梅林', '忠臣'] as const;

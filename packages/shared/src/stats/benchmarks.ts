@@ -28,7 +28,7 @@
  *
  * 純函式，只讀局；不改任何人的數字（篩選結果的其他區塊完全不受影響）。
  */
-import { OUTCOME_BLUE_ALIVE, OUTCOME_BLUE_DEAD, isOutcome } from './constants';
+import { OUTCOME_BLUE_ALIVE, OUTCOME_BLUE_DEAD, STRONG_PLAYER_MIN_PR, isOutcome } from './constants';
 import type { DecodedDataset, Game, GamesDatasetConfig } from './dataset';
 import { rate } from './pyround';
 import { computeSeatOutcomesPerPlayer, playerTallies, type PlayerRow } from './players';
@@ -43,7 +43,7 @@ export type BenchmarkId = (typeof BENCHMARK_IDS)[number];
 export type BenchmarkPrGroup = 'prTop' | 'prMid' | 'prBottom';
 
 /** 前 X%／後 Y% 的範圍與預設（options.benchmark；整數）。 */
-export const BENCHMARK_CUT_LIMITS = { min: 5, max: 45, maxSum: 90, defaultTop: 20, defaultBottom: 20 } as const;
+export const BENCHMARK_CUT_LIMITS = { min: 5, max: 45, maxSum: 90, defaultTop: 100 - STRONG_PLAYER_MIN_PR, defaultBottom: 20 } as const;
 export const DEFAULT_BENCHMARK_CUTS: BenchmarkCuts = { top: BENCHMARK_CUT_LIMITS.defaultTop, bottom: BENCHMARK_CUT_LIMITS.defaultBottom };
 
 /** 合法的切分點（整數、5–45、相加 ≤ 90）。 */
