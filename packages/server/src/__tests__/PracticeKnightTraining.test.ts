@@ -39,7 +39,7 @@ class FakeHistory {
 }
 
 function setup(opts: { pause?: () => Promise<void> } = {}) {
-  const store = new PlayerKnightsStore(new MemoryPlayerKnightsBackend());
+  const store = new PlayerKnightsStore(new MemoryPlayerKnightsBackend(), undefined, { autoApprove: false });
   const history = new FakeHistory();
   const clock = { now: Date.parse('2026-12-03T10:00:00.000Z') };
   const app = express();

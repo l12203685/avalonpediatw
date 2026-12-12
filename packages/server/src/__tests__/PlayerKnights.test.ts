@@ -15,6 +15,7 @@ import {
   MemoryPlayerKnightsBackend,
   PLAYER_KNIGHTS_PATH,
   playerKnightsRepoConfig,
+  knightClaimsAutoApprove,
   PlayerKnightsStore,
   validatePlayerKnightAdjust,
 } from '../services/playerKnightsStore';
@@ -241,7 +242,8 @@ describe('Knights API: claim lifecycle, admin review, Layer 2 adjust & public pr
   });
 
   it('enforces admin-only review and full claim -> approve -> adjust -> public flow without leaking PII', async () => {
-    const { app, store } = createTestApp();
+    // 手動審核模式（KNIGHT_CLAIMS_AUTO_APPROVE=0）的完整流程。
+    const { app, store } = createTestApp({ store: new PlayerKnightsStore(new MemoryPlayerKnightsBackend(), undefined, { autoApprove: false }) });
     const aliceToken = makeToken({ sub: 'uid-alice', displayName: 'Alice' });
     const bobToken = makeToken({ sub: 'uid-bob', displayName: 'Bob' });
     const adminToken = makeToken({ sub: 'uid-admin', displayName: 'Edward' });
@@ -424,5 +426,117 @@ describe('Knights API: claim lifecycle, admin review, Layer 2 adjust & public pr
     // Clean up restores original
     setLiveKnightAdjustProvider(null);
     expect(knightTuningOverrides(sample.id, 'loyal', 'good')).toEqual(before);
+  });
+});
+
+describe('Knight claims auto-approve (owner 2026-12-12: approve by default, adjust if someone reports a problem)', () => {
+  const quietLogger = (): { warn: ReturnType<typeof vi.fn>; info: ReturnType<typeof vi.fn> } => ({ warn: vi.fn(), info: vi.fn() });
+
+  it('defaults to auto-approve and can be switched back with KNIGHT_CLAIMS_AUTO_APPROVE', () => {
+    expect(knightClaimsAutoApprove({})).toBe(true);
+    expect(knightClaimsAutoApprove({ KNIGHT_CLAIMS_AUTO_APPROVE: '1' })).toBe(true);
+    for (const v of ['0', 'false', 'OFF', 'no']) expect(knightClaimsAutoApprove({ KNIGHT_CLAIMS_AUTO_APPROVE: v })).toBe(false);
+  });
+
+  it('approves a valid claim immediately, still rejects conflicts, and lets the admin revoke', async () => {
+    const store = new PlayerKnightsStore(new MemoryPlayerKnightsBackend(), quietLogger(), { autoApprove: true });
+    const { app } = createTestApp({ store });
+    const aliceToken = makeToken({ sub: 'uid-alice', displayName: 'Alice' });
+    const bobToken = makeToken({ sub: 'uid-bob', displayName: 'Bob' });
+    const adminToken = makeToken({ sub: 'uid-admin', displayName: 'Edward' });
+
+    const claimRes = await request(app).post('/api/knights/claim').set('Authorization', `Bearer ${aliceToken}`).send({ playerId: 'ED' });
+    expect(claimRes.status).toBe(201);
+    expect(claimRes.body.claim.status).toBe('approved');
+    const claimId = claimRes.body.claim.id as string;
+    const stored = store.getAllClaims().find((c) => c.id === claimId);
+    expect(stored?.reviewedBy).toBe('auto');
+    expect(typeof stored?.reviewedAt).toBe('string');
+
+    // Usable right away, no admin step.
+    const saveRes = await request(app).put('/api/knights/me/adjust').set('Authorization', `Bearer ${aliceToken}`)
+      .send({ adjust: { schema: 1, overrides: { redNormalVote: 0.6 } } });
+    expect(saveRes.status).toBe(200);
+    expect((await request(app).get('/api/knights/public')).body.knights).toHaveLength(1);
+
+    // Conflicts still rejected: ID owned by someone else; invalid ID; a second ID for the same account.
+    expect((await request(app).post('/api/knights/claim').set('Authorization', `Bearer ${bobToken}`).send({ playerId: 'ed' })).status).toBe(409);
+    expect((await request(app).post('/api/knights/claim').set('Authorization', `Bearer ${bobToken}`).send({ playerId: '' })).status).toBe(400);
+    expect((await request(app).post('/api/knights/claim').set('Authorization', `Bearer ${aliceToken}`).send({ playerId: 'Other' })).status).toBe(409);
+
+    // Only the admin can revoke, and only approved claims.
+    expect((await request(app).post(`/api/knights/admin/claims/${claimId}/revoke`).set('Authorization', `Bearer ${bobToken}`).send({})).status).toBe(403);
+    const revoke = await request(app).post(`/api/knights/admin/claims/${claimId}/revoke`).set('Authorization', `Bearer ${adminToken}`).send({ reason: '認錯人' });
+    expect(revoke.status).toBe(200);
+    expect(revoke.body.claim.status).toBe('rejected');
+    expect((await request(app).post(`/api/knights/admin/claims/${claimId}/revoke`).set('Authorization', `Bearer ${adminToken}`).send({})).status).toBe(409);
+    expect((await request(app).post('/api/knights/admin/claims/nope/revoke').set('Authorization', `Bearer ${adminToken}`).send({})).status).toBe(404);
+
+    // After revoke: Alice has no knight, public list is empty, she can no longer adjust.
+    const me = await request(app).get('/api/knights/me').set('Authorization', `Bearer ${aliceToken}`);
+    expect(me.body.knight).toBeNull();
+    expect((await request(app).get('/api/knights/public')).body.knights).toEqual([]);
+    expect(store.getKnightByPlayerId('ED')).toBeNull();
+    expect((await request(app).put('/api/knights/me/adjust').set('Authorization', `Bearer ${aliceToken}`)
+      .send({ adjust: { schema: 1, overrides: { redNormalVote: 0.5 } } })).status).toBe(403);
+
+    // The ID can be claimed again, starting from a blank knight (Alice's adjust is not inherited).
+    const bobClaim = await request(app).post('/api/knights/claim').set('Authorization', `Bearer ${bobToken}`).send({ playerId: 'ED' });
+    expect(bobClaim.status).toBe(201);
+    expect(bobClaim.body.claim.status).toBe('approved');
+    expect(store.getApprovedKnightByUid('uid-bob')?.adjust).toEqual({ schema: 1 });
+  });
+
+  it('leaves contested claims pending for the admin', async () => {
+    const store = new PlayerKnightsStore(new MemoryPlayerKnightsBackend(), quietLogger(), { autoApprove: false });
+    const first = await store.submitClaim({ uid: 'uid-a', displayName: 'A', playerId: 'Shared', knightId: null });
+    expect(first.ok && first.data.status).toBe('pending');
+    // Same store switched to auto-approve: another account claiming the same ID is contested -> pending.
+    (store as unknown as { autoApprove: boolean }).autoApprove = true;
+    const second = await store.submitClaim({ uid: 'uid-b', displayName: 'B', playerId: 'shared', knightId: null });
+    expect(second.ok && second.data.status).toBe('pending');
+  });
+
+  it('approves old pending claims without conflict once on load (idempotent, count-only log)', async () => {
+    const backend = new MemoryPlayerKnightsBackend();
+    const manual = new PlayerKnightsStore(backend, quietLogger(), { autoApprove: false });
+    const submit = (uid: string, playerId: string) => manual.submitClaim({ uid, displayName: uid, playerId, knightId: null });
+    await submit('uid-b', 'Contested');
+    await submit('uid-c', 'Contested');
+    await submit('uid-d', 'Many1');
+    await submit('uid-d', 'Many2');
+    await submit('uid-e', 'Solo');
+    await submit('uid-f', 'Taken');
+    await submit('uid-g', 'Taken');
+    const taken = manual.getAllClaims().find((c) => c.uid === 'uid-f');
+    await manual.reviewClaim({ claimId: taken!.id, decision: 'approved', adminEmail: 'admin@example.com' });
+
+    const logger = quietLogger();
+    const auto = new PlayerKnightsStore(backend, logger, { autoApprove: true });
+    await auto.ready();
+    const byUid = (uid: string) => auto.getAllClaims().filter((c) => c.uid === uid).map((c) => c.status);
+    expect(byUid('uid-e')).toEqual(['approved']);
+    expect(auto.getAllClaims().find((c) => c.uid === 'uid-e')?.reviewedBy).toBe('auto');
+    expect(auto.getApprovedKnightByUid('uid-e')?.playerId).toBe('Solo');
+    expect(byUid('uid-b')).toEqual(['pending']);
+    expect(byUid('uid-c')).toEqual(['pending']);
+    expect(byUid('uid-d')).toEqual(['pending', 'pending']);
+    expect(byUid('uid-g')).toEqual(['pending']);
+    expect(logger.info).toHaveBeenCalledTimes(1);
+    expect(logger.info.mock.calls[0][0]).toBe('auto-approved 1 pending claim(s)');
+
+    // Re-loading changes nothing and logs nothing.
+    const again = new PlayerKnightsStore(backend, logger, { autoApprove: true });
+    await again.ready();
+    expect(logger.info).toHaveBeenCalledTimes(1);
+    expect(again.getAllClaims().filter((c) => c.status === 'approved')).toHaveLength(2);
+
+    // With the flag off nothing is migrated.
+    const backend2 = new MemoryPlayerKnightsBackend();
+    const m2 = new PlayerKnightsStore(backend2, quietLogger(), { autoApprove: false });
+    await m2.submitClaim({ uid: 'uid-x', displayName: 'x', playerId: 'Xid', knightId: null });
+    const off = new PlayerKnightsStore(backend2, quietLogger(), { autoApprove: false });
+    await off.ready();
+    expect(off.getAllClaims()[0].status).toBe('pending');
   });
 });

@@ -28,7 +28,7 @@ function account(uid: string, email: string): AccountRecord {
 }
 
 function setup() {
-  const store = new PlayerKnightsStore(new MemoryPlayerKnightsBackend());
+  const store = new PlayerKnightsStore(new MemoryPlayerKnightsBackend(), undefined, { autoApprove: false });
   const avatarStore = new AvatarStore(new MemoryAvatarBackend());
   const accounts: Record<string, AccountRecord> = {
     'uid-admin': account('uid-admin', 'L12203685@gmail.com'),
