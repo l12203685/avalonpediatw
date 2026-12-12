@@ -984,6 +984,7 @@ describe('樹狀 if 世界線：改了動作就分支', () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     const start = await request(t.app).post('/api/knights/me/self-games').set(t.auth);
     expect(start.body.code).toBe('running');
+    expect((await t.status()).body.canStart).toBe(false);
     releaseAppend();
     const outcomes = [(await first).body.branch, (await second).body.branch].sort();
     expect(outcomes).toEqual(['duplicate', 'queued']);

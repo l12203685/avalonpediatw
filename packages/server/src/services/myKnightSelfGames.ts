@@ -396,7 +396,8 @@ export async function myKnightSelfStatus(uid: string, deps: MyKnightSelfDeps = {
   const games = await history.listMyKnightSelf(history.ownerKeyOf(uid));
   const gate = withBranchJobs(gateOf(games), games, uid);
   const branchesRunning = branchJobsOf(uid).length;
-  const canStart = el.ok && base.state === 'idle' && gate.pending === 0 && branchesRunning === 0;
+  // 還在寫回報、還沒進佇列的分支（佔位）也不能開新的一批（跟按下去時的檢查一致）。
+  const canStart = el.ok && base.state === 'idle' && gate.pending === 0 && branchesRunning === 0 && !branchReserved.some((r) => r.uid === uid);
   return {
     ...base,
     eligible: el.ok,
@@ -429,7 +430,7 @@ export async function startMyKnightSelfBatch(uid: string, deps: MyKnightSelfDeps
   }
   // 再查一次（等試算表的時候可能已經按過了）。
   if (hasBatchJob(uid) || branchJobsOf(uid).length > 0 || branchReserved.some((r) => r.uid === uid)) return { ok: false, code: 'running', error: '你的 AI 已經在打（或排隊中），打完再按' };
-  if (queue.length >= MY_KNIGHT_QUEUE_MAX) return { ok: false, code: 'queue_full', error: '現在排隊的人太多，請過幾分鐘再試' };
+  if (queue.length + branchReserved.length >= MY_KNIGHT_QUEUE_MAX) return { ok: false, code: 'queue_full', error: '現在排隊的人太多，請過幾分鐘再試' };
   const now = (deps.now ?? Date.now)();
   queue.push({
     type: 'batch',
