@@ -493,26 +493,43 @@ class CarryOverTest(unittest.TestCase):
             self.assertEqual(arche.player_name_key(spelling), gc.player_name_key(spelling))
             self.assertEqual(panel.player_name_key(spelling), gc.player_name_key(spelling))
 
-        def row(games: int, votes: int, hist: dict) -> dict:
-            return {"totalGames": games, "r3VotesRed": votes, "r3RejectsRed": 1, "r3VotesBlue": 0, "r3RejectsBlue": 0,
-                    "assassinAttempts": sum(hist.values()), "assassinTargetSeatHist": hist,
-                    "leaderProposals": 2, "leaderProposalsSame": 1}
-        rows = {"Nova": row(30, 8, {"8": 2}), "NOVA": row(5, 4, {"8": 1, "5": 1}), "Kite": row(9, 1, {})}
-        merged = panel.merge_spellings(rows)
-        self.assertEqual(set(merged), {"nova", "kite"})
-        self.assertEqual((merged["nova"]["totalGames"], merged["nova"]["r3VotesRed"], merged["nova"]["r3RejectsRed"]), (35, 12, 2))
-        self.assertEqual(merged["nova"]["assassinTargetSeatHist"], {"8": 3, "5": 1})
-        self.assertEqual(rows["Nova"]["assassinTargetSeatHist"], {"8": 2})  # input untouched
-        # players.aliases of the cache they update (made-up names): an old name's row is its official name's.
         cache = {"players": {"aliases": {"Tovo Wren": "Ilse Marr", "Bad": 3}}}
         for script in (arche, panel):
             self.assertEqual(script.alias_keys(cache), {"tovo wren": "ilse marr"})
             self.assertEqual(script.alias_keys({}), {})
-        aliased = panel.merge_spellings({"TOVO WREN": row(30, 8, {"8": 2}), "Ilse Marr": row(5, 4, {"5": 1})},
-                                        arche.alias_keys(cache))
-        self.assertEqual(set(aliased), {"ilse marr"})
-        self.assertEqual((aliased["ilse marr"]["totalGames"], aliased["ilse marr"]["assassinTargetSeatHist"]),
-                         (35, {"8": 2, "5": 1}))
+
+    def test_panel_c_counts_from_games(self) -> None:
+        """Panel C from games_cache.json fields (made-up names): spellings fold, an old name counts for
+        its official name, bot games are left out; assassin seats and captain stickiness."""
+        panel = gc._load_local_script("build_panel_c_playstyle")
+        g1 = study_game("三藍死", LED_PROPOSALS, kill="6")  # seat 1 = 刺客 hits seat 6
+        g1.seat_players = {"1": "Nova", "2": "Kite", "3": "Tovo Wren"}
+        same_team = list(LED_PROPOSALS)
+        same_team[1] = (1, 2, same_team[0][2][::-1], "")  # proposal 2 of R1 repeats proposal 1's team
+        g2 = study_game("三藍活", same_team, kill="0")  # misses seat 0 (= 10)
+        g2.seat_players = {"1": "NOVA", "2": "Ilse Marr"}
+        bot = study_game("三藍死", LED_PROPOSALS, kill="6")
+        bot.seat_players, bot.category = {"1": "Nova"}, gc.BOT_CATEGORY
+        cache = {"players": {"aliases": {"Tovo Wren": "Ilse Marr"}}, "playerDetails": {
+            "Nova": {"player": {"totalGames": 2}}, "Ilse Marr": {"player": {"totalGames": 2}}, "Nobody": {"player": {"totalGames": 4}}}}
+        counts = panel.player_counts([g1, g2, bot], panel.alias_keys(cache))
+        self.assertEqual(set(counts), {"nova", "kite", "ilse marr"})
+        self.assertEqual(counts["nova"], {
+            "totalGames": 2, "assassinAttempts": 2, "assassinTargetSeatHist": Counter({6: 1, 10: 1}),
+            "leaderProposals": 2, "leaderProposalsSame": 1})
+        self.assertEqual((counts["ilse marr"]["totalGames"], counts["ilse marr"]["leaderProposals"]), (2, 1))
+        self.assertEqual(counts["kite"]["leaderProposals"], 0)  # led R1's last proposal: no next one in the round
+        with mock.patch.object(panel, "CAPTAIN_MIN_PROPOSALS", 1), mock.patch.object(panel, "ASSASSIN_MIN_ATTEMPTS", 1):
+            section = panel.build_playstyle(cache, [g1, g2, bot])
+        nova, ilse = section["perPlayer"]["Nova"], section["perPlayer"]["Ilse Marr"]
+        self.assertEqual((nova["assassinTopSeats"], nova["assassinAttempts"], nova["captainStickiness"],
+                          nova["captainStickinessPercentile"], nova["sampleSize"], nova["hasData"]), ([6, 10], 2, 50.0, 75.0, 2, True))
+        self.assertEqual((ilse["assassinTopSeats"], ilse["captainStickiness"], ilse["hasData"]), (None, 0.0, True))
+        self.assertEqual(nova["r3RejectRate"], {"red": None, "blue": None})  # retired
+        self.assertEqual(section["perPlayer"]["Nobody"], panel.playstyle_placeholder(4))
+        self.assertEqual(section["cohort"]["captainStickiness"], {"n": 2, "mean": 25.0, "std": 25.0})
+        self.assertEqual(section["cohort"]["assassinAttempts"], {"n": 1})
+        self.assertEqual(panel.build_playstyle(cache, [g1, g2])["perPlayer"]["Nova"]["captainStickiness"], None)  # < 5 led
 
 
 # ---------------------------------------------------------------------------
@@ -1643,12 +1660,13 @@ class EndToEndTest(unittest.TestCase):
         second = json.loads(second_bytes)
         self.assertEqual(second["overview"]["totalGames"], 5)
         self.assertEqual(second["players"]["players"][0]["totalGames"], 5.0)
-        studies = second["featureStudies"]  # carried over, L141 recomputed in place, L143 annotated
+        studies = second["featureStudies"]  # carried over, L141 and L143 recomputed in place, L139 added
         self.assertEqual(list(studies), ["generatedAt", "sampleSize", "features"])
         self.assertEqual((studies["generatedAt"], studies["sampleSize"]["games"]), (AS_OF.isoformat(), 5))
         self.assertEqual([f["loopId"] for f in studies["features"]], ["L141", "L143", "L139"])
         self.assertEqual(studies["features"][0]["visualType"], "lakeClaim")
-        self.assertEqual(studies["features"][1]["data"], L143_FIXTURE()["data"])  # numbers untouched
+        self.assertEqual(studies["features"][1]["sampleSize"], {"games": 5, "attempts": 0})  # no 刺殺 in the fixture games
+        self.assertEqual(studies["features"][1]["computedAt"], AS_OF.isoformat())
         self.assertIn("座位輪替", studies["features"][1]["oneLineHook"])
         self.assertEqual(second["archetype"]["perPlayer"]["玩家甲"], {"hasData": True})
         self.assertFalse(second["archetype"]["perPlayer"]["玩家乙"]["hasData"])  # placeholder for the rest
@@ -3713,8 +3731,8 @@ class OnlyTheDayChangedTest(unittest.TestCase):
 # ---------------------------------------------------------------------------
 
 def L142_FIXTURE() -> dict:
-    """The L142 numbers of the 2026-10 committed study, frozen: the wording checks hold on these
-    whatever scripts/build_feature_studies.py writes next."""
+    """The L142 numbers of the 2026-10 committed snapshot, frozen: the wording checks hold on these
+    whatever the daily recompute writes next."""
     rows = [("刺", "Assassin", 100.0, 15), ("忠", "Loyal", 95.43, 394), ("梅", "Merlin", 93.91, 115),
             ("派", "Percival", 92.05, 88), ("德", "Mordred", 84.85, 33), ("奧", "Oberon", 84.62, 13), ("娜", "Morgana", 81.25, 16)]
     cells = [("娜|宣藍|consistent", 12), ("奧|宣藍|consistent", 10), ("梅|宣藍|consistent", 83), ("忠|宣藍|inconsistent", 9), ("刺|宣藍|consistent", 12)]
@@ -3860,9 +3878,118 @@ class AnnotationTextTest(unittest.TestCase):
         self.assertIn("比基準 46.1% 低 6.1pp", self.annotate(below)["oneLineHook"])
 
 
+def study_game(outcome: str, proposals: list[tuple], claims: tuple = (), kill: str = "") -> gc.GameRow:
+    """A GameRow with only what the L136 / L142 / L143 studies read; config 123456: seats 1-4 red
+    (刺客, 莫甘娜, 莫德雷德, 奧伯倫), 5 派西維爾, 6 梅林, 7-0 忠臣."""
+    g = gc.GameRow()
+    g.id, g.category, g.config = "S", "", "123456"
+    g.seat_roles = gc.decode_config(g.config)
+    g.outcome, g.kill = outcome, kill
+    g.voting_proposals = [tuple(p) for p in proposals]
+    g.lake_claims = tuple(claims)
+    return g
+
+
+# Ten proposals led by seats 1..9, 0 in turn (two per round); each team = the leader + two seats at
+# offsets that differ from proposal to proposal, so derive_leaders finds exactly this rotation.
+_OFFSETS = ((3, 6), (4, 7), (2, 5), (3, 8), (4, 9), (2, 6), (5, 7), (3, 9), (4, 8), (2, 7))
+LED_PROPOSALS = [
+    (k // 2 + 1, k % 2 + 1, gc.SEATS[k] + gc.SEATS[(k + a) % 10] + gc.SEATS[(k + b) % 10], "")
+    for k, (a, b) in enumerate(_OFFSETS)
+]
+
+
+class InPlaceStudiesTest(unittest.TestCase):
+    """featureStudies L136 / L142 / L143 recomputed from the per-game fields (2026-12-12)."""
+
+    def test_leader_fixture(self) -> None:
+        self.assertEqual(gc.derive_leaders([p[2] for p in LED_PROPOSALS]), list(gc.SEATS))
+
+    def test_vote_flip(self) -> None:
+        games = [
+            study_game("三紅", [(1, 1, "123", "123"), (1, 2, "234", "2"),  # seats 1 and 3 flip
+                               (2, 1, "1234", "1234"), (2, 2, "4321", ""),  # same team: no chance
+                               (3, 4, "5678", ""), (3, 5, "6789", "")]),  # forced 5th: no vote
+            study_game("三藍活", [(1, 1, "567", "567"), (1, 2, "678", "678")]),  # seats 5 and 8 flip
+            study_game("", [(1, 1, "123", "123"), (1, 2, "234", "")]),  # no outcome: not counted
+        ]
+        with mock.patch.object(gc, "VOTE_FLIP_MIN_CHANCES", 1):
+            f = gc.compute_vote_flip_feature(games, AS_OF)
+        self.assertEqual((f["loopId"], f["visualType"], f["sourceReport"], f["computedAt"]), ("L136", "divergent", "generate_cache.py", "2026-10-12"))
+        self.assertEqual(f["sampleSize"], {"games": 3, "chances": 20})
+        self.assertEqual(f["data"]["summary"], {"blueOverall": 16.67, "redOverall": 25.0, "delta": -8.33})
+        rows = [(r["role"], r["camp"], r["signedEv"], r["totalChances"], r["flipRedPct"], r["flipBluePct"]) for r in f["data"]["rows"]]
+        self.assertEqual(rows, [
+            ("派", "blue", 100.0, 2, 0.0, 100.0), ("忠", "blue", 25.0, 8, 0.0, 25.0), ("梅", "blue", 0.0, 2, 0.0, 0.0),
+            ("娜", "red", 0.0, 2, 0.0, 0.0), ("奧", "red", 0.0, 2, 0.0, 0.0),
+            ("刺", "red", -100.0, 2, 100.0, 0.0), ("德", "red", -100.0, 2, 100.0, 0.0),
+        ])
+        self.assertIn("+100.0pp（派西維爾）", f["oneLineHook"])
+        self.assertEqual(gc.compute_vote_flip_feature(games, AS_OF)["data"]["rows"], [])  # < 50 chances: no row
+
+    def test_lake_follow(self) -> None:
+        claims = (("5", "1", "紅"), ("7", "2", "紅"), ("9", "3", ""))  # 首湖 / 二湖 / 三湖 (undeclared)
+        games = [study_game("三紅", LED_PROPOSALS, claims), study_game("三藍活", [])]
+        with mock.patch.object(gc, "LAKE_CLAIM_MIN_SAMPLE", 1):
+            f = gc.compute_lake_follow_feature(games, AS_OF)
+        self.assertEqual(f["sampleSize"], {"games": 2, "links": 3, "leaderEvents": 2})
+        # seat 5 leads proposal 5 (R3, team 5 9 4: no seat 1 -> follows 紅); seat 7 leads proposal 7 (R4, team 7 2 4: has seat 2)
+        rows = [(r["role"], r["camp"], r["consistencyRate"], r["total"], r["consistent"], r["inconsistent"]) for r in f["data"]["rows"]]
+        self.assertEqual(rows, [("派", "blue", 100.0, 1, 1, 0), ("忠", "blue", 0.0, 1, 0, 1)])
+        cells = [(c["label"], c["n"], c["threeRedPct"], c["deltaThreeRed"]) for c in f["data"]["highEvCells"]]
+        self.assertEqual(cells, [("忠|宣紅|inconsistent", 1, 100.0, 50.0), ("派|宣紅|consistent", 1, 100.0, 50.0)])
+        self.assertEqual(f["data"]["highEvCells"][0]["labelEn"], "Loyal | Declared Red | inconsistent")
+        f = gc.compute_lake_follow_feature(games, AS_OF)
+        self.assertEqual(f["data"]["highEvCells"], [])  # n < 30
+        self.assertTrue(all(r["lowSample"] for r in f["data"]["rows"]))
+        no_leaders = gc.compute_lake_follow_feature([study_game("三紅", LED_PROPOSALS[:3], claims)], AS_OF)
+        self.assertEqual(no_leaders["sampleSize"]["leaderEvents"], 0)
+
+    def test_lake_follow_takeaway_reads_the_camp_gap(self) -> None:
+        def row(role: str, en: str, total: int, consistent: int) -> dict:
+            return {"role": role, "roleEn": en, "consistencyRate": round(100 * consistent / total, 2),
+                    "total": total, "consistent": consistent, "inconsistent": total - consistent}
+
+        apart = {"loopId": "L142", "data": {"rows": [row("忠", "Loyal", 400, 396), row("德", "Mordred", 100, 84)]}}
+        text = gc.annotate_feature_studies({"features": [apart]})["features"][0]["takeaway"]
+        self.assertIn("每個角色都有 30 筆以上", text)
+        self.assertIn("藍方持湖者之後派隊跟自己的宣告一致 99%（n=400），紅方 84%（n=100）", text)
+        close = {"loopId": "L142", "data": {"rows": [row("忠", "Loyal", 400, 360), row("德", "Mordred", 100, 88)]}}
+        self.assertIn("差距不大", gc.annotate_feature_studies({"features": [close]})["features"][0]["takeaway"])
+
+    def test_assassin_seat(self) -> None:
+        games = [
+            study_game("三藍死", LED_PROPOSALS, kill="6"),  # hit; every seat led once -> seat 6 is 6th: mid
+            study_game("三藍活", LED_PROPOSALS, kill="2"),  # miss; seat 2 is 2nd: top
+            study_game("三藍活", [], kill="0"),  # leaders unknown: seat row only
+            study_game("三紅", LED_PROPOSALS, kill="6"),  # no assassination phase
+            study_game("三藍活", LED_PROPOSALS),  # no target written
+            study_game("三藍死", LED_PROPOSALS, kill="1"),  # the assassin's own seat: a typo
+        ]
+        self.assertEqual([(a, t) for _, a, t in gc.assassin_attempts(games)], [("1", "6"), ("1", "2"), ("1", "0")])
+        with mock.patch.object(gc, "LAKE_CLAIM_MIN_SAMPLE", 1):
+            f = gc.compute_assassin_seat_feature(games, AS_OF)
+        self.assertEqual(f["sampleSize"], {"games": 6, "attempts": 3})
+        tiers = [(r["tier"], r["n"], r["hitRate"], r["missRate"]) for r in f["data"]["leaderTierRows"]]
+        self.assertEqual(tiers, [("top_leader", 1, 0.0, 100.0), ("mid_leader", 1, 100.0, 0.0), ("low_leader", 0, 0.0, 0.0)])
+        self.assertEqual(f["data"]["topSeatRows"], [{"seat": 6, "n": 1, "hitRate": 100.0}, {"seat": 2, "n": 1, "hitRate": 0.0},
+                                                    {"seat": 10, "n": 1, "hitRate": 0.0}])
+        self.assertIn("座位輪替", f["oneLineHook"])
+        self.assertEqual(gc.compute_assassin_seat_feature(games, AS_OF)["data"]["topSeatRows"], [])  # n < 30
+
+    def test_refresh_recomputes_them_in_place_only(self) -> None:
+        games = [study_game("三紅", LED_PROPOSALS, (("5", "1", "紅"),))]
+        previous = {"features": [{"loopId": "L136", "data": {"rows": []}}, {"loopId": "L901", "title": "x"}]}
+        out = gc.refresh_feature_studies(previous, games, AS_OF)
+        self.assertEqual([f["loopId"] for f in out["features"]], ["L141", "L136", "L901", "L139"])
+        self.assertEqual(out["features"][1], gc.compute_vote_flip_feature(games, AS_OF))
+        self.assertEqual(out["features"][2], {"loopId": "L901", "title": "x"})
+        self.assertEqual([f["loopId"] for f in gc.refresh_feature_studies(None, games, AS_OF)["features"]], ["L141", "L139"])
+
+
 class FeatureStudiesTest(unittest.TestCase):
-    """The committed studies: structure and idempotence only; their numbers change whenever the
-    owner reruns scripts/build_feature_studies.py, so no literal from them is asserted here."""
+    """The committed studies: structure and idempotence only; their numbers change with every daily
+    run (L136 / L139 / L141 / L142 / L143 are recomputed), so no literal from them is asserted here."""
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -3902,7 +4029,7 @@ class FeatureStudiesTest(unittest.TestCase):
                     self.assertEqual(f, gc.annotate_feature_studies({"features": [original]})["features"][0])
                 else:
                     self.assertEqual(f, original)  # L141 (and anything unknown) is not annotated here
-        # The owner's build_feature_studies.py text is replaced: the old conclusions never survive a run.
+        # The retired build_feature_studies.py text is replaced: the old conclusions never survive a run.
         stale = {"loopId": "L143", "data": L143_FIXTURE()["data"], "takeaway": "刺客模仿模式: 鎖隊長多", "takeawayEn": "x"}
         self.assertNotIn("模仿", gc.annotate_feature_studies({"features": [stale]})["features"][0]["takeaway"])
 

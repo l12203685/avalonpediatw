@@ -63,8 +63,10 @@ Where each top-level section comes from:
                               scripts/build_archetype_strength.py)
     carried over              archetype, playstyle and any other section this
                               script does not build. They are made by
-                              scripts/build_*.py from files that exist only on
-                              the owner's PC, so they are copied unchanged from
+                              scripts/build_*.py (archetype from files that exist
+                              only on the owner's PC; playstyle, since 2026-12-12,
+                              from games_cache.json: build_panel_c_playstyle.py
+                              --apply), so they are copied unchanged from
                               the existing analysis_cache.json; players new since
                               then get the same hasData=false placeholder rows
                               those scripts write.
@@ -72,12 +74,13 @@ Where each top-level section comes from:
                               recomputed from the game log on every run
                               (compute_lake_claim_feature), and so is L139
                               (forced P5 rounds, compute_forced_p5_feature,
-                              2026-11-20); L142 / L143 / L136 keep the numbers
-                              of the existing file (a one-off snapshot whose
-                              definitions are not in the repo) but get their
-                              conclusions rewritten from those numbers
-                              (annotate_feature_studies). generatedAt and
-                              sampleSize.games are this run's.
+                              2026-11-20); since 2026-12-12 so are L136 / L142 /
+                              L143 (compute_vote_flip_feature,
+                              compute_lake_follow_feature,
+                              compute_assassin_seat_feature), in place in the
+                              carried-over section. Each study's conclusion is
+                              written from its numbers (annotate_feature_studies).
+                              generatedAt and sampleSize.games are this run's.
 
 The as-of day (leaderboard.asOf, who counts as active, the newcomers' period,
 featureStudies.generatedAt, L141's computedAt) moves on every day, so a run whose only difference from the
@@ -232,8 +235,9 @@ SHEET_SECTIONS = (
 )
 # Sections recomputed here from the refreshed players.
 DERIVED_SECTIONS = ("strength",)
-# Sections built on the owner's PC from files not in the repo (carried over). featureStudies
-# is carried over too, then refreshed: see refresh_feature_studies.
+# Sections built by hand-run scripts (carried over): archetype from files not in the repo, playstyle
+# from games_cache.json (scripts/build_panel_c_playstyle.py). featureStudies is carried over too,
+# then refreshed: see refresh_feature_studies.
 OWNER_PC_SECTIONS = ("archetype", "playstyle", "featureStudies")
 CHEMISTRY_MATRICES = ("coWin", "coLose", "winCorr", "coWinMinusLose")
 
@@ -359,6 +363,9 @@ NO_DATE_PLACEHOLDER = "1900-01-01"  # what the Sheet shows for a date that was n
 
 # featureStudies L141 (lake claim reliability): cells with fewer claims are flagged lowSample.
 LAKE_CLAIM_MIN_SAMPLE = 30
+# featureStudies L142: good minus evil holders' consistency (pp, both camps n >= LAKE_CLAIM_MIN_SAMPLE) from which
+# the takeaway reads a contradicting team as a sign of evil; below it, the spread is called small.
+LAKE_FOLLOW_CAMP_GAP = 5.0
 LAKE_LABELS = (("首湖", "Lake 1"), ("二湖", "Lake 2"), ("三湖", "Lake 3"))
 
 # How many offenders the "player lost games" guard names.
@@ -5158,7 +5165,7 @@ def compute_lake_claim_feature(games: list[GameRow], as_of: dt.date) -> dict:
 
 def compute_forced_p5_feature(games: list[GameRow], as_of: dt.date) -> dict:
     """featureStudies L139 (visualType line), recomputed from the game log every run (站長 2026-11-20「所有跟數字統計
-    有關的 都應該跟資料庫連動 而不是寫死」; before, scripts/build_feature_studies.py baked a 2146-game snapshot in).
+    有關的 都應該跟資料庫連動 而不是寫死」; before, the retired scripts/build_feature_studies.py baked a 2146-game snapshot in).
     Definition restored from that snapshot (it reproduces its counts on the sheet's games: R2 1829→1822, R3 858→855,
     R4 146→145, R5 88→85 after later corrections): round k "打到 P5" = the game has a 5th proposal (attempt 5, the
     forced team) in round k; per round: n, the group's 三紅 rate and its three outcome shares minus all games' shares
@@ -5247,26 +5254,44 @@ def _annotate_l142(f: dict) -> None:
         "Consistency rate with n per cell: " + ", ".join(en(r) for r in enough)
         + (f"; small samples (n < {LAKE_CLAIM_MIN_SAMPLE}): " + ", ".join(en(r) for r in few) if few else "")
     )
-    few_names = "、".join(_role_name(r) for r in few) or "沒有角色"
-    few_names_en = ", ".join(str(r.get("roleEn")) for r in few) or "no role"
     rates = [float(r.get("consistencyRate") or 0) for r in enough]
     span = f"{min(rates):.0f}%～{max(rates):.0f}%" if rates else "—"
     span_en = f"{min(rates):.0f}-{max(rates):.0f}%" if rates else "n/a"
     top_few = max(few, key=lambda r: float(r.get("consistencyRate") or 0), default=None)
-    example = f"「{_role_name(top_few)} {float(top_few.get('consistencyRate') or 0):.0f}% 言行一致」只是 {top_few.get('total')} 筆的巧合" if top_few else "小樣本的極端值只是巧合"
-    example_en = (
-        f"\"{top_few.get('roleEn')} {float(top_few.get('consistencyRate') or 0):.0f}% consistent\" is a {top_few.get('total')}-case coincidence"
-        if top_few else "an extreme value from a small sample is a coincidence"
-    )
-    f["takeaway"] = (
-        f"每格先看 n：{few_names}都不到 {LAKE_CLAIM_MIN_SAMPLE} 筆，{example}，不能當規律。"
-        f"樣本夠的角色一致率都落在 {span}，差距不大；言行不一致值得追問，但單憑它判不了陣營。"
-    )
-    f["takeawayEn"] = (
-        f"Read n first: {few_names_en} have fewer than {LAKE_CLAIM_MIN_SAMPLE} cases, so {example_en}, not a rule. "
-        f"Roles with enough data all sit within {span_en}, a small spread; "
-        "an inconsistency is worth a question but does not identify a side on its own."
-    )
+    if top_few is not None:
+        few_names = "、".join(_role_name(r) for r in few)
+        few_names_en = ", ".join(str(r.get("roleEn")) for r in few)
+        rate = float(top_few.get("consistencyRate") or 0)
+        lead = (f"每格先看 n：{few_names}都不到 {LAKE_CLAIM_MIN_SAMPLE} 筆，"
+                f"「{_role_name(top_few)} {rate:.0f}% 言行一致」只是 {top_few.get('total')} 筆的巧合，不能當規律。")
+        lead_en = (f"Read n first: {few_names_en} have fewer than {LAKE_CLAIM_MIN_SAMPLE} cases, so "
+                   f"\"{top_few.get('roleEn')} {rate:.0f}% consistent\" is a {top_few.get('total')}-case coincidence, not a rule. ")
+    else:
+        lead = f"每個角色都有 {LAKE_CLAIM_MIN_SAMPLE} 筆以上。"
+        lead_en = f"Every role has at least {LAKE_CLAIM_MIN_SAMPLE} cases. "
+    # Camp totals (rows with consistent counts, i.e. the recomputed study): the gap between the camps decides the read.
+    camps = {"blue": [0, 0], "red": [0, 0]}
+    for r in rows:
+        if isinstance(r.get("consistent"), int) and isinstance(r.get("total"), int):
+            camp = camps["red" if _role_name(r) in RED_ROLES else "blue"]
+            camp[0] += r["total"]
+            camp[1] += r["consistent"]
+    (bn, bc), (rn, rc) = camps["blue"], camps["red"]
+    blue_rate, red_rate = (100 * bc / bn if bn else 0.0), (100 * rc / rn if rn else 0.0)
+    if bn >= LAKE_CLAIM_MIN_SAMPLE and rn >= LAKE_CLAIM_MIN_SAMPLE and blue_rate - red_rate >= LAKE_FOLLOW_CAMP_GAP:
+        rest = (f"藍方持湖者之後派隊跟自己的宣告一致 {blue_rate:.0f}%（n={bn}），紅方 {red_rate:.0f}%（n={rn}）："
+                "藍方幾乎都照宣告派隊，所以持湖者派隊跟自己的宣告矛盾時，值得懷疑他是紅方；"
+                "但紅方多數也照宣告派，派隊一致不代表他是藍方。")
+        rest_en = (f"Good holders' later teams follow their own claim {blue_rate:.0f}% of the time (n={bn}), "
+                   f"evil holders' {red_rate:.0f}% (n={rn}): good almost always follows, so a holder whose team "
+                   "contradicts their own claim is worth suspecting as evil; most evil holders follow too, "
+                   "so a consistent team does not make someone good.")
+    else:
+        rest = f"樣本夠的角色一致率都落在 {span}，差距不大；言行不一致值得追問，但單憑它判不了陣營。"
+        rest_en = (f"Roles with enough data all sit within {span_en}, a small spread; "
+                   "an inconsistency is worth a question but does not identify a side on its own.")
+    f["takeaway"] = lead + rest
+    f["takeawayEn"] = lead_en + rest_en
 
 
 def _annotate_l143(f: dict) -> None:
@@ -5348,6 +5373,242 @@ def _annotate_l139(f: dict) -> None:
     )
 
 
+# ---------------------------------------------------------------------------
+# featureStudies L136 / L142 / L143 from the game log (2026-12-12). Before, scripts/build_feature_studies.py
+# baked in a 2146-game snapshot of a Firestore export; the definitions lived only in the one-off scripts of
+# PR #518 (scripts/analyze_vote_flip_after_team_change_3outcome_loop136.ts, ..._lake_declarer_post_..._loop142.ts,
+# ..._assassin_target_seat_..._loop143.ts) and are restored here on the parsed per-game fields (votes, leaders,
+# lake claims, 刺殺) of games_cache.json. The site's filtered recompute (@avalon/shared featureL141) does not
+# port them yet, so refresh_feature_studies refreshes them in place (the daily cache always carries them).
+# ---------------------------------------------------------------------------
+
+_ROLE_SHORT = {full: short for short, full in _ROLE_FULL_NAMES.items()}
+_ROLE_EN = {"刺客": "Assassin", "莫甘娜": "Morgana", "莫德雷德": "Mordred", "奧伯倫": "Oberon",
+            "梅林": "Merlin", "派西維爾": "Percival", "忠臣": "Loyal"}
+_STUDY_ROLES = ("梅林", "派西維爾", "忠臣", "刺客", "莫甘娜", "莫德雷德", "奧伯倫")
+VOTE_FLIP_MIN_CHANCES = 50   # L136: a role with fewer flip chances gets no row (as in the original study)
+LAKE_FOLLOW_TOP_CELLS = 5    # L142: how many role x claim x consistency cells highEvCells lists
+ASSASSIN_TOP_SEATS = 5       # L143: how many target seats topSeatRows lists
+_LEAD_TIERS = (("top_leader", "Top leader (most leads)", "隊長次數多"), ("mid_leader", "Mid leader", "隊長次數中"),
+               ("low_leader", "Low leader (least leads)", "隊長次數少"))
+
+
+def _pct2(count: float, total: float) -> float:
+    return round(100 * count / total, 2) if total else 0.0
+
+
+def _camp(role: str) -> str:
+    return "red" if role in RED_ROLES else "blue"
+
+
+def proposal_pairs(g: GameRow) -> Iterable[tuple[int, tuple, tuple]]:
+    """(index of a, a, b) for every two proposals in a row of one round of g.voting_proposals:
+    b is the next attempt after a (rounds whose votes do not parse are not in voting_proposals)."""
+    props = g.voting_proposals
+    for k in range(len(props) - 1):
+        a, b = props[k], props[k + 1]
+        if a[0] == b[0] and int(b[1]) == int(a[1]) + 1:
+            yield k, a, b
+
+
+def assassin_attempts(games: Iterable[GameRow]) -> list[tuple[GameRow, str, str]]:
+    """(game, assassin seat, target seat) of every game that reached the assassination (三藍活 / 三藍死)
+    with a recorded 刺殺 target. A hit is 三藍死 (docs/stats/two_stage_outcome.md). Shared by L143 and
+    Panel C (scripts/build_panel_c_playstyle.py, assassinTopSeats)."""
+    out = []
+    for g in games:
+        if g.outcome not in (OUTCOME_BLUE_ALIVE, OUTCOME_BLUE_DEAD) or g.kill not in SEATS:
+            continue
+        assassin = next((s for s in SEATS if g.seat_roles.get(s) == "刺客"), None)
+        if assassin is not None and assassin != g.kill:
+            out.append((g, assassin, g.kill))
+    return out
+
+
+def compute_vote_flip_feature(games: list[GameRow], as_of: dt.date) -> dict:
+    """featureStudies L136 (visualType divergent): after the team changes from one proposal to the next of the
+    same round, does a player vote the other way? A chance = one seat's two votes on proposals k and k+1 of a
+    round whose teams differ as sets (the forced 5th proposal has no vote); a flip = the two votes differ.
+    flipRedPct / flipBluePct = a role's flip rate in games that ended 三紅 / 三藍 (活 + 死); signedEv = blue
+    minus red (pp). summary = the flip rate of every good / evil seat over all games."""
+    cells = {r: {o: [0, 0] for o in OUTCOMES} for r in _STUDY_ROLES}  # [chances, flips]
+    for g in games:
+        if g.outcome not in OUTCOMES:
+            continue
+        for _, a, b in proposal_pairs(g):
+            if int(b[1]) >= 5 or set(a[2]) == set(b[2]):
+                continue
+            yes_a, yes_b = set(a[3]), set(b[3])
+            for seat in SEATS:
+                cell = cells[g.seat_roles.get(seat, "忠臣")][g.outcome]
+                cell[0] += 1
+                cell[1] += (seat in yes_a) != (seat in yes_b)
+
+    def tally(roles: Iterable[str], outcomes: Iterable[str]) -> tuple[int, int]:
+        pairs = [cells[r][o] for r in roles for o in outcomes]
+        return sum(p[0] for p in pairs), sum(p[1] for p in pairs)
+
+    blue_outcomes = (OUTCOME_BLUE_ALIVE, OUTCOME_BLUE_DEAD)
+    rows = []
+    for role in _STUDY_ROLES:
+        n, _ = tally([role], OUTCOMES)
+        if n < VOTE_FLIP_MIN_CHANCES:
+            continue
+        red_n, red_f = tally([role], [OUTCOME_THREE_RED])
+        blue_n, blue_f = tally([role], blue_outcomes)
+        red_pct = 100 * red_f / red_n if red_n else 0.0
+        blue_pct = 100 * blue_f / blue_n if blue_n else 0.0
+        rows.append({
+            "role": _ROLE_SHORT[role], "roleEn": _ROLE_EN[role], "camp": _camp(role),
+            "signedEv": round(blue_pct - red_pct, 2), "totalChances": n,
+            "flipRedPct": round(red_pct, 2), "flipBluePct": round(blue_pct, 2),
+        })
+    rows.sort(key=lambda r: -r["signedEv"])
+    good = [r for r in _STUDY_ROLES if r not in RED_ROLES]
+    evil = [r for r in _STUDY_ROLES if r in RED_ROLES]
+    blue_overall, red_overall = (100 * f / n if n else 0.0 for n, f in (tally(good, OUTCOMES), tally(evil, OUTCOMES)))
+    feature = {
+        "loopId": "L136",
+        "title": "改隊後投票翻轉率",
+        "titleEn": "Vote Flip Rate After Team Change",
+        "oneLineHook": "",
+        "oneLineHookEn": "",
+        "sampleSize": {"games": len(games), "chances": tally(_STUDY_ROLES, OUTCOMES)[0]},
+        "visualType": "divergent",
+        "data": {
+            "axisLabel": "signed EV (pp)",
+            "rows": rows,
+            "summary": {"blueOverall": round(blue_overall, 2), "redOverall": round(red_overall, 2),
+                        "delta": round(blue_overall - red_overall, 2)},
+        },
+        "takeaway": "",
+        "takeawayEn": "",
+        "sourceReport": "generate_cache.py",
+        "computedAt": as_of.isoformat(),
+    }
+    _annotate_l136(feature)
+    return feature
+
+
+def compute_lake_follow_feature(games: list[GameRow], as_of: dt.date) -> dict:
+    """featureStudies L142 (visualType table): after a lake claim, do the holder's own teams follow it? An event
+    = a proposal the holder leads (derive_leaders) in a round after that lake (the k-th lake line follows round
+    k + 1); consistent = the team has the target if the claim was 藍 and lacks them if it was 紅. Undeclared
+    claims and games whose leaders cannot be derived give no events. rows: per holder role; highEvCells: the
+    role x claim x consistency cells with n >= LAKE_CLAIM_MIN_SAMPLE whose 三紅 share differs most from all
+    games' (deltaThreeRed, pp)."""
+    by_role = {r: [0, 0] for r in _STUDY_ROLES}  # [events, consistent]
+    combos: dict[tuple[str, str, bool], list[int]] = defaultdict(lambda: [0, 0])  # [n, 三紅]
+    links = events = 0
+    for g in games:
+        if not g.lake_claims:
+            continue
+        links += len(g.lake_claims)
+        leaders = derive_leaders([str(p[2]) for p in g.voting_proposals])
+        if leaders is None:
+            continue
+        for i, (holder, target, claim) in enumerate(g.lake_claims):
+            if claim not in ("紅", "藍"):
+                continue
+            role = g.seat_roles.get(holder, "忠臣")
+            for k, p in enumerate(g.voting_proposals):
+                if int(p[0]) <= i + 2 or leaders[k] != holder:
+                    continue
+                consistent = (target in str(p[2])) == (claim == "藍")
+                events += 1
+                by_role[role][0] += 1
+                by_role[role][1] += consistent
+                if g.outcome in OUTCOMES:
+                    combo = combos[(role, claim, consistent)]
+                    combo[0] += 1
+                    combo[1] += g.outcome == OUTCOME_THREE_RED
+    rows = [
+        {"role": _ROLE_SHORT[r], "roleEn": _ROLE_EN[r], "camp": _camp(r), "consistencyRate": _pct2(c, n),
+         "total": n, "consistent": c, "inconsistent": n - c}
+        for r, (n, c) in by_role.items() if n
+    ]
+    rows.sort(key=lambda r: (-r["consistencyRate"], -r["total"]))
+    decided = [g for g in games if g.outcome in OUTCOMES]
+    base = 100 * sum(1 for g in decided if g.outcome == OUTCOME_THREE_RED) / (len(decided) or 1)
+    cells = []
+    for (role, claim, consistent), (n, red) in combos.items():
+        if n < LAKE_CLAIM_MIN_SAMPLE:
+            continue
+        kind = "consistent" if consistent else "inconsistent"
+        delta = 100 * red / n - base
+        cells.append({
+            "label": f"{_ROLE_SHORT[role]}|宣{claim}|{kind}",
+            "labelEn": f"{_ROLE_EN[role]} | Declared {'Blue' if claim == '藍' else 'Red'} | {kind}",
+            "n": n, "threeRedPct": _pct2(red, n), "deltaThreeRed": round(delta, 2),
+            "directionEn": f"3-red {delta:+.1f}pp against the {base:.1f}% baseline",
+        })
+    cells.sort(key=lambda c: (-abs(c["deltaThreeRed"]), -c["n"], c["label"]))
+    feature = {
+        "loopId": "L142",
+        "title": "持湖宣告後言行一致度",
+        "titleEn": "Lake Declarer Behavioral Consistency",
+        "oneLineHook": "",
+        "oneLineHookEn": "",
+        "sampleSize": {"games": len(games), "links": links, "leaderEvents": events},
+        "visualType": "table",
+        "data": {"rows": rows, "highEvCells": cells[:LAKE_FOLLOW_TOP_CELLS]},
+        "takeaway": "",
+        "takeawayEn": "",
+        "sourceReport": "generate_cache.py",
+        "computedAt": as_of.isoformat(),
+    }
+    _annotate_l142(feature)
+    return feature
+
+
+def compute_assassin_seat_feature(games: list[GameRow], as_of: dt.date) -> dict:
+    """featureStudies L143 (visualType bar): who the assassin shoots and how often that is Merlin (hit = 三藍死),
+    over assassin_attempts. leaderTierRows: the target's lead count in that game (derive_leaders over every
+    proposal) ranked among the 10 seats, most first, ties in seat order 1..9, 0 (the original study's order):
+    ranks 1-4 top, 5-7 mid, 8-10 low; games whose leaders cannot be derived are left out of the tiers.
+    topSeatRows: the target seats with the highest hit rate among those with n >= LAKE_CLAIM_MIN_SAMPLE."""
+    tiers = {t[0]: [0, 0] for t in _LEAD_TIERS}  # [n, hits]
+    seats = {s: [0, 0] for s in SEATS}
+    attempts = assassin_attempts(games)
+    for g, _assassin, target in attempts:
+        hit = g.outcome == OUTCOME_BLUE_DEAD
+        seats[target][0] += 1
+        seats[target][1] += hit
+        leaders = derive_leaders([str(p[2]) for p in g.voting_proposals])
+        if leaders is None:
+            continue
+        led = Counter(leaders)
+        rank = sorted(SEATS, key=lambda s: -led[s]).index(target)
+        tier = _LEAD_TIERS[0 if rank < len(SEATS) / 3 else 1 if rank < 2 * len(SEATS) / 3 else 2][0]
+        tiers[tier][0] += 1
+        tiers[tier][1] += hit
+    tier_rows = [
+        {"tier": key, "tierEn": en, "tierZh": zh, "n": tiers[key][0], "hitRate": _pct2(tiers[key][1], tiers[key][0]),
+         "missRate": round(100 - _pct2(tiers[key][1], tiers[key][0]), 2) if tiers[key][0] else 0.0}
+        for key, en, zh in _LEAD_TIERS
+    ]
+    seat_rows = sorted(
+        ({"seat": _seat_number(s), "n": n, "hitRate": _pct2(h, n)} for s, (n, h) in seats.items() if n >= LAKE_CLAIM_MIN_SAMPLE),
+        key=lambda r: (-r["hitRate"], -r["n"], r["seat"]),
+    )
+    feature = {
+        "loopId": "L143",
+        "title": "刺客目標座位偏好",
+        "titleEn": "Assassin Target Seat Preference",
+        "oneLineHook": "",
+        "oneLineHookEn": "",
+        "sampleSize": {"games": len(games), "attempts": len(attempts)},
+        "visualType": "bar",
+        "data": {"axisLabel": "Hit %", "leaderTierRows": tier_rows, "topSeatRows": seat_rows[:ASSASSIN_TOP_SEATS]},
+        "takeaway": "",
+        "takeawayEn": "",
+        "sourceReport": "generate_cache.py",
+        "computedAt": as_of.isoformat(),
+    }
+    _annotate_l143(feature)
+    return feature
+
+
 _FEATURE_ANNOTATORS: dict[str, Callable[[dict], None]] = {
     "L142": _annotate_l142, "L143": _annotate_l143, "L136": _annotate_l136, "L139": _annotate_l139,
 }
@@ -5367,20 +5628,32 @@ def annotate_feature_studies(section: Mapping[str, Any] | None) -> dict:
     return out
 
 
+# featureStudies recomputed in place when the carried-over section has them (refresh_feature_studies).
+_IN_PLACE_STUDIES: dict[str, Callable[[list[GameRow], dt.date], dict]] = {
+    "L142": compute_lake_follow_feature, "L143": compute_assassin_seat_feature, "L136": compute_vote_flip_feature,
+}
+
+
 def refresh_feature_studies(previous: Mapping[str, Any] | None, games: list[GameRow], as_of: dt.date) -> dict:
-    """featureStudies for this run: the carried-over section (if any) with L141 replaced by
-    the lake-claim study computed from the game log, the other studies annotated, and
-    generatedAt / sampleSize set to this run. Without a previous section it holds L141 only."""
+    """featureStudies for this run: the carried-over section (if any) with L141 and L139 computed from
+    the game log (added when missing), L136 / L142 / L143 recomputed where the section has them
+    (_IN_PLACE_STUDIES), any other study annotated, and generatedAt / sampleSize set to this run.
+    Without a previous section it holds L141 and L139 only, like the site's computeFeatureStudies."""
     section = annotate_feature_studies(previous)
     feature = compute_lake_claim_feature(games, as_of)
     features = [f for f in (section.get("features") or []) if isinstance(f, dict)]
-    # Studies recomputed from the game log (L141, L139); the rest stay the carried-over snapshot.
+    # Studies recomputed from the game log: L141 and L139 always (also what the site's filtered recompute
+    # does); L136 / L142 / L143 in place, when the section carries them (the site does not port them yet).
     for live in (feature, compute_forced_p5_feature(games, as_of)):
         index = next((i for i, f in enumerate(features) if f.get("loopId") == live["loopId"]), None)
         if index is None:
             features.insert(0 if live is feature else len(features), live)
         else:
             features[index] = live
+    for loop_id, compute in _IN_PLACE_STUDIES.items():
+        index = next((i for i, f in enumerate(features) if f.get("loopId") == loop_id), None)
+        if index is not None:
+            features[index] = compute(games, as_of)
     sample = dict(section.get("sampleSize") or {})
     sample.update({"games": len(games), "lakeLinks": feature["sampleSize"]["links"]})
     return {

@@ -17,13 +17,12 @@ import { isFilterableStudy } from '../../stats/filteredRoutes';
  *
  * 以前卡片的「查看完整研究」連到不存在的 /docs/feature-study-*，又 preventDefault，永遠打不開。
  * 現在是站內的全螢幕對話框，網址 #study=l141 (可直接分享；上一頁 / Esc / 返回鍵 關閉)：
- *  - 頁首：研究代號、標題 (快取文字)、樣本數與日期 (L141 每天從牌譜重算；其餘四項是一次性研究，
- *    數字停在 2146 局快照，每日更新只改寫結論文字)、複製連結。
+ *  - 頁首：研究代號、標題 (快取文字)、樣本數與日期 (五項都每天從牌譜重算，附 computedAt)、複製連結。
  *  - 問題 + 三個小分頁 (一頁一屏)：
  *      結論與資料  快取的結論 + 完整數字表 (FeatureVisual full：n、95% 區間、原始欄位、次要表)
- *      方法與定義  依 generate_cache.py (L141 compute_lake_claim_feature、其餘 annotate_feature_studies
- *                  與 scripts/build_feature_studies.py) 寫的計算方式；原始報告不在 repo 裡的，明講
- *                  哪些定義網站無法驗證，不自己編
+ *      方法與定義  依 generate_cache.py (compute_lake_claim_feature、compute_forced_p5_feature、
+ *                  compute_vote_flip_feature、compute_lake_follow_feature、compute_assassin_seat_feature)
+ *                  寫的計算方式
  *      怎麼讀與注意  讀法、選擇偏誤、小樣本、多重比較等注意事項、來源
  *  - 文字在 analytics.r6.tabsa.study.<loopId>.*，數字一律從快取帶入 (不寫死)。
  * 由 AnalyticsPage 掛一個 <FeatureStudyReportHost />；派隊 L139、投票 L136、湖中 L141/L142、

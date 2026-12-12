@@ -1087,53 +1087,53 @@
           "L142": {
             "question": "After announcing a lake result, does the holder pick teams that match the announcement when they lead? Does the consistency rate differ by role?",
             "method": [
-              "One-off study: the original report {{source}} lives on the owner's PC, not in the repository; scripts/build_feature_studies.py wrote its numbers into the cache: a {{games}}-game snapshot, {{links}} lake checks, {{leaderEvents}} teams picked by a holder who had announced a lake result.",
-              "The daily update does not recompute these numbers; generate_cache.py (annotate_feature_studies) only rewrites the conclusion from them and flags cells with n < {{min}} as small samples.",
-              "One event = one team picked by a holder who had announced; a pick that matches the announcement is \"consistent\", otherwise \"inconsistent\" (the report's Section 2 \"leader picks alignment\"; the typical inconsistency is calling someone evil and then putting them on the team).",
+              "Recomputed from the game log every day (generate_cache.py compute_lake_follow_feature; since 2026-12-12, before that a one-off 2146-game snapshot): the same per-game data as the stats page, currently {{games}} games, {{links}} lake checks, {{leaderEvents}} teams picked by a holder who had announced a lake result.",
+              "generate_cache.py (annotate_feature_studies) writes the conclusion from the day's numbers and flags cells with n < {{min}} as small samples; when good holders' consistency is at least 5 points above evil holders' (both n ≥ {{min}}), it reads \"a team that contradicts the holder's own claim is worth suspecting as evil\".",
+              "One event = one team picked by a holder who announced the k-th lake (after mission k+1) when they lead in a later round (leaders follow from the seat rotation); a team that has the target after a good call, or lacks the target after an evil call, is \"consistent\", otherwise \"inconsistent\" (the typical inconsistency is calling someone evil and then putting them on the team). Unannounced lake checks and games whose leaders cannot be derived are left out.",
               "Consistency = consistent ÷ (consistent + inconsistent), n = events for the role; the role is the holder's own role.",
-              "High-EV cells: among the combinations role × announced evil / good × consistent or not, the {{cellCount}} whose games ended 3-red furthest from the baseline (3-red rate over all games of the snapshot, {{baseline}}%); Δ 3-red = the group's 3-red rate − baseline.",
+              "High-EV cells: among the combinations role × announced evil / good × consistent or not with n ≥ {{min}}, the {{cellCount}} whose games ended 3-red furthest from the baseline (3-red rate over all games, {{baseline}}%); Δ 3-red = the group's 3-red rate − baseline.",
               "95% intervals are computed by the site: consistency from consistent / total; high-EV cells from the 3-red rate × n back to a count, then the Wilson method (z = 1.96)."
             ],
             "read": [
-              "Read n and the interval first: roles with enough data differ little and their intervals overlap; roles with n < {{min}} (including the 100% cell) have very wide intervals and show no pattern.",
-              "An inconsistency is worth a question but does not identify a side on its own.",
+              "Read n and the interval first, then how far good and evil holders' consistency differ (the conclusion above is written from the day's numbers).",
+              "A holder whose team contradicts their own claim is worth a question; but most evil holders follow their claim too, so a consistent team does not make someone good.",
               "Treat the high-EV cells as hints only: they are the extremes picked from many cells and will most likely shrink with new data."
             ],
             "caveats": [
-              "Only holders who later lead produce events; evil holders rarely lead afterwards, so almost every evil role is a small sample.",
-              "The high-EV cells are the largest gaps picked from all combinations, mostly with small n: picking extremes exaggerates them (multiple comparisons).",
+              "Only holders who later lead produce events; one player can produce several events in a game, which are not independent, so the intervals are too narrow.",
+              "The high-EV cells are the largest gaps picked from all combinations: picking extremes exaggerates them (multiple comparisons).",
               "Δ 3-red is a correlation, not a cause: consistency and how the game is going affect each other.",
-              "One-off study: the numbers stay at the {{games}}-game snapshot and do not follow the daily update."
+              "Leaders are derived from the seat rotation: a round of votes missing or mistyped in the log often breaks that, and the game is left out."
             ]
           },
           "L143": {
             "question": "When the Assassin shoots after 3-blue, is the target related to how often they led or where they sat? Does the chance of hitting Merlin change with that?",
             "method": [
-              "One-off study: the original report {{source}} is not in the repository; scripts/build_feature_studies.py wrote it into the cache: a {{games}}-game snapshot, {{attempts}} assassinations. The daily update does not recompute the numbers; generate_cache.py only rewrites the conclusion from them.",
-              "Hit rate = shots whose target really was Merlin ÷ shots in the group (n); missed = 100% − hit rate.",
-              "Leader tiers: shots are split by how many times the target led in that game into most / middle / least (cut points as in the original report; the site cannot verify them); the three tiers add up to {{tierTotal}} shots.",
-              "The seat table splits by the target's seat; the cache only keeps the {{seatCount}} seats with the highest hit rate, the others are not provided.",
+              "Recomputed from the game log every day (generate_cache.py compute_assassin_seat_feature; since 2026-12-12, before that a one-off 2146-game snapshot): the same per-game data as the stats page, currently {{games}} games, {{attempts}} assassinations (games that reached 3-blue with the target written down).",
+              "Hit rate = shots in games that ended 3-blue-dead (Merlin hit) ÷ shots in the group (n); missed = 100% − hit rate.",
+              "Leader tiers: in each game the ten seats are ranked by how often they led (leaders follow from the seat rotation), most first, ties in seat order 1-9, 0; a target ranked 1-4 is \"most\", 5-7 \"middle\", 8-10 \"least\" (the original study's cut). Games whose leaders cannot be derived get no tier; the three tiers add up to {{tierTotal}} shots.",
+              "The seat table splits by the target's seat and lists the {{seatCount}} seats with the highest hit rate among those with n ≥ {{min}}.",
               "95% intervals are computed by the site from hit rate × n back to a count, then the Wilson method (z = 1.96); n < {{min}} is flagged as a small sample."
             ],
             "read": [
               "Hit rate is \"how often the Assassin was right when choosing this kind of player\", not \"how often this kind of player gets chosen\".",
-              "The most-led tier has a higher hit rate, but check whether the intervals overlap first; and how often someone leads is mostly seat rotation (who starts, how many rounds), not how active they are.",
+              "If the tiers' hit rates differ, check whether the intervals overlap first; and how often someone leads is mostly seat rotation (who starts, how many rounds), not how active they are.",
               "To find Merlin, read what people say and how they vote, not their lead count or seat."
             ],
             "caveats": [
               "The seat table lists only the top seats: listing the highest ones overstates the gap, and the seats left out may be about the same (selection bias).",
               "Lead count is tied to seat and game length (longer games give everyone more leads): a confounder.",
-              "One-off study: the numbers stay at the {{games}}-game snapshot and do not follow the daily update."
+              "Seats with the same lead count are ranked in seat order, so low seat numbers land in \"most\" more easily: the tiers carry a seat bias."
             ]
           },
           "L136": {
             "question": "After the team changes, do players change their vote (approve to reject or back)? Do good, evil and each role flip at different rates?",
             "method": [
-              "One-off study: the original report {{source}} is not in the repository; scripts/build_feature_studies.py wrote it into the cache: a {{games}}-game snapshot, {{chances}} vote chances. The daily update does not recompute the numbers; generate_cache.py only rewrites the conclusion from them.",
-              "From the study's name: a chance = one player's vote after the team changed, a flip = that vote differs from their vote on the previous team (about {{perPlayerGame}} chances per player per game).",
+              "Recomputed from the game log every day (generate_cache.py compute_vote_flip_feature; since 2026-12-12, before that a one-off 2146-game snapshot): the same per-game data as the stats page, currently {{games}} games, {{chances}} vote chances.",
+              "A chance = one player's two votes on two proposals in a row of the same round whose members differ; a flip = the two votes differ (about {{perPlayerGame}} chances per player per game). The fifth proposal has no vote and is not counted; rounds whose votes are incomplete in the log are not counted.",
               "Overall flip rate by side (cache summary): good {{blue}}%, evil {{red}}%, a {{delta}}pp gap.",
-              "Each role also has two flip columns (cache fields flipRedPct / flipBluePct, labelled red / blue); how the two are split is only in the original report and the site cannot confirm it, so they are labelled by field name.",
-              "signed EV = flip % (blue) − flip % (red) (the cache's numbers check out), in points; the original study reads a positive value as a \"good signal\".",
+              "Each role also has two flip columns: \"red\" = the role's flip rate in games that ended 3-red, \"blue\" = in games that ended 3-blue (alive + dead).",
+              "signed EV = flip % (blue) − flip % (red), in points; the original study reads a positive value as a \"good signal\".",
               "No interval: a player's several votes in one game are not independent, so the {{chances}} chances cannot be treated as independent samples."
             ],
             "read": [
@@ -1144,7 +1144,7 @@
             "caveats": [
               "A \"flip\" ignores direction and reason (who was swapped in or out); averaging different situations can cancel out.",
               "The sample is large, so such a small gap may be statistically real, but it is of little practical use.",
-              "One-off study: the numbers stay at the {{games}}-game snapshot and do not follow the daily update."
+              "The roles' red / blue columns split by the result, and the result itself depends on the votes: a correlation, not a cause."
             ]
           },
           "L139": {
