@@ -58,7 +58,7 @@
     "noticeMerged": "{{provider}} linked — old account history merged into this one",
     "noticeError": "{{provider}} link failed ({{reason}})",
     "googleHint": "To link a Google email, log in again with Google — the system will merge into this account",
-    "helpText": "Link multiple login methods to the same account. After linking, any method signs into the same stats and badges. If the target account already has records, they are merged into the currently logged-in account."
+    "helpText": "After linking, every login method shows the same stats; records on the other account merge into this one."
   },
   "edit": {
     "errLogin": "Please log in first",

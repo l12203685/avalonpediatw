@@ -4,6 +4,7 @@ import { Dumbbell, Loader2 } from 'lucide-react';
 import '../../i18n/aiKnights';
 import { AI_KNIGHTS_NS } from '../../i18n/aiKnights';
 import { getStoredToken } from '../../services/socket';
+import HelpLink from '../HelpLink';
 import {
   fetchMyKnight,
   setKnightPractice,
@@ -106,15 +107,11 @@ export default function PracticeTrainCard({ initial }: { initial: MyKnightPracti
         </button>
       </div>
 
-      <p className="text-xs leading-relaxed text-zinc-300">{t('train.what')}</p>
+      <p className="text-xs leading-relaxed text-zinc-300">{t('train.what')} <HelpLink anchor="help-knight-train" /></p>
       <p className="rounded-lg border border-amber-500/40 bg-amber-950/30 p-2 text-[11px] leading-relaxed text-amber-100" data-testid="my-knight-train-public">
         {t('train.public')}
       </p>
-      <ul className="list-disc space-y-1 pl-4 text-[11px] leading-relaxed text-zinc-400">
-        <li>{t('train.only')}</li>
-        <li>{t('train.stop')}</li>
-        <li>{t('train.github')}</li>
-      </ul>
+      <p className="text-[11px] leading-relaxed text-zinc-400">{t('train.stop')}</p>
 
       {status.enabled && (
         <div className="space-y-2 rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5">

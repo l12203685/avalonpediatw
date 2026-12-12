@@ -6,6 +6,7 @@ import { clearRecordsHash } from '../records/recordsLink';
 import { clearWikiHash } from '../wikiLink';
 import '../../i18n/aiKnights';
 import { AI_KNIGHTS_NS } from '../../i18n/aiKnights';
+import HelpLink from '../HelpLink';
 
 /**
  * AI騎士團（站長 2026-11-26：「與百科AI有關 包括我剛剛提到的代理騎士擂台 全部挪到一個頁面下」）。
@@ -53,11 +54,12 @@ export default function AiKnightsHub({ active }: { active: GameState }): JSX.Ele
     <div className="relative z-10 mx-auto max-w-4xl px-3 pt-3 text-white sm:px-4" data-testid="ai-knights-hub">
       <p className="flex items-center gap-2 text-base font-bold text-amber-200">
         <Shield size={18} className="text-amber-300" />{t('title')}
+        <HelpLink anchor="help-ai-knights" className="ml-auto" />
       </p>
       {intro && (
         <div className="mt-1 space-y-0.5 text-xs leading-relaxed text-zinc-300">
           <p>{t('intro')}</p>
-          <p className="text-zinc-400">{t('names')}</p>
+          <p className="text-zinc-400">{t('names')} <HelpLink anchor="help-knight-names" /></p>
         </div>
       )}
       <div role="tablist" aria-label={t('tabsLabel')} className="mt-2 grid grid-cols-3 gap-1 rounded-lg bg-zinc-900 p-1 min-[560px]:grid-cols-6">
