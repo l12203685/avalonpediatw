@@ -524,11 +524,67 @@ describe('Knight claims auto-approve (owner 2026-12-12: approve by default, adju
     await a.submitClaim({ uid: 'uid-a', displayName: 'A', playerId: 'Race', knightId: null });
     await new Promise((r) => setTimeout(r, 5));
     await b.submitClaim({ uid: 'uid-b', displayName: 'B', playerId: 'Race', knightId: null });
-    const merged = mergePlayerKnightsStates(a.getState(), b.getState());
-    const owner = Object.values(merged.knights)[0].ownerUid;
-    const statuses = Object.values(merged.claims).map((c) => [c.uid, c.status]);
-    expect(statuses).toContainEqual([owner, 'approved']);
-    expect(statuses).toContainEqual([owner === 'uid-a' ? 'uid-b' : 'uid-a', 'pending']);
+    // The earlier auto-approval keeps the ID whichever side is merged in.
+    for (const merged of [mergePlayerKnightsStates(a.getState(), b.getState()), mergePlayerKnightsStates(b.getState(), a.getState())]) {
+      expect(Object.values(merged.knights)[0].ownerUid).toBe('uid-a');
+      const statuses = Object.values(merged.claims).map((c) => [c.uid, c.status]);
+      expect(statuses).toContainEqual(['uid-a', 'approved']);
+      expect(statuses).toContainEqual(['uid-b', 'pending']);
+    }
+  });
+
+  it('merge: a demotion, an admin decision or a revoke is not undone by a stale auto-approved copy', () => {
+    const t = (n: number): string => `2026-12-12T00:00:0${n}.000Z`;
+    const knight = (playerId: string, ownerUid: string, updatedAt: string) => ({
+      playerId, knightId: null, ownerUid, adjust: { schema: 1 as const }, updatedAt, history: [],
+    });
+    const auto = (id: string, uid: string, playerId: string, at: string) => ({
+      id, uid, displayName: uid, playerId, knightId: null, status: 'approved' as const, createdAt: at, reviewedAt: at, reviewedBy: 'auto',
+    });
+    // Alice (t1) and Bob (t2) auto-claimed the same ID on two instances; the merge keeps Alice and demotes Bob.
+    const sideA = { version: 1, updatedAt: t(1), claims: { a: auto('a', 'uid-alice', 'Z', t(1)) }, knights: { z: knight('Z', 'uid-alice', t(1)) } };
+    const sideB = { version: 1, updatedAt: t(2), claims: { b: auto('b', 'uid-bob', 'Z', t(2)) }, knights: { z: knight('Z', 'uid-bob', t(2)) } };
+    const m1 = mergePlayerKnightsStates(sideA, sideB);
+    expect(m1.knights.z.ownerUid).toBe('uid-alice');
+    expect(m1.claims.b.status).toBe('pending');
+    // Stale Bob instance saves a newer tweak: still Alice's, Bob still pending.
+    const staleB = { ...sideB, updatedAt: t(5), knights: { z: knight('Z', 'uid-bob', t(5)) } };
+    const m2 = mergePlayerKnightsStates(m1, staleB);
+    expect(m2.knights.z.ownerUid).toBe('uid-alice');
+    expect(m2.claims.b.status).toBe('pending');
+    // Admin revokes Alice: the stale Bob copy cannot grab the ID without the admin.
+    const revoked = JSON.parse(JSON.stringify(m2));
+    revoked.claims.a = { ...revoked.claims.a, status: 'rejected', reviewedAt: '2999-01-01T00:00:00.000Z', reviewedBy: 'admin@example.com' };
+    revoked.knights.z = knight('Z', '', '2999-01-01T00:00:00.000Z');
+    for (const merged of [mergePlayerKnightsStates(revoked, staleB), mergePlayerKnightsStates(staleB, revoked)]) {
+      expect(merged.knights.z.ownerUid).toBe('');
+      expect(merged.claims.a.status).toBe('rejected');
+      expect(merged.claims.b.status).toBe('pending');
+    }
+
+    // Admin rejected a pending claim on one instance; the other auto-approved its stale pending copy later.
+    const pending = { id: 'p', uid: 'uid-p', displayName: 'p', playerId: 'P', knightId: null, status: 'pending' as const, createdAt: t(0) };
+    const adminSide = { version: 1, updatedAt: t(1), claims: { p: { ...pending, status: 'rejected' as const, reviewedAt: t(1), reviewedBy: 'admin@example.com' } }, knights: {} };
+    const autoSide = { version: 1, updatedAt: t(3), claims: { p: { ...pending, status: 'approved' as const, reviewedAt: t(3), reviewedBy: 'auto' } }, knights: { p: knight('P', 'uid-p', t(3)) } };
+    for (const merged of [mergePlayerKnightsStates(adminSide, autoSide), mergePlayerKnightsStates(autoSide, adminSide)]) {
+      expect(merged.claims.p.status).toBe('rejected');
+      expect(merged.knights.p.ownerUid).toBe('');
+    }
+  });
+
+  it('merge: same account with two auto-approved IDs at the same time keeps the same one in both orders', () => {
+    const at = '2026-12-12T00:00:01.000Z';
+    const auto = (id: string, playerId: string) => ({
+      id, uid: 'uid-c', displayName: 'c', playerId, knightId: null, status: 'approved' as const, createdAt: at, reviewedAt: at, reviewedBy: 'auto',
+    });
+    const knight = (playerId: string) => ({ playerId, knightId: null, ownerUid: 'uid-c', adjust: { schema: 1 as const }, updatedAt: at, history: [] });
+    const one = { version: 1, updatedAt: at, claims: { p: auto('p', 'P1') }, knights: { p1: knight('P1') } };
+    const two = { version: 1, updatedAt: at, claims: { q: auto('q', 'P2') }, knights: { p2: knight('P2') } };
+    for (const m of [mergePlayerKnightsStates(one, two), mergePlayerKnightsStates(two, one)]) {
+      expect(m.knights.p1.ownerUid).toBe('uid-c');
+      expect(m.knights.p2.ownerUid).toBe('');
+      expect(m.claims.q.status).toBe('pending');
+    }
   });
 
   it('a revoked or rejected account re-claiming the same ID goes to the admin', async () => {

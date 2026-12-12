@@ -62,6 +62,8 @@ export interface PlayerIdClaim {
   reviewedAt?: string;
   reviewedBy?: string;
   reviewReason?: string;
+  /** 合併時因為衝突被改回 pending 的時間（讓另一台舊的自動核准蓋不回來）。 */
+  demotedAt?: string;
 }
 
 /** 第 2 層（玩家自己的調整），結構與 B1 `KnightAdjust` 對齊。 */
@@ -481,6 +483,7 @@ export function normalizePlayerKnightsState(raw: unknown): PlayerKnightsState {
           ...(typeof c.reviewedAt === 'string' ? { reviewedAt: c.reviewedAt } : {}),
           ...(typeof c.reviewedBy === 'string' ? { reviewedBy: c.reviewedBy } : {}),
           ...(typeof c.reviewReason === 'string' ? { reviewReason: c.reviewReason } : {}),
+          ...(typeof c.demotedAt === 'string' ? { demotedAt: c.demotedAt } : {}),
         };
       }
     }
@@ -537,20 +540,53 @@ export function mergePlayerKnightsStates(base: PlayerKnightsState, mine: PlayerK
   };
   for (const [id, c] of Object.entries(mine.claims)) {
     const prev = out.claims[id];
-    const prevTs = prev?.reviewedAt ?? prev?.createdAt ?? '';
-    const mineTs = c.reviewedAt ?? c.createdAt;
-    if (!prev || mineTs >= prevTs) out.claims[id] = c;
+    if (!prev) { out.claims[id] = c; continue; }
+    // 同一筆認領：站長的決定（核准／退回／撤銷）一定蓋過自動的（另一台舊的自動核准不會推翻站長）；同一級才看哪份較新。
+    const r = (isManualDecision(c) ? 1 : 0) - (isManualDecision(prev) ? 1 : 0);
+    if (r > 0 || (r === 0 && claimChangedAt(c) >= claimChangedAt(prev))) out.claims[id] = c;
   }
-  // 騎士：先看擁有者的認領（站長核准 > 自動核准 > 沒有認領的舊資料 > 沒有擁有者 > 已被撤銷），同一級才看哪份較新。
+  // 騎士：先看擁有者的認領（站長核准 > 自動核准 > 沒有認領的舊資料 > 沒有擁有者 > 已被撤銷／只剩 pending），同一級才看哪份較新。
   const rankOf = ownerRanker(out);
   for (const [key, k] of Object.entries(mine.knights)) {
     const prev = out.knights[key];
     if (!prev) { out.knights[key] = k; continue; }
-    const r = rankOf(key, k) - rankOf(key, prev);
-    if (r > 0 || (r === 0 && k.updatedAt >= prev.updatedAt)) out.knights[key] = k;
+    const rk = rankOf(key, k);
+    const r = rk - rankOf(key, prev);
+    let takeMine = r > 0 || (r === 0 && k.updatedAt >= prev.updatedAt);
+    if (r === 0 && rk === 2 && k.ownerUid !== prev.ownerUid) {
+      // 兩台同時自動核准同一個 ID 給不同帳號：先核准的留著（不讓後來的蓋掉已經回覆「核准」的人），同時間的照帳號排序。
+      const a = autoApprovedAt(out, key, k.ownerUid);
+      const b = autoApprovedAt(out, key, prev.ownerUid);
+      takeMine = a < b || (a === b && k.ownerUid < prev.ownerUid);
+    }
+    if (takeMine) out.knights[key] = k;
   }
   reconcileClaimsAndKnights(out, rankOf);
   return out;
+}
+
+function isManualDecision(c: PlayerIdClaim): boolean {
+  return c.status !== 'pending' && !!c.reviewedBy && c.reviewedBy !== AUTO_REVIEWER;
+}
+
+/** 認領最後一次變動的時間（建立、審核、合併時改回 pending 取最晚的）。 */
+function claimChangedAt(c: PlayerIdClaim): string {
+  let t = c.createdAt;
+  if (c.reviewedAt && c.reviewedAt > t) t = c.reviewedAt;
+  if (c.demotedAt && c.demotedAt > t) t = c.demotedAt;
+  return t;
+}
+
+/** 這個帳號在這個 ID 上自動核准的時間（沒有就回傳最大值，排最後）。 */
+function autoApprovedAt(s: PlayerKnightsState, key: string, uid: string): string {
+  let best = '￿';
+  for (const c of Object.values(s.claims)) {
+    if (c.uid !== uid || c.status !== 'approved' || c.reviewedBy !== AUTO_REVIEWER) continue;
+    if (normalizePlayerIdKey(c.playerId) !== key) continue;
+    const t = c.reviewedAt ?? c.createdAt;
+    if (t < best) best = t;
+  }
+  return best;
 }
 
 type OwnerRanker = (key: string, k: PlayerKnightRecord) => number;
@@ -568,13 +604,14 @@ function ownerRanker(s: PlayerKnightsState): OwnerRanker {
     const mine = (claimsByKey.get(key) ?? []).filter((c) => c.uid === k.ownerUid);
     if (mine.some((c) => c.status === 'approved' && c.reviewedBy !== AUTO_REVIEWER)) return 3;
     if (mine.some((c) => c.status === 'approved')) return 2;
-    if (mine.some((c) => c.status === 'rejected')) return -1; // 被退回／撤銷
+    if (mine.length > 0) return -1; // 被退回／撤銷，或只剩 pending（被改回 pending 的舊資料）
     return 1;
   };
 }
 
 function demoteToPending(s: PlayerKnightsState, c: PlayerIdClaim): void {
-  const back: PlayerIdClaim = { ...c, status: 'pending' };
+  const at = new Date().toISOString();
+  const back: PlayerIdClaim = { ...c, status: 'pending', demotedAt: at > claimChangedAt(c) ? at : claimChangedAt(c) };
   delete back.reviewedAt;
   delete back.reviewedBy;
   s.claims[c.id] = back;
@@ -613,7 +650,13 @@ function reconcileClaimsAndKnights(s: PlayerKnightsState, rankOf: OwnerRanker): 
     const autoKeys = keys.filter((key) => autoClaimOf(key) && rankOf(key, s.knights[key]) === 2);
     if (autoKeys.length === 0) continue;
     const manualKept = keys.length > autoKeys.length;
-    const sorted = [...autoKeys].sort((a, b) => ((autoClaimOf(a)?.reviewedAt ?? '') < (autoClaimOf(b)?.reviewedAt ?? '') ? -1 : 1));
+    const approvedAt = (key: string): string => { const c = autoClaimOf(key); return c ? (c.reviewedAt ?? c.createdAt) : ''; };
+    const sorted = [...autoKeys].sort((a, b) => {
+      const ta = approvedAt(a);
+      const tb = approvedAt(b);
+      if (ta !== tb) return ta < tb ? -1 : 1;
+      return a < b ? -1 : a > b ? 1 : 0;
+    });
     for (const key of manualKept ? sorted : sorted.slice(1)) {
       const c = autoClaimOf(key);
       if (c) demoteToPending(s, c);
