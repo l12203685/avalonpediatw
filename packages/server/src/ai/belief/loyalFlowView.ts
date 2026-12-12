@@ -38,6 +38,8 @@
  *   6. 延伸與打對立（第 53 回合 Q1，2026-12-11；〈延伸與修正〉§一〈延伸〉〈修正〉）：
  *      - extend／extendLeader：A 的隊被別人（O，B 不在 O 的隊上）完全不重疊地反對過；B 的隊帶了我、帶回 A 的人、一個 O 那邊的人都沒有
  *        → A、B 同一邊；B 偏藍（延伸前面的資訊又帶已知是好人的我）。「4 的 459 完全延伸 1 的資訊，3、2 都不信 → 合理」
+ *        第八輪（Edward 2026-12-12，大原則）：和 A 的隊唯一的重疊只有 B 的下一任隊長 = 不算延伸（計分和「這一桌多常延伸」都是）；
+ *        459 有多強來自資訊流（之前有沒有人真的延伸過 149），不是寫死的。
  *      - extendReject：延伸的 B 的隊上一個隊員都沒有的同一局別人的提議 = B 不信那一隊 → B 藍的世界裡那一隊的隊員偏紅（每一隊總量 1，平分；強度 = extendLeader 的 0.3）。
  *        「不信 3 跟 3 給的資訊，也同樣不信 2 → 670 多壞」（〈視角與區間派票法〉§視角：一個人的視角就是他認定的區間）。
  *      - contra／contraPick：A 的隊單獨空下一個座位 X（X 左右兩家都在 A 的隊上：少見的選法 = A 刻意說 X 偏壞——〈視角與區間派票法〉§區間派票法
@@ -475,6 +477,11 @@ export function loyalFlowItems(
   // 「也這樣做」= 延伸了其中至少一隊（隊長的位置：帶不帶我都算——他不知道我是藍）。以前一對 (A, B) 一個機會：兩隊互相反對時同一次提議不可能兩隊都延伸，
   // 比例永遠到不了「每一次都延伸 = 0」。extendLeader、extendReject 是同一個選擇（延伸）的另外兩面，用同一個權重。
   type Ext = { j: number; at: number; eligible: string[]; extended: string[]; hit: boolean };
+  /** B 之後的下一任隊長（座位順序的下一家；第 4 次提議時 = 強制局的隊長）。 */
+  const nextLeaderOf = (B: string): string | undefined => {
+    const k = ring.indexOf(B);
+    return k >= 0 && ring.length > 0 ? ring[(k + 1) % ring.length] : undefined;
+  };
   const extScan = (g: string, needG: boolean): Ext[] => {
     const res: Ext[] = [];
     vh.forEach((vb, j) => {
@@ -492,7 +499,12 @@ export function loyalFlowItems(
         seen.add(A);
         eligible.push(A);
         const kept = va.team.filter((id) => id !== B && id !== g && id !== A && vb.team.includes(id));
-        if ((!needG || vb.team.includes(g)) && (kept.length > 0 || vb.team.includes(A)) && !opp.some((vo) => vo.team.some((id) => id !== g && vb.team.includes(id)))) extended.push(A);
+        // 第八輪（Edward 2026-12-12，大原則、不是鐵邏輯）：和 A 的隊唯一的重疊只有 B 的下一任隊長 = 不算延伸 A
+        // （帶下一任隊長是常見、資訊少的選擇——「4 是下一個隊長……4 是次佳選擇」；Edward「AI 改成『只把下一個隊長帶回來，不算延伸』……你可以先這樣理解」）。
+        // 計分和「這一桌多常延伸」都用這一條（做選擇的人的位置：下一任隊長是誰，B 看得到）；這一次提議仍是一次延伸的機會，只是沒有「也這樣做」。
+        const overlap = vb.team.includes(A) ? [...kept, A] : kept;
+        const onlyNext = overlap.length === 1 && overlap[0] === nextLeaderOf(B);
+        if ((!needG || vb.team.includes(g)) && overlap.length > 0 && !onlyNext && !opp.some((vo) => vo.team.some((id) => id !== g && vb.team.includes(id)))) extended.push(A);
       }
       if (eligible.length > 0) res.push({ j, at: j, eligible, extended, hit: extended.length > 0 });
     });

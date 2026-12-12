@@ -923,10 +923,12 @@ describe('Edward\'s example (2026-12-11): the two worlds barely overlap, the loy
       expect(pick.worlds.room).toBe(false);
       // 忠臣視角（同一份紀錄，派西坐別的位置）：6、7（= B）比 2、3 偏壞；兩個世界的比例偏 A。
       const loyal = pRed(edwardExample('153024'), tuningOf(ov));
-      for (const hi of ['6', 'B']) for (const lo of ['2', '3']) {
-        // recorded：練習房設定的忠臣視角比較平，6 和 2 差不多（6 不比 2 壞）；其他三組照 Edward。
-        if (name === 'practice' && hi === '6' && lo === '2') { expect(Math.abs(loyal.get(ED[hi])! - loyal.get(ED[lo])!)).toBeLessThan(0.05); continue; }
-        expect(loyal.get(ED[hi])!, `${hi} above ${lo}`).toBeGreaterThan(loyal.get(ED[lo])!);
+      // 2026-12-11 loyalFlowView（忠臣視角的資訊流，預設開）：四組都照 Edward（練習房的 6 對 2 也是 6 偏壞）。
+      for (const hi of ['6', 'B']) for (const lo of ['2', '3']) expect(loyal.get(ED[hi])!, `${hi} above ${lo}`).toBeGreaterThan(loyal.get(ED[lo])!);
+      // recorded（loyalFlowView 關掉）：練習房設定的忠臣視角比較平，6 和 2 差不多（6 不比 2 壞）。
+      if (name === 'practice') {
+        const off = pRed(edwardExample('153024'), tuningOf(ov, { loyalFlowView: 0 }));
+        expect(Math.abs(off.get(ED['6'])! - off.get(ED['2'])!)).toBeLessThan(0.05);
       }
       expect(pick.worlds.loyalWeight![0]).toBeGreaterThan(0.5);
       expect(pick.worlds.lean).toBe(0);

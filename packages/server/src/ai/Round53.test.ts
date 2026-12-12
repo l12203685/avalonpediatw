@@ -118,7 +118,7 @@ describe('viewpoint53 (leader-viewpoint reading)', () => {
     expect(q1PassR53(bayesRedShare(Q1(), bayesOptionsOf(T())))).toBe(false);
     expect(q1PassR53(bayesRedShare(Q1(), bayesOptionsOf(T({ viewpoint53: 1 }))))).toBe(true);
   });
-  it('acceptance Q1 (Edward 2026-12-11 criterion, corrected: 2,3 at least one red; 6,7,0 mostly red; 1,4,9 mostly blue; 8 tolerance): fails without loyalFlowView; with it (the current default) recorded as failing since the 7th review (rates use only earlier proposals and the leader position: seat 3 346 now counts as an extension of 149, so seat 4 459 carries no extension weight; docs/ai/LOYAL_VIEW.md §10)', () => {
+  it('acceptance Q1 (Edward 2026-12-11 criterion, corrected: 2,3 at least one red; 6,7,0 mostly red; 1,4,9 mostly blue; 8 tolerance): fails without loyalFlowView; with it (the current default) still recorded as failing in the 8th round (Edward 2026-12-12: bringing back only the next leader is not an extension, so seat 4 459 is the first real extension of 149; one condition still fails: seat 3 stays above seat 0, separated by the snub 3/4 read; docs/ai/LOYAL_VIEW.md §11)', () => {
     expect(q1Pass(bayesRedShare(Q1(), bayesOptionsOf(T())))).toBe(false);
     expect(q1Pass(bayesRedShare(Q1(), bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 0 })))).toBe(false);
     expect(q1Pass(bayesRedShare(Q1(), bayesOptionsOf(DEFAULT_AGENT_TUNING)))).toBe(false);

@@ -99,13 +99,17 @@ describe('loyalFlowView：每一次提議當成對前面提議的回應', () => 
     expect(t).toContain('hostileOther:P8/P10');
     expect(t).toContain('hostile:P10');
   });
-  it('Q1：2 帶 1 單獨空下的 0、和 1 完全不重疊（contra）；4 的延伸 = 這一桌已經有人延伸過 1（第七輪：沒有延伸的權重）', () => {
+  it('Q1：2 帶 1 單獨空下的 0、和 1 完全不重疊（contra）；4 的 459 延伸 1（第八輪：3 的 346 只帶回下一任隊長 4，不算延伸）', () => {
     const t = terms(Q1());
     expect(t).toContain('contra:P1/P2');
     expect(t).toContain('contraPick:P2/P10');
-    // 第七輪（docs/ai/LOYAL_VIEW.md §10）：照隊長的位置，3 的 346 帶回 1 的 4、沒有 270 的人 = 延伸了 1（3 不知道 5 是藍，帶不帶 5 不改變這是不是延伸）；
-    // 459 之前別人唯一的延伸機會（346）就延伸了 → 4 的延伸是這一桌的常態，權重 0。Q1 硬門檻因此不過（記錄在下面的排序測試）。
-    expect(t.filter((x) => x.startsWith('extend'))).toEqual([]);
+    // 第八輪（Edward 2026-12-12；docs/ai/LOYAL_VIEW.md §11）：3 的 346 和 149 唯一的重疊是 3 的下一任隊長 4 → 不算延伸 1；
+    // 459 之前別人唯一的延伸機會（346）沒有延伸 → 0／1，4 帶我、延伸 1、不信 2 的 270 和 3 的 346。
+    expect(t).toContain('extend:P1/P4');
+    expect(t).toContain('extendLeader:P4');
+    const fq = loyalTableWeight(0, 1, LOYAL_FLOW_TABLE_PRIOR.extend);
+    const rq = loyalFlowItems(Q1(), 2).filter((x) => x.term === 'extendReject').map((x) => `${x.a}/${x.b}@${(x.w / fq).toFixed(6)}`).sort();
+    expect(rq).toEqual(['P10/P4@0.500000', 'P6/P4@1.000000', 'P7/P4@0.500000']);
     // 對照：3 改派 368（沒有帶回 1 的人）→ 4 帶我、延伸 1、不信 2 的 270 和 3 的 368 → B（4）藍的世界裡 7、0、6、8 偏紅（每一隊的兩個隊員各 1/2），
     // 再乘延伸的這一桌權重（459 之前別人的延伸機會只有 368 一次、沒有延伸 → 0／1）。
     const o368 = obsOf('286041', ['149', '270', '368', '459']);
@@ -163,17 +167,17 @@ describe('loyalFlowView：Edward 的忠臣排序（預設選項）', () => {
     expect(rankOf(m, '2')).toBeGreaterThanOrEqual(7);
     expect(rankOf(m, '6')).toBeGreaterThanOrEqual(7);
   });
-  it('第 53 回合 Q1（Edward 更正後：23 至少一壞、670 多壞、149 多好、8 容錯）：第七輪起預設和練習房設定都不過硬門檻（照實記錄，docs/ai/LOYAL_VIEW.md §10）', () => {
+  it('第 53 回合 Q1（Edward 更正後：23 至少一壞、670 多壞、149 多好、8 容錯）：第八輪仍不過硬門檻、只差一條（照實記錄，docs/ai/LOYAL_VIEW.md §11）', () => {
     for (const t of [DEFAULT_AGENT_TUNING, { ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman', { practice: true }) }]) {
       const pr = bayesWorlds(Q1(), bayesOptionsOf(t));
       const p = (c: string): number => pr.worlds.reduce((a, w, i) => a + ((w & pr.bitOf(P(c))) !== 0 ? pr.wts[i] : 0), 0);
       const good = Math.max(...[...'149'].map(p));
       const hi = [...'670'].map(p);
-      // 沒過的兩條：6、7、0 沒有全部高過 1、4、9（1 高過 6、7）；2、3 兩家都在 6、7、0 之上——4 的 459 延伸 1 沒有權重（3 的 346 已經延伸過 1），
-      // 6、7、0 少了 extendReject、1、9 少了 extend、4 少了 extendLeader。
-      expect(Math.min(...hi)).toBeLessThan(good);
+      // 第八輪（346 只帶回下一任隊長，不算延伸 → 4 的 459 延伸 1 有權重）：6、7、0 全部高過 1、4、9 恢復。
+      expect(Math.min(...hi)).toBeGreaterThan(good);
+      // 沒過的一條：2、3 兩家都在 6、7、0 之上（3 高過 0）。分開的讀法是 snub 3/4（4 的 459 整隊不帶 346 的人）：只拿掉這一條兩個設定都過（LOYAL_VIEW §11）。
       expect(Math.min(p('2'), p('3'))).toBeGreaterThan(Math.max(...hi));
-      // 其餘兩條照舊過：2、3 至少一個高過 1、4、9；2 + 3 ≤ 1.3。
+      // 其餘兩條過：2、3 至少一個高過 1、4、9；2 + 3 ≤ 1.3。
       expect(Math.max(p('2'), p('3'))).toBeGreaterThan(good);
       expect(p('2') + p('3')).toBeLessThanOrEqual(1.3);
     }
@@ -324,8 +328,9 @@ describe('loyalFlowView：第五輪審查（Codex）', () => {
     expect(its(obsAs('764983', ['145', '267', '389'], '0')).filter((x) => (x.term === 'oppose' || x.term === 'contra') && x.why.startsWith('1-3 '))).toEqual([]);
     // quick：每一位隊長都馬上選上一次剛外白的人 → 第一次（2 選 4）之後，3 選 6 沒有資訊。
     expect(its(obsAs('764983', ['123 4+', '245 6+', '367'], '0')).filter((x) => x.term === 'quick' && x.a === 'P3')).toEqual([]);
-    // 延伸（第七輪，一次提議一個機會）：345 延伸了 1（兩隊 149、270 都可以延伸、只延伸一隊也算這一次延伸了）→ 4 的 459 延伸沒有資訊。
-    expect(its(obsOf('286041', ['149', '270', '345', '459'])).filter((x) => x.term.startsWith('extend') && x.why.startsWith('1-4 '))).toEqual([]);
+    // 延伸（第七輪，一次提議一個機會）：349 延伸了 1（兩隊 149、270 都可以延伸、只延伸一隊也算這一次延伸了）→ 4 的 459 延伸沒有資訊。
+    // （第八輪：345 和 149 只重疊下一任隊長 4，不算延伸——見〈第八輪〉。）
+    expect(its(obsOf('286041', ['149', '270', '349', '459'])).filter((x) => x.term.startsWith('extend') && x.why.startsWith('1-4 '))).toEqual([]);
     // 對照：只有 3 這樣做（2 沒有選剛外白的 4）→ quick:P3 有權重。
     expect(terms(obsAs('764983', ['123 4+', '256 7+', '378'], '0'))).toContain('quick:P3');
   });
@@ -343,12 +348,13 @@ describe('loyalFlowView：第五輪審查（Codex）', () => {
     expect(r1(['145', '267', '389 1245+', 'ooo', '4123']).length).toBeGreaterThan(0);
   });
 
-  it('Medium 4 一個選擇只算一次：Q1 的 270 對 149 只有一筆（contra 取代 oppose）；459 對 149 只有一筆（extend 取代 keep；第七輪起 Q1 的 459 延伸權重 0，用 368 的對照）', () => {
+  it('Medium 4 一個選擇只算一次：Q1 的 270 對 149 只有一筆（contra 取代 oppose）；459 對 149 只有一筆（extend 取代 keep；349 延伸過 1 時 459 只剩 keep）', () => {
     const q = its(Q1());
     const q368 = its(obsOf('286041', ['149', '270', '368', '459']));
     const pairIn = (xs: typeof q, a: string, b: string, sign: number) => xs.filter((x) => x.b !== undefined && [x.a, x.b].sort().join('/') === [a, b].sort().join('/') && Math.sign(x.w) === sign && x.term !== 'contraPick');
     expect(pairIn(q368, 'P1', 'P4', -1).map((x) => x.term)).toEqual(['extend']);
-    expect(pairIn(q, 'P1', 'P4', -1).map((x) => x.term)).toEqual(['keep']);
+    expect(pairIn(q, 'P1', 'P4', -1).map((x) => x.term)).toEqual(['extend']);
+    expect(pairIn(its(obsOf('286041', ['149', '270', '349', '459'])), 'P1', 'P4', -1).map((x) => x.term)).toEqual(['keep']);
     const pair = (a: string, b: string, sign: number) => q.filter((x) => x.b !== undefined && [x.a, x.b].sort().join('/') === [a, b].sort().join('/') && Math.sign(x.w) === sign && x.term !== 'contraPick');
     expect(pair('P1', 'P2', 1).map((x) => x.term)).toEqual(['contra']);
     // contra 的強度 × 權重 = oppose 的那一份 ＋ 空格的加強（不會比單純的 oppose 弱，也不會是兩筆相加）。
@@ -419,19 +425,20 @@ describe('loyalFlowView：第七輪審查（只用之前的提議、隊長的位
   });
 
   it('B 延伸一次提議一個機會：兩隊互相反對時延伸其中一隊 = 這一次延伸了；全部都延伸 → 0', () => {
-    // 149／270／345／459：345 是 459 之前別人唯一的延伸機會（149、270 都可以延伸），延伸了 149 → 1／1 → 4 的延伸權重 0。
-    // （以前一對 (A, B) 一個機會：345 對 149 延伸、對 270 沒有 → 1／2，永遠到不了 0。）
-    const o345 = obsOf('286041', ['149', '270', '345', '459']);
-    expect(its(o345).filter((x) => x.term.startsWith('extend') && x.why.startsWith('1-4 '))).toEqual([]);
-    // 345 本身（帶我、延伸 1）：之前沒有別的延伸機會 → 先驗。
-    expect(w(o345, 'extend', 'P1', 'P3')).toBeCloseTo(-loyalTableWeight(0, 0, LOYAL_FLOW_TABLE_PRIOR.extend), 12);
+    // 149／270／349／459：349 是 459 之前別人唯一的延伸機會（149、270 都可以延伸），延伸了 149 → 1／1 → 4 的延伸權重 0。
+    // （以前一對 (A, B) 一個機會：349 對 149 延伸、對 270 沒有 → 1／2，永遠到不了 0。）
+    const o349 = obsOf('286041', ['149', '270', '349', '459']);
+    expect(its(o349).filter((x) => x.term.startsWith('extend') && x.why.startsWith('1-4 '))).toEqual([]);
+    // 359 本身（帶我、延伸 1 的 9）：之前沒有別的延伸機會 → 先驗。
+    expect(w(obsOf('286041', ['149', '270', '359', '459']), 'extend', 'P1', 'P3')).toBeCloseTo(-loyalTableWeight(0, 0, LOYAL_FLOW_TABLE_PRIOR.extend), 12);
     // 對照：368 沒有延伸任何一隊 → 0／1。
     expect(w(obsOf('286041', ['149', '270', '368', '459']), 'extend', 'P1', 'P4')).toBeCloseTo(-loyalTableWeight(0, 1, LOYAL_FLOW_TABLE_PRIOR.extend), 12);
   });
 
   it('C 隊長的位置：延伸、空格的比例不看「帶不帶我」「空下的是不是我」（隊長不知道誰是觀察者）', () => {
-    // 延伸：346 沒有帶我，但照 3 的位置一樣是延伸了 1 → Q1 的 459 延伸權重 0（第六輪曾經把它排除，是用了我的身分）。
-    expect(its(Q1()).filter((x) => x.term.startsWith('extend'))).toEqual([]);
+    // 延伸：349 沒有帶我，但照 3 的位置一樣是延伸了 1 → 459 延伸權重 0（第六輪曾經把它排除，是用了我的身分）。
+    // （Q1 的 346 不算延伸是第八輪的「只帶回下一任隊長」，和帶不帶我無關。）
+    expect(its(obsOf('286041', ['149', '270', '349', '459'])).filter((x) => x.term.startsWith('extend'))).toEqual([]);
     // 空格：1 的 469 單獨空下 5（我）；2 的 279 單獨空下 8；3 的 358 和 279 完全不重疊、帶了 8 → contra（2/3）。
     // 279 之前別人唯一的提議（469）也單獨空了一格 → 空格比例 1／1 → fGap 0（contraPick 沒有、contra 退回單純的反對）。
     const fGapOf = (o: PlayerObservation): number => {
@@ -448,5 +455,67 @@ describe('loyalFlowView：第七輪審查（只用之前的提議、隊長的位
     expect(its(obsAs('286041', ['469', '279', '358'], '5')).filter((x) => x.term === 'contraPick' && x.b === 'P5')).toEqual([]);
     // 我的提議也是這一桌的一次提議（比例裡）：我外灑 234、0 外白；之後 2 的 156 上 8 外白（沒有我的隊）→ 外白的比例裡有 0 的那一票（1／1 → 0）。
     expect(its(obsAs('764983', ['234 0+', '167 8+'], '1')).filter((x) => x.term === 'hostile')).toEqual([]);
+  });
+});
+
+/**
+ * 第八輪（Edward 2026-12-12；docs/ai/LOYAL_VIEW.md §11）：「只把下一個隊長帶回來，不算延伸」——大原則（不是鐵邏輯）。
+ * 和前面某一隊唯一的重疊只有自己的下一任隊長 = 不算延伸那一隊：計分（extend／extendLeader／extendReject）和「這一桌多常延伸」都一樣。
+ * 459 有多強不是寫死的：它來自前面的資訊流（之前有沒有人真的延伸過 149）。
+ */
+describe('loyalFlowView：第八輪（只帶回下一任隊長不算延伸）', () => {
+  const its = (o: PlayerObservation) => loyalFlowItems(o, 2);
+  const extOf = (o: PlayerObservation, tag: string) => its(o).filter((x) => x.term.startsWith('extend') && x.why.startsWith(`${tag} `));
+  const tagOf = (x: { why: string }): string => x.why.split(' ')[0];
+  const key = (x: { term: string; a: string; b?: string; why: string; w: number }): string => `${x.term}|${x.a}|${x.b ?? ''}|${x.why}|${x.w}`;
+
+  it('規則本身：唯一的重疊是下一任隊長 → 不算延伸（計分）；多一個重疊、或重疊的不是下一任隊長 → 算', () => {
+    // 我是 5：3 的 345 和 149 只重疊 4（3 的下一任隊長）→ 3 沒有延伸 1；359（重疊 9）→ 延伸 1。
+    expect(extOf(obsAs('286041', ['149', '270', '345'], '5'), '1-3')).toEqual([]);
+    expect(terms(obsAs('286041', ['149', '270', '359'], '5'))).toContain('extend:P1/P3');
+    // 不是只有 4 號位：4 的下一任隊長是 5。我是 9：4 的 459 和 156 只重疊 5 → 不算延伸 1；469（重疊 6）→ 延伸 1。
+    expect(extOf(obsAs('286041', ['156', '257', '378', '459'], '9'), '1-4')).toEqual([]);
+    expect(terms(obsAs('286041', ['156', '257', '378', '469'], '9'))).toContain('extend:P1/P4');
+    // 帶回下一任隊長再加一個人（349：4 和 9）→ 算延伸（「這一桌也這樣做」裡）：459 的延伸權重 0（見下一個測試）。
+  });
+
+  it('資訊流決定 459 的強度：Q1（346 只帶回 4）→ 459 是第一次真的延伸 149；3 改派 349（真的延伸）→ 4 的 459 沒有延伸的權重', () => {
+    const q = its(Q1());
+    const fFirst = loyalTableWeight(0, 1, LOYAL_FLOW_TABLE_PRIOR.extend);
+    const wq = q.find((x) => x.term === 'extend' && x.a === 'P1' && x.b === 'P4')!.w;
+    expect(wq).toBeCloseTo(-fFirst, 12);
+    expect(q.find((x) => x.term === 'extendLeader' && x.a === 'P4')!.w).toBeCloseTo(-fFirst, 12);
+    // 349：459 之前別人唯一的延伸機會延伸了 149 → 1／1 → 0；4 的 459 只剩 keep（帶回 1 的人），沒有 extend／extendLeader／extendReject。
+    const o349 = obsOf('286041', ['149', '270', '349', '459']);
+    expect(extOf(o349, '1-4')).toEqual([]);
+    expect(loyalTableWeight(1, 1, LOYAL_FLOW_TABLE_PRIOR.extend)).toBe(0);
+    // 後驗：同一個 459，Q1 的 4 比 349 那一桌的 4 更偏藍、6／7／0 被推得更高（強度來自資訊流，不是 459 本身）。
+    const mq = pRed(Q1(), LFV);
+    const m349 = pRed(o349, LFV);
+    expect(mq.get(P('4'))!).toBeLessThan(m349.get(P('4'))!);
+    for (const c of '70') expect(mq.get(P(c))!).toBeGreaterThan(m349.get(P(c))!);
+  });
+
+  it('沒有未來資訊：加了下一任隊長規則之後，後面多一次提議仍不改前面每一次提議的讀法', () => {
+    const cases: [string, string[], string][] = [
+      ['286041', ['149', '270', '346', '459'], '5'],
+      ['286041', ['149', '270', '349', '459'], '5'],
+      ['286041', ['149', '270', '345', '459'], '5'],
+      ['286041', ['156', '257', '378', '459'], '9'],
+    ];
+    for (const [roles, rec, me] of cases) {
+      const full = its(obsAs(roles, rec, me));
+      for (let k = 1; k < rec.length; k++) {
+        const tags = new Set(rec.slice(0, k).map((_, t) => `1-${t + 1}`));
+        const pre = its(obsAs(roles, rec.slice(0, k), me)).map(key).sort();
+        expect(full.filter((x) => tags.has(tagOf(x))).map(key).sort()).toEqual(pre);
+      }
+    }
+  });
+
+  it('關掉 = 一樣：loyalFlowView=0 的 Q1 後驗和第七輪（§10）記錄的數字相同（這一輪只改 loyalFlowItems）', () => {
+    const m = pRed(Q1(), 0);
+    const rec: Record<string, number> = { 1: 0.4735, 2: 0.4764, 3: 0.4773, 4: 0.399, 6: 0.4375, 7: 0.437, 8: 0.4614, 9: 0.4009, 0: 0.437 };
+    for (const [c, v] of Object.entries(rec)) expect(m.get(P(c))!).toBeCloseTo(v, 4);
   });
 });
