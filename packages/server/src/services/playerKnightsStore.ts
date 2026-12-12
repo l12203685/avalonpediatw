@@ -690,6 +690,12 @@ export class PlayerKnightsStore {
   private loading: Promise<void> | null = null;
   private writing: Promise<void> = Promise.resolve();
   private dirty = false;
+  private loaded = false;
+  /** 每次改動 +1；persistedGen＝最後一次存成功時已包含到第幾次改動（判斷「這一次改動存到了沒」）。 */
+  private gen = 0;
+  private persistedGen = 0;
+  /** 送出中、還沒確定存到的認領：不算進待審筆數、不給站長看。 */
+  private readonly unconfirmedClaimIds = new Set<string>();
 
   constructor(
     readonly backend: PlayerKnightsBackend,
@@ -706,7 +712,11 @@ export class PlayerKnightsStore {
         }
       } catch (err) {
         this.logger.warn(`loading state from ${this.backend.name} failed (${err instanceof Error ? err.message.slice(0, 80) : typeof err})`);
+        // 讀失敗：下一次 ready() 再讀一次（例如 /api/bots/status 下一次查詢）。
+        this.loading = null;
+        return;
       }
+      this.loaded = true;
     })();
     return this.loading;
   }
@@ -721,13 +731,21 @@ export class PlayerKnightsStore {
 
   getClaimsByUid(uid: string): PlayerIdClaim[] {
     return Object.values(this.state.claims)
-      .filter((c) => c.uid === uid)
+      .filter((c) => c.uid === uid && !this.unconfirmedClaimIds.has(c.id))
       .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+  }
+
+  /** 待站長審核的認領筆數；騎士庫還沒讀進來時回 null（/api/bots/status 只放這個數字）。 */
+  pendingClaimCount(): number | null {
+    if (!this.loaded) return null;
+    let n = 0;
+    for (const c of Object.values(this.state.claims)) if (c.status === 'pending' && !this.unconfirmedClaimIds.has(c.id)) n += 1;
+    return n;
   }
 
   getAllClaims(): PlayerIdClaim[] {
     const rank = (s: ClaimStatus): number => (s === 'pending' ? 0 : s === 'approved' ? 1 : 2);
-    return Object.values(this.state.claims).sort((a, b) => {
+    return Object.values(this.state.claims).filter((c) => !this.unconfirmedClaimIds.has(c.id)).sort((a, b) => {
       const r = rank(a.status) - rank(b.status);
       if (r !== 0) return r;
       return a.createdAt < b.createdAt ? 1 : -1;
@@ -801,10 +819,22 @@ export class PlayerKnightsStore {
       createdAt: now,
     };
 
-    await this.mutate((s) => {
-      s.claims[claim.id] = claim;
-      s.updatedAt = now;
-    });
+    this.unconfirmedClaimIds.add(claim.id);
+    const saved = await this.mutate(
+      (s) => {
+        s.claims[claim.id] = claim;
+        s.updatedAt = now;
+      },
+      // 沒存進騎士庫：在寫入佇列裡、下一輪存檔之前拿回這筆（還在待審才拿），玩家看到「沒存到、請再試」，
+      // 重送不會撞到 duplicate_pending。萬一其實已寫進去（逾時），之後衝突合併會帶回來，等同送成功。
+      (s) => {
+        if (s.claims[claim.id]?.status === 'pending') delete s.claims[claim.id];
+      },
+    );
+    this.unconfirmedClaimIds.delete(claim.id);
+    if (!saved) {
+      return { ok: false, code: 'persist_failed', error: '認領申請沒有存到，請稍後再試一次' };
+    }
     return { ok: true, data: claim };
   }
 
@@ -1018,11 +1048,24 @@ export class PlayerKnightsStore {
     return { ok: true, data: saved };
   }
 
-  private mutate(fn: (s: PlayerKnightsState) => void): Promise<void> {
+  /**
+   * 改狀態並排進寫入佇列；resolve 成 true＝有一次成功的存檔已包含這次改動（自己這輪或同一批的前一輪），
+   * false＝排到的那輪沒存到。
+   */
+  private mutate(fn: (s: PlayerKnightsState) => void, onNotSaved?: (s: PlayerKnightsState) => void): Promise<boolean> {
     fn(this.state);
     this.dirty = true;
-    this.writing = this.writing.then(() => this.flush());
-    return this.writing;
+    const mine = ++this.gen;
+    const result = this.writing
+      .then(() => this.flush())
+      .then(() => {
+        const ok = this.persistedGen >= mine;
+        // 在佇列裡收尾：下一輪存檔一定在這之後才拿 state。
+        if (!ok && onNotSaved) onNotSaved(this.state);
+        return ok;
+      });
+    this.writing = result.then(() => undefined);
+    return result;
   }
 
   private async flush(): Promise<void> {
@@ -1030,9 +1073,12 @@ export class PlayerKnightsStore {
     this.dirty = false;
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
+        // backend.save 一開始就把 state 序列化，所以這輪存的是到 gen 為止的改動。
+        const gen = this.gen;
         const res = await this.backend.save(this.state, this.version);
         if (res.ok) {
           this.version = res.version;
+          this.persistedGen = Math.max(this.persistedGen, gen);
           return;
         }
         if (!res.conflict) break;
@@ -1040,6 +1086,7 @@ export class PlayerKnightsStore {
         if (fresh) {
           this.state = mergePlayerKnightsStates(fresh.state, this.state);
           this.version = fresh.version;
+          this.loaded = true;
         } else {
           this.version = null;
         }

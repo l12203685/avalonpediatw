@@ -36,6 +36,7 @@ import {
   type AdminKnightClaim,
   type MyKnightResponse,
 } from '../services/myKnight';
+import { ownPendingClaim, pendingClaimText } from '../utils/knightClaimView';
 
 function fmtTime(iso: string | undefined): string {
   if (!iso) return '—';
@@ -202,6 +203,7 @@ export default function MyKnightPage(): JSX.Element {
   );
 
   const knightStyle = data?.knight?.layer1?.style ? knightBlurb(data.knight.layer1.style) : '';
+  const myPending = data && !data.knight ? ownPendingClaim(data.claims) : null;
 
   return (
     <div className="relative z-10 mx-auto max-w-4xl space-y-4 overflow-x-hidden px-3 py-4 text-white sm:px-4" data-testid="my-knight-page">
@@ -306,6 +308,20 @@ export default function MyKnightPage(): JSX.Element {
                 <StatusBadge status="approved" />
               </div>
             ) : (
+              <>
+              {myPending && (
+                <div
+                  role="status"
+                  className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-600/60 bg-amber-950/40 px-3 py-2 text-xs text-amber-100"
+                  data-testid="my-knight-pending-claim"
+                >
+                  <Clock size={14} aria-hidden="true" className="text-amber-300" />
+                  <span>
+                    玩家 ID <strong className="text-amber-200">{myPending.playerId}</strong>：{pendingClaimText(myPending, fmtTime)}
+                  </span>
+                  <span className="text-amber-200/80">已經送到站長那邊了；核准後這裡會顯示你的騎士。</span>
+                </div>
+              )}
               <form onSubmit={(e) => void handleClaimSubmit(e)} className="space-y-2.5">
                 <p className="text-xs text-zinc-400">
                   輸入你在牌譜裡使用的玩家 ID（或從下方既有 AI騎士 名冊選取），送出後由站長逐筆核准。
@@ -356,6 +372,7 @@ export default function MyKnightPage(): JSX.Element {
                   </p>
                 )}
               </form>
+              </>
             )}
 
             {data.claims.length > 0 && (
