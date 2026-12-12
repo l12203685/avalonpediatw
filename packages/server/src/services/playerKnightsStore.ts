@@ -622,10 +622,12 @@ function demoteToPending(s: PlayerKnightsState, c: PlayerIdClaim, now: string): 
  *   5. 一個帳號只留一個 ID：留站長核准的（或沒有認領的舊資料），否則留最早自動核准的；其他 ID 的自動核准全部改回 pending。
  */
 export function mergePlayerKnightsStates(base: PlayerKnightsState, mine: PlayerKnightsState): PlayerKnightsState {
-  const now = new Date().toISOString();
+  const updatedAt = base.updatedAt > mine.updatedAt ? base.updatedAt : mine.updatedAt;
+  // 改回 pending 的時間記成兩份裡較新的更新時間（同樣兩份不管何時、哪個順序合併都得到一樣的結果）。
+  const now = updatedAt;
   const out: PlayerKnightsState = {
     version: PLAYER_KNIGHTS_VERSION,
-    updatedAt: base.updatedAt > mine.updatedAt ? base.updatedAt : mine.updatedAt,
+    updatedAt,
     claims: emptyRecordMap<PlayerIdClaim>(),
     knights: emptyRecordMap<PlayerKnightRecord>(),
   };
@@ -690,6 +692,9 @@ export function mergePlayerKnightsStates(base: PlayerKnightsState, mine: PlayerK
       if (st <= 0) continue;
       if (st > best || (st === best && before(uid, owner, st) < 0)) { owner = uid; best = st; }
     }
+    // 只有自動核准、但別的帳號在這個 ID 上還有一般 pending 的認領：直接核准時看得到的話根本不會核准
+    //（有爭議留給站長；ID 已有擁有者時也收不到新的認領），所以這是兩台同時寫留下的 → 全部交給站長。
+    if (best === 2 && claims.some((c) => c.uid !== owner && claimStateRank(c) === 0)) { owner = ''; best = 0; }
     if (owner) ownerStanding.set(`${owner}\u0000${key}`, best);
 
     // 騎士紀錄：綁在擁有者目前核准的認領上 3 > 擁有者的舊紀錄（沒記綁定的認領）2 > 沒有擁有者 1 > 其他（作廢）0。
@@ -919,6 +924,8 @@ export class PlayerKnightsStore {
   private loading: Promise<void> | null = null;
   private writing: Promise<void> = Promise.resolve();
   private dirty = false;
+  /** 讀到過儲存裡的狀態（或確認還沒有檔案）。讀不到時不直接核准：空的記憶體狀態看不到既有的擁有者。 */
+  private loaded = false;
   readonly autoApprove: boolean;
 
   constructor(
@@ -941,10 +948,11 @@ export class PlayerKnightsStore {
           this.state = mergePlayerKnightsStates(got.state, this.state);
           this.version = got.version;
         }
+        this.loaded = true;
       } catch (err) {
         this.logger.warn(`loading state from ${this.backend.name} failed (${err instanceof Error ? err.message.slice(0, 80) : typeof err})`);
       }
-      if (this.autoApprove) {
+      if (this.autoApprove && this.loaded) {
         try {
           await this.approvePendingWithoutConflict();
         } catch (err) {
@@ -1002,6 +1010,7 @@ export class PlayerKnightsStore {
    * 也沒有別的帳號在申請／已核准同一個 ID（有爭議的留給站長）。
    */
   private autoApprovable(claim: PlayerIdClaim): boolean {
+    if (!this.loaded) return false;
     const key = normalizePlayerIdKey(claim.playerId);
     if (this.state.knights[key]?.ownerUid) return false;
     if (this.getApprovedKnightByUid(claim.uid)) return false;
@@ -1321,7 +1330,8 @@ export class PlayerKnightsStore {
     let saved!: PlayerKnightRecord;
     await this.mutate((s) => {
       const current = s.knights[key] ?? owned;
-      const generation = (current.practice?.generation ?? 0) + 1;
+      // 不從 1 重來：撤銷後重新綁定的騎士不會收到前一次綁定還在跑的擬合結果。
+      const generation = Math.max((current.practice?.generation ?? 0) + 1, Date.now());
       const practice: PlayerKnightPractice = params.enabled
         ? { ...(current.practice?.enabled ? current.practice : {}), enabled: true, changedAt: now, generation }
         : { enabled: false, changedAt: now, generation };
@@ -1392,6 +1402,7 @@ export class PlayerKnightsStore {
         const res = await this.backend.save(this.state, this.version);
         if (res.ok) {
           this.version = res.version;
+          this.loaded = true;
           return;
         }
         if (!res.conflict) break;
@@ -1399,6 +1410,7 @@ export class PlayerKnightsStore {
         if (fresh) {
           this.state = mergePlayerKnightsStates(fresh.state, this.state);
           this.version = fresh.version;
+          this.loaded = true;
         } else {
           this.version = null;
         }

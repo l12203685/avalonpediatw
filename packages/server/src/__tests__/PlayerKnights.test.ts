@@ -934,6 +934,52 @@ describe('Knight claims auto-approve (owner 2026-12-12: approve by default, adju
       }
     });
 
+    it('an unseen pending claim of another account turns a racing auto-approval into an admin decision', () => {
+      const oldSide = state({ p: claim('p', 'uid-alice', 'Race2', 'pending', T(1)) }, {});
+      const newSide = state({ b: claim('b', 'uid-bob', 'Race2', 'approved', T(2), 'auto', { rev: 1 }) }, { race2: knight('Race2', 'uid-bob', T(2), { claimId: 'b' }) });
+      const [m1, m2] = both(oldSide, newSide);
+      for (const m of [m1, m2]) {
+        expect(m.knights.race2.ownerUid).toBe('');
+        expect(m.claims.b.status).toBe('pending');
+        expect(m.claims.p.status).toBe('pending');
+      }
+      // Same inputs give the same result whichever order (and whenever) they are merged.
+      expect(m1.claims).toEqual(m2.claims);
+      expect(m1.knights).toEqual(m2.knights);
+    });
+
+    it('does not auto-approve while the stored state could not be read', async () => {
+      const backend = new MemoryPlayerKnightsBackend();
+      let fail = true;
+      const load = backend.load.bind(backend);
+      backend.load = async () => { if (fail) throw new Error('offline'); return load(); };
+      const store = new PlayerKnightsStore(backend, quietLogger(), { autoApprove: true });
+      const res = await store.submitClaim({ uid: 'uid-a', displayName: 'A', playerId: 'Offline', knightId: null });
+      expect(res.ok && res.data.status).toBe('pending');
+      expect(store.getApprovedKnightByUid('uid-a')).toBeNull();
+      // Once a write has reached the store, claims are approved directly again.
+      fail = false;
+      const next = await store.submitClaim({ uid: 'uid-b', displayName: 'B', playerId: 'Online', knightId: null });
+      expect(next.ok && next.data.status).toBe('approved');
+    });
+
+    it('a practice fit started for a revoked binding is not saved on the next knight of the same account', async () => {
+      const store = new PlayerKnightsStore(new MemoryPlayerKnightsBackend(), quietLogger(), { autoApprove: true });
+      const first = await store.submitClaim({ uid: 'uid-a', displayName: 'A', playerId: 'FitA', knightId: null });
+      await store.setPracticeEnabled({ uid: 'uid-a', enabled: true });
+      const generation = store.getApprovedKnightByUid('uid-a')!.practice!.generation;
+      await store.revokeClaim({ claimId: first.ok ? first.data.id : '', adminEmail: 'admin@example.com' });
+      expect((await store.submitClaim({ uid: 'uid-a', displayName: 'A', playerId: 'FitB', knightId: null })).ok).toBe(true);
+      await store.setPracticeEnabled({ uid: 'uid-a', enabled: true });
+      const late = await store.savePracticeRun({
+        uid: 'uid-a', generation,
+        run: { ranAt: T(9), games: 5, decisions: 5, heldN: 1, heldCurrent: 0, heldNew: 1, changed: true, changes: [] },
+        layer: { roles: { merlin: { merlinNormalVote: 0 } } },
+      });
+      expect(late.ok).toBe(false);
+      expect(store.getApprovedKnightByUid('uid-a')?.practice?.layer).toBeUndefined();
+    });
+
     it('player IDs such as __proto__ and constructor are stored, persisted and merged like any other ID', async () => {
       const backend = new MemoryPlayerKnightsBackend();
       const store = new PlayerKnightsStore(backend, quietLogger(), { autoApprove: true });
