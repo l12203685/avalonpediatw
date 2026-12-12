@@ -131,13 +131,17 @@ describe('viewpoint53 (leader-viewpoint reading)', () => {
     for (const t of [DEFAULT_AGENT_TUNING, { ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman', { practice: true }) }]) {
       for (const seed of ['', 's1', 's2']) {
         const team = answerScenario(built, t, seed).team ?? [];
-        expect(team).toEqual([1, 4, 5]);
+        // 門檻：q1PickOk（3 個不同的人，只從 1、4、5、8、9 挑）。
         expect(q1PickOk(team)).toBe(true);
+        // 現況快照（不是門檻；docs/ai/LOYAL_VIEW.md §12 記的 145）：派隊一變就看得到。
+        expect(team).toEqual([1, 4, 5]);
       }
     }
     expect(q1PickOk([4, 5, 9])).toBe(true);
     expect(q1PickOk([3, 4, 5])).toBe(false);
     expect(q1PickOk([4, 5, 10])).toBe(false);
+    expect(q1PickOk([5, 5, 5])).toBe(false);
+    expect(q1PickOk([0, 4, 5])).toBe(false);
   });
   it('acceptance Q2 (recorded, not yet met): neither the default nor viewpoint53=1 reads thumb 1 as Merlin', () => {
     expect(q2Pass(bayesRedShare(Q2(), bayesOptionsOf(T())))).toBe(false);

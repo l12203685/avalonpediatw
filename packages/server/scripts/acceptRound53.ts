@@ -9,7 +9,7 @@
  *      P2 + P3 ≤ 1.3（約一紅）。8 在 {6,7,0} 和 {1,4,9} 中間是軟目標（q1Soft，只報不考）。
  *      2026-12-13 拿掉「min(P2, P3) ≤ max P(紅)(6, 7, 0)」：問 Edward 3 和 0 誰比較可能紅，原話「無法判斷 只是都不會列在我的選擇裡面」——
  *      3 對 0 的排序不考；要的是兩家都不在他會派的隊上。改加派隊門檻（q1PickOk）：5 家當 1-5 強制局隊長（10 人第 1 局 3 人），
- *      AI 真的派出的隊（`scenarioSuite.answerScenario`：ForwardAgent ＋ HeuristicAgent；預設與練習房設定）不含 2、3、6、7、0 任何一家。
+ *      AI 真的派出的隊（`scenarioSuite.answerScenario`：ForwardAgent ＋ HeuristicAgent；預設與練習房設定）不含 2、3、6、7、0 任何一家（表上「Q1 派隊」欄）。
  *      舊準則（q1PassR53，2026-11-19 站長的第一版讀法「1、4、9 偏好人；3 家的 346 最可疑」）：max P(紅)(1, 4, 9) ＋ 0.02 < min P(紅)(2, 3)，而且 3 前 3 高。
  *   Q2（第 3 局，4 家派西挑 3-4，拇指 1、8）：見 `diagRound53Game.ts`。真實：梅林 1、莫甘娜 8，紅 2、6、8、0。
  *      準則：P(8 紅) > P(1 紅)（1 讀成梅林那一邊），而且 0 在 9 人裡 P(紅) 前 4 高。
@@ -63,9 +63,9 @@ export const Q1_PICK_FIXTURE: ScenarioFixture = {
   id: 'round53-q1-pick', cls: 'loyal', title: '第 53 回合 Q1：5 家 1-5 派隊', source: 'Edward 2026-12-13',
   roles: '286041', record: ['149', '270', '346', '459'], ask: { kind: 'team', seat: '5' }, expect: [],
 };
-/** 2026-12-13 派隊門檻：派出的隊（座位號，10 = 0 家）3 人、不含 2、3、6、7、0（「都不會列在我的選擇裡面」）。 */
+/** 2026-12-13 派隊門檻：派出的隊（座位號 1–10，10 = 0 家）3 個不同的人、不含 2、3、6、7、0（「都不會列在我的選擇裡面」），也就是只從 1、4、5、8、9 挑。 */
 export function q1PickOk(team: readonly number[]): boolean {
-  return team.length === 3 && team.every((s) => ![2, 3, 6, 7, 10].includes(s));
+  return team.length === 3 && new Set(team).size === 3 && team.every((s) => [1, 4, 5, 8, 9].includes(s));
 }
 /** 軟目標（只報）：8（沒票、容錯）在 {6,7,0} 和 {1,4,9} 中間。 */
 export function q1Soft(m: Map<string, number>): boolean {
@@ -91,7 +91,15 @@ async function main(): Promise<void> {
   const fmt = (m: Map<string, number>, me: string): string => IDS.filter((id) => id !== S(me)).map((id) => `${seatOf(id)}:${m.get(id)!.toFixed(2)}`).join(' ');
   const teamStr = (t: readonly string[]): string => t.map(seatOf).sort((a, b) => (a === '0' ? 10 : +a) - (b === '0' ? 10 : +b)).join('');
   type Opts = ReturnType<typeof bayesOptionsOf>;
-  const row = (name: string, o: Opts): void => {
+  const { answerScenario, buildScenario } = await import('../src/ai/scenarios/scenarioSuite');
+  const pickBuilt = buildScenario(Q1_PICK_FIXTURE);
+  /** 2026-12-13 派隊門檻：有 tuning 的列才跑得了真的 agent（--grid 只有讀法選項，填 —）。 */
+  const pick = (t?: typeof T): string => {
+    if (!t) return '—';
+    const team = answerScenario(pickBuilt, t, '').team ?? [];
+    return `${team.map((s) => (s === 10 ? '0' : String(s))).join('')} ${q1PickOk(team) ? '過' : '不過'}`;
+  };
+  const row = (name: string, o: Opts, t?: typeof T): void => {
     const m1 = bayesRedShare(Q1(), o);
     const m2 = bayesRedShare(Q2(), o);
     const best = (obs: PlayerObservation, k: number): string => {
@@ -100,15 +108,15 @@ async function main(): Promise<void> {
       const scored = sc.map((x) => ({ team: x.team, p: bayesTeamClean(obs, x.team, o) ?? 0 })).sort((a, b) => b.p - a.p);
       return scored.slice(0, 2).map((x) => `${teamStr(x.team)} ${x.p.toFixed(2)}`).join('、');
     };
-    console.log(`| ${name} | ${fmt(m1, '5')} | ${q1Pass(m1) ? '過' : '不過'}${q1Soft(m1) ? '（8 在中間）' : ''} | ${best(Q1(), 3)} | ${fmt(m2, '4')} | ${q2Pass(m2) ? '過' : '不過'} | ${best(Q2(), 4)} |`);
+    console.log(`| ${name} | ${fmt(m1, '5')} | ${q1Pass(m1) ? '過' : '不過'}${q1Soft(m1) ? '（8 在中間）' : ''} | ${best(Q1(), 3)} | ${pick(t)} | ${fmt(m2, '4')} | ${q2Pass(m2) ? '過' : '不過'} | ${best(Q2(), 4)} |`);
   };
-  console.log('| 讀法 | Q1 P(紅)（5 家忠臣） | Q1 | Q1 最乾淨 | Q2 P(紅)（4 家派西） | Q2 | Q2 最乾淨 |');
-  console.log('|---|---|---|---|---|---|---|');
+  console.log('| 讀法 | Q1 P(紅)（5 家忠臣） | Q1 | Q1 最乾淨 | Q1 派隊（5 家 1-5） | Q2 P(紅)（4 家派西） | Q2 | Q2 最乾淨 |');
+  console.log('|---|---|---|---|---|---|---|---|');
   const d = bayesOptionsOf(T);
-  row('預設', d);
-  for (const v of [1, 3, 5, 7, 9, 11]) row(`viewpoint53=${v}`, bayesOptionsOf({ ...T, viewpoint53: v }));
+  row('預設', d, T);
+  for (const v of [1, 3, 5, 7, 9, 11]) { const t = { ...T, viewpoint53: v }; row(`viewpoint53=${v}`, bayesOptionsOf(t), t); }
   // 第 53b 回合：整項的次方
-  for (const v of [1, 3]) for (const pw of [0.25, 0.5, 0.75]) row(`viewpoint53=${v} viewpointPow53=${pw}`, bayesOptionsOf({ ...T, viewpoint53: v, viewpointPow53: pw }));
+  for (const v of [1, 3]) for (const pw of [0.25, 0.5, 0.75]) { const t = { ...T, viewpoint53: v, viewpointPow53: pw }; row(`viewpoint53=${v} viewpointPow53=${pw}`, bayesOptionsOf(t), t); }
   // 第 63 回合：`--variant 名稱:開關=值,開關=值`（`@human` = 一般真人桌策略層 `PROFILE_OVERRIDES.avgHuman`）。
   const { parseTuningFlag } = await import('../src/ai/AgentTuning');
   const { PROFILE_OVERRIDES } = await import('../src/ai/humanProfile');
@@ -117,7 +125,7 @@ async function main(): Promise<void> {
     const [name, rest = ''] = process.argv[i + 1].split(':');
     const t = { ...T };
     for (const f of rest.split(',').filter(Boolean)) Object.assign(t, f === '@human' ? PROFILE_OVERRIDES.avgHuman : parseTuningFlag(f));
-    row(name, bayesOptionsOf(t));
+    row(name, bayesOptionsOf(t), t);
   });
   if (process.argv.includes('--grid')) {
     for (const sc of [0.25, 0.5, 1, 1.5, 2]) {

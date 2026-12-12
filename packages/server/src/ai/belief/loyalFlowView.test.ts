@@ -175,9 +175,8 @@ describe('loyalFlowView：Edward 的忠臣排序（預設選項）', () => {
       const hi = [...'670'].map(p);
       // 第八輪（346 只帶回下一任隊長，不算延伸 → 4 的 459 延伸 1 有權重）：6、7、0 全部高過 1、4、9 恢復。
       expect(Math.min(...hi)).toBeGreaterThan(good);
-      // 2026-12-13 拿掉的一條（Edward「無法判斷 只是都不會列在我的選擇裡面」）：2、3 兩家都在 6、7、0 之上（3 高過 0）——照實記錄、不再是門檻；
+      // 2026-12-13 拿掉的一條（Edward「無法判斷 只是都不會列在我的選擇裡面」）：3 對 0 誰比較紅不考、也不斷言（現在 3 .509 高過 0 .483，只記在 §12）；
       // 改成派隊門檻（Round53.test.ts：5 家的 1-5 不含 2、3、6、7、0）。
-      expect(Math.min(p('2'), p('3'))).toBeGreaterThan(Math.max(...hi));
       // 門檻的兩條：2、3 至少一個高過 1、4、9；2 + 3 ≤ 1.3。
       expect(Math.max(p('2'), p('3'))).toBeGreaterThan(good);
       expect(p('2') + p('3')).toBeLessThanOrEqual(1.3);

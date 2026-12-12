@@ -78,6 +78,7 @@
   `scripts/acceptRound53.ts` 的 `q1Pass`：min P(紅)(6,7,0) > max P(紅)(1,4,9)；max(P2,P3) > max P(紅)(1,4,9)；P2+P3 ≤ 1.3（約一紅）；
   min(P2,P3) ≤ max P(紅)(6,7,0)（2、3 不會兩家都擠到最上面）。8 在 {6,7,0} 和 {1,4,9} 中間是軟目標（`q1Soft`，只報）。
   舊準則留成 `q1PassR53`（第 53 回合：1、4、9 偏好；3 前 3）。題庫題 `LV-Q1-loyal-1-5` 用同一套（`pRedBelow`／`pRedAbove any`／`pRedSum`／`pRedRank any`）。
+  **2026-12-13 修訂（§12）**：拿掉最後一條（3 對 0 不考）；改考派隊（`q1PickOk`；題庫題的 `pRedRank any` 換成 `teamLacks 23670`）。
 
 ## 2. Spot 2、Spot 3（同日，忠臣版）
 - **Spot 2**（137／249／359／479，5 家忠臣挑 1-5）：3 抄 2 的 9、不認派過自己的 1；4 疊 → 3、4 不像忠臣，9 被連坐（「很多人選過 = 被背書」是錯的讀法）。分區：{3,4,9} 壞 > {6,8,0} 一到兩壞 > {1,7} 好，2 在中間（容錯）。
@@ -608,7 +609,9 @@ Q1 後驗（預設）：1 .411 2 .531 3 .509 4 .292 6 .481 7 .460 8 .457 9 .375 
 ### 驗收改成（`scripts/acceptRound53.ts`）
 - `q1Pass` 拿掉「min(P2, P3) ≤ max P(紅)(6, 7, 0)」（3 對 0 的排序 Edward 無法判斷）。保留：min{6,7,0} > max{1,4,9}；max(P2, P3) > max{1,4,9}；P2 + P3 ≤ 1.3。8 在中間仍是軟目標（只報）。
 - 新加派隊門檻 `q1PickOk`（題目 `Q1_PICK_FIXTURE`）：5 家當 1-5 強制局隊長（10 人第 1 局 3 人），AI 真的派出的隊（`scenarioSuite.answerScenario`：ForwardAgent ＋ HeuristicAgent，和題庫同一條決策路徑）不含 2、3、6、7、0 任何一家。預設與練習房設定都要過。
-- 程式（`src/`）沒有改：讀法、強度、snub 3/4 都照 §11。
+- `scripts/acceptRound53.ts` 的表多一欄「Q1 派隊」（有 tuning 的列跑真的 agent；`--grid` 填 —）。`q1PickOk` 用白名單：3 個不同的人、只從 1、4、5、8、9 挑。
+- 題庫題 `LV-Q1-loyal-1-5` 同步：`pRedRank any`（2、3 不是兩家都擠在最前面）換成 `teamLacks 23670`。`loyalFlowView.test.ts` 不再斷言 3 對 0。
+- 讀法程式（`src/ai/belief`）沒有改：讀法、強度、snub 3/4 都照 §11（只更新 `LOYAL_FLOW_VIEW` 的註解）。
 
 ### 主要門檻（預設 `loyalFlowView=3`／練習房 = 預設 ＋ `overridesForTable('avgHuman', { practice: true })`）
 
