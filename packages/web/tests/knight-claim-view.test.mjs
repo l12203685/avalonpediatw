@@ -31,4 +31,5 @@ test('ID 認領頁：沒登入／過期／400／409／503 各說清楚，並指�
   // 伺服器沒給原因時不把「API 400」給玩家看。
   assert.doesNotMatch(knightClaimFailureText({ kind: 'http', status: 400, message: 'API 400' }), /API 400/);
   assert.match(knightClaimFailureText({ kind: 'network' }), /連不到伺服器/);
+  assert.match(knightClaimFailureText({ kind: 'http', status: 409, code: 'claim_in_flight', message: 'x' }), /還在送出.*我的騎士/);
 });

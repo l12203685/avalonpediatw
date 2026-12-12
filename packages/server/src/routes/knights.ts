@@ -419,7 +419,7 @@ export function createKnightsRouter(deps: KnightsRouterDeps = {}): IRouter {
       return;
     }
     if (!result.ok) {
-      const status = result.code === 'already_claimed' || result.code === 'duplicate_pending' || result.code === 'user_already_has_knight' || result.code === 'already_owned'
+      const status = result.code === 'already_claimed' || result.code === 'duplicate_pending' || result.code === 'claim_in_flight' || result.code === 'user_already_has_knight' || result.code === 'already_owned'
         ? 409
         : result.code === 'unavailable' ? 503 : 400;
       res.status(status).json({ error: result.error, code: result.code });

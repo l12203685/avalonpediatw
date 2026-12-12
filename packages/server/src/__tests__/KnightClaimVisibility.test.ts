@@ -141,13 +141,45 @@ describe('POST /api/knights/claim persistence', () => {
     expect(store.getApprovedKnightByUid('u-s')).toBeNull();
     expect(store.getKnightByPlayerId('SSS')).toBeNull();
     expect(store.getPublicPayload(new Set()).knights).toEqual([]);
-    // 同一個帳號送出中也不能再綁第二個 ID。
-    const second = await store.submitClaim({ uid: 'u-s', displayName: 'S', playerId: 'SST', knightId: null });
-    expect(second.ok).toBe(false);
+    // 同一個帳號送出中：同一個 ID（另一個分頁）或第二個 ID 都先擋，不說「已經綁好」。
+    for (const id of ['SSS', 'SST']) {
+      const again = await store.submitClaim({ uid: 'u-s', displayName: 'S', playerId: id, knightId: null });
+      expect(again.ok ? 'ok' : again.code).toBe('claim_in_flight');
+    }
     release({ ok: false, conflict: false });
     const r = await p;
     expect(r.ok).toBe(false);
     expect(store.getState().knights).toEqual({});
+  });
+
+  it('auto-approve: while re-claiming a revoked knight is being saved, the public list and live overlay still treat it as unbound', async () => {
+    const mem = new MemoryPlayerKnightsBackend();
+    let hold: Promise<void> | null = null;
+    const store = new PlayerKnightsStore({
+      name: 'held',
+      load: () => mem.load(),
+      save: async (state, version) => {
+        const snap = mem.save(state, version);
+        if (hold) await hold;
+        return snap;
+      },
+    }, quietLogger, auto);
+    const c1 = await store.submitClaim({ uid: 'u-1', displayName: 'U1', playerId: 'RRR', knightId: 'k-rrr' });
+    expect(c1.ok && c1.data.status).toBe('approved');
+    if (c1.ok) expect((await store.revokeClaim({ claimId: c1.data.id, adminEmail: 'admin@example.test' })).ok).toBe(true);
+    expect(store.liveOverlayFor('k-rrr', 'AI騎士_RRR')).toEqual({ practice: null });
+    const before = store.getPublicPayload(new Set());
+    let release: () => void = () => undefined;
+    hold = new Promise((r) => { release = r; });
+    const p = store.submitClaim({ uid: 'u-2', displayName: 'U2', playerId: 'RRR', knightId: 'k-rrr' });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(Object.values(store.getState().knights).find((k) => k.playerId === 'RRR')?.ownerUid).toBe('u-2'); // 已經綁上、還在存
+    expect(store.liveOverlayFor('k-rrr', 'AI騎士_RRR')).toEqual({ practice: null });
+    expect({ ...store.getPublicPayload(new Set()), updatedAt: before.updatedAt }).toEqual(before);
+    release();
+    const r = await p;
+    expect(r.ok && r.data.status).toBe('approved');
+    expect(store.getKnightByPlayerId('RRR')?.ownerUid).toBe('u-2');
   });
 
   it('manual mode: a saved claim answers 201 and tells the admin channel the pending count', async () => {
