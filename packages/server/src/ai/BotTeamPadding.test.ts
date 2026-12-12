@@ -144,6 +144,54 @@ describe('padBotTeam — iron logic outranks the no-thumb padding (GM ruling on 
   });
 });
 
+describe('padBotTeam — swap an upstream seat before breaching iron logic (Codex review of #546)', () => {
+  // P1 approved [P2,P3,P4,P6] off-team on 1-1 (thumbs P2, P5): every clean 4-seat team with P1 needs two of P2/P3/P4/P6.
+  const offTeam = (thumbs: [string, string]): PlayerObservation => lead(thumbs, {
+    failCount: 1,
+    voteHistory: [{ round: 1, attempt: 1, leader: 'P7', team: ['P2', 'P3', 'P4', 'P6'], approved: false, votes: { P1: true } }],
+  });
+
+  it('no fill keeping [P1,P7,P8] is iron-clean → drop one upstream seat (not the leader) instead of breaching', () => {
+    const obs = offTeam(['P2', 'P5']);
+    const fills = IDS.filter((id) => !['P1', 'P7', 'P8'].includes(id)).map((id) => ['P1', 'P7', 'P8', id]);
+    expect(fills.every((t) => ironTeamBreach(obs, t).length > 0)).toBe(true);
+    const team = padBotTeam(obs, ['P1', 'P7', 'P8'], 4, 'P1', IDS);
+    expect(team).toHaveLength(4);
+    expect(team[0]).toBe('P1');
+    expect(ironTeamBreach(obs, team)).toEqual([]);
+    expect(team.filter((id) => id === 'P7' || id === 'P8')).toHaveLength(1);
+    expect(team.filter((id) => id === 'P2' || id === 'P5')).toEqual([]);
+  });
+
+  it('every 3-seat pick with the leader, every thumb pair: upstream kept when a clean fill keeps it; otherwise clean with the fewest swaps', () => {
+    for (const thumbs of combos(IDS.slice(1), 2) as [string, string][]) {
+      const obs = offTeam(thumbs);
+      const clean = (t: readonly string[]): boolean => ironTeamBreach(obs, t).length === 0;
+      for (const pick of combos(IDS.slice(1), 2).map((t) => ['P1', ...t])) {
+        const team = padBotTeam(obs, pick, 4, 'P1', IDS);
+        expect(team).toHaveLength(4);
+        expect(new Set(team).size).toBe(4);
+        expect(team[0]).toBe('P1');
+        const fills = IDS.filter((id) => !pick.includes(id)).map((id) => [...pick, id]);
+        if (fills.some(clean)) {
+          expect(team.slice(0, 3)).toEqual(pick);
+          expect(clean(team)).toBe(true);
+          continue;
+        }
+        const others = IDS.filter((id) => id !== 'P1');
+        const cleanTeams = combos(others, 3).map((t) => ['P1', ...t]).filter(clean);
+        if (cleanTeams.length === 0) continue;
+        expect(clean(team)).toBe(true);
+        const keptOf = (t: readonly string[]): number => t.filter((id) => pick.includes(id)).length;
+        expect(keptOf(team)).toBe(Math.max(...cleanTeams.map(keptOf)));
+        const addedThumbs = (t: readonly string[]): number => t.filter((id) => !pick.includes(id) && thumbs.includes(id)).length;
+        const best = cleanTeams.filter((t) => keptOf(t) === keptOf(team));
+        expect(addedThumbs(team)).toBe(Math.min(...best.map(addedThumbs)));
+      }
+    }
+  });
+});
+
 describe('ironFixTeam — Percival R1 thumb rules relax in order (Gemini review of #546)', () => {
   it('when every iron-clean thumb-free team sandwiches a thumb, it still adds no thumb', () => {
     // P1 approved [P2,P3,P4,P6] off-team on 1-1 (one thumb P2): every clean 4-seat team with P1 needs two of P2/P3/P4/P6,

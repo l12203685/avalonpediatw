@@ -11,8 +11,9 @@
  *   2. 其中先找不補姆指的（補人是沒有資訊的填空，補姆指沒有好處）；
  *   3. 再找第 1 局不補出夾住姆指的隊（同一根姆指兩側鄰座都在隊上，`PercivalR1Lead.sandwichesThumb`）、避開 1-1 固定無腦組合（`r1p1ComboOk`），
  *      找不到依序放寬；不補姆指找不到鐵邏輯合法的，才補姆指（補得越少越先）；
- *   4. 沒有任何補法守得住鐵邏輯 → 照原本的退路：不補姆指，依序放寬夾姆指／1-1 禁組（真的湊不滿才退回座位順序）。
- * 上游自己挑進來的人照留（例如 `percivalR1ThumbOnThumb` 的例外姆指）。其他角色照原本的座位順序補。
+ *   4. 留住上游所有人的補法都違反鐵邏輯 → 換掉上游的人（隊長在上游隊裡就一定留，換得越少越先），在鐵邏輯合法的隊裡照 2、3 的順序挑；
+ *   5. 連換人都沒有鐵邏輯合法的隊 → 照原本的退路：不補姆指，依序放寬夾姆指／1-1 禁組（真的湊不滿才退回座位順序）。
+ * 上游自己挑進來的人照留（例如 `percivalR1ThumbOnThumb` 的例外姆指；只有第 4 步才換）。其他角色照原本的座位順序補。
  */
 import { fitTeamToSize } from '../game/teamSize';
 import { r1p1ComboOk } from './forward/ForwardAgent';
@@ -104,10 +105,31 @@ export function padBotTeam(
     }
     return undefined;
   };
-  // 鐵邏輯合法：補的姆指越少越先（0、1、2 根），同數再看夾姆指／1-1 禁組。都沒有 → 原本的退路（不補姆指；湊不滿就座位順序）。
-  for (let k = 0; k <= (ironRead ? thumbs.length : 0); k++) {
-    const hit = pick(withThumbs(k), ironTiers);
+  const pickIron = (pool: { t: string[]; k: number }[]): string[] | undefined => {
+    for (let k = 0; k <= thumbs.length; k++) {
+      const hit = pick(pool.filter((x) => x.k === k).map((x) => x.t), ironTiers);
+      if (hit) return hit;
+    }
+    return undefined;
+  };
+  if (ironRead) {
+    // 鐵邏輯合法：補的姆指越少越先（0、1、2 根），同數再看夾姆指／1-1 禁組。
+    const hit = pickIron(tries);
     if (hit) return hit;
+    // 留住上游所有人的補法都違反鐵邏輯 → 換掉上游的人（隊長在上游隊裡就一定留），換得越少越先；
+    // 同樣只在鐵邏輯合法的隊裡挑，補的姆指越少越先，再看夾姆指／1-1 禁組（Codex review of #546）。
+    const lockLeader = kept.includes(leaderId);
+    const movable = kept.filter((id) => !(lockLeader && id === leaderId));
+    for (let drop = 1; drop <= movable.length; drop++) {
+      const pool: { t: string[]; k: number }[] = [];
+      for (const gone of combos(movable, drop)) {
+        const stay = kept.filter((id) => !gone.includes(id));
+        for (const add of combos(cands, size - stay.length)) pool.push({ t: [...stay, ...add], k: addedThumbs(add) });
+      }
+      const swapped = pickIron(pool);
+      if (swapped) return swapped;
+    }
   }
+  // 連換人都沒有鐵邏輯合法的隊 → 原本的退路（不補姆指；湊不滿就座位順序）。
   return pick(withThumbs(0), plainTiers) ?? plain;
 }
