@@ -847,6 +847,10 @@ export function createKnightsRouter(deps: KnightsRouterDeps = {}): IRouter {
       res.status(status).json({ error: result.error, code: result.code });
       return;
     }
+    // 被撤銷的帳號上傳的頭貼一起拿掉（同一個帳號之後重新核准也不會再冒出來）。
+    const avatars = getAvatars();
+    await avatars.ready();
+    if (avatars.get(result.data.playerId)?.ownerUid === result.data.uid) await avatars.remove(result.data.playerId, result.data.uid);
     res.json({ claim: result.data });
   });
 

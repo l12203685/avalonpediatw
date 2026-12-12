@@ -216,14 +216,8 @@ async function main() {
   // 開機直接核准舊的 pending 時，跟站長核准一樣從玩家 ID 找官方騎士。
   playerKnightsStore.setKnightIdResolver((pid) => findOfficialKnightByPlayerId(listKnights(), pid)?.id ?? null);
   void playerKnightsStore.ready();
-  setLiveKnightAdjustProvider((knightId, baseName) => {
-    const rec = playerKnightsStore.getKnightByKnightId(knightId)
-      ?? playerKnightsStore.getKnightByPlayerId(baseName.replace(/^AI騎士_/i, ''));
-    if (!rec) return null;
-    // 練習層（玩家打開「用我的練習局訓練」、更新後採用的開關）；關掉或還沒學到 → null（profile.json 同步進來的也不用）。
-    const practice = rec.practice?.enabled && rec.practice.layer ? rec.practice.layer : null;
-    return { ...rec.adjust, practice };
-  });
+  // 擁有者的調整＋練習層；撤銷／解除綁定的騎士連 profile.json 同步進來的練習層也不用（`liveOverlayFor`）。
+  setLiveKnightAdjustProvider((knightId, baseName) => playerKnightsStore.liveOverlayFor(knightId, baseName));
   // 「用我的練習局更新」讀 GameServer 的「我的練習局」（services/practiceKnightTraining.ts）。
   setPracticeHistorySource(() => gameServer.getPracticeHistoryStore());
   // 「讓我的 AI 打 10 局」（services/myKnightSelfGames.ts）：「我不會這樣」寫進練習回報（標 source，只當驗證）；

@@ -694,7 +694,14 @@ export function mergePlayerKnightsStates(base: PlayerKnightsState, mine: PlayerK
     }
     // 只有自動核准、但別的帳號在這個 ID 上還有一般 pending 的認領：直接核准時看得到的話根本不會核准
     //（有爭議留給站長；ID 已有擁有者時也收不到新的認領），所以這是兩台同時寫留下的 → 全部交給站長。
-    if (best === 2 && claims.some((c) => c.uid !== owner && claimStateRank(c) === 0)) { owner = ''; best = 0; }
+    if (best === 2 && claims.some((c) => c.uid !== owner && claimStateRank(c) === 0)) {
+      // 另一個帳號的一般 pending 也標成「合併時改回」：站長退回自動核准的那筆以後，重開機不會直接核准它（一樣留給站長）。
+      for (const c of claims) {
+        if (c.uid !== owner && claimStateRank(c) === 0) demoteToPending(out, c, now);
+      }
+      owner = '';
+      best = 0;
+    }
     if (owner) ownerStanding.set(`${owner}\u0000${key}`, best);
 
     // 騎士紀錄：綁在擁有者目前核准的認領上 3 > 擁有者的舊紀錄（沒記綁定的認領）2 > 沒有擁有者 1 > 其他（作廢）0。
@@ -882,6 +889,12 @@ export class GitHubPlayerKnightsBackend implements PlayerKnightsBackend {
       signal: AbortSignal.timeout(this.timeoutMs),
     });
     if (!res.ok) throw new Error(`repo GET ${res.status}`);
+    // 設定的分支不存在（例如改名）也是讀取失敗：讀寫都碰不到那個分支，不能當成「還沒有檔案」。
+    const br = await this.fetchImpl(`${this.cfg.api}/repos/${this.cfg.repo}/branches/${encodeURIComponent(this.cfg.branch)}`, {
+      headers: { Authorization: `Bearer ${this.cfg.token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'avalonpediatw-bot' },
+      signal: AbortSignal.timeout(this.timeoutMs),
+    });
+    if (!br.ok) throw new Error(`branch GET ${br.status}`);
     return null;
   }
 
@@ -1034,6 +1047,24 @@ export class PlayerKnightsStore {
       if (k.ownerUid && k.knightId === knightId) return k;
     }
     return null;
+  }
+
+  /**
+   * 正式對局即時疊加的第 2 層（`arena/knights.ts` 的 `setLiveKnightAdjustProvider`）。
+   * 現在有擁有者 → 擁有者的調整＋練習層（關掉或還沒學到 → null，profile.json 同步進來的也不用）。
+   * 網站上有這位騎士、但現在沒有核准的擁有者（撤銷／解除綁定留下的空白紀錄）→ 也不用 profile.json 同步進來的練習層：
+   * 那份是前一個擁有者的，綁定已經不在了。網站上完全沒有這位騎士 → null（照 profile.json）。
+   */
+  liveOverlayFor(knightId: string, baseName: string): (PlayerKnightAdjust & { practice: PlayerKnightPracticeLayer | null }) | { practice: null } | null {
+    const playerId = baseName.replace(/^AI騎士_/i, '');
+    const rec = this.getKnightByKnightId(knightId) ?? this.getKnightByPlayerId(playerId);
+    if (rec) {
+      const practice = rec.practice?.enabled && rec.practice.layer ? rec.practice.layer : null;
+      return { ...rec.adjust, practice };
+    }
+    const key = normalizePlayerIdKey(playerId);
+    const unbound = Object.values(this.state.knights).some((k) => !k.ownerUid && (k.knightId === knightId || normalizePlayerIdKey(k.playerId) === key));
+    return unbound ? { practice: null } : null;
   }
 
   /**

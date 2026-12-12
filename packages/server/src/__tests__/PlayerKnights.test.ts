@@ -947,6 +947,25 @@ describe('Knight claims auto-approve (owner 2026-12-12: approve by default, adju
       // Same inputs give the same result whichever order (and whenever) they are merged.
       expect(m1.claims).toEqual(m2.claims);
       expect(m1.knights).toEqual(m2.knights);
+      // Both claims are marked as merge-demoted, so neither is auto-approved later.
+      expect(m1.claims.p.demotedAt).toBeDefined();
+      expect(m1.claims.b.demotedAt).toBeDefined();
+    });
+
+    it('after the admin rejects the racing auto-approval, a restart does not auto-approve the other contested claim', async () => {
+      const oldSide = state({ p: claim('p', 'uid-alice', 'Race3', 'pending', T(1)) }, {});
+      const newSide = state({ b: claim('b', 'uid-bob', 'Race3', 'approved', T(2), 'auto', { rev: 1 }) }, { race3: knight('Race3', 'uid-bob', T(2), { claimId: 'b' }) });
+      const backend = new MemoryPlayerKnightsBackend();
+      await backend.save(mergePlayerKnightsStates(oldSide, newSide), null);
+      const admin = new PlayerKnightsStore(backend, { warn: vi.fn(), info: vi.fn() }, { autoApprove: true });
+      await admin.ready();
+      expect(admin.getAllClaims().find((c) => c.id === 'p')?.status).toBe('pending');
+      const rej = await admin.reviewClaim({ claimId: 'b', decision: 'rejected', adminEmail: 'admin@example.com' });
+      expect(rej.ok).toBe(true);
+      const restarted = new PlayerKnightsStore(backend, { warn: vi.fn(), info: vi.fn() }, { autoApprove: true });
+      await restarted.ready();
+      expect(restarted.getAllClaims().find((c) => c.id === 'p')?.status).toBe('pending');
+      expect(restarted.getKnightByPlayerId('Race3')).toBeNull();
     });
 
     it('refuses new claims while the stored state could not be read, and reads it again later', async () => {
@@ -984,8 +1003,28 @@ describe('Knight claims auto-approve (owner 2026-12-12: approve by default, adju
       // File genuinely missing (repo readable): an empty state.
       const noFile = vi.fn(async (url: string | URL | Request) => new Response('{}', { status: String(url).includes('/contents/') ? 404 : 200 })) as unknown as typeof fetch;
       expect(await new GitHubPlayerKnightsBackend(cfg, noFile).load()).toBeNull();
+      // Configured branch missing (repo readable): also a read failure.
+      const noBranch = vi.fn(async (url: string | URL | Request) => new Response('{}', { status: String(url).includes('/contents/') || String(url).includes('/branches/') ? 404 : 200 })) as unknown as typeof fetch;
+      await expect(new GitHubPlayerKnightsBackend(cfg, noBranch).load()).rejects.toThrow();
+      const branchStore = new PlayerKnightsStore(new GitHubPlayerKnightsBackend(cfg, noBranch), quietLogger(), { autoApprove: true });
+      const res2 = await branchStore.submitClaim({ uid: 'uid-a', displayName: 'A', playerId: 'Gh', knightId: null });
+      expect(!res2.ok && res2.code).toBe('unavailable');
       const tooLarge = vi.fn(async () => new Response(JSON.stringify({ sha: 'sha-big', content: '', encoding: 'none' }), { status: 200 })) as unknown as typeof fetch;
       await expect(new GitHubPlayerKnightsBackend(cfg, tooLarge).load()).rejects.toThrow();
+    });
+
+    it('a revoked knight does not fall back to the practice layer synced into its shipped profile', async () => {
+      const store = new PlayerKnightsStore(new MemoryPlayerKnightsBackend(), quietLogger(), { autoApprove: true });
+      // Never on the website: the shipped profile decides.
+      expect(store.liveOverlayFor('k-other', 'AI騎士_Other')).toBeNull();
+      const sub = await store.submitClaim({ uid: 'uid-r', displayName: 'r', playerId: 'Rev', knightId: 'k-rev' });
+      expect(sub.ok).toBe(true);
+      expect(store.liveOverlayFor('k-rev', 'AI騎士_Rev')).toMatchObject({ practice: null });
+      const claimId = store.getClaimsByUid('uid-r')[0].id;
+      expect((await store.revokeClaim({ claimId, adminEmail: 'admin@example.com' })).ok).toBe(true);
+      // Revoked: still an explicit "no practice layer", by knight ID or by player ID.
+      expect(store.liveOverlayFor('k-rev', 'AI騎士_Rev')).toEqual({ practice: null });
+      expect(store.liveOverlayFor('k-unknown', 'AI騎士_rev')).toEqual({ practice: null });
     });
 
     it('startup migration resolves the official knight like a manual approval', async () => {
