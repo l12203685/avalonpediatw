@@ -1,4 +1,5 @@
 import {
+  AttachmentBuilder,
   Client,
   GatewayIntentBits,
   SlashCommandBuilder,
@@ -33,6 +34,7 @@ import { relayInteractionReply } from './replyRelay';
 import { answerSimFeedbackMessage, handleSimCommand } from '../simulation/discordCommand';
 import { SIM_CONFIG } from '../simulation/config';
 import { getDailyQuiz } from '../simulation/index';
+import { discordChannelCandidates, getDiscordAutoReveal, postWithPngFallback } from '../simulation/autoReveal';
 import { describeError } from '../media/bytes';
 import { HELP_TOPICS } from '../help';
 import { handleSeatFillerCommand } from '../seatFiller/discordCommand';
@@ -372,6 +374,31 @@ export class DiscordBotClient {
     });
   }
 
+  /**
+   * 模擬瓦自動公布（Edward 2026-12-10「超過20分鐘沒人作答就自動公布」，simulation/autoReveal.ts）：每分鐘看一次，
+   * 回覆公開的頻道裡有題目超過期限沒人作答就貼公布（附整局牌譜圖）。私訊不貼。從不丟錯。
+   * 圖附不上去（頻道不能附檔、上傳失敗）就只送文字再試一次（postWithPngFallback），回報實際送了什麼。
+   * `candidates`：用戶端手上的頻道（伺服器裡、可以發言的文字頻道）——重啟後存檔裡只有雜湊過的聊天室，靠這些 id 對回題目在
+   * 哪個頻道（沒列在設定裡的公開頻道也找得到）；有到期的題目時才會讀，照樣只貼回覆公開的頻道。
+   */
+  private async postSimAutoReveals(): Promise<void> {
+    if (!this.isReady || !SIM_CONFIG.commandsEnabled) return;
+    await getDiscordAutoReveal().tick(async (channelId, text, png) => {
+      try {
+        const channel = await this.client.channels.fetch(channelId);
+        if (!channel || channel.isDMBased() || !channel.isSendable()) return false;
+        const target = channel;
+        return await postWithPngFallback(!!png, async (withPng) => {
+          const files = withPng && png ? [new AttachmentBuilder(png, { name: 'record.png', description: '完整牌譜' })] : undefined;
+          await target.send({ content: text, allowedMentions: { parse: [] }, ...(files ? { files } : {}) });
+        });
+      } catch (err) {
+        console.warn(`[sim] auto reveal post failed (${describeError(err)})`);
+        return false;
+      }
+    }, { candidates: () => discordChannelCandidates(this.client.channels.cache.values()) });
+  }
+
   private setupEventHandlers(): void {
     // Ready event
     this.client.on('ready', () => {
@@ -382,6 +409,9 @@ export class DiscordBotClient {
       // 每日思考題（2026-11-27，simulation/dailyQuiz.ts）：每分鐘看一次，時段到了就貼到模擬瓦的頻道。
       const quizTimer = setInterval(() => { void this.postDailyQuiz(); }, 60_000);
       quizTimer.unref?.();
+      // 模擬瓦自動公布（2026-12-10，simulation/autoReveal.ts）：每分鐘看一次。
+      const revealTimer = setInterval(() => { void this.postSimAutoReveals(); }, 60_000);
+      revealTimer.unref?.();
     });
 
     // Command interaction

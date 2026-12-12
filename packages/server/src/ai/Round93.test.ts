@@ -143,4 +143,26 @@ describe('exactCopyTeam93', () => {
     expect(respondClass93(ids, 'P2', prev)).toBe('respect');
     expect(exactCopyTeam93(T({ exactCopy93: 0.01 }), obs, copy, () => false)).toBe(copy);
   });
+
+  it('Percival in round 1: the thumb-on-thumb exception only with percivalR1ThumbOnThumb (off: neither thumb, as in the forward candidate pool)', () => {
+    // 2026-12-10（PR #539 第 1 個 commit「Round93 的不完全照抄在姆指派姆指例外關著時兩根都不帶」）：梅林 1、莫甘娜 7、派西 2。
+    // 1 家（姆指）派 137（帶了另一根姆指 7），2 家（派西）當隊長照抄 237。
+    const obs = observationOf(buildScenario({ id: 'r93p', cls: 'x', title: 'x', source: 'x', roles: '678921', record: ['137'], ask: { kind: 'team', seat: '2' }, expect: [] } as ScenarioFixture));
+    expect([...(obs.knownWizards ?? [])].sort()).toEqual(['P1', 'P7']);
+    const copy = sel(['P2', 'P3', 'P7']);
+    const pool = (on: boolean): string[][] => {
+      const seen: string[][] = [];
+      // allowed 全部拒絕：每一個候選隊都會被問到，動作不變。
+      const a = exactCopyTeam93(T({ exactCopy93: 0.01, percivalR1ThumbOnThumb: on }), obs, copy, (t) => { seen.push([...t]); return false; });
+      expect(a).toBe(copy);
+      return seen;
+    };
+    const off = pool(false);
+    expect(off.length).toBeGreaterThan(0);
+    expect(off.some((t) => t.includes('P1') || t.includes('P7'))).toBe(false);
+    const on = pool(true);
+    // 開著：被放進隊的 7 可以帶，派隊的 1 不帶。
+    expect(on.some((t) => t.includes('P7'))).toBe(true);
+    expect(on.some((t) => t.includes('P1'))).toBe(false);
+  });
 });

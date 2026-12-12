@@ -10,7 +10,11 @@
  *   - 真人房讓路：每批與每局開始前偵測活躍真人房／練習房／大廳真人，只要 > 0 立即暫停讓路。
  *   - Event loop 讓出：每局之間透過 `setImmediate` + 可調間距讓出事件迴圈，絕不卡住 WebSocket / HTTP。
  *   - 記憶體上限保護：每局前檢查 `process.memoryUsage().rss`，超過上限（預設 380MB）自動暫停冷卻。
+ *   - V8 heap 保護：每局前另外檢查 `v8.getHeapStatistics()` 的 used_heap_size / heap_size_limit，
+ *     到門檻（預設 70%）一樣暫停。512MB 容器裡 V8 的 heap 上限比 RSS 上限低，只看 RSS 擋不到 heap 爆掉。
  *   - 每日／每小時寫入配額：滾動視窗追蹤落盤局數（預設 60 局/小時、600 局/日），超額自動暫停待視窗滑動。
+ *   - 配額平均分散：一批落盤 N 局後，下一批最早在「這一批開打後 N × (1 小時 / 每小時配額)」才開始，開機不會幾分鐘內跑完整小時的量。
+ *     真人房讓路、寫入失敗退避照各自的重試時間，不套用。
  *   - 寫入失敗自動退避：DB 寫入失敗時指數退避，不拋未捕獲例外、不中斷後續排程。
  */
 
@@ -21,6 +25,18 @@ import type { AvalonAgent, SelfPlayResult } from './types';
 import { isSupabaseReady } from '../services/supabase';
 import { isFirebaseAdminReady } from '../services/firebase';
 import { isLearningCorpusGitHubConfigured } from '../services/aiLearningCorpus';
+import {
+  collectGarbageIfExposed,
+  getForcedGcStats,
+  HEAP_GC_AFTER_CHECKS,
+  heapUsedPct,
+  isGcExposed,
+  parseHeapPct,
+  readHeapStats,
+  requestForcedGc,
+  sanitizeHeapPct,
+  type HeapStats,
+} from '../services/heapPressure';
 import {
   DEFAULT_KNIGHT_ID,
   KNIGHT_MIX_ID,
@@ -125,6 +141,8 @@ export interface SelfPlaySchedulerOptions {
   backoffMaxMs?: number;
   /** RSS 記憶體保護上限 MB（預設 380MB，低於 Render 512MB）。 */
   maxRssMb?: number;
+  /** V8 heap 用量占 heap 上限的百分比門檻（預設 70）。程式裡給的：大於 0、最多 100 才收，其他當成沒給；環境變數 `SELFPLAY_MAX_HEAP_PCT` 只收 30–95。 */
+  maxHeapPct?: number;
   /** 每小時最多寫入幾局（預設 60）。 */
   maxGamesPerHour?: number;
   /** 每日最多寫入幾局（預設 600）。 */
@@ -135,6 +153,10 @@ export interface SelfPlaySchedulerOptions {
   getActiveHumanRooms?: () => number;
   /** 注入 RSS 記憶體查詢（bytes）。 */
   getRssBytes?: () => number;
+  /** 注入 V8 heap 用量與上限查詢（bytes）。 */
+  getHeapStats?: () => HeapStats;
+  /** 注入「叫一次完整回收」（有做回 true）；沒給就用 `global.gc`（Node 沒開 `--expose-gc` 就什麼都不做）。 */
+  collectGarbage?: () => boolean;
   /** 注入儲存就緒檢查。 */
   isStorageReady?: () => boolean;
   /** 注入單局執行函式（測試用）。 */
@@ -158,6 +180,8 @@ export interface SelfPlayStatus {
   totalGamesPersisted: number;
   yieldCount: number;
   memoryPauses: number;
+  /** 連續幾次因為記憶體（RSS 或 V8 heap）沒開局；沒超標、或中間有一次是因為別的原因沒開局（儲存還沒好、有真人在線）就歸零。一直往上加 = 卡在門檻上。 */
+  consecutiveMemoryPauses: number;
   consecutiveWriteFailures: number;
   nextRunAt: number | null;
   quota: {
@@ -169,6 +193,17 @@ export interface SelfPlayStatus {
   memory: {
     rssMb: number;
     maxRssMb: number;
+    heapUsedMb: number;
+    heapLimitMb: number;
+    maxHeapPct: number;
+    /** 這個 Node 有沒有開 `--expose-gc`（沒開 = heap 卡在門檻上時沒辦法自己叫回收）。 */
+    gcExposed: boolean;
+    /** 開機以來叫了幾次完整回收（整個程序，含「我的 AI 打 10 局」叫的）。 */
+    forcedGcRuns: number;
+    /** 開機以來因為冷卻時間內已經叫過而沒叫的次數。 */
+    forcedGcSkippedCooldown: number;
+    /** 開機以來因為有真人在打而沒叫的次數（只有「我的 AI 打 10 局」會遇到）。 */
+    forcedGcSkippedHumans: number;
   };
 }
 
@@ -206,11 +241,14 @@ export class SelfPlaySchedulerController {
   private readonly backoffBaseMs: number;
   private readonly backoffMaxMs: number;
   private readonly maxRssMb: number;
+  private readonly maxHeapPct: number;
   private readonly maxGamesPerHour: number;
   private readonly maxGamesPerDay: number;
   private readonly now: () => number;
   private activeHumanRoomsFn: () => number;
   private readonly getRssBytes: () => number;
+  private readonly getHeapStats: () => HeapStats;
+  private readonly collectGarbage: () => boolean;
   private readonly isStorageReady: () => boolean;
   private readonly runSingleGame: (
     lineup: SelfPlayLineup,
@@ -226,6 +264,7 @@ export class SelfPlaySchedulerController {
   private totalGamesPersisted = 0;
   private yieldCount = 0;
   private memoryPauses = 0;
+  private consecutiveMemoryPauses = 0;
   private consecutiveWriteFailures = 0;
   private pausedReason: SelfPlayPauseReason = null;
   private nextRunAt: number | null = null;
@@ -243,11 +282,14 @@ export class SelfPlaySchedulerController {
     this.backoffBaseMs = opts.backoffBaseMs ?? parseIntEnv(process.env.SELFPLAY_BACKOFF_BASE_MS, 15_000, 100, 600_000);
     this.backoffMaxMs = opts.backoffMaxMs ?? parseIntEnv(process.env.SELFPLAY_BACKOFF_MAX_MS, 10 * 60 * 1000, 1000, 3_600_000);
     this.maxRssMb = opts.maxRssMb ?? parseIntEnv(process.env.SELFPLAY_MAX_RSS_MB, 380, 128, 4096);
+    this.maxHeapPct = sanitizeHeapPct(opts.maxHeapPct, parseHeapPct(process.env.SELFPLAY_MAX_HEAP_PCT));
     this.maxGamesPerHour = opts.maxGamesPerHour ?? parseIntEnv(process.env.SELFPLAY_MAX_GAMES_PER_HOUR, 60, 1, 5000);
     this.maxGamesPerDay = opts.maxGamesPerDay ?? parseIntEnv(process.env.SELFPLAY_MAX_GAMES_PER_DAY, 600, 1, 50_000);
     this.now = opts.now ?? Date.now;
     this.activeHumanRoomsFn = opts.getActiveHumanRooms ?? (() => 0);
     this.getRssBytes = opts.getRssBytes ?? (() => process.memoryUsage().rss);
+    this.getHeapStats = opts.getHeapStats ?? readHeapStats;
+    this.collectGarbage = opts.collectGarbage ?? collectGarbageIfExposed;
     this.isStorageReady = opts.isStorageReady ?? defaultStorageReady;
     this.yieldLoop = opts.yieldLoop ?? defaultYieldLoop;
     this.runSingleGame = opts.runSingleGame ?? (async (lineup, _config, runOpts) => {
@@ -266,19 +308,41 @@ export class SelfPlaySchedulerController {
 
   /** 檢查目前是否允許啟動新的一局；不允許則回傳暫停原因與建議下次重試延遲。 */
   public checkGuard(): { allowed: true } | { allowed: false; reason: Exclude<SelfPlayPauseReason, null>; retryMs: number } {
+    // 儲存還沒好、有真人在線：這兩種沒量記憶體就停，「連續幾次因為記憶體沒開局」從頭算。
+    // 不歸零的話，真人打了一小時走掉之後第一次看就會直接叫完整回收，沒給 V8 自己回收的那兩次機會。
     if (!this.isStorageReady()) {
+      this.consecutiveMemoryPauses = 0;
       return { allowed: false, reason: 'storage_unavailable', retryMs: this.quotaRetryMs };
     }
     const activeHumans = this.activeHumanRoomsFn();
     if (activeHumans > 0) {
       this.yieldCount += 1;
+      this.consecutiveMemoryPauses = 0;
       return { allowed: false, reason: 'human_rooms_active', retryMs: this.yieldRetryMs };
     }
-    const rssMb = this.getRssBytes() / (1024 * 1024);
-    if (rssMb >= this.maxRssMb) {
+    // RSS 和 V8 heap 兩個都量，任一個超過就停。heap 上限比 RSS 上限低的機器上，只有 heap 這一條擋得到 heap out of memory。
+    let rssMb = this.getRssBytes() / (1024 * 1024);
+    let heapPct = heapUsedPct(this.getHeapStats());
+    const over = (): boolean => rssMb >= this.maxRssMb || heapPct >= this.maxHeapPct;
+    // used_heap_size 含還沒回收的垃圾，V8 閒著不一定會自己回收（實測見 services/heapPressure.ts）；那些垃圾也算在 RSS 裡。
+    // 已經連續停了幾次還是超過（不管是 RSS 還是 heap 超過）：叫得到完整回收就叫一次、兩個都再量一次；
+    // 叫不到、或冷卻時間內（整個程序 5 分鐘一次，跟「我的 AI 打 10 局」共用）已經叫過，就照舊停著
+    // （看得到 consecutiveMemoryPauses 一直加）。完整回收會卡住事件迴圈：走到這裡時上面已經確認沒有真人在線。
+    if (
+      over() &&
+      this.consecutiveMemoryPauses >= HEAP_GC_AFTER_CHECKS &&
+      requestForcedGc({ collect: this.collectGarbage, now: this.now }) === 'ran'
+    ) {
+      rssMb = this.getRssBytes() / (1024 * 1024);
+      heapPct = heapUsedPct(this.getHeapStats());
+    }
+    if (over()) {
       this.memoryPauses += 1;
+      this.consecutiveMemoryPauses += 1;
       return { allowed: false, reason: 'memory_limit', retryMs: this.memoryCooldownMs };
     }
+    // RSS、heap 都沒超標：歸零。
+    this.consecutiveMemoryPauses = 0;
     const t = this.now();
     this.pruneStamps(t);
     if (this.persistedStamps.length >= this.maxGamesPerDay) {
@@ -334,6 +398,7 @@ export class SelfPlaySchedulerController {
     let evilWins = 0;
     let totalRounds = 0;
     let nextDelayMs = this.batchCooldownMs;
+    const batchStartedAt = this.now();
 
     try {
       for (let i = 0; i < this.gamesPerBatch; i++) {
@@ -412,6 +477,17 @@ export class SelfPlaySchedulerController {
       this.batchRunning = false;
     }
 
+    // 把每小時配額平均分散：這一批落盤幾局，下一批就至少等「幾局 × (1 小時 / 每小時配額)」。
+    // 不這樣做的話，開機後十幾分鐘就把整小時的量跑完，一小時後視窗滑開又是一波。
+    // 只當「最少要等多久」，而且從這一批開打的時間算起（打的時間不另外加上去，不然實際局數會比配額少一截）。
+    // 真人房讓路、寫入失敗退避不套用：那兩種各有自己的重試時間，拉長會讓真人走了還久久不恢復，也會跟退避 log 的數字對不上。
+    const endReason = this.pausedReason as SelfPlayPauseReason;
+    if (gamesPersisted > 0 && endReason !== 'human_rooms_active' && endReason !== 'write_backoff') {
+      const paceMs = Math.ceil((gamesPersisted * HOUR_MS) / this.maxGamesPerHour);
+      const elapsedMs = Math.max(0, this.now() - batchStartedAt);
+      nextDelayMs = Math.max(nextDelayMs, paceMs - elapsedMs);
+    }
+
     return { gamesRun, gamesPersisted, pausedReason: this.pausedReason, nextDelayMs };
   }
 
@@ -444,6 +520,9 @@ export class SelfPlaySchedulerController {
     this.pruneStamps(t);
     const gamesLastHour = this.persistedStamps.filter((s) => t - s < HOUR_MS).length;
     const rssMb = Math.round((this.getRssBytes() / (1024 * 1024)) * 10) / 10;
+    const heap = this.getHeapStats();
+    const forcedGc = getForcedGcStats();
+    const toMb = (bytes: number): number => Math.round((bytes / (1024 * 1024)) * 10) / 10;
     return {
       enabled: this.running,
       continuous: true,
@@ -455,6 +534,7 @@ export class SelfPlaySchedulerController {
       totalGamesPersisted: this.totalGamesPersisted,
       yieldCount: this.yieldCount,
       memoryPauses: this.memoryPauses,
+      consecutiveMemoryPauses: this.consecutiveMemoryPauses,
       consecutiveWriteFailures: this.consecutiveWriteFailures,
       nextRunAt: this.nextRunAt,
       quota: {
@@ -466,6 +546,13 @@ export class SelfPlaySchedulerController {
       memory: {
         rssMb,
         maxRssMb: this.maxRssMb,
+        heapUsedMb: toMb(heap.usedBytes),
+        heapLimitMb: toMb(heap.limitBytes),
+        maxHeapPct: this.maxHeapPct,
+        gcExposed: isGcExposed(),
+        forcedGcRuns: forcedGc.runs,
+        forcedGcSkippedCooldown: forcedGc.skippedCooldown,
+        forcedGcSkippedHumans: forcedGc.skippedHumans,
       },
     };
   }
@@ -502,7 +589,8 @@ export function startSelfPlayScheduler(): void {
   defaultScheduler.start();
   const st = defaultScheduler.getStatus();
   console.log(
-    `[SelfPlay] Continuous scheduler started — quota ${st.quota.maxGamesPerHour}/hr, ${st.quota.maxGamesPerDay}/day, maxRss ${st.memory.maxRssMb}MB`,
+    `[SelfPlay] Continuous scheduler started — quota ${st.quota.maxGamesPerHour}/hr, ${st.quota.maxGamesPerDay}/day, maxRss ${st.memory.maxRssMb}MB, ` +
+    `heap ${st.memory.heapUsedMb}/${st.memory.heapLimitMb}MB, heap guard ${st.memory.maxHeapPct}%`,
   );
 }
 
