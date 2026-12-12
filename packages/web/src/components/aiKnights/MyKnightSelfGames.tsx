@@ -93,8 +93,9 @@ export default function MyKnightSelfGames(): JSX.Element {
       const res = await startMyKnightSelfGames(token);
       setStatus(res.status);
       // 開始打了：照新的狀態接著每 4 秒讀（輪詢只在每次讀完時排下一次）。
+      // 不另外開計時器：直接重讀一次，之後由讀取那一段自己排（同一時間只有一個讀取、一個計時器）。
       activeRef.current = res.status.state === 'running' || res.status.state === 'queued' || (res.status.branchesRunning ?? 0) > 0;
-      if (activeRef.current) window.setTimeout(reload, 4000);
+      if (activeRef.current) reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : '沒有開始');
       reload();
@@ -285,17 +286,29 @@ function SelfGameDetail({ gameId, onBack, onChanged }: { gameId: string; onBack:
   const reload = useCallback((): void => setReloads((n) => n + 1), []);
 
   // 分支還在排隊或打（或剛排進去、還沒讀到）：這一次讀完（成功或失敗）之後隔 4 秒再讀，直到成功讀到沒有分支在打。
+  // 還沒成功讀到過（剛打開）時讀失敗也會再試。改步驟、按看完了之後，在那之前送出的讀取結果不用（不蓋掉剛存的）。
   const pollRef = useRef(false);
+  const loadedRef = useRef(false);
+  const firstFailsRef = useRef(0);
+  const writesRef = useRef(0);
   const onQueued = useCallback((): void => { pollRef.current = true; reload(); }, [reload]);
   useEffect(() => {
     const token = getStoredToken();
     if (!token) return undefined;
     let alive = true;
     let timer: number | undefined;
-    const next = (): void => { if (alive && pollRef.current) timer = window.setTimeout(reload, 4000); };
+    const writesAtStart = writesRef.current;
+    // 剛打開就讀失敗：最多再試 5 次（找不到這一局之類的不會一直試）。
+    const next = (): void => { if (alive && (pollRef.current || (!loadedRef.current && firstFailsRef.current <= 5))) timer = window.setTimeout(reload, 4000); };
     fetchMyKnightSelfGame(token, gameId)
       .then((v) => {
         if (!alive) return;
+        if (writesRef.current !== writesAtStart) {
+          // 讀的時候剛好存了東西：這份是舊的，丟掉、馬上再讀一次。
+          reload();
+          return;
+        }
+        loadedRef.current = true;
         setView(v);
         setError(null);
         pollRef.current = v.myKnight.branchJobs.length > 0;
@@ -304,6 +317,7 @@ function SelfGameDetail({ gameId, onBack, onChanged }: { gameId: string; onBack:
       .catch((err: unknown) => {
         if (!alive) return;
         setError(err instanceof Error ? err.message : '讀取失敗');
+        if (!loadedRef.current) firstFailsRef.current++;
         next();
       });
     return (): void => { alive = false; window.clearTimeout(timer); };
@@ -314,6 +328,7 @@ function SelfGameDetail({ gameId, onBack, onChanged }: { gameId: string; onBack:
   const sheet = useMemo(() => (current ? scoresheetRoom(current.trace) : null), [current]);
 
   const onMarked = useCallback((line: number, key: string, mark: SelfReviewMark | null): void => {
+    writesRef.current++;
     setView((v) => {
       if (!v) return v;
       const apply = (r: Record<string, SelfReviewMark>): Record<string, SelfReviewMark> => {
@@ -334,6 +349,7 @@ function SelfGameDetail({ gameId, onBack, onChanged }: { gameId: string; onBack:
     setError(null);
     try {
       const res = await markMyKnightSelfViewed(token, gameId, current.id || undefined);
+      writesRef.current++;
       setView((v) => {
         if (!v) return v;
         if (current.id === 0) return { ...v, myKnight: { ...v.myKnight, viewedAt: res.viewedAt, unviewed: res.unviewed } };
