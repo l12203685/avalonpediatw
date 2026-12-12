@@ -878,6 +878,62 @@ describe('Knight claims auto-approve (owner 2026-12-12: approve by default, adju
       }
     });
 
+    it('revoke, then admin re-approval: an unseen duplicate auto-approval is revoked and its old tweaks stay cleared', () => {
+      const aSide = state(
+        {
+          c1: claim('c1', 'uid-a', 'Re', 'rejected', T(5), 'admin@example.com', { rev: 2 }),
+          c3: claim('c3', 'uid-a', 'Re', 'approved', T(7), 'admin@example.com', { rev: 1 }),
+        },
+        { re: knight('Re', 'uid-a', T(7), { claimId: 'c3' }) },
+      );
+      const staleB = state(
+        { c1: claim('c1', 'uid-a', 'Re', 'approved', T(1), 'auto', { rev: 1 }), c2: claim('c2', 'uid-a', 'Re', 'approved', T(2), 'auto', { rev: 1 }) },
+        { re: knight('Re', 'uid-a', T(9), { claimId: 'c2', adjust: { schema: 1, overrides: { redNormalVote: 0.6 } } }) },
+      );
+      for (const m of both(aSide, staleB)) {
+        expect(m.knights.re.ownerUid).toBe('uid-a');
+        expect(m.knights.re.claimId).toBe('c3');
+        expect(m.knights.re.adjust).toEqual({ schema: 1 });
+        expect(m.claims.c2.status).toBe('rejected');
+        expect(m.claims.c2.reviewedBy).toBe('admin@example.com');
+        expect(m.claims.c3.status).toBe('approved');
+      }
+    });
+
+    it('voiding a duplicate copies one rejection deterministically, whichever side is merged first', () => {
+      const one = state({ r1: claim('r1', 'uid-a', 'Two', 'rejected', T(4), 'admin1@example.com', { rev: 1 }) }, {});
+      const two = state(
+        { r2: claim('r2', 'uid-a', 'Two', 'rejected', T(3), 'admin2@example.com', { rev: 1 }), d: claim('d', 'uid-a', 'Two', 'approved', T(1), 'auto', { rev: 1 }) },
+        { two: knight('Two', 'uid-a', T(1), { claimId: 'd' }) },
+      );
+      const [m1, m2] = both(one, two);
+      expect(m1.claims.d).toEqual(m2.claims.d);
+      expect(m1.claims.d.status).toBe('rejected');
+      expect(m1.claims.d.reviewedBy).toBe('admin2@example.com');
+      expect(m1.knights.two).toEqual(m2.knights.two);
+      // A legacy rejection without a reviewer does not leave 'auto' on the voided claim.
+      const legacy = state({ r: { ...claim('r', 'uid-b', 'Leg', 'rejected', T(2)), reviewedBy: undefined, reviewedAt: undefined } }, {});
+      const dupe = state({ e: claim('e', 'uid-b', 'Leg', 'approved', T(1)) }, { leg: knight('Leg', 'uid-b', T(1), { claimId: 'e' }) });
+      for (const m of both(legacy, dupe)) {
+        expect(m.claims.e.status).toBe('rejected');
+        expect(m.claims.e.reviewedBy).toBeUndefined();
+        expect(m.knights.leg.ownerUid).toBe('');
+      }
+    });
+
+    it('merging plain JSON objects never reads prototype keys for IDs like __proto__ or constructor', () => {
+      for (const id of ['__proto__', 'constructor', 'toString']) {
+        const withTomb = JSON.parse(`{"version":1,"updatedAt":"${T(1)}","claims":{},"knights":{"${id}":{"playerId":"${id}","knightId":null,"ownerUid":"","adjust":{"schema":1},"updatedAt":"${T(1)}","history":[]}}}`);
+        const empty = JSON.parse(`{"version":1,"updatedAt":"${T(0)}","claims":{},"knights":{}}`);
+        for (const m of both(withTomb, empty)) {
+          expect(Object.prototype.hasOwnProperty.call(m.knights, id)).toBe(true);
+          expect(m.knights[id].playerId).toBe(id);
+          expect(m.knights[id].ownerUid).toBe('');
+          expect(Object.keys(m.knights)).toEqual([id]);
+        }
+      }
+    });
+
     it('player IDs such as __proto__ and constructor are stored, persisted and merged like any other ID', async () => {
       const backend = new MemoryPlayerKnightsBackend();
       const store = new PlayerKnightsStore(backend, quietLogger(), { autoApprove: true });

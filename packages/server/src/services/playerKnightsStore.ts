@@ -572,16 +572,29 @@ const isAutoApproved = (c: PlayerIdClaim): boolean => c.status === 'approved' &&
 const approvedAtOf = (c: PlayerIdClaim): string => c.reviewedAt ?? c.createdAt;
 
 /**
- * 一個帳號在一個 ID 上的地位（只看合併後的認領）：
- *   3 = 站長核准過；-1 = 被退回／撤銷過（同一個帳號在這個 ID 上的自動核准全部作廢）；
- *   2 = 自動核准；-1 = 只剩 pending；1 = 沒有任何認領的舊資料（只出現在騎士紀錄上）。
+ * 一個帳號在一個 ID 上的地位（只看合併後的認領；被退回／撤銷過的帳號在這個 ID 上的自動核准已先作廢）：
+ *   3 = 站長核准；2 = 自動核准；-1 = 只剩 pending／被退回；1 = 沒有任何認領的舊資料（只出現在騎士紀錄上）。
  */
 function standingOf(claims: readonly PlayerIdClaim[], uid: string): number {
   const mine = claims.filter((c) => c.uid === uid);
   if (mine.some(isAdminApproved)) return 3;
-  if (mine.some((c) => c.status === 'rejected')) return -1;
   if (mine.some(isAutoApproved)) return 2;
   return mine.length > 0 ? -1 : 1;
+}
+
+/** 只讀物件自己的鍵（呼叫端傳進來的可能是一般物件，`__proto__` 之類的鍵不能讀到原型）。 */
+function own<T>(map: Record<string, T>, key: string): T | undefined {
+  return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
+}
+
+/** 依 (時間, id) 排序，同時間也有固定順序（合併結果跟兩份的先後無關）。 */
+function byTimeThenId(time: (c: PlayerIdClaim) => string): (a: PlayerIdClaim, b: PlayerIdClaim) => number {
+  return (a, b) => {
+    const ta = time(a);
+    const tb = time(b);
+    if (ta !== tb) return ta < tb ? -1 : 1;
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  };
 }
 
 function earliest(times: string[]): string {
@@ -605,7 +618,7 @@ function demoteToPending(s: PlayerKnightsState, c: PlayerIdClaim, now: string): 
  *   2. 每一個 ID 的擁有者只從合併後的認領推出來（`standingOf`）：站長核准 > 自動核准（最早的先得）> 沒有認領的舊資料；
  *      被退回／撤銷過的帳號在這個 ID 上的自動核准全部作廢（撤銷套用到這個帳號＋ID 的所有核准）。
  *   3. 騎士紀錄只留綁在擁有者「目前仍核准」的那筆認領上的；綁在已撤銷認領上的舊紀錄（含調整、練習層）不會被帶回來。
- *   4. 自動核准但沒拿到 ID 的認領：帳號被撤銷過的 → 一起撤銷；其他 → 改回 pending 給站長。
+ *   4. 自動核准但沒拿到 ID 的認領 → 改回 pending 給站長。
  *   5. 一個帳號只留一個 ID：留站長核准的（或沒有認領的舊資料），否則留最早自動核准的；其他 ID 的自動核准全部改回 pending。
  */
 export function mergePlayerKnightsStates(base: PlayerKnightsState, mine: PlayerKnightsState): PlayerKnightsState {
@@ -633,8 +646,25 @@ export function mergePlayerKnightsStates(base: PlayerKnightsState, mine: PlayerK
 
   const ownerStanding = new Map<string, number>();
   for (const key of keys) {
-    const claims = claimsByKey.get(key) ?? [];
-    const records = [base.knights[key], mine.knights[key]].filter((k): k is PlayerKnightRecord => !!k);
+    // 撤銷套用到這個帳號＋ID 的所有核准：被退回／撤銷過的帳號在這個 ID 上的自動核准一律作廢
+    //（直接核准本來就不會給被退回過的帳號，所以這些只會是另一台還沒看到撤銷時留下的）。
+    for (const c of claimsByKey.get(key) ?? []) {
+      if (!isAutoApproved(c)) continue;
+      const rejection = (claimsByKey.get(key) ?? [])
+        .filter((r) => r.uid === c.uid && r.status === 'rejected')
+        .sort(byTimeThenId((r) => r.reviewedAt ?? ''))[0];
+      if (!rejection) continue;
+      const voided: PlayerIdClaim = { ...c, status: 'rejected', rev: nextRev(c) };
+      delete voided.reviewedAt;
+      delete voided.reviewedBy;
+      delete voided.reviewReason;
+      if (rejection.reviewedAt) voided.reviewedAt = rejection.reviewedAt;
+      if (rejection.reviewedBy) voided.reviewedBy = rejection.reviewedBy;
+      if (rejection.reviewReason) voided.reviewReason = rejection.reviewReason;
+      out.claims[c.id] = voided;
+    }
+    const claims = (claimsByKey.get(key) ?? []).map((c) => out.claims[c.id]);
+    const records = [own(base.knights, key), own(mine.knights, key)].filter((k): k is PlayerKnightRecord => !!k);
     // 擁有者：地位最高的帳號；同地位時站長核准／自動核准看誰先核准，舊資料看紀錄較新的，最後照帳號排序。
     const uids = new Set<string>([...claims.filter((c) => c.status === 'approved').map((c) => c.uid), ...records.map((k) => k.ownerUid).filter(Boolean)]);
     /** 同地位時誰先：站長核准／自動核准 = 最早核准的；舊資料 = 紀錄較新的。回傳負數 = a 先。 */
@@ -680,7 +710,7 @@ export function mergePlayerKnightsStates(base: PlayerKnightsState, mine: PlayerK
       // 擁有者沒有有效的紀錄（例如重新核准以後只剩被撤銷前的舊紀錄）→ 從空白開始。
       const bound = claims
         .filter((c) => c.uid === owner && c.status === 'approved')
-        .sort((a, b) => claimStateRank(b) - claimStateRank(a) || (approvedAtOf(a) < approvedAtOf(b) ? -1 : 1))[0];
+        .sort((a, b) => claimStateRank(b) - claimStateRank(a) || byTimeThenId(approvedAtOf)(a, b))[0];
       out.knights[key] = {
         playerId: bound?.playerId ?? pick?.playerId ?? key,
         knightId: bound?.knightId ?? pick?.knightId ?? null,
@@ -694,22 +724,9 @@ export function mergePlayerKnightsStates(base: PlayerKnightsState, mine: PlayerK
       out.knights[key] = recordRank(pick) === 0 ? tombstone(pick, pick.updatedAt) : pick;
     }
 
-    // 自動核准但沒拿到這個 ID 的：被撤銷過的帳號 → 一起撤銷；其他 → 改回 pending 給站長。
+    // 自動核准但沒拿到這個 ID 的 → 改回 pending 給站長。
     for (const c of claims) {
-      if (!isAutoApproved(c) || c.uid === owner) continue;
-      const rejection = claims.find((r) => r.uid === c.uid && r.status === 'rejected');
-      if (rejection && !claims.some((r) => r.uid === c.uid && isAdminApproved(r))) {
-        out.claims[c.id] = {
-          ...c,
-          status: 'rejected',
-          ...(rejection.reviewedAt ? { reviewedAt: rejection.reviewedAt } : {}),
-          ...(rejection.reviewedBy ? { reviewedBy: rejection.reviewedBy } : {}),
-          ...(rejection.reviewReason ? { reviewReason: rejection.reviewReason } : {}),
-          rev: nextRev(c),
-        };
-      } else {
-        demoteToPending(out, c, now);
-      }
+      if (isAutoApproved(c) && c.uid !== owner) demoteToPending(out, c, now);
     }
   }
 
