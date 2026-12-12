@@ -62,6 +62,9 @@ rows = []
 for name in BOTH:
     r = rounds[name]
     path = r['file']
+    if path not in SRC:
+        # 盤點（inventory.json）是刪檔之前的快照；已經刪掉的模組（#473）沒有東西可比，略過。
+        continue
     t = SRC[path]
     exports = sorted(set(re.findall(r'export\s+(?:async\s+)?(?:function|const|class|type|interface|enum)\s+([A-Za-z0-9_]+)', t)))
     ext = {}
