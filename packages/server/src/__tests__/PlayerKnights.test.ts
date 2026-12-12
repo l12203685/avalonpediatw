@@ -1052,6 +1052,26 @@ describe('Knight claims auto-approve (owner 2026-12-12: approve by default, adju
       expect(restarted.getKnightByPlayerId('Both')?.ownerUid).toBe('uid-b');
     });
 
+    it('a claim left pending by the startup pass because of a conflict stays for the admin after the other side is rejected and the server restarts', async () => {
+      const backend = new MemoryPlayerKnightsBackend();
+      const manual = new PlayerKnightsStore(backend, quietLogger(), { autoApprove: false });
+      const a = await manual.submitClaim({ uid: 'uid-a', displayName: 'a', playerId: 'Shared', knightId: null });
+      const b = await manual.submitClaim({ uid: 'uid-b', displayName: 'b', playerId: 'Shared', knightId: null });
+      if (!a.ok || !b.ok) throw new Error('submit failed');
+      const first = new PlayerKnightsStore(backend, quietLogger(), { autoApprove: true });
+      await first.ready();
+      expect(first.getAllClaims().find((c) => c.id === a.data.id)?.status).toBe('pending');
+      expect(first.getAllClaims().find((c) => c.id === b.data.id)?.status).toBe('pending');
+      expect((await first.reviewClaim({ claimId: a.data.id, decision: 'rejected', adminEmail: 'admin@example.com' })).ok).toBe(true);
+      const restarted = new PlayerKnightsStore(backend, quietLogger(), { autoApprove: true });
+      await restarted.ready();
+      expect(restarted.getAllClaims().find((c) => c.id === b.data.id)?.status).toBe('pending');
+      expect(restarted.getKnightByPlayerId('Shared')).toBeNull();
+      // The admin can still approve it.
+      expect((await restarted.reviewClaim({ claimId: b.data.id, decision: 'approved', adminEmail: 'admin@example.com' })).ok).toBe(true);
+      expect(restarted.getKnightByPlayerId('Shared')?.ownerUid).toBe('uid-b');
+    });
+
     it('startup migration resolves the official knight like a manual approval', async () => {
       const backend = new MemoryPlayerKnightsBackend();
       const manual = new PlayerKnightsStore(backend, quietLogger(), { autoApprove: false });

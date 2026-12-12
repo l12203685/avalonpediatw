@@ -1124,27 +1124,37 @@ export class PlayerKnightsStore {
     const approved: PlayerIdClaim[] = [];
     const approvedKeys = new Set<string>();
     const approvedUids = new Set<string>();
+    // 因為衝突沒核准的也標記起來（跟送出時就有衝突的一樣），站長只退回另一方再重開機也不會被直接核准。
+    const contested: PlayerIdClaim[] = [];
     for (const c of pending) {
       const key = normalizePlayerIdKey(c.playerId);
       if (!validatePlayerId(c.playerId).ok) continue;
       if (c.demotedAt) continue; // 合併時因為衝突改回 pending 的，留給站長
-      if ((pendingIdsByUid.get(c.uid)?.size ?? 0) !== 1) continue;
-      if (approvedKeys.has(key) || approvedUids.has(c.uid)) continue;
-      if (!this.autoApprovable(c)) continue;
+      if (
+        (pendingIdsByUid.get(c.uid)?.size ?? 0) !== 1
+        || approvedKeys.has(key) || approvedUids.has(c.uid)
+        || !this.autoApprovable(c)
+      ) {
+        contested.push(c);
+        continue;
+      }
       approved.push(c);
       approvedKeys.add(key);
       approvedUids.add(c.uid);
     }
-    if (approved.length === 0) return;
+    if (approved.length === 0 && contested.length === 0) return;
     await this.mutate((s) => {
       for (const c of approved) {
         s.claims[c.id] = { ...c, status: 'approved', reviewedAt: now, reviewedBy: AUTO_REVIEWER, rev: nextRev(c) };
         const knightId = c.knightId ?? this.resolveKnightId?.(c.playerId) ?? s.knights[normalizePlayerIdKey(c.playerId)]?.knightId ?? null;
         PlayerKnightsStore.bindKnight(s, c, knightId, now);
       }
+      for (const c of contested) {
+        s.claims[c.id] = { ...c, demotedAt: now, rev: nextRev(c) };
+      }
       s.updatedAt = now;
     });
-    this.logger.info?.(`auto-approved ${approved.length} pending claim(s)`);
+    if (approved.length > 0) this.logger.info?.(`auto-approved ${approved.length} pending claim(s)`);
   }
 
   /** 玩家送出「這個 ID 是我」認領申請（預設沒有衝突就直接核准；有衝突或關掉直接核准時進入 pending，等站長核准）。 */
