@@ -3376,7 +3376,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   ownViewScope: 0,
   ownViewKeep: 0,
   ownViewRounds: 0,
-  // 2026-12-11 Edward「想法思維邏輯要先對」：忠臣視角三題（Spot 2、Spot 3、第 53 回合 Q1）都過 → 預設開忠臣（挑隊、投票）；派西（位元 4）會把派西校正 Spot 2 的隊從 579 換成 159，派西交給派西自己的讀法，不開。
+  // 2026-12-11 Edward「想法思維邏輯要先對」：忠臣視角 Spot 2、Spot 3 過；第 53 回合 Q1 比關掉好很多、但第八輪仍差一條（3 高過 0，docs/ai/LOYAL_VIEW.md §11，等 Edward）→ 預設開忠臣（挑隊、投票）；派西（位元 4）會把派西校正 Spot 2 的隊從 579 換成 159，派西交給派西自己的讀法，不開。
   loyalFlowView: 3,
   beliefThumbNoStain: false,
   percivalThumbRead: 0,

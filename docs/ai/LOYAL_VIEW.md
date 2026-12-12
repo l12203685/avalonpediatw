@@ -568,3 +568,9 @@ Edward 的結論是「23 至少一壞」，沒有說 3 比 0 不可疑；這一�
 
 - 關掉＝逐位元一樣：自我對打 20 局（種子 777）`loyalFlowView=0`：這一版 vs 合併 commit（c93d184d8）20／20 相同；這一版 vs origin/main 預設 20／20 相同。
 - 測試：22 個測試檔 400／400 過（`loyalFlowView.test.ts` 37，含第八輪 4 個）。`tsc --noEmit` exit 0；eslint 改到的檔 0 error（1 個 main 本來就有的 warning：`BayesBelief.ts` 的 `blend`）。
+
+### 第八輪複查（Gemini approved、Codex issues；2026-12-12）
+- Gemini Low：三處過時註解（`AgentTuning.ts` 說三題都過、`loyalFlowView.ts` `LOYAL_FLOW_VIEW` 說過了三題、`BayesBelief.ts` 寫成 `loyalFlowSeatApplies`）→ 改正（只改註解）。
+- Codex Medium（A 自己不在 A 的隊上、B 帶了 A 和下一任隊長，例如 469／270／145）：**沒改**。重疊算 A 本人是第七輪以前就有的延伸定義（`kept.length > 0 || vb.team.includes(A)`：帶回 A 這個人＝信 A 的資訊）；145 除了下一任隊長 4 還帶了隊長 1，不是「只帶回下一任隊長」。要不要改成只看兩隊的交集，留給 Edward。
+- Codex Low（`blendKey` 關掉時也改了快取鍵）：這個 PR 第一輪就有、刻意的修正（`LeadBlendCacheKey.test.ts`）；同一份觀察換 `proposalTemper` 時 main 會拿錯快取，這裡不會——「關掉＝逐位元一樣」指的是一般對局（20／20），不是這個快取 bug。
+- Codex Low（Q1 只驗總結果）：`loyalFlowView.test.ts` 的 Q1 測試已經逐條驗（三條過、一條不過）。

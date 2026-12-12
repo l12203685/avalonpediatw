@@ -80,7 +80,7 @@ export const LOYAL_FLOW_LOGIC: LoyalFlowStrengths = {
   extend: 0.6, extendLeader: 0.3, extendReject: 0.3, contra: 0.7, contraPick: 0.5,
 };
 
-/** 現在用的強度：= `LOYAL_FLOW_LOGIC`（Edward 的邏輯值就過了三題 Edward 的排序，沒有再調；`docs/ai/LOYAL_VIEW.md`）。 */
+/** 現在用的強度：= `LOYAL_FLOW_LOGIC`（Edward 的邏輯值，沒有為了過題目再調；Spot 2、Spot 3 過，第 53 回合 Q1 第八輪仍差一條：`docs/ai/LOYAL_VIEW.md` §11）。 */
 export const LOYAL_FLOW_VIEW: LoyalFlowStrengths = { ...LOYAL_FLOW_LOGIC };
 
 /**

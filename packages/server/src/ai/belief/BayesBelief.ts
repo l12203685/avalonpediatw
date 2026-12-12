@@ -1607,7 +1607,7 @@ export const RETRO_R = 0.23;
 /**
  * 2026-12-11：ownView（自己的先驗雜訊）只在第 1 局當平手時的打破器——開 `loyalFlowView`（沒有位元 8）而 `ownViewRounds` 沒設（0 = 每局）時改成只讀第 1 局：
  * 第 2 局起已經有真的證據（任務、四次以上提議），雜訊（sigma 0.3、R2 權重約 0.95）會蓋過資訊流（Spot 3 把 4、9 拉乾淨）。
- * 這是**開關範圍裡的座位**用的上限（`BayesOptions.ownView.loyalMaxRound`；後驗裡用 `loyalFlowSeatApplies` 判斷）；範圍外（派西沒有位元 4、梅林、紅方、非 10 人局）照 `ownViewRounds`。
+ * 這是**開關範圍裡的座位**用的上限（`BayesOptions.ownView.loyalMaxRound`；後驗裡用 `loyalFlowOwnViewApplies` 判斷）；範圍外（派西沒有位元 4、梅林、紅方、非 10 人局）照 `ownViewRounds`。
  */
 export function ownViewMaxRound(t: Readonly<Partial<AgentTuning>>): number {
   const r = t.ownViewRounds ?? 0;
