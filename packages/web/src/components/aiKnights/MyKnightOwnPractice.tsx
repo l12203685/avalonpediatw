@@ -239,7 +239,7 @@ function OwnCompareDetail({ gameId, onBack }: { gameId: string; onBack: () => vo
           </p>
           <ul className="space-y-2">
             {items.map((it) => (
-              <OwnCompareRow key={it.id} gameId={gameId} item={it} mark={oc.marks[String(it.id)]} onMarked={onMarked} />
+              <OwnCompareRow key={`${oc.at}-${it.id}`} gameId={gameId} rev={oc.at} item={it} mark={oc.marks[String(it.id)]} onMarked={onMarked} />
             ))}
           </ul>
         </>
@@ -250,8 +250,9 @@ function OwnCompareDetail({ gameId, onBack }: { gameId: string; onBack: () => vo
   );
 }
 
-function OwnCompareRow({ gameId, item, mark, onMarked }: {
+function OwnCompareRow({ gameId, rev, item, mark, onMarked }: {
   gameId: string;
+  rev: number;
   item: OwnCompareItem;
   mark: OwnCompareMark | undefined;
   onMarked: (id: number, mark: OwnCompareMark | null) => void;
@@ -267,7 +268,7 @@ function OwnCompareRow({ gameId, item, mark, onMarked }: {
     setSaving(true);
     setMsg(null);
     try {
-      const res = await markOwnCompare(token, gameId, { id: item.id, verdict, ...(verdict === 'me_right' ? { note: note.trim() } : {}) });
+      const res = await markOwnCompare(token, gameId, { id: item.id, verdict, rev, ...(verdict === 'me_right' ? { note: note.trim() } : {}) });
       onMarked(item.id, res.mark);
       setWriting(false);
       setMsg(res.reportSaved === false ? '標記存了，但練習回報目前寫不了。' : null);

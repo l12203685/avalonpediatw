@@ -1209,6 +1209,11 @@ describe('本人練習局對照（ownPractice）', () => {
     expect(res).toMatchObject({ ok: false, code: 'invalid' });
     expect(sink.rows).toHaveLength(0);
     expect((await history.get('PRACTICE-OWN4'))!.record.ownCompare!.marks).toEqual({});
+    // 畫面上那一份對照（rev）跟伺服器上的不一樣（別的分頁重新對照過）→ 不標；一樣 → 標。
+    await history.update('PRACTICE-OWN4', (r) => { r.ownCompare!.items[0] = { ...r.ownCompare!.items[0], ai: '反對', same: false }; });
+    expect(await markOwnCompare('uid-alice', 'PRACTICE-OWN4', { id: 1, verdict: 'ai_right', rev: 2 }, deps)).toMatchObject({ ok: false, code: 'invalid' });
+    expect(await markOwnCompare('uid-alice', 'PRACTICE-OWN4', { id: 1, verdict: 'ai_right', rev: 1 }, deps)).toMatchObject({ ok: true, marked: 1 });
+    expect(sink.rows).toHaveLength(1);
 
     // 對照做完但寫不進去（update 回 false）→ 那一局的對照狀態記 error。
     const failing = Object.create(history) as PracticeHistoryStore;

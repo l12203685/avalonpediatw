@@ -686,7 +686,8 @@ export function fetchOwnCompare(token: string, gameId: string): Promise<OwnCompa
 export function markOwnCompare(
   token: string,
   gameId: string,
-  body: { id: number; verdict: 'ai_right' | 'me_right' | 'clear'; note?: string },
+  /** `rev` = 畫面上那一份對照的時間（`ownCompare.at`）：伺服器那邊重新對照過就不標。 */
+  body: { id: number; verdict: 'ai_right' | 'me_right' | 'clear'; note?: string; rev?: number },
 ): Promise<OwnCompareMarkResponse> {
   return knightFetch<OwnCompareMarkResponse>(`/api/knights/me/own-practice/${encodeURIComponent(gameId)}/mark`, token, {
     method: 'POST',

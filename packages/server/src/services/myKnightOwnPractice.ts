@@ -181,13 +181,14 @@ export type OwnCompareMarkResult =
 export async function markOwnCompare(
   uid: string,
   gameId: string,
-  body: { id?: unknown; verdict?: unknown; note?: unknown },
+  body: { id?: unknown; verdict?: unknown; note?: unknown; rev?: unknown },
   deps: MyKnightSelfDeps = {},
 ): Promise<OwnCompareMarkResult> {
   const id = typeof body.id === 'number' ? body.id : Number(body.id);
   const verdict = body.verdict === 'ai_right' || body.verdict === 'me_right' || body.verdict === 'clear' ? body.verdict : null;
   if (!Number.isInteger(id) || id < 1 || !verdict) return { ok: false, code: 'invalid', error: '要選「AI 說得對」或「我是對的」' };
   const note = sanitizeFlagNote(body.note).slice(0, MY_KNIGHT_NOTE_MAX);
+  const rev = typeof body.rev === 'number' && Number.isFinite(body.rev) ? body.rev : null;
   if (verdict === 'me_right' && !note) return { ok: false, code: 'invalid', error: '請寫下你為什麼是對的' };
   const history = historyOf(deps);
   if (!history) return { ok: false, code: 'unavailable', error: '這台伺服器目前存不了練習局紀錄' };
@@ -205,7 +206,8 @@ export async function markOwnCompare(
     if (!r.ownCompare) return;
     // 讀完到寫入之間可能重新對照過：那一步要還是同一個騎士、同樣的「AI／我」、還是不一樣，才標（回報寫的也是這一步）。
     const cur = r.ownCompare.items.find((i) => i.id === id);
-    if (r.ownCompare.knightId !== rec.ownCompare!.knightId || !cur || cur.same || cur.ai !== item.ai || cur.human !== item.human) {
+    // 網站送了 `rev`（畫面上那一份對照的時間）：伺服器上已經是另一份（別的分頁重新對照過）→ 不標。
+    if ((rev !== null && r.ownCompare.at !== rev) || r.ownCompare.knightId !== rec.ownCompare!.knightId || !cur || cur.same || cur.ai !== item.ai || cur.human !== item.human) {
       stale = true;
       return;
     }
