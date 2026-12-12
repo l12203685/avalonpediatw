@@ -243,7 +243,8 @@ export function exactCopyTeam93(tuning: Readonly<AgentTuning>, obs: PlayerObserv
   const merlin = role === 'merlin';
   const banned = new Set<string>(merlin ? obs.knownEvils : []);
   if (role === 'percival' && round === 1 && (obs.knownWizards ?? []).length === 2) {
-    const keep = percivalR1IncludedThumb(obs);
+    // 姆指派姆指的例外只在 `percivalR1ThumbOnThumb` 開著時（關著：兩根都不帶，和 ForwardAgent 的候選池一致）。
+    const keep = tuning.percivalR1ThumbOnThumb ? percivalR1IncludedThumb(obs) : null;
     for (const id of obs.knownWizards ?? []) if (id !== keep) banned.add(id);
   }
   const clean = cleanOf(merlin ? publicView93(obs) : obs, tuning, failsRequired(obs, round));

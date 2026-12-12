@@ -18,6 +18,7 @@
  *   3. 分數高的優先；同分用「這一題題號＋候選題號」的固定種子排（同一題每次推薦一樣，不同題會換）。
  *   最多 SIMILAR_SPOTS_MAX 題，一局最多一題，不推薦這一局自己；不夠就少列，一題都沒有就不出那一行。
  * 題庫（bank.games）讀進來時已經擋掉紀錄異常和人工清單（sim_bank_exclude.json）的局（bank.ts addEntry），這裡不會推薦到。
+ * 只推薦常客局（tableExperience.ts，Edward 2026-12-10「只挑該局內玩家平均場數 > 30 場的那幾局」；`regulars` 是 null 就不篩）。
  * 推薦那一行只有題號（局號＋位置），不寫角色或任何隱藏資訊（同 #343）。
  */
 
@@ -25,6 +26,7 @@ import type { Role } from '@avalon/shared';
 import { seededRandom } from '../../ai/benchmark/agreement';
 import { lakeSpots, type LakeSpot } from './lakeQuiz';
 import { assassinSeat, exerciseIdOf, isRed, stageDecision, type SimGame } from './scenario';
+import { canPickGame } from './tableExperience';
 
 /** 最多推薦幾題。 */
 export const SIMILAR_SPOTS_MAX = 3;
@@ -171,7 +173,7 @@ export function similarity(a: Situation, b: Situation): number | null {
  * `gi` = 這一題的局（games[] 的索引），不推薦這一局。
  */
 export function similarSpots(
-  bank: { games: readonly SimGame[] },
+  bank: { games: readonly SimGame[]; regulars?: ReadonlySet<number> | null },
   gi: number,
   ref: SpotRef,
   max: number = SIMILAR_SPOTS_MAX,
@@ -181,7 +183,7 @@ export function similarSpots(
   if (!target || max <= 0) return [];
   const scored: { id: string; points: number; tie: number }[] = [];
   bank.games.forEach((g, i) => {
-    if (i === gi || g.id === game.id) return;
+    if (i === gi || g.id === game.id || !canPickGame(bank, i)) return;
     const s = samePositionIn(g, target);
     const points = s ? similarity(target, s) : null;
     if (s && points !== null) scored.push({ id: s.exerciseId, points, tie: 0 });

@@ -23,11 +23,19 @@ function twoFailRound(obs: PlayerObservation): boolean {
  */
 function teamSafe(tuning: Readonly<AgentTuning>, obs: PlayerObservation, team: readonly string[], mode: number): number | null {
   const opts = bayesOptionsOf(tuning);
+  if (teamSafeMinReds(tuning, obs, mode) === 2) return bayesTeamRedsBelow(obs, team, 2, opts);
+  return bayesTeamClean(obs, team, opts);
+}
+
+/**
+ * `teamSafe` 讀的是「隊上沒有紅」（1）還是「隊上不到兩個紅」（2）。`mode` 1 = 關鍵局票（`goodKeyVoteReject`），2 = 乾淨票
+ * （`goodCleanVoteReject`）。白話（explain.ts）引用推動這一票的那件事時用同一個量。
+ */
+export function teamSafeMinReds(tuning: Readonly<AgentTuning>, obs: PlayerObservation, mode: number): 1 | 2 {
   const m = tuning.goodR4TwoFail ?? 0;
   // 3 = mode 1 on half the votes (第 1C 節; hashed per seat, round, attempt and team).
   const on = m === 3 ? mode === 1 && r4TwoFailHalfNow(obs) : m >= mode;
-  if (on && twoFailRound(obs)) return bayesTeamRedsBelow(obs, team, 2, opts);
-  return bayesTeamClean(obs, team, opts);
+  return on && twoFailRound(obs) ? 2 : 1;
 }
 
 function r4TwoFailHalfNow(obs: PlayerObservation): boolean {

@@ -55,7 +55,7 @@ import { provenRedBar, provenRedStats } from '../ProvenRed';
 import { merlinDoomedRedCover } from '../MerlinCover';
 import { mordredHideR1Card, redCleanApproveVote, redHideEarlyCard, redHideR1Card, redHideReuseCard } from '../RedRound2';
 import { goodCleanVoteReject, goodKeyVoteReject, goodTailVote } from '../GoodCleanVote';
-import { loyalTailWhiteNow, mpTailWhiteNow } from '../GoodVoteAlt';
+import { loyalTailWhiteFires, mpTailWhiteFires } from '../TailWhiteFires';
 import { exposedWhiteNowWC } from '../wikicov/ExposedWhite';
 import { rbrR4TeamWC } from '../wikicov/RbrR4';
 import { noNextTailTeamWC } from '../wikicov/NoNextTail';
@@ -83,6 +83,7 @@ import { bayesVoteCriteria, r1SpreadTeam } from '../BlueRound33';
 import { loyalFlowPickTeam } from '../BlueRound34';
 import { loyalR2ViewTeam, loyalSetPickTeam, percivalThumbSureTeam } from '../BlueRound37';
 import { bayesOptionsOf, bayesTeamClean } from '../belief/BayesBelief';
+import { linkOwnViewView } from '../belief/ownViewLink';
 import { earlyOwnTeamWhite, merlinOnTeamOwnApprove, merlinOwnWhiteNow, ownViewFirstPickTeam, percivalThumbReadTeam } from '../BlueRound38';
 import { loyalFresh43Team } from '../BlueRound43';
 import { tailClean52Tuning } from '../Round52';
@@ -210,9 +211,9 @@ function bannedComboSetFor5p(playerCount: number): ReadonlySet<string> {
 /** `enforceR1P1Ban` 換隊時記在決策軌跡上的字樣。 */
 export const R1P1_BAN_TRACE = 'R1 first proposal: not a banned seat combo (owner rule 2026-04-24 / 2026-05-06)';
 
-/** 第 1 局第 1 次提議不是固定的「無腦組合」（其他時候都 true）。 */
-function r1p1ComboOk(obs: PlayerObservation, team: readonly string[]): boolean {
-  if ((obs.currentRound ?? 1) !== 1 || obs.voteHistory.length !== 0) return true;
+/** 第 1 局第 1 次提議不是固定的「無腦組合」（其他時候都 true）。`PercivalR1Lead.ts` 也用這一條。 */
+export function r1p1ComboOk(obs: PlayerObservation, team: readonly string[]): boolean {
+  if ((obs.currentRound ?? 1) !== 1 || (obs.voteHistory ?? []).length !== 0) return true;
   return !bannedComboSetFor5p(obs.playerCount).has(canonicalSeatStringForward(team, obs.allPlayerIds));
 }
 
@@ -328,7 +329,7 @@ export function inferRedsFromTaskFails(
 const SEAT_TEAM_VIEWS = new WeakMap<PlayerObservation, PlayerObservation>();
 function withSeatTeam(obs: PlayerObservation): PlayerObservation {
   let v = SEAT_TEAM_VIEWS.get(obs);
-  if (!v) { v = { ...obs, seatTeam: obs.myTeam }; SEAT_TEAM_VIEWS.set(obs, v); }
+  if (!v) { v = { ...obs, seatTeam: obs.myTeam }; SEAT_TEAM_VIEWS.set(obs, v); linkOwnViewView(obs, v); }
   return v;
 }
 
@@ -1513,23 +1514,15 @@ export class ForwardAgent implements AvalonAgent {
     // Round 26 (loyal) `loyalTailWhite` (GoodVoteAlt.ts; D3 stage 1, Edward 2026-11-04): a true loyal approves an earlier non-forced
     // proposal — on or off the team, any round — when the forced fifth's leader is likely red and this team is at least as clean as
     // any team that leader could send. Never past the good vote gates (R1–R2: the certainty must-fail / dominance check too).
-    if (loyalTailWhiteNow(this.baseline.tuning, obs)) {
-      const round = obs.currentRound ?? 1;
-      const team = obs.proposedTeam ?? [];
-      const gated = goodVoteGate(obs, this.gates) !== null
-        || (round <= 2 && anyGate(this.gates) && teamGateBreach(obs, certaintyFor(obs), team, round, this.gates) !== null);
-      if (!gated) return this.ruleDecision(obs, { type: 'team_vote', vote: true }, 'loyal tail white (tail leader likely red; D3 stage 1)');
+    // The rule plus its gates live in `TailWhiteFires.ts`, shared with the consensus layer's tail-white exemption (`consensusActRB`).
+    if (loyalTailWhiteFires(this.baseline.tuning, obs, this.gates)) {
+      return this.ruleDecision(obs, { type: 'team_vote', vote: true }, 'loyal tail white (tail leader likely red; D3 stage 1)');
     }
     // Round 28 (Merlin / Percival) `mpTailWhite` (GoodVoteAlt.ts; D3 stage 2, Edward 2026-11-04「忠臣做得到 梅林跟派西維爾才能做」): the same
     // tail white, only when the public loyal view of this seat casts it — Merlin never on a team with a red he sees, Percival only when his
-    // own posterior agrees. The good vote gates and Merlin's fatal team still bind.
-    if (mpTailWhiteNow(this.baseline.tuning, obs)) {
-      const round = obs.currentRound ?? 1;
-      const team = obs.proposedTeam ?? [];
-      const gated = goodVoteGate(obs, this.gates) !== null
-        || (round <= 2 && anyGate(this.gates) && teamGateBreach(obs, certaintyFor(obs), team, round, this.gates) !== null)
-        || (obs.myRole === 'merlin' && merlinVoteFatal(obs, this.baseline.tuning));
-      if (!gated) return this.ruleDecision(obs, { type: 'team_vote', vote: true }, `${obs.myRole} tail white (as the public loyal view; D3 stage 2)`);
+    // own posterior agrees. The good vote gates and Merlin's fatal team still bind (`TailWhiteFires.ts`).
+    if (mpTailWhiteFires(this.baseline.tuning, obs, this.gates)) {
+      return this.ruleDecision(obs, { type: 'team_vote', vote: true }, `${obs.myRole} tail white (as the public loyal view; D3 stage 2)`);
     }
     // Round 66 `r2InnerBlack66` (Round66.ts): R2, non-forced, on the team (not the leader) — a loyal whose own reading puts P(a red on the team)
     // ≥ θ inner-blacks; Percival / Merlin only where the public loyal view of this seat would (D3 staged release, owner 2026-11-04). A reject

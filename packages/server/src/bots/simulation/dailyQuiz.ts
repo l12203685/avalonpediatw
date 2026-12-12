@@ -156,8 +156,12 @@ export class DailyQuiz {
     private readonly engine: () => SimEngine,
     private readonly config: () => DailyQuizConfig = dailyQuizConfig,
     private readonly now: () => number = Date.now,
-    /** 題目已經在 `origin` 這一邊送出：貼到鏡像的另一邊（不是鏡像的聊天室什麼都不做；mirrorRelay.ts）。不會丟錯。 */
-    private readonly relay: (origin: SimPlatform, chatId: string, text: string) => void = () => undefined,
+    /**
+     * 題目已經在 `origin` 這一邊送出：貼到鏡像的另一邊（不是鏡像的聊天室什麼都不做；mirrorRelay.ts）。不會丟錯。
+     * 回 true（或 resolve 成 true）= 交給另一邊了：這時才記下題目在另一邊出現過（SimReply.mirrored；自動公布只貼／只同步到
+     * 出現過的地方）。沒回東西 = 當作沒交出去。
+     */
+    private readonly relay: (origin: SimPlatform, chatId: string, text: string) => unknown = () => undefined,
   ) {}
 
   /** 「出過了」記在哪一間：鏡像的那一對是同一間。 */
@@ -177,6 +181,11 @@ export class DailyQuiz {
     return !!peer && this.targets(peer.platform, cfg).has(peer.chatId);
   }
 
+  /** 每日題會貼的 Discord 頻道（自動公布也看這些頻道，autoReveal.ts：重啟後還沒有人打指令也找得到題目要貼哪裡）。 */
+  discordChannels(): string[] {
+    return this.discordTargets(this.config());
+  }
+
   /** Discord 計時器要看的頻道：名單上的，加上鏡像那一對（LINE 那邊在名單上時）。 */
   private discordTargets(cfg: DailyQuizConfig): string[] {
     const ids = new Set(cfg.discordChannelIds);
@@ -185,9 +194,11 @@ export class DailyQuiz {
     return [...ids];
   }
 
-  private relayed(origin: SimPlatform, chatId: string, text: string): void {
+  private relayed(origin: SimPlatform, chatId: string, text: string, mirrored?: () => void): void {
     try {
-      this.relay(origin, chatId, text);
+      const handed: unknown = this.relay(origin, chatId, text);
+      if (!mirrored || handed === undefined) return;
+      void Promise.resolve(handed).then((ok) => { if (ok === true) mirrored(); }).catch(() => undefined);
     } catch {
       // 另一邊送不出去不影響這一邊。
     }
@@ -196,11 +207,15 @@ export class DailyQuiz {
   /**
    * 這個聊天室現在該開的那一題（已經開過、不在名單、關掉 → null）。回覆送出去之後呼叫 commit()。
    * 聊天室裡還有沒公布／結束的題目 → null，而且不記成出過（下次再看；站長 2026-12-01）。
+   * `opts.closedQuiz`：剛公布／結束（或同一則回覆正要結束）的那一題本身是每日題：它的時段 key（SimReply.closesQuiz）。
+   * 就是現在這個時段 → 這個時段出過了，不再出第二題（「出過了」只記在記憶體；重啟後讀回來的每日題一結束，沒有這個會同一個
+   * 時段再出一題，2026-12-10 自動公布之後會沒有人在場就發生）。
    */
-  async startFor(platform: SimPlatform, chatId: string, opts: { closing?: string; asked?: boolean; eventKey?: string } = {}): Promise<SimReply | null> {
+  async startFor(platform: SimPlatform, chatId: string, opts: { closing?: string; asked?: boolean; eventKey?: string; closedQuiz?: string } = {}): Promise<SimReply | null> {
     const cfg = this.config();
     if (!this.targeted(platform, chatId, cfg)) return null;
     const slot = currentQuizSlot(this.now(), cfg);
+    if (slot && opts.closedQuiz === slot.key) this.posted.set(this.chatOf(platform, chatId), slot.key);
     if (!slot || this.posted.get(this.chatOf(platform, chatId)) === slot.key) return null;
     const quiz = { key: slot.key, label: slot.label, ...(slot.fallback ? { fallback: slot.fallback } : {}) };
     const reply = await this.engine().startQuiz({ platform, chatId }, slot.spec, quiz, cfg.idleMs, opts);
@@ -221,17 +236,17 @@ export class DailyQuiz {
    *   - 會把開著的題目關掉（/公布、/結束，`closes`）→ 那一題不算開著，每日題接在公布後面（呼叫端先 commit 公布再 commit 這一題）；
    *   - 其他模擬瓦指令（例如 /模擬 開新題、/派）→ 不附，免得跟玩家剛開的題目一起出、或打斷作答。
    */
-  async lineReplies(groupId: string, lead: { sim?: boolean; closes?: string } = {}): Promise<QuizReply[]> {
+  async lineReplies(groupId: string, lead: { sim?: boolean; closes?: string; closesQuiz?: string } = {}): Promise<QuizReply[]> {
     if (lead.sim && !lead.closes) return [];
     try {
-      const r = await this.startFor('line', groupId, lead.closes ? { closing: lead.closes } : {});
+      const r = await this.startFor('line', groupId, lead.closes ? { closing: lead.closes, ...(lead.closesQuiz ? { closedQuiz: lead.closesQuiz } : {}) } : {});
       if (!r) return [];
       return [{
         kind: 'daily',
         text: r.text,
         delivered: (): void => {
           r.commit();
-          this.relayed('line', groupId, r.text);
+          this.relayed('line', groupId, r.text, r.mirrored);
         },
         failed: (): void => undefined,
       }];
@@ -257,13 +272,14 @@ export class DailyQuiz {
   /**
    * Discord：/公布、/結束 的回覆送出去、commit 之後（題目已經關掉），這個頻道的每日題還沒出就馬上貼，不等下一分鐘。
    * 呼叫端已經在這個頻道的 withLock 裡。`send` 回 true = 送出去了。回 true = 貼了。不會丟錯。
+   * `closedQuiz`：剛關掉的那一題是每日題時它的時段 key（SimReply.closesQuiz）：同一個時段不再出（startFor）。
    */
-  async discordAfterClose(channelId: string, send: (text: string) => Promise<boolean>): Promise<boolean> {
+  async discordAfterClose(channelId: string, send: (text: string) => Promise<boolean>, closedQuiz?: string): Promise<boolean> {
     try {
-      const r = await this.startFor('discord', channelId);
+      const r = await this.startFor('discord', channelId, closedQuiz ? { closedQuiz } : {});
       if (!r || !(await send(r.text))) return false;
       r.commit();
-      this.relayed('discord', channelId, r.text);
+      this.relayed('discord', channelId, r.text, r.mirrored);
       return true;
     } catch (err) {
       console.warn(`[sim] daily quiz (discord after reveal) failed (${err instanceof Error ? err.name : typeof err})`);
@@ -281,7 +297,7 @@ export class DailyQuiz {
           if (r && (await send(channelId, r.text))) {
             r.commit();
             sent += 1;
-            this.relayed('discord', channelId, r.text);
+            this.relayed('discord', channelId, r.text, r.mirrored);
           }
         });
       } catch (err) {

@@ -21,6 +21,7 @@ import { buildPublicCertainty } from '../ai/belief/Certainty';
 import { enforceObserverRules, exposedRed, observerLakeBreach } from '../ai/ObserverRules';
 import { enforceIronRules, ironFixDeclare, ironFixLake } from '../ai/IronGate';
 import { saveTimeKeepsApprove91 } from '../ai/Realism91';
+import { percivalSeatRulesBreach } from '../ai/PercivalR1Lead';
 import type { AgentTuning } from '../ai/AgentTuning';
 import type { AgentAction, PlayerObservation } from '../ai/types';
 import { deriveValidLakeTargets } from '../ai/LakePolicy';
@@ -149,11 +150,14 @@ export function blueGateBreach(obs: PlayerObservation, team: readonly string[]):
  * 殘差層換掉的隊／票不能破引擎的邏輯閘門（`blueGateBreach`，一律開，不看 `tuning` 的開關——2026-12-02 FPPNS-4-1）；
  * 有引擎的隊可以比的時候，也不能比它多一個自己的確定層證明的紅
  * （第 4 局第 5 次派西照派 1、4、5、8＋自己：兩根拇指都在上面，一定有紅；引擎自己的隊沒有）。紅方座位不檢查（回傳 false）。
- * `tuning` 留著是為了相容（閘門不再看它）。
+ * 派西的姆指規則（`percivalSeatRulesBreach`，#545 (b)）：第 1 局自己派隊，換出來的隊不能帶引擎的隊沒有的姆指（引擎排除的姆指換不回來，
+ * 引擎自己的隊永遠過）；1-1 當隊長再加上不夾姆指、不派 1-1 禁組。
+ * 這一條照這位座位自己的開關（`percivalNoThumbsR1`、`percivalR1ThumbOnThumb`、`percivalR1Seats`），和引擎同一套；其他閘門不看 `tuning`。
  */
-export function blueTeamBreach(_tuning: Readonly<AgentTuning>, obs: PlayerObservation, team: readonly string[], engineTeam?: readonly string[]): boolean {
+export function blueTeamBreach(tuning: Readonly<AgentTuning>, obs: PlayerObservation, team: readonly string[], engineTeam?: readonly string[]): boolean {
   if ((obs.seatTeam ?? obs.myTeam) !== 'good') return false;
   if (blueGateBreach(obs, team) !== null) return true;
+  if (percivalSeatRulesBreach(tuning, obs, team, engineTeam)) return true;
   const view = certaintyFor(obs);
   return !!engineTeam && view.minReds(team, 'L1*') > view.minReds(engineTeam, 'L1*');
 }

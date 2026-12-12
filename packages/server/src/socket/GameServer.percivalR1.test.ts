@@ -25,6 +25,9 @@ import { DEFAULT_AGENT_TUNING, type AgentTuning } from '../ai/AgentTuning';
 import { percivalNoThumbsR1Active } from '../ai/PercivalThumbs';
 import type { PlayerObservation } from '../ai/types';
 import type { GameEngine } from '../game/GameEngine';
+import { GameEngine as GameEngineImpl } from '../game/GameEngine';
+import { percivalR1TeamLegal } from '../ai/PercivalR1Lead';
+import { seededRandom } from '../ai/benchmark/agreement';
 
 const EVIL: Role[] = ['assassin', 'morgana', 'mordred', 'oberon', 'minion'];
 
@@ -128,5 +131,134 @@ describe('GameServer bot path — Percival R1 thumbs', () => {
     // Exception off → no thumb at all.
     const noException = botTeam(obs, { ...PROD, percivalR1ThumbOnThumb: false });
     expect(noException.filter((id) => id === 'p2' || id === 'p5')).toEqual([]);
+  });
+});
+
+describe('GameServer bot path — swapR1R2 room, Percival leads 1-1 (4-seat R1)', () => {
+  it('the observation carries the engine sizes and the Percival 1-1 pick fills all 4 seats by its own rules', () => {
+    const swapEngine = { getCurrentLeaderId: () => 'p6', getEffectiveQuestSizes: () => [4, 3, 4, 5, 5] } as unknown as GameEngine;
+    const server = new GameServer(new SocketIOServer(createServer())) as unknown as ServerInternals;
+    const obs = server.buildBotObservation(makeRoom(true), 'p6', swapEngine, 'team_select');
+    expect(obs.questTeamSizes).toEqual([4, 3, 4, 5, 5]);
+    expect(serverObs(makeRoom(true)).questTeamSizes).toBeUndefined();
+    for (let i = 0; i < 40; i++) {
+      const a = new HeuristicAgent('p6', undefined, undefined, PROD).act(obs);
+      if (a.type !== 'team_select') throw new Error('expected a team');
+      // Exactly the engine's size: the socket fallback never pads it (padding knows no thumb / 外灑 rules).
+      expect(a.teamIds).toHaveLength(4);
+      expect(new Set(a.teamIds).size).toBe(4);
+      expect(a.teamIds.filter((id) => id === 'p2' || id === 'p5')).toEqual([]);
+    }
+  });
+});
+
+/**
+ * #545 (c): a full swapped room — real `GameEngine` (swapR1R2 → 4-seat R1), real `GameServer.scheduleBotActions`
+ * team-selection path, real `HeuristicAgent` leader. Percival leads 1-1; the engine's `selectQuestTeam` is
+ * recorded so the test sees whether the agent's pick went in as is or had to be padded by the fallback.
+ */
+function swappedRoom(seed: number): { room: Room; engine: GameEngineImpl; percival: string; thumbs: string[] } {
+  const ids = Array.from({ length: 10 }, (_, i) => `b${seed}-${i + 1}`);
+  const players: Record<string, Player> = Object.fromEntries(ids.map((id) => [id, {
+    id, name: id, role: null, team: null, status: 'active', createdAt: Date.now(), isBot: true,
+  } as unknown as Player]));
+  const room = {
+    id: `swap-${seed}`, name: 'swapR1R2 Percival 1-1', host: ids[0], state: 'lobby', players, maxPlayers: 10, currentRound: 0, maxRounds: 5,
+    votes: {}, questTeam: [], questResults: [], failCount: 0, evilWins: null, leaderIndex: 0, voteHistory: [], questHistory: [], questVotedCount: 0,
+    roleOptions: { percival: true, morgana: true, oberon: true, mordred: true, ladyOfTheLake: true, swapR1R2: true },
+    readyPlayerIds: [], createdAt: Date.now(), updatedAt: Date.now(),
+  } as unknown as Room;
+  const engine = new GameEngineImpl(room);
+  engine.startGame();
+  const seats = Object.keys(room.players);
+  const percival = seats.find((id) => room.players[id].role === 'percival')!;
+  const thumbs = seats.filter((id) => room.players[id].role === 'merlin' || room.players[id].role === 'morgana');
+  // Percival leads the first proposal.
+  (engine as unknown as { currentLeaderIndex: number }).currentLeaderIndex = seats.indexOf(percival);
+  room.leaderIndex = seats.indexOf(percival);
+  return { room, engine, percival, thumbs };
+}
+
+/** Runs the server's bot team selection once; returns every team the server offered the engine. */
+async function botLeads(tuning: AgentTuning, seed: number): Promise<{ room: Room; percival: string; thumbs: string[]; offered: string[][]; obs: PlayerObservation }> {
+  // Seeded: seats, roles and the agent's pick are reproducible (the old seat-order padding fails on fixed seeds).
+  const random = Math.random;
+  Math.random = seededRandom(`swap-${seed}`);
+  try {
+    return await botLeadsSeeded(tuning, seed);
+  } finally {
+    Math.random = random;
+  }
+}
+
+async function botLeadsSeeded(tuning: AgentTuning, seed: number): Promise<{ room: Room; percival: string; thumbs: string[]; offered: string[][]; obs: PlayerObservation }> {
+  const { room, engine, percival, thumbs } = swappedRoom(seed);
+  expect(engine.getEffectiveQuestSizes()[0]).toBe(4);
+  expect(engine.getCurrentLeaderId()).toBe(percival);
+  const offered: string[][] = [];
+  const select = engine.selectQuestTeam.bind(engine);
+  engine.selectQuestTeam = (team: string[]) => { offered.push([...team]); select(team); };
+  const agent = new HeuristicAgent(percival, undefined, undefined, tuning);
+  const server = Object.create(GameServer.prototype) as GameServer;
+  Object.assign(server, {
+    frozen: false,
+    roomManager: { getRoom: () => room },
+    gameEngines: new Map([[room.id, engine]]),
+    botAgents: new Map([[percival, agent]]),
+    botDelayScale: 0,
+    botVoteRecovery: new Map(),
+    practice: new Map(),
+    isPracticeRoom: () => false,
+    broadcastRoomState: () => undefined,
+    commitPracticeTrace: () => undefined,
+  });
+  const internals = server as unknown as ServerInternals & { scheduleBotActions(id: string): void };
+  const obs = internals.buildBotObservation(room, percival, engine, 'team_select');
+  agent.onGameStart(obs);
+  const schedule = internals.scheduleBotActions;
+  // Only the team-selection step: the voting step it schedules next is not part of this test.
+  internals.scheduleBotActions = () => undefined;
+  const err = console.error;
+  console.error = () => undefined; // the 3-seat pick's rejection is logged on purpose
+  try {
+    schedule.call(server, room.id);
+    for (let i = 0; i < 50 && room.questTeam.length === 0; i++) await new Promise((r) => setTimeout(r, 2));
+  } finally {
+    console.error = err;
+    engine.cleanup();
+  }
+  return { room, percival, thumbs, offered, obs };
+}
+
+describe('GameServer bot path — full swapR1R2 room, Percival leads 1-1 (#545 (c))', () => {
+  it('percivalR1Seats on: the agent\'s own 4-seat pick goes in without padding and keeps every thumb rule', async () => {
+    for (let seed = 0; seed < 12; seed++) {
+      const { room, thumbs, offered, obs } = await botLeads(PROD, seed);
+      expect(thumbs).toHaveLength(2);
+      expect(offered).toHaveLength(1); // accepted on the first try: no fallback, no padding
+      expect(room.questTeam).toEqual(offered[0]);
+      expect(room.questTeam).toHaveLength(4);
+      expect(room.questTeam.filter((id) => thumbs.includes(id))).toEqual([]);
+      expect(obs.questTeamSizes?.[0]).toBe(4);
+      expect(percivalR1TeamLegal(obs, room.questTeam)).toBe(true);
+    }
+  });
+
+  it('percivalR1Seats off: the 3-seat upstream pick is padded to 4 without a thumb, keeping the upstream seats', async () => {
+    let padded = 0;
+    for (let seed = 0; seed < 12; seed++) {
+      const { room, percival, thumbs, offered } = await botLeads({ ...PROD, percivalR1Seats: 0 }, 100 + seed);
+      expect(room.questTeam).toHaveLength(4);
+      expect(room.questTeam.filter((id) => thumbs.includes(id))).toEqual([]);
+      expect(room.questTeam).toContain(percival);
+      if (offered[0].length !== 4) {
+        // The upstream pick was sized from the table: the fallback padded it.
+        padded++;
+        expect(offered).toHaveLength(2);
+        for (const id of offered[0]) expect(room.questTeam).toContain(id);
+      }
+    }
+    // The table-sized upstream pick is what #545 (a) is about: the padding path must actually run.
+    expect(padded).toBeGreaterThan(0);
   });
 });

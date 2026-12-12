@@ -5,6 +5,7 @@
  */
 
 import type { Role } from '@avalon/shared';
+import type { SimBankStatus } from './bank';
 import type { SimPersistenceStatus } from './persist';
 
 export interface SimCounts {
@@ -27,6 +28,8 @@ export interface SimCounts {
   /** /區間 不帶內容（百科AI 怎麼讀）的次數（2026-11-17；取代拿掉的 /下一步）。 */
   aiReads: number;
   reveals: number;
+  /** 其中幾次是自動公布（2026-12-10，autoReveal.ts：超過期限沒人作答）。 */
+  autoReveals: number;
   ended: number;
   expired: number;
   usage: number;
@@ -61,6 +64,7 @@ export function emptySimCounts(): SimCounts {
     intervalGroupsTotal: 0,
     aiReads: 0,
     reveals: 0,
+    autoReveals: 0,
     ended: 0,
     expired: 0,
     usage: 0,
@@ -72,12 +76,20 @@ export function emptySimCounts(): SimCounts {
   };
 }
 
+/** 狀態頁 simulation.bank 就是 SimBankLoader.status()（含 filtered、regulars、regularsFiltered）。 */
 export interface SimulationStatus {
   enabled: boolean;
   /** 世界模型有沒有算派票行為（v1 純邏輯：false）。 */
   weighsBehaviour: boolean;
-  bank: { loaded: boolean; games: number; dropped: number; decisionPoints: number; linked: number };
+  bank: SimBankStatus;
   /** persistence：進行中的題目存檔（persist.ts）——有沒有設定、開機有沒有讀回來、寫了幾次。 */
   sessions: { active: number; persistence: SimPersistenceStatus };
+  /**
+   * 自動公布（autoReveal.ts，2026-12-10）：幾分鐘沒人作答就公布（0 = 關掉）；現在有幾題過了期限、還沒公布
+   * （LINE 要等群組裡下一則訊息才送得出去；剛開機的幾分鐘先不動）。只算會自動公布的題目：開題時在大家都看得到的聊天室
+   * （SimSession.shared）；1 對 1、只有本人看得到回覆的頻道、這個功能之前開的題目、對不到對局而跳過的都不算。
+   * `gaveUp`：這次開機有幾題送了幾次都送不出去（頻道沒了、機器人不能發言）、不再試了（題目照舊開著；重啟後歸零、會再試）。
+   */
+  autoReveal: { minutes: number; due: number; gaveUp: number };
   counts: SimCounts;
 }

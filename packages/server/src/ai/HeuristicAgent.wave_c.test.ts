@@ -23,6 +23,7 @@ import { DEFAULT_AGENT_TUNING } from './AgentTuning';
 import { describe, it, expect } from 'vitest';
 import { HeuristicAgent } from './HeuristicAgent';
 import { computePyramidScores } from './baseline';
+import { withSeededRandom } from './benchmark/agreement';
 import type { PlayerObservation, VoteRecord, QuestRecord } from './types';
 
 // ── Fixture builders (mirror HeuristicAgent.test.ts patterns) ──
@@ -78,10 +79,14 @@ function quest(
 const PYRAMID_ONLY = beliefOptionsFrom({ ...DEFAULT_AGENT_TUNING, bayesBelief: false });
 
 describe('Wave C · Percival decision tree (Edward 04-28 11:24 verbatim)', () => {
-  it('R1P1 派西不帶 wizard (派 myself + 2 non-wizard) — Q2=C落地', () => {
+  it('R1P1 派西不帶 wizard (派 myself + 2 non-wizard; 1-1 外灑 is the only exception) — Q2=C落地', () => {
     // R1P1 = currentRound=1, voteHistory=[]. Percival should NOT include
     // either wizard candidate; the morgana-wizard fallback risk is
     // eliminated by sourcing teamSize-1 fillers from non-wizards only.
+    // Since 2026-12-10 (`percivalR1Seats`, PercivalR1Lead.ts, docs/ai/PERCIVAL_CALIBRATION.md Spot 1) a 10p
+    // Percival leader spills (外灑, team without self) on a mixed-strategy minority of 1-1 proposals — Edward:
+    // 「也不是每場都外灑」. Thumbs here sit at +2/+6 → base spill rate 10%. So "myself on the team" is pinned
+    // as the majority outcome over seeded runs, while "no wizard / 3 seats" stays a hard invariant every time.
     const obs = baseObs({
       myPlayerId:   'P1',
       myRole:       'percival',
@@ -92,17 +97,24 @@ describe('Wave C · Percival decision tree (Edward 04-28 11:24 verbatim)', () =>
       gamePhase:    'team_select',
       voteHistory:  [],  // R1P1 — no signal yet
     });
-    const agent = new HeuristicAgent('P1', 'hard');
-    agent.onGameStart(obs);
-    const action = agent.act(obs);
-    expect(action.type).toBe('team_select');
-    if (action.type === 'team_select') {
-      // teamSize for R1 in 10p = 3; Percival picks myself + 2 non-wizards.
+    const SEEDS = 100;
+    let withSelf = 0;
+    for (let i = 0; i < SEEDS; i++) {
+      const action = withSeededRandom(`wave-c-r1p1-${i}`, () => {
+        const agent = new HeuristicAgent('P1', 'hard');
+        agent.onGameStart(obs);
+        return agent.act(obs);
+      });
+      expect(action.type).toBe('team_select');
+      if (action.type !== 'team_select') continue;
+      // teamSize for R1 in 10p = 3; never a wizard, with or without self.
       expect(action.teamIds).toHaveLength(3);
-      expect(action.teamIds).toContain('P1');
       expect(action.teamIds).not.toContain('P3');  // no wizard
       expect(action.teamIds).not.toContain('P7');  // no wizard
+      if (action.teamIds.includes('P1')) withSelf++;
     }
+    // 外灑 is the minority branch (10% base here); the default is myself + 2 non-wizards.
+    expect(withSelf / SEEDS).toBeGreaterThanOrEqual(0.75);
   });
 
   it('不派 B (Morgana exclusion) — R2+ inferred-Morgana never on team', () => {
