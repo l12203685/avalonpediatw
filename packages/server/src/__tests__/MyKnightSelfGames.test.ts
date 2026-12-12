@@ -2,6 +2,7 @@
  * 「讓我的 AI 打 10 局」（services/myKnightSelfGames.ts、practice/myKnightSelfPlay.ts）：
  * 一局的格式與可重現、存檔與保留、只列給本人、不進訓練、排程（整台一次一批、看完門檻、RSS 暫停、有真人時放慢）、API 路由。
  */
+import { randomBytes } from 'node:crypto';
 import express from 'express';
 import { sign } from 'jsonwebtoken';
 import request from 'supertest';
@@ -879,6 +880,8 @@ describe('樹狀 if 世界線：改了動作就分支', () => {
     expect((await request(t.app).post('/api/knights/me/self-games').set(t.auth)).body.code).toBe('running');
     const midView = await t.view();
     expect(midView.body.myKnight.branchJobs).toEqual([{ parent: 0, fromEntryId: 1, state: 'running' }]);
+    // 還在打的分支也算沒看完（跟門檻一致）。
+    expect(midView.body.myKnight.unviewed).toBe(1);
     expect(midView.body.myKnight.limits).toEqual({ maxBranches: MY_KNIGHT_MAX_BRANCHES, maxDepth: MY_KNIGHT_MAX_DEPTH });
     release();
     await myKnightSelfIdle();
@@ -966,6 +969,44 @@ describe('樹狀 if 世界線：改了動作就分支', () => {
     expect(sleeps.filter((ms) => ms === MY_KNIGHT_BG_WAIT_MS)).toHaveLength(2);
     expect(busyAtBranch).toBe(false);
     expect((await t.view()).body.myKnight.branches).toHaveLength(1);
+  });
+
+  it('同時送出：同一步同一個動作只排一次；寫回報的空檔按「打 10 局」會被擋（分支已經佔位）', async () => {
+    const t = await ready({ play: async (args) => fakeSelfGame(args) });
+    let releaseAppend: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => { releaseAppend = resolve; });
+    const append = t.sink.appendFlag.bind(t.sink);
+    t.sink.appendFlag = async (row) => { await held; await append(row); };
+    const body = { id: 1, verdict: 'unlike', note: '反對', action: { kind: 'team_vote', vote: false } };
+    const first = t.review(body).then((r) => r);
+    const second = t.review(body).then((r) => r);
+    // 兩個都卡在寫回報：這時候按「打 10 局」→ 擋下（不會讓新的一批先跑、把這個分支擠出門檻）。
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const start = await request(t.app).post('/api/knights/me/self-games').set(t.auth);
+    expect(start.body.code).toBe('running');
+    releaseAppend();
+    const outcomes = [(await first).body.branch, (await second).body.branch].sort();
+    expect(outcomes).toEqual(['duplicate', 'queued']);
+    await myKnightSelfIdle();
+    expect((await t.view()).body.myKnight.branches).toHaveLength(1);
+  });
+
+  it('分支寫不進去（紀錄太大）→ 不存、原因記 error；快取裡還是原本那一局', async () => {
+    const t = await ready({
+      play: async (args) => {
+        const rec = fakeSelfGame(args);
+        if (args.script) rec.entries[0] = { ...rec.entries[0], reason: randomBytes(450_000).toString('base64') };
+        return rec;
+      },
+    });
+    expect((await t.review({ id: 1, verdict: 'unlike', note: '反對', action: { kind: 'team_vote', vote: false } })).body.branch).toBe('queued');
+    await myKnightSelfIdle();
+    const v = await t.view();
+    expect(v.body.myKnight.branches).toEqual([]);
+    expect(v.body.myKnight.branchNote).toBe('error');
+    const stored = await t.history.get(t.gameId);
+    expect(stored?.record.myKnight?.branches).toEqual([]);
+    expect((await t.status()).body.canStart).toBe(true);
   });
 
   it('重播對不上（或動作在那個局面不合法）→ 不存分支，打開那一局看得到原因', async () => {

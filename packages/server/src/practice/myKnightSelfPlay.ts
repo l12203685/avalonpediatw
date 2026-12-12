@@ -427,7 +427,12 @@ export async function playMyKnightSelfGame(args: MyKnightSelfGameArgs): Promise<
         if (f && (targetId === assassinId)) throw new MyKnightReplayError('不能刺殺自己');
         const e = assassinId === knightId ? await knightEntry(d, () => describeDecision(obs, { kind: 'assassinate', targetId }, agent, knightRole, knightTeam)) : null;
         actionLog.push({ d, seat: seatOf(obs, assassinId), kind: 'assassinate', target: seatOf(obs, targetId), ...(e ? { e: e.id } : {}) });
-        engine.submitAssassination(assassinId, targetId);
+        try {
+          engine.submitAssassination(assassinId, targetId);
+        } catch (err) {
+          if (f) throw new MyKnightReplayError(`那一家在那個局面不能刺（${err instanceof Error ? err.message : 'invalid'}）`);
+          throw err;
+        }
         break;
       }
     }

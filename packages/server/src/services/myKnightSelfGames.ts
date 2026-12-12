@@ -195,10 +195,16 @@ const branchNote = new Map<string, 'invalid' | 'memory' | 'error' | 'limit'>();
 /** 背景工作上一次沒做成的原因（`uid|key` → 代碼；只在記憶體）。 */
 const taskNote = new Map<string, 'invalid' | 'memory' | 'error'>();
 let pumping: Promise<void> | null = null;
+/**
+ * 分支在「寫紀錄、寫練習回報」的空檔先佔位（還沒進佇列）：同一步同時按兩次、同時按很多步、同時開新的一批，
+ * 都看得到這個位置（重複、上限、排隊上限、開新一批的檢查都算進去）。進佇列或放棄時同步拿掉。
+ */
+const branchReserved: Array<{ uid: string; gameId: string; parent: number; fromEntryId: number; action: MyKnightPlayerAction }> = [];
 
 /** 只給測試用。 */
 export function resetMyKnightSelfForTests(): void {
   queue.length = 0;
+  branchReserved.length = 0;
   current = null;
   lastNote.clear();
   branchNote.clear();
@@ -411,7 +417,7 @@ export async function startMyKnightSelfBatch(uid: string, deps: MyKnightSelfDeps
   const el = eligibility(uid, deps);
   if (!el.ok || !el.knight) return { ok: false, code: el.code ?? 'no_knight', error: el.reason ?? '要先訓練你的 AI騎士' };
   if (hasBatchJob(uid)) return { ok: false, code: 'running', error: '你的 AI 已經在打（或排隊中），打完再按' };
-  if (branchJobsOf(uid).length > 0) return { ok: false, code: 'running', error: '你改的 if 世界線還在打，打完、看完再按' };
+  if (branchJobsOf(uid).length > 0 || branchReserved.some((r) => r.uid === uid)) return { ok: false, code: 'running', error: '你改的 if 世界線還在打，打完、看完再按' };
   const history = historyOf(deps);
   if (!history) return { ok: false, code: 'unavailable', error: '這台伺服器目前存不了練習局紀錄' };
   const ownerKey = history.ownerKeyOf(uid);
@@ -422,7 +428,7 @@ export async function startMyKnightSelfBatch(uid: string, deps: MyKnightSelfDeps
     return { ok: false, code: 'unconfirmed', error: `上一批還有 ${which} 沒按「這局看完了」，都看完才能再打 10 局`, pending: gate.pending };
   }
   // 再查一次（等試算表的時候可能已經按過了）。
-  if (hasBatchJob(uid) || branchJobsOf(uid).length > 0) return { ok: false, code: 'running', error: '你的 AI 已經在打（或排隊中），打完再按' };
+  if (hasBatchJob(uid) || branchJobsOf(uid).length > 0 || branchReserved.some((r) => r.uid === uid)) return { ok: false, code: 'running', error: '你的 AI 已經在打（或排隊中），打完再按' };
   if (queue.length >= MY_KNIGHT_QUEUE_MAX) return { ok: false, code: 'queue_full', error: '現在排隊的人太多，請過幾分鐘再試' };
   const now = (deps.now ?? Date.now)();
   queue.push({
@@ -611,11 +617,17 @@ async function runBranch(job: BranchJob, run: Running): Promise<void> {
     script: { log: parent.line.actionLog, parentEntries: parent.line.entries, fork: { d: job.fromDecision, action: job.action, note: job.note } },
   });
   let saved = false;
-  await history.update(job.gameId, (r) => {
+  let duplicate = false;
+  const written = await history.update(job.gameId, (r) => {
     const target = r.myKnight;
     if (!target) return;
     const branches = target.branches ?? [];
     if (branches.length >= MY_KNIGHT_MAX_BRANCHES) return;
+    // 同一條線、同一步、同一個動作已經有分支了（例如兩個請求撞在一起）→ 不再存一份。
+    if (branches.some((b) => b.parent === job.parent && b.fromEntryId === job.fromEntryId && sameAction(b.playerAction, job.action))) {
+      duplicate = true;
+      return;
+    }
     const branch: MyKnightBranch = {
       id: branches.reduce((m, b) => Math.max(m, b.id), 0) + 1,
       parent: job.parent,
@@ -631,7 +643,9 @@ async function runBranch(job: BranchJob, run: Running): Promise<void> {
     target.branches = [...branches, branch];
     saved = true;
   });
-  if (!saved) branchNote.set(job.gameId, 'limit');
+  // 寫不進去（紀錄太大、找不到那一列）→ 沒存，原因記 error；寫進去了但已經滿 3 個 → limit。
+  if (!written) branchNote.set(job.gameId, 'error');
+  else if (!saved && !duplicate) branchNote.set(job.gameId, 'limit');
   else branchNote.delete(job.gameId);
   run.done = 1;
 }
@@ -761,62 +775,78 @@ export async function reviewMyKnightSelf(
     const existing = [
       ...(rec.myKnight.branches ?? []).map((b) => ({ parent: b.parent, fromEntryId: b.fromEntryId, action: b.playerAction })),
       ...branchJobsOf(uid, gameId).map(({ job }) => ({ parent: job.parent, fromEntryId: job.fromEntryId, action: job.action })),
+      ...branchReserved.filter((r) => r.uid === uid && r.gameId === gameId),
     ];
     let outcome: MyKnightBranchOutcome = 'queued';
     if (sameAction(action, actionOf(orig))) outcome = 'same';
     else if (depth > MY_KNIGHT_MAX_DEPTH) outcome = 'depth';
     else if (existing.some((b) => b.parent === branch && b.fromEntryId === id && sameAction(b.action, action))) outcome = 'duplicate';
     else if (existing.length >= MY_KNIGHT_MAX_BRANCHES) outcome = 'limit';
-    else if (queue.length >= MY_KNIGHT_QUEUE_MAX * 2) outcome = 'queue_full';
+    else if (queue.length + branchReserved.length >= MY_KNIGHT_QUEUE_MAX * 2) outcome = 'queue_full';
     fork = { action, depth, fromDecision: orig.d, outcome };
   }
-  const mark: SelfReviewMark | null = verdict === 'unlike' ? { verdict, note, at: (deps.now ?? Date.now)() } : null;
-  let changed = 0;
-  const updated = await history.update(gameId, (r) => {
-    const info = r.myKnight;
-    if (!info) return;
-    const target = branch > 0 ? info.branches?.find((b) => b.id === branch) : info;
-    if (!target) return;
-    const k = `e${id}`;
-    const next = { ...target.reviews };
-    if (mark) next[k] = mark;
-    else delete next[k];
-    target.reviews = next;
-    changed = myKnightChangedCount(r);
-  });
-  if (!updated) return { ok: false, code: 'not_found', error: '找不到這一局' };
-  let reportSaved: boolean | null = null;
-  if (mark) {
-    const sink = myKnightReportSink(deps);
-    if (!sink) reportSaved = false;
-    else {
-      try {
-        await sink.appendFlag(reportRow(rec, branch, id, note, mark.at));
-        reportSaved = true;
-      } catch (err) {
-        reportSaved = false;
-        console.warn(`[my-knight-self] report not written (${err instanceof Error ? err.name : 'unknown'})`);
+  // 要排分支：上面的檢查跟下面真的排進佇列之間還要等試算表與練習回報，先同步佔位，結束時（不管成不成）同步拿掉。
+  const reservation = fork?.outcome === 'queued' ? { uid, gameId, parent: branch, fromEntryId: id, action: fork.action } : null;
+  if (reservation) branchReserved.push(reservation);
+  const release = (): void => {
+    const i = reservation ? branchReserved.indexOf(reservation) : -1;
+    if (i >= 0) branchReserved.splice(i, 1);
+  };
+  const reviewAndQueue = async (): Promise<MyKnightReviewResult> => {
+    const mark: SelfReviewMark | null = verdict === 'unlike' ? { verdict, note, at: (deps.now ?? Date.now)() } : null;
+    let changed = 0;
+    const updated = await history.update(gameId, (r) => {
+      const info = r.myKnight;
+      if (!info) return;
+      const target = branch > 0 ? info.branches?.find((b) => b.id === branch) : info;
+      if (!target) return;
+      const k = `e${id}`;
+      const next = { ...target.reviews };
+      if (mark) next[k] = mark;
+      else delete next[k];
+      target.reviews = next;
+      changed = myKnightChangedCount(r);
+    });
+    if (!updated) return { ok: false, code: 'not_found', error: '找不到這一局' };
+    let reportSaved: boolean | null = null;
+    if (mark) {
+      const sink = myKnightReportSink(deps);
+      if (!sink) reportSaved = false;
+      else {
+        try {
+          await sink.appendFlag(reportRow(rec, branch, id, note, mark.at));
+          reportSaved = true;
+        } catch (err) {
+          reportSaved = false;
+          console.warn(`[my-knight-self] report not written (${err instanceof Error ? err.name : 'unknown'})`);
+        }
       }
     }
+    if (fork?.outcome === 'queued') {
+      release();
+      queue.push({
+        type: 'branch',
+        uid,
+        ownerKey: history.ownerKeyOf(uid),
+        gameId,
+        parent: branch,
+        depth: fork.depth,
+        fromEntryId: id,
+        fromDecision: fork.fromDecision,
+        action: fork.action,
+        note,
+        deps,
+      });
+      branchNote.delete(gameId);
+      kick();
+    }
+    return { ok: true, key, mark, changed, reportSaved, ...(fork ? { branch: fork.outcome } : {}) };
+  };
+  try {
+    return await reviewAndQueue();
+  } finally {
+    release();
   }
-  if (fork?.outcome === 'queued') {
-    queue.push({
-      type: 'branch',
-      uid,
-      ownerKey: history.ownerKeyOf(uid),
-      gameId,
-      parent: branch,
-      depth: fork.depth,
-      fromEntryId: id,
-      fromDecision: fork.fromDecision,
-      action: fork.action,
-      note,
-      deps,
-    });
-    branchNote.delete(gameId);
-    kick();
-  }
-  return { ok: true, key, mark, changed, reportSaved, ...(fork ? { branch: fork.outcome } : {}) };
 }
 
 /** 打開一局時另外帶的：分支上限、還在排隊或打的分支、上一個分支沒打成的原因。 */
