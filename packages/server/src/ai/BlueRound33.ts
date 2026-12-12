@@ -21,7 +21,6 @@ import { buildCertainty } from './belief/Certainty';
 import { bestCleanWith, leaderAhead } from './GoodVoteAlt';
 import { goodVouchTeamConstraint } from './GoodLakeFollowUp';
 import { r1InflCtx, r1InfoValueInfl } from './BlueRound34';
-import { percivalThumbVote40, vote40Bar } from './BlueRound40';
 import { fourthWhiteNow, onTeamStateApprove, percivalMerlinWhiteNow, r3TeamKeptAtR4, reuseWhiteNow } from './BlueRound38';
 import { leaderOppShift51 } from './Round51';
 import { onTeamBar59 } from './Round59';
@@ -92,12 +91,10 @@ export function bayesVoteCriteria(tuning: Readonly<AgentTuning>, obs: PlayerObse
     const lit59 = read.lit59;
     const below = bayesTeamRedsBelow(obs, team, read.minReds, read.opts);
     if (below === null) return null;
-    // 第 40 回合 `vote40*`：分局面、分角色的門檻（沒有設時用原本的）。
     // 第 51 回合 `leaderOppVote51`（站長 11/18）：這一局之後還會當隊長 → 內黑的門檻降低 δ（關著時 0）。
     // 第 84 回合 `innerBlackBar84`（Round84.ts）：紅方聽牌在隊上，內黑的門檻換成這個值（關著時 null → 照原本）。
-    const bad = (innerBlackBar84(tuning, obs) ?? (lit59?.bar || vote40Bar(tuning, obs, true) || (key ? (tuning.goodBayesBadKey || BAYES_VOTE_DEFAULTS.badKey) : (tuning.goodBayesBad || BAYES_VOTE_DEFAULTS.bad))))
+    const bad = (innerBlackBar84(tuning, obs) ?? (lit59?.bar || (key ? (tuning.goodBayesBadKey || BAYES_VOTE_DEFAULTS.badKey) : (tuning.goodBayesBad || BAYES_VOTE_DEFAULTS.bad))))
       - leaderOppShift51(tuning, obs, true);
-    // 第 63 回合的期望值閘門（Round63.ts）在 Wave 0 從這裡拿掉（現行設定全部關著；函式本身留在 Round63.ts）：照原本的門檻。
     if (!(1 - below >= bad)) return { vote: true, reason: 'onDefault' };
     // 第 38 回合 `goodOnTeamState`：內黑照局面（比分、整隊照派、自己還會不會派、被宣告紅的人），不是只看門檻。
     if (onTeamStateApprove(tuning, obs, 1 - below, key)) return { vote: true, reason: 'onState' };
@@ -141,7 +138,7 @@ export function bayesVoteCriteria(tuning: Readonly<AgentTuning>, obs: PlayerObse
   const p = bayesTeamClean(obs, team, opts);
   if (p === null) return null;
   // 第 51 回合 `leaderOppVote51`：這一局不會再當隊長 → 外白的門檻降低 δ（關著時 0）。
-  const good = (vote40Bar(tuning, obs, false) || (key ? (tuning.goodBayesGoodKey || BAYES_VOTE_DEFAULTS.goodKey) : (tuning.goodBayesGood || BAYES_VOTE_DEFAULTS.good)))
+  const good = (key ? (tuning.goodBayesGoodKey || BAYES_VOTE_DEFAULTS.goodKey) : (tuning.goodBayesGood || BAYES_VOTE_DEFAULTS.good))
     - leaderOppShift51(tuning, obs, false);
   if (p >= good) return { vote: true, reason: 'good' };
   if (p > 0 && mode < 2) {
@@ -165,7 +162,7 @@ export function offTeamR5NoWhite(tuning: Readonly<AgentTuning>, obs: PlayerObser
 
 /**
  * 在隊上、不讀後驗就定下來的票（`provFail` 之後、後驗之前）：贊成 true、反對 false、沒有 null。標籤跟後驗的
- * `onDefault`／`bad` 一樣，所以白話（explain.ts）用這個分辨：這兩條規則本身就是理由，不引用後驗的那一件事。
+ * `onDefault`／`bad` 一樣，所以白話（explain.ts）用這個分辨：這條規則本身就是理由，不引用後驗的那一件事。
  */
 export function onTeamRuleVote(
   tuning: Readonly<AgentTuning>,
@@ -173,9 +170,6 @@ export function onTeamRuleVote(
   team: readonly string[],
   cert: ReturnType<typeof buildCertainty> = buildCertainty(obs),
 ): boolean | null {
-  // 第 40 回合 `percivalThumbVote40`（PV-V2／PV-V3）：派西在隊上、隊上只有一根拇指。
-  const thumbVote = percivalThumbVote40(tuning, obs, team);
-  if (thumbVote !== null) return thumbVote;
   // 第 38 回合 `goodBayesR4Kept`（1、3；檢查表 AV-03）：第 4 局第 1 次提議、隊長留下第 3 局成功的整支隊，公開邏輯沒有指出隊上有紅、也沒有人被湖宣告紅 → 贊成。
   if (((tuning.goodBayesR4Kept ?? 0) & 1) !== 0 && r3TeamKeptAtR4(obs, team) && cert.minReds(team) === 0
     && !(obs.lakeHistory ?? []).some((l) => l.declaredClaim === 'evil' && team.includes(l.targetId))) return true;

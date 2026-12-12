@@ -1,13 +1,14 @@
+// Wave 0（#473）：Round96.ts 刪掉之後，原本 Round96.test.ts 裡測「還在用的功能」的部分搬到這裡（內容照原樣，只拿掉被刪的模組）。
 /**
  * 第 96 回合（Round96.ts、belief/bite96.ts）：鐵咬（含 3＋1 續派）的讀法、自己視角的穩健挑隊、傳達自己看法的挑隊。
  * 只有座位（0 = 10家）；站長 12/03 的例子是匿名重建的局面（159 成功、1590 一張失敗、湖 0→4 好）。
  */
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_AGENT_TUNING, parseTuningFlag, type AgentTuning } from './AgentTuning';
+import { DEFAULT_AGENT_TUNING, type AgentTuning } from './AgentTuning';
 import { buildScenario, observationOf, type ScenarioAsk, type ScenarioFixture } from './scenarios/scenarioSuite';
 import { bayesOptionsOf, bayesRedShare } from './belief/BayesBelief';
 import { bite96, biteLog96 } from './belief/bite96';
-import { listenerShare96, ownViewRiskTeam96, publicClean96, signalGap96, signalTeam96, softenedOptions96 } from './Round96';
+
 
 // 0 刺客、7 莫甘娜、8 莫德雷得、6 奧伯倫、4 派西、3 梅林（刺娜德奧派梅 = 078643）
 const ROLES = '078643';
@@ -18,21 +19,7 @@ function obsAt(record: string[], ask: ScenarioAsk) {
   return observationOf(buildScenario({ id: 'r96', cls: 'x', title: 'x', source: 'x', roles: ROLES, record, ask, expect: [] } as ScenarioFixture));
 }
 const T = (over: Partial<AgentTuning>): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, ...over });
-const ALLOW = (): boolean => true;
 
-describe('round 96 knobs', () => {
-  it('default off and parse', () => {
-    for (const k of ['biteRead96', 'ownViewRisk96', 'ownViewRiskMode96', 'signal96'] as const) expect(DEFAULT_AGENT_TUNING[k]).toBe(0);
-    expect(parseTuningFlag('biteRead96')).toEqual({ biteRead96: 1 });
-    expect(parseTuningFlag('biteRead96=0.5')).toEqual({ biteRead96: 0.5 });
-    expect(parseTuningFlag('ownViewRisk96')).toEqual({ ownViewRisk96: 0.1 });
-    expect(parseTuningFlag('ownViewRiskMode96=2')).toEqual({ ownViewRiskMode96: 2 });
-    expect(parseTuningFlag('signal96=0.3')).toEqual({ signal96: 0.3 });
-    expect(() => parseTuningFlag('ownViewRiskMode96=4')).toThrow();
-    expect(() => parseTuningFlag('ownViewRisk96=1.5')).toThrow();
-    expect(() => parseTuningFlag('signal96=-1')).toThrow();
-  });
-});
 
 describe('鐵咬 pattern', () => {
   const quests = [
@@ -75,43 +62,4 @@ describe('biteRead96 belief', () => {
   });
 });
 
-describe('ownViewRisk96 / signal96', () => {
-  const obs = obsAt(REC, { kind: 'team', seat: '1' });
-  const act = { type: 'team_select' as const, teamIds: team('1590') };
-  it('off → the same action object', () => {
-    expect(ownViewRiskTeam96(T({}), obs, act, ALLOW)).toBe(act);
-    expect(ownViewRiskTeam96(T({ ownViewRisk96: 0.2 }), obs, act, ALLOW)).toBe(act); // mode 0
-    expect(signalTeam96(T({}), obs, act, ALLOW)).toBe(act);
-  });
-  it('on → a team of the same size with the leader, never one the gates bar', () => {
-    for (const mode of [1, 2, 3]) {
-      const allowed = (t: readonly string[]): boolean => !t.includes(P('0'));
-      const out = ownViewRiskTeam96(T({ ownViewRisk96: 0.5, ownViewRiskMode96: mode }), obs, act, allowed);
-      const t = out.type === 'team_select' ? out.teamIds : [];
-      expect(t).toHaveLength(4);
-      expect(t).toContain(P('1'));
-      expect(t).not.toContain(P('0'));
-    }
-    const s = signalTeam96(T({ signal96: 1 }), obs, act, (t) => !t.includes(P('0')));
-    const st = s.type === 'team_select' ? s.teamIds : [];
-    expect(st).toHaveLength(4);
-    expect(st).not.toContain(P('0'));
-  });
-  it('Merlin and red leaders are untouched', () => {
-    const merlin = { ...obs, myPlayerId: P('3'), myRole: 'merlin' } as typeof obs;
-    const a3 = { type: 'team_select' as const, teamIds: team('3159') };
-    expect(ownViewRiskTeam96(T({ ownViewRisk96: 0.5, ownViewRiskMode96: 1 }), merlin, a3, ALLOW)).toBe(a3);
-    expect(signalTeam96(T({ signal96: 1 }), merlin, a3, ALLOW)).toBe(a3);
-  });
-  it('helpers: the public-only view, the softened options, the listener', () => {
-    const opts = bayesOptionsOf(T({}));
-    const pc = publicClean96(obs, opts, 1);
-    expect(pc).not.toBeNull();
-    expect(pc!(team('1594'))).toBeGreaterThan(pc!(team('1590')));
-    const soft = softenedOptions96(opts);
-    expect(soft.voteTemper).toBeLessThanOrEqual(0.5);
-    const own = bayesRedShare(obs, opts);
-    const g1 = signalGap96(obs, own, listenerShare96(obs, opts, team('1594')));
-    expect(Number.isFinite(g1)).toBe(true);
-  });
-});
+

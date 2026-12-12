@@ -1,13 +1,11 @@
+// Wave 0（#473）：Round63.ts 刪掉之後，原本 Round63.test.ts 裡測「還在用的功能」的部分搬到這裡（內容照原樣，只拿掉被刪的模組）。
 /**
  * 第 63 回合：Gemini 第二意見 G1 `innerBlackEvGate63`（Round63.ts）與 G2 `loyalCopyCap63`（BayesBelief 的派隊概似）。
  */
 import { describe, expect, it } from 'vitest';
 import type { PlayerObservation } from './types';
-import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, describeAgentTuning, parseTuningFlag, type AgentTuning } from './AgentTuning';
+import { DEFAULT_AGENT_TUNING, type AgentTuning } from './AgentTuning';
 import { bayesOptionsOf, bayesRedShare } from './belief/BayesBelief';
-import { bayesVoteCriteria } from './BlueRound33';
-import { bestCleanWith } from './GoodVoteAlt';
-import { bestPassWith63, evGate63, evGateMargin63 } from './Round63';
 
 const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
 const asObs = (o: object) => o as unknown as PlayerObservation;
@@ -26,72 +24,6 @@ const r4 = (me: string, team: string[], extra: object = {}) => asObs({
 const r3 = (me: string, team: string[], extra: object = {}) => asObs({
   ...r4(me, team), currentRound: 3, questResults: ['fail', 'success'],
   questHistory: (r4(me, team) as unknown as { questHistory: unknown[] }).questHistory.slice(0, 2), ...extra,
-});
-
-describe('round 63 tuning fields', () => {
-  it('off by default and in the legacy table; flags parse and describe', () => {
-    for (const k of ['innerBlackEvGate63', 'innerBlackEvGate63Mode', 'loyalCopyCap63'] as const) {
-      expect(DEFAULT_AGENT_TUNING[k]).toBe(0);
-      expect(LEGACY_AGENT_TUNING[k]).toBe(0);
-    }
-    expect(parseTuningFlag('innerBlackEvGate63')).toEqual({ innerBlackEvGate63: 1 });
-    expect(parseTuningFlag('innerBlackEvGate63=0.5')).toEqual({ innerBlackEvGate63: 0.5 });
-    expect(parseTuningFlag('innerBlackEvGate63Mode=3')).toEqual({ innerBlackEvGate63Mode: 3 });
-    expect(parseTuningFlag('loyalCopyCap63=2')).toEqual({ loyalCopyCap63: 2 });
-    expect(() => parseTuningFlag('loyalCopyCap63=3')).toThrow();
-    expect(() => parseTuningFlag('innerBlackEvGate63=4')).toThrow();
-    expect(describeAgentTuning({ ...DEFAULT_AGENT_TUNING, loyalCopyCap63: 1 })).toContain('loyalCopyCap63=1');
-  });
-});
-
-describe('innerBlackEvGate63 (G1)', () => {
-  const opts = bayesOptionsOf(DEFAULT_AGENT_TUNING);
-  it('margins follow the proposal table', () => {
-    expect(evGateMargin63(r4('P10', []))).toBe(0.18);
-    expect(evGateMargin63(r3('P10', []))).toBe(0.15);
-    expect(evGateMargin63(asObs({ ...r3('P10', []), questResults: ['fail', 'fail'] }))).toBe(0.05);
-    expect(evGateMargin63(asObs({ ...r3('P10', []), questResults: ['success', 'success'] }))).toBe(0.22);
-  });
-  it('bestPassWith63 with one fail required equals bestCleanWith; with two it is at least as high', () => {
-    const o = r4('P10', ['P4', 'P6', 'P7', 'P8', 'P10']);
-    const c1 = bestPassWith63(o, 'P8', 5, 1, opts)!;
-    expect(c1).toBeCloseTo(bestCleanWith(o, 'P8', 5, opts)!, 6);
-    const c2 = bestPassWith63(o, 'P8', 5, 2, opts)!;
-    expect(c2).toBeGreaterThanOrEqual(c1);
-    expect(c2).toBeLessThanOrEqual(1 - (bayesRedShare(o, opts).get('P8') ?? 0) + 1e-9);
-  });
-  it('off, Merlin (public view), off the team or the leader: no gate', () => {
-    const o = r4('P10', ['P4', 'P6', 'P7', 'P8', 'P10']);
-    const t: AgentTuning = { ...DEFAULT_AGENT_TUNING, innerBlackEvGate63: 1 };
-    expect(evGate63(DEFAULT_AGENT_TUNING, o, o.proposedTeam, opts)).toBeNull();
-    expect(evGate63(t, asObs({ ...o, publicLoyalView: true }), o.proposedTeam, opts)).toBeNull();
-    expect(evGate63(t, r4('P9', ['P4', 'P6', 'P7', 'P8', 'P10']), ['P4', 'P6', 'P7', 'P8', 'P10'], opts)).toBeNull();
-  });
-  it('R4 one-red-likely team: the current default inner-blacks, the gate approves (the tail cannot do clearly better)', () => {
-    const o = r4('P10', ['P4', 'P6', 'P7', 'P8', 'P10']);
-    const g = evGate63({ ...DEFAULT_AGENT_TUNING, innerBlackEvGate63: 1 }, o, o.proposedTeam, opts)!;
-    expect(g.reject).toBe(g.pAlt - g.pNow > 0.18);
-    expect(bayesVoteCriteria(DEFAULT_AGENT_TUNING, o)).toEqual({ vote: false, reason: 'bad' });
-    // Wave 0：呼叫點拿掉之後，開關開著也不再改這一票。
-    expect(bayesVoteCriteria({ ...DEFAULT_AGENT_TUNING, innerBlackEvGate63: 1 }, o)).toEqual({ vote: false, reason: 'bad' });
-  });
-  it('a margin of ~0 still computes a gate; the vote no longer reads it', () => {
-    const o = r3('P10', ['P1', 'P2', 'P4', 'P10']);
-    const tiny: AgentTuning = { ...DEFAULT_AGENT_TUNING, innerBlackEvGate63: 0.001 };
-    const g = evGate63(tiny, o, o.proposedTeam, opts)!;
-    expect(g).not.toBeNull();
-    // Wave 0：呼叫點拿掉之後，開關和做法都不再改這一票。
-    const base = bayesVoteCriteria(DEFAULT_AGENT_TUNING, o)!;
-    expect(bayesVoteCriteria(tiny, o)).toEqual(base);
-    expect(bayesVoteCriteria({ ...tiny, innerBlackEvGate63Mode: 1 }, o)).toEqual(base);
-  });
-  it('mode 2 (max over later leaders) is never below the tail-only value', () => {
-    const o = r3('P10', ['P1', 'P2', 'P4', 'P10']);
-    const a = evGate63({ ...DEFAULT_AGENT_TUNING, innerBlackEvGate63: 1 }, o, o.proposedTeam, opts)!;
-    const b = evGate63({ ...DEFAULT_AGENT_TUNING, innerBlackEvGate63: 1, innerBlackEvGate63Mode: 2 }, o, o.proposedTeam, opts)!;
-    expect(b.pAlt).toBeGreaterThanOrEqual(a.pAlt - 1e-12);
-    expect(b.pNow).toBeCloseTo(a.pNow, 12);
-  });
 });
 
 describe('loyalCopyCap63 (G2)', () => {
@@ -130,3 +62,4 @@ describe('loyalCopyCap63 (G2)', () => {
     expect(diff(a, b)).toBeLessThan(1e-12);
   });
 });
+

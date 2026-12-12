@@ -16,7 +16,6 @@
  */
 import type { AgentTuning } from './AgentTuning';
 import type { PlayerObservation } from './types';
-import { vote40TailBar } from './BlueRound40';
 import { earlyWhiteTuning49 } from './BlueRound49';
 import { bayesOptionsOf, bayesRedShare, bayesTeamClean, type BayesOptions } from './belief/BayesBelief';
 
@@ -92,7 +91,7 @@ export function loyalTailWhiteNow(tuning: Readonly<AgentTuning>, obs: PlayerObse
   if (obs.myRole !== 'loyal' || obs.publicLoyalView === true) return false;
   // Round 49 `earlyWhite49` (BlueRound49.ts): R2 uses its own tail-white threshold.
   const t = earlyWhiteTuning49(tuning, obs);
-  return tailWhiteCore(t, obs, vote40TailBar(t, obs, 'L'));
+  return tailWhiteCore(t, obs);
 }
 
 /**
@@ -115,7 +114,7 @@ export function withoutSuspectVouch(obs: PlayerObservation, seat: string, bar: n
   return { ...obs, lakeHistory: lakes.map((l) => (drop.has(l) ? { ...l, declaredClaim: 'none' as const } : l)) };
 }
 
-export function tailWhiteCore(tuning: Readonly<AgentTuning>, obs: PlayerObservation, bar40 = 0): boolean {
+export function tailWhiteCore(tuning: Readonly<AgentTuning>, obs: PlayerObservation): boolean {
   const tau = tuning.loyalTailWhite ?? 0;
   if (tau <= 0 || obs.gamePhase !== 'team_vote' || obs.myTeam !== 'good') return false;
   const tail = tailLeaderOf(obs);
@@ -133,8 +132,7 @@ export function tailWhiteCore(tuning: Readonly<AgentTuning>, obs: PlayerObservat
   const tailRed = bayesRedShare(view, opts).get(tail) ?? 0;
   // Round 38 `loyalTailWhiteLastTau` (checklist AV-09 / AV-02): the fourth proposal of rounds 3–5 has its own threshold.
   const tau4 = tuning.loyalTailWhiteLastTau ?? 0;
-  // Round 40 `vote40Tail*`: rounds 3–5, one threshold per role for the fourth and the earlier proposals (0 = the thresholds above).
-  const bar = bar40 > 0 && (obs.currentRound ?? 1) >= 3 ? bar40 : tau4 > 0 && fc === 3 && (obs.currentRound ?? 1) >= 3 ? tau4 : tau;
+  const bar = tau4 > 0 && fc === 3 && (obs.currentRound ?? 1) >= 3 ? tau4 : tau;
   if (tailRed < bar) return false;
   const p = bayesTeamClean(view, team, opts);
   if (p === null) return false;
@@ -167,8 +165,7 @@ export function mpTailWhiteNow(tuning: Readonly<AgentTuning>, obs: PlayerObserva
   const publicView = {
     ...obs, myRole: 'loyal', myTeam: 'good', knownEvils: [], knownWizards: undefined, allEvilIds: undefined, publicLoyalView: false,
   } as PlayerObservation;
-  const bar40 = vote40TailBar(tuning, obs, role === 'merlin' ? 'M' : 'P');
-  if (!tailWhiteCore(tuning, publicView, bar40)) return false;
+  if (!tailWhiteCore(tuning, publicView)) return false;
   if (role === 'merlin') return !(obs.proposedTeam ?? []).some((id) => obs.knownEvils.includes(id));
-  return tailWhiteCore(tuning, obs, bar40);
+  return tailWhiteCore(tuning, obs);
 }
