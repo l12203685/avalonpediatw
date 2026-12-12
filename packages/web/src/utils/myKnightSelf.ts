@@ -2,7 +2,16 @@
  * 「讓我的 AI 打 10 局」網站端的純函式（元件在 components/aiKnights/MyKnightSelfGames.tsx；
  * 測試在 packages/server/src/__tests__/WebMyKnightSelf.test.ts）。座位一律寫 N家，第 10 位寫 0家。
  */
-import type { MyKnightSelfGameSummary, MyKnightSelfStatus } from '../services/myKnight';
+import type {
+  MyKnightBranchOutcome,
+  MyKnightBranchView,
+  MyKnightLineView,
+  MyKnightPlayerAction,
+  MyKnightSelfGameSummary,
+  MyKnightSelfGameView,
+  MyKnightSelfStatus,
+} from '../services/myKnight';
+import type { PracticeTraceEntry } from '../services/practice';
 
 export const MY_KNIGHT_SELF_BUTTON = '讓我的 AI 打 10 局';
 
@@ -30,6 +39,9 @@ export function selfGamesHint(status: MyKnightSelfStatus): string | null {
       ? `排隊中：前面還有 ${status.queuePosition} 位。整台伺服器一次只打一批。`
       : '排隊中，馬上開始。';
   }
+  if (status.branchesRunning && status.branchesRunning > 0) {
+    return `你改的 if 世界線還在打（${status.branchesRunning} 條），打完、按過「看完了」才能再打 10 局。`;
+  }
   if (status.gate.pending > 0) {
     const list = status.gate.games.map((g) => (g.unviewed > 1 ? `第 ${g.index} 局（${g.unviewed} 條世界線）` : `第 ${g.index} 局`)).join('、');
     return `上一批還有 ${status.gate.games.length} 局沒按「這局看完了」，都看完才能再打 10 局。還沒看完的：${list}。`;
@@ -53,7 +65,9 @@ export function partialBatchText(status: MyKnightSelfStatus): string | null {
   const { batchId, played, batchSize } = status.gate;
   if (!batchId || status.state !== 'idle' || status.lastNote || played === undefined || batchSize === undefined || played >= batchSize) return null;
   const stopped = `上一批只打完 ${played}／${batchSize} 局就停了（例如伺服器中途重新啟動）`;
-  return status.gate.pending > 0 ? `${stopped}；這 ${played} 局都按過「這局看完了」就能再打 10 局。` : `${stopped}，可以再打 10 局。`;
+  // if 世界線還在打：按鈕說明已經寫了，這裡只說這一批停在哪。
+  if ((status.branchesRunning ?? 0) > 0) return `${stopped}。`;
+  return status.gate.pending > 0 ? `${stopped}；這 ${played} 局（含改出來的 if 世界線）都按過「這局看完了」就能再打 10 局。` : `${stopped}，可以再打 10 局。`;
 }
 
 /** 列表上一局的狀態文字（看完了沒、改了幾步）。 */
@@ -76,3 +90,121 @@ export const ROLE_ZH: Readonly<Record<string, string>> = {
   oberon: '奧伯倫',
   minion: '爪牙',
 };
+
+// ── 樹狀 if 世界線 ───────────────────────────────────────────────
+
+/** 座位清單 → 「1、4、0家」（照數字排）。 */
+export function seatsZh(seats: readonly number[]): string {
+  return [...seats].sort((a, b) => a - b).map((n) => (n === 10 ? '0' : String(n))).join('、') + '家';
+}
+
+/** 玩家改的動作寫成中文（跟騎士步驟的寫法一樣）。 */
+export function playerActionText(a: MyKnightPlayerAction): string {
+  switch (a.kind) {
+    case 'team_propose': return `派隊 ${seatsZh(a.team ?? [])}`;
+    case 'team_vote': return a.vote ? '贊成' : '反對';
+    case 'quest_card': return a.card === 'fail' ? '出失敗' : '出成功';
+    case 'lake_target': return `湖 ${seatZh(a.target ?? 0)}`;
+    case 'lake_declare': return a.claim === null || a.claim === undefined ? '不公開湖中結果' : `宣告是${a.claim === 'good' ? '好人' : '壞人'}`;
+    case 'assassinate': return `刺殺 ${seatZh(a.target ?? 0)}`;
+    default: return '';
+  }
+}
+
+/** 「改」的時候動作選單的起始值：原本那一步的動作（玩家再改）。null = 這一步不能分支。 */
+export function initialActionFor(entry: PracticeTraceEntry): MyKnightPlayerAction | null {
+  const d = entry.detail;
+  switch (entry.kind) {
+    case 'team_propose': return d.team ? { kind: 'team_propose', team: [...d.team] } : null;
+    case 'team_vote': return typeof d.vote === 'boolean' ? { kind: 'team_vote', vote: d.vote } : null;
+    case 'quest_card': return entry.botTeam === 'evil' ? { kind: 'quest_card', card: d.card ?? 'success' } : null;
+    case 'lake_target': return typeof d.target === 'number' ? { kind: 'lake_target', target: d.target } : null;
+    case 'lake_declare': return { kind: 'lake_declare', target: d.target, claim: d.claim ?? null };
+    case 'assassinate': return typeof d.target === 'number' ? { kind: 'assassinate', target: d.target } : null;
+    default: return null;
+  }
+}
+
+/** 動作選好了沒、跟原本一不一樣。 */
+export function actionReady(a: MyKnightPlayerAction, entry: PracticeTraceEntry): { ok: boolean; same: boolean } {
+  const orig = initialActionFor(entry);
+  const sorted = (x?: number[]): string => [...(x ?? [])].sort((p, q) => p - q).join(',');
+  const ok = a.kind !== 'team_propose' || (a.team ?? []).length === (entry.detail.team ?? []).length;
+  const same = !!orig && sorted(a.team) === sorted(orig.team) && a.vote === orig.vote && a.card === orig.card
+    && a.target === orig.target && (a.kind !== 'lake_declare' || (a.claim ?? null) === (orig.claim ?? null));
+  return { ok, same };
+}
+
+/** 分支排進去了沒（「我不會這樣」都已經記了）。 */
+export function branchOutcomeText(outcome: MyKnightBranchOutcome | undefined, limits: { maxBranches: number; maxDepth: number }): string | null {
+  switch (outcome) {
+    case 'queued': return '已排進去：AI 會從這一步照你改的接著打完，打好會出現在上面的世界線清單。';
+    case 'same': return '跟原本的動作一樣，沒有開新的世界線（改動照樣記了）。';
+    case 'limit': return `這局已經有 ${limits.maxBranches} 條 if 世界線，這次只記下來、不再分支。`;
+    case 'depth': return `已經是第 ${limits.maxDepth} 層的世界線，這次只記下來、不再分支。`;
+    case 'duplicate': return '這一步已經照這個動作分過了，這次只記下來。';
+    case 'queue_full': return '現在排隊的太多，這次只記下來、沒有分支；過幾分鐘再改一次就會排進去。';
+    default: return null;
+  }
+}
+
+/** 上一個分支沒打成的原因。 */
+export function branchNoteText(note: MyKnightSelfGameView['myKnight']['branchNote']): string | null {
+  if (note === 'invalid') return '上一條 if 世界線沒打成：你改的動作在那個局面不合法（例如湖過的人不能再湖），或重播對不上原本的紀錄。改動照樣記了。';
+  if (note === 'memory') return '上一條 if 世界線沒打成：伺服器記憶體一直偏高。改動照樣記了，過一陣子再改一次。';
+  if (note === 'limit') return '上一條 if 世界線沒打成：這局的世界線已經滿了。';
+  if (note === 'error') return '上一條 if 世界線打到一半出錯了。改動照樣記了。';
+  return null;
+}
+
+/** 世界線清單：根局在最上面，分支照樹的順序（父線底下接它的分支），`depth` 用來縮排。 */
+export function lineTree(branches: readonly MyKnightBranchView[]): Array<{ id: number; depth: number }> {
+  const out: Array<{ id: number; depth: number }> = [{ id: 0, depth: 0 }];
+  const walk = (parent: number): void => {
+    for (const b of branches.filter((x) => x.parent === parent).sort((x, y) => x.id - y.id)) {
+      out.push({ id: b.id, depth: b.depth });
+      walk(b.id);
+    }
+  };
+  walk(0);
+  return out;
+}
+
+/** 一步在哪裡：第 R 回合第 A 次派隊／第 R 回合任務／湖中／刺殺。 */
+export function stepWhere(e: Pick<PracticeTraceEntry, 'kind' | 'round' | 'attempt'>): string {
+  if (e.kind === 'team_propose' || e.kind === 'team_vote') return `第 ${e.round} 回合第 ${e.attempt} 次派隊`;
+  if (e.kind === 'quest_card') return `第 ${e.round} 回合任務`;
+  if (e.kind === 'lake_target' || e.kind === 'lake_declare') return `第 ${e.round} 回合湖中`;
+  return '刺殺';
+}
+
+/** 分支在清單上的名字：「分支 2：第 1 回合第 4 次派隊 派隊 1、4、9家 → 派隊 4、7、8家」。 */
+export function branchLabel(b: MyKnightBranchView, parentEntries: readonly PracticeTraceEntry[]): string {
+  const e = parentEntries.find((x) => x.id === b.fromEntryId);
+  const where = e ? stepWhere(e) : '';
+  return `分支 ${b.id}：${where} ${e?.action ?? ''} → ${playerActionText(b.playerAction)}`.replace(/\s+/g, ' ').trim();
+}
+
+export interface ForkCompareRow {
+  round: number;
+  parent: string;
+  branch: string;
+}
+
+/** 分歧之後兩條世界線並排：每一回合的任務結果、最後誰贏。 */
+export function compareAfterFork(parent: MyKnightLineView, branch: MyKnightLineView, forkRound: number): { rows: ForkCompareRow[]; winner: { parent: string; branch: string } } {
+  const questText = (line: MyKnightLineView, round: number): string => {
+    const q = line.questHistory.find((x) => x.round === round);
+    if (!q) return '—';
+    return q.result === 'fail' ? `失敗（${q.failCount} 張）` : '成功';
+  };
+  const rows: ForkCompareRow[] = [];
+  for (let r = forkRound; r <= 5; r++) {
+    const p = questText(parent, r);
+    const b = questText(branch, r);
+    if (p === '—' && b === '—') continue;
+    rows.push({ round: r, parent: p, branch: b });
+  }
+  const win = (w: MyKnightLineView['winner']): string => (w === 'good' ? '好人贏' : w === 'evil' ? '壞人贏' : '沒打完');
+  return { rows, winner: { parent: win(parent.winner), branch: win(branch.winner) } };
+}
