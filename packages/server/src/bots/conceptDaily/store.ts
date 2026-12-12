@@ -137,7 +137,9 @@ export class GitHubJsonFile {
     const res = await this.fetchImpl(this.url(true), { headers: this.headers(), ...this.signal() });
     if (res.status === 404) return null;
     if (!res.ok) throw new Error(`state GET ${res.status}`);
-    const body = (await res.json()) as { content?: string; sha?: string };
+    const body = (await res.json()) as { content?: string; sha?: string; encoding?: string };
+    // 超過 1 MB 的檔案 GitHub 不給內容（encoding = none）：當成讀不到，不能當成空檔（下一次寫入會蓋掉整份）。
+    if (body.encoding === 'none' || (body.content === undefined && body.sha)) throw new Error('state GET content unavailable');
     const json = Buffer.from(body.content ?? '', 'base64').toString('utf8');
     return { json: json ? JSON.parse(json) : null, sha: body.sha ?? null };
   }

@@ -14,10 +14,10 @@ import { friendsRouter } from './routes/friends';
 import { feedbackRouter } from './routes/feedback';
 import { aiGamesRouter } from './routes/aiGames';
 import { dailyQuizRouter } from './routes/dailyQuiz';
-import { knightsRouter } from './routes/knights';
+import { findOfficialKnightByPlayerId, knightsRouter } from './routes/knights';
 import { replayQuizRouter } from './routes/replayQuiz';
 import { spotQuizRouter } from './routes/spotQuiz';
-import { setLiveKnightAdjustProvider } from './arena/knights';
+import { listKnights, setLiveKnightAdjustProvider } from './arena/knights';
 import { getPlayerKnightsStore } from './services/playerKnightsStore';
 import { setPracticeHistorySource } from './services/practiceKnightTraining';
 import { myKnightSelfBusy, setMyKnightSelfSources } from './services/myKnightSelfGames';
@@ -213,6 +213,8 @@ async function main() {
 
   // 3b. 預載玩家騎士第 2 層私人儲存，並接上正式對局即時疊加
   const playerKnightsStore = getPlayerKnightsStore();
+  // 開機直接核准舊的 pending 時，跟站長核准一樣從玩家 ID 找官方騎士。
+  playerKnightsStore.setKnightIdResolver((pid) => findOfficialKnightByPlayerId(listKnights(), pid)?.id ?? null);
   void playerKnightsStore.ready();
   setLiveKnightAdjustProvider((knightId, baseName) => {
     const rec = playerKnightsStore.getKnightByKnightId(knightId)

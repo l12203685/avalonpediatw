@@ -220,6 +220,18 @@ describe('avatar routes: store, serve, remove', () => {
     expect(d.get('ED')).toBeNull();
     expect(d.get('小花')).not.toBeNull();
   });
+
+  it('player IDs such as __proto__ and constructor keep their avatar across reloads', async () => {
+    const backend = new MemoryAvatarBackend();
+    const a = new AvatarStore(backend);
+    for (const id of ['__proto__', 'constructor']) await a.set(id, `owner-${id}`, canonicalizeOk());
+    expect(a.list().map((x) => x.entry.playerId).sort()).toEqual(['__proto__', 'constructor']);
+    const b = new AvatarStore(backend);
+    await b.ready();
+    expect(b.get('__proto__')?.ownerUid).toBe('owner-__proto__');
+    expect(b.get('constructor')?.ownerUid).toBe('owner-constructor');
+    expect(b.get('toString')).toBeNull();
+  });
 });
 
 function canonicalizeOk(): Buffer {

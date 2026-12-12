@@ -869,13 +869,20 @@ export class GitHubPlayerKnightsBackend implements PlayerKnightsBackend {
   readonly name = 'github';
   private readonly file: GitHubJsonFile;
 
-  constructor(cfg: ConceptStateRepoConfig, fetchImpl: typeof fetch = fetch, timeoutMs = 8_000) {
+  constructor(private readonly cfg: ConceptStateRepoConfig, private readonly fetchImpl: typeof fetch = fetch, private readonly timeoutMs = 8_000) {
     this.file = new GitHubJsonFile(cfg, fetchImpl, timeoutMs);
   }
 
   async load(): Promise<{ state: PlayerKnightsState; version: string | null } | null> {
     const got = await this.file.read();
-    return got ? { state: normalizePlayerKnightsState(got.json), version: got.sha } : null;
+    if (got) return { state: normalizePlayerKnightsState(got.json), version: got.sha };
+    // GitHub 對「沒有權限的 private repo」也回 404：確認 repo 本身讀得到，才當成「還沒有檔案」。
+    const res = await this.fetchImpl(`${this.cfg.api}/repos/${this.cfg.repo}`, {
+      headers: { Authorization: `Bearer ${this.cfg.token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'avalonpediatw-bot' },
+      signal: AbortSignal.timeout(this.timeoutMs),
+    });
+    if (!res.ok) throw new Error(`repo GET ${res.status}`);
+    return null;
   }
 
   async save(state: PlayerKnightsState, version: string | null): Promise<{ ok: true; version: string | null } | { ok: false; conflict: boolean }> {
@@ -886,6 +893,14 @@ export class GitHubPlayerKnightsBackend implements PlayerKnightsBackend {
     );
     return res.ok ? { ok: true, version: res.sha } : res;
   }
+}
+
+/** 開機讀不到儲存以後，隔多久再讀一次。 */
+const LOAD_RETRY_MS = 30_000;
+
+/** 一隻騎士目前的綁定（玩家 ID＋綁定的認領）；練習擬合開始時記下來，寫回前核對。 */
+export function practiceBindingOf(rec: PlayerKnightRecord): string {
+  return `${normalizePlayerIdKey(rec.playerId)}\u0000${rec.claimId ?? ''}`;
 }
 
 /** 認領送出就直接核准時記在 `reviewedBy` 的值。 */
@@ -902,6 +917,8 @@ export function knightClaimsAutoApprove(env: NodeJS.ProcessEnv = process.env): b
 export interface PlayerKnightsStoreOptions {
   /** 沒給 = 看 `KNIGHT_CLAIMS_AUTO_APPROVE`（預設直接核准）。 */
   autoApprove?: boolean;
+  /** 從玩家 ID 找官方騎士資料夾 ID（開機直接核准舊的 pending 時用）。 */
+  resolveKnightId?: (playerId: string) => string | null;
 }
 
 export type StoreOpResult<T> = { ok: true; data: T } | { ok: false; code: string; error: string };
@@ -926,6 +943,8 @@ export class PlayerKnightsStore {
   private dirty = false;
   /** 讀到過儲存裡的狀態（或確認還沒有檔案）。讀不到時不直接核准：空的記憶體狀態看不到既有的擁有者。 */
   private loaded = false;
+  private loadFailedAt: number | null = null;
+  private resolveKnightId: ((playerId: string) => string | null) | null;
   readonly autoApprove: boolean;
 
   constructor(
@@ -938,10 +957,21 @@ export class PlayerKnightsStore {
     opts: PlayerKnightsStoreOptions = {},
   ) {
     this.autoApprove = opts.autoApprove ?? knightClaimsAutoApprove();
+    this.resolveKnightId = opts.resolveKnightId ?? null;
+  }
+
+  /** 從玩家 ID 找官方騎士資料夾 ID（開機直接核准舊的 pending 時用，跟站長核准時同一套）。 */
+  setKnightIdResolver(fn: ((playerId: string) => string | null) | null): void {
+    this.resolveKnightId = fn;
   }
 
   ready(): Promise<void> {
+    // 上一次讀不到儲存：過一段時間再讀一次（不是每個請求都等一次逾時）。
+    if (this.loading && !this.loaded && this.loadFailedAt !== null && Date.now() - this.loadFailedAt >= LOAD_RETRY_MS) {
+      this.loading = null;
+    }
     this.loading ??= (async (): Promise<void> => {
+      this.loadFailedAt = null;
       try {
         const got = await this.backend.load();
         if (got) {
@@ -950,6 +980,7 @@ export class PlayerKnightsStore {
         }
         this.loaded = true;
       } catch (err) {
+        this.loadFailedAt = Date.now();
         this.logger.warn(`loading state from ${this.backend.name} failed (${err instanceof Error ? err.message.slice(0, 80) : typeof err})`);
       }
       if (this.autoApprove && this.loaded) {
@@ -1064,7 +1095,8 @@ export class PlayerKnightsStore {
     await this.mutate((s) => {
       for (const c of approved) {
         s.claims[c.id] = { ...c, status: 'approved', reviewedAt: now, reviewedBy: AUTO_REVIEWER, rev: nextRev(c) };
-        PlayerKnightsStore.bindKnight(s, c, c.knightId ?? s.knights[normalizePlayerIdKey(c.playerId)]?.knightId ?? null, now);
+        const knightId = c.knightId ?? this.resolveKnightId?.(c.playerId) ?? s.knights[normalizePlayerIdKey(c.playerId)]?.knightId ?? null;
+        PlayerKnightsStore.bindKnight(s, c, knightId, now);
       }
       s.updatedAt = now;
     });
@@ -1080,6 +1112,8 @@ export class PlayerKnightsStore {
     note?: string;
   }): Promise<StoreOpResult<PlayerIdClaim>> {
     await this.ready();
+    // 讀不到儲存時不收認領：空的記憶體狀態看不到既有的擁有者，收下來的認領合併時會誤當成爭議。
+    if (!this.loaded) return { ok: false, code: 'unavailable', error: '暫時讀不到認領資料，請稍後再試' };
     const checkedId = validatePlayerId(params.playerId);
     if (!checkedId.ok) return { ok: false, code: 'invalid_player_id', error: checkedId.error };
 
@@ -1330,8 +1364,7 @@ export class PlayerKnightsStore {
     let saved!: PlayerKnightRecord;
     await this.mutate((s) => {
       const current = s.knights[key] ?? owned;
-      // 不從 1 重來：撤銷後重新綁定的騎士不會收到前一次綁定還在跑的擬合結果。
-      const generation = Math.max((current.practice?.generation ?? 0) + 1, Date.now());
+      const generation = (current.practice?.generation ?? 0) + 1;
       const practice: PlayerKnightPractice = params.enabled
         ? { ...(current.practice?.enabled ? current.practice : {}), enabled: true, changedAt: now, generation }
         : { enabled: false, changedAt: now, generation };
@@ -1350,6 +1383,8 @@ export class PlayerKnightsStore {
   async savePracticeRun(params: {
     uid: string;
     generation: number;
+    /** 擬合開始時的綁定（`practiceBindingOf`）；撤銷後重新綁定（換 ID 或同 ID 新的認領）的騎士不收前一次綁定的結果。 */
+    binding?: string;
     run: PlayerKnightPracticeRun;
     layer?: PlayerKnightPracticeLayer;
   }): Promise<StoreOpResult<PlayerKnightRecord>> {
@@ -1359,6 +1394,7 @@ export class PlayerKnightsStore {
     if (!owned) return { ok: false, code: 'not_approved', error: '騎士已經不屬於這個帳號' };
     if (!owned.practice?.enabled) return { ok: false, code: 'not_enabled', error: '「用我的練習局訓練」已經關掉了' };
     if (owned.practice.generation !== params.generation) return { ok: false, code: 'stale', error: '擬合途中開關被改過，這次結果不用' };
+    if (params.binding !== undefined && practiceBindingOf(owned) !== params.binding) return { ok: false, code: 'stale', error: '擬合途中騎士換了綁定，這次結果不用' };
     const now = new Date().toISOString();
     const key = normalizePlayerIdKey(owned.playerId);
     const layer = params.run.changed ? normalizePracticeLayer(params.layer) : undefined;

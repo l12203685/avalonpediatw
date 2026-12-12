@@ -175,7 +175,7 @@ export function extractPlayerIdFromKnight(knight: Knight): string | null {
   return stripped || null;
 }
 
-function findOfficialKnightByPlayerId(knights: readonly Knight[], playerId: string): Knight | null {
+export function findOfficialKnightByPlayerId(knights: readonly Knight[], playerId: string): Knight | null {
   const key = normalizePlayerIdKey(playerId);
   for (const k of knights) {
     const pid = extractPlayerIdFromKnight(k);
@@ -406,7 +406,7 @@ export function createKnightsRouter(deps: KnightsRouterDeps = {}): IRouter {
     if (!result.ok) {
       const status = result.code === 'already_claimed' || result.code === 'duplicate_pending' || result.code === 'user_already_has_knight' || result.code === 'already_owned'
         ? 409
-        : 400;
+        : result.code === 'unavailable' ? 503 : 400;
       res.status(status).json({ error: result.error, code: result.code });
       return;
     }
