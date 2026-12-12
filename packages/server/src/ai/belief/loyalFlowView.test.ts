@@ -479,6 +479,20 @@ describe('loyalFlowView：第八輪（只帶回下一任隊長不算延伸）', 
     // 1 自己不在 1 的隊上（469）：3 的 145 和 469 真的交集只有 4（下一任隊長）→ 帶了 1 也不算延伸 1（延伸看隊伍資訊）；149 的 1 在隊上 → 145 重疊 1、4 → 算。
     expect(extOf(obsAs('286041', ['469', '270', '145'], '5'), '1-3')).toEqual([]);
     expect(terms(obsAs('286041', ['149', '270', '145'], '5'))).toContain('extend:P1/P3');
+    // 469／270／135：135 和 469 真的交集是空的（扣掉 3、我）→ 帶了 1 本人也不算延伸 1（只是帶了 A 這個人，不是 A 的隊伍資訊）。
+    // （這裡 3 對 1 的 oppose 權重是 0：3 之前唯一的配對 270／469 也完全不重疊 → 1／1。）
+    expect(extOf(obsAs('286041', ['469', '270', '135'], '5'), '1-3')).toEqual([]);
+    // 269／370／356／145（1 不在自己的 269 上）：4 的 145 帶 1、和 269 完全不重疊 → 只有 oppose 4/1（權重 > 0），沒有 extend 1/4（第八輪之前兩個同時出現）。
+    const o145 = terms(obsAs('286041', ['269', '370', '356', '145'], '5'));
+    expect(o145).toContain('oppose:P4/P1');
+    expect(o145.filter((t) => t.startsWith('extend'))).toEqual([]);
+    // 同一對 (A, B) 不會同時 extend 和 oppose（extend 要兩隊真的有交集，oppose 要完全不重疊）。
+    const pairOf = (x: { a: string; b?: string; why: string }): string => `${tagOf(x)}|${[x.a, x.b].sort().join('/')}`;
+    for (const rec of [['469', '270', '135'], ['469', '270', '145'], ['149', '270', '145'], ['269', '370', '356', '145'], ['269', '370', '358', '145'], ['149', '270', '346', '459'], ['149', '270', '349', '459']]) {
+      const xs = its(obsAs('286041', rec, '5'));
+      const ext = new Set(xs.filter((x) => x.term === 'extend').map(pairOf));
+      expect(xs.filter((x) => x.term === 'oppose' && ext.has(pairOf(x)))).toEqual([]);
+    }
     // 帶回下一任隊長再加一個人（349：4 和 9）→ 算延伸（「這一桌也這樣做」裡）：459 的延伸權重 0（見下一個測試）。
   });
 

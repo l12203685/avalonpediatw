@@ -498,15 +498,15 @@ export function loyalFlowItems(
         if (opp.length === 0 || opp.some((vo) => vo.team.includes(B))) continue;
         seen.add(A);
         eligible.push(A);
-        const kept = va.team.filter((id) => id !== B && id !== g && id !== A && vb.team.includes(id));
         // 第八輪（Edward 2026-12-12，大原則、不是鐵邏輯）：和 A 的隊唯一的重疊只有 B 的下一任隊長 = 不算延伸 A
         // （帶下一任隊長是常見、資訊少的選擇——「4 是下一個隊長……4 是次佳選擇」；Edward「AI 改成『只把下一個隊長帶回來，不算延伸』……你可以先這樣理解」）。
         // 計分和「這一桌多常延伸」都用這一條（做選擇的人的位置：下一任隊長是誰，B 看得到）；這一次提議仍是一次延伸的機會，只是沒有「也這樣做」。
-        // 「重疊」看兩隊真的交集（〈延伸與修正〉§延伸：延伸＝認同 A 的隊伍資訊）：A 自己不在 A 的隊上時，B 帶 A 不是帶回 A 的隊伍資訊（Codex 複查第八輪）。
-        const overlap = vb.team.includes(A) ? [...kept, A] : kept;
+        // 「重疊」看兩隊真的交集（〈延伸與修正〉§延伸：延伸＝認同 A 的隊伍資訊）——延伸本身和「只有下一任隊長」的例外用同一個交集（Codex／Gemini 複查第八輪）：
+        // 帶 A 本人只有在 A 在自己的隊上時才算帶回 A 的隊伍資訊（A 不在自己隊上時，B 帶 A 不是延伸）。
+        // 交集非空 ⇒ 兩隊不是完全不重疊 ⇒ 同一對 (A, B) 不會同時是 extend 和 oppose。
         const teamOverlap = va.team.filter((id) => id !== B && id !== g && vb.team.includes(id));
         const onlyNext = teamOverlap.length === 1 && teamOverlap[0] === nextLeaderOf(B);
-        if ((!needG || vb.team.includes(g)) && overlap.length > 0 && !onlyNext && !opp.some((vo) => vo.team.some((id) => id !== g && vb.team.includes(id)))) extended.push(A);
+        if ((!needG || vb.team.includes(g)) && teamOverlap.length > 0 && !onlyNext && !opp.some((vo) => vo.team.some((id) => id !== g && vb.team.includes(id)))) extended.push(A);
       }
       if (eligible.length > 0) res.push({ j, at: j, eligible, extended, hit: extended.length > 0 });
     });
