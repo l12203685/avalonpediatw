@@ -87,7 +87,7 @@ export default function IdClaimPage(): JSX.Element {
           const { claim } = await submitKnightClaim(token, main);
           account = claim.status === 'approved'
             ? `主 ID 已經綁到你的帳號（GitHub @${gh.login}）。`
-            : `主 ID 已送出綁定到你的帳號（GitHub @${gh.login}）；有其他人也在認領這個 ID，站長確認後生效。`;
+            : `主 ID 已送出綁定到你的帳號（GitHub @${gh.login}），站長確認後生效。`;
         } catch (err) {
           account = `主 ID 綁定帳號沒有送出：${err instanceof KnightApiError ? err.message : '請稍後到「我的騎士」再試'}`;
         }

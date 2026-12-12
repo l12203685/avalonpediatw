@@ -734,7 +734,13 @@ export class PlayerKnightsStore {
       } catch (err) {
         this.logger.warn(`loading state from ${this.backend.name} failed (${err instanceof Error ? err.message.slice(0, 80) : typeof err})`);
       }
-      if (this.autoApprove) await this.approvePendingWithoutConflict();
+      if (this.autoApprove) {
+        try {
+          await this.approvePendingWithoutConflict();
+        } catch (err) {
+          this.logger.warn(`auto-approving pending claims failed (${err instanceof Error ? err.name : typeof err})`);
+        }
+      }
     })();
     return this.loading;
   }
@@ -796,11 +802,11 @@ export class PlayerKnightsStore {
     return true;
   }
 
-  /** 把認領的帳號綁到騎士上（被撤銷過的騎士從空白重新開始）。 */
+  /** 把認領的帳號綁到騎士上（同一個擁有者才沿用舊紀錄；被撤銷過或換人的從空白重新開始）。 */
   private static bindKnight(s: PlayerKnightsState, claim: PlayerIdClaim, knightId: string | null, now: string): void {
     const key = normalizePlayerIdKey(claim.playerId);
     const prev = s.knights[key];
-    s.knights[key] = prev
+    s.knights[key] = prev && prev.ownerUid === claim.uid
       ? { ...prev, ownerUid: claim.uid, knightId, updatedAt: now }
       : { playerId: claim.playerId, knightId, ownerUid: claim.uid, adjust: { schema: 1 }, updatedAt: now, history: [] };
   }

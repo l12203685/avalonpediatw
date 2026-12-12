@@ -167,7 +167,7 @@ export default function MyKnightPage(): JSX.Element {
       // 站長 2026-12-12：大部分先直接核准；有人也在認領同一個 ID 的才留給站長看。
       setClaimMsg(claim.status === 'approved'
         ? { kind: 'ok', text: `認領成功！玩家 ID「${claim.playerId}」已經綁到你的帳號，現在就可以訓練你的 AI騎士。` }
-        : { kind: 'ok', text: '已送出認領申請。這個 ID 有其他人也在認領，站長確認後生效。' });
+        : { kind: 'ok', text: '已送出認領申請，站長確認後生效。' });
       await load();
     } catch (err) {
       setClaimMsg({ kind: 'err', text: err instanceof Error ? err.message : '送出失敗' });
@@ -183,7 +183,7 @@ export default function MyKnightPage(): JSX.Element {
     setReviewBusyId(claimId);
     setAdminMsg(null);
     try {
-      await revokeAdminKnightClaim(token, claimId, reviewReasons[claimId]);
+      await revokeAdminKnightClaim(token, claimId);
       setAdminMsg('已撤銷該筆認領。');
       await load();
     } catch (err) {
@@ -329,7 +329,7 @@ export default function MyKnightPage(): JSX.Element {
             ) : (
               <form onSubmit={(e) => void handleClaimSubmit(e)} className="space-y-2.5">
                 <p className="text-xs text-zinc-400">
-                  輸入你在牌譜裡使用的玩家 ID（或從下方既有 AI騎士 名冊選取），送出後立刻綁到你的帳號（有其他人也在認領同一個 ID 時才由站長確認）。
+                  輸入你在牌譜裡使用的玩家 ID（或從下方既有 AI騎士 名冊選取），送出後立刻綁到你的帳號（有爭議的才由站長確認）。
                 </p>
                 <div className="grid gap-2 sm:grid-cols-2">
                   <div>

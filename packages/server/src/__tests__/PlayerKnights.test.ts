@@ -16,6 +16,7 @@ import {
   PLAYER_KNIGHTS_PATH,
   playerKnightsRepoConfig,
   knightClaimsAutoApprove,
+  mergePlayerKnightsStates,
   PlayerKnightsStore,
   validatePlayerKnightAdjust,
 } from '../services/playerKnightsStore';
@@ -485,6 +486,29 @@ describe('Knight claims auto-approve (owner 2026-12-12: approve by default, adju
     expect(bobClaim.status).toBe(201);
     expect(bobClaim.body.claim.status).toBe('approved');
     expect(store.getApprovedKnightByUid('uid-bob')?.adjust).toEqual({ schema: 1 });
+  });
+
+  it('a revoke survives reload and a merge against an older copy of the state', async () => {
+    const backend = new MemoryPlayerKnightsBackend();
+    const store = new PlayerKnightsStore(backend, quietLogger(), { autoApprove: true });
+    const claim = await store.submitClaim({ uid: 'uid-a', displayName: 'A', playerId: 'Rv', knightId: null });
+    expect(claim.ok && claim.data.status).toBe('approved');
+    await store.saveAdjust({ uid: 'uid-a', adjust: { schema: 1, overrides: { redNormalVote: 0.6 } } });
+    const before = JSON.parse(JSON.stringify(store.getState()));
+    await new Promise((r) => setTimeout(r, 5));
+    const rv = await store.revokeClaim({ claimId: claim.ok ? claim.data.id : '', adminEmail: 'admin@example.com' });
+    expect(rv.ok).toBe(true);
+
+    const reloaded = new PlayerKnightsStore(backend, quietLogger(), { autoApprove: true });
+    await reloaded.ready();
+    expect(reloaded.getApprovedKnightByUid('uid-a')).toBeNull();
+    expect(reloaded.getKnightByPlayerId('Rv')).toBeNull();
+    expect(reloaded.getPublicPayload(new Set()).knights).toEqual([]);
+
+    const merged = mergePlayerKnightsStates(before, reloaded.getState());
+    expect(Object.values(merged.knights).every((k) => k.ownerUid === '')).toBe(true);
+    expect(Object.values(merged.claims)[0].status).toBe('rejected');
+    expect(buildPublicKnightsPayload(merged).knights).toEqual([]);
   });
 
   it('leaves contested claims pending for the admin', async () => {
