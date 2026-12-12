@@ -493,6 +493,11 @@ describe('loyalFlowView：第八輪（只帶回下一任隊長不算延伸）', 
       const ext = new Set(xs.filter((x) => x.term === 'extend').map(pairOf));
       expect(xs.filter((x) => x.term === 'oppose' && ext.has(pairOf(x)))).toEqual([]);
     }
+    // extendReject 先看 B 有沒有帶回那一隊的人、再拿掉延伸的隊長（Codex 複查第八輪二）：169／270／137／145，4 延伸 1；
+    // 145 帶回 137 的 1 → 沒有不信 137（7 不因 137 偏紅），只有完全不重疊的 270 算。
+    const r145 = its(obsAs('286041', ['169', '270', '137', '145'], '5')).filter((x) => x.term === 'extendReject');
+    expect(r145.length).toBeGreaterThan(0);
+    expect(r145.filter((x) => !x.why.includes('不信 P2 的隊'))).toEqual([]);
     // 帶回下一任隊長再加一個人（349：4 和 9）→ 算延伸（「這一桌也這樣做」裡）：459 的延伸權重 0（見下一個測試）。
   });
 

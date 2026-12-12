@@ -530,8 +530,10 @@ export function loyalFlowItems(
     // 「4 的 459 完全延伸 1 的資訊，不信 3 跟 3 給的資訊，也同樣不信 2 → 23 至少一壞且 670 多壞」（Edward 2026-12-11 第 53 回合 Q1）。
     for (const vo of vh.slice(0, j)) {
       if (vo.round !== vb.round || vo.leader === B || vo.leader === me || extended.includes(vo.leader) || vb.team.includes(vo.leader)) continue;
+      // 先看 B 有沒有帶回那一隊的人（含 B 延伸的隊長本人——帶回他也是沒有不信那一隊；Codex 複查第八輪二），再把延伸的隊長從「偏紅」的名單拿掉。
+      if (vo.team.some((id) => id !== vo.leader && id !== B && id !== me && vb.team.includes(id))) continue;
       const members = vo.team.filter((id) => id !== vo.leader && id !== B && id !== me && !extended.includes(id));
-      if (members.length === 0 || members.some((id) => vb.team.includes(id))) continue;
+      if (members.length === 0) continue;
       for (const X of members) out.push({ term: 'extendReject', a: X, b: B, mode: 'redBlue', w: f / members.length, why: `${tag(vb)} ${B} 延伸 ${extended.join(',')}、不信 ${vo.leader} 的隊 → ${X} 偏紅（B 藍時）`, round: vb.round });
     }
   }

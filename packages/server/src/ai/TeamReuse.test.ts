@@ -207,8 +207,8 @@ describe('TeamReuse — ForwardAgent wiring', () => {
       currentRound: 2, failCount: 1, questResults: ['fail'], questHistory: [QUESTS[0]],
       voteHistory: [VOTES[0], vote(2, 1, 'P10', rejected, false)],
     });
-    // `loyalFlowView` (忠臣視角, docs/ai/LOYAL_VIEW.md, default 3) reads P10's rejected proposal as P10 taking me (P1) and leans P10/P5/P6 blue,
-    // so the default picks three of that team on belief alone. The switch under test is the reuse penalty, not the belief reading: isolated here
+    // `loyalFlowView` (忠臣視角, docs/ai/LOYAL_VIEW.md, default 3) changes the posteriors here (P9 / P10 white the failed R1 team: P10 reads
+    // red, P5 / P6 blue — see below), so the team choice moves on belief alone. The switch under test is the reuse penalty, not the belief reading: isolated here
     // like `loyalR2View` / `teamPassRank` below.
     const off = pick(o, { teamReuse: false, loyalFlowView: 0 });
     expect(off.filter((id) => rejected.includes(id)).length).toBeLessThanOrEqual(2); // overlap ≤ 50%: no penalty
