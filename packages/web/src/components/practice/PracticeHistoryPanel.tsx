@@ -5,7 +5,7 @@
  * 列表：自己打過的練習局（伺服器存的；訪客＝同一個瀏覽器的身分，加上瀏覽器記得讀取碼的局）。
  * 打開一局：派票紀錄（每一次派隊、投票、任務、湖中；角色結束後公開）＋機器人每一步的理由，「這步怪怪的」和整局回饋照樣能按。
  */
-import { seatText } from '../../utils/seatDisplay';
+import { displaySeatNumber, seatText } from '../../utils/seatDisplay';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, ChevronRight, ClipboardList, Loader2, RefreshCw } from 'lucide-react';
@@ -23,6 +23,7 @@ import {
 import { knightShortName } from '../../services/knights';
 import FullScoresheetLayout from '../FullScoresheetLayout';
 import { HistoryNote, PracticeReviewBody } from './PracticeReviewPanel';
+import { isFinishedPracticeArchive, observedPracticeQuestCard } from './observedPracticeQuestCard';
 
 /** 台北時間「11/30 14:05」。 */
 function when(ms: number): string {
@@ -38,7 +39,7 @@ function when(ms: number): string {
 /** 存下來的一局 → 派票紀錄表用的房間（座位 id 是 `s1`…`s10`）。我的騎士頁「我的 AI 打的局」也用。 */
 export function scoresheetRoom(trace: PracticeTracePayload): { room: Room; me: Player } | null {
   const sheet = trace.scoresheet;
-  if (!sheet) return null;
+  if (!Array.isArray(sheet?.voteHistory) || !Array.isArray(sheet.questHistory)) return null;
   const at = trace.endedAt ?? 0;
   const players: Record<string, Player> = {};
   for (const s of [...trace.seats].sort((a, b) => a.seat - b.seat)) {
@@ -93,7 +94,10 @@ interface Props {
 export default function PracticeHistoryPanel({ connected, status, isGuest }: Props): JSX.Element {
   const game = usePracticeStore((s) => s.historyGame);
   if (!connected) return <div className="space-y-3">{status}</div>;
-  return game ? <HistoryGame id={game.id} linkKey={game.key} /> : <HistoryList isGuest={isGuest} />;
+  // A new game or access code must never inherit the previous request's displayed trace.
+  return game
+    ? <HistoryGame key={JSON.stringify([game.id, game.key])} id={game.id} linkKey={game.key} />
+    : <HistoryList isGuest={isGuest} />;
 }
 
 function HistoryList({ isGuest }: { isGuest: boolean }): JSX.Element {
@@ -205,14 +209,23 @@ function HistoryGame({ id, linkKey }: { id: string; linkKey?: string }): JSX.Ele
   const closeGame = usePracticeStore((s) => s.closeHistoryGame);
   const seedHistory = usePracticeStore((s) => s.seedHistory);
   const [trace, setTrace] = useState<PracticeTracePayload | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string } | 'wrong-game' | null>(null);
   const [reloads, setReloads] = useState(0);
 
   useEffect(() => {
     let alive = true;
     fetchPracticeHistoryGame(id, linkKey)
-      .then((payload) => { if (alive) { seedHistory(payload); setTrace(payload); setError(null); } })
-      .catch((err: unknown) => { if (alive) setError(err instanceof Error ? err.message : String(err)); });
+      .then((payload) => {
+        if (!alive) return;
+        if (payload.roomId !== id || (payload.history && payload.history.gameId !== id)) {
+          setError('wrong-game');
+          return;
+        }
+        seedHistory(payload);
+        setTrace(payload);
+        setError(null);
+      })
+      .catch((err: unknown) => { if (alive) setError({ message: err instanceof Error ? err.message : String(err) }); });
     return (): void => { alive = false; };
   }, [id, linkKey, seedHistory, reloads]);
   const load = (): void => {
@@ -221,6 +234,7 @@ function HistoryGame({ id, linkKey }: { id: string; linkKey?: string }): JSX.Ele
   };
 
   const sheet = useMemo(() => (trace ? scoresheetRoom(trace) : null), [trace]);
+  const observed = useMemo(() => trace && observedPracticeQuestCard(trace), [trace]);
   const back = (
     <button
       type="button"
@@ -238,7 +252,7 @@ function HistoryGame({ id, linkKey }: { id: string; linkKey?: string }): JSX.Ele
         {back}
         {error ? (
           <div className="space-y-2 rounded-lg border border-rose-800 bg-rose-950/50 p-3 text-xs text-rose-200" role="alert">
-            <p>{t('historyLoadFailed', { error })}</p>
+            <p>{error === 'wrong-game' ? t('historyWrongGame') : t('historyLoadFailed', { error: error.message })}</p>
             <button type="button" onClick={load} className="inline-flex items-center gap-1 rounded border border-rose-700 px-2 py-1 hover:bg-rose-900/50">
               <RefreshCw size={12} />{t('retry')}
             </button>
@@ -264,6 +278,23 @@ function HistoryGame({ id, linkKey }: { id: string; linkKey?: string }): JSX.Ele
         </p>
       )}
       {trace.history?.key && <HistoryNoteLink trace={trace} />}
+      {isFinishedPracticeArchive(trace) && (
+        <section className="space-y-1 rounded-lg border border-zinc-700 bg-zinc-900/80 p-3" data-testid="practice-history-observed-card">
+          <h3 className="text-sm font-bold text-amber-200">{t('observedCard.title')}</h3>
+          {observed ? (
+            <>
+              <p className="text-xs text-zinc-300">{t('observedCard.context', { round: observed.round, attempt: observed.attempt })}</p>
+              <p className="text-sm text-white">{t('observedCard.action', {
+                seat: displaySeatNumber(observed.seat),
+                team: t(`observedCard.team.${observed.team}`),
+                role: t(`role.${observed.role}`),
+                card: t(`observedCard.card.${observed.card}`),
+              })}</p>
+              <p className="text-xs text-zinc-400">{t('observedCard.source')}</p>
+            </>
+          ) : <p className="text-xs text-zinc-300">{t('observedCard.unavailable')}</p>}
+        </section>
+      )}
       {sheet && (
         <section className="space-y-2 rounded-lg border border-zinc-700 bg-zinc-900/80 p-2 sm:p-3" data-testid="practice-history-scoresheet">
           <h3 className="flex items-center gap-1.5 text-sm font-bold text-amber-200"><ClipboardList size={14} />{t('scoresheetTitle')}</h3>
