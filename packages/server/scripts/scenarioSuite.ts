@@ -71,6 +71,7 @@ const CLASS_LABEL: Record<string, string> = {
   wiki: '百科原則（還沒做的列）',
   otherAi: '其他 AI 的提案',
   r78: '紅方的任務牌（第 78 回合的量測）',
+  loyalView: '忠臣視角（Edward 的排序，2026-12-11）',
   ...Object.fromEntries(Object.entries(BANK_CLASSES).map(([k, v]) => [`bank:${k}`, v])),
 };
 const labelOf = (cls: string): string => CLASS_LABEL[cls] ?? cls;

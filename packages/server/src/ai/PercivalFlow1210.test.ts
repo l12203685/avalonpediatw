@@ -87,7 +87,8 @@ function pRed(obs: PlayerObservation, tuning: AgentTuning): Map<string, number> 
 
 /** 照 Edward 的強度：AI 原本的後驗（三個開關關著）× exp(Edward 的資訊流)，派西再疊 Edward 的梅林資訊（ε 0.03、γ 1、κ 3）。 */
 function edwardWorlds(obs: PlayerObservation, ov: Partial<AgentTuning> | undefined): { worlds: readonly number[]; wts: number[]; bitOf: (id: string) => number } {
-  const base = bayesWorlds(obs, bayesOptionsOf(tuningOf(ov, { flowRead1210: 0, percivalMerlinInfo: 0, percivalFlowLead: 0 })));
+  // 2026-12-11：`loyalFlowView`（忠臣視角，之後才變預設）也關掉——這裡量的是 flowRead1210 的 Edward 強度疊在原本的後驗上，不疊兩層。
+  const base = bayesWorlds(obs, bayesOptionsOf(tuningOf(ov, { flowRead1210: 0, percivalMerlinInfo: 0, percivalFlowLead: 0, loyalFlowView: 0 })));
   const thumbs = obs.myRole === 'percival' ? obs.knownWizards ?? [] : [];
   let w = [...base.wts];
   const lp = flowLogs1210(obs, base.worlds, base.bitOf, thumbs, EDWARD_FLOW_1210_LOGIC);
@@ -807,9 +808,13 @@ describe('Spot 2（派西 5 家、姆指 2、9、1-5）', () => {
       expect(r.get('P1')!).toBeLessThan(r.get('P7')!);
     });
 
-    it(`${name}, recorded conflict: the calibrated loyal view does not read 3、4、9 as the bad ones (data: the AI's own read already has these signals; Edward's terms add nothing)`, () => {
-      const r = pRed(scenario('324089', SPOT2), tuningOf(ov));
+    it(`${name}, recorded conflict: the calibrated loyal view without loyalFlowView does not read 3、4、9 as the bad ones (data: the AI's own read already has these signals; Edward's terms add nothing)`, () => {
+      const r = pRed(scenario('324089', SPOT2), tuningOf(ov, { loyalFlowView: 0 }));
       expect(r.get('P9')!).toBeLessThan(r.get('P1')!);
+    });
+    it(`${name}, 2026-12-11 loyalFlowView (default): the loyal view reads 9 above 1 (「3 抄 2 的 9、4 疊 9」 = 連坐)`, () => {
+      const r = pRed(scenario('324089', SPOT2), tuningOf(ov));
+      expect(r.get('P9')!).toBeGreaterThan(r.get('P1')!);
     });
   }
 });
@@ -870,8 +875,13 @@ describe('Spot 3（派西 5 家、姆指 3、6、2-1）', () => {
       expect(clean6(7)).toBeGreaterThan(clean6(8));
     });
 
-    it(`${name}, recorded conflict: the calibrated loyal view does not put 4 first (Edward「4 是其中最差」)`, () => {
+    it(`${name}, 2026-12-11 loyalFlowView (default): the loyal view puts 4 first (Edward「4 是其中最差」)`, () => {
       const r = pRed(scenario('764983', SPOT3), tuningOf(ov));
+      const others = [...r].filter(([id]) => id !== 'P5');
+      expect(others.reduce((a, b) => (a[1] > b[1] ? a : b))[0]).toBe('P4');
+    });
+    it(`${name}, recorded conflict: the calibrated loyal view without loyalFlowView does not put 4 first (Edward「4 是其中最差」)`, () => {
+      const r = pRed(scenario('764983', SPOT3), tuningOf(ov, { loyalFlowView: 0 }));
       const others = [...r].filter(([id]) => id !== 'P5');
       expect(others.reduce((a, b) => (a[1] > b[1] ? a : b))[0]).not.toBe('P4');
     });
@@ -913,10 +923,12 @@ describe('Edward\'s example (2026-12-11): the two worlds barely overlap, the loy
       expect(pick.worlds.room).toBe(false);
       // 忠臣視角（同一份紀錄，派西坐別的位置）：6、7（= B）比 2、3 偏壞；兩個世界的比例偏 A。
       const loyal = pRed(edwardExample('153024'), tuningOf(ov));
-      for (const hi of ['6', 'B']) for (const lo of ['2', '3']) {
-        // recorded：練習房設定的忠臣視角比較平，6 和 2 差不多（6 不比 2 壞）；其他三組照 Edward。
-        if (name === 'practice' && hi === '6' && lo === '2') { expect(Math.abs(loyal.get(ED[hi])! - loyal.get(ED[lo])!)).toBeLessThan(0.05); continue; }
-        expect(loyal.get(ED[hi])!, `${hi} above ${lo}`).toBeGreaterThan(loyal.get(ED[lo])!);
+      // 2026-12-11 loyalFlowView（忠臣視角的資訊流，預設開）：四組都照 Edward（練習房的 6 對 2 也是 6 偏壞）。
+      for (const hi of ['6', 'B']) for (const lo of ['2', '3']) expect(loyal.get(ED[hi])!, `${hi} above ${lo}`).toBeGreaterThan(loyal.get(ED[lo])!);
+      // recorded（loyalFlowView 關掉）：練習房設定的忠臣視角比較平，6 和 2 差不多（6 不比 2 壞）。
+      if (name === 'practice') {
+        const off = pRed(edwardExample('153024'), tuningOf(ov, { loyalFlowView: 0 }));
+        expect(Math.abs(off.get(ED['6'])! - off.get(ED['2'])!)).toBeLessThan(0.05);
       }
       expect(pick.worlds.loyalWeight![0]).toBeGreaterThan(0.5);
       expect(pick.worlds.lean).toBe(0);

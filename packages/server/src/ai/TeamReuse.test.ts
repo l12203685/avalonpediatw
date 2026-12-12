@@ -207,16 +207,26 @@ describe('TeamReuse — ForwardAgent wiring', () => {
       currentRound: 2, failCount: 1, questResults: ['fail'], questHistory: [QUESTS[0]],
       voteHistory: [VOTES[0], vote(2, 1, 'P10', rejected, false)],
     });
-    const off = pick(o, { teamReuse: false });
+    // `loyalFlowView` (忠臣視角, docs/ai/LOYAL_VIEW.md, default 3) changes the posteriors here (P9 / P10 white the failed R1 team: P10 reads
+    // red, P5 / P6 blue — see below), so the team choice moves on belief alone. The switch under test is the reuse penalty, not the belief reading: isolated here
+    // like `loyalR2View` / `teamPassRank` below.
+    const off = pick(o, { teamReuse: false, loyalFlowView: 0 });
     expect(off.filter((id) => rejected.includes(id)).length).toBeLessThanOrEqual(2); // overlap ≤ 50%: no penalty
     expect(pick(o, { ...LEGACY_AGENT_TUNING })).not.toEqual([...rejected].sort());
     // Isolated from `teamPassRank` (2026-10-27): ranked by pass chance, this rejected team keeps P1 of the
     // failed R1 mission and loses to cleaner teams — the switch under test here is the reuse bonus alone.
     // Round 37 `loyalR2View` (default 6) answers the previous R2 proposal after an R1 fail instead: isolated here too.
     expect(pick(o, { teamReuse: true, teamPassRank: 0, loyalR2View: 0 })).toEqual([...rejected].sort());
-    const answered = pick(o, { teamReuse: true, teamPassRank: 0 });
+    // How many of P10's seats the answer keeps is a belief outcome: with `loyalFlowView` on (default), P9 / P10 white the failed R1 team
+    // (pushedFail) and P10 reads red (.61), every team keeping none of P10's is "fully reversed" (barred), so the answer keeps the two bluest
+    // of P10's team (P5 / P6, .35). The ≤ 1 count is pinned with the belief reading off; on the default the wiring itself still holds:
+    // loyalR2View answers instead of the reuse bonus re-proposing the rejected team.
+    const answered = pick(o, { teamReuse: true, teamPassRank: 0, loyalFlowView: 0 });
     expect(answered).toContain('P1');
     expect(answered.filter((id) => id !== 'P1' && rejected.includes(id)).length).toBeLessThanOrEqual(1);
+    const answeredDefault = pick(o, { teamReuse: true, teamPassRank: 0 });
+    expect(answeredDefault).toContain('P1');
+    expect(answeredDefault).not.toEqual([...rejected].sort());
   });
 
   it('red leaders use the red weights (3× the good ones by default)', () => {
