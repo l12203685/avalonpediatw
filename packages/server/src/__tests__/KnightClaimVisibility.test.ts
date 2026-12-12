@@ -114,7 +114,6 @@ describe('store write queue', () => {
     let calls = 0;
     let release: () => void = () => undefined;
     const gate = new Promise<void>((r) => { release = r; });
-    let store: PlayerKnightsStore;
     let p4: ReturnType<PlayerKnightsStore['submitClaim']> | null = null;
     const backend: PlayerKnightsBackend = {
       name: 'scripted',
@@ -130,7 +129,7 @@ describe('store write queue', () => {
         return calls === 3 ? { ok: false, conflict: false } : { ok: true, version: String(calls) };
       },
     };
-    store = new PlayerKnightsStore(backend, quietLogger);
+    const store = new PlayerKnightsStore(backend, quietLogger);
     await store.ready();
     const p1 = store.submitClaim({ uid: 'u1', displayName: 'U1', playerId: 'QA1', knightId: null });
     await new Promise((r) => setTimeout(r, 0));
