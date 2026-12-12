@@ -124,7 +124,7 @@ const FAQ_SECTIONS: FaqSection[] = [
       {
         id: 'help-knight-avatar',
         q: '騎士頭貼有什麼規則？',
-        a: '只能改你自己的騎士。png、jpg、webp，1 MB 以下。會自動置中裁成正方形、縮小，並去掉照片裡的拍攝資訊（EXIF）。請用適合所有人看的圖；站長可以移除不適當的頭貼。',
+        a: '只能改你自己的騎士。png、jpg、webp，1 MB 以下。會自動置中裁成正方形、縮成 128×128，並去掉照片裡的拍攝資訊（EXIF）。請用適合所有人看的圖；站長可以移除不適當的頭貼。',
       },
       {
         id: 'help-knight-lines',
