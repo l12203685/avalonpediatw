@@ -34,7 +34,9 @@ const r4 = (over: object = {}) => asObs({
   lakeHistory: [{ round: 3, holderId: 'P1', targetId: 'P5', declaredClaim: 'evil' }], ...over,
 });
 const entropy = (w: readonly number[]): number => -w.reduce((s, x) => s + (x > 0 ? x * Math.log(x) : 0), 0);
-const T = (over: object) => ({ ...DEFAULT_AGENT_TUNING, ...over });
+// 2026-12-11: loyalFlowView (later default) off — the recalibration is measured on the posterior before it.
+const D48 = { ...DEFAULT_AGENT_TUNING, loyalFlowView: 0 };
+const T = (over: object) => ({ ...D48, ...over });
 
 describe('round 48 tuning fields', () => {
   it('off in the legacy table and the default; flags parse; the description names them', () => {
@@ -51,7 +53,7 @@ describe('round 48 tuning fields', () => {
     expect(describeAgentTuning(T({ beliefRecalib: 1, beliefConventionTremble: 0.03 }))).toContain('beliefRecalib=1,beliefConventionTremble=0.03');
   });
   it('off adds nothing to the posterior options (the default reads exactly as before), the recursive level 0 never gets them', () => {
-    const def = bayesOptionsOf(DEFAULT_AGENT_TUNING);
+    const def = bayesOptionsOf(D48);
     for (const k of ['recalibPower', 'recalibTemper', 'recalibNoVote', 'conventionTremble'] as const) expect(def[k]).toBeUndefined();
     const on = bayesOptionsOf(T({ beliefRecalib: 1, beliefConventionTremble: 0.03 }));
     expect(on.recalibPower).toEqual(RECALIB_48[1].power);
@@ -72,7 +74,7 @@ describe('beliefRecalib: per-round recalibration of the blue posterior', () => {
   });
   it('=1 at round 4: the world weights are the default ones to the power b_4 (flatter), same worlds', () => {
     const obs = r4();
-    const d = bayesWorlds(obs, bayesOptionsOf(DEFAULT_AGENT_TUNING));
+    const d = bayesWorlds(obs, bayesOptionsOf(D48));
     const c = bayesWorlds(obs, bayesOptionsOf(T({ beliefRecalib: 1 })));
     expect(c.worlds).toEqual(d.worlds);
     expect(entropy(c.wts)).toBeGreaterThan(entropy(d.wts));
@@ -84,7 +86,7 @@ describe('beliefRecalib: per-round recalibration of the blue posterior', () => {
   it('=2 multiplies the vote / proposal powers by m_r (round 4: 0.7 → 0.7·m, 0.3 → 0.3·m)', () => {
     const obs = r4();
     const m = RECALIB_48[2].temper![3];
-    const def = bayesOptionsOf(DEFAULT_AGENT_TUNING);
+    const def = bayesOptionsOf(D48);
     const manual = bayesWorlds(obs, { ...def, voteTemper: def.voteTemper! * m, proposalTemper: def.proposalTemper! * m });
     const c = bayesWorlds(obs, bayesOptionsOf(T({ beliefRecalib: 2 })));
     expect(c.worlds).toEqual(manual.worlds);
@@ -94,17 +96,17 @@ describe('beliefRecalib: per-round recalibration of the blue posterior', () => {
   });
   it('round 1 (b = 1) and red seats read exactly as the default', () => {
     const r1 = asObs({ ...base, currentRound: 1, gamePhase: 'team_vote', currentLeader: 'P2', proposedTeam: ['P2', 'P3', 'P4'], questResults: [], voteHistory: [HISTORY[0]], questHistory: [] });
-    expect([...bayesRedShare(r1, bayesOptionsOf(T({ beliefRecalib: 1 })))]).toEqual([...bayesRedShare(r1, bayesOptionsOf(DEFAULT_AGENT_TUNING))]);
+    expect([...bayesRedShare(r1, bayesOptionsOf(T({ beliefRecalib: 1 })))]).toEqual([...bayesRedShare(r1, bayesOptionsOf(D48))]);
     const red = r4({ myRole: 'assassin', myTeam: 'evil', seatTeam: 'evil', knownEvils: ['P2', 'P3', 'P6'] });
-    expect([...bayesRedShare(red, bayesOptionsOf(T({ beliefRecalib: 1, beliefConventionTremble: 0.03 })))]).toEqual([...bayesRedShare(red, bayesOptionsOf(DEFAULT_AGENT_TUNING))]);
+    expect([...bayesRedShare(red, bayesOptionsOf(T({ beliefRecalib: 1, beliefConventionTremble: 0.03 })))]).toEqual([...bayesRedShare(red, bayesOptionsOf(D48))]);
     const redView = r4({ redLoyalView: true });
-    expect([...bayesRedShare(redView, bayesOptionsOf(T({ beliefRecalib: 1 })))]).toEqual([...bayesRedShare(redView, bayesOptionsOf(DEFAULT_AGENT_TUNING))]);
+    expect([...bayesRedShare(redView, bayesOptionsOf(T({ beliefRecalib: 1 })))]).toEqual([...bayesRedShare(redView, bayesOptionsOf(D48))]);
   });
   it('=3 leaves the viewer\'s own votes on the default posterior and recalibrates its team picks', () => {
     const vote4 = r4();
-    expect([...bayesRedShare(vote4, bayesOptionsOf(T({ beliefRecalib: 3 })))]).toEqual([...bayesRedShare(vote4, bayesOptionsOf(DEFAULT_AGENT_TUNING))]);
+    expect([...bayesRedShare(vote4, bayesOptionsOf(T({ beliefRecalib: 3 })))]).toEqual([...bayesRedShare(vote4, bayesOptionsOf(D48))]);
     const pick = r4({ gamePhase: 'team_select', currentLeader: 'P10', proposedTeam: [] });
-    const d = bayesWorlds(pick, bayesOptionsOf(DEFAULT_AGENT_TUNING));
+    const d = bayesWorlds(pick, bayesOptionsOf(D48));
     const c = bayesWorlds(pick, bayesOptionsOf(T({ beliefRecalib: 3 })));
     expect(entropy(c.wts)).toBeGreaterThan(entropy(d.wts));
   });
@@ -126,7 +128,7 @@ describe('beliefConventionTremble: the table conventions as soft facts', () => {
   it('the hard L1 world set misses worlds the soft posterior keeps at a small weight; the certainty layer is unchanged', () => {
     const obs = r4();
     const view = buildCertainty(obs);
-    const hard = bayesWorlds(obs, bayesOptionsOf(DEFAULT_AGENT_TUNING));
+    const hard = bayesWorlds(obs, bayesOptionsOf(D48));
     const soft = bayesWorlds(obs, bayesOptionsOf(T({ beliefConventionTremble: 0.03 })));
     expect(hard.worlds.length).toBe(view.worlds('L1*').length);
     expect(soft.worlds.length).toBe(view.worlds('L0').length);
@@ -136,7 +138,7 @@ describe('beliefConventionTremble: the table conventions as soft facts', () => {
     expect(extra).toBeGreaterThan(0);
     expect(extra).toBeLessThan(0.5);
     // R3 team members are certainly blue at L1 (A1): hard posterior 0, soft posterior small but > 0.
-    const hp = bayesRedShare(obs, bayesOptionsOf(DEFAULT_AGENT_TUNING));
+    const hp = bayesRedShare(obs, bayesOptionsOf(D48));
     const sp = bayesRedShare(obs, bayesOptionsOf(T({ beliefConventionTremble: 0.03 })));
     expect(view.isCertGood('P8')).toBe(true);
     expect(hp.get('P8')).toBe(0);

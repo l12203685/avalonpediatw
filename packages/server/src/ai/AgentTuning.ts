@@ -1106,6 +1106,13 @@ export interface AgentTuning extends ConsensusTuningRB {
   /** 第 38 回合：`ownView` 只用到第幾局為止（1 = 只有第 1 局；2 = 第 1、2 局）；0 = 不限（照出任務的機率遞減）。 */
   ownViewRounds: number;
   /**
+   * 忠臣視角的資訊流（2026-12-11，`belief/loyalFlowView.ts`；Edward 忠臣 Spot 2、Spot 3、第 53 回合 Q1「想法思維邏輯要先對」）：藍方忠臣（10 人局）的後驗
+   * 在其他讀法之上，把第 1–2 局每一次提議當成對前面提議的回應來讀：隊長合理度、不認派自己的人卻抄對面、抄／疊 = 連坐、整隊不認／帶回、反對、
+   * 白球（沒有我、時序、坐過 A 的隊卻白對面）、衝失敗、外灑洗掉我、馬上選剛外白的人。強度 = Edward 的邏輯值（`LOYAL_FLOW_VIEW`）。
+   * 值 = 位元：1 = 挑隊、2 = 投票、4 = 派西也讀、8 = ownView 照舊每局都讀（沒有 8 而 `ownViewRounds` = 0 時 ownView 只讀第 1 局）；0 = 關。
+   */
+  loyalFlowView: number;
+  /**
    * 第 38 回合（派西）：第 1–3 局失敗的任務隊上剛好有一根拇指時，這次失敗不拿來分辨哪一根是梅林（真人局那根是梅林 43–52%、自我對打 44–52%：沒有資訊；
    * 現行後驗把它讀成偏莫甘娜，真梅林沾了失敗時派西改帶莫甘娜 30–46%，真人 15–23%）。其他人的讀法照舊。
    */
@@ -2285,6 +2292,7 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'ownViewScope',
   'ownViewKeep',
   'ownViewRounds',
+  'loyalFlowView',
   'beliefThumbNoStain',
   'percivalThumbRead',
   'goodOnTeamState',
@@ -2751,6 +2759,7 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   ownViewScope: 0,
   ownViewKeep: 0,
   ownViewRounds: 0,
+  loyalFlowView: 0,
   beliefThumbNoStain: false,
   percivalThumbRead: 0,
   goodOnTeamState: 0,
@@ -3367,6 +3376,8 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   ownViewScope: 0,
   ownViewKeep: 0,
   ownViewRounds: 0,
+  // 2026-12-11 Edward「想法思維邏輯要先對」：忠臣視角 Spot 2、Spot 3 過；第 53 回合 Q1 比關掉好很多、但第八輪仍差一條（3 高過 0，docs/ai/LOYAL_VIEW.md §11，等 Edward）→ 預設開忠臣（挑隊、投票）；派西（位元 4）會把派西校正 Spot 2 的隊從 579 換成 159，派西交給派西自己的讀法，不開。
+  loyalFlowView: 3,
   beliefThumbNoStain: false,
   percivalThumbRead: 0,
   goodOnTeamState: 0,
@@ -3839,6 +3850,7 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   ownViewScope: 'AVALON_TUNING_OWN_VIEW_SCOPE',
   ownViewKeep: 'AVALON_TUNING_OWN_VIEW_KEEP',
   ownViewRounds: 'AVALON_TUNING_OWN_VIEW_ROUNDS',
+  loyalFlowView: 'AVALON_TUNING_LOYAL_FLOW_VIEW',
   beliefThumbNoStain: 'AVALON_TUNING_BELIEF_THUMB_NO_STAIN',
   percivalThumbRead: 'AVALON_TUNING_PERCIVAL_THUMB_READ',
   goodOnTeamState: 'AVALON_TUNING_GOOD_ON_TEAM_STATE',
@@ -4407,6 +4419,11 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     const value = raw === undefined ? 1 : Number.parseInt(raw, 10);
     if (!Number.isInteger(value) || value < 0 || value > 5) throw new Error(`ownViewRounds needs 0–5, got "${raw}"`);
     return { ownViewRounds: value };
+  }
+  if (name === 'loyalFlowView') {
+    const value = raw === undefined ? DEFAULT_AGENT_TUNING.loyalFlowView : Number.parseInt(raw, 10);
+    if (!Number.isInteger(value) || value < 0 || value > 15) throw new Error(`loyalFlowView needs an integer 0–15 (bits: 1 pick, 2 vote, 4 Percival too, 8 keep ownView in every round), got "${raw}"`);
+    return { loyalFlowView: value };
   }
   if (name === 'ownViewScope') {
     const value = raw === undefined ? 1 : Number.parseInt(raw, 10);
@@ -5556,6 +5573,7 @@ export function describeAgentTuning(t: AgentTuning): string {
     }
     if (key === 'goodCleanVoteMaxAttempt') { if (t.goodCleanVote && t.goodCleanVoteMaxAttempt !== 4) parts.push(`goodCleanVoteMaxAttempt=${t.goodCleanVoteMaxAttempt}`); continue; }
     if (key === 'merlinCoverRate') { if (t.merlinDoomedRed && t.merlinCoverRate !== 1) parts.push(`merlinCoverRate=${t.merlinCoverRate}`); continue; }
+    if (key === 'loyalFlowView') { if (t.loyalFlowView) parts.push(`loyalFlowView=${t.loyalFlowView}`); continue; }
     if (key === 'goodLeaderWorldPick') { if (t.goodLeaderWorldPick) parts.push(`goodLeaderWorldPick=${t.goodLeaderWorldPick}`); continue; }
     if (t[key]) parts.push(key);
   }

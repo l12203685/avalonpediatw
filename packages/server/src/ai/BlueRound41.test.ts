@@ -29,7 +29,8 @@ const R2 = [
   vote(2, 5, 'P10', ['P10', 'P1', 'P3', 'P4'], IDS),
 ];
 const VALID = IDS.filter((id) => id !== 'P10');
-const T = (over: object) => ({ ...DEFAULT_AGENT_TUNING, ...over });
+// 2026-12-11: loyalFlowView (later default) off — these cases measure the lake reads alone.
+const T = (over: object) => ({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 0, ...over });
 /** Lake 1 (holder P10) after R1 (P5/P1/P8) and R2 (P10/P1/P3/P4) with the given results and fail cards. */
 const lake1 = (r1: 'success' | 'fail', f1: number, r2: 'success' | 'fail', f2: number) => asObs({
   ...base, currentRound: 2, gamePhase: 'lake', questResults: [r1, r2], voteHistory: [...R1, ...R2],

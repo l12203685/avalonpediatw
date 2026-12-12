@@ -209,7 +209,7 @@ describe('the human reading changes blue seats only', () => {
     }
   });
   it('round 57: blueVoteTemper57 is the vote half of beliefTemper for blue seats only', () => {
-    const base = { ...DEFAULT_AGENT_TUNING, viewpoint53: 0, viewpointPow53: 0 };
+    const base = { ...DEFAULT_AGENT_TUNING, viewpoint53: 0, viewpointPow53: 0, loyalFlowView: 0 }; // 2026-12-11: the loyal-view layer sits on top of the temper; this checks the temper alone
     // beliefTemper=73 → votes 0.7, proposals 0.3; blueVoteTemper57=0.4 at a blue seat = beliefTemper=43 there.
     const viaTemper = bayesRedShare(obs({ gamePhase: 'team_vote', proposedTeam: ['P1', 'P4', 'P5', 'P7'] }), bayesOptionsOf({ ...base, beliefTemper: 43 }));
     const viaBlue = bayesRedShare(obs({ gamePhase: 'team_vote', proposedTeam: ['P1', 'P4', 'P5', 'P7'] }), bayesOptionsOf({ ...base, blueVoteTemper57: 0.4 }));
