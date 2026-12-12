@@ -249,7 +249,6 @@ export default function PracticeReplayExportCard({
             <Sparkles size={12} className="shrink-0 text-emerald-300" />
             <span>{t('replayExport.learningRecordedBadge')}</span>
           </p>
-          <p className="text-zinc-300/90">{t('replayExport.learningRecordedNote')}</p>
         </div>
         <a
           href={historyHash}

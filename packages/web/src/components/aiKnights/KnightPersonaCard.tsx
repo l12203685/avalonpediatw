@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ImagePlus, Loader2, MessageSquare, Trash2 } from 'lucide-react';
 import { getStoredToken } from '../../services/socket';
+import HelpLink from '../HelpLink';
 import {
   removeKnightAvatar,
   saveKnightLines,
@@ -118,7 +119,7 @@ export default function KnightPersonaCard({ knight, rules: rulesIn, onChanged }:
     try {
       const res = await saveKnightLines(token, fromDraft(draft));
       setDraft(toDraft(res.lines, rules));
-      setMsg({ kind: 'ok', text: Object.keys(res.lines).length > 0 ? '發言已儲存。' : '發言已清空，你的騎士會像以前一樣不說話。' });
+      setMsg({ kind: 'ok', text: Object.keys(res.lines).length > 0 ? '發言已儲存。' : '發言已清空。' });
       onChanged?.();
     } catch (err) {
       setMsg({ kind: 'err', text: err instanceof Error ? err.message : '沒有儲存成功' });
@@ -134,7 +135,7 @@ export default function KnightPersonaCard({ knight, rules: rulesIn, onChanged }:
   return (
     <section className="space-y-4 rounded-xl border border-zinc-800 bg-zinc-900/80 p-3 sm:p-4" data-testid="knight-persona-card">
       <h2 className="flex items-center gap-1.5 text-sm font-bold text-amber-200">
-        <MessageSquare size={16} aria-hidden="true" />頭貼與發言（只有你自己的騎士）
+        <MessageSquare size={16} aria-hidden="true" />頭貼與發言
       </h2>
 
       {/* 頭貼 */}
@@ -188,8 +189,7 @@ export default function KnightPersonaCard({ knight, rules: rulesIn, onChanged }:
               )}
             </div>
             <p className="text-[11px] leading-relaxed text-zinc-400">
-              png、jpg、webp，1 MB 以下。會自動置中裁成正方形、縮成 {rules.avatarSize}×{rules.avatarSize}，並去掉照片裡的拍攝資訊（EXIF）。
-              請用適合所有人看的圖；站長可以移除不適當的頭貼。
+              png／jpg／webp，1 MB 以下。 <HelpLink anchor="help-knight-avatar" />
             </p>
           </div>
         </div>
@@ -199,9 +199,7 @@ export default function KnightPersonaCard({ knight, rules: rulesIn, onChanged }:
       <div className="space-y-2">
         <p className="text-xs font-semibold text-zinc-300">發言（每個時機 0 到 {rules.perSlotMax} 句，每句最多 {rules.maxChars} 字）</p>
         <p className="text-[11px] leading-relaxed text-zinc-400">
-          對局中到了那個時機，會從你寫的句子裡隨機挑一句說；同一局同一個時機最多說一次。沒寫就不說話。
-          為了不洩漏身分，不能提到角色、陣營、刺殺或座位號，也不能放網址、聯絡方式或罵人的字。
-          任務成功／失敗只看結果，好人壞人都說一樣的話；贏了／輸了要等整局結束才會說。
+          時機到了隨機說一句；不能提角色、陣營、刺殺、座位號、網址或罵人的字。 <HelpLink anchor="help-knight-lines" />
         </p>
         <div className="space-y-3">
           {rules.slots.map((slot) => (

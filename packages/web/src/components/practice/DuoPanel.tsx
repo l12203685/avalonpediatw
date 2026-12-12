@@ -12,6 +12,7 @@ import { useGameStore } from '../../store/gameStore';
 import { useDuoStore } from '../../store/duoStore';
 import { DEFAULT_KNIGHT_ID, knightOptionLabel, useKnights } from '../../services/knights';
 import { getSocket } from '../../services/socket';
+import HelpLink from '../HelpLink';
 import { createDuo, duoInviteLink, joinDuo, leaveDuo, pickDuoKnight, recordLine, startDuo, type DuoStateView } from '../../services/duo';
 
 interface Props {
@@ -75,7 +76,7 @@ export default function DuoPanel({ connected, status, isGuest }: Props): JSX.Ele
       onChange={(e) => onChange(e.target.value)}
       className="w-full min-w-0 rounded-lg border border-zinc-700 bg-black px-3 py-2 text-sm text-white focus:border-white focus:outline-none disabled:opacity-60"
     >
-      {opts.allowAuto && <option value="">{isGuest ? '先用 AI騎士_百科（加入後可以換）' : '我的騎士（認領到的那一位；沒有就百科）'}</option>}
+      {opts.allowAuto && <option value="">{isGuest ? 'AI騎士_百科（加入後可換）' : '我的騎士（沒有就百科）'}</option>}
       {knights.map((k) => (
         <option key={k.id} value={k.id} disabled={opts.taken === k.id}>
           {knightOptionLabel(k)}{opts.claimed === k.id ? '（我的騎士）' : ''}{opts.taken === k.id ? '（對方帶了）' : ''}
@@ -86,9 +87,7 @@ export default function DuoPanel({ connected, status, isGuest }: Props): JSX.Ele
 
   const intro = (
     <div className="space-y-1.5 text-xs leading-relaxed text-zinc-300 sm:text-sm">
-      <p>兩位玩家同一桌：<span className="text-white">你＋你的 4 位 AI騎士</span>，對上<span className="text-white">對方＋他的 4 位 AI騎士</span>。</p>
-      <p>座位照常洗牌、10 個人的角色照常隨機發，所以不是固定兩隊對打，而是看<span className="text-white">哪一邊的打法更常站在贏的陣營</span>；你們兩位之間的對戰紀錄會累計。</p>
-      <p className="text-amber-200/90">不計戰績、不進排行榜。打完跟練習一樣看得到每位機器人的理由，也能按「這步怪怪的」，局會存進你的「我的練習局」。</p>
+      <p><span className="text-white">你＋4 位 AI騎士</span> 對上 <span className="text-white">對方＋4 位 AI騎士</span>；<span className="text-amber-200/90">不計戰績</span>。 <HelpLink anchor="help-duo" /></p>
     </div>
   );
 
@@ -178,7 +177,7 @@ function DuoLobby({ state, connected, busy, run, nameOf, knightSelect, inRoom }:
 
       {state.you === 'host' && (
         <div className="space-y-1.5 rounded-lg border border-zinc-700 bg-black/40 p-3">
-          <p className="text-xs text-zinc-400">邀請碼（把連結傳給對方；對方也可以在這一頁輸入邀請碼）</p>
+          <p className="text-xs text-zinc-400">邀請碼（傳給對方）</p>
           <div className="flex flex-wrap items-center gap-2">
             <span data-testid="duo-code" className="font-mono text-2xl font-bold tracking-[0.3em] text-white">{state.code}</span>
             <button type="button" data-testid="duo-copy" onClick={() => { void copy(); }} className={`${btn} border border-zinc-600 bg-zinc-800 py-1.5 text-xs text-white hover:bg-zinc-700`}>
@@ -212,7 +211,7 @@ function DuoLobby({ state, connected, busy, run, nameOf, knightSelect, inRoom }:
 
       <p data-testid="duo-record" className="text-xs text-zinc-300">
         你們的對戰紀錄：{recordLine(state.record)}
-        {state.record && state.record.games > 0 ? `；累計站在贏的陣營的座位 你這一邊 ${state.record.meSeatWins}、對方那一邊 ${state.record.themSeatWins}` : ''}
+        {state.record && state.record.games > 0 ? `（站贏座位 ${state.record.meSeatWins} : ${state.record.themSeatWins}）` : ''}
       </p>
 
       <div className="space-y-2">

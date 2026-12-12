@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { ExternalLink, Loader2, RefreshCw, Users } from 'lucide-react';
 import '../../i18n/arena';
 import { ARENA_NS } from '../../i18n/arena';
+import HelpLink from '../HelpLink';
 import { fmtTaipeiTime } from '../../utils/arena';
 import { duoVerdict, fetchDuoMatches, filterDuoMatches, pct, pp, type DuoMatch } from '../../utils/duoArena';
 
@@ -61,8 +62,7 @@ export default function DuoArenaBlock({ knights, toDisplay }: { knights: readonl
           </button>
         )}
       </div>
-      <p className="text-xs leading-relaxed text-zinc-400">{t('duoIntro')}</p>
-      <p className="mt-1 text-xs leading-relaxed text-violet-200/90" data-testid="arena-duo-luck">{t('duoLuck')}</p>
+      <p className="text-xs leading-relaxed text-zinc-400">{t('duoIntro')} <HelpLink anchor="help-arena-duo" /></p>
       {options.length > 1 && (
         <div className="mt-3 flex flex-wrap items-end gap-2">
           {pickers.map(({ id, label, value, other, set }) => (

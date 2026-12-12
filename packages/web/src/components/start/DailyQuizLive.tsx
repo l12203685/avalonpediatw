@@ -5,6 +5,7 @@ import '../../i18n/start';
 import { START_NS } from '../../i18n/start';
 import { fetchDailyQuiz, type DailyQuizBoard, type OpenQuiz, type QuizWhere, type RevealedQuiz } from '../../services/dailyQuiz';
 import { DISCORD_URL, LINE_GROUP_URL } from './siteGo';
+import HelpLink from '../HelpLink';
 
 /**
  * 首頁「每日一題」下面的進行中題目（玩家建議：「正在進行的每日一題能顯示在平台上」）。
@@ -136,7 +137,7 @@ export default function DailyQuizLive(): JSX.Element | null {
           </button>
         )}
       </div>
-      <p className="mb-2 text-xs leading-relaxed text-zinc-400">{t('liveIntro')}</p>
+      <p className="mb-2 text-xs leading-relaxed text-zinc-400">{t('liveIntro')} <HelpLink anchor="help-daily-quiz" /></p>
 
       {status === 'loading' && !board && <p className="flex items-center gap-2 text-xs text-zinc-400"><Loader2 size={14} className="animate-spin" aria-hidden="true" />{t('liveLoading')}</p>}
       {status === 'failed' && !board && <p className="text-xs text-zinc-400" data-testid="daily-quiz-failed">{t('liveFailed')}</p>}
