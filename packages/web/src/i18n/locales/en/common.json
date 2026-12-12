@@ -1087,7 +1087,7 @@
           "L142": {
             "question": "After announcing a lake result, does the holder pick teams that match the announcement when they lead? Does the consistency rate differ by role?",
             "method": [
-              "Recomputed from the game log every day (generate_cache.py compute_lake_follow_feature; since 2026-12-12, before that a one-off 2146-game snapshot): the same per-game data as the stats page, currently {{games}} games, {{links}} lake checks, {{leaderEvents}} teams picked by a holder who had announced a lake result.",
+              "Recomputed from the game log every day (generate_cache.py compute_lake_follow_feature; since 2026-12-12, before that a hard-coded one-off snapshot): the same per-game data as the stats page, currently {{games}} games, {{links}} lake checks, {{leaderEvents}} teams picked by a holder who had announced a lake result.",
               "generate_cache.py (annotate_feature_studies) writes the conclusion from the day's numbers and flags cells with n < {{min}} as small samples; when good holders' consistency is at least 5 points above evil holders' (both n ≥ {{min}}), it reads \"a team that contradicts the holder's own claim is worth suspecting as evil\".",
               "One event = one team picked by a holder who announced lake 1 / 2 / 3 (after mission 2 / 3 / 4) when they lead in a later round (leaders follow from the seat rotation); a team that has the target after a good call, or lacks the target after an evil call, is \"consistent\", otherwise \"inconsistent\" (the typical inconsistency is calling someone evil and then putting them on the team). Unannounced lake checks and games whose leaders cannot be derived (including games with a round of votes not recorded properly) are left out.",
               "Consistency = consistent ÷ (consistent + inconsistent), n = events for the role; the role is the holder's own role.",
@@ -1109,9 +1109,9 @@
           "L143": {
             "question": "When the Assassin shoots after 3-blue, is the target related to how often they led or where they sat? Does the chance of hitting Merlin change with that?",
             "method": [
-              "Recomputed from the game log every day (generate_cache.py compute_assassin_seat_feature; since 2026-12-12, before that a one-off 2146-game snapshot): the same per-game data as the stats page, currently {{games}} games, {{attempts}} assassinations (games that reached 3-blue with the target written down).",
+              "Recomputed from the game log every day (generate_cache.py compute_assassin_seat_feature; since 2026-12-12, before that a hard-coded one-off snapshot): the same per-game data as the stats page, currently {{games}} games, {{attempts}} assassinations (games that reached 3-blue with the target written down).",
               "Hit rate = shots in games that ended 3-blue-dead (Merlin hit) ÷ shots in the group (n); missed = 100% − hit rate.",
-              "Leader tiers: in each game the ten seats are ranked by how often they led (leaders follow from the seat rotation), most first, ties in seat order 1-9, 0; a target ranked 1-4 is \"most\", 5-7 \"middle\", 8-10 \"least\" (the original study's cut). Games whose leaders cannot be derived get no tier; the three tiers add up to {{tierTotal}} shots.",
+              "Leader tiers: in each game the ten seats are ranked by how often they led (leaders follow from the seat rotation), most first, ties in seat order 1-9, 0; a target in the first 4 is \"most\", the next 3 \"middle\", the last 3 \"least\" (the original study's cut). Games whose leaders cannot be derived get no tier; the three tiers add up to {{tierTotal}} shots.",
               "The seat table splits by the target's seat and lists the {{seatCount}} seats with the highest hit rate among those with n ≥ {{min}}.",
               "95% intervals are computed by the site from hit rate × n back to a count, then the Wilson method (z = 1.96); n < {{min}} is flagged as a small sample."
             ],
@@ -1129,7 +1129,7 @@
           "L136": {
             "question": "After the team changes, do players change their vote (approve to reject or back)? Do good, evil and each role flip at different rates?",
             "method": [
-              "Recomputed from the game log every day (generate_cache.py compute_vote_flip_feature; since 2026-12-12, before that a one-off 2146-game snapshot): the same per-game data as the stats page, currently {{games}} games, {{chances}} vote chances.",
+              "Recomputed from the game log every day (generate_cache.py compute_vote_flip_feature; since 2026-12-12, before that a hard-coded one-off snapshot): the same per-game data as the stats page, currently {{games}} games, {{chances}} vote chances.",
               "A chance = one player's two votes on two proposals in a row of the same round whose members differ; a flip = the two votes differ (about {{perPlayerGame}} chances per player per game). The fifth proposal has no vote and is not counted; rounds whose votes are incomplete in the log are not counted.",
               "Overall flip rate by side (cache summary): good {{blue}}%, evil {{red}}%, a {{delta}}pp gap.",
               "Each role also has two flip columns: \"red\" = the role's flip rate in games that ended 3-red, \"blue\" = in games that ended 3-blue (alive + dead).",
