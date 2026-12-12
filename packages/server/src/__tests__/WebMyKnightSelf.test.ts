@@ -14,12 +14,17 @@ import {
   playerActionText,
   lastNoteText,
   MY_KNIGHT_SELF_BUTTON,
+  ownCompareActive,
+  ownCompareStateText,
+  ownMarkText,
+  sortOwnCompare,
+  whenZh,
   partialBatchText,
   seatZh,
   selfGamesHint,
   sortSelfGames,
 } from '../../../web/src/utils/myKnightSelf';
-import type { MyKnightBranchView, MyKnightLineView, MyKnightSelfGameSummary, MyKnightSelfStatus } from '../../../web/src/services/myKnight';
+import type { MyKnightBranchView, MyKnightLineView, MyKnightSelfGameSummary, MyKnightSelfStatus, OwnCompareItem } from '../../../web/src/services/myKnight';
 import type { PracticeTraceEntry } from '../../../web/src/services/practice';
 
 const base: MyKnightSelfStatus = {
@@ -141,5 +146,31 @@ describe('我的 AI 打 10 局：樹狀 if 世界線（網站）', () => {
       { round: 5, parent: '—', branch: '失敗（1 張）' },
     ]);
     expect(c.winner).toEqual({ parent: '好人贏', branch: '壞人贏' });
+  });
+});
+
+describe('本人練習局對照（網站）', () => {
+  const item = (id: number, same: boolean): OwnCompareItem => ({ id, kind: 'team_vote', round: 1, attempt: 1, human: '贊成', ai: same ? '贊成' : '反對', same, reason: 'r' });
+
+  it('不一樣的放前面，同一類照時間順序', () => {
+    expect(sortOwnCompare([item(1, true), item(2, false), item(3, true), item(4, false)]).map((i) => i.id)).toEqual([2, 4, 1, 3]);
+  });
+
+  it('列表上的狀況：還沒對照／排隊／正在對照／沒對照成／幾步不一樣', () => {
+    expect(ownCompareStateText({})).toBe('還沒對照');
+    expect(ownCompareStateText({ job: { state: 'queued', queuePosition: 2 } })).toBe('排隊中（前面還有 2 件）');
+    expect(ownCompareStateText({ job: { state: 'running' } })).toBe('你的 AI 正在對照…');
+    expect(ownCompareStateText({ note: 'invalid' })).toContain('牌譜不完整');
+    expect(ownCompareStateText({ ownCompare: { knightName: 'AI騎士_X', at: 1, total: 6, different: 0, marked: 0 } })).toBe('對照 6 步，全部跟你一樣');
+    expect(ownCompareStateText({ ownCompare: { knightName: 'AI騎士_X', at: 1, total: 6, different: 2, marked: 1 } })).toBe('對照 6 步，2 步不一樣，標了 1 步');
+    expect(ownCompareActive({ state: 'queued' })).toBe(true);
+    expect(ownCompareActive(undefined)).toBe(false);
+  });
+
+  it('標記文字與時間', () => {
+    expect(ownMarkText(undefined)).toBeNull();
+    expect(ownMarkText({ verdict: 'ai_right', at: 1 })).toBe('AI 說得對');
+    expect(ownMarkText({ verdict: 'me_right', note: '5 家很可疑', at: 1 })).toBe('我是對的：5 家很可疑');
+    expect(whenZh(Date.UTC(2026, 11, 9, 6, 5))).toContain('14:05');
   });
 });

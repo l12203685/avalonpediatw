@@ -183,6 +183,8 @@ export interface PracticeGameSummary {
     unviewed: number;
     changed: number;
   };
+  /** 本人練習局對照（`ownCompare`）的摘要：對照過幾步、幾步不一樣、標了幾步。 */
+  ownCompare?: { knightName: string; at: number; total: number; different: number; marked: number };
 }
 
 /** 一個座位的 id 在紀錄裡寫成 `s1`…`s10`（不存帳號 id）。 */
@@ -225,6 +227,41 @@ export interface PracticeGameRecord {
    */
   source?: typeof MY_KNIGHT_SELF_SOURCE;
   myKnight?: MyKnightSelfInfo;
+  /** 本人練習局對照：玩家自己的 AI騎士 在這局玩家每個決策點會怎麼做（只當驗證，不進訓練；訓練只讀牌譜）。 */
+  ownCompare?: OwnCompareInfo;
+}
+
+/** 本人練習局對照的一個決策點：真人的動作、玩家 AI騎士 的動作與理由。 */
+export interface OwnCompareItem {
+  id: number;
+  kind: PracticeDecisionKind;
+  round: number;
+  /** 第幾次派隊（任務牌、刺殺 = 0）。 */
+  attempt: number;
+  human: string;
+  ai: string;
+  same: boolean;
+  reason: string;
+  rule?: string;
+  knowledge?: string;
+  suspectsLabel?: string;
+  suspects?: PracticeTraceEntry['suspects'];
+}
+
+/** 玩家對一個不一樣的決策點的判斷：AI 說得對／我是對的（附原因）。 */
+export interface OwnCompareMark {
+  verdict: 'ai_right' | 'me_right';
+  note?: string;
+  at: number;
+}
+
+export interface OwnCompareInfo {
+  knightId: string;
+  knightName: string;
+  at: number;
+  items: OwnCompareItem[];
+  /** 鍵 = item id。 */
+  marks: Record<string, OwnCompareMark>;
 }
 
 /** 這一局是「我的 AI 打 10 局」嗎。 */
@@ -330,6 +367,15 @@ export function summarizeRecord(rec: PracticeGameRecord): PracticeGameSummary {
         lines: myKnightLineKeys(rec).length,
         unviewed: myKnightUnviewedLines(rec).length,
         changed: myKnightChangedCount(rec),
+      },
+    } : {}),
+    ...(rec.ownCompare ? {
+      ownCompare: {
+        knightName: rec.ownCompare.knightName,
+        at: rec.ownCompare.at,
+        total: rec.ownCompare.items.length,
+        different: rec.ownCompare.items.filter((i) => !i.same).length,
+        marked: Object.keys(rec.ownCompare.marks).length,
       },
     } : {}),
   };

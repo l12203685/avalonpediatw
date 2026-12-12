@@ -37,15 +37,10 @@ import {
   selfGamesHint,
   sortSelfGames,
   stepWhere,
+  whenZh,
 } from '../../utils/myKnightSelf';
 
-function when(ms: number): string {
-  try {
-    return new Date(ms).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
-  } catch {
-    return '';
-  }
-}
+const when = whenZh;
 
 /**
  * 我的騎士頁：「讓我的 AI 打 10 局」（站長 2026-12-09 規格；伺服器 services/myKnightSelfGames.ts）。

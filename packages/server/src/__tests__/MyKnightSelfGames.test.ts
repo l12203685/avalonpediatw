@@ -46,6 +46,8 @@ import {
 } from '../services/myKnightSelfGames';
 import { getForcedGcStats, HEAP_GC_AFTER_CHECKS, resetForcedGcForTests } from '../services/heapPressure';
 import { MemoryPlayerKnightsBackend, PlayerKnightsStore } from '../services/playerKnightsStore';
+import { compareOwnPractice } from '../practice/myKnightOwnCompare';
+import { markOwnCompare, ownPracticeReportRow } from '../services/myKnightOwnPractice';
 import type { AccountRecord } from '../services/githubAuthAccounts';
 import { listKnights } from '../arena/knights';
 import { FakeHistorySheets } from './fixtures/fakeHistorySheets';
@@ -1042,5 +1044,197 @@ describe('不進訓練', () => {
     expect(getSpy).not.toHaveBeenCalled();
     expect(store.getApprovedKnightByUid('uid-alice')?.practice?.last).toMatchObject({ note: 'tooFewGames', games: 0 });
     resetPracticeTrainingForTests();
+  });
+});
+
+describe('本人練習局對照（ownPractice）', () => {
+  it('真的引擎：玩家座位每個決策點都問騎士；同一局、同一位騎士結果一樣；刺客有刺殺', async () => {
+    const knight = listKnights().find((k) => k.profile)!;
+    const loyal = fakePracticeRecord('PRACTICE-OC1', 3);
+    let pauses = 0;
+    const a = await compareOwnPractice(loyal, knight.id, async () => { pauses++; });
+    expect(a).not.toBeNull();
+    expect(a!.length).toBeGreaterThan(0);
+    expect(pauses).toBe(a!.length);
+    expect(a!.map((i) => i.id)).toEqual(a!.map((_, i) => i + 1));
+    // 3 家在第 2 輪第 2 次派隊（2、3、4、7家）。
+    const team = a!.find((i) => i.kind === 'team_propose')!;
+    expect(team).toMatchObject({ round: 2, attempt: 2, human: '派隊 2、3、4、7家' });
+    expect(team.ai.startsWith('派隊 ')).toBe(true);
+    expect(team.same).toBe(team.ai === team.human);
+    for (const i of a!) {
+      expect(i.reason.length).toBeGreaterThan(0);
+      expect(i.same).toBe(i.ai === i.human);
+      if (i.kind === 'team_vote') expect(['贊成', '反對']).toContain(i.human);
+    }
+    // 忠臣沒有任務牌、刺殺可以選。
+    expect(a!.some((i) => i.kind === 'quest_card' || i.kind === 'assassinate')).toBe(false);
+    expect(await compareOwnPractice(loyal, knight.id)).toEqual(a);
+    const assassin = await compareOwnPractice(fakePracticeRecord('PRACTICE-OC2', 5), knight.id);
+    expect(assassin!.find((i) => i.kind === 'assassinate')).toMatchObject({ human: '刺殺 1家' });
+    // 沒打完 → 不能對照。
+    expect(await compareOwnPractice(fakePracticeRecord('PRACTICE-OC3', 3, null), knight.id)).toBeNull();
+  });
+
+  it('API：只有本人、排進同一個佇列、不一樣的可以標；「我是對的」要寫原因；寫進練習回報 source = ownPractice；不擋門檻', async () => {
+    const { app, history, sink, deps } = setup();
+    await claimAndApprove(app, 'uid-alice', twoPlayerIds()[0]);
+    const alice = history.ownerKeyOf('uid-alice');
+    const rec = fakePracticeRecord('PRACTICE-OWN1', 3);
+    rec.endedAt = T0;
+    await history.save({ record: rec, ownerKey: alice, tokenHash: hashPracticeHistoryToken('k'.repeat(20)) });
+    const unfinished = fakePracticeRecord('PRACTICE-OWN2', 3, null);
+    unfinished.status = 'unfinished';
+    unfinished.endedAt = T0;
+    await history.save({ record: unfinished, ownerKey: alice, tokenHash: 'x' });
+    await history.save({ record: fakeSelfGame({ gameId: 'MYKNIGHT-OWN', seed: 's', knightId: 'k', knightName: 'AI騎士_X', batch: { batchId: 'b', batchStartedAt: T0, index: 1, batchSize: 10 } }), ownerKey: alice, tokenHash: 'x' });
+    const auth = (uid: string): [string, string] => ['Authorization', `Bearer ${token(uid)}`];
+
+    const list = await request(app).get('/api/knights/me/own-practice').set(...auth('uid-alice'));
+    expect(list.status).toBe(200);
+    expect(list.body.eligible).toBe(true);
+    // 沒打完的、「我的 AI 打的局」都不列。
+    expect(list.body.games.map((g: { gameId: string }) => g.gameId)).toEqual(['PRACTICE-OWN1']);
+    expect(list.body.games[0].ownCompare).toBeUndefined();
+
+    // 別人、沒有騎士的人、「我的 AI 打的局」不能對照。
+    expect((await request(app).post('/api/knights/me/own-practice/PRACTICE-OWN1/compare').set(...auth('uid-bob'))).status).toBe(403);
+    await claimAndApprove(app, 'uid-bob', twoPlayerIds()[1]);
+    expect((await request(app).post('/api/knights/me/own-practice/PRACTICE-OWN1/compare').set(...auth('uid-bob'))).status).toBe(404);
+    expect((await request(app).get('/api/knights/me/own-practice/PRACTICE-OWN1').set(...auth('uid-bob'))).status).toBe(404);
+    expect((await request(app).post('/api/knights/me/own-practice/MYKNIGHT-OWN/compare').set(...auth('uid-alice'))).status).toBe(404);
+    expect((await request(app).post('/api/knights/me/own-practice/PRACTICE-OWN1/compare')).status).toBe(401);
+
+    const start = await request(app).post('/api/knights/me/own-practice/PRACTICE-OWN1/compare').set(...auth('uid-alice'));
+    expect(start.status).toBe(202);
+    await myKnightSelfIdle();
+    const view = await request(app).get('/api/knights/me/own-practice/PRACTICE-OWN1').set(...auth('uid-alice'));
+    expect(view.status).toBe(200);
+    const oc = view.body.ownCompare as { knightName: string; items: Array<{ id: number; same: boolean; ai: string; human: string }>; marks: Record<string, unknown> };
+    expect(oc.knightName.startsWith('AI騎士_')).toBe(true);
+    expect(oc.items.length).toBeGreaterThan(0);
+    expect(view.body.humanSeat).toBe(3);
+    expect(view.body.job).toBeUndefined();
+    const listed = await request(app).get('/api/knights/me/own-practice').set(...auth('uid-alice'));
+    expect(listed.body.games[0].ownCompare).toMatchObject({ total: oc.items.length, different: oc.items.filter((i) => !i.same).length, marked: 0 });
+
+    // 一樣的不用標；不一樣的才標（真的引擎不一定有不一樣的：沒有就造一個）。
+    const same = oc.items.find((i) => i.same);
+    if (same) expect((await request(app).post('/api/knights/me/own-practice/PRACTICE-OWN1/mark').set(...auth('uid-alice')).send({ id: same.id, verdict: 'ai_right' })).status).toBe(400);
+    let diff = oc.items.find((i) => !i.same);
+    if (!diff) {
+      await history.update('PRACTICE-OWN1', (r) => { r.ownCompare!.items[0] = { ...r.ownCompare!.items[0], same: false, ai: '反對', human: '贊成' }; });
+      diff = { ...oc.items[0], same: false, ai: '反對', human: '贊成' };
+    }
+    const meRight = request(app).post('/api/knights/me/own-practice/PRACTICE-OWN1/mark').set(...auth('uid-alice'));
+    expect((await meRight.send({ id: diff.id, verdict: 'me_right' })).status).toBe(400);
+    const ok = await request(app).post('/api/knights/me/own-practice/PRACTICE-OWN1/mark').set(...auth('uid-alice')).send({ id: diff.id, verdict: 'me_right', note: '那時 5 家已經很可疑' });
+    expect(ok.status).toBe(200);
+    expect(ok.body).toMatchObject({ ok: true, id: diff.id, marked: 1, reportSaved: true, mark: { verdict: 'me_right', note: '那時 5 家已經很可疑' } });
+    expect(sink.rows).toHaveLength(1);
+    expect(sink.rows[0]).toMatchObject({ source: 'ownPractice', roomId: 'PRACTICE-OWN1', botSeat: 3, botRole: 'loyal' });
+    expect(sink.rows[0].note).toContain('我是對的：那時 5 家已經很可疑');
+    expect(sink.rows[0].decision).toBe(`AI：${diff.ai}｜我：${diff.human}`);
+    expect(flagRowValues(sink.rows[0])[10]).toContain('ownPractice');
+    // 別人標不了；撤回不寫回報。
+    expect((await request(app).post('/api/knights/me/own-practice/PRACTICE-OWN1/mark').set(...auth('uid-bob')).send({ id: diff.id, verdict: 'ai_right' })).status).toBe(404);
+    const clear = await request(app).post('/api/knights/me/own-practice/PRACTICE-OWN1/mark').set(...auth('uid-alice')).send({ id: diff.id, verdict: 'clear' });
+    expect(clear.body).toMatchObject({ ok: true, mark: null, marked: 0, reportSaved: null });
+    expect(sink.rows).toHaveLength(1);
+    const aiRight = await request(app).post('/api/knights/me/own-practice/PRACTICE-OWN1/mark').set(...auth('uid-alice')).send({ id: diff.id, verdict: 'ai_right' });
+    expect(aiRight.body.mark.verdict).toBe('ai_right');
+    expect(sink.rows[1].note).toMatch(/AI 說得對$/);
+
+    // 不算進「這局看完了」的門檻，也不進訓練：練習局本身照舊、對照結果另外放。
+    const status = await myKnightSelfStatus('uid-alice', deps);
+    expect(status.gate.games.every((g) => g.gameId !== 'PRACTICE-OWN1')).toBe(true);
+    const stored = await history.get('PRACTICE-OWN1');
+    expect(stored!.record.entries).toEqual([]);
+    expect(replayGameFromPracticeRecord(stored!.record)).not.toBeNull();
+  });
+
+  it('重新對照：同一位騎士 AI 動作沒變的標記保留、變了的清掉；排隊中再按 → 409', async () => {
+    let release: () => void = () => undefined;
+    let hold: Promise<void> | null = null;
+    const { app, history } = setup({ yieldLoop: async () => { if (hold) await hold; } });
+    await claimAndApprove(app, 'uid-alice', twoPlayerIds()[0]);
+    const alice = history.ownerKeyOf('uid-alice');
+    const rec = fakePracticeRecord('PRACTICE-OWN3', 5);
+    rec.endedAt = T0;
+    await history.save({ record: rec, ownerKey: alice, tokenHash: 'x' });
+    const auth: [string, string] = ['Authorization', `Bearer ${token('uid-alice')}`];
+    expect((await request(app).post('/api/knights/me/own-practice/PRACTICE-OWN3/compare').set(...auth)).status).toBe(202);
+    await myKnightSelfIdle();
+    const first = structuredClone((await history.get('PRACTICE-OWN3'))!.record.ownCompare!);
+    const real = first.items.find((i) => !i.same);
+    const other = first.items.find((i) => i !== real)!;
+    // 一個真的不一樣的步（重新對照後一樣不一樣 → 保留）；一個假裝 AI 以前做了別的（→ 清掉）。
+    await history.update('PRACTICE-OWN3', (r) => {
+      const oc = r.ownCompare!;
+      oc.items = oc.items.map((i) => (i.id === other.id ? { ...i, same: false, ai: '以前的動作' } : i));
+      oc.marks = {
+        [String(other.id)]: { verdict: 'ai_right', at: 1 },
+        ...(real ? { [String(real.id)]: { verdict: 'me_right', note: '原因', at: 1 } } : {}),
+      };
+    });
+    hold = new Promise<void>((resolve) => { release = resolve; });
+    expect((await request(app).post('/api/knights/me/own-practice/PRACTICE-OWN3/compare').set(...auth)).status).toBe(202);
+    expect((await request(app).post('/api/knights/me/own-practice/PRACTICE-OWN3/compare').set(...auth)).status).toBe(409);
+    const st = await request(app).get('/api/knights/me/own-practice/PRACTICE-OWN3').set(...auth);
+    expect(st.body.job.state).toBe('running');
+    const listed = await request(app).get('/api/knights/me/own-practice').set(...auth);
+    expect(listed.body.games[0].job).toEqual({ state: 'running' });
+    hold = null;
+    release();
+    await myKnightSelfIdle();
+    const after = (await history.get('PRACTICE-OWN3'))!.record.ownCompare!;
+    expect(after.items).toEqual(first.items);
+    expect(after.marks).toEqual(real ? { [String(real.id)]: { verdict: 'me_right', note: '原因', at: 1 } } : {});
+  });
+
+  it('標記時那一步剛被重新對照改掉 → 不標、不寫回報；對照結果存不下 → 記 error', async () => {
+    const { app, history, sink, deps } = setup();
+    await claimAndApprove(app, 'uid-alice', twoPlayerIds()[0]);
+    const rec = fakePracticeRecord('PRACTICE-OWN4', 3);
+    rec.endedAt = T0;
+    rec.ownCompare = { knightId: 'k', knightName: 'AI騎士_X', at: 1, items: [{ id: 1, kind: 'team_vote', round: 1, attempt: 1, human: '贊成', ai: '反對', same: false, reason: 'r' }], marks: {} };
+    await history.save({ record: rec, ownerKey: history.ownerKeyOf('uid-alice'), tokenHash: 'x' });
+    // 讀完之後、寫入之前，重新對照把那一步改成一樣。
+    const racing = Object.create(history) as PracticeHistoryStore;
+    racing.update = async (id, fn) => {
+      await history.update(id, (r) => { r.ownCompare!.items[0] = { ...r.ownCompare!.items[0], ai: '贊成', same: true }; });
+      return history.update(id, fn);
+    };
+    const res = await markOwnCompare('uid-alice', 'PRACTICE-OWN4', { id: 1, verdict: 'ai_right' }, { ...deps, history: () => racing });
+    expect(res).toMatchObject({ ok: false, code: 'invalid' });
+    expect(sink.rows).toHaveLength(0);
+    expect((await history.get('PRACTICE-OWN4'))!.record.ownCompare!.marks).toEqual({});
+    // 畫面上那一份對照（rev）跟伺服器上的不一樣（別的分頁重新對照過）→ 不標；一樣 → 標。
+    await history.update('PRACTICE-OWN4', (r) => { r.ownCompare!.items[0] = { ...r.ownCompare!.items[0], ai: '反對', same: false }; });
+    expect(await markOwnCompare('uid-alice', 'PRACTICE-OWN4', { id: 1, verdict: 'ai_right', rev: 2 }, deps)).toMatchObject({ ok: false, code: 'invalid' });
+    expect(await markOwnCompare('uid-alice', 'PRACTICE-OWN4', { id: 1, verdict: 'ai_right', rev: 1 }, deps)).toMatchObject({ ok: true, marked: 1 });
+    expect(sink.rows).toHaveLength(1);
+
+    // 對照做完但寫不進去（update 回 false）→ 那一局的對照狀態記 error。
+    const failing = Object.create(history) as PracticeHistoryStore;
+    failing.update = async () => false;
+    const auth: [string, string] = ['Authorization', `Bearer ${token('uid-alice')}`];
+    const s2 = setup({ history: () => failing });
+    await claimAndApprove(s2.app, 'uid-alice', twoPlayerIds()[0]);
+    expect((await request(s2.app).post('/api/knights/me/own-practice/PRACTICE-OWN4/compare').set(...auth)).status).toBe(202);
+    await myKnightSelfIdle();
+    const view = await request(s2.app).get('/api/knights/me/own-practice/PRACTICE-OWN4').set(...auth);
+    expect(view.body.note).toBe('error');
+    expect(view.body.job).toBeUndefined();
+  });
+
+  it('練習回報的一列', () => {
+    const rec = fakePracticeRecord('PRACTICE-R', 5);
+    rec.ownCompare = { knightId: 'k', knightName: 'AI騎士_X', at: 1, items: [{ id: 1, kind: 'assassinate', round: 3, attempt: 0, human: '刺殺 1家', ai: '刺殺 2家', same: false, reason: '2 家最像梅林' }], marks: {} };
+    const row = ownPracticeReportRow(rec, rec.ownCompare.items[0], { verdict: 'ai_right', at: 9 });
+    expect(row).toEqual({
+      at: 9, roomId: 'PRACTICE-R', round: 3, attempt: 0, botSeat: 5, botRole: 'assassin', kind: 'assassinate',
+      decision: 'AI：刺殺 2家｜我：刺殺 1家', reason: '2 家最像梅林', note: 'AI騎士_X｜AI 說得對', source: 'ownPractice',
+    });
   });
 });

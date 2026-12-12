@@ -60,7 +60,7 @@ export interface PracticeFlagRow {
   /**
    * 不是「這步怪怪的」、而是驗證用的回饋（只當驗證，不進訓練）：
    *   myKnightSelf 「我的 AI 打 10 局」裡玩家騎士的一步標了「我不會這樣」；ifWorld 樹狀 if 世界線分支裡騎士的一步標了「我不會這樣」；
-   *   ownPractice 本人練習局對照（之後的 PR）。寫在第 11 欄（K 欄）；一般的回報沒有這一欄。
+   *   ownPractice 本人練習局對照裡玩家對 AI 不一樣的那一步標了「AI 說得對」或「我是對的」。寫在第 11 欄（K 欄）；一般的回報沒有這一欄。
    */
   source?: 'myKnightSelf' | 'ifWorld' | 'ownPractice';
 }
