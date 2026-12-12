@@ -32,7 +32,8 @@ def files(pats, tests=False):
     r = []
     for p in pats:
         r += [f for f in glob.glob(p, recursive=True) if 'node_modules' not in f and (tests or ('.test.' not in f and '__tests__' not in f))]
-    return sorted(set(r))
+    # 一律用 / 當分隔（inventory.json 也是）：Windows 上 glob 給的是 \，不轉的話每個模組都對不到。
+    return sorted({f.replace(os.sep, '/') for f in r})
 
 
 SRC = {f: strip(open(f, encoding='utf8').read()) for f in files(['packages/server/src/**/*.ts', 'packages/shared/src/**/*.ts'])}
