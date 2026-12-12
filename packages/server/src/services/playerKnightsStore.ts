@@ -690,6 +690,7 @@ export class PlayerKnightsStore {
   private loading: Promise<void> | null = null;
   private writing: Promise<void> = Promise.resolve();
   private dirty = false;
+  private loaded = false;
 
   constructor(
     readonly backend: PlayerKnightsBackend,
@@ -707,6 +708,7 @@ export class PlayerKnightsStore {
       } catch (err) {
         this.logger.warn(`loading state from ${this.backend.name} failed (${err instanceof Error ? err.message.slice(0, 80) : typeof err})`);
       }
+      this.loaded = true;
     })();
     return this.loading;
   }
@@ -723,6 +725,14 @@ export class PlayerKnightsStore {
     return Object.values(this.state.claims)
       .filter((c) => c.uid === uid)
       .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+  }
+
+  /** 待站長審核的認領筆數；騎士庫還沒讀進來時回 null（/api/bots/status 只放這個數字）。 */
+  pendingClaimCount(): number | null {
+    if (!this.loaded) return null;
+    let n = 0;
+    for (const c of Object.values(this.state.claims)) if (c.status === 'pending') n += 1;
+    return n;
   }
 
   getAllClaims(): PlayerIdClaim[] {
@@ -801,10 +811,16 @@ export class PlayerKnightsStore {
       createdAt: now,
     };
 
-    await this.mutate((s) => {
+    const saved = await this.mutate((s) => {
       s.claims[claim.id] = claim;
       s.updatedAt = now;
     });
+    if (!saved) {
+      // 沒存進騎士庫：拿回這筆（還沒被動過才拿），玩家看到「沒存到、請再試」，重送不會撞到 duplicate_pending。
+      // 下一次成功的寫入會寫出沒有這筆的狀態；萬一其實已寫進去（逾時），合併後會回來，等同送成功。
+      if (this.state.claims[claim.id] === claim) delete this.state.claims[claim.id];
+      return { ok: false, code: 'persist_failed', error: '認領申請沒有存到，請稍後再試一次' };
+    }
     return { ok: true, data: claim };
   }
 
@@ -1018,22 +1034,24 @@ export class PlayerKnightsStore {
     return { ok: true, data: saved };
   }
 
-  private mutate(fn: (s: PlayerKnightsState) => void): Promise<void> {
+  /** 改狀態並排進寫入佇列；resolve 成 true＝這次改動已存進後端（或已被前一次寫入帶走），false＝沒存到。 */
+  private mutate(fn: (s: PlayerKnightsState) => void): Promise<boolean> {
     fn(this.state);
     this.dirty = true;
-    this.writing = this.writing.then(() => this.flush());
-    return this.writing;
+    const done = this.writing.then(() => this.flush());
+    this.writing = done.then(() => undefined);
+    return done;
   }
 
-  private async flush(): Promise<void> {
-    if (!this.dirty) return;
+  private async flush(): Promise<boolean> {
+    if (!this.dirty) return true;
     this.dirty = false;
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         const res = await this.backend.save(this.state, this.version);
         if (res.ok) {
           this.version = res.version;
-          return;
+          return true;
         }
         if (!res.conflict) break;
         const fresh = await this.backend.load();
@@ -1049,6 +1067,7 @@ export class PlayerKnightsStore {
       }
     }
     this.dirty = true;
+    return false;
   }
 }
 

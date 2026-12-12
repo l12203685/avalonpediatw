@@ -14,6 +14,7 @@ import { displaySeatNumber } from '../utils/seatDisplay';
 import { GitHubMark, GuestGitHubLogin, useGitHubStatus } from '../components/GitHubLogin';
 import { getStoredToken } from '../services/socket';
 import { submitKnightClaim, KnightApiError } from '../services/myKnight';
+import { knightClaimFailureText } from '../utils/knightClaimView';
 
 /**
  * ID 認領（Edward 2026-11-03：紀錄裡同一個人有時用好幾個 ID — 慣用暱稱、一次性的玩笑名字；讓玩家在網站上說
@@ -40,7 +41,7 @@ export default function IdClaimPage(): JSX.Element {
   const [note, setNote] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
-  const [sent, setSent] = useState<{ main: string; others: string[]; account?: string } | null>(null);
+  const [sent, setSent] = useState<{ main: string; others: string[]; account?: { ok: boolean; text: string } } | null>(null);
   // 2026-12-02「用 github 帳號/信箱 來作唯一對應」：綁了 GitHub 的人可以把主 ID 同時綁到自己的帳號
   // （POST /api/knights/claim，存在私人騎士庫、站長核准；公開貼文照舊只有 ID，不帶 GitHub 或信箱）。
   const gh = useGitHubStatus();
@@ -80,14 +81,23 @@ export default function IdClaimPage(): JSX.Element {
         note: note.trim() || undefined,
         page: '/#id-claim',
       });
-      let account: string | undefined;
+      let account: { ok: boolean; text: string } | undefined;
       const token = getStoredToken();
-      if (gh.linked && bindToAccount && token) {
-        try {
-          await submitKnightClaim(token, main);
-          account = `主 ID 已送出綁定到你的帳號（GitHub @${gh.login}），站長核准後生效。`;
-        } catch (err) {
-          account = `主 ID 綁定帳號沒有送出：${err instanceof KnightApiError ? err.message : '請稍後到「我的騎士」再試'}`;
+      if (gh.linked && bindToAccount) {
+        if (!token) {
+          account = { ok: false, text: knightClaimFailureText({ kind: 'no_token' }) };
+        } else {
+          try {
+            await submitKnightClaim(token, main);
+            account = { ok: true, text: `主 ID 已送出綁定到你的帳號（GitHub @${gh.login}），待站長審核；進度在「我的騎士」。` };
+          } catch (err) {
+            account = {
+              ok: false,
+              text: knightClaimFailureText(err instanceof KnightApiError
+                ? { kind: 'http', status: err.status, code: err.code, message: err.message }
+                : { kind: 'network' }),
+            };
+          }
         }
       }
       setSent({ main, others, account });
@@ -135,9 +145,23 @@ export default function IdClaimPage(): JSX.Element {
           <div className="min-w-0">
             <p className="font-semibold">已送出：{sent.main} ← {sent.others.join('、')}</p>
             <p className="mt-0.5 text-xs text-emerald-200/90">管理者核准後，會在下一次每日資料更新生效。還有別的 ID 可以再送一筆。</p>
-            {sent.account && <p className="mt-0.5 text-xs text-emerald-200/90" data-testid="id-claim-account-result">{sent.account}</p>}
+            {sent.account?.ok && (
+              <p className="mt-0.5 text-xs text-emerald-200/90" data-testid="id-claim-account-result">
+                {sent.account.text}{' '}
+                <a href="#my-knight" className="text-sky-300 underline-offset-2 hover:underline">到「我的騎士」</a>
+              </p>
+            )}
           </div>
           <button type="button" onClick={() => setSent(null)} aria-label="關閉" className="ml-auto text-emerald-300 hover:text-white"><X size={16} /></button>
+        </div>
+      )}
+      {sent?.account && !sent.account.ok && (
+        <div role="alert" className="mt-2 flex items-start gap-2 rounded-lg border border-rose-700 bg-rose-950/70 p-3 text-sm text-rose-100" data-testid="id-claim-account-error">
+          <AlertTriangle size={18} className="mt-0.5 flex-shrink-0 text-rose-400" />
+          <p className="min-w-0 text-xs leading-relaxed">
+            {sent.account.text}{' '}
+            <a href="#my-knight" className="font-semibold text-sky-300 underline-offset-2 hover:underline">到「我的騎士」</a>
+          </p>
         </div>
       )}
 

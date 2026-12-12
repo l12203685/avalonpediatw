@@ -170,6 +170,7 @@
 | LINE ↔ Discord ↔ 網站大廳 同步 | 有人講話就同步（文字、圖片；貼圖、影片等只留一行說明） | 同步群／同步頻道 | `ChatMirror.ts`、`line/`、`discord/mirrorInbound.ts` |
 | 【百科回報…】／【ID認領】 | 有人送 `/回報` `/認領` `/更正` 或網站表單時 | Discord 同步閒聊＋LINE 同步群 | `services/communityReports.ts` |
 | 📮 意見、【觀念卡回饋】、練習「這步怪怪的」 | 有人送的時候 | Discord 管理員頻道（只有管理者看得到） | `feedback/`、`conceptDaily/feedback.ts` |
+| 【騎士認領】N 筆待審（2026-12-12） | 有人在網站送出「這個 ID 是我」、存進騎士庫以後（兩則至少隔 10 分鐘；只有筆數，沒有 ID 或名字；`KNIGHT_CLAIM_DISCORD=off` 關掉；不推 LINE） | Discord 管理員頻道；筆數也在 `/api/bots/status` 的 `pendingKnightClaims` | `services/knightClaimAlert.ts` |
 | 📮 遊戲內回饋（2026-11-26） | 網站房間有AI騎士 的局，有人在聊天說到AI騎士 的玩法時（每局最多 5 則） | Discord 管理員頻道；局後一次寫進私人試算表「遊戲內回饋」分頁 | `src/inGameFeedback/`（`docs/COMMUNITY_FEEDBACK.md`〈遊戲內回饋〉） |
 | 🤖 牌譜格式檢查 | 每天凌晨匯入牌譜時，讀不懂的貼文底下回原因 | Discord #牌譜紀錄與覆盤 | `.github/workflows/import-discord-records.yml` |
 | 聊天紀錄匯出 | 每天 04:30（不在群裡發任何東西） | 管理者的試算表（說話的人匿名化） | `chatExport/` |

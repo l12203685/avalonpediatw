@@ -6,7 +6,8 @@
  *   - `GET  /api/knights/knobs`               公開：白名單開關清單與預設值
  *   - `GET  /api/knights/fidelity`            公開：查詢指定玩家 ID／騎士的逐動作精準度（`docs/ai/gap/knight_fidelity.json`）
  *   - `GET  /api/knights/me`                  需登入：回傳自己的認領狀態、已核准騎士（第 1 層＋第 2 層＋改動紀錄＋精準度）、官方騎士清單與是否為站長
- *   - `POST /api/knights/claim`               需登入：送出「這個 ID 是我」認領申請（進入 pending，待站長逐筆核准）
+ *   - `POST /api/knights/claim`               需登入：送出「這個 ID 是我」認領申請（進入 pending，待站長逐筆核准；
+ *                                             存好後在 Discord 管理員頻道貼「【騎士認領】N 筆待審」；沒存到回 503）
  *   - `POST /api/knights/me/adjust/validate`  需登入：檢查並預覽「用你自己的 AI 調整」貼回的 JSON（不寫入）
  *   - `PUT  /api/knights/me/adjust`           需登入且已核准：儲存第 2 層白名單調整與改動紀錄（含私人回饋）
  *   - `PUT  /api/knights/me/practice`         需登入且已核准：打開／關掉「用我的練習局訓練我的 AI騎士」（預設關；關掉＝清掉練習層）
@@ -43,6 +44,7 @@ import {
   type KnightAuthDeps,
 } from '../services/knightAdminAuth';
 import { findKnightFidelity, type KnightFidelitySummary } from '../services/knightFidelity';
+import { getKnightClaimAlert, type KnightClaimAlert } from '../services/knightClaimAlert';
 import {
   AVATAR_SIZE,
   canonicalizeAvatarJpeg,
@@ -104,6 +106,10 @@ export interface KnightsRouterDeps {
   practice?: Omit<PracticeTrainingDeps, 'store'>;
   /** 「讓我的 AI 打 10 局」的依賴（測試注入）。 */
   myKnightSelf?: Omit<MyKnightSelfDeps, 'store'>;
+  /** 新認領存好後提醒站長（測試注入；預設 Discord 管理員頻道，services/knightClaimAlert.ts）。 */
+  claimAlert?: KnightClaimAlert;
+  /** 認領沒存到時的錯誤日誌（測試注入；預設 console.error）。 */
+  claimLogger?: { error: (msg: string) => void };
 }
 
 /** 「我的 AI 打的局」→ 網站看的樣子（同練習局局後回顧的資料形狀，加上改過的步、看完了沒與樹狀 if 世界線的分支）。 */
@@ -229,6 +235,8 @@ export function createKnightsRouter(deps: KnightsRouterDeps = {}): IRouter {
   const getAvatars = (): AvatarStore => deps.avatarStore ?? getAvatarStore();
   const getKnights = (): readonly Knight[] => (deps.listKnights ?? listKnights)();
   const getFidelity = (q: string): KnightFidelitySummary | null => (deps.findFidelity ?? findKnightFidelity)(q);
+  const getClaimAlert = (): KnightClaimAlert => deps.claimAlert ?? getKnightClaimAlert();
+  const claimLog = deps.claimLogger ?? { error: (m: string): void => console.error(m) };
 
   const publicLimiter = deps.disableRateLimit
     ? (_req: Request, _res: Response, next: () => void): void => next()
@@ -402,6 +410,13 @@ export function createKnightsRouter(deps: KnightsRouterDeps = {}): IRouter {
       knightId: officialMatch?.id ?? null,
       note: typeof body.note === 'string' ? body.note : undefined,
     });
+    if (!result.ok && result.code === 'persist_failed') {
+      // 沒存進騎士庫：回 503（以前回 201，玩家以為送出了、站長卻永遠看不到）。這行要留在 Render 日誌
+      // （scripts/render_ops.py KEEP_LINE_RE 認得 "error"）；不寫玩家 ID、名字或帳號。
+      claimLog.error('[player-knights] error: knight claim not saved to the knights store (persist_failed); replied 503');
+      res.status(503).json({ error: result.error, code: result.code });
+      return;
+    }
     if (!result.ok) {
       const status = result.code === 'already_claimed' || result.code === 'duplicate_pending' || result.code === 'user_already_has_knight' || result.code === 'already_owned'
         ? 409
@@ -409,6 +424,8 @@ export function createKnightsRouter(deps: KnightsRouterDeps = {}): IRouter {
       res.status(status).json({ error: result.error, code: result.code });
       return;
     }
+    // 告訴站長有新的待審（Discord 管理員頻道、只有筆數；不等它，失敗也不影響玩家）。
+    void getClaimAlert().notify(store.pendingClaimCount() ?? 1).catch(() => undefined);
     res.status(201).json({
       claim: {
         id: result.data.id,

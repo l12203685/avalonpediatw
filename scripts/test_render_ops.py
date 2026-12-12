@@ -476,6 +476,12 @@ class RenderOpsTest(unittest.TestCase):
         for leak in (PLAYER_NAME, CHAT_TEXT, LEAKY_TOKEN, "[chat]"):
             self.assertNotIn(leak, out)
 
+    def test_keep_line_re_keeps_the_knight_claim_not_saved_line(self) -> None:
+        # routes/knights.ts: POST /api/knights/claim answers 503 and logs this one line when the claim was not saved.
+        line = "[player-knights] error: knight claim not saved to the knights store (persist_failed); replied 503"
+        self.assertTrue(ops.KEEP_LINE_RE.search(line))
+        self.assertIn("knight claim not saved", ops.scrub(line))
+
     def test_logs_refuses_a_backwards_or_huge_window(self) -> None:
         with self.assertRaises(ops.OpsError):
             ops.logs(self.api, "2026-12-09T04:00:00Z", "2026-12-09T03:00:00Z")
