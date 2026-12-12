@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Check, ChevronRight, Loader2, RefreshCw, Scale, Undo2, UserCheck } from 'lucide-react';
 import { getStoredToken } from '../../services/socket';
 import {
@@ -36,37 +36,46 @@ export default function MyKnightOwnPractice(): JSX.Element {
   const [list, setList] = useState<OwnPracticeList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [startError, setStartError] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [shown, setShown] = useState(SHOW_STEP);
   const [reloads, setReloads] = useState(0);
   const reload = useCallback((): void => setReloads((n) => n + 1), []);
 
+  // 有對照在排隊或在做：這一次讀完（成功或失敗）之後隔 4 秒再讀；打開一局時列表不輪詢（那一頁自己會讀）。
+  const activeRef = useRef(false);
   useEffect(() => {
     const token = getStoredToken();
-    if (!token) return undefined;
+    if (!token || openId) return undefined;
     let alive = true;
+    let timer: number | undefined;
+    const next = (): void => { if (alive && activeRef.current) timer = window.setTimeout(reload, 4000); };
     fetchOwnPractice(token)
-      .then((l) => { if (alive) { setList(l); setError(null); } })
-      .catch((err: unknown) => { if (alive) setError(err instanceof Error ? err.message : '讀取失敗'); });
-    return (): void => { alive = false; };
-  }, [reloads]);
-
-  const active = list?.games.some((g) => ownCompareActive(g.job)) ?? false;
-  useEffect(() => {
-    if (!active) return undefined;
-    const timer = window.setTimeout(reload, 4000);
-    return (): void => window.clearTimeout(timer);
-  }, [active, list, reload]);
+      .then((l) => {
+        if (!alive) return;
+        setList(l);
+        setError(null);
+        activeRef.current = l.games.some((g) => ownCompareActive(g.job));
+        next();
+      })
+      .catch((err: unknown) => {
+        if (!alive) return;
+        setError(err instanceof Error ? err.message : '讀取失敗');
+        next();
+      });
+    return (): void => { alive = false; window.clearTimeout(timer); };
+  }, [reloads, reload, openId]);
 
   const start = async (gameId: string): Promise<void> => {
     const token = getStoredToken();
     if (!token) return;
     setBusyId(gameId);
-    setError(null);
+    setStartError(null);
     try {
       await startOwnCompare(token, gameId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '沒有開始');
+      // 跟列表讀取的錯誤分開放：重新讀列表成功不會把這個訊息清掉。
+      setStartError(err instanceof Error ? err.message : '沒有開始');
     } finally {
       setBusyId(null);
       reload();
@@ -99,6 +108,7 @@ export default function MyKnightOwnPractice(): JSX.Element {
       )}
       {list && !list.eligible && list.reason && <p className="text-xs leading-relaxed text-amber-200">{list.reason}</p>}
       {error && <p className="text-xs text-rose-300">{error}</p>}
+      {startError && <p className="text-xs text-rose-300">{startError}</p>}
       {list && games.length === 0 && <p className="text-[11px] text-zinc-500">還沒有打完的練習局。</p>}
       {games.length > 0 && (
         <ul className="space-y-1.5" data-testid="my-knight-own-games">
@@ -154,21 +164,29 @@ function OwnCompareDetail({ gameId, onBack }: { gameId: string; onBack: () => vo
   const [reloads, setReloads] = useState(0);
   const reload = useCallback((): void => setReloads((n) => n + 1), []);
 
+  // 對照還在排隊或在做：這一次讀完（成功或失敗）之後隔 4 秒再讀。
+  const pollRef = useRef(false);
   useEffect(() => {
     const token = getStoredToken();
     if (!token) return undefined;
     let alive = true;
+    let timer: number | undefined;
+    const next = (): void => { if (alive && pollRef.current) timer = window.setTimeout(reload, 4000); };
     fetchOwnCompare(token, gameId)
-      .then((v) => { if (alive) { setView(v); setError(null); } })
-      .catch((err: unknown) => { if (alive) setError(err instanceof Error ? err.message : '讀取失敗'); });
-    return (): void => { alive = false; };
-  }, [gameId, reloads]);
-
-  useEffect(() => {
-    if (!ownCompareActive(view?.job)) return undefined;
-    const timer = window.setTimeout(reload, 4000);
-    return (): void => window.clearTimeout(timer);
-  }, [view, reload]);
+      .then((v) => {
+        if (!alive) return;
+        setView(v);
+        setError(null);
+        pollRef.current = ownCompareActive(v.job);
+        next();
+      })
+      .catch((err: unknown) => {
+        if (!alive) return;
+        setError(err instanceof Error ? err.message : '讀取失敗');
+        next();
+      });
+    return (): void => { alive = false; window.clearTimeout(timer); };
+  }, [gameId, reloads, reload]);
 
   const onMarked = (id: number, mark: OwnCompareMark | null): void => {
     setView((v) => {

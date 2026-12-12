@@ -167,7 +167,7 @@ interface TaskJob {
   type: 'task';
   uid: string;
   key: string;
-  run: (pace: MyKnightPace) => Promise<'memory' | 'invalid' | void>;
+  run: (pace: MyKnightPace) => Promise<'memory' | 'invalid' | 'error' | void>;
   deps: MyKnightSelfDeps;
 }
 
@@ -263,7 +263,8 @@ export function enqueueMyKnightTask(
   deps: MyKnightSelfDeps = {},
 ): 'queued' | 'running' | 'exists' | 'queue_full' {
   if (myKnightTaskState(uid, key)) return 'exists';
-  if (queue.length >= MY_KNIGHT_QUEUE_MAX * 2) return 'queue_full';
+  // 分支在寫回報時先佔的位置也算（不然分支進佇列時會超過上限）。
+  if (queue.length + branchReserved.length >= MY_KNIGHT_QUEUE_MAX * 2) return 'queue_full';
   queue.push({ type: 'task', uid, key, run, deps });
   taskNote.delete(`${uid}|${key}`);
   const state = current ? 'queued' : 'running';

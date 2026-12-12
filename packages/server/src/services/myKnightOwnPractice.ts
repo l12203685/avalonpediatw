@@ -119,7 +119,8 @@ export async function startOwnCompare(uid: string, gameId: string, deps: MyKnigh
     if (!fresh) return 'invalid';
     const items = await compareOwnPractice(fresh, knightId, pause);
     if (!items) return 'invalid';
-    await history.update(gameId, (r) => {
+    // 寫不進去（紀錄太大、找不到那一列）→ 記 error，網站會說沒對照成功。
+    const saved = await history.update(gameId, (r) => {
       const old = r.ownCompare;
       const marks: OwnCompareInfo['marks'] = {};
       if (old && old.knightId === knightId) {
@@ -131,7 +132,7 @@ export async function startOwnCompare(uid: string, gameId: string, deps: MyKnigh
       }
       r.ownCompare = { knightId, knightName, at: now(), items, marks };
     });
-    return undefined;
+    return saved ? undefined : 'error';
   }, deps);
   if (queued === 'exists') return { ok: false, code: 'running', error: '這一局已經在對照（或排隊中）' };
   if (queued === 'queue_full') return { ok: false, code: 'queue_full', error: '現在排隊的太多，請過幾分鐘再試' };
@@ -199,8 +200,15 @@ export async function markOwnCompare(
     ? null
     : { verdict, ...(verdict === 'me_right' || note ? { note } : {}), at: (deps.now ?? Date.now)() };
   let marked = 0;
+  let stale = false;
   const updated = await history.update(rec.gameId, (r) => {
     if (!r.ownCompare) return;
+    // 讀完到寫入之間可能重新對照過：那一步要還是同一個騎士、同樣的「AI／我」、還是不一樣，才標（回報寫的也是這一步）。
+    const cur = r.ownCompare.items.find((i) => i.id === id);
+    if (r.ownCompare.knightId !== rec.ownCompare!.knightId || !cur || cur.same || cur.ai !== item.ai || cur.human !== item.human) {
+      stale = true;
+      return;
+    }
     const next = { ...r.ownCompare.marks };
     if (mark) next[String(id)] = mark;
     else delete next[String(id)];
@@ -208,6 +216,7 @@ export async function markOwnCompare(
     marked = Object.keys(next).length;
   });
   if (!updated) return { ok: false, code: 'not_found', error: '找不到這一局' };
+  if (stale) return { ok: false, code: 'invalid', error: '這一局剛重新對照過，請重新整理再標' };
   let reportSaved: boolean | null = null;
   if (mark) {
     const sink = myKnightReportSink(deps);

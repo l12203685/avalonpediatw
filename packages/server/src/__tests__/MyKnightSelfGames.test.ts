@@ -47,7 +47,7 @@ import {
 import { getForcedGcStats, HEAP_GC_AFTER_CHECKS, resetForcedGcForTests } from '../services/heapPressure';
 import { MemoryPlayerKnightsBackend, PlayerKnightsStore } from '../services/playerKnightsStore';
 import { compareOwnPractice } from '../practice/myKnightOwnCompare';
-import { ownPracticeReportRow } from '../services/myKnightOwnPractice';
+import { markOwnCompare, ownPracticeReportRow } from '../services/myKnightOwnPractice';
 import type { AccountRecord } from '../services/githubAuthAccounts';
 import { listKnights } from '../arena/knights';
 import { FakeHistorySheets } from './fixtures/fakeHistorySheets';
@@ -1190,6 +1190,37 @@ describe('本人練習局對照（ownPractice）', () => {
     const after = (await history.get('PRACTICE-OWN3'))!.record.ownCompare!;
     expect(after.items).toEqual(first.items);
     expect(after.marks).toEqual(real ? { [String(real.id)]: { verdict: 'me_right', note: '原因', at: 1 } } : {});
+  });
+
+  it('標記時那一步剛被重新對照改掉 → 不標、不寫回報；對照結果存不下 → 記 error', async () => {
+    const { app, history, sink, deps } = setup();
+    await claimAndApprove(app, 'uid-alice', twoPlayerIds()[0]);
+    const rec = fakePracticeRecord('PRACTICE-OWN4', 3);
+    rec.endedAt = T0;
+    rec.ownCompare = { knightId: 'k', knightName: 'AI騎士_X', at: 1, items: [{ id: 1, kind: 'team_vote', round: 1, attempt: 1, human: '贊成', ai: '反對', same: false, reason: 'r' }], marks: {} };
+    await history.save({ record: rec, ownerKey: history.ownerKeyOf('uid-alice'), tokenHash: 'x' });
+    // 讀完之後、寫入之前，重新對照把那一步改成一樣。
+    const racing = Object.create(history) as PracticeHistoryStore;
+    racing.update = async (id, fn) => {
+      await history.update(id, (r) => { r.ownCompare!.items[0] = { ...r.ownCompare!.items[0], ai: '贊成', same: true }; });
+      return history.update(id, fn);
+    };
+    const res = await markOwnCompare('uid-alice', 'PRACTICE-OWN4', { id: 1, verdict: 'ai_right' }, { ...deps, history: () => racing });
+    expect(res).toMatchObject({ ok: false, code: 'invalid' });
+    expect(sink.rows).toHaveLength(0);
+    expect((await history.get('PRACTICE-OWN4'))!.record.ownCompare!.marks).toEqual({});
+
+    // 對照做完但寫不進去（update 回 false）→ 那一局的對照狀態記 error。
+    const failing = Object.create(history) as PracticeHistoryStore;
+    failing.update = async () => false;
+    const auth: [string, string] = ['Authorization', `Bearer ${token('uid-alice')}`];
+    const s2 = setup({ history: () => failing });
+    await claimAndApprove(s2.app, 'uid-alice', twoPlayerIds()[0]);
+    expect((await request(s2.app).post('/api/knights/me/own-practice/PRACTICE-OWN4/compare').set(...auth)).status).toBe(202);
+    await myKnightSelfIdle();
+    const view = await request(s2.app).get('/api/knights/me/own-practice/PRACTICE-OWN4').set(...auth);
+    expect(view.body.note).toBe('error');
+    expect(view.body.job).toBeUndefined();
   });
 
   it('練習回報的一列', () => {
