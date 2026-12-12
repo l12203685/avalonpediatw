@@ -95,6 +95,8 @@ that fails its own checks (games_dataset_problems: counts, a round trip through 
 build_cache that must reproduce every section computed from games, the privacy check) is withheld: the
 cache is still written, the site then turns the filters off (key mismatch) and the run says so
 (games_dataset=withheld in $GITHUB_OUTPUT). The public log only ever gets counts.
+The separate cache_pair step output is "written" only after both files are written on a successful run;
+"unchanged", "withheld", "dry_run", or no receipt never attest to a newly written pair.
 
 Two-stage outcome (docs/stats/two_stage_outcome.md, Edward 2026-10-12): mission
 stage 三紅 vs 三藍, assassination stage settles 三藍, final result red = 三紅 +
@@ -6705,6 +6707,8 @@ def run(
     export_raw_sheets_path: Path | None = None,
 ) -> int:
     games_output = games_output or output_path.with_name(GAMES_OUTPUT_NAME)
+    if games_output.resolve() == output_path.resolve():
+        raise FatalError("分析快取與每局資料集必須使用不同檔案。", EXIT_CONFIG, "快取輸出設定錯誤")
     raw_path = (raw_sheets_export_path(export_raw_sheets_path, output_path, compare)
                 if export_raw_sheets_path is not None else None)
     if raw_path is not None and raw_path == games_output.resolve():
@@ -6830,6 +6834,7 @@ def run(
         if problems:
             raise FatalError(f"Dry run (--compare). {refusal}", EXIT_DATA, "Analysis cache sanity check failed")
         print(f"Dry run (--compare): {output_path.name} was not written, nor {games_output.name}.")
+        _set_step_output("cache_pair", "dry_run")
         return 0
 
     if problems:
@@ -6843,6 +6848,7 @@ def run(
         print(f"{output_path.name} differs from the existing file only by the as-of day "
               f"(existing asOf {previous_as_of(previous)}, this run {as_of.isoformat()}); not written, nothing to commit.")
         _append_step_summary(["### 戰績分析快取", f"- {same_but_day}，未寫入", *dataset_lines, *note_lines])
+        _set_step_output("cache_pair", "withheld" if withheld else "unchanged")
         return 0
 
     # 先寫資料集；途中若中斷，兩檔批次鍵不符，伺服器停用篩選直到下次重建。
@@ -6884,6 +6890,8 @@ def run(
         *dataset_lines,
         *note_lines,
     ])
+    # games_dataset reports validation, not IO. Attest only after both atomic replacements succeed.
+    _set_step_output("cache_pair", "withheld" if withheld else "written")
     return 0
 
 
