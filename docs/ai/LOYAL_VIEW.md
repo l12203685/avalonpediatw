@@ -571,6 +571,6 @@ Edward 的結論是「23 至少一壞」，沒有說 3 比 0 不可疑；這一�
 
 ### 第八輪複查（Gemini approved、Codex issues；2026-12-12）
 - Gemini Low：三處過時註解（`AgentTuning.ts` 說三題都過、`loyalFlowView.ts` `LOYAL_FLOW_VIEW` 說過了三題、`BayesBelief.ts` 寫成 `loyalFlowSeatApplies`）→ 改正（只改註解）。
-- Codex Medium（A 自己不在 A 的隊上、B 帶了 A 和下一任隊長，例如 469／270／145）：**沒改**。重疊算 A 本人是第七輪以前就有的延伸定義（`kept.length > 0 || vb.team.includes(A)`：帶回 A 這個人＝信 A 的資訊）；145 除了下一任隊長 4 還帶了隊長 1，不是「只帶回下一任隊長」。要不要改成只看兩隊的交集，留給 Edward。
+- Codex Medium（A 自己不在 A 的隊上、B 帶了 A 和下一任隊長，例如 469／270／145）：第一次回覆沒改，Codex 第二次仍列為影響行為，引〈延伸與修正〉§延伸「延伸＝認同 A 的隊伍資訊」→ **改了**：「只有下一任隊長」改看兩隊真的交集（扣掉 B、計分時扣掉我）；A 本人不在 A 的隊上時，B 帶 A 不算帶回 A 的隊伍資訊。A 在自己隊上（Q1、Spot 2、Spot 3 都是）時結果和之前一樣；「帶 A 本人＝延伸」的舊定義其他情形不動。測試：469／270／145 不算延伸、149／270／145 算。
 - Codex Low（`blendKey` 關掉時也改了快取鍵）：這個 PR 第一輪就有、刻意的修正（`LeadBlendCacheKey.test.ts`）；同一份觀察換 `proposalTemper` 時 main 會拿錯快取，這裡不會——「關掉＝逐位元一樣」指的是一般對局（20／20），不是這個快取 bug。
 - Codex Low（Q1 只驗總結果）：`loyalFlowView.test.ts` 的 Q1 測試已經逐條驗（三條過、一條不過）。
