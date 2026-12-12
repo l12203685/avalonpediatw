@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Bot, Check, CheckCheck, ChevronRight, ClipboardList, GitBranch, Loader2, Pencil, RefreshCw, Undo2 } from 'lucide-react';
 import FullScoresheetLayout from '../FullScoresheetLayout';
 import { PracticeReviewBody } from '../practice/PracticeReviewPanel';
@@ -64,23 +64,30 @@ export default function MyKnightSelfGames(): JSX.Element {
 
   const reload = useCallback((): void => setReloads((n) => n + 1), []);
 
+  // 打的時候、排隊時、還有 if 世界線在打：這一次讀完（成功或失敗）之後隔 4 秒再讀。
+  // 讀失敗時照上一次成功讀到的狀態決定要不要再讀；請求慢也不會被下一次蓋掉。
+  const activeRef = useRef(false);
   useEffect(() => {
     const token = getStoredToken();
     if (!token) return undefined;
     let alive = true;
+    let timer: number | undefined;
+    const next = (): void => { if (alive && activeRef.current) timer = window.setTimeout(reload, 4000); };
     fetchMyKnightSelfStatus(token)
-      .then((s) => { if (alive) { setStatus(s); setError(null); } })
-      .catch((err: unknown) => { if (alive) setError(err instanceof Error ? err.message : '讀取失敗'); });
-    return (): void => { alive = false; };
-  }, [reloads]);
-
-  // 打的時候、排隊時、還有 if 世界線在打：每 4 秒重新讀一次（讀失敗也照樣再排下一次）。
-  const active = status?.state === 'running' || status?.state === 'queued' || (status?.branchesRunning ?? 0) > 0;
-  useEffect(() => {
-    if (!active) return undefined;
-    const timer = window.setTimeout(reload, 4000);
-    return (): void => window.clearTimeout(timer);
-  }, [active, reloads, reload]);
+      .then((s) => {
+        if (!alive) return;
+        setStatus(s);
+        setError(null);
+        activeRef.current = s.state === 'running' || s.state === 'queued' || (s.branchesRunning ?? 0) > 0;
+        next();
+      })
+      .catch((err: unknown) => {
+        if (!alive) return;
+        setError(err instanceof Error ? err.message : '讀取失敗');
+        next();
+      });
+    return (): void => { alive = false; window.clearTimeout(timer); };
+  }, [reloads, reload]);
 
   const start = async (): Promise<void> => {
     const token = getStoredToken();
@@ -90,6 +97,9 @@ export default function MyKnightSelfGames(): JSX.Element {
     try {
       const res = await startMyKnightSelfGames(token);
       setStatus(res.status);
+      // 開始打了：照新的狀態接著每 4 秒讀（輪詢只在每次讀完時排下一次）。
+      activeRef.current = res.status.state === 'running' || res.status.state === 'queued' || (res.status.branchesRunning ?? 0) > 0;
+      if (activeRef.current) window.setTimeout(reload, 4000);
     } catch (err) {
       setError(err instanceof Error ? err.message : '沒有開始');
       reload();
@@ -279,23 +289,30 @@ function SelfGameDetail({ gameId, onBack, onChanged }: { gameId: string; onBack:
   const [reloads, setReloads] = useState(0);
   const reload = useCallback((): void => setReloads((n) => n + 1), []);
 
+  // 分支還在排隊或打（或剛排進去、還沒讀到）：這一次讀完（成功或失敗）之後隔 4 秒再讀，直到成功讀到沒有分支在打。
+  const pollRef = useRef(false);
+  const onQueued = useCallback((): void => { pollRef.current = true; reload(); }, [reload]);
   useEffect(() => {
     const token = getStoredToken();
     if (!token) return undefined;
     let alive = true;
+    let timer: number | undefined;
+    const next = (): void => { if (alive && pollRef.current) timer = window.setTimeout(reload, 4000); };
     fetchMyKnightSelfGame(token, gameId)
-      .then((v) => { if (alive) { setView(v); setError(null); } })
-      .catch((err: unknown) => { if (alive) setError(err instanceof Error ? err.message : '讀取失敗'); });
-    return (): void => { alive = false; };
-  }, [gameId, reloads]);
-
-  // 分支還在排隊或打：每 4 秒重新讀一次（讀失敗也照樣再排下一次）。
-  const jobs = view?.myKnight.branchJobs.length ?? 0;
-  useEffect(() => {
-    if (jobs === 0) return undefined;
-    const timer = window.setTimeout(reload, 4000);
-    return (): void => window.clearTimeout(timer);
-  }, [jobs, reloads, reload]);
+      .then((v) => {
+        if (!alive) return;
+        setView(v);
+        setError(null);
+        pollRef.current = v.myKnight.branchJobs.length > 0;
+        next();
+      })
+      .catch((err: unknown) => {
+        if (!alive) return;
+        setError(err instanceof Error ? err.message : '讀取失敗');
+        next();
+      });
+    return (): void => { alive = false; window.clearTimeout(timer); };
+  }, [gameId, reloads, reload]);
 
   const lines = useMemo(() => (view ? linesOf(view) : new Map<number, LineData>()), [view]);
   const current = lines.get(lineId) ?? lines.get(0);
@@ -379,7 +396,7 @@ function SelfGameDetail({ gameId, onBack, onChanged }: { gameId: string; onBack:
         branchBlocked={branchBlocked}
         limits={info.limits}
         onMarked={onMarked}
-        onQueued={reload}
+        onQueued={onQueued}
       />
     );
   };
