@@ -205,10 +205,15 @@ export const HUMAN_TABLE_READING: Readonly<Partial<AgentTuning>> = HUMAN_READING
  * - `loneRedR1Card99=1`（#495；站長 2026-12-09 確認練習房開 1，轉述）：第 1 局落單的紅（隊上沒有自己認得的紅），AI騎士 殘差層的任務牌照殘差層的 p
  *   抽（自己座位的固定雜湊），不再取最大值。練習房第 1 局落單的紅出成功 4.7% → 22.3%（真人 25.9%）、紅方勝率 +0.50 [−0.90, +1.90]（雜訊內）。
  *   只動殘差層（AI騎士），百科（沒有殘差層）不受影響；基準線、真人桌照舊 0。
- * 數字與其他選項：`docs/ai/optimization_loop.md` 第 98 回合（`loneRedR1Card99` 在第 98 回合之後那一節）。
+ * - `percivalLines=0.9`（#520 派西維爾的五條線；站長未回、照建議的預設決定 2026-12-10，可推翻）：派西當隊長第 2 局起，分不出哪根拇指是梅林時
+ *   兩根都不靠（取交集），分出梅林後只照梅林那一邊挑隊。6000 局同種子 A/B：第 2 局押莫甘娜 22.3 → 5.7%、提議有紅 54.8 → 52.5%、
+ *   藍方勝 +0.57pp [−0.29, +1.42]（雜訊內）。同一批 A/B 裡加 `percivalLinesHide=0.03`（+0.42pp）或 `percivalLinesFresh=1`＋`percivalInformedRead=0.5`
+ *   （+0.02pp）都沒有更好，`percivalLines` 單獨開就是完整的五條線，所以其餘三個維持 0。百科與 AI騎士 都走 `HeuristicAgent`，兩邊都吃得到；
+ *   基準線、真人桌照舊 0（真人桌量尺、擂台沒跑）。
+ * 數字與其他選項：`docs/ai/optimization_loop.md` 第 98 回合（`loneRedR1Card99` 在第 98 回合之後那一節）；`percivalLines` 見 `docs/ai/percival_thumbs.md` 第 13 節。
  */
-export const PRACTICE_ROOM_KEYS: readonly AgentTuningKey[] = ['engineCopyGuard98', 'neiHeiRepeat98', 'loneRedR1Card99'];
-export const PRACTICE_ROOM_READING: Readonly<Partial<AgentTuning>> = { engineCopyGuard98: 0.9, neiHeiRepeat98: 1, loneRedR1Card99: 1 };
+export const PRACTICE_ROOM_KEYS: readonly AgentTuningKey[] = ['engineCopyGuard98', 'neiHeiRepeat98', 'loneRedR1Card99', 'percivalLines'];
+export const PRACTICE_ROOM_READING: Readonly<Partial<AgentTuning>> = { engineCopyGuard98: 0.9, neiHeiRepeat98: 1, loneRedR1Card99: 1, percivalLines: 0.9 };
 
 /**
  * 這一桌機器人的策略層：對手類型的讀法（`PROFILE_OVERRIDES`），練習房再加 `PRACTICE_ROOM_READING`。

@@ -2012,7 +2012,8 @@ export interface AgentTuning extends ConsensusTuningRB {
   /**
    * 派西的五條線（2026-12-09，`PercivalLines.ts`；站長 12/09 回報派西打得差）：派西當隊長、第 2 局起，在「A 是梅林」「B 是梅林」兩個假設下算每一隊的成功率；
    * 還沒分出來時越分不出來越取交集（兩根都不派、一好一壞的區域不碰），確定層判定或信心 ≥ τ 後只照梅林那一邊的世界挑隊（延伸梅林的資訊）。
-   * 值 = τ；0 = 關；只寫開關名稱 = 0.9。
+   * 值 = τ；0 = 關；只寫開關名稱 = 0.9。基準線、真人桌 0；只有練習房 = 0.9（`humanProfile.ts` `PRACTICE_ROOM_READING`；站長未回、照建議的預設決定 2026-12-10），
+   * 其餘三個 `percivalLines*`／`percivalInformedRead` 練習房也維持 0。
    */
   percivalLines: number;
   /** `percivalLines` 分出梅林之後，帶梅林的隊扣的分數 λ（梅林不能比派西更好認）。0 = 不扣。 */
