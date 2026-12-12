@@ -90,6 +90,7 @@ from typing import Any, Iterable, Mapping, Sequence
 
 import discord_records_import as dri
 import generate_cache as gc
+import game_db_forced_facts as facts
 import name_collisions as nc
 import records_merge as rm
 import voting_stats as vs
@@ -295,6 +296,32 @@ def dataset_sources(doc: Mapping[str, Any] | None, raw_text: Mapping[str, str] |
             **({"forced_rounds": forced} if forced else {}),
         })
     return out
+
+
+def forced_facts_eligible(sources: Sequence[Mapping[str, Any]]) -> set[str]:
+    sheet_ids = [s["id"] for s in sources if s["src"] == SRC_SHEET]
+    if len(sheet_ids) != len(set(sheet_ids)):
+        raise facts.FactsError("dataset has duplicate sheet game IDs")
+    return {s["id"] for s in sources if s["src"] == SRC_SHEET and not s["game"]}
+
+
+def current_dataset_sources(games_doc: Mapping[str, Any], path: Path, batch: str, digest: str) -> list[dict[str, Any]]:
+    """The daily run must never fall back to snapshot guesses when fresh evidence is unavailable."""
+    try:
+        if gc.games_dataset_privacy_problems(games_doc):
+            raise facts.FactsError("structured dataset failed the current schema or content-key check")
+        sources = dataset_sources(games_doc)
+        eligible = forced_facts_eligible(sources)
+        flags = facts.consume(games_doc, path, eligible=eligible, batch=batch, digest=digest,
+                              rounds_count=len(TEAM_SIZES))
+    except facts.FactsError:
+        raise
+    except (OSError, KeyError, TypeError, ValueError, IndexError, AttributeError):
+        raise facts.FactsError("daily evidence or structured dataset unreadable") from None
+    for source in sources:
+        if source["src"] == SRC_SHEET and source["id"] in flags:
+            source["forced_rounds"] = flags[source["id"]]
+    return sources
 
 
 def records_sources(doc: Mapping[str, Any] | None) -> tuple[list[dict[str, Any]], set[str]]:
@@ -1536,6 +1563,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--games", default=str(HERE / "games_cache.json"))
     ap.add_argument("--records", default=str(HERE / "records_cache.json"))
     ap.add_argument("--snapshot", default=str(HERE / "sheets_cache.json"))
+    ap.add_argument("--forced-facts", help="daily-only private artifact from the current stats producer")
+    ap.add_argument("--forced-facts-batch", help="trusted batch token from the producer step")
+    ap.add_argument("--forced-facts-sha256", help="trusted digest from the producer step")
     ap.add_argument("--sim-bank", default=str(HERE / "sim_bank.json"))
     ap.add_argument("--proavalon", default=str(HERE / "proavalon_games.json"), help="read only with --with-proavalon")
     ap.add_argument("--with-proavalon", dest="with_proavalon", action="store_true", default=INCLUDE_PROAVALON,
@@ -1553,7 +1583,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"game_db: {'、'.join(missing)} missing or empty; game_db.json and its report left untouched", file=sys.stderr)
         return 1
     snapshot = load_json(Path(args.snapshot))
-    sources = dataset_sources(games_doc, snapshot_texts(snapshot))
+    attestations = (args.forced_facts, args.forced_facts_batch, args.forced_facts_sha256)
+    if any(v is not None for v in attestations):
+        try:
+            if not all(attestations):
+                raise facts.FactsError("daily evidence not produced")
+            sources = current_dataset_sources(games_doc, Path(args.forced_facts), args.forced_facts_batch,
+                                              args.forced_facts_sha256)
+        except facts.FactsError as exc:
+            print(f"game_db: {exc}; database and report left untouched", file=sys.stderr)
+            return 1
+    else:
+        sources = dataset_sources(games_doc, snapshot_texts(snapshot))
     rec_sources, records_sheet_ids = records_sources(records_doc)
     sources += rec_sources
     proavalon_doc = load_json(Path(args.proavalon)) if args.with_proavalon else None
