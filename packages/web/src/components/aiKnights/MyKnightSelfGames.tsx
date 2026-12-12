@@ -74,13 +74,13 @@ export default function MyKnightSelfGames(): JSX.Element {
     return (): void => { alive = false; };
   }, [reloads]);
 
-  // 打的時候、排隊時：每 4 秒重新讀一次。
-  const active = status?.state === 'running' || status?.state === 'queued';
+  // 打的時候、排隊時、還有 if 世界線在打：每 4 秒重新讀一次（讀失敗也照樣再排下一次）。
+  const active = status?.state === 'running' || status?.state === 'queued' || (status?.branchesRunning ?? 0) > 0;
   useEffect(() => {
     if (!active) return undefined;
     const timer = window.setTimeout(reload, 4000);
     return (): void => window.clearTimeout(timer);
-  }, [active, status, reload]);
+  }, [active, reloads, reload]);
 
   const start = async (): Promise<void> => {
     const token = getStoredToken();
@@ -289,13 +289,13 @@ function SelfGameDetail({ gameId, onBack, onChanged }: { gameId: string; onBack:
     return (): void => { alive = false; };
   }, [gameId, reloads]);
 
-  // 分支還在排隊或打：每 4 秒重新讀一次。
+  // 分支還在排隊或打：每 4 秒重新讀一次（讀失敗也照樣再排下一次）。
   const jobs = view?.myKnight.branchJobs.length ?? 0;
   useEffect(() => {
     if (jobs === 0) return undefined;
     const timer = window.setTimeout(reload, 4000);
     return (): void => window.clearTimeout(timer);
-  }, [jobs, view, reload]);
+  }, [jobs, reloads, reload]);
 
   const lines = useMemo(() => (view ? linesOf(view) : new Map<number, LineData>()), [view]);
   const current = lines.get(lineId) ?? lines.get(0);
