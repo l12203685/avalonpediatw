@@ -1,14 +1,27 @@
-FROM node:20-alpine
+# 兩段式（2026-12-11，Render 每次部署 13～15 分鐘、有時 update_failed 之後）：
+#   build   ── 裝全部依賴（含 typescript、vitest、eslint、turbo 這些開發工具）、編譯 shared 和 server；
+#   最後一段 ── 正式機跑的映像：只裝執行要用的依賴（pnpm install --prod），從 build 拿編好的 dist。
+# 為什麼：Render 免費方案每次部署新的映像都要整個重新拉（同一個映像重部署 30 秒就好，換一個 sha 就算
+# 只有 20 MB 是新的層也要 13～15 分鐘，見 docs/RENDER_FREE_DEPLOY.md〈部署為什麼慢〉），所以部署多久看的是
+# 「整個映像多大」，不是「這次改了幾層」。開發工具不進正式映像，映像就小一截。
+# 正式機的檔案位置和以前一樣（/app 底下是整個 build context ＋ packages/*/dist ＋ node_modules），
+# 只少了開發用的套件和 pnpm 本身。
+
+FROM node:20-alpine AS build
 
 RUN npm install -g pnpm@8
 
 WORKDIR /app
 
-# 複製所有文件
-COPY . .
+COPY pnpm-workspace.yaml package.json pnpm-lock.yaml .npmrc ./
+COPY packages/shared/package.json packages/shared/package.json
+COPY packages/server/package.json packages/server/package.json
 
 # 安裝依賴（不 frozen — CI 環境 lockfile 可能 out-of-sync）
 RUN pnpm install --no-frozen-lockfile
+
+# 原始碼（.dockerignore 擋掉 node_modules、dist、packages/web）
+COPY . .
 
 # 先構建 shared（server 依賴 shared dist 的 emit type 才能 tsc）
 RUN pnpm --filter @avalon/shared build
@@ -16,5 +29,46 @@ RUN pnpm --filter @avalon/shared build
 # 再構建 server
 RUN pnpm -C packages/server build
 
+
+# ── 正式機映像 ──────────────────────────────────────────────────────────────
+FROM node:20-alpine
+
+WORKDIR /app
+
+# 先只複製裝依賴要的檔，裝完再複製原始碼（2026-12-11）：
+# 依賴那一層只有 lockfile／package.json 變了才重做。只改程式碼的 commit 沿用上一個映像同一層
+# （build-server-image.yml 用 --cache-from 上一個 :main，層的 digest 不變）。
+COPY pnpm-workspace.yaml package.json pnpm-lock.yaml .npmrc ./
+COPY packages/shared/package.json packages/shared/package.json
+COPY packages/server/package.json packages/server/package.json
+
+# 只裝執行要用的依賴。pnpm、它的 store、npm 快取在同一個 RUN 裡裝完就刪，不留在這一層：
+# 正式機用 node 直接跑 dist，用不到 pnpm。
+RUN npm install -g pnpm@8 \
+ && pnpm install --prod --no-frozen-lockfile --store-dir /tmp/pnpm-store \
+ && npm uninstall -g pnpm \
+ && rm -rf /tmp/pnpm-store /root/.npm /root/.cache /root/.local/share/pnpm
+
+# 原始碼與執行期讀的資料檔（analysis_cache.json、game_db.json、assets/…，都在 packages/server 底下）
+COPY . .
+
+# 編好的程式
+COPY --from=build /app/packages/shared/dist packages/shared/dist
+COPY --from=build /app/packages/server/dist packages/server/dist
+
+# 版本號（2026-12-10，預先建好的映像）：build-server-image.yml 用 --build-arg 傳 commit sha 和建置時間，
+# /api/version 讀 BUILD_HASH（packages/server/src/routes/version.ts，順序 BUILD_HASH → RENDER_GIT_COMMIT →
+# SOURCE_COMMIT）。映像來源的服務可能還留著切換前的 RENDER_GIT_COMMIT，所以一定要寫 BUILD_HASH。
+# 沒傳（本機 docker build、Render 從 Dockerfile 建）就是空字串，照舊往下一個找。
+# Render 服務上不要手動設 BUILD_HASH：會蓋掉這裡的值（`render_ops.py status` 會提醒）。
+# 放在最後：sha 每次都不同，放前面會讓上面的層快取全部失效。
+ARG BUILD_HASH=
+ARG BUILD_TIMESTAMP=
+ENV BUILD_HASH=$BUILD_HASH BUILD_TIMESTAMP=$BUILD_TIMESTAMP
+
 EXPOSE 3001
-CMD ["node", "packages/server/dist/index.js"]
+# --expose-gc：讓 global.gc 叫得到。自我對戰的 heap 卡在門檻上時（垃圾活了很久才放掉、V8 閒著不回收），
+# 要靠它叫一次完整回收才會恢復（packages/server/src/services/heapPressure.ts）。
+# 有沒有生效看 /health 的 selfPlay.memory.gcExposed（true = 有）。
+# render.yaml 沒有設 dockerCommand，正式機跑的就是這一行。
+CMD ["node", "--expose-gc", "packages/server/dist/index.js"]

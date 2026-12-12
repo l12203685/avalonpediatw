@@ -168,7 +168,7 @@ describe('loader', () => {
     expect(warns).toEqual(['[sim] sim_bank.json not found; /模擬 answers 題庫還沒準備好']);
     const loader = new SimBankLoader(() => null);
     expect(await loader.get()).toBeNull();
-    expect(loader.status()).toEqual({ loaded: false, games: 0, dropped: 0, filtered: 0, decisionPoints: 0, linked: 0 });
+    expect(loader.status()).toEqual({ loaded: false, games: 0, dropped: 0, filtered: 0, decisionPoints: 0, linked: 0, regulars: 0, regularsFiltered: false });
   });
 });
 

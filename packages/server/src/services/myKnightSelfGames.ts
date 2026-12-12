@@ -17,9 +17,11 @@
  *   - 每一個決定之前讓出事件迴圈（setImmediate）；有真人在打（正式局、練習局）時每個決定之前再等「上一段算了多久」
  *     （15–500ms，最多用一半 CPU），每局之間等 `MY_KNIGHT_BUSY_GAP_MS`，讓正式局優先。單一個決定沒辦法再切
  *     （引擎派一次隊在忙碌的主機上最長量到約 0.5 秒，跟正式局裡機器人做一次決定一樣）。
- *   - 記憶體保護：每局開打前看 RSS，超過 `MY_KNIGHT_SELF_MAX_RSS_MB`（預設跟 `SELFPLAY_MAX_RSS_MB` 一樣 380MB，
+ *   - 記憶體保護：每局開打前看 RSS 與 V8 heap（heap 用量到上限的 `MY_KNIGHT_SELF_MAX_HEAP_PCT`%，預設跟
+ *     `SELFPLAY_MAX_HEAP_PCT` 一樣 70，也算太高）。RSS：超過 `MY_KNIGHT_SELF_MAX_RSS_MB`（預設跟 `SELFPLAY_MAX_RSS_MB` 一樣 380MB，
  *     Render 免費機 512MB）就等 `MY_KNIGHT_RSS_WAIT_MS` 再看；連續等 `MY_KNIGHT_RSS_MAX_WAITS` 次還是太高 → 這一批停在這裡
- *     （已經打完的局照樣留著、照樣要看完）。
+ *     （已經打完的局照樣留著、照樣要看完）。等了 2 次還是太高時會試著叫一次完整回收：整個程序 5 分鐘內最多一次
+ *     （跟背景自我對戰共用），有真人在打就不叫。
  *
  * 改過的步（「我不會這樣」）寫進「練習回報」分頁（根局 `source` = myKnightSelf、分支裡 = ifWorld；只當驗證，不進訓練）。
  * 這些局不是真人資料：不進任何統計、訓練、擬合、模仿層、精準度（`PracticeHistoryStore.list()` 不列；訓練再擋一次）。
@@ -52,6 +54,16 @@ import type { PracticeFlagRow, PracticeFlagSink } from '../practice/PracticeRepo
 import { sanitizeFlagNote } from '../practice/PracticeSessions';
 import { defaultKnightOf, practiceHistorySource } from './practiceKnightTraining';
 import { getPlayerKnightsStore, type PlayerKnightRecord, type PlayerKnightsStore } from './playerKnightsStore';
+import {
+  collectGarbageIfExposed,
+  HEAP_GC_AFTER_CHECKS,
+  isHeapOverLimit,
+  parseHeapPct,
+  readHeapStats,
+  requestForcedGc,
+  sanitizeHeapPct,
+  type HeapStats,
+} from './heapPressure';
 
 /** 一批固定幾局。 */
 export const MY_KNIGHT_BATCH_SIZE = 10;
@@ -69,12 +81,21 @@ export const MY_KNIGHT_BUSY_GAP_MS = 3000;
 /** 記憶體太高時等多久再看、最多等幾次。 */
 export const MY_KNIGHT_RSS_WAIT_MS = 30_000;
 export const MY_KNIGHT_RSS_MAX_WAITS = 20;
+/** 背景自我對戰剛好有一局在打時，每隔多久再看、最多等幾次（等不到就照打，不會卡住）。 */
+export const MY_KNIGHT_BG_WAIT_MS = 1000;
+export const MY_KNIGHT_BG_MAX_WAITS = 120;
 /** 「我會怎麼做」最多幾個字（同「這步怪怪的」備註）。 */
 export const MY_KNIGHT_NOTE_MAX = 500;
 
 function rssLimitMb(env: NodeJS.ProcessEnv = process.env): number {
   const raw = Number(env.MY_KNIGHT_SELF_MAX_RSS_MB ?? env.SELFPLAY_MAX_RSS_MB ?? '');
   return Number.isFinite(raw) && raw >= 128 && raw <= 4096 ? Math.round(raw) : 380;
+}
+
+/** V8 heap 用量門檻（百分比）：沒另外設就跟背景自我對戰同一個（`SELFPLAY_MAX_HEAP_PCT`，預設 70）。 */
+export function heapLimitPct(env: NodeJS.ProcessEnv = process.env): number {
+  // 自己這個沒設、空的、寫錯 → 用 SELFPLAY_MAX_HEAP_PCT；那個也讀不懂才是 70。
+  return parseHeapPct(env.MY_KNIGHT_SELF_MAX_HEAP_PCT, parseHeapPct(env.SELFPLAY_MAX_HEAP_PCT));
 }
 
 export interface MyKnightSelfDeps {
@@ -84,8 +105,15 @@ export interface MyKnightSelfDeps {
   reportSink?: () => PracticeFlagSink | null;
   /** 現在有幾個真人在打的局（正式局＋練習局）。 */
   activity?: () => number;
+  /** 背景自我對戰現在是不是有一局正在打（它打完手上那一局就會讓路）。沒給 = 當成沒有。 */
+  backgroundBusy?: () => boolean;
   rssBytes?: () => number;
   maxRssMb?: number;
+  /** V8 heap 用量與上限（bytes）；沒給就讀 `v8.getHeapStatistics()`。 */
+  heapStats?: () => HeapStats;
+  maxHeapPct?: number;
+  /** 「叫一次完整回收」（有做回 true）；沒給就用 `global.gc`（Node 沒開 `--expose-gc` 就什麼都不做）。 */
+  collectGarbage?: () => boolean;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
   yieldLoop?: () => Promise<void>;
@@ -93,10 +121,10 @@ export interface MyKnightSelfDeps {
   play?: (args: MyKnightSelfGameArgs) => Promise<PracticeGameRecord>;
 }
 
-let globalDeps: Pick<MyKnightSelfDeps, 'reportSink' | 'activity'> = {};
+let globalDeps: Pick<MyKnightSelfDeps, 'reportSink' | 'activity' | 'backgroundBusy'> = {};
 
-/** index.ts 接上「練習回報」與「現在有幾局真人在打」。 */
-export function setMyKnightSelfSources(deps: Pick<MyKnightSelfDeps, 'reportSink' | 'activity'>): void {
+/** index.ts 接上「練習回報」、「現在有幾局真人在打」、「背景自我對戰是不是正在打一局」。 */
+export function setMyKnightSelfSources(deps: Pick<MyKnightSelfDeps, 'reportSink' | 'activity' | 'backgroundBusy'>): void {
   globalDeps = { ...deps };
 }
 
@@ -164,6 +192,11 @@ function branchJobsOf(uid: string, gameId?: string): Array<{ job: BranchJob; run
 
 function hasBatchJob(uid: string): boolean {
   return allJobs().some((x) => x.job.type === 'batch' && x.job.uid === uid);
+}
+
+/** 現在有沒有「我的 AI 打 10 局」在打或排隊（1／0；分支也算）。背景自我對戰看這個讓路，兩邊不同時開局。 */
+export function myKnightSelfBusy(): number {
+  return current !== null || queue.length > 0 ? 1 : 0;
 }
 
 /** 只給測試用：等目前排的都跑完。 */
@@ -378,12 +411,17 @@ function pacing(deps: MyKnightSelfDeps, run: Running): {
   activity: () => number;
   pause: () => Promise<void>;
   waitMemory: () => Promise<boolean>;
+  waitBackground: () => Promise<void>;
 } {
   const sleep = deps.sleep ?? defaultSleep;
   const yieldLoop = deps.yieldLoop ?? defaultYield;
   const activity = deps.activity ?? globalDeps.activity ?? ((): number => 0);
   const rss = deps.rssBytes ?? ((): number => process.memoryUsage().rss);
   const maxRss = (deps.maxRssMb ?? rssLimitMb()) * 1024 * 1024;
+  const heapStats = deps.heapStats ?? readHeapStats;
+  const maxHeapPct = sanitizeHeapPct(deps.maxHeapPct, heapLimitPct());
+  const collectGarbage = deps.collectGarbage ?? collectGarbageIfExposed;
+  const now = deps.now ?? Date.now;
   let lastResume = Date.now();
   const pause = async (): Promise<void> => {
     const worked = Date.now() - lastResume;
@@ -391,10 +429,41 @@ function pacing(deps: MyKnightSelfDeps, run: Running): {
     else await yieldLoop();
     lastResume = Date.now();
   };
+  // 背景自我對戰手上那一局還在打就先等它打完（它每局開打前看得到我們在排隊，不會再開下一局），兩邊不疊在一起吃記憶體。
+  // 最多等 MY_KNIGHT_BG_MAX_WAITS 次；等不到（或探測壞掉）就照打，後面每局開打前還有記憶體檢查。批次與分支開工前各叫一次。
+  const backgroundBusy = deps.backgroundBusy ?? globalDeps.backgroundBusy ?? ((): boolean => false);
+  const backgroundStillPlaying = (): boolean => {
+    try {
+      return backgroundBusy() === true;
+    } catch {
+      return false;
+    }
+  };
+  const waitBackground = async (): Promise<void> => {
+    for (let waited = 0; waited < MY_KNIGHT_BG_MAX_WAITS && backgroundStillPlaying(); waited++) {
+      await sleep(MY_KNIGHT_BG_WAIT_MS);
+    }
+  };
   /** false = 一直太高，放棄。 */
   const waitMemory = async (): Promise<boolean> => {
     let waits = 0;
-    while (rss() >= maxRss) {
+    // RSS 太高或 V8 heap 快滿都等（heap 上限比 RSS 上限低的機器上，只看 RSS 擋不到 heap 爆掉）。
+    // 已經連續等了幾次還是超過（不管是 RSS 還是 heap；V8 閒著不一定自己回收，那些垃圾也算在 RSS 裡）：
+    // 叫得到完整回收就叫一次、兩個都再量一次；叫不到就照舊等。
+    // 完整回收會卡住事件迴圈，所以：
+    //   - 整個程序 5 分鐘內最多叫一次（跟背景自我對戰共用，見 heapPressure.ts 的 requestForcedGc）；剛叫過還是超過就只是繼續等。
+    //   - 有真人在打（正式局＋練習局，跟上面放慢用的是同一個探測）就不叫。這一批是使用者自己按的，可是別人的局不該因此卡住；
+    //     代價是真人一直在打、垃圾又不會自己回收時，等滿 MY_KNIGHT_RSS_MAX_WAITS 次就停（批次 lastNote = memory、分支 branchNote = memory）。
+    //     大廳裡還沒開打的人不算在這個探測裡：那裡卡一下不影響對局。
+    //   - 已經等滿次數、馬上要停了就不叫（叫了也用不到）。
+    const memoryHigh = (): boolean => {
+      const over = (): boolean => rss() >= maxRss || isHeapOverLimit(heapStats(), maxHeapPct);
+      if (!over()) return false;
+      if (waits < HEAP_GC_AFTER_CHECKS || waits >= MY_KNIGHT_RSS_MAX_WAITS) return true;
+      if (requestForcedGc({ humansActive: activity() > 0, collect: collectGarbage, now }) !== 'ran') return true;
+      return over();
+    };
+    while (memoryHigh()) {
       if (waits >= MY_KNIGHT_RSS_MAX_WAITS) return false;
       run.waitingMemory = true;
       waits++;
@@ -404,14 +473,15 @@ function pacing(deps: MyKnightSelfDeps, run: Running): {
     lastResume = Date.now();
     return true;
   };
-  return { sleep, activity, pause, waitMemory };
+  return { sleep, activity, pause, waitMemory, waitBackground };
 }
 
 async function runBatch(job: BatchJob, run: Running): Promise<void> {
   const deps = job.deps;
-  const { sleep, activity, pause, waitMemory } = pacing(deps, run);
+  const { sleep, activity, pause, waitMemory, waitBackground } = pacing(deps, run);
   const play = deps.play ?? playMyKnightSelfGame;
   const now = deps.now ?? Date.now;
+  await waitBackground();
   for (let i = 1; i <= MY_KNIGHT_BATCH_SIZE; i++) {
     if (!(await waitMemory())) {
       lastNote.set(job.uid, 'memory');
@@ -443,7 +513,7 @@ async function runBatch(job: BatchJob, run: Running): Promise<void> {
 /** 打一個分支：同一個種子重播到分歧點、換成玩家的動作、接著打完，存進那一局的 `branches`。 */
 async function runBranch(job: BranchJob, run: Running): Promise<void> {
   const deps = job.deps;
-  const { pause, waitMemory } = pacing(deps, run);
+  const { pause, waitMemory, waitBackground } = pacing(deps, run);
   const play = deps.play ?? playMyKnightSelfGame;
   const now = deps.now ?? Date.now;
   const history = historyOf(deps);
@@ -463,6 +533,7 @@ async function runBranch(job: BranchJob, run: Running): Promise<void> {
     branchNote.set(job.gameId, 'limit');
     return;
   }
+  await waitBackground();
   if (!(await waitMemory())) {
     branchNote.set(job.gameId, 'memory');
     console.warn('[my-knight-self] branch skipped: memory stayed high');
