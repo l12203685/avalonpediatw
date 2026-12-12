@@ -290,6 +290,19 @@ export function fetchAdminKnightClaims(token: string): Promise<{ claims: AdminKn
   return knightFetch<{ claims: AdminKnightClaim[] }>('/api/knights/admin/claims', token);
 }
 
+/** 站長撤銷一筆已核准的認領（騎士解除綁定、調整清掉；站長 2026-12-12 直接核准以後有人反應時用）。 */
+export function revokeAdminKnightClaim(
+  token: string,
+  claimId: string,
+  reason?: string,
+): Promise<{ claim: AdminKnightClaim }> {
+  return knightFetch<{ claim: AdminKnightClaim }>(
+    `/api/knights/admin/claims/${encodeURIComponent(claimId)}/revoke`,
+    token,
+    { method: 'POST', body: JSON.stringify(reason?.trim() ? { reason: reason.trim() } : {}) },
+  );
+}
+
 export function reviewAdminKnightClaim(
   token: string,
   claimId: string,

@@ -43,7 +43,7 @@ export default function IdClaimPage(): JSX.Element {
   const [error, setError] = useState('');
   const [sent, setSent] = useState<{ main: string; others: string[]; account?: string } | null>(null);
   // 2026-12-02「用 github 帳號/信箱 來作唯一對應」：綁了 GitHub 的人可以把主 ID 同時綁到自己的帳號
-  // （POST /api/knights/claim，存在私人騎士庫、站長核准；公開貼文照舊只有 ID，不帶 GitHub 或信箱）。
+  // （POST /api/knights/claim，存在私人騎士庫、預設直接核准、有爭議的等站長；公開貼文照舊只有 ID，不帶 GitHub 或信箱）。
   const gh = useGitHubStatus();
   const [bindToAccount, setBindToAccount] = useState(true);
 
@@ -85,8 +85,10 @@ export default function IdClaimPage(): JSX.Element {
       const token = getStoredToken();
       if (gh.linked && bindToAccount && token) {
         try {
-          await submitKnightClaim(token, main);
-          account = `主 ID 已送出綁定到你的帳號（GitHub @${gh.login}），站長核准後生效。`;
+          const { claim } = await submitKnightClaim(token, main);
+          account = claim.status === 'approved'
+            ? `主 ID 已經綁到你的帳號（GitHub @${gh.login}）。`
+            : `主 ID 已送出綁定到你的帳號（GitHub @${gh.login}），站長確認後生效。`;
         } catch (err) {
           account = `主 ID 綁定帳號沒有送出：${err instanceof KnightApiError ? err.message : '請稍後到「我的騎士」再試'}`;
         }
