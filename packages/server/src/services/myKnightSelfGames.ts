@@ -637,7 +637,9 @@ async function runBranch(job: BranchJob, run: Running): Promise<void> {
 }
 
 async function runTask(job: TaskJob, run: Running): Promise<void> {
-  const { pause, waitMemory } = pacing(job.deps, run);
+  const { pause, waitMemory, waitBackground } = pacing(job.deps, run);
+  // 跟批次、分支一樣：背景自我對戰手上那一局先等它打完（最多等 MY_KNIGHT_BG_MAX_WAITS 次）。
+  await waitBackground();
   const result = await job.run({ pause, waitMemory });
   if (result) taskNote.set(`${job.uid}|${job.key}`, result);
   else taskNote.delete(`${job.uid}|${job.key}`);
