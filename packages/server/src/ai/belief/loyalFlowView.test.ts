@@ -167,7 +167,7 @@ describe('loyalFlowView：Edward 的忠臣排序（預設選項）', () => {
     expect(rankOf(m, '2')).toBeGreaterThanOrEqual(7);
     expect(rankOf(m, '6')).toBeGreaterThanOrEqual(7);
   });
-  it('第 53 回合 Q1（Edward 更正後：23 至少一壞、670 多壞、149 多好、8 容錯）：第八輪仍不過硬門檻、只差一條（照實記錄，docs/ai/LOYAL_VIEW.md §11）', () => {
+  it('第 53 回合 Q1（Edward 更正後：23 至少一壞、670 多壞、149 多好、8 容錯；2026-12-13：3 對 0 不考）：預設、練習房都過硬門檻（docs/ai/LOYAL_VIEW.md §12）', () => {
     for (const t of [DEFAULT_AGENT_TUNING, { ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman', { practice: true }) }]) {
       const pr = bayesWorlds(Q1(), bayesOptionsOf(t));
       const p = (c: string): number => pr.worlds.reduce((a, w, i) => a + ((w & pr.bitOf(P(c))) !== 0 ? pr.wts[i] : 0), 0);
@@ -175,9 +175,10 @@ describe('loyalFlowView：Edward 的忠臣排序（預設選項）', () => {
       const hi = [...'670'].map(p);
       // 第八輪（346 只帶回下一任隊長，不算延伸 → 4 的 459 延伸 1 有權重）：6、7、0 全部高過 1、4、9 恢復。
       expect(Math.min(...hi)).toBeGreaterThan(good);
-      // 沒過的一條：2、3 兩家都在 6、7、0 之上（3 高過 0）。分開的讀法是 snub 3/4（4 的 459 整隊不帶 346 的人）：只拿掉這一條兩個設定都過（LOYAL_VIEW §11）。
+      // 2026-12-13 拿掉的一條（Edward「無法判斷 只是都不會列在我的選擇裡面」）：2、3 兩家都在 6、7、0 之上（3 高過 0）——照實記錄、不再是門檻；
+      // 改成派隊門檻（Round53.test.ts：5 家的 1-5 不含 2、3、6、7、0）。
       expect(Math.min(p('2'), p('3'))).toBeGreaterThan(Math.max(...hi));
-      // 其餘兩條過：2、3 至少一個高過 1、4、9；2 + 3 ≤ 1.3。
+      // 門檻的兩條：2、3 至少一個高過 1、4、9；2 + 3 ≤ 1.3。
       expect(Math.max(p('2'), p('3'))).toBeGreaterThan(good);
       expect(p('2') + p('3')).toBeLessThanOrEqual(1.3);
     }

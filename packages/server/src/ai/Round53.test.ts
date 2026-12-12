@@ -8,7 +8,9 @@ import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, parseTuningFlag } from './Ag
 import { cleanScores53, exactPick53Applies, exactPick53Team, teamClean53 } from './Round53';
 import { viewpointLog53, type ViewpointTerm53 } from './Viewpoint53';
 import { bayesOptionsOf, bayesRedShare } from './belief/BayesBelief';
-import { Q1, Q2, q1Pass, q1PassR53, q2Pass } from '../../scripts/acceptRound53';
+import { Q1, Q1_PICK_FIXTURE, Q2, q1Pass, q1PassR53, q1PickOk, q2Pass } from '../../scripts/acceptRound53';
+import { overridesForTable } from './humanProfile';
+import { answerScenario, buildScenario } from './scenarios/scenarioSuite';
 
 const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
 // Round 56b: the acceptance cases compare against the reading before V3P became the default (2026-11-20); `T()` is that reading
@@ -118,10 +120,24 @@ describe('viewpoint53 (leader-viewpoint reading)', () => {
     expect(q1PassR53(bayesRedShare(Q1(), bayesOptionsOf(T())))).toBe(false);
     expect(q1PassR53(bayesRedShare(Q1(), bayesOptionsOf(T({ viewpoint53: 1 }))))).toBe(true);
   });
-  it('acceptance Q1 (Edward 2026-12-11 criterion, corrected: 2,3 at least one red; 6,7,0 mostly red; 1,4,9 mostly blue; 8 tolerance): fails without loyalFlowView; with it (the current default) still recorded as failing in the 8th round (Edward 2026-12-12: bringing back only the next leader is not an extension, so seat 4 459 is the first real extension of 149; one condition still fails: seat 3 stays above seat 0, separated by the snub 3/4 read; docs/ai/LOYAL_VIEW.md §11)', () => {
+  it('acceptance Q1 (Edward 2026-12-11 criterion, corrected: 2,3 at least one red; 6,7,0 mostly red; 1,4,9 mostly blue; 8 tolerance; 2026-12-13: seat 3 vs seat 0 is not graded, Edward "cannot judge"): fails without loyalFlowView; passes with it (the current default) and in the practice room (docs/ai/LOYAL_VIEW.md §12)', () => {
     expect(q1Pass(bayesRedShare(Q1(), bayesOptionsOf(T())))).toBe(false);
     expect(q1Pass(bayesRedShare(Q1(), bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 0 })))).toBe(false);
-    expect(q1Pass(bayesRedShare(Q1(), bayesOptionsOf(DEFAULT_AGENT_TUNING)))).toBe(false);
+    expect(q1Pass(bayesRedShare(Q1(), bayesOptionsOf(DEFAULT_AGENT_TUNING)))).toBe(true);
+    expect(q1Pass(bayesRedShare(Q1(), bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman', { practice: true }) })))).toBe(true);
+  });
+  it('acceptance Q1 pick (Edward 2026-12-13: "neither is on the team I would choose"): seat 5 leading the forced 1-5 (3 players) picks none of 2, 3, 6, 7, 0 — real agent path, default and practice room', () => {
+    const built = buildScenario(Q1_PICK_FIXTURE);
+    for (const t of [DEFAULT_AGENT_TUNING, { ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman', { practice: true }) }]) {
+      for (const seed of ['', 's1', 's2']) {
+        const team = answerScenario(built, t, seed).team ?? [];
+        expect(team).toEqual([1, 4, 5]);
+        expect(q1PickOk(team)).toBe(true);
+      }
+    }
+    expect(q1PickOk([4, 5, 9])).toBe(true);
+    expect(q1PickOk([3, 4, 5])).toBe(false);
+    expect(q1PickOk([4, 5, 10])).toBe(false);
   });
   it('acceptance Q2 (recorded, not yet met): neither the default nor viewpoint53=1 reads thumb 1 as Merlin', () => {
     expect(q2Pass(bayesRedShare(Q2(), bayesOptionsOf(T())))).toBe(false);
