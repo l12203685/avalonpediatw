@@ -97,12 +97,14 @@ export default function IdClaimPage(): JSX.Element {
                 : `主 ID 已送出綁定到你的帳號（GitHub @${gh.login}），等站長確認。`,
             };
           } catch (err) {
-            account = {
-              ok: false,
-              text: knightClaimFailureText(err instanceof KnightApiError
-                ? { kind: 'http', status: err.status, code: err.code, message: err.message }
-                : { kind: 'network' }),
-            };
+            account = err instanceof KnightApiError && err.code === 'already_owned'
+              ? { ok: true, text: `主 ID 原本就綁在你的帳號（GitHub @${gh.login}）。` }
+              : {
+                ok: false,
+                text: knightClaimFailureText(err instanceof KnightApiError
+                  ? { kind: 'http', status: err.status, code: err.code, message: err.message }
+                  : { kind: 'network' }),
+              };
           }
         }
       }

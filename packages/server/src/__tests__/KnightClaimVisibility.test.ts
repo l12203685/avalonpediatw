@@ -119,6 +119,35 @@ describe('POST /api/knights/claim persistence', () => {
     expect(taken.status).toBe(409);
     expect(alert.notify).not.toHaveBeenCalled();
     expect(store.pendingClaimCount()).toBe(0);
+    // 站長撤銷後同一個帳號再認領 → 留給站長 → 提醒一次。
+    const revoked = await store.revokeClaim({ claimId: r1.body.claim.id, adminEmail: 'admin@example.test' });
+    expect(revoked.ok).toBe(true);
+    const again = await request(a).post('/api/knights/claim').set('Authorization', `Bearer ${token('uid-a', 'A')}`).send({ playerId: 'AAA' });
+    expect(again.status).toBe(201);
+    expect(again.body.claim.status).toBe('pending');
+    expect(alert.notify.mock.calls.map((c) => c[0])).toEqual([1]);
+  });
+
+  it('auto-approve: a knight bound by a claim still being saved is not usable yet (no adjust that a failed save would drop)', async () => {
+    let release: (v: { ok: false; conflict: false }) => void = () => undefined;
+    const store = new PlayerKnightsStore({
+      name: 'slow-failing',
+      load: async () => null,
+      save: () => new Promise((r) => { release = r; }),
+    }, quietLogger, auto);
+    await store.ready();
+    const p = store.submitClaim({ uid: 'u-s', displayName: 'S', playerId: 'SSS', knightId: null });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(store.getApprovedKnightByUid('u-s')).toBeNull();
+    expect(store.getKnightByPlayerId('SSS')).toBeNull();
+    expect(store.getPublicPayload(new Set()).knights).toEqual([]);
+    // 同一個帳號送出中也不能再綁第二個 ID。
+    const second = await store.submitClaim({ uid: 'u-s', displayName: 'S', playerId: 'SST', knightId: null });
+    expect(second.ok).toBe(false);
+    release({ ok: false, conflict: false });
+    const r = await p;
+    expect(r.ok).toBe(false);
+    expect(store.getState().knights).toEqual({});
   });
 
   it('manual mode: a saved claim answers 201 and tells the admin channel the pending count', async () => {
