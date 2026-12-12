@@ -712,6 +712,8 @@ export class PlayerKnightsStore {
         }
       } catch (err) {
         this.logger.warn(`loading state from ${this.backend.name} failed (${err instanceof Error ? err.message.slice(0, 80) : typeof err})`);
+        // 讀失敗：下一次 ready() 再讀一次（例如 /api/bots/status 下一次查詢）。
+        this.loading = null;
         return;
       }
       this.loaded = true;
@@ -729,7 +731,7 @@ export class PlayerKnightsStore {
 
   getClaimsByUid(uid: string): PlayerIdClaim[] {
     return Object.values(this.state.claims)
-      .filter((c) => c.uid === uid)
+      .filter((c) => c.uid === uid && !this.unconfirmedClaimIds.has(c.id))
       .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
   }
 
@@ -818,15 +820,19 @@ export class PlayerKnightsStore {
     };
 
     this.unconfirmedClaimIds.add(claim.id);
-    const saved = await this.mutate((s) => {
-      s.claims[claim.id] = claim;
-      s.updatedAt = now;
-    });
+    const saved = await this.mutate(
+      (s) => {
+        s.claims[claim.id] = claim;
+        s.updatedAt = now;
+      },
+      // 沒存進騎士庫：在寫入佇列裡、下一輪存檔之前拿回這筆（還在待審才拿），玩家看到「沒存到、請再試」，
+      // 重送不會撞到 duplicate_pending。萬一其實已寫進去（逾時），之後衝突合併會帶回來，等同送成功。
+      (s) => {
+        if (s.claims[claim.id]?.status === 'pending') delete s.claims[claim.id];
+      },
+    );
     this.unconfirmedClaimIds.delete(claim.id);
     if (!saved) {
-      // 沒存進騎士庫：拿回這筆（還在待審才拿），玩家看到「沒存到、請再試」，重送不會撞到 duplicate_pending。
-      // 下一次成功的寫入會寫出沒有這筆的狀態；萬一其實已寫進去（逾時），合併後會回來，等同送成功。
-      if (this.state.claims[claim.id]?.status === 'pending') delete this.state.claims[claim.id];
       return { ok: false, code: 'persist_failed', error: '認領申請沒有存到，請稍後再試一次' };
     }
     return { ok: true, data: claim };
@@ -1046,13 +1052,20 @@ export class PlayerKnightsStore {
    * 改狀態並排進寫入佇列；resolve 成 true＝有一次成功的存檔已包含這次改動（自己這輪或同一批的前一輪），
    * false＝排到的那輪沒存到。
    */
-  private mutate(fn: (s: PlayerKnightsState) => void): Promise<boolean> {
+  private mutate(fn: (s: PlayerKnightsState) => void, onNotSaved?: (s: PlayerKnightsState) => void): Promise<boolean> {
     fn(this.state);
     this.dirty = true;
     const mine = ++this.gen;
-    const flushed = this.writing.then(() => this.flush());
-    this.writing = flushed;
-    return flushed.then(() => this.persistedGen >= mine);
+    const result = this.writing
+      .then(() => this.flush())
+      .then(() => {
+        const ok = this.persistedGen >= mine;
+        // 在佇列裡收尾：下一輪存檔一定在這之後才拿 state。
+        if (!ok && onNotSaved) onNotSaved(this.state);
+        return ok;
+      });
+    this.writing = result.then(() => undefined);
+    return result;
   }
 
   private async flush(): Promise<void> {

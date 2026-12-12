@@ -148,14 +148,54 @@ describe('store write queue', () => {
     expect(store.pendingClaimCount()).toBe(4);
   });
 
-  it('pendingClaimCount stays null when the first read failed', async () => {
+  it('pendingClaimCount stays null when the first read failed, and the next ready() reads again', async () => {
+    let loads = 0;
     const store = new PlayerKnightsStore({
-      name: 'broken',
-      load: async () => { throw new Error('offline'); },
+      name: 'flaky',
+      load: async () => {
+        loads += 1;
+        if (loads === 1) throw new Error('offline');
+        return null;
+      },
       save: async () => ({ ok: true, version: '1' }),
     }, quietLogger);
     await store.ready();
     expect(store.pendingClaimCount()).toBeNull();
+    await store.ready();
+    expect(loads).toBe(2);
+    expect(store.pendingClaimCount()).toBe(0);
+  });
+
+  it('a failed claim is taken out before the next queued save takes its snapshot', async () => {
+    const snapshots: string[][] = [];
+    let calls = 0;
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((r) => { release = r; });
+    const store = new PlayerKnightsStore({
+      name: 'scripted',
+      load: async () => null,
+      save: async (state) => {
+        calls += 1;
+        snapshots.push(Object.values(state.claims).map((c) => c.playerId).sort());
+        if (calls === 1) {
+          await gate;
+          return { ok: false, conflict: false };
+        }
+        return { ok: true, version: String(calls) };
+      },
+    }, quietLogger);
+    await store.ready();
+    const pa = store.submitClaim({ uid: 'ua', displayName: 'A', playerId: 'RBA', knightId: null });
+    await new Promise((r) => setTimeout(r, 0));
+    const pb = store.submitClaim({ uid: 'ub', displayName: 'B', playerId: 'RBB', knightId: null });
+    await new Promise((r) => setTimeout(r, 0));
+    release();
+    const [ra, rb] = await Promise.all([pa, pb]);
+    expect(ra.ok).toBe(false);
+    expect(rb.ok).toBe(true);
+    // 第 2 輪（B 的）存檔裡沒有 A：回 503 的那筆不會被別人的存檔偷偷寫進去。
+    expect(snapshots[1]).toEqual(['RBB']);
+    expect(store.getClaimsByUid('ua')).toEqual([]);
   });
 });
 
