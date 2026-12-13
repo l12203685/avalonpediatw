@@ -29,7 +29,9 @@ import {
   sortSelfGames,
 } from '../../../web/src/utils/myKnightSelf';
 import type { MyKnightBranchView, MyKnightLineView, MyKnightSelfGameSummary, MyKnightSelfStatus, OwnCompareItem } from '../../../web/src/services/myKnight';
-import type { PracticeTraceEntry } from '../../../web/src/services/practice';
+import type { PracticeTraceEntry, PracticeTracePayload } from '../../../web/src/services/practice';
+import { scoresheetRoom } from '../../../web/src/utils/practiceScoresheet';
+import { formatPracticeReplayText } from '../../../web/src/utils/practiceReplayText';
 
 const base: MyKnightSelfStatus = {
   eligible: true, trained: true, knightName: 'AI騎士_ED', batchSize: 10, keep: 20, state: 'idle',
@@ -167,6 +169,37 @@ describe('我的 AI 打 10 局：樹狀 if 世界線（網站）', () => {
     expect(defaultSelfGameId(gs, new Set([gs[1].gameId, gs[2].gameId]))).toBe(gs[1].gameId);
     expect(defaultSelfGameId(gs, new Set())).toBe(gs[0].gameId);
     expect(defaultSelfGameId([], new Set())).toBeNull();
+  });
+});
+
+describe('我的 AI 打的局：牌譜圖表／文字牌譜用的房間', () => {
+  const ROLES = ['merlin', 'percival', 'loyal', 'loyal', 'assassin', 'loyal', 'morgana', 'loyal', 'oberon', 'mordred'] as const;
+  const trace = (assassinTargetSeat?: number): PracticeTracePayload => ({
+    roomId: 'MYKNIGHT-1', ownerId: 's3', winner: 'good', canFlag: false, flagsLeft: 0, flaggedEntryIds: [], entries: [], humanSeat: 3, endedAt: 1,
+    seats: ROLES.map((role, i) => ({
+      seat: i + 1, playerId: `s${i + 1}`, name: `AI騎士_百科_${i + 1}`, role, team: ['assassin', 'morgana', 'oberon', 'mordred'].includes(role) ? 'evil' : 'good', isBot: true,
+    })),
+    scoresheet: {
+      voteHistory: [], ladyOfTheLakeHistory: [],
+      questHistory: [1, 2, 3].map((round) => ({ round, team: ['s1', 's2'], result: 'success' as const, failCount: 0 })),
+      ...(assassinTargetSeat ? { assassinTargetSeat } : {}),
+    },
+  });
+
+  it('刺殺對象（座位）→ assassinTargetId；文字牌譜寫出被刺的座位；分支刺別人就寫別人', () => {
+    const root = scoresheetRoom(trace(2));
+    expect(root?.room.assassinTargetId).toBe('s2');
+    expect(root?.me.id).toBe('s3');
+    expect(formatPracticeReplayText(root!.room)).toContain('刺殺對象: 2');
+    const branch = scoresheetRoom(trace(10));
+    expect(branch?.room.assassinTargetId).toBe('s10');
+    expect(formatPracticeReplayText(branch!.room)).toContain('刺殺對象: 0');
+  });
+
+  it('沒有刺殺：沒有 assassinTargetId，文字牌譜寫「無」', () => {
+    const r = scoresheetRoom(trace());
+    expect(r?.room.assassinTargetId).toBeUndefined();
+    expect(formatPracticeReplayText(r!.room)).toContain('刺殺對象: 無');
   });
 });
 

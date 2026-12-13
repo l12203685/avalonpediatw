@@ -8,7 +8,6 @@ import { PRACTICE_NS } from '../../i18n/practice';
 import FullScoresheetLayout from '../FullScoresheetLayout';
 import HelpLink from '../HelpLink';
 import PracticeEntryReason from '../practice/PracticeEntryReason';
-import { scoresheetRoom } from '../practice/PracticeHistoryPanel';
 import { RecordTextBlock } from '../records/RecordTextLine';
 import { getStoredToken } from '../../services/socket';
 import {
@@ -27,6 +26,7 @@ import {
 } from '../../services/myKnight';
 import type { PracticeTraceEntry, PracticeTracePayload } from '../../services/practice';
 import { formatPracticeReplayText } from '../../utils/practiceReplayText';
+import { scoresheetRoom } from '../../utils/practiceScoresheet';
 import {
   actionReady,
   allReasonsOpen,
