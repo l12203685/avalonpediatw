@@ -903,6 +903,7 @@ export async function markMyKnightSelfViewed(
     const target = branch > 0 ? info.branches?.find((b) => b.id === branch) : info;
     if (!target) return;
     const next = { ...target.reviews };
+    implicitLikes = 0;
     for (const k of myKnightLineReviewKeys(r, branch)) {
       if (next[k]) continue;
       next[k] = { verdict: 'like', at: now, implicit: true };

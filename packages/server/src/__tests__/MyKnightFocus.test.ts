@@ -53,6 +53,11 @@ describe('先看的局面', () => {
     expect(myKnightFocus({ ...base, entries: [{ kind: 'team_propose', round: 2, attempt: 5, botSeat: 4 }] }, 4)!.mine).toBe(true);
     expect(myKnightFocus({ ...base, entries: [{ kind: 'lake_declare', round: 2, attempt: 0, botSeat: 4 }] }, 4)!.mine).toBe(true);
     expect(myKnightFocus({ ...base, entries: [{ kind: 'team_vote', round: 2, attempt: 4, botSeat: 4 }] }, 4)!.mine).toBe(false);
+    // 每一家都會投票：在 2-5 投票不算。
+    expect(myKnightFocus({ ...base, entries: [{ kind: 'team_vote', round: 2, attempt: 5, botSeat: 4 }] }, 4)!.mine).toBe(false);
+    // 只在別的 tier 的列有動作（tier 1 局裡第四輪派隊）不算。
+    const multi = line([1, 5, 1, 1], ['success', 'fail', 'fail'], [2, 3]);
+    expect(myKnightFocus({ ...multi, entries: [{ kind: 'team_propose', round: 4, attempt: 1, botSeat: 4 }] }, 4)).toMatchObject({ tier: 1, mine: false });
     expect(myKnightFocus({ ...base, entries: [{ kind: 'team_propose', round: 2, attempt: 5, botSeat: 7 }] }, 4)!.mine).toBe(false);
   });
 

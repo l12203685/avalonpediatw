@@ -7,7 +7,8 @@
  *   1. 打到 2-5 的局：2-5 那一列＋第一次湖中。
  *   2. 前兩輪任務都失敗、打到 3-5 的局：3-5 那一列。
  *   3. 前兩輪一成一敗、第三輪失敗、第二次湖中之後還有第四輪派隊的局：第二次湖中＋第四輪每一次派隊。
- * 一局符合好幾種時取最小的 tier、列都標。`mine` = 你的 AI騎士 在這些列上有動作（同一個 tier 裡排前面）。
+ * 一局符合好幾種時取最小的 tier、列都標。`mine` = 你的 AI騎士 在最小 tier 那幾列是隊長（派隊）或拿湖，同一個 tier 裡排前面
+ *（每一家都會投票，投票不算）。
  * 只看公開的牌譜（派票、任務、湖），不含任何人的決策理由，列表上可以帶。
  * 「我的 AI 打 10 局」每局座位、角色隨機，局面沒辦法事先指定，所以是打完之後挑順序（網站 utils/myKnightSelf.ts sortSelfGames）。
  */
@@ -36,8 +37,12 @@ export function myKnightFocus(line: MyKnightFocusLine, knightSeat: number): MyKn
   const lakes = [...line.ladyOfTheLakeHistory].sort((a, b) => a.round - b.round);
   const tiers: number[] = [];
   const spots: MyKnightFocusSpot[] = [];
+  const same = (x: MyKnightFocusSpot, s: MyKnightFocusSpot): boolean => x.kind === s.kind && x.round === s.round && (x.kind === 'lake' || (s.kind === 'proposal' && x.attempt === s.attempt));
+  // 最小 tier 的列（算 mine 用）：第一個符合的 tier 加進來的列。
+  const firstTier: MyKnightFocusSpot[] = [];
   const add = (s: MyKnightFocusSpot): void => {
-    if (!spots.some((x) => x.kind === s.kind && x.round === s.round && (x.kind === 'lake' || (s.kind === 'proposal' && x.attempt === s.attempt)))) spots.push(s);
+    if (tiers.length === 1) firstTier.push(s);
+    if (!spots.some((x) => same(x, s))) spots.push(s);
   };
 
   if (has(2, 5)) {
@@ -58,8 +63,8 @@ export function myKnightFocus(line: MyKnightFocusLine, knightSeat: number): MyKn
   }
   if (tiers.length === 0) return null;
 
-  const mine = line.entries.some((e) => e.botSeat === knightSeat && spots.some((s) => (s.kind === 'proposal'
-    ? (e.kind === 'team_propose' || e.kind === 'team_vote') && e.round === s.round && e.attempt === s.attempt
+  const mine = line.entries.some((e) => e.botSeat === knightSeat && firstTier.some((s) => (s.kind === 'proposal'
+    ? e.kind === 'team_propose' && e.round === s.round && e.attempt === s.attempt
     : (e.kind === 'lake_target' || e.kind === 'lake_declare') && e.round === s.round)));
   spots.sort((a, b) => a.round - b.round || (a.kind === b.kind ? (a.kind === 'proposal' && b.kind === 'proposal' ? a.attempt - b.attempt : 0) : a.kind === 'proposal' ? -1 : 1));
   return { tier: Math.min(...tiers) as 1 | 2 | 3, spots, mine };
