@@ -26,7 +26,7 @@ export interface ParsedRecordText {
   complete: boolean;
 }
 
-const PROPOSAL_RE = /^([0-9]{2,5})((?:\s+[0-9]+[+-])*)$/;
+const PROPOSAL_RE = /^([0-9]{2,5})((?:\s+(?:[0-9]+[+-])+)*)$/;
 const MISSION_RE = /^[ox]{2,5}$/;
 const LAKE_RE = /^([0-9])\s*>\s*([0-9])(?:\s*([ox?]))?$/;
 const CONFIG_RE = /^[0-9?]{6}$/;
@@ -58,7 +58,8 @@ export function parseRecordText(text: string, opts: { leaders?: readonly number[
     }
     const p = PROPOSAL_RE.exec(line);
     if (p && uniqueDigits(p[1])) {
-      const votes = p[2].trim() ? p[2].trim().split(/\s+/) : [];
+      // 標記可以連寫（57-6+）：拆成一段一段
+      const votes = p[2].match(/[0-9]+[+-]/g) ?? [];
       proposals.push(original.includes('票沒記全') ? { team: p[1], votes, votesUnknown: true } : { team: p[1], votes });
     } else if (MISSION_RE.test(line)) {
       rounds.push({ proposals, mission: line });

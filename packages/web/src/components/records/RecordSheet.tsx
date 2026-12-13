@@ -59,10 +59,11 @@ function roleClass(game: RecordGame, seat: string): string {
   return role.red ? 'text-red-400' : role.name === '忠臣' ? 'text-sky-300' : 'text-blue-300';
 }
 
-export function Toggles({ prefs, onChange }: { prefs: RecordDisplayPrefs; onChange: (key: keyof RecordDisplayPrefs, on: boolean) => void }): JSX.Element {
+/** names = false：這局沒有名稱（網站對局重播），不給「顯示名稱」。 */
+export function Toggles({ prefs, onChange, names = true }: { prefs: RecordDisplayPrefs; onChange: (key: keyof RecordDisplayPrefs, on: boolean) => void; names?: boolean }): JSX.Element {
   const items: { key: keyof RecordDisplayPrefs; label: string }[] = [
     { key: 'roles', label: '顯示角色' },
-    { key: 'names', label: '顯示名稱' },
+    ...(names ? [{ key: 'names' as const, label: '顯示名稱' }] : []),
   ];
   return (
     <div className="flex flex-wrap items-center gap-1.5" data-testid="records-toggles">
@@ -291,7 +292,7 @@ export function Scoresheet({ game, prefs = HIDDEN_PREFS, fit = false, lineup, hi
                     );
                   })()}
                   {prefs.roles && <div className={`text-[9px] sm:text-[10px] ${roleClass(game, seat)}`}>{seatRole(game, seat).short}</div>}
-                  {prefs.names && (
+                  {prefs.names && seatName(game, seat) && (
                     <button
                       type="button"
                       onClick={() => openPlayerStats(seatName(game, seat))}
@@ -386,7 +387,7 @@ export function RecordSheet({ game, toggles = false, result = false, highlightSe
           {[game.outcome && RESULT_TAGS[game.outcome], game.assassination && `刺 ${game.assassination}家`].filter(Boolean).join('・')}
         </p>
       )}
-      {toggles && <Toggles prefs={prefs} onChange={setPref} />}
+      {toggles && <Toggles prefs={prefs} onChange={setPref} names={game.names.some(Boolean)} />}
       <div className="rounded-lg border border-zinc-800 bg-black/50 p-1 sm:p-1.5">
         <Scoresheet game={game} prefs={prefs} highlightSeat={highlightSeat} />
       </div>

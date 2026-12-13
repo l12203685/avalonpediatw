@@ -53,7 +53,7 @@ function OpenCard({ q }: { q: OpenQuiz }): JSX.Element {
       </header>
       <p className="text-sm font-semibold text-rose-100">{q.identity}</p>
       {q.redLine && <p className="text-xs text-rose-200">{q.redLine}</p>}
-      {parsed ? (
+      {parsed?.complete ? (
         <div data-testid="daily-quiz-events">
           <RecordSheet game={parsed.game} highlightSeat={seatChar(q.seat)} text={text} />
           {parsed.notes.length > 0 && (

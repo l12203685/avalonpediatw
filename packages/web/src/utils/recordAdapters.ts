@@ -176,6 +176,7 @@ export function aiGameRecordGame(t: AiGameTrace): RecordGame {
 }
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isRound = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 5;
 const nums = (v: unknown): number[] | null => (Array.isArray(v) && v.every(isNum) ? v : null);
 
 /**
@@ -190,18 +191,18 @@ export function replayRecordGame(events: ReadonlyArray<{ event_type: string; eve
   for (const raw of d.proposals as Record<string, unknown>[]) {
     const team = nums(raw?.team);
     const approve = raw?.approve === null ? null : nums(raw?.approve);
-    if (!raw || !isNum(raw.round) || !isNum(raw.attempt) || !isNum(raw.leader) || !team || approve === undefined) return null;
+    if (!raw || !isRound(raw.round) || !isNum(raw.attempt) || !isNum(raw.leader) || !team || approve === undefined) return null;
     if (raw.approve !== null && !approve) return null;
     proposals.push({ round: raw.round, attempt: raw.attempt, leader: raw.leader, team, approve });
   }
   const missions: SeatMission[] = [];
   for (const raw of d.missions as Record<string, unknown>[]) {
-    if (!raw || !isNum(raw.round) || !isNum(raw.teamSize) || !isNum(raw.fails) || raw.teamSize < 1 || raw.teamSize > 5) return null;
+    if (!raw || !isRound(raw.round) || !isNum(raw.teamSize) || !isNum(raw.fails) || raw.teamSize < 1 || raw.teamSize > 5) return null;
     missions.push({ round: raw.round, teamSize: raw.teamSize, fails: raw.fails });
   }
   const lakes: SeatLake[] = [];
   for (const raw of (Array.isArray(d.lakes) ? d.lakes : []) as Record<string, unknown>[]) {
-    if (!raw || !isNum(raw.round) || !isNum(raw.holder) || !isNum(raw.target)) return null;
+    if (!raw || !isRound(raw.round) || !isNum(raw.holder) || !isNum(raw.target)) return null;
     lakes.push({ round: raw.round, holder: raw.holder, target: raw.target, claim: raw.claim === 'good' || raw.claim === 'evil' ? raw.claim : null });
   }
   const roles = (Array.isArray(d.roles) ? d.roles : [])

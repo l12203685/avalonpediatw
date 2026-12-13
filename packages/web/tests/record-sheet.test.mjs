@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseRecordText, recordTextGame, seatsFromMissions } from '../src/utils/recordParse.ts';
-import { isMissionTextLine, proposalVotes, recordLineParts, seatRole } from '../src/utils/records.ts';
+import { isMissionTextLine, proposalLine, proposalVotes, recordLineParts, seatRole } from '../src/utils/records.ts';
 import {
   buildRecordGame,
   configOf,
@@ -136,4 +136,15 @@ test('文字牌譜上色：行尾註記不影響第幾輪、湖沒宣告寫 ?', 
   assert.equal(isMissionTextLine('ooox（你出失敗）'), true);
   assert.deepEqual(recordLineParts('ooox（你出失敗）', 1), [{ text: 'ooox', kind: 'missionRed' }, { text: '（你出失敗）', kind: 'plain' }]);
   assert.deepEqual(recordLineParts('0>3 ?'), [{ text: '0>3', kind: 'lake' }, { text: ' ?', kind: 'plain' }]);
+});
+
+test('第二輪審查：連寫的標記、括號前有空白、票沒記全複製出去還在、局數要 1～5', () => {
+  assert.deepEqual(parseRecordText('257 57-6+\nooo').game.rounds[0].proposals[0].votes, ['57-', '6+']);
+  assert.equal(isMissionTextLine('ooo （藍1）'), true);
+  assert.equal(isMissionTextLine('ooo (藍1)'), true);
+  const unknown = parseRecordText('159（票沒記全）\nooo').game.rounds[0].proposals[0];
+  assert.equal(proposalLine(unknown, 0), '159（票沒記全）');
+  assert.equal(parseRecordText(proposalLine(unknown, 0)).game.rounds[0].proposals[0].votesUnknown, true);
+  const bad = { seats: 5, proposals: [{ round: 1e9, attempt: 1, leader: 1, team: [1, 2], approve: null }], missions: [], lakes: [] };
+  assert.equal(replayRecordGame([{ event_type: 'game_record', event_data: bad }]), null);
 });

@@ -16,7 +16,9 @@ interface FullScoresheetLayoutProps {
  * 持湖人自己看得到驗出來的結果，其他人看宣告。打完才能開「顯示角色」「顯示名稱」。
  */
 export default function FullScoresheetLayout({ room, currentPlayer }: FullScoresheetLayoutProps): JSX.Element {
-  const game = useMemo(() => practiceRecordGame(room, { viewerId: currentPlayer.id }), [room, currentPlayer.id]);
+  // 持湖人自己看得到驗出來的結果只限對局中；結束後跟大家一樣用宣告（結束後的牌譜是要複製出去的）
+  const ended = room.state === 'ended';
+  const game = useMemo(() => practiceRecordGame(room, ended ? {} : { viewerId: currentPlayer.id }), [room, ended, currentPlayer.id]);
   const mySeat = seatOf(currentPlayer.id, room.players);
   return (
     <RecordSheet

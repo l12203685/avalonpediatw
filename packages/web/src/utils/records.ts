@@ -613,7 +613,7 @@ export function readRecordsPrefs(getItem: (key: string) => string | null): Recor
 export function seatLabel(game: RecordGame, seat: string, prefs: RecordDisplayPrefs): string {
   const i = RECORDS_SEATS.indexOf(seat as (typeof RECORDS_SEATS)[number]);
   const name = prefs.names ? game.names[i] ?? '' : '';
-  const role = prefs.roles ? `（${roleOfSeat(game.config, seat).name}）` : '';
+  const role = prefs.roles ? `（${seatRole(game, seat).name}）` : '';
   return `${seat} 家${name ? ` ${name}` : ''}${role}`;
 }
 
@@ -664,7 +664,7 @@ export function deriveLeaders(game: RecordGame): string[][] | null {
  * 「1345 26780+」。強制局（第 5 次、沒有標記）只有隊伍。從實際的票重組，所以不管原文怎麼寫標記，順序都一致。
  */
 export function proposalLine(proposal: RecordProposal, attemptIndex: number): string {
-  if (proposal.votesUnknown) return [proposal.team, ...proposal.votes].join(' ');
+  if (proposal.votesUnknown) return `${[proposal.team, ...proposal.votes].join(' ')}（票沒記全）`;
   const votes = proposalVotes(proposal, attemptIndex);
   if (!votes) return proposal.team;
   const black = RECORDS_SEATS.filter((s) => proposal.team.includes(s) && votes[s] === 'reject').join('');
@@ -684,7 +684,7 @@ const TEXT_MISSION_RE = /^[ox]{2,5}$/;
 const TEXT_LAKE_RE = /^([0-9])>([0-9])(?: ([ox?]))?$/;
 const TEXT_MARK_RE = /^[0-9]+[+-]$/;
 /** 行尾的全形括號註記（每日一題的「（你出失敗）」「（票沒記全）」）。 */
-const TEXT_NOTE_RE = /(?:（[^）]*）)+$/;
+const TEXT_NOTE_RE = /\s*(?:[（(][^（）()]*[）)]\s*)+$/;
 
 /** 這行是任務結果（ooox 這種，可以帶行尾註記）。 */
 export function isMissionTextLine(line: string): boolean {
