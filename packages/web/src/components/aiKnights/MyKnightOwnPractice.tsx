@@ -1,7 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import '../../i18n/practice';
+import { PRACTICE_NS } from '../../i18n/practice';
 import { ArrowLeft, Check, ChevronRight, Loader2, RefreshCw, Scale, Undo2, UserCheck } from 'lucide-react';
 import { getStoredToken } from '../../services/socket';
 import HelpLink from '../HelpLink';
+import DecisionCard from '../practice/DecisionCard';
+import { RecordSheet, RecordTextDetails } from '../records/RecordSheet';
+import type { PracticeTracePayload } from '../../services/practice';
+import { formatPracticeReplayText, practiceRecordGame } from '../../utils/practiceReplayText';
+import { scoresheetRoom } from '../../utils/practiceScoresheet';
+import { seatChar } from '../../utils/recordAdapters';
 import {
   fetchOwnCompare,
   fetchOwnPractice,
@@ -11,6 +20,7 @@ import {
   type OwnCompareMark,
   type OwnCompareView,
   type OwnPracticeList,
+  type OwnPracticeSheet,
 } from '../../services/myKnight';
 import {
   ownCompareActive,
@@ -218,6 +228,7 @@ function OwnCompareDetail({ gameId, onBack }: { gameId: string; onBack: () => vo
   }
   const oc = view.ownCompare;
   const items = oc ? sortOwnCompare(oc.items) : [];
+  const humanTeam = view.sheet?.seats.find((s) => s.seat === view.humanSeat)?.team ?? null;
   const different = items.filter((i) => !i.same).length;
   const note = ownCompareNoteText(view.note);
   return (
@@ -233,6 +244,7 @@ function OwnCompareDetail({ gameId, onBack }: { gameId: string; onBack: () => vo
         <p className="flex items-center gap-2 text-xs text-amber-200"><Loader2 size={14} className="animate-spin" aria-hidden="true" />你的 AI 正在重新對照…</p>
       )}
       {note && <p className="text-[11px] text-amber-300">{note}</p>}
+      {view.sheet && <OwnGameRecord view={view} sheet={view.sheet} />}
       {oc ? (
         <>
           <p className="text-xs text-zinc-300" data-testid="my-knight-own-summary">
@@ -240,7 +252,7 @@ function OwnCompareDetail({ gameId, onBack }: { gameId: string; onBack: () => vo
           </p>
           <ul className="space-y-2">
             {items.map((it) => (
-              <OwnCompareRow key={`${oc.at}-${it.id}`} gameId={gameId} rev={oc.at} item={it} mark={oc.marks[String(it.id)]} onMarked={onMarked} />
+              <OwnCompareRow key={`${oc.at}-${it.id}`} gameId={gameId} rev={oc.at} item={it} team={humanTeam} mark={oc.marks[String(it.id)]} onMarked={onMarked} />
             ))}
           </ul>
         </>
@@ -251,10 +263,32 @@ function OwnCompareDetail({ gameId, onBack }: { gameId: string; onBack: () => vo
   );
 }
 
-function OwnCompareRow({ gameId, rev, item, mark, onMarked }: {
+/** 這局的牌譜圖與文字牌譜（全站同一套，跟「我的 AI 打的局」一樣）。 */
+function OwnGameRecord({ view, sheet }: { view: OwnCompareView; sheet: OwnPracticeSheet }): JSX.Element | null {
+  const room = useMemo(() => {
+    const { seats, ...scoresheet } = sheet;
+    const trace: PracticeTracePayload = {
+      roomId: view.gameId, ownerId: '', winner: view.winner, seats, entries: [], canFlag: false, flagsLeft: 0, flaggedEntryIds: [],
+      humanSeat: view.humanSeat, endedAt: view.endedAt, scoresheet,
+    };
+    return scoresheetRoom(trace)?.room ?? null;
+  }, [view.gameId, view.winner, view.humanSeat, view.endedAt, sheet]);
+  const record = useMemo(() => (room ? practiceRecordGame(room) : null), [room]);
+  const text = useMemo(() => (room ? formatPracticeReplayText(room) : ''), [room]);
+  if (!record) return null;
+  return (
+    <div className="space-y-2" data-testid="my-knight-own-record">
+      <RecordSheet game={record} toggles highlightSeat={seatChar(view.humanSeat)} />
+      {text && <RecordTextDetails text={text} seats={record.seats} label="文字牌譜" />}
+    </div>
+  );
+}
+
+function OwnCompareRow({ gameId, rev, item, team, mark, onMarked }: {
   gameId: string;
   rev: number;
   item: OwnCompareItem;
+  team: 'good' | 'evil' | null;
   mark: OwnCompareMark | undefined;
   onMarked: (rev: number, id: number, mark: OwnCompareMark | null) => void;
 }): JSX.Element {
@@ -262,6 +296,7 @@ function OwnCompareRow({ gameId, rev, item, mark, onMarked }: {
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const { t: tp } = useTranslation(PRACTICE_NS);
 
   const send = async (verdict: 'ai_right' | 'me_right' | 'clear'): Promise<void> => {
     const token = getStoredToken();
@@ -292,24 +327,8 @@ function OwnCompareRow({ gameId, rev, item, mark, onMarked }: {
           ? <span className="inline-flex items-center gap-1 text-emerald-300/80"><Check size={12} aria-hidden="true" />一樣</span>
           : <span className="font-semibold text-amber-300">不一樣</span>}
       </div>
-      <div className="grid grid-cols-1 gap-1.5 text-xs sm:grid-cols-2">
-        <div className="rounded border border-zinc-700 bg-zinc-900/70 px-2 py-1.5">
-          <p className="text-[11px] text-zinc-400">你</p>
-          <p className="font-semibold text-white">{item.human}</p>
-        </div>
-        <div className="rounded border border-zinc-700 bg-zinc-900/70 px-2 py-1.5">
-          <p className="text-[11px] text-zinc-400">你的 AI</p>
-          <p className="font-semibold text-amber-100">{item.ai}</p>
-          {item.reason && <p className="mt-0.5 leading-relaxed text-zinc-300">{item.reason}</p>}
-          {item.rule && <p className="text-[11px] text-zinc-500">（{item.rule}）</p>}
-          {item.knowledge && <p className="text-[11px] text-zinc-400">知道的：{item.knowledge}</p>}
-          {item.suspects && item.suspects.length > 0 && (
-            <p className="text-[11px] text-zinc-400">
-              {item.suspectsLabel ?? ''}：{item.suspects.map((s) => `${seatZh(s.seat)} ${s.score.toFixed(2)}`).join('、')}
-            </p>
-          )}
-        </div>
-      </div>
+      <p className="text-xs text-zinc-300">你 → <span className="font-semibold text-white">{item.human}</span></p>
+      <DecisionCard testId="my-knight-own-ai" team={team} tag={tp(`kind.${item.kind}`)} who="你的 AI" action={item.ai} reason={item} />
       {!item.same && (
         <div className="space-y-1.5">
           {markText ? (

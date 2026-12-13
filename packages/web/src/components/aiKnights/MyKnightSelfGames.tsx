@@ -5,10 +5,9 @@ import '../../i18n/aiKnights';
 import { AI_KNIGHTS_NS } from '../../i18n/aiKnights';
 import '../../i18n/practice';
 import { PRACTICE_NS } from '../../i18n/practice';
-import FullScoresheetLayout from '../FullScoresheetLayout';
 import HelpLink from '../HelpLink';
-import PracticeEntryReason from '../practice/PracticeEntryReason';
-import { RecordTextBlock } from '../records/RecordTextLine';
+import DecisionCard from '../practice/DecisionCard';
+import { RecordSheet, RecordTextDetails } from '../records/RecordSheet';
 import { getStoredToken } from '../../services/socket';
 import {
   fetchMyKnightSelfGame,
@@ -25,7 +24,9 @@ import {
   type SelfReviewMark,
 } from '../../services/myKnight';
 import type { PracticeTraceEntry, PracticeTracePayload } from '../../services/practice';
-import { formatPracticeReplayText } from '../../utils/practiceReplayText';
+import { formatPracticeReplayText, practiceRecordGame } from '../../utils/practiceReplayText';
+import { seatChar } from '../../utils/recordAdapters';
+import { seatText } from '../../utils/seatDisplay';
 import { scoresheetRoom } from '../../utils/practiceScoresheet';
 import {
   actionReady,
@@ -340,6 +341,7 @@ function SelfGameDetail({ gameId, refresh, onChanged }: { gameId: string; refres
   const lines = useMemo(() => (view ? linesOf(view) : new Map<number, LineData>()), [view]);
   const current = lines.get(lineId) ?? lines.get(0);
   const sheet = useMemo(() => (current ? scoresheetRoom(current.trace) : null), [current]);
+  const record = useMemo(() => (sheet ? practiceRecordGame(sheet.room) : null), [sheet]);
   const recordText = useMemo(() => (sheet ? formatPracticeReplayText(sheet.room) : ''), [sheet]);
   const mine = useMemo(() => (current && view ? knightEntries(current.line.entries, view.myKnight.knightSeat) : []), [current, view]);
   const mineIds = useMemo(() => mine.map((e) => e.id), [mine]);
@@ -478,23 +480,18 @@ function SelfGameDetail({ gameId, refresh, onChanged }: { gameId: string; refres
         </div>
       )}
 
-      {/* 1. 牌譜圖表 */}
-      {sheet && (
+      {/* 1. 牌譜圖表（全站同一個牌譜圖） */}
+      {record && (
         <section className="space-y-1.5" data-testid="my-knight-self-chart">
           <h4 className={h3}>{t('self.chart')}</h4>
-          <div className="overflow-x-auto">
-            <FullScoresheetLayout room={sheet.room} currentPlayer={sheet.me} />
-          </div>
+          <RecordSheet game={record} toggles highlightSeat={seatChar(info.knightSeat)} />
         </section>
       )}
 
-      {/* 2. 文字牌譜 */}
+      {/* 2. 文字牌譜（同牌譜紀錄頁，可複製） */}
       {recordText && (
-        <section className="space-y-1.5" data-testid="my-knight-self-text">
-          <h4 className={h3}>{t('self.text')}</h4>
-          <div className="overflow-x-auto rounded-md border border-zinc-800 bg-black/60 p-2 font-mono text-[11px] leading-relaxed text-zinc-200">
-            <RecordTextBlock text={recordText} />
-          </div>
+        <section data-testid="my-knight-self-text">
+          <RecordTextDetails text={recordText} seats={record?.seats} open label={t('self.text')} />
         </section>
       )}
 
@@ -519,32 +516,22 @@ function SelfGameDetail({ gameId, refresh, onChanged }: { gameId: string; refres
           <p className="text-[11px] text-zinc-500">{t('self.noSteps')}</p>
         ) : (
           <ul className="space-y-1.5">
-            {mine.map((e) => {
-              const open = openReasons.has(e.id);
-              return (
-                <li key={`${current.id}-${e.id}`} className="space-y-1 rounded-md border border-zinc-800 bg-zinc-950/60 px-2.5 py-1.5" data-testid="my-knight-self-entry">
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-                    <span className="text-zinc-400">{stepWhereT(e, tp)} · {tp(`kind.${e.kind}`)}</span>
-                    <span className="font-semibold text-white">→ {e.action}</span>
-                    <button
-                      type="button"
-                      onClick={() => setOpenReasons((o) => toggleReason(o, e.id))}
-                      aria-expanded={open}
-                      className="ml-auto inline-flex items-center gap-0.5 text-[11px] text-zinc-400 hover:text-zinc-200"
-                      data-testid="my-knight-self-reason-toggle"
-                    >
-                      {t('self.reason')}{open ? <ChevronUp size={12} aria-hidden="true" /> : <ChevronDown size={12} aria-hidden="true" />}
-                    </button>
-                  </div>
-                  {open && (
-                    <div className="border-l border-zinc-700 pl-2" data-testid="my-knight-self-reason">
-                      <PracticeEntryReason entry={e} />
-                    </div>
-                  )}
+            {mine.map((e) => (
+              <li key={`${current.id}-${e.id}`}>
+                <DecisionCard
+                  testId="my-knight-self-entry"
+                  team={e.botTeam}
+                  tag={tp(`kind.${e.kind}`)}
+                  who={`${seatText(e.botSeat)} ${tp(`role.${e.botRole}`)}`}
+                  action={e.action}
+                  where={stepWhereT(e, tp)}
+                  reason={e}
+                  reasonToggle={{ open: openReasons.has(e.id), onToggle: () => setOpenReasons((o) => toggleReason(o, e.id)), label: t('self.reason') }}
+                >
                   {actions(e)}
-                </li>
-              );
-            })}
+                </DecisionCard>
+              </li>
+            ))}
           </ul>
         )}
       </section>

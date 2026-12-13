@@ -663,6 +663,9 @@ export interface OwnPracticeList {
   games: OwnPracticeListItem[];
 }
 
+/** 這局的座位與派票紀錄（舊版伺服器沒有）。 */
+export type OwnPracticeSheet = { seats: PracticeTracePayload['seats'] } & NonNullable<PracticeTracePayload['scoresheet']>;
+
 export interface OwnCompareView {
   gameId: string;
   endedAt: number;
@@ -672,6 +675,7 @@ export interface OwnCompareView {
   ownCompare: OwnCompareInfo | null;
   job?: OwnCompareJob;
   note?: OwnCompareNote;
+  sheet?: OwnPracticeSheet;
 }
 
 export interface OwnCompareMarkResponse {
