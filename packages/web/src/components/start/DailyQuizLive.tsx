@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Brain, ExternalLink, Loader2, RefreshCw } from 'lucide-react';
 import '../../i18n/start';
@@ -6,6 +6,9 @@ import { START_NS } from '../../i18n/start';
 import { fetchDailyQuiz, type DailyQuizBoard, type OpenQuiz, type QuizWhere, type RevealedQuiz } from '../../services/dailyQuiz';
 import { DISCORD_URL, LINE_GROUP_URL } from './siteGo';
 import HelpLink from '../HelpLink';
+import { RecordSheet } from '../records/RecordSheet';
+import { parseRecordText } from '../../utils/recordParse';
+import { seatChar } from '../../utils/recordAdapters';
 
 /**
  * 首頁「每日一題」下面的進行中題目（玩家建議：「正在進行的每日一題能顯示在平台上」）。
@@ -39,6 +42,9 @@ function WhereLinks({ where }: { where: QuizWhere }): JSX.Element {
 
 function OpenCard({ q }: { q: OpenQuiz }): JSX.Element {
   const { t } = useTranslation(START_NS);
+  // 精簡牌譜 → 全站共用的牌譜圖（同 Threads 題目圖、牌譜紀錄）；讀不懂（舊伺服器的長格式）就照原文。
+  const text = q.events.join('\n');
+  const parsed = useMemo(() => parseRecordText(text, { leaders: q.leaders }), [text, q.leaders]);
   return (
     <article className="min-w-0 space-y-2 rounded-lg border border-rose-500/40 bg-rose-950/20 p-3" data-testid="daily-quiz-open">
       <header className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
@@ -47,14 +53,20 @@ function OpenCard({ q }: { q: OpenQuiz }): JSX.Element {
       </header>
       <p className="text-sm font-semibold text-rose-100">{q.identity}</p>
       {q.redLine && <p className="text-xs text-rose-200">{q.redLine}</p>}
-      {q.events.length > 0 ? (
+      {parsed?.complete ? (
+        <div data-testid="daily-quiz-events">
+          <RecordSheet game={parsed.game} highlightSeat={seatChar(q.seat)} text={text} />
+          {parsed.notes.length > 0 && (
+            <ul className="mt-1 space-y-0.5 font-mono text-[11px] text-amber-200/90">{parsed.notes.map((n, i) => <li key={`${i}-${n}`}>{n}</li>)}</ul>
+          )}
+        </div>
+      ) : q.events.length > 0 ? (
         <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md border border-zinc-800 bg-zinc-950 p-2 font-mono text-xs leading-relaxed text-zinc-200" data-testid="daily-quiz-events">
           {q.events.join('\n')}
         </pre>
       ) : (
         <p className="text-xs text-zinc-400">{t('liveNoEvents')}</p>
       )}
-      {q.events.length > 0 && <p className="text-[11px] leading-snug text-zinc-500">{t('liveEventsNote')}</p>}
       <p className="text-sm font-bold text-amber-200" data-testid="daily-quiz-prompt">{q.prompt}</p>
       <dl className="space-y-1 text-xs leading-relaxed text-zinc-300">
         <div className="sm:flex sm:gap-2">

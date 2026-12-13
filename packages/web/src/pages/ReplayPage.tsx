@@ -19,6 +19,8 @@ import {
   GameEvent,
 } from '../services/api';
 import { CampDisc } from '../components/CampDisc';
+import { RecordSheet } from '../components/records/RecordSheet';
+import { recordUpToRound, replayRecordGame } from '../utils/recordAdapters';
 
 // ─── Scoresheet shape ─────────────────────────────────────────────────────────
 //
@@ -241,13 +243,14 @@ export default function ReplayPage(): JSX.Element {
     };
   }, [replayRoomId]);
 
+  const record = useMemo(() => replayRecordGame(events), [events]);
   const scoresheet = useMemo(() => buildScoresheet(events), [events]);
   const header = useMemo(
     () => buildHeader(replayRoomId ?? '', events),
     [replayRoomId, events],
   );
 
-  const totalSteps = scoresheet.length;
+  const totalSteps = record ? record.rounds.length : scoresheet.length;
   const safeStep = totalSteps === 0 ? 0 : Math.min(step, totalSteps - 1);
   const canPrev = safeStep > 0;
   const canNext = safeStep < totalSteps - 1;
@@ -323,6 +326,7 @@ export default function ReplayPage(): JSX.Element {
 
             {totalSteps > 0 && (
               <>
+                {!record && <p className="text-xs text-gray-500">舊的局只記了票數，看不到每個人投什麼。</p>}
                 {/* Progress */}
                 <div className="space-y-1">
                   <div className="flex justify-between text-xs text-gray-500">
@@ -337,16 +341,20 @@ export default function ReplayPage(): JSX.Element {
                   </div>
                 </div>
 
-                {/* Scoresheet — all rounds visible, current one highlighted */}
-                <div className="space-y-3">
-                  {scoresheet.map((slot, idx) => (
-                    <RoundCard
-                      key={slot.round}
-                      slot={slot}
-                      visible={idx <= safeStep}
-                    />
-                  ))}
-                </div>
+                {/* 2026-12-13 起伺服器每局記整局牌譜：用全站共用的牌譜圖（同牌譜紀錄、每日一題），逐輪顯示。舊的局只有票數，照舊逐局卡片。 */}
+                {record ? (
+                  <RecordSheet game={recordUpToRound(record, safeStep + 1)} toggles result text />
+                ) : (
+                  <div className="space-y-3">
+                    {scoresheet.map((slot, idx) => (
+                      <RoundCard
+                        key={slot.round}
+                        slot={slot}
+                        visible={idx <= safeStep}
+                      />
+                    ))}
+                  </div>
+                )}
 
                 {/* Step controls */}
                 <div className="flex items-center justify-center gap-4 pt-2 sticky bottom-6">

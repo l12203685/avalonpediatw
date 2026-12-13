@@ -4,7 +4,10 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import { Room } from '@avalon/shared';
 import { sendChatMessage, getSocket } from '../services/socket';
-import { displaySeatNumber, seatOf, formatSeatsDigitString, formatAnomalyVotes } from '../utils/seatDisplay';
+import { displaySeatNumber, seatOf } from '../utils/seatDisplay';
+import { practiceRecordGame } from '../utils/practiceReplayText';
+import { lakeLine, proposalLine } from '../utils/records';
+import { RecordTextLine } from './records/RecordTextLine';
 import { useChatStore } from '../store/chatStore';
 import { isPracticeRoomId } from '../services/practice';
 
@@ -42,6 +45,8 @@ interface UnifiedEntry {
   playerName?: string;
   /** Player-only — true when the sender is the local player. */
   isMe?: boolean;
+  /** System-only — one 文字牌譜 line (colored like 牌譜紀錄), shown after `text`. */
+  record?: { line: string; roundIndex?: number; seats: number; suffix?: string };
 }
 
 interface ChatPanelProps {
@@ -142,88 +147,49 @@ export default function ChatPanel({
     if (!room) return [];
     const out: UnifiedEntry[] = [];
 
-    // Vote attempts → "系統: R-A, L: TEAM, IB-, OW+"
+    // 每一行是牌譜紀錄同一套文字牌譜（站長 2026-12-13「系統要一致」）：派票「系統: 1-1 隊長 3」＋「135 5- 7+」、
+    // 任務「系統: 任務」＋「oox」、湖「系統:」＋「3>5 o」（宣告；沒宣告 ?）。資料轉成 RecordGame（practiceRecordGame）再印。
+    const game = practiceRecordGame(room);
+    const seats = game.seats ?? 10;
     room.voteHistory.forEach((v, idx) => {
-      const teamSeats = v.team
-        .map((pid) => seatOf(pid, room.players))
-        .filter((s) => s > 0);
-      const teamDigits = formatSeatsDigitString(teamSeats);
-
-      const teamSet = new Set(v.team);
-      const innerBlackSeats: number[] = [];
-      const outerWhiteSeats: number[] = [];
-      Object.entries(v.votes).forEach(([pid, approve]) => {
-        const seat = seatOf(pid, room.players);
-        if (seat <= 0) return;
-        const onTeam = teamSet.has(pid);
-        if (onTeam && !approve) innerBlackSeats.push(seat);
-        else if (!onTeam && approve) outerWhiteSeats.push(seat);
-      });
-      const anomaly = formatAnomalyVotes(innerBlackSeats, outerWhiteSeats);
-
+      const pos = room.voteHistory.filter((x) => x.round === v.round && x.attempt < v.attempt).length;
+      const proposal = game.rounds[v.round - 1]?.proposals[pos];
+      if (!proposal) return;
       const leaderSeat = seatOf(v.leader, room.players);
       const leaderLabel = leaderSeat > 0 ? displaySeatNumber(leaderSeat) : '?';
-
-      const parts: string[] = [
-        `${v.round}-${v.attempt}`,
-        `${leaderLabel}: ${teamDigits}`,
-      ];
-      if (anomaly) parts.push(anomaly);
-
       // Slot vote attempts within their round (1..5 → +10..+50).
       out.push({
         id: `sys-vote-${v.round}-${v.attempt}-${idx}`,
         timestamp: room.createdAt + v.round * ROUND_BASE_MS + v.attempt * 10,
         kind: 'system',
-        text: `系統: ${parts.join(', ')}`,
+        text: `系統: ${v.round}-${v.attempt} 隊長 ${leaderLabel}`,
+        record: { line: proposalLine(proposal, pos), seats },
       });
     });
 
-    // Quest outcomes → "系統: R1 任務 245 ooo" or "系統: R1 任務 245 oox" (per-card)
     room.questHistory.forEach((q, idx) => {
-      const teamSeats = q.team
-        .map((pid) => seatOf(pid, room.players))
-        .filter((s) => s > 0);
-      const teamDigits = formatSeatsDigitString(teamSeats);
-      const successCount = Math.max(0, q.team.length - q.failCount);
-      const cards = 'o'.repeat(successCount) + 'x'.repeat(q.failCount);
+      const mission = game.rounds[q.round - 1]?.mission;
+      if (!mission) return;
       // Quest sits after the final vote attempt for this round (+60).
       out.push({
         id: `sys-quest-${q.round}-${idx}`,
         timestamp: room.createdAt + q.round * ROUND_BASE_MS + 60,
         kind: 'system',
-        text: `系統: R${q.round} 任務 ${teamDigits} ${cards}`,
+        text: `系統: 第 ${q.round} 局任務`,
+        record: { line: mission, roundIndex: q.round - 1, seats },
       });
     });
 
-    // Lady-of-the-Lake inspections → "系統: 湖 H>T o" (good) / "x" (evil) / "?" (undeclared)
-    // Edward 2026-04-26 00:40 fix (Bug 5): show declared claim ('o'/'x') when
-    // the holder has publicly declared. Backend `LadyOfTheLakeRecord.declared`
-    // / `declaredClaim` are populated by `GameEngine.declareLakeResult`; the
-    // server-side sanitise step preserves both fields for non-holders too
-    // (only `result` is masked). When `declared` is false (e.g. holder
-    // skipped or AFK timeout fired) we render '?' so the absence of an
-    // explicit claim is still legible.
+    // 湖：持湖>被湖 宣告（o 好人、x 壞人；沒宣告 ?）。宣告是從聊天讀到的（站長 2026-11-26）照樣註明。
     (room.ladyOfTheLakeHistory ?? []).forEach((l, idx) => {
-      const holderSeat = seatOf(l.holderId, room.players);
-      const targetSeat = seatOf(l.targetId, room.players);
-      const holderLabel = holderSeat > 0 ? displaySeatNumber(holderSeat) : '?';
-      const targetLabel = targetSeat > 0 ? displaySeatNumber(targetSeat) : '?';
-      const claim = l.declared
-        ? (l.declaredClaim === 'good' ? 'o' : 'x')
-        : '?';
-      // 站長 2026-11-26：宣告是從驗湖的人打的聊天讀到的（沒按宣告鈕），跟伺服器的系統訊息一樣註明。
-      const via = l.declared && l.declaredVia === 'chat' ? '（取自聊天）' : '';
-      // Lake events happen between rounds — slot after the round's quest (+80).
-      // Edward 2026-04-26 19:25 spec 24「系統 湖 0>9 x 資訊重複了 只要顯示
-      // 系統: 0>9 x 就可以」: drop「湖」prefix — N>M o/x format itself is the
-      // signature of a lake declaration and matches the server-side
-      // `emitSystemChat` format in handleDeclareLakeResult.
+      const lake = game.lakes[idx];
+      if (!lake) return;
       out.push({
         id: `sys-lake-${l.round}-${idx}`,
         timestamp: room.createdAt + l.round * ROUND_BASE_MS + 80,
         kind: 'system',
-        text: `系統: ${holderLabel}>${targetLabel} ${claim}${via}`,
+        text: '系統:',
+        record: { line: lakeLine(lake), seats, suffix: l.declared && l.declaredVia === 'chat' ? '（取自聊天）' : undefined },
       });
     });
 
@@ -312,8 +278,14 @@ export default function ChatPanel({
         if (entry.kind === 'system') {
           return (
             <div key={entry.id} className="flex justify-start">
-              <span className="text-[10px] text-lime-300/80 italic max-w-full break-words pl-1">
+              <span className="text-[10px] text-lime-300/80 max-w-full break-words pl-1">
                 {entry.text}
+                {entry.record && (
+                  <span className="ml-1 font-mono not-italic">
+                    <RecordTextLine line={entry.record.line} roundIndex={entry.record.roundIndex} seats={entry.record.seats} />
+                    {entry.record.suffix}
+                  </span>
+                )}
               </span>
             </div>
           );

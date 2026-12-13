@@ -24,6 +24,9 @@ import { clearWikiHash, closeWikiArticle, currentWikiTarget, openWikiArticle, us
 import ConceptCards from './ConceptCards';
 import { conceptsHash, parseConceptsHash } from '../utils/concepts';
 import { canonicalRoleWords } from '../utils/roleSlang';
+import { parseRecordText, seatsFromMissions } from '../utils/recordParse';
+import { RecordSheet } from './records/RecordSheet';
+import { RecordTextBlock } from './records/RecordTextLine';
 
 /** 舊資料的標籤常是分類代號（roles、strategies…），和現在的分類對不上，不顯示。 */
 const CATEGORY_IDS = new Set(WIKI_CATEGORIES.map(c => c.id.toLowerCase()));
@@ -195,7 +198,29 @@ const markdownComponents = {
   img: ({ src, alt }: { src?: string; alt?: string }): JSX.Element => (
     <img src={wikiImageSrc(src, import.meta.env.BASE_URL)} alt={alt ?? ''} loading="lazy" />
   ),
+  // 文章裡的文字牌譜區塊：跟牌譜紀錄同一套（站長 2026-12-13「系統要一致」）——有任務的畫成牌譜圖＋上色的文字，只有幾行的照記號上色。
+  pre: ({ children, node }: { children?: ReactNode; node?: unknown }): JSX.Element => {
+    const text = hastText(node as WikiHastNode | undefined).replace(/\n+$/, '');
+    const parsed = text ? parseRecordText(text) : null;
+    if (!parsed) return <pre>{children}</pre>;
+    // 牌譜圖只畫看得出幾人局、整段讀得完的（中途有說明行、只截一段的，照記號上色就好）
+    const seats = seatsFromMissions(parsed.game);
+    if (parsed.complete && seats) {
+      return (
+        <div className="wiki-record my-[1.2em]" data-testid="wiki-record">
+          <RecordSheet game={{ ...parsed.game, seats }} text={text} textOpen />
+        </div>
+      );
+    }
+    return <pre data-testid="wiki-record-text"><RecordTextBlock text={text} seats={seats ?? undefined} /></pre>;
+  },
 };
+
+function hastText(node: WikiHastNode | undefined): string {
+  if (!node) return '';
+  if (node.type === 'text') return node.value ?? '';
+  return (node.children ?? []).map(hastText).join('');
+}
 
 export default function WikiContent({ selectedCategory, onPublishedCountChange }: WikiContentProps): JSX.Element {
   const { t, i18n } = useTranslation('common');

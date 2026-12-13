@@ -30,11 +30,9 @@ import {
 import {
   CONFIG_ROLES,
   recordsText,
-  sortedTeam,
   type RecordGame,
-  type RecordLake,
-  type RecordRound,
 } from './records';
+import { buildRecordGame } from './recordAdapters';
 
 export interface PracticeReplaySeatMeta {
   seat: number;
@@ -280,79 +278,42 @@ const CONFIG_ROLE_KEYS: Record<(typeof CONFIG_ROLES)[number]['name'], Role> = {
 /** 1-based 座位號 → 牌譜的座位字元（1～9、0）。 */
 const seatChar = (seat: number): string => displaySeatNumber(seat);
 
-function seatChars(playerIds: readonly string[], players: Record<string, Player>): string {
-  return sortedTeam(
-    playerIds
-      .map((id) => seatOf(id, players))
-      .filter((seat) => seat > 0)
-      .map(seatChar)
-      .join(''),
-  );
-}
-
 /**
- * 練習局 → 牌譜紀錄的 RecordGame（records.ts），好直接用 recordsText 印出同一套簡寫。
+ * 練習局／對局中的房間 → 牌譜紀錄的 RecordGame（records.ts），好用同一套牌譜圖（RecordSheet）與文字牌譜（recordsText）。
  * 投票異常照實際的票標（內黑 -、外白 +）；第 5 次提議是強制局（伺服器補的全員贊成），不標。
- * 沒有的角色（少於 10 人）在六碼裡寫 ?。
+ * 沒有的角色（少於 10 人）在六碼裡寫 ?。viewerId：對局中持湖人自己看得到驗出來的結果（其他人只看到宣告）。
  */
-export function practiceRecordGame(room: Room): RecordGame {
+export function practiceRecordGame(room: Room, opts: { viewerId?: string } = {}): RecordGame {
   const players = room.players;
-  const votes = room.voteHistory ?? [];
-  const quests = room.questHistory ?? [];
-  const lastRound = Math.max(0, ...votes.map((v) => v.round), ...quests.map((q) => q.round));
-  const rounds: RecordRound[] = [];
-  for (let r = 1; r <= lastRound; r++) {
-    const proposals = votes
-      .filter((v) => v.round === r)
-      .sort((a, b) => a.attempt - b.attempt)
-      .map((v) => {
-        const team = seatChars(v.team, players);
-        if (v.attempt >= 5) return { team, votes: [] };
-        const onTeam = new Set(v.team);
-        const black: string[] = [];
-        const white: string[] = [];
-        for (const [pid, approved] of Object.entries(v.votes ?? {})) {
-          if (onTeam.has(pid) && !approved) black.push(pid);
-          if (!onTeam.has(pid) && approved) white.push(pid);
-        }
-        const marks = [
-          black.length ? `${seatChars(black, players)}-` : '',
-          white.length ? `${seatChars(white, players)}+` : '',
-        ].filter(Boolean);
-        return { team, votes: marks };
-      });
-    const quest = quests.find((q) => q.round === r);
-    const fails = quest ? Math.max(0, quest.failCount) : 0;
-    const mission = quest ? 'o'.repeat(Math.max(0, quest.team.length - fails)) + 'x'.repeat(fails) : '';
-    rounds.push({ proposals, mission });
-  }
-
-  const lakes: RecordLake[] = (room.ladyOfTheLakeHistory ?? []).map((l) => ({
-    after: l.round,
-    holder: seatChar(seatOf(l.holderId, players)),
-    target: seatChar(seatOf(l.targetId, players)),
-    claim: l.declaredClaim === 'good' ? 'o' : l.declaredClaim === 'evil' ? 'x' : '?',
-  }));
-
   const ids = Object.keys(players);
+  const seat = (id: string): number => seatOf(id, players);
   const config = CONFIG_ROLES.map((r) => {
     const idx = ids.findIndex((id) => players[id]?.role === CONFIG_ROLE_KEYS[r.name]);
     return idx === -1 ? '?' : seatChar(idx + 1);
   }).join('');
-
   const short = getPracticeOutcomeSummary(room).shortLabel;
   const outcome = short === '三紅' || short === '三藍死' || short === '三藍活' ? short : '';
-  const targetSeat = room.assassinTargetId ? seatOf(room.assassinTargetId, players) : 0;
-
-  return {
+  return buildRecordGame({
+    seats: ids.length,
+    proposals: (room.voteHistory ?? []).map((v) => ({
+      round: v.round,
+      attempt: v.attempt,
+      leader: seat(v.leader),
+      team: v.team.map(seat),
+      approve: v.attempt >= 5 ? null : Object.entries(v.votes ?? {}).filter(([, yes]) => yes).map(([pid]) => seat(pid)),
+    })),
+    missions: (room.questHistory ?? []).map((q) => ({ round: q.round, teamSize: q.team.length, fails: q.failCount })),
+    lakes: (room.ladyOfTheLakeHistory ?? []).map((l) => {
+      const own = opts.viewerId !== undefined && l.holderId === opts.viewerId && (l.result === 'good' || l.result === 'evil');
+      const claim = own ? l.result : l.declaredClaim;
+      return { round: l.round, holder: seat(l.holderId), target: seat(l.targetId), claim: claim === 'good' || claim === 'evil' ? claim : null };
+    }),
     config,
+    minions: ids.flatMap((id, i) => (players[id]?.role === 'minion' ? [i + 1] : [])),
     names: ids.map((id) => players[id]?.name ?? ''),
-    rounds,
-    lakes,
-    assassination: targetSeat > 0 ? seatChar(targetSeat) : '',
+    assassination: room.assassinTargetId ? seat(room.assassinTargetId) : null,
     outcome,
-    category: '',
-  };
+  });
 }
 
 /**

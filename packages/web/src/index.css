@@ -292,7 +292,7 @@ body,
   background: rgba(255, 255, 255, 0.08);
   color: #fde68a;
 }
-.wiki-prose pre {
+.wiki-prose pre:not(.wiki-record *) {
   margin: 1.2em 0;
   padding: 0.85em 1em;
   overflow-x: auto;
@@ -316,26 +316,26 @@ body,
   margin: 1.2em 0;
   overflow-x: auto;
 }
-.wiki-prose table {
+.wiki-prose table:not(.wiki-record *) {
   width: 100%;
   border-collapse: collapse;
   font-size: 0.9em;
   line-height: 1.6;
   letter-spacing: 0.01em;
 }
-.wiki-prose th,
-.wiki-prose td {
+.wiki-prose th:not(.wiki-record *),
+.wiki-prose td:not(.wiki-record *) {
   border: 1px solid #3f3f46;
   padding: 0.45em 0.7em;
   text-align: left;
   vertical-align: top;
 }
-.wiki-prose th {
+.wiki-prose th:not(.wiki-record *) {
   font-weight: 600;
   color: #facc15;
   background: rgba(0, 0, 0, 0.25);
 }
-.wiki-prose tbody tr:nth-child(even) {
+.wiki-prose tbody tr:nth-child(even):not(.wiki-record *) {
   background: rgba(255, 255, 255, 0.025);
 }
 

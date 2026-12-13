@@ -12,6 +12,8 @@ import {
   matchingSeats,
   recordsQueryTerms,
   missionIsRed,
+  gameLeaders,
+  gameSeats,
   outcomeOf,
   recordsHash,
   recordsText,
@@ -477,5 +479,18 @@ describe('文字牌譜上色（站長 2026-11-17：異常票變色）', () => {
     expect(recordLineParts('刺客刺殺:5')).toEqual([{ text: '刺客刺殺:5', kind: 'plain' }]);
     expect(isMissionTextLine('oox')).toBe(true);
     expect(isMissionTextLine('1590')).toBe(false);
+  });
+});
+
+describe('不到 10 人的局（全站共用的牌譜圖）', () => {
+  it('座位、第 4 輪兩張失敗只看 7 人以上、隊長不推算', () => {
+    expect(gameSeats({ seats: 6 })).toEqual(['1', '2', '3', '4', '5', '6']);
+    expect(gameSeats({})).toHaveLength(10);
+    expect(missionIsRed('ooox', 3, 6)).toBe(true);
+    expect(missionIsRed('ooox', 3)).toBe(false);
+    expect(recordLineParts('ox', 0)).toEqual([{ text: 'ox', kind: 'missionRed' }]);
+    const game = { config: '', names: [], rounds: [{ proposals: [{ team: '12', votes: [] }], mission: 'oo' }], lakes: [], assassination: '', outcome: '' as const, category: '' as const };
+    expect(gameLeaders({ ...game, seats: 6 })).toBeNull();
+    expect(gameLeaders({ ...game, leaders: [['3']] })).toEqual([['3']]);
   });
 });

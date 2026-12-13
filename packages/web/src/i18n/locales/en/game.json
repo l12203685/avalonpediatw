@@ -111,26 +111,6 @@
     "ladyLabel": "🔮 Lady of the Lake: {{name}}",
     "assassinLabel": "🗡️ Assassin is choosing a target"
   },
-  "scoresheet": {
-    "title": "Scoresheet",
-    "stats": "{{quests}} quests · {{votes}} votes",
-    "collapsedSummary": "{{quests}} quests · {{votes}} votes · tap to expand",
-    "expanded": "Collapse",
-    "leaderSeat": "Leader seat",
-    "resultTooltip": "Result",
-    "memoTooltip": "Memo",
-    "questLabel": "Quest",
-    "ladyLabel": "Lady",
-    "ladyRowLabel": "Lady",
-    "questSuccessChar": "S",
-    "questFailChar": "F",
-    "legendTeam": "Team",
-    "legendApprove": "Approve",
-    "legendReject": "Reject",
-    "legendQuestSuccess": "Quest Success",
-    "legendQuestFail": "Quest Fail",
-    "legendLady": "Lady of the Lake"
-  },
   "suspicionBoard": {
     "headerTitle": "Suspicion Notes",
     "privateLabel": "— private notes",

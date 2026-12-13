@@ -111,26 +111,6 @@
     "ladyLabel": "🔮 湖中女神：{{name}}",
     "assassinLabel": "🗡️ 刺客選擇目標中"
   },
-  "scoresheet": {
-    "title": "牌譜",
-    "stats": "{{quests}} 輪任務・{{votes}} 次投票",
-    "collapsedSummary": "{{quests}} 輪任務・{{votes}} 次投票・點擊展開",
-    "expanded": "收合牌譜",
-    "leaderSeat": "隊長座位",
-    "resultTooltip": "結果",
-    "memoTooltip": "簡碼",
-    "questLabel": "任務",
-    "ladyLabel": "湖",
-    "ladyRowLabel": "湖中",
-    "questSuccessChar": "成",
-    "questFailChar": "敗",
-    "legendTeam": "組隊",
-    "legendApprove": "同意",
-    "legendReject": "否決",
-    "legendQuestSuccess": "任務成功",
-    "legendQuestFail": "任務失敗",
-    "legendLady": "湖中女神"
-  },
   "suspicionBoard": {
     "headerTitle": "嫌疑筆記",
     "privateLabel": "— 私人記錄",

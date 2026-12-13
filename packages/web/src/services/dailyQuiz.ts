@@ -27,7 +27,10 @@ export interface OpenQuiz extends QuizBase {
   state: 'open';
   identity: string;
   redLine: string | null;
+  /** 決定當下之前的精簡牌譜（一行一次派票）。 */
   events: string[];
+  /** 每次派票的隊長（1～10）；舊伺服器沒有 = []。 */
+  leaders: number[];
   prompt: string;
   how: QuizHow;
   startedAt: number;
@@ -84,6 +87,7 @@ function parseOpen(raw: unknown): OpenQuiz | null {
   if (!base || !how || !isStr(r.identity) || !isStr(r.prompt) || !isNum(r.startedAt)) return null;
   return {
     ...base, state: 'open', identity: r.identity, redLine: isStr(r.redLine) ? r.redLine : null, events: strs(r.events),
+    leaders: Array.isArray(r.leaders) ? r.leaders.filter((n): n is number => isNum(n) && n >= 1 && n <= 10) : [],
     prompt: r.prompt, how, startedAt: r.startedAt, closesAt: isNum(r.closesAt) ? r.closesAt : null,
   };
 }

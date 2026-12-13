@@ -1839,7 +1839,33 @@ export class GameEngine {
       event_data: { roomId: this.room.id, timestamp: new Date().toISOString(), ...data },
     };
     this.eventBuffer.push(record);
+    // 每一種結束都接一筆整局牌譜（座位 1..n＝入座順序；逐票、任務、湖、角色），網站的對戰回放用全站的牌譜圖畫。
+    if (event === 'game_ended') this.logEvent('game_record', this.gameRecord());
     if (this.practice?.quietEventLog) return;
+    if (event === 'game_record') return;
     console.log(JSON.stringify({ ...record.event_data, event }));
+  }
+
+  /** 整局牌譜（web utils/recordAdapters.ts replayRecordGame 讀）：座位是 1..n 的數字，第 5 次強制局 approve 是 null。 */
+  private gameRecord(): Record<string, unknown> {
+    const ids = Object.keys(this.room.players);
+    const seat = (id: string): number => ids.indexOf(id) + 1;
+    return {
+      seats: ids.length,
+      proposals: this.room.voteHistory.map((v) => ({
+        round: v.round,
+        attempt: v.attempt,
+        leader: seat(v.leader),
+        team: v.team.map(seat),
+        approve: v.attempt >= 5 ? null : Object.entries(v.votes).filter(([, yes]) => yes).map(([id]) => seat(id)),
+      })),
+      missions: this.room.questHistory.map((q) => ({ round: q.round, teamSize: q.team.length, fails: q.failCount })),
+      lakes: (this.room.ladyOfTheLakeHistory ?? []).map((l) => ({
+        round: l.round, holder: seat(l.holderId), target: seat(l.targetId), claim: l.declaredClaim ?? null,
+      })),
+      roles: ids.map((id, i) => ({ seat: i + 1, role: this.room.players[id]?.role ?? this.roleAssignments.get(id) ?? '' })),
+      assassination: this.room.assassinTargetId ? seat(this.room.assassinTargetId) : null,
+      winner: this.room.evilWins === true ? 'evil' : this.room.evilWins === false ? 'good' : null,
+    };
   }
 }

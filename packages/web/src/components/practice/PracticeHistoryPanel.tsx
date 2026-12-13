@@ -21,7 +21,9 @@ import {
   type PracticeTracePayload,
 } from '../../services/practice';
 import { knightShortName } from '../../services/knights';
-import FullScoresheetLayout from '../FullScoresheetLayout';
+import { RecordSheet } from '../records/RecordSheet';
+import { practiceRecordGame } from '../../utils/practiceReplayText';
+import { seatChar } from '../../utils/recordAdapters';
 import HelpLink from '../HelpLink';
 import { HistoryNote, PracticeReviewBody } from './PracticeReviewPanel';
 
@@ -222,6 +224,7 @@ function HistoryGame({ id, linkKey }: { id: string; linkKey?: string }): JSX.Ele
   };
 
   const sheet = useMemo(() => (trace ? scoresheetRoom(trace) : null), [trace]);
+  const record = useMemo(() => (sheet ? practiceRecordGame(sheet.room) : null), [sheet]);
   const back = (
     <button
       type="button"
@@ -265,13 +268,13 @@ function HistoryGame({ id, linkKey }: { id: string; linkKey?: string }): JSX.Ele
         </p>
       )}
       {trace.history?.key && <HistoryNoteLink trace={trace} />}
-      {sheet && (
+      {sheet && record && (
         <section className="space-y-2 rounded-lg border border-zinc-700 bg-zinc-900/80 p-2 sm:p-3" data-testid="practice-history-scoresheet">
           <h3 className="flex items-center gap-1.5 text-sm font-bold text-amber-200"><ClipboardList size={14} />{t('scoresheetTitle')}</h3>
           <p className="text-[11px] leading-relaxed text-zinc-400">
             {t('scoresheetNote')}{knightNames.length > 0 ? ` ${t('historyKnightsLine', { names: knightNames.join('、') })}` : ''} <HelpLink anchor="help-scoresheet" />
           </p>
-          <FullScoresheetLayout room={sheet.room} currentPlayer={sheet.me} />
+          <RecordSheet game={record} toggles highlightSeat={trace.humanSeat ? seatChar(trace.humanSeat) : undefined} text />
         </section>
       )}
       <PracticeReviewBody trace={trace} currentPlayerId={trace.ownerId} hideHistoryNote />

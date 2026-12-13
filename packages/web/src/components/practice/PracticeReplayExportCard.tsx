@@ -4,7 +4,8 @@
  * 功能：
  * - 一鍵複製文字牌譜：預設是牌譜紀錄同一套簡寫（站長 2026-12-02），可切到「詳細版」（逐派贊成／反對）
  * - 下載 `.txt` 保存本局紀錄
- * - 可展開／收合純文字預覽（390px 手機版自動換行不溢位）
+ * - 牌譜圖（全站共用的 RecordSheet，跟牌譜紀錄、每日一題同一套）
+ * - 可展開／收合文字預覽（簡寫版照記號上色；390px 手機版自動換行不溢位）
  * - 明確顯示「已收錄至 AI 學習紀錄」狀態與檢視連結（前往 AI 騎士團對局頁）
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -31,7 +32,12 @@ import {
   formatPracticeReplayDetailText,
   formatPracticeReplayText,
   getPracticeOutcomeSummary,
+  practiceRecordGame,
 } from '../../utils/practiceReplayText';
+import { seatOf } from '../../utils/seatDisplay';
+import { seatChar } from '../../utils/recordAdapters';
+import { RecordSheet } from '../records/RecordSheet';
+import { RecordTextBlock } from '../records/RecordTextLine';
 
 interface Props {
   room: Room;
@@ -104,6 +110,8 @@ export default function PracticeReplayExportCard({
   }, []);
 
   const outcome = useMemo(() => getPracticeOutcomeSummary(room), [room]);
+  const record = useMemo(() => practiceRecordGame(room), [room]);
+  const mySeat = seatOf(currentPlayerId, room.players);
   const replayText = useMemo(
     () => (detailed
       ? formatPracticeReplayDetailText(room, { currentPlayerId, seats })
@@ -162,6 +170,8 @@ export default function PracticeReplayExportCard({
           {outcome.shortLabel}
         </span>
       </div>
+
+      <RecordSheet game={record} toggles highlightSeat={mySeat > 0 ? seatChar(mySeat) : undefined} />
 
       {/* 操作列：390px 手機版自動折行不溢位 */}
       <div className="flex flex-wrap items-center gap-1.5">
@@ -235,7 +245,7 @@ export default function PracticeReplayExportCard({
           data-testid="practice-replay-preview"
           className="max-h-72 overflow-y-auto overflow-x-auto whitespace-pre-wrap break-words rounded-md border border-zinc-800 bg-black/75 p-2.5 font-mono text-[11px] leading-relaxed text-zinc-200 select-all"
         >
-          {replayText}
+          {detailed ? replayText : <RecordTextBlock text={replayText} seats={record.seats} />}
         </pre>
       )}
 

@@ -1,12 +1,15 @@
 /**
  * 百科AI 對局的回顧（Edward 2026-11-05），照「與機器人練習」的賽後回顧（practice/PracticeReviewPanel.tsx）做：
- * 開牌後每一家的角色、依局分段的公開紀錄（提議、投票、任務、湖、刺殺），每一個百科AI 的決定附理由，
+ * 開牌後每一家的角色、整局牌譜圖（全站共用的 RecordSheet）、依局分段的公開紀錄（同一套文字牌譜）與每一個 AI騎士 的決定附理由，
  * 可以依百科AI 座位、決定種類篩選；每一步有「這步怪怪的」按鈕，寫原因（暱稱選填）送出 → 伺服器貼成那篇 DC 討論串的回覆。
  * 網站上不顯示真人暱稱（只有座位與角色）。
  */
 import { teamTone } from '../../utils/reviewTeamTone';
 import { FilterChip, SeatChip as ReviewSeatChip } from '../ReviewChips';
 import { useMemo, useState } from 'react';
+import { RecordSheet } from '../records/RecordSheet';
+import { RecordTextLine } from '../records/RecordTextLine';
+import { aiGameRecordGame } from '../../utils/recordAdapters';
 import { Check, ExternalLink, Flag, Loader2 } from 'lucide-react';
 import {
   AI_DECISION_KINDS, AI_DECISION_KIND_LABEL, decisionWhere, resultText, reviewSections, roleZh, seatText,
@@ -43,6 +46,7 @@ export default function AiGameReviewPanel({ threadId, trace, discordUrl }: Props
     () => reviewSections(trace, (d) => (aiSeat === null || d.seat === aiSeat) && (kind === null || d.kind === kind), filtering),
     [trace, aiSeat, kind, filtering],
   );
+  const record = useMemo(() => aiGameRecordGame(trace), [trace]);
   const knowledge = aiSeats.map((s) => ({ seat: s, text: trace.decisions.find((d) => d.seat === s.seat && d.knowledge)?.knowledge }))
     .filter((k) => k.text);
 
@@ -83,6 +87,8 @@ export default function AiGameReviewPanel({ threadId, trace, discordUrl }: Props
         </div>
       </div>
 
+      <RecordSheet game={record} toggles text />
+
       <div className="space-y-1.5">
         <div className="flex gap-1.5 overflow-x-auto pb-1" aria-label="依AI騎士 座位篩選">
           <FilterChip active={aiSeat === null} onClick={() => setAiSeat(null)}>全部AI騎士</FilterChip>
@@ -109,7 +115,12 @@ export default function AiGameReviewPanel({ threadId, trace, discordUrl }: Props
             <div key={block.key} className="space-y-1.5">
               <p className="text-[11px] font-semibold text-zinc-400">
                 {block.title}
-                {block.facts.map((f) => <span key={f} className="ml-1.5 font-normal text-zinc-300">{f}</span>)}
+                {block.facts.map((f) => (
+                  <span key={`${f.lead}|${f.line}`} className="ml-1.5 font-normal text-zinc-400" data-testid="ai-game-fact">
+                    {f.lead}
+                    {f.line && <span className="ml-1 font-mono"><RecordTextLine line={f.line} roundIndex={f.roundIndex} seats={record.seats} /></span>}
+                  </span>
+                ))}
               </p>
               {block.decisions.map((d) => (
                 <DecisionCard
