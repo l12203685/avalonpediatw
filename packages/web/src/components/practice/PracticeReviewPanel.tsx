@@ -406,7 +406,7 @@ function EntryCard({ entry, trace, seat }: {
       reason={entry}
       flag={{
         flagged,
-        unavailable: trace.canFlag ? null : trace.flagUnavailableReason ?? t('flagUnavailable'),
+        unavailable: trace.canFlag ? null : trace.flagUnavailableReason || t('flagUnavailable'),
         buttonTestId: 'practice-flag-button',
         labels: { button: t('flag'), flagged: t('flagged'), placeholder: t('flagNotePlaceholder'), send: t('flagSend'), sending: t('flagSending'), cancel: t('flagCancel') },
         onSend: send,

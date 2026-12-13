@@ -61,7 +61,7 @@ export default function DecisionCard({ testId, team, tag, who, whoNote, action, 
         )}
       </header>
       {showReason && (
-        <div className={reasonToggle ? 'border-l border-zinc-700 pl-2' : undefined} data-testid="decision-reason">
+        <div className={reasonToggle ? 'space-y-1 border-l border-zinc-700 pl-2' : 'space-y-1'} data-testid="decision-reason">
           <PracticeEntryReason entry={reason} />
         </div>
       )}
@@ -86,6 +86,8 @@ function FlagRow({ flag }: { flag: DecisionFlag }): JSX.Element {
       const res = await flag.onSend(note.trim());
       setMessage(res);
       if (res.ok) setOpen(false);
+    } catch (err) {
+      setMessage({ ok: false, text: err instanceof Error ? err.message : String(err) });
     } finally {
       setSending(false);
     }
