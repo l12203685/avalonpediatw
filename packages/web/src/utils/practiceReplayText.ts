@@ -309,6 +309,7 @@ export function practiceRecordGame(room: Room, opts: { viewerId?: string } = {})
       return { round: l.round, holder: seat(l.holderId), target: seat(l.targetId), claim: claim === 'good' || claim === 'evil' ? claim : null };
     }),
     config,
+    minions: ids.flatMap((id, i) => (players[id]?.role === 'minion' ? [i + 1] : [])),
     names: ids.map((id) => players[id]?.name ?? ''),
     assassination: room.assassinTargetId ? seat(room.assassinTargetId) : null,
     outcome,

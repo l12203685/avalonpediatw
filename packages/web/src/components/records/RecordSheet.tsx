@@ -17,11 +17,12 @@ import {
   proposalLine,
   proposalVotes,
   recordsText,
-  roleOfSeat,
+  seatRole,
   seatLabel,
   type RecordDisplayPrefs,
   type RecordGame,
   type RecordLineup,
+  RESULT_TAGS,
 } from '../../utils/records';
 
 /**
@@ -54,7 +55,7 @@ function seatName(game: RecordGame, seat: string): string {
 }
 
 function roleClass(game: RecordGame, seat: string): string {
-  const role = roleOfSeat(game.config, seat);
+  const role = seatRole(game, seat);
   return role.red ? 'text-red-400' : role.name === '忠臣' ? 'text-sky-300' : 'text-blue-300';
 }
 
@@ -159,6 +160,8 @@ export function Scoresheet({ game, prefs = HIDDEN_PREFS, fit = false, lineup, hi
       const votes = proposalVotes(p, a, seats);
       const forced = isForcedProposal(a, p);
       const approves = approveCount(p, a, seats);
+      // 過：任務出了，或票數過半（隊伍已出發、任務還沒結果）
+      const passed = a === last && (!!round.mission || (approves ?? 0) * 2 > seatCount);
       const leader = leaders?.[r]?.[a];
       rows.push(
         <tr key={`p-${r}-${a}`} style={rowStyle} className="border-b border-zinc-800/60">
@@ -183,8 +186,8 @@ export function Scoresheet({ game, prefs = HIDDEN_PREFS, fit = false, lineup, hi
             );
           })}
           {wide && (
-            <td className={`whitespace-nowrap px-1 py-0 text-center leading-none ${forced ? 'text-amber-300' : a === last && round.mission ? 'text-emerald-300' : 'text-zinc-500'}`}>
-              {forced ? '強制' : `${approves}票${a === last && round.mission ? '過' : ''}`}
+            <td className={`whitespace-nowrap px-1 py-0 text-center leading-none ${forced ? 'text-amber-300' : passed ? 'text-emerald-300' : 'text-zinc-500'}`}>
+              {forced ? '強制' : `${approves ?? '?'}票${passed ? '過' : ''}`}
             </td>
           )}
           {lead2 && <td className="p-0 text-center font-mono font-bold leading-none text-yellow-400">{leader}</td>}
@@ -287,7 +290,7 @@ export function Scoresheet({ game, prefs = HIDDEN_PREFS, fit = false, lineup, hi
                       </div>
                     );
                   })()}
-                  {prefs.roles && <div className={`text-[9px] sm:text-[10px] ${roleClass(game, seat)}`}>{roleOfSeat(game.config, seat).short}</div>}
+                  {prefs.roles && <div className={`text-[9px] sm:text-[10px] ${roleClass(game, seat)}`}>{seatRole(game, seat).short}</div>}
                   {prefs.names && (
                     <button
                       type="button"
@@ -307,7 +310,7 @@ export function Scoresheet({ game, prefs = HIDDEN_PREFS, fit = false, lineup, hi
           </thead>
           <tbody>
             {rows.length === 0 && (
-              <tr><td colSpan={seats.length + 4} className="py-3 text-center text-zinc-500">還沒有派票</td></tr>
+              <tr><td colSpan={seats.length + 2 + (wide ? 1 : 0) + (lead2 ? 1 : 0)} className="py-3 text-center text-zinc-500">還沒有派票</td></tr>
             )}
             {rows}
           </tbody>
@@ -361,9 +364,11 @@ export function RecordTextDetails({ text, seats, open, label = '文字牌譜' }:
  * - toggles：結束的局可以開「顯示角色」「顯示名稱」（跟牌譜紀錄頁同一組開關）；沒給 = 角色、名稱都不顯示（進行中、出題）。
  * - text：文字牌譜的內容；true = 照這局重組（recordsText）；沒給 = 不放（牌譜圖右邊本來就有每一列的文字）。
  */
-export function RecordSheet({ game, toggles = false, highlightSeat, text, textOpen, textLabel, className = '' }: {
+export function RecordSheet({ game, toggles = false, result = false, highlightSeat, text, textOpen, textLabel, className = '' }: {
   game: RecordGame;
   toggles?: boolean;
+  /** 顯示結果與刺殺（頁面上沒有別的地方寫結果時用）。 */
+  result?: boolean;
   highlightSeat?: string;
   text?: string | true;
   textOpen?: boolean;
@@ -376,6 +381,11 @@ export function RecordSheet({ game, toggles = false, highlightSeat, text, textOp
   return (
     <div className={`min-w-0 space-y-2 ${className}`} data-testid="record-sheet">
       <MissionTrack game={game} />
+      {result && (game.outcome || game.assassination) && (
+        <p className="text-xs text-zinc-300" data-testid="record-sheet-result">
+          {[game.outcome && RESULT_TAGS[game.outcome], game.assassination && `刺 ${game.assassination}家`].filter(Boolean).join('・')}
+        </p>
+      )}
       {toggles && <Toggles prefs={prefs} onChange={setPref} />}
       <div className="rounded-lg border border-zinc-800 bg-black/50 p-1 sm:p-1.5">
         <Scoresheet game={game} prefs={prefs} highlightSeat={highlightSeat} />

@@ -22,9 +22,11 @@ export interface ParsedRecordText {
   missions: number;
   /** 認得的行（不含六碼之後）。 */
   lines: string[];
+  /** 整段都讀完（或停在六碼）：沒有中途遇到讀不懂的行。 */
+  complete: boolean;
 }
 
-const PROPOSAL_RE = /^([0-9]{1,5})((?:\s+[0-9]+[+-])*)$/;
+const PROPOSAL_RE = /^([0-9]{2,5})((?:\s+[0-9]+[+-])*)$/;
 const MISSION_RE = /^[ox]{2,5}$/;
 const LAKE_RE = /^([0-9])\s*>\s*([0-9])(?:\s*([ox?]))?$/;
 const CONFIG_RE = /^[0-9?]{6}$/;
@@ -44,6 +46,7 @@ export function parseRecordText(text: string, opts: { leaders?: readonly number[
   let proposals: RecordProposal[] = [];
   let config = '';
   let missions = 0;
+  let complete = true;
   for (const raw of text.split('\n')) {
     const original = raw.trim();
     if (!original) continue;
@@ -55,7 +58,8 @@ export function parseRecordText(text: string, opts: { leaders?: readonly number[
     }
     const p = PROPOSAL_RE.exec(line);
     if (p && uniqueDigits(p[1])) {
-      proposals.push({ team: p[1], votes: p[2].trim() ? p[2].trim().split(/\s+/) : [] });
+      const votes = p[2].trim() ? p[2].trim().split(/\s+/) : [];
+      proposals.push(original.includes('票沒記全') ? { team: p[1], votes, votesUnknown: true } : { team: p[1], votes });
     } else if (MISSION_RE.test(line)) {
       rounds.push({ proposals, mission: line });
       proposals = [];
@@ -68,6 +72,7 @@ export function parseRecordText(text: string, opts: { leaders?: readonly number[
       break;
     } else {
       if (lines.length === 0) return null;
+      complete = false;
       break;
     }
     lines.push(line);
@@ -94,7 +99,23 @@ export function parseRecordText(text: string, opts: { leaders?: readonly number[
     ...(opts.seats ? { seats: opts.seats } : {}),
     ...(leaders ? { leaders } : {}),
   };
-  return { game, notes, missions, lines };
+  return { game, notes, missions, lines, complete };
+}
+
+/** 各人數每輪出任務的人數（8～10 人一樣）。 */
+const TEAM_SIZES: ReadonlyArray<readonly [number, readonly number[]]> = [
+  [10, [3, 4, 4, 5, 5]], [5, [2, 3, 2, 3, 3]], [6, [2, 3, 4, 3, 4]], [7, [2, 3, 3, 4, 4]],
+];
+
+/**
+ * 從任務人數看是幾人局（假設從第 1 輪開始）：對得上 8～10 人 → 10；只對得上一種 5～7 人 → 那個人數；對不上或分不出來 → null。
+ */
+export function seatsFromMissions(game: Pick<RecordGame, 'rounds'>): number | null {
+  const sizes = game.rounds.filter((r) => r.mission).map((r) => r.mission.length);
+  if (sizes.length === 0) return null;
+  const fits = TEAM_SIZES.filter(([, t]) => sizes.every((s, i) => t[i] === s)).map(([n]) => n);
+  if (fits.includes(10)) return 10;
+  return fits.length === 1 ? fits[0] : null;
 }
 
 /** 一段文字是不是文字牌譜，而且夠畫牌譜圖（至少一個任務）。 */

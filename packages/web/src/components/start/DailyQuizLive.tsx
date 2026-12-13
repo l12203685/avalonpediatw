@@ -57,7 +57,7 @@ function OpenCard({ q }: { q: OpenQuiz }): JSX.Element {
         <div data-testid="daily-quiz-events">
           <RecordSheet game={parsed.game} highlightSeat={seatChar(q.seat)} text={text} />
           {parsed.notes.length > 0 && (
-            <ul className="mt-1 space-y-0.5 font-mono text-[11px] text-amber-200/90">{parsed.notes.map((n) => <li key={n}>{n}</li>)}</ul>
+            <ul className="mt-1 space-y-0.5 font-mono text-[11px] text-amber-200/90">{parsed.notes.map((n, i) => <li key={`${i}-${n}`}>{n}</li>)}</ul>
           )}
         </div>
       ) : q.events.length > 0 ? (

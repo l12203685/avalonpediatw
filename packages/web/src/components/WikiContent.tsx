@@ -24,7 +24,7 @@ import { clearWikiHash, closeWikiArticle, currentWikiTarget, openWikiArticle, us
 import ConceptCards from './ConceptCards';
 import { conceptsHash, parseConceptsHash } from '../utils/concepts';
 import { canonicalRoleWords } from '../utils/roleSlang';
-import { parseRecordText } from '../utils/recordParse';
+import { parseRecordText, seatsFromMissions } from '../utils/recordParse';
 import { RecordSheet } from './records/RecordSheet';
 import { RecordTextBlock } from './records/RecordTextLine';
 
@@ -203,14 +203,16 @@ const markdownComponents = {
     const text = hastText(node as WikiHastNode | undefined).replace(/\n+$/, '');
     const parsed = text ? parseRecordText(text) : null;
     if (!parsed) return <pre>{children}</pre>;
-    if (parsed.missions > 0) {
+    // 牌譜圖只畫看得出幾人局、整段讀得完的（中途有說明行、只截一段的，照記號上色就好）
+    const seats = seatsFromMissions(parsed.game);
+    if (parsed.complete && seats) {
       return (
         <div className="wiki-record my-[1.2em]" data-testid="wiki-record">
-          <RecordSheet game={parsed.game} text={text} textOpen />
+          <RecordSheet game={{ ...parsed.game, seats }} text={text} textOpen />
         </div>
       );
     }
-    return <pre data-testid="wiki-record-text"><RecordTextBlock text={text} /></pre>;
+    return <pre data-testid="wiki-record-text"><RecordTextBlock text={text} seats={seats ?? undefined} /></pre>;
   },
 };
 

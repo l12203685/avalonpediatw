@@ -119,10 +119,11 @@ export default function GameReplayModal({ replay, loading, onClose, roleNames }:
   const { t, i18n } = useTranslation(['profile', 'common', 'game']);
   const locale = i18n.language.startsWith('en') ? 'en-US' : 'zh-TW';
   if (!replay && !loading) return null;
+  const record = replay ? replayRecordGame(replay.events) : null;
   return (
     <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4"
       onClick={() => onClose()}>
-      <div className="bg-avalon-card border border-gray-600 rounded-2xl p-6 max-w-lg w-full max-h-[80vh] overflow-y-auto"
+      <div className={`bg-avalon-card border border-gray-600 rounded-2xl p-6 ${record ? 'max-w-2xl' : 'max-w-lg'} w-full max-h-[80vh] overflow-y-auto`}
         onClick={e => e.stopPropagation()}>
         <div className="flex justify-between items-center mb-4">
           <h3 className="font-bold text-white">{t('profile:replay.title')} <span className="font-mono text-yellow-400 text-sm">{replay?.roomId}</span></h3>
@@ -173,8 +174,7 @@ export default function GameReplayModal({ replay, loading, onClose, roleNames }:
         )}
         {replay && replay.events.length > 0 && (() => {
           // 2026-12-13 起每局有整局牌譜：用全站共用的牌譜圖（同牌譜紀錄）。舊的局照舊列事件。
-          const record = replayRecordGame(replay.events);
-          if (record) return <RecordSheet game={record} toggles text />;
+          if (record) return <RecordSheet game={record} toggles result text />;
           const questResults = replay.events
             .filter(e => e.event_type === 'round_ended')
             .map(e => (e.event_data as Record<string, unknown>).result as string);

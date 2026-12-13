@@ -68,6 +68,7 @@ export function buildRecordGame(input: {
   names?: string[];
   assassination?: number | null;
   outcome?: RecordOutcome | '';
+  minions?: readonly number[];
 }): RecordGame {
   const lastRound = Math.max(0, ...input.proposals.map((p) => p.round), ...input.missions.map((m) => m.round));
   const rounds: RecordRound[] = [];
@@ -75,10 +76,12 @@ export function buildRecordGame(input: {
   for (let r = 1; r <= lastRound; r++) {
     const ps = input.proposals.filter((p) => p.round === r).sort((a, b) => a.attempt - b.attempt);
     rounds.push({
-      proposals: ps.map((p) => ({
-        team: seatDigits(p.team),
-        votes: p.approve === null ? [] : voteMarks(p.team, p.approve, input.seats),
-      })),
+      // 沒有票（強制局）：第 5 次照牌譜寫法不標；前面缺了提議（不在第 5 個位置）就標成票不明，不畫成全員照隊伍投
+      proposals: ps.map((p, i) =>
+        p.approve !== null
+          ? { team: seatDigits(p.team), votes: voteMarks(p.team, p.approve, input.seats) }
+          : i === 4 ? { team: seatDigits(p.team), votes: [] } : { team: seatDigits(p.team), votes: [], votesUnknown: true },
+      ),
       mission: ((): string => {
         const m = input.missions.find((x) => x.round === r);
         if (!m) return '';
@@ -105,6 +108,20 @@ export function buildRecordGame(input: {
     category: '',
     seats: input.seats,
     ...(knownLeaders ? { leaders } : {}),
+    ...(input.minions?.length ? { minions: seatDigits(input.minions) } : {}),
+  };
+}
+
+/** 重播到第 n 輪為止（逐步重播）：之後的派票、任務、湖不給；還沒到最後一輪就不給刺殺與結果。 */
+export function recordUpToRound(game: RecordGame, n: number): RecordGame {
+  if (n >= game.rounds.length) return game;
+  return {
+    ...game,
+    rounds: game.rounds.slice(0, n),
+    lakes: game.lakes.filter((l) => l.after <= n),
+    assassination: '',
+    outcome: '',
+    ...(game.leaders ? { leaders: game.leaders.slice(0, n) } : {}),
   };
 }
 
@@ -134,6 +151,10 @@ export function configOf(roles: ReadonlyArray<{ seat: number; role: string }>): 
   }).join('');
 }
 
+/** 爪牙的座位（英文 key 或中文名）。 */
+export const minionsOf = (roles: ReadonlyArray<{ seat: number; role: string }>): number[] =>
+  roles.filter((r) => r.role === 'minion' || r.role === '爪牙').map((r) => r.seat);
+
 /** AI騎士 對局的 trace（結束的局：角色全開）。 */
 export function aiGameRecordGame(t: AiGameTrace): RecordGame {
   const red = t.missions.filter((m) => m.result === 'fail').length;
@@ -147,6 +168,7 @@ export function aiGameRecordGame(t: AiGameTrace): RecordGame {
     missions: t.missions.map((m) => ({ round: m.round, teamSize: m.team.length, fails: m.fails })),
     lakes: t.lakes.map((l) => ({ round: l.round, holder: l.holder, target: l.target, claim: l.claim })),
     config: configOf(t.seats),
+    minions: minionsOf(t.seats),
     names,
     assassination: t.assassination?.target ?? null,
     outcome,
@@ -174,7 +196,7 @@ export function replayRecordGame(events: ReadonlyArray<{ event_type: string; eve
   }
   const missions: SeatMission[] = [];
   for (const raw of d.missions as Record<string, unknown>[]) {
-    if (!raw || !isNum(raw.round) || !isNum(raw.teamSize) || !isNum(raw.fails)) return null;
+    if (!raw || !isNum(raw.round) || !isNum(raw.teamSize) || !isNum(raw.fails) || raw.teamSize < 1 || raw.teamSize > 5) return null;
     missions.push({ round: raw.round, teamSize: raw.teamSize, fails: raw.fails });
   }
   const lakes: SeatLake[] = [];
@@ -193,6 +215,7 @@ export function replayRecordGame(events: ReadonlyArray<{ event_type: string; eve
     missions,
     lakes,
     config: roles.length ? configOf(roles) : '',
+    minions: minionsOf(roles),
     assassination: isNum(d.assassination) ? d.assassination : null,
     outcome,
   });

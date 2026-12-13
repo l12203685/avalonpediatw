@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseRecordText, recordTextGame } from '../src/utils/recordParse.ts';
+import { parseRecordText, recordTextGame, seatsFromMissions } from '../src/utils/recordParse.ts';
+import { isMissionTextLine, proposalVotes, recordLineParts, seatRole } from '../src/utils/records.ts';
 import {
   buildRecordGame,
   configOf,
   replayQuizRecordGame,
+  recordUpToRound,
   replayRecordGame,
   seatDigits,
   voteMarks,
@@ -28,6 +30,8 @@ test('還沒出任務的那一輪留著；行尾註記拿掉放進 notes；隊�
   const p = parseRecordText(['257 1+', '159（票沒記全）', 'ooo（你出失敗）', '340'].join('\n'), { leaders: [1, 2, 10] });
   assert.ok(p);
   assert.deepEqual(p.notes, ['159（票沒記全）', 'ooo（你出失敗）']);
+  assert.equal(p.game.rounds[0].proposals[1].votesUnknown, true);
+  assert.equal(proposalVotes(p.game.rounds[0].proposals[1], 1), null);
   assert.deepEqual(p.game.rounds.map((r) => [r.proposals.map((x) => x.team), r.mission]), [[['257', '159'], 'ooo'], [['340'], '']]);
   assert.deepEqual(p.game.leaders, [['1', '2'], ['0']]);
   // 隊長數不夠 → 不用
@@ -65,7 +69,9 @@ test('buildRecordGame：強制局不標票、隊長照記的、不到 10 人', (
   assert.deepEqual(g.rounds[0].proposals, [{ team: '12', votes: ['34+'] }, { team: '23', votes: ['45+'] }]);
   assert.equal(g.rounds[0].mission, 'ox');
   const forced = buildRecordGame({ seats: 10, proposals: [{ round: 1, attempt: 5, leader: 5, team: [1, 2, 3], approve: null }], missions: [], lakes: [] });
-  assert.deepEqual(forced.rounds[0].proposals[0], { team: '123', votes: [] });
+  // 前面的提議沒記到：不畫成全員照隊伍投
+  assert.deepEqual(forced.rounds[0].proposals[0], { team: '123', votes: [], votesUnknown: true });
+  assert.equal(proposalVotes(forced.rounds[0].proposals[0], 0), null);
 });
 
 test('出題局面 → RecordGame', () => {
@@ -87,7 +93,7 @@ test('網站對局事件：有 game_record 才有牌譜圖，壞資料 → null'
     proposals: [{ round: 1, attempt: 1, leader: 1, team: [1, 2], approve: [1, 2, 3] }],
     missions: [{ round: 1, teamSize: 2, fails: 0 }],
     lakes: [],
-    roles: [{ seat: 1, role: 'merlin' }, { seat: 4, role: 'assassin' }],
+    roles: [{ seat: 1, role: 'merlin' }, { seat: 4, role: 'assassin' }, { seat: 5, role: 'minion' }],
     assassination: 1,
     winner: 'evil',
   };
@@ -96,8 +102,38 @@ test('網站對局事件：有 game_record 才有牌譜圖，壞資料 → null'
   assert.equal(g.config, '4????1');
   assert.equal(g.assassination, '1');
   assert.equal(g.outcome, ''); // 只出了一個任務：不是三藍死
+  assert.equal(seatRole(g, '5').name, '爪牙');
+  assert.equal(seatRole(g, '2').name, '忠臣');
   assert.deepEqual(g.rounds[0].proposals[0], { team: '12', votes: ['3+'] });
   assert.equal(replayRecordGame([{ event_type: 'voting_resolved', event_data: { approvals: 3 } }]), null);
   assert.equal(replayRecordGame([{ event_type: 'game_record', event_data: { ...record, proposals: [{ round: 1 }] } }]), null);
   assert.equal(replayRecordGame([{ event_type: 'game_record', event_data: { ...record, seats: 12 } }]), null);
+});
+
+test('逐步重播：只給到第 n 輪，之前不給刺殺與結果', () => {
+  const g = parseRecordText(['146', 'ooo', '0>3 o', '257', 'oox', '305791'].join('\n')).game;
+  const full = { ...g, assassination: '5', outcome: '三藍死', leaders: [['1'], ['2']] };
+  const one = recordUpToRound(full, 1);
+  assert.equal(one.rounds.length, 1);
+  assert.equal(one.lakes.length, 1);
+  assert.deepEqual(one.leaders, [['1']]);
+  assert.equal(one.assassination, '');
+  assert.equal(one.outcome, '');
+  assert.equal(recordUpToRound(full, 2), full);
+});
+
+test('看任務人數判斷幾人局；中途有說明行就不算讀完', () => {
+  assert.equal(seatsFromMissions(parseRecordText('146\nooo\n2579\noooo').game), 10);
+  assert.equal(seatsFromMissions(parseRecordText('12\noo\n345\nooo\n1234\noooo').game), 6);
+  assert.equal(seatsFromMissions(parseRecordText('12\noo\n345\nooo').game), null); // 5～7 人都可能
+  assert.equal(seatsFromMissions(parseRecordText('12345 6+\noooox').game), null); // 只截第 4 輪
+  assert.equal(parseRecordText('146\nooo\n305791').complete, true);
+  assert.equal(parseRecordText('146\nooo\n--- 第 2 局 ---\n257\noox').complete, false);
+  assert.equal(parseRecordText('1\nooo'), null); // 一個人不是隊伍
+});
+
+test('文字牌譜上色：行尾註記不影響第幾輪、湖沒宣告寫 ?', () => {
+  assert.equal(isMissionTextLine('ooox（你出失敗）'), true);
+  assert.deepEqual(recordLineParts('ooox（你出失敗）', 1), [{ text: 'ooox', kind: 'missionRed' }, { text: '（你出失敗）', kind: 'plain' }]);
+  assert.deepEqual(recordLineParts('0>3 ?'), [{ text: '0>3', kind: 'lake' }, { text: ' ?', kind: 'plain' }]);
 });

@@ -22,6 +22,7 @@ export default function FullScoresheetLayout({ room, currentPlayer }: FullScores
     <RecordSheet
       game={game}
       toggles={room.state === 'ended'}
+      text={room.state === 'ended' ? true : undefined}
       highlightSeat={mySeat > 0 ? seatChar(mySeat) : undefined}
       className="w-full"
     />

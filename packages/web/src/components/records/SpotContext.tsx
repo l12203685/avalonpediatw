@@ -40,7 +40,7 @@ export default function SpotContext({ question: q, badges }: { question: ReplayQ
         </p>
       )}
       {game.rounds.length > 0 ? (
-        <RecordSheet game={game} highlightSeat={seatChar(q.mySeat)} />
+        <RecordSheet game={game} highlightSeat={seatChar(q.mySeat)} text />
       ) : (
         <p className="text-xs text-zinc-400">第 1 局第一個隊長，前面沒有派票。</p>
       )}
