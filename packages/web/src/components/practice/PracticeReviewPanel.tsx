@@ -124,15 +124,10 @@ interface BodyProps {
   setKind: (k: PracticeDecisionKind | null) => void;
   openVotes: Record<string, boolean>;
   setOpenVotes: (fn: (prev: Record<string, boolean>) => Record<string, boolean>) => void;
-  /**
-   * 「我的 AI 打的局」（我的騎士頁）：每一步下面換成這裡給的按鈕（預設像我＋「改」），不顯示「這步怪怪的」。
-   * 有給的話，投票那一塊預設展開（每一票都看得到、改得到）。
-   */
-  entryActions?: (entry: PracticeTraceEntry) => JSX.Element;
 }
 
 /** 局後回顧的內容（「我的練習局」打開舊局時也用這個）。 */
-export function PracticeReviewBody(props: Pick<BodyProps, 'trace' | 'currentPlayerId' | 'hideHistoryNote' | 'room' | 'entryActions'>): JSX.Element {
+export function PracticeReviewBody(props: Pick<BodyProps, 'trace' | 'currentPlayerId' | 'hideHistoryNote' | 'room'>): JSX.Element {
   const [botSeat, setBotSeat] = useState<number | null>(null);
   const [kind, setKind] = useState<PracticeDecisionKind | null>(null);
   const [openVotes, setOpenVotes] = useState<Record<string, boolean>>({});
@@ -149,7 +144,7 @@ export function PracticeReviewBody(props: Pick<BodyProps, 'trace' | 'currentPlay
   );
 }
 
-function ReviewBody({ trace, room, currentPlayerId, hideHistoryNote, botSeat, setBotSeat, kind, setKind, openVotes, setOpenVotes, entryActions }: BodyProps): JSX.Element {
+function ReviewBody({ trace, room, currentPlayerId, hideHistoryNote, botSeat, setBotSeat, kind, setKind, openVotes, setOpenVotes }: BodyProps): JSX.Element {
   const { t } = useTranslation(PRACTICE_NS);
   const seatsBySeat = useMemo(() => new Map(trace.seats.map((s) => [s.seat, s])), [trace.seats]);
   const bots = trace.seats.filter((s) => s.isBot);
@@ -293,7 +288,7 @@ function ReviewBody({ trace, room, currentPlayerId, hideHistoryNote, botSeat, se
           <h3 className="sticky top-0 z-10 bg-black/90 py-1 text-sm font-bold text-amber-200 border-b border-zinc-800">{section.title}</h3>
           {section.blocks.map((block) => {
             const blockKey = `${section.key}-${block.key}`;
-            const collapsed = block.isVotes && botSeat === null && !entryActions && !openVotes[blockKey];
+            const collapsed = block.isVotes && botSeat === null && !openVotes[blockKey];
             const yes = block.entries.filter((e) => e.detail.vote === true).map((e) => e.botSeat);
             const no = block.entries.filter((e) => e.detail.vote === false).map((e) => e.botSeat);
             return (
@@ -319,7 +314,7 @@ function ReviewBody({ trace, room, currentPlayerId, hideHistoryNote, botSeat, se
                   <p className="text-[11px] font-semibold text-zinc-400">{block.title}</p>
                 )}
                 {!collapsed && block.entries.map((e) => (
-                  <EntryCard key={e.id} entry={e} trace={trace} seat={seatsBySeat.get(e.botSeat)} actions={entryActions} />
+                  <EntryCard key={e.id} entry={e} trace={trace} seat={seatsBySeat.get(e.botSeat)} />
                 ))}
               </div>
             );
@@ -377,11 +372,10 @@ function SeatChip({ seat, isMe }: { seat: PracticeSeatInfo; isMe: boolean }): JS
   );
 }
 
-function EntryCard({ entry, trace, seat, actions }: {
+function EntryCard({ entry, trace, seat }: {
   entry: PracticeTraceEntry;
   trace: PracticeTracePayload;
   seat?: PracticeSeatInfo;
-  actions?: (entry: PracticeTraceEntry) => JSX.Element;
 }): JSX.Element {
   const { t } = useTranslation(PRACTICE_NS);
   const flagged = usePracticeStore((s) => Boolean(s.flagged[`${trace.roomId}:${entry.id}`]));
@@ -428,8 +422,6 @@ function EntryCard({ entry, trace, seat, actions }: {
         )}
       </header>
       <PracticeEntryReason entry={entry} />
-      {actions ? actions(entry) : (
-      <>
       <div className="flex flex-wrap items-center gap-2 pt-0.5">
         {flagged ? (
           <span className="inline-flex items-center gap-1 text-[11px] text-emerald-300"><Check size={12} />{t('flagged')}</span>
@@ -474,8 +466,6 @@ function EntryCard({ entry, trace, seat, actions }: {
         ) : (
           <p className="pt-1 text-[11px] text-amber-300/90">{trace.flagUnavailableReason ?? t('flagUnavailable')}</p>
         )
-      )}
-      </>
       )}
     </article>
   );

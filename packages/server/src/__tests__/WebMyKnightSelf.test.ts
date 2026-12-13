@@ -2,12 +2,18 @@
  * 「讓我的 AI 打 10 局」網站端的純函式（web/src/utils/myKnightSelf.ts）：按鈕文字、停用時的說明（還有哪幾局沒按「這局看完了」）、
  * 進度、列表順序；座位寫 N家、第 10 位 0家。
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   actionReady,
   branchLabel,
   branchOutcomeText,
-  compareAfterFork,
+  allReasonsOpen,
+  defaultSelfGameId,
+  knightEntries,
+  toggleAllReasons,
+  toggleReason,
   gameReviewText,
   initialActionFor,
   lineTree,
@@ -23,9 +29,12 @@ import {
   seatZh,
   selfGamesHint,
   sortSelfGames,
+  stepWhereT,
 } from '../../../web/src/utils/myKnightSelf';
 import type { MyKnightBranchView, MyKnightLineView, MyKnightSelfGameSummary, MyKnightSelfStatus, OwnCompareItem } from '../../../web/src/services/myKnight';
-import type { PracticeTraceEntry } from '../../../web/src/services/practice';
+import type { PracticeTraceEntry, PracticeTracePayload } from '../../../web/src/services/practice';
+import { scoresheetRoom } from '../../../web/src/utils/practiceScoresheet';
+import { formatPracticeReplayText } from '../../../web/src/utils/practiceReplayText';
 
 const base: MyKnightSelfStatus = {
   eligible: true, trained: true, knightName: 'AI騎士_ED', batchSize: 10, keep: 20, state: 'idle',
@@ -135,17 +144,65 @@ describe('我的 AI 打 10 局：樹狀 if 世界線（網站）', () => {
     expect(branchLabel(bs[0], [entry({})])).toBe('分支 1：第 1 回合第 4 次派隊 派隊 1、4、9家 → 派隊 4、7、8家');
   });
 
-  it('分歧之後並排：從分歧那一回合起的任務結果與勝負', () => {
-    const parent = line('good', [['success', 0], ['fail', 1], ['success', 0], ['success', 0]]);
-    const forked = line('evil', [['success', 0], ['fail', 2], ['fail', 1], ['success', 0], ['fail', 1]]);
-    const c = compareAfterFork(parent, forked, 2);
-    expect(c.rows).toEqual([
-      { round: 2, parent: '失敗（1 張）', branch: '失敗（2 張）' },
-      { round: 3, parent: '成功', branch: '失敗（1 張）' },
-      { round: 4, parent: '成功', branch: '成功' },
-      { round: 5, parent: '—', branch: '失敗（1 張）' },
-    ]);
-    expect(c.winner).toEqual({ parent: '好人贏', branch: '壞人贏' });
+  it('回饋只列自己的 AI 的動作', () => {
+    const es = [entry({ id: 1, botSeat: 3 }), entry({ id: 2, botSeat: 10 }), entry({ id: 3, botSeat: 3 })];
+    expect(knightEntries(es, 3).map((e) => e.id)).toEqual([1, 3]);
+    expect(knightEntries(es, 5)).toEqual([]);
+  });
+
+  it('理由：預設收起；逐條點開／收起；全部展開／收起', () => {
+    const ids = [1, 2, 3];
+    let open: ReadonlySet<number> = new Set<number>();
+    expect(allReasonsOpen(open, ids)).toBe(false);
+    open = toggleReason(open, 2);
+    expect([...open]).toEqual([2]);
+    expect(allReasonsOpen(open, ids)).toBe(false);
+    open = toggleAllReasons(open, ids);
+    expect([...open].sort()).toEqual([1, 2, 3]);
+    expect(allReasonsOpen(open, ids)).toBe(true);
+    open = toggleReason(open, 1);
+    expect(allReasonsOpen(open, ids)).toBe(false);
+    open = toggleAllReasons(toggleAllReasons(open, ids), ids);
+    expect(open.size).toBe(0);
+    expect(allReasonsOpen(new Set(), [])).toBe(false);
+  });
+
+  it('預設先看還沒按「看完了」的第一局，都看完了看第一局', () => {
+    const gs = [game(1, 2000), game(2, 2000), game(3, 2000)];
+    expect(defaultSelfGameId(gs, new Set([gs[1].gameId, gs[2].gameId]))).toBe(gs[1].gameId);
+    expect(defaultSelfGameId(gs, new Set())).toBe(gs[0].gameId);
+    expect(defaultSelfGameId([], new Set())).toBeNull();
+  });
+});
+
+describe('我的 AI 打的局：牌譜圖表／文字牌譜用的房間', () => {
+  const ROLES = ['merlin', 'percival', 'loyal', 'loyal', 'assassin', 'loyal', 'morgana', 'loyal', 'oberon', 'mordred'] as const;
+  const trace = (assassinTargetSeat?: number): PracticeTracePayload => ({
+    roomId: 'MYKNIGHT-1', ownerId: 's3', winner: 'good', canFlag: false, flagsLeft: 0, flaggedEntryIds: [], entries: [], humanSeat: 3, endedAt: 1,
+    seats: ROLES.map((role, i) => ({
+      seat: i + 1, playerId: `s${i + 1}`, name: `AI騎士_百科_${i + 1}`, role, team: ['assassin', 'morgana', 'oberon', 'mordred'].includes(role) ? 'evil' : 'good', isBot: true,
+    })),
+    scoresheet: {
+      voteHistory: [], ladyOfTheLakeHistory: [],
+      questHistory: [1, 2, 3].map((round) => ({ round, team: ['s1', 's2'], result: 'success' as const, failCount: 0 })),
+      ...(assassinTargetSeat ? { assassinTargetSeat } : {}),
+    },
+  });
+
+  it('刺殺對象（座位）→ assassinTargetId；文字牌譜寫出被刺的座位；分支刺別人就寫別人', () => {
+    const root = scoresheetRoom(trace(2));
+    expect(root?.room.assassinTargetId).toBe('s2');
+    expect(root?.me.id).toBe('s3');
+    expect(formatPracticeReplayText(root!.room)).toContain('刺殺對象: 2');
+    const branch = scoresheetRoom(trace(10));
+    expect(branch?.room.assassinTargetId).toBe('s10');
+    expect(formatPracticeReplayText(branch!.room)).toContain('刺殺對象: 0');
+  });
+
+  it('沒有刺殺：沒有 assassinTargetId，文字牌譜寫「無」', () => {
+    const r = scoresheetRoom(trace());
+    expect(r?.room.assassinTargetId).toBeUndefined();
+    expect(formatPracticeReplayText(r!.room)).toContain('刺殺對象: 無');
   });
 });
 
@@ -172,5 +229,41 @@ describe('本人練習局對照（網站）', () => {
     expect(ownMarkText({ verdict: 'ai_right', at: 1 })).toBe('AI 說得對');
     expect(ownMarkText({ verdict: 'me_right', note: '5 家很可疑', at: 1 })).toBe('我是對的：5 家很可疑');
     expect(whenZh(Date.UTC(2026, 11, 9, 6, 5))).toContain('14:05');
+  });
+});
+
+describe('回饋清單「這一步在哪」走練習頁翻譯', () => {
+  // 用 practice.ts 裡真正的 en／zh-TW 字串當翻譯表（簡單 {{x}} 代入），確認英文介面不出中文。
+  const src = readFileSync(resolve(__dirname, '../../../web/src/i18n/practice.ts'), 'utf8');
+  const enStart = src.indexOf('const en');
+  const table = (block: string): Record<string, string> => {
+    const out: Record<string, string> = {};
+    for (const k of ['round', 'attempt', 'assassination']) {
+      const m = block.match(new RegExp(`\\n  ${k}: '([^']+)'`));
+      if (m) out[k] = m[1];
+    }
+    return out;
+  };
+  const tFor = (dict: Record<string, string>) => (key: string, opts?: Record<string, unknown>): string =>
+    (dict[key] ?? key).replace(/\{\{(\w+)\}\}/g, (_, n: string) => String(opts?.[n] ?? ''));
+  const en = tFor(table(src.slice(enStart)));
+  const zh = tFor(table(src.slice(0, enStart)));
+  const cjk = /[㐀-鿿]/;
+
+  it('英文：派隊／投票／任務／湖中／刺殺都沒有中文', () => {
+    const kinds = ['team_propose', 'team_vote', 'quest_card', 'lake_target', 'lake_declare', 'assassinate'] as const;
+    for (const kind of kinds) {
+      const text = stepWhereT({ kind, round: 2, attempt: 3 }, en);
+      expect(text).not.toMatch(cjk);
+    }
+    expect(stepWhereT({ kind: 'team_vote', round: 2, attempt: 3 }, en)).toBe('Round 2 Proposal 3');
+    expect(stepWhereT({ kind: 'quest_card', round: 4, attempt: 1 }, en)).toBe('Round 4');
+    expect(stepWhereT({ kind: 'assassinate', round: 5, attempt: 1 }, en)).toBe('Assassination');
+  });
+
+  it('中文照常', () => {
+    expect(stepWhereT({ kind: 'team_propose', round: 1, attempt: 2 }, zh)).toBe('第 1 回合 第 2 次派隊');
+    expect(stepWhereT({ kind: 'lake_target', round: 3, attempt: 1 }, zh)).toBe('第 3 回合');
+    expect(stepWhereT({ kind: 'assassinate', round: 5, attempt: 1 }, zh)).toBe('刺殺');
   });
 });

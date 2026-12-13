@@ -9,7 +9,6 @@ import { seatText } from '../../utils/seatDisplay';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, ChevronRight, ClipboardList, Loader2, RefreshCw } from 'lucide-react';
-import type { Player, Room } from '@avalon/shared';
 import '../../i18n/practice';
 import { PRACTICE_NS } from '../../i18n/practice';
 import { usePracticeStore } from '../../store/practiceStore';
@@ -26,6 +25,7 @@ import { practiceRecordGame } from '../../utils/practiceReplayText';
 import { seatChar } from '../../utils/recordAdapters';
 import HelpLink from '../HelpLink';
 import { HistoryNote, PracticeReviewBody } from './PracticeReviewPanel';
+import { scoresheetRoom } from '../../utils/practiceScoresheet';
 
 /** 台北時間「11/30 14:05」。 */
 function when(ms: number): string {
@@ -36,53 +36,6 @@ function when(ms: number): string {
   } catch {
     return new Date(ms).toISOString().slice(5, 16).replace('T', ' ');
   }
-}
-
-/** 存下來的一局 → 派票紀錄表用的房間（座位 id 是 `s1`…`s10`）。我的騎士頁「我的 AI 打的局」也用。 */
-export function scoresheetRoom(trace: PracticeTracePayload): { room: Room; me: Player } | null {
-  const sheet = trace.scoresheet;
-  if (!sheet) return null;
-  const at = trace.endedAt ?? 0;
-  const players: Record<string, Player> = {};
-  for (const s of [...trace.seats].sort((a, b) => a.seat - b.seat)) {
-    players[s.playerId] = {
-      id: s.playerId,
-      name: s.isBot ? s.name : '你',
-      role: s.role,
-      team: s.team,
-      status: 'active',
-      isBot: s.isBot,
-      createdAt: at,
-    } as Player;
-  }
-  const meId = trace.ownerId && players[trace.ownerId] ? trace.ownerId : `s${trace.humanSeat ?? 0}`;
-  const room = {
-    id: trace.roomId,
-    name: '',
-    host: meId,
-    state: 'ended',
-    players,
-    maxPlayers: 10,
-    currentRound: Math.max(1, ...sheet.questHistory.map((q) => q.round)),
-    maxRounds: 5,
-    votes: {},
-    questTeam: [],
-    questResults: sheet.questHistory.map((q) => q.result),
-    failCount: 0,
-    evilWins: trace.winner === 'evil' ? true : trace.winner === 'good' ? false : null,
-    leaderIndex: 0,
-    voteHistory: sheet.voteHistory,
-    questHistory: sheet.questHistory,
-    questVotedCount: 0,
-    roleOptions: { percival: true, morgana: true, oberon: true, mordred: true, ladyOfTheLake: true },
-    readyPlayerIds: [],
-    ladyOfTheLakeEnabled: true,
-    ladyOfTheLakeHistory: sheet.ladyOfTheLakeHistory,
-    createdAt: at,
-    updatedAt: at,
-  } as unknown as Room;
-  const me = players[meId] ?? Object.values(players)[0];
-  return me ? { room, me } : null;
 }
 
 interface Props {
