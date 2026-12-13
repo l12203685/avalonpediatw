@@ -39,6 +39,7 @@ import {
   myKnightChangedCount,
   myKnightLineById,
   myKnightLineOf,
+  myKnightLineReviewKeys,
   myKnightReviewKeys,
   myKnightUnviewedLines,
   type MyKnightActionLogItem,
@@ -743,7 +744,7 @@ function parseBranch(raw: unknown): number | null {
 /**
  * 改騎士的一步（每一步預設就是「像我」，不用點）：`id` = 玩家騎士那一步的 entry id；`branch` = 在哪條世界線上（沒有 = 根局）。
  * `verdict: 'unlike'`（必附 `note` = 我會怎麼做）→ 記下來、寫一列「練習回報」（根局 source = myKnightSelf、分支 = ifWorld；
- * 寫不了也不擋，`reportSaved` = false）；可以再改（後面的蓋前面的）。`verdict: 'like'` = 撤回、回到預設的「像我」。
+ * 寫不了也不擋，`reportSaved` = false）；可以再改（後面的蓋前面的）。`verdict: 'like'` = 撤回、存成「像我」（explicit；不寫回報）。
  * 另外給 `action`（我會改成的動作）→ 開一條樹狀 if 世界線：從這一步換成這個動作接著打完（見 `MyKnightBranchOutcome`）。
  */
 export async function reviewMyKnightSelf(
@@ -795,7 +796,8 @@ export async function reviewMyKnightSelf(
     if (i >= 0) branchReserved.splice(i, 1);
   };
   const reviewAndQueue = async (): Promise<MyKnightReviewResult> => {
-    const mark: SelfReviewMark | null = verdict === 'unlike' ? { verdict, note, at: (deps.now ?? Date.now)() } : null;
+    const at = (deps.now ?? Date.now)();
+    const mark: SelfReviewMark = verdict === 'unlike' ? { verdict, note, at } : { verdict: 'like', at };
     let changed = 0;
     const updated = await history.update(gameId, (r) => {
       const info = r.myKnight;
@@ -804,14 +806,13 @@ export async function reviewMyKnightSelf(
       if (!target) return;
       const k = `e${id}`;
       const next = { ...target.reviews };
-      if (mark) next[k] = mark;
-      else delete next[k];
+      next[k] = mark;
       target.reviews = next;
       changed = myKnightChangedCount(r);
     });
     if (!updated) return { ok: false, code: 'not_found', error: '找不到這一局' };
     let reportSaved: boolean | null = null;
-    if (mark) {
+    if (mark.verdict === 'unlike') {
       const sink = myKnightReportSink(deps);
       if (!sink) reportSaved = false;
       else {
@@ -866,12 +867,13 @@ export function myKnightBranchStatus(uid: string, gameId: string): {
 }
 
 export type MyKnightViewedResult =
-  | { ok: true; line: string; viewedAt: number; unviewed: number }
+  | { ok: true; line: string; viewedAt: number; unviewed: number; reviews: Record<string, SelfReviewMark>; implicitLikes: number }
   | { ok: false; code: 'not_found' | 'invalid' | 'unavailable'; error: string };
 
 /**
  * 「這局看完了」：一局（`branch` 沒給 = 根局；分支要打完才能按）按一次。按過就算，重按不改時間。
- * 回傳這局還沒看完的世界線數。
+ * 站長 2026-12-13「其他沒特別回饋的就視為動作相同」：這條世界線上你的 AI騎士 每一步，沒有回饋的都補存「像我」（`implicit: true`）。
+ * 回傳這局還沒看完的世界線數、這條線存好的回饋（`reviews`）、這次補了幾步（`implicitLikes`）。
  */
 export async function markMyKnightSelfViewed(
   uid: string,
@@ -893,17 +895,27 @@ export async function markMyKnightSelfViewed(
   const now = (deps.now ?? Date.now)();
   let viewedAt = now;
   let unviewed = 0;
+  let reviews: Record<string, SelfReviewMark> = {};
+  let implicitLikes = 0;
   const updated = await history.update(gameId, (r) => {
     const info = r.myKnight;
     if (!info) return;
     const target = branch > 0 ? info.branches?.find((b) => b.id === branch) : info;
     if (!target) return;
+    const next = { ...target.reviews };
+    for (const k of myKnightLineReviewKeys(r, branch)) {
+      if (next[k]) continue;
+      next[k] = { verdict: 'like', at: now, implicit: true };
+      implicitLikes++;
+    }
+    target.reviews = next;
+    reviews = next;
     target.viewedAt = target.viewedAt ?? now;
     viewedAt = target.viewedAt;
     unviewed = myKnightUnviewedLines(r).length + branchJobsOf(uid, gameId).length;
   });
   if (!updated) return { ok: false, code: 'not_found', error: '找不到這一局' };
-  return { ok: true, line: branch > 0 ? `b${branch}` : 'root', viewedAt, unviewed };
+  return { ok: true, line: branch > 0 ? `b${branch}` : 'root', viewedAt, unviewed, reviews, implicitLikes };
 }
 
 /** 「我不會這樣」→ 練習回報的一列（根局 source = myKnightSelf；分支 = ifWorld）。 */

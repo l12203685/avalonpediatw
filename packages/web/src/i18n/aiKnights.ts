@@ -54,7 +54,9 @@ const zhTW = {
   self: {
     chart: '牌譜圖表',
     text: '文字牌譜',
-    feedback: '回饋（像不像我）',
+    focus: '先看這裡',
+    rowToggle: '理由／改',
+    sameHint: '點文字紀錄旁的按鈕看理由、改；沒改的，按「這局看完了」就算像你。',
     reasonsShow: '展開理由',
     reasonsHide: '收起理由',
     reason: '理由',
@@ -115,7 +117,9 @@ const en: typeof zhTW = {
   self: {
     chart: 'Record chart',
     text: 'Text record',
-    feedback: 'Feedback (like me?)',
+    focus: 'Look here first',
+    rowToggle: 'Reason / change',
+    sameHint: 'Tap the button beside a record line for the reason or to change it; anything unchanged counts as like you when you mark the game viewed.',
     reasonsShow: 'Show reasons',
     reasonsHide: 'Hide reasons',
     reason: 'Reason',

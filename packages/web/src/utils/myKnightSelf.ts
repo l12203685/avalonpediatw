@@ -4,6 +4,8 @@
  */
 import type {
   MyKnightBranchOutcome,
+  MyKnightFocus,
+  MyKnightFocusSpot,
   MyKnightBranchView,
   MyKnightPlayerAction,
   MyKnightSelfGameSummary,
@@ -14,6 +16,7 @@ import type {
   OwnCompareMark,
   OwnCompareNote,
   OwnPracticeListItem,
+  SelfReviewMark,
 } from '../services/myKnight';
 import type { PracticeTraceEntry } from '../services/practice';
 
@@ -33,10 +36,66 @@ export function seatZh(seat: number): string {
   return `${seat === 10 ? '0' : String(seat)}家`;
 }
 
-/** 列表順序：新的一批在前，同一批照第幾局。 */
+/**
+ * 先看的局面排第幾（越小越前）：2-5＋湖 → 兩紅後 3-5 → 一藍一紅、第三局紅、第二次湖後第四輪派隊（站長 2026-12-13）；
+ * 同一種裡你的 AI 在那幾列有動作的先。不是這些局面 = 最後。
+ */
+export function focusRank(focus: MyKnightFocus | undefined): number {
+  return focus ? focus.tier * 2 - (focus.mine ? 1 : 0) : 99;
+}
+
+/** 列表順序：新的一批在前；同一批裡先看的局面在前（focusRank），再照第幾局。 */
 export function sortSelfGames(games: readonly MyKnightSelfGameSummary[]): MyKnightSelfGameSummary[] {
   return [...games].sort((a, b) => (b.myKnight?.batchStartedAt ?? 0) - (a.myKnight?.batchStartedAt ?? 0)
+    || focusRank(a.myKnight?.focus) - focusRank(b.myKnight?.focus)
     || (a.myKnight?.index ?? 0) - (b.myKnight?.index ?? 0));
+}
+
+/** 「先看這裡」那一列的名字：派隊 R-A、湖 = 湖中（第幾輪後）。 */
+export function focusSpotText(s: MyKnightFocusSpot): string {
+  return s.kind === 'proposal' ? `${s.round}-${s.attempt}` : `${s.round}湖`;
+}
+
+/** 列表上的「先看」：「2-5、2湖」。 */
+export function focusText(focus: MyKnightFocus | undefined): string | null {
+  return focus && focus.spots.length > 0 ? focus.spots.map(focusSpotText).join('、') : null;
+}
+
+/** 「先看這裡」的列 → 牌譜圖的列鍵（RecordSheet recordRowKey：派隊 p{輪}-{次}、湖 l{輪}）。 */
+export function focusRowKey(s: MyKnightFocusSpot): string {
+  return s.kind === 'proposal' ? `p${s.round}-${s.attempt}` : `l${s.round}`;
+}
+
+/**
+ * 騎士的一步在牌譜圖哪一列：派隊、投票 → 那一次派隊；任務牌 → 那一輪任務；湖 → 那一輪任務後的湖。刺殺沒有列（null，放在圖下面）。
+ */
+export function entryRowKey(e: Pick<PracticeTraceEntry, 'kind' | 'round' | 'attempt'>): string | null {
+  if (e.kind === 'team_propose' || e.kind === 'team_vote') return `p${e.round}-${e.attempt}`;
+  if (e.kind === 'quest_card') return `m${e.round}`;
+  if (e.kind === 'lake_target' || e.kind === 'lake_declare') return `l${e.round}`;
+  return null;
+}
+
+/** 騎士的步照列分組；`rows` = 牌譜圖上有的列鍵，對不到列的放 `others`。 */
+export function entriesByRow(entries: readonly PracticeTraceEntry[], rows: ReadonlySet<string>): { byRow: Map<string, PracticeTraceEntry[]>; others: PracticeTraceEntry[] } {
+  const byRow = new Map<string, PracticeTraceEntry[]>();
+  const others: PracticeTraceEntry[] = [];
+  for (const e of entries) {
+    const key = entryRowKey(e);
+    if (key && rows.has(key)) byRow.set(key, [...(byRow.get(key) ?? []), e]);
+    else others.push(e);
+  }
+  return { byRow, others };
+}
+
+/** 改過的步（「我不會這樣」）；「像我」（explicit／implicit）跟沒有回饋一樣。 */
+export function isUnlike(m: SelfReviewMark | null | undefined): m is Extract<SelfReviewMark, { verdict: 'unlike' }> {
+  return m?.verdict === 'unlike';
+}
+
+/** 一條線改過幾步（只算「我不會這樣」）。 */
+export function unlikeCount(reviews: Readonly<Record<string, SelfReviewMark>>): number {
+  return Object.values(reviews).filter(isUnlike).length;
 }
 
 /** 按鈕下面那一行：為什麼不能按、或現在在做什麼。null = 可以按。 */
@@ -217,8 +276,8 @@ export function knightEntries(entries: readonly PracticeTraceEntry[], knightSeat
   return entries.filter((e) => e.botSeat === knightSeat);
 }
 
-/** 單條理由展開／收起。 */
-export function toggleReason(open: ReadonlySet<number>, id: number): Set<number> {
+/** 單條理由（或一列）展開／收起。 */
+export function toggleReason<T>(open: ReadonlySet<T>, id: T): Set<T> {
   const next = new Set(open);
   if (next.has(id)) next.delete(id);
   else next.add(id);
@@ -226,16 +285,16 @@ export function toggleReason(open: ReadonlySet<number>, id: number): Set<number>
 }
 
 /** 理由是不是全部展開（沒有動作時算沒展開）。 */
-export function allReasonsOpen(open: ReadonlySet<number>, ids: readonly number[]): boolean {
+export function allReasonsOpen<T>(open: ReadonlySet<T>, ids: readonly T[]): boolean {
   return ids.length > 0 && ids.every((id) => open.has(id));
 }
 
 /** 「全部展開／收起」：全開著就全收，不然全開。 */
-export function toggleAllReasons(open: ReadonlySet<number>, ids: readonly number[]): Set<number> {
+export function toggleAllReasons<T>(open: ReadonlySet<T>, ids: readonly T[]): Set<T> {
   return allReasonsOpen(open, ids) ? new Set() : new Set(ids);
 }
 
-/** 預設先看哪一局：還沒按「這局看完了」的第一局，都看完了就第一局。 */
+/** 預設先看哪一局（清單已照 sortSelfGames 排，先看的局面在前）：還沒按「這局看完了」的第一局，都看完了就第一局。 */
 export function defaultSelfGameId(games: readonly MyKnightSelfGameSummary[], pendingIds: ReadonlySet<string>): string | null {
   return (games.find((g) => pendingIds.has(g.gameId)) ?? games[0])?.gameId ?? null;
 }

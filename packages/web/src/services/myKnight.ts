@@ -438,11 +438,22 @@ export function buildExternalAiPrompt(params: {
 
 // ── 讓我的 AI 打 10 局（伺服器 services/myKnightSelfGames.ts） ─────────────
 
-/** 玩家改了騎士的一步（每一步預設就是「像我」，只有按「改」的步才有這筆）。 */
-export interface SelfReviewMark {
-  verdict: 'unlike';
-  note: string;
-  at: number;
+/**
+ * 玩家對騎士一步的回饋：`unlike` = 按「改」寫的「我不會這樣」；`like` = 像我（撤回改動時存；按「這局看完了」時沒回饋的步補存 `implicit`）。
+ * 沒有這筆的步一樣當「像我」。
+ */
+export type SelfReviewMark =
+  | { verdict: 'unlike'; note: string; at: number }
+  | { verdict: 'like'; at: number; implicit?: true };
+
+/** 先看這局的哪一列（伺服器 practice/myKnightFocus.ts）：派隊 = 第 round 輪第 attempt 次；湖 = 第 round 輪任務後的湖。 */
+export type MyKnightFocusSpot = { kind: 'proposal'; round: number; attempt: number } | { kind: 'lake'; round: number };
+
+/** 先看的局面：tier 1 = 2-5＋湖、2 = 兩紅後 3-5、3 = 一藍一紅後第三局紅＋第二次湖後第四輪派隊；mine = 你的 AI 在這些列有動作。 */
+export interface MyKnightFocus {
+  tier: 1 | 2 | 3;
+  spots: MyKnightFocusSpot[];
+  mine: boolean;
 }
 
 /** 玩家改的動作（座位 1–10；跟伺服器的完整動作紀錄同一種寫法）。 */
@@ -502,6 +513,7 @@ export interface MyKnightSelfGameSummary extends PracticeGameSummary {
     lines: number;
     unviewed: number;
     changed: number;
+    focus?: MyKnightFocus;
   };
 }
 
@@ -547,8 +559,10 @@ export interface MyKnightSelfGameView {
     branchJobs: Array<{ parent: number; fromEntryId: number; state: 'queued' | 'running' }>;
     /** 上一個分支沒打成的原因。 */
     branchNote?: 'invalid' | 'memory' | 'error' | 'limit';
-    /** 改過的步（沒有的步 = 預設「像我」）。 */
+    /** 回饋（沒有的步 = 預設「像我」）。 */
     reviews: Record<string, SelfReviewMark>;
+    /** 根局先看哪幾列。 */
+    focus?: MyKnightFocus;
     /** 「這局看完了」的時間。 */
     viewedAt?: number;
     /** 這局還沒看完的世界線數（根局＋分支）。 */
@@ -559,7 +573,7 @@ export interface MyKnightSelfGameView {
 export interface MyKnightReviewResponse {
   ok: true;
   key: string;
-  /** null = 撤回，回到預設的「像我」。 */
+  /** 撤回 = `{ verdict: 'like' }`（舊伺服器回 null）。 */
   mark: SelfReviewMark | null;
   changed: number;
   /** null = 撤回不寫回報；false = 練習回報目前寫不了（改動照樣存了）。 */
@@ -573,6 +587,9 @@ export interface MyKnightViewedResponse {
   line: string;
   viewedAt: number;
   unviewed: number;
+  /** 這條世界線存好的回饋（沒回饋的步都補成「像我」）。 */
+  reviews?: Record<string, SelfReviewMark>;
+  implicitLikes?: number;
 }
 
 export function fetchMyKnightSelfStatus(token: string): Promise<MyKnightSelfStatus> {

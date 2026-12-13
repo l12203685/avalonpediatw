@@ -11,7 +11,14 @@ import {
   branchOutcomeText,
   allReasonsOpen,
   defaultSelfGameId,
+  entriesByRow,
+  entryRowKey,
+  focusRank,
+  focusRowKey,
+  focusText,
+  isUnlike,
   knightEntries,
+  unlikeCount,
   toggleAllReasons,
   toggleReason,
   gameReviewText,
@@ -93,6 +100,26 @@ describe('我的 AI 打 10 局：網站文字', () => {
     expect(gameReviewText(game(1, 1, 0, 2))).toBe('已看完（改了 2 步）');
   });
 
+  it('先看的局面排前面：同一批裡 2-5＋湖 → 兩紅後 3-5 → 一藍一紅後第三局紅；同一種你的 AI 有動作的先；新的一批還是在前', () => {
+    const withFocus = (g: MyKnightSelfGameSummary, tier?: 1 | 2 | 3, mine = false): MyKnightSelfGameSummary => (tier
+      ? { ...g, myKnight: { ...g.myKnight!, focus: { tier, mine, spots: [{ kind: 'proposal', round: tier + 1, attempt: 5 }] } } }
+      : g);
+    const sorted = sortSelfGames([
+      withFocus(game(1, 200)),
+      withFocus(game(2, 200), 3),
+      withFocus(game(3, 200), 2),
+      withFocus(game(4, 200), 1),
+      withFocus(game(5, 200), 2, true),
+      withFocus(game(1, 100), 1, true),
+    ]);
+    expect(sorted.map((g) => `${g.myKnight!.batchStartedAt}-${g.myKnight!.index}`)).toEqual(['200-4', '200-5', '200-3', '200-2', '200-1', '100-1']);
+    expect(focusRank(undefined)).toBeGreaterThan(focusRank({ tier: 3, mine: false, spots: [] }));
+    // 預設打開的局 = 排第一個還沒看完的（先看的局面）。
+    expect(defaultSelfGameId(sorted, new Set(sorted.map((g) => g.gameId)))).toBe(sorted[0].gameId);
+    expect(focusText({ tier: 1, mine: false, spots: [{ kind: 'proposal', round: 2, attempt: 5 }, { kind: 'lake', round: 2 }] })).toBe('2-5、2湖');
+    expect(focusText(undefined)).toBeNull();
+  });
+
   it('還有 if 世界線在打：按鈕說明先講這個', () => {
     expect(selfGamesHint({ ...base, canStart: false, branchesRunning: 2 })).toContain('if 世界線還在打（2 條）');
   });
@@ -165,6 +192,34 @@ describe('我的 AI 打 10 局：樹狀 if 世界線（網站）', () => {
     open = toggleAllReasons(toggleAllReasons(open, ids), ids);
     expect(open.size).toBe(0);
     expect(allReasonsOpen(new Set(), [])).toBe(false);
+  });
+
+  it('文字紀錄旁的回饋：騎士的步對到牌譜圖的列（派隊／投票 → 那次派隊、任務牌 → 任務列、湖 → 湖列），刺殺放圖下面', () => {
+    expect(entryRowKey({ kind: 'team_vote', round: 2, attempt: 5 })).toBe('p2-5');
+    expect(entryRowKey({ kind: 'team_propose', round: 1, attempt: 1 })).toBe('p1-1');
+    expect(entryRowKey({ kind: 'quest_card', round: 3, attempt: 0 })).toBe('m3');
+    expect(entryRowKey({ kind: 'lake_declare', round: 2, attempt: 0 })).toBe('l2');
+    expect(entryRowKey({ kind: 'assassinate', round: 5, attempt: 0 })).toBeNull();
+    expect(focusRowKey({ kind: 'lake', round: 3 })).toBe('l3');
+    expect(focusRowKey({ kind: 'proposal', round: 3, attempt: 5 })).toBe('p3-5');
+    const es = [
+      entry({ id: 1, kind: 'team_vote', round: 2, attempt: 5 }),
+      entry({ id: 2, kind: 'team_propose', round: 2, attempt: 5 }),
+      entry({ id: 3, kind: 'lake_target', round: 2, attempt: 0 }),
+      entry({ id: 4, kind: 'assassinate', round: 5, attempt: 0 }),
+      entry({ id: 5, kind: 'team_vote', round: 4, attempt: 1 }),
+    ];
+    const { byRow, others } = entriesByRow(es, new Set(['p2-5', 'l2']));
+    expect(byRow.get('p2-5')!.map((e) => e.id)).toEqual([1, 2]);
+    expect(byRow.get('l2')!.map((e) => e.id)).toEqual([3]);
+    expect(others.map((e) => e.id)).toEqual([4, 5]);
+  });
+
+  it('「像我」（explicit／implicit）不算改過的步', () => {
+    expect(isUnlike({ verdict: 'unlike', note: 'x', at: 1 })).toBe(true);
+    expect(isUnlike({ verdict: 'like', at: 1, implicit: true })).toBe(false);
+    expect(isUnlike(undefined)).toBe(false);
+    expect(unlikeCount({ e1: { verdict: 'like', at: 1, implicit: true }, e2: { verdict: 'unlike', note: 'x', at: 1 }, e3: { verdict: 'like', at: 2 } })).toBe(1);
   });
 
   it('預設先看還沒按「看完了」的第一局，都看完了看第一局', () => {

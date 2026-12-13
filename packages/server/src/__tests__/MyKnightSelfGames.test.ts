@@ -14,6 +14,7 @@ import {
   isMyKnightSelfRecord,
   MY_KNIGHT_SELF_KEEP,
   MY_KNIGHT_SELF_SOURCE,
+  myKnightChangedCount,
   myKnightReviewKeys,
   myKnightUnviewedLines,
   PracticeHistoryStore,
@@ -29,7 +30,9 @@ import { MY_KNIGHT_AGENT_ID, MyKnightReplayError, playMyKnightSelfGame, type MyK
 import { createKnightsRouter } from '../routes/knights';
 import {
   gateOf,
+  getMyKnightSelfGame,
   heapLimitPct,
+  markMyKnightSelfViewed,
   MY_KNIGHT_BATCH_SIZE,
   MY_KNIGHT_BG_MAX_WAITS,
   MY_KNIGHT_BG_WAIT_MS,
@@ -790,24 +793,52 @@ describe('權限、改步驟、看完了與回報', () => {
     expect(again.body).toMatchObject({ changed: 1, reportSaved: true });
     expect(sink.rows).toHaveLength(2);
 
-    // 撤回：回到預設的「像我」，不寫回報。
+    // 撤回：存成「像我」（explicit，沒有 implicit），不寫回報、不算改過。
     const revert = await request(app).post(url).set(auth).send({ id: 2, verdict: 'like' });
-    expect(revert.body).toMatchObject({ ok: true, key: 'e2', mark: null, changed: 0, reportSaved: null });
+    expect(revert.body).toMatchObject({ ok: true, key: 'e2', mark: { verdict: 'like' }, changed: 0, reportSaved: null });
+    expect(revert.body.mark.implicit).toBeUndefined();
     expect(sink.rows).toHaveLength(2);
     const mid = await request(app).get(`/api/knights/me/self-games/${gameId}`).set(auth);
-    expect(mid.body.myKnight.reviews).toEqual({});
+    expect(Object.keys(mid.body.myKnight.reviews)).toEqual(['e2']);
 
-    // 這局看完了：一次就好，重按不改時間；改步驟不影響看完。
+    // 這局看完了：一次就好，重按不改時間；改步驟不影響看完。沒回饋的步（e1、e3）補存「像我」（implicit），撤回過的 e2 不動。
     const viewedUrl = `/api/knights/me/self-games/${gameId}/viewed`;
     expect((await request(app).post(viewedUrl).set(auth).send({ branch: 3 })).status).toBe(400);
     const v1 = await request(app).post(viewedUrl).set(auth).send({});
-    expect(v1.body).toMatchObject({ ok: true, line: 'root', unviewed: 0 });
+    expect(v1.body).toMatchObject({ ok: true, line: 'root', unviewed: 0, implicitLikes: 2 });
+    expect(v1.body.reviews).toMatchObject({ e1: { verdict: 'like', implicit: true }, e2: { verdict: 'like' }, e3: { verdict: 'like', implicit: true } });
+    expect(v1.body.reviews.e2.implicit).toBeUndefined();
+    expect(sink.rows).toHaveLength(2);
     const v2 = await request(app).post(viewedUrl).set(auth).send({});
     expect(v2.body.viewedAt).toBe(v1.body.viewedAt);
     await request(app).post(url).set(auth).send({ id: 1, verdict: 'unlike', note: '我會反對' });
     const after = await request(app).get(`/api/knights/me/self-games/${gameId}`).set(auth);
     expect(after.body.myKnight).toMatchObject({ unviewed: 0, viewedAt: v1.body.viewedAt });
     expect(after.body.myKnight.reviews.e1).toMatchObject({ verdict: 'unlike', note: '我會反對' });
+    // 看完之後又改的步：改過的算 1 步，其他兩步照樣是「像我」。
+    const st2 = await request(app).get('/api/knights/me/self-games').set(auth);
+    expect(st2.body.games.find((g: { gameId: string }) => g.gameId === gameId).myKnight.changed).toBe(1);
+  });
+
+  it('沒特別回饋的步，按「這局看完了」就當「像我」（implicit）；改過的步不被蓋掉', async () => {
+    const { deps, app } = setup();
+    await claimAndApprove(app, 'uid-alice', twoPlayerIds()[0]);
+    await startMyKnightSelfBatch('uid-alice', deps);
+    await myKnightSelfIdle();
+    const st = await myKnightSelfStatus('uid-alice', deps);
+    const gameId = st.games[0].gameId;
+    await reviewMyKnightSelf('uid-alice', gameId, { id: 3, verdict: 'unlike', note: '我會贊成' }, deps);
+    const res = await markMyKnightSelfViewed('uid-alice', gameId, {}, deps);
+    expect(res).toMatchObject({ ok: true, implicitLikes: 2 });
+    const rec = await getMyKnightSelfGame('uid-alice', gameId, deps);
+    expect(rec!.myKnight!.reviews).toMatchObject({
+      e1: { verdict: 'like', implicit: true },
+      e2: { verdict: 'like', implicit: true },
+      e3: { verdict: 'unlike', note: '我會贊成' },
+    });
+    expect(myKnightChangedCount(rec!)).toBe(1);
+    // 再按一次：都有回饋了，不再補。
+    expect(await markMyKnightSelfViewed('uid-alice', gameId, {}, deps)).toMatchObject({ ok: true, implicitLikes: 0 });
   });
 
   it('練習回報寫不了：標記照樣存', async () => {
