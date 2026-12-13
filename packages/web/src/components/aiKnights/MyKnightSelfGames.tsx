@@ -524,7 +524,7 @@ function SelfGameDetail({ gameId, refresh, onChanged }: { gameId: string; refres
               return (
                 <li key={`${current.id}-${e.id}`} className="space-y-1 rounded-md border border-zinc-800 bg-zinc-950/60 px-2.5 py-1.5" data-testid="my-knight-self-entry">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-                    <span className="text-zinc-400">{stepWhereT(e, tp)} ·{tp(`kind.${e.kind}`)}</span>
+                    <span className="text-zinc-400">{stepWhereT(e, tp)} · {tp(`kind.${e.kind}`)}</span>
                     <span className="font-semibold text-white">→ {e.action}</span>
                     <button
                       type="button"
