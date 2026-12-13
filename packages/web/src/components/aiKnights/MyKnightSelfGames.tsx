@@ -385,7 +385,9 @@ function SelfGameDetail({ gameId, refresh, onChanged }: { gameId: string; refres
     if (autoFocusedRef.current || focusKeys.size === 0) return;
     autoFocusedRef.current = true;
     const keys = [...focusKeys];
-    setOpenRows(new Set(keys.filter((k) => grouped.byRow.has(k))));
+    const rows = keys.filter((k) => grouped.byRow.has(k));
+    setOpenRows(new Set(rows));
+    setOpenReasons(new Set(rows.flatMap((k) => grouped.byRow.get(k)!.map((e) => e.id))));
     window.requestAnimationFrame?.(() => scrollToRow(keys[0]));
   }, [focusKeys, grouped, scrollToRow]);
 
@@ -417,8 +419,10 @@ function SelfGameDetail({ gameId, refresh, onChanged }: { gameId: string; refres
       writesRef.current++;
       setView((v) => {
         if (!v) return v;
-        if (current.id === 0) return { ...v, myKnight: { ...v.myKnight, viewedAt: res.viewedAt, unviewed: res.unviewed, ...(res.reviews ? { reviews: res.reviews } : {}) } };
-        return { ...v, myKnight: { ...v.myKnight, unviewed: res.unviewed, branches: v.myKnight.branches.map((b) => (b.id === current.id ? { ...b, viewedAt: res.viewedAt, ...(res.reviews ? { reviews: res.reviews } : {}) } : b)) } };
+        // 伺服器只補沒回饋的步；畫面上已經有的（例如送出中剛存的「改」）優先。
+        const merge = (r: Record<string, SelfReviewMark>): Record<string, SelfReviewMark> => (res.reviews ? { ...res.reviews, ...r } : r);
+        if (current.id === 0) return { ...v, myKnight: { ...v.myKnight, viewedAt: res.viewedAt, unviewed: res.unviewed, reviews: merge(v.myKnight.reviews) } };
+        return { ...v, myKnight: { ...v.myKnight, unviewed: res.unviewed, branches: v.myKnight.branches.map((b) => (b.id === current.id ? { ...b, viewedAt: res.viewedAt, reviews: merge(b.reviews) } : b)) } };
       });
       onChanged();
     } catch (err) {
@@ -464,7 +468,21 @@ function SelfGameDetail({ gameId, refresh, onChanged }: { gameId: string; refres
   const viewedLabel = isRoot ? '這局看完了' : '這條看完了';
   const tree = lineTree(info.branches);
   const note = branchNoteText(info.branchNote);
-  const allOpen = allReasonsOpen(openReasons, mineIds);
+  // 全部展開 = 每條理由、每個有動作的列都開著（手動收起一列就不算）。
+  const allOpen = allReasonsOpen(openReasons, mineIds) && [...grouped.byRow.keys()].every((k) => openRows.has(k));
+  // 點開一列 = 那一列的理由一起打開；收起 = 一起收。
+  const toggleRow = (key: string, ids: readonly number[]): void => {
+    const opening = !openRows.has(key);
+    setOpenRows((o) => toggleReason(o, key));
+    setOpenReasons((o) => {
+      const next = new Set(o);
+      for (const id of ids) {
+        if (opening) next.add(id);
+        else next.delete(id);
+      }
+      return next;
+    });
+  };
   const h3 = 'text-xs font-bold text-amber-200';
   const card = (e: PracticeTraceEntry): JSX.Element => (
     <DecisionCard
@@ -496,7 +514,7 @@ function SelfGameDetail({ gameId, refresh, onChanged }: { gameId: string; refres
           {list && (
             <button
               type="button"
-              onClick={() => setOpenRows((o) => toggleReason(o, key))}
+              onClick={() => toggleRow(key, list.map((e) => e.id))}
               aria-expanded={open}
               title={t('self.rowToggle')}
               className={`inline-flex h-4 flex-shrink-0 items-center rounded border px-0.5 ${edited ? 'border-amber-500 bg-amber-950/60 text-amber-200' : 'border-zinc-600 bg-zinc-900 text-zinc-300 hover:bg-zinc-800'}`}
@@ -617,12 +635,13 @@ function SelfGameDetail({ gameId, refresh, onChanged }: { gameId: string; refres
           <p className="text-[11px] text-zinc-500" data-testid="my-knight-self-same-hint">
             {mine.length === 0 ? t('self.noSteps') : t('self.sameHint')}
           </p>
-          {grouped.others.length > 0 && (
-            <div className="space-y-1.5" data-testid="my-knight-self-others">
-              {grouped.others.map(card)}
-            </div>
-          )}
         </section>
+      )}
+      {/* 牌譜圖上沒有列的步（刺殺；牌譜組不出來時是全部）：照樣可以看理由、改 */}
+      {grouped.others.length > 0 && (
+        <div className="space-y-1.5" data-testid="my-knight-self-others">
+          {grouped.others.map(card)}
+        </div>
       )}
 
       {/* 文字牌譜（同牌譜紀錄頁，可複製） */}
