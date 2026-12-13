@@ -7,7 +7,11 @@ import {
   actionReady,
   branchLabel,
   branchOutcomeText,
-  compareAfterFork,
+  allReasonsOpen,
+  defaultSelfGameId,
+  knightEntries,
+  toggleAllReasons,
+  toggleReason,
   gameReviewText,
   initialActionFor,
   lineTree,
@@ -135,17 +139,34 @@ describe('我的 AI 打 10 局：樹狀 if 世界線（網站）', () => {
     expect(branchLabel(bs[0], [entry({})])).toBe('分支 1：第 1 回合第 4 次派隊 派隊 1、4、9家 → 派隊 4、7、8家');
   });
 
-  it('分歧之後並排：從分歧那一回合起的任務結果與勝負', () => {
-    const parent = line('good', [['success', 0], ['fail', 1], ['success', 0], ['success', 0]]);
-    const forked = line('evil', [['success', 0], ['fail', 2], ['fail', 1], ['success', 0], ['fail', 1]]);
-    const c = compareAfterFork(parent, forked, 2);
-    expect(c.rows).toEqual([
-      { round: 2, parent: '失敗（1 張）', branch: '失敗（2 張）' },
-      { round: 3, parent: '成功', branch: '失敗（1 張）' },
-      { round: 4, parent: '成功', branch: '成功' },
-      { round: 5, parent: '—', branch: '失敗（1 張）' },
-    ]);
-    expect(c.winner).toEqual({ parent: '好人贏', branch: '壞人贏' });
+  it('回饋只列自己的 AI 的動作', () => {
+    const es = [entry({ id: 1, botSeat: 3 }), entry({ id: 2, botSeat: 10 }), entry({ id: 3, botSeat: 3 })];
+    expect(knightEntries(es, 3).map((e) => e.id)).toEqual([1, 3]);
+    expect(knightEntries(es, 5)).toEqual([]);
+  });
+
+  it('理由：預設收起；逐條點開／收起；全部展開／收起', () => {
+    const ids = [1, 2, 3];
+    let open: ReadonlySet<number> = new Set<number>();
+    expect(allReasonsOpen(open, ids)).toBe(false);
+    open = toggleReason(open, 2);
+    expect([...open]).toEqual([2]);
+    expect(allReasonsOpen(open, ids)).toBe(false);
+    open = toggleAllReasons(open, ids);
+    expect([...open].sort()).toEqual([1, 2, 3]);
+    expect(allReasonsOpen(open, ids)).toBe(true);
+    open = toggleReason(open, 1);
+    expect(allReasonsOpen(open, ids)).toBe(false);
+    open = toggleAllReasons(toggleAllReasons(open, ids), ids);
+    expect(open.size).toBe(0);
+    expect(allReasonsOpen(new Set(), [])).toBe(false);
+  });
+
+  it('預設先看還沒按「看完了」的第一局，都看完了看第一局', () => {
+    const gs = [game(1, 2000), game(2, 2000), game(3, 2000)];
+    expect(defaultSelfGameId(gs, new Set([gs[1].gameId, gs[2].gameId]))).toBe(gs[1].gameId);
+    expect(defaultSelfGameId(gs, new Set())).toBe(gs[0].gameId);
+    expect(defaultSelfGameId([], new Set())).toBeNull();
   });
 });
 

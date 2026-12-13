@@ -51,6 +51,15 @@ const zhTW = {
     lastError: '上次沒有更新成功，請晚點再試。',
     using: '目前用著 {{games}} 局練習局學到的設定（{{time}}）。',
   },
+  self: {
+    chart: '牌譜圖表',
+    text: '文字牌譜',
+    feedback: '回饋（像不像我）',
+    reasonsShow: '展開理由',
+    reasonsHide: '收起理由',
+    reason: '理由',
+    noSteps: '這條線你的 AI 沒有動作。',
+  },
   join: {
     title: '想做自己的 AI騎士？',
     body: '註冊 GitHub，把這段話貼給你的 AI（ChatGPT、Claude、Gemini 都行），它會帶你做。不用寫程式。',
@@ -102,6 +111,15 @@ const en: typeof zhTW = {
     lastSame: 'Last time ({{time}}), {{games}} games were used: no change.',
     lastError: 'The last update did not finish. Please try again later.',
     using: 'Currently using settings learned from {{games}} practice games ({{time}}).',
+  },
+  self: {
+    chart: 'Record chart',
+    text: 'Text record',
+    feedback: 'Feedback (like me?)',
+    reasonsShow: 'Show reasons',
+    reasonsHide: 'Hide reasons',
+    reason: 'Reason',
+    noSteps: 'Your AI made no moves on this line.',
   },
   join: {
     title: 'Want your own AI Knight?',

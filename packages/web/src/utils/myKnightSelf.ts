@@ -5,7 +5,6 @@
 import type {
   MyKnightBranchOutcome,
   MyKnightBranchView,
-  MyKnightLineView,
   MyKnightPlayerAction,
   MyKnightSelfGameSummary,
   MyKnightSelfGameView,
@@ -199,28 +198,32 @@ export function branchLabel(b: MyKnightBranchView, parentEntries: readonly Pract
   return `分支 ${b.id}：${where} ${e?.action ?? ''} → ${playerActionText(b.playerAction)}`.replace(/\s+/g, ' ').trim();
 }
 
-export interface ForkCompareRow {
-  round: number;
-  parent: string;
-  branch: string;
+/** 回饋只列你的 AI騎士 自己的動作（百科AI 的動作看牌譜圖表／文字牌譜）。 */
+export function knightEntries(entries: readonly PracticeTraceEntry[], knightSeat: number): PracticeTraceEntry[] {
+  return entries.filter((e) => e.botSeat === knightSeat);
 }
 
-/** 分歧之後兩條世界線並排：每一回合的任務結果、最後誰贏。 */
-export function compareAfterFork(parent: MyKnightLineView, branch: MyKnightLineView, forkRound: number): { rows: ForkCompareRow[]; winner: { parent: string; branch: string } } {
-  const questText = (line: MyKnightLineView, round: number): string => {
-    const q = line.questHistory.find((x) => x.round === round);
-    if (!q) return '—';
-    return q.result === 'fail' ? `失敗（${q.failCount} 張）` : '成功';
-  };
-  const rows: ForkCompareRow[] = [];
-  for (let r = forkRound; r <= 5; r++) {
-    const p = questText(parent, r);
-    const b = questText(branch, r);
-    if (p === '—' && b === '—') continue;
-    rows.push({ round: r, parent: p, branch: b });
-  }
-  const win = (w: MyKnightLineView['winner']): string => (w === 'good' ? '好人贏' : w === 'evil' ? '壞人贏' : '沒打完');
-  return { rows, winner: { parent: win(parent.winner), branch: win(branch.winner) } };
+/** 單條理由展開／收起。 */
+export function toggleReason(open: ReadonlySet<number>, id: number): Set<number> {
+  const next = new Set(open);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  return next;
+}
+
+/** 理由是不是全部展開（沒有動作時算沒展開）。 */
+export function allReasonsOpen(open: ReadonlySet<number>, ids: readonly number[]): boolean {
+  return ids.length > 0 && ids.every((id) => open.has(id));
+}
+
+/** 「全部展開／收起」：全開著就全收，不然全開。 */
+export function toggleAllReasons(open: ReadonlySet<number>, ids: readonly number[]): Set<number> {
+  return allReasonsOpen(open, ids) ? new Set() : new Set(ids);
+}
+
+/** 預設先看哪一局：還沒按「這局看完了」的第一局，都看完了就第一局。 */
+export function defaultSelfGameId(games: readonly MyKnightSelfGameSummary[], pendingIds: ReadonlySet<string>): string | null {
+  return (games.find((g) => pendingIds.has(g.gameId)) ?? games[0])?.gameId ?? null;
 }
 
 // ── 本人練習局對照 ───────────────────────────────────────────────
