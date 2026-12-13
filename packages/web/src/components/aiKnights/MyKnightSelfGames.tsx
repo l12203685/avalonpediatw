@@ -526,7 +526,7 @@ function SelfGameDetail({ gameId, refresh, onChanged }: { gameId: string; refres
                   action={e.action}
                   where={stepWhereT(e, tp)}
                   reason={e}
-                  reasonToggle={{ open: openReasons.has(e.id), onToggle: () => setOpenReasons((o) => toggleReason(o, e.id)), label: t('self.reason') }}
+                  reasonToggle={{ open: openReasons.has(e.id), onToggle: () => setOpenReasons((o) => toggleReason(o, e.id)), label: t('self.reason'), testId: 'my-knight-self-reason-toggle', reasonTestId: 'my-knight-self-reason' }}
                 >
                   {actions(e)}
                 </DecisionCard>

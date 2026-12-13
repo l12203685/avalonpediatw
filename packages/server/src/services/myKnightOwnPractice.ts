@@ -148,8 +148,8 @@ export interface OwnCompareView {
   ownCompare: OwnCompareInfo | null;
   job?: { state: 'queued' | 'running'; queuePosition?: number };
   note?: 'invalid' | 'memory' | 'error';
-  /** 這局的座位與派票紀錄：網頁畫全站同一套牌譜圖、文字牌譜。 */
-  sheet: {
+  /** 這局的座位與派票紀錄：網頁畫全站同一套牌譜圖、文字牌譜（紀錄不完整就不給）。 */
+  sheet?: {
     seats: PracticeGameRecord['seats'];
     voteHistory: PracticeGameRecord['voteHistory'];
     questHistory: PracticeGameRecord['questHistory'];
@@ -175,13 +175,17 @@ export async function getOwnCompare(uid: string, gameId: string, deps: MyKnightS
     ownCompare: rec.ownCompare ?? null,
     ...(job ? { job } : {}),
     ...(note ? { note } : {}),
-    sheet: {
-      seats: rec.seats,
-      voteHistory: rec.voteHistory,
-      questHistory: rec.questHistory,
-      ladyOfTheLakeHistory: rec.ladyOfTheLakeHistory,
-      ...(rec.assassinTargetSeat ? { assassinTargetSeat: rec.assassinTargetSeat } : {}),
-    },
+    ...(Array.isArray(rec.seats) && Array.isArray(rec.voteHistory) && Array.isArray(rec.questHistory)
+      ? {
+        sheet: {
+          seats: rec.seats,
+          voteHistory: rec.voteHistory,
+          questHistory: rec.questHistory,
+          ladyOfTheLakeHistory: Array.isArray(rec.ladyOfTheLakeHistory) ? rec.ladyOfTheLakeHistory : [],
+          ...(rec.assassinTargetSeat ? { assassinTargetSeat: rec.assassinTargetSeat } : {}),
+        },
+      }
+      : {}),
   };
 }
 

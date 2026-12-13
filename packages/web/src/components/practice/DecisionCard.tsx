@@ -32,7 +32,7 @@ export interface DecisionCardProps {
   where?: string;
   reason: ReasonFields;
   /** 給了就是理由預設收起，按標頭的「理由」打開。 */
-  reasonToggle?: { open: boolean; onToggle: () => void; label: string };
+  reasonToggle?: { open: boolean; onToggle: () => void; label: string; testId?: string; reasonTestId?: string };
   flag?: DecisionFlag;
   children?: ReactNode;
 }
@@ -54,14 +54,14 @@ export default function DecisionCard({ testId, team, tag, who, whoNote, action, 
             onClick={reasonToggle.onToggle}
             aria-expanded={reasonToggle.open}
             className="ml-auto inline-flex items-center gap-0.5 text-[11px] text-zinc-400 hover:text-zinc-200"
-            data-testid="decision-reason-toggle"
+            data-testid={reasonToggle.testId ?? 'decision-reason-toggle'}
           >
             {reasonToggle.label}{reasonToggle.open ? <ChevronUp size={12} aria-hidden="true" /> : <ChevronDown size={12} aria-hidden="true" />}
           </button>
         )}
       </header>
       {showReason && (
-        <div className={reasonToggle ? 'space-y-1 border-l border-zinc-700 pl-2' : 'space-y-1'} data-testid="decision-reason">
+        <div className={reasonToggle ? 'space-y-1 border-l border-zinc-700 pl-2' : 'space-y-1'} data-testid={reasonToggle?.reasonTestId ?? 'decision-reason'}>
           <PracticeEntryReason entry={reason} />
         </div>
       )}

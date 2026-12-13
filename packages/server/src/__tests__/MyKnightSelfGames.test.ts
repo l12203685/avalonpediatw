@@ -1116,7 +1116,8 @@ describe('本人練習局對照（ownPractice）', () => {
     expect(view.body.humanSeat).toBe(3);
     expect(view.body.job).toBeUndefined();
     expect(view.body.sheet.seats).toHaveLength(10);
-    expect(Array.isArray(view.body.sheet.voteHistory)).toBe(true);
+    expect(view.body.sheet.voteHistory.length).toBeGreaterThan(0);
+    expect(view.body.sheet.voteHistory[0].leader).toMatch(/^s[0-9]+$/);
     const listed = await request(app).get('/api/knights/me/own-practice').set(...auth('uid-alice'));
     expect(listed.body.games[0].ownCompare).toMatchObject({ total: oc.items.length, different: oc.items.filter((i) => !i.same).length, marked: 0 });
 
