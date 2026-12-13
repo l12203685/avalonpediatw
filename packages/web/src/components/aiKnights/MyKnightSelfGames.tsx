@@ -391,8 +391,11 @@ function SelfGameDetail({ gameId, refresh, onChanged }: { gameId: string; refres
     window.requestAnimationFrame?.(() => scrollToRow(keys[0]));
   }, [focusKeys, grouped, scrollToRow]);
 
+  // 「這局看完了」送出中存的回饋（`線:鍵`）：回來的結果不蓋掉這些。
+  const inFlightMarksRef = useRef<Set<string> | null>(null);
   const onMarked = useCallback((line: number, key: string, mark: SelfReviewMark | null): void => {
     writesRef.current++;
+    inFlightMarksRef.current?.add(`${line}:${key}`);
     setView((v) => {
       if (!v) return v;
       const apply = (r: Record<string, SelfReviewMark>): Record<string, SelfReviewMark> => {
@@ -415,12 +418,20 @@ function SelfGameDetail({ gameId, refresh, onChanged }: { gameId: string; refres
     setMarking(true);
     setError(null);
     try {
-      const res = await markMyKnightSelfViewed(token, gameId, current.id || undefined);
+      const local = new Set<string>();
+      inFlightMarksRef.current = local;
+      const res = await markMyKnightSelfViewed(token, gameId, current.id || undefined).finally(() => { inFlightMarksRef.current = null; });
       writesRef.current++;
       setView((v) => {
         if (!v) return v;
         // 伺服器只補沒回饋的步；畫面上已經有的（例如送出中剛存的「改」）優先。
-        const merge = (r: Record<string, SelfReviewMark>): Record<string, SelfReviewMark> => (res.reviews ? { ...res.reviews, ...r } : r);
+        const merge = (r: Record<string, SelfReviewMark>): Record<string, SelfReviewMark> => {
+          if (!res.reviews) return r;
+          const next = { ...res.reviews };
+          for (const k of Object.keys(r)) if (local.has(`${current.id}:${k}`)) next[k] = r[k];
+          for (const k of Object.keys(next)) if (local.has(`${current.id}:${k}`) && !r[k]) delete next[k];
+          return next;
+        };
         if (current.id === 0) return { ...v, myKnight: { ...v.myKnight, viewedAt: res.viewedAt, unviewed: res.unviewed, reviews: merge(v.myKnight.reviews) } };
         return { ...v, myKnight: { ...v.myKnight, unviewed: res.unviewed, branches: v.myKnight.branches.map((b) => (b.id === current.id ? { ...b, viewedAt: res.viewedAt, reviews: merge(b.reviews) } : b)) } };
       });
@@ -526,9 +537,23 @@ function SelfGameDetail({ gameId, refresh, onChanged }: { gameId: string; refres
           )}
         </>
       ),
-      panel: open && list ? <div className="space-y-1.5">{list.map(card)}</div> : null,
+      // 收起只是藏起來（不卸載）：寫到一半的「改」不會不見。
+      panel: list ? <div className="space-y-1.5">{list.map(card)}</div> : null,
+      panelHidden: !open,
     };
   };
+  const allButton = mine.length > 0 ? (
+    <button
+      type="button"
+      onClick={() => toggleAll()}
+      aria-expanded={allOpen}
+      className="inline-flex items-center gap-0.5 rounded border border-zinc-600 px-2 py-0.5 text-[11px] text-zinc-300 hover:bg-zinc-800"
+      data-testid="my-knight-self-reasons-all"
+    >
+      {allOpen ? <ChevronUp size={12} aria-hidden="true" /> : <ChevronDown size={12} aria-hidden="true" />}
+      {allOpen ? t('self.reasonsHide') : t('self.reasonsShow')}
+    </button>
+  ) : null;
   const toggleAll = (): void => {
     if (allOpen) {
       setOpenReasons(new Set());
@@ -601,18 +626,7 @@ function SelfGameDetail({ gameId, refresh, onChanged }: { gameId: string; refres
         <section className="space-y-1.5" data-testid="my-knight-self-chart">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className={h3}>{t('self.chart')}</h4>
-            {mine.length > 0 && (
-              <button
-                type="button"
-                onClick={toggleAll}
-                aria-expanded={allOpen}
-                className="inline-flex items-center gap-0.5 rounded border border-zinc-600 px-2 py-0.5 text-[11px] text-zinc-300 hover:bg-zinc-800"
-                data-testid="my-knight-self-reasons-all"
-              >
-                {allOpen ? <ChevronUp size={12} aria-hidden="true" /> : <ChevronDown size={12} aria-hidden="true" />}
-                {allOpen ? t('self.reasonsHide') : t('self.reasonsShow')}
-              </button>
-            )}
+            {allButton}
           </div>
           {focusKeys.size > 0 && (
             <p className="flex flex-wrap items-center gap-1 text-[11px] text-amber-200" data-testid="my-knight-self-focus">
@@ -640,6 +654,7 @@ function SelfGameDetail({ gameId, refresh, onChanged }: { gameId: string; refres
       {/* 牌譜圖上沒有列的步（刺殺；牌譜組不出來時是全部）：照樣可以看理由、改 */}
       {grouped.others.length > 0 && (
         <div className="space-y-1.5" data-testid="my-knight-self-others">
+          {!record && <div className="flex justify-end">{allButton}</div>}
           {grouped.others.map(card)}
         </div>
       )}

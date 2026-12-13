@@ -44,12 +44,13 @@ export function recordRowKey(row: { kind: 'proposal'; round: number; attempt: nu
 /**
  * 某一列要多放的東西（選用；沒給 `rowExtra` 的頁面完全不變）。我的騎士頁用來在文字紀錄旁邊放回饋（站長 2026-12-13）。
  * - control：文字紀錄旁邊的小按鈕。
- * - panel：這一列下面整列展開的內容（null = 收著）。
+ * - panel：這一列下面整列展開的內容（null = 沒有）；panelHidden = 收著（還掛著，裡面打到一半的字不會不見）。
  * - focus：「先看這裡」——這一列框起來，`data-focus` 給捲動用。
  */
 export interface RecordRowExtra {
   control?: ReactNode;
   panel?: ReactNode;
+  panelHidden?: boolean;
   focus?: boolean;
 }
 export type RecordRowExtraFn = (key: string) => RecordRowExtra | null;
@@ -188,7 +189,7 @@ export function Scoresheet({ game, prefs = HIDDEN_PREFS, fit = false, lineup, hi
   const panelRow = (key: string, x: RecordRowExtra | null): void => {
     if (!x?.panel) return;
     rows.push(
-      <tr key={`x-${key}`} className="border-b border-zinc-800/60" data-testid="records-row-panel">
+      <tr key={`x-${key}`} className={`border-b border-zinc-800/60${x.panelHidden ? ' hidden' : ''}`} data-testid="records-row-panel" hidden={x.panelHidden || undefined}>
         <td colSpan={colCount} className="bg-zinc-950/80 p-1.5 font-sans text-xs">{x.panel}</td>
       </tr>,
     );
