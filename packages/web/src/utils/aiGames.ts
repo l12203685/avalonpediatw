@@ -1,4 +1,5 @@
 import { seatText } from './seatDisplay';
+import { seatChar, seatDigits, voteMarks } from './recordAdapters';
 /**
  * 網站「百科AI 對局」頁的型別與純函式（Edward 2026-11-05：「只要有百科AI參與的牌局就自動記錄在網站&DC上 我們可以直接針對AI的動作作反饋」）。
  *
@@ -39,11 +40,6 @@ const ROLE_ZH: Readonly<Record<string, string>> = {
   merlin: '梅林', percival: '派西維爾', loyal: '忠臣', assassin: '刺客', morgana: '莫甘娜', mordred: '莫德雷德', oberon: '奧伯倫', minion: '爪牙',
 };
 export const roleZh = (role: string): string => ROLE_ZH[role] ?? role;
-/** 座位 10 寫成 0家。 */
-export function seatsText(seats: readonly number[]): string {
-  if (!seats.length) return '無';
-  return `${[...seats].sort((a, b) => a - b).map((s) => (s === 10 ? '0' : String(s))).join('、')}家`;
-}
 
 // ── 網址 ──────────────────────────────────────────────────────────────────────────────
 
@@ -73,27 +69,33 @@ export function parseAiGameName(name: string): { when: string; where: string } {
 
 // ── 回顧 ──────────────────────────────────────────────────────────────────────────────
 
+/**
+ * 一段的公開紀錄，寫成文字牌譜（牌譜紀錄同一套，站長 2026-12-13「系統要一致」）：
+ * lead 是前面的說明（「隊長 1」），line 是那一行文字牌譜（「130 2457-」「ooo」「0>3 ?」），roundIndex 給任務行上色用。
+ */
+export interface ReviewFact { lead: string; line: string; roundIndex?: number }
+
 export interface ReviewBlock {
   key: string;
   title: string;
-  /** 那一段的公開紀錄（例：「隊長 1家 → 1、3、4家\u3000贊成 …／反對 … → 通過」）。 */
-  facts: string[];
+  facts: ReviewFact[];
   decisions: AiDecision[];
 }
 export interface ReviewSection { key: string; title: string; blocks: ReviewBlock[] }
 
-function proposalFact(p: AiGameProposal): string {
-  const head = `隊長 ${seatText(p.leader)} → ${seatsText(p.team)}`;
-  if (p.forced) return `${head}（第 5 次強制出任務）`;
-  return `${head}\u3000贊成 ${seatsText(p.approve)}／反對 ${seatsText(p.reject)} → ${p.approved ? '通過' : '否決'}`;
+function proposalFact(p: AiGameProposal, seats: number): ReviewFact {
+  const lead = `隊長 ${seatChar(p.leader)}${p.forced ? ' 強制' : p.approved ? ' 過' : ''}`;
+  const line = p.forced ? seatDigits(p.team) : [seatDigits(p.team), ...voteMarks(p.team, p.approve, seats)].join(' ');
+  return { lead, line };
 }
 
 /**
- * 依局分段（同 DC 的後續訊息）：每一局＝每次提議（公開紀錄＋百科AI 的派隊、投票）、任務、湖；最後是刺殺。
+ * 依局分段（同 DC 的後續訊息）：每一局＝每次提議（公開紀錄＋AI騎士 的派隊、投票）、任務、湖；最後是刺殺。
  * `filter` 只留符合的決定（座位、種類）；沒有決定的段落還是留著公開紀錄，除非有篩選。
  */
 export function reviewSections(t: AiGameTrace, filter: (d: AiDecision) => boolean = () => true, filtering = false): ReviewSection[] {
   const ds = t.decisions.filter(filter);
+  const seatCount = Math.max(5, t.seats.length, ...t.seats.map((s) => s.seat), ...t.proposals.flatMap((p) => [...p.approve, ...p.reject]));
   const rounds = new Set<number>([
     ...t.proposals.map((p) => p.round), ...t.missions.map((m) => m.round), ...t.lakes.map((l) => l.round),
     ...t.decisions.filter((d) => d.kind !== 'assassinate').map((d) => d.round),
@@ -109,20 +111,20 @@ export function reviewSections(t: AiGameTrace, filter: (d: AiDecision) => boolea
     for (const a of [...attempts].sort((x, y) => x - y)) {
       const p = t.proposals.find((x) => x.round === r && x.attempt === a);
       blocks.push({
-        key: `r${r}a${a}`, title: `第 ${a} 次提議`, facts: p ? [proposalFact(p)] : [],
+        key: `r${r}a${a}`, title: `第 ${a} 次提議`, facts: p ? [proposalFact(p, seatCount)] : [],
         decisions: ds.filter((d) => d.round === r && d.attempt === a && (d.kind === 'team' || d.kind === 'vote')),
       });
     }
     const m = t.missions.find((x) => x.round === r);
     blocks.push({
       key: `r${r}m`, title: '任務',
-      facts: m ? [`${seatsText(m.team)} → ${m.result === 'success' ? '成功' : '失敗'}（${m.fails} 張失敗）`] : [],
+      facts: m ? [{ lead: seatDigits(m.team), line: 'o'.repeat(Math.max(0, m.team.length - m.fails)) + 'x'.repeat(m.fails), roundIndex: r - 1 }] : [],
       decisions: ds.filter((d) => d.round === r && d.kind === 'mission'),
     });
     const l = t.lakes.find((x) => x.round === r);
     blocks.push({
       key: `r${r}l`, title: '湖',
-      facts: l ? [`${seatText(l.holder)} 湖 ${seatText(l.target)}，${l.claim === 'good' ? '宣告好人' : l.claim === 'evil' ? '宣告壞人' : '沒有宣告'}`] : [],
+      facts: l ? [{ lead: '', line: `${seatChar(l.holder)}>${seatChar(l.target)} ${l.claim === 'good' ? 'o' : l.claim === 'evil' ? 'x' : '?'}` }] : [],
       decisions: ds.filter((d) => d.round === r && (d.kind === 'lake' || d.kind === 'declare')),
     });
     const kept = blocks.filter(keep);
@@ -131,7 +133,7 @@ export function reviewSections(t: AiGameTrace, filter: (d: AiDecision) => boolea
   const a = t.assassination;
   const kill: ReviewBlock = {
     key: 'kill', title: '刺殺',
-    facts: a?.target ? [`刺客刺 ${seatText(a.target)}${a.hit === true ? '，刺中梅林' : a.hit === false ? '，沒中' : ''}`] : [],
+    facts: a?.target ? [{ lead: `刺客刺 ${seatText(a.target)}${a.hit === true ? '，刺中梅林' : a.hit === false ? '，沒中' : ''}`, line: '' }] : [],
     decisions: ds.filter((d) => d.kind === 'assassinate'),
   };
   if (keep(kill)) out.push({ key: 'kill', title: '刺殺', blocks: [kill] });

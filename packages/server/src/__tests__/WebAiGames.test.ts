@@ -4,9 +4,11 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  aiGamesHash, decisionWhere, parseAiGameName, parseAiGamesHash, resultText, reviewSections, seatsText,
+  aiGamesHash, decisionWhere, parseAiGameName, parseAiGamesHash, resultText, reviewSections,
   type AiGameTrace as WebTrace,
 } from '../../../web/src/utils/aiGames';
+import { aiGameRecordGame } from '../../../web/src/utils/recordAdapters';
+import { recordsText } from '../../../web/src/utils/records';
 import { PUBLIC_STATS_STATES, parseStatsHash } from '../../../web/src/utils/statsLinks';
 import { AI_GAME_FORMAT, AI_GAME_VERSION, aiGameThreadName, type AiGameTrace } from '../services/aiGameTrace';
 
@@ -57,10 +59,22 @@ describe('清單與回顧', () => {
     const s = reviewSections(WEB);
     expect(s.map((x) => x.title)).toEqual(['第 1 局', '第 2 局', '刺殺']);
     expect(s[0].blocks.map((b) => [b.title, b.decisions.map((d) => d.id)])).toEqual([['第 1 次提議', [1]], ['任務', [2]]]);
-    expect(s[0].blocks[0].facts[0]).toBe('隊長 1家 → 1、3、0家\u3000贊成 1、3、6、8、9、0家／反對 2、4、5、7家 → 通過');
+    // 文字牌譜（牌譜紀錄同一套）：隊伍＋內黑／外白記號、任務 ooo、湖 0>3 ?
+    expect(s[0].blocks[0].facts[0]).toEqual({ lead: '隊長 1 過', line: '130 689+' });
+    expect(s[0].blocks[1].facts[0]).toEqual({ lead: '130', line: 'ooo', roundIndex: 0 });
     expect(s[1].blocks.map((b) => b.title)).toEqual(['第 1 次提議', '湖']);
-    expect(s[1].blocks[1].facts[0]).toBe('0家 湖 3家，沒有宣告');
-    expect(s[2].blocks[0].facts[0]).toBe('刺客刺 5家，沒中');
+    expect(s[1].blocks[1].facts[0]).toEqual({ lead: '', line: '0>3 ?' });
+    expect(s[2].blocks[0].facts[0]).toEqual({ lead: '刺客刺 5家，沒中', line: '' });
+  });
+
+  it('整局牌譜圖：trace → RecordGame（隊長照記的、配置六碼、刺殺、結果）', () => {
+    const g = aiGameRecordGame(WEB);
+    expect(g.seats).toBe(10);
+    expect(g.leaders).toEqual([['1'], ['2']]);
+    expect(g.config).toBe('0???3?');
+    expect(g.assassination).toBe('5');
+    expect(g.outcome).toBe('三藍活');
+    expect(recordsText(g).split('\n').slice(0, 6)).toEqual(['130 689+', 'ooo', '2356 356-', '0>3 ?', '0???3?', '刺客刺殺:5']);
   });
 
   it('篩選：只留符合的決定，沒有決定的段落不顯示', () => {
@@ -73,6 +87,5 @@ describe('清單與回顧', () => {
     expect(resultText(WEB)).toBe('藍方勝（任務 藍 1：紅 0，刺客刺 5家 沒中）');
     expect(decisionWhere(WEB.decisions[3])).toBe('第 2 局任務後');
     expect(decisionWhere(WEB.decisions[1])).toBe('第 1 局第 1 次任務');
-    expect(seatsText([10, 2, 1])).toBe('1、2、0家');
   });
 });

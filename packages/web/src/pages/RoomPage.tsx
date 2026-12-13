@@ -57,7 +57,6 @@ import QuestPanel from '../components/QuestPanel';
 import QuestTeamToolbar from '../components/QuestTeamToolbar';
 import RoleRevealModal from '../components/RoleRevealModal';
 import MissionTrack from '../components/MissionTrack';
-import CompactScoresheet from '../components/CompactScoresheet';
 import FullScoresheetLayout from '../components/FullScoresheetLayout';
 import PhaseInfoBanner from '../components/PhaseInfoBanner';
 import { motion, AnimatePresence } from 'framer-motion';

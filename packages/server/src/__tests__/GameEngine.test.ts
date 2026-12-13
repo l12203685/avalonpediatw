@@ -378,6 +378,27 @@ describe('GameEngine — quest execution', () => {
     engine.cleanup();
   });
 
+  it('logs the whole record (game_record) right after game_ended, seats 1..n', () => {
+    const { room, engine } = questSetup();
+    room.questResults = ['fail', 'fail'];
+    room.voteHistory.push({ round: 1, attempt: 1, leader: 'p1', team: ['p1', 'p2'], approved: true, votes: { p1: true, p2: true, p3: false, p4: false, p5: true } });
+    engine.submitQuestVote('p1', 'fail');
+    engine.submitQuestVote('p2', 'fail');
+    const log = engine.getEventLog();
+    const ended = log.findIndex((e) => e.event_type === 'game_ended');
+    expect(ended).toBeGreaterThanOrEqual(0);
+    const rec = log[ended + 1];
+    expect(rec.event_type).toBe('game_record');
+    const d = rec.event_data as Record<string, unknown> & { proposals: { team: number[]; approve: number[] | null }[]; missions: { fails: number }[]; roles: { seat: number; role: string }[] };
+    expect(d.seats).toBe(5);
+    expect(d.winner).toBe('evil');
+    const seat = (id: string): number => Object.keys(room.players).indexOf(id) + 1;
+    expect(d.proposals).toEqual([{ round: 1, attempt: 1, leader: seat('p1'), team: [seat('p1'), seat('p2')], approve: ['p1', 'p2', 'p5'].map(seat) }]);
+    expect(d.missions.at(-1)?.fails).toBe(2);
+    expect(d.roles.map((r) => r.seat)).toEqual([1, 2, 3, 4, 5]);
+    engine.cleanup();
+  });
+
   it('enters discussion phase when good wins 3 quests', () => {
     const { room, engine } = questSetup();
     room.questResults = ['success', 'success'];

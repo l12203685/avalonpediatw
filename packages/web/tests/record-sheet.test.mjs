@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { parseRecordText, recordTextGame } from '../src/utils/recordParse.ts';
+import {
+  buildRecordGame,
+  configOf,
+  replayQuizRecordGame,
+  replayRecordGame,
+  seatDigits,
+  voteMarks,
+} from '../src/utils/recordAdapters.ts';
+
+// 全站的牌譜圖都吃 RecordGame：文字牌譜、出題局面、網站對局事件都轉成同一個形狀。資料都是編的。
+
+test('精簡牌譜 → RecordGame：派票、任務、湖分輪；六碼之後不讀', () => {
+  const text = ['158 8- 0+', '234 8+', '369', 'oox', '0>5 x', '1468', 'ooox', '305791', '刺殺 5'].join('\n');
+  const p = parseRecordText(text);
+  assert.ok(p);
+  assert.equal(p.missions, 2);
+  assert.equal(p.game.config, '305791');
+  assert.deepEqual(p.game.rounds.map((r) => r.mission), ['oox', 'ooox']);
+  assert.deepEqual(p.game.rounds[0].proposals[0], { team: '158', votes: ['8-', '0+'] });
+  assert.deepEqual(p.game.lakes, [{ after: 1, holder: '0', target: '5', claim: 'x' }]);
+  assert.equal(p.game.leaders, undefined);
+});
+
+test('還沒出任務的那一輪留著；行尾註記拿掉放進 notes；隊長照給的', () => {
+  const p = parseRecordText(['257 1+', '159（票沒記全）', 'ooo（你出失敗）', '340'].join('\n'), { leaders: [1, 2, 10] });
+  assert.ok(p);
+  assert.deepEqual(p.notes, ['159（票沒記全）', 'ooo（你出失敗）']);
+  assert.deepEqual(p.game.rounds.map((r) => [r.proposals.map((x) => x.team), r.mission]), [[['257', '159'], 'ooo'], [['340'], '']]);
+  assert.deepEqual(p.game.leaders, [['1', '2'], ['0']]);
+  // 隊長數不夠 → 不用
+  assert.equal(parseRecordText('257\n159', { leaders: [1] }).game.leaders, undefined);
+});
+
+test('不是牌譜：第一行就讀不懂 → null；沒有任務 → 不畫牌譜圖', () => {
+  assert.equal(parseRecordText('{隊伍組合} {異常票}\n({任務結果})'), null);
+  assert.equal(parseRecordText(''), null);
+  assert.equal(parseRecordText('1123'), null); // 重複的座位不是隊伍
+  assert.equal(recordTextGame('460 1+'), null);
+  assert.ok(parseRecordText('460 1+'));
+  assert.ok(recordTextGame('460 1+\n279\noox'));
+});
+
+test('座位數字：10 = 0、照 1..9、0 排；內黑 -、外白 +', () => {
+  assert.equal(seatDigits([10, 3, 1, 3]), '130');
+  assert.deepEqual(voteMarks([1, 3, 10], [1, 3, 6, 8], 10), ['0-', '68+']);
+  assert.deepEqual(voteMarks([1, 2], [1, 2], 5), []);
+  assert.equal(configOf([{ seat: 10, role: 'assassin' }, { seat: 3, role: '派西維爾' }]), '0???3?');
+});
+
+test('buildRecordGame：強制局不標票、隊長照記的、不到 10 人', () => {
+  const g = buildRecordGame({
+    seats: 6,
+    proposals: [
+      { round: 1, attempt: 1, leader: 1, team: [1, 2], approve: [1, 2, 3, 4] },
+      { round: 1, attempt: 2, leader: 2, team: [2, 3], approve: [2, 3, 4, 5] },
+    ],
+    missions: [{ round: 1, teamSize: 2, fails: 1 }],
+    lakes: [],
+  });
+  assert.equal(g.seats, 6);
+  assert.deepEqual(g.leaders, [['1', '2']]);
+  assert.deepEqual(g.rounds[0].proposals, [{ team: '12', votes: ['34+'] }, { team: '23', votes: ['45+'] }]);
+  assert.equal(g.rounds[0].mission, 'ox');
+  const forced = buildRecordGame({ seats: 10, proposals: [{ round: 1, attempt: 5, leader: 5, team: [1, 2, 3], approve: null }], missions: [], lakes: [] });
+  assert.deepEqual(forced.rounds[0].proposals[0], { team: '123', votes: [] });
+});
+
+test('出題局面 → RecordGame', () => {
+  const g = replayQuizRecordGame({
+    playerCount: 10,
+    voteHistory: [
+      { round: 1, attempt: 1, leaderSeat: 4, leaderLabel: '4家', teamSeats: [4, 6, 10], approved: true, forced: false, approveSeats: [4, 6, 10, 1], rejectSeats: [2, 3, 5, 7, 8, 9] },
+    ],
+    questHistory: [{ round: 1, teamSeats: [4, 6, 10], result: 'success', failCount: 0 }],
+    lakeHistory: [],
+  });
+  assert.deepEqual(g.rounds, [{ proposals: [{ team: '460', votes: ['1+'] }], mission: 'ooo' }]);
+  assert.deepEqual(g.leaders, [['4']]);
+});
+
+test('網站對局事件：有 game_record 才有牌譜圖，壞資料 → null', () => {
+  const record = {
+    seats: 5,
+    proposals: [{ round: 1, attempt: 1, leader: 1, team: [1, 2], approve: [1, 2, 3] }],
+    missions: [{ round: 1, teamSize: 2, fails: 0 }],
+    lakes: [],
+    roles: [{ seat: 1, role: 'merlin' }, { seat: 4, role: 'assassin' }],
+    assassination: 1,
+    winner: 'evil',
+  };
+  const g = replayRecordGame([{ event_type: 'game_started', event_data: {} }, { event_type: 'game_record', event_data: record }]);
+  assert.ok(g);
+  assert.equal(g.config, '4????1');
+  assert.equal(g.assassination, '1');
+  assert.equal(g.outcome, ''); // 只出了一個任務：不是三藍死
+  assert.deepEqual(g.rounds[0].proposals[0], { team: '12', votes: ['3+'] });
+  assert.equal(replayRecordGame([{ event_type: 'voting_resolved', event_data: { approvals: 3 } }]), null);
+  assert.equal(replayRecordGame([{ event_type: 'game_record', event_data: { ...record, proposals: [{ round: 1 }] } }]), null);
+  assert.equal(replayRecordGame([{ event_type: 'game_record', event_data: { ...record, seats: 12 } }]), null);
+});

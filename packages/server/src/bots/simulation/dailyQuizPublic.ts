@@ -25,7 +25,7 @@ import { ROLE_ZH } from './commands';
 import { simMirrorPair } from './config';
 import { taipeiNow } from '../conceptDaily/schedule';
 import { lakeFailsLabel, lakeSpots, validLakeTargets } from './lakeQuiz';
-import { aiPicksLine, assassinationRedLine, eventLines, identityLine, seatLabel, seatRolesLine } from './replies';
+import { aiPicksLine, assassinationRedLine, compactEventLines, identityLine, seatLabel, seatRolesLine } from './replies';
 import { isRed, publicEvents, TEAM_SIZES, viewAt, type PublicEvent, type SimGame } from './scenario';
 import { teamDigits } from './seats';
 import type { AiPicks } from './aiRead';
@@ -69,8 +69,10 @@ export interface PublicOpenQuiz extends PublicQuizBase {
   identity: string;
   /** 刺殺題：紅方全部開牌的那一行。 */
   redLine: string | null;
-  /** 決定當下之前的公開紀錄，一行一行（跟群組裡貼的一樣的內容）。 */
+  /** 決定當下之前的公開紀錄：精簡牌譜，一行一行（跟群組裡貼的一樣：`257 1+`、`ooo`、`0>9 x`）。 */
   events: string[];
+  /** 每一次派票的隊長座位（1～10，照 events 裡派票的順序）。 */
+  leaders: number[];
   /** 要答什麼。 */
   prompt: string;
   how: PublicQuizHow;
@@ -185,7 +187,9 @@ export function openQuizView(
   const kind = quizKindOf(session, session.assassin || session.lake !== undefined ? undefined : decision);
   const where = quizWhere(session.chatKey, ctx.mirrorChatKey);
   const view = viewAt(game, session.seat, session.cursor, events);
-  const shown = eventLines(view.events, session.seat, game);
+  // 跟群組裡貼的一樣：精簡牌譜（一行一次派票，257 1+／ooo／0>9 x）；網站用全站的牌譜圖畫，隊長另外給。
+  const shown = compactEventLines(view.events, session.seat, game);
+  const leaders = view.events.flatMap((e) => (e.kind === 'proposal' ? [e.leaderSeat] : []));
   let title: string;
   let prompt: string;
   let redLine: string | null = null;
@@ -217,6 +221,7 @@ export function openQuizView(
     identity: identityLine(session.seat, game.seatRoles[session.seat - 1] as Role, view.sight),
     redLine,
     events: shown,
+    leaders,
     prompt,
     how: howToAnswer(kind),
     startedAt: session.startedAt,

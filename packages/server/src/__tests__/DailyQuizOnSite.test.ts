@@ -16,6 +16,7 @@ import { SimEngine, emptySnapshot, type SimRequest } from '../bots/simulation/se
 import { parseSimCommand } from '../bots/simulation/commands';
 import { chatKeyFor } from '../bots/simulation/session';
 import { parseDailyQuizBoard } from '../../../web/src/services/dailyQuiz';
+import { parseRecordText } from '../../../web/src/utils/recordParse';
 import { fixtureBankWithMid } from './fixtures/simGames';
 
 const BANK = fixtureBankWithMid();
@@ -70,6 +71,10 @@ describe('dailyQuizBoard: what the site shows while a daily quiz is open', () =>
     expect(q.identity).toMatch(/^你是 \d家・/u);
     expect(q.prompt).toMatch(/^湖中女神在你手上（1藍1紅，前一局 0 張失敗），要湖誰？可以湖：/u);
     expect(q.events.length).toBeGreaterThan(3);
+    // 2026-12-13：跟群組一樣的精簡牌譜（網站用全站的牌譜圖畫），隊長另外給
+    const compact = /^(?:[0-9]{2,5}(?: [0-9]+[+-])*|[ox]{2,5}|[0-9]>[0-9] [ox?])(?:（[^）]*）)*$/u;
+    for (const line of q.events) expect(line).toMatch(compact);
+    expect(q.leaders).toHaveLength(q.events.filter((l) => /^[0-9]{2,5}(?: |（|$)/u.test(l)).length);
     expect(q.how).toMatchObject({ command: '/湖 座位 為什麼', reveal: '/公布' });
     expect(q.how.seatNote).toContain('0');
     // 題目內容跟群組裡貼的一樣的資訊（座位寫 N家）
@@ -324,6 +329,10 @@ describe('web parser (services/dailyQuiz)', () => {
     const parsed = parseDailyQuizBoard(real)!;
     expect(parsed.open).toHaveLength(1);
     expect(parsed.open[0].events.length).toBeGreaterThan(0);
+    // 網站畫牌譜圖：精簡牌譜讀得回 RecordGame，隊長照伺服器給的
+    const sheet = parseRecordText(parsed.open[0].events.join('\n'), { leaders: parsed.open[0].leaders });
+    expect(sheet).not.toBeNull();
+    expect(sheet!.game.leaders?.flat()).toHaveLength(parsed.open[0].leaders.length);
     expect(parsed.revealed).toHaveLength(1);
     expect(parsed.revealed[0].recordUrl).toBeNull(); // 題庫沒有對到網站牌譜
     const bad = { ...real, open: [{ nonsense: true }, ...(real.open as unknown[])], revealed: [{ ...(real.revealed as Record<string, unknown>[])[0], recordUrl: 'javascript:alert(1)' }] };

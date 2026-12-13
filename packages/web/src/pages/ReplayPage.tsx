@@ -19,6 +19,8 @@ import {
   GameEvent,
 } from '../services/api';
 import { CampDisc } from '../components/CampDisc';
+import { RecordSheet } from '../components/records/RecordSheet';
+import { replayRecordGame } from '../utils/recordAdapters';
 
 // ─── Scoresheet shape ─────────────────────────────────────────────────────────
 //
@@ -241,6 +243,7 @@ export default function ReplayPage(): JSX.Element {
     };
   }, [replayRoomId]);
 
+  const record = useMemo(() => replayRecordGame(events), [events]);
   const scoresheet = useMemo(() => buildScoresheet(events), [events]);
   const header = useMemo(
     () => buildHeader(replayRoomId ?? '', events),
@@ -315,14 +318,18 @@ export default function ReplayPage(): JSX.Element {
               </div>
             )}
 
-            {!error && totalSteps === 0 && (
+            {!error && !record && totalSteps === 0 && (
               <div className="text-center text-gray-500 py-12 text-sm">
                 此局無牌譜紀錄。
               </div>
             )}
 
-            {totalSteps > 0 && (
+            {/* 2026-12-13 起伺服器每局記整局牌譜：用全站共用的牌譜圖（同牌譜紀錄、每日一題）。舊的局只有票數，照舊逐局顯示。 */}
+            {record && <RecordSheet game={record} toggles text />}
+
+            {!record && totalSteps > 0 && (
               <>
+                <p className="text-xs text-gray-500">舊的局只記了票數，看不到每個人投什麼。</p>
                 {/* Progress */}
                 <div className="space-y-1">
                   <div className="flex justify-between text-xs text-gray-500">

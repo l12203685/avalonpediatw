@@ -1,3 +1,4 @@
+import { RecordTextBlock } from './RecordTextLine';
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, RotateCw } from 'lucide-react';
 import SuggestBox from '../console/SuggestBox';
@@ -75,7 +76,7 @@ function SourceText({ s }: { s: ProblemSource }): JSX.Element {
         {s.venue && <span>{s.venue}</span>}
       </div>
       {!s.text && <p className="mb-1 text-[11px] text-amber-300">{s.problem || '讀不懂'}{s.raw ? '，下面是試算表原文（只留牌譜記號）' : ''}</p>}
-      {body ? <pre tabIndex={0} className="overflow-x-auto rounded whitespace-pre-wrap break-all font-mono text-xs leading-relaxed text-zinc-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400">{body}</pre> : null}
+      {body ? <pre tabIndex={0} className="overflow-x-auto rounded whitespace-pre-wrap break-all font-mono text-xs leading-relaxed text-zinc-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400">{s.text ? <RecordTextBlock text={s.text} /> : body}</pre> : null}
     </div>
   );
 }

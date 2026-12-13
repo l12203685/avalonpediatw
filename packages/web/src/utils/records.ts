@@ -62,6 +62,10 @@ export interface RecordGame {
   /** 模擬局沒打完時是 ''。 */
   outcome: RecordOutcome | '';
   category: '' | '線瓦' | '面瓦' | '娛樂' | '其他';
+  /** 人數（網站上的局可能不到 10 人；沒有 = 10）。牌譜圖只畫這幾個座位，第 4 輪兩張失敗也看這個。 */
+  seats?: number;
+  /** 已知的隊長（每輪每次提議的座位字元）。網站上的局有記；DC 牌譜沒寫就用 deriveLeaders 推算。 */
+  leaders?: string[][];
 }
 
 /**
@@ -182,19 +186,20 @@ export function voteMarks(votes: readonly string[]): Map<string, 'approve' | 're
 export function proposalVotes(
   proposal: RecordProposal,
   attemptIndex: number,
+  seats: readonly string[] = RECORDS_SEATS,
 ): Record<string, 'approve' | 'reject'> | null {
   if (isForcedProposal(attemptIndex, proposal)) return null;
   const marks = voteMarks(proposal.votes);
   const out: Record<string, 'approve' | 'reject'> = {};
-  for (const seat of RECORDS_SEATS) {
+  for (const seat of seats) {
     out[seat] = marks.get(seat) ?? (proposal.team.includes(seat) ? 'approve' : 'reject');
   }
   return out;
 }
 
 /** 贊成票數（強制局 null）。 */
-export function approveCount(proposal: RecordProposal, attemptIndex: number): number | null {
-  const votes = proposalVotes(proposal, attemptIndex);
+export function approveCount(proposal: RecordProposal, attemptIndex: number, seats: readonly string[] = RECORDS_SEATS): number | null {
+  const votes = proposalVotes(proposal, attemptIndex, seats);
   return votes ? Object.values(votes).filter((v) => v === 'approve').length : null;
 }
 
@@ -211,9 +216,21 @@ export function missionFails(mission: string): number {
   return [...mission].filter((c) => c === 'x').length;
 }
 
-/** 這輪任務是紅方拿下（10 人局第 4 輪要兩張失敗）。 */
-export function missionIsRed(mission: string, roundIndex: number): boolean {
-  return missionFails(mission) >= (roundIndex === 3 ? 2 : 1);
+/** 這輪任務是紅方拿下（7 人以上第 4 輪要兩張失敗）。 */
+export function missionIsRed(mission: string, roundIndex: number, seats = 10): boolean {
+  return missionFails(mission) >= (roundIndex === 3 && seats >= 7 ? 2 : 1);
+}
+
+/** 這局的座位（1..9、0 的前 seats 個）。 */
+export function gameSeats(game: Pick<RecordGame, 'seats'>): readonly string[] {
+  const n = game.seats ?? RECORDS_SEATS.length;
+  return RECORDS_SEATS.slice(0, Math.max(1, Math.min(RECORDS_SEATS.length, n)));
+}
+
+/** 隊長：有記就用記的，不然推算（不到 10 人的局不推算）。 */
+export function gameLeaders(game: RecordGame): string[][] | null {
+  if (game.leaders) return game.leaders;
+  return (game.seats ?? 10) === 10 ? deriveLeaders(game) : null;
 }
 
 /** 隊伍座位依 1..9、0 排好（顯示用）。 */
@@ -651,7 +668,7 @@ export function lakeLine(lake: RecordLake): string {
 /** 文字牌譜一行裡的一段，kind 決定顏色（RecordTextLine）。 */
 export type RecordTextPart = { text: string; kind: 'team' | 'mark' | 'missionRed' | 'missionBlue' | 'lake' | 'claimGood' | 'claimEvil' | 'plain' };
 
-const TEXT_MISSION_RE = /^[ox]{3,5}$/;
+const TEXT_MISSION_RE = /^[ox]{2,5}$/;
 const TEXT_LAKE_RE = /^([0-9])>([0-9])(?: ([ox]))?$/;
 const TEXT_MARK_RE = /^[0-9]+[+-]$/;
 
@@ -665,10 +682,10 @@ export function isMissionTextLine(line: string): boolean {
  * 隊伍白、值得注意的票（1- 36+）綠、任務結果紅方拿下紅／藍方拿下藍（roundIndex 0～4，第 4 輪要兩張失敗）、湖青色＋宣告藍／紅。
  * 其他行（六碼、刺客刺殺、暱稱）整行 plain。
  */
-export function recordLineParts(line: string, roundIndex?: number): RecordTextPart[] {
+export function recordLineParts(line: string, roundIndex?: number, seats = 10): RecordTextPart[] {
   const t = line.trim();
   if (TEXT_MISSION_RE.test(t)) {
-    const red = missionIsRed(t, roundIndex ?? (t.length === 5 ? 3 : 0));
+    const red = missionIsRed(t, roundIndex ?? (t.length === 5 ? 3 : 0), seats);
     return [{ text: line, kind: red ? 'missionRed' : 'missionBlue' }];
   }
   const lake = TEXT_LAKE_RE.exec(t);
