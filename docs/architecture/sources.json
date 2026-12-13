@@ -182,18 +182,6 @@
       "notes": ""
     },
     {
-      "id": "old-platform",
-      "domain": "records",
-      "path": "avalon-game-platform/",
-      "kind": "legacy",
-      "producedBy": "舊平台複本",
-      "derivedFrom": [],
-      "consumers": [],
-      "refresh": "不更新",
-      "targetPhase": "cleanup",
-      "notes": "8.6 MB"
-    },
-    {
       "id": "analysis-cache",
       "domain": "stats",
       "path": "packages/server/analysis_cache.json",
