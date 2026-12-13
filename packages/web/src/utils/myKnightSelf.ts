@@ -191,6 +191,20 @@ export function stepWhere(e: Pick<PracticeTraceEntry, 'kind' | 'round' | 'attemp
   return '刺殺';
 }
 
+/** i18n 翻譯函式（react-i18next 的 `t`，練習命名空間）。 */
+export type PracticeT = (key: string, opts?: Record<string, unknown>) => string;
+
+/**
+ * 回饋清單上「這一步在哪」：用練習頁現成的 round／attempt／assassination 翻譯（英文介面不出中文）。
+ * 任務牌、湖中只寫回合（後面緊接著動作類型）。
+ */
+export function stepWhereT(e: Pick<PracticeTraceEntry, 'kind' | 'round' | 'attempt'>, tp: PracticeT): string {
+  const round = tp('round', { round: e.round });
+  if (e.kind === 'team_propose' || e.kind === 'team_vote') return `${round} ${tp('attempt', { attempt: e.attempt })}`;
+  if (e.kind === 'quest_card' || e.kind === 'lake_target' || e.kind === 'lake_declare') return round;
+  return tp('assassination');
+}
+
 /** 分支在清單上的名字：「分支 2：第 1 回合第 4 次派隊 派隊 1、4、9家 → 派隊 4、7、8家」。 */
 export function branchLabel(b: MyKnightBranchView, parentEntries: readonly PracticeTraceEntry[]): string {
   const e = parentEntries.find((x) => x.id === b.fromEntryId);

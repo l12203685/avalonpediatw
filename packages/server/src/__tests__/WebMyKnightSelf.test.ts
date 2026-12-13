@@ -2,6 +2,8 @@
  * 「讓我的 AI 打 10 局」網站端的純函式（web/src/utils/myKnightSelf.ts）：按鈕文字、停用時的說明（還有哪幾局沒按「這局看完了」）、
  * 進度、列表順序；座位寫 N家、第 10 位 0家。
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   actionReady,
@@ -27,6 +29,7 @@ import {
   seatZh,
   selfGamesHint,
   sortSelfGames,
+  stepWhereT,
 } from '../../../web/src/utils/myKnightSelf';
 import type { MyKnightBranchView, MyKnightLineView, MyKnightSelfGameSummary, MyKnightSelfStatus, OwnCompareItem } from '../../../web/src/services/myKnight';
 import type { PracticeTraceEntry, PracticeTracePayload } from '../../../web/src/services/practice';
@@ -226,5 +229,41 @@ describe('本人練習局對照（網站）', () => {
     expect(ownMarkText({ verdict: 'ai_right', at: 1 })).toBe('AI 說得對');
     expect(ownMarkText({ verdict: 'me_right', note: '5 家很可疑', at: 1 })).toBe('我是對的：5 家很可疑');
     expect(whenZh(Date.UTC(2026, 11, 9, 6, 5))).toContain('14:05');
+  });
+});
+
+describe('回饋清單「這一步在哪」走練習頁翻譯', () => {
+  // 用 practice.ts 裡真正的 en／zh-TW 字串當翻譯表（簡單 {{x}} 代入），確認英文介面不出中文。
+  const src = readFileSync(resolve(__dirname, '../../../web/src/i18n/practice.ts'), 'utf8');
+  const enStart = src.indexOf('const en');
+  const table = (block: string): Record<string, string> => {
+    const out: Record<string, string> = {};
+    for (const k of ['round', 'attempt', 'assassination']) {
+      const m = block.match(new RegExp(`\\n  ${k}: '([^']+)'`));
+      if (m) out[k] = m[1];
+    }
+    return out;
+  };
+  const tFor = (dict: Record<string, string>) => (key: string, opts?: Record<string, unknown>): string =>
+    (dict[key] ?? key).replace(/\{\{(\w+)\}\}/g, (_, n: string) => String(opts?.[n] ?? ''));
+  const en = tFor(table(src.slice(enStart)));
+  const zh = tFor(table(src.slice(0, enStart)));
+  const cjk = /[㐀-鿿]/;
+
+  it('英文：派隊／投票／任務／湖中／刺殺都沒有中文', () => {
+    const kinds = ['team_propose', 'team_vote', 'quest_card', 'lake_target', 'lake_declare', 'assassinate'] as const;
+    for (const kind of kinds) {
+      const text = stepWhereT({ kind, round: 2, attempt: 3 }, en);
+      expect(text).not.toMatch(cjk);
+    }
+    expect(stepWhereT({ kind: 'team_vote', round: 2, attempt: 3 }, en)).toBe('Round 2 Proposal 3');
+    expect(stepWhereT({ kind: 'quest_card', round: 4, attempt: 1 }, en)).toBe('Round 4');
+    expect(stepWhereT({ kind: 'assassinate', round: 5, attempt: 1 }, en)).toBe('Assassination');
+  });
+
+  it('中文照常', () => {
+    expect(stepWhereT({ kind: 'team_propose', round: 1, attempt: 2 }, zh)).toBe('第 1 回合 第 2 次派隊');
+    expect(stepWhereT({ kind: 'lake_target', round: 3, attempt: 1 }, zh)).toBe('第 3 回合');
+    expect(stepWhereT({ kind: 'assassinate', round: 5, attempt: 1 }, zh)).toBe('刺殺');
   });
 });
