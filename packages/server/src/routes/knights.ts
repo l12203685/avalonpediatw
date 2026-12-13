@@ -65,6 +65,7 @@ import {
   type MyKnightSelfDeps,
 } from '../services/myKnightSelfGames';
 import { myKnightUnviewedLines, seatKey, type PracticeGameRecord } from '../practice/PracticeHistoryStore';
+import { myKnightFocus } from '../practice/myKnightFocus';
 import { getOwnCompare, listOwnPractice, markOwnCompare, startOwnCompare } from '../services/myKnightOwnPractice';
 import {
   getPlayerKnightsStore,
@@ -116,6 +117,7 @@ export interface KnightsRouterDeps {
 /** 「我的 AI 打的局」→ 網站看的樣子（同練習局局後回顧的資料形狀，加上改過的步、看完了沒與樹狀 if 世界線的分支）。 */
 export function myKnightGameView(rec: PracticeGameRecord): { trace: Record<string, unknown>; myKnight: Record<string, unknown> } {
   const info = rec.myKnight!;
+  const focus = myKnightFocus(rec, info.knightSeat);
   return {
     trace: {
       roomId: rec.gameId,
@@ -142,8 +144,9 @@ export function myKnightGameView(rec: PracticeGameRecord): { trace: Record<strin
       batchSize: info.batchSize,
       knightName: info.knightName,
       knightSeat: info.knightSeat,
-      // 改過的步（沒有的步 = 預設「像我」）、「這局看完了」的時間。
+      // 回饋（改過的步、像我；沒有的步 = 預設「像我」）、「這局看完了」的時間、先看哪幾列（根局）。
       reviews: info.reviews,
+      ...(focus ? { focus } : {}),
       ...(info.viewedAt ? { viewedAt: info.viewedAt } : {}),
       // 樹狀 if 世界線：分支的牌譜、步驟、改過的步、看完了沒。完整動作紀錄（actionLog）不送到網站。
       branches: (info.branches ?? []).map((b) => ({ ...b, line: { ...b.line, actionLog: undefined } })),

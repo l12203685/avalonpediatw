@@ -11,7 +11,7 @@ interface FullScoresheetLayoutProps {
 }
 
 /**
- * 對局中的牌譜（房間頂端的牌譜按鈕、我的騎士頁的局）：全站共用的牌譜圖（components/records/RecordSheet.tsx），
+ * 對局中的牌譜（房間頂端的牌譜按鈕）：全站共用的牌譜圖（components/records/RecordSheet.tsx），
  * 跟牌譜紀錄、每日一題同一套（站長 2026-12-13「系統要一致」）。房間先轉成 RecordGame（practiceRecordGame）。
  * 持湖人自己看得到驗出來的結果，其他人看宣告。打完才能開「顯示角色」「顯示名稱」。
  */

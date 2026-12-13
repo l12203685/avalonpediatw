@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { QuestFailMark, QuestSuccessMark, ShieldIcon } from '../ScoresheetIcons';
 import { RecordTextBlock, RecordTextLine } from './RecordTextLine';
@@ -31,6 +31,29 @@ import {
  * 牌譜紀錄頁（RecordsGameView）、練習局、AI 對局、出題、對局中的牌譜、百科文章裡的牌譜都用這裡的 RecordSheet／Scoresheet。
  * 各頁的資料先轉成 RecordGame（utils/recordAdapters.ts、utils/practiceReplayText.ts practiceRecordGame、utils/recordParse.ts）。
  */
+
+/**
+ * 每一列的鍵（`rowExtra` 用）：派隊 `p{輪}-{次}`、任務 `m{輪}`、湖 `l{第幾輪任務後}`（都從 1 起）。
+ */
+export function recordRowKey(row: { kind: 'proposal'; round: number; attempt: number } | { kind: 'mission'; round: number } | { kind: 'lake'; after: number }): string {
+  if (row.kind === 'proposal') return `p${row.round}-${row.attempt}`;
+  if (row.kind === 'mission') return `m${row.round}`;
+  return `l${row.after}`;
+}
+
+/**
+ * 某一列要多放的東西（選用；沒給 `rowExtra` 的頁面完全不變）。我的騎士頁用來在文字紀錄旁邊放回饋（站長 2026-12-13）。
+ * - control：文字紀錄旁邊的小按鈕。
+ * - panel：這一列下面整列展開的內容（null = 沒有）；panelHidden = 收著（還掛著，裡面打到一半的字不會不見）。
+ * - focus：「先看這裡」——這一列框起來，`data-focus` 給捲動用。
+ */
+export interface RecordRowExtra {
+  control?: ReactNode;
+  panel?: ReactNode;
+  panelHidden?: boolean;
+  focus?: boolean;
+}
+export type RecordRowExtraFn = (key: string) => RecordRowExtra | null;
 
 const MOBILE_ROW_PX = 20;
 const MIN_ROW_PX = 14;
@@ -112,7 +135,7 @@ export function MissionTrack({ game }: { game: RecordGame }): JSX.Element {
   );
 }
 
-export function Scoresheet({ game, prefs = HIDDEN_PREFS, fit = false, lineup, highlightSeat }: {
+export function Scoresheet({ game, prefs = HIDDEN_PREFS, fit = false, lineup, highlightSeat, rowExtra }: {
   game: RecordGame;
   prefs?: RecordDisplayPrefs;
   /** 桌面版整頁不捲動（牌譜紀錄頁）：列高依可用高度壓縮。 */
@@ -120,6 +143,7 @@ export function Scoresheet({ game, prefs = HIDDEN_PREFS, fit = false, lineup, hi
   lineup?: RecordLineup;
   /** 「你」的座位（座位號標黃）。 */
   highlightSeat?: string;
+  rowExtra?: RecordRowExtraFn;
 }): JSX.Element {
   const openPlayerStats = useGameStore((s) => s.openPlayerStats);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -155,6 +179,21 @@ export function Scoresheet({ game, prefs = HIDDEN_PREFS, fit = false, lineup, hi
   const shield = Math.max(8, rowPx - 3);
   const text = rowPx < 18 ? 'text-[9px] sm:text-[10px]' : 'text-[9px] sm:text-[11px]';
   const rows: JSX.Element[] = [];
+  const colCount = seats.length + 2 + (wide ? 1 : 0) + (lead2 ? 1 : 0);
+  // rowExtra：文字紀錄旁邊的按鈕、下面展開的一列、「先看這裡」框線。
+  const extraOf = (key: string): RecordRowExtra | null => rowExtra?.(key) ?? null;
+  const focusCls = (x: RecordRowExtra | null): string => (x?.focus ? ' outline outline-2 -outline-offset-2 outline-amber-400' : '');
+  const textWith = (x: RecordRowExtra | null, body: ReactNode): ReactNode => (x?.control
+    ? <div className="flex min-w-0 items-center gap-0.5"><span className="min-w-0 flex-1 truncate">{body}</span>{x.control}</div>
+    : body);
+  const panelRow = (key: string, x: RecordRowExtra | null): void => {
+    if (!x?.panel) return;
+    rows.push(
+      <tr key={`x-${key}`} className={`border-b border-zinc-800/60${x.panelHidden ? ' hidden' : ''}`} data-testid="records-row-panel" hidden={x.panelHidden || undefined}>
+        <td colSpan={colCount} className="bg-zinc-950/80 p-1.5 font-sans text-xs">{x.panel}</td>
+      </tr>,
+    );
+  };
   game.rounds.forEach((round, r) => {
     const last = round.proposals.length - 1;
     round.proposals.forEach((p, a) => {
@@ -164,8 +203,10 @@ export function Scoresheet({ game, prefs = HIDDEN_PREFS, fit = false, lineup, hi
       // 過：任務出了，或票數過半（隊伍已出發、任務還沒結果）
       const passed = a === last && (!!round.mission || (approves ?? 0) * 2 > seatCount);
       const leader = leaders?.[r]?.[a];
+      const pKey = recordRowKey({ kind: 'proposal', round: r + 1, attempt: a + 1 });
+      const px = extraOf(pKey);
       rows.push(
-        <tr key={`p-${r}-${a}`} style={rowStyle} className="border-b border-zinc-800/60">
+        <tr key={`p-${r}-${a}`} style={rowStyle} className={`border-b border-zinc-800/60${focusCls(px)}`} data-row={pKey} data-focus={px?.focus ? '1' : undefined}>
           <td
             title={`第 ${r + 1} 輪第 ${a + 1} 次提議`}
             className={`bg-zinc-950 p-0 text-center font-mono leading-none ${leader ? 'font-bold text-yellow-400' : 'text-zinc-400'}`}
@@ -193,16 +234,19 @@ export function Scoresheet({ game, prefs = HIDDEN_PREFS, fit = false, lineup, hi
           )}
           {lead2 && <td className="p-0 text-center font-mono font-bold leading-none text-yellow-400">{leader}</td>}
           <td className="max-w-0 truncate px-1 py-0 font-mono leading-none text-zinc-100" title={proposalLine(p, a)} data-testid="records-text-line">
-            <RecordTextLine line={proposalLine(p, a)} />
+            {textWith(px, <RecordTextLine line={proposalLine(p, a)} />)}
           </td>
         </tr>,
       );
+      panelRow(pKey, px);
     });
     const red = missionIsRed(round.mission, r, seatCount);
     const fails = missionFails(round.mission);
     // 還沒出任務（模擬局最後一輪、出題停在這一輪）：沒有任務列
+    const mKey = recordRowKey({ kind: 'mission', round: r + 1 });
+    const mx = round.mission ? extraOf(mKey) : null;
     if (round.mission) rows.push(
-      <tr key={`m-${r}`} style={rowStyle} className="border-b border-yellow-900/50 bg-yellow-800/25">
+      <tr key={`m-${r}`} style={rowStyle} className={`border-b border-yellow-900/50 bg-yellow-800/25${focusCls(mx)}`} data-row={mKey} data-focus={mx?.focus ? '1' : undefined}>
         <td title={`第 ${r + 1} 輪任務`} className="bg-yellow-900/60 p-0 text-center font-bold leading-none text-yellow-200">任務</td>
         <td colSpan={seats.length} className="px-1 py-0">
           <div className="flex items-center justify-center gap-1.5 whitespace-nowrap leading-none text-yellow-100">
@@ -223,15 +267,18 @@ export function Scoresheet({ game, prefs = HIDDEN_PREFS, fit = false, lineup, hi
           </td>
         )}
         {lead2 && <td className="p-0" />}
-        <td className={`px-1 py-0 font-mono font-bold leading-none ${red ? 'text-red-300' : 'text-blue-300'}`} data-testid="records-text-line">
-          {round.mission}
+        <td className={`${mx?.control ? 'max-w-0 ' : ''}px-1 py-0 font-mono font-bold leading-none ${red ? 'text-red-300' : 'text-blue-300'}`} data-testid="records-text-line">
+          {textWith(mx, round.mission)}
         </td>
       </tr>,
     );
+    panelRow(mKey, mx);
     const lake = lakes.get(r + 1);
     if (lake) {
+      const lKey = recordRowKey({ kind: 'lake', after: r + 1 });
+      const lx = extraOf(lKey);
       rows.push(
-        <tr key={`l-${r}`} style={rowStyle} className="border-b border-cyan-900/50 bg-cyan-800/25">
+        <tr key={`l-${r}`} style={rowStyle} className={`border-b border-cyan-900/50 bg-cyan-800/25${focusCls(lx)}`} data-row={lKey} data-focus={lx?.focus ? '1' : undefined}>
           <td className="bg-cyan-900/60 p-0 text-center font-bold leading-none text-cyan-200">湖中</td>
           <td colSpan={seats.length} className="max-w-0 px-1 py-0">
             <div className="truncate text-center leading-none text-cyan-50" data-testid="records-lake">
@@ -243,9 +290,10 @@ export function Scoresheet({ game, prefs = HIDDEN_PREFS, fit = false, lineup, hi
           </td>
           {wide && <td className="bg-cyan-600/70 p-0 text-center font-mono font-bold leading-none text-white">{lakeLine(lake)}</td>}
           {lead2 && <td className="p-0" />}
-          <td className="px-1 py-0 font-mono leading-none text-cyan-100" data-testid="records-text-line"><RecordTextLine line={lakeLine(lake)} /></td>
+          <td className={`${lx?.control ? 'max-w-0 ' : ''}px-1 py-0 font-mono leading-none text-cyan-100`} data-testid="records-text-line">{textWith(lx, <RecordTextLine line={lakeLine(lake)} />)}</td>
         </tr>,
       );
+      panelRow(lKey, lx);
     }
   });
 
@@ -311,7 +359,7 @@ export function Scoresheet({ game, prefs = HIDDEN_PREFS, fit = false, lineup, hi
           </thead>
           <tbody>
             {rows.length === 0 && (
-              <tr><td colSpan={seats.length + 2 + (wide ? 1 : 0) + (lead2 ? 1 : 0)} className="py-3 text-center text-zinc-500">還沒有派票</td></tr>
+              <tr><td colSpan={colCount} className="py-3 text-center text-zinc-500">還沒有派票</td></tr>
             )}
             {rows}
           </tbody>
@@ -365,7 +413,7 @@ export function RecordTextDetails({ text, seats, open, label = '文字牌譜' }:
  * - toggles：結束的局可以開「顯示角色」「顯示名稱」（跟牌譜紀錄頁同一組開關）；沒給 = 角色、名稱都不顯示（進行中、出題）。
  * - text：文字牌譜的內容；true = 照這局重組（recordsText）；沒給 = 不放（牌譜圖右邊本來就有每一列的文字）。
  */
-export function RecordSheet({ game, toggles = false, result = false, highlightSeat, text, textOpen, textLabel, className = '' }: {
+export function RecordSheet({ game, toggles = false, result = false, highlightSeat, text, textOpen, textLabel, className = '', rowExtra }: {
   game: RecordGame;
   toggles?: boolean;
   /** 顯示結果與刺殺（頁面上沒有別的地方寫結果時用）。 */
@@ -375,6 +423,8 @@ export function RecordSheet({ game, toggles = false, result = false, highlightSe
   textOpen?: boolean;
   textLabel?: string;
   className?: string;
+  /** 選用：每一列文字紀錄旁邊的按鈕／展開內容／「先看這裡」（見 RecordRowExtra）。 */
+  rowExtra?: RecordRowExtraFn;
 }): JSX.Element {
   const [stored, setPref] = useRecordsPrefs();
   const prefs = toggles ? stored : HIDDEN_PREFS;
@@ -389,7 +439,7 @@ export function RecordSheet({ game, toggles = false, result = false, highlightSe
       )}
       {toggles && <Toggles prefs={prefs} onChange={setPref} names={game.names.some(Boolean)} />}
       <div className="rounded-lg border border-zinc-800 bg-black/50 p-1 sm:p-1.5">
-        <Scoresheet game={game} prefs={prefs} highlightSeat={highlightSeat} />
+        <Scoresheet game={game} prefs={prefs} highlightSeat={highlightSeat} rowExtra={rowExtra} />
       </div>
       {body && <RecordTextDetails text={body} seats={game.seats} open={textOpen} label={textLabel} />}
     </div>

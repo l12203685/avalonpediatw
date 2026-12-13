@@ -4,13 +4,13 @@
  * 可以依百科AI 座位、決定種類篩選；每一步有「這步怪怪的」按鈕，寫原因（暱稱選填）送出 → 伺服器貼成那篇 DC 討論串的回覆。
  * 網站上不顯示真人暱稱（只有座位與角色）。
  */
-import { teamTone } from '../../utils/reviewTeamTone';
 import { FilterChip, SeatChip as ReviewSeatChip } from '../ReviewChips';
 import { useMemo, useState } from 'react';
 import { RecordSheet } from '../records/RecordSheet';
 import { RecordTextLine } from '../records/RecordTextLine';
 import { aiGameRecordGame } from '../../utils/recordAdapters';
-import { Check, ExternalLink, Flag, Loader2 } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
+import DecisionCard from '../practice/DecisionCard';
 import {
   AI_DECISION_KINDS, AI_DECISION_KIND_LABEL, decisionWhere, resultText, reviewSections, roleZh, seatText,
   type AiDecision, type AiDecisionKind, type AiGameSeat, type AiGameTrace,
@@ -19,7 +19,6 @@ import { aiGamesErrorText, flagAiDecision } from '../../services/aiGames';
 import { displayRoleName } from '../../utils/roleSlang';
 
 const NAME_KEY = 'avalon.aiGames.name';
-const NOTE_MAX = 500;
 const NAME_MAX = 32;
 
 function readName(): string {
@@ -123,7 +122,7 @@ export default function AiGameReviewPanel({ threadId, trace, discordUrl }: Props
                 ))}
               </p>
               {block.decisions.map((d) => (
-                <DecisionCard
+                <AiDecisionCard
                   key={d.id}
                   threadId={threadId}
                   decision={d}
@@ -157,92 +156,34 @@ interface CardProps {
   onFlagged: () => void;
 }
 
-function DecisionCard({ threadId, decision: d, name, flagged, onFlagged }: CardProps): JSX.Element {
-  const [open, setOpen] = useState(false);
-  const [note, setNote] = useState('');
-  const [sending, setSending] = useState(false);
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
-
-  const send = async (): Promise<void> => {
-    if (sending) return;
-    setSending(true);
-    setMessage(null);
+/** 卡片跟練習局局後回顧同一個（DecisionCard）；夜晚資訊已經寫在最上面，卡片裡不重複。 */
+function AiDecisionCard({ threadId, decision: d, name, flagged, onFlagged }: CardProps): JSX.Element {
+  const send = async (note: string): Promise<{ ok: boolean; text: string }> => {
     try {
-      await flagAiDecision(threadId, d.id, note.trim(), name.trim());
+      await flagAiDecision(threadId, d.id, note, name.trim());
       onFlagged();
-      setOpen(false);
-      setMessage({ ok: true, text: '已貼到 DC 討論串，謝謝！' });
+      return { ok: true, text: '已貼到 DC 討論串，謝謝！' };
     } catch (err) {
-      setMessage({ ok: false, text: `沒送出：${aiGamesErrorText(err)}` });
-    } finally {
-      setSending(false);
+      return { ok: false, text: `沒送出：${aiGamesErrorText(err)}` };
     }
   };
-
   return (
-    <article data-testid="ai-game-decision" className={`rounded-md border px-2.5 py-2 space-y-1 ${teamTone(d.team)}`}>
-      <header className="flex flex-wrap items-center gap-1.5 text-xs">
-        <span className="rounded bg-black/40 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-200">#{d.id} {AI_DECISION_KIND_LABEL[d.kind]}</span>
-        <span className="font-bold">{seatText(d.seat)} {roleZh(d.role)}</span>
-        <span className="text-white font-semibold">→ {d.action}</span>
-        {d.source === 'fallback' && <span className="rounded bg-amber-900/60 px-1.5 py-0.5 text-[10px] text-amber-200">預設動作</span>}
-        <span className="text-[10px] text-zinc-400">{decisionWhere(d)}</span>
-      </header>
-      <p className="text-[12px] leading-relaxed text-zinc-100">{d.reason}</p>
-      <div className="space-y-0.5 text-[11px] leading-relaxed text-zinc-300/90">
-        {d.rule && <p><span className="text-zinc-400">規則：</span>{d.rule}</p>}
-        {d.suspects && d.suspects.length > 0 ? (
-          <p>
-            <span className="text-zinc-400">{d.suspectsLabel ?? '嫌疑'}：</span>
-            {d.suspects.map((s) => `${seatText(s.seat)} ${s.score.toFixed(2)}`).join('、')}
-            {d.suspectsNote && <span className="text-zinc-400">（{d.suspectsNote}）</span>}
-          </p>
-        ) : d.suspectsNote ? (
-          <p><span className="text-zinc-400">{d.suspectsLabel ?? '嫌疑'}：</span>{d.suspectsNote}</p>
-        ) : null}
-      </div>
-      <div className="flex flex-wrap items-center gap-2 pt-0.5">
-        {flagged ? (
-          <span className="inline-flex items-center gap-1 text-[11px] text-emerald-300"><Check size={12} />已回饋</span>
-        ) : (
-          <button
-            type="button"
-            onClick={() => { setOpen((v) => !v); setMessage(null); }}
-            data-testid="ai-game-flag-button"
-            className="inline-flex items-center gap-1 rounded border border-amber-600/70 bg-amber-950/40 px-2 py-0.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-900/50"
-          >
-            <Flag size={12} />這步怪怪的
-          </button>
-        )}
-        {message && <span className={`text-[11px] ${message.ok ? 'text-emerald-300' : 'text-rose-300'}`}>{message.text}</span>}
-      </div>
-      {open && !flagged && (
-        <div className="space-y-1.5 pt-1">
-          <textarea
-            value={note}
-            onChange={(e) => setNote(e.target.value.slice(0, NOTE_MAX))}
-            maxLength={NOTE_MAX}
-            rows={2}
-            placeholder="為什麼怪？（例：隊上明明沒有可疑的人，不該反對）"
-            className="w-full rounded border border-zinc-700 bg-black/70 px-2 py-1 text-[12px] text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-400"
-          />
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={sending}
-              onClick={() => { void send(); }}
-              className="inline-flex items-center gap-1 rounded bg-amber-500 px-2.5 py-1 text-[11px] font-bold text-black hover:bg-amber-400 disabled:opacity-60"
-            >
-              {sending ? <Loader2 size={12} className="animate-spin" /> : <Flag size={12} />}
-              {sending ? '送出中…' : '送出（貼到 DC 討論串）'}
-            </button>
-            <button type="button" onClick={() => setOpen(false)} className="rounded border border-zinc-600 px-2.5 py-1 text-[11px] text-zinc-300 hover:bg-zinc-800">
-              取消
-            </button>
-            <span className="text-[10px] text-zinc-500">以「{name.trim() || '匿名'}」送出；DC 群組的人都看得到</span>
-          </div>
-        </div>
-      )}
-    </article>
+    <DecisionCard
+      testId="ai-game-decision"
+      team={d.team}
+      tag={`#${d.id} ${AI_DECISION_KIND_LABEL[d.kind]}`}
+      who={`${seatText(d.seat)} ${roleZh(d.role)}`}
+      action={d.action}
+      badges={d.source === 'fallback' ? <span className="rounded bg-amber-900/60 px-1.5 py-0.5 text-[10px] text-amber-200">預設動作</span> : undefined}
+      where={decisionWhere(d)}
+      reason={{ ...d, knowledge: undefined, suspectsLabel: d.suspectsLabel ?? '嫌疑' }}
+      flag={{
+        flagged,
+        buttonTestId: 'ai-game-flag-button',
+        labels: { button: '這步怪怪的', flagged: '已回饋', placeholder: '為什麼怪？（例：隊上明明沒有可疑的人，不該反對）', send: '送出（貼到 DC 討論串）', sending: '送出中…', cancel: '取消' },
+        hint: `以「${name.trim() || '匿名'}」送出；DC 群組的人都看得到`,
+        onSend: send,
+      }}
+    />
   );
 }

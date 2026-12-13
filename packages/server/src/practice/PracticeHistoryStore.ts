@@ -28,6 +28,7 @@ import { DEFAULT_PRACTICE_REPORT_SHEET_ID, formatTaipeiTime } from './PracticeRe
 import type { PracticeExploitState, PracticeSession } from './PracticeSessions';
 import type { PracticeDecisionKind, PracticeSeatInfo, PracticeTraceEntry } from './types';
 import type { DuoGameSummary } from './duo';
+import { myKnightFocus, type MyKnightFocus } from './myKnightFocus';
 
 export const PRACTICE_HISTORY_TAB = '練習局紀錄';
 export const PRACTICE_HISTORY_HEADER = [
@@ -68,14 +69,18 @@ export const MY_KNIGHT_SELF_PREFIX = 'MYKNIGHT-';
 export const MY_KNIGHT_SELF_KEEP = 20;
 
 /**
- * 玩家改了騎士的一步（站長 12/9 最後定案：每一步預設就是「確認沒問題（像我）」，玩家按「改」才會有這筆）。
- * 只存改過的步；撤回 = 刪掉這筆、回到預設的「像我」。
+ * 玩家對騎士一步的回饋（站長 12/9：每一步預設就是「確認沒問題（像我）」；12/13：沒特別回饋的就視為動作相同）。
+ * - `unlike`：按「改」寫下「我不會這樣（我會怎麼做）」。
+ * - `like`：像我。撤回改動時存（explicit）；按「這局看完了」時，那條世界線上沒改的步都補一筆 `implicit: true`。
+ * 兩種「像我」用法完全一樣（都只是不算改過的步）；`implicit` 只記來源。舊紀錄只有 `unlike`，沒有這筆的步一樣當「像我」。
  */
-export interface SelfReviewMark {
-  verdict: 'unlike';
-  /** 我會怎麼做（必填）。 */
-  note: string;
-  at: number;
+export type SelfReviewMark =
+  | { verdict: 'unlike'; /** 我會怎麼做（必填）。 */ note: string; at: number }
+  | { verdict: 'like'; at: number; implicit?: true };
+
+/** 這筆是「我不會這樣」（改過的步）。 */
+export function isUnlikeMark(m: SelfReviewMark | undefined): m is Extract<SelfReviewMark, { verdict: 'unlike' }> {
+  return m?.verdict === 'unlike';
 }
 
 /**
@@ -182,6 +187,8 @@ export interface PracticeGameSummary {
     lines: number;
     unviewed: number;
     changed: number;
+    /** 先看這局的哪幾列（practice/myKnightFocus.ts；沒有 = 不是要先看的局面）。 */
+    focus?: MyKnightFocus;
   };
   /** 本人練習局對照（`ownCompare`）的摘要：對照過幾步、幾步不一樣、標了幾步。 */
   ownCompare?: { knightName: string; at: number; total: number; different: number; marked: number };
@@ -282,6 +289,12 @@ export function myKnightReviewKeys(rec: Pick<PracticeGameRecord, 'entries' | 'my
   return keys;
 }
 
+/** 一條世界線（0 = 根局）上玩家可以回饋的步，寫成那條線 `reviews` 裡的鍵（`e{id}`）。 */
+export function myKnightLineReviewKeys(rec: Pick<PracticeGameRecord, 'entries' | 'myKnight'>, branch: number): string[] {
+  const prefix = branch > 0 ? `b${branch}e` : 'e';
+  return myKnightReviewKeys(rec).filter((k) => k.startsWith(prefix) && /^\d+$/.test(k.slice(prefix.length))).map((k) => k.slice(prefix.length - 1));
+}
+
 /** 一步改過的紀錄存在哪裡（根局或某個分支）。 */
 export function myKnightReviewOf(info: Pick<MyKnightSelfInfo, 'reviews' | 'branches'>, key: string): SelfReviewMark | undefined {
   const m = /^b(\d+)(e\d+)$/.exec(key);
@@ -293,7 +306,7 @@ export function myKnightReviewOf(info: Pick<MyKnightSelfInfo, 'reviews' | 'branc
 export function myKnightChangedCount(rec: Pick<PracticeGameRecord, 'entries' | 'myKnight'>): number {
   const info = rec.myKnight;
   if (!info) return 0;
-  return myKnightReviewKeys(rec).filter((k) => myKnightReviewOf(info, k)).length;
+  return myKnightReviewKeys(rec).filter((k) => isUnlikeMark(myKnightReviewOf(info, k))).length;
 }
 
 /** 這一局要按「看完了」的世界線：`root`（根局）與每個分支 `b{id}`。 */
@@ -367,6 +380,10 @@ export function summarizeRecord(rec: PracticeGameRecord): PracticeGameSummary {
         lines: myKnightLineKeys(rec).length,
         unviewed: myKnightUnviewedLines(rec).length,
         changed: myKnightChangedCount(rec),
+        ...((): { focus?: MyKnightFocus } => {
+          const focus = myKnightFocus(rec, rec.myKnight.knightSeat);
+          return focus ? { focus } : {};
+        })(),
       },
     } : {}),
     ...(rec.ownCompare ? {

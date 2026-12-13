@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Bot, Check, CheckCheck, ChevronDown, ChevronUp, Loader2, Pencil, RefreshCw, Undo2 } from 'lucide-react';
+import { Bot, CheckCheck, ChevronDown, ChevronUp, Loader2, MessageSquare, Pencil, RefreshCw, Star, Undo2 } from 'lucide-react';
 import '../../i18n/aiKnights';
 import { AI_KNIGHTS_NS } from '../../i18n/aiKnights';
 import '../../i18n/practice';
 import { PRACTICE_NS } from '../../i18n/practice';
-import FullScoresheetLayout from '../FullScoresheetLayout';
 import HelpLink from '../HelpLink';
-import PracticeEntryReason from '../practice/PracticeEntryReason';
-import { RecordTextBlock } from '../records/RecordTextLine';
+import DecisionCard from '../practice/DecisionCard';
+import { RecordSheet, RecordTextDetails, type RecordRowExtra } from '../records/RecordSheet';
 import { getStoredToken } from '../../services/socket';
 import {
   fetchMyKnightSelfGame,
@@ -25,7 +24,9 @@ import {
   type SelfReviewMark,
 } from '../../services/myKnight';
 import type { PracticeTraceEntry, PracticeTracePayload } from '../../services/practice';
-import { formatPracticeReplayText } from '../../utils/practiceReplayText';
+import { formatPracticeReplayText, practiceRecordGame } from '../../utils/practiceReplayText';
+import { seatChar } from '../../utils/recordAdapters';
+import { seatText } from '../../utils/seatDisplay';
 import { scoresheetRoom } from '../../utils/practiceScoresheet';
 import {
   actionReady,
@@ -34,8 +35,13 @@ import {
   branchNoteText,
   branchOutcomeText,
   defaultSelfGameId,
+  entriesByRow,
+  focusRowKey,
+  focusSpotText,
+  focusText,
   gameReviewText,
   initialActionFor,
+  isUnlike,
   knightEntries,
   lastNoteText,
   lineTree,
@@ -48,6 +54,7 @@ import {
   stepWhereT,
   toggleAllReasons,
   toggleReason,
+  unlikeCount,
 } from '../../utils/myKnightSelf';
 
 /**
@@ -56,9 +63,10 @@ import {
  * 不像的按「改」→「我不會這樣（附我會怎麼做）」，還可以順便選「我會改成的動作」→ 開一條樹狀 if 世界線
  *（同一副牌、同樣的 AI，從那一步照你改的接著打完）。每局看完按一次「這局看完了」，最新一批 10 局都按過才能再打下一批。
  *
- * 版面（站長 2026-12-13：「[牌譜圖表][文字牌譜][回饋(動作像不像我)] 這樣就好 並且可以點選把理由收起來或打開」）：
- * 左邊局的清單，右邊（手機疊在下面）只放三塊：牌譜圖表、文字牌譜、回饋（只列你的 AI 自己的動作）；理由預設收起，
- * 可以一次全部展開／收起，也可以逐條點開。長說明在說明頁（help-knight-self-games）。
+ * 版面（站長 2026-12-13：「回饋 直接 加在 文字紀錄旁邊 這樣就可以直接點開不一樣的動作來回饋 其他沒特別回饋的就視為動作相同」）：
+ * 左邊局的清單（先看的局面排前面：2-5＋湖 → 兩紅後 3-5 → 一藍一紅、第三局紅、第二次湖後第四輪派隊；伺服器 practice/myKnightFocus.ts），
+ * 右邊（手機疊在下面）牌譜圖表＋文字牌譜。你的 AI 有動作的列，文字紀錄旁邊有小按鈕：點開看理由、按「改」。
+ * 「先看這裡」的列框起來、打開時捲過去。沒改的步，按「這局看完了」時伺服器存成「像我」（implicit）。長說明在說明頁（help-knight-self-games）。
  * 打的時候每 4 秒重新讀一次進度。
  */
 export default function MyKnightSelfGames(): JSX.Element {
@@ -215,10 +223,17 @@ function GameRow({ game, pending, selected, onOpen }: { game: MyKnightSelfGameSu
           {seatZh(game.humanSeat)} {game.humanRole ? ROLE_ZH[game.humanRole] ?? game.humanRole : ''}
         </span>
         <span className={`block text-[11px] ${pending ? 'text-amber-300' : 'text-zinc-500'}`}>{gameReviewText(game)}</span>
+        {focusText(m?.focus) && (
+          <span className="flex items-center gap-0.5 text-[11px] text-amber-200" data-testid="my-knight-self-game-focus">
+            <Star size={10} aria-hidden="true" className="flex-shrink-0" />先看 {focusText(m?.focus)}
+          </span>
+        )}
       </span>
     </button>
   );
 }
+
+type UnlikeMark = Extract<SelfReviewMark, { verdict: 'unlike' }>;
 
 /** 一條世界線（0 = 根局）在畫面上要用的東西。 */
 interface LineData {
@@ -291,6 +306,9 @@ function SelfGameDetail({ gameId, refresh, onChanged }: { gameId: string; refres
   const [marking, setMarking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [openReasons, setOpenReasons] = useState<ReadonlySet<number>>(() => new Set());
+  const [openRows, setOpenRows] = useState<ReadonlySet<string>>(() => new Set());
+  const boxRef = useRef<HTMLDivElement>(null);
+  const autoFocusedRef = useRef(false);
   const [reloads, setReloads] = useState(0);
   const reload = useCallback((): void => setReloads((n) => n + 1), []);
 
@@ -340,12 +358,44 @@ function SelfGameDetail({ gameId, refresh, onChanged }: { gameId: string; refres
   const lines = useMemo(() => (view ? linesOf(view) : new Map<number, LineData>()), [view]);
   const current = lines.get(lineId) ?? lines.get(0);
   const sheet = useMemo(() => (current ? scoresheetRoom(current.trace) : null), [current]);
+  const record = useMemo(() => (sheet ? practiceRecordGame(sheet.room) : null), [sheet]);
   const recordText = useMemo(() => (sheet ? formatPracticeReplayText(sheet.room) : ''), [sheet]);
   const mine = useMemo(() => (current && view ? knightEntries(current.line.entries, view.myKnight.knightSeat) : []), [current, view]);
   const mineIds = useMemo(() => mine.map((e) => e.id), [mine]);
+  // 牌譜圖上有的列（派隊 p輪-次、任務 m輪、湖 l輪），騎士的步照列分組；對不到列的（刺殺）放圖下面。
+  const rowKeys = useMemo(() => {
+    const s = new Set<string>();
+    record?.rounds.forEach((rd, r) => {
+      rd.proposals.forEach((_, a) => s.add(`p${r + 1}-${a + 1}`));
+      if (rd.mission) s.add(`m${r + 1}`);
+    });
+    record?.lakes.forEach((l) => s.add(`l${l.after}`));
+    return s;
+  }, [record]);
+  const grouped = useMemo(() => entriesByRow(mine, rowKeys), [mine, rowKeys]);
+  // 「先看這裡」只標在原本那條線（分支的局面不一樣）。
+  const focusSpots = useMemo(() => (current?.id === 0 ? view?.myKnight.focus?.spots ?? [] : []), [current, view]);
+  const focusKeys = useMemo(() => new Set(focusSpots.map(focusRowKey).filter((k) => rowKeys.has(k))), [focusSpots, rowKeys]);
+  const scrollToRow = useCallback((key: string): void => {
+    const el = boxRef.current?.querySelector(`[data-row="${key}"]`);
+    if (el && 'scrollIntoView' in el) (el as HTMLElement).scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, []);
+  // 剛打開這一局：「先看這裡」有你的 AI 動作的列直接展開，捲到第一列。
+  useEffect(() => {
+    if (autoFocusedRef.current || focusKeys.size === 0) return;
+    autoFocusedRef.current = true;
+    const keys = [...focusKeys];
+    const rows = keys.filter((k) => grouped.byRow.has(k));
+    setOpenRows(new Set(rows));
+    setOpenReasons(new Set(rows.flatMap((k) => grouped.byRow.get(k)!.map((e) => e.id))));
+    window.requestAnimationFrame?.(() => scrollToRow(keys[0]));
+  }, [focusKeys, grouped, scrollToRow]);
 
+  // 「這局看完了」送出中存的回饋（`線:鍵`）：回來的結果不蓋掉這些。
+  const inFlightMarksRef = useRef<Set<string> | null>(null);
   const onMarked = useCallback((line: number, key: string, mark: SelfReviewMark | null): void => {
     writesRef.current++;
+    inFlightMarksRef.current?.add(`${line}:${key}`);
     setView((v) => {
       if (!v) return v;
       const apply = (r: Record<string, SelfReviewMark>): Record<string, SelfReviewMark> => {
@@ -361,18 +411,29 @@ function SelfGameDetail({ gameId, refresh, onChanged }: { gameId: string; refres
     onChanged();
   }, [onChanged]);
 
+  // 「這局看完了」：伺服器把這條線沒改的步都存成「像我」（implicit），回傳存好的回饋。
   const markViewed = async (): Promise<void> => {
     const token = getStoredToken();
     if (!token || marking || !current) return;
     setMarking(true);
     setError(null);
     try {
-      const res = await markMyKnightSelfViewed(token, gameId, current.id || undefined);
+      const local = new Set<string>();
+      inFlightMarksRef.current = local;
+      const res = await markMyKnightSelfViewed(token, gameId, current.id || undefined).finally(() => { inFlightMarksRef.current = null; });
       writesRef.current++;
       setView((v) => {
         if (!v) return v;
-        if (current.id === 0) return { ...v, myKnight: { ...v.myKnight, viewedAt: res.viewedAt, unviewed: res.unviewed } };
-        return { ...v, myKnight: { ...v.myKnight, unviewed: res.unviewed, branches: v.myKnight.branches.map((b) => (b.id === current.id ? { ...b, viewedAt: res.viewedAt } : b)) } };
+        // 伺服器只補沒回饋的步；畫面上已經有的（例如送出中剛存的「改」）優先。
+        const merge = (r: Record<string, SelfReviewMark>): Record<string, SelfReviewMark> => {
+          if (!res.reviews) return r;
+          const next = { ...res.reviews };
+          for (const k of Object.keys(r)) if (local.has(`${current.id}:${k}`)) next[k] = r[k];
+          for (const k of Object.keys(next)) if (local.has(`${current.id}:${k}`) && !r[k]) delete next[k];
+          return next;
+        };
+        if (current.id === 0) return { ...v, myKnight: { ...v.myKnight, viewedAt: res.viewedAt, unviewed: res.unviewed, reviews: merge(v.myKnight.reviews) } };
+        return { ...v, myKnight: { ...v.myKnight, unviewed: res.unviewed, branches: v.myKnight.branches.map((b) => (b.id === current.id ? { ...b, viewedAt: res.viewedAt, reviews: merge(b.reviews) } : b)) } };
       });
       onChanged();
     } catch (err) {
@@ -391,7 +452,7 @@ function SelfGameDetail({ gameId, refresh, onChanged }: { gameId: string; refres
   }
   const info = view.myKnight;
   const isRoot = current.id === 0;
-  const changed = Object.keys(current.reviews).length;
+  const changed = unlikeCount(current.reviews);
   const canBranchHere = current.depth < info.limits.maxDepth && info.branches.length + info.branchJobs.length < info.limits.maxBranches;
   const branchBlocked = current.depth >= info.limits.maxDepth
     ? `已經是第 ${info.limits.maxDepth} 層，不能再分支（改動照樣記）。`
@@ -406,7 +467,7 @@ function SelfGameDetail({ gameId, refresh, onChanged }: { gameId: string; refres
         gameId={gameId}
         line={current.id}
         entry={entry}
-        mark={current.reviews[`e${entry.id}`]}
+        mark={((m): UnlikeMark | undefined => (isUnlike(m) ? m : undefined))(current.reviews[`e${entry.id}`])}
         canBranch={canBranchHere}
         branchBlocked={branchBlocked}
         limits={info.limits}
@@ -418,8 +479,90 @@ function SelfGameDetail({ gameId, refresh, onChanged }: { gameId: string; refres
   const viewedLabel = isRoot ? '這局看完了' : '這條看完了';
   const tree = lineTree(info.branches);
   const note = branchNoteText(info.branchNote);
-  const allOpen = allReasonsOpen(openReasons, mineIds);
+  // 全部展開 = 每條理由、每個有動作的列都開著（手動收起一列就不算）。
+  const allOpen = allReasonsOpen(openReasons, mineIds) && [...grouped.byRow.keys()].every((k) => openRows.has(k));
+  // 點開一列 = 那一列的理由一起打開；收起 = 一起收。
+  const toggleRow = (key: string, ids: readonly number[]): void => {
+    const opening = !openRows.has(key);
+    setOpenRows((o) => toggleReason(o, key));
+    setOpenReasons((o) => {
+      const next = new Set(o);
+      for (const id of ids) {
+        if (opening) next.add(id);
+        else next.delete(id);
+      }
+      return next;
+    });
+  };
   const h3 = 'text-xs font-bold text-amber-200';
+  const card = (e: PracticeTraceEntry): JSX.Element => (
+    <DecisionCard
+      key={`${current.id}-${e.id}`}
+      testId="my-knight-self-entry"
+      team={e.botTeam}
+      tag={tp(`kind.${e.kind}`)}
+      who={`${seatText(e.botSeat)} ${tp(`role.${e.botRole}`)}`}
+      action={e.action}
+      where={stepWhereT(e, tp)}
+      reason={e}
+      reasonToggle={{ open: openReasons.has(e.id), onToggle: () => setOpenReasons((o) => toggleReason(o, e.id)), label: t('self.reason'), testId: 'my-knight-self-reason-toggle', reasonTestId: 'my-knight-self-reason' }}
+    >
+      {actions(e)}
+    </DecisionCard>
+  );
+  // 文字紀錄旁邊：你的 AI 有動作的列放小按鈕（點開 = 理由＋改），「先看這裡」的列框起來加星號。
+  const rowExtra = (key: string): RecordRowExtra | null => {
+    const list = grouped.byRow.get(key);
+    const focus = focusKeys.has(key);
+    if (!list && !focus) return null;
+    const open = openRows.has(key);
+    const edited = list?.some((e) => isUnlike(current.reviews[`e${e.id}`])) ?? false;
+    return {
+      focus,
+      control: (
+        <>
+          {focus && <Star size={10} aria-label={t('self.focus')} className="flex-shrink-0 text-amber-300" />}
+          {list && (
+            <button
+              type="button"
+              onClick={() => toggleRow(key, list.map((e) => e.id))}
+              aria-expanded={open}
+              title={t('self.rowToggle')}
+              className={`inline-flex h-4 flex-shrink-0 items-center rounded border px-0.5 ${edited ? 'border-amber-500 bg-amber-950/60 text-amber-200' : 'border-zinc-600 bg-zinc-900 text-zinc-300 hover:bg-zinc-800'}`}
+              data-testid="my-knight-self-row-toggle"
+            >
+              {edited ? <Pencil size={10} aria-hidden="true" /> : <MessageSquare size={10} aria-hidden="true" />}
+              {open ? <ChevronUp size={10} aria-hidden="true" /> : <ChevronDown size={10} aria-hidden="true" />}
+            </button>
+          )}
+        </>
+      ),
+      // 收起只是藏起來（不卸載）：寫到一半的「改」不會不見。
+      panel: list ? <div className="space-y-1.5">{list.map(card)}</div> : null,
+      panelHidden: !open,
+    };
+  };
+  const allButton = mine.length > 0 ? (
+    <button
+      type="button"
+      onClick={() => toggleAll()}
+      aria-expanded={allOpen}
+      className="inline-flex items-center gap-0.5 rounded border border-zinc-600 px-2 py-0.5 text-[11px] text-zinc-300 hover:bg-zinc-800"
+      data-testid="my-knight-self-reasons-all"
+    >
+      {allOpen ? <ChevronUp size={12} aria-hidden="true" /> : <ChevronDown size={12} aria-hidden="true" />}
+      {allOpen ? t('self.reasonsHide') : t('self.reasonsShow')}
+    </button>
+  ) : null;
+  const toggleAll = (): void => {
+    if (allOpen) {
+      setOpenReasons(new Set());
+      setOpenRows(new Set());
+    } else {
+      setOpenReasons(toggleAllReasons(new Set(), mineIds));
+      setOpenRows(new Set(grouped.byRow.keys()));
+    }
+  };
 
   return (
     <div className="min-w-0 space-y-3" data-testid="my-knight-self-detail">
@@ -458,7 +601,7 @@ function SelfGameDetail({ gameId, refresh, onChanged }: { gameId: string; refres
               <button
                 key={id}
                 type="button"
-                onClick={() => { setLineId(id); setOpenReasons(new Set()); }}
+                onClick={() => { setLineId(id); setOpenReasons(new Set()); setOpenRows(new Set()); }}
                 title={b ? branchLabel(b, parentEntries) : undefined}
                 aria-pressed={selected}
                 className={`rounded border px-2 py-0.5 text-[11px] ${selected ? 'border-sky-400 bg-sky-900/50 text-white' : 'border-zinc-700 bg-zinc-900/70 text-zinc-200 hover:bg-zinc-800'}`}
@@ -478,89 +621,63 @@ function SelfGameDetail({ gameId, refresh, onChanged }: { gameId: string; refres
         </div>
       )}
 
-      {/* 1. 牌譜圖表 */}
-      {sheet && (
+      {/* 牌譜圖表（全站同一個牌譜圖）：你的 AI 有動作的列，文字紀錄旁邊點開 = 理由＋改 */}
+      {record && (
         <section className="space-y-1.5" data-testid="my-knight-self-chart">
-          <h4 className={h3}>{t('self.chart')}</h4>
-          <div className="overflow-x-auto">
-            <FullScoresheetLayout room={sheet.room} currentPlayer={sheet.me} />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className={h3}>{t('self.chart')}</h4>
+            {allButton}
           </div>
-        </section>
-      )}
-
-      {/* 2. 文字牌譜 */}
-      {recordText && (
-        <section className="space-y-1.5" data-testid="my-knight-self-text">
-          <h4 className={h3}>{t('self.text')}</h4>
-          <div className="overflow-x-auto rounded-md border border-zinc-800 bg-black/60 p-2 font-mono text-[11px] leading-relaxed text-zinc-200">
-            <RecordTextBlock text={recordText} />
-          </div>
-        </section>
-      )}
-
-      {/* 3. 回饋：只列你的 AI 自己的動作；理由預設收起 */}
-      <section className="space-y-1.5" data-testid="my-knight-self-feedback">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h4 className={h3}>{t('self.feedback')}</h4>
-          {mine.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setOpenReasons((o) => toggleAllReasons(o, mineIds))}
-              aria-expanded={allOpen}
-              className="inline-flex items-center gap-0.5 rounded border border-zinc-600 px-2 py-0.5 text-[11px] text-zinc-300 hover:bg-zinc-800"
-              data-testid="my-knight-self-reasons-all"
-            >
-              {allOpen ? <ChevronUp size={12} aria-hidden="true" /> : <ChevronDown size={12} aria-hidden="true" />}
-              {allOpen ? t('self.reasonsHide') : t('self.reasonsShow')}
-            </button>
+          {focusKeys.size > 0 && (
+            <p className="flex flex-wrap items-center gap-1 text-[11px] text-amber-200" data-testid="my-knight-self-focus">
+              <Star size={12} aria-hidden="true" />{t('self.focus')}：
+              {focusSpots.filter((s) => focusKeys.has(focusRowKey(s))).map((s) => (
+                <button
+                  key={focusRowKey(s)}
+                  type="button"
+                  onClick={() => scrollToRow(focusRowKey(s))}
+                  className="rounded border border-amber-500/60 px-1.5 font-mono text-amber-100 hover:bg-amber-900/40"
+                >
+                  {focusSpotText(s)}
+                </button>
+              ))}
+            </p>
           )}
+          <div ref={boxRef}>
+            <RecordSheet game={record} toggles highlightSeat={seatChar(info.knightSeat)} rowExtra={rowExtra} />
+          </div>
+          <p className="text-[11px] text-zinc-500" data-testid="my-knight-self-same-hint">
+            {mine.length === 0 ? t('self.noSteps') : t('self.sameHint')}
+          </p>
+        </section>
+      )}
+      {/* 牌譜圖上沒有列的步（刺殺；牌譜組不出來時是全部）：照樣可以看理由、改 */}
+      {grouped.others.length > 0 && (
+        <div className="space-y-1.5" data-testid="my-knight-self-others">
+          {!record && <div className="flex justify-end">{allButton}</div>}
+          {grouped.others.map(card)}
         </div>
-        {mine.length === 0 ? (
-          <p className="text-[11px] text-zinc-500">{t('self.noSteps')}</p>
-        ) : (
-          <ul className="space-y-1.5">
-            {mine.map((e) => {
-              const open = openReasons.has(e.id);
-              return (
-                <li key={`${current.id}-${e.id}`} className="space-y-1 rounded-md border border-zinc-800 bg-zinc-950/60 px-2.5 py-1.5" data-testid="my-knight-self-entry">
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-                    <span className="text-zinc-400">{stepWhereT(e, tp)} · {tp(`kind.${e.kind}`)}</span>
-                    <span className="font-semibold text-white">→ {e.action}</span>
-                    <button
-                      type="button"
-                      onClick={() => setOpenReasons((o) => toggleReason(o, e.id))}
-                      aria-expanded={open}
-                      className="ml-auto inline-flex items-center gap-0.5 text-[11px] text-zinc-400 hover:text-zinc-200"
-                      data-testid="my-knight-self-reason-toggle"
-                    >
-                      {t('self.reason')}{open ? <ChevronUp size={12} aria-hidden="true" /> : <ChevronDown size={12} aria-hidden="true" />}
-                    </button>
-                  </div>
-                  {open && (
-                    <div className="border-l border-zinc-700 pl-2" data-testid="my-knight-self-reason">
-                      <PracticeEntryReason entry={e} />
-                    </div>
-                  )}
-                  {actions(e)}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
+      )}
+
+      {/* 文字牌譜（同牌譜紀錄頁，可複製） */}
+      {recordText && (
+        <section data-testid="my-knight-self-text">
+          <RecordTextDetails text={recordText} seats={record?.seats} open label={t('self.text')} />
+        </section>
+      )}
     </div>
   );
 }
 
 /**
- * 一步旁邊的「改」：預設就是「像我」；按「改」寫下「我不會這樣（我會怎麼做）」→ 存起來、寫進練習回報。改過的可以再改或撤回。
+ * 一步旁邊的「改」：沒改就是「像我」（按「這局看完了」時存）；按「改」寫下「我不會這樣（我會怎麼做）」→ 存起來、寫進練習回報。改過的可以再改或撤回。
  * 也可以選「我會改成的動作」→ 開一條樹狀 if 世界線（`line` = 這一步在哪條世界線上，0 = 根局）。
  */
 function StepChange({ gameId, line, entry, mark, canBranch, branchBlocked, limits, onMarked, onQueued }: {
   gameId: string;
   line: number;
   entry: PracticeTraceEntry;
-  mark?: SelfReviewMark;
+  mark?: UnlikeMark;
   canBranch: boolean;
   branchBlocked: string;
   limits: { maxBranches: number; maxDepth: number };
@@ -600,7 +717,7 @@ function StepChange({ gameId, line, entry, mark, canBranch, branchBlocked, limit
       });
       onMarked(line, `e${entry.id}`, res.mark);
       setOpen(false);
-      if (!res.mark) setNote('');
+      if (!isUnlike(res.mark)) setNote('');
       const parts = [
         res.reportSaved === false ? '改好了；練習回報目前寫不進去，改動照樣存了。' : null,
         branchOutcomeText(res.branch as MyKnightBranchOutcome | undefined, limits),
@@ -617,13 +734,9 @@ function StepChange({ gameId, line, entry, mark, canBranch, branchBlocked, limit
   return (
     <div className="space-y-1.5 pt-0.5" data-testid="my-knight-self-step">
       <div className="flex flex-wrap items-center gap-2">
-        {mark ? (
+        {mark && (
           <span className="inline-flex items-center gap-1 text-[11px] text-amber-300">
             <Pencil size={12} aria-hidden="true" />我不會這樣：{mark.note}
-          </span>
-        ) : (
-          <span className="inline-flex items-center gap-1 text-[11px] text-emerald-300/80">
-            <Check size={12} aria-hidden="true" />像我
           </span>
         )}
         <button

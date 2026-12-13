@@ -4,12 +4,11 @@
  * a 「這步怪怪的」 report button on each decision, and (2026-11-26) one skippable
  * question: which bot habit did you exploit this game (PracticeExploitAsk).
  */
-import { teamTone } from '../../utils/reviewTeamTone';
 import { FilterChip, SeatChip as ReviewSeatChip } from '../ReviewChips';
 import { seatText } from '../../utils/seatDisplay';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Flag, Check, ChevronDown, ChevronUp, Link2, Loader2, MessageSquare, RotateCcw } from 'lucide-react';
+import { ChevronDown, ChevronUp, Link2, Loader2, MessageSquare, RotateCcw } from 'lucide-react';
 import '../../i18n/practice';
 import { PRACTICE_NS } from '../../i18n/practice';
 import { usePracticeStore } from '../../store/practiceStore';
@@ -19,7 +18,7 @@ import { practiceHistoryUrl } from '../../utils/practiceLinks';
 import PracticeExploitAsk, { END_CARD_TEXT_ID, isExploitAskMuted } from './PracticeExploitAsk';
 import DuoResultCard from './DuoResultCard';
 import PracticeReplayExportCard from './PracticeReplayExportCard';
-import PracticeEntryReason from './PracticeEntryReason';
+import DecisionCard from './DecisionCard';
 import {
   fetchPracticeTrace,
   flagPracticeDecision,
@@ -380,93 +379,38 @@ function EntryCard({ entry, trace, seat }: {
   const { t } = useTranslation(PRACTICE_NS);
   const flagged = usePracticeStore((s) => Boolean(s.flagged[`${trace.roomId}:${entry.id}`]));
   const markFlagged = usePracticeStore((s) => s.markFlagged);
-  const [open, setOpen] = useState(false);
-  const [note, setNote] = useState('');
-  const [sending, setSending] = useState(false);
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const send = async (): Promise<void> => {
-    if (sending) return;
-    setSending(true);
-    setMessage(null);
+  const send = async (note: string): Promise<{ ok: boolean; text: string }> => {
     try {
-      const res = await flagPracticeDecision(trace.roomId, entry.id, note.trim());
-      if (res.ok) {
-        markFlagged(trace.roomId, entry.id, res.flagsLeft);
-        setMessage({ ok: true, text: t('flagOk') });
-        setOpen(false);
-      } else {
-        setMessage({ ok: false, text: t('flagFailed', { error: res.error ?? '' }) });
-      }
+      const res = await flagPracticeDecision(trace.roomId, entry.id, note);
+      if (!res.ok) return { ok: false, text: t('flagFailed', { error: res.error ?? '' }) };
+      markFlagged(trace.roomId, entry.id, res.flagsLeft);
+      return { ok: true, text: t('flagOk') };
     } catch (err) {
-      setMessage({ ok: false, text: t('flagFailed', { error: err instanceof Error ? err.message : String(err) }) });
-    } finally {
-      setSending(false);
+      return { ok: false, text: t('flagFailed', { error: err instanceof Error ? err.message : String(err) }) };
     }
   };
 
   return (
-    <article data-testid="practice-entry" className={`rounded-md border px-2.5 py-2 space-y-1 ${teamTone(entry.botTeam)}`}>
-      <header className="flex flex-wrap items-center gap-1.5 text-xs">
-        <span className="rounded bg-black/40 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-200">{t(`kind.${entry.kind}`)}</span>
-        <span className="font-bold">{seatText(entry.botSeat)} {t(`role.${seat?.role ?? entry.botRole}`)}</span>
-        {seat?.knightName && (
-          <span className="text-[10px] text-zinc-300">{seat.name.startsWith(seat.knightName) ? seat.name : seat.knightName}</span>
-        )}
-        <span className="text-white font-semibold">→ {entry.action}</span>
-        {entry.source === 'fallback' && (
-          <span className="rounded bg-amber-900/60 px-1.5 py-0.5 text-[10px] text-amber-200">{t('fallback')}</span>
-        )}
-        {entry.source === 'auto' && (
-          <span className="rounded bg-sky-900/60 px-1.5 py-0.5 text-[10px] text-sky-200">{t('autoStab')}</span>
-        )}
-      </header>
-      <PracticeEntryReason entry={entry} />
-      <div className="flex flex-wrap items-center gap-2 pt-0.5">
-        {flagged ? (
-          <span className="inline-flex items-center gap-1 text-[11px] text-emerald-300"><Check size={12} />{t('flagged')}</span>
-        ) : (
-          <button
-            type="button"
-            onClick={() => { setOpen((v) => !v); setMessage(null); }}
-            data-testid="practice-flag-button"
-            className="inline-flex items-center gap-1 rounded border border-amber-600/70 bg-amber-950/40 px-2 py-0.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-900/50"
-          >
-            <Flag size={12} />{t('flag')}
-          </button>
-        )}
-        {message && <span className={`text-[11px] ${message.ok ? 'text-emerald-300' : 'text-rose-300'}`}>{message.text}</span>}
-      </div>
-      {open && !flagged && (
-        trace.canFlag ? (
-          <div className="space-y-1.5 pt-1">
-            <textarea
-              value={note}
-              onChange={(e) => setNote(e.target.value.slice(0, 500))}
-              maxLength={500}
-              rows={2}
-              placeholder={t('flagNotePlaceholder')}
-              className="w-full rounded border border-zinc-700 bg-black/70 px-2 py-1 text-[12px] text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-400"
-            />
-            <div className="flex gap-2">
-              <button
-                type="button"
-                disabled={sending}
-                onClick={() => { void send(); }}
-                className="inline-flex items-center gap-1 rounded bg-amber-500 px-2.5 py-1 text-[11px] font-bold text-black hover:bg-amber-400 disabled:opacity-60"
-              >
-                {sending ? <Loader2 size={12} className="animate-spin" /> : <Flag size={12} />}
-                {sending ? t('flagSending') : t('flagSend')}
-              </button>
-              <button type="button" onClick={() => setOpen(false)} className="rounded border border-zinc-600 px-2.5 py-1 text-[11px] text-zinc-300 hover:bg-zinc-800">
-                {t('flagCancel')}
-              </button>
-            </div>
-          </div>
-        ) : (
-          <p className="pt-1 text-[11px] text-amber-300/90">{trace.flagUnavailableReason ?? t('flagUnavailable')}</p>
-        )
-      )}
-    </article>
+    <DecisionCard
+      testId="practice-entry"
+      team={entry.botTeam}
+      tag={t(`kind.${entry.kind}`)}
+      who={`${seatText(entry.botSeat)} ${t(`role.${seat?.role ?? entry.botRole}`)}`}
+      whoNote={seat?.knightName ? (seat.name.startsWith(seat.knightName) ? seat.name : seat.knightName) : undefined}
+      action={entry.action}
+      badges={<>
+        {entry.source === 'fallback' && <span className="rounded bg-amber-900/60 px-1.5 py-0.5 text-[10px] text-amber-200">{t('fallback')}</span>}
+        {entry.source === 'auto' && <span className="rounded bg-sky-900/60 px-1.5 py-0.5 text-[10px] text-sky-200">{t('autoStab')}</span>}
+      </>}
+      reason={entry}
+      flag={{
+        flagged,
+        unavailable: trace.canFlag ? null : trace.flagUnavailableReason || t('flagUnavailable'),
+        buttonTestId: 'practice-flag-button',
+        labels: { button: t('flag'), flagged: t('flagged'), placeholder: t('flagNotePlaceholder'), send: t('flagSend'), sending: t('flagSending'), cancel: t('flagCancel') },
+        onSend: send,
+      }}
+    />
   );
 }
