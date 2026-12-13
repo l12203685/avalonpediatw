@@ -65,8 +65,10 @@ export default function MyKnightSelfGames(): JSX.Element {
   const [status, setStatus] = useState<MyKnightSelfStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [pickedId, setPickedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [reloads, setReloads] = useState(0);
+  // 按「重新整理」才加：右邊那一局也重讀（每 4 秒的進度輪詢不算）。
+  const [manualRefresh, setManualRefresh] = useState(0);
 
   const reload = useCallback((): void => setReloads((n) => n + 1), []);
 
@@ -119,13 +121,10 @@ export default function MyKnightSelfGames(): JSX.Element {
   const note = status ? lastNoteText(status.lastNote) ?? partialBatchText(status) : null;
   const games = useMemo(() => (status ? sortSelfGames(status.games) : []), [status]);
   const pendingIds = useMemo(() => new Set(status?.gate.games.map((g) => g.gameId) ?? []), [status]);
-  // 選過的局還在清單上就看它；不然（剛打開、那局被新的一批擠掉）先看還沒按「看完了」的第一局。
-  // 只在選的局換掉時才換：同一批輪詢不會把正在看的局跳走。
-  const [autoId, setAutoId] = useState<string | null>(null);
-  useEffect(() => {
-    setAutoId((prev) => (prev && games.some((g) => g.gameId === prev) ? prev : defaultSelfGameId(games, pendingIds)));
-  }, [games, pendingIds]);
-  const selectedId = pickedId && games.some((g) => g.gameId === pickedId) ? pickedId : autoId;
+  // 正在看的局還在清單上就繼續看它；不然（剛打開、那局被新的一批擠掉）換成還沒按「看完了」的第一局。
+  // 記住看的是哪一局：按完「看完了」、輪詢之後不會跳到別局。
+  const activeId = selectedId && games.some((g) => g.gameId === selectedId) ? selectedId : defaultSelfGameId(games, pendingIds);
+  if (activeId !== selectedId) setSelectedId(activeId);
 
   return (
     <section className="space-y-2.5 rounded-xl border border-zinc-800 bg-zinc-900/80 p-3 sm:p-4" data-testid="my-knight-self">
@@ -137,7 +136,7 @@ export default function MyKnightSelfGames(): JSX.Element {
         </h2>
         <button
           type="button"
-          onClick={reload}
+          onClick={() => { reload(); setManualRefresh((n) => n + 1); }}
           className="inline-flex items-center gap-1 rounded border border-zinc-600 px-2 py-1 text-[11px] text-zinc-300 hover:bg-zinc-800"
         >
           <RefreshCw size={12} aria-hidden="true" />重新整理
@@ -179,11 +178,11 @@ export default function MyKnightSelfGames(): JSX.Element {
           <ul className="space-y-1.5 md:max-h-[80vh] md:overflow-y-auto" data-testid="my-knight-self-games">
             {games.map((g) => (
               <li key={g.gameId}>
-                <GameRow game={g} pending={pendingIds.has(g.gameId)} selected={g.gameId === selectedId} onOpen={() => setPickedId(g.gameId)} />
+                <GameRow game={g} pending={pendingIds.has(g.gameId)} selected={g.gameId === activeId} onOpen={() => setSelectedId(g.gameId)} />
               </li>
             ))}
           </ul>
-          {selectedId && <SelfGameDetail key={selectedId} gameId={selectedId} onChanged={reload} />}
+          {activeId && <SelfGameDetail key={activeId} gameId={activeId} refresh={manualRefresh} onChanged={reload} />}
         </div>
       )}
       {status && games.length === 0 && status.state === 'idle' && (
@@ -283,7 +282,8 @@ function linesOf(view: MyKnightSelfGameView): Map<number, LineData> {
 
 const winnerZh = (w: MyKnightLineView['winner']): string => (w === 'good' ? '好人贏' : w === 'evil' ? '壞人贏' : '沒打完');
 
-function SelfGameDetail({ gameId, onChanged }: { gameId: string; onChanged: () => void }): JSX.Element {
+/** onChanged：存了改動、按了看完了、if 世界線打完 → 左邊清單與「打 10 局」重讀。refresh：按「重新整理」時加一，這一局也重讀。 */
+function SelfGameDetail({ gameId, refresh, onChanged }: { gameId: string; refresh: number; onChanged: () => void }): JSX.Element {
   const { t } = useTranslation(AI_KNIGHTS_NS);
   const { t: tp } = useTranslation(PRACTICE_NS);
   const [view, setView] = useState<MyKnightSelfGameView | null>(null);
@@ -300,7 +300,9 @@ function SelfGameDetail({ gameId, onChanged }: { gameId: string; onChanged: () =
   const loadedRef = useRef(false);
   const firstFailsRef = useRef(0);
   const writesRef = useRef(0);
-  const onQueued = useCallback((): void => { pollRef.current = true; reload(); }, [reload]);
+  const onQueued = useCallback((): void => { pollRef.current = true; reload(); onChanged(); }, [reload, onChanged]);
+  // 按「重新整理」：之前讀失敗用完的重試次數歸零（下面那一段會因為 refresh 變了再讀一次）。
+  useEffect(() => { firstFailsRef.current = 0; }, [refresh]);
   useEffect(() => {
     const token = getStoredToken();
     if (!token) return undefined;
@@ -320,7 +322,10 @@ function SelfGameDetail({ gameId, onChanged }: { gameId: string; onChanged: () =
         loadedRef.current = true;
         setView(v);
         setError(null);
+        const wasPolling = pollRef.current;
         pollRef.current = v.myKnight.branchJobs.length > 0;
+        // if 世界線剛打完：左邊清單（多了一條沒看完）、「打 10 局」也要跟著更新。
+        if (wasPolling && !pollRef.current) onChanged();
         next();
       })
       .catch((err: unknown) => {
@@ -330,7 +335,7 @@ function SelfGameDetail({ gameId, onChanged }: { gameId: string; onChanged: () =
         next();
       });
     return (): void => { alive = false; window.clearTimeout(timer); };
-  }, [gameId, reloads, reload]);
+  }, [gameId, reloads, reload, refresh, onChanged]);
 
   const lines = useMemo(() => (view ? linesOf(view) : new Map<number, LineData>()), [view]);
   const current = lines.get(lineId) ?? lines.get(0);
@@ -352,7 +357,9 @@ function SelfGameDetail({ gameId, onChanged }: { gameId: string; onChanged: () =
       if (line === 0) return { ...v, myKnight: { ...v.myKnight, reviews: apply(v.myKnight.reviews) } };
       return { ...v, myKnight: { ...v.myKnight, branches: v.myKnight.branches.map((b) => (b.id === line ? { ...b, reviews: apply(b.reviews) } : b)) } };
     });
-  }, []);
+    // 左邊那一局的「改了幾步」跟著更新。
+    onChanged();
+  }, [onChanged]);
 
   const markViewed = async (): Promise<void> => {
     const token = getStoredToken();
