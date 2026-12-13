@@ -68,7 +68,19 @@ def build(srv: Path, sha: str) -> dict[str, Any]:
     records, _missing = CE.problem_records(rows, inputs["sources"], inputs["texts"], inputs["snapshot"], None)
     pub_records: dict[str, Any] = {}
     for gid, rec in records.items():
-        pub_records[gid] = {k: [public_source(s) for s in v] for k, v in rec.items() if isinstance(v, list)}
+        # The website already renders pairSources; pairIds contains strings, not source objects.
+        own = rec["sources"]
+        public = {"sources": [public_source(s) for s in own]}
+        seen = {s["id"] for s in own}
+        companions = []
+        for pair_id in CE.problem_pair_ids(rec):
+            for source in records.get(pair_id, {}).get("sources", []):
+                if source["id"] not in seen:
+                    companions.append(public_source(source))
+                    seen.add(source["id"])
+        if companions:
+            public["pairSources"] = companions
+        pub_records[gid] = public
     corr = json.loads((srv / "game_db_corrections.json").read_text(encoding="utf-8")).get("corrections", {})
     handled = [{"id": k, "kind": correction_kind(v), "date": v.get("date", ""),
                 **({"duplicateOf": v["duplicateOf"]} if v.get("duplicateOf") else {})}
