@@ -153,6 +153,19 @@ function hastText(node: HastNode): string {
   return (node.children ?? []).map(hastText).join('');
 }
 
+/**
+ * Pair pre- and post-translation headings by document order, not by visible text.
+ * Keep duplicate slugs stable even when two different headings translate to the same text.
+ */
+export function wikiHeadingLocaleAliases(source: string, display: string): ReadonlyMap<string, string> {
+  const canonical = wikiHeadings(source);
+  const localized = wikiHeadings(display);
+  if (localized.length !== canonical.length || localized.some((h, i) => h.level !== canonical[i].level)) {
+    return new Map();
+  }
+  return new Map(localized.map((h, i) => [h.slug, canonical[i].slug]));
+}
+
 export interface WikiHeadingIdOptions {
   /**
    * Markdown rendered earlier in the same article as a separate tree (the role articles are split around the live
@@ -160,6 +173,8 @@ export interface WikiHeadingIdOptions {
    * -2 / -3 anchor wikiHeadings gives it for the whole article.
    */
   after?: string;
+  /** Localized display slug to canonical article slug. Only provided when the heading structure matches. */
+  canonicalIds?: ReadonlyMap<string, string>;
 }
 
 /**
@@ -173,7 +188,8 @@ export function rehypeWikiHeadingIds(options?: WikiHeadingIdOptions): (tree: Has
     if (after) wikiHeadings(after, unique);
     const walk = (node: HastNode): void => {
       if (node.type === 'element' && /^h[1-6]$/.test(node.tagName ?? '')) {
-        node.properties = { ...(node.properties ?? {}), id: unique(wikiSlugify(hastText(node).trim()) || 'section') };
+        const displayId = unique(wikiSlugify(hastText(node).trim()) || 'section');
+        node.properties = { ...(node.properties ?? {}), id: options?.canonicalIds?.get(displayId) ?? displayId };
       }
       for (const c of node.children ?? []) walk(c);
     };
