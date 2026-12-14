@@ -10,6 +10,7 @@ import type { OpenTasks } from '../../utils/startPage';
 import { cardCls } from './PlayBlock';
 import { goSitePage } from './siteGo';
 import { GitHubSignedInNote, GuestGitHubLogin } from '../GitHubLogin';
+import MyKnightEntry from './MyKnightEntry';
 
 /**
  * 首頁「一起做AI研究」（站長 2026-12-02 目標 2：用 AI 協助這個系統發展）：docs/JOIN_PROMPT.md 的三步驟＋那段話（即時讀、可複製）、
@@ -119,6 +120,9 @@ export default function ContributeBlock(): JSX.Element {
         {/* 2026-12-02 用 GitHub 登入的人：「已用 GitHub 帳號 @login 登入」（沒綁就不顯示） */}
         <GitHubSignedInNote testId="start-github-signed-in" />
       </header>
+
+      {/* 我的騎士（站長 2026-12-14：跟一起做AI 放在一起；登入了才有內容） */}
+      <MyKnightEntry />
 
       <div id="join-prompt" className={`${cardCls} scroll-mt-40 space-y-2.5 border-amber-500/40`} data-testid="how-to-join">
         <h3 className="text-sm font-bold text-white">{t('stepsTitle')}</h3>
