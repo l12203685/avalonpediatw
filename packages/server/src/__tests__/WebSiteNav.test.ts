@@ -248,10 +248,11 @@ describe('首頁兩塊：一起玩阿瓦隆、一起做AI研究（站長 2026-12
     expect(c).toContain("const ROW3 = 'grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3';");
     // 任務｜近況：只剩一張就整排寬、兩張都沒有就整排藏起來
     expect(c).toContain('<div className={`${ROW2} empty:hidden [&>*:only-child]:col-span-full`} data-testid="start-activity-row">');
-    // 手機好按：任務、近況每一條（標題連同摘要／誰什麼時候）是至少 44px 高的整條連結；看全部任務、其他參與方式的兩個連結也是 44px
+    // 手機好按：任務、近況每一條（標題連同摘要／誰什麼時候）是至少 44px 高的整條連結；github.com/signup、看全部任務、其他參與方式的兩個連結也是 44px
     expect(c).toContain('className="group flex min-h-[44px] flex-col justify-center py-1 sm:block sm:min-h-0 sm:py-0"');
     expect(c).toContain('className="group flex min-h-[44px] items-center py-1 sm:block sm:min-h-0 sm:py-0"');
-    expect(c.split('inline-flex min-h-[44px] items-center').length - 1).toBe(3);
+    expect(c.split('inline-flex min-h-[44px] items-center').length - 1).toBe(4);
+    expect(c).toContain('className="inline-flex min-h-[44px] items-center text-indigo-300 underline sm:inline sm:min-h-0">github.com/signup</a>');
   });
 
   it('一起做AI研究：三步驟＋那段話之外，有 AI騎士團、AI 擂台的入口', () => {

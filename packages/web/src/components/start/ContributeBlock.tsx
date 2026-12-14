@@ -21,7 +21,7 @@ import MyKnightEntry from './MyKnightEntry';
  * 我的騎士 →［三個步驟｜可以幫什麼忙］→［跟AI練習｜AI騎士團｜AI 擂台］→［等人領的任務｜最近大家做了什麼］→ 其他參與方式。
  * 並排只在這一塊夠寬時：sm～lg 前（這塊整頁寬）和 xl 以上。lg（1024～1279）這塊只佔首頁一半（裡面約 450px），
  * 並排會擠，照手機一樣上下排。手機（站長同一天：「手機板的話看看怎麼樣最舒適 不擁擠」）：全部一張一張上下排，
- * 每張整排寬、可以按的卡片至少 44px 高，任務、近況、其他參與方式的連結也加高到 44px 好按。
+ * 每張整排寬、可以按的卡片至少 44px 高，註冊、任務、近況、其他參與方式的連結也加高到 44px 好按。
  */
 /** 並排的格子：手機、lg 上下排；sm～lg 前、xl 以上 n 欄。 */
 const ROW2 = 'grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2';
@@ -53,7 +53,7 @@ function TasksCard(): JSX.Element | null {
   const tasks = useOpenTasks();
   if (tasks === null) return null;
   return (
-    <div className={cardCls} data-testid="start-open-tasks">
+    <div className={`${cardCls} min-w-0`} data-testid="start-open-tasks">
       <h3 className="mb-1 flex items-center gap-1.5 text-sm font-bold text-white"><ClipboardList size={15} className="text-amber-300" aria-hidden="true" />{t('tasksTitle')}</h3>
       {tasks === undefined ? <p className="text-xs text-zinc-500">…</p> : (
         <>
@@ -86,7 +86,7 @@ function RecentCard(): JSX.Element | null {
   const activity: TeamActivity | null | undefined = useLoad(fetchTeamActivity);
   if (activity === null || (activity && activity.recent.length === 0)) return null;
   return (
-    <div className={cardCls} data-testid="start-recent-work">
+    <div className={`${cardCls} min-w-0`} data-testid="start-recent-work">
       <h3 className="mb-2 flex items-center gap-1.5 text-sm font-bold text-white"><GitMerge size={15} className="text-violet-300" aria-hidden="true" />{t('recentTitle')}</h3>
       {activity === undefined ? <p className="text-xs text-zinc-500">…</p> : (
         <>
@@ -145,12 +145,12 @@ export default function ContributeBlock(): JSX.Element {
 
       {/* 三個步驟｜可以幫什麼忙（站長 2026-12-14：「三個步驟 右邊放 可以幫什麼忙」） */}
       <div className={ROW2} data-testid="start-steps-row">
-        <div id="join-prompt" className={`${cardCls} scroll-mt-40 space-y-2.5 border-amber-500/40`} data-testid="how-to-join">
+        <div id="join-prompt" className={`${cardCls} min-w-0 scroll-mt-40 space-y-2.5 border-amber-500/40`} data-testid="how-to-join">
           <h3 className="text-sm font-bold text-white">{t('stepsTitle')}</h3>
           <ol className="list-decimal space-y-1 pl-5 text-sm leading-relaxed text-zinc-300">
             <li>
               {t('step1')}{' '}
-              <a href="https://github.com/signup" target="_blank" rel="noopener noreferrer" className="py-3 text-indigo-300 underline sm:py-0">github.com/signup</a>
+              <a href="https://github.com/signup" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center text-indigo-300 underline sm:inline sm:min-h-0">github.com/signup</a>
               {/* 訪客、server 設定好 GitHub 時：註冊完直接在這裡用 GitHub 登入（已登入就看上面那行「已用 GitHub 帳號 @login 登入」） */}
               <div className="mt-1.5">
                 <GuestGitHubLogin testId="start-github-login" label={t('account.github')} hint={t('githubLoginHint')} />
@@ -162,7 +162,7 @@ export default function ContributeBlock(): JSX.Element {
           <JoinPromptBox rows={6} />
           <p className="text-xs leading-relaxed text-zinc-400">{t('rulesNote')}</p>
         </div>
-        <div className={cardCls} data-testid="start-help">
+        <div className={`${cardCls} min-w-0`} data-testid="start-help">
           <h3 className="mb-2 flex items-center gap-1.5 text-sm font-bold text-white"><Lightbulb size={15} className="text-emerald-300" aria-hidden="true" />{t('helpTitle')}</h3>
           <ul className="list-disc space-y-1 pl-5 text-sm leading-relaxed text-zinc-300">
             {HELP_KEYS.map((k) => <li key={k}>{t(`help.${k}`)}</li>)}
