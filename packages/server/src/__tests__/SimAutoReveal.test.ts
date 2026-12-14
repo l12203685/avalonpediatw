@@ -48,12 +48,13 @@ import {
 } from '../bots/simulation/autoReveal';
 import { SimBankLoader } from '../bots/simulation/bank';
 import { SIM_AUTO_REVEAL_MINUTES_DEFAULT, SIM_CONFIG, simAutoRevealChatAllowed, simAutoRevealMinutes, simReplyIsPublic } from '../bots/simulation/config';
-import { DailyQuiz, type DailyQuizConfig } from '../bots/simulation/dailyQuiz';
+import { DailyQuiz, currentQuizSlot, type DailyQuizConfig } from '../bots/simulation/dailyQuiz';
+import { __setConceptDailyForTests, type ConceptDailyService, type ConceptReply } from '../bots/conceptDaily/service';
 import type { SimRelayInput } from '../bots/simulation/mirrorRelay';
 import { SimPersistence, parseStoredSession, simIdHash, snapshotToFileText, type SimStateBackend } from '../bots/simulation/persist';
 import { CO_ANSWER_MARK, REVEAL_IN_FLIGHT_TEXT, autoRevealHeader, formatReveal } from '../bots/simulation/replies';
 import { answerSimAutoReveal, simAutoRevealDue } from '../bots/simulation/textCommands';
-import { AUTO_REVEAL_CLAIM_MAX_MS, SimEngine, autoRevealAt, autoRevealShownInDiscord, autoRevealShownInLine, chatKeyFor, emptySnapshot, type SimRequest, type SimSession, type SimSessionStore } from '../bots/simulation/session';
+import { AUTO_REVEAL_CLAIM_MAX_MS, SimEngine, autoRevealAt, autoRevealShownInDiscord, autoRevealShownInLine, chatKeyFor, emptySnapshot, type SimReply, type SimRequest, type SimSession, type SimSessionStore } from '../bots/simulation/session';
 import { fixtureBankWithMid } from './fixtures/simGames';
 
 const BANK = fixtureBankWithMid();
@@ -114,7 +115,7 @@ const at = (minutes: number, ms = 0): void => { clock.now = T0 + minutes * MIN +
 let consoleSpies: ReturnType<typeof vi.spyOn>[] = [];
 const logged = (): string => consoleSpies.flatMap((s) => s.mock.calls.map((c) => c.map(String).join(' '))).join('\n');
 const ENV_KEYS = ['SIM_AUTO_REVEAL_MINUTES', 'LOBBY_MIRROR_LINE_GROUP_ID', 'LOBBY_MIRROR_DISCORD_CHANNEL_ID', 'MIRROR_BOT_REPLIES', 'SIM_LINE_GROUP_IDS', 'SIM_DISCORD_PUBLIC_CHANNEL_IDS', 'SIM_MIRROR_FOLLOWUPS',
-  'SIM_DAILY_QUIZ_DISCORD_CHANNEL_IDS', 'SIM_DAILY_QUIZ_LINE_GROUP_IDS'] as const;
+  'SIM_DAILY_QUIZ_DISCORD_CHANNEL_IDS', 'SIM_DAILY_QUIZ'] as const;
 const savedEnv = new Map<string, string | undefined>();
 
 beforeEach(() => {
@@ -980,9 +981,9 @@ describe('status page and the daily quiz deadline', () => {
   it('quizSessions closesAt: start + 20 min and it does NOT move when someone answers (public); the idle limit when that is sooner; null when both are off', async () => {
     /** 台北 2026-11-30 11:30（湖中題的時段；跟 DailyQuizOnSite.test.ts 同一個）。 */
     const AT_1130 = Date.parse('2026-11-30T03:30:00Z');
-    const CFG: DailyQuizConfig = { enabled: true, times: [420, 660, 900, 1140], lineGroupIds: new Set([LINE_GROUP]), discordChannelIds: new Set(), knights: ['knight-ed-01'] };
+    const CFG: DailyQuizConfig = { enabled: true, times: [420, 660, 900, 1140], discordChannelIds: new Set(), knights: ['knight-ed-01'] };
     const open = async (e: SimEngine): Promise<void> => {
-      const r = await new DailyQuiz(() => e, () => CFG, () => clock.now).startFor('line', LINE_GROUP);
+      const r = await openQuiz(e, 'line', LINE_GROUP, CFG);
       expect(r).not.toBeNull();
       r?.commit();
     };
@@ -1030,7 +1031,16 @@ describe('status page and the daily quiz deadline', () => {
 
 /** 台北 2026-11-30 11:30（每日題湖中題的時段；跟 DailyQuizOnSite.test.ts 同一個）。 */
 const QUIZ_AT = Date.parse('2026-11-30T03:30:00Z');
-const QUIZ_CFG: DailyQuizConfig = { enabled: true, times: [420, 660, 900, 1140], lineGroupIds: new Set([LINE_GROUP]), discordChannelIds: new Set([CH]), knights: ['knight-ed-01'] };
+const QUIZ_CFG: DailyQuizConfig = { enabled: true, times: [420, 660, 900, 1140], discordChannelIds: new Set([CH]), knights: ['knight-ed-01'] };
+
+/**
+ * 每日題直接開（不經 DailyQuiz）：2026-12-14 起伺服器只在 Discord 出每日題，但之前在 LINE 開的（存檔讀回來的）照樣要能自動公布、
+ * 網站照樣列，所以 LINE 的用 SimEngine.startQuiz 開。
+ */
+async function openQuiz(e: SimEngine, platform: 'line' | 'discord', chatId: string, cfg: DailyQuizConfig = QUIZ_CFG): Promise<SimReply | null> {
+  const slot = currentQuizSlot(clock.now, cfg)!;
+  return e.startQuiz({ platform, chatId }, slot.spec, { key: slot.key, label: slot.label, ...(slot.fallback ? { fallback: slot.fallback } : {}) }, cfg.idleMs);
+}
 
 /** 把一題弄成「重啟後讀回來、那一局已經不在題庫裡」（game = -1、題庫沒有的代號）。 */
 function makeLost(e: SimEngine, exerciseId: string): void {
@@ -1058,7 +1068,7 @@ describe('only questions opened where everyone sees the replies (SimSession.shar
     await say(a.engine, '/模擬 忠臣 4', DM);
     await say(a.engine, '/模擬 忠臣 4', D_PRIVATE);
     clock.now = QUIZ_AT;
-    const quiz = await new DailyQuiz(() => a.engine, () => QUIZ_CFG, () => clock.now).startFor('discord', CH);
+    const quiz = await new DailyQuiz(() => a.engine, () => QUIZ_CFG, () => clock.now).startFor(CH);
     quiz?.commit();
     expect(sessionsOf(a.engine).map((s) => [s.chatKey === chatKeyFor(LINE_ROOM), !!s.quiz, s.shared])).toEqual([
       [true, false, true], [false, false, undefined], [false, false, undefined], [false, true, true],
@@ -1093,7 +1103,7 @@ describe('only questions opened where everyone sees the replies (SimSession.shar
     // 2026-12-10 審查修正：以前這裡用的群組不在每日題名單上，startFor 回 null、`?.commit()` 什麼都沒做，
     // 這個測試其實沒有舊的每日題。現在沒開成就直接失敗。
     for (const [platform, chatId] of [['line', LINE_GROUP], ['discord', CH]] as const) {
-      const quiz = await daily.startFor(platform, chatId);
+      const quiz = platform === 'line' ? await openQuiz(a.engine, 'line', LINE_GROUP) : await daily.startFor(chatId);
       expect(quiz, `daily quiz in ${platform}`).not.toBeNull();
       quiz?.commit();
     }
@@ -1151,7 +1161,7 @@ describe('only questions opened where everyone sees the replies (SimSession.shar
     // 舊的每日題沒有記號：網站上也沒有自動公布的截止時間。
     clock.now = QUIZ_AT;
     const site = engine();
-    (await new DailyQuiz(() => site, () => QUIZ_CFG, () => clock.now).startFor('line', LINE_GROUP))?.commit();
+    (await openQuiz(site, 'line', LINE_GROUP, QUIZ_CFG))?.commit();
     expect((await site.dailyQuizBoard(QUIZ_CFG)).open.map((q) => q.closesAt)).toEqual([QUIZ_AT + AUTO]);
     for (const s of (storeOf(site) as unknown as { sessions: Map<string, SimSession> }).sessions.values()) delete s.shared;
     expect((await site.dailyQuizBoard(QUIZ_CFG)).open.map((q) => q.closesAt)).toEqual([null]);
@@ -1162,7 +1172,6 @@ describe('only questions opened where everyone sees the replies (SimSession.shar
     const QUIZ_ONLY = '900000000000000009';
     process.env.SIM_DISCORD_PUBLIC_CHANNEL_IDS = PUBLIC;
     process.env.SIM_DAILY_QUIZ_DISCORD_CHANNEL_IDS = QUIZ_ONLY;
-    process.env.SIM_DAILY_QUIZ_LINE_GROUP_IDS = '';
     clock.now = QUIZ_AT;
     const e = engine();
     __setSimForTests({ engine: e, dailyQuiz: null });
@@ -1191,8 +1200,8 @@ describe('only questions opened where everyone sees the replies (SimSession.shar
       // 每日題本身是直接貼在頻道裡的：到期照樣公布；玩家自己那一題不動、他的答案不在裡面。
       // （頻道裡有開著的題目時每日題不出，所以先結束、出了每日題之後他再開一題。）
       await say(e, '/結束', mine);
-      const cfg: DailyQuizConfig = { ...QUIZ_CFG, lineGroupIds: new Set(), discordChannelIds: new Set([QUIZ_ONLY]) };
-      (await new DailyQuiz(() => e, () => cfg, () => clock.now).startFor('discord', QUIZ_ONLY))?.commit();
+      const cfg: DailyQuizConfig = { ...QUIZ_CFG, discordChannelIds: new Set([QUIZ_ONLY]) };
+      (await new DailyQuiz(() => e, () => cfg, () => clock.now).startFor(QUIZ_ONLY))?.commit();
       await say(e, '/模擬 忠臣 4', mine);
       await say(e, '/派 469', mine);
       expect(e.activeSessions()).toBe(2);
@@ -1748,7 +1757,7 @@ describe('the daily quiz is not posted twice for one slot after a restart', () =
     clock.now = QUIZ_AT;
     const e = engine();
     const before = new DailyQuiz(() => e, () => QUIZ_CFG, () => clock.now);
-    (await before.startFor('discord', CH))?.commit();
+    (await before.startFor(CH))?.commit();
     expect(sessionsOf(e).map((s) => s.quiz)).toEqual(['2026-11-30#1']);
     // 重啟：「這個時段出過了」只在記憶體，新的 DailyQuiz 不記得。
     const quiz = new DailyQuiz(() => e, () => QUIZ_CFG, () => clock.now);
@@ -1782,26 +1791,21 @@ describe('the daily quiz is not posted twice for one slot after a restart', () =
     expect(sessionsOf(e).map((s) => s.quiz)).toEqual(['2026-11-30#1']);
   });
 
-  it('LINE: the reply that carries the reveal of a restored quiz does not carry a second quiz; /公布 and /結束 give the key too', async () => {
+  it('LINE (a quiz opened there before 2026-12-14): the auto reveal closes it and nothing new opens; /公布 and /結束 give the key too', async () => {
     clock.now = QUIZ_AT;
     const e = engine();
-    (await new DailyQuiz(() => e, () => QUIZ_CFG, () => clock.now).startFor('line', LINE_GROUP))?.commit();
-    const quiz = new DailyQuiz(() => e, () => QUIZ_CFG, () => clock.now);
+    (await openQuiz(e, 'line', LINE_GROUP, QUIZ_CFG))?.commit();
     clock.now += 20 * MIN;
     const reply = await e.autoRevealFor(LINE_ROOM);
     expect(reply?.closesQuiz).toBe('2026-11-30#1');
-    // 沒有那個 key（修正前）：同一個時段會再出一題。
-    expect(await new DailyQuiz(() => e, () => QUIZ_CFG, () => clock.now).lineReplies(LINE_GROUP, { sim: true, closes: reply?.closes })).toHaveLength(1);
-    expect(await quiz.lineReplies(LINE_GROUP, { sim: true, closes: reply?.closes, closesQuiz: reply?.closesQuiz })).toEqual([]);
     reply?.commit();
-    expect(await quiz.lineReplies(LINE_GROUP)).toEqual([]);
     expect(e.activeSessions()).toBe(0);
 
     // 人打的 /公布、/結束 關掉每日題也一樣帶著時段 key；一般題目沒有。
     for (const word of ['/公布', '/結束']) {
       clock.now = QUIZ_AT;
       const again = engine();
-      (await new DailyQuiz(() => again, () => QUIZ_CFG, () => clock.now).startFor('line', LINE_GROUP))?.commit();
+      (await openQuiz(again, 'line', LINE_GROUP, QUIZ_CFG))?.commit();
       const r = await again.handleText(word, G('A'));
       expect([r?.kind, r?.closesQuiz], word).toEqual([word === '/公布' ? 'reveal' : 'end', '2026-11-30#1']);
     }
@@ -2491,7 +2495,7 @@ describe('second review: only where the question was shown, re-checked right bef
   it('where a reveal can land with the real defaults: never a channel the question was not publicly opened in', async () => {
     // SIM_DISCORD_PUBLIC_CHANNEL_IDS 沒設（到處都公開）、每日題關著：預設的 isPublic／channels／quizChannels。
     const e = engine();
-    __setSimForTests({ engine: e, dailyQuiz: new DailyQuiz(() => e, () => ({ enabled: false, times: [], lineGroupIds: new Set(), discordChannelIds: new Set(), knights: [] }), () => clock.now) });
+    __setSimForTests({ engine: e, dailyQuiz: new DailyQuiz(() => e, () => ({ enabled: false, times: [], discordChannelIds: new Set(), knights: [] }), () => clock.now) });
     try {
       const sent: string[] = [];
       const auto = new DiscordAutoReveal({ engine: () => e, now: () => clock.now, render: () => PNG, relay: async () => false, afterClose: async () => false });
@@ -2545,7 +2549,7 @@ describe('second review: only where the question was shown, re-checked right bef
   it('a daily quiz in a channel that is no longer a quiz channel and not public is not posted there', async () => {
     clock.now = QUIZ_AT;
     const e = engine();
-    const quiz = await new DailyQuiz(() => e, () => QUIZ_CFG, () => clock.now).startFor('discord', CH);
+    const quiz = await new DailyQuiz(() => e, () => QUIZ_CFG, () => clock.now).startFor(CH);
     expect(quiz).not.toBeNull();
     quiz?.commit();
     clock.now += 20 * MIN;
@@ -2730,7 +2734,7 @@ describe('second review: only where the question was shown, re-checked right bef
 // ─── LINE：跟著群組裡下一則一般訊息的回覆送 ───────────────────────────────
 
 const SECRET = 'test-channel-secret';
-const QUIZ_OFF: DailyQuizConfig = { enabled: false, times: [], lineGroupIds: new Set(), discordChannelIds: new Set(), knights: [] };
+const QUIZ_OFF: DailyQuizConfig = { enabled: false, times: [], discordChannelIds: new Set(), knights: [] };
 const silentLogger = { warn: vi.fn(), error: vi.fn(), info: vi.fn() };
 
 interface SentMessage { type: string; text?: string; originalContentUrl?: string; quoteToken?: string }
@@ -2920,41 +2924,49 @@ describe('LINE: the reveal rides on the reply to the next ordinary group message
   it('re-checked right before the reply goes out: someone answered while the rest of the reply was being put together → no reveal, nothing else sent with it', async () => {
     let meddle: (() => Promise<void>) | null = null;
     const failed: string[] = [];
-    const quiz = new DailyQuiz(() => lineEngine, () => QUIZ_OFF, () => clock.now);
-    // 每日題／小觀念是在公布算好之後才算的（conceptRepliesFor）：在那裡插一腳。
-    quiz.lineReplies = async () => {
-      await meddle?.();
-      return meddle ? [{ kind: 'daily' as const, text: '跟著公布算的每日題', delivered: (): void => { failed.push('delivered'); }, failed: (): void => { failed.push('failed'); } }] : [];
-    };
-    __setSimForTests({ dailyQuiz: quiz });
-    for (const groupId of [MIRROR_GROUP, PRACTICE_GROUP]) {
-      process.env.SIM_LINE_GROUP_IDS = PRACTICE_GROUP;
-      at(0);
-      await lineSays(h, '/模擬 忠臣 4', { groupId });
-      const before = h.replies.length;
-      at(21);
-      meddle = async (): Promise<void> => {
-        const r = await lineEngine.handleText('/派 469', { platform: 'line', chatId: groupId, userId: 'U-auto-late', shared: true });
-        r?.commit();
-      };
-      await lineSays(h, '大家午安', { groupId });
-      meddle = null;
-      expect(h.replies.length, groupId).toBe(before);
-      expect(failed).toEqual(['failed']);
-      failed.length = 0;
-      expect(lineEngine.counts).toMatchObject({ reveals: groupId === MIRROR_GROUP ? 0 : 1 });
-      // 期限從那次作答重新算：21+19 分鐘還沒到，21+20 分鐘到了，公布一次（列出那個人的答案）。
-      at(40);
-      await lineSays(h, '晚點再說', { groupId });
-      expect(h.replies.length, groupId).toBe(before);
-      at(41);
-      await lineSays(h, '晚點再說', { groupId });
-      expect(h.replies.length, groupId).toBe(before + 1);
-      expect(h.replies.at(-1)?.messages[0].text?.split('\n')[0]).toBe(HEADER);
-      expect(h.replies.at(-1)?.messages[0].text).toContain('469');
+    // 小觀念是在公布算好之後才算的（conceptRepliesFor）：在那裡插一腳。（2026-12-14 前這裡用每日題，LINE 現在不出每日題。）
+    process.env.CONCEPT_DAILY_LINE = 'true';
+    process.env.CONCEPT_DAILY_LINE_GROUP_IDS = [MIRROR_GROUP, PRACTICE_GROUP].join(',');
+    __setConceptDailyForTests({
+      handle: async (): Promise<ConceptReply[]> => {
+        await meddle?.();
+        return meddle ? [{ kind: 'daily', text: '跟著公布算的小觀念', delivered: (): void => { failed.push('delivered'); }, failed: (): void => { failed.push('failed'); } }] : [];
+      },
+    } as unknown as ConceptDailyService);
+    try {
+      for (const groupId of [MIRROR_GROUP, PRACTICE_GROUP]) {
+        process.env.SIM_LINE_GROUP_IDS = PRACTICE_GROUP;
+        at(0);
+        await lineSays(h, '/模擬 忠臣 4', { groupId });
+        const before = h.replies.length;
+        at(21);
+        meddle = async (): Promise<void> => {
+          const r = await lineEngine.handleText('/派 469', { platform: 'line', chatId: groupId, userId: 'U-auto-late', shared: true });
+          r?.commit();
+        };
+        await lineSays(h, '大家午安', { groupId });
+        meddle = null;
+        expect(h.replies.length, groupId).toBe(before);
+        expect(failed).toEqual(['failed']);
+        failed.length = 0;
+        expect(lineEngine.counts).toMatchObject({ reveals: groupId === MIRROR_GROUP ? 0 : 1 });
+        // 期限從那次作答重新算：21+19 分鐘還沒到，21+20 分鐘到了，公布一次（列出那個人的答案）。
+        at(40);
+        await lineSays(h, '晚點再說', { groupId });
+        expect(h.replies.length, groupId).toBe(before);
+        at(41);
+        await lineSays(h, '晚點再說', { groupId });
+        expect(h.replies.length, groupId).toBe(before + 1);
+        expect(h.replies.at(-1)?.messages[0].text?.split('\n')[0]).toBe(HEADER);
+        expect(h.replies.at(-1)?.messages[0].text).toContain('469');
+      }
+      expect(lineEngine.counts).toMatchObject({ reveals: 2, autoReveals: 2 });
+      expect(lineEngine.activeSessions()).toBe(0);
+    } finally {
+      __setConceptDailyForTests(null);
+      delete process.env.CONCEPT_DAILY_LINE;
+      delete process.env.CONCEPT_DAILY_LINE_GROUP_IDS;
     }
-    expect(lineEngine.counts).toMatchObject({ reveals: 2, autoReveals: 2 });
-    expect(lineEngine.activeSessions()).toBe(0);
   });
 
   it('mirror group: nothing before the deadline; after it the next chat message gets the reveal (not quoting it), relayed to Discord once', async () => {

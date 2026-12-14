@@ -1,6 +1,6 @@
 /**
  * 首頁「每日一題」⇄ 伺服器（packages/server/src/routes/dailyQuiz.ts，GET /api/daily-quiz）。不用登入。
- * 目前還開著的每日思考題（LINE／Discord 出的）、最近公布的幾題、下一題幾點出。題目、時間、指令都是伺服器照 LINE／Discord
+ * 今天 Threads／IG 那一題與昨天的答案（threads）；另外是還開著的聊天室每日思考題（預設關掉）、最近公布的幾題、下一題幾點出。題目、時間、指令都是伺服器照 LINE／Discord
  * 開題貼的內容整理的；網站只負責顯示，不能直接作答（答案要打在題目出現的那個群組／頻道裡）。
  */
 
@@ -56,6 +56,32 @@ export interface DailyQuizBoard {
   next: { time: string; at: number; kind: 'midRound' | 'lake'; title: string } | null;
   open: OpenQuiz[];
   revealed: RevealedQuiz[];
+  /** 今天 Threads／IG 那一題、昨天那一題的答案（站長 2026-12-14：每日一題改在 Threads／IG）。舊伺服器沒有 = 兩個都 null。 */
+  threads: ThreadsQuiz;
+}
+
+export interface ThreadsQuizToday {
+  date: string;
+  question: string | null;
+  exerciseId: string;
+  seatLabel: string;
+  roleLabel: string;
+  recordUrl: string | null;
+  threadsUrl: string | null;
+}
+
+export interface ThreadsQuizYesterday {
+  date: string;
+  question: string;
+  exerciseId: string;
+  seatLabel: string;
+  roleLabel: string;
+  lines: string[];
+}
+
+export interface ThreadsQuiz {
+  today: ThreadsQuizToday | null;
+  yesterday: ThreadsQuizYesterday | null;
 }
 
 const isStr = (v: unknown): v is string => typeof v === 'string';
@@ -105,6 +131,26 @@ function parseRevealed(raw: unknown): RevealedQuiz | null {
   };
 }
 
+/** 只收 http(s) 連結。 */
+const httpUrl = (v: unknown): string | null => (isStr(v) && /^https?:\/\//.test(v) ? v : null);
+
+function parseThreads(raw: unknown): ThreadsQuiz {
+  const d = (raw ?? {}) as Record<string, unknown>;
+  const t = d.today as Record<string, unknown> | null | undefined;
+  const y = d.yesterday as Record<string, unknown> | null | undefined;
+  const base = (r: Record<string, unknown> | null | undefined): r is Record<string, unknown> =>
+    !!r && isStr(r.date) && isStr(r.exerciseId) && isStr(r.seatLabel) && isStr(r.roleLabel);
+  return {
+    today: base(t)
+      ? { date: t.date as string, question: isStr(t.question) ? t.question : null, exerciseId: t.exerciseId as string, seatLabel: t.seatLabel as string,
+        roleLabel: t.roleLabel as string, recordUrl: httpUrl(t.recordUrl), threadsUrl: httpUrl(t.threadsUrl) }
+      : null,
+    yesterday: base(y) && isStr(y.question)
+      ? { date: y.date as string, question: y.question, exerciseId: y.exerciseId as string, seatLabel: y.seatLabel as string, roleLabel: y.roleLabel as string, lines: strs(y.lines) }
+      : null,
+  };
+}
+
 /** 讀伺服器的回應；格式不對就丟掉那一題，整份壞掉回 null（畫面不顯示這一塊）。 */
 export function parseDailyQuizBoard(raw: unknown): DailyQuizBoard | null {
   const d = raw as Record<string, unknown> | null;
@@ -120,6 +166,7 @@ export function parseDailyQuizBoard(raw: unknown): DailyQuizBoard | null {
       : null,
     open: (Array.isArray(d.open) ? d.open : []).map(parseOpen).filter((q): q is OpenQuiz => q !== null),
     revealed: (Array.isArray(d.revealed) ? d.revealed : []).map(parseRevealed).filter((q): q is RevealedQuiz => q !== null),
+    threads: parseThreads(d.threads),
   };
 }
 
