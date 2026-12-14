@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { BookOpen, Bot, ChevronRight, ExternalLink, Play, Shield, Tv, Users } from 'lucide-react';
+import { BookOpen, ChevronRight, ExternalLink, Play, Shield, Tv, Users } from 'lucide-react';
 import { PLAY_PLATFORM_URL } from '@avalon/shared';
 import '../../i18n/start';
 import { BEGINNER_READS, START_NS } from '../../i18n/start';
@@ -8,13 +8,14 @@ import DailyQuizLive from './DailyQuizLive';
 
 /**
  * 首頁「一起玩阿瓦隆」（站長 2026-12-02 目標 1：加入群組來玩阿瓦隆）。第二輪：「[一起玩阿瓦隆] => 就應該包含
- * 群組(line/dc), 開局, AI騎士補位, AI練習局」——這四張在前，後面是每日一題、新手先讀。
+ * 群組(line/dc), 開局, AI騎士補位, AI練習局」。
  * 第三輪：「社群的 IG/YT直撥回放 現在還有 threads 可以放到 [一起玩阿瓦隆] 這個區塊下」——群組那張多一排 IG、YT、直播回放。
- * 與 AI 練習只有這一個入口（「跟AI練習 (你對上AI，隨時開局，不用登入)」，整張卡都可以按）。
  * 站長 2026-12-14：「AI騎士補位放到開局那個框框裡面 打開遊玩網站下方」「新手先看這邊 放到開局那個框框下方的另一個框框中」
- * 「那邊就純粹放真正的每日一題（跟 threads & IG 一致）」「直接給回覆區塊」——
- *   手機：群組 → 開局（含 AI騎士補位）→ 新手先讀 → 跟AI練習 → 每日一題；
- *   桌機兩欄：左 群組、跟AI練習；右 開局、新手先讀（緊接在開局下面）；每日一題橫跨兩欄（DailyQuizLive，可以直接作答）。
+ * 「那邊就純粹放真正的每日一題（跟 threads & IG 一致）」「直接給回覆區塊」。
+ * 同一天：「與AI練習放到右邊 一起做AI研究好了」「[新手導讀] 看能不能放到"開局" 那塊」——跟AI練習搬到 ContributeBlock，
+ * 新手先讀放進開局那張（AI騎士補位下面）。
+ *   手機：群組 → 開局（含 AI騎士補位、新手先讀）→ 每日一題；
+ *   桌機：群組｜開局 並排；每日一題橫跨兩欄（DailyQuizLive，可以直接作答）。
  * 新手文章是百科裡現有的（i18n/start.ts 的 BEGINNER_READS），這裡不寫新的攻略。
  */
 
@@ -53,7 +54,7 @@ export default function PlayBlock(): JSX.Element {
       </header>
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <div className={`${cardCls} sm:col-start-1 sm:row-start-1`} data-testid="start-play-groups">
+        <div className={cardCls} data-testid="start-play-groups">
           <h3 className={h3Cls}><Users size={15} className="text-emerald-300" aria-hidden="true" />{t('groupTitle')}</h3>
           <p className="mb-2.5 text-sm leading-relaxed text-zinc-300">{t('groupBody')}</p>
           <JoinGroupButtons />
@@ -70,7 +71,7 @@ export default function PlayBlock(): JSX.Element {
           </div>
         </div>
 
-        <div className={`${cardCls} sm:col-start-2 sm:row-start-1`} data-testid="start-play-how">
+        <div className={cardCls} data-testid="start-play-how">
           <h3 className={h3Cls}><Play size={15} className="text-amber-300" aria-hidden="true" />{t('howTitle')}</h3>
           <ol className="list-decimal space-y-1 pl-5 text-sm leading-relaxed text-zinc-300">
             <li>{t('how1')}</li>
@@ -89,31 +90,25 @@ export default function PlayBlock(): JSX.Element {
               {t('seatFill')}<ChevronRight size={15} aria-hidden="true" />
             </a>
           </div>
-        </div>
-
-        {/* 新手先讀：緊接在開局下面（桌機在右欄第二格） */}
-        <div className={`${cardCls} sm:col-start-2 sm:row-start-2`} data-testid="start-reads">
-          <h3 className={h3Cls}><BookOpen size={15} className="text-amber-200" aria-hidden="true" />{t('readsTitle')}</h3>
-          <ul className="space-y-1 text-sm" data-testid="start-beginner-reads">
-            {BEGINNER_READS.map((id) => (
-              <li key={id}>
-                <a href={`#wiki=${id}`} className="inline-flex items-center gap-1 text-zinc-100 underline decoration-zinc-600 underline-offset-2 hover:text-white">
-                  <ChevronRight size={13} className="flex-shrink-0 text-zinc-500" aria-hidden="true" />{t(`reads.${id}`)}
-                </a>
+          {/* 新手先讀：放在開局這張裡面（站長 2026-12-14），連結排成幾行、字小一點 */}
+          <div className="mt-2.5 border-t border-zinc-800 pt-2.5" data-testid="start-reads">
+            <h4 className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-zinc-400">
+              <BookOpen size={13} className="flex-shrink-0 text-amber-200" aria-hidden="true" />{t('readsTitle')}
+            </h4>
+            <ul className="flex flex-wrap gap-x-3 gap-y-0.5 text-[13px]" data-testid="start-beginner-reads">
+              {BEGINNER_READS.map((id) => (
+                <li key={id}>
+                  <a href={`#wiki=${id}`} className="inline-flex min-h-[28px] items-center text-zinc-100 underline decoration-zinc-600 underline-offset-2 hover:text-white">
+                    {t(`reads.${id}`)}
+                  </a>
+                </li>
+              ))}
+              <li>
+                <button type="button" onClick={() => goSitePage('wiki')} className="inline-flex min-h-[28px] items-center text-xs text-amber-300 underline underline-offset-2">{t('allArticles')}</button>
               </li>
-            ))}
-          </ul>
-          <button type="button" onClick={() => goSitePage('wiki')} className="mt-2 text-xs text-amber-300 underline underline-offset-2">{t('allArticles')}</button>
+            </ul>
+          </div>
         </div>
-
-        <button type="button" onClick={() => goSitePage('practice')} data-testid="start-practice"
-          className={`${cardCls} group flex min-w-0 flex-col items-start gap-1.5 self-start !border-sky-500/60 !bg-sky-950/50 text-left transition-colors hover:!border-sky-400 hover:!bg-sky-900/50 sm:col-start-1 sm:row-start-2`}>
-          <span className="flex items-center gap-1.5 text-base font-bold text-sky-100">
-            <Bot size={18} className="flex-shrink-0 text-sky-300" aria-hidden="true" />{t('practiceTitle')}
-            <ChevronRight size={16} aria-hidden="true" className="flex-shrink-0 text-sky-300 transition-transform group-hover:translate-x-0.5" />
-          </span>
-          <span className="text-sm leading-relaxed text-zinc-300">{t('practiceBody')}</span>
-        </button>
 
         {/* 每日一題：跟 Threads／IG 同一題，直接在這裡作答 */}
         <DailyQuizLive />
