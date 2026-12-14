@@ -26,7 +26,14 @@ import {
   type PracticeGameRecord,
 } from '../practice/PracticeHistoryStore';
 import { flagRowValues, type PracticeFlagRow } from '../practice/PracticeReportWriter';
-import { MY_KNIGHT_AGENT_ID, MyKnightReplayError, playMyKnightSelfGame, type MyKnightScript } from '../practice/myKnightSelfPlay';
+import {
+  MY_KNIGHT_AGENT_ID,
+  MyKnightReplayError,
+  MyKnightScenarioNotFound,
+  MyKnightScenarioStopped,
+  playMyKnightSelfGame,
+  type MyKnightScript,
+} from '../practice/myKnightSelfPlay';
 import { createKnightsRouter } from '../routes/knights';
 import {
   gateOf,
@@ -584,6 +591,45 @@ describe('排程：整台一次一批、看完門檻、記憶體、放慢', () =
     expect(st.lastNote).toBe('memory');
     expect(st.games).toHaveLength(3);
     expect(played).toBe(3);
+  });
+
+  it('找 spot 的每一局之前都看記憶體：找到一半一直太高就停在這裡；找不到 spot 的那一局跳過、接著打', async () => {
+    // 每一局找 spot 試 3 次；第 2 局的第 2 次之後 heap 一直太高。
+    let tries = 0;
+    const seen: Array<string | undefined> = [];
+    const stuck = setup({
+      heapStats: () => ({ usedBytes: tries >= 5 ? 80 : 10, limitBytes: 100 }),
+      play: async (args) => {
+        seen.push(args.scenario?.id);
+        for (let k = 0; k < 3; k++) {
+          tries++;
+          if (args.beforeTry && !(await args.beforeTry())) throw new MyKnightScenarioStopped();
+        }
+        return fakeSelfGame(args);
+      },
+    });
+    await claimAndApprove(stuck.app, 'uid-alice', twoPlayerIds()[0]);
+    expect((await request(stuck.app).post('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-alice')}`)).status).toBe(202);
+    await myKnightSelfIdle();
+    const st = await myKnightSelfStatus('uid-alice', stuck.deps);
+    expect(st.lastNote).toBe('memory');
+    expect(st.games).toHaveLength(1);
+    expect(seen).toEqual(['s25lake', 's25lake']);
+
+    resetMyKnightSelfForTests();
+    // 第 3 局（1-5 忠臣）找不到：跳過，其他 9 局照樣存。
+    const skip = setup({
+      play: async (args) => {
+        if (args.batch.index === 3) throw new MyKnightScenarioNotFound('s15', 100);
+        return fakeSelfGame(args);
+      },
+    });
+    await claimAndApprove(skip.app, 'uid-bob', twoPlayerIds()[1]);
+    expect((await request(skip.app).post('/api/knights/me/self-games').set('Authorization', `Bearer ${token('uid-bob')}`)).status).toBe(202);
+    await myKnightSelfIdle();
+    const st2 = await myKnightSelfStatus('uid-bob', skip.deps);
+    expect(st2.games.map((g) => g.myKnight!.index).sort((a, b) => a - b)).toEqual([1, 2, 4, 5, 6, 7, 8, 9, 10]);
+    expect(st2.lastNote).toBeUndefined();
   });
 
   it('heap 門檻：自己的沒設、空的、寫錯都用 SELFPLAY_MAX_HEAP_PCT；都讀不懂才是 70', () => {

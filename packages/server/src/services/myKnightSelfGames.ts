@@ -51,7 +51,14 @@ import {
   type SelfReviewMark,
 } from '../practice/PracticeHistoryStore';
 import { myKnightBatchPlan } from '../practice/myKnightFocus';
-import { MyKnightReplayError, playMyKnightSelfGame, type MyKnightPlayerAction, type MyKnightSelfGameArgs } from '../practice/myKnightSelfPlay';
+import {
+  MyKnightReplayError,
+  MyKnightScenarioNotFound,
+  MyKnightScenarioStopped,
+  playMyKnightSelfGame,
+  type MyKnightPlayerAction,
+  type MyKnightSelfGameArgs,
+} from '../practice/myKnightSelfPlay';
 import type { PracticeFlagRow, PracticeFlagSink } from '../practice/PracticeReportWriter';
 import { sanitizeFlagNote } from '../practice/PracticeSessions';
 import { defaultKnightOf, practiceHistorySource } from './practiceKnightTraining';
@@ -554,6 +561,7 @@ async function runBatch(job: BatchJob, run: Running): Promise<void> {
   const now = deps.now ?? Date.now;
   await waitBackground();
   // 10 局 = 2 個角色 × 5 個 spot（practice/myKnightFocus.ts），照 S1～S5、先忠臣再派西排。
+  // 每一局是自然打出 spot 的局：對不上就換種子重打（practice/myKnightSelfPlay.ts findMyKnightScenarioGame），每打一局之前都看記憶體。
   const plan = myKnightBatchPlan();
   for (let i = 1; i <= MY_KNIGHT_BATCH_SIZE; i++) {
     if (!(await waitMemory())) {
@@ -566,16 +574,33 @@ async function runBatch(job: BatchJob, run: Running): Promise<void> {
       lastNote.set(job.uid, 'unavailable');
       return;
     }
-    const record = await play({
-      gameId: `${MY_KNIGHT_SELF_PREFIX}${randomBytes(8).toString('hex').toUpperCase()}`,
-      seed: `my-knight|${job.knightId}|${job.batchId}|${i}`,
-      knightId: job.knightId,
-      knightName: job.knightName,
-      batch: { batchId: job.batchId, batchStartedAt: job.batchStartedAt, index: i, batchSize: MY_KNIGHT_BATCH_SIZE },
-      scenario: plan[i - 1],
-      pause,
-      now,
-    });
+    let record: PracticeGameRecord;
+    try {
+      record = await play({
+        gameId: `${MY_KNIGHT_SELF_PREFIX}${randomBytes(8).toString('hex').toUpperCase()}`,
+        seed: `my-knight|${job.knightId}|${job.batchId}|${i}`,
+        knightId: job.knightId,
+        knightName: job.knightName,
+        batch: { batchId: job.batchId, batchStartedAt: job.batchStartedAt, index: i, batchSize: MY_KNIGHT_BATCH_SIZE },
+        scenario: plan[i - 1],
+        pause,
+        now,
+        beforeTry: waitMemory,
+      });
+    } catch (err) {
+      if (err instanceof MyKnightScenarioStopped) {
+        lastNote.set(job.uid, 'memory');
+        console.warn('[my-knight-self] batch stopped: memory stayed high');
+        return;
+      }
+      // 自然打＋備案都找不到這個 spot（極少）：這一局跳過，接著打下一局（門檻只算存下來的局）。
+      if (err instanceof MyKnightScenarioNotFound) {
+        console.warn(`[my-knight-self] game ${i} skipped: ${err.message}`);
+        run.done = i;
+        continue;
+      }
+      throw err;
+    }
     // 讀取碼沒有人拿得到（只存一個隨機雜湊）：這些局只有登入的本人看得到。
     const saved = await history.save({ record, ownerKey: job.ownerKey, tokenHash: hashPracticeHistoryToken(newPracticeHistoryToken()) });
     if (!saved) console.warn('[my-knight-self] game too large to save');
@@ -619,7 +644,8 @@ async function runBranch(job: BranchJob, run: Running): Promise<void> {
     knightId: info.knightId,
     knightName: info.knightName,
     batch: { batchId: info.batchId, batchStartedAt: info.batchStartedAt, index: info.index, batchSize: info.batchSize },
-    ...(info.scenario ? { scenario: info.scenario } : {}),
+    // spot 的局：照父線的座位與角色重播（第四局派票每局的座位不一定一樣）。
+    ...(info.scenario ? { scenario: info.scenario, knightSeat: info.knightSeat } : {}),
     pause,
     now,
     script: { log: parent.line.actionLog, parentEntries: parent.line.entries, fork: { d: job.fromDecision, action: job.action, note: job.note } },
