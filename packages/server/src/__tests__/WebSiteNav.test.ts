@@ -204,6 +204,7 @@ describe('首頁兩塊：一起玩阿瓦隆、一起做AI研究（站長 2026-12
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     // AI騎士補位、新手先讀都在「開局」那一張裡面，不是另外的卡
     expect(play).toContain('<div className="mt-2.5 border-t border-zinc-800 pt-2.5" data-testid="start-reads">');
+    expect(play).toMatch(/<h4 className="[^"]*">\s*<BookOpen [^>]*\/>\{t\('readsTitle'\)\}\s*<\/h4>/);
     expect(play).toContain("t('seatFill')");
     expect(play).not.toContain("t('seatTitle')");
     // 桌機：群組｜開局 並排（不指定格子，照順序排、沒有空格），每日一題橫跨兩欄

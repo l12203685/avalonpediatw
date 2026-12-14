@@ -92,10 +92,10 @@ export default function PlayBlock(): JSX.Element {
           </div>
           {/* 新手先讀：放在開局這張裡面（站長 2026-12-14），連結排成幾行、字小一點 */}
           <div className="mt-2.5 border-t border-zinc-800 pt-2.5" data-testid="start-reads">
-            <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-zinc-400">
+            <h4 className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-zinc-400">
               <BookOpen size={13} className="flex-shrink-0 text-amber-200" aria-hidden="true" />{t('readsTitle')}
-            </p>
-            <ul className="flex flex-wrap gap-x-3 text-[13px]" data-testid="start-beginner-reads">
+            </h4>
+            <ul className="flex flex-wrap gap-x-3 gap-y-0.5 text-[13px]" data-testid="start-beginner-reads">
               {BEGINNER_READS.map((id) => (
                 <li key={id}>
                   <a href={`#wiki=${id}`} className="inline-flex min-h-[28px] items-center text-zinc-100 underline decoration-zinc-600 underline-offset-2 hover:text-white">
