@@ -13,7 +13,13 @@ import {
   type MyKnightScenarioId,
   type MyKnightScenarioRole,
 } from '../practice/myKnightFocus';
-import { findMyKnightScenarioGame, playMyKnightGameOnce, playMyKnightSelfGame, type MyKnightSelfGameArgs } from '../practice/myKnightSelfPlay';
+import {
+  findMyKnightScenarioGame,
+  MyKnightScenarioNotFound,
+  playMyKnightGameOnce,
+  playMyKnightSelfGame,
+  type MyKnightSelfGameArgs,
+} from '../practice/myKnightSelfPlay';
 import { MY_KNIGHT_BATCH_SIZE } from '../services/myKnightSelfGames';
 import { seatKey, summarizeRecord, type PracticeGameRecord } from '../practice/PracticeHistoryStore';
 
@@ -190,14 +196,23 @@ describe('一批 10 局 = 2 個角色 × 5 個 spot', () => {
     expect(bl.filter((x) => x.seat === branch.humanSeat).every((x) => x.e !== undefined)).toBe(true);
   }, 300_000);
 
-  it('舊的局（帶局面時被帶掉、沒記的騎士步）照樣重播：動作照紀錄、那一步不記，之後的步驟編號對得上', async () => {
+  it('舊的局（帶局面時被改掉、沒記的騎士步）照樣重播：動作照紀錄、那一步不記，之後的步驟編號對得上', async () => {
     const root = await play('s15', 'percival', 'scen|legacy', 'MYKNIGHT-L1');
     const full = root.myKnight!.actionLog;
-    const mine = full.filter((x) => x.seat === root.humanSeat && x.e !== undefined);
-    const gone = mine[0];
-    const fork = mine[2];
-    // 舊的局：那一步在完整動作紀錄裡沒有 `e`、騎士步驟裡沒有那一筆。
-    const log = full.map((x) => (x.d === gone.d ? { d: x.d, seat: x.seat, kind: x.kind, team: x.team, vote: x.vote, card: x.card, target: x.target, claim: x.claim } : x));
+    const me = root.humanSeat;
+    const myId = seatKey(me);
+    // 舊的局：帶局面時改過騎士的票（不是 AI 的選擇），那一步在完整動作紀錄裡沒有 `e`、騎士步驟裡沒有那一筆。
+    // 挑一票：反過來也不改變過不過（之後的紀錄照樣合法）。投票的派隊在派票紀錄裡各一列，跟騎士的投票照順序對上。
+    const voted = root.voteHistory.filter((v) => Object.keys(v.votes).length > 0);
+    const myVotes = full.filter((x) => x.seat === me && x.kind === 'team_vote');
+    const gi = myVotes.findIndex((x, i) => {
+      const yes = Object.values(voted[i].votes).filter(Boolean).length;
+      return voted[i].votes[myId] === x.vote && (x.vote ? yes >= 7 : yes <= 4);
+    });
+    expect(gi).toBeGreaterThanOrEqual(0);
+    const gone = myVotes[gi];
+    const fork = full.find((x) => x.seat === me && x.e !== undefined && x.d > gone.d)!;
+    const log = full.map((x) => (x.d === gone.d ? { d: x.d, seat: x.seat, kind: x.kind, vote: !x.vote } : x));
     const parentEntries = root.entries.filter((e) => e.id !== gone.e);
     const action = { kind: fork.kind, team: fork.team, vote: fork.vote, card: fork.card, target: fork.target, claim: fork.claim };
     const branch = await playMyKnightSelfGame({
@@ -208,12 +223,28 @@ describe('一批 10 局 = 2 個角色 × 5 個 spot', () => {
     });
     const bl = branch.myKnight!.actionLog;
     const strip = (xs: typeof full): unknown[] => xs.map(({ e: _x, ...rest }) => JSON.parse(JSON.stringify(rest)));
-    expect(strip(bl)).toEqual(strip(full));
+    // 分歧點（含）之前照紀錄走：改過的那一票照紀錄（不是 AI 的），派票紀錄上也是。
+    expect(strip(bl.slice(0, fork.d))).toEqual(strip(log.slice(0, fork.d)));
+    expect(bl[gone.d - 1]).toMatchObject({ kind: 'team_vote', vote: !gone.vote });
     expect(bl[gone.d - 1].e).toBeUndefined();
+    expect(branch.voteHistory.filter((v) => Object.keys(v.votes).length > 0)[gi].votes[myId]).toBe(!gone.vote);
+    // 那一步不記；騎士每一步的 `e` 跟步驟編號對得上。
     expect(bl.filter((x) => x.e !== undefined).map((x) => x.e)).toEqual(branch.entries.map((e) => e.id));
     // 分歧點之前的步驟沿用父線的文字（少了沒記的那一步）。
     const dOf = (xs: typeof full, id: number): number => xs.find((x) => x.e === id)!.d;
     expect(branch.entries.filter((e) => dOf(bl, e.id) < fork.d).map((e) => e.reason))
       .toEqual(parentEntries.filter((e) => dOf(full, e.id) < fork.d).map((e) => e.reason));
+  }, 300_000);
+
+  it('找 spot 試很多局也不會留下計時器（每一局的房間管理員都收掉）', async () => {
+    const timers = (): number => process.getActiveResourcesInfo().filter((x) => x === 'Timeout').length;
+    await playMyKnightGameOnce(baseArgs('scen|timers|warm', 'MYKNIGHT-T0'), {});
+    const before = timers();
+    try {
+      await findMyKnightScenarioGame(baseArgs('scen|timers', 'MYKNIGHT-T1'), { id: 's4rbr', role: 'loyal' }, { natural: 6, fallback: 0 });
+    } catch (err) {
+      if (!(err instanceof MyKnightScenarioNotFound)) throw err;
+    }
+    expect(timers()).toBe(before);
   }, 300_000);
 });

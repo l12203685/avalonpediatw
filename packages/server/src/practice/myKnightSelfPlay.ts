@@ -238,7 +238,9 @@ export function describeDecision(obs: PlayerObservation, input: Input, agent: Av
 export async function playMyKnightSelfGame(args: MyKnightSelfGameArgs): Promise<PracticeGameRecord> {
   if (args.scenario && !args.script) return findMyKnightScenarioGame(args, args.scenario);
   const sc = args.scenario ? myKnightScenario(args.scenario.id) : null;
-  const setup = sc && args.scenario ? { seat: args.knightSeat ?? myKnightScenarioSeat(sc, 1), role: args.scenario.role } : undefined;
+  // 座位：父線的座位（`knightSeat`）；沒給就照找到那一局是第幾次試推回來。
+  const tries = args.scenario && 'tries' in args.scenario ? args.scenario.tries : undefined;
+  const setup = sc && args.scenario ? { seat: args.knightSeat ?? myKnightScenarioSeat(sc, tries ?? 1), role: args.scenario.role } : undefined;
   const out = await playMyKnightGameOnce(args, { setup });
   if (!out) throw new Error('my-knight self game did not finish');
   return out.rec;
@@ -270,6 +272,13 @@ export async function findMyKnightScenarioGame(
   }
   throw new MyKnightScenarioNotFound(pick.id, total);
 }
+
+/**
+ * 組觀察用的引擎（只用 `buildObservation`，不存每一局的狀態）：整個程序共用一個。每局各開一個的話，它的 `RoomManager` 會留下一個
+ * 5 分鐘一次、永遠不停的清理計時器（找 spot 一批要開好幾十局）。
+ */
+let obsBuilderShared: SelfPlayEngine | null = null;
+const sharedObsBuilder = (): SelfPlayEngine => (obsBuilderShared ??= new SelfPlayEngine());
 
 /** 一局怎麼打（`playMyKnightGameOnce`）。 */
 export interface MyKnightPlayOptions {
@@ -312,7 +321,7 @@ export async function playMyKnightGameOnce(args: MyKnightSelfGameArgs, opts: MyK
     Math.random = original;
   }
 
-  const obsBuilder = new SelfPlayEngine();
+  const obsBuilder = sharedObsBuilder();
   const roleMap = new Map<string, Role>();
   const teamMap = new Map<string, 'good' | 'evil'>();
   for (const [pid, p] of Object.entries(room.players)) {
@@ -629,7 +638,8 @@ export async function playMyKnightGameOnce(args: MyKnightSelfGameArgs, opts: MyK
     return { rec, chosen };
   } finally {
     engine.cleanup();
-    roomManager.deleteRoom(args.gameId);
+    // 連房間管理員的清理計時器一起停掉（`deleteRoom` 只刪房間，計時器會一直留著）。
+    roomManager.destroy();
     // 這一局的推理快取（一局一份，#435）用不到了：馬上放掉，不留到被別的局擠掉（找 spot 一批會打好幾十局）。
     releaseSpectrumGame(gameIdOf(room));
   }
