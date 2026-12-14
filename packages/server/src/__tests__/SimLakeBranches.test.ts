@@ -109,6 +109,7 @@ describe('/派 連湖寫錯一組 (#574): say what is wrong, keep the rest, neve
     // 空一格的 `1 張湖2` 也是下一組；`2 張三` 不是（後面沒有湖）。
     expect(parseSimCommand('/派 2390 成功湖 1 張湖2')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 1, seat: 2 }], branchSlips: [{ kind: 'noSeat', fails: 0 }] });
     expect(parseSimCommand('/派 2390 成功湖2 張三可疑')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 2 }], why: '張三可疑' });
+    expect(parseSimCommand('/派 2390 成功湖2張三可疑')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 2 }], why: '張三可疑' });
     // 沒寫結果、座位也不對：先講座位不對。
     expect(parseSimCommand('/派 2390 湖11 兩張湖5')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 2, seat: 5 }], branchSlips: [{ kind: 'badSeat', seat: '11' }] });
     // 寫對的照舊。
