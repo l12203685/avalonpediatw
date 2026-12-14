@@ -255,7 +255,7 @@ const en: Bundle = {
   moreWays: 'Other ways to help',
   moreConsole: 'Owner decisions (GitHub)',
   moreGuide: 'Do-it-yourself guide',
-  myKnight: { title: 'My Knight', claim: 'Claim your ID', pending: '{{count}} games to review', allViewed: 'All reviewed', review: 'Review', open: 'Open' },
+  myKnight: { title: 'My Knight', claim: 'Claim your ID', pending: '{{count}} to review', allViewed: 'All reviewed', review: 'Review', open: 'Open' },
   knights: {
     'ai-knights': { title: 'AI Knights', body: 'Games the AI Knights played, with the reason for every move; report moves that look wrong.' },
     arena: { title: 'AI Arena', body: 'Build your own AI Knight and take on the others.' },
