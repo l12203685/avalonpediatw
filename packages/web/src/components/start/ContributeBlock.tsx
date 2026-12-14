@@ -16,7 +16,16 @@ import MyKnightEntry from './MyKnightEntry';
  * 首頁「一起做AI研究」（站長 2026-12-02 目標 2：用 AI 協助這個系統發展）：docs/JOIN_PROMPT.md 的三步驟＋那段話（即時讀、可複製）、
  * 跟AI練習、AI騎士團與 AI 擂台的入口、可以幫什麼忙、等人領的 `[外部AI]` 任務、最近大家做了什麼、這個月參與的人數。
  * 任務、近況、人數都即時讀公開的 GitHub（services/startPage.ts；瀏覽器快取 10 分鐘），讀不到那一塊就不顯示。
+ *
+ * 排法（站長 2026-12-14：「三個步驟 右邊放 可以幫什麼忙 / 剩下的 跟AI練習 AI騎士團 AI擂台 並排」）：
+ * 我的騎士 →［三個步驟｜可以幫什麼忙］→［跟AI練習｜AI騎士團｜AI 擂台］→［等人領的任務｜最近大家做了什麼］→ 其他參與方式。
+ * 並排只在這一塊夠寬時：sm～lg 前（這塊整頁寬）和 xl 以上。lg（1024～1279）這塊只佔首頁一半（裡面約 450px），
+ * 並排會擠，照手機一樣上下排。手機（站長同一天：「手機板的話看看怎麼樣最舒適 不擁擠」）：全部一張一張上下排，
+ * 每張整排寬、可以按的卡片至少 44px 高，底下的連結也加高好按。
  */
+/** 並排的格子：手機、lg 上下排；sm～lg 前、xl 以上 n 欄。 */
+const ROW2 = 'grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2';
+const ROW3 = 'grid gap-3 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3';
 
 const HOW_TO_JOIN = `${REPO_URL}/blob/main/docs/HOW_TO_JOIN.md`;
 const TASKS_URL = `${REPO_URL}/issues?q=${encodeURIComponent('is:issue is:open [外部AI] -label:已認領')}`;
@@ -61,7 +70,7 @@ function TasksCard(): JSX.Element | null {
             ))}
           </ul>
           {tasks.total > 0 && (
-            <a href={TASKS_URL} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex items-center gap-1 text-xs text-amber-300 underline underline-offset-2">
+            <a href={TASKS_URL} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex min-h-[44px] items-center gap-1 text-xs text-amber-300 underline underline-offset-2 sm:mt-2 sm:min-h-0">
               {t('tasksAll')}<ExternalLink size={11} aria-hidden="true" />
             </a>
           )}
@@ -80,7 +89,7 @@ function RecentCard(): JSX.Element | null {
       <h3 className="mb-2 flex items-center gap-1.5 text-sm font-bold text-white"><GitMerge size={15} className="text-violet-300" aria-hidden="true" />{t('recentTitle')}</h3>
       {activity === undefined ? <p className="text-xs text-zinc-500">…</p> : (
         <>
-          <ul className="space-y-1.5">
+          <ul className="space-y-2.5 sm:space-y-1.5">
             {activity.recent.map((w) => (
               <li key={w.number} className="min-w-0 text-xs leading-relaxed">
                 <a href={w.url} target="_blank" rel="noopener noreferrer" className="break-words text-zinc-100 underline decoration-zinc-600 underline-offset-2 hover:text-white">{w.title}</a>
@@ -103,7 +112,8 @@ function RecentCard(): JSX.Element | null {
 
 /**
  * AI騎士團、AI 擂台（站長 2026-12-02：「[一起做AI研究] => 包含 你目前的說明以外 + AI騎士團, AI擂台」；不再放在「更多內容」）。
- * 跟AI練習（站長 2026-12-14：「與AI練習放到右邊 一起做AI研究好了」）排在它們上面、整排寬；首頁只有這一個入口，整張卡都可以按。
+ * 跟AI練習（站長 2026-12-14：「與AI練習放到右邊 一起做AI研究好了」）排在它們前面；首頁只有這一個入口，整張卡都可以按。
+ * 站長 2026-12-14：「跟AI練習 AI騎士團 AI擂台 並排」——三張一樣大一排；跟AI練習留天藍色，看得出是主要入口。
  */
 const KNIGHT_LINKS = [
   { id: 'ai-knights', state: 'aiGames', Icon: Shield, tone: 'text-sky-300' },
@@ -127,27 +137,36 @@ export default function ContributeBlock(): JSX.Element {
       {/* 我的騎士（站長 2026-12-14：跟一起做AI 放在一起；登入了才有內容） */}
       <MyKnightEntry />
 
-      <div id="join-prompt" className={`${cardCls} scroll-mt-40 space-y-2.5 border-amber-500/40`} data-testid="how-to-join">
-        <h3 className="text-sm font-bold text-white">{t('stepsTitle')}</h3>
-        <ol className="list-decimal space-y-1 pl-5 text-sm leading-relaxed text-zinc-300">
-          <li>
-            {t('step1')}{' '}
-            <a href="https://github.com/signup" target="_blank" rel="noopener noreferrer" className="text-indigo-300 underline">github.com/signup</a>
-            {/* 訪客、server 設定好 GitHub 時：註冊完直接在這裡用 GitHub 登入（已登入就看上面那行「已用 GitHub 帳號 @login 登入」） */}
-            <div className="mt-1.5">
-              <GuestGitHubLogin testId="start-github-login" label={t('account.github')} hint={t('githubLoginHint')} />
-            </div>
-          </li>
-          <li>{t('step2')}</li>
-          <li>{t('step3')}</li>
-        </ol>
-        <JoinPromptBox rows={6} />
-        <p className="text-xs leading-relaxed text-zinc-400">{t('rulesNote')}</p>
+      {/* 三個步驟｜可以幫什麼忙（站長 2026-12-14：「三個步驟 右邊放 可以幫什麼忙」） */}
+      <div className={ROW2} data-testid="start-steps-row">
+        <div id="join-prompt" className={`${cardCls} scroll-mt-40 space-y-2.5 border-amber-500/40`} data-testid="how-to-join">
+          <h3 className="text-sm font-bold text-white">{t('stepsTitle')}</h3>
+          <ol className="list-decimal space-y-1 pl-5 text-sm leading-relaxed text-zinc-300">
+            <li>
+              {t('step1')}{' '}
+              <a href="https://github.com/signup" target="_blank" rel="noopener noreferrer" className="text-indigo-300 underline">github.com/signup</a>
+              {/* 訪客、server 設定好 GitHub 時：註冊完直接在這裡用 GitHub 登入（已登入就看上面那行「已用 GitHub 帳號 @login 登入」） */}
+              <div className="mt-1.5">
+                <GuestGitHubLogin testId="start-github-login" label={t('account.github')} hint={t('githubLoginHint')} />
+              </div>
+            </li>
+            <li>{t('step2')}</li>
+            <li>{t('step3')}</li>
+          </ol>
+          <JoinPromptBox rows={6} />
+          <p className="text-xs leading-relaxed text-zinc-400">{t('rulesNote')}</p>
+        </div>
+        <div className={cardCls} data-testid="start-help">
+          <h3 className="mb-2 flex items-center gap-1.5 text-sm font-bold text-white"><Lightbulb size={15} className="text-emerald-300" aria-hidden="true" />{t('helpTitle')}</h3>
+          <ul className="list-disc space-y-1 pl-5 text-sm leading-relaxed text-zinc-300">
+            {HELP_KEYS.map((k) => <li key={k}>{t(`help.${k}`)}</li>)}
+          </ul>
+        </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2" data-testid="start-knight-links">
+      <div className={ROW3} data-testid="start-knight-links">
         <button type="button" onClick={() => goSitePage('practice')} data-testid="start-practice"
-          className={`${cardCls} group flex min-w-0 flex-col items-start gap-1 !border-sky-500/60 !bg-sky-950/50 text-left transition-colors hover:!border-sky-400 hover:!bg-sky-900/50 sm:col-span-2`}>
+          className={`${cardCls} group flex min-w-0 flex-col items-start gap-1 !border-sky-500/60 !bg-sky-950/50 text-left transition-colors hover:!border-sky-400 hover:!bg-sky-900/50`}>
           <span className="flex items-center gap-1.5 text-base font-bold text-sky-100">
             <Bot size={18} className="flex-shrink-0 text-sky-300" aria-hidden="true" />{t('practiceTitle')}
             <ChevronRight size={16} aria-hidden="true" className="flex-shrink-0 text-sky-300 transition-transform group-hover:translate-x-0.5" />
@@ -166,24 +185,18 @@ export default function ContributeBlock(): JSX.Element {
         ))}
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      {/* 等人領的任務｜最近大家做了什麼：兩張都有就並排；只剩一張就整排寬（only-child），都讀不到就整排藏起來（empty） */}
+      <div className={`${ROW2} empty:hidden [&>*:only-child]:col-span-full`} data-testid="start-activity-row">
         <TasksCard />
-        <div className={cardCls}>
-          <h3 className="mb-2 flex items-center gap-1.5 text-sm font-bold text-white"><Lightbulb size={15} className="text-emerald-300" aria-hidden="true" />{t('helpTitle')}</h3>
-          <ul className="list-disc space-y-1 pl-5 text-sm leading-relaxed text-zinc-300">
-            {HELP_KEYS.map((k) => <li key={k}>{t(`help.${k}`)}</li>)}
-          </ul>
-        </div>
+        <RecentCard />
       </div>
-
-      <RecentCard />
 
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400">
         <span>{t('moreWays')}：</span>
-        <a href={DECISIONS_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-amber-300 underline underline-offset-2">
+        <a href={DECISIONS_URL} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center gap-1 text-amber-300 underline underline-offset-2 sm:min-h-0">
           {t('moreConsole')}<ExternalLink size={11} aria-hidden="true" />
         </a>
-        <a href={HOW_TO_JOIN} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-amber-300 underline underline-offset-2">
+        <a href={HOW_TO_JOIN} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center gap-1 text-amber-300 underline underline-offset-2 sm:min-h-0">
           {t('moreGuide')}<ExternalLink size={11} aria-hidden="true" />
         </a>
       </p>
