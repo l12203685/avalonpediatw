@@ -1157,12 +1157,30 @@ describe('workflow', () => {
   describe('duplicate runs are serialized and the later one skips a day that is already posted', () => {
     const yml = (): string => fs.readFileSync(path.join(serverRoot, '..', '..', '.github', 'workflows', 'threads-publish.yml'), 'utf8');
 
-    it('one fixed concurrency group for every run (not split by date or event) that never cancels a run in progress', () => {
+    it('one fixed concurrency group for every run that may post (not split by date or event) that never cancels a run in progress', () => {
       const m = /\nconcurrency:\n {2}group: (.*)\n {2}cancel-in-progress: (.*)\n/.exec(yml());
-      expect(m?.[1]).toBe('threads-publish');
       expect(m?.[2]).toBe('false');
+      // 會發文的（排程、伺服器觸發、手動、整併成功後）都在固定的 threads-publish 一組；
+      // 只有不會發文的（整併沒成功或不是 main 的 workflow_run、只檢查權杖）各自一組，排隊時不會把等著發文的那一次取消掉。
+      const group = m?.[1] ?? '';
+      expect(group).toMatch(/\|\| 'threads-publish' \}\}$/);
+      expect(group).toContain("format('threads-publish-aside-{0}', github.run_id)");
+      const aside = /^\$\{\{ \((.*)\) && format\(/.exec(group)?.[1] ?? '';
+      expect(aside).toContain("github.event_name == 'workflow_run' && (github.event.workflow_run.conclusion != 'success' || github.event.workflow_run.head_branch != 'main')");
+      expect(aside).toContain("inputs.mode == 'verify-tokens'");
+      expect(aside).not.toMatch(/schedule|workflow_dispatch|inputs\.date/);
       // 沒有 job 層的 concurrency 蓋過它
       expect(yml().split(/\njobs:\n/)[1]).not.toMatch(/\n\s+concurrency:/);
+    });
+
+    it('posts right after the nightly consolidation (Refresh analysis cache) finishes successfully on main (站長 2026-12-14)', () => {
+      const refresh = fs.readFileSync(path.join(serverRoot, '..', '..', '.github', 'workflows', 'refresh-analysis-cache.yml'), 'utf8');
+      const name = /^name: (.*)$/m.exec(refresh)?.[1];
+      expect(name).toBe('Refresh analysis cache');
+      expect(yml()).toContain(`  workflow_run:\n    workflows: ['${name}']\n    types: [completed]\n`);
+      // 整併沒成功、不是 main 的執行：publish 整個跳過；只檢查權杖的手動執行也不跑 publish
+      const job = /\n {2}publish:\n {4}if: (.*)\n/.exec(yml())?.[1] ?? '';
+      expect(job).toBe("inputs.mode != 'verify-tokens' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main'))");
     });
 
     it('the run name carries mode and date in the form the server dispatcher looks for', () => {
@@ -1265,15 +1283,24 @@ describe('workflow', () => {
     let hasJq = true;
     try { execFileSync('jq', ['--version'], { stdio: 'ignore' }); } catch { hasJq = false; }
     // file：threads_live.json 的內容（物件會轉成 JSON，字串照寫）；沒給＝沒有檔。
-    const runGate = (env: Record<string, string>, file?: unknown): Record<string, string> => {
+    // hour：假裝台北現在幾點（用一個包住 date 的小腳本，只改 `date +%H`）；沒給就用真的時間。
+    const runGate = (env: Record<string, string>, file?: unknown, hour?: number): Record<string, string> => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'threads-gate-'));
       const out = path.join(dir, 'out');
       fs.writeFileSync(out, '');
       const liveFile = path.join(dir, 'threads_live.json');
       if (file !== undefined) fs.writeFileSync(liveFile, typeof file === 'string' ? file : JSON.stringify(file));
+      let PATH = process.env.PATH ?? '';
+      if (hour !== undefined) {
+        const realDate = execFileSync('bash', ['-c', 'command -v date'], { encoding: 'utf8' }).trim();
+        const bin = path.join(dir, 'bin');
+        fs.mkdirSync(bin);
+        fs.writeFileSync(path.join(bin, 'date'), `#!/usr/bin/env bash\nif [ "$1" = "+%H" ]; then printf '%02d\\n' ${hour}; exit 0; fi\nexec "${realDate}" "$@"\n`, { mode: 0o755 });
+        PATH = `${bin}${path.delimiter}${PATH}`;
+      }
       try {
         execFileSync('bash', ['-c', gateScript()], {
-          env: { PATH: process.env.PATH ?? '', GITHUB_OUTPUT: out, PUBLISH: '1', HAS_IG: 'true', IG_PUBLISH: '1', POST_HOUR: '12', IN_DATE: '', IN_MODE: '', LIVE_FROM: '', LIVE_FILE: liveFile, ...env },
+          env: { PATH, GITHUB_OUTPUT: out, PUBLISH: '1', HAS_IG: 'true', IG_PUBLISH: '1', POST_HOUR: '', IN_DATE: '', IN_MODE: '', LIVE_FROM: '', LIVE_FILE: liveFile, WR_CONCLUSION: '', WR_BRANCH: '', ...env },
           stdio: ['ignore', 'pipe', 'pipe'],
         });
         return Object.fromEntries(fs.readFileSync(out, 'utf8').trim().split('\n').map((l) => l.split('=') as [string, string]));
@@ -1303,6 +1330,48 @@ describe('workflow', () => {
       expect(runGate({ EVENT: 'workflow_dispatch', IN_MODE: 'auto', LIVE_FROM: '2026-01-01' }, ok)).toMatchObject({ mode: 'live', ig: 'live' });
       // THREADS_PUBLISH 沒開就照舊只試跑
       expect(runGate({ EVENT: 'workflow_dispatch', IN_MODE: 'auto', LIVE_FROM: '2026-01-01', PUBLISH: '0', IG_PUBLISH: '0' }, ok)).toMatchObject({ mode: 'dry-run', ig: 'dry-run' });
+    });
+
+    it.skipIf(!hasBash)('the hourly schedule backup starts at 07:00 Taipei by default (dry run: only that hour; live: every hour after)', () => {
+      expect(runGate({ EVENT: 'schedule' }, undefined, 6)).toMatchObject({ mode: 'dry-run', run: '0' });
+      expect(runGate({ EVENT: 'schedule' }, undefined, 7)).toMatchObject({ mode: 'dry-run', run: '1' });
+      expect(runGate({ EVENT: 'schedule' }, undefined, 12)).toMatchObject({ mode: 'dry-run', run: '0' });
+      // repo 變數 THREADS_POST_HOUR 照樣能改
+      expect(runGate({ EVENT: 'schedule', POST_HOUR: '12' }, undefined, 12)).toMatchObject({ run: '1' });
+      expect(runGate({ EVENT: 'schedule', POST_HOUR: '12' }, undefined, 7)).toMatchObject({ run: '0' });
+    });
+
+    it.skipIf(!hasBash || !hasJq)('live: the hourly schedule backup runs every hour from 07:00 on (the state file skips a day already posted)', () => {
+      const ok = { liveFrom: '2026-01-01', paused: false };
+      expect(runGate({ EVENT: 'schedule' }, ok, 6)).toMatchObject({ mode: 'live', run: '0' });
+      for (const h of [7, 8, 15, 23]) expect(runGate({ EVENT: 'schedule' }, ok, h)).toMatchObject({ mode: 'live', ig: 'live', run: '1' });
+    });
+
+    const wr = { EVENT: 'workflow_run', WR_CONCLUSION: 'success', WR_BRANCH: 'main' };
+
+    it.skipIf(!hasBash)('after the consolidation (workflow_run): runs as an automatic run (go-live gate applies) from 03:00 Taipei on', () => {
+      for (const h of [3, 4, 6, 7, 12, 23]) expect(runGate(wr, undefined, h)).toMatchObject({ mode: 'dry-run', ig: 'dry-run', run: '1', date: today });
+      // 00:00–02:59 是前一晚整併拖到半夜才跑完：不在半夜發，等今天 07:07 的備援（或下一次整併）
+      for (const h of [0, 1, 2]) expect(runGate(wr, undefined, h)).toMatchObject({ run: '0' });
+    });
+
+    it.skipIf(!hasBash)('after the consolidation (workflow_run): a failed / cancelled consolidation or a run on another branch does not post', () => {
+      for (const WR_CONCLUSION of ['failure', 'cancelled', 'skipped', 'timed_out', '']) {
+        expect(runGate({ ...wr, WR_CONCLUSION }, undefined, 5)).toMatchObject({ run: '0' });
+      }
+      for (const WR_BRANCH of ['claude/x', '', 'threads-state']) expect(runGate({ ...wr, WR_BRANCH }, undefined, 5)).toMatchObject({ run: '0' });
+    });
+
+    it.skipIf(!hasBash || !hasJq)('after the consolidation (workflow_run): goes live only on and after liveFrom, never while paused', () => {
+      expect(runGate(wr, { liveFrom: '2026-01-01', paused: false }, 4)).toMatchObject({ mode: 'live', ig: 'live', run: '1' });
+      expect(runGate(wr, { liveFrom: '2999-01-01', paused: false }, 4)).toMatchObject({ mode: 'dry-run', ig: 'dry-run', run: '1' });
+      expect(runGate(wr, { liveFrom: '2026-01-01', paused: true }, 4)).toMatchObject({ mode: 'dry-run', ig: 'dry-run', run: '1' });
+      expect(runGate(wr, { liveFrom: null, paused: false }, 4)).toMatchObject({ mode: 'dry-run', ig: 'dry-run' });
+      expect(runGate({ ...wr, PUBLISH: '0', IG_PUBLISH: '0' }, { liveFrom: '2026-01-01', paused: false }, 4)).toMatchObject({ mode: 'dry-run', ig: 'dry-run' });
+    });
+
+    it.skipIf(!hasBash)('verify-tokens never reaches the publish steps (run=0, IG off)', () => {
+      expect(runGate({ EVENT: 'workflow_dispatch', IN_MODE: 'verify-tokens' }, undefined, 9)).toMatchObject({ run: '0', ig: 'off' });
     });
 
     it.skipIf(!hasBash)('schedule is still gated; explicit manual modes keep working', () => {
@@ -1430,6 +1499,23 @@ describe('workflow', () => {
       expect(live.liveFrom === null || (typeof live.liveFrom === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(live.liveFrom))).toBe(true);
       expect(typeof live.paused).toBe('boolean');
       expect(typeof live.note).toBe('string');
+    });
+  });
+
+  describe('verify-tokens: a read-only check of THREADS_ACCESS_TOKEN / INSTAGRAM_ACCESS_TOKEN', () => {
+    const yml = (): string => fs.readFileSync(path.join(serverRoot, '..', '..', '.github', 'workflows', 'threads-publish.yml'), 'utf8');
+    const job = (): string => yml().split(/\n {2}verify-tokens:\n/)[1] ?? '';
+
+    it('is a manual mode with its own job that only reads (no publish, no refresh, no secret write, no state branch)', () => {
+      expect(yml()).toMatch(/options: \[dry-run, auto, record-manual, verify-tokens\]/);
+      expect(job()).toMatch(/^ {4}if: github\.event_name == 'workflow_dispatch' && inputs\.mode == 'verify-tokens'\n/);
+      expect(job()).toMatch(/\n {4}permissions:\n {6}contents: read\n/);
+      expect(job()).toContain('npx tsx scripts/threadsPublish.ts verify');
+      for (const bad of ['gh secret set', '--token-out', 'threads-state', 'THREADS_SECRETS_PAT', 'post --state-dir', 'post-ig', 'git push', 'GITHUB_ENV']) {
+        expect(job(), bad).not.toContain(bad);
+      }
+      expect(job()).toContain('THREADS_ACCESS_TOKEN: ${{ secrets.THREADS_ACCESS_TOKEN }}');
+      expect(job()).toContain('INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}');
     });
   });
 

@@ -333,7 +333,7 @@ C 派 4、5、6家
 
 ### 它做什麼
 
-每天台北時間中午 12 點（repo 變數 `THREADS_POST_HOUR` 可以改）：
+每晚的整併跑完就發，最晚一大早 07:07（站長 2026-12-14：「發文可以在每天整併完嗎 或是一大早的時候」；見下面〈誰來觸發〉）：
 1. 產生今天的貼文 A、題目圖、第一則留言，檢查內容：
    - A ≤ 500 字，最後一行剛好一行主題標籤 `#阿瓦隆 #梅林 #派西維爾 #亞瑟的忠臣`；
    - 不寫「10 家／10 號」；
@@ -357,17 +357,23 @@ A 發了、第一則留言沒成功時（狀態檔 `commentId` 是 `null`），�
 
 內容檢查沒過（例如疑似玩家名字）時，執行紀錄、摘要和試跑附件都不放貼文和留言的內容，只放檢查訊息（這個 repo 的 Actions 紀錄是公開的）。
 
-### 誰來觸發（伺服器每天觸發，GitHub 排程當備援）
+### 誰來觸發（整併跑完就發，一大早的伺服器觸發與 GitHub 排程當備援）
 
-GitHub 自己的排程對這個 repo 很不準：每日排程常晚 7–8 小時才跑，這個工作流程每小時的排程（`'7 * * * *'`）從生效到 11/17 一次都沒跑過。所以改成跟每晚記錄員一樣，由 Render 上一直開著的伺服器自己觸發：
+站長 2026-12-14：「發文可以在每天整併完嗎 或是一大早的時候」。題目讀的題庫 `sim_bank.json` 和牌譜清單 `records_cache.json` 是每晚的整併（`refresh-analysis-cache.yml`「Refresh analysis cache」，排在台北 03:47、接在 03:17 的 Discord 牌譜匯入後面）重建的，所以：
 
-- 台北時間每天 **12:07**（`THREADS_POST_HOUR` 點 07 分）到 23:00 之間，伺服器用 GitHub 的 workflow_dispatch 觸發一次 `threads-publish.yml`（ref `main`，`mode=auto`、`date` 空白＝今天）。觸發失敗下一分鐘再試；成功後當天不再觸發。程式在 `packages/server/src/services/threadsDispatch.ts`。
+1. **整併跑完就發**：整併在 `main` 上成功跑完時，`threads-publish.yml` 用 `workflow_run` 自己接著跑（自動的執行，跟伺服器觸發一樣照 `THREADS_PUBLISH`、起始日與暫停）。這次執行的 commit 是 `main` 最新的，含整併剛推上去的資料。整併沒成功、被取消或不是 `main` 的執行不發；台北 00:00–02:59 才跑完的（前一晚的整併拖到半夜）也不發，交給下面的備援。
+2. **一大早的備援**：台北時間每天 **07:07**（`THREADS_POST_HOUR` 點 07 分）到 23:00 之間，伺服器用 GitHub 的 workflow_dispatch 觸發一次 `threads-publish.yml`（ref `main`，`mode=auto`、`date` 空白＝今天）。整併拖太晚或沒成功時就是這一次發，用 `main` 上前一次整併的資料；整併那次已經發了，這次看到狀態檔就跳過。觸發失敗下一分鐘再試；成功後當天不再觸發。程式在 `packages/server/src/services/threadsDispatch.ts`。
+3. **GitHub 每小時的排程**留著當最後的備援（台北 `THREADS_POST_HOUR` 點以後才做事）。GitHub 自己的排程對這個 repo 很不準：每日排程常晚 7–8 小時才跑（整併本身也是：12 月上旬實際在台北下午才跑完），這個工作流程每小時的排程從生效到 11/17 一次都沒跑過，所以才要伺服器觸發。
+
+一天只發一則：三種觸發都在同一組 concurrency 排隊，排到時看 `threads-state` 的狀態檔，那一天發過就跳過（下面幾點）。整併沒成功的 `workflow_run`、只檢查權杖的執行不會發文，各自一組，不會把排隊中要發的那一次取消掉。
+
+- 試跑期間（還沒有起始日）每次整併成功、伺服器 07:07、排程的 07 點各會試跑一次，只產生摘要和附件，不發文。
 - 一天只觸發一次，跨重啟、跨程序（2026-11-18 起）：觸發前先查 GitHub 今天（台北 00:00 以後）有沒有 `mode=auto` 的 workflow_dispatch 執行（看執行名稱 `… mode=auto date=today`，被取消的不算），有就不觸發；查不到就不觸發、下一分鐘再試。11/18 12:07 觸發兩次、12:16 又一次，原因是「今天觸發過了」只記在記憶體：連續合併好幾個 PR 時 Render 一個接一個重新部署，新舊程序並存的那一小段各觸發一次，重新部署後的新程序也不知道已經觸發過。
-- 萬一還是兩個一起觸發也不會重複發：工作流程有 concurrency（固定一組 `threads-publish`，後到的排隊、不取消進行中的），排到時才取出 `threads-state`，有這一天的貼文 id 就跳過。
-- GitHub 的排程留著當備援；伺服器那次已經發了，排程跑到時一樣跳過。
+- 萬一還是兩個一起觸發也不會重複發：會發文的執行都在固定的一組 `threads-publish`（後到的排隊、不取消進行中的），排到時才取出 `threads-state`，有這一天的貼文 id 就跳過。整併跑完的那次和伺服器觸發的那次撞在一起也一樣。
+- GitHub 的排程留著當備援；整併或伺服器那次已經發了，排程跑到時一樣跳過。
 - 伺服器的環境變數（Render → Environment）：
   - `GITHUB_DISPATCH_TOKEN`：跟補位機器人、每晚記錄員共用同一把（只給這個 repo、Actions: Read and write，就能觸發這個 repo 的任何 workflow），不用另外建。沒設就不觸發。
-  - `THREADS_POST_HOUR`（選填，0–22，預設 `12`）：幾點觸發。跟 repo 變數 `THREADS_POST_HOUR` 是兩個地方，要改時兩邊一起改（手動觸發不看 repo 變數的時間，伺服器幾點觸發就幾點發）。
+  - `THREADS_POST_HOUR`（選填，0–22，預設 `7`）：一大早的備援幾點觸發。跟 repo 變數 `THREADS_POST_HOUR` 是兩個地方，要改時兩邊一起改（手動觸發不看 repo 變數的時間，伺服器幾點觸發就幾點發）。整併跑完就發的那一條不看這個時間。
   - `THREADS_DISPATCH=off`（選填）：停掉伺服器觸發（只剩 GitHub 排程）。
 
 ### 正式發的開關（站長在主控台設，不用動 GitHub 變數）
@@ -380,25 +386,27 @@ GitHub 自己的排程對這個 repo 很不準：每日排程常晚 7–8 小時
 
 - `liveFrom`：正式發的第一天（YYYY-MM-DD，台北）；`null`＝只試跑不發。
 - `paused`：`true` 時自動的執行一律只試跑（不管起始日）。
-- 改了主控台要等下一次台北 08:00 的同步寫進檔案才生效；發文在 12:07，所以 08:00 前改的當天就算數，08:00 後改的從隔天算。主控台會顯示「Claude 上次同步進 repo」的值；同步沒跑成功時檔案還是舊的，暫停不會生效，要當天馬上停請照下面「馬上停」把兩個發文變數關掉。
+- 改了主控台要等下一次台北 08:00 的同步寫進檔案才生效；發文在整併跑完（凌晨）或最晚 07:07，都在 08:00 同步之前，所以第 N 天存的，第 N+1 天 08:00 才同步進檔案，**第 N+2 天**的發文才算數（12/14 起；以前發文在 12:07 時 08:00 前存的當天就算數）。主控台會顯示「Claude 上次同步進 repo」的值；同步沒跑成功時檔案還是舊的，暫停不會生效，要當天馬上停請照下面「馬上停」把兩個發文變數關掉。
 - repo 變數 `THREADS_LIVE_FROM`（選用，相容舊設定）：有設就蓋過檔案的 `liveFrom`，只管起始日；`paused` 照樣有效。
 - 工作流程第一步在執行當下用 API 讀 **main 上最新的**檔（排隊或重跑的執行也讀得到後來同步的暫停；發文的程式照舊用這次執行的 commit）。**例外**：GitHub 的「重跑」用的是原本那次的工作流程版本，這個閘門合併之前建立的執行重跑時不會讀這個檔、也不管暫停；要重發請開新的一次執行，不要重跑舊的。自動的執行只有在檔案讀得到、是合法的 JSON、`paused` 是布林值 `false` 時才可能正式發；讀不到、壞掉、`paused` 沒有或不是 true/false 一律只試跑，**有設 repo 變數也一樣**。
 - 起始日（檔案或變數）要是真的日期：`2026-02-30` 這種不存在的日期當作沒設＝只試跑。閘門算出來的起始日也傳給產生貼文、補記手動發的那兩步當系列起點。
 
-**起始日的閘門一樣管伺服器觸發**：沒有起始日（檔案 `liveFrom` 是 `null`、也沒設 repo 變數）、今天（或要發的日期）早於那一天，或 `paused` 是 `true` 時，「自動」的執行一律只試跑，Threads 和 IG 都是。自動＝排程，或手動觸發選 `mode=auto`（伺服器觸發用的就是這個）。
+**起始日的閘門一樣管伺服器觸發**：沒有起始日（檔案 `liveFrom` 是 `null`、也沒設 repo 變數）、今天（或要發的日期）早於那一天，或 `paused` 是 `true` 時，「自動」的執行一律只試跑，Threads 和 IG 都是。自動＝排程、整併跑完的那次（`workflow_run`），或手動觸發選 `mode=auto`（伺服器觸發用的就是這個）。
 
 | 觸發方式 | 起始日之前（或沒有起始日、暫停中） | 起始日當天起 |
 |---|---|---|
 | GitHub 排程 | 只試跑 | 照 `THREADS_PUBLISH`／`INSTAGRAM_PUBLISH` |
+| 整併跑完（`workflow_run`） | 只試跑 | 照 `THREADS_PUBLISH`／`INSTAGRAM_PUBLISH` |
 | 伺服器觸發、手動選 `auto` | 只試跑 | 照 `THREADS_PUBLISH`／`INSTAGRAM_PUBLISH` |
 | 手動選 `dry-run` | 只試跑 | 只試跑 |
 | 手動選 `record-manual` | 只補記，不發文、不碰 IG | 同左 |
+| 手動選 `verify-tokens` | 只檢查權杖，不發文 | 同左 |
 
 ### 一開始只試跑
 
 repo 變數 `THREADS_PUBLISH` 不是 `1` 時只試跑：照常產生、檢查，把要發的貼文、留言和圖放在那次執行的摘要和附件（Actions → Threads 每日發文 → 那一次 → Artifacts），不會碰 Threads。
 
-注意：排程和伺服器觸發都跑 main 分支上的工作流程，要合進 main 之後才會每天自動執行。
+注意：排程、整併跑完的觸發和伺服器觸發都跑 main 分支上的工作流程，要合進 main 之後才會每天自動執行。
 
 ### 站長要做的（一次）
 
@@ -410,12 +418,14 @@ repo 變數 `THREADS_PUBLISH` 不是 `1` 時只試跑：照常產生、檢查，
    - Secrets：`THREADS_ACCESS_TOKEN`＝長效權杖；`THREADS_USER_ID`＝使用者 id（可以不填，會用權杖查）。
    - 權杖不要貼在對話、Issue 或程式裡。
 6. **先手動試跑一次**：Actions → Threads 每日發文 → Run workflow，mode 選 `dry-run`，看摘要。
-7. **打開正式發佈**：Variables 新增 `THREADS_PUBLISH`＝`1`（一次就好）。之後在主控台「Threads／IG 上線」填正式發的第一天；Claude 下一次 08:00 的同步寫進 `threads_live.json`，從那天起每天中午自動發。主控台空白＝一律只試跑。（舊做法：設 repo 變數 `THREADS_LIVE_FROM`，有設就蓋過主控台的值。）
+7. **打開正式發佈**：Variables 新增 `THREADS_PUBLISH`＝`1`（一次就好）。之後在主控台「Threads／IG 上線」填正式發的第一天；Claude 下一次 08:00 的同步寫進 `threads_live.json`，從那天起每天整併跑完（最晚 07:07）自動發；起始日要填在同步之後的日子（今天存、明天 08:00 同步，最早後天）。主控台空白＝一律只試跑。（舊做法：設 repo 變數 `THREADS_LIVE_FROM`，有設就蓋過主控台的值。）
 8. **要停**：
-   - 一般：主控台「Threads／IG 上線」勾「暫停」按儲存。要等下一次台北 08:00 Claude 同步進 `threads_live.json` 才生效（08:00 前存的當天 12:07 就不發，08:00 後存的從隔天起）；Threads 和 IG 都停。
+   - 一般：主控台「Threads／IG 上線」勾「暫停」按儲存。要等下一次台北 08:00 Claude 同步進 `threads_live.json` 才生效；發文在 08:00 之前，所以要再隔一天才停（今天存、明天 08:00 同步、後天起不發）；Threads 和 IG 都停。
    - 要馬上停、不等同步：repo 變數 `THREADS_PUBLISH` **和** `INSTAGRAM_PUBLISH` 都改成 `0` 或刪掉。只關 `THREADS_PUBLISH` 的話 IG 照樣會發。
 
 ### 權杖到期
+
+**只檢查權杖（不發文）**：Actions → Threads 每日發文 → Run workflow，mode 選 `verify-tokens`。只用 GET 查 Threads 的 `debug_token`（有效、權限齊全、還有幾天到期）與 `/me`、IG 的 `/me` 與發文額度；不發文、不續期、不寫 secrets、不碰 `threads-state`，紀錄裡不印權杖、帳號 id 或名稱。沒通過那次執行就失敗，原因在摘要。IG 的 API 不回報到期日。
 
 長效權杖 60 天到期；用了 24 小時以上、還沒過期時可以續期。
 - **自動續期（建議）**：另外建一個 fine-grained token（只給這個 repo 的 Secrets: Read and write 權限），存成 secret `THREADS_SECRETS_PAT`。正式發佈時，剩不到 20 天就自動續期並寫回 `THREADS_ACCESS_TOKEN`。

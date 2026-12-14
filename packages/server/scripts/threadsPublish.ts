@@ -7,6 +7,7 @@
  *   tsx scripts/threadsPublish.ts token --token-out <檔案> [--force]                 # 權杖快到期就續期
  *   tsx scripts/threadsPublish.ts post-ig --out <輸出> --state-dir <...>       # Instagram 同步：要 INSTAGRAM_ACCESS_TOKEN；JPEG 網址放 IG_IMAGE_URLS（逗號分隔）
  *   tsx scripts/threadsPublish.ts token-ig --token-out <檔案> [--force]              # IG 權杖續期（每週一或 --force）
+ *   tsx scripts/threadsPublish.ts verify                                            # 只檢查 Threads／IG 權杖（只讀，不發文、不續期）
  *
  * 選項：--picks（預設 packages/server/threads_picks.json）、--comments（預設 docs/threads/comments）、--start（第一篇的日期）、
  *       --template（貼文格式，預設 packages/server/threads_template.json；沒有就用內建格式）。
@@ -27,6 +28,7 @@ import { extraRenderers } from '../src/bots/threads/publish/extraImages';
 import { gitCheckpoint } from '../src/bots/threads/publish/stateGit';
 import { ThreadsApi, tokenProblem } from '../src/bots/threads/publish/threadsApi';
 import { InstagramApi } from '../src/bots/threads/publish/instagramApi';
+import { verifyTokens } from '../src/bots/threads/publish/verifyTokens';
 
 const serverRoot = path.resolve(__dirname, '..');
 const repoRoot = path.resolve(serverRoot, '..', '..');
@@ -274,7 +276,32 @@ async function main(): Promise<number> {
     return 0;
   }
 
-  console.error('用法：threadsPublish.ts prepare|post|record-manual|token|post-ig|token-ig …');
+  // 只讀的權杖檢查（workflow 手動選 mode=verify-tokens）：不發文、不續期、不印權杖；沒通過就失敗。
+  if (cmd === 'verify') {
+    const igSet = !!process.env.INSTAGRAM_ACCESS_TOKEN;
+    let ig: InstagramApi | null = null;
+    let igError: string | undefined;
+    if (igSet) {
+      try {
+        ig = await igWithUser();
+      } catch (err) {
+        igError = (err as Error).message;
+      }
+    }
+    const r = await verifyTokens({
+      threads: process.env.THREADS_ACCESS_TOKEN ? apiFromEnv() : null,
+      threadsUserId: process.env.THREADS_USER_ID || undefined,
+      ig,
+      igSet,
+      igError,
+    });
+    for (const line of r.lines) say(line);
+    if (!r.ok) console.log('::error::Threads／IG 權杖檢查沒通過，原因見摘要');
+    flushSummary();
+    return r.ok ? 0 : 1;
+  }
+
+  console.error('用法：threadsPublish.ts prepare|post|record-manual|token|post-ig|token-ig|verify …');
   return 1;
 }
 

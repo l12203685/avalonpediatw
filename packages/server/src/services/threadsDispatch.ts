@@ -1,10 +1,16 @@
 /**
- * 每天觸發 Threads 每日發文（2026-11-17）。
+ * 每天觸發 Threads 每日發文（2026-11-17；2026-12-14 改成一大早的備援）。
+ *
+ * 站長 2026-12-14：「發文可以在每天整併完嗎 或是一大早的時候」。主要的觸發是每晚的整併
+ * （refresh-analysis-cache.yml，重建題庫 sim_bank.json 與牌譜清單 records_cache.json）成功跑完時，
+ * threads-publish.yml 用 workflow_run 自己接著跑（台北 03:00 以後）；這裡是一大早的備援：
+ * 整併拖太晚（GitHub 的排程常晚好幾小時）或沒成功時，07:07 照樣發，用的是 main 上最新的（前一次整併的）資料。
+ * 整併那次已經發了，這裡觸發的執行看到 threads-state 記著「今天發過」就跳過（一天只發一則）。
  *
  * GitHub 自己的 schedule 對這個 repo 很不準：每日排程晚 7–8 小時才跑，
  * threads-publish.yml 每小時的排程（'7 * * * *'）從生效到現在一次都沒跑過。
  * 所以跟每晚記錄員一樣（services/nightlyDispatch.ts），改由 Render 上一直開著的伺服器自己觸發：
- * 台灣時間每天 THREADS_POST_HOUR:07（預設 12:07）到 23:00 之間，觸發一次
+ * 台灣時間每天 THREADS_POST_HOUR:07（預設 07:07）到 23:00 之間，觸發一次
  *   threads-publish.yml（ref main，inputs mode=auto、date 空白＝今天）。
  *
  * 一天只觸發一次（2026-11-18 修）：「今天觸發過了」原本只記在這個程序的記憶體（doneDay），
@@ -27,7 +33,7 @@
  * GitHub 的 schedule 保留當備援（發過就跳過）。
  *
  * Env：GITHUB_DISPATCH_TOKEN（同 /機器人補位、每晚記錄員，Actions 讀寫；查執行紀錄用 Actions 讀）；THREADS_DISPATCH=off 關閉；
- * THREADS_POST_HOUR=0–22 改幾點（預設 12，跟 workflow 的 repo 變數同名、同預設）。Log 只記狀態碼。
+ * THREADS_POST_HOUR=0–22 改幾點（預設 7，跟 workflow 的 repo 變數同名、同預設）。Log 只記狀態碼。
  */
 
 import { dispatchWorkflow, REPO_DEFAULT, taipeiClock } from './nightlyDispatch';
@@ -51,11 +57,14 @@ export interface ThreadsDispatchState {
   lastError: string | null;
 }
 
-/** 開始觸發的分鐘數（台灣時間）：THREADS_POST_HOUR 點 07 分；格式不對就用 12。 */
+/** 沒設 THREADS_POST_HOUR 時幾點觸發（台北；跟 threads-publish.yml 的 `${POST_HOUR:-7}` 一樣）。 */
+export const DEFAULT_POST_HOUR = 7;
+
+/** 開始觸發的分鐘數（台灣時間）：THREADS_POST_HOUR 點 07 分；格式不對就用 DEFAULT_POST_HOUR。 */
 export function threadsStartMinute(env: EnvLike): number {
   const raw = (env.THREADS_POST_HOUR ?? '').trim();
   const h = /^\d{1,2}$/.test(raw) ? Number(raw) : NaN;
-  return (Number.isInteger(h) && h >= 0 && h < 23 ? h : 12) * 60 + POST_MINUTE;
+  return (Number.isInteger(h) && h >= 0 && h < 23 ? h : DEFAULT_POST_HOUR) * 60 + POST_MINUTE;
 }
 
 /** 台灣日期 day 的 00:00 換成 UTC 的 ISO（不帶毫秒），例如 2026-11-18 → 2026-11-17T16:00:00Z。 */
