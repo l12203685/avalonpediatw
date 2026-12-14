@@ -1083,8 +1083,9 @@ class SeatFixResult:
     # the name a fixed game no longer holds (as the record wrote it) -> games it left: the guard's
     # allowance, like SplitResult.moves
     moves: dict[str, int] = field(default_factory=dict)
-    # (game id, identity key) -> (name as the record wrote it, seats): a player the record seats twice in
-    # a fixed game who keeps the game on fewer seats (an un-doubled record, GitHub #577); seat_fix_moves
+    # (game id, identity key) -> (name as the record wrote it, seats lost): a player the record seats twice
+    # in a fixed game who keeps the game on fewer seats (an un-doubled record, GitHub #577); seat_fix_moves
+    # counts it when there is no committed games dataset to compare with
     undoubled: dict[tuple[str, str], tuple[str, int]] = field(default_factory=dict)
     unknown_ids: list[str] = field(default_factory=list)  # listed games that are not in `games`
     empty_seats: list[str] = field(default_factory=list)  # "<game>:<seat>" where the game seats nobody
@@ -1165,27 +1166,36 @@ def seat_fix_moves(
 ) -> dict[str, int]:
     """The guard's allowance from this run's seat fixes (name -> games it may lose): result.moves (a name
     a fixed game no longer seats) plus, in each fixed game, the seats a player seated twice lost while
-    keeping the game (GitHub #577: the old cache counted that game twice). The doubling is read from the
-    record (result.undoubled) and, given `previous` (the games dataset the existing cache was written
-    from, decoded) and `games` (this run's games, fixes applied), from that dataset too: the Sheet may
-    have been un-doubled by hand since. One player and game count once (the larger of the two); a game
-    no seat fix names allows nothing, and neither does a player who left a fixed game without the fix
-    taking his seat."""
+    keeping the game (GitHub #577: the existing cache counted that game twice).
+
+    Given `previous` (the games dataset the existing cache was written from, decoded) and `games` (this
+    run's games, fixes applied), that loss is read from those two only: what the existing cache counted
+    against what this run counts, so a doubling the committed cache already dropped allows nothing on
+    later nights (the Sheet may still be doubled, or already un-doubled by hand), and only a seat the
+    fixes name counts. Without `previous` it is read from the record (result.undoubled). A game no seat
+    fix names allows nothing, and neither does a player who left a fixed game without the fix taking
+    his seat."""
     if result is None:
         return {}
-    lost = dict(result.undoubled)
-    fixed = {fix.game for fix in aliases.seat_fixes}
-    if previous and games and fixed:
-        now = {gid: g.seat_players for g in games if (gid := split_game_id(g)) in fixed}
-        for g in previous:
-            gid = split_game_id(g)
-            if gid in now:
-                for at, (name, n) in _undoubled(gid, g.seat_players, now[gid], aliases).items():
-                    if n > lost.get(at, ("", 0))[1]:
-                        lost[at] = (name, n)
     out = Counter(result.moves)
-    for name, n in lost.values():
-        out[name] += n
+    if previous is None:
+        for name, n in result.undoubled.values():
+            out[name] += n
+        return dict(out)
+    fixed: dict[str, set[str]] = defaultdict(set)
+    for fix in aliases.seat_fixes:
+        fixed[fix.game].update(seat for seat, _ in fix.seats)
+    now = {gid: g.seat_players for g in games if (gid := split_game_id(g)) in fixed}
+    for g in previous:
+        gid = split_game_id(g)
+        if gid not in now:
+            continue
+        after = now[gid]
+        for (_, key), (name, n) in _undoubled(gid, g.seat_players, after, aliases).items():
+            taken = sum(1 for seat in fixed[gid] if aliases.identity_key(g.seat_players.get(seat, "")) == key
+                        and aliases.identity_key(after.get(seat, "")) != key)
+            if min(n, taken):
+                out[name] += min(n, taken)
     return dict(out)
 
 
@@ -6426,7 +6436,7 @@ def decode_previous_games(doc: Mapping[str, Any]) -> list[GameRow] | None:
     the guard then reads no allowance from it."""
     try:
         return decode_games_dataset(doc)
-    except (KeyError, IndexError, TypeError, ValueError):
+    except (AttributeError, KeyError, IndexError, TypeError, ValueError):
         return None
 
 

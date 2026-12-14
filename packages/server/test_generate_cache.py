@@ -1638,6 +1638,23 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(rc, gc.EXIT_DATA, log)
         self.assertIn("1 existing player(s) would have fewer games", log)
 
+    def test_an_undoubling_is_allowed_once_not_every_night(self) -> None:
+        """The Sheet keeps S2 doubled and the fix un-doubles it every night: the first refresh after the fix
+        may lose 辛's double count; once the committed cache has it right, nothing is allowed any more, so a
+        later lost game of 辛 elsewhere is refused."""
+        aliases_path = gc.ALIASES_PATH
+        aliases_path.parent.mkdir(parents=True)
+        self.tabs["牌譜"] = SeatFixTest.doubled_log(40, "2")
+        self.assertEqual(self.run_main()[0], 0)
+        aliases_path.write_text(json.dumps({"aliases": {}, "seatFixes": [{"game": "S2", "seats": {"7": "庚"}}]}),
+                                encoding="utf-8")
+        rc, log = self.run_main()
+        self.assertEqual(rc, 0, log)
+        self.tabs["牌譜"][4][LOG_HEADERS.index(gc.PLAYER_COLUMNS["8"])] = "Zed Moss"  # 辛 retyped in S4
+        rc, log = self.run_main("--compare", actions=True)
+        self.assertEqual(rc, gc.EXIT_DATA, log)
+        self.assertIn("1 existing player(s) would have fewer games", log)
+
     def test_raw_export_uses_current_merged_rows_even_when_cache_unchanged(self) -> None:
         self.assertEqual(self.run_main()[0], 0)
         first = self.out.read_bytes()
@@ -3515,6 +3532,10 @@ class SeatFixTest(unittest.TestCase):
         gone[2][LOG_HEADERS.index(gc.PLAYER_COLUMNS["8"])] = "Orla Pike"
         fixed, result = gc.apply_seat_fixes(gc.parse_game_log(gone), aliases)
         self.assertEqual(gc.seat_fix_moves(result, aliases, previous, fixed), {})
+        # only a seat the fixes name: S2 is fixed elsewhere (seat 1), its seat 7 was retyped by hand
+        other = gc.parse_player_aliases(self.doc({"game": "S2", "seats": {"1": "Orla Pike"}}))
+        fixed, result = gc.apply_seat_fixes(edited, other)
+        self.assertEqual(gc.seat_fix_moves(result, other, previous, fixed), {"Ilse Marr": 1})
 
     def test_the_repo_file_has_a_seat_fixes_section(self) -> None:
         doc = json.loads(gc.ALIASES_PATH.read_text(encoding="utf-8"))
