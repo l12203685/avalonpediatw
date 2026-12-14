@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { BookOpen, Bot, ChevronRight, ExternalLink, HelpCircle, Play, Shield, Tv, Users } from 'lucide-react';
+import { BookOpen, Bot, ChevronRight, ExternalLink, Play, Shield, Tv, Users } from 'lucide-react';
 import { PLAY_PLATFORM_URL } from '@avalon/shared';
 import '../../i18n/start';
 import { BEGINNER_READS, START_NS } from '../../i18n/start';
@@ -11,7 +11,10 @@ import DailyQuizLive from './DailyQuizLive';
  * 群組(line/dc), 開局, AI騎士補位, AI練習局」——這四張在前，後面是每日一題、新手先讀。
  * 第三輪：「社群的 IG/YT直撥回放 現在還有 threads 可以放到 [一起玩阿瓦隆] 這個區塊下」——群組那張多一排 IG、YT、直播回放。
  * 與 AI 練習只有這一個入口（「跟AI練習 (你對上AI，隨時開局，不用登入)」，整張卡都可以按）。
- * 每日一題下面接 DailyQuizLive：今天 Threads／IG 那一題和昨天的答案（站長 2026-12-14：聊天室不再固定出題）。
+ * 站長 2026-12-14：「AI騎士補位放到開局那個框框裡面 打開遊玩網站下方」「新手先看這邊 放到開局那個框框下方的另一個框框中」
+ * 「那邊就純粹放真正的每日一題（跟 threads & IG 一致）」「直接給回覆區塊」——
+ *   手機：群組 → 開局（含 AI騎士補位）→ 新手先讀 → 跟AI練習 → 每日一題；
+ *   桌機兩欄：左 群組、跟AI練習；右 開局、新手先讀（緊接在開局下面）；每日一題橫跨兩欄（DailyQuizLive，可以直接作答）。
  * 新手文章是百科裡現有的（i18n/start.ts 的 BEGINNER_READS），這裡不寫新的攻略。
  */
 
@@ -50,7 +53,7 @@ export default function PlayBlock(): JSX.Element {
       </header>
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <div className={cardCls} data-testid="start-play-groups">
+        <div className={`${cardCls} sm:col-start-1 sm:row-start-1`} data-testid="start-play-groups">
           <h3 className={h3Cls}><Users size={15} className="text-emerald-300" aria-hidden="true" />{t('groupTitle')}</h3>
           <p className="mb-2.5 text-sm leading-relaxed text-zinc-300">{t('groupBody')}</p>
           <JoinGroupButtons />
@@ -67,7 +70,7 @@ export default function PlayBlock(): JSX.Element {
           </div>
         </div>
 
-        <div className={cardCls} data-testid="start-play-how">
+        <div className={`${cardCls} sm:col-start-2 sm:row-start-1`} data-testid="start-play-how">
           <h3 className={h3Cls}><Play size={15} className="text-amber-300" aria-hidden="true" />{t('howTitle')}</h3>
           <ol className="list-decimal space-y-1 pl-5 text-sm leading-relaxed text-zinc-300">
             <li>{t('how1')}</li>
@@ -77,39 +80,19 @@ export default function PlayBlock(): JSX.Element {
             className={`${outBtn} mt-2.5 bg-amber-400 text-black hover:bg-amber-300`}>
             {t('playSite')}<ExternalLink size={13} aria-hidden="true" />
           </a>
-        </div>
-
-        <div className={cardCls} data-testid="start-seat-fill">
-          <h3 className={h3Cls}><Shield size={15} className="text-amber-200" aria-hidden="true" />{t('seatTitle')}</h3>
-          <p className="text-sm leading-relaxed text-zinc-300">{t('seatBody')}</p>
-          <a href="#seat-filler" className={`${outBtn} mt-2.5 border border-zinc-700 bg-zinc-900 font-semibold text-zinc-100 hover:bg-zinc-800`}>
-            {t('seatFill')}<ChevronRight size={15} aria-hidden="true" />
-          </a>
-        </div>
-
-        <button type="button" onClick={() => goSitePage('practice')} data-testid="start-practice"
-          className={`${cardCls} group flex min-w-0 flex-col items-start gap-1.5 !border-sky-500/60 !bg-sky-950/50 text-left transition-colors hover:!border-sky-400 hover:!bg-sky-900/50`}>
-          <span className="flex items-center gap-1.5 text-base font-bold text-sky-100">
-            <Bot size={18} className="flex-shrink-0 text-sky-300" aria-hidden="true" />{t('practiceTitle')}
-            <ChevronRight size={16} aria-hidden="true" className="flex-shrink-0 text-sky-300 transition-transform group-hover:translate-x-0.5" />
-          </span>
-          <span className="text-sm leading-relaxed text-zinc-300">{t('practiceBody')}</span>
-        </button>
-
-        <div className={cardCls}>
-          <h3 className={h3Cls}><HelpCircle size={15} className="text-rose-300" aria-hidden="true" />{t('dailyTitle')}</h3>
-          <p className="text-sm leading-relaxed text-zinc-300">{t('dailyBody')}</p>
-          <div className="mt-2.5 flex flex-wrap items-center gap-2 text-sm">
-            <span className="text-xs text-zinc-400">{t('dailyCta')}：</span>
-            <a href={LINE_GROUP_URL} target="_blank" rel="noopener noreferrer" className="text-emerald-300 underline underline-offset-2">LINE</a>
-            <a href={DISCORD_URL} target="_blank" rel="noopener noreferrer" className="text-indigo-300 underline underline-offset-2">Discord</a>
+          {/* AI騎士補位：一行＋按鈕，緊接在「打開遊玩網站」下面 */}
+          <div className="mt-2.5 border-t border-zinc-800 pt-2.5" data-testid="start-seat-fill">
+            <p className="flex items-center gap-1.5 text-sm text-zinc-300">
+              <Shield size={15} className="flex-shrink-0 text-amber-200" aria-hidden="true" />{t('seatBody')}
+            </p>
+            <a href="#seat-filler" className={`${outBtn} mt-2 border border-zinc-700 bg-zinc-900 font-semibold text-zinc-100 hover:bg-zinc-800`}>
+              {t('seatFill')}<ChevronRight size={15} aria-hidden="true" />
+            </a>
           </div>
         </div>
 
-        {/* 今天 Threads／IG 那一題（玩家建議：正在進行的每日一題顯示在平台上） */}
-        <DailyQuizLive />
-
-        <div className={cardCls}>
+        {/* 新手先讀：緊接在開局下面（桌機在右欄第二格） */}
+        <div className={`${cardCls} sm:col-start-2 sm:row-start-2`} data-testid="start-reads">
           <h3 className={h3Cls}><BookOpen size={15} className="text-amber-200" aria-hidden="true" />{t('readsTitle')}</h3>
           <ul className="space-y-1 text-sm" data-testid="start-beginner-reads">
             {BEGINNER_READS.map((id) => (
@@ -122,6 +105,18 @@ export default function PlayBlock(): JSX.Element {
           </ul>
           <button type="button" onClick={() => goSitePage('wiki')} className="mt-2 text-xs text-amber-300 underline underline-offset-2">{t('allArticles')}</button>
         </div>
+
+        <button type="button" onClick={() => goSitePage('practice')} data-testid="start-practice"
+          className={`${cardCls} group flex min-w-0 flex-col items-start gap-1.5 self-start !border-sky-500/60 !bg-sky-950/50 text-left transition-colors hover:!border-sky-400 hover:!bg-sky-900/50 sm:col-start-1 sm:row-start-2`}>
+          <span className="flex items-center gap-1.5 text-base font-bold text-sky-100">
+            <Bot size={18} className="flex-shrink-0 text-sky-300" aria-hidden="true" />{t('practiceTitle')}
+            <ChevronRight size={16} aria-hidden="true" className="flex-shrink-0 text-sky-300 transition-transform group-hover:translate-x-0.5" />
+          </span>
+          <span className="text-sm leading-relaxed text-zinc-300">{t('practiceBody')}</span>
+        </button>
+
+        {/* 每日一題：跟 Threads／IG 同一題，直接在這裡作答 */}
+        <DailyQuizLive />
       </div>
     </section>
   );

@@ -180,15 +180,34 @@ describe('首頁兩塊：一起玩阿瓦隆、一起做AI研究（站長 2026-12
     expect(i18n).toContain("practiceTitle: 'Play with AI'");
   });
 
-  it('一起玩阿瓦隆：群組、開局、AI騎士補位、跟AI練習 四張在前', () => {
+  it('一起玩阿瓦隆：群組 → 開局（打開遊玩網站下面接 AI騎士補位）→ 新手先讀 → 跟AI練習 → 每日一題（站長 2026-12-14）', () => {
     const play = src('components', 'start', 'PlayBlock.tsx');
     const at = (needle: string): number => {
       const i = play.indexOf(needle);
       expect(i).toBeGreaterThan(-1);
       return i;
     };
-    const order = ['start-play-groups', 'start-play-how', 'start-seat-fill', 'start-practice', "t('dailyTitle')", 'start-beginner-reads'].map(at);
+    const order = ['start-play-groups', 'start-play-how', 'start-play-site', 'start-seat-fill', 'start-reads', 'start-beginner-reads', 'start-practice', '<DailyQuizLive />'].map(at);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
+    // AI騎士補位在「開局」那一張裡面，不是另外一張卡
+    const how = play.slice(at('start-play-how'), at('start-reads'));
+    expect(how).toContain('data-testid="start-seat-fill"');
+    expect(how).toContain("t('seatFill')");
+    expect(play).not.toContain("t('seatTitle')");
+    // 桌機：開局、新手先讀在右欄上下兩格（新手先讀緊接在開局下面）
+    expect(play).toContain('sm:col-start-2 sm:row-start-1`} data-testid="start-play-how"');
+    expect(play).toContain('sm:col-start-2 sm:row-start-2`} data-testid="start-reads"');
+  });
+
+  it('每日一題：只放 Threads／IG 那一題、可以直接作答；不再有「到群組作答」和聊天室的每日思考題', () => {
+    const play = src('components', 'start', 'PlayBlock.tsx');
+    const live = src('components', 'start', 'DailyQuizLive.tsx');
+    for (const gone of ['dailyCta', 'dailyBody', 'HelpCircle']) expect(play).not.toContain(gone);
+    for (const gone of ['LINE_GROUP_URL', 'DISCORD_URL', 'OpenCard', 'RevealedCard', 'liveChatHead', 'board.open', 'board.revealed']) expect(live).not.toContain(gone);
+    expect(live).toContain('submitDailyAnswer(');
+    expect(live).toContain('<RecordSheet ');
+    const i18n = src('i18n', 'start.ts');
+    for (const gone of ['dailyCta', 'liveWebNote', 'liveWhere', 'tqAnswer']) expect(i18n).not.toContain(gone);
   });
 
   it('一起做AI研究：三步驟＋那段話之外，有 AI騎士團、AI 擂台的入口', () => {
