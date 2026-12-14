@@ -54,6 +54,22 @@ describe('describeTokenShape（只講形狀，不印權杖）', () => {
     expect(odd).not.toContain('!@#$');
     expect(odd).not.toContain('secret');
   });
+
+  it('prints only a known constant prefix: an unrecognised value (e.g. an app secret pasted by mistake) leaks no characters', () => {
+    const appSecret = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
+    const line = describeTokenShape('Instagram', appSecret);
+    expect(line).toContain('不是認得的權杖開頭');
+    expect(line).not.toContain(appSecret.slice(0, 3));
+    const app = describeTokenShape('Threads', 'TH|9876543210|abcdef');
+    expect(app).toContain('TH|');
+    expect(app).not.toContain('TH|9');
+  });
+
+  it('quotes inside the value are reported as not removable; an empty value says so', () => {
+    expect(describeTokenShape('Threads', `{"access_token":"${TOK}"}`)).toContain('中間有引號');
+    expect(describeTokenShape('Threads', `"${TOK}"`)).toContain('前後有引號（已自動去掉）');
+    expect(describeTokenShape('Threads', ' "" \n')).toContain('整理後是空的');
+  });
 });
 
 describe('API clients send the cleaned token', () => {

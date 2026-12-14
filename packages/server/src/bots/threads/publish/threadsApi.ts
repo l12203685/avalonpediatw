@@ -108,31 +108,31 @@ export function cleanToken(raw: string): string {
   return t.replace(/\s+/g, '');
 }
 
-/** 權杖開頭（前 4 個字）對應的種類；只用來判斷貼錯權杖，不印其他部分。 */
-function tokenKind(prefix: string): string {
-  if (/^THAA/.test(prefix)) return 'Threads 使用者權杖';
-  if (/^TH\|/.test(prefix)) return 'Threads 應用程式權杖';
-  if (/^IG(AA|QV|Q)/.test(prefix)) return 'Instagram 登入權杖';
-  if (/^EAA/.test(prefix)) return 'Facebook 登入權杖（graph.instagram.com／graph.threads.net 不收）';
-  return '不是常見的權杖開頭';
-}
+/** 認得的權杖開頭（固定的種類前綴）；只印這些常數，不印權杖的任何其他字元。 */
+const TOKEN_PREFIXES: readonly { prefix: string; kind: string }[] = [
+  { prefix: 'THAA', kind: 'Threads 使用者權杖' },
+  { prefix: 'TH|', kind: 'Threads 應用程式權杖' },
+  { prefix: 'IGAA', kind: 'Instagram 登入權杖' },
+  { prefix: 'IGQV', kind: 'Instagram 登入權杖（舊格式）' },
+  { prefix: 'EAA', kind: 'Facebook 登入權杖（graph.instagram.com／graph.threads.net 不收）' },
+];
 
 /**
- * 權杖的「形狀」（給公開的 CI 紀錄看）：長度、前 4 個字（種類前綴）、有沒有空白／換行、引號、Bearer。
- * 不印權杖的其他部分；前 4 個字不是英數字就不印。
+ * 權杖的「形狀」（給公開的 CI 紀錄看）：長度、認得的種類前綴（THAA／IGAA／EAA…）、有沒有空白／換行、引號、Bearer。
+ * 不印權杖本身；認不得的開頭一個字都不印（萬一貼成別的密鑰也不洩漏）。
  */
 export function describeTokenShape(label: string, raw: string): string {
   const clean = cleanToken(raw);
-  const head = clean.slice(0, 4);
-  const prefix = /^[A-Za-z0-9|]{4}$/.test(head) ? head : '';
+  const known = TOKEN_PREFIXES.find((p) => clean.startsWith(p.prefix));
   const ws = /\s/.test(raw);
-  const quotes = /["'`]/.test(raw);
-  const bearer = /^\s*["'`]?\s*bearer\s/i.test(raw);
+  const quotesLeft = /["'`]/.test(clean);
+  const quotesStripped = !quotesLeft && /["'`]/.test(raw);
+  const bearer = /^\s*["'`]*\s*bearer\s/i.test(raw);
   const parts = [
     `長度 ${raw.length}${clean.length !== raw.length ? `（整理後 ${clean.length}）` : ''}`,
-    prefix ? `開頭 ${prefix}（${tokenKind(prefix)}）` : '開頭不是英數字',
+    clean.length === 0 ? '整理後是空的' : known ? `開頭 ${known.prefix}（${known.kind}）` : '不是認得的權杖開頭（不印）',
     ws ? '有空白或換行（已自動去掉）' : '沒有空白或換行',
-    quotes ? '有引號（已自動去掉）' : '沒有引號',
+    quotesLeft ? '中間有引號（去不掉，權杖貼錯了）' : quotesStripped ? '前後有引號（已自動去掉）' : '沒有引號',
     ...(bearer ? ['有 Bearer 前綴（已自動去掉）'] : []),
   ];
   return `- ${label} 權杖形狀：${parts.join('、')}`;
