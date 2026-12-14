@@ -518,6 +518,9 @@ export class SimPersistence {
         adopted = this.adopt(got.json, true);
       } catch {
         // 檔案內容讓合併出錯（不該發生）：當成讀不懂，從空的開始，不能讓模擬指令永遠卡在「正在讀」。
+        // 但那一份是讀得懂、只是這次沒併進來：記成 unmerged，寫之前先重讀併進來，併不進來就不寫（不拿空的蓋掉它）。
+        // 格式版本不同（adopt 回 false）才照舊寫一份這一版的。
+        this.unmerged = true;
       }
       this.outcome = adopted ? 'restored' : 'version';
       if (this.outcome === 'version') this.logger.warn('saved exercises have another format version; starting empty');

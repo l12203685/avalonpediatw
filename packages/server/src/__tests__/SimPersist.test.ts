@@ -910,9 +910,37 @@ describe('別台寫的檔併不進來：不蓋掉它', () => {
     repo.sha = mySha;
     await s.persist.catchUp();
     await say(s, '/模擬 忠臣 4', D('A'));
+    // 回頭再讀那一次就併好了：寫的時候不用再重讀，直接寫。
+    const loads = repo.loads;
     await s.persist.flush();
+    expect(repo.loads).toBe(loads);
     expect(repo.file().sessions).toHaveLength(1);
     expect(s.persist.status()).toMatchObject({ writes: 1, pending: false });
+  });
+
+  it('開機讀檔時合併出錯：照樣從空的開始回答，但不拿空的蓋掉那一份；之後併成功才寫', async () => {
+    const repo = new FakeRepo();
+    const old = await restart(repo);
+    await say(old, '/模擬 忠臣 4', DM);
+    await old.persist.flush();
+    const other = repo.text;
+    const s = boot(repo);
+    const store = storeOf(s);
+    const realReplace = store.replace.bind(store);
+    let broken = true;
+    store.replace = ((snap: Parameters<typeof realReplace>[0]): void => {
+      if (broken) throw new Error('merge broke');
+      realReplace(snap);
+    }) as typeof store.replace;
+    await s.persist.restore();
+    expect(s.persist.status()).toMatchObject({ ready: true, restored: false, pending: true });
+    await s.persist.flush();
+    expect(repo.text).toBe(other);
+    expect(s.persist.status()).toMatchObject({ writes: 0, pending: true });
+    broken = false;
+    await s.persist.flush();
+    expect(repo.file().sessions).toHaveLength(1);
+    expect(s.persist.status()).toMatchObject({ writes: 1, pending: false, restored: true });
   });
 
   it('寫入衝突、重讀到的那一份併不進來：只存一次，那一份還在，之後的寫也不蓋掉它；檔案不見了才寫', async () => {
