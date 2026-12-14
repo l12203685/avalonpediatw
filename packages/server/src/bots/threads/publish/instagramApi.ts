@@ -10,7 +10,7 @@
  *   和容器狀態：已經發出去就沿用，容器已經 PUBLISHED 卻找不到就停下來，確定還沒發才再發一次。建容器照舊可以重試。
  */
 
-import { ThreadsApiError, redact, type FetchLike } from './threadsApi';
+import { ThreadsApiError, cleanToken, redact, type FetchLike } from './threadsApi';
 
 export const INSTAGRAM_GRAPH = 'https://graph.instagram.com';
 export const INSTAGRAM_API_VERSION = 'v21.0';
@@ -42,8 +42,11 @@ export class InstagramApi {
   private readonly fetchImpl: FetchLike;
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly backoff: readonly number[];
+  /** 整理過的權杖（去掉空白、換行、引號、Bearer）。 */
+  private readonly token: string;
 
   constructor(private readonly opts: InstagramApiOptions) {
+    this.token = cleanToken(opts.token);
     this.fetchImpl = opts.fetch ?? (globalThis.fetch as unknown as FetchLike);
     this.sleep = opts.sleep ?? defaultSleep;
     this.backoff = opts.backoff ?? [2000, 4000, 8000, 16000];
@@ -52,7 +55,7 @@ export class InstagramApi {
   private async call<T>(method: 'GET' | 'POST', path: string, params: Record<string, string | undefined> = {}, opts: { retry?: boolean } = {}): Promise<T> {
     const q = new URLSearchParams();
     for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') q.set(k, v);
-    q.set('access_token', this.opts.token);
+    q.set('access_token', this.token);
     const url = `${INSTAGRAM_GRAPH}${path}?${q.toString()}`;
     let last: ThreadsApiError | null = null;
     const tries = opts.retry === false ? 0 : this.backoff.length;
@@ -63,11 +66,11 @@ export class InstagramApi {
         const body = await res.text();
         if (res.ok) return (body ? JSON.parse(body) : {}) as T;
         const transient = res.status === 429 || res.status >= 500;
-        last = new ThreadsApiError(`IG ${method} ${path} → HTTP ${res.status}: ${redact(body, this.opts.token).slice(0, 300)}`, res.status, transient);
+        last = new ThreadsApiError(`IG ${method} ${path} → HTTP ${res.status}: ${redact(body, this.token).slice(0, 300)}`, res.status, transient);
         if (!transient) throw last;
       } catch (err) {
         if (err instanceof ThreadsApiError && !err.transient) throw err;
-        last = err instanceof ThreadsApiError ? err : new ThreadsApiError(`IG ${method} ${path}: ${redact(String((err as Error).message ?? err), this.opts.token)}`, 0, true);
+        last = err instanceof ThreadsApiError ? err : new ThreadsApiError(`IG ${method} ${path}: ${redact(String((err as Error).message ?? err), this.token)}`, 0, true);
       }
     }
     throw last ?? new ThreadsApiError(`IG ${method} ${path} failed`, 0, true);

@@ -11,6 +11,8 @@ import { redact, tokenProblem, type TokenInfo } from './threadsApi';
 
 export interface ThreadsTokenApi {
   tokenInfo(): Promise<TokenInfo | null>;
+  /** tokenInfo 回 null 時的原因（已遮掉權杖）。 */
+  tokenInfoError?: string | null;
   me(): Promise<{ id: string; username?: string }>;
 }
 
@@ -36,6 +38,8 @@ export interface VerifyTokensInput {
   igSet: boolean;
   /** 查 IG 帳號時的錯誤（已遮掉權杖）。 */
   igError?: string;
+  /** 權杖形狀的說明（describeTokenShape：長度、種類前綴、有沒有空白或引號；不含權杖）。 */
+  shapes?: readonly string[];
   /** 輸出前要遮掉的權杖（每一行都遮，含 access_token=…）。 */
   secrets?: readonly string[];
   now?: number;
@@ -48,7 +52,7 @@ function message(err: unknown): string {
 /** Threads 權杖沒設、失效、少權限、查不到權限、過期或帳號對不上＝不通過；IG 有設但不能發＝不通過；IG 沒設只註記。 */
 export async function verifyTokens(input: VerifyTokensInput): Promise<VerifyTokensResult> {
   const now = input.now ?? Date.now();
-  const lines: string[] = ['### 權杖檢查（只讀，不發文）'];
+  const lines: string[] = ['### 權杖檢查（只讀，不發文）', ...(input.shapes ?? [])];
   const threads: VerifyTokensResult['threads'] = { ok: false, daysLeft: null };
   if (!input.threads) {
     lines.push('- Threads：❌ 沒有 THREADS_ACCESS_TOKEN（GitHub secrets）');
@@ -60,6 +64,16 @@ export async function verifyTokens(input: VerifyTokensInput): Promise<VerifyToke
       threads.daysLeft = daysLeft;
       if (problem) {
         lines.push(`- Threads：❌ ${problem}`);
+        if (!info) {
+          if (input.threads.tokenInfoError) lines.push(`  - debug_token 的錯誤：${input.threads.tokenInfoError}`);
+          // 分辨「權杖本身壞了」還是「只有 debug_token 查不了」：同一把權杖打 /me 看看（只讀）。
+          try {
+            await input.threads.me();
+            lines.push('  - 同一把權杖 /me 成功：權杖本身能用，是 debug_token 查不了權限（仍然不通過，確認不了權限就不發）');
+          } catch (err) {
+            lines.push(`  - 同一把權杖 /me 也失敗：${message(err)}`);
+          }
+        }
       } else if (info && info.expiresAt > 0 && info.expiresAt * 1000 <= now) {
         lines.push('- Threads：❌ 權杖已過期：請照 docs/THREADS.md〈自動發佈〉重新產生並更新 secrets');
       } else {
