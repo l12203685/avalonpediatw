@@ -179,6 +179,17 @@ function remember<T extends ProposalRead50 | LakeRead50 | null>(key: string, val
   return value;
 }
 
+/**
+ * 快取裡不留 `post.bitOf`：它連著整個後驗（世界、權重）和那一刻的觀察，快取 6 萬筆會把 heap 吃光（Render 免費機約 260MB）。
+ * 先把每一家的位元抄下來（沒有的 id 一樣是 0），結果一模一樣。寫在外面：在 `proposalRead` 裡面寫的箭頭函式會跟其他閉包共用
+ * 同一個 context，還是連著 `post`；這裡也不用回呼抄（回呼用到 `bitOf` 的話，`bitOf` 會進 context、一樣連著）。
+ */
+function bitsOf(ids: readonly string[], bitOf: (id: string) => number): (id: string) => number {
+  const bits = new Map<string, number>();
+  for (const id of ids) bits.set(id, bitOf(id));
+  return (id) => bits.get(id) ?? 0;
+}
+
 function proposalRead(obs: PlayerObservation, i: number, key: string): ProposalRead50 | null {
   const hit = cache.get(key);
   if (hit !== undefined) return hit as ProposalRead50 | null;
@@ -207,7 +218,7 @@ function proposalRead(obs: PlayerObservation, i: number, key: string): ProposalR
   let best = -Infinity;
   for (const x of logp) if (x > best) best = x;
   const d = Math.min(Math.max(best - actual, 0), D_CAP);
-  return remember(key, { leader: v.leader, forced: v.attempt >= 5, round: v.round, masks: Int32Array.from(masks), logp, actual, actualMask, d, bitOf: post.bitOf });
+  return remember(key, { leader: v.leader, forced: v.attempt >= 5, round: v.round, masks: Int32Array.from(masks), logp, actual, actualMask, d, bitOf: bitsOf(ids, post.bitOf) });
 }
 
 function lakeRead(obs: PlayerObservation, li: number, key: string): LakeRead50 | null {

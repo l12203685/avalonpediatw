@@ -117,6 +117,7 @@ export function lastNoteText(note: MyKnightSelfStatus['lastNote']): string | nul
   if (note === 'memory') return '上一批因為伺服器記憶體一直偏高，打到一半先停了；已經打完的局照樣要看完。';
   if (note === 'error') return '上一批打到一半出錯停了；已經打完的局照樣要看完。';
   if (note === 'unavailable') return '上一批打到一半，伺服器暫時存不了紀錄，先停了。';
+  if (note === 'skipped') return '上一批有局打不出指定的 spot，跳過了（清單上少的那幾局）；其他局照樣要看完。';
   return null;
 }
 

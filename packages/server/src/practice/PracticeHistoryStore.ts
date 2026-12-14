@@ -28,7 +28,7 @@ import { DEFAULT_PRACTICE_REPORT_SHEET_ID, formatTaipeiTime } from './PracticeRe
 import type { PracticeExploitState, PracticeSession } from './PracticeSessions';
 import type { PracticeDecisionKind, PracticeSeatInfo, PracticeTraceEntry } from './types';
 import type { DuoGameSummary } from './duo';
-import { myKnightFocus, type MyKnightFocus, type MyKnightScenarioPick } from './myKnightFocus';
+import { myKnightFocus, type MyKnightFocus, type MyKnightScenarioResult } from './myKnightFocus';
 
 export const PRACTICE_HISTORY_TAB = '練習局紀錄';
 export const PRACTICE_HISTORY_HEADER = [
@@ -147,8 +147,11 @@ export interface MyKnightSelfInfo {
   knightId: string;
   knightName: string;
   knightSeat: number;
-  /** 這一局的 spot 與騎士角色（practice/myKnightFocus.ts；舊的局沒有 = 座位、角色隨機）。 */
-  scenario?: MyKnightScenarioPick;
+  /**
+   * 這一局的 spot 與騎士角色、打了幾局才自然打出來、有沒有用到備案（practice/myKnightFocus.ts；舊的局沒有 = 座位、角色隨機）。
+   * 這時 `seed`、`knightSeat` 是找到的那一局的，分支照它重播。
+   */
+  scenario?: MyKnightScenarioResult;
   /** 根局裡改過的步：`e{entryId}`（沒有 = 預設「像我」）。 */
   reviews: Record<string, SelfReviewMark>;
   /** 玩家按「這局看完了」的時間（門檻：最新一批每一局都要有）。 */

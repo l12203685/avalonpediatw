@@ -335,6 +335,17 @@ export const CACHE_MAX = 2000;
 const gameCaches = new Map<string, Map<string, MachineState>>();
 let gameEntries = 0;
 
+/**
+ * 一局打完（或不打了）：丟掉那一局的快取。只影響記憶體——之後不會再有那一局的呼叫，別的局本來就各用各的。
+ * 不丟的話要等別的局把總數擠到 `CACHE_MAX` 才會放掉（每個狀態都帶後驗，2000 筆約 200MB，Render 免費機 heap 只有約 260MB）。
+ */
+export function releaseSpectrumGame(gameId: string): void {
+  const c = gameCaches.get(gameId);
+  if (!c) return;
+  gameEntries -= c.size;
+  gameCaches.delete(gameId);
+}
+
 function cacheOf(gameId: string | undefined): Map<string, MachineState> {
   if (gameId === undefined) return cache;
   let c = gameCaches.get(gameId);

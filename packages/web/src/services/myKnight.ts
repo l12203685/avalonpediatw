@@ -540,7 +540,7 @@ export interface MyKnightSelfStatus {
   /** 排隊中或正在打的 if 世界線分支數。 */
   branchesRunning?: number;
   canStart: boolean;
-  lastNote?: 'memory' | 'error' | 'unavailable';
+  lastNote?: 'memory' | 'error' | 'unavailable' | 'skipped';
   games: MyKnightSelfGameSummary[];
 }
 
