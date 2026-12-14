@@ -87,7 +87,9 @@ describe('總庫版強者表：形狀與值域', () => {
     // 存的表是表頭那一批資料算的。每晚更新加了局（inputDigest 變），或座位更正改了之後每一局的開打前 PR（strongDigest 變；
     // #582 之後第一次更新就是這樣：兩局的重複座位修好，原本沒有開打前 PR 的這兩局進了 PR 計算），就不是同一批，不比逐字——
     // 不然每晚更新都會讓 main 變紅。要換成新資料的表：npx tsx scripts/fitBeliefLikelihoods.ts --strong --source gamedb --strong-def pr80。
-    if (meta.inputDigest === pr80.inputDigest && meta.strongDigest === pr80.strongDigest) {
+    // 表頭的 fittedAt 來自局的日期，不在 inputDigest 裡（只改日期時兩個 digest 不變），所以也要一樣才算同一批。
+    const sameBatch = meta.inputDigest === pr80.inputDigest && meta.strongDigest === pr80.strongDigest && meta.fittedAt === pr80.fittedAt;
+    if (sameBatch) {
       const saved = fs.readFileSync(path.join(__dirname, 'belief', 'likelihoods_strong_gamedb_pr80.json'), 'utf8').replace(/\r\n/g, '\n');
       expect(first).toBe(saved);
     }
