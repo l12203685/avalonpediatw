@@ -52,7 +52,22 @@ describe('the filter', () => {
     expect(twoFailTeamSeats(lake25(), 1)).toEqual(MATES);
     const notOn = lake25({}, ['P6', 'P1', 'P2', 'P3'], 'P6');
     expect(twoFailTeamSeats(notOn, 1)).toEqual([]);
-    expect(twoFailTeamSeats(notOn, 3)).toEqual(['P1', 'P2', 'P3', 'P6']);
+    // bit 2: a four-seat team the holder was not on can hold two good seats → not filtered; a three-seat one (at most one good) is
+    expect(twoFailTeamSeats(notOn, 3)).toEqual([]);
+    expect(twoFailTeamSeats(lake25({}, ['P6', 'P1', 'P2'], 'P6'), 3)).toEqual(['P1', 'P2', 'P6']);
+  });
+  it('only when the other members hold at most one good seat: an R4 five-seat team with two fails is not filtered (wiki-147 十 is about 原組合三人)', () => {
+    const r4 = lake25({
+      currentRound: 4, questResults: ['success', 'success', 'fail', 'fail'],
+      questHistory: [
+        { round: 1, team: ['P5', 'P6', 'P7'], result: 'success', failCount: 0 },
+        { round: 2, team: ['P5', 'P6', 'P7', 'P8'], result: 'success', failCount: 0 },
+        { round: 3, team: ['P4', 'P5', 'P6', 'P9'], result: 'fail', failCount: 1 },
+        { round: 4, team: ['P10', 'P1', 'P2', 'P3', 'P4'], result: 'fail', failCount: 2 },
+      ],
+    } as Partial<PlayerObservation>);
+    expect(twoFailTeamSeats(r4, 1)).toEqual([]);
+    expect(lakeTwoFailFilter(T(), r4, ['P1', 'P5']).removed).toEqual([]);
   });
   it('every candidate filtered out: the original list', () => {
     expect(noTwoFailTeamTargets(lake25(), MATES, 1)).toEqual(MATES);

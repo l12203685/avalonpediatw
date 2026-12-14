@@ -57,7 +57,7 @@ export function r4KeepGuard(
   opts: Readonly<BayesOptions>,
   eps: number,
 ): ((t: readonly string[]) => boolean) | null {
-  if ((obs.currentRound ?? 1) !== 4 || obs.myTeam !== 'good' || (obs.seatTeam ?? obs.myTeam) !== 'good') return null;
+  if ((obs.currentRound ?? 1) !== 4 || obs.myTeam !== 'good' || (obs.seatTeam ?? obs.myTeam) !== 'good' || obs.redLoyalView === true) return null;
   const mp = r4MatchPointNow(tuning, obs, 1);
   const q = obs.questResults ?? [];
   const r2 = obs.questHistory.find((h) => h.round === 2)?.team ?? [];

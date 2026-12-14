@@ -32,7 +32,7 @@ export const R4_MATCH_POINT_EPS = 0.01;
 
 /**
  * `r4MatchPoint` 位元 1：紅方兩勝的第 4 局，隊長＋（隊伍人數 − 1）個人裡，P(隊上不到兩個紅) 最高的隊；P 差不到 ε（0.01）的隊裡挑
- * P(隊上沒有紅) 最高的，再同分照列舉順序。好人的關卡（`allowed`）照樣要過。沒有一致的世界 = null（照原本的隊）。
+ * P(隊上沒有紅) 最高的，再同分挑 P(不到兩個紅) 高的、最後照列舉順序。好人的關卡（`allowed`）照樣要過。沒有一致的世界 = null（照原本的隊）。
  * 也先過鐵邏輯（`ironTeamBreach`，最後一步的閘門沒有開關）：不然閘門會照「和原本重疊最多」換掉，換回兩個不確定的人。沒有一隊過得了就不看這條。
  */
 function matchPointTeam(
@@ -60,7 +60,7 @@ function matchPointTeam(
   let best: (typeof ok)[number] | null = null;
   for (const c of ok) {
     if (c.p2 < top - R4_MATCH_POINT_EPS - 1e-12) continue;
-    if (!best || c.clean > best.clean + 1e-12) best = c;
+    if (!best || c.clean > best.clean + 1e-12 || (Math.abs(c.clean - best.clean) <= 1e-12 && c.p2 > best.p2 + 1e-12)) best = c;
   }
   return best ? best.team : null;
 }

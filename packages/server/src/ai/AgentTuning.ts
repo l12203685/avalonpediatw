@@ -4973,7 +4973,7 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     return { overFail98a: value };
   }
   if (name === 'r4MatchPoint' || name === 'lakeNoTwoFailTeam') {
-    const value = raw === undefined ? (name === 'r4MatchPoint' ? 3 : 1) : Number.parseInt(raw, 10);
+    const value = raw === undefined ? (name === 'r4MatchPoint' ? 3 : 1) : /^[0-3]$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
     if (!Number.isInteger(value) || value < 0 || value > 3) throw new Error(`${name} needs 0–3 (bits), got "${raw}"`);
     return { [name]: value } as Partial<AgentTuning>;
   }

@@ -229,9 +229,6 @@ function pickLakeTargetForTeamBase(
   // RSI red-blue `redLakeShowBadRB`（站長 12/03 混同分類「湖中：要不要表壞」）：紅方以比例湖一個藍方不會湖的人（在旁觀規則過濾之前）。關：不算。
   // 鐵邏輯（IronGate.ts／IronRead.ts，站長 2026-12-05；沒有開關）：湖鐵紅（L-RED）、湖鐵藍（L-BLUE，還湖除外）的目標先拿掉，所有路徑都一樣。
   validTargets = ironLakeTargets(obs, validTargets);
-  // `lakeNoTwoFailTeam`（LakeTwoFail.ts；wiki-147 十【邏輯】、wiki-206 2-5 之後的湖中推理表）：忠臣、派西持湖不往自己坐過的兩張失敗隊湖。
-  // 在所有好人湖的路徑之前（拇指湖、前瞻、湖中鏈、熵、第 39／41 回合、共同資訊）；全部被濾掉時照原本的名單。
-  if (holderTeam === 'good') validTargets = lakeTwoFailFilter(tuning, obs, validTargets).kept;
   if (holderTeam === 'evil' && (tuning.redLakeShowBadRB ?? 0) > 0) {
     const bad = redLakeShowBadTarget(tuning, obs, validTargets);
     if (bad !== null) return bad;
@@ -242,6 +239,10 @@ function pickLakeTargetForTeamBase(
     const back = returnLakeOptions(obs, obs.myPlayerId, validTargets);
     if (back.length > 0) return back[0];
   }
+  // `lakeNoTwoFailTeam`（LakeTwoFail.ts；wiki-147 十【邏輯】、wiki-206 2-5 之後的湖中推理表）：忠臣、派西持湖不往自己坐過的兩張失敗隊湖。
+  // 還湖之後（還湖是被宣紅的持湖者一定要做的事，不被這條拿掉）、所有好人湖的路徑之前（拇指湖、前瞻、湖中鏈、熵、第 39／41 回合、共同資訊）；
+  // 全部被濾掉時照原本的名單。
+  if (holderTeam === 'good') validTargets = lakeTwoFailFilter(tuning, obs, validTargets).kept;
   // 百科覆蓋缺口 7 `wcTailLakeWC`（wikicov/TailLake.ts；百科 W147-6、W147-27）：紅方兩勝或最後一湖，下一局的尾家可疑就湖他（定尾派）。關著：不變。
   if (holderTeam === 'good' && (tuning.wcTailLakeWC ?? 0) > 0) {
     const tail = tailLakeTargetWC(tuning, obs, validTargets);

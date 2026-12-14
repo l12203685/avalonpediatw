@@ -146,6 +146,15 @@ describe('A2: good votes at R4 1:2 read P(fewer than two reds)', () => {
     expect(goodTailVote(OFF, o)).toBe(false);
     expect(goodTailVote(T(), o)).toBe(true);
   });
+  it('(f) off the team: the two-red measure only adds outer whites; below the bar the old path decides (no `mp` reject)', () => {
+    // P9 off a team holding the whole failed R1 team (P5 P6 P7: one certain red) and P1 from the failed R3 team
+    const o = vote(RBR, { myPlayerId: 'P9', currentLeader: 'P2', proposedTeam: ['P2', 'P5', 'P6', 'P7', 'P1'] });
+    // one certain red cannot fail a two-fail mission: no `provRed` veto at 1:2 (it still is with the setting off)
+    expect(bayesVoteCriteria(OFF, o)).toEqual({ vote: false, reason: 'provRed' });
+    const v = bayesVoteCriteria(T(), o)!;
+    expect(v.vote).toBe(false);
+    expect(v.reason).toBe('offDefault');
+  });
 });
 
 describe('later layers do not undo it (r4KeepGuard → consensus layer)', () => {

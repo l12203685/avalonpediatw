@@ -16,9 +16,10 @@
  * 改寫推動那個判斷的那件事（explainEvidence.ts，拿掉一件事重算）；找不到就寫「先保留」。
  */
 import type { AgentAction, PlayerObservation } from './types';
+import type { AgentTuning } from './AgentTuning';
 import { isForcedVoteRecord } from './belief/BeliefOptions';
 import { failCards, missionFailed } from './missionFacts';
-import { r4MatchPointCell } from './R4MatchPoint';
+import { r4MatchPointCell, r4MatchPointNow } from './R4MatchPoint';
 
 /** 一步決策的白話理由（三段都是完整的句子）。 */
 export interface PlainReason {
@@ -339,7 +340,11 @@ export function plainPurposes(purposes: Readonly<Record<string, number>> | undef
     .join('、');
 }
 
-type RuleFn = (m: RegExpMatchArray, obs: PlayerObservation, action: AgentAction) => string;
+type RuleFn = (m: RegExpMatchArray, obs: PlayerObservation, action: AgentAction, tuning?: Readonly<AgentTuning>) => string;
+
+/** 這一票是不是照紅方兩勝的第 4 局讀（`r4MatchPoint` 位元 2；沒給設定時只看局面）。 */
+const mpVote = (obs: PlayerObservation, tuning?: Readonly<AgentTuning>): boolean => (tuning ? r4MatchPointNow(tuning, obs, 2) : r4MatchPointCell(obs));
+const offTeam = (obs: PlayerObservation): boolean => !(obs.proposedTeam ?? []).includes(obs.myPlayerId);
 
 function voteWord(action: AgentAction): string {
   return action.type === 'team_vote' ? (action.vote ? '贊成' : '反對') : '';
@@ -369,12 +374,12 @@ const BAYES_REASON: Readonly<Record<string, string>> = {
 /** 紅方兩勝的第 4 局（〈聽牌與決勝局〉一、派票：1:2 的第 4 局可以容許一人不確定，重點是不讓兩個壞人同車）。 */
 const MATCH_POINT_HEAD = '第 4 局要兩張失敗、紅方已經兩勝：這局的重點是不讓兩個紅方同車（〈聽牌與決勝局〉）';
 
-/** 紅方兩勝的第 4 局的票：贊成＝這隊最多一個不確定的人；反對＝這隊有兩個它懷疑的人同車。 */
+/** 紅方兩勝的第 4 局的票：贊成＝看不出有兩個紅方同車；反對＝公開紀錄指向可能兩個紅方同車（照後驗，不是數不確定的人）。 */
 function matchPointVoteTxt(approve: boolean, outerWhite = false): string {
-  if (!approve) return `${MATCH_POINT_HEAD}；這隊有兩個它懷疑的人同車，所以反對`;
+  if (!approve) return `${MATCH_POINT_HEAD}；照公開紀錄，這隊可能有兩個紅方同車，所以反對`;
   return outerWhite
-    ? `${MATCH_POINT_HEAD}；這隊最多一個不確定的人，五人隊一顆外白就能讓它出任務，所以外白贊成，不讓局面拖到尾家`
-    : `${MATCH_POINT_HEAD}；這隊最多一個不確定的人，所以贊成`;
+    ? `${MATCH_POINT_HEAD}；這隊看不出有兩個紅方同車，一個紅方讓不了任務失敗，五人隊一顆外白就能讓它出任務，所以外白贊成，不讓局面拖到尾家`
+    : `${MATCH_POINT_HEAD}；這隊看不出有兩個紅方同車，一個紅方讓不了任務失敗，所以贊成`;
 }
 
 const GATE_BLOCK = '（本來會贊成，但這隊被邏輯檢查擋下：公開邏輯看得出它一定會失敗，或有人選明顯比較好的替代隊）';
@@ -394,10 +399,10 @@ const RULES: ReadonlyArray<[RegExp, string | RuleFn]> = [
   [/^approves its own earlier team of the round/, '這支隊跟它這一局自己派過的隊一模一樣，所以贊成'],
   [/^forced fifth proposal approve/, '這是尾家強制局，反對也改變不了，直接贊成'],
   [/^good players play success/, '好人只能出成功，沒有別的選擇'],
-  [/^good Bayesian vote criteria \((\w+)(; blocked by a vote gate)?\)/, (m, _obs, action): string => (m[2] ? GATE_BLOCKED_VOTE : m[1] === 'mp' ? matchPointVoteTxt(action.type === 'team_vote' && action.vote) : BAYES_REASON[m[1]] ?? '照它對這隊乾不乾淨的判斷投票')],
-  [/^good key-round vote/, (_m, obs): string => (r4MatchPointCell(obs) ? matchPointVoteTxt(false) : '紅方已經聽牌，這局一定要開藍；這隊有它懷疑的人，所以反對（在不在隊上都一樣）')],
-  [/^good clean vote/, (_m, obs): string => (r4MatchPointCell(obs) ? matchPointVoteTxt(false) : '第 3 局起，這隊有它懷疑的人，它不放心讓這隊出任務，所以反對')],
-  [/^good tail vote \(outer white: wash the tail\)/, (_m, obs): string => (r4MatchPointCell(obs) ? matchPointVoteTxt(true, true) : '它不在隊上；這隊夠乾淨，而且尾家看起來可疑（或這隊通過好人就拿下三局），所以外白贊成，不讓局面拖到尾家')],
+  [/^good Bayesian vote criteria \((\w+)(; blocked by a vote gate)?\)/, (m, obs, action): string => (m[2] ? GATE_BLOCKED_VOTE : m[1] === 'mp' ? matchPointVoteTxt(action.type === 'team_vote' && action.vote, offTeam(obs)) : BAYES_REASON[m[1]] ?? '照它對這隊乾不乾淨的判斷投票')],
+  [/^good key-round vote/, (_m, obs, _a, tuning): string => (mpVote(obs, tuning) ? matchPointVoteTxt(false) : '紅方已經聽牌，這局一定要開藍；這隊有它懷疑的人，所以反對（在不在隊上都一樣）')],
+  [/^good clean vote/, (_m, obs, _a, tuning): string => (mpVote(obs, tuning) ? matchPointVoteTxt(false) : '第 3 局起，這隊有它懷疑的人，它不放心讓這隊出任務，所以反對')],
+  [/^good tail vote \(outer white: wash the tail\)/, (_m, obs, _a, tuning): string => (mpVote(obs, tuning) ? matchPointVoteTxt(true, true) : '它不在隊上；這隊夠乾淨，而且尾家看起來可疑（或這隊通過好人就拿下三局），所以外白贊成，不讓局面拖到尾家')],
   [/^good tail vote \(outer white blocked/, (): string => `它不在隊上，本來想外白${GATE_BLOCK}，所以反對`],
   [/^good tail vote/, '第 3 局起它不在隊上就照正常票反對（外黑）；外白只留給「洗掉可疑的尾家」或「這隊通過就三藍」的時候'],
   [/^loyal tail white/, '尾家強制局的隊長很可能是紅方，而這隊至少跟他能派的任何隊一樣乾淨，所以贊成這隊，不讓局面拖到尾家'],
@@ -555,10 +560,10 @@ const TEAM_STEPS: ReadonlyArray<[RegExp, string | StepFn]> = [
 ];
 
 /** 一條決策路徑的白話；認不得的回傳 null。 */
-export function plainRuleText(desc: string, obs: PlayerObservation, action: AgentAction): string | null {
+export function plainRuleText(desc: string, obs: PlayerObservation, action: AgentAction, tuning?: Readonly<AgentTuning>): string | null {
   for (const [re, fn] of RULES) {
     const m = desc.match(re);
-    if (m) return typeof fn === 'string' ? fn : fn(m, obs, action);
+    if (m) return typeof fn === 'string' ? fn : fn(m, obs, action, tuning);
   }
   return null;
 }

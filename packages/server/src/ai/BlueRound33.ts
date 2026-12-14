@@ -111,7 +111,8 @@ export function bayesVoteCriteria(tuning: Readonly<AgentTuning>, obs: PlayerObse
     const c = goodVouchTeamConstraint(obs);
     if (c && (c.banned.some((id) => team.includes(id)) || c.required.some((id) => !team.includes(id)))) return null;
   }
-  if (cert.minReds(team) >= 1) return { vote: false, reason: 'provRed' };
+  // 紅方兩勝的第 4 局（`r4MatchPoint` 位元 2）：一定有一個紅也開不了紅，一定有兩個紅才直接反對；其餘交給後面的後驗（P(隊上不到兩個紅)）。
+  if (cert.minReds(team) >= (r4MatchPointNow(tuning, obs, 2) ? 2 : 1)) return { vote: false, reason: 'provRed' };
   const share = bayesRedShare(obs, opts);
   const lakeRed = (obs.lakeHistory ?? []).some((l) => l.holderId !== me && l.declaredClaim === 'evil' && team.includes(l.targetId) && (share.get(l.holderId) ?? 1) < 0.5);
   if (lakeRed) return { vote: false, reason: 'lakeRed' };
@@ -141,12 +142,12 @@ export function bayesVoteCriteria(tuning: Readonly<AgentTuning>, obs: PlayerObse
     if (below2 !== null && below2 >= (tuning.goodR4White ?? 0)) return { vote: true, reason: 'r4' };
   }
   if (offTeamR5NoWhite(tuning, obs)) return { vote: false, reason: 'offDefault' };
-  // `r4MatchPoint` bit 2（R4MatchPoint.ts；wiki-207 一、派票／投票【邏輯】）：紅方兩勝的第 4 局，不在隊上讀 P(隊上不到兩個紅)，門檻用關鍵局的外白門檻。
+  // `r4MatchPoint` bit 2（R4MatchPoint.ts；wiki-207 一、派票／投票【邏輯】：第 4 局五人隊只要 1 顆外白）：紅方兩勝的第 4 局，不在隊上讀
+  // P(隊上不到兩個紅)，過關鍵局的外白門檻就外白。沒過照下面原本的路（後面的隊長派得出更好的隊才不外白、否則正常票反對），不在這裡直接反對。
   if (r4MatchPointNow(tuning, obs, 2)) {
     const p2 = bayesTeamRedsBelow(obs, team, 2, opts);
-    if (p2 === null) return null;
     const bar = (vote40Bar(tuning, obs, false) || tuning.goodBayesGoodKey || BAYES_VOTE_DEFAULTS.goodKey) - leaderOppShift51(tuning, obs, false);
-    return { vote: p2 >= bar, reason: 'mp' };
+    if (p2 !== null && p2 >= bar) return { vote: true, reason: 'mp' };
   }
   const p = bayesTeamClean(obs, team, opts);
   if (p === null) return null;

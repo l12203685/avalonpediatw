@@ -12,7 +12,7 @@ import type { PlayerObservation } from './types';
 import { bayesOptionsOf, bayesRedShare, bayesTeamClean, bayesTeamRedsBelow } from './belief/BayesBelief';
 import { goodVoteAltKeeps } from './GoodVoteAlt';
 import { onTeamSuspectKeeps } from './BlueRound32';
-import { r4MatchPointNow } from './R4MatchPoint';
+import { matchPointSafe, r4MatchPointNow } from './R4MatchPoint';
 
 /** R4 at 7+ players: a mission needs two fail cards (round 24 `goodR4TwoFail`). */
 function twoFailRound(obs: PlayerObservation): boolean {
@@ -88,9 +88,9 @@ export function goodTailVote(tuning: Readonly<AgentTuning>, obs: PlayerObservati
   const team = obs.proposedTeam ?? [];
   if (team.length === 0 || team.includes(obs.myPlayerId)) return null;
   const opts = bayesOptionsOf(tuning);
-  // The same "safe enough" as the other good vote rules (`teamSafe` mode 2): at R4 1:2 (`r4MatchPoint` bit 2) one outer white on a five-person
-  // team that holds at most one uncertain seat is enough (wiki-207 一、投票【邏輯】).
-  const p = teamSafe(tuning, obs, team, 2);
+  // `matchPointSafe`: at R4 1:2 (`r4MatchPoint` bit 2) one outer white on a five-person team that holds at most one uncertain seat is enough
+  // (wiki-207 一、投票【邏輯】); everywhere else P(clean) as before (not `teamSafe`, so `goodR4TwoFail` keeps its own scope).
+  const p = matchPointSafe(tuning, obs, team, opts);
   if (p === null) return null;
   if (goodTailCleanR3Now(tuning, obs, team, p)) return true;
   if (p < tau) return false;
