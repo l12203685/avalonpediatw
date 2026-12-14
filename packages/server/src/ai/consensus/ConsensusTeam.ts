@@ -42,6 +42,8 @@ import { hash01 } from '../Realism91';
 import { loyalTailWhiteFires, mpTailWhiteFires } from '../TailWhiteFires';
 import { dirtyIn, type Post } from './ConsensusLayer';
 import { avoids, spectrumMachine, type MachineState, type SeatState } from './SpectrumMachine';
+import { r4KeepGuard } from '../R4MatchPoint';
+import { R4_MATCH_POINT_EPS } from '../GoodRound5';
 
 type Allowed = (team: readonly string[]) => boolean;
 type Kind = 'loyal' | 'percival' | 'merlin' | 'red';
@@ -155,7 +157,9 @@ export function consensusTeamRB(tuning: Readonly<AgentTuning>, obs: PlayerObserv
     if (vecCmp(vecOf(m, action.teamIds, me), rv) === 0) return action;
     const iron = ironOk97(tuning, obs);
     const hard = hardOk(obs);
-    const opt = all.filter((t) => vecCmp(vecOf(m, t, me), rv) === 0 && iron(t) && hard(t));
+    // 紅方兩勝的第 4 局、紅藍紅：不把前面「最多一個不確定」「不整隊照派第 2 局」的隊換回去（R4MatchPoint.ts）
+    const r4 = r4KeepGuard(tuning, obs, action.teamIds, bayesOptionsOf(tuning), R4_MATCH_POINT_EPS);
+    const opt = all.filter((t) => vecCmp(vecOf(m, t, me), rv) === 0 && iron(t) && hard(t) && (!r4 || r4(t)));
     if (opt.length === 0) { consensusStats.ruleBlocked++; return action; }
     const pref = opt.filter((t) => allowed(t));
     const pool = pref.length > 0 ? pref : opt;

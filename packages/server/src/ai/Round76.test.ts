@@ -110,9 +110,9 @@ describe('the vote: mission 4 on the team', () => {
     }
   });
   it('1:2 — the human-table bar 0.8 approves; onTeamR4Key76 just below P rejects, just above approves', () => {
-    expect(bayesVoteCriteria(on({ onTeamVote59: 0.8 }), key)).toEqual({ vote: true, reason: 'onDefault' });
-    expect(bayesVoteCriteria(on({ onTeamVote59: 0.8, onTeamR4Key76: pKey - 0.01 }), key)).toEqual({ vote: false, reason: 'bad' });
-    expect(bayesVoteCriteria(on({ onTeamVote59: 0.8, onTeamR4Key76: Math.min(1, pKey + 0.01) }), key)).toEqual({ vote: true, reason: 'onDefault' });
+    expect(bayesVoteCriteria(on({ onTeamVote59: 0.8 }), key)).toEqual({ vote: true, reason: 'mp' });
+    expect(bayesVoteCriteria(on({ onTeamVote59: 0.8, onTeamR4Key76: pKey - 0.01 }), key)).toEqual({ vote: false, reason: 'mp' });
+    expect(bayesVoteCriteria(on({ onTeamVote59: 0.8, onTeamR4Key76: Math.min(1, pKey + 0.01) }), key)).toEqual({ vote: true, reason: 'mp' });
   });
   it('onTeamR4Key76 does not touch 2:1, onTeamR4Open76 does not touch 1:2', () => {
     const base = on({ onTeamVote59: 0.8 });
@@ -121,12 +121,15 @@ describe('the vote: mission 4 on the team', () => {
     expect(bayesVoteCriteria(on({ onTeamVote59: 0.8, onTeamR4Open76: pOpen - 0.01 }), open)).toEqual({ vote: false, reason: 'bad' });
   });
   it('works without round 59 too (baseline layer): the literal two-fail reading with its own bar', () => {
-    expect(bayesVoteCriteria(DEFAULT_AGENT_TUNING, key)).toEqual({ vote: false, reason: 'bad' });
-    expect(bayesVoteCriteria(on({ onTeamR4Key76: Math.min(1, pKey + 0.01) }), key)).toEqual({ vote: true, reason: 'onDefault' });
+    // 2026-12-14 `r4MatchPoint`（R4MatchPoint.ts；wiki-207 一、派票【邏輯】）：1:2 在隊上的票照「隊上兩個紅才會失敗」讀，門檻照舊（理由標 `mp`）。
+    // 這一隊在預設下只差一個不確定的人 → 贊成；關掉 r4MatchPoint 才是原本的字面讀法（反對）。
+    expect(bayesVoteCriteria({ ...DEFAULT_AGENT_TUNING, r4MatchPoint: 0 }, key)).toEqual({ vote: false, reason: 'bad' });
+    expect(bayesVoteCriteria(DEFAULT_AGENT_TUNING, key)).toEqual({ vote: true, reason: 'mp' });
+    expect(bayesVoteCriteria(on({ onTeamR4Key76: Math.min(1, pKey + 0.01) }), key)).toEqual({ vote: true, reason: 'mp' });
   });
   it('Soft: certain approve below θ − w, certain reject above θ + w', () => {
-    expect(bayesVoteCriteria(on({ onTeamR4Key76: Math.min(1, pKey + 0.25), onTeamR4Soft76: 0.2 }), key)).toEqual({ vote: true, reason: 'onDefault' });
-    expect(bayesVoteCriteria(on({ onTeamR4Key76: Math.max(0.01, pKey - 0.25), onTeamR4Soft76: 0.2 }), key)).toEqual({ vote: false, reason: 'bad' });
+    expect(bayesVoteCriteria(on({ onTeamR4Key76: Math.min(1, pKey + 0.25), onTeamR4Soft76: 0.2 }), key)).toEqual({ vote: true, reason: 'mp' });
+    expect(bayesVoteCriteria(on({ onTeamR4Key76: Math.max(0.01, pKey - 0.25), onTeamR4Soft76: 0.2 }), key)).toEqual({ vote: false, reason: 'mp' });
   });
   it('unchanged: proven-fail teams, off-team votes, the leader, missions 3 and 5, Merlin', () => {
     const all = on({ onTeamVote59: 0.8, onTeamR4Key76: 0.99, onTeamR4Open76: 0.99, onTeamR4Soft76: 0.01 });

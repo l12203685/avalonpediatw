@@ -45,6 +45,7 @@ import { claimPossibleForGoodHolder, returnLakeOptions } from './belief/Certaint
 import { redLakeDisguiseNow } from './Round50';
 import { redLakePlan92 } from './Round92';
 import { ironFixDeclare, ironLakeTargets } from './IronGate';
+import { lakeTwoFailFilter } from './LakeTwoFail';
 import { merlinLakeMix82Now } from './Round82';
 import { consensusLakeRB } from './consensus/ConsensusTeam';
 import { tailLakeTargetWC } from './wikicov/TailLake';
@@ -209,8 +210,12 @@ export function pickLakeTargetForTeam(
   validTargets: string[],
   tuning: AgentTuning = getDefaultAgentTuning(),
 ): string {
-  // 共識層的湖（consensusLayerRB；關著時原樣）
-  return consensusLakeRB(tuning, obs, pickLakeTargetForTeamBase(holderTeam, obs, validTargets, tuning), validTargets);
+  // 共識層的湖（consensusLayerRB；關著時原樣）。它換人時也不換進兩張失敗隊（`lakeNoTwoFailTeam`，LakeTwoFail.ts）；
+  // 原本挑的人（例如一定要還湖的對象）留在名單裡。
+  const base = pickLakeTargetForTeamBase(holderTeam, obs, validTargets, tuning);
+  const pool = holderTeam === 'good' ? lakeTwoFailFilter(tuning, obs, validTargets).kept : validTargets;
+  const consensusPool = pool.includes(base) || !validTargets.includes(base) ? pool : validTargets.filter((id) => id === base || pool.includes(id));
+  return consensusLakeRB(tuning, obs, base, consensusPool);
 }
 
 function pickLakeTargetForTeamBase(
@@ -237,6 +242,10 @@ function pickLakeTargetForTeamBase(
     const back = returnLakeOptions(obs, obs.myPlayerId, validTargets);
     if (back.length > 0) return back[0];
   }
+  // `lakeNoTwoFailTeam`（LakeTwoFail.ts；wiki-147 十【邏輯】、wiki-206 2-5 之後的湖中推理表）：忠臣、派西持湖不往自己坐過的兩張失敗隊湖。
+  // 還湖之後（還湖是被宣紅的持湖者一定要做的事，不被這條拿掉）、所有好人湖的路徑之前（拇指湖、前瞻、湖中鏈、熵、第 39／41 回合、共同資訊）；
+  // 全部被濾掉時照原本的名單。
+  if (holderTeam === 'good') validTargets = lakeTwoFailFilter(tuning, obs, validTargets).kept;
   // 百科覆蓋缺口 7 `wcTailLakeWC`（wikicov/TailLake.ts；百科 W147-6、W147-27）：紅方兩勝或最後一湖，下一局的尾家可疑就湖他（定尾派）。關著：不變。
   if (holderTeam === 'good' && (tuning.wcTailLakeWC ?? 0) > 0) {
     const tail = tailLakeTargetWC(tuning, obs, validTargets);

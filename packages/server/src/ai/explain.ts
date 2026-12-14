@@ -31,6 +31,7 @@ import { estimateMerlinLikenessFromHistory, estimateSuspicionFromHistory, goodLa
 import { claimPossibleForGoodHolder, returnLakeOptions } from './belief/Certainty';
 import { anyGate, certaintyFor, gateOptionsFrom, teamGateBreach } from './LogicGates';
 import { analyzeGoodLake } from './GoodLakeInfo';
+import { lakeTwoFailFilter, type TwoFailTeam } from './LakeTwoFail';
 import { getDefaultAgentTuning, type AgentTuning } from './AgentTuning';
 import { redR1TeamPlanDraws, replayBothDraws, visibleTeammatesOn } from './RedR1Teammate';
 import { percivalNoThumbsR1Active, percivalR1ThumbException } from './PercivalThumbs';
@@ -44,7 +45,7 @@ import { scoreAssassinCandidates } from './assassin/AssassinModel';
 import { adjustedProbabilities, doomedTierCandidates, tierCandidates, visibleRedEvidence } from './assassin/VisibleRedProposals';
 import {
   type PlainKind, type PlainReason, type SeatWhy, plainActionTxt, plainAlliesOn, plainKnow, plainMismatch, plainReadMerlin, plainReadRed, plainRuleText,
-  plainScored, plainSeat, plainSeats, plainTeamCompare, teamStepLabels, unknownTeamSteps, voteKindTxt, chengTxt,
+  plainScored, plainSeat, plainSeats, plainTeamCompare, teamStepLabels, unknownTeamSteps, voteKindTxt,
 } from './explainPlain';
 import { BayesEvidence, certaintyDrivers, eventZh } from './explainEvidence';
 import { offTeamR5NoWhite, onTeamRedsRead, onTeamRuleVote, r1Appearances } from './BlueRound33';
@@ -488,16 +489,16 @@ function replayPath(
         : desc.includes('dominated')
           ? '隊上有某人、卻沒有他宣藍的人（湖鏈 A→B→C：選 A 必選 B 必選 C），而且隊上另有人可能是唯一的紅 —— 換成被宣藍的人一定不會更差'
           : '自己在隊上，隊上有自己湖到並宣紅的人，這一局一張失敗就夠';
-      return { rule: `邏輯閘門（R3 起、非強制局）：${why} → 反對`, mismatch: !sameAction(action, real), plain: plainRuleText(desc, obs, real) ?? undefined };
+      return { rule: `邏輯閘門（R3 起、非強制局）：${why} → 反對`, mismatch: !sameAction(action, real), plain: plainRuleText(desc, obs, real, shadow.tuning) ?? undefined };
     }
     if (desc === 'baseline R1-R2 force normal') {
-      return { rule: 'R1–R2 只投正常票（在隊上贊成、不在隊上反對）', mismatch: false, plain: plainRuleText(desc, obs, real) ?? undefined };
+      return { rule: 'R1–R2 只投正常票（在隊上贊成、不在隊上反對）', mismatch: false, plain: plainRuleText(desc, obs, real, shadow.tuning) ?? undefined };
     }
     if (desc === 'percival both thumbs reject') {
       return {
         rule: '派西兩拇指同隊：梅林與莫甘娜恰好一紅，兩根拇指都在隊上就一定有紅，這一局一張失敗就夠（R3 起、非強制局） → 反對',
         mismatch: !sameAction(action, real),
-        plain: plainRuleText(desc, obs, real) ?? undefined,
+        plain: plainRuleText(desc, obs, real, shadow.tuning) ?? undefined,
       };
     }
     if (desc === 'baseline morgana on-team approve hard rule') {
@@ -512,21 +513,21 @@ function replayPath(
       return {
         rule: '持湖者言行一致：自己不在隊上，隊伍漏掉自己（或湖鏈上）宣藍的人、或放了宣紅的人 → 反對',
         mismatch: !sameAction(action, real),
-        plain: plainRuleText(desc, obs, real) ?? undefined,
+        plain: plainRuleText(desc, obs, real, shadow.tuning) ?? undefined,
       };
     }
     if (desc === 'good clean vote (posterior)') {
       return {
         rule: '好人看機率投票：第 3 局起，估「這隊沒有紅」的機率太低（低於門檻） → 反對（忠臣與派西）',
         mismatch: !sameAction(action, real),
-        plain: plainRuleText(desc, obs, real) ?? undefined,
+        plain: plainRuleText(desc, obs, real, shadow.tuning) ?? undefined,
       };
     }
     if (desc === 'good key-round vote (posterior)') {
       return {
         rule: '關鍵局好人票：紅方已兩勝，第 3 局起，估「這隊沒有紅」的機率低於關鍵局的門檻 → 反對（忠臣與派西，在不在隊上都一樣）',
         mismatch: !sameAction(action, real),
-        plain: plainRuleText(desc, obs, real) ?? undefined,
+        plain: plainRuleText(desc, obs, real, shadow.tuning) ?? undefined,
       };
     }
     if (desc.startsWith('good tail vote')) {
@@ -535,28 +536,28 @@ function replayPath(
           ? '好人場外票：不在隊上，這隊夠乾淨，而且要洗掉偏紅的尾派（或這隊過了就三藍） → 外白贊成'
           : '好人場外票：第 3 局起不在隊上照一般票，外白只用來洗尾或三藍 → 反對（忠臣與派西）',
         mismatch: !sameAction(action, real),
-        plain: plainRuleText(desc, obs, real) ?? undefined,
+        plain: plainRuleText(desc, obs, real, shadow.tuning) ?? undefined,
       };
     }
     if (desc === 'red vouch follow-up reject') {
       return {
         rule: '紅方持湖者言行一致：自己不在隊上，隊伍漏掉自己宣藍的人、或放了宣紅的人 → 反對',
         mismatch: !sameAction(action, real),
-        plain: plainRuleText(desc, obs, real) ?? undefined,
+        plain: plainRuleText(desc, obs, real, shadow.tuning) ?? undefined,
       };
     }
     // Red quest-card rules (practice game 2026-11-29: they all read as a bare 「前向推理：評估 1 個選項」).
     if (desc.startsWith('red rank order')) {
-      return { rule: '紅方位階法：隊上認得的紅分配失敗牌（第 1–3 局刺客先出、莫甘娜其次、莫德雷德藏；第 4 局要兩張時一起出；第 5 局都出）', mismatch: !sameAction(action, real), plain: plainRuleText(desc, obs, real) ?? undefined };
+      return { rule: '紅方位階法：隊上認得的紅分配失敗牌（第 1–3 局刺客先出、莫甘娜其次、莫德雷德藏；第 4 局要兩張時一起出；第 5 局都出）', mismatch: !sameAction(action, real), plain: plainRuleText(desc, obs, real, shadow.tuning) ?? undefined };
     }
     if (desc.startsWith('two recognised reds on a one-fail mission')) {
-      return { rule: '兩個相認紅在一張失敗就夠的任務：照約定剛好出一張', mismatch: !sameAction(action, real), plain: plainRuleText(desc, obs, real) ?? undefined };
+      return { rule: '兩個相認紅在一張失敗就夠的任務：照約定剛好出一張', mismatch: !sameAction(action, real), plain: plainRuleText(desc, obs, real, shadow.tuning) ?? undefined };
     }
     if (desc === 'red match point: every known red fails') {
-      return { rule: '紅方已拿兩局、自己知道的紅夠讓任務失敗：每一個都出失敗（A1）', mismatch: !sameAction(action, real), plain: plainRuleText(desc, obs, real) ?? undefined };
+      return { rule: '紅方已拿兩局、自己知道的紅夠讓任務失敗：每一個都出失敗（A1）', mismatch: !sameAction(action, real), plain: plainRuleText(desc, obs, real, shadow.tuning) ?? undefined };
     }
     if (desc.startsWith('human quest-card rule')) {
-      return { rule: '真人任務牌規則（R1 莫甘娜為隊上唯一紅方時出失敗）', mismatch: !sameAction(action, real), plain: plainRuleText(desc, obs, real) ?? undefined };
+      return { rule: '真人任務牌規則（R1 莫甘娜為隊上唯一紅方時出失敗）', mismatch: !sameAction(action, real), plain: plainRuleText(desc, obs, real, shadow.tuning) ?? undefined };
     }
     if (desc.startsWith('baseline assassinate')) {
       return { rule: '基準刺殺評分（梅林特徵與刺殺模型）', mismatch: false, plain: '照刺殺評分挑最像梅林的人' };
@@ -595,7 +596,7 @@ function replayPath(
     }
     // 規則決定的（不是評分取最高）：說出是哪一條（2026-12-09：投票原本都只顯示「評估 1 個選項」，看不出是哪條規則）。
     const scored = /^(team \[|approve proposed team|reject proposed team|play success|play fail)/.test(desc);
-    const named = scored ? null : plainRuleText(desc, obs, real);
+    const named = scored ? null : plainRuleText(desc, obs, real, shadow.tuning);
     // 規則原文只附在白話翻不出來的時候（細節裡才查得到）；翻得出來的就不再把英文代號塞進「規則」。
     const steps = action.type === 'team_select' && typeof trace.summary === 'string' ? unknownTeamSteps(trace.summary) : [];
     return {
@@ -722,7 +723,7 @@ function readTxt(obs: PlayerObservation, ev?: BayesEvidence | null): string {
 }
 
 /** 好人投票靠後驗決定的路徑（贊成／反對都看「這隊有紅」的份量）；被投票關卡擋下的不算。 */
-const POSTERIOR_VOTE = /^(good Bayesian vote criteria \((onDefault|onState|bad|good|alt|r4|offDefault)\)$|good key-round vote|good clean vote)/;
+const POSTERIOR_VOTE = /^(good Bayesian vote criteria \((onDefault|onState|bad|good|alt|r4|offDefault|mp)\)$|good key-round vote|good clean vote)/;
 const PROVEN_VOTE = /^good Bayesian vote criteria \((provRed|provFail)\)$/;
 const LAKE_VOTE = /^good Bayesian vote criteria \(lakeRed\)$/;
 /** 在隊上那一格（`onTeamRedsRead`）。 */
@@ -743,6 +744,12 @@ function voteRead(obs: PlayerObservation, team: readonly string[], path: string,
     return { minReds: r.minReds, opts: r.opts };
   }
   if (path === 'good Bayesian vote criteria (r4)') return { minReds: 2 };
+  // `r4MatchPoint` 位元 2（R4MatchPoint.ts）：紅方兩勝的第 4 局在隊上照 `onTeamRedsRead`（req = 2），不在隊上讀 P(隊上不到兩個紅)。
+  if (path === 'good Bayesian vote criteria (mp)') {
+    if (!team.includes(obs.myPlayerId)) return { minReds: 2 };
+    const r = onTeamRedsRead(tuning, obs, team);
+    return { minReds: r.minReds, opts: r.opts };
+  }
   if (path.startsWith('good key-round vote')) return { minReds: teamSafeMinReds(tuning, obs, 1) };
   if (path.startsWith('good clean vote')) return { minReds: teamSafeMinReds(tuning, obs, 2) };
   return { minReds: 1 };
@@ -1030,7 +1037,7 @@ export function explainQuestCard(obs: PlayerObservation, card: 'success' | 'fail
 interface GoodLakeModel {
   parts: string[];
   redRanked: Ranked[];
-  /** 白話：資訊量、紅方機率、信任鏈、總分名次。 */
+  /** 白話：純邏輯（湖是找好人、為什麼是他、之後還有沒有湖）；數字只留在 `parts`（細節）。 */
   plain: string;
 }
 
@@ -1044,6 +1051,7 @@ function explainGoodLakeInfo(
   obs: PlayerObservation,
   targetId: string,
   candidates: readonly string[],
+  twoFail: readonly TwoFailTeam[] = [],
 ): GoodLakeModel | null {
   const analysis = analyzeGoodLake(obs, candidates);
   const me = analysis?.candidates.find((c) => c.id === targetId);
@@ -1065,20 +1073,26 @@ function explainGoodLakeInfo(
     .map((c) => ({ id: c.id, score: c.pEvil }))
     .sort((a, b) => b.score - a.score || seatOfId(obs, a.id) - seatOfId(obs, b.id));
   const bestInfo = analysis.candidates.filter((c) => Math.round(c.infoGain * 100) === Math.round(bestGain * 100)).map((c) => c.id);
-  const scoreRank = 1 + byScore.filter((c) => c.score > me.score && Math.round(c.score * 100) !== Math.round(me.score * 100)).length;
-  const tiedWith = byScore.filter((c) => c.id !== targetId && Math.round(c.score * 100) === Math.round(me.score * 100)).map((c) => c.id);
-  const tieTxt = tiedWith.length > 0 ? `（跟 ${plainSeats(obs, tiedWith)} 同分）` : '';
+  // 白話只講邏輯（站長 2026-12-10「我們都是純邏輯 思維 想法」）：湖中是找好人（wiki-147「先記住三句話」3）、為什麼是他、之後還有沒有湖；
+  // 機率與分數只留在 `parts`（細節）。
+  const x = plainSeat(obs, targetId);
+  const leastRed = Math.min(...analysis.candidates.map((c) => c.pEvil));
+  const why = bestInfo.includes(targetId)
+    ? `${x} 還沒被任務或湖確認，公開紀錄裡對他的看法最分不出好壞，湖完它自己知道他的好壞，全場聽到它的宣告`
+    : Math.round(me.pEvil * 100) === Math.round(leastRed * 100)
+      ? `${x} 是公開紀錄裡最像好人、又還沒確認的人`
+      : `${x} 還沒被任務或湖確認，湖完它自己知道他的好壞，全場聽到它的宣告`;
+  // 逐隊說（這次真的拿掉人的那幾支、照開著的位元）：自己坐過的兩張失敗隊（位元 1）和其他的（位元 2）。說的是那一隊的其他隊員（推論的對象）。
   const plain = [
-    '好人湖人是為了讓好人得到最多新資訊',
-    bestInfo.includes(targetId)
-      ? `湖 ${plainSeat(obs, targetId)} 預期能得到的新資訊是候選裡最多的`
-      : `湖 ${plainSeat(obs, targetId)} 預期能得到的新資訊不是最多（最多的是 ${plainSeats(obs, bestInfo)}）`,
-    `它看 ${plainSeat(obs, targetId)} 是紅方的機會約${chengTxt(me.pEvil)}`,
+    '湖中是用來找好人（〈湖中女神〉）',
+    ...twoFail.map((t) => (t.mine
+      ? `${plainSeats(obs, t.others)} 和它一起出過兩張失敗的任務：它自己是好人，那兩張失敗就是他們裡至少兩個紅，不往那隊湖`
+      : `${plainSeats(obs, t.others)} 出過兩張失敗、人數又少的任務：那隊最多一個好人，不往那隊湖`)),
+    why,
     analysis.trustWeight > 0
-      ? '之後還有湖、紅方還沒拿兩局，所以「湖到好人就多一位可信的持湖者」也算分'
-      : '紅方已經拿兩局或這是最後一次湖，所以只看資訊量',
-    `綜合起來 ${plainSeat(obs, targetId)} 在候選中${scoreRank === 1 ? '分數最高' : `排第 ${scoreRank}`}${tieTxt}`,
-    analysis.droppedLakes ? '先前的湖宣告彼此矛盾，這次計算沒有採用它們' : '',
+      ? '之後還有湖：湖到好人，下一湖就交到好人手上'
+      : '紅方已經兩勝（或這是最後一湖）：這一湖只為了下一局的組合',
+    analysis.droppedLakes ? '先前的湖宣告彼此矛盾，這次沒有採用它們' : '',
   ].filter(Boolean).join('；');
   return { parts, redRanked, plain };
 }
@@ -1138,7 +1152,9 @@ export function explainLakeTarget(
   // A good holder under `goodLakeInfoMax` (2026-10-13 default) picks with
   // GoodLakeInfo.ts — show that model's numbers, not a proxy score.
   if (obs.myTeam === 'good' && tuning.goodLakeInfoMax && !avoid.has(targetId)) {
-    const model = explainGoodLakeInfo(obs, targetId, candidates.filter((id) => !avoid.has(id)));
+    // `lakeNoTwoFailTeam`（LakeTwoFail.ts）：忠臣、派西持湖不往自己坐過的兩張失敗隊湖——說出拿掉了誰，模型也只比剩下的人。
+    const two = lakeTwoFailFilter(tuning, obs, candidates.filter((id) => !avoid.has(id)));
+    const model = explainGoodLakeInfo(obs, targetId, two.kept, two.teams);
     if (model) {
       return {
         reason: `湖 ${seatTxt(obs, targetId)}：${[...parts, ...model.parts].join('；')}。`,
@@ -1147,7 +1163,7 @@ export function explainLakeTarget(
         suspects: toSuspects(obs, model.redRanked),
         suspectsLabel: '紅方機率（持湖者看法）',
         suspectsNote: tieNote(model.redRanked, 3),
-        plain: plainOf(obs, 'lake_target', `${pick}。${model.plain}。`, plainReadRed(obs, model.redRanked, '在可以湖的人裡（照湖的模型估的紅方機會），')),
+        plain: plainOf(obs, 'lake_target', `${pick}。${model.plain}。`, plainReadRed(obs, model.redRanked, '在可以湖的人裡，')),
       };
     }
   }

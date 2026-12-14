@@ -22,14 +22,14 @@ const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
 const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, ...over });
 
 describe('wikicov flags', () => {
-  it('every key is in the tuning tables and defaults off in both', () => {
+  it('every key is in the tuning tables and defaults off in both (gap 2 is on in the default: a wiki principle, wiki-principles-default)', () => {
     for (const k of WIKICOV_TUNING_KEYS_WC) {
       expect(AGENT_TUNING_KEYS).toContain(k);
-      expect(DEFAULT_AGENT_TUNING[k]).toBe(0);
+      expect(DEFAULT_AGENT_TUNING[k]).toBe(k === 'wcRbrR4WC' ? 1 : 0);
       expect(LEGACY_AGENT_TUNING[k]).toBe(0);
       expect(WIKICOV_DEFAULTS_WC[k]).toBe(0);
     }
-    expect(describeAgentTuning(DEFAULT_AGENT_TUNING)).not.toContain('WC=');
+    expect(describeAgentTuning(DEFAULT_AGENT_TUNING).split(',').filter((p) => p.includes('WC=') && p !== 'wcRbrR4WC=1')).toEqual([]);
   });
   it('parses the ranges', () => {
     expect(parseTuningFlag('wcExposedWhiteWC')).toEqual({ wcExposedWhiteWC: 3 });
@@ -106,7 +106,7 @@ function rbr(over: Partial<PlayerObservation> = {}): PlayerObservation {
 describe('wcRbrR4WC (gap 2: red-blue-red R4 does not keep the R2 team whole)', () => {
   const team = ['P1', 'P2', 'P3', 'P4', 'P5'];
   it('off, wrong order, Merlin, or a team without the whole R2 team → null', () => {
-    expect(rbrR4TeamWC(T(), rbr(), team, () => true)).toBeNull();
+    expect(rbrR4TeamWC(T({ wcRbrR4WC: 0 }), rbr(), team, () => true)).toBeNull();
     expect(rbrR4TeamWC(T({ wcRbrR4WC: 1 }), rbr({ questResults: ['success', 'success', 'fail'] }), team, () => true)).toBeNull();
     expect(rbrR4TeamWC(T({ wcRbrR4WC: 1 }), rbr({ myRole: 'merlin' }), team, () => true)).toBeNull();
     expect(rbrR4TeamWC(T({ wcRbrR4WC: 1 }), rbr(), ['P1', 'P2', 'P3', 'P4', 'P6'], () => true)).toBeNull();
@@ -120,6 +120,25 @@ describe('wcRbrR4WC (gap 2: red-blue-red R4 does not keep the R2 team whole)', (
   });
   it('respects the allowed check (none allowed → null)', () => {
     expect(rbrR4TeamWC(T({ wcRbrR4WC: 2 }), rbr(), team, () => false)).toBeNull();
+  });
+  it('ForwardAgent with the default tuning: the final team does not hold the whole R2 team (no later layer undoes the swap)', () => {
+    const r2 = ['P2', 'P3', 'P4', 'P5'];
+    const decide = (t: AgentTuning) => new ForwardAgent('P1', new HeuristicAgent('P1', undefined, undefined, t)).decide(rbr());
+    const pick = (t: AgentTuning): string[] => {
+      const a = decide(t).action;
+      return a.type === 'team_select' ? a.teamIds : [];
+    };
+    // the base engine (gap 2 and the R4 match-point objective off) sends the whole R2 team
+    expect(r2.every((id) => pick(T({ wcRbrR4WC: 0, r4MatchPoint: 0 })).includes(id))).toBe(true);
+    const team = pick(T());
+    expect(team).toHaveLength(5);
+    expect(team).toContain('P1');
+    expect(r2.every((id) => team.includes(id))).toBe(false);
+    // the swap itself (leader objective off, votes on — the leader's own vote no longer blocks the swapped team): it survives every later layer
+    const d = decide(T({ r4MatchPoint: 2 }));
+    expect(d.reasoningTrace.summary).toContain('red-blue-red: not the R2 team whole');
+    expect(r2.every((id) => pick(T({ r4MatchPoint: 2 })).includes(id))).toBe(false);
+    expect(r2.every((id) => pick(T({ r4MatchPoint: 2, wcRbrR4WC: 0 })).includes(id))).toBe(true);
   });
 });
 

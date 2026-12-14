@@ -13,6 +13,9 @@ import type { AgentTuning } from './AgentTuning';
 import { bayesOptionsOf, bayesTeamClean } from './belief/BayesBelief';
 import { currentLakeHolder, failsRequired47, lakeAfterThisRound, lakePlanValue47, overlay47, teamRedsBelow47, weightedWorlds47 } from './BlueRound47';
 import { overlay62 } from './Round62';
+import { r4MatchPointNow } from './R4MatchPoint';
+import { ironTeamBreach } from './IronGate';
+import { ironViewNow } from './IronRead';
 
 function combinations<T>(items: readonly T[], k: number): T[][] {
   const out: T[][] = [];
@@ -22,6 +25,44 @@ function combinations<T>(items: readonly T[], k: number): T[][] {
   };
   pick(0, []);
   return out;
+}
+
+/** 兩支隊的 P(不到兩個紅) 差在這個範圍內算一樣（再比乾淨）。 */
+export const R4_MATCH_POINT_EPS = 0.01;
+
+/**
+ * `r4MatchPoint` 位元 1：紅方兩勝的第 4 局，隊長＋（隊伍人數 − 1）個人裡，P(隊上不到兩個紅) 最高的隊；P 差不到 ε（0.01）的隊裡挑
+ * P(隊上沒有紅) 最高的，再同分挑 P(不到兩個紅) 高的、最後照列舉順序。好人的關卡（`allowed`）照樣要過。沒有一致的世界 = null（照原本的隊）。
+ * 也先過鐵邏輯（`ironTeamBreach`，最後一步的閘門沒有開關）：不然閘門會照「和原本重疊最多」換掉，換回兩個不確定的人。沒有一隊過得了就不看這條。
+ */
+function matchPointTeam(
+  obs: PlayerObservation,
+  pool: readonly string[],
+  size: number,
+  adj: ReadonlyMap<string, number>,
+  opts: ReturnType<typeof bayesOptionsOf>,
+  allowed: (team: readonly string[]) => boolean,
+): string[] | null {
+  const ww = weightedWorlds47(obs, opts, adj);
+  if (!ww) return null;
+  const me = obs.myPlayerId;
+  const all: { team: string[]; p2: number; clean: number }[] = [];
+  for (const fill of combinations(pool, size - 1)) {
+    const team = [me, ...fill];
+    if (!allowed(team)) continue;
+    all.push({ team, p2: teamRedsBelow47(ww, team, 2), clean: teamRedsBelow47(ww, team, 1) });
+  }
+  if (all.length === 0) return null;
+  const view = ironViewNow(obs);
+  const iron = view.worlds.length > 0 ? all.filter((c) => ironTeamBreach(obs, c.team, view).length === 0) : [];
+  const ok = iron.length > 0 ? iron : all;
+  const top = Math.max(...ok.map((c) => c.p2));
+  let best: (typeof ok)[number] | null = null;
+  for (const c of ok) {
+    if (c.p2 < top - R4_MATCH_POINT_EPS - 1e-12) continue;
+    if (!best || c.clean > best.clean + 1e-12 || (Math.abs(c.clean - best.clean) <= 1e-12 && c.p2 > best.p2 + 1e-12)) best = c;
+  }
+  return best ? best.team : null;
 }
 
 /** L5: the leader's cleanest team (same size as the pipeline's), or the action unchanged. */
@@ -53,6 +94,11 @@ export function goodCleanLeadTeam(
   const adj = overlay47(tuning, obs);
   // Round 62 `tailRead62` (Round62.ts): at 2-5 after a failed R1, the public reading of the failed team, the 1-5 team's reasonableness and everyone's proposals / votes.
   for (const [id, a] of overlay62(tuning, obs)) adj.set(id, (adj.get(id) ?? 0) + a);
+  // `r4MatchPoint` bit 1 (R4MatchPoint.ts; wiki-207 一、派票, wiki-206 4-5): at 1:2 on R4 the objective is "never two reds on one mission".
+  if (r4MatchPointNow(tuning, obs, 1)) {
+    const mp = matchPointTeam(obs, pool, size, adj, opts, allowed);
+    return mp ? { type: 'team_select', teamIds: mp } : action;
+  }
   const need = (tuning.goodCleanLeadR4Fix47 ?? 0) > 0 ? failsRequired47(obs) : 1;
   // Round 49 `goodCleanLeadR4Fix49`: clean stays the objective; P(fewer than the fails needed) is only a floor (within ε of its best).
   const floorEps = (tuning.goodCleanLeadR4Fix49 ?? 0) > 0 && failsRequired47(obs) > 1 ? tuning.goodCleanLeadR4Fix49 : 0;

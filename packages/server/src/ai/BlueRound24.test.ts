@@ -104,7 +104,8 @@ describe('goodR4TwoFail (round 24, loyal / Percival)', () => {
     const pc = bayesTeamClean(r4, r4.proposedTeam, opts)!;
     const p2 = bayesTeamRedsBelow(r4, r4.proposedTeam, 2, opts)!;
     const tau = (pc + p2) / 2;
-    const t0 = { ...DEFAULT_AGENT_TUNING, goodKeyVote: tau, goodCleanVote: tau };
+    // 這裡量的是 goodR4TwoFail 自己的模式：r4MatchPoint（2026-12-14，1:2 一律照兩張失敗讀）釘成 0；開著時兩條都照兩張失敗讀（最後兩行）。
+    const t0 = { ...DEFAULT_AGENT_TUNING, goodKeyVote: tau, goodCleanVote: tau, r4MatchPoint: 0 };
     expect(goodKeyVoteReject(t0, r4)).toBe(true);
     expect(goodKeyVoteReject({ ...t0, goodR4TwoFail: 1 }, r4)).toBe(false);
     // Mode 1 leaves goodCleanVote alone; mode 2 changes it too.
@@ -113,12 +114,14 @@ describe('goodR4TwoFail (round 24, loyal / Percival)', () => {
     // Only R4 (R3 needs one fail card) and only at 7+ players.
     const r3 = { ...r4, currentRound: 3, questResults: ['fail', 'fail'], questHistory: r4.questHistory.slice(1).map((q, i) => ({ ...q, round: i + 1 })), proposedTeam: ['P5', 'P1', 'P3', 'P4'] } as unknown as PlayerObservation;
     expect(goodKeyVoteReject({ ...t0, goodKeyVote: 0.99, goodR4TwoFail: 2 }, r3)).toBe(goodKeyVoteReject({ ...t0, goodKeyVote: 0.99 }, r3));
+    expect(goodKeyVoteReject({ ...t0, r4MatchPoint: 3 }, r4)).toBe(false);
+    expect(goodCleanVoteReject({ ...t0, r4MatchPoint: 3 }, r4)).toBe(false);
   });
   it('3 = mode 1 on about half the votes (第 1C 節), deterministic', () => {
     const opts = bayesOptionsOf(DEFAULT_AGENT_TUNING);
     const pc = bayesTeamClean(r4, r4.proposedTeam, opts)!;
     const p2 = bayesTeamRedsBelow(r4, r4.proposedTeam, 2, opts)!;
-    const t3 = { ...DEFAULT_AGENT_TUNING, goodKeyVote: (pc + p2) / 2, goodR4TwoFail: 3 };
+    const t3 = { ...DEFAULT_AGENT_TUNING, goodKeyVote: (pc + p2) / 2, goodR4TwoFail: 3, r4MatchPoint: 0 };
     let n = 0;
     let N = 0;
     const t = r4.proposedTeam;

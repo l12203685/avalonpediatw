@@ -12,6 +12,7 @@ import type { PlayerObservation } from './types';
 import { bayesOptionsOf, bayesRedShare, bayesTeamClean, bayesTeamRedsBelow } from './belief/BayesBelief';
 import { goodVoteAltKeeps } from './GoodVoteAlt';
 import { onTeamSuspectKeeps } from './BlueRound32';
+import { matchPointSafe, r4MatchPointNow } from './R4MatchPoint';
 
 /** R4 at 7+ players: a mission needs two fail cards (round 24 `goodR4TwoFail`). */
 function twoFailRound(obs: PlayerObservation): boolean {
@@ -33,6 +34,8 @@ function teamSafe(tuning: Readonly<AgentTuning>, obs: PlayerObservation, team: r
  * （`goodCleanVoteReject`）。白話（explain.ts）引用推動這一票的那件事時用同一個量。
  */
 export function teamSafeMinReds(tuning: Readonly<AgentTuning>, obs: PlayerObservation, mode: number): 1 | 2 {
+  // `r4MatchPoint` bit 2 (R4MatchPoint.ts; wiki-207 一、派票【邏輯】): at 1:2 on R4 one red cannot fail the mission — both modes read P(fewer than two reds).
+  if (r4MatchPointNow(tuning, obs, 2)) return 2;
   const m = tuning.goodR4TwoFail ?? 0;
   // 3 = mode 1 on half the votes (第 1C 節; hashed per seat, round, attempt and team).
   const on = m === 3 ? mode === 1 && r4TwoFailHalfNow(obs) : m >= mode;
@@ -85,7 +88,9 @@ export function goodTailVote(tuning: Readonly<AgentTuning>, obs: PlayerObservati
   const team = obs.proposedTeam ?? [];
   if (team.length === 0 || team.includes(obs.myPlayerId)) return null;
   const opts = bayesOptionsOf(tuning);
-  const p = bayesTeamClean(obs, team, opts);
+  // `matchPointSafe`: at R4 1:2 (`r4MatchPoint` bit 2) one outer white on a five-person team that holds at most one uncertain seat is enough
+  // (wiki-207 一、投票【邏輯】); everywhere else P(clean) as before (not `teamSafe`, so `goodR4TwoFail` keeps its own scope).
+  const p = matchPointSafe(tuning, obs, team, opts);
   if (p === null) return null;
   if (goodTailCleanR3Now(tuning, obs, team, p)) return true;
   if (p < tau) return false;

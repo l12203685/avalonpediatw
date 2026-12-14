@@ -27,6 +27,7 @@ import { leaderOppShift51 } from './Round51';
 import { onTeamBar59 } from './Round59';
 import { onTeamBar76, provReq76 } from './Round76';
 import { innerBlackBar84 } from './Round84';
+import { r4MatchPointNow } from './R4MatchPoint';
 
 // ── 嚴格的貝氏內黑／外白準則（`goodBayesVote`；Edward 2026-11-09 裁定 2）──────────────
 
@@ -39,7 +40,7 @@ export const BAYES_VOTE_DEFAULTS = { bad: 0.8, badKey: 0.7, good: 0.7, goodKey: 
 export interface BayesVoteVerdict {
   vote: boolean;
   /** 哪一條準則決定的（推理紀錄與測試用）。 */
-  reason: 'bad' | 'provFail' | 'onDefault' | 'onState' | 'provRed' | 'lakeRed' | 'good' | 'alt' | 'reuse' | 'fourth' | 'merlinLead' | 'r4' | 'offDefault';
+  reason: 'bad' | 'provFail' | 'onDefault' | 'onState' | 'provRed' | 'lakeRed' | 'good' | 'alt' | 'reuse' | 'fourth' | 'merlinLead' | 'r4' | 'offDefault' | 'mp';
 }
 
 /** 這一局要幾張失敗牌任務才失敗（10 人局第 4 局 2 張）。 */
@@ -98,17 +99,20 @@ export function bayesVoteCriteria(tuning: Readonly<AgentTuning>, obs: PlayerObse
     const bad = (innerBlackBar84(tuning, obs) ?? (lit59?.bar || vote40Bar(tuning, obs, true) || (key ? (tuning.goodBayesBadKey || BAYES_VOTE_DEFAULTS.badKey) : (tuning.goodBayesBad || BAYES_VOTE_DEFAULTS.bad))))
       - leaderOppShift51(tuning, obs, true);
     // 第 63 回合的期望值閘門（Round63.ts）在 Wave 0 從這裡拿掉（現行設定全部關著；函式本身留在 Round63.ts）：照原本的門檻。
-    if (!(1 - below >= bad)) return { vote: true, reason: 'onDefault' };
+    // `r4MatchPoint` bit 2（R4MatchPoint.ts）：紅方兩勝的第 4 局讀的是「隊上兩個紅同車」（onTeamReq 的 req = 2），理由標成 `mp`。
+    const mp = r4MatchPointNow(tuning, obs, 2);
+    if (!(1 - below >= bad)) return { vote: true, reason: mp ? 'mp' : 'onDefault' };
     // 第 38 回合 `goodOnTeamState`：內黑照局面（比分、整隊照派、自己還會不會派、被宣告紅的人），不是只看門檻。
     if (onTeamStateApprove(tuning, obs, 1 - below, key)) return { vote: true, reason: 'onState' };
-    return { vote: false, reason: 'bad' };
+    return { vote: false, reason: mp ? 'mp' : 'bad' };
   }
   // 自己湖的宣告（持湖者言行一致 `goodVouchFollowUp`：隊伍漏掉自己宣藍的人、或放了宣紅的人）也是反對的公開邏輯理由——交給那條規則投（它的推理紀錄寫明原因）。
   if (tuning.goodVouchFollowUp) {
     const c = goodVouchTeamConstraint(obs);
     if (c && (c.banned.some((id) => team.includes(id)) || c.required.some((id) => !team.includes(id)))) return null;
   }
-  if (cert.minReds(team) >= 1) return { vote: false, reason: 'provRed' };
+  // 紅方兩勝的第 4 局（`r4MatchPoint` 位元 2）：一定有一個紅也開不了紅，一定有兩個紅才直接反對；其餘交給後面的後驗（P(隊上不到兩個紅)）。
+  if (cert.minReds(team) >= (r4MatchPointNow(tuning, obs, 2) ? 2 : 1)) return { vote: false, reason: 'provRed' };
   const share = bayesRedShare(obs, opts);
   const lakeRed = (obs.lakeHistory ?? []).some((l) => l.holderId !== me && l.declaredClaim === 'evil' && team.includes(l.targetId) && (share.get(l.holderId) ?? 1) < 0.5);
   if (lakeRed) return { vote: false, reason: 'lakeRed' };
@@ -138,6 +142,13 @@ export function bayesVoteCriteria(tuning: Readonly<AgentTuning>, obs: PlayerObse
     if (below2 !== null && below2 >= (tuning.goodR4White ?? 0)) return { vote: true, reason: 'r4' };
   }
   if (offTeamR5NoWhite(tuning, obs)) return { vote: false, reason: 'offDefault' };
+  // `r4MatchPoint` bit 2（R4MatchPoint.ts；wiki-207 一、派票／投票【邏輯】：第 4 局五人隊只要 1 顆外白）：紅方兩勝的第 4 局，不在隊上讀
+  // P(隊上不到兩個紅)，過關鍵局的外白門檻就外白。沒過照下面原本的路（後面的隊長派得出更好的隊才不外白、否則正常票反對），不在這裡直接反對。
+  if (r4MatchPointNow(tuning, obs, 2)) {
+    const p2 = bayesTeamRedsBelow(obs, team, 2, opts);
+    const bar = (vote40Bar(tuning, obs, false) || tuning.goodBayesGoodKey || BAYES_VOTE_DEFAULTS.goodKey) - leaderOppShift51(tuning, obs, false);
+    if (p2 !== null && p2 >= bar) return { vote: true, reason: 'mp' };
+  }
   const p = bayesTeamClean(obs, team, opts);
   if (p === null) return null;
   // 第 51 回合 `leaderOppVote51`：這一局不會再當隊長 → 外白的門檻降低 δ（關著時 0）。
@@ -188,6 +199,8 @@ export function onTeamRuleVote(
  * 第 35 回合 `goodBayesR4Mix`：第 4 局（要兩張失敗）照字面讀，P(≥ 2 紅) 用角色混合讀人（只有這一格）。
  */
 function onTeamReq(tuning: Readonly<AgentTuning>, obs: PlayerObservation): { r4Mix: boolean; req: number } {
+  // `r4MatchPoint` bit 2：紅方兩勝的第 4 局照字面讀（兩個紅才會失敗；wiki-207 一、派票【邏輯】），不用角色混合。
+  if (r4MatchPointNow(tuning, obs, 2)) return { r4Mix: false, req: 2 };
   const mode = tuning.goodBayesVote ?? 0;
   const r4Mix = tuning.goodBayesR4Mix === true && mode >= 3 && failsRequiredNow(obs) >= 2;
   return { r4Mix, req: mode >= 3 && !r4Mix ? 1 : failsRequiredNow(obs) };

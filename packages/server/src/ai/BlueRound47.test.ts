@@ -12,7 +12,8 @@ import {
 } from './BlueRound47';
 
 const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
-const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, ...over });
+// `r4MatchPoint` (R4 1:2 objective, default on) off: these tests compare the round-47 switches against the old objective.
+const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, r4MatchPoint: 0, ...over });
 const KEYS = ['missedOpp47', 'standing47', 'respectRead47', 'r1SuccessTrust47', 'lakePlanLead47', 'goodCleanLeadR4Fix47'] as const;
 
 // Loyal P3. R1: P1..P4 talk, P5 forced team P5 P6 P7 succeeded; R2: P6..P9 talk, P10 forced team P10 P8 P9 P2 failed (1 fail).

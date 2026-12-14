@@ -16,8 +16,10 @@
  * 改寫推動那個判斷的那件事（explainEvidence.ts，拿掉一件事重算）；找不到就寫「先保留」。
  */
 import type { AgentAction, PlayerObservation } from './types';
+import type { AgentTuning } from './AgentTuning';
 import { isForcedVoteRecord } from './belief/BeliefOptions';
 import { failCards, missionFailed } from './missionFacts';
+import { r4MatchPointCell, r4MatchPointNow } from './R4MatchPoint';
 
 /** 一步決策的白話理由（三段都是完整的句子）。 */
 export interface PlainReason {
@@ -338,7 +340,11 @@ export function plainPurposes(purposes: Readonly<Record<string, number>> | undef
     .join('、');
 }
 
-type RuleFn = (m: RegExpMatchArray, obs: PlayerObservation, action: AgentAction) => string;
+type RuleFn = (m: RegExpMatchArray, obs: PlayerObservation, action: AgentAction, tuning?: Readonly<AgentTuning>) => string;
+
+/** 這一票是不是照紅方兩勝的第 4 局讀（`r4MatchPoint` 位元 2；沒給設定時只看局面）。 */
+const mpVote = (obs: PlayerObservation, tuning?: Readonly<AgentTuning>): boolean => (tuning ? r4MatchPointNow(tuning, obs, 2) : r4MatchPointCell(obs));
+const offTeam = (obs: PlayerObservation): boolean => !(obs.proposedTeam ?? []).includes(obs.myPlayerId);
 
 function voteWord(action: AgentAction): string {
   return action.type === 'team_vote' ? (action.vote ? '贊成' : '反對') : '';
@@ -348,21 +354,36 @@ function cardWord(action: AgentAction): string {
   return action.type === 'quest_vote' ? (action.vote === 'fail' ? '出失敗' : '出成功藏身分') : '';
 }
 
+// 白話只講邏輯，不講「估計／機會／機率／幾成」（站長 2026-12-10「我們都是純邏輯 思維 想法」）；推動這一票的那件事接在後面（voteEvidence）。
 const BAYES_REASON: Readonly<Record<string, string>> = {
-  onDefault: '它在隊上；照它的估計，這隊有足夠紅方讓任務失敗的機會還不算高，所以照正常票贊成（內白）',
+  onDefault: '它在隊上；公開紀錄看不出這隊有足夠的紅方讓任務失敗，照正常票贊成（內白）',
   onState: '它在隊上；這隊有點可疑，但照目前的局面（比分、之後自己還會不會派隊、有沒有被宣告是壞人的人），它還是贊成',
-  bad: '它在隊上，但照它的估計這隊很可能有足夠的紅方讓任務失敗，所以投反對（內黑）',
+  bad: '它在隊上，但公開紀錄指向這隊有足夠的紅方讓任務失敗，所以投反對（內黑）',
   provFail: '照公開紀錄可以推出這隊一定有足夠的紅方讓任務失敗，所以反對',
   provRed: '照公開紀錄可以推出這隊一定有紅方，它又不在隊上，所以反對',
   lakeRed: '隊上有被湖宣告是壞人的人（宣告的人它覺得可信），所以反對',
-  good: '它不在隊上，但照它的估計這隊很乾淨（沒有紅方的機會夠高），所以外白贊成',
-  alt: '它不在隊上；照它的估計，後面的隊長一直到尾家強制局都派不出更乾淨的隊，所以外白贊成這隊',
+  good: '它不在隊上，但照公開紀錄這隊看起來全是好人，所以外白贊成',
+  alt: '它不在隊上；後面的隊長一直到尾家強制局都派不出更乾淨的隊，所以外白贊成這隊',
   reuse: '隊長原封不動派了最近一次成功任務的隊，它外白贊成',
   fourth: '第 3 局第 4 次提議、比分 1：1，尾家強制局的隊長不在這隊、又出過失敗的任務，所以它外白贊成這隊',
   merlinLead: '它讀得出是梅林的那根拇指當隊長、另一根拇指不在隊上，所以外白贊成',
-  r4: '第 4 局要兩張失敗才會失敗；它估計這隊不到兩個紅方的機會夠高，所以外白贊成',
+  r4: '第 4 局要兩張失敗才會失敗，一個紅方讓不了任務失敗；這隊看不出有兩個紅方同車，所以外白贊成',
   offDefault: '它不在隊上，這隊沒有乾淨到值得外白，所以照正常票反對（外黑）',
 };
+
+/** 紅方兩勝的第 4 局（〈聽牌與決勝局〉一、派票：1:2 的第 4 局可以容許一人不確定，重點是不讓兩個壞人同車）。 */
+const MATCH_POINT_HEAD = '第 4 局要兩張失敗、紅方已經兩勝：這局的重點是不讓兩個紅方同車（〈聽牌與決勝局〉）';
+
+/** 紅方兩勝的第 4 局的票：贊成＝看不出有兩個紅方同車；反對＝公開紀錄指向可能兩個紅方同車（照後驗，不是數不確定的人）。 */
+function matchPointVoteTxt(approve: boolean, outerWhite = false, tail = false): string {
+  if (!approve) return `${MATCH_POINT_HEAD}；照公開紀錄，這隊可能有兩個紅方同車，所以反對`;
+  return outerWhite
+    ? `${MATCH_POINT_HEAD}；這隊看不出有兩個紅方同車，一個紅方讓不了任務失敗，隊上的人都贊成時再一顆外白就過半出任務，所以外白贊成${tail ? '，不讓局面拖到尾家' : ''}`
+    : `${MATCH_POINT_HEAD}；這隊看不出有兩個紅方同車，一個紅方讓不了任務失敗，所以贊成`;
+}
+
+/** 紅方兩勝的第 4 局（`r4MatchPoint` 位元 2）：隊外要一定有兩個紅才直接反對（BlueRound33）。 */
+const PROV_RED_MP = `${MATCH_POINT_HEAD}；照公開紀錄可以推出這隊一定有兩個紅方，它又不在隊上，所以反對`;
 
 const GATE_BLOCK = '（本來會贊成，但這隊被邏輯檢查擋下：公開邏輯看得出它一定會失敗，或有人選明顯比較好的替代隊）';
 
@@ -381,10 +402,10 @@ const RULES: ReadonlyArray<[RegExp, string | RuleFn]> = [
   [/^approves its own earlier team of the round/, '這支隊跟它這一局自己派過的隊一模一樣，所以贊成'],
   [/^forced fifth proposal approve/, '這是尾家強制局，反對也改變不了，直接贊成'],
   [/^good players play success/, '好人只能出成功，沒有別的選擇'],
-  [/^good Bayesian vote criteria \((\w+)(; blocked by a vote gate)?\)/, (m): string => (m[2] ? GATE_BLOCKED_VOTE : BAYES_REASON[m[1]] ?? '照它對這隊乾不乾淨的估計投票')],
-  [/^good key-round vote/, '紅方已經拿兩局（關鍵局）：它估計這隊完全沒有紅方的機會低於關鍵局的門檻，所以反對（在不在隊上都一樣）'],
-  [/^good clean vote/, '第 3 局起，它估計這隊完全沒有紅方的機會太低，所以反對'],
-  [/^good tail vote \(outer white: wash the tail\)/, '它不在隊上；這隊夠乾淨，而且尾家看起來可疑（或這隊通過好人就拿下三局），所以外白贊成，不讓局面拖到尾家'],
+  [/^good Bayesian vote criteria \((\w+)(; blocked by a vote gate)?\)/, (m, obs, action, tuning): string => (m[2] ? GATE_BLOCKED_VOTE : m[1] === 'mp' ? matchPointVoteTxt(action.type === 'team_vote' && action.vote, offTeam(obs)) : m[1] === 'provRed' && mpVote(obs, tuning) ? PROV_RED_MP : BAYES_REASON[m[1]] ?? '照它對這隊乾不乾淨的判斷投票')],
+  [/^good key-round vote/, (_m, obs, _a, tuning): string => (mpVote(obs, tuning) ? matchPointVoteTxt(false) : '紅方已經聽牌，這局一定要開藍；這隊有它懷疑的人，所以反對（在不在隊上都一樣）')],
+  [/^good clean vote/, (_m, obs, _a, tuning): string => (mpVote(obs, tuning) ? matchPointVoteTxt(false) : '第 3 局起，這隊有它懷疑的人，它不放心讓這隊出任務，所以反對')],
+  [/^good tail vote \(outer white: wash the tail\)/, (_m, obs, _a, tuning): string => (mpVote(obs, tuning) ? matchPointVoteTxt(true, true, true) : '它不在隊上；這隊夠乾淨，而且尾家看起來可疑（或這隊通過好人就拿下三局），所以外白贊成，不讓局面拖到尾家')],
   [/^good tail vote \(outer white blocked/, (): string => `它不在隊上，本來想外白${GATE_BLOCK}，所以反對`],
   [/^good tail vote/, '第 3 局起它不在隊上就照正常票反對（外黑）；外白只留給「洗掉可疑的尾家」或「這隊通過就三藍」的時候'],
   [/^loyal tail white/, '尾家強制局的隊長很可能是紅方，而這隊至少跟他能派的任何隊一樣乾淨，所以贊成這隊，不讓局面拖到尾家'],
@@ -476,10 +497,20 @@ const RULES: ReadonlyArray<[RegExp, string | RuleFn]> = [
 ];
 
 /** 派隊時、評分之後的調整步驟（`reasoningTrace.summary` 裡「→」後面的標籤）→ 白話。 */
-const TEAM_STEPS: ReadonlyArray<[RegExp, string]> = [
+type StepFn = (m: RegExpMatchArray, obs?: PlayerObservation) => string;
+
+/** 紅藍紅（wiki-207 一、派票【經驗】）：第 2 局的隊不整隊照派；有座位資訊時說換掉誰。 */
+function rbrStepTxt(m: RegExpMatchArray, obs?: PlayerObservation): string {
+  const out = (m[1] ?? '').split(',').filter((id) => id.length > 0);
+  const who = obs && out.length > 0 ? `，換掉 ${plainSeats(obs, out)}` : '';
+  return `紅藍紅：第 2 局的隊如果全好，第 3 局照派就會開藍；走到紅藍紅，第 2 局的隊幾乎一定藏著紅方，所以不整隊照派${who}（〈聽牌與決勝局〉）`;
+}
+
+const TEAM_STEPS: ReadonlyArray<[RegExp, string | StepFn]> = [
+  [/^R4 match point: at most one uncertain/, '紅方已經兩勝、第 4 局要兩張失敗：挑最不會讓兩個紅方同車的隊，可以容許一個不確定的人（〈聽牌與決勝局〉）'],
   [/^one of the reasonable teams of my own view/, '從它覺得接近最乾淨的幾支隊伍裡挑一支（越可能真的出任務，挑得越嚴）'],
   [/^a team without me/, '改派一支不含自己的隊（外灑），真人偶爾也會這樣'],
-  [/^red-blue-red: not the R2 team whole/, '紅藍紅進第 4 局，不整隊照派第 2 局成功的隊'],
+  [/^red-blue-red: not the R2 team whole(?: \(wiki gap 2; out ([^)]*)\))?/, rbrStepTxt],
   [/^with a teammate: not next round's tail leader/, '帶隊友時，不帶下一局的尾家'],
   [/^blue clean-lead team/, '換成照它的估計最乾淨的隊'],
   [/^red clean-look team/, '換成好人眼中看起來最乾淨的隊，比較不會被懷疑'],
@@ -532,13 +563,16 @@ const TEAM_STEPS: ReadonlyArray<[RegExp, string]> = [
 ];
 
 /** 一條決策路徑的白話；認不得的回傳 null。 */
-export function plainRuleText(desc: string, obs: PlayerObservation, action: AgentAction): string | null {
+export function plainRuleText(desc: string, obs: PlayerObservation, action: AgentAction, tuning?: Readonly<AgentTuning>): string | null {
   for (const [re, fn] of RULES) {
     const m = desc.match(re);
-    if (m) return typeof fn === 'string' ? fn : fn(m, obs, action);
+    if (m) return typeof fn === 'string' ? fn : fn(m, obs, action, tuning);
   }
   return null;
 }
+
+/** 純邏輯的派隊步驟（白話不講評分與權重）。 */
+const LOGIC_STEPS = /^(R4 match point: at most one uncertain|red-blue-red: not the R2 team whole)/;
 
 /** 派隊評分之後的調整步驟標籤（原文）。 */
 export function teamStepLabels(summary: string): string[] {
@@ -550,19 +584,26 @@ export function unknownTeamSteps(summary: string): string[] {
   return teamStepLabels(summary).filter((l) => !TEAM_STEPS.some(([re]) => re.test(l)));
 }
 
-/** 派隊評分之後的調整步驟（白話；認不得的步驟數另外回報）。 */
-export function plainTeamSteps(summary: string): { steps: string[]; unknown: number } {
+/**
+ * 派隊評分之後的調整步驟（白話；認不得的步驟數另外回報）。\`obs\` 給的時候，要說座位的步驟（紅藍紅換掉誰）會寫出座位。
+ * \`logic\`：有一步是純邏輯的派法（紅方兩勝的第 4 局、紅藍紅），白話就不講評分與目標權重。
+ */
+export function plainTeamSteps(summary: string, obs?: PlayerObservation): { steps: string[]; unknown: number; logic: boolean } {
   // `team_select → team [P1,P2,P3] (score=…) → 調整步驟…`：前兩段是決策類型和評分最高的隊，後面才是調整步驟。
   const labels = teamStepLabels(summary);
   const steps: string[] = [];
   let unknown = 0;
+  let logic = false;
   for (const l of labels) {
     const hit = TEAM_STEPS.find(([re]) => re.test(l));
     if (hit) {
-      if (!steps.includes(hit[1])) steps.push(hit[1]);
+      const m = l.match(hit[0]) as RegExpMatchArray;
+      const txt = typeof hit[1] === 'string' ? hit[1] : hit[1](m, obs);
+      if (!steps.includes(txt)) steps.push(txt);
+      if (LOGIC_STEPS.test(l)) logic = true;
     } else unknown += 1;
   }
-  return { steps, unknown };
+  return { steps, unknown, logic };
 }
 
 /**
@@ -577,7 +618,13 @@ export function plainScored(
   const purposes = plainPurposes(trace.purposes);
   const aim = purposes ? `這一局它最看重的是${purposes}` : '';
   if (action.type === 'team_select') {
-    const { steps, unknown } = plainTeamSteps(trace.summary ?? '');
+    const { steps, unknown, logic } = plainTeamSteps(trace.summary ?? '', obs);
+    if (logic) {
+      // 紅方兩勝的第 4 局、紅藍紅：隊伍照局面的邏輯定，不講評分與權重（站長 2026-12-10：純邏輯）。
+      const parts = [`它先列出可能的隊伍，${steps.join('；再')}`];
+      if (unknown > 0) parts.push(`另外還有 ${unknown} 條調整規則改過人選（規則原文在細節裡）`);
+      return parts.join('。');
+    }
     const parts = [`它替 ${trace.candidatesEvaluated} 種可能的隊伍逐一打分數（隊上的人越可疑、越不符合目標，分數越低），挑分數最高的一隊${aim ? `；${aim}` : ''}`];
     if (steps.length > 0) parts.push(`接著${steps.join('；再')}`);
     if (unknown > 0) parts.push(`另外還有 ${unknown} 條調整規則改過人選（規則原文在細節裡）`);
