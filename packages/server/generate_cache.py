@@ -1171,8 +1171,11 @@ def seat_fix_moves(
     Given `previous` (the games dataset the existing cache was written from, decoded) and `games` (this
     run's games, fixes applied), that loss is read from those two only: what the existing cache counted
     against what this run counts, so a doubling the committed cache already dropped allows nothing on
-    later nights (the Sheet may still be doubled, or already un-doubled by hand), and only a seat the
-    fixes name counts. Without `previous` it is read from the record (result.undoubled). A game no seat
+    later nights (the Sheet may still be doubled, or already un-doubled by hand), and only seats the
+    fixes name count (net: a fix moving the player to another fixed seat takes none). Players are
+    grouped by this run's aliases, as games_regressions groups the existing cache's rows. An empty
+    `previous` (a dataset that is withheld or does not decode) allows no loss at all; only `previous`
+    None (no dataset to compare with) reads it from the record (result.undoubled). A game no seat
     fix names allows nothing, and neither does a player who left a fixed game without the fix taking
     his seat."""
     if result is None:
@@ -1192,10 +1195,13 @@ def seat_fix_moves(
             continue
         after = now[gid]
         for (_, key), (name, n) in _undoubled(gid, g.seat_players, after, aliases).items():
-            taken = sum(1 for seat in fixed[gid] if aliases.identity_key(g.seat_players.get(seat, "")) == key
-                        and aliases.identity_key(after.get(seat, "")) != key)
-            if min(n, taken):
-                out[name] += min(n, taken)
+            # net seats the fixed seats took from that player (a fix that moves him to another fixed seat
+            # takes none)
+            taken = (sum(1 for seat in fixed[gid] if aliases.identity_key(g.seat_players.get(seat, "")) == key)
+                     - sum(1 for seat in fixed[gid] if aliases.identity_key(after.get(seat, "")) == key))
+            allow = min(n, taken)
+            if allow > 0:
+                out[name] += allow
     return dict(out)
 
 
@@ -6431,13 +6437,13 @@ def load_previous_games(path: Path) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
-def decode_previous_games(doc: Mapping[str, Any]) -> list[GameRow] | None:
-    """decode_games_dataset of the committed dataset, or None when it does not decode (an older layout):
-    the guard then reads no allowance from it."""
+def decode_previous_games(doc: Mapping[str, Any]) -> list[GameRow]:
+    """decode_games_dataset of the committed dataset, or [] when it does not decode (an older layout):
+    seat_fix_moves then allows no un-doubled seat (fails closed)."""
     try:
         return decode_games_dataset(doc)
     except (AttributeError, KeyError, IndexError, TypeError, ValueError):
-        return None
+        return []
 
 
 def games_dataset_summary(doc: Mapping[str, Any], problems: Sequence[str]) -> str:
@@ -7157,8 +7163,13 @@ def run(
     renames = split_renames(previous_games, dataset, aliases) if previous and not allow_shrink else {}
     # The guard's allowance: seats the splits and the seat fixes took away from a name (seat_fix_moves:
     # also a doubled seat a fixed game lost since the committed dataset, GitHub #577).
-    previous_rows = (decode_previous_games(previous_games)
-                     if previous_games is not None and aliases.seat_fixes and not allow_shrink else None)
+    # A cache written with a dataset (gamesKey) whose dataset is missing, withheld or does not match
+    # compares with nothing (fails closed); only a cache from before the dataset reads the record.
+    previous_rows: list[GameRow] | None = None
+    if previous_games is not None and aliases.seat_fixes and not allow_shrink:
+        previous_rows = decode_previous_games(previous_games)
+    elif previous_key:
+        previous_rows = []
     split_moves = dict(Counter(names.splits.moves if names.splits else {})
                        + Counter(seat_fix_moves(names.seat_fixes, aliases, previous_rows, games)))
     if renames:  # counts only

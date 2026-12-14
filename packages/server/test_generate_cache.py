@@ -1655,6 +1655,20 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(rc, gc.EXIT_DATA, log)
         self.assertIn("1 existing player(s) would have fewer games", log)
 
+    def test_an_undoubling_without_the_committed_dataset_is_refused(self) -> None:
+        """The existing cache was written with a games dataset (gamesKey) that is gone now: the guard has
+        nothing to compare the doubled game with and allows no un-doubled seat (fails closed)."""
+        aliases_path = gc.ALIASES_PATH
+        aliases_path.parent.mkdir(parents=True)
+        self.tabs["牌譜"] = SeatFixTest.doubled_log(40, "2")
+        self.assertEqual(self.run_main()[0], 0)
+        self.out.with_name(gc.GAMES_OUTPUT_NAME).unlink()
+        aliases_path.write_text(json.dumps({"aliases": {}, "seatFixes": [{"game": "S2", "seats": {"7": "庚"}}]}),
+                                encoding="utf-8")
+        rc, log = self.run_main("--compare", actions=True)
+        self.assertEqual(rc, gc.EXIT_DATA, log)
+        self.assertIn("1 existing player(s) would have fewer games", log)
+
     def test_raw_export_uses_current_merged_rows_even_when_cache_unchanged(self) -> None:
         self.assertEqual(self.run_main()[0], 0)
         first = self.out.read_bytes()
@@ -3532,6 +3546,16 @@ class SeatFixTest(unittest.TestCase):
         gone[2][LOG_HEADERS.index(gc.PLAYER_COLUMNS["8"])] = "Orla Pike"
         fixed, result = gc.apply_seat_fixes(gc.parse_game_log(gone), aliases)
         self.assertEqual(gc.seat_fix_moves(result, aliases, previous, fixed), {})
+        # net seats: a fix that moves 辛 to another fixed seat takes none (seat 8, not fixed, retyped by hand)
+        swap = gc.parse_player_aliases(self.doc({"game": "S2", "seats": {"1": "辛", "7": "Ilse Marr"}}))
+        rows = self.doubled_log(6, "2")
+        rows[2][LOG_HEADERS.index(gc.PLAYER_COLUMNS["8"])] = "Zed Moss"
+        fixed, result = gc.apply_seat_fixes(gc.parse_game_log(rows), swap)
+        self.assertEqual(gc.seat_fix_moves(result, swap, previous, fixed), {})
+        # a committed dataset that is withheld or does not decode allows nothing (fails closed)
+        fixed, result = gc.apply_seat_fixes(doubled, aliases)
+        self.assertEqual(gc.seat_fix_moves(result, aliases, [], fixed), {})
+        self.assertEqual(gc.decode_previous_games({"fields": []}), [])
         # only a seat the fixes name: S2 is fixed elsewhere (seat 1), its seat 7 was retyped by hand
         other = gc.parse_player_aliases(self.doc({"game": "S2", "seats": {"1": "Orla Pike"}}))
         fixed, result = gc.apply_seat_fixes(edited, other)
