@@ -1597,6 +1597,47 @@ class EndToEndTest(unittest.TestCase):
         self.assertNotIn("拆分改名", log)
         self.assertNotRegex(log, "Orla|Wynn|Ilse|Tovo|Zed")
 
+    def test_seat_fix_on_a_hand_edited_doubled_game(self) -> None:
+        """GitHub #577 (S968): the record seated 辛 on 7 and 8; the owner's fix said 6 is Orla Pike, 7 is 己,
+        8 as recorded. Then the Sheet itself was edited (8 typed as Orla Pike), so the fix seated Orla Pike
+        twice and 辛 nowhere: refused (辛 lost two games, the fix explains one). With seat 8 written into the
+        fix the game is right whatever the Sheet says, and the guard passes: 辛 keeps the game, minus the
+        double count."""
+        aliases_path = gc.ALIASES_PATH
+        aliases_path.parent.mkdir(parents=True)
+        col = {s: LOG_HEADERS.index(gc.PLAYER_COLUMNS[s]) for s in "678"}
+        self.tabs["牌譜"] = SeatFixTest.doubled_log(40, "2")
+        rc, log = self.run_main()
+        self.assertEqual(rc, 0, log)
+        self.assertIn("1 game(s) list one player on two seats", log)
+        before = {p["name"]: p["totalGames"] for p in json.loads(self.out.read_text(encoding="utf-8"))["players"]["players"]}
+        self.assertEqual(before["辛"], 41.0)
+        self.tabs["牌譜"][2][col["8"]] = "Orla Pike"  # the hand edit
+        fix = {"game": "S2", "seats": {"6": "Orla Pike", "7": "己"}}
+        aliases_path.write_text(json.dumps({"aliases": {}, "seatFixes": [fix]}), encoding="utf-8")
+        rc, log = self.run_main("--compare", actions=True)
+        self.assertEqual(rc, gc.EXIT_DATA, log)
+        self.assertIn("1 existing player(s) would have fewer games", log)
+        self.assertIn("1 game(s) list one player on two seats", log)
+        fix["seats"]["8"] = "辛"
+        aliases_path.write_text(json.dumps({"aliases": {}, "seatFixes": [fix]}), encoding="utf-8")
+        rc, log = self.run_main("--compare", actions=True, summary=True)
+        self.assertEqual(rc, 0, log)
+        self.assertIn("守門：通過", log)
+        self.assertNotIn("one player on two seats", log)
+        self.assertNotRegex(log + self.summary.read_text(encoding="utf-8"), "Orla|Ilse|Tovo")
+        rc, log = self.run_main()
+        self.assertEqual(rc, 0, log)
+        after = {p["name"]: p["totalGames"] for p in json.loads(self.out.read_text(encoding="utf-8"))["players"]["players"]}
+        self.assertEqual((after["辛"], after["己"], after["Orla Pike"]), (40.0, before["己"], 1.0))
+        # Strict elsewhere: the same hand edit in a game no fix names is still refused.
+        self.tabs["牌譜"][4][col["7"]] = "辛"  # S4 doubled too (庚 loses that game: the owner accepts it)
+        self.assertEqual(self.run_main("--allow-shrink")[0], 0)
+        self.tabs["牌譜"][4][col["7"]] = "Zed Moss"
+        rc, log = self.run_main("--compare", actions=True)
+        self.assertEqual(rc, gc.EXIT_DATA, log)
+        self.assertIn("1 existing player(s) would have fewer games", log)
+
     def test_raw_export_uses_current_merged_rows_even_when_cache_unchanged(self) -> None:
         self.assertEqual(self.run_main()[0], 0)
         first = self.out.read_bytes()
@@ -3427,6 +3468,53 @@ class SeatFixTest(unittest.TestCase):
         doc["splits"] = {"Ilse Marr": [{"as": "Zed Ash", "games": ["S2"], "seat": "3"}]}
         games, _ = gc.canonicalize_player_names(gc.parse_game_log(split_log(3)), gc.parse_player_aliases(doc))
         self.assertEqual((games[1].seat_players["1"], games[1].seat_players["3"]), ("Ilse Marr", "Zed Ash"))
+
+    @staticmethod
+    def doubled_log(n: int = 6, *games: str) -> list[list[str]]:
+        """split_log(n) where each of `games` (流水號) seats 辛 on 7 and 8 (庚, seat 7, is typed as 辛)."""
+        rows = split_log(n)
+        for gid in games:
+            rows[int(gid)][LOG_HEADERS.index(gc.PLAYER_COLUMNS["7"])] = "辛"
+        return rows
+
+    def test_a_fix_that_undoubles_a_record_allows_the_lost_seat(self) -> None:
+        """GitHub #577: a record seats one player twice (counted as two games); the fix gives one of the
+        seats to someone else, so that player keeps the game and loses the second count. The guard allows
+        exactly that seat, in the fixed game only."""
+        games = gc.parse_game_log(self.doubled_log(6, "2", "4"))
+        aliases = gc.parse_player_aliases(self.doc({"game": "S2", "seats": {"7": "庚"}}))
+        fixed, result = gc.apply_seat_fixes(games, aliases)
+        self.assertEqual((fixed[1].seat_players["7"], fixed[1].seat_players["8"]), ("庚", "辛"))
+        self.assertEqual(result.moves, {})  # nobody left S2
+        self.assertEqual(gc.seat_fix_moves(result, aliases), {"辛": 1})  # S4 (doubled, not fixed): nothing
+        # one seat of a doubled player plus another player who leaves the game
+        aliases = gc.parse_player_aliases(self.doc({"game": "S2", "seats": {"7": "庚", "1": "Orla Pike"}}))
+        _, result = gc.apply_seat_fixes(games, aliases)
+        self.assertEqual(gc.seat_fix_moves(result, aliases), {"辛": 1, "Ilse Marr": 1})
+        _, again = gc.apply_seat_fixes(fixed, gc.parse_player_aliases(self.doc({"game": "S2", "seats": {"7": "庚"}})))
+        self.assertEqual(gc.seat_fix_moves(again, aliases), {})  # idempotent: nothing left to allow
+        self.assertEqual(gc.seat_fix_moves(None, aliases), {})
+
+    def test_undoubling_since_the_previous_dataset_counts_once_and_only_in_fixed_games(self) -> None:
+        """The Sheet itself was un-doubled by hand (GitHub #577: S659 / S968 after 2026-12-07) and the
+        fix states the same seating: the record shows no doubling any more, the committed games dataset
+        does. One seat per player per fixed game, counted once when both show it."""
+        previous = gc.parse_game_log(self.doubled_log(6, "2", "4"))
+        edited = gc.parse_game_log(self.doubled_log(6))  # S2 and S4 typed right now
+        aliases = gc.parse_player_aliases(self.doc({"game": "S2", "seats": {"7": "庚"}}))
+        fixed, result = gc.apply_seat_fixes(edited, aliases)
+        self.assertEqual(result.seats, 0)  # the Sheet already says so
+        self.assertEqual(gc.seat_fix_moves(result, aliases), {})
+        self.assertEqual(gc.seat_fix_moves(result, aliases, previous, fixed), {"辛": 1})  # S4 is not fixed
+        # the record is doubled too: still one seat
+        doubled = gc.parse_game_log(self.doubled_log(6, "2"))
+        fixed, result = gc.apply_seat_fixes(doubled, aliases)
+        self.assertEqual(gc.seat_fix_moves(result, aliases, previous, fixed), {"辛": 1})
+        # a player who left the game entirely is no un-doubling (only a seat the fix took counts)
+        gone = self.doubled_log(6)
+        gone[2][LOG_HEADERS.index(gc.PLAYER_COLUMNS["8"])] = "Orla Pike"
+        fixed, result = gc.apply_seat_fixes(gc.parse_game_log(gone), aliases)
+        self.assertEqual(gc.seat_fix_moves(result, aliases, previous, fixed), {})
 
     def test_the_repo_file_has_a_seat_fixes_section(self) -> None:
         doc = json.loads(gc.ALIASES_PATH.read_text(encoding="utf-8"))

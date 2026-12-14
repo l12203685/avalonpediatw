@@ -1083,6 +1083,9 @@ class SeatFixResult:
     # the name a fixed game no longer holds (as the record wrote it) -> games it left: the guard's
     # allowance, like SplitResult.moves
     moves: dict[str, int] = field(default_factory=dict)
+    # (game id, identity key) -> (name as the record wrote it, seats): a player the record seats twice in
+    # a fixed game who keeps the game on fewer seats (an un-doubled record, GitHub #577); seat_fix_moves
+    undoubled: dict[tuple[str, str], tuple[str, int]] = field(default_factory=dict)
     unknown_ids: list[str] = field(default_factory=list)  # listed games that are not in `games`
     empty_seats: list[str] = field(default_factory=list)  # "<game>:<seat>" where the game seats nobody
 
@@ -1129,6 +1132,7 @@ def apply_seat_fixes(games: list[GameRow], aliases: PlayerAliases = NO_ALIASES) 
                     gone.setdefault(key, old)
             for old in gone.values():
                 result.moves[old] = result.moves.get(old, 0) + 1
+            result.undoubled.update(_undoubled(gid, g.seat_players, renamed, aliases))
             g = copy.copy(g)
             g.seat_players = renamed
             result.games_changed += 1
@@ -1136,6 +1140,53 @@ def apply_seat_fixes(games: list[GameRow], aliases: PlayerAliases = NO_ALIASES) 
     result.unknown_ids = sorted(gid for gid in by_game if gid not in seen_ids)
     result.empty_seats.sort()
     return (out if result.games_changed else games), result
+
+
+def _undoubled(
+    gid: str, before: Mapping[str, str], after: Mapping[str, str], aliases: PlayerAliases,
+) -> dict[tuple[str, str], tuple[str, int]]:
+    """(gid, identity key) -> (name as `before` writes it, seats lost) for every player `before` (one game's
+    seat_players) seats on two or more seats and `after` on fewer, but at least one: still in the game,
+    counted for it fewer times."""
+    held: Counter = Counter()
+    names: dict[str, str] = {}
+    for name in before.values():
+        if name:
+            key = aliases.identity_key(name)
+            held[key] += 1
+            names.setdefault(key, name)
+    kept = Counter(aliases.identity_key(name) for name in after.values() if name)
+    return {(gid, key): (names[key], n - kept[key]) for key, n in held.items() if n >= 2 and 0 < kept[key] < n}
+
+
+def seat_fix_moves(
+    result: "SeatFixResult | None", aliases: PlayerAliases = NO_ALIASES,
+    previous: Sequence[GameRow] | None = None, games: Sequence[GameRow] = (),
+) -> dict[str, int]:
+    """The guard's allowance from this run's seat fixes (name -> games it may lose): result.moves (a name
+    a fixed game no longer seats) plus, in each fixed game, the seats a player seated twice lost while
+    keeping the game (GitHub #577: the old cache counted that game twice). The doubling is read from the
+    record (result.undoubled) and, given `previous` (the games dataset the existing cache was written
+    from, decoded) and `games` (this run's games, fixes applied), from that dataset too: the Sheet may
+    have been un-doubled by hand since. One player and game count once (the larger of the two); a game
+    no seat fix names allows nothing, and neither does a player who left a fixed game without the fix
+    taking his seat."""
+    if result is None:
+        return {}
+    lost = dict(result.undoubled)
+    fixed = {fix.game for fix in aliases.seat_fixes}
+    if previous and games and fixed:
+        now = {gid: g.seat_players for g in games if (gid := split_game_id(g)) in fixed}
+        for g in previous:
+            gid = split_game_id(g)
+            if gid in now:
+                for at, (name, n) in _undoubled(gid, g.seat_players, now[gid], aliases).items():
+                    if n > lost.get(at, ("", 0))[1]:
+                        lost[at] = (name, n)
+    out = Counter(result.moves)
+    for name, n in lost.values():
+        out[name] += n
+    return dict(out)
 
 
 def check_seat_fixes(result: "SeatFixResult | None", other_ids: Collection[str] = ()) -> None:
@@ -6370,6 +6421,15 @@ def load_previous_games(path: Path) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
+def decode_previous_games(doc: Mapping[str, Any]) -> list[GameRow] | None:
+    """decode_games_dataset of the committed dataset, or None when it does not decode (an older layout):
+    the guard then reads no allowance from it."""
+    try:
+        return decode_games_dataset(doc)
+    except (KeyError, IndexError, TypeError, ValueError):
+        return None
+
+
 def games_dataset_summary(doc: Mapping[str, Any], problems: Sequence[str]) -> str:
     """供日誌與工作摘要使用的一行計數。"""
     text = dump_games_dataset(doc).encode("utf-8")
@@ -7051,9 +7111,6 @@ def run(
         name_lines.append(f"- 同一位玩家同時坐兩個座位的局：{names.doubled_games}（請檢查那幾局的 玩1～玩0）")
     # A seat fix that names a game the stats do not have (or an empty seat) stops here: exit 2.
     check_seat_fixes(names.seat_fixes, {split_game_id(g) for g in merged.bot_games})
-    # The guard's allowance: seats the splits and the seat fixes took away from a name.
-    split_moves = dict(Counter(names.splits.moves if names.splits else {})
-                       + Counter(names.seat_fixes.moves if names.seat_fixes else {}))
     if names.seat_fixes and names.seat_fixes.rules:  # counts only
         sf = names.seat_fixes
         name_lines.append(f"- {ALIASES_PATH.name} 的座位更正（座位打錯）：{sf.rules} 筆，{sf.games_changed} 局的 {sf.seats} 個座位"
@@ -7088,6 +7145,12 @@ def run(
     if previous_games is not None and (not previous_key or previous_games.get("key") != previous_key):
         previous_games = None
     renames = split_renames(previous_games, dataset, aliases) if previous and not allow_shrink else {}
+    # The guard's allowance: seats the splits and the seat fixes took away from a name (seat_fix_moves:
+    # also a doubled seat a fixed game lost since the committed dataset, GitHub #577).
+    previous_rows = (decode_previous_games(previous_games)
+                     if previous_games is not None and aliases.seat_fixes and not allow_shrink else None)
+    split_moves = dict(Counter(names.splits.moves if names.splits else {})
+                       + Counter(seat_fix_moves(names.seat_fixes, aliases, previous_rows, games)))
     if renames:  # counts only
         name_lines.append(f"- {ALIASES_PATH.name} 的拆分改名：{len(renames)} 個舊名字的每個座位都改由新名字承接"
                           "（守門比對新名字的局數）")
