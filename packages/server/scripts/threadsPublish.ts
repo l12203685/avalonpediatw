@@ -294,6 +294,8 @@ async function main(): Promise<number> {
       ig,
       igSet,
       igError,
+      // API 的錯誤訊息已經遮掉權杖；輸出前再用兩把權杖各遮一次（紀錄是公開的）。
+      secrets: [process.env.THREADS_ACCESS_TOKEN ?? '', process.env.INSTAGRAM_ACCESS_TOKEN ?? ''],
     });
     for (const line of r.lines) say(line);
     if (!r.ok) console.log('::error::Threads／IG 權杖檢查沒通過，原因見摘要');

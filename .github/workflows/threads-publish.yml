@@ -24,9 +24,11 @@ on:
   schedule:
     - cron: '7 * * * *'
   # 整併跑完就發（名稱要跟 refresh-analysis-cache.yml 的 name 一樣）；整併的結論與分支由 publish 的 if 和閘門再看一次。
+  # branches 是精確比對（表達式裡的 == 不分大小寫）：別的分支跑完不會觸發、也就不會進排隊。
   workflow_run:
     workflows: ['Refresh analysis cache']
     types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       date:

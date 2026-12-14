@@ -47,6 +47,24 @@ describe('verifyTokens（只讀的權杖檢查，不發文、不續期）', () =
     expect(throws.ok).toBe(false);
   });
 
+  it('never echoes a token even if an error message carries it raw', async () => {
+    const tok = 'THAAsecretTOKEN123';
+    const igTok = 'IGQsecretTOKEN456';
+    const r = await verifyTokens({
+      threads: threads({ me: async () => { throw new Error(`GET https://graph.threads.net/v1.0/me?access_token=${tok} failed (${tok})`); } }),
+      ig: null,
+      igSet: true,
+      igError: `bad ${igTok}`,
+      secrets: [tok, igTok, ''],
+      now: NOW,
+    });
+    expect(r.ok).toBe(false);
+    const out = r.lines.join('\n');
+    expect(out).not.toContain(tok);
+    expect(out).not.toContain(igTok);
+    expect(out).toContain('***');
+  });
+
   it('Threads expiry unknown is still ok (says so)', async () => {
     const r = await verifyTokens({ threads: threads({ info: { valid: true, scopes: [...REQUIRED_SCOPES], expiresAt: 0 } }), ig: ig(), igSet: true, now: NOW });
     expect(r.ok).toBe(true);

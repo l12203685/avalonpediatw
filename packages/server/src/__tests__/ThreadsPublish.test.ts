@@ -1177,7 +1177,7 @@ describe('workflow', () => {
       const refresh = fs.readFileSync(path.join(serverRoot, '..', '..', '.github', 'workflows', 'refresh-analysis-cache.yml'), 'utf8');
       const name = /^name: (.*)$/m.exec(refresh)?.[1];
       expect(name).toBe('Refresh analysis cache');
-      expect(yml()).toContain(`  workflow_run:\n    workflows: ['${name}']\n    types: [completed]\n`);
+      expect(yml()).toContain(`  workflow_run:\n    workflows: ['${name}']\n    types: [completed]\n    branches: [main]\n`);
       // 整併沒成功、不是 main 的執行：publish 整個跳過；只檢查權杖的手動執行也不跑 publish
       const job = /\n {2}publish:\n {4}if: (.*)\n/.exec(yml())?.[1] ?? '';
       expect(job).toBe("inputs.mode != 'verify-tokens' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main'))");

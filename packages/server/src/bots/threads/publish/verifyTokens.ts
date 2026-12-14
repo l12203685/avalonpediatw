@@ -7,7 +7,7 @@
  * API 的錯誤訊息在 threadsApi／instagramApi 已經遮掉權杖。
  */
 
-import { tokenProblem, type TokenInfo } from './threadsApi';
+import { redact, tokenProblem, type TokenInfo } from './threadsApi';
 
 export interface ThreadsTokenApi {
   tokenInfo(): Promise<TokenInfo | null>;
@@ -36,6 +36,8 @@ export interface VerifyTokensInput {
   igSet: boolean;
   /** 查 IG 帳號時的錯誤（已遮掉權杖）。 */
   igError?: string;
+  /** 輸出前要遮掉的權杖（每一行都遮，含 access_token=…）。 */
+  secrets?: readonly string[];
   now?: number;
 }
 
@@ -95,5 +97,7 @@ export async function verifyTokens(input: VerifyTokensInput): Promise<VerifyToke
   }
   const ok = threads.ok && ig.ok;
   lines.push(ok ? '- 結果：通過' : '- 結果：沒通過');
-  return { ok, lines, threads, ig };
+  const secrets = (input.secrets ?? []).filter((t) => t.length > 0);
+  const safe = lines.map((line) => secrets.reduce((text, token) => redact(text, token), redact(line, '')));
+  return { ok, lines: safe, threads, ig };
 }
