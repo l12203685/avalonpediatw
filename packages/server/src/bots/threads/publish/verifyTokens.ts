@@ -57,6 +57,8 @@ const SAFE_WORDS = /(?<![A-Za-z0-9_])(?:IG|id|instagram_business_basic|instagram
 const NOT_SHOWN = '（說明不印）';
 
 export function safeLocalText(text: string): string {
+  // 我們自己的說明一定有中文；沒有中文（例如只剩 |IG|）、有 | 或換行／控制字元＝不是我們寫的，不印。
+  if (!/[一-鿿]/.test(text) || /[|\p{Cc}]/u.test(text)) return NOT_SHOWN;
   return /[A-Za-z0-9]/.test(text.replace(SAFE_WORDS, '')) ? NOT_SHOWN : text;
 }
 
@@ -97,11 +99,13 @@ function describeProviderMessage(msg: string): string {
 export function safeApiError(text: string): string {
   const head = /^(IG )?(GET|POST) (\/[\w./-]*)(?: → HTTP (\d{3})|(?=:|$))/.exec(text);
   if (!head) return NOT_SHOWN;
-  const code = /"code":\s*(\d{1,6})(?!\d)/.exec(text)?.[1];
-  const sub = /"error_subcode":\s*(\d{1,6})(?!\d)/.exec(text)?.[1];
-  const rawType = /"type":\s*"([A-Za-z]{1,40})"/.exec(text)?.[1];
+  // code／subcode／type／message 只從有 HTTP 狀態的回應本文抓（連線失敗的文字不算）；數字後面要接 , 或 } 才算。
+  const body = head[4] ? text.slice(head[0].length) : '';
+  const code = /"code":\s*(\d{1,6})(?=\s*[,}])/.exec(body)?.[1];
+  const sub = /"error_subcode":\s*(\d{1,6})(?=\s*[,}])/.exec(body)?.[1];
+  const rawType = /"type":\s*"([A-Za-z]{1,40})"/.exec(body)?.[1];
   const type = rawType && KNOWN_TYPES.has(rawType) ? rawType : undefined;
-  const msg = /"message":\s*"((?:[^"\\]|\\.){0,300})/.exec(text)?.[1];
+  const msg = /"message":\s*"((?:[^"\\]|\\.){0,300})/.exec(body)?.[1];
   const meta = [code && `code ${code}`, sub && `subcode ${sub}`, type].filter(Boolean).join('、');
   const where = `${head[1] ?? ''}${head[2]} ${safeEndpoint(head[3])}${head[4] ? ` → HTTP ${head[4]}` : ''}`;
   const detail = !head[4] ? `連線失敗或沒有回應${NOT_SHOWN}` : msg ? describeProviderMessage(msg) : '';

@@ -209,6 +209,20 @@ describe('debug_token failure is no longer silent', () => {
     expect(r.lines.join('\n')).toContain('（說明不印）');
   });
 
+  it('local text without Chinese, with | or with line breaks is not copied', () => {
+    expect(safeLocalText('|IG|')).toBe('（說明不印）');
+    expect(safeLocalText('IG')).toBe('（說明不印）');
+    expect(safeLocalText('查不到 |IG| 帳號')).toBe('（說明不印）');
+    expect(safeLocalText('查不到\nIG 帳號')).toBe('（說明不印）');
+    expect(safeErrorText('|IG|: GET /v1.0/me → HTTP 400: {"error":{"code":190}}')).toBe('（說明不印）：GET /v1.0/me → HTTP 400（code 190）');
+  });
+
+  it('code / subcode come only from an HTTP response body and must be real numbers', () => {
+    expect(safeApiError('GET /v1.0/me: socket closed {"code": 123, "error_subcode": 4}')).toBe('GET /v1.0/me：連線失敗或沒有回應（說明不印）');
+    expect(safeApiError('GET /v1.0/me → HTTP 400: {"error":{"code": 123abc,"error_subcode":45x}}')).toBe('GET /v1.0/me → HTTP 400');
+    expect(safeApiError('GET /v1.0/me → HTTP 400: {"error":{"code": 190 ,"error_subcode":463}}')).toBe('GET /v1.0/me → HTTP 400（code 190、subcode 463）');
+  });
+
   it('Bearer is reported only when it is really a prefix that gets removed', () => {
     expect(describeTokenShape('Threads', `Bearer ${TOK}`)).toContain('Bearer');
     expect(describeTokenShape('Threads', ` " 'Bearer ${TOK}' " `)).toContain('Bearer');
