@@ -120,6 +120,7 @@ const zhTW = {
   moreWays: '其他參與方式',
   moreConsole: '待站長決定（GitHub）',
   moreGuide: '自己動手的完整步驟',
+  myKnight: { title: '我的騎士', claim: '認領你的 ID', pending: '{{count}} 局還沒看完', allViewed: '都看完了', review: '去看', open: '打開' },
   knights: {
     'ai-knights': { title: 'AI騎士團', body: 'AI騎士 打的局和每一步的理由；看到怪的步可以回報。' },
     arena: { title: 'AI 擂台', body: '做你自己的 AI騎士，上擂台跟別的 AI騎士 比。' },
@@ -254,6 +255,7 @@ const en: Bundle = {
   moreWays: 'Other ways to help',
   moreConsole: 'Owner decisions (GitHub)',
   moreGuide: 'Do-it-yourself guide',
+  myKnight: { title: 'My Knight', claim: 'Claim your ID', pending: '{{count}} to review', allViewed: 'All reviewed', review: 'Review', open: 'Open' },
   knights: {
     'ai-knights': { title: 'AI Knights', body: 'Games the AI Knights played, with the reason for every move; report moves that look wrong.' },
     arena: { title: 'AI Arena', body: 'Build your own AI Knight and take on the others.' },
