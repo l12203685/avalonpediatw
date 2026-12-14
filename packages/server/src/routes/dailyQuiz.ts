@@ -11,7 +11,7 @@
  *   GET  /api/daily-quiz/me      要登入（訪客 401）：我今天、昨天在網站上的答案；昨天的附真人那一步（答案已經公布）。
  *   POST /api/daily-quiz/answer  要登入：{ exerciseId, seats, why? } 在網站上直接作答今天那一題（站長 2026-12-14
  *               「直接給回覆區塊」）。一個帳號一天一次（bots/dailyQuestion/webAnswers.ts）；題號不是今天的 → 409 stale；
- *               座位不對 → 400；答過 → 409 already。答案也寫進「模擬瓦作答紀錄」分頁（來源：網站），跟群組裡的作答放一起。
+ *               座位不對 → 400；答過 → 409 already；收之前重讀存檔（別台可能收過），從來沒讀到過存檔 → 503。答案也寫進「模擬瓦作答紀錄」分頁（來源：網站），跟群組裡的作答放一起。
  *
  * GET / 不用登入、只讀。只給公開的內容：今天的題目沒有答案；沒有任何人的作答、聊天室與使用者代號（見 bots/simulation/dailyQuizPublic.ts）。
  * 模擬瓦沒開（SIM_COMMANDS_ENABLED 關掉）→ 聊天室的部分 enabled false、空清單。
@@ -216,7 +216,7 @@ router.post('/answer', answerLimit, async (req: Request, res: Response) => {
     if (!user) { res.status(401).json({ ok: false, code: 'unauthorized', error: '請先登入' }); return; }
     const body = (req.body ?? {}) as { exerciseId?: unknown; seats?: unknown; why?: unknown };
     const store = answers();
-    const [today] = await Promise.all([loads.today(), store.ready()]);
+    const today = await loads.today();
     if (today.kind === 'loading' || today.kind === 'unavailable') {
       res.status(503).json({ ok: false, code: 'loading', error: '題目還在讀，請稍後再送一次' });
       return;
@@ -228,6 +228,11 @@ router.post('/answer', answerLimit, async (req: Request, res: Response) => {
     }
     const seats = validAnswerSeats(body.seats, q.detail);
     if (!seats) { res.status(400).json({ ok: false, code: 'bad-seats', error: `請選 ${q.detail.pick} 家` }); return; }
+    // 收之前重讀存檔：別台（部署時新舊兩台同時活著）可能已經收過這個帳號的答案。從來沒讀到過存檔 → 先不收。
+    if (!(await store.sync())) {
+      res.status(503).json({ ok: false, code: 'loading', error: '暫時存不了答案，請稍後再送一次' });
+      return;
+    }
     const key = webAnswerKey(user.uid);
     const result = store.submit(q.date, q.exerciseId, key, seats);
     if (!result.ok) { res.status(409).json({ ok: false, code: 'already', answer: result.answer }); return; }

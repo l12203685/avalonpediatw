@@ -151,6 +151,37 @@ describe('DailyWebAnswers: one answer per account per day, saved', () => {
     expect(s4.get('2026-12-14', 'X', 'k9')).toEqual({ seats: [1, 2, 3], at: 100 });
   });
 
+  it('old days in the saved file are not brought back on the next write (only 3 days kept)', async () => {
+    const backend = fakeBackend();
+    backend.version = 'v0';
+    backend.json = { version: 1, days: { '2026-12-01': { exerciseId: 'OLD', by: { k: { seats: [1], at: 1 } } }, '2026-12-13': { exerciseId: 'Y', by: {} } } };
+    const s = new DailyWebAnswers(backend);
+    await s.ready();
+    s.submit('2026-12-14', 'X', 'k1', [1, 2, 3]);
+    await s.flush();
+    expect(Object.keys((backend.json as WebAnswersSnapshot).days).sort()).toEqual(['2026-12-13', '2026-12-14']);
+    expect(s.get('2026-12-01', 'OLD', 'k')).toBeNull();
+  });
+
+  it('sync() re-reads before answering: an answer another server already took is not taken again', async () => {
+    const backend = fakeBackend();
+    const a = new DailyWebAnswers(backend, { now: () => 10 });
+    const b = new DailyWebAnswers(backend, { now: () => 20 });
+    await a.ready();
+    await b.ready(); // b 讀過了（還是空的）
+    a.submit('2026-12-14', 'X', 'k1', [1, 2, 3]);
+    await a.flush();
+    expect(await b.sync()).toBe(true);
+    expect(b.submit('2026-12-14', 'X', 'k1', [4, 5, 6])).toEqual({ ok: false, reason: 'already', answer: { seats: [1, 2, 3], at: 10 } });
+    // 從來沒讀到過存檔 → false（先不收）；之前讀過、這次讀不到 → true（照記憶體）
+    const never = new DailyWebAnswers(backend);
+    backend.failReads = 1;
+    expect(await never.sync()).toBe(false);
+    backend.failReads = 1;
+    expect(await b.sync()).toBe(true);
+    expect(await new DailyWebAnswers(null).sync()).toBe(true);
+  });
+
   it('a failed read does not block answering; the next write still merges what was saved', async () => {
     const backend = fakeBackend();
     const first = new DailyWebAnswers(backend);
@@ -207,6 +238,7 @@ describe('/api/daily-quiz answering on the site', () => {
       answers: () => store,
       logChoices: (r) => { rows.push(...r); },
     });
+    server?.close();
     const app = express();
     app.use(express.json());
     app.use('/api/daily-quiz', dailyQuizRouter);
@@ -259,6 +291,13 @@ describe('/api/daily-quiz answering on the site', () => {
     expect((await post(loading.url, { exerciseId: question.exerciseId, seats })).status).toBe(503);
     const none = await start({ today: { kind: 'none', date: '2026-12-14' } });
     expect((await post(none.url, { exerciseId: question.exerciseId, seats })).status).toBe(409);
+    // 存檔從來沒讀到過（試算表壞了）→ 先不收（免得同一個帳號在兩台各收一次）
+    const broken = fakeBackend();
+    broken.failReads = 5;
+    const down = await start({ store: new DailyWebAnswers(broken) });
+    const r = await post(down.url, { exerciseId: question.exerciseId, seats }, 'u:carol');
+    expect(r.status).toBe(503);
+    expect(down.rows).toHaveLength(0);
   });
 
   it('/me: my answer today (none before answering), yesterday\'s with the real move', async () => {

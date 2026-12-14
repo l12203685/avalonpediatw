@@ -33,18 +33,22 @@ const IG_HREF = COMMUNITY_LINKS.find((l) => l.key === 'instagram')?.href ?? '';
 /** 我的答案：連同是哪個帳號讀的一起存（換帳號就不畫舊的）；還在讀 = undefined。 */
 type Mine = { account: string; data: MyDailyAnswers | null } | undefined;
 
-function useMyAnswers(account: string | null, exerciseId: string | null): [MyDailyAnswers | null | undefined, (next: MyDailyAnswers | null) => void] {
+/**
+ * 我今天、昨天的答案（GET /api/daily-quiz/me）。`quizKey`：今天、昨天的題號（兩天都沒有題目 = null，不讀）；
+ * `nonce`：按「重新讀取」時加一，連我的答案一起重讀。讀不到 = null（作答區照樣可以送，送出時伺服器會擋重複）。
+ */
+function useMyAnswers(account: string | null, quizKey: string | null, nonce: number): [MyDailyAnswers | null | undefined, (next: MyDailyAnswers | null) => void] {
   const [mine, setMine] = useState<Mine>(undefined);
   useEffect(() => {
     const token = account ? getStoredToken() : null;
-    if (!account || !token || !exerciseId) return;
+    if (!account || !token || !quizKey) return;
     const ctrl = new AbortController();
     fetchMyDailyAnswers(token, ctrl.signal).then(
       (data) => { if (!ctrl.signal.aborted) setMine({ account, data }); },
       () => { if (!ctrl.signal.aborted) setMine({ account, data: null }); },
     );
     return (): void => { ctrl.abort(); setMine(undefined); };
-  }, [account, exerciseId]);
+  }, [account, quizKey, nonce]);
   const value = mine && account && mine.account === account ? mine.data : undefined;
   const set = useCallback((next: MyDailyAnswers | null) => { if (account) setMine({ account, data: next }); }, [account]);
   return [value, set];
@@ -65,7 +69,8 @@ function AnswerBox({ q, account, mine, onAnswered, onStale }: {
   const [note, setNote] = useState<'stale' | 'error' | null>(null);
   const { pick, choices } = q.detail;
 
-  const view = dailyAnswerView(account, mine?.today, q.exerciseId);
+  // undefined = 還在讀；null = 讀不到（照樣可以作答）
+  const view = dailyAnswerView(account, mine === undefined ? undefined : (mine?.today ?? null), q.exerciseId);
   if (view === 'login') {
     return (
       <div className="flex flex-wrap items-center gap-2 border-t border-zinc-800 pt-2.5" data-testid="daily-quiz-login">
@@ -148,11 +153,19 @@ function TodayCard({ q, children }: { q: ThreadsQuizToday; children?: JSX.Elemen
         {d && <span className="font-normal text-zinc-500">｜{q.exerciseId}</span>}
       </p>
       {d?.redLine && <p className="text-xs text-rose-200">{d.redLine}</p>}
-      {parsed?.complete && (
+      {parsed?.complete ? (
         <div data-testid="daily-quiz-sheet">
           <RecordSheet game={parsed.game} highlightSeat={q.seatLabel.replace('家', '')} text={text} />
+          {parsed.notes.length > 0 && (
+            <ul className="mt-1 space-y-0.5 font-mono text-[11px] text-amber-200/90">{parsed.notes.map((n, i) => <li key={`${i}-${n}`}>{n}</li>)}</ul>
+          )}
         </div>
-      )}
+      ) : d && d.events.length > 0 ? (
+        // 讀不懂的牌譜（不該發生）：照原文
+        <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md border border-zinc-800 bg-zinc-950 p-2 font-mono text-xs leading-relaxed text-zinc-200" data-testid="daily-quiz-sheet">
+          {text}
+        </pre>
+      ) : null}
       <div className="flex flex-wrap gap-x-3 text-xs">
         {q.recordUrl && <a href={q.recordUrl} target="_blank" rel="noopener noreferrer" className={linkCls}>{t('dqRecord')}<ExternalLink size={12} aria-hidden="true" /></a>}
         <a href={q.threadsUrl ?? THREADS_HREF} target="_blank" rel="noopener noreferrer" className={linkCls}>Threads<ExternalLink size={12} aria-hidden="true" /></a>
@@ -185,7 +198,10 @@ export default function DailyQuizLive(): JSX.Element {
   const { t } = useTranslation(START_NS);
   const [board, setBoard] = useState<DailyQuizBoard | null>(null);
   const [status, setStatus] = useState<'loading' | 'ok' | 'failed'>('loading');
-  const account = useGameStore((s) => myKnightAccountKey(s.currentPlayer));
+  const player = useGameStore((s) => myKnightAccountKey(s.currentPlayer));
+  // 正式帳號、而且有登入權杖才算登入（沒有權杖 → 照沒登入，顯示登入）
+  const account = player && getStoredToken() ? player : null;
+  const [nonce, setNonce] = useState(0);
 
   const load = useCallback((signal?: AbortSignal) => {
     fetchDailyQuiz(signal).then(
@@ -203,7 +219,9 @@ export default function DailyQuizLive(): JSX.Element {
 
   const tq = board?.threads ?? null;
   const today = tq?.today ?? null;
-  const [mine, setMine] = useMyAnswers(account, today?.exerciseId ?? null);
+  const yesterdayId = tq?.yesterday?.exerciseId ?? null;
+  const quizKey = today || yesterdayId ? `${today?.exerciseId ?? ''}|${yesterdayId ?? ''}` : null;
+  const [mine, setMine] = useMyAnswers(account, quizKey, nonce);
 
   const onAnswered = (answer: WebAnswer): void => {
     if (!today) return;
@@ -219,7 +237,7 @@ export default function DailyQuizLive(): JSX.Element {
           <HelpLink anchor="help-daily-quiz" />
         </h3>
         {status !== 'loading' && (
-          <button type="button" onClick={() => { setStatus('loading'); load(); }}
+          <button type="button" onClick={() => { setStatus('loading'); load(); setNonce((n) => n + 1); }}
             className="inline-flex min-h-[32px] items-center gap-1 rounded-md px-2 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-white">
             <RefreshCw size={12} aria-hidden="true" />{t('dqRetry')}
           </button>

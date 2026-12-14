@@ -102,6 +102,12 @@ export function pruneWebAnswers(snap: WebAnswersSnapshot, today: string): WebAns
   return { version: 1, days };
 }
 
+/** 只留最新那一天往前 WEB_ANSWERS_KEEP_DAYS 天（合併存檔時用：存檔裡舊的日子不會被救回來）。 */
+export function pruneToLatest(snap: WebAnswersSnapshot): WebAnswersSnapshot {
+  const dates = Object.keys(snap.days).sort();
+  return dates.length ? pruneWebAnswers(snap, dates[dates.length - 1]) : snap;
+}
+
 export type SubmitResult = { ok: true; answer: WebAnswer } | { ok: false; reason: 'already'; answer: WebAnswer };
 
 export class DailyWebAnswers {
@@ -133,7 +139,7 @@ export class DailyWebAnswers {
       const backend = this.backend;
       this.loading = backend.read().then(
         (cur) => {
-          this.snap = mergeWebAnswers(this.snap, parseWebAnswers(cur?.json ?? null));
+          this.snap = pruneToLatest(mergeWebAnswers(this.snap, parseWebAnswers(cur?.json ?? null)));
           this.loaded = true;
         },
         () => {
@@ -147,6 +153,28 @@ export class DailyWebAnswers {
     let timer: ReturnType<typeof setTimeout> | undefined;
     await Promise.race([pending, new Promise<void>((resolve) => { timer = setTimeout(resolve, waitMs); })]);
     if (timer) clearTimeout(timer);
+  }
+
+  /**
+   * 作答前重讀一次存檔（新舊兩台同時活著、或剛開機讀得慢時，別台已經收過這個帳號的答案）。
+   * 讀到了 → true；讀不到但之前讀過 → true（照記憶體）；從來沒讀到過 → false（先別收，免得一個帳號收兩次）。不丟錯。
+   */
+  async sync(waitMs = 4_000): Promise<boolean> {
+    if (!this.backend) return true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const cur = await Promise.race([
+        this.backend.read(),
+        new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), waitMs); }),
+      ]);
+      this.snap = pruneToLatest(mergeWebAnswers(this.snap, parseWebAnswers(cur?.json ?? null)));
+      this.loaded = true;
+    } catch {
+      console.warn('[daily-web-answers] could not re-read the saved answers');
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+    return this.loaded;
   }
 
   /** 這個帳號（雜湊）這一天這一題的答案；沒答過 → null。 */
@@ -191,11 +219,11 @@ export class DailyWebAnswers {
       try {
         for (let i = 0; i < WRITE_TRIES; i++) {
           const cur = await backend.read();
-          const merged = mergeWebAnswers(this.snap, parseWebAnswers(cur?.json ?? null));
+          const merged = pruneToLatest(mergeWebAnswers(this.snap, parseWebAnswers(cur?.json ?? null)));
           const res = await backend.write(merged, cur?.version ?? null);
           if (res.ok) {
             // 寫的時候又有人作答：記憶體那幾筆也留著（下一次寫）
-            this.snap = mergeWebAnswers(this.snap, merged);
+            this.snap = pruneToLatest(mergeWebAnswers(this.snap, merged));
             this.loaded = true;
             return;
           }
