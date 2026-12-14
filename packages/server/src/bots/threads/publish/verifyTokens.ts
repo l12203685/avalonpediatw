@@ -95,7 +95,7 @@ function describeProviderMessage(msg: string): string {
  * 認得的端點、HTTP 狀態、數字的 code／subcode、認得的 Exception 型別、固定的中文說明。對方回應的文字一個字都不照抄。
  */
 export function safeApiError(text: string): string {
-  const head = /^(IG )?(GET|POST) (\/[\w./-]*)(?: → HTTP (\d{3}))?/.exec(text);
+  const head = /^(IG )?(GET|POST) (\/[\w./-]*)(?: → HTTP (\d{3})|(?=:|$))/.exec(text);
   if (!head) return NOT_SHOWN;
   const code = /"code":\s*(\d{1,6})(?!\d)/.exec(text)?.[1];
   const sub = /"error_subcode":\s*(\d{1,6})(?!\d)/.exec(text)?.[1];

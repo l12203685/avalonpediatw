@@ -201,6 +201,8 @@ describe('debug_token failure is no longer silent', () => {
     const t = safeApiError('GET /v1.0/me → HTTP 400: {"error":{"message":"x","type":"SecretPartException","code":190}}');
     expect(t).not.toContain('SecretPart');
     expect(safeApiError('GET /v1.0/THAAab12/x → HTTP 400: {}')).toBe('GET API → HTTP 400');
+    expect(safeApiError('GET /v1.0/me@example → HTTP 400: {}')).toBe('（說明不印）');
+    expect(safeErrorText('GET /v1.0/me@example → HTTP 400: {}')).toBe('（說明不印）');
     expect(safeApiError('IG GET /v21.0/17841400000000000/content_publishing_limit → HTTP 400: {}')).toBe('IG GET /v21.0/{id}/content_publishing_limit → HTTP 400');
     const r = await verifyTokens({ threads: { tokenInfo: async () => { throw new Error('something THAAab_12cd_34ef_56'); }, me: async () => ({ id: '1' }) }, ig: null, igSet: false });
     expect(r.lines.join('\n')).not.toContain('THAAab');
