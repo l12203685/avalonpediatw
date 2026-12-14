@@ -531,11 +531,11 @@ export class SimSessionStore {
 
   /**
    * 這個聊天室有沒有還沒公布／結束的題目（任何一種：玩家開的、之前的每日思考題）。`idleMs`：超過這麼久沒人動的不算
-   * （沒給 = 都算）。`except`：這一題不算（同一則回覆正要把它公布／結束掉）。
+   * （沒給 = 都算）。
    */
-  hasOpenInChat(chatKey: string, now: number, idleMs = Number.POSITIVE_INFINITY, except?: string): boolean {
+  hasOpenInChat(chatKey: string, now: number, idleMs = Number.POSITIVE_INFINITY): boolean {
     this.sweep(now);
-    for (const s of this.sessions.values()) if (s.chatKey === chatKey && s.key !== except && now - s.lastActiveAt < idleMs) return true;
+    for (const s of this.sessions.values()) if (s.chatKey === chatKey && now - s.lastActiveAt < idleMs) return true;
     return false;
   }
 
@@ -1067,19 +1067,14 @@ export class SimEngine {
    * → 這個聊天室還有沒公布／結束的題目（玩家開的、之前的每日題都算）→ null，絕不蓋掉或打斷它。
    * `idleMs`：超過這麼久沒人動的題目不算開著（沒給 = 都算，照站長的話）。
    * `quiz.fallback`：題庫裡沒有 `spec` 這種題（例如某種張數的湖中題）時改出的。
-   * 跟其他指令一樣：回覆送出去之後才呼叫 commit()；呼叫端用 withLock 包起來。
-   * 站長 2026-12-01：「不可能 因為有人開題你才會出題」→ 題目結束的那一刻接著出（dailyQuiz.ts）：
-   *   - `opts.closing`：同一則回覆裡正要公布／結束的那一題（SimReply.closes）。它不算開著；呼叫端要先 commit 那一則
-   *     （把題目關掉）再 commit 這一題。commit 時這個聊天室還有開著的題目（那一則沒關成）→ 這一題不開，絕不蓋掉。
-   *   - `opts.asked`：玩家打了沒有選項的 /模擬，這一題當作他開的（開頭講明是每日一題）。
-   *   - `opts.eventKey`：LINE 的事件（重送時不再開第二題，跟 handle() 一樣）。
+   * 跟其他指令一樣：回覆送出去之後才呼叫 commit()；呼叫端用 withLock 包起來。commit 時這個聊天室又有開著的題目 → 不開，絕不蓋掉。
+   * 站長 2026-12-14 起只有 Discord 會用（dailyQuiz.ts；LINE 不再固定出題）。
    */
   async startQuiz(
     req: Pick<SimRequest, 'platform' | 'chatId'>,
     spec: QuizStartSpec,
     quiz: { key: string; label: string; fallback?: { spec: QuizStartSpec; label: string } },
     idleMs?: number,
-    opts: { closing?: string; asked?: boolean; eventKey?: string } = {},
   ): Promise<SimReply | null> {
     if (!SIM_CONFIG.commandsEnabled) return null;
     const persistence = this.opts.persistence;
@@ -1090,26 +1085,21 @@ export class SimEngine {
     const full: SimRequest = { platform: req.platform, chatId: req.chatId, shared: true };
     const now = this.now();
     const chatKey = chatKeyFor(full);
-    if (this.store.hasOpenInChat(chatKey, now, idleMs, opts.closing)) return null;
+    if (this.store.hasOpenInChat(chatKey, now, idleMs)) return null;
     const key = sessionKeyFor(full);
-    // 正要結束的那一題剛好是上一題每日題（同一個 key）：不算「蓋掉」。
-    const kept = this.store.get(key, now);
-    const previous = kept && kept.key !== opts.closing ? kept : null;
-    const asked = opts.asked ? { asked: true } : {};
-    let reply = await this.start({ kind: 'start', ...spec }, full, key, previous, now, { ...quiz, ...asked });
+    const previous = this.store.get(key, now);
+    let reply = await this.start({ kind: 'start', ...spec }, full, key, previous, now, quiz);
     if (reply.kind === 'select' && quiz.fallback) {
-      reply = await this.start({ kind: 'start', ...quiz.fallback.spec }, full, key, previous, now, { key: quiz.key, label: quiz.fallback.label, ...asked });
+      reply = await this.start({ kind: 'start', ...quiz.fallback.spec }, full, key, previous, now, { key: quiz.key, label: quiz.fallback.label });
     }
     if (reply.kind !== 'start') return null;
     const commit = reply.commit;
-    const eventKey = opts.eventKey ? simIdHash(opts.eventKey) : undefined;
     return {
       ...reply,
       commit: (): void => {
-        // 那一則沒有把題目關掉（不該發生：呼叫端用 withLock、先 commit 那一則）：不開，絕不蓋掉開著的題目。
+        // 送出的這段時間有人開了題目（不該發生：呼叫端用 withLock）：不開，絕不蓋掉開著的題目。
         if (this.store.hasOpenInChat(chatKey, this.now(), idleMs)) return;
         commit();
-        if (eventKey) this.store.noteAnsweredEvent(eventKey);
       },
     };
   }
@@ -1365,7 +1355,7 @@ export class SimEngine {
     key: string,
     previous: SimSession | null,
     now: number,
-    quiz?: { key: string; label: string; asked?: boolean },
+    quiz?: { key: string; label: string },
   ): Promise<SimReply> {
     const bank = await this.opts.bank();
     if (!bank || bank.games.length === 0) return { text: BANK_NOT_READY_TEXT, kind: 'bank', commit: NOOP, sessionOpen: !!previous };
@@ -1425,7 +1415,7 @@ export class SimEngine {
           decision: events[cursor] as ProposalEvent,
           ...(lakeBranchApplies(game, { decision: picked.decision, seat: picked.seat }) ? { lakeBranch: true } : {}),
         });
-    if (quiz) text = quizStartText(quiz.label, text, req.platform, !!quiz.asked);
+    if (quiz) text = quizStartText(quiz.label, text, req.platform);
     if (sameOpen && previous) {
       return { text: `${stillOpenText(exerciseId, answererCount(previous))}\n${text}`, kind: 'start', sessionOpen: true, commit: NOOP };
     }

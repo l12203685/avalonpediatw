@@ -9,7 +9,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import express from 'express';
 import type { AddressInfo } from 'net';
-import { DailyQuiz, type DailyQuizConfig } from '../bots/simulation/dailyQuiz';
+import { currentQuizSlot, type DailyQuizConfig } from '../bots/simulation/dailyQuiz';
 import { openQuizView, nextQuizSlot, parseQuizKey, quizKindOf, quizWhere, howToAnswer } from '../bots/simulation/dailyQuizPublic';
 import { SimPersistence, snapshotToFileText, type SimStateBackend } from '../bots/simulation/persist';
 import { SimEngine, emptySnapshot, type SimRequest } from '../bots/simulation/session';
@@ -24,7 +24,7 @@ const BANK = fixtureBankWithMid();
 const AT_1130 = Date.parse('2026-11-30T03:30:00Z');
 /** 台北 2026-11-30 07:30（第 1 個時段，偶數 = 2-5）。 */
 const AT_0730 = Date.parse('2026-11-29T23:30:00Z');
-const CFG: DailyQuizConfig = { enabled: true, times: [420, 660, 900, 1140], lineGroupIds: new Set(['Cgroup']), discordChannelIds: new Set(['CH1']), knights: ['knight-ed-01'] };
+const CFG: DailyQuizConfig = { enabled: true, times: [420, 660, 900, 1140], discordChannelIds: new Set(['CH1']), knights: ['knight-ed-01'] };
 
 const lineReq = (userId: string): SimRequest => ({ platform: 'line', chatId: 'Cgroup', userId, shared: true });
 
@@ -41,10 +41,13 @@ async function say(e: SimEngine, text: string, req: SimRequest): Promise<string 
   return r.text;
 }
 
-/** 這個時段的每日題開出來（commit 過）。 */
+/**
+ * 這個時段的每日題在 LINE 群組開出來（commit 過）。2026-12-14 起伺服器不在 LINE 出每日題，但之前開的（存檔讀回來的）網站照樣列，
+ * 所以這裡直接用 SimEngine.startQuiz 開。
+ */
 async function openDaily(e: SimEngine, at: number): Promise<string> {
-  const quiz = new DailyQuiz(() => e, () => CFG, () => at);
-  const r = await quiz.startFor('line', 'Cgroup');
+  const slot = currentQuizSlot(at, CFG)!;
+  const r = await e.startQuiz({ platform: 'line', chatId: 'Cgroup' }, slot.spec, { key: slot.key, label: slot.label, ...(slot.fallback ? { fallback: slot.fallback } : {}) });
   expect(r).not.toBeNull();
   r!.commit();
   return r!.text;
@@ -304,11 +307,15 @@ describe('GET /api/daily-quiz', () => {
   let server: import('http').Server | null = null;
   afterEach(() => { server?.close(); server = null; });
 
-  it('serves the board as JSON with a short cache, no login', async () => {
-    const { dailyQuizRouter } = await import('../routes/dailyQuiz');
+  it('serves the board as JSON with a short cache, no login; the fixed chat quiz is off by default; today\'s Threads quiz is included', async () => {
+    const { dailyQuizRouter, __setThreadsQuizForTests } = await import('../routes/dailyQuiz');
     const { __setSimForTests } = await import('../bots/simulation');
     const e = engine(() => Date.now());
     __setSimForTests({ engine: e });
+    const saved = process.env.SIM_DAILY_QUIZ;
+    delete process.env.SIM_DAILY_QUIZ;
+    const today = { date: '2026-12-14', question: '你是 3家 梅林，這一輪派誰？', exerciseId: 'K7Q2M-3-5', seatLabel: '3家', roleLabel: '梅林', recordUrl: 'https://example.test/r', threadsUrl: null };
+    __setThreadsQuizForTests(async () => ({ today, yesterday: null, pending: false }));
     try {
       const app = express();
       app.use('/api/daily-quiz', dailyQuizRouter);
@@ -317,13 +324,53 @@ describe('GET /api/daily-quiz', () => {
       const res = await fetch(`http://127.0.0.1:${port}/api/daily-quiz`);
       expect(res.status).toBe(200);
       expect(res.headers.get('cache-control')).toContain('max-age=30');
-      const body = (await res.json()) as { ok: boolean; open: unknown[]; revealed: unknown[]; times: string[] };
+      const body = (await res.json()) as { ok: boolean; enabled: boolean; open: unknown[]; revealed: unknown[]; times: string[]; next: unknown; threads: unknown };
       expect(body.ok).toBe(true);
       expect(Array.isArray(body.open)).toBe(true);
       expect(Array.isArray(body.revealed)).toBe(true);
-      expect(body.times.length).toBeGreaterThan(0);
+      // 站長 2026-12-14：聊天室不再固定出題（預設關）→ 沒有時段、沒有下一題
+      expect(body.enabled).toBe(false);
+      expect(body.times).toEqual([]);
+      expect(body.next).toBeNull();
+      expect(body.threads).toEqual({ today, yesterday: null, pending: false });
+      expect(parseDailyQuizBoard(body)?.threads.today).toEqual(today);
+      // 讀 Threads 那一題出錯 → 只有那一塊是空的、標成讀取中、不快取
+      __setThreadsQuizForTests(async () => { throw new Error('x'); });
+      const res2 = await fetch(`http://127.0.0.1:${port}/api/daily-quiz`);
+      expect(res2.headers.get('cache-control')).toBe('no-store');
+      expect(((await res2.json()) as { threads: unknown }).threads).toEqual({ today: null, yesterday: null, pending: true });
     } finally {
       __setSimForTests({ engine: null });
+      __setThreadsQuizForTests(null);
+      if (saved === undefined) delete process.env.SIM_DAILY_QUIZ; else process.env.SIM_DAILY_QUIZ = saved;
     }
+  });
+});
+
+describe('Threads quiz on the site (站長 2026-12-14: the daily question lives on Threads / IG)', () => {
+  it('threadsQuizOf: today without the answer, yesterday with it; nothing found → null', async () => {
+    const { threadsQuizOf } = await import('../routes/dailyQuiz');
+    const q = threadsQuizOf(
+      { kind: 'found', question: { date: '2026-12-14', exerciseId: 'K7Q2M-3-5', question: '派誰？', seat: 10, role: 'merlin', assassin: false, recordUrl: null, threadsUrl: 'https://www.threads.com/@x/post/1' } },
+      { kind: 'found', answer: { date: '2026-12-13', exerciseId: 'K7Q2M-A', question: '刺誰？', seat: 4, role: 'assassin', lines: ['真人：刺 3家'], held: false } },
+    );
+    expect(q.today).toEqual({ date: '2026-12-14', question: '派誰？', exerciseId: 'K7Q2M-3-5', seatLabel: '0家', roleLabel: '梅林', recordUrl: null, threadsUrl: 'https://www.threads.com/@x/post/1' });
+    expect(q.yesterday).toMatchObject({ date: '2026-12-13', seatLabel: '4家', roleLabel: '刺客', lines: ['真人：刺 3家'] });
+    expect(threadsQuizOf({ kind: 'none', date: '2026-12-14' }, { kind: 'loading' })).toEqual({ today: null, yesterday: null, pending: false });
+    // 還在讀／讀不到 ≠ 今天沒有題目
+    expect(threadsQuizOf({ kind: 'loading' }, { kind: 'loading' }).pending).toBe(true);
+    expect(threadsQuizOf({ kind: 'unavailable' }, { kind: 'none', date: 'd' }).pending).toBe(true);
+  });
+
+  it('web parser: keeps good fields, drops non-http links, an old server without threads → both null', () => {
+    const base = { ok: true, enabled: false, now: 1, times: [], next: null, open: [], revealed: [] };
+    expect(parseDailyQuizBoard(base)?.threads).toEqual({ today: null, yesterday: null, pending: false });
+    expect(parseDailyQuizBoard({ ...base, threads: { today: null, yesterday: null, pending: true } })?.threads.pending).toBe(true);
+    const parsed = parseDailyQuizBoard({ ...base, threads: {
+      today: { date: 'd', question: 'q', exerciseId: 'X', seatLabel: '3家', roleLabel: '梅林', recordUrl: 'javascript:alert(1)', threadsUrl: 'https://www.threads.com/p' },
+      yesterday: { date: 'y', exerciseId: 'Y', seatLabel: '1家', roleLabel: '忠臣' },
+    } })!;
+    expect(parsed.threads.today).toMatchObject({ recordUrl: null, threadsUrl: 'https://www.threads.com/p' });
+    expect(parsed.threads.yesterday).toBeNull(); // 沒有問題那一句
   });
 });

@@ -1,7 +1,7 @@
 /**
  * 網站上的每日一題（玩家建議：「正在進行的每日一題能顯示在平台上」）。
  *
- * 每日思考題（dailyQuiz.ts）只在 LINE／Discord 出題，網站看不到。這裡把「現在還開著的每日題」整理成可以公開的資料
+ * 每日思考題（dailyQuiz.ts；2026-12-14 起預設關、只在 Discord，之前 LINE 開的也照列）只在聊天室出題，網站看不到。這裡把「現在還開著的每日題」整理成可以公開的資料
  * （GET /api/daily-quiz，routes/dailyQuiz.ts），首頁的每日一題卡片顯示。**只讀、不改任何題目與存檔格式**：
  * 資料從記憶體裡開著的題目（SimSession，跟存檔同一份，重啟讀回來也有）加題庫那一局重新算出來，跟開題貼的內容一樣。
  *
@@ -285,7 +285,9 @@ export function nextQuizSlot(now: number, cfg: DailyQuizConfig): DailyQuizNextSl
   return { time: hhmm(minute), at, kind, title: kind === 'midRound' ? '2-5（第 2 局第 5 次，派誰）' : '湖中（湖誰）' };
 }
 
+/** 每天的出題時段（台北）；關掉時沒有。 */
 export function boardTimes(cfg: DailyQuizConfig): string[] {
+  if (!cfg.enabled) return [];
   return cfg.times.map(hhmm);
 }
 

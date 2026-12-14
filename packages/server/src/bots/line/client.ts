@@ -31,13 +31,11 @@ import {
   answerSimTextCommand,
   hideSimFollowUp,
   isActiveSimCommand,
-  isPlainSimStart,
   simHelpFor,
   simQuickReply,
   withSimLock,
 } from '../simulation/textCommands';
-import { SIM_CONFIG, isSimMirrorChat, simLineGroupIds } from '../simulation/config';
-import { getDailyQuiz } from '../simulation/index';
+import { isSimMirrorChat, simLineGroupIds } from '../simulation/config';
 import { conceptDailyEnabledFor } from '../conceptDaily/config';
 import { getConceptDaily, type ConceptReply } from '../conceptDaily/service';
 import { renderRecordPng } from '../simulation/recordImage';
@@ -188,10 +186,6 @@ interface LeadReply {
    * failed reply never skips a step (bots/simulation/session.ts).
    */
   commit?: () => void;
-  /** 模擬瓦：commit() 會把開著的題目結束掉（/公布、/結束；SimReply.closes）→ 每日思考題接在後面（dailyQuiz.ts）。 */
-  closes?: string;
-  /** 結束掉的那一題是每日思考題：它的時段 key（SimReply.closesQuiz）→ 同一個時段不再接著出第二題。 */
-  closesQuiz?: string;
   /** Group replies quote the command they answer (no name is ever written). */
   quoteToken?: string;
   /** 1:1 only: 模擬瓦 quick-reply buttons while the exercise is open. */
@@ -411,7 +405,7 @@ export class LineBotClient {
                 lead.relay = mirrored ? {} : { command: textMessage.text.trim() };
               }
               // 每日小觀念（2026-11-18）：今天的第一則訊息、或對小觀念的回饋，跟著這個 reply_token 一起回。
-              const concept = replyToken && !duplicate ? await this.conceptRepliesFor(groupId, userId, event.message, lead) : [];
+              const concept = replyToken && !duplicate ? await this.conceptRepliesFor(groupId, userId, event.message) : [];
               if (replyToken) await this.drainQueuedReplies(replyToken, lead, concept, quoteTokenOf(event.message));
             });
             continue;
@@ -496,7 +490,7 @@ export class LineBotClient {
               simOnly: true,
               shared: true,
             });
-            const concept = duplicate ? [] : await this.conceptRepliesFor(groupId, userId, messageEvent.message, lead);
+            const concept = duplicate ? [] : await this.conceptRepliesFor(groupId, userId, messageEvent.message);
             if (lead !== null) await this.replyLead(messageEvent.replyToken, lead, false, concept);
             else if (concept.length > 0) await this.replyConcept(messageEvent.replyToken, concept, quoteTokenOf(messageEvent.message));
           });
@@ -604,7 +598,7 @@ export class LineBotClient {
     // is live, else their text note (ChatMirror.lineMessagesFor).
     const out = queue ? queue.lineMessagesFor(batch) : { messages: [], images: 0, fallbacks: 0 };
     let delivered = false;
-    // 每日思考題接在 /公布 後面（站長 2026-12-01）：先 commit 指令那一則（題目關掉），再 settle 後面那幾則（每日題開題）。
+    // 先 commit 指令那一則，再 settle 後面那幾則（小觀念）。
     let sentRes: unknown;
     try {
       const res = await this.client.replyMessage(replyToken, [...lead, ...extra, ...(out.messages as Message[])]);
@@ -631,7 +625,7 @@ export class LineBotClient {
     // Outside the try (2026-10-14 review fix): a throwing commit must never
     // re-queue mirror messages that were already delivered.
     if (delivered && leadReply) this.leadDelivered(leadReply);
-    // 先同步指令的回覆（文字＋牌譜圖，同步排上 Discord 送出鏈），再 settle 後面的每日思考題（它也會同步過去）：Discord 那邊的順序跟 LINE 一樣。
+    // 先同步指令的回覆（文字＋牌譜圖，同步排上 Discord 送出鏈），再 settle 後面的小觀念。
     if (delivered && leadReply?.relay) {
       const mirror2 = getChatMirror();
       if (mirror2) {
@@ -773,12 +767,6 @@ export class LineBotClient {
    */
   private async simAnswerFor(text: string, ctx: LeadContext): Promise<LeadReply | null> {
     try {
-      // 每日思考題（站長 2026-12-01）：群組裡沒有開著的題目、這個時段的每日題還沒出，沒有選項的 /模擬 開的就是每日題。
-      // LINE 重送的事件不走這條（第一次可能已經開了；照一般 /模擬 的重送規則）。
-      if (ctx.shared && !ctx.duplicate && isPlainSimStart(text)) {
-        const daily = await getDailyQuiz().lineOnPlainStart(ctx.chatId, ctx.eventKey);
-        if (daily) return { kind: 'sim', text: daily.text, commit: daily.commit, quoteToken: ctx.quoteToken, quickReply: true };
-      }
       const reply = await answerSimTextCommand(text, {
         platform: 'line',
         chatId: ctx.chatId,
@@ -798,8 +786,6 @@ export class LineBotClient {
   /** 模擬瓦的回覆 → 這則訊息的回覆（/公布 附整局牌譜圖；鏡像群的圖也要附到 Discord）。 */
   private simLeadOf(reply: SimReply, ctx: { chatId: string; shared?: boolean; quoteToken?: string }): LeadReply {
     const lead: LeadReply = { kind: 'sim', text: reply.text, commit: reply.commit, quoteToken: ctx.quoteToken, quickReply: reply.sessionOpen, simKind: reply.kind };
-    if (reply.closes) lead.closes = reply.closes;
-    if (reply.closesQuiz) lead.closesQuiz = reply.closesQuiz;
     if (reply.image) {
       // 鏡像群：同一張圖也要附到 Discord（回覆同步時）；其他群只有中繼開著才畫。
       const mirrored = !!ctx.shared && isSimMirrorChat({ platform: 'line', chatId: ctx.chatId });
@@ -949,18 +935,12 @@ export class LineBotClient {
    * 每日小觀念（2026-11-18，bots/conceptDaily）：這則訊息要不要附上今天的小觀念、或對小觀念回饋的確認。
    * 沒開小觀念的群組一律空的；等今天的卡最多 2.5 秒（LINE 要很快回 200）。不會丟錯。
    */
-  private async conceptRepliesFor(groupId: string, userId: string | undefined, message: unknown, lead: LeadReply | null = null): Promise<ConceptReply[]> {
-    // 每日思考題（2026-11-27，simulation/dailyQuiz.ts）：時段到了之後這個群組的第一則訊息順便回（reply 不算推播則數）。
-    // 站長 2026-12-01：不打斷進行中的模擬題——這則本身是模擬瓦指令（例如 /模擬 開新題、/派）時不附；
-    // 「不可能 因為有人開題你才會出題」→ 這則把題目關掉（/公布、/結束）時，每日題接在公布後面一起回（排在小觀念前面，
-    // 一則回覆最多 5 則訊息，放不下的小觀念下一則再送；fitConcept）。
-    const quiz: ConceptReply[] = SIM_CONFIG.commandsEnabled
-      ? await getDailyQuiz().lineReplies(groupId, { sim: lead?.kind === 'sim', ...(lead?.closes ? { closes: lead.closes } : {}), ...(lead?.closesQuiz ? { closesQuiz: lead.closesQuiz } : {}) })
-      : [];
+  private async conceptRepliesFor(groupId: string, userId: string | undefined, message: unknown): Promise<ConceptReply[]> {
+    // 每日思考題不再跟著 LINE 的訊息出（站長 2026-12-14：沒人傳訊息就會卡住；每日一題改在 Threads／IG，simulation/dailyQuiz.ts）。
     const svc = getConceptDaily();
-    if (!svc || !conceptDailyEnabledFor('line', groupId)) return quiz;
+    if (!svc || !conceptDailyEnabledFor('line', groupId)) return [];
     const m = (message ?? {}) as { type?: unknown; text?: unknown; quotedMessageId?: unknown };
-    const concept = await svc.handle(
+    return svc.handle(
       {
         platform: 'line',
         chatId: groupId,
@@ -970,7 +950,6 @@ export class LineBotClient {
       },
       { waitMs: 2500 },
     );
-    return [...quiz, ...concept];
   }
 
   /** 放得進這個 reply_token 的小觀念（最多 `slots` 則）；放不下的當作沒送出去（下一則訊息再試）。 */
@@ -1030,7 +1009,7 @@ export class LineBotClient {
       this.leadDelivered(lead);
       return;
     }
-    // 先 commit 指令那一則（/公布 把題目關掉），再 settle 後面的每日思考題（開題）；站長 2026-12-01。
+    // 先 commit 指令那一則，再 settle 後面的小觀念。
     this.leadDelivered(lead);
     this.settleConcept(sending, true, sentRes, first.length);
   }

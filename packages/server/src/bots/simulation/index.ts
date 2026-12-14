@@ -19,7 +19,6 @@ import { GitHubSimBackend, SheetsSimBackend, SimPersistence, simStateRepoConfig,
 import { SimEngine } from './session';
 import { createSimChoiceLog, createSimWhyLog, type SimChoiceLog, type SimWhyLog } from './answerLog';
 import { DailyQuiz, dailyQuizConfig } from './dailyQuiz';
-import { relaySimToPeer } from './mirrorRelay';
 
 let loader: SimBankLoader | null = null;
 let engine: SimEngine | null = null;
@@ -28,12 +27,9 @@ let whyLog: SimWhyLog | null | undefined;
 let choiceLog: SimChoiceLog | null | undefined;
 let dailyQuiz: DailyQuiz | null = null;
 
-/** 每日思考題（dailyQuiz.ts）：LINE 的回覆、Discord 的計時器都用這一個。 */
+/** 每日思考題（dailyQuiz.ts，預設關、只在 Discord）：Discord 的計時器、公布後接著出題都用這一個。 */
 export function getDailyQuiz(): DailyQuiz {
-  // 鏡像的那一對（站長 2026-12-02）：一邊出的題也貼到另一邊（mirrorRelay.ts）。
-  dailyQuiz ??= new DailyQuiz(getSimEngine, dailyQuizConfig, Date.now, (origin, chatId, text) => {
-    void relaySimToPeer({ origin, chatId, text });
-  });
+  dailyQuiz ??= new DailyQuiz(getSimEngine, dailyQuizConfig, Date.now);
   return dailyQuiz;
 }
 
