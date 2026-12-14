@@ -2,6 +2,7 @@
  * 信念概似表的統計（從 `scripts/fitBeliefLikelihoods.ts` 原封不動搬出來，讓腳本、量測與測試共用同一份）。
  * 只數彙總次數：不含名字、不含單局紀錄。表的說明見那支腳本的開頭。
  */
+import { createHash } from 'crypto';
 import { campOf } from '../benchmark/sheetsReplay';
 import type { Role } from '@avalon/shared';
 import { inFacetTop, type StrongCohorts } from '../infl/strongCohort';
@@ -102,6 +103,11 @@ export interface HumanTableMeta {
   fittedAt: string;
   /** 用到的局的 SHA-256（`TableGames.digest`）。 */
   inputDigest: string;
+  /**
+   * 強者表才有：哪些座位算強者的 SHA-256（`strongSelectionDigest`）。強者是從每局資料集（開打前 PR、名字）對出來的，
+   * 這部分不在 `inputDigest` 裡——例如座位更正（#462、#582）讓之後每一局的開打前 PR 都跟著變，總庫的局卻一樣。
+   */
+  strongDigest?: string;
 }
 
 /** key 排序後的表：輸出只跟「哪一批局」有關，跟局的順序無關。 */
@@ -214,6 +220,20 @@ export function pr80Selector(games: readonly { id: string }[], info: ReadonlyMap
     return !!d?.prs && !d.prov?.[seat - 1] && d.prs[seat - 1] >= STRONG_PR_MIN;
   };
   return { vote: strong, lead: strong, lake: strong };
+}
+
+/**
+ * 強者表除了局本身以外唯一的輸入：每一局哪些座位的票／派隊／湖算強者（照局的順序，只有局 id 與座位號，沒有名字）。
+ * 兩次擬合的 `inputDigest` 與這個都一樣，輸出就逐位元相同。
+ */
+export function strongSelectionDigest(games: readonly { id: string; seatRoles: readonly unknown[] }[], sel: Selector): string {
+  const hash = createHash('sha256');
+  games.forEach((game, g) => {
+    const seats = (pick: (g: number, seat: number) => boolean): string =>
+      game.seatRoles.map((_, i) => i + 1).filter((seat) => pick(g, seat)).join(',');
+    hash.update(`${game.id}\n${seats(sel.vote)}|${seats(sel.lead)}|${seats(sel.lake)}\n`);
+  });
+  return hash.digest('hex');
 }
 
 /** 強者表的內容：強者座位的次數向全體真人的同一格收縮（`backoff`，K），key 排序。 */
