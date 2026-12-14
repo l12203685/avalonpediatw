@@ -1,0 +1,92 @@
+/**
+ * 湖中不往自己坐過的兩張失敗隊湖（`lakeNoTwoFailTeam`，LakeTwoFail.ts）。百科〈湖中女神〉（wiki-147）十【邏輯】「若結果是兩張任務失敗，
+ * 絕對不能湖原組合」；〈尾家〉（wiki-206）2-5 之後的湖中推理表・兩張失敗「不要往組合內湖」。梅林有自己的例外（wiki-147 十）。
+ * 觀察都是編的（座位 P1–P10；P10 = 0家）。
+ */
+import { describe, expect, it } from 'vitest';
+import type { AgentTuning } from './AgentTuning';
+import type { PlayerObservation } from './types';
+import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, parseTuningFlag } from './AgentTuning';
+import { deriveValidLakeTargets, pickLakeTarget } from './LakePolicy';
+import { lakeTwoFailFilter, noTwoFailTeamTargets, twoFailTeamSeats } from './LakeTwoFail';
+
+const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
+const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, ...over });
+const v = (r: number, a: number, leader: string, team: string[], approved = false) => ({
+  round: r, attempt: a, leader, team, approved, votes: Object.fromEntries(IDS.map((id) => [id, team.includes(id)])),
+});
+
+/** 2-5：0家（P10）派 P10 P1 P2 P3、開出兩張失敗；0家是首湖。`r2team` 換成別人的隊 = 自己不在那隊上。 */
+function lake25(over: Partial<PlayerObservation> = {}, r2team = ['P10', 'P1', 'P2', 'P3'], r2leader = 'P10'): PlayerObservation {
+  return {
+    myPlayerId: 'P10', myRole: 'loyal', myTeam: 'good', seatTeam: 'good', playerCount: 10, allPlayerIds: IDS, knownEvils: [],
+    currentRound: 2, currentLeader: r2leader, gamePhase: 'lady_of_the_lake', failCount: 0, questResults: ['success', 'fail'],
+    questHistory: [
+      { round: 1, team: ['P5', 'P6', 'P7'], result: 'success', failCount: 0 },
+      { round: 2, team: r2team, result: 'fail', failCount: 2 },
+    ],
+    voteHistory: [
+      v(1, 1, 'P1', ['P1', 'P2', 'P3']), v(1, 2, 'P2', ['P2', 'P3', 'P9']), v(1, 3, 'P3', ['P3', 'P4', 'P2']), v(1, 4, 'P4', ['P4', 'P8', 'P10']),
+      { ...v(1, 5, 'P5', ['P5', 'P6', 'P7'], true), votes: {} },
+      v(2, 1, 'P6', ['P6', 'P5', 'P7', 'P2']), v(2, 2, 'P7', ['P7', 'P6', 'P5', 'P2']), v(2, 3, 'P8', ['P8', 'P9', 'P1', 'P4']), v(2, 4, 'P9', ['P9', 'P2', 'P5', 'P6']),
+      { ...v(2, 5, r2leader, r2team, true), votes: {} },
+    ],
+    lakeHistory: [], myLakeResults: [], proposedTeam: [],
+    ...over,
+  } as unknown as PlayerObservation;
+}
+const MATES = ['P1', 'P2', 'P3'];
+
+describe('lakeNoTwoFailTeam: the flag', () => {
+  it('registered: all-off 0, default 1, parses 0–3', () => {
+    expect(LEGACY_AGENT_TUNING.lakeNoTwoFailTeam).toBe(0);
+    expect(DEFAULT_AGENT_TUNING.lakeNoTwoFailTeam).toBe(1);
+    expect(parseTuningFlag('lakeNoTwoFailTeam')).toEqual({ lakeNoTwoFailTeam: 1 });
+    expect(parseTuningFlag('lakeNoTwoFailTeam=3')).toEqual({ lakeNoTwoFailTeam: 3 });
+    expect(() => parseTuningFlag('lakeNoTwoFailTeam=4')).toThrow();
+  });
+});
+
+describe('the filter', () => {
+  it('the seats of a two-fail team the holder sat on (bit 1); teams it was not on only with bit 2', () => {
+    expect(twoFailTeamSeats(lake25(), 1)).toEqual(MATES);
+    const notOn = lake25({}, ['P6', 'P1', 'P2', 'P3'], 'P6');
+    expect(twoFailTeamSeats(notOn, 1)).toEqual([]);
+    expect(twoFailTeamSeats(notOn, 3)).toEqual(['P1', 'P2', 'P3', 'P6']);
+  });
+  it('every candidate filtered out: the original list', () => {
+    expect(noTwoFailTeamTargets(lake25(), MATES, 1)).toEqual(MATES);
+    expect(noTwoFailTeamTargets(lake25(), ['P1', 'P4'], 1)).toEqual(['P4']);
+  });
+  it('loyal and Percival holders only (Merlin has his own exception in wiki-147 十; reds are not good holders)', () => {
+    const all = deriveValidLakeTargets(lake25());
+    expect(lakeTwoFailFilter(T(), lake25(), all).removed).toEqual(MATES);
+    expect(lakeTwoFailFilter(T(), lake25({ myRole: 'percival', knownWizards: ['P4', 'P8'] } as Partial<PlayerObservation>), all).removed).toEqual(MATES);
+    expect(lakeTwoFailFilter(T(), lake25({ myRole: 'merlin', knownEvils: ['P1', 'P2'] }), all).removed).toEqual([]);
+    expect(lakeTwoFailFilter(T({ lakeNoTwoFailTeam: 0 }), lake25(), all).removed).toEqual([]);
+  });
+});
+
+describe('the lake pick', () => {
+  it('a loyal 0家 after 2-5 with two fails does not lake his teammates', () => {
+    const t = pickLakeTarget(lake25(), deriveValidLakeTargets(lake25()), T());
+    expect(MATES).not.toContain(t);
+  });
+  it('0:2 (R1 failed too; no trust term left): the old pick laked a teammate, the new one does not', () => {
+    const base = lake25();
+    const o = { ...base, questResults: ['fail', 'fail'], questHistory: [{ ...base.questHistory[0], result: 'fail', failCount: 1 }, base.questHistory[1]] } as PlayerObservation;
+    const all = deriveValidLakeTargets(o);
+    expect(MATES).toContain(pickLakeTarget(o, all, T({ lakeNoTwoFailTeam: 0 })));
+    expect(MATES).not.toContain(pickLakeTarget(o, all, T()));
+  });
+  it('a Percival 0家 neither', () => {
+    const o = lake25({ myRole: 'percival', knownWizards: ['P4', 'P8'] } as Partial<PlayerObservation>);
+    const t = pickLakeTarget(o, deriveValidLakeTargets(o), T());
+    expect(MATES).not.toContain(t);
+  });
+  it('with bit 2 off, a two-fail team the holder was not on is not filtered', () => {
+    const o = lake25({}, ['P6', 'P1', 'P2', 'P3'], 'P6');
+    const all = deriveValidLakeTargets(o);
+    expect(pickLakeTarget(o, all, T())).toBe(pickLakeTarget(o, all, T({ lakeNoTwoFailTeam: 0 })));
+  });
+});

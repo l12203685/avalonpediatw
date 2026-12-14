@@ -31,6 +31,7 @@ import { estimateMerlinLikenessFromHistory, estimateSuspicionFromHistory, goodLa
 import { claimPossibleForGoodHolder, returnLakeOptions } from './belief/Certainty';
 import { anyGate, certaintyFor, gateOptionsFrom, teamGateBreach } from './LogicGates';
 import { analyzeGoodLake } from './GoodLakeInfo';
+import { lakeTwoFailFilter } from './LakeTwoFail';
 import { getDefaultAgentTuning, type AgentTuning } from './AgentTuning';
 import { redR1TeamPlanDraws, replayBothDraws, visibleTeammatesOn } from './RedR1Teammate';
 import { percivalNoThumbsR1Active, percivalR1ThumbException } from './PercivalThumbs';
@@ -44,7 +45,7 @@ import { scoreAssassinCandidates } from './assassin/AssassinModel';
 import { adjustedProbabilities, doomedTierCandidates, tierCandidates, visibleRedEvidence } from './assassin/VisibleRedProposals';
 import {
   type PlainKind, type PlainReason, type SeatWhy, plainActionTxt, plainAlliesOn, plainKnow, plainMismatch, plainReadMerlin, plainReadRed, plainRuleText,
-  plainScored, plainSeat, plainSeats, plainTeamCompare, teamStepLabels, unknownTeamSteps, voteKindTxt, chengTxt,
+  plainScored, plainSeat, plainSeats, plainTeamCompare, teamStepLabels, unknownTeamSteps, voteKindTxt,
 } from './explainPlain';
 import { BayesEvidence, certaintyDrivers, eventZh } from './explainEvidence';
 import { offTeamR5NoWhite, onTeamRedsRead, onTeamRuleVote, r1Appearances } from './BlueRound33';
@@ -722,7 +723,7 @@ function readTxt(obs: PlayerObservation, ev?: BayesEvidence | null): string {
 }
 
 /** 好人投票靠後驗決定的路徑（贊成／反對都看「這隊有紅」的份量）；被投票關卡擋下的不算。 */
-const POSTERIOR_VOTE = /^(good Bayesian vote criteria \((onDefault|onState|bad|good|alt|r4|offDefault)\)$|good key-round vote|good clean vote)/;
+const POSTERIOR_VOTE = /^(good Bayesian vote criteria \((onDefault|onState|bad|good|alt|r4|offDefault|mp)\)$|good key-round vote|good clean vote)/;
 const PROVEN_VOTE = /^good Bayesian vote criteria \((provRed|provFail)\)$/;
 const LAKE_VOTE = /^good Bayesian vote criteria \(lakeRed\)$/;
 /** 在隊上那一格（`onTeamRedsRead`）。 */
@@ -743,7 +744,12 @@ function voteRead(obs: PlayerObservation, team: readonly string[], path: string,
     return { minReds: r.minReds, opts: r.opts };
   }
   if (path === 'good Bayesian vote criteria (r4)') return { minReds: 2 };
-  if (path.startsWith('good key-round vote')) return { minReds: teamSafeMinReds(tuning, obs, 1) };
+  // `r4MatchPoint` 位元 2（R4MatchPoint.ts）：紅方兩勝的第 4 局在隊上照 `onTeamRedsRead`（req = 2），不在隊上讀 P(隊上不到兩個紅)。
+  if (path === 'good Bayesian vote criteria (mp)') {
+    if (!team.includes(obs.myPlayerId)) return { minReds: 2 };
+    const r = onTeamRedsRead(tuning, obs, team);
+    return { minReds: r.minReds, opts: r.opts };
+  }  if (path.startsWith('good key-round vote')) return { minReds: teamSafeMinReds(tuning, obs, 1) };
   if (path.startsWith('good clean vote')) return { minReds: teamSafeMinReds(tuning, obs, 2) };
   return { minReds: 1 };
 }
@@ -1030,7 +1036,7 @@ export function explainQuestCard(obs: PlayerObservation, card: 'success' | 'fail
 interface GoodLakeModel {
   parts: string[];
   redRanked: Ranked[];
-  /** 白話：資訊量、紅方機率、信任鏈、總分名次。 */
+  /** 白話：純邏輯（湖是找好人、為什麼是他、之後還有沒有湖）；數字只留在 `parts`（細節）。 */
   plain: string;
 }
 
@@ -1044,6 +1050,7 @@ function explainGoodLakeInfo(
   obs: PlayerObservation,
   targetId: string,
   candidates: readonly string[],
+  removed: readonly string[] = [],
 ): GoodLakeModel | null {
   const analysis = analyzeGoodLake(obs, candidates);
   const me = analysis?.candidates.find((c) => c.id === targetId);
@@ -1065,20 +1072,25 @@ function explainGoodLakeInfo(
     .map((c) => ({ id: c.id, score: c.pEvil }))
     .sort((a, b) => b.score - a.score || seatOfId(obs, a.id) - seatOfId(obs, b.id));
   const bestInfo = analysis.candidates.filter((c) => Math.round(c.infoGain * 100) === Math.round(bestGain * 100)).map((c) => c.id);
-  const scoreRank = 1 + byScore.filter((c) => c.score > me.score && Math.round(c.score * 100) !== Math.round(me.score * 100)).length;
-  const tiedWith = byScore.filter((c) => c.id !== targetId && Math.round(c.score * 100) === Math.round(me.score * 100)).map((c) => c.id);
-  const tieTxt = tiedWith.length > 0 ? `（跟 ${plainSeats(obs, tiedWith)} 同分）` : '';
+  // 白話只講邏輯（站長 2026-12-10「我們都是純邏輯 思維 想法」）：湖中是找好人（wiki-147「先記住三句話」3）、為什麼是他、之後還有沒有湖；
+  // 機率與分數只留在 `parts`（細節）。
+  const x = plainSeat(obs, targetId);
+  const leastRed = Math.min(...analysis.candidates.map((c) => c.pEvil));
+  const why = bestInfo.includes(targetId)
+    ? `${x} 還沒被任務或湖確認，公開紀錄裡對他的看法最分不出好壞，湖完全場多一個確定的位置`
+    : Math.round(me.pEvil * 100) === Math.round(leastRed * 100)
+      ? `${x} 是公開紀錄裡最像好人、又還沒確認的人`
+      : `${x} 還沒被任務或湖確認，湖他全場多一個確定的位置`;
   const plain = [
-    '好人湖人是為了讓好人得到最多新資訊',
-    bestInfo.includes(targetId)
-      ? `湖 ${plainSeat(obs, targetId)} 預期能得到的新資訊是候選裡最多的`
-      : `湖 ${plainSeat(obs, targetId)} 預期能得到的新資訊不是最多（最多的是 ${plainSeats(obs, bestInfo)}）`,
-    `它看 ${plainSeat(obs, targetId)} 是紅方的機會約${chengTxt(me.pEvil)}`,
+    '湖中是用來找好人（〈湖中女神〉）',
+    removed.length > 0
+      ? `${plainSeats(obs, removed)} 和它一起出過兩張失敗的任務：它自己是好人，那兩張失敗就是他們裡至少兩個紅，不往那隊湖`
+      : '',
+    why,
     analysis.trustWeight > 0
-      ? '之後還有湖、紅方還沒拿兩局，所以「湖到好人就多一位可信的持湖者」也算分'
-      : '紅方已經拿兩局或這是最後一次湖，所以只看資訊量',
-    `綜合起來 ${plainSeat(obs, targetId)} 在候選中${scoreRank === 1 ? '分數最高' : `排第 ${scoreRank}`}${tieTxt}`,
-    analysis.droppedLakes ? '先前的湖宣告彼此矛盾，這次計算沒有採用它們' : '',
+      ? '之後還有湖：湖到好人，下一湖就交到好人手上'
+      : '紅方已經兩勝（或這是最後一湖）：這一湖只為了下一局的組合',
+    analysis.droppedLakes ? '先前的湖宣告彼此矛盾，這次沒有採用它們' : '',
   ].filter(Boolean).join('；');
   return { parts, redRanked, plain };
 }
@@ -1138,7 +1150,9 @@ export function explainLakeTarget(
   // A good holder under `goodLakeInfoMax` (2026-10-13 default) picks with
   // GoodLakeInfo.ts — show that model's numbers, not a proxy score.
   if (obs.myTeam === 'good' && tuning.goodLakeInfoMax && !avoid.has(targetId)) {
-    const model = explainGoodLakeInfo(obs, targetId, candidates.filter((id) => !avoid.has(id)));
+    // `lakeNoTwoFailTeam`（LakeTwoFail.ts）：忠臣、派西持湖不往自己坐過的兩張失敗隊湖——說出拿掉了誰，模型也只比剩下的人。
+    const two = lakeTwoFailFilter(tuning, obs, candidates.filter((id) => !avoid.has(id)));
+    const model = explainGoodLakeInfo(obs, targetId, two.kept, two.removed);
     if (model) {
       return {
         reason: `湖 ${seatTxt(obs, targetId)}：${[...parts, ...model.parts].join('；')}。`,
@@ -1147,7 +1161,7 @@ export function explainLakeTarget(
         suspects: toSuspects(obs, model.redRanked),
         suspectsLabel: '紅方機率（持湖者看法）',
         suspectsNote: tieNote(model.redRanked, 3),
-        plain: plainOf(obs, 'lake_target', `${pick}。${model.plain}。`, plainReadRed(obs, model.redRanked, '在可以湖的人裡（照湖的模型估的紅方機會），')),
+        plain: plainOf(obs, 'lake_target', `${pick}。${model.plain}。`, plainReadRed(obs, model.redRanked, '在可以湖的人裡，')),
       };
     }
   }

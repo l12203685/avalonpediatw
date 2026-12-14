@@ -34,6 +34,13 @@ const DEFAULT: AgentTuning = { ...DEFAULT_AGENT_TUNING };
  */
 const FLOW0: AgentTuning = { ...DEFAULT_AGENT_TUNING, loyalFlowView: 0 };
 const SEEDS = ['s1', 's2', 's3', 's4'];
+/**
+ * 遊戲 B 的第 4 局、S1 都是 1:2（紅方兩勝、這局要兩張失敗）。2026-12-14 起忠臣在這一格照「最多一個不確定的人」挑隊（`r4MatchPoint`，
+ * 百科〈聽牌與決勝局〉wiki-207【邏輯】【經驗】「不讓兩個壞人同車」），不再挑「最乾淨」的隊。下面派隊的逐字比對驗的是裁定 1 的格子
+ * （0 退回中立之後能上隊），是照最乾淨的派法搭出來的，所以那幾個比對把 `r4MatchPoint` 釘成 0；新的派法另外驗（不派偏紅、不讓自己
+ * 兩張失敗那隊的人兩個同車）。
+ */
+const MP0 = (t: AgentTuning): AgentTuning => ({ ...t, r4MatchPoint: 0 });
 
 const R1 = ['178', '269', '367', '468', '568', 'ooo'];
 const R2 = ['4568', '5678', '4568', '5689', '5680', 'ooox'];
@@ -87,17 +94,25 @@ describe('遊戲 B 第 4 局：0 家只靠任務 2 撐住的偏紅，第 3 局 o
       }
     });
 
-    it(`${name}：6 家、7 家派的第 4 局隊含 0、不含偏紅的 4`, () => {
-      for (const t of [...teams('482019', PRE_B, '6', tuning), ...teams('482019', [...PRE_B, '25679 5-'], '7', tuning)]) {
+    it(`${name}：6 家、7 家派的第 4 局隊含 0、不含偏紅的 4（最乾淨的派法）`, () => {
+      for (const t of [...teams('482019', PRE_B, '6', MP0(tuning)), ...teams('482019', [...PRE_B, '25679 5-'], '7', MP0(tuning))]) {
         expect(t).toContain('0');
         expect(t).not.toContain('4');
       }
     });
+
+    it(`${name}：1:2 的派法（最多一個不確定）——不派偏紅的 4；6 家自己出過兩張失敗的 4568，4、5、8 最多上一個`, () => {
+      for (const t of teams('482019', PRE_B, '6', tuning)) {
+        expect(t).not.toContain('4');
+        expect([...'458'].filter((x) => t.includes(x)).length).toBeLessThanOrEqual(1);
+      }
+      for (const t of teams('482019', [...PRE_B, '25679 5-'], '7', tuning)) expect(t).not.toContain('4');
+    });
   }
 
   it('練習房：6 家派 02569、7 家派 05679（修正前是牌譜上的 25679、25679）', () => {
-    expect(new Set(teams('482019', PRE_B, '6', PRACTICE))).toEqual(new Set(['02569']));
-    expect(new Set(teams('482019', [...PRE_B, '25679 5-'], '7', PRACTICE))).toEqual(new Set(['05679']));
+    expect(new Set(teams('482019', PRE_B, '6', MP0(PRACTICE)))).toEqual(new Set(['02569']));
+    expect(new Set(teams('482019', [...PRE_B, '25679 5-'], '7', MP0(PRACTICE)))).toEqual(new Set(['05679']));
   });
 
   it('連帶效應 L:P10：0 退回中立後，「0 湖 5 說好」變成 5 的藍來源；預設設定下還讓「4 家派過 5」這個行為紅來源作廢（7 家的格子）', () => {
@@ -143,7 +158,7 @@ describe('不該受影響的局面', () => {
     const obs = obsOf('682019', rec, { kind: 'team', seat: '4' });
     expect(obs.myRole).toBe('loyal');
     expect(binOf(DEFAULT, obs, 'P10')).toBe('neutral');
-    for (const t of teams('682019', rec, '4', DEFAULT)) expect(t).toBe('03457');
+    for (const t of teams('682019', rec, '4', MP0(DEFAULT))) expect(t).toBe('03457');
   });
   it('S2（3568 全成功）：0 的後驗更高，留在偏紅，4 家照樣派 34568', () => {
     const rec = [...S_PRE, 'oooo'];

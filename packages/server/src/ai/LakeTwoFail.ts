@@ -1,0 +1,50 @@
+/**
+ * 湖中不往「自己坐過、開出至少兩張失敗」的任務隊湖（`AgentTuning.lakeNoTwoFailTeam`，預設 1）。
+ *
+ * 百科〈湖中女神〉（wiki-147）十、一藍一紅的第一次湖中・重點觀念：
+ * - 【邏輯】若結果是兩張任務失敗，絕對不能湖原組合（對你而言，原組合三人中至少有兩位壞人）。
+ * 〈尾家〉（wiki-206）2-5 之後的湖中推理表・兩張失敗：a、b、c 至少兩壞 → 不要往組合內湖，湖組合外最像好人的人。
+ *
+ * 好人持湖的人自己是藍：同隊開出 k 張失敗，其他隊員裡至少 k 個紅。兩張以上時那幾位至少兩紅、最多一好——湖進去多半把湖交給紅方，
+ * 湖到那一個好人也推不出另外兩人以外的東西。忠臣、派西持湖；梅林看得到紅，百科給他自己的例外（wiki-147 十：梅林持湖時例外），不在這裡。
+ *
+ * 位元：1 = 自己在隊上的兩張失敗隊（【邏輯】）；2 = 自己不在隊上的兩張失敗隊也算（【經驗】，預設不開）。全部候選都被濾掉時照原本的名單。
+ */
+import type { AgentTuning } from './AgentTuning';
+import type { PlayerObservation } from './types';
+
+/** 這一湖要避開的人（兩張以上失敗的任務隊，照位元），不含自己。 */
+export function twoFailTeamSeats(obs: PlayerObservation, bits: number): string[] {
+  if ((bits & 3) === 0) return [];
+  const me = obs.myPlayerId;
+  const out = new Set<string>();
+  for (const q of obs.questHistory ?? []) {
+    if ((q.failCount ?? 0) < 2) continue;
+    const mine = q.team.includes(me);
+    if ((mine && (bits & 1) === 0) || (!mine && (bits & 2) === 0)) continue;
+    for (const id of q.team) if (id !== me) out.add(id);
+  }
+  return obs.allPlayerIds.filter((id) => out.has(id));
+}
+
+/** `targets` 濾掉兩張失敗隊的人（照 `bits`）；全部被濾掉時回原本的名單。 */
+export function noTwoFailTeamTargets(obs: PlayerObservation, targets: readonly string[], bits: number): string[] {
+  const bad = new Set(twoFailTeamSeats(obs, bits));
+  if (bad.size === 0) return [...targets];
+  const kept = targets.filter((id) => !bad.has(id));
+  return kept.length > 0 ? kept : [...targets];
+}
+
+/**
+ * 持湖者適用時的過濾（忠臣、派西；藍方持湖）：`kept` 是要用的名單，`removed` 是因此拿掉的人（白話用）。不適用時 `removed` 空的。
+ */
+export function lakeTwoFailFilter(
+  tuning: Readonly<AgentTuning>,
+  obs: PlayerObservation,
+  targets: readonly string[],
+): { kept: string[]; removed: string[] } {
+  const bits = tuning.lakeNoTwoFailTeam ?? 0;
+  if (bits <= 0 || obs.myTeam !== 'good' || (obs.myRole !== 'loyal' && obs.myRole !== 'percival')) return { kept: [...targets], removed: [] };
+  const kept = noTwoFailTeamTargets(obs, targets, bits);
+  return { kept, removed: targets.filter((id) => !kept.includes(id)) };
+}

@@ -18,6 +18,7 @@ import {
 } from '../ai/explain';
 import { plainRuleText, plainSeat, plainSeats, plainTeamSteps, leanTxt, chengTxt, plainFallback, plainReadRed } from '../ai/explainPlain';
 import { HeuristicAgent } from '../ai/HeuristicAgent';
+import { ForwardAgent } from '../ai/forward/ForwardAgent';
 import { DEFAULT_AGENT_TUNING } from '../ai/AgentTuning';
 import type { PlayerObservation } from '../ai/types';
 
@@ -220,5 +221,99 @@ describe('白話的小工具', () => {
 
   it('預設動作有自己的說法', () => {
     expect(plainFallback()).not.toMatch(/[A-Za-z]{3,}/);
+  });
+});
+
+// ── 忠臣與派西：湖、紅方兩勝的第 4 局的票與派隊——白話只講邏輯，不講機率（站長 2026-12-10；百科〈聽牌與決勝局〉〈湖中女神〉）──
+const PROB_WORDS = /[0-9]+%|成[）)，；]|機會|機率|估計|分數最高|排第/;
+const sv = (r: number, a: number, leader: string, team: string[], approved = false) => ({
+  round: r, attempt: a, leader, team, approved, votes: Object.fromEntries(IDS.map((id) => [id, team.includes(id)])),
+});
+
+/** 紅藍紅進第 4 局（1:2）：R1 5 6 7 失敗、R2 0 8 9 2 成功、R3 3 1 4 6 失敗（各一張失敗）。 */
+function r4mp(over: Partial<PlayerObservation>): PlayerObservation {
+  return {
+    myPlayerId: 's3', myRole: 'loyal', myTeam: 'good', seatTeam: 'good', playerCount: 10, allPlayerIds: IDS, knownEvils: [],
+    currentRound: 4, currentLeader: 's3', gamePhase: 'team_select', failCount: 0, questResults: ['fail', 'success', 'fail'],
+    questHistory: [
+      { round: 1, team: ['s5', 's6', 's7'], result: 'fail', failCount: 1 },
+      { round: 2, team: ['s10', 's8', 's9', 's2'], result: 'success', failCount: 0 },
+      { round: 3, team: ['s3', 's1', 's4', 's6'], result: 'fail', failCount: 1 },
+    ],
+    voteHistory: [
+      sv(1, 1, 's1', ['s1', 's2', 's3']), sv(1, 2, 's2', ['s2', 's3', 's9']), sv(1, 3, 's3', ['s3', 's4', 's2']), sv(1, 4, 's4', ['s4', 's8', 's10']),
+      { ...sv(1, 5, 's5', ['s5', 's6', 's7'], true), votes: {} },
+      sv(2, 1, 's6', ['s6', 's5', 's7', 's2']), sv(2, 2, 's7', ['s7', 's6', 's5', 's2']), sv(2, 3, 's8', ['s8', 's9', 's10', 's4']), sv(2, 4, 's9', ['s9', 's2', 's5', 's6']),
+      { ...sv(2, 5, 's10', ['s10', 's8', 's9', 's2'], true), votes: {} },
+      { ...sv(3, 5, 's5', ['s3', 's1', 's4', 's6'], true), votes: {} },
+    ],
+    lakeHistory: [], myLakeResults: [], proposedTeam: [],
+    ...over,
+  } as unknown as PlayerObservation;
+}
+
+/** 2-5：0家派 0 1 2 3、開出兩張失敗（第 1 局也失敗：0:2），0家是首湖。 */
+function lake25(over: Partial<PlayerObservation>): PlayerObservation {
+  return {
+    myPlayerId: 's10', myRole: 'loyal', myTeam: 'good', seatTeam: 'good', playerCount: 10, allPlayerIds: IDS, knownEvils: [],
+    currentRound: 2, currentLeader: 's10', gamePhase: 'lady_of_the_lake', failCount: 0, questResults: ['fail', 'fail'],
+    questHistory: [
+      { round: 1, team: ['s5', 's6', 's7'], result: 'fail', failCount: 1 },
+      { round: 2, team: ['s10', 's1', 's2', 's3'], result: 'fail', failCount: 2 },
+    ],
+    voteHistory: [
+      sv(1, 1, 's1', ['s1', 's2', 's3']), sv(1, 2, 's2', ['s2', 's3', 's9']), sv(1, 3, 's3', ['s3', 's4', 's2']), sv(1, 4, 's4', ['s4', 's8', 's10']),
+      { ...sv(1, 5, 's5', ['s5', 's6', 's7'], true), votes: {} },
+      sv(2, 1, 's6', ['s6', 's5', 's7', 's2']), sv(2, 2, 's7', ['s7', 's6', 's5', 's2']), sv(2, 3, 's8', ['s8', 's9', 's1', 's4']), sv(2, 4, 's9', ['s9', 's2', 's5', 's6']),
+      { ...sv(2, 5, 's10', ['s10', 's1', 's2', 's3'], true), votes: {} },
+    ],
+    lakeHistory: [], myLakeResults: [], proposedTeam: [],
+    ...over,
+  } as unknown as PlayerObservation;
+}
+
+const PERCIVAL = { myRole: 'percival', knownWizards: ['s5', 's7'] } as Partial<PlayerObservation>;
+
+describe('白話理由：忠臣與派西的湖、紅方兩勝的第 4 局（純邏輯）', () => {
+  for (const [role, extra] of [['忠臣', {}], ['派西', PERCIVAL]] as const) {
+    it(`${role}：2-5 兩張失敗之後的湖——說湖是找好人、不往自己的兩張失敗隊湖，不講機率`, () => {
+      const o = lake25(extra);
+      const target = agentFor('s10').pickLakeTarget(o, IDS.filter((id) => id !== 's10'));
+      expect(['s1', 's2', 's3']).not.toContain(target);
+      const ex = explainLakeTarget(o, target, IDS.filter((id) => id !== 's10'));
+      expectPlain(ex);
+      const txt = allPlain(o, ex);
+      expect(txt).not.toMatch(PROB_WORDS);
+      expect(ex.plain!.choice).toContain('湖中是用來找好人');
+      if (role === '忠臣') expect(ex.plain!.choice).toContain('1、2、3家 和它一起出過兩張失敗的任務');
+    });
+
+    it(`${role}：紅方兩勝的第 4 局在隊上的票——「不讓兩個紅方同車」，不講機率`, () => {
+      const o = r4mp({ ...extra, myPlayerId: 's2', currentLeader: 's4', gamePhase: 'team_vote', proposedTeam: ['s3', 's2', 's4', 's8', 's10'] });
+      const ex = explainTeamVote(o, true, agentFor('s2'));
+      expectPlain(ex);
+      expect(allPlain(o, ex)).not.toMatch(PROB_WORDS);
+      expect(ex.plain!.choice).toContain('兩個紅方同車');
+    });
+  }
+
+  it('忠臣：紅方兩勝的第 4 局派隊——說「最多一個不確定的人」，不講評分與權重', () => {
+    const o = r4mp({});
+    const agent = agentFor('s3');
+    const d = new ForwardAgent('s3', agent).decide(o);
+    if (d.action.type !== 'team_select') throw new Error('team');
+    const ex = explainTeamProposal(o, d.action.teamIds, agent);
+    expectPlain(ex);
+    expect(allPlain(o, ex)).not.toMatch(PROB_WORDS);
+    expect(ex.plain!.choice).toContain('兩個紅方同車');
+    expect(ex.plain!.choice).not.toContain('打分數');
+  });
+
+  it('紅藍紅：不整隊照派第 2 局的隊，說換掉誰', () => {
+    const s = plainTeamSteps('team_select → team [s1,s2,s3,s4,s5] (score=0.447) → blue clean-lead team → red-blue-red: not the R2 team whole (wiki gap 2; out s4)', obs({}));
+    expect(s.steps.join('；')).toContain('第 2 局');
+    expect(s.steps.join('；')).toContain('換掉 4家');
+    expect(s.logic).toBe(true);
+    expect(s.unknown).toBe(0);
   });
 });

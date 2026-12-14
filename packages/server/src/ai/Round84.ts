@@ -51,7 +51,8 @@
 import { AVALON_CONFIG } from '@avalon/shared';
 import type { AgentTuning } from './AgentTuning';
 import type { PlayerObservation } from './types';
-import { bayesOptionsOf, bayesRedShare, bayesTeamClean, type BayesOptions } from './belief/BayesBelief';
+import { bayesOptionsOf, bayesRedShare, bayesTeamClean, bayesTeamRedsBelow, type BayesOptions } from './belief/BayesBelief';
+import { r4MatchPointCell, r4MatchPointNow } from './R4MatchPoint';
 import { leaderAhead, tailLeaderOf, tailWhiteCore } from './GoodVoteAlt';
 
 /** 診斷計數（自我對打拆解用；不影響決策）。 */
@@ -104,11 +105,15 @@ export function forecastTeam84(obs: PlayerObservation, leader: string, k: number
   return [leader, ...others.slice(0, Math.max(0, k - 1))];
 }
 
-/** B1／B2 的量（觀察者的後驗；`view` 已經是要用的視角）。 */
-export function earlyGoEval84(view: PlayerObservation, opts: Readonly<BayesOptions>): EarlyGo84Eval | null {
+/**
+ * B1／B2 的量（觀察者的後驗；`view` 已經是要用的視角）。`minReds` 2 = 紅方兩勝的第 4 局（`r4MatchPoint` 位元 2）：這隊和後面的隊都比
+ * P(隊上不到兩個紅)，跟好人其他投票規則同一個量（R4MatchPoint.ts）。
+ */
+export function earlyGoEval84(view: PlayerObservation, opts: Readonly<BayesOptions>, minReds: 1 | 2 = 1): EarlyGo84Eval | null {
   const team = view.proposedTeam ?? [];
   if (team.length === 0) return null;
-  const p = bayesTeamClean(view, team, opts);
+  const safe = (t: readonly string[]): number | null => (minReds === 2 ? bayesTeamRedsBelow(view, t, 2, opts) : bayesTeamClean(view, t, opts));
+  const p = safe(team);
   if (p === null) return null;
   const fc = view.failCount ?? 0;
   const me = view.myPlayerId;
@@ -119,9 +124,9 @@ export function earlyGoEval84(view: PlayerObservation, opts: Readonly<BayesOptio
     const l = leaderAhead(view, o);
     if (l === null) continue;
     laterRed *= l === me ? 0 : (share.get(l) ?? 0.5);
-    alt = Math.max(alt, bayesTeamClean(view, l === me ? cleanestTeam(view, share, team.length, true) : forecastTeam84(view, l, team.length, opts), opts) ?? 0);
+    alt = Math.max(alt, safe(l === me ? cleanestTeam(view, share, team.length, true) : forecastTeam84(view, l, team.length, opts)) ?? 0);
   }
-  const best = Math.max(p, bayesTeamClean(view, cleanestTeam(view, share, team.length, team.includes(me)), opts) ?? 0);
+  const best = Math.max(p, safe(cleanestTeam(view, share, team.length, team.includes(me))) ?? 0);
   return { p, laterRed, alt, best };
 }
 
@@ -163,8 +168,9 @@ export function earlyGo84(tuning: Readonly<AgentTuning>, obs: PlayerObservation)
   const opts = bayesOptionsOf(tuning);
   const nu = (tuning.earlyGoNear84 ?? 0) || NEAR_DEFAULT;
   const views = role === 'loyal' ? [obs] : role === 'merlin' ? [publicView(obs)] : [obs, publicView(obs)];
+  const minReds = r4MatchPointNow(tuning, obs, 2) ? 2 : 1;
   for (const v of views) {
-    const e = earlyGoEval84(v, opts);
+    const e = earlyGoEval84(v, opts, minReds);
     if (!e || !earlyGoPasses(e, tau, nu, scope)) return false;
   }
   if (on) round84Stats.b2White++; else round84Stats.b1White++;
@@ -217,6 +223,7 @@ export function sixWhiteEstimate84(tuning: Readonly<AgentTuning>, obs: PlayerObs
   const opts = bayesOptionsOf(tuning);
   const onTau = tuning.goodKeyVote > 0 ? tuning.goodKeyVote : 0.5;
   const offTau = tuning.goodBayesGoodKey || 0.9;
+  const twoRed = ((tuning.r4MatchPoint ?? 0) & 2) !== 0 && r4MatchPointCell(obs);
   let othersYes = 0;
   const offReds: string[] = [];
   for (const id of obs.allPlayerIds) {
@@ -224,7 +231,8 @@ export function sixWhiteEstimate84(tuning: Readonly<AgentTuning>, obs: PlayerObs
     if (reds.has(id)) { if (on) othersYes++; else offReds.push(id); continue; }
     if (id === obs.currentLeader) { othersYes++; continue; }
     const v = publicView(obs, id);
-    const p = bayesTeamClean(v, team, opts) ?? 0;
+    // 紅方兩勝的第 4 局（`r4MatchPoint` 位元 2）：藍方照 P(隊上不到兩個紅) 投，估的時候也用同一個量。
+    const p = (twoRed ? bayesTeamRedsBelow(v, team, 2, opts) : bayesTeamClean(v, team, opts)) ?? 0;
     if (on) { if (p >= onTau) othersYes++; continue; }
     if (p >= offTau || tailWhiteCore(tuning, v)) othersYes++;
   }

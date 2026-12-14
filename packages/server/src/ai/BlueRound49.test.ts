@@ -11,7 +11,7 @@ import { earlyWhiteTuning49, r1ReuseThinTeam49, r1SuccessTeam } from './BlueRoun
 
 const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
 // The default holds earlyWhite49=0.5 (site owner 2026-11-19); these tests start from the switch off.
-const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, earlyWhite49: 0, ...over });
+const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, earlyWhite49: 0, r4MatchPoint: 0, ...over });
 
 function r2(over: Partial<PlayerObservation> = {}): PlayerObservation {
   return {

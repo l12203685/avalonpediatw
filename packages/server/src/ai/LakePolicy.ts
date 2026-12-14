@@ -45,6 +45,7 @@ import { claimPossibleForGoodHolder, returnLakeOptions } from './belief/Certaint
 import { redLakeDisguiseNow } from './Round50';
 import { redLakePlan92 } from './Round92';
 import { ironFixDeclare, ironLakeTargets } from './IronGate';
+import { lakeTwoFailFilter } from './LakeTwoFail';
 import { merlinLakeMix82Now } from './Round82';
 import { consensusLakeRB } from './consensus/ConsensusTeam';
 import { tailLakeTargetWC } from './wikicov/TailLake';
@@ -209,8 +210,9 @@ export function pickLakeTargetForTeam(
   validTargets: string[],
   tuning: AgentTuning = getDefaultAgentTuning(),
 ): string {
-  // 共識層的湖（consensusLayerRB；關著時原樣）
-  return consensusLakeRB(tuning, obs, pickLakeTargetForTeamBase(holderTeam, obs, validTargets, tuning), validTargets);
+  // 共識層的湖（consensusLayerRB；關著時原樣）。它換人時也不換進兩張失敗隊（`lakeNoTwoFailTeam`，LakeTwoFail.ts）。
+  const consensusPool = holderTeam === 'good' ? lakeTwoFailFilter(tuning, obs, validTargets).kept : validTargets;
+  return consensusLakeRB(tuning, obs, pickLakeTargetForTeamBase(holderTeam, obs, validTargets, tuning), consensusPool);
 }
 
 function pickLakeTargetForTeamBase(
@@ -227,6 +229,9 @@ function pickLakeTargetForTeamBase(
   // RSI red-blue `redLakeShowBadRB`（站長 12/03 混同分類「湖中：要不要表壞」）：紅方以比例湖一個藍方不會湖的人（在旁觀規則過濾之前）。關：不算。
   // 鐵邏輯（IronGate.ts／IronRead.ts，站長 2026-12-05；沒有開關）：湖鐵紅（L-RED）、湖鐵藍（L-BLUE，還湖除外）的目標先拿掉，所有路徑都一樣。
   validTargets = ironLakeTargets(obs, validTargets);
+  // `lakeNoTwoFailTeam`（LakeTwoFail.ts；wiki-147 十【邏輯】、wiki-206 2-5 之後的湖中推理表）：忠臣、派西持湖不往自己坐過的兩張失敗隊湖。
+  // 在所有好人湖的路徑之前（拇指湖、前瞻、湖中鏈、熵、第 39／41 回合、共同資訊）；全部被濾掉時照原本的名單。
+  if (holderTeam === 'good') validTargets = lakeTwoFailFilter(tuning, obs, validTargets).kept;
   if (holderTeam === 'evil' && (tuning.redLakeShowBadRB ?? 0) > 0) {
     const bad = redLakeShowBadTarget(tuning, obs, validTargets);
     if (bad !== null) return bad;

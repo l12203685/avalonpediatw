@@ -65,6 +65,7 @@ import { sourceReadTargetWC } from '../wikicov/SourceRead';
 import { redCleanWhiteNow, redKeyWhiteVote, redLoyalLeadEarlyNow, redNormalVoteNow, redVoteCritical } from '../RedVoteCamouflage';
 import { redCleanLookTeam, redDivisionReject } from '../RedRound4';
 import { goodCleanLeadTeam } from '../GoodRound5';
+import { r4MatchPointNow } from '../R4MatchPoint';
 import { goodReuseExactTeam } from '../GoodReuseExact';
 import { enforceObserverRules, observerTeamBreach, observerVoteBreach } from '../ObserverRules';
 import { IRON_TRACE, enforceIronRules } from '../IronGate';
@@ -1310,8 +1311,13 @@ export class ForwardAgent implements AvalonAgent {
       const t = this.baseline.tuning;
       const ok = (team: readonly string[]): boolean => observerTeamBreach(obs, team) === null && (!anyGate(this.gates)
         || teamGateBreach(obs, certaintyFor(obs), team, obs.currentRound ?? 1, this.gates) === null) && !ownVoteRejects(t, obs, team) && this.thumbOk39(obs, team);
-      const rbr = rbrR4TeamWC(t, obs, d.action.teamIds, ok);
-      if (rbr) return { ...d, action: { type: 'team_select', teamIds: rbr }, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → red-blue-red: not the R2 team whole (wiki gap 2)` } };
+      const before = d.action.teamIds;
+      const rbr = rbrR4TeamWC(t, obs, before, ok);
+      if (rbr) {
+        // 白話要說換掉誰（explainPlain.ts TEAM_STEPS）：第 2 局的隊員裡不在最後這隊的人。
+        const out = before.filter((id) => !rbr.includes(id));
+        return { ...d, action: { type: 'team_select', teamIds: rbr }, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → red-blue-red: not the R2 team whole (wiki gap 2; out ${out.join(',')})` } };
+      }
     }
     // 百科覆蓋缺口 4 `wcNoNextTailWC`（wikicov/NoNextTail.ts；百科 W21-10、W206-15）：相認紅隊長帶隊友時不帶下一局的尾家。關著：不變。
     if (d.action.type === 'team_select' && (this.baseline.tuning.wcNoNextTailWC ?? 0) > 0) {
@@ -1681,7 +1687,9 @@ export class ForwardAgent implements AvalonAgent {
     const led = goodCleanLeadTeam(tailClean52Tuning(this.baseline.tuning, obs), obs, core.action, gateOk);
     // Round 25 hard constraint `redVouchConsistent` (S2): the clean-look swap keeps the red leader's own lake word.
     const looked = redVouchKeptTeam(this.baseline.tuning, obs, led, redCleanLookTeam(this.baseline.tuning, obs, led));
-    const swapLabel = looked !== led ? ' → red clean-look team' : led !== core.action ? ' → blue clean-lead team' : '';
+    // `r4MatchPoint` bit 1 (R4MatchPoint.ts): at R4 1:2 the clean-lead pick is "at most one uncertain" — its own label (plain text: wiki-207).
+    const mpLead = r4MatchPointNow(tailClean52Tuning(this.baseline.tuning, obs), obs, 1);
+    const swapLabel = looked !== led ? ' → red clean-look team' : led !== core.action ? (mpLead ? ' → R4 match point: at most one uncertain' : ' → blue clean-lead team') : '';
     const d0 = looked === core.action ? core : { ...core, action: looked, reasoningTrace: { ...core.reasoningTrace, summary: `${core.reasoningTrace.summary}${swapLabel}` } };
     // Round 37 `percivalThumbSure` (BlueRound37.ts): Percival keeps a thumb on the team only when his own posterior tells it is Merlin.
     const sure0 = percivalThumbSureTeam(this.baseline.tuning, obs, d0.action, gateOk);
