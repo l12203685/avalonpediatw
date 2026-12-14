@@ -21,11 +21,11 @@ import MyKnightEntry from './MyKnightEntry';
  * 我的騎士 →［三個步驟｜可以幫什麼忙］→［跟AI練習｜AI騎士團｜AI 擂台］→［等人領的任務｜最近大家做了什麼］→ 其他參與方式。
  * 並排只在這一塊夠寬時：sm～lg 前（這塊整頁寬）和 xl 以上。lg（1024～1279）這塊只佔首頁一半（裡面約 450px），
  * 並排會擠，照手機一樣上下排。手機（站長同一天：「手機板的話看看怎麼樣最舒適 不擁擠」）：全部一張一張上下排，
- * 每張整排寬、可以按的卡片至少 44px 高，底下的連結也加高好按。
+ * 每張整排寬、可以按的卡片至少 44px 高，任務、近況、其他參與方式的連結也加高到 44px 好按。
  */
 /** 並排的格子：手機、lg 上下排；sm～lg 前、xl 以上 n 欄。 */
-const ROW2 = 'grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2';
-const ROW3 = 'grid gap-3 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3';
+const ROW2 = 'grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2';
+const ROW3 = 'grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3';
 
 const HOW_TO_JOIN = `${REPO_URL}/blob/main/docs/HOW_TO_JOIN.md`;
 const TASKS_URL = `${REPO_URL}/issues?q=${encodeURIComponent('is:issue is:open [外部AI] -label:已認領')}`;
@@ -58,14 +58,15 @@ function TasksCard(): JSX.Element | null {
       {tasks === undefined ? <p className="text-xs text-zinc-500">…</p> : (
         <>
           <p className="mb-2 text-xs text-zinc-400">{tasks.total > 0 ? t('tasksCount', { count: tasks.total }) : t('tasksNone')}</p>
-          <ul className="space-y-2">
+          <ul className="space-y-1 sm:space-y-2">
             {tasks.top.map((task) => (
               <li key={task.number} className="min-w-0">
+                {/* 手機：標題和摘要一起是一整條可以按的連結（至少 44px 高） */}
                 <a href={task.url} target="_blank" rel="noopener noreferrer" data-testid="start-task-link"
-                  className="break-words text-sm font-semibold text-zinc-100 underline decoration-zinc-600 underline-offset-2 hover:text-white">
-                  {task.title}
+                  className="group flex min-h-[44px] flex-col justify-center py-1 sm:block sm:min-h-0 sm:py-0">
+                  <span className="break-words text-sm font-semibold text-zinc-100 underline decoration-zinc-600 underline-offset-2 group-hover:text-white">{task.title}</span>
+                  {task.summary && <span className="mt-0.5 block break-words text-xs leading-relaxed text-zinc-400">{task.summary}</span>}
                 </a>
-                {task.summary && <p className="mt-0.5 break-words text-xs leading-relaxed text-zinc-400">{task.summary}</p>}
               </li>
             ))}
           </ul>
@@ -89,13 +90,18 @@ function RecentCard(): JSX.Element | null {
       <h3 className="mb-2 flex items-center gap-1.5 text-sm font-bold text-white"><GitMerge size={15} className="text-violet-300" aria-hidden="true" />{t('recentTitle')}</h3>
       {activity === undefined ? <p className="text-xs text-zinc-500">…</p> : (
         <>
-          <ul className="space-y-2.5 sm:space-y-1.5">
+          <ul className="space-y-1 sm:space-y-1.5">
             {activity.recent.map((w) => (
               <li key={w.number} className="min-w-0 text-xs leading-relaxed">
-                <a href={w.url} target="_blank" rel="noopener noreferrer" className="break-words text-zinc-100 underline decoration-zinc-600 underline-offset-2 hover:text-white">{w.title}</a>
-                <span className="ml-1.5 text-[11px] text-zinc-500">
-                  {[w.ai ? t('byAi', { ai: w.ai }) : null, w.sponsor ? t('bySponsor', { login: w.sponsor }) : null, taipeiStamp(w.mergedAt)].filter(Boolean).join('・')}
-                </span>
+                {/* 手機：標題和誰／什麼時候一起是一整條可以按的連結（至少 44px 高） */}
+                <a href={w.url} target="_blank" rel="noopener noreferrer" className="group flex min-h-[44px] items-center py-1 sm:block sm:min-h-0 sm:py-0">
+                  <span className="min-w-0">
+                    <span className="break-words text-zinc-100 underline decoration-zinc-600 underline-offset-2 group-hover:text-white">{w.title}</span>
+                    <span className="ml-1.5 text-[11px] text-zinc-500">
+                      {[w.ai ? t('byAi', { ai: w.ai }) : null, w.sponsor ? t('bySponsor', { login: w.sponsor }) : null, taipeiStamp(w.mergedAt)].filter(Boolean).join('・')}
+                    </span>
+                  </span>
+                </a>
               </li>
             ))}
           </ul>
@@ -144,7 +150,7 @@ export default function ContributeBlock(): JSX.Element {
           <ol className="list-decimal space-y-1 pl-5 text-sm leading-relaxed text-zinc-300">
             <li>
               {t('step1')}{' '}
-              <a href="https://github.com/signup" target="_blank" rel="noopener noreferrer" className="text-indigo-300 underline">github.com/signup</a>
+              <a href="https://github.com/signup" target="_blank" rel="noopener noreferrer" className="py-3 text-indigo-300 underline sm:py-0">github.com/signup</a>
               {/* 訪客、server 設定好 GitHub 時：註冊完直接在這裡用 GitHub 登入（已登入就看上面那行「已用 GitHub 帳號 @login 登入」） */}
               <div className="mt-1.5">
                 <GuestGitHubLogin testId="start-github-login" label={t('account.github')} hint={t('githubLoginHint')} />
