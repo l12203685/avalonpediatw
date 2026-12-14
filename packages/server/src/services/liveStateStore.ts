@@ -12,10 +12,13 @@
  * 就解不開（當成沒有存檔）。房間的存檔一被讀回來就清空；超過 15 分鐘的不讀（rooms 那邊判斷）。
  *
  * 兩台同時寫（部署交接那幾分鐘，#574）：試算表沒有「是這一版才寫」的原子寫入，比版本、寫那一列是兩個請求，所以 A 比完版本、
- * B 寫了一份、A 再寫，B 那一份就被蓋掉、兩邊都收到成功。寫資料（有比版本的那種）之後等一下（LIVE_STATE_SETTLE_MS，至少是這次
- * 寫入花的時間的兩倍）再讀一次版本：不是自己寫的那一版 → 回 conflict（被蓋掉的那一台照原本的「重讀、合併、再寫」把自己那一份補回去；
- * 別台照著這一版正常接著寫的，多合併一次也一樣）。假設：在路上的寫入，等的這段時間裡一定已經寫進去（試算表的寫入通常 1–2 秒）。
- * 分頁、欄位、加密都沒變（舊的存檔照讀）。清空（null）、不比版本的寫入（關機存房間）不等：被蓋掉也不會丟掉自己的東西。
+ * B 寫了一份、A 再寫，B 那一份就被蓋掉、兩邊都收到成功。所以：
+ *   - 版本那一格記這一版和它前面幾版（`新:前一版:再前一版…`，最多 LINEAGE 個；比版本照舊整格比，舊的單一版本也照讀）；
+ *   - 寫資料（有比版本的那種）之後等一下（LIVE_STATE_SETTLE_MS，至少是這次寫入花的時間的兩倍，最多 LIVE_STATE_SETTLE_MAX_MS）
+ *     再讀一次版本：自己這一版不在那一串裡 → 被沒看到它的人蓋掉了 → 回 conflict，照原本的「重讀、合併、再寫」把自己那一份補回去；
+ *     別台照著這一版正常接著寫的（自己這一版在那一串裡）照樣算成功，兩台輪流寫不會互相判衝突。
+ * 假設：在路上的寫入，等的這段時間裡一定已經寫進去（試算表的寫入通常 1–2 秒）。分頁、欄位、加密都沒變。
+ * 清空（null）、不比版本的寫入（關機存房間）不等：被蓋掉也不會丟掉自己的東西。
  *
  * 環境變數（都不用設）：
  *   LIVE_STATE_SHEET_ID   要寫哪一份試算表；預設 PRACTICE_REPORT_SHEET_ID（沒設就是練習回報那份）；off＝不存（照舊只在記憶體）
@@ -34,8 +37,11 @@ const DATA_COLUMNS = COLUMNS - 4;
 /** 一個用途最多存多少字（加密、base64 之後）。 */
 export const LIVE_STATE_MAX_CHARS = CHUNK_CHARS * DATA_COLUMNS;
 
-/** 寫完多久再讀一次版本（#574）。 */
+/** 寫完多久再讀一次版本（#574）；最多等多久（關機只有 25 秒）。 */
 export const LIVE_STATE_SETTLE_MS = 5_000;
+export const LIVE_STATE_SETTLE_MAX_MS = 8_000;
+/** 版本那一格最多記幾版（這一版＋前面的）。 */
+const LINEAGE = 8;
 
 export type LiveSlot = 'rooms' | 'sim' | 'dailyWeb';
 const SLOT_ROW: Record<LiveSlot, number> = { rooms: 2, sim: 3, dailyWeb: 4 };
@@ -181,12 +187,13 @@ export class LiveStateStore {
     const res = await this.serial(() => this.writeOnce(slot, json, expectVersion));
     if (!res.ok || expectVersion === undefined || res.version === null) return res.ok ? { ok: true, version: res.version } : res;
     // 等的時候不佔著佇列（房間、別的用途照樣讀寫）。
-    await this.sleep(Math.max(this.settleMs, 2 * res.tookMs));
+    await this.sleep(Math.min(LIVE_STATE_SETTLE_MAX_MS, Math.max(this.settleMs, 2 * res.tookMs)));
     const now = await this.serial(() => this.readVersion(slot));
-    return now === res.version ? { ok: true, version: res.version } : { ok: false, conflict: true };
+    const kept = now !== null && now.split(':').includes(res.id);
+    return kept ? { ok: true, version: res.version } : { ok: false, conflict: true };
   }
 
-  private async writeOnce(slot: LiveSlot, json: unknown, expectVersion: string | null | undefined): Promise<{ ok: true; version: string | null; tookMs: number } | { ok: false; conflict: boolean }> {
+  private async writeOnce(slot: LiveSlot, json: unknown, expectVersion: string | null | undefined): Promise<{ ok: true; version: string | null; id: string; tookMs: number } | { ok: false; conflict: boolean }> {
     if (expectVersion !== undefined) {
       const current = await this.readVersion(slot);
       if (current !== expectVersion) return { ok: false, conflict: true } as const;
@@ -195,12 +202,14 @@ export class LiveStateStore {
     }
     const row: CellValue[] = new Array<CellValue>(COLUMNS).fill('');
     let version: string | null = null;
+    const id = randomBytes(6).toString('hex');
     if (json !== null) {
       const text = sealJson(json, this.key);
       if (text.length > LIVE_STATE_MAX_CHARS) return { ok: false, conflict: false } as const;
       const chunks: string[] = [];
       for (let i = 0; i < text.length; i += CHUNK_CHARS) chunks.push(text.slice(i, i + CHUNK_CHARS));
-      version = randomBytes(6).toString('hex');
+      // 這一版接在哪一版後面（比過的那一版）：別台寫完等著確認時看得出來它那一版還在不在。
+      version = [id, ...(expectVersion ? expectVersion.split(':') : [])].slice(0, LINEAGE).join(':');
       row[0] = slot;
       row[1] = version;
       row[2] = formatTaipeiTime(this.now());
@@ -212,7 +221,7 @@ export class LiveStateStore {
     const r = SLOT_ROW[slot];
     const started = Date.now();
     await this.sheets.updateValues(a1Range(this.tab, `A${r}:${LAST_COLUMN}${r}`), [row]);
-    return { ok: true, version, tookMs: Date.now() - started } as const;
+    return { ok: true, version, id, tookMs: Date.now() - started } as const;
   }
 }
 

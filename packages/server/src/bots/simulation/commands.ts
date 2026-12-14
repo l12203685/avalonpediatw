@@ -147,12 +147,12 @@ export interface BranchPick {
 
 /**
  * /派 連湖寫錯的一組（#574）：`湖3`（沒寫成功／一張／兩張）、`成功湖`（沒寫座位，`成功湖 1張湖2` 的 1 是下一組的）、
- * `一張湖11`（沒有這個座位）。`seat` 是打的字（回覆照打的寫）。
+ * `一張湖11`、`湖11`（沒有這個座位）。`seat` 是打的字（回覆照打的寫）。
  */
 export type BranchSlip =
   | { kind: 'noResult'; seat: string }
   | { kind: 'noSeat'; fails: BranchFails }
-  | { kind: 'badSeat'; fails: BranchFails; seat: string };
+  | { kind: 'badSeat'; fails?: BranchFails; seat: string };
 
 /** 分支字 → 幾張失敗：成功、全藍、藍、沒失敗、0張；1張、一張、一失敗、1失敗；2張、兩張失敗…；看不懂 null。 */
 export function parseBranchWord(raw: string): BranchFails | null {
@@ -170,18 +170,21 @@ export function parseBranchWord(raw: string): BranchFails | null {
  */
 const BRANCH_WORD_SRC = '(成功|全成功|全藍|全蓝|藍|蓝|沒有?失敗|没有?失败|無失敗|无失败|零失敗|零失败|[0-2一二兩两]\\s*(?:張|张)\\s*(?:失敗|失败|敗|败)?|[0-2一二兩两]\\s*(?:失敗|失败|敗|败))';
 const CARD_SRC = '(?:張|张|失敗|失败|敗|败)';
-const BRANCH_PAIR_RE = new RegExp(`^\\s*${BRANCH_WORD_SRC}\\s*[：:=]?\\s*湖?\\s*(10|[3-9]|[0-2](?!${CARD_SRC}))\\s*[家號号]?(?![0-9](?!\\s*${CARD_SRC}))\\s*[,，、;；/]?`, 'u');
+/** 座位後面接的是下一組的分支字（`1張`；空一格的 `1 張湖2` 要後面真的接「湖」才算，`成功湖2 張三可疑` 的 2 是座位）。 */
+const NEXT_WORD_SRC = `(?:${CARD_SRC}|\\s+(?:(?:張|张)\\s*(?:失敗|失败|敗|败)?|(?:失敗|失败|敗|败))\\s*[：:=]?\\s*湖)`;
+const BRANCH_PAIR_RE = new RegExp(`^\\s*${BRANCH_WORD_SRC}\\s*[：:=]?\\s*湖?\\s*(10|[3-9]|[0-2](?!${NEXT_WORD_SRC}))\\s*[家號号]?(?![0-9](?!\\s*${CARD_SRC}))\\s*[,，、;；/]?`, 'u');
 /** /派 連湖用的：一定要寫「湖」（`/派 2890 沒失敗 3家好` 的「沒失敗 3」是為什麼，不是湖）。 */
 const BRANCH_PAIR_LAKE_RE = new RegExp(BRANCH_PAIR_RE.source.replace('湖?', '湖'), BRANCH_PAIR_RE.flags);
 /** /派 連湖寫錯的一組（#574）：`湖3`（沒寫結果）。 */
-const SLIP_NO_RESULT_RE = new RegExp(`^\\s*湖\\s*([0-9]+)(?![0-9]|${CARD_SRC})\\s*[家號号]?\\s*[,，、;；/]?`, 'u');
+const SLIP_NO_RESULT_RE = new RegExp(`^\\s*湖\\s*([0-9]+)(?![0-9]|${NEXT_WORD_SRC})\\s*[家號号]?\\s*[,，、;；/]?`, 'u');
 /** `成功湖`（沒寫座位）、`一張湖11`（沒有這個座位）。 */
-const SLIP_WORD_RE = new RegExp(`^\\s*${BRANCH_WORD_SRC}\\s*[：:=]?\\s*湖(?:\\s*([0-9]+)(?![0-9]|${CARD_SRC})\\s*[家號号]?)?\\s*[,，、;；/]?`, 'u');
+const SLIP_WORD_RE = new RegExp(`^\\s*${BRANCH_WORD_SRC}\\s*[：:=]?\\s*湖(?:\\s*([0-9]+)(?![0-9]|${NEXT_WORD_SRC})\\s*[家號号]?)?\\s*[,，、;；/]?`, 'u');
 
 /** 開頭是寫錯的一組湖 → 哪裡錯、用掉幾個字；不是 → null。 */
 function branchSlipAt(t: string): { slip: BranchSlip; length: number } | null {
   const bare = SLIP_NO_RESULT_RE.exec(t);
-  if (bare) return { slip: { kind: 'noResult', seat: bare[1] }, length: bare[0].length };
+  // 沒寫結果、座位也不對（`湖11`）：先講座位不對。
+  if (bare) return { slip: /^(?:[0-9]|10)$/u.test(bare[1]) ? { kind: 'noResult', seat: bare[1] } : { kind: 'badSeat', seat: bare[1] }, length: bare[0].length };
   const m = SLIP_WORD_RE.exec(t);
   const fails = m ? parseBranchWord(m[1]) : null;
   if (!m || fails === null) return null;

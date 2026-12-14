@@ -106,6 +106,11 @@ describe('/派 連湖寫錯一組 (#574): say what is wrong, keep the rest, neve
       kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 3 }, { fails: 2, seat: 5 }], branchSlips: [{ kind: 'badSeat', fails: 1, seat: '11' }],
     });
     expect(parseSimCommand('/派 2390 成功湖3 一張湖12')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 3 }], branchSlips: [{ kind: 'badSeat', fails: 1, seat: '12' }] });
+    // 空一格的 `1 張湖2` 也是下一組；`2 張三` 不是（後面沒有湖）。
+    expect(parseSimCommand('/派 2390 成功湖 1 張湖2')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 1, seat: 2 }], branchSlips: [{ kind: 'noSeat', fails: 0 }] });
+    expect(parseSimCommand('/派 2390 成功湖2 張三可疑')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 2 }], why: '張三可疑' });
+    // 沒寫結果、座位也不對：先講座位不對。
+    expect(parseSimCommand('/派 2390 湖11 兩張湖5')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 2, seat: 5 }], branchSlips: [{ kind: 'badSeat', seat: '11' }] });
     // 寫對的照舊。
     expect(parseSimCommand('/派 2390 成功湖31張湖2')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 3 }, { fails: 1, seat: 2 }] });
     expect(parseSimCommand('/派 2390 成功湖3 張三可疑')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 3 }], why: '張三可疑' });
@@ -131,6 +136,10 @@ describe('/派 連湖寫錯一組 (#574): say what is wrong, keep the rest, neve
     const hidden = (await say(e, '/派 1450 湖3', g)) ?? '';
     expect(hidden).toContain('（沒收：湖? 沒寫哪種結果，寫成 成功湖?／一張湖?／兩張湖?）');
     expect(hidden).not.toContain('湖3');
+    const typo = (await say(e, '/派 1450 成功湖3 一張湖03', g)) ?? '';
+    expect(typo).toContain('（沒收：一張湖?：座位不對）');
+    expect(typo).not.toContain('03');
+    expect(await say(e, '/派 1450 湖11 兩張湖5', me)).toContain('（沒收：湖11：沒有 11 家）');
     // 不是 2-5＋湖 的題目：「湖3 說好」是一句為什麼（照舊），不講湖。
     const other: SimRequest = { platform: 'line', chatId: 'U7', userId: 'U7' };
     await say(e, '/模擬 M0000 2-4', other);

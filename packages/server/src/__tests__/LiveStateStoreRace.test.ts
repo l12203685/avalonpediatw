@@ -135,6 +135,36 @@ describe('LiveStateStore: two servers writing the same row at once (#574 d)', ()
     expect(await store.read('rooms')).toBeNull();
   });
 
+  it('another server writing on top of our version while we wait is not a conflict (no ping-pong between two busy servers)', async () => {
+    const sheets = new SharedSheets();
+    const b = server(sheets);
+    const aWaiting = deferred();
+    const aRelease = deferred();
+    const a = server(sheets, async () => { aWaiting.resolve(); await aRelease.promise; });
+    const aDone = a.write('sim', { items: ['a'] }, null);
+    await Promise.race([aWaiting.promise, aDone]);
+    // B 讀到 A 這一版、照它接著寫（正常的接力），A 還在等。
+    const seen = await b.read('sim');
+    expect((await b.write('sim', { items: ['a', 'b'] }, seen?.version ?? null)).ok).toBe(true);
+    aRelease.resolve();
+    expect((await aDone).ok).toBe(true);
+    // 版本那一格記著前面幾版，最多 8 個。
+    let v = (await b.read('sim'))?.version ?? null;
+    for (let i = 0; i < 10; i++) {
+      const r = await b.write('sim', { n: i }, v);
+      v = r.ok ? r.version : null;
+    }
+    expect(v?.split(':')).toHaveLength(8);
+  });
+
+  it('the wait is capped (shutdown has 25 s)', async () => {
+    const sheets = new SharedSheets();
+    const sleeps: number[] = [];
+    const store = new LiveStateStore(sheets, KEY, { settleMs: 60_000, sleep: async (ms) => { sleeps.push(ms); } });
+    expect((await store.write('sim', { n: 1 }, null)).ok).toBe(true);
+    expect(sleeps).toEqual([8_000]);
+  });
+
   it('a stale version is still refused before writing (old behaviour)', async () => {
     const sheets = new SharedSheets();
     const store = server(sheets);
