@@ -26,7 +26,7 @@ import { readTemplateFile, type ThreadsTemplate } from '../src/bots/threads/temp
 import { dayTitles, igCaption, loadPlayerNames, planSummary, postDaily, postInstagram, prepareDaily, readPicks, readState, recordManual, savedFromState, postedFromState, findByExercise, type DailyPlan } from '../src/bots/threads/publish/daily';
 import { extraRenderers } from '../src/bots/threads/publish/extraImages';
 import { gitCheckpoint } from '../src/bots/threads/publish/stateGit';
-import { ThreadsApi, tokenProblem } from '../src/bots/threads/publish/threadsApi';
+import { ThreadsApi, cleanToken, describeTokenShape, tokenProblem } from '../src/bots/threads/publish/threadsApi';
 import { InstagramApi } from '../src/bots/threads/publish/instagramApi';
 import { verifyTokens } from '../src/bots/threads/publish/verifyTokens';
 
@@ -294,8 +294,13 @@ async function main(): Promise<number> {
       ig,
       igSet,
       igError,
-      // API 的錯誤訊息已經遮掉權杖；輸出前再用兩把權杖各遮一次（紀錄是公開的）。
-      secrets: [process.env.THREADS_ACCESS_TOKEN ?? '', process.env.INSTAGRAM_ACCESS_TOKEN ?? ''],
+      // 權杖的形狀（長度、種類前綴、有沒有空白或引號），不含權杖本身：用來分辨「貼錯／多了換行」還是「權杖真的失效」。
+      shapes: [
+        ...(process.env.THREADS_ACCESS_TOKEN ? [describeTokenShape('Threads', process.env.THREADS_ACCESS_TOKEN)] : []),
+        ...(igSet ? [describeTokenShape('Instagram', process.env.INSTAGRAM_ACCESS_TOKEN ?? '')] : []),
+      ],
+      // API 的錯誤訊息已經遮掉權杖；輸出前再用兩把權杖（原樣與整理過的）各遮一次（紀錄是公開的）。
+      secrets: [process.env.THREADS_ACCESS_TOKEN ?? '', process.env.INSTAGRAM_ACCESS_TOKEN ?? ''].flatMap((t) => [t, cleanToken(t)]),
     });
     for (const line of r.lines) say(line);
     if (!r.ok) console.log('::error::Threads／IG 權杖檢查沒通過，原因見摘要');

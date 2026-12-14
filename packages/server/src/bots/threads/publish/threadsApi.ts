@@ -94,12 +94,61 @@ export function redact(text: string, token: string): string {
   return out;
 }
 
+/**
+ * secrets 貼上時常多出來的東西：前後空白、換行、引號、`Bearer ` 前綴。權杖本身不會有空白或引號，
+ * 全部去掉再用（多一個換行，Meta 就回「Cannot parse access token」）。
+ */
+export function cleanToken(raw: string): string {
+  let t = raw.trim();
+  for (let i = 0; i < 3; i++) {
+    const before = t;
+    t = t.replace(/^bearer\s+/i, '').replace(/^["'`]+|["'`]+$/g, '').trim();
+    if (t === before) break;
+  }
+  return t.replace(/\s+/g, '');
+}
+
+/** 認得的權杖開頭（固定的種類前綴）；只印這些常數，不印權杖的任何其他字元。 */
+const TOKEN_PREFIXES: readonly { prefix: string; kind: string }[] = [
+  { prefix: 'THAA', kind: 'Threads 使用者權杖' },
+  { prefix: 'TH|', kind: 'Threads 應用程式權杖' },
+  { prefix: 'IGAA', kind: 'Instagram 登入權杖' },
+  { prefix: 'IGQV', kind: 'Instagram 登入權杖（舊格式）' },
+  { prefix: 'EAA', kind: 'Facebook 登入權杖（graph.instagram.com／graph.threads.net 不收）' },
+];
+
+/**
+ * 權杖的「形狀」（給公開的 CI 紀錄看）：長度、認得的種類前綴（THAA／IGAA／EAA…）、有沒有空白／換行、引號、Bearer。
+ * 不印權杖本身；認不得的開頭一個字都不印（萬一貼成別的密鑰也不洩漏）。
+ */
+export function describeTokenShape(label: string, raw: string): string {
+  const clean = cleanToken(raw);
+  const known = TOKEN_PREFIXES.find((p) => clean.startsWith(p.prefix));
+  const ws = /\s/.test(raw);
+  const quotesLeft = /["'`]/.test(clean);
+  const quotesStripped = !quotesLeft && /["'`]/.test(raw);
+  const bearer = /^(?:\s|["'`])*bearer\s+\S/i.test(raw);
+  const parts = [
+    `長度 ${raw.length}${clean.length !== raw.length ? `（整理後 ${clean.length}）` : ''}`,
+    clean.length === 0 ? '整理後是空的' : known ? `開頭 ${known.prefix}（${known.kind}）` : '不是認得的權杖開頭（不印）',
+    ws ? '有空白或換行（已自動去掉）' : '沒有空白或換行',
+    quotesLeft ? '中間有引號（去不掉，權杖貼錯了）' : quotesStripped ? '前後有引號（已自動去掉）' : '沒有引號',
+    ...(bearer ? ['有 Bearer 前綴（已自動去掉）'] : []),
+  ];
+  return `- ${label} 權杖形狀：${parts.join('、')}`;
+}
+
 export class ThreadsApi {
   private readonly fetchImpl: FetchLike;
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly backoff: readonly number[];
+  /** 整理過的權杖（去掉空白、換行、引號、Bearer）。 */
+  private readonly token: string;
+  /** 上一次 debug_token 失敗的原因（已遮掉權杖）；成功＝null。 */
+  tokenInfoError: string | null = null;
 
   constructor(private readonly opts: ThreadsApiOptions) {
+    this.token = cleanToken(opts.token);
     this.fetchImpl = opts.fetch ?? (globalThis.fetch as unknown as FetchLike);
     this.sleep = opts.sleep ?? defaultSleep;
     this.backoff = opts.backoff ?? [2000, 4000, 8000, 16000];
@@ -108,7 +157,7 @@ export class ThreadsApi {
   private url(path: string, params: Record<string, string | undefined>): string {
     const q = new URLSearchParams();
     for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') q.set(k, v);
-    q.set('access_token', this.opts.token);
+    q.set('access_token', this.token);
     return `${THREADS_GRAPH}${path}?${q.toString()}`;
   }
 
@@ -123,11 +172,11 @@ export class ThreadsApi {
         const body = await res.text();
         if (res.ok) return (body ? JSON.parse(body) : {}) as T;
         const transient = res.status === 429 || res.status >= 500;
-        last = new ThreadsApiError(`${method} ${path} → HTTP ${res.status}: ${redact(body, this.opts.token).slice(0, 300)}`, res.status, transient);
+        last = new ThreadsApiError(`${method} ${path} → HTTP ${res.status}: ${redact(body, this.token).slice(0, 300)}`, res.status, transient);
         if (!transient) throw last;
       } catch (err) {
         if (err instanceof ThreadsApiError && !err.transient) throw err;
-        last = err instanceof ThreadsApiError ? err : new ThreadsApiError(`${method} ${path}: ${redact(String((err as Error).message ?? err), this.opts.token)}`, 0, true);
+        last = err instanceof ThreadsApiError ? err : new ThreadsApiError(`${method} ${path}: ${redact(String((err as Error).message ?? err), this.token)}`, 0, true);
       }
     }
     throw last ?? new ThreadsApiError(`${method} ${path} failed`, 0, true);
@@ -146,11 +195,13 @@ export class ThreadsApi {
   async tokenInfo(): Promise<TokenInfo | null> {
     try {
       const r = await this.call<{ data?: { is_valid?: boolean; scopes?: string[]; expires_at?: number } }>('GET', this.v('/debug_token'), {
-        input_token: this.opts.token,
+        input_token: this.token,
       });
+      this.tokenInfoError = null;
       const d = r.data ?? {};
       return { valid: d.is_valid !== false, scopes: d.scopes ?? [], expiresAt: d.expires_at ?? 0 };
-    } catch {
+    } catch (err) {
+      this.tokenInfoError = redact(err instanceof Error ? err.message : String(err), this.token);
       return null;
     }
   }
