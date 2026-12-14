@@ -177,16 +177,19 @@ describe('首頁兩塊：一起玩阿瓦隆、一起做AI研究（站長 2026-12
     const play = src('components', 'start', 'PlayBlock.tsx');
     expect(play).not.toContain('start-practice');
     expect(play).not.toContain("t('practiceTitle')");
-    // 我的騎士在最上面；跟AI練習排在 AI騎士團、AI 擂台那一排的最前面（整排寬）
+    // 我的騎士在最上面；跟AI練習排在 AI騎士團、AI 擂台那一排的最前面（站長 2026-12-14：三張並排、一樣大）
     const c = src('components', 'start', 'ContributeBlock.tsx');
     const at = (needle: string): number => {
       const i = c.indexOf(needle);
       expect(i).toBeGreaterThan(-1);
       return i;
     };
-    const order = ['<MyKnightEntry />', 'id="join-prompt"', 'data-testid="start-knight-links"', "goSitePage('practice')", 'data-testid="start-practice"', 'KNIGHT_LINKS.map('].map(at);
+    const order = ['<MyKnightEntry />', 'id="join-prompt"', 'data-testid="start-help"', 'data-testid="start-knight-links"', "goSitePage('practice')", 'data-testid="start-practice"', 'KNIGHT_LINKS.map('].map(at);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(c.slice(at('data-testid="start-practice"'), at('KNIGHT_LINKS.map('))).toContain('sm:col-span-2');
+    expect(c).not.toContain('col-span-2');
+    expect(c).toContain('<div className={ROW3} data-testid="start-knight-links">');
+    // 跟AI練習留天藍色（主要入口）
+    expect(c.slice(at('data-testid="start-practice"'), at('KNIGHT_LINKS.map('))).toContain('!border-sky-500/60');
     const i18n = src('i18n', 'start.ts');
     expect(i18n).toContain("practiceTitle: '跟AI練習'");
     expect(i18n).toContain("practiceBody: '你對上AI，隨時開局，不用登入'");
@@ -224,6 +227,32 @@ describe('首頁兩塊：一起玩阿瓦隆、一起做AI研究（站長 2026-12
     expect(live).toContain('<RecordSheet ');
     const i18n = src('i18n', 'start.ts');
     for (const gone of ['dailyCta', 'liveWebNote', 'liveWhere', 'tqAnswer']) expect(i18n).not.toContain(gone);
+  });
+
+  it('一起做AI研究的排法（站長 2026-12-14：「三個步驟 右邊放 可以幫什麼忙 / 剩下的 跟AI練習 AI騎士團 AI擂台 並排」）', () => {
+    const c = src('components', 'start', 'ContributeBlock.tsx');
+    const at = (needle: string): number => {
+      const i = c.indexOf(needle);
+      expect(i).toBeGreaterThan(-1);
+      return i;
+    };
+    // 我的騎士 →［三個步驟｜可以幫什麼忙］→［跟AI練習｜AI騎士團｜AI 擂台］→［等人領的任務｜最近大家做了什麼］→ 其他參與方式
+    const order = ['<MyKnightEntry />', 'data-testid="start-steps-row"', 'id="join-prompt"', 'data-testid="start-help"', 'data-testid="start-knight-links"',
+      'data-testid="start-activity-row"', '<TasksCard />', '<RecentCard />', "t('moreWays')"].map(at);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    // 可以幫什麼忙跟三個步驟在同一排（三個步驟那張結束後、下一排開始前）
+    expect(c.slice(at('data-testid="start-steps-row"'), at('data-testid="start-knight-links"'))).toContain("t('helpTitle')");
+    expect(c).toContain('<div className={ROW2} data-testid="start-steps-row">');
+    // 只在夠寬時並排：手機、lg（這塊只佔首頁一半）上下排
+    expect(c).toContain("const ROW2 = 'grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2';");
+    expect(c).toContain("const ROW3 = 'grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3';");
+    // 任務｜近況：只剩一張就整排寬、兩張都沒有就整排藏起來
+    expect(c).toContain('<div className={`${ROW2} empty:hidden [&>*:only-child]:col-span-full`} data-testid="start-activity-row">');
+    // 手機好按：任務、近況每一條（標題連同摘要／誰什麼時候）是至少 44px 高的整條連結；github.com/signup、看全部任務、其他參與方式的兩個連結也是 44px
+    expect(c).toContain('className="group flex min-h-[44px] flex-col justify-center py-1 sm:block sm:min-h-0 sm:py-0"');
+    expect(c).toContain('className="group flex min-h-[44px] items-center py-1 sm:block sm:min-h-0 sm:py-0"');
+    expect(c.split('inline-flex min-h-[44px] items-center').length - 1).toBe(4);
+    expect(c).toContain('className="inline-flex min-h-[44px] items-center text-indigo-300 underline sm:inline sm:min-h-0">github.com/signup</a>');
   });
 
   it('一起做AI研究：三步驟＋那段話之外，有 AI騎士團、AI 擂台的入口', () => {
