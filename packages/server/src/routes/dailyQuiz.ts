@@ -47,6 +47,8 @@ export interface ThreadsQuizYesterday {
 export interface ThreadsQuiz {
   today: ThreadsQuizToday | null;
   yesterday: ThreadsQuizYesterday | null;
+  /** 今天那一題還在讀、或這次讀不到（不是「今天沒有題目」）：網站寫「讀取中」，回應不快取。 */
+  pending: boolean;
 }
 
 /** 等 Threads 那一題最多多久（讀不完就先回 null，背景繼續讀，下一次就有）。 */
@@ -56,6 +58,7 @@ export function threadsQuizOf(today: DailyQuestionLoad, yesterday: YesterdayLoad
   const q = today.kind === 'found' ? today.question : null;
   const a = yesterday.kind === 'found' ? yesterday.answer : null;
   return {
+    pending: today.kind === 'loading' || today.kind === 'unavailable',
     today: q ? {
       date: q.date,
       question: q.question,
@@ -77,7 +80,11 @@ export function threadsQuizOf(today: DailyQuestionLoad, yesterday: YesterdayLoad
 }
 
 async function loadThreadsQuizDefault(): Promise<ThreadsQuiz> {
-  const [today, yesterday] = await Promise.all([loadDailyQuestion({}, THREADS_WAIT_MS), loadYesterdayAnswer({}, THREADS_WAIT_MS)]);
+  // 兩個分開接：昨天的答案出錯不影響今天的題目。
+  const [today, yesterday] = await Promise.all([
+    loadDailyQuestion({}, THREADS_WAIT_MS).catch((): DailyQuestionLoad => ({ kind: 'unavailable' })),
+    loadYesterdayAnswer({}, THREADS_WAIT_MS).catch((): YesterdayLoad => ({ kind: 'unavailable' })),
+  ]);
   return threadsQuizOf(today, yesterday);
 }
 
@@ -98,9 +105,10 @@ router.get('/', readLimit, async (_req: Request, res: Response) => {
       SIM_CONFIG.commandsEnabled
         ? getSimEngine().dailyQuizBoard(cfg)
         : Promise.resolve(assembleBoard({ cfg: { ...cfg, enabled: false }, now: Date.now(), restoring: false, open: [], revealed: [] })),
-      loadThreadsQuiz().catch((): ThreadsQuiz => ({ today: null, yesterday: null })),
+      loadThreadsQuiz().catch((): ThreadsQuiz => ({ today: null, yesterday: null, pending: true })),
     ]);
-    res.setHeader('Cache-Control', 'public, max-age=30');
+    // Threads 那一題還在讀／讀不到：不快取，下一次就拿得到。
+    res.setHeader('Cache-Control', threads.pending ? 'no-store' : 'public, max-age=30');
     res.json({ ok: true, ...board, threads });
   } catch {
     console.error('[daily-quiz] unexpected error');

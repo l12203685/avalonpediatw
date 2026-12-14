@@ -135,13 +135,13 @@ function ThreadsCard({ tq }: { tq: ThreadsQuiz }): JSX.Element {
           </div>
           <p className="text-zinc-400"><code className="break-all">{t('tqAnswer', { id: q.exerciseId })}</code></p>
         </article>
-      ) : <p className="text-sm text-zinc-300" data-testid="daily-quiz-threads-none">{t('tqNone')}</p>}
+      ) : <p className="text-sm text-zinc-300" data-testid="daily-quiz-threads-none">{t(tq.pending ? 'liveLoading' : 'tqNone')}</p>}
       {y && (
         <details className="rounded-lg border border-zinc-700 bg-zinc-950/60 p-3 text-xs leading-relaxed text-zinc-300">
           <summary className="cursor-pointer font-bold text-zinc-100">{t('tqYesterday', { date: y.date })}</summary>
           <p className="mt-1.5 font-semibold text-zinc-100">{y.question}</p>
           <p>{t('tqYou', { seat: y.seatLabel, role: y.roleLabel, id: y.exerciseId })}</p>
-          {y.lines.map((line) => <p key={line} className="break-words">{line}</p>)}
+          {y.lines.map((line, i) => <p key={`${i}-${line}`} className="break-words">{line}</p>)}
         </details>
       )}
     </div>

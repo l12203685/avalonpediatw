@@ -82,6 +82,8 @@ export interface ThreadsQuizYesterday {
 export interface ThreadsQuiz {
   today: ThreadsQuizToday | null;
   yesterday: ThreadsQuizYesterday | null;
+  /** 今天那一題還在讀／讀不到（不是今天沒有）。 */
+  pending: boolean;
 }
 
 const isStr = (v: unknown): v is string => typeof v === 'string';
@@ -141,6 +143,7 @@ function parseThreads(raw: unknown): ThreadsQuiz {
   const base = (r: Record<string, unknown> | null | undefined): r is Record<string, unknown> =>
     !!r && isStr(r.date) && isStr(r.exerciseId) && isStr(r.seatLabel) && isStr(r.roleLabel);
   return {
+    pending: d.pending === true,
     today: base(t)
       ? { date: t.date as string, question: isStr(t.question) ? t.question : null, exerciseId: t.exerciseId as string, seatLabel: t.seatLabel as string,
         roleLabel: t.roleLabel as string, recordUrl: httpUrl(t.recordUrl), threadsUrl: httpUrl(t.threadsUrl) }
