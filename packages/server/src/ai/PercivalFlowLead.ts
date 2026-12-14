@@ -427,7 +427,9 @@ export function percivalFlowPick(
     if (team.some((id) => barred.has(id))) return false;
     return ironTeamBreach(obs, [...team], view).length === 0;
   };
-  const legal = (team: readonly string[]): boolean => legal0(team) && !rbrHit(team);
+  // 擋掉的隊裡有照讀法一定成功的、能派的隊裡卻沒有：不擋（Gemini 審查 #601 第 2 輪：【經驗】不蓋過【邏輯】）。在列舉完才決定。
+  let rbrLifted = false;
+  const legal = (team: readonly string[]): boolean => legal0(team) && (rbrLifted || !rbrHit(team));
   const commonSet = new Set(commonGood);
   const evaluate = (team: readonly string[]): PercivalScored => {
     let mask = 0;
@@ -473,6 +475,12 @@ export function percivalFlowPick(
     for (let k = start; k <= others.length - (size - cur.length); k++) walk(k + 1, [...cur, others[k]]);
   };
   walk(0, [me]);
+  const SURE = 1 - 1e-9;
+  if (rbrScored.some((s) => s.whole >= SURE) && !scored.some((s) => s.whole >= SURE)) {
+    rbrLifted = true;
+    scored.push(...rbrScored);
+    rbrScored.length = 0;
+  }
   const finite = scored.filter((s) => Number.isFinite(s.score));
   if (finite.length === 0) return null;
   const better = percivalFlowBetter(obs);
@@ -730,9 +738,9 @@ export function percivalFlowPlain(obs: PlayerObservation, p: PercivalFlowPick): 
   // 比分（wiki-207）：紅方兩勝 = 這局開紅就輸、梅林藏得再好也沒有用（只看開不開藍）；1:2 另外是不讓兩個紅方同車、可以容許一個不確定的人。
   // 紅藍紅不整隊照派第 2 局的隊（真的改了決定才說）。
   const keyTxt = '紅方已經兩勝，這局開紅就輸、梅林藏得再好也沒有用，所以只求這局開藍（〈聽牌與決勝局〉）';
-  const cellTxt = w.cell === 'redKey4' && w.onlyWin
+  const cellTxt = w.cell === 'redKey4' && w.keyRound
     ? `${keyTxt}；第 4 局要兩張失敗才失敗，重點是不讓兩個紅方同車，可以容許一個不確定的人`
-    : w.cell === 'redKey3' && w.onlyWin
+    : w.cell === 'redKey3' && w.keyRound
       ? `${keyTxt}；第 3 局一張失敗就失敗，組合裡一個壞人都不能有`
       : '';
   const rbrTxt = p.rbrBlocked

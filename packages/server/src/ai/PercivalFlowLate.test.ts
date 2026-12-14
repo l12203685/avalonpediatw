@@ -234,6 +234,22 @@ describe('review #601 (Gemini): the forced mission of a red-two-wins round, and 
     expect(['P1', 'P2', 'P3', 'P5'].every((id) => p.team.includes(id))).toBe(true);
     expect(bayesTeamRedsBelow(o, p.team, 2, bayesOptionsOf(T()))).toBeCloseTo(1, 9);
   });
+
+  it('red-blue-red where only a team holding the whole R2 team is sure to pass (round 2): the R2 team is not blocked', () => {
+    // 第 1 局 6、7、8 兩張失敗；第 2 局 1、2、3、5 成功；第 3 局 6、7、8、5 兩張失敗 → 6、7、8 至少兩紅、9、0（拇指）一紅，
+    // 1、2、3、4、5 最多一個紅：照派一定成功（第 4 局要兩張失敗，【邏輯】）。第 2 局的隊可能藏一個紅，但別的隊都可能兩紅同車。
+    const qh = [
+      { round: 1, team: ['P6', 'P7', 'P8'], result: 'fail', failCount: 2 },
+      { round: 2, team: ['P1', 'P2', 'P3', 'P5'], result: 'success', failCount: 0 },
+      { round: 3, team: ['P6', 'P7', 'P8', 'P5'], result: 'fail', failCount: 2 },
+    ];
+    const vh = qh.map((q) => ({ ...v(q.round, 5, 'P6', q.team, true), votes: {} }));
+    const o = obsQ(RBR, 'P5', ['P9', 'P10'], { questHistory: qh, voteHistory: vh } as unknown as Partial<PlayerObservation>);
+    const p = percivalFlowPick(T(), o)!;
+    expect(p.rbrBlocked).toBeNull();
+    expect(sorted(p.team)).toEqual(sorted(['P1', 'P2', 'P3', 'P4', 'P5']));
+    expect(bayesTeamRedsBelow(o, p.team, 2, bayesOptionsOf(T()))).toBeCloseTo(1, 9);
+  });
 });
 
 describe('R4 2:1 (blue two wins): not this path (wiki-207 二 hiding Merlin first; the loyal leader keeps it too)', () => {
