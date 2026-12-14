@@ -31,7 +31,8 @@ export default function MyKnightEntry(): JSX.Element | null {
       try {
         me = await fetchMyKnight(token);
       } catch {
-        return; // 讀不到：不畫
+        if (alive) setLoaded(null); // 讀不到：不畫（也不留上一次的結果）
+        return;
       }
       if (!alive) return;
       setLoaded({ account, view: myKnightEntryView(me, null) }); // 先畫名字，看完狀態讀到再補數字
@@ -39,7 +40,8 @@ export default function MyKnightEntry(): JSX.Element | null {
       const self = await fetchMyKnightSelfStatus(token).catch(() => null);
       if (alive) setLoaded({ account, view: myKnightEntryView(me, self) });
     })();
-    return (): void => { alive = false; };
+    // 帳號換了／登出：丟掉這個帳號讀到的結果，同一個帳號再登入時重新讀，不會先閃舊的
+    return (): void => { alive = false; setLoaded(null); };
   }, [account]);
 
   const view: MyKnightEntryView = loaded && account && loaded.account === account ? loaded.view : { kind: 'hidden' };
