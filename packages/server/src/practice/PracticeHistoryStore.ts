@@ -28,7 +28,7 @@ import { DEFAULT_PRACTICE_REPORT_SHEET_ID, formatTaipeiTime } from './PracticeRe
 import type { PracticeExploitState, PracticeSession } from './PracticeSessions';
 import type { PracticeDecisionKind, PracticeSeatInfo, PracticeTraceEntry } from './types';
 import type { DuoGameSummary } from './duo';
-import { myKnightFocus, type MyKnightFocus } from './myKnightFocus';
+import { myKnightFocus, type MyKnightFocus, type MyKnightScenarioPick } from './myKnightFocus';
 
 export const PRACTICE_HISTORY_TAB = '練習局紀錄';
 export const PRACTICE_HISTORY_HEADER = [
@@ -147,6 +147,8 @@ export interface MyKnightSelfInfo {
   knightId: string;
   knightName: string;
   knightSeat: number;
+  /** 這一局的 spot 與騎士角色（practice/myKnightFocus.ts；舊的局沒有 = 座位、角色隨機）。 */
+  scenario?: MyKnightScenarioPick;
   /** 根局裡改過的步：`e{entryId}`（沒有 = 預設「像我」）。 */
   reviews: Record<string, SelfReviewMark>;
   /** 玩家按「這局看完了」的時間（門檻：最新一批每一局都要有）。 */
@@ -187,7 +189,7 @@ export interface PracticeGameSummary {
     lines: number;
     unviewed: number;
     changed: number;
-    /** 先看這局的哪幾列（practice/myKnightFocus.ts；沒有 = 不是要先看的局面）。 */
+    /** 這局的 spot 與「先看這裡」的列（practice/myKnightFocus.ts；舊的局沒有）。 */
     focus?: MyKnightFocus;
   };
   /** 本人練習局對照（`ownCompare`）的摘要：對照過幾步、幾步不一樣、標了幾步。 */
@@ -381,7 +383,7 @@ export function summarizeRecord(rec: PracticeGameRecord): PracticeGameSummary {
         unviewed: myKnightUnviewedLines(rec).length,
         changed: myKnightChangedCount(rec),
         ...((): { focus?: MyKnightFocus } => {
-          const focus = myKnightFocus(rec, rec.myKnight.knightSeat);
+          const focus = myKnightFocus(rec, rec.myKnight.scenario);
           return focus ? { focus } : {};
         })(),
       },

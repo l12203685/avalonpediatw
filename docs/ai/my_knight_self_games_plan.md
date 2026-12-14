@@ -9,7 +9,7 @@
 | 項目 | 做法 | 程式 |
 |---|---|---|
 | 按鈕 | 「我的騎士」頁「我的 AI 打的局」卡片：**讓我的 AI 打 10 局**（一批固定 10 局，沒有其他選項） | `web/src/components/aiKnights/MyKnightSelfGames.tsx` |
-| 桌型 | 10 席裡 **1 席是玩家自己的 AI騎士**（`createKnightAgent`：騎士開關 → 練習層 → 網站第 2 層 → 殘差層，同正式對局），**9 席百科AI**。玩家騎士的座位與角色每局隨機；開局洗座位、發角色用 `${seed}\|setup` 的亂數，每個決定用 (seed, 座位, 局面) 的亂數 → 同一個種子、同樣的騎士開關打出同一局 | `server/src/practice/myKnightSelfPlay.ts` |
+| 桌型 | 10 席裡 **1 席是玩家自己的 AI騎士**（`createKnightAgent`：騎士開關 → 練習層 → 網站第 2 層 → 殘差層，同正式對局），**9 席百科AI**。一批 10 局 = 忠臣、派西 × 5 個 spot（2-5＋湖、1-5、兩紅後 3-5、藍紅紅／紅藍紅 第四局派票；`practice/myKnightFocus.ts`）：玩家騎士坐 spot 的隊長位、角色固定，spot 之前的派票與任務結果照 spot 帶（前面每一輪都走到 n-5），之後 AI 自己打；其他座位與角色用 `${seed}\|setup` 的亂數，每個決定用 (seed, 座位, 局面) 的亂數 → 同一個種子、同樣的騎士開關打出同一局 | `server/src/practice/myKnightSelfPlay.ts` |
 | 誰來跑 | 伺服器背景跑（非 GitHub 玩家的練習層只在伺服器）。整台一次只跑一批，其他人排隊（最多 5 人，只在記憶體） | `server/src/services/myKnightSelfGames.ts` |
 | 頻率 | **沒有冷卻時間**，改用看完門檻：最新一批 10 局每一局都按過「這局看完了」才能按下一批；一個人同時最多一批。按鈕停用時顯示還有哪幾局沒看完 | 同上 `gateOf` |
 | 限流 | 每個決定之前讓出事件迴圈；有真人在打（正式局＋練習局）時每個決定之前再等「上一段算了多久」（15–500ms，最多用一半 CPU）、每局之間等 3 秒（沒人在打 0.2 秒）。每局開打前看 RSS，超過 `MY_KNIGHT_SELF_MAX_RSS_MB`（預設跟 `SELFPLAY_MAX_RSS_MB` 一樣 380MB）就每 30 秒再看，連續 20 次（10 分鐘）還是太高就停在這一局 | 同上 |

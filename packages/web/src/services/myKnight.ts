@@ -449,11 +449,12 @@ export type SelfReviewMark =
 /** 先看這局的哪一列（伺服器 practice/myKnightFocus.ts）：派隊 = 第 round 輪第 attempt 次；湖 = 第 round 輪任務後的湖。 */
 export type MyKnightFocusSpot = { kind: 'proposal'; round: number; attempt: number } | { kind: 'lake'; round: number };
 
-/** 先看的局面：tier 1 = 2-5＋湖、2 = 兩紅後 3-5、3 = 一藍一紅後第三局紅＋第二次湖後第四輪派隊；mine = 你的 AI 在這些列有動作。 */
+/** 這局的 spot（一批 10 局 = 忠臣、派西 × 2-5＋湖、1-5、兩紅後 3-5、藍紅紅／紅藍紅 第四局）與「先看這裡」的列。 */
 export interface MyKnightFocus {
-  tier: 1 | 2 | 3;
+  scenario: string;
+  role: 'loyal' | 'percival';
+  label: string;
   spots: MyKnightFocusSpot[];
-  mine: boolean;
 }
 
 /** 玩家改的動作（座位 1–10；跟伺服器的完整動作紀錄同一種寫法）。 */

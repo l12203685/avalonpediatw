@@ -2,8 +2,9 @@
  * 「我的 AI 打 10 局」的一局（站長 2026-12-09 規格；方案文件 `docs/ai/my_knight_self_games_plan.md`）。
  *
  * 桌型：10 席裡 1 席是玩家自己的 AI騎士（`createKnightAgent`，跟正式對局一樣：騎士的開關 → 練習層 → 網站第 2 層 → 殘差層），
- * 其他 9 席都是百科AI。玩家騎士的座位與角色每局隨機（開局的洗座位、發角色用 `${seed}|setup` 的亂數），
- * 每個決定用 (seed, 座位, 局面) 的亂數（同擂台 `arena/table.ts`）：同一個種子、同樣的騎士開關 → 同一局。
+ * 其他 9 席都是百科AI。有 `scenario`（一批 10 個 spot，`practice/myKnightFocus.ts`）：玩家騎士坐 spot 的隊長位、角色固定，
+ * spot 之前的派票、任務結果照 spot 帶（下面註明「spot 之前」的三段），之後都是 AI 自己打；沒有（舊的局）= 座位與角色隨機。
+ * 其他座位、角色用 `${seed}|setup` 的亂數洗，每個決定用 (seed, 座位, 局面) 的亂數（同擂台 `arena/table.ts`）：同一個種子、同樣的騎士開關 → 同一局。
  *
  * 跟 `SelfPlayEngine.runGame` 同一套流程，差別：
  *   - 每一個決定之前呼叫 `pause()`（伺服器上讓出事件迴圈；有真人在打時慢一點），正在打的局不會卡。
@@ -36,6 +37,7 @@ import { GameEngine } from '../game/GameEngine';
 import { RoomManager } from '../game/RoomManager';
 import { hasLakeApi } from '../ai/LakePolicy';
 import { createKnightAgent, DEFAULT_KNIGHT_ID, DEFAULT_KNIGHT_NAME } from '../arena/knights';
+import { myKnightScenario, scenarioMustReject, scenarioQuest, type MyKnightScenarioPick } from './myKnightFocus';
 import {
   buildPracticeGameRecord,
   MY_KNIGHT_SELF_SOURCE,
@@ -84,6 +86,8 @@ export interface MyKnightSelfGameArgs {
   now?: () => number;
   /** 樹狀 if 世界線的分支（沒給 = 根局）。 */
   script?: MyKnightScript;
+  /** 這一局的 spot 與騎士角色（沒給 = 座位、角色隨機，spot 之前也不帶）。 */
+  scenario?: MyKnightScenarioPick;
 }
 
 type NewEntry = Omit<PracticeTraceEntry, 'id' | 'at'>;
@@ -199,8 +203,13 @@ export async function playMyKnightSelfGame(args: MyKnightSelfGameArgs): Promise<
     room.players[id] = { id, name: id, role: null, team: null, status: 'active', isBot: true, createdAt: startedAt };
   }
   const engine = new GameEngine(room);
-  // 只為了不印每個事件（沒有指定座位、角色、順序 → 洗座位、發角色照常隨機）。
-  engine.configurePractice({ playerId: ids[0], quietEventLog: true });
+  const sc = args.scenario ? myKnightScenario(args.scenario.id) : null;
+  // 不印每個事件；有 spot 時玩家騎士坐 spot 的隊長位、角色固定（其他座位、角色照常隨機）。
+  engine.configurePractice({
+    playerId: ids[0],
+    quietEventLog: true,
+    ...(sc && args.scenario ? { seatIndex: sc.knightSeat - 1, role: args.scenario.role } : {}),
+  });
   const original = Math.random;
   Math.random = seededRandom(`${args.seed}|setup`);
   try {
@@ -219,6 +228,14 @@ export async function playMyKnightSelfGame(args: MyKnightSelfGameArgs): Promise<
   const knightId = MY_KNIGHT_AGENT_ID;
   const knightRole = roleMap.get(knightId) as Role;
   const knightTeam = teamMap.get(knightId) ?? 'good';
+  if (sc && args.scenario && (knightRole !== args.scenario.role || Object.keys(room.players).indexOf(knightId) + 1 !== sc.knightSeat)) {
+    throw new Error('my-knight scenario setup failed');
+  }
+  // 只帶根局：分支（if 世界線）分歧點之前照父線紀錄走（已經帶過了），分歧點之後讓 AI 自己打，不再帶。
+  const steer = args.script ? null : sc;
+  const isEvil = (pid: string): boolean => teamMap.get(pid) === 'evil';
+  /** 這一輪第幾次派隊（還沒記進派票紀錄的這一次）。 */
+  const attemptNow = (): number => room.voteHistory.filter((v) => v.round === room.currentRound).length + 1;
   const voteHistory: VoteRecord[] = [];
   const questHistory: QuestRecord[] = [];
   const observe = (pid: string, phase?: PlayerObservation['gamePhase']): PlayerObservation => {
@@ -249,11 +266,6 @@ export async function playMyKnightSelfGame(args: MyKnightSelfGameArgs): Promise<
   // 隊伍照隊長選的順序記（不排序）：之後每個決定的亂數種子含隊伍順序，重播要一模一樣才會打出同一局。
   const seatList = (obs: PlayerObservation, teamIds: readonly string[]): number[] => teamIds.map((id) => seatOf(obs, id));
 
-  /** 理由要重播引擎，算得久：先讓出一次再算。 */
-  const note = async (fn: () => NewEntry): Promise<PracticeTraceEntry> => {
-    await pause();
-    return record(fn());
-  };
   const decide = async <T>(pid: string, obs: PlayerObservation, extra: string, fn: () => T): Promise<T> => {
     await pause();
     decisions++;
@@ -274,13 +286,20 @@ export async function playMyKnightSelfGame(args: MyKnightSelfGameArgs): Promise<
   };
   /**
    * 玩家騎士這一步的紀錄：分歧點之前沿用父線的文字；分歧那一步寫玩家的理由；之後照常產生。
-   * 分歧點之前理由還是照算一次（產生理由會用到 AI 的推理快取，跳過的話之後的決定會跟父線不一樣）。
+   * 被 spot 帶掉的步（`steered`：不是騎士自己的決定）不記（父線紀錄裡沒有 `e` 的步也不記）。
+   * 不記的步、分歧點之前的步理由還是照算一次（產生理由會用到 AI 的推理快取，跳過的話之後的決定會跟父線不一樣）；
+   * 不記的步用 AI 自己選的動作算（`build(true)`），重播時才會跟父線算的一樣。理由要重播引擎，算得久：先讓出一次再算。
    */
-  const knightEntry = async (d: number, build: () => NewEntry): Promise<PracticeTraceEntry> => {
-    const e = await note(build);
-    if (script && d < script.fork.d) {
-      const eid = script.log[d - 1]?.e;
-      const src = script.parentEntries.find((x) => x.id === eid);
+  const knightEntry = async (d: number, steered: boolean, build: (ai: boolean) => NewEntry): Promise<PracticeTraceEntry | null> => {
+    await pause();
+    const replaying = !!script && d < script.fork.d;
+    const eid = replaying ? script!.log[d - 1]?.e : undefined;
+    const kept = replaying ? eid !== undefined : !steered;
+    const built = build(!kept);
+    if (!kept) return null;
+    const e = record(built);
+    if (replaying) {
+      const src = script!.parentEntries.find((x) => x.id === eid);
       if (src) {
         const keep = { id: e.id, at: e.at };
         for (const k of Object.keys(e) as Array<keyof PracticeTraceEntry>) delete e[k];
@@ -311,9 +330,23 @@ export async function playMyKnightSelfGame(args: MyKnightSelfGameArgs): Promise<
         if (action.type !== 'team_select') throw new Error('Expected team_select action');
         const d = decisions;
         const f = forced(d, 'team_propose', seatOf(obs, leaderId));
-        const teamIds = f ? (f.team ?? []).map((seat) => idOfSeat(obs, seat)) : action.teamIds;
+        let teamIds = f ? (f.team ?? []).map((seat) => idOfSeat(obs, seat)) : action.teamIds;
+
+        // spot 之前要紅的那一輪：會出任務的那一次（n-5）隊上沒壞人 → 換掉最後一個不是隊長的好人。
+        let steered = false;
+        if (!f && steer && scenarioQuest(steer, room.currentRound) === 'fail' && attemptNow() === 5 && !teamIds.some(isEvil)) {
+          const out = [...teamIds].reverse().find((id) => id !== leaderId) ?? teamIds[teamIds.length - 1];
+          // 換進來的壞人：先挑沒被湖宣告成壞人的。
+          const shown = new Set((room.ladyOfTheLakeHistory ?? []).filter((l) => l.declaredClaim === 'evil').map((l) => l.targetId));
+          const pool = ids.filter((id) => isEvil(id) && !teamIds.includes(id));
+          const inn = pool.find((id) => !shown.has(id)) ?? pool[0];
+          if (out && inn) {
+            teamIds = teamIds.map((id) => (id === out ? inn : id));
+            steered = true;
+          }
+        }
         const e = leaderId === knightId
-          ? await knightEntry(d, () => describeDecision(obs, { kind: 'team_propose', teamIds }, leader, knightRole, knightTeam))
+          ? await knightEntry(d, steered, (ai) => describeDecision(obs, { kind: 'team_propose', teamIds: ai ? action.teamIds : teamIds }, leader, knightRole, knightTeam))
           : null;
         actionLog.push({ d, seat: seatOf(obs, leaderId), kind: 'team_propose', team: seatList(obs, teamIds), ...(e ? { e: e.id } : {}) });
         try {
@@ -331,6 +364,7 @@ export async function playMyKnightSelfGame(args: MyKnightSelfGameArgs): Promise<
       // ── 投票 ──
       if (room.state === 'voting' && room.questTeam.length > 0) {
         const votes: Record<string, boolean> = {};
+        const cast: Array<{ pid: string; obs: PlayerObservation; agent: Agent; d: number; forced: boolean; aiVote: boolean; vote: boolean; steered: boolean }> = [];
         for (const pid of ids) {
           const agent = agents.get(pid)!;
           const obs = observe(pid, 'team_vote');
@@ -338,10 +372,25 @@ export async function playMyKnightSelfGame(args: MyKnightSelfGameArgs): Promise<
           if (action.type !== 'team_vote') throw new Error('Expected team_vote action');
           const d = decisions;
           const f = forced(d, 'team_vote', seatOf(obs, pid));
-          const vote = f ? f.vote === true : action.vote;
-          votes[pid] = vote;
-          const e = pid === knightId ? await knightEntry(d, () => describeDecision(obs, { kind: 'team_vote', vote }, agent, knightRole, knightTeam)) : null;
-          actionLog.push({ d, seat: seatOf(obs, pid), kind: 'team_vote', vote, ...(e ? { e: e.id } : {}) });
+          cast.push({ pid, obs, agent, d, forced: f !== null, aiVote: action.vote, vote: f ? f.vote === true : action.vote, steered: false });
+        }
+        // spot 之前這一次要不過：AI 投的過了 → 隊外白球改黑球（騎士最後才改），改到不過為止。
+        if (steer && scenarioMustReject(steer, room.currentRound, attemptNow())) {
+          const free = cast.filter((c) => !c.forced && c.vote && !room.questTeam.includes(c.pid));
+          let yes = cast.filter((c) => c.vote).length;
+          for (const c of [...free.filter((x) => x.pid !== knightId), ...free.filter((x) => x.pid === knightId)]) {
+            if (yes * 2 <= cast.length) break;
+            c.vote = false;
+            c.steered = true;
+            yes--;
+          }
+        }
+        for (const c of cast) {
+          votes[c.pid] = c.vote;
+          const e = c.pid === knightId
+            ? await knightEntry(c.d, c.steered, (ai) => describeDecision(c.obs, { kind: 'team_vote', vote: ai ? c.aiVote : c.vote }, c.agent, knightRole, knightTeam))
+            : null;
+          actionLog.push({ d: c.d, seat: seatOf(c.obs, c.pid), kind: 'team_vote', vote: c.vote, ...(e ? { e: e.id } : {}) });
         }
         for (const [pid, vote] of Object.entries(votes)) {
           engine.submitVote(pid, vote);
@@ -358,6 +407,9 @@ export async function playMyKnightSelfGame(args: MyKnightSelfGameArgs): Promise<
         const preRound = room.currentRound;
         const preTeam = [...room.questTeam];
         let fails = 0;
+        // spot 之前指定的任務結果：要藍 → 壞人的失敗改成功；要紅 → 前面沒人出失敗的話，隊上最後一個壞人出失敗。
+        const need = steer ? scenarioQuest(steer, preRound) : null;
+        const lastEvil = need === 'fail' ? [...team].reverse().find(isEvil) : undefined;
         for (const pid of team) {
           const agent = agents.get(pid)!;
           const obs = observe(pid, 'quest_vote');
@@ -365,9 +417,17 @@ export async function playMyKnightSelfGame(args: MyKnightSelfGameArgs): Promise<
           if (action.type !== 'quest_vote') throw new Error('Expected quest_vote action');
           const d = decisions;
           const f = forced(d, 'quest_card', seatOf(obs, pid));
-          const card: 'success' | 'fail' = f ? (f.card === 'fail' ? 'fail' : 'success') : action.vote;
+          let card: 'success' | 'fail' = f ? (f.card === 'fail' ? 'fail' : 'success') : action.vote;
           if (f && card === 'fail' && teamMap.get(pid) !== 'evil') throw new MyKnightReplayError('好人只能出成功');
-          const e = pid === knightId ? await knightEntry(d, () => describeDecision(obs, { kind: 'quest_card', card }, agent, knightRole, knightTeam)) : null;
+          let steered = false;
+          if (!f && need === 'success' && card === 'fail') {
+            card = 'success';
+            steered = true;
+          } else if (!f && need === 'fail' && pid === lastEvil && fails === 0 && card === 'success') {
+            card = 'fail';
+            steered = true;
+          }
+          const e = pid === knightId ? await knightEntry(d, steered, (ai) => describeDecision(obs, { kind: 'quest_card', card: ai ? action.vote : card }, agent, knightRole, knightTeam)) : null;
           actionLog.push({ d, seat: seatOf(obs, pid), kind: 'quest_card', card, ...(e ? { e: e.id } : {}) });
           if (card === 'fail') fails++;
           engine.submitQuestVote(pid, card);
@@ -399,8 +459,8 @@ export async function playMyKnightSelfGame(args: MyKnightSelfGameArgs): Promise<
           const fClaim = forced(dClaim, 'lake_declare', holderSeat);
           const claim = fClaim ? (fClaim.claim === 'good' || fClaim.claim === 'evil' ? fClaim.claim : null) : aiClaim;
           const mine = holderId === knightId;
-          const eTarget = mine ? await knightEntry(dTarget, () => describeDecision(obs, { kind: 'lake_target', targetId, eligible: valid }, holder, knightRole, knightTeam)) : null;
-          const eClaim = mine ? await knightEntry(dClaim, () => describeDecision(obs, { kind: 'lake_declare', targetId, claim, actual }, holder, knightRole, knightTeam)) : null;
+          const eTarget = mine ? await knightEntry(dTarget, false, () => describeDecision(obs, { kind: 'lake_target', targetId, eligible: valid }, holder, knightRole, knightTeam)) : null;
+          const eClaim = mine ? await knightEntry(dClaim, false, () => describeDecision(obs, { kind: 'lake_declare', targetId, claim, actual }, holder, knightRole, knightTeam)) : null;
           actionLog.push({ d: dTarget, seat: holderSeat, kind: 'lake_target', target: seatOf(obs, targetId), ...(eTarget ? { e: eTarget.id } : {}) });
           actionLog.push({ d: dClaim, seat: holderSeat, kind: 'lake_declare', target: seatOf(obs, targetId), claim, ...(eClaim ? { e: eClaim.id } : {}) });
           if (claim !== null) {
@@ -425,7 +485,7 @@ export async function playMyKnightSelfGame(args: MyKnightSelfGameArgs): Promise<
         const f = forced(d, 'assassinate', seatOf(obs, assassinId));
         const targetId = f ? idOfSeat(obs, f.target ?? 0) : action.targetId;
         if (f && (targetId === assassinId)) throw new MyKnightReplayError('不能刺殺自己');
-        const e = assassinId === knightId ? await knightEntry(d, () => describeDecision(obs, { kind: 'assassinate', targetId }, agent, knightRole, knightTeam)) : null;
+        const e = assassinId === knightId ? await knightEntry(d, false, () => describeDecision(obs, { kind: 'assassinate', targetId }, agent, knightRole, knightTeam)) : null;
         actionLog.push({ d, seat: seatOf(obs, assassinId), kind: 'assassinate', target: seatOf(obs, targetId), ...(e ? { e: e.id } : {}) });
         try {
           engine.submitAssassination(assassinId, targetId);
@@ -479,6 +539,7 @@ export async function playMyKnightSelfGame(args: MyKnightSelfGameArgs): Promise<
       knightId: args.knightId,
       knightName: args.knightName,
       knightSeat,
+      ...(args.scenario ? { scenario: { id: args.scenario.id, role: args.scenario.role } } : {}),
       reviews: {},
       actionLog,
       branches: [],

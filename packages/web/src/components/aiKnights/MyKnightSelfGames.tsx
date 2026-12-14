@@ -59,12 +59,13 @@ import {
 
 /**
  * 我的騎士頁：「讓我的 AI 打 10 局」（站長 2026-12-09 規格；伺服器 services/myKnightSelfGames.ts）。
- * 一批固定 10 局：1 席是你的 AI騎士、9 席百科AI，座位與角色每局隨機。你的 AI 每一步預設就是「確認沒問題（像我）」，
+ * 一批固定 10 局：1 席是你的 AI騎士、9 席百科AI；10 局 = 忠臣、派西 × 5 個 spot（2-5＋湖、1-5、兩紅後 3-5、藍紅紅／紅藍紅 第四局），
+ * 你的 AI 坐 spot 的隊長位（伺服器 practice/myKnightFocus.ts）。你的 AI 每一步預設就是「確認沒問題（像我）」，
  * 不像的按「改」→「我不會這樣（附我會怎麼做）」，還可以順便選「我會改成的動作」→ 開一條樹狀 if 世界線
  *（同一副牌、同樣的 AI，從那一步照你改的接著打完）。每局看完按一次「這局看完了」，最新一批 10 局都按過才能再打下一批。
  *
  * 版面（站長 2026-12-13：「回饋 直接 加在 文字紀錄旁邊 這樣就可以直接點開不一樣的動作來回饋 其他沒特別回饋的就視為動作相同」）：
- * 左邊局的清單（先看的局面排前面：2-5＋湖 → 兩紅後 3-5 → 一藍一紅、第三局紅、第二次湖後第四輪派隊；伺服器 practice/myKnightFocus.ts），
+ * 左邊局的清單（照 spot 排、標 spot 名），
  * 右邊（手機疊在下面）牌譜圖表＋文字牌譜。你的 AI 有動作的列，文字紀錄旁邊有小按鈕：點開看理由、按「改」。
  * 「先看這裡」的列框起來、打開時捲過去。沒改的步，按「這局看完了」時伺服器存成「像我」（implicit）。長說明在說明頁（help-knight-self-games）。
  * 打的時候每 4 秒重新讀一次進度。
@@ -225,7 +226,7 @@ function GameRow({ game, pending, selected, onOpen }: { game: MyKnightSelfGameSu
         <span className={`block text-[11px] ${pending ? 'text-amber-300' : 'text-zinc-500'}`}>{gameReviewText(game)}</span>
         {focusText(m?.focus) && (
           <span className="flex items-center gap-0.5 text-[11px] text-amber-200" data-testid="my-knight-self-game-focus">
-            <Star size={10} aria-hidden="true" className="flex-shrink-0" />先看 {focusText(m?.focus)}
+            <Star size={10} aria-hidden="true" className="flex-shrink-0" />{focusText(m?.focus)}
           </span>
         )}
       </span>

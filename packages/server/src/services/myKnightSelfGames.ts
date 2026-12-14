@@ -50,6 +50,7 @@ import {
   type PracticeHistoryStore,
   type SelfReviewMark,
 } from '../practice/PracticeHistoryStore';
+import { myKnightBatchPlan } from '../practice/myKnightFocus';
 import { MyKnightReplayError, playMyKnightSelfGame, type MyKnightPlayerAction, type MyKnightSelfGameArgs } from '../practice/myKnightSelfPlay';
 import type { PracticeFlagRow, PracticeFlagSink } from '../practice/PracticeReportWriter';
 import { sanitizeFlagNote } from '../practice/PracticeSessions';
@@ -552,6 +553,8 @@ async function runBatch(job: BatchJob, run: Running): Promise<void> {
   const play = deps.play ?? playMyKnightSelfGame;
   const now = deps.now ?? Date.now;
   await waitBackground();
+  // 10 局 = 2 個角色 × 5 個 spot（practice/myKnightFocus.ts），照 S1～S5、先忠臣再派西排。
+  const plan = myKnightBatchPlan();
   for (let i = 1; i <= MY_KNIGHT_BATCH_SIZE; i++) {
     if (!(await waitMemory())) {
       lastNote.set(job.uid, 'memory');
@@ -569,6 +572,7 @@ async function runBatch(job: BatchJob, run: Running): Promise<void> {
       knightId: job.knightId,
       knightName: job.knightName,
       batch: { batchId: job.batchId, batchStartedAt: job.batchStartedAt, index: i, batchSize: MY_KNIGHT_BATCH_SIZE },
+      scenario: plan[i - 1],
       pause,
       now,
     });
@@ -615,6 +619,7 @@ async function runBranch(job: BranchJob, run: Running): Promise<void> {
     knightId: info.knightId,
     knightName: info.knightName,
     batch: { batchId: info.batchId, batchStartedAt: info.batchStartedAt, index: info.index, batchSize: info.batchSize },
+    ...(info.scenario ? { scenario: info.scenario } : {}),
     pause,
     now,
     script: { log: parent.line.actionLog, parentEntries: parent.line.entries, fork: { d: job.fromDecision, action: job.action, note: job.note } },
