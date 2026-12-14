@@ -128,10 +128,7 @@ export class DailyQuiz {
     private readonly now: () => number = Date.now,
   ) {}
 
-  /**
-   * 每日題會貼的 Discord 頻道（自動公布也看這些頻道，autoReveal.ts：重啟後還沒有人打指令也找得到題目要貼哪裡）。
-   * 關掉時也照列：之前出過、還開著的每日題照樣自動公布。
-   */
+  /** 每日題會貼的 Discord 頻道。 */
   discordChannels(): string[] {
     return [...this.config().discordChannelIds];
   }

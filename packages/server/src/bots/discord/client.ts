@@ -1,5 +1,4 @@
 import {
-  AttachmentBuilder,
   Client,
   GatewayIntentBits,
   SlashCommandBuilder,
@@ -11,7 +10,7 @@ import {
   Message,
   TextChannel,
 } from 'discord.js';
-import { DISCORD_CONFIG, COMMANDS, PLAY_PLATFORM_COMMANDS, STATS_OPTIONS, FEEDBACK_OPTIONS, SIM_OPTIONS, SIM_ROLE_CHOICES, SIM_STAGE_CHOICES, SIM_LAKE_RESULT_CHOICES, SEAT_FILLER_OPTIONS, REPORT_OPTIONS, REPLY_OPTIONS, CLAIM_OPTIONS, CORRECTION_OPTIONS, DAILY_QUESTION_OPTIONS, DAILY_QUESTION_DAY_CHOICES } from './config';
+import { DISCORD_CONFIG, COMMANDS, PLAY_PLATFORM_COMMANDS, STATS_OPTIONS, FEEDBACK_OPTIONS, SIM_OPTIONS, SIM_ROLE_CHOICES, SIM_STAGE_CHOICES, SEAT_FILLER_OPTIONS, REPORT_OPTIONS, REPLY_OPTIONS, CLAIM_OPTIONS, CORRECTION_OPTIONS, DAILY_QUESTION_OPTIONS, DAILY_QUESTION_DAY_CHOICES } from './config';
 import {
   handleHelpCommand,
   HELP_TOPIC_OPTION,
@@ -34,7 +33,6 @@ import { relayInteractionReply } from './replyRelay';
 import { answerSimFeedbackMessage, handleSimCommand } from '../simulation/discordCommand';
 import { SIM_CONFIG } from '../simulation/config';
 import { getDailyQuiz } from '../simulation/index';
-import { discordChannelCandidates, getDiscordAutoReveal, postWithPngFallback } from '../simulation/autoReveal';
 import { describeError } from '../media/bytes';
 import { HELP_TOPICS } from '../help';
 import { handleSeatFillerCommand } from '../seatFiller/discordCommand';
@@ -183,7 +181,7 @@ export function buildSlashCommands(): Array<Pick<SlashCommandBuilder, 'toJSON'>>
       .setName(COMMANDS.SIM_PROPOSE)
       .setDescription('模擬瓦作答：你的派票，例如 469（0 家寫 0）/ Your team')
       .addStringOption((o) =>
-        o.setName(SIM_OPTIONS.TEAM).setDescription('座位，例如 469、4 6 9 / Seats').setRequired(true).setMaxLength(30)
+        o.setName(SIM_OPTIONS.TEAM).setDescription('座位，例如 469；2-5＋湖：2390 成功湖3 一張湖2 兩張湖5 / Seats').setRequired(true).setMaxLength(60)
       )
       .addStringOption((o) =>
         o.setName(SIM_OPTIONS.WHY).setDescription('選填：一句為什麼（只存私人紀錄）/ Optional: why').setRequired(false).setMaxLength(200)
@@ -208,14 +206,6 @@ export function buildSlashCommands(): Array<Pick<SlashCommandBuilder, 'toJSON'>>
       )
       .addStringOption((o) =>
         o.setName(SIM_OPTIONS.WHY).setDescription('選填：一句為什麼（只存私人紀錄）/ Optional: why').setRequired(false).setMaxLength(200)
-      )
-      // 2-5＋湖（2026-12-09）：你派的隊出任務是這個結果時湖誰（只有 2-5＋湖的題目要填）。
-      .addStringOption((o) =>
-        o
-          .setName(SIM_OPTIONS.RESULT)
-          .setDescription('2-5＋湖：任務結果是哪一種（全藍／1 張失敗／2 張失敗）/ 2-5 + lake: which result')
-          .setRequired(false)
-          .addChoices(...SIM_LAKE_RESULT_CHOICES)
       ),
 
     new SlashCommandBuilder()
@@ -374,31 +364,6 @@ export class DiscordBotClient {
     });
   }
 
-  /**
-   * 模擬瓦自動公布（Edward 2026-12-10「超過20分鐘沒人作答就自動公布」，simulation/autoReveal.ts）：每分鐘看一次，
-   * 回覆公開的頻道裡有題目超過期限沒人作答就貼公布（附整局牌譜圖）。私訊不貼。從不丟錯。
-   * 圖附不上去（頻道不能附檔、上傳失敗）就只送文字再試一次（postWithPngFallback），回報實際送了什麼。
-   * `candidates`：用戶端手上的頻道（伺服器裡、可以發言的文字頻道）——重啟後存檔裡只有雜湊過的聊天室，靠這些 id 對回題目在
-   * 哪個頻道（沒列在設定裡的公開頻道也找得到）；有到期的題目時才會讀，照樣只貼回覆公開的頻道。
-   */
-  private async postSimAutoReveals(): Promise<void> {
-    if (!this.isReady || !SIM_CONFIG.commandsEnabled) return;
-    await getDiscordAutoReveal().tick(async (channelId, text, png) => {
-      try {
-        const channel = await this.client.channels.fetch(channelId);
-        if (!channel || channel.isDMBased() || !channel.isSendable()) return false;
-        const target = channel;
-        return await postWithPngFallback(!!png, async (withPng) => {
-          const files = withPng && png ? [new AttachmentBuilder(png, { name: 'record.png', description: '完整牌譜' })] : undefined;
-          await target.send({ content: text, allowedMentions: { parse: [] }, ...(files ? { files } : {}) });
-        });
-      } catch (err) {
-        console.warn(`[sim] auto reveal post failed (${describeError(err)})`);
-        return false;
-      }
-    }, { candidates: () => discordChannelCandidates(this.client.channels.cache.values()) });
-  }
-
   private setupEventHandlers(): void {
     // Ready event
     this.client.on('ready', () => {
@@ -409,9 +374,6 @@ export class DiscordBotClient {
       // 每日思考題（2026-11-27，simulation/dailyQuiz.ts）：每分鐘看一次，時段到了就貼到模擬瓦的頻道。
       const quizTimer = setInterval(() => { void this.postDailyQuiz(); }, 60_000);
       quizTimer.unref?.();
-      // 模擬瓦自動公布（2026-12-10，simulation/autoReveal.ts）：每分鐘看一次。
-      const revealTimer = setInterval(() => { void this.postSimAutoReveals(); }, 60_000);
-      revealTimer.unref?.();
     });
 
     // Command interaction
