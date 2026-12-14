@@ -20,7 +20,7 @@
 
 import type { Role } from '@avalon/shared';
 import { taipeiNow } from '../conceptDaily/schedule';
-import { fetchThreadsInputs, threadsGenerator, threadsToday, type ThreadsInputs } from '../conceptDaily/threadsToday';
+import { fetchThreadsInputs, threadsGenerator, threadsTodayWithGame, type ThreadsInputs } from '../conceptDaily/threadsToday';
 import type { ThreadsToday } from '../conceptDaily/plan';
 import type { SimBank } from '../simulation/bank';
 import { ROLE_ZH } from '../simulation/commands';
@@ -28,6 +28,7 @@ import { SIM_CONFIG } from '../simulation/config';
 import { getSimBankLoader } from '../simulation/index';
 import { answerVariants, hookQuestion, type PickView } from '../threads/draft';
 import { addDays, exerciseIdOfPick } from '../threads/plan';
+import { questionDetailOf, realChoiceOf, type DailyQuestionDetail } from './detail';
 
 export type DailyQuestionPlatform = 'line' | 'discord';
 
@@ -95,6 +96,8 @@ export interface DailyQuestion {
   recordUrl: string | null;
   /** 當天的 Threads 貼文（已經發出去、網址知道時）。 */
   threadsUrl?: string;
+  /** 網站上直接作答要的（牌譜、要選幾家、真人那一步）；群組的回覆不用（detail.ts）。 */
+  detail?: DailyQuestionDetail;
 }
 
 export type DailyQuestionLoad =
@@ -199,6 +202,8 @@ export interface YesterdayAnswer {
   lines: string[];
   /** 今天接昨天同一局（答案只講了一半）。 */
   held: boolean;
+  /** 真人那一步（派的隊伍／刺的那一家）：網站上跟自己的答案並排；題庫沒有就空的。 */
+  real?: number[];
 }
 
 export type YesterdayLoad =
@@ -242,6 +247,7 @@ export function yesterdayAnswerOf(
     role: yView.game.seatRoles[yPick.seat - 1],
     lines: full.filter((line) => !ANSWER_LINE_SKIP.test(line)),
     held,
+    real: realChoiceOf(yView.game, yPick),
   };
 }
 
@@ -326,8 +332,9 @@ async function compute(date: string, deps: DailyQuestionDeps): Promise<SettledTo
     const bank = await (deps.bank ?? defaultBank)();
     if (!bank) return { kind: 'unavailable' };
     const inputs = await (deps.inputs ?? defaultInputs)(date);
-    const today = threadsToday(bank, date, inputs);
-    return today ? { kind: 'found', question: dailyQuestionOf(date, today) } : { kind: 'none', date };
+    const found = threadsTodayWithGame(bank, date, inputs);
+    if (!found) return { kind: 'none', date };
+    return { kind: 'found', question: { ...dailyQuestionOf(date, found.today), detail: questionDetailOf(found.game, found.pick) } };
   } catch (err) {
     warnFailed(err);
     return { kind: 'unavailable' };

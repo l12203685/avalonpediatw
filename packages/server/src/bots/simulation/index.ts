@@ -16,7 +16,7 @@ import { SIM_CONFIG } from './config';
 import type { SimulationStatus } from './metrics';
 import { getLiveStateStore } from '../../services/liveStateStore';
 import { GitHubSimBackend, SheetsSimBackend, SimPersistence, simStateRepoConfig, type SimStateBackend } from './persist';
-import { SimEngine } from './session';
+import { SimEngine, type SimChoiceRow } from './session';
 import { createSimChoiceLog, createSimWhyLog, type SimChoiceLog, type SimWhyLog } from './answerLog';
 import { DailyQuiz, dailyQuizConfig } from './dailyQuiz';
 
@@ -26,6 +26,12 @@ let persistence: SimPersistence | null = null;
 let whyLog: SimWhyLog | null | undefined;
 let choiceLog: SimChoiceLog | null | undefined;
 let dailyQuiz: DailyQuiz | null = null;
+
+/** 「模擬瓦作答紀錄」分頁（answerLog.ts SimChoiceLog，排隊、不等）：模擬瓦每一次作答，和網站上直接作答的每日一題（dailyQuestion/webAnswers.ts）。 */
+export function logSimChoices(rows: SimChoiceRow[]): void {
+  choiceLog ??= createSimChoiceLog();
+  choiceLog?.append(rows);
+}
 
 /** 每日思考題（dailyQuiz.ts，預設關、只在 Discord）：Discord 的計時器、公布後接著出題都用這一個。 */
 export function getDailyQuiz(): DailyQuiz {
@@ -78,7 +84,7 @@ export function getSimEngine(): SimEngine {
       // 站長 2026-11-27 出題學思考：公布時把寫了「為什麼」的答案存進私人那份試算表（answerLog.ts）。
       answerSink: (rows): void => { whyLog ??= createSimWhyLog(); void whyLog?.append(rows); },
       // 站長 2026-12-09：每一次作答（不管有沒有寫理由）當下就存「模擬瓦作答紀錄」分頁（answerLog.ts SimChoiceLog，排隊、不等）。
-      choiceSink: (rows): void => { choiceLog ??= createSimChoiceLog(); choiceLog?.append(rows); },
+      choiceSink: logSimChoices,
       // 每一題公布時拿來跟百科比的 AI騎士（先試 SIM_DAILY_QUIZ_KNIGHTS，再照學習樣本多到少；dailyQuiz.ts）。
       revealKnights: (): string[] => dailyQuizConfig().knights,
     });

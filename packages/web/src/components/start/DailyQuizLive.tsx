@@ -1,161 +1,211 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Brain, ExternalLink, Loader2, RefreshCw } from 'lucide-react';
+import { Brain, Check, ExternalLink, Loader2, LogIn, RefreshCw } from 'lucide-react';
 import '../../i18n/start';
 import { START_NS } from '../../i18n/start';
-import { fetchDailyQuiz, type DailyQuizBoard, type OpenQuiz, type QuizWhere, type RevealedQuiz, type ThreadsQuiz } from '../../services/dailyQuiz';
-import { COMMUNITY_LINKS, DISCORD_URL, LINE_GROUP_URL } from './siteGo';
+import {
+  fetchDailyQuiz, fetchMyDailyAnswers, submitDailyAnswer,
+  type DailyQuizBoard, type MyDailyAnswers, type ThreadsQuizToday, type ThreadsQuizYesterday, type WebAnswer,
+} from '../../services/dailyQuiz';
+import { getStoredToken } from '../../services/socket';
+import { useGameStore } from '../../store/gameStore';
+import { myKnightAccountKey } from '../../utils/myKnightEntry';
+import { SEAT_ORDER, canSend, dailyAnswerView, seatDigit, seatsText, toggleSeat } from '../../utils/dailyAnswer';
+import { COMMUNITY_LINKS } from './siteGo';
 import HelpLink from '../HelpLink';
 import { RecordSheet } from '../records/RecordSheet';
 import { parseRecordText } from '../../utils/recordParse';
-import { seatChar } from '../../utils/recordAdapters';
 
 /**
- * 首頁「每日一題」（玩家建議：「正在進行的每日一題能顯示在平台上」）。資料是 GET /api/daily-quiz（services/dailyQuiz.ts）。
- * 站長 2026-12-14：每日一題改在 Threads／IG → 先顯示今天 Threads／IG 那一題（問題、你是誰、牌譜只到出題那一刻、貼文連結）
- * 和昨天的答案；聊天室的每日思考題預設關掉，伺服器打開（只有 Discord）或還有開著的題目時才顯示下面那一段。
- * 網站目前不能直接作答（答案要打在群組／頻道），所以只顯示題目和怎麼答。
- * 題目內容（題型、紀錄、要答什麼）是伺服器產生的繁體中文，英文介面也照原樣顯示。每分鐘更新一次；讀不到時只寫一行，不影響首頁其他部分。
+ * 首頁「每日一題」（站長 2026-12-14：「那邊就純粹放真正的每日一題（跟 threads & IG 一致）」「直接給回覆區塊」）。
+ * 跟 Threads／IG 同一題（GET /api/daily-quiz 的 threads，跟群組裡 /每日一題 同一份）：問題、你是誰、牌譜（全站共用的牌譜圖，
+ * 同 Threads 題目圖，只到出題那一刻）、貼文連結；下面直接作答（要登入，一個帳號一天一次，POST /api/daily-quiz/answer）。
+ * 答過寫「已作答」；隔天在「昨天的答案」裡看答案，跟自己的答案並排。聊天室的每日思考題不在首頁。
+ * 題目內容是伺服器產生的繁體中文，英文介面也照原樣顯示。每分鐘更新一次；讀不到時只寫一行，不影響首頁其他部分。
  */
 const REFRESH_MS = 60_000;
 
 const cardCls = 'rounded-xl border border-zinc-800 bg-zinc-900/85 p-3 sm:p-4';
+const linkCls = 'inline-flex min-h-[32px] items-center gap-1 font-semibold text-sky-300 underline underline-offset-2';
+const THREADS_HREF = COMMUNITY_LINKS.find((l) => l.key === 'threads')?.href ?? '';
+const IG_HREF = COMMUNITY_LINKS.find((l) => l.key === 'instagram')?.href ?? '';
 
-/** 台北時間 `MM/DD HH:mm`。 */
-function fmtTaipei(at: number): string {
-  const d = new Date(at + 8 * 60 * 60 * 1000);
-  const two = (n: number): string => String(n).padStart(2, '0');
-  return `${two(d.getUTCMonth() + 1)}/${two(d.getUTCDate())} ${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`;
+/** 我的答案：連同是哪個帳號讀的一起存（換帳號就不畫舊的）；還在讀 = undefined。 */
+type Mine = { account: string; data: MyDailyAnswers | null } | undefined;
+
+/**
+ * 我今天、昨天的答案（GET /api/daily-quiz/me）。`quizKey`：今天、昨天的題號（兩天都沒有題目 = null，不讀）；
+ * `nonce`：按「重新讀取」時加一，連我的答案一起重讀。讀不到 = null（作答區照樣可以送，送出時伺服器會擋重複）。
+ */
+function useMyAnswers(account: string | null, quizKey: string | null, nonce: number): [MyDailyAnswers | null | undefined, (next: MyDailyAnswers | null) => void] {
+  const [mine, setMine] = useState<Mine>(undefined);
+  useEffect(() => {
+    const token = account ? getStoredToken() : null;
+    if (!account || !token || !quizKey) return;
+    const ctrl = new AbortController();
+    fetchMyDailyAnswers(token, ctrl.signal).then(
+      (data) => { if (!ctrl.signal.aborted) setMine({ account, data }); },
+      () => { if (!ctrl.signal.aborted) setMine({ account, data: null }); },
+    );
+    return (): void => { ctrl.abort(); setMine(undefined); };
+  }, [account, quizKey, nonce]);
+  const value = mine && account && mine.account === account ? mine.data : undefined;
+  const set = useCallback((next: MyDailyAnswers | null) => { if (account) setMine({ account, data: next }); }, [account]);
+  return [value, set];
 }
 
-function WhereLinks({ where }: { where: QuizWhere }): JSX.Element {
+function AnswerBox({ q, account, mine, onAnswered, onStale }: {
+  q: ThreadsQuizToday & { detail: NonNullable<ThreadsQuizToday['detail']> };
+  account: string | null;
+  mine: MyDailyAnswers | null | undefined;
+  onAnswered: (answer: WebAnswer) => void;
+  onStale: () => void;
+}): JSX.Element {
   const { t } = useTranslation(START_NS);
-  const line = <a key="line" href={LINE_GROUP_URL} target="_blank" rel="noopener noreferrer" className="text-emerald-300 underline underline-offset-2">LINE</a>;
-  const dc = <a key="dc" href={DISCORD_URL} target="_blank" rel="noopener noreferrer" className="text-indigo-300 underline underline-offset-2">Discord</a>;
+  const setGameState = useGameStore((s) => s.setGameState);
+  const [picked, setPicked] = useState<number[]>([]);
+  const [why, setWhy] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<'stale' | 'error' | null>(null);
+  const { pick, choices } = q.detail;
+
+  // undefined = 還在讀；null = 讀不到（照樣可以作答）
+  const view = dailyAnswerView(account, mine === undefined ? undefined : (mine?.today ?? null), q.exerciseId);
+  if (view === 'login') {
+    return (
+      <div className="flex flex-wrap items-center gap-2 border-t border-zinc-800 pt-2.5" data-testid="daily-quiz-login">
+        <p className="text-sm text-zinc-300">{t('dqLogin')}</p>
+        <button type="button" onClick={() => setGameState('settings')}
+          className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-amber-400 px-3 text-sm font-bold text-black hover:bg-amber-300">
+          <LogIn size={14} aria-hidden="true" />{t('dqLoginBtn')}
+        </button>
+      </div>
+    );
+  }
+  if (view === 'loading') {
+    return <p className="flex items-center gap-2 border-t border-zinc-800 pt-2.5 text-xs text-zinc-400"><Loader2 size={14} className="animate-spin" aria-hidden="true" />{t('dqLoading')}</p>;
+  }
+  if (view === 'answered' && mine?.today?.answer) {
+    return (
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-zinc-800 pt-2.5 text-sm" data-testid="daily-quiz-answered">
+        <span className="inline-flex items-center gap-1 font-bold text-emerald-300"><Check size={15} aria-hidden="true" />{t('dqDone', { seats: seatsText(mine.today.answer.seats) })}</span>
+        <span className="text-xs text-zinc-400">{t('dqReveal')}</span>
+      </p>
+    );
+  }
+
+  const send = async (): Promise<void> => {
+    const token = getStoredToken();
+    if (!token || !canSend(picked, pick)) return;
+    setBusy(true);
+    setNote(null);
+    const r = await submitDailyAnswer(token, q.exerciseId, picked, why);
+    setBusy(false);
+    if (r.kind === 'ok' || (r.kind === 'already' && r.answer)) onAnswered(r.answer as WebAnswer);
+    else if (r.kind === 'stale') { setNote('stale'); onStale(); }
+    else if (r.kind === 'login') setGameState('settings');
+    else setNote('error');
+  };
+
   return (
-    <span className="inline-flex flex-wrap items-center gap-x-1.5">
-      <span className="text-zinc-400">{t(`liveWhere.${where}`)}</span>
-      {where !== 'discord' && line}
-      {where !== 'line' && dc}
-    </span>
+    <form className="space-y-2 border-t border-zinc-800 pt-2.5" data-testid="daily-quiz-answer"
+      onSubmit={(e) => { e.preventDefault(); void send(); }}>
+      <p className="text-xs font-semibold text-zinc-200">{t('dqPick', { count: pick, n: picked.length })}</p>
+      <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-10" role="group" aria-label={t('dqSeats')}>
+        {SEAT_ORDER.map((seat) => {
+          const on = picked.includes(seat);
+          const can = choices.includes(seat);
+          return (
+            <button key={seat} type="button" disabled={!can || busy} aria-pressed={on} data-testid={`daily-quiz-seat-${seatDigit(seat)}`}
+              onClick={() => setPicked((cur) => toggleSeat(cur, seat, pick, choices))}
+              className={`min-h-[40px] rounded-lg border text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-30 ${
+                on ? 'border-amber-300 bg-amber-400 text-black' : 'border-zinc-700 bg-zinc-950 text-zinc-100 hover:bg-zinc-800'}`}>
+              {seatDigit(seat)}
+            </button>
+          );
+        })}
+      </div>
+      <input type="text" value={why} onChange={(e) => setWhy(e.target.value)} maxLength={300} placeholder={t('dqWhy')} aria-label={t('dqWhy')}
+        className="min-h-[38px] w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 text-sm text-zinc-100 placeholder:text-zinc-500" />
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="submit" disabled={!canSend(picked, pick) || busy} data-testid="daily-quiz-send"
+          className="inline-flex min-h-[38px] items-center gap-1 rounded-lg bg-rose-400 px-4 text-sm font-bold text-black hover:bg-rose-300 disabled:cursor-not-allowed disabled:opacity-40">
+          {busy && <Loader2 size={14} className="animate-spin" aria-hidden="true" />}{t('dqSend')}
+        </button>
+        <span className="text-xs text-zinc-500">{t('dqOnce')}</span>
+      </div>
+      {note && <p className="text-xs text-amber-200" role="status">{t(note === 'stale' ? 'dqStale' : 'dqError')}</p>}
+    </form>
   );
 }
 
-function OpenCard({ q }: { q: OpenQuiz }): JSX.Element {
+function TodayCard({ q, children }: { q: ThreadsQuizToday; children?: JSX.Element | null }): JSX.Element {
   const { t } = useTranslation(START_NS);
-  // 精簡牌譜 → 全站共用的牌譜圖（同 Threads 題目圖、牌譜紀錄）；讀不懂（舊伺服器的長格式）就照原文。
-  const text = q.events.join('\n');
-  const parsed = useMemo(() => parseRecordText(text, { leaders: q.leaders }), [text, q.leaders]);
+  const d = q.detail;
+  // 精簡牌譜 → 全站共用的牌譜圖（同 Threads 題目圖、牌譜紀錄）
+  const text = d ? d.events.join('\n') : '';
+  const parsed = useMemo(() => (d && text ? parseRecordText(text, { leaders: d.leaders }) : null), [d, text]);
   return (
-    <article className="min-w-0 space-y-2 rounded-lg border border-rose-500/40 bg-rose-950/20 p-3" data-testid="daily-quiz-open">
-      <header className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-        <h4 className="text-sm font-bold text-white">{q.title}</h4>
-        <span className="text-xs text-zinc-400">{q.date}{q.time ? ` ${q.time}` : ''}</span>
-      </header>
-      <p className="text-sm font-semibold text-rose-100">{q.identity}</p>
-      {q.redLine && <p className="text-xs text-rose-200">{q.redLine}</p>}
+    <article className="min-w-0 space-y-2" data-testid="daily-quiz-today">
+      {q.question && <p className="text-sm font-bold text-amber-200" data-testid="daily-quiz-question">{q.question}</p>}
+      <p className="text-xs font-semibold text-rose-100">
+        {d ? d.identity : t('dqYou', { seat: q.seatLabel, role: q.roleLabel, id: q.exerciseId })}
+        {d && <span className="font-normal text-zinc-500">｜{q.exerciseId}</span>}
+      </p>
+      {d?.redLine && <p className="text-xs text-rose-200">{d.redLine}</p>}
       {parsed?.complete ? (
-        <div data-testid="daily-quiz-events">
-          <RecordSheet game={parsed.game} highlightSeat={seatChar(q.seat)} text={text} />
+        <div data-testid="daily-quiz-sheet">
+          <RecordSheet game={parsed.game} highlightSeat={q.seatLabel.replace('家', '')} text={text} />
           {parsed.notes.length > 0 && (
             <ul className="mt-1 space-y-0.5 font-mono text-[11px] text-amber-200/90">{parsed.notes.map((n, i) => <li key={`${i}-${n}`}>{n}</li>)}</ul>
           )}
         </div>
-      ) : q.events.length > 0 ? (
-        <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md border border-zinc-800 bg-zinc-950 p-2 font-mono text-xs leading-relaxed text-zinc-200" data-testid="daily-quiz-events">
-          {q.events.join('\n')}
+      ) : d && d.events.length > 0 ? (
+        // 讀不懂的牌譜（不該發生）：照原文
+        <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md border border-zinc-800 bg-zinc-950 p-2 font-mono text-xs leading-relaxed text-zinc-200" data-testid="daily-quiz-sheet">
+          {text}
         </pre>
-      ) : (
-        <p className="text-xs text-zinc-400">{t('liveNoEvents')}</p>
-      )}
-      <p className="text-sm font-bold text-amber-200" data-testid="daily-quiz-prompt">{q.prompt}</p>
-      <dl className="space-y-1 text-xs leading-relaxed text-zinc-300">
-        <div className="sm:flex sm:gap-2">
-          <dt className="shrink-0 font-semibold text-zinc-100 sm:w-20">{t('liveHow')}</dt>
-          <dd className="min-w-0">
-            <code className="break-all rounded bg-zinc-800 px-1 py-0.5 text-amber-100">{q.how.command}</code>
-            <span className="text-zinc-400">（{t('liveExample')}：<code className="break-all">{q.how.example}</code>）</span>
-            <span className="block text-zinc-400">{q.how.seatNote}</span>
-          </dd>
-        </div>
-        <div className="sm:flex sm:gap-2">
-          <dt className="shrink-0 font-semibold text-zinc-100 sm:w-20">{t('liveWhereTitle')}</dt>
-          <dd className="min-w-0"><WhereLinks where={q.where} /></dd>
-        </div>
-        <div className="sm:flex sm:gap-2">
-          <dt className="shrink-0 font-semibold text-zinc-100 sm:w-20">{t('liveDeadline')}</dt>
-          <dd className="min-w-0" data-testid="daily-quiz-deadline">
-            {q.closesAt === null ? t('liveNoDeadline', { reveal: q.how.reveal }) : t('liveDeadlineAt', { at: fmtTaipei(q.closesAt), reveal: q.how.reveal })}
-          </dd>
-        </div>
-      </dl>
+      ) : null}
+      <div className="flex flex-wrap gap-x-3 text-xs">
+        {q.recordUrl && <a href={q.recordUrl} target="_blank" rel="noopener noreferrer" className={linkCls}>{t('dqRecord')}<ExternalLink size={12} aria-hidden="true" /></a>}
+        <a href={q.threadsUrl ?? THREADS_HREF} target="_blank" rel="noopener noreferrer" className={linkCls}>Threads<ExternalLink size={12} aria-hidden="true" /></a>
+        {IG_HREF && <a href={IG_HREF} target="_blank" rel="noopener noreferrer" className={linkCls}>IG<ExternalLink size={12} aria-hidden="true" /></a>}
+      </div>
+      {children}
     </article>
   );
 }
 
-function RevealedCard({ q }: { q: RevealedQuiz }): JSX.Element {
+function YesterdayCard({ y, mine }: { y: ThreadsQuizYesterday; mine: MyDailyAnswers['yesterday'] | undefined }): JSX.Element {
   const { t } = useTranslation(START_NS);
+  const my = mine && mine.exerciseId === y.exerciseId ? mine : null;
   return (
-    <article className="min-w-0 space-y-1.5 rounded-lg border border-zinc-700 bg-zinc-950/60 p-3 text-xs leading-relaxed text-zinc-300" data-testid="daily-quiz-revealed">
-      <header className="flex flex-wrap items-baseline gap-x-2">
-        <h4 className="text-sm font-bold text-white">{t('liveRevealedTitle', { title: q.title })}</h4>
-        <span className="text-zinc-400">{q.exerciseId}</span>
-      </header>
-      <p>{q.roles}</p>
-      {q.actual.map((line) => <p key={line} className="font-semibold text-zinc-100">{line}</p>)}
-      {q.aiPicks.map((line) => <p key={line}>{line}</p>)}
-      <p>{t('liveResult', { result: q.result })}</p>
-      {q.recordUrl ? (
-        <a href={q.recordUrl} target="_blank" rel="noopener noreferrer" data-testid="daily-quiz-record"
-          className="inline-flex min-h-[32px] items-center gap-1 font-semibold text-sky-300 underline underline-offset-2">
-          {t('liveRecord')}<ExternalLink size={12} aria-hidden="true" />
-        </a>
-      ) : <p className="text-zinc-500">{t('liveNoRecord')}</p>}
-    </article>
-  );
-}
-
-const THREADS_HREF = COMMUNITY_LINKS.find((l) => l.key === 'threads')?.href ?? '';
-const linkCls = 'inline-flex min-h-[32px] items-center gap-1 font-semibold text-sky-300 underline underline-offset-2';
-
-/** 今天 Threads／IG 那一題（沒有答案）和昨天的答案（收起來）。 */
-function ThreadsCard({ tq }: { tq: ThreadsQuiz }): JSX.Element {
-  const { t } = useTranslation(START_NS);
-  const q = tq.today;
-  const y = tq.yesterday;
-  return (
-    <div className="space-y-2" data-testid="daily-quiz-threads">
-      {q ? (
-        <article className="min-w-0 space-y-1.5 rounded-lg border border-rose-500/40 bg-rose-950/20 p-3 text-xs leading-relaxed text-zinc-300">
-          {q.question && <p className="text-sm font-bold text-amber-200" data-testid="daily-quiz-threads-question">{q.question}</p>}
-          <p className="font-semibold text-rose-100">{t('tqYou', { seat: q.seatLabel, role: q.roleLabel, id: q.exerciseId })}</p>
-          <div className="flex flex-wrap gap-x-3">
-            {q.recordUrl && <a href={q.recordUrl} target="_blank" rel="noopener noreferrer" className={linkCls}>{t('tqRecord')}<ExternalLink size={12} aria-hidden="true" /></a>}
-            <a href={q.threadsUrl ?? THREADS_HREF} target="_blank" rel="noopener noreferrer" className={linkCls}>{t('tqPost')}<ExternalLink size={12} aria-hidden="true" /></a>
-          </div>
-          <p className="text-zinc-400"><code className="break-all">{t('tqAnswer', { id: q.exerciseId })}</code></p>
-        </article>
-      ) : <p className="text-sm text-zinc-300" data-testid="daily-quiz-threads-none">{t(tq.pending ? 'liveLoading' : 'tqNone')}</p>}
-      {y && (
-        <details className="rounded-lg border border-zinc-700 bg-zinc-950/60 p-3 text-xs leading-relaxed text-zinc-300">
-          <summary className="cursor-pointer font-bold text-zinc-100">{t('tqYesterday', { date: y.date })}</summary>
-          <p className="mt-1.5 font-semibold text-zinc-100">{y.question}</p>
-          <p>{t('tqYou', { seat: y.seatLabel, role: y.roleLabel, id: y.exerciseId })}</p>
-          {y.lines.map((line, i) => <p key={`${i}-${line}`} className="break-words">{line}</p>)}
-        </details>
+    <details className="rounded-lg border border-zinc-700 bg-zinc-950/60 p-3 text-xs leading-relaxed text-zinc-300" data-testid="daily-quiz-yesterday">
+      <summary className="cursor-pointer font-bold text-zinc-100">{t('dqYesterday', { date: y.date })}</summary>
+      <p className="mt-1.5 font-semibold text-zinc-100">{y.question}</p>
+      <p>{t('dqYou', { seat: y.seatLabel, role: y.roleLabel, id: y.exerciseId })}</p>
+      {my?.answer && (
+        <p className="font-semibold text-amber-200" data-testid="daily-quiz-mine">
+          {t('dqMine', { seats: seatsText(my.answer.seats) })}{my.real.length > 0 && `｜${t('dqReal', { seats: seatsText(my.real) })}`}
+        </p>
       )}
-    </div>
+      {y.lines.map((line, i) => <p key={`${i}-${line}`} className="break-words">{line}</p>)}
+    </details>
   );
 }
 
-export default function DailyQuizLive(): JSX.Element | null {
+export default function DailyQuizLive(): JSX.Element {
   const { t } = useTranslation(START_NS);
   const [board, setBoard] = useState<DailyQuizBoard | null>(null);
   const [status, setStatus] = useState<'loading' | 'ok' | 'failed'>('loading');
+  const player = useGameStore((s) => myKnightAccountKey(s.currentPlayer));
+  // 正式帳號、而且有登入權杖才算登入（沒有權杖 → 照沒登入，顯示登入）
+  const account = player && getStoredToken() ? player : null;
+  const [nonce, setNonce] = useState(0);
 
   const load = useCallback((signal?: AbortSignal) => {
     fetchDailyQuiz(signal).then(
-      (b) => { if (signal?.aborted) return; setBoard(b); setStatus(b ? 'ok' : 'failed'); },
+      (b) => { if (signal?.aborted) return; if (b) setBoard(b); setStatus(b ? 'ok' : 'failed'); },
       () => { if (!signal?.aborted) setStatus('failed'); },
     );
   }, []);
@@ -167,49 +217,48 @@ export default function DailyQuizLive(): JSX.Element | null {
     return (): void => { ctrl.abort(); window.clearInterval(id); };
   }, [load]);
 
-  // 聊天室每日題：伺服器打開了，或還有開著／剛公布的題目才顯示
-  const chat = !!board && (board.enabled || board.open.length > 0 || board.revealed.length > 0);
+  const tq = board?.threads ?? null;
+  const today = tq?.today ?? null;
+  const yesterdayId = tq?.yesterday?.exerciseId ?? null;
+  const quizKey = today || yesterdayId ? `${today?.exerciseId ?? ''}|${yesterdayId ?? ''}` : null;
+  const [mine, setMine] = useMyAnswers(account, quizKey, nonce);
+
+  const onAnswered = (answer: WebAnswer): void => {
+    if (!today) return;
+    setMine({ yesterday: mine?.yesterday ?? null, today: { date: today.date, exerciseId: today.exerciseId, answer } });
+  };
 
   return (
-    <section className={`${cardCls} sm:col-span-2`} data-testid="daily-quiz-live" aria-labelledby="daily-quiz-live-title">
+    <section className={`${cardCls} sm:col-span-2`} data-testid="daily-quiz" aria-labelledby="daily-quiz-title">
       <div className="mb-2 flex items-center justify-between gap-2">
-        <h3 id="daily-quiz-live-title" className="flex items-center gap-1.5 text-sm font-bold text-white">
-          <Brain size={15} className="text-rose-300" aria-hidden="true" />{t('liveTitle')}
+        <h3 id="daily-quiz-title" className="flex items-center gap-1.5 text-sm font-bold text-white">
+          <Brain size={15} className="text-rose-300" aria-hidden="true" />{t('dailyTitle')}
+          {today && <span className="text-xs font-normal text-zinc-400">{today.date.slice(5).replace('-', '/')}</span>}
+          <HelpLink anchor="help-daily-quiz" />
         </h3>
         {status !== 'loading' && (
-          <button type="button" onClick={() => { setStatus('loading'); load(); }}
+          <button type="button" onClick={() => { setStatus('loading'); load(); setNonce((n) => n + 1); }}
             className="inline-flex min-h-[32px] items-center gap-1 rounded-md px-2 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-white">
-            <RefreshCw size={12} aria-hidden="true" />{t('liveRetry')}
+            <RefreshCw size={12} aria-hidden="true" />{t('dqRetry')}
           </button>
         )}
       </div>
-      <p className="mb-2 text-xs leading-relaxed text-zinc-400">{t('liveIntro')} <HelpLink anchor="help-daily-quiz" /></p>
 
-      {status === 'loading' && !board && <p className="flex items-center gap-2 text-xs text-zinc-400"><Loader2 size={14} className="animate-spin" aria-hidden="true" />{t('liveLoading')}</p>}
-      {status === 'failed' && !board && <p className="text-xs text-zinc-400" data-testid="daily-quiz-failed">{t('liveFailed')}</p>}
+      {status === 'loading' && !board && <p className="flex items-center gap-2 text-xs text-zinc-400"><Loader2 size={14} className="animate-spin" aria-hidden="true" />{t('dqLoading')}</p>}
+      {status === 'failed' && !board && <p className="text-xs text-zinc-400" data-testid="daily-quiz-failed">{t('dqFailed')}</p>}
 
-      {board && <ThreadsCard tq={board.threads} />}
-
-      {board && chat && (
-        <div className="mt-3 space-y-3" data-testid="daily-quiz-chat">
-          <h4 className="text-xs font-bold text-zinc-200">{t('liveChatHead')}</h4>
-          {board.restoring && <p className="text-xs text-amber-200">{t('liveRestoring')}</p>}
-          {board.open.length > 0 ? (
-            <div className="space-y-3">{board.open.map((q) => <OpenCard key={`${q.slot}-${q.where}-${q.startedAt}`} q={q} />)}</div>
-          ) : !board.restoring && (
-            <p className="text-sm text-zinc-300" data-testid="daily-quiz-none">
-              {board.next ? t('liveNone', { time: board.next.time, title: board.next.title }) : t('liveNoneNext')}
-            </p>
-          )}
-          {board.open.length > 0 && board.next && <p className="text-xs text-zinc-400">{t('liveNext', { time: board.next.time, title: board.next.title })}</p>}
-          {board.times.length > 0 && <p className="text-xs text-zinc-500">{t('liveTimes', { times: board.times.join('、') })}</p>}
-          {board.revealed.length > 0 && (
-            <div className="space-y-2">
-              <h4 className="text-xs font-bold text-zinc-200">{t('liveRevealedHead')}</h4>
-              {board.revealed.map((q) => <RevealedCard key={`${q.slot}-${q.where}-${q.revealedAt}`} q={q} />)}
-            </div>
-          )}
-          <p className="text-xs leading-relaxed text-zinc-500" data-testid="daily-quiz-web-note">{t('liveWebNote')}</p>
+      {tq && (
+        <div className="space-y-3">
+          {today ? (
+            <TodayCard q={today}>
+              {today.detail ? (
+                // 換題目（key）：選到一半的清掉
+                <AnswerBox key={today.exerciseId} q={{ ...today, detail: today.detail }} account={account} mine={mine}
+                  onAnswered={onAnswered} onStale={() => load()} />
+              ) : null}
+            </TodayCard>
+          ) : <p className="text-sm text-zinc-300" data-testid="daily-quiz-none">{t(tq.pending ? 'dqLoading' : 'dqNone')}</p>}
+          {tq.yesterday && <YesterdayCard y={tq.yesterday} mine={mine?.yesterday ?? undefined} />}
         </div>
       )}
     </section>

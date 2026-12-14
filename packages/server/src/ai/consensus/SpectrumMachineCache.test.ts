@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_AGENT_TUNING } from '../AgentTuning';
 import { bayesOptionsOf, type BayesOptions } from '../belief/BayesBelief';
 import { buildScenario, observationOf, type ScenarioAsk, type ScenarioFixture } from '../scenarios/scenarioSuite';
-import { spectrumMachine, type MachineState } from './SpectrumMachine';
+import { releaseSpectrumGame, spectrumMachine, type MachineState } from './SpectrumMachine';
 import type { PlayerObservation } from '../types';
 
 // 0 刺客、7 莫甘娜、8 莫德雷德、6 奧伯倫、4 派西、3 梅林（和 ConsensusLayer.test.ts 同一局）
@@ -64,4 +64,16 @@ describe('SpectrumMachine prefix cache is per game (#435)', () => {
     const warm = await play((cap, events) => cap - events - 1);
     expect(warm).toEqual(cold);
   }, 120_000);
+
+  it('一局打完放掉那一局的快取：之後同一把鍵重算（不是留著的那份），結果一樣', () => {
+    const opts = bayesOptionsOf(DEFAULT_AGENT_TUNING);
+    const obs = { ...obsAt(REC, { kind: 'team', seat: '1' }), gameId: 'release-me' };
+    const a = spectrumMachine(obs, opts, 'sm-release');
+    expect(spectrumMachine(obs, opts, 'sm-release')).toBe(a);
+    releaseSpectrumGame('release-me');
+    releaseSpectrumGame('never-seen');
+    const b = spectrumMachine(obs, opts, 'sm-release');
+    expect(b).not.toBe(a);
+    expect(seatsOf(b)).toEqual(seatsOf(a));
+  });
 });
