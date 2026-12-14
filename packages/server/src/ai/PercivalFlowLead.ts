@@ -146,6 +146,11 @@ export interface PercivalTwoWorlds {
   even: boolean;
   forced: boolean;
   /**
+   * 紅方兩勝、這局開紅就輸的關鍵局（第 3 局 0:2、第 4 局 1:2，`percivalFlowLate` 開著那一局）：只照後驗挑最穩的隊、不乘 vouch／湖——
+   * 強制局也一樣（Gemini 審查 #601：關鍵局的強制局不能為了湖、vouch 派比較髒的隊）。
+   */
+  keyRound: boolean;
+  /**
    * 這隊只看開不開藍（分數 = 整個後驗會成功的機率，強制局再 × vouch／湖；不分世界、不偏信、派梅林不打折）：強制局，或紅方兩勝、這局開紅就輸的關鍵局
    * （第 3 局 0:2、第 4 局 1:2；只在第 3 局以後的延伸裡，`percivalFlowLate`）。百科〈聽牌與決勝局〉（wiki-207）一：「這一局一定要開藍」
    * 「這一局開紅，遊戲就結束了，梅林藏得再好也沒有用」「這時派票求的是最穩，不是資訊」；梅林的優先序表：紅方聽牌 任務 ＞ 隱藏。
@@ -345,7 +350,8 @@ export function percivalFlowPick(
   const forced = (obs.failCount ?? 0) >= 4;
   // 紅方兩勝、這局開紅就輸（第 3 局 0:2、第 4 局 1:2）：只看開不開藍（wiki-207 一）。只在第 3 局以後的延伸（`percivalFlowLate`）；第 1、2 局不會有兩紅。
   const cell = matchCell(obs, round);
-  const onlyWin = forced || ((cell === 'redKey3' || cell === 'redKey4') && lateRoundOn(tuning, round));
+  const keyRound = (cell === 'redKey3' || cell === 'redKey4') && lateRoundOn(tuning, round);
+  const onlyWin = forced || keyRound;
   const room = commonGood.length >= size - 1;
   const overlap = overlapOf(commonGood.length, size);
   const both = alive[0] && alive[1];
@@ -374,6 +380,7 @@ export function percivalFlowPick(
     even: Math.abs(leanWeight[0] - leanWeight[1]) <= PERCIVAL_FLOW_EVEN,
     forced,
     onlyWin,
+    keyRound,
     cell,
   };
   // 梅林位置價值：公開確定層已經認定這根鐵藍（梅林早就被認出來）→ 1。
@@ -388,7 +395,11 @@ export function percivalFlowPick(
   const thumbOk = (t: string): boolean => !r1NoThumbs || t === r1Allowed;
   const barred = new Set(provenRedBar(tuning, obs));
   // 紅藍紅的第 4 局：不整隊照派第 2 局的隊（wiki-207【經驗】）。
-  const rbrR2 = percivalRbrR2Team(tuning, obs);
+  // 第 2 局的隊照後驗已經確定沒有紅（例如鐵邏輯算出來全是好人）時不擋（Gemini 審查 #601：【經驗】不蓋過【邏輯】）。
+  const rbrRaw = percivalRbrR2Team(tuning, obs);
+  const r2Mask = rbrRaw ? rbrRaw.reduce((m, id) => m | post.bitOf(id), 0) : 0;
+  const r2Red = rbrRaw ? post.worlds.reduce((a, w, i) => a + ((w & r2Mask) !== 0 ? post.wts[i] : 0), 0) / total : 0;
+  const rbrR2 = rbrRaw && r2Red > 1e-9 ? rbrRaw : null;
   const rbrHit = (team: readonly string[]): boolean => !!rbrR2 && rbrR2.every((id) => team.includes(id));
   const lake = currentLakeHolder(obs);
   const pRed = new Map(ids.map((id) => { const b = post.bitOf(id); return [id, post.worlds.reduce((a, w, i) => a + ((w & b) !== 0 ? post.wts[i] : 0), 0) / total] as const; }));
@@ -399,11 +410,10 @@ export function percivalFlowPick(
     for (const id of v.team ?? []) if (id !== v.leader && id !== me) vouched.add(id);
   }
   const view = ironViewNow(obs);
-  // 紅方兩勝的關鍵局（不是強制局）：只照後驗挑最穩的隊，不乘 vouch／湖（wiki-207 一「這時派票求的是最穩」「優先選鐵邏輯和湖中線最支持的人」；
-  // 派過誰的票已經在後驗裡讀過）。強制局照 Edward Spot 2 保留（「7 ＞ 6／8 ＞ 0」靠 vouch）。
-  const keyOnly = onlyWin && !forced;
+  // 紅方兩勝的關鍵局（含這一局的強制局）：只照後驗挑最穩的隊，不乘 vouch／湖（wiki-207 一「這時派票求的是最穩」「優先選鐵邏輯和湖中線最支持的人」；
+  // 派過誰的票已經在後驗裡讀過）。其他強制局照 Edward Spot 2 保留（「7 ＞ 6／8 ＞ 0」靠 vouch）。
   const bonus = (team: readonly string[]): number => {
-    if (keyOnly) return 1;
+    if (keyRound) return 1;
     let x = 1;
     for (const id of team) if (vouched.has(id)) x *= PERCIVAL_FLOW_VOUCH;
     // 持湖者是自己時不扣（審查 #4）。
@@ -584,7 +594,8 @@ export function percivalFlowPlain(obs: PlayerObservation, p: PercivalFlowPick): 
   let pick: string;
   // 強制局、或紅方兩勝的關鍵局：只看開不開藍（不分世界、不偏信）。
   const winOnly = w.forced ? '強制局只看開不開藍' : '這局開紅就輸，只看開不開藍';
-  const winOnlyWorlds = w.forced ? '強制局不分世界、不偏信' : '只看開不開藍時不分世界、不偏信';
+  // 關鍵局：拇指一梅一娜（wiki-176〈思考 SOP〉【邏輯】），不寫「兩根同色」（Gemini 審查 #601）；強制局照舊。
+  const winOnlyWorlds = w.keyRound ? '只看開不開藍時不分世界、不偏信' : '強制局不分世界、不偏信，兩根同色的情況也算在內';
   if (w.onlyWin) {
     // 這隊的後驗乾淨機率是不是最高：不是的話（vouch／湖讓它贏）照實說是哪個讀法以外的資訊補上的（Codex 審查 Medium、第 2 輪）。
     // 不是最乾淨的時候，絕不說「這隊最乾淨」。
@@ -603,7 +614,7 @@ export function percivalFlowPlain(obs: PlayerObservation, p: PercivalFlowPick): 
       ? `${winOnly}，兩根姆指都不派：${why}`
       : single
         ? `${winOnly}：梅林${seatText(obs, p.kind === 'polarA' ? A : B)}也上，${why}`
-        : `${winOnly}：這隊帶了姆指${seatText(obs, p.kind === 'polarA' ? A : B)}（${winOnlyWorlds}，兩根同色的情況也算在內），${why}`;
+        : `${winOnly}：這隊帶了姆指${seatText(obs, p.kind === 'polarA' ? A : B)}（${winOnlyWorlds}），${why}`;
   } else if (single) {
     // 公開確定層已經認定梅林鐵藍（θ = 1）：他就是一個乾淨的位置，不說「幫刺客認人」。
     // 這隊沒帶他 = 帶他的隊沒有比較好（Codex 審查 Low：不說「帶不帶一樣」——拿他換掉一個有風險的人可能更乾淨，那時就會帶他）。
@@ -730,7 +741,7 @@ export function percivalFlowPlain(obs: PlayerObservation, p: PercivalFlowPick): 
   const parts = (xs: string[]): string => xs.filter((x) => x.length > 0).join('；');
   const rule = single
     ? `派西照兩個世界挑隊：${parts([worldsTxt, cellTxt, rbrTxt, pick])}`
-    : `派西照兩個世界挑隊：${parts([worldsTxt, cellTxt, rbrTxt, '共同資訊（交集）可信度最高', leanTxt, w.onlyWin ? (w.forced ? `強制局只看整體${needTwo ? '任務會成功的' : '的乾淨'}機率（不分世界、不偏信），再算進被偏藍的隊長派過的人和湖` : `這局只看整體${needTwo ? '任務會成功的' : '的乾淨'}機率（不分世界、不偏信）`) : needTwo ? '派姆指＝極化（押他是梅林；這局要兩張失敗才失敗，他是紅的世界只剩隊上沒有別的紅才會成功）、兩根都不派＝平滑（容錯）' : '派姆指＝極化（只在他是梅林的世界成立）、兩根都不派＝平滑（容錯）', pick])}`;
+    : `派西照兩個世界挑隊：${parts([worldsTxt, cellTxt, rbrTxt, w.keyRound ? '' : '共同資訊（交集）可信度最高', leanTxt, w.onlyWin ? (!w.keyRound ? `強制局只看整體${needTwo ? '任務會成功的' : '的乾淨'}機率（不分世界、不偏信），再算進被偏藍的隊長派過的人和湖` : `這局只看整體${needTwo ? '任務會成功的' : '的乾淨'}機率（不分世界、不偏信）`) : needTwo ? '派姆指＝極化（押他是梅林；這局要兩張失敗才失敗，他是紅的世界只剩隊上沒有別的紅才會成功）、兩根都不派＝平滑（容錯）' : '派姆指＝極化（只在他是梅林的世界成立）、兩根都不派＝平滑（容錯）', pick])}`;
   const head = single ? `派西維爾的兩根姆指已經分出來：${seatText(obs, knownT)}是梅林。` : `派西維爾把兩根姆指分成兩個世界來讀（${seatText(obs, A)}是梅林，或${seatText(obs, B)}是梅林）。`;
   const plainTxt = `${head}${cellTxt ? `${cellTxt}。` : ''}${common}。${leanTxt ? `${leanTxt}。` : ''}${rbrTxt ? `${rbrTxt}。` : ''}${pick}。`;
   return { rule, plain: plainTxt };

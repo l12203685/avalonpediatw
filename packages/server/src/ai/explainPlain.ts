@@ -260,9 +260,9 @@ function whyTxt(obs: PlayerObservation, ids: readonly string[], up: boolean, why
  */
 export function plainReadRed(obs: PlayerObservation, ranked0: readonly PlainRanked[], scope = '', why?: SeatWhy): string {
   // 派西的兩根拇指不放進排名，另外照兩個世界說（#596）。
-  const thumbs = percivalThumbs(obs);
+  const thumbs = percivalThumbs(obs, ranked0);
   const ranked = thumbs.length > 0 ? ranked0.filter((r) => !thumbs.includes(r.id)) : ranked0;
-  const lead = `${isOberon(obs) ? '它不知道誰是隊友，只能跟好人一樣看公開紀錄。' : ''}${thumbs.length > 0 ? `${plainThumbWorlds(obs)}。` : ''}${scope}`;
+  const lead = `${isOberon(obs) ? '它不知道誰是隊友，只能跟好人一樣看公開紀錄。' : ''}${thumbs.length > 0 ? `${plainThumbWorlds(obs, thumbs)}。` : ''}${scope}`;
   if (ranked.length === 0) return `${lead}沒有可以比較的人。`;
   if (allTied(ranked)) return `${lead}照公開紀錄還分不出誰比較可疑，先保留。`;
   const top = topGroup(ranked);
@@ -284,16 +284,18 @@ export function plainReadRed(obs: PlayerObservation, ranked0: readonly PlainRank
  * 派西看到的兩根拇指（兩根都在、不是自己）；其他角色 = []。百科〈派西維爾〉（wiki-176）〈思考 SOP〉：兩根拇指一梅一娜，派西分成
  * 「A 梅 B 娜」「B 梅 A 娜」兩個世界來讀——拇指不是「最懷疑／最放心」排名裡的一般座位（#596）。
  */
-function percivalThumbs(obs: PlayerObservation): string[] {
+function percivalThumbs(obs: PlayerObservation, ranked?: readonly PlainRanked[]): string[] {
   const t = obs.knownWizards ?? [];
   if (obs.myRole !== 'percival' || t.length !== 2 || t[0] === t[1] || t.includes(obs.myPlayerId)) return [];
+  // 已經分出誰是梅林（自己湖過其中一根，或讀法裡有一根確定好／確定紅）：不再是兩個世界，照一般座位排（Gemini 審查 #601）。
+  if ((obs.myLakeResults ?? []).some((r) => t.includes(r.targetId))) return [];
+  if (ranked && ranked.some((r) => t.includes(r.id) && (r.score <= 1e-9 || r.score >= 1 - 1e-9))) return [];
   return [t[0], t[1]];
 }
 
-/** 「2、7家 是它看到的兩根拇指……分成兩個世界來讀」；不是派西 = ''。 */
-export function plainThumbWorlds(obs: PlayerObservation): string {
-  const t = percivalThumbs(obs);
-  if (t.length === 0) return '';
+/** 「2、7家 是它看到的兩根拇指……分成兩個世界來讀」（`t` = `percivalThumbs`）；沒有 = ''。 */
+function plainThumbWorlds(obs: PlayerObservation, t: readonly string[]): string {
+  if (t.length !== 2) return '';
   return `${plainSeats(obs, t)} 是它看到的兩根拇指（一位梅林、一位莫甘娜）：它分成兩個世界來讀（${plainSeat(obs, t[0])}是梅林，或${plainSeat(obs, t[1])}是梅林），不放進最懷疑、最放心的排名`;
 }
 
@@ -673,7 +675,7 @@ export function voteKindTxt(onTeam: boolean, approve: boolean): string {
  */
 export function plainTeamCompare(obs: PlayerObservation, team: readonly string[], ranked0: readonly PlainRanked[], why?: SeatWhy): string {
   // 派西的兩根拇指不算「最沒把握／最懷疑」（帶了拇指另外說；#596）。
-  const thumbs = percivalThumbs(obs);
+  const thumbs = percivalThumbs(obs, ranked0);
   const ranked = thumbs.length > 0 ? ranked0.filter((r) => !thumbs.includes(r.id)) : ranked0;
   const on = ranked.filter((r) => team.includes(r.id));
   const off = ranked.filter((r) => !team.includes(r.id));

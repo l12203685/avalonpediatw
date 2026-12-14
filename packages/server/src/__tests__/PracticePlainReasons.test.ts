@@ -219,6 +219,18 @@ describe('白話的小工具', () => {
     expect(t.indexOf('7家 理由s7')).toBeLessThan(t.indexOf('0家 理由s10'));
   });
 
+  it('派西的拇指：還沒分出來才照兩個世界說；自己湖過一根、或讀法已經確定一根，就照一般座位排（Gemini 審查 #601）', () => {
+    const ranked = [{ id: 's2', score: 0.5 }, { id: 's7', score: 0.5 }, { id: 's4', score: 0.4 }, { id: 's5', score: 0.1 }];
+    const two = plainReadRed(obs({ myRole: 'percival', knownWizards: ['s2', 's7'] } as Partial<PlayerObservation>), ranked);
+    expect(two).toContain('2、7家 是它看到的兩根拇指');
+    expect(two).toContain('它最懷疑 4家');
+    const known = plainReadRed(obs({ myRole: 'percival', knownWizards: ['s2', 's7'] } as Partial<PlayerObservation>), [{ id: 's7', score: 1 }, ...ranked.slice(2), { id: 's2', score: 0 }]);
+    expect(known).not.toContain('兩根拇指');
+    expect(known).toContain('它最懷疑 7家');
+    const laked = plainReadRed(obs({ myRole: 'percival', knownWizards: ['s2', 's7'], myLakeResults: [{ round: 2, targetId: 's7', result: 'evil' }] } as Partial<PlayerObservation>), ranked);
+    expect(laked).not.toContain('兩根拇指');
+  });
+
   it('預設動作有自己的說法', () => {
     expect(plainFallback()).not.toMatch(/[A-Za-z]{3,}/);
   });

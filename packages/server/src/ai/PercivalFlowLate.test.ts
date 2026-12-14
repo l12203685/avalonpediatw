@@ -192,6 +192,50 @@ describe('R3 0:2: one fail loses — the cleanest team (wiki-207 一【邏輯】
   });
 });
 
+describe('review #601 (Gemini): the forced mission of a red-two-wins round, and a proven-clean R2 team at red-blue-red', () => {
+  it('3-5 at 0:2: still only whether it succeeds — no vouch / lake multiplier, the cleanest team', () => {
+    for (const thumbs of [['P2', 'P7'], ['P1', 'P8']] as [string, string][]) {
+      const o = obsQ(['fail', 'fail'], 'P3', thumbs, { failCount: 4 });
+      const p = percivalFlowPick(T(), o)!;
+      expect(p.worlds.forced).toBe(true);
+      expect(p.worlds.keyRound).toBe(true);
+      expect(p.vouched.length).toBeGreaterThan(0);
+      // 帶了被派過的人的隊：分數就是整體的乾淨，不乘 vouch。
+      let checked = 0;
+      for (const vid of p.vouched) {
+        const others = IDS.filter((id) => id !== 'P3' && id !== vid);
+        for (let i = 0; i < others.length; i++) for (let j = i + 1; j < others.length; j++) {
+          const s = p.scoreOf(['P3', vid, others[i], others[j]]);
+          if (s) { expect(s.score).toBe(s.whole); checked++; }
+        }
+      }
+      expect(checked).toBeGreaterThan(0);
+      expect(bayesTeamRedsBelow(o, p.team, 1, bayesOptionsOf(T()))).toBeCloseTo(bestBelow(o, 1), 9);
+      const txt = percivalFlowPlain(o, p).plain;
+      expect(txt).toContain('組合裡一個壞人都不能有');
+      expect(txt).not.toContain('兩根同色');
+      expect(txt).not.toMatch(PROB_WORDS);
+    }
+  });
+
+  it('red-blue-red with the R2 team proven all good (iron logic): the R2 team is not blocked', () => {
+    // 第 1 局 4、7、8 一張失敗；第 2 局 1、2、3、5 成功；第 3 局 4、7、8、9 三張失敗 → 4、7、8、9 至少三紅，6、0（兩根拇指）一紅，
+    // 四個紅都在那裡：第 2 局的隊全是好人，照派就一定成功（【邏輯】），紅藍紅的【經驗】不能蓋過它。
+    const qh = [
+      { round: 1, team: ['P4', 'P7', 'P8'], result: 'fail', failCount: 1 },
+      { round: 2, team: ['P1', 'P2', 'P3', 'P5'], result: 'success', failCount: 0 },
+      { round: 3, team: ['P4', 'P7', 'P8', 'P9'], result: 'fail', failCount: 3 },
+    ];
+    const vh = qh.map((q) => ({ ...v(q.round, 5, 'P6', q.team, true), votes: {} }));
+    const o = obsQ(RBR, 'P5', ['P6', 'P10'], { questHistory: qh, voteHistory: vh } as unknown as Partial<PlayerObservation>);
+    expect(percivalRbrR2Team(T(), o)).toEqual(['P1', 'P2', 'P3', 'P5']);
+    const p = percivalFlowPick(T(), o)!;
+    expect(p.rbrBlocked).toBeNull();
+    expect(['P1', 'P2', 'P3', 'P5'].every((id) => p.team.includes(id))).toBe(true);
+    expect(bayesTeamRedsBelow(o, p.team, 2, bayesOptionsOf(T()))).toBeCloseTo(1, 9);
+  });
+});
+
 describe('R4 2:1 (blue two wins): not this path (wiki-207 二 hiding Merlin first; the loyal leader keeps it too)', () => {
   it('the gate is closed at 2:1 — the old team stays', () => {
     const o = obsQ(BRB, 'P3', ['P1', 'P8']);
