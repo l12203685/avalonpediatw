@@ -210,9 +210,12 @@ export function pickLakeTargetForTeam(
   validTargets: string[],
   tuning: AgentTuning = getDefaultAgentTuning(),
 ): string {
-  // 共識層的湖（consensusLayerRB；關著時原樣）。它換人時也不換進兩張失敗隊（`lakeNoTwoFailTeam`，LakeTwoFail.ts）。
-  const consensusPool = holderTeam === 'good' ? lakeTwoFailFilter(tuning, obs, validTargets).kept : validTargets;
-  return consensusLakeRB(tuning, obs, pickLakeTargetForTeamBase(holderTeam, obs, validTargets, tuning), consensusPool);
+  // 共識層的湖（consensusLayerRB；關著時原樣）。它換人時也不換進兩張失敗隊（`lakeNoTwoFailTeam`，LakeTwoFail.ts）；
+  // 原本挑的人（例如一定要還湖的對象）留在名單裡。
+  const base = pickLakeTargetForTeamBase(holderTeam, obs, validTargets, tuning);
+  const pool = holderTeam === 'good' ? lakeTwoFailFilter(tuning, obs, validTargets).kept : validTargets;
+  const consensusPool = pool.includes(base) || !validTargets.includes(base) ? pool : validTargets.filter((id) => id === base || pool.includes(id));
+  return consensusLakeRB(tuning, obs, base, consensusPool);
 }
 
 function pickLakeTargetForTeamBase(

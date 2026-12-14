@@ -2038,7 +2038,7 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 紅方兩勝的第 4 局（1:2、要兩張失敗；`R4MatchPoint.ts`）：「最多一個不確定的人」取代「零個紅」。百科〈聽牌與決勝局〉（wiki-207）一、紅方聽牌・派票：
    * 【邏輯】1:2 的第 4 局只有一個壞人時任務不會開紅，可以容許一人不確定；【經驗】這一局的核心目標是「不讓兩個壞人同車」，不必強求五人全好。
    * 〈尾家〉（wiki-206）4-5 同一句。只在 1:2（2:1 時百科把藏梅林放第一，第 49 回合量到改目標的代價來自 2:1）。
-   * 位元：1 = 忠臣隊長挑隊（`goodCleanLeadTeam`：P(不到兩個紅) 最高、差不多的裡挑最乾淨）；2 = 好人投票（`teamSafeMinReds`、`goodTailVote`、
+   * 位元：1 = 忠臣隊長挑隊（`goodCleanLeadTeam`：P(不到兩個紅) 最高、差不多的裡挑最乾淨；共識層換隊時任何好人隊長都不把 P(不到兩個紅) 換低，`r4KeepGuard`）；2 = 好人投票（`teamSafeMinReds`、`goodTailVote`、
    * `bayesVoteCriteria`、第 84 回合的比較）改讀 P(不到兩個紅)。0 = 關。
    */
   r4MatchPoint: number;
