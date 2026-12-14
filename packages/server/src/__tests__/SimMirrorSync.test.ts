@@ -35,8 +35,7 @@ import { SIM_CONFIG, simMirrorPair, simMirrorPeer, simRoomOf } from '../bots/sim
 import { __setSimForTests, getDailyQuiz } from '../bots/simulation';
 import { SimEngine, chatKeyFor, sessionKeyFor } from '../bots/simulation/session';
 import { SimPersistence, type SimStateBackend } from '../bots/simulation/persist';
-import { DailyQuiz, type DailyQuizConfig } from '../bots/simulation/dailyQuiz';
-import { relaySimToPeer } from '../bots/simulation/mirrorRelay';
+import { DailyQuiz } from '../bots/simulation/dailyQuiz';
 import { handleSimCommand, simReplyIsPublic } from '../bots/simulation/discordCommand';
 import { COMMANDS, SIM_OPTIONS } from '../bots/discord/config';
 import { relayInteractionReply } from '../bots/discord/replyRelay';
@@ -358,53 +357,21 @@ describe('no double posting', () => {
   });
 });
 
-describe('daily quiz on both sides', () => {
-  const at = Date.parse('2026-11-30T03:30:00Z'); // 台北 11:30
-  const cfg: DailyQuizConfig = { enabled: true, times: [420, 660, 900, 1140], lineGroupIds: new Set([GROUP]), discordChannelIds: new Set(), knights: [] };
+describe('daily quiz never in the mirror pair (站長 2026-12-14: it got stuck waiting for LINE messages)', () => {
+  afterEach(() => { delete process.env.SIM_DAILY_QUIZ_TIMES; });
 
-  it('the Discord timer posts the pair\'s question (LINE group listed) and LINE gets it on the reply queue; only one per slot', async () => {
+  it('switched on with the synced channel listed: the Discord timer posts nothing there, nothing is queued for LINE, LINE chat brings nothing', async () => {
     const h = setup();
-    const relayed: string[] = [];
-    const quiz = new DailyQuiz(() => engine, () => cfg, () => at, (origin, chatId, text) => { relayed.push(origin); void relaySimToPeer({ origin, chatId, text }); });
-    const posted: string[] = [];
-    expect(await quiz.discordTick(async (channelId, text) => { posted.push(`${channelId}|${text}`); return true; })).toBe(1);
-    expect(posted[0]).toMatch(new RegExp(`^${DC}\\|🧠 每日思考題`));
-    expect(relayed).toEqual(['discord']);
-    await vi.waitFor(async () => expect(h.mirror.lineReplyQueueSize()).toBe(1));
-    // LINE does not open a second one for the same slot.
-    expect(await quiz.lineReplies(GROUP)).toEqual([]);
-    const sent = await drainLine(h);
-    expect(sent.filter((t) => t.includes('🧠 每日思考題'))).toHaveLength(1);
-  });
-
-  it('opened on LINE (with a reply): Discord gets the same question; the Discord timer does not post another', async () => {
-    const h = setup();
-    const quiz = new DailyQuiz(() => engine, () => cfg, () => at, (origin, chatId, text) => { void relaySimToPeer({ origin, chatId, text }); });
-    __setSimForTests({ dailyQuiz: quiz });
-    await lineSays(h, '大家好');
-    expect(lineTexts(h).some((t) => t.startsWith('🧠 每日思考題'))).toBe(true);
-    await vi.waitFor(() => expect(botLines(h).filter((t) => t.includes('🧠 每日思考題'))).toHaveLength(1));
-    expect(await quiz.discordTick(async () => true)).toBe(0);
-  });
-
-  it('LINE /公布 with the daily quiz in the same reply: Discord gets the reveal, its image, then the quiz (same order as LINE)', async () => {
-    const h = setup();
-    const quiz = new DailyQuiz(() => engine, () => cfg, () => at, (origin, chatId, text) => { void relaySimToPeer({ origin, chatId, text }); });
-    __setSimForTests({ dailyQuiz: quiz });
-    await lineSays(h, '/模擬 忠臣 4');
-    await lineSays(h, '/公布');
-    expect(lineTexts(h).some((t) => t.startsWith('🧠 每日思考題'))).toBe(true);
-    await vi.waitFor(() => expect(h.discordAll.filter((t) => t.includes('🧠 每日思考題'))).toHaveLength(1));
-    const order = h.discordAll.filter((t) => t.includes('[百科機器人]') || t.startsWith('file:'));
-    expect(order).toHaveLength(4);
-    expect(order[0]).toContain('【模擬瓦 W0000-4】');
-    expect(order[1]).toContain('【W0000-4 公布】');
-    expect(order[2]).toBe('file:record.png');
-    expect(order[3]).toContain('🧠 每日思考題');
-  });
-
-  it('getDailyQuiz() is wired to relay', () => {
+    process.env.SIM_DAILY_QUIZ = 'on';
+    process.env.SIM_DAILY_QUIZ_TIMES = '00:00'; // 不管現在幾點，時段都到了
+    process.env.SIM_DISCORD_PUBLIC_CHANNEL_IDS = DC;
+    __setSimForTests({ dailyQuiz: null });
     expect(getDailyQuiz()).toBeInstanceOf(DailyQuiz);
+    expect(await getDailyQuiz().discordTick(async () => true)).toBe(0);
+    expect(h.mirror.lineReplyQueueSize()).toBe(0);
+    await lineSays(h, '大家好');
+    expect(lineTexts(h).some((t) => t.includes('每日思考題'))).toBe(false);
+    expect(h.discordAll.some((t) => t.includes('每日思考題'))).toBe(false);
   });
 });
 

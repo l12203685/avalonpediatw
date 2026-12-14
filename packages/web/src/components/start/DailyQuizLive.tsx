@@ -3,17 +3,18 @@ import { useTranslation } from 'react-i18next';
 import { Brain, ExternalLink, Loader2, RefreshCw } from 'lucide-react';
 import '../../i18n/start';
 import { START_NS } from '../../i18n/start';
-import { fetchDailyQuiz, type DailyQuizBoard, type OpenQuiz, type QuizWhere, type RevealedQuiz } from '../../services/dailyQuiz';
-import { DISCORD_URL, LINE_GROUP_URL } from './siteGo';
+import { fetchDailyQuiz, type DailyQuizBoard, type OpenQuiz, type QuizWhere, type RevealedQuiz, type ThreadsQuiz } from '../../services/dailyQuiz';
+import { COMMUNITY_LINKS, DISCORD_URL, LINE_GROUP_URL } from './siteGo';
 import HelpLink from '../HelpLink';
 import { RecordSheet } from '../records/RecordSheet';
 import { parseRecordText } from '../../utils/recordParse';
 import { seatChar } from '../../utils/recordAdapters';
 
 /**
- * 首頁「每日一題」下面的進行中題目（玩家建議：「正在進行的每日一題能顯示在平台上」）。
- * 資料是 GET /api/daily-quiz（services/dailyQuiz.ts）：LINE／Discord 現在開著的每日思考題、最近公布的答案與牌譜連結、下一題幾點出。
- * 網站目前不能直接作答（答案要打在題目出現的群組／頻道，公布前不會出現在網站上），所以只顯示題目和怎麼答。
+ * 首頁「每日一題」（玩家建議：「正在進行的每日一題能顯示在平台上」）。資料是 GET /api/daily-quiz（services/dailyQuiz.ts）。
+ * 站長 2026-12-14：每日一題改在 Threads／IG → 先顯示今天 Threads／IG 那一題（問題、你是誰、牌譜只到出題那一刻、貼文連結）
+ * 和昨天的答案；聊天室的每日思考題預設關掉，伺服器打開（只有 Discord）或還有開著的題目時才顯示下面那一段。
+ * 網站目前不能直接作答（答案要打在群組／頻道），所以只顯示題目和怎麼答。
  * 題目內容（題型、紀錄、要答什麼）是伺服器產生的繁體中文，英文介面也照原樣顯示。每分鐘更新一次；讀不到時只寫一行，不影響首頁其他部分。
  */
 const REFRESH_MS = 60_000;
@@ -114,6 +115,39 @@ function RevealedCard({ q }: { q: RevealedQuiz }): JSX.Element {
   );
 }
 
+const THREADS_HREF = COMMUNITY_LINKS.find((l) => l.key === 'threads')?.href ?? '';
+const linkCls = 'inline-flex min-h-[32px] items-center gap-1 font-semibold text-sky-300 underline underline-offset-2';
+
+/** 今天 Threads／IG 那一題（沒有答案）和昨天的答案（收起來）。 */
+function ThreadsCard({ tq }: { tq: ThreadsQuiz }): JSX.Element {
+  const { t } = useTranslation(START_NS);
+  const q = tq.today;
+  const y = tq.yesterday;
+  return (
+    <div className="space-y-2" data-testid="daily-quiz-threads">
+      {q ? (
+        <article className="min-w-0 space-y-1.5 rounded-lg border border-rose-500/40 bg-rose-950/20 p-3 text-xs leading-relaxed text-zinc-300">
+          {q.question && <p className="text-sm font-bold text-amber-200" data-testid="daily-quiz-threads-question">{q.question}</p>}
+          <p className="font-semibold text-rose-100">{t('tqYou', { seat: q.seatLabel, role: q.roleLabel, id: q.exerciseId })}</p>
+          <div className="flex flex-wrap gap-x-3">
+            {q.recordUrl && <a href={q.recordUrl} target="_blank" rel="noopener noreferrer" className={linkCls}>{t('tqRecord')}<ExternalLink size={12} aria-hidden="true" /></a>}
+            <a href={q.threadsUrl ?? THREADS_HREF} target="_blank" rel="noopener noreferrer" className={linkCls}>{t('tqPost')}<ExternalLink size={12} aria-hidden="true" /></a>
+          </div>
+          <p className="text-zinc-400"><code className="break-all">{t('tqAnswer', { id: q.exerciseId })}</code></p>
+        </article>
+      ) : <p className="text-sm text-zinc-300" data-testid="daily-quiz-threads-none">{t(tq.pending ? 'liveLoading' : 'tqNone')}</p>}
+      {y && (
+        <details className="rounded-lg border border-zinc-700 bg-zinc-950/60 p-3 text-xs leading-relaxed text-zinc-300">
+          <summary className="cursor-pointer font-bold text-zinc-100">{t('tqYesterday', { date: y.date })}</summary>
+          <p className="mt-1.5 font-semibold text-zinc-100">{y.question}</p>
+          <p>{t('tqYou', { seat: y.seatLabel, role: y.roleLabel, id: y.exerciseId })}</p>
+          {y.lines.map((line, i) => <p key={`${i}-${line}`} className="break-words">{line}</p>)}
+        </details>
+      )}
+    </div>
+  );
+}
+
 export default function DailyQuizLive(): JSX.Element | null {
   const { t } = useTranslation(START_NS);
   const [board, setBoard] = useState<DailyQuizBoard | null>(null);
@@ -133,8 +167,8 @@ export default function DailyQuizLive(): JSX.Element | null {
     return (): void => { ctrl.abort(); window.clearInterval(id); };
   }, [load]);
 
-  // 伺服器關掉每日題、而且沒有任何題目 → 不顯示這一塊
-  if (status === 'ok' && board && !board.enabled && board.open.length === 0 && board.revealed.length === 0) return null;
+  // 聊天室每日題：伺服器打開了，或還有開著／剛公布的題目才顯示
+  const chat = !!board && (board.enabled || board.open.length > 0 || board.revealed.length > 0);
 
   return (
     <section className={`${cardCls} sm:col-span-2`} data-testid="daily-quiz-live" aria-labelledby="daily-quiz-live-title">
@@ -154,8 +188,11 @@ export default function DailyQuizLive(): JSX.Element | null {
       {status === 'loading' && !board && <p className="flex items-center gap-2 text-xs text-zinc-400"><Loader2 size={14} className="animate-spin" aria-hidden="true" />{t('liveLoading')}</p>}
       {status === 'failed' && !board && <p className="text-xs text-zinc-400" data-testid="daily-quiz-failed">{t('liveFailed')}</p>}
 
-      {board && (
-        <div className="space-y-3">
+      {board && <ThreadsCard tq={board.threads} />}
+
+      {board && chat && (
+        <div className="mt-3 space-y-3" data-testid="daily-quiz-chat">
+          <h4 className="text-xs font-bold text-zinc-200">{t('liveChatHead')}</h4>
           {board.restoring && <p className="text-xs text-amber-200">{t('liveRestoring')}</p>}
           {board.open.length > 0 ? (
             <div className="space-y-3">{board.open.map((q) => <OpenCard key={`${q.slot}-${q.where}-${q.startedAt}`} q={q} />)}</div>

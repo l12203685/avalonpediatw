@@ -12,7 +12,6 @@ import { lakeSpotLabel, lakeSpots, selectLake, validLakeTargets } from '../bots/
 import { parseStoredSession } from '../bots/simulation/persist';
 import { chooseRevealKnights, REVEAL_KNIGHT_SCAN_MAX, SimEngine, whyRowsOf, type SimRequest, type SimWhyRow } from '../bots/simulation/session';
 import type { AiPicks } from '../bots/simulation/aiRead';
-import { isPlainSimStart } from '../bots/simulation/textCommands';
 import { whyRowCells } from '../bots/simulation/answerLog';
 import { fixtureBank, fixtureBankWithMid, GAME_MID_TEXT, GAME_WIKI_CFG, midRow, parsedGame, shortRow, simRow, wikiRow } from './fixtures/simGames';
 
@@ -36,7 +35,7 @@ async function say(e: SimEngine, text: string, req: SimRequest): Promise<string 
   return r.text;
 }
 
-const CFG: DailyQuizConfig = { enabled: true, times: [420, 660, 900, 1140], lineGroupIds: new Set(['Cgroup']), discordChannelIds: new Set(['CH1']), knights: ['knight-ed-01'] };
+const CFG: DailyQuizConfig = { enabled: true, times: [420, 660, 900, 1140], discordChannelIds: new Set(['CH1']), knights: ['knight-ed-01'] };
 
 describe('commands: /湖, a why on the same line, /模擬 湖', () => {
   it('splits the seats from the reason; chat-like lines stay chat', () => {
@@ -66,13 +65,36 @@ describe('slots: 07/11/15/19 Taipei, even = 2-5, odd = lake with the fail count 
     expect(fails.size).toBe(3);
     expect(dailyQuizConfig({ SIM_DAILY_QUIZ: 'off' }).enabled).toBe(false);
     expect(dailyQuizConfig({ SIM_DAILY_QUIZ_TIMES: '09:30, 21:00' }).times).toEqual([570, 1260]);
-    expect(dailyQuizConfig({ LOBBY_MIRROR_LINE_GROUP_ID: 'Cm', SIM_LINE_GROUP_IDS: 'Cp' }).lineGroupIds).toEqual(new Set(['Cp', 'Cm']));
     // 先試設定的兩位，之後照學習樣本多到少接名冊裡其他騎士（不重複、沒有百科）。
     const order = dailyQuizConfig({ SIM_DAILY_QUIZ_KNIGHTS: 'ED,藿藿' }).knights;
     expect(order.slice(0, 2)).toEqual(['knight-ed-01', 'knight-885468a3-01']);
     expect(order.length).toBeGreaterThan(2);
     expect(new Set(order).size).toBe(order.length);
     expect(order).not.toContain('baike');
+  });
+});
+
+describe('站長 2026-12-14: no fixed daily quiz by default, never in LINE (it got stuck waiting for LINE messages)', () => {
+  const env = { SIM_DISCORD_PUBLIC_CHANNEL_IDS: 'CH1,CHsync', LOBBY_MIRROR_LINE_GROUP_ID: 'Cm', LOBBY_MIRROR_DISCORD_CHANNEL_ID: 'CHsync', SIM_LINE_GROUP_IDS: 'Cp' };
+
+  it('off unless SIM_DAILY_QUIZ=on; the synced channel (same room as the LINE mirror group) is left out; no LINE targets at all', () => {
+    expect(dailyQuizConfig({}).enabled).toBe(false);
+    expect(dailyQuizConfig(env).enabled).toBe(false);
+    const on = dailyQuizConfig({ ...env, SIM_DAILY_QUIZ: 'on' });
+    expect(on.enabled).toBe(true);
+    expect([...on.discordChannelIds]).toEqual(['CH1']);
+    expect(Object.keys(on)).not.toContain('lineGroupIds');
+    expect([...dailyQuizConfig({ ...env, SIM_DAILY_QUIZ: 'on', SIM_DAILY_QUIZ_DISCORD_CHANNEL_IDS: 'CHsync' }).discordChannelIds]).toEqual([]);
+    expect(dailyQuizConfig({ ...env, SIM_DAILY_QUIZ: 'on', SIM_DAILY_QUIZ_DISCORD_CHANNEL_IDS: 'CHsync' }).enabled).toBe(false);
+  });
+
+  it('switched off: the tick posts nothing, but open daily quizzes are still found for auto reveal', async () => {
+    const e = engine();
+    const off = { ...CFG, enabled: false };
+    const quiz = new DailyQuiz(() => e, () => off, () => AT_1130);
+    expect(await quiz.discordTick(async () => true)).toBe(0);
+    expect(await quiz.startFor('CH1')).toBeNull();
+    expect(quiz.discordChannels()).toEqual(['CH1']);
   });
 });
 
@@ -138,24 +160,23 @@ describe('lake spots (站長 2026-12-01): no lake after two blue wins; buckets =
 });
 
 describe('DailyQuiz: never interrupts an open question (站長 2026-12-01)', () => {
-  const lineReq = (userId: string): SimRequest => ({ platform: 'line', chatId: 'Cgroup', userId, shared: true });
   const dcReq = (userId: string): SimRequest => ({ platform: 'discord', chatId: 'CH1', userId, shared: true });
 
-  it('LINE: waits while a player question is open, and on a sim-command message; comes on the next message after /公布', async () => {
+  it('waits while a player question is open; comes on the next tick after /公布', async () => {
     const e = engine();
     const quiz = new DailyQuiz(() => e, () => CFG, () => AT_1130);
-    expect(await say(e, '/模擬', lineReq('U1'))).toBeTruthy();
-    expect(await quiz.lineReplies('Cgroup')).toEqual([]);
-    expect(await quiz.lineReplies('Cgroup')).toEqual([]); // 還開著：每一則都不附
-    expect(await say(e, '/公布', lineReq('U1'))).toContain('公布');
-    expect(await quiz.lineReplies('Cgroup', { sim: true })).toEqual([]); // 這則本身是模擬瓦指令（沒有把題目關掉）
-    const next = await quiz.lineReplies('Cgroup');
-    expect(next).toHaveLength(1);
-    expect(next[0].text).toMatch(/^🧠 每日思考題（11:00・湖中（前一局 0 張失敗，湖誰））/u);
-    expect(next[0].text).toContain('1藍1紅，前一局 0 張失敗');
+    const sent: string[] = [];
+    const send = async (_ch: string, text: string): Promise<boolean> => { sent.push(text); return true; };
+    expect(await say(e, '/模擬', dcReq('U1'))).toBeTruthy();
+    expect(await quiz.discordTick(send)).toBe(0);
+    expect(await quiz.discordTick(send)).toBe(0); // 還開著
+    expect(await say(e, '/公布', dcReq('U1'))).toContain('公布');
+    expect(await quiz.discordTick(send)).toBe(1);
+    expect(sent[0]).toMatch(/^🧠 每日思考題（11:00・湖中（前一局 0 張失敗，湖誰））/u);
+    expect(sent[0]).toContain('1藍1紅，前一局 0 張失敗');
   });
 
-  it('Discord: an earlier daily question is not overwritten; after /公布 only the current slot comes, no backlog', async () => {
+  it('an earlier daily question is not overwritten; after /公布 only the current slot comes, no backlog', async () => {
     let clock = taipei('11:30');
     const e = engine({ now: () => clock });
     const quiz = new DailyQuiz(() => e, () => CFG, () => clock);
@@ -182,10 +203,9 @@ describe('DailyQuiz: never interrupts an open question (站長 2026-12-01)', () 
     const clock = taipei('19:30'); // 2026-11-30 19:00 = 前一局 1 張失敗；fixtureBank 只有 0 張的
     const quiz = new DailyQuiz(() => engine({}, clock), () => CFG, () => clock);
     expect(currentQuizSlot(clock, CFG)?.label).toBe('19:00・湖中（前一局 1 張失敗，湖誰）');
-    const r = await quiz.lineReplies('Cgroup');
-    expect(r).toHaveLength(1);
-    expect(r[0].text).toMatch(/^🧠 每日思考題（19:00・湖中（湖誰））/u);
-    expect(r[0].text).toContain('1藍1紅，前一局 0 張失敗');
+    const r = await quiz.startFor('CH1');
+    expect(r?.text).toMatch(/^🧠 每日思考題（19:00・湖中（湖誰））/u);
+    expect(r?.text).toContain('1藍1紅，前一局 0 張失敗');
   });
 
   it('SIM_DAILY_QUIZ_IDLE_HOURS: a question nobody touched for that long stops blocking (unset = always blocks)', async () => {
@@ -194,15 +214,15 @@ describe('DailyQuiz: never interrupts an open question (站長 2026-12-01)', () 
     expect(dailyQuizConfig({ SIM_DAILY_QUIZ_IDLE_HOURS: '0' }).idleMs).toBeUndefined();
     let clock = taipei('07:30', '2026-11-29');
     const e = engine({ now: () => clock });
-    await say(e, '/模擬', lineReq('U1'));
+    await say(e, '/模擬', dcReq('U1'));
     clock = AT_1130; // 隔天 11:30，那題一天多沒人動
-    expect(await new DailyQuiz(() => e, () => CFG, () => clock).lineReplies('Cgroup')).toEqual([]);
-    expect(await new DailyQuiz(() => e, () => ({ ...CFG, idleMs: 6 * 3_600_000 }), () => clock).lineReplies('Cgroup')).toHaveLength(1);
+    expect(await new DailyQuiz(() => e, () => CFG, () => clock).startFor('CH1')).toBeNull();
+    expect(await new DailyQuiz(() => e, () => ({ ...CFG, idleMs: 6 * 3_600_000 }), () => clock).startFor('CH1')).not.toBeNull();
   });
 });
 
-describe('DailyQuiz: one question per chat per slot; revealed with extra knights', () => {
-  it('LINE: the first message after the slot gets the question; delivered once; reveal lists the knights that differ', async () => {
+describe('DailyQuiz: one question per channel per slot; revealed with extra knights', () => {
+  it('the tick posts once; an unsent post is retried; reveal lists the knights that differ', async () => {
     const seatOf: Record<string, number> = { 'knight-ed-01': 5, 'knight-x': 3, 'knight-y': 7 };
     const e = engine({
       aiPicks: async (_g, _s, point, knightId) => ({
@@ -212,33 +232,21 @@ describe('DailyQuiz: one question per chat per slot; revealed with extra knights
       revealKnights: () => ['knight-ed-01', 'knight-x', 'knight-y'],
     });
     const quiz = new DailyQuiz(() => e, () => CFG, () => AT_1130);
-    expect(await quiz.lineReplies('Cother')).toEqual([]);
-    const first = await quiz.lineReplies('Cgroup');
-    expect(first).toHaveLength(1);
-    expect(first[0].text).toMatch(/^🧠 每日思考題（11:00・湖中/u);
-    expect(first[0].text).toContain('為什麼');
-    first[0].failed(); // 沒送出去 → 下一則訊息再試
-    const again = await quiz.lineReplies('Cgroup');
-    expect(again).toHaveLength(1);
-    again[0].delivered();
-    expect(await quiz.lineReplies('Cgroup')).toEqual([]);
-    // 群組裡任何人直接作答（代答最新的一題）
-    const req: SimRequest = { platform: 'line', chatId: 'Cgroup', userId: 'U5', shared: true };
+    expect(await quiz.startFor('CH-other')).toBeNull();
+    const sent: string[] = [];
+    expect(await quiz.discordTick(async () => false)).toBe(0); // 沒送出去 → 下一分鐘再試
+    expect(await quiz.discordTick(async (_ch, text) => { sent.push(text); return true; })).toBe(1);
+    expect(sent[0]).toMatch(/^🧠 每日思考題（11:00・湖中/u);
+    expect(sent[0]).toContain('為什麼');
+    expect(await quiz.discordTick(async () => true)).toBe(0);
+    // 頻道裡任何人直接作答（代答最新的一題）
+    const req: SimRequest = { platform: 'discord', chatId: 'CH1', userId: 'U5', shared: true };
     await say(e, '/湖 2 因為他一直洗', req);
     const reveal = (await say(e, '/公布', req)) ?? '';
     expect(reveal).toContain('AI騎士 會湖：3家');
     expect(reveal).toContain('AI騎士_ED 會湖：5家');
     expect(reveal).toContain('AI騎士_knight-y 會湖：7家');
     expect(reveal).not.toContain('AI騎士_knight-x'); // 跟百科一樣（3家），有兩位不一樣的就不列它
-  });
-
-  it('Discord: posts on the tick, once', async () => {
-    const e = engine();
-    const quiz = new DailyQuiz(() => e, () => CFG, () => AT_1130);
-    const sent: string[] = [];
-    expect(await quiz.discordTick(async (ch, text) => { sent.push(`${ch}:${text.slice(0, 8)}`); return true; })).toBe(1);
-    expect(await quiz.discordTick(async () => true)).toBe(0);
-    expect(sent).toHaveLength(1);
   });
 });
 
@@ -258,87 +266,9 @@ describe('persistence keeps lake, quiz slot and reasons', () => {
 });
 
 describe('DailyQuiz: comes the moment the open question ends (站長 2026-12-01「不可能 因為有人開題你才會出題」)', () => {
-  const lineReq = (userId: string): SimRequest => ({ platform: 'line', chatId: 'Cgroup', userId, shared: true });
   const dcReq = (userId: string): SimRequest => ({ platform: 'discord', chatId: 'CH1', userId, shared: true });
-  const reply = async (e: SimEngine, text: string, req: SimRequest) => e.handle(parseSimCommand(text)!, req);
 
-  it('/公布 → the reveal and then the daily question in the same reply; reveal committed first, then the quiz opens', async () => {
-    const e = engine();
-    const quiz = new DailyQuiz(() => e, () => CFG, () => AT_1130);
-    await say(e, '/模擬', lineReq('U1'));
-    const r = (await reply(e, '/公布', lineReq('U2')))!; // 代答公布別人開的題
-    expect(r.kind).toBe('reveal');
-    expect(r.closes).toBeTruthy();
-    const q = await quiz.lineReplies('Cgroup', { sim: true, closes: r.closes });
-    expect(q).toHaveLength(1);
-    expect(q[0].text).toMatch(/^🧠 每日思考題（11:00・湖中/u);
-    // 同一則回覆送出去之後：先 commit 公布（題目關掉），再 commit 每日題（開題）。
-    r.commit();
-    q[0].delivered();
-    expect(await quiz.lineReplies('Cgroup')).toEqual([]); // 這個時段出過了
-    const ack = (await say(e, '/湖 2', lineReq('U3'))) ?? '';
-    expect(ack).toContain('收到'); // 大家直接答每日題
-    expect(await say(e, '/公布', lineReq('U3'))).toMatch(/真人：\d家 湖 \d家/u);
-  });
-
-  it('/結束 also counts; the quiz never opens over a question that did not close (wrong order → nothing opened)', async () => {
-    const e = engine();
-    const quiz = new DailyQuiz(() => e, () => CFG, () => AT_1130);
-    await say(e, '/模擬', lineReq('U1'));
-    const r = (await reply(e, '/結束', lineReq('U1')))!;
-    expect(r.kind).toBe('end');
-    const q = await quiz.lineReplies('Cgroup', { sim: true, closes: r.closes });
-    expect(q).toHaveLength(1);
-    q[0].delivered(); // 錯的順序：/結束 還沒 commit
-    expect(e.hasSession(lineReq('U1'))).toBe(true); // 玩家那題還在，沒被蓋掉
-    expect(e.hasSession({ platform: 'line', chatId: 'Cgroup' })).toBe(false); // 每日題沒開
-  });
-
-  it('another question still open in the chat → nothing, even on a reveal', async () => {
-    const e = engine();
-    const quiz = new DailyQuiz(() => e, () => CFG, () => AT_1130);
-    await say(e, '/模擬', lineReq('U1'));
-    await say(e, '/模擬', lineReq('U2'));
-    const r = (await reply(e, '/公布', lineReq('U1')))!;
-    expect(await quiz.lineReplies('Cgroup', { sim: true, closes: r.closes })).toEqual([]);
-    expect(await quiz.lineOnPlainStart('Cgroup')).toBeNull();
-    expect(await quiz.lineReplies('Cgroup', { sim: true })).toEqual([]); // /派 之類的指令不附
-  });
-
-  it('plain /模擬 with a pending slot opens the daily question (says so); with options it is the player\'s own question', async () => {
-    expect(isPlainSimStart('/模擬')).toBe(true);
-    expect(isPlainSimStart('/模擬 ')).toBe(true);
-    for (const t of ['/模擬 湖', '/模擬 3家', '/模擬 忠臣 4', '/模擬 今天', '/模擬 題 W0000-4', '/模擬 說明', '/公布', '模擬']) expect(isPlainSimStart(t)).toBe(false);
-    const e = engine();
-    const quiz = new DailyQuiz(() => e, () => CFG, () => AT_1130);
-    const r = (await quiz.lineOnPlainStart('Cgroup', 'ev-1'))!;
-    expect(r.text).toMatch(/^🧠 這題是今天的每日思考題（11:00・湖中/u);
-    r.commit();
-    expect(e.eventAnswered('ev-1')).toBe(true); // LINE 重送不再開第二題
-    expect(await quiz.lineOnPlainStart('Cgroup')).toBeNull(); // 已經開著
-    expect(await quiz.lineReplies('Cgroup')).toEqual([]);
-  });
-
-  it('slot already served → normal behaviour (plain /模擬 and reveals get nothing extra)', async () => {
-    const e = engine();
-    const quiz = new DailyQuiz(() => e, () => CFG, () => AT_1130);
-    const first = await quiz.lineReplies('Cgroup');
-    first[0].delivered();
-    expect(await say(e, '/公布', lineReq('U1'))).toMatch(/真人/u); // 公布每日題
-    expect(await quiz.lineOnPlainStart('Cgroup')).toBeNull();
-    const own = (await say(e, '/模擬', lineReq('U1'))) ?? '';
-    expect(own).not.toContain('每日思考題');
-    const r = (await reply(e, '/公布', lineReq('U1')))!;
-    expect(await quiz.lineReplies('Cgroup', { sim: true, closes: r.closes })).toEqual([]);
-  });
-
-  it('a group that is not on the list never gets it', async () => {
-    const e = engine();
-    const quiz = new DailyQuiz(() => e, () => CFG, () => AT_1130);
-    expect(await quiz.lineOnPlainStart('Cother')).toBeNull();
-  });
-
-  it('Discord: right after /公布 or /結束 in a daily channel the pending quiz is posted (no waiting for the tick)', async () => {
+  it('right after /公布 or /結束 in a daily channel the pending quiz is posted (no waiting for the tick)', async () => {
     const e = engine();
     const quiz = new DailyQuiz(() => e, () => CFG, () => AT_1130);
     await say(e, '/模擬', dcReq('U1'));
@@ -351,6 +281,15 @@ describe('DailyQuiz: comes the moment the open question ends (站長 2026-12-01�
     expect(await quiz.discordAfterClose('CH1', post)).toBe(false); // 出過了
     expect(await quiz.discordTick(async () => true)).toBe(0);
     expect(await quiz.discordAfterClose('CH-other', post)).toBe(false);
+  });
+
+  it('another question still open in the channel → nothing, even on a reveal', async () => {
+    const e = engine();
+    const quiz = new DailyQuiz(() => e, () => CFG, () => AT_1130);
+    await say(e, '/模擬', dcReq('U1'));
+    await say(e, '/模擬', dcReq('U2'));
+    await say(e, '/公布', dcReq('U1'));
+    expect(await quiz.discordAfterClose('CH1', async () => true)).toBe(false);
   });
 });
 
@@ -394,8 +333,8 @@ describe('every reveal compares 百科 with two other AI騎士 (站長 2026-12-0
   it('the daily question gets the same treatment', async () => {
     const e = engine({ aiPicks: picker({ k4: [1, 4, 5] }), revealKnights: () => ids });
     const quiz = new DailyQuiz(() => e, () => CFG, () => AT_1130);
-    (await quiz.lineReplies('Cgroup'))[0].delivered();
-    const r = (await say(e, '/公布', { platform: 'line', chatId: 'Cgroup', userId: 'U1', shared: true })) ?? '';
+    (await quiz.startFor('CH1'))!.commit();
+    const r = (await say(e, '/公布', { platform: 'discord', chatId: 'CH1', userId: 'U1', shared: true })) ?? '';
     // 湖中題，假的騎士回的是隊伍 → 照樣比第一選擇；k4 不一樣，再補一位一樣的湊兩位。
     expect(knightLines(r)).toEqual(['AI騎士 會派：135', 'AI騎士_k4 會派：145', 'AI騎士_k0 會派：135']);
   });

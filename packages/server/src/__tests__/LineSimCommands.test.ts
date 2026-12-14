@@ -431,65 +431,32 @@ describe('mirror group', () => {
   });
 });
 
-describe('daily question rides the reveal (站長 2026-12-01「不可能 因為有人開題你才會出題」)', () => {
-  /** 台北 2026-11-30 11:30：11:00 的湖中題時段。 */
+describe('站長 2026-12-14: LINE never carries a daily quiz (it got stuck waiting for messages; the daily question is on Threads / IG)', () => {
+  /** 台北 2026-11-30 11:30：以前 11:00 的湖中題時段。 */
   const AT = Date.parse('2026-11-30T03:30:00Z');
   const useQuiz = (): void => {
     const loader = new SimBankLoader(() => BANK);
     const engine = new SimEngine({ bank: () => loader.get(), random: () => () => 0, avoidRecent: false, now: () => AT });
-    const cfg: DailyQuizConfig = { enabled: true, times: [420, 660, 900, 1140], lineGroupIds: new Set([GROUP]), discordChannelIds: new Set(), knights: [] };
+    // 就算設定裡還留著這個 LINE 群組（舊的 lineGroupIds）也一樣。
+    const cfg = { enabled: true, times: [420, 660, 900, 1140], lineGroupIds: new Set([GROUP]), discordChannelIds: new Set<string>(), knights: [] } as DailyQuizConfig;
     __setSimForTests({ loader, engine, dailyQuiz: new DailyQuiz(() => engine, () => cfg, () => AT) });
   };
+  const quizIn = (h: ReturnType<typeof setup>): boolean => h.replies.some((r) => r.messages.some((m) => m.text?.includes('每日思考題')));
 
-  it('/公布 → ONE reply: the reveal, then the daily question, then the queue; answers after it go to the daily question', async () => {
+  it('a chat message, /公布, /結束 and a plain /模擬 never bring a daily quiz; the player\'s own question works as before', async () => {
     useQuiz();
     const h = setup();
-    await deliver(h, groupText('/模擬 忠臣 4', 'd1', 'rd1'));
-    expect(h.replies[0].messages).toHaveLength(1); // 開著題目：不附
-    await queueMirrorMessages(h.mirror, 7);
-    await deliver(h, groupText('/公布', 'd2', 'rd2'));
-    expect(h.replies).toHaveLength(2);
-    const [reveal, quiz, ...rest] = h.replies[1].messages;
-    expect(reveal.text.split('\n')[0]).toBe('【W0000-4 公布】配置: 刺娜德奧派梅 753921');
-    expect(quiz.text).toMatch(/^🧠 每日思考題（11:00・湖中/u);
-    expect(rest.map((m) => bodyOf(m.text))).toEqual(['msg0', 'msg1', 'msg2']); // 一則回覆最多 5 則
-    expect(h.replies[1].messages).toHaveLength(5);
-    await deliver(h, groupText('/湖 2', 'd3', 'rd3'));
-    expect(h.replies.at(-1)?.messages[0].text).toContain('收到');
-    await deliver(h, groupText('/公布', 'd4', 'rd4'));
-    expect(h.replies.at(-1)?.messages[0].text).toMatch(/真人：\d家 湖 \d家/u);
-    expect(h.replies.at(-1)?.messages.some((m) => m.text?.includes('每日思考題'))).toBe(false); // 這個時段出過了
-  });
-
-  it('a failed reveal reply applies nothing: the question stays open and the daily question is not opened', async () => {
-    useQuiz();
-    const h = setup();
-    await deliver(h, groupText('/模擬 忠臣 4', 'f1', 'rf1'));
-    h.setReplyFails(true);
-    await deliver(h, groupText('/公布', 'f2', 'rf2'));
-    h.setReplyFails(false);
-    expect(getSimEngine().hasSession({ platform: 'line', chatId: GROUP, userId: 'U1' })).toBe(true);
-    await deliver(h, groupText('/公布', 'f3', 'rf3'));
-    expect(h.replies.at(-1)?.messages[1]?.text).toMatch(/^🧠 每日思考題/u);
-  });
-
-  it('plain /模擬 with a pending slot opens the daily question; /模擬 with options opens theirs', async () => {
-    useQuiz();
-    const h = setup();
-    await deliver(h, groupText('/模擬 忠臣 4', 'p1', 'rp1'));
-    expect(h.replies[0].messages[0].text.split('\n')[0]).toBe('【模擬瓦 W0000-4】你是 4家・忠臣');
-    await deliver(h, groupText('/結束', 'p2', 'rp2'));
-    // /結束 也一樣：結束的回覆後面接每日題。
-    expect(h.replies[1].messages[1]?.text).toMatch(/^🧠 每日思考題/u);
-
-    // 新的引擎（沒有開過題）：沒有選項的 /模擬 開的就是每日題。
-    useQuiz();
-    const h2 = setup();
-    await deliver(h2, groupText('/模擬', 'p3', 'rp3'));
-    expect(h2.replies[0].messages).toHaveLength(1);
-    expect(h2.replies[0].messages[0].text).toMatch(/^🧠 這題是今天的每日思考題（11:00・湖中/u);
-    await deliver(h2, groupText('/模擬', 'p4', 'rp4')); // 每日題開著：照一般 /模擬（自己的題）
-    expect(h2.replies[1].messages[0].text).not.toContain('每日思考題');
+    await deliver(h, groupText('大家好', 'n1', 'rn1'));
+    await deliver(h, groupText('/模擬 忠臣 4', 'n2', 'rn2'));
+    expect(h.replies.at(-1)?.messages[0].text.split('\n')[0]).toBe('【模擬瓦 W0000-4】你是 4家・忠臣');
+    await deliver(h, groupText('/公布', 'n3', 'rn3'));
+    expect(h.replies.at(-1)?.messages[0].text.split('\n')[0]).toBe('【W0000-4 公布】配置: 刺娜德奧派梅 753921');
+    await deliver(h, groupText('/模擬', 'n4', 'rn4'));
+    expect(h.replies.at(-1)?.messages[0].text).not.toContain('每日思考題');
+    await deliver(h, groupText('/結束', 'n5', 'rn5'));
+    await deliver(h, groupText('午安', 'n6', 'rn6'));
+    expect(quizIn(h)).toBe(false);
+    expect(getSimEngine().hasSession({ platform: 'line', chatId: GROUP })).toBe(false);
   });
 });
 

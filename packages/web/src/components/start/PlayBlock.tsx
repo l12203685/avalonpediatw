@@ -11,7 +11,7 @@ import DailyQuizLive from './DailyQuizLive';
  * 群組(line/dc), 開局, AI騎士補位, AI練習局」——這四張在前，後面是每日一題、新手先讀。
  * 第三輪：「社群的 IG/YT直撥回放 現在還有 threads 可以放到 [一起玩阿瓦隆] 這個區塊下」——群組那張多一排 IG、YT、直播回放。
  * 與 AI 練習只有這一個入口（「跟AI練習 (你對上AI，隨時開局，不用登入)」，整張卡都可以按）。
- * 每日一題下面接 DailyQuizLive：現在 LINE／Discord 開著的每日思考題（題目、怎麼答、截止時間；公布後顯示答案與牌譜連結）。
+ * 每日一題下面接 DailyQuizLive：今天 Threads／IG 那一題和昨天的答案（站長 2026-12-14：聊天室不再固定出題）。
  * 新手文章是百科裡現有的（i18n/start.ts 的 BEGINNER_READS），這裡不寫新的攻略。
  */
 
@@ -106,7 +106,7 @@ export default function PlayBlock(): JSX.Element {
           </div>
         </div>
 
-        {/* 現在 LINE／Discord 開著的每日思考題（玩家建議：正在進行的每日一題顯示在平台上） */}
+        {/* 今天 Threads／IG 那一題（玩家建議：正在進行的每日一題顯示在平台上） */}
         <DailyQuizLive />
 
         <div className={cardCls}>
