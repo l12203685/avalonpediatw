@@ -12,7 +12,7 @@ import { START_BLOCK_ID, type StartFocus } from '../utils/siteNav';
  * 首頁（站長 2026-12-02：「我們最終目標是要引導他們 1 加入群組來玩阿瓦隆 2 用AI協助這個系統發展」）。
  * 第二輪（同一天）：「[首頁] 的 [一起玩阿瓦隆] => 就應該包含 群組(line/dc), 開局, AI騎士補位, AI練習局
  * [一起做AI研究] => 包含 你目前的說明以外 + AI騎士團, AI擂台」——首頁就是這兩塊（手機上下排、桌機左右排），
- * 不再另外放一排大入口（入口和下面的內容重複）。#play、#join 打開首頁並捲到那一塊（pages/PlayPage.tsx、ContributePage.tsx）。
+ * 不再另外放一排大入口（入口和下面的內容重複）。2026-12-14：跟AI練習搬到「一起做AI研究」，新手先讀放進開局那張。#play、#join 打開首頁並捲到那一塊（pages/PlayPage.tsx、ContributePage.tsx）。
  */
 function scrollToBlock(focus: StartFocus, smooth: boolean): void {
   document.getElementById(START_BLOCK_ID[focus])?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });

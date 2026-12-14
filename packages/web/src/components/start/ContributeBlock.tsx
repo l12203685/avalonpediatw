@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, ClipboardList, ExternalLink, GitMerge, Lightbulb, Shield, Sparkles, Swords } from 'lucide-react';
+import { Bot, ChevronRight, ClipboardList, ExternalLink, GitMerge, Lightbulb, Shield, Sparkles, Swords } from 'lucide-react';
 import '../../i18n/start';
 import { START_NS } from '../../i18n/start';
 import JoinPromptBox from '../console/JoinPromptBox';
@@ -14,7 +14,7 @@ import MyKnightEntry from './MyKnightEntry';
 
 /**
  * 首頁「一起做AI研究」（站長 2026-12-02 目標 2：用 AI 協助這個系統發展）：docs/JOIN_PROMPT.md 的三步驟＋那段話（即時讀、可複製）、
- * AI騎士團與 AI 擂台的入口、可以幫什麼忙、等人領的 `[外部AI]` 任務、最近大家做了什麼、這個月參與的人數。
+ * 跟AI練習、AI騎士團與 AI 擂台的入口、可以幫什麼忙、等人領的 `[外部AI]` 任務、最近大家做了什麼、這個月參與的人數。
  * 任務、近況、人數都即時讀公開的 GitHub（services/startPage.ts；瀏覽器快取 10 分鐘），讀不到那一塊就不顯示。
  */
 
@@ -101,7 +101,10 @@ function RecentCard(): JSX.Element | null {
   );
 }
 
-/** AI騎士團、AI 擂台（站長 2026-12-02：「[一起做AI研究] => 包含 你目前的說明以外 + AI騎士團, AI擂台」；不再放在「更多內容」）。 */
+/**
+ * AI騎士團、AI 擂台（站長 2026-12-02：「[一起做AI研究] => 包含 你目前的說明以外 + AI騎士團, AI擂台」；不再放在「更多內容」）。
+ * 跟AI練習（站長 2026-12-14：「與AI練習放到右邊 一起做AI研究好了」）排在它們上面、整排寬；首頁只有這一個入口，整張卡都可以按。
+ */
 const KNIGHT_LINKS = [
   { id: 'ai-knights', state: 'aiGames', Icon: Shield, tone: 'text-sky-300' },
   { id: 'arena', state: 'arena', Icon: Swords, tone: 'text-rose-300' },
@@ -143,6 +146,14 @@ export default function ContributeBlock(): JSX.Element {
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2" data-testid="start-knight-links">
+        <button type="button" onClick={() => goSitePage('practice')} data-testid="start-practice"
+          className={`${cardCls} group flex min-w-0 flex-col items-start gap-1 !border-sky-500/60 !bg-sky-950/50 text-left transition-colors hover:!border-sky-400 hover:!bg-sky-900/50 sm:col-span-2`}>
+          <span className="flex items-center gap-1.5 text-base font-bold text-sky-100">
+            <Bot size={18} className="flex-shrink-0 text-sky-300" aria-hidden="true" />{t('practiceTitle')}
+            <ChevronRight size={16} aria-hidden="true" className="flex-shrink-0 text-sky-300 transition-transform group-hover:translate-x-0.5" />
+          </span>
+          <span className="text-sm leading-relaxed text-zinc-300">{t('practiceBody')}</span>
+        </button>
         {KNIGHT_LINKS.map(({ id, state, Icon, tone }) => (
           <button key={id} type="button" onClick={() => goSitePage(state)} data-testid={`start-${id}`}
             className={`${cardCls} group flex min-w-0 flex-col items-start gap-1 text-left transition-colors hover:border-zinc-600 hover:bg-zinc-900`}>

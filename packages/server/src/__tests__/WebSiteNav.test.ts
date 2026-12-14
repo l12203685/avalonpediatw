@@ -171,32 +171,47 @@ describe('導覽列：六格、沒有下拉選單（站長 2026-12-02 第三輪�
 describe('首頁兩塊：一起玩阿瓦隆、一起做AI研究（站長 2026-12-02 第二、三輪）', () => {
   const src = (...p: string[]): string => readFileSync(join(WEB, ...p), 'utf8');
 
-  it('「跟AI練習」只有一個入口（在一起玩阿瓦隆裡），說明是「你對上AI，隨時開局，不用登入」', () => {
+  it('「跟AI練習」只有一個入口（在一起做AI研究裡，站長 2026-12-14），說明是「你對上AI，隨時開局，不用登入」', () => {
     const all = [src('pages', 'StartPage.tsx'), src('components', 'start', 'PlayBlock.tsx'), src('components', 'start', 'ContributeBlock.tsx')].join('\n');
     expect(all.split("goSitePage('practice')").length - 1).toBe(1);
+    const play = src('components', 'start', 'PlayBlock.tsx');
+    expect(play).not.toContain('start-practice');
+    expect(play).not.toContain("t('practiceTitle')");
+    // 我的騎士在最上面；跟AI練習排在 AI騎士團、AI 擂台那一排的最前面（整排寬）
+    const c = src('components', 'start', 'ContributeBlock.tsx');
+    const at = (needle: string): number => {
+      const i = c.indexOf(needle);
+      expect(i).toBeGreaterThan(-1);
+      return i;
+    };
+    const order = ['<MyKnightEntry />', 'id="join-prompt"', 'data-testid="start-knight-links"', "goSitePage('practice')", 'data-testid="start-practice"', 'KNIGHT_LINKS.map('].map(at);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(c.slice(at('data-testid="start-practice"'), at('KNIGHT_LINKS.map('))).toContain('sm:col-span-2');
     const i18n = src('i18n', 'start.ts');
     expect(i18n).toContain("practiceTitle: '跟AI練習'");
     expect(i18n).toContain("practiceBody: '你對上AI，隨時開局，不用登入'");
     expect(i18n).toContain("practiceTitle: 'Play with AI'");
   });
 
-  it('一起玩阿瓦隆：群組 → 開局（打開遊玩網站下面接 AI騎士補位）→ 新手先讀 → 跟AI練習 → 每日一題（站長 2026-12-14）', () => {
+  it('一起玩阿瓦隆：群組 → 開局（打開遊玩網站 → AI騎士補位 → 新手先讀，都在開局那張裡）→ 每日一題（站長 2026-12-14）', () => {
     const play = src('components', 'start', 'PlayBlock.tsx');
     const at = (needle: string): number => {
       const i = play.indexOf(needle);
       expect(i).toBeGreaterThan(-1);
       return i;
     };
-    const order = ['start-play-groups', 'start-play-how', 'start-play-site', 'start-seat-fill', 'start-reads', 'start-beginner-reads', 'start-practice', '<DailyQuizLive />'].map(at);
+    const order = ['start-play-groups', 'start-play-how', 'start-play-site', 'start-seat-fill', 'start-reads', 'start-beginner-reads', "goSitePage('wiki')", '<DailyQuizLive />'].map(at);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    // AI騎士補位在「開局」那一張裡面，不是另外一張卡
-    const how = play.slice(at('start-play-how'), at('start-reads'));
-    expect(how).toContain('data-testid="start-seat-fill"');
-    expect(how).toContain("t('seatFill')");
+    // AI騎士補位、新手先讀都在「開局」那一張裡面，不是另外的卡
+    expect(play).toContain('<div className="mt-2.5 border-t border-zinc-800 pt-2.5" data-testid="start-reads">');
+    expect(play).toContain("t('seatFill')");
     expect(play).not.toContain("t('seatTitle')");
-    // 桌機：開局、新手先讀在右欄上下兩格（新手先讀緊接在開局下面）
-    expect(play).toContain('sm:col-start-2 sm:row-start-1`} data-testid="start-play-how"');
-    expect(play).toContain('sm:col-start-2 sm:row-start-2`} data-testid="start-reads"');
+    // 桌機：群組｜開局 並排（不指定格子，照順序排、沒有空格），每日一題橫跨兩欄
+    expect(play).toContain('<div className={cardCls} data-testid="start-play-groups">');
+    expect(play).toContain('<div className={cardCls} data-testid="start-play-how">');
+    expect(play).not.toMatch(/\$\{cardCls\}|row-start|col-start/);
+    expect(play.match(/className=\{cardCls\}/g)).toHaveLength(2);
+    expect(src('components', 'start', 'DailyQuizLive.tsx')).toContain('sm:col-span-2');
   });
 
   it('每日一題：只放 Threads／IG 那一題、可以直接作答；不再有「到群組作答」和聊天室的每日思考題', () => {
