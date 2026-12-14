@@ -62,7 +62,7 @@ describe('verifyTokens（只讀的權杖檢查，不發文、不續期）', () =
     const out = r.lines.join('\n');
     expect(out).not.toContain(tok);
     expect(out).not.toContain(igTok);
-    expect(out).toContain('***');
+    expect(out).toContain('（說明不印）');
   });
 
   it('Threads expiry unknown is still ok (says so)', async () => {

@@ -127,7 +127,7 @@ export function describeTokenShape(label: string, raw: string): string {
   const ws = /\s/.test(raw);
   const quotesLeft = /["'`]/.test(clean);
   const quotesStripped = !quotesLeft && /["'`]/.test(raw);
-  const bearer = /^\s*["'`]*\s*bearer\s/i.test(raw);
+  const bearer = /^(?:\s|["'`])*bearer\s+\S/i.test(raw);
   const parts = [
     `長度 ${raw.length}${clean.length !== raw.length ? `（整理後 ${clean.length}）` : ''}`,
     clean.length === 0 ? '整理後是空的' : known ? `開頭 ${known.prefix}（${known.kind}）` : '不是認得的權杖開頭（不印）',

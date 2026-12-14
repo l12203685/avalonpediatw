@@ -49,9 +49,26 @@ function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/** 我們自己的錯誤文字裡，連續 12 個以上的英數字（可能是權杖片段）遮掉。 */
-export function maskLongRuns(text: string): string {
-  return text.replace(/[A-Za-z0-9\-]{12,}/g, '***');
+/**
+ * 我們自己的錯誤文字（中文）只在不含英數字時照印；允許的英文字只有這幾個固定詞（權限名、secret 名）。
+ * 其他任何英數字都可能是權杖片段：整段換成「說明不印」。
+ */
+const SAFE_WORDS = /(?<![A-Za-z0-9_])(?:IG|id|instagram_business_basic|instagram_business_content_publish|THREADS_USER_ID|THREADS_ACCESS_TOKEN|INSTAGRAM_ACCESS_TOKEN|debug_token|docs\/THREADS\.md)(?![A-Za-z0-9_])/g;
+const NOT_SHOWN = '（說明不印）';
+
+export function safeLocalText(text: string): string {
+  return /[A-Za-z0-9]/.test(text.replace(SAFE_WORDS, '')) ? NOT_SHOWN : text;
+}
+
+/** 印得出來的端點：只有 verify 會打的這幾支（數字帳號 id 換成 {id}）；其他一律寫「API」。 */
+const KNOWN_ENDPOINTS = new Set(['/me', '/debug_token', '/{id}/content_publishing_limit', '/refresh_access_token']);
+const KNOWN_TYPES = new Set(['OAuthException', 'GraphMethodException', 'FacebookApiException', 'IGApiException']);
+
+function safeEndpoint(path: string): string {
+  const m = /^(\/v\d{1,2}\.\d{1,2})?(\/.*)$/.exec(path);
+  if (!m) return 'API';
+  const rest = m[2].replace(/\/\d{1,25}(?=\/|$)/g, '/{id}');
+  return KNOWN_ENDPOINTS.has(rest) ? `${m[1] ?? ''}${rest}` : 'API';
 }
 
 /** Meta 常見的錯誤說明 → 固定的中文說明（不照抄對方的文字：對方可能把權杖片段放進說明）。 */
@@ -75,26 +92,32 @@ function describeProviderMessage(msg: string): string {
 
 /**
  * API 錯誤（threadsApi／instagramApi 的訊息：`GET /v1.0/me → HTTP 400: {"error":{…}}`）整理成固定格式：
- * 端點、HTTP 狀態、數字的 code／subcode、…Exception 型別、固定的中文說明。對方回應的文字一個字都不照抄。
+ * 認得的端點、HTTP 狀態、數字的 code／subcode、認得的 Exception 型別、固定的中文說明。對方回應的文字一個字都不照抄。
  */
 export function safeApiError(text: string): string {
   const head = /^(IG )?(GET|POST) (\/[\w./-]*)(?: → HTTP (\d{3}))?/.exec(text);
-  if (!head) return '（說明不印）';
-  const code = /"code":\s*(\d{1,6})/.exec(text)?.[1];
-  const sub = /"error_subcode":\s*(\d{1,6})/.exec(text)?.[1];
-  const type = /"type":\s*"([A-Za-z]{1,40}Exception)"/.exec(text)?.[1];
+  if (!head) return NOT_SHOWN;
+  const code = /"code":\s*(\d{1,6})(?!\d)/.exec(text)?.[1];
+  const sub = /"error_subcode":\s*(\d{1,6})(?!\d)/.exec(text)?.[1];
+  const rawType = /"type":\s*"([A-Za-z]{1,40})"/.exec(text)?.[1];
+  const type = rawType && KNOWN_TYPES.has(rawType) ? rawType : undefined;
   const msg = /"message":\s*"((?:[^"\\]|\\.){0,300})/.exec(text)?.[1];
   const meta = [code && `code ${code}`, sub && `subcode ${sub}`, type].filter(Boolean).join('、');
-  const where = `${head[1] ?? ''}${head[2]} ${head[3]}${head[4] ? ` → HTTP ${head[4]}` : ''}`;
-  const detail = !head[4] ? '連線失敗或沒有回應（說明不印）' : msg ? describeProviderMessage(msg) : '';
+  const where = `${head[1] ?? ''}${head[2]} ${safeEndpoint(head[3])}${head[4] ? ` → HTTP ${head[4]}` : ''}`;
+  const detail = !head[4] ? `連線失敗或沒有回應${NOT_SHOWN}` : msg ? describeProviderMessage(msg) : '';
   return `${where}${meta ? `（${meta}）` : ''}${detail ? `：${detail}` : ''}`;
 }
 
-/** 任何錯誤文字：我們自己的前綴保留（遮掉長串英數字），後面的 API 錯誤換成 safeApiError 的固定格式。 */
+/**
+ * 任何錯誤文字：前面我們自己的說明照 safeLocalText 的規則（只有中文與固定詞才印），
+ * 後面的 API 錯誤換成 safeApiError 的固定格式；沒有 API 錯誤的未知文字＝說明不印。
+ */
 export function safeErrorText(text: string): string {
-  const i = text.search(/(IG )?(GET|POST) \//);
-  if (i < 0) return maskLongRuns(text).slice(0, 200);
-  return `${maskLongRuns(text.slice(0, i))}${safeApiError(text.slice(i))}`;
+  const i = text.search(/(?<![A-Za-z0-9_])(IG )?(GET|POST) \//);
+  if (i < 0) return safeLocalText(text);
+  const local = text.slice(0, i);
+  const prefix = local && safeLocalText(local) !== NOT_SHOWN ? local : local ? `${NOT_SHOWN}：` : '';
+  return `${prefix}${safeApiError(text.slice(i))}`;
 }
 
 /** Threads 權杖沒設、失效、少權限、查不到權限、過期或帳號對不上＝不通過；IG 有設但不能發＝不通過；IG 沒設只註記。 */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { REQUIRED_SCOPES, ThreadsApi, cleanToken, describeTokenShape, type FetchLike } from '../bots/threads/publish/threadsApi';
 import { InstagramApi } from '../bots/threads/publish/instagramApi';
-import { safeApiError, safeErrorText, verifyTokens, type ThreadsTokenApi } from '../bots/threads/publish/verifyTokens';
+import { safeApiError, safeErrorText, safeLocalText, verifyTokens, type ThreadsTokenApi } from '../bots/threads/publish/verifyTokens';
 
 const TOK = 'THAAabcDEF123456789xyz';
 const IG = 'IGAAqwertyUIOP0987654';
@@ -191,5 +191,25 @@ describe('debug_token failure is no longer silent', () => {
       expect(text).not.toContain(frag);
       expect(text).toContain('Cannot parse access token');
     }
+  });
+
+  it('unknown local text, unknown exception types and unknown endpoints are never copied', async () => {
+    expect(safeErrorText('lookup failed THAAab_12cd')).toBe('（說明不印）');
+    expect(safeErrorText('oops THAAab_12cd: GET /v1.0/me → HTTP 400: {"error":{"code":190}}')).toBe('（說明不印）：GET /v1.0/me → HTTP 400（code 190）');
+    expect(safeLocalText('IG 今天的發文額度用完了')).toBe('IG 今天的發文額度用完了');
+    expect(safeLocalText('查不到 IG 帳號：權杖要有 instagram_business_basic、帳號要是專業帳號')).toContain('instagram_business_basic');
+    const t = safeApiError('GET /v1.0/me → HTTP 400: {"error":{"message":"x","type":"SecretPartException","code":190}}');
+    expect(t).not.toContain('SecretPart');
+    expect(safeApiError('GET /v1.0/THAAab12/x → HTTP 400: {}')).toBe('GET API → HTTP 400');
+    expect(safeApiError('IG GET /v21.0/17841400000000000/content_publishing_limit → HTTP 400: {}')).toBe('IG GET /v21.0/{id}/content_publishing_limit → HTTP 400');
+    const r = await verifyTokens({ threads: { tokenInfo: async () => { throw new Error('something THAAab_12cd_34ef_56'); }, me: async () => ({ id: '1' }) }, ig: null, igSet: false });
+    expect(r.lines.join('\n')).not.toContain('THAAab');
+    expect(r.lines.join('\n')).toContain('（說明不印）');
+  });
+
+  it('Bearer is reported only when it is really a prefix that gets removed', () => {
+    expect(describeTokenShape('Threads', `Bearer ${TOK}`)).toContain('Bearer');
+    expect(describeTokenShape('Threads', ` " 'Bearer ${TOK}' " `)).toContain('Bearer');
+    expect(describeTokenShape('Threads', 'Bearer \n')).not.toContain('Bearer 前綴');
   });
 });
