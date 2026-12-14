@@ -613,6 +613,11 @@ export function formatBranchAckLine(picks: readonly { fails: BranchFails }[]): s
   return `含湖：${picks.map((p) => BRANCH_INPUT_WORDS[p.fails]).join('、')}`;
 }
 
+/** 群組裡沒收的湖：只說哪幾種（原因裡有隊伍、湖誰，公布前不寫）。 */
+export function branchRejectedShort(picks: readonly { fails: BranchFails }[]): string {
+  return [...new Set(picks.map((p) => BRANCH_INPUT_WORDS[p.fails]))].join('、');
+}
+
 /** /派 寫了湖、但這題不是 2-5＋湖：湖沒算。 */
 export const BRANCH_IGNORED_NOTE = '（這題不是 2-5＋湖，湖沒算）';
 

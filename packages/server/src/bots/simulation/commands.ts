@@ -153,18 +153,24 @@ export function parseBranchWord(raw: string): BranchFails | null {
   return m[1] === '1' || m[1] === '一' ? 1 : 2;
 }
 
-/** 一段開頭的分支字＋座位（`成功湖3`、`一張 湖2`、`兩張湖7`；舊的 /湖 寫法 `全藍 3`、`1失敗:5`）。 */
-const BRANCH_PAIR_RE = /^\s*(成功|全成功|全藍|全蓝|藍|蓝|沒有?失敗|没有?失败|無失敗|无失败|零失敗|零失败|[0-2一二兩两]\s*(?:張|张)\s*(?:失敗|失败|敗|败)?|[0-2一二兩两]\s*(?:失敗|失败|敗|败))\s*[：:=]?\s*湖?\s*(10|[0-9])\s*[家號号]?(?![0-9])\s*[,，、;；/]?/u;
+/**
+ * 一段開頭的分支字＋座位（`成功湖3`、`一張 湖2`、`兩張湖7`；舊的 /湖 寫法 `全藍 3`、`1失敗:5`）。座位後面緊接著數字開頭的下一個分支字
+ * （`成功湖31張湖2`）也可以；其他緊接著的數字不行（`成功湖12` 看不懂）。
+ */
+const BRANCH_PAIR_RE = /^\s*(成功|全成功|全藍|全蓝|藍|蓝|沒有?失敗|没有?失败|無失敗|无失败|零失敗|零失败|[0-2一二兩两]\s*(?:張|张)\s*(?:失敗|失败|敗|败)?|[0-2一二兩两]\s*(?:失敗|失败|敗|败))\s*[：:=]?\s*湖?\s*(10|[0-9])\s*[家號号]?(?![0-9](?!\s*(?:張|张|失敗|失败|敗|败)))\s*[,，、;；/]?/u;
+/** /派 連湖用的：一定要寫「湖」（`/派 2890 沒失敗 3家好` 的「沒失敗 3」是為什麼，不是湖）。 */
+const BRANCH_PAIR_LAKE_RE = new RegExp(BRANCH_PAIR_RE.source.replace('湖?', '湖'), BRANCH_PAIR_RE.flags);
 
 /**
  * 一段文字開頭是不是分支作答：一組或幾組「分支字 座位」，後面可以接一句為什麼（`成功湖3 一張湖2 兩張湖5 因為…`）。
  * 不是分支寫法（開頭不是分支字）→ null。同一個分支寫兩次 → 後面的算數。
  */
-export function parseBranchPicks(rest: string): { picks: BranchPick[]; tail: string } | null {
+export function parseBranchPicks(rest: string, opts: { needLake?: boolean } = {}): { picks: BranchPick[]; tail: string } | null {
   let t = (rest ?? '').normalize('NFKC');
   const got = new Map<BranchFails, number>();
+  const re = opts.needLake ? BRANCH_PAIR_LAKE_RE : BRANCH_PAIR_RE;
   for (;;) {
-    const m = BRANCH_PAIR_RE.exec(t);
+    const m = re.exec(t);
     if (!m) break;
     const fails = parseBranchWord(m[1]);
     if (fails === null) break;
@@ -352,14 +358,16 @@ export function parseProposeArgs(rest: string): Extract<SimCommand, { kind: 'pro
 
 /**
  * `2390 成功湖3 …`、`2390 1張湖2 …`：座位後面（空白之後）從哪裡開始是湖。分支字可能是數字開頭（`1張`、`2張失敗`），所以在座位那一段的
- * 每一個空白後面都試一次（`1 2 3 0` 這種純座位不會被當成湖：數字開頭的分支字一定要接「張」或「失敗」）。沒有湖 → null。
+ * 每一個空白後面都試一次（`1 2 3 0` 這種純座位不會被當成湖：數字開頭的分支字一定要接「張」或「失敗」）；座位後面沒空白、直接接中文開頭的
+ * 分支字（`2390成功湖3`）也可以。沒有湖 → null。
  */
 function branchSplit(t: string): { seats: string; picked: { picks: BranchPick[]; tail: string } } | null {
   const lead = /^\s*[0-9][0-9\s,、;；/]*/u.exec(t)?.[0] ?? '';
-  for (const m of lead.matchAll(/\s+/gu)) {
-    const at = (m.index ?? 0) + m[0].length;
-    const picked = parseBranchPicks(t.slice(at));
-    if (picked && t.slice(0, m.index).trim()) return { seats: t.slice(0, m.index), picked };
+  const cuts = [...lead.matchAll(/\s+/gu)].map((m) => ({ seatsEnd: m.index ?? 0, at: (m.index ?? 0) + m[0].length }));
+  if (lead && !/\s$/u.test(lead)) cuts.push({ seatsEnd: lead.length, at: lead.length });
+  for (const { seatsEnd, at } of cuts) {
+    const picked = parseBranchPicks(t.slice(at), { needLake: true });
+    if (picked && t.slice(0, seatsEnd).trim()) return { seats: t.slice(0, seatsEnd), picked };
   }
   return null;
 }

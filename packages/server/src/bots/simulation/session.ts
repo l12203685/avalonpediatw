@@ -95,6 +95,7 @@ import {
   formatBranchPrompt,
   formatBranchPicksLine,
   formatBranchAckLine,
+  branchRejectedShort,
   BRANCH_IGNORED_NOTE,
   branchImpossibleText,
   branchNeedsTeamText,
@@ -1525,8 +1526,8 @@ export class SimEngine {
     const team = (session.answers.get(session.decision) ?? []).filter((a) => a.by === by).at(-1)?.team;
     if (!team) return this.reply(branchNeedsTeamText(session.exerciseId, req.platform), 'usage', t, now, () => { this.counts.usage += 1; });
     const options = branchOptions(game, session.seat, session.decision, team);
-    const checked = this.checkBranchPicks(picks, team, options, session.seat);
-    if (checked.kept.length === 0) return this.reply(checked.problems[0], 'usage', t, now, () => { this.counts.usage += 1; });
+    const checked = this.checkBranchPicks(picks, team, options, session.seat, hidesResults(req));
+    if (checked.kept.length === 0) return this.reply(hidesResults(req) ? `沒收：${checked.problems[0]}` : checked.problems[0], 'usage', t, now, () => { this.counts.usage += 1; });
     const skippedNote = checked.problems.map((x) => `（沒收：${x}）`).join('\n');
     picks = checked.kept;
     const list = session.branchLakes ?? [];
@@ -1559,17 +1560,18 @@ export class SimEngine {
   /**
    * 2-5＋湖 的分支作答能不能收：每一組都要是從他的角度可能出現的結果（lakeBranches.branchOptions）、座位要能湖（0家 以外）。
    * 一行寫了好幾組時，能收的照收，不能收的（出不了那麼多張失敗、湖自己）另外講（`problems`，不重複）。
+   * `hidden`（群組，公布前不回顯作答）：原因裡有隊伍、湖誰，不寫，只說哪幾種沒收。
    */
-  private checkBranchPicks(picks: readonly BranchPick[], team: readonly number[], options: readonly BranchFails[], holderSeat: number): { kept: BranchPick[]; problems: string[] } {
+  private checkBranchPicks(picks: readonly BranchPick[], team: readonly number[], options: readonly BranchFails[], holderSeat: number, hidden = false): { kept: BranchPick[]; problems: string[] } {
     const valid = branchTargets(holderSeat);
     const problemOf = (p: BranchPick): string | null => (!options.includes(p.fails)
       ? branchImpossibleText(team, p.fails, options)
       : !valid.includes(p.seat) ? lakeTargetText(p.seat, p.seat === holderSeat, valid) : null);
     const problems = picks.map(problemOf);
-    return {
-      kept: picks.filter((_, i) => problems[i] === null),
-      problems: [...new Set(problems.filter((x): x is string => x !== null))],
-    };
+    const kept = picks.filter((_, i) => problems[i] === null);
+    const rejected = picks.filter((_, i) => problems[i] !== null);
+    if (hidden) return { kept, problems: rejected.length ? [branchRejectedShort(rejected)] : [] };
+    return { kept, problems: [...new Set(problems.filter((x): x is string => x !== null))] };
   }
 
   /** 作答紀錄（#504 的「模擬瓦作答紀錄」分頁）：每一組分支一列，當下就記。真人那一欄只在「真人第 2 局的失敗數＝這個分支」時填首湖湖誰。 */
@@ -1611,9 +1613,10 @@ export class SimEngine {
     // 2-5＋湖：派隊連湖一行答（站長 2026-12-14「/派 abcd 成功湖z 一張湖x 兩張湖y」）。沒寫湖 → 提示同一行重打；
     // 寫了的照收（從你的角度出不了的結果、湖自己另外講），沒寫的那幾種不計。
     let picks: BranchPick[] = [];
-    if (lakeBranchApplies(game, session)) {
+    const branchQuiz = lakeBranchApplies(game, session);
+    if (branchQuiz) {
       const options = branchOptions(game, session.seat, session.decision, team);
-      const checked = branches?.length ? this.checkBranchPicks(branches, team, options, session.seat) : { kept: [], problems: [] };
+      const checked = branches?.length ? this.checkBranchPicks(branches, team, options, session.seat, hidden) : { kept: [], problems: [] };
       picks = checked.kept;
       const lines: string[] = [];
       if (picks.length === 0) lines.push(formatBranchPrompt(hidden ? null : team, options, req.platform));
@@ -1647,7 +1650,8 @@ export class SimEngine {
     }, (s) => {
       const answers = new Map(s.answers);
       answers.set(s.decision, keepRecentAnswers([...(answers.get(s.decision) ?? []), { team: [...team], coAnswer: t.coAnswer, by, ...(why ? { why } : {}) }]));
-      return { answers, phase: 'answered', ...(picks.length > 0 ? { branchLakes: appendBranchLakes(s.branchLakes, team, picks, t.coAnswer, by, why) } : {}) };
+      // 2-5＋湖：這一次 /派 的湖取代這個人之前的湖（最後一次算數；沒寫湖 = 湖都沒答）。
+      return { answers, phase: 'answered', ...(branchQuiz ? { branchLakes: appendBranchLakes(s.branchLakes, team, picks, t.coAnswer, by, why, true) } : {}) };
     });
   }
 
@@ -2019,17 +2023,20 @@ export interface SimWhyRow {
 }
 
 /**
- * 2-5＋湖（2026-12-09）的分支作答裡**有寫為什麼**的（跟其他答案一樣；每一筆作答不管有沒有理由，作答當下已經由 choiceSink 記進
- * 「模擬瓦作答紀錄」，#504）。題型 `2-5＋湖（全藍）`、`2-5＋湖（1 失敗）`、`2-5＋湖（2 失敗）`，答案 `3家（派 2570）`（湖誰、前提的隊伍）。
+ * 2-5＋湖 的分支作答加進題目（最多 SIM_ANSWERS_PER_DECISION_TOTAL 筆，舊的先丟）。`replace`：這個人之前的分支作答先拿掉
+ * （/派 一行答：每一次 /派 都是完整的一份答案，最後一次算數；舊的 /湖 全藍 3 是一次補一種，不拿掉）。
  */
-/** 2-5＋湖 的分支作答加進題目（最多 SIM_ANSWERS_PER_DECISION_TOTAL 筆，舊的先丟）。 */
-function appendBranchLakes(list: readonly SimBranchLake[] | undefined, team: readonly number[], picks: readonly BranchPick[], coAnswer: boolean, by: string, why?: string): SimBranchLake[] {
+function appendBranchLakes(list: readonly SimBranchLake[] | undefined, team: readonly number[], picks: readonly BranchPick[], coAnswer: boolean, by: string, why?: string, replace = false): SimBranchLake[] {
   return [
-    ...(list ?? []),
+    ...(list ?? []).filter((b) => !replace || b.by !== by),
     ...picks.map((p) => ({ fails: p.fails, target: p.seat, team: [...team], coAnswer, by, ...(why ? { why } : {}) })),
   ].slice(-SIM_ANSWERS_PER_DECISION_TOTAL);
 }
 
+/**
+ * 2-5＋湖（2026-12-09）的分支作答裡**有寫為什麼**的（跟其他答案一樣；每一筆作答不管有沒有理由，作答當下已經由 choiceSink 記進
+ * 「模擬瓦作答紀錄」，#504）。題型 `2-5＋湖（全藍）`、`2-5＋湖（1 失敗）`、`2-5＋湖（2 失敗）`，答案 `3家（派 2570）`（湖誰、前提的隊伍）。
+ */
 export function branchWhyRows(session: SimSession, base: Omit<SimWhyRow, 'kind' | 'by' | 'answer' | 'why'>): SimWhyRow[] {
   return (session.branchLakes ?? []).filter((b) => b.why).map((b) => ({
     ...base,

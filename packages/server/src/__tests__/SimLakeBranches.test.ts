@@ -62,6 +62,15 @@ describe('parsing the one-line answer /派 隊伍 成功湖z 一張湖x 兩張�
     // 沒有湖：照舊（後面的話是為什麼）。
     expect(parseSimCommand('/派 2890 不出失敗')).toEqual({ kind: 'propose', team: [2, 8, 9, 10], why: '不出失敗' });
     expect(parseSimCommand('/派 469')).toEqual({ kind: 'propose', team: [4, 6, 9] });
+    // 空格隨意：隊伍後面直接接湖、兩組湖黏在一起也認得。
+    expect(parseSimCommand('/派 2390成功湖3一張湖2兩張湖5')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 3 }, { fails: 1, seat: 2 }, { fails: 2, seat: 5 }] });
+    expect(parseSimCommand('/派 2390 成功湖31張湖22張湖5')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 3 }, { fails: 1, seat: 2 }, { fails: 2, seat: 5 }] });
+    expect(parseSimCommand('/派2390成功湖3')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 3 }] });
+    expect(parseSimCommand('/派 2390，成功湖3')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 3 }] });
+    // 沒寫「湖」就不是湖：為什麼照舊，寫了的湖不會被後面的理由蓋掉。
+    expect(parseSimCommand('/派 2890 沒失敗 3家好')).toEqual({ kind: 'propose', team: [2, 8, 9, 10], why: '沒失敗 3家好' });
+    expect(parseSimCommand('/派 2890 一張失敗 2家紅')).toEqual({ kind: 'propose', team: [2, 8, 9, 10], why: '一張失敗 2家紅' });
+    expect(parseSimCommand('/派 2390 成功湖3 沒失敗 9家必好')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 3 }], why: '沒失敗 9家必好' });
     expect(parseBranchWord('成功')).toBe(0);
     expect(parseBranchWord('一張')).toBe(1);
   });
@@ -178,8 +187,10 @@ describe('end to end: 1 對 1 (LINE)', () => {
     const one = (await say(e, '/派 1450 成功湖3 隊外最可疑', me)) ?? '';
     expect(one).toContain('你派 1450');
     expect(one).toContain('2-5＋湖：成功湖 3家（沒答：一張、兩張）');
-    const rest = (await say(e, '/派 1450 一張湖4 兩張湖5', me)) ?? '';
-    expect(rest).toContain('2-5＋湖：一張湖 4家、兩張湖 5家（沒答：成功）');
+    // 每一次 /派 都是完整的一份答案（最後一次算數）：重打要把三種都寫上。
+    const rest = (await say(e, '/派 1450 成功湖3 一張湖4 兩張湖5 隊外最可疑', me)) ?? '';
+    expect(rest).toContain('2-5＋湖：成功湖 3家、一張湖 4家、兩張湖 5家');
+    expect(rest).not.toContain('沒答');
     const reveal = (await say(e, '/公布', me)) ?? '';
     expect(reveal).toContain('【2-5＋湖：第 2 局結束後 0家 拿首湖】');
     expect(reveal).toContain('你（派 1450）：全藍 3家（紅）｜1 失敗 4家（好人）｜2 失敗 5家（紅）');
@@ -194,14 +205,38 @@ describe('end to end: 1 對 1 (LINE)', () => {
     const branchChoices = choices.filter((r) => r.kind.startsWith('2-5＋湖'));
     expect(branchChoices.map((r) => [r.kind, r.answer, r.why, r.real, r.sameAsReal, r.type])).toEqual([
       ['2-5＋湖（全藍）', '3家（派 1450）', '隊外最可疑', '', undefined, '作答'],
-      ['2-5＋湖（1 失敗）', '4家（派 1450）', '', '4家', true, '作答'],
-      ['2-5＋湖（2 失敗）', '5家（派 1450）', '', '', undefined, '作答'],
+      ['2-5＋湖（全藍）', '3家（派 1450）', '隊外最可疑', '', undefined, '作答'],
+      ['2-5＋湖（1 失敗）', '4家（派 1450）', '隊外最可疑', '4家', true, '作答'],
+      ['2-5＋湖（2 失敗）', '5家（派 1450）', '隊外最可疑', '', undefined, '作答'],
     ]);
     expect(branchChoices.every((r) => r.exerciseId === 'M0000-2-5' && r.seat === 10 && r.platform === 'line')).toBe(true);
     // 「為什麼」那一份（answerSink）跟其他答案一樣只收有寫理由的。
     const branchRows = rows.filter((r) => r.kind.startsWith('2-5＋湖'));
-    expect(branchRows.map((r) => [r.kind, r.answer, r.why])).toEqual([['2-5＋湖（全藍）', '3家（派 1450）', '隊外最可疑']]);
+    // 最後一次 /派 那一份才算（每一種都帶那一次的理由）。
+    expect(branchRows.map((r) => [r.kind, r.answer, r.why])).toEqual([
+      ['2-5＋湖（全藍）', '3家（派 1450）', '隊外最可疑'],
+      ['2-5＋湖（1 失敗）', '4家（派 1450）', '隊外最可疑'],
+      ['2-5＋湖（2 失敗）', '5家（派 1450）', '隊外最可疑'],
+    ]);
     expect(branchRows.every((r) => r.exerciseId === 'M0000-2-5' && r.seat === 10)).toBe(true);
+  });
+
+  it('the last /派 is the whole answer: lakes it leaves out are dropped, a team-only /派 clears them', async () => {
+    const e = engine();
+    const me: SimRequest = { platform: 'line', chatId: 'U5', userId: 'U5' };
+    await say(e, '/模擬 M0000 2-5', me);
+    await say(e, '/派 1450 成功湖3', me);
+    await say(e, '/派 1450 一張湖4', me);
+    const reveal = (await say(e, '/公布', me)) ?? '';
+    expect(reveal).toContain('你（派 1450）：1 失敗 4家（好人）');
+    expect(reveal).not.toContain('全藍 3家');
+    await say(e, '/模擬 M0000 2-5', me);
+    await say(e, '/派 1450 成功湖3 一張湖4', me);
+    await say(e, '/派 2680', me);
+    const cleared = (await say(e, '/公布', me)) ?? '';
+    expect(cleared).not.toContain('全藍 3家');
+    expect(cleared).not.toContain('1 失敗 4家（好人）｜');
+    expect(cleared).toContain('你（派 2680）：還沒湖');
   });
 
   it('a red-proof team gets no 2 張失敗 question, and answering it is refused', async () => {
@@ -257,7 +292,11 @@ describe('end to end: group (LINE ack only, Discord private replies)', () => {
     expect(ack).toContain('收到（第 1 位作答，第 2 次作答，最後一次算數）');
     expect(ack).toContain('含湖：成功');
     expect(ack).not.toContain('3家');
-    await say(e, '/派 2680 一張湖2', b);
+    // 沒收的湖：群組裡只說哪幾種，不寫原因（原因裡有隊伍）。
+    const own = (await say(e, '/派 2680 一張湖2 兩張湖0', b)) ?? '';
+    expect(own).toContain('含湖：一張');
+    expect(own).toContain('（沒收：兩張）');
+    expect(own).not.toContain('2680');
     const reveal = (await say(e, '/公布', a)) ?? '';
     expect(reveal).toContain('第1位（派 1450）：全藍 3家（紅）');
     expect(reveal).toContain('第2位（派 2680）：1 失敗 2家（好人）');
