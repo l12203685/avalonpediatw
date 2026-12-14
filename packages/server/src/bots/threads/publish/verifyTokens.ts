@@ -49,27 +49,52 @@ function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/** 連續 20 個以上的英數字（權杖或權杖的片段）一律遮掉；Meta 的錯誤說明是一般英文，不受影響。 */
+/** 我們自己的錯誤文字裡，連續 12 個以上的英數字（可能是權杖片段）遮掉。 */
 export function maskLongRuns(text: string): string {
-  return text.replace(/[A-Za-z0-9\-]{20,}/g, '***');
+  return text.replace(/[A-Za-z0-9\-]{12,}/g, '***');
+}
+
+/** Meta 常見的錯誤說明 → 固定的中文說明（不照抄對方的文字：對方可能把權杖片段放進說明）。 */
+const KNOWN_ERRORS: readonly [RegExp, string][] = [
+  [/cannot parse access token/i, '權杖格式解析不了（Cannot parse access token）'],
+  [/session has expired|has expired/i, '權杖已過期（Session has expired）'],
+  [/changed (the|their) password|session has been invalidated|logged out/i, '權杖已被作廢（改密碼、登出或撤銷）'],
+  [/has not authorized application|not authorized/i, '帳號撤銷了這個 app 的授權'],
+  [/did not match the viewing app/i, 'debug_token 的兩把權杖不是同一個 app'],
+  [/tester/i, '要 Threads 測試者權杖或 app 權杖'],
+  [/malformed access token/i, '權杖格式不對（Malformed access token）'],
+  [/invalid oauth access token/i, '權杖無效（Invalid OAuth access token）'],
+  [/unsupported get request|does not exist|missing permissions/i, '查不到或不支援這個請求（可能少權限）'],
+  [/permission/i, '權限不足'],
+  [/rate limit|too many calls|request limit/i, '呼叫太頻繁（rate limit）'],
+];
+
+function describeProviderMessage(msg: string): string {
+  return KNOWN_ERRORS.find(([re]) => re.test(msg))?.[1] ?? '其他錯誤（說明不印）';
 }
 
 /**
  * API 錯誤（threadsApi／instagramApi 的訊息：`GET /v1.0/me → HTTP 400: {"error":{…}}`）整理成固定格式：
- * 端點、HTTP 狀態、Meta 的錯誤代碼（code／subcode／type，只收數字與英文字）與說明（遮掉長串英數字、截短）。
- * 不把整段回應原樣印到公開的紀錄。
+ * 端點、HTTP 狀態、數字的 code／subcode、…Exception 型別、固定的中文說明。對方回應的文字一個字都不照抄。
  */
 export function safeApiError(text: string): string {
   const head = /^(IG )?(GET|POST) (\/[\w./-]*)(?: → HTTP (\d{3}))?/.exec(text);
-  const code = /"code":\s*(\d+)/.exec(text)?.[1];
-  const sub = /"error_subcode":\s*(\d+)/.exec(text)?.[1];
-  const type = /"type":\s*"([A-Za-z]{1,40})"/.exec(text)?.[1];
-  const msg = /"message":\s*"([^"]{0,200})/.exec(text)?.[1];
-  if (!head) return maskLongRuns(text).slice(0, 160);
+  if (!head) return '（說明不印）';
+  const code = /"code":\s*(\d{1,6})/.exec(text)?.[1];
+  const sub = /"error_subcode":\s*(\d{1,6})/.exec(text)?.[1];
+  const type = /"type":\s*"([A-Za-z]{1,40}Exception)"/.exec(text)?.[1];
+  const msg = /"message":\s*"((?:[^"\\]|\\.){0,300})/.exec(text)?.[1];
   const meta = [code && `code ${code}`, sub && `subcode ${sub}`, type].filter(Boolean).join('、');
   const where = `${head[1] ?? ''}${head[2]} ${head[3]}${head[4] ? ` → HTTP ${head[4]}` : ''}`;
-  const detail = msg ? maskLongRuns(msg).slice(0, 120) : head[4] ? '' : maskLongRuns(text.slice(head[0].length).replace(/^[:\s]+/, '')).slice(0, 120);
+  const detail = !head[4] ? '連線失敗或沒有回應（說明不印）' : msg ? describeProviderMessage(msg) : '';
   return `${where}${meta ? `（${meta}）` : ''}${detail ? `：${detail}` : ''}`;
+}
+
+/** 任何錯誤文字：我們自己的前綴保留（遮掉長串英數字），後面的 API 錯誤換成 safeApiError 的固定格式。 */
+export function safeErrorText(text: string): string {
+  const i = text.search(/(IG )?(GET|POST) \//);
+  if (i < 0) return maskLongRuns(text).slice(0, 200);
+  return `${maskLongRuns(text.slice(0, i))}${safeApiError(text.slice(i))}`;
 }
 
 /** Threads 權杖沒設、失效、少權限、查不到權限、過期或帳號對不上＝不通過；IG 有設但不能發＝不通過；IG 沒設只註記。 */
@@ -88,13 +113,13 @@ export async function verifyTokens(input: VerifyTokensInput): Promise<VerifyToke
       if (problem) {
         lines.push(`- Threads：❌ ${problem}`);
         if (!info) {
-          if (input.threads.tokenInfoError) lines.push(`  - debug_token 的錯誤：${safeApiError(input.threads.tokenInfoError)}`);
+          if (input.threads.tokenInfoError) lines.push(`  - debug_token 的錯誤：${safeErrorText(input.threads.tokenInfoError)}`);
           // 分辨「權杖本身壞了」還是「只有 debug_token 查不了」：同一把權杖打 /me 看看（只讀）。
           try {
             await input.threads.me();
             lines.push('  - 同一把權杖 /me 成功：權杖本身能用，是 debug_token 查不了權限（仍然不通過，確認不了權限就不發）');
           } catch (err) {
-            lines.push(`  - 同一把權杖 /me 也失敗：${safeApiError(message(err))}`);
+            lines.push(`  - 同一把權杖 /me 也失敗：${safeErrorText(message(err))}`);
           }
         }
       } else if (info && info.expiresAt > 0 && info.expiresAt * 1000 <= now) {
@@ -109,7 +134,7 @@ export async function verifyTokens(input: VerifyTokensInput): Promise<VerifyToke
         }
       }
     } catch (err) {
-      lines.push(`- Threads：❌ 查不了權杖：${message(err)}`);
+      lines.push(`- Threads：❌ 查不了權杖：${safeErrorText(message(err))}`);
     }
   }
 
@@ -118,23 +143,23 @@ export async function verifyTokens(input: VerifyTokensInput): Promise<VerifyToke
     ig.ok = true;
     lines.push('- Instagram：沒有 INSTAGRAM_ACCESS_TOKEN（不同步 IG）');
   } else if (!input.ig) {
-    lines.push(`- Instagram：❌ ${input.igError ?? '查不到 IG 帳號'}`);
+    lines.push(`- Instagram：❌ ${input.igError ? safeErrorText(input.igError) : '查不到 IG 帳號'}`);
   } else {
     try {
       const problem = await input.ig.publishingProblem();
       if (problem) {
-        lines.push(`- Instagram：❌ ${problem}`);
+        lines.push(`- Instagram：❌ ${safeErrorText(problem)}`);
       } else {
         ig.ok = true;
         lines.push('- Instagram：✅ 權杖有效、查得到帳號與發文額度（IG 的 API 不回報到期日）');
       }
     } catch (err) {
-      lines.push(`- Instagram：❌ 查不了權杖：${message(err)}`);
+      lines.push(`- Instagram：❌ 查不了權杖：${safeErrorText(message(err))}`);
     }
   }
   const ok = threads.ok && ig.ok;
   lines.push(ok ? '- 結果：通過' : '- 結果：沒通過');
   const secrets = (input.secrets ?? []).filter((t) => t.length > 0);
-  const safe = lines.map((line) => maskLongRuns(secrets.reduce((text, token) => redact(text, token), redact(line, ''))));
+  const safe = lines.map((line) => secrets.reduce((text, token) => redact(text, token), redact(line, '')));
   return { ok, lines: safe, threads, ig };
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { REQUIRED_SCOPES, ThreadsApi, cleanToken, describeTokenShape, type FetchLike } from '../bots/threads/publish/threadsApi';
 import { InstagramApi } from '../bots/threads/publish/instagramApi';
-import { safeApiError, verifyTokens, type ThreadsTokenApi } from '../bots/threads/publish/verifyTokens';
+import { safeApiError, safeErrorText, verifyTokens, type ThreadsTokenApi } from '../bots/threads/publish/verifyTokens';
 
 const TOK = 'THAAabcDEF123456789xyz';
 const IG = 'IGAAqwertyUIOP0987654';
@@ -125,7 +125,7 @@ describe('debug_token failure is no longer silent', () => {
     const ok = await verifyTokens({ threads: mk(true), ig: null, igSet: false });
     expect(ok.ok).toBe(false);
     const text = ok.lines.join('\n');
-    expect(text).toContain('GET /v1.0/debug_token → HTTP 400（code 190、OAuthException）：Invalid OAuth access token');
+    expect(text).toContain('GET /v1.0/debug_token → HTTP 400（code 190、OAuthException）：權杖無效（Invalid OAuth access token）');
     expect(text).toMatch(/\/me 成功/);
     const bad = await verifyTokens({ threads: mk(false), ig: null, igSet: false });
     expect(bad.ok).toBe(false);
@@ -162,5 +162,34 @@ describe('debug_token failure is no longer silent', () => {
     const fragment = 'IGAAzzzzYYYYxxxxWWWW1234';
     const r = await verifyTokens({ threads: null, ig: null, igSet: true, igError: `IG GET /v21.0/me → HTTP 400: echoed ${fragment}` });
     expect(r.lines.join('\n')).not.toContain(fragment);
+  });
+
+  it('short and underscore-separated fragments in a provider message are not copied (fixed descriptions only)', () => {
+    const short = 'THAAab12cd34';
+    const under = 'THAAab_12cd_34ef_56';
+    for (const frag of [short, under]) {
+      const out = safeApiError(`IG GET /v21.0/me → HTTP 400: {"error":{"message":"weird token ${frag} rejected","type":"OAuthException","code":190}}`);
+      expect(out).toBe('IG GET /v21.0/me → HTTP 400（code 190、OAuthException）：其他錯誤（說明不印）');
+      expect(out).not.toContain(frag);
+    }
+    expect(safeApiError('GET /v1.0/me: getaddrinfo ENOTFOUND THAAab12cd34')).toBe('GET /v1.0/me：連線失敗或沒有回應（說明不印）');
+    expect(safeApiError('something THAAab12cd34')).toBe('（說明不印）');
+  });
+
+  it('every verify error path goes through the fixed format (igError, IG problem, thrown errors)', async () => {
+    const frag = 'THAAab12cd34';
+    const api = `IG GET /v21.0/me → HTTP 400: {"error":{"message":"Invalid OAuth access token - Cannot parse access token ${frag}","code":190}}`;
+    expect(safeErrorText(`查不到 IG 帳號（權杖失效或權限不夠）：${api}`)).toBe(
+      '查不到 IG 帳號（權杖失效或權限不夠）：IG GET /v21.0/me → HTTP 400（code 190）：權杖格式解析不了（Cannot parse access token）',
+    );
+    const r1 = await verifyTokens({ threads: null, ig: null, igSet: true, igError: api });
+    const r2 = await verifyTokens({ threads: null, ig: { publishingProblem: async () => `確認不了：${api}` }, igSet: true });
+    const r3 = await verifyTokens({ threads: null, ig: { publishingProblem: async () => { throw new Error(api); } }, igSet: true });
+    const r4 = await verifyTokens({ threads: { tokenInfo: async () => { throw new Error(api); }, me: async () => ({ id: '1' }) }, ig: null, igSet: false });
+    for (const r of [r1, r2, r3, r4]) {
+      const text = r.lines.join('\n');
+      expect(text).not.toContain(frag);
+      expect(text).toContain('Cannot parse access token');
+    }
   });
 });
