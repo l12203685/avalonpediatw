@@ -1,9 +1,15 @@
 # Threads 每日自動發佈（站長 2026-11-17 同意自動發佈）。說明：docs/THREADS.md〈自動發佈〉。
 #
 # - 預設只試跑：repo 變數 THREADS_PUBLISH 是 '1' 才真的發文；試跑把要發的內容放在這次執行的摘要與附件。
-# - 每小時醒一次，到了台北時間 THREADS_POST_HOUR（預設 12）點以後才做事；同一天發過就不再發。
-# - GitHub 的排程常晚好幾小時（甚至不跑），所以 Render 上的伺服器每天 THREADS_POST_HOUR:07 用 mode=auto 觸發一次
-#   （packages/server/src/services/threadsDispatch.ts）；排程留著當備援。兩邊都受正式發起始日的閘門管。
+# - 什麼時候發（站長 2026-12-14：「發文可以在每天整併完嗎 或是一大早的時候」）：
+#   1. 每晚的整併（refresh-analysis-cache.yml「Refresh analysis cache」：重建題庫 sim_bank.json 與牌譜清單 records_cache.json）
+#      在 main 上成功跑完就接著跑（workflow_run），台北 03:00 以後才發（更早的是前一晚拖到半夜的整併，等一大早的備援）；
+#      這次執行的 commit 是 main 最新的，含整併剛推上去的資料。整併沒成功、不是 main 的不發。
+#   2. 一大早的備援：Render 上的伺服器每天 THREADS_POST_HOUR:07（預設 07:07）用 mode=auto 觸發一次
+#      （packages/server/src/services/threadsDispatch.ts），整併拖太晚或沒成功時照樣發（用 main 上前一次整併的資料）。
+#   3. 每小時的排程（GitHub 的排程常晚好幾小時、甚至不跑）留著當最後的備援：到了 THREADS_POST_HOUR（預設 7）點以後才做事。
+#   同一天發過就不再發（threads-state 的狀態檔），三種觸發都受正式發起始日的閘門管。
+# - 只檢查權杖：手動選 mode=verify-tokens，只讀（debug_token、/me、IG 發文額度），不發文、不續期、不印權杖。
 # - 正式發的起始日與暫停：站長在主控台設定，Claude 每天同步寫進 packages/server/threads_live.json（liveFrom、paused）。
 #   repo 變數 THREADS_LIVE_FROM 有設就蓋過檔案的 liveFrom（選用，相容舊設定）；paused=true 時自動的執行一律只試跑。
 # - 權杖只放 secrets（THREADS_ACCESS_TOKEN，選填 THREADS_USER_ID）；這個 repo 的執行紀錄是公開的，任何步驟都不印權杖。
@@ -17,6 +23,12 @@ run-name: "Threads 每日發文 mode=${{ inputs.mode || github.event_name }} dat
 on:
   schedule:
     - cron: '7 * * * *'
+  # 整併跑完就發（名稱要跟 refresh-analysis-cache.yml 的 name 一樣）；整併的結論與分支由 publish 的 if 和閘門再看一次。
+  # branches 是精確比對（表達式裡的 == 不分大小寫）：別的分支跑完不會觸發、也就不會進排隊。
+  workflow_run:
+    workflows: ['Refresh analysis cache']
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       date:
@@ -24,9 +36,9 @@ on:
         required: false
         default: ''
       mode:
-        description: 'auto＝照 THREADS_PUBLISH；dry-run＝只試跑；record-manual＝補記手動發的那一天'
+        description: 'auto＝照 THREADS_PUBLISH；dry-run＝只試跑；record-manual＝補記手動發的那一天；verify-tokens＝只檢查權杖（不發文）'
         type: choice
-        options: [dry-run, auto, record-manual]
+        options: [dry-run, auto, record-manual, verify-tokens]
         default: dry-run
       post_id:
         description: 'record-manual 用：那一天手動發的貼文 id（空白＝用權杖去最近的貼文裡找）'
@@ -41,12 +53,15 @@ permissions:
 # 刻意用固定的一組、不按日期分：表達式裡算不出台北的日期，用 inputs.date 分組的話，排程（date 空白）
 # 和手動填了今天日期的觸發會落在不同組、可以同時跑，同一天就可能發兩次。
 # GitHub 每組只留一個排隊中的：再來一個會把排隊中的取消（進行中的不受影響），對同一天重複的觸發剛好。
+# 不會發文的執行（整併沒成功或不是 main 的 workflow_run、只檢查權杖）各自一組（threads-publish-aside-<執行 id>）：
+# 整併每天都會觸發一次，沒成功的那次要是也進 threads-publish 這組，就會把排隊中、真的要發的那一次取消掉。
 concurrency:
-  group: threads-publish
+  group: ${{ ((github.event_name == 'workflow_run' && (github.event.workflow_run.conclusion != 'success' || github.event.workflow_run.head_branch != 'main')) || inputs.mode == 'verify-tokens') && format('threads-publish-aside-{0}', github.run_id) || 'threads-publish' }}
   cancel-in-progress: false
 
 jobs:
   publish:
+    if: inputs.mode != 'verify-tokens' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main'))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -82,6 +97,8 @@ jobs:
           IG_PUBLISH: ${{ vars.INSTAGRAM_PUBLISH }}
           LIVE_FROM: ${{ vars.THREADS_LIVE_FROM }}
           LIVE_FILE: ${{ runner.temp }}/threads_live.json
+          WR_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          WR_BRANCH: ${{ github.event.workflow_run.head_branch }}
         run: |
           set -euo pipefail
           DATE="${IN_DATE:-$(TZ=Asia/Taipei date +%F)}"
@@ -100,7 +117,8 @@ jobs:
           # 自動的觸發只有在 threads_live.json 讀得到、是一個 JSON 物件、paused 是布林值 false 時才可能正式發；
           # 讀不到、壞掉、paused 沒有或不是布林值都只試跑，有設 repo 變數也一樣（變數只蓋過起始日）。
           # 沒有起始日（或不是真的日期，例如 2026-02-30）、今天／要發的日期早於那天，也只試跑。
-          # 自動＝排程，或 mode=auto 的手動觸發（伺服器每天觸發用的就是這個，services/threadsDispatch.ts）。
+          # 自動＝排程、整併跑完的 workflow_run（沒有 inputs，所以 IN_MODE 空白＝auto），
+          # 或 mode=auto 的手動觸發（伺服器每天觸發用的就是這個，services/threadsDispatch.ts）。
           # 手動選 dry-run、record-manual 本來就不會正式發，照常可以用。
           # 真的日期才算（2026-02-30、2025-02-29 不算）：用 jq 算每個月有幾天，不靠 GNU date，macOS 上跑測試也一樣。
           # 含空白或換行（例如 "2026-01-01\n"）一律不算；jq 的 $ 會吃掉結尾的換行，所以用 \A…\z。
@@ -134,13 +152,21 @@ jobs:
             if [ "$IG" = live ]; then IG=dry-run; fi
           fi
           RUN=1
+          HOUR=$((10#$(TZ=Asia/Taipei date +%H)))
           if [ "$EVENT" = schedule ]; then
-            HOUR=$((10#$(TZ=Asia/Taipei date +%H)))
-            WANT=$((10#${POST_HOUR:-12}))
+            WANT=$((10#${POST_HOUR:-7}))
             # 正式發：到點以後每小時都看一次（排程延遲也補得上），發過就跳過；試跑：只在那個整點跑一次。
             if [ "$HOUR" -lt "$WANT" ]; then RUN=0; fi
             if [ "$MODE" != live ] && [ "$IG" != live ] && [ "$HOUR" -ne "$WANT" ]; then RUN=0; fi
           fi
+          # 整併跑完（workflow_run）：要在 main 上成功才發（publish 的 if 已經擋過，這裡再擋一次）；
+          # 台北 00:00–02:59 跑完的是前一晚拖到半夜的整併，不在半夜發，交給一大早的備援（資料一樣是這次整併的）。
+          if [ "$EVENT" = workflow_run ]; then
+            if [ "${WR_CONCLUSION:-}" != success ] || [ "${WR_BRANCH:-}" != main ]; then RUN=0; fi
+            if [ "$HOUR" -lt 3 ]; then RUN=0; fi
+          fi
+          # 只檢查權杖由另一個 job（verify-tokens）做，這裡什麼都不跑。
+          if [ "${IN_MODE:-}" = verify-tokens ]; then RUN=0; IG=off; fi
           echo "date=$DATE" >> "$GITHUB_OUTPUT"
           echo "mode=$MODE" >> "$GITHUB_OUTPUT"
           echo "ig=$IG" >> "$GITHUB_OUTPUT"
@@ -397,3 +423,37 @@ jobs:
       - name: 清掉暫存
         if: always()
         run: rm -rf "${{ runner.temp }}/threads_new_token" "${{ runner.temp }}/ig_new_token"
+
+  # 只檢查權杖（手動選 mode=verify-tokens）：只讀 Threads 的 debug_token、/me，IG 的 /me 與發文額度；
+  # 不發文、不續期、不寫 secrets、不碰 threads-state。權杖不印出（API 的錯誤訊息也先遮掉權杖）。
+  verify-tokens:
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'verify-tokens'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v3
+        with:
+          version: 8
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: 'pnpm'
+
+      - name: 安裝（只檢查權杖）
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @avalon/shared build
+
+      - name: 檢查 Threads／IG 權杖（只讀）
+        working-directory: packages/server
+        env:
+          THREADS_ACCESS_TOKEN: ${{ secrets.THREADS_ACCESS_TOKEN }}
+          THREADS_USER_ID: ${{ secrets.THREADS_USER_ID }}
+          INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
+          INSTAGRAM_USER_ID: ${{ secrets.INSTAGRAM_USER_ID }}
+        run: npx tsx scripts/threadsPublish.ts verify

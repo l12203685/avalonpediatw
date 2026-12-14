@@ -5,7 +5,7 @@
  *   - 站長選的題 threads_picks.json（選局頁每天由例行作業同步進 main）；
  *   - 存下來的草稿與「那天有沒有真的貼文」：threads-state 分支的 state/<日期>.json；
  *   - 系列起點：THREADS_LIVE_FROM（伺服器的環境變數，選用）＞ threads_live.json 的 liveFrom ＞ 預設值。
- * 小觀念早上就發，比 12:07 的貼文早，所以這些都在發之前從公開 repo 讀最新的（raw.githubusercontent.com，
+ * 小觀念早上就發，可能比當天的貼文（整併跑完或 07:07）早，所以這些都在發之前從公開 repo 讀最新的（raw.githubusercontent.com，
  * 讀不到就用映像檔裡的那份、當作沒有存下來的草稿）。題庫是模擬瓦讀好的那一份（同一個 sim_bank.json＋牌譜對照）。
  */
 

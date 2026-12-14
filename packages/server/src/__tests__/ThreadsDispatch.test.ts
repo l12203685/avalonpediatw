@@ -35,28 +35,36 @@ function fakeGitHub(opts: { runs?: Run[]; dispatch?: () => { ok: boolean; status
 }
 
 describe('每天觸發 Threads 每日發文（伺服器自己觸發）', () => {
-  it('台灣 12:07 前不觸發；之後每天一次；23:00 後不補；隔天再一次', async () => {
+  it('台灣 07:07（一大早的備援，站長 2026-12-14）前不觸發；之後每天一次；23:00 後不補；隔天再一次', async () => {
     const gh = fakeGitHub();
     const d = new ThreadsDispatcher(() => ({ GITHUB_DISPATCH_TOKEN: 't' }), gh.fetchFn, logger);
-    expect(await d.tick(tw(18, 12, 6))).toBe(false);
-    gh.setClock(tw(18, 12, 7));
-    expect(await d.tick(tw(18, 12, 7))).toBe(true);
+    expect(await d.tick(tw(18, 7, 6))).toBe(false);
+    expect(gh.calls).toHaveLength(0);
+    gh.setClock(tw(18, 7, 7));
+    expect(await d.tick(tw(18, 7, 7))).toBe(true);
     expect(await d.tick(tw(18, 15, 0))).toBe(false);
     expect(gh.posts()).toHaveLength(1);
     expect(gh.posts()[0].url).toBe('https://api.github.com/repos/l12203685/avalonpediatw/actions/workflows/threads-publish.yml/dispatches');
     expect(JSON.parse(gh.posts()[0].body ?? '')).toEqual({ ref: 'main', inputs: { mode: 'auto', date: '' } });
     expect(await d.tick(tw(19, 23, 30))).toBe(false); // 隔天 23:00 後不補
-    gh.setClock(tw(20, 12, 7));
-    expect(await d.tick(tw(20, 12, 7))).toBe(true); // 前一天的執行不算今天
+    gh.setClock(tw(20, 7, 7));
+    expect(await d.tick(tw(20, 7, 7))).toBe(true); // 前一天的執行不算今天
     expect(gh.posts()).toHaveLength(2);
   });
 
-  it('THREADS_POST_HOUR 改開始時間；格式不對用 12', () => {
-    expect(threadsStartMinute({})).toBe(12 * 60 + 7);
+  it('THREADS_POST_HOUR 改開始時間；格式不對用 7', () => {
+    expect(threadsStartMinute({})).toBe(7 * 60 + 7);
     expect(threadsStartMinute({ THREADS_POST_HOUR: '9' })).toBe(9 * 60 + 7);
     expect(threadsStartMinute({ THREADS_POST_HOUR: '09' })).toBe(9 * 60 + 7);
-    expect(threadsStartMinute({ THREADS_POST_HOUR: '23' })).toBe(12 * 60 + 7);
-    expect(threadsStartMinute({ THREADS_POST_HOUR: 'noon' })).toBe(12 * 60 + 7);
+    expect(threadsStartMinute({ THREADS_POST_HOUR: '12' })).toBe(12 * 60 + 7);
+    expect(threadsStartMinute({ THREADS_POST_HOUR: '23' })).toBe(7 * 60 + 7);
+    expect(threadsStartMinute({ THREADS_POST_HOUR: 'noon' })).toBe(7 * 60 + 7);
+  });
+
+  it('伺服器的預設時間跟 workflow 的預設（THREADS_POST_HOUR 沒設＝7）一致', () => {
+    const yml = readFileSync(path.join(__dirname, '..', '..', '..', '..', '.github', 'workflows', 'threads-publish.yml'), 'utf8');
+    expect(yml).toContain('WANT=$((10#${POST_HOUR:-7}))');
+    expect(threadsStartMinute({})).toBe(7 * 60 + 7);
   });
 
   it('失敗或沒回應的下一分鐘再試；沒有 token 或關閉時不打 API', async () => {
