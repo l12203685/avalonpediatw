@@ -1,5 +1,5 @@
 /**
- * 牌譜總庫版的強者表與世界線表（2026-12-08）：形狀與值域、12/5 定義那一版重算的決定性、`AVALON_AI_TABLES` 的 `strong`／`strong-pr80`／
+ * 牌譜總庫版的強者表與世界線表（2026-12-08）：形狀與值域、12/5 定義那一版重算的決定性（同一批資料才比逐字，見 `strongDigest`）、`AVALON_AI_TABLES` 的 `strong`／`strong-pr80`／
  * `worldline`（預設仍是現行的表）。
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -12,7 +12,7 @@ import { WORLD_LINE_COMPS, WORLD_LINE_TABLES_75, type WorldLineTables } from './
 import WL_SNAPSHOT from './assassin/worldLines75Tables.json';
 import WL_GAMEDB from './assassin/worldLines75Tables.gamedb.json';
 import { bayesVoteCell } from './belief/BayesBelief';
-import { STRONG_TABLE_SECTIONS, fitStrongTable, pr80Selector, renderStrongTable } from './belief/fitLikelihoods';
+import { STRONG_TABLE_SECTIONS, fitStrongTable, pr80Selector, renderStrongTable, strongSelectionDigest } from './belief/fitLikelihoods';
 import STRONG_SNAPSHOT from './belief/likelihoods_strong.json';
 import STRONG_GAMEDB from './belief/likelihoods_strong_gamedb.json';
 import STRONG_GAMEDB_PR80 from './belief/likelihoods_strong_gamedb_pr80.json';
@@ -20,7 +20,7 @@ import { joinDataset, tableGamesFromGameDb } from './benchmark/tableGames';
 
 type Cells = Record<string, [number, number]>;
 type Json = Record<string, unknown>;
-const META = ['source', 'games', 'fittedAt', 'inputDigest'];
+const META = ['source', 'games', 'fittedAt', 'inputDigest', 'strongDigest'];
 const strongOld = STRONG_SNAPSHOT as unknown as Json;
 const strongNew: Record<string, Json> = { facet: STRONG_GAMEDB as unknown as Json, pr80: STRONG_GAMEDB_PR80 as unknown as Json };
 const wlOld = WL_SNAPSHOT as unknown as WorldLineTables;
@@ -70,15 +70,46 @@ describe('總庫版強者表：形狀與值域', () => {
     });
   }
 
-  it('12/5 定義那一版照同一批資料重算，逐字相同', () => {
+  it('12/5 定義那一版：重算是決定性的；和表頭同一批資料（兩個 digest 都一樣）時，和存的表逐字相同', () => {
     const games = tableGamesFromGameDb(JSON.parse(fs.readFileSync(path.join(serverDir, 'game_db.json'), 'utf8')));
     const info = joinDataset(games.games, JSON.parse(fs.readFileSync(path.join(serverDir, 'games_cache.json'), 'utf8')));
-    const meta = { source: String(strongNew.pr80.source), games: games.games.length, fittedAt: games.lastDate, inputDigest: games.digest };
-    const fit = (): string => renderStrongTable(fitStrongTable(games.games, pr80Selector(games.games, info), 200, meta));
+    const sel = pr80Selector(games.games, info);
+    const pr80 = strongNew.pr80;
+    const meta = {
+      source: String(pr80.source), games: games.games.length, fittedAt: games.lastDate, inputDigest: games.digest,
+      strongDigest: strongSelectionDigest(games.games, sel),
+    };
+    const fit = (): string => renderStrongTable(fitStrongTable(games.games, sel, 200, meta));
     const first = fit();
     expect(fit()).toBe(first);
-    expect(first).toBe(fs.readFileSync(path.join(__dirname, 'belief', 'likelihoods_strong_gamedb_pr80.json'), 'utf8'));
+    expect(Object.keys(JSON.parse(first) as Json)).toEqual(Object.keys(pr80));
+    expect(pr80.strongDigest).toMatch(/^[0-9a-f]{64}$/);
+    // 存的表是表頭那一批資料算的。每晚更新加了局（inputDigest 變），或座位更正改了之後每一局的開打前 PR（strongDigest 變；
+    // #582 之後第一次更新就是這樣：兩局的重複座位修好，原本沒有開打前 PR 的這兩局進了 PR 計算），就不是同一批，不比逐字——
+    // 不然每晚更新都會讓 main 變紅。要換成新資料的表：npx tsx scripts/fitBeliefLikelihoods.ts --strong --source gamedb --strong-def pr80。
+    if (meta.inputDigest === pr80.inputDigest && meta.strongDigest === pr80.strongDigest) {
+      const saved = fs.readFileSync(path.join(__dirname, 'belief', 'likelihoods_strong_gamedb_pr80.json'), 'utf8').replace(/\r\n/g, '\n');
+      expect(first).toBe(saved);
+    }
   }, 120_000);
+
+  it('strongDigest：誰算強者變了（開打前 PR、暫定、局）就變；不影響誰是強者的（名字）不變', () => {
+    type Seat = { names: string[]; prs: number[] | null; prov: boolean[] | null };
+    const roles = Array.from({ length: 10 }, () => 'loyal');
+    const games = [{ id: 'g1', seatRoles: roles }, { id: 'g2', seatRoles: roles }];
+    const seat = (prs: number[] | null, prov = Array.from({ length: 10 }, () => false), names = Array.from({ length: 10 }, () => '')): Seat => ({ names, prs, prov });
+    const prs = [90, 10, 85, 20, 30, 40, 50, 60, 70, 79];
+    const digest = (info: Map<string, Seat>, gs = games): string => strongSelectionDigest(gs, pr80Selector(gs, info));
+    const base = digest(new Map([['g1', seat(prs)], ['g2', seat(null)]]));
+    expect(base).toMatch(/^[0-9a-f]{64}$/);
+    expect(digest(new Map([['g1', seat(prs)], ['g2', seat(null)]]))).toBe(base);
+    expect(digest(new Map([['g1', seat(prs, undefined, prs.map((_, i) => `p${i}`))], ['g2', seat(null)]]))).toBe(base);
+    expect(digest(new Map([['g1', seat(prs.map((p, i) => (i === 1 ? p + 5 : p)))], ['g2', seat(null)]]))).toBe(base);
+    expect(digest(new Map([['g1', seat(prs.map((p, i) => (i === 9 ? 80 : p)))], ['g2', seat(null)]]))).not.toBe(base);
+    expect(digest(new Map([['g1', seat(prs, prs.map((_, i) => i === 0))], ['g2', seat(null)]]))).not.toBe(base);
+    expect(digest(new Map([['g1', seat(prs)], ['g2', seat(prs)]]))).not.toBe(base);
+    expect(digest(new Map([['g1', seat(prs)], ['g2', seat(null)]]), [games[0], { id: 'g3', seatRoles: roles }])).not.toBe(base);
+  });
 });
 
 describe('總庫版世界線表：形狀與值域', () => {

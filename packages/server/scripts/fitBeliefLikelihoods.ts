@@ -10,7 +10,8 @@
  *   npx tsx scripts/fitBeliefLikelihoods.ts --strong [--strong-k 200] [--out src/ai/belief/likelihoods_strong.json]
  *   npx tsx scripts/fitBeliefLikelihoods.ts --source gamedb [--db game_db.json] [--out src/ai/belief/likelihoods_gamedb.json]
  *   npx tsx scripts/fitBeliefLikelihoods.ts --strong --source gamedb [--strong-def facet|pr80|facet-s] [--strong-k 200]
- *       （強者表從牌譜總庫重算：facet → likelihoods_strong_gamedb.json、pr80 → likelihoods_strong_gamedb_pr80.json；見檔內 `fitStrongFromGameDb`）
+ *       （強者表從牌譜總庫重算：facet → likelihoods_strong_gamedb.json、pr80 → likelihoods_strong_gamedb_pr80.json；見檔內 `fitStrongFromGameDb`；
+ *        表頭另有 `strongDigest`＝哪些座位算強者，強者從每局資料集的開打前 PR 對出來，不在 `inputDigest` 裡）
  *     [--mission-ts src/ai/missionFailCounts.gamedb.ts]
  *
  * `--source gamedb`（2026-12-08，站長裁定「改用總庫重算」）：真人表改從牌譜總庫 `game_db.json` 統計（`benchmark/tableGames.ts`：
@@ -52,7 +53,7 @@ import { SelfPlayEngine } from '../src/ai/SelfPlayEngine';
 import { seededRandom } from '../src/ai/benchmark/agreement';
 import { parseReplayGame, rowsFromSheet } from '../src/ai/benchmark/sheetsReplay';
 import { joinDataset, loadTableGames, parseTableDataSource } from '../src/ai/benchmark/tableGames';
-import { backoff, buildHumanTable, facetSelector, fitStrongTable, pr80Selector, renderStrongTable, fitTables, missionFailCounts, renderHumanTable, renderMissionFailCountsTs, type FitGame, type Selector, type Tables } from '../src/ai/belief/fitLikelihoods';
+import { backoff, buildHumanTable, facetSelector, fitStrongTable, pr80Selector, renderStrongTable, strongSelectionDigest, fitTables, missionFailCounts, renderHumanTable, renderMissionFailCountsTs, type FitGame, type Selector, type Tables } from '../src/ai/belief/fitLikelihoods';
 import type { PlayerObservation, Role } from '../src/ai/types';
 import { parseTuningFlag, type AgentTuning } from '../src/ai/AgentTuning';
 
@@ -167,7 +168,7 @@ async function fitStrongFromGameDb(): Promise<void> {
   const info = joinDataset(loaded.games, dataset);
   const sel = def === 'pr80' ? pr80Selector(loaded.games, info) : facetSelector(loaded.games, info, cohorts);
   const source = `${loaded.label}；強者 = ${def === 'pr80' ? '生涯 ≥ 30 場且開打前 PR ≥ 80 的座位（站長 12/5）' : def === 'facet' ? '強者分面前 5（原定義：高強度局 = 桌上平均 Elo 前 30%）' : '強者分面前 5（高強度局 = S ≥ 65）'}，向全體真人收縮，K = ${k}`;
-  const table = fitStrongTable(loaded.games, sel, k, { source, games: loaded.games.length, fittedAt: loaded.lastDate, inputDigest: loaded.digest });
+  const table = fitStrongTable(loaded.games, sel, k, { source, games: loaded.games.length, fittedAt: loaded.lastDate, inputDigest: loaded.digest, strongDigest: strongSelectionDigest(loaded.games, sel) });
   const file = arg('--out') ?? path.resolve(serverDir, 'src/ai/belief', def === 'pr80' ? 'likelihoods_strong_gamedb_pr80.json' : 'likelihoods_strong_gamedb.json');
   fs.writeFileSync(file, renderStrongTable(table));
   const all = fitTables(loaded.games), strong = fitTables(loaded.games, sel);
