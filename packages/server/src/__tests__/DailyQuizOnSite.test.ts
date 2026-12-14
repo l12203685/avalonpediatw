@@ -323,28 +323,22 @@ describe('pure helpers', () => {
 });
 
 describe('web parser (services/dailyQuiz)', () => {
-  it('reads a good response, drops bad quizzes, rejects a broken body, only keeps http(s) record links', async () => {
+  it('the homepage only reads the Threads quiz (站長 2026-12-14: only the real daily question there); chat quizzes stay in the API', async () => {
     const e = engine(() => AT_1130);
     await openDaily(e, AT_1130);
     await say(e, '/公布', lineReq('U1'));
     await openDaily(e, AT_1130 + 1);
-    const real = JSON.parse(JSON.stringify({ ok: true, ...(await e.dailyQuizBoard(CFG)) })) as Record<string, unknown>;
-    const parsed = parseDailyQuizBoard(real)!;
-    expect(parsed.open).toHaveLength(1);
-    expect(parsed.open[0].events.length).toBeGreaterThan(0);
-    // 網站畫牌譜圖：精簡牌譜讀得回 RecordGame，隊長照伺服器給的
-    const sheet = parseRecordText(parsed.open[0].events.join('\n'), { leaders: parsed.open[0].leaders });
+    const real = JSON.parse(JSON.stringify({ ok: true, ...(await e.dailyQuizBoard(CFG)) })) as { open: { events: string[]; leaders: number[] }[]; revealed: unknown[] };
+    expect(real.open).toHaveLength(1);
+    expect(real.revealed).toHaveLength(1);
+    // 精簡牌譜讀得回 RecordGame（網站的牌譜圖），隊長照伺服器給的
+    const sheet = parseRecordText(real.open[0].events.join('\n'), { leaders: real.open[0].leaders });
     expect(sheet).not.toBeNull();
-    expect(sheet!.game.leaders?.flat()).toHaveLength(parsed.open[0].leaders.length);
-    expect(parsed.revealed).toHaveLength(1);
-    expect(parsed.revealed[0].recordUrl).toBeNull(); // 題庫沒有對到網站牌譜
-    const bad = { ...real, open: [{ nonsense: true }, ...(real.open as unknown[])], revealed: [{ ...(real.revealed as Record<string, unknown>[])[0], recordUrl: 'javascript:alert(1)' }] };
-    const parsed2 = parseDailyQuizBoard(bad)!;
-    expect(parsed2.open).toHaveLength(1);
-    expect(parsed2.revealed[0].recordUrl).toBeNull();
+    expect(sheet!.game.leaders?.flat()).toHaveLength(real.open[0].leaders.length);
+    const parsed = parseDailyQuizBoard(real)!;
+    expect(Object.keys(parsed)).toEqual(['threads']);
     expect(parseDailyQuizBoard(null)).toBeNull();
     expect(parseDailyQuizBoard({ ok: false })).toBeNull();
-    expect(parseDailyQuizBoard({ ok: true, enabled: 'yes', now: 1 })).toBeNull();
   });
 });
 
@@ -378,7 +372,7 @@ describe('GET /api/daily-quiz', () => {
       expect(body.times).toEqual([]);
       expect(body.next).toBeNull();
       expect(body.threads).toEqual({ today, yesterday: null, pending: false });
-      expect(parseDailyQuizBoard(body)?.threads.today).toEqual(today);
+      expect(parseDailyQuizBoard(body)?.threads.today).toEqual({ ...today, detail: null });
       // 讀 Threads 那一題出錯 → 只有那一塊是空的、標成讀取中、不快取
       __setThreadsQuizForTests(async () => { throw new Error('x'); });
       const res2 = await fetch(`http://127.0.0.1:${port}/api/daily-quiz`);
@@ -399,7 +393,7 @@ describe('Threads quiz on the site (站長 2026-12-14: the daily question lives 
       { kind: 'found', question: { date: '2026-12-14', exerciseId: 'K7Q2M-3-5', question: '派誰？', seat: 10, role: 'merlin', assassin: false, recordUrl: null, threadsUrl: 'https://www.threads.com/@x/post/1' } },
       { kind: 'found', answer: { date: '2026-12-13', exerciseId: 'K7Q2M-A', question: '刺誰？', seat: 4, role: 'assassin', lines: ['真人：刺 3家'], held: false } },
     );
-    expect(q.today).toEqual({ date: '2026-12-14', question: '派誰？', exerciseId: 'K7Q2M-3-5', seatLabel: '0家', roleLabel: '梅林', recordUrl: null, threadsUrl: 'https://www.threads.com/@x/post/1' });
+    expect(q.today).toEqual({ date: '2026-12-14', question: '派誰？', exerciseId: 'K7Q2M-3-5', seatLabel: '0家', roleLabel: '梅林', recordUrl: null, threadsUrl: 'https://www.threads.com/@x/post/1', detail: null });
     expect(q.yesterday).toMatchObject({ date: '2026-12-13', seatLabel: '4家', roleLabel: '刺客', lines: ['真人：刺 3家'] });
     expect(threadsQuizOf({ kind: 'none', date: '2026-12-14' }, { kind: 'loading' })).toEqual({ today: null, yesterday: null, pending: false });
     // 還在讀／讀不到 ≠ 今天沒有題目

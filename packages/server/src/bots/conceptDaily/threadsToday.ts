@@ -16,7 +16,8 @@ import { exerciseOfPick } from '../threads/concepts';
 import { ThreadsGenerator } from '../threads/generate';
 import { hookQuestion, type ThreadsDraft } from '../threads/draft';
 import { parsePicks } from '../threads/picksFile';
-import { THREADS_START_DATE, addDays, exerciseIdOfPick } from '../threads/plan';
+import { THREADS_START_DATE, addDays, exerciseIdOfPick, type ThreadsPick } from '../threads/plan';
+import type { SimGame } from '../simulation/scenario';
 import { cutoffRecordUrl, type ThreadsToday } from './plan';
 
 /** threads-state 分支 state/<日期>.json 裡用得到的欄位。 */
@@ -129,6 +130,15 @@ export function threadsGenerator(bank: Pick<SimBank, 'games' | 'byId' | 'records
 
 /** 當天的 Threads 題目（跟草稿同一個 pickFor）；那天沒有題目或題庫沒有那一局就 null。 */
 export function threadsToday(bank: Pick<SimBank, 'games' | 'byId' | 'records'>, date: string, inputs: ThreadsInputs): ThreadsToday | null {
+  return threadsTodayWithGame(bank, date, inputs)?.today ?? null;
+}
+
+/** 同 threadsToday，另外給那一局和選題（網站上直接作答要畫牌譜、驗座位：dailyQuestion/detail.ts）。 */
+export function threadsTodayWithGame(
+  bank: Pick<SimBank, 'games' | 'byId' | 'records'>,
+  date: string,
+  inputs: ThreadsInputs,
+): { today: ThreadsToday; game: SimGame; pick: ThreadsPick } | null {
   const gen = threadsGenerator(bank, inputs);
   const pick = gen.pickFor(date);
   if (!pick) return null;
@@ -136,11 +146,12 @@ export function threadsToday(bank: Pick<SimBank, 'games' | 'byId' | 'records'>, 
   if (!g) return null;
   const postId = bank.records.get(g.index);
   const permalink = inputs.states.get(date)?.permalink;
-  return {
+  const today: ThreadsToday = {
     exerciseId: exerciseIdOfPick(pick, g.game),
     exercise: exerciseOfPick(g.game, pick),
     recordUrl: postId ? cutoffRecordUrl(postId, pick.proposal, pick.seat) : null,
     question: hookQuestion(pick),
     ...(typeof permalink === 'string' && /^https:\/\/(www\.)?threads\.(net|com)\//.test(permalink) ? { threadsUrl: permalink } : {}),
   };
+  return { today, game: g.game, pick };
 }

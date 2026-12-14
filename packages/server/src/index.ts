@@ -14,6 +14,7 @@ import { friendsRouter } from './routes/friends';
 import { feedbackRouter } from './routes/feedback';
 import { aiGamesRouter } from './routes/aiGames';
 import { dailyQuizRouter } from './routes/dailyQuiz';
+import { flushDailyWebAnswers } from './bots/dailyQuestion/webAnswers';
 import { findOfficialKnightByPlayerId, knightsRouter } from './routes/knights';
 import { replayQuizRouter } from './routes/replayQuiz';
 import { spotQuizRouter } from './routes/spotQuiz';
@@ -324,6 +325,7 @@ function shutdown(signal: NodeJS.Signals): void {
     liveRestore ? liveRestore.saveOnShutdown() : Promise.resolve(0),
     shutdownBots(),
     flushLearningCorpus(),
+    flushDailyWebAnswers(),
   ]).finally(() => process.exit(0));
 }
 process.on('SIGTERM', shutdown);

@@ -2525,7 +2525,8 @@ export interface SimChoiceRow {
   seat: number;
   /** 作答者（`平台:使用者` 的雜湊；沒有就空字串）。 */
   by: string;
-  platform: SimPlatform;
+  /** 網站上直接作答的每日一題（dailyQuestion/webAnswers.ts）是 web。 */
+  platform: SimPlatform | 'web';
   /** 作答：`123`（派票）或 `3家`（刺、湖）；公布AI 列空白。 */
   answer: string;
   /** 沒寫就空白。 */
