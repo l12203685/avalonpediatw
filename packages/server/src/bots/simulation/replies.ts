@@ -41,7 +41,7 @@
 
 import type { Role } from '@avalon/shared';
 import { COMMANDS, SIM_OPTIONS } from '../discord/config';
-import { ROLE_ZH, formatIntervalGroup, type BranchFails, type IntervalGroup, type SimRoleChoice } from './commands';
+import { ROLE_ZH, formatIntervalGroup, type BranchFails, type BranchSlip, type IntervalGroup, type SimRoleChoice } from './commands';
 import { SIM_HUMAN_SMALL_SAMPLE, SIM_REPLY_MAX_CHARS } from './config';
 import { hasHits, type Camp, type CampShare, type HumanAgg, type ProposalFeatures } from './human';
 import { RED_COUNT, type SimBeliefModel } from './logic';
@@ -616,6 +616,19 @@ export function formatBranchAckLine(picks: readonly { fails: BranchFails }[]): s
 /** 群組裡沒收的湖：只說哪幾種（原因裡有隊伍、湖誰，公布前不寫）。 */
 export function branchRejectedShort(picks: readonly { fails: BranchFails }[]): string {
   return [...new Set(picks.map((p) => BRANCH_INPUT_WORDS[p.fails]))].join('、');
+}
+
+/**
+ * /派 連湖寫錯的一組（#574），放在「（沒收：…）」裡：`湖3 沒寫哪種結果，寫成 成功湖3／一張湖3／兩張湖3`、`成功湖 沒寫座位`、
+ * `一張湖11：沒有 11 家`。群組（`hidden`）不回顯湖誰：`湖?`。
+ */
+export function branchSlipText(slip: BranchSlip, hidden = false): string {
+  if (slip.kind === 'noResult') {
+    const seat = hidden ? '?' : slip.seat;
+    return `湖${seat} 沒寫哪種結果，寫成 ${BRANCH_INPUT_WORDS.map((w) => `${w}湖${seat}`).join('／')}`;
+  }
+  if (slip.kind === 'noSeat') return `${BRANCH_INPUT_WORDS[slip.fails]}湖 沒寫座位`;
+  return `${BRANCH_INPUT_WORDS[slip.fails]}湖${slip.seat}：沒有 ${slip.seat} 家`;
 }
 
 /** /派 寫了湖、但這題不是 2-5＋湖：湖沒算。 */
