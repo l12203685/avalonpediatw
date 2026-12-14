@@ -117,7 +117,7 @@ export interface KnightsRouterDeps {
 /** 「我的 AI 打的局」→ 網站看的樣子（同練習局局後回顧的資料形狀，加上改過的步、看完了沒與樹狀 if 世界線的分支）。 */
 export function myKnightGameView(rec: PracticeGameRecord): { trace: Record<string, unknown>; myKnight: Record<string, unknown> } {
   const info = rec.myKnight!;
-  const focus = myKnightFocus(rec, info.knightSeat);
+  const focus = myKnightFocus(rec, info.scenario);
   return {
     trace: {
       roomId: rec.gameId,

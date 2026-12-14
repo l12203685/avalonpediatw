@@ -36,18 +36,9 @@ export function seatZh(seat: number): string {
   return `${seat === 10 ? '0' : String(seat)}家`;
 }
 
-/**
- * 先看的局面排第幾（越小越前）：2-5＋湖 → 兩紅後 3-5 → 一藍一紅、第三局紅、第二次湖後第四輪派隊（站長 2026-12-13）；
- * 同一種裡你的 AI 在那幾列有動作的先。不是這些局面 = 最後。
- */
-export function focusRank(focus: MyKnightFocus | undefined): number {
-  return focus ? focus.tier * 2 - (focus.mine ? 1 : 0) : 99;
-}
-
-/** 列表順序：新的一批在前；同一批裡先看的局面在前（focusRank），再照第幾局。 */
+/** 列表順序：新的一批在前；同一批照第幾局（伺服器已照 spot 排：2-5＋湖 → 1-5 → 兩紅後 3-5 → 藍紅紅 → 紅藍紅，各先忠臣再派西）。 */
 export function sortSelfGames(games: readonly MyKnightSelfGameSummary[]): MyKnightSelfGameSummary[] {
   return [...games].sort((a, b) => (b.myKnight?.batchStartedAt ?? 0) - (a.myKnight?.batchStartedAt ?? 0)
-    || focusRank(a.myKnight?.focus) - focusRank(b.myKnight?.focus)
     || (a.myKnight?.index ?? 0) - (b.myKnight?.index ?? 0));
 }
 
@@ -56,9 +47,9 @@ export function focusSpotText(s: MyKnightFocusSpot): string {
   return s.kind === 'proposal' ? `${s.round}-${s.attempt}` : `${s.round}湖`;
 }
 
-/** 列表上的「先看」：「2-5、2湖」。 */
+/** 列表上的 spot：「2-5＋湖」（舊的局沒有 spot = null）。 */
 export function focusText(focus: MyKnightFocus | undefined): string | null {
-  return focus && focus.spots.length > 0 ? focus.spots.map(focusSpotText).join('、') : null;
+  return focus?.label || null;
 }
 
 /** 「先看這裡」的列 → 牌譜圖的列鍵（RecordSheet recordRowKey：派隊 p{輪}-{次}、湖 l{輪}）。 */
@@ -294,7 +285,7 @@ export function toggleAllReasons<T>(open: ReadonlySet<T>, ids: readonly T[]): Se
   return allReasonsOpen(open, ids) ? new Set() : new Set(ids);
 }
 
-/** 預設先看哪一局（清單已照 sortSelfGames 排，先看的局面在前）：還沒按「這局看完了」的第一局，都看完了就第一局。 */
+/** 預設先看哪一局（清單已照 sortSelfGames 排）：還沒按「這局看完了」的第一局，都看完了就第一局。 */
 export function defaultSelfGameId(games: readonly MyKnightSelfGameSummary[], pendingIds: ReadonlySet<string>): string | null {
   return (games.find((g) => pendingIds.has(g.gameId)) ?? games[0])?.gameId ?? null;
 }

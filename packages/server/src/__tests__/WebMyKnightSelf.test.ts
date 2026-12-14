@@ -13,7 +13,6 @@ import {
   defaultSelfGameId,
   entriesByRow,
   entryRowKey,
-  focusRank,
   focusRowKey,
   focusText,
   isUnlike,
@@ -100,23 +99,13 @@ describe('我的 AI 打 10 局：網站文字', () => {
     expect(gameReviewText(game(1, 1, 0, 2))).toBe('已看完（改了 2 步）');
   });
 
-  it('先看的局面排前面：同一批裡 2-5＋湖 → 兩紅後 3-5 → 一藍一紅後第三局紅；同一種你的 AI 有動作的先；新的一批還是在前', () => {
-    const withFocus = (g: MyKnightSelfGameSummary, tier?: 1 | 2 | 3, mine = false): MyKnightSelfGameSummary => (tier
-      ? { ...g, myKnight: { ...g.myKnight!, focus: { tier, mine, spots: [{ kind: 'proposal', round: tier + 1, attempt: 5 }] } } }
-      : g);
-    const sorted = sortSelfGames([
-      withFocus(game(1, 200)),
-      withFocus(game(2, 200), 3),
-      withFocus(game(3, 200), 2),
-      withFocus(game(4, 200), 1),
-      withFocus(game(5, 200), 2, true),
-      withFocus(game(1, 100), 1, true),
-    ]);
-    expect(sorted.map((g) => `${g.myKnight!.batchStartedAt}-${g.myKnight!.index}`)).toEqual(['200-4', '200-5', '200-3', '200-2', '200-1', '100-1']);
-    expect(focusRank(undefined)).toBeGreaterThan(focusRank({ tier: 3, mine: false, spots: [] }));
-    // 預設打開的局 = 排第一個還沒看完的（先看的局面）。
-    expect(defaultSelfGameId(sorted, new Set(sorted.map((g) => g.gameId)))).toBe(sorted[0].gameId);
-    expect(focusText({ tier: 1, mine: false, spots: [{ kind: 'proposal', round: 2, attempt: 5 }, { kind: 'lake', round: 2 }] })).toBe('2-5、2湖');
+  it('同一批照局序（伺服器已照 spot 排），不再事後排序；列表標 spot 名；預設打開第一個還沒看完的', () => {
+    const withFocus = (g: MyKnightSelfGameSummary, label: string): MyKnightSelfGameSummary => (
+      { ...g, myKnight: { ...g.myKnight!, focus: { scenario: 's', role: 'loyal', label, spots: [{ kind: 'proposal', round: 1, attempt: 5 }] } } });
+    const sorted = sortSelfGames([withFocus(game(2, 200), '2-5＋湖'), withFocus(game(1, 200), '2-5＋湖'), withFocus(game(3, 200), '1-5'), game(1, 100)]);
+    expect(sorted.map((g) => `${g.myKnight!.batchStartedAt}-${g.myKnight!.index}`)).toEqual(['200-1', '200-2', '200-3', '100-1']);
+    expect(defaultSelfGameId(sorted, new Set([sorted[1].gameId, sorted[2].gameId]))).toBe(sorted[1].gameId);
+    expect(focusText(sorted[0].myKnight!.focus)).toBe('2-5＋湖');
     expect(focusText(undefined)).toBeNull();
   });
 
