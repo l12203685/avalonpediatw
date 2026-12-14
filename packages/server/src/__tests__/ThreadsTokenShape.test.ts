@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { REQUIRED_SCOPES, ThreadsApi, cleanToken, describeTokenShape, type FetchLike } from '../bots/threads/publish/threadsApi';
 import { InstagramApi } from '../bots/threads/publish/instagramApi';
-import { verifyTokens, type ThreadsTokenApi } from '../bots/threads/publish/verifyTokens';
+import { safeApiError, verifyTokens, type ThreadsTokenApi } from '../bots/threads/publish/verifyTokens';
 
 const TOK = 'THAAabcDEF123456789xyz';
 const IG = 'IGAAqwertyUIOP0987654';
@@ -115,17 +115,17 @@ describe('debug_token failure is no longer silent', () => {
 
   it('verify shows why debug_token failed and whether /me works with the same token (still fails closed)', async () => {
     const mk = (meOk: boolean): ThreadsTokenApi => ({
-      tokenInfoError: 'GET /v1.0/debug_token → HTTP 400: code 190',
+      tokenInfoError: 'GET /v1.0/debug_token → HTTP 400: {"error":{"message":"Invalid OAuth access token","type":"OAuthException","code":190}}',
       tokenInfo: async () => null,
       me: async () => {
-        if (!meOk) throw new Error('GET /v1.0/me → HTTP 400: Cannot parse access token');
+        if (!meOk) throw new Error('GET /v1.0/me → HTTP 400: {"error":{"message":"Cannot parse access token","type":"OAuthException","code":190}}');
         return { id: '1' };
       },
     });
     const ok = await verifyTokens({ threads: mk(true), ig: null, igSet: false });
     expect(ok.ok).toBe(false);
     const text = ok.lines.join('\n');
-    expect(text).toContain('HTTP 400: code 190');
+    expect(text).toContain('GET /v1.0/debug_token → HTTP 400（code 190、OAuthException）：Invalid OAuth access token');
     expect(text).toMatch(/\/me 成功/);
     const bad = await verifyTokens({ threads: mk(false), ig: null, igSet: false });
     expect(bad.ok).toBe(false);
@@ -144,5 +144,23 @@ describe('debug_token failure is no longer silent', () => {
     expect(text).toContain('THAA');
     expect(text).toContain('有空白或換行');
     expect(text).not.toContain(TOK);
+  });
+
+  it('a provider error that echoes only a fragment of the token: the fragment is gone, endpoint/status/code stay', () => {
+    const fragment = TOK.slice(0, 20) + 'QRSTUVWX';
+    const raw = `GET /v1.0/debug_token → HTTP 400: {"error":{"message":"Malformed access token ${fragment}","type":"OAuthException","code":190,"error_subcode":463,"fbtrace_id":"AjIUAzPBdSl5Bi44qBx46nZ"}}`;
+    const out = safeApiError(raw);
+    expect(out).toContain('GET /v1.0/debug_token → HTTP 400');
+    expect(out).toContain('code 190');
+    expect(out).toContain('subcode 463');
+    expect(out).not.toContain(fragment);
+    expect(out).not.toContain(TOK.slice(0, 20));
+    expect(out).not.toContain('fbtrace');
+  });
+
+  it('verify output masks any long alphanumeric run that slipped through, even from IG errors', async () => {
+    const fragment = 'IGAAzzzzYYYYxxxxWWWW1234';
+    const r = await verifyTokens({ threads: null, ig: null, igSet: true, igError: `IG GET /v21.0/me → HTTP 400: echoed ${fragment}` });
+    expect(r.lines.join('\n')).not.toContain(fragment);
   });
 });

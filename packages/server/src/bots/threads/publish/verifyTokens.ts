@@ -49,6 +49,29 @@ function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+/** 連續 20 個以上的英數字（權杖或權杖的片段）一律遮掉；Meta 的錯誤說明是一般英文，不受影響。 */
+export function maskLongRuns(text: string): string {
+  return text.replace(/[A-Za-z0-9\-]{20,}/g, '***');
+}
+
+/**
+ * API 錯誤（threadsApi／instagramApi 的訊息：`GET /v1.0/me → HTTP 400: {"error":{…}}`）整理成固定格式：
+ * 端點、HTTP 狀態、Meta 的錯誤代碼（code／subcode／type，只收數字與英文字）與說明（遮掉長串英數字、截短）。
+ * 不把整段回應原樣印到公開的紀錄。
+ */
+export function safeApiError(text: string): string {
+  const head = /^(IG )?(GET|POST) (\/[\w./-]*)(?: → HTTP (\d{3}))?/.exec(text);
+  const code = /"code":\s*(\d+)/.exec(text)?.[1];
+  const sub = /"error_subcode":\s*(\d+)/.exec(text)?.[1];
+  const type = /"type":\s*"([A-Za-z]{1,40})"/.exec(text)?.[1];
+  const msg = /"message":\s*"([^"]{0,200})/.exec(text)?.[1];
+  if (!head) return maskLongRuns(text).slice(0, 160);
+  const meta = [code && `code ${code}`, sub && `subcode ${sub}`, type].filter(Boolean).join('、');
+  const where = `${head[1] ?? ''}${head[2]} ${head[3]}${head[4] ? ` → HTTP ${head[4]}` : ''}`;
+  const detail = msg ? maskLongRuns(msg).slice(0, 120) : head[4] ? '' : maskLongRuns(text.slice(head[0].length).replace(/^[:\s]+/, '')).slice(0, 120);
+  return `${where}${meta ? `（${meta}）` : ''}${detail ? `：${detail}` : ''}`;
+}
+
 /** Threads 權杖沒設、失效、少權限、查不到權限、過期或帳號對不上＝不通過；IG 有設但不能發＝不通過；IG 沒設只註記。 */
 export async function verifyTokens(input: VerifyTokensInput): Promise<VerifyTokensResult> {
   const now = input.now ?? Date.now();
@@ -65,13 +88,13 @@ export async function verifyTokens(input: VerifyTokensInput): Promise<VerifyToke
       if (problem) {
         lines.push(`- Threads：❌ ${problem}`);
         if (!info) {
-          if (input.threads.tokenInfoError) lines.push(`  - debug_token 的錯誤：${input.threads.tokenInfoError}`);
+          if (input.threads.tokenInfoError) lines.push(`  - debug_token 的錯誤：${safeApiError(input.threads.tokenInfoError)}`);
           // 分辨「權杖本身壞了」還是「只有 debug_token 查不了」：同一把權杖打 /me 看看（只讀）。
           try {
             await input.threads.me();
             lines.push('  - 同一把權杖 /me 成功：權杖本身能用，是 debug_token 查不了權限（仍然不通過，確認不了權限就不發）');
           } catch (err) {
-            lines.push(`  - 同一把權杖 /me 也失敗：${message(err)}`);
+            lines.push(`  - 同一把權杖 /me 也失敗：${safeApiError(message(err))}`);
           }
         }
       } else if (info && info.expiresAt > 0 && info.expiresAt * 1000 <= now) {
@@ -112,6 +135,6 @@ export async function verifyTokens(input: VerifyTokensInput): Promise<VerifyToke
   const ok = threads.ok && ig.ok;
   lines.push(ok ? '- 結果：通過' : '- 結果：沒通過');
   const secrets = (input.secrets ?? []).filter((t) => t.length > 0);
-  const safe = lines.map((line) => secrets.reduce((text, token) => redact(text, token), redact(line, '')));
+  const safe = lines.map((line) => maskLongRuns(secrets.reduce((text, token) => redact(text, token), redact(line, ''))));
   return { ok, lines: safe, threads, ig };
 }
