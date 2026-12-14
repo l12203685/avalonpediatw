@@ -65,6 +65,10 @@ describe('parsing the one-line answer /派 隊伍 成功湖z 一張湖x 兩張�
     // 空格隨意：隊伍後面直接接湖、兩組湖黏在一起也認得。
     expect(parseSimCommand('/派 2390成功湖3一張湖2兩張湖5')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 3 }, { fails: 1, seat: 2 }, { fails: 2, seat: 5 }] });
     expect(parseSimCommand('/派 2390 成功湖31張湖22張湖5')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 3 }, { fails: 1, seat: 2 }, { fails: 2, seat: 5 }] });
+    expect(parseSimCommand('/派 23901張湖2 2張湖5')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 1, seat: 2 }, { fails: 2, seat: 5 }] });
+    expect(parseSimCommand('/派 2390，1張湖2')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 1, seat: 2 }] });
+    expect(parseSimCommand('/派 2390/2張湖5')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 2, seat: 5 }] });
+    expect(parseSimCommand('/派 23901')).toEqual({ kind: 'propose', team: [1, 2, 3, 9, 10] });
     expect(parseSimCommand('/派2390成功湖3')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 3 }] });
     expect(parseSimCommand('/派 2390，成功湖3')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 3 }] });
     // 沒寫「湖」就不是湖：為什麼照舊，寫了的湖不會被後面的理由蓋掉。

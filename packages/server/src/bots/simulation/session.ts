@@ -2028,7 +2028,7 @@ export interface SimWhyRow {
  */
 function appendBranchLakes(list: readonly SimBranchLake[] | undefined, team: readonly number[], picks: readonly BranchPick[], coAnswer: boolean, by: string, why?: string, replace = false): SimBranchLake[] {
   return [
-    ...(list ?? []).filter((b) => !replace || b.by !== by),
+    ...(list ?? []).filter((b) => !replace || (b.by ?? '') !== by),
     ...picks.map((p) => ({ fails: p.fails, target: p.seat, team: [...team], coAnswer, by, ...(why ? { why } : {}) })),
   ].slice(-SIM_ANSWERS_PER_DECISION_TOTAL);
 }
