@@ -2,8 +2,8 @@
   "schema": 1,
   "kind": "day",
   "period": "2026-12-14",
-  "games": 511997,
-  "runs": 6,
+  "games": 543197,
+  "runs": 7,
   "bots": {
     "example-cautious-blue": [1520,1470,1569,1500,1539],
     "knight-2ee2cbf1-01": [1509,1471,1546,1497,1520],
