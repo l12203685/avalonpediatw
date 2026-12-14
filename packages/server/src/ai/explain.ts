@@ -31,7 +31,7 @@ import { estimateMerlinLikenessFromHistory, estimateSuspicionFromHistory, goodLa
 import { claimPossibleForGoodHolder, returnLakeOptions } from './belief/Certainty';
 import { anyGate, certaintyFor, gateOptionsFrom, teamGateBreach } from './LogicGates';
 import { analyzeGoodLake } from './GoodLakeInfo';
-import { lakeTwoFailFilter, twoFailTeamSeats } from './LakeTwoFail';
+import { lakeTwoFailFilter, type TwoFailTeam } from './LakeTwoFail';
 import { getDefaultAgentTuning, type AgentTuning } from './AgentTuning';
 import { redR1TeamPlanDraws, replayBothDraws, visibleTeammatesOn } from './RedR1Teammate';
 import { percivalNoThumbsR1Active, percivalR1ThumbException } from './PercivalThumbs';
@@ -1051,7 +1051,7 @@ function explainGoodLakeInfo(
   obs: PlayerObservation,
   targetId: string,
   candidates: readonly string[],
-  removed: readonly string[] = [],
+  twoFail: readonly TwoFailTeam[] = [],
 ): GoodLakeModel | null {
   const analysis = analyzeGoodLake(obs, candidates);
   const me = analysis?.candidates.find((c) => c.id === targetId);
@@ -1078,22 +1078,16 @@ function explainGoodLakeInfo(
   const x = plainSeat(obs, targetId);
   const leastRed = Math.min(...analysis.candidates.map((c) => c.pEvil));
   const why = bestInfo.includes(targetId)
-    ? `${x} 還沒被任務或湖確認，公開紀錄裡對他的看法最分不出好壞，湖完全場多一個確定的位置`
+    ? `${x} 還沒被任務或湖確認，公開紀錄裡對他的看法最分不出好壞，湖完它自己知道他的好壞，全場聽到它的宣告`
     : Math.round(me.pEvil * 100) === Math.round(leastRed * 100)
       ? `${x} 是公開紀錄裡最像好人、又還沒確認的人`
-      : `${x} 還沒被任務或湖確認，湖他全場多一個確定的位置`;
-  // 自己坐過的兩張失敗隊（lakeNoTwoFailTeam 位元 1）和其他的（位元 2）分開說。
-  // 說的是整支兩張失敗隊的其他隊員（推論的對象），不只是這次被拿掉的候選。
-  const ownTeam = twoFailTeamSeats(obs, 1);
-  const otherTeam = twoFailTeamSeats(obs, 2).filter((id) => !ownTeam.includes(id));
-  const removedOwn = removed.some((id) => ownTeam.includes(id)) ? ownTeam : [];
-  const removedOther = removed.some((id) => otherTeam.includes(id)) ? otherTeam : [];
+      : `${x} 還沒被任務或湖確認，湖完它自己知道他的好壞，全場聽到它的宣告`;
+  // 逐隊說（這次真的拿掉人的那幾支、照開著的位元）：自己坐過的兩張失敗隊（位元 1）和其他的（位元 2）。說的是那一隊的其他隊員（推論的對象）。
   const plain = [
     '湖中是用來找好人（〈湖中女神〉）',
-    removedOwn.length > 0
-      ? `${plainSeats(obs, removedOwn)} 和它一起出過兩張失敗的任務：它自己是好人，那兩張失敗就是他們裡至少兩個紅，不往那隊湖`
-      : '',
-    removedOther.length > 0 ? `${plainSeats(obs, removedOther)} 在開出兩張失敗、人數又少的任務隊上：隊上最多一個好人，不往那隊湖` : '',
+    ...twoFail.map((t) => (t.mine
+      ? `${plainSeats(obs, t.others)} 和它一起出過兩張失敗的任務：它自己是好人，那兩張失敗就是他們裡至少兩個紅，不往那隊湖`
+      : `${plainSeats(obs, t.others)} 出過兩張失敗、人數又少的任務：那隊最多一個好人，不往那隊湖`)),
     why,
     analysis.trustWeight > 0
       ? '之後還有湖：湖到好人，下一湖就交到好人手上'
@@ -1160,7 +1154,7 @@ export function explainLakeTarget(
   if (obs.myTeam === 'good' && tuning.goodLakeInfoMax && !avoid.has(targetId)) {
     // `lakeNoTwoFailTeam`（LakeTwoFail.ts）：忠臣、派西持湖不往自己坐過的兩張失敗隊湖——說出拿掉了誰，模型也只比剩下的人。
     const two = lakeTwoFailFilter(tuning, obs, candidates.filter((id) => !avoid.has(id)));
-    const model = explainGoodLakeInfo(obs, targetId, two.kept, two.removed);
+    const model = explainGoodLakeInfo(obs, targetId, two.kept, two.teams);
     if (model) {
       return {
         reason: `湖 ${seatTxt(obs, targetId)}：${[...parts, ...model.parts].join('；')}。`,

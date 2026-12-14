@@ -69,6 +69,14 @@ describe('the filter', () => {
     expect(twoFailTeamSeats(r4, 1)).toEqual([]);
     expect(lakeTwoFailFilter(T(), r4, ['P1', 'P5']).removed).toEqual([]);
   });
+  it('the filter reports each two-fail team it used, only for the enabled bits (the plain text explains them one by one)', () => {
+    const all = deriveValidLakeTargets(lake25());
+    expect(lakeTwoFailFilter(T(), lake25(), all).teams).toEqual([{ others: MATES, mine: true }]);
+    // bit 2 only: the holder's own team is not used, so it is not explained either
+    expect(lakeTwoFailFilter(T({ lakeNoTwoFailTeam: 2 }), lake25(), all).teams).toEqual([]);
+    const notOn = lake25({}, ['P6', 'P1', 'P2'], 'P6');
+    expect(lakeTwoFailFilter(T({ lakeNoTwoFailTeam: 2 }), notOn, deriveValidLakeTargets(notOn)).teams).toEqual([{ others: ['P1', 'P2', 'P6'], mine: false }]);
+  });
   it('every candidate filtered out: the original list', () => {
     expect(noTwoFailTeamTargets(lake25(), MATES, 1)).toEqual(MATES);
     expect(noTwoFailTeamTargets(lake25(), ['P1', 'P4'], 1)).toEqual(['P4']);

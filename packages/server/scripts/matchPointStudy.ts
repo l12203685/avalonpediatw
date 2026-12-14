@@ -102,7 +102,7 @@ async function main(): Promise<void> {
     console.log(`  之後三藍、梅林被刺        ${ci(t.bpKilled)}`);
     console.log(`藍方勝率                    ${ci(t.games)}`);
     console.log(`三藍後梅林被刺              ${ci(t.killed)}`);
-    console.log(`2-5 兩張失敗後湖到同隊隊友  ${ci(t.lakeOwn)}`);
+    console.log(`第 2 局兩張失敗後湖到同隊隊友（不限第幾次提議）  ${ci(t.lakeOwn)}`);
   }
 }
 

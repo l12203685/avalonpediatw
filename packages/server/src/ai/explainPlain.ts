@@ -378,7 +378,7 @@ const MATCH_POINT_HEAD = '第 4 局要兩張失敗、紅方已經兩勝：這局
 function matchPointVoteTxt(approve: boolean, outerWhite = false): string {
   if (!approve) return `${MATCH_POINT_HEAD}；照公開紀錄，這隊可能有兩個紅方同車，所以反對`;
   return outerWhite
-    ? `${MATCH_POINT_HEAD}；這隊看不出有兩個紅方同車，一個紅方讓不了任務失敗，五人隊一顆外白就能讓它出任務，所以外白贊成，不讓局面拖到尾家`
+    ? `${MATCH_POINT_HEAD}；這隊看不出有兩個紅方同車，一個紅方讓不了任務失敗，隊上的人都贊成時再一顆外白就過半出任務，所以外白贊成，不讓局面拖到尾家`
     : `${MATCH_POINT_HEAD}；這隊看不出有兩個紅方同車，一個紅方讓不了任務失敗，所以贊成`;
 }
 

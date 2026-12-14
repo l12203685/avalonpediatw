@@ -13,11 +13,17 @@
 import type { AgentTuning } from './AgentTuning';
 import type { PlayerObservation } from './types';
 
-/** 這一湖要避開的人（兩張以上失敗的任務隊，照位元），不含自己。 */
-export function twoFailTeamSeats(obs: PlayerObservation, bits: number): string[] {
+/** 一支要避開的兩張失敗任務隊：`others` 是自己以外的隊員，`mine` 是持湖者在不在隊上。 */
+export interface TwoFailTeam {
+  others: string[];
+  mine: boolean;
+}
+
+/** 照位元算出的兩張失敗任務隊（一支一筆，白話逐隊說）。 */
+export function twoFailTeams(obs: PlayerObservation, bits: number): TwoFailTeam[] {
   if ((bits & 3) === 0) return [];
   const me = obs.myPlayerId;
-  const out = new Set<string>();
+  const out: TwoFailTeam[] = [];
   for (const q of obs.questHistory ?? []) {
     const fails = q.failCount ?? 0;
     if (fails < 2) continue;
@@ -26,8 +32,14 @@ export function twoFailTeamSeats(obs: PlayerObservation, bits: number): string[]
     // 第 4 局五人隊兩張失敗時其他四人可能兩好兩壞，這條推不出來（也不是 wiki-147 十 說的局面），不擋。
     if (q.team.length - (mine ? 1 : 0) - fails > 1) continue;
     if ((mine && (bits & 1) === 0) || (!mine && (bits & 2) === 0)) continue;
-    for (const id of q.team) if (id !== me) out.add(id);
+    out.push({ others: obs.allPlayerIds.filter((id) => id !== me && q.team.includes(id)), mine });
   }
+  return out;
+}
+
+/** 這一湖要避開的人（兩張以上失敗的任務隊，照位元），不含自己。 */
+export function twoFailTeamSeats(obs: PlayerObservation, bits: number): string[] {
+  const out = new Set(twoFailTeams(obs, bits).flatMap((t) => t.others));
   return obs.allPlayerIds.filter((id) => out.has(id));
 }
 
@@ -40,15 +52,17 @@ export function noTwoFailTeamTargets(obs: PlayerObservation, targets: readonly s
 }
 
 /**
- * 持湖者適用時的過濾（忠臣、派西；藍方持湖）：`kept` 是要用的名單，`removed` 是因此拿掉的人（白話用）。不適用時 `removed` 空的。
+ * 持湖者適用時的過濾（忠臣、派西；藍方持湖）：`kept` 是要用的名單，`removed` 是因此拿掉的人，
+ * `teams` 是拿掉他們的那幾支兩張失敗隊（照開著的位元，白話逐隊說）。不適用時 `removed`、`teams` 空的。
  */
 export function lakeTwoFailFilter(
   tuning: Readonly<AgentTuning>,
   obs: PlayerObservation,
   targets: readonly string[],
-): { kept: string[]; removed: string[] } {
+): { kept: string[]; removed: string[]; teams: TwoFailTeam[] } {
   const bits = tuning.lakeNoTwoFailTeam ?? 0;
-  if (bits <= 0 || obs.myTeam !== 'good' || (obs.myRole !== 'loyal' && obs.myRole !== 'percival')) return { kept: [...targets], removed: [] };
+  if (bits <= 0 || obs.myTeam !== 'good' || (obs.myRole !== 'loyal' && obs.myRole !== 'percival')) return { kept: [...targets], removed: [], teams: [] };
   const kept = noTwoFailTeamTargets(obs, targets, bits);
-  return { kept, removed: targets.filter((id) => !kept.includes(id)) };
+  const removed = targets.filter((id) => !kept.includes(id));
+  return { kept, removed, teams: twoFailTeams(obs, bits).filter((t) => t.others.some((id) => removed.includes(id))) };
 }
