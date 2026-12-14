@@ -96,7 +96,7 @@ function rowOf(range: string): number {
 const KEY = deriveLiveStateKey('test-jwt-secret');
 
 function newStore(sheets = new FakeSheets(), key = KEY): { sheets: FakeSheets; store: LiveStateStore } {
-  return { sheets, store: new LiveStateStore(sheets, key, { now: () => Date.UTC(2026, 10, 26, 2, 0) }) };
+  return { sheets, store: new LiveStateStore(sheets, key, { now: () => Date.UTC(2026, 10, 26, 2, 0), settleMs: 0 }) };
 }
 
 // ─── 存檔 ───────────────────────────────────────────────────────────────────
@@ -568,7 +568,7 @@ describe('模擬瓦：存在私人試算表（SheetsSimBackend），重啟後接
 
   function boot(sheets: FakeSheets): { engine: SimEngine; persist: SimPersistence } {
     const persist = new SimPersistence({
-      backend: new SheetsSimBackend(new LiveStateStore(sheets, KEY)),
+      backend: new SheetsSimBackend(new LiveStateStore(sheets, KEY, { settleMs: 0 })),
       loadRetryDelaysMs: [1, 1],
       catchUpDelaysMs: [],
       handoverMs: 0,

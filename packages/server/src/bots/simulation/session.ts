@@ -44,7 +44,7 @@
 import type { Role } from '@avalon/shared';
 import { seededRandom } from '../../ai/benchmark/agreement';
 import type { SimBank } from './bank';
-import { isCoAnswerable, isFollowUpCommand, parseSimCommand, type BranchFails, type BranchPick, type IntervalGroup, type SimCommand } from './commands';
+import { isCoAnswerable, isFollowUpCommand, parseSimCommand, type BranchFails, type BranchPick, type BranchSlip, type IntervalGroup, type SimCommand } from './commands';
 import {
   SIM_CONFIG,
   SIM_LOCK_WAIT_MS,
@@ -94,6 +94,7 @@ import {
   formatBranchLakeAnswer,
   formatBranchPrompt,
   formatBranchPicksLine,
+  branchSlipText,
   formatBranchAckLine,
   branchRejectedShort,
   BRANCH_IGNORED_NOTE,
@@ -1243,7 +1244,7 @@ export class SimEngine {
       case 'usage':
         return this.reply(usageText(cmd.command, cmd.problem), 'usage', target, now, () => { this.counts.usage += 1; });
       case 'propose':
-        return this.propose(cmd.team, game, target, now, req, cmd.why, cmd.branches);
+        return this.propose(cmd.team, game, target, now, req, cmd, cmd.branches);
       case 'lake':
         return this.lakeAnswer(cmd.seat, game, target, now, req, cmd.why);
       case 'analyze':
@@ -1592,8 +1593,20 @@ export class SimEngine {
    * 群組（2026-11-21，玩家回饋：第一個人一作答，答案就被大家看到）：LINE 群組只回「收到（第 N 位作答）」，
    * 幾好幾壞等 /公布 一起列；Discord 公開頻道的回覆改成只有本人看得到（privateReply），內容照舊。
    */
-  private propose(team: number[], game: SimGame, t: SimTarget & { session: SimSession }, now: number, req: SimRequest, why?: string, branches?: readonly BranchPick[]): SimReply {
+  private propose(
+    team: number[],
+    game: SimGame,
+    t: SimTarget & { session: SimSession },
+    now: number,
+    req: SimRequest,
+    said: { why?: string; plainWhy?: string; branchSlips?: readonly BranchSlip[] },
+    branches?: readonly BranchPick[],
+  ): SimReply {
     const { session } = t;
+    // 連湖寫錯的那幾組（#574）：2-5＋湖 的題目講出來；其他題目沒有湖這一步，只寫錯湖、沒寫對的湖時那整句是為什麼（照舊）。
+    const branchQuiz = lakeBranchApplies(game, session);
+    const slips = branchQuiz ? said.branchSlips ?? [] : [];
+    const why = !branchQuiz && !branches?.length && said.plainWhy ? said.plainWhy : said.why;
     if (session.phase === 'no-more-decisions') {
       return this.reply(noMoreDecisionsText(session.exerciseId), 'no-more', t, now, NOOP);
     }
@@ -1613,7 +1626,6 @@ export class SimEngine {
     // 2-5＋湖：派隊連湖一行答（站長 2026-12-14「/派 abcd 成功湖z 一張湖x 兩張湖y」）。沒寫湖 → 提示同一行重打；
     // 寫了的照收（從你的角度出不了的結果、湖自己另外講），沒寫的那幾種不計。
     let picks: BranchPick[] = [];
-    const branchQuiz = lakeBranchApplies(game, session);
     if (branchQuiz) {
       const options = branchOptions(game, session.seat, session.decision, team);
       const checked = branches?.length ? this.checkBranchPicks(branches, team, options, session.seat, hidden) : { kept: [], problems: [] };
@@ -1622,7 +1634,7 @@ export class SimEngine {
       if (picks.length === 0) lines.push(formatBranchPrompt(hidden ? null : team, options, req.platform));
       else if (hidden) lines.push(formatBranchAckLine(picks));
       else lines.push(formatBranchPicksLine(picks, options));
-      for (const x of checked.problems) lines.push(`（沒收：${x}）`);
+      for (const x of [...slips.map((s) => branchSlipText(s, hidden)), ...checked.problems]) lines.push(`（沒收：${x}）`);
       text = `${text}\n${lines.join('\n')}`;
     } else if (branches?.length) {
       text = `${text}\n${BRANCH_IGNORED_NOTE}`;
