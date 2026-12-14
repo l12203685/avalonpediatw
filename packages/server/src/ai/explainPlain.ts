@@ -258,8 +258,11 @@ function whyTxt(obs: PlayerObservation, ids: readonly string[], up: boolean, why
  * 有 `why`（這一手的決定讀的那個後驗）時，每一家講推動那個判斷的那件事；沒有時只列公開紀錄。
  * 不貼「偏壞／偏好」之類的標籤：標籤只是分數的換句話說，不是理由（站長 2026-12-10）。
  */
-export function plainReadRed(obs: PlayerObservation, ranked: readonly PlainRanked[], scope = '', why?: SeatWhy): string {
-  const lead = `${isOberon(obs) ? '它不知道誰是隊友，只能跟好人一樣看公開紀錄。' : ''}${scope}`;
+export function plainReadRed(obs: PlayerObservation, ranked0: readonly PlainRanked[], scope = '', why?: SeatWhy): string {
+  // 派西的兩根拇指不放進排名，另外照兩個世界說（#596）。
+  const thumbs = percivalThumbs(obs);
+  const ranked = thumbs.length > 0 ? ranked0.filter((r) => !thumbs.includes(r.id)) : ranked0;
+  const lead = `${isOberon(obs) ? '它不知道誰是隊友，只能跟好人一樣看公開紀錄。' : ''}${thumbs.length > 0 ? `${plainThumbWorlds(obs)}。` : ''}${scope}`;
   if (ranked.length === 0) return `${lead}沒有可以比較的人。`;
   if (allTied(ranked)) return `${lead}照公開紀錄還分不出誰比較可疑，先保留。`;
   const top = topGroup(ranked);
@@ -275,6 +278,23 @@ export function plainReadRed(obs: PlayerObservation, ranked: readonly PlainRanke
   if (lowIds.length > 0) parts.push(`相對最放心 ${plainSeats(obs, lowIds)}`);
   const facts = factsTxt(obs, topIds, '這幾家沒有任務或湖的紀錄，先保留');
   return `${lead}${parts.join('，')}。${facts}。`;
+}
+
+/**
+ * 派西看到的兩根拇指（兩根都在、不是自己）；其他角色 = []。百科〈派西維爾〉（wiki-176）〈思考 SOP〉：兩根拇指一梅一娜，派西分成
+ * 「A 梅 B 娜」「B 梅 A 娜」兩個世界來讀——拇指不是「最懷疑／最放心」排名裡的一般座位（#596）。
+ */
+function percivalThumbs(obs: PlayerObservation): string[] {
+  const t = obs.knownWizards ?? [];
+  if (obs.myRole !== 'percival' || t.length !== 2 || t[0] === t[1] || t.includes(obs.myPlayerId)) return [];
+  return [t[0], t[1]];
+}
+
+/** 「2、7家 是它看到的兩根拇指……分成兩個世界來讀」；不是派西 = ''。 */
+export function plainThumbWorlds(obs: PlayerObservation): string {
+  const t = percivalThumbs(obs);
+  if (t.length === 0) return '';
+  return `${plainSeats(obs, t)} 是它看到的兩根拇指（一位梅林、一位莫甘娜）：它分成兩個世界來讀（${plainSeat(obs, t[0])}是梅林，或${plainSeat(obs, t[1])}是梅林），不放進最懷疑、最放心的排名`;
 }
 
 /** 紅方找梅林時，一家的「像梅林」紀錄（explain.ts 用的 `estimateMerlinLikenessFromHistory` 的三個來源）。 */
@@ -651,7 +671,10 @@ export function voteKindTxt(onTeam: boolean, approve: boolean): string {
  * 派隊時跟沒選的人比（好人與奧伯倫；`ranked` 是這一手派隊讀的紅方嫌疑排名）。只陳述比較的結果，不另外編原因；
  * 有 `why` 時附上推動那個判斷的那件事（見 `plainReadRed`）。
  */
-export function plainTeamCompare(obs: PlayerObservation, team: readonly string[], ranked: readonly PlainRanked[], why?: SeatWhy): string {
+export function plainTeamCompare(obs: PlayerObservation, team: readonly string[], ranked0: readonly PlainRanked[], why?: SeatWhy): string {
+  // 派西的兩根拇指不算「最沒把握／最懷疑」（帶了拇指另外說；#596）。
+  const thumbs = percivalThumbs(obs);
+  const ranked = thumbs.length > 0 ? ranked0.filter((r) => !thumbs.includes(r.id)) : ranked0;
   const on = ranked.filter((r) => team.includes(r.id));
   const off = ranked.filter((r) => !team.includes(r.id));
   if (ranked.length === 0 || allTied(ranked)) return '照紀錄還分不出誰比較可疑，人選主要由上面的規則決定';

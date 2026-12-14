@@ -309,6 +309,33 @@ describe('白話理由：忠臣與派西的湖、紅方兩勝的第 4 局（純�
     expect(ex.plain!.choice).not.toContain('打分數');
   });
 
+  it('派西：紅方兩勝的第 4 局派隊——兩個世界、只看開不開藍、「不讓兩個紅方同車」，不講機率（#590）', () => {
+    // 2、7家兩根拇指（這一格舊的派法和兩個世界挑的隊不一樣：舊的 1、3、4、8、9家）。
+    const o = r4mp({ myRole: 'percival', knownWizards: ['s2', 's7'] } as Partial<PlayerObservation>);
+    // 第 4 局的位元（`percivalFlowLate` 2）預設關著，這裡開起來看說法。
+    const agent = new HeuristicAgent('s3', undefined, undefined, { ...DEFAULT_AGENT_TUNING, percivalFlowLate: 7 });
+    const a = agent.act(o);
+    if (a.type !== 'team_select') throw new Error('team');
+    expect(a.teamIds.includes('s2') && a.teamIds.includes('s7')).toBe(false);
+    const ex = explainTeamProposal(o, a.teamIds, agent);
+    expectPlain(ex);
+    const txt = allPlain(o, ex);
+    expect(txt).not.toMatch(PROB_WORDS);
+    expect(ex.plain!.choice).toContain('兩個世界');
+    expect(ex.plain!.choice).toContain('這局開紅就輸');
+    expect(ex.plain!.choice).toContain('兩個紅方同車');
+    expect(ex.plain!.choice).not.toContain('。。');
+    // 拇指放在兩個世界的框架裡說，不列在「最懷疑」「最放心」「最沒把握」底下（#596）。
+    expect(ex.plain!.read).toContain('2、7家 是它看到的兩根拇指');
+    expect(ex.plain!.read).toContain('分成兩個世界來讀');
+    const listed = (txt: string, label: RegExp): string[] => [...txt.matchAll(label)].flatMap((m) => m[1].split('、'));
+    for (const label of [/它最懷疑 ([0-9、]+)家/g, /相對最放心 ([0-9、]+)家/g, /它最懷疑的 ([0-9、]+)家/g, /它最沒把握的是 ([0-9、]+)家/g]) {
+      const seats = listed(txt, label);
+      expect(seats, String(label)).not.toContain('2');
+      expect(seats, String(label)).not.toContain('7');
+    }
+  });
+
   it('紅藍紅：不整隊照派第 2 局的隊，說換掉誰', () => {
     const s = plainTeamSteps('team_select → team [s1,s2,s3,s4,s5] (score=0.447) → blue clean-lead team → red-blue-red: not the R2 team whole (wiki gap 2; out s4)', obs({}));
     expect(s.steps.join('；')).toContain('第 2 局');

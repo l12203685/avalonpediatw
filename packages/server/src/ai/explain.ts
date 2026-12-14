@@ -457,7 +457,8 @@ function replayPath(
         const pick = percivalFlowPick(shadow.tuning, obs, { loyalView: true });
         const txt = pick ? percivalFlowPlain(obs, pick) : null;
         const base = txt ? txt.rule : '派西照兩個世界挑隊';
-        const basePlain = txt ? txt.plain : '派西維爾把兩根姆指分成兩個世界來讀，挑最可能全是好人的隊';
+        // 後面接「。」（choiceTxt 的 joinParts），這裡不留句號。
+        const basePlain = (txt ? txt.plain : '派西維爾把兩根姆指分成兩個世界來讀，挑最可能全是好人的隊').replace(/。+$/, '');
         if (sameAction(final, flow)) return { rule: base, mismatch: !sameAction(flow, real), plain: basePlain };
         if (!sameAction(afterLines, flow)) {
           return {

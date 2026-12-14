@@ -436,12 +436,13 @@ describe('percivalMerlinInfo', () => {
 });
 
 describe('percivalFlowLead: gate and the two worlds (Edward 2026-12-11)', () => {
-  it('Percival leading, 10 players, 1-2 onward or round 2 (1-1 stays with percivalR1Seats)', () => {
+  it('Percival leading, 10 players, 1-2 onward or round 2 (1-1 stays with percivalR1Seats; R3+ = percivalFlowLate)', () => {
     const t = DEFAULT_AGENT_TUNING;
     const base = obsOf([rec(1, 1, 4, [4, 7, 9])], { myRole: 'percival', knownWizards: ['P2', 'P9'] });
     expect(percivalFlowLeadApplies(t, base)).toBe(true);
     expect(percivalFlowLeadApplies(t, { ...base, voteHistory: [] })).toBe(false);
-    expect(percivalFlowLeadApplies(t, { ...base, currentRound: 3 })).toBe(false);
+    // 第 3 局以後歸 `percivalFlowLate`（PercivalFlowLate.test.ts）；關掉時照舊只到第 2 局。
+    expect(percivalFlowLeadApplies({ ...t, percivalFlowLate: 0 }, { ...base, currentRound: 3 })).toBe(false);
     expect(percivalFlowLeadApplies(t, { ...base, currentLeader: 'P6' })).toBe(false);
     expect(percivalFlowLeadApplies(t, { ...base, myRole: 'loyal' })).toBe(false);
     expect(percivalFlowLeadApplies({ ...t, percivalFlowLead: 0 }, base)).toBe(false);
@@ -581,7 +582,12 @@ describe('percivalFlowLead: gate and the two worlds (Edward 2026-12-11)', () => 
     const obs = { ...scenario('436852', ['346 1259+', 'xxx', '3468 159+', 'xxxx', '3478', '4678']), currentLeader: 'P5' };
     const pub = buildCertainty(publicView93(obs));
     expect(pub.isCertGood('P2')).toBe(true);
-    const p = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, obs))!;
+    // 這一格剛好是第 3 局 0:2（紅方兩勝的關鍵局）：預設的 `percivalFlowLate` 在這裡只看開不開藍（PercivalFlowLate.test.ts）。
+    // 這個測試看的是只剩一個世界、梅林公開鐵藍時 θ = 1 的兩個世界讀法，所以把延伸關掉。
+    const late = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, obs))!;
+    expect(late.worlds.onlyWin).toBe(true);
+    expect(percivalFlowPlain(obs, late).plain).toContain('這局開紅就輸');
+    const p = withSeededRandom('pick', () => percivalFlowPick({ ...DEFAULT_AGENT_TUNING, percivalFlowLate: 0 }, obs))!;
     expect(p).not.toBeNull();
     expect(p.worlds.alive).toEqual([true, false]);
     const withMerlin = p.scoreOf(['P5', 'P2', 'P1', 'P7'])!;
@@ -996,7 +1002,7 @@ describe('percivalFlowLead: Codex review', () => {
     }
   });
 
-  it('Medium (forced): the score is the whole posterior\'s clean probability × vouch / lake; in Spot 2 (default) the vouch is what puts 7 over 6 / 8 / 0, and the explanation says so instead of「最有機會全是好人」', () => {
+  it('Medium (forced): the score is the whole posterior\'s clean probability × vouch / lake; in Spot 2 (default) the vouch is what puts 7 over 6 / 8 / 0, and the explanation says so instead of「這隊最乾淨」', () => {
     const obs = { ...scenario('324059', SPOT2), currentLeader: 'P5' };
     const p = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, obs))!;
     expect(p.worlds.forced).toBe(true);
@@ -1013,14 +1019,14 @@ describe('percivalFlowLead: Codex review', () => {
     expect(p.team.map(ch).sort().join('')).toBe('579');
     expect(p.scoreOf(p.team)!.whole).toBeLessThan(p.bestWhole.whole);
     const txt = percivalFlowPlain(obs, p).plain;
-    expect(txt).not.toContain('最有機會全是好人');
+    expect(txt).not.toContain('這隊最乾淨');
     expect(txt).toContain('但7家被偏藍的隊長派過');
     expect(txt).not.toMatch(/\d\.\d|%|[A-Za-z]{3,}/);
-    // 練習房設定：579 本來就是後驗最乾淨的，照舊說「最有機會全是好人」。
+    // 練習房設定：579 本來就是後驗最乾淨的，照舊說「這隊最乾淨」。
     const pp = withSeededRandom('pick', () => percivalFlowPick(tuningOf(PRACTICE), obs))!;
     expect(pp.team.map(ch).sort().join('')).toBe('579');
     expect(pp.scoreOf(pp.team)!.whole).toBeCloseTo(pp.bestWhole.whole, 12);
-    expect(percivalFlowPlain(obs, pp).plain).toContain('這隊最有機會全是好人');
+    expect(percivalFlowPlain(obs, pp).plain).toContain('照讀法這隊最乾淨');
   });
 
   it('Medium (polar text): the reason states the real comparison — never「兩根都不派的隊在兩個世界都不夠乾淨」', () => {
@@ -1062,7 +1068,7 @@ describe('percivalFlowLead: Codex review', () => {
     expect(percivalFlowPlain(obs, common).plain).toContain('從交集挑的隊照讀法也比較好一點，但');
   });
 
-  it('Round 2 (forced text): never「最有機會全是好人」when a cleaner team exists — the Lake is named too; the forced reason does not announce a lean', () => {
+  it('Round 2 (forced text): never「這隊最乾淨」when a cleaner team exists — the Lake is named too; the forced reason does not announce a lean', () => {
     const obs = { ...scenario('324059', SPOT2), currentLeader: 'P5' };
     const p = withSeededRandom('pick', () => percivalFlowPick(tuningOf(PRACTICE), obs))!;
     expect(p.worlds.forced).toBe(true);
@@ -1073,29 +1079,29 @@ describe('percivalFlowLead: Codex review', () => {
     const cleaner = { ...p.scoreOf(['P5', 'P9', 'P6'])!, whole: 0.99 };
     const lake = { ...p, vouched: [], lakeHolder: 'P6', bestWhole: cleaner };
     const t1 = percivalFlowPlain(obs, lake).plain;
-    expect(t1).not.toContain('最有機會全是好人');
+    expect(t1).not.toContain('這隊最乾淨');
     expect(t1).toContain('那隊帶了持湖的6家');
-    // 只差一點點（小於 1e-12）也算更乾淨：嚴格比較，不說「最有機會全是好人」（Codex 第 2 輪）。
+    // 只差一點點（小於 1e-12）也算更乾淨：嚴格比較，不說「這隊最乾淨」（Codex 第 2 輪）。
     const mine0 = p.scoreOf(p.team)!;
     const hair = { ...p, vouched: [], lakeHolder: null, bestWhole: { ...p.scoreOf(['P5', 'P9', 'P6'])!, whole: mine0.whole + 1e-13 } };
-    expect(percivalFlowPlain(obs, hair).plain).not.toContain('最有機會全是好人');
-    expect(percivalFlowPlain(obs, { ...p, bestWhole: { ...mine0 } }).plain).toContain('這隊最有機會全是好人');
-    // 兩個都沒有（理論上不會）：也不說「最有機會全是好人」。
+    expect(percivalFlowPlain(obs, hair).plain).not.toContain('這隊最乾淨');
+    expect(percivalFlowPlain(obs, { ...p, bestWhole: { ...mine0 } }).plain).toContain('照讀法這隊最乾淨');
+    // 兩個都沒有（理論上不會）：也不說「這隊最乾淨」。
     const t2 = percivalFlowPlain(obs, { ...lake, lakeHolder: null }).plain;
-    expect(t2).not.toContain('最有機會全是好人');
+    expect(t2).not.toContain('這隊最乾淨');
     expect(t2).toContain('沒有比最乾淨的隊（5、6、9家）乾淨');
   });
 
-  it('Round 4 (two-fail quests): the forced reason says「最有機會成功」, not「全是好人」; the polar rule admits the other world can still succeed', () => {
+  it('Round 4 (two-fail quests): the forced reason says「這隊最穩」, not「全是好人」; the polar rule admits the other world can still succeed', () => {
     const obs = { ...scenario('324059', SPOT2), currentLeader: 'P5' };
     const pp = withSeededRandom('pick', () => percivalFlowPick(tuningOf(PRACTICE), obs))!;
     expect(pp.scoreOf(pp.team)!.whole).toBeCloseTo(pp.bestWhole.whole, 12);
-    // 10 人局第 4 局要兩張失敗：同一個判斷，說明改成「最有機會成功」。
+    // 10 人局第 4 局要兩張失敗：同一個判斷，說明改成「這隊最穩」。
     const r4 = { ...obs, currentRound: 4 };
     const t4 = percivalFlowPlain(r4, pp).plain;
-    expect(t4).toContain('這隊最有機會成功');
+    expect(t4).toContain('照讀法這隊最穩');
     expect(t4).not.toContain('全是好人');
-    expect(percivalFlowPlain(obs, pp).plain).toContain('這隊最有機會全是好人');
+    expect(percivalFlowPlain(obs, pp).plain).toContain('照讀法這隊最乾淨');
     const s3 = { ...scenario('764953', SPOT3), currentLeader: 'P5' };
     const p3 = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, s3))!;
     const rule4 = percivalFlowPlain({ ...s3, currentRound: 4 }, p3).rule;
