@@ -943,6 +943,31 @@ describe('別台寫的檔併不進來：不蓋掉它', () => {
     expect(s.persist.status()).toMatchObject({ writes: 1, pending: false, restored: true });
   });
 
+  it('開機合併出錯、之後檔案不見又被寫回一模一樣的內容（同一個版本號）：不拿空的蓋掉它', async () => {
+    const repo = new FakeRepo();
+    const old = await restart(repo);
+    await say(old, '/模擬 忠臣 4', DM);
+    await old.persist.flush();
+    const other = repo.text;
+    const otherSha = repo.sha;
+    const s = boot(repo);
+    const store = storeOf(s);
+    const realReplace = store.replace.bind(store);
+    store.replace = ((snap: Parameters<typeof realReplace>[0]): void => {
+      if (snap.sessions.length > 0) throw new Error('merge broke');
+      realReplace(snap);
+    }) as typeof store.replace;
+    await s.persist.restore();
+    // 檔案不見了（回頭再讀看到沒有檔案）；之後另一台把同一份寫回來，版本號也一樣。
+    repo.text = null;
+    await s.persist.catchUp();
+    repo.text = other;
+    repo.sha = otherSha;
+    await s.persist.flush();
+    expect(repo.text).toBe(other);
+    expect(s.persist.status()).toMatchObject({ writes: 0, pending: true });
+  });
+
   it('寫入衝突、重讀到的那一份併不進來：只存一次，那一份還在，之後的寫也不蓋掉它；檔案不見了才寫', async () => {
     const repo = seeded();
     const s = await restart(repo);

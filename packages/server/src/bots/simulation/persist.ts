@@ -565,7 +565,9 @@ export class SimPersistence {
       try {
         const got = await backend.load();
         if (!got) {
-          // 沒有檔案：沒有東西要併（之前沒併進來的那一份也不在了）。
+          // 沒有檔案：沒有東西要併（之前沒併進來的那一份也不在了）。版本也清掉（跟 mergeRemote 一樣）：
+          // 不然之後有人寫回一模一樣的內容（版本號也一樣）時，這台會拿著舊的版本號直接蓋掉它。
+          this.version = null;
           this.unmerged = false;
           return;
         }
