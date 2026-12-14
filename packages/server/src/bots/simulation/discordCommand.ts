@@ -15,7 +15,7 @@ import { AttachmentBuilder, ChatInputCommandInteraction, MessageFlags } from 'di
 import { COMMANDS, SIM_OPTIONS } from '../discord/config';
 import { DEFAULT_KNIGHT_ID } from '../../arena/knights';
 import { describeError } from '../media/bytes';
-import { clipWhy as whyOf, parseBranchWord, parseExerciseRef, parseInterval, parseRoleChoice, playerNameToken, parseTeam, refCommand, type BranchFails, type SimCommand } from './commands';
+import { clipWhy as whyOf, parseBranchWord, parseExerciseRef, parseInterval, parseProposeArgs, parseRoleChoice, playerNameToken, refCommand, type BranchFails, type SimCommand } from './commands';
 import { SIM_CONFIG, simReplyIsPublic } from './config';
 import { getDailyQuiz, getSimEngine } from './index';
 import { resolveSimKnight } from './knightChoice';
@@ -71,10 +71,11 @@ export function simCommandFromInteraction(interaction: Pick<ChatInputCommandInte
       return { kind: 'start', ...(role ? { role } : {}), ...(seat ? { seat } : {}), ...(midRound ? { midRound } : {}), ...(anyAttempt ? { anyAttempt } : {}) };
     }
     case COMMANDS.SIM_PROPOSE: {
-      const r = parseTeam(opts.getString(SIM_OPTIONS.TEAM, true) ?? '');
+      // 隊伍: 跟 LINE 的 /派 後面一樣讀：`2390 成功湖3 一張湖2 兩張湖5`（2-5＋湖，站長 2026-12-14）。為什麼: 有填就用它。
+      const r = parseProposeArgs(opts.getString(SIM_OPTIONS.TEAM, true) ?? '');
       const why = whyOf(opts.getString(SIM_OPTIONS.WHY, false));
-      if (!('team' in r)) return { kind: 'usage', command: 'propose', problem: r.problem };
-      return why ? { kind: 'propose', team: r.team, why } : { kind: 'propose', team: r.team };
+      if (r.kind !== 'propose' || !why) return r;
+      return { ...r, why };
     }
     case COMMANDS.SIM_INTERVAL: {
       const content = (opts.getString(SIM_OPTIONS.CONTENT, false) ?? '').trim();
@@ -99,7 +100,8 @@ export function simCommandFromInteraction(interaction: Pick<ChatInputCommandInte
       const target = raw === 0 ? 10 : raw;
       if (target === null || target === undefined || target < 1 || target > 10) return { kind: 'usage', command: 'lake' };
       const why = whyOf(opts.getString(SIM_OPTIONS.WHY, false));
-      // 2-5＋湖（2026-12-09）：結果:全藍／1失敗／2失敗 → 那一個分支（同 LINE 的 /湖 全藍 3）。
+      // 2-5＋湖 的舊寫法（2026-12-09）：結果:全藍／1失敗／2失敗 → 那一個分支。2026-12-14 起選項不再註冊（改成 /派 隊伍: 一行答），
+      // 還沒重新註冊的舊指令照收。
       const resultRaw = (opts.getString(SIM_OPTIONS.RESULT, false) ?? '').normalize('NFKC').trim();
       const fails = resultRaw === '' ? null : /^[0-2]$/.test(resultRaw) ? (Number(resultRaw) as BranchFails) : parseBranchWord(resultRaw);
       if (resultRaw !== '' && fails === null) return { kind: 'usage', command: 'lake' };
@@ -121,7 +123,7 @@ export function simCommandFromInteraction(interaction: Pick<ChatInputCommandInte
   }
 }
 
-/** 這個頻道的模擬回覆要不要公開（2026-12-10 搬到 config.ts，自動公布的計時器也用；這裡照舊 export）。 */
+/** 這個頻道的模擬回覆要不要公開（config.ts；這裡照舊 export）。 */
 export { simReplyIsPublic };
 
 /**
@@ -216,7 +218,7 @@ async function runSimCommand(interaction: ChatInputCommandInteraction): Promise<
     // 同步頻道（站長 2026-12-02「line/dc單邊觸發的時候 line + dc 同時回應」）：公開的回覆也排進 LINE 鏡像群
     // （回覆佇列，不花推播；牌譜圖走同一條圖片中繼）。只有本人看得到的 /派 /刺 /分析 不送。在 withLock 裡、每日題之前，順序才對。
     if (!ephemeral && interaction.channelId) {
-      const handed = await relaySimToPeer({
+      await relaySimToPeer({
         origin: 'discord',
         chatId: interaction.channelId,
         text: reply.text,
@@ -224,14 +226,6 @@ async function runSimCommand(interaction: ChatInputCommandInteraction): Promise<
         asker: askerName(interaction),
         ...(png ? { png } : {}),
       });
-      // 開題：這一則排進 LINE 鏡像群了，才記下題目在 LINE 那邊出現過（自動公布只帶出／只同步到出現過的地方；SimReply.mirrored）。
-      if (handed) {
-        try {
-          reply.mirrored?.();
-        } catch (err) {
-          console.error(`[sim] Discord mirror note failed (${describeError(err)})`);
-        }
-      }
     }
     // 每日思考題（站長 2026-12-01「不可能 因為有人開題你才會出題」）：/公布、/結束 把題目關掉之後，這個頻道的每日題還沒出
     // 就馬上貼（不等下一分鐘）；還有別的題目開著就照舊等。還在同一個 withLock 裡。

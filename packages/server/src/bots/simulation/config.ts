@@ -34,7 +34,6 @@ export const SIM_PROPOSE_SOFT_MAX_CHARS = 900;
 /**
  * 閒置多久自動結束（分鐘）。Edward 2026-11-19「有人反應模擬瓦的等待時間太短了 先改成除非有人 /公布 否則不會結束」：
  * 預設不會因為閒置結束（0 = 不限）；SIM_SESSION_TTL_MINUTES 設 1–10080 才會閒置結束。
- * 2026-12-10 起大家都看得到的聊天室另外有自動公布（SIM_AUTO_REVEAL_MINUTES，見下面）：那是公布，不是靜靜結束。
  */
 export const SIM_SESSION_TTL_MINUTES_DEFAULT = 0;
 /** 不論有沒有在動，一題最長多久：2026-11-19 起不限（只有 /公布、/結束、開新題、名額上限會結束；2026-11-25 起重啟也不會，見 persist.ts）。 */
@@ -81,25 +80,6 @@ export function simSessionTtlMs(env: NodeJS.ProcessEnv = process.env): number {
   const raw = Number.parseInt((env.SIM_SESSION_TTL_MINUTES || '').trim(), 10);
   const minutes = Number.isFinite(raw) && raw >= 1 && raw <= 10080 ? raw : SIM_SESSION_TTL_MINUTES_DEFAULT;
   return minutes > 0 ? minutes * 60 * 1000 : Number.POSITIVE_INFINITY;
-}
-
-/**
- * 自動公布（Edward 2026-12-10：「設定個模擬瓦公布期限好了 超過20分鐘沒人作答就自動公布」，取代 11-19「除非有人 /公布
- * 否則不會結束」）：大家都看得到的聊天室（LINE 群組、回覆公開的 Discord 頻道）裡，一題最後一次有人作答（/派 /刺 /湖 /區間；
- * 沒人答就從開題算）之後超過這麼多分鐘，就自動公布（autoReveal.ts）。1 對 1、只有本人看得到回覆的地方不自動公布。
- * SIM_AUTO_REVEAL_MINUTES 怎麼讀（2026-12-10 審查修正：看不懂就關掉，不會退回預設繼續公布）：
- *   - 沒設、空的 → 預設 20 分鐘；
- *   - 只有數字的整數 1–1440（例如 `30`）→ 那個分鐘數；前面不能有 0（`020`、`05` 算看不懂 → 關掉，故意的：看不懂就關）；
- *   - 其他任何值（`0`、`off`、`false`、`no`、`none`、`disabled`、`-1`、`2h`、`1.5`、`1441`、打錯的字）→ 0 = 關掉。
- */
-export const SIM_AUTO_REVEAL_MINUTES_DEFAULT = 20;
-
-export function simAutoRevealMinutes(env: NodeJS.ProcessEnv = process.env): number {
-  const text = (env.SIM_AUTO_REVEAL_MINUTES ?? '').trim();
-  if (text === '') return SIM_AUTO_REVEAL_MINUTES_DEFAULT;
-  if (!/^[1-9][0-9]{0,3}$/.test(text)) return 0;
-  const minutes = Number(text);
-  return minutes <= 1440 ? minutes : 0;
 }
 
 function idList(raw: string | undefined): Set<string> {
@@ -191,22 +171,6 @@ export function simReplyIsPublic(channelId: string | null | undefined, env: Node
   const ids = simDiscordPublicChannelIds(env);
   if (ids.size === 0) return true;
   return ids.has(channelId) || isSimMirrorChat({ platform: 'discord', chatId: channelId }, env);
-}
-
-/**
- * 這個聊天室現在可不可以自動公布（autoReveal.ts）。兩條路送出去之前都先問這裡——Discord 的計時器（DiscordAutoReveal）、
- * LINE 群組訊息帶出來的公布（textCommands.ts simAutoRevealDue／answerSimAutoReveal）——所以之後要改成「只有列出來的群組／
- * 頻道才自動公布」（逐群 opt-in 名單），只要改這一個函式（加一個環境變數名單、在這裡比對）。
- * 現在（站長 2026-12-10：預設開）：
- *   - LINE：只有現在還在名單上的群組（鏡像群 LOBBY_MIRROR_LINE_GROUP_ID、SIM_LINE_GROUP_IDS）；從名單拿掉的群組，
- *     之前開的題目也不再自動公布；
- *   - Discord：這裡不擋，回覆公不公開、是不是每日題的頻道由計時器照現在的設定再看一次（simReplyIsPublic）。
- */
-export function simAutoRevealChatAllowed(chat: SimChat, env: NodeJS.ProcessEnv = process.env): boolean {
-  if (!chat.chatId) return false;
-  if (chat.platform === 'discord') return true;
-  const mirrorGroup = (env.LOBBY_MIRROR_LINE_GROUP_ID || '').trim();
-  return chat.chatId === mirrorGroup || simLineGroupIds(env).has(chat.chatId);
 }
 
 /** 鏡像那一對的另一邊；不是鏡像的聊天室 → null。 */

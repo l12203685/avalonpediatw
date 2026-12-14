@@ -42,7 +42,7 @@
 import type { Role } from '@avalon/shared';
 import { COMMANDS, SIM_OPTIONS } from '../discord/config';
 import { ROLE_ZH, formatIntervalGroup, type BranchFails, type IntervalGroup, type SimRoleChoice } from './commands';
-import { SIM_HUMAN_SMALL_SAMPLE, SIM_REPLY_MAX_CHARS, simAutoRevealMinutes } from './config';
+import { SIM_HUMAN_SMALL_SAMPLE, SIM_REPLY_MAX_CHARS } from './config';
 import { hasHits, type Camp, type CampShare, type HumanAgg, type ProposalFeatures } from './human';
 import { RED_COUNT, type SimBeliefModel } from './logic';
 import {
@@ -426,7 +426,7 @@ export interface StartInput {
   theme?: string;
   /** 同樣局面的其他局的題號（similarSpots.ts；指令列前加一行）。 */
   similar?: readonly string[];
-  /** 2-5＋湖（lakeBranches.ts，2026-12-09）：/派 之後還要答湖，開題多一行講明。 */
+  /** 2-5＋湖（lakeBranches.ts，2026-12-09）：派隊連湖一行答，開題多一行講明。 */
   lakeBranch?: boolean;
 }
 
@@ -442,7 +442,7 @@ export function formatStart(input: StartInput): string {
   if (!shown.some((e) => e.kind === 'proposal')) parts.push({ text: START_FIRST });
   else parts.push({ text: codeBlock(compactEventLines(shown, seat, game), platform) });
   if (input.similar?.length) parts.push({ text: similarSpotsLine(input.similar) });
-  if (input.lakeBranch) parts.push({ text: lakeBranchStartLine() });
+  if (input.lakeBranch) parts.push({ text: lakeBranchStartLine(platform) });
   parts.push({ text: `\n${answerFooter(input.shared, input.resultsPrivate)}` });
   parts.push({ text: notationLinkLine(shown, platform), optional: true });
   return assembleReply(parts);
@@ -570,32 +570,51 @@ function branchWord(fails: number): string {
   return fails === 0 ? '全藍' : `${fails} 失敗`;
 }
 
-/** 一個分支的作答寫法：LINE `/湖 全藍 座位 為什麼`；Discord `/湖 結果:全藍 座位:N 為什麼:…`。 */
-export function branchCommandHint(fails: BranchFails, platform: SimPlatform): string {
-  if (platform === 'discord') {
-    return `/${COMMANDS.SIM_LAKE} ${SIM_OPTIONS.RESULT}:${fails === 0 ? '全藍（0 張失敗）' : `${fails} 張失敗`} ${SIM_OPTIONS.SEAT}:座位 ${SIM_OPTIONS.WHY}:…`;
-  }
-  return `/湖 ${fails === 0 ? '全藍' : `${fails}失敗`} 座位 為什麼`;
+/** 寫法裡的分支字（站長 2026-12-14「/派 abcd 成功湖z 一張湖x 兩張湖y」）：成功／一張／兩張。 */
+const BRANCH_INPUT_WORDS = ['成功', '一張', '兩張'] as const;
+
+/**
+ * 2-5＋湖 一行答的寫法（只有這一種寫在說明裡）：LINE `/派 2390 成功湖3 一張湖2 兩張湖5 因為…`；
+ * Discord `/派 隊伍:2390 成功湖3 一張湖2 兩張湖5 為什麼:…`。`team`／`options` 給了就是「填你的座位」的版本：
+ * `/派 1450 成功湖? 一張湖?`（只列這一隊可能出現的結果）。
+ */
+export function branchLine(platform: SimPlatform, fill?: { team?: readonly number[]; options: readonly BranchFails[] }): string {
+  const lakes = fill
+    ? fill.options.map((f) => `${BRANCH_INPUT_WORDS[f]}湖?`).join(' ')
+    : `${BRANCH_INPUT_WORDS[0]}湖3 ${BRANCH_INPUT_WORDS[1]}湖2 ${BRANCH_INPUT_WORDS[2]}湖5`;
+  const seats = fill ? (fill.team ? teamDigits(fill.team) : '座位') : '2390';
+  if (platform === 'discord') return `/${COMMANDS.SIM_PROPOSE} ${SIM_OPTIONS.TEAM}:${seats} ${lakes}${fill ? '' : ` ${SIM_OPTIONS.WHY}:…`}`;
+  return `/派 ${seats} ${lakes}${fill ? '' : ' 因為…'}`;
 }
 
-/** 開題多的一行：這題 /派 之後還要答湖。 */
-export function lakeBranchStartLine(): string {
-  return '這題是 2-5＋湖：/派 之後接著答湖——你派的隊出任務，結果是全藍／1 張失敗／2 張失敗時，你（0家，手上有首湖）各湖誰';
+/** 開題多的一行：這題派隊連湖一行答。 */
+export function lakeBranchStartLine(platform: SimPlatform): string {
+  return `這題是 2-5＋湖：派隊連湖一行答，例 ${branchLine(platform)}（你派的隊成功／出一張／出兩張失敗時，你各湖誰）`;
 }
 
 /**
- * /派 之後接的那一步（2-5＋湖）：你派的這一隊出任務，三種結果各湖誰。`options` = 從你的角度可能出現的結果
- * （lakeBranches.branchOptions；出不了 2 張失敗的隊不問那一種）。`knowsCount`：這則回覆上面寫了幾好幾壞（1 對 1），
- * 提醒照當時知道的想。
+ * /派 沒寫湖的時候（2-5＋湖）：同一行重打一次連湖。`options` = 從你的角度可能出現的結果（lakeBranches.branchOptions）。
+ * `team`：回覆寫得出隊伍時（1 對 1）填進去；群組裡不寫（不回顯作答）、也不說這一隊出不了幾張。
  */
-export function formatBranchPrompt(team: readonly number[], options: readonly BranchFails[], platform: SimPlatform, knowsCount = false): string {
-  const lines = [`接著 2-5＋湖：你派的 ${teamDigits(team)} 出任務，第 2 局結束後湖在你手上（0家 首湖）。結果是——`];
-  for (const f of options) lines.push(`・${branchWord(f)}：${branchCommandHint(f, platform)}`);
-  const missing = ([0, 1, 2] as BranchFails[]).filter((f) => !options.includes(f));
-  if (missing.length) lines.push(`（照你知道的，這一隊出不了 ${missing.map((f) => `${f} 張失敗`).join('、')}，不用答）`);
-  if (knowsCount) lines.push('（照你當時知道的想；上面的幾好幾壞是事後才知道的）');
-  return lines.join('\n');
+export function formatBranchPrompt(team: readonly number[] | null, options: readonly BranchFails[], platform: SimPlatform): string {
+  const shown = team ? options : ([0, 1, 2] as BranchFails[]);
+  return `湖還沒答：同一行重打 ${branchLine(platform, { ...(team ? { team } : {}), options: shown })}（可以只答幾種）`;
 }
+
+/** /派 連湖的那一行（1 對 1、只有本人看得到的頻道）：記下哪幾種結果湖誰、哪幾種沒答。 */
+export function formatBranchPicksLine(picks: readonly { fails: BranchFails; seat: number }[], options: readonly BranchFails[]): string {
+  const got = picks.map((p) => `${BRANCH_INPUT_WORDS[p.fails]}湖 ${seatLabel(p.seat)}`).join('、');
+  const left = options.filter((f) => !picks.some((p) => p.fails === f));
+  return `2-5＋湖：${got}${left.length ? `（沒答：${left.map((f) => BRANCH_INPUT_WORDS[f]).join('、')}）` : ''}`;
+}
+
+/** 群組的 /派 連湖：只說收到哪幾種（不回顯湖誰，2026-11-21 同理）。 */
+export function formatBranchAckLine(picks: readonly { fails: BranchFails }[]): string {
+  return `含湖：${picks.map((p) => BRANCH_INPUT_WORDS[p.fails]).join('、')}`;
+}
+
+/** /派 寫了湖、但這題不是 2-5＋湖：湖沒算。 */
+export const BRANCH_IGNORED_NOTE = '（這題不是 2-5＋湖，湖沒算）';
 
 /** /湖（2-5＋湖）的回覆（1 對 1、只有本人看得到的頻道）：記下哪幾個分支湖誰、還有哪幾個沒答。 */
 export function formatBranchLakeAnswer(input: {
@@ -612,7 +631,7 @@ export function formatBranchLakeAnswer(input: {
   const got = input.picks.map((p) => `${branchWord(p.fails)}湖 ${seatLabel(p.seat)}`).join('、');
   const left = input.options.filter((f) => !input.answered.includes(f));
   const ask = input.hasWhy ? '' : '（同一行加一句為什麼更好）';
-  const lines = [`【${input.exerciseId}】2-5＋湖（派 ${teamDigits(input.team)}）：${got}${ask}（可以再湖一次改答案）`];
+  const lines = [`【${input.exerciseId}】2-5＋湖（派 ${teamDigits(input.team)}）：${got}${ask}（可以重打改答案）`];
   lines.push(left.length ? `還沒答：${left.map(branchWord).join('、')}` : input.options.length === 3 ? '三種結果都答了' : '可能的結果都答了');
   if (input.privateNote) lines.push(PRIVATE_REPLY_NOTE);
   lines.push('/公布 看結果｜/結束');
@@ -624,21 +643,19 @@ export function formatBranchAck(exerciseId: string, ordinal: number, picks: read
   return withCoAnswerMark(`【${exerciseId}】收到 2-5＋湖（第 ${ordinal} 位作答：${picks.map((p) => branchWord(p.fails)).join('、')}）\n結果 /公布 時一起看`, coAnswer);
 }
 
-export const LAKE_BRANCH_USAGE = '這題是 2-5＋湖：湖的時候寫是哪一種結果，例如 /湖 全藍 3、/湖 1失敗 5、/湖 2失敗 7（後面可以接一句為什麼）';
-
+/** 2-5＋湖 的題目打了 /湖：派隊連湖一行答。 */
 export function lakeBranchUsageText(exerciseId: string, platform: SimPlatform): string {
-  if (platform === 'discord') return `${exerciseId} 是 2-5＋湖：/${COMMANDS.SIM_LAKE} 要選 ${SIM_OPTIONS.RESULT}（全藍／1 張失敗／2 張失敗），例如 ${branchCommandHint(0, 'discord')}`;
-  return `${exerciseId}：${LAKE_BRANCH_USAGE}`;
+  return `${exerciseId} 是 2-5＋湖：派隊連湖一行答，例 ${branchLine(platform)}`;
 }
 
-/** 2-5＋湖 還沒 /派：湖的是你派的那一隊出任務之後。 */
-export function branchNeedsTeamText(exerciseId: string): string {
-  return `${exerciseId}：先 /派 2-5 的隊伍，再 /湖（湖的是你派的那一隊出任務之後）`;
+/** 2-5＋湖 的舊寫法（/湖 全藍 3）但還沒 /派：派隊連湖一行答。 */
+export function branchNeedsTeamText(exerciseId: string, platform: SimPlatform): string {
+  return lakeBranchUsageText(exerciseId, platform);
 }
 
 /** 這一隊從你的角度出不了這麼多張失敗。 */
 export function branchImpossibleText(team: readonly number[], fails: number, options: readonly BranchFails[]): string {
-  return `照你知道的，你派的 ${teamDigits(team)} 出不了 ${fails} 張失敗（隊上可能是紅的人不夠）。可以答：${options.map(branchWord).join('、')}`;
+  return `照你知道的，你派的 ${teamDigits(team)} 出不了${BRANCH_INPUT_WORDS[fails] ?? `${fails} 張`}失敗（隊上可能是紅的人不夠）。可以答：${options.map((f) => BRANCH_INPUT_WORDS[f]).join('、')}`;
 }
 
 /** 不是 2-5＋湖 的題目卻寫了分支。 */
@@ -1291,16 +1308,6 @@ export interface RevealInput {
   branches?: BranchRevealInput;
   platform: SimPlatform;
   coAnswer?: boolean;
-  /** 自動公布（autoReveal.ts，2026-12-10）：幾分鐘沒人作答；有 = 第一行講明是自動公布，「你」一律寫「這題」（沒有人在看）。 */
-  autoMinutes?: number;
-}
-
-/** 說明裡講自動公布的那半句（關掉時不講）。 */
-const AUTO_REVEAL_HELP = ((m: number): string => (m > 0 ? `，超過 ${m} 分鐘沒人作答會自動公布` : ''))(simAutoRevealMinutes());
-
-/** 自動公布的第一行（Edward 2026-12-10「超過20分鐘沒人作答就自動公布」）。 */
-export function autoRevealHeader(minutes: number): string {
-  return `超過 ${minutes} 分鐘沒人作答，自動公布`;
 }
 
 /** 一位作答者的答案：派票題每一次 /派 的幾好幾壞（＝真人：跟真人那一次派的一樣），刺殺題最後一次 /刺。 */
@@ -1402,10 +1409,7 @@ export function formatReveal(input: RevealInput): string {
   // Edward 2026-11-17：公布只要三行（配置、原始結果、完整牌譜），整局牌譜圖另外附（recordImage.ts）。
   const g = input.game;
   const parts: ReplyPart[] = [];
-  // 自動公布沒有人在看：「你刺／你湖」寫「這題」（跟代答一樣），但不標代答。
-  const notOwner = !!input.coAnswer || input.autoMinutes !== undefined;
-  if (input.autoMinutes !== undefined) parts.push({ text: autoRevealHeader(input.autoMinutes) });
-  else if (input.coAnswer) parts.push({ text: CO_ANSWER_MARK });
+  if (input.coAnswer) parts.push({ text: CO_ANSWER_MARK });
   const seats = CODE_ORDER.map((r) => {
     const i = g.seatRoles.indexOf(r);
     return i < 0 ? '?' : seatChar(i + 1);
@@ -1422,7 +1426,7 @@ export function formatReveal(input: RevealInput): string {
     // 刺殺題：只多這一行（不然看不出刺中沒有）。
     const merlin = g.seatRoles.indexOf('merlin') + 1;
     const t = input.kill.target;
-    const who = notOwner || input.kill.coAnswer ? '這題' : '你';
+    const who = input.coAnswer || input.kill.coAnswer ? '這題' : '你';
     parts.push({ text: t === null ? `${who}沒有刺` : `${who}刺 ${seatLabel(t)}${input.kill.coAnswer ? CO_ANSWER_TAG : ''}：${t === merlin ? '刺中梅林 ✓' : '沒刺中 ✗'}` });
   }
   if (input.lake) {
@@ -1430,7 +1434,7 @@ export function formatReveal(input: RevealInput): string {
     const said = l.claim === 'evil' ? '說是紅' : l.claim === 'good' ? '說是好人' : '沒有宣告';
     parts.push({ text: `真人：${seatLabel(l.holderSeat)} 湖 ${seatLabel(l.realTarget)}，${said}（其實是${l.realRed ? '紅' : '好人'}）` });
     if (!input.everyone && l.mine) {
-      parts.push({ text: `${notOwner || l.mine.coAnswer ? '這題' : '你'}湖 ${seatLabel(l.mine.target)}（${l.mine.red ? '紅' : '好人'}）${l.mine.target === l.realTarget ? '＝真人' : ''}` });
+      parts.push({ text: `${l.mine.coAnswer ? '這題' : '你'}湖 ${seatLabel(l.mine.target)}（${l.mine.red ? '紅' : '好人'}）${l.mine.target === l.realTarget ? '＝真人' : ''}` });
     }
   }
   if (input.playerSpot) parts.push({ text: playerSpotLine(input.playerSpot, input.platform) });
@@ -1472,8 +1476,6 @@ export function restartLostText(restartedAt: number): string {
 }
 export const BANK_NOT_READY_TEXT = '模擬瓦題庫還沒準備好，請稍後再試。';
 export const RATE_LIMITED_TEXT = '模擬指令太頻繁了，10 分鐘後再試。';
-/** 這一題的自動公布正在送出的那幾秒裡打的指令（/派 /刺 /湖 /區間 /分析 /公布 /結束）：不動題目，只回這一句（session.ts）。 */
-export const REVEAL_IN_FLIGHT_TEXT = '這一題超過時間、正在自動公布，這個指令沒有算進去。公布出來之後打 /模擬 開新的一題。';
 export const START_USAGE = '用法：/模擬｜/模擬 角色 座位（例：/模擬 派西 2、/模擬 梅林、/模擬 7、/模擬 紅）｜/模擬 角色 玩家（例：/模擬 派西 HAO）｜/模擬 1-5～4-5、/模擬 4局、/模擬 5局（可以加角色）｜/模擬 刺殺｜/模擬 今天｜/模擬 湖（湖0／湖1／湖2）｜/模擬 題號（例：/模擬 K7Q2M 3-5、/模擬 K7Q2M 4家、/模擬 K7Q2M）｜/help 模擬';
 export const PROPOSE_USAGE = '用法：/派 加座位，例如 /派 469 = 派 4、6、9家（0 家寫 0；4 6 9、4,6,9 也可以）';
 export const ASSASSINATE_USAGE = '用法：/刺 座位，例如 /刺 3（0 家寫 0）';
@@ -1509,8 +1511,8 @@ const HELP_GLOSSARY = [
  */
 /** 湖中題（站長 2026-11-27）。 */
 const HELP_LAKE_WORDS = '湖中題：拿湖時要湖誰（湖0／1／2 = 前一局幾張失敗）';
-/** 2-5＋湖（2026-12-09，lakeBranches.ts）。 */
-const HELP_BRANCH_WORDS = '2-5＋湖：0家 派完 2-5 接著答，結果全藍／1 張失敗／2 張失敗時各湖誰';
+/** 2-5＋湖（2026-12-09，lakeBranches.ts；2026-12-14 起派隊連湖一行答）。 */
+const HELP_BRANCH_WORDS = '2-5＋湖（0家 派 2-5）：派隊連湖一行答，你的隊成功／一張／兩張失敗時各湖誰';
 
 export const SIM_HELP_TEXT = [
   HELP_TITLE,
@@ -1521,7 +1523,7 @@ export const SIM_HELP_TEXT = [
   `/模擬 刺殺\u3000${HELP_KILL_WORDS}（/刺 3）`,
   `/模擬 今天\u3000${HELP_TODAY_WORDS}`,
   `/模擬 湖、/模擬 湖0～湖2\u3000${HELP_LAKE_WORDS}（/湖 3 為什麼）`,
-  `/湖 全藍 3、/湖 1失敗 5\u3000${HELP_BRANCH_WORDS}`,
+  `${branchLine('line')}\u3000${HELP_BRANCH_WORDS}`,
   '/模擬 題 題號\u3000指定題目（大家做同一題，「題」可省）：K7Q2M 3-5、K7Q2M 4家、K7Q2M 刺殺、K7Q2M（這局最值得想的）',
   `/派 469\u3000${HELP_PROPOSE_WORDS}；回幾好幾壞（群組只回收到）`,
   `/分析\u3000${HELP_ANALYSIS_WORDS}`,
@@ -1531,7 +1533,7 @@ export const SIM_HELP_TEXT = [
   HELP_END,
   '/help 模擬\u3000這份說明（/模擬 說明 也可以）',
   '群組裡自己沒開題的人也可以幫忙答群組裡最新開的一題（/派 /分析 /區間 /公布 /結束），回覆會標「代答」；'
-    + `誰打 /公布 或 /結束 都會結束那一題${AUTO_REVEAL_HELP}。群組裡作答結果 /公布 才一起列。1 對 1 聊天沒有代答、也不會自動公布。`,
+    + '誰打 /公布 或 /結束 都會結束那一題。群組裡作答結果 /公布 才一起列。1 對 1 聊天沒有代答。',
   ...HELP_GLOSSARY,
 ].join('\n');
 
@@ -1543,7 +1545,7 @@ export const SIM_HELP_TEXT_DISCORD = [
   `/${COMMANDS.SIM} ${SIM_OPTIONS.ROLE}:派西維爾 ${SIM_OPTIONS.PLAYER}:HAO\u3000${HELP_PLAYER_WORDS}`,
   `/${COMMANDS.SIM} ${SIM_OPTIONS.STAGE}:3-5\u3000${HELP_MID_WORDS}；局面:刺殺 = ${HELP_KILL_WORDS}（/${COMMANDS.SIM_ASSASSINATE} ${SIM_OPTIONS.SEAT}:3）；局面:今天 = ${HELP_TODAY_WORDS}`,
   `/${COMMANDS.SIM} ${SIM_OPTIONS.STAGE}:湖\u3000${HELP_LAKE_WORDS}（/${COMMANDS.SIM_LAKE} ${SIM_OPTIONS.SEAT}:3 ${SIM_OPTIONS.WHY}:…）`,
-  `/${COMMANDS.SIM_LAKE} ${SIM_OPTIONS.RESULT}:1 張失敗 ${SIM_OPTIONS.SEAT}:5\u3000${HELP_BRANCH_WORDS}`,
+  `${branchLine('discord')}\u3000${HELP_BRANCH_WORDS}`,
   `/${COMMANDS.SIM} ${SIM_OPTIONS.ID}:K7Q2M 3-5\u3000指定題目（大家做同一題）：K7Q2M 3-5、K7Q2M 4家、K7Q2M 刺殺、K7Q2M（這局最值得想的）`,
   `/${COMMANDS.SIM_PROPOSE} ${SIM_OPTIONS.TEAM}:469\u3000${HELP_PROPOSE_WORDS}；回幾好幾壞`,
   `/${COMMANDS.SIM_ANALYSIS}\u3000${HELP_ANALYSIS_WORDS}`,
@@ -1553,7 +1555,7 @@ export const SIM_HELP_TEXT_DISCORD = [
   HELP_END,
   `/${COMMANDS.HELP} 主題:模擬\u3000這份說明（/${COMMANDS.SIM} ${SIM_OPTIONS.HELP}:True 也可以）`,
   '回覆公開的頻道裡，自己沒開題的人也可以幫忙答頻道裡最新開的一題（/派 /分析 /區間 /公布 /結束），回覆會標「代答」；'
-    + `誰打 /公布 或 /結束 都會結束那一題${AUTO_REVEAL_HELP}。公開頻道的 /派 /刺 /分析 只回給自己，/公布 列出大家的答案。只有自己看得到回覆的頻道沒有代答、也不會自動公布。`,
+    + '誰打 /公布 或 /結束 都會結束那一題。公開頻道的 /派 /刺 /分析 只回給自己，/公布 列出大家的答案。只有自己看得到回覆的頻道沒有代答。',
   ...HELP_GLOSSARY,
 ].join('\n');
 

@@ -12,10 +12,7 @@
  * 不含別人的作答與名字）。
  *
  * 截止時間：模擬瓦的題目預設不會因為時間結束（站長 2026-11-19：「除非有人 /公布 否則不會結束」，config.ts），所以 `closesAt`
- * 原本通常是 null；2026-12-10 起有自動公布（autoReveal.ts，預設 20 分鐘沒人作答），`closesAt` 是「開題 + 期限」——最早什麼時候
- * 會自動公布。實際上有人作答會往後延，但這裡給的時間不跟著動：跟著動就等於公開「剛剛有人作答」，而公布前不給任何人的作答
- * （2026-12-10 審查修正，session.ts quizSessions）。關掉自動公布、也沒設 SIM_SESSION_TTL_MINUTES 才是 null。
- * 另外給下一個時段什麼時候出新題。
+ * 通常是 null（寫「公布前一直開著」）；伺服器設了 SIM_SESSION_TTL_MINUTES 才會有時間。另外給下一個時段什麼時候出新題。
  *
  * 公布後的資料只存記憶體（最多 8 題、36 小時；重啟後就沒有，不影響題目本身）。
  */
@@ -24,8 +21,9 @@ import type { SimBank } from './bank';
 import { ROLE_ZH } from './commands';
 import { simMirrorPair } from './config';
 import { taipeiNow } from '../conceptDaily/schedule';
+import { lakeBranchApplies } from './lakeBranches';
 import { lakeFailsLabel, lakeSpots, validLakeTargets } from './lakeQuiz';
-import { aiPicksLine, assassinationRedLine, compactEventLines, identityLine, seatLabel, seatRolesLine } from './replies';
+import { aiPicksLine, assassinationRedLine, branchLine, compactEventLines, identityLine, seatLabel, seatRolesLine } from './replies';
 import { isRed, publicEvents, TEAM_SIZES, viewAt, type PublicEvent, type SimGame } from './scenario';
 import { teamDigits } from './seats';
 import type { AiPicks } from './aiRead';
@@ -170,7 +168,9 @@ export function mirrorLineGroupId(env: NodeJS.ProcessEnv = process.env): string 
 
 const SEAT_NOTE = '座位用數字寫：1家寫 1，第 10 位（0家）寫 0';
 
-export function howToAnswer(kind: PublicQuizKind): PublicQuizHow {
+/** `lakeBranch`：2-5＋湖 的題目（lakeBranches.ts）：派隊連湖一行答（站長 2026-12-14）。 */
+export function howToAnswer(kind: PublicQuizKind, lakeBranch = false): PublicQuizHow {
+  if (lakeBranch) return { command: `${branchLine('line', { options: [0, 1, 2] })} 為什麼`, example: branchLine('line'), reveal: '/公布', seatNote: SEAT_NOTE };
   if (kind === 'lake') return { command: '/湖 座位 為什麼', example: '/湖 3 因為他第一局沒有被我看過', reveal: '/公布', seatNote: SEAT_NOTE };
   if (kind === 'assassin') return { command: '/刺 座位', example: '/刺 3', reveal: '/公布', seatNote: SEAT_NOTE };
   return { command: '/派 座位數字 為什麼', example: '/派 135 因為我想看他們的反應', reveal: '/公布', seatNote: SEAT_NOTE };
@@ -223,7 +223,7 @@ export function openQuizView(
     events: shown,
     leaders,
     prompt,
-    how: howToAnswer(kind),
+    how: howToAnswer(kind, kind !== 'assassin' && kind !== 'lake' && lakeBranchApplies(game, session)),
     startedAt: session.startedAt,
     closesAt: ctx.closesAt,
   };

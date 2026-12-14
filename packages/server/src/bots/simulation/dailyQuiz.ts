@@ -156,12 +156,8 @@ export class DailyQuiz {
     private readonly engine: () => SimEngine,
     private readonly config: () => DailyQuizConfig = dailyQuizConfig,
     private readonly now: () => number = Date.now,
-    /**
-     * 題目已經在 `origin` 這一邊送出：貼到鏡像的另一邊（不是鏡像的聊天室什麼都不做；mirrorRelay.ts）。不會丟錯。
-     * 回 true（或 resolve 成 true）= 交給另一邊了：這時才記下題目在另一邊出現過（SimReply.mirrored；自動公布只貼／只同步到
-     * 出現過的地方）。沒回東西 = 當作沒交出去。
-     */
-    private readonly relay: (origin: SimPlatform, chatId: string, text: string) => unknown = () => undefined,
+    /** 題目已經在 `origin` 這一邊送出：貼到鏡像的另一邊（不是鏡像的聊天室什麼都不做；mirrorRelay.ts）。不會丟錯。 */
+    private readonly relay: (origin: SimPlatform, chatId: string, text: string) => void = () => undefined,
   ) {}
 
   /** 「出過了」記在哪一間：鏡像的那一對是同一間。 */
@@ -181,11 +177,6 @@ export class DailyQuiz {
     return !!peer && this.targets(peer.platform, cfg).has(peer.chatId);
   }
 
-  /** 每日題會貼的 Discord 頻道（自動公布也看這些頻道，autoReveal.ts：重啟後還沒有人打指令也找得到題目要貼哪裡）。 */
-  discordChannels(): string[] {
-    return this.discordTargets(this.config());
-  }
-
   /** Discord 計時器要看的頻道：名單上的，加上鏡像那一對（LINE 那邊在名單上時）。 */
   private discordTargets(cfg: DailyQuizConfig): string[] {
     const ids = new Set(cfg.discordChannelIds);
@@ -194,11 +185,9 @@ export class DailyQuiz {
     return [...ids];
   }
 
-  private relayed(origin: SimPlatform, chatId: string, text: string, mirrored?: () => void): void {
+  private relayed(origin: SimPlatform, chatId: string, text: string): void {
     try {
-      const handed: unknown = this.relay(origin, chatId, text);
-      if (!mirrored || handed === undefined) return;
-      void Promise.resolve(handed).then((ok) => { if (ok === true) mirrored(); }).catch(() => undefined);
+      this.relay(origin, chatId, text);
     } catch {
       // 另一邊送不出去不影響這一邊。
     }
@@ -209,7 +198,7 @@ export class DailyQuiz {
    * 聊天室裡還有沒公布／結束的題目 → null，而且不記成出過（下次再看；站長 2026-12-01）。
    * `opts.closedQuiz`：剛公布／結束（或同一則回覆正要結束）的那一題本身是每日題：它的時段 key（SimReply.closesQuiz）。
    * 就是現在這個時段 → 這個時段出過了，不再出第二題（「出過了」只記在記憶體；重啟後讀回來的每日題一結束，沒有這個會同一個
-   * 時段再出一題，2026-12-10 自動公布之後會沒有人在場就發生）。
+   * 時段再出一題）。
    */
   async startFor(platform: SimPlatform, chatId: string, opts: { closing?: string; asked?: boolean; eventKey?: string; closedQuiz?: string } = {}): Promise<SimReply | null> {
     const cfg = this.config();
@@ -246,7 +235,7 @@ export class DailyQuiz {
         text: r.text,
         delivered: (): void => {
           r.commit();
-          this.relayed('line', groupId, r.text, r.mirrored);
+          this.relayed('line', groupId, r.text);
         },
         failed: (): void => undefined,
       }];
@@ -279,7 +268,7 @@ export class DailyQuiz {
       const r = await this.startFor('discord', channelId, closedQuiz ? { closedQuiz } : {});
       if (!r || !(await send(r.text))) return false;
       r.commit();
-      this.relayed('discord', channelId, r.text, r.mirrored);
+      this.relayed('discord', channelId, r.text);
       return true;
     } catch (err) {
       console.warn(`[sim] daily quiz (discord after reveal) failed (${err instanceof Error ? err.name : typeof err})`);
@@ -297,7 +286,7 @@ export class DailyQuiz {
           if (r && (await send(channelId, r.text))) {
             r.commit();
             sent += 1;
-            this.relayed('discord', channelId, r.text, r.mirrored);
+            this.relayed('discord', channelId, r.text);
           }
         });
       } catch (err) {

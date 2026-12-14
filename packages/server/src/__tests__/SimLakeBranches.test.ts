@@ -49,7 +49,38 @@ function fakeAi(calls: AiCall[], seat = 4): NonNullable<ConstructorParameters<ty
   };
 }
 
-describe('parsing /湖 with a result (LINE text, Discord options)', () => {
+describe('parsing the one-line answer /派 隊伍 成功湖z 一張湖x 兩張湖y (站長 2026-12-14)', () => {
+  it('team, then the lakes for 成功／一張／兩張, then a why; 1／2 and spaces are fine; missing lakes are fine', () => {
+    expect(parseSimCommand('/派 2390 成功湖3 一張湖2 兩張湖5 因為…')).toEqual({
+      kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 3 }, { fails: 1, seat: 2 }, { fails: 2, seat: 5 }], why: '因為...',
+    });
+    expect(parseSimCommand('/派 2390 1張湖2 2張 湖 5')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 1, seat: 2 }, { fails: 2, seat: 5 }] });
+    expect(parseSimCommand('/派 2 3 9 0 成功 湖3')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 3 }] });
+    expect(parseSimCommand('/派 2390 兩張湖5，成功湖0 他第一局怪')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 10 }, { fails: 2, seat: 5 }], why: '他第一局怪' });
+    expect(parseSimCommand('/派 2390 一張湖2 兩張湖5')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 1, seat: 2 }, { fails: 2, seat: 5 }] });
+    expect(parseSimCommand('/派 2390 全藍湖3')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 3 }] });
+    // 沒有湖：照舊（後面的話是為什麼）。
+    expect(parseSimCommand('/派 2890 不出失敗')).toEqual({ kind: 'propose', team: [2, 8, 9, 10], why: '不出失敗' });
+    expect(parseSimCommand('/派 469')).toEqual({ kind: 'propose', team: [4, 6, 9] });
+    expect(parseBranchWord('成功')).toBe(0);
+    expect(parseBranchWord('一張')).toBe(1);
+  });
+
+  it('Discord: /派 隊伍:2390 成功湖3 一張湖2 兩張湖5 → the same command; 為什麼: wins over a why in the team box', () => {
+    const propose = (o: Record<string, string>) => simCommandFromInteraction({
+      commandName: COMMANDS.SIM_PROPOSE,
+      options: { getString: (name: string) => o[name] ?? null, getInteger: () => null },
+    } as never);
+    expect(propose({ [SIM_OPTIONS.TEAM]: '2390 成功湖3 一張湖2 兩張湖5' })).toEqual({
+      kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 3 }, { fails: 1, seat: 2 }, { fails: 2, seat: 5 }],
+    });
+    expect(propose({ [SIM_OPTIONS.TEAM]: '2390 成功湖3 隊外', [SIM_OPTIONS.WHY]: '他第一局怪' })).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 3 }], why: '他第一局怪' });
+    expect(propose({ [SIM_OPTIONS.TEAM]: '2390 兩張湖5 隊外' })).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 2, seat: 5 }], why: '隊外' });
+    expect(propose({ [SIM_OPTIONS.TEAM]: '469', [SIM_OPTIONS.WHY]: '保守' })).toEqual({ kind: 'propose', team: [4, 6, 9], why: '保守' });
+  });
+});
+
+describe('the old /湖 全藍 3 (still accepted, never shown)', () => {
   it('reads one or more "result seat" pairs, then a why; plain /湖 is unchanged', () => {
     expect(parseSimCommand('/湖 全藍 3 他第一局怪')).toEqual({ kind: 'lake', seat: 3, branches: [{ fails: 0, seat: 3 }], why: '他第一局怪' });
     expect(parseSimCommand('/湖 1失敗 5 2失敗 7')).toEqual({ kind: 'lake', seat: 5, branches: [{ fails: 1, seat: 5 }, { fails: 2, seat: 7 }] });
@@ -65,7 +96,7 @@ describe('parsing /湖 with a result (LINE text, Discord options)', () => {
     expect(parseBranchPicks('3 全藍')).toBeNull();
   });
 
-  it('Discord: /湖 結果:… → the same branch command', () => {
+  it('Discord: /湖 結果:… (old registrations) → the same branch command', () => {
     const it1 = (o: Record<string, string | number>) => simCommandFromInteraction({
       commandName: COMMANDS.SIM_LAKE,
       options: {
@@ -133,21 +164,22 @@ describe('end to end: 1 對 1 (LINE)', () => {
     const me: SimRequest = { platform: 'line', chatId: 'U1', userId: 'U1' };
     const start = (await say(e, '/模擬 M0000 2-5', me)) ?? '';
     expect(start).toContain('【模擬瓦 M0000-2-5】');
-    expect(start).toContain('這題是 2-5＋湖');
-    expect(await say(e, '/湖 全藍 3', me)).toContain('先 /派 2-5 的隊伍');
+    expect(start).toContain('這題是 2-5＋湖：派隊連湖一行答，例 /派 2390 成功湖3 一張湖2 兩張湖5 因為…');
+    expect(start).not.toContain('/湖 全藍');
+    // 打了 /湖（舊寫法、湖中題寫法）：回一行答的寫法。
+    expect(await say(e, '/湖 全藍 3', me)).toContain('M0000-2-5 是 2-5＋湖：派隊連湖一行答，例 /派 2390 成功湖3 一張湖2 兩張湖5');
+    expect(await say(e, '/湖 3', me)).toContain('是 2-5＋湖：派隊連湖一行答');
+    // 只派隊：提示同一行重打（照你的隊、只列可能的結果）。
     const proposed = (await say(e, '/派 1450', me)) ?? '';
-    expect(proposed).toContain('接著 2-5＋湖：你派的 1450 出任務');
-    expect(proposed).toContain('全藍：/湖 全藍 座位 為什麼');
-    expect(proposed).toContain('1 失敗：/湖 1失敗 座位 為什麼');
-    expect(proposed).toContain('2 失敗：/湖 2失敗 座位 為什麼');
-    expect(proposed).toContain('事後才知道');
-    expect(await say(e, '/湖 3', me)).toContain('這題是 2-5＋湖');
-    expect(await say(e, '/湖 全藍 0', me)).toContain('不能湖自己');
-    const one = (await say(e, '/湖 全藍 3 隊外最可疑', me)) ?? '';
-    expect(one).toContain('2-5＋湖（派 1450）：全藍湖 3家');
-    expect(one).toContain('還沒答：1 失敗、2 失敗');
-    const rest = (await say(e, '/湖 1失敗 4 2失敗 5', me)) ?? '';
-    expect(rest).toContain('三種結果都答了');
+    expect(proposed).toContain('你派 1450');
+    expect(proposed).toContain('湖還沒答：同一行重打 /派 1450 成功湖? 一張湖? 兩張湖?（可以只答幾種）');
+    expect(proposed).not.toContain('/湖');
+    expect(await say(e, '/派 1450 成功湖0', me)).toContain('（沒收：不能湖自己');
+    const one = (await say(e, '/派 1450 成功湖3 隊外最可疑', me)) ?? '';
+    expect(one).toContain('你派 1450');
+    expect(one).toContain('2-5＋湖：成功湖 3家（沒答：一張、兩張）');
+    const rest = (await say(e, '/派 1450 一張湖4 兩張湖5', me)) ?? '';
+    expect(rest).toContain('2-5＋湖：一張湖 4家、兩張湖 5家（沒答：成功）');
     const reveal = (await say(e, '/公布', me)) ?? '';
     expect(reveal).toContain('【2-5＋湖：第 2 局結束後 0家 拿首湖】');
     expect(reveal).toContain('你（派 1450）：全藍 3家（紅）｜1 失敗 4家（好人）｜2 失敗 5家（紅）');
@@ -182,14 +214,16 @@ describe('end to end: 1 對 1 (LINE)', () => {
     const m: SimRequest = { platform: 'line', chatId: 'U3', userId: 'U3' };
     expect(await say(e2, '/模擬 Q0000 2-5', m)).toContain('這題是 2-5＋湖');
     const p2 = (await say(e2, '/派 1240', m)) ?? '';
-    expect(p2).not.toContain('2 失敗：');
-    expect(p2).toContain('這一隊出不了 2 張失敗');
-    expect(await say(e2, '/湖 2失敗 3', m)).toContain('出不了 2 張失敗');
+    expect(p2).toContain('同一行重打 /派 1240 成功湖? 一張湖?（');
+    expect(p2).not.toContain('兩張湖?');
+    expect(await say(e2, '/派 1240 兩張湖3', m)).toContain('出不了兩張失敗');
     // 一行寫三組：能收的照收，出不了的那一組另外講。
-    const mixed = (await say(e2, '/湖 全藍 3 1失敗 4 2失敗 5', m)) ?? '';
-    expect(mixed).toContain('全藍湖 3家、1 失敗湖 4家');
-    expect(mixed).toContain('（沒收：照你知道的，你派的 1240 出不了 2 張失敗');
-    expect(mixed).toContain('可能的結果都答了');
+    const mixed = (await say(e2, '/派 1240 成功湖3 一張湖4 兩張湖5', m)) ?? '';
+    expect(mixed).toContain('2-5＋湖：成功湖 3家、一張湖 4家');
+    expect(mixed).not.toContain('沒答');
+    expect(mixed).toContain('（沒收：照你知道的，你派的 1240 出不了兩張失敗');
+    // 舊寫法照收。
+    expect(await say(e2, '/湖 2失敗 3', m)).toContain('出不了兩張失敗');
   });
 
   it('other exercises: a lake quiz refuses a result; a non-2-5 proposal still says it is not a lake quiz', async () => {
@@ -197,6 +231,10 @@ describe('end to end: 1 對 1 (LINE)', () => {
     const me: SimRequest = { platform: 'line', chatId: 'U4', userId: 'U4' };
     await say(e, '/模擬 M0000 2-4', me);
     expect(await say(e, '/湖 全藍 3', me)).toContain('不是湖中題');
+    // 不是 2-5＋湖 的派票題寫了湖：派隊照收，講明湖沒算。
+    const p = (await say(e, '/派 1450 成功湖3', me)) ?? '';
+    expect(p).toContain('你派 1450');
+    expect(p).toContain('（這題不是 2-5＋湖，湖沒算）');
     await say(e, '/模擬 M0000 L1', me);
     expect(await say(e, '/湖 全藍 3', me)).toContain('不是 2-5＋湖');
     expect(await say(e, '/湖 3', me)).toContain('你湖 3家');
@@ -212,13 +250,14 @@ describe('end to end: group (LINE ack only, Discord private replies)', () => {
     await say(e, '/模擬 M0000 2-5', a);
     const ackA = (await say(e, '/派 1450', a)) ?? '';
     expect(ackA).toContain('收到');
-    expect(ackA).toContain('接著 2-5＋湖');
-    expect(ackA).not.toContain('事後才知道');
-    await say(e, '/派 2680', b);
-    const ack = (await say(e, '/湖 全藍 3 因為…', a)) ?? '';
-    expect(ack).toContain('收到 2-5＋湖（第 1 位作答：全藍）');
+    // 群組裡不回顯隊伍：提示用「座位」。
+    expect(ackA).toContain('湖還沒答：同一行重打 /派 座位 成功湖? 一張湖? 兩張湖?');
+    expect(ackA).not.toContain('1450');
+    const ack = (await say(e, '/派 1450 成功湖3 因為…', a)) ?? '';
+    expect(ack).toContain('收到（第 1 位作答，第 2 次作答，最後一次算數）');
+    expect(ack).toContain('含湖：成功');
     expect(ack).not.toContain('3家');
-    await say(e, '/湖 1失敗 2', b);
+    await say(e, '/派 2680 一張湖2', b);
     const reveal = (await say(e, '/公布', a)) ?? '';
     expect(reveal).toContain('第1位（派 1450）：全藍 3家（紅）');
     expect(reveal).toContain('第2位（派 2680）：1 失敗 2家（好人）');
@@ -226,19 +265,39 @@ describe('end to end: group (LINE ack only, Discord private replies)', () => {
     expect(reveal).toContain('AI騎士（派 2680）會湖：');
   });
 
-  it('Discord: the prompt uses the slash option names', async () => {
+  it('Discord: the prompts use /派 隊伍: in one line', async () => {
     const e = engine();
     const d: SimRequest = { platform: 'discord', chatId: 'CH9', userId: 'D1', shared: true, privateReply: true, explicit: true };
-    await say(e, '/模擬 M0000 2-5', d);
+    const start = (await say(e, '/模擬 M0000 2-5', d)) ?? '';
+    expect(start).toContain(`例 /${COMMANDS.SIM_PROPOSE} ${SIM_OPTIONS.TEAM}:2390 成功湖3 一張湖2 兩張湖5 ${SIM_OPTIONS.WHY}:…`);
     const proposed = (await say(e, '/派 1450', d)) ?? '';
-    expect(proposed).toContain(`/${COMMANDS.SIM_LAKE} ${SIM_OPTIONS.RESULT}:全藍（0 張失敗） ${SIM_OPTIONS.SEAT}:座位`);
+    expect(proposed).toContain(`同一行重打 /${COMMANDS.SIM_PROPOSE} ${SIM_OPTIONS.TEAM}:1450 成功湖? 一張湖? 兩張湖?`);
+    expect(proposed).not.toContain(SIM_OPTIONS.RESULT);
     const cmd = simCommandFromInteraction({
-      commandName: COMMANDS.SIM_LAKE,
-      options: { getString: (n: string) => (n === SIM_OPTIONS.RESULT ? '2' : null), getInteger: () => 9 },
+      commandName: COMMANDS.SIM_PROPOSE,
+      options: { getString: (n: string) => (n === SIM_OPTIONS.TEAM ? '1450 兩張湖9' : null), getInteger: () => null },
     } as never)!;
     const r = await e.handle(cmd, d);
     r?.commit();
-    expect(r?.text).toContain('2 失敗湖 9家');
+    expect(r?.text).toContain('2-5＋湖：兩張湖 9家（沒答：成功、一張）');
+    // 還沒重新註冊的舊 /湖 結果: 照收。
+    const old = simCommandFromInteraction({
+      commandName: COMMANDS.SIM_LAKE,
+      options: { getString: (n: string) => (n === SIM_OPTIONS.RESULT ? '1' : null), getInteger: () => 4 },
+    } as never)!;
+    const r2 = await e.handle(old, d);
+    r2?.commit();
+    expect(r2?.text).toContain('1 失敗湖 4家');
+  });
+
+  it('help shows only the one-line form', async () => {
+    const { SIM_HELP_TEXT, SIM_HELP_TEXT_DISCORD } = await import('../bots/simulation/replies');
+    expect(SIM_HELP_TEXT).toContain('/派 2390 成功湖3 一張湖2 兩張湖5 因為…');
+    expect(SIM_HELP_TEXT_DISCORD).toContain(`/${COMMANDS.SIM_PROPOSE} ${SIM_OPTIONS.TEAM}:2390 成功湖3 一張湖2 兩張湖5`);
+    for (const t of [SIM_HELP_TEXT, SIM_HELP_TEXT_DISCORD]) {
+      expect(t).not.toMatch(/\/湖 全藍|1失敗/u);
+      expect(t).not.toContain(`${SIM_OPTIONS.RESULT}:`);
+    }
   });
 });
 
