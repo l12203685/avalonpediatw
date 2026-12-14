@@ -116,4 +116,24 @@ describe('一批 10 局 = 2 個角色 × 5 個 spot', () => {
     expect(same.myKnight!.actionLog).toEqual(log);
     expect(same.questHistory).toEqual(a.questHistory);
   }, 300_000);
+
+  it('spot 之前分支：分歧點之後不再帶（騎士之後的步都是自己的、都記下來）', async () => {
+    // 這個種子的根局：騎士（5家）的 1-5 隊上沒壞人，被換掉一個（那一步不記）。
+    const root = await play('s35rr', 'loyal', 'probe|s35rr|loyal|a', 'MYKNIGHT-P1');
+    const log = root.myKnight!.actionLog;
+    const mine = log.filter((x) => x.seat === root.humanSeat);
+    expect(mine.some((x) => x.kind === 'team_propose' && x.e === undefined)).toBe(true);
+    const first = mine.find((x) => x.e !== undefined && x.kind === 'team_vote')!;
+    const knight = listKnights().find((k) => k.profile)!;
+    const branch = await playMyKnightSelfGame({
+      gameId: 'MYKNIGHT-P1-B1', seed: 'probe|s35rr|loyal|a', knightId: knight.id, knightName: knight.baseName,
+      batch: { batchId: 'b1', batchStartedAt: T0, index: 1, batchSize: 10 },
+      scenario: { id: 's35rr', role: 'loyal' },
+      script: { log, parentEntries: root.entries, fork: { d: first.d, action: { kind: 'team_vote', vote: first.vote }, note: '一樣' } },
+    });
+    expect(branch.humanSeat).toBe(5);
+    const after = branch.myKnight!.actionLog.filter((x) => x.seat === branch.humanSeat && x.d > first.d);
+    expect(after.length).toBeGreaterThan(0);
+    expect(after.every((x) => x.e !== undefined)).toBe(true);
+  }, 300_000);
 });

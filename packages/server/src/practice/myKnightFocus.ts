@@ -9,7 +9,7 @@
  *     R1、R2 本來就沒有異常票，自然也是走到 n-5；所以 spot 之前每一輪都是 n-5，座位照輪替算出來。
  *   - `quests` 指定的那幾輪任務結果：要紅 → 隊上沒壞人就換一個好人成壞人、隊上最後一個壞人出失敗（前面沒人出的話）；
  *     要藍 → 壞人出的失敗改成功。
- * spot 開始之後全部是 AI 自己的決定，照常打完。
+ * spot 開始之後全部是 AI 自己的決定，照常打完。只帶根局；if 世界線分支在分歧點之後不帶（玩家改的動作照它的結果走）。
  * 只看公開的牌譜（派票、湖），不含任何人的決策理由，列表上可以帶。
  */
 import type { VoteRecord } from '@avalon/shared';
@@ -88,7 +88,8 @@ export function myKnightFocus(
     case 's25lake': spots = [{ kind: 'proposal', round: 2, attempt: 5 }, { kind: 'lake', round: 2 }]; break;
     case 's15': spots = [{ kind: 'proposal', round: 1, attempt: 5 }]; break;
     case 's35rr': spots = [{ kind: 'proposal', round: 3, attempt: 5 }]; break;
-    default: {
+    case 's4brr':
+    case 's4rbr': {
       const r4 = [...new Set(line.voteHistory.filter((v) => v.round === 4).map((v) => v.attempt))].sort((a, b) => a - b);
       spots = (r4.length > 0 ? r4 : [1]).map((attempt) => ({ kind: 'proposal' as const, round: 4, attempt }));
     }

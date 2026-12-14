@@ -231,6 +231,8 @@ export async function playMyKnightSelfGame(args: MyKnightSelfGameArgs): Promise<
   if (sc && args.scenario && (knightRole !== args.scenario.role || Object.keys(room.players).indexOf(knightId) + 1 !== sc.knightSeat)) {
     throw new Error('my-knight scenario setup failed');
   }
+  // 只帶根局：分支（if 世界線）分歧點之前照父線紀錄走（已經帶過了），分歧點之後讓 AI 自己打，不再帶。
+  const steer = args.script ? null : sc;
   const isEvil = (pid: string): boolean => teamMap.get(pid) === 'evil';
   /** 這一輪第幾次派隊（還沒記進派票紀錄的這一次）。 */
   const attemptNow = (): number => room.voteHistory.filter((v) => v.round === room.currentRound).length + 1;
@@ -332,9 +334,12 @@ export async function playMyKnightSelfGame(args: MyKnightSelfGameArgs): Promise<
 
         // spot 之前要紅的那一輪：會出任務的那一次（n-5）隊上沒壞人 → 換掉最後一個不是隊長的好人。
         let steered = false;
-        if (!f && sc && scenarioQuest(sc, room.currentRound) === 'fail' && attemptNow() === 5 && !teamIds.some(isEvil)) {
+        if (!f && steer && scenarioQuest(steer, room.currentRound) === 'fail' && attemptNow() === 5 && !teamIds.some(isEvil)) {
           const out = [...teamIds].reverse().find((id) => id !== leaderId) ?? teamIds[teamIds.length - 1];
-          const inn = ids.find((id) => isEvil(id) && !teamIds.includes(id));
+          // 換進來的壞人：先挑沒被湖宣告成壞人的。
+          const shown = new Set((room.ladyOfTheLakeHistory ?? []).filter((l) => l.declaredClaim === 'evil').map((l) => l.targetId));
+          const pool = ids.filter((id) => isEvil(id) && !teamIds.includes(id));
+          const inn = pool.find((id) => !shown.has(id)) ?? pool[0];
           if (out && inn) {
             teamIds = teamIds.map((id) => (id === out ? inn : id));
             steered = true;
@@ -370,7 +375,7 @@ export async function playMyKnightSelfGame(args: MyKnightSelfGameArgs): Promise<
           cast.push({ pid, obs, agent, d, forced: f !== null, aiVote: action.vote, vote: f ? f.vote === true : action.vote, steered: false });
         }
         // spot 之前這一次要不過：AI 投的過了 → 隊外白球改黑球（騎士最後才改），改到不過為止。
-        if (sc && scenarioMustReject(sc, room.currentRound, attemptNow())) {
+        if (steer && scenarioMustReject(steer, room.currentRound, attemptNow())) {
           const free = cast.filter((c) => !c.forced && c.vote && !room.questTeam.includes(c.pid));
           let yes = cast.filter((c) => c.vote).length;
           for (const c of [...free.filter((x) => x.pid !== knightId), ...free.filter((x) => x.pid === knightId)]) {
@@ -403,7 +408,7 @@ export async function playMyKnightSelfGame(args: MyKnightSelfGameArgs): Promise<
         const preTeam = [...room.questTeam];
         let fails = 0;
         // spot 之前指定的任務結果：要藍 → 壞人的失敗改成功；要紅 → 前面沒人出失敗的話，隊上最後一個壞人出失敗。
-        const need = sc ? scenarioQuest(sc, preRound) : null;
+        const need = steer ? scenarioQuest(steer, preRound) : null;
         const lastEvil = need === 'fail' ? [...team].reverse().find(isEvil) : undefined;
         for (const pid of team) {
           const agent = agents.get(pid)!;
