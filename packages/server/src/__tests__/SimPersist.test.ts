@@ -866,3 +866,99 @@ describe('同一個 repo 的寫入排隊（帳號庫的註冊跟機器人的狀�
     expect(log).toEqual(['sim PUT 開始', 'sim PUT 結束', '註冊 PUT']);
   });
 });
+
+// #532 加的保護（#573 拿掉自動公布時一起被退掉，#574 第 1 點補回來）：別台寫的檔併不進來的時候，這台不可以把它蓋掉。
+// 部署交接時新舊兩台同時活著；舊的那台（或下一版）寫了一份這台讀不懂的檔，這台之後的寫入不能拿著新的版本號把它蓋掉。
+describe('別台寫的檔併不進來：不蓋掉它', () => {
+  const UNREADABLE = `${JSON.stringify({ version: 999, sessions: [], note: 'other instance' })}\n`;
+
+  it('回頭再讀讀到一份併不進來的檔：之後每一次寫都不蓋掉它；換成讀得懂的才寫得進去', async () => {
+    const repo = seeded();
+    const s = await restart(repo);
+    const mine = repo.text;
+    // 另一台寫了一份這台讀不懂的檔（格式版本不同）：讀得到，但併不進來。
+    repo.text = UNREADABLE;
+    repo.sha += 1;
+    await s.persist.catchUp();
+    // 同一份再讀一次（版本沒變）也一樣。
+    await s.persist.catchUp();
+    // 這台有東西要存：寫之前先重讀、再併一次，併不進來就不寫——那一份原封不動（之前會被這台蓋掉）。
+    await say(s, '/模擬 忠臣 4', D('A'));
+    for (let i = 0; i < 3; i++) {
+      await s.persist.flush();
+      expect(repo.text).toBe(UNREADABLE);
+    }
+    expect(s.persist.status()).toMatchObject({ writes: 0, pending: true });
+    expect(s.persist.status().writeFailures).toBeGreaterThan(0);
+    // 那一份換成讀得懂的（另一台改回來）：併進來了，才寫得進去。
+    repo.text = mine;
+    repo.sha += 1;
+    await s.persist.flush();
+    expect(repo.file().sessions).toHaveLength(1);
+    expect(s.persist.status()).toMatchObject({ writes: 1, pending: false });
+  });
+
+  it('沒併進來的時候檔案改回這台併過的那一版（同一個版本號）：再併一次，之後照常寫', async () => {
+    const repo = seeded();
+    const s = await restart(repo);
+    const mine = repo.text;
+    const mySha = repo.sha;
+    repo.text = UNREADABLE;
+    repo.sha += 1;
+    await s.persist.catchUp();
+    repo.text = mine;
+    repo.sha = mySha;
+    await s.persist.catchUp();
+    await say(s, '/模擬 忠臣 4', D('A'));
+    await s.persist.flush();
+    expect(repo.file().sessions).toHaveLength(1);
+    expect(s.persist.status()).toMatchObject({ writes: 1, pending: false });
+  });
+
+  it('寫入衝突、重讀到的那一份併不進來：只存一次，那一份還在，之後的寫也不蓋掉它；檔案不見了才寫', async () => {
+    const repo = seeded();
+    const s = await restart(repo);
+    await say(s, '/模擬 忠臣 4', D('A'));
+    repo.text = UNREADABLE;
+    repo.sha += 1;
+    const realSave = repo.save.bind(repo);
+    let saves = 0;
+    repo.save = async (text, version) => { saves += 1; return realSave(text, version); };
+    await s.persist.flush();
+    // 存一次 → 衝突 → 重讀到的那一份併不進來 → 不再寫（之前第二次會拿著新的版本號把它蓋掉）。
+    expect(saves).toBe(1);
+    expect(repo.text).toBe(UNREADABLE);
+    expect(s.persist.status()).toMatchObject({ conflicts: 1, writeFailures: 1, pending: true, writes: 0 });
+    // 之後每一次寫都先重讀、併不進來就不存。
+    await s.persist.flush();
+    expect(saves).toBe(1);
+    expect(repo.text).toBe(UNREADABLE);
+    // 檔案不見了（沒有東西要併）：可以寫了。
+    repo.text = null;
+    await s.persist.flush();
+    expect(repo.file().sessions).toHaveLength(1);
+  });
+
+  it('合併本身出錯：不把檔案的版本當成自己的、不蓋掉；之後併成功才寫', async () => {
+    const repo = seeded();
+    const s = await restart(repo);
+    await say(s, '/模擬 忠臣 4', D('A'));
+    const other = repo.text;
+    const store = storeOf(s);
+    const realReplace = store.replace.bind(store);
+    let broken = true;
+    store.replace = ((snap: Parameters<typeof realReplace>[0]): void => {
+      if (broken) throw new Error('merge broke');
+      realReplace(snap);
+    }) as typeof store.replace;
+    // 別台寫過（版本變了）；這台讀到了，但併的時候出錯。
+    repo.sha += 1;
+    await s.persist.catchUp();
+    await s.persist.flush();
+    expect(repo.text).toBe(other);
+    expect(s.persist.status()).toMatchObject({ writes: 0, pending: true });
+    broken = false;
+    await s.persist.flush();
+    expect(repo.file().sessions).toHaveLength(1);
+  });
+});

@@ -429,6 +429,13 @@ export class SimPersistence {
   /** 連續寫失敗幾次（失敗越多次隔越久再試，最久約 5 分鐘）。 */
   private failStreak = 0;
   private stopped = false;
+  /**
+   * 讀到一份被別台改過的檔案、但沒併進來（格式版本不同、合併出錯）；之後併成功（或檔案不見了）才清掉。
+   * 這段時間 `version` 停在最後一次併成功的那一版（不跟著檔案走），而且這台不寫檔——不然下一次寫入會拿著檔案的新版本
+   * 把別台寫的那一份蓋掉（部署交接時新舊兩台同時活著）。#532 加的，#573 拿掉自動公布時一起被退掉，這裡補回來。
+   * 例外只有開機那一次讀檔（doRestore）：格式版本不同照舊從空的開始、寫一份這一版的（不然換格式版本之後永遠寫不進去）。
+   */
+  private unmerged = false;
   private readonly counts = { restoredSessions: 0, droppedSessions: 0, writes: 0, writeFailures: 0, conflicts: 0 };
 
   constructor(private readonly opts: SimPersistenceOptions) {
@@ -554,10 +561,19 @@ export class SimPersistence {
       if (!backend || this.stopped || this.outcome === null) return;
       try {
         const got = await backend.load();
-        if (!got || got.version === this.version) return;
-        this.version = got.version;
+        if (!got) {
+          // 沒有檔案：沒有東西要併（之前沒併進來的那一份也不在了）。
+          this.unmerged = false;
+          return;
+        }
+        // 檔案就是手上併成功過的這一版 → 不用做。還有沒併進來的（unmerged）→ 往下照樣併一次（併過的再併一次結果一樣）。
+        if (got.version === this.version && !this.unmerged) return;
+        // 檔案被改過：要真的併進來才換 `version`；併不進來（格式版本不同；合併丟錯走下面的 catch）→ 停在 unmerged、不寫檔。
+        this.unmerged = true;
         const adopted = this.adopt(got.json, false);
         if (!adopted) return;
+        this.version = got.version;
+        this.unmerged = false;
         this.outcome = 'restored';
         if (adopted === 'ahead') this.touch(true);
       } catch {
@@ -602,6 +618,8 @@ export class SimPersistence {
     let failure = '';
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
+        // 手上還有一份沒併進來的別台存檔：先重讀、併進來才寫；併不進來就不寫（絕不拿這台的舊內容蓋掉它）。
+        if (this.unmerged && !(await this.mergeRemote(backend))) { failure = 'unmerged'; break; }
         const res = await backend.save(snapshotToFileText(store.snapshot(), this.now(), this.maxBytes), this.version);
         if (res.ok) {
           this.version = res.version;
@@ -610,12 +628,10 @@ export class SimPersistence {
           return;
         }
         if (!res.conflict) { failure = 'rejected'; break; }
-        // 檔案被別人改過（另一台伺服器）：重讀、合併、再寫。
+        // 檔案被別人改過（另一台伺服器）：重讀、合併、再寫。併不進來 → 不再寫（`version` 沒換，之後的寫入照樣先重讀）。
         this.counts.conflicts += 1;
         failure = 'conflict';
-        const fresh = await backend.load();
-        this.version = fresh ? fresh.version : null;
-        if (fresh && this.adopt(fresh.json, false)) this.outcome = 'restored';
+        if (!(await this.mergeRemote(backend))) { failure = 'unmerged'; break; }
       } catch (err) {
         failure = err instanceof Error ? err.message.slice(0, 80) : typeof err;
         break;
@@ -627,6 +643,27 @@ export class SimPersistence {
     // 之後再試（25 秒起，連續失敗就隔久一點）。
     this.dirty = true;
     this.wanted = true;
+  }
+
+  /**
+   * 寫入之前（衝突、或手上還有沒併進來的）：重讀檔案、併進 store。true = 沒有還沒併進來的東西了，`version` 換成檔案現在的版本
+   * （檔案不見了 → null），可以寫；false = 併不進來（格式版本不同）：記成 unmerged，`version` 不動，不能寫。
+   * 讀不到、合併丟錯 → 丟錯（合併丟錯時 unmerged 已經記下，`version` 一樣不動）。
+   */
+  private async mergeRemote(backend: SimStateBackend): Promise<boolean> {
+    const fresh = await backend.load();
+    if (!fresh) {
+      // 檔案不見了：沒有東西要併。
+      this.version = null;
+      this.unmerged = false;
+      return true;
+    }
+    this.unmerged = true;
+    if (!this.adopt(fresh.json, false)) return false;
+    this.version = fresh.version;
+    this.unmerged = false;
+    this.outcome = 'restored';
+    return true;
   }
 
   /** 關機：把還沒寫的寫完（正在寫的等它寫完）。從不丟錯。 */
