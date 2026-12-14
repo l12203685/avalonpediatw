@@ -629,7 +629,7 @@ describe('排程：整台一次一批、看完門檻、記憶體、放慢', () =
     await myKnightSelfIdle();
     const st2 = await myKnightSelfStatus('uid-bob', skip.deps);
     expect(st2.games.map((g) => g.myKnight!.index).sort((a, b) => a - b)).toEqual([1, 2, 4, 5, 6, 7, 8, 9, 10]);
-    expect(st2.lastNote).toBeUndefined();
+    expect(st2.lastNote).toBe('skipped');
   });
 
   it('heap 門檻：自己的沒設、空的、寫錯都用 SELFPLAY_MAX_HEAP_PCT；都讀不懂才是 70', () => {

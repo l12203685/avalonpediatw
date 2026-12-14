@@ -189,4 +189,31 @@ describe('一批 10 局 = 2 個角色 × 5 個 spot', () => {
     expect(bl[first.d - 1].vote).toBe(!first.vote);
     expect(bl.filter((x) => x.seat === branch.humanSeat).every((x) => x.e !== undefined)).toBe(true);
   }, 300_000);
+
+  it('舊的局（帶局面時被帶掉、沒記的騎士步）照樣重播：動作照紀錄、那一步不記，之後的步驟編號對得上', async () => {
+    const root = await play('s15', 'percival', 'scen|legacy', 'MYKNIGHT-L1');
+    const full = root.myKnight!.actionLog;
+    const mine = full.filter((x) => x.seat === root.humanSeat && x.e !== undefined);
+    const gone = mine[0];
+    const fork = mine[2];
+    // 舊的局：那一步在完整動作紀錄裡沒有 `e`、騎士步驟裡沒有那一筆。
+    const log = full.map((x) => (x.d === gone.d ? { d: x.d, seat: x.seat, kind: x.kind, team: x.team, vote: x.vote, card: x.card, target: x.target, claim: x.claim } : x));
+    const parentEntries = root.entries.filter((e) => e.id !== gone.e);
+    const action = { kind: fork.kind, team: fork.team, vote: fork.vote, card: fork.card, target: fork.target, claim: fork.claim };
+    const branch = await playMyKnightSelfGame({
+      ...baseArgs(root.myKnight!.seed, 'MYKNIGHT-L1-B1'),
+      scenario: root.myKnight!.scenario,
+      knightSeat: root.myKnight!.knightSeat,
+      script: { log, parentEntries, fork: { d: fork.d, action, note: '一樣' } },
+    });
+    const bl = branch.myKnight!.actionLog;
+    const strip = (xs: typeof full): unknown[] => xs.map(({ e: _x, ...rest }) => JSON.parse(JSON.stringify(rest)));
+    expect(strip(bl)).toEqual(strip(full));
+    expect(bl[gone.d - 1].e).toBeUndefined();
+    expect(bl.filter((x) => x.e !== undefined).map((x) => x.e)).toEqual(branch.entries.map((e) => e.id));
+    // 分歧點之前的步驟沿用父線的文字（少了沒記的那一步）。
+    const dOf = (xs: typeof full, id: number): number => xs.find((x) => x.e === id)!.d;
+    expect(branch.entries.filter((e) => dOf(bl, e.id) < fork.d).map((e) => e.reason))
+      .toEqual(parentEntries.filter((e) => dOf(full, e.id) < fork.d).map((e) => e.reason));
+  }, 300_000);
 });

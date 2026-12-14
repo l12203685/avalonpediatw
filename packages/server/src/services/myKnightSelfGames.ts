@@ -198,7 +198,7 @@ interface Running {
 const queue: Job[] = [];
 let current: Running | null = null;
 /** 上一批怎麼結束的（只在記憶體；只放代碼）。 */
-const lastNote = new Map<string, 'memory' | 'error' | 'unavailable'>();
+const lastNote = new Map<string, 'memory' | 'error' | 'unavailable' | 'skipped'>();
 /** 分支沒打成的原因（局號 → 代碼；只在記憶體）。 */
 const branchNote = new Map<string, 'invalid' | 'memory' | 'error' | 'limit'>();
 /** 背景工作上一次沒做成的原因（`uid|key` → 代碼；只在記憶體）。 */
@@ -334,7 +334,7 @@ export interface MyKnightSelfStatus {
   /** 排隊中或正在打的分支數（打完才能叫下一批）。 */
   branchesRunning?: number;
   canStart: boolean;
-  lastNote?: 'memory' | 'error' | 'unavailable';
+  lastNote?: 'memory' | 'error' | 'unavailable' | 'skipped';
   /** 保留著的局（新的在前）。 */
   games: PracticeGameSummary[];
 }
@@ -563,6 +563,7 @@ async function runBatch(job: BatchJob, run: Running): Promise<void> {
   // 10 局 = 2 個角色 × 5 個 spot（practice/myKnightFocus.ts），照 S1～S5、先忠臣再派西排。
   // 每一局是自然打出 spot 的局：對不上就換種子重打（practice/myKnightSelfPlay.ts findMyKnightScenarioGame），每打一局之前都看記憶體。
   const plan = myKnightBatchPlan();
+  let skipped = 0;
   for (let i = 1; i <= MY_KNIGHT_BATCH_SIZE; i++) {
     if (!(await waitMemory())) {
       lastNote.set(job.uid, 'memory');
@@ -593,9 +594,10 @@ async function runBatch(job: BatchJob, run: Running): Promise<void> {
         console.warn('[my-knight-self] batch stopped: memory stayed high');
         return;
       }
-      // 自然打＋備案都找不到這個 spot（極少）：這一局跳過，接著打下一局（門檻只算存下來的局）。
+      // 自然打＋備案都找不到這個 spot（極少）：這一局跳過，接著打下一局（門檻只算存下來的局）；打完告訴玩家少了局（`skipped`）。
       if (err instanceof MyKnightScenarioNotFound) {
         console.warn(`[my-knight-self] game ${i} skipped: ${err.message}`);
+        skipped++;
         run.done = i;
         continue;
       }
@@ -607,6 +609,7 @@ async function runBatch(job: BatchJob, run: Running): Promise<void> {
     run.done = i;
     if (i < MY_KNIGHT_BATCH_SIZE) await sleep(activity() > 0 ? MY_KNIGHT_BUSY_GAP_MS : MY_KNIGHT_GAP_MS);
   }
+  if (skipped > 0) lastNote.set(job.uid, 'skipped');
 }
 
 /** 打一個分支：同一個種子重播到分歧點、換成玩家的動作、接著打完，存進那一局的 `branches`。 */
