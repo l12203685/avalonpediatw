@@ -388,13 +388,13 @@ describe('白話理由：派西讀的是公開紀錄和它看到的拇指（#600
 
   it('紅方兩勝的第 4 局在隊上先看尾家：尾家可信 → 內黑防守；尾家很可能是紅 → 不內黑（wiki-207 一、投票）', () => {
     const tail = vote(mpOn({}), 'good Bayesian vote criteria (mpTail)', false);
-    expect(tail).toContain('尾家強制局的隊長');
+    expect(tail).toContain('尾家強制局的隊長照公開紀錄是可以信任的好人');
     expect(tail).toContain('內黑防守');
     expect(tail).toContain('公開紀錄');
     expect(tail).not.toMatch(PROB_WORDS);
     expect(vote(mpOn({ myRole: 'percival', knownWizards: ['s5', 's7'] }), 'good Bayesian vote criteria (mpTail)', false)).toContain('公開紀錄和它看到的拇指');
     const red = vote(mpOn({}), 'good Bayesian vote criteria (mpTailRed)', true);
-    expect(red).toContain('尾家強制局的隊長很可能是紅方');
+    expect(red).toContain('尾家強制局的隊長可疑');
     expect(red).toContain('所以贊成');
     expect(red).not.toMatch(PROB_WORDS);
   });

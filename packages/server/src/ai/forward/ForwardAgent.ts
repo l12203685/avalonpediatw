@@ -82,7 +82,6 @@ import { worldLineReadout75 } from '../Round75';
 import { ai01TwoRedR3White, ai02SplitR1AnchorTeam, ai03ClarifySplitTeam, ai04TwoBlueR3Team, ai04TwoBlueR3Vote } from '../Issue238Exp';
 import { loyalR2ReuseTeam, merlinR2PublicTeam } from '../BlueRound30';
 import { bayesVoteCriteria, r1SpreadTeam } from '../BlueRound33';
-import { tailLeaderOf } from '../GoodVoteAlt';
 import { loyalFlowPickTeam } from '../BlueRound34';
 import { loyalR2ViewTeam, loyalSetPickTeam, percivalThumbSureTeam } from '../BlueRound37';
 import { bayesOptionsOf, bayesTeamClean } from '../belief/BayesBelief';
@@ -334,14 +333,12 @@ export function inferRedsFromTaskFails(
 /** Round 39: the observation with the deciding seat's camp (`seatTeam`); the same object for the same input, so per-observation caches still hit. */
 const SEAT_TEAM_VIEWS = new WeakMap<PlayerObservation, PlayerObservation>();
 /**
- * Merlin on the team re-reads a loyal-view inner black from his own view (round 38 `merlinOnTeamOwn`) when it is the threshold reject
- * ('bad'), or the red-match-point "hand the forced fifth to a trusted tail" reject ('mpTail', R4MatchPointVote.ts) of a tail he sees as red.
+ * Merlin on the team re-reads a loyal-view inner black from his own view (round 38 `merlinOnTeamOwn`: with no red he sees on a two-fail
+ * mission it cannot fail) when it is the threshold reject ('bad') or one of the red-match-point R4 rejects ('mp' = the team looks like two
+ * reds, 'mpTail' = hand the proposal to a later leader the public view trusts; R4MatchPointVote.ts). merlinOnTeamOwnApprove still decides.
  */
-export function merlinOwnViewReject(reason: string | undefined, obs: PlayerObservation): boolean {
-  if (reason === 'bad') return true;
-  if (reason !== 'mpTail') return false;
-  const tail = tailLeaderOf(obs);
-  return tail !== null && obs.knownEvils.includes(tail);
+export function merlinOwnViewReject(reason: string | undefined): boolean {
+  return reason === 'bad' || reason === 'mp' || reason === 'mpTail';
 }
 
 function withSeatTeam(obs: PlayerObservation): PlayerObservation {
@@ -1659,14 +1656,13 @@ export class ForwardAgent implements AvalonAgent {
         // A team the public logic proves must fail keeps its reject; so does one holding a seat his own lake showed red.
         // The trigger is the loyal view's threshold rule saying 'bad'; it does not ask which rule made the loyal pipeline reject, so a reject the
         // loyal view also reached another way (e.g. another holder's red declaration on a member) is overridden too. Kept as measured in the
-        // `mpTail` (R4MatchPointVote.ts, #600): the loyal view inner-blacks to hand the forced fifth to a tail it trusts — Merlin re-reads it
-        // from his own view only when he sees that tail as red (merlinOwnViewReject).
+        // The red-match-point R4 rejects ('mp', 'mpTail'; R4MatchPointVote.ts, #600) are re-read the same way (merlinOwnViewReject).
         // round-38 confirmation: in mode 1 it fires only where two fails are needed (never R5) — with no red he sees on the team at most one red
         // (the one he cannot see) is on it and the mission cannot fail; with one he sees, only when his own P(the unseen red is on it) is low.
         const ownMode = this.baseline.tuning.merlinOnTeamOwn ?? 0;
         if (!vote && onTeam && ownMode > 0 && !merlinVoteFatal(obs, this.baseline.tuning) && goodVoteGate(obs, { ...this.gates, mustFail: false }) === null
           && !(obs.myLakeResults ?? []).some((l) => l.result === 'evil' && team.includes(l.targetId))
-          && merlinOwnViewReject(bayesVoteCriteria(this.baseline.tuning, loyalViewOf(obs))?.reason, obs)) {
+          && merlinOwnViewReject(bayesVoteCriteria(this.baseline.tuning, loyalViewOf(obs))?.reason)) {
           const seenOn = team.filter((id) => obs.knownEvils.includes(id)).length;
           const ownOpts = bayesOptionsOf(this.baseline.tuning);
           const unseen = team.filter((id) => !obs.knownEvils.includes(id));

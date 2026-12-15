@@ -150,7 +150,7 @@ export function bayesVoteCriteria(tuning: Readonly<AgentTuning>, obs: PlayerObse
   }
   if (offTeamR5NoWhite(tuning, obs)) return { vote: false, reason: 'offDefault' };
   // `r4MatchPoint` bit 2（R4MatchPoint.ts；wiki-207 一、派票／投票【邏輯】：第 4 局五人隊只要 1 顆外白）：紅方兩勝的第 4 局，不在隊上讀
-  // P(隊上不到兩個紅)，過 `MP207.outerWhite` 就外白——後面有可以信任的隊長（含自己）派得出明顯更乾淨的隊時不外白（`mpOuterWhite207`）。沒過照下面原本的路（後面的隊長派得出更好的隊才不外白、否則正常票反對），不在這裡直接反對。
+  // P(隊上不到兩個紅)，過 `MP207.outerWhite` 就外白——後面會輪到的自己、或可以信任的尾家派得出明顯更乾淨的隊時不外白（`mpOuterWhite207`）。沒過照下面原本的路（後面的隊長派得出更好的隊才不外白、否則正常票反對），不在這裡直接反對。
   if (r4MatchPointNow(tuning, obs, 2)) {
     const p2 = bayesTeamRedsBelow(obs, team, 2, opts);
     // wiki-207 一、投票【邏輯】第 4 局五人隊只要 1 顆外白：外白只要 P(隊上不到兩個紅) 夠高（R4MatchPointVote.ts `MP207.outerWhite`；原本借用關鍵局 P(乾淨) 的 0.9）。

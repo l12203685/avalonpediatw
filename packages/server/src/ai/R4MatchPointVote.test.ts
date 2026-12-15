@@ -77,12 +77,23 @@ describe('紅方兩勝的第 4 局：在隊上先看尾家（wiki-207 一、投�
     expect(mpOnTeamVote207(o, o.proposedTeam, 0.45, OPTS)).toEqual({ vote: false, why: 'suspect' });
   });
 
-  it('梅林在隊上：忠臣視角「交給可信的尾家」的內黑，只有在梅林看得到尾家是紅時才改用自己的視角（審查 #603）', () => {
-    const o = r4mp({ currentLeader: 's2', myRole: 'merlin' });
-    expect(merlinOwnViewReject('mpTail', { ...o, knownEvils: ['s6'] })).toBe(true);
-    expect(merlinOwnViewReject('mpTail', { ...o, knownEvils: ['s5'] })).toBe(false);
-    expect(merlinOwnViewReject('bad', o)).toBe(true);
-    expect(merlinOwnViewReject('mp', { ...o, knownEvils: ['s6'] })).toBe(false);
+  it('梅林在隊上：忠臣視角紅方兩勝第 4 局的內黑（mp、mpTail）也改用自己的視角重讀（看不到紅的兩張失敗任務不會失敗；審查 #603）', () => {
+    expect(merlinOwnViewReject('bad')).toBe(true);
+    expect(merlinOwnViewReject('mp')).toBe(true);
+    expect(merlinOwnViewReject('mpTail')).toBe(true);
+    expect(merlinOwnViewReject('provFail')).toBe(false);
+    expect(merlinOwnViewReject(undefined)).toBe(false);
+  });
+
+  it('尾家可疑（紅的機率在 tailTrust 和 0.5 之間）、他派的隊不比這隊乾淨、前面沒有可信的隊長 → 不內黑（〈黑白球投票〉異常票 4）', () => {
+    // 4-4、10家當隊長：下一個就是尾家 1家（坐過第 3 局失敗的隊）。
+    const o = r4mp({ currentLeader: 's10', failCount: 3 });
+    const t = mpTailRead207(o, 5, OPTS)!;
+    expect(t.tail).toBe('s1');
+    expect(t.tailRed).toBeGreaterThan(MP207.tailTrust);
+    expect(t.tailRed).toBeLessThan(0.5);
+    expect(t.tailSafe).toBeLessThan(1 - 0.42);
+    expect(mpOnTeamVote207(o, o.proposedTeam, 0.42, OPTS)).toEqual({ vote: true, why: 'tailRed' });
   });
 
   it('強制局（沒有尾家）不適用', () => {
@@ -93,7 +104,9 @@ describe('紅方兩勝的第 4 局：在隊上先看尾家（wiki-207 一、投�
     const team = ['s4', 's3', 's1', 's10', 's9'];
     // 9家當隊長：往後數 4 位是 3家（自己）。舊的位元 2 只看 P(兩紅同車) ≥ 0.7，這裡會贊成。
     expect(bayesVoteCriteria(DEFAULT_AGENT_TUNING, r4mp({ currentLeader: 's9', proposedTeam: team }))).toEqual({ vote: false, reason: 'mpTail' });
-    // 2家當隊長：尾家是 6家（很可能是紅）。否決只會把局面推給他。
+    // 4-4、5家當隊長：下一個就是尾家 6家（很可能是紅），前面沒有別人。否決只會把局面推給他 → 贊成。
+    expect(bayesVoteCriteria(DEFAULT_AGENT_TUNING, r4mp({ currentLeader: 's5', failCount: 3, proposedTeam: team }))).toEqual({ vote: true, reason: 'mp' });
+    // 4-1、2家當隊長：尾家一樣是 6家；這隊看起來不到兩紅，贊成（只看尾家）。
     expect(bayesVoteCriteria(DEFAULT_AGENT_TUNING, r4mp({ currentLeader: 's2', proposedTeam: team }))).toEqual({ vote: true, reason: 'mp' });
   });
 
@@ -110,20 +123,21 @@ describe('紅方兩勝的第 4 局：在隊上先看尾家（wiki-207 一、投�
     }
   });
 
-  it('不在隊上、自己是尾家而且派得出明顯更乾淨的隊 → 不外白（wiki-207：後面的隊長可信時把任務留給他）；尾家是紅 → 外白', () => {
-    // 3家驗過 2、10、8 是好人；隊長 9家，3家是尾家，派 9 10 8 2 7（3家不在隊上）。
-    const lk = [{ round: 2, targetId: 's2', result: 'good' as const }, { round: 3, targetId: 's10', result: 'good' as const }, { round: 3, targetId: 's8', result: 'good' as const }];
-    const team = ['s9', 's10', 's8', 's2', 's7'];
-    const o = r4mp({ currentLeader: 's9', proposedTeam: team, myLakeResults: lk });
-    const p2 = bayesTeamRedsBelow(o, team, 2, OPTS)!;
-    expect(p2).toBeGreaterThanOrEqual(MP207.outerWhite);
-    expect(mpTrustedAheadSafe207(o, 5, OPTS)).toBeGreaterThanOrEqual(p2 + MP207.tailMargin);
-    expect(mpOuterWhite207(o, team, p2, OPTS)).toBe(false);
-    expect(bayesVoteCriteria(DEFAULT_AGENT_TUNING, o)).not.toEqual({ vote: true, reason: 'mp' });
-    // 4-4（下一個就是尾家 6家，很可能是紅）：同一隊外白。
-    const r = r4mp({ currentLeader: 's5', failCount: 3, proposedTeam: team, myLakeResults: lk });
-    expect(mpOuterWhite207(r, team, bayesTeamRedsBelow(r, team, 2, OPTS)!, OPTS)).toBe(true);
-    expect(bayesVoteCriteria(DEFAULT_AGENT_TUNING, r)).toEqual({ vote: true, reason: 'mp' });
+  it('不在隊上、自己是尾家：自己派得出明顯更乾淨的隊 → 不外白；沒有 → 過門檻就外白（wiki-207：後面的隊長可信時把任務留給他）', () => {
+    // 隊長 9家：3家是尾家。3家自己派得出的最好的隊 P(不到兩個紅) = ahead。
+    const o = r4mp({ currentLeader: 's9', proposedTeam: ['s9', 's10', 's8', 's2', 's7'] });
+    const ahead = mpTrustedAheadSafe207(o, 5, OPTS);
+    expect(ahead).toBeGreaterThan(0.5);
+    expect(mpOuterWhite207(o, o.proposedTeam, MP207.outerWhite - 0.01, OPTS)).toBe(false);
+    // 自己派的比這隊高 tailMargin 以上：不外白。
+    if (ahead - MP207.tailMargin - 0.01 >= MP207.outerWhite) expect(mpOuterWhite207(o, o.proposedTeam, ahead - MP207.tailMargin - 0.01, OPTS)).toBe(false);
+    // 這隊不比自己派的差多少：外白。
+    const near = Math.max(MP207.outerWhite, ahead - 0.01);
+    expect(mpOuterWhite207(o, o.proposedTeam, near, OPTS)).toBe(true);
+    // 4-4、下一個就是尾家 6家（很可能是紅），後面沒有可以信任的隊長：過門檻就外白。
+    const r = r4mp({ currentLeader: 's5', failCount: 3, proposedTeam: o.proposedTeam });
+    expect(mpTrustedAheadSafe207(r, 5, OPTS)).toBe(0);
+    expect(mpOuterWhite207(r, r.proposedTeam, MP207.outerWhite, OPTS)).toBe(true);
   });
 
   it('不在隊上：P(隊上不到兩個紅) ≥ MP207.outerWhite 就外白（五人隊只要一顆外白），沒過不在這裡反對', () => {

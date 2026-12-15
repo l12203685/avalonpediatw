@@ -8,14 +8,14 @@
  *
  * 位元 2 原本的在隊上那一格只在 P(隊上 ≥ 2 紅) ≥ 0.7（關鍵局內黑門檻）才內黑，自對局裡投過去的第 4 局 1:2 隊有 26% 帶兩個以上的紅
  * （只開位元 1 時 8%）。這裡在隊上先看尾家（誰當第 5 次強制提議的隊長）再決定：
- * 1. 隊上有嫌疑：P(隊上 ≥ 2 紅) ≥ `MP207.innerBlack` → 內黑。例外（贊成）：尾家很可能是紅（≥ 0.5）、隊上還沒到 `MP207.tailRedCap`、
+ * 1. 隊上有嫌疑：P(隊上 ≥ 2 紅) ≥ `MP207.innerBlack` → 內黑。例外（贊成）：尾家不可信（紅的機率 > `MP207.tailTrust`）、隊上還沒到 `MP207.tailRedCap`、
  *    這隊比尾家派的隊更不會兩紅同車，而且尾家之前沒有可以信任的隊長（自己、或紅的機率 ≤ `MP207.tailTrust`）派得出明顯更乾淨的隊
  *    （否決只會把局面推給一個會派兩紅的尾家）。
  * 2. 尾家可信：尾家（自己，或紅的機率 ≤ `MP207.tailTrust` 的人）派的隊不到兩個紅的機率比這隊高 `MP207.tailMargin` 以上 → 內黑防守
  *    （否決的代價只是多一次提議）。尾家派的隊算「他是藍而且他的隊不到兩個紅」：紅方隊長會放進兩個紅（`leaderTeamSafe`）。
  * 3. 其他 → 贊成（一個紅方讓不了任務失敗）。
  * 不在隊上：P(隊上不到兩個紅) ≥ `MP207.outerWhite` 就外白（五人隊只要一顆外白；原本用關鍵局 0.9 的門檻）；
- *   後面有可以信任的隊長（含自己）派得出明顯更乾淨的隊時不外白（`mpOuterWhite207`）。
+ *   後面會輪到的自己、或可以信任的尾家派得出明顯更乾淨的隊時不外白（`mpOuterWhite207`）。
  */
 import type { PlayerObservation } from './types';
 import { bayesRedShare, bayesWorlds, type BayesOptions } from './belief/BayesBelief';
@@ -76,8 +76,9 @@ function leaderTeamSafe(obs: PlayerObservation, leader: string, k: number, opts:
 }
 
 /**
- * 這一局後面（下一任到尾家）可以信任的隊長——自己、或紅的機率 ≤ `MP207.tailTrust` 的人——會派的隊裡 P(隊上不到兩個紅) 最高的值；沒有就 0。
- * 否決是把提議交給後面的隊長，不只交給尾家（百科〈黑白球投票〉異常票 4：把派票權留給更可靠的隊長）。
+ * 這一局後面（下一任到尾家）可以信任的隊長——後面會輪到的自己、或紅的機率 ≤ `MP207.tailTrust` 的尾家——會派的隊裡 P(隊上不到兩個紅) 最高的值；
+ * 沒有就 0。否決是把提議交給後面的隊長，不只交給尾家（百科〈黑白球投票〉異常票 4：把派票權留給更可靠的隊長）。
+ * 中間的別人不算（只有尾家的提議一定會出任務；連中間 ≤ 0.2 的人也算時，自對局藍方 −0.42pp ±0.49、走到 4-5 21% → 25%，#603 第二輪審查量測）。
  */
 export function mpTrustedAheadSafe207(obs: PlayerObservation, k: number, opts: Readonly<BayesOptions>): number {
   const fc = obs.failCount ?? 0;
@@ -85,7 +86,7 @@ export function mpTrustedAheadSafe207(obs: PlayerObservation, k: number, opts: R
   let best = 0;
   for (let o = 1; o <= 4 - fc; o++) {
     const leader = leaderAhead(obs, o);
-    if (leader === null || (leader !== obs.myPlayerId && (share.get(leader) ?? 0.5) > MP207.tailTrust)) continue;
+    if (leader === null || (leader !== obs.myPlayerId && (o !== 4 - fc || (share.get(leader) ?? 0.5) > MP207.tailTrust))) continue;
     best = Math.max(best, leaderTeamSafe(obs, leader, k, opts));
   }
   return best;
@@ -107,13 +108,16 @@ export function mpOnTeamVote207(obs: PlayerObservation, team: readonly string[],
   if (t === null) return null;
   const safe = 1 - pTwo;
   if (pTwo >= MP207.innerBlack) {
-    // 尾家很可能是紅：否決只會把局面推給他——除非尾家之前有可以信任的隊長（例如自己就是下一任）派得出明顯更乾淨的隊。
+    // 尾家不可信（紅的機率 > `MP207.tailTrust`）、他派的隊又不比這隊乾淨：否決只會把局面推給他（〈黑白球投票〉異常票 4「後面的隊長是壞人或可疑時……
+    // 卻還開黑球，是常見錯誤」）——除非尾家之前有可以信任的隊長（例如自己就是下一任）派得出明顯更乾淨的隊。
     // 隊上已經很可能兩紅同車（≥ `MP207.tailRedCap`，原本位元 2 的內黑門檻）就照樣內黑。
-    if (t.tailRed >= 0.5 && pTwo < MP207.tailRedCap && safe > t.tailSafe && mpTrustedAheadSafe207(obs, team.length, opts) < safe + MP207.tailMargin) {
+    if (t.tailRed > MP207.tailTrust && pTwo < MP207.tailRedCap && safe > t.tailSafe && mpTrustedAheadSafe207(obs, team.length, opts) < safe + MP207.tailMargin) {
       return { vote: true, why: 'tailRed' };
     }
     return { vote: false, why: 'suspect' };
   }
+  // 尾家可以信任（自己、或紅的機率 ≤ `MP207.tailTrust`），他派的隊明顯更不會兩紅同車：內黑防守，把任務留給他（「在兩紅前提下尾派為鐵好 => 內黑防守」）。
+  // 只看尾家：連下一任起後面會輪到的自己也算時，自對局藍方 −0.42pp ±0.49、真人牌譜價值派西 1.44 → 1.27pp（#603 第二輪審查的量測）。
   if (t.tailRed <= MP207.tailTrust && t.tailSafe >= safe + MP207.tailMargin) return { vote: false, why: 'tail' };
   return { vote: true, why: 'clear' };
 }

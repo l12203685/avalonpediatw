@@ -746,7 +746,7 @@ function voteRead(obs: PlayerObservation, team: readonly string[], path: string,
   }
   if (path === 'good Bayesian vote criteria (r4)') return { minReds: 2 };
   // `r4MatchPoint` 位元 2（R4MatchPoint.ts）：紅方兩勝的第 4 局在隊上照 `onTeamRedsRead`（req = 2），不在隊上讀 P(隊上不到兩個紅)。
-  if (/^good Bayesian vote criteria \((mp|mpTail|mpTailRed)\)$/.test(path)) {
+  if (path === 'good Bayesian vote criteria (mp)') {
     if (!team.includes(obs.myPlayerId)) return { minReds: 2 };
     const r = onTeamRedsRead(tuning, obs, team);
     return { minReds: r.minReds, opts: r.opts };
@@ -1081,7 +1081,7 @@ function explainGoodLakeInfo(
   const why = bestInfo.includes(targetId)
     ? `${x} 還沒被任務或湖確認，${readBasis(obs) === '公開紀錄' ? '公開紀錄裡對他的看法最分不出好壞' : '把公開紀錄和它看到的拇指放在一起讀，他最分不出好壞'}，湖完它自己知道他的好壞，全場聽到它的宣告`
     : Math.round(me.pEvil * 100) === Math.round(leastRed * 100)
-      ? `${x} 是${readBasis(obs) === '公開紀錄' ? '公開紀錄裡' : '它把公開紀錄和看到的拇指放在一起讀時'}最像好人、又還沒確認的人`
+      ? `${x} 是${readBasis(obs) === '公開紀錄' ? '公開紀錄裡' : '它把公開紀錄和它看到的拇指放在一起讀時'}最像好人、又還沒確認的人`
       : `${x} 還沒被任務或湖確認，湖完它自己知道他的好壞，全場聽到它的宣告`;
   // 逐隊說（這次真的拿掉人的那幾支、照開著的位元）：自己坐過的兩張失敗隊（位元 1）和其他的（位元 2）。說的是那一隊的其他隊員（推論的對象）。
   const plain = [
