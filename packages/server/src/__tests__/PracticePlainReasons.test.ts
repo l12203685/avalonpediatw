@@ -414,12 +414,14 @@ describe('白話理由：派西讀的是公開紀錄和它看到的拇指（#600
     expect(perc).toContain('照公開紀錄和它看到的拇指還分不出');
   });
 
-  it('湖：派西說「把公開紀錄和它看到的拇指放在一起讀」，不說「公開紀錄裡對他的看法最分不出好壞」', () => {
+  it('湖：「最分不出好壞」比的是公開紀錄（派西也照實說）；「最像好人」派西說它讀了拇指（審查 #603）', () => {
     const o = lake25(PERCIVAL);
     const target = agentFor('s10').pickLakeTarget(o, IDS.filter((id) => id !== 's10'));
     const ex = explainLakeTarget(o, target, IDS.filter((id) => id !== 's10'));
-    expect(ex.plain!.choice).not.toContain('公開紀錄裡');
-    expect(ex.plain!.choice).not.toMatch(/公開紀錄(?!和它看到的拇指)/);
+    const c = ex.plain!.choice;
+    if (c.includes('最分不出好壞')) expect(c).toContain('公開紀錄裡對他的看法最分不出好壞');
+    if (c.includes('最像好人')) expect(c).toContain('它把公開紀錄和它看到的拇指放在一起讀時');
+    expect(c).not.toContain('把公開紀錄和它看到的拇指放在一起讀，他最分不出好壞');
     const loyal = explainLakeTarget(lake25({}), target, IDS.filter((id) => id !== 's10'));
     expect(loyal.plain!.choice).not.toContain('拇指');
   });

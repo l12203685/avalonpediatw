@@ -1079,7 +1079,8 @@ function explainGoodLakeInfo(
   const x = plainSeat(obs, targetId);
   const leastRed = Math.min(...analysis.candidates.map((c) => c.pEvil));
   const why = bestInfo.includes(targetId)
-    ? `${x} 還沒被任務或湖確認，${readBasis(obs) === '公開紀錄' ? '公開紀錄裡對他的看法最分不出好壞' : '把公開紀錄和它看到的拇指放在一起讀，他最分不出好壞'}，湖完它自己知道他的好壞，全場聽到它的宣告`
+    // 「最分不出好壞」比的是公開紀錄的不確定（`analyzeGoodLake` 的 infoGain 用 common worlds，不含自己看得到的），派西也照實說公開紀錄。
+    ? `${x} 還沒被任務或湖確認，公開紀錄裡對他的看法最分不出好壞，湖完它自己知道他的好壞，全場聽到它的宣告`
     : Math.round(me.pEvil * 100) === Math.round(leastRed * 100)
       ? `${x} 是${readBasis(obs) === '公開紀錄' ? '公開紀錄裡' : '它把公開紀錄和它看到的拇指放在一起讀時'}最像好人、又還沒確認的人`
       : `${x} 還沒被任務或湖確認，湖完它自己知道他的好壞，全場聽到它的宣告`;

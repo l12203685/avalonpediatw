@@ -78,11 +78,13 @@ describe('紅方兩勝的第 4 局：在隊上先看尾家（wiki-207 一、投�
   });
 
   it('梅林在隊上：忠臣視角紅方兩勝第 4 局的內黑（mp、mpTail）也改用自己的視角重讀（看不到紅的兩張失敗任務不會失敗；審查 #603）', () => {
-    expect(merlinOwnViewReject('bad')).toBe(true);
-    expect(merlinOwnViewReject('mp')).toBe(true);
-    expect(merlinOwnViewReject('mpTail')).toBe(true);
-    expect(merlinOwnViewReject('provFail')).toBe(false);
-    expect(merlinOwnViewReject(undefined)).toBe(false);
+    expect(merlinOwnViewReject({ vote: false, reason: 'bad' })).toBe(true);
+    expect(merlinOwnViewReject({ vote: false, reason: 'mp' })).toBe(true);
+    expect(merlinOwnViewReject({ vote: false, reason: 'mpTail' })).toBe(true);
+    // 'mp' 也是忠臣視角贊成的標籤：贊成被別的關卡擋下時不算內黑（審查 #603）。
+    expect(merlinOwnViewReject({ vote: true, reason: 'mp' })).toBe(false);
+    expect(merlinOwnViewReject({ vote: false, reason: 'provFail' })).toBe(false);
+    expect(merlinOwnViewReject(null)).toBe(false);
   });
 
   it('尾家可疑（紅的機率在 tailTrust 和 0.5 之間）、他派的隊不比這隊乾淨、前面沒有可信的隊長 → 不內黑（〈黑白球投票〉異常票 4）', () => {

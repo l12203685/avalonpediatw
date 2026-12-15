@@ -20,7 +20,7 @@ import type { AgentTuning } from './AgentTuning';
 import { isForcedVoteRecord } from './belief/BeliefOptions';
 import { failCards, missionFailed } from './missionFacts';
 import { r4MatchPointCell, r4MatchPointNow } from './R4MatchPoint';
-import { tailLeaderOf } from './GoodVoteAlt';
+import { leaderAhead, tailLeaderOf } from './GoodVoteAlt';
 
 /** 一步決策的白話理由（三段都是完整的句子）。 */
 export interface PlainReason {
@@ -415,12 +415,19 @@ function matchPointVoteTxt(obs: PlayerObservation, approve: boolean, outerWhite 
     : `${MATCH_POINT_HEAD}；這隊看不出有兩個紅方同車，一個紅方讓不了任務失敗，所以贊成`;
 }
 
-/** 紅方兩勝的第 4 局在隊上先看尾家（R4MatchPointVote.ts；wiki-207 一、投票「在兩紅前提下尾派為鐵好 => 內黑防守」「外白洗尾」）。 */
-/** `mpTail`（R4MatchPointVote.ts）：否決把任務留給可以信任的尾家（自己、或照讀法可以信任的好人）。 */
+/**
+ * 紅方兩勝的第 4 局在隊上先看尾家（R4MatchPointVote.ts；wiki-207 一、投票「在兩紅前提下尾派為鐵好 => 內黑防守」「外白洗尾」）。
+ * `mpTail`：否決把任務留給可以信任的尾家（自己、或照讀法可以信任的好人）。
+ */
 const MP_TAIL = (obs: PlayerObservation): string => (tailLeaderOf(obs) === obs.myPlayerId
   ? `${MATCH_POINT_HEAD}；尾家強制局的隊長就是它自己，它派得出比這隊更不可能有兩個紅方同車的隊：否決只是多一次提議，所以在隊上內黑防守`
   : `${MATCH_POINT_HEAD}；尾家強制局的隊長照${readBasis(obs)}是可以信任的好人，他派的隊比這隊更不可能有兩個紅方同車：否決只是多一次提議，所以在隊上內黑防守`);
-const MP_TAIL_RED = (obs: PlayerObservation): string => `${MATCH_POINT_HEAD}；這隊有嫌疑，但尾家強制局的隊長可疑，他派的隊不會比這隊更不可能有兩個紅方同車${(obs.failCount ?? 0) >= 3 ? '' : '，前面也沒有更可靠的隊長'}：否決只會把局面推給尾家，所以贊成`;
+/** `mpTailRed`：只說檢查過的——尾家前面會輪到自己時，自己也派不出明顯更乾淨的隊（中間的別人不比）。 */
+const MP_TAIL_RED = (obs: PlayerObservation): string => {
+  const fc = obs.failCount ?? 0;
+  const selfAhead = Array.from({ length: Math.max(0, 3 - fc) }, (_, i) => leaderAhead(obs, i + 1)).includes(obs.myPlayerId);
+  return `${MATCH_POINT_HEAD}；這隊有嫌疑，但尾家強制局的隊長可疑，他派的隊不會比這隊更不可能有兩個紅方同車${selfAhead ? '，它自己在尾家之前當隊長也派不出明顯更乾淨的隊' : ''}：否決只會把局面推給尾家，所以贊成`;
+};
 
 /** 紅方兩勝的第 4 局（`r4MatchPoint` 位元 2）：隊外要一定有兩個紅才直接反對（BlueRound33）。 */
 const PROV_RED_MP = `${MATCH_POINT_HEAD}；照公開紀錄可以推出這隊一定有兩個紅方，它又不在隊上，所以反對`;
