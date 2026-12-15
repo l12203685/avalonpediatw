@@ -104,10 +104,12 @@ export const PERCIVAL_FLOW_ROBUST_TOL = 0.15;
 /** C7 的說明：一隊在一格的乾淨至少這樣 = 「這種讀法下還可能乾淨」；低於 `PERCIVAL_FLOW_ROBUST_NONE` = 「這種讀法下一定失敗」（白話不寫數字）。 */
 export const PERCIVAL_FLOW_ROBUST_SOME = 0.2;
 export const PERCIVAL_FLOW_ROBUST_NONE = 0.05;
+/** C7：容錯（最壞的子假設裡的乾淨）至少要多這麼多才換隊——用分數換一點點容錯不划算（Antigravity 審查）。 */
+export const PERCIVAL_FLOW_ROBUST_GAIN = 0.05;
 
 /**
  * C7：分數在 chosen 的 `PERCIVAL_FLOW_ROBUST_TOL` 以內、挑隊路線相同、不多派姆指（同一種隊，或換成兩根都不派）的隊裡，
- * 選 `robust`（選定的世界裡每個有份量的子假設各自的乾淨，取最小的那個）最大的那隊；沒有比 chosen 大的就回傳 chosen。一樣大照 `better`。
+ * 選 `robust`（選定的世界裡每個有份量的子假設各自的乾淨，取最小的那個）最大的那隊；沒有比 chosen 多 `PERCIVAL_FLOW_ROBUST_GAIN` 以上的就回傳 chosen。一樣大照 `better`。
  */
 export function percivalRobustBreak<T extends Pick<PercivalScored, 'team' | 'kind' | 'score' | 'fromCommon'>>(
   chosen: T,
@@ -123,7 +125,8 @@ export function percivalRobustBreak<T extends Pick<PercivalScored, 'team' | 'kin
     if (s === chosen || s.fromCommon !== chosen.fromCommon || !(s.kind === chosen.kind || s.kind === 'smooth')) continue;
     if (!(s.score >= chosen.score * (1 - PERCIVAL_FLOW_ROBUST_TOL))) continue;
     const r = robust(s.team);
-    if (r > pr + 1e-9 || (Math.abs(r - pr) <= 1e-9 && r > r0 + 1e-9 && better(s, pick))) { pick = s; pr = r; }
+    if (r < r0 + PERCIVAL_FLOW_ROBUST_GAIN - 1e-9) continue;
+    if (r > pr + 1e-9 || (Math.abs(r - pr) <= 1e-9 && pick !== chosen && better(s, pick))) { pick = s; pr = r; }
   }
   return pick;
 }
@@ -449,11 +452,12 @@ export function percivalAvoidDisputed<T extends Pick<PercivalScored, 'team' | 'k
   pool: readonly T[],
   disputed: readonly string[],
   better: (a: T, b: T) => boolean,
+  keep: (s: T) => boolean = () => true,
 ): T {
   if (disputed.length === 0 || !(chosen.score > 0)) return chosen;
   const nDis = (s: T): number => s.team.filter((id) => disputed.includes(id)).length;
   const near = pool.filter((s) => s.fromCommon === chosen.fromCommon && (s.kind === chosen.kind || s.kind === 'smooth')
-    && s.score >= chosen.score * (1 - PERCIVAL_FLOW_DISPUTE_TOL));
+    && s.score >= chosen.score * (1 - PERCIVAL_FLOW_DISPUTE_TOL) && (s === chosen || keep(s)));
   const alt = near.reduce((m, s) => (nDis(s) < nDis(m) || (nDis(s) === nDis(m) && nDis(s) < nDis(chosen) && better(s, m)) ? s : m), chosen);
   return nDis(alt) < nDis(chosen) ? alt : chosen;
 }
@@ -750,7 +754,9 @@ export function percivalFlowPick(
         const took = q.team.filter((id) => team.includes(id) && id !== me);
         // 我自己知道自己是好人（自己的私有資訊）：留下的人不算我。
         const left = q.team.filter((id) => !team.includes(id) && id !== me);
-        if (took.length > 0 && left.length <= f && pubView.allGood(took) < PERCIVAL_FLOW_BITE_MIN) bites.push({ mission: [...q.team], took, left });
+        // 鐵咬 = 留下的人剛好放得下所有失敗（left = f）。留下的更少 = 這隊一定帶到紅，不是咬人（一張失敗就失敗的局交給下面的 floor）；
+        // 要兩張失敗才失敗的局（need ≥ 2）帶一個可能的紅也還過得了，不算鐵咬（也交給 floor：只看公開資訊這隊乾不乾淨）。
+        if (need === 1 && took.length > 0 && left.length > 0 && left.length === f && pubView.allGood(took) < PERCIVAL_FLOW_BITE_MIN) bites.push({ mission: [...q.team], took, left });
       }
       const floor = pubMax > 0 && pubView.clean(team) < PERCIVAL_FLOW_PUBLIC_FLOOR * pubMax;
       return bites.length > 0 || floor ? { team: [...team], bites, floor } : null;
@@ -789,7 +795,7 @@ export function percivalFlowPick(
   // 「派 A 拇指＝『信 A 梅 B 娜』的最佳組合……不派 A、B：『信 A 梅 B 娜』的最佳組合；『信 B 梅 A 娜』的最佳組合」。
   // 〈思考原理與大局觀〉（wiki-26）〈一致性〉的錯誤範例就是把兩個假設各自推出的人湊成一隊（「B、E 是好人的結論，來自兩個不同的假設」），
   // 「多重假設如果導出正確結果，通常看起來會很像能力者」——第五輪的 1570 正是這樣。
-  // 交集湊得滿一隊時照 2026-12-11 的規則先從交集挑（兩個世界都站得住），只有那個世界裡派姆指的隊贏過交集最好的隊才離開。
+  // 選了世界就不再有「交集」這條路線（交集是兩個世界一起看時才有的東西）：交集的隊和其他隊一樣照那個世界的分數比（Antigravity 審查）。
   let committed: 0 | 1 | null = null;
   let pool: PercivalScored[] = finite;
   const inWorld = (s: PercivalScored, k: 0 | 1): number => {
@@ -801,21 +807,17 @@ export function percivalFlowPick(
   if ((flowBits & PERCIVAL_FLOW_COMMIT) !== 0 && alive[0] && alive[1] && !onlyWin) {
     const topIn = (k: 0 | 1): number => finite.reduce((m, s) => Math.max(m, inWorld(s, k)), 0);
     const forcedCommit = opts.params?.commit;
-    committed = forcedCommit === 0 || forcedCommit === 1
-      ? forcedCommit
-      : weight[0] > weight[1] + PERCIVAL_FLOW_EVEN ? 0 : weight[1] > weight[0] + PERCIVAL_FLOW_EVEN ? 1 : topIn(1) > topIn(0) ? 1 : 0;
+    let pref: 0 | 1 = weight[0] > weight[1] + PERCIVAL_FLOW_EVEN ? 0 : weight[1] > weight[0] + PERCIVAL_FLOW_EVEN ? 1 : topIn(1) > topIn(0) ? 1 : 0;
+    // 比較重的世界裡沒有一隊派得出去（C6 擋光了、或每隊都帶到那個世界的莫甘娜）而另一個世界有：照另一個世界挑。
+    if (!(topIn(pref) > 0) && topIn(pref === 0 ? 1 : 0) > 0) pref = pref === 0 ? 1 : 0;
+    committed = forcedCommit === 0 || forcedCommit === 1 ? forcedCommit : pref;
     const k = committed;
-    pool = finite.map((s) => ({ ...s, score: inWorld(s, k) }));
+    const mor = k === 0 ? B : A;
+    const noMor = finite.filter((s) => !s.team.includes(mor));
+    pool = (noMor.length > 0 ? noMor : finite).map((s) => ({ ...s, score: inWorld(s, k), fromCommon: false }));
     let topC = pool[0];
     for (const s of pool) if (better(s, topC)) topC = s;
     chosen = topC;
-    if (room) {
-      const commons = pool.filter((s) => s.fromCommon);
-      if (commons.length > 0) {
-        const commonC = commons.reduce((m, s) => (better(s, m) ? s : m));
-        if (!pool.some((s) => s.kind !== 'smooth' && better(s, commonC))) chosen = commonC;
-      }
-    }
   }
   // 2026-12-15 拇指世界的一致性讀法（位元 16）：說明用，也決定子假設的格子。
   const lf = bayesOptionsOf(tuning).loyalFlow;
@@ -899,13 +901,18 @@ export function percivalFlowPick(
     const cc = cellClean(team);
     return Math.min(...robustCells.map((j) => cc[j]));
   };
+  // C7、R3、C4 都只在 C1 挑的隊分數的 `PERCIVAL_FLOW_ROBUST_TOL` 以內換（三步加起來也不會離最好的隊太遠；Antigravity 審查）。
+  const s0Score = chosen.score;
+  pool = pool.filter((s) => s === chosen || s.score >= s0Score * (1 - PERCIVAL_FLOW_ROBUST_TOL));
   let robustFor: PercivalScored | null = null;
   if (robustCells.length >= 2) {
     const rb = percivalRobustBreak(chosen, pool, robustOf, better);
     if (rb !== chosen) { robustFor = chosen; chosen = rb; }
   }
   let avoidedFor: PercivalScored | null = null;
-  const avoid = percivalAvoidDisputed(chosen, pool, disputed, better);
+  // R3 不能把 C7 換來的容錯換回去（Antigravity 審查）。
+  const rKeep = robustCells.length >= 2 ? robustOf(chosen.team) : 0;
+  const avoid = percivalAvoidDisputed(chosen, pool, disputed, better, (s) => robustCells.length < 2 || robustOf(s.team) >= rKeep - 1e-9);
   if (avoid !== chosen) { avoidedFor = chosen; chosen = avoid; }
   // C4（位元 8）：只看隱藏資訊差不多的隊裡，選公開紀錄支持的那隊（只有姆指說得通的選擇會讓派西看起來像紅方能力者；wiki-176〈開能力，還是維持忠臣視角〉）。
   let explainedFor: PercivalScored | null = null;
@@ -927,7 +934,7 @@ export function percivalFlowPick(
     const allPool = committed !== null ? finiteAll.map((s) => ({ ...s, score: inWorld(s, committed!) })) : finiteAll;
     const topAll = allPool.reduce((m, s) => (better(s, m) ? s : m));
     const blk = blockOf(topAll.team);
-    if (blk && better(topAll, avoidedFor ?? explainedFor ?? chosen)) gatedOut = blk;
+    if (blk && better(topAll, robustFor ?? avoidedFor ?? explainedFor ?? chosen)) gatedOut = blk;
   }
   const rbrTop = rbrScored.filter((s) => Number.isFinite(s.score))
     .map((s) => (committed !== null ? { ...s, score: inWorld(s, committed) } : s))
@@ -1005,7 +1012,9 @@ function seatsText(obs: PlayerObservation, list: readonly string[]): string {
 
 /** R1、R2：一個世界裡同一個動作的兩種讀法，各自寫最乾淨的隊（不平均成一個讀法）；沒有分格 = 空字串。 */
 function subHypText(obs: PlayerObservation, p: PercivalFlowPick, k: 0 | 1, cleanest: string): string {
-  const cs = p.cells.filter((c) => c.world === k && (c.kind === 'main' || c.kind === 'alt') && c.best && c.share >= PERCIVAL_FLOW_CELL_MIN);
+  // 選了世界時和挑隊一樣看世界內的份量。
+  const wk = p.committed === k ? p.worlds.weight[k] : 1;
+  const cs = p.cells.filter((c) => c.world === k && (c.kind === 'main' || c.kind === 'alt') && c.best && wk > 0 && c.share / wk >= PERCIVAL_FLOW_CELL_MIN);
   if (cs.length < 2) return '';
   const r = cs[0].read!;
   const g = r.group ?? [];
@@ -1042,9 +1051,10 @@ function explainText(obs: PlayerObservation, from: PercivalScored | null, to: re
   const inn = to.filter((id) => !from.team.includes(id));
   const out = from.team.filter((id) => !to.includes(id));
   if (inn.length === 0) return '';
-  const acts = percivalPublicSupport(obs, to).filter((s) => inn.includes(s.seat))
+  const acts = percivalPublicSupport(obs, to).filter((s) => inn.includes(s.seat) || s.with.some((id) => inn.includes(id)))
     .map((s) => `${seatText(obs, s.seat)}${s.led ? '派過' : '外白過'}${s.round}-${s.attempt}的${teamDigits(obs, s.team)}`);
   const uniq = [...new Set(acts)];
+  if (uniq.length === 0) return `${seatsText(obs, out)}和${seatsText(obs, inn)}只看隱藏資訊差不多；公開紀錄比較支持${seatsText(obs, to)}，所以改派${seatsText(obs, to)}`;
   return `${seatsText(obs, out)}和${seatsText(obs, inn)}只看隱藏資訊差不多；${uniq.join('、')}，派${inn.length > 1 ? '他們' : '他'}在公開資訊上說得通（只有姆指說得通的選擇，會讓派西看起來像紅方的能力者），所以改派${seatsText(obs, to)}`;
 }
 
@@ -1067,7 +1077,16 @@ function robustText(obs: PlayerObservation, p: PercivalFlowPick, from: readonly 
   const R = p.robustCells;
   if (R.length < 2) return '';
   const ct = p.cellClean(to);
-  if (!R.every((j) => ct[j] >= PERCIVAL_FLOW_ROBUST_SOME)) return '';
+  const conds = (js: number[]): string => js.map((j) => cellCond(obs, p.cells[j])).filter((x) => x.length > 0).join('、或');
+  // C7 真的換了隊、但不是「一邊一定失敗、一邊每種讀法都還可能乾淨」那麼分明時，照實寫：換之前的隊最怕哪種讀法，換之後的隊最壞時也比較乾淨。
+  const fallback = (): string => {
+    if (!from) return '';
+    const cx = p.cellClean(from);
+    const worst = R.reduce((m, j) => (cx[j] < cx[m] ? j : m), R[0]);
+    const cond = conds([worst]);
+    return `不過${seatsText(obs, from)}${cond ? `在${cond}時容易失敗` : '要靠一種讀法剛好對'}；${seatsText(obs, to)}最壞的那種讀法下也比較乾淨（一個假設錯了還可能對），分數也差不多，所以改派${seatsText(obs, to)}`;
+  };
+  if (!R.every((j) => ct[j] >= PERCIVAL_FLOW_ROBUST_SOME)) return fallback();
   const same = (x: readonly string[], y: readonly string[]): boolean => x.length === y.length && x.every((id) => y.includes(id));
   const rivals = from ? [from] : R.map((j) => p.cells[j].best?.team ?? null).filter((t): t is string[] => !!t && !same(t, to));
   for (const X of rivals) {
@@ -1075,12 +1094,11 @@ function robustText(obs: PlayerObservation, p: PercivalFlowPick, from: readonly 
     const good = R.filter((j) => cx[j] >= PERCIVAL_FLOW_ROBUST_SOME);
     const dead = R.filter((j) => cx[j] < PERCIVAL_FLOW_ROBUST_NONE);
     if (good.length === 0 || dead.length === 0) continue;
-    const conds = (js: number[]): string => js.map((j) => cellCond(obs, p.cells[j])).filter((x) => x.length > 0).join('、或');
     const all = R.length === 2 ? '兩種讀法下都' : '每一種讀法下都';
     const head = `${seatsText(obs, X)}只在${conds(good)}時乾淨，${conds(dead)}時一定失敗；${seatsText(obs, to)}${all}還可能乾淨（一個假設錯了還可能對）`;
     return from ? `不過${head}，分數也差不多，所以改派${seatsText(obs, to)}` : `${head}`;
   }
-  return '';
+  return fallback();
 }
 
 /**
@@ -1100,7 +1118,9 @@ function percivalCommitPlain(obs: PlayerObservation, p: PercivalFlowPick): { rul
       ? `${seatText(obs, K)}當過隊長、派法和公開資訊對得上，${seatText(obs, O)}還沒當過隊長`
       : !ledBy(K) && ledBy(O)
         ? `${seatText(obs, O)}當過隊長、派法和公開資訊對不太上，${seatText(obs, K)}還沒當過隊長`
-        : `拿兩根姆指的派法和公開資訊比，${seatText(obs, K)}的比較對得上`;
+        : ledBy(K) && ledBy(O)
+          ? `拿兩根姆指的派法和公開資訊比，${seatText(obs, K)}的比較對得上`
+          : `兩根姆指都還沒當過隊長，照目前的公開資訊（投票和任務），${seatText(obs, K)}是梅林比較說得通`;
   const commitTxt = `只會有兩個世界，先選一個、再挑那個世界裡最好的隊（不把兩個世界混成一隊）：${why}，所以照${seatText(obs, K)}是梅林的世界挑`;
   const needTwo = (AVALON_CONFIG[obs.playerCount]?.questFailsRequired[(obs.currentRound ?? 1) - 1] ?? 1) >= 2;
   const cleanest = needTwo ? '最穩的' : '最乾淨的';

@@ -16,7 +16,7 @@ import { overridesForTable } from './humanProfile';
 import { withSeededRandom } from './benchmark/agreement';
 import {
   PERCIVAL_FLOW_COMMIT, PERCIVAL_FLOW_EXPLAIN, PERCIVAL_FLOW_GATE, PERCIVAL_FLOW_MERLIN_SLOT, PERCIVAL_FLOW_ROBUST,
-  percivalExplainBreak, percivalFlowBetter, percivalFlowPick, percivalFlowPlain, percivalPublicSupport, percivalPublicSupportScore, percivalRobustBreak,
+  percivalAvoidDisputed, percivalExplainBreak, percivalFlowBetter, percivalFlowPick, percivalFlowPlain, percivalPublicSupport, percivalPublicSupportScore, percivalRobustBreak,
   type PercivalScored,
 } from './PercivalFlowLead';
 import { buildScenario, observationOf } from './scenarios/scenarioSuite';
@@ -114,6 +114,10 @@ describe('C1／C2 — commit to one thumb world, then the best team inside it (S
     const obs = S3();
     const p = withSeededRandom('pick', () => percivalFlowPick(tuningOf(undefined), obs, { params: { commit: 1 } }))!;
     const txt = percivalFlowPlain(obs, p).plain;
+    // 6 梅的世界只看隱藏資訊最好的 1578 被 C6 擋掉（公開忠臣視角太髒），說明裡寫出來。
+    expect(p.gatedOut).not.toBeNull();
+    expect(seats(p.gatedOut!.team)).toBe('1578');
+    expect(txt).toContain('最好的是1、5、7、8家');
     expect(txt).toContain('所以照6家是梅林的世界挑');
     expect(txt).toContain('8家外白過1-3的135');
     expect(txt).toContain('所以改派1、5、6、8家');
@@ -181,7 +185,7 @@ describe('C4 — public-record explainability tie-break (generic)', () => {
     expect(percivalPublicSupport(forced, ['P5', 'P1', 'P8']).some((s) => s.seat === 'P8')).toBe(false);
   });
 
-  it('Spot 3: 1580 over 1570 and 1568 over 1567 (8 outside-whited 135 with 1 and me; 7 only led the failed 378)', () => {
+  it('Spot 3: 1580 over 1570 and 1568 over 1567 (8 outside-whited 135 with 1 and me; 7 was only on the failed 378, which 4 led)', () => {
     const obs = S3();
     expect(percivalPublicSupportScore(obs, ids('1580'))).toBeGreaterThan(percivalPublicSupportScore(obs, ids('1570')));
     expect(percivalPublicSupportScore(obs, ids('1568'))).toBeGreaterThan(percivalPublicSupportScore(obs, ids('1567')));
@@ -210,6 +214,16 @@ describe('C7 — smooth and fault-tolerant inside the committed world (generic)'
     expect(percivalRobustBreak(smooth, [smooth, polarB], (t) => (t.includes('P6') ? 0.9 : 0), better)).toBe(smooth);
     const common = mk(['P5', 'P1', 'P2', 'P3'], 0.31, 'polarA', true);
     expect(percivalRobustBreak(polar, [polar, common], robust, better)).toBe(polar);
+    // 容錯只多一點點 → 不用分數去換。
+    expect(percivalRobustBreak(polar, [polar, tolerant], (t) => (t.includes('P10') ? 0.45 : 0.46), better)).toBe(polar);
+  });
+
+  it('R3 cannot undo C7: a team that avoids a disputed seat but is less fault-tolerant is not taken', () => {
+    const tolerant = mk(['P5', 'P1', 'P2', 'P3'], 0.30, 'polarA');
+    const polar = mk(['P5', 'P1', 'P3', 'P10'], 0.30, 'polarA');
+    const robust = (t: readonly string[]): number => (t.includes('P10') ? 0 : 0.58);
+    expect(percivalAvoidDisputed(tolerant, [tolerant, polar], ['P2'], better)).toBe(polar);
+    expect(percivalAvoidDisputed(tolerant, [tolerant, polar], ['P2'], better, (s) => robust(s.team) >= robust(tolerant.team))).toBe(tolerant);
   });
 
   for (const [name, ov] of SETTINGS) {
