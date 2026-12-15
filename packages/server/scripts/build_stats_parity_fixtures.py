@@ -9,7 +9,9 @@
 --source invented 使用固定亂數種子的虛構玩家與對局，可提交至測試目錄。
 --source snapshot 使用 sheets_cache.json 的 2,146 局快照，含名字的答案僅寫入
 RUNNER_TEMP，測試透過 AVALON_STATS_PARITY_DIR 讀取；不得提交或上傳 artifact。
-只使用標準函式庫，標準輸出僅有計數。基準日固定，不依賴執行當天。
+--source canonical 使用同一批的 games_cache.json 與 analysis_cache.json；保留
+結構化缺值，只有明確勾選「百科AI」才納入百科 AI 局。輸出同樣限私用暫存目錄。
+只使用標準函式庫，標準輸出僅有計數。使用資料的基準日，不依賴執行當天。
 
     python3.11 packages/server/scripts/build_stats_parity_fixtures.py --source snapshot --out /tmp/stats-parity
 """
@@ -138,23 +140,68 @@ def run_like_games(log: list[list[str]], as_of: dt.date) -> list[gc.GameRow]:
     return gc.assign_timeline_dates(games)
 
 
+def canonical_input() -> tuple[dt.date, dict, list[gc.GameRow], dict]:
+    """讀取每日網站的同批資料；不從凍結快照或原文補欄。"""
+    try:
+        dataset = json.loads((SERVER / "games_cache.json").read_text(encoding="utf-8"))
+        cache = json.loads((SERVER / "analysis_cache.json").read_text(encoding="utf-8"))
+        if gc.games_dataset_privacy_problems(dataset):
+            raise ValueError
+        if cache["overview"]["gamesKey"] != dataset["key"]:
+            raise ValueError
+        day = cache["leaderboard"]["asOf"]
+        as_of = dt.date.fromisoformat(day)
+        if day != as_of.isoformat():
+            raise ValueError
+        games = gc.decode_games_dataset(dataset)
+        n_human = cache["overview"]["totalGames"]
+        if (type(n_human) is not int or n_human < 0
+                or sum(g.category != gc.BOT_CATEGORY for g in games) != n_human
+                or any(g.category == gc.BOT_CATEGORY for g in games[:n_human])):
+            raise ValueError
+        co_win = cache["chemistry"]["coWin"]
+        players = co_win["players"]
+        labels = co_win.get("rowLabels", players)
+        if not all(isinstance(xs, list) and all(isinstance(n, str) and n for n in xs)
+                   for xs in (players, labels)):
+            raise ValueError
+    except (OSError, ValueError, AttributeError, TypeError, KeyError, IndexError):
+        raise ValueError("canonical parity requires valid, matching games and analysis cache inputs") from None
+    return as_of, dataset, games, {"players": players, "rowLabels": labels}
+
+
+def includes_bot_games(preset_filter: dict) -> bool:
+    """與 TypeScript 的 filterIncludesBotGames 相同：反選不納入百科 AI。"""
+    return any(c["kind"] == "category" and not c.get("not") and gc.BOT_CATEGORY in c["in"]
+               for c in preset_filter.get("clauses") or [])
+
+
 def build(source: str, out: Path, bundle: bool = False) -> None:
-    as_of = INVENTED_AS_OF if source == "invented" else SNAPSHOT_AS_OF
-    games = run_like_games(invented_log() if source == "invented" else snapshot_log(), as_of)
-    aliases = {"Tovo Wren": games[0].seat_players["1"]} if source == "invented" else {}
-    dataset = gc.encode_games_dataset(games, aliases)
-    decoded = gc.decode_games_dataset(json.loads(gc.dump_games_dataset(dataset)))
+    if source == "canonical":
+        if bundle or (out / "refs.json.gz").exists():
+            raise ValueError("canonical parity requires an unbundled output directory")
+        as_of, dataset, decoded, roster = canonical_input()
+        default_games = [g for g in decoded if g.category != gc.BOT_CATEGORY]
+    else:
+        as_of = INVENTED_AS_OF if source == "invented" else SNAPSHOT_AS_OF
+        games = run_like_games(invented_log() if source == "invented" else snapshot_log(), as_of)
+        aliases = {"Tovo Wren": games[0].seat_players["1"]} if source == "invented" else {}
+        dataset = gc.encode_games_dataset(games, aliases)
+        decoded = default_games = gc.decode_games_dataset(json.loads(gc.dump_games_dataset(dataset)))
+        roster = {"players": dataset["players"], "rowLabels": list(reversed(dataset["players"]))}
+    aliases = dataset["aliases"]
     presets = json.loads(PRESETS_PATH.read_text(encoding="utf-8"))
     shutil.rmtree(out / "ref", ignore_errors=True)
     out.mkdir(parents=True, exist_ok=True)
     gc.write_games_dataset_atomically(dataset, out / "games.json")
-    roster = {"players": dataset["players"], "rowLabels": list(reversed(dataset["players"]))}
     context = {"asOf": as_of.isoformat(), "source": source, "presets": [p["id"] for p in presets],
                "aliases": aliases, "chemistryRoster": roster}
     (out / "context.json").write_text(json.dumps(context, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     bodies: dict[str, dict] = {}
     for preset in presets:
-        sections, meta = ref.reference_sections(decoded, preset["filter"], as_of, dataset["key"], aliases, roster)
+        flt = preset["filter"]
+        population = decoded if includes_bot_games(flt) else default_games
+        sections, meta = ref.reference_sections(population, flt, as_of, dataset["key"], aliases, roster)
         if bundle:
             sections.pop("playerDetails")
         bodies[preset["id"]] = {"id": preset["id"], "filter": preset["filter"], "meta": meta, "sections": sections}
@@ -168,17 +215,22 @@ def build(source: str, out: Path, bundle: bool = False) -> None:
         (out / "ref").mkdir()
         for preset_id, body in bodies.items():
             (out / "ref" / f"{preset_id}.json").write_text(json.dumps(body, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(f"{source}: {len(games)} games, {len(dataset['players'])} players")
+    print(f"{source}: {len(default_games)} games, {len(dataset['players'])} players")
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--source", choices=("invented", "snapshot"), required=True)
+    parser.add_argument("--source", choices=("invented", "snapshot", "canonical"), required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--bundle", action="store_true",
                         help="one refs.json.gz without playerDetails (the checked-in invented fixture)")
     args = parser.parse_args(argv)
-    build(args.source, args.out, args.bundle)
+    try:
+        build(args.source, args.out, args.bundle)
+    except ValueError:
+        if args.source != "canonical":
+            raise
+        parser.error("canonical parity failed; check the paired caches and unbundled temporary output")
     return 0
 
 
