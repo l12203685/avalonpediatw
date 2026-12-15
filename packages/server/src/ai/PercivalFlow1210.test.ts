@@ -73,8 +73,13 @@ const SPOT3 = ['126 0+', '249', '135 8+', '378 149+', 'oox'];
  * 新的預設（`loyalFlowView` = 19：2026-12-15 的讀法；派西不讀整個忠臣視角〔位元 4 關〕，只讀拇指世界的一致性和「別人怎麼對待我」的幾項）見 `PercivalSpot3Bayes.test.ts`。下面用 Spot 3 當「極化」挑隊與說明文字的
  * 固定局面的測試，改用 2026-12-15 之前的設定（`loyalFlowView` = 3：派西不讀忠臣視角，那時 Spot 3 是 1235 極化），測的是挑隊／說明的機制，不是 Spot 3 的答案。
  */
-const PRE1215: Partial<AgentTuning> = { loyalFlowView: 3 };
+const PRE1215: Partial<AgentTuning> = { loyalFlowView: 3, percivalFlowLead: 1 };
 const T_PRE1215: AgentTuning = { ...DEFAULT_AGENT_TUNING, ...PRE1215 };
+/**
+ * 2026-12-15 第六輪（Edward「只會有兩種世界 3梅 or 6梅」）之後預設 `percivalFlowLead` = 31（先選一個世界、忠臣視角的可派性、公開資訊說得通、容錯）。
+ * 這個檔案測的是 2026-12-11 兩個世界加權挑隊的機制（位元 1，選世界那幾個位元關著時照舊），所以固定在位元 1；新預設見 `PercivalSpot3Bayes.test.ts`、`PercivalWorldCommit.test.ts`。
+ */
+const T1: AgentTuning = { ...DEFAULT_AGENT_TUNING, percivalFlowLead: 1 };
 const ch = (id: string): string => (id === 'P10' ? '0' : id.slice(1));
 const seatsOf = (team: readonly string[]): string => `${team.map((id) => Number(id.slice(1))).sort((x, y) => x - y).map((n) => (n === 10 ? 0 : n)).join('、')}家`;
 
@@ -135,7 +140,8 @@ describe('switches', () => {
   it('on in the default (Edward「當然是全套用」), off in the legacy table, flags and env', () => {
     expect(DEFAULT_AGENT_TUNING.flowRead1210).toBe(1);
     expect(DEFAULT_AGENT_TUNING.percivalMerlinInfo).toBe(1);
-    expect(DEFAULT_AGENT_TUNING.percivalFlowLead).toBe(1);
+    // 2026-12-15 第六輪：1 ＋ 先選一個世界 2 ＋ 可派性 4 ＋ 公開資訊說得通 8 ＋ 容錯 16。
+    expect(DEFAULT_AGENT_TUNING.percivalFlowLead).toBe(31);
     expect(LEGACY_AGENT_TUNING.flowRead1210).toBe(0);
     expect(LEGACY_AGENT_TUNING.percivalMerlinInfo).toBe(0);
     expect(LEGACY_AGENT_TUNING.percivalFlowLead).toBe(0);
@@ -143,11 +149,14 @@ describe('switches', () => {
     expect(parseTuningFlag('flowRead1210=3')).toEqual({ flowRead1210: 3 });
     expect(() => parseTuningFlag('flowRead1210=4')).toThrow();
     expect(parseTuningFlag('percivalMerlinInfo=0')).toEqual({ percivalMerlinInfo: 0 });
-    expect(parseTuningFlag('percivalFlowLead')).toEqual({ percivalFlowLead: 1 });
-    expect(() => parseTuningFlag('percivalFlowLead=2')).toThrow();
+    expect(parseTuningFlag('percivalFlowLead')).toEqual({ percivalFlowLead: 31 });
+    expect(parseTuningFlag('percivalFlowLead=1')).toEqual({ percivalFlowLead: 1 });
+    expect(parseTuningFlag('percivalFlowLead=7')).toEqual({ percivalFlowLead: 7 });
+    expect(() => parseTuningFlag('percivalFlowLead=32')).toThrow();
+    expect(() => parseTuningFlag('percivalFlowLead=1.5')).toThrow();
     expect(AGENT_TUNING_ENV.flowRead1210).toBe('AVALON_TUNING_FLOW_READ_1210');
     const d = describeAgentTuning(DEFAULT_AGENT_TUNING);
-    for (const k of ['flowRead1210=1', 'percivalMerlinInfo=1', 'percivalFlowLead=1']) expect(d).toContain(k);
+    for (const k of ['flowRead1210=1', 'percivalMerlinInfo=1', 'percivalFlowLead=31']) expect(d).toContain(k);
   });
 
   it('bayesOptionsOf: the option follows the switches; the recursive reader level 0 never reads it', () => {
@@ -501,7 +510,7 @@ describe('percivalFlowLead: gate and the two worlds (Edward 2026-12-11)', () => 
 
   it('score: both worlds with the lean weights (W^β normalized, β from the overlap), a thumb × θ in his own world; forced = the whole posterior\'s clean probability', () => {
     const s3 = { ...scenario('764953', SPOT3), currentLeader: 'P5' };
-    const p3 = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, s3))!;
+    const p3 = withSeededRandom('pick', () => percivalFlowPick(T1, s3))!;
     const w = p3.worlds;
     const beta = 1 + (PERCIVAL_FLOW_LEAN - 1) * (1 - Math.min(1, w.commonGood.length / 3));
     const z = w.weight[0] ** beta + w.weight[1] ** beta;
@@ -519,7 +528,7 @@ describe('percivalFlowLead: gate and the two worlds (Edward 2026-12-11)', () => 
     }
     // 強制局：分數 = 整個後驗的乾淨 × vouch／lake（沒有 θ、不偏信）。
     const s2 = { ...scenario('324059', SPOT2), currentLeader: 'P5' };
-    const p2 = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, s2))!;
+    const p2 = withSeededRandom('pick', () => percivalFlowPick(T1, s2))!;
     expect(p2.worlds.forced).toBe(true);
     const r2 = p2.score / bayesTeamClean(s2, p2.team, bayesOptionsOf(DEFAULT_AGENT_TUNING))!;
     const k2 = Math.log(r2) / Math.log(PERCIVAL_FLOW_VOUCH);
@@ -530,13 +539,13 @@ describe('percivalFlowLead: gate and the two worlds (Edward 2026-12-11)', () => 
   it('review #2a (round 2): the lean is continuous — equal worlds stay equal for any β, and the lean weight moves at most β times the weight (no cliff at 50/50)', () => {
     const o = obsOf([rec(1, 1, 6, [6, 7, 8], [9]), rec(1, 2, 7, [7, 8, 9], [6])], { myRole: 'percival', currentLeader: 'P5', failCount: 2, knownWizards: ['P1', 'P2'] });
     for (const lean of [1, 2, PERCIVAL_FLOW_LEAN, 10]) {
-      const p = percivalFlowPick(DEFAULT_AGENT_TUNING, o, { params: { lean } })!;
+      const p = percivalFlowPick(T1, o, { params: { lean } })!;
       expect(p.worlds.leanWeight[0]).toBeCloseTo(0.5, 12);
     }
     for (const [roles, rec0, ask] of [['764953', SPOT3, '5'], ['153064', EXAMPLE, '6']] as const) {
       const built = buildScenario({ id: 'flow1210', cls: 'x', title: '', source: '', roles, record: rec0, ask: { kind: 'team', seat: ask }, expect: [] } as never);
       const obs = { ...observationOf(built), currentLeader: `P${ask}` };
-      const p = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, { ...obs, seatTeam: obs.myTeam }))!;
+      const p = withSeededRandom('pick', () => percivalFlowPick(T1, { ...obs, seatTeam: obs.myTeam }))!;
       const w = p.worlds;
       expect(Math.abs(w.leanWeight[0] - 0.5)).toBeLessThanOrEqual(PERCIVAL_FLOW_LEAN * Math.abs(w.weight[0] - 0.5) + 1e-12);
       expect(Math.sign(w.leanWeight[0] - 0.5)).toBe(Math.sign(w.weight[0] - 0.5));
@@ -547,7 +556,7 @@ describe('percivalFlowLead: gate and the two worlds (Edward 2026-12-11)', () => 
     // 姆指 2、3；1-1 1 派 178、1-2 2 派 278（1 外白）、1-3 3 派 378、1-4 4 派 178，過、全成功 → 1、7、8 兩個世界都偏好。
     const obs = { ...scenario('634952', ['178', '278 1+', '378', '178 234569+', 'ooo']), currentLeader: 'P5' };
     for (const lean of [1, PERCIVAL_FLOW_LEAN, 10]) {
-      const p = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, obs, { params: { lean } }))!;
+      const p = withSeededRandom('pick', () => percivalFlowPick(T1, obs, { params: { lean } }))!;
       expect(p.worlds.room).toBe(true);
       expect(p.worlds.commonGood).toEqual(expect.arrayContaining(['P1', 'P7', 'P8']));
       // 交集湊得滿一隊：偏信次方不用（β = 1），換 β 也是同一組權重。
@@ -559,14 +568,14 @@ describe('percivalFlowLead: gate and the two worlds (Edward 2026-12-11)', () => 
       // 極化的隊（已經乘 θ）沒有贏過交集最好的隊。
       for (const k of ['polarA', 'polarB'] as const) if (p.best[k]) expect(p.best[k]!.score).toBeLessThan(p.score);
     }
-    const p = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, obs, { loyalView: true }))!;
+    const p = withSeededRandom('pick', () => percivalFlowPick(T1, obs, { loyalView: true }))!;
     expect(percivalFlowPlain(obs, p).plain).toContain('交集夠湊滿一隊，就從交集挑、兩根姆指都不派');
   });
 
   it('review #1 (round 2): one thumb world left (Percival\'s own lake on a thumb) → the known world, not null; the other thumb is red', () => {
     const base = { ...scenario('634952', ['178', '278 1+', '378', '178 234569+', 'ooo']), currentLeader: 'P5' };
     const obs: PlayerObservation = { ...base, myLakeResults: [{ round: 1, targetId: 'P3', result: 'evil' }] };
-    const p = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, obs, { loyalView: true }))!;
+    const p = withSeededRandom('pick', () => percivalFlowPick(T1, obs, { loyalView: true }))!;
     expect(p).not.toBeNull();
     expect(p.worlds.alive).toEqual([true, false]);
     expect(p.worlds.weight).toEqual([1, 0]);
@@ -593,10 +602,10 @@ describe('percivalFlowLead: gate and the two worlds (Edward 2026-12-11)', () => 
     expect(pub.isCertGood('P2')).toBe(true);
     // 這一格剛好是第 3 局 0:2（紅方兩勝的關鍵局）：預設的 `percivalFlowLate` 在這裡只看開不開藍（PercivalFlowLate.test.ts）。
     // 這個測試看的是只剩一個世界、梅林公開鐵藍時 θ = 1 的兩個世界讀法，所以把延伸關掉。
-    const late = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, obs))!;
+    const late = withSeededRandom('pick', () => percivalFlowPick(T1, obs))!;
     expect(late.worlds.onlyWin).toBe(true);
     expect(percivalFlowPlain(obs, late).plain).toContain('這局開紅就輸');
-    const p = withSeededRandom('pick', () => percivalFlowPick({ ...DEFAULT_AGENT_TUNING, percivalFlowLate: 0 }, obs))!;
+    const p = withSeededRandom('pick', () => percivalFlowPick({ ...T1, percivalFlowLate: 0 }, obs))!;
     expect(p).not.toBeNull();
     expect(p.worlds.alive).toEqual([true, false]);
     const withMerlin = p.scoreOf(['P5', 'P2', 'P1', 'P7'])!;
@@ -622,7 +631,7 @@ describe('percivalFlowLead: gate and the two worlds (Edward 2026-12-11)', () => 
     const base = { ...scenario('634952', ['178', '278 1+', '378', '178 234569+', 'ooo']), currentLeader: 'P5' };
     const obs: PlayerObservation = { ...base, myLakeResults: [{ round: 1, targetId: 'P3', result: 'evil' }] };
     for (const slot of [PERCIVAL_FLOW_MERLIN_SLOT, 1, 1.5]) {
-      const p = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, obs, { params: { slot } }))!;
+      const p = withSeededRandom('pick', () => percivalFlowPick(T1, obs, { params: { slot } }))!;
       expect(p.worlds.alive).toEqual([true, false]);
       for (const k of ['smooth', 'polarA', 'polarB'] as const) if (p.best[k]) expect(p.score).toBeGreaterThanOrEqual(p.best[k]!.score - 1e-12);
     }
@@ -631,7 +640,7 @@ describe('percivalFlowLead: gate and the two worlds (Edward 2026-12-11)', () => 
   it('review round 3 #1a: the intersection fills a team but a polarized team beats it → leave the intersection for the best-scoring team overall (never polarize over a better smooth team)', () => {
     const obs = { ...scenario('634952', ['178', '278 1+', '378', '178 234569+', 'ooo']), currentLeader: 'P5' };
     for (const slot of [PERCIVAL_FLOW_MERLIN_SLOT, 1, 1.5, 2]) {
-      const p = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, obs, { params: { slot } }))!;
+      const p = withSeededRandom('pick', () => percivalFlowPick(T1, obs, { params: { slot } }))!;
       expect(p.worlds.room).toBe(true);
       const common = p.bestCommon!;
       const polarWins = (['polarA', 'polarB'] as const).some((k) => p.best[k] && p.best[k]!.score > common.score + 1e-12);
@@ -645,7 +654,7 @@ describe('percivalFlowLead: gate and the two worlds (Edward 2026-12-11)', () => 
       if (slot === PERCIVAL_FLOW_MERLIN_SLOT) expect(polarWins).toBe(false);
     }
     // 說明：離開交集後選到交集外的平滑隊時，不說「交集湊不出一隊」。
-    const p = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, obs))!;
+    const p = withSeededRandom('pick', () => percivalFlowPick(T1, obs))!;
     const outside = p.scoreOf(['P5', 'P1', 'P7', 'P9']) ?? p.scoreOf(['P5', 'P1', 'P7', 'P6'])!;
     const txt = percivalFlowPlain(obs, { ...p, team: outside.team, score: outside.score, kind: 'smooth', fromCommon: false }).plain;
     expect(txt).toContain('交集外兩根都不派的這隊又更好');
@@ -655,7 +664,7 @@ describe('percivalFlowLead: gate and the two worlds (Edward 2026-12-11)', () => 
 
   it('review #5 (round 2): a thumb\'s own proposal does not vouch for its picks (its picks are already read as Merlin info in each world)', () => {
     const ex = { ...edwardExample('153064'), currentLeader: 'P6' };
-    const p = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, ex))!;
+    const p = withSeededRandom('pick', () => percivalFlowPick(T1, ex))!;
     // 2-1 A（4 家）派 A、2、3、4（= 4、2、7、8 家）：只有 A 派過的 8 家（Edward 的 4）不算被派過。
     expect(p.vouched).not.toContain('P8');
     for (const v of ex.voteHistory ?? []) if (v.leader === 'P4' || v.leader === 'P5') for (const id of v.team) {
@@ -670,7 +679,7 @@ describe('percivalFlowLead: review fixes (round 1, carried over)', () => {
     // 第 1 局第 2 次提議：首湖持湖者 = 第一個隊長的上家。第一個隊長 6 → 5 家（我）持湖。
     const mine = obsOf([rec(1, 1, 6, [6, 7, 8], [2])], { myRole: 'percival', knownWizards: ['P2', 'P9'], currentLeader: 'P5', failCount: 1 });
     expect(currentLakeHolder(mine)).toBe('P5');
-    const pick = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, mine))!;
+    const pick = withSeededRandom('pick', () => percivalFlowPick(T1, mine))!;
     expect(pick).not.toBeNull();
     for (const k of ['smooth', 'polarA', 'polarB'] as const) if (pick.best[k]) expect(pick.best[k]!.team).toContain('P5');
     expect(pick.scoreOf(['P6', 'P7', 'P8'])).toBeNull();
@@ -681,7 +690,7 @@ describe('percivalFlowLead: review fixes (round 1, carried over)', () => {
     // 對照：第一個隊長 7 → 6 家持湖；有 6 的隊 ×0.98。
     const other = obsOf([rec(1, 1, 7, [7, 8, 1], [2])], { myRole: 'percival', knownWizards: ['P2', 'P9'], currentLeader: 'P5', failCount: 1 });
     expect(currentLakeHolder(other)).toBe('P6');
-    const po = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, other))!;
+    const po = withSeededRandom('pick', () => percivalFlowPick(T1, other))!;
     expect(po).not.toBeNull();
     const t6 = ['P5', 'P6', 'P3'];
     expect(t6.some((id) => po.vouched.includes(id))).toBe(false);
@@ -702,8 +711,8 @@ describe('percivalFlowLead: review fixes (round 1, carried over)', () => {
 
   it('review #7: ties never use Math.random (replay gives the same team)', () => {
     const s3 = { ...scenario('764953', SPOT3), currentLeader: 'P5' };
-    const a = withSeededRandom('one', () => percivalFlowPick(DEFAULT_AGENT_TUNING, s3))!;
-    const b = withSeededRandom('another', () => { for (let i = 0; i < 17; i++) Math.random(); return percivalFlowPick(DEFAULT_AGENT_TUNING, s3); })!;
+    const a = withSeededRandom('one', () => percivalFlowPick(T1, s3))!;
+    const b = withSeededRandom('another', () => { for (let i = 0; i < 17; i++) Math.random(); return percivalFlowPick(T1, s3); })!;
     expect(b.team).toEqual(a.team);
     for (const k of ['smooth', 'polarA', 'polarB'] as const) expect(b.best[k]?.team).toEqual(a.best[k]?.team);
   });
@@ -722,17 +731,17 @@ describe('percivalFlowLead: review fixes (round 1, carried over)', () => {
 
   it('review #9: malformed thumbs → no pick (no throw)', () => {
     const o = obsOf([rec(1, 1, 6, [6, 7, 8])], { myRole: 'percival', currentLeader: 'P5', failCount: 1 });
-    expect(percivalFlowPick(DEFAULT_AGENT_TUNING, { ...o, knownWizards: undefined })).toBeNull();
-    expect(percivalFlowPick(DEFAULT_AGENT_TUNING, { ...o, knownWizards: ['P2', 'P2'] })).toBeNull();
-    expect(percivalFlowPick(DEFAULT_AGENT_TUNING, { ...o, knownWizards: ['P2', 'P42'] })).toBeNull();
+    expect(percivalFlowPick(T1, { ...o, knownWizards: undefined })).toBeNull();
+    expect(percivalFlowPick(T1, { ...o, knownWizards: ['P2', 'P2'] })).toBeNull();
+    expect(percivalFlowPick(T1, { ...o, knownWizards: ['P2', 'P42'] })).toBeNull();
     expect(percivalFlowLeadApplies(DEFAULT_AGENT_TUNING, { ...o, knownWizards: ['P2', 'P2'] })).toBe(false);
   });
 
   it('re-check 2026-12-11: two equally weighted worlds → no lean (the thumb order / seat order never picks the leaned world); same team either way', () => {
     // 兩根姆指 1、2 都沒有出現在紀錄裡：兩個世界對稱。
     const o = obsOf([rec(1, 1, 6, [6, 7, 8], [9]), rec(1, 2, 7, [7, 8, 9], [6])], { myRole: 'percival', currentLeader: 'P5', failCount: 2 });
-    const a = percivalFlowPick(DEFAULT_AGENT_TUNING, { ...o, knownWizards: ['P1', 'P2'] }, { loyalView: true })!;
-    const b = percivalFlowPick(DEFAULT_AGENT_TUNING, { ...o, knownWizards: ['P2', 'P1'] }, { loyalView: true })!;
+    const a = percivalFlowPick(T1, { ...o, knownWizards: ['P1', 'P2'] }, { loyalView: true })!;
+    const b = percivalFlowPick(T1, { ...o, knownWizards: ['P2', 'P1'] }, { loyalView: true })!;
     expect(a.worlds.even).toBe(true);
     expect(b.worlds.even).toBe(true);
     expect([...a.team].sort()).toEqual([...b.team].sort());
@@ -764,7 +773,7 @@ describe('explain: the two-worlds pick is described in plain logic, not reported
 
   it('plain text for a smooth pick (Edward\'s example) and a polarized one (Spot 3)', () => {
     const ex = { ...edwardExample('153064'), currentLeader: 'P6' };
-    const pe = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, ex, { loyalView: true }))!;
+    const pe = withSeededRandom('pick', () => percivalFlowPick(T1, ex, { loyalView: true }))!;
     const te = percivalFlowPlain(ex, pe).plain;
     expect(te).toMatch(/不把姆指的派法當梅林資訊，比較支持4家是梅林；把姆指的派法當梅林資訊算進來，合起來偏信4家是梅林的世界/);
     expect(te).not.toContain('忠臣視角比較支持');
@@ -1013,7 +1022,7 @@ describe('percivalFlowLead: Codex review', () => {
 
   it('Medium (forced): the score is the whole posterior\'s clean probability × vouch / lake; in Spot 2 (default) the vouch is what puts 7 over 6 / 8 / 0, and the explanation says so instead of「這隊最乾淨」', () => {
     const obs = { ...scenario('324059', SPOT2), currentLeader: 'P5' };
-    const p = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, obs))!;
+    const p = withSeededRandom('pick', () => percivalFlowPick(T1, obs))!;
     expect(p.worlds.forced).toBe(true);
     for (const x of ['P6', 'P7', 'P8', 'P10']) {
       const sc = p.scoreOf(['P5', 'P9', x])!;
@@ -1112,7 +1121,7 @@ describe('percivalFlowLead: Codex review', () => {
     expect(t4).not.toContain('全是好人');
     expect(percivalFlowPlain(obs, pp).plain).toContain('照讀法這隊最乾淨');
     const s3 = { ...scenario('764953', SPOT3), currentLeader: 'P5' };
-    const p3 = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, s3))!;
+    const p3 = withSeededRandom('pick', () => percivalFlowPick(T1, s3))!;
     const rule4 = percivalFlowPlain({ ...s3, currentRound: 4 }, p3).rule;
     expect(rule4).not.toContain('只在他是梅林的世界成立');
     expect(rule4).toContain('他是紅的世界只剩隊上沒有別的紅才會成功');
@@ -1168,7 +1177,7 @@ describe('percivalFlowLead: Codex review', () => {
 
     // 交集湊得出一隊、但選了交集外的平滑隊：交集的隊照讀法比較好、只輸在持湖的人 → 也照實說。
     const o2 = { ...scenario('634952', ['178', '278 1+', '378', '178 234569+', 'ooo']), currentLeader: 'P5' };
-    const q = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, o2))!;
+    const q = withSeededRandom('pick', () => percivalFlowPick(T1, o2))!;
     const common = q.bestCommon!;
     const outside = q.scoreOf(['P5', 'P1', 'P7', 'P9']) ?? q.scoreOf(['P5', 'P1', 'P7', 'P6'])!;
     expect(outside.fromCommon).toBe(false);
@@ -1189,7 +1198,7 @@ describe('percivalFlowLead: Codex review', () => {
 
   it('Round 6b: leaving the intersection is credited to vouch / Lake when the RAW-best intersection team beats every polarized team (Codex: .50×1.05 and .53×.98 vs polarized .51×1.05)', () => {
     const o2 = { ...scenario('634952', ['178', '278 1+', '378', '178 234569+', 'ooo']), currentLeader: 'P5' };
-    const q = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, o2))!;
+    const q = withSeededRandom('pick', () => percivalFlowPick(T1, o2))!;
     const common = q.bestCommon!;
     const outside = q.scoreOf(['P5', 'P1', 'P7', 'P9']) ?? q.scoreOf(['P5', 'P1', 'P7', 'P6'])!;
     expect(outside.fromCommon).toBe(false);
@@ -1265,9 +1274,9 @@ describe('percivalFlowLead: Codex review', () => {
 
   it('Low (overrides): a non-finite θ or β falls back to the constants (same team, finite score), never silently returns the upstream team', () => {
     const obs = { ...scenario('764953', SPOT3), currentLeader: 'P5' };
-    const base = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, obs))!;
+    const base = withSeededRandom('pick', () => percivalFlowPick(T1, obs))!;
     for (const params of [{ lean: Number.NaN }, { slot: Number.NaN }, { lean: Number.POSITIVE_INFINITY, slot: -1 }, { lean: 0.5 }]) {
-      const p = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, obs, { params }))!;
+      const p = withSeededRandom('pick', () => percivalFlowPick(T1, obs, { params }))!;
       expect(p, JSON.stringify(params)).not.toBeNull();
       expect(Number.isFinite(p.score)).toBe(true);
       expect(p.team).toEqual(base.team);
@@ -1350,19 +1359,19 @@ describe('#591 派西讀忠臣視角（位元 4）：隊長看得到的', () => 
     for (const x of it2) expect(x.offIfRed).toEqual(['P9']);
   });
 
-  it('recorded: Spot 3 with bit 4 alone (7) is a smooth team with 2 — the loyal view puts both 4 and 9 red, which by count clears 0 in 3\'s world; bit 4 off (3) is the retracted 1235; bits 4 ＋ 16 (23) 0157; the 2026-12-15 default (19, fifth round: R1–R4) 0157 in both settings', () => {
+  it('recorded: Spot 3 with bit 4 alone (7) is a smooth team with 2 — the loyal view puts both 4 and 9 red, which by count clears 0 in 3\'s world; bit 4 off (3) is the retracted 1235; bits 4 ＋ 16 (23) 0157; the 2026-12-15 default (19, fifth round: R1–R4) 0157 in both settings — all under the pre-sixth-round pick (percivalFlowLead=1; the sixth round is in PercivalWorldCommit.test.ts)', () => {
     for (const [name, ov] of SETTINGS) {
       const obs = { ...scenario('764953', SPOT3), currentLeader: 'P5' };
-      const p = withSeededRandom('pick', () => percivalFlowPick(tuningOf(ov, LFV4), obs))!;
+      const p = withSeededRandom('pick', () => percivalFlowPick(tuningOf(ov, { ...LFV4, percivalFlowLead: 1 }), obs))!;
       expect(p.team.map(ch).sort().join('')).not.toBe('1235');
       expect(p.team).toContain('P2');
       expect(p.kind).toBe('smooth');
       // 位元 4 關（2026-12-15 之前的預設）：1235（Edward 2026-12-15 收回）。
       expect(withSeededRandom('pick', () => percivalFlowPick(tuningOf(ov, PRE1215), obs))!.team.map(ch).sort().join('')).toBe('1235');
       // 位元 4 ＋ 16：拇指世界的一致性讀法把 2 讀紅（3 梅林的世界 249 多壞、3 莫甘娜的世界 23 相認）→ 不帶 2、3。
-      expect(withSeededRandom('pick', () => percivalFlowPick(tuningOf(ov, { loyalFlowView: 23 }), obs))!.team.map(ch).sort().join('')).toBe('0157');
+      expect(withSeededRandom('pick', () => percivalFlowPick(tuningOf(ov, { loyalFlowView: 23, percivalFlowLead: 1 }), obs))!.team.map(ch).sort().join('')).toBe('0157');
       // 2026-12-15 預設（位元 16，位元 4 關）＋第五輪（Edward 補充、R1–R4）：1、5、7、0（6 是梅林的世界「15 ＋ 780 選二」，平滑；PercivalSpot3Bayes.test.ts）。
-      expect(withSeededRandom('pick', () => percivalFlowPick(tuningOf(ov), obs))!.team.map(ch).sort().join(''), name).toBe('0157');
+      expect(withSeededRandom('pick', () => percivalFlowPick(tuningOf(ov, { percivalFlowLead: 1 }), obs))!.team.map(ch).sort().join(''), name).toBe('0157');
     }
   });
 });
