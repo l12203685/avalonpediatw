@@ -772,7 +772,7 @@ export function percivalFlowPlain(obs: PlayerObservation, p: PercivalFlowPick): 
   const readsTxt = single || w.onlyWin ? '' : p.reads.map((x) => x.plain ?? '').filter((x) => x.length > 0).join('；');
   const perWorld = single || w.onlyWin || p.reads.length === 0
     ? ''
-    : [0, 1].map((k) => { const b = p.bestIn[k as 0 | 1]; return b ? `只看${seatText(obs, w.thumbs[k as 0 | 1])}是梅林的世界，最乾淨的是${seatsText(obs, b.team)}` : ''; }).filter((x) => x.length > 0).join('；');
+    : [0, 1].map((k) => { const b = p.bestIn[k as 0 | 1]; return b ? `只看${seatText(obs, w.thumbs[k as 0 | 1])}是梅林的世界，${needTwo ? '最穩的' : '最乾淨的'}是${seatsText(obs, b.team)}` : ''; }).filter((x) => x.length > 0).join('；');
   const plainTxt = `${head}${cellTxt ? `${cellTxt}。` : ''}${readsTxt ? `${readsTxt}。` : ''}${common}。${perWorld ? `${perWorld}。` : ''}${leanTxt ? `${leanTxt}。` : ''}${rbrTxt ? `${rbrTxt}。` : ''}${pick}。`;
   return { rule, plain: plainTxt };
 }

@@ -82,9 +82,15 @@ describe('loyal view: 外白 = 同意那一隊的區間、突然跟著外白、�
     expect(on.map(key).sort()).toEqual(off.map(key).sort());
   });
 
-  it('「19 突然也跟著開外白」: 4 外灑洗我 (378), 1 and 9 never whited before → suddenWhite on 1 and 9 (not on 8: he whited 135 before)', () => {
+  it('「19 突然也跟著開外白」: 4 外灑洗我 (378), 1 and 9 never whited before → suddenWhite on 1 and 9 (8 is on 378, so not an outside white there)', () => {
     const s = items(loyal(), true).filter((x) => x.term === 'suddenWhite').map(key).sort();
     expect(s).toEqual(['suddenWhite:1', 'suddenWhite:9']);
+  });
+
+  it('審查 #606 Low: a seat that outside-whited before is not「突然」— 9 whiting 126 earlier → suddenWhite on 1 only', () => {
+    const o = scenario('764983', ['126 09+', '249', '135 8+', '378 149+', 'oox']);
+    const s = items(o, true).filter((x) => x.term === 'suddenWhite').map(key).sort();
+    expect(s).toEqual(['suddenWhite:1']);
   });
 
   it('「9 的外白可能是想搶第二局尾派」: if 378 passes, 9 is round 2\'s fifth leader → tailGrab on 9 (and 8 for 135: round 2 would be 4..8)', () => {
@@ -130,6 +136,32 @@ describe('Percival: consistency reads per thumb world (bits 4 + 16)', () => {
     expect(g.plain).toBe('如果3家是莫甘娜（6家是梅林）：3家回去帶1家卻不帶2家，1家派錯的只可能是2家，所以3家和2家相認');
   });
 
+  // 第 1 局三次提議後換 4 家派（ask 4），觀察者改成派西（`percivalConsistencyItems` 只用我的座位、角色、拇指和公開紀錄）。
+  const perc = (roles: string, rec: string[], me: string, thumbs: [string, string]): PlayerObservation =>
+    ({ ...scenario(roles, rec, '4'), myPlayerId: me, myRole: 'percival', knownWizards: thumbs } as PlayerObservation);
+
+  it('審查 #606 High: merlinReturn reads the leader A who put M on — a passenger on the team of A is not「派錯」; A leading off-team (外灑) still counts', () => {
+    // 1 派 126（帶了 6），2 外灑 479，3 派 235：帶回的是 1 隊上的 2（乘客），不是派錯 6 的 1 → 不讀。
+    expect(percivalConsistencyItems(perc('764953', ['126', '479', '235'], 'P5', ['P3', 'P6']), 1).filter((x) => x.term === 'merlinReturn')).toEqual([]);
+    // 1 外灑 264（自己不在隊上、帶了 6），2 外灑 479，3 派 135：3 回去帶派錯 6 的 1、不帶 479 → 3 是梅林的世界 4、7、9 多壞。
+    const its = percivalConsistencyItems(perc('764953', ['264', '479', '135'], 'P5', ['P3', 'P6']), 1);
+    const m = its.find((x) => x.term === 'merlinReturn')!;
+    expect([...m.group!].map(ch).sort()).toEqual(['4', '7', '9']);
+    expect(m.atLeast).toBe(2);
+    expect(m.offIfRed).toEqual(['P3']);
+    expect(m.plain).toBe('如果3家是梅林：3家寧願回去帶派到6家的1家，也不帶2家那隊的4、7、9家，代表4、7、9家多壞（至少兩壞）');
+  });
+
+  it('審查 #606 Medium: morganaReturn is not read when the team of A also had X (A already mis-picked X in that world)', () => {
+    // 派西 2 家，拇指 3（梅林）、6（莫甘娜）。1 外灑 368（帶了 3 和 6），3 派 134：不帶 8，但 1 的隊本來就派錯了 3 → 不讀。
+    const withX = percivalConsistencyItems(perc('764923', ['368', '479', '134'], 'P2', ['P3', 'P6']), 1);
+    expect(withX.filter((x) => x.term === 'morganaReturn')).toEqual([]);
+    // 對照：1 外灑 168（沒有 3）→ 3 是莫甘娜的世界，1 派錯的只可能是 8 → 3 和 8 相認。
+    const g = percivalConsistencyItems(perc('764923', ['168', '479', '134'], 'P2', ['P3', 'P6']), 1).find((x) => x.term === 'morganaReturn')!;
+    expect([...g.group!].map(ch)).toEqual(['8']);
+    expect(g.offIfRed).toEqual(['P6']);
+  });
+
   it('Spot 2: the only thumb that led (2) put the other thumb (9) on → no consistency read; a loyal seat never gets one', () => {
     expect(percivalConsistencyItems(scenario('324059', SPOT2), 2)).toEqual([]);
     expect(percivalConsistencyItems(scenario('764983', SPOT3), 2)).toEqual([]);
@@ -163,7 +195,8 @@ describe('Spot 3 (Percival 5, thumbs 3、6, 2-1): weigh every clue — 1235 retr
       expect(pick.worlds.thumbs).toEqual(['P3', 'P6']);
       // 「3 梅林：6 壞／78 至少一壞／249 兩壞 → 1350」
       expect(seats(pick.bestIn[0]!.team)).toBe('1350');
-      // 「3 莫甘娜……如果 149 至少一壞 → 幾乎要 56 ＋ 780 選一～二 ＋ 149 選一」：只看這個世界最乾淨的隊是 5、6 ＋ 780 裡兩個。
+      // 「3 莫甘娜……如果 149 至少兩壞 → 1349 三壞以上 → 剩下隨便選都是好人多」：只看這個世界最乾淨的隊是 5、6 ＋ 780 裡兩個（149 一個都不帶）；
+      // 「149 至少一壞 → 56 ＋ 780 選一～二 ＋ 149 選一」是合起來挑的隊（0157）那一型。
       const b = pick.bestIn[1]!.team.map(ch);
       expect(b).toContain('5');
       expect(b).toContain('6');

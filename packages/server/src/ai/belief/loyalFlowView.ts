@@ -761,12 +761,14 @@ function whiteReads1215(
  * 2026-12-15 派西的拇指世界一致性讀法（`loyalFlowView` 位元 4 ＋ 16；Edward Spot 3 裁定）。只在某一個拇指世界讀（`offIfRed`），
  * 照 `loyalFlowReweight` 只在讀它的那些世界之間重新分配權重：不改變「哪根拇指是梅林」的份量（那是 `percivalMerlinInfo` 讀的），只改那個世界裡誰紅。
  *
- * - merlinReturn（X 是梅林的世界：另一根拇指 M 是紅、X 看得到）：X 當隊長，回去帶 A 的隊上的人（A 的隊帶了 M = 派錯了一個 X 看得到的紅），
+ * - merlinReturn（X 是梅林的世界：另一根拇指 M 是紅、X 看得到）：X 當隊長，回去帶 A 本人（A 的隊帶了 M = A 派錯了一個 X 看得到的紅），
  *   卻一個都不帶同一局另一隊 B（沒有 M）的人 → B 的隊多壞（至少兩個紅；B 的隊扣掉 X、我只剩兩個人時至少一個）。
+ *   只看隊長 A 本人（A 外灑、自己不在隊上也算）：只是坐在 A 的隊上的人沒有「派錯」（審查 #606）。
  *   Edward：「因為梅林是 126 0+、249，之後派 135，所以幾乎代表 249 有壞而且是多壞，不然 3 不會寧願選派錯 6 的 1 而不選 249 裡面的人（邏輯一致性）」。
  *   〈派西維爾〉§派西維爾的玩法「讀懂梅林派票的意涵：梅林會鞏固派對的區間」；〈思考原理〉§一致性。
  * - morganaReturn（X 是莫甘娜的世界：M 是梅林、藍）：X 當隊長，帶回 A 本人（A 的隊帶了 M），卻不帶 A 的隊上其他人 Y——
  *   「回去派 A 而不派 Y，通常是因為 A 派錯了」；M 是梅林（藍），A 派錯的只可能是 Y → Y 裡至少一個紅（X 閃隊友 = 相認）。
+ *   A 的隊也帶了 X 時不讀（那個世界 A 已經派錯了 X 自己，不能推到 Y；審查 #606）。
  *   Edward：「3 會願意回去派 1 而不派 2，通常是因為 1 派錯 26，但 6 已知是梅林，所以 1 派錯的只有可能是 2 = 23 相認」。
  *   〈視角與區間派票法〉§邏輯互斥的區間（相認壞的視角是「沒帶隊友」＝「閃隊友」）。
  * 只讀第 1–maxRound 局、非強制的提議，A、B 和 X 同一局、在 X 之前（中間出過任務就照任務結果讀）；X 的隊帶了 M 的提議不讀（X 是梅林的世界不會這樣派）。
@@ -789,24 +791,24 @@ export function percivalConsistencyItems(obs: PlayerObservation, maxRound: numbe
       // merlinReturn：一次提議 B 只讀一次（不同的 A 都是同一件事）。
       const seenB = new Set<VoteRecord>();
       for (const va of withM) {
-        if (!va.team.some((id) => id !== X && id !== M && id !== me && vx.team.includes(id))) continue;
+        // 帶回的是派錯了 M 的隊長本人（Edward「寧願選派錯 6 的 1」）。
+        if (!vx.team.includes(va.leader)) continue;
         for (const vb of earlier) {
           if (vb === va || seenB.has(vb) || vb.leader === M || vb.team.includes(M)) continue;
           const group = vb.team.filter((id) => id !== X && id !== me);
           if (group.length < 2 || group.some((id) => vx.team.includes(id))) continue;
           seenB.add(vb);
           const k = Math.min(2, group.length - 1);
-          const picked = va.team.filter((id) => id !== X && id !== M && id !== me && vx.team.includes(id));
           out.push({
             term: 'merlinReturn', a: group[0], mode: 'atLeast', group, atLeast: k, w: 1, offIfRed: [X], round: vx.round,
             why: `${tag(vx)} ${X} 是梅林的世界：${X} 回去帶 ${va.leader} 的隊（帶了 ${M}）的人，卻不帶 ${vb.leader} 的隊 → ${group.join(',')} 至少 ${k} 個紅`,
-            plain: `如果${S([X])}是梅林：${S([X])}寧願回去帶${picked.length === 1 && picked[0] === va.leader ? `派到${S([M])}的${S(picked)}` : `${S([va.leader])}那隊（派到了${S([M])}）的${S(picked)}`}，也不帶${S([vb.leader])}那隊的${S(group)}，代表${S(group)}${k >= 2 ? '多壞（至少兩壞）' : '至少一壞'}`,
+            plain: `如果${S([X])}是梅林：${S([X])}寧願回去帶派到${S([M])}的${S([va.leader])}，也不帶${S([vb.leader])}那隊的${S(group)}，代表${S(group)}${k >= 2 ? '多壞（至少兩壞）' : '至少一壞'}`,
           });
         }
       }
       // morganaReturn：每一個被帶回的 A 一次。
       for (const va of withM) {
-        if (!vx.team.includes(va.leader)) continue;
+        if (!vx.team.includes(va.leader) || va.team.includes(X)) continue;
         const group = va.team.filter((id) => id !== va.leader && id !== X && id !== M && id !== me && !vx.team.includes(id));
         if (group.length === 0) continue;
         out.push({
