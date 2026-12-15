@@ -2039,7 +2039,8 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 【邏輯】1:2 的第 4 局只有一個壞人時任務不會開紅，可以容許一人不確定；【經驗】這一局的核心目標是「不讓兩個壞人同車」，不必強求五人全好。
    * 〈尾家〉（wiki-206）4-5 同一句。只在 1:2（2:1 時百科把藏梅林放第一，第 49 回合量到改目標的代價來自 2:1）。
    * 位元：1 = 忠臣隊長挑隊（`goodCleanLeadTeam`：P(不到兩個紅) 最高、差不多的裡挑最乾淨；共識層換隊時任何好人隊長都不把 P(不到兩個紅) 換低，`r4KeepGuard`）；2 = 好人投票（`teamSafeMinReds`、`goodTailVote`、
-   * `bayesVoteCriteria`、第 84 回合的比較）改讀 P(不到兩個紅)。0 = 關。
+   * `bayesVoteCriteria`、第 84 回合的比較）改讀 P(不到兩個紅)；在隊上先看尾家（wiki-207 一、投票「內黑防守」「外白洗尾」，`R4MatchPointVote.ts`）；
+   * 這一格（第 4 局 1:2、在隊上、不是強制局）不吃 `innerBlackBar84`、`goodOnTeamState`、`leaderOppVote51` 的門檻。0 = 關。
    */
   r4MatchPoint: number;
   /**
@@ -3407,7 +3408,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   ownViewScope: 0,
   ownViewKeep: 0,
   ownViewRounds: 0,
-  // 2026-12-11 Edward「想法思維邏輯要先對」：忠臣視角 Spot 2、Spot 3 過；第 53 回合 Q1 比關掉好很多、但第八輪仍差一條（3 高過 0，docs/ai/LOYAL_VIEW.md §11，等 Edward）→ 預設開忠臣（挑隊、投票）；派西（位元 4）會把派西校正 Spot 2 的隊從 579 換成 159，派西交給派西自己的讀法，不開。
+  // 2026-12-11 Edward「想法思維邏輯要先對」：忠臣視角 Spot 2、Spot 3 過；第 53 回合 Q1 比關掉好很多、但第八輪仍差一條（3 高過 0，docs/ai/LOYAL_VIEW.md §11，等 Edward）→ 預設開忠臣（挑隊、投票）；派西（位元 4）：#591 補上「隊長看得到的」那一層（`percivalLeaderVision`）後 Spot 2 回到 579，但 Spot 3 變成 0125（忠臣視角把 4、9 都讀紅，照紅的數量 0 在 3 是梅林的世界裡變乾淨），跟 Edward 裁的 1235 不同 → 仍不開，等 Edward 裁 Spot 3。
   loyalFlowView: 3,
   beliefThumbNoStain: false,
   percivalThumbRead: 0,

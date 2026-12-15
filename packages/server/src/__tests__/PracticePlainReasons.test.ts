@@ -302,7 +302,11 @@ describe('白話理由：忠臣與派西的湖、紅方兩勝的第 4 局（純�
 
     it(`${role}：紅方兩勝的第 4 局在隊上的票——「不讓兩個紅方同車」，不講機率`, () => {
       const o = r4mp({ ...extra, myPlayerId: 's2', currentLeader: 's4', gamePhase: 'team_vote', proposedTeam: ['s3', 's2', 's4', 's8', 's10'] });
-      const ex = explainTeamVote(o, true, agentFor('s2'));
+      // 照引擎自己的票說（在隊上先看尾家：可能贊成，也可能內黑防守；R4MatchPointVote.ts）。
+      const agent = agentFor('s2');
+      const act = agent.act(o);
+      if (act.type !== 'team_vote') throw new Error('vote');
+      const ex = explainTeamVote(o, act.vote, agent);
       expectPlain(ex);
       expect(allPlain(o, ex)).not.toMatch(PROB_WORDS);
       expect(ex.plain!.choice).toContain('兩個紅方同車');
@@ -354,5 +358,71 @@ describe('白話理由：忠臣與派西的湖、紅方兩勝的第 4 局（純�
     expect(s.steps.join('；')).toContain('換掉 4家');
     expect(s.logic).toBe(true);
     expect(s.unknown).toBe(0);
+  });
+});
+
+// ── #600 第 9 點：派西的讀法用到拇指，白話不能說「照公開紀錄」（覆盤只講它實際讀了什麼）──
+describe('白話理由：派西讀的是公開紀錄和它看到的拇指（#600 第 9 點）', () => {
+  const vote = (o: PlayerObservation, desc: string, yes: boolean): string => plainRuleText(desc, o, { type: 'team_vote', vote: yes }, DEFAULT_AGENT_TUNING) ?? '';
+  const mpOn = (over: Partial<PlayerObservation>) => r4mp({ myPlayerId: 's2', currentLeader: 's4', gamePhase: 'team_vote', proposedTeam: ['s3', 's2', 's4', 's8', 's10'], ...over });
+  const mpOff = (over: Partial<PlayerObservation>) => r4mp({ myPlayerId: 's6', currentLeader: 's4', gamePhase: 'team_vote', proposedTeam: ['s3', 's2', 's4', 's8', 's10'], ...over });
+  const cases: Array<[string, (o: Partial<PlayerObservation>) => PlayerObservation, string, boolean]> = [
+    ['紅方兩勝的第 4 局在隊上反對（mp）', mpOn, 'good Bayesian vote criteria (mp)', false],
+    ['紅方兩勝的第 4 局隊外一定有兩紅（provRed）', mpOff, 'good Bayesian vote criteria (provRed)', false],
+    ['在隊上內黑（bad）', (o) => obs(o), 'good Bayesian vote criteria (bad)', false],
+    ['照公開邏輯一定失敗（provFail）', (o) => obs(o), 'good Bayesian vote criteria (provFail)', false],
+    ['在隊上照正常票贊成（onDefault）', (o) => obs(o), 'good Bayesian vote criteria (onDefault)', true],
+    ['隊外看起來全是好人（good）', (o) => obs(o), 'good Bayesian vote criteria (good)', true],
+    ['關鍵局反對（key-round）', mpOn, 'good key-round vote (posterior)', false],
+  ];
+  for (const [name, mk, desc, yes] of cases) {
+    it(`${name}：忠臣說公開紀錄，派西說公開紀錄和它看到的拇指`, () => {
+      const loyal = vote(mk({}), desc, yes);
+      const perc = vote(mk({ myRole: 'percival', knownWizards: ['s5', 's7'] }), desc, yes);
+      expect(loyal).toContain('公開紀錄');
+      expect(perc).not.toMatch(/公開紀錄(?!和它看到的拇指)/);
+      expect(perc).toContain('公開紀錄和它看到的拇指');
+      expect(perc).not.toMatch(PROB_WORDS);
+    });
+  }
+
+  it('紅方兩勝的第 4 局在隊上先看尾家：尾家可信 → 內黑防守；尾家很可能是紅 → 不內黑（wiki-207 一、投票）', () => {
+    const tail = vote(mpOn({}), 'good Bayesian vote criteria (mpTail)', false);
+    expect(tail).toContain('尾家強制局的隊長照公開紀錄是可以信任的好人');
+    expect(tail).toContain('內黑防守');
+    expect(tail).toContain('公開紀錄');
+    expect(tail).not.toMatch(PROB_WORDS);
+    expect(vote(mpOn({ myRole: 'percival', knownWizards: ['s5', 's7'] }), 'good Bayesian vote criteria (mpTail)', false)).toContain('公開紀錄和它看到的拇指');
+    const red = vote(mpOn({}), 'good Bayesian vote criteria (mpTailRed)', true);
+    expect(red).toContain('尾家強制局的隊長可疑');
+    expect(red).toContain('所以贊成');
+    expect(red).not.toMatch(PROB_WORDS);
+  });
+
+  it('自己就是尾家：說「尾家就是它自己」，不說成在講別人（審查 #603）', () => {
+    // 隊長 8家：往後數 4 位是 2家（自己）。
+    const self = vote(mpOn({ currentLeader: 's8' }), 'good Bayesian vote criteria (mpTail)', false);
+    expect(self).toContain('尾家強制局的隊長就是它自己');
+    expect(self).not.toContain('可以信任的好人');
+    expect(self).not.toMatch(PROB_WORDS);
+  });
+
+  it('派西分不出誰比較可疑時也說它讀了拇指', () => {
+    const ranked = [{ id: 's1', score: 0.5 }, { id: 's3', score: 0.5 }, { id: 's4', score: 0.5 }];
+    expect(plainReadRed(obs({}), ranked)).toContain('照公開紀錄還分不出');
+    const perc = plainReadRed(obs({ myRole: 'percival', knownWizards: ['s2', 's7'] } as Partial<PlayerObservation>), ranked);
+    expect(perc).toContain('照公開紀錄和它看到的拇指還分不出');
+  });
+
+  it('湖：「最分不出好壞」比的是公開紀錄（派西也照實說）；「最像好人」派西說它讀了拇指（審查 #603）', () => {
+    const o = lake25(PERCIVAL);
+    const target = agentFor('s10').pickLakeTarget(o, IDS.filter((id) => id !== 's10'));
+    const ex = explainLakeTarget(o, target, IDS.filter((id) => id !== 's10'));
+    const c = ex.plain!.choice;
+    if (c.includes('最分不出好壞')) expect(c).toContain('公開紀錄裡對他的看法最分不出好壞');
+    if (c.includes('最像好人')) expect(c).toContain('它把公開紀錄和它看到的拇指放在一起讀時');
+    expect(c).not.toContain('把公開紀錄和它看到的拇指放在一起讀，他最分不出好壞');
+    const loyal = explainLakeTarget(lake25({}), target, IDS.filter((id) => id !== 's10'));
+    expect(loyal.plain!.choice).not.toContain('拇指');
   });
 });

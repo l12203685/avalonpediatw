@@ -28,6 +28,7 @@ import { onTeamBar59 } from './Round59';
 import { onTeamBar76, provReq76 } from './Round76';
 import { innerBlackBar84 } from './Round84';
 import { r4MatchPointNow } from './R4MatchPoint';
+import { mpOnTeamVote207, mpOuterWhite207 } from './R4MatchPointVote';
 
 // ── 嚴格的貝氏內黑／外白準則（`goodBayesVote`；Edward 2026-11-09 裁定 2）──────────────
 
@@ -40,7 +41,7 @@ export const BAYES_VOTE_DEFAULTS = { bad: 0.8, badKey: 0.7, good: 0.7, goodKey: 
 export interface BayesVoteVerdict {
   vote: boolean;
   /** 哪一條準則決定的（推理紀錄與測試用）。 */
-  reason: 'bad' | 'provFail' | 'onDefault' | 'onState' | 'provRed' | 'lakeRed' | 'good' | 'alt' | 'reuse' | 'fourth' | 'merlinLead' | 'r4' | 'offDefault' | 'mp';
+  reason: 'bad' | 'provFail' | 'onDefault' | 'onState' | 'provRed' | 'lakeRed' | 'good' | 'alt' | 'reuse' | 'fourth' | 'merlinLead' | 'r4' | 'offDefault' | 'mp' | 'mpTail' | 'mpTailRed';
 }
 
 /** 這一局要幾張失敗牌任務才失敗（10 人局第 4 局 2 張）。 */
@@ -93,6 +94,12 @@ export function bayesVoteCriteria(tuning: Readonly<AgentTuning>, obs: PlayerObse
     const lit59 = read.lit59;
     const below = bayesTeamRedsBelow(obs, team, read.minReds, read.opts);
     if (below === null) return null;
+    // `r4MatchPoint` bit 2（R4MatchPointVote.ts；wiki-207 一、投票，#600 第 1、8 點）：紅方兩勝的第 4 局在隊上先看尾家——隊上有嫌疑、或尾家可信
+    // 而且派得出更乾淨的隊 → 內黑防守；尾家很可能是紅、這隊又不比他會派的隊危險 → 不內黑。
+    if (r4MatchPointNow(tuning, obs, 2) && read.minReds === 2 && !lit59) {
+      const v = mpOnTeamVote207(obs, team, 1 - below, read.opts);
+      if (v) return { vote: v.vote, reason: v.why === 'tail' ? 'mpTail' : v.why === 'tailRed' ? 'mpTailRed' : 'mp' };
+    }
     // 第 40 回合 `vote40*`：分局面、分角色的門檻（沒有設時用原本的）。
     // 第 51 回合 `leaderOppVote51`（站長 11/18）：這一局之後還會當隊長 → 內黑的門檻降低 δ（關著時 0）。
     // 第 84 回合 `innerBlackBar84`（Round84.ts）：紅方聽牌在隊上，內黑的門檻換成這個值（關著時 null → 照原本）。
@@ -143,11 +150,11 @@ export function bayesVoteCriteria(tuning: Readonly<AgentTuning>, obs: PlayerObse
   }
   if (offTeamR5NoWhite(tuning, obs)) return { vote: false, reason: 'offDefault' };
   // `r4MatchPoint` bit 2（R4MatchPoint.ts；wiki-207 一、派票／投票【邏輯】：第 4 局五人隊只要 1 顆外白）：紅方兩勝的第 4 局，不在隊上讀
-  // P(隊上不到兩個紅)，過關鍵局的外白門檻就外白。沒過照下面原本的路（後面的隊長派得出更好的隊才不外白、否則正常票反對），不在這裡直接反對。
+  // P(隊上不到兩個紅)，過 `MP207.outerWhite` 就外白——後面會輪到的自己、或可以信任的尾家派得出明顯更乾淨的隊時不外白（`mpOuterWhite207`）。沒過照下面原本的路（後面的隊長派得出更好的隊才不外白、否則正常票反對），不在這裡直接反對。
   if (r4MatchPointNow(tuning, obs, 2)) {
     const p2 = bayesTeamRedsBelow(obs, team, 2, opts);
-    const bar = (vote40Bar(tuning, obs, false) || tuning.goodBayesGoodKey || BAYES_VOTE_DEFAULTS.goodKey) - leaderOppShift51(tuning, obs, false);
-    if (p2 !== null && p2 >= bar) return { vote: true, reason: 'mp' };
+    // wiki-207 一、投票【邏輯】第 4 局五人隊只要 1 顆外白：外白只要 P(隊上不到兩個紅) 夠高（R4MatchPointVote.ts `MP207.outerWhite`；原本借用關鍵局 P(乾淨) 的 0.9）。
+    if (p2 !== null && mpOuterWhite207(obs, team, p2, opts)) return { vote: true, reason: 'mp' };
   }
   const p = bayesTeamClean(obs, team, opts);
   if (p === null) return null;

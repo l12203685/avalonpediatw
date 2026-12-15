@@ -46,7 +46,7 @@ import { bite96, biteLog96 } from './bite96';
 // 2026-12-10 派西校正（`flowRead1210`、`percivalMerlinInfo`）：純計算，不讀這個檔案。
 import { flowLogs1210, flowReadApplies, flowReadParts, merlinInfoApplies1210, percivalMerlinInfo1210, type FlowReadCfg } from './flowRead1210';
 // 2026-12-11 忠臣視角的資訊流（`loyalFlowView`）：純計算；隊長合理度用 `Round50.proposalReads50` 的 d。
-import { loyalFlowItems, loyalFlowLogs, loyalFlowOwnViewApplies, loyalFlowViewApplies, LOYAL_FLOW_VIEW, LOYAL_FLOW_TERMS, type LoyalFlowViewCfg } from './loyalFlowView';
+import { loyalFlowItems, loyalFlowLogs, loyalFlowOwnViewApplies, percivalLeaderVision, loyalFlowViewApplies, LOYAL_FLOW_VIEW, LOYAL_FLOW_TERMS, type LoyalFlowItem, type LoyalFlowStrengths, type LoyalFlowViewCfg } from './loyalFlowView';
 import { proposalReads50 } from '../Round50';
 
 interface Table {
@@ -1009,15 +1009,49 @@ function loyalFlowPosterior(obs: PlayerObservation, base: Posterior, cfg: LoyalF
   if (base.worlds.length === 0) return base;
   const st = cfg.strengths ?? LOYAL_FLOW_VIEW;
   const d = st.rat !== 0 ? proposalReads50(obs).map((r) => (r ? r.d : null)) : undefined;
-  // 派西：碰到姆指的訊號不讀（姆指的分法交給派西自己的讀法；這一層只讀其他人）。
+  // 派西：碰到姆指的訊號不讀（姆指的分法交給派西自己的讀法；這一層只讀其他人）；隊長「被反對」的訊號只在他帶了那個世界的莫甘娜時讀
+  // （`percivalLeaderVision`，#591：「137 可能代表 1 看得到 2 和 6、8 或 7」——隊長跳過誰、疊誰，是他看得到的）。
   const thumbs = obs.myRole === 'percival' ? new Set(obs.knownWizards ?? []) : null;
-  const items = loyalFlowItems(obs, cfg.maxRound, d, st).filter((x) => !thumbs || (!thumbs.has(x.a) && (x.b === undefined || !thumbs.has(x.b))));
-  const lp = loyalFlowLogs(items, base.worlds, base.bitOf, st);
-  if (!lp) return base;
-  const mx = Math.max(...lp);
-  const raw = base.wts.map((x, i) => x * Math.exp(lp[i] - mx));
-  const tot = raw.reduce((a, b) => a + b, 0);
-  return tot > 0 && Number.isFinite(tot) ? { ...base, wts: raw.map((x) => x / tot) } : base;
+  const all = loyalFlowItems(obs, cfg.maxRound, d, st);
+  const items = thumbs ? percivalLeaderVision(obs, all) : all;
+  const wts = loyalFlowReweight(base, items, st);
+  return wts === null ? base : { ...base, wts };
+}
+
+/**
+ * 忠臣視角各項讀法乘到世界的權重上（`loyalFlowPosterior`）；沒有任何一項改到權重時 null。
+ * 只在部分世界讀的項（`offIfRed`，#591）只在讀它的那些世界之間重新分配權重，那些世界加起來的份量不變：
+ * 不然「哪個世界不讀」本身會變成證據——讀的那半邊多乘了 e^k，派西會被推去相信 A 帶的那根姆指是莫甘娜（審查 #603）。
+ */
+export function loyalFlowReweight(
+  base: { worlds: readonly number[]; wts: readonly number[]; bitOf: (id: string) => number },
+  items: readonly LoyalFlowItem[],
+  st: LoyalFlowStrengths,
+): number[] | null {
+  const plain = items.filter((x) => (x.offIfRed ?? []).length === 0);
+  const gated = items.filter((x) => (x.offIfRed ?? []).length > 0);
+  let wts: readonly number[] = base.wts;
+  const lp = loyalFlowLogs(plain, base.worlds, base.bitOf, st);
+  if (lp) {
+    const mx = Math.max(...lp);
+    const raw = wts.map((x, i) => x * Math.exp(lp[i] - mx));
+    const tot = raw.reduce((a, b) => a + b, 0);
+    if (tot > 0 && Number.isFinite(tot)) wts = raw.map((x) => x / tot);
+  }
+  for (const x of gated) {
+    const c = loyalFlowLogs([x], base.worlds, base.bitOf, st);
+    if (!c) continue;
+    const off = (x.offIfRed ?? []).reduce((m, id) => m | base.bitOf(id), 0);
+    const on = base.worlds.map((w) => (w & off) === 0);
+    const mx = Math.max(...c.filter((_, i) => on[i]));
+    let before = 0;
+    let after = 0;
+    wts.forEach((v, i) => { if (on[i]) { before += v; after += v * Math.exp(c[i] - mx); } });
+    if (!(after > 0) || !Number.isFinite(after)) continue;
+    const scale = before / after;
+    wts = wts.map((v, i) => (on[i] ? v * Math.exp(c[i] - mx) * scale : v));
+  }
+  return wts === base.wts ? null : [...wts];
 }
 
 /** 2026-12-10：這個決定的後驗有沒有被 `flowRead1210`／`percivalMerlinInfo` 真的改到（`PercivalFlowLead.ts` 只在有改到時換隊）。 */

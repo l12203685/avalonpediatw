@@ -45,7 +45,7 @@ import { scoreAssassinCandidates } from './assassin/AssassinModel';
 import { adjustedProbabilities, doomedTierCandidates, tierCandidates, visibleRedEvidence } from './assassin/VisibleRedProposals';
 import {
   type PlainKind, type PlainReason, type SeatWhy, plainActionTxt, plainAlliesOn, plainKnow, plainMismatch, plainReadMerlin, plainReadRed, plainRuleText,
-  plainScored, plainSeat, plainSeats, plainTeamCompare, teamStepLabels, unknownTeamSteps, voteKindTxt,
+  plainScored, plainSeat, plainSeats, plainTeamCompare, readBasis, teamStepLabels, unknownTeamSteps, voteKindTxt,
 } from './explainPlain';
 import { BayesEvidence, certaintyDrivers, eventZh } from './explainEvidence';
 import { offTeamR5NoWhite, onTeamRedsRead, onTeamRuleVote, r1Appearances } from './BlueRound33';
@@ -707,10 +707,10 @@ function seatWhyOf(obs: PlayerObservation, ev: BayesEvidence): SeatWhy {
     // 後驗幾乎確定、又找不到單一件事：公開邏輯推得出來才標【邏輯】，否則說是它讀的紀錄（【經驗】）。
     const s = ev.share(id);
     if (up && s >= 0.999) {
-      return ev.provenSeat(id) === 'red' ? '照公開紀錄推得出他一定是紅方（不只靠一件事）【邏輯】' : '照它讀的紀錄幾乎一定是紅方（不是單靠哪一件事）【經驗】';
+      return ev.provenSeat(id) === 'red' ? `照${readBasis(obs)}推得出他一定是紅方（不只靠一件事）【邏輯】` : '照它讀的紀錄幾乎一定是紅方（不是單靠哪一件事）【經驗】';
     }
     if (!up && s <= 0.001) {
-      return ev.provenSeat(id) === 'good' ? '照公開紀錄推得出他一定是好人（不只靠一件事）【邏輯】' : '照它讀的紀錄幾乎一定是好人（不是單靠哪一件事）【經驗】';
+      return ev.provenSeat(id) === 'good' ? `照${readBasis(obs)}推得出他一定是好人（不只靠一件事）【邏輯】` : '照它讀的紀錄幾乎一定是好人（不是單靠哪一件事）【經驗】';
     }
     return null;
   };
@@ -795,13 +795,13 @@ export function voteEvidence(
       if (!approve && p >= 0.999) {
         const reds = k >= 2 ? `至少${n}個紅` : '紅';
         return [evv.provenTeam(team, k) === 'red'
-          ? `照公開紀錄推得出這隊一定有${reds}（不只靠一件事）【邏輯】`
+          ? `照${readBasis(obs)}推得出這隊一定有${reds}（不只靠一件事）【邏輯】`
           : `照它讀的紀錄，這隊幾乎一定有${reds}（不是單靠哪一件事）【經驗】`];
       }
       if (approve && p <= 0.001) {
         const none = k >= 2 ? `${n}個紅` : '紅';
         return [evv.provenTeam(team, k) === 'clean'
-          ? `照公開紀錄推得出這隊不可能有${none}（不只靠一件事）【邏輯】`
+          ? `照${readBasis(obs)}推得出這隊不可能有${none}（不只靠一件事）【邏輯】`
           : `照它讀的紀錄，這隊幾乎不可能有${none}（不是單靠哪一件事）【經驗】`];
       }
     }
@@ -1079,9 +1079,10 @@ function explainGoodLakeInfo(
   const x = plainSeat(obs, targetId);
   const leastRed = Math.min(...analysis.candidates.map((c) => c.pEvil));
   const why = bestInfo.includes(targetId)
+    // 「最分不出好壞」比的是公開紀錄的不確定（`analyzeGoodLake` 的 infoGain 用 common worlds，不含自己看得到的），派西也照實說公開紀錄。
     ? `${x} 還沒被任務或湖確認，公開紀錄裡對他的看法最分不出好壞，湖完它自己知道他的好壞，全場聽到它的宣告`
     : Math.round(me.pEvil * 100) === Math.round(leastRed * 100)
-      ? `${x} 是公開紀錄裡最像好人、又還沒確認的人`
+      ? `${x} 是${readBasis(obs) === '公開紀錄' ? '公開紀錄裡' : '它把公開紀錄和它看到的拇指放在一起讀時'}最像好人、又還沒確認的人`
       : `${x} 還沒被任務或湖確認，湖完它自己知道他的好壞，全場聽到它的宣告`;
   // 逐隊說（這次真的拿掉人的那幾支、照開著的位元）：自己坐過的兩張失敗隊（位元 1）和其他的（位元 2）。說的是那一隊的其他隊員（推論的對象）。
   const plain = [

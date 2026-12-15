@@ -9,6 +9,7 @@ import { bayesVoteCriteria } from './BlueRound33';
 import { onTeamBar59 } from './Round59';
 import { onTeamBar76, provReq76, round76On } from './Round76';
 import { buildCertainty } from './belief/Certainty';
+import { mpOnTeamVote207 } from './R4MatchPointVote';
 import { OPPONENT_TYPES, tuningForOpponent } from './humanProfile';
 
 const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
@@ -122,9 +123,11 @@ describe('the vote: mission 4 on the team', () => {
   });
   it('works without round 59 too (baseline layer): the literal two-fail reading with its own bar', () => {
     // 2026-12-14 `r4MatchPoint`（R4MatchPoint.ts；wiki-207 一、派票【邏輯】）：1:2 在隊上的票照「隊上兩個紅才會失敗」讀，門檻照舊（理由標 `mp`）。
-    // 這一隊在預設下只差一個不確定的人 → 贊成；關掉 r4MatchPoint 才是原本的字面讀法（反對）。
+    // 關掉 r4MatchPoint 才是原本的字面讀法（反對）。2026-12-15（#600 第 1、8 點，R4MatchPointVote.ts）：預設在隊上先看尾家，照 `mpOnTeamVote207`；
+    // 第 76 回合的門檻開著時照第 76 回合（下面那一行）。
     expect(bayesVoteCriteria({ ...DEFAULT_AGENT_TUNING, r4MatchPoint: 0 }, key)).toEqual({ vote: false, reason: 'bad' });
-    expect(bayesVoteCriteria(DEFAULT_AGENT_TUNING, key)).toEqual({ vote: true, reason: 'mp' });
+    const w = mpOnTeamVote207(key, TEAM, pKey, bayesOptionsOf(DEFAULT_AGENT_TUNING))!;
+    expect(bayesVoteCriteria(DEFAULT_AGENT_TUNING, key)).toEqual({ vote: w.vote, reason: w.why === 'tail' ? 'mpTail' : w.why === 'tailRed' ? 'mpTailRed' : 'mp' });
     expect(bayesVoteCriteria(on({ onTeamR4Key76: Math.min(1, pKey + 0.01) }), key)).toEqual({ vote: true, reason: 'mp' });
   });
   it('Soft: certain approve below θ − w, certain reject above θ + w', () => {
