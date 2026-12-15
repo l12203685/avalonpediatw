@@ -781,7 +781,8 @@ function whiteReads1215(
  *   〈派西維爾〉§派西維爾的玩法「讀懂梅林派票的意涵：梅林會鞏固派對的區間」；〈思考原理〉§一致性。
  * - morganaReturn（X 是莫甘娜的世界：M 是梅林、藍）：X 當隊長，帶回 A 本人（A 的隊帶了 M），卻不帶 A 的隊上其他人 Y——
  *   「回去派 A 而不派 Y，通常是因為 A 派錯了」；M 是梅林（藍），A 派錯的只可能是 Y → Y 裡至少一個紅（X 閃隊友 = 相認）。
- *   A 的隊也帶了 X 時不讀（那個世界 A 已經派錯了 X 自己，不能推到 Y；審查 #606）。
+ *   A 的隊也帶了 X 時不讀（那個世界 A 已經派錯了 X 自己，不能推到 Y；審查 #606）。要真的是「回去」：同一局另有一隊被 X 整隊跳過，
+ *   而且 X 只帶回 A 本人、沒有沿用 A 隊上其他人（緊接著的延伸、抄隊不讀；審查 #606 第 2 輪）。
  *   Edward：「3 會願意回去派 1 而不派 2，通常是因為 1 派錯 26，但 6 已知是梅林，所以 1 派錯的只有可能是 2 = 23 相認」。
  *   〈視角與區間派票法〉§邏輯互斥的區間（相認壞的視角是「沒帶隊友」＝「閃隊友」）。
  * 只讀第 1–maxRound 局、非強制的提議，A、B 和 X 同一局、在 X 之前（中間出過任務就照任務結果讀）；X 的隊帶了 M 的提議不讀（X 是梅林的世界不會這樣派）。
@@ -814,14 +815,17 @@ export function percivalConsistencyItems(obs: PlayerObservation, maxRound: numbe
           const k = Math.min(2, group.length - 1);
           out.push({
             term: 'merlinReturn', a: group[0], mode: 'atLeast', group, atLeast: k, w: 1, offIfRed: [X], round: vx.round,
-            why: `${tag(vx)} ${X} 是梅林的世界：${X} 回去帶 ${va.leader} 的隊（帶了 ${M}）的人，卻不帶 ${vb.leader} 的隊 → ${group.join(',')} 至少 ${k} 個紅`,
+            why: `${tag(vx)} ${X} 是梅林的世界：${X} 回去帶派錯了 ${M} 的 ${va.leader}，卻不帶 ${vb.leader} 的隊 → ${group.join(',')} 至少 ${k} 個紅`,
             plain: `如果${S([X])}是梅林：${S([X])}寧願回去帶派到${S([M])}的${S([va.leader])}，也不帶${S([vb.leader])}那隊的${S(group)}，代表${S(group)}${k >= 2 ? '多壞（至少兩壞）' : '至少一壞'}`,
           });
         }
       }
-      // morganaReturn：每一個被帶回的 A 一次。
+      // morganaReturn：每一個被帶回的 A 一次。「回去」帶 A（審查 #606 第 2 輪）：同一局還有另一隊 B（不是 A 的）被 X 整隊跳過，
+      // 而且 X 只帶回 A 本人、沒有沿用 A 隊上的其他人（不然是延伸／抄隊，不是「回去派 A」）。
       for (const va of withM) {
         if (!vx.team.includes(va.leader) || va.team.includes(X)) continue;
+        if (!earlier.some((vb) => vb !== va && vb.team.filter((id) => id !== X && id !== me).length > 0 && !vb.team.some((id) => id !== X && id !== me && vx.team.includes(id)))) continue;
+        if (va.team.some((id) => id !== va.leader && id !== X && id !== me && vx.team.includes(id))) continue;
         const group = va.team.filter((id) => id !== va.leader && id !== X && id !== M && id !== me && !vx.team.includes(id));
         if (group.length === 0) continue;
         out.push({

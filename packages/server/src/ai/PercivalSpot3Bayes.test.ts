@@ -142,7 +142,7 @@ describe('loyal view: 外白 = 同意那一隊的區間、突然跟著外白、�
   });
 });
 
-describe('Percival: consistency reads per thumb world (bits 4 + 16)', () => {
+describe('Percival: consistency reads per thumb world (bit 16; with or without bit 4)', () => {
   it('Spot 3: 3-Merlin world → 2、4、9 at least two red; 3-Morgana world (6 Merlin) → 2 red (23 相認); each read only in its own world', () => {
     const its = percivalConsistencyItems(S3(), 2);
     const m = its.find((x) => x.term === 'merlinReturn')!;
@@ -160,8 +160,8 @@ describe('Percival: consistency reads per thumb world (bits 4 + 16)', () => {
   });
 
   // 第 1 局三次提議後換 4 家派（ask 4），觀察者改成派西（`percivalConsistencyItems` 只用我的座位、角色、拇指和公開紀錄）。
-  const perc = (roles: string, rec: string[], me: string, thumbs: [string, string]): PlayerObservation =>
-    ({ ...scenario(roles, rec, '4'), myPlayerId: me, myRole: 'percival', knownWizards: thumbs } as PlayerObservation);
+  const perc = (roles: string, rec: string[], me: string, thumbs: [string, string], ask = '4'): PlayerObservation =>
+    ({ ...scenario(roles, rec, ask), myPlayerId: me, myRole: 'percival', knownWizards: thumbs } as PlayerObservation);
 
   it('審查 #606 High: merlinReturn reads the leader A who put M on — a passenger on the team of A is not「派錯」; A leading off-team (外灑) still counts', () => {
     // 1 派 126（帶了 6），2 外灑 479，3 派 235：帶回的是 1 隊上的 2（乘客），不是派錯 6 的 1 → 不讀。
@@ -176,13 +176,25 @@ describe('Percival: consistency reads per thumb world (bits 4 + 16)', () => {
   });
 
   it('審查 #606 Medium: morganaReturn is not read when the team of A also had X (A already mis-picked X in that world)', () => {
-    // 派西 2 家，拇指 3（梅林）、6（莫甘娜）。1 外灑 368（帶了 3 和 6），3 派 134：不帶 8，但 1 的隊本來就派錯了 3 → 不讀。
-    const withX = percivalConsistencyItems(perc('764923', ['368', '479', '134'], 'P2', ['P3', 'P6']), 1);
+    // 派西 5 家，拇指 3（梅林）、6（莫甘娜）。1 外灑 368（帶了 3 和 6），2 外灑 479，3 派 130：不帶 8，但 1 的隊本來就派錯了 3 → 不讀。
+    const withX = percivalConsistencyItems(perc('764953', ['368', '479', '130'], 'P5', ['P3', 'P6']), 1);
     expect(withX.filter((x) => x.term === 'morganaReturn')).toEqual([]);
-    // 對照：1 外灑 168（沒有 3）→ 3 是莫甘娜的世界，1 派錯的只可能是 8 → 3 和 8 相認。
-    const g = percivalConsistencyItems(perc('764923', ['168', '479', '134'], 'P2', ['P3', 'P6']), 1).find((x) => x.term === 'morganaReturn')!;
+    // 對照：1 派 168（沒有 3），3 跳過 479、回去帶 1 → 3 是莫甘娜的世界，1 派錯的只可能是 8 → 3 和 8 相認。
+    const g = percivalConsistencyItems(perc('764953', ['168', '479', '130'], 'P5', ['P3', 'P6']), 1).find((x) => x.term === 'morganaReturn')!;
     expect([...g.group!].map(ch)).toEqual(['8']);
     expect(g.offIfRed).toEqual(['P6']);
+  });
+
+  it('審查 #606 第 2 輪: morganaReturn needs a real「回去」— not an immediate extension, not a partial copy of the team of A', () => {
+    // 派西 5 家，拇指 2（莫甘娜）、6（梅林）。1 派 146、2 緊接著派 125：沒有被跳過的另一隊 → 不讀（不是「回去」帶 1）。
+    expect(percivalConsistencyItems(perc('328956', ['146', '125'], 'P5', ['P2', 'P6'], '3'), 1).filter((x) => x.term === 'morganaReturn')).toEqual([]);
+    // 第 2 局（4 人）：派西 5 家，拇指 4（莫甘娜）、7（梅林）。2 派 2178，3 派 3569，4 派 4120：跳過了 3569，但沿用了 2 隊上的 1（抄隊）→ 不讀。
+    const r2 = ['123 4567+', 'ooo'];
+    expect(percivalConsistencyItems(scenario('948057', [...r2, '2178', '3569', '4120']), 2).filter((x) => x.term === 'morganaReturn')).toEqual([]);
+    // 對照：4 派 4205（只帶回 2 本人、跳過 3569）→ 4 是莫甘娜的世界，2 派錯的在 1、8 裡（相認）。
+    const g = percivalConsistencyItems(scenario('948057', [...r2, '2178', '3569', '4205']), 2).find((x) => x.term === 'morganaReturn')!;
+    expect([...g.group!].map(ch).sort()).toEqual(['1', '8']);
+    expect(g.offIfRed).toEqual(['P7']);
   });
 
   it('Spot 2: the only thumb that led (2) put the other thumb (9) on → no consistency read; a loyal seat never gets one', () => {
