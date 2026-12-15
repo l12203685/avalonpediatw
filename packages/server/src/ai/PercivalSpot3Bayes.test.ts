@@ -53,14 +53,37 @@ function teamsOf(obs: PlayerObservation, ov: Partial<AgentTuning> | undefined, n
 }
 const S3 = (): PlayerObservation => ({ ...scenario('764953', SPOT3), currentLeader: 'P5' });
 
-describe('switch: loyalFlowView bit 16 (the 2026-12-15 reads) and bit 4 (Percival reads the loyal view) are on by default', () => {
-  it('default 23 = pick 1 + vote 2 + Percival 4 + reads 16; legacy 0; the flag parses 0–31', () => {
+describe('switch: loyalFlowView bit 16 (the 2026-12-15 reads) is on by default; bit 4 (Percival reads the loyal view) stays off', () => {
+  it('default 19 = pick 1 + vote 2 + reads 16 (bit 4 off: human replay, Percival team picks worse); legacy 0; the flag parses 0–31', () => {
     expect(LOYAL_FLOW_READS_1215).toBe(16);
-    expect(DEFAULT_AGENT_TUNING.loyalFlowView).toBe(23);
+    expect(DEFAULT_AGENT_TUNING.loyalFlowView).toBe(19);
     expect(LEGACY_AGENT_TUNING.loyalFlowView).toBe(0);
     expect(parseTuningFlag('loyalFlowView=31')).toEqual({ loyalFlowView: 31 });
     expect(() => parseTuningFlag('loyalFlowView=32')).toThrow();
-    expect(bayesOptionsOf(DEFAULT_AGENT_TUNING).loyalFlow?.phases).toBe(23);
+    expect(bayesOptionsOf(DEFAULT_AGENT_TUNING).loyalFlow?.phases).toBe(19);
+  });
+  it('Percival without bit 4 (19) reads only the thumb-world consistency: same split of the thumbs as 3; in 3’s Merlin world 2、4、9 get redder, in 6’s 2 gets redder; nothing else moves the loyal seats', () => {
+    const obs = S3();
+    const o19 = bayesOptionsOf(tuningOf(undefined, { loyalFlowView: 19 }));
+    const p3 = bayesWorlds(obs, bayesOptionsOf(tuningOf(undefined, { loyalFlowView: 3 })));
+    const p19 = bayesWorlds(obs, o19);
+    expect(p19.worlds).toEqual(p3.worlds);
+    const b = (id: string): number => p3.bitOf(id);
+    const n = (w: readonly number[]): number[] => { const t = w.reduce((x, y) => x + y, 0); return w.map((x) => x / t); };
+    const [w3, w19] = [n(p3.wts), n(p19.wts)];
+    const mass = (w: readonly number[], f: (x: number) => boolean): number => p3.worlds.reduce((acc, x, i) => acc + (f(x) ? w[i] : 0), 0);
+    const merlin3 = (x: number): boolean => (x & b('P3')) === 0;
+    // 拇指的分法幾乎不變：這兩項本身只在讀它的世界之間重新分配（下面 a world-gated read 那一條）；外層的讀法看別人的紅藍，會再動一點點（這裡約 1 個百分點）。
+    expect(Math.abs(mass(w19, merlin3) - mass(w3, merlin3))).toBeLessThan(0.02);
+    const pop = (x: number): number => { let c = 0; for (let y = x; y; y &= y - 1) c++; return c; };
+    const g249 = b('P2') | b('P4') | b('P9');
+    const cond = (w: readonly number[], world: (x: number) => boolean, ev: (x: number) => boolean): number => mass(w, (x) => world(x) && ev(x)) / mass(w, world);
+    expect(cond(w19, merlin3, (x) => pop(x & g249) >= 2)).toBeGreaterThan(cond(w3, merlin3, (x) => pop(x & g249) >= 2));
+    const merlin6 = (x: number): boolean => (x & b('P6')) === 0;
+    expect(cond(w19, merlin6, (x) => (x & b('P2')) !== 0)).toBeGreaterThan(cond(w3, merlin6, (x) => (x & b('P2')) !== 0));
+    // 忠臣座位不受位元 4 影響（位元 4 只管派西）。
+    const lo = scenario('764983', SPOT3);
+    expect(bayesWorlds(lo, o19).wts).toEqual(bayesWorlds(lo, bayesOptionsOf(tuningOf(undefined, { loyalFlowView: 23 }))).wts);
   });
   it('the five new strengths are Edward-logic values (not fitted), the view = the logic', () => {
     for (const t of ['whiteRegion', 'suddenWhite', 'tailGrab', 'merlinReturn', 'morganaReturn'] as const) expect(LOYAL_FLOW_LOGIC[t]).toBeGreaterThan(0);
@@ -196,7 +219,7 @@ describe('Spot 3 (Percival 5, thumbs 3、6, 2-1): weigh every clue — 1235 retr
       // 「3 梅林：6 壞／78 至少一壞／249 兩壞 → 1350」
       expect(seats(pick.bestIn[0]!.team)).toBe('1350');
       // 「3 莫甘娜……如果 149 至少兩壞 → 1349 三壞以上 → 剩下隨便選都是好人多」：只看這個世界最乾淨的隊是 5、6 ＋ 780 裡兩個（149 一個都不帶）；
-      // 「149 至少一壞 → 56 ＋ 780 選一～二 ＋ 149 選一」是合起來挑的隊（0157）那一型。
+      // 「149 至少一壞 → 56 ＋ 780 選一～二 ＋ 149 選一」是合起來挑的隊（預設 0158）那一型。
       const b = pick.bestIn[1]!.team.map(ch);
       expect(b).toContain('5');
       expect(b).toContain('6');
@@ -221,13 +244,13 @@ describe('Spot 3 (Percival 5, thumbs 3、6, 2-1): weigh every clue — 1235 retr
       expect(t.includes('5')).toBe(true);
     });
 
-    it(`${name}: the default pick is 0、1、5、7 — 5 ＋ 780 two ＋ 149 one, without either thumb (smooth); 1350 and 5678 are the two single-world bests`, () => {
+    it(`${name}: the pick is one of Edward's — default 0、1、5、8 (5 ＋ 780 two ＋ 149 one, no thumb, smooth); practice 1、3、5、0 (the 3-Merlin world's team, polarized on 3)`, () => {
       const obs = S3();
-      expect(teamsOf(obs, ov, 4)).toEqual(['1570']);
+      const want = name === 'default' ? '0158' : '0135';
+      expect(teamsOf(obs, ov, 4).map((t) => [...t].sort().join(''))).toEqual([want]);
       const pick = withSeededRandom('pick', () => percivalFlowPick(tuningOf(ov), obs))!;
-      expect(pick.kind).toBe('smooth');
-      expect(pick.worlds.commonGood).toEqual(['P10']);
-      expect([...pick.worlds.commonBad].sort()).toEqual(['P4', 'P9']);
+      expect(seats(pick.team)).toBe(name === 'default' ? '1580' : '1350');
+      expect(pick.kind).toBe(name === 'default' ? 'smooth' : 'polarA');
     });
 
     it(`${name}: the plain reason reads like a 覆盤 — both worlds' consistency reads, each world's cleanest team, then the pick; no numbers or percentages`, () => {
@@ -242,10 +265,11 @@ describe('Spot 3 (Percival 5, thumbs 3、6, 2-1): weigh every clue — 1235 retr
     });
   }
 
-  it('without bit 16 the AI is where #603 left it: bit 4 alone 0125, neither bit 1235 (so the change comes from the new reads)', () => {
+  it('recorded: without bit 16 the AI is where #603 left it (bit 4 alone 0125, neither bit 1235) — the change comes from the new reads; bits 4 ＋ 16 (23) 0157', () => {
     const obs = S3();
     expect(teamsOf(obs, undefined, 2, { loyalFlowView: 7 })).toEqual(['1250']);
     expect(teamsOf(obs, undefined, 2, { loyalFlowView: 3 })).toEqual(['1235']);
+    expect(teamsOf(obs, undefined, 2, { loyalFlowView: 23 })).toEqual(['1570']);
   });
 });
 

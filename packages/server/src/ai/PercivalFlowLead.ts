@@ -51,7 +51,7 @@ import { ironTeamBreach } from './IronGate';
 import { ironViewNow } from './IronRead';
 import { currentLakeHolder } from './BlueRound47';
 import { percivalNoThumbsR1Active, percivalR1ThumbException } from './PercivalThumbs';
-import { LOYAL_FLOW_READS_1215, loyalFlowViewApplies, percivalConsistencyItems, type LoyalFlowItem } from './belief/loyalFlowView';
+import { LOYAL_FLOW_READS_1215, loyalFlowViewApplies, percivalConsistencyItems, percivalReadsOnlyApplies, type LoyalFlowItem } from './belief/loyalFlowView';
 import { publicView93 } from './Round93';
 
 /**
@@ -215,7 +215,7 @@ export interface PercivalFlowPick {
   /** 任意一隊的分數（不能派的隊 = null）；測試、說明用。 */
   scoreOf: (team: readonly string[]) => PercivalScored | null;
   /**
-   * 2026-12-15 拇指世界的一致性讀法（`loyalFlowView` 位元 4 ＋ 16 開著、這個決定有讀忠臣視角時；`percivalConsistencyItems`）：
+   * 2026-12-15 拇指世界的一致性讀法（`loyalFlowView` 位元 16 開著、這個決定在範圍裡時；`percivalConsistencyItems`）：
    * 已經乘進後驗，這裡只給說明用（「如果 3 是梅林……如果 3 是莫甘娜……」）。沒有 = 空。
    */
   reads: LoyalFlowItem[];
@@ -522,7 +522,7 @@ export function percivalFlowPick(
     ? finite.reduce<PercivalScored | null>((m, x) => (!m || x.clean[k] > m.clean[k] || (x.clean[k] === m.clean[k] && better({ ...x, score: x.clean[k] }, { ...m, score: m.clean[k] })) ? x : m), null)
     : null);
   const lf = bayesOptionsOf(tuning).loyalFlow;
-  const reads = lf && (lf.phases & 4) !== 0 && (lf.phases & LOYAL_FLOW_READS_1215) !== 0 && loyalFlowViewApplies(lf, obs) ? percivalConsistencyItems(obs, lf.maxRound) : [];
+  const reads = lf && (lf.phases & LOYAL_FLOW_READS_1215) !== 0 && (loyalFlowViewApplies(lf, obs) || percivalReadsOnlyApplies(lf, obs)) ? percivalConsistencyItems(obs, lf.maxRound) : [];
   return {
     team: chosen.team,
     score: chosen.score,

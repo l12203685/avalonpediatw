@@ -1350,8 +1350,8 @@ describe('#591 派西讀忠臣視角（位元 4）：隊長看得到的', () => 
     for (const x of it2) expect(x.offIfRed).toEqual(['P9']);
   });
 
-  it('recorded: Spot 3 with bit 4 alone (7) is a smooth team with 2 — the loyal view puts both 4 and 9 red, which by count clears 0 in 3\'s world; bit 4 off (3) is the retracted 1235; the 2026-12-15 default (23) is 0157', () => {
-    for (const [, ov] of SETTINGS) {
+  it('recorded: Spot 3 with bit 4 alone (7) is a smooth team with 2 — the loyal view puts both 4 and 9 red, which by count clears 0 in 3\'s world; bit 4 off (3) is the retracted 1235; bits 4 ＋ 16 (23) 0157; the 2026-12-15 default (19) 0158 / practice 1350', () => {
+    for (const [name, ov] of SETTINGS) {
       const obs = { ...scenario('764953', SPOT3), currentLeader: 'P5' };
       const p = withSeededRandom('pick', () => percivalFlowPick(tuningOf(ov, LFV4), obs))!;
       expect(p.team.map(ch).sort().join('')).not.toBe('1235');
@@ -1359,8 +1359,10 @@ describe('#591 派西讀忠臣視角（位元 4）：隊長看得到的', () => 
       expect(p.kind).toBe('smooth');
       // 位元 4 關（2026-12-15 之前的預設）：1235（Edward 2026-12-15 收回）。
       expect(withSeededRandom('pick', () => percivalFlowPick(tuningOf(ov, PRE1215), obs))!.team.map(ch).sort().join('')).toBe('1235');
-      // 2026-12-15 預設（位元 4 ＋ 16）：拇指世界的一致性讀法把 2 讀紅（3 梅林的世界 249 多壞、3 莫甘娜的世界 23 相認）→ 不帶 2、3。
-      expect(withSeededRandom('pick', () => percivalFlowPick(tuningOf(ov), obs))!.team.map(ch).sort().join('')).toBe('0157');
+      // 位元 4 ＋ 16：拇指世界的一致性讀法把 2 讀紅（3 梅林的世界 249 多壞、3 莫甘娜的世界 23 相認）→ 不帶 2、3。
+      expect(withSeededRandom('pick', () => percivalFlowPick(tuningOf(ov, { loyalFlowView: 23 }), obs))!.team.map(ch).sort().join('')).toBe('0157');
+      // 2026-12-15 預設（位元 16，位元 4 關：真人重播）：預設 0158（平滑）、練習房 1350（3 是梅林的世界的隊）。
+      expect(withSeededRandom('pick', () => percivalFlowPick(tuningOf(ov), obs))!.team.map(ch).sort().join(''), name).toBe(name === 'default' ? '0158' : '0135');
     }
   });
 });

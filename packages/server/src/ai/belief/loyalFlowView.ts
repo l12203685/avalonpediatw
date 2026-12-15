@@ -86,7 +86,7 @@ export const LOYAL_FLOW_LOGIC: LoyalFlowStrengths = {
 /**
  * `loyalFlowView` 的位元 16：2026-12-15 Edward Spot 3 的讀法（「要從目前為止所有線索跟證據來做貝式推論……白話就是盡可能用資訊做參考」）。
  * 忠臣視角三項（`whiteRegion`、`suddenWhite`、`tailGrab`，見 `whiteReads1215`）；派西（位元 4 也開）再加兩項拇指世界的一致性讀法
- * （`merlinReturn`、`morganaReturn`，見 `percivalConsistencyItems`）。關著時這五項都不讀（和 2026-12-15 之前一樣）。
+ * （`merlinReturn`、`morganaReturn`，見 `percivalConsistencyItems`；沒有位元 4 時派西只讀這兩項，`percivalReadsOnlyApplies`）。關著時這五項都不讀（和 2026-12-15 之前一樣）。
  */
 export const LOYAL_FLOW_READS_1215 = 16;
 
@@ -157,6 +157,19 @@ export function loyalFlowOwnViewApplies(cfg: LoyalFlowViewCfg | undefined, obs: 
  */
 export function loyalFlowViewApplies(cfg: LoyalFlowViewCfg | undefined, obs: PlayerObservation): boolean {
   if (!cfg || !loyalFlowSeatApplies(cfg, obs)) return false;
+  const bit = obs.gamePhase === 'team_select' ? 1 : obs.gamePhase === 'team_vote' ? 2 : 0;
+  return (cfg.phases & bit) !== 0;
+}
+
+/**
+ * 2026-12-15：位元 16 開、位元 4 關時，派西不讀忠臣視角（真人重播：位元 4 讓派西的派隊變差，見 `PERCIVAL_CALIBRATION.md`〈2026-12-15 第四輪〉），
+ * 只讀自己兩個拇指世界的一致性（`percivalConsistencyItems`）。條件和 `loyalFlowViewApplies` 相同（10 人局藍方、挑隊／投票照位元 1／2），只是角色是派西。
+ * ownView 不受影響（派西不在 `loyalFlowSeatApplies` 的範圍裡）。
+ */
+export function percivalReadsOnlyApplies(cfg: LoyalFlowViewCfg | undefined, obs: PlayerObservation): boolean {
+  if (!cfg || (cfg.phases & LOYAL_FLOW_READS_1215) === 0 || (cfg.phases & 4) !== 0 || obs.myRole !== 'percival') return false;
+  if ((obs.seatTeam ?? obs.myTeam) !== 'good' || obs.myTeam !== 'good' || obs.redLoyalView === true || obs.publicLoyalView === true) return false;
+  if ((obs.allPlayerIds ?? []).length !== 10) return false;
   const bit = obs.gamePhase === 'team_select' ? 1 : obs.gamePhase === 'team_vote' ? 2 : 0;
   return (cfg.phases & bit) !== 0;
 }
@@ -758,7 +771,7 @@ function whiteReads1215(
 }
 
 /**
- * 2026-12-15 派西的拇指世界一致性讀法（`loyalFlowView` 位元 4 ＋ 16；Edward Spot 3 裁定）。只在某一個拇指世界讀（`offIfRed`），
+ * 2026-12-15 派西的拇指世界一致性讀法（`loyalFlowView` 位元 16；有位元 4 時疊在忠臣視角上、沒有時只讀這兩項；Edward Spot 3 裁定）。只在某一個拇指世界讀（`offIfRed`），
  * 照 `loyalFlowReweight` 只在讀它的那些世界之間重新分配權重：不改變「哪根拇指是梅林」的份量（那是 `percivalMerlinInfo` 讀的），只改那個世界裡誰紅。
  *
  * - merlinReturn（X 是梅林的世界：另一根拇指 M 是紅、X 看得到）：X 當隊長，回去帶 A 本人（A 的隊帶了 M = A 派錯了一個 X 看得到的紅），

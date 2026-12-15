@@ -46,7 +46,7 @@ import { bite96, biteLog96 } from './bite96';
 // 2026-12-10 派西校正（`flowRead1210`、`percivalMerlinInfo`）：純計算，不讀這個檔案。
 import { flowLogs1210, flowReadApplies, flowReadParts, merlinInfoApplies1210, percivalMerlinInfo1210, type FlowReadCfg } from './flowRead1210';
 // 2026-12-11 忠臣視角的資訊流（`loyalFlowView`）：純計算；隊長合理度用 `Round50.proposalReads50` 的 d。
-import { loyalFlowItems, loyalFlowLogs, loyalFlowOwnViewApplies, percivalConsistencyItems, percivalLeaderVision, loyalFlowViewApplies, LOYAL_FLOW_READS_1215, LOYAL_FLOW_VIEW, LOYAL_FLOW_TERMS, type LoyalFlowItem, type LoyalFlowStrengths, type LoyalFlowViewCfg } from './loyalFlowView';
+import { loyalFlowItems, loyalFlowLogs, loyalFlowOwnViewApplies, percivalConsistencyItems, percivalLeaderVision, loyalFlowViewApplies, percivalReadsOnlyApplies, LOYAL_FLOW_READS_1215, LOYAL_FLOW_VIEW, LOYAL_FLOW_TERMS, type LoyalFlowItem, type LoyalFlowStrengths, type LoyalFlowViewCfg } from './loyalFlowView';
 import { proposalReads50 } from '../Round50';
 
 interface Table {
@@ -810,11 +810,13 @@ function posterior(obs: PlayerObservation, opts: Readonly<BayesOptions>): Poster
     return out;
   }
   // 2026-12-11 `loyalFlowView`：其他讀法（含 ml90）算完之後再乘忠臣視角的資訊流（關著：這一段不跑）。
-  if (opts.loyalFlow && loyalFlowViewApplies(opts.loyalFlow, obs)) {
+  // 2026-12-15：位元 16 開、位元 4 關的派西只讀拇指世界的一致性（`percivalReadsOnlyApplies`；ownView 照舊）。
+  const lfFull = opts.loyalFlow !== undefined && loyalFlowViewApplies(opts.loyalFlow, obs);
+  if (opts.loyalFlow && (lfFull || percivalReadsOnlyApplies(opts.loyalFlow, obs))) {
     const cfg = opts.loyalFlow;
     // 拿掉 loyalFlow 之前先把 ownView 的 loyalMaxRound 落實（這個座位在範圍裡），下面的 ownView 才不會因為看不到 loyalFlow 而用回 maxRound。
     const ov = opts.ownView;
-    const ownView = ov && ov.loyalMaxRound !== undefined ? { sigma: ov.sigma, keep: ov.keep, scope: ov.scope, maxRound: ov.loyalMaxRound } : ov;
+    const ownView = lfFull && ov && ov.loyalMaxRound !== undefined ? { sigma: ov.sigma, keep: ov.keep, scope: ov.scope, maxRound: ov.loyalMaxRound } : ov;
     const base = posterior(obs, { ...opts, loyalFlow: undefined, ownView });
     let store = ownViewCache.get(base);
     if (!store) { store = new Map(); ownViewCache.set(base, store); }
@@ -1014,7 +1016,8 @@ function loyalFlowPosterior(obs: PlayerObservation, base: Posterior, cfg: LoyalF
   const thumbs = obs.myRole === 'percival' ? new Set(obs.knownWizards ?? []) : null;
   // 2026-12-15 位元 16（Edward Spot 3）：忠臣視角多讀三項外白；派西再加拇指世界的一致性讀法（`percivalConsistencyItems`）。
   const reads1215 = (cfg.phases & LOYAL_FLOW_READS_1215) !== 0;
-  const all = loyalFlowItems(obs, cfg.maxRound, d, st, { reads1215 });
+  // 派西沒有位元 4：不讀忠臣視角，只讀拇指世界的一致性。
+  const all = thumbs && (cfg.phases & 4) === 0 ? [] : loyalFlowItems(obs, cfg.maxRound, d, st, { reads1215 });
   const items = thumbs ? [...percivalLeaderVision(obs, all), ...(reads1215 ? percivalConsistencyItems(obs, cfg.maxRound) : [])] : all;
   const wts = loyalFlowReweight(base, items, st);
   return wts === null ? base : { ...base, wts };
