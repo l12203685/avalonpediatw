@@ -44,6 +44,11 @@ export const MERLIN_LV_KEEP_THUMB = 4;
  * 位元 8：只擋鐵咬（M1：「6忠臣怎麼可能鐵咬3」）。現行的隊不帶看得到的紅、只是公開視角偏髒（C6 的下限）時照舊。
  */
 export const MERLIN_LV_BITE_ONLY = 8;
+/**
+ * 位元 16：嚴格 C7（M3）。現行的隊就算派得出來、不帶看得到的紅，也重挑派得出來的隊裡公開最乾淨的那支（同分現行的先）；
+ * 能力避開時也一樣，在不鐵咬的乾淨隊裡重挑公開最乾淨的。沒開 = 現行的隊過關就照舊（現行的預設 `merlinLoyalStyle` 本來就挑公開最乾淨的）。
+ */
+export const MERLIN_LV_STRICT_C7 = 16;
 /** `reasoningTrace.summary` 的標籤（`explainPlain` 的 TEAM_STEPS 照它翻白話）。 */
 export const MERLIN_LV_TRACE = 'merlin: a team the loyal of his seat could justify (2026-12-16 loyal view)';
 
@@ -75,8 +80,10 @@ export interface MerlinLoyalViewPick {
   gatedOut: PercivalPublicBlock | null;
   /** 位元 2 換隊前的隊（沒換 = null）。 */
   explainedFor: string[] | null;
-  /** 能力避開時，公開最乾淨的幾隊都要帶到的人（說明用；只寫公開事實）。 */
+  /** 能力避開時，公開最乾淨的那隊帶到的、他看得到的紅（診斷用；白話從不寫）。 */
   avoided: string[];
+  /** 派的隊只看公開紀錄等於鐵咬某人（C6 的鐵咬；白話不說「沒有鐵咬」）。 */
+  teamBites: boolean;
 }
 
 function combinations<T>(items: readonly T[], k: number): T[][] {
@@ -114,17 +121,19 @@ export function merlinLoyalViewPick(
   if (!view) return null;
   const seen = new Set(obs.knownEvils ?? []);
   const curThumb = cur.some((id) => seen.has(id));
-  const base = { from: [...cur], fromThumb: curThumb, gatedOut: null, explainedFor: null, avoided: [] as string[] };
+  const base = { from: [...cur], fromThumb: curThumb, gatedOut: null, explainedFor: null, avoided: [] as string[], teamBites: false };
   // 站長允許的兩種帶拇指（照派成功的隊、順著全場帶同一根拇指）照舊。
   const keepThumb = (Math.round(tuning.merlinLoyalView ?? 0) & MERLIN_LV_KEEP_THUMB) !== 0;
   if (curThumb && (keepThumb || reuseOrFlow80(tuning as AgentTuning, obs, cur, publicAllowed))) return { ...base, team: [...cur], mode: 'kept', fromBlock: null };
-  const pool = ids.filter((id) => id !== me && !barred.includes(id));
+  // C6 的參考集合（最乾淨的隊、下限）只用公開資訊：所有隊都算，不先拿掉梅林私下排除的人（barred 只套在梅林自己挑的隊上）。
+  const pool = ids.filter((id) => id !== me);
   if (pool.length < size - 1) return null;
   const cands = combinations(pool, size - 1).map((fill) => [me, ...fill]).filter((team) => publicAllowed(team));
   if (cands.length === 0) return null;
   const gate = loyalViewGate(view, obs, need, cands);
+  const bar = new Set(barred);
   type Cand = { team: string[]; p: number; thumbs: number; block: PercivalPublicBlock | null; ok: boolean };
-  const scored: Cand[] = cands.map((team) => ({ team, p: view.clean(team), thumbs: team.filter((id) => seen.has(id)).length, block: gate(team), ok: allowed(team) }));
+  const scored: Cand[] = cands.map((team) => ({ team, p: view.clean(team), thumbs: team.filter((id) => seen.has(id)).length, block: gate(team), ok: allowed(team) && !team.some((id) => bar.has(id)) }));
   const curKey = keyOf(cur);
   // 同分：現行的隊先（少換），再照隊伍字串（不用亂數，解釋重播一定同一隊）。
   const better = (a: { team: readonly string[]; p: number }, b: { team: readonly string[]; p: number }): boolean => {
@@ -142,7 +151,8 @@ export function merlinLoyalViewPick(
   const topClean = argmax(cleanAll);
   // 現行那一支不帶看得到的紅、只看公開資訊也派得出來 → 照舊。
   const biteOnly = (Math.round(tuning.merlinLoyalView ?? 0) & MERLIN_LV_BITE_ONLY) !== 0;
-  if (!curThumb && (fromBlock === null || (biteOnly && fromBlock.bites.length === 0)) && publicAllowed(cur) && allowed(cur)) {
+  const strict = (Math.round(tuning.merlinLoyalView ?? 0) & MERLIN_LV_STRICT_C7) !== 0;
+  if (!strict && !curThumb && (fromBlock === null || (biteOnly && fromBlock.bites.length === 0)) && publicAllowed(cur) && allowed(cur)) {
     merlinLoyalViewStats.kept++;
     return { ...base, team: [...cur], mode: 'kept', fromBlock: null };
   }
@@ -171,14 +181,14 @@ export function merlinLoyalViewPick(
   // 派得出來的隊全都帶看得到的紅：用能力避開（M0 後半）。現行的隊已經不帶看得到的紅、過他的關卡 → 照舊（現行的排序本來就是公開最乾淨）；
   // 不然換成不帶看得到的紅、公開最乾淨的那支（最不暴露）。
   // 鐵咬的隊最暴露（只有知道誰是紅才咬得下去）：先在不鐵咬的乾淨隊裡挑，全都鐵咬才不管。
-  merlinLoyalViewStats.ability++;
   const pubTop = argmax(scored.filter((c) => c.block === null)) ?? argmax(scored);
   const avoided = pubTop ? pubTop.team.filter((id) => seen.has(id)) : [];
   const bites = (b: PercivalPublicBlock | null): boolean => b !== null && b.bites.length > 0;
-  if (!curThumb && allowed(cur) && !bites(fromBlock)) return { ...base, team: [...cur], mode: 'ability', fromBlock, avoided };
+  if (!strict && !curThumb && allowed(cur) && !bites(fromBlock)) { merlinLoyalViewStats.ability++; return { ...base, team: [...cur], mode: 'ability', fromBlock, avoided }; }
   const least = argmax(cleanAll.filter((c) => !bites(c.block))) ?? topClean;
-  if (!least) return { ...base, team: [...cur], mode: 'kept', fromBlock };
-  return { ...base, team: [...least.team], mode: 'ability', fromBlock, avoided };
+  if (!least) return { ...base, team: [...cur], mode: 'kept', fromBlock, teamBites: bites(fromBlock) };
+  merlinLoyalViewStats.ability++;
+  return { ...base, team: [...least.team], mode: 'ability', fromBlock, avoided, teamBites: bites(least.block) };
 }
 
 /** 現行的隊換成 `merlinLoyalViewPick` 的隊（沒換 = `cur` 本身）。 */
@@ -234,12 +244,12 @@ export function merlinLoyalViewPlain(obs: PlayerObservation, p: MerlinLoyalViewP
   const block = p.fromBlock ?? p.gatedOut;
   if (block && block.bites.length > 0) parts.push(blockText(obs, block));
   else if (p.fromBlock && p.mode === 'loyal') parts.push(blockText(obs, p.fromBlock));
-  if (p.mode === 'ability') {
-    const why = p.avoided.length > 0 ? `公開紀錄最乾淨的幾隊都要帶到${seatsText(obs, p.avoided)}；` : '';
-    parts.push(`${team}：${why}這隊不帶${p.avoided.length > 0 ? (p.avoided.length > 1 ? '他們' : '他') : '這些人'}，是其餘的隊裡公開紀錄最乾淨的`);
+  const sup = supportText(obs, p.team);
+  // 能力避開、照舊：不說「只看公開紀錄也派得出來」（不一定成立），也不寫為什麼不帶誰（那是他看得到的）。只寫公開紀錄支持這隊的地方、不鐵咬。
+  if (p.mode !== 'loyal') {
+    parts.push(`${team}${sup ? `：${sup}` : ''}${p.teamBites || p.mode === 'kept' ? '' : '；這隊沒有鐵咬任何人'}`);
     return parts.join('；');
   }
-  const sup = supportText(obs, p.team);
   const explained = p.explainedFor ? `（${teamDigits(obs, p.explainedFor)}也差不多乾淨，但公開紀錄比較支持這隊）` : '';
   parts.push(`${team}${sup ? `：${sup}` : ''}；坐在這個位置、只看公開紀錄的忠臣也派得出這隊，而且它在最多種公開讀法下都乾淨（一個假設錯了也還可能是對的）${explained}`);
   return parts.join('；');

@@ -15,8 +15,8 @@ import { HeuristicAgent } from './HeuristicAgent';
 import { ForwardAgent } from './forward/ForwardAgent';
 import { overridesForTable } from './humanProfile';
 import { withSeededRandom } from './benchmark/agreement';
-import { loyalViewGate, publicLoyalView } from './PercivalFlowLead';
-import { MERLIN_LV_BITE_ONLY, MERLIN_LV_KEEP_THUMB, MERLIN_LV_TEAM, merlinLoyalViewApplies, merlinLoyalViewPick, merlinLoyalViewPlain, type MerlinLoyalViewPick } from './MerlinLoyalView';
+import { loyalViewGate, percivalPublicSupportScore, publicLoyalView } from './PercivalFlowLead';
+import { MERLIN_LV_BITE_ONLY, MERLIN_LV_EXPLAIN, MERLIN_LV_KEEP_THUMB, MERLIN_LV_STRICT_C7, MERLIN_LV_TEAM, merlinLoyalViewApplies, merlinLoyalViewPick, merlinLoyalViewPlain, type MerlinLoyalViewPick } from './MerlinLoyalView';
 import { replayRule } from './explain';
 import { buildScenario, observationOf } from './scenarios/scenarioSuite';
 import type { PlayerObservation } from './types';
@@ -45,15 +45,14 @@ function tuningOf(ov: Partial<AgentTuning>): AgentTuning {
 }
 /** 實際派的隊（HeuristicAgent：前向推理＋之後的層＋鐵邏輯）與這一步的挑法。 */
 function decide(obs: PlayerObservation, ov: Partial<AgentTuning>): { team: string[]; lv: MerlinLoyalViewPick | null } {
-  return withSeededRandom('merlinlv', () => {
-    const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, ov);
-    agent.onGameStart(obs);
-    const a = agent.act(obs);
-    if (a.type !== 'team_select') throw new Error('expected a team');
-    const fa = new ForwardAgent(obs.myPlayerId, agent);
-    fa.decide(obs);
-    return { team: [...a.teamIds], lv: fa.merlinLoyalViewLast };
-  });
+  // 兩次都從同一個種子開始（實際派的隊和這一步的挑法看的是同一個亂數狀態）。
+  const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, ov);
+  agent.onGameStart(obs);
+  const a = withSeededRandom('merlinlv', () => agent.act(obs));
+  if (a.type !== 'team_select') throw new Error('expected a team');
+  const fa = new ForwardAgent(obs.myPlayerId, new HeuristicAgent(obs.myPlayerId, undefined, undefined, ov));
+  withSeededRandom('merlinlv', () => fa.decide(obs));
+  return { team: [...a.teamIds], lv: fa.merlinLoyalViewLast };
 }
 function gateOf(obs: PlayerObservation, ov: Partial<AgentTuning>): (team: readonly string[]) => ReturnType<ReturnType<typeof loyalViewGate>> {
   const view = publicLoyalView(tuningOf(ov), obs, 1)!;
@@ -100,6 +99,12 @@ describe('(b) every public-justifiable team holds a red he sees → his sight ke
       expect(team.some((id) => obs.knownEvils.includes(id))).toBe(false);
       const g = gateOf(obs, ov)(team);
       expect(g === null || g.bites.length === 0).toBe(true);
+      // 白話不寫為什麼不帶誰（那是他看得到的），也不說「只看公開紀錄也派得出來」。
+      const txt = merlinLoyalViewPlain(obs, lv!);
+      expect(txt).not.toContain('帶到');
+      expect(txt).not.toContain('這隊不帶');
+      expect(txt).not.toContain('派得出');
+      for (const w of HIDDEN_WORDS) expect(txt).not.toContain(w);
     });
   }
 });
@@ -146,6 +151,48 @@ describe('bit 4 (keep a current team with a seen red): only the C6 part', () => 
     const p = merlinLoyalViewPick(tuningOf(keep), obs, ids('5678'), () => true, () => true, [])!;
     expect(p.mode).toBe('loyal');
     expect(seats(p.team)).not.toBe('5678');
+  });
+});
+
+describe('bit 2 (C4: within 15%, the team the public record supports more)', () => {
+  it('the C4 pick is still seen-clean and justifiable; when it moves, the record supports it more', () => {
+    const obs = scenario(SEES_239, SPOT3);
+    const p1 = merlinLoyalViewPick(tuningOf(ON), obs, ids('5678'), () => true, () => true, [])!;
+    const p3 = merlinLoyalViewPick(tuningOf({ merlinLoyalView: MERLIN_LV_TEAM | MERLIN_LV_EXPLAIN }), obs, ids('5678'), () => true, () => true, [])!;
+    expect(p3.mode).toBe('loyal');
+    expect(p3.team.some((id) => obs.knownEvils.includes(id))).toBe(false);
+    expect(gateOf(obs, ON)(p3.team)).toBeNull();
+    if (p3.explainedFor) {
+      expect(p3.explainedFor).toEqual(p1.team);
+      expect(percivalPublicSupportScore(obs, p3.team)).toBeGreaterThan(percivalPublicSupportScore(obs, p1.team));
+    } else expect(p3.team).toEqual(p1.team);
+  });
+});
+
+describe('bit 16 (strict C7, M3)', () => {
+  it('a justifiable seen-clean current team that is not the publicly cleanest is kept without the bit and re-picked with it', () => {
+    const obs = scenario(SEES_239, SPOT3);
+    const view = publicLoyalView(tuningOf(ON), obs, 1)!;
+    const g = gateOf(obs, ON);
+    const others = obs.allPlayerIds.filter((x) => x !== obs.myPlayerId && !obs.knownEvils.includes(x));
+    const teams: string[][] = [];
+    for (let a = 0; a < others.length; a++) for (let b = a + 1; b < others.length; b++) for (let c = b + 1; c < others.length; c++) teams.push([obs.myPlayerId, others[a], others[b], others[c]]);
+    const ok = teams.filter((t) => g(t) === null).sort((x, y) => view.clean(y) - view.clean(x));
+    expect(ok.length).toBeGreaterThan(1);
+    const cur = ok[ok.length - 1];
+    expect(view.clean(cur)).toBeLessThan(view.clean(ok[0]));
+    expect(merlinLoyalViewPick(tuningOf(ON), obs, cur, () => true, () => true, [])!.mode).toBe('kept');
+    const p = merlinLoyalViewPick(tuningOf({ merlinLoyalView: MERLIN_LV_TEAM | MERLIN_LV_STRICT_C7 }), obs, cur, () => true, () => true, [])!;
+    expect(p.mode).toBe('loyal');
+    expect(view.clean(p.team)).toBeCloseTo(view.clean(ok[0]), 9);
+  });
+  it('seats Merlin bars privately do not change the public reference (the C6 floor uses every team)', () => {
+    const obs = scenario(SEES_239, SPOT3);
+    const free = merlinLoyalViewPick(tuningOf(ON), obs, ids('5678'), () => true, () => true, [])!;
+    const barredSeat = free.team.find((id) => id !== obs.myPlayerId)!;
+    const p = merlinLoyalViewPick(tuningOf(ON), obs, ids('5678'), () => true, () => true, [barredSeat])!;
+    expect(p.team).not.toContain(barredSeat);
+    expect(gateOf(obs, ON)(p.team)).toBeNull();
   });
 });
 
