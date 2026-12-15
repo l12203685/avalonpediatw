@@ -116,6 +116,7 @@ import { merlinKeyApprove41Now } from '../BlueRound41';
 import { merlinKnownReds, merlinLoyalStyleTeam, merlinPublicPipelineOn, merlinNormalVoteNow, merlinVoteCoverApprove, merlinVoteFatal, percivalLoyalStyleTeam } from '../MerlinLoyalStyle';
 import { merlinCover77Now, merlinCover77TeamOk, round77Stats } from '../Round77';
 import { loyalFree80Applies, loyalFree80Team } from '../Round80';
+import { MERLIN_LV_TRACE, merlinLoyalViewApplies, merlinLoyalViewPick, type MerlinLoyalViewPick } from '../MerlinLoyalView';
 import { tierCover82Applies, tierCover82Team } from '../Round82';
 import { gatedThumb83Applies, gatedThumb83Team } from '../Round83';
 import { failTest85Applies, failTest85Team, r1Split85Applies, r1Split85Team } from '../Round85';
@@ -837,6 +838,8 @@ export class ForwardAgent implements AvalonAgent {
    * 實際送出的動作一定經過閘門。
    */
   preIronAction: AgentAction | null = null;
+  /** 2026-12-16 `merlinLoyalView`: the last Merlin loyal-view pick of this agent (explanations read it; null = the step did not run). */
+  merlinLoyalViewLast: MerlinLoyalViewPick | null = null;
 
   decide(obs: PlayerObservation): ForwardDecision {
     if (obs.seatTeam === undefined) obs = withSeatTeam(obs);
@@ -1845,7 +1848,27 @@ export class ForwardAgent implements AvalonAgent {
         return ev88Team(this.baseline.tuning, obs, team, gateOk, publicGateOk, barred88);
       };
       const ev88Trace = 'merlin: the best P(three blue) × (1 − P(assassinated)) among the loyal-plausible teams (round 88)';
-      if (chosen.type === 'team_select' && loyalFree80Applies(this.baseline.tuning, obs)) {
+      // 2026-12-16 `merlinLoyalView` (MerlinLoyalView.ts; Edward 11/25 M0, 12/15 M1/M3, #609 C6): among the teams the public loyal of his seat
+      // could send (Percival's C6 gate: no iron bite, not publicly too dirty), the publicly cleanest with no red he sees; when every such team holds
+      // one, his sight keeps them off. It supersedes round 80 when it picks or keeps a team without a red he sees; the owner-allowed thumbs (reuse, flow, round-83 gate) stay.
+      let lvRan = false;
+      this.merlinLoyalViewLast = null;
+      if (chosen.type === 'team_select' && merlinLoyalViewApplies(this.baseline.tuning, obs)) {
+        const seenLv = new Set(obs.knownEvils);
+        const barredLv = [...this.lakeBar39, ...merlinBarredReds54(this.baseline.tuning, obs), ...[...merlinKnownReds(obs)].filter((id) => !seenLv.has(id))];
+        const lv = merlinLoyalViewPick(this.baseline.tuning, obs, chosen.teamIds, gateOk, publicGateOk, barredLv);
+        this.merlinLoyalViewLast = lv;
+        if (lv) {
+          // A current team with a red he sees that the step kept (reuse, flow, bit 4) is still round 80's to judge on the human tables.
+          lvRan = !(lv.mode === 'kept' && chosen.teamIds.some((id) => seenLv.has(id)));
+          if ([...lv.team].sort().join(',') !== [...chosen.teamIds].sort().join(',')) {
+            const tLv = ev88On ? ev88(lv.team) : gate83(lv.team);
+            if (tLv !== lv.team) return { ...d, action: { type: 'team_select', teamIds: [...tLv] }, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → ${ev88On ? ev88Trace : 'merlin: a gated thumb (the good five still findable, he stays trusted; round 83)'}` } };
+            return { ...d, action: { type: 'team_select', teamIds: [...lv.team] }, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → ${MERLIN_LV_TRACE}` } };
+          }
+        }
+      }
+      if (!lvRan && chosen.type === 'team_select' && loyalFree80Applies(this.baseline.tuning, obs)) {
         const seen80 = new Set(obs.knownEvils);
         const barred80 = [...merlinBarredReds54(this.baseline.tuning, obs), ...[...merlinKnownReds(obs)].filter((id) => !seen80.has(id))];
         const t80 = loyalFree80Team(this.baseline.tuning, obs, chosen.teamIds, gateOk, publicGateOk, barred80);

@@ -228,13 +228,20 @@ export interface PercivalPublicBlock {
   floor: boolean;
 }
 
+/** 公開忠臣視角（`publicLoyalView`）：一隊「沒有足以讓任務失敗的紅」的機率、一群人「全是好人」的機率。 */
+export interface LoyalPublicView {
+  clean: (team: readonly string[]) => number;
+  allGood: (ids: readonly string[]) => number;
+}
+
 /**
- * 坐在我這個位置的忠臣（只知道自己是好人、自己出的牌和自己湖到的；不知道姆指）的公開視角：`myRole` 換成忠臣、拿掉姆指、
+ * 坐在我這個位置的忠臣（只知道自己是好人、自己出的牌和自己湖到的；不知道姆指、看不到紅）的公開視角：`myRole` 換成忠臣、拿掉姆指與看得到的紅、
  * 不把姆指的派法當梅林資訊。Edward 的忠臣視角定義：「完全公開、旁觀者可以看到的所有資訊＋假設自己是忠臣時會如何思考」。算不出來 = null。
+ * 派西（C6）和梅林（2026-12-16 梅林忠臣視角，`MerlinLoyalView.ts`）共用。
  */
-function publicLoyalView(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, need: number): { clean: (team: readonly string[]) => number; allGood: (ids: readonly string[]) => number } | null {
+export function publicLoyalView(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, need: number): LoyalPublicView | null {
   try {
-    const lo: PlayerObservation = { ...obs, myRole: 'loyal', knownWizards: [] };
+    const lo: PlayerObservation = { ...obs, myRole: 'loyal', knownWizards: [], knownEvils: [] };
     const p = bayesWorlds(lo, bayesOptionsOf({ ...tuning, percivalMerlinInfo: 0 }));
     const tot = p.wts.reduce((a, b) => a + b, 0);
     if (!(tot > 0) || p.worlds.length !== p.wts.length) return null;
@@ -255,6 +262,33 @@ function publicLoyalView(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObse
   } catch {
     return null;
   }
+}
+
+/**
+ * C6（可派性）的判斷，派西和梅林共用：`view` = 坐在我這個位置、只看公開資訊的忠臣（`publicLoyalView`）；`pool` = 這一次能派的隊（算「最乾淨的隊」用）。
+ * 回傳一隊為什麼只看公開資訊派不出來（派得出來 = null）：
+ *   - 鐵咬：這隊帶了出過失敗牌的任務隊上的人，沒帶的人（不算我）剛好只夠放下所有失敗，而公開視角裡「帶的那幾個都是好人」不到 `PERCIVAL_FLOW_BITE_MIN`。
+ *   - 太髒：公開視角裡這隊乾淨的機率不到 `pool` 裡最乾淨的隊的 `PERCIVAL_FLOW_PUBLIC_FLOOR`。
+ */
+export function loyalViewGate(view: LoyalPublicView, obs: PlayerObservation, need: number, pool: readonly (readonly string[])[]): (team: readonly string[]) => PercivalPublicBlock | null {
+  const me = obs.myPlayerId;
+  const pubMax = pool.reduce((m, t) => Math.max(m, view.clean(t)), 0);
+  // 出過失敗牌的任務（失敗，或要兩張才失敗的局出了一張）：隊上至少有失敗牌數那麼多個紅。
+  const failedMissions = (obs.questHistory ?? []).filter((q) => missionFailed(q) || (q.failCount ?? 0) > 0);
+  return (team) => {
+    const bites: PercivalPublicBlock['bites'] = [];
+    for (const q of failedMissions) {
+      const f = Math.max(1, q.failCount ?? 1);
+      const took = q.team.filter((id) => team.includes(id) && id !== me);
+      // 我自己知道自己是好人（自己的私有資訊）：留下的人不算我。
+      const left = q.team.filter((id) => !team.includes(id) && id !== me);
+      // 鐵咬 = 留下的人剛好放得下所有失敗（left = f）。留下的更少 = 這隊一定帶到紅，不是咬人（一張失敗就失敗的局交給下面的 floor）；
+      // 要兩張失敗才失敗的局（need ≥ 2）帶一個可能的紅也還過得了，不算鐵咬（也交給 floor：只看公開資訊這隊乾不乾淨）。
+      if (need === 1 && took.length > 0 && left.length > 0 && left.length === f && view.allGood(took) < PERCIVAL_FLOW_BITE_MIN) bites.push({ mission: [...q.team], took, left });
+    }
+    const floor = pubMax > 0 && view.clean(team) < PERCIVAL_FLOW_PUBLIC_FLOOR * pubMax;
+    return bites.length > 0 || floor ? { team: [...team], bites, floor } : null;
+  };
 }
 
 /** 診斷計數（不影響決策；解釋重播不算）。 */
@@ -757,26 +791,7 @@ export function percivalFlowPick(
   // 誰就是在用紅方的能力」。擋掉全部時不擋（照原本的隊）。
   // 強制局（不用投票）、紅方兩勝的關鍵局（只看開不開藍，不分世界：wiki-207 一）不擋。
   const pubView = (flowBits & PERCIVAL_FLOW_GATE) !== 0 && !onlyWin ? publicLoyalView(tuning, obs, need) : null;
-  let blockOf: (team: readonly string[]) => PercivalPublicBlock | null = () => null;
-  if (pubView) {
-    const pubMax = finiteAll.reduce((m, s) => Math.max(m, pubView.clean(s.team)), 0);
-    // 出過失敗牌的任務（失敗，或要兩張才失敗的局出了一張）：隊上至少有失敗牌數那麼多個紅。
-    const failedMissions = (obs.questHistory ?? []).filter((q) => missionFailed(q) || (q.failCount ?? 0) > 0);
-    blockOf = (team) => {
-      const bites: PercivalPublicBlock['bites'] = [];
-      for (const q of failedMissions) {
-        const f = Math.max(1, q.failCount ?? 1);
-        const took = q.team.filter((id) => team.includes(id) && id !== me);
-        // 我自己知道自己是好人（自己的私有資訊）：留下的人不算我。
-        const left = q.team.filter((id) => !team.includes(id) && id !== me);
-        // 鐵咬 = 留下的人剛好放得下所有失敗（left = f）。留下的更少 = 這隊一定帶到紅，不是咬人（一張失敗就失敗的局交給下面的 floor）；
-        // 要兩張失敗才失敗的局（need ≥ 2）帶一個可能的紅也還過得了，不算鐵咬（也交給 floor：只看公開資訊這隊乾不乾淨）。
-        if (need === 1 && took.length > 0 && left.length > 0 && left.length === f && pubView.allGood(took) < PERCIVAL_FLOW_BITE_MIN) bites.push({ mission: [...q.team], took, left });
-      }
-      const floor = pubMax > 0 && pubView.clean(team) < PERCIVAL_FLOW_PUBLIC_FLOOR * pubMax;
-      return bites.length > 0 || floor ? { team: [...team], bites, floor } : null;
-    };
-  }
+  const blockOf: (team: readonly string[]) => PercivalPublicBlock | null = pubView ? loyalViewGate(pubView, obs, need, finiteAll.map((s) => s.team)) : () => null;
   const okPub = pubView ? finiteAll.filter((s) => blockOf(s.team) === null) : finiteAll;
   const finite = okPub.length > 0 ? okPub : finiteAll;
   const better = percivalFlowBetter(obs);

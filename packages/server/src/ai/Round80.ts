@@ -98,7 +98,7 @@ export function loyalFree80Set(
 const keyOf = (team: readonly string[]): string => [...team].sort().join(',');
 
 /** 現行那一支是照派成功的隊（`merlinReuseNorm`）或順著全場帶的那根拇指（`merlinFlowFollow`）。 */
-function reuseOrFlow80(tuning: Readonly<AgentTuning>, obs: PlayerObservation, cur: readonly string[], publicAllowed: (team: readonly string[]) => boolean): boolean {
+export function reuseOrFlow80(tuning: Readonly<AgentTuning>, obs: PlayerObservation, cur: readonly string[], publicAllowed: (team: readonly string[]) => boolean): boolean {
   const flow = merlinFlowRed(tuning, obs);
   if (flow !== null && cur.includes(flow)) return true;
   const norm = merlinReuseNormTeam(tuning, obs, cur.length, publicAllowed);
