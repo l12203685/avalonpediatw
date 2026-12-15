@@ -37,6 +37,7 @@ import { redR1TeamPlanDraws, replayBothDraws, visibleTeammatesOn } from './RedR1
 import { percivalNoThumbsR1Active, percivalR1ThumbException } from './PercivalThumbs';
 import { percivalR1LeadApplies, percivalR1TeamLegal } from './PercivalR1Lead';
 import { percivalFlowLeadTeam, percivalFlowPick, percivalFlowPlain } from './PercivalFlowLead';
+import { MERLIN_LV_TRACE, merlinLoyalViewPlain } from './MerlinLoyalView';
 import { percivalLinesStats, percivalLinesTeam } from './PercivalLines';
 import { AVALON_CONFIG } from '@avalon/shared';
 import { IRON_TRACE, enforceIronRules, ironGateStats } from './IronGate';
@@ -413,7 +414,8 @@ function replayPath(
         plain: `紅方第 1 局當隊長：照真人的比例抽籤決定要不要帶一位認得的隊友（這次${brought ? '帶了' : '沒帶'}），其餘人選照評分挑`,
       };
     }
-    const { action, reasoningTrace: trace } = new ForwardAgent(obs.myPlayerId, shadow).decide(obs);
+    const fa0 = new ForwardAgent(obs.myPlayerId, shadow);
+    const { action, reasoningTrace: trace } = fa0.decide(obs);
     const desc = trace.chosen.description;
     seen(action, desc, typeof trace.summary === 'string' ? trace.summary : '');
     // 2026-12-10 `percivalR1Seats`（PercivalR1Lead.ts）：派西 1-1 當隊長的隊在所有層之後換過（HeuristicAgent.act0），前向推理的軌跡看不到。
@@ -469,6 +471,16 @@ function replayPath(
         }
         return { rule: `${base}；鐵邏輯檢查再換：${ironExplain(obs, final)}`, mismatch: !sameAction(final, real), plain: ironPlain(obs, final) };
       }
+    }
+    // 2026-12-16 `merlinLoyalView`（MerlinLoyalView.ts）：梅林照忠臣視角換了隊——理由照覆盤的寫法，只寫公開紀錄的邏輯（不寫機率、不寫他看得到誰）。
+    if (obs.gamePhase === 'team_select' && action.type === 'team_select' && obs.myRole === 'merlin' && fa0.merlinLoyalViewLast
+      && typeof trace.summary === 'string' && trace.summary.endsWith(MERLIN_LV_TRACE)) {
+      const lv = fa0.merlinLoyalViewLast;
+      return {
+        rule: `梅林忠臣視角（merlinLoyalView，2026-12-16）：${lv.mode === 'ability' ? '只看公開資訊派得出來的隊都不行，用自己的資訊避開、挑公開最乾淨又不鐵咬的隊' : '在只看公開資訊的忠臣也派得出來的隊裡挑公開最乾淨的'}`,
+        mismatch: !sameAction(action, real),
+        plain: merlinLoyalViewPlain(obs, lv),
+      };
     }
     if (obs.gamePhase === 'team_select' && percivalR1ThumbException(shadow.tuning, obs)) {
       return {

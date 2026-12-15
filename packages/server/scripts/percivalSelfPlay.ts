@@ -24,6 +24,8 @@ import { describeAgentTuning, getDefaultAgentTuning, parseTuningFlag, resolveAge
 import { seededRandom, withSeededRandom } from '../src/ai/benchmark/agreement';
 import type { AgentAction, AvalonAgent, PlayerObservation } from '../src/ai/types';
 import { percivalLinesStats } from '../src/ai/PercivalLines';
+import { merlinLoyalViewStats } from '../src/ai/MerlinLoyalView';
+import { rsiR3Stats } from '../src/ai/RsiRedBlueR3';
 
 interface Args { flags: Partial<AgentTuning>; games: number; seed: number; start: number; jsonl?: string; only?: 'base' | 'variant' }
 
@@ -168,6 +170,7 @@ async function main(): Promise<void> {
     console.log(`[${arm}] Percival teams ${t.percTeams}: both thumbs ${ci(t.percDouble, t.percTeams)} | with Merlin ${ci(t.percMerlin, t.percTeams)} | R2+ with Merlin ${ci(t.percMerlinR2, t.percTeamsR2)} | with a red ${ci(t.percRed, t.percTeams)}`);
   }
   console.log(`percivalLines: ${JSON.stringify(percivalLinesStats)}`);
+  console.log(`merlinLoyalView: ${JSON.stringify(merlinLoyalViewStats)} | within-loyal votes: kept ${rsiR3Stats.withinKept}, flipped ${rsiR3Stats.withinFlip}, deviated ${rsiR3Stats.withinDeviate}`);
   if (blueDiff.length > 0) {
     const n = blueDiff.length;
     const mean = blueDiff.reduce((a, b) => a + b, 0) / n;

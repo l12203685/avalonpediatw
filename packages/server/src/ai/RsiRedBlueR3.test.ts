@@ -30,13 +30,14 @@ function game(team: number[], fails: number): ReplayGame {
 }
 const voteObs = (team: number[], fails: number, seat: number): PlayerObservation => buildReplayObservation(game(team, fails), seat, { kind: 'team_vote', proposal: 3 });
 
-describe('round-3 flags: default off, parse', () => {
-  it('every new key is 0 in the default and legacy tunings', () => {
+describe('round-3 flags: default off (but merlinWithinLoyalRB), parse', () => {
+  it('every new key is 0 in the default and legacy tunings (except merlinWithinLoyalRB = 0.05 since 2026-12-16, measured neutral)', () => {
     for (const k of [...R3_VOTE_KEYS, ...R3_CARD_KEYS, 'humanBlueVoteRolesRB'] as const) {
-      expect(DEFAULT_AGENT_TUNING[k]).toBe(0);
+      expect(DEFAULT_AGENT_TUNING[k]).toBe(k === 'merlinWithinLoyalRB' ? 0.05 : 0);
       expect(LEGACY_AGENT_TUNING[k]).toBe(0);
     }
-    expect(r3VoteOn(DEFAULT_AGENT_TUNING)).toBe(false);
+    expect(r3VoteOn(DEFAULT_AGENT_TUNING)).toBe(true);
+    expect(r3VoteOn({ ...DEFAULT_AGENT_TUNING, merlinWithinLoyalRB: 0 })).toBe(false);
     expect(r3CardOn(DEFAULT_AGENT_TUNING)).toBe(false);
   });
   it('parses values and rejects out-of-range ones', () => {
