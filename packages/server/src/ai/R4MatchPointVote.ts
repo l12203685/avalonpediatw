@@ -8,9 +8,9 @@
  *
  * 位元 2 原本的在隊上那一格只在 P(隊上 ≥ 2 紅) ≥ 0.7（關鍵局內黑門檻）才內黑，自對局裡投過去的第 4 局 1:2 隊有 26% 帶兩個以上的紅
  * （只開位元 1 時 8%）。這裡在隊上先看尾家（誰當第 5 次強制提議的隊長）再決定：
- * 1. 隊上有嫌疑：P(隊上 ≥ 2 紅) ≥ `MP207.innerBlack` → 內黑。例外（贊成）：尾家不可信（紅的機率 > `MP207.tailTrust`）、隊上還沒到 `MP207.tailRedCap`、
- *    這隊比尾家派的隊更不會兩紅同車，而且尾家之前沒有可以信任的隊長（自己、或紅的機率 ≤ `MP207.tailTrust`）派得出明顯更乾淨的隊
- *    （否決只會把局面推給一個會派兩紅的尾家）。
+ * 1. 隊上有嫌疑：P(隊上 ≥ 2 紅) ≥ `MP207.innerBlack` → 內黑。例外（贊成）：尾家可疑（紅的機率 > `MP207.tailTrust`）、隊上還沒到 `MP207.tailRedCap`
+ *    （4-4 不看這個上限：否決就是讓尾家的強制局直接出任務）、這隊至少和尾家派的隊一樣不會兩紅同車（平手算一樣，`MP207_TIE`），
+ *    而且尾家之前沒有可以信任的隊長（後面會輪到的自己）派得出明顯更乾淨的隊（否決只會把局面推給一個會派兩紅的尾家）。
  * 2. 尾家可信：尾家（自己，或紅的機率 ≤ `MP207.tailTrust` 的人）派的隊不到兩個紅的機率比這隊高 `MP207.tailMargin` 以上 → 內黑防守
  *    （否決的代價只是多一次提議）。尾家派的隊算「他是藍而且他的隊不到兩個紅」：紅方隊長會放進兩個紅（`leaderTeamSafe`）。
  * 3. 其他 → 贊成（一個紅方讓不了任務失敗）。
@@ -24,10 +24,12 @@ import { forecastTeam84 } from './Round84';
 
 /** 校準的值（第三輪自對局；見 PR 說明的對照表）。 */
 export const MP207 = { innerBlack: 0.4, tailTrust: 0.2, tailMargin: 0.1, outerWhite: 0.8, tailRedCap: 0.7 } as const;
+/** 「一樣乾淨」的容許誤差（`safe = 1 − pTwo` 會差幾個 ULP；#604 第 3 點）。 */
+export const MP207_TIE = 1e-9;
 
 export interface MpOnTeamVote {
   vote: boolean;
-  /** 'suspect' = 隊上有嫌疑內黑；'tail' = 尾家可信內黑防守；'tailRed' = 尾家很可能是紅，不內黑；'clear' = 看不出兩個紅同車。 */
+  /** 'suspect' = 隊上有嫌疑內黑；'tail' = 尾家可信內黑防守；'tailRed' = 尾家可疑（紅的機率 > `MP207.tailTrust`）、這隊不比他派的差，不內黑；'clear' = 看不出兩個紅同車。 */
   why: 'suspect' | 'tail' | 'tailRed' | 'clear';
 }
 
@@ -110,8 +112,12 @@ export function mpOnTeamVote207(obs: PlayerObservation, team: readonly string[],
   if (pTwo >= MP207.innerBlack) {
     // 尾家不可信（紅的機率 > `MP207.tailTrust`）、他派的隊又不比這隊乾淨：否決只會把局面推給他（〈黑白球投票〉異常票 4「後面的隊長是壞人或可疑時……
     // 卻還開黑球，是常見錯誤」）——除非尾家之前有可以信任的隊長（例如自己就是下一任）派得出明顯更乾淨的隊。
-    // 隊上已經很可能兩紅同車（≥ `MP207.tailRedCap`，原本位元 2 的內黑門檻）就照樣內黑。
-    if (t.tailRed > MP207.tailTrust && pTwo < MP207.tailRedCap && safe > t.tailSafe && mpTrustedAheadSafe207(obs, team.length, opts) < safe + MP207.tailMargin) {
+    // 隊上已經很可能兩紅同車（≥ `MP207.tailRedCap`，原本位元 2 的內黑門檻）就照樣內黑——4-4 除外：第 5 次提議是尾家強制局、不投票直接出任務，
+    // 否決就是讓尾家的隊出任務（wiki-207【邏輯】紅方隊長只要放進足夠的紅方就贏了），所以只比兩隊（#604 第 1 點）。
+    // 一樣乾淨（差在 `MP207_TIE` 以內）算不比尾家的差：否決換不到更好的隊（#604 第 3 點）。
+    const lastVote = (obs.failCount ?? 0) >= 3;
+    if (t.tailRed > MP207.tailTrust && (lastVote || pTwo < MP207.tailRedCap) && safe + MP207_TIE >= t.tailSafe
+      && mpTrustedAheadSafe207(obs, team.length, opts) < safe + MP207.tailMargin) {
       return { vote: true, why: 'tailRed' };
     }
     return { vote: false, why: 'suspect' };

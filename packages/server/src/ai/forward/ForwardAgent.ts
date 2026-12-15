@@ -86,6 +86,7 @@ import { loyalFlowPickTeam } from '../BlueRound34';
 import { loyalR2ViewTeam, loyalSetPickTeam, percivalThumbSureTeam } from '../BlueRound37';
 import { bayesOptionsOf, bayesTeamClean } from '../belief/BayesBelief';
 import { linkOwnViewView } from '../belief/ownViewLink';
+import { tailLeaderOf } from '../GoodVoteAlt';
 import { earlyOwnTeamWhite, merlinOnTeamOwnApprove, merlinOwnWhiteNow, ownViewFirstPickTeam, percivalThumbReadTeam } from '../BlueRound38';
 import { lakeHolderBarred40, lakePairBarred } from '../BlueRound39';
 import { loyalFresh43Team } from '../BlueRound43';
@@ -337,9 +338,14 @@ const SEAT_TEAM_VIEWS = new WeakMap<PlayerObservation, PlayerObservation>();
  * mission it cannot fail) when it is the threshold reject ('bad') or one of the red-match-point R4 rejects ('mp' = the team looks like two
  * reds, 'mpTail' = hand the proposal to a trusted tail; R4MatchPointVote.ts). Only a reject: 'mp' also labels the loyal view's approve.
  * merlinOnTeamOwnApprove still decides.
+ * Not 'mpTail' when Merlin himself is the tail and the team holds a red he sees (#604 point 2): his own forced team leaves out every red he
+ * sees, so at most one red (Mordred) rides it and the two-fail mission cannot fail — the loyal view's "hand it to the tail" holds in his own
+ * view too, and approving would trade that for the chance the unseen red sits on this team next to the seen one.
  */
-export function merlinOwnViewReject(v: { vote: boolean; reason: string } | null | undefined): boolean {
-  return v != null && !v.vote && (v.reason === 'bad' || v.reason === 'mp' || v.reason === 'mpTail');
+export function merlinOwnViewReject(v: { vote: boolean; reason: string } | null | undefined, obs?: PlayerObservation): boolean {
+  if (v == null || v.vote || !(v.reason === 'bad' || v.reason === 'mp' || v.reason === 'mpTail')) return false;
+  if (v.reason === 'mpTail' && obs && tailLeaderOf(obs) === obs.myPlayerId && (obs.proposedTeam ?? []).some((id) => obs.knownEvils.includes(id))) return false;
+  return true;
 }
 
 function withSeatTeam(obs: PlayerObservation): PlayerObservation {
@@ -1663,7 +1669,7 @@ export class ForwardAgent implements AvalonAgent {
         const ownMode = this.baseline.tuning.merlinOnTeamOwn ?? 0;
         if (!vote && onTeam && ownMode > 0 && !merlinVoteFatal(obs, this.baseline.tuning) && goodVoteGate(obs, { ...this.gates, mustFail: false }) === null
           && !(obs.myLakeResults ?? []).some((l) => l.result === 'evil' && team.includes(l.targetId))
-          && merlinOwnViewReject(bayesVoteCriteria(this.baseline.tuning, loyalViewOf(obs)))) {
+          && merlinOwnViewReject(bayesVoteCriteria(this.baseline.tuning, loyalViewOf(obs)), obs)) {
           const seenOn = team.filter((id) => obs.knownEvils.includes(id)).length;
           const ownOpts = bayesOptionsOf(this.baseline.tuning);
           const unseen = team.filter((id) => !obs.knownEvils.includes(id));
