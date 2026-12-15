@@ -14,6 +14,10 @@
  *   （各自的紅、各自最好的隊、各自的排序：「249 多壞 → 1350」「0 壞 → 135 ＋ 2 ＞ 9 ＞ 4」），不平均；R3 每一隊照所有格子加起來挑，
  *   一樣安全時避開有爭議的座位；R4 世界的份量看誰的派法和公開資訊一致、誰還沒動作。
  *   6 是梅林的世界：3 紅、23 相認、1 偏好 → 156 ＋ 780 選一，或 15 ＋ 780 選二。
+ *
+ * 2026-12-15 晚上 Edward 第六輪（「只會有兩種世界 3梅 or 6梅」，退回 1570）：R3 改成只在選定的世界裡比；先選世界（C1）、
+ * 忠臣視角的可派性（C6）、公開資訊說得通的同分處理（C4）、平滑容錯（C7）見 `PercivalWorldCommit.test.ts`。
+ * 這裡 Spot 3 的答案照第六輪：3 是梅林的世界 → 1235（容錯）或 1350；6 梅的世界 → 156 ＋ 7／8／0 選一，或 15 ＋ 7／8 選一 ＋ 0。
  */
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, parseTuningFlag, type AgentTuning } from './AgentTuning';
@@ -260,10 +264,10 @@ describe('Percival: consistency reads per thumb world (bit 16; with or without b
 
 describe('Spot 3 (Percival 5, thumbs 3、6, 2-1): weigh every clue — 1235 retracted; R1–R4 (Edward 2026-12-15 addendum)', () => {
   const S = (t: readonly string[]): string => [...t].map(ch).sort().join('');
-  // Edward 6 是梅林的世界：「156 ＋ 2349 以外的選擇 = 780 選一，或 15 ＋ 780 選二」。
-  const SIX_MERLIN = new Set(['1567', '1568', '0156', '1578', '0157', '0158'].map((t) => [...t].sort().join('')));
+  // Edward 6 是梅林的世界（第六輪）：「156 ＋ 7/8/0 選一 或 15 ＋ 7/8 選一 ＋ 0」（第五輪的「15 ＋ 780 選二」裡的 1578 不在裡面）。
+  const SIX_MERLIN = new Set(['1567', '1568', '0156', '0157', '0158'].map((t) => [...t].sort().join('')));
   for (const [name, ov] of SETTINGS) {
-    it(`${name}: R1/R2 — the 3-Merlin world splits into two sub-hypotheses the red count cannot both hold: 249 multi-red → 1350; 0 red → 135 ＋ 2 (2 ＞ 9 ＞ 4)`, () => {
+    it(`${name}: R1/R2 — the 3-Merlin world splits into two sub-hypotheses the red count cannot both hold: 249 multi-red → 1350; 0 red → 135 ＋ 2 (2 first; C5: 2 ＞ 9 ＞ 4 and 2 ＞ 4 ＞ 9 both recorded)`, () => {
       const pick = withSeededRandom('pick', () => percivalFlowPick(tuningOf(ov), S3()))!;
       expect(pick.worlds.thumbs).toEqual(['P3', 'P6']);
       const c3 = pick.cells.filter((c) => c.world === 0);
@@ -276,7 +280,9 @@ describe('Spot 3 (Percival 5, thumbs 3、6, 2-1): weigh every clue — 1235 retr
       for (const s of ['P1', 'P10']) expect(main.red.get(s)!, s).toBeLessThan(0.05);
       // 「0 壞 ⇒ 6780 三壞、249 頂多一隻 ⇒ 最好組合是 135 ＋ 2/4/9（而且應該會是 2 ＞ 9 ＞ 4）」
       expect(S(alt.best!.team)).toBe('1235');
-      expect(alt.ranking.map(ch)).toEqual(['2', '9', '4']);
+      // C5（第六輪）：Edward 12/15 下午寫 2 ＞ 9 ＞ 4、晚上寫 2 ＞ 4 ＞ 9——只靠「2 最好」，不靠 4、9 的先後。
+      expect(alt.ranking.map(ch)[0]).toBe('2');
+      expect(alt.ranking.map(ch).sort()).toEqual(['2', '4', '9']);
       expect(alt.red.get('P10')!).toBeGreaterThan(0.99);
       // 「只有其中一個能成立」
       expect(main.exclusive && alt.exclusive).toBe(true);
@@ -299,37 +305,40 @@ describe('Spot 3 (Percival 5, thumbs 3、6, 2-1): weigh every clue — 1235 retr
       expect(pick.worlds.commonBad).toContain('P4');
     });
 
-    it(`${name}: R3 — the world's best team need not be any cell's best alone: in the 3-Merlin world 1235 (clean in「0 red」and in「249 multi-red」when the reds are 4、9) beats 1350`, () => {
+    it(`${name}: R3 (amended, sixth round: inside the committed world only) — in the 3-Merlin world 1235 (clean in「0 red」and in「249 multi-red」when the reds are 4、9) beats 1350; the disputed seat is judged in that world's cells only`, () => {
       const pick = withSeededRandom('pick', () => percivalFlowPick(tuningOf(ov), S3()))!;
+      expect(pick.committed).toBe(0);
       expect(S(pick.bestIn[0]!.team)).toBe('1235');
       const t1235 = pick.scoreOf(['P5', 'P1', 'P2', 'P3'])!;
       const t1350 = pick.scoreOf(['P5', 'P1', 'P3', 'P10'])!;
       expect(t1235.clean[0]).toBeGreaterThan(t1350.clean[0]);
-      // 有爭議的座位：2（0 壞那種讀法最好、6 是梅林的世界和 3 相認）、0（249 多壞時全好、另一種讀法是壞人）。
-      expect(pick.disputed.map(ch).sort()).toEqual(['0', '2']);
+      // 有爭議的座位只看 3 是梅林的世界的兩格：0（249 多壞時全好、0 壞那種讀法是壞人）。第五輪跨世界時還有 2（6 是梅林的世界和 3 相認），第六輪不跨世界比。
+      expect(pick.disputed.map(ch).sort()).toEqual(['0']);
     });
 
-    it(`${name}: the pick — no 3 (「走 125 那條路應該不太會選到 3」), no 2, 4, 9; one of Edward's 6-Merlin teams; never 1235 or 0125`, () => {
+    it(`${name}: the pick (sixth round) — commit to 3 = Merlin (3 led 135 consistently, 6 has not acted), then that world's fault-tolerant team 1235; never the cross-world 1570`, () => {
       const obs = S3();
       const teams = teamsOf(obs, ov, 4);
       expect(teams.length).toBe(1);
-      const t = teams[0];
-      for (const s of ['2', '3', '4', '9']) expect(t.includes(s), s).toBe(false);
-      expect(SIX_MERLIN.has([...t].sort().join(''))).toBe(true);
+      expect(['1235', '1350']).toContain(teams[0]);
+      expect(teams[0]).not.toBe('1570');
       const pick = withSeededRandom('pick', () => percivalFlowPick(tuningOf(ov), obs))!;
-      expect(pick.kind).toBe('smooth');
-      // recorded：1、5、7、0。
-      expect(seats(pick.team)).toBe('1570');
+      expect(pick.committed).toBe(0);
+      // recorded：1、2、3、5（C7：兩種讀法下都還可能乾淨）。
+      expect(seats(pick.team)).toBe('1235');
     });
 
-    it(`${name}: the plain reason reads like a 覆盤 — both readings of 3's 135 with each one's team, the 6-Merlin world, then the pick; no numbers or percentages`, () => {
+    it(`${name}: the plain reason reads like a 覆盤 — which world and why, both readings of 3's 135 with each one's team, then the pick and why it tolerates a wrong assumption; no numbers or percentages`, () => {
       const obs = S3();
       const pick = withSeededRandom('pick', () => percivalFlowPick(tuningOf(ov), obs))!;
       const txt = percivalFlowPlain(obs, pick).plain;
+      expect(txt).toContain('只會有兩個世界，先選一個、再挑那個世界裡最好的隊（不把兩個世界混成一隊）：3家當過隊長、派法和公開資訊對得上，6家還沒當過隊長，所以照3家是梅林的世界挑');
       expect(txt).toContain('代表2、4、9家多壞（至少兩壞），或0家是壞人');
-      expect(txt).toContain('3家和2家相認、1家偏好');
-      expect(txt).toContain('紅方人數只容得下其中一種讀法——2、4、9家多壞時，最乾淨的是1、3、5、0家；0家是壞人（2、4、9家最多一壞）時，最乾淨的是1、2、3、5家（2、4、9家裡由好到壞是2、9、4家）；兩種合起來最乾淨的是1、2、3、5家');
-      expect(txt).toMatch(/只看6家是梅林的世界，最乾淨的是1、5、6、[780]家/);
+      expect(txt).toContain('紅方人數只容得下其中一種讀法——2、4、9家多壞時，最乾淨的是1、3、5、0家；0家是壞人（2、4、9家最多一壞）時，最乾淨的是1、2、3、5家（2、4、9家裡2家最好）');
+      expect(txt).toContain('1、3、5、0家只在2、4、9家多壞時乾淨，0家是壞人時一定失敗；1、2、3、5家兩種讀法下都還可能乾淨（一個假設錯了還可能對）');
+      // 選了 3 是梅林的世界：6 是梅林的世界的讀法和隊不寫進挑隊的理由。
+      expect(txt).not.toContain('3家和2家相認');
+      expect(txt).not.toMatch(/只看6家是梅林的世界/);
       expect(txt).not.toMatch(/%|機率|\d\.\d/);
     });
   }
@@ -351,12 +360,15 @@ describe('Spot 3 (Percival 5, thumbs 3、6, 2-1): weigh every clue — 1235 retr
     expect(pick.worlds.weight[0]).toBeGreaterThan(0.5);
   });
 
-  it('recorded: without bit 16 the AI is where #603 left it (bit 4 alone 0125, neither bit 1235); bits 4 ＋ 16 (23) 1570 but its 6-Merlin world drops 1 (5678) — bit 4 does not match the ruling', () => {
+  it('recorded (fifth-round pick, percivalFlowLead=1): without bit 16 the AI is where #603 left it (bit 4 alone 0125, neither bit 1235); bits 4 ＋ 16 (23) 1570 but its 6-Merlin world drops 1 (5678) — bit 4 does not match the ruling', () => {
     const obs = S3();
-    expect(teamsOf(obs, undefined, 2, { loyalFlowView: 7 })).toEqual(['1250']);
-    expect(teamsOf(obs, undefined, 2, { loyalFlowView: 3 })).toEqual(['1235']);
-    expect(teamsOf(obs, undefined, 2, { loyalFlowView: 23 })).toEqual(['1570']);
-    const p23 = withSeededRandom('pick', () => percivalFlowPick(tuningOf(undefined, { loyalFlowView: 23 }), obs))!;
+    const old = { percivalFlowLead: 1 };
+    expect(teamsOf(obs, undefined, 2, { ...old, loyalFlowView: 7 })).toEqual(['1250']);
+    expect(teamsOf(obs, undefined, 2, { ...old, loyalFlowView: 3 })).toEqual(['1235']);
+    expect(teamsOf(obs, undefined, 2, { ...old, loyalFlowView: 23 })).toEqual(['1570']);
+    // 第五輪的預設（19 ＋ 舊的挑法）就是 Edward 退回的 1570。
+    expect(teamsOf(obs, undefined, 2, old)).toEqual(['1570']);
+    const p23 = withSeededRandom('pick', () => percivalFlowPick(tuningOf(undefined, { ...old, loyalFlowView: 23 }), obs))!;
     expect(seats(p23.cells.find((c) => c.world === 1)!.best!.team)).toBe('5678');
   });
 });
@@ -390,9 +402,9 @@ describe('R3 — avoid a disputed seat when an equally safe team avoids it (perc
     expect(percivalAvoidDisputed(pA, [pA, pB, sm], ['P2'], better)).toBe(sm);
   });
 
-  it('the plain reason after avoiding: the pick is explained for the team before avoiding, then the switch — no vouch／湖 credited for the lower score (第 4 輪審查)', () => {
+  it('the plain reason after avoiding: the pick is explained for the team before avoiding, then the switch — no vouch／湖 credited for the lower score (第 4 輪審查; the weighted-worlds text, percivalFlowLead=1)', () => {
     const obs = S3();
-    const p = withSeededRandom('pick', () => percivalFlowPick(tuningOf(undefined), obs))!;
+    const p = withSeededRandom('pick', () => percivalFlowPick(tuningOf(undefined, { percivalFlowLead: 1 }), obs))!;
     const orig = p.scoreOf(p.team)!;
     const moved: typeof p = { ...p, team: ['P1', 'P5', 'P7', 'P8'], score: orig.score * 0.99, avoidedFor: orig, disputed: ['P10'] };
     const { plain, rule } = percivalFlowPlain(obs, moved);

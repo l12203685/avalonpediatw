@@ -2014,7 +2014,22 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 交集一個人都沒有時 β = 3，照交集佔一隊的比例降到湊得滿一隊時的 1；連續的，50/50 還是 50/50）。交集湊得滿一隊時先從交集挑，
    * 極化的隊分數贏過交集最好的隊才離開交集、改照分數挑最好的隊；
    * 派姆指（極化）在他是梅林的世界乘 θ 0.6（「派梅林＝多一個忠臣被丟在選擇外」），兩根都不派＝平滑；強制局只看整個後驗的乾淨機率。
-   * 不同時帶兩根姆指；被別的藍隊長派過的人 ×1.05；持湖者 ×0.98。**預設開**。0 = 關、1 = 開。
+   * 不同時帶兩根姆指；被別的藍隊長派過的人 ×1.05；持湖者 ×0.98。**預設開**。
+   *
+   * 2026-12-15 Edward 第六輪（`docs/ai/PERCIVAL_CALIBRATION.md` §Spot 3「只會有兩種世界 3梅 or 6梅」）再加四個位元（只在位元 1 開著時有用）：
+   * - 2 = 先選一個世界（C1、C2）：兩個世界都還在、不是只看開不開藍時，先照兩個世界的權重（R4）選比較重的世界，再挑那個世界裡最好的隊；
+   *   不把兩個世界加權成一隊、不因為「派姆指」在另一個世界扣分。百科〈派西維爾〉（wiki-176）〈思考 SOP〉「派 A 拇指＝『信 A 梅 B 娜』的最佳組合……
+   *   不派 A、B：『信 A 梅 B 娜』的最佳組合；『信 B 梅 A 娜』的最佳組合」；〈思考原理與大局觀〉（wiki-26）〈一致性〉：兩個假設各自推出的人湊成一隊是錯誤範例。
+   *   R3（避開有爭議的座位）只在選定的世界裡比。
+   * - 4 = 忠臣視角的可派性（C6）：每一隊要是「坐在我這個位置的忠臣只用公開資訊也派得出來」的隊；只有姆指身分當已知才說得通的隊不派
+   *   （例：一張失敗的 378 裡同時帶 7、8 = 鐵咬 3）。百科〈每個角色怎麼用私有資訊〉（wiki-226）五「派的隊要在公開資訊裡說得通（忠臣做得出來），
+   *   別人才讀得懂、也才會把你認成藍方」；wiki-176「誰做出忠臣用公開資訊……做不到的事，誰就是在用紅方的能力」。強制局不擋（不用投票）。
+   * - 8 = 公開資訊說得通的同分處理（C4）：只看隱藏資訊差不多的隊裡，選公開紀錄支持的那隊（例：8 外白過有我的 135 → 8 ＞ 7）。
+   *   wiki-176〈開能力，還是維持忠臣視角〉「寧可派西維爾像一個『派錯的忠臣』，也不要讓忠臣分不出好壞能力者、不敢派他」。
+   * - 16 = 平滑、容錯高（C7）：選定的世界裡有兩個以上的子假設時，分數差不多的隊裡選「最壞的那個子假設裡也最乾淨」的隊
+   *   （Edward「極化的決策又是正確的，要嘛剛好賭對，要嘛你就是能力者……盡可能平滑、容錯率高（假設錯誤或過程錯誤但結果可能還是對的）」）。
+   *   只在選定的世界裡比，不是跨世界的平滑（wiki-26〈平滑與極化〉「平滑：假設下得輕，在很多條世界線裡都成立，容錯高」「不要和遊戲分支混在一起」）。
+   * 0 = 關、1 = 開（2026-12-15 之前的挑法）、預設 31 = 1 ＋ 2 ＋ 4 ＋ 8 ＋ 16。
    */
   percivalFlowLead: number;
   /**
@@ -3410,7 +3425,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   ownViewKeep: 0,
   ownViewRounds: 0,
   // 2026-12-11 Edward「想法思維邏輯要先對」：忠臣視角 Spot 2、Spot 3 過；第 53 回合 Q1 比關掉好很多、但第八輪仍差一條（3 高過 0，docs/ai/LOYAL_VIEW.md §11，等 Edward）→ 預設開忠臣（挑隊、投票）；派西（位元 4）：#591 補上「隊長看得到的」那一層（`percivalLeaderVision`）後 Spot 2 回到 579，但 Spot 3 變成 0125（忠臣視角把 4、9 都讀紅，照紅的數量 0 在 3 是梅林的世界裡變乾淨），跟 Edward 裁的 1235 不同 → 仍不開，等 Edward 裁 Spot 3。
-  // 2026-12-15 Edward 裁 Spot 3（收回 1235：「要從目前為止所有線索跟證據來做貝式推論」）→ 加位元 16（忠臣：外白的區間、突然跟著外白、搶尾派；派西：拇指世界的一致性）。位元 4 仍關：真人重播派西的派隊變差（改到 17% 的派隊、每個 −1.9pp），而且開了之後 Spot 3 的「6 是梅林」世界不帶 1（5678，Edward 裁 156 ＋ 780 選一／15 ＋ 780 選二）；沒有位元 4 的派西讀自己拇指世界的一致性＋「別人怎麼對待我」的幾項（`percivalReadsOnlyApplies`、`PERCIVAL_SELF_TERMS`）。同一天 Edward 補充＋通用規則 R1–R4（第五輪）：Spot 2 仍 579、Spot 3 1570（預設、練習房），見 docs/ai/PERCIVAL_CALIBRATION.md 文末。
+  // 2026-12-15 Edward 裁 Spot 3（收回 1235：「要從目前為止所有線索跟證據來做貝式推論」）→ 加位元 16（忠臣：外白的區間、突然跟著外白、搶尾派；派西：拇指世界的一致性）。位元 4 仍關：真人重播派西的派隊變差（改到 17% 的派隊、每個 −1.9pp），而且開了之後 Spot 3 的「6 是梅林」世界不帶 1（5678，Edward 裁 156 ＋ 780 選一／15 ＋ 780 選二）；沒有位元 4 的派西讀自己拇指世界的一致性＋「別人怎麼對待我」的幾項（`percivalReadsOnlyApplies`、`PERCIVAL_SELF_TERMS`）。同一天 Edward 補充＋通用規則 R1–R4（第五輪）：Spot 2 仍 579、Spot 3 1570；當晚第六輪 Edward 退回 1570（「只會有兩種世界 3梅 or 6梅」）→ percivalFlowLead 31（先選一個世界），Spot 3 1235、Spot 2 仍 579，見 docs/ai/PERCIVAL_CALIBRATION.md 文末。
   loyalFlowView: 19,
   beliefThumbNoStain: false,
   percivalThumbRead: 0,
@@ -3699,7 +3714,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   percivalLakeNoMorgana: false,
   flowRead1210: 1, // Edward 2026-12-10「當然是全套用」「先照我的邏輯做 再看牌譜校正」（派西校正 Spot 2、Spot 3）
   percivalMerlinInfo: 1,
-  percivalFlowLead: 1,
+  percivalFlowLead: 31, // 2026-12-15 第六輪：1 ＋ 先選一個世界 2 ＋ 忠臣視角的可派性 4 ＋ 公開資訊說得通的同分處理 8 ＋ 容錯高 16（PERCIVAL_CALIBRATION.md §Spot 3）
   percivalLines: 0,
   percivalLinesHide: 0,
   percivalInformedRead: 0,
@@ -4506,7 +4521,12 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     if (!Number.isInteger(value) || value < 0 || value > 3) throw new Error(`flowRead1210 needs an integer 0–3 (phase bits), got "${raw}"`);
     return { flowRead1210: value };
   }
-  if (name === 'percivalMerlinInfo' || name === 'percivalFlowLead') {
+  if (name === 'percivalFlowLead') {
+    const value = raw === undefined ? 31 : /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value) || value < 0 || value > 31) throw new Error(`percivalFlowLead needs 0–31 (bits: 1 = on, 2 = commit to one world, 4 = loyal-view approvability, 8 = public tie-break, 16 = fault-tolerant), got "${raw}"`);
+    return { percivalFlowLead: value };
+  }
+  if (name === 'percivalMerlinInfo') {
     const value = raw === undefined ? 1 : Number.parseInt(raw, 10);
     if (value !== 0 && value !== 1) throw new Error(`${name} needs 0 or 1, got "${raw}"`);
     return { [name]: value } as Partial<AgentTuning>;
