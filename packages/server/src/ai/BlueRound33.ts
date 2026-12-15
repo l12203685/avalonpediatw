@@ -28,7 +28,7 @@ import { onTeamBar59 } from './Round59';
 import { onTeamBar76, provReq76 } from './Round76';
 import { innerBlackBar84 } from './Round84';
 import { r4MatchPointNow } from './R4MatchPoint';
-import { MP207, mpOnTeamVote207 } from './R4MatchPointVote';
+import { mpOnTeamVote207, mpOuterWhite207 } from './R4MatchPointVote';
 
 // ── 嚴格的貝氏內黑／外白準則（`goodBayesVote`；Edward 2026-11-09 裁定 2）──────────────
 
@@ -150,12 +150,11 @@ export function bayesVoteCriteria(tuning: Readonly<AgentTuning>, obs: PlayerObse
   }
   if (offTeamR5NoWhite(tuning, obs)) return { vote: false, reason: 'offDefault' };
   // `r4MatchPoint` bit 2（R4MatchPoint.ts；wiki-207 一、派票／投票【邏輯】：第 4 局五人隊只要 1 顆外白）：紅方兩勝的第 4 局，不在隊上讀
-  // P(隊上不到兩個紅)，過 `MP207.outerWhite` 就外白。沒過照下面原本的路（後面的隊長派得出更好的隊才不外白、否則正常票反對），不在這裡直接反對。
+  // P(隊上不到兩個紅)，過 `MP207.outerWhite` 就外白——後面有可以信任的隊長（含自己）派得出明顯更乾淨的隊時不外白（`mpOuterWhite207`）。沒過照下面原本的路（後面的隊長派得出更好的隊才不外白、否則正常票反對），不在這裡直接反對。
   if (r4MatchPointNow(tuning, obs, 2)) {
     const p2 = bayesTeamRedsBelow(obs, team, 2, opts);
     // wiki-207 一、投票【邏輯】第 4 局五人隊只要 1 顆外白：外白只要 P(隊上不到兩個紅) 夠高（R4MatchPointVote.ts `MP207.outerWhite`；原本借用關鍵局 P(乾淨) 的 0.9）。
-    const bar = MP207.outerWhite;
-    if (p2 !== null && p2 >= bar) return { vote: true, reason: 'mp' };
+    if (p2 !== null && mpOuterWhite207(obs, team, p2, opts)) return { vote: true, reason: 'mp' };
   }
   const p = bayesTeamClean(obs, team, opts);
   if (p === null) return null;

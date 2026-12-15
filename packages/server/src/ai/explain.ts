@@ -724,7 +724,7 @@ function readTxt(obs: PlayerObservation, ev?: BayesEvidence | null): string {
 }
 
 /** 好人投票靠後驗決定的路徑（贊成／反對都看「這隊有紅」的份量）；被投票關卡擋下的不算。 */
-const POSTERIOR_VOTE = /^(good Bayesian vote criteria \((onDefault|onState|bad|good|alt|r4|offDefault|mp|mpTail|mpTailRed)\)$|good key-round vote|good clean vote)/;
+const POSTERIOR_VOTE = /^(good Bayesian vote criteria \((onDefault|onState|bad|good|alt|r4|offDefault|mp)\)$|good key-round vote|good clean vote)/;
 const PROVEN_VOTE = /^good Bayesian vote criteria \((provRed|provFail)\)$/;
 const LAKE_VOTE = /^good Bayesian vote criteria \(lakeRed\)$/;
 /** 在隊上那一格（`onTeamRedsRead`）。 */
@@ -1081,7 +1081,7 @@ function explainGoodLakeInfo(
   const why = bestInfo.includes(targetId)
     ? `${x} 還沒被任務或湖確認，${readBasis(obs) === '公開紀錄' ? '公開紀錄裡對他的看法最分不出好壞' : '把公開紀錄和它看到的拇指放在一起讀，他最分不出好壞'}，湖完它自己知道他的好壞，全場聽到它的宣告`
     : Math.round(me.pEvil * 100) === Math.round(leastRed * 100)
-      ? `${x} 是${readBasis(obs) === '公開紀錄' ? '公開紀錄裡' : '把公開紀錄和它看到的拇指放在一起讀，'}最像好人、又還沒確認的人`
+      ? `${x} 是${readBasis(obs) === '公開紀錄' ? '公開紀錄裡' : '它把公開紀錄和看到的拇指放在一起讀時'}最像好人、又還沒確認的人`
       : `${x} 還沒被任務或湖確認，湖完它自己知道他的好壞，全場聽到它的宣告`;
   // 逐隊說（這次真的拿掉人的那幾支、照開著的位元）：自己坐過的兩張失敗隊（位元 1）和其他的（位元 2）。說的是那一隊的其他隊員（推論的對象）。
   const plain = [

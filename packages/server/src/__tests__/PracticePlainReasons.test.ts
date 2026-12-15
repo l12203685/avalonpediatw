@@ -399,6 +399,21 @@ describe('白話理由：派西讀的是公開紀錄和它看到的拇指（#600
     expect(red).not.toMatch(PROB_WORDS);
   });
 
+  it('自己就是尾家：說「尾家就是它自己」，不說成在講別人（審查 #603）', () => {
+    // 隊長 8家：往後數 4 位是 2家（自己）。
+    const self = vote(mpOn({ currentLeader: 's8' }), 'good Bayesian vote criteria (mpTail)', false);
+    expect(self).toContain('尾家強制局的隊長就是它自己');
+    expect(self).not.toContain('可以信任的好人');
+    expect(self).not.toMatch(PROB_WORDS);
+  });
+
+  it('派西分不出誰比較可疑時也說它讀了拇指', () => {
+    const ranked = [{ id: 's1', score: 0.5 }, { id: 's3', score: 0.5 }, { id: 's4', score: 0.5 }];
+    expect(plainReadRed(obs({}), ranked)).toContain('照公開紀錄還分不出');
+    const perc = plainReadRed(obs({ myRole: 'percival', knownWizards: ['s2', 's7'] } as Partial<PlayerObservation>), ranked);
+    expect(perc).toContain('照公開紀錄和它看到的拇指還分不出');
+  });
+
   it('湖：派西說「把公開紀錄和它看到的拇指放在一起讀」，不說「公開紀錄裡對他的看法最分不出好壞」', () => {
     const o = lake25(PERCIVAL);
     const target = agentFor('s10').pickLakeTarget(o, IDS.filter((id) => id !== 's10'));

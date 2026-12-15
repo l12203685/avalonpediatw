@@ -13,7 +13,7 @@ import { AGENT_TUNING_ENV, DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, describeAg
 import { HeuristicAgent } from './HeuristicAgent';
 import { overridesForTable } from './humanProfile';
 import { withSeededRandom } from './benchmark/agreement';
-import { bayesOptionsOf, bayesTeamClean, bayesWorlds, flowReadFired } from './belief/BayesBelief';
+import { bayesOptionsOf, bayesTeamClean, bayesWorlds, flowReadFired, loyalFlowReweight } from './belief/BayesBelief';
 import {
   EDWARD_FLOW_1210, EDWARD_FLOW_1210_LOGIC, EDWARD_MERLIN_INFO_1210, FLOW_1210, FLOW_TERMS_1210, MERLIN_INFO_1210, TAINT_PAIR_1211, flowFeatures1210, flowLogs1210, flowMarks1210,
   flowReadApplies, flowReadParts, merlinInfoApplies1210, merlinInfoBaseline1210, percivalMerlinInfo1210, type FlowTerm1210,
@@ -27,7 +27,7 @@ import { replayRule } from './explain';
 import { buildCertainty } from './belief/Certainty';
 import { publicView93 } from './Round93';
 import { currentLakeHolder } from './BlueRound47';
-import { LOYAL_FLOW_OPPOSE_TERMS, loyalFlowItems, percivalLeaderVision } from './belief/loyalFlowView';
+import { LOYAL_FLOW_OPPOSE_TERMS, LOYAL_FLOW_VIEW, loyalFlowItems, percivalLeaderVision } from './belief/loyalFlowView';
 import { proposalReads50 } from './Round50';
 import type { PlayerObservation, VoteRecord } from './types';
 
@@ -1274,6 +1274,21 @@ describe('percivalFlowLead: Codex review', () => {
 // 「派 37 的 1 也可能偏差：137 可能代表 1 看得到 2 和 6、8 或 7（跳過 2、6、8，或去疊 7）」——隊長跳過誰、疊誰，是他看得到的
 // （`percivalLeaderVision`）。
 describe('#591 派西讀忠臣視角（位元 4）：隊長看得到的', () => {
+  it('只在部分世界讀的項不改「哪根姆指是莫甘娜」的份量（審查 #603）', () => {
+    // 姆指 2、9 恰好一個紅；1、3 最多一個紅。A＝1 的隊帶了 2、沒帶 9，3 整隊不認 1（snub，一紅一藍）：9 是莫甘娜的世界不讀。
+    const bit: Record<string, number> = { P2: 1, P9: 2, P1: 4, P3: 8 };
+    const worlds = [1, 2, 1 | 4, 1 | 8, 2 | 4, 2 | 8];
+    const base = { worlds, wts: worlds.map(() => 1 / worlds.length), bitOf: (id: string) => bit[id] ?? 0 };
+    const item = { term: 'snub' as const, a: 'P1', b: 'P3', mode: 'xor' as const, w: 1, why: 't', offIfRed: ['P9'] };
+    const w = loyalFlowReweight(base, [item], LOYAL_FLOW_VIEW)!;
+    expect(w).not.toBeNull();
+    const mass = (ws: readonly number[], b: number): number => worlds.reduce((s, x, i) => s + ((x & b) !== 0 ? ws[i] : 0), 0);
+    expect(mass(w, 1)).toBeCloseTo(mass(base.wts, 1), 12);
+    expect(mass(w, 2)).toBeCloseTo(mass(base.wts, 2), 12);
+    // 讀的那半邊（2 是莫甘娜）裡照樣讀：1、3 一紅一藍的世界份量變大。
+    expect(w[2] + w[3]).toBeGreaterThan(base.wts[2] + base.wts[3]);
+  });
+
   const LFV4 = { loyalFlowView: 7 } as Partial<AgentTuning>;
   const percivalItems = (obs: PlayerObservation) => {
     const d = proposalReads50(obs).map((r) => (r ? r.d : null));

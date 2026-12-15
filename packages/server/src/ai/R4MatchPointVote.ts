@@ -8,20 +8,22 @@
  *
  * 位元 2 原本的在隊上那一格只在 P(隊上 ≥ 2 紅) ≥ 0.7（關鍵局內黑門檻）才內黑，自對局裡投過去的第 4 局 1:2 隊有 26% 帶兩個以上的紅
  * （只開位元 1 時 8%）。這裡在隊上先看尾家（誰當第 5 次強制提議的隊長）再決定：
- * 1. 隊上有嫌疑：P(隊上 ≥ 2 紅) ≥ `MP207.innerBlack` → 內黑；只有尾家很可能是紅（≥ 0.5）、而且這隊不比尾家會派的隊危險時不內黑
+ * 1. 隊上有嫌疑：P(隊上 ≥ 2 紅) ≥ `MP207.innerBlack` → 內黑。例外（贊成）：尾家很可能是紅（≥ 0.5）、隊上還沒到 `MP207.tailRedCap`、
+ *    這隊比尾家派的隊更不會兩紅同車，而且尾家之前沒有可以信任的隊長（自己、或紅的機率 ≤ `MP207.tailTrust`）派得出明顯更乾淨的隊
  *    （否決只會把局面推給一個會派兩紅的尾家）。
- * 2. 尾家可信：尾家（自己，或紅的機率 ≤ `MP207.tailTrust` 的人）會派的隊，P(隊上不到兩個紅) 比這隊高 `MP207.tailMargin` 以上 → 內黑防守
- *    （否決的代價只是多一次提議，尾家一定派得出比這隊乾淨的隊）。
+ * 2. 尾家可信：尾家（自己，或紅的機率 ≤ `MP207.tailTrust` 的人）派的隊不到兩個紅的機率比這隊高 `MP207.tailMargin` 以上 → 內黑防守
+ *    （否決的代價只是多一次提議）。尾家派的隊算「他是藍而且他的隊不到兩個紅」：紅方隊長會放進兩個紅（`leaderTeamSafe`）。
  * 3. 其他 → 贊成（一個紅方讓不了任務失敗）。
- * 不在隊上：P(隊上不到兩個紅) ≥ `MP207.outerWhite` 就外白（五人隊只要一顆外白；原本用關鍵局 0.9 的門檻）。
+ * 不在隊上：P(隊上不到兩個紅) ≥ `MP207.outerWhite` 就外白（五人隊只要一顆外白；原本用關鍵局 0.9 的門檻）；
+ *   後面有可以信任的隊長（含自己）派得出明顯更乾淨的隊時不外白（`mpOuterWhite207`）。
  */
 import type { PlayerObservation } from './types';
-import { bayesRedShare, bayesTeamRedsBelow, type BayesOptions } from './belief/BayesBelief';
-import { tailLeaderOf } from './GoodVoteAlt';
+import { bayesRedShare, bayesWorlds, type BayesOptions } from './belief/BayesBelief';
+import { leaderAhead, tailLeaderOf } from './GoodVoteAlt';
 import { forecastTeam84 } from './Round84';
 
 /** 校準的值（第三輪自對局；見 PR 說明的對照表）。 */
-export const MP207 = { innerBlack: 0.4, tailTrust: 0.2, tailMargin: 0.1, outerWhite: 0.8 } as const;
+export const MP207 = { innerBlack: 0.4, tailTrust: 0.2, tailMargin: 0.1, outerWhite: 0.8, tailRedCap: 0.7 } as const;
 
 export interface MpOnTeamVote {
   vote: boolean;
@@ -29,17 +31,72 @@ export interface MpOnTeamVote {
   why: 'suspect' | 'tail' | 'tailRed' | 'clear';
 }
 
-/** 尾家（第 5 次強制提議的隊長）、他是紅的機率（自己 = 0）、他會派的隊 P(隊上不到兩個紅)（觀察者的後驗）。強制局 null。 */
+/** 尾家（第 5 次強制提議的隊長）、他是紅的機率（自己 = 0）、他派的隊不到兩個紅的機率（`leaderTeamSafe`）。強制局 null。 */
 export function mpTailRead207(obs: PlayerObservation, k: number, opts: Readonly<BayesOptions>): { tail: string; tailRed: number; tailSafe: number } | null {
   const tail = tailLeaderOf(obs);
   if (tail === null) return null;
-  const me = obs.myPlayerId;
   const share = bayesRedShare(obs, opts);
-  // 尾家會派的隊：自己當尾家就是自己眼裡最乾淨的 k 個人（含自己）；別人就照他公開的視角（`forecastTeam84`）。
-  const tailTeam = tail === me
-    ? [me, ...obs.allPlayerIds.filter((id) => id !== me).sort((a, b) => (share.get(a) ?? 0.5) - (share.get(b) ?? 0.5) || a.localeCompare(b, undefined, { numeric: true })).slice(0, k - 1)]
-    : forecastTeam84(obs, tail, k, opts);
-  return { tail, tailRed: tail === me ? 0 : (share.get(tail) ?? 0.5), tailSafe: bayesTeamRedsBelow(obs, tailTeam, 2, opts) ?? 0 };
+  return { tail, tailRed: tail === obs.myPlayerId ? 0 : (share.get(tail) ?? 0.5), tailSafe: leaderTeamSafe(obs, tail, k, opts) };
+}
+
+const popcount = (x: number): number => { let c = 0; while (x) { x &= x - 1; c++; } return c; };
+
+function combos<T>(items: readonly T[], k: number): T[][] {
+  const out: T[][] = [];
+  const pick = (start: number, acc: T[]): void => {
+    if (acc.length === k) { out.push([...acc]); return; }
+    for (let i = start; i <= items.length - (k - acc.length); i++) { acc.push(items[i]); pick(i + 1, acc); acc.pop(); }
+  };
+  pick(0, []);
+  return out;
+}
+
+/**
+ * 觀察者眼裡 `leader` 當隊長時，派出去的 k 人隊不到兩個紅的機率：
+ * - 自己：自己派得出的最好的隊（含自己的 k 人隊裡 P(不到兩個紅) 最高的，跟 `r4MatchPoint` 位元 1 派票同一個量）。
+ * - 別人：他是藍時照他公開的視角派（`forecastTeam84`）；他是紅時放得進兩個紅就放（wiki-207：紅方隊長只要放進足夠的紅方就贏了），算 0。
+ *   所以 = P(他是藍 而且 他會派的隊不到兩個紅)。
+ */
+function leaderTeamSafe(obs: PlayerObservation, leader: string, k: number, opts: Readonly<BayesOptions>): number {
+  const post = bayesWorlds(obs, opts);
+  if (post.worlds.length === 0) return 0;
+  const me = obs.myPlayerId;
+  const below2 = (team: readonly string[], leaderBit: number): number => {
+    const mask = team.reduce((m, id) => m | post.bitOf(id), 0);
+    let s = 0;
+    post.worlds.forEach((w, i) => { if ((w & leaderBit) === 0 && popcount(w & mask) < 2) s += post.wts[i]; });
+    return s;
+  };
+  if (leader === me) {
+    let best = 0;
+    for (const fill of combos(obs.allPlayerIds.filter((id) => id !== me), k - 1)) best = Math.max(best, below2([me, ...fill], 0));
+    return best;
+  }
+  return below2(forecastTeam84(obs, leader, k, opts), post.bitOf(leader));
+}
+
+/**
+ * 這一局後面（下一任到尾家）可以信任的隊長——自己、或紅的機率 ≤ `MP207.tailTrust` 的人——會派的隊裡 P(隊上不到兩個紅) 最高的值；沒有就 0。
+ * 否決是把提議交給後面的隊長，不只交給尾家（百科〈黑白球投票〉異常票 4：把派票權留給更可靠的隊長）。
+ */
+export function mpTrustedAheadSafe207(obs: PlayerObservation, k: number, opts: Readonly<BayesOptions>): number {
+  const fc = obs.failCount ?? 0;
+  const share = bayesRedShare(obs, opts);
+  let best = 0;
+  for (let o = 1; o <= 4 - fc; o++) {
+    const leader = leaderAhead(obs, o);
+    if (leader === null || (leader !== obs.myPlayerId && (share.get(leader) ?? 0.5) > MP207.tailTrust)) continue;
+    best = Math.max(best, leaderTeamSafe(obs, leader, k, opts));
+  }
+  return best;
+}
+
+/**
+ * 不在隊上：P(隊上不到兩個紅) 過 `MP207.outerWhite` 就外白（五人隊只要一顆外白）；但後面有可以信任的隊長（含自己）派得出明顯更不會兩紅同車的隊時
+ * 不外白（wiki-207 一、投票：組合有疑慮、後面的隊長可信時把任務留給他）。
+ */
+export function mpOuterWhite207(obs: PlayerObservation, team: readonly string[], below2: number, opts: Readonly<BayesOptions>): boolean {
+  return below2 >= MP207.outerWhite && mpTrustedAheadSafe207(obs, team.length, opts) < below2 + MP207.tailMargin;
 }
 
 /**
@@ -50,7 +107,11 @@ export function mpOnTeamVote207(obs: PlayerObservation, team: readonly string[],
   if (t === null) return null;
   const safe = 1 - pTwo;
   if (pTwo >= MP207.innerBlack) {
-    if (t.tailRed >= 0.5 && safe >= t.tailSafe) return { vote: true, why: 'tailRed' };
+    // 尾家很可能是紅：否決只會把局面推給他——除非尾家之前有可以信任的隊長（例如自己就是下一任）派得出明顯更乾淨的隊。
+    // 隊上已經很可能兩紅同車（≥ `MP207.tailRedCap`，原本位元 2 的內黑門檻）就照樣內黑。
+    if (t.tailRed >= 0.5 && pTwo < MP207.tailRedCap && safe > t.tailSafe && mpTrustedAheadSafe207(obs, team.length, opts) < safe + MP207.tailMargin) {
+      return { vote: true, why: 'tailRed' };
+    }
     return { vote: false, why: 'suspect' };
   }
   if (t.tailRed <= MP207.tailTrust && t.tailSafe >= safe + MP207.tailMargin) return { vote: false, why: 'tail' };
