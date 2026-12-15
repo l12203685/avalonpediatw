@@ -147,8 +147,10 @@ export interface PercivalPublicSupport {
   round: number;
   attempt: number;
   team: string[];
-  /** true = 他當隊長派的；false = 隊外白球。 */
+  /** true = 他當隊長派的；false = 隊外白球、或一起出過乾淨的任務（`passed`）。 */
   led: boolean;
+  /** true = 他和那些人一起出過一個沒有失敗牌的任務（公開紀錄裡最直接的支持）。 */
+  passed?: boolean;
   /** 那一隊裡、也在這隊上的人（不含他自己）。 */
   with: string[];
 }
@@ -157,6 +159,7 @@ export interface PercivalPublicSupport {
  * C4（Edward 2026-12-15：「8 還白過 135，為什麼是 150 ＋ 7 而不是 ＋ 8，這個在忠臣視角跟解讀上很難解釋」）：
  * 隊上每個人（我以外）在公開紀錄裡支持過隊上其他人的動作。外白 = 同意那一隊的區間（〈視角與區間派票法〉§視角），派過 = 他認定的區間。
  * 出了任務、出過失敗牌的那一隊不算支持（那隊有紅，白它不是「說得通」的理由）；強制局不用投票，白球不算。
+ * 一起出過沒有失敗牌的任務也算（Antigravity 審查：不然 C4 會為了「派過被否決的隊」的人換掉一起過了任務的人）。
  */
 export function percivalPublicSupport(obs: PlayerObservation, team: readonly string[]): PercivalPublicSupport[] {
   const me = obs.myPlayerId;
@@ -173,6 +176,13 @@ export function percivalPublicSupport(obs: PlayerObservation, team: readonly str
       const led = v.leader === x;
       const outsideWhite = !led && !vt.includes(x) && v.attempt < 5 && v.votes?.[x] === true;
       if (led || outsideWhite) out.push({ seat: x, round: v.round, attempt: v.attempt, team: [...vt], led, with: w });
+    }
+    for (const q of obs.questHistory ?? []) {
+      if (failed.has(q.round) || !q.team.includes(x)) continue;
+      const w = q.team.filter((id) => id !== x && team.includes(id));
+      if (w.length === 0) continue;
+      const v = [...(obs.voteHistory ?? [])].reverse().find((h) => h.round === q.round && h.approved);
+      out.push({ seat: x, round: q.round, attempt: v?.attempt ?? 1, team: [...q.team], led: false, passed: true, with: w });
     }
   }
   return out;
@@ -409,6 +419,11 @@ export interface PercivalFlowPick {
    * 選定時 `score`、`avoidedFor`、`explainedFor` 的分數都是那個世界裡的分數（乾淨 × 派梅林的代價 × vouch／湖），不是兩個世界加起來。
    */
   committed: 0 | 1 | null;
+  /**
+   * 為什麼選這個世界（說明用）：weight = 份量比較重；even = 一樣重、這個世界裡最好的隊比較乾淨；tie = 一樣重、兩邊最好的隊也一樣乾淨；
+   * empty = 比較重的世界裡沒有一隊派得出去；forced = 測試指定。沒有先選世界 = null。
+   */
+  commitReason?: 'weight' | 'even' | 'tie' | 'empty' | 'forced' | null;
   /** C4：只看隱藏資訊差不多、改派公開紀錄支持的隊之前的那隊（沒有改 = null）。 */
   explainedFor: PercivalScored | null;
   /** C6：沒有這道關卡時會選的隊，因為只看公開資訊派不出來而不派（沒有 = null）。 */
@@ -797,6 +812,7 @@ export function percivalFlowPick(
   // 「多重假設如果導出正確結果，通常看起來會很像能力者」——第五輪的 1570 正是這樣。
   // 選了世界就不再有「交集」這條路線（交集是兩個世界一起看時才有的東西）：交集的隊和其他隊一樣照那個世界的分數比（Antigravity 審查）。
   let committed: 0 | 1 | null = null;
+  let commitReason: PercivalFlowPick['commitReason'] = null;
   let pool: PercivalScored[] = finite;
   const inWorld = (s: PercivalScored, k: 0 | 1): number => {
     const mer = k === 0 ? A : B;
@@ -807,10 +823,13 @@ export function percivalFlowPick(
   if ((flowBits & PERCIVAL_FLOW_COMMIT) !== 0 && alive[0] && alive[1] && !onlyWin) {
     const topIn = (k: 0 | 1): number => finite.reduce((m, s) => Math.max(m, inWorld(s, k)), 0);
     const forcedCommit = opts.params?.commit;
+    const evenW = Math.abs(weight[0] - weight[1]) <= PERCIVAL_FLOW_EVEN;
     let pref: 0 | 1 = weight[0] > weight[1] + PERCIVAL_FLOW_EVEN ? 0 : weight[1] > weight[0] + PERCIVAL_FLOW_EVEN ? 1 : topIn(1) > topIn(0) ? 1 : 0;
+    let why: NonNullable<PercivalFlowPick['commitReason']> = !evenW ? 'weight' : topIn(0) === topIn(1) ? 'tie' : 'even';
     // 比較重的世界裡沒有一隊派得出去（C6 擋光了、或每隊都帶到那個世界的莫甘娜）而另一個世界有：照另一個世界挑。
-    if (!(topIn(pref) > 0) && topIn(pref === 0 ? 1 : 0) > 0) pref = pref === 0 ? 1 : 0;
+    if (!(topIn(pref) > 0) && topIn(pref === 0 ? 1 : 0) > 0) { pref = pref === 0 ? 1 : 0; why = 'empty'; }
     committed = forcedCommit === 0 || forcedCommit === 1 ? forcedCommit : pref;
+    commitReason = forcedCommit === 0 || forcedCommit === 1 ? 'forced' : why;
     const k = committed;
     const mor = k === 0 ? B : A;
     const noMor = finite.filter((s) => !s.team.includes(mor));
@@ -967,6 +986,7 @@ export function percivalFlowPick(
     disputed,
     avoidedFor,
     committed,
+    commitReason,
     explainedFor,
     gatedOut,
     robustFor,
@@ -1052,7 +1072,9 @@ function explainText(obs: PlayerObservation, from: PercivalScored | null, to: re
   const out = from.team.filter((id) => !to.includes(id));
   if (inn.length === 0) return '';
   const acts = percivalPublicSupport(obs, to).filter((s) => inn.includes(s.seat) || s.with.some((id) => inn.includes(id)))
-    .map((s) => `${seatText(obs, s.seat)}${s.led ? '派過' : '外白過'}${s.round}-${s.attempt}的${teamDigits(obs, s.team)}`);
+    .map((s) => (s.passed
+      ? `${seatText(obs, s.seat)}一起過了第${s.round}局的${teamDigits(obs, s.team)}`
+      : `${seatText(obs, s.seat)}${s.led ? '派過' : '外白過'}${s.round}-${s.attempt}的${teamDigits(obs, s.team)}`));
   const uniq = [...new Set(acts)];
   if (uniq.length === 0) return `${seatsText(obs, out)}和${seatsText(obs, inn)}只看隱藏資訊差不多；公開紀錄比較支持${seatsText(obs, to)}，所以改派${seatsText(obs, to)}`;
   return `${seatsText(obs, out)}和${seatsText(obs, inn)}只看隱藏資訊差不多；${uniq.join('、')}，派${inn.length > 1 ? '他們' : '他'}在公開資訊上說得通（只有姆指說得通的選擇，會讓派西看起來像紅方的能力者），所以改派${seatsText(obs, to)}`;
@@ -1084,7 +1106,7 @@ function robustText(obs: PlayerObservation, p: PercivalFlowPick, from: readonly 
     const cx = p.cellClean(from);
     const worst = R.reduce((m, j) => (cx[j] < cx[m] ? j : m), R[0]);
     const cond = conds([worst]);
-    return `不過${seatsText(obs, from)}${cond ? `在${cond}時容易失敗` : '要靠一種讀法剛好對'}；${seatsText(obs, to)}最壞的那種讀法下也比較乾淨（一個假設錯了還可能對），分數也差不多，所以改派${seatsText(obs, to)}`;
+    return `不過${seatsText(obs, from)}${cond ? `在${cond}時容易失敗` : '要靠一種讀法剛好對'}；${seatsText(obs, to)}最壞的那種讀法下也比較乾淨（一個假設錯了還可能對），整體也差不多安全，所以改派${seatsText(obs, to)}`;
   };
   if (!R.every((j) => ct[j] >= PERCIVAL_FLOW_ROBUST_SOME)) return fallback();
   const same = (x: readonly string[], y: readonly string[]): boolean => x.length === y.length && x.every((id) => y.includes(id));
@@ -1094,9 +1116,11 @@ function robustText(obs: PlayerObservation, p: PercivalFlowPick, from: readonly 
     const good = R.filter((j) => cx[j] >= PERCIVAL_FLOW_ROBUST_SOME);
     const dead = R.filter((j) => cx[j] < PERCIVAL_FLOW_ROBUST_NONE);
     if (good.length === 0 || dead.length === 0) continue;
-    const all = R.length === 2 ? '兩種讀法下都' : '每一種讀法下都';
+    // 只有「兩種讀法」都有份量時才這樣叫；有「兩種讀法都不成立」那一格時改說「這幾種情況下都」。
+    const two = R.length === 2 && R.every((j) => p.cells[j].kind === 'main' || p.cells[j].kind === 'alt');
+    const all = two ? '兩種讀法下都' : '這幾種情況下都';
     const head = `${seatsText(obs, X)}只在${conds(good)}時乾淨，${conds(dead)}時一定失敗；${seatsText(obs, to)}${all}還可能乾淨（一個假設錯了還可能對）`;
-    return from ? `不過${head}，分數也差不多，所以改派${seatsText(obs, to)}` : `${head}`;
+    return from ? `不過${head}，整體也差不多安全，所以改派${seatsText(obs, to)}` : `${head}`;
   }
   return fallback();
 }
@@ -1111,8 +1135,14 @@ function percivalCommitPlain(obs: PlayerObservation, p: PercivalFlowPick): { rul
   const K = w.thumbs[k];
   const O = w.thumbs[1 - k];
   const ledBy = (t: string): boolean => (obs.voteHistory ?? []).some((v) => v.leader === t);
-  const even = Math.abs(w.weight[0] - w.weight[1]) <= PERCIVAL_FLOW_EVEN;
-  const why = even
+  const reason = p.commitReason ?? (Math.abs(w.weight[0] - w.weight[1]) <= PERCIVAL_FLOW_EVEN ? 'even' : 'weight');
+  const why = reason === 'forced'
+    ? `這裡假設${seatText(obs, K)}是梅林`
+    : reason === 'empty'
+    ? `${seatText(obs, O)}是梅林的世界比較可信，但那個世界裡沒有一隊是只看公開資訊的忠臣派得出來的`
+    : reason === 'tie'
+    ? `兩個世界一樣可信，兩邊最好的隊也一樣乾淨，先照其中一個`
+    : reason === 'even'
     ? `兩個世界一樣可信，${seatText(obs, K)}是梅林的世界裡最好的隊比較乾淨`
     : ledBy(K) && !ledBy(O)
       ? `${seatText(obs, K)}當過隊長、派法和公開資訊對得上，${seatText(obs, O)}還沒當過隊長`
@@ -1134,14 +1164,12 @@ function percivalCommitPlain(obs: PlayerObservation, p: PercivalFlowPick): { rul
   const s2 = p.avoidedFor ?? s3;
   const s1 = p.robustFor ?? s2;
   const sendsK = s1.team.includes(K);
-  const pick = s1.fromCommon
-    ? `交集夠湊滿一隊，就從交集挑${seatsText(obs, s1.team)}、兩根姆指都不派（兩個世界都站得住）`
-    : sendsK
+  const pick = sendsK
       ? `這個世界裡最好的隊是${seatsText(obs, s1.team)}，${seatText(obs, K)}也上（算進派梅林的代價，這隊還是最好）`
       : `這個世界裡最好的隊是${seatsText(obs, s1.team)}，不派${seatText(obs, K)}本人（派梅林等於多丟一個忠臣在外面，也幫刺客認人；算進這個代價，帶他的隊沒有這隊好）`;
   const robTxt = robustText(obs, p, p.robustFor ? s1.team : null, s2.team);
   const avoidTxt = p.avoidedFor
-    ? `不過${seatsText(obs, s2.team.filter((id) => p.disputed.includes(id) && !s3.team.includes(id)))}在這個世界的兩種讀法裡一下偏好、一下偏壞；${seatsText(obs, s3.team)}差不多安全、又避開他，所以改派${seatsText(obs, s3.team)}`
+    ? `不過${seatsText(obs, s2.team.filter((id) => p.disputed.includes(id) && !s3.team.includes(id)))}在這個世界的不同讀法裡一下偏好、一下偏壞；${seatsText(obs, s3.team)}差不多安全、又避開他，所以改派${seatsText(obs, s3.team)}`
     : '';
   const exTxt = p.explainedFor ? explainText(obs, p.explainedFor, p.team) : '';
   const gTxt = gateText(obs, p.gatedOut, '這個世界');

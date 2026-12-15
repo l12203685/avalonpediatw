@@ -114,9 +114,11 @@ describe('C1／C2 — commit to one thumb world, then the best team inside it (S
     const obs = S3();
     const p = withSeededRandom('pick', () => percivalFlowPick(tuningOf(undefined), obs, { params: { commit: 1 } }))!;
     const txt = percivalFlowPlain(obs, p).plain;
-    // 6 梅的世界只看隱藏資訊最好的 1578 被 C6 擋掉（公開忠臣視角太髒），說明裡寫出來。
+    // 6 梅的世界只看隱藏資訊最好的 1578 被 C6 擋掉（帶了失敗的 378 的 7、8 = 鐵咬 3），說明裡寫出來。
     expect(p.gatedOut).not.toBeNull();
     expect(seats(p.gatedOut!.team)).toBe('1578');
+    expect(p.gatedOut!.bites.map((b) => `${seats(b.took)}/${seats(b.left)}`)).toEqual(['78/3']);
+    expect(txt).toContain('等於鐵咬3家');
     expect(txt).toContain('最好的是1、5、7、8家');
     expect(txt).toContain('所以照6家是梅林的世界挑');
     expect(txt).toContain('8家外白過1-3的135');
@@ -161,7 +163,7 @@ describe('C4 — public-record explainability tie-break (generic)', () => {
 
   it('7 vs 8 with equal hidden-info scores: 8 outside-whited a passed team with 1 and me → the team with 8', () => {
     const obs = base(true);
-    expect(percivalPublicSupport(obs, ['P5', 'P1', 'P8']).map((s) => `${ch(s.seat)}:${s.led ? 'led' : 'white'}:${seats(s.with)}`).sort()).toEqual(['1:led:5', '8:white:15']);
+    expect(percivalPublicSupport(obs, ['P5', 'P1', 'P8']).map((s) => `${ch(s.seat)}:${s.led ? 'led' : s.passed ? 'passed' : 'white'}:${seats(s.with)}`).sort()).toEqual(['1:led:5', '1:passed:5', '8:white:15']);
     expect(percivalPublicSupportScore(obs, ['P5', 'P1', 'P8'])).toBeGreaterThan(percivalPublicSupportScore(obs, ['P5', 'P1', 'P7']));
     const t7 = mk(['P5', 'P1', 'P7'], 0.30);
     const t8 = mk(['P5', 'P1', 'P8'], 0.29);
@@ -176,6 +178,22 @@ describe('C4 — public-record explainability tie-break (generic)', () => {
     expect(percivalExplainBreak(t7, [t7, t8], sup, ['P8'], better)).toBe(t7);
     // C7：容錯比較低的隊不換。
     expect(percivalExplainBreak(t7, [t7, t8], sup, [], better, (s) => s !== t8)).toBe(t7);
+  });
+
+  it('a teammate from a clean passed mission is support: C4 does not swap him for someone who only led a rejected proposal', () => {
+    const obs = {
+      myPlayerId: 'P5', allPlayerIds: ring, playerCount: 10, currentRound: 2,
+      voteHistory: [
+        { round: 1, attempt: 1, leader: 'P7', team: ['P7', 'P1', 'P5'], approved: false, votes: votes(['P7', 'P1']) },
+        { round: 1, attempt: 2, leader: 'P2', team: ['P1', 'P5', 'P8'], approved: true, votes: votes(['P1', 'P2', 'P5', 'P8', 'P3', 'P4']) },
+      ],
+      questHistory: [{ round: 1, team: ['P1', 'P5', 'P8'], result: 'success', failCount: 0 }],
+    } as unknown as PlayerObservation;
+    const sup = (t: readonly string[]): number => percivalPublicSupportScore(obs, t);
+    expect(sup(['P5', 'P1', 'P8'])).toBeGreaterThan(sup(['P5', 'P1', 'P7']));
+    const t8 = mk(['P5', 'P1', 'P8'], 0.30);
+    const t7 = mk(['P5', 'P1', 'P7'], 0.30);
+    expect(percivalExplainBreak(t8, [t8, t7], sup, [], percivalFlowBetter(obs))).toBe(t8);
   });
 
   it('a white on a team that then failed is no support (that team had a red); neither is a forced-round white', () => {
