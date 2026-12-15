@@ -338,13 +338,19 @@ const SEAT_TEAM_VIEWS = new WeakMap<PlayerObservation, PlayerObservation>();
  * mission it cannot fail) when it is the threshold reject ('bad') or one of the red-match-point R4 rejects ('mp' = the team looks like two
  * reds, 'mpTail' = hand the proposal to a trusted tail; R4MatchPointVote.ts). Only a reject: 'mp' also labels the loyal view's approve.
  * merlinOnTeamOwnApprove still decides.
- * Not 'mpTail' when Merlin himself is the tail and the team holds a red he sees (#604 point 2): his own forced team leaves out every red he
- * sees, so at most one red (Mordred) rides it and the two-fail mission cannot fail — the loyal view's "hand it to the tail" holds in his own
- * view too, and approving would trade that for the chance the unseen red sits on this team next to the seen one.
+ * With a red he sees on the team the reject stands (#604 point 2):
+ * - when Merlin himself is the tail (any of the three): his own forced team leaves out every red he sees, so at most one red (Mordred) rides
+ *   it and a two-fail mission cannot fail — approving would trade that for the chance the unseen red sits on this team next to the seen one;
+ * - 'mpTail' when the tail is someone he does not see as red: he has no reason of his own to distrust the tail the loyal view trusts. Only a
+ *   tail he sees as red (the loyal view trusted a red) sends 'mpTail' to his own view.
  */
 export function merlinOwnViewReject(v: { vote: boolean; reason: string } | null | undefined, obs?: PlayerObservation): boolean {
   if (v == null || v.vote || !(v.reason === 'bad' || v.reason === 'mp' || v.reason === 'mpTail')) return false;
-  if (v.reason === 'mpTail' && obs && tailLeaderOf(obs) === obs.myPlayerId && (obs.proposedTeam ?? []).some((id) => obs.knownEvils.includes(id))) return false;
+  if (obs && (obs.proposedTeam ?? []).some((id) => obs.knownEvils.includes(id))) {
+    const tail = tailLeaderOf(obs);
+    if (tail === obs.myPlayerId) return false;
+    if (v.reason === 'mpTail' && (tail === null || !obs.knownEvils.includes(tail))) return false;
+  }
   return true;
 }
 

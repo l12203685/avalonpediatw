@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_AGENT_TUNING } from './AgentTuning';
 import { bayesOptionsOf, bayesTeamRedsBelow } from './belief/BayesBelief';
 import { bayesVoteCriteria } from './BlueRound33';
-import { MP207, mpOnTeamVote207, mpOuterWhite207, mpTailRead207, mpTrustedAheadSafe207 } from './R4MatchPointVote';
+import { MP207, mpOnTeamVote207, mpTailRedOk207, mpOuterWhite207, mpTailRead207, mpTrustedAheadSafe207 } from './R4MatchPointVote';
 import type { PlayerObservation } from './types';
 import { merlinOwnViewReject } from './forward/ForwardAgent';
 
@@ -120,19 +120,38 @@ describe('紅方兩勝的第 4 局：在隊上先看尾家（wiki-207 一、投�
     expect(merlinOwnViewReject(null)).toBe(false);
   });
 
-  it('梅林自己就是尾家、隊上有他看得到的紅：不重讀 mpTail（自己的強制局不會兩紅同車；#604 第 2 點）', () => {
-    // 9家當隊長（failCount 0）：尾家是 3家 = 梅林自己。梅林看得到 6、7、5、1（莫德雷德看不到）。
-    const base = { myRole: 'merlin', knownEvils: ['s1', 's5', 's6', 's7'], currentLeader: 's9' } as const;
+  it('梅林、隊上有他看得到的紅：自己就是尾家時不重讀任何內黑；尾家是別人時只在他看得到尾家是紅時重讀 mpTail（#604 第 2 點）', () => {
+    // 9家當隊長（failCount 0）：尾家是 3家 = 梅林自己。梅林看得到 1、5、6（莫德雷德看不到）。
+    const base = { myRole: 'merlin', knownEvils: ['s1', 's5', 's6'], currentLeader: 's9' } as const;
     const seen = r4mp({ ...base, proposedTeam: ['s4', 's3', 's1', 's10', 's9'] });
+    // 自己的強制局會拿掉所有看得到的紅、最多剩莫德雷德一個：不管忠臣視角是哪一條內黑都不重讀（審查：'mp' 也一樣）。
     expect(merlinOwnViewReject({ vote: false, reason: 'mpTail' }, seen)).toBe(false);
-    // 'mp'（隊上看起來兩紅同車）不看尾家，照樣重讀。
-    expect(merlinOwnViewReject({ vote: false, reason: 'mp' }, seen)).toBe(true);
+    expect(merlinOwnViewReject({ vote: false, reason: 'mp' }, seen)).toBe(false);
+    expect(merlinOwnViewReject({ vote: false, reason: 'bad' }, seen)).toBe(false);
     // 隊上沒有他看得到的紅：這隊最多一個紅，兩張失敗的任務不會失敗 → 照樣重讀。
     const clear = r4mp({ ...base, proposedTeam: ['s4', 's3', 's2', 's10', 's9'] });
     expect(merlinOwnViewReject({ vote: false, reason: 'mpTail' }, clear)).toBe(true);
-    // 尾家不是自己（4-1、2家當隊長 → 尾家 6家）：照樣重讀。
-    const other = r4mp({ ...base, currentLeader: 's2', proposedTeam: ['s4', 's3', 's1', 's10', 's2'] });
-    expect(merlinOwnViewReject({ vote: false, reason: 'mpTail' }, other)).toBe(true);
+    expect(merlinOwnViewReject({ vote: false, reason: 'mp' }, clear)).toBe(true);
+    // 尾家是別人、他看得到尾家是紅（4-1、2家當隊長 → 尾家 6家）：忠臣視角信錯了尾家 → 重讀 mpTail。
+    const redTail = r4mp({ ...base, currentLeader: 's2', proposedTeam: ['s4', 's3', 's1', 's10', 's2'] });
+    expect(merlinOwnViewReject({ vote: false, reason: 'mpTail' }, redTail)).toBe(true);
+    // 尾家是別人、他看不到尾家是紅（4-1、3家當隊長 → 尾家 7家）：他自己也找不到理由不信尾家 → 不重讀 mpTail；'mp' 照樣重讀。
+    const blueTail = r4mp({ ...base, currentLeader: 's3', proposedTeam: ['s4', 's3', 's1', 's10', 's2'] });
+    expect(merlinOwnViewReject({ vote: false, reason: 'mpTail' }, blueTail)).toBe(false);
+    expect(merlinOwnViewReject({ vote: false, reason: 'mp' }, blueTail)).toBe(true);
+  });
+
+  it('尾家可疑時的贊成要這隊還有機會（P(不到兩紅) > 0）：一定兩紅同車的隊，就算尾家派的隊也一定兩紅，照樣內黑（審查 #604）', () => {
+    // 4-4、尾家紅的機率 0.9、他派的隊不到兩紅 0、前面沒有可信的隊長。
+    expect(mpTailRedOk207(1, { tailRed: 0.9, tailSafe: 0 }, true, 0)).toBe(false);
+    expect(mpTailRedOk207(1 - 1e-12, { tailRed: 0.9, tailSafe: 0 }, true, 0)).toBe(false);
+    // 這隊還有一點機會、尾家的隊沒有：贊成。
+    expect(mpTailRedOk207(0.95, { tailRed: 0.9, tailSafe: 0 }, true, 0)).toBe(true);
+    // 4-3 以前照 tailRedCap。
+    expect(mpTailRedOk207(0.95, { tailRed: 0.9, tailSafe: 0 }, false, 0)).toBe(false);
+    // 尾家可信、或前面自己派得出明顯更乾淨的隊：不走這條。
+    expect(mpTailRedOk207(0.5, { tailRed: MP207.tailTrust, tailSafe: 0 }, true, 0)).toBe(false);
+    expect(mpTailRedOk207(0.5, { tailRed: 0.9, tailSafe: 0 }, true, () => 0.6)).toBe(false);
   });
 
   it('尾家可疑（紅的機率在 tailTrust 和 0.5 之間）、他派的隊不比這隊乾淨、前面沒有可信的隊長 → 不內黑（〈黑白球投票〉異常票 4）', () => {

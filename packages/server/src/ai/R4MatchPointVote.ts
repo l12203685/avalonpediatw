@@ -103,6 +103,17 @@ export function mpOuterWhite207(obs: PlayerObservation, team: readonly string[],
 }
 
 /**
+ * 在隊上、P(隊上 ≥ 2 紅) = `pTwo` 過了 `MP207.innerBlack` 時的例外（贊成，'tailRed'）：尾家可疑、這隊還有機會（P(不到兩紅) > `MP207_TIE`）、
+ * 還沒到 `MP207.tailRedCap`（`lastVote` = 4-4 時不看）、至少和尾家派的隊一樣乾淨（平手算一樣），而且尾家之前可以信任的隊長（`aheadSafe`，用到時才算）
+ * 派不出明顯更乾淨的隊。
+ */
+export function mpTailRedOk207(pTwo: number, t: { tailRed: number; tailSafe: number }, lastVote: boolean, aheadSafe: number | (() => number)): boolean {
+  const safe = 1 - pTwo;
+  return t.tailRed > MP207.tailTrust && safe > MP207_TIE && (lastVote || pTwo < MP207.tailRedCap) && safe + MP207_TIE >= t.tailSafe
+    && (typeof aheadSafe === 'function' ? aheadSafe() : aheadSafe) < safe + MP207.tailMargin;
+}
+
+/**
  * 在隊上（不是隊長、不是強制局）的票。`pTwo` = P(隊上 ≥ 2 紅)（呼叫端已經讀好的量）。強制局（沒有尾家）null。
  */
 export function mpOnTeamVote207(obs: PlayerObservation, team: readonly string[], pTwo: number, opts: Readonly<BayesOptions>): MpOnTeamVote | null {
@@ -115,11 +126,8 @@ export function mpOnTeamVote207(obs: PlayerObservation, team: readonly string[],
     // 隊上已經很可能兩紅同車（≥ `MP207.tailRedCap`，原本位元 2 的內黑門檻）就照樣內黑——4-4 除外：第 5 次提議是尾家強制局、不投票直接出任務，
     // 否決就是讓尾家的隊出任務（wiki-207【邏輯】紅方隊長只要放進足夠的紅方就贏了），所以只比兩隊（#604 第 1 點）。
     // 一樣乾淨（差在 `MP207_TIE` 以內）算不比尾家的差：否決換不到更好的隊（#604 第 3 點）。
-    const lastVote = (obs.failCount ?? 0) >= 3;
-    if (t.tailRed > MP207.tailTrust && (lastVote || pTwo < MP207.tailRedCap) && safe + MP207_TIE >= t.tailSafe
-      && mpTrustedAheadSafe207(obs, team.length, opts) < safe + MP207.tailMargin) {
-      return { vote: true, why: 'tailRed' };
-    }
+    // 一定兩紅同車的隊（P(不到兩紅) ≤ `MP207_TIE`）照樣內黑：贊成就是確定輸，否決至少留給尾家派錯的機會。
+    if (mpTailRedOk207(pTwo, t, (obs.failCount ?? 0) >= 3, () => mpTrustedAheadSafe207(obs, team.length, opts))) return { vote: true, why: 'tailRed' };
     return { vote: false, why: 'suspect' };
   }
   // 尾家可以信任（自己、或紅的機率 ≤ `MP207.tailTrust`），他派的隊明顯更不會兩紅同車：內黑防守，把任務留給他（「在兩紅前提下尾派為鐵好 => 內黑防守」）。
