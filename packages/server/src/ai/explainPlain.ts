@@ -368,6 +368,16 @@ type RuleFn = (m: RegExpMatchArray, obs: PlayerObservation, action: AgentAction,
 const mpVote = (obs: PlayerObservation, tuning?: Readonly<AgentTuning>): boolean => (tuning ? r4MatchPointNow(tuning, obs, 2) : r4MatchPointCell(obs));
 const offTeam = (obs: PlayerObservation): boolean => !(obs.proposedTeam ?? []).includes(obs.myPlayerId);
 
+/**
+ * 它實際讀的東西（#600 第 9 點）：忠臣只有公開紀錄；派西的讀法（後驗與確定性層）還用到它看到的拇指（兩根裡一位梅林、一位莫甘娜），
+ * 所以覆盤不能寫「照公開紀錄」——寫「公開紀錄和它看到的拇指」。「只看公開紀錄的忠臣」那種說法講的是別人的視角，不經過這裡。
+ */
+export function readBasis(obs: PlayerObservation): string {
+  return obs.myRole === 'percival' && (obs.knownWizards ?? []).length > 0 ? '公開紀錄和它看到的拇指' : '公開紀錄';
+}
+/** 把自己讀法的「公開紀錄」換成它實際讀的東西（`readBasis`）。 */
+const ownRead = (obs: PlayerObservation, s: string): string => s.replace(/公開紀錄/g, readBasis(obs));
+
 function voteWord(action: AgentAction): string {
   return action.type === 'team_vote' ? (action.vote ? '贊成' : '反對') : '';
 }
@@ -397,12 +407,16 @@ const BAYES_REASON: Readonly<Record<string, string>> = {
 const MATCH_POINT_HEAD = '第 4 局要兩張失敗、紅方已經兩勝：這局的重點是不讓兩個紅方同車（〈聽牌與決勝局〉）';
 
 /** 紅方兩勝的第 4 局的票：贊成＝看不出有兩個紅方同車；反對＝公開紀錄指向可能兩個紅方同車（照後驗，不是數不確定的人）。 */
-function matchPointVoteTxt(approve: boolean, outerWhite = false, tail = false): string {
-  if (!approve) return `${MATCH_POINT_HEAD}；照公開紀錄，這隊可能有兩個紅方同車，所以反對`;
+function matchPointVoteTxt(obs: PlayerObservation, approve: boolean, outerWhite = false, tail = false): string {
+  if (!approve) return `${MATCH_POINT_HEAD}；照${readBasis(obs)}，這隊可能有兩個紅方同車，所以反對`;
   return outerWhite
     ? `${MATCH_POINT_HEAD}；這隊看不出有兩個紅方同車，一個紅方讓不了任務失敗，隊上的人都贊成時再一顆外白就過半出任務，所以外白贊成${tail ? '，不讓局面拖到尾家' : ''}`
     : `${MATCH_POINT_HEAD}；這隊看不出有兩個紅方同車，一個紅方讓不了任務失敗，所以贊成`;
 }
+
+/** 紅方兩勝的第 4 局在隊上先看尾家（R4MatchPointVote.ts；wiki-207 一、投票「在兩紅前提下尾派為鐵好 => 內黑防守」「外白洗尾」）。 */
+const MP_TAIL = (obs: PlayerObservation): string => `${MATCH_POINT_HEAD}；尾家強制局的隊長照${readBasis(obs)}是可以信任的好人，他派得出比這隊更不可能有兩個紅方同車的隊：否決只是多一次提議，所以在隊上內黑防守`;
+const MP_TAIL_RED = `${MATCH_POINT_HEAD}；這隊有嫌疑，但尾家強制局的隊長很可能是紅方，他會派的隊不會比這隊乾淨：否決只會把局面推給尾家，所以贊成`;
 
 /** 紅方兩勝的第 4 局（`r4MatchPoint` 位元 2）：隊外要一定有兩個紅才直接反對（BlueRound33）。 */
 const PROV_RED_MP = `${MATCH_POINT_HEAD}；照公開紀錄可以推出這隊一定有兩個紅方，它又不在隊上，所以反對`;
@@ -424,10 +438,10 @@ const RULES: ReadonlyArray<[RegExp, string | RuleFn]> = [
   [/^approves its own earlier team of the round/, '這支隊跟它這一局自己派過的隊一模一樣，所以贊成'],
   [/^forced fifth proposal approve/, '這是尾家強制局，反對也改變不了，直接贊成'],
   [/^good players play success/, '好人只能出成功，沒有別的選擇'],
-  [/^good Bayesian vote criteria \((\w+)(; blocked by a vote gate)?\)/, (m, obs, action, tuning): string => (m[2] ? GATE_BLOCKED_VOTE : m[1] === 'mp' ? matchPointVoteTxt(action.type === 'team_vote' && action.vote, offTeam(obs)) : m[1] === 'provRed' && mpVote(obs, tuning) ? PROV_RED_MP : BAYES_REASON[m[1]] ?? '照它對這隊乾不乾淨的判斷投票')],
-  [/^good key-round vote/, (_m, obs, _a, tuning): string => (mpVote(obs, tuning) ? matchPointVoteTxt(false) : '紅方已經聽牌，這局一定要開藍；這隊有它懷疑的人，所以反對（在不在隊上都一樣）')],
-  [/^good clean vote/, (_m, obs, _a, tuning): string => (mpVote(obs, tuning) ? matchPointVoteTxt(false) : '第 3 局起，這隊有它懷疑的人，它不放心讓這隊出任務，所以反對')],
-  [/^good tail vote \(outer white: wash the tail\)/, (_m, obs, _a, tuning): string => (mpVote(obs, tuning) ? matchPointVoteTxt(true, true, true) : '它不在隊上；這隊夠乾淨，而且尾家看起來可疑（或這隊通過好人就拿下三局），所以外白贊成，不讓局面拖到尾家')],
+  [/^good Bayesian vote criteria \((\w+)(; blocked by a vote gate)?\)/, (m, obs, action, tuning): string => (m[2] ? GATE_BLOCKED_VOTE : m[1] === 'mpTail' ? MP_TAIL(obs) : m[1] === 'mpTailRed' ? MP_TAIL_RED : m[1] === 'mp' ? matchPointVoteTxt(obs, action.type === 'team_vote' && action.vote, offTeam(obs)) : ownRead(obs, m[1] === 'provRed' && mpVote(obs, tuning) ? PROV_RED_MP : BAYES_REASON[m[1]] ?? '照它對這隊乾不乾淨的判斷投票'))],
+  [/^good key-round vote/, (_m, obs, _a, tuning): string => (mpVote(obs, tuning) ? matchPointVoteTxt(obs, false) : '紅方已經聽牌，這局一定要開藍；這隊有它懷疑的人，所以反對（在不在隊上都一樣）')],
+  [/^good clean vote/, (_m, obs, _a, tuning): string => (mpVote(obs, tuning) ? matchPointVoteTxt(obs, false) : '第 3 局起，這隊有它懷疑的人，它不放心讓這隊出任務，所以反對')],
+  [/^good tail vote \(outer white: wash the tail\)/, (_m, obs, _a, tuning): string => (mpVote(obs, tuning) ? matchPointVoteTxt(obs, true, true, true) : '它不在隊上；這隊夠乾淨，而且尾家看起來可疑（或這隊通過好人就拿下三局），所以外白贊成，不讓局面拖到尾家')],
   [/^good tail vote \(outer white blocked/, (): string => `它不在隊上，本來想外白${GATE_BLOCK}，所以反對`],
   [/^good tail vote/, '第 3 局起它不在隊上就照正常票反對（外黑）；外白只留給「洗掉可疑的尾家」或「這隊通過就三藍」的時候'],
   [/^loyal tail white/, '尾家強制局的隊長很可能是紅方，而這隊至少跟他能派的任何隊一樣乾淨，所以贊成這隊，不讓局面拖到尾家'],

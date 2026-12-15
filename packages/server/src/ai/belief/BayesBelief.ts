@@ -46,7 +46,7 @@ import { bite96, biteLog96 } from './bite96';
 // 2026-12-10 派西校正（`flowRead1210`、`percivalMerlinInfo`）：純計算，不讀這個檔案。
 import { flowLogs1210, flowReadApplies, flowReadParts, merlinInfoApplies1210, percivalMerlinInfo1210, type FlowReadCfg } from './flowRead1210';
 // 2026-12-11 忠臣視角的資訊流（`loyalFlowView`）：純計算；隊長合理度用 `Round50.proposalReads50` 的 d。
-import { loyalFlowItems, loyalFlowLogs, loyalFlowOwnViewApplies, loyalFlowViewApplies, LOYAL_FLOW_VIEW, LOYAL_FLOW_TERMS, type LoyalFlowViewCfg } from './loyalFlowView';
+import { loyalFlowItems, loyalFlowLogs, loyalFlowOwnViewApplies, percivalLeaderVision, loyalFlowViewApplies, LOYAL_FLOW_VIEW, LOYAL_FLOW_TERMS, type LoyalFlowViewCfg } from './loyalFlowView';
 import { proposalReads50 } from '../Round50';
 
 interface Table {
@@ -1009,9 +1009,11 @@ function loyalFlowPosterior(obs: PlayerObservation, base: Posterior, cfg: LoyalF
   if (base.worlds.length === 0) return base;
   const st = cfg.strengths ?? LOYAL_FLOW_VIEW;
   const d = st.rat !== 0 ? proposalReads50(obs).map((r) => (r ? r.d : null)) : undefined;
-  // 派西：碰到姆指的訊號不讀（姆指的分法交給派西自己的讀法；這一層只讀其他人）。
+  // 派西：碰到姆指的訊號不讀（姆指的分法交給派西自己的讀法；這一層只讀其他人）；隊長「被反對」的訊號只在他帶了那個世界的莫甘娜時讀
+  // （`percivalLeaderVision`，#591：「137 可能代表 1 看得到 2 和 6、8 或 7」——隊長跳過誰、疊誰，是他看得到的）。
   const thumbs = obs.myRole === 'percival' ? new Set(obs.knownWizards ?? []) : null;
-  const items = loyalFlowItems(obs, cfg.maxRound, d, st).filter((x) => !thumbs || (!thumbs.has(x.a) && (x.b === undefined || !thumbs.has(x.b))));
+  const all = loyalFlowItems(obs, cfg.maxRound, d, st);
+  const items = thumbs ? percivalLeaderVision(obs, all) : all;
   const lp = loyalFlowLogs(items, base.worlds, base.bitOf, st);
   if (!lp) return base;
   const mx = Math.max(...lp);

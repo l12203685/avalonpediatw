@@ -27,6 +27,8 @@ import { replayRule } from './explain';
 import { buildCertainty } from './belief/Certainty';
 import { publicView93 } from './Round93';
 import { currentLakeHolder } from './BlueRound47';
+import { LOYAL_FLOW_OPPOSE_TERMS, loyalFlowItems, percivalLeaderVision } from './belief/loyalFlowView';
+import { proposalReads50 } from './Round50';
 import type { PlayerObservation, VoteRecord } from './types';
 
 vi.setConfig({ testTimeout: 240_000 });
@@ -1263,6 +1265,77 @@ describe('percivalFlowLead: Codex review', () => {
       expect(Number.isFinite(p.score)).toBe(true);
       expect(p.team).toEqual(base.team);
       expect(p.score).toBeCloseTo(base.score, 12);
+    }
+  });
+});
+
+// #591：派西讀忠臣視角（`loyalFlowView` 位元 4）。Edward 已經裁 Spot 2（`docs/ai/PERCIVAL_CALIBRATION.md` §Spot 2）：派法「5、9 ＋ 7 ＞ 6／8 ＞ 0」、「選 7 不選 1」。
+// 以前開位元 4 會派 159：忠臣視角的「3 不認派過自己的 1」把 1 讀成被紅方反對的藍。缺的那一層是 Edward 派西視角的
+// 「派 37 的 1 也可能偏差：137 可能代表 1 看得到 2 和 6、8 或 7（跳過 2、6、8，或去疊 7）」——隊長跳過誰、疊誰，是他看得到的
+// （`percivalLeaderVision`）。
+describe('#591 派西讀忠臣視角（位元 4）：隊長看得到的', () => {
+  const LFV4 = { loyalFlowView: 7 } as Partial<AgentTuning>;
+  const percivalItems = (obs: PlayerObservation) => {
+    const d = proposalReads50(obs).map((r) => (r ? r.d : null));
+    return percivalLeaderVision(obs, loyalFlowItems(obs, 2, d));
+  };
+
+  for (const [name, ov] of SETTINGS) {
+    it(`${name}, bit 4 on: Spot 2 Percival sends 5、9 ＋ 7 (Edward: 「選 7 不選 1」), and 7 ＞ 6／8 ＞ 0 ＞ 1`, () => {
+      const obs = { ...scenario('324059', SPOT2), currentLeader: 'P5' };
+      expect([...teamsOf(obs, ov, 6, LFV4).keys()]).toEqual(['579']);
+      const pick = withSeededRandom('pick', () => percivalFlowPick(tuningOf(ov, LFV4), obs))!;
+      expect(pick.worlds.forced).toBe(true);
+      expect(pick.team.map(ch).sort().join('')).toBe('579');
+      const s = (x: string): number => pick.scoreOf(['P5', 'P9', x])!.score;
+      for (const x of ['P6', 'P8', 'P10', 'P1']) expect(s('P7'), x).toBeGreaterThan(s(x));
+      for (const x of ['P6', 'P8']) expect(s(x), x).toBeGreaterThan(s('P10'));
+      // 1 不再比 7 乾淨（1 是「看得到 2 的隊長」，別人反對他的隊不能把他讀成藍）。
+      const r = pRed(obs, tuningOf(ov, LFV4));
+      expect(r.get('P1')!).toBeGreaterThanOrEqual(r.get('P7')!);
+      // 3、4 仍然是忠臣視角讀出來的壞人（Edward：「3、4 還是至少一壞」）。
+      for (const x of ['P3', 'P4']) for (const y of ['P1', 'P6', 'P7', 'P8', 'P10']) expect(r.get(x)!, `${x} > ${y}`).toBeGreaterThan(r.get(y)!);
+    });
+
+    it(`${name}, bit 4 on: Spot 2 loyal view is untouched (the layer is Percival-only) — 3、4、9 above 1 as before`, () => {
+      const loyal = scenario('324089', SPOT2);
+      const a = pRed(loyal, tuningOf(ov));
+      const b = pRed(loyal, tuningOf(ov, LFV4));
+      for (const id of IDS) expect(b.get(id)!, id).toBeCloseTo(a.get(id)!, 12);
+      expect(b.get('P9')!).toBeGreaterThan(b.get('P1')!);
+    });
+  }
+
+  it('the layer: an opposition read about leader A is off in the worlds where A\'s team skipped that world\'s Morgana; reads that touch a thumb stay out', () => {
+    const obs = scenario('324059', SPOT2);
+    const items = percivalItems(obs);
+    // 1 的 137 兩根姆指（2、9）都沒帶：3 對 1 的「整隊不認」「不認派過自己的人」兩項在每一個世界都不讀。
+    const victim = items.find((x) => x.term === 'recipVictim' && x.b === 'P1')!;
+    expect(victim.offIfRed).toEqual(['P2', 'P9']);
+    const snub = items.find((x) => x.term === 'snub' && x.a === 'P1' && x.b === 'P3')!;
+    expect(snub.offIfRed).toEqual(['P2', 'P9']);
+    // 3 本身「不認派過自己的人、抄對面」照讀（Edward：3、4 還是至少一壞）。
+    expect(items.find((x) => x.term === 'recip' && x.a === 'P3')?.offIfRed).toBeUndefined();
+    for (const x of items) {
+      expect(['P2', 'P9']).not.toContain(x.a);
+      if (x.b !== undefined) expect(['P2', 'P9']).not.toContain(x.b);
+      if (!LOYAL_FLOW_OPPOSE_TERMS.includes(x.term)) expect(x.offIfRed, x.term).toBeUndefined();
+    }
+    // A 的隊帶了一根姆指：只在「另一根是莫甘娜」（A 跳過她）的世界不讀；A 帶了莫甘娜的世界照舊（B 整隊不認 = B 沒跟著帶莫甘娜）。
+    const withThumb = scenario('324059', ['123', '245', '356', '467']);
+    const it2 = percivalItems(withThumb).filter((x) => LOYAL_FLOW_OPPOSE_TERMS.includes(x.term) && x.opposed?.includes('P2'));
+    expect(it2.length).toBeGreaterThan(0);
+    for (const x of it2) expect(x.offIfRed).toEqual(['P9']);
+  });
+
+  it('recorded (why bit 4 stays off): Spot 3 with bit 4 is not Edward\'s 1235 — the loyal view puts both 4 and 9 red, which by count clears 0 in 3\'s world, so 2、5 ＋ 1、0 beats sending Merlin', () => {
+    for (const [, ov] of SETTINGS) {
+      const obs = { ...scenario('764953', SPOT3), currentLeader: 'P5' };
+      const p = withSeededRandom('pick', () => percivalFlowPick(tuningOf(ov, LFV4), obs))!;
+      expect(p.team.map(ch).sort().join('')).not.toBe('1235');
+      expect(p.kind).toBe('smooth');
+      // 預設（位元 4 關）照舊是 1235。
+      expect(withSeededRandom('pick', () => percivalFlowPick(tuningOf(ov), obs))!.team.map(ch).sort().join('')).toBe('1235');
     }
   });
 });

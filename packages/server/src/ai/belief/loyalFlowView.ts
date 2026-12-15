@@ -163,6 +163,13 @@ export interface LoyalFlowItem {
   why: string;
   /** 這個讀法屬於第幾局的提議（出過任務的局照 `LOYAL_FLOW_DONE_ROUND_DECAY` 衰減，已經乘進 w）。 */
   round?: number;
+  /**
+   * 反對類的讀法（snub、oppose、contra、recipVictim）：被反對的那一隊（較早的隊長 A 的隊）。派西的「隊長看得到的」（`percivalLeaderVision`）用它判斷
+   * A 的隊有沒有跳過那個世界的莫甘娜。
+   */
+  opposed?: readonly string[];
+  /** 這些座位任何一個是紅的世界不讀這一項（派西的「隊長看得到的」；沒有 = 每個世界都讀）。 */
+  offIfRed?: readonly string[];
 }
 
 const outsideWhites = (v: VoteRecord): string[] =>
@@ -220,7 +227,7 @@ export function loyalFlowItems(
 
   // 2a. recip：機會與違反（給「這一桌多常這樣做」用）。
   // g = 已知是藍的座位：計分用 me，「這一桌多常這樣做」用 NOBODY（做選擇的人的位置）。
-  type Recip = { j: number; B: string; A: string; copied: string[] };
+  type Recip = { j: number; B: string; A: string; aTeam: readonly string[]; copied: string[] };
   const recipScan = (g: string): { j: number; at: number; B: string; round: number; hit: boolean; viol: Recip | null }[] => {
     const res: { j: number; at: number; B: string; round: number; hit: boolean; viol: Recip | null }[] = [];
     vh.forEach((vb, j) => {
@@ -242,7 +249,7 @@ export function loyalFlowItems(
           // 不是在信 O 的資訊（百科〈覆盤 - 第一局模擬題〉三、第二場：4 的 148 帶 1 是「1 是好人、但 1 派得全錯」，不是抄 3 的 169）。
           const earlierLeaders = new Set(vh.slice(0, o).filter((q) => q.round === vb.round).map((q) => q.leader));
           const copied = vo.team.filter((id) => id !== B && id !== g && !earlierLeaders.has(id) && vb.team.includes(id));
-          if (copied.length > 0) viol = { j, B, A, copied };
+          if (copied.length > 0) viol = { j, B, A, aTeam: va.team, copied };
         }
       }
       if (opp) res.push({ j, at: j, B, round: vb.round, hit: viol !== null, viol });
@@ -258,7 +265,7 @@ export function loyalFlowItems(
     recipW.set(r.j, f);
     const v = vh[r.j];
     out.push({ term: 'recip', a: r.B, mode: 'red', w: f, why: `${tag(v)} ${r.B} 不認 ${r.viol.A}、抄 ${r.viol.copied.join(',')}（權重 ${f.toFixed(2)}）`, round: r.round });
-    if (r.viol.A !== me) out.push({ term: 'recipVictim', a: r.B, b: r.viol.A, mode: 'redBlue', w: f, why: `${tag(v)} ${r.B} 紅 → ${r.viol.A} 偏藍`, round: r.round });
+    if (r.viol.A !== me) out.push({ term: 'recipVictim', a: r.B, b: r.viol.A, mode: 'redBlue', w: f, why: `${tag(v)} ${r.B} 紅 → ${r.viol.A} 偏藍`, round: r.round, opposed: r.viol.aTeam });
   }
 
   // 2b. copy / stack：抄對面的人（recip 抄過來的）、疊（同一局已經被兩個以上別的隊長選過的人）→ 隊長和那個人一起紅（抵掉「很多人選過 = 乾淨」）。
@@ -334,7 +341,7 @@ export function loyalFlowItems(
     // 整隊不認：一紅一藍（這一桌越少這樣做越有資訊）；有帶回 A 的人：同一邊（這一桌越少帶回越有資訊；大家都帶回 = 沒資訊）。
     if (s.hit) {
       const f = tableW(snubRate, s.j, none, P.snub);
-      if (f > 0) out.push({ term: 'snub', a: s.A, b: s.B, mode: 'xor', w: f, why: `${tag(vh[s.j])} ${s.B} 整隊不認 ${s.A}（權重 ${f.toFixed(2)}）`, round: s.round });
+      if (f > 0) out.push({ term: 'snub', a: s.A, b: s.B, mode: 'xor', w: f, why: `${tag(vh[s.j])} ${s.B} 整隊不認 ${s.A}（權重 ${f.toFixed(2)}）`, round: s.round, opposed: vh[s.i].team });
     } else {
       const f = tableW(keepRate, s.j, none, keepPrior);
       if (f > 0) out.push({ term: 'keep', a: s.A, b: s.B, mode: 'xor', w: -f, why: `${tag(vh[s.j])} ${s.B} 帶回 ${s.A} 的人（權重 ${f.toFixed(2)}）`, round: s.round });
@@ -369,7 +376,7 @@ export function loyalFlowItems(
   for (const o of oppOpp) {
     if (!o.hit) continue;
     const f = opposeW(o.j, o.A);
-    if (f > 0) opposeItems.set(`${o.j}|${o.A}`, { term: 'oppose', a: o.D, b: o.A, mode: 'xor', w: f, why: `${tag(vh[o.j])} ${o.D} 反對 ${o.A}（權重 ${f.toFixed(2)}）`, round: o.round });
+    if (f > 0) opposeItems.set(`${o.j}|${o.A}`, { term: 'oppose', a: o.D, b: o.A, mode: 'xor', w: f, why: `${tag(vh[o.j])} ${o.D} 反對 ${o.A}（權重 ${f.toFixed(2)}）`, round: o.round, opposed: vh[o.i].team });
   }
 
   // 3. 白球。外白的機會 = 每一次（非強制、第 1–maxRound 局）提議上、不在隊上的非隊長（不是我）的一票；照這一桌多常外白打折（一直外白 = 沒資訊，
@@ -405,6 +412,7 @@ export function loyalFlowItems(
     // whiteRecip：X 坐過 A 的隊，白一支不帶 A、帶了 A 的反對者的人的隊。
     for (const X of whites) {
       let hit: string | null = null;
+      let hitTeam: readonly string[] = [];
       for (let i = 0; i < j && !hit; i++) {
         const va = vh[i];
         const A = va.leader;
@@ -412,13 +420,13 @@ export function loyalFlowItems(
         for (let o = i + 1; o < j && !hit; o++) {
           const vo = vh[o];
           if (vo.leader === A || vo.leader === me || vo.round !== v.round || !disjoint(vo.team, va.team)) continue;
-          if (vo.team.some((id) => id !== X && id !== me && v.team.includes(id))) hit = A;
+          if (vo.team.some((id) => id !== X && id !== me && v.team.includes(id))) { hit = A; hitTeam = va.team; }
         }
       }
       const f = hit ? whiteW(j) : 0;
       if (hit && f > 0) {
         out.push({ term: 'whiteRecip', a: X, mode: 'red', w: f, why: `${tag(v)} ${X} 坐過 ${hit} 的隊、卻白反對 ${hit} 的那一邊（權重 ${f.toFixed(2)}）`, round: v.round });
-        if (hit !== me) out.push({ term: 'recipVictim', a: X, b: hit, mode: 'redBlue', w: f, why: `${tag(v)} ${X} 紅 → ${hit} 偏藍`, round: v.round });
+        if (hit !== me) out.push({ term: 'recipVictim', a: X, b: hit, mode: 'redBlue', w: f, why: `${tag(v)} ${X} 紅 → ${hit} 偏藍`, round: v.round, opposed: hitTeam });
       }
     }
   });
@@ -569,7 +577,7 @@ export function loyalFlowItems(
         const key = `${jb}|${A}`;
         const had = opposeItems.get(key);
         // 同一對只留一筆（同一個 A 空下兩格、同一個 B 都帶到時也只算一次）。
-        if (fContra > 0 && (!had || had.term !== 'contra')) opposeItems.set(key, { term: 'contra', a: A, b: vb.leader, mode: 'xor', w: fContra, why: `${tag(vb)} ${vb.leader} 帶 ${A} 單獨空下的 ${X}（打對立；權重 ${fContra.toFixed(2)}）`, round: vb.round });
+        if (fContra > 0 && (!had || had.term !== 'contra')) opposeItems.set(key, { term: 'contra', a: A, b: vb.leader, mode: 'xor', w: fContra, why: `${tag(vb)} ${vb.leader} 帶 ${A} 單獨空下的 ${X}（打對立；權重 ${fContra.toFixed(2)}）`, round: vb.round, opposed: va.team });
         const fPick = fOpp * fGap;
         if (fPick > 0) out.push({ term: 'contraPick', a: vb.leader, b: X, mode: 'red', w: fPick, why: `${tag(vb)} ${vb.leader} 紅 → ${X} 也紅`, round: vb.round });
       }
@@ -612,12 +620,13 @@ export function loyalFlowLogs(
   bitOf: (id: string) => number,
   strengths: LoyalFlowStrengths = LOYAL_FLOW_VIEW,
 ): number[] | null {
-  const live = items.map((x) => ({ k: strengths[x.term] * x.w, a: bitOf(x.a), b: x.b !== undefined ? bitOf(x.b) : 0, mode: x.mode })).filter((x) => x.k !== 0 && Number.isFinite(x.k) && x.a !== 0);
+  const live = items.map((x) => ({ k: strengths[x.term] * x.w, a: bitOf(x.a), b: x.b !== undefined ? bitOf(x.b) : 0, mode: x.mode, off: (x.offIfRed ?? []).reduce((m, id) => m | bitOf(id), 0) })).filter((x) => x.k !== 0 && Number.isFinite(x.k) && x.a !== 0);
   if (live.length === 0) return null;
   let any = false;
   const out = worlds.map((w) => {
     let lp = 0;
     for (const x of live) {
+      if ((w & x.off) !== 0) continue;
       const ra = (w & x.a) !== 0;
       if (x.mode === 'xor') { if (x.b !== 0 && ra !== ((w & x.b) !== 0)) lp += x.k; continue; }
       if (!ra) continue;
@@ -629,4 +638,35 @@ export function loyalFlowLogs(
     return lp;
   });
   return any ? out : null;
+}
+
+/** 反對類的讀法（帶 `LoyalFlowItem.opposed`：被反對的較早隊長 A 的那一隊）。 */
+export const LOYAL_FLOW_OPPOSE_TERMS: readonly LoyalFlowTerm[] = ['snub', 'oppose', 'contra', 'recipVictim'];
+
+/**
+ * 派西讀忠臣視角時（`loyalFlowView` 位元 4）的兩條調整（#591；Edward 派西 Spot 2，`docs/ai/PERCIVAL_CALIBRATION.md` §Spot 2 第二步）：
+ *
+ * 1. 碰到姆指的讀法不讀（原本就有：姆指的分法交給派西自己的讀法，這一層只讀其他人）。
+ * 2. 「隊長看得到的」：派西知道兩根姆指裡有一根是莫甘娜（紅方）。紅方隊長看得到莫甘娜（除了奧伯倫），他派的隊對莫甘娜不是跳過（閃隊友）就是去疊；
+ *    Edward：「派 37 的 1 也可能偏差：137 可能代表 1 看得到 2 和 6、8 或 7（跳過 2、6、8，或去疊 7）」。
+ *    所以在「A 的隊跳過了這個世界的莫甘娜」的世界裡，別人後來反對 A 的隊（整隊不認、完全不重疊、打對立，或 B 不認派過自己的 A）
+ *    不能再讀成「A 是被紅方反對的藍」：A 跳過莫甘娜正是一個看得到隊友的紅方隊長會做的事，A、B 都紅（紅方之間打對立）也說得通。
+ *    這幾項讀法（`LOYAL_FLOW_OPPOSE_TERMS`）在那些世界不讀（`offIfRed` = A 的隊沒帶的姆指）；A 的隊帶了那根姆指的世界照舊讀
+ *    （A 帶了莫甘娜、B 整隊不認 = B 沒有跟著帶莫甘娜，原本的讀法仍成立）。
+ *    依據：〈延伸與修正〉§一（反對 = 修正，修正通常代表認為 A 或 A 派的人有壞——這個前提在 A 自己可能就是看得到隊友的紅方時，不能只往「A 藍」讀）；
+ *    〈視角與區間派票法〉§視角（一個人的隊 = 他認定的區間：紅方隊長的區間是他看得到的）。
+ * 其他讀法（不認派自己的人的 B 本身偏紅、疊人、白球……）照舊：Edward 同一段仍是「3、4 還是至少一壞」。
+ */
+export function percivalLeaderVision(obs: PlayerObservation, items: readonly LoyalFlowItem[]): LoyalFlowItem[] {
+  const thumbs = obs.knownWizards ?? [];
+  const T = new Set(thumbs);
+  const out: LoyalFlowItem[] = [];
+  for (const x of items) {
+    if (T.has(x.a) || (x.b !== undefined && T.has(x.b))) continue;
+    if (thumbs.length === 2 && x.opposed && LOYAL_FLOW_OPPOSE_TERMS.includes(x.term)) {
+      const skipped = thumbs.filter((t) => !x.opposed!.includes(t));
+      out.push(skipped.length > 0 ? { ...x, offIfRed: skipped } : x);
+    } else out.push(x);
+  }
+  return out;
 }
