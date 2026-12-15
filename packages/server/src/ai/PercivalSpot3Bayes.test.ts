@@ -267,7 +267,9 @@ describe('Spot 3 (Percival 5, thumbs 3、6, 2-1): weigh every clue — 1235 retr
       const pick = withSeededRandom('pick', () => percivalFlowPick(tuningOf(ov), S3()))!;
       expect(pick.worlds.thumbs).toEqual(['P3', 'P6']);
       const c3 = pick.cells.filter((c) => c.world === 0);
-      expect(c3.map((c) => c.kind)).toEqual(['main', 'alt']);
+      // 兩種讀法都不成立的紅方組合另成一格（'rest'），一個世界的份量不會漏掉（第 4 輪審查）。
+      expect(c3.map((c) => c.kind)).toEqual(['main', 'alt', 'rest']);
+      expect(c3.reduce((s, c) => s + c.share, 0)).toBeCloseTo(pick.pFirstMerlin, 9);
       const [main, alt] = c3;
       // 「249 多壞 ⇒ 2469 三壞、78 一壞 ⇒ 1350 全好」
       expect(S(main.best!.team)).toBe('0135');
@@ -362,8 +364,8 @@ describe('Spot 3 (Percival 5, thumbs 3、6, 2-1): weigh every clue — 1235 retr
 describe('R3 — avoid a disputed seat when an equally safe team avoids it (percivalAvoidDisputed)', () => {
   const obs = S3();
   const better = percivalFlowBetter(obs);
-  const mk = (team: string[], score: number, fromCommon = false): PercivalScored =>
-    ({ team, kind: 'smooth', clean: [0, 0], whole: 0, bonus: 1, score, fromCommon });
+  const mk = (team: string[], score: number, fromCommon = false, kind: PercivalScored['kind'] = 'smooth'): PercivalScored =>
+    ({ team, kind, clean: [0, 0], whole: 0, bonus: 1, score, fromCommon });
   it('within the tolerance → the team without the disputed seat; outside it → unchanged; never crosses the 交集 path', () => {
     const top = mk(['P5', 'P1', 'P2', 'P7'], 0.300);
     const near = mk(['P5', 'P1', 'P8', 'P7'], 0.297);
@@ -373,6 +375,31 @@ describe('R3 — avoid a disputed seat when an equally safe team avoids it (perc
     expect(percivalAvoidDisputed(top, [top, near], [], better)).toBe(top);
     const common = mk(['P5', 'P1', 'P8', 'P7'], 0.299, true);
     expect(percivalAvoidDisputed(top, [top, common], ['P2'], better)).toBe(top);
+  });
+
+  it('never trades a disputed seat for a thumb (第 4 輪審查): smooth stays smooth, polar may only stay on the same thumb or drop to smooth', () => {
+    const smooth = mk(['P5', 'P1', 'P2', 'P7'], 0.300);
+    const polarA = mk(['P5', 'P1', 'P3', 'P7'], 0.299, false, 'polarA');
+    expect(percivalAvoidDisputed(smooth, [smooth, polarA], ['P2'], better)).toBe(smooth);
+    const pA = mk(['P5', 'P3', 'P2', 'P7'], 0.300, false, 'polarA');
+    const pB = mk(['P5', 'P6', 'P8', 'P7'], 0.299, false, 'polarB');
+    const pA2 = mk(['P5', 'P3', 'P8', 'P7'], 0.298, false, 'polarA');
+    const sm = mk(['P5', 'P1', 'P8', 'P7'], 0.297);
+    expect(percivalAvoidDisputed(pA, [pA, pB], ['P2'], better)).toBe(pA);
+    expect(percivalAvoidDisputed(pA, [pA, pB, pA2], ['P2'], better)).toBe(pA2);
+    expect(percivalAvoidDisputed(pA, [pA, pB, sm], ['P2'], better)).toBe(sm);
+  });
+
+  it('the plain reason after avoiding: the pick is explained for the team before avoiding, then the switch — no vouch／湖 credited for the lower score (第 4 輪審查)', () => {
+    const obs = S3();
+    const p = withSeededRandom('pick', () => percivalFlowPick(tuningOf(undefined), obs))!;
+    const orig = p.scoreOf(p.team)!;
+    const moved: typeof p = { ...p, team: ['P1', 'P5', 'P7', 'P8'], score: orig.score * 0.99, avoidedFor: orig, disputed: ['P10'] };
+    const { plain, rule } = percivalFlowPlain(obs, moved);
+    expect(plain).toContain('把兩個世界照偏信的比重加起來挑最好的隊，不派3家本人');
+    expect(plain).toContain('不過0家在不同的情況裡一下偏好、一下偏壞；1、5、7、8家差不多安全、又避開他，所以改派1、5、7、8家。');
+    expect(rule).toContain('所以改派1、5、7、8家');
+    expect(plain).not.toMatch(/比這隊好一點|補上了差距/);
   });
 });
 

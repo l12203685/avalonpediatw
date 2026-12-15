@@ -810,7 +810,7 @@ function posterior(obs: PlayerObservation, opts: Readonly<BayesOptions>): Poster
     return out;
   }
   // 2026-12-11 `loyalFlowView`：其他讀法（含 ml90）算完之後再乘忠臣視角的資訊流（關著：這一段不跑）。
-  // 2026-12-15：位元 16 開、位元 4 關的派西只讀拇指世界的一致性（`percivalReadsOnlyApplies`；ownView 照舊）。
+  // 2026-12-15：位元 16 開、位元 4 關的派西只讀拇指世界的一致性和「別人怎麼對待我」的幾項（`percivalReadsOnlyApplies`、`PERCIVAL_SELF_TERMS`；ownView 照舊）。
   const lfFull = opts.loyalFlow !== undefined && loyalFlowViewApplies(opts.loyalFlow, obs);
   if (opts.loyalFlow && (lfFull || percivalReadsOnlyApplies(opts.loyalFlow, obs))) {
     const cfg = opts.loyalFlow;

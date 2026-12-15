@@ -70,7 +70,7 @@ const SPOT2 = ['137', '249', '359', '479'];
 const SPOT3 = ['126 0+', '249', '135 8+', '378 149+', 'oox'];
 /**
  * 2026-12-15 Edward 收回 Spot 3 的 1235（「如果走 125 那條路，應該不太會選到 3，我上次應該說錯了」；`docs/ai/PERCIVAL_CALIBRATION.md` §Spot 3）。
- * 新的預設（`loyalFlowView` = 19：2026-12-15 的讀法；派西不讀忠臣視角〔位元 4 關〕，只讀拇指世界的一致性）見 `PercivalSpot3Bayes.test.ts`。下面用 Spot 3 當「極化」挑隊與說明文字的
+ * 新的預設（`loyalFlowView` = 19：2026-12-15 的讀法；派西不讀整個忠臣視角〔位元 4 關〕，只讀拇指世界的一致性和「別人怎麼對待我」的幾項）見 `PercivalSpot3Bayes.test.ts`。下面用 Spot 3 當「極化」挑隊與說明文字的
  * 固定局面的測試，改用 2026-12-15 之前的設定（`loyalFlowView` = 3：派西不讀忠臣視角，那時 Spot 3 是 1235 極化），測的是挑隊／說明的機制，不是 Spot 3 的答案。
  */
 const PRE1215: Partial<AgentTuning> = { loyalFlowView: 3 };

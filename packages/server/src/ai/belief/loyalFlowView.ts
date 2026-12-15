@@ -86,14 +86,14 @@ export const LOYAL_FLOW_LOGIC: LoyalFlowStrengths = {
 /**
  * `loyalFlowView` 的位元 16：2026-12-15 Edward Spot 3 的讀法（「要從目前為止所有線索跟證據來做貝式推論……白話就是盡可能用資訊做參考」）。
  * 忠臣視角三項（`whiteRegion`、`suddenWhite`、`tailGrab`，見 `whiteReads1215`）；派西（位元 4 也開）再加兩項拇指世界的一致性讀法
- * （`merlinReturn`、`morganaReturn`，見 `percivalConsistencyItems`；沒有位元 4 時派西只讀這兩項，`percivalReadsOnlyApplies`）。關著時這五項都不讀（和 2026-12-15 之前一樣）。
+ * （`merlinReturn`、`morganaReturn`，見 `percivalConsistencyItems`；沒有位元 4 時派西只讀這兩項和「別人怎麼對待我」的幾項 `PERCIVAL_SELF_TERMS`，`percivalReadsOnlyApplies`）。關著時這五項都不讀（和 2026-12-15 之前一樣）。
  */
 export const LOYAL_FLOW_READS_1215 = 16;
 
 /**
  * 位元 16 開、位元 4 關時派西也讀的忠臣視角讀法：只讀「別人怎麼對待我」——派西和忠臣一樣只知道自己是藍，這幾項只靠這一點，
  * 不靠「誰反對誰」（那類讀法碰到拇指要分世界，位元 4 量起來讓派西的派隊變差）。
- * hostile、leaderOff（外灑洗我）＋ 2026-12-15 的三項外白（whiteRegion、suddenWhite、tailGrab）。Edward Spot 3 的派西視角也照忠臣視角這幾條讀
+ * hostile、leaderOff（外灑洗我）、quick（很快就反對我）＋ 2026-12-15 的三項外白（whiteRegion、suddenWhite、tailGrab）。Edward Spot 3 的派西視角也照忠臣視角這幾條讀
  * （「4 家外灑洗 5（我）……19 突然也跟著開外白」「249 特別是 4 本來就不會派」）。
  */
 export const PERCIVAL_SELF_TERMS: readonly LoyalFlowTerm[] = ['hostile', 'leaderOff', 'quick', 'whiteRegion', 'suddenWhite', 'tailGrab'];
@@ -787,7 +787,7 @@ function whiteReads1215(
 }
 
 /**
- * 2026-12-15 派西的拇指世界一致性讀法（`loyalFlowView` 位元 16；有位元 4 時疊在忠臣視角上、沒有時只讀這兩項；Edward Spot 3 裁定）。只在某一個拇指世界讀（`offIfRed`），
+ * 2026-12-15 派西的拇指世界一致性讀法（`loyalFlowView` 位元 16；有位元 4 時疊在忠臣視角上、沒有時只讀這兩項和 `PERCIVAL_SELF_TERMS`；Edward Spot 3 裁定）。只在某一個拇指世界讀（`offIfRed`），
  * 照 `loyalFlowReweight` 只在讀它的那些世界之間重新分配權重：不改變「哪根拇指是梅林」的份量（那是 `percivalMerlinInfo` 讀的），只改那個世界裡誰紅。
  *
  * - merlinReturn（X 是梅林的世界：另一根拇指 M 是紅、X 看得到）：X 當隊長，回去帶 A 本人（A 的隊帶了 M = A 派錯了一個 X 看得到的紅），
