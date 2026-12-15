@@ -1109,7 +1109,8 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 忠臣視角的資訊流（2026-12-11，`belief/loyalFlowView.ts`；Edward 忠臣 Spot 2、Spot 3、第 53 回合 Q1「想法思維邏輯要先對」）：藍方忠臣（10 人局）的後驗
    * 在其他讀法之上，把第 1–2 局每一次提議當成對前面提議的回應來讀：隊長合理度、不認派自己的人卻抄對面、抄／疊 = 連坐、整隊不認／帶回、反對、
    * 白球（沒有我、時序、坐過 A 的隊卻白對面）、衝失敗、外灑洗掉我、馬上選剛外白的人。強度 = Edward 的邏輯值（`LOYAL_FLOW_VIEW`）。
-   * 值 = 位元：1 = 挑隊、2 = 投票、4 = 派西也讀、8 = ownView 照舊每局都讀（沒有 8 而 `ownViewRounds` = 0 時 ownView 只讀第 1 局）；0 = 關。
+   * 值 = 位元：1 = 挑隊、2 = 投票、4 = 派西也讀、8 = ownView 照舊每局都讀（沒有 8 而 `ownViewRounds` = 0 時 ownView 只讀第 1 局）；
+   * 16 = 2026-12-15 Edward Spot 3 的讀法（忠臣視角：外白的區間、突然跟著外白、搶下一局尾派；派西〔位元 4 也開〕：拇指世界的一致性，`LOYAL_FLOW_READS_1215`）；0 = 關。
    */
   loyalFlowView: number;
   /**
@@ -3409,7 +3410,8 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   ownViewKeep: 0,
   ownViewRounds: 0,
   // 2026-12-11 Edward「想法思維邏輯要先對」：忠臣視角 Spot 2、Spot 3 過；第 53 回合 Q1 比關掉好很多、但第八輪仍差一條（3 高過 0，docs/ai/LOYAL_VIEW.md §11，等 Edward）→ 預設開忠臣（挑隊、投票）；派西（位元 4）：#591 補上「隊長看得到的」那一層（`percivalLeaderVision`）後 Spot 2 回到 579，但 Spot 3 變成 0125（忠臣視角把 4、9 都讀紅，照紅的數量 0 在 3 是梅林的世界裡變乾淨），跟 Edward 裁的 1235 不同 → 仍不開，等 Edward 裁 Spot 3。
-  loyalFlowView: 3,
+  // 2026-12-15 Edward 裁 Spot 3（收回 1235：「要從目前為止所有線索跟證據來做貝式推論」）→ 加位元 16（外白的區間、突然跟著外白、搶尾派；派西：拇指世界的一致性）並開位元 4：Spot 2 仍 579、Spot 3 0157（不帶 2、3），自對局、真人重播見 docs/ai/PERCIVAL_CALIBRATION.md 文末。
+  loyalFlowView: 23,
   beliefThumbNoStain: false,
   percivalThumbRead: 0,
   goodOnTeamState: 0,
@@ -4460,7 +4462,7 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
   }
   if (name === 'loyalFlowView') {
     const value = raw === undefined ? DEFAULT_AGENT_TUNING.loyalFlowView : Number.parseInt(raw, 10);
-    if (!Number.isInteger(value) || value < 0 || value > 15) throw new Error(`loyalFlowView needs an integer 0–15 (bits: 1 pick, 2 vote, 4 Percival too, 8 keep ownView in every round), got "${raw}"`);
+    if (!Number.isInteger(value) || value < 0 || value > 31) throw new Error(`loyalFlowView needs an integer 0–31 (bits: 1 pick, 2 vote, 4 Percival too, 8 keep ownView in every round, 16 the 2026-12-15 reads), got "${raw}"`);
     return { loyalFlowView: value };
   }
   if (name === 'ownViewScope') {

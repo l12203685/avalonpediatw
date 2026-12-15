@@ -1,0 +1,225 @@
+/**
+ * 2026-12-15 Edward 裁定 Spot 3（`docs/ai/PERCIVAL_CALIBRATION.md` §Spot 3 的 2026-12-15 裁定）：
+ * 「要從目前為止所有線索跟證據來做貝式推論（這是比較學術的講法，其實白話就是盡可能用資訊做參考）」；之前的 1235 收回
+ * （「如果走 125 那條路，應該不太會選到 3，我上次應該說錯了」）。
+ *
+ * 這裡測的是通用的讀法（不是 Spot 3 寫死的答案）：
+ *   - 忠臣視角：外白 = 同意那一隊的區間（`whiteRegion`）、突然跟著外白（`suddenWhite`）、搶下一局的尾派（`tailGrab`）。
+ *   - 派西：拇指世界的一致性（`merlinReturn`：梅林寧願回去帶派錯的人也不帶另一隊 → 那隊多壞；`morganaReturn`：莫甘娜回去帶 A 卻不帶 A 隊上的 Y、
+ *     另一根是梅林 → Y 和她相認）。
+ *   - 兩個世界 × 忠臣視角的分支合成一個後驗，照原本的挑隊分數（兩個世界、θ、偏信）挑隊；Spot 2 仍是 579。
+ */
+import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, parseTuningFlag, type AgentTuning } from './AgentTuning';
+import { HeuristicAgent } from './HeuristicAgent';
+import { overridesForTable } from './humanProfile';
+import { withSeededRandom } from './benchmark/agreement';
+import { bayesOptionsOf, bayesWorlds, loyalFlowReweight } from './belief/BayesBelief';
+import { LOYAL_FLOW_LOGIC, LOYAL_FLOW_READS_1215, LOYAL_FLOW_VIEW, loyalFlowItems, loyalFlowLogs, percivalConsistencyItems, type LoyalFlowItem } from './belief/loyalFlowView';
+import { percivalFlowPick, percivalFlowPlain } from './PercivalFlowLead';
+import { buildScenario, observationOf } from './scenarios/scenarioSuite';
+import type { PlayerObservation } from './types';
+
+vi.setConfig({ testTimeout: 240_000 });
+
+const ch = (id: string): string => (id === 'P10' ? '0' : id.slice(1));
+const seats = (team: readonly string[]): string => team.map(ch).sort((x, y) => (x === '0' ? 10 : Number(x)) - (y === '0' ? 10 : Number(y))).join('');
+const SPOT2 = ['137', '249', '359', '479'];
+const SPOT3 = ['126 0+', '249', '135 8+', '378 149+', 'oox'];
+const PRACTICE = overridesForTable('avgHuman', { practice: true }) as Partial<AgentTuning>;
+const SETTINGS: [string, Partial<AgentTuning> | undefined][] = [['default', undefined], ['practice', PRACTICE]];
+
+/** roles = 刺 娜 德 奧 派 梅 的座位（`scenarioSuite` 的記法）；ask = 誰的觀察。 */
+function scenario(roles: string, record: string[], ask = '5'): PlayerObservation {
+  const built = buildScenario({ id: 'spot3bayes', cls: 'x', title: '', source: '', roles, record, ask: { kind: 'team', seat: ask }, expect: [] } as never);
+  const obs = observationOf(built);
+  return { ...obs, seatTeam: obs.myTeam };
+}
+function tuningOf(ov: Partial<AgentTuning> | undefined, extra: Partial<AgentTuning> = {}): AgentTuning {
+  return (new HeuristicAgent('P5', undefined, undefined, { ...(ov ?? {}), ...extra }) as unknown as { tuning: AgentTuning }).tuning;
+}
+function teamsOf(obs: PlayerObservation, ov: Partial<AgentTuning> | undefined, n: number, extra: Partial<AgentTuning> = {}): string[] {
+  const out = new Set<string>();
+  for (let i = 0; i < n; i++) {
+    const a = withSeededRandom(`spot3bayes-${i}`, () => {
+      const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, { ...(ov ?? {}), ...extra });
+      agent.onGameStart(obs);
+      return agent.act(obs);
+    });
+    if (a.type !== 'team_select') throw new Error('expected a team');
+    out.add(seats(a.teamIds));
+  }
+  return [...out];
+}
+const S3 = (): PlayerObservation => ({ ...scenario('764953', SPOT3), currentLeader: 'P5' });
+
+describe('switch: loyalFlowView bit 16 (the 2026-12-15 reads) and bit 4 (Percival reads the loyal view) are on by default', () => {
+  it('default 23 = pick 1 + vote 2 + Percival 4 + reads 16; legacy 0; the flag parses 0–31', () => {
+    expect(LOYAL_FLOW_READS_1215).toBe(16);
+    expect(DEFAULT_AGENT_TUNING.loyalFlowView).toBe(23);
+    expect(LEGACY_AGENT_TUNING.loyalFlowView).toBe(0);
+    expect(parseTuningFlag('loyalFlowView=31')).toEqual({ loyalFlowView: 31 });
+    expect(() => parseTuningFlag('loyalFlowView=32')).toThrow();
+    expect(bayesOptionsOf(DEFAULT_AGENT_TUNING).loyalFlow?.phases).toBe(23);
+  });
+  it('the five new strengths are Edward-logic values (not fitted), the view = the logic', () => {
+    for (const t of ['whiteRegion', 'suddenWhite', 'tailGrab', 'merlinReturn', 'morganaReturn'] as const) expect(LOYAL_FLOW_LOGIC[t]).toBeGreaterThan(0);
+    expect(LOYAL_FLOW_VIEW).toEqual(LOYAL_FLOW_LOGIC);
+  });
+});
+
+describe('loyal view: 外白 = 同意那一隊的區間、突然跟著外白、搶下一局的尾派 (bit 16)', () => {
+  // 忠臣 5 家看 Spot 3 的紀錄（派西坐別的位置）。
+  const loyal = (): PlayerObservation => scenario('764983', SPOT3);
+  const items = (o: PlayerObservation, on: boolean): LoyalFlowItem[] => loyalFlowItems(o, 2, undefined, LOYAL_FLOW_VIEW, { reads1215: on });
+  const key = (x: LoyalFlowItem): string => `${x.term}:${ch(x.a)}${x.b ? `/${ch(x.b)}` : ''}`;
+
+  it('off → none of the three terms (the old reads unchanged)', () => {
+    const o = loyal();
+    const off = items(o, false);
+    expect(off.some((x) => ['whiteRegion', 'suddenWhite', 'tailGrab'].includes(x.term))).toBe(false);
+    const on = items(o, true).filter((x) => !['whiteRegion', 'suddenWhite', 'tailGrab'].includes(x.term));
+    expect(on.map(key).sort()).toEqual(off.map(key).sort());
+  });
+
+  it('「19 突然也跟著開外白」: 4 外灑洗我 (378), 1 and 9 never whited before → suddenWhite on 1 and 9 (not on 8: he whited 135 before)', () => {
+    const s = items(loyal(), true).filter((x) => x.term === 'suddenWhite').map(key).sort();
+    expect(s).toEqual(['suddenWhite:1', 'suddenWhite:9']);
+  });
+
+  it('「9 的外白可能是想搶第二局尾派」: if 378 passes, 9 is round 2\'s fifth leader → tailGrab on 9 (and 8 for 135: round 2 would be 4..8)', () => {
+    const s = items(loyal(), true).filter((x) => x.term === 'tailGrab').map(key).sort();
+    expect(s).toEqual(['tailGrab:8', 'tailGrab:9']);
+  });
+
+  it('「149 洗的 0」: an outside white = agreeing with the team\'s region → the whiter and each washed seat one red one blue; never me (hostile already reads me)', () => {
+    const wr = items(loyal(), true).filter((x) => x.term === 'whiteRegion');
+    const pairs = new Set(wr.map((x) => `${ch(x.a)}/${ch(x.b!)}`));
+    for (const p of ['1/2', '1/0', '9/2', '9/0']) expect(pairs.has(p), p).toBe(true);
+    expect(wr.some((x) => x.a === 'P5' || x.b === 'P5')).toBe(false);
+    expect(wr.every((x) => x.mode === 'xor')).toBe(true);
+    // 一張外白的總量 1，平分給被洗的人（378：2、6、0）。
+    const one = wr.filter((x) => x.a === 'P1' && x.round === 1);
+    expect(one.length).toBe(3);
+    const tot = one.reduce((a, x) => a + x.w, 0);
+    const sudden = items(loyal(), true).find((x) => x.term === 'suddenWhite' && x.a === 'P1')!;
+    expect(tot).toBeCloseTo(sudden.w, 12);
+  });
+
+  it('my own proposal is never the object of a white read', () => {
+    // 觀察者換成 4 家（`loyalFlowItems` 只用 myPlayerId 和公開紀錄）：378 149+ 是我的提議。
+    const o = { ...scenario('764983', SPOT3), myPlayerId: 'P4' };
+    expect(items(o, true).filter((x) => ['whiteRegion', 'suddenWhite', 'tailGrab'].includes(x.term) && x.why.includes('1-4'))).toEqual([]);
+  });
+});
+
+describe('Percival: consistency reads per thumb world (bits 4 + 16)', () => {
+  it('Spot 3: 3-Merlin world → 2、4、9 at least two red; 3-Morgana world (6 Merlin) → 2 red (23 相認); each read only in its own world', () => {
+    const its = percivalConsistencyItems(S3(), 2);
+    const m = its.find((x) => x.term === 'merlinReturn')!;
+    expect(m.mode).toBe('atLeast');
+    expect([...m.group!].map(ch).sort()).toEqual(['2', '4', '9']);
+    expect(m.atLeast).toBe(2);
+    expect(m.offIfRed).toEqual(['P3']);
+    const g = its.find((x) => x.term === 'morganaReturn')!;
+    expect([...g.group!].map(ch)).toEqual(['2']);
+    expect(g.atLeast).toBe(1);
+    expect(g.offIfRed).toEqual(['P6']);
+    expect(its.length).toBe(2);
+    expect(m.plain).toBe('如果3家是梅林：3家寧願回去帶派到6家的1家，也不帶2家那隊的2、4、9家，代表2、4、9家多壞（至少兩壞）');
+    expect(g.plain).toBe('如果3家是莫甘娜（6家是梅林）：3家回去帶1家卻不帶2家，1家派錯的只可能是2家，所以3家和2家相認');
+  });
+
+  it('Spot 2: the only thumb that led (2) put the other thumb (9) on → no consistency read; a loyal seat never gets one', () => {
+    expect(percivalConsistencyItems(scenario('324059', SPOT2), 2)).toEqual([]);
+    expect(percivalConsistencyItems(scenario('764983', SPOT3), 2)).toEqual([]);
+  });
+
+  it('atLeast mode: k reds in the group', () => {
+    const bit = (id: string): number => 1 << (Number(id.slice(1)) - 1);
+    const x: LoyalFlowItem = { term: 'merlinReturn', a: 'P2', mode: 'atLeast', group: ['P2', 'P4', 'P9'], atLeast: 2, w: 1, why: '' };
+    const worlds = [bit('P2'), bit('P2') | bit('P4'), bit('P4') | bit('P9') | bit('P2'), bit('P1') | bit('P3')];
+    expect(loyalFlowLogs([x], worlds, bit)).toEqual([0, LOYAL_FLOW_VIEW.merlinReturn, LOYAL_FLOW_VIEW.merlinReturn, 0]);
+  });
+
+  it('a world-gated read moves weight only inside its world: P(3 is Merlin) is unchanged by the two consistency reads', () => {
+    const obs = S3();
+    const p = bayesWorlds(obs, bayesOptionsOf(tuningOf(undefined)));
+    const b3 = p.bitOf('P3');
+    const b6 = p.bitOf('P6');
+    const massA = (w: readonly number[]): number => p.worlds.reduce((a, x, i) => a + ((x & b3) === 0 && (x & b6) !== 0 ? w[i] : 0), 0);
+    const tot = p.wts.reduce((a, b) => a + b, 0);
+    const out = loyalFlowReweight(p, percivalConsistencyItems(obs, 2), LOYAL_FLOW_VIEW)!;
+    expect(out).not.toBeNull();
+    expect(massA(out)).toBeCloseTo(massA(p.wts) / tot, 9);
+  });
+});
+
+describe('Spot 3 (Percival 5, thumbs 3、6, 2-1): weigh every clue — 1235 retracted', () => {
+  for (const [name, ov] of SETTINGS) {
+    it(`${name}: per world the reads match Edward — 3-Merlin world 1350; 6-Merlin world 56 + 780; 2 red-leaning in the 3-Morgana world`, () => {
+      const obs = S3();
+      const pick = withSeededRandom('pick', () => percivalFlowPick(tuningOf(ov), obs))!;
+      expect(pick.worlds.thumbs).toEqual(['P3', 'P6']);
+      // 「3 梅林：6 壞／78 至少一壞／249 兩壞 → 1350」
+      expect(seats(pick.bestIn[0]!.team)).toBe('1350');
+      // 「3 莫甘娜……如果 149 至少一壞 → 幾乎要 56 ＋ 780 選一～二 ＋ 149 選一」：只看這個世界最乾淨的隊是 5、6 ＋ 780 裡兩個。
+      const b = pick.bestIn[1]!.team.map(ch);
+      expect(b).toContain('5');
+      expect(b).toContain('6');
+      expect(b.filter((s) => ['7', '8', '0'].includes(s)).length).toBe(2);
+      // 「23 相認」：6 是梅林的世界裡 2 比 7、8、0 紅；3 是梅林的世界裡 1、0 是最乾淨的兩個外面座位。
+      const [ra, rb] = pick.worlds.red;
+      for (const s of ['P7', 'P8', 'P10']) expect(rb.get('P2')!, s).toBeGreaterThan(rb.get(s)!);
+      const outside = ['P1', 'P2', 'P4', 'P7', 'P8', 'P9', 'P10'].sort((x, y) => ra.get(x)! - ra.get(y)!);
+      expect(outside.slice(0, 2).sort()).toEqual(['P1', 'P10']);
+    });
+
+    it(`${name}: the team is not 1235 (retracted) and not 0125; on a 1、2、5 path 3 is never added; no 2 at all (2 leans red in both worlds)`, () => {
+      const obs = S3();
+      const teams = teamsOf(obs, ov, 4);
+      expect(teams.length).toBe(1);
+      const t = teams[0];
+      expect(t).not.toBe('1235');
+      expect(t).not.toBe('1250');
+      expect(t.includes('2')).toBe(false);
+      // 派 3 只有一種：3 是梅林的世界最乾淨的 1350（極化）；其他隊兩根拇指都不帶、或帶 6（3 莫甘娜的世界）。
+      if (t.includes('3')) expect(t).toBe('1350');
+      expect(t.includes('5')).toBe(true);
+    });
+
+    it(`${name}: the default pick is 0、1、5、7 — 5 ＋ 780 two ＋ 149 one, without either thumb (smooth); 1350 and 5678 are the two single-world bests`, () => {
+      const obs = S3();
+      expect(teamsOf(obs, ov, 4)).toEqual(['1570']);
+      const pick = withSeededRandom('pick', () => percivalFlowPick(tuningOf(ov), obs))!;
+      expect(pick.kind).toBe('smooth');
+      expect(pick.worlds.commonGood).toEqual(['P10']);
+      expect([...pick.worlds.commonBad].sort()).toEqual(['P4', 'P9']);
+    });
+
+    it(`${name}: the plain reason reads like a 覆盤 — both worlds' consistency reads, each world's cleanest team, then the pick; no numbers or percentages`, () => {
+      const obs = S3();
+      const pick = withSeededRandom('pick', () => percivalFlowPick(tuningOf(ov), obs))!;
+      const txt = percivalFlowPlain(obs, pick).plain;
+      expect(txt).toContain('如果3家是梅林：3家寧願回去帶派到6家的1家，也不帶2家那隊的2、4、9家，代表2、4、9家多壞（至少兩壞）');
+      expect(txt).toContain('3家和2家相認');
+      expect(txt).toContain('只看3家是梅林的世界，最乾淨的是1、3、5、0家');
+      expect(txt).toMatch(/只看6家是梅林的世界，最乾淨的是5、6、[780]、[780]家/);
+      expect(txt).not.toMatch(/%|機率|\d\.\d/);
+    });
+  }
+
+  it('without bit 16 the AI is where #603 left it: bit 4 alone 0125, neither bit 1235 (so the change comes from the new reads)', () => {
+    const obs = S3();
+    expect(teamsOf(obs, undefined, 2, { loyalFlowView: 7 })).toEqual(['1250']);
+    expect(teamsOf(obs, undefined, 2, { loyalFlowView: 3 })).toEqual(['1235']);
+  });
+});
+
+describe('Spot 2 stays 579 with the new default (Percival 5, thumbs 2、9, 1-5 forced)', () => {
+  for (const [name, ov] of SETTINGS) {
+    it(`${name}: 579`, () => {
+      expect(teamsOf(scenario('324059', SPOT2), ov, 4)).toEqual(['579']);
+    });
+  }
+});

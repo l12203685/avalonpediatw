@@ -110,7 +110,8 @@ describe('percivalRead39=1: the fitted read inside Percival\'s own posterior', (
     const read = percivalRead39(perc)!;
     // 這一題量的是讀法本身的恆等式（後驗的姆指分法 = 讀法）；2026-12-11 派西的梅林資訊（percivalMerlinInfo，牌譜校正後預設開）在最外層再分一次姆指，
     // 恆等式就不會成立，只有這一行關掉它。預設的姆指分法見 PercivalFlow1210.test.ts。
-    const share = bayesRedShare(perc, bayesOptionsOf(T({ percivalRead39: 1, percivalMerlinInfo: 0 })));
+    // 2026-12-15 起派西也讀忠臣視角（loyalFlowView 位元 4）：別人的紅藍改了，紅的總數固定，姆指的分法也跟著動——同樣只在這一行關掉位元 4（3 = 只有忠臣）。
+    const share = bayesRedShare(perc, bayesOptionsOf(T({ percivalRead39: 1, percivalMerlinInfo: 0, loyalFlowView: 3 })));
     expect(share.get('P7')!).toBeCloseTo(1 - read.pFirst, 6);
     expect(share.get('P8')!).toBeCloseTo(read.pFirst, 6);
     expect(bayesOptionsOf(T({})).thumbRead39).toBeUndefined();

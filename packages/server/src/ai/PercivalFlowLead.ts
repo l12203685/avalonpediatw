@@ -51,6 +51,7 @@ import { ironTeamBreach } from './IronGate';
 import { ironViewNow } from './IronRead';
 import { currentLakeHolder } from './BlueRound47';
 import { percivalNoThumbsR1Active, percivalR1ThumbException } from './PercivalThumbs';
+import { LOYAL_FLOW_READS_1215, loyalFlowViewApplies, percivalConsistencyItems, type LoyalFlowItem } from './belief/loyalFlowView';
 import { publicView93 } from './Round93';
 
 /**
@@ -213,6 +214,13 @@ export interface PercivalFlowPick {
   rbrBlocked: string[] | null;
   /** 任意一隊的分數（不能派的隊 = null）；測試、說明用。 */
   scoreOf: (team: readonly string[]) => PercivalScored | null;
+  /**
+   * 2026-12-15 拇指世界的一致性讀法（`loyalFlowView` 位元 4 ＋ 16 開著、這個決定有讀忠臣視角時；`percivalConsistencyItems`）：
+   * 已經乘進後驗，這裡只給說明用（「如果 3 是梅林……如果 3 是莫甘娜……」）。沒有 = 空。
+   */
+  reads: LoyalFlowItem[];
+  /** 只看一個世界時最乾淨的隊（[A 是梅林的世界, B 是梅林的世界]；不乘 θ、不偏信；說明用：Edward「3 梅林 → 1350」「3 莫甘娜 → ……」）。 */
+  bestIn: [PercivalScored | null, PercivalScored | null];
 }
 
 /** 同分的順序：隊伍＋局面的雜湊（FNV-1a；不照座位序，也不用亂數——解釋重播和實際決定一定一樣）。 */
@@ -356,7 +364,7 @@ export function percivalFlowPick(
   const overlap = overlapOf(commonGood.length, size);
   const both = alive[0] && alive[1];
   // 偏信的來源 = 派西的後驗（投票、任務等公開資訊 × 姆指的派法當梅林資訊）。Edward 2026-12-11 裁定忠臣視角就是「旁觀者看得到的所有資訊＋
-  // 假設自己是忠臣時怎麼想」，包含誰派得像梅林；兩個世界不相交時決定偏信的就是它（Spot 3：3 的派法像梅林 → 偏 3 → 1235）。
+  // 假設自己是忠臣時怎麼想」，包含誰派得像梅林；兩個世界不相交時決定偏信的就是它（Spot 3：3 的派法像梅林 → 偏 3；2026-12-15 之前的預設因此派 1235，Edward 2026-12-15 收回，現在的預設見 `PercivalSpot3Bayes.test.ts`）。
   // 不把姆指派法當梅林資訊的比例（`loyalSplit`）不是忠臣視角，只在說明裡當對照。
   const loyalWeight = both && !onlyWin && opts.loyalView ? loyalSplit(tuning, obs, A, B) : null;
   const leanBase = weight;
@@ -509,6 +517,12 @@ export function percivalFlowPick(
     chosen = finite.some((s) => s.kind !== 'smooth' && better(s, common)) ? top : common;
   }
   const rbrTop = rbrScored.filter((s) => Number.isFinite(s.score)).reduce<PercivalScored | null>((m, s) => (!m || better(s, m) ? s : m), null);
+  // 只看一個世界時最乾淨的隊（說明用）：乾淨的實際值（不量化），同值照 better 的順序。
+  const bestInWorld = (k: 0 | 1): PercivalScored | null => (alive[k]
+    ? finite.reduce<PercivalScored | null>((m, x) => (!m || x.clean[k] > m.clean[k] || (x.clean[k] === m.clean[k] && better({ ...x, score: x.clean[k] }, { ...m, score: m.clean[k] })) ? x : m), null)
+    : null);
+  const lf = bayesOptionsOf(tuning).loyalFlow;
+  const reads = lf && (lf.phases & 4) !== 0 && (lf.phases & LOYAL_FLOW_READS_1215) !== 0 && loyalFlowViewApplies(lf, obs) ? percivalConsistencyItems(obs, lf.maxRound) : [];
   return {
     team: chosen.team,
     score: chosen.score,
@@ -526,6 +540,8 @@ export function percivalFlowPick(
     lakeHolder: lake && lake !== me ? lake : null,
     rbrBlocked: rbrR2 && rbrTop && better(rbrTop, chosen) ? rbrR2 : null,
     scoreOf: (team) => (legal(team) ? evaluate(team) : null),
+    reads,
+    bestIn: [bestInWorld(0), bestInWorld(1)],
   };
 }
 
@@ -749,8 +765,14 @@ export function percivalFlowPlain(obs: PlayerObservation, p: PercivalFlowPick): 
   const parts = (xs: string[]): string => xs.filter((x) => x.length > 0).join('；');
   const rule = single
     ? `派西照兩個世界挑隊：${parts([worldsTxt, cellTxt, rbrTxt, pick])}`
-    : `派西照兩個世界挑隊：${parts([worldsTxt, cellTxt, rbrTxt, w.keyRound ? '' : '共同資訊（交集）可信度最高', leanTxt, w.onlyWin ? (!w.keyRound ? `強制局只看整體${needTwo ? '任務會成功的' : '的乾淨'}機率（不分世界、不偏信），再算進被偏藍的隊長派過的人和湖` : `這局只看整體${needTwo ? '任務會成功的' : '的乾淨'}機率（不分世界、不偏信）`) : needTwo ? '派姆指＝極化（押他是梅林；這局要兩張失敗才失敗，他是紅的世界只剩隊上沒有別的紅才會成功）、兩根都不派＝平滑（容錯）' : '派姆指＝極化（只在他是梅林的世界成立）、兩根都不派＝平滑（容錯）', pick])}`;
+    : `派西照兩個世界挑隊：${parts([worldsTxt, cellTxt, rbrTxt, single || w.onlyWin ? '' : p.reads.map((x) => x.plain ?? '').filter((x) => x.length > 0).join('；'), w.keyRound ? '' : '共同資訊（交集）可信度最高', leanTxt, w.onlyWin ? (!w.keyRound ? `強制局只看整體${needTwo ? '任務會成功的' : '的乾淨'}機率（不分世界、不偏信），再算進被偏藍的隊長派過的人和湖` : `這局只看整體${needTwo ? '任務會成功的' : '的乾淨'}機率（不分世界、不偏信）`) : needTwo ? '派姆指＝極化（押他是梅林；這局要兩張失敗才失敗，他是紅的世界只剩隊上沒有別的紅才會成功）、兩根都不派＝平滑（容錯）' : '派姆指＝極化（只在他是梅林的世界成立）、兩根都不派＝平滑（容錯）', pick])}`;
   const head = single ? `派西維爾的兩根姆指已經分出來：${seatText(obs, knownT)}是梅林。` : `派西維爾把兩根姆指分成兩個世界來讀（${seatText(obs, A)}是梅林，或${seatText(obs, B)}是梅林）。`;
-  const plainTxt = `${head}${cellTxt ? `${cellTxt}。` : ''}${common}。${leanTxt ? `${leanTxt}。` : ''}${rbrTxt ? `${rbrTxt}。` : ''}${pick}。`;
+  // 2026-12-15（Edward Spot 3「要從目前為止所有線索跟證據來做貝式推論」）：每個世界各自怎麼讀（拇指的派法放回那個世界檢查一致性），
+  // 只看一個世界時最乾淨的隊；最後才是兩個世界合起來挑的隊。不寫機率（覆盤的寫法）。
+  const readsTxt = single || w.onlyWin ? '' : p.reads.map((x) => x.plain ?? '').filter((x) => x.length > 0).join('；');
+  const perWorld = single || w.onlyWin || p.reads.length === 0
+    ? ''
+    : [0, 1].map((k) => { const b = p.bestIn[k as 0 | 1]; return b ? `只看${seatText(obs, w.thumbs[k as 0 | 1])}是梅林的世界，最乾淨的是${seatsText(obs, b.team)}` : ''; }).filter((x) => x.length > 0).join('；');
+  const plainTxt = `${head}${cellTxt ? `${cellTxt}。` : ''}${readsTxt ? `${readsTxt}。` : ''}${common}。${perWorld ? `${perWorld}。` : ''}${leanTxt ? `${leanTxt}。` : ''}${rbrTxt ? `${rbrTxt}。` : ''}${pick}。`;
   return { rule, plain: plainTxt };
 }
