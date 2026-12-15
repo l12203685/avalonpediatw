@@ -68,6 +68,13 @@ const PRACTICE = overridesForTable('avgHuman', { practice: true }) as Partial<Ag
 const SETTINGS: [string, Partial<AgentTuning> | undefined][] = [['default', undefined], ['practice', PRACTICE]];
 const SPOT2 = ['137', '249', '359', '479'];
 const SPOT3 = ['126 0+', '249', '135 8+', '378 149+', 'oox'];
+/**
+ * 2026-12-15 Edward 收回 Spot 3 的 1235（「如果走 125 那條路，應該不太會選到 3，我上次應該說錯了」；`docs/ai/PERCIVAL_CALIBRATION.md` §Spot 3）。
+ * 新的預設（`loyalFlowView` = 19：2026-12-15 的讀法；派西不讀整個忠臣視角〔位元 4 關〕，只讀拇指世界的一致性和「別人怎麼對待我」的幾項）見 `PercivalSpot3Bayes.test.ts`。下面用 Spot 3 當「極化」挑隊與說明文字的
+ * 固定局面的測試，改用 2026-12-15 之前的設定（`loyalFlowView` = 3：派西不讀忠臣視角，那時 Spot 3 是 1235 極化），測的是挑隊／說明的機制，不是 Spot 3 的答案。
+ */
+const PRE1215: Partial<AgentTuning> = { loyalFlowView: 3 };
+const T_PRE1215: AgentTuning = { ...DEFAULT_AGENT_TUNING, ...PRE1215 };
 const ch = (id: string): string => (id === 'P10' ? '0' : id.slice(1));
 const seatsOf = (team: readonly string[]): string => `${team.map((id) => Number(id.slice(1))).sort((x, y) => x - y).map((n) => (n === 10 ? 0 : n)).join('、')}家`;
 
@@ -767,7 +774,7 @@ describe('explain: the two-worlds pick is described in plain logic, not reported
     expect(te).toContain('交集湊不滿一隊');
     expect(te).not.toContain('交集夠湊滿');
     const s3 = { ...scenario('764953', SPOT3), currentLeader: 'P5' };
-    const p3 = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, s3, { loyalView: true }))!;
+    const p3 = withSeededRandom('pick', () => percivalFlowPick(T_PRE1215, s3, { loyalView: true }))!;
     const t3 = percivalFlowPlain(s3, p3).plain;
     expect(t3).toMatch(/信3家是梅林、派他上去（極化）/);
     for (const t of [te, t3]) expect(t).not.toMatch(/\d\.\d|%|[A-Za-z]{3,}|(^|[^0-9])10家/);
@@ -854,12 +861,12 @@ describe('Spot 3（派西 5 家、姆指 3、6、2-1）', () => {
       expect(r.get('P9')!).toBeLessThan(r.get('P1')!);
     });
 
-    it(`${name}, calibrated default: 3 leans Merlin; the team is 2、3、5 ＋ 1 (polarized on 3: no smooth team is clean enough in 3's world); the 6-line team takes 7 over 8`, () => {
+    it(`${name}, retracted 2026-12-15 (kept as the polarized fixture, loyalFlowView=3): 3 leans Merlin; the team was 2、3、5 ＋ 1 (polarized on 3: no smooth team is clean enough in 3's world); the 6-line team takes 7 over 8`, () => {
       const obs = scenario('764953', SPOT3);
-      const t = tuningOf(ov);
+      const t = tuningOf(ov, PRE1215);
       const r = pRed(obs, t);
       expect(r.get('P6')!).toBeGreaterThan(r.get('P3')!);
-      expect([...teamsOf(obs, ov, 6).keys()]).toEqual(['1235']);
+      expect([...teamsOf(obs, ov, 6, PRE1215).keys()]).toEqual(['1235']);
       const pick = withSeededRandom('pick', () => percivalFlowPick(t, { ...obs, currentLeader: obs.myPlayerId }))!;
       expect(pick.kind).toBe('polarA');
       expect(pick.team.map(ch).sort().join('')).toBe('1235');
@@ -963,10 +970,10 @@ describe('Edward\'s example (2026-12-11): the two worlds barely overlap, the loy
 
 // Codex 獨立審查（PR #539，2026-12-11）。
 describe('percivalFlowLead: Codex review', () => {
-  it('High (Edward 2026-12-11 ruling: the loyal view = all public info incl. how each thumb proposes): the lean comes from the Percival posterior; Spot 3 stays 1235; the old votes-only opt-in is gone', () => {
+  it('High (Edward 2026-12-11 ruling: the loyal view = all public info incl. how each thumb proposes): the lean comes from the Percival posterior; Spot 3 stays 1235 under the pre-2026-12-15 setting (loyalFlowView=3; 1235 retracted 2026-12-15); the old votes-only opt-in is gone', () => {
     for (const [name, ov] of SETTINGS) {
       const obs = { ...scenario('764953', SPOT3), currentLeader: 'P5' };
-      const t = tuningOf(ov);
+      const t = tuningOf(ov, PRE1215);
       const p = withSeededRandom('pick', () => percivalFlowPick(t, obs, { loyalView: true }))!;
       // 不把姆指的派法當梅林資訊偏 6（3 坐過失敗的 378）；把 3 的派法（像梅林）算進來的忠臣視角偏 3——兩個世界不相交，照後者偏信。
       expect(p.worlds.loyalWeight![0], name).toBeLessThan(0.4);
@@ -1033,7 +1040,7 @@ describe('percivalFlowLead: Codex review', () => {
 
   it('Medium (polar text): the reason states the real comparison — never「兩根都不派的隊在兩個世界都不夠乾淨」', () => {
     const obs = { ...scenario('764953', SPOT3), currentLeader: 'P5' };
-    const p = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, obs))!;
+    const p = withSeededRandom('pick', () => percivalFlowPick(T_PRE1215, obs))!;
     expect(p.kind).toBe('polarA');
     const sm = p.best.smooth!;
     const txt = percivalFlowPlain(obs, p).plain;
@@ -1114,7 +1121,7 @@ describe('percivalFlowLead: Codex review', () => {
 
   it('Round 4 (exact tie): equal reads without the multipliers → the vouch / Lake decided it (smooth goes first on a tie); never「照偏信的比重加起來還是這隊比較好」', () => {
     const obs = { ...scenario('764953', SPOT3), currentLeader: 'P5' };
-    const p = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, obs))!;
+    const p = withSeededRandom('pick', () => percivalFlowPick(T_PRE1215, obs))!;
     const sm = p.best.smooth!;
     const mine = p.scoreOf(p.team)!;
     const raw = mine.score / mine.bonus;
@@ -1136,7 +1143,7 @@ describe('percivalFlowLead: Codex review', () => {
   it('Round 6: a smooth team outside the intersection that wins only because of the vouch / Lake multiplier says so; never credits the weighted read', () => {
     // 交集湊不滿一隊（Spot 3）：派 3 的隊照讀法比這隊好一點，但那隊帶了持湖的人 → 這隊靠乘數贏。
     const obs = { ...scenario('764953', SPOT3), currentLeader: 'P5' };
-    const p = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, obs))!;
+    const p = withSeededRandom('pick', () => percivalFlowPick(T_PRE1215, obs))!;
     expect(p.bestCommon).toBeNull();
     const sm = p.best.smooth!;
     const mine = p.scoreOf(sm.team)!;
@@ -1212,7 +1219,7 @@ describe('percivalFlowLead: Codex review', () => {
 
   it('Round 6c: a polarized winner credits vouch / Lake when the RAW-best smooth / intersection team beats it on the read (.50×b and .53×.98b/1.05 vs polarized .51×b)', () => {
     const obs = { ...scenario('764953', SPOT3), currentLeader: 'P5' };
-    const p = withSeededRandom('pick', () => percivalFlowPick(DEFAULT_AGENT_TUNING, obs))!;
+    const p = withSeededRandom('pick', () => percivalFlowPick(T_PRE1215, obs))!;
     expect(p.kind).not.toBe('smooth');
     expect(p.bestCommon).toBeNull();
     const mine = p.scoreOf(p.team)!;
@@ -1343,14 +1350,19 @@ describe('#591 派西讀忠臣視角（位元 4）：隊長看得到的', () => 
     for (const x of it2) expect(x.offIfRed).toEqual(['P9']);
   });
 
-  it('recorded (why bit 4 stays off): Spot 3 with bit 4 is not Edward\'s 1235 — the loyal view puts both 4 and 9 red, which by count clears 0 in 3\'s world, so 2、5 ＋ 1、0 beats sending Merlin', () => {
-    for (const [, ov] of SETTINGS) {
+  it('recorded: Spot 3 with bit 4 alone (7) is a smooth team with 2 — the loyal view puts both 4 and 9 red, which by count clears 0 in 3\'s world; bit 4 off (3) is the retracted 1235; bits 4 ＋ 16 (23) 0157; the 2026-12-15 default (19, fifth round: R1–R4) 0157 in both settings', () => {
+    for (const [name, ov] of SETTINGS) {
       const obs = { ...scenario('764953', SPOT3), currentLeader: 'P5' };
       const p = withSeededRandom('pick', () => percivalFlowPick(tuningOf(ov, LFV4), obs))!;
       expect(p.team.map(ch).sort().join('')).not.toBe('1235');
+      expect(p.team).toContain('P2');
       expect(p.kind).toBe('smooth');
-      // 預設（位元 4 關）照舊是 1235。
-      expect(withSeededRandom('pick', () => percivalFlowPick(tuningOf(ov), obs))!.team.map(ch).sort().join('')).toBe('1235');
+      // 位元 4 關（2026-12-15 之前的預設）：1235（Edward 2026-12-15 收回）。
+      expect(withSeededRandom('pick', () => percivalFlowPick(tuningOf(ov, PRE1215), obs))!.team.map(ch).sort().join('')).toBe('1235');
+      // 位元 4 ＋ 16：拇指世界的一致性讀法把 2 讀紅（3 梅林的世界 249 多壞、3 莫甘娜的世界 23 相認）→ 不帶 2、3。
+      expect(withSeededRandom('pick', () => percivalFlowPick(tuningOf(ov, { loyalFlowView: 23 }), obs))!.team.map(ch).sort().join('')).toBe('0157');
+      // 2026-12-15 預設（位元 16，位元 4 關）＋第五輪（Edward 補充、R1–R4）：1、5、7、0（6 是梅林的世界「15 ＋ 780 選二」，平滑；PercivalSpot3Bayes.test.ts）。
+      expect(withSeededRandom('pick', () => percivalFlowPick(tuningOf(ov), obs))!.team.map(ch).sort().join(''), name).toBe('0157');
     }
   });
 });

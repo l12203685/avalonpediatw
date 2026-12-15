@@ -40,14 +40,15 @@ const rankOf = (m: Map<string, number>, c: string): number => [...m.values()].fi
 const terms = (obs: PlayerObservation): string[] => loyalFlowItems(obs, 2).map((x) => `${x.term}:${x.a}${x.b ? `/${x.b}` : ''}`);
 
 describe('loyalFlowView：開關與範圍', () => {
-  it('default on for loyal seats (3 = pick, vote; Percival bit 4 off); legacy off; parse range 0–15', () => {
-    expect(DEFAULT_AGENT_TUNING.loyalFlowView).toBe(3);
+  it('default on for loyal seats (19 = pick, vote, the 2026-12-15 reads bit 16; Percival bit 4 off); legacy off; parse range 0–31', () => {
+    // 2026-12-15（Edward Spot 3 裁定、#591）：位元 16（新讀法）預設開；以前是 3。位元 4（派西也讀忠臣視角）仍關：真人重播派西的派隊變差（PERCIVAL_CALIBRATION.md 第四輪）。
+    expect(DEFAULT_AGENT_TUNING.loyalFlowView).toBe(19);
     expect(LEGACY_AGENT_TUNING.loyalFlowView).toBe(0);
-    // 裸旗標 = 預設值（3：派西位元 4 關），不是 7。
+    // 裸旗標 = 預設值。
     expect(parseTuningFlag('loyalFlowView')).toEqual({ loyalFlowView: DEFAULT_AGENT_TUNING.loyalFlowView });
     expect(parseTuningFlag('loyalFlowView=0')).toEqual({ loyalFlowView: 0 });
-    expect(parseTuningFlag('loyalFlowView=15')).toEqual({ loyalFlowView: 15 });
-    expect(() => parseTuningFlag('loyalFlowView=16')).toThrow();
+    expect(parseTuningFlag('loyalFlowView=31')).toEqual({ loyalFlowView: 31 });
+    expect(() => parseTuningFlag('loyalFlowView=32')).toThrow();
   });
   it('off → no option, ownView keeps every round; on → ownView only round 1 unless bit 8 or ownViewRounds is set', () => {
     expect(bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 0 }).loyalFlow).toBeUndefined();
@@ -236,7 +237,8 @@ describe('loyalFlowView：審查修正（同一局、我的提議、一次提議
   });
 
   it('Medium 5 ownView 只讀第 1 局：只在開關範圍裡的座位（10 人局忠臣）；派西（沒有位元 4）照舊每局都讀', () => {
-    const def = bayesOptionsOf(DEFAULT_AGENT_TUNING);
+    // 這一條測的是「範圍外的座位照舊」：用 3（沒有位元 4、也沒有位元 16——位元 16 的派西會讀拇指世界的一致性）。
+    const def = bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 3 });
     expect(def.ownView?.maxRound).toBe(DEFAULT_AGENT_TUNING.ownViewRounds);
     expect(def.ownView?.loyalMaxRound).toBe(1);
     expect(bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 0 }).ownView?.loyalMaxRound).toBeUndefined();
@@ -244,7 +246,7 @@ describe('loyalFlowView：審查修正（同一局、我的提議、一次提議
     // 第 2 局挑隊的派西（ownViewScope 2：ownView 也讀派西）：預設（位元 4 關）和整個關掉一樣——ownView 沒有被縮成只讀第 1 局。
     const perc = { ...S3(), myRole: 'percival', knownWizards: ['P7', 'P3'] } as PlayerObservation;
     expect(loyalFlowSeatApplies(def.loyalFlow, perc)).toBe(false);
-    const on = bayesWorlds(perc, bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, ownViewScope: 2 })).wts;
+    const on = bayesWorlds(perc, bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 3, ownViewScope: 2 })).wts;
     const off = bayesWorlds({ ...perc }, bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, ownViewScope: 2, loyalFlowView: 0 })).wts;
     expect(on).toEqual(off);
     // 忠臣座位（範圍裡）：第 2 局 ownView 不讀 = 直接把 maxRound 設 1 的結果。

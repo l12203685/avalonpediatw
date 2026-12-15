@@ -46,7 +46,7 @@ import { bite96, biteLog96 } from './bite96';
 // 2026-12-10 派西校正（`flowRead1210`、`percivalMerlinInfo`）：純計算，不讀這個檔案。
 import { flowLogs1210, flowReadApplies, flowReadParts, merlinInfoApplies1210, percivalMerlinInfo1210, type FlowReadCfg } from './flowRead1210';
 // 2026-12-11 忠臣視角的資訊流（`loyalFlowView`）：純計算；隊長合理度用 `Round50.proposalReads50` 的 d。
-import { loyalFlowItems, loyalFlowLogs, loyalFlowOwnViewApplies, percivalLeaderVision, loyalFlowViewApplies, LOYAL_FLOW_VIEW, LOYAL_FLOW_TERMS, type LoyalFlowItem, type LoyalFlowStrengths, type LoyalFlowViewCfg } from './loyalFlowView';
+import { loyalFlowItems, loyalFlowLogs, loyalFlowOwnViewApplies, percivalConsistencyItems, percivalLeaderVision, loyalFlowViewApplies, percivalReadsOnlyApplies, PERCIVAL_SELF_TERMS, LOYAL_FLOW_READS_1215, LOYAL_FLOW_VIEW, LOYAL_FLOW_TERMS, type LoyalFlowItem, type LoyalFlowStrengths, type LoyalFlowViewCfg } from './loyalFlowView';
 import { proposalReads50 } from '../Round50';
 
 interface Table {
@@ -810,16 +810,18 @@ function posterior(obs: PlayerObservation, opts: Readonly<BayesOptions>): Poster
     return out;
   }
   // 2026-12-11 `loyalFlowView`：其他讀法（含 ml90）算完之後再乘忠臣視角的資訊流（關著：這一段不跑）。
-  if (opts.loyalFlow && loyalFlowViewApplies(opts.loyalFlow, obs)) {
+  // 2026-12-15：位元 16 開、位元 4 關的派西只讀拇指世界的一致性和「別人怎麼對待我」的幾項（`percivalReadsOnlyApplies`、`PERCIVAL_SELF_TERMS`；ownView 照舊）。
+  const lfFull = opts.loyalFlow !== undefined && loyalFlowViewApplies(opts.loyalFlow, obs);
+  if (opts.loyalFlow && (lfFull || percivalReadsOnlyApplies(opts.loyalFlow, obs))) {
     const cfg = opts.loyalFlow;
     // 拿掉 loyalFlow 之前先把 ownView 的 loyalMaxRound 落實（這個座位在範圍裡），下面的 ownView 才不會因為看不到 loyalFlow 而用回 maxRound。
     const ov = opts.ownView;
-    const ownView = ov && ov.loyalMaxRound !== undefined ? { sigma: ov.sigma, keep: ov.keep, scope: ov.scope, maxRound: ov.loyalMaxRound } : ov;
+    const ownView = lfFull && ov && ov.loyalMaxRound !== undefined ? { sigma: ov.sigma, keep: ov.keep, scope: ov.scope, maxRound: ov.loyalMaxRound } : ov;
     const base = posterior(obs, { ...opts, loyalFlow: undefined, ownView });
     let store = ownViewCache.get(base);
     if (!store) { store = new Map(); ownViewCache.set(base, store); }
     const st = cfg.strengths ?? LOYAL_FLOW_VIEW;
-    const key = `lfv|${cfg.phases & 3}|${cfg.maxRound}|${LOYAL_FLOW_TERMS.map((t) => st[t]).join(',')}`;
+    const key = `lfv|${cfg.phases & 23}|${cfg.maxRound}|${LOYAL_FLOW_TERMS.map((t) => st[t]).join(',')}`;
     const hit = store.get(key);
     if (hit) return hit;
     const out = loyalFlowPosterior(obs, base, cfg);
@@ -1012,8 +1014,13 @@ function loyalFlowPosterior(obs: PlayerObservation, base: Posterior, cfg: LoyalF
   // 派西：碰到姆指的訊號不讀（姆指的分法交給派西自己的讀法；這一層只讀其他人）；隊長「被反對」的訊號只在他帶了那個世界的莫甘娜時讀
   // （`percivalLeaderVision`，#591：「137 可能代表 1 看得到 2 和 6、8 或 7」——隊長跳過誰、疊誰，是他看得到的）。
   const thumbs = obs.myRole === 'percival' ? new Set(obs.knownWizards ?? []) : null;
-  const all = loyalFlowItems(obs, cfg.maxRound, d, st);
-  const items = thumbs ? percivalLeaderVision(obs, all) : all;
+  // 2026-12-15 位元 16（Edward Spot 3）：忠臣視角多讀三項外白；派西再加拇指世界的一致性讀法（`percivalConsistencyItems`）。
+  const reads1215 = (cfg.phases & LOYAL_FLOW_READS_1215) !== 0;
+  // 派西沒有位元 4：不讀整個忠臣視角，只讀「別人怎麼對待我」的那幾項（`PERCIVAL_SELF_TERMS`：派西和忠臣一樣知道自己是藍）＋拇指世界的一致性。
+  const all = thumbs && (cfg.phases & 4) === 0
+    ? loyalFlowItems(obs, cfg.maxRound, d, st, { reads1215 }).filter((x) => PERCIVAL_SELF_TERMS.includes(x.term))
+    : loyalFlowItems(obs, cfg.maxRound, d, st, { reads1215 });
+  const items = thumbs ? [...percivalLeaderVision(obs, all), ...(reads1215 ? percivalConsistencyItems(obs, cfg.maxRound) : [])] : all;
   const wts = loyalFlowReweight(base, items, st);
   return wts === null ? base : { ...base, wts };
 }
@@ -1709,8 +1716,8 @@ export function bayesOptionsOf(t0: Readonly<Partial<AgentTuning>>): BayesOptions
     // 2026-12-10 `flowRead1210`（位元 = 資訊流各項的階段：1 挑隊、2 投票）／`percivalMerlinInfo`（自己的階段：挑隊；2026-12-11 審查 #1 拆開）。
     ...((t.flowRead1210 ?? 0) > 0 || (t.percivalMerlinInfo ?? 0) > 0
       ? { flowRead: { termPhases: Math.max(0, Math.round(t.flowRead1210 ?? 0)), merlinPhases: (t.percivalMerlinInfo ?? 0) > 0 ? 1 : 0 } } : {}),
-    // 2026-12-11 `loyalFlowView`（位元：1 挑隊、2 投票、4 派西也讀；8 = ownView 照舊每局都讀；讀第 1–2 局）。
-    ...(Math.round(t.loyalFlowView ?? 0) & 3 ? { loyalFlow: { phases: Math.round(t.loyalFlowView ?? 0) & 7, maxRound: 2 } } : {}),
+    // 2026-12-11 `loyalFlowView`（位元：1 挑隊、2 投票、4 派西也讀；8 = ownView 照舊每局都讀；16 = 2026-12-15 Edward Spot 3 的讀法；讀第 1–2 局）。
+    ...(Math.round(t.loyalFlowView ?? 0) & 3 ? { loyalFlow: { phases: Math.round(t.loyalFlowView ?? 0) & 23, maxRound: 2 } } : {}),
   }, t.viewpoint53 ?? 0, t.viewpointPow53 ?? 0, t.merlinLoyalStyle === true ? merlinCoverMix77(t) : null);
 }
 
