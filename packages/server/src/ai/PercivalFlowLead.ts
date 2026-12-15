@@ -53,6 +53,7 @@ import { currentLakeHolder } from './BlueRound47';
 import { percivalNoThumbsR1Active, percivalR1ThumbException } from './PercivalThumbs';
 import { LOYAL_FLOW_READS_1215, loyalFlowViewApplies, percivalConsistencyItems, percivalReadsOnlyApplies, type LoyalFlowItem } from './belief/loyalFlowView';
 import { publicView93 } from './Round93';
+import { missionFailed } from './missionFacts';
 
 /**
  * 梅林位置的價值 θ（只在「這根姆指是梅林」的世界乘）：「派梅林＝多一個忠臣被丟在選擇外」＋梅林上隊幫刺客認人。
@@ -152,11 +153,12 @@ export interface PercivalPublicSupport {
 /**
  * C4（Edward 2026-12-15：「8 還白過 135，為什麼是 150 ＋ 7 而不是 ＋ 8，這個在忠臣視角跟解讀上很難解釋」）：
  * 隊上每個人（我以外）在公開紀錄裡支持過隊上其他人的動作。外白 = 同意那一隊的區間（〈視角與區間派票法〉§視角），派過 = 他認定的區間。
- * 出了任務而失敗的那一隊不算支持（那隊有紅，白它不是「說得通」的理由）；強制局不用投票，白球不算。
+ * 出了任務、出過失敗牌的那一隊不算支持（那隊有紅，白它不是「說得通」的理由）；強制局不用投票，白球不算。
  */
 export function percivalPublicSupport(obs: PlayerObservation, team: readonly string[]): PercivalPublicSupport[] {
   const me = obs.myPlayerId;
-  const failed = new Set((obs.questHistory ?? []).filter((q) => q.result === 'fail').map((q) => q.round));
+  // 出過失敗牌的任務（失敗，或要兩張才失敗的局出了一張）：那隊有紅，白它不算支持。
+  const failed = new Set((obs.questHistory ?? []).filter((q) => missionFailed(q) || (q.failCount ?? 0) > 0).map((q) => q.round));
   const out: PercivalPublicSupport[] = [];
   for (const x of team) {
     if (x === me) continue;
@@ -739,7 +741,8 @@ export function percivalFlowPick(
   let blockOf: (team: readonly string[]) => PercivalPublicBlock | null = () => null;
   if (pubView) {
     const pubMax = finiteAll.reduce((m, s) => Math.max(m, pubView.clean(s.team)), 0);
-    const failedMissions = (obs.questHistory ?? []).filter((q) => q.result === 'fail');
+    // 出過失敗牌的任務（失敗，或要兩張才失敗的局出了一張）：隊上至少有失敗牌數那麼多個紅。
+    const failedMissions = (obs.questHistory ?? []).filter((q) => missionFailed(q) || (q.failCount ?? 0) > 0);
     blockOf = (team) => {
       const bites: PercivalPublicBlock['bites'] = [];
       for (const q of failedMissions) {
