@@ -68,6 +68,18 @@ export const PERCIVAL_FLOW_LEAN = 3;
 export const PERCIVAL_FLOW_COMMON_GOOD = 0.3;
 /** 共同資訊：兩個世界的 P(紅) 都至少這個 → 兩個世界都認為偏壞。 */
 export const PERCIVAL_FLOW_COMMON_BAD = 0.55;
+/**
+ * 2026-12-15 Edward 通用規則 R3（「兩種推理對一個座位意見相反，而有一樣安全的隊避開他時，就避開」）：分數差在這個比例以內的隊算「一樣安全」，
+ * 這些隊裡選有爭議的座位（`PERCIVAL_FLOW_DISPUTE_*`）最少的那隊。
+ */
+export const PERCIVAL_FLOW_DISPUTE_TOL = 0.02;
+/** 有爭議的座位：有份量的格子（份量 ≥ `PERCIVAL_FLOW_CELL_MIN`）裡，至少一格 P(紅) ≥ HI、另一格 ≤ LO。 */
+export const PERCIVAL_FLOW_DISPUTE_HI = 0.5;
+export const PERCIVAL_FLOW_DISPUTE_LO = 0.2;
+/** 格子（世界 × 子假設）份量的下限：比這小的格子不拿來判斷爭議、不寫進白話。 */
+export const PERCIVAL_FLOW_CELL_MIN = 0.1;
+/** 一個世界裡兩種讀法同時成立的份量在這以下 = 紅方人數只容得下一種（說明用）。 */
+export const PERCIVAL_FLOW_EXCLUSIVE = 0.05;
 /** 被別的偏藍隊長派過的人（每人）。 */
 export const PERCIVAL_FLOW_VOUCH = 1.05;
 /** 持湖者在隊上。 */
@@ -221,6 +233,53 @@ export interface PercivalFlowPick {
   reads: LoyalFlowItem[];
   /** 只看一個世界時最乾淨的隊（[A 是梅林的世界, B 是梅林的世界]；不乘 θ、不偏信；說明用：Edward「3 梅林 → 1350」「3 莫甘娜 → ……」）。 */
   bestIn: [PercivalScored | null, PercivalScored | null];
+  /**
+   * 2026-12-15 Edward 通用規則 R1、R2：每個世界 × 那個世界裡的子假設（同一個動作的兩種讀法，紅方人數只容得下一種時分開放，不平均成一個讀法）。
+   * 每一格有自己的紅（`red`）、自己最乾淨的隊（`best`）、子假設裡另一群人由好到壞的順序（`ranking`）。只有兩個世界都還在、不是只看開不開藍時才有。
+   */
+  cells: PercivalCell[];
+  /** R3：有爭議的座位（不同格子對他意見相反；不含自己、姆指）。 */
+  disputed: string[];
+  /** R3：分數差在 `PERCIVAL_FLOW_DISPUTE_TOL` 內、因為避開有爭議的座位才選的隊（沒有 = null）：原本分數最高的那隊。 */
+  avoidedFor: PercivalScored | null;
+}
+
+/** 世界 × 子假設的一格（`PercivalFlowPick.cells`）。 */
+export interface PercivalCell {
+  /** 0 = thumbs[0] 是梅林的世界。 */
+  world: 0 | 1;
+  /** 'main'：讀法的第一種解釋成立（`group` 至少 `atLeast` 紅）；'alt'：只有第二種成立（`orGroup` 有紅）；'all'：這個世界不分子假設。 */
+  kind: 'main' | 'alt' | 'all';
+  /** 分子假設的那條讀法（'all' = null）。 */
+  read: LoyalFlowItem | null;
+  /** 這一格在兩個世界合起來的份量（世界的權重 × 世界內的比例；兩種都不成立的剩下那一份不算格子）。 */
+  share: number;
+  /** 這一格裡每個座位的 P(紅)。 */
+  red: Map<string, number>;
+  /** 只看這一格最乾淨的隊（不乘 θ、不偏信）。 */
+  best: PercivalScored | null;
+  /** 'alt' 格：第一種讀法的那群人（例如 2、4、9）照這一格的 P(紅) 由好到壞；其他 = 空。 */
+  ranking: string[];
+  /** 這個世界兩種讀法在紅方人數上互斥（同時成立的份量 ≤ `PERCIVAL_FLOW_EXCLUSIVE`）。 */
+  exclusive: boolean;
+}
+
+/**
+ * R3（Edward 2026-12-15 通用規則）：「兩種推理對一個座位意見相反，而有一樣安全的隊避開他時，就避開」。
+ * 分數在 chosen 的 `PERCIVAL_FLOW_DISPUTE_TOL` 以內、挑隊路線相同（從交集挑的只和交集比）的隊裡，選有爭議的座位最少的那隊；
+ * 沒有更少的就回傳 chosen 本身。同樣少照 `better` 的順序。
+ */
+export function percivalAvoidDisputed<T extends Pick<PercivalScored, 'team' | 'kind' | 'score' | 'fromCommon'>>(
+  chosen: T,
+  pool: readonly T[],
+  disputed: readonly string[],
+  better: (a: T, b: T) => boolean,
+): T {
+  if (disputed.length === 0 || !(chosen.score > 0)) return chosen;
+  const nDis = (s: T): number => s.team.filter((id) => disputed.includes(id)).length;
+  const near = pool.filter((s) => s.fromCommon === chosen.fromCommon && s.score >= chosen.score * (1 - PERCIVAL_FLOW_DISPUTE_TOL));
+  const alt = near.reduce((m, s) => (nDis(s) < nDis(m) || (nDis(s) === nDis(m) && nDis(s) < nDis(chosen) && better(s, m)) ? s : m), chosen);
+  return nDis(alt) < nDis(chosen) ? alt : chosen;
 }
 
 /** 同分的順序：隊伍＋局面的雜湊（FNV-1a；不照座位序，也不用亂數——解釋重播和實際決定一定一樣）。 */
@@ -516,13 +575,64 @@ export function percivalFlowPick(
     const common = bestCommon;
     chosen = finite.some((s) => s.kind !== 'smooth' && better(s, common)) ? top : common;
   }
+  // 2026-12-15 拇指世界的一致性讀法（位元 16）：說明用，也決定子假設的格子。
+  const lf = bayesOptionsOf(tuning).loyalFlow;
+  const on1215 = !!lf && (lf.phases & LOYAL_FLOW_READS_1215) !== 0 && (loyalFlowViewApplies(lf, obs) || percivalReadsOnlyApplies(lf, obs));
+  const reads = on1215 ? percivalConsistencyItems(obs, lf!.maxRound) : [];
+  // R1、R2（Edward 2026-12-15 補充）：每個世界 × 子假設各一格，各自的紅、各自最乾淨的隊；不平均成一個讀法。
+  // 和 2026-12-15 的讀法一起放在位元 16 裡（關著時沒有格子、也不避開有爭議的座位：和之前一樣）。
+  const cells: PercivalCell[] = [];
+  const both2 = alive[0] && alive[1];
+  if (on1215 && both2 && !onlyWin) {
+    const maskOf = (ids: readonly string[]): number => ids.reduce((m, id) => m | post.bitOf(id), 0);
+    const popc = (x: number): number => { let c = 0; for (let y = x; y; y &= y - 1) c++; return c; };
+    const teamMasks = finite.map((s) => maskOf(s.team));
+    for (const k of [0, 1] as const) {
+      const X = k === 0 ? A : B;
+      const split = reads.find((x) => x.term === 'merlinReturn' && (x.offIfRed ?? []).includes(X) && (x.orGroup ?? []).length > 0) ?? null;
+      const g = split ? maskOf(split.group ?? []) : 0;
+      const og = split ? maskOf(split.orGroup ?? []) : 0;
+      const isMain = (w: number): boolean => popc(w & g) >= (split?.atLeast ?? 0);
+      const isAlt = (w: number): boolean => popc(w & og) >= (split?.orAtLeast ?? 1);
+      let both = 0;
+      if (split) post.worlds.forEach((w, i) => { if (cls[i] === k && isMain(w) && isAlt(w)) both += post.wts[i]; });
+      const exclusive = !!split && both / mass[k] <= PERCIVAL_FLOW_EXCLUSIVE;
+      const defs: [PercivalCell['kind'], (w: number) => boolean][] = split
+        ? [['main', isMain], ['alt', (w) => isAlt(w) && !isMain(w)]]
+        : [['all', () => true]];
+      for (const [kind, f] of defs) {
+        const idx: number[] = [];
+        let m = 0;
+        post.worlds.forEach((w, i) => { if (cls[i] === k && f(w)) { idx.push(i); m += post.wts[i]; } });
+        if (!(m > 0)) continue;
+        const red = new Map(ids.map((id) => { const b = post.bitOf(id); let r = 0; for (const i of idx) if ((post.worlds[i] & b) !== 0) r += post.wts[i]; return [id, r / m] as const; }));
+        let best: PercivalScored | null = null;
+        let bestC = -1;
+        finite.forEach((s, t) => {
+          let c = 0;
+          for (const i of idx) { if (popc(post.worlds[i] & teamMasks[t]) < need) c += post.wts[i]; }
+          c /= m;
+          if (!best || c > bestC || (c === bestC && better({ ...s, score: c }, { ...best, score: bestC }))) { best = s; bestC = c; }
+        });
+        const ranking = kind === 'alt' && split ? [...(split.group ?? [])].sort((x, y) => red.get(x)! - red.get(y)! || ids.indexOf(x) - ids.indexOf(y)) : [];
+        cells.push({ world: k, kind, read: split, share: weight[k] * (m / mass[k]), red, best, ranking, exclusive });
+      }
+    }
+  }
+  // R3（Edward 2026-12-15 通用規則）：不同格子對一個座位意見相反（一格偏紅、另一格偏好）= 有爭議；分數差在 `PERCIVAL_FLOW_DISPUTE_TOL` 內的隊算一樣安全，
+  // 選有爭議的座位最少的那隊（同樣多就照原本的順序）。挑隊的路線不變（從交集挑的只和交集比）。
+  const heavy = cells.filter((c) => c.share >= PERCIVAL_FLOW_CELL_MIN);
+  const disputed = heavy.length >= 2
+    ? ids.filter((id) => id !== me && id !== A && id !== B && Math.max(...heavy.map((c) => c.red.get(id)!)) >= PERCIVAL_FLOW_DISPUTE_HI && Math.min(...heavy.map((c) => c.red.get(id)!)) <= PERCIVAL_FLOW_DISPUTE_LO)
+    : [];
+  let avoidedFor: PercivalScored | null = null;
+  const avoid = percivalAvoidDisputed(chosen, finite, disputed, better);
+  if (avoid !== chosen) { avoidedFor = chosen; chosen = avoid; }
   const rbrTop = rbrScored.filter((s) => Number.isFinite(s.score)).reduce<PercivalScored | null>((m, s) => (!m || better(s, m) ? s : m), null);
   // 只看一個世界時最乾淨的隊（說明用）：乾淨的實際值（不量化），同值照 better 的順序。
   const bestInWorld = (k: 0 | 1): PercivalScored | null => (alive[k]
     ? finite.reduce<PercivalScored | null>((m, x) => (!m || x.clean[k] > m.clean[k] || (x.clean[k] === m.clean[k] && better({ ...x, score: x.clean[k] }, { ...m, score: m.clean[k] })) ? x : m), null)
     : null);
-  const lf = bayesOptionsOf(tuning).loyalFlow;
-  const reads = lf && (lf.phases & LOYAL_FLOW_READS_1215) !== 0 && (loyalFlowViewApplies(lf, obs) || percivalReadsOnlyApplies(lf, obs)) ? percivalConsistencyItems(obs, lf.maxRound) : [];
   return {
     team: chosen.team,
     score: chosen.score,
@@ -542,6 +652,9 @@ export function percivalFlowPick(
     scoreOf: (team) => (legal(team) ? evaluate(team) : null),
     reads,
     bestIn: [bestInWorld(0), bestInWorld(1)],
+    cells,
+    disputed,
+    avoidedFor,
   };
 }
 
@@ -770,9 +883,36 @@ export function percivalFlowPlain(obs: PlayerObservation, p: PercivalFlowPick): 
   // 2026-12-15（Edward Spot 3「要從目前為止所有線索跟證據來做貝式推論」）：每個世界各自怎麼讀（拇指的派法放回那個世界檢查一致性），
   // 只看一個世界時最乾淨的隊；最後才是兩個世界合起來挑的隊。不寫機率（覆盤的寫法）。
   const readsTxt = single || w.onlyWin ? '' : p.reads.map((x) => x.plain ?? '').filter((x) => x.length > 0).join('；');
+  const cleanest = needTwo ? '最穩的' : '最乾淨的';
+  // R1、R2（Edward 2026-12-15 補充）：一個世界裡同一個動作有兩種讀法時，兩種各自寫最乾淨的隊（不平均成一個讀法），再寫合起來最乾淨的隊。
+  const cellTxt2 = (k: 0 | 1): string => {
+    const cs = p.cells.filter((c) => c.world === k && c.kind !== 'all' && c.best && c.share >= PERCIVAL_FLOW_CELL_MIN);
+    if (cs.length < 2) return '';
+    const r = cs[0].read!;
+    const g = r.group ?? [];
+    const og = r.orGroup ?? [];
+    const k2 = r.atLeast ?? 1;
+    const one = (c: PercivalCell): string => {
+      if (c.kind === 'main') return `${seatsText(obs, g)}${k2 >= 2 ? '多壞' : '有壞人'}時，${cleanest}是${seatsText(obs, c.best!.team)}`;
+      const rank = c.ranking.length >= 2 ? `（${seatsText(obs, g)}裡由好到壞是${c.ranking.map((id) => seatText(obs, id).replace('家', '')).join('、')}家）` : '';
+      return `${seatsText(obs, og)}${og.length > 1 ? '裡有壞人' : '是壞人'}（${seatsText(obs, g)}${k2 >= 2 ? '最多一壞' : '都是好人'}）時，${cleanest}是${seatsText(obs, c.best!.team)}${rank}`;
+    };
+    return `${cs[0].exclusive ? '紅方人數只容得下其中一種讀法——' : ''}${cs.map(one).join('；')}`;
+  };
   const perWorld = single || w.onlyWin || p.reads.length === 0
     ? ''
-    : [0, 1].map((k) => { const b = p.bestIn[k as 0 | 1]; return b ? `只看${seatText(obs, w.thumbs[k as 0 | 1])}是梅林的世界，${needTwo ? '最穩的' : '最乾淨的'}是${seatsText(obs, b.team)}` : ''; }).filter((x) => x.length > 0).join('；');
-  const plainTxt = `${head}${cellTxt ? `${cellTxt}。` : ''}${readsTxt ? `${readsTxt}。` : ''}${common}。${perWorld ? `${perWorld}。` : ''}${leanTxt ? `${leanTxt}。` : ''}${rbrTxt ? `${rbrTxt}。` : ''}${pick}。`;
+    : [0, 1].map((k) => {
+      const b = p.bestIn[k as 0 | 1];
+      if (!b) return '';
+      const sub = cellTxt2(k as 0 | 1);
+      return sub
+        ? `只看${seatText(obs, w.thumbs[k as 0 | 1])}是梅林的世界：${sub}；兩種合起來${cleanest}是${seatsText(obs, b.team)}`
+        : `只看${seatText(obs, w.thumbs[k as 0 | 1])}是梅林的世界，${cleanest}是${seatsText(obs, b.team)}`;
+    }).filter((x) => x.length > 0).join('；');
+  // R3：一樣安全的隊裡，避開不同情況對他意見相反的座位。
+  const avoidTxt = p.avoidedFor
+    ? `${seatsText(obs, p.avoidedFor.team)}和這隊差不多安全，但${seatsText(obs, p.avoidedFor.team.filter((id) => p.disputed.includes(id) && !p.team.includes(id)))}在不同的情況裡一下偏好、一下偏壞，所以選避開他的這隊`
+    : '';
+  const plainTxt = `${head}${cellTxt ? `${cellTxt}。` : ''}${readsTxt ? `${readsTxt}。` : ''}${common}。${perWorld ? `${perWorld}。` : ''}${leanTxt ? `${leanTxt}。` : ''}${rbrTxt ? `${rbrTxt}。` : ''}${pick}${avoidTxt ? `；${avoidTxt}` : ''}。`;
   return { rule, plain: plainTxt };
 }

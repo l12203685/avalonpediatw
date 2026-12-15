@@ -90,6 +90,14 @@ export const LOYAL_FLOW_LOGIC: LoyalFlowStrengths = {
  */
 export const LOYAL_FLOW_READS_1215 = 16;
 
+/**
+ * 位元 16 開、位元 4 關時派西也讀的忠臣視角讀法：只讀「別人怎麼對待我」——派西和忠臣一樣只知道自己是藍，這幾項只靠這一點，
+ * 不靠「誰反對誰」（那類讀法碰到拇指要分世界，位元 4 量起來讓派西的派隊變差）。
+ * hostile、leaderOff（外灑洗我）＋ 2026-12-15 的三項外白（whiteRegion、suddenWhite、tailGrab）。Edward Spot 3 的派西視角也照忠臣視角這幾條讀
+ * （「4 家外灑洗 5（我）……19 突然也跟著開外白」「249 特別是 4 本來就不會派」）。
+ */
+export const PERCIVAL_SELF_TERMS: readonly LoyalFlowTerm[] = ['hostile', 'leaderOff', 'quick', 'whiteRegion', 'suddenWhite', 'tailGrab'];
+
 /** 現在用的強度：= `LOYAL_FLOW_LOGIC`（Edward 的邏輯值，沒有為了過題目再調；Spot 2、Spot 3 過；第 53 回合 Q1 照 2026-12-13 的準則（3 對 0 不考、改考派隊）也過：`docs/ai/LOYAL_VIEW.md` §11、§12）。 */
 export const LOYAL_FLOW_VIEW: LoyalFlowStrengths = { ...LOYAL_FLOW_LOGIC };
 
@@ -162,8 +170,8 @@ export function loyalFlowViewApplies(cfg: LoyalFlowViewCfg | undefined, obs: Pla
 }
 
 /**
- * 2026-12-15：位元 16 開、位元 4 關時，派西不讀忠臣視角（真人重播：位元 4 讓派西的派隊變差，見 `PERCIVAL_CALIBRATION.md`〈2026-12-15 第四輪〉），
- * 只讀自己兩個拇指世界的一致性（`percivalConsistencyItems`）。條件和 `loyalFlowViewApplies` 相同（10 人局藍方、挑隊／投票照位元 1／2），只是角色是派西。
+ * 2026-12-15：位元 16 開、位元 4 關時，派西不讀整個忠臣視角（真人重播：位元 4 讓派西的派隊變差，見 `PERCIVAL_CALIBRATION.md`〈2026-12-15 第四輪〉），
+ * 只讀自己兩個拇指世界的一致性（`percivalConsistencyItems`）和「別人怎麼對待我」的那幾項（`PERCIVAL_SELF_TERMS`，第五輪）。條件和 `loyalFlowViewApplies` 相同（10 人局藍方、挑隊／投票照位元 1／2），只是角色是派西。
  * ownView 不受影響（派西不在 `loyalFlowSeatApplies` 的範圍裡）。
  */
 export function percivalReadsOnlyApplies(cfg: LoyalFlowViewCfg | undefined, obs: PlayerObservation): boolean {
@@ -188,6 +196,14 @@ export interface LoyalFlowItem {
   group?: readonly string[];
   /** 'atLeast' 的門檻。 */
   atLeast?: number;
+  /**
+   * 'atLeast' 的另一種讀法（2026-12-15 Edward 補充、通用規則 R2）：同一個動作的兩種解釋——`group` 至少 `atLeast` 個紅，或 `orGroup` 至少 `orAtLeast` 個紅——
+   * 任一個成立就加。兩種讀法在紅方人數上互斥時是兩個子假設（各自的紅、各自最好的隊），不平均成一個讀法（`PercivalFlowLead` 的 `cells`）。
+   */
+  orGroup?: readonly string[];
+  orAtLeast?: number;
+  /** 'atLeast' 另外要求這些座位是藍（例如「A 派錯的只可能是 Y」= Y 紅、A 是派錯的好人）。 */
+  blue?: readonly string[];
   w: number;
   /** 說明（座位、哪一次提議）。 */
   why: string;
@@ -207,6 +223,7 @@ export interface LoyalFlowItem {
 const outsideWhites = (v: VoteRecord): string[] =>
   Object.entries(v.votes ?? {}).filter(([id, yes]) => yes && id !== v.leader && !v.team.includes(id)).map(([id]) => id);
 const tag = (v: VoteRecord): string => `${v.round}-${v.attempt}`;
+const popc = (x: number): number => { let c = 0; for (let y = x; y; y &= y - 1) c++; return c; };
 
 /** 讀進來的提議：第 1–maxRound 局、非強制。 */
 export function loyalFlowRecords(obs: PlayerObservation, maxRound: number): VoteRecord[] {
@@ -660,6 +677,7 @@ export function loyalFlowLogs(
     .map((x) => ({
       k: strengths[x.term] * x.w, a: bitOf(x.a), b: x.b !== undefined ? bitOf(x.b) : 0, mode: x.mode, off: (x.offIfRed ?? []).reduce((m, id) => m | bitOf(id), 0),
       g: (x.group ?? []).reduce((m, id) => m | bitOf(id), 0), n: x.atLeast ?? 0,
+      og: (x.orGroup ?? []).reduce((m, id) => m | bitOf(id), 0), on: x.orAtLeast ?? 0, blue: (x.blue ?? []).reduce((m, id) => m | bitOf(id), 0),
     }))
     .filter((x) => x.k !== 0 && Number.isFinite(x.k) && (x.mode === 'atLeast' ? x.g !== 0 && x.n > 0 : x.a !== 0));
   if (live.length === 0) return null;
@@ -669,10 +687,8 @@ export function loyalFlowLogs(
     for (const x of live) {
       if ((w & x.off) !== 0) continue;
       if (x.mode === 'atLeast') {
-        let y = w & x.g;
-        let c = 0;
-        while (y) { y &= y - 1; c++; }
-        if (c >= x.n) lp += x.k;
+        if ((w & x.blue) !== 0) continue;
+        if (popc(w & x.g) >= x.n || (x.og !== 0 && x.on > 0 && popc(w & x.og) >= x.on)) lp += x.k;
         continue;
       }
       const ra = (w & x.a) !== 0;
@@ -776,13 +792,17 @@ function whiteReads1215(
  *
  * - merlinReturn（X 是梅林的世界：另一根拇指 M 是紅、X 看得到）：X 當隊長，回去帶 A 本人（A 的隊帶了 M = A 派錯了一個 X 看得到的紅），
  *   卻一個都不帶同一局另一隊 B（沒有 M）的人 → B 的隊多壞（至少兩個紅；B 的隊扣掉 X、我只剩兩個人時至少一個）。
- *   只看隊長 A 本人（A 外灑、自己不在隊上也算）：只是坐在 A 的隊上的人沒有「派錯」（審查 #606）。
+ *   只看隊長 A 本人（A 外灑、自己不在隊上也算）：只是坐在 A 的隊上的人沒有「派錯」（審查 #606）。B 要在 A 之後、X 之前（#607）。
  *   Edward：「因為梅林是 126 0+、249，之後派 135，所以幾乎代表 249 有壞而且是多壞，不然 3 不會寧願選派錯 6 的 1 而不選 249 裡面的人（邏輯一致性）」。
  *   〈派西維爾〉§派西維爾的玩法「讀懂梅林派票的意涵：梅林會鞏固派對的區間」；〈思考原理〉§一致性。
+ *   另一種讀法（Edward 同一天補充：「派 135 到底資訊是 249 多壞跟 0 壞，只有其中一個能成立」；通用規則 R2）：X 回到 A 的區間（A 的隊＋外白同意 A 的人）只帶 A 本人，
+ *   區間裡 X 沒帶的人（`orGroup`，扣掉 M、我、B 隊的人）有紅，也解釋得了「寧願帶 A」。任一個成立就加（`orGroup`），不平均成一個讀法；
+ *   紅方人數只容得下一種時，挑隊的說明把兩種分成兩個子假設（`PercivalFlowLead` 的 `cells`）。
  * - morganaReturn（X 是莫甘娜的世界：M 是梅林、藍）：X 當隊長，帶回 A 本人（A 的隊帶了 M），卻不帶 A 的隊上其他人 Y——
  *   「回去派 A 而不派 Y，通常是因為 A 派錯了」；M 是梅林（藍），A 派錯的只可能是 Y → Y 裡至少一個紅（X 閃隊友 = 相認）。
- *   A 的隊也帶了 X 時不讀（那個世界 A 已經派錯了 X 自己，不能推到 Y；審查 #606）。要真的是「回去」：同一局另有一隊被 X 整隊跳過，
+ *   A 的隊也帶了 X 時不讀（那個世界 A 已經派錯了 X 自己，不能推到 Y；審查 #606）。要真的是「回去」：同一局、A 之後 X 之前另有一隊被 X 整隊跳過（#607），
  *   而且 X 只帶回 A 本人、沒有沿用 A 隊上其他人（緊接著的延伸、抄隊不讀；審查 #606 第 2 輪）。
+ *   「A 派錯」= A 是派錯了 Y 的好人：Y 有紅「而且」A 藍才加（`blue`；Edward 補充：「2 應該跟 3 相認，這時 1 應該偏好」）。
  *   Edward：「3 會願意回去派 1 而不派 2，通常是因為 1 派錯 26，但 6 已知是梅林，所以 1 派錯的只有可能是 2 = 23 相認」。
  *   〈視角與區間派票法〉§邏輯互斥的區間（相認壞的視角是「沒帶隊友」＝「閃隊友」）。
  * 只讀第 1–maxRound 局、非強制的提議，A、B 和 X 同一局、在 X 之前（中間出過任務就照任務結果讀）；X 的隊帶了 M 的提議不讀（X 是梅林的世界不會這樣派）。
@@ -807,16 +827,28 @@ export function percivalConsistencyItems(obs: PlayerObservation, maxRound: numbe
       for (const va of withM) {
         // 帶回的是派錯了 M 的隊長本人（Edward「寧願選派錯 6 的 1」）。
         if (!vx.team.includes(va.leader)) continue;
-        for (const vb of earlier) {
-          if (vb === va || seenB.has(vb) || vb.leader === M || vb.team.includes(M)) continue;
+        // 「回去」：被跳過的另一隊 B 要在 A 之後、X 之前（緊接著的延伸不算回去；#607，#606 第 3 輪審查）。
+        for (const vb of earlier.slice(earlier.indexOf(va) + 1)) {
+          if (seenB.has(vb) || vb.leader === M || vb.team.includes(M)) continue;
           const group = vb.team.filter((id) => id !== X && id !== me);
           if (group.length < 2 || group.some((id) => vx.team.includes(id))) continue;
           seenB.add(vb);
           const k = Math.min(2, group.length - 1);
+          // 另一種讀法（2026-12-15 Edward 補充：「派 135 到底資訊是 249 多壞跟 0 壞，只有其中一個能成立」）：X 回到 A 的區間只帶 A 本人，
+          // A 的區間裡 X 沒帶的人（A 隊上的、外白同意 A 的；扣掉 M、我、B 隊的人）有紅。兩種讀法都解釋「寧願帶 A」，任一個成立就加；
+          // 紅方人數只容得下一種時是兩個子假設（`PercivalFlowLead` 的 `cells`）。〈視角與區間派票法〉§視角「外白 = 同意那一隊的區間」。
+          const region = [...new Set([...va.team, ...outsideWhites(va)])];
+          const alt = region.filter((id) => id !== X && id !== M && id !== me && id !== va.leader && !vx.team.includes(id) && !group.includes(id));
+          const onA = alt.filter((id) => va.team.includes(id));
+          const whA = alt.filter((id) => !va.team.includes(id));
+          const altTxt = [onA.length > 0 ? `${S([va.leader])}隊上的${S(onA)}` : '', whA.length > 0 ? `外白同意${S([va.leader])}的${S(whA)}` : ''].filter((x) => x).join('、');
           out.push({
             term: 'merlinReturn', a: group[0], mode: 'atLeast', group, atLeast: k, w: 1, offIfRed: [X], round: vx.round,
-            why: `${tag(vx)} ${X} 是梅林的世界：${X} 回去帶派錯了 ${M} 的 ${va.leader}，卻不帶 ${vb.leader} 的隊 → ${group.join(',')} 至少 ${k} 個紅`,
-            plain: `如果${S([X])}是梅林：${S([X])}寧願回去帶派到${S([M])}的${S([va.leader])}，也不帶${S([vb.leader])}那隊的${S(group)}，代表${S(group)}${k >= 2 ? '多壞（至少兩壞）' : '至少一壞'}`,
+            ...(alt.length > 0 ? { orGroup: alt, orAtLeast: 1 } : {}),
+            why: `${tag(vx)} ${X} 是梅林的世界：${X} 回去帶派錯了 ${M} 的 ${va.leader}，卻不帶 ${vb.leader} 的隊 → ${group.join(',')} 至少 ${k} 個紅${alt.length > 0 ? `，或 ${alt.join(',')} 有紅` : ''}`,
+            plain: alt.length > 0
+              ? `如果${S([X])}是梅林：${S([X])}寧願回去帶派到${S([M])}的${S([va.leader])}，也不帶${S([vb.leader])}那隊的${S(group)}和${altTxt}，代表${S(group)}${k >= 2 ? '多壞（至少兩壞）' : '至少一壞'}，或${S(alt)}${alt.length > 1 ? '裡有壞人' : '是壞人'}`
+              : `如果${S([X])}是梅林：${S([X])}寧願回去帶派到${S([M])}的${S([va.leader])}，也不帶${S([vb.leader])}那隊的${S(group)}，代表${S(group)}${k >= 2 ? '多壞（至少兩壞）' : '至少一壞'}`,
           });
         }
       }
@@ -824,16 +856,18 @@ export function percivalConsistencyItems(obs: PlayerObservation, maxRound: numbe
       // 而且 X 只帶回 A 本人、沒有沿用 A 隊上的其他人（不然是延伸／抄隊，不是「回去派 A」）。
       for (const va of withM) {
         if (!vx.team.includes(va.leader) || va.team.includes(X)) continue;
-        if (!earlier.some((vb) => vb !== va && vb.team.filter((id) => id !== X && id !== me).length > 0 && !vb.team.some((id) => id !== X && id !== me && vx.team.includes(id)))) continue;
+        // 被跳過的另一隊 B 要在 A 之後、X 之前（#607）。
+        if (!earlier.slice(earlier.indexOf(va) + 1).some((vb) => vb.team.filter((id) => id !== X && id !== me).length > 0 && !vb.team.some((id) => id !== X && id !== me && vx.team.includes(id)))) continue;
         if (va.team.some((id) => id !== va.leader && id !== X && id !== me && vx.team.includes(id))) continue;
         const group = va.team.filter((id) => id !== va.leader && id !== X && id !== M && id !== me && !vx.team.includes(id));
         if (group.length === 0) continue;
+        // 「A 派錯」：A 是派錯了 Y 的好人（Edward 2026-12-15 補充：「2 應該跟 3 相認，這時 1 應該偏好」）→ Y 有紅而且 A 藍。
         out.push({
-          term: 'morganaReturn', a: group[0], mode: 'atLeast', group, atLeast: 1, w: 1, offIfRed: [M], round: vx.round,
-          why: `${tag(vx)} ${X} 是莫甘娜的世界：${X} 帶回 ${va.leader}、不帶 ${group.join(',')}（${M} 是梅林）→ ${group.join(',')} 有紅（相認）`,
+          term: 'morganaReturn', a: group[0], mode: 'atLeast', group, atLeast: 1, blue: [va.leader], w: 1, offIfRed: [M], round: vx.round,
+          why: `${tag(vx)} ${X} 是莫甘娜的世界：${X} 帶回 ${va.leader}、不帶 ${group.join(',')}（${M} 是梅林）→ ${group.join(',')} 有紅（相認），${va.leader} 是派錯的好人`,
           plain: group.length === 1
-            ? `如果${S([X])}是莫甘娜（${S([M])}是梅林）：${S([X])}回去帶${S([va.leader])}卻不帶${S(group)}，${S([va.leader])}派錯的只可能是${S(group)}，所以${S([X])}和${S(group)}相認`
-            : `如果${S([X])}是莫甘娜（${S([M])}是梅林）：${S([X])}回去帶${S([va.leader])}卻不帶${S(group)}，${S([va.leader])}派錯的只可能在${S(group)}裡，那裡有和${S([X])}相認的紅方`,
+            ? `如果${S([X])}是莫甘娜（${S([M])}是梅林）：${S([X])}回去帶${S([va.leader])}卻不帶${S(group)}，${S([va.leader])}派錯的只可能是${S(group)}，所以${S([X])}和${S(group)}相認、${S([va.leader])}偏好`
+            : `如果${S([X])}是莫甘娜（${S([M])}是梅林）：${S([X])}回去帶${S([va.leader])}卻不帶${S(group)}，${S([va.leader])}派錯的只可能在${S(group)}裡，那裡有和${S([X])}相認的紅方、${S([va.leader])}偏好`,
         });
       }
     });

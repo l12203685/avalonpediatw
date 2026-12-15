@@ -46,7 +46,7 @@ import { bite96, biteLog96 } from './bite96';
 // 2026-12-10 派西校正（`flowRead1210`、`percivalMerlinInfo`）：純計算，不讀這個檔案。
 import { flowLogs1210, flowReadApplies, flowReadParts, merlinInfoApplies1210, percivalMerlinInfo1210, type FlowReadCfg } from './flowRead1210';
 // 2026-12-11 忠臣視角的資訊流（`loyalFlowView`）：純計算；隊長合理度用 `Round50.proposalReads50` 的 d。
-import { loyalFlowItems, loyalFlowLogs, loyalFlowOwnViewApplies, percivalConsistencyItems, percivalLeaderVision, loyalFlowViewApplies, percivalReadsOnlyApplies, LOYAL_FLOW_READS_1215, LOYAL_FLOW_VIEW, LOYAL_FLOW_TERMS, type LoyalFlowItem, type LoyalFlowStrengths, type LoyalFlowViewCfg } from './loyalFlowView';
+import { loyalFlowItems, loyalFlowLogs, loyalFlowOwnViewApplies, percivalConsistencyItems, percivalLeaderVision, loyalFlowViewApplies, percivalReadsOnlyApplies, PERCIVAL_SELF_TERMS, LOYAL_FLOW_READS_1215, LOYAL_FLOW_VIEW, LOYAL_FLOW_TERMS, type LoyalFlowItem, type LoyalFlowStrengths, type LoyalFlowViewCfg } from './loyalFlowView';
 import { proposalReads50 } from '../Round50';
 
 interface Table {
@@ -1016,8 +1016,10 @@ function loyalFlowPosterior(obs: PlayerObservation, base: Posterior, cfg: LoyalF
   const thumbs = obs.myRole === 'percival' ? new Set(obs.knownWizards ?? []) : null;
   // 2026-12-15 位元 16（Edward Spot 3）：忠臣視角多讀三項外白；派西再加拇指世界的一致性讀法（`percivalConsistencyItems`）。
   const reads1215 = (cfg.phases & LOYAL_FLOW_READS_1215) !== 0;
-  // 派西沒有位元 4：不讀忠臣視角，只讀拇指世界的一致性。
-  const all = thumbs && (cfg.phases & 4) === 0 ? [] : loyalFlowItems(obs, cfg.maxRound, d, st, { reads1215 });
+  // 派西沒有位元 4：不讀整個忠臣視角，只讀「別人怎麼對待我」的那幾項（`PERCIVAL_SELF_TERMS`：派西和忠臣一樣知道自己是藍）＋拇指世界的一致性。
+  const all = thumbs && (cfg.phases & 4) === 0
+    ? loyalFlowItems(obs, cfg.maxRound, d, st, { reads1215 }).filter((x) => PERCIVAL_SELF_TERMS.includes(x.term))
+    : loyalFlowItems(obs, cfg.maxRound, d, st, { reads1215 });
   const items = thumbs ? [...percivalLeaderVision(obs, all), ...(reads1215 ? percivalConsistencyItems(obs, cfg.maxRound) : [])] : all;
   const wts = loyalFlowReweight(base, items, st);
   return wts === null ? base : { ...base, wts };
