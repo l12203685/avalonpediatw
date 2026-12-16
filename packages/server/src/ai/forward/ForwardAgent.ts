@@ -117,6 +117,7 @@ import { merlinKnownReds, merlinLoyalStyleTeam, merlinPublicPipelineOn, merlinNo
 import { merlinCover77Now, merlinCover77TeamOk, round77Stats } from '../Round77';
 import { loyalFree80Applies, loyalFree80Team } from '../Round80';
 import { MERLIN_LV_TRACE, merlinLoyalViewApplies, merlinLoyalViewPick, type MerlinLoyalViewPick } from '../MerlinLoyalView';
+import { MERLIN_BASE_TRACE, merlinLoyalBaseApplies, merlinLoyalBasePick, merlinSeatLoyalObs, type MerlinBasePick } from '../MerlinLoyalBase';
 import { tierCover82Applies, tierCover82Team } from '../Round82';
 import { gatedThumb83Applies, gatedThumb83Team } from '../Round83';
 import { failTest85Applies, failTest85Team, r1Split85Applies, r1Split85Team } from '../Round85';
@@ -840,6 +841,8 @@ export class ForwardAgent implements AvalonAgent {
   preIronAction: AgentAction | null = null;
   /** 2026-12-16 `merlinLoyalView`: the last Merlin loyal-view pick of this agent (explanations read it; null = the step did not run). */
   merlinLoyalViewLast: MerlinLoyalViewPick | null = null;
+  /** 2026-12-16 `merlinLoyalBase`: the last Merlin loyal-view-foundation pick of this agent (explanations read it; null = the step did not run). */
+  merlinLoyalBaseLast: MerlinBasePick | null = null;
 
   decide(obs: PlayerObservation): ForwardDecision {
     if (obs.seatTeam === undefined) obs = withSeatTeam(obs);
@@ -932,6 +935,8 @@ export class ForwardAgent implements AvalonAgent {
   private decide0(obs: PlayerObservation): ForwardDecision {
     // Round 39: the deciding seat's own camp travels with every view built from this observation (`seatTeam`; set by HeuristicAgent.act too).
     if (obs.seatTeam === undefined) obs = withSeatTeam(obs);
+    // `merlinLoyalBase`: each Merlin team decision starts without the previous one's pick (the post-steps read this decision's).
+    if (obs.myRole === 'merlin' && obs.gamePhase === 'team_select') this.merlinLoyalBaseLast = null;
     // Round 39 `percivalCarry39` (BlueRound39Percival.ts): Percival's thumb plan for this team_select, drawn once and checked by every re-pick step.
     // Round 74 `percivalNoInfo74` (Round74.ts): when the read cannot tell the thumbs apart the plan bars both (off: the plan as it is).
     const plan39 = noInfoPlan74(this.baseline.tuning, obs, percivalThumbPlan39(this.baseline.tuning, obs));
@@ -999,6 +1004,13 @@ export class ForwardAgent implements AvalonAgent {
       this.thumbPlan39 = prevPlan;
       this.lakeBar39 = prevBar;
     }
+  }
+
+  /** `merlinLoyalBase` 3a: this Merlin team is the doomed-proposal thumb the foundation sent from the loyal set (the seen-red re-picks leave it). */
+  private merlinBaseThumbKept(obs: PlayerObservation, action: AgentAction): boolean {
+    const mb = this.merlinLoyalBaseLast;
+    if (obs.myRole !== 'merlin' || action.type !== 'team_select' || !mb || mb.mode !== 'doomedThumb') return false;
+    return [...mb.team].sort().join(',') === [...action.teamIds].sort().join(',');
   }
 
   /**
@@ -1133,7 +1145,10 @@ export class ForwardAgent implements AvalonAgent {
           && !lakeBar.some((id) => team.includes(id)) && (!plan39 || percivalThumbPlanAllows(plan39, obs, team));
         const ib = ironBiteTeam93(this.baseline.tuning, obs, d.action, allowed93);
         if (ib !== d.action) return { ...d, action: ib, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → not biting just one of the team that failed (round 93)` } };
-        const xc = exactCopyTeam93(this.baseline.tuning, obs, d.action, allowed93);
+        // 2026-12-16 `merlinLoyalBase` 3a: a doomed-proposal thumb Merlin sent from the loyal set (11/20) is the loyal view's team — the re-picks
+        // below ban the reds he sees and would strip it, so they skip it (the loyal pipeline that drew the team already ran them).
+        const keepThumb = this.merlinBaseThumbKept(obs, d.action);
+        const xc = keepThumb ? d.action : exactCopyTeam93(this.baseline.tuning, obs, d.action, allowed93);
         if (xc !== d.action) return { ...d, action: xc, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → not a pure copy of the last team; respect first (round 93)` } };
         const rs = redSpreadTeam93(this.baseline.tuning, obs, d.action, allowed93);
         if (rs !== d.action) return { ...d, action: rs, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a red leader spreads from the round's earlier teams (round 93)` } };
@@ -1142,9 +1157,9 @@ export class ForwardAgent implements AvalonAgent {
         // earlier R1 teams keeps exactly one of them (respect) when that costs little (off: unchanged).
         const rb = redBreakTeam94(this.baseline.tuning, obs, d.action);
         if (rb !== d.action) return { ...d, action: rb, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a red breaks away from the clean core with a partner (round 94)` } };
-        const mx = r12MixTeam94(this.baseline.tuning, obs, d.action, allowed93);
+        const mx = keepThumb ? d.action : r12MixTeam94(this.baseline.tuning, obs, d.action, allowed93);
         if (mx !== d.action) return { ...d, action: mx, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → a 1-2 choice drawn at the human rate for this role and private information (round 94)` } };
-        const rr = r12RespectTeam94(this.baseline.tuning, obs, d.action, allowed93);
+        const rr = keepThumb ? d.action : r12RespectTeam94(this.baseline.tuning, obs, d.action, allowed93);
         if (rr !== d.action) return { ...d, action: rr, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → keeps one of the earlier R1 teams (respect; round 94)` } };
         // Round 95 `neiHeiConsistency95` (Round95.ts; practice feedback 12/2「不吃我資訊就別派我」): a loyal / Percival leader does not send the seat that
         // rejected a team it was on together with all the others of that team (believe him: drop them; doubt him: drop him). Off: unchanged.
@@ -1166,7 +1181,7 @@ export class ForwardAgent implements AvalonAgent {
         if (cs !== d.action) return { ...d, action: cs, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → consensus layer (consensusLayerRB)` } };
         // Round 98 `engineCopyGuard98` (Round98.ts; practice 12/03: the engine itself re-proposes an earlier team of the round): a blue leader's
         // non-forced team that repeats an earlier proposal of this round → the cleanest unused team within δ of it (off: unchanged).
-        const cg = engineCopyGuardTeam98(this.baseline.tuning, obs, d.action, allowed93);
+        const cg = keepThumb ? d.action : engineCopyGuardTeam98(this.baseline.tuning, obs, d.action, allowed93);
         if (cg !== d.action) return { ...d, action: cg, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → not a repeat of an earlier team this round (round 98)` } };
       }
       if (proven.length > 0) provenRedStats.teams++;
@@ -1851,8 +1866,29 @@ export class ForwardAgent implements AvalonAgent {
       // 2026-12-16 `merlinLoyalView` (MerlinLoyalView.ts; Edward 11/25 M0, 12/15 M1/M3, #609 C6): among the teams the public loyal of his seat
       // could send (Percival's C6 gate: no iron bite, not publicly too dirty), the publicly cleanest with no red he sees; when every such team holds
       // one, his sight keeps them off. It supersedes round 80 when it picks or keeps a team without a red he sees; the owner-allowed thumbs (reuse, flow, round-83 gate) stay.
-      let lvRan = false;
+      // 2026-12-16 `merlinLoyalBase` (MerlinLoyalBase.ts; Edward 12/16「你是建立在忠臣視角之上 + 自己的資訊」「把梅林預設打開」): the loyal view of his seat is the
+      // foundation — the teams the public loyal could justify (L) come first, his own sight only chooses inside L; a doomed proposal whose L all holds a
+      // seen red sends one thumb from L (11/20), a real one uses his sight with the smallest change (11/25). It supersedes round 58 P7, `merlinLoyalView`
+      // and round 80 here; the round-83 gated thumb still runs on top.
+      this.merlinLoyalBaseLast = null;
       this.merlinLoyalViewLast = null;
+      if (chosen.type === 'team_select' && merlinLoyalBaseApplies(this.baseline.tuning, obs)) {
+        const seenB = new Set(obs.knownEvils);
+        const barredB = [...this.lakeBar39, ...merlinBarredReds54(this.baseline.tuning, obs), ...[...merlinKnownReds(obs)].filter((id) => !seenB.has(id))];
+        const mb = merlinLoyalBasePick(this.baseline.tuning, obs, {
+          cur: chosen.teamIds, allowed: gateOk, publicAllowed: publicGateOk, barred: barredB,
+          loyalPick: () => this.forecastTeam64(merlinSeatLoyalObs(obs)),
+        });
+        this.merlinLoyalBaseLast = mb;
+        if (mb) {
+          const tB = ev88On ? ev88(mb.team) : gate83(mb.team);
+          if (tB !== mb.team && [...tB].sort().join(',') !== [...mb.team].sort().join(',')) {
+            return { ...d, action: { type: 'team_select', teamIds: [...tB] }, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → ${ev88On ? ev88Trace : 'merlin: a gated thumb (the good five still findable, he stays trusted; round 83)'}` } };
+          }
+          return { ...d, action: { type: 'team_select', teamIds: [...mb.team] }, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → ${MERLIN_BASE_TRACE}` } };
+        }
+      }
+      let lvRan = false;
       if (chosen.type === 'team_select' && merlinLoyalViewApplies(this.baseline.tuning, obs)) {
         const seenLv = new Set(obs.knownEvils);
         const barredLv = [...this.lakeBar39, ...merlinBarredReds54(this.baseline.tuning, obs), ...[...merlinKnownReds(obs)].filter((id) => !seenLv.has(id))];

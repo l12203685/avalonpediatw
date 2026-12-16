@@ -1,0 +1,253 @@
+/**
+ * 2026-12-16 梅林以忠臣視角為地基（`MerlinLoyalBase.ts`，`merlinLoyalBase`；`docs/ai/PERCIVAL_CALIBRATION.md`〈2026-12-16 梅林以忠臣視角為地基〉）。
+ *
+ * Edward：「不對啊 為什麼多了忠臣視角就會改變派票」「你是建立在忠臣視角之上 + 自己的資訊」「把梅林預設打開啊 梅林本來就該"適時"開能力」。
+ *
+ * 局面：派西 Spot 3 的同一份紀錄（`126 0+ / 249 / 135 8+ / 378 149+ / oox`），5 家是梅林、2-1 當隊長（4 人車，注定被否決的提議）。
+ *   (a) L（只看公開紀錄的忠臣說得通的隊）裡有不帶看得到的紅的隊 → 派它。舊的預設（第 58 回合 P7，用另一個縮水的公開視角）在這一格派 1256，帶到看得到的 2。
+ *   (b) 會出任務的提議、L 裡每一隊都帶看得到的紅 → 用能力、改最少；L 裡有乾淨的隊時從不用能力。
+ *   (c) 注定被否決的提議、L 裡每一隊都帶看得到的紅 → 照忠臣視角派剛好一根拇指（11/20）；同一份紀錄改成會出任務 → 用能力避開（11/25）。
+ *   (d) 5678 這種隊（帶失敗的 378 的 7、8 = 鐵咬 3，只有知道 3 是紅才說得通）在有說得通的乾淨隊時永遠不派。
+ *   (e) 預設開（機器人桌、三種真人桌）；派西 Spot 2 = 579、Spot 3 = 1235 不變。
+ *   白話照覆盤：只寫公開紀錄的邏輯，不寫機率、不寫看得到誰。
+ */
+import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, parseTuningFlag, type AgentTuning } from './AgentTuning';
+import { HeuristicAgent } from './HeuristicAgent';
+import { ForwardAgent } from './forward/ForwardAgent';
+import { overridesForTable, tuningForOpponent } from './humanProfile';
+import { withSeededRandom } from './benchmark/agreement';
+import { loyalViewGate, publicLoyalView } from './PercivalFlowLead';
+import {
+  MERLIN_BASE_TRACE, merlinBaseDoomed, merlinLoyalBaseApplies, merlinLoyalBasePick, merlinLoyalBasePlain, type MerlinBasePick,
+} from './MerlinLoyalBase';
+import { replayRule } from './explain';
+import { buildScenario, observationOf } from './scenarios/scenarioSuite';
+import type { PlayerObservation } from './types';
+
+vi.setConfig({ testTimeout: 240_000 });
+
+const ch = (id: string): string => (id === 'P10' ? '0' : id.slice(1));
+const seats = (team: readonly string[]): string => team.map(ch).sort((x, y) => (x === '0' ? 10 : Number(x)) - (y === '0' ? 10 : Number(y))).join('');
+const ids = (digits: string): string[] => digits.split('').map((d) => (d === '0' ? 'P10' : `P${d}`));
+const SPOT2 = ['137', '249', '359', '479'];
+const SPOT3 = ['126 0+', '249', '135 8+', '378 149+', 'oox'];
+const PRACTICE = overridesForTable('avgHuman', { practice: true }) as Partial<AgentTuning>;
+const OFF: Partial<AgentTuning> = { merlinLoyalBase: 0 };
+// 刺娜德奧派梅。
+const SEES_239 = '394265'; // 梅林 5 看到 2、3、9（莫德雷德 4）：L 裡有乾淨的 5670。
+const SEES_279 = '274965'; // 梅林 5 看到 2、7、9：L 裡每一隊都帶到 2 或 7，有剛好一根的。
+const SEES_260 = '267015'; // 梅林 5 看到 2、6、0：L 裡每一隊都帶兩根以上。
+
+function scenario(roles: string, record: string[], ask = '5'): PlayerObservation {
+  const built = buildScenario({ id: 'merlinbase', cls: 'x', title: '', source: '', roles, record, ask: { kind: 'team', seat: ask }, expect: [] } as never);
+  const obs = observationOf(built);
+  return { ...obs, seatTeam: obs.myTeam };
+}
+function tuningOf(ov: Partial<AgentTuning>): AgentTuning {
+  return (new HeuristicAgent('P5', undefined, undefined, ov) as unknown as { tuning: AgentTuning }).tuning;
+}
+/** 實際派的隊（HeuristicAgent：前向推理＋之後的層＋鐵邏輯）與這一步的挑法。 */
+function decide(obs: PlayerObservation, ov: Partial<AgentTuning>): { team: string[]; mb: MerlinBasePick | null; summary: string } {
+  const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, ov);
+  agent.onGameStart(obs);
+  const a = withSeededRandom('merlinbase', () => agent.act(obs));
+  if (a.type !== 'team_select') throw new Error('expected a team');
+  const fa = new ForwardAgent(obs.myPlayerId, new HeuristicAgent(obs.myPlayerId, undefined, undefined, ov));
+  const d = withSeededRandom('merlinbase', () => fa.decide(obs));
+  return { team: [...a.teamIds], mb: fa.merlinLoyalBaseLast, summary: String(d.reasoningTrace.summary) };
+}
+/** L 的成員資格（公開視角、r × 最高、不鐵咬）——完全不用梅林的資訊。 */
+function inL(obs: PlayerObservation, ov: Partial<AgentTuning>, team: readonly string[]): boolean {
+  const t = tuningOf(ov);
+  const view = publicLoyalView(t, obs, 1)!;
+  const me = obs.myPlayerId;
+  const others = obs.allPlayerIds.filter((x) => x !== me);
+  const pool: string[][] = [];
+  const walk = (s: number, acc: string[]): void => { if (acc.length === team.length - 1) { pool.push([me, ...acc]); return; } for (let i = s; i < others.length; i++) walk(i + 1, [...acc, others[i]]); };
+  walk(0, []);
+  const top = Math.max(...pool.map((x) => view.clean(x)));
+  const g = loyalViewGate(view, obs, 1, pool)(team);
+  return view.clean(team) >= t.merlinLoyalBaseR * top - 1e-12 && (g === null || g.bites.length === 0);
+}
+const thumbs = (obs: PlayerObservation, team: readonly string[]): number => team.filter((id) => obs.knownEvils.includes(id)).length;
+const HIDDEN_WORDS = ['拇指', '姆指', '看得到', '看到的紅', '知道', '%', '機率'];
+const noLeak = (txt: string): void => {
+  expect(txt.length).toBeGreaterThan(5);
+  expect(/\d+(\.\d+)?\s*%/.test(txt)).toBe(false);
+  for (const w of HIDDEN_WORDS) expect(txt).not.toContain(w);
+};
+
+describe('on by default (owner 2026-12-16「把梅林預設打開」): bot tables and every human table', () => {
+  it('bot default 7 (foundation + doomed thumb from the loyal set + the loyal pipeline\'s team), r 0.7; legacy 0', () => {
+    expect(DEFAULT_AGENT_TUNING.merlinLoyalBase).toBe(7);
+    expect(DEFAULT_AGENT_TUNING.merlinLoyalBaseR).toBe(0.7);
+    expect(LEGACY_AGENT_TUNING.merlinLoyalBase).toBe(0);
+    expect(DEFAULT_AGENT_TUNING.merlinWithinLoyalRB).toBe(0.05);
+  });
+  it('human tables 13 (foundation + loyal pipeline\'s team + never a seen red, the round-80 human-table behaviour), r 0.5', () => {
+    for (const type of ['weakHuman', 'avgHuman', 'strongHuman'] as const) {
+      const t = tuningForOpponent(type, DEFAULT_AGENT_TUNING);
+      expect(t.merlinLoyalBase).toBe(13);
+      expect(t.merlinLoyalBaseR).toBe(0.5);
+      expect(merlinLoyalBaseApplies(t, scenario(SEES_239, SPOT3))).toBe(true);
+    }
+    expect(PRACTICE.merlinLoyalBase).toBe(13);
+  });
+  it('parses', () => {
+    expect(parseTuningFlag('merlinLoyalBase')).toEqual({ merlinLoyalBase: 7 });
+    expect(parseTuningFlag('merlinLoyalBase=13')).toEqual({ merlinLoyalBase: 13 });
+    expect(parseTuningFlag('merlinLoyalBaseR=0.5')).toEqual({ merlinLoyalBaseR: 0.5 });
+    expect(() => parseTuningFlag('merlinLoyalBase=16')).toThrow();
+    expect(() => parseTuningFlag('merlinLoyalBaseR=2')).toThrow();
+  });
+  it('only Merlin, only as leader of a good seat', () => {
+    const obs = scenario(SEES_239, SPOT3);
+    expect(merlinLoyalBaseApplies({ merlinLoyalBase: 7 }, obs)).toBe(true);
+    expect(merlinLoyalBaseApplies({ merlinLoyalBase: 0 }, obs)).toBe(false);
+    expect(merlinLoyalBaseApplies({ merlinLoyalBase: 7 }, { ...obs, myRole: 'percival' })).toBe(false);
+    expect(merlinLoyalBaseApplies({ merlinLoyalBase: 7 }, { ...obs, publicLoyalView: true })).toBe(false);
+    expect(merlinBaseDoomed(obs)).toBe(true);
+    expect(merlinBaseDoomed({ ...obs, failCount: 4 })).toBe(false);
+  });
+});
+
+describe('(a) a loyal-justifiable team without a red he sees is sent', () => {
+  for (const [name, ov] of [['default', {}], ['practice', PRACTICE]] as const) {
+    it(`${name}: Merlin 5 (sees 2、3、9) sends a red-free team inside L`, () => {
+      const obs = scenario(SEES_239, SPOT3);
+      expect(obs.myRole).toBe('merlin');
+      const { team, mb, summary } = decide(obs, ov);
+      expect(mb).not.toBeNull();
+      expect(thumbs(obs, team)).toBe(0);
+      expect(inL(obs, ov, team)).toBe(true);
+      expect(['loyal', 'clean']).toContain(mb!.mode);
+      expect(summary.endsWith(MERLIN_BASE_TRACE)).toBe(true);
+    });
+  }
+  it('the old order (merlinLoyalBase=0) sends a team with a red he sees here — what the foundation changes', () => {
+    const obs = scenario(SEES_239, SPOT3);
+    const { team, mb } = decide(obs, OFF);
+    expect(mb).toBeNull();
+    expect(thumbs(obs, team)).toBeGreaterThan(0);
+  });
+});
+
+describe('(b) ability only when every justifiable team of a real proposal holds a red he sees (11/25)', () => {
+  it('real proposal (forced 2-5 on the same record), every L team holds a seen red → a red-free team, the smallest change from the best L team', () => {
+    const obs = { ...scenario(SEES_260, SPOT3), failCount: 4 };
+    const t = tuningOf({});
+    const p = merlinLoyalBasePick(t, obs, { cur: ids('5134'), allowed: () => true, publicAllowed: () => true, barred: [] })!;
+    expect(p).not.toBeNull();
+    expect(p.mode).toBe('ability');
+    expect(p.doomed).toBe(false);
+    expect(thumbs(obs, p.team)).toBe(0);
+    expect(p.teamBites).toBe(false);
+  });
+  it('real proposal with a red-free L team → never ability', () => {
+    const obs = { ...scenario(SEES_239, SPOT3), failCount: 4 };
+    const p = merlinLoyalBasePick(tuningOf({}), obs, { cur: ids('5134'), allowed: () => true, publicAllowed: () => true, barred: [] })!;
+    expect(['loyal', 'clean']).toContain(p.mode);
+    expect(thumbs(obs, p.team)).toBe(0);
+    expect(inL(obs, {}, p.team)).toBe(true);
+  });
+});
+
+describe('(c) doomed proposals: the reconciled rulings (11/20 doomed → the loyal view\'s thumb; 11/25 real → ability)', () => {
+  it('doomed 2-1, every L team holds a seen red → exactly one seen red, a team of L (free camouflage, never a mission)', () => {
+    const obs = scenario(SEES_279, SPOT3);
+    const { team, mb } = decide(obs, {});
+    expect(mb!.mode).toBe('doomedThumb');
+    expect(thumbs(obs, team)).toBe(1);
+    expect(inL(obs, {}, team)).toBe(true);
+    // 白話不洩漏帶了誰。
+    noLeak(merlinLoyalBasePlain(obs, mb!));
+  });
+  it('the same record on a proposal that can go (forced) → his sight keeps them off', () => {
+    const obs = { ...scenario(SEES_279, SPOT3), failCount: 4 };
+    const p = merlinLoyalBasePick(tuningOf({}), obs, { cur: ids('5134'), allowed: () => true, publicAllowed: () => true, barred: [] })!;
+    expect(p.mode).toBe('ability');
+    expect(thumbs(obs, p.team)).toBe(0);
+  });
+  it('never two thumbs: doomed, every L team holds two or more → ability', () => {
+    const obs = scenario(SEES_260, SPOT3);
+    const { team, mb } = decide(obs, {});
+    expect(mb!.mode).toBe('ability');
+    expect(thumbs(obs, team)).toBe(0);
+  });
+  it('human tables (bit 8) never send the thumb', () => {
+    const obs = scenario(SEES_279, SPOT3);
+    const { team, mb } = decide(obs, PRACTICE);
+    expect(mb!.mode).not.toBe('doomedThumb');
+    expect(thumbs(obs, team)).toBe(0);
+  });
+  it('the doomed thumb is not stripped by the later seen-red re-picks (rounds 93 / 94 / 98)', () => {
+    const obs = scenario(SEES_279, SPOT3);
+    const { team, mb } = decide(obs, { exactCopy93: 1, engineCopyGuard98: 1 });
+    expect(mb!.mode).toBe('doomedThumb');
+    expect(seats(team)).toBe(seats(mb!.team));
+  });
+});
+
+describe('(d) a 5678-style team (only valid with hidden identities) is never proposed when a justifiable clean one exists', () => {
+  it('5678 bites 3 (C6); handed as the current team, the foundation replaces it', () => {
+    const obs = scenario(SEES_239, SPOT3);
+    const p = merlinLoyalBasePick(tuningOf({}), obs, { cur: ids('5678'), allowed: () => true, publicAllowed: () => true, barred: [] })!;
+    expect(seats(p.team)).not.toBe('5678');
+    expect(thumbs(obs, p.team)).toBe(0);
+    expect(inL(obs, {}, p.team)).toBe(true);
+  });
+  it('end to end, for every seat of the reds he could see', () => {
+    for (const roles of [SEES_239, '390265', '314265', '312065', '213965', SEES_279, SEES_260]) {
+      const obs = scenario(roles, SPOT3);
+      for (const ov of [{}, PRACTICE]) expect(seats(decide(obs, ov).team)).not.toBe('5678');
+    }
+  });
+});
+
+describe('plain reason: 覆盤 style, public logic only', () => {
+  it('every mode met here: no percentages, never what Merlin sees; the robustness sentence only when true', () => {
+    for (const roles of [SEES_239, SEES_279, SEES_260]) {
+      for (const ov of [{}, PRACTICE]) {
+        const obs = scenario(roles, SPOT3);
+        const { mb } = decide(obs, ov);
+        const txt = merlinLoyalBasePlain(obs, mb!);
+        noLeak(txt);
+        if (txt.includes('每一種讀法')) expect(mb!.mostRobust && mb!.hasCells).toBe(true);
+      }
+    }
+  });
+  it('the site 「為什麼」 (explain replay) uses the same plain reason', () => {
+    const obs = scenario(SEES_239, SPOT3);
+    const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, {});
+    agent.onGameStart(obs);
+    const { team, mb } = decide(obs, {});
+    const r = withSeededRandom('merlinbase', () => replayRule(obs, agent, { type: 'team_select', teamIds: team } as never, { forwardActive: true }));
+    expect(r).toBeDefined();
+    expect(r!.mismatch).toBe(false);
+    expect(r!.plain).toBe(merlinLoyalBasePlain(obs, mb!));
+    noLeak(r!.plain);
+  });
+});
+
+describe('(e) Percival Spot 2 = 579 and Spot 3 = 1235 with the foundation on', () => {
+  const teamsOf = (obs: PlayerObservation, ov: Partial<AgentTuning>, n: number): string[] => {
+    const out = new Set<string>();
+    for (let i = 0; i < n; i++) {
+      const a = withSeededRandom(`worldcommit-${i}`, () => {
+        const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, ov);
+        agent.onGameStart(obs);
+        return agent.act(obs);
+      });
+      if (a.type !== 'team_select') throw new Error('expected a team');
+      out.add(seats(a.teamIds));
+    }
+    return [...out];
+  };
+  for (const [name, ov] of [['default', {}], ['practice', PRACTICE]] as const) {
+    it(`${name}: Spot 2 579, Spot 3 1235`, () => {
+      expect(teamsOf(scenario('324059', SPOT2), ov, 2)).toEqual(['579']);
+      expect(teamsOf({ ...scenario('764953', SPOT3), currentLeader: 'P5' }, ov, 2)).toEqual(['1235']);
+    });
+  }
+});

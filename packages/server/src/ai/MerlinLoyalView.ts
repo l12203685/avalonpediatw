@@ -12,7 +12,8 @@
  *   1. 列出所有不帶他看得到的紅的隊（莫德雷德他看不到，照常）。
  *   2. 用派西的 C6（`loyalViewGate`）擋掉坐在他位置、只看公開資訊的忠臣派不出來的隊：鐵咬（帶了失敗任務隊上的人、留下的剛好放得下失敗，
  *      公開資訊不支持）、公開視角太髒。
- *   3. 派得出來的隊裡挑公開視角最乾淨的（平滑、容錯高：在最多種公開讀法下都乾淨，一個假設錯了還可能對；不是只有靠能力才說得通的隊）。
+ *   3. 派得出來的隊裡挑公開視角最乾淨的（不是只有靠能力才說得通的隊）。白話只有在這隊的公開容錯真的最高時才說「每一種讀法下都還可能乾淨」。
+ *   2026-12-16 起梅林的預設改成 `MerlinLoyalBase.ts`（忠臣視角當地基）；這一步只在 `merlinLoyalBase=0` 時還會跑。
  *      位元 2：分數差 15% 以內時選公開紀錄支持最多的隊（派西的 C4，`percivalExplainBreak`）。
  *   4. 派得出來的隊全都帶看得到的紅 → 用能力避開（M0 後半）：不帶看得到的紅、公開視角最乾淨的那支（最不暴露）。
  *   現行那一支本來就不帶看得到的紅、又派得出來 → 照舊（不換）。
@@ -30,6 +31,7 @@ import {
   type PercivalPublicBlock, type PercivalPublicSupport, type PercivalScored,
 } from './PercivalFlowLead';
 import { reuseOrFlow80 } from './Round80';
+import { merlinBaseCells, merlinBaseRobust } from './MerlinLoyalBase';
 
 /** 位元 1：梅林派隊照忠臣視角（M0／M2／M3）。 */
 export const MERLIN_LV_TEAM = 1;
@@ -84,6 +86,11 @@ export interface MerlinLoyalViewPick {
   avoided: string[];
   /** 派的隊只看公開紀錄等於鐵咬某人（C6 的鐵咬；白話不說「沒有鐵咬」）。 */
   teamBites: boolean;
+  /**
+   * 派的隊的公開容錯（每一種「失敗是誰出的」的公開讀法下乾淨的機率取最小，`MerlinLoyalBase.merlinBaseRobust`）是派得出來的乾淨隊裡最高的，
+   * 而且有出過失敗的任務（讀法不只一種）。白話只有這時才說「在最多種公開讀法下都乾淨」（#611 審查：說了就要是真的）。
+   */
+  mostRobust: boolean;
 }
 
 function combinations<T>(items: readonly T[], k: number): T[][] {
@@ -121,7 +128,7 @@ export function merlinLoyalViewPick(
   if (!view) return null;
   const seen = new Set(obs.knownEvils ?? []);
   const curThumb = cur.some((id) => seen.has(id));
-  const base = { from: [...cur], fromThumb: curThumb, gatedOut: null, explainedFor: null, avoided: [] as string[], teamBites: false };
+  const base = { from: [...cur], fromThumb: curThumb, gatedOut: null, explainedFor: null, avoided: [] as string[], teamBites: false, mostRobust: false };
   // 站長允許的兩種帶拇指（照派成功的隊、順著全場帶同一根拇指）照舊。
   const keepThumb = (Math.round(tuning.merlinLoyalView ?? 0) & MERLIN_LV_KEEP_THUMB) !== 0;
   if (curThumb && (keepThumb || reuseOrFlow80(tuning as AgentTuning, obs, cur, publicAllowed))) return { ...base, team: [...cur], mode: 'kept', fromBlock: null };
@@ -176,7 +183,11 @@ export function merlinLoyalViewPick(
     if (curThumb) merlinLoyalViewStats.fromThumb++;
     if (fromBlock) merlinLoyalViewStats.fromGated++;
     if (fromBlock && fromBlock.bites.length > 0) merlinLoyalViewStats.fromBite++;
-    return { ...base, team: [...pick.team], mode: 'loyal', fromBlock, gatedOut: gatedOut && keyOf(gatedOut.team) !== keyOf(pick.team) ? gatedOut : null, explainedFor };
+    const cells = merlinBaseCells(obs, view);
+    const rob = (t: readonly string[]): number => merlinBaseRobust(view, cells, t);
+    const maxR = loyal.reduce((m, c) => Math.max(m, rob(c.team)), -Infinity);
+    const mostRobust = cells.length > 0 && loyal.length > 1 && rob(pick.team) >= maxR - EPS;
+    return { ...base, team: [...pick.team], mode: 'loyal', fromBlock, gatedOut: gatedOut && keyOf(gatedOut.team) !== keyOf(pick.team) ? gatedOut : null, explainedFor, mostRobust };
   }
   // 派得出來的隊全都帶看得到的紅：用能力避開（M0 後半）。現行的隊已經不帶看得到的紅、過他的關卡 → 照舊（現行的排序本來就是公開最乾淨）；
   // 不然換成不帶看得到的紅、公開最乾淨的那支（最不暴露）。
@@ -251,6 +262,7 @@ export function merlinLoyalViewPlain(obs: PlayerObservation, p: MerlinLoyalViewP
     return parts.join('；');
   }
   const explained = p.explainedFor ? `（${teamDigits(obs, p.explainedFor)}也差不多乾淨，但公開紀錄比較支持這隊）` : '';
-  parts.push(`${team}${sup ? `：${sup}` : ''}；坐在這個位置、只看公開紀錄的忠臣也派得出這隊，而且它在最多種公開讀法下都乾淨（一個假設錯了也還可能是對的）${explained}`);
+  const robust = p.mostRobust ? '，而且前面出過失敗的任務有好幾種讀法，它在每一種讀法下都還可能是乾淨的（一個假設錯了也還可能是對的）' : '';
+  parts.push(`${team}${sup ? `：${sup}` : ''}；坐在這個位置、只看公開紀錄的忠臣也派得出這隊${robust}${explained}`);
   return parts.join('；');
 }

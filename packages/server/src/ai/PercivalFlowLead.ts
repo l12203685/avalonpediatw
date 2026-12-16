@@ -232,6 +232,10 @@ export interface PercivalPublicBlock {
 export interface LoyalPublicView {
   clean: (team: readonly string[]) => number;
   allGood: (ids: readonly string[]) => number;
+  /** 一個人是紅的機率（公開視角）。 */
+  red: (id: string) => number;
+  /** 假設 `redId` 是紅（一種公開讀法）時這隊乾淨的機率；這種讀法的權重是 0 時回傳無條件的 `clean`。梅林地基的 C7（`MerlinLoyalBase.ts`）用。 */
+  cleanIf: (team: readonly string[], redId: string) => number;
 }
 
 /**
@@ -258,7 +262,21 @@ export function publicLoyalView(tuning: Readonly<Partial<AgentTuning>>, obs: Pla
       p.worlds.forEach((w, i) => { let x = w & m; let n = 0; while (x) { x &= x - 1; n++; } if (n < need) c += p.wts[i]; });
       return c / tot;
     };
-    return { clean, allGood };
+    const red = (id: string): number => 1 - allGood([id]);
+    const cleanIf = (team: readonly string[], redId: string): number => {
+      const cond = p.bitOf(redId);
+      if (cond === 0) return clean(team);
+      const m = maskOf(team);
+      let c = 0;
+      let z = 0;
+      p.worlds.forEach((w, i) => {
+        if ((w & cond) === 0) return;
+        z += p.wts[i];
+        let x = w & m; let n = 0; while (x) { x &= x - 1; n++; } if (n < need) c += p.wts[i];
+      });
+      return z > 0 ? c / z : clean(team);
+    };
+    return { clean, allGood, red, cleanIf };
   } catch {
     return null;
   }

@@ -26,10 +26,13 @@ describe('round 80 flags', () => {
       expect(t.merlinLoyalFree80).toBe(0);
       expect(t.merlinLoyalFreeScope80).toBe(0);
     }
-    // the human tables (round 80, real-game replay): 0.5, every round attempts 1–4
+    // the human tables: round 80 ran 0.5 there (real-game replay); 2026-12-16 it is mapped onto the loyal-view foundation
+    // (`merlinLoyalBase=13`: never a seen red, `merlinLoyalBaseR=0.5`: the same "plausible" ratio; MerlinLoyalBase.ts).
     for (const type of ['weakHuman', 'avgHuman', 'strongHuman'] as const) {
       const t = tuningForOpponent(type, DEFAULT_AGENT_TUNING);
-      expect(t.merlinLoyalFree80).toBe(0.5);
+      expect(t.merlinLoyalFree80).toBe(0);
+      expect(t.merlinLoyalBase).toBe(13);
+      expect(t.merlinLoyalBaseR).toBe(0.5);
       expect(t.merlinLoyalFreeScope80).toBe(0);
     }
     expect(parseTuningFlag('merlinLoyalFree80')).toEqual({ merlinLoyalFree80: 0.5 });

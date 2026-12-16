@@ -38,6 +38,7 @@ import { percivalNoThumbsR1Active, percivalR1ThumbException } from './PercivalTh
 import { percivalR1LeadApplies, percivalR1TeamLegal } from './PercivalR1Lead';
 import { percivalFlowLeadTeam, percivalFlowPick, percivalFlowPlain } from './PercivalFlowLead';
 import { MERLIN_LV_TRACE, merlinLoyalViewPlain } from './MerlinLoyalView';
+import { MERLIN_BASE_TRACE, merlinLoyalBasePlain } from './MerlinLoyalBase';
 import { percivalLinesStats, percivalLinesTeam } from './PercivalLines';
 import { AVALON_CONFIG } from '@avalon/shared';
 import { IRON_TRACE, enforceIronRules, ironGateStats } from './IronGate';
@@ -471,6 +472,24 @@ function replayPath(
         }
         return { rule: `${base}；鐵邏輯檢查再換：${ironExplain(obs, final)}`, mismatch: !sameAction(final, real), plain: ironPlain(obs, final) };
       }
+    }
+    // 2026-12-16 `merlinLoyalBase`（MerlinLoyalBase.ts）：梅林以忠臣視角為地基挑的隊——理由照覆盤的寫法，只寫公開紀錄的邏輯（不寫機率、不寫他看得到誰）。
+    if (obs.gamePhase === 'team_select' && action.type === 'team_select' && obs.myRole === 'merlin' && fa0.merlinLoyalBaseLast
+      && typeof trace.summary === 'string' && trace.summary.endsWith(MERLIN_BASE_TRACE)) {
+      const mb = fa0.merlinLoyalBaseLast;
+      const how: Record<typeof mb.mode, string> = {
+        flow: '照派成功的隊／順著這一局的提議（全桌都在派的隊）',
+        loyal: '派坐在這個位置、只看公開紀錄的忠臣流程也會派的那隊',
+        clean: '在只看公開紀錄的忠臣說得通的隊裡，照公開容錯、公開紀錄的支持挑',
+        doomedThumb: '注定被否決的提議：照只看公開紀錄的忠臣說得通的隊派',
+        ability: '會出任務的提議：說得通的隊都不行，用自己的資訊改最少',
+        critical: '紅方兩勝：只看這隊能不能過任務',
+      };
+      return {
+        rule: `梅林以忠臣視角為地基（merlinLoyalBase，2026-12-16）：${how[mb.mode]}`,
+        mismatch: !sameAction(action, real),
+        plain: merlinLoyalBasePlain(obs, mb),
+      };
     }
     // 2026-12-16 `merlinLoyalView`（MerlinLoyalView.ts）：梅林照忠臣視角換了隊——理由照覆盤的寫法，只寫公開紀錄的邏輯（不寫機率、不寫他看得到誰）。
     if (obs.gamePhase === 'team_select' && action.type === 'team_select' && obs.myRole === 'merlin' && fa0.merlinLoyalViewLast
