@@ -179,7 +179,7 @@ export function intervalView(
   // S7（Edward 2026-12-16「23 相認是從3的派法去反推 但不代表一定是這樣 (非鐵邏輯)」；「如果 149 至少二壞 … 比較可能是這樣 因為 3 派 135 8+」）：
   // 視角讀法（`post`）只決定兩條路的份量；每條路裡面誰偏好偏壞、哪隊乾淨照 `within`（公開資訊＋鐵邏輯，沒有視角讀法）。
   // 每個世界的權重 = within × (這條路在 post 的份量 ÷ 在 within 的份量)：兩條路的份量和 post 一樣，路裡面的比例和 within 一樣。
-  const filter = opts.filter ?? (() => true);
+  const filter = opts.filter ?? ((): boolean => true);
   const g = soft.primary.group;
   const gm = g.members.reduce((m, id) => m | post.bitOf(id), 0);
   const sideOf = (w: number): 0 | 1 => (popc(w & gm) <= g.k ? 0 : 1);
@@ -203,7 +203,7 @@ function intervalViewCore(
 ): IntervalView {
   const me = obs.myPlayerId;
   const ids = obs.allPlayerIds ?? [];
-  const filter = opts.filter ?? (() => true);
+  const filter = opts.filter ?? ((): boolean => true);
   const base: Weighted = { idx: [], mass: 0 };
   post.worlds.forEach((w, i) => { if (filter(w) && post.wts[i] > 0) { base.idx.push(i); base.mass += post.wts[i]; } });
   const reds = base.idx.length > 0 ? popc(post.worlds[base.idx[0]]) : 0;
