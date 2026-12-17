@@ -117,7 +117,7 @@ import { merlinKnownReds, merlinLoyalStyleTeam, merlinPublicPipelineOn, merlinNo
 import { merlinCover77Now, merlinCover77TeamOk, round77Stats } from '../Round77';
 import { loyalFree80Applies, loyalFree80Team } from '../Round80';
 import { MERLIN_LV_TRACE, merlinLoyalViewApplies, merlinLoyalViewPick, type MerlinLoyalViewPick } from '../MerlinLoyalView';
-import { MERLIN_BASE_TRACE, merlinLoyalBaseApplies, merlinLoyalBasePick, merlinSeatLoyalObs, type MerlinBasePick } from '../MerlinLoyalBase';
+import { MERLIN_BASE_NO_THUMB, MERLIN_BASE_TRACE, merlinLoyalBaseApplies, merlinLoyalBasePick, merlinSeatLoyalObs, type MerlinBasePick } from '../MerlinLoyalBase';
 import { tierCover82Applies, tierCover82Team } from '../Round82';
 import { gatedThumb83Applies, gatedThumb83Team } from '../Round83';
 import { failTest85Applies, failTest85Team, r1Split85Applies, r1Split85Team } from '../Round85';
@@ -1881,7 +1881,9 @@ export class ForwardAgent implements AvalonAgent {
         });
         this.merlinLoyalBaseLast = mb;
         if (mb) {
-          const tB = ev88On ? ev88(mb.team) : gate83(mb.team);
+          // 位元 8（完全不帶看得到的紅）：第 83 回合的門檻內拇指、第 88 回合也不走。
+          const noThumbB = (Math.round(this.baseline.tuning.merlinLoyalBase ?? 0) & MERLIN_BASE_NO_THUMB) !== 0;
+          const tB = noThumbB ? mb.team : ev88On ? ev88(mb.team) : gate83(mb.team);
           if (tB !== mb.team && [...tB].sort().join(',') !== [...mb.team].sort().join(',')) {
             return { ...d, action: { type: 'team_select', teamIds: [...tB] }, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → ${ev88On ? ev88Trace : 'merlin: a gated thumb (the good five still findable, he stays trusted; round 83)'}` } };
           }

@@ -15,7 +15,7 @@
  *   兩條的調和（診斷支持）：注定被否決的提議照忠臣視角派、拇指在上面也派（不出任務，免費的掩護）；會出任務的提議用能力避開。
  *   12/15 C6 可派性、C7 平滑容錯不極化（極化又正確的隊等於告訴刺客自己是誰）。
  *
- * 梅林當隊長（非強制、紅方未滿兩勝）時：
+ * 梅林當隊長時（十人局；強制局走 3b、紅方兩勝走 3c）：
  *   0. 照派成功的隊、順著全場帶同一根拇指（站長 11/09、11/10「順應局勢」）照舊——全桌都在派的隊，本來就在 L 裡。
  *   1. L = 公開視角（`publicLoyalView`，和派西 C6 同一個）裡「這隊沒有足以讓任務失敗的紅」≥ r × 所有隊裡最高的（含帶拇指的隊）、又不鐵咬的隊；
  *      位元 4：坐在他位置的忠臣流程實際會派的那隊（機器人忠臣的整條流程，固定種子）也在 L 裡。這一步完全不用梅林自己的資訊。
@@ -28,11 +28,12 @@
  *      a. 注定被否決的提議（第 1、2 局非強制、出任務的機率低於一成；位元 2）：派 L 裡剛好帶一根拇指的隊（忠臣的隊優先，再公開最乾淨）——11/20。
  *      b. 會出任務的提議（含強制局）：用能力、改最少：L 裡最好的那隊，只換掉看得到的紅、擋下的人，補公開最乾淨又不鐵咬的人（〈放多少資訊〉「放得少：拆掉一個人」）。
  *      c. 紅方兩勝：只看開不開藍（wiki-207 一）：自己的資訊最乾淨、不帶看得到的紅的隊。
- *   位元 16（預設開）：注定被否決的提議，第 1 步之後先看忠臣流程實際會派的那隊——在 L 裡、最多一根看得到的紅、不帶他擋下的人 → 照派它，不進第 2 步。
- *      這一隊不出任務，開能力不是「適時」；換成乾淨的隊只會讓梅林注定被否決的提議比忠臣乾淨（診斷：刺客的第 2 道過濾就是靠這個把梅林留在池子裡）。
- *      自我對打：只有 1 + 2 + 4（=7）梅林被刺比 main 多；加了 16（=23）比 main 少（`PERCIVAL_CALIBRATION.md`）。
- *   第 83 回合門檻內的派拇指（站長 11/26）接在後面照舊。
- *   位元 8（真人桌）：完全不帶看得到的紅——第 0 步、3a 都不走（第 80 回合 `merlinLoyalFree80` 在真人局量過：對真人刺客帶拇指是扣分）。
+ *   位元 16（預設關，等站長裁）：注定被否決的提議，第 1 步之後先看忠臣流程實際會派的那隊——在 L 裡、最多一根看得到的紅、不帶他擋下的人 → 照派它，不進第 2 步。
+ *      這一隊不出任務；換成乾淨的隊會讓梅林注定被否決的提議比忠臣乾淨（診斷：刺客的第 2 道過濾就是靠這個把梅林留在池子裡）。
+ *      但 L 裡有乾淨的隊時也帶拇指，比 11/20「盡可能避開」多走一步，所以只當選項。自我對打：7 梅林被刺 +1.61（不顯著）、23 −4.35（`PERCIVAL_CALIBRATION.md`）。
+ *   第 83 回合門檻內的派拇指（站長 11/26）接在後面照舊（位元 8 時不走）。
+ *   位元 8（真人桌）：完全不帶看得到的紅——第 0 步、3a、第 83 回合都不走（第 80 回合 `merlinLoyalFree80` 在真人局量過：對真人刺客帶拇指是扣分）。
+ *   C7 那句白話（「每一種讀法下都還可能是乾淨的」）只在公開讀法至少兩種、這隊在每一種讀法下乾淨的機率都大於 0、而且是 L 裡最高時才說。
  */
 import { AVALON_CONFIG } from '@avalon/shared';
 import type { AgentTuning } from './AgentTuning';
@@ -156,6 +157,14 @@ export function merlinBaseCells(obs: PlayerObservation, view: LoyalPublicView): 
   return [...out];
 }
 
+/**
+ * C7 那句白話（「前面出過失敗的任務有好幾種讀法，這隊在每一種讀法下都還可能是乾淨的」）能不能說：公開讀法至少兩種、這隊的容錯（每一種讀法下乾淨的機率取最小）大於 0、
+ * 而且是說得通的隊（至少兩支）裡最高的。容錯是 0 = 有一種讀法下這隊一定有紅，說了就是假的（Antigravity 審查 #615）。
+ */
+export function merlinBaseRobustClaim(nCells: number, robust: number, maxRobust: number, nTeams: number): boolean {
+  return nCells > 1 && nTeams > 1 && robust > EPS && robust >= maxRobust - EPS;
+}
+
 export function merlinBaseRobust(view: LoyalPublicView, cells: readonly string[], team: readonly string[]): number {
   if (cells.length === 0) return view.clean(team);
   let m = Infinity;
@@ -217,8 +226,8 @@ export function merlinLoyalBasePick(tuning: Readonly<Partial<AgentTuning>>, obs:
     merlinLoyalBaseStats[mode]++;
     const maxR = Lset.reduce((m, x) => Math.max(m, x.robust), -Infinity);
     return {
-      ...base, team: [...c.team], mode, inL, isLoyalPick: lpCand !== null && c.key === lpCand.key, hasCells: cells.length > 0,
-      mostRobust: inL && Lset.length > 1 && c.robust >= maxR - EPS, teamBites: bites(c),
+      ...base, team: [...c.team], mode, inL, isLoyalPick: lpCand !== null && c.key === lpCand.key, hasCells: cells.length > 1,
+      mostRobust: inL && merlinBaseRobustClaim(cells.length, c.robust, maxR, Lset.length), teamBites: bites(c),
     };
   };
   // 3c. 紅方兩勝：這一局失敗就輸了，只看開不開藍（wiki-207 一）——自己的資訊最乾淨、不帶看得到的紅的隊。
@@ -227,7 +236,8 @@ export function merlinLoyalBasePick(tuning: Readonly<Partial<AgentTuning>>, obs:
     const clean = cands.filter((c) => c.thumbs === 0 && c.ok);
     if (clean.length === 0) { merlinLoyalBaseStats.none++; return null; }
     const own = new Map(clean.map((c) => [c.key, bayesTeamClean(obs, c.team, ownOpts) ?? 0] as const));
-    clean.sort((a, b) => (Math.abs(own.get(b.key)! - own.get(a.key)!) > EPS ? own.get(b.key)! - own.get(a.key)! : byP(a, b)));
+    // 同分（例：第 4 局要兩張失敗、每一支不帶看得到的紅的隊都一定過）時先不鐵咬，再照公開排名。
+    clean.sort((a, b) => (Math.abs(own.get(b.key)! - own.get(a.key)!) > EPS ? own.get(b.key)! - own.get(a.key)! : (Number(bites(a)) - Number(bites(b))) || byP(a, b)));
     return done(clean[0], 'critical', false, []);
   }
   // 1. L：只看公開紀錄的忠臣說得通的隊（不用梅林自己的資訊）。
@@ -287,7 +297,9 @@ export function merlinLoyalBasePick(tuning: Readonly<Partial<AgentTuning>>, obs:
         if (!bites(c)) swapped.push(c);
       }
     }
-    if (swapped.length > 0) return done([...swapped].sort(byP)[0], 'ability', false, L);
+    // 隊長自己在隊上的優先（L 最好的那隊可能是照派人數已滿、沒有他的成功隊）。
+    const hasMe = (c: Cand): number => (c.team.includes(me) ? 1 : 0);
+    if (swapped.length > 0) return done([...swapped].sort((a, b) => (hasMe(b) - hasMe(a)) || byP(a, b))[0], 'ability', false, L);
   }
   // 最後才是全部不帶看得到的紅的隊裡公開最乾淨的（先不鐵咬）。
   const clean = cands.filter((c) => c.thumbs === 0 && c.ok);

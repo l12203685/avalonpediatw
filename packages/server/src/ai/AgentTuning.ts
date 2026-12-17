@@ -2093,7 +2093,8 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 位元：1 = 地基；2 = 注定被否決的提議派 L 裡的一根拇指（沒開 = 也用能力避開）；4 = 忠臣流程實際派的隊算進 L、過得了自己的資訊就派它；
    * 8 = 完全不帶看得到的紅（照派成功的隊、順著全場帶的拇指也換掉；第 80 回合真人桌的做法）；16 = 注定被否決的提議照派忠臣流程實際會派的那隊（最多一根看得到的紅；
    * 不出任務，這時開能力不是「適時」——換成乾淨的隊只會讓梅林比忠臣乾淨，診斷裡刺客就是靠這個認人）。0 = 關（舊的順序）。
-   * 預設 23 = 1 + 2 + 4 + 16（站長 2026-12-16「把梅林預設打開」；7 在自我對打讓梅林多被刺，加 16 之後比 main 少被刺，見 `PERCIVAL_CALIBRATION.md`）；真人桌 13（真人桌本來就不派拇指：`merlinPublicThumb58`、`merlinGatedThumb83` 關，第 80 回合的 `merlinLoyalFree80=0.5`
+   * 預設 7 = 1 + 2 + 4（站長 2026-12-16「把梅林預設打開」）。16 在 L 裡有乾淨的隊時也照忠臣流程帶一根拇指，比 11/20「盡可能避開」多走一步，所以預設不開、等站長裁
+   * （自我對打：7 梅林被刺 +1.61 [−0.47, +3.58]、23 −4.35 [−6.47, −2.36]；真人重播 23 比 7 差 −4.78；見 `PERCIVAL_CALIBRATION.md`）；真人桌 13（真人桌本來就不派拇指：`merlinPublicThumb58`、`merlinGatedThumb83` 關，第 80 回合的 `merlinLoyalFree80=0.5`
    * 照派、順著派的拇指也換掉——對真人刺客帶拇指是扣分；見 `humanProfile.ts`）。
    */
   merlinLoyalBase: number;
@@ -3756,8 +3757,8 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   lakeNoTwoFailTeam: 1, // 忠臣、派西不湖自己坐過的兩張失敗隊（wiki-147 十【邏輯】；wiki-206 2-5 推理表）
   merlinLoyalView: 0,
   // 2026-12-16 梅林以忠臣視角為地基（MerlinLoyalBase.ts；PERCIVAL_CALIBRATION.md〈2026-12-16 梅林以忠臣視角為地基〉）：站長 2026-12-16「把梅林預設打開啊 梅林本來就該"適時"開能力」→ 預設開，
-  // 不看量測結果決定（量測照實記在文件裡）。7 = 地基＋注定被否決的提議照忠臣視角派一根拇指（11/20）＋忠臣流程的隊。
-  merlinLoyalBase: 23,
+  // 不看量測結果決定（量測照實記在文件裡）。7 = 地基＋注定被否決的提議照忠臣視角派一根拇指（11/20）＋忠臣流程的隊；位元 16（23）是量過的選項，比 11/20「盡可能避開」多走一步，等站長裁。
+  merlinLoyalBase: 7,
   merlinLoyalBaseR: 0.7,
   percivalFlowLate: 1, // 派西兩個世界挑隊延伸到第 3 局（wiki-176 思考 SOP；0:2 照 wiki-207 一只看開不開藍）；第 4、5 局（位元 2、4）先關，見 #590 PR 的量測
   beliefLeadBlend: 0.5,
@@ -5064,7 +5065,7 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     return { merlinLoyalView: value };
   }
   if (name === 'merlinLoyalBase') {
-    const value = raw === undefined ? 23 : /^([0-9]|[12][0-9]|3[01])$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    const value = raw === undefined ? 7 : /^([0-9]|[12][0-9]|3[01])$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
     if (!Number.isInteger(value) || value < 0 || value > 31) throw new Error(`merlinLoyalBase needs 0–31 (bits: 1 = loyal-view foundation, 2 = doomed proposal: one thumb from the loyal set, 4 = the loyal pipeline's own team, 8 = never a seen red, reuse / flow included, 16 = doomed proposal: the loyal pipeline's team as is when it holds at most one seen red), got "${raw}"`);
     return { merlinLoyalBase: value };
   }

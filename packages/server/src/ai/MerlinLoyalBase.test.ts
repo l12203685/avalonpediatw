@@ -5,7 +5,7 @@
  *
  * 局面：派西 Spot 3 的同一份紀錄（`126 0+ / 249 / 135 8+ / 378 149+ / oox`），5 家是梅林、2-1 當隊長（4 人車，注定被否決的提議）。
  *   (a) L（只看公開紀錄的忠臣說得通的隊）裡有不帶看得到的紅的隊 → 派它（會出任務的提議；注定被否決的提議要沒有位元 16）。舊的預設（第 58 回合 P7，用另一個縮水的公開視角）在這一格派 1256，帶到看得到的 2。
- *       預設（23，位元 16）在注定被否決的提議照派忠臣流程的隊（最多一根看得到的紅）。
+ *       位元 16（23，等站長裁的選項）在注定被否決的提議照派忠臣流程的隊（最多一根看得到的紅）。
  *   (b) 會出任務的提議、L 裡每一隊都帶看得到的紅 → 用能力、改最少；L 裡有乾淨的隊時從不用能力。
  *   (c) 注定被否決的提議、L 裡每一隊都帶看得到的紅 → 照忠臣視角派剛好一根拇指（11/20）；同一份紀錄改成會出任務 → 用能力避開（11/25）。
  *   (d) 5678 這種隊（帶失敗的 378 的 7、8 = 鐵咬 3，只有知道 3 是紅才說得通）在有說得通的乾淨隊時永遠不派。
@@ -18,9 +18,9 @@ import { HeuristicAgent } from './HeuristicAgent';
 import { ForwardAgent } from './forward/ForwardAgent';
 import { overridesForTable, tuningForOpponent } from './humanProfile';
 import { withSeededRandom } from './benchmark/agreement';
-import { loyalViewGate, publicLoyalView } from './PercivalFlowLead';
+import { loyalViewGate, publicLoyalView, PERCIVAL_FLOW_CELL_MIN } from './PercivalFlowLead';
 import {
-  MERLIN_BASE_TRACE, merlinBaseDoomed, merlinLoyalBaseApplies, merlinLoyalBasePick, merlinLoyalBasePlain, type MerlinBasePick,
+  MERLIN_BASE_TRACE, merlinBaseDoomed, merlinBaseRobustClaim, merlinLoyalBaseApplies, merlinLoyalBasePick, merlinLoyalBasePlain, type MerlinBasePick,
 } from './MerlinLoyalBase';
 import { replayRule } from './explain';
 import { buildScenario, observationOf } from './scenarios/scenarioSuite';
@@ -80,8 +80,8 @@ const noLeak = (txt: string): void => {
 };
 
 describe('on by default (owner 2026-12-16「把梅林預設打開」): bot tables and every human table', () => {
-  it('bot default 23 (foundation + doomed thumb from the loyal set + the loyal pipeline\'s team + doomed proposals send the loyal pipeline\'s team as is), r 0.7; legacy 0', () => {
-    expect(DEFAULT_AGENT_TUNING.merlinLoyalBase).toBe(23);
+  it('bot default 7 (foundation + doomed thumb from the loyal set + the loyal pipeline\'s team; bit 16 is an option awaiting the owner), r 0.7; legacy 0', () => {
+    expect(DEFAULT_AGENT_TUNING.merlinLoyalBase).toBe(7);
     expect(DEFAULT_AGENT_TUNING.merlinLoyalBaseR).toBe(0.7);
     expect(LEGACY_AGENT_TUNING.merlinLoyalBase).toBe(0);
     expect(LEGACY_AGENT_TUNING.merlinLoyalBaseR).toBe(0); // 0 = 0.7
@@ -97,7 +97,7 @@ describe('on by default (owner 2026-12-16「把梅林預設打開」): bot table
     expect(PRACTICE.merlinLoyalBase).toBe(13);
   });
   it('parses', () => {
-    expect(parseTuningFlag('merlinLoyalBase')).toEqual({ merlinLoyalBase: 23 });
+    expect(parseTuningFlag('merlinLoyalBase')).toEqual({ merlinLoyalBase: 7 });
     expect(parseTuningFlag('merlinLoyalBase=13')).toEqual({ merlinLoyalBase: 13 });
     expect(parseTuningFlag('merlinLoyalBaseR=0.5')).toEqual({ merlinLoyalBaseR: 0.5 });
     expect(parseTuningFlag('merlinLoyalBase=23')).toEqual({ merlinLoyalBase: 23 });
@@ -117,8 +117,8 @@ describe('on by default (owner 2026-12-16「把梅林預設打開」): bot table
 });
 
 describe('(a) a loyal-justifiable team without a red he sees is sent', () => {
-  // 預設（23）在注定被否決的 2-1 照派忠臣流程的隊（位元 16，見 (c)）；這裡量的是「L 裡有乾淨的隊就派它」：沒有位元 16 的 7、真人桌、會出任務的提議。
-  for (const [name, ov, fc] of [['7, doomed 2-1', { merlinLoyalBase: 7 }, 0], ['practice, doomed 2-1', PRACTICE, 0], ['default, the same record on a proposal that goes', {}, 4]] as const) {
+  // 預設（7）：L 裡有乾淨的隊就派它（注定被否決的 2-1、真人桌、會出任務的提議）。位元 16（23，選項）在注定被否決的提議照派忠臣流程的隊，見下面。
+  for (const [name, ov, fc] of [['default, doomed 2-1', {}, 0], ['practice, doomed 2-1', PRACTICE, 0], ['default, the same record on a proposal that goes', {}, 4]] as const) {
     it(`${name}: Merlin 5 (sees 2、3、9) sends a red-free team inside L`, () => {
       const obs = { ...scenario(SEES_239, SPOT3), failCount: fc };
       expect(obs.myRole).toBe('merlin');
@@ -136,9 +136,9 @@ describe('(a) a loyal-justifiable team without a red he sees is sent', () => {
     expect(mb).toBeNull();
     expect(thumbs(obs, team)).toBeGreaterThan(0);
   });
-  it('default (bit 16) on the doomed 2-1: the team the loyal pipeline of his seat sends, as is (at most one red he sees)', () => {
+  it('bit 16 (23, an option) on the doomed 2-1: the team the loyal pipeline of his seat sends, as is (at most one red he sees)', () => {
     const obs = scenario(SEES_239, SPOT3);
-    const { team, mb } = decide(obs, {});
+    const { team, mb } = decide(obs, { merlinLoyalBase: 23 });
     expect(mb!.isLoyalPick).toBe(true);
     expect(seats(team)).toBe(seats(mb!.team));
     expect(thumbs(obs, team)).toBeLessThanOrEqual(1);
@@ -250,6 +250,53 @@ describe('(d) a 5678-style team (only valid with hidden identities) is never pro
 });
 
 describe('plain reason: 覆盤 style, public logic only', () => {
+  it('the robustness sentence is claimed only when it holds, recomputed independently: two or more public readings, the team clean with chance under every one, and no L team more robust', () => {
+    // 舊的條件（有出過失敗的任務、容錯 ≥ L 裡最高的）在「每一支隊的容錯都是 0」或「只有一種讀法」時也會說這一句；這裡數到這種局面而且不准說。
+    // 兩個失敗的任務蓋住梅林以外 7 家（134、2789），第 3 局每一支 4 人隊都帶到其中一家：每一種讀法裡總有一種讓這隊有紅，容錯全部是 0。
+    const TWO_FAILS = ['134 25690+', 'oox', '2789 13456+', 'ooox', '3560', '4560'];
+    const cases: [string, string[], number | undefined][] = [];
+    for (const roles of [SEES_239, SEES_279, SEES_260, '390265', '314265', '312065', '213965']) {
+      cases.push([roles, SPOT3, 0], [roles, SPOT3, 4]);
+      if (roles === SEES_239 || roles === '390265') cases.push([roles, TWO_FAILS, undefined]);
+    }
+    for (const [roles, record, fc] of cases) {
+      {
+        const obs0 = scenario(roles, record);
+        const obs = fc === undefined ? obs0 : { ...obs0, failCount: fc };
+        const t = tuningOf({});
+        const p = merlinLoyalBasePick(t, obs, { cur: ids('5134'), allowed: () => true, publicAllowed: () => true, barred: [] });
+        if (!p || !p.inL) continue;
+        const txt = merlinLoyalBasePlain(obs, p);
+        const view = publicLoyalView(t, obs, 1)!;
+        const cells = new Set<string>();
+        for (const q of obs.questHistory ?? []) if ((q.failCount ?? 0) > 0 || q.result === 'fail') for (const id of q.team) if (id !== obs.myPlayerId && view.red(id) >= PERCIVAL_FLOW_CELL_MIN) cells.add(id);
+        const robust = (team: readonly string[]): number => (cells.size === 0 ? view.clean(team) : Math.min(...[...cells].map((x) => view.cleanIf(team, x))));
+        const me = obs.myPlayerId;
+        const others = obs.allPlayerIds.filter((x) => x !== me);
+        const pool: string[][] = [];
+        const walk = (st: number, acc: string[]): void => { if (acc.length === p.team.length - 1) { pool.push([me, ...acc]); return; } for (let i = st; i < others.length; i++) walk(i + 1, [...acc, others[i]]); };
+        walk(0, []);
+        const L = pool.filter((team) => inL(obs, {}, team));
+        const maxL = Math.max(...L.map(robust));
+        const claims = txt.includes('每一種讀法');
+        if (cells.size > 0 && L.length > 1 && robust(p.team) >= maxL - 1e-9 && (cells.size < 2 || robust(p.team) <= 1e-9)) {
+          expect(claims).toBe(false);
+        }
+        if (claims) {
+          expect(cells.size).toBeGreaterThan(1);
+          expect(robust(p.team)).toBeGreaterThan(0);
+          expect(robust(p.team)).toBeGreaterThanOrEqual(maxL - 1e-9);
+        }
+      }
+    }
+  });
+  it('the claim predicate: false with one public reading, with robustness 0 everywhere (every reading leaves a red on some team), or when another team is more robust', () => {
+    expect(merlinBaseRobustClaim(1, 0.4, 0.4, 5)).toBe(false); // 只有一種讀法：不是「好幾種」
+    expect(merlinBaseRobustClaim(3, 0, 0, 5)).toBe(false); // 每一支隊的容錯都是 0（舊的條件 0 ≥ 0 會說）
+    expect(merlinBaseRobustClaim(3, 0.3, 0.5, 5)).toBe(false);
+    expect(merlinBaseRobustClaim(3, 0.5, 0.5, 1)).toBe(false);
+    expect(merlinBaseRobustClaim(3, 0.5, 0.5, 5)).toBe(true);
+  });
   it('every mode met here: no percentages, never what Merlin sees; the robustness sentence only when true', () => {
     for (const roles of [SEES_239, SEES_279, SEES_260]) {
       for (const ov of [{}, PRACTICE]) {

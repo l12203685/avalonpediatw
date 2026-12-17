@@ -31,7 +31,7 @@ import {
   type PercivalPublicBlock, type PercivalPublicSupport, type PercivalScored,
 } from './PercivalFlowLead';
 import { reuseOrFlow80 } from './Round80';
-import { merlinBaseCells, merlinBaseRobust } from './MerlinLoyalBase';
+import { merlinBaseCells, merlinBaseRobust, merlinBaseRobustClaim } from './MerlinLoyalBase';
 
 /** 位元 1：梅林派隊照忠臣視角（M0／M2／M3）。 */
 export const MERLIN_LV_TEAM = 1;
@@ -186,7 +186,7 @@ export function merlinLoyalViewPick(
     const cells = merlinBaseCells(obs, view);
     const rob = (t: readonly string[]): number => merlinBaseRobust(view, cells, t);
     const maxR = loyal.reduce((m, c) => Math.max(m, rob(c.team)), -Infinity);
-    const mostRobust = cells.length > 0 && loyal.length > 1 && rob(pick.team) >= maxR - EPS;
+    const mostRobust = merlinBaseRobustClaim(cells.length, rob(pick.team), maxR, loyal.length);
     return { ...base, team: [...pick.team], mode: 'loyal', fromBlock, gatedOut: gatedOut && keyOf(gatedOut.team) !== keyOf(pick.team) ? gatedOut : null, explainedFor, mostRobust };
   }
   // 派得出來的隊全都帶看得到的紅：用能力避開（M0 後半）。現行的隊已經不帶看得到的紅、過他的關卡 → 照舊（現行的排序本來就是公開最乾淨）；
