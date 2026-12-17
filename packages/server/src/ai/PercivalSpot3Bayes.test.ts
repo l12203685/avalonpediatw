@@ -38,7 +38,12 @@ const seats = (team: readonly string[]): string => team.map(ch).sort((x, y) => (
 const SPOT2 = ['137', '249', '359', '479'];
 const SPOT3 = ['126 0+', '249', '135 8+', '378 149+', 'oox'];
 const PRACTICE = overridesForTable('avgHuman', { practice: true }) as Partial<AgentTuning>;
-const SETTINGS: [string, Partial<AgentTuning> | undefined][] = [['default', undefined], ['practice', PRACTICE]];
+/**
+ * 2026-12-16 第七輪起預設是 `loyalFlowView` = 51（同一個動作只算一次）、`percivalFlowLead` = 63（區間判斷法）。這個檔案記的是第六輪的機制和答案，
+ * 所以固定在第六輪的設定（19／31）；第七輪的答案見 `IntervalView.test.ts`、`docs/ai/PERCIVAL_CALIBRATION.md` 第七輪。
+ */
+const R6: Partial<AgentTuning> = { loyalFlowView: 19, percivalFlowLead: 31 };
+const SETTINGS: [string, Partial<AgentTuning> | undefined][] = [['default', R6], ['practice', { ...PRACTICE, ...R6 }]];
 
 /** roles = 刺 娜 德 奧 派 梅 的座位（`scenarioSuite` 的記法）；ask = 誰的觀察。 */
 function scenario(roles: string, record: string[], ask = '5'): PlayerObservation {
@@ -72,7 +77,8 @@ describe('switch: loyalFlowView bit 16 (the 2026-12-15 reads) is on by default; 
     expect(parseTuningFlag('loyalFlowView=31')).toEqual({ loyalFlowView: 31 });
     expect(parseTuningFlag('loyalFlowView=51')).toEqual({ loyalFlowView: 51 });
     expect(() => parseTuningFlag('loyalFlowView=64')).toThrow();
-    expect(bayesOptionsOf(DEFAULT_AGENT_TUNING).loyalFlow?.phases).toBe(19);
+    // 19 再加 64（派西的區間判斷法開著時讀「3 跟 0 打對立」，只給區間份量）。
+    expect(bayesOptionsOf(DEFAULT_AGENT_TUNING).loyalFlow?.phases).toBe(19 | 64);
   });
   it('Percival without bit 4 (19) reads the thumb-world consistency ＋ only the「how others treat me」loyal terms; in 3’s Merlin world 2、4、9 get redder, in 6’s 2 gets redder; the loyal seats are untouched by bit 4', () => {
     expect([...PERCIVAL_SELF_TERMS].sort()).toEqual(['hostile', 'leaderOff', 'quick', 'suddenWhite', 'tailGrab', 'whiteRegion']);
@@ -368,7 +374,7 @@ describe('Spot 3 (Percival 5, thumbs 3、6, 2-1): weigh every clue — 1235 retr
     expect(teamsOf(obs, undefined, 2, { ...old, loyalFlowView: 3 })).toEqual(['1235']);
     expect(teamsOf(obs, undefined, 2, { ...old, loyalFlowView: 23 })).toEqual(['1570']);
     // 第五輪的預設（19 ＋ 舊的挑法）就是 Edward 退回的 1570。
-    expect(teamsOf(obs, undefined, 2, old)).toEqual(['1570']);
+    expect(teamsOf(obs, undefined, 2, { ...old, loyalFlowView: 19 })).toEqual(['1570']);
     const p23 = withSeededRandom('pick', () => percivalFlowPick(tuningOf(undefined, { ...old, loyalFlowView: 23 }), obs))!;
     expect(seats(p23.cells.find((c) => c.world === 1)!.best!.team)).toBe('5678');
   });

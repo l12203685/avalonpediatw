@@ -40,6 +40,8 @@ const tuningOf = (extra: Partial<AgentTuning> = {}): AgentTuning =>
   (new HeuristicAgent('P5', undefined, undefined, { ...extra }) as unknown as { tuning: AgentTuning }).tuning;
 /** 方法開著（派西位元 32、忠臣派隊）。 */
 const METHOD: Partial<AgentTuning> = { percivalFlowLead: 63, loyalInterval: 1 };
+/** 方法關著（第六輪的派西）。2026-12-16 起 `percivalFlowLead` 預設 63（方法開著）。 */
+const OFF: Partial<AgentTuning> = { percivalFlowLead: 31 };
 
 const S3 = (): PlayerObservation => ({ ...scenario('764953', SPOT3), currentLeader: 'P5' });
 /** 同一個局面、5 家是忠臣（看不到任何人）。 */
@@ -162,14 +164,14 @@ describe('區間判斷法：派西＝同一套方法＋拇指的兩個世界（S
     const ro = percivalConsistencyItems(obs, 2, { redOppose: true }).filter((x) => x.term === 'redOppose');
     expect(ro.map((x) => ch(x.a))).toEqual(['0']);
     expect(ro[0].offIfRed).toEqual(['P6']);
-    expect((bayesOptionsOf(tuningOf()).loyalFlow!.phases & LOYAL_FLOW_RED_OPPOSE)).toBe(0);
+    expect((bayesOptionsOf(tuningOf(OFF)).loyalFlow!.phases & LOYAL_FLOW_RED_OPPOSE)).toBe(0);
     expect((bayesOptionsOf(tuningOf(METHOD)).loyalFlow!.phases & LOYAL_FLOW_RED_OPPOSE)).not.toBe(0);
     // 方法關著時世界的份量和 main 一樣（redOppose 只在 6 梅的世界裡重新分配）。
-    const w0 = withSeededRandom('pick', () => percivalFlowPick(tuningOf(), obs))!.worlds.weight;
+    const w0 = withSeededRandom('pick', () => percivalFlowPick(tuningOf(OFF), obs))!.worlds.weight;
     const w1 = withSeededRandom('pick', () => percivalFlowPick(tuningOf(METHOD), obs))!.worlds.weight;
     expect(w1[0]).toBeCloseTo(w0[0], 9);
     const high = (t: Partial<AgentTuning>): number => withSeededRandom('pick', () => percivalFlowPick(tuningOf(t), obs, { params: { commit: 1 } }))!.interval?.views[1]?.primary?.high.weight ?? 0;
-    const post = bayesWorlds(obs, bayesOptionsOf(tuningOf()));
+    const post = bayesWorlds(obs, bayesOptionsOf(tuningOf(OFF)));
     const g = ['P1', 'P4', 'P9'].reduce((a, id) => a | post.bitOf(id), 0);
     let t = 0;
     let h = 0;

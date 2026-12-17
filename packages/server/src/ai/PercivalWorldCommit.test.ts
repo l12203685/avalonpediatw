@@ -30,7 +30,12 @@ const ids = (digits: string): string[] => digits.split('').map((d) => (d === '0'
 const SPOT2 = ['137', '249', '359', '479'];
 const SPOT3 = ['126 0+', '249', '135 8+', '378 149+', 'oox'];
 const PRACTICE = overridesForTable('avgHuman', { practice: true }) as Partial<AgentTuning>;
-const SETTINGS: [string, Partial<AgentTuning> | undefined][] = [['default', undefined], ['practice', PRACTICE]];
+/**
+ * 2026-12-16 第七輪起預設是 `loyalFlowView` = 51（同一個動作只算一次）、`percivalFlowLead` = 63（區間判斷法）。這個檔案記的是第六輪的機制和答案，
+ * 所以固定在第六輪的設定（19／31）；第七輪的答案見 `IntervalView.test.ts`、`docs/ai/PERCIVAL_CALIBRATION.md` 第七輪。
+ */
+const R6: Partial<AgentTuning> = { loyalFlowView: 19, percivalFlowLead: 31 };
+const SETTINGS: [string, Partial<AgentTuning> | undefined][] = [['default', R6], ['practice', { ...PRACTICE, ...R6 }]];
 // Edward 第六輪：6 是梅林的世界「156 ＋ 7/8/0 選一 或 15 ＋ 7/8 選一 ＋ 0」。
 const SIX_MERLIN = ['1567', '1568', '1560', '1570', '1580'];
 
@@ -60,8 +65,8 @@ const mk = (team: string[], score: number, kind: PercivalScored['kind'] = 'smoot
   ({ team, kind, clean: [0, 0], whole: 0, bonus: 1, score, fromCommon });
 
 describe('switch: percivalFlowLead bits (sixth round)', () => {
-  it('default 31 = on 1 ＋ commit 2 ＋ approvability 4 ＋ public tie-break 8 ＋ fault-tolerant 16; loyalFlowView bit 4 stays off', () => {
-    expect(DEFAULT_AGENT_TUNING.percivalFlowLead).toBe(1 | PERCIVAL_FLOW_COMMIT | PERCIVAL_FLOW_GATE | PERCIVAL_FLOW_EXPLAIN | PERCIVAL_FLOW_ROBUST);
+  it('default 63 = on 1 ＋ commit 2 ＋ approvability 4 ＋ public tie-break 8 ＋ fault-tolerant 16 ＋ interval method 32 (2026-12-16; sixth round was 31); loyalFlowView bit 4 stays off', () => {
+    expect(DEFAULT_AGENT_TUNING.percivalFlowLead).toBe(1 | PERCIVAL_FLOW_COMMIT | PERCIVAL_FLOW_GATE | PERCIVAL_FLOW_EXPLAIN | PERCIVAL_FLOW_ROBUST | 32);
     expect(DEFAULT_AGENT_TUNING.loyalFlowView & 4).toBe(0);
   });
 });
@@ -107,12 +112,12 @@ describe('C1／C2 — commit to one thumb world, then the best team inside it (S
   it('the old weighted-worlds pick (percivalFlowLead=1) is the rejected 1570; the sixth-round default is not', () => {
     const obs = S3();
     expect(seats(withSeededRandom('pick', () => percivalFlowPick(tuningOf(undefined, { percivalFlowLead: 1 }), obs))!.team)).toBe('1570');
-    expect(seats(withSeededRandom('pick', () => percivalFlowPick(tuningOf(undefined), obs))!.team)).not.toBe('1570');
+    expect(seats(withSeededRandom('pick', () => percivalFlowPick(tuningOf(undefined, R6), obs))!.team)).not.toBe('1570');
   });
 
   it('plain reason (forced 6-Merlin): which world, the gate on 1578, the pick, then why 8 and not 7 — in public-record words', () => {
     const obs = S3();
-    const p = withSeededRandom('pick', () => percivalFlowPick(tuningOf(undefined), obs, { params: { commit: 1 } }))!;
+    const p = withSeededRandom('pick', () => percivalFlowPick(tuningOf(undefined, R6), obs, { params: { commit: 1 } }))!;
     const txt = percivalFlowPlain(obs, p).plain;
     // 6 梅的世界只看隱藏資訊最好的 1578 被 C6 擋掉（帶了失敗的 378 的 7、8 = 鐵咬 3），說明裡寫出來。
     expect(p.gatedOut).not.toBeNull();
@@ -130,7 +135,7 @@ describe('C1／C2 — commit to one thumb world, then the best team inside it (S
 describe('C6 — every team must be one a loyal in my seat could propose from public info', () => {
   it('Spot 3 with loyalFlowView bit 4 (23): the 6-Merlin world\'s hidden-info best 5678 takes 7 and 8 off the failed 378 = iron-biting 3 → gated out', () => {
     const obs = S3();
-    const p = withSeededRandom('pick', () => percivalFlowPick(tuningOf(undefined, { loyalFlowView: 23 }), obs))!;
+    const p = withSeededRandom('pick', () => percivalFlowPick(tuningOf(undefined, { ...R6, loyalFlowView: 23 }), obs))!;
     expect(p.gatedOut).not.toBeNull();
     expect(seats(p.gatedOut!.team)).toBe('5678');
     expect(p.gatedOut!.bites.map((b) => `${seats(b.took)}/${seats(b.left)}`)).toEqual(['78/3']);

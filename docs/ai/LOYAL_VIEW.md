@@ -733,7 +733,7 @@ Spot 3 忠臣（5 家）加了這三條之後的讀法：4、9 仍是最壞的�
   - `pushedFail` 又把「外白 × 任務結果」再算一次，原本的後驗已經算過。
 - `loyalFlowView` 位元 32（`LOYAL_FLOW_ACT_DEDUPE`）：同一個動作在每個世界只取最強的一種讀法（正、負方向各一個）。一張外白的 `hostile`／`whiteRegion` 合成一種讀法；`pushedFail` 不讀。
 - 區間判斷法本身（S2–S5）不加證據，所以不會重複算。
-- 量測與預設見 `PERCIVAL_CALIBRATION.md`〈2026-12-16 第七輪〉。
+- 量測與預設見 `PERCIVAL_CALIBRATION.md`〈2026-12-16 第七輪〉：派西方法 `percivalFlowLead=63` 預設開；忠臣 `loyalInterval` 和 `loyalFlowView` 位元 32 預設關（原因在那一節）。
 
 ### Spot 3 驗收（`IntervalView.test.ts`）
 

@@ -40,7 +40,7 @@ const rankOf = (m: Map<string, number>, c: string): number => [...m.values()].fi
 const terms = (obs: PlayerObservation): string[] => loyalFlowItems(obs, 2).map((x) => `${x.term}:${x.a}${x.b ? `/${x.b}` : ''}`);
 
 describe('loyalFlowView：開關與範圍', () => {
-  it('default on for loyal seats (19 = pick, vote, the 2026-12-15 reads bit 16; Percival bit 4 off); legacy off; parse range 0–63 (32 = count each act once)', () => {
+  it('default on for loyal seats (19 = pick, vote, the 2026-12-15 reads bit 16; Percival bit 4 off; bit 32 = each act once is an option); legacy off; parse range 0–63 (32 = count each act once)', () => {
     // 2026-12-15（Edward Spot 3 裁定、#591）：位元 16（新讀法）預設開；以前是 3。位元 4（派西也讀忠臣視角）仍關：真人重播派西的派隊變差（PERCIVAL_CALIBRATION.md 第四輪）。
     expect(DEFAULT_AGENT_TUNING.loyalFlowView).toBe(19);
     expect(LEGACY_AGENT_TUNING.loyalFlowView).toBe(0);
@@ -58,9 +58,11 @@ describe('loyalFlowView：開關與範圍', () => {
     expect(ownViewMaxRound({ loyalFlowView: 15, ownViewRounds: 0 })).toBe(0);
     expect(ownViewMaxRound({ loyalFlowView: 7, ownViewRounds: 3 })).toBe(3);
     expect(ownViewMaxRound({ loyalFlowView: 4, ownViewRounds: 0 })).toBe(0);
-    expect(bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 7 }).loyalFlow).toEqual({ phases: 7, maxRound: 2 });
+    expect(bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 7, percivalFlowLead: 31 }).loyalFlow).toEqual({ phases: 7, maxRound: 2 });
+    // 派西的區間判斷法（percivalFlowLead 位元 32，預設開）加上階段位元 64（「3 跟 0 打對立」，只給區間份量）。
+    expect(bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 7 }).loyalFlow).toEqual({ phases: 7 | 64, maxRound: 2 });
     // 非整數照四捨五入（和 ownViewMaxRound、phases 一致）：2.6 → 3 開、0.4 → 0 關。
-    expect(bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 2.6 }).loyalFlow).toEqual({ phases: 3, maxRound: 2 });
+    expect(bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 2.6 }).loyalFlow).toEqual({ phases: 3 | 64, maxRound: 2 });
     expect(bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 0.4 }).loyalFlow).toBeUndefined();
     // 遞迴讀法的第 0 層不讀。
     const lead = bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 7 });
