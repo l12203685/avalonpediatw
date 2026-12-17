@@ -212,7 +212,7 @@ describe('pearl webhook', () => {
     await log.flush();
     expect(sheets.tabs).toEqual([PEARL_LOG_TAB]);
     expect(sheets.updated[0]).toEqual([PEARL_LOG_HEADER]);
-    expect(sheets.appended.flat()).toEqual([['2026-12-17 12:00:00', 'LINE', '小明', '文字', '今天珍珠吃很多', 'U1', 'm1']]);
+    expect(sheets.appended.flat()).toEqual([['2026-12-17 12:00:00', 'LINE', '小明', '文字', '今天珍珠吃很多', 'U1', 'm1', 'LINE']]);
   });
 
   it('ignores other groups, 1:1 chats and non-message events', async () => {
@@ -333,6 +333,9 @@ describe('pearl ↔ Discord (optional)', () => {
     const base = {
       id: 'd1',
       channelId: '1150634815037640734',
+      guildId: '1149580307406798928',
+      channelName: 'chat-chat',
+      isPrivate: false,
       authorId: 'A',
       authorName: 'Ed',
       isBot: false,
@@ -344,12 +347,30 @@ describe('pearl ↔ Discord (optional)', () => {
     await sync.handleDiscordMessage(base);
     await sync.handleDiscordMessage({ ...base, id: 'd2', isWebhook: true });
     await sync.handleDiscordMessage({ ...base, id: 'd3', isBot: true });
-    await sync.handleDiscordMessage({ ...base, id: 'd4', channelId: 'other' });
+    await sync.handleDiscordMessage({ ...base, id: 'd4', channelId: 'other', guildId: 'another-server', channelName: 'x' });
+    await sync.handleDiscordMessage({ ...base, id: 'd5', channelId: '904', channelName: '狒狒筆記本', isPrivate: true });
+    await sync.handleDiscordMessage({ ...base, id: 'd6', channelId: '903', channelName: '照片牆', content: '看這個' });
     await log.flush();
     const pushes = calls.filter((c) => c.url.endsWith('/v2/bot/message/push'));
-    expect(pushes).toHaveLength(1);
+    expect(pushes).toHaveLength(2);
     expect(pushes[0].body).toEqual({ to: GROUP, messages: [{ type: 'text', text: 'Ed：hi' }] });
-    expect((sheets.appended.flat() as string[][]).map((r) => r[1])).toEqual(['DC']);
+    expect(pushes[1].body).toEqual({ to: GROUP, messages: [{ type: 'text', text: '[#照片牆] Ed：看這個' }] });
+    const rows = sheets.appended.flat() as string[][];
+    expect(rows.map((r) => [r[1], r[7]])).toEqual([
+      ['DC', 'chat-chat'],
+      ['DC', '照片牆'],
+    ]);
+  });
+
+  it('writes the header with the 頻道 column even when the tab already exists', async () => {
+    const sheets = new FakeSheets();
+    sheets.tabs.push(PEARL_LOG_TAB);
+    const log = new PearlSheetLog(sheets, { flushMs: 0 });
+    log.append({ at: 0, source: 'LINE', speaker: 's', kind: '文字', text: 'x', userId: 'u', messageId: '1', channel: 'LINE' });
+    await log.flush();
+    expect(sheets.updated[0]).toEqual([PEARL_LOG_HEADER]);
+    expect(PEARL_LOG_HEADER[7]).toBe('頻道');
+    expect((sheets.appended.flat() as string[][])[0][7]).toBe('LINE');
   });
 
   it('splits long text', () => {

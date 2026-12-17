@@ -3,7 +3,9 @@
  *
  * LINE → 試算表：每則訊息（文字原文；貼圖、圖片等寫類型）即時排進 PearlSheetLog。
  * LINE → Discord（選填）：PEARL_DISCORD_WEBHOOK_URL，或珍珠 Discord bot 直接發。
- * Discord → LINE（選填）：PEARL_DISCORD_BOT_TOKEN；頻道裡真人的訊息推到群組，也寫進試算表。
+ * Discord → LINE（選填）：PEARL_DISCORD_BOT_TOKEN；貓腳印伺服器每個公開頻道裡真人的訊息都推到群組
+ * （#chat-chat 以外的頻道前面加「[#頻道]」），也寫進試算表。私人頻道不推也不寫。
+ * LINE → Discord 只進 #chat-chat。
  *
  * 只收 PEARL_LINE_GROUP_ID 這個群組；別的群組、私訊、加好友一律略過。
  * 不在群組裡回話（沒有指令）。紀錄和狀態頁只有數字，絕不印內容、名字或 id。
@@ -123,6 +125,12 @@ export function verifyLineSignature(rawBody: Buffer, signature: string | undefin
 export interface DiscordIncoming {
   id: string;
   channelId: string;
+  /** 訊息所在的伺服器（私訊是 null）。 */
+  guildId: string | null;
+  /** 頻道名稱（討論串就是討論串名稱）。 */
+  channelName: string;
+  /** 伺服器裡每個人都看不到的頻道（上鎖的私人頻道）。 */
+  isPrivate: boolean;
   authorId: string;
   authorName: string;
   isBot: boolean;
@@ -263,7 +271,7 @@ export class PearlSync {
     const speaker = await this.displayName(userId);
 
     if (ev.type === 'unsend') {
-      this.log.append({ at, source: 'LINE', speaker, kind: '收回', text: '', userId, messageId: ev.unsend?.messageId ?? '' });
+      this.log.append({ at, source: 'LINE', speaker, kind: '收回', text: '', userId, messageId: ev.unsend?.messageId ?? '', channel: 'LINE' });
       return;
     }
     const m = ev.message ?? {};
@@ -276,6 +284,7 @@ export class PearlSync {
       text: lineMessageContent(m),
       userId,
       messageId: m.id ?? '',
+      channel: 'LINE',
     };
     this.log.append(row);
     if (this.lineToDiscordEnabled) this.forwardToDiscord(row, m.type === 'image' ? m.id : undefined);
@@ -358,9 +367,21 @@ export class PearlSync {
 
   // ─── Discord → LINE ────────────────────────────────────────────────────
 
-  /** 珍珠 Discord bot 收到的頻道訊息。只收對應頻道裡真人的訊息（bot、webhook 都略過，免得繞回來）。 */
+  /** 這則 Discord 訊息要不要同步：貓腳印伺服器的公開頻道（或設定的主頻道）裡真人發的。 */
+  acceptsDiscord(msg: Pick<DiscordIncoming, 'channelId' | 'guildId' | 'isPrivate' | 'isBot' | 'isWebhook'>): boolean {
+    if (msg.isBot || msg.isWebhook) return false;
+    if (msg.channelId === this.cfg.discordChannelId) return true;
+    return !!msg.guildId && msg.guildId === this.cfg.discordGuildId && !msg.isPrivate;
+  }
+
+  /**
+   * 珍珠 Discord bot 收到的頻道訊息。伺服器裡每個公開頻道真人的訊息都推到 LINE
+   * （bot、webhook 都略過，免得繞回來）；#chat-chat 以外加頻道名稱。
+   */
   async handleDiscordMessage(msg: DiscordIncoming): Promise<void> {
-    if (msg.channelId !== this.cfg.discordChannelId || msg.isBot || msg.isWebhook) return;
+    if (!this.acceptsDiscord(msg)) return;
+    const main = msg.channelId === this.cfg.discordChannelId;
+    const label = main ? '' : `[#${msg.channelName || '頻道'}] `;
     const images = msg.attachments.filter((a) => /^image\/(jpeg|png)$/i.test(a.contentType ?? '') && /^https:\/\//i.test(a.url));
     const others = msg.attachments.filter((a) => !images.includes(a));
     const textParts = [msg.content, ...others.map((a) => `[檔案] ${a.name}`)].filter((s) => s.trim() !== '');
@@ -373,13 +394,14 @@ export class PearlSync {
       text: [text, ...images.map(() => '[圖片]')].filter(Boolean).join('\n'),
       userId: msg.authorId,
       messageId: msg.id,
+      channel: msg.channelName || msg.channelId,
     });
 
     const messages: unknown[] = [];
     if (text) {
-      for (const part of splitText(`${msg.authorName}：${text}`, LINE_TEXT_MAX)) messages.push({ type: 'text', text: part });
+      for (const part of splitText(`${label}${msg.authorName}：${text}`, LINE_TEXT_MAX)) messages.push({ type: 'text', text: part });
     } else if (images.length > 0) {
-      messages.push({ type: 'text', text: `${msg.authorName}：` });
+      messages.push({ type: 'text', text: `${label}${msg.authorName}：` });
     }
     for (const img of images) messages.push({ type: 'image', originalContentUrl: img.url, previewImageUrl: img.url });
     for (let i = 0; i < messages.length; i += 5) {

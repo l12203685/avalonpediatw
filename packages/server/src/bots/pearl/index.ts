@@ -3,7 +3,7 @@
  * 設定見 config.ts；四個必填變數少一個，這裡每個函式都什麼也不做。
  */
 import type { Express, Request, Response } from 'express';
-import { Client, GatewayIntentBits, type Message } from 'discord.js';
+import { Client, GatewayIntentBits, PermissionFlagsBits, type Message } from 'discord.js';
 import { createSheetsClient, type GoogleSheetsClient, type SheetsClientReason } from '../digest/sheets';
 import {
   reconcileLineWebhookEndpoint,
@@ -33,7 +33,7 @@ export interface PearlStatus {
   stats: PearlStats | null;
   log: PearlLogStats | null;
   /** Discord 舊訊息匯入：null = 還沒跑（或沒設 Discord bot）。 */
-  history: HistoryResult | { status: 'running'; rowsWritten: 0; pages: 0; error: null } | null;
+  history: HistoryResult | { status: 'running'; rowsWritten: 0; pages: 0; channels: 0; error: null } | null;
 }
 
 interface PearlRuntime {
@@ -106,10 +106,28 @@ export function registerPearlRoutes(app: Express): void {
   console.log(`📍 Pearl LINE webhook registered at ${PEARL_WEBHOOK_PATH}`);
 }
 
+/** 伺服器裡 @everyone 看不到的頻道（上鎖的私人頻道）。判斷不了就當私人，寧可不推。 */
+function isPrivateChannel(m: Message): boolean {
+  const guild = m.guild;
+  if (!guild) return true;
+  const ch = m.channel;
+  if (!('permissionsFor' in ch) || typeof ch.permissionsFor !== 'function') return true;
+  try {
+    const perms = ch.permissionsFor(guild.roles.everyone);
+    return !perms?.has(PermissionFlagsBits.ViewChannel);
+  } catch {
+    return true;
+  }
+}
+
 function toIncoming(m: Message): DiscordIncoming {
+  const ch = m.channel;
   return {
     id: m.id,
     channelId: m.channelId,
+    guildId: m.guildId ?? null,
+    channelName: 'name' in ch && typeof ch.name === 'string' ? ch.name : '',
+    isPrivate: isPrivateChannel(m),
     authorId: m.author.id,
     authorName: m.member?.displayName ?? m.author.globalName ?? m.author.username,
     isBot: m.author.bot,
@@ -129,7 +147,8 @@ export async function startPearlDiscord(): Promise<void> {
     intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent],
   });
   client.on('messageCreate', (m) => {
-    if (m.channelId !== rt.cfg.discordChannelId) return;
+    if (m.author.bot || m.webhookId) return;
+    if (m.channelId !== rt.cfg.discordChannelId && m.guildId !== rt.cfg.discordGuildId) return;
     void sync.handleDiscordMessage(toIncoming(m)).catch(() => undefined);
   });
   client.on('error', (err) => {
@@ -160,11 +179,12 @@ export async function startPearlDiscord(): Promise<void> {
 export async function startPearlHistoryImport(opts: { fetchImpl?: typeof fetch; sleep?: (ms: number) => Promise<void> } = {}): Promise<void> {
   const rt = runtime;
   if (!rt?.sheetClient || !rt.cfg.discordBotToken || rt.history?.status === 'running') return;
-  rt.history = { status: 'running', rowsWritten: 0, pages: 0, error: null };
+  rt.history = { status: 'running', rowsWritten: 0, pages: 0, channels: 0, error: null };
   rt.history = await runDiscordHistoryImport({
     sheets: rt.sheetClient,
     botToken: rt.cfg.discordBotToken,
-    channelId: rt.cfg.discordChannelId,
+    guildId: rt.cfg.discordGuildId,
+    mainChannelId: rt.cfg.discordChannelId,
     fetchImpl: opts.fetchImpl,
     sleep: opts.sleep,
   });

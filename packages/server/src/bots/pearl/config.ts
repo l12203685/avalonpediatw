@@ -17,7 +17,8 @@
  * 選填：
  *   PEARL_DISCORD_WEBHOOK_URL        LINE → Discord：頻道的 webhook 網址（機密）
  *   PEARL_DISCORD_BOT_TOKEN          Discord → LINE：珍珠 Discord bot 的 token（機密）
- *   PEARL_DISCORD_CHANNEL_ID         對應的 Discord 頻道，預設貓腳印頻道
+ *   PEARL_DISCORD_CHANNEL_ID         LINE 訊息進來的 Discord 頻道，預設貓腳印 #chat-chat
+ *   PEARL_DISCORD_GUILD_ID           Discord 伺服器，預設貓腳印；伺服器裡每個公開頻道的訊息都推到 LINE
  *   PEARL_LINE_WEBHOOK_URL           webhook 完整網址；預設 PUBLIC_BASE_URL / RENDER_EXTERNAL_URL + /webhook/line/pearl
  *   PEARL_LINE_WEBHOOK_AUTOSET       預設開；false 只回報不改 LINE 的設定
  */
@@ -27,6 +28,8 @@ export const PEARL_WEBHOOK_PATH = '/webhook/line/pearl';
 
 /** 貓腳印的 Discord 頻道（伺服器 1149580307406798928）。不是機密。 */
 export const PEARL_DEFAULT_DISCORD_CHANNEL_ID = '1150634815037640734';
+/** 貓腳印 Discord 伺服器。不是機密。 */
+export const PEARL_DEFAULT_DISCORD_GUILD_ID = '1149580307406798928';
 
 export const PEARL_REQUIRED_ENV = [
   'PEARL_LINE_CHANNEL_ACCESS_TOKEN',
@@ -48,6 +51,7 @@ export interface PearlConfig {
   discordWebhookUrl: string;
   discordBotToken: string;
   discordChannelId: string;
+  discordGuildId: string;
   webhookUrl: string | null;
   autoset: boolean;
 }
@@ -83,6 +87,7 @@ export function readPearlConfig(env: EnvLike = process.env): PearlConfig {
     discordWebhookUrl: v(env, 'PEARL_DISCORD_WEBHOOK_URL'),
     discordBotToken: v(env, 'PEARL_DISCORD_BOT_TOKEN'),
     discordChannelId: v(env, 'PEARL_DISCORD_CHANNEL_ID') || PEARL_DEFAULT_DISCORD_CHANNEL_ID,
+    discordGuildId: v(env, 'PEARL_DISCORD_GUILD_ID') || PEARL_DEFAULT_DISCORD_GUILD_ID,
     webhookUrl: resolvePearlWebhookUrl(env),
     autoset: !['false', '0', 'off', 'no'].includes(autosetRaw),
   };

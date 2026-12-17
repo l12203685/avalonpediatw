@@ -10,13 +10,13 @@
   寫失敗就留著重試（5 秒、30 秒、2 分、之後每 10 分鐘），順序不變；LINE 重送同一事件不會重複寫。關機前會先寫完。
 - **LINE → Discord（選填）**：設了 `PEARL_DISCORD_WEBHOOK_URL` 就用說話者的名字發到貓腳印頻道（圖片會一起轉）；
   沒設 webhook 但有 `PEARL_DISCORD_BOT_TOKEN` 就由珍珠 bot 發。
-- **Discord → LINE（選填）**：設了 `PEARL_DISCORD_BOT_TOKEN`，貓腳印頻道裡真人的訊息會推到群組（吃 LINE 每月免費推播額度），也寫進試算表。
+- **Discord → LINE（選填）**：設了 `PEARL_DISCORD_BOT_TOKEN`，貓腳印伺服器（`PEARL_DISCORD_GUILD_ID`，預設貓腳印）每個公開頻道裡真人的訊息都推到群組，#chat-chat 以外的頻道前面加「[#頻道]」（吃 LINE 每月免費推播額度），也寫進試算表。上鎖的私人頻道不推也不寫。LINE 進來的訊息只到 #chat-chat。試算表第 8 欄「頻道」記 Discord 頻道名稱，LINE 的列寫 LINE。
   bot 和 webhook 發的訊息不轉，不會繞圈。
 
-- **Discord 舊訊息一次匯入（2026-12-17）**：有 `PEARL_DISCORD_BOT_TOKEN` 時，bot 連上後自動從頻道第一則開始，
+- **Discord 舊訊息一次匯入（2026-12-17）**：有 `PEARL_DISCORD_BOT_TOKEN` 時，bot 連上後自動把伺服器每個公開文字頻道從第一則開始、
   每次 100 則依時間先後寫進「Discord歷史」分頁（欄位同上；舊同步機器人轉貼的 LINE 訊息類型標「轉貼」）。
-  中途重開機會從最後一則接著拿；拿到最新就在「匯入狀態」分頁 A1 寫「完成」，之後開機都跳過。
-  要重跑：清掉「匯入狀態」A1（和「Discord歷史」分頁）再重新部署。進度看 `/api/bots/status` 的 `pearl.history`。
+  「匯入狀態」分頁一個頻道一列（完成／進行中／私人略過／無權限）；中途重開機從記下的最後一則接著拿，之後新開的頻道下次開機自動補。
+  要重跑某個頻道：刪掉「匯入狀態」那一列再重新部署。進度看 `/api/bots/status` 的 `pearl.history`。
 
 只收 `PEARL_LINE_GROUP_ID` 這個群組；其他群組、私訊都略過。不在群組裡回話、沒有指令。
 console 紀錄和 `/api/bots/status` 的 `pearl` 區塊只有開關、數字和錯誤代碼，**沒有內容、名字或 id**。
