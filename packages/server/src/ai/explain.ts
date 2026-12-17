@@ -37,6 +37,7 @@ import { redR1TeamPlanDraws, replayBothDraws, visibleTeammatesOn } from './RedR1
 import { percivalNoThumbsR1Active, percivalR1ThumbException } from './PercivalThumbs';
 import { percivalR1LeadApplies, percivalR1TeamLegal } from './PercivalR1Lead';
 import { percivalFlowLeadTeam, percivalFlowPick, percivalFlowPlain } from './PercivalFlowLead';
+import { loyalIntervalPick, loyalIntervalPlain, loyalIntervalTeam, loyalIntervalVote, loyalIntervalVotePlain, loyalIntervalVoteRead } from './LoyalInterval';
 import { MERLIN_LV_TRACE, merlinLoyalViewPlain } from './MerlinLoyalView';
 import { MERLIN_BASE_TRACE, merlinLoyalBasePlain } from './MerlinLoyalBase';
 import { percivalLinesStats, percivalLinesTeam } from './PercivalLines';
@@ -438,6 +439,32 @@ function replayPath(
     }
     if (trace.usedFallback) {
       return { rule: `前向推理出錯（${trace.fallbackReason ?? '未知'}），改用基準策略`, mismatch: false, plain: '進階推理這步出錯，改用基本策略決定' };
+    }
+    // 2026-12-16 `loyalInterval`（LoyalInterval.ts）：忠臣隊長照區間判斷法換了隊（act0 最裡面那一步）；理由照覆盤的寫法（錨點、區間、不變量、光譜，不寫機率）。
+    if (obs.gamePhase === 'team_select' && action.type === 'team_select') {
+      const iv = loyalIntervalTeam(shadow.tuning, obs, action, { record: false });
+      if (iv !== action) {
+        const ironSaved = { ...ironGateStats };
+        let final: AgentAction = iv;
+        try { final = enforceIronRules(obs, iv); } finally { Object.assign(ironGateStats, ironSaved); }
+        const p = loyalIntervalPick(shadow.tuning, obs);
+        const rule = '忠臣照區間判斷挑隊（loyalInterval）：錨點 → 兩條路 → 守住不變量 → 比較重的那條路';
+        if (sameAction(final, iv)) return { rule, mismatch: !sameAction(iv, real), plain: p ? loyalIntervalPlain(obs, p) : '忠臣照區間判斷挑隊' };
+        return { rule: `${rule}；鐵邏輯檢查再換：${ironExplain(obs, final)}`, mismatch: !sameAction(final, real), plain: ironPlain(obs, final) };
+      }
+    }
+    // 同一套讀法的投票（`loyalInterval` 位元 2）：讀法說得清楚、換了票時說是這一步。
+    if (obs.gamePhase === 'team_vote' && action.type === 'team_vote') {
+      const iv = loyalIntervalVote(shadow.tuning, obs, action, { record: false });
+      if (iv !== action) {
+        const r = loyalIntervalVoteRead(shadow.tuning, obs);
+        const ironSaved = { ...ironGateStats };
+        let final: AgentAction = iv;
+        try { final = enforceIronRules(obs, iv); } finally { Object.assign(ironGateStats, ironSaved); }
+        const rule = '忠臣照區間判斷投票（loyalInterval）：比較重的那條路 → 守住不變量、和自己會派的隊差不多才同意';
+        if (sameAction(final, iv)) return { rule, mismatch: !sameAction(iv, real), plain: r ? loyalIntervalVotePlain(obs, r) : '忠臣照區間判斷投票' };
+        return { rule: `${rule}；鐵邏輯檢查再換：${ironExplain(obs, final)}`, mismatch: !sameAction(final, real), plain: ironPlain(obs, final) };
+      }
     }
     // 2026-12-10 `percivalFlowLead`（PercivalFlowLead.ts）：派西當隊長的隊在所有層之後換過（HeuristicAgent.act0），前向推理的軌跡看不到。
     // 重播不動診斷計數（record: false）；同分照雜湊（不用亂數），所以和實際決定是同一隊。之後的兩步（`percivalLinesTeam`、鐵邏輯）也照

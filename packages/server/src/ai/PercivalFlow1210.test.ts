@@ -65,7 +65,12 @@ function edwardLog(obs: PlayerObservation, reds: number[], thumbs: string[] = []
 }
 
 const PRACTICE = overridesForTable('avgHuman', { practice: true }) as Partial<AgentTuning>;
-const SETTINGS: [string, Partial<AgentTuning> | undefined][] = [['default', undefined], ['practice', PRACTICE]];
+/**
+ * 2026-12-16 第七輪起預設是 `loyalFlowView` = 51（同一個動作只算一次）、`percivalFlowLead` = 63（區間判斷法）。這個檔案記的是第六輪的機制和答案，
+ * 所以固定在第六輪的設定（19／31）；第七輪的答案見 `IntervalView.test.ts`、`docs/ai/PERCIVAL_CALIBRATION.md` 第七輪。
+ */
+const R6: Partial<AgentTuning> = { loyalFlowView: 19, percivalFlowLead: 31 };
+const SETTINGS: [string, Partial<AgentTuning> | undefined][] = [['default', R6], ['practice', { ...PRACTICE, ...R6 }]];
 const SPOT2 = ['137', '249', '359', '479'];
 const SPOT3 = ['126 0+', '249', '135 8+', '378 149+', 'oox'];
 /**
@@ -79,7 +84,7 @@ const T_PRE1215: AgentTuning = { ...DEFAULT_AGENT_TUNING, ...PRE1215 };
  * 2026-12-15 第六輪（Edward「只會有兩種世界 3梅 or 6梅」）之後預設 `percivalFlowLead` = 31（先選一個世界、忠臣視角的可派性、公開資訊說得通、容錯）。
  * 這個檔案測的是 2026-12-11 兩個世界加權挑隊的機制（位元 1，選世界那幾個位元關著時照舊），所以固定在位元 1；新預設見 `PercivalSpot3Bayes.test.ts`、`PercivalWorldCommit.test.ts`。
  */
-const T1: AgentTuning = { ...DEFAULT_AGENT_TUNING, percivalFlowLead: 1 };
+const T1: AgentTuning = { ...DEFAULT_AGENT_TUNING, loyalFlowView: 19, percivalFlowLead: 1 };
 const ch = (id: string): string => (id === 'P10' ? '0' : id.slice(1));
 const seatsOf = (team: readonly string[]): string => `${team.map((id) => Number(id.slice(1))).sort((x, y) => x - y).map((n) => (n === 10 ? 0 : n)).join('、')}家`;
 
@@ -140,8 +145,8 @@ describe('switches', () => {
   it('on in the default (Edward「當然是全套用」), off in the legacy table, flags and env', () => {
     expect(DEFAULT_AGENT_TUNING.flowRead1210).toBe(1);
     expect(DEFAULT_AGENT_TUNING.percivalMerlinInfo).toBe(1);
-    // 2026-12-15 第六輪：1 ＋ 先選一個世界 2 ＋ 可派性 4 ＋ 公開資訊說得通 8 ＋ 容錯 16。
-    expect(DEFAULT_AGENT_TUNING.percivalFlowLead).toBe(31);
+    // 2026-12-16 第七輪：1 ＋ 先選一個世界 2 ＋ 可派性 4 ＋ 公開資訊說得通 8 ＋ 容錯 16 ＋ 區間判斷法 32。
+    expect(DEFAULT_AGENT_TUNING.percivalFlowLead).toBe(63);
     expect(LEGACY_AGENT_TUNING.flowRead1210).toBe(0);
     expect(LEGACY_AGENT_TUNING.percivalMerlinInfo).toBe(0);
     expect(LEGACY_AGENT_TUNING.percivalFlowLead).toBe(0);
@@ -149,14 +154,15 @@ describe('switches', () => {
     expect(parseTuningFlag('flowRead1210=3')).toEqual({ flowRead1210: 3 });
     expect(() => parseTuningFlag('flowRead1210=4')).toThrow();
     expect(parseTuningFlag('percivalMerlinInfo=0')).toEqual({ percivalMerlinInfo: 0 });
-    expect(parseTuningFlag('percivalFlowLead')).toEqual({ percivalFlowLead: 31 });
+    expect(parseTuningFlag('percivalFlowLead')).toEqual({ percivalFlowLead: 63 });
     expect(parseTuningFlag('percivalFlowLead=1')).toEqual({ percivalFlowLead: 1 });
     expect(parseTuningFlag('percivalFlowLead=7')).toEqual({ percivalFlowLead: 7 });
-    expect(() => parseTuningFlag('percivalFlowLead=32')).toThrow();
+    expect(parseTuningFlag('percivalFlowLead=63')).toEqual({ percivalFlowLead: 63 });
+    expect(() => parseTuningFlag('percivalFlowLead=64')).toThrow();
     expect(() => parseTuningFlag('percivalFlowLead=1.5')).toThrow();
     expect(AGENT_TUNING_ENV.flowRead1210).toBe('AVALON_TUNING_FLOW_READ_1210');
     const d = describeAgentTuning(DEFAULT_AGENT_TUNING);
-    for (const k of ['flowRead1210=1', 'percivalMerlinInfo=1', 'percivalFlowLead=31']) expect(d).toContain(k);
+    for (const k of ['flowRead1210=1', 'percivalMerlinInfo=1', 'percivalFlowLead=63']) expect(d).toContain(k);
   });
 
   it('bayesOptionsOf: the option follows the switches; the recursive reader level 0 never reads it', () => {

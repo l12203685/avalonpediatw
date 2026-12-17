@@ -68,6 +68,8 @@ export const LOYAL_FLOW_TERMS = [
   'extend', 'extendLeader', 'extendReject', 'contra', 'contraPick',
   // 2026-12-15（Edward Spot 3 裁定，`docs/ai/PERCIVAL_CALIBRATION.md` §Spot 3）：位元 16 才讀（`LOYAL_FLOW_READS_1215`）。
   'whiteRegion', 'suddenWhite', 'tailGrab', 'merlinReturn', 'morganaReturn',
+  // 2026-12-16（Edward 區間判斷法 S6，`docs/ai/LOYAL_VIEW.md` §15）：派西的拇指世界讀法——X 是紅的世界，X 回去帶 A、不帶外白同意 A 的 Z → X 和 Z 打對立 → Z 偏好。
+  'redOppose',
 ] as const;
 export type LoyalFlowTerm = (typeof LOYAL_FLOW_TERMS)[number];
 export type LoyalFlowStrengths = Readonly<Record<LoyalFlowTerm, number>>;
@@ -81,6 +83,8 @@ export const LOYAL_FLOW_LOGIC: LoyalFlowStrengths = {
   hostile: 0.7, hostileOther: 0.7, whiteRecip: 1.1, pushedFail: 0.5, leaderOff: 1.5, quick: 0.9,
   extend: 0.6, extendLeader: 0.3, extendReject: 0.3, contra: 0.7, contraPick: 0.5,
   whiteRegion: 0.3, suddenWhite: 0.5, tailGrab: 0.3, merlinReturn: 1.5, morganaReturn: 1.5,
+  // 「打對立」和第 53 回合 Q1 的 contra 同一個說法（「2 是直接跟 1 打對立」）→ 同一個強度。
+  redOppose: 1.5,
 };
 
 /**
@@ -89,6 +93,23 @@ export const LOYAL_FLOW_LOGIC: LoyalFlowStrengths = {
  * （`merlinReturn`、`morganaReturn`，見 `percivalConsistencyItems`；沒有位元 4 時派西只讀這兩項和「別人怎麼對待我」的幾項 `PERCIVAL_SELF_TERMS`，`percivalReadsOnlyApplies`）。關著時這五項都不讀（和 2026-12-15 之前一樣）。
  */
 export const LOYAL_FLOW_READS_1215 = 16;
+
+/**
+ * `loyalFlowView` 的位元 32（2026-12-16，區間判斷法的診斷：同一個動作被好幾條讀法重複算）：一個動作（某一次提議的隊長，或某一張外白）在每個世界只算
+ * 「最強的那一種讀法」，不再把讀到同一個動作的好幾條讀法加起來；`pushedFail` 不讀（外白 × 任務結果已經在原本的後驗裡）；
+ * `hostile` 和 `whiteRegion` 是同一張外白的兩種讀法，取強的（一張外白總量 1）。
+ * 例：1-4 4 家派 378 外灑——rat、recip、copy、leaderOff、quick、contraPick 原本加起來約 2.1 nats，現在只取最強的 leaderOff。
+ * 〈思考原理〉§一致性：同一個選擇不會因為被兩條規則讀到就變成兩倍的證據。
+ */
+export const LOYAL_FLOW_ACT_DEDUPE = 32;
+
+/**
+ * 階段位元 64（2026-12-16 區間判斷法 S6／S7，派西 `percivalFlowLead` 位元 32 開著時 `bayesOptionsOf` 自動加上；不是 `loyalFlowView` 的開關值）：
+ * 派西多讀 `redOppose`（X 是紅的世界：X 回去帶 A、不帶外白同意 A 的 Z → X 和 Z 打對立 → Z 偏好）。方法關著時不讀（和 main 一樣）。
+ * 派西挑隊時這一項只拿來給區間份量（S7，`intervalView` 的 `within`；每條路裡面照沒有它的後驗）；派西的一般後驗（投票、說明）也帶著它。
+ * Edward「如果 149 至少二壞 => … 0偏好 (比較可能是這樣 因為 3 派 135 8+, 代表3先跟0打對立)」「如果 149 最多一壞 => … 0偏壞」——「3 跟 0 打對立」讓 149 至少二壞那條路比較可能，但 149 最多一壞那條路裡 0 照樣偏壞。
+ */
+export const LOYAL_FLOW_RED_OPPOSE = 64;
 
 /**
  * 位元 16 開、位元 4 關時派西也讀的忠臣視角讀法：只讀「別人怎麼對待我」——派西和忠臣一樣只知道自己是藍，這幾項只靠這一點，
@@ -131,7 +152,7 @@ export function loyalTableWeight(hits: number, n: number, prior: { r0: number; a
 }
 
 export interface LoyalFlowViewCfg {
-  /** 階段位元：1 = 挑隊、2 = 投票；4 = 派西也讀（沒有 4 只有忠臣）；16 = 2026-12-15 的讀法（`LOYAL_FLOW_READS_1215`）。 */
+  /** 階段位元：1 = 挑隊、2 = 投票；4 = 派西也讀（沒有 4 只有忠臣）；16 = 2026-12-15 的讀法（`LOYAL_FLOW_READS_1215`）；32 = 同一個動作只算最強的讀法（`LOYAL_FLOW_ACT_DEDUPE`）。 */
   phases: number;
   /** 讀第 1–maxRound 局的提議。 */
   maxRound: number;
@@ -218,6 +239,13 @@ export interface LoyalFlowItem {
   plain?: string;
   /** 這些座位任何一個是紅的世界不讀這一項（派西的「隊長看得到的」；沒有 = 每個世界都讀）。 */
   offIfRed?: readonly string[];
+  /**
+   * 這一項讀的是哪一個動作（「第幾局-第幾次:座位」——隊長的提議或某一張外白；`LOYAL_FLOW_ACT_DEDUPE` 用：同一個動作在每個世界只取最強的讀法）。
+   * 沒有 = 自己一個動作。
+   */
+  act?: string;
+  /** 同一個動作裡要先加起來才算「一種讀法」的那幾項（`whiteRegion`：一張外白平分給隊外每個人；`hostileOther`：平分給被排除的人）。 */
+  reading?: string;
 }
 
 const outsideWhites = (v: VoteRecord): string[] =>
@@ -663,7 +691,20 @@ export function loyalFlowItems(
       const k = done.filter((r) => r >= x.round!).length;
       return k > 0 ? { ...x, w: x.w * LOYAL_FLOW_DONE_ROUND_DECAY ** k } : x;
     })
-    .filter((x) => x.w !== 0);
+    .filter((x) => x.w !== 0)
+    .map(withAct);
+}
+
+/**
+ * 每一項的動作（`LoyalFlowItem.act`）：說明的開頭一律是「第幾局-第幾次 座位」——隊長類的讀法是那一次提議的隊長，白球類的讀法是開外白的人。
+ * 隊長不會對自己的提議開外白，所以「第幾局-第幾次:座位」就分得出是哪一個動作。`whiteRegion`、`hostileOther` 平分給好幾個人的那幾項是同一種讀法（`reading`）。
+ */
+function withAct(x: LoyalFlowItem): LoyalFlowItem {
+  if (x.act !== undefined) return x;
+  const m = /^(\d+-\d+) (\S+)/.exec(x.why);
+  if (!m) return x;
+  const act = `${m[1]}:${m[2]}`;
+  return x.term === 'whiteRegion' || x.term === 'hostileOther' ? { ...x, act, reading: x.term } : { ...x, act };
 }
 
 /** 每個世界的對數權重（強度 × 特徵）；沒有任何一項觸發（或全部強度 0）時回傳 null。 */
@@ -672,7 +713,9 @@ export function loyalFlowLogs(
   worlds: readonly number[],
   bitOf: (id: string) => number,
   strengths: LoyalFlowStrengths = LOYAL_FLOW_VIEW,
+  opts: { dedupe?: boolean } = {},
 ): number[] | null {
+  if (opts.dedupe) return loyalFlowLogsDedupe(items, worlds, bitOf, strengths);
   const live = items
     .map((x) => ({
       k: strengths[x.term] * x.w, a: bitOf(x.a), b: x.b !== undefined ? bitOf(x.b) : 0, mode: x.mode, off: (x.offIfRed ?? []).reduce((m, id) => m | bitOf(id), 0),
@@ -697,6 +740,76 @@ export function loyalFlowLogs(
       if (x.b === 0) { lp += x.k; continue; }
       const rb = (w & x.b) !== 0;
       if (x.mode === 'red' ? rb : !rb) lp += x.k;
+    }
+    if (lp !== 0) any = true;
+    return lp;
+  });
+  return any ? out : null;
+}
+
+/** 一項讀法在一個世界加多少（強度 × 權重；不成立 = 0）。和 `loyalFlowLogs` 同一套判斷。 */
+function itemLogIn(x: LoyalFlowItem, w: number, bitOf: (id: string) => number, strengths: LoyalFlowStrengths): number {
+  const k = strengths[x.term] * x.w;
+  if (k === 0 || !Number.isFinite(k)) return 0;
+  const off = (x.offIfRed ?? []).reduce((m, id) => m | bitOf(id), 0);
+  if ((w & off) !== 0) return 0;
+  if (x.mode === 'atLeast') {
+    const g = (x.group ?? []).reduce((m, id) => m | bitOf(id), 0);
+    const n = x.atLeast ?? 0;
+    if (g === 0 || n <= 0) return 0;
+    const blue = (x.blue ?? []).reduce((m, id) => m | bitOf(id), 0);
+    if ((w & blue) !== 0) return 0;
+    const og = (x.orGroup ?? []).reduce((m, id) => m | bitOf(id), 0);
+    const on = x.orAtLeast ?? 0;
+    return popc(w & g) >= n || (og !== 0 && on > 0 && popc(w & og) >= on) ? k : 0;
+  }
+  const a = bitOf(x.a);
+  if (a === 0) return 0;
+  const b = x.b !== undefined ? bitOf(x.b) : 0;
+  const ra = (w & a) !== 0;
+  if (x.mode === 'xor') return b !== 0 && ra !== ((w & b) !== 0) ? k : 0;
+  if (!ra) return 0;
+  if (b === 0) return k;
+  const rb = (w & b) !== 0;
+  return (x.mode === 'red' ? rb : !rb) ? k : 0;
+}
+
+/**
+ * `LOYAL_FLOW_ACT_DEDUPE`（位元 32）：同一個動作（`act`）在每個世界只取最強的一種讀法——正的取最大、負的取最小（兩個方向各一個），
+ * 同一種讀法（`reading`）的幾項先加起來；`pushedFail` 不讀（外白 × 任務結果已經在原本的後驗裡）。沒有 `act` 的項各自是一個動作。
+ */
+function loyalFlowLogsDedupe(
+  items: readonly LoyalFlowItem[],
+  worlds: readonly number[],
+  bitOf: (id: string) => number,
+  strengths: LoyalFlowStrengths,
+): number[] | null {
+  const groups = new Map<string, Map<string, LoyalFlowItem[]>>();
+  items.forEach((x, i) => {
+    if (x.term === 'pushedFail') return;
+    const k = strengths[x.term] * x.w;
+    if (k === 0 || !Number.isFinite(k)) return;
+    const act = x.act ?? `#${i}`;
+    const reading = x.reading ?? `#${i}`;
+    let g = groups.get(act);
+    if (!g) { g = new Map(); groups.set(act, g); }
+    const r = g.get(reading);
+    if (r) r.push(x); else g.set(reading, [x]);
+  });
+  if (groups.size === 0) return null;
+  let any = false;
+  const out = worlds.map((w) => {
+    let lp = 0;
+    for (const g of groups.values()) {
+      let pos = 0;
+      let neg = 0;
+      for (const r of g.values()) {
+        let s = 0;
+        for (const x of r) s += itemLogIn(x, w, bitOf, strengths);
+        if (s > pos) pos = s;
+        if (s < neg) neg = s;
+      }
+      lp += pos + neg;
     }
     if (lp !== 0) any = true;
     return lp;
@@ -807,7 +920,7 @@ function whiteReads1215(
  *   〈視角與區間派票法〉§邏輯互斥的區間（相認壞的視角是「沒帶隊友」＝「閃隊友」）。
  * 只讀第 1–maxRound 局、非強制的提議，A、B 和 X 同一局、在 X 之前（中間出過任務就照任務結果讀）；X 的隊帶了 M 的提議不讀（X 是梅林的世界不會這樣派）。
  */
-export function percivalConsistencyItems(obs: PlayerObservation, maxRound: number): LoyalFlowItem[] {
+export function percivalConsistencyItems(obs: PlayerObservation, maxRound: number, opts: { redOppose?: boolean } = {}): LoyalFlowItem[] {
   const thumbs = obs.knownWizards ?? [];
   if (obs.myRole !== 'percival' || thumbs.length !== 2 || thumbs[0] === thumbs[1]) return [];
   const me = obs.myPlayerId;
@@ -869,6 +982,25 @@ export function percivalConsistencyItems(obs: PlayerObservation, maxRound: numbe
             ? `如果${S([X])}是莫甘娜（${S([M])}是梅林）：${S([X])}回去帶${S([va.leader])}卻不帶${S(group)}，${S([va.leader])}派錯的只可能是${S(group)}，所以${S([X])}和${S(group)}相認、${S([va.leader])}偏好`
             : `如果${S([X])}是莫甘娜（${S([M])}是梅林）：${S([X])}回去帶${S([va.leader])}卻不帶${S(group)}，${S([va.leader])}派錯的只可能在${S(group)}裡，那裡有和${S([X])}相認的紅方、${S([va.leader])}偏好`,
         });
+      }
+      // redOppose（2026-12-16 Edward 區間判斷法 S6：「3 派 135 8+，代表 3 先跟 0 打對立」）：X 是莫甘娜的世界，X「回去」帶 A 本人
+      // （同一局 A 之後、X 之前另有一隊被 X 整隊跳過），卻不帶外白同意 A 那一隊的 Z → 紅方 X 和 Z 打對立 → Z 偏好（只在 X 是紅的世界讀，`offIfRed` = M）。
+      // 和 morganaReturn 不衝突：A 隊上的人是 A 派的（A 派錯 = 那裡有紅），外白是 Z 自己表態的區間（X 不認 = 跟 Z 對立）。
+      // 〈延伸與修正〉§一〈修正〉（反對 = 修正）；〈視角與區間派票法〉§視角（外白 = 同意那一隊的區間）。強度和 contra（「打對立」）一樣。
+      const opposedZ = new Set<string>();
+      for (const va of opts.redOppose ? earlier : []) {
+        const A = va.leader;
+        if (A === M || !vx.team.includes(A) || va.team.includes(X)) continue;
+        if (!earlier.slice(earlier.indexOf(va) + 1).some((vb) => vb.team.filter((id) => id !== X && id !== me).length > 0 && !vb.team.some((id) => id !== X && id !== me && vx.team.includes(id)))) continue;
+        for (const Z of outsideWhites(va)) {
+          if (Z === me || Z === M || Z === X || vx.team.includes(Z) || opposedZ.has(Z)) continue;
+          opposedZ.add(Z);
+          out.push({
+            term: 'redOppose', a: Z, mode: 'red', w: -1, offIfRed: [M], round: vx.round,
+            why: `${tag(vx)} ${X} 是莫甘娜的世界：${X} 回去帶 ${A}、不帶外白同意 ${A} 的 ${Z} → ${X}、${Z} 打對立 → ${Z} 偏好`,
+            plain: `如果${S([X])}是莫甘娜（${S([M])}是梅林）：${S([X])}回去帶${S([A])}，卻不帶外白同意${S([A])}的${S([Z])}，是紅方先跟${S([Z])}打對立，所以${S([Z])}偏好`,
+          });
+        }
       }
     });
   }
