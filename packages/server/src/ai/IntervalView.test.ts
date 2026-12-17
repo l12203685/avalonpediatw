@@ -16,7 +16,7 @@ import { bayesOptionsOf, bayesWorlds } from './belief/BayesBelief';
 import { INTERVAL_BOUND_CONF, intervalPick, intervalView, tiedGroups, type IntervalCandidate } from './belief/intervalView';
 import { percivalFlowPick, percivalFlowPlain } from './PercivalFlowLead';
 import { LOYAL_FLOW_RED_OPPOSE, percivalConsistencyItems } from './belief/loyalFlowView';
-import { loyalIntervalPick, loyalIntervalPlain, loyalIntervalTeam, loyalIntervalVote, loyalIntervalVotePlain, loyalIntervalVoteRead } from './LoyalInterval';
+import { loyalIntervalKeeps, loyalIntervalPick, loyalIntervalPlain, loyalIntervalTeam, loyalIntervalVote, loyalIntervalVotePlain, loyalIntervalVoteRead } from './LoyalInterval';
 import { buildScenario, observationOf } from './scenarios/scenarioSuite';
 import type { PlayerObservation } from './types';
 
@@ -104,6 +104,16 @@ describe('區間判斷法：忠臣視角（Spot 3 的 5 家當忠臣）', () => 
     const a = { type: 'team_select' as const, teamIds: ids('1234') };
     expect(loyalIntervalTeam({ ...tun, loyalInterval: 0 }, obs, a)).toBe(a);
     expect(loyalIntervalTeam(tun, obs, a)).toEqual({ ...a, teamIds: p.team });
+    // 原本的隊照方法也說得通（守住不變量、在走的那條路上差不多乾淨）→ 不換（和投票同一條）。
+    const others = ['P1', 'P2', 'P3', 'P4', 'P6', 'P7', 'P8', 'P9', 'P10'];
+    const alts: string[][] = [];
+    for (let i = 0; i < others.length; i++) for (let j = i + 1; j < others.length; j++) for (let k = j + 1; k < others.length; k++) alts.push(['P5', others[i], others[j], others[k]]);
+    const kept = alts.filter((t) => seats(t) !== seats(p.team) && loyalIntervalKeeps(p, t));
+    for (const t of kept) {
+      const b = { type: 'team_select' as const, teamIds: t };
+      expect(loyalIntervalTeam(tun, obs, b)).toBe(b);
+    }
+    expect(loyalIntervalKeeps(p, ids('1459'))).toBe(false);
   });
 
   it('投票（位元 2）：同一套讀法；讀法說不清楚時照原本的票，白話不寫機率', () => {

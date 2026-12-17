@@ -36,7 +36,7 @@ export interface LoyalIntervalPick {
 }
 
 /** 診斷計數（不影響決策；解釋重播不算）。 */
-export const loyalIntervalStats = { decisions: 0, replaced: 0, votes: 0, toApprove: 0, toReject: 0 };
+export const loyalIntervalStats = { decisions: 0, kept: 0, replaced: 0, votes: 0, toApprove: 0, toReject: 0 };
 
 /** 這一個決定要不要走。 */
 export function loyalIntervalApplies(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation): boolean {
@@ -120,8 +120,22 @@ export function loyalIntervalTeam(
   if (record) loyalIntervalStats.decisions += 1;
   const same = p.team.length === action.teamIds.length && p.team.every((id) => action.teamIds.includes(id));
   if (same) return action;
+  // 原本的隊照同一套方法也說得通（守住不變量、在走的那條路上和方法挑的隊差不多乾淨）→ 留著（和投票同一條：自己會投同意的隊就不換；
+  // 平滑：方法只在原本的隊說不通時才改。2026-12-16 真人重播：一律換成方法的隊，忠臣派隊顯著變差）。
+  if (loyalIntervalKeeps(p, action.teamIds)) {
+    if (record) loyalIntervalStats.kept += 1;
+    return action;
+  }
   if (record) loyalIntervalStats.replaced += 1;
   return { ...action, teamIds: p.team };
+}
+
+/** 原本的隊照區間判斷法說得通：守住不變量，而且在走的那條路上的乾淨 ≥ (1 − `LOYAL_INTERVAL_VOTE_NEAR`) × 方法挑的隊。 */
+export function loyalIntervalKeeps(p: LoyalIntervalPick, team: readonly string[]): boolean {
+  if (team.length !== p.team.length || !p.view.safe(team)) return false;
+  const j = p.result.side === 'low' ? 0 : 1;
+  const best = p.view.cleanIn(p.team)[j];
+  return p.view.cleanIn(team)[j] >= best * (1 - LOYAL_INTERVAL_VOTE_NEAR) - 1e-12;
 }
 
 /** 白話（覆盤的寫法：錨點、區間、光譜、不變量；不寫機率）。 */
