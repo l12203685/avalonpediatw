@@ -15,7 +15,8 @@ import { withSeededRandom } from './benchmark/agreement';
 import { bayesOptionsOf, bayesWorlds } from './belief/BayesBelief';
 import { INTERVAL_BOUND_CONF, intervalPick, intervalView, tiedGroups, type IntervalCandidate } from './belief/intervalView';
 import { percivalFlowPick, percivalFlowPlain } from './PercivalFlowLead';
-import { LOYAL_FLOW_RED_OPPOSE, percivalConsistencyItems } from './belief/loyalFlowView';
+import { LOYAL_FLOW_RED_OPPOSE, LOYAL_FLOW_VIEW, loyalFlowLogs, percivalConsistencyItems, type LoyalFlowItem } from './belief/loyalFlowView';
+import { overridesForTable } from './humanProfile';
 import { loyalIntervalKeeps, loyalIntervalPick, loyalIntervalPlain, loyalIntervalTeam, loyalIntervalVote, loyalIntervalVotePlain, loyalIntervalVoteRead } from './LoyalInterval';
 import { buildScenario, observationOf } from './scenarios/scenarioSuite';
 import type { PlayerObservation } from './types';
@@ -179,10 +180,10 @@ describe('區間判斷法：派西＝同一套方法＋拇指的兩個世界（S
     expect(high(METHOD)).toBeGreaterThan(h / t + 0.05);
   });
 
-  it('3 梅的世界：1235 或 1350（1235 兩條路都可能乾淨）', () => {
+  it('3 梅的世界：1235（兩條路都可能乾淨；1350 只在 249 多壞那條路乾淨）', () => {
     const tun = tuningOf(METHOD);
     const q = withSeededRandom('pick', () => percivalFlowPick(tun, S3(), { params: { commit: 0 } }))!;
-    expect(['1235', '1350']).toContain(seats(q.team));
+    expect(seats(q.team)).toBe('1235');
   });
 
   it('「23 相認」是讀法不是鐵邏輯：6 梅＋149 至少二壞時 2 不一定紅；2 紅時紅方人數就滿了（0、7、8 一定好）', () => {
@@ -221,12 +222,56 @@ describe('區間判斷法：派西＝同一套方法＋拇指的兩個世界（S
     expect(r8).toBeGreaterThan(r7);
   });
 
-  it('Spot 2 仍是 579；Spot 3 預設選 3 梅 → 1235／1350', () => {
+  it('Spot 2 仍是 579；Spot 3 預設選 3 梅 → 1235', () => {
     const tun = tuningOf(METHOD);
     const S2 = { ...scenario('324059', SPOT2), currentLeader: 'P5' };
     expect(seats(withSeededRandom('pick', () => percivalFlowPick(tun, S2))!.team)).toBe('579');
     const p = withSeededRandom('pick', () => percivalFlowPick(tun, S3()))!;
-    expect(['1235', '1350']).toContain(seats(p.team));
+    expect(seats(p.team)).toBe('1235');
+  });
+});
+
+describe('現在的預設（percivalFlowLead=63）與練習房：Spot 2、Spot 3 的答案', () => {
+  const PRACTICE = overridesForTable('avgHuman', { practice: true }) as Partial<AgentTuning>;
+  for (const [name, ov] of [['default', {}], ['practice', PRACTICE]] as const) {
+    it(`${name}: Spot 2 579；Spot 3 1235；指定 3 梅 1235；指定 6 梅 5670（另一條路 1567）`, () => {
+      const tun = tuningOf(ov);
+      expect(tun.percivalFlowLead).toBe(63);
+      const S2 = { ...scenario('324059', SPOT2), currentLeader: 'P5' };
+      expect(seats(withSeededRandom('pick', () => percivalFlowPick(tun, S2))!.team)).toBe('579');
+      expect(seats(withSeededRandom('pick', () => percivalFlowPick(tun, S3()))!.team)).toBe('1235');
+      expect(seats(withSeededRandom('pick', () => percivalFlowPick(tun, S3(), { params: { commit: 0 } }))!.team)).toBe('1235');
+      const q = withSeededRandom('pick', () => percivalFlowPick(tun, S3(), { params: { commit: 1 } }))!;
+      expect(seats(q.team)).toBe('5670');
+      expect(q.interval?.result?.side).toBe('high');
+      expect(seats(q.interval!.result!.proposals[0]!.team)).toBe('1567');
+    });
+  }
+});
+
+describe('S2 的錨點：強制的第 5 次提議', () => {
+  it('第 5 次提議的同意不是自己選的外白：錨點只剩隊長，1、9 不會綁進來', () => {
+    const obs = S3();
+    const g0 = tiedGroups(obs).find((g) => g.kind === 'anchor');
+    expect(g0 && seats(g0.members)).toBe('149');
+    const forced: PlayerObservation = { ...obs, voteHistory: obs.voteHistory.map((v) => (seats(v.team ?? []) === '378' ? { ...v, attempt: 5 } : v)) };
+    expect(tiedGroups(forced).some((g) => g.kind === 'anchor' && g.members.includes('P1'))).toBe(false);
+  });
+});
+
+describe('loyalFlowView 位元 32：同一個動作只算一次', () => {
+  it('同一個動作的幾種讀法在每個世界只取最強的一種；不同動作照樣相加', () => {
+    const it2 = (term: LoyalFlowItem['term'], a: string, why: string): LoyalFlowItem => ({ term, a, w: 1, why, act: why.split(' ').slice(0, 2).join(':') } as LoyalFlowItem);
+    const items = [it2('leaderOff', 'P4', '4-1 P4 派 378 自己不上'), it2('quick', 'P4', '4-1 P4 很快'), it2('leaderOff', 'P9', '3-1 P9 派 135')];
+    const bitOf = (id: string): number => (id === 'P4' ? 1 : id === 'P9' ? 2 : 0);
+    const worlds = [0, 1, 2, 3];
+    const sum = loyalFlowLogs(items, worlds, bitOf)!;
+    const one = loyalFlowLogs(items, worlds, bitOf, LOYAL_FLOW_VIEW, { dedupe: true })!;
+    const k = (t: LoyalFlowItem['term']): number => LOYAL_FLOW_VIEW[t];
+    expect(sum[1]).toBeCloseTo(k('leaderOff') + k('quick'), 9);
+    expect(one[1]).toBeCloseTo(Math.max(k('leaderOff'), k('quick')), 9);
+    expect(one[3]).toBeCloseTo(Math.max(k('leaderOff'), k('quick')) + k('leaderOff'), 9);
+    expect(one[0]).toBe(0);
   });
 });
 
@@ -246,16 +291,32 @@ describe('intervalPick（S8）', () => {
 
   it('兩條路差不多可能時，那條路上差不多（15% 內）的隊換成兩條路都不差的隊（容錯）', () => {
     const pool = [c('123', 0.9, 0.0), c('124', 0.8, 0.6)];
-    const r = intervalPick(view(0.55), pool, better)!;
+    const r = intervalPick(view(0.52), pool, better)!;
     expect(seats(r.pick.team)).toBe('124');
     expect(r.why).toBe('robust');
+    // 0.55 以上（例：練習房的 6 梅 .57）就照那條路走。
+    expect(seats(intervalPick(view(0.57), pool, better)!.pick.team)).toBe('123');
   });
 
-  it('一條路明顯比較可能（份量 ≥ 0.6）時照那條路走，不為了容錯換成湊兩條路的隊', () => {
+  it('一條路比較可能（份量 ≥ 0.55）時照那條路走，不為了容錯換成湊兩條路的隊', () => {
     const pool = [c('123', 0.9, 0.0), c('124', 0.8, 0.6)];
     const r = intervalPick(view(0.7), pool, better)!;
     expect(seats(r.pick.team)).toBe('123');
     expect(r.why).toBeNull();
+  });
+
+  it('光譜（S4）只拿來換成光譜裡比較好的人，不會把光譜裡的人換成光譜外的人', () => {
+    const sv = { spectrum: ['P1', 'P4', 'P9'], primary: { low: { weight: 0.3 }, high: { weight: 0.7 } } as never };
+    // 4567 在那條路上最好；1567（換成光譜裡比較好的 1）在光譜容差內 → 換；2567（光譜外的人）不比。
+    const pool = [c('4567', 0.0, 0.9), c('1567', 0.0, 0.89), c('2567', 0.0, 0.89)];
+    const r = intervalPick(sv as never, pool, better)!;
+    expect(seats(r.pick.team)).toBe('1567');
+    expect(r.why).toBe('spectrum');
+    const r2 = intervalPick(sv as never, [c('1567', 0.0, 0.9), c('2567', 0.0, 0.9)], better)!;
+    expect(seats(r2.pick.team)).toBe('1567');
+    expect(r2.why).toBeNull();
+    const r3 = intervalPick(sv as never, [c('2567', 0.0, 0.9), c('1567', 0.0, 0.89)], better)!;
+    expect(seats(r3.pick.team)).toBe('2567');
   });
 
   it('只在一條路上乾淨的隊不算守住不變量：有守住的隊時從守住的隊挑', () => {

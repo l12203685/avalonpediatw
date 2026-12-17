@@ -986,7 +986,7 @@ export function percivalFlowPick(
       const mer = committed === 0 ? A : B;
       const morC = committed === 0 ? B : A;
       const slotMer = committed === 0 ? slotA : slotB;
-      const cands = pool.map((s) => {
+      const cands = pool.filter((s) => !s.team.includes(morC)).map((s) => {
         const c = v.cleanIn(s.team);
         const f = (s.team.includes(mer) ? slotMer : 1) * s.bonus;
         return { team: s.team, byPath: [c[0] * f, c[1] * f] as [number, number], s };

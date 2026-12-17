@@ -108,7 +108,7 @@ export const INTERVAL_FLIP_SIDE = 0.03;
 /** 一條路的份量至少這麼多才算一條路（比較輕的不拿來判斷不變量、爭議）。 */
 export const INTERVAL_MIN = 0.1;
 /** 一條路的份量至少這麼多 → 說「這條路比較可能」（白話用；S8 一律照比較重的那條路走）。 */
-export const INTERVAL_PATH = 0.6;
+export const INTERVAL_PATH = 0.55;
 /**
  * 守住不變量的隊（`IntervalView.safe`）在每一條份量夠的路上至少要這麼可能乾淨（S5 的 τ）：低於這個 = 那條路上幾乎一定失敗（極化）。
  * 只擋「幾乎一定」：Edward 的 [149 至少二] 56＋7／8＋0 在另一條路（0 偏壞）不乾淨，但不是一定失敗，照樣是正當的一條路（2026-12-16）。
@@ -154,7 +154,8 @@ export function tiedGroups(obs: PlayerObservation): TiedGroup[] {
   const vh = (obs.voteHistory ?? []).filter((v) => Array.isArray(v.team) && v.team.length > 0);
   for (const v of vh) {
     if (!v.approved || !failedRounds.has(v.round)) continue;
-    const senders = [...(v.team.includes(v.leader) ? [] : [v.leader]), ...outsideWhites(v)].filter((id) => !v.team.includes(id));
+    // 第 5 次提議（強制）的同意不是自己選的外白：只算隊長。
+    const senders = [...(v.team.includes(v.leader) ? [] : [v.leader]), ...(v.attempt < 5 ? outsideWhites(v) : [])].filter((id) => !v.team.includes(id));
     add(senders, 'anchor', v);
   }
   for (const v of vh) if (v.attempt < 5) add(outsideWhites(v), 'white', v);
@@ -173,9 +174,11 @@ export function intervalView(
   obs: PlayerObservation,
   opts: { teams: readonly (readonly string[])[]; need: number; filter?: (w: number) => boolean; groups?: readonly TiedGroup[]; within?: readonly number[] },
 ): IntervalView {
-  const soft = intervalViewCore(post, obs, opts);
-  const within = opts.within;
-  if (!within || within.length !== post.worlds.length || !soft.primary) return soft;
+  const within = opts.within && opts.within.length === post.worlds.length ? opts.within : undefined;
+  if (!within) return intervalViewCore(post, obs, opts);
+  // 用哪一群人切（S2）也照 `within`：視角讀法只給兩條路份量，不決定切哪裡。`within` 切不出來時照 `post`。
+  const soft = intervalViewCore({ worlds: post.worlds, wts: within, bitOf: post.bitOf }, obs, opts);
+  if (!soft.primary) return intervalViewCore(post, obs, opts);
   // S7（Edward 2026-12-16「23 相認是從3的派法去反推 但不代表一定是這樣 (非鐵邏輯)」；「如果 149 至少二壞 … 比較可能是這樣 因為 3 派 135 8+」）：
   // 視角讀法（`post`）只決定兩條路的份量；每條路裡面誰偏好偏壞、哪隊乾淨照 `within`（公開資訊＋鐵邏輯，沒有視角讀法）。
   // 每個世界的權重 = within × (這條路在 post 的份量 ÷ 在 within 的份量)：兩條路的份量和 post 一樣，路裡面的比例和 within 一樣。
@@ -398,8 +401,8 @@ function boundsOf(
   for (let len = 2; len <= Math.min(6, minRed.length); len++) {
     const seats = minRed.slice(0, len).map((x) => x.id);
     const n = atLeast(seats);
-    // 壞人密度最高的那一組（一樣高時取人多的）：「2349 至少二壞」比「234789 至少三壞」好讀，也比較能拿來排除人。
-    if (n >= 2 && n * 2 >= seats.length && (!bestAtLeast || n / seats.length >= bestAtLeast.n / bestAtLeast.seats.length - 1e-9)) bestAtLeast = { seats, dir: 'atLeast', n };
+    // 壞人密度最高的那一組（一樣高時取人少的：「2349 至少二壞」比「234789 至少三壞」好讀，排除的人也少）。
+    if (n >= 2 && n * 2 >= seats.length && (!bestAtLeast || n / seats.length > bestAtLeast.n / bestAtLeast.seats.length + 1e-9)) bestAtLeast = { seats, dir: 'atLeast', n };
   }
   if (bestAtLeast) out.push(bestAtLeast);
   return out;
@@ -493,11 +496,14 @@ export function intervalPick<T extends IntervalCandidate>(
   if (pick !== top) why = 'robust';
   const rKeep = worst(pick);
   if (view.spectrum && view.spectrum.length > 0) {
+    // 只比帶一樣多光譜裡的人的隊（換成光譜裡比較好的人；不是把光譜裡的人換成光譜外的人）。
+    const inSp = (c: T): number => c.team.filter((id) => view.spectrum!.includes(id)).length;
     const rank = (c: T): number => c.team.reduce((a, id) => { const k = view.spectrum!.indexOf(id); return a + (k >= 0 ? k + 1 : 0); }, 0);
     const sp = pick.byPath[side];
+    const n0 = inSp(pick);
     let alt = pick;
-    for (const c of near) {
-      if (c.byPath[side] < sp * (1 - INTERVAL_SPECTRUM_TOL) - 1e-12 || worst(c) < rKeep - 1e-9) continue;
+    for (const c of n0 > 0 ? near : []) {
+      if (inSp(c) !== n0 || c.byPath[side] < sp * (1 - INTERVAL_SPECTRUM_TOL) - 1e-12 || worst(c) < rKeep - 1e-9) continue;
       if (rank(c) < rank(alt) || (rank(c) === rank(alt) && alt !== pick && cmp(c, alt))) alt = c;
     }
     if (alt !== pick && rank(alt) < rank(pick)) { pick = alt; why = why ?? 'spectrum'; }
@@ -511,7 +517,7 @@ export function intervalPick<T extends IntervalCandidate>(
       const e = opts.support(c.team);
       if (e > pe || (e === pe && e > e0 && cmp(c, alt))) { alt = c; pe = e; }
     }
-    if (alt !== pick) { pick = alt; why = why ?? 'support'; }
+    if (alt !== pick) { pick = alt; why = 'support'; }
   }
   return { pick, side: sideName, proposals, because, from: pick === top ? null : top, why: pick === top ? null : why };
 }
