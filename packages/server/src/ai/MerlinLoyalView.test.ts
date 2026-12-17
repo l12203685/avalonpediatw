@@ -29,7 +29,9 @@ const ids = (digits: string): string[] => digits.split('').map((d) => (d === '0'
 const SPOT2 = ['137', '249', '359', '479'];
 const SPOT3 = ['126 0+', '249', '135 8+', '378 149+', 'oox'];
 const PRACTICE = overridesForTable('avgHuman', { practice: true }) as Partial<AgentTuning>;
-const ON: Partial<AgentTuning> = { merlinLoyalView: MERLIN_LV_TEAM };
+// 2026-12-16 起梅林的預設是以忠臣視角為地基（`merlinLoyalBase`，MerlinLoyalBase.test.ts）；這一步只在地基關掉時跑。
+const OLD: Partial<AgentTuning> = { merlinLoyalBase: 0 };
+const ON: Partial<AgentTuning> = { ...OLD, merlinLoyalView: MERLIN_LV_TEAM };
 const SETTINGS: [string, Partial<AgentTuning>][] = [['default + merlinLoyalView', ON], ['practice + merlinLoyalView', { ...PRACTICE, ...ON }]];
 // 刺娜德奧派梅：(a)(c) 梅林 5 看到 2、3、9（莫德雷德 4）；(b) 梅林 5 看到 2、6、0（公開最乾淨的幾隊都帶到他們）。
 const SEES_239 = '394265';
@@ -80,9 +82,9 @@ describe('(a) a public-justifiable team with no red he sees is sent (M0 ＋ M2 �
     });
   }
 
-  it('main default (no merlinLoyalView) sends the public loyal team with a red he sees here (round 58 P7) — what this rule changes', () => {
+  it('the old order without merlinLoyalView sends the public loyal team with a red he sees here (round 58 P7) — what this rule changes', () => {
     const obs = scenario(SEES_239, SPOT3);
-    const { team, lv } = decide(obs, {});
+    const { team, lv } = decide(obs, OLD);
     expect(DEFAULT_AGENT_TUNING.merlinPublicThumb58).toBeGreaterThan(0);
     expect(lv).toBeNull();
     expect(team.some((id) => obs.knownEvils.includes(id))).toBe(true);
@@ -144,9 +146,9 @@ describe('(c) a 5678-style team (only valid if a hidden identity is known) is ne
 describe('bit 4 (keep a current team with a seen red): only the C6 part', () => {
   it('the round-58 public-loyal team with a red he sees stays; a seen-clean iron bite is still replaced', () => {
     const obs = scenario(SEES_239, SPOT3);
-    const keep: Partial<AgentTuning> = { merlinLoyalView: MERLIN_LV_TEAM | MERLIN_LV_KEEP_THUMB };
+    const keep: Partial<AgentTuning> = { ...OLD, merlinLoyalView: MERLIN_LV_TEAM | MERLIN_LV_KEEP_THUMB };
     const { team, lv } = decide(obs, keep);
-    expect(team).toEqual(decide(obs, {}).team);
+    expect(team).toEqual(decide(obs, OLD).team);
     expect(lv!.mode).toBe('kept');
     const p = merlinLoyalViewPick(tuningOf(keep), obs, ids('5678'), () => true, () => true, [])!;
     expect(p.mode).toBe('loyal');

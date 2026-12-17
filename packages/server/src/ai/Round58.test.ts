@@ -111,9 +111,16 @@ function merlinTeams(tuning: AgentTuning): Record<string, number[]> {
 }
 
 describe('Room-17 (site, 2026-11-20, decision #130): Merlin 5 at 3-5', () => {
-  it('current default re-sends 6 (the Mordred his own sight pins to {4, 6}); the thumb rule alone does not touch it (6 is no thumb)', () => {
-    expect(merlinTeams(T())['3-5']).toEqual([5, 6, 7, 9]);
-    expect(merlinTeams(T({ merlinPublicThumb58: 0.7 }))['3-5']).toEqual([5, 6, 7, 9]);
+  it('the pre-2026-12-16 order re-sends 6 (the Mordred his own sight pins to {4, 6}); the thumb rule alone does not touch it (6 is no thumb)', () => {
+    expect(merlinTeams(T({ merlinLoyalBase: 0 }))['3-5']).toEqual([5, 6, 7, 9]);
+    expect(merlinTeams(T({ merlinLoyalBase: 0, merlinPublicThumb58: 0.7 }))['3-5']).toEqual([5, 6, 7, 9]);
+  }, 60000);
+
+  it('current default (2026-12-16 loyal-view foundation, MerlinLoyalBase.ts): red at two wins, so the cleanest red-free team by his own read — leaves out both 4 and 6', () => {
+    const team = merlinTeams(T())['3-5'];
+    expect(team).toHaveLength(4);
+    expect(team).toContain(5);
+    expect(team.some((s) => [1, 3, 4, 6, 10].includes(s))).toBe(false);
   }, 60000);
 
   it('merlinOwnRank58: a publicly reasonable team that leaves out both 4 and 6 (and every red he sees)', () => {
