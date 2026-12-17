@@ -1,0 +1,47 @@
+# 珍珠同步（貓腳印 LINE 群組）
+
+2026-12-17 起。阿瓦隆伺服器上的第二組、完全獨立的 LINE 頻道。舊的珍珠 bot 住在 edward-listen-bot（桌機 WSL＋tunnel），
+2026-06 阿瓦隆搬上 Render 後沒人接手，貓腳印從此沒有同步也沒有紀錄。程式在 `packages/server/src/bots/pearl/`。
+
+## 做什麼
+
+- **LINE → 私人試算表（主要）**：貓腳印群組每則訊息約 1 秒內寫進 `PEARL_LOG_SHEET_ID` 的「訊息紀錄」分頁：
+  時間(+08)、來源、說話的人、類型、內容（文字原文；貼圖、圖片等寫 `[貼圖]`、`[圖片]`）、使用者 ID、訊息 ID。收回也記一列。
+  寫失敗就留著重試（5 秒、30 秒、2 分、之後每 10 分鐘），順序不變；LINE 重送同一事件不會重複寫。關機前會先寫完。
+- **LINE → Discord（選填）**：設了 `PEARL_DISCORD_WEBHOOK_URL` 就用說話者的名字發到貓腳印頻道（圖片會一起轉）；
+  沒設 webhook 但有 `PEARL_DISCORD_BOT_TOKEN` 就由珍珠 bot 發。
+- **Discord → LINE（選填）**：設了 `PEARL_DISCORD_BOT_TOKEN`，貓腳印頻道裡真人的訊息會推到群組（吃 LINE 每月免費推播額度），也寫進試算表。
+  bot 和 webhook 發的訊息不轉，不會繞圈。
+
+只收 `PEARL_LINE_GROUP_ID` 這個群組；其他群組、私訊都略過。不在群組裡回話、沒有指令。
+console 紀錄和 `/api/bots/status` 的 `pearl` 區塊只有開關、數字和錯誤代碼，**沒有內容、名字或 id**。
+
+## 變數
+
+| 變數 | 必填 | 去哪拿 |
+|---|---|---|
+| `PEARL_LINE_CHANNEL_ACCESS_TOKEN` | 是 | LINE Developers → 珍珠的 Messaging API 頻道 → Messaging API → Channel access token（long-lived，Issue／Reissue） |
+| `PEARL_LINE_CHANNEL_SECRET` | 是 | 同一頻道 → Basic settings → Channel secret |
+| `PEARL_LINE_GROUP_ID` | 是 | 貓腳印群組 id（C 開頭） |
+| `PEARL_LOG_SHEET_ID` | 是 | 私人試算表網址 `/d/` 和 `/edit` 中間那段；試算表要分享給 `GOOGLE_SERVICE_ACCOUNT_JSON` 的服務帳號 email（編輯者） |
+| `PEARL_DISCORD_WEBHOOK_URL` | 否 | Discord 貓腳印頻道 → 編輯頻道 → 整合 → Webhook → 新 Webhook → 複製網址 |
+| `PEARL_DISCORD_BOT_TOKEN` | 否 | Discord Developer Portal → 珍珠 bot 的 Application → Bot → Reset Token；同頁打開 Message Content Intent |
+| `PEARL_DISCORD_CHANNEL_ID` | 否 | 預設貓腳印頻道 `1150634815037640734`（伺服器 `1149580307406798928`） |
+| `PEARL_LINE_WEBHOOK_URL` | 否 | 預設 `RENDER_EXTERNAL_URL` + `/webhook/line/pearl` |
+| `PEARL_LINE_WEBHOOK_AUTOSET` | 否 | 預設開；`false` 只回報不改 |
+
+四個必填少一個 → 整組不啟用：不掛 `/webhook/line/pearl`、不連 Discord、不碰 LINE 的 webhook 設定。阿瓦隆的同步完全不變。
+
+## 啟用步驟
+
+1. 試算表：建一份私人試算表，分享給服務帳號 email（編輯者）。分頁會自動建。
+2. LINE：珍珠頻道的 Messaging API 設定裡打開 **Use webhook**，關掉自動回應訊息；珍珠 bot 要還在貓腳印群組裡。
+3. 群組 id 不知道的話：先填其他三個和一個暫時的值，在群組講一句話，`/api/bots/status` 的 `pearl.stats.otherSource` 會加一（id 不印出來）；
+   或從舊的 `訊息月檔.jsonl` 找 g24 的 group id。
+4. 在 Render 填變數、重新部署。webhook 網址會自動登記到珍珠頻道（和阿瓦隆一樣每 6 小時重查），
+   `/api/bots/status` 的 `pearl.webhook.verified` 變 true 就通了。
+
+## 和阿瓦隆的關係
+
+- webhook 對齊用同一套邏輯（`reconcileLineWebhookEndpoint`），但狀態各自存；`line.webhook` 只代表阿瓦隆頻道，CI 的 `verify-line-webhook.yml` 不受影響。
+- 珍珠 Discord bot 是另一條連線，和阿瓦隆 bot 互不相干。

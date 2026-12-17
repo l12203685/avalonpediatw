@@ -48,6 +48,7 @@ import {
   startStatsDigest,
 } from './bots/index';
 import { mountJsonBodyParsers } from './middleware/rawBody';
+import { startPearlAfterListen } from './bots/pearl';
 import { initializeAsyncNotifier } from './services/AsyncNotifier';
 import { startKeepAlive } from './services/keepAlive';
 import { startNightlyDispatch } from './services/nightlyDispatch';
@@ -280,6 +281,8 @@ async function main() {
     //    outcome is logged and exposed on /api/bots/status. Re-tests for a few
     //    minutes while a Render deploy still routes traffic to the old instance.
     void syncLineWebhookEndpointAtBoot().finally(() => startLineWebhookWatchdog());
+    // 珍珠（貓腳印）：自己的 LINE 頻道 webhook 網址＋選填的 Discord bot；沒開就什麼也不做。
+    startPearlAfterListen();
 
     // 8. Render Free sleeps after 15 min without inbound traffic, which drops
     //    the Discord gateway and wipes in-memory state. Self-ping the public

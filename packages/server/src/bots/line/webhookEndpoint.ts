@@ -197,8 +197,19 @@ function describeFailure(step: string, r: { status: number; text: string }): str
 /**
  * Compare LINE's registered webhook URL with the expected one and reconcile.
  * Never throws; every outcome is recorded in the state and returned.
+ * Avalon's own channel — the result becomes this module's state (/api/bots/status `line.webhook`).
  */
 export async function ensureLineWebhookEndpoint(opts: EnsureOptions): Promise<LineWebhookState> {
+  state = await reconcileLineWebhookEndpoint(opts);
+  return getLineWebhookState();
+}
+
+/**
+ * Same reconcile, without touching this module's state: for a second LINE
+ * channel (bots/pearl, 2026-12-17) that keeps its own state, so it can never
+ * overwrite what Avalon's channel reports. Never throws.
+ */
+export async function reconcileLineWebhookEndpoint(opts: EnsureOptions): Promise<LineWebhookState> {
   const fetchImpl = opts.fetchImpl ?? fetch;
   const apiBase = stripTrailingSlash(opts.apiBase ?? LINE_API_BASE);
   const log = opts.logger ?? {
@@ -216,16 +227,14 @@ export async function ensureLineWebhookEndpoint(opts: EnsureOptions): Promise<Li
   if (!opts.token) {
     next.action = 'skipped';
     next.lastError = 'LINE channel access token not configured';
-    state = next;
-    return getLineWebhookState();
+    return { ...next };
   }
   if (!opts.expected) {
     next.action = 'skipped';
     next.lastError =
       'no expected URL — set LINE_WEBHOOK_URL, or PUBLIC_BASE_URL / RENDER_EXTERNAL_URL (https only)';
     log.warn(next.lastError);
-    state = next;
-    return getLineWebhookState();
+    return { ...next };
   }
 
   const headers = {
@@ -241,8 +250,7 @@ export async function ensureLineWebhookEndpoint(opts: EnsureOptions): Promise<Li
       next.action = 'failed';
       next.lastError = describeFailure('GET webhook endpoint', r);
       log.error(next.lastError);
-      state = next;
-      return getLineWebhookState();
+      return { ...next };
     }
     const body = (r.body ?? {}) as { endpoint?: unknown; active?: unknown };
     next.actual = typeof body.endpoint === 'string' ? body.endpoint : null;
@@ -251,8 +259,7 @@ export async function ensureLineWebhookEndpoint(opts: EnsureOptions): Promise<Li
     next.action = 'failed';
     next.lastError = `GET webhook endpoint threw: ${err instanceof Error ? err.message : String(err)}`;
     log.error(next.lastError);
-    state = next;
-    return getLineWebhookState();
+    return { ...next };
   }
 
   // 2. Reconcile.
@@ -275,8 +282,7 @@ export async function ensureLineWebhookEndpoint(opts: EnsureOptions): Promise<Li
         next.action = 'failed';
         next.lastError = describeFailure('PUT webhook endpoint', r);
         log.error(next.lastError);
-        state = next;
-        return getLineWebhookState();
+        return { ...next };
       }
       next.action = 'updated';
       log.warn(`endpoint changed ${next.actual ?? '(none)'} → ${opts.expected}`);
@@ -285,8 +291,7 @@ export async function ensureLineWebhookEndpoint(opts: EnsureOptions): Promise<Li
       next.action = 'failed';
       next.lastError = `PUT webhook endpoint threw: ${err instanceof Error ? err.message : String(err)}`;
       log.error(next.lastError);
-      state = next;
-      return getLineWebhookState();
+      return { ...next };
     }
   }
 
@@ -324,8 +329,7 @@ export async function ensureLineWebhookEndpoint(opts: EnsureOptions): Promise<Li
     }
   }
 
-  state = next;
-  return getLineWebhookState();
+  return { ...next };
 }
 
 /**
