@@ -14,7 +14,8 @@ import { withSeededRandom } from './benchmark/agreement';
 import { buildReplayObservation, seatId, seatOfId } from './benchmark/replayObservation';
 import type { ReplayGame, ReplayProposal } from './benchmark/sheetsReplay';
 
-const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, ...over });
+// 2026-12-16 起梅林當隊長先走以忠臣視角為地基（`merlinLoyalBase`，MerlinLoyalBase.test.ts），這一回合的開關只在地基關掉時跑；這裡量的是這一回合的開關。
+const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, merlinLoyalBase: 0, ...over });
 const obsAt = (round: number, failCount: number, extra: Partial<PlayerObservation> = {}): PlayerObservation =>
   ({ myRole: 'merlin', myPlayerId: 'p1', gamePhase: 'team_select', currentRound: round, failCount, knownEvils: ['p2', 'p3', 'p4'], voteHistory: [], ...extra } as unknown as PlayerObservation);
 
@@ -26,10 +27,13 @@ describe('round 80 flags', () => {
       expect(t.merlinLoyalFree80).toBe(0);
       expect(t.merlinLoyalFreeScope80).toBe(0);
     }
-    // the human tables (round 80, real-game replay): 0.5, every round attempts 1–4
+    // the human tables: round 80 ran 0.5 there (real-game replay); 2026-12-16 it is mapped onto the loyal-view foundation
+    // (`merlinLoyalBase=13`: never a seen red, `merlinLoyalBaseR=0.5`: the same "plausible" ratio; MerlinLoyalBase.ts).
     for (const type of ['weakHuman', 'avgHuman', 'strongHuman'] as const) {
       const t = tuningForOpponent(type, DEFAULT_AGENT_TUNING);
-      expect(t.merlinLoyalFree80).toBe(0.5);
+      expect(t.merlinLoyalFree80).toBe(0);
+      expect(t.merlinLoyalBase).toBe(13);
+      expect(t.merlinLoyalBaseR).toBe(0.5);
       expect(t.merlinLoyalFreeScope80).toBe(0);
     }
     expect(parseTuningFlag('merlinLoyalFree80')).toEqual({ merlinLoyalFree80: 0.5 });

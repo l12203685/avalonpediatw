@@ -15,7 +15,8 @@ import { withSeededRandom } from './benchmark/agreement';
 import { buildReplayObservation, seatId, seatOfId } from './benchmark/replayObservation';
 import type { ReplayGame, ReplayProposal } from './benchmark/sheetsReplay';
 
-const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, ...over });
+// 2026-12-16 起梅林當隊長先走以忠臣視角為地基（`merlinLoyalBase`，MerlinLoyalBase.test.ts），這一回合的開關只在地基關掉時跑；這裡量的是這一回合的開關。
+const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, merlinLoyalBase: 0, ...over });
 const obsAt = (round: number, failCount: number, extra: Partial<PlayerObservation> = {}): PlayerObservation =>
   ({ myRole: 'merlin', myPlayerId: 'p1', gamePhase: 'team_select', currentRound: round, failCount, knownEvils: ['p2', 'p3', 'p4'], voteHistory: [], ...extra } as unknown as PlayerObservation);
 
@@ -213,6 +214,8 @@ describe('round 77: Merlin leads a talk proposal as the loyal of his seat would'
     expect(round77Stats.applies).toBe(before);
     expect(on).toEqual(off);
     expect(on.some((s) => [4, 6, 7].includes(s))).toBe(false);
+    // the current default (the loyal-view foundation on) also sends no red he sees on the forced fifth
+    expect(merlinTeamAt({ ...DEFAULT_AGENT_TUNING }, g, 4).some((s) => [4, 6, 7].includes(s))).toBe(false);
   }, 120000);
 
   it('over many seatings: whenever the cover is sent it is the loyal\'s team of the same seat; reds he sees ride along as the public record has it', () => {
