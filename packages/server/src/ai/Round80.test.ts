@@ -14,7 +14,8 @@ import { withSeededRandom } from './benchmark/agreement';
 import { buildReplayObservation, seatId, seatOfId } from './benchmark/replayObservation';
 import type { ReplayGame, ReplayProposal } from './benchmark/sheetsReplay';
 
-const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, ...over });
+// 2026-12-16 起梅林當隊長先走以忠臣視角為地基（`merlinLoyalBase`，MerlinLoyalBase.test.ts），這一回合的開關只在地基關掉時跑；這裡量的是這一回合的開關。
+const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, merlinLoyalBase: 0, ...over });
 const obsAt = (round: number, failCount: number, extra: Partial<PlayerObservation> = {}): PlayerObservation =>
   ({ myRole: 'merlin', myPlayerId: 'p1', gamePhase: 'team_select', currentRound: round, failCount, knownEvils: ['p2', 'p3', 'p4'], voteHistory: [], ...extra } as unknown as PlayerObservation);
 

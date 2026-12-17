@@ -4,7 +4,8 @@
  * Edward：「不對啊 為什麼多了忠臣視角就會改變派票」「你是建立在忠臣視角之上 + 自己的資訊」「把梅林預設打開啊 梅林本來就該"適時"開能力」。
  *
  * 局面：派西 Spot 3 的同一份紀錄（`126 0+ / 249 / 135 8+ / 378 149+ / oox`），5 家是梅林、2-1 當隊長（4 人車，注定被否決的提議）。
- *   (a) L（只看公開紀錄的忠臣說得通的隊）裡有不帶看得到的紅的隊 → 派它。舊的預設（第 58 回合 P7，用另一個縮水的公開視角）在這一格派 1256，帶到看得到的 2。
+ *   (a) L（只看公開紀錄的忠臣說得通的隊）裡有不帶看得到的紅的隊 → 派它（會出任務的提議；注定被否決的提議要沒有位元 16）。舊的預設（第 58 回合 P7，用另一個縮水的公開視角）在這一格派 1256，帶到看得到的 2。
+ *       預設（23，位元 16）在注定被否決的提議照派忠臣流程的隊（最多一根看得到的紅）。
  *   (b) 會出任務的提議、L 裡每一隊都帶看得到的紅 → 用能力、改最少；L 裡有乾淨的隊時從不用能力。
  *   (c) 注定被否決的提議、L 裡每一隊都帶看得到的紅 → 照忠臣視角派剛好一根拇指（11/20）；同一份紀錄改成會出任務 → 用能力避開（11/25）。
  *   (d) 5678 這種隊（帶失敗的 378 的 7、8 = 鐵咬 3，只有知道 3 是紅才說得通）在有說得通的乾淨隊時永遠不派。
@@ -68,7 +69,7 @@ function inL(obs: PlayerObservation, ov: Partial<AgentTuning>, team: readonly st
   walk(0, []);
   const top = Math.max(...pool.map((x) => view.clean(x)));
   const g = loyalViewGate(view, obs, 1, pool)(team);
-  return view.clean(team) >= t.merlinLoyalBaseR * top - 1e-12 && (g === null || g.bites.length === 0);
+  return view.clean(team) >= (t.merlinLoyalBaseR || 0.7) * top - 1e-12 && (g === null || g.bites.length === 0);
 }
 const thumbs = (obs: PlayerObservation, team: readonly string[]): number => team.filter((id) => obs.knownEvils.includes(id)).length;
 const HIDDEN_WORDS = ['拇指', '姆指', '看得到', '看到的紅', '知道', '%', '機率'];
@@ -79,10 +80,11 @@ const noLeak = (txt: string): void => {
 };
 
 describe('on by default (owner 2026-12-16「把梅林預設打開」): bot tables and every human table', () => {
-  it('bot default 7 (foundation + doomed thumb from the loyal set + the loyal pipeline\'s team), r 0.7; legacy 0', () => {
-    expect(DEFAULT_AGENT_TUNING.merlinLoyalBase).toBe(7);
+  it('bot default 23 (foundation + doomed thumb from the loyal set + the loyal pipeline\'s team + doomed proposals send the loyal pipeline\'s team as is), r 0.7; legacy 0', () => {
+    expect(DEFAULT_AGENT_TUNING.merlinLoyalBase).toBe(23);
     expect(DEFAULT_AGENT_TUNING.merlinLoyalBaseR).toBe(0.7);
     expect(LEGACY_AGENT_TUNING.merlinLoyalBase).toBe(0);
+    expect(LEGACY_AGENT_TUNING.merlinLoyalBaseR).toBe(0); // 0 = 0.7
     expect(DEFAULT_AGENT_TUNING.merlinWithinLoyalRB).toBe(0.05);
   });
   it('human tables 13 (foundation + loyal pipeline\'s team + never a seen red, the round-80 human-table behaviour), r 0.5', () => {
@@ -95,27 +97,30 @@ describe('on by default (owner 2026-12-16「把梅林預設打開」): bot table
     expect(PRACTICE.merlinLoyalBase).toBe(13);
   });
   it('parses', () => {
-    expect(parseTuningFlag('merlinLoyalBase')).toEqual({ merlinLoyalBase: 7 });
+    expect(parseTuningFlag('merlinLoyalBase')).toEqual({ merlinLoyalBase: 23 });
     expect(parseTuningFlag('merlinLoyalBase=13')).toEqual({ merlinLoyalBase: 13 });
     expect(parseTuningFlag('merlinLoyalBaseR=0.5')).toEqual({ merlinLoyalBaseR: 0.5 });
-    expect(() => parseTuningFlag('merlinLoyalBase=16')).toThrow();
+    expect(parseTuningFlag('merlinLoyalBase=23')).toEqual({ merlinLoyalBase: 23 });
+    expect(() => parseTuningFlag('merlinLoyalBase=32')).toThrow();
     expect(() => parseTuningFlag('merlinLoyalBaseR=2')).toThrow();
   });
-  it('only Merlin, only as leader of a good seat', () => {
+  it('only Merlin of a good seat, ten-player games (the range of the public loyal view and Percival C6)', () => {
     const obs = scenario(SEES_239, SPOT3);
     expect(merlinLoyalBaseApplies({ merlinLoyalBase: 7 }, obs)).toBe(true);
     expect(merlinLoyalBaseApplies({ merlinLoyalBase: 0 }, obs)).toBe(false);
     expect(merlinLoyalBaseApplies({ merlinLoyalBase: 7 }, { ...obs, myRole: 'percival' })).toBe(false);
     expect(merlinLoyalBaseApplies({ merlinLoyalBase: 7 }, { ...obs, publicLoyalView: true })).toBe(false);
+    expect(merlinLoyalBaseApplies({ merlinLoyalBase: 7 }, { ...obs, playerCount: 5, allPlayerIds: obs.allPlayerIds.slice(0, 5) })).toBe(false);
     expect(merlinBaseDoomed(obs)).toBe(true);
     expect(merlinBaseDoomed({ ...obs, failCount: 4 })).toBe(false);
   });
 });
 
 describe('(a) a loyal-justifiable team without a red he sees is sent', () => {
-  for (const [name, ov] of [['default', {}], ['practice', PRACTICE]] as const) {
+  // 預設（23）在注定被否決的 2-1 照派忠臣流程的隊（位元 16，見 (c)）；這裡量的是「L 裡有乾淨的隊就派它」：沒有位元 16 的 7、真人桌、會出任務的提議。
+  for (const [name, ov, fc] of [['7, doomed 2-1', { merlinLoyalBase: 7 }, 0], ['practice, doomed 2-1', PRACTICE, 0], ['default, the same record on a proposal that goes', {}, 4]] as const) {
     it(`${name}: Merlin 5 (sees 2、3、9) sends a red-free team inside L`, () => {
-      const obs = scenario(SEES_239, SPOT3);
+      const obs = { ...scenario(SEES_239, SPOT3), failCount: fc };
       expect(obs.myRole).toBe('merlin');
       const { team, mb, summary } = decide(obs, ov);
       expect(mb).not.toBeNull();
@@ -130,6 +135,14 @@ describe('(a) a loyal-justifiable team without a red he sees is sent', () => {
     const { team, mb } = decide(obs, OFF);
     expect(mb).toBeNull();
     expect(thumbs(obs, team)).toBeGreaterThan(0);
+  });
+  it('default (bit 16) on the doomed 2-1: the team the loyal pipeline of his seat sends, as is (at most one red he sees)', () => {
+    const obs = scenario(SEES_239, SPOT3);
+    const { team, mb } = decide(obs, {});
+    expect(mb!.isLoyalPick).toBe(true);
+    expect(seats(team)).toBe(seats(mb!.team));
+    expect(thumbs(obs, team)).toBeLessThanOrEqual(1);
+    noLeak(merlinLoyalBasePlain(obs, mb!));
   });
 });
 
@@ -180,6 +193,37 @@ describe('(c) doomed proposals: the reconciled rulings (11/20 doomed → the loy
     const { team, mb } = decide(obs, PRACTICE);
     expect(mb!.mode).not.toBe('doomedThumb');
     expect(thumbs(obs, team)).toBe(0);
+  });
+  it('bit 16: a doomed proposal sends the loyal pipeline\'s own team as is (one seen red at most), even when L has a clean team; never on a proposal that can go', () => {
+    const obs = scenario(SEES_239, SPOT3);
+    const t = tuningOf({});
+    const view = publicLoyalView(t, obs, 1)!;
+    const me = obs.myPlayerId;
+    const others = obs.allPlayerIds.filter((x) => x !== me);
+    const pool: string[][] = [];
+    const walk = (s: number, acc: string[]): void => { if (acc.length === 3) { pool.push([me, ...acc]); return; } for (let i = s; i < others.length; i++) walk(i + 1, [...acc, others[i]]); };
+    walk(0, []);
+    const oneThumb = pool.filter((team) => thumbs(obs, team) === 1 && inL(obs, {}, team)).sort((a, b) => view.clean(b) - view.clean(a))[0];
+    expect(oneThumb).toBeDefined();
+    const ctx = { cur: ids('5670'), allowed: () => true, publicAllowed: () => true, barred: [] as string[], loyalPick: () => oneThumb };
+    const on = merlinLoyalBasePick({ ...t, merlinLoyalBase: 23 }, obs, ctx)!;
+    expect(on.mode).toBe('doomedThumb');
+    expect(on.isLoyalPick).toBe(true);
+    expect(seats(on.team)).toBe(seats(oneThumb));
+    // without bit 16 his own info chooses a clean team inside L
+    const off = merlinLoyalBasePick({ ...t, merlinLoyalBase: 7 }, obs, ctx)!;
+    expect(thumbs(obs, off.team)).toBe(0);
+    // a proposal that can go: never the thumb while L has a clean team
+    const real = merlinLoyalBasePick({ ...t, merlinLoyalBase: 23 }, { ...obs, failCount: 4 }, ctx)!;
+    expect(thumbs(obs, real.team)).toBe(0);
+    // two seen reds on the loyal's team: not sent as is
+    const two = pool.find((team) => thumbs(obs, team) === 2)!;
+    const p2 = merlinLoyalBasePick({ ...t, merlinLoyalBase: 23 }, obs, { ...ctx, loyalPick: () => two })!;
+    expect(thumbs(obs, p2.team)).toBeLessThanOrEqual(1);
+    // human tables (bit 8): never
+    const h = merlinLoyalBasePick({ ...t, merlinLoyalBase: 31 }, obs, ctx)!;
+    expect(thumbs(obs, h.team)).toBe(0);
+    noLeak(merlinLoyalBasePlain(obs, on));
   });
   it('the doomed thumb is not stripped by the later seen-red re-picks (rounds 93 / 94 / 98)', () => {
     const obs = scenario(SEES_279, SPOT3);

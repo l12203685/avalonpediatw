@@ -2091,12 +2091,13 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 注定被否決的提議照忠臣視角派一根拇指（11/20），會出任務的提議用能力、改最少（11/25）；紅方兩勝只看開不開藍。取代 `merlinLoyalView`、`merlinLoyalFree80`、
    * 第 58 回合 P7 在梅林派隊的位置（照派成功的隊、順著全場帶的拇指、第 83 回合照舊）。
    * 位元：1 = 地基；2 = 注定被否決的提議派 L 裡的一根拇指（沒開 = 也用能力避開）；4 = 忠臣流程實際派的隊算進 L、過得了自己的資訊就派它；
-   * 8 = 完全不帶看得到的紅（照派成功的隊、順著全場帶的拇指也換掉；第 80 回合真人桌的做法）。0 = 關（舊的順序）。
-   * 預設 7（站長 2026-12-16「把梅林預設打開」）；真人桌 13（真人桌本來就不派拇指：`merlinPublicThumb58`、`merlinGatedThumb83` 關，第 80 回合的 `merlinLoyalFree80=0.5`
+   * 8 = 完全不帶看得到的紅（照派成功的隊、順著全場帶的拇指也換掉；第 80 回合真人桌的做法）；16 = 注定被否決的提議照派忠臣流程實際會派的那隊（最多一根看得到的紅；
+   * 不出任務，這時開能力不是「適時」——換成乾淨的隊只會讓梅林比忠臣乾淨，診斷裡刺客就是靠這個認人）。0 = 關（舊的順序）。
+   * 預設 23 = 1 + 2 + 4 + 16（站長 2026-12-16「把梅林預設打開」；7 在自我對打讓梅林多被刺，加 16 之後比 main 少被刺，見 `PERCIVAL_CALIBRATION.md`）；真人桌 13（真人桌本來就不派拇指：`merlinPublicThumb58`、`merlinGatedThumb83` 關，第 80 回合的 `merlinLoyalFree80=0.5`
    * 照派、順著派的拇指也換掉——對真人刺客帶拇指是扣分；見 `humanProfile.ts`）。
    */
   merlinLoyalBase: number;
-  /** 梅林地基的「說得通」倍數 r（0–1）：L = 公開乾淨 ≥ r × 所有隊裡最高的。預設 0.7（第 58 回合 P7 量的值）；真人桌 0.5（第 80 回合量的值）。 */
+  /** 梅林地基的「說得通」倍數 r（0–1）：L = 公開乾淨 ≥ r × 所有隊裡最高的。預設 0.7（第 58 回合 P7 量的值）；真人桌 0.5（第 80 回合量的值）。0 = 0.7（舊表 0，和其他倍數開關一樣）。 */
   merlinLoyalBaseR: number;
   /**
    * 第 36 回合：`beliefLeadRecursive` 適用的挑隊，遞迴後驗和第 0 層後驗的世界權重混合（λ·遞迴 ＋ (1 − λ)·第 0 層）；0 = 關（只用遞迴後驗）。\n挑出來的隊留在現行的附近，只往遞迴讀法傾斜（第 35 回合 `LR1s2`：強者點的全藍上升、但逐點一致掉）。
@@ -3124,7 +3125,7 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   percivalFlowLate: 0,
   merlinLoyalView: 0,
   merlinLoyalBase: 0,
-  merlinLoyalBaseR: 0.7,
+  merlinLoyalBaseR: 0,
   beliefLeadBlend: 0,
   goodBayesR4Mix: false,
   beliefRecursiveLeadScope: 0,
@@ -3756,7 +3757,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   merlinLoyalView: 0,
   // 2026-12-16 梅林以忠臣視角為地基（MerlinLoyalBase.ts；PERCIVAL_CALIBRATION.md〈2026-12-16 梅林以忠臣視角為地基〉）：站長 2026-12-16「把梅林預設打開啊 梅林本來就該"適時"開能力」→ 預設開，
   // 不看量測結果決定（量測照實記在文件裡）。7 = 地基＋注定被否決的提議照忠臣視角派一根拇指（11/20）＋忠臣流程的隊。
-  merlinLoyalBase: 7,
+  merlinLoyalBase: 23,
   merlinLoyalBaseR: 0.7,
   percivalFlowLate: 1, // 派西兩個世界挑隊延伸到第 3 局（wiki-176 思考 SOP；0:2 照 wiki-207 一只看開不開藍）；第 4、5 局（位元 2、4）先關，見 #590 PR 的量測
   beliefLeadBlend: 0.5,
@@ -5063,8 +5064,8 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     return { merlinLoyalView: value };
   }
   if (name === 'merlinLoyalBase') {
-    const value = raw === undefined ? 7 : /^([0-9]|1[0-5])$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
-    if (!Number.isInteger(value) || value < 0 || value > 15) throw new Error(`merlinLoyalBase needs 0–15 (bits: 1 = loyal-view foundation, 2 = doomed proposal: one thumb from the loyal set, 4 = the loyal pipeline's own team, 8 = never a seen red, reuse / flow included), got "${raw}"`);
+    const value = raw === undefined ? 23 : /^([0-9]|[12][0-9]|3[01])$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value) || value < 0 || value > 31) throw new Error(`merlinLoyalBase needs 0–31 (bits: 1 = loyal-view foundation, 2 = doomed proposal: one thumb from the loyal set, 4 = the loyal pipeline's own team, 8 = never a seen red, reuse / flow included, 16 = doomed proposal: the loyal pipeline's team as is when it holds at most one seen red), got "${raw}"`);
     return { merlinLoyalBase: value };
   }
   if (name === 'merlinLoyalBaseR') {
