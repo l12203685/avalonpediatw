@@ -598,14 +598,25 @@ describe('loyalFlowView：一個動作只算一次（位元 32，2026-12-17）',
     expect(after.get('1-4:P4')!).toBeLessThan(1);
     expect(after.get('1-4:P9')!).toBeLessThan(1);
   });
-  it('rat（第 50 回合已經讀過的隊長合理度）不再讀第二次；pushedFail（外白 × 任務結果）不讀', () => {
+  it('rat（第 50 回合已經讀過的隊長合理度）不再讀第二次', () => {
     const o = S3();
     const base = bayesWorlds(o, { ...bayesOptionsOf(DEFAULT_AGENT_TUNING), loyalFlow: { phases: 51 | 64, maxRound: 2, strengths: LOYAL_FLOW_VIEW_ONCE } });
     const withRat = bayesWorlds(o, { ...bayesOptionsOf(DEFAULT_AGENT_TUNING), loyalFlow: { phases: 51 | 64, maxRound: 2, strengths: { ...LOYAL_FLOW_VIEW_ONCE, rat: 5 } } });
     // rat 的強度怎麼改都一樣：位元 32 開著時不讀。
     expect(withRat.wts.map((x) => x.toFixed(9))).toEqual(base.wts.map((x) => x.toFixed(9)));
-    const noPush = bayesWorlds(o, { ...bayesOptionsOf(DEFAULT_AGENT_TUNING), loyalFlow: { phases: 51 | 64, maxRound: 2, strengths: { ...LOYAL_FLOW_VIEW_ONCE, pushedFail: 9 } } });
-    expect(noPush.wts.map((x) => x.toFixed(9))).toEqual(base.wts.map((x) => x.toFixed(9)));
+  });
+  it('外白一支後來出任務失敗的隊（pushedFail）照樣讀，算那張外白的一種讀法：第 1 局 125 失敗、3、4、6 外白過它，2 家（在隊上的忠臣）看 3、4、6 比沒表態的 7、8、9、0 可疑', () => {
+    // 2026-12-17 第一版只算一次時把 pushedFail 整個拿掉，3、4、6 反而比 7、8、9、0 乾淨（0.38 對 0.42），忠臣派了 2357。
+    const o = obsOf('578096', ['125 346+', 'oox'], '2');
+    const post = bayesWorlds(o, bayesOptionsOf(DEFAULT_AGENT_TUNING));
+    const red = (s: string): number => post.worlds.reduce((m, w, i) => m + ((w & post.bitOf(P(s))) !== 0 ? post.wts[i] : 0), 0) / post.wts.reduce((m, x) => m + x, 0);
+    for (const x of ['3', '4', '6']) for (const y of ['7', '8', '9', '0']) expect(red(x)).toBeGreaterThan(red(y));
+    // 一個動作只算一次：pushedFail 的強度加倍，那張外白的份量也不超過最強那一種讀法。
+    const items = loyalFlowItems(o, 2, undefined, LOYAL_FLOW_VIEW_ONCE, { reads1215: true }).filter((x) => x.act === '1-1:P3');
+    expect(items.some((x) => x.term === 'pushedFail')).toBe(true);
+    const lp = loyalFlowLogs(items, post.worlds, post.bitOf, LOYAL_FLOW_VIEW_ONCE, { dedupe: true })!;
+    const top = Math.max(...items.map((x) => LOYAL_FLOW_VIEW_ONCE[x.term] * x.w));
+    expect(Math.max(...lp)).toBeLessThanOrEqual(top + 1e-9);
   });
   it('只算一次但保留讀法的形狀：Spot 2 的 9 被 3、4 連坐（每個世界只取最強那種讀法的舊做法會把 9 丟掉）', () => {
     const o = S2();

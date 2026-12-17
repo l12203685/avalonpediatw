@@ -104,8 +104,8 @@ describe('區間判斷法：忠臣視角（Spot 3 的 5 家當忠臣）', () => 
     for (const w of ['錨點', '區間', '不變量']) expect(plain).toContain(w);
     expect(plain).not.toMatch(/%|機率|\d\.\d/);
     // Edward「149外白 如果多好(最多一壞) => 0偏壞 / 149外白 如果多壞(至少二壞) => 0偏好」：跟著區間翻的人全部寫（以前只寫前四個，0 被截掉）。
-    expect(plain).toMatch(/最多一壞（多好）時，[^；]*0家偏壞/);
-    expect(plain).toMatch(/至少二壞（多壞）時，[^。]*0家偏好/);
+    expect(plain).toMatch(/最多一壞（多好）時，[^；]*0家比較可疑/);
+    expect(plain).toMatch(/至少二壞（多壞）時，[^。]*0家比較可信/);
     // 光譜 1 ＞ 4 ＞ 9。
     expect(plain).toContain('1家 ＞ 4家 ＞ 9家');
     // act0 的掛勾：關著 = 同一個動作。
@@ -124,9 +124,14 @@ describe('區間判斷法：忠臣視角（Spot 3 的 5 家當忠臣）', () => 
     expect(loyalIntervalKeeps(p, ids('1459'))).toBe(false);
   });
 
-  it('投票（位元 2）：同一套讀法；讀法說不清楚時照原本的票，白話不寫機率', () => {
-    const base = L3();
+  it('投票（位元 2）：同一套讀法；讀法說不清楚時照原本的票，白話不寫機率；第 1、2 局不改票（沒有異常票）', () => {
+    // Spot 3 是第 2 局：讀法照算，但第 1、2 局不改票（Edward 2026-04-24「R1~R2 是不能有異常票的」）。換票的機制用同一份紀錄、當成第 3 局測。
+    const base: PlayerObservation = { ...L3(), currentRound: 3 };
     const tun = tuningOf({ ...METHOD, loyalInterval: 3 });
+    for (const t of ['1256', '2560']) {
+      const r2: PlayerObservation = { ...L3(), gamePhase: 'team_vote', currentLeader: 'P6', proposedTeam: ids(t) };
+      for (const v of [true, false]) { const a = { type: 'team_vote' as const, vote: v }; expect(loyalIntervalVote(tun, r2, a)).toBe(a); }
+    }
     for (const t of ['5678', '1256', '2560', '1459']) {
       const obs: PlayerObservation = { ...base, gamePhase: 'team_vote', currentLeader: 'P6', proposedTeam: ids(t) };
       const r = loyalIntervalVoteRead(tun, obs)!;
@@ -284,11 +289,11 @@ describe('現在的預設（percivalFlowLead=63）與練習房：Spot 2、Spot 3
       // 6 梅的不變量照 Edward：「2349 至少二壞」（不是 234），也不把世界的定義（6 好、3 壞）寫成不變量。
       const plain = percivalFlowPlain(S3(), q).plain;
       expect(plain).toContain('2、3、4、9家至少二壞');
-      expect(plain).not.toMatch(/不變量）：[^。]*6家偏好/);
+      expect(plain).not.toMatch(/不變量）：[^。]*6家比較可信/);
       expect(plain).not.toMatch(/不變量）：[^。]*(2、6家|6、0家)最多/);
       // 3 梅：不寫「3家偏好、6家偏壞」（世界的定義）。
       const p3 = withSeededRandom('pick', () => percivalFlowPick(tun, S3(), { params: { commit: 0 } }))!;
-      expect(percivalFlowPlain(S3(), p3).plain).not.toMatch(/不變量）：[^。]*(3家偏好|6家偏壞)/);
+      expect(percivalFlowPlain(S3(), p3).plain).not.toMatch(/不變量）：[^。]*(3家比較可信|6家比較可疑)/);
     });
   }
 });
@@ -394,5 +399,31 @@ describe('intervalPick（S8）', () => {
     const pool = [c('123', 0.9, 0.0), c('124', 0.6, 0.6)];
     const r = intervalPick(view(0.7), pool, better, { safe: (t) => seats(t) !== '123' })!;
     expect(seats(r.pick.team)).toBe('124');
+  });
+});
+
+describe('容錯的例外：只在一條路上一定有壞人、兩條路一起看可靠得多的隊（LOYAL_INTERVAL_BOLD，2026-12-17）', () => {
+  // 第 1 局 578 全成功；第 2 局第 1 次是 6 家（忠臣）派 4 人。1 家派過 1-1 的 157，照「157 有幾壞」分兩條路：
+  // 5678 只在「157 至少二壞」那條路上一定有壞人；守住兩條路的 6789 要帶 9（比 5 可疑得多）。
+  const R2 = ['175', '216', '316', '469', '578', 'ooo'];
+  const L = (): PlayerObservation => scenario('501832', R2, '6');
+  it('忠臣留著成功的隊（5678），不拆成 6789；白話寫出守住兩條路的隊和為什麼不派它', () => {
+    const obs = L();
+    expect(obs.myRole).toBe('loyal');
+    const p = loyalIntervalPick(tuningOf(), obs)!;
+    expect(seats(p.team)).toBe('5678');
+    expect(p.bold).toBeDefined();
+    expect(seats(p.result.pick.team)).toBe('6789');
+    const txt = loyalIntervalPlain(obs, p);
+    expect(txt).toContain('守住兩條路的隊是6、7、8、9家，要帶9家');
+    expect(txt).toContain('派5、6、7、8家');
+    expect(txt).not.toMatch(/[%％]|機率|偏壞|偏好|門檻|估計/);
+    // 原本的隊照方法也說得通就不換（兩條路一起看差不多可靠、不帶要避開的人）。
+    expect(loyalIntervalKeeps(p, ids('5678'))).toBe(true);
+    expect(loyalIntervalKeeps(p, ids('6789'))).toBe(false);
+  });
+  it('Spot 3 的 5 家（忠臣）照舊派 Edward 的隊：例外只在差很多時才用', () => {
+    const p = loyalIntervalPick(tuningOf(), L3())!;
+    expect(p.bold).toBeUndefined();
   });
 });

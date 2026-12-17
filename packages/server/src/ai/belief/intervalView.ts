@@ -104,6 +104,8 @@ export interface IntervalView {
    * 另外每一條份量夠的路上都要還可能乾淨（`INTERVAL_SAFE_CLEAN`）：只在一條路上乾淨的隊不算守住。
    */
   safe: (team: readonly string[]) => boolean;
+  /** 不帶要避開的人（「至少 n 壞」那群人、兩條路都偏壞的人）；不看每條路上乾不乾淨（`safe` 的前一半）。 */
+  clear: (team: readonly string[]) => boolean;
 }
 
 /** 座位在一條路上的 P(紅) 和整體差這麼多以上 = 往那邊偏。 */
@@ -243,7 +245,7 @@ function intervalViewCore(
   const groups = opts.groups ?? tiedGroups(obs);
   const empty: IntervalView = {
     anchors, splits: [], primary: null, spectrum: null, invariantLeans: [], flips: [], invariants: [], fixed: [], path: null,
-    cleanIn: () => [0, 0], safe: () => true,
+    cleanIn: () => [0, 0], safe: () => true, clear: () => true,
   };
   if (!(base.mass > 0)) return empty;
   // S2：每一群人切兩條路；兩條都有份量才算。
@@ -327,13 +329,14 @@ function intervalViewCore(
   // （Edward 2026-12-15「極化的決策又是正確的，要嘛剛好賭對，要嘛你就是能力者」；spec S5「safeTeams = 每個區間的乾淨都至少 τ」）。
   const liveLo = P.lo.mass / base.mass >= INTERVAL_MIN;
   const liveHi = P.hi.mass / base.mass >= INTERVAL_MIN;
+  const clear = (team: readonly string[]): boolean => team.every((id) => !avoid.has(id));
   const safe = (team: readonly string[]): boolean => {
-    if (!team.every((id) => !avoid.has(id))) return false;
+    if (!clear(team)) return false;
     const c = cleanIn(team);
     return (!liveLo || c[0] >= INTERVAL_SAFE_CLEAN) && (!liveHi || c[1] >= INTERVAL_SAFE_CLEAN);
   };
   const path: IntervalView['path'] = primary.high.weight >= INTERVAL_PATH ? 'high' : primary.low.weight >= INTERVAL_PATH ? 'low' : null;
-  return { anchors, splits, primary, spectrum, invariantLeans, flips, invariants, fixed, path, cleanIn, safe };
+  return { anchors, splits, primary, spectrum, invariantLeans, flips, invariants, fixed, path, cleanIn, safe, clear };
 }
 
 /** S4：那群人每一種份量夠的紅數 j（0 ＜ j ＜ 人數）下照 P(紅 | j 壞) 由好到壞；每一種 j 的順序都一樣才回傳。 */
@@ -598,7 +601,7 @@ export function intervalPlain(
       .slice(0, Math.max(4, flips.length));
     const bad = xs.filter((x) => x.dir === 'bad').map((x) => x.seat);
     const good = xs.filter((x) => x.dir === 'good').map((x) => x.seat);
-    const t = [bad.length > 0 ? `${intervalSeats(obs, bad)}偏壞` : '', good.length > 0 ? `${intervalSeats(obs, good)}偏好` : ''].filter((x) => x.length > 0).join('、');
+    const t = [bad.length > 0 ? `${intervalSeats(obs, bad)}比較可疑` : '', good.length > 0 ? `${intervalSeats(obs, good)}比較可信` : ''].filter((x) => x.length > 0).join('、');
     return t || '其他人沒有明顯偏向';
   };
   parts.push(`${intervalSideText(obs, g, 'low')}時，${leanTxt(P.low)}；${intervalSideText(obs, g, 'high')}時，${leanTxt(P.high)}`);
@@ -610,8 +613,8 @@ export function intervalPlain(
   const invLean = view.invariantLeans.filter((x) => !g.members.includes(x.seat) && !view.fixed.includes(x.seat));
   const ig = invLean.filter((x) => x.dir === 'good').map((x) => x.seat);
   const ib = invLean.filter((x) => x.dir === 'bad').map((x) => x.seat);
-  if (ig.length > 0) inv.push(`${intervalSeats(obs, ig)}偏好`);
-  if (ib.length > 0) inv.push(`${intervalSeats(obs, ib)}偏壞`);
+  if (ig.length > 0) inv.push(`${intervalSeats(obs, ig)}比較可信`);
+  if (ib.length > 0) inv.push(`${intervalSeats(obs, ib)}比較可疑`);
   if (inv.length > 0) parts.push(`不管走哪條路都成立的（不變量）：${inv.join('、')}`);
   if (pick && team) {
     const props = (['low', 'high'] as const).map((s, j) => (pick.proposals[j] ? `${intervalSideText(obs, g, s)}這條路最好的是${intervalSeats(obs, pick.proposals[j]!.team)}` : '')).filter((x) => x.length > 0);

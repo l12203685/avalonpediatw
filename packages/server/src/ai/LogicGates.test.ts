@@ -371,7 +371,12 @@ describe('S1-3 / S1-4 on proposals (INV-T1, INV-K1, INV-K2)', () => {
           // 派拇指躲刺 (`merlinDoomedRed`): on a doomed R2 proposal Merlin puts one seen red on the team — the
           // only proposals it may; the R1–R2 normal votes reject them, so they never go on a mission.
           // `merlinLoyalStyle` (round 5, default) replaces the cover: Merlin proposes like a loyal, never with a seen red.
-          if (role === 'merlin' && ON.merlinLoyalStyle) {
+          // 2026-12-17（站長「跟忠臣派的一樣」，`merlinLoyalBase` 位元 16）：注定被否決的提議（第 1、2 局、不是第 5 次）照派忠臣流程的隊，最多一根看得到的紅；
+          // 會出任務的提議一根都不帶。
+          if (role === 'merlin' && ON.merlinLoyalStyle && round <= 2 && failCount < 4 && (ON.merlinLoyalBase ?? 0) & 16) {
+            expect(a.teamIds.filter((id) => ['P2', 'P7', 'P9'].includes(id)).length).toBeLessThanOrEqual(1);
+            continue;
+          } else if (role === 'merlin' && ON.merlinLoyalStyle) {
             expect(a.teamIds.filter((id) => ['P2', 'P7', 'P9'].includes(id))).toHaveLength(0);
           } else if (role === 'merlin' && round <= 2 && failCount < 4) {
             expect(a.teamIds.filter((id) => ['P2', 'P7', 'P9'].includes(id))).toHaveLength(1);

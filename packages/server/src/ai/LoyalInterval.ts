@@ -9,7 +9,7 @@
  * 投票（位元 2，spec S8「Same pick for loyal votes」）：同一套讀法——提的隊守住不變量、而且在比較重的那條路上和我自己會派的隊差不多乾淨 → 同意；
  * 提的隊破了不變量（帶「至少 n 壞」那群人、兩條路都偏壞的人，或只在一條路上乾淨）而且在那條路上明顯比較髒 → 反對；其他照原本的票（平滑：只在讀法說得很清楚時才改票）。
  *
- * 不走：沒有可以分的群組（沒有錨點、或每一種切法都有一邊份量太輕）、強制局、紅方兩勝或好人兩勝的局（wiki-207，和派西一樣）、第 1 局。
+ * 不走：沒有可以分的群組（沒有錨點、或每一種切法都有一邊份量太輕）、強制局、紅方兩勝或好人兩勝的局（wiki-207，和派西一樣）、第 1 局；投票第 1、2 局也不走（沒有異常票）。
  */
 import { AVALON_CONFIG } from '@avalon/shared';
 import type { AgentTuning } from './AgentTuning';
@@ -29,10 +29,28 @@ export const LOYAL_INTERVAL_VOTE_NEAR = 0.15;
 /** 投票：提的隊破了不變量，而且在那條路上的乾淨 < 這個比例 × 最好的隊 → 反對。 */
 export const LOYAL_INTERVAL_VOTE_FAR = 0.5;
 
+/**
+ * 容錯的例外：一隊只在一條路上一定有壞人（不帶要避開的人），兩條路照份量一起看，乾淨的程度到守住兩條路那隊的這麼多倍 → 派這隊。
+ * 例：第 1 局 578 全成功、第 2 局隊長 6 家，1 家派過 1-1 的 157。照「157 有幾壞」分兩條路時，6578 在「157 至少二壞」那條路上一定有壞人；
+ * 守住兩條路的隊（6789）要帶 9（兩條路一起看比 5 可疑得多），兩條路一起看乾淨的程度不到 6578 的一半。這時守住兩條路不是容錯，是把成功的隊拆掉
+ * （Edward〈平滑〉：好人決策要平滑容錯、忠臣視角說得通；拆掉成功的隊、帶更可疑的人反而說不通）。
+ * 2026-12-17 自對戰：只照「守住兩條路」挑，忠臣在第 2 局第 1 局成功之後只有 7 成留著成功的三個人、帶紅的比例 65%（關掉方法時 56%）。
+ */
+export const LOYAL_INTERVAL_BOLD = 1.5;
+
 export interface LoyalIntervalPick {
   team: string[];
   view: IntervalView;
   result: IntervalPickResult<IntervalCandidate>;
+  /** 容錯的例外（`LOYAL_INTERVAL_BOLD`）：派的隊只在 `bold.side` 那條路上不乾淨。 */
+  bold?: { side: 'low' | 'high' };
+}
+
+/** 兩條路照份量一起看的乾淨程度。 */
+export function intervalOverallClean(view: IntervalView, team: readonly string[]): number {
+  if (!view.primary) return 0;
+  const c = view.cleanIn(team);
+  return view.primary.low.weight * c[0] + view.primary.high.weight * c[1];
 }
 
 /** 診斷計數（不影響決策；解釋重播不算）。 */
@@ -49,6 +67,8 @@ export function loyalIntervalApplies(tuning: Readonly<Partial<AgentTuning>>, obs
 export function loyalIntervalVoteApplies(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation): boolean {
   if (((tuning.loyalInterval ?? 0) & LOYAL_INTERVAL_VOTE) === 0) return false;
   if (obs.gamePhase !== 'team_vote' || obs.currentLeader === obs.myPlayerId || (obs.proposedTeam ?? []).length === 0) return false;
+  // 第 1、2 局沒有異常票（Edward 2026-04-24「R1~R2 是不能有異常票的」）：在隊上一定同意、隊外一定反對，讀法沒有票可以改。
+  if ((obs.currentRound ?? 1) <= 2) return false;
   return loyalIntervalState(obs);
 }
 
@@ -103,6 +123,16 @@ export function loyalIntervalPick(tuning: Readonly<Partial<AgentTuning>>, obs: P
   // 同分時照座位序（確定，不用亂數）。
   const result = intervalPick(view, cands, (a, b) => order(a.team) < order(b.team), { safe: view.safe });
   if (!result) return null;
+  // 容錯的例外（`LOYAL_INTERVAL_BOLD`）：不帶要避開的人、兩條路一起看乾淨得多的隊。
+  const mine = intervalOverallClean(view, result.pick.team);
+  let bold: IntervalCandidate | null = null;
+  let boldE = mine * LOYAL_INTERVAL_BOLD - 1e-12;
+  for (const c of cands) {
+    if (view.safe(c.team) || !view.clear(c.team)) continue;
+    const e = intervalOverallClean(view, c.team);
+    if (e > boldE || (bold && Math.abs(e - boldE) <= 1e-12 && order(c.team) < order(bold.team))) { bold = c; boldE = e; }
+  }
+  if (bold) return { team: [...bold.team], view, result, bold: { side: bold.byPath[0] < bold.byPath[1] ? 'low' : 'high' } };
   return { team: [...result.pick.team], view, result };
 }
 
@@ -132,7 +162,10 @@ export function loyalIntervalTeam(
 
 /** 原本的隊照區間判斷法說得通：守住不變量，而且在走的那條路上的乾淨 ≥ (1 − `LOYAL_INTERVAL_VOTE_NEAR`) × 方法挑的隊。 */
 export function loyalIntervalKeeps(p: LoyalIntervalPick, team: readonly string[]): boolean {
-  if (team.length !== p.team.length || !p.view.safe(team)) return false;
+  if (team.length !== p.team.length) return false;
+  // 容錯的例外：原本的隊不帶要避開的人、兩條路一起看和方法挑的隊差不多乾淨 → 留著。
+  if (p.bold) return p.view.clear(team) && intervalOverallClean(p.view, team) >= intervalOverallClean(p.view, p.team) * (1 - LOYAL_INTERVAL_VOTE_NEAR) - 1e-12;
+  if (!p.view.safe(team)) return false;
   const j = p.result.side === 'low' ? 0 : 1;
   const best = p.view.cleanIn(p.team)[j];
   return p.view.cleanIn(team)[j] >= best * (1 - LOYAL_INTERVAL_VOTE_NEAR) - 1e-12;
@@ -140,6 +173,14 @@ export function loyalIntervalKeeps(p: LoyalIntervalPick, team: readonly string[]
 
 /** 白話（覆盤的寫法：錨點、區間、光譜、不變量；不寫機率）。 */
 export function loyalIntervalPlain(obs: PlayerObservation, p: LoyalIntervalPick): string {
+  if (p.bold && p.view.primary) {
+    // 容錯的例外：先寫錨點、區間、光譜、不變量，再寫為什麼不派守住兩條路的隊。
+    const g = p.view.primary.group;
+    const extra = p.result.pick.team.filter((id) => !p.team.includes(id));
+    const why = extra.length > 0 ? `要帶${intervalSeats(obs, extra)}` : '';
+    return `忠臣照區間判斷：${intervalPlain(obs, p.view, null, null)}。守住兩條路的隊是${intervalSeats(obs, p.result.pick.team)}${why ? `，${why}` : ''}；`
+      + `${intervalSeats(obs, p.team)}只有在${intervalSideText(obs, g, p.bold.side)}時一定有壞人，兩條路一起看比${intervalSeats(obs, p.result.pick.team)}可靠得多，派${intervalSeats(obs, p.team)}`;
+  }
   return `忠臣照區間判斷：${intervalPlain(obs, p.view, p.result, p.team)}`;
 }
 

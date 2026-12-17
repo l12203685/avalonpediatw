@@ -97,7 +97,7 @@ export const LOYAL_FLOW_READS_1215 = 16;
 /**
  * `loyalFlowView` 的位元 32（2026-12-16 診斷、2026-12-17 起預設開：Edward「忠臣的區間判斷法 打開 並且同時修正」）：一個動作（某一次提議的隊長，或某一張外白）
  * 只算一次——讀到它的幾種讀法照形狀加起來，整個動作的份量縮到最強那一種讀法的份量（正、負方向各自縮；`loyalFlowLogsDedupe`）；
- * `pushedFail` 不讀（外白 × 任務結果已經在原本的後驗裡）；`rat` 不讀（第 50 回合 `loyalRationality50` 已經讀過，`BayesBelief`）；
+ * `pushedFail` 算那張外白的一種讀法；`rat` 不讀（第 50 回合 `loyalRationality50` 已經讀過，`BayesBelief`）；
  * `hostile` 和 `whiteRegion` 是同一張外白的兩種讀法。強度照 `LOYAL_FLOW_VIEW_ONCE`（`loyalFlowStrengthsOf`）。
  * 例：1-4 4 家派 378 外灑——rat、recip、copy、leaderOff、quick、contraPick 原本加起來約 2.5 nats，現在 0.7。
  * 〈思考原理〉§一致性：同一個選擇不會因為被兩條規則讀到就變成兩倍的證據。
@@ -798,7 +798,11 @@ function itemLogIn(x: LoyalFlowItem, w: number, bitOf: (id: string) => number, s
  * （例：「3 不認 1、抄 2 的 9」= 3 紅的世界加、3 和 9 都紅的世界加更多——連坐是同一個動作的形狀，不是另一個證據）；
  * 再把這個形狀整個縮到「最強的那一種讀法」的份量（正、負兩邊各自縮）：一個動作最多就是它最強那種讀法那麼重，
  * 好幾條讀法讀到同一個動作只決定份量怎麼分到各個世界，不會疊成好幾倍。
- * 同一種讀法（`reading`）的幾項先加起來；`pushedFail` 不讀（外白 × 任務結果已經在原本的後驗裡）。沒有 `act` 的項各自是一個動作。
+ * 同一種讀法（`reading`）的幾項先加起來；沒有 `act` 的項各自是一個動作。
+ * `pushedFail`（外白的那一支後來出任務失敗）是同一張外白的一種讀法（事後多了任務結果），和那張外白的其他讀法一起縮：
+ * 那張外白已經被讀成敵意（`hostile`，比較強）時不再加；沒有別的讀法時（例：外白的隊有我，不算敵意）就照 `pushedFail` 讀一次。
+ * （2026-12-17 第一版完全不讀它，理由是「外白 × 任務結果已經在原本的後驗裡」；實際上原本的後驗沒有讀：第 85 回合那一題，外白失敗隊 125 的 3、4、6
+ *   反而比沒表態的人乾淨，忠臣派了 2346。）
  * 〈思考原理〉§一致性：同一個選擇不會因為被兩條規則讀到就變成兩倍的證據。
  * #618 的第一版是每個世界只取最強的一種讀法：會把「連坐」這類同一個動作的形狀丟掉（Spot 2 的 9 只剩 3 自己紅），所以改成整個縮放。
  */
@@ -810,7 +814,6 @@ function loyalFlowLogsDedupe(
 ): number[] | null {
   const groups = new Map<string, Map<string, LoyalFlowItem[]>>();
   items.forEach((x, i) => {
-    if (x.term === 'pushedFail') return;
     const k = strengths[x.term] * x.w;
     if (k === 0 || !Number.isFinite(k)) return;
     const act = x.act ?? `#${i}`;
@@ -855,7 +858,6 @@ export function loyalFlowActPeaks(
 ): Map<string, number> {
   const acts = new Map<string, LoyalFlowItem[]>();
   for (const x of items) {
-    if (opts.dedupe && x.term === 'pushedFail') continue;
     const k = x.act ?? '?';
     const a = acts.get(k) ?? [];
     a.push(x);
