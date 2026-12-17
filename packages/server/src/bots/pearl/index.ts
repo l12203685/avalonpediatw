@@ -1,0 +1,227 @@
+/**
+ * 珍珠同步（貓腳印 LINE 群組）— 啟動、路由、webhook 網址、狀態（2026-12-17）。
+ * 設定見 config.ts；四個必填變數少一個，這裡每個函式都什麼也不做。
+ */
+import type { Express, Request, Response } from 'express';
+import { Client, GatewayIntentBits, type Message } from 'discord.js';
+import { createSheetsClient, type SheetsClientReason } from '../digest/sheets';
+import {
+  reconcileLineWebhookEndpoint,
+  recheckIntervalMs,
+  retryUntilVerified,
+  type EnsureOptions,
+  type LineWebhookState,
+} from '../line/webhookEndpoint';
+import { PEARL_WEBHOOK_PATH, readPearlConfig, type PearlConfig } from './config';
+import { PearlSheetLog, type PearlLogStats } from './sheetLog';
+import { PearlSync, type DiscordIncoming, type PearlStats } from './sync';
+
+export { PEARL_WEBHOOK_PATH, readPearlConfig } from './config';
+
+/** /api/bots/status 的 pearl 區塊：只有開關、數字、代碼和我們自己的網址，沒有內容、名字或 id。 */
+export interface PearlStatus {
+  enabled: boolean;
+  /** 沒設的必填變數名稱。 */
+  missing: string[];
+  ready: boolean;
+  /** 試算表客戶端建不起來的原因（ok / no-credentials / bad-credentials）。 */
+  sheet: SheetsClientReason | null;
+  lineToDiscord: boolean;
+  discordToLine: { enabled: boolean; ready: boolean; error: string | null };
+  webhook: LineWebhookState | null;
+  stats: PearlStats | null;
+  log: PearlLogStats | null;
+}
+
+interface PearlRuntime {
+  cfg: PearlConfig;
+  sync: PearlSync | null;
+  log: PearlSheetLog | null;
+  sheet: SheetsClientReason | null;
+  webhook: LineWebhookState | null;
+  discord: Client | null;
+  discordError: string | null;
+}
+
+let runtime: PearlRuntime | null = null;
+
+const pearlLogger: NonNullable<EnsureOptions['logger']> = {
+  info: (m) => console.log(`[pearl webhook] ${m}`),
+  warn: (m) => console.warn(`[pearl webhook] ${m}`),
+  error: (m) => console.error(`[pearl webhook] ${m}`),
+};
+
+/**
+ * 讀設定、建好試算表寫入和處理器。四個必填變數少一個 → 只記下「沒開」，其他什麼都不做。
+ * 不丟錯（阿瓦隆的啟動不受影響）。
+ */
+export function initializePearl(
+  env: NodeJS.ProcessEnv = process.env,
+  opts: { fetchImpl?: typeof fetch } = {},
+): PearlSync | null {
+  const cfg = readPearlConfig(env);
+  runtime = { cfg, sync: null, log: null, sheet: null, webhook: null, discord: null, discordError: null };
+  if (!cfg.enabled) {
+    if (cfg.missing.length < 4) console.log(`[pearl] off — missing ${cfg.missing.join(', ')}`);
+    return null;
+  }
+  try {
+    const { client, reason } = createSheetsClient(cfg.sheetId, env.GOOGLE_SERVICE_ACCOUNT_JSON, opts.fetchImpl);
+    runtime.sheet = reason;
+    if (!client) {
+      console.error(`[pearl] off — sheet client not available (${reason})`);
+      return null;
+    }
+    runtime.log = new PearlSheetLog(client);
+    runtime.sync = new PearlSync(cfg, runtime.log, { fetchImpl: opts.fetchImpl });
+    console.log(
+      `[pearl] on — LINE → sheet${cfg.discordWebhookUrl || cfg.discordBotToken ? ' + Discord' : ''}` +
+        `${cfg.discordBotToken ? ', Discord → LINE' : ''}`,
+    );
+    return runtime.sync;
+  } catch (err) {
+    console.error(`[pearl] init failed (${err instanceof Error ? err.name : typeof err})`);
+    runtime.sync = null;
+    return null;
+  }
+}
+
+export function getPearlSync(): PearlSync | null {
+  return runtime?.sync ?? null;
+}
+
+/** POST /webhook/line/pearl（沒開就不掛，那個網址就是 404）。 */
+export function registerPearlRoutes(app: Express): void {
+  const sync = getPearlSync();
+  if (!sync) return;
+  app.post(PEARL_WEBHOOK_PATH, async (req: Request, res: Response) => {
+    await sync.handleWebhook(req, res);
+  });
+  console.log(`📍 Pearl LINE webhook registered at ${PEARL_WEBHOOK_PATH}`);
+}
+
+function toIncoming(m: Message): DiscordIncoming {
+  return {
+    id: m.id,
+    channelId: m.channelId,
+    authorId: m.author.id,
+    authorName: m.member?.displayName ?? m.author.globalName ?? m.author.username,
+    isBot: m.author.bot,
+    isWebhook: !!m.webhookId,
+    content: m.content ?? '',
+    createdAt: m.createdTimestamp,
+    attachments: [...m.attachments.values()].map((a) => ({ url: a.url, name: a.name ?? '', contentType: a.contentType ?? null })),
+  };
+}
+
+/** 珍珠 Discord bot（PEARL_DISCORD_BOT_TOKEN 有設才連）。和阿瓦隆的 Discord bot 是兩個不同的連線。 */
+export async function startPearlDiscord(): Promise<void> {
+  const rt = runtime;
+  if (!rt?.sync || !rt.cfg.discordBotToken || rt.discord) return;
+  const sync = rt.sync;
+  const client = new Client({
+    intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent],
+  });
+  client.on('messageCreate', (m) => {
+    if (m.channelId !== rt.cfg.discordChannelId) return;
+    void sync.handleDiscordMessage(toIncoming(m)).catch(() => undefined);
+  });
+  client.on('error', (err) => {
+    rt.discordError = err.name;
+    console.error(`[pearl] Discord client error (${err.name})`);
+  });
+  sync.setDiscordSender({
+    isReady: () => client.isReady(),
+    send: async (channelId, content) => {
+      const ch = await client.channels.fetch(channelId);
+      if (!ch || !ch.isTextBased() || !('send' in ch)) throw new Error('not a text channel');
+      await ch.send({ content, allowedMentions: { parse: [] } });
+    },
+  });
+  rt.discord = client;
+  try {
+    await client.login(rt.cfg.discordBotToken);
+    rt.discordError = null;
+    console.log('[pearl] Discord bot connected');
+  } catch (err) {
+    rt.discordError = err instanceof Error ? err.name : 'login-failed';
+    console.error(`[pearl] Discord login failed (${rt.discordError})`);
+  }
+}
+
+/** 對齊 LINE 上珍珠頻道登記的 webhook 網址（自己的狀態，不動阿瓦隆的）。不丟錯。 */
+export async function syncPearlWebhook(opts: { test?: boolean; fetchImpl?: typeof fetch; apiBase?: string } = {}): Promise<LineWebhookState | null> {
+  const rt = runtime;
+  if (!rt?.sync) return null;
+  const state = await reconcileLineWebhookEndpoint({
+    token: rt.cfg.channelAccessToken,
+    expected: rt.cfg.webhookUrl,
+    autoset: rt.cfg.autoset,
+    test: opts.test ?? true,
+    fetchImpl: opts.fetchImpl,
+    apiBase: opts.apiBase,
+    logger: pearlLogger,
+  });
+  rt.webhook = state;
+  console.log(
+    `[pearl webhook] action=${state.action} active=${state.active ?? '?'} verified=${state.verified ?? '?'}` +
+      (state.lastError ? ` error=${state.lastError}` : ''),
+  );
+  return state;
+}
+
+/** 開機後（埠已經開了）對齊一次＋之後跟阿瓦隆同樣的間隔重查；連上珍珠 Discord bot。沒開就什麼也不做。 */
+export function startPearlAfterListen(): void {
+  if (!getPearlSync()) return;
+  void retryUntilVerified(() => syncPearlWebhook()).finally(() => {
+    const ms = recheckIntervalMs();
+    if (ms > 0) setInterval(() => void syncPearlWebhook({ test: false }), ms).unref();
+  });
+  void startPearlDiscord();
+}
+
+/** 關機前把還沒寫進試算表的列寫掉。 */
+export async function flushPearl(): Promise<void> {
+  try {
+    await runtime?.log?.flush();
+  } catch {
+    /* flush 本身不丟錯 */
+  }
+}
+
+export function pearlStatus(): PearlStatus {
+  const rt = runtime;
+  if (!rt) {
+    const cfg = readPearlConfig();
+    return {
+      enabled: cfg.enabled,
+      missing: cfg.missing,
+      ready: false,
+      sheet: null,
+      lineToDiscord: false,
+      discordToLine: { enabled: false, ready: false, error: null },
+      webhook: null,
+      stats: null,
+      log: null,
+    };
+  }
+  return {
+    enabled: rt.cfg.enabled,
+    missing: [...rt.cfg.missing],
+    ready: !!rt.sync,
+    sheet: rt.sheet,
+    lineToDiscord: !!rt.sync?.lineToDiscordEnabled,
+    discordToLine: {
+      enabled: !!rt.sync && !!rt.cfg.discordBotToken,
+      ready: rt.discord?.isReady() ?? false,
+      error: rt.discordError,
+    },
+    webhook: rt.webhook ? { ...rt.webhook } : null,
+    stats: rt.sync?.snapshot() ?? null,
+    log: rt.log?.snapshot() ?? null,
+  };
+}
+
+export function __resetPearlForTests(): void {
+  runtime = null;
+}

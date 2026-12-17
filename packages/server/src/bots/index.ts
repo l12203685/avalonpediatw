@@ -36,6 +36,7 @@ import {
 } from './ChatMirror';
 import { getKeepAliveState, KeepAliveState } from '../services/keepAlive';
 import { registerSyncLinePusher } from '../services/communityReports';
+import { flushPearl, initializePearl, pearlStatus, registerPearlRoutes, type PearlStatus } from './pearl';
 import { WeeklyDigestScheduler, DigestDestination, digestWeekKey } from './stats/weeklyDigest';
 import { WEEKLY_CHART_CAPTION, weeklyDigestPng, weeklyDigestText } from './stats/statsQueries';
 import {
@@ -144,6 +145,14 @@ export async function initializeBots(): Promise<void> {
   // 每日「阿瓦隆百科小觀念」(2026-11-18, docs/BOT_SETUP.md): off unless CONCEPT_DAILY_LINE /
   // CONCEPT_DAILY_DISCORD and their group / channel lists are set.
   startConceptDaily();
+
+  // 珍珠（貓腳印 LINE 群組，2026-12-17，docs/PEARL_SYNC.md）：獨立的第二組 LINE 頻道，訊息寫進私人試算表。
+  // 四個 PEARL_ 變數沒設齊就整組不啟用；不丟錯，阿瓦隆的同步不受影響。
+  try {
+    initializePearl();
+  } catch (error) {
+    console.error(`[pearl] init failed (${error instanceof Error ? error.name : typeof error})`);
+  }
 }
 
 /**
@@ -156,6 +165,7 @@ export async function shutdownBots(timeoutMs = 8_000): Promise<void> {
   } catch {
     console.warn('[sim] flushing open exercises at shutdown failed');
   }
+  await flushPearl();
 }
 
 /**
@@ -602,6 +612,11 @@ export interface BotStatus {
     webhook: LineWebhookState;
     stats: ReturnType<NonNullable<ReturnType<typeof getLineBot>>['getWebhookStats']> | null;
   };
+  /**
+   * 珍珠（貓腳印 LINE 群組，bots/pearl）：開關、沒設的變數名稱、數字和錯誤代碼；
+   * 自己的 webhook 狀態（不影響上面 line.webhook）。沒有內容、名字或 id。
+   */
+  pearl: PearlStatus;
 }
 
 /**
@@ -681,6 +696,7 @@ export function buildBotStatus(): BotStatus {
       webhook: getLineWebhookState(),
       stats: lineBot?.getWebhookStats() ?? null,
     },
+    pearl: pearlStatus(),
   };
 }
 
@@ -704,6 +720,9 @@ export function registerBotRoutes(app: Express): void {
     });
     console.log('📍 Line Bot webhook registered at /webhook/line');
   }
+
+  // 珍珠（貓腳印）LINE webhook：沒開就不掛。
+  registerPearlRoutes(app);
 
   // Discord → LINE picture copies (2026-10-13): LINE fetches them from here.
   // Unguessable expiring ids; 404 for anything else; no logging.
