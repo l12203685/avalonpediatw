@@ -13,6 +13,11 @@
 - **Discord → LINE（選填）**：設了 `PEARL_DISCORD_BOT_TOKEN`，貓腳印頻道裡真人的訊息會推到群組（吃 LINE 每月免費推播額度），也寫進試算表。
   bot 和 webhook 發的訊息不轉，不會繞圈。
 
+- **Discord 舊訊息一次匯入（2026-12-17）**：有 `PEARL_DISCORD_BOT_TOKEN` 時，bot 連上後自動從頻道第一則開始，
+  每次 100 則依時間先後寫進「Discord歷史」分頁（欄位同上；舊同步機器人轉貼的 LINE 訊息類型標「轉貼」）。
+  中途重開機會從最後一則接著拿；拿到最新就在「匯入狀態」分頁 A1 寫「完成」，之後開機都跳過。
+  要重跑：清掉「匯入狀態」A1（和「Discord歷史」分頁）再重新部署。進度看 `/api/bots/status` 的 `pearl.history`。
+
 只收 `PEARL_LINE_GROUP_ID` 這個群組；其他群組、私訊都略過。不在群組裡回話、沒有指令。
 console 紀錄和 `/api/bots/status` 的 `pearl` 區塊只有開關、數字和錯誤代碼，**沒有內容、名字或 id**。
 
