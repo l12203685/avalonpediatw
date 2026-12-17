@@ -152,7 +152,8 @@ describe('switches', () => {
     expect(parseTuningFlag('percivalFlowLead')).toEqual({ percivalFlowLead: 31 });
     expect(parseTuningFlag('percivalFlowLead=1')).toEqual({ percivalFlowLead: 1 });
     expect(parseTuningFlag('percivalFlowLead=7')).toEqual({ percivalFlowLead: 7 });
-    expect(() => parseTuningFlag('percivalFlowLead=32')).toThrow();
+    expect(parseTuningFlag('percivalFlowLead=63')).toEqual({ percivalFlowLead: 63 });
+    expect(() => parseTuningFlag('percivalFlowLead=64')).toThrow();
     expect(() => parseTuningFlag('percivalFlowLead=1.5')).toThrow();
     expect(AGENT_TUNING_ENV.flowRead1210).toBe('AVALON_TUNING_FLOW_READ_1210');
     const d = describeAgentTuning(DEFAULT_AGENT_TUNING);

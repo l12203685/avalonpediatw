@@ -1,0 +1,196 @@
+/**
+ * 忠臣的區間判斷法（2026-12-16，Edward「149外白 如果多好(最多一壞) => 0偏壞 / 149外白 如果多壞(至少二壞) => 0偏好」
+ * 「因此 最後 26 這個區間 不管走哪條路 都是最多一壞 => 必可以選至少一個」；方法 S1–S8 見 docs/ai/LOYAL_VIEW.md §15）。
+ *
+ * 忠臣（10 人局）當隊長時：後驗（忠臣視角的資訊流，`loyalFlowView`）讀成區間（`belief/intervalView.ts`）——錨點（出過失敗的隊）、
+ * 綁在錨點上的那群人有幾壞切兩條路、每條路誰偏好偏壞、那群人的光譜、兩條路都成立的不變量；每條路守住不變量各提一隊，派比較重的那條路的隊
+ * （不把兩條路的人湊成一隊），分數差不多時照容錯、光譜。和派西共用同一套（派西 = 這一套 ＋ 姆指的兩個世界，`PercivalFlowLead.ts` 位元 32）。
+ *
+ * 投票（位元 2，spec S8「Same pick for loyal votes」）：同一套讀法——提的隊守住不變量、而且在比較重的那條路上和我自己會派的隊差不多乾淨 → 同意；
+ * 提的隊破了不變量（帶「至少 n 壞」那群人、兩條路都偏壞的人，或只在一條路上乾淨）而且在那條路上明顯比較髒 → 反對；其他照原本的票（平滑：只在讀法說得很清楚時才改票）。
+ *
+ * 不走：沒有可以分的群組（沒有錨點、或每一種切法都有一邊份量太輕）、強制局、紅方兩勝或好人兩勝的局（wiki-207，和派西一樣）、第 1 局。
+ */
+import { AVALON_CONFIG } from '@avalon/shared';
+import type { AgentTuning } from './AgentTuning';
+import type { AgentAction, PlayerObservation } from './types';
+import { bayesOptionsOf, bayesWorlds } from './belief/BayesBelief';
+import { intervalPick, intervalPlain, intervalSeats, intervalSideText, intervalView, type IntervalCandidate, type IntervalPickResult, type IntervalView } from './belief/intervalView';
+import { ironTeamBreach } from './IronGate';
+import { ironViewNow } from './IronRead';
+import { provenRedBar } from './ProvenRed';
+
+/** 位元 1 = 派隊。 */
+export const LOYAL_INTERVAL_TEAM = 1;
+/** 位元 2 = 投票（同一套讀法）。 */
+export const LOYAL_INTERVAL_VOTE = 2;
+/** 投票：提的隊在比較重的那條路上的乾淨 ≥ (1 − 這個比例) × 那條路最好的隊 → 算「和我會派的差不多」。 */
+export const LOYAL_INTERVAL_VOTE_NEAR = 0.15;
+/** 投票：提的隊破了不變量，而且在那條路上的乾淨 < 這個比例 × 最好的隊 → 反對。 */
+export const LOYAL_INTERVAL_VOTE_FAR = 0.5;
+
+export interface LoyalIntervalPick {
+  team: string[];
+  view: IntervalView;
+  result: IntervalPickResult<IntervalCandidate>;
+}
+
+/** 診斷計數（不影響決策；解釋重播不算）。 */
+export const loyalIntervalStats = { decisions: 0, replaced: 0, votes: 0, toApprove: 0, toReject: 0 };
+
+/** 這一個決定要不要走。 */
+export function loyalIntervalApplies(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation): boolean {
+  if (((tuning.loyalInterval ?? 0) & LOYAL_INTERVAL_TEAM) === 0) return false;
+  if (obs.gamePhase !== 'team_select' || obs.currentLeader !== obs.myPlayerId) return false;
+  return loyalIntervalState(obs);
+}
+
+/** 投票這一個決定要不要走（位元 2；隊長投自己的隊照舊）。 */
+export function loyalIntervalVoteApplies(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation): boolean {
+  if (((tuning.loyalInterval ?? 0) & LOYAL_INTERVAL_VOTE) === 0) return false;
+  if (obs.gamePhase !== 'team_vote' || obs.currentLeader === obs.myPlayerId || (obs.proposedTeam ?? []).length === 0) return false;
+  return loyalIntervalState(obs);
+}
+
+/** 共用的局面條件：10 人局的忠臣、第 2 局起、不是強制局、沒有一方兩勝。 */
+function loyalIntervalState(obs: PlayerObservation): boolean {
+  if (obs.myRole !== 'loyal' || (obs.seatTeam ?? obs.myTeam) !== 'good' || obs.publicLoyalView === true) return false;
+  if (obs.playerCount !== 10 || (obs.allPlayerIds ?? []).length !== 10) return false;
+  const round = obs.currentRound ?? 1;
+  if (round < 2 || (obs.failCount ?? 0) >= 4) return false;
+  const done = obs.questResults ?? [];
+  const wins = done.filter((r) => r === 'success').length;
+  const fails = done.filter((r) => r === 'fail').length;
+  // 好人兩勝（藏梅林放第一）、紅方兩勝（只看開不開藍）照舊：wiki-207，派西也一樣不走。
+  return wins < 2 && fails < 2;
+}
+
+/** 所有帶自己的隊（不帶確定紅、不違反鐵邏輯）；`withMe` = false：所有隊（投票時比「我會派的隊」用，隊長的隊不一定有我）。 */
+function teamsWithMe(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, size: number, withMe = true): string[][] {
+  const me = withMe ? obs.myPlayerId : null;
+  const others = obs.allPlayerIds.filter((id) => id !== me);
+  const view = ironViewNow(obs);
+  const bar = new Set(provenRedBar(tuning, obs));
+  const out: string[][] = [];
+  const pick = (start: number, acc: string[]): void => {
+    if (acc.length === size - (me ? 1 : 0)) {
+      const team = me ? [me, ...acc] : [...acc];
+      if (team.some((id) => bar.has(id))) return;
+      if (ironTeamBreach(obs, team, view).length > 0) return;
+      out.push(team);
+      return;
+    }
+    for (let i = start; i < others.length; i++) { acc.push(others[i]); pick(i + 1, acc); acc.pop(); }
+  };
+  pick(0, []);
+  return out;
+}
+
+/** 區間判斷法挑的隊（沒有可以分的群組 = null）。 */
+export function loyalIntervalPick(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation): LoyalIntervalPick | null {
+  const round = obs.currentRound ?? 1;
+  const size = AVALON_CONFIG[obs.playerCount]?.questTeams[round - 1] ?? 0;
+  const need = AVALON_CONFIG[obs.playerCount]?.questFailsRequired[round - 1] ?? 1;
+  if (!(size > 0) || size > obs.allPlayerIds.length) return null;
+  const post = bayesWorlds(obs, bayesOptionsOf(tuning));
+  if (post.worlds.length === 0 || post.wts.length !== post.worlds.length) return null;
+  const teams = teamsWithMe(tuning, obs, size);
+  if (teams.length === 0) return null;
+  const view = intervalView(post, obs, { teams, need });
+  if (!view.primary) return null;
+  const order = (t: readonly string[]): string => t.map((id) => obs.allPlayerIds.indexOf(id)).sort((a, b) => a - b).map((n) => String.fromCharCode(65 + n)).join('');
+  const cands: IntervalCandidate[] = teams.map((team) => ({ team, byPath: view.cleanIn(team) }));
+  // 同分時照座位序（確定，不用亂數）。
+  const result = intervalPick(view, cands, (a, b) => order(a.team) < order(b.team), { safe: view.safe });
+  if (!result) return null;
+  return { team: [...result.pick.team], view, result };
+}
+
+/** act0 的掛勾：走的時候換成區間判斷法挑的隊。 */
+export function loyalIntervalTeam(
+  tuning: Readonly<Partial<AgentTuning>>,
+  obs: PlayerObservation,
+  action: AgentAction,
+  opts: { record?: boolean } = {},
+): AgentAction {
+  if (action.type !== 'team_select' || !loyalIntervalApplies(tuning, obs)) return action;
+  const record = opts.record !== false;
+  const p = loyalIntervalPick(tuning, obs);
+  if (!p) return action;
+  if (record) loyalIntervalStats.decisions += 1;
+  const same = p.team.length === action.teamIds.length && p.team.every((id) => action.teamIds.includes(id));
+  if (same) return action;
+  if (record) loyalIntervalStats.replaced += 1;
+  return { ...action, teamIds: p.team };
+}
+
+/** 白話（覆盤的寫法：錨點、區間、光譜、不變量；不寫機率）。 */
+export function loyalIntervalPlain(obs: PlayerObservation, p: LoyalIntervalPick): string {
+  return `忠臣照區間判斷：${intervalPlain(obs, p.view, p.result, p.team)}`;
+}
+
+/** 投票的讀法（白話、測試用）。 */
+export interface LoyalIntervalVoteRead {
+  /** 照哪一條路（比較重的那條）。 */
+  side: 'low' | 'high';
+  /** 提的隊在那條路上的乾淨、那條路上最好的隊的乾淨。 */
+  clean: number;
+  best: number;
+  /** 提的隊守不守得住不變量。 */
+  safe: boolean;
+  /** 讀法給的票（null = 讀法說得不夠清楚，照原本的票）。 */
+  vote: boolean | null;
+  view: IntervalView;
+}
+
+/** 投票的讀法（沒有可以分的群組 = null）。 */
+export function loyalIntervalVoteRead(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation): LoyalIntervalVoteRead | null {
+  const team = obs.proposedTeam ?? [];
+  const round = obs.currentRound ?? 1;
+  const need = AVALON_CONFIG[obs.playerCount]?.questFailsRequired[round - 1] ?? 1;
+  if (team.length === 0) return null;
+  const post = bayesWorlds(obs, bayesOptionsOf(tuning));
+  if (post.worlds.length === 0 || post.wts.length !== post.worlds.length) return null;
+  const teams = teamsWithMe(tuning, obs, team.length, false);
+  if (teams.length === 0) return null;
+  const view = intervalView(post, obs, { teams, need });
+  if (!view.primary) return null;
+  const side: 'low' | 'high' = view.primary.high.weight > view.primary.low.weight ? 'high' : 'low';
+  const j = side === 'low' ? 0 : 1;
+  const safeTeams = teams.filter((t) => view.safe(t));
+  const best = Math.max(0, ...(safeTeams.length > 0 ? safeTeams : teams).map((t) => view.cleanIn(t)[j]));
+  const clean = view.cleanIn(team)[j];
+  const safe = view.safe(team);
+  const vote = safe && clean >= best * (1 - LOYAL_INTERVAL_VOTE_NEAR) - 1e-12
+    ? true
+    : !safe && clean < best * LOYAL_INTERVAL_VOTE_FAR - 1e-12 ? false : null;
+  return { side, clean, best, safe, vote, view };
+}
+
+/** act0 的掛勾（投票）：讀法說得清楚而且和原本的票不同時換票。 */
+export function loyalIntervalVote(
+  tuning: Readonly<Partial<AgentTuning>>,
+  obs: PlayerObservation,
+  action: AgentAction,
+  opts: { record?: boolean } = {},
+): AgentAction {
+  if (action.type !== 'team_vote' || !loyalIntervalVoteApplies(tuning, obs)) return action;
+  const record = opts.record !== false;
+  const r = loyalIntervalVoteRead(tuning, obs);
+  if (!r) return action;
+  if (record) loyalIntervalStats.votes += 1;
+  if (r.vote === null || r.vote === action.vote) return action;
+  if (record) { if (r.vote) loyalIntervalStats.toApprove += 1; else loyalIntervalStats.toReject += 1; }
+  return { ...action, vote: r.vote };
+}
+
+/** 投票的白話（覆盤的寫法，不寫機率）。 */
+export function loyalIntervalVotePlain(obs: PlayerObservation, r: LoyalIntervalVoteRead): string {
+  const P = r.view.primary;
+  if (!P) return '';
+  const path = intervalSideText(obs, P.group, r.side);
+  const team = intervalSeats(obs, obs.proposedTeam ?? []);
+  return r.vote
+    ? `忠臣照區間判斷投票：${path}這條路比較可能；${team}守住不變量，在這條路上和我自己會派的隊差不多，所以同意`
+    : `忠臣照區間判斷投票：${path}這條路比較可能；${team}破了不管走哪條路都成立的不變量，在這條路上也明顯比較髒，所以反對`;
+}

@@ -40,7 +40,7 @@ const rankOf = (m: Map<string, number>, c: string): number => [...m.values()].fi
 const terms = (obs: PlayerObservation): string[] => loyalFlowItems(obs, 2).map((x) => `${x.term}:${x.a}${x.b ? `/${x.b}` : ''}`);
 
 describe('loyalFlowView：開關與範圍', () => {
-  it('default on for loyal seats (19 = pick, vote, the 2026-12-15 reads bit 16; Percival bit 4 off); legacy off; parse range 0–31', () => {
+  it('default on for loyal seats (19 = pick, vote, the 2026-12-15 reads bit 16; Percival bit 4 off); legacy off; parse range 0–63 (32 = count each act once)', () => {
     // 2026-12-15（Edward Spot 3 裁定、#591）：位元 16（新讀法）預設開；以前是 3。位元 4（派西也讀忠臣視角）仍關：真人重播派西的派隊變差（PERCIVAL_CALIBRATION.md 第四輪）。
     expect(DEFAULT_AGENT_TUNING.loyalFlowView).toBe(19);
     expect(LEGACY_AGENT_TUNING.loyalFlowView).toBe(0);
@@ -48,7 +48,8 @@ describe('loyalFlowView：開關與範圍', () => {
     expect(parseTuningFlag('loyalFlowView')).toEqual({ loyalFlowView: DEFAULT_AGENT_TUNING.loyalFlowView });
     expect(parseTuningFlag('loyalFlowView=0')).toEqual({ loyalFlowView: 0 });
     expect(parseTuningFlag('loyalFlowView=31')).toEqual({ loyalFlowView: 31 });
-    expect(() => parseTuningFlag('loyalFlowView=32')).toThrow();
+    expect(parseTuningFlag('loyalFlowView=51')).toEqual({ loyalFlowView: 51 });
+    expect(() => parseTuningFlag('loyalFlowView=64')).toThrow();
   });
   it('off → no option, ownView keeps every round; on → ownView only round 1 unless bit 8 or ownViewRounds is set', () => {
     expect(bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 0 }).loyalFlow).toBeUndefined();

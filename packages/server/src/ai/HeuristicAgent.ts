@@ -50,6 +50,7 @@ import { percivalBothThumbsReject, percivalNoThumbsR1Active, percivalR1ThumbExce
 import { percivalLinesTeam, percivalLinesVote } from './PercivalLines';
 import { percivalR1LeadTeam } from './PercivalR1Lead';
 import { percivalFlowLeadTeam } from './PercivalFlowLead';
+import { loyalIntervalTeam, loyalIntervalVote } from './LoyalInterval';
 import { beliefOptionsFrom, isForcedVoteRecord, type BeliefOptions } from './belief/BeliefOptions';
 import { beliefFailCards, missionFailed } from './missionFacts';
 import {
@@ -884,9 +885,10 @@ export class HeuristicAgent implements AvalonAgent {
    * 派西照資訊流挑隊（`percivalFlowLead`，PercivalFlowLead.ts；Edward 2026-12-10 Spot 2「5、9 ＋ 7」、Spot 3「2、3、5 ＋ 1」）：同一個位置，
    * 資訊流反推／梅林資訊改到後驗時換成兩個世界分數最好的隊：W'_A × 乾淨_A × 梅林位置_A ＋ W'_B × 乾淨_B × 梅林位置_B，再乘 vouch／湖
    * （W' = 世界權重取 β 次方再正規化，β 從交集一個人都沒有的 3 降到湊得滿一隊的 1；交集湊得滿一隊時先從交集挑；強制局 = 整個後驗的乾淨機率 × vouch／湖）。
+   * 忠臣的區間判斷法（`loyalInterval`，LoyalInterval.ts；Edward 2026-12-16 S1–S8）：忠臣隊長照錨點切兩條路、派比較重的那條路守住不變量的隊（關著：同一個動作）。
    */
   private act0(obs: PlayerObservation): AgentAction {
-    return percivalLinesVote(this.tuning, obs, percivalLinesTeam(this.tuning, obs, percivalFlowLeadTeam(this.tuning, obs, percivalR1LeadTeam(this.tuning, obs, this.act1(obs)))));
+    return percivalLinesVote(this.tuning, obs, percivalLinesTeam(this.tuning, obs, percivalFlowLeadTeam(this.tuning, obs, percivalR1LeadTeam(this.tuning, obs, loyalIntervalVote(this.tuning, obs, loyalIntervalTeam(this.tuning, obs, this.act1(obs)))))));
   }
 
   private act1(obs: PlayerObservation): AgentAction {
