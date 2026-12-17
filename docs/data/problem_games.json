@@ -1,7 +1,7 @@
 {
  "format": "public-problem-games",
  "version": 1,
- "dbVersion": "677e37f690ca39700e3dfec8557f37d3c784d1d7",
+ "dbVersion": "bcc77615624bac4cb54197234ef7d876d4764c54",
  "note": "公開版問題牌譜（scripts/public_problem_games.py）：只有局號、座位號碼與牌譜記號，沒有玩家名字。修正請用網站「牌譜紀錄」→「有問題的局」的按鈕送出意見，站長裁定後由例行同步寫進 game_db_corrections.json。",
  "groups": {
   "excluded": "錯誤局（不記錄）",
