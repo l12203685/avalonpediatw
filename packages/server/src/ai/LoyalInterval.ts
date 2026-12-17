@@ -15,7 +15,7 @@ import { AVALON_CONFIG } from '@avalon/shared';
 import type { AgentTuning } from './AgentTuning';
 import type { AgentAction, PlayerObservation } from './types';
 import { bayesOptionsOf, bayesWorlds } from './belief/BayesBelief';
-import { INTERVAL_PATH, intervalPick, intervalPlain, intervalSeats, intervalSideText, intervalView, type IntervalCandidate, type IntervalPickResult, type IntervalView } from './belief/intervalView';
+import { INTERVAL_PATH, INTERVAL_SAFE_CLEAN, intervalPick, intervalPlain, intervalSeats, intervalSideText, intervalView, type IntervalCandidate, type IntervalPickResult, type IntervalView } from './belief/intervalView';
 import { ironTeamBreach } from './IronGate';
 import { ironViewNow } from './IronRead';
 import { provenRedBar } from './ProvenRed';
@@ -44,6 +44,18 @@ export interface LoyalIntervalPick {
   result: IntervalPickResult<IntervalCandidate>;
   /** 容錯的例外（`LOYAL_INTERVAL_BOLD`）：派的隊只在 `bold.side` 那條路上不乾淨。 */
   bold?: { side: 'low' | 'high' };
+}
+
+/**
+ * 容錯的例外夠不夠格：不帶要避開的人、在一條路上一定有壞人（乾淨 = 0）、另一條路上還可能乾淨（至少 `INTERVAL_SAFE_CLEAN`）。
+ * 回傳一定有壞人的那條路；不夠格 = null。
+ */
+export function intervalBoldSide(view: IntervalView, team: readonly string[]): 'low' | 'high' | null {
+  if (!view.primary || view.safe(team) || !view.clear(team)) return null;
+  const c = view.cleanIn(team);
+  if (c[0] <= 1e-9 && c[1] >= INTERVAL_SAFE_CLEAN) return 'low';
+  if (c[1] <= 1e-9 && c[0] >= INTERVAL_SAFE_CLEAN) return 'high';
+  return null;
 }
 
 /** 兩條路照份量一起看的乾淨程度。 */
@@ -123,16 +135,19 @@ export function loyalIntervalPick(tuning: Readonly<Partial<AgentTuning>>, obs: P
   // 同分時照座位序（確定，不用亂數）。
   const result = intervalPick(view, cands, (a, b) => order(a.team) < order(b.team), { safe: view.safe });
   if (!result) return null;
-  // 容錯的例外（`LOYAL_INTERVAL_BOLD`）：不帶要避開的人、兩條路一起看乾淨得多的隊。
-  const mine = intervalOverallClean(view, result.pick.team);
-  let bold: IntervalCandidate | null = null;
-  let boldE = mine * LOYAL_INTERVAL_BOLD - 1e-12;
+  // 容錯的例外（`LOYAL_INTERVAL_BOLD`）：方法挑的隊守住兩條路時，找只在一條路上一定有壞人、兩條路一起看可靠得多的隊。
+  // 方法挑的隊自己沒守住（沒有守得住的隊）時不用例外：那時沒有「守住兩條路的隊」可以比。
+  if (!view.safe(result.pick.team)) return { team: [...result.pick.team], view, result };
+  const floor = intervalOverallClean(view, result.pick.team) * LOYAL_INTERVAL_BOLD - 1e-12;
+  let bold: { c: IntervalCandidate; e: number; side: 'low' | 'high' } | null = null;
   for (const c of cands) {
-    if (view.safe(c.team) || !view.clear(c.team)) continue;
+    const side = intervalBoldSide(view, c.team);
+    if (!side) continue;
     const e = intervalOverallClean(view, c.team);
-    if (e > boldE || (bold && Math.abs(e - boldE) <= 1e-12 && order(c.team) < order(bold.team))) { bold = c; boldE = e; }
+    if (e < floor) continue;
+    if (!bold || e > bold.e + 1e-12 || (Math.abs(e - bold.e) <= 1e-12 && order(c.team) < order(bold.c.team))) bold = { c, e, side };
   }
-  if (bold) return { team: [...bold.team], view, result, bold: { side: bold.byPath[0] < bold.byPath[1] ? 'low' : 'high' } };
+  if (bold) return { team: [...bold.c.team], view, result, bold: { side: bold.side } };
   return { team: [...result.pick.team], view, result };
 }
 
@@ -164,7 +179,7 @@ export function loyalIntervalTeam(
 export function loyalIntervalKeeps(p: LoyalIntervalPick, team: readonly string[]): boolean {
   if (team.length !== p.team.length) return false;
   // 容錯的例外：原本的隊不帶要避開的人、兩條路一起看和方法挑的隊差不多乾淨 → 留著。
-  if (p.bold) return p.view.clear(team) && intervalOverallClean(p.view, team) >= intervalOverallClean(p.view, p.team) * (1 - LOYAL_INTERVAL_VOTE_NEAR) - 1e-12;
+  if (p.bold) return (p.view.safe(team) || intervalBoldSide(p.view, team) !== null) && intervalOverallClean(p.view, team) >= intervalOverallClean(p.view, p.team) * (1 - LOYAL_INTERVAL_VOTE_NEAR) - 1e-12;
   if (!p.view.safe(team)) return false;
   const j = p.result.side === 'low' ? 0 : 1;
   const best = p.view.cleanIn(p.team)[j];
@@ -195,6 +210,12 @@ export interface LoyalIntervalVoteRead {
   best: number;
   /** 提的隊守不守得住不變量。 */
   safe: boolean;
+  /** 提的隊夠格當容錯的例外（`LOYAL_INTERVAL_BOLD`）：一定有壞人的那條路；不夠格 = null。 */
+  bold: 'low' | 'high' | null;
+  /** 提的隊帶到確定的紅、或違反鐵邏輯。 */
+  breach: boolean;
+  /** 我在不在提的隊上。 */
+  onTeam: boolean;
   /** 讀法給的票（null = 讀法說得不夠清楚，照原本的票）。 */
   vote: boolean | null;
   view: IntervalView;
@@ -221,12 +242,16 @@ export function loyalIntervalVoteRead(tuning: Readonly<Partial<AgentTuning>>, ob
   const bar = new Set(provenRedBar(tuning, obs));
   const breach = team.some((id) => bar.has(id)) || ironTeamBreach(obs, team, ironViewNow(obs)).length > 0;
   const safe = !breach && view.safe(team);
+  // 容錯的例外（和當隊長同一條，Gemini 審查 2026-12-18）：只在一條路上一定有壞人、兩條路一起看比守得住的隊可靠 1.5 倍以上 → 不反對；在隊上就同意。
+  const bestSafeAll = Math.max(0, ...safeTeams.map((t) => intervalOverallClean(view, t)));
+  const boldSide = breach ? null : intervalBoldSide(view, team);
+  const bold = boldSide !== null && safeTeams.length > 0 && intervalOverallClean(view, team) >= bestSafeAll * LOYAL_INTERVAL_BOLD - 1e-12 ? boldSide : null;
   // 沒帶我的隊：讀法只會把同意改成反對、不會主動外白（#619 第 4 點：第 1、2 次提議在 15% 內就同意 = 主動外白，那是另一個決定）。
   const onTeam = team.includes(obs.myPlayerId);
-  const vote = safe && onTeam && clean >= best * (1 - LOYAL_INTERVAL_VOTE_NEAR) - 1e-12
+  const vote = onTeam && (bold !== null || (safe && clean >= best * (1 - LOYAL_INTERVAL_VOTE_NEAR) - 1e-12))
     ? true
-    : !safe && clean < best * LOYAL_INTERVAL_VOTE_FAR - 1e-12 ? false : null;
-  return { side, weight: j === 0 ? view.primary.low.weight : view.primary.high.weight, clean, best, safe, vote, view };
+    : !safe && bold === null && clean < best * LOYAL_INTERVAL_VOTE_FAR - 1e-12 ? false : null;
+  return { side, weight: j === 0 ? view.primary.low.weight : view.primary.high.weight, clean, best, safe, bold, breach, onTeam, vote, view };
 }
 
 /** act0 的掛勾（投票）：讀法說得清楚而且和原本的票不同時換票。 */
@@ -254,8 +279,20 @@ export function loyalIntervalVotePlain(obs: PlayerObservation, r: LoyalIntervalV
   const team = intervalSeats(obs, obs.proposedTeam ?? []);
   // 份量到 `INTERVAL_PATH` 才說「比較可能」（每個動作只算一次的份量，`loyalFlowView` 位元 32）；不到就照實說兩條路差不多。
   const which = r.weight >= INTERVAL_PATH ? `${path}這條路比較可能` : `兩條路差不多可能，${path}這條路稍微重一點`;
-  if (r.vote === null) return `忠臣照區間判斷投票：${which}；${team}在這條路上說不上明顯好或明顯壞，照原本的想法投`;
-  return r.vote
-    ? `忠臣照區間判斷投票：${which}；${team}守住不變量，在這條路上和我自己會派的隊差不多，所以同意`
-    : `忠臣照區間判斷投票：${which}；${team}破了不管走哪條路都成立的不變量，在這條路上也明顯比較髒，所以反對`;
+  if (r.vote === null) {
+    // 不在隊上、隊也說得通：讀法不讓我主動外白（Gemini 審查 2026-12-18：和「說不上好壞」分開寫）。
+    if (!r.onTeam && (r.safe || r.bold !== null)) return `忠臣照區間判斷投票：${which}；${team}說得通，但我不在隊上，不主動開外白，照原本的想法投`;
+    return `忠臣照區間判斷投票：${which}；${team}在這條路上說不上明顯好或明顯壞，照原本的想法投`;
+  }
+  if (r.vote) {
+    return r.bold !== null
+      ? `忠臣照區間判斷投票：${which}；${team}只有在${intervalSideText(obs, P.group, r.bold)}時一定有壞人，兩條路一起看比守住兩條路的隊可靠得多，所以同意`
+      : `忠臣照區間判斷投票：${which}；${team}守住不變量，在這條路上和我自己會派的隊差不多，所以同意`;
+  }
+  const why = r.breach
+    ? `${team}帶到已經確定是壞人的人（或和鐵邏輯不合）`
+    : !r.view.clear(obs.proposedTeam ?? [])
+      ? `${team}破了不管走哪條路都成立的不變量`
+      : `${team}在其中一條路上幾乎一定失敗`;
+  return `忠臣照區間判斷投票：${which}；${why}，在這條路上也明顯比較髒，所以反對`;
 }

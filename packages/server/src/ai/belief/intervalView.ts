@@ -321,7 +321,7 @@ function intervalViewCore(
     else if (rs.every((r) => r >= 0.75)) invariantLeans.push({ seat: id, dir: 'bad' });
   }
   const fixed = ids.filter((id) => id !== me && post.bitOf(id) !== 0 && (overall.get(id)! <= 1e-9 || overall.get(id)! >= 1 - 1e-9));
-  const invariants = boundsOf(post, P, paths, me, ids, anchors, prob, fixed);
+  const invariants = boundsOf(post, P, paths, me, ids, anchors, prob, fixed, opts.teams[0]?.length ?? 0);
   const cleanIn = (team: readonly string[]): [number, number] => { const m = maskOf(team); return [cleanOf(P.lo, m), cleanOf(P.hi, m)]; };
   const avoid = new Set<string>([...invariants.filter((b) => b.dir === 'atLeast').flatMap((b) => b.seats), ...invariantLeans.filter((x) => x.dir === 'bad').map((x) => x.seat)]);
   avoid.delete(me);
@@ -381,6 +381,7 @@ function boundsOf(
   anchors: readonly IntervalAnchor[],
   prob: (s: Weighted, f: (w: number) => boolean) => number,
   fixed: readonly string[] = [],
+  teamSize = 0,
 ): IntervalBound[] {
   const out: IntervalBound[] = [];
   const maskOf = (xs: readonly string[]): number => xs.reduce((m, id) => m | post.bitOf(id), 0);
@@ -413,23 +414,24 @@ function boundsOf(
   // 至少：每條路的 P(紅) 取小的那個，由大到小排，前 2–6 人。
   const minRed = ids.filter((id) => id !== me && post.bitOf(id) !== 0).map((id) => ({ id, r: Math.min(...[P.lo, P.hi].map((s) => prob(s, (w) => (w & post.bitOf(id)) !== 0))) }));
   minRed.sort((a, b) => b.r - a.r || ids.indexOf(a.id) - ids.indexOf(b.id));
-  let bestAtLeast: IntervalBound | null = null;
-  let bestConf = 0;
-  for (let len = 2; len <= Math.min(6, minRed.length); len++) {
+  // 「至少 n 壞」那群人都要避開（`avoid`），所以群組不能大到剩下的人湊不出兩支以上的隊（`teamSize` = 這一局的隊伍人數；0 = 不限）。
+  const others = ids.filter((id) => id !== me).length;
+  const maxLen = Math.min(6, minRed.length, teamSize > 0 ? others - teamSize : 6);
+  const found: { b: IntervalBound; conf: number; dens: number }[] = [];
+  for (let len = 2; len <= maxLen; len++) {
     const seats = minRed.slice(0, len).map((x) => x.id);
     const n = atLeast(seats);
     if (!(n >= 2 && n * 2 >= seats.length)) continue;
     // 每條路上都成立的程度（取最不穩的那條路）。
     const m = maskOf(seats);
-    const conf = Math.min(...paths.map((s) => prob(s, (w) => popc(w & m) >= n)));
-    const dens = n / seats.length;
-    // 先取兩條路上都最穩的那一句（差 `INTERVAL_BOUND_TIE` 以內算一樣穩），再取壞人密度高的，再取人少的。
-    if (!bestAtLeast || conf > bestConf + INTERVAL_BOUND_TIE || (conf > bestConf - INTERVAL_BOUND_TIE && dens > bestAtLeast.n / bestAtLeast.seats.length + 1e-9)) {
-      bestAtLeast = { seats, dir: 'atLeast', n };
-      bestConf = conf;
-    }
+    found.push({ b: { seats, dir: 'atLeast', n }, conf: Math.min(...paths.map((s) => prob(s, (w) => popc(w & m) >= n))), dens: n / seats.length });
   }
-  if (bestAtLeast) out.push(bestAtLeast);
+  // 先取兩條路上都最穩的那一句（和最穩的差 `INTERVAL_BOUND_TIE` 以內算一樣穩），再取壞人密度高的，再取人少的。
+  const maxConf = Math.max(0, ...found.map((f) => f.conf));
+  const best = found
+    .filter((f) => f.conf >= maxConf - INTERVAL_BOUND_TIE)
+    .sort((a, b) => b.dens - a.dens || a.b.seats.length - b.b.seats.length)[0];
+  if (best) out.push(best.b);
   return out;
 }
 

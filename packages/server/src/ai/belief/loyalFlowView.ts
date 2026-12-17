@@ -96,7 +96,7 @@ export const LOYAL_FLOW_READS_1215 = 16;
 
 /**
  * `loyalFlowView` 的位元 32（2026-12-16 診斷、2026-12-17 起預設開：Edward「忠臣的區間判斷法 打開 並且同時修正」）：一個動作（某一次提議的隊長，或某一張外白）
- * 只算一次——讀到它的幾種讀法照形狀加起來，整個動作的份量縮到最強那一種讀法的份量（正、負方向各自縮；`loyalFlowLogsDedupe`）；
+ * 只算一次——讀到它的幾種讀法照形狀加起來，整個動作的份量縮到最強那一種讀法的份量（份量 = 最紅的世界減最白的世界，整個形狀一起縮；`loyalFlowLogsDedupe`）；
  * `pushedFail` 算那張外白的一種讀法；`rat` 不讀（第 50 回合 `loyalRationality50` 已經讀過，`BayesBelief`）；
  * `hostile` 和 `whiteRegion` 是同一張外白的兩種讀法。強度照 `LOYAL_FLOW_VIEW_ONCE`（`loyalFlowStrengthsOf`）。
  * 例：1-4 4 家派 378 外灑——rat、recip、copy、leaderOff、quick、contraPick 原本加起來約 2.5 nats，現在 0.7。
@@ -125,15 +125,17 @@ export const LOYAL_FLOW_VIEW: LoyalFlowStrengths = { ...LOYAL_FLOW_LOGIC };
 
 /**
  * 一個動作只算一次（位元 32，2026-12-17 Edward「忠臣的區間判斷法 打開 並且同時修正」）時的強度：從 `LOYAL_FLOW_LOGIC` 重校，
- * 讓 Edward 的排序題在「每個動作只算一次」下照樣成立（`docs/ai/LOYAL_VIEW.md` §16）。只改四項：
+ * 讓 Edward 的排序題在「每個動作只算一次」下照樣成立（`docs/ai/LOYAL_VIEW.md` §16）。只改五項：
  * - copy、recipVictim 0.6、0.5 → 1.1（= recip）：「3 不認派過自己的 1、抄 2 的 9」是同一次提議；只算一次之後這一次提議最多就是 recip 那麼重，
  *   連坐（9）、被不認的人偏藍（1）只決定這份量怎麼分到各個世界。和 recip 一樣重 = 這一次提議的份量不變，只是形狀照 Edward 的讀法（Spot 2 的 9 被連坐、1 偏好）。
  * - whiteRecip 1.1 → 2.0：坐過 A 的隊、之後外白一支不帶 A 卻帶了 A 的反對者的隊——自己前後不一致的外白（〈能力者〉§資訊與邏輯一致性），
  *   比隊長派一隊自己不上（leaderOff 1.5）重：〈外灑相關討論〉牌局範例一「1 是先派出 236 的人……9 的白球比較沒有邏輯，缺乏足夠證據支持」——
  *   同一群送出失敗任務的人裡，隊長自己的提議最說得通，沒有根據的外白最說不通。Edward Spot 3 的光譜 1 ＞ 4 ＞ 9 就是這一條。
  * - suddenWhite 0.5 → 1.0：之前有機會都沒開、隊長外灑洗我時突然跟著外白（Edward「19 突然也跟著開外白」）；只算一次之後它是 1 的那張外白最強的讀法。
+ * - extend 0.6 → 1.1（= recip）：隊長帶回上一支隊的人（第 53 回合 Q1 的 4 派 459 帶回 1 的 149）是那一次提議主要的讀法；只算一次之後
+ *   整次提議的份量就是它，和 copy 同一個理由（2026-12-18 改成整個形狀一起縮之後，Q1 的 1 要靠這一條才比 6、7、0 乾淨）。
  */
-export const LOYAL_FLOW_VIEW_ONCE: LoyalFlowStrengths = { ...LOYAL_FLOW_LOGIC, copy: 1.1, recipVictim: 1.1, whiteRecip: 2.0, suddenWhite: 1.0 };
+export const LOYAL_FLOW_VIEW_ONCE: LoyalFlowStrengths = { ...LOYAL_FLOW_LOGIC, copy: 1.1, recipVictim: 1.1, whiteRecip: 2.0, suddenWhite: 1.0, extend: 1.1 };
 
 /** 開關值對應的強度：位元 32（一個動作只算一次）= `LOYAL_FLOW_VIEW_ONCE`，否則 `LOYAL_FLOW_VIEW`。 */
 export function loyalFlowStrengthsOf(phases: number): LoyalFlowStrengths {
@@ -796,7 +798,7 @@ function itemLogIn(x: LoyalFlowItem, w: number, bitOf: (id: string) => number, s
  * `LOYAL_FLOW_ACT_DEDUPE`（位元 32）：一個公開動作只算一次（2026-12-17 Edward「忠臣的區間判斷法 打開 並且同時修正」）。
  * 同一個動作（`act`：某一次提議的隊長，或某一張外白）的幾種讀法先照原本的樣子加起來，得到這個動作在每個世界的讀法形狀
  * （例：「3 不認 1、抄 2 的 9」= 3 紅的世界加、3 和 9 都紅的世界加更多——連坐是同一個動作的形狀，不是另一個證據）；
- * 再把這個形狀整個縮到「最強的那一種讀法」的份量（正、負兩邊各自縮）：一個動作最多就是它最強那種讀法那麼重，
+ * 再把這個形狀整個縮到「最強的那一種讀法」的份量（份量 = 最紅的世界減最白的世界；整個形狀一起縮）：一個動作最多就是它最強那種讀法那麼重，
  * 好幾條讀法讀到同一個動作只決定份量怎麼分到各個世界，不會疊成好幾倍。
  * 同一種讀法（`reading`）的幾項先加起來；沒有 `act` 的項各自是一個動作。
  * `pushedFail`（外白的那一支後來出任務失敗）是同一張外白的一種讀法（事後多了任務結果），和那張外白的其他讀法一起縮：
@@ -826,24 +828,27 @@ function loyalFlowLogsDedupe(
   if (groups.size === 0) return null;
   const out = worlds.map(() => 0);
   for (const g of groups.values()) {
-    const rs = [...g.values()];
-    const pos = worlds.map(() => 0);
-    const neg = worlds.map(() => 0);
-    let capPos = 0;
-    let capNeg = 0;
-    worlds.forEach((w, i) => {
-      for (const r of rs) {
+    // 每一種讀法在各個世界的對數權重；這個動作 = 各讀法加起來（形狀），份量（最紅的世界減最白的世界）縮到最強那一種讀法的份量。
+    // 只看份量（差），不看正負：後驗只在乎世界之間的差（Gemini 審查 2026-12-18：正負分開縮會讓一個動作到兩倍）。
+    const sum = worlds.map(() => 0);
+    let cap = 0;
+    for (const r of g.values()) {
+      let hi = -Infinity;
+      let lo = Infinity;
+      worlds.forEach((w, i) => {
         let s = 0;
         for (const x of r) s += itemLogIn(x, w, bitOf, strengths);
-        if (s > 0) { pos[i] += s; if (s > capPos) capPos = s; } else if (s < 0) { neg[i] += s; if (s < capNeg) capNeg = s; }
-      }
-    });
-    let peakPos = 0;
-    let peakNeg = 0;
-    for (let i = 0; i < worlds.length; i++) { if (pos[i] > peakPos) peakPos = pos[i]; if (neg[i] < peakNeg) peakNeg = neg[i]; }
-    const fp = peakPos > capPos ? capPos / peakPos : 1;
-    const fn = peakNeg < capNeg ? capNeg / peakNeg : 1;
-    for (let i = 0; i < worlds.length; i++) out[i] += pos[i] * fp + neg[i] * fn;
+        sum[i] += s;
+        if (s > hi) hi = s;
+        if (s < lo) lo = s;
+      });
+      if (hi - lo > cap) cap = hi - lo;
+    }
+    let hi = -Infinity;
+    let lo = Infinity;
+    for (const v of sum) { if (v > hi) hi = v; if (v < lo) lo = v; }
+    const f = hi - lo > cap && hi - lo > 0 ? cap / (hi - lo) : 1;
+    for (let i = 0; i < worlds.length; i++) out[i] += sum[i] * f;
   }
   return out.some((x) => x !== 0) ? out : null;
 }
@@ -866,10 +871,11 @@ export function loyalFlowActPeaks(
   const out = new Map<string, number>();
   for (const [k, xs] of acts) {
     const lp = loyalFlowLogs(xs, worlds, bitOf, strengths, { dedupe: opts.dedupe });
-    let hi = 0;
-    let lo = 0;
+    // 份量 = 最紅的世界減最白的世界（後驗只在乎世界之間的差）。
+    let hi = -Infinity;
+    let lo = Infinity;
     for (const v of lp ?? []) { if (v > hi) hi = v; if (v < lo) lo = v; }
-    out.set(k, hi - lo);
+    out.set(k, lp ? hi - lo : 0);
   }
   return out;
 }

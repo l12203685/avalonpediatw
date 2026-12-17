@@ -82,13 +82,13 @@ describe('loyalFlowView：開關與範圍', () => {
     expect(loyalFlowViewApplies({ phases: 7, maxRound: 2 }, { ...o, publicLoyalView: true })).toBe(false);
     expect(loyalFlowViewApplies({ phases: 7, maxRound: 2 }, { ...o, allPlayerIds: o.allPlayerIds.slice(0, 8) })).toBe(false);
   });
-  it('every term has a logic strength; without bit 32 = Edward\'s logic values; with bit 32 only copy, recipVictim, whiteRecip, suddenWhite are re-set (docs/ai/LOYAL_VIEW.md §16)', () => {
+  it('every term has a logic strength; without bit 32 = Edward\'s logic values; with bit 32 only copy, recipVictim, whiteRecip, suddenWhite, extend are re-set (docs/ai/LOYAL_VIEW.md §16)', () => {
     for (const t of LOYAL_FLOW_TERMS) expect(Number.isFinite(LOYAL_FLOW_LOGIC[t])).toBe(true);
     expect(LOYAL_FLOW_VIEW).toEqual(LOYAL_FLOW_LOGIC);
     expect(loyalFlowStrengthsOf(19)).toBe(LOYAL_FLOW_VIEW);
     expect(loyalFlowStrengthsOf(51)).toBe(LOYAL_FLOW_VIEW_ONCE);
     const moved = LOYAL_FLOW_TERMS.filter((t) => LOYAL_FLOW_VIEW_ONCE[t] !== LOYAL_FLOW_LOGIC[t]);
-    expect(moved.sort()).toEqual(['copy', 'recipVictim', 'suddenWhite', 'whiteRecip']);
+    expect(moved.sort()).toEqual(['copy', 'extend', 'recipVictim', 'suddenWhite', 'whiteRecip']);
     // copy、recipVictim = recip：只改形狀，不改「3 不認 1、抄 9」這一次提議的份量。
     expect(LOYAL_FLOW_VIEW_ONCE.copy).toBe(LOYAL_FLOW_VIEW_ONCE.recip);
     expect(LOYAL_FLOW_VIEW_ONCE.recipVictim).toBe(LOYAL_FLOW_VIEW_ONCE.recip);
@@ -584,16 +584,17 @@ describe('loyalFlowView：一個動作只算一次（位元 32，2026-12-17）',
     const st = LOYAL_FLOW_VIEW_ONCE;
     for (const [act, v] of after) {
       // 這個動作每一種讀法單獨的份量（同一種讀法的幾項先加起來）。
-      const items = loyalFlowItems(obs, 2, undefined, st, { reads1215: true }).filter((x) => x.act === act && x.term !== 'pushedFail');
+      const items = loyalFlowItems(obs, 2, undefined, st, { reads1215: true }).filter((x) => x.act === act);
       const p = bayesWorlds(obs, bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 0 }));
       const readings = new Map<string, typeof items>();
       items.forEach((x, i) => { const k = x.reading ?? `#${i}`; readings.set(k, [...(readings.get(k) ?? []), x]); });
       let strongest = 0;
       for (const r of readings.values()) {
-        const lp = loyalFlowLogs(r, p.worlds, p.bitOf, st) ?? [];
-        strongest = Math.max(strongest, ...lp.map((x) => Math.abs(x)));
+        const lp = loyalFlowLogs(r, p.worlds, p.bitOf, st) ?? [0];
+        strongest = Math.max(strongest, Math.max(...lp) - Math.min(...lp));
       }
-      expect(v).toBeLessThanOrEqual(2 * strongest + 1e-9);
+      // 份量 = 最紅的世界減最白的世界；整個動作不超過最強那一種讀法（第一版正負分開縮，可以到兩倍，Gemini 審查 2026-12-18）。
+      expect(v).toBeLessThanOrEqual(strongest + 1e-9);
     }
     expect(after.get('1-4:P4')!).toBeLessThan(1);
     expect(after.get('1-4:P9')!).toBeLessThan(1);
@@ -611,12 +612,15 @@ describe('loyalFlowView：一個動作只算一次（位元 32，2026-12-17）',
     const post = bayesWorlds(o, bayesOptionsOf(DEFAULT_AGENT_TUNING));
     const red = (s: string): number => post.worlds.reduce((m, w, i) => m + ((w & post.bitOf(P(s))) !== 0 ? post.wts[i] : 0), 0) / post.wts.reduce((m, x) => m + x, 0);
     for (const x of ['3', '4', '6']) for (const y of ['7', '8', '9', '0']) expect(red(x)).toBeGreaterThan(red(y));
-    // 一個動作只算一次：pushedFail 的強度加倍，那張外白的份量也不超過最強那一種讀法。
+    // 一個動作只算一次：pushedFail 和那張外白的其他讀法一起縮，整張外白的份量不超過最強那一種讀法。
     const items = loyalFlowItems(o, 2, undefined, LOYAL_FLOW_VIEW_ONCE, { reads1215: true }).filter((x) => x.act === '1-1:P3');
     expect(items.some((x) => x.term === 'pushedFail')).toBe(true);
+    const span = (lp: readonly number[]): number => Math.max(...lp) - Math.min(...lp);
     const lp = loyalFlowLogs(items, post.worlds, post.bitOf, LOYAL_FLOW_VIEW_ONCE, { dedupe: true })!;
-    const top = Math.max(...items.map((x) => LOYAL_FLOW_VIEW_ONCE[x.term] * x.w));
-    expect(Math.max(...lp)).toBeLessThanOrEqual(top + 1e-9);
+    const byReading = new Map<string, typeof items>();
+    items.forEach((x, i) => { const k = x.reading ?? `#${i}`; byReading.set(k, [...(byReading.get(k) ?? []), x]); });
+    const top = Math.max(...[...byReading.values()].map((r) => span(loyalFlowLogs(r, post.worlds, post.bitOf, LOYAL_FLOW_VIEW_ONCE) ?? [0])));
+    expect(span(lp)).toBeLessThanOrEqual(top + 1e-9);
   });
   it('只算一次但保留讀法的形狀：Spot 2 的 9 被 3、4 連坐（每個世界只取最強那種讀法的舊做法會把 9 丟掉）', () => {
     const o = S2();

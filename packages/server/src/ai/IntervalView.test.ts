@@ -306,6 +306,7 @@ describe('S7 份量照實說：一部分來自同一個動作被讀好幾次時�
     expect(q.interval!.once).not.toBeNull();
     // 2026-12-17 重校之後每個動作只算一次的份量剛過一半（還不到 `INTERVAL_PATH`）：不說「比較可能」，照實寫「兩條路差不多可能」。
     expect(q.interval!.once!).toBeLessThan(0.55);
+    expect(q.interval!.once!).toBeGreaterThanOrEqual(0.5);
     const plain = percivalFlowPlain(S3(), q).plain;
     expect(plain).not.toContain('這條路比較可能');
     expect(plain).toContain('每個動作只算一次');
@@ -421,6 +422,16 @@ describe('容錯的例外：只在一條路上一定有壞人、兩條路一起�
     // 原本的隊照方法也說得通就不換（兩條路一起看差不多可靠、不帶要避開的人）。
     expect(loyalIntervalKeeps(p, ids('5678'))).toBe(true);
     expect(loyalIntervalKeeps(p, ids('6789'))).toBe(false);
+  });
+  it('投票和當隊長同一條（Gemini 審查 2026-12-18）：6 家自己派的 5678 輪到投票時同意，不會被「沒守住」反對；白話寫一定有壞人的那條路', () => {
+    const obs = { ...L(), proposedTeam: ids('5678'), currentLeader: 'P6' };
+    const r = loyalIntervalVoteRead(tuningOf(), obs)!;
+    expect(r.safe).toBe(false);
+    expect(r.bold).toBe('high');
+    expect(r.vote).toBe(true);
+    const txt = loyalIntervalVotePlain(obs, r);
+    expect(txt).toContain('5、6、7、8家只有在1、5、7家至少二壞（多壞）時一定有壞人');
+    expect(txt).not.toMatch(/[%％]|機率|偏壞|偏好|門檻|估計/);
   });
   it('Spot 3 的 5 家（忠臣）照舊派 Edward 的隊：例外只在差很多時才用', () => {
     const p = loyalIntervalPick(tuningOf(), L3())!;

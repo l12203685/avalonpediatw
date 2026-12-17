@@ -3474,7 +3474,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   // 2026-12-11 Edward「想法思維邏輯要先對」：忠臣視角 Spot 2、Spot 3 過；第 53 回合 Q1 比關掉好很多、但第八輪仍差一條（3 高過 0，docs/ai/LOYAL_VIEW.md §11，等 Edward）→ 預設開忠臣（挑隊、投票）；派西（位元 4）：#591 補上「隊長看得到的」那一層（`percivalLeaderVision`）後 Spot 2 回到 579，但 Spot 3 變成 0125（忠臣視角把 4、9 都讀紅，照紅的數量 0 在 3 是梅林的世界裡變乾淨），跟 Edward 裁的 1235 不同 → 仍不開，等 Edward 裁 Spot 3。
   // 2026-12-15 Edward 裁 Spot 3（收回 1235：「要從目前為止所有線索跟證據來做貝式推論」）→ 加位元 16（忠臣：外白的區間、突然跟著外白、搶尾派；派西：拇指世界的一致性）。位元 4 仍關：真人重播派西的派隊變差（改到 17% 的派隊、每個 −1.9pp），而且開了之後 Spot 3 的「6 是梅林」世界不帶 1（5678，Edward 裁 156 ＋ 780 選一／15 ＋ 780 選二）；沒有位元 4 的派西讀自己拇指世界的一致性＋「別人怎麼對待我」的幾項（`percivalReadsOnlyApplies`、`PERCIVAL_SELF_TERMS`）。同一天 Edward 補充＋通用規則 R1–R4（第五輪）：Spot 2 仍 579、Spot 3 1570；當晚第六輪 Edward 退回 1570（「只會有兩種世界 3梅 or 6梅」）→ percivalFlowLead 31（先選一個世界），Spot 3 1235、Spot 2 仍 579，見 docs/ai/PERCIVAL_CALIBRATION.md 文末。
   // 2026-12-16 第七輪：位元 32（同一個動作只算最強的一種讀法）是選項、預設不開——開了 Spot 2 的 {3,4,9} 前三、Spot 3 的 9 比 1 紅這兩條 Edward 的忠臣排序不成立，梅林地基（#615）的答案也會變（PERCIVAL_CALIBRATION.md 第七輪）。
-  // 2026-12-17 Edward「忠臣的區間判斷法 打開 並且同時修正」→ 51 = 19 ＋ 位元 32：一個動作只算一次（讀法的形狀照留、整個動作縮到最強那一種讀法的份量；`rat`、`pushedFail` 不讀），
+  // 2026-12-17 Edward「忠臣的區間判斷法 打開 並且同時修正」→ 51 = 19 ＋ 位元 32：一個動作只算一次（讀法的形狀照留、整個動作縮到最強那一種讀法的份量；`rat` 不讀、`pushedFail` 算那張外白的一種讀法），
   // 強度照 `LOYAL_FLOW_VIEW_ONCE` 重校，Edward 的排序題照樣成立（LOYAL_VIEW.md §16）。
   loyalFlowView: 51,
   beliefThumbNoStain: false,

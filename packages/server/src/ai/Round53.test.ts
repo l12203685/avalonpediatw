@@ -137,9 +137,8 @@ describe('viewpoint53 (leader-viewpoint reading)', () => {
         expect(q1PickOk(team)).toBe(true);
       }
     }
-    // 現況快照（不是門檻）：docs/ai/LOYAL_VIEW.md §12 記的是 145；2026-12-17 起忠臣照區間判斷法、每個動作只算一次，
-    // 預設派 459（也在 1、4、5、8、9 裡），練習房照舊 145。派隊一變就看得到。
-    expect(got).toEqual(['459', '459', '459', '145', '145', '145']);
+    // 現況快照（不是門檻；docs/ai/LOYAL_VIEW.md §12 記的 145）：派隊一變就看得到。
+    expect(got).toEqual(['145', '145', '145', '145', '145', '145']);
     expect(q1PickOk([4, 5, 9])).toBe(true);
     expect(q1PickOk([3, 4, 5])).toBe(false);
     expect(q1PickOk([4, 5, 10])).toBe(false);

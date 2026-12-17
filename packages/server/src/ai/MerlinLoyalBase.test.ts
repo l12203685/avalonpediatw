@@ -194,6 +194,10 @@ describe('(c) doomed proposals: the reconciled rulings (11/20 doomed → the loy
     const { team, mb } = decide(obs, { loyalFlowView: 19, merlinLoyalBase: 7 });
     expect(mb!.mode).toBe('ability');
     expect(thumbs(obs, team)).toBe(0);
+    // 預設的梅林（55：位元 16 注定否決照忠臣的隊）也一樣：忠臣的隊帶兩根以上時不照派（Gemini 審查 2026-12-18）。
+    const d55 = decide(obs, { loyalFlowView: 19 });
+    expect(d55.mb!.mode).not.toBe('doomedThumb');
+    expect(thumbs(obs, d55.team)).toBeLessThanOrEqual(1);
   });
   it('human tables (bit 8) never send the thumb', () => {
     const obs = scenario(SEES_279, SPOT3);

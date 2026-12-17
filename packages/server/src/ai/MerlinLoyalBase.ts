@@ -267,13 +267,14 @@ export function merlinLoyalBasePick(tuning: Readonly<Partial<AgentTuning>>, obs:
     // a. 莫德雷德一層：不帶自己的嫌疑人的隊優先。
     const share = bayesRedShare(obs, bayesOptionsOf(tuning));
     const suspects = new Set(ids.filter((id) => id !== me && !seen.has(id) && (share.get(id) ?? 0) >= MERLIN_BASE_SUSPECT));
-    // 位元 32：忠臣的隊本身就乾淨（沒有看得到的紅、擋下的人、自己的嫌疑人）→ 照派，不再照 C7／C4 換成別的乾淨隊（梅林派的隊＝坐在這個位置的忠臣會派的隊）。
-    if ((bits & MERLIN_BASE_FOLLOW_LOYAL) !== 0 && lpCand && Lclean.some((c) => c.key === lpCand.key) && !lpCand.team.some((id) => suspects.has(id))) {
+    const free = suspects.size > 0 ? Lclean.filter((c) => !c.team.some((id) => suspects.has(id))) : Lclean;
+    const tier = free.length > 0 ? free : Lclean;
+    // 位元 32：忠臣的隊本身就乾淨（沒有看得到的紅、擋下的人；有不帶自己嫌疑人的乾淨隊時也不帶嫌疑人）→ 照派，不再照 C7／C4 換成別的乾淨隊
+    // （梅林派的隊＝坐在這個位置的忠臣會派的隊）。每一支乾淨的隊都帶嫌疑人時，忠臣的隊照樣可以派（Gemini 審查 2026-12-18）。
+    if ((bits & MERLIN_BASE_FOLLOW_LOYAL) !== 0 && lpCand && tier.some((c) => c.key === lpCand.key)) {
       merlinLoyalBaseStats.followLoyal++;
       return done(lpCand, 'loyal', true, L);
     }
-    const free = suspects.size > 0 ? Lclean.filter((c) => !c.team.some((id) => suspects.has(id))) : Lclean;
-    const tier = free.length > 0 ? free : Lclean;
     if (tier !== Lclean && tier.length < Lclean.length) merlinLoyalBaseStats.suspectTier++;
     // b. C7：容錯在最高的 15% 以內。
     const maxR = tier.reduce((m, c) => Math.max(m, c.robust), -Infinity);
