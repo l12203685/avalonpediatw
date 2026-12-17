@@ -3760,7 +3760,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   percivalLakeNoMorgana: false,
   flowRead1210: 1, // Edward 2026-12-10「當然是全套用」「先照我的邏輯做 再看牌譜校正」（派西校正 Spot 2、Spot 3）
   percivalMerlinInfo: 1,
-  percivalFlowLead: 63, // 2026-12-16 第七輪：再加 32 = 區間判斷法（PERCIVAL_CALIBRATION.md 第七輪；自對戰 4004 局 Δ −0.27pp n.s.、真人重播派西派隊每個改到的 −0.58pp n.s.）。之前 31 = 2026-12-15 第六輪：1 ＋ 先選一個世界 2 ＋ 忠臣視角的可派性 4 ＋ 公開資訊說得通的同分處理 8 ＋ 容錯高 16（PERCIVAL_CALIBRATION.md §Spot 3）
+  percivalFlowLead: 63, // 2026-12-16 第七輪：再加 32 = 區間判斷法（PERCIVAL_CALIBRATION.md 第七輪；審查修正後重量：自對戰 4004 局 Δ −0.02pp [−0.69, +0.64] n.s.、真人重播派西派隊每個改到的 −0.51pp [−2.09, +1.04] n.s.）。之前 31 = 2026-12-15 第六輪：1 ＋ 先選一個世界 2 ＋ 忠臣視角的可派性 4 ＋ 公開資訊說得通的同分處理 8 ＋ 容錯高 16（PERCIVAL_CALIBRATION.md §Spot 3）
   percivalLines: 0,
   percivalLinesHide: 0,
   percivalInformedRead: 0,

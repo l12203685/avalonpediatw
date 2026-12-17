@@ -545,8 +545,15 @@ export function intervalSideText(obs: PlayerObservation, g: TiedGroup, side: 'lo
 /**
  * 區間判斷法的白話（S1–S8；派西、忠臣共用）：錨點 → 那群人怎麼綁在錨點上 → 兩條路各自誰偏好／偏壞 → 光譜 → 不變量 → 照哪條路、挑的隊。
  * `pick`：S8 的結果（沒有 = 只寫讀法）。`team`：最後派的隊。不寫機率。
+ * `opts.once`：每個動作只算一次（`loyalFlowView` 位元 32）時「多壞」那條路的份量（派西 `PercivalFlowPick.interval.once`；沒有 = 不比）。
  */
-export function intervalPlain(obs: PlayerObservation, view: IntervalView, pick: IntervalPickResult<IntervalCandidate> | null, team: readonly string[] | null): string {
+export function intervalPlain(
+  obs: PlayerObservation,
+  view: IntervalView,
+  pick: IntervalPickResult<IntervalCandidate> | null,
+  team: readonly string[] | null,
+  opts: { once?: number | null } = {},
+): string {
   const P = view.primary;
   if (!P) return '';
   const g = P.group;
@@ -587,7 +594,15 @@ export function intervalPlain(obs: PlayerObservation, view: IntervalView, pick: 
     else parts.push(`兩條路各自的隊（守住不變量、不把兩條路的人湊成一隊）：${props.join('；')}`);
     const sideTxt = intervalSideText(obs, g, pick.side);
     const w = pick.side === 'low' ? P.low.weight : P.high.weight;
-    const likelyTxt = w >= INTERVAL_PATH ? `${sideTxt}這條路比較可能` : `兩條路差不多可能，${sideTxt}這條路稍微重一點`;
+    // S7 照實說（#618 第二位審查）：`opts.once` = 同一份讀法、每個動作只算一次時「多壞」那條路的份量。走的那條路要靠重複讀同一個動作才夠重時，
+    // 不說「比較可能」，照實寫份量有一部分來自哪裡（不寫機率）。
+    const once = opts.once === null || opts.once === undefined ? null : pick.side === 'high' ? opts.once : 1 - opts.once;
+    const dupTxt = '（同一次提議、同一張外白各算了好幾種讀法）';
+    const likelyTxt = once !== null && once < 0.5
+      ? `${sideTxt}這條路比較重，但有一部分份量是同一個動作被讀了好幾次${dupTxt}；每個動作只算一次時，另一條路還稍微重一點`
+      : once !== null && w >= INTERVAL_PATH && once < INTERVAL_PATH
+        ? `${sideTxt}這條路比較重，但有一部分份量是同一個動作被讀了好幾次${dupTxt}；每個動作只算一次時，兩條路差不多可能`
+        : w >= INTERVAL_PATH ? `${sideTxt}這條路比較可能` : `兩條路差不多可能，${sideTxt}這條路稍微重一點`;
     if (pick.because !== 'same') parts.push(`${likelyTxt}，照這條路走`);
     const from = pick.from;
     const head = `派${intervalSeats(obs, from ? from.team : team)}`;

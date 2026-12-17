@@ -249,6 +249,27 @@ describe('現在的預設（percivalFlowLead=63）與練習房：Spot 2、Spot 3
   }
 });
 
+describe('S7 份量照實說：一部分來自同一個動作被讀好幾次時，白話不說「比較可能」（#618 第二位審查）', () => {
+  it('S7once default: 指定 6 梅，149 至少二壞那條路比較重，但每個動作只算一次時另一條路略重 → 白話照實寫', () => {
+    const tun = tuningOf({});
+    const q = withSeededRandom('pick', () => percivalFlowPick(tun, S3(), { params: { commit: 1 } }))!;
+    expect(seats(q.team)).toBe('5670');
+    expect(q.interval!.once).not.toBeNull();
+    expect(q.interval!.once!).toBeLessThan(0.5);
+    const plain = percivalFlowPlain(S3(), q).plain;
+    expect(plain).not.toContain('這條路比較可能');
+    expect(plain).toContain('每個動作只算一次');
+    expect(plain).not.toMatch(/%|\d\.\d/);
+  });
+
+  it('S7once lfv51: 已經每個動作只算一次時不另外算、白話不提重複', () => {
+    const tun = tuningOf({ loyalFlowView: 51 });
+    const q = withSeededRandom('pick', () => percivalFlowPick(tun, S3(), { params: { commit: 1 } }))!;
+    expect(q.interval!.once).toBeNull();
+    expect(percivalFlowPlain(S3(), q).plain).not.toContain('只算一次');
+  });
+});
+
 describe('S2 的錨點：強制的第 5 次提議', () => {
   it('第 5 次提議的同意不是自己選的外白：錨點只剩隊長，1、9 不會綁進來', () => {
     const obs = S3();

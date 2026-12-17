@@ -51,7 +51,7 @@ import { ironTeamBreach } from './IronGate';
 import { ironViewNow } from './IronRead';
 import { currentLakeHolder } from './BlueRound47';
 import { percivalNoThumbsR1Active, percivalR1ThumbException } from './PercivalThumbs';
-import { LOYAL_FLOW_RED_OPPOSE, LOYAL_FLOW_READS_1215, loyalFlowViewApplies, percivalConsistencyItems, percivalReadsOnlyApplies, type LoyalFlowItem } from './belief/loyalFlowView';
+import { LOYAL_FLOW_ACT_DEDUPE, LOYAL_FLOW_RED_OPPOSE, LOYAL_FLOW_READS_1215, loyalFlowViewApplies, percivalConsistencyItems, percivalReadsOnlyApplies, type LoyalFlowItem } from './belief/loyalFlowView';
 import { publicView93 } from './Round93';
 import { intervalPick, intervalPlain, intervalView, type IntervalCandidate, type IntervalPickResult, type IntervalView } from './belief/intervalView';
 import { missionFailed } from './missionFacts';
@@ -500,7 +500,15 @@ export interface PercivalFlowPick {
    * 區間判斷法（位元 32，2026-12-16）：兩個世界各自的區間讀法（[thumbs[0] 是梅林, thumbs[1] 是梅林]；沒有可以分的群組 = 那個世界的 primary 是 null），
    * 和選定的世界裡 S8 的結果（沒走 = null）。位元關著、沒有選世界時 null。
    */
-  interval: { views: [IntervalView | null, IntervalView | null]; result: IntervalPickResult<IntervalCandidate> | null } | null;
+  interval: {
+    views: [IntervalView | null, IntervalView | null];
+    result: IntervalPickResult<IntervalCandidate> | null;
+    /**
+     * 選定的世界裡，「多壞」那條路（primary 群組至少 k+1 壞）在「每個動作只算一次」（`loyalFlowView` 位元 32）的後驗裡的份量（S7 照實說用，不影響挑隊）。
+     * 位元 32 已經開著、沒有忠臣視角的資訊流、或沒有 primary 時 null。#618 第二位審查：份量有一部分來自同一個動作被讀好幾次時，白話不能只說「比較可能」。
+     */
+    once: number | null;
+  } | null;
 }
 
 /** 世界 × 子假設的一格（`PercivalFlowPick.cells`）。 */
@@ -948,6 +956,7 @@ export function percivalFlowPick(
   const ivViews: [IntervalView | null, IntervalView | null] = [null, null];
   let ivRes: IntervalPickResult<IntervalCandidate & { s: PercivalScored }> | null = null;
   let ivScore: ((s: PercivalScored) => number) | null = null;
+  let ivOnce: number | null = null;
   const ivOn = (flowBits & PERCIVAL_FLOW_INTERVAL) !== 0 && committed !== null && both2 && !onlyWin;
   if (ivOn) {
     const popc = (x: number): number => { let c = 0; for (let y = x; y; y &= y - 1) c++; return c; };
@@ -962,6 +971,18 @@ export function percivalFlowPick(
       ivViews[k] = intervalView(post, obs, { teams: finite.filter((s) => !s.team.includes(mor)).map((s) => s.team), need, filter: (w) => inWorldK(w, k), within });
     }
     const v = ivViews[committed!];
+    // S7 照實說：同一份讀法、但每個動作只算一次（位元 32）時，多壞那條路的份量（只給白話用；挑隊照 `post`）。
+    if (v && v.primary && bo.loyalFlow && (bo.loyalFlow.phases & LOYAL_FLOW_ACT_DEDUPE) === 0) {
+      const once = bayesWorlds(obs, { ...bo, loyalFlow: { ...bo.loyalFlow, phases: bo.loyalFlow.phases | LOYAL_FLOW_ACT_DEDUPE } });
+      const gm1 = v.primary.group.members.reduce((m, id) => m | once.bitOf(id), 0);
+      const a1 = once.bitOf(A);
+      const b1 = once.bitOf(B);
+      const inK = (w: number): boolean => (committed === 0 ? (w & a1) === 0 && (w & b1) !== 0 : (w & b1) === 0 && (w & a1) !== 0);
+      let t = 0;
+      let h = 0;
+      once.worlds.forEach((w, i) => { if (!inK(w)) return; t += once.wts[i]; if (popc(w & gm1) > v.primary!.group.k) h += once.wts[i]; });
+      ivOnce = t > 0 ? h / t : null;
+    }
     if (v && v.primary) {
       cells.length = 0;
       cellIdx.length = 0;
@@ -1108,7 +1129,7 @@ export function percivalFlowPick(
     robustFor,
     robustCells,
     cellClean,
-    interval: ivOn ? { views: ivViews, result: ivRes } : null,
+    interval: ivOn ? { views: ivViews, result: ivRes, once: ivOnce } : null,
   };
 }
 
@@ -1296,7 +1317,7 @@ function percivalCommitPlain(obs: PlayerObservation, p: PercivalFlowPick): { rul
   const iv = p.interval;
   const ivView = iv ? iv.views[k] : null;
   if (iv && iv.result && ivView && ivView.primary) {
-    const ivTxt = intervalPlain(obs, ivView, iv.result, p.team);
+    const ivTxt = intervalPlain(obs, ivView, iv.result, p.team, { once: iv.once });
     const thumbTxt = p.team.includes(K)
       ? `${seatText(obs, K)}也上（算進派梅林的代價，這隊還是最好）`
       : `不派${seatText(obs, K)}本人（派梅林等於多丟一個忠臣在外面，也幫刺客認人；算進這個代價，帶他的隊沒有這隊好）`;
