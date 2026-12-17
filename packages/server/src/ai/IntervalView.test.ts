@@ -13,11 +13,11 @@ import type { AgentTuning } from './AgentTuning';
 import { HeuristicAgent } from './HeuristicAgent';
 import { withSeededRandom } from './benchmark/agreement';
 import { bayesOptionsOf, bayesWorlds } from './belief/BayesBelief';
-import { INTERVAL_BOUND_CONF, intervalPick, intervalView, tiedGroups, type IntervalCandidate } from './belief/intervalView';
+import { INTERVAL_BOUND_CONF, intervalPick, intervalView, tiedGroups, type IntervalCandidate, type IntervalView } from './belief/intervalView';
 import { percivalFlowPick, percivalFlowPlain } from './PercivalFlowLead';
 import { LOYAL_FLOW_RED_OPPOSE, LOYAL_FLOW_VIEW, loyalFlowLogs, percivalConsistencyItems, type LoyalFlowItem } from './belief/loyalFlowView';
 import { overridesForTable } from './humanProfile';
-import { loyalIntervalKeeps, loyalIntervalPick, loyalIntervalPlain, loyalIntervalTeam, loyalIntervalVote, loyalIntervalVotePlain, loyalIntervalVoteRead } from './LoyalInterval';
+import { intervalBoldSide, loyalIntervalKeeps, loyalIntervalPick, loyalIntervalPlain, loyalIntervalTeam, loyalIntervalVote, loyalIntervalVotePlain, loyalIntervalVoteRead } from './LoyalInterval';
 import { buildScenario, observationOf } from './scenarios/scenarioSuite';
 import type { PlayerObservation } from './types';
 
@@ -427,11 +427,20 @@ describe('容錯的例外：只在一條路上一定有壞人、兩條路一起�
     const obs = { ...L(), proposedTeam: ids('5678'), currentLeader: 'P6' };
     const r = loyalIntervalVoteRead(tuningOf(), obs)!;
     expect(r.safe).toBe(false);
-    expect(r.bold).toBe('high');
+    expect(r.bold).toEqual({ side: 'high', certain: true });
+    expect(r.approvable).toBe(true);
     expect(r.vote).toBe(true);
     const txt = loyalIntervalVotePlain(obs, r);
     expect(txt).toContain('5、6、7、8家只有在1、5、7家至少二壞（多壞）時一定有壞人');
     expect(txt).not.toMatch(/[%％]|機率|偏壞|偏好|門檻|估計/);
+  });
+  it('夠不夠格（Gemini 審查第二輪）：只在一條路上沒守住才算；那條路乾淨 0 = 一定有壞人，不到 τ = 幾乎一定；兩條路都好的隊不會因為不是 0 被排除', () => {
+    const mk = (c: [number, number]): IntervalView => ({ primary: { low: { weight: 0.5 }, high: { weight: 0.5 } }, safe: () => c[0] >= 0.1 && c[1] >= 0.1, clear: () => true, cleanIn: () => c } as unknown as IntervalView);
+    expect(intervalBoldSide(mk([0, 0.8]), [])).toEqual({ side: 'low', certain: true });
+    expect(intervalBoldSide(mk([0.04, 0.9]), [])).toEqual({ side: 'low', certain: false });
+    expect(intervalBoldSide(mk([0.9, 0]), [])).toEqual({ side: 'high', certain: true });
+    expect(intervalBoldSide(mk([0.5, 0.5]), [])).toBeNull();
+    expect(intervalBoldSide(mk([0.05, 0.05]), [])).toBeNull();
   });
   it('Spot 3 的 5 家（忠臣）照舊派 Edward 的隊：例外只在差很多時才用', () => {
     const p = loyalIntervalPick(tuningOf(), L3())!;

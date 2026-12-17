@@ -42,20 +42,26 @@ export interface LoyalIntervalPick {
   team: string[];
   view: IntervalView;
   result: IntervalPickResult<IntervalCandidate>;
-  /** 容錯的例外（`LOYAL_INTERVAL_BOLD`）：派的隊只在 `bold.side` 那條路上不乾淨。 */
-  bold?: { side: 'low' | 'high' };
+  /** 容錯的例外（`LOYAL_INTERVAL_BOLD`）：派的隊只在 `bold.side` 那條路上不乾淨（`certain` = 那條路上一定有壞人）。 */
+  bold?: { side: 'low' | 'high'; certain: boolean };
 }
 
 /**
- * 容錯的例外夠不夠格：不帶要避開的人、在一條路上一定有壞人（乾淨 = 0）、另一條路上還可能乾淨（至少 `INTERVAL_SAFE_CLEAN`）。
- * 回傳一定有壞人的那條路；不夠格 = null。
+ * 容錯的例外夠不夠格：不帶要避開的人、只在一條路上沒守住（乾淨不到 `INTERVAL_SAFE_CLEAN`）、另一條路上還可能乾淨（至少 `INTERVAL_SAFE_CLEAN`）。
+ * 回傳沒守住的那條路，和那條路上是不是一定有壞人（乾淨 = 0；不是 = 幾乎一定）；不夠格 = null。
+ * （Gemini 審查 2026-12-18 第二輪：只收乾淨 = 0 的隊時，[0.04, 0.90] 比 [0, 0.80] 兩條路都好卻不夠格。）
  */
-export function intervalBoldSide(view: IntervalView, team: readonly string[]): 'low' | 'high' | null {
+export function intervalBoldSide(view: IntervalView, team: readonly string[]): { side: 'low' | 'high'; certain: boolean } | null {
   if (!view.primary || view.safe(team) || !view.clear(team)) return null;
   const c = view.cleanIn(team);
-  if (c[0] <= 1e-9 && c[1] >= INTERVAL_SAFE_CLEAN) return 'low';
-  if (c[1] <= 1e-9 && c[0] >= INTERVAL_SAFE_CLEAN) return 'high';
+  if (c[0] < INTERVAL_SAFE_CLEAN && c[1] >= INTERVAL_SAFE_CLEAN) return { side: 'low', certain: c[0] <= 1e-9 };
+  if (c[1] < INTERVAL_SAFE_CLEAN && c[0] >= INTERVAL_SAFE_CLEAN) return { side: 'high', certain: c[1] <= 1e-9 };
   return null;
+}
+
+/** 守得住兩條路的隊裡，兩條路一起看最可靠的程度（沒有 = 0）。 */
+function bestSafeOverall(view: IntervalView, teams: readonly (readonly string[])[]): number {
+  return Math.max(0, ...teams.filter((t) => view.safe(t)).map((t) => intervalOverallClean(view, t)));
 }
 
 /** 兩條路照份量一起看的乾淨程度。 */
@@ -138,16 +144,17 @@ export function loyalIntervalPick(tuning: Readonly<Partial<AgentTuning>>, obs: P
   // 容錯的例外（`LOYAL_INTERVAL_BOLD`）：方法挑的隊守住兩條路時，找只在一條路上一定有壞人、兩條路一起看可靠得多的隊。
   // 方法挑的隊自己沒守住（沒有守得住的隊）時不用例外：那時沒有「守住兩條路的隊」可以比。
   if (!view.safe(result.pick.team)) return { team: [...result.pick.team], view, result };
-  const floor = intervalOverallClean(view, result.pick.team) * LOYAL_INTERVAL_BOLD - 1e-12;
-  let bold: { c: IntervalCandidate; e: number; side: 'low' | 'high' } | null = null;
+  // 和投票同一個基準：守得住兩條路的隊裡兩條路一起看最可靠的那一隊（不只方法挑的那一隊）。
+  const floor = bestSafeOverall(view, cands.map((c) => c.team)) * LOYAL_INTERVAL_BOLD - 1e-12;
+  let bold: { c: IntervalCandidate; e: number; b: { side: 'low' | 'high'; certain: boolean } } | null = null;
   for (const c of cands) {
-    const side = intervalBoldSide(view, c.team);
-    if (!side) continue;
+    const b = intervalBoldSide(view, c.team);
+    if (!b) continue;
     const e = intervalOverallClean(view, c.team);
     if (e < floor) continue;
-    if (!bold || e > bold.e + 1e-12 || (Math.abs(e - bold.e) <= 1e-12 && order(c.team) < order(bold.c.team))) bold = { c, e, side };
+    if (!bold || e > bold.e + 1e-12 || (Math.abs(e - bold.e) <= 1e-12 && order(c.team) < order(bold.c.team))) bold = { c, e, b };
   }
-  if (bold) return { team: [...bold.c.team], view, result, bold: { side: bold.side } };
+  if (bold) return { team: [...bold.c.team], view, result, bold: bold.b };
   return { team: [...result.pick.team], view, result };
 }
 
@@ -194,7 +201,7 @@ export function loyalIntervalPlain(obs: PlayerObservation, p: LoyalIntervalPick)
     const extra = p.result.pick.team.filter((id) => !p.team.includes(id));
     const why = extra.length > 0 ? `要帶${intervalSeats(obs, extra)}` : '';
     return `忠臣照區間判斷：${intervalPlain(obs, p.view, null, null)}。守住兩條路的隊是${intervalSeats(obs, p.result.pick.team)}${why ? `，${why}` : ''}；`
-      + `${intervalSeats(obs, p.team)}只有在${intervalSideText(obs, g, p.bold.side)}時一定有壞人，兩條路一起看比${intervalSeats(obs, p.result.pick.team)}可靠得多，派${intervalSeats(obs, p.team)}`;
+      + `${intervalSeats(obs, p.team)}只有在${intervalSideText(obs, g, p.bold.side)}時${p.bold.certain ? '一定' : '幾乎一定'}有壞人，兩條路一起看比守得住兩條路的隊可靠得多，派${intervalSeats(obs, p.team)}`;
   }
   return `忠臣照區間判斷：${intervalPlain(obs, p.view, p.result, p.team)}`;
 }
@@ -210,8 +217,10 @@ export interface LoyalIntervalVoteRead {
   best: number;
   /** 提的隊守不守得住不變量。 */
   safe: boolean;
-  /** 提的隊夠格當容錯的例外（`LOYAL_INTERVAL_BOLD`）：一定有壞人的那條路；不夠格 = null。 */
-  bold: 'low' | 'high' | null;
+  /** 提的隊夠格當容錯的例外（`LOYAL_INTERVAL_BOLD`）：沒守住的那條路；不夠格 = null。 */
+  bold: { side: 'low' | 'high'; certain: boolean } | null;
+  /** 讀法會同意的隊（在隊上時）：守得住、和最好的差不多；或夠格的例外、和最好的例外差不多。 */
+  approvable: boolean;
   /** 提的隊帶到確定的紅、或違反鐵邏輯。 */
   breach: boolean;
   /** 我在不在提的隊上。 */
@@ -235,23 +244,31 @@ export function loyalIntervalVoteRead(tuning: Readonly<Partial<AgentTuning>>, ob
   if (!view.primary) return null;
   const side: 'low' | 'high' = view.primary.high.weight > view.primary.low.weight ? 'high' : 'low';
   const j = side === 'low' ? 0 : 1;
-  const safeTeams = teams.filter((t) => view.safe(t));
+  // 確定的紅、違反鐵邏輯的隊不算守得住（和提的隊同一個門，Gemini 審查第二輪）。
+  const bar = new Set(provenRedBar(tuning, obs));
+  const iron = ironViewNow(obs);
+  const breachOf = (t: readonly string[]): boolean => t.some((id) => bar.has(id)) || ironTeamBreach(obs, [...t], iron).length > 0;
+  const okTeams = teams.filter((t) => !breachOf(t));
+  const safeTeams = okTeams.filter((t) => view.safe(t));
   const best = Math.max(0, ...(safeTeams.length > 0 ? safeTeams : teams).map((t) => view.cleanIn(t)[j]));
   const clean = view.cleanIn(team)[j];
   // 提的隊帶到確定的紅、或違反鐵邏輯：不是「守住不變量」的隊（#619 第 4 點）。
-  const bar = new Set(provenRedBar(tuning, obs));
-  const breach = team.some((id) => bar.has(id)) || ironTeamBreach(obs, team, ironViewNow(obs)).length > 0;
+  const breach = breachOf(team);
   const safe = !breach && view.safe(team);
-  // 容錯的例外（和當隊長同一條，Gemini 審查 2026-12-18）：只在一條路上一定有壞人、兩條路一起看比守得住的隊可靠 1.5 倍以上 → 不反對；在隊上就同意。
-  const bestSafeAll = Math.max(0, ...safeTeams.map((t) => intervalOverallClean(view, t)));
-  const boldSide = breach ? null : intervalBoldSide(view, team);
-  const bold = boldSide !== null && safeTeams.length > 0 && intervalOverallClean(view, team) >= bestSafeAll * LOYAL_INTERVAL_BOLD - 1e-12 ? boldSide : null;
+  // 容錯的例外（和當隊長同一條，Gemini 審查 2026-12-18）：只在一條路上沒守住、兩條路一起看比守得住的隊可靠 1.5 倍以上 → 不反對；
+  // 在隊上、而且和最好的例外差不多（`LOYAL_INTERVAL_VOTE_NEAR`）就同意。
+  const floor = bestSafeOverall(view, safeTeams) * LOYAL_INTERVAL_BOLD - 1e-12;
+  const boldOf = (t: readonly string[]): boolean => safeTeams.length > 0 && intervalBoldSide(view, t) !== null && intervalOverallClean(view, t) >= floor;
+  const bold = !breach && boldOf(team) ? intervalBoldSide(view, team) : null;
+  const bestBold = Math.max(0, ...okTeams.filter(boldOf).map((t) => intervalOverallClean(view, t)));
+  const approvable = (bold !== null && intervalOverallClean(view, team) >= bestBold * (1 - LOYAL_INTERVAL_VOTE_NEAR) - 1e-12)
+    || (safe && clean >= best * (1 - LOYAL_INTERVAL_VOTE_NEAR) - 1e-12);
   // 沒帶我的隊：讀法只會把同意改成反對、不會主動外白（#619 第 4 點：第 1、2 次提議在 15% 內就同意 = 主動外白，那是另一個決定）。
   const onTeam = team.includes(obs.myPlayerId);
-  const vote = onTeam && (bold !== null || (safe && clean >= best * (1 - LOYAL_INTERVAL_VOTE_NEAR) - 1e-12))
+  const vote = onTeam && approvable
     ? true
     : !safe && bold === null && clean < best * LOYAL_INTERVAL_VOTE_FAR - 1e-12 ? false : null;
-  return { side, weight: j === 0 ? view.primary.low.weight : view.primary.high.weight, clean, best, safe, bold, breach, onTeam, vote, view };
+  return { side, weight: j === 0 ? view.primary.low.weight : view.primary.high.weight, clean, best, safe, bold, approvable, breach, onTeam, vote, view };
 }
 
 /** act0 的掛勾（投票）：讀法說得清楚而且和原本的票不同時換票。 */
@@ -281,12 +298,12 @@ export function loyalIntervalVotePlain(obs: PlayerObservation, r: LoyalIntervalV
   const which = r.weight >= INTERVAL_PATH ? `${path}這條路比較可能` : `兩條路差不多可能，${path}這條路稍微重一點`;
   if (r.vote === null) {
     // 不在隊上、隊也說得通：讀法不讓我主動外白（Gemini 審查 2026-12-18：和「說不上好壞」分開寫）。
-    if (!r.onTeam && (r.safe || r.bold !== null)) return `忠臣照區間判斷投票：${which}；${team}說得通，但我不在隊上，不主動開外白，照原本的想法投`;
+    if (!r.onTeam && r.approvable) return `忠臣照區間判斷投票：${which}；${team}說得通，但我不在隊上，不主動開外白，照原本的想法投`;
     return `忠臣照區間判斷投票：${which}；${team}在這條路上說不上明顯好或明顯壞，照原本的想法投`;
   }
   if (r.vote) {
     return r.bold !== null
-      ? `忠臣照區間判斷投票：${which}；${team}只有在${intervalSideText(obs, P.group, r.bold)}時一定有壞人，兩條路一起看比守住兩條路的隊可靠得多，所以同意`
+      ? `忠臣照區間判斷投票：${which}；${team}只有在${intervalSideText(obs, P.group, r.bold.side)}時${r.bold.certain ? '一定' : '幾乎一定'}有壞人，兩條路一起看比守住兩條路的隊可靠得多，所以同意`
       : `忠臣照區間判斷投票：${which}；${team}守住不變量，在這條路上和我自己會派的隊差不多，所以同意`;
   }
   const why = r.breach

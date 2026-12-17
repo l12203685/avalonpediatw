@@ -862,8 +862,9 @@ export function loyalFlowActPeaks(
   opts: { dedupe: boolean },
 ): Map<string, number> {
   const acts = new Map<string, LoyalFlowItem[]>();
-  for (const x of items) {
-    const k = x.act ?? '?';
+  for (const [i, x] of items.entries()) {
+    // 沒有 `act` 的項各自是一個動作（和 `loyalFlowLogsDedupe` 一樣）。
+    const k = x.act ?? `#${i}`;
     const a = acts.get(k) ?? [];
     a.push(x);
     acts.set(k, a);
