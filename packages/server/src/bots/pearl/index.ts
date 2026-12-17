@@ -50,6 +50,10 @@ interface PearlRuntime {
 
 let runtime: PearlRuntime | null = null;
 
+/** 舊訊息匯入失敗後隔多久再跑、最多跑幾次（一次開機內）。 */
+const PEARL_HISTORY_RETRY_MS = 5 * 60_000;
+const PEARL_HISTORY_MAX_ATTEMPTS = 12;
+
 const pearlLogger: NonNullable<EnsureOptions['logger']> = {
   info: (m) => console.log(`[pearl webhook] ${m}`),
   warn: (m) => console.warn(`[pearl webhook] ${m}`),
@@ -180,14 +184,22 @@ export async function startPearlHistoryImport(opts: { fetchImpl?: typeof fetch; 
   const rt = runtime;
   if (!rt?.sheetClient || !rt.cfg.discordBotToken || rt.history?.status === 'running') return;
   rt.history = { status: 'running', rowsWritten: 0, pages: 0, channels: 0, error: null };
-  rt.history = await runDiscordHistoryImport({
-    sheets: rt.sheetClient,
-    botToken: rt.cfg.discordBotToken,
-    guildId: rt.cfg.discordGuildId,
-    mainChannelId: rt.cfg.discordChannelId,
-    fetchImpl: opts.fetchImpl,
-    sleep: opts.sleep,
-  });
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms).unref?.()));
+  // 中途失敗（逾時、暫時連不上）就隔幾分鐘從記下的地方接著跑，不用等下次開機。
+  for (let attempt = 1; ; attempt++) {
+    const r = await runDiscordHistoryImport({
+      sheets: rt.sheetClient,
+      botToken: rt.cfg.discordBotToken,
+      guildId: rt.cfg.discordGuildId,
+      mainChannelId: rt.cfg.discordChannelId,
+      fetchImpl: opts.fetchImpl,
+      sleep: opts.sleep,
+    });
+    rt.history = r;
+    const permanent = r.error === 'discord 401' || r.error === 'discord 403';
+    if (r.status !== 'failed' || permanent || attempt >= PEARL_HISTORY_MAX_ATTEMPTS) return;
+    await sleep(PEARL_HISTORY_RETRY_MS);
+  }
 }
 
 /** 對齊 LINE 上珍珠頻道登記的 webhook 網址（自己的狀態，不動阿瓦隆的）。不丟錯。 */
