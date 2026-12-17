@@ -145,11 +145,10 @@ describe('遊戲 B 第 4 局第 4 次提議：梅林 7 家對 01579 不再被共
 
 describe('不該受影響的局面', () => {
   for (const [name, tuning] of [['練習房', PRACTICE], ['預設', DEFAULT]] as const) {
-    // 2026-12-17 起忠臣照區間判斷法派隊（`loyalInterval=3`）：練習房的 3 家照「468 有幾壞」兩條路都挑 3569（不帶出過失敗的 5680 的 8；不帶 0 照舊），
-    // 預設照舊 3568（原本的隊照方法也說得通就不換）。兩個都不帶 0。
-    it(`${name}：遊戲 A 的 3 家照樣不帶 0（還沒有新的任務結果，0 留在偏紅）`, () => {
+    // 2026-12-17 起忠臣照區間判斷法派隊（`loyalInterval=3`）：3568 只在「468 至少二壞」那條路上一定有壞人，兩條路一起看比守住兩條路的 3569 可靠得多（容錯的例外），照舊派 3568。
+    it(`${name}：遊戲 A 的 3 家照樣派 3568（還沒有新的任務結果，0 留在偏紅）`, () => {
       expect(binOf(tuning, obsOf('482019', PRE_A, { kind: 'team', seat: '3' }), 'P10')).toBe('leanRed');
-      for (const t of teams('482019', PRE_A, '3', tuning)) expect(t).toBe(name === '練習房' ? '3569' : '3568');
+      for (const t of teams('482019', PRE_A, '3', tuning)) expect(t).toBe('3568');
     });
   }
 
