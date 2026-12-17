@@ -28,6 +28,8 @@ const TEXT_CHANNEL_TYPES = new Set([0, 5]);
 const VIEW_CHANNEL = 1n << 10n;
 /** 每頁之間停一下（Discord 每個頻道的讀取上限遠高於此）。 */
 const PAGE_GAP_MS = 300;
+/** 一次 Discord 或試算表呼叫最多等多久（連線卡住時不會永遠停在那裡）。 */
+export const PEARL_HISTORY_CALL_TIMEOUT_MS = 60_000;
 /** 429 以外的錯誤最多連續重試幾次。 */
 const MAX_FAILURES = 5;
 
@@ -132,6 +134,17 @@ export interface HistoryOptions {
   fetchImpl?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
+  /** 測試用：單次呼叫的逾時。 */
+  callTimeoutMs?: number;
+}
+
+/** 超過時間就丟錯（原本的呼叫若之後才完成，結果不用）。 */
+function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const t = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${what} timeout`)), ms);
+  });
+  return Promise.race([p, t]).finally(() => clearTimeout(timer));
 }
 
 class DiscordStatusError extends Error {
@@ -145,7 +158,25 @@ async function discordGet<T>(o: HistoryOptions, path: string): Promise<T> {
   const sleep = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   let failures = 0;
   for (;;) {
-    const r = await doFetch(`${DISCORD_API}${path}`, { headers: { Authorization: `Bot ${o.botToken}` } });
+    const ms = o.callTimeoutMs ?? PEARL_HISTORY_CALL_TIMEOUT_MS;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ms);
+    let r: globalThis.Response;
+    try {
+      r = await withTimeout(
+        doFetch(`${DISCORD_API}${path}`, { headers: { Authorization: `Bot ${o.botToken}` }, signal: controller.signal }),
+        ms,
+        'discord',
+      );
+    } catch {
+      clearTimeout(timer);
+      failures++;
+      if (failures >= MAX_FAILURES) throw new Error('discord timeout');
+      await sleep(2000 * failures);
+      continue;
+    } finally {
+      clearTimeout(timer);
+    }
     if (r.status === 429) {
       const body = (await r.json().catch(() => ({}))) as { retry_after?: number };
       await sleep(Math.ceil((body.retry_after ?? 1) * 1000) + 100);
@@ -183,7 +214,7 @@ interface StatusRow {
   lastId: string;
 }
 
-async function ensureTabs(sheets: HistorySheets): Promise<Map<string, StatusRow>> {
+async function ensureTabs(sheets: HistorySheets): Promise<{ status: Map<string, StatusRow>; written: Map<string, string> }> {
   const tabs = await sheets.listTabs();
   if (!tabs.some((t) => t.title === PEARL_HISTORY_STATUS_TAB)) {
     await sheets.addTab(PEARL_HISTORY_STATUS_TAB, { frozenRows: 1, columns: PEARL_HISTORY_STATUS_HEADER.length });
@@ -202,7 +233,17 @@ async function ensureTabs(sheets: HistorySheets): Promise<Map<string, StatusRow>
       map.set(id, { row: i + 2, state: String(r[2] ?? ''), lastId: /^\d+$/.test(lastId) ? lastId : '0' });
     }
   });
-  return map;
+  // 已經寫進分頁的最後一則（依頻道名稱）：寫入逾時但其實寫進去了，續跑時不重複。
+  const written = new Map<string, string>();
+  const hist = await sheets.readValues(a1Range(PEARL_HISTORY_TAB, `G2:${LAST_COL}`));
+  for (const r of hist) {
+    const id = String(r[0] ?? '');
+    const name = String(r[1] ?? '');
+    if (!/^\d+$/.test(id)) continue;
+    const cur = written.get(name);
+    if (!cur || snowflakeCompare(id, cur) > 0) written.set(name, id);
+  }
+  return { status: map, written };
 }
 
 /** 跑一次匯入（每個頻道都完成了就回 already-done）。不丟錯。 */
@@ -211,7 +252,7 @@ export async function runDiscordHistoryImport(o: HistoryOptions): Promise<Histor
   const stamp = (): string => new Date((o.now ?? Date.now)()).toISOString();
   const result: HistoryResult = { status: 'failed', rowsWritten: 0, pages: 0, channels: 0, error: null };
   try {
-    const status = await ensureTabs(o.sheets);
+    const { status, written } = await ensureTabs(o.sheets);
     const channels = await listChannels(o);
     let nextRow = 2 + status.size;
     for (const r of status.values()) nextRow = Math.max(nextRow, r.row + 1);
@@ -221,13 +262,20 @@ export async function runDiscordHistoryImport(o: HistoryOptions): Promise<Histor
       if (prev && (prev.state === PEARL_HISTORY_DONE || prev.state === PEARL_HISTORY_PRIVATE)) continue;
       const row = prev?.row ?? nextRow++;
       const writeStatus = (state: string, lastId: string): Promise<void> =>
-        o.sheets.updateValues(a1Range(PEARL_HISTORY_STATUS_TAB, `A${row}:E${row}`), [[ch.id, ch.name, state, lastId, stamp()]]);
+        withTimeout(
+          o.sheets.updateValues(a1Range(PEARL_HISTORY_STATUS_TAB, `A${row}:E${row}`), [[ch.id, ch.name, state, lastId, stamp()]]),
+          o.callTimeoutMs ?? PEARL_HISTORY_CALL_TIMEOUT_MS,
+          'sheet status',
+        );
       if (ch.private) {
         await writeStatus(PEARL_HISTORY_PRIVATE, '');
         continue;
       }
       worked = true;
       let after = prev?.lastId ?? '0';
+      const already = written.get(ch.name);
+      if (already && snowflakeCompare(already, after) > 0) after = already;
+      const startAfter = after;
       try {
         for (;;) {
           const page = await discordGet<RawDiscordMessage[]>(o, `/channels/${ch.id}/messages?limit=${PAGE}&after=${after}`);
@@ -235,9 +283,13 @@ export async function runDiscordHistoryImport(o: HistoryOptions): Promise<Histor
           const fresh = page.filter((m) => snowflakeCompare(m.id, after) > 0).sort((a, b) => snowflakeCompare(a.id, b.id));
           const rows = fresh.filter(isUserMessage);
           if (rows.length > 0) {
-            await o.sheets.appendValues(
-              a1Range(PEARL_HISTORY_TAB, `A1:${LAST_COL}1`),
-              rows.map((m) => pearlRowCells(historyRow(m, ch.name))),
+            await withTimeout(
+              o.sheets.appendValues(
+                a1Range(PEARL_HISTORY_TAB, `A1:${LAST_COL}1`),
+                rows.map((m) => pearlRowCells(historyRow(m, ch.name))),
+              ),
+              o.callTimeoutMs ?? PEARL_HISTORY_CALL_TIMEOUT_MS,
+              'sheet append',
             );
             result.rowsWritten += rows.length;
           }
@@ -252,7 +304,7 @@ export async function runDiscordHistoryImport(o: HistoryOptions): Promise<Histor
           await writeStatus(PEARL_HISTORY_NO_ACCESS, after);
           continue;
         }
-        if (after !== (prev?.lastId ?? '0')) await writeStatus(PEARL_HISTORY_RUNNING, after).catch(() => undefined);
+        if (after !== startAfter || after !== (prev?.lastId ?? '0')) await writeStatus(PEARL_HISTORY_RUNNING, after).catch(() => undefined);
         throw err;
       }
       await writeStatus(PEARL_HISTORY_DONE, after);

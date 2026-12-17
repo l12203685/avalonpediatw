@@ -41,7 +41,8 @@ class FakeSheets implements HistorySheets {
   }
   async readValues(range: string): Promise<unknown[][]> {
     const { tab, row } = this.split(range);
-    return (this.tabs.get(tab) ?? []).slice(row - 1);
+    const rows = (this.tabs.get(tab) ?? []).slice(row - 1);
+    return range.slice(range.lastIndexOf('!') + 1).startsWith('G') ? rows.map((r) => [r[6], r[7]]) : rows;
   }
   async updateValues(range: string, values: CellValue[][]): Promise<void> {
     const { tab, row } = this.split(range);
@@ -172,6 +173,43 @@ describe('pearl Discord history import', () => {
     expect(second.status).toBe('done');
     const ids = sheets.tabs.get(PEARL_HISTORY_TAB)!.slice(1).map((x) => x[6]);
     expect(ids).toEqual(all.map((m) => m.id));
+  });
+
+  it('gives up on a hung Discord call instead of waiting forever, then resumes', async () => {
+    const all = Array.from({ length: 150 }, (_, i) => msg(i + 1));
+    const sheets = new FakeSheets();
+    const d = fakeDiscord([channel(MAIN, 'chat-chat', 0)], { [MAIN]: all });
+    let calls = 0;
+    const hanging = (async (url: string, init?: RequestInit) => {
+      calls++;
+      if (calls >= 3) return new Promise<Response>(() => undefined);
+      return d.fetchImpl(url, init);
+    }) as unknown as typeof fetch;
+    const first = await runDiscordHistoryImport({ ...base, sheets, fetchImpl: hanging, callTimeoutMs: 5 });
+    expect(first.status).toBe('failed');
+    expect(first.error).toBe('discord timeout');
+    expect(sheets.status()[0][2]).toBe(PEARL_HISTORY_RUNNING);
+    const second = await runDiscordHistoryImport({ ...base, sheets, fetchImpl: d.fetchImpl });
+    expect(second.status).toBe('done');
+    expect(sheets.tabs.get(PEARL_HISTORY_TAB)!.slice(1).map((x) => x[6])).toEqual(all.map((m) => m.id));
+  });
+
+  it('does not duplicate a page that reached the sheet although the status write did not', async () => {
+    const all = Array.from({ length: 150 }, (_, i) => msg(i + 1));
+    const sheets = new FakeSheets();
+    const d = fakeDiscord([channel(MAIN, 'chat-chat', 0)], { [MAIN]: all });
+    const realUpdate = sheets.updateValues.bind(sheets);
+    let statusWrites = 0;
+    sheets.updateValues = async (range: string, values: CellValue[][]) => {
+      if (range.includes(PEARL_HISTORY_STATUS_TAB) && !range.includes('A1:') && ++statusWrites <= 2) throw new Error('boom');
+      return realUpdate(range, values);
+    };
+    const first = await runDiscordHistoryImport({ ...base, sheets, fetchImpl: d.fetchImpl });
+    expect(first.status).toBe('failed');
+    expect(sheets.tabs.get(PEARL_HISTORY_TAB)!.length).toBe(101);
+    const second = await runDiscordHistoryImport({ ...base, sheets, fetchImpl: d.fetchImpl });
+    expect(second.status).toBe('done');
+    expect(sheets.tabs.get(PEARL_HISTORY_TAB)!.slice(1).map((x) => x[6])).toEqual(all.map((m) => m.id));
   });
 
   it('marks a channel the bot cannot read and carries on with the rest', async () => {
