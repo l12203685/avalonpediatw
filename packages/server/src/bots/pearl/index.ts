@@ -3,8 +3,8 @@
  * 設定見 config.ts；四個必填變數少一個，這裡每個函式都什麼也不做。
  */
 import type { Express, Request, Response } from 'express';
-import { Client, GatewayIntentBits, type Message } from 'discord.js';
-import { createSheetsClient, type SheetsClientReason } from '../digest/sheets';
+import { Client, GatewayIntentBits, PermissionFlagsBits, type Message } from 'discord.js';
+import { createSheetsClient, type GoogleSheetsClient, type SheetsClientReason } from '../digest/sheets';
 import {
   reconcileLineWebhookEndpoint,
   recheckIntervalMs,
@@ -14,6 +14,7 @@ import {
 } from '../line/webhookEndpoint';
 import { PEARL_WEBHOOK_PATH, readPearlConfig, type PearlConfig } from './config';
 import { PearlSheetLog, type PearlLogStats } from './sheetLog';
+import { runDiscordHistoryImport, type HistoryResult } from './history';
 import { PearlSync, type DiscordIncoming, type PearlStats } from './sync';
 
 export { PEARL_WEBHOOK_PATH, readPearlConfig } from './config';
@@ -31,6 +32,8 @@ export interface PearlStatus {
   webhook: LineWebhookState | null;
   stats: PearlStats | null;
   log: PearlLogStats | null;
+  /** Discord 舊訊息匯入：null = 還沒跑（或沒設 Discord bot）。 */
+  history: HistoryResult | { status: 'running'; rowsWritten: 0; pages: 0; channels: 0; error: null } | null;
 }
 
 interface PearlRuntime {
@@ -38,6 +41,8 @@ interface PearlRuntime {
   sync: PearlSync | null;
   log: PearlSheetLog | null;
   sheet: SheetsClientReason | null;
+  sheetClient: GoogleSheetsClient | null;
+  history: PearlStatus['history'];
   webhook: LineWebhookState | null;
   discord: Client | null;
   discordError: string | null;
@@ -60,7 +65,7 @@ export function initializePearl(
   opts: { fetchImpl?: typeof fetch } = {},
 ): PearlSync | null {
   const cfg = readPearlConfig(env);
-  runtime = { cfg, sync: null, log: null, sheet: null, webhook: null, discord: null, discordError: null };
+  runtime = { cfg, sync: null, log: null, sheet: null, sheetClient: null, history: null, webhook: null, discord: null, discordError: null };
   if (!cfg.enabled) {
     if (cfg.missing.length < 4) console.log(`[pearl] off — missing ${cfg.missing.join(', ')}`);
     return null;
@@ -72,6 +77,7 @@ export function initializePearl(
       console.error(`[pearl] off — sheet client not available (${reason})`);
       return null;
     }
+    runtime.sheetClient = client;
     runtime.log = new PearlSheetLog(client);
     runtime.sync = new PearlSync(cfg, runtime.log, { fetchImpl: opts.fetchImpl });
     console.log(
@@ -100,10 +106,28 @@ export function registerPearlRoutes(app: Express): void {
   console.log(`📍 Pearl LINE webhook registered at ${PEARL_WEBHOOK_PATH}`);
 }
 
+/** 伺服器裡 @everyone 看不到的頻道（上鎖的私人頻道）。判斷不了就當私人，寧可不推。 */
+function isPrivateChannel(m: Message): boolean {
+  const guild = m.guild;
+  if (!guild) return true;
+  const ch = m.channel;
+  if (!('permissionsFor' in ch) || typeof ch.permissionsFor !== 'function') return true;
+  try {
+    const perms = ch.permissionsFor(guild.roles.everyone);
+    return !perms?.has(PermissionFlagsBits.ViewChannel);
+  } catch {
+    return true;
+  }
+}
+
 function toIncoming(m: Message): DiscordIncoming {
+  const ch = m.channel;
   return {
     id: m.id,
     channelId: m.channelId,
+    guildId: m.guildId ?? null,
+    channelName: 'name' in ch && typeof ch.name === 'string' ? ch.name : '',
+    isPrivate: isPrivateChannel(m),
     authorId: m.author.id,
     authorName: m.member?.displayName ?? m.author.globalName ?? m.author.username,
     isBot: m.author.bot,
@@ -123,7 +147,8 @@ export async function startPearlDiscord(): Promise<void> {
     intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent],
   });
   client.on('messageCreate', (m) => {
-    if (m.channelId !== rt.cfg.discordChannelId) return;
+    if (m.author.bot || m.webhookId) return;
+    if (m.channelId !== rt.cfg.discordChannelId && m.guildId !== rt.cfg.discordGuildId) return;
     void sync.handleDiscordMessage(toIncoming(m)).catch(() => undefined);
   });
   client.on('error', (err) => {
@@ -143,10 +168,26 @@ export async function startPearlDiscord(): Promise<void> {
     await client.login(rt.cfg.discordBotToken);
     rt.discordError = null;
     console.log('[pearl] Discord bot connected');
+    void startPearlHistoryImport();
   } catch (err) {
     rt.discordError = err instanceof Error ? err.name : 'login-failed';
     console.error(`[pearl] Discord login failed (${rt.discordError})`);
   }
+}
+
+/** Discord 舊訊息一次匯入（已完成就跳過；一次只跑一個）。不丟錯。 */
+export async function startPearlHistoryImport(opts: { fetchImpl?: typeof fetch; sleep?: (ms: number) => Promise<void> } = {}): Promise<void> {
+  const rt = runtime;
+  if (!rt?.sheetClient || !rt.cfg.discordBotToken || rt.history?.status === 'running') return;
+  rt.history = { status: 'running', rowsWritten: 0, pages: 0, channels: 0, error: null };
+  rt.history = await runDiscordHistoryImport({
+    sheets: rt.sheetClient,
+    botToken: rt.cfg.discordBotToken,
+    guildId: rt.cfg.discordGuildId,
+    mainChannelId: rt.cfg.discordChannelId,
+    fetchImpl: opts.fetchImpl,
+    sleep: opts.sleep,
+  });
 }
 
 /** 對齊 LINE 上珍珠頻道登記的 webhook 網址（自己的狀態，不動阿瓦隆的）。不丟錯。 */
@@ -203,6 +244,7 @@ export function pearlStatus(): PearlStatus {
       webhook: null,
       stats: null,
       log: null,
+      history: null,
     };
   }
   return {
@@ -219,6 +261,7 @@ export function pearlStatus(): PearlStatus {
     webhook: rt.webhook ? { ...rt.webhook } : null,
     stats: rt.sync?.snapshot() ?? null,
     log: rt.log?.snapshot() ?? null,
+    history: rt.history ? { ...rt.history } : null,
   };
 }
 
