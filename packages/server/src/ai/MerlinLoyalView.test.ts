@@ -92,7 +92,9 @@ describe('(a) a public-justifiable team with no red he sees is sent (M0 ＋ M2 �
 });
 
 describe('(b) every public-justifiable team holds a red he sees → his sight keeps them off (M0 fallback)', () => {
-  for (const [name, ov] of SETTINGS) {
+  // 2026-12-17 起忠臣視角每個動作只算一次（loyalFlowView 51），這份紀錄公開說得通的隊變寬，有不帶 2、6、0 的；這一格用舊的讀法（19）測這個（預設不開的）選項的機制。
+  for (const [name, ov0] of SETTINGS) {
+    const ov: Partial<AgentTuning> = { ...ov0, loyalFlowView: 19 };
     it(`${name}: Merlin 5 (sees 2、6、0, the seats every publicly clean team needs) sends a team without them, not an iron bite`, () => {
       const obs = scenario(SEES_260, SPOT3);
       const { team, lv } = decide(obs, ov);
@@ -201,7 +203,8 @@ describe('bit 16 (strict C7, M3)', () => {
 describe('bit 8 (iron bites only, M1)', () => {
   it('5678 (bites 3) is still replaced; a seen-clean team that is only publicly dirty is kept', () => {
     const obs = scenario(SEES_239, SPOT3);
-    const bite: Partial<AgentTuning> = { merlinLoyalView: MERLIN_LV_TEAM | MERLIN_LV_KEEP_THUMB | MERLIN_LV_BITE_ONLY };
+    // 舊的讀法（loyalFlowView 19）：這份紀錄有「只是公開比較髒」的乾淨隊（每個動作只算一次之後公開視角變寬，同一種隊落在地板以上）。
+    const bite: Partial<AgentTuning> = { merlinLoyalView: MERLIN_LV_TEAM | MERLIN_LV_KEEP_THUMB | MERLIN_LV_BITE_ONLY, loyalFlowView: 19 };
     const p = merlinLoyalViewPick(tuningOf(bite), obs, ids('5678'), () => true, () => true, [])!;
     expect(p.mode).toBe('loyal');
     expect(seats(p.team)).not.toBe('5678');
@@ -214,7 +217,7 @@ describe('bit 8 (iron bites only, M1)', () => {
     const q = merlinLoyalViewPick(tuningOf(bite), obs, dirty!, () => true, () => true, [])!;
     expect(q.mode).toBe('kept');
     expect(q.team).toEqual(dirty);
-    const q1 = merlinLoyalViewPick(tuningOf(ON), obs, dirty!, () => true, () => true, [])!;
+    const q1 = merlinLoyalViewPick(tuningOf({ ...ON, loyalFlowView: 19 }), obs, dirty!, () => true, () => true, [])!;
     expect(q1.mode).toBe('loyal');
   });
 });

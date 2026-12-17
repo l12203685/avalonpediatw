@@ -162,6 +162,8 @@ export const TIER_SWITCH_KEYS: readonly AgentTuningKey[] = ['assassinWorldLine75
  *   基準線不用（自我對打：世界線刺客之下 −2.60 [−3.22, −1.96]，梅林完全不帶拇指更好認）。
  *   2026-12-16 起換成梅林以忠臣視角為地基（`merlinLoyalBase=13`、`merlinLoyalBaseR=0.5`；`MerlinLoyalBase.ts`，站長「把梅林預設打開」）：同一個「說得通」的倍數、
  *   同樣完全不帶看得到的紅（位元 8），差別是 L 用和派西 C6 同一個公開忠臣視角、不鐵咬，L 裡照忠臣流程的隊／莫德雷德嫌疑／C7／C4 挑，而不是照現行的私人分數。
+ *   2026-12-17 起 45 = 13 ＋ 位元 32（站長「跟忠臣派的一樣」）：忠臣流程的隊在梅林眼裡乾淨就照派，不再用 C7／C4 換；還是完全不帶看得到的紅（和機器人桌的 55 同一條規則，
+ *   只是真人桌第 1、2 局照會出任務挑，所以不走注定被否決的位元 16）。量測見 `PERCIVAL_CALIBRATION.md`〈2026-12-17〉。
  * - 梅林有條件的拇指 `merlinGatedThumb83` = 0（第 83 回合；站長 2026-11-26 裁定允許、基準線採用 `=1`）：真人桌關掉。
  *   人類 PR 量尺梅林（真人桌讀法上，候選 − 真人桌，pp／座位局）：`=0.5` −0.29 ± 0.06、`=1` −0.79 ± 0.10，每一層兩半都是負的；
  *   第 1 關拇指一致 `=0.5` −0.5 ± 0.4、`=1` −1.8 ± 0.6。對真人刺客帶這根拇指是扣分（對世界線刺客是加分）。
@@ -171,7 +173,7 @@ export const TIER_SWITCH_KEYS: readonly AgentTuningKey[] = ['assassinWorldLine75
  *   （實際的局開始前不知道隊友在哪、也不知道自己是不是紅方）。`overFail98a` 是座位約定；`overFail98b` 讓殘差層的牌照機率抽，
  *   同一個人這一局出過失敗、下一次可能改藏（模型的特徵裡沒有自己之前出過什麼），和「出者恆出、藏者恆藏」衝突。鍵都留著、預設 0。
  */
-const HUMAN_READING: Readonly<Partial<AgentTuning>> = { copyDiscount55: 0.75, viewpoint53: 0, viewpointPow53: 0, blueVoteTemper57: 0.4, missionRole56: 1, merlinOwnRank58: 0.5, onTeamVote59: 0.55, assassinPath61: 1, redR2Lead61: 1, merlinPublicThumb58: 0, goLike56: 31, oberonNormalVote: true, r2InnerBlack66: 0.9, redStackRate65: 0, lakeChain68: 0.25, redKeyCrowd69: 1, redR5Red71: 1, thumbBlend74: 0.25, redRankOrderR2Fix45: 1, redPairOne78: 0, merlinLoyalBase: 13, merlinLoyalBaseR: 0.5, merlinGatedThumb83: 0, earlyGo84: 0, mlBelief90: 3 };
+const HUMAN_READING: Readonly<Partial<AgentTuning>> = { copyDiscount55: 0.75, viewpoint53: 0, viewpointPow53: 0, blueVoteTemper57: 0.4, missionRole56: 1, merlinOwnRank58: 0.5, onTeamVote59: 0.55, assassinPath61: 1, redR2Lead61: 1, merlinPublicThumb58: 0, goLike56: 31, oberonNormalVote: true, r2InnerBlack66: 0.9, redStackRate65: 0, lakeChain68: 0.25, redKeyCrowd69: 1, redR5Red71: 1, thumbBlend74: 0.25, redRankOrderR2Fix45: 1, redPairOne78: 0, merlinLoyalBase: 45, merlinLoyalBaseR: 0.5, merlinGatedThumb83: 0, earlyGo84: 0, mlBelief90: 3 };
 
 /**
  * 分層的小調整（第 57 回合；每層最多一個開關、偏離共用值最多 0.1）：

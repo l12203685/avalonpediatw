@@ -2096,9 +2096,11 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 位元：1 = 地基；2 = 注定被否決的提議派 L 裡的一根拇指（沒開 = 也用能力避開）；4 = 忠臣流程實際派的隊算進 L、過得了自己的資訊就派它；
    * 8 = 完全不帶看得到的紅（照派成功的隊、順著全場帶的拇指也換掉；第 80 回合真人桌的做法）；16 = 注定被否決的提議照派忠臣流程實際會派的那隊（最多一根看得到的紅；
    * 不出任務，這時開能力不是「適時」——換成乾淨的隊只會讓梅林比忠臣乾淨，診斷裡刺客就是靠這個認人）。0 = 關（舊的順序）。
-   * 預設 7 = 1 + 2 + 4（站長 2026-12-16「把梅林預設打開」）。16 在 L 裡有乾淨的隊時也照忠臣流程帶一根拇指，比 11/20「盡可能避開」多走一步，所以預設不開、等站長裁
-   * （自我對打：7 梅林被刺 +1.61 [−0.47, +3.58]、23 −4.35 [−6.47, −2.36]；真人重播 23 比 7 差 −4.78；見 `PERCIVAL_CALIBRATION.md`）；真人桌 13（真人桌本來就不派拇指：`merlinPublicThumb58`、`merlinGatedThumb83` 關，第 80 回合的 `merlinLoyalFree80=0.5`
-   * 照派、順著派的拇指也換掉——對真人刺客帶拇指是扣分；見 `humanProfile.ts`）。
+   * 32 = 每一次提議：忠臣流程的隊在梅林眼裡乾淨（沒有看得到的紅、擋下的人、自己的莫德雷德嫌疑人）就照派，不用 C7／C4 換成別的乾淨隊。
+   * **預設 55 = 1 + 2 + 4 + 16 + 32**（站長 2026-12-17「不是"跟忠臣一樣帶一個姆指" 而是 跟忠臣派的一樣 但是忠臣不派到姆指的機會跟思維要更高 這樣自然就會被刺率下降 但三藍局不會變少了」：
+   * 梅林派的隊＝坐在他位置的忠臣會派的隊；能力只在會出任務的提議上、忠臣的隊帶到看得到的紅時用，紅方兩勝只看開不開藍）。之前 7（2026-12-16）。
+   * 量測見 `PERCIVAL_CALIBRATION.md`〈2026-12-17 忠臣區間判斷法打開＋修正、梅林派忠臣的隊〉。
+   * 真人桌 45 = 1 + 4 + 8 + 32（真人桌第 1、2 局照會出任務挑，位元 8 不帶看得到的紅；見 `humanProfile.ts`）。
    */
   merlinLoyalBase: number;
   /** 梅林地基的「說得通」倍數 r（0–1）：L = 公開乾淨 ≥ r × 所有隊裡最高的。預設 0.7（第 58 回合 P7 量的值）；真人桌 0.5（第 80 回合量的值）。0 = 0.7（舊表 0，和其他倍數開關一樣）。 */
@@ -2108,6 +2110,7 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 「因此 最後 26 這個區間 不管走哪條路 都是最多一壞 => 必可以選至少一個」）：忠臣（10 人局）當隊長、不是強制局或紅方兩勝的關鍵局時，
    * 從錨點（出過失敗的隊）找綁在一起的那群人，照他們有幾壞切兩條路；每條路守住不變量（不帶「至少 n 壞」那群人、不帶兩條路都偏壞的人）各提一隊，
    * 派比較重的那條路的隊（不湊兩條路），分數差不多時照容錯、光譜。找不到可以分的群組時照舊。位元：1 = 派隊；2 = 投票（同一套讀法：守住不變量、在比較重的那條路上和自己會派的隊差不多 → 同意；破了不變量又明顯比較髒 → 反對；其他照原本的票）。0 = 關。
+   * **預設 3**（站長 2026-12-17「忠臣的區間判斷法 打開 並且同時修正」；同時 `loyalFlowView` 加位元 32：一個動作只算一次）。
    */
   loyalInterval: number;
   /**
@@ -3471,7 +3474,9 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   // 2026-12-11 Edward「想法思維邏輯要先對」：忠臣視角 Spot 2、Spot 3 過；第 53 回合 Q1 比關掉好很多、但第八輪仍差一條（3 高過 0，docs/ai/LOYAL_VIEW.md §11，等 Edward）→ 預設開忠臣（挑隊、投票）；派西（位元 4）：#591 補上「隊長看得到的」那一層（`percivalLeaderVision`）後 Spot 2 回到 579，但 Spot 3 變成 0125（忠臣視角把 4、9 都讀紅，照紅的數量 0 在 3 是梅林的世界裡變乾淨），跟 Edward 裁的 1235 不同 → 仍不開，等 Edward 裁 Spot 3。
   // 2026-12-15 Edward 裁 Spot 3（收回 1235：「要從目前為止所有線索跟證據來做貝式推論」）→ 加位元 16（忠臣：外白的區間、突然跟著外白、搶尾派；派西：拇指世界的一致性）。位元 4 仍關：真人重播派西的派隊變差（改到 17% 的派隊、每個 −1.9pp），而且開了之後 Spot 3 的「6 是梅林」世界不帶 1（5678，Edward 裁 156 ＋ 780 選一／15 ＋ 780 選二）；沒有位元 4 的派西讀自己拇指世界的一致性＋「別人怎麼對待我」的幾項（`percivalReadsOnlyApplies`、`PERCIVAL_SELF_TERMS`）。同一天 Edward 補充＋通用規則 R1–R4（第五輪）：Spot 2 仍 579、Spot 3 1570；當晚第六輪 Edward 退回 1570（「只會有兩種世界 3梅 or 6梅」）→ percivalFlowLead 31（先選一個世界），Spot 3 1235、Spot 2 仍 579，見 docs/ai/PERCIVAL_CALIBRATION.md 文末。
   // 2026-12-16 第七輪：位元 32（同一個動作只算最強的一種讀法）是選項、預設不開——開了 Spot 2 的 {3,4,9} 前三、Spot 3 的 9 比 1 紅這兩條 Edward 的忠臣排序不成立，梅林地基（#615）的答案也會變（PERCIVAL_CALIBRATION.md 第七輪）。
-  loyalFlowView: 19,
+  // 2026-12-17 Edward「忠臣的區間判斷法 打開 並且同時修正」→ 51 = 19 ＋ 位元 32：一個動作只算一次（讀法的形狀照留、整個動作縮到最強那一種讀法的份量；`rat`、`pushedFail` 不讀），
+  // 強度照 `LOYAL_FLOW_VIEW_ONCE` 重校，Edward 的排序題照樣成立（LOYAL_VIEW.md §16）。
+  loyalFlowView: 51,
   beliefThumbNoStain: false,
   percivalThumbRead: 0,
   goodOnTeamState: 0,
@@ -3770,10 +3775,13 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   lakeNoTwoFailTeam: 1, // 忠臣、派西不湖自己坐過的兩張失敗隊（wiki-147 十【邏輯】；wiki-206 2-5 推理表）
   merlinLoyalView: 0,
   // 2026-12-16 梅林以忠臣視角為地基（MerlinLoyalBase.ts；PERCIVAL_CALIBRATION.md〈2026-12-16 梅林以忠臣視角為地基〉）：站長 2026-12-16「把梅林預設打開啊 梅林本來就該"適時"開能力」→ 預設開，
-  // 不看量測結果決定（量測照實記在文件裡）。7 = 地基＋注定被否決的提議照忠臣視角派一根拇指（11/20）＋忠臣流程的隊；位元 16（23）是量過的選項，比 11/20「盡可能避開」多走一步，等站長裁。
-  merlinLoyalBase: 7,
+  // 不看量測結果決定（量測照實記在文件裡）。7 = 地基＋注定被否決的提議照忠臣視角派一根拇指（11/20）＋忠臣流程的隊。
+  // 2026-12-17 站長「不是"跟忠臣一樣帶一個姆指" 而是 跟忠臣派的一樣 但是忠臣不派到姆指的機會跟思維要更高 這樣自然就會被刺率下降 但三藍局不會變少了」→ 55 = 7 ＋ 16（注定被否決的提議照派忠臣的隊）
+  // ＋ 32（忠臣的隊在梅林眼裡乾淨就照派）：梅林派的隊＝坐在他位置的忠臣會派的隊；量測見 PERCIVAL_CALIBRATION.md〈2026-12-17〉。
+  merlinLoyalBase: 55,
   merlinLoyalBaseR: 0.7,
-  loyalInterval: 0,
+  // 2026-12-17 站長「忠臣的區間判斷法 打開 並且同時修正」：忠臣派隊、投票照區間判斷法（LOYAL_VIEW.md §15、§16）；不看量測決定，量測照實記錄。
+  loyalInterval: 3,
   percivalFlowLate: 1, // 派西兩個世界挑隊延伸到第 3 局（wiki-176 思考 SOP；0:2 照 wiki-207 一只看開不開藍）；第 4、5 局（位元 2、4）先關，見 #590 PR 的量測
   beliefLeadBlend: 0.5,
   goodBayesR4Mix: false,
@@ -5080,8 +5088,8 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     return { merlinLoyalView: value };
   }
   if (name === 'merlinLoyalBase') {
-    const value = raw === undefined ? 7 : /^([0-9]|[12][0-9]|3[01])$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
-    if (!Number.isInteger(value) || value < 0 || value > 31) throw new Error(`merlinLoyalBase needs 0–31 (bits: 1 = loyal-view foundation, 2 = doomed proposal: one thumb from the loyal set, 4 = the loyal pipeline's own team, 8 = never a seen red, reuse / flow included, 16 = doomed proposal: the loyal pipeline's team as is when it holds at most one seen red), got "${raw}"`);
+    const value = raw === undefined ? 55 : /^([0-9]|[1-5][0-9]|6[0-3])$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value) || value < 0 || value > 63) throw new Error(`merlinLoyalBase needs 0–63 (bits: 1 = loyal-view foundation, 2 = doomed proposal: one thumb from the loyal set, 4 = the loyal pipeline's own team, 8 = never a seen red, reuse / flow included, 16 = doomed proposal: the loyal pipeline's team as is when it holds at most one seen red, 32 = every proposal: the loyal pipeline's team as is when it is clean to Merlin's eyes), got "${raw}"`);
     return { merlinLoyalBase: value };
   }
   if (name === 'merlinLoyalBaseR') {

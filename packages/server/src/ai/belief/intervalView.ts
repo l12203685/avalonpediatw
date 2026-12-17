@@ -89,6 +89,11 @@ export interface IntervalView {
   /** 兩條路方向相反的座位（例：0 在多好的路偏壞、在多壞的路偏好）。 */
   flips: { seat: string; low: 'good' | 'bad'; high: 'good' | 'bad' }[];
   invariants: IntervalBound[];
+  /**
+   * 這組世界裡身分已經定了的人（每個世界都紅、或每個世界都好；例：派西「3 是梅林的世界」裡的 3、6）。
+   * 這是世界的定義、不是推出來的，白話不把它寫成不變量（#619）；「最多 n 壞」也不拿他們湊（「2、6 最多一壞」在 6 是梅林的世界裡是廢話）。
+   */
+  fixed: string[];
   /** 份量至少 `INTERVAL_PATH` 的那條路（照它走）；兩條都不夠重 = null（走兩條路都不差的隊）。 */
   path: 'low' | 'high' | null;
   /** 一隊在兩條路各自的乾淨機率 [low, high]。 */
@@ -114,6 +119,8 @@ export const INTERVAL_PATH = 0.55;
  * 只擋「幾乎一定」：Edward 的 [149 至少二] 56＋7／8＋0 在另一條路（0 偏壞）不乾淨，但不是一定失敗，照樣是正當的一條路（2026-12-16）。
  */
 export const INTERVAL_SAFE_CLEAN = 0.1;
+/** 「至少 n 壞」挑哪一句：每條路上成立的程度差這麼多以內算一樣穩（再比壞人密度）。 */
+export const INTERVAL_BOUND_TIE = 0.02;
 /** 人數限制當不變量的信心（每條路上至少這麼可信）。 */
 export const INTERVAL_BOUND_CONF = 0.8;
 
@@ -235,7 +242,7 @@ function intervalViewCore(
   const overall = redOf(base);
   const groups = opts.groups ?? tiedGroups(obs);
   const empty: IntervalView = {
-    anchors, splits: [], primary: null, spectrum: null, invariantLeans: [], flips: [], invariants: [], path: null,
+    anchors, splits: [], primary: null, spectrum: null, invariantLeans: [], flips: [], invariants: [], fixed: [], path: null,
     cleanIn: () => [0, 0], safe: () => true,
   };
   if (!(base.mass > 0)) return empty;
@@ -311,7 +318,8 @@ function intervalViewCore(
     if (rs.every((r) => r <= 0.25)) invariantLeans.push({ seat: id, dir: 'good' });
     else if (rs.every((r) => r >= 0.75)) invariantLeans.push({ seat: id, dir: 'bad' });
   }
-  const invariants = boundsOf(post, P, paths, me, ids, anchors, prob);
+  const fixed = ids.filter((id) => id !== me && post.bitOf(id) !== 0 && (overall.get(id)! <= 1e-9 || overall.get(id)! >= 1 - 1e-9));
+  const invariants = boundsOf(post, P, paths, me, ids, anchors, prob, fixed);
   const cleanIn = (team: readonly string[]): [number, number] => { const m = maskOf(team); return [cleanOf(P.lo, m), cleanOf(P.hi, m)]; };
   const avoid = new Set<string>([...invariants.filter((b) => b.dir === 'atLeast').flatMap((b) => b.seats), ...invariantLeans.filter((x) => x.dir === 'bad').map((x) => x.seat)]);
   avoid.delete(me);
@@ -325,7 +333,7 @@ function intervalViewCore(
     return (!liveLo || c[0] >= INTERVAL_SAFE_CLEAN) && (!liveHi || c[1] >= INTERVAL_SAFE_CLEAN);
   };
   const path: IntervalView['path'] = primary.high.weight >= INTERVAL_PATH ? 'high' : primary.low.weight >= INTERVAL_PATH ? 'low' : null;
-  return { anchors, splits, primary, spectrum, invariantLeans, flips, invariants, path, cleanIn, safe };
+  return { anchors, splits, primary, spectrum, invariantLeans, flips, invariants, fixed, path, cleanIn, safe };
 }
 
 /** S4：那群人每一種份量夠的紅數 j（0 ＜ j ＜ 人數）下照 P(紅 | j 壞) 由好到壞；每一種 j 的順序都一樣才回傳。 */
@@ -354,7 +362,11 @@ function spectrumOf(
 /**
  * S5 的人數限制（每條份量夠的路都成立，信心 `INTERVAL_BOUND_CONF`）：
  *   - 最多：錨點、那群人以外剩下的人（26 這一型）裡，兩人以上的組合「最多 n 壞」而且 n ≤ 人數的一半（至少一個一定可以選）。
- *   - 至少：每條路都偏紅的人照「最不可能是好人」排，前幾個人「至少 n 壞」而且 n ≥ 2、n ≥ 人數的一半（2349 至少二壞這一型）；取壞人密度最高的那一組。
+ *   - 至少：每條路都偏紅的人照「最不可能是好人」排，前幾個人「至少 n 壞」而且 n ≥ 2、n ≥ 人數的一半（2349 至少二壞這一型）；
+ *     先取每條路上都最穩的那一句，一樣穩時取壞人密度最高的（Edward 2026-12-16「不管哪個區間 2349 就是至少二壞可以三壞」：
+ *     6 梅時兩條路都穩的是「2349 至少二壞」，不是比較緊的「234 至少二壞」——149 多壞、2 不紅時 234 只有 3 一壞；
+ *     3 梅時「678 至少二壞」（378 失敗、3 是好人 → 7、8 至少一壞）每條路都一定成立，比「4678 至少二壞」緊）。
+ *   - 身分已經定了的人（`fixed`，世界的定義）不拿來湊「最多 n 壞」。
  * 都只留最大的那一組（同一型裡被包含的不重複寫）。
  */
 function boundsOf(
@@ -365,11 +377,12 @@ function boundsOf(
   ids: readonly string[],
   anchors: readonly IntervalAnchor[],
   prob: (s: Weighted, f: (w: number) => boolean) => number,
+  fixed: readonly string[] = [],
 ): IntervalBound[] {
   const out: IntervalBound[] = [];
   const maskOf = (xs: readonly string[]): number => xs.reduce((m, id) => m | post.bitOf(id), 0);
   const failed = new Set(anchors.filter((a) => a.kind === 'fail').flatMap((a) => a.team));
-  const rest = ids.filter((id) => id !== me && !P.g.members.includes(id) && !failed.has(id) && post.bitOf(id) !== 0);
+  const rest = ids.filter((id) => id !== me && !P.g.members.includes(id) && !failed.has(id) && post.bitOf(id) !== 0 && !fixed.includes(id));
   const atMost = (seats: readonly string[]): number => {
     const m = maskOf(seats);
     let n = 0;
@@ -398,11 +411,20 @@ function boundsOf(
   const minRed = ids.filter((id) => id !== me && post.bitOf(id) !== 0).map((id) => ({ id, r: Math.min(...[P.lo, P.hi].map((s) => prob(s, (w) => (w & post.bitOf(id)) !== 0))) }));
   minRed.sort((a, b) => b.r - a.r || ids.indexOf(a.id) - ids.indexOf(b.id));
   let bestAtLeast: IntervalBound | null = null;
+  let bestConf = 0;
   for (let len = 2; len <= Math.min(6, minRed.length); len++) {
     const seats = minRed.slice(0, len).map((x) => x.id);
     const n = atLeast(seats);
-    // 壞人密度最高的那一組（一樣高時取人少的：「2349 至少二壞」比「234789 至少三壞」好讀，排除的人也少）。
-    if (n >= 2 && n * 2 >= seats.length && (!bestAtLeast || n / seats.length > bestAtLeast.n / bestAtLeast.seats.length + 1e-9)) bestAtLeast = { seats, dir: 'atLeast', n };
+    if (!(n >= 2 && n * 2 >= seats.length)) continue;
+    // 每條路上都成立的程度（取最不穩的那條路）。
+    const m = maskOf(seats);
+    const conf = Math.min(...paths.map((s) => prob(s, (w) => popc(w & m) >= n)));
+    const dens = n / seats.length;
+    // 先取兩條路上都最穩的那一句（差 `INTERVAL_BOUND_TIE` 以內算一樣穩），再取壞人密度高的，再取人少的。
+    if (!bestAtLeast || conf > bestConf + INTERVAL_BOUND_TIE || (conf > bestConf - INTERVAL_BOUND_TIE && dens > bestAtLeast.n / bestAtLeast.seats.length + 1e-9)) {
+      bestAtLeast = { seats, dir: 'atLeast', n };
+      bestConf = conf;
+    }
   }
   if (bestAtLeast) out.push(bestAtLeast);
   return out;
@@ -571,7 +593,9 @@ export function intervalPlain(
     const flips = view.flips.map((x) => x.seat);
     // 翻轉的人兩條路都寫（份量重的那條路離整體近，`leans` 不一定有他）。
     const fl = view.flips.filter((x) => !iv.leans.some((l) => l.seat === x.seat)).map((x) => ({ seat: x.seat, dir: iv.side === 'low' ? x.low : x.high }));
-    const xs = [...iv.leans, ...fl].sort((a, b) => Number(flips.includes(b.seat)) - Number(flips.includes(a.seat)) || obs.allPlayerIds.indexOf(a.seat) - obs.allPlayerIds.indexOf(b.seat)).slice(0, 4);
+    const xs = [...iv.leans, ...fl].sort((a, b) => Number(flips.includes(b.seat)) - Number(flips.includes(a.seat)) || obs.allPlayerIds.indexOf(a.seat) - obs.allPlayerIds.indexOf(b.seat))
+      // 跟著區間翻的人全部寫（S3 的重點，例：0 在多好那條路偏壞、多壞那條路偏好）；其他偏向的人最多補到四個。
+      .slice(0, Math.max(4, flips.length));
     const bad = xs.filter((x) => x.dir === 'bad').map((x) => x.seat);
     const good = xs.filter((x) => x.dir === 'good').map((x) => x.seat);
     const t = [bad.length > 0 ? `${intervalSeats(obs, bad)}偏壞` : '', good.length > 0 ? `${intervalSeats(obs, good)}偏好` : ''].filter((x) => x.length > 0).join('、');
@@ -582,7 +606,8 @@ export function intervalPlain(
   const inv = view.invariants.map((b) => (b.dir === 'atMost'
     ? `${intervalSeats(obs, b.seats)}最多${CN[b.n] ?? b.n}壞${b.n < b.seats.length ? '（至少一個一定可以選）' : ''}`
     : `${intervalSeats(obs, b.seats)}至少${CN[b.n] ?? b.n}壞`));
-  const invLean = view.invariantLeans.filter((x) => !g.members.includes(x.seat));
+  // 身分已經定了的人（世界的定義，例：「3 是梅林的世界」裡 3 偏好、6 偏壞）不寫成不變量（#619）。
+  const invLean = view.invariantLeans.filter((x) => !g.members.includes(x.seat) && !view.fixed.includes(x.seat));
   const ig = invLean.filter((x) => x.dir === 'good').map((x) => x.seat);
   const ib = invLean.filter((x) => x.dir === 'bad').map((x) => x.seat);
   if (ig.length > 0) inv.push(`${intervalSeats(obs, ig)}偏好`);
@@ -597,7 +622,7 @@ export function intervalPlain(
     // S7 照實說（#618 第二位審查）：`opts.once` = 同一份讀法、每個動作只算一次時「多壞」那條路的份量。走的那條路要靠重複讀同一個動作才夠重時，
     // 不說「比較可能」，照實寫份量有一部分來自哪裡（不寫機率）。
     const once = opts.once === null || opts.once === undefined ? null : pick.side === 'high' ? opts.once : 1 - opts.once;
-    const dupTxt = '（同一次提議、同一張外白各算了好幾種讀法）';
+    const dupTxt = '（同一個公開動作被當成好幾種讀法、各算了一次）';
     const likelyTxt = once !== null && once < 0.5
       ? `${sideTxt}這條路比較重，但有一部分份量是同一個動作被讀了好幾次${dupTxt}；每個動作只算一次時，另一條路還稍微重一點`
       : once !== null && w >= INTERVAL_PATH && once < INTERVAL_PATH

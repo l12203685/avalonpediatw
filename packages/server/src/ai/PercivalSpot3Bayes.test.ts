@@ -70,15 +70,15 @@ function teamsOf(obs: PlayerObservation, ov: Partial<AgentTuning> | undefined, n
 const S3 = (): PlayerObservation => ({ ...scenario('764953', SPOT3), currentLeader: 'P5' });
 
 describe('switch: loyalFlowView bit 16 (the 2026-12-15 reads) is on by default; bit 4 (Percival reads the loyal view) stays off', () => {
-  it('default 19 = pick 1 + vote 2 + reads 16 (bit 4 off: human replay, Percival team picks worse); legacy 0; the flag parses 0–63', () => {
+  it('default 51 = pick 1 + vote 2 + reads 16 + each act once 32 (2026-12-17; bit 4 off: human replay, Percival team picks worse); legacy 0; the flag parses 0–63', () => {
     expect(LOYAL_FLOW_READS_1215).toBe(16);
-    expect(DEFAULT_AGENT_TUNING.loyalFlowView).toBe(19);
+    expect(DEFAULT_AGENT_TUNING.loyalFlowView).toBe(51);
     expect(LEGACY_AGENT_TUNING.loyalFlowView).toBe(0);
     expect(parseTuningFlag('loyalFlowView=31')).toEqual({ loyalFlowView: 31 });
     expect(parseTuningFlag('loyalFlowView=51')).toEqual({ loyalFlowView: 51 });
     expect(() => parseTuningFlag('loyalFlowView=64')).toThrow();
-    // 19 再加 64（派西的區間判斷法開著時讀「3 跟 0 打對立」，只給區間份量）。
-    expect(bayesOptionsOf(DEFAULT_AGENT_TUNING).loyalFlow?.phases).toBe(19 | 64);
+    // 51 再加 64（派西的區間判斷法開著時讀「3 跟 0 打對立」，只給區間份量）。
+    expect(bayesOptionsOf(DEFAULT_AGENT_TUNING).loyalFlow?.phases).toBe(51 | 64);
   });
   it('Percival without bit 4 (19) reads the thumb-world consistency ＋ only the「how others treat me」loyal terms; in 3’s Merlin world 2、4、9 get redder, in 6’s 2 gets redder; the loyal seats are untouched by bit 4', () => {
     expect([...PERCIVAL_SELF_TERMS].sort()).toEqual(['hostile', 'leaderOff', 'quick', 'suddenWhite', 'tailGrab', 'whiteRegion']);

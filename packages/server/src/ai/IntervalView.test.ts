@@ -86,11 +86,11 @@ describe('區間判斷法：忠臣視角（Spot 3 的 5 家當忠臣）', () => 
     expect(obs.myPlayerId).toBe('P5');
   });
 
-  it('S4：光譜不寫死，照每一種紅數下的公開行為排；1 在 149 裡最好（4、9 的先後是給 Edward 的問題，見 LOYAL_VIEW.md §15）', () => {
+  it('S4：光譜不寫死，照每一種紅數下的公開行為排；149 由好到壞 1 ＞ 4 ＞ 9（Edward 2026-12-16；LOYAL_VIEW.md §16）', () => {
     const { v } = view();
     expect(v.spectrum).not.toBeNull();
-    expect(v.spectrum![0]).toBe('P1');
-    expect(seats(v.spectrum!)).toBe('149');
+    // 派隊自己不上的隊長（4）比沒有根據、前後不一致的外白（9）合理（〈外灑相關討論〉範例一）。
+    expect(v.spectrum).toEqual(['P1', 'P4', 'P9']);
   });
 
   it('S8：忠臣當隊長照比較重的那條路、守住不變量派；白話用錨點／區間／不變量，不寫機率', () => {
@@ -103,6 +103,11 @@ describe('區間判斷法：忠臣視角（Spot 3 的 5 家當忠臣）', () => 
     const plain = loyalIntervalPlain(obs, p);
     for (const w of ['錨點', '區間', '不變量']) expect(plain).toContain(w);
     expect(plain).not.toMatch(/%|機率|\d\.\d/);
+    // Edward「149外白 如果多好(最多一壞) => 0偏壞 / 149外白 如果多壞(至少二壞) => 0偏好」：跟著區間翻的人全部寫（以前只寫前四個，0 被截掉）。
+    expect(plain).toMatch(/最多一壞（多好）時，[^；]*0家偏壞/);
+    expect(plain).toMatch(/至少二壞（多壞）時，[^。]*0家偏好/);
+    // 光譜 1 ＞ 4 ＞ 9。
+    expect(plain).toContain('1家 ＞ 4家 ＞ 9家');
     // act0 的掛勾：關著 = 同一個動作。
     const a = { type: 'team_select' as const, teamIds: ids('1234') };
     expect(loyalIntervalTeam({ ...tun, loyalInterval: 0 }, obs, a)).toBe(a);
@@ -137,6 +142,32 @@ describe('區間判斷法：忠臣視角（Spot 3 的 5 家當忠臣）', () => 
     // 1459 帶了兩條路都偏壞的 4、9（149 至少二壞那條路上一定失敗）→ 讀法反對。
     const bad = loyalIntervalVoteRead(tun, { ...base, gamePhase: 'team_vote', currentLeader: 'P6', proposedTeam: ids('1459') })!;
     expect(bad.vote).toBe(false);
+  });
+
+  it('2026-12-17 起預設開（派隊＋投票 = 3）', () => {
+    expect(tuningOf({}).loyalInterval).toBe(3);
+  });
+
+  it('投票（#619 第 4 點）：沒帶我的隊不會被讀法改成同意（不主動外白）；讀法說不清楚時白話照實寫；份量不到 `INTERVAL_PATH` 不說「比較可能」', () => {
+    const base = L3();
+    const tun = tuningOf({});
+    const others = ['P1', 'P2', 'P3', 'P4', 'P6', 'P7', 'P8', 'P9', 'P10'];
+    let offTeam = 0;
+    let nulls = 0;
+    for (let i = 0; i < others.length; i++) for (let j = i + 1; j < others.length; j++) for (let k = j + 1; k < others.length; k++) for (let l = k + 1; l < others.length; l++) {
+      const team = [others[i], others[j], others[k], others[l]];
+      const obs: PlayerObservation = { ...base, gamePhase: 'team_vote', currentLeader: 'P6', proposedTeam: team };
+      const r = loyalIntervalVoteRead(tun, obs);
+      if (!r) continue;
+      offTeam++;
+      expect(r.vote).not.toBe(true);
+      const txt = loyalIntervalVotePlain(obs, r);
+      expect(txt).not.toMatch(/%|機率|\d\.\d/);
+      expect(txt.includes('這條路比較可能')).toBe(r.weight >= 0.55);
+      if (r.vote === null) { nulls++; expect(txt).toContain('照原本的想法投'); }
+    }
+    expect(offTeam).toBeGreaterThan(50);
+    expect(nulls).toBeGreaterThan(0);
   });
 });
 
@@ -234,7 +265,9 @@ describe('區間判斷法：派西＝同一套方法＋拇指的兩個世界（S
 describe('現在的預設（percivalFlowLead=63）與練習房：Spot 2、Spot 3 的答案', () => {
   const PRACTICE = overridesForTable('avgHuman', { practice: true }) as Partial<AgentTuning>;
   for (const [name, ov] of [['default', {}], ['practice', PRACTICE]] as const) {
-    it(`${name}: Spot 2 579；Spot 3 1235；指定 3 梅 1235；指定 6 梅 5670（另一條路 1567）`, () => {
+    // 指定 6 梅：兩條路差不多可能（每個動作只算一次之後更接近），預設是「149 至少二壞」稍微重 → 5670（另一條路 1567），練習房是「149 最多一壞」稍微重 → 1567（另一條路 5670）。
+    // 兩隊都是 Edward 6 梅的合法路徑（「156 ＋ 7／8／0 選一，或 15 ＋ 7／8 選一 ＋ 0」；PERCIVAL_CALIBRATION.md）。
+    it(`${name}: Spot 2 579；Spot 3 1235；指定 3 梅 1235；指定 6 梅 ${name === 'default' ? '5670（另一條路 1567）' : '1567（另一條路 5670）'}`, () => {
       const tun = tuningOf(ov);
       expect(tun.percivalFlowLead).toBe(63);
       const S2 = { ...scenario('324059', SPOT2), currentLeader: 'P5' };
@@ -242,31 +275,48 @@ describe('現在的預設（percivalFlowLead=63）與練習房：Spot 2、Spot 3
       expect(seats(withSeededRandom('pick', () => percivalFlowPick(tun, S3()))!.team)).toBe('1235');
       expect(seats(withSeededRandom('pick', () => percivalFlowPick(tun, S3(), { params: { commit: 0 } }))!.team)).toBe('1235');
       const q = withSeededRandom('pick', () => percivalFlowPick(tun, S3(), { params: { commit: 1 } }))!;
-      expect(seats(q.team)).toBe('5670');
-      expect(q.interval?.result?.side).toBe('high');
-      expect(seats(q.interval!.result!.proposals[0]!.team)).toBe('1567');
+      const [main, alt, side] = name === 'default' ? ['5670', '1567', 'high'] : ['1567', '5670', 'low'];
+      expect(seats(q.team)).toBe(main);
+      expect(q.interval?.result?.side).toBe(side);
+      expect(q.interval!.result!.proposals.map((x) => seats(x!.team)).sort()).toEqual([alt, main].sort());
+      // 兩條路差不多可能：白話不說「比較可能」。
+      expect(percivalFlowPlain(S3(), q).plain).toContain('兩條路差不多可能');
+      // 6 梅的不變量照 Edward：「2349 至少二壞」（不是 234），也不把世界的定義（6 好、3 壞）寫成不變量。
+      const plain = percivalFlowPlain(S3(), q).plain;
+      expect(plain).toContain('2、3、4、9家至少二壞');
+      expect(plain).not.toMatch(/不變量）：[^。]*6家偏好/);
+      expect(plain).not.toMatch(/不變量）：[^。]*(2、6家|6、0家)最多/);
+      // 3 梅：不寫「3家偏好、6家偏壞」（世界的定義）。
+      const p3 = withSeededRandom('pick', () => percivalFlowPick(tun, S3(), { params: { commit: 0 } }))!;
+      expect(percivalFlowPlain(S3(), p3).plain).not.toMatch(/不變量）：[^。]*(3家偏好|6家偏壞)/);
     });
   }
 });
 
 describe('S7 份量照實說：一部分來自同一個動作被讀好幾次時，白話不說「比較可能」（#618 第二位審查）', () => {
-  it('S7once default: 指定 6 梅，149 至少二壞那條路比較重，但每個動作只算一次時另一條路略重 → 白話照實寫', () => {
-    const tun = tuningOf({});
+  it('S7once（位元 32 關，2026-12-17 以前的預設 19）: 指定 6 梅，149 至少二壞那條路比較重，但每個動作只算一次時兩條路差不多 → 白話照實寫', () => {
+    const tun = tuningOf({ loyalFlowView: 19 });
     const q = withSeededRandom('pick', () => percivalFlowPick(tun, S3(), { params: { commit: 1 } }))!;
     expect(seats(q.team)).toBe('5670');
     expect(q.interval!.once).not.toBeNull();
-    expect(q.interval!.once!).toBeLessThan(0.5);
+    // 2026-12-17 重校之後每個動作只算一次的份量剛過一半（還不到 `INTERVAL_PATH`）：不說「比較可能」，照實寫「兩條路差不多可能」。
+    expect(q.interval!.once!).toBeLessThan(0.55);
     const plain = percivalFlowPlain(S3(), q).plain;
     expect(plain).not.toContain('這條路比較可能');
     expect(plain).toContain('每個動作只算一次');
     expect(plain).not.toMatch(/%|\d\.\d/);
   });
 
-  it('S7once lfv51: 已經每個動作只算一次時不另外算、白話不提重複', () => {
-    const tun = tuningOf({ loyalFlowView: 51 });
+  it('S7once 預設（51，2026-12-17 起）: 已經每個動作只算一次時不另外算、白話不提重複；份量不到一半以上很多時不說「比較可能」', () => {
+    const tun = tuningOf({});
+    expect(tun.loyalFlowView).toBe(51);
     const q = withSeededRandom('pick', () => percivalFlowPick(tun, S3(), { params: { commit: 1 } }))!;
     expect(q.interval!.once).toBeNull();
-    expect(percivalFlowPlain(S3(), q).plain).not.toContain('只算一次');
+    const plain = percivalFlowPlain(S3(), q).plain;
+    expect(plain).not.toContain('只算一次');
+    const v = q.interval!.views[1]!;
+    const w = q.interval!.result!.side === 'low' ? v.primary!.low.weight : v.primary!.high.weight;
+    expect(plain.includes('這條路比較可能')).toBe(w >= 0.55);
   });
 });
 

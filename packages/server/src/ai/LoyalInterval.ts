@@ -15,7 +15,7 @@ import { AVALON_CONFIG } from '@avalon/shared';
 import type { AgentTuning } from './AgentTuning';
 import type { AgentAction, PlayerObservation } from './types';
 import { bayesOptionsOf, bayesWorlds } from './belief/BayesBelief';
-import { intervalPick, intervalPlain, intervalSeats, intervalSideText, intervalView, type IntervalCandidate, type IntervalPickResult, type IntervalView } from './belief/intervalView';
+import { INTERVAL_PATH, intervalPick, intervalPlain, intervalSeats, intervalSideText, intervalView, type IntervalCandidate, type IntervalPickResult, type IntervalView } from './belief/intervalView';
 import { ironTeamBreach } from './IronGate';
 import { ironViewNow } from './IronRead';
 import { provenRedBar } from './ProvenRed';
@@ -147,6 +147,8 @@ export function loyalIntervalPlain(obs: PlayerObservation, p: LoyalIntervalPick)
 export interface LoyalIntervalVoteRead {
   /** 照哪一條路（比較重的那條）。 */
   side: 'low' | 'high';
+  /** 那條路的份量（白話：到 `INTERVAL_PATH` 才說「比較可能」）。 */
+  weight: number;
   /** 提的隊在那條路上的乾淨、那條路上最好的隊的乾淨。 */
   clean: number;
   best: number;
@@ -174,11 +176,16 @@ export function loyalIntervalVoteRead(tuning: Readonly<Partial<AgentTuning>>, ob
   const safeTeams = teams.filter((t) => view.safe(t));
   const best = Math.max(0, ...(safeTeams.length > 0 ? safeTeams : teams).map((t) => view.cleanIn(t)[j]));
   const clean = view.cleanIn(team)[j];
-  const safe = view.safe(team);
-  const vote = safe && clean >= best * (1 - LOYAL_INTERVAL_VOTE_NEAR) - 1e-12
+  // 提的隊帶到確定的紅、或違反鐵邏輯：不是「守住不變量」的隊（#619 第 4 點）。
+  const bar = new Set(provenRedBar(tuning, obs));
+  const breach = team.some((id) => bar.has(id)) || ironTeamBreach(obs, team, ironViewNow(obs)).length > 0;
+  const safe = !breach && view.safe(team);
+  // 沒帶我的隊：讀法只會把同意改成反對、不會主動外白（#619 第 4 點：第 1、2 次提議在 15% 內就同意 = 主動外白，那是另一個決定）。
+  const onTeam = team.includes(obs.myPlayerId);
+  const vote = safe && onTeam && clean >= best * (1 - LOYAL_INTERVAL_VOTE_NEAR) - 1e-12
     ? true
     : !safe && clean < best * LOYAL_INTERVAL_VOTE_FAR - 1e-12 ? false : null;
-  return { side, clean, best, safe, vote, view };
+  return { side, weight: j === 0 ? view.primary.low.weight : view.primary.high.weight, clean, best, safe, vote, view };
 }
 
 /** act0 的掛勾（投票）：讀法說得清楚而且和原本的票不同時換票。 */
@@ -204,7 +211,10 @@ export function loyalIntervalVotePlain(obs: PlayerObservation, r: LoyalIntervalV
   if (!P) return '';
   const path = intervalSideText(obs, P.group, r.side);
   const team = intervalSeats(obs, obs.proposedTeam ?? []);
+  // 份量到 `INTERVAL_PATH` 才說「比較可能」（每個動作只算一次的份量，`loyalFlowView` 位元 32）；不到就照實說兩條路差不多。
+  const which = r.weight >= INTERVAL_PATH ? `${path}這條路比較可能` : `兩條路差不多可能，${path}這條路稍微重一點`;
+  if (r.vote === null) return `忠臣照區間判斷投票：${which}；${team}在這條路上說不上明顯好或明顯壞，照原本的想法投`;
   return r.vote
-    ? `忠臣照區間判斷投票：${path}這條路比較可能；${team}守住不變量，在這條路上和我自己會派的隊差不多，所以同意`
-    : `忠臣照區間判斷投票：${path}這條路比較可能；${team}破了不管走哪條路都成立的不變量，在這條路上也明顯比較髒，所以反對`;
+    ? `忠臣照區間判斷投票：${which}；${team}守住不變量，在這條路上和我自己會派的隊差不多，所以同意`
+    : `忠臣照區間判斷投票：${which}；${team}破了不管走哪條路都成立的不變量，在這條路上也明顯比較髒，所以反對`;
 }

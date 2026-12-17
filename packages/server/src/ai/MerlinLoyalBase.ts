@@ -33,6 +33,9 @@
  *      但 L 裡有乾淨的隊時也帶拇指，比 11/20「盡可能避開」多走一步，所以只當選項。自我對打：7 梅林被刺 +1.61（不顯著）、23 −4.35（`PERCIVAL_CALIBRATION.md`）。
  *   第 83 回合門檻內的派拇指（站長 11/26）接在後面照舊（位元 8 時不走）。
  *   位元 8（真人桌）：完全不帶看得到的紅——第 0 步、3a、第 83 回合都不走（第 80 回合 `merlinLoyalFree80` 在真人局量過：對真人刺客帶拇指是扣分）。
+ *   位元 32（2026-12-17，預設開）：忠臣流程的隊本身乾淨（沒有看得到的紅、擋下的人、自己的莫德雷德嫌疑人）→ 每一次提議都照派它，不再用 C7、C4 換成別的乾淨隊。
+ *      Edward「不是"跟忠臣一樣帶一個姆指" 而是 跟忠臣派的一樣」：梅林派的隊＝坐在這個位置的忠臣會派的隊；能力只在忠臣的隊帶到看得到的紅、而且提議會出任務時用（11/25）。
+ *      機器人桌 55 = 1 ＋ 2 ＋ 4 ＋ 16 ＋ 32；真人桌 45 = 1 ＋ 4 ＋ 8 ＋ 32（真人桌第 1、2 局照會出任務挑，位元 8 不帶看得到的紅）。
  *   C7 那句白話（「每一種讀法下都還可能是乾淨的」）只在公開讀法至少兩種、這隊在每一種讀法下乾淨的機率都大於 0、而且是 L 裡最高時才說。
  */
 import { AVALON_CONFIG } from '@avalon/shared';
@@ -61,13 +64,20 @@ export const MERLIN_BASE_NO_THUMB = 8;
  * 不先用自己的資訊換成乾淨的隊（「適時」開能力：這一隊不出任務，換掉它只會讓梅林的隊比忠臣的隊乾淨）。要位元 2、4；位元 8 不走。
  */
 export const MERLIN_BASE_DOOMED_LOYAL = 16;
+/**
+ * 位元 32（2026-12-17 Edward「不是"跟忠臣一樣帶一個姆指" 而是 跟忠臣派的一樣 但是忠臣不派到姆指的機會跟思維要更高 這樣自然就會被刺率下降 但三藍局不會變少了」）：
+ * 每一次提議，忠臣流程在梅林位置實際會派的那隊在 L 裡、不帶看得到的紅、不帶他擋下的人、過他自己的關卡、也不帶他自己的莫德雷德嫌疑人 → 照派它，
+ * 不再用公開容錯（C7）、公開支持（C4）換成別的乾淨隊：坐在這個位置的忠臣不會那樣換。忠臣的隊帶看得到的紅時，會出任務的提議照舊用能力（11/25，第 2、3b 步），
+ * 注定被否決的提議照位元 16；紅方兩勝照 3c。
+ */
+export const MERLIN_BASE_FOLLOW_LOYAL = 32;
 /** 莫德雷德一層：自己後驗 P(紅) 至少這樣的看不到的人 = 嫌疑人。 */
 export const MERLIN_BASE_SUSPECT = 0.3;
 /** `reasoningTrace.summary` 的標籤（`explainPlain` 的 TEAM_STEPS 照它翻白話；`explain.ts` 照它接白話）。 */
 export const MERLIN_BASE_TRACE = 'merlin: loyal-view foundation, own info chooses inside it (2026-12-16)';
 
 /** 診斷計數（不影響決策）。 */
-export const merlinLoyalBaseStats = { applies: 0, flow: 0, loyal: 0, clean: 0, doomedThumb: 0, ability: 0, critical: 0, none: 0, suspectTier: 0, lSize: 0, doomedLoyal: 0 };
+export const merlinLoyalBaseStats = { applies: 0, flow: 0, loyal: 0, clean: 0, doomedThumb: 0, ability: 0, critical: 0, none: 0, suspectTier: 0, lSize: 0, doomedLoyal: 0, followLoyal: 0 };
 
 export type MerlinBaseMode = 'flow' | 'loyal' | 'clean' | 'doomedThumb' | 'ability' | 'critical';
 
@@ -257,6 +267,11 @@ export function merlinLoyalBasePick(tuning: Readonly<Partial<AgentTuning>>, obs:
     // a. 莫德雷德一層：不帶自己的嫌疑人的隊優先。
     const share = bayesRedShare(obs, bayesOptionsOf(tuning));
     const suspects = new Set(ids.filter((id) => id !== me && !seen.has(id) && (share.get(id) ?? 0) >= MERLIN_BASE_SUSPECT));
+    // 位元 32：忠臣的隊本身就乾淨（沒有看得到的紅、擋下的人、自己的嫌疑人）→ 照派，不再照 C7／C4 換成別的乾淨隊（梅林派的隊＝坐在這個位置的忠臣會派的隊）。
+    if ((bits & MERLIN_BASE_FOLLOW_LOYAL) !== 0 && lpCand && Lclean.some((c) => c.key === lpCand.key) && !lpCand.team.some((id) => suspects.has(id))) {
+      merlinLoyalBaseStats.followLoyal++;
+      return done(lpCand, 'loyal', true, L);
+    }
     const free = suspects.size > 0 ? Lclean.filter((c) => !c.team.some((id) => suspects.has(id))) : Lclean;
     const tier = free.length > 0 ? free : Lclean;
     if (tier !== Lclean && tier.length < Lclean.length) merlinLoyalBaseStats.suspectTier++;

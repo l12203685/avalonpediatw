@@ -5,10 +5,12 @@ import { buildScenario, observationOf } from '../scenarios/scenarioSuite';
 import type { ScenarioFixture } from '../scenarios/scenarioSuite';
 import type { PlayerObservation } from '../types';
 import { bayesOptionsOf, bayesWorlds, ownViewMaxRound } from './BayesBelief';
+import { intervalView } from './intervalView';
 import {
-  loyalFlowItems, loyalFlowLogs, loyalFlowOwnViewApplies, loyalFlowSeatApplies, loyalFlowViewApplies, loyalTableWeight,
-  LOYAL_FLOW_DONE_ROUND_DECAY, LOYAL_FLOW_LOGIC, LOYAL_FLOW_TABLE_PRIOR, LOYAL_FLOW_TERMS, LOYAL_FLOW_VIEW,
+  loyalFlowActPeaks, loyalFlowItems, loyalFlowLogs, loyalFlowOwnViewApplies, loyalFlowSeatApplies, loyalFlowStrengthsOf, loyalFlowViewApplies, loyalTableWeight,
+  LOYAL_FLOW_DONE_ROUND_DECAY, LOYAL_FLOW_LOGIC, LOYAL_FLOW_TABLE_PRIOR, LOYAL_FLOW_TERMS, LOYAL_FLOW_VIEW, LOYAL_FLOW_VIEW_ONCE,
 } from './loyalFlowView';
+import { proposalReads50 } from '../Round50';
 
 /**
  * 忠臣視角的資訊流（`loyalFlowView`，Edward 2026-12-11；`docs/ai/LOYAL_VIEW.md`）。
@@ -40,9 +42,10 @@ const rankOf = (m: Map<string, number>, c: string): number => [...m.values()].fi
 const terms = (obs: PlayerObservation): string[] => loyalFlowItems(obs, 2).map((x) => `${x.term}:${x.a}${x.b ? `/${x.b}` : ''}`);
 
 describe('loyalFlowView：開關與範圍', () => {
-  it('default on for loyal seats (19 = pick, vote, the 2026-12-15 reads bit 16; Percival bit 4 off; bit 32 = each act once is an option); legacy off; parse range 0–63 (32 = count each act once)', () => {
+  it('default on for loyal seats (51 = pick, vote, the 2026-12-15 reads bit 16, each act counted once bit 32; Percival bit 4 off); legacy off; parse range 0–63', () => {
     // 2026-12-15（Edward Spot 3 裁定、#591）：位元 16（新讀法）預設開；以前是 3。位元 4（派西也讀忠臣視角）仍關：真人重播派西的派隊變差（PERCIVAL_CALIBRATION.md 第四輪）。
-    expect(DEFAULT_AGENT_TUNING.loyalFlowView).toBe(19);
+    // 2026-12-17（Edward「忠臣的區間判斷法 打開 並且同時修正」）：位元 32（一個動作只算一次）預設開 → 51。
+    expect(DEFAULT_AGENT_TUNING.loyalFlowView).toBe(51);
     expect(LEGACY_AGENT_TUNING.loyalFlowView).toBe(0);
     // 裸旗標 = 預設值。
     expect(parseTuningFlag('loyalFlowView')).toEqual({ loyalFlowView: DEFAULT_AGENT_TUNING.loyalFlowView });
@@ -79,9 +82,18 @@ describe('loyalFlowView：開關與範圍', () => {
     expect(loyalFlowViewApplies({ phases: 7, maxRound: 2 }, { ...o, publicLoyalView: true })).toBe(false);
     expect(loyalFlowViewApplies({ phases: 7, maxRound: 2 }, { ...o, allPlayerIds: o.allPlayerIds.slice(0, 8) })).toBe(false);
   });
-  it('every term has a logic strength; current strengths = Edward\'s logic values (no fitting)', () => {
+  it('every term has a logic strength; without bit 32 = Edward\'s logic values; with bit 32 only copy, recipVictim, whiteRecip, suddenWhite are re-set (docs/ai/LOYAL_VIEW.md §16)', () => {
     for (const t of LOYAL_FLOW_TERMS) expect(Number.isFinite(LOYAL_FLOW_LOGIC[t])).toBe(true);
     expect(LOYAL_FLOW_VIEW).toEqual(LOYAL_FLOW_LOGIC);
+    expect(loyalFlowStrengthsOf(19)).toBe(LOYAL_FLOW_VIEW);
+    expect(loyalFlowStrengthsOf(51)).toBe(LOYAL_FLOW_VIEW_ONCE);
+    const moved = LOYAL_FLOW_TERMS.filter((t) => LOYAL_FLOW_VIEW_ONCE[t] !== LOYAL_FLOW_LOGIC[t]);
+    expect(moved.sort()).toEqual(['copy', 'recipVictim', 'suddenWhite', 'whiteRecip']);
+    // copy、recipVictim = recip：只改形狀，不改「3 不認 1、抄 9」這一次提議的份量。
+    expect(LOYAL_FLOW_VIEW_ONCE.copy).toBe(LOYAL_FLOW_VIEW_ONCE.recip);
+    expect(LOYAL_FLOW_VIEW_ONCE.recipVictim).toBe(LOYAL_FLOW_VIEW_ONCE.recip);
+    // 自己前後不一致的外白比隊長派一隊自己不上重（光譜 1 ＞ 4 ＞ 9）。
+    expect(LOYAL_FLOW_VIEW_ONCE.whiteRecip).toBeGreaterThan(LOYAL_FLOW_VIEW_ONCE.leaderOff);
   });
 });
 
@@ -162,9 +174,12 @@ describe('loyalFlowView：Edward 的忠臣排序（預設選項）', () => {
     expect(rankOf(m, '2')).toBeGreaterThanOrEqual(4);
     expect(rankOf(m, '2')).toBeLessThanOrEqual(8);
   });
-  it('Spot 3：4 最壞；9 高過 1；{1,9} 高過 0；3／7／8 至少一個前 5；2、6 最後三名', () => {
+  it('Spot 3：4、9 最壞的兩個（2026-12-16 光譜 1 ＞ 4 ＞ 9：9 比 4 壞）；9 高過 1；{1,9} 高過 0；3／7／8 至少一個前 5；2、6 最後三名', () => {
     const m = pRed(S3(), LFV);
-    expect(rankOf(m, '4')).toBe(1);
+    // 2026-12-11 Edward「4 最壞、9 其次」；2026-12-16 Edward「149裡面要排陣營光譜的話 1>4>9」——後一句比較新，照它：4、9 是最壞的兩個、9 比 4 壞
+    //（兩句不一致的地方記在 LOYAL_VIEW.md §16，給 Edward 確認）。
+    expect(Math.max(rankOf(m, '4'), rankOf(m, '9'))).toBe(2);
+    expect(m.get(P('9'))!).toBeGreaterThan(m.get(P('4'))!);
     expect(m.get(P('9'))!).toBeGreaterThan(m.get(P('1'))!);
     expect(m.get(P('1'))!).toBeGreaterThan(m.get(P('0'))!);
     expect([...'378'].some((c) => rankOf(m, c) <= 5)).toBe(true);
@@ -546,3 +561,71 @@ describe('loyalFlowView：第八輪（只帶回下一任隊長不算延伸）', 
     for (const [c, v] of Object.entries(rec)) expect(m.get(P(c))!).toBeCloseTo(v, 4);
   });
 });
+
+/**
+ * 2026-12-17 Edward「忠臣的區間判斷法 打開 並且同時修正」：一個公開動作只讀一次（位元 32）。
+ * 修正前（位元 32 關）：4 的 1-4 提議（Spot 3）被 rat、recip、copy、leaderOff、quick、contraPick 等加起來讀了兩個多 nats，9 的一張外白被 hostile、whiteRecip、
+ * pushedFail、suddenWhite、tailGrab、whiteRegion 加起來讀了將近兩 nats；`rat` 又是第 50 回合已經在原本後驗裡讀過的隊長合理度。
+ */
+describe('loyalFlowView：一個動作只算一次（位元 32，2026-12-17）', () => {
+  const peaks = (obs: PlayerObservation, lfv: number): Map<string, number> => {
+    const p = bayesWorlds(obs, bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 0 }));
+    const once = (lfv & 32) !== 0;
+    const st = loyalFlowStrengthsOf(lfv);
+    const d = once ? undefined : proposalReads50(obs).map((r) => (r ? r.d : null));
+    return loyalFlowActPeaks(loyalFlowItems(obs, 2, d, st, { reads1215: true }), p.worlds, p.bitOf, st, { dedupe: once });
+  };
+  it('每一個動作最多就是它最強那一種讀法的份量（修正前 4 的 1-4 提議、9 的外白都被讀成好幾倍）', () => {
+    const obs = S3();
+    const before = peaks(obs, 19);
+    const after = peaks(obs, 51);
+    expect(before.get('1-4:P4')!).toBeGreaterThan(2);
+    expect(before.get('1-4:P9')!).toBeGreaterThan(1.5);
+    const st = LOYAL_FLOW_VIEW_ONCE;
+    for (const [act, v] of after) {
+      // 這個動作每一種讀法單獨的份量（同一種讀法的幾項先加起來）。
+      const items = loyalFlowItems(obs, 2, undefined, st, { reads1215: true }).filter((x) => x.act === act && x.term !== 'pushedFail');
+      const p = bayesWorlds(obs, bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 0 }));
+      const readings = new Map<string, typeof items>();
+      items.forEach((x, i) => { const k = x.reading ?? `#${i}`; readings.set(k, [...(readings.get(k) ?? []), x]); });
+      let strongest = 0;
+      for (const r of readings.values()) {
+        const lp = loyalFlowLogs(r, p.worlds, p.bitOf, st) ?? [];
+        strongest = Math.max(strongest, ...lp.map((x) => Math.abs(x)));
+      }
+      expect(v).toBeLessThanOrEqual(2 * strongest + 1e-9);
+    }
+    expect(after.get('1-4:P4')!).toBeLessThan(1);
+    expect(after.get('1-4:P9')!).toBeLessThan(1);
+  });
+  it('rat（第 50 回合已經讀過的隊長合理度）不再讀第二次；pushedFail（外白 × 任務結果）不讀', () => {
+    const o = S3();
+    const base = bayesWorlds(o, { ...bayesOptionsOf(DEFAULT_AGENT_TUNING), loyalFlow: { phases: 51 | 64, maxRound: 2, strengths: LOYAL_FLOW_VIEW_ONCE } });
+    const withRat = bayesWorlds(o, { ...bayesOptionsOf(DEFAULT_AGENT_TUNING), loyalFlow: { phases: 51 | 64, maxRound: 2, strengths: { ...LOYAL_FLOW_VIEW_ONCE, rat: 5 } } });
+    // rat 的強度怎麼改都一樣：位元 32 開著時不讀。
+    expect(withRat.wts.map((x) => x.toFixed(9))).toEqual(base.wts.map((x) => x.toFixed(9)));
+    const noPush = bayesWorlds(o, { ...bayesOptionsOf(DEFAULT_AGENT_TUNING), loyalFlow: { phases: 51 | 64, maxRound: 2, strengths: { ...LOYAL_FLOW_VIEW_ONCE, pushedFail: 9 } } });
+    expect(noPush.wts.map((x) => x.toFixed(9))).toEqual(base.wts.map((x) => x.toFixed(9)));
+  });
+  it('只算一次但保留讀法的形狀：Spot 2 的 9 被 3、4 連坐（每個世界只取最強那種讀法的舊做法會把 9 丟掉）', () => {
+    const o = S2();
+    const p = bayesWorlds(o, bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 0 }));
+    const st = LOYAL_FLOW_VIEW_ONCE;
+    const items = loyalFlowItems(o, 2, undefined, st, { reads1215: true }).filter((x) => x.act === '1-3:P3');
+    const lp = loyalFlowLogs(items, p.worlds, p.bitOf, st, { dedupe: true })!;
+    const b3 = p.bitOf(P('3'));
+    const b9 = p.bitOf(P('9'));
+    const at = (f: (w: number) => boolean): number => Math.max(...p.worlds.map((w, i) => (f(w) ? lp[i] : -Infinity)));
+    // 3 和 9 都紅的世界比只有 3 紅的世界重（連坐），但整個動作不超過最強那一種讀法（recip）。
+    expect(at((w) => (w & b3) !== 0 && (w & b9) !== 0)).toBeGreaterThan(at((w) => (w & b3) !== 0 && (w & b9) === 0) + 0.05);
+    const recip = items.find((x) => x.term === 'recip')!;
+    expect(Math.max(...lp)).toBeLessThanOrEqual(st.recip * recip.w + 1e-9);
+  });
+  it('光譜（區間判斷法 S4）：Spot 3 的 149 由好到壞是 1 ＞ 4 ＞ 9（Edward 2026-12-16），不寫死', () => {
+    const obs = S3();
+    const post = bayesWorlds(obs, bayesOptionsOf(DEFAULT_AGENT_TUNING));
+    const v = intervalView(post, obs, { teams: [], need: 1 });
+    expect(v.spectrum?.map((id) => (id === 'P10' ? '0' : id.slice(1))).join('')).toBe('149');
+  });
+});
+
