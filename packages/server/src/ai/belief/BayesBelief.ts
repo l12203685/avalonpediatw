@@ -1076,6 +1076,20 @@ export function baseActSpans(obs: PlayerObservation, opts: Readonly<BayesOptions
   return out;
 }
 
+/**
+ * 一個動作在每個世界那一份，給跨層只算一次用：權重已經是 0 的世界（不可能的世界）當 0——那裡的 log 0 夾到 ±30 會把這個動作的份量撐大，
+ * 跨層就縮不到（Gemini 審查第 6 輪）；NaN（−∞ − −∞）當 0；其他夾到 ±`BASE_ACT_CLAMP`。
+ */
+export function baseActLive(values: readonly number[], wts: readonly number[]): number[] {
+  return values.map((x, j) => (!(wts[j] > 0) || Number.isNaN(x) ? 0 : Math.max(-BASE_ACT_CLAMP, Math.min(BASE_ACT_CLAMP, x))));
+}
+
+/** 測試用：原本的後驗每一個動作在每個世界那一份（沒有夾）。 */
+export function baseActValues(obs: PlayerObservation, opts: Readonly<BayesOptions>): Map<string, number[]> {
+  const ac = baseActReads(obs, opts);
+  return new Map([...ac.acts].map(([k, a]) => [k, [...a]] as const));
+}
+
 /** 一個動作那一份每個世界最多 ±這麼多 nats（排除不可能的世界時的 log 0）。 */
 const BASE_ACT_CLAMP = 30;
 
@@ -1093,10 +1107,7 @@ function baseActLogs(obs: PlayerObservation, base: Posterior, opts: Readonly<Bay
     }
     const a = ac.acts.get(act);
     if (!a) return null;
-    return base.worlds.map((w) => {
-      const i = idx!.get(w);
-      return i === undefined ? 0 : Math.max(-BASE_ACT_CLAMP, Math.min(BASE_ACT_CLAMP, a[i]));
-    });
+    return baseActLive(base.worlds.map((w) => { const i = idx!.get(w); return i === undefined ? 0 : a[i]; }), base.wts);
   };
   return (act) => {
     if (!cache.has(act)) {
@@ -1388,7 +1399,8 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
   const rr92Bits = rr92Delta ? ids.map((id) => bit(id)) : [];
   // 跨層只算一次（`actCollect`）：動作 = 「第幾局-第幾次:座位」（隊長 = 那一次提議、其他人 = 他那一票）。整條式子最後乘 rPow，這裡也乘。
   const addAct = (act: string, wi: number, x: number): void => {
-    if (!ac || x === 0) return;
+    // 不可能的世界（log 0）：−∞ − (−∞) 是 NaN，不記（那個世界的權重本來就是 0；`baseActLogs` 也不讀它）。
+    if (!ac || x === 0 || Number.isNaN(x)) return;
     let a = ac.acts.get(act);
     if (!a) { a = new Float64Array(worlds.length); ac.acts.set(act, a); }
     a[wi] += rPow !== 1 ? rPow * x : x;
@@ -1398,9 +1410,10 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
   const mixSkips = ac && mixPre ? mixPre.late.flatMap((x) => [
     { act: `${tagOf(x.v)}:${x.v.leader}`, v: x.v, id: x.v.leader },
     ...Object.keys(x.votes).filter((id) => id !== me && id !== x.v.leader && x.votes[id] === true && !x.v.team.includes(id)).map((id) => ({ act: `${tagOf(x.v)}:${id}`, v: x.v, id })),
-  ]).filter((k) => k.id !== me) : [];
+  ]).concat(mixPre.early.filter((e) => !mixPre.late.some((x) => x.v === e.v)).map((e) => ({ act: `${tagOf(e.v)}:${e.v.leader}`, v: e.v, id: e.v.leader })))
+    .filter((k) => k.id !== me) : [];
   const mixLoo: MixLoo | null = mixSkips.length > 0
-    ? { skips: mixSkips, out: new Float64Array(mixSkips.length), alt: new Float64Array(mixSkips.length), ix: new Int32Array(mixSkips.length) }
+    ? { skips: mixSkips, out: new Float64Array(mixSkips.length), alt: new Float64Array(mixSkips.length), ix: new Int32Array(mixSkips.length), early: new Float64Array(mixSkips.length) }
     : null;
   const logW = worlds.map((w, wi) => {
     const red = (id: string): boolean => (w & bit(id)) !== 0;
@@ -1503,11 +1516,10 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
         if (p.retro91 && !x.on && (w & x.b) !== 0) { const r = rw91 * (x.yes ? -RETRO_A : RETRO_R); if (tempered) lv += r; else lp += r; }
         if (nh95 > 0 && x.on && !x.yes && x.b !== p.leaderBit && (!nh95r3 || p.r3)) { const r = nh95 * voteLogIx(campIx(x.b), true, hasRed, p.r3, false, p.keyRound); if (tempered) lv += r; else lp += r; }
       }
+      // 最後一票那一份要在 copyW 縮之前記（縮之後 lp − s1 會把整筆紀錄的折扣算到最後一票上；Gemini 審查第 6 輪）。
+      if (recD && vAct) recD.push([vAct, lp - s1, lpp - s2, lv - s3]);
       if (p.copyW !== 1) { lp = lp0 + p.copyW * (lp - lp0); lpp = lpp0 + p.copyW * (lpp - lpp0); lv = lv0 + p.copyW * (lv - lv0); }
-      if (recD) {
-        if (vAct) recD.push([vAct, lp - s1, lpp - s2, lv - s3]);
-        for (const [a, d1, d2, d3] of recD) addAct(a, wi, p.copyW * (d1 + (tempered ? temperP * d2 + temperV * d3 : 0)));
-      }
+      if (recD) for (const [a, d1, d2, d3] of recD) addAct(a, wi, p.copyW * (d1 + (tempered ? temperP * d2 + temperV * d3 : 0)));
     }
     for (const t of nr98Terms) lp += nr98 * Math.log(t.cell[(w & t.xb) !== 0 ? 1 : 0][(w & t.dm) !== 0 ? 1 : 0]);
     const obCand = mr56 && quests.length > 0 ? w & oberonPool : 0;
@@ -2085,8 +2097,7 @@ function merlinMixtureLog(pre: MixPre, w: number, loo?: MixLoo): number {
     }
     for (const d of reds) {
       let lr = 0;
-      let earlyAt = -1;
-      let earlyLr = 0;
+      if (K > 0) loo!.early.fill(0, 0, K);
       // Zone-cutting Merlin's R1–R2 non-forced proposals vs the generic blue proposal.
       for (const e of pre.early) {
         const v = e.v;
@@ -2097,7 +2108,7 @@ function merlinMixtureLog(pre: MixPre, w: number, loo?: MixLoo): number {
         const generic = proposalProb('good', v.round, k) / n;
         const zt = zoneLog(ids, m.id, v.team, new Set(reds.filter((r) => r.id !== d.id).map((r) => r.id)), e.prior) - Math.log(generic);
         lr += zt;
-        if (K > 0) for (let k = 0; k < K; k++) if (loo!.skips[k].v === v && loo!.skips[k].id === m.id) { earlyAt = k; earlyLr += zt; }
+        if (K > 0) for (let k = 0; k < K; k++) if (loo!.skips[k].v === v && loo!.skips[k].id === m.id) loo!.early[k] += zt;
       }
       for (let i = 0; i < nl; i++) {
         const f = flags[i];
@@ -2110,7 +2121,7 @@ function merlinMixtureLog(pre: MixPre, w: number, loo?: MixLoo): number {
       sum += ex;
       for (let k = 0; k < K; k++) {
         const i = looIx![k];
-        let dl = k === earlyAt ? earlyLr : 0;
+        let dl = loo!.early[k];
         if (i < 0 || loo!.skips[k].id !== m.id || flags[i] === 0) { alt![k] += dl === 0 ? ex : Math.exp(lr - dl); continue; }
         const f = flags[i];
         const s = (w & late[i].teamMask & ~d.b) !== 0 ? 1 : 0;
@@ -2131,6 +2142,8 @@ interface MixLoo {
   out: Float64Array;
   alt: Float64Array;
   ix: Int32Array;
+  /** 這一個 (梅林候選, 莫德雷德) 裡第 k 個動作在第 1、2 局切區的項（`zoneMerlin`）。 */
+  early: Float64Array;
 }
 
 /**

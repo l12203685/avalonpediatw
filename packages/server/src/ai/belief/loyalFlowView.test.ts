@@ -4,7 +4,7 @@ import { overridesForTable } from '../humanProfile';
 import { buildScenario, observationOf } from '../scenarios/scenarioSuite';
 import type { ScenarioFixture } from '../scenarios/scenarioSuite';
 import type { PlayerObservation } from '../types';
-import { baseActSpans, baseActStats, bayesOptionsOf, bayesWorlds, ownViewMaxRound } from './BayesBelief';
+import { baseActLive, baseActSpans, baseActStats, baseActValues, bayesOptionsOf, bayesWorlds, ownViewMaxRound } from './BayesBelief';
 import { intervalView } from './intervalView';
 import {
   loyalFlowActPeaks, loyalFlowItems, loyalFlowLogs, loyalFlowOwnViewApplies, loyalFlowSeatApplies, loyalFlowStrengthsOf, loyalFlowViewApplies, loyalTableWeight,
@@ -614,6 +614,50 @@ describe('跨層只算一次：真的紀錄上原本的後驗那一份有接上�
     baseActStats.misses = 0;
     bayesWorlds(S3(), bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 19 }));
     expect(baseActStats.hits + baseActStats.misses).toBe(0);
+  });
+});
+
+describe('跨層只算一次：抄成功隊的提議（copyDiscount55）每一份照那筆紀錄的折扣（Gemini 審查第 6 輪）', () => {
+  // 第 1 局 126 成功（全成功）；第 2 局 1267 抄它、被否決。copyDiscount55 = 0.75 → 這一筆紀錄讀 0.25 倍：隊長、每一票（包括最後一票）那一份都正好 0.25 倍。
+  const obs = (): PlayerObservation => obsOf('764983', ['126 0349+', 'ooo', '1267', '2489', '3489']);
+  const base: Partial<AgentTuning> = { ...overridesForTable('avgHuman', { practice: true }), loyalMerlinRead: 0 };
+  it('抄的那一筆紀錄：每一個動作那一份 = 0.25 × 不打折的那一份', () => {
+    const o = obs();
+    const full = baseActValues(o, bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, ...base, copyDiscount55: 0 }));
+    const cut = baseActValues(o, bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, ...base, copyDiscount55: 0.75 }));
+    const acts = [...full.keys()].filter((k) => k.startsWith('2-1:'));
+    expect(acts.length).toBeGreaterThan(5);
+    let moved = 0;
+    for (const k of acts) {
+      const a = full.get(k)!;
+      const b = cut.get(k) ?? a.map(() => 0);
+      a.forEach((x, i) => {
+        if (!Number.isFinite(x)) return;
+        if (Math.abs(x) > 1e-9) moved++;
+        expect({ k, i, v: Number(b[i].toFixed(6)) }).toEqual({ k, i, v: Number((0.25 * x).toFixed(6)) });
+      });
+    }
+    expect(moved).toBeGreaterThan(0);
+    // 沒抄的紀錄不變。
+    for (const k of [...full.keys()].filter((x) => x.startsWith('2-2:'))) {
+      const a = full.get(k)!;
+      const b = cut.get(k)!;
+      a.forEach((x, i) => { if (Number.isFinite(x)) expect(b[i]).toBeCloseTo(x, 6); });
+    }
+  });
+  it('不可能的世界（權重 0）不算進份量：那裡的 −∞ 不會把這個動作撐到 ±30、跨層只算一次照樣縮得到', () => {
+    expect(baseActLive([0.4, -0.2, -Infinity, NaN, 50], [0.3, 0.3, 0, 0.2, 0.2])).toEqual([0.4, -0.2, 0, 0, 30]);
+    // 接到 loyalFlowLogs：X 藍、X 紅、第三個世界（X、Y 都紅）權重 0、原本那一份是 −∞。原本那一份（X 紅那邊重 1）已經比這一層的 pushedFail 重
+    // → 這一層不再加。修正前那個世界夾到 −30，原本那一份的份量變 31，跨層就不縮，這一層照樣加滿。
+    const item: LoyalFlowItem = { term: 'pushedFail', a: 'X', mode: 'red', w: 1, why: '2-1 X 衝失敗的隊', act: '2-1:X' };
+    const b = baseActLive([0, 1, -Infinity], [0.5, 0.5, 0]);
+    const lp = loyalFlowLogs([item], [0, 1, 3], (id) => (id === 'X' ? 1 : id === 'Y' ? 2 : 0), LOYAL_FLOW_VIEW_ONCE, { dedupe: true, baseOf: () => b }) ?? [0, 0, 0];
+    expect(lp[1] - lp[0]).toBeCloseTo(0, 9);
+  });
+  it('不可能的世界不記 NaN', () => {
+    for (const mk of [S2, S3, Q1, obs]) {
+      for (const [, a] of baseActValues(mk(), bayesOptionsOf(DEFAULT_AGENT_TUNING))) expect(a.some((x) => Number.isNaN(x))).toBe(false);
+    }
   });
 });
 
