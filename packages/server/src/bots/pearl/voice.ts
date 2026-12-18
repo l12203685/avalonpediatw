@@ -146,6 +146,7 @@ export class PearlVoice {
   private cfg: { value: VoiceConfig | null; at: number } | null = null;
   private tabReady: Promise<void> | null = null;
   private chain: Promise<unknown> = Promise.resolve();
+  private lastSttQuota = false;
   private readonly stats: PearlVoiceStats;
 
   constructor(
@@ -241,6 +242,7 @@ export class PearlVoice {
 
   /** 逐字稿；沒設金鑰或失敗 → null（失敗會記代碼）。 */
   async transcribe(audio: Buffer): Promise<string | null> {
+    this.lastSttQuota = false;
     const key = this.opts.geminiKey;
     if (!key) return null;
     const model = this.opts.model || PEARL_DEFAULT_STT_MODEL;
@@ -263,6 +265,8 @@ export class PearlVoice {
         if (r.status === 400 && mime === 'audio/mp4') continue;
         if (!r.ok) {
           this.stats.lastError = `stt-http-${r.status}`;
+          // 402：預付額度用完；429：超過免費額度。都是帳號那邊的事，回覆時說「暫停」而不是「失敗」。
+          this.lastSttQuota = r.status === 402 || r.status === 429;
           return null;
         }
         const text = geminiText(await r.json().catch(() => null));
@@ -382,7 +386,13 @@ export class PearlVoice {
 
     const lines: string[] = [];
     if (transcript === null) {
-      lines.push(this.opts.geminiKey ? '語音轉文字失敗。' : '語音轉文字還沒設定。');
+      lines.push(
+        !this.opts.geminiKey
+          ? '語音轉文字還沒設定。'
+          : this.lastSttQuota
+            ? '語音轉文字暫停（Gemini 額度用完）。'
+            : '語音轉文字失敗。',
+      );
       if (audioUrl !== null) lines.push('原音已存進 Drive。');
     } else if (!transcript) {
       lines.push('沒聽到內容。');

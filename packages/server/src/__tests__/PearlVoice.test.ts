@@ -218,6 +218,16 @@ describe('PearlVoice', () => {
     expect(v.snapshot().transcribed).toBe(1);
   });
 
+  it('says transcription is paused when the Gemini quota is used up, and still saves the audio', async () => {
+    for (const status of [402, 429]) {
+      const { line, replies } = makeLine();
+      const v = new PearlVoice({ sheets: new FakeSheets(), line, life: null, geminiKey: 'k', fetchImpl: fakeFetch({ sttStatus: [status] }).impl });
+      await v.handle({ userId: OWNER, messageId: 'm1', replyToken: 'r', at: AT });
+      expect(replies[0].text).toBe('語音轉文字暫停（Gemini 額度用完）。\n原音已存進 Drive。');
+      expect(v.snapshot()).toMatchObject({ sttFailures: 1, saved: 1, lastError: `stt-http-${status}` });
+    }
+  });
+
   it('still saves the audio when no Gemini key is set', async () => {
     const sheets = new FakeSheets();
     const { impl, calls } = fakeFetch();
