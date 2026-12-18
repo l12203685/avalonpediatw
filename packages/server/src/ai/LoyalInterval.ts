@@ -19,6 +19,7 @@ import { INTERVAL_PATH, INTERVAL_SAFE_CLEAN, intervalPick, intervalPlain, interv
 import { ironTeamBreach } from './IronGate';
 import { ironViewNow } from './IronRead';
 import { provenRedBar } from './ProvenRed';
+import { r1Split85Applies, r1SplitCore85 } from './Round85';
 
 /** 位元 1 = 派隊。 */
 export const LOYAL_INTERVAL_TEAM = 1;
@@ -172,6 +173,15 @@ export function loyalIntervalTeam(
   if (record) loyalIntervalStats.decisions += 1;
   const same = p.team.length === action.teamIds.length && p.team.every((id) => action.teamIds.includes(id));
   if (same) return action;
+  // 練習房的拆車（`r1Split85`，Round85.ts；百科回報 #RNJ9B5DRC）：前面的流程已經因為第 1 局的隊整隊坐在開紅的任務上而拆開時，
+  // 區間判斷法不把整個第 1 局的隊找回來（關著或不在範圍內：照舊）。
+  if (r1Split85Applies(tuning as Readonly<AgentTuning>, obs)) {
+    const core = r1SplitCore85(obs, tuning.r1Split85Scope ?? 0);
+    if (core && core.every((id) => p.team.includes(id)) && !core.every((id) => action.teamIds.includes(id))) {
+      if (record) loyalIntervalStats.kept += 1;
+      return action;
+    }
+  }
   // 原本的隊照同一套方法也說得通（守住不變量、在走的那條路上和方法挑的隊差不多乾淨）→ 留著（和投票同一條：自己會投同意的隊就不換；
   // 平滑：方法只在原本的隊說不通時才改。2026-12-16 真人重播：一律換成方法的隊，忠臣派隊顯著變差）。
   if (loyalIntervalKeeps(p, action.teamIds)) {

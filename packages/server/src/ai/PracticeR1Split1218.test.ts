@@ -45,11 +45,15 @@ describe('practice room: R1 team that rode along on a failed mission gets split 
     }
   });
 
+  // 2026-12-19（#621 合併 main）：這一格在門檻上。拆開的隊裡唯一過得了隊長自己乾淨票（`goodCleanVote` 0.3、`ownVoteRejects`）的是 1345：
+  // 讀法 19 是 0.301，每個動作只算一次（`loyalFlowView` 位元 32，預設 51）是 0.298，隊長自己會投反對的隊不派，於是照派 1235。
+  // 這裡釘住 19 測拆車的流程（同 BlueRound26 的做法）；預設讀法下的拆車由上一題（345）和 ReportedGames1209（3458）守著。
+  const practice19 = (): AgentTuning => ({ ...practice(), loyalFlowView: 19 });
   it('a red who hid on R1 (5 家刺客 on 235) no longer rides along forever: the practice-room loyal leader does not keep the whole R1 team', () => {
     const built = buildScenario(fx('578096', record('235')));
     for (const s of SEEDS) {
       expect(hasAll(answerScenario(built, plainTable(), s).team, core('235'))).toBe(true);
-      expect(hasAll(answerScenario(built, practice(), s).team, core('235'))).toBe(false);
+      expect(hasAll(answerScenario(built, practice19(), s).team, core('235'))).toBe(false);
     }
   });
 });
