@@ -137,7 +137,10 @@ export const LOYAL_FLOW_VIEW: LoyalFlowStrengths = { ...LOYAL_FLOW_LOGIC };
  * - extend 0.6 → 1.1（= recip）：隊長帶回上一支隊的人（第 53 回合 Q1 的 4 派 459 帶回 1 的 149）是那一次提議主要的讀法；只算一次之後
  *   整次提議的份量就是它，和 copy 同一個理由（2026-12-18 改成整個形狀一起縮之後，Q1 的 1 要靠這一條才比 6、7、0 乾淨）。
  */
-export const LOYAL_FLOW_VIEW_ONCE: LoyalFlowStrengths = { ...LOYAL_FLOW_LOGIC, copy: 1.1, recipVictim: 1.1, whiteRecip: 2.0, suddenWhite: 1.0, extend: 1.1 };
+// 2026-12-18 第二審查第 2 輪：跨層只算一次把原本的後驗讀提議的那一份（機器人桌的隊長視角 `viewpoint53`、梅林混合）也扣掉之後，
+// 三項 Edward 排序題靠的讀法（4 派 378 自己不上 `leaderOff`、9 外白自己前後不一致的隊 `whiteRecip`、Q1 的 1 帶回上一支隊 `extend`）
+// 一起約 ×4/3（2.0／1.5、2.6／2.0、1.5／1.1），三者之間的比例照舊（`whiteRecip` 比 `leaderOff` 重：〈外灑相關討論〉範例一）。
+export const LOYAL_FLOW_VIEW_ONCE: LoyalFlowStrengths = { ...LOYAL_FLOW_LOGIC, copy: 1.1, recipVictim: 1.1, whiteRecip: 2.6, suddenWhite: 1.0, extend: 1.5, leaderOff: 2.0 };
 
 /** 開關值對應的強度：位元 32（一個動作只算一次）= `LOYAL_FLOW_VIEW_ONCE`，否則 `LOYAL_FLOW_VIEW`。 */
 export function loyalFlowStrengthsOf(phases: number): LoyalFlowStrengths {

@@ -1033,40 +1033,70 @@ function loyalFlowPosterior(obs: PlayerObservation, base: Posterior, cfg: LoyalF
 
 /**
  * 位元 32 跨層只算一次（2026-12-18 第二審查：Edward「同時修正」——一個公開動作在整個後驗裡只算一次，不只在忠臣視角這一層）：
- * 原本的後驗對同一個動作的讀法，每個世界的對數權重。隊長的提議 = 提議表（隊長的陣營 × 隊上幾個紅，`proposalProb`）；
- * 一張外白 = 投票表（投的人的陣營 × 隊外 × 隊上有沒有紅，`voteProb`；後來失敗的隊每個世界都有紅 = 「衝失敗的隊」那一份）。
- * 挑隊時原本的後驗用遞迴的讀法（`beliefLeadRecursive`）讀同樣的提議和票，那一份分不出每一個動作，這裡用同一張表的讀法代表。
- * 第 50 回合的隊長合理度在非強制提議上的權重是 0（`W50_ALL.prop`），不加。
+ * 原本的後驗對同一個動作的讀法，每個世界的對數權重：照 `posteriorWith` 真的乘進去的那一份記下來（`actCollect`），不是另外估。
+ *   - 每一筆紀錄裡隊長那一份（提議表、抄隊的讀法、咬人的格子等，照提議的次方）和每一票那一份（投票表、第 91 回合的回頭讀白球等，照投票的次方），
+ *     再照那筆紀錄的 copyW、整條式子的 rPow。
+ *   - 隊長視角（`viewpoint53`，機器人桌預設：它取代提議表）每一次提議一項。
+ *   - 梅林混合（`merlinMixture=2`，每種桌都開）照動作拆不開：一個動作的那一份 = 整個混合減掉拿掉這個動作的混合。
+ * 挑隊時的遞迴讀法（`beliefLeadRecursive`，和表的讀法照 `leadBlend` 混）分不出每一個動作，這裡用表的那一半（`leadRecursive` 0）代表；
+ * `ml90`（真人桌）是整個後驗往模型的邊際拉，不是讀某一個動作，不算。第 50 回合的隊長合理度在非強制提議上的權重是 0（`W50_ALL.prop`）。
  */
 /** 診斷計數（測試用；不影響決策）：跨層只算一次時，原本的後驗讀得到的動作（`hits`）和讀不到、只在這一層算的動作（`misses`）。 */
 export const baseActStats = { hits: 0, misses: 0 };
 
-function baseActLogs(obs: PlayerObservation, base: Posterior, opts: Readonly<BayesOptions>): (act: string) => number[] | null {
-  const vh = obs.voteHistory ?? [];
-  const me = obs.myPlayerId;
-  const cache = new Map<string, number[] | null>();
+interface ActCollect { worlds: readonly number[] | null; acts: Map<string, Float64Array> }
+let actCollect: ActCollect | null = null;
+
+/** 原本的後驗每一個動作（「第幾局-第幾次:座位」）讀進去的那一份，每個世界一個值（`posteriorWith` 的世界順序）。 */
+function baseActReads(obs: PlayerObservation, opts: Readonly<BayesOptions>): ActCollect {
   const strong = opts.strongTables === true || (opts.leadStrongTables === true && obs.gamePhase === 'team_select');
-  // 原本的後驗讀提議、投票的次方（`beliefTemper` 等）：這裡的讀法照同一個次方，才是原本的後驗真的乘進去的那一份。
-  const { temperV, temperP } = recordTempers(obs, opts);
+  const prev = mixArgs;
+  const ac: ActCollect = { worlds: null, acts: new Map() };
+  useMix(Math.min(Math.max(opts.botTables ?? 0, 0), 1), opts.botTablesNext === true, opts.botMissionNext === true, strong, opts.strongParts ?? 15);
+  try {
+    actCollect = ac;
+    posteriorWith(obs, { ...opts, leadBlend: 0, leadRecursive: 0 });
+  } finally {
+    actCollect = null;
+    useMix(...prev);
+  }
+  return ac;
+}
+
+/** 測試用：原本的後驗每一個動作那一份的份量（最紅的世界減最白的世界）。 */
+export function baseActSpans(obs: PlayerObservation, opts: Readonly<BayesOptions>): Map<string, number> {
+  const ac = baseActReads(obs, opts);
+  const out = new Map<string, number>();
+  for (const [k, a] of ac.acts) {
+    let hi = -Infinity;
+    let lo = Infinity;
+    for (const x of a) { const y = Math.max(-BASE_ACT_CLAMP, Math.min(BASE_ACT_CLAMP, x)); if (y > hi) hi = y; if (y < lo) lo = y; }
+    out.set(k, a.length > 0 ? hi - lo : 0);
+  }
+  return out;
+}
+
+/** 一個動作那一份每個世界最多 ±這麼多 nats（排除不可能的世界時的 log 0）。 */
+const BASE_ACT_CLAMP = 30;
+
+function baseActLogs(obs: PlayerObservation, base: Posterior, opts: Readonly<BayesOptions>): (act: string) => number[] | null {
+  const me = obs.myPlayerId;
+  let ac: ActCollect | null = null;
+  let idx: Map<number, number> | null = null;
+  const cache = new Map<string, number[] | null>();
   const compute = (act: string): number[] | null => {
     const m = /^(\d+)-(\d+):(\S+)$/.exec(act);
-    if (!m) return null;
-    const r = Number(m[1]);
-    const a = Number(m[2]);
-    const s = m[3];
-    const v = vh.find((x) => x.round === r && x.attempt === a);
-    const sb = base.bitOf(s);
-    if (!v || s === me || !sb) return null;
-    const tm = v.team.reduce((mm, id) => mm | base.bitOf(id), 0);
-    const prev = mixArgs;
-    useMix(Math.min(Math.max(opts.botTables ?? 0, 0), 1), opts.botTablesNext === true, opts.botMissionNext === true, strong, opts.strongParts ?? 15);
-    try {
-      if (s === v.leader) return base.worlds.map((w) => temperP * Math.log(proposalProb((w & sb) !== 0 ? 'evil' : 'good', r, popcount(w & tm))));
-      if (v.votes?.[s] !== true || v.team.includes(s)) return null;
-      return base.worlds.map((w) => temperV * Math.log(voteProb((w & sb) !== 0 ? 'evil' : 'good', false, (w & tm) !== 0, r, true)));
-    } finally {
-      useMix(...prev);
+    if (!m || m[3] === me || !base.bitOf(m[3])) return null;
+    if (!ac) {
+      ac = baseActReads(obs, opts);
+      idx = new Map((ac.worlds ?? []).map((w, i) => [w, i] as const));
     }
+    const a = ac.acts.get(act);
+    if (!a) return null;
+    return base.worlds.map((w) => {
+      const i = idx!.get(w);
+      return i === undefined ? 0 : Math.max(-BASE_ACT_CLAMP, Math.min(BASE_ACT_CLAMP, a[i]));
+    });
   };
   return (act) => {
     if (!cache.has(act)) {
@@ -1077,12 +1107,6 @@ function baseActLogs(obs: PlayerObservation, base: Posterior, opts: Readonly<Bay
     }
     return cache.get(act)!;
   };
-}
-
-function popcount(x: number): number {
-  let c = 0;
-  for (let y = x; y; y &= y - 1) c++;
-  return c;
 }
 
 /**
@@ -1166,6 +1190,9 @@ function recordTempers(obs: PlayerObservation, opts: Readonly<BayesOptions>): { 
 }
 
 function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Posterior {
+  // 跨層只算一次（`baseActLogs`）：這一次呼叫順便記下每一個動作在每個世界讀進去的那一份（巢狀的後驗不記）。
+  const ac = actCollect;
+  actCollect = null;
   const percival = obs.myRole === 'percival' && (obs.knownWizards ?? []).length === 2;
   const thumbs = opts.thumbRoles && percival ? obs.knownWizards ?? [] : [];
   const strict = opts.strictMerlin && percival ? obs.knownWizards ?? [] : [];
@@ -1266,7 +1293,7 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
   const fullKey = `${dm89 ? `|dm${dm89Loyal ? 'L' : 'P'}${dm89.lambda},${dm89.percival ? 1 : 0}${dm89.lake ? 1 : 0}${dm89.lakeFirst ? 1 : 0}${dm89.softVotes ? 1 : 0}${dm89.untempered ? 1 : 0}${dm89.noVotes ? 1 : 0}${dm89.publicViews ? 1 : 0}` : ''}${blueVT > 0 ? `|bvt${blueVT}` : ''}${mr56 ? '|mr' : ''}${ms68 > 0 ? `|ms${ms68}` : ''}${rw91 > 0 ? `|rw${rw91}` : ''}${nh95 > 0 ? `|nh${nh95}${nh95r3 ? 'r3' : ''}` : ''}${bt96 > 0 ? `|bt${bt96}` : ''}${nr98 > 0 ? `|nr${nr98}` : ''}${ww91 > 0 ? `|ww${ww91}` : ''}${rr92 > 0 ? `|rr${rr92}` : ''}${r1Hide92 > 0 ? `|r1h${r1Hide92}` : ''}${copyW !== 1 ? `|cd${copyW}` : ''}${copyRW !== 1 ? `|cr${copyRW}` : ''}${copyFreq ? '|cf' : ''}${copyCap > 0 ? `|cc${copyCap}` : ''}${vp53 ? `|vp${vp53.scale},${vp53.skipForced ? 1 : 0},${vp53.power ?? 1}${vp53.cover ? `,c${vp53.cover.share}r${vp53.cover.rounds}` : ''}` : ''}${key}${rec > 0 ? `|L0${level0Signature(opts.recursiveLevel0)}` : ''}${pending ? '|pend' : ''}${lakeCal !== 1 ? `|lc${lakeCal}` : ''}${lakeIso ? '|iso' : ''}${lakePick > 0 ? `|lp${lakePick}` : ''}${rPow !== 1 ? `|rp${rPow}` : ''}${tremble > 0 ? `|tr${tremble}${trembleMask !== 7 ? `m${trembleMask}` : ''}` : ''}${rat50 > 0 ? `|ra${rat50}${rat50W}` : ''}${susp50 > 0 ? `|ls${susp50}` : ''}`;
   let store = caches.get(fullKey);
   if (!store) { store = new WeakMap(); caches.set(fullKey, store); }
-  const hit = store.get(obs);
+  const hit = ac ? undefined : store.get(obs);
   if (hit) return hit;
   const view = buildCertainty(obs);
   // Round 48 `beliefConventionTremble`: the L0 worlds, the conventions as weights (`trembleLog` below).
@@ -1324,7 +1351,7 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
       retro91: rw91 > 0 && v.approved && v.attempt < 5 && v.round >= 3 && results[v.round - 1] === 'success',
       bite96: bt96 > 0 && v.leader !== me ? biteMask96(obs.questHistory, v, (t) => view.maskOf(t)) : null,
       voters: v.attempt >= 5 || policy || recVotes ? [] : ids.filter((id) => id !== me && v.votes[id] !== undefined)
-        .map((id) => ({ b: bit(id), on: v.team.includes(id), yes: v.votes[id] === true, raw: v.votes[id] })),
+        .map((id) => ({ id, b: bit(id), on: v.team.includes(id), yes: v.votes[id] === true, raw: v.votes[id] })),
     };
   });
   const nr98Terms = nr98 > 0 ? neiHeiDiffs98(obs.voteHistory, me).map((r) => ({ xb: bit(r.voter), dm: view.maskOf(r.suspects), cell: NEIHEI_DIFF_98[r.cell] })) : [];
@@ -1359,7 +1386,20 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
   const rr92Delta = rr92 > 0 ? levelKDelta92(obs, rr92) : null;
   const rr92Index = rr92Delta ? levelKWorldIndex92() : null;
   const rr92Bits = rr92Delta ? ids.map((id) => bit(id)) : [];
-  const logW = worlds.map((w) => {
+  // 跨層只算一次（`actCollect`）：動作 = 「第幾局-第幾次:座位」（隊長 = 那一次提議、其他人 = 他那一票）。整條式子最後乘 rPow，這裡也乘。
+  const addAct = (act: string, wi: number, x: number): void => {
+    if (!ac || x === 0) return;
+    let a = ac.acts.get(act);
+    if (!a) { a = new Float64Array(worlds.length); ac.acts.set(act, a); }
+    a[wi] += rPow !== 1 ? rPow * x : x;
+  };
+  const tagOf = (v: PlayerObservation['voteHistory'][number]): string => `${v.round}-${v.attempt}`;
+  // 梅林混合（`merlinMixture`）不能照動作拆開：每一個動作的那一份 = 整個混合減掉拿掉這個動作的混合。只算這一層會讀的動作（隊長的提議、隊外的白球）。
+  const mixSkips = ac && mixPre ? mixPre.late.flatMap((x) => [
+    { act: `${tagOf(x.v)}:${x.v.leader}`, v: x.v, id: x.v.leader },
+    ...Object.keys(x.votes).filter((id) => id !== me && id !== x.v.leader && x.votes[id] === true && !x.v.team.includes(id)).map((id) => ({ act: `${tagOf(x.v)}:${id}`, v: x.v, id })),
+  ]).filter((k) => k.id !== me) : [];
+  const logW = worlds.map((w, wi) => {
     const red = (id: string): boolean => (w & bit(id)) !== 0;
     // Percival's thumbs: the good one is Merlin, the red one Morgana (in this world). Camp index: good 0, evil 1, merlin 2, morgana 3.
     const campIx = (b: number): number => ((thumbMask & b) !== 0 ? ((w & b) !== 0 ? 3 : 2) : (w & b) !== 0 ? 1 : 0);
@@ -1426,7 +1466,20 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
       // cell is the only proposal read there (no double count with the generic cell); b itself is the weight.
       if (p.bite96) lp += bt96 * biteLog96((w & p.leaderBit) !== 0, (w & p.bite96.mask) !== 0, p.bite96.leaderOn, p.bite96.plus31);
       // Votes (no vote on the forced fifth proposal: `voters` is empty there).
+      // 這一次提議（隊長那一份）讀進去多少；下面每一票各記一份。最後照這一筆紀錄的 copyW、提議／投票的次方換算。
+      const recD: [string, number, number, number][] | null = ac ? [[`${tagOf(v)}:${v.leader}`, lp - lp0, lpp - lpp0, lv - lv0]] : null;
+      let vAct = '';
+      let s1 = 0;
+      let s2 = 0;
+      let s3 = 0;
       for (const x of p.voters) {
+        if (recD) {
+          if (vAct) recD.push([vAct, lp - s1, lpp - s2, lv - s3]);
+          vAct = `${tagOf(v)}:${x.id}`;
+          s1 = lp;
+          s2 = lpp;
+          s3 = lv;
+        }
         if ((strictMask & x.b) !== 0 && (w & x.b) === 0 && p.r3) {
           // Strict Merlin: approves a team with a red it sees all but never (one red: Mordred with 1/reds).
           const k = sizeOf(w & teamMask);
@@ -1448,6 +1501,10 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
         if (nh95 > 0 && x.on && !x.yes && x.b !== p.leaderBit && (!nh95r3 || p.r3)) { const r = nh95 * voteLogIx(campIx(x.b), true, hasRed, p.r3, false, p.keyRound); if (tempered) lv += r; else lp += r; }
       }
       if (p.copyW !== 1) { lp = lp0 + p.copyW * (lp - lp0); lpp = lpp0 + p.copyW * (lpp - lpp0); lv = lv0 + p.copyW * (lv - lv0); }
+      if (recD) {
+        if (vAct) recD.push([vAct, lp - s1, lpp - s2, lv - s3]);
+        for (const [a, d1, d2, d3] of recD) addAct(a, wi, p.copyW * (d1 + (tempered ? temperP * d2 + temperV * d3 : 0)));
+      }
     }
     for (const t of nr98Terms) lp += nr98 * Math.log(t.cell[(w & t.xb) !== 0 ? 1 : 0][(w & t.dm) !== 0 ? 1 : 0]);
     const obCand = mr56 && quests.length > 0 ? w & oberonPool : 0;
@@ -1481,7 +1538,11 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
       const p = adjustR1Hide92(q.round, reds, q.fails, p0);
       lp += p > 0 ? q.pow91 * Math.log(p) : -1e9;
     }
-    if (mixPre) { if (tempered) lv += merlinMixtureLog(mixPre, w); else lp += merlinMixtureLog(mixPre, w); }
+    if (mixPre) {
+      const mx = merlinMixtureLog(mixPre, w);
+      if (tempered) lv += mx; else lp += mx;
+      for (const k of mixSkips) addAct(k.act, wi, (tempered ? temperV : 1) * (mx - merlinMixtureLog(mixPre, w, k)));
+    }
     if (dmPre) { const x = dm89Log(dmPre, w); if (tempered && !dmPre.cfg.untempered) lv += x; else lp += x; }
     if (policyLog) { if (tempered) lv += policyLog(w); else lp += policyLog(w); }
     if (recPropLog) { if (tempered) lpp += recPropLog(w); else lp += recPropLog(w); }
@@ -1502,6 +1563,8 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
     }
     for (const t of rat50Terms) if ((w & t.b) !== 0) lp += t.a;
     if (vp53) lp += (vp53.power ?? 1) * viewpointLog53(vp53Terms, w, vp53.scale, vp53Thumbs, vp53.cover);
+    // 隊長視角（`viewpoint53`）每一次提議一項，可以照動作拆開（機器人桌：它取代提議表，提議表的次方是 1e-9）。
+    if (vp53 && ac) for (const t of vp53Terms) if (t.ix !== undefined && obs.voteHistory[t.ix]) addAct(`${tagOf(obs.voteHistory[t.ix])}:${obs.voteHistory[t.ix].leader}`, wi, (vp53.power ?? 1) * viewpointLog53([t], w, vp53.scale, vp53Thumbs, vp53.cover));
     for (const l of susp50Terms) {
       if ((w & l.hb) === 0) continue;
       const kRed = sizeOf(w & l.valid);
@@ -1529,7 +1592,8 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
     if (lakeIso) wts = lakeIsoReweight(obs, worlds, wts, bit);
   }
   const out: Posterior = { worlds, wts, bitOf: bit, maskOf: (t) => view.maskOf(t) };
-  store.set(obs, out);
+  if (ac) ac.worlds = worlds;
+  else store.set(obs, out);
   return out;
 }
 
@@ -1939,7 +2003,7 @@ let mixFlags = new Uint8Array(0);
  * log Σ_{Merlin m, Mordred d} P(m) P(d) Π (Merlin model / generic blue model) over m's R3+ votes (and, strict, its
  * R3+ proposals) — the factor by which "one of the blues is Merlin" re-weighs world `w` (`merlinMixture`).
  */
-function merlinMixtureLog(pre: MixPre, w: number): number {
+function merlinMixtureLog(pre: MixPre, w: number, skip?: { v: PlayerObservation['voteHistory'][number]; id: string }): number {
   const { ids, me, all, mode } = pre;
   const sizeOf = (x: number): number => { let c = 0; while (x) { x &= x - 1; c++; } return c; };
   const blues = pre.bits.filter((x) => x.id !== me && (w & x.b) === 0);
@@ -1965,7 +2029,8 @@ function merlinMixtureLog(pre: MixPre, w: number): number {
       const on = (teamMask & m.b) !== 0;
       const vote = x.votes[m.id];
       let f = 0;
-      if (x.voted && vote !== undefined) {
+      const skipped = skip !== undefined && x.v === skip.v && m.id === skip.id;
+      if (x.voted && vote !== undefined && !skipped) {
         const at = (on ? 8 : 0) | (hasRed ? 4 : 0) | (vote ? 2 : 0);
         if (Number.isNaN(vt[at])) {
           const pg = voteProb('good', on, hasRed, v.round, true);
@@ -1985,7 +2050,7 @@ function merlinMixtureLog(pre: MixPre, w: number): number {
         terms[4 * i + 1] = vt[at | 1];
         f |= 1;
       }
-      if (mode >= 2 && v.leader === m.id && on) {
+      if (mode >= 2 && v.leader === m.id && on && !skipped) {
         // Generic blue proposal vs the strict Merlin pick from the seen-clean pool (the blues + Mordred d).
         const k = sizeOf(w & teamMask & ~m.b);
         const n = choose(redsAvail, k) * choose(goodsAvail, v.team.length - 1 - k);
@@ -2009,7 +2074,7 @@ function merlinMixtureLog(pre: MixPre, w: number): number {
       // Zone-cutting Merlin's R1–R2 non-forced proposals vs the generic blue proposal.
       for (const e of pre.early) {
         const v = e.v;
-        if (v.leader !== m.id || (e.teamMask & m.b) === 0) continue;
+        if (v.leader !== m.id || (e.teamMask & m.b) === 0 || (skip !== undefined && e.v === skip.v && m.id === skip.id)) continue;
         const k = sizeOf(w & e.teamMask & ~m.b);
         const n = choose(redsAvail, k) * choose(goodsAvail, v.team.length - 1 - k);
         if (n <= 0) continue;

@@ -272,7 +272,7 @@ describe('區間判斷法：派西＝同一套方法＋拇指的兩個世界（S
 describe('現在的預設（percivalFlowLead=63）與練習房：Spot 2、Spot 3 的答案', () => {
   const PRACTICE = overridesForTable('avgHuman', { practice: true }) as Partial<AgentTuning>;
   for (const [name, ov] of [['default', {}], ['practice', PRACTICE]] as const) {
-    // 指定 6 梅：2026-12-18 跨層只算一次之後預設、練習房都是「149 最多一壞」比較重 → 1567（另一條路 5670）；預設兩條路差不多（稍微重），練習房比較可能。
+    // 指定 6 梅：2026-12-18 跨層只算一次之後預設、練習房都是「149 最多一壞」稍微重 → 1567（另一條路 5670）；兩邊都不到 0.55（兩條路差不多可能）。
     // 兩隊都是 Edward 6 梅的合法路徑（「156 ＋ 7／8／0 選一，或 15 ＋ 7／8 選一 ＋ 0」；PERCIVAL_CALIBRATION.md）。
     it(`${name}: Spot 2 579；Spot 3 1235；指定 3 梅 1235；指定 6 梅 1567（另一條路 5670）`, () => {
       const tun = tuningOf(ov);
@@ -289,7 +289,7 @@ describe('現在的預設（percivalFlowLead=63）與練習房：Spot 2、Spot 3
       // 份量不到 0.55：白話說「兩條路差不多可能」；到了才說「比較可能」。
       const w = q.interval!.views[1]!.primary!.low.weight;
       expect(percivalFlowPlain(S3(), q).plain).toContain(w >= 0.55 ? '這條路比較可能' : '兩條路差不多可能');
-      expect(w >= 0.55).toBe(name !== 'default');
+      expect(w >= 0.55).toBe(false);
       // 6 梅的不變量照 Edward：「2349 至少二壞」（不是 234），也不把世界的定義（6 好、3 壞）寫成不變量。
       const plain = percivalFlowPlain(S3(), q).plain;
       expect(plain).toContain('2、3、4、9家至少二壞');
@@ -423,23 +423,23 @@ describe('intervalPick（S8）', () => {
 
 describe('容錯的例外：只在一條路上一定有壞人、兩條路一起看可靠得多的隊（LOYAL_INTERVAL_BOLD，2026-12-17）', () => {
   // 第 1 局 578 全成功；第 2 局第 1 次是 6 家（忠臣）派 4 人。1 家派過 1-1 的 157，照「157 有幾壞」分兩條路：
-  // 5678 只在「157 至少二壞」那條路上一定有壞人；守住兩條路的 6789 要帶 9（比 5 可疑得多）。
+  // 5678 只在「157 至少二壞」那條路上一定有壞人；守住兩條路的 6780 要帶 0（比 5 可疑得多；2026-12-18 跨層只算一次之前是 6789、帶 9）。
   const R2 = ['175', '216', '316', '469', '578', 'ooo'];
   const L = (): PlayerObservation => scenario('501832', R2, '6');
-  it('忠臣留著成功的隊（5678），不拆成 6789；白話寫出守住兩條路的隊和為什麼不派它', () => {
+  it('忠臣留著成功的隊（5678），不拆成 6780；白話寫出守住兩條路的隊和為什麼不派它', () => {
     const obs = L();
     expect(obs.myRole).toBe('loyal');
     const p = loyalIntervalPick(tuningOf(), obs)!;
     expect(seats(p.team)).toBe('5678');
     expect(p.bold).toBeDefined();
-    expect(seats(p.result.pick.team)).toBe('6789');
+    expect(seats(p.result.pick.team)).toBe('6780');
     const txt = loyalIntervalPlain(obs, p);
-    expect(txt).toContain('守住兩條路的隊是6、7、8、9家，要帶9家');
+    expect(txt).toContain('守住兩條路的隊是6、7、8、0家，要帶0家');
     expect(txt).toContain('派5、6、7、8家');
     expect(txt).not.toMatch(/[%％]|機率|偏壞|偏好|門檻|估計/);
     // 原本的隊照方法也說得通就不換（兩條路一起看差不多可靠、不帶要避開的人）。
     expect(loyalIntervalKeeps(p, ids('5678'))).toBe(true);
-    expect(loyalIntervalKeeps(p, ids('6789'))).toBe(false);
+    expect(loyalIntervalKeeps(p, ids('6780'))).toBe(false);
   });
   it('投票和當隊長同一條（Gemini 審查 2026-12-18）：6 家自己派的 5678 輪到投票時同意，不會被「沒守住」反對；白話寫一定有壞人的那條路', () => {
     const obs = { ...L(), proposedTeam: ids('5678'), currentLeader: 'P6' };

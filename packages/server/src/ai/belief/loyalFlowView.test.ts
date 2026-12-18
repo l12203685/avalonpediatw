@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, parseTuningFlag } from '../AgentTuning';
+import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, parseTuningFlag, type AgentTuning } from '../AgentTuning';
 import { overridesForTable } from '../humanProfile';
 import { buildScenario, observationOf } from '../scenarios/scenarioSuite';
 import type { ScenarioFixture } from '../scenarios/scenarioSuite';
 import type { PlayerObservation } from '../types';
-import { baseActStats, bayesOptionsOf, bayesWorlds, ownViewMaxRound } from './BayesBelief';
+import { baseActSpans, baseActStats, bayesOptionsOf, bayesWorlds, ownViewMaxRound } from './BayesBelief';
 import { intervalView } from './intervalView';
 import {
   loyalFlowActPeaks, loyalFlowItems, loyalFlowLogs, loyalFlowOwnViewApplies, loyalFlowSeatApplies, loyalFlowStrengthsOf, loyalFlowViewApplies, loyalTableWeight,
@@ -82,13 +82,13 @@ describe('loyalFlowView：開關與範圍', () => {
     expect(loyalFlowViewApplies({ phases: 7, maxRound: 2 }, { ...o, publicLoyalView: true })).toBe(false);
     expect(loyalFlowViewApplies({ phases: 7, maxRound: 2 }, { ...o, allPlayerIds: o.allPlayerIds.slice(0, 8) })).toBe(false);
   });
-  it('every term has a logic strength; without bit 32 = Edward\'s logic values; with bit 32 only copy, recipVictim, whiteRecip, suddenWhite, extend are re-set (docs/ai/LOYAL_VIEW.md §16)', () => {
+  it('every term has a logic strength; without bit 32 = Edward\'s logic values; with bit 32 only copy, recipVictim, whiteRecip, suddenWhite, extend, leaderOff are re-set (docs/ai/LOYAL_VIEW.md §16)', () => {
     for (const t of LOYAL_FLOW_TERMS) expect(Number.isFinite(LOYAL_FLOW_LOGIC[t])).toBe(true);
     expect(LOYAL_FLOW_VIEW).toEqual(LOYAL_FLOW_LOGIC);
     expect(loyalFlowStrengthsOf(19)).toBe(LOYAL_FLOW_VIEW);
     expect(loyalFlowStrengthsOf(51)).toBe(LOYAL_FLOW_VIEW_ONCE);
     const moved = LOYAL_FLOW_TERMS.filter((t) => LOYAL_FLOW_VIEW_ONCE[t] !== LOYAL_FLOW_LOGIC[t]);
-    expect(moved.sort()).toEqual(['copy', 'extend', 'recipVictim', 'suddenWhite', 'whiteRecip']);
+    expect(moved.sort()).toEqual(['copy', 'extend', 'leaderOff', 'recipVictim', 'suddenWhite', 'whiteRecip']);
     // copy、recipVictim = recip：只改形狀，不改「3 不認 1、抄 9」這一次提議的份量。
     expect(LOYAL_FLOW_VIEW_ONCE.copy).toBe(LOYAL_FLOW_VIEW_ONCE.recip);
     expect(LOYAL_FLOW_VIEW_ONCE.recipVictim).toBe(LOYAL_FLOW_VIEW_ONCE.recip);
@@ -569,8 +569,39 @@ describe('loyalFlowView：第八輪（只帶回下一任隊長不算延伸）', 
  * 修正前（位元 32 關）：4 的 1-4 提議（Spot 3）被 rat、recip、copy、leaderOff、quick、contraPick 等加起來讀了兩個多 nats，9 的一張外白被 hostile、whiteRecip、
  * pushedFail、suddenWhite、tailGrab、whiteRegion 加起來讀了將近兩 nats；`rat` 又是第 50 回合已經在原本後驗裡讀過的隊長合理度。
  */
-describe('跨層只算一次：真的紀錄上原本的後驗那一份有接上（Gemini 第 4 輪）', () => {
-  it('Spot 3（預設 51）：這一層讀到的每一個動作（隊長的提議、隊外的白球），原本的後驗都讀得到同一個動作', () => {
+describe('跨層只算一次：真的紀錄上原本的後驗那一份有接上（Gemini 第 4 輪；第二審查第 2 輪）', () => {
+  // 機器人桌（隊長視角 viewpoint53 取代提議表、梅林混合）、真人桌、練習房：每一次別人的提議、每一張隊外白球，原本的後驗那一份都 > 0。
+  const TABLES: [string, Partial<AgentTuning>][] = [
+    ['機器人桌', {}],
+    ['真人桌', overridesForTable('avgHuman')],
+    ['練習房', overridesForTable('avgHuman', { practice: true })],
+  ];
+  for (const [name, o] of TABLES) {
+    for (const [spot, mk] of [['Spot 2', S2], ['Spot 3', S3], ['Q1', Q1]] as const) {
+      it(`${name} ${spot}：提議和外白，原本的後驗那一份都 > 0`, () => {
+        const obs = mk();
+        const spans = baseActSpans(obs, bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, ...o }));
+        const me = obs.myPlayerId;
+        let props = 0;
+        let whites = 0;
+        for (const v of obs.voteHistory) {
+          const tag = `${v.round}-${v.attempt}`;
+          if (v.leader !== me) {
+            props++;
+            expect({ act: `${tag}:${v.leader}`, span: (spans.get(`${tag}:${v.leader}`) ?? 0) > 0.01 }).toEqual({ act: `${tag}:${v.leader}`, span: true });
+          }
+          for (const id of obs.allPlayerIds) {
+            if (id === me || id === v.leader || v.votes[id] !== true || v.team.includes(id)) continue;
+            whites++;
+            expect({ act: `${tag}:${id}`, span: (spans.get(`${tag}:${id}`) ?? 0) > 0.01 }).toEqual({ act: `${tag}:${id}`, span: true });
+          }
+        }
+        expect(props).toBeGreaterThan(0);
+        if (spot === 'Spot 3') expect(whites).toBeGreaterThan(0);
+      });
+    }
+  }
+  it('Spot 3（預設 51）：這一層讀到的每一個動作，原本的後驗都讀得到', () => {
     baseActStats.hits = 0;
     baseActStats.misses = 0;
     const p = bayesWorlds(S3(), bayesOptionsOf({ ...DEFAULT_AGENT_TUNING }));
@@ -639,8 +670,9 @@ describe('loyalFlowView：一個動作只算一次（位元 32，2026-12-17）',
       // 份量 = 最紅的世界減最白的世界；整個動作不超過最強那一種讀法（第一版正負分開縮，可以到兩倍，Gemini 審查 2026-12-18）。
       expect(v).toBeLessThanOrEqual(strongest + 1e-9);
     }
-    expect(after.get('1-4:P4')!).toBeLessThan(1);
-    expect(after.get('1-4:P9')!).toBeLessThan(1);
+    // 只算一次之後的份量比修正前小很多（2026-12-18 跨層只算一次之後 leaderOff、whiteRecip 一起 ×4/3，所以不是固定的 1）。
+    expect(after.get('1-4:P4')!).toBeLessThan(before.get('1-4:P4')! * 0.5);
+    expect(after.get('1-4:P9')!).toBeLessThan(before.get('1-4:P9')! * 0.75);
   });
   it('rat（第 50 回合已經讀過的隊長合理度）不再讀第二次', () => {
     const o = S3();
