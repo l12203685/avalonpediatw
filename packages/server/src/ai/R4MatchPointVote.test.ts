@@ -36,7 +36,10 @@ function r4mp(over: Partial<PlayerObservation>): PlayerObservation {
   } as unknown as PlayerObservation;
 }
 
-const OPTS = bayesOptionsOf(DEFAULT_AGENT_TUNING);
+// 這些局面（「一個不確定的人」、「尾家可疑」的後驗剛好落在門檻兩邊）是照 2026-12-17 以前的忠臣視角讀法（loyalFlowView=19）搭出來的；
+// 預設改成「一個動作只算一次」（51）之後同一份紀錄的後驗移了一點，門檻的前提就不成立。這裡驗的是投票規則本身，所以釘住舊的讀法。
+const BASE = { ...DEFAULT_AGENT_TUNING, loyalFlowView: 19 };
+const OPTS = bayesOptionsOf(BASE);
 
 describe('紅方兩勝的第 4 局：在隊上先看尾家（wiki-207 一、投票）', () => {
   it('自己是尾家（鐵好）：自己派得出更不可能兩紅同車的隊 → 內黑防守；這隊已經夠乾淨 → 贊成', () => {
@@ -172,17 +175,17 @@ describe('紅方兩勝的第 4 局：在隊上先看尾家（wiki-207 一、投�
   it('覆盤：派 4 3 1 10 9——1、4家都坐過第 3 局失敗的隊、還可疑，3家自己是尾家 → 內黑防守；尾家換成 6家（兩次失敗都在隊上）→ 贊成', () => {
     const team = ['s4', 's3', 's1', 's10', 's9'];
     // 9家當隊長：往後數 4 位是 3家（自己）。舊的位元 2 只看 P(兩紅同車) ≥ 0.7，這裡會贊成。
-    expect(bayesVoteCriteria(DEFAULT_AGENT_TUNING, r4mp({ currentLeader: 's9', proposedTeam: team }))).toEqual({ vote: false, reason: 'mpTail' });
+    expect(bayesVoteCriteria(BASE, r4mp({ currentLeader: 's9', proposedTeam: team }))).toEqual({ vote: false, reason: 'mpTail' });
     // 4-4、5家當隊長：下一個就是尾家 6家（很可能是紅），前面沒有別人。否決只會把局面推給他 → 贊成。
-    expect(bayesVoteCriteria(DEFAULT_AGENT_TUNING, r4mp({ currentLeader: 's5', failCount: 3, proposedTeam: team }))).toEqual({ vote: true, reason: 'mp' });
+    expect(bayesVoteCriteria(BASE, r4mp({ currentLeader: 's5', failCount: 3, proposedTeam: team }))).toEqual({ vote: true, reason: 'mp' });
     // 4-1、2家當隊長：尾家一樣是 6家；這隊看起來不到兩紅，贊成（只看尾家）。
-    expect(bayesVoteCriteria(DEFAULT_AGENT_TUNING, r4mp({ currentLeader: 's2', proposedTeam: team }))).toEqual({ vote: true, reason: 'mp' });
+    expect(bayesVoteCriteria(BASE, r4mp({ currentLeader: 's2', proposedTeam: team }))).toEqual({ vote: true, reason: 'mp' });
   });
 
   it('預設（r4MatchPoint 3）的 bayesVoteCriteria 在隊上走這條：理由是 mp／mpTail／mpTailRed，票跟 mpOnTeamVote207 一致', () => {
     for (const [leader, team] of ['s9', 's2', 's4', 's5', 's6'].flatMap((l) => [['s4', 's3', 's1', 's6', 's7'], ['s4', 's3', 's1', 's10', 's9'], ['s4', 's3', 's2', 's8', 's1']].map((t) => [l, t] as const))) {
       const o = r4mp({ currentLeader: leader, proposedTeam: [...team] });
-      const v = bayesVoteCriteria(DEFAULT_AGENT_TUNING, o)!;
+      const v = bayesVoteCriteria(BASE, o)!;
       expect(['mp', 'mpTail', 'mpTailRed', 'provFail']).toContain(v.reason);
       if (v.reason === 'provFail') continue;
       const below = bayesTeamRedsBelow(o, o.proposedTeam, 2, OPTS)!;
@@ -212,7 +215,7 @@ describe('紅方兩勝的第 4 局：在隊上先看尾家（wiki-207 一、投�
   it('不在隊上：P(隊上不到兩個紅) ≥ MP207.outerWhite 就外白（五人隊只要一顆外白），沒過不在這裡反對', () => {
     const o = r4mp({ myPlayerId: 's8', proposedTeam: ['s4', 's3', 's1', 's10', 's9'] });
     const p2 = bayesTeamRedsBelow(o, o.proposedTeam, 2, OPTS)!;
-    const v = bayesVoteCriteria(DEFAULT_AGENT_TUNING, o);
+    const v = bayesVoteCriteria(BASE, o);
     if (p2 !== null && mpOuterWhite207(o, o.proposedTeam, p2, OPTS)) expect(v).toEqual({ vote: true, reason: 'mp' });
     else expect(v?.reason).not.toBe('mp');
   });

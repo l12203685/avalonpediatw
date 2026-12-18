@@ -126,7 +126,8 @@ describe('loyalTailWhite (round 26, loyal; D3 stage 1)', () => {
     // The adopted default fires only on the fourth proposal (failCount 3).
     // (round 32: the case is built on the earlier tables; the strong tables read the R1 votes differently)
     // (round 39: also without the pending-proposal reading and with the round-26 threshold 0.7)
-    const old: AgentTuning = { ...DEFAULT_AGENT_TUNING, earlyWhite49: 0, beliefStrongTables: false, beliefPendingProposal: false, loyalTailWhite: 0.7 };
+    // (2026-12-18: and the loyal-view reading before read-once (loyalFlowView 19) — the case sits on the 0.7 threshold)
+    const old: AgentTuning = { ...DEFAULT_AGENT_TUNING, earlyWhite49: 0, beliefStrongTables: false, beliefPendingProposal: false, loyalTailWhite: 0.7, loyalFlowView: 19 };
     expect(loyalTailWhiteNow(old, r2)).toBe(false);
     expect(loyalTailWhiteNow(old, { ...r2, failCount: 3, currentLeader: 'P9' } as unknown as PlayerObservation)).toBe(true);
     // Off the team: the same rule (an outer white).

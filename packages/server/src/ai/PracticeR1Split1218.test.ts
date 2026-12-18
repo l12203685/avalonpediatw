@@ -8,7 +8,10 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_AGENT_TUNING, type AgentTuning } from './AgentTuning';
 import { overridesForTable, PROFILE_OVERRIDES } from './humanProfile';
-import { answerScenario, buildScenario, type ScenarioFixture } from './scenarios/scenarioSuite';
+import { answerScenario, buildScenario, observationOf, type ScenarioFixture } from './scenarios/scenarioSuite';
+import { HeuristicAgent } from './HeuristicAgent';
+import { ForwardAgent } from './forward/ForwardAgent';
+import { buildReplayObservation } from './benchmark/replayObservation';
 
 // 紅：5 刺客、7 莫甘娜、8 莫德雷德、0 奧伯倫；9 派西、6 梅林；1–4 忠臣。
 const fx = (roles: string, record: string[]): ScenarioFixture => ({ id: 'rnj9', cls: 'rnj9', title: '', source: '', roles, record, ask: { kind: 'team' }, expect: [] });
@@ -52,4 +55,39 @@ describe('practice room: R1 team that rode along on a failed mission gets split 
       expect(hasAll(answerScenario(built, practice(), s).team, core('235'))).toBe(false);
     }
   });
+
+  // 2026-12-19（#621 第三次審查）：每個動作只算一次（`loyalFlowView` 位元 32，預設 51）讓同一隊乾淨的機率整體低一點，拆開的隊剛好掉到隊長自己乾淨票的門檻
+  // （`goodCleanVote` 0.3）下面，235、245 之後都照派整個第 1 局的隊。練習房改用在只算一次的尺度上校準過的門檻（`goodCleanVoteOnce` 0.29，
+  // 真人 10 人局 11604 個忠臣票對齊投黑的票數），派隊的閘門和實際投票用同一個門檻。第 1 局的隊和第 2 局開紅那一隊多帶的人都換過，不是只有這一題。
+  // [第 1 局的隊, 第 2 局強制出任務多帶的人, 練習房派的隊]（main 在 235／245＋0 派 1345；只算一次之下 1234 比 1345 乾淨一點，也拆掉了 5 家）
+  const SPLITS: readonly [string, string, string][] = [
+    ['235', '0', '1234'], ['245', '0', '1234'], ['345', '0', '1456'],
+    ['235', '6', '1345'], ['235', '7', '1345'], ['235', '8', '1345'], ['235', '9', '1345'],
+    ['245', '6', '1345'], ['245', '7', '1345'], ['245', '8', '1345'], ['245', '9', '1345'],
+    ['345', '7', '1456'], ['345', '8', '1456'], ['345', '9', '1456'],
+  ];
+  // 還沒拆開的三種（main 會拆）：只算一次之下，每一個拆開的隊都在 0.29 下面（隊長自己會投反對），照派最乾淨的隊。
+  const KEPT: readonly [string, string][] = [['234', '7'], ['234', '8'], ['345', '6']];
+  const R2x = (t: string, x: string): string[] => [...['6', '7', '8', '9', '0'].filter((y) => y !== x).map((y) => `${t}${y}`), `${t}${x}`, 'ooox'];
+  const teamText = (team: readonly number[] | undefined): string => (team ?? []).map((n) => String(n % 10)).join('');
+  /** 隊長（1 家）對自己派的隊投的票（同一個代理人、同一份局面，只換成投票階段）。 */
+  const ownVote = (built: ReturnType<typeof buildScenario>, tuning: AgentTuning, team: string): boolean | undefined => {
+    const obs = observationOf(built);
+    const agent = new ForwardAgent(obs.myPlayerId, new HeuristicAgent(obs.myPlayerId, undefined, undefined, tuning));
+    agent.onGameStart(buildReplayObservation(built.game, built.seat, { kind: 'team_select', proposal: 0 }));
+    const a = agent.act({ ...obs, gamePhase: 'team_vote', proposedTeam: [...team].map((c) => obs.allPlayerIds[(Number(c) || 10) - 1]) });
+    return a.type === 'team_vote' ? a.vote : undefined;
+  };
+  it('the split holds at the practice-room defaults (read once) across first-round teams and failed second-round teams; the leader votes for the team it sends; r1Split85 off keeps the whole R1 team', () => {
+    for (const [t, x, want] of SPLITS) {
+      const built = buildScenario(fx('578096', [...R1(t), ...R2x(t, x)]));
+      expect({ t, x, team: teamText(answerScenario(built, practice(), '').team) }).toEqual({ t, x, team: want });
+      expect({ t, x, vote: ownVote(built, practice(), want) }).toEqual({ t, x, vote: true });
+      expect({ t, x, keeps: hasAll(answerScenario(built, { ...practice(), r1Split85: 0 }, '').team, core(t)) }).toEqual({ t, x, keeps: true });
+    }
+    for (const [t, x] of KEPT) {
+      const built = buildScenario(fx('578096', [...R1(t), ...R2x(t, x)]));
+      expect({ t, x, keeps: hasAll(answerScenario(built, practice(), '').team, core(t)) }).toEqual({ t, x, keeps: true });
+    }
+  }, 120_000);
 });

@@ -13,6 +13,7 @@ import { bayesOptionsOf, bayesRedShare, bayesTeamClean, bayesTeamRedsBelow } fro
 import { goodVoteAltKeeps } from './GoodVoteAlt';
 import { onTeamSuspectKeeps } from './BlueRound32';
 import { matchPointSafe, r4MatchPointNow } from './R4MatchPoint';
+import { LOYAL_FLOW_ACT_DEDUPE, loyalFlowViewApplies } from './belief/loyalFlowView';
 
 /** R4 at 7+ players: a mission needs two fail cards (round 24 `goodR4TwoFail`). */
 function twoFailRound(obs: PlayerObservation): boolean {
@@ -49,9 +50,21 @@ function r4TwoFailHalfNow(obs: PlayerObservation): boolean {
   return h % 2 === 0;
 }
 
+/**
+ * `goodCleanVote` 這一票用的門檻：忠臣這一票讀了「每個動作只算一次」的忠臣視角（`loyalFlowView` 位元 32）而且 `goodCleanVoteOnce` 開著 → 用它
+ * （同一個尺度上校準過的門檻）；其他照 `goodCleanVote`。關著（`goodCleanVote` = 0）照舊關著。
+ */
+export function goodCleanVoteTau(tuning: Readonly<AgentTuning>, obs: PlayerObservation): number {
+  const tau = tuning.goodCleanVote ?? 0;
+  const once = tuning.goodCleanVoteOnce ?? 0;
+  if (!(tau > 0) || !(once > 0)) return tau;
+  const cfg = bayesOptionsOf(tuning).loyalFlow;
+  return cfg && (cfg.phases & LOYAL_FLOW_ACT_DEDUPE) !== 0 && loyalFlowViewApplies(cfg, obs) ? once : tau;
+}
+
 /** true = 這一票改投黑。 */
 export function goodCleanVoteReject(tuning: Readonly<AgentTuning>, obs: PlayerObservation): boolean {
-  const tau = tuning.goodCleanVote ?? 0;
+  const tau = goodCleanVoteTau(tuning, obs);
   if (tau <= 0 || obs.gamePhase !== 'team_vote' || obs.myTeam !== 'good') return false;
   const loyal = obs.myRole === 'loyal' && !tuning.goodCleanVotePercivalOnly;
   const percival = obs.myRole === 'percival' && !tuning.goodCleanVoteLoyalOnly;

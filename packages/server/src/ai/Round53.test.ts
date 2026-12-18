@@ -128,15 +128,17 @@ describe('viewpoint53 (leader-viewpoint reading)', () => {
   });
   it('acceptance Q1 pick (Edward 2026-12-13: "neither is on the team I would choose"): seat 5 leading the forced 1-5 (3 players) picks none of 2, 3, 6, 7, 0 — real agent path, default and practice room', () => {
     const built = buildScenario(Q1_PICK_FIXTURE);
+    const got: string[] = [];
     for (const t of [DEFAULT_AGENT_TUNING, { ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman', { practice: true }) }]) {
       for (const seed of ['', 's1', 's2']) {
         const team = answerScenario(built, t, seed).team ?? [];
+        got.push(team.join(''));
         // 門檻：q1PickOk（3 個不同的人，只從 1、4、5、8、9 挑）。
         expect(q1PickOk(team)).toBe(true);
-        // 現況快照（不是門檻；docs/ai/LOYAL_VIEW.md §12 記的 145）：派隊一變就看得到。
-        expect(team).toEqual([1, 4, 5]);
       }
     }
+    // 現況快照（不是門檻；docs/ai/LOYAL_VIEW.md §12 記的 145）：派隊一變就看得到。
+    expect(got).toEqual(['145', '145', '145', '145', '145', '145']);
     expect(q1PickOk([4, 5, 9])).toBe(true);
     expect(q1PickOk([3, 4, 5])).toBe(false);
     expect(q1PickOk([4, 5, 10])).toBe(false);

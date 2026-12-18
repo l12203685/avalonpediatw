@@ -17,7 +17,9 @@ import { ironTeamBreach } from './IronGate';
 import { ironViewNow } from './IronRead';
 
 const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
-const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, ...over });
+// 這些局面（「一個不確定的人」、「尾家可疑」的後驗剛好落在門檻兩邊）是照 2026-12-17 以前的忠臣視角讀法（loyalFlowView=19）搭出來的；
+// 預設改成「一個動作只算一次」（51）之後同一份紀錄的後驗移了一點，門檻的前提就不成立。這裡驗的是投票規則本身，所以釘住舊的讀法。
+const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 19, ...over });
 const OFF = T({ r4MatchPoint: 0 });
 const v = (r: number, a: number, leader: string, team: string[], approved = false) => ({
   round: r, attempt: a, leader, team, approved, votes: Object.fromEntries(IDS.map((id) => [id, team.includes(id)])),

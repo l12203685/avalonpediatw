@@ -984,26 +984,6 @@ export function percivalFlowPick(
       ivOnce = t > 0 ? h / t : null;
     }
     if (v && v.primary) {
-      cells.length = 0;
-      cellIdx.length = 0;
-      cellMass.length = 0;
-      const sameT = (x: readonly string[], y: readonly string[]): boolean => x.length === y.length && x.every((id) => y.includes(id));
-      for (const k of [0, 1] as const) {
-        const vk = ivViews[k];
-        if (!vk || !vk.primary) continue;
-        const gm = vk.primary.group.members.reduce((m, id) => m | post.bitOf(id), 0);
-        for (const side of ['low', 'high'] as const) {
-          const idx: number[] = [];
-          let m = 0;
-          post.worlds.forEach((w, i) => { if (cls[i] === k && (popc(w & gm) <= vk.primary!.group.k) === (side === 'low')) { idx.push(i); m += post.wts[i]; } });
-          if (!(m > 0)) continue;
-          const iv = vk.primary[side];
-          const best = iv.best ? finite.find((s) => sameT(s.team, iv.best!)) ?? null : null;
-          cells.push({ world: k, kind: side, read: null, share: weight[k] * (m / mass[k]), red: iv.red, best, ranking: vk.spectrum ?? [], exclusive: false });
-          cellIdx.push(idx);
-          cellMass.push(m);
-        }
-      }
       const mer = committed === 0 ? A : B;
       const morC = committed === 0 ? B : A;
       const slotMer = committed === 0 ? slotA : slotB;
@@ -1022,6 +1002,27 @@ export function percivalFlowPick(
           return c[pathIdx] * (s.team.includes(mer) ? slotMer : 1) * s.bonus;
         };
         chosen = { ...ivRes.pick.s, score: ivScore(ivRes.pick.s) };
+        // 區間格子（說明、R3／C7 用）只在區間判斷法真的挑出隊時才換上（#619 第 1 點：候選隊全被濾掉時，後面照原本的格子）。
+        cells.length = 0;
+        cellIdx.length = 0;
+        cellMass.length = 0;
+        const sameT = (x: readonly string[], y: readonly string[]): boolean => x.length === y.length && x.every((id) => y.includes(id));
+        for (const k of [0, 1] as const) {
+          const vk = ivViews[k];
+          if (!vk || !vk.primary) continue;
+          const gm = vk.primary.group.members.reduce((m, id) => m | post.bitOf(id), 0);
+          for (const side of ['low', 'high'] as const) {
+            const idx: number[] = [];
+            let m = 0;
+            post.worlds.forEach((w, i) => { if (cls[i] === k && (popc(w & gm) <= vk.primary!.group.k) === (side === 'low')) { idx.push(i); m += post.wts[i]; } });
+            if (!(m > 0)) continue;
+            const iv = vk.primary[side];
+            const best = iv.best ? finite.find((s) => sameT(s.team, iv.best!)) ?? null : null;
+            cells.push({ world: k, kind: side, read: null, share: weight[k] * (m / mass[k]), red: iv.red, best, ranking: vk.spectrum ?? [], exclusive: false });
+            cellIdx.push(idx);
+            cellMass.push(m);
+          }
+        }
       }
     }
   }
