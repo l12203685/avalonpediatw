@@ -124,6 +124,16 @@ function isPrivateChannel(m: Message): boolean {
   }
 }
 
+/** 發話人在這個伺服器的大頭照（固定 PNG、256px；LINE 只收 PNG/JPEG）。 */
+function avatarOf(m: Message): string | null {
+  try {
+    const opts = { extension: 'png', forceStatic: true, size: 256 } as const;
+    return m.member?.displayAvatarURL(opts) ?? m.author.displayAvatarURL(opts);
+  } catch {
+    return null;
+  }
+}
+
 function toIncoming(m: Message): DiscordIncoming {
   const ch = m.channel;
   return {
@@ -134,6 +144,7 @@ function toIncoming(m: Message): DiscordIncoming {
     isPrivate: isPrivateChannel(m),
     authorId: m.author.id,
     authorName: m.member?.displayName ?? m.author.globalName ?? m.author.username,
+    authorAvatarUrl: avatarOf(m),
     isBot: m.author.bot,
     isWebhook: !!m.webhookId,
     content: m.content ?? '',
