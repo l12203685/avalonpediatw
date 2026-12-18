@@ -8,6 +8,7 @@
  * LINE → Discord 只進 #chat-chat。
  *
  * 只收 PEARL_LINE_GROUP_ID 這個群組；別的群組、私訊、加好友一律略過。
+ * 例外：一對一的語音交給語音掛勾（voice.ts，只處理站長本人的）。
  * 不在群組裡回話（沒有指令）。紀錄和狀態頁只有數字，絕不印內容、名字或 id。
  */
 import { createHmac, timingSafeEqual } from 'crypto';
@@ -163,6 +164,9 @@ export interface DiscordIncoming {
 /** 群組文字訊息的掛勾（生活整合：指令、地圖連結）。回傳要回覆的文字；null = 不回。 */
 export type PearlLineTextHook = (msg: { text: string; speaker: string; messageId: string; at: number }) => Promise<string | null>;
 
+/** 一對一語音的掛勾（voice.ts）。 */
+export type PearlDirectAudioHook = (ev: { userId: string; messageId: string; replyToken?: string; at: number }) => Promise<void>;
+
 export interface PearlDiscordSender {
   isReady(): boolean;
   send(channelId: string, content: string): Promise<void>;
@@ -175,6 +179,7 @@ export class PearlSync {
   private readonly seen = new Set<string>();
   private discordSender: PearlDiscordSender | null = null;
   private lineTextHook: PearlLineTextHook | null = null;
+  private directAudioHook: PearlDirectAudioHook | null = null;
   /** LINE → Discord 一則一則照順序送。 */
   private discordChain: Promise<void> = Promise.resolve();
   private readonly stats: PearlStats = {
@@ -203,6 +208,15 @@ export class PearlSync {
 
   setLineTextHook(hook: PearlLineTextHook | null): void {
     this.lineTextHook = hook;
+  }
+
+  setDirectAudioHook(hook: PearlDirectAudioHook | null): void {
+    this.directAudioHook = hook;
+  }
+
+  /** 語音掛勾要用的 token（不外流到紀錄或狀態）。 */
+  get channelAccessToken(): string {
+    return this.cfg.channelAccessToken;
   }
 
   get lineToDiscordEnabled(): boolean {
@@ -291,6 +305,19 @@ export class PearlSync {
   private async handleEvent(ev: LineEvent): Promise<void> {
     this.stats.events++;
     if (ev.type !== 'message' && ev.type !== 'unsend') return;
+    if (ev.type === 'message' && ev.source?.type === 'user' && ev.message?.type === 'audio' && this.directAudioHook) {
+      if (!this.markSeen(ev.webhookEventId)) {
+        this.stats.duplicates++;
+        return;
+      }
+      await this.directAudioHook({
+        userId: ev.source.userId ?? '',
+        messageId: ev.message.id ?? '',
+        replyToken: ev.replyToken,
+        at: typeof ev.timestamp === 'number' ? ev.timestamp : this.now(),
+      });
+      return;
+    }
     if (ev.source?.type !== 'group' || ev.source.groupId !== this.cfg.groupId) {
       this.stats.otherSource++;
       return;
@@ -345,6 +372,35 @@ export class PearlSync {
       }
     }
     return (await this.pushToLine(messages)) === 200;
+  }
+
+  /** 一對一回覆：先用 reply token，失效就推播給那個人（絕不推到群組）。 */
+  async replyDirect(replyToken: string | undefined, userId: string, text: string): Promise<boolean> {
+    const messages = splitText(text, LINE_TEXT_MAX).slice(0, 5).map((t) => ({ type: 'text', text: t }));
+    if (replyToken) {
+      try {
+        const r = await this.request(`${LINE_API}/v2/bot/message/reply`, {
+          method: 'POST',
+          headers: this.lineHeaders(true),
+          body: JSON.stringify({ replyToken, messages }),
+        });
+        if (r.ok) return true;
+        console.error(`[pearl] LINE direct reply failed (HTTP ${r.status})`);
+      } catch (err) {
+        console.error(`[pearl] LINE direct reply failed (${err instanceof Error ? err.name : typeof err})`);
+      }
+    }
+    if (!userId) return false;
+    try {
+      const r = await this.request(`${LINE_API}/v2/bot/message/push`, {
+        method: 'POST',
+        headers: this.lineHeaders(true),
+        body: JSON.stringify({ to: userId, messages }),
+      });
+      return r.ok;
+    } catch {
+      return false;
+    }
   }
 
   /** 推一段文字到群組（摘要用；算推播額度）。 */

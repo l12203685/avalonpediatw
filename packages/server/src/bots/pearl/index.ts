@@ -19,6 +19,7 @@ import { PearlSheetLog, type PearlLogStats } from './sheetLog';
 import { runDiscordHistoryImport, type HistoryResult } from './history';
 import { runAttachmentManifest, type AttachResult } from './attachments';
 import { DISCORD_MAX, PearlSync, splitText, type DiscordIncoming, type PearlStats } from './sync';
+import { PearlVoice, type PearlVoiceStats } from './voice';
 
 export { PEARL_WEBHOOK_PATH, readPearlConfig } from './config';
 
@@ -41,6 +42,8 @@ export interface PearlStatus {
   history: HistoryResult | { status: 'running'; rowsWritten: 0; pages: 0; channels: 0; error: null } | null;
   /** Discord 附件清單（每 12 小時重掃、更新下載網址）：null = 還沒跑。只有數字。 */
   attachments: (AttachResult & { lastRunAt: string | null }) | { status: 'running' } | null;
+  /** 一對一語音指令（站長本人）；只有數字和代碼。 */
+  voice: PearlVoiceStats | null;
 }
 
 interface PearlRuntime {
@@ -50,6 +53,7 @@ interface PearlRuntime {
   sheet: SheetsClientReason | null;
   sheetClient: GoogleSheetsClient | null;
   life: PearlLife | null;
+  voice: PearlVoice | null;
   history: PearlStatus['history'];
   attachments: PearlStatus['attachments'];
   webhook: LineWebhookState | null;
@@ -83,7 +87,7 @@ export function initializePearl(
   opts: { fetchImpl?: typeof fetch } = {},
 ): PearlSync | null {
   const cfg = readPearlConfig(env);
-  runtime = { cfg, sync: null, log: null, sheet: null, sheetClient: null, life: null, history: null, attachments: null, webhook: null, discord: null, discordError: null };
+  runtime = { cfg, sync: null, log: null, sheet: null, sheetClient: null, life: null, voice: null, history: null, attachments: null, webhook: null, discord: null, discordError: null };
   if (!cfg.enabled) {
     if (cfg.missing.length < 4) console.log(`[pearl] off — missing ${cfg.missing.join(', ')}`);
     return null;
@@ -121,6 +125,23 @@ export function initializePearl(
       });
       const life = runtime.life;
       sync.setLineTextHook(async (m) => (await life.handleMessage({ platform: 'LINE', ...m })).text);
+    }
+    {
+      const sync = runtime.sync;
+      runtime.voice = new PearlVoice({
+        sheets: client,
+        line: {
+          channelAccessToken: sync.channelAccessToken,
+          displayName: (id) => sync.displayName(id),
+          replyDirect: (token, id, text) => sync.replyDirect(token, id, text),
+        },
+        life: runtime.life,
+        geminiKey: (env.GEMINI_API_KEY || '').trim() || undefined,
+        model: (env.PEARL_STT_MODEL || '').trim() || undefined,
+        fetchImpl: opts.fetchImpl,
+      });
+      const voice = runtime.voice;
+      sync.setDirectAudioHook((ev) => voice.handle(ev));
     }
     console.log(
       `[pearl] on — LINE → sheet${cfg.discordWebhookUrl || cfg.discordBotToken ? ' + Discord' : ''}` +
@@ -348,6 +369,7 @@ export function pearlStatus(): PearlStatus {
       life: null,
       history: null,
       attachments: null,
+      voice: null,
     };
   }
   return {
@@ -367,6 +389,7 @@ export function pearlStatus(): PearlStatus {
     life: rt.life ? { ...rt.life.snapshot(), calendar: !!rt.cfg.calendarId } : null,
     history: rt.history ? { ...rt.history } : null,
     attachments: rt.attachments ? { ...rt.attachments } : null,
+    voice: rt.voice?.snapshot() ?? null,
   };
 }
 

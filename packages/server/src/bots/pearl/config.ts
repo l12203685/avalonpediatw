@@ -23,6 +23,8 @@
  *   PEARL_LINE_WEBHOOK_AUTOSET       預設開；false 只回報不改 LINE 的設定
  *   PEARL_CALENDAR_ID                生活整合讀寫的 Google 日曆，預設「可可 & 狒狒」共用日曆；off 關掉日曆
  *   PEARL_LIFE                       生活整合（待辦、摘要、餐廳清單、指令），預設開；false 關掉
+ *   GEMINI_API_KEY                   站長一對一 LINE 語音轉文字（voice.ts）；沒設 → 只存原音
+ *   PEARL_STT_MODEL                  語音轉文字模型，預設 gemini-2.5-flash
  */
 import { resolvePublicBaseUrl } from '../line/webhookEndpoint';
 
