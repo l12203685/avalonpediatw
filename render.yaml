@@ -138,6 +138,8 @@ services:
         sync: false
       - key: PEARL_DISCORD_BOT_TOKEN           # 選填：Discord → LINE（珍珠 Discord bot token）
         sync: false
+      - key: GEMINI_API_KEY                    # 選填：站長一對一 LINE 語音轉文字（Google AI Studio 的 API key）
+        sync: false
       # LINE webhook URL 由 code 持有：啟動時自動 PUT 到 LINE（用 Render 注入的
       # RENDER_EXTERNAL_URL + /webhook/line），每 6 小時重查。同一個 LINE channel
       # 只能有一個 webhook → 只允許「一個」部署開 autoset；若地端也在跑，請在
