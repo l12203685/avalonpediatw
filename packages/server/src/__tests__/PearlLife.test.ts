@@ -73,6 +73,10 @@ class FakeCalendar implements PearlCalendarApi {
   async patchSummary(id: string, summary: string) {
     this.patched.push([id, summary]);
   }
+  deleted: string[] = [];
+  async deleteEvent(id: string) {
+    this.deleted.push(id);
+  }
 }
 
 function make(over: { now?: number; cal?: FakeCalendar | null; sheets?: FakeSheets } = {}) {
@@ -259,5 +263,25 @@ describe('PearlSync.replyLine', () => {
     replyOk = false;
     expect(await sync.replyLine('tok', 'hi')).toBe(true);
     expect(calls).toEqual(['/v2/bot/message/reply', '/v2/bot/message/reply', '/v2/bot/message/push']);
+  });
+});
+
+describe('PearlLife calendar probe', () => {
+  it('reads, writes a past test event and deletes it', async () => {
+    const { life, cal } = make();
+    expect(await life.probeCalendar()).toBe('ok');
+    expect(cal!.inserted[0].date).toBe('2000-01-01');
+    expect(cal!.deleted).toEqual(['ev1']);
+    expect(life.snapshot().calendarProbe).toBe('ok');
+  });
+  it('reports the failing step', async () => {
+    const cal = new FakeCalendar();
+    cal.fail = true;
+    const { life } = make({ cal });
+    expect(await life.probeCalendar()).toBe('CalendarError list 403');
+  });
+  it('skips without a calendar', async () => {
+    const { life } = make({ cal: null });
+    expect(await life.probeCalendar()).toBe('skipped');
   });
 });

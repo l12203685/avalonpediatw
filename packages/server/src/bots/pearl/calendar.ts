@@ -47,6 +47,7 @@ export interface PearlCalendarApi {
   listEvents(timeMinIso: string, timeMaxIso: string): Promise<CalendarEvent[]>;
   insertEvent(ev: NewCalendarEvent): Promise<string>;
   patchSummary(eventId: string, summary: string): Promise<void>;
+  deleteEvent(eventId: string): Promise<void>;
 }
 
 function buildJwt(creds: ServiceAccountCredentials, nowSec: number): string {
@@ -187,5 +188,9 @@ export class GoogleCalendarClient implements PearlCalendarApi {
 
   async patchSummary(eventId: string, summary: string): Promise<void> {
     await this.call('patch', `/events/${encodeURIComponent(eventId)}`, { method: 'PATCH', body: { summary } });
+  }
+
+  async deleteEvent(eventId: string): Promise<void> {
+    await this.call('delete', `/events/${encodeURIComponent(eventId)}`, { method: 'DELETE' });
   }
 }

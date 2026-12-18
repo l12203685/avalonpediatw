@@ -316,7 +316,10 @@ export function startPearlAfterListen(): void {
   });
   void startPearlDiscord();
   const life = runtime?.life;
-  if (life) setInterval(() => void life.tick(), 60_000).unref();
+  if (life) {
+    void life.probeCalendar();
+    setInterval(() => void life.tick(), 60_000).unref();
+  }
 }
 
 /** 關機前把還沒寫進試算表的列寫掉。 */

@@ -287,6 +287,8 @@ export interface PearlLifeStats {
   restaurantsAdded: number;
   digestsSent: number;
   lastError: string | null;
+  /** 開機自我檢查日曆權限：'ok'、'skipped'（沒設日曆）、或錯誤碼（例如 CalendarError insert 403 forbidden）。 */
+  calendarProbe: string | null;
 }
 
 function errCode(err: unknown): string {
@@ -314,6 +316,7 @@ export class PearlLife {
     restaurantsAdded: 0,
     digestsSent: 0,
     lastError: null,
+    calendarProbe: null,
   };
 
   constructor(private readonly opts: PearlLifeOptions) {
@@ -753,6 +756,35 @@ export class PearlLife {
     } finally {
       this.ticking = false;
     }
+  }
+
+  /**
+   * 開機自我檢查：讀一次共用日曆，再在 2000-01-01 寫一筆測試活動並立刻刪掉。
+   * 結果放在 stats.calendarProbe（/api/bots/status 看得到），不發任何訊息到群組。
+   */
+  async probeCalendar(): Promise<string> {
+    const cal = this.opts.calendar;
+    if (!cal) {
+      this.stats.calendarProbe = 'skipped';
+      return 'skipped';
+    }
+    let eventId = '';
+    try {
+      const today = taipeiNow(this.now()).date;
+      await cal.listEvents(taipeiIso(today, '00:00'), taipeiIso(addDays(today, 1), '00:00'));
+      eventId = await cal.insertEvent({ summary: '貓腳印權限測試（自動刪除）', date: '2000-01-01' });
+      await cal.deleteEvent(eventId);
+      eventId = '';
+      this.stats.calendarProbe = 'ok';
+    } catch (err) {
+      this.stats.calendarProbe = errCode(err);
+      console.error(`[pearl life] calendar probe failed (${this.stats.calendarProbe})`);
+      if (eventId) {
+        // 刪除失敗時再試一次，避免留下測試活動。
+        await cal.deleteEvent(eventId).catch(() => undefined);
+      }
+    }
+    return this.stats.calendarProbe;
   }
 
   snapshot(): PearlLifeStats {
