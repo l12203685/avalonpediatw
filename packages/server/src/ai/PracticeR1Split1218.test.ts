@@ -45,15 +45,32 @@ describe('practice room: R1 team that rode along on a failed mission gets split 
     }
   });
 
-  // 2026-12-19（#621 合併 main）：這一格在門檻上。拆開的隊裡唯一過得了隊長自己乾淨票（`goodCleanVote` 0.3、`ownVoteRejects`）的是 1345：
-  // 讀法 19 是 0.301，每個動作只算一次（`loyalFlowView` 位元 32，預設 51）是 0.298，隊長自己會投反對的隊不派，於是照派 1235。
-  // 這裡釘住 19 測拆車的流程（同 BlueRound26 的做法）；預設讀法下的拆車由上一題（345）和 ReportedGames1209（3458）守著。
-  const practice19 = (): AgentTuning => ({ ...practice(), loyalFlowView: 19 });
   it('a red who hid on R1 (5 家刺客 on 235) no longer rides along forever: the practice-room loyal leader does not keep the whole R1 team', () => {
     const built = buildScenario(fx('578096', record('235')));
     for (const s of SEEDS) {
       expect(hasAll(answerScenario(built, plainTable(), s).team, core('235'))).toBe(true);
-      expect(hasAll(answerScenario(built, practice19(), s).team, core('235'))).toBe(false);
+      expect(hasAll(answerScenario(built, practice(), s).team, core('235'))).toBe(false);
     }
   });
+
+  // 2026-12-19（#621 第三次審查）：每個動作只算一次（`loyalFlowView` 位元 32，預設 51）讓拆開的隊整體往下移一點，替代的隊剛好掉到隊長自己乾淨票的門檻
+  // （`goodCleanVote` 0.3）下面，235、245 之後都照派整個第 1 局的隊。拆車這一步改照它定門檻的讀法算（`Round85.ts` `r1SplitTuning85`），
+  // 練習房預設（讀法 51）下照樣拆，派的隊和 main（讀法 19）一樣。第 1 局的隊和第 2 局開紅那一隊多帶的人都換過，不是只有這一題。
+  // [第 1 局的隊, 第 2 局強制出任務多帶的人, 練習房派的隊]
+  const SPLITS: readonly [string, string, string][] = [
+    ['235', '0', '1345'], ['245', '0', '1345'], ['345', '0', '1456'],
+    ['234', '7', '1345'], ['234', '8', '1345'],
+    ['235', '6', '1345'], ['235', '7', '1345'], ['235', '8', '1345'], ['235', '9', '1345'],
+    ['245', '6', '1345'], ['245', '7', '1345'], ['245', '8', '1345'], ['245', '9', '1345'],
+    ['345', '6', '1234'], ['345', '7', '1456'], ['345', '8', '1456'], ['345', '9', '1456'],
+  ];
+  const R2x = (t: string, x: string): string[] => [...['6', '7', '8', '9', '0'].filter((y) => y !== x).map((y) => `${t}${y}`), `${t}${x}`, 'ooox'];
+  const teamText = (team: readonly number[] | undefined): string => (team ?? []).map((n) => String(n % 10)).join('');
+  it('the split holds at the practice-room defaults (read once) across first-round teams and failed second-round teams; switching r1Split85 off keeps the whole R1 team', () => {
+    for (const [t, x, want] of SPLITS) {
+      const built = buildScenario(fx('578096', [...R1(t), ...R2x(t, x)]));
+      expect({ t, x, team: teamText(answerScenario(built, practice(), '').team) }).toEqual({ t, x, team: want });
+      expect({ t, x, keeps: hasAll(answerScenario(built, { ...practice(), r1Split85: 0 }, '').team, core(t)) }).toEqual({ t, x, keeps: true });
+    }
+  }, 120_000);
 });

@@ -120,7 +120,7 @@ import { MERLIN_LV_TRACE, merlinLoyalViewApplies, merlinLoyalViewPick, type Merl
 import { MERLIN_BASE_NO_THUMB, MERLIN_BASE_TRACE, merlinLoyalBaseApplies, merlinLoyalBasePick, merlinSeatLoyalObs, type MerlinBasePick } from '../MerlinLoyalBase';
 import { tierCover82Applies, tierCover82Team } from '../Round82';
 import { gatedThumb83Applies, gatedThumb83Team } from '../Round83';
-import { failTest85Applies, failTest85Team, r1Split85Applies, r1Split85Team } from '../Round85';
+import { failTest85Applies, failTest85Team, r1Split85Applies, r1Split85Team, r1SplitTuning85 } from '../Round85';
 import { shield87Decide } from '../Round87';
 import { loyalMimicMerlinFlip, poolNeiHeiFlip, redHideMidFlip, spreadLeadTeam } from '../RsiRedBlue';
 import { r3Card, r3CardOn, r3Vote, r3VoteOn } from '../RsiRedBlueR3';
@@ -134,7 +134,7 @@ import type {
   AgentAction,
 } from '../types';
 import { HeuristicAgent } from '../HeuristicAgent';
-import { humanQuestCardRule } from '../AgentTuning';
+import { humanQuestCardRule, type AgentTuning } from '../AgentTuning';
 import { beliefOptionsFrom, defaultBeliefOptions, type BeliefOptions } from '../belief/BeliefOptions';
 import { beliefFailCards } from '../missionFacts';
 import { evilVouchFollowUpActive, evilVouchTeamConstraint, evilVouchVoteRule } from '../RedLakeFollowUp';
@@ -1088,7 +1088,8 @@ export class ForwardAgent implements AvalonAgent {
       // the whole successful R1 team, a loyal / Percival leader passes the R1 team + 1 over for the cleanest team without the whole R1 team when that
       // one is within λ of it (off: the pipeline's team).
       if (r1Split85Applies(this.baseline.tuning, obs)) {
-        const split = r1Split85Team(this.baseline.tuning, obs, d.action.teamIds, (team) => this.repairGateOk39(obs, team));
+        // 隊長自己的票照這一步定門檻的讀法算（`r1SplitTuning85`），和 `r1Split85Team` 裡的 λ 比較一致。
+        const split = r1Split85Team(this.baseline.tuning, obs, d.action.teamIds, (team) => this.repairGateOk39(obs, team, r1SplitTuning85(this.baseline.tuning)));
         if (split) return { ...d, action: { type: 'team_select', teamIds: split }, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → not the R1 team + 1 again after it failed (round 85)` } };
       }
       // Round 91 `lookahead91` (Round91.ts; roadmap Phase D, Issue #215): 1–2 ply depth-limited lookahead on n-5/n-4 & match-point team selection.
@@ -1224,10 +1225,10 @@ export class ForwardAgent implements AvalonAgent {
    * Round 39 repair steps (`loyalLakePair`, `percivalCarry39` 1/2): the leader's gates on a repaired team — must-fail / dominated
    * (`LogicGates.ts`), the leader's own vote rules, and the plan / bar itself. A repair that fails them is not sent.
    */
-  private repairGateOk39(obs: PlayerObservation, team: readonly string[]): boolean {
+  private repairGateOk39(obs: PlayerObservation, team: readonly string[], voteTuning: Readonly<AgentTuning> = this.baseline.tuning): boolean {
     if (!this.thumbOk39(obs, team)) return false;
     if (anyGate(this.gates) && teamGateBreach(obs, certaintyFor(obs), team, obs.currentRound ?? 1, this.gates) !== null) return false;
-    return !ownVoteRejects(this.baseline.tuning, obs, team);
+    return !ownVoteRejects(voteTuning, obs, team);
   }
 
   /** Seats from the cleanest of the leader's own posterior; equal shares in a random order (never seat order: 11/10 ruling). */
