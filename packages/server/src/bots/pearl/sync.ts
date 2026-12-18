@@ -3,9 +3,12 @@
  *
  * LINE → 試算表：每則訊息（文字原文；貼圖、圖片等寫類型）即時排進 PearlSheetLog。
  * LINE → Discord（選填）：PEARL_DISCORD_WEBHOOK_URL，或珍珠 Discord bot 直接發。
- * Discord → LINE（選填）：PEARL_DISCORD_BOT_TOKEN；頻道裡真人的訊息推到群組，也寫進試算表。
+ * Discord → LINE（選填）：PEARL_DISCORD_BOT_TOKEN；貓腳印伺服器每個公開頻道裡真人的訊息都推到群組
+ * （#chat-chat 以外的頻道前面加「[#頻道]」），也寫進試算表。私人頻道不推也不寫。
+ * LINE → Discord 只進 #chat-chat。
  *
  * 只收 PEARL_LINE_GROUP_ID 這個群組；別的群組、私訊、加好友一律略過。
+ * 例外：一對一的語音交給語音掛勾（voice.ts，只處理站長本人的）。
  * 不在群組裡回話（沒有指令）。紀錄和狀態頁只有數字，絕不印內容、名字或 id。
  */
 import { createHmac, timingSafeEqual } from 'crypto';
@@ -46,6 +49,7 @@ export interface PearlStats {
 interface LineEvent {
   type?: string;
   webhookEventId?: string;
+  replyToken?: string;
   timestamp?: number;
   source?: { type?: string; groupId?: string; userId?: string };
   message?: {
@@ -107,6 +111,22 @@ export function splitText(text: string, max: number): string[] {
   return out;
 }
 
+/** 只收 https 網址；其他（空、http、怪東西）→ 空字串。 */
+export function httpsUrl(v: unknown): string {
+  return typeof v === 'string' && /^https:\/\/\S+$/i.test(v) && v.length <= 2000 ? v : '';
+}
+
+/**
+ * LINE 訊息的 sender（顯示名字＋大頭照）。名字最多 20 字、不能含「LINE」；
+ * 大頭照要 https。大頭照沒有就整個不帶。
+ */
+export function lineSender(name: string, iconUrl: string | null | undefined): { name?: string; iconUrl: string } | null {
+  const icon = httpsUrl(iconUrl);
+  if (!icon) return null;
+  const n = Array.from((name || '').replace(/line/gi, '').trim()).slice(0, 20).join('');
+  return n ? { name: n, iconUrl: icon } : { iconUrl: icon };
+}
+
 export function verifyLineSignature(rawBody: Buffer, signature: string | undefined, secret: string): boolean {
   if (!signature || !secret) return false;
   const want = createHmac('sha256', secret).update(rawBody).digest();
@@ -123,8 +143,16 @@ export function verifyLineSignature(rawBody: Buffer, signature: string | undefin
 export interface DiscordIncoming {
   id: string;
   channelId: string;
+  /** 訊息所在的伺服器（私訊是 null）。 */
+  guildId: string | null;
+  /** 頻道名稱（討論串就是討論串名稱）。 */
+  channelName: string;
+  /** 伺服器裡每個人都看不到的頻道（上鎖的私人頻道）。 */
+  isPrivate: boolean;
   authorId: string;
   authorName: string;
+  /** 發話人大頭照（https，PNG/JPEG）；沒有就不帶。 */
+  authorAvatarUrl?: string | null;
   isBot: boolean;
   isWebhook: boolean;
   content: string;
@@ -133,6 +161,12 @@ export interface DiscordIncoming {
 }
 
 /** 珍珠 Discord bot 發文（只有 PEARL_DISCORD_BOT_TOKEN 有設、沒設 webhook 時用）。 */
+/** 群組文字訊息的掛勾（生活整合：指令、地圖連結）。回傳要回覆的文字；null = 不回。 */
+export type PearlLineTextHook = (msg: { text: string; speaker: string; messageId: string; at: number }) => Promise<string | null>;
+
+/** 一對一語音的掛勾（voice.ts）。 */
+export type PearlDirectAudioHook = (ev: { userId: string; messageId: string; replyToken?: string; at: number }) => Promise<void>;
+
 export interface PearlDiscordSender {
   isReady(): boolean;
   send(channelId: string, content: string): Promise<void>;
@@ -141,9 +175,11 @@ export interface PearlDiscordSender {
 export class PearlSync {
   private readonly fetchImpl: typeof fetch;
   private readonly now: () => number;
-  private readonly profiles = new Map<string, { name: string; at: number }>();
+  private readonly profiles = new Map<string, { name: string; picture: string; at: number }>();
   private readonly seen = new Set<string>();
   private discordSender: PearlDiscordSender | null = null;
+  private lineTextHook: PearlLineTextHook | null = null;
+  private directAudioHook: PearlDirectAudioHook | null = null;
   /** LINE → Discord 一則一則照順序送。 */
   private discordChain: Promise<void> = Promise.resolve();
   private readonly stats: PearlStats = {
@@ -170,6 +206,19 @@ export class PearlSync {
     this.discordSender = sender;
   }
 
+  setLineTextHook(hook: PearlLineTextHook | null): void {
+    this.lineTextHook = hook;
+  }
+
+  setDirectAudioHook(hook: PearlDirectAudioHook | null): void {
+    this.directAudioHook = hook;
+  }
+
+  /** 語音掛勾要用的 token（不外流到紀錄或狀態）。 */
+  get channelAccessToken(): string {
+    return this.cfg.channelAccessToken;
+  }
+
   get lineToDiscordEnabled(): boolean {
     return !!this.cfg.discordWebhookUrl || !!this.cfg.discordBotToken;
   }
@@ -193,21 +242,28 @@ export class PearlSync {
 
   /** 群組成員的顯示名稱（快取 6 小時）；查不到 → 空字串。 */
   async displayName(userId: string): Promise<string> {
-    if (!userId) return '';
+    return (await this.profile(userId)).name;
+  }
+
+  /** 群組成員的顯示名稱和大頭照網址（快取 6 小時）；查不到 → 空字串。 */
+  async profile(userId: string): Promise<{ name: string; picture: string }> {
+    if (!userId) return { name: '', picture: '' };
     const hit = this.profiles.get(userId);
-    if (hit && this.now() - hit.at < PEARL_PROFILE_TTL_MS) return hit.name;
+    const stale = { name: hit?.name ?? '', picture: hit?.picture ?? '' };
+    if (hit && this.now() - hit.at < PEARL_PROFILE_TTL_MS) return stale;
     try {
       const r = await this.request(
         `${LINE_API}/v2/bot/group/${encodeURIComponent(this.cfg.groupId)}/member/${encodeURIComponent(userId)}`,
         { method: 'GET', headers: this.lineHeaders() },
       );
-      if (!r.ok) return hit?.name ?? '';
-      const body = (await r.json().catch(() => ({}))) as { displayName?: unknown };
+      if (!r.ok) return stale;
+      const body = (await r.json().catch(() => ({}))) as { displayName?: unknown; pictureUrl?: unknown };
       const name = typeof body.displayName === 'string' ? body.displayName : '';
-      this.profiles.set(userId, { name, at: this.now() });
-      return name;
+      const picture = httpsUrl(body.pictureUrl);
+      this.profiles.set(userId, { name, picture, at: this.now() });
+      return { name, picture };
     } catch {
-      return hit?.name ?? '';
+      return stale;
     }
   }
 
@@ -249,6 +305,19 @@ export class PearlSync {
   private async handleEvent(ev: LineEvent): Promise<void> {
     this.stats.events++;
     if (ev.type !== 'message' && ev.type !== 'unsend') return;
+    if (ev.type === 'message' && ev.source?.type === 'user' && ev.message?.type === 'audio' && this.directAudioHook) {
+      if (!this.markSeen(ev.webhookEventId)) {
+        this.stats.duplicates++;
+        return;
+      }
+      await this.directAudioHook({
+        userId: ev.source.userId ?? '',
+        messageId: ev.message.id ?? '',
+        replyToken: ev.replyToken,
+        at: typeof ev.timestamp === 'number' ? ev.timestamp : this.now(),
+      });
+      return;
+    }
     if (ev.source?.type !== 'group' || ev.source.groupId !== this.cfg.groupId) {
       this.stats.otherSource++;
       return;
@@ -260,10 +329,10 @@ export class PearlSync {
     const at = typeof ev.timestamp === 'number' ? ev.timestamp : this.now();
     this.stats.lastEventAt = at;
     const userId = ev.source.userId ?? '';
-    const speaker = await this.displayName(userId);
+    const { name: speaker, picture } = await this.profile(userId);
 
     if (ev.type === 'unsend') {
-      this.log.append({ at, source: 'LINE', speaker, kind: '收回', text: '', userId, messageId: ev.unsend?.messageId ?? '' });
+      this.log.append({ at, source: 'LINE', speaker, kind: '收回', text: '', userId, messageId: ev.unsend?.messageId ?? '', channel: 'LINE' });
       return;
     }
     const m = ev.message ?? {};
@@ -276,16 +345,78 @@ export class PearlSync {
       text: lineMessageContent(m),
       userId,
       messageId: m.id ?? '',
+      channel: 'LINE',
     };
     this.log.append(row);
-    if (this.lineToDiscordEnabled) this.forwardToDiscord(row, m.type === 'image' ? m.id : undefined);
+    if (this.lineToDiscordEnabled) this.forwardToDiscord(row, m.type === 'image' ? m.id : undefined, picture);
+    if (m.type === 'text' && m.text && this.lineTextHook) {
+      const reply = await this.lineTextHook({ text: m.text, speaker, messageId: m.id ?? '', at }).catch(() => null);
+      if (reply) await this.replyLine(ev.replyToken, reply);
+    }
+  }
+
+  /** 用 reply token 回覆（不算推播額度）；token 沒了或失效就改用推播。 */
+  async replyLine(replyToken: string | undefined, text: string): Promise<boolean> {
+    const messages = splitText(text, LINE_TEXT_MAX).slice(0, 5).map((t) => ({ type: 'text', text: t }));
+    if (replyToken) {
+      try {
+        const r = await this.request(`${LINE_API}/v2/bot/message/reply`, {
+          method: 'POST',
+          headers: this.lineHeaders(true),
+          body: JSON.stringify({ replyToken, messages }),
+        });
+        if (r.ok) return true;
+        console.error(`[pearl] LINE reply failed (HTTP ${r.status})`);
+      } catch (err) {
+        console.error(`[pearl] LINE reply failed (${err instanceof Error ? err.name : typeof err})`);
+      }
+    }
+    return (await this.pushToLine(messages)) === 200;
+  }
+
+  /** 一對一回覆：先用 reply token，失效就推播給那個人（絕不推到群組）。 */
+  async replyDirect(replyToken: string | undefined, userId: string, text: string): Promise<boolean> {
+    const messages = splitText(text, LINE_TEXT_MAX).slice(0, 5).map((t) => ({ type: 'text', text: t }));
+    if (replyToken) {
+      try {
+        const r = await this.request(`${LINE_API}/v2/bot/message/reply`, {
+          method: 'POST',
+          headers: this.lineHeaders(true),
+          body: JSON.stringify({ replyToken, messages }),
+        });
+        if (r.ok) return true;
+        console.error(`[pearl] LINE direct reply failed (HTTP ${r.status})`);
+      } catch (err) {
+        console.error(`[pearl] LINE direct reply failed (${err instanceof Error ? err.name : typeof err})`);
+      }
+    }
+    if (!userId) return false;
+    try {
+      const r = await this.request(`${LINE_API}/v2/bot/message/push`, {
+        method: 'POST',
+        headers: this.lineHeaders(true),
+        body: JSON.stringify({ to: userId, messages }),
+      });
+      return r.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  /** 推一段文字到群組（摘要用；算推播額度）。 */
+  async pushText(text: string): Promise<boolean> {
+    const messages = splitText(text, LINE_TEXT_MAX).map((t) => ({ type: 'text', text: t }));
+    for (let i = 0; i < messages.length; i += 5) {
+      if ((await this.pushToLine(messages.slice(i, i + 5))) !== 200) return false;
+    }
+    return true;
   }
 
   // ─── LINE → Discord ────────────────────────────────────────────────────
 
-  private forwardToDiscord(row: PearlLogRow, imageMessageId?: string): void {
+  private forwardToDiscord(row: PearlLogRow, imageMessageId?: string, avatarUrl = ''): void {
     const run = async (): Promise<void> => {
-      const ok = await this.sendToDiscord(row, imageMessageId);
+      const ok = await this.sendToDiscord(row, imageMessageId, avatarUrl);
       if (ok) this.stats.discord.lineToDiscord++;
       else this.stats.discord.lineToDiscordFailures++;
     };
@@ -313,19 +444,21 @@ export class PearlSync {
     }
   }
 
-  private async sendToDiscord(row: PearlLogRow, imageMessageId?: string): Promise<boolean> {
+  private async sendToDiscord(row: PearlLogRow, imageMessageId?: string, avatarUrl = ''): Promise<boolean> {
     const name = (row.speaker || 'LINE').slice(0, 80);
     if (this.cfg.discordWebhookUrl) {
+      // webhook 每則自帶名字和大頭照（LINE 的 pictureUrl），Discord 上看得出是誰。
+      const who = { username: name, ...(avatarUrl ? { avatar_url: avatarUrl } : {}) };
       const image = imageMessageId ? await this.lineImage(imageMessageId) : null;
       if (image) {
         const form = new FormData();
-        form.append('payload_json', JSON.stringify({ username: name, allowed_mentions: { parse: [] } }));
+        form.append('payload_json', JSON.stringify({ ...who, allowed_mentions: { parse: [] } }));
         form.append('files[0]', new Blob([new Uint8Array(image)]), 'line-image.jpg');
         return this.postDiscordWebhook(form);
       }
       for (const part of splitText(row.text || `[${row.kind}]`, DISCORD_MAX)) {
         const ok = await this.postDiscordWebhook(
-          JSON.stringify({ username: name, content: part, allowed_mentions: { parse: [] } }),
+          JSON.stringify({ ...who, content: part, allowed_mentions: { parse: [] } }),
         );
         if (!ok) return false;
       }
@@ -358,9 +491,21 @@ export class PearlSync {
 
   // ─── Discord → LINE ────────────────────────────────────────────────────
 
-  /** 珍珠 Discord bot 收到的頻道訊息。只收對應頻道裡真人的訊息（bot、webhook 都略過，免得繞回來）。 */
+  /** 這則 Discord 訊息要不要同步：貓腳印伺服器的公開頻道（或設定的主頻道）裡真人發的。 */
+  acceptsDiscord(msg: Pick<DiscordIncoming, 'channelId' | 'guildId' | 'isPrivate' | 'isBot' | 'isWebhook'>): boolean {
+    if (msg.isBot || msg.isWebhook) return false;
+    if (msg.channelId === this.cfg.discordChannelId) return true;
+    return !!msg.guildId && msg.guildId === this.cfg.discordGuildId && !msg.isPrivate;
+  }
+
+  /**
+   * 珍珠 Discord bot 收到的頻道訊息。伺服器裡每個公開頻道真人的訊息都推到 LINE
+   * （bot、webhook 都略過，免得繞回來）；#chat-chat 以外加頻道名稱。
+   */
   async handleDiscordMessage(msg: DiscordIncoming): Promise<void> {
-    if (msg.channelId !== this.cfg.discordChannelId || msg.isBot || msg.isWebhook) return;
+    if (!this.acceptsDiscord(msg)) return;
+    const main = msg.channelId === this.cfg.discordChannelId;
+    const label = main ? '' : `[#${msg.channelName || '頻道'}] `;
     const images = msg.attachments.filter((a) => /^image\/(jpeg|png)$/i.test(a.contentType ?? '') && /^https:\/\//i.test(a.url));
     const others = msg.attachments.filter((a) => !images.includes(a));
     const textParts = [msg.content, ...others.map((a) => `[檔案] ${a.name}`)].filter((s) => s.trim() !== '');
@@ -373,18 +518,33 @@ export class PearlSync {
       text: [text, ...images.map(() => '[圖片]')].filter(Boolean).join('\n'),
       userId: msg.authorId,
       messageId: msg.id,
+      channel: msg.channelName || msg.channelId,
     });
 
-    const messages: unknown[] = [];
-    if (text) {
-      for (const part of splitText(`${msg.authorName}：${text}`, LINE_TEXT_MAX)) messages.push({ type: 'text', text: part });
-    } else if (images.length > 0) {
-      messages.push({ type: 'text', text: `${msg.authorName}：` });
-    }
-    for (const img of images) messages.push({ type: 'image', originalContentUrl: img.url, previewImageUrl: img.url });
+    // 有大頭照：LINE 每則用 sender 顯示發話人的名字和大頭照，文字不再重複名字。
+    // LINE 不收這個 sender（HTTP 400）就退回原本「名字：」的寫法。
+    const sender = lineSender(msg.authorName, msg.authorAvatarUrl);
+    const build = (withSender: boolean): unknown[] => {
+      const who = withSender ? '' : `${msg.authorName}：`;
+      const out: Array<Record<string, unknown>> = [];
+      if (text) {
+        for (const part of splitText(`${label}${who}${text}`, LINE_TEXT_MAX)) out.push({ type: 'text', text: part });
+      } else if (images.length > 0 && (label || who)) {
+        out.push({ type: 'text', text: `${label}${who}`.trim() });
+      }
+      for (const img of images) out.push({ type: 'image', originalContentUrl: img.url, previewImageUrl: img.url });
+      return withSender && sender ? out.map((m) => ({ ...m, sender })) : out;
+    };
+    let useSender = !!sender;
+    let messages = build(useSender);
     for (let i = 0; i < messages.length; i += 5) {
-      const ok = await this.pushToLine(messages.slice(i, i + 5));
-      if (ok) this.stats.discord.discordToLine++;
+      let status = await this.pushToLine(messages.slice(i, i + 5));
+      if (status === 400 && useSender && i === 0) {
+        useSender = false;
+        messages = build(false);
+        status = await this.pushToLine(messages.slice(i, i + 5));
+      }
+      if (status === 200) this.stats.discord.discordToLine++;
       else {
         this.stats.discord.discordToLineFailures++;
         return;
@@ -392,7 +552,8 @@ export class PearlSync {
     }
   }
 
-  private async pushToLine(messages: unknown[]): Promise<boolean> {
+  /** 推到群組；回 HTTP 狀態碼（成功一律 200，連不上 0）。 */
+  private async pushToLine(messages: unknown[]): Promise<number> {
     try {
       const r = await this.request(`${LINE_API}/v2/bot/message/push`, {
         method: 'POST',
@@ -400,10 +561,10 @@ export class PearlSync {
         body: JSON.stringify({ to: this.cfg.groupId, messages }),
       });
       if (!r.ok) console.error(`[pearl] LINE push failed (HTTP ${r.status})`);
-      return r.ok;
+      return r.ok ? 200 : r.status;
     } catch (err) {
       console.error(`[pearl] LINE push failed (${err instanceof Error ? err.name : typeof err})`);
-      return false;
+      return 0;
     }
   }
 

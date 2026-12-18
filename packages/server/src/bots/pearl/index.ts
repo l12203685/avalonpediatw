@@ -3,8 +3,10 @@
  * 設定見 config.ts；四個必填變數少一個，這裡每個函式都什麼也不做。
  */
 import type { Express, Request, Response } from 'express';
-import { Client, GatewayIntentBits, type Message } from 'discord.js';
-import { createSheetsClient, type SheetsClientReason } from '../digest/sheets';
+import { Client, GatewayIntentBits, PermissionFlagsBits, type Message } from 'discord.js';
+import { createSheetsClient, parseServiceAccountJson, type GoogleSheetsClient, type SheetsClientReason } from '../digest/sheets';
+import { GoogleCalendarClient } from './calendar';
+import { PearlLife, type PearlLifeStats } from './life';
 import {
   reconcileLineWebhookEndpoint,
   recheckIntervalMs,
@@ -14,7 +16,10 @@ import {
 } from '../line/webhookEndpoint';
 import { PEARL_WEBHOOK_PATH, readPearlConfig, type PearlConfig } from './config';
 import { PearlSheetLog, type PearlLogStats } from './sheetLog';
-import { PearlSync, type DiscordIncoming, type PearlStats } from './sync';
+import { runDiscordHistoryImport, type HistoryResult } from './history';
+import { runAttachmentManifest, type AttachResult } from './attachments';
+import { DISCORD_MAX, PearlSync, splitText, type DiscordIncoming, type PearlStats } from './sync';
+import { PearlVoice, type PearlVoiceStats } from './voice';
 
 export { PEARL_WEBHOOK_PATH, readPearlConfig } from './config';
 
@@ -31,6 +36,14 @@ export interface PearlStatus {
   webhook: LineWebhookState | null;
   stats: PearlStats | null;
   log: PearlLogStats | null;
+  /** 生活整合（待辦、日曆、摘要、餐廳）；null = 沒開。 */
+  life: (PearlLifeStats & { calendar: boolean }) | null;
+  /** Discord 舊訊息匯入：null = 還沒跑（或沒設 Discord bot）。 */
+  history: HistoryResult | { status: 'running'; rowsWritten: 0; pages: 0; channels: 0; error: null } | null;
+  /** Discord 附件清單（每 12 小時重掃、更新下載網址）：null = 還沒跑。只有數字。 */
+  attachments: (AttachResult & { lastRunAt: string | null }) | { status: 'running' } | null;
+  /** 一對一語音指令（站長本人）；只有數字和代碼。 */
+  voice: PearlVoiceStats | null;
 }
 
 interface PearlRuntime {
@@ -38,12 +51,26 @@ interface PearlRuntime {
   sync: PearlSync | null;
   log: PearlSheetLog | null;
   sheet: SheetsClientReason | null;
+  sheetClient: GoogleSheetsClient | null;
+  life: PearlLife | null;
+  voice: PearlVoice | null;
+  history: PearlStatus['history'];
+  attachments: PearlStatus['attachments'];
   webhook: LineWebhookState | null;
   discord: Client | null;
   discordError: string | null;
 }
 
 let runtime: PearlRuntime | null = null;
+
+/** 舊訊息匯入失敗後隔多久再跑、最多跑幾次（一次開機內）。 */
+const PEARL_HISTORY_RETRY_MS = 5 * 60_000;
+const PEARL_HISTORY_MAX_ATTEMPTS = 12;
+/** 附件清單多久重掃一次（Discord 下載網址約 24 小時失效）。 */
+const PEARL_ATTACH_INTERVAL_MS = 12 * 60 * 60_000;
+/** 失敗後隔多久再試一次。 */
+const PEARL_ATTACH_RETRY_MS = 15 * 60_000;
+let attachTimer: ReturnType<typeof setTimeout> | null = null;
 
 const pearlLogger: NonNullable<EnsureOptions['logger']> = {
   info: (m) => console.log(`[pearl webhook] ${m}`),
@@ -60,7 +87,7 @@ export function initializePearl(
   opts: { fetchImpl?: typeof fetch } = {},
 ): PearlSync | null {
   const cfg = readPearlConfig(env);
-  runtime = { cfg, sync: null, log: null, sheet: null, webhook: null, discord: null, discordError: null };
+  runtime = { cfg, sync: null, log: null, sheet: null, sheetClient: null, life: null, voice: null, history: null, attachments: null, webhook: null, discord: null, discordError: null };
   if (!cfg.enabled) {
     if (cfg.missing.length < 4) console.log(`[pearl] off — missing ${cfg.missing.join(', ')}`);
     return null;
@@ -72,8 +99,50 @@ export function initializePearl(
       console.error(`[pearl] off — sheet client not available (${reason})`);
       return null;
     }
+    runtime.sheetClient = client;
     runtime.log = new PearlSheetLog(client);
     runtime.sync = new PearlSync(cfg, runtime.log, { fetchImpl: opts.fetchImpl });
+    if (cfg.life) {
+      const creds = parseServiceAccountJson(env.GOOGLE_SERVICE_ACCOUNT_JSON);
+      const calendar =
+        cfg.calendarId && creds ? new GoogleCalendarClient({ calendarId: cfg.calendarId, credentials: creds, fetchImpl: opts.fetchImpl }) : null;
+      const rt = runtime;
+      const sync = runtime.sync;
+      runtime.life = new PearlLife({
+        sheets: client,
+        calendar,
+        fetchImpl: opts.fetchImpl,
+        broadcast: async (text) => {
+          await sync.pushText(text);
+          const d = rt.discord;
+          if (d?.isReady()) {
+            const ch = await d.channels.fetch(cfg.discordChannelId).catch(() => null);
+            if (ch && ch.isTextBased() && 'send' in ch) {
+              for (const part of splitText(text, DISCORD_MAX)) await ch.send({ content: part, allowedMentions: { parse: [] } });
+            }
+          }
+        },
+      });
+      const life = runtime.life;
+      sync.setLineTextHook(async (m) => (await life.handleMessage({ platform: 'LINE', ...m })).text);
+    }
+    {
+      const sync = runtime.sync;
+      runtime.voice = new PearlVoice({
+        sheets: client,
+        line: {
+          channelAccessToken: sync.channelAccessToken,
+          displayName: (id) => sync.displayName(id),
+          replyDirect: (token, id, text) => sync.replyDirect(token, id, text),
+        },
+        life: runtime.life,
+        geminiKey: (env.GEMINI_API_KEY || '').trim() || undefined,
+        model: (env.PEARL_STT_MODEL || '').trim() || undefined,
+        fetchImpl: opts.fetchImpl,
+      });
+      const voice = runtime.voice;
+      sync.setDirectAudioHook((ev) => voice.handle(ev));
+    }
     console.log(
       `[pearl] on — LINE → sheet${cfg.discordWebhookUrl || cfg.discordBotToken ? ' + Discord' : ''}` +
         `${cfg.discordBotToken ? ', Discord → LINE' : ''}`,
@@ -100,12 +169,41 @@ export function registerPearlRoutes(app: Express): void {
   console.log(`📍 Pearl LINE webhook registered at ${PEARL_WEBHOOK_PATH}`);
 }
 
+/** 伺服器裡 @everyone 看不到的頻道（上鎖的私人頻道）。判斷不了就當私人，寧可不推。 */
+function isPrivateChannel(m: Message): boolean {
+  const guild = m.guild;
+  if (!guild) return true;
+  const ch = m.channel;
+  if (!('permissionsFor' in ch) || typeof ch.permissionsFor !== 'function') return true;
+  try {
+    const perms = ch.permissionsFor(guild.roles.everyone);
+    return !perms?.has(PermissionFlagsBits.ViewChannel);
+  } catch {
+    return true;
+  }
+}
+
+/** 發話人在這個伺服器的大頭照（固定 PNG、256px；LINE 只收 PNG/JPEG）。 */
+function avatarOf(m: Message): string | null {
+  try {
+    const opts = { extension: 'png', forceStatic: true, size: 256 } as const;
+    return m.member?.displayAvatarURL(opts) ?? m.author.displayAvatarURL(opts);
+  } catch {
+    return null;
+  }
+}
+
 function toIncoming(m: Message): DiscordIncoming {
+  const ch = m.channel;
   return {
     id: m.id,
     channelId: m.channelId,
+    guildId: m.guildId ?? null,
+    channelName: 'name' in ch && typeof ch.name === 'string' ? ch.name : '',
+    isPrivate: isPrivateChannel(m),
     authorId: m.author.id,
     authorName: m.member?.displayName ?? m.author.globalName ?? m.author.username,
+    authorAvatarUrl: avatarOf(m),
     isBot: m.author.bot,
     isWebhook: !!m.webhookId,
     content: m.content ?? '',
@@ -123,8 +221,22 @@ export async function startPearlDiscord(): Promise<void> {
     intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent],
   });
   client.on('messageCreate', (m) => {
-    if (m.channelId !== rt.cfg.discordChannelId) return;
-    void sync.handleDiscordMessage(toIncoming(m)).catch(() => undefined);
+    if (m.author.bot || m.webhookId) return;
+    if (m.channelId !== rt.cfg.discordChannelId && m.guildId !== rt.cfg.discordGuildId) return;
+    const incoming = toIncoming(m);
+    void sync.handleDiscordMessage(incoming).catch(() => undefined);
+    const life = rt.life;
+    if (life && sync.acceptsDiscord(incoming) && incoming.content) {
+      void life
+        .handleMessage({ platform: 'DC', text: incoming.content, speaker: incoming.authorName, messageId: incoming.id, at: incoming.createdAt })
+        .then(async (r) => {
+          if (r.react) await m.react(r.react).catch(() => undefined);
+          if (r.text) {
+            for (const part of splitText(r.text, DISCORD_MAX)) await m.reply({ content: part, allowedMentions: { parse: [] } });
+          }
+        })
+        .catch(() => undefined);
+    }
   });
   client.on('error', (err) => {
     rt.discordError = err.name;
@@ -143,10 +255,56 @@ export async function startPearlDiscord(): Promise<void> {
     await client.login(rt.cfg.discordBotToken);
     rt.discordError = null;
     console.log('[pearl] Discord bot connected');
+    void startPearlHistoryImport().finally(() => void startPearlAttachmentManifest());
   } catch (err) {
     rt.discordError = err instanceof Error ? err.name : 'login-failed';
     console.error(`[pearl] Discord login failed (${rt.discordError})`);
   }
+}
+
+/** Discord 舊訊息一次匯入（已完成就跳過；一次只跑一個）。不丟錯。 */
+export async function startPearlHistoryImport(opts: { fetchImpl?: typeof fetch; sleep?: (ms: number) => Promise<void> } = {}): Promise<void> {
+  const rt = runtime;
+  if (!rt?.sheetClient || !rt.cfg.discordBotToken || rt.history?.status === 'running') return;
+  rt.history = { status: 'running', rowsWritten: 0, pages: 0, channels: 0, error: null };
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms).unref?.()));
+  // 中途失敗（逾時、暫時連不上）就隔幾分鐘從記下的地方接著跑，不用等下次開機。
+  for (let attempt = 1; ; attempt++) {
+    const r = await runDiscordHistoryImport({
+      sheets: rt.sheetClient,
+      botToken: rt.cfg.discordBotToken,
+      guildId: rt.cfg.discordGuildId,
+      mainChannelId: rt.cfg.discordChannelId,
+      fetchImpl: opts.fetchImpl,
+      sleep: opts.sleep,
+    });
+    rt.history = r;
+    const permanent = r.error === 'discord 401' || r.error === 'discord 403';
+    if (r.status !== 'failed' || permanent || attempt >= PEARL_HISTORY_MAX_ATTEMPTS) return;
+    await sleep(PEARL_HISTORY_RETRY_MS);
+  }
+}
+
+/** 附件清單掃一次，再排下一次（成功 12 小時後、失敗 15 分鐘後）。一次只跑一個。不丟錯。 */
+export async function startPearlAttachmentManifest(opts: { fetchImpl?: typeof fetch; sleep?: (ms: number) => Promise<void>; schedule?: boolean } = {}): Promise<void> {
+  const rt = runtime;
+  if (!rt?.sheetClient || !rt.cfg.discordBotToken || rt.attachments?.status === 'running') return;
+  rt.attachments = { status: 'running' };
+  const r = await runAttachmentManifest({
+    sheets: rt.sheetClient,
+    botToken: rt.cfg.discordBotToken,
+    guildId: rt.cfg.discordGuildId,
+    mainChannelId: rt.cfg.discordChannelId,
+    fetchImpl: opts.fetchImpl,
+    sleep: opts.sleep,
+  });
+  rt.attachments = { ...r, lastRunAt: new Date().toISOString() };
+  if (opts.schedule === false) return;
+  const permanent = r.error === 'discord 401';
+  if (permanent) return;
+  if (attachTimer) clearTimeout(attachTimer);
+  attachTimer = setTimeout(() => void startPearlAttachmentManifest(), r.status === 'done' ? PEARL_ATTACH_INTERVAL_MS : PEARL_ATTACH_RETRY_MS);
+  attachTimer.unref?.();
 }
 
 /** 對齊 LINE 上珍珠頻道登記的 webhook 網址（自己的狀態，不動阿瓦隆的）。不丟錯。 */
@@ -178,6 +336,11 @@ export function startPearlAfterListen(): void {
     if (ms > 0) setInterval(() => void syncPearlWebhook({ test: false }), ms).unref();
   });
   void startPearlDiscord();
+  const life = runtime?.life;
+  if (life) {
+    void life.probeCalendar();
+    setInterval(() => void life.tick(), 60_000).unref();
+  }
 }
 
 /** 關機前把還沒寫進試算表的列寫掉。 */
@@ -203,6 +366,10 @@ export function pearlStatus(): PearlStatus {
       webhook: null,
       stats: null,
       log: null,
+      life: null,
+      history: null,
+      attachments: null,
+      voice: null,
     };
   }
   return {
@@ -219,9 +386,15 @@ export function pearlStatus(): PearlStatus {
     webhook: rt.webhook ? { ...rt.webhook } : null,
     stats: rt.sync?.snapshot() ?? null,
     log: rt.log?.snapshot() ?? null,
+    life: rt.life ? { ...rt.life.snapshot(), calendar: !!rt.cfg.calendarId } : null,
+    history: rt.history ? { ...rt.history } : null,
+    attachments: rt.attachments ? { ...rt.attachments } : null,
+    voice: rt.voice?.snapshot() ?? null,
   };
 }
 
 export function __resetPearlForTests(): void {
   runtime = null;
+  if (attachTimer) clearTimeout(attachTimer);
+  attachTimer = null;
 }

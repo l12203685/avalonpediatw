@@ -1,7 +1,7 @@
 /**
  * 珍珠同步 — 每則訊息即時寫進私人試算表（2026-12-17）。
  *
- * 一列一則：時間(+08)、來源(LINE/DC)、說話的人、類型、內容、使用者 id、訊息 id。
+ * 一列一則：時間(+08)、來源(LINE/DC)、說話的人、類型、內容、使用者 id、訊息 id、頻道（DC 頻道名稱；LINE 寫 LINE）。
  * 一小段時間內的幾則一起寫；寫失敗就留著、等一下再試（不丟、不重複）。
  * 紀錄（console）只印筆數和錯誤代碼，絕不印內容或名字。
  */
@@ -9,8 +9,8 @@ import { a1Range, SheetError, type CellValue, type SheetTab } from '../digest/sh
 import { formatTaipeiTime } from '../../practice/PracticeReportWriter';
 
 export const PEARL_LOG_TAB = '訊息紀錄';
-export const PEARL_LOG_HEADER = ['時間(+08)', '來源', '說話的人', '類型', '內容', '使用者ID', '訊息ID'];
-const LAST_COL = 'G';
+export const PEARL_LOG_HEADER = ['時間(+08)', '來源', '說話的人', '類型', '內容', '使用者ID', '訊息ID', '頻道'];
+const LAST_COL = 'H';
 /** 一則內容最多寫幾個字（試算表一格上限 50000）。 */
 export const PEARL_CELL_MAX = 45_000;
 /** 收到後多久寫（同一段時間的幾則一起寫）。 */
@@ -28,6 +28,8 @@ export interface PearlLogRow {
   text: string;
   userId: string;
   messageId: string;
+  /** Discord 頻道名稱；LINE 的列寫 LINE。 */
+  channel?: string;
 }
 
 /** 試算表要用到的幾個呼叫（GoogleSheetsClient，或測試用的假的）。 */
@@ -55,7 +57,7 @@ function cell(text: string): string {
 }
 
 export function pearlRowCells(r: PearlLogRow): CellValue[] {
-  return [formatTaipeiTime(r.at), r.source, r.speaker, r.kind, cell(r.text), r.userId, r.messageId];
+  return [formatTaipeiTime(r.at), r.source, r.speaker, r.kind, cell(r.text), r.userId, r.messageId, r.channel ?? ''];
 }
 
 function errorCode(err: unknown): string {
@@ -88,8 +90,9 @@ export class PearlSheetLog {
       const tabs = await this.sheets.listTabs();
       if (!tabs.some((t) => t.title === PEARL_LOG_TAB)) {
         await this.sheets.addTab(PEARL_LOG_TAB, { frozenRows: 1, columns: PEARL_LOG_HEADER.length });
-        await this.sheets.updateValues(a1Range(PEARL_LOG_TAB, `A1:${LAST_COL}1`), [PEARL_LOG_HEADER]);
       }
+      // 每次開機都寫一次標題列（舊分頁沒有「頻道」欄時補上）。
+      await this.sheets.updateValues(a1Range(PEARL_LOG_TAB, `A1:${LAST_COL}1`), [PEARL_LOG_HEADER]);
     })().catch((err: unknown) => {
       this.tabReady = null;
       throw err;
