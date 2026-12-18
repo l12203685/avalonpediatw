@@ -180,7 +180,7 @@ describe('PearlVoice', () => {
     expect(row[5]).toBe('珍珠今天很乖');
 
     const stt = calls.find((c) => c.url.includes('generativelanguage'))!;
-    expect(stt.url).toContain('gemini-2.5-flash:generateContent');
+    expect(stt.url).toContain('gemini-3.5-flash-lite:generateContent');
     expect(stt.headers['x-goog-api-key']).toBe('k');
     expect(stt.url).not.toContain('key=');
 
@@ -205,6 +205,25 @@ describe('PearlVoice', () => {
     expect(sheets.appended[0].values[0][6]).toBe('已加待辦 #3（/待辦 繳電費）');
     expect(replies[0].text).toBe('「待辦，繳電費。」\n已加待辦 #3（/待辦 繳電費）');
     expect(v.snapshot().commands).toBe(1);
+  });
+
+  it('moves to the next model when the account has no access to one (404)', async () => {
+    const { impl, calls } = fakeFetch({ stt: '看一下待辦', sttStatus: [404, 200] });
+    const v = new PearlVoice({ sheets: new FakeSheets(), line: makeLine().line, life: null, geminiKey: 'k', model: 'gemini-2.5-flash', fetchImpl: impl });
+    await v.handle({ userId: OWNER, messageId: 'm1', at: AT });
+    const urls = calls.filter((c) => c.url.includes('generativelanguage')).map((c) => c.url.split('/models/')[1]);
+    expect(urls).toEqual(['gemini-2.5-flash:generateContent', 'gemini-3.5-flash-lite:generateContent']);
+    expect(v.snapshot()).toMatchObject({ transcribed: 1, sttFailures: 0 });
+  });
+
+  it('reports stt-http-404 when no model is available', async () => {
+    const { impl, calls } = fakeFetch({ sttStatus: [404, 404, 404] });
+    const { line, replies } = makeLine();
+    const v = new PearlVoice({ sheets: new FakeSheets(), line, life: null, geminiKey: 'k', fetchImpl: impl });
+    await v.handle({ userId: OWNER, messageId: 'm1', replyToken: 'r', at: AT });
+    expect(calls.filter((c) => c.url.includes('generativelanguage'))).toHaveLength(2);
+    expect(v.snapshot()).toMatchObject({ sttFailures: 1, saved: 1, lastError: 'stt-http-404' });
+    expect(replies[0].text).toBe('語音轉文字失敗。\n原音已存進 Drive。');
   });
 
   it('retries the audio as audio/aac when Gemini rejects audio/mp4', async () => {

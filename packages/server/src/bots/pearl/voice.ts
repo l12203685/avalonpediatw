@@ -34,7 +34,9 @@ export const VOICE_PENDING = '待存';
 export const VOICE_MAX_BYTES = 15 * 1024 * 1024;
 const LINE_DATA_API = 'https://api-data.line.me';
 const GEMINI_API = 'https://generativelanguage.googleapis.com/v1beta/models';
-export const PEARL_DEFAULT_STT_MODEL = 'gemini-2.5-flash';
+export const PEARL_DEFAULT_STT_MODEL = 'gemini-3.5-flash-lite';
+/** 預設模型回 404（帳號沒開這個模型）時依序改用的模型。 */
+export const PEARL_FALLBACK_STT_MODELS = ['gemini-3.5-flash'];
 const DOWNLOAD_TIMEOUT_MS = 15_000;
 const STT_TIMEOUT_MS = 45_000;
 const WEBAPP_TIMEOUT_MS = 45_000;
@@ -245,24 +247,36 @@ export class PearlVoice {
     this.lastSttQuota = false;
     const key = this.opts.geminiKey;
     if (!key) return null;
-    const model = this.opts.model || PEARL_DEFAULT_STT_MODEL;
+    const models = [...new Set([this.opts.model || PEARL_DEFAULT_STT_MODEL, PEARL_DEFAULT_STT_MODEL, ...PEARL_FALLBACK_STT_MODELS])];
     const data = audio.toString('base64');
-    // LINE 語音是 m4a（AAC 裝在 MP4 裡）；audio/mp4 不收的話改報 audio/aac 再試一次。
-    for (const mime of ['audio/mp4', 'audio/aac']) {
-      try {
-        const r = await this.timed(
-          `${GEMINI_API}/${encodeURIComponent(model)}:generateContent`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-            body: JSON.stringify({
-              contents: [{ role: 'user', parts: [{ inline_data: { mime_type: mime, data } }, { text: STT_PROMPT }] }],
-              generationConfig: { temperature: 0 },
-            }),
-          },
-          STT_TIMEOUT_MS,
-        );
+    let last = 'stt-http-400';
+    for (const model of models) {
+      // LINE 語音是 m4a（AAC 裝在 MP4 裡）；audio/mp4 不收的話改報 audio/aac 再試一次。
+      for (const mime of ['audio/mp4', 'audio/aac']) {
+        let r: globalThis.Response;
+        try {
+          r = await this.timed(
+            `${GEMINI_API}/${encodeURIComponent(model)}:generateContent`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+              body: JSON.stringify({
+                contents: [{ role: 'user', parts: [{ inline_data: { mime_type: mime, data } }, { text: STT_PROMPT }] }],
+                generationConfig: { temperature: 0 },
+              }),
+            },
+            STT_TIMEOUT_MS,
+          );
+        } catch (err) {
+          this.stats.lastError = `stt-${err instanceof Error ? err.name : 'error'}`;
+          return null;
+        }
         if (r.status === 400 && mime === 'audio/mp4') continue;
+        // 404：這個帳號沒有這個模型，換下一個模型。
+        if (r.status === 404) {
+          last = 'stt-http-404';
+          break;
+        }
         if (!r.ok) {
           this.stats.lastError = `stt-http-${r.status}`;
           // 402：預付額度用完；429：超過免費額度。都是帳號那邊的事，回覆時說「暫停」而不是「失敗」。
@@ -275,12 +289,9 @@ export class PearlVoice {
           return null;
         }
         return text;
-      } catch (err) {
-        this.stats.lastError = `stt-${err instanceof Error ? err.name : 'error'}`;
-        return null;
       }
     }
-    this.stats.lastError = 'stt-http-400';
+    this.stats.lastError = last;
     return null;
   }
 
