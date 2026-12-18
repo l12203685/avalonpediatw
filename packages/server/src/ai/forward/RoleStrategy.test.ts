@@ -117,7 +117,7 @@ describe('梅林 (merlin) — knownEvils hardpin (§1.4)', () => {
       failCount: 4, // the forced fifth proposal: it goes on the mission
     });
     // 派拇指躲刺 (`merlinDoomedRed`, 2026-10-28) is one exception — checked in MerlinCover.test.ts. The other (2026-12-17, owner:
-    // 「跟忠臣派的一樣」): on a proposal that is voted down anyway Merlin sends the loyal pipeline's team as is, one seen red at most
+    // 「跟忠臣派的一樣」): on a proposal that is voted down anyway Merlin sends exactly the loyal pipeline's team (any number of seen reds)
     // (`merlinLoyalBase` bit 16, MerlinLoyalBase.test.ts); on a proposal that can go his sight keeps them off.
     const baseline = new HeuristicAgent('test-merlin', undefined, undefined, { merlinDoomedRed: false });
     baseline.onGameStart(obs);

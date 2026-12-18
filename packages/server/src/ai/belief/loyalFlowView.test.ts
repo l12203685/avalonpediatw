@@ -4,7 +4,7 @@ import { overridesForTable } from '../humanProfile';
 import { buildScenario, observationOf } from '../scenarios/scenarioSuite';
 import type { ScenarioFixture } from '../scenarios/scenarioSuite';
 import type { PlayerObservation } from '../types';
-import { bayesOptionsOf, bayesWorlds, ownViewMaxRound } from './BayesBelief';
+import { baseActStats, bayesOptionsOf, bayesWorlds, ownViewMaxRound } from './BayesBelief';
 import { intervalView } from './intervalView';
 import {
   loyalFlowActPeaks, loyalFlowItems, loyalFlowLogs, loyalFlowOwnViewApplies, loyalFlowSeatApplies, loyalFlowStrengthsOf, loyalFlowViewApplies, loyalTableWeight,
@@ -181,9 +181,9 @@ describe('loyalFlowView：Edward 的忠臣排序（預設選項）', () => {
     expect(Math.max(rankOf(m, '4'), rankOf(m, '9'))).toBe(2);
     expect(m.get(P('9'))!).toBeGreaterThan(m.get(P('4'))!);
     expect(m.get(P('9'))!).toBeGreaterThan(m.get(P('1'))!);
-    // {1,9} 高過 0：2026-12-18 跨層只算一次（原本的後驗讀同一張外白、同一次提議的那份也算進「只算一次」）之後不成立（1 .41、0 .44），
-    // 記在 LOYAL_VIEW.md §16 給 Edward，不調強度去湊。
-    expect(m.get(P('1'))!).toBeLessThan(m.get(P('0'))!);
+    // {1,9} 高過 0：9 照樣高過 0；1 高過 0 在 2026-12-18 跨層只算一次（原本的後驗讀同一張外白、同一次提議的那份也算進「只算一次」）之後
+    // 不成立（1 .41、0 .44），記在 LOYAL_VIEW.md §16 給 Edward，不調強度去湊，也不把反過來的順序釘成測試。
+    expect(m.get(P('9'))!).toBeGreaterThan(m.get(P('0'))!);
     expect([...'378'].some((c) => rankOf(m, c) <= 5)).toBe(true);
     expect(rankOf(m, '2')).toBeGreaterThanOrEqual(7);
     expect(rankOf(m, '6')).toBeGreaterThanOrEqual(7);
@@ -569,6 +569,23 @@ describe('loyalFlowView：第八輪（只帶回下一任隊長不算延伸）', 
  * 修正前（位元 32 關）：4 的 1-4 提議（Spot 3）被 rat、recip、copy、leaderOff、quick、contraPick 等加起來讀了兩個多 nats，9 的一張外白被 hostile、whiteRecip、
  * pushedFail、suddenWhite、tailGrab、whiteRegion 加起來讀了將近兩 nats；`rat` 又是第 50 回合已經在原本後驗裡讀過的隊長合理度。
  */
+describe('跨層只算一次：真的紀錄上原本的後驗那一份有接上（Gemini 第 4 輪）', () => {
+  it('Spot 3（預設 51）：這一層讀到的每一個動作（隊長的提議、隊外的白球），原本的後驗都讀得到同一個動作', () => {
+    baseActStats.hits = 0;
+    baseActStats.misses = 0;
+    const p = bayesWorlds(S3(), bayesOptionsOf({ ...DEFAULT_AGENT_TUNING }));
+    expect(p.worlds.length).toBeGreaterThan(0);
+    expect(baseActStats.hits).toBeGreaterThan(0);
+    expect(baseActStats.misses).toBe(0);
+  });
+  it('位元 32 關（19）：不接原本的後驗', () => {
+    baseActStats.hits = 0;
+    baseActStats.misses = 0;
+    bayesWorlds(S3(), bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 19 }));
+    expect(baseActStats.hits + baseActStats.misses).toBe(0);
+  });
+});
+
 describe('loyalFlowView：跨層只算一次（位元 32，2026-12-18 第二審查：Edward「同時修正」）', () => {
   // 兩個世界：X 藍、X 紅。一張外白後來出任務失敗：原本的後驗用投票表讀它（X 紅那邊重），這一層的 pushedFail 讀的是同一件事。
   const worlds = [0, 1];

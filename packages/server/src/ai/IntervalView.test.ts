@@ -317,6 +317,20 @@ describe('S7 份量照實說：一部分來自同一個動作被讀好幾次時�
     expect(plain).not.toMatch(/%|\d\.\d/);
   });
 
+  it('只算一次的份量在 [0.5, 0.55)（#619）：走的那條路比較重，但只算一次時兩條路差不多可能——白話照實寫，不說「比較可能」', () => {
+    // 2026-12-18 跨層只算一次之後 S7once 的份量低於一半，這一格自己釘住（Gemini 第 4 輪）。
+    const tun = tuningOf({ loyalFlowView: 19 });
+    const q = withSeededRandom('pick', () => percivalFlowPick(tun, S3(), { params: { commit: 1 } }))!;
+    const v = q.interval!.views[1]!;
+    const w = q.interval!.result!.side === 'low' ? v.primary!.low.weight : v.primary!.high.weight;
+    expect(w).toBeGreaterThanOrEqual(0.55);
+    const once = q.interval!.result!.side === 'high' ? 0.52 : 0.48;
+    const plain = percivalFlowPlain(S3(), { ...q, interval: { ...q.interval!, once } }).plain;
+    expect(plain).toContain('每個動作只算一次時，兩條路差不多可能');
+    expect(plain).not.toContain('這條路比較可能');
+    expect(plain).not.toContain('另一條路還稍微重一點');
+  });
+
   it('S7once 預設（51，2026-12-17 起）: 已經每個動作只算一次時不另外算、白話不提重複；份量不到一半以上很多時不說「比較可能」', () => {
     const tun = tuningOf({});
     expect(tun.loyalFlowView).toBe(51);

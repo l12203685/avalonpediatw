@@ -30,7 +30,7 @@ export const LOYAL_INTERVAL_VOTE_NEAR = 0.15;
 export const LOYAL_INTERVAL_VOTE_FAR = 0.5;
 
 /**
- * 容錯的例外：一隊只在一條路上一定有壞人（不帶要避開的人），兩條路照份量一起看，乾淨的程度到守住兩條路那隊的這麼多倍 → 派這隊。
+ * 容錯的例外：一隊只在一條路上沒守住（那條路上一定或幾乎一定有壞人；不帶要避開的人），兩條路照份量一起看，乾淨的程度到守住兩條路那隊的這麼多倍 → 派這隊。
  * 例：第 1 局 578 全成功、第 2 局隊長 6 家，1 家派過 1-1 的 157。照「157 有幾壞」分兩條路時，6578 在「157 至少二壞」那條路上一定有壞人；
  * 守住兩條路的隊（6789）要帶 9（兩條路一起看比 5 可疑得多），兩條路一起看乾淨的程度不到 6578 的一半。這時守住兩條路不是容錯，是把成功的隊拆掉
  * （Edward〈平滑〉：好人決策要平滑容錯、忠臣視角說得通；拆掉成功的隊、帶更可疑的人反而說不通）。
@@ -141,7 +141,7 @@ export function loyalIntervalPick(tuning: Readonly<Partial<AgentTuning>>, obs: P
   // 同分時照座位序（確定，不用亂數）。
   const result = intervalPick(view, cands, (a, b) => order(a.team) < order(b.team), { safe: view.safe });
   if (!result) return null;
-  // 容錯的例外（`LOYAL_INTERVAL_BOLD`）：方法挑的隊守住兩條路時，找只在一條路上一定有壞人、兩條路一起看可靠得多的隊。
+  // 容錯的例外（`LOYAL_INTERVAL_BOLD`）：方法挑的隊守住兩條路時，找只在一條路上沒守住（一定或幾乎一定有壞人）、兩條路一起看可靠得多的隊。
   // 方法挑的隊自己沒守住（沒有守得住的隊）時不用例外：那時沒有「守住兩條路的隊」可以比。
   if (!view.safe(result.pick.team)) return { team: [...result.pick.team], view, result };
   // 和投票同一個基準：守得住兩條路的隊裡兩條路一起看最可靠的那一隊（不只方法挑的那一隊）。

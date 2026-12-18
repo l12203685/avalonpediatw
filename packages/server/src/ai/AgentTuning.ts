@@ -2094,7 +2094,7 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 注定被否決的提議照忠臣視角派一根拇指（11/20），會出任務的提議用能力、改最少（11/25）；紅方兩勝只看開不開藍。取代 `merlinLoyalView`、`merlinLoyalFree80`、
    * 第 58 回合 P7 在梅林派隊的位置（照派成功的隊、順著全場帶的拇指、第 83 回合照舊）。
    * 位元：1 = 地基；2 = 注定被否決的提議派 L 裡的一根拇指（沒開 = 也用能力避開）；4 = 忠臣流程實際派的隊算進 L、過得了自己的資訊就派它；
-   * 8 = 完全不帶看得到的紅（照派成功的隊、順著全場帶的拇指也換掉；第 80 回合真人桌的做法）；16 = 注定被否決的提議照派忠臣流程實際會派的那隊（最多一根看得到的紅；
+   * 8 = 完全不帶看得到的紅（照派成功的隊、順著全場帶的拇指也換掉；第 80 回合真人桌的做法）；16 = 注定被否決的提議照派忠臣流程實際會派的那隊（一模一樣，幾根看得到的紅都照派；
    * 不出任務，這時開能力不是「適時」——換成乾淨的隊只會讓梅林比忠臣乾淨，診斷裡刺客就是靠這個認人）。0 = 關（舊的順序）。
    * 32 = 每一次提議：忠臣流程的隊在梅林眼裡乾淨（沒有看得到的紅、擋下的人、自己的莫德雷德嫌疑人）就照派，不用 C7／C4 換成別的乾淨隊。
    * **預設 55 = 1 + 2 + 4 + 16 + 32**（站長 2026-12-17「不是"跟忠臣一樣帶一個姆指" 而是 跟忠臣派的一樣 但是忠臣不派到姆指的機會跟思維要更高 這樣自然就會被刺率下降 但三藍局不會變少了」：
@@ -5089,7 +5089,7 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
   }
   if (name === 'merlinLoyalBase') {
     const value = raw === undefined ? 55 : /^([0-9]|[1-5][0-9]|6[0-3])$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
-    if (!Number.isInteger(value) || value < 0 || value > 63) throw new Error(`merlinLoyalBase needs 0–63 (bits: 1 = loyal-view foundation, 2 = doomed proposal: one thumb from the loyal set, 4 = the loyal pipeline's own team, 8 = never a seen red, reuse / flow included, 16 = doomed proposal: the loyal pipeline's team as is when it holds at most one seen red, 32 = every proposal: the loyal pipeline's team as is when it is clean to Merlin's eyes), got "${raw}"`);
+    if (!Number.isInteger(value) || value < 0 || value > 63) throw new Error(`merlinLoyalBase needs 0–63 (bits: 1 = loyal-view foundation, 2 = doomed proposal: one thumb from the loyal set, 4 = the loyal pipeline's own team, 8 = never a seen red, reuse / flow included, 16 = doomed proposal: exactly the loyal pipeline's team, any number of seen reds, 32 = every proposal: the loyal pipeline's team as is when it is clean to Merlin's eyes), got "${raw}"`);
     return { merlinLoyalBase: value };
   }
   if (name === 'merlinLoyalBaseR') {

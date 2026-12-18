@@ -1038,6 +1038,9 @@ function loyalFlowPosterior(obs: PlayerObservation, base: Posterior, cfg: LoyalF
  * 挑隊時原本的後驗用遞迴的讀法（`beliefLeadRecursive`）讀同樣的提議和票，那一份分不出每一個動作，這裡用同一張表的讀法代表。
  * 第 50 回合的隊長合理度在非強制提議上的權重是 0（`W50_ALL.prop`），不加。
  */
+/** 診斷計數（測試用；不影響決策）：跨層只算一次時，原本的後驗讀得到的動作（`hits`）和讀不到、只在這一層算的動作（`misses`）。 */
+export const baseActStats = { hits: 0, misses: 0 };
+
 function baseActLogs(obs: PlayerObservation, base: Posterior, opts: Readonly<BayesOptions>): (act: string) => number[] | null {
   const vh = obs.voteHistory ?? [];
   const me = obs.myPlayerId;
@@ -1066,7 +1069,12 @@ function baseActLogs(obs: PlayerObservation, base: Posterior, opts: Readonly<Bay
     }
   };
   return (act) => {
-    if (!cache.has(act)) cache.set(act, compute(act));
+    if (!cache.has(act)) {
+      const r = compute(act);
+      if (r) baseActStats.hits++;
+      else baseActStats.misses++;
+      cache.set(act, r);
+    }
     return cache.get(act)!;
   };
 }
