@@ -28,9 +28,10 @@
  *      a. 注定被否決的提議（第 1、2 局非強制、出任務的機率低於一成；位元 2）：派 L 裡剛好帶一根拇指的隊（忠臣的隊優先，再公開最乾淨）——11/20。
  *      b. 會出任務的提議（含強制局）：用能力、改最少：L 裡最好的那隊，只換掉看得到的紅、擋下的人，補公開最乾淨又不鐵咬的人（〈放多少資訊〉「放得少：拆掉一個人」）。
  *      c. 紅方兩勝：只看開不開藍（wiki-207 一）：自己的資訊最乾淨、不帶看得到的紅的隊。
- *   位元 16（預設關，等站長裁）：注定被否決的提議，第 1 步之後先看忠臣流程實際會派的那隊——在 L 裡、最多一根看得到的紅、不帶他擋下的人 → 照派它，不進第 2 步。
+ *   位元 16（機器人桌預設開，2026-12-18 起）：注定被否決的提議，一開始就照派忠臣流程在他位置實際會派的那隊——一模一樣，帶幾根拇指都照派，
+ *      不走第 0 步、不進第 2 步、第 83／88 回合也不改（Edward 2026-12-17「不是"跟忠臣一樣帶一個姆指" 而是 跟忠臣派的一樣」；
+ *      12-17 第一版「最多一根」的上限在第二審查拿掉：忠臣帶兩根以上 11.5%、梅林 1.0%，刺客分得出來）。
  *      這一隊不出任務；換成乾淨的隊會讓梅林注定被否決的提議比忠臣乾淨（診斷：刺客的第 2 道過濾就是靠這個把梅林留在池子裡）。
- *      但 L 裡有乾淨的隊時也帶拇指，比 11/20「盡可能避開」多走一步，所以只當選項。自我對打：7 梅林被刺 +1.61（不顯著）、23 −4.35（`PERCIVAL_CALIBRATION.md`）。
  *   第 83 回合門檻內的派拇指（站長 11/26）接在後面照舊（位元 8 時不走）。
  *   位元 8（真人桌）：完全不帶看得到的紅——第 0 步、3a、第 83 回合都不走（第 80 回合 `merlinLoyalFree80` 在真人局量過：對真人刺客帶拇指是扣分）。
  *   位元 32（2026-12-17，預設開）：忠臣流程的隊本身乾淨（沒有看得到的紅、擋下的人、自己的莫德雷德嫌疑人）→ 每一次提議都照派它，不再用 C7、C4 換成別的乾淨隊。
@@ -60,8 +61,8 @@ export const MERLIN_BASE_LOYAL_PICK = 4;
 /** 位元 8：完全不帶看得到的紅——照派成功的隊、順著全場帶的拇指也換掉（第 80 回合真人桌 `merlinLoyalFree80` 的做法；真人桌用）。 */
 export const MERLIN_BASE_NO_THUMB = 8;
 /**
- * 位元 16：注定被否決的提議（第 1、2 局非強制、出任務的機率低於一成）上，忠臣流程實際會派的那隊在 L 裡、最多帶一根看得到的紅 → 照派它，
- * 不先用自己的資訊換成乾淨的隊（「適時」開能力：這一隊不出任務，換掉它只會讓梅林的隊比忠臣的隊乾淨）。要位元 2、4；位元 8 不走。
+ * 位元 16：注定被否決的提議（第 1、2 局非強制、出任務的機率低於一成）上，照派忠臣流程在他位置實際會派的那隊——一模一樣，帶幾根拇指都照派
+ * （Edward 2026-12-17「跟忠臣派的一樣」；「適時」開能力：這一隊不出任務，換掉它只會讓梅林的隊和忠臣的隊不一樣）。要位元 2、4；位元 8 不走。
  */
 export const MERLIN_BASE_DOOMED_LOYAL = 16;
 /**
@@ -98,6 +99,8 @@ export interface MerlinBasePick {
   inL: boolean;
   /** 派的隊就是忠臣流程實際會派的那隊。 */
   isLoyalPick: boolean;
+  /** 位元 16：注定被否決的提議照派忠臣流程的隊，一模一樣（第 83／88 回合也不改）。 */
+  exact?: boolean;
 }
 
 export interface MerlinBaseCtx {
@@ -202,8 +205,25 @@ export function merlinLoyalBasePick(tuning: Readonly<Partial<AgentTuning>>, obs:
   const redWins = (obs.questResults ?? []).filter((r) => r === 'fail').length;
   const base = { from: [...ctx.cur], doomed, mostRobust: false, hasCells: false, teamBites: false, inL: true, isLoyalPick: false };
   merlinLoyalBaseStats.applies++;
-  // 0. 順應局勢：照派成功的隊、順著全場帶同一根拇指（全桌都在派的隊）。
   const noThumb = (bits & MERLIN_BASE_NO_THUMB) !== 0;
+  // 忠臣流程在他位置實際會派的那隊（跑整條忠臣流程，只算一次）。
+  let lpMemo: readonly string[] | null | undefined;
+  const loyalPick = (): readonly string[] | null => {
+    if (lpMemo === undefined) lpMemo = ctx.loyalPick ? ctx.loyalPick() : null;
+    return lpMemo;
+  };
+  // 1b. 位元 16：注定被否決的提議照派忠臣流程的隊，一模一樣（帶幾根拇指都照派；Edward「跟忠臣派的一樣」）。
+  if (doomed && !noThumb && redWins < 2 && (bits & MERLIN_BASE_DOOMED_LOYAL) !== 0 && (bits & MERLIN_BASE_DOOMED_THUMB) !== 0 && (bits & MERLIN_BASE_LOYAL_PICK) !== 0) {
+    const t = loyalPick();
+    if (t && t.length === size && ctx.publicAllowed(t)) {
+      merlinLoyalBaseStats.doomedLoyal++;
+      const thumbs = t.filter((id) => seen.has(id)).length;
+      const mode: MerlinBaseMode = thumbs > 0 ? 'doomedThumb' : 'loyal';
+      merlinLoyalBaseStats[mode]++;
+      return { ...base, team: [...t], mode, isLoyalPick: true, exact: true };
+    }
+  }
+  // 0. 順應局勢：照派成功的隊、順著全場帶同一根拇指（全桌都在派的隊）。
   if (!noThumb && redWins < 2 && ctx.cur.some((id) => seen.has(id)) && reuseOrFlow80(tuning as AgentTuning, obs, ctx.cur, ctx.publicAllowed)) {
     merlinLoyalBaseStats.flow++;
     return { ...base, team: [...ctx.cur], mode: 'flow' };
@@ -222,7 +242,7 @@ export function merlinLoyalBasePick(tuning: Readonly<Partial<AgentTuning>>, obs:
   // 忠臣流程實際派的那隊（可能不含梅林自己：第 3 局起照派人數已滿的成功隊）。
   let lp: Omit<Cand, 'block' | 'robust'> | null = null;
   if ((bits & MERLIN_BASE_LOYAL_PICK) !== 0 && ctx.loyalPick) {
-    const t = ctx.loyalPick();
+    const t = loyalPick();
     if (t && t.length === size && ctx.publicAllowed(t)) lp = raw.find((c) => c.key === keyOf(t)) ?? mk([...t]);
   }
   const all = lp && !raw.some((c) => c.key === lp!.key) ? [...raw, lp] : raw;
@@ -255,12 +275,6 @@ export function merlinLoyalBasePick(tuning: Readonly<Partial<AgentTuning>>, obs:
   const pubMax = cands.reduce((m, c) => Math.max(m, c.p), 0);
   const L = cands.filter((c) => !bites(c) && (c.p >= r * pubMax - 1e-12 || (lpCand !== null && c.key === lpCand.key)));
   merlinLoyalBaseStats.lSize += L.length;
-  // 1b. 位元 16：注定被否決的提議照忠臣流程的隊派（最多一根拇指；不出任務，換掉它只會讓梅林比忠臣乾淨）。
-  if (doomed && !noThumb && (bits & MERLIN_BASE_DOOMED_LOYAL) !== 0 && (bits & MERLIN_BASE_DOOMED_THUMB) !== 0 && lpCand
-    && L.some((c) => c.key === lpCand.key) && lpCand.thumbs <= 1 && !lpCand.team.some((id) => bar.has(id))) {
-    merlinLoyalBaseStats.doomedLoyal++;
-    return done(lpCand, lpCand.thumbs === 1 ? 'doomedThumb' : 'loyal', true, L);
-  }
   // 2. 自己的資訊只在 L 裡挑。
   const Lclean = L.filter((c) => c.thumbs === 0 && c.ok);
   if (Lclean.length > 0) {

@@ -97,8 +97,10 @@ export const LOYAL_FLOW_READS_1215 = 16;
 /**
  * `loyalFlowView` 的位元 32（2026-12-16 診斷、2026-12-17 起預設開：Edward「忠臣的區間判斷法 打開 並且同時修正」）：一個動作（某一次提議的隊長，或某一張外白）
  * 只算一次——讀到它的幾種讀法照形狀加起來，整個動作的份量縮到最強那一種讀法的份量（份量 = 最紅的世界減最白的世界，整個形狀一起縮；`loyalFlowLogsDedupe`）；
- * `pushedFail` 算那張外白的一種讀法；`rat` 不讀（第 50 回合 `loyalRationality50` 已經讀過，`BayesBelief`）；
+ * `pushedFail` 算那張外白的一種讀法；`rat` 不讀（第 50 回合的隊長合理度在非強制提議上的權重是 0：真人牌譜擬合不出這個訊號，`W50_ALL.prop`）；
  * `hostile` 和 `whiteRegion` 是同一張外白的兩種讀法。強度照 `LOYAL_FLOW_VIEW_ONCE`（`loyalFlowStrengthsOf`）。
+ * 跨層（2026-12-18 第二審查）：原本的後驗也讀同一張外白（投票表）、同一次提議（提議表），那一份也算同一個動作的一種讀法——
+ * 這一層的讀法先縮成一份，再和原本那份照形狀加起來、縮到比較強的那一份，這一層只補差（`BayesBelief.baseActLogs`）。
  * 例：1-4 4 家派 378 外灑——rat、recip、copy、leaderOff、quick、contraPick 原本加起來約 2.5 nats，現在 0.7。
  * 〈思考原理〉§一致性：同一個選擇不會因為被兩條規則讀到就變成兩倍的證據。
  */
@@ -733,9 +735,9 @@ export function loyalFlowLogs(
   worlds: readonly number[],
   bitOf: (id: string) => number,
   strengths: LoyalFlowStrengths = LOYAL_FLOW_VIEW,
-  opts: { dedupe?: boolean } = {},
+  opts: { dedupe?: boolean; baseOf?: (act: string) => readonly number[] | null } = {},
 ): number[] | null {
-  if (opts.dedupe) return loyalFlowLogsDedupe(items, worlds, bitOf, strengths);
+  if (opts.dedupe) return loyalFlowLogsDedupe(items, worlds, bitOf, strengths, opts.baseOf);
   const live = items
     .map((x) => ({
       k: strengths[x.term] * x.w, a: bitOf(x.a), b: x.b !== undefined ? bitOf(x.b) : 0, mode: x.mode, off: (x.offIfRed ?? []).reduce((m, id) => m | bitOf(id), 0),
@@ -813,6 +815,7 @@ function loyalFlowLogsDedupe(
   worlds: readonly number[],
   bitOf: (id: string) => number,
   strengths: LoyalFlowStrengths,
+  baseOf?: (act: string) => readonly number[] | null,
 ): number[] | null {
   const groups = new Map<string, Map<string, LoyalFlowItem[]>>();
   items.forEach((x, i) => {
@@ -827,28 +830,37 @@ function loyalFlowLogsDedupe(
   });
   if (groups.size === 0) return null;
   const out = worlds.map(() => 0);
-  for (const g of groups.values()) {
-    // 每一種讀法在各個世界的對數權重；這個動作 = 各讀法加起來（形狀），份量（最紅的世界減最白的世界）縮到最強那一種讀法的份量。
+  const spanOf = (v: readonly number[]): number => {
+    let hi = -Infinity;
+    let lo = Infinity;
+    for (const x of v) { if (x > hi) hi = x; if (x < lo) lo = x; }
+    return Number.isFinite(hi) && Number.isFinite(lo) ? hi - lo : 0;
+  };
+  for (const [act, g] of groups) {
+    // 每一種讀法在各個世界的對數權重；這一層對這個動作的讀法 = 各讀法加起來（形狀），份量（最紅的世界減最白的世界）縮到最強那一種讀法的份量。
     // 只看份量（差），不看正負：後驗只在乎世界之間的差（Gemini 審查 2026-12-18：正負分開縮會讓一個動作到兩倍）。
     const sum = worlds.map(() => 0);
     let cap = 0;
     for (const r of g.values()) {
-      let hi = -Infinity;
-      let lo = Infinity;
-      worlds.forEach((w, i) => {
-        let s = 0;
-        for (const x of r) s += itemLogIn(x, w, bitOf, strengths);
-        sum[i] += s;
-        if (s > hi) hi = s;
-        if (s < lo) lo = s;
-      });
-      if (hi - lo > cap) cap = hi - lo;
+      const one = worlds.map((w) => { let s = 0; for (const x of r) s += itemLogIn(x, w, bitOf, strengths); return s; });
+      one.forEach((s, i) => { sum[i] += s; });
+      cap = Math.max(cap, spanOf(one));
     }
-    let hi = -Infinity;
-    let lo = Infinity;
-    for (const v of sum) { if (v > hi) hi = v; if (v < lo) lo = v; }
-    const f = hi - lo > cap && hi - lo > 0 ? cap / (hi - lo) : 1;
-    for (let i = 0; i < worlds.length; i++) out[i] += sum[i] * f;
+    const span = spanOf(sum);
+    const f = span > cap && span > 0 ? cap / span : 1;
+    const mine = sum.map((v) => v * f);
+    // 跨層（2026-12-18 第二審查：Edward「同時修正」）：原本的後驗對同一個動作的讀法（`baseOf`，已經乘在 base 裡）和這一層的讀法是同一個動作的兩種讀法——
+    // 一樣照形狀加起來、整個縮到兩種裡比較強的那一種；這一層補的是縮完之後和原本那份的差（兩層讀到同一件事時，多出來的那份扣回來，可以是負的）。
+    const b = baseOf ? baseOf(act) : null;
+    if (b && b.length === worlds.length) {
+      const tot = b.map((v, i) => v + mine[i]);
+      const cap2 = Math.max(spanOf(b), spanOf(mine));
+      const s2 = spanOf(tot);
+      const f2 = s2 > cap2 && s2 > 0 ? cap2 / s2 : 1;
+      for (let i = 0; i < worlds.length; i++) out[i] += tot[i] * f2 - b[i];
+    } else {
+      for (let i = 0; i < worlds.length; i++) out[i] += mine[i];
+    }
   }
   return out.some((x) => x !== 0) ? out : null;
 }

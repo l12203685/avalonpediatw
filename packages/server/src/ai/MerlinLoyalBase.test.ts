@@ -24,7 +24,7 @@ import { overridesForTable, tuningForOpponent } from './humanProfile';
 import { withSeededRandom } from './benchmark/agreement';
 import { loyalViewGate, publicLoyalView, PERCIVAL_FLOW_CELL_MIN } from './PercivalFlowLead';
 import {
-  MERLIN_BASE_TRACE, merlinBaseDoomed, merlinBaseRobustClaim, merlinLoyalBaseApplies, merlinLoyalBasePick, merlinLoyalBasePlain, type MerlinBasePick,
+  MERLIN_BASE_TRACE, merlinBaseDoomed, merlinBaseRobustClaim, merlinLoyalBaseApplies, merlinLoyalBasePick, merlinLoyalBasePlain, merlinSeatLoyalObs, type MerlinBasePick,
 } from './MerlinLoyalBase';
 import { replayRule } from './explain';
 import { buildScenario, observationOf } from './scenarios/scenarioSuite';
@@ -76,6 +76,11 @@ function inL(obs: PlayerObservation, ov: Partial<AgentTuning>, team: readonly st
   return view.clean(team) >= (t.merlinLoyalBaseR || 0.7) * top - 1e-12 && (g === null || g.bites.length === 0);
 }
 const thumbs = (obs: PlayerObservation, team: readonly string[]): number => team.filter((id) => obs.knownEvils.includes(id)).length;
+/** 忠臣流程在梅林位置實際會派的那隊（和 ForwardAgent 給 `loyalPick` 的同一個：坐在他位置、只看公開紀錄的機器人忠臣）。 */
+function loyalTeamOfSeat(obs: PlayerObservation, ov: Partial<AgentTuning>): string[] | null {
+  const fa = new ForwardAgent(obs.myPlayerId, new HeuristicAgent(obs.myPlayerId, undefined, undefined, ov));
+  return (fa as unknown as { forecastTeam64(v: PlayerObservation): string[] | null }).forecastTeam64(merlinSeatLoyalObs(obs));
+}
 const HIDDEN_WORDS = ['拇指', '姆指', '看得到', '看到的紅', '知道', '%', '機率'];
 const noLeak = (txt: string): void => {
   expect(txt.length).toBeGreaterThan(5);
@@ -173,13 +178,18 @@ describe('(b) ability only when every justifiable team of a real proposal holds 
 });
 
 describe('(c) doomed proposals: the reconciled rulings (11/20 doomed → the loyal view\'s thumb; 11/25 real → ability)', () => {
-  it('doomed 2-1, every L team holds a seen red → exactly one seen red, a team of L (free camouflage, never a mission)', () => {
-    // 新的 L（每個動作只算一次）：每一隊都帶 2 或 6，5136、5123 這種只帶一根。
+  it('doomed 2-1 (default 55): exactly the team the loyal pipeline in his seat sends, thumbs and all (Edward 2026-12-17「跟忠臣派的一樣」; no one-thumb cap)', () => {
     const obs = scenario(SEES_260, SPOT3);
     const { team, mb } = decide(obs, {});
+    const loyal = loyalTeamOfSeat(obs, {});
+    expect(loyal).not.toBeNull();
+    expect(seats(team)).toBe(seats(loyal!));
+    expect(mb!.exact).toBe(true);
+    expect(mb!.isLoyalPick).toBe(true);
+    // 這一局忠臣的隊帶兩根看得到的紅：照派（第一版「最多一根」會換成一根的隊，刺客分得出梅林和忠臣）。
+    expect(thumbs(obs, team)).toBe(thumbs(obs, loyal!));
+    expect(thumbs(obs, team)).toBe(2);
     expect(mb!.mode).toBe('doomedThumb');
-    expect(thumbs(obs, team)).toBe(1);
-    expect(inL(obs, {}, team)).toBe(true);
     // 白話不洩漏帶了誰。
     noLeak(merlinLoyalBasePlain(obs, mb!));
   });
@@ -189,15 +199,15 @@ describe('(c) doomed proposals: the reconciled rulings (11/20 doomed → the loy
     expect(p.mode).toBe('ability');
     expect(thumbs(obs, p.team)).toBe(0);
   });
-  it('never two thumbs: doomed, every L team holds two or more → ability (the old L, loyalFlowView 19: the only L of this record where that happens)', () => {
+  it('without bit 16 (main\'s 7): doomed, every L team holds two or more → ability, no thumb (the old L, loyalFlowView 19); with bit 16 (55) the loyal\'s own team as is', () => {
     const obs = scenario(SEES_260, SPOT3);
     const { team, mb } = decide(obs, { loyalFlowView: 19, merlinLoyalBase: 7 });
     expect(mb!.mode).toBe('ability');
     expect(thumbs(obs, team)).toBe(0);
-    // 預設的梅林（55：位元 16 注定否決照忠臣的隊）也一樣：忠臣的隊帶兩根以上時不照派（Gemini 審查 2026-12-18）。
     const d55 = decide(obs, { loyalFlowView: 19 });
-    expect(d55.mb!.mode).not.toBe('doomedThumb');
-    expect(thumbs(obs, d55.team)).toBeLessThanOrEqual(1);
+    const loyal = loyalTeamOfSeat(obs, { loyalFlowView: 19 });
+    expect(seats(d55.team)).toBe(seats(loyal!));
+    expect(d55.mb!.exact).toBe(true);
   });
   it('human tables (bit 8) never send the thumb', () => {
     const obs = scenario(SEES_279, SPOT3);
@@ -205,7 +215,7 @@ describe('(c) doomed proposals: the reconciled rulings (11/20 doomed → the loy
     expect(mb!.mode).not.toBe('doomedThumb');
     expect(thumbs(obs, team)).toBe(0);
   });
-  it('bit 16: a doomed proposal sends the loyal pipeline\'s own team as is (one seen red at most), even when L has a clean team; never on a proposal that can go', () => {
+  it('bit 16: a doomed proposal sends the loyal pipeline\'s own team as is (any number of seen reds), even when L has a clean team; never on a proposal that can go', () => {
     const obs = scenario(SEES_239, SPOT3);
     const t = tuningOf({});
     const view = publicLoyalView(t, obs, 1)!;
@@ -227,10 +237,14 @@ describe('(c) doomed proposals: the reconciled rulings (11/20 doomed → the loy
     // a proposal that can go: never the thumb while L has a clean team
     const real = merlinLoyalBasePick({ ...t, merlinLoyalBase: 23 }, { ...obs, failCount: 4 }, ctx)!;
     expect(thumbs(obs, real.team)).toBe(0);
-    // two seen reds on the loyal's team: not sent as is
+    // two seen reds on the loyal's team: sent as is too（Edward「跟忠臣派的一樣」；第一版「最多一根」的上限拿掉）
     const two = pool.find((team) => thumbs(obs, team) === 2)!;
     const p2 = merlinLoyalBasePick({ ...t, merlinLoyalBase: 23 }, obs, { ...ctx, loyalPick: () => two })!;
-    expect(thumbs(obs, p2.team)).toBeLessThanOrEqual(1);
+    expect(seats(p2.team)).toBe(seats(two));
+    expect(p2.exact).toBe(true);
+    // the same two-thumb team on a proposal that can go: his sight keeps them off
+    const real2 = merlinLoyalBasePick({ ...t, merlinLoyalBase: 23 }, { ...obs, failCount: 4 }, { ...ctx, loyalPick: () => two })!;
+    expect(thumbs(obs, real2.team)).toBe(0);
     // human tables (bit 8): never
     const h = merlinLoyalBasePick({ ...t, merlinLoyalBase: 31 }, obs, ctx)!;
     expect(thumbs(obs, h.team)).toBe(0);

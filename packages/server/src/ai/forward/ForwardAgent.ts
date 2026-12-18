@@ -1883,7 +1883,8 @@ export class ForwardAgent implements AvalonAgent {
         if (mb) {
           // 位元 8（完全不帶看得到的紅）：第 83 回合的門檻內拇指、第 88 回合也不走。
           const noThumbB = (Math.round(this.baseline.tuning.merlinLoyalBase ?? 0) & MERLIN_BASE_NO_THUMB) !== 0;
-          const tB = noThumbB ? mb.team : ev88On ? ev88(mb.team) : gate83(mb.team);
+          // 位元 16（注定被否決的提議照派忠臣流程的隊，一模一樣）：第 83／88 回合也不改。
+          const tB = noThumbB || mb.exact === true ? mb.team : ev88On ? ev88(mb.team) : gate83(mb.team);
           if (tB !== mb.team && [...tB].sort().join(',') !== [...mb.team].sort().join(',')) {
             return { ...d, action: { type: 'team_select', teamIds: [...tB] }, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → ${ev88On ? ev88Trace : 'merlin: a gated thumb (the good five still findable, he stays trusted; round 83)'}` } };
           }

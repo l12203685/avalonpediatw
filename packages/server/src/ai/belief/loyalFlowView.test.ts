@@ -8,7 +8,7 @@ import { bayesOptionsOf, bayesWorlds, ownViewMaxRound } from './BayesBelief';
 import { intervalView } from './intervalView';
 import {
   loyalFlowActPeaks, loyalFlowItems, loyalFlowLogs, loyalFlowOwnViewApplies, loyalFlowSeatApplies, loyalFlowStrengthsOf, loyalFlowViewApplies, loyalTableWeight,
-  LOYAL_FLOW_DONE_ROUND_DECAY, LOYAL_FLOW_LOGIC, LOYAL_FLOW_TABLE_PRIOR, LOYAL_FLOW_TERMS, LOYAL_FLOW_VIEW, LOYAL_FLOW_VIEW_ONCE,
+  LOYAL_FLOW_DONE_ROUND_DECAY, LOYAL_FLOW_LOGIC, LOYAL_FLOW_TABLE_PRIOR, LOYAL_FLOW_TERMS, LOYAL_FLOW_VIEW, LOYAL_FLOW_VIEW_ONCE, type LoyalFlowItem,
 } from './loyalFlowView';
 import { proposalReads50 } from '../Round50';
 
@@ -174,14 +174,16 @@ describe('loyalFlowView：Edward 的忠臣排序（預設選項）', () => {
     expect(rankOf(m, '2')).toBeGreaterThanOrEqual(4);
     expect(rankOf(m, '2')).toBeLessThanOrEqual(8);
   });
-  it('Spot 3：4、9 最壞的兩個（2026-12-16 光譜 1 ＞ 4 ＞ 9：9 比 4 壞）；9 高過 1；{1,9} 高過 0；3／7／8 至少一個前 5；2、6 最後三名', () => {
+  it('Spot 3：4、9 最壞的兩個（2026-12-16 光譜 1 ＞ 4 ＞ 9：9 比 4 壞）；9 高過 1；3／7／8 至少一個前 5；2、6 最後三名（{1,9} 高過 0 跨層只算一次之後不成立，只記）', () => {
     const m = pRed(S3(), LFV);
     // 2026-12-11 Edward「4 最壞、9 其次」；2026-12-16 Edward「149裡面要排陣營光譜的話 1>4>9」——後一句比較新，照它：4、9 是最壞的兩個、9 比 4 壞
     //（兩句不一致的地方記在 LOYAL_VIEW.md §16，給 Edward 確認）。
     expect(Math.max(rankOf(m, '4'), rankOf(m, '9'))).toBe(2);
     expect(m.get(P('9'))!).toBeGreaterThan(m.get(P('4'))!);
     expect(m.get(P('9'))!).toBeGreaterThan(m.get(P('1'))!);
-    expect(m.get(P('1'))!).toBeGreaterThan(m.get(P('0'))!);
+    // {1,9} 高過 0：2026-12-18 跨層只算一次（原本的後驗讀同一張外白、同一次提議的那份也算進「只算一次」）之後不成立（1 .41、0 .44），
+    // 記在 LOYAL_VIEW.md §16 給 Edward，不調強度去湊。
+    expect(m.get(P('1'))!).toBeLessThan(m.get(P('0'))!);
     expect([...'378'].some((c) => rankOf(m, c) <= 5)).toBe(true);
     expect(rankOf(m, '2')).toBeGreaterThanOrEqual(7);
     expect(rankOf(m, '6')).toBeGreaterThanOrEqual(7);
@@ -567,6 +569,30 @@ describe('loyalFlowView：第八輪（只帶回下一任隊長不算延伸）', 
  * 修正前（位元 32 關）：4 的 1-4 提議（Spot 3）被 rat、recip、copy、leaderOff、quick、contraPick 等加起來讀了兩個多 nats，9 的一張外白被 hostile、whiteRecip、
  * pushedFail、suddenWhite、tailGrab、whiteRegion 加起來讀了將近兩 nats；`rat` 又是第 50 回合已經在原本後驗裡讀過的隊長合理度。
  */
+describe('loyalFlowView：跨層只算一次（位元 32，2026-12-18 第二審查：Edward「同時修正」）', () => {
+  // 兩個世界：X 藍、X 紅。一張外白後來出任務失敗：原本的後驗用投票表讀它（X 紅那邊重），這一層的 pushedFail 讀的是同一件事。
+  const worlds = [0, 1];
+  const bitOf = (id: string): number => (id === 'X' ? 1 : 0);
+  const item: LoyalFlowItem = { term: 'pushedFail', a: 'X', mode: 'red', w: 1, why: '2-1 X 衝失敗的隊', act: '2-1:X' };
+  const st = LOYAL_FLOW_VIEW_ONCE;
+  it('原本的後驗已經讀得一樣重（或更重）時，這一層不再加：整個動作的份量 = 兩種讀法裡比較強的那一種', () => {
+    const b = [0, 1];
+    // 這一層什麼都不加時回傳 null（= 每個世界 0）。
+    const lp = loyalFlowLogs([item], worlds, bitOf, st, { dedupe: true, baseOf: (act) => (act === '2-1:X' ? b : null) }) ?? [0, 0];
+    // 這一層加的 + 原本那份 = 整個動作；份量（X 紅減 X 藍）不超過 max(1, pushedFail 那一份)。
+    const total = lp.map((v, i) => v + b[i]);
+    expect(total[1] - total[0]).toBeCloseTo(Math.max(1, st.pushedFail), 9);
+    expect(lp[1] - lp[0]).toBeCloseTo(0, 9);
+  });
+  it('原本的後驗讀得比較輕時，這一層只補到最強的那一種讀法；沒有 baseOf（沒有跨層）時照舊加滿', () => {
+    const b = [0, 0.2];
+    const lp = loyalFlowLogs([item], worlds, bitOf, st, { dedupe: true, baseOf: () => b })!;
+    expect(lp[1] - lp[0] + b[1] - b[0]).toBeCloseTo(st.pushedFail, 9);
+    const alone = loyalFlowLogs([item], worlds, bitOf, st, { dedupe: true })!;
+    expect(alone[1] - alone[0]).toBeCloseTo(st.pushedFail, 9);
+  });
+});
+
 describe('loyalFlowView：一個動作只算一次（位元 32，2026-12-17）', () => {
   const peaks = (obs: PlayerObservation, lfv: number): Map<string, number> => {
     const p = bayesWorlds(obs, bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, loyalFlowView: 0 }));

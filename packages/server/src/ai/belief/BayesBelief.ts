@@ -824,7 +824,7 @@ function posterior(obs: PlayerObservation, opts: Readonly<BayesOptions>): Poster
     const key = `lfv|${cfg.phases & 119}|${cfg.maxRound}|${LOYAL_FLOW_TERMS.map((t) => st[t]).join(',')}`;
     const hit = store.get(key);
     if (hit) return hit;
-    const out = loyalFlowPosterior(obs, base, cfg);
+    const out = loyalFlowPosterior(obs, base, cfg, opts);
     store.set(key, out);
     return out;
   }
@@ -1007,11 +1007,13 @@ function flowReadPosterior(obs: PlayerObservation, base: Posterior, cfg: FlowRea
 }
 
 /** 2026-12-11 `loyalFlowView`：`base` 乘上忠臣視角資訊流的對數權重；沒有任何一項觸發時回傳 `base` 本身。 */
-function loyalFlowPosterior(obs: PlayerObservation, base: Posterior, cfg: LoyalFlowViewCfg): Posterior {
+function loyalFlowPosterior(obs: PlayerObservation, base: Posterior, cfg: LoyalFlowViewCfg, opts: Readonly<BayesOptions>): Posterior {
   if (base.worlds.length === 0) return base;
   const st = cfg.strengths ?? loyalFlowStrengthsOf(cfg.phases);
-  // 位元 32（一個動作只算一次，2026-12-17）：`rat` 不讀——它就是第 50 回合 `loyalRationality50` 已經在原本的後驗裡讀過的同一個「隊長合理度」d，
-  // 再加一次就是同一次提議被讀兩次（`flowRead1210.ts` 牌譜校正的結論：疊在原本的後驗上再讀同樣的訊號只會過度自信）。
+  // 位元 32（一個動作只算一次，2026-12-17）：`rat` 不讀——它和第 50 回合 `loyalRationality50` 是同一個「隊長合理度」d；
+  // 預設（3 = 全部權重）在非強制提議上的權重是 0（`W50_ALL.prop`：真人牌譜擬合不出這個訊號），所以原本的後驗其實沒有讀它，
+  // 這一層也不讀（和 `flowRead1210.ts` 牌譜校正的結論同一個理由：疊在原本的後驗上沒有多的訊號）。
+  // 其他讀法跨層只算一次：`baseActLogs`。
   const once = (cfg.phases & LOYAL_FLOW_ACT_DEDUPE) !== 0;
   const d = st.rat !== 0 && !once ? proposalReads50(obs).map((r) => (r ? r.d : null)) : undefined;
   // 派西：碰到姆指的訊號不讀（姆指的分法交給派西自己的讀法；這一層只讀其他人）；隊長「被反對」的訊號只在他帶了那個世界的莫甘娜時讀
@@ -1025,8 +1027,54 @@ function loyalFlowPosterior(obs: PlayerObservation, base: Posterior, cfg: LoyalF
     : loyalFlowItems(obs, cfg.maxRound, d, st, { reads1215 });
   // 2026-12-16 區間判斷法：位元 64 = 派西多讀 redOppose（S6／S7）。
   const items = thumbs ? [...percivalLeaderVision(obs, all), ...(reads1215 ? percivalConsistencyItems(obs, cfg.maxRound, { redOppose: (cfg.phases & LOYAL_FLOW_RED_OPPOSE) !== 0 }) : [])] : all;
-  const wts = loyalFlowReweight(base, items, st, { dedupe: (cfg.phases & LOYAL_FLOW_ACT_DEDUPE) !== 0 });
+  const wts = loyalFlowReweight(base, items, st, { dedupe: once, baseOf: once ? baseActLogs(obs, base, opts) : undefined });
   return wts === null ? base : { ...base, wts };
+}
+
+/**
+ * 位元 32 跨層只算一次（2026-12-18 第二審查：Edward「同時修正」——一個公開動作在整個後驗裡只算一次，不只在忠臣視角這一層）：
+ * 原本的後驗對同一個動作的讀法，每個世界的對數權重。隊長的提議 = 提議表（隊長的陣營 × 隊上幾個紅，`proposalProb`）；
+ * 一張外白 = 投票表（投的人的陣營 × 隊外 × 隊上有沒有紅，`voteProb`；後來失敗的隊每個世界都有紅 = 「衝失敗的隊」那一份）。
+ * 挑隊時原本的後驗用遞迴的讀法（`beliefLeadRecursive`）讀同樣的提議和票，那一份分不出每一個動作，這裡用同一張表的讀法代表。
+ * 第 50 回合的隊長合理度在非強制提議上的權重是 0（`W50_ALL.prop`），不加。
+ */
+function baseActLogs(obs: PlayerObservation, base: Posterior, opts: Readonly<BayesOptions>): (act: string) => number[] | null {
+  const vh = obs.voteHistory ?? [];
+  const me = obs.myPlayerId;
+  const cache = new Map<string, number[] | null>();
+  const strong = opts.strongTables === true || (opts.leadStrongTables === true && obs.gamePhase === 'team_select');
+  // 原本的後驗讀提議、投票的次方（`beliefTemper` 等）：這裡的讀法照同一個次方，才是原本的後驗真的乘進去的那一份。
+  const { temperV, temperP } = recordTempers(obs, opts);
+  const compute = (act: string): number[] | null => {
+    const m = /^(\d+)-(\d+):(\S+)$/.exec(act);
+    if (!m) return null;
+    const r = Number(m[1]);
+    const a = Number(m[2]);
+    const s = m[3];
+    const v = vh.find((x) => x.round === r && x.attempt === a);
+    const sb = base.bitOf(s);
+    if (!v || s === me || !sb) return null;
+    const tm = v.team.reduce((mm, id) => mm | base.bitOf(id), 0);
+    const prev = mixArgs;
+    useMix(Math.min(Math.max(opts.botTables ?? 0, 0), 1), opts.botTablesNext === true, opts.botMissionNext === true, strong, opts.strongParts ?? 15);
+    try {
+      if (s === v.leader) return base.worlds.map((w) => temperP * Math.log(proposalProb((w & sb) !== 0 ? 'evil' : 'good', r, popcount(w & tm))));
+      if (v.votes?.[s] !== true || v.team.includes(s)) return null;
+      return base.worlds.map((w) => temperV * Math.log(voteProb((w & sb) !== 0 ? 'evil' : 'good', false, (w & tm) !== 0, r, true)));
+    } finally {
+      useMix(...prev);
+    }
+  };
+  return (act) => {
+    if (!cache.has(act)) cache.set(act, compute(act));
+    return cache.get(act)!;
+  };
+}
+
+function popcount(x: number): number {
+  let c = 0;
+  for (let y = x; y; y &= y - 1) c++;
+  return c;
 }
 
 /**
@@ -1038,13 +1086,13 @@ export function loyalFlowReweight(
   base: { worlds: readonly number[]; wts: readonly number[]; bitOf: (id: string) => number },
   items: readonly LoyalFlowItem[],
   st: LoyalFlowStrengths,
-  opts: { dedupe?: boolean } = {},
+  opts: { dedupe?: boolean; baseOf?: (act: string) => readonly number[] | null } = {},
 ): number[] | null {
   const plain = items.filter((x) => (x.offIfRed ?? []).length === 0);
   const gated = items.filter((x) => (x.offIfRed ?? []).length > 0);
   let wts: readonly number[] = base.wts;
   // 位元 32（`LOYAL_FLOW_ACT_DEDUPE`）：同一個動作在每個世界只取最強的讀法（不重複算）。只在部分世界讀的項照舊一項一項重新分配。
-  const lp = loyalFlowLogs(plain, base.worlds, base.bitOf, st, { dedupe: opts.dedupe === true });
+  const lp = loyalFlowLogs(plain, base.worlds, base.bitOf, st, { dedupe: opts.dedupe === true, baseOf: opts.baseOf });
   if (lp) {
     const mx = Math.max(...lp);
     const raw = wts.map((x, i) => x * Math.exp(lp[i] - mx));
@@ -1093,6 +1141,22 @@ function lakePickTerms(obs: PlayerObservation, me: string, bit: (id: string) => 
   return out;
 }
 
+/** 這個決定讀派票紀錄的次方（投票 `temperV`、提議 `temperP`；`posteriorWith` 和跨層只算一次 `baseActLogs` 共用）。 */
+function recordTempers(obs: PlayerObservation, opts: Readonly<BayesOptions>): { temperV: number; temperP: number } {
+  const lead = obs.gamePhase === 'team_select' && (opts.leadVoteTemper !== undefined || opts.leadProposalTemper !== undefined);
+  const pT = lead ? opts.leadProposalTemper : opts.proposalTemper;
+  const blueSeat = (obs.seatTeam ?? obs.myTeam) === 'good' && obs.redLoyalView !== true;
+  const blueVT = blueSeat && opts.blueVoteTemper !== undefined && opts.blueVoteTemper > 0 && opts.blueVoteTemper < 1 ? opts.blueVoteTemper : 0;
+  const vT = lead ? opts.leadVoteTemper : blueVT > 0 ? blueVT : opts.voteTemper;
+  const roundIx = Math.max(1, obs.currentRound ?? 1) - 1;
+  const xs = opts.recalibTemper;
+  const rTem = !blueSeat || !xs || xs.length === 0 || (opts.recalibNoVote === true && obs.gamePhase === 'team_vote') ? 1 : (xs[Math.min(roundIx, xs.length - 1)] > 0 ? xs[Math.min(roundIx, xs.length - 1)] : 1);
+  return {
+    temperV: vT !== undefined && vT > 0 ? Math.min(vT * rTem, 1) : Math.min(rTem, 1),
+    temperP: pT !== undefined && pT > 0 ? Math.min(pT * rTem, 1) : Math.min(rTem, 1),
+  };
+}
+
 function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Posterior {
   const percival = obs.myRole === 'percival' && (obs.knownWizards ?? []).length === 2;
   const thumbs = opts.thumbRoles && percival ? obs.knownWizards ?? [] : [];
@@ -1123,11 +1187,9 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
     return x > 0 ? x : 1;
   };
   const rPow = perRound(opts.recalibPower);
-  const rTem = perRound(opts.recalibTemper);
   const tremble = blueSeat && opts.conventionTremble !== undefined && opts.conventionTremble > 0 && opts.conventionTremble < 1 ? opts.conventionTremble : 0;
   const trembleMask = tremble > 0 && opts.conventionTrembleMask !== undefined && opts.conventionTrembleMask > 0 && opts.conventionTrembleMask < 7 ? opts.conventionTrembleMask : 7;
-  const temperV = vT !== undefined && vT > 0 ? Math.min(vT * rTem, 1) : Math.min(rTem, 1);
-  const temperP = pT !== undefined && pT > 0 ? Math.min(pT * rTem, 1) : Math.min(rTem, 1);
+  const { temperV, temperP } = recordTempers(obs, opts);
   const policy = opts.policyVotes === true;
   const picking = obs.gamePhase === 'team_select';
   const leadOff = picking && (opts.recursiveNoLead === true || !recursiveLeadInScope(obs, opts.recursiveLeadScope ?? 0));

@@ -177,12 +177,14 @@ describe('區間判斷法：忠臣視角（Spot 3 的 5 家當忠臣）', () => 
 });
 
 describe('區間判斷法：派西＝同一套方法＋拇指的兩個世界（Spot 3，拇指 3、6）', () => {
-  it('6 梅的世界：照比較重的「149 至少二壞」那條路 → 56 ＋ 7／8 ＋ 0（或另一條路的 156 ＋ 7／8）', () => {
+  it('6 梅的世界：照比較重的那條路派那條路的隊 → 56 ＋ 7／8 ＋ 0 或 156 ＋ 7／8（2026-12-18 跨層只算一次之後「149 最多一壞」稍微重 → 156 ＋ 7）', () => {
     const tun = tuningOf(METHOD);
     const q = withSeededRandom('pick', () => percivalFlowPick(tun, S3(), { params: { commit: 1 } }))!;
     expect(['5670', '5680', '1567', '1568']).toContain(seats(q.team));
-    expect(q.interval?.result?.side).toBe('high');
-    expect(['5670', '5680']).toContain(seats(q.team));
+    const pv = q.interval!.views[1]!.primary!;
+    expect(q.interval?.result?.side).toBe(pv.low.weight >= pv.high.weight ? 'low' : 'high');
+    expect(q.interval?.result?.side).toBe('low');
+    expect(['1567', '1568']).toContain(seats(q.team));
     // 兩條路各自的隊就是 Edward 的兩條路：[149 最多一] 15 ＋ 7／8 ＋ 6、[149 至少二] 56 ＋ 7／8 ＋ 0。
     const [lo, hi] = q.interval!.result!.proposals;
     expect(['1567', '1568']).toContain(seats(lo!.team));
@@ -270,9 +272,9 @@ describe('區間判斷法：派西＝同一套方法＋拇指的兩個世界（S
 describe('現在的預設（percivalFlowLead=63）與練習房：Spot 2、Spot 3 的答案', () => {
   const PRACTICE = overridesForTable('avgHuman', { practice: true }) as Partial<AgentTuning>;
   for (const [name, ov] of [['default', {}], ['practice', PRACTICE]] as const) {
-    // 指定 6 梅：兩條路差不多可能（每個動作只算一次之後更接近），預設是「149 至少二壞」稍微重 → 5670（另一條路 1567），練習房是「149 最多一壞」稍微重 → 1567（另一條路 5670）。
+    // 指定 6 梅：2026-12-18 跨層只算一次之後預設、練習房都是「149 最多一壞」比較重 → 1567（另一條路 5670）；預設兩條路差不多（稍微重），練習房比較可能。
     // 兩隊都是 Edward 6 梅的合法路徑（「156 ＋ 7／8／0 選一，或 15 ＋ 7／8 選一 ＋ 0」；PERCIVAL_CALIBRATION.md）。
-    it(`${name}: Spot 2 579；Spot 3 1235；指定 3 梅 1235；指定 6 梅 ${name === 'default' ? '5670（另一條路 1567）' : '1567（另一條路 5670）'}`, () => {
+    it(`${name}: Spot 2 579；Spot 3 1235；指定 3 梅 1235；指定 6 梅 1567（另一條路 5670）`, () => {
       const tun = tuningOf(ov);
       expect(tun.percivalFlowLead).toBe(63);
       const S2 = { ...scenario('324059', SPOT2), currentLeader: 'P5' };
@@ -280,12 +282,14 @@ describe('現在的預設（percivalFlowLead=63）與練習房：Spot 2、Spot 3
       expect(seats(withSeededRandom('pick', () => percivalFlowPick(tun, S3()))!.team)).toBe('1235');
       expect(seats(withSeededRandom('pick', () => percivalFlowPick(tun, S3(), { params: { commit: 0 } }))!.team)).toBe('1235');
       const q = withSeededRandom('pick', () => percivalFlowPick(tun, S3(), { params: { commit: 1 } }))!;
-      const [main, alt, side] = name === 'default' ? ['5670', '1567', 'high'] : ['1567', '5670', 'low'];
+      const [main, alt, side] = ['1567', '5670', 'low'];
       expect(seats(q.team)).toBe(main);
       expect(q.interval?.result?.side).toBe(side);
       expect(q.interval!.result!.proposals.map((x) => seats(x!.team)).sort()).toEqual([alt, main].sort());
-      // 兩條路差不多可能：白話不說「比較可能」。
-      expect(percivalFlowPlain(S3(), q).plain).toContain('兩條路差不多可能');
+      // 份量不到 0.55：白話說「兩條路差不多可能」；到了才說「比較可能」。
+      const w = q.interval!.views[1]!.primary!.low.weight;
+      expect(percivalFlowPlain(S3(), q).plain).toContain(w >= 0.55 ? '這條路比較可能' : '兩條路差不多可能');
+      expect(w >= 0.55).toBe(name !== 'default');
       // 6 梅的不變量照 Edward：「2349 至少二壞」（不是 234），也不把世界的定義（6 好、3 壞）寫成不變量。
       const plain = percivalFlowPlain(S3(), q).plain;
       expect(plain).toContain('2、3、4、9家至少二壞');
@@ -299,14 +303,14 @@ describe('現在的預設（percivalFlowLead=63）與練習房：Spot 2、Spot 3
 });
 
 describe('S7 份量照實說：一部分來自同一個動作被讀好幾次時，白話不說「比較可能」（#618 第二位審查）', () => {
-  it('S7once（位元 32 關，2026-12-17 以前的預設 19）: 指定 6 梅，149 至少二壞那條路比較重，但每個動作只算一次時兩條路差不多 → 白話照實寫', () => {
+  it('S7once（位元 32 關，2026-12-17 以前的預設 19）: 指定 6 梅，149 至少二壞那條路比較重，但每個動作只算一次（跨層）時不到 0.55 → 白話照實寫', () => {
     const tun = tuningOf({ loyalFlowView: 19 });
     const q = withSeededRandom('pick', () => percivalFlowPick(tun, S3(), { params: { commit: 1 } }))!;
     expect(seats(q.team)).toBe('5670');
     expect(q.interval!.once).not.toBeNull();
-    // 2026-12-17 重校之後每個動作只算一次的份量剛過一半（還不到 `INTERVAL_PATH`）：不說「比較可能」，照實寫「兩條路差不多可能」。
+    // 每個動作只算一次的份量不到 `INTERVAL_PATH`：不說「比較可能」。2026-12-18 跨層只算一次之後低於一半（另一條路稍微重）。
     expect(q.interval!.once!).toBeLessThan(0.55);
-    expect(q.interval!.once!).toBeGreaterThanOrEqual(0.5);
+    expect(q.interval!.once!).toBeGreaterThan(0.4);
     const plain = percivalFlowPlain(S3(), q).plain;
     expect(plain).not.toContain('這條路比較可能');
     expect(plain).toContain('每個動作只算一次');
