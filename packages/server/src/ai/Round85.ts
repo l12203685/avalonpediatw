@@ -39,7 +39,6 @@ import { splitMixGate86 } from './Round86';
 import type { PlayerObservation } from './types';
 import type { AgentTuning } from './AgentTuning';
 import { bayesOptionsOf, bayesTeamClean } from './belief/BayesBelief';
-import { LOYAL_FLOW_ACT_DEDUPE } from './belief/loyalFlowView';
 import { goodVouchTeamConstraint } from './GoodLakeFollowUp';
 import { ownVoteRejects } from './GoodLeadConsistent';
 
@@ -84,18 +83,6 @@ export function r1Split85Applies(tuning: Readonly<AgentTuning>, obs: PlayerObser
 }
 
 /**
- * `r1Split85` 讀隊伍乾淨程度用的參數：拿掉 `loyalFlowView` 的位元 32（每個動作只算一次），其他照舊。
- * 這一步的 λ 和替代隊要過的隊長自己的乾淨票（`goodCleanVote` 的絕對門檻 0.3，經 `ownVoteRejects`）都是在每個讀法各算一次的後驗上定的
- * （練習房 2026-12-18 量測時 `loyalFlowView` = 19）。只算一次把拆開的隊整體往下移一點、把第 1 局的隊往上移一點，
- * 替代的隊就剛好掉到門檻下面（第 1 局 235 或 245、第 2 局整隊＋0 開紅之後，1345：0.301 → 0.298），拆車整個失效。
- * 所以這一步（挑替代的隊、λ 比較、自己的票）照它定門檻的那個讀法算；後驗本身和其他步驟照舊只算一次。
- */
-export function r1SplitTuning85(tuning: Readonly<AgentTuning>): Readonly<AgentTuning> {
-  const lfv = Math.round(tuning.loyalFlowView ?? 0);
-  return (lfv & LOYAL_FLOW_ACT_DEDUPE) !== 0 ? { ...tuning, loyalFlowView: lfv & ~LOYAL_FLOW_ACT_DEDUPE } : tuning;
-}
-
-/**
  * `r1Split85`：範圍內、`team` 包含整個第 1 局的隊時，回傳「含自己、不含整個第 1 局的隊」裡 P(沒有紅) 最高、過得了 `ok` 的那一隊（≥ λ × 原本那一隊）；
  * 不改 → null。`ok` = 隊長的邏輯閘門、投票規則、湖的禁止名單（呼叫端給）。
  */
@@ -110,9 +97,7 @@ export function r1Split85Team(
   if (!subset(core, team)) return null;
   round85Stats.spots++;
   const lambda = tuning.r1Split85 ?? 0;
-  // 照這一步定門檻的讀法算（`r1SplitTuning85`）。
-  const cal = r1SplitTuning85(tuning);
-  const opts = bayesOptionsOf(cal);
+  const opts = bayesOptionsOf(tuning);
   const base = bayesTeamClean(obs, team, opts);
   if (base === null) return null;
   const me = obs.myPlayerId;
@@ -129,7 +114,7 @@ export function r1Split85Team(
     if (p < lambda * base) { round85Stats.keptMath++; return null; }
     if (!ok(t)) continue;
     if (vouch && (vouch.banned.some((id) => t.includes(id)) || vouch.required.some((id) => !t.includes(id)))) continue;
-    if (ownVoteRejects(cal, obs, t)) continue;
+    if (ownVoteRejects(tuning, obs, t)) continue;
     round85Stats.split++;
     return t;
   }

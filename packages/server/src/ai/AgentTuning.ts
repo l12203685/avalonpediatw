@@ -456,6 +456,13 @@ export interface AgentTuning extends ConsensusTuningRB {
   /** `goodCleanVote` 只在第幾次提議以前用（1–4，預設 4 = 所有非強制提議；3 = 投黑不會把下一個推成強制）。 */
   goodCleanVoteMaxAttempt: number;
   /**
+   * 2026-12-19（#621 第三次審查）：忠臣讀「每個動作只算一次」（`loyalFlowView` 位元 32，而且這一票真的跑了忠臣視角的資訊流）時，`goodCleanVote` 改用這個門檻；0 = 照 `goodCleanVote`。
+   * 0.3 是在每個讀法各算一次的後驗上定的；只算一次之後同一隊乾淨的機率整體低一點。用真人 10 人局 2324 局、11604 個第 3 局起的忠臣票，
+   * 找只算一次之下投黑的票數和原本 0.3 一樣的門檻：0.29（8634 → 8639 票）。只放練習房（`humanProfile.ts` `PRACTICE_ROOM_READING`），
+   * 讓 `r1Split85` 拆開的隊在隊長自己的票（`ownVoteRejects`）和實際投票用同一個門檻。
+   */
+  goodCleanVoteOnce: number;
+  /**
    * 派西的拇指邏輯（第 3 回合・派西，Edward 2026-10-29）：兩根拇指必定一好一壞，世界只有「A 梅 B 娜」或「A 娜 B 梅」；
    * 梅林給的是正確資訊（第 3 局起或強制提議，梅林只會從他看起來乾淨的人裡挑，不會贊成有他看得到的紅的隊），
    * 莫甘娜不一定。貝氏信念在「這根拇指是梅林」的世界用這個嚴格模型讀它的派隊與投票（`BayesBelief.strictMerlin`）。
@@ -2261,6 +2268,7 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'goodCleanVoteLoyalOnly',
   'goodCleanVotePercivalOnly',
   'goodCleanVoteMaxAttempt',
+  'goodCleanVoteOnce',
   'percivalThumbLogic',
   'redCleanLook',
   'redStackRatio',
@@ -2735,6 +2743,7 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   goodCleanVoteLoyalOnly: false,
   goodCleanVotePercivalOnly: false,
   goodCleanVoteMaxAttempt: 4,
+  goodCleanVoteOnce: 0,
   percivalThumbLogic: false,
   redCleanLook: false,
   redStackRatio: 0,
@@ -3361,6 +3370,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   goodCleanVoteLoyalOnly: false,
   goodCleanVotePercivalOnly: false,
   goodCleanVoteMaxAttempt: 4,
+  goodCleanVoteOnce: 0,
   percivalThumbLogic: true,
   redCleanLook: true,
   redStackRatio: 0.8,
@@ -3852,6 +3862,7 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   goodCleanVoteLoyalOnly: 'AVALON_TUNING_GOOD_CLEAN_VOTE_LOYAL_ONLY',
   goodCleanVotePercivalOnly: 'AVALON_TUNING_GOOD_CLEAN_VOTE_PERCIVAL_ONLY',
   goodCleanVoteMaxAttempt: 'AVALON_TUNING_GOOD_CLEAN_VOTE_MAX_ATTEMPT',
+  goodCleanVoteOnce: 'AVALON_TUNING_GOOD_CLEAN_VOTE_ONCE',
   percivalThumbLogic: 'AVALON_TUNING_PERCIVAL_THUMB_LOGIC',
   redCleanLook: 'AVALON_TUNING_RED_CLEAN_LOOK',
   redStackRatio: 'AVALON_TUNING_RED_STACK_RATIO',
@@ -5659,6 +5670,11 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     const value = raw === undefined ? 1 : Number.parseInt(raw, 10);
     if (!Number.isInteger(value) || value < 0 || value > 3) throw new Error(`${name} needs 0–3, got "${raw}"`);
     return { [name]: value } as Partial<AgentTuning>;
+  }
+  if (name === 'goodCleanVoteOnce') {
+    const value = raw === undefined ? 0.29 : Number.parseFloat(raw);
+    if (!Number.isFinite(value) || value < 0 || value > 1) throw new Error(`goodCleanVoteOnce needs 0–1, got "${raw}"`);
+    return { goodCleanVoteOnce: value };
   }
   if (name === 'goodCleanVoteMaxAttempt') {
     const value = raw === undefined ? 3 : Number.parseInt(raw, 10);
