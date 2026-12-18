@@ -1027,7 +1027,9 @@ function loyalFlowPosterior(obs: PlayerObservation, base: Posterior, cfg: LoyalF
     : loyalFlowItems(obs, cfg.maxRound, d, st, { reads1215 });
   // 2026-12-16 區間判斷法：位元 64 = 派西多讀 redOppose（S6／S7）。
   const items = thumbs ? [...percivalLeaderVision(obs, all), ...(reads1215 ? percivalConsistencyItems(obs, cfg.maxRound, { redOppose: (cfg.phases & LOYAL_FLOW_RED_OPPOSE) !== 0 }) : [])] : all;
-  const wts = loyalFlowReweight(base, items, st, { dedupe: once, baseOf: once ? baseActLogs(obs, base, opts) : undefined });
+  // 跨層只算一次只要這一層讀到的動作（原本的後驗那一份照動作各自獨立，只算這些不改結果）。
+  const want = once ? new Set(items.map((x) => x.act).filter((a): a is string => typeof a === 'string')) : undefined;
+  const wts = loyalFlowReweight(base, items, st, { dedupe: once, baseOf: once ? baseActLogs(obs, base, opts, want) : undefined });
   return wts === null ? base : { ...base, wts };
 }
 
@@ -1044,14 +1046,21 @@ function loyalFlowPosterior(obs: PlayerObservation, base: Posterior, cfg: LoyalF
 /** 診斷計數（測試用；不影響決策）：跨層只算一次時，原本的後驗讀得到的動作（`hits`）和讀不到、只在這一層算的動作（`misses`）。 */
 export const baseActStats = { hits: 0, misses: 0 };
 
-interface ActCollect { worlds: readonly number[] | null; acts: Map<string, Float64Array> }
+/** want：只要這些動作（這一層讀到的）；null = 全部。 */
+interface ActCollect { worlds: readonly number[] | null; acts: Map<string, Float64Array>; want: ReadonlySet<string> | null }
 let actCollect: ActCollect | null = null;
+/**
+ * 跨層只算一次的那一份照內容快取（同一個局面常常換一個新的觀察物件再問一次：自對戰裡一半的呼叫是同一個局面）。
+ * 鍵 = 後驗的選項鍵 ＋ 整個觀察的內容；最多留 `ACT_CACHE_MAX` 個，滿了整個清掉。
+ */
+const actCache = new Map<string, ActCollect>();
+const ACT_CACHE_MAX = 512;
 
 /** 原本的後驗每一個動作（「第幾局-第幾次:座位」）讀進去的那一份，每個世界一個值（`posteriorWith` 的世界順序）。 */
-function baseActReads(obs: PlayerObservation, opts: Readonly<BayesOptions>): ActCollect {
+function baseActReads(obs: PlayerObservation, opts: Readonly<BayesOptions>, want?: ReadonlySet<string>): ActCollect {
   const strong = opts.strongTables === true || (opts.leadStrongTables === true && obs.gamePhase === 'team_select');
   const prev = mixArgs;
-  const ac: ActCollect = { worlds: null, acts: new Map() };
+  const ac: ActCollect = { worlds: null, acts: new Map(), want: want ?? null };
   useMix(Math.min(Math.max(opts.botTables ?? 0, 0), 1), opts.botTablesNext === true, opts.botMissionNext === true, strong, opts.strongParts ?? 15);
   try {
     actCollect = ac;
@@ -1093,7 +1102,7 @@ export function baseActValues(obs: PlayerObservation, opts: Readonly<BayesOption
 /** 一個動作那一份每個世界最多 ±這麼多 nats（排除不可能的世界時的 log 0）。 */
 const BASE_ACT_CLAMP = 30;
 
-function baseActLogs(obs: PlayerObservation, base: Posterior, opts: Readonly<BayesOptions>): (act: string) => number[] | null {
+function baseActLogs(obs: PlayerObservation, base: Posterior, opts: Readonly<BayesOptions>, want?: ReadonlySet<string>): (act: string) => number[] | null {
   const me = obs.myPlayerId;
   let ac: ActCollect | null = null;
   let idx: Map<number, number> | null = null;
@@ -1102,7 +1111,7 @@ function baseActLogs(obs: PlayerObservation, base: Posterior, opts: Readonly<Bay
     const m = /^(\d+)-(\d+):(\S+)$/.exec(act);
     if (!m || m[3] === me || !base.bitOf(m[3])) return null;
     if (!ac) {
-      ac = baseActReads(obs, opts);
+      ac = baseActReads(obs, opts, want);
       idx = new Map((ac.worlds ?? []).map((w, i) => [w, i] as const));
     }
     const a = ac.acts.get(act);
@@ -1306,6 +1315,11 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
   if (!store) { store = new WeakMap(); caches.set(fullKey, store); }
   const hit = ac ? undefined : store.get(obs);
   if (hit) return hit;
+  const actKey = ac ? `${fullKey}\u0000${ac.want ? [...ac.want].sort().join(',') : '*'}\u0000${JSON.stringify(obs)}` : '';
+  if (ac) {
+    const h = actCache.get(actKey);
+    if (h) { ac.worlds = h.worlds; ac.acts = h.acts; return { worlds: [], wts: [], bitOf: () => 0, maskOf: () => 0 }; }
+  }
   const view = buildCertainty(obs);
   // Round 48 `beliefConventionTremble`: the L0 worlds, the conventions as weights (`trembleLog` below).
   // Round 56b `trembleConventions56b`: only the masked conventions are soft; a world breaking a hard one is dropped (fallbacks: see the option).
@@ -1362,7 +1376,8 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
       retro91: rw91 > 0 && v.approved && v.attempt < 5 && v.round >= 3 && results[v.round - 1] === 'success',
       bite96: bt96 > 0 && v.leader !== me ? biteMask96(obs.questHistory, v, (t) => view.maskOf(t)) : null,
       voters: v.attempt >= 5 || policy || recVotes ? [] : ids.filter((id) => id !== me && v.votes[id] !== undefined)
-        .map((id) => ({ id, b: bit(id), on: v.team.includes(id), yes: v.votes[id] === true, raw: v.votes[id] })),
+        .map((id) => ({ id, b: bit(id), on: v.team.includes(id), yes: v.votes[id] === true, raw: v.votes[id], act: ac ? `${v.round}-${v.attempt}:${id}` : '' })),
+      act: ac ? `${v.round}-${v.attempt}:${v.leader}` : '',
     };
   });
   const nr98Terms = nr98 > 0 ? neiHeiDiffs98(obs.voteHistory, me).map((r) => ({ xb: bit(r.voter), dm: view.maskOf(r.suspects), cell: NEIHEI_DIFF_98[r.cell] })) : [];
@@ -1400,20 +1415,33 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
   // 跨層只算一次（`actCollect`）：動作 = 「第幾局-第幾次:座位」（隊長 = 那一次提議、其他人 = 他那一票）。整條式子最後乘 rPow，這裡也乘。
   const addAct = (act: string, wi: number, x: number): void => {
     // 不可能的世界（log 0）：−∞ − (−∞) 是 NaN，不記（那個世界的權重本來就是 0；`baseActLogs` 也不讀它）。
-    if (!ac || x === 0 || Number.isNaN(x)) return;
+    if (!ac || x === 0 || Number.isNaN(x) || (ac.want !== null && !ac.want.has(act))) return;
     let a = ac.acts.get(act);
     if (!a) { a = new Float64Array(worlds.length); ac.acts.set(act, a); }
     a[wi] += rPow !== 1 ? rPow * x : x;
   };
   const tagOf = (v: PlayerObservation['voteHistory'][number]): string => `${v.round}-${v.attempt}`;
+  const addRec = (act: string, wi: number, d1: number, d2: number, d3: number, cw: number): void => addAct(act, wi, cw * (d1 + (tempered ? temperP * d2 + temperV * d3 : 0)));
   // 梅林混合（`merlinMixture`）不能照動作拆開：每一個動作的那一份 = 整個混合減掉拿掉這個動作的混合。只算這一層會讀的動作（隊長的提議、隊外的白球）。
   const mixSkips = ac && mixPre ? mixPre.late.flatMap((x) => [
     { act: `${tagOf(x.v)}:${x.v.leader}`, v: x.v, id: x.v.leader },
     ...Object.keys(x.votes).filter((id) => id !== me && id !== x.v.leader && x.votes[id] === true && !x.v.team.includes(id)).map((id) => ({ act: `${tagOf(x.v)}:${id}`, v: x.v, id })),
   ]).concat(mixPre.early.filter((e) => !mixPre.late.some((x) => x.v === e.v)).map((e) => ({ act: `${tagOf(e.v)}:${e.v.leader}`, v: e.v, id: e.v.leader })))
-    .filter((k) => k.id !== me) : [];
+    .filter((k) => k.id !== me && (ac.want === null || ac.want.has(k.act))) : [];
+  // 跨層只算一次：這一層沒讀到的紀錄（隊長、每一票都不要）整筆跳過（那一份照動作各自獨立）。
+  const skipRec = ac && ac.want !== null ? new Set(pre.filter((p) => !ac.want!.has(p.act) && !p.voters.some((x) => ac.want!.has(x.act)))) : null;
   const mixLoo: MixLoo | null = mixSkips.length > 0
-    ? { skips: mixSkips, out: new Float64Array(mixSkips.length), alt: new Float64Array(mixSkips.length), ix: new Int32Array(mixSkips.length), early: new Float64Array(mixSkips.length) }
+    ? {
+      skips: mixSkips,
+      out: new Float64Array(mixSkips.length),
+      ix: Int32Array.from(mixSkips.map((k) => mixPre!.late.findIndex((x) => x.v === k.v))),
+      early: new Float64Array(mixSkips.length),
+      byId: mixSkips.reduce((m, k, i) => { const a = m.get(k.id); if (a) a.push(i); else m.set(k.id, [i]); return m; }, new Map<string, number[]>()),
+      rep: new Float64Array(mixSkips.length),
+      mSum: new Float64Array(mixPre!.bits.length),
+      mOn: new Uint8Array(mixPre!.bits.length),
+      kBit: Int32Array.from(mixSkips.map((k) => mixPre!.bits.findIndex((x) => x.id === k.id))),
+    }
     : null;
   const logW = worlds.map((w, wi) => {
     const red = (id: string): boolean => (w & bit(id)) !== 0;
@@ -1425,6 +1453,7 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
     let lpp = 0;
     let lv = 0;
     for (const p of pre) {
+      if (skipRec !== null && skipRec.has(p)) continue;
       const lp0 = lp;
       const lpp0 = lpp;
       const lv0 = lv;
@@ -1483,15 +1512,16 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
       if (p.bite96) lp += bt96 * biteLog96((w & p.leaderBit) !== 0, (w & p.bite96.mask) !== 0, p.bite96.leaderOn, p.bite96.plus31);
       // Votes (no vote on the forced fifth proposal: `voters` is empty there).
       // 這一次提議（隊長那一份）讀進去多少；下面每一票各記一份。最後照這一筆紀錄的 copyW、提議／投票的次方換算。
-      const recD: [string, number, number, number][] | null = ac ? [[`${tagOf(v)}:${v.leader}`, lp - lp0, lpp - lpp0, lv - lv0]] : null;
+      // copyW 是這一筆紀錄的常數：每一份在 copyW 縮之前的量 × copyW。
+      if (ac) addRec(p.act, wi, lp - lp0, lpp - lpp0, lv - lv0, p.copyW);
       let vAct = '';
       let s1 = 0;
       let s2 = 0;
       let s3 = 0;
       for (const x of p.voters) {
-        if (recD) {
-          if (vAct) recD.push([vAct, lp - s1, lpp - s2, lv - s3]);
-          vAct = `${tagOf(v)}:${x.id}`;
+        if (ac) {
+          if (vAct) addRec(vAct, wi, lp - s1, lpp - s2, lv - s3, p.copyW);
+          vAct = x.act;
           s1 = lp;
           s2 = lpp;
           s3 = lv;
@@ -1517,9 +1547,18 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
         if (nh95 > 0 && x.on && !x.yes && x.b !== p.leaderBit && (!nh95r3 || p.r3)) { const r = nh95 * voteLogIx(campIx(x.b), true, hasRed, p.r3, false, p.keyRound); if (tempered) lv += r; else lp += r; }
       }
       // 最後一票那一份要在 copyW 縮之前記（縮之後 lp − s1 會把整筆紀錄的折扣算到最後一票上；Gemini 審查第 6 輪）。
-      if (recD && vAct) recD.push([vAct, lp - s1, lpp - s2, lv - s3]);
+      if (ac && vAct) addRec(vAct, wi, lp - s1, lpp - s2, lv - s3, p.copyW);
       if (p.copyW !== 1) { lp = lp0 + p.copyW * (lp - lp0); lpp = lpp0 + p.copyW * (lpp - lpp0); lv = lv0 + p.copyW * (lv - lv0); }
-      if (recD) for (const [a, d1, d2, d3] of recD) addAct(a, wi, p.copyW * (d1 + (tempered ? temperP * d2 + temperV * d3 : 0)));
+    }
+    if (ac) {
+      // 跨層只算一次只要每一個動作那一份：梅林混合（拿掉一個動作）、隊長視角每一次提議一項；任務、湖和其他不屬於某一個動作的項不用算。
+      if (mixPre && mixLoo) {
+        const mx = merlinMixtureLog(mixPre, w, mixLoo);
+        for (let k = 0; k < mixSkips.length; k++) addAct(mixSkips[k].act, wi, (tempered ? temperV : 1) * (mx - mixLoo.out[k]));
+      }
+      // 隊長視角（`viewpoint53`）每一次提議一項，可以照動作拆開（機器人桌：它取代提議表，提議表的次方是 1e-9）。
+      if (vp53) for (const t of vp53Terms) if (t.ix !== undefined && obs.voteHistory[t.ix] && (ac.want === null || ac.want.has(`${tagOf(obs.voteHistory[t.ix])}:${obs.voteHistory[t.ix].leader}`))) addAct(`${tagOf(obs.voteHistory[t.ix])}:${obs.voteHistory[t.ix].leader}`, wi, (vp53.power ?? 1) * viewpointLog53([t], w, vp53.scale, vp53Thumbs, vp53.cover));
+      return 0;
     }
     for (const t of nr98Terms) lp += nr98 * Math.log(t.cell[(w & t.xb) !== 0 ? 1 : 0][(w & t.dm) !== 0 ? 1 : 0]);
     const obCand = mr56 && quests.length > 0 ? w & oberonPool : 0;
@@ -1554,9 +1593,8 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
       lp += p > 0 ? q.pow91 * Math.log(p) : -1e9;
     }
     if (mixPre) {
-      const mx = merlinMixtureLog(mixPre, w, mixLoo ?? undefined);
+      const mx = merlinMixtureLog(mixPre, w);
       if (tempered) lv += mx; else lp += mx;
-      if (mixLoo) for (let k = 0; k < mixSkips.length; k++) addAct(mixSkips[k].act, wi, (tempered ? temperV : 1) * (mx - mixLoo.out[k]));
     }
     if (dmPre) { const x = dm89Log(dmPre, w); if (tempered && !dmPre.cfg.untempered) lv += x; else lp += x; }
     if (policyLog) { if (tempered) lv += policyLog(w); else lp += policyLog(w); }
@@ -1578,8 +1616,6 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
     }
     for (const t of rat50Terms) if ((w & t.b) !== 0) lp += t.a;
     if (vp53) lp += (vp53.power ?? 1) * viewpointLog53(vp53Terms, w, vp53.scale, vp53Thumbs, vp53.cover);
-    // 隊長視角（`viewpoint53`）每一次提議一項，可以照動作拆開（機器人桌：它取代提議表，提議表的次方是 1e-9）。
-    if (vp53 && ac) for (const t of vp53Terms) if (t.ix !== undefined && obs.voteHistory[t.ix]) addAct(`${tagOf(obs.voteHistory[t.ix])}:${obs.voteHistory[t.ix].leader}`, wi, (vp53.power ?? 1) * viewpointLog53([t], w, vp53.scale, vp53Thumbs, vp53.cover));
     for (const l of susp50Terms) {
       if ((w & l.hb) === 0) continue;
       const kRed = sizeOf(w & l.valid);
@@ -1598,6 +1634,12 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
     }
     return rPow !== 1 ? rPow * lp : lp;
   });
+  if (ac) {
+    ac.worlds = worlds;
+    if (actCache.size >= ACT_CACHE_MAX) actCache.clear();
+    actCache.set(actKey, { worlds, acts: ac.acts, want: ac.want });
+    return { worlds, wts: [], bitOf: bit, maskOf: (t) => view.maskOf(t) };
+  }
   let wts: number[] = [];
   if (worlds.length > 0) {
     const max = Math.max(...logW);
@@ -1607,8 +1649,7 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
     if (lakeIso) wts = lakeIsoReweight(obs, worlds, wts, bit);
   }
   const out: Posterior = { worlds, wts, bitOf: bit, maskOf: (t) => view.maskOf(t) };
-  if (ac) ac.worlds = worlds;
-  else store.set(obs, out);
+  store.set(obs, out);
   return out;
 }
 
@@ -2031,19 +2072,15 @@ function merlinMixtureLog(pre: MixPre, w: number, loo?: MixLoo): number {
   const late = pre.late;
   const nl = late.length;
   // 跨層只算一次（`actCollect`）：拿掉第 k 個動作（座位 id 在紀錄 v 的那一票、和他當隊長的那一次提議）時的混合，和整個混合同一趟算。
-  // alt[k] = Σ_{m,d} exp(lr − 那個動作在 (m, d) 的項)；不是那個座位當梅林候選時那一項是 0（第 1、2 局切區的提議也一樣扣）。
-  const alt = loo ? loo.alt : null;
-  const looIx = loo ? loo.ix : null;
-  if (loo) {
-    alt!.fill(0, 0, K);
-    for (let k = 0; k < K; k++) looIx![k] = late.findIndex((x) => x.v === loo.skips[k].v);
-  }
+  // 那個動作只在「id 是梅林候選」的 (m, d) 有項：拿掉之後 = 其他候選的總和（照舊）＋ Σ_d exp(lr − 那個動作的項)（第 1、2 局切區的提議也一樣扣）。
+  if (loo) { loo.rep.fill(0, 0, K); loo.mSum.fill(0); loo.mOn.fill(0); }
   if (mixScratch.length < 4 * nl) { mixScratch = new Float64Array(4 * nl); mixFlags = new Uint8Array(nl); }
   const terms = mixScratch;
   const flags = mixFlags;
   const vt = pre.voteTerms;
   let sum = 0;
   for (const m of blues) {
+    const mIx = loo ? pre.bits.indexOf(m) : -1;
     const others = all & ~m.b;
     const redsAvail = sizeOf(w & others);
     const goodsAvail = sizeOf(others) - redsAvail;
@@ -2095,9 +2132,11 @@ function merlinMixtureLog(pre: MixPre, w: number, loo?: MixLoo): number {
       }
       flags[i] = f;
     }
+    const ks = loo ? loo.byId.get(m.id) : undefined;
+    let mSum = 0;
     for (const d of reds) {
       let lr = 0;
-      if (K > 0) loo!.early.fill(0, 0, K);
+      if (ks) for (const k of ks) loo!.early[k] = 0;
       // Zone-cutting Merlin's R1–R2 non-forced proposals vs the generic blue proposal.
       for (const e of pre.early) {
         const v = e.v;
@@ -2108,7 +2147,7 @@ function merlinMixtureLog(pre: MixPre, w: number, loo?: MixLoo): number {
         const generic = proposalProb('good', v.round, k) / n;
         const zt = zoneLog(ids, m.id, v.team, new Set(reds.filter((r) => r.id !== d.id).map((r) => r.id)), e.prior) - Math.log(generic);
         lr += zt;
-        if (K > 0) for (let k = 0; k < K; k++) if (loo!.skips[k].v === v && loo!.skips[k].id === m.id) loo!.early[k] += zt;
+        if (ks) for (const k of ks) if (loo!.skips[k].v === v) loo!.early[k] += zt;
       }
       for (let i = 0; i < nl; i++) {
         const f = flags[i];
@@ -2119,25 +2158,31 @@ function merlinMixtureLog(pre: MixPre, w: number, loo?: MixLoo): number {
       }
       const ex = Math.exp(lr);
       sum += ex;
-      for (let k = 0; k < K; k++) {
-        const i = looIx![k];
-        let dl = loo!.early[k];
-        if (i < 0 || loo!.skips[k].id !== m.id || flags[i] === 0) {
+      mSum += ex;
+      if (ks) {
+        for (const k of ks) {
+          const i = loo!.ix[k];
+          let dl = loo!.early[k];
+          if (i >= 0 && flags[i] !== 0) {
+            const f = flags[i];
+            const s = (w & late[i].teamMask & ~d.b) !== 0 ? 1 : 0;
+            if ((f & 1) !== 0) dl += terms[4 * i + s];
+            if ((f & 2) !== 0) dl += terms[4 * i + 2 + s];
+          }
           const e = dl === 0 ? ex : Math.exp(lr - dl);
-          if (!Number.isNaN(e)) alt![k] += e;
-          continue;
+          if (!Number.isNaN(e)) loo!.rep[k] += e;
         }
-        const f = flags[i];
-        const s = (w & late[i].teamMask & ~d.b) !== 0 ? 1 : 0;
-        if ((f & 1) !== 0) dl += terms[4 * i + s];
-        if ((f & 2) !== 0) dl += terms[4 * i + 2 + s];
-        const e = Math.exp(lr - dl);
-        if (!Number.isNaN(e)) alt![k] += e;
       }
     }
+    if (loo) { loo.mSum[mIx] = mSum; loo.mOn[mIx] = 1; }
   }
   const nn = blues.length * reds.length;
-  for (let k = 0; k < K; k++) loo!.out[k] = Math.log(alt![k] / nn);
+  for (let k = 0; k < K; k++) {
+    const j = loo!.kBit[k];
+    let other = 0;
+    for (let i = 0; i < loo!.mSum.length; i++) if (i !== j) other += loo!.mSum[i];
+    loo!.out[k] = Math.log((other + (j >= 0 && loo!.mOn[j] ? loo!.rep[k] : 0)) / nn);
+  }
   return Math.log(sum / nn);
 }
 
@@ -2145,10 +2190,19 @@ function merlinMixtureLog(pre: MixPre, w: number, loo?: MixLoo): number {
 interface MixLoo {
   skips: readonly { v: PlayerObservation['voteHistory'][number]; id: string }[];
   out: Float64Array;
-  alt: Float64Array;
+  /** 第 k 個動作在 `late` 裡是第幾筆（不在就 −1）。 */
   ix: Int32Array;
   /** 這一個 (梅林候選, 莫德雷德) 裡第 k 個動作在第 1、2 局切區的項（`zoneMerlin`）。 */
   early: Float64Array;
+  /** 座位 → 他的動作（k）。 */
+  byId: Map<string, number[]>;
+  /** 第 k 個動作的座位當梅林候選時，拿掉那個動作的 Σ_d exp(…)。 */
+  rep: Float64Array;
+  /** 每個梅林候選（`pre.bits` 的位置）的 Σ_d exp(lr)（這個世界）；mOn = 這個世界他是候選。 */
+  mSum: Float64Array;
+  mOn: Uint8Array;
+  /** 第 k 個動作的座位在 `pre.bits` 的位置。 */
+  kBit: Int32Array;
 }
 
 /**
