@@ -1399,6 +1399,9 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
     { act: `${tagOf(x.v)}:${x.v.leader}`, v: x.v, id: x.v.leader },
     ...Object.keys(x.votes).filter((id) => id !== me && id !== x.v.leader && x.votes[id] === true && !x.v.team.includes(id)).map((id) => ({ act: `${tagOf(x.v)}:${id}`, v: x.v, id })),
   ]).filter((k) => k.id !== me) : [];
+  const mixLoo: MixLoo | null = mixSkips.length > 0
+    ? { skips: mixSkips, out: new Float64Array(mixSkips.length), alt: new Float64Array(mixSkips.length), ix: new Int32Array(mixSkips.length) }
+    : null;
   const logW = worlds.map((w, wi) => {
     const red = (id: string): boolean => (w & bit(id)) !== 0;
     // Percival's thumbs: the good one is Merlin, the red one Morgana (in this world). Camp index: good 0, evil 1, merlin 2, morgana 3.
@@ -1539,9 +1542,9 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
       lp += p > 0 ? q.pow91 * Math.log(p) : -1e9;
     }
     if (mixPre) {
-      const mx = merlinMixtureLog(mixPre, w);
+      const mx = merlinMixtureLog(mixPre, w, mixLoo ?? undefined);
       if (tempered) lv += mx; else lp += mx;
-      for (const k of mixSkips) addAct(k.act, wi, (tempered ? temperV : 1) * (mx - merlinMixtureLog(mixPre, w, k)));
+      if (mixLoo) for (let k = 0; k < mixSkips.length; k++) addAct(mixSkips[k].act, wi, (tempered ? temperV : 1) * (mx - mixLoo.out[k]));
     }
     if (dmPre) { const x = dm89Log(dmPre, w); if (tempered && !dmPre.cfg.untempered) lv += x; else lp += x; }
     if (policyLog) { if (tempered) lv += policyLog(w); else lp += policyLog(w); }
@@ -2003,14 +2006,26 @@ let mixFlags = new Uint8Array(0);
  * log Σ_{Merlin m, Mordred d} P(m) P(d) Π (Merlin model / generic blue model) over m's R3+ votes (and, strict, its
  * R3+ proposals) — the factor by which "one of the blues is Merlin" re-weighs world `w` (`merlinMixture`).
  */
-function merlinMixtureLog(pre: MixPre, w: number, skip?: { v: PlayerObservation['voteHistory'][number]; id: string }): number {
+function merlinMixtureLog(pre: MixPre, w: number, loo?: MixLoo): number {
   const { ids, me, all, mode } = pre;
   const sizeOf = (x: number): number => { let c = 0; while (x) { x &= x - 1; c++; } return c; };
   const blues = pre.bits.filter((x) => x.id !== me && (w & x.b) === 0);
   const reds = pre.bits.filter((x) => (w & x.b) !== 0);
-  if (blues.length === 0 || reds.length === 0) return 0;
+  const K = loo ? loo.skips.length : 0;
+  if (blues.length === 0 || reds.length === 0) {
+    if (loo) loo.out.fill(0, 0, K);
+    return 0;
+  }
   const late = pre.late;
   const nl = late.length;
+  // 跨層只算一次（`actCollect`）：拿掉第 k 個動作（座位 id 在紀錄 v 的那一票、和他當隊長的那一次提議）時的混合，和整個混合同一趟算。
+  // alt[k] = Σ_{m,d} exp(lr − 那個動作在 (m, d) 的項)；不是那個座位當梅林候選時那一項是 0（第 1、2 局切區的提議也一樣扣）。
+  const alt = loo ? loo.alt : null;
+  const looIx = loo ? loo.ix : null;
+  if (loo) {
+    alt!.fill(0, 0, K);
+    for (let k = 0; k < K; k++) looIx![k] = late.findIndex((x) => x.v === loo.skips[k].v);
+  }
   if (mixScratch.length < 4 * nl) { mixScratch = new Float64Array(4 * nl); mixFlags = new Uint8Array(nl); }
   const terms = mixScratch;
   const flags = mixFlags;
@@ -2029,8 +2044,7 @@ function merlinMixtureLog(pre: MixPre, w: number, skip?: { v: PlayerObservation[
       const on = (teamMask & m.b) !== 0;
       const vote = x.votes[m.id];
       let f = 0;
-      const skipped = skip !== undefined && x.v === skip.v && m.id === skip.id;
-      if (x.voted && vote !== undefined && !skipped) {
+      if (x.voted && vote !== undefined) {
         const at = (on ? 8 : 0) | (hasRed ? 4 : 0) | (vote ? 2 : 0);
         if (Number.isNaN(vt[at])) {
           const pg = voteProb('good', on, hasRed, v.round, true);
@@ -2050,7 +2064,7 @@ function merlinMixtureLog(pre: MixPre, w: number, skip?: { v: PlayerObservation[
         terms[4 * i + 1] = vt[at | 1];
         f |= 1;
       }
-      if (mode >= 2 && v.leader === m.id && on && !skipped) {
+      if (mode >= 2 && v.leader === m.id && on) {
         // Generic blue proposal vs the strict Merlin pick from the seen-clean pool (the blues + Mordred d).
         const k = sizeOf(w & teamMask & ~m.b);
         const n = choose(redsAvail, k) * choose(goodsAvail, v.team.length - 1 - k);
@@ -2071,15 +2085,19 @@ function merlinMixtureLog(pre: MixPre, w: number, skip?: { v: PlayerObservation[
     }
     for (const d of reds) {
       let lr = 0;
+      let earlyAt = -1;
+      let earlyLr = 0;
       // Zone-cutting Merlin's R1–R2 non-forced proposals vs the generic blue proposal.
       for (const e of pre.early) {
         const v = e.v;
-        if (v.leader !== m.id || (e.teamMask & m.b) === 0 || (skip !== undefined && e.v === skip.v && m.id === skip.id)) continue;
+        if (v.leader !== m.id || (e.teamMask & m.b) === 0) continue;
         const k = sizeOf(w & e.teamMask & ~m.b);
         const n = choose(redsAvail, k) * choose(goodsAvail, v.team.length - 1 - k);
         if (n <= 0) continue;
         const generic = proposalProb('good', v.round, k) / n;
-        lr += zoneLog(ids, m.id, v.team, new Set(reds.filter((r) => r.id !== d.id).map((r) => r.id)), e.prior) - Math.log(generic);
+        const zt = zoneLog(ids, m.id, v.team, new Set(reds.filter((r) => r.id !== d.id).map((r) => r.id)), e.prior) - Math.log(generic);
+        lr += zt;
+        if (K > 0) for (let k = 0; k < K; k++) if (loo!.skips[k].v === v && loo!.skips[k].id === m.id) { earlyAt = k; earlyLr += zt; }
       }
       for (let i = 0; i < nl; i++) {
         const f = flags[i];
@@ -2088,10 +2106,31 @@ function merlinMixtureLog(pre: MixPre, w: number, skip?: { v: PlayerObservation[
         if ((f & 1) !== 0) lr += terms[4 * i + s];
         if ((f & 2) !== 0) lr += terms[4 * i + 2 + s];
       }
-      sum += Math.exp(lr);
+      const ex = Math.exp(lr);
+      sum += ex;
+      for (let k = 0; k < K; k++) {
+        const i = looIx![k];
+        let dl = k === earlyAt ? earlyLr : 0;
+        if (i < 0 || loo!.skips[k].id !== m.id || flags[i] === 0) { alt![k] += dl === 0 ? ex : Math.exp(lr - dl); continue; }
+        const f = flags[i];
+        const s = (w & late[i].teamMask & ~d.b) !== 0 ? 1 : 0;
+        if ((f & 1) !== 0) dl += terms[4 * i + s];
+        if ((f & 2) !== 0) dl += terms[4 * i + 2 + s];
+        alt![k] += Math.exp(lr - dl);
+      }
     }
   }
-  return Math.log(sum / (blues.length * reds.length));
+  const nn = blues.length * reds.length;
+  for (let k = 0; k < K; k++) loo!.out[k] = Math.log(alt![k] / nn);
+  return Math.log(sum / nn);
+}
+
+/** 梅林混合「拿掉一個動作」的暫存（`merlinMixtureLog` 的 `loo`）。 */
+interface MixLoo {
+  skips: readonly { v: PlayerObservation['voteHistory'][number]; id: string }[];
+  out: Float64Array;
+  alt: Float64Array;
+  ix: Int32Array;
 }
 
 /**
