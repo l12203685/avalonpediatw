@@ -317,7 +317,14 @@ export function startPearlAfterListen(): void {
   void startPearlDiscord();
   const life = runtime?.life;
   if (life) {
-    void life.probeCalendar();
+    // 開機時網路可能還沒穩：連不上（沒有 HTTP 狀態）就每分鐘重試，最多 5 次。
+    void (async () => {
+      for (let i = 0; i < 5; i++) {
+        const r = await life.probeCalendar();
+        if (r === 'ok' || r === 'skipped' || !/ -( |$)/.test(r)) return;
+        await new Promise((res) => setTimeout(res, 60_000).unref());
+      }
+    })();
     setInterval(() => void life.tick(), 60_000).unref();
   }
 }

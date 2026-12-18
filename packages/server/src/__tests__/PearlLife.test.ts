@@ -285,3 +285,17 @@ describe('PearlLife calendar probe', () => {
     expect(await life.probeCalendar()).toBe('skipped');
   });
 });
+
+describe('GoogleCalendarClient network errors', () => {
+  it('keeps the network error code', async () => {
+    const { GoogleCalendarClient } = await import('../bots/pearl/calendar');
+    const { generateKeyPairSync } = await import('node:crypto');
+    const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 1024 });
+    const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+    const fetchImpl = (async () => {
+      throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } });
+    }) as unknown as typeof fetch;
+    const c = new GoogleCalendarClient({ calendarId: 'x', credentials: { client_email: 'a@b', private_key: pem } as never, fetchImpl });
+    await expect(c.listEvents('a', 'b')).rejects.toMatchObject({ step: 'token', status: null, reason: 'ENOTFOUND' });
+  });
+});

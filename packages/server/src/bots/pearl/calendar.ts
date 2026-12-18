@@ -12,6 +12,13 @@ import { base64url, GOOGLE_TOKEN_URL, type ServiceAccountCredentials } from '../
 export const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
 export const CALENDAR_API_BASE = 'https://www.googleapis.com/calendar/v3';
 
+/** 網路層錯誤的代碼（例如 ENOTFOUND、ECONNRESET、UND_ERR_CONNECT_TIMEOUT），不含任何內容。 */
+function netCode(err: unknown): string {
+  const e = err as { code?: unknown; cause?: { code?: unknown; name?: unknown }; name?: unknown } | null;
+  const code = e?.cause?.code ?? e?.code ?? e?.cause?.name ?? e?.name;
+  return typeof code === 'string' ? code.replace(/[^A-Za-z0-9_]/g, '').slice(0, 40) : '';
+}
+
 export class CalendarError extends Error {
   constructor(
     readonly step: string,
@@ -90,8 +97,8 @@ export class GoogleCalendarClient implements PearlCalendarApi {
     let assertion: string;
     try {
       assertion = buildJwt(this.opts.credentials, Math.floor(this.now() / 1000));
-    } catch {
-      throw new CalendarError('sign', null);
+    } catch (err) {
+      throw new CalendarError('sign', null, netCode(err));
     }
     let resp: Response;
     try {
@@ -100,8 +107,8 @@ export class GoogleCalendarClient implements PearlCalendarApi {
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }).toString(),
       });
-    } catch {
-      throw new CalendarError('token', null);
+    } catch (err) {
+      throw new CalendarError('token', null, netCode(err));
     }
     if (!resp.ok) throw new CalendarError('token', resp.status);
     const json = (await resp.json().catch(() => ({}))) as { access_token?: string; expires_in?: number };
@@ -122,8 +129,8 @@ export class GoogleCalendarClient implements PearlCalendarApi {
         },
         body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
       });
-    } catch {
-      throw new CalendarError(step, null);
+    } catch (err) {
+      throw new CalendarError(step, null, netCode(err));
     }
     if (!resp.ok) {
       const body = (await resp.json().catch(() => ({}))) as { error?: { errors?: Array<{ reason?: unknown }>; status?: unknown } };
