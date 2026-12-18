@@ -645,14 +645,19 @@ describe('跨層只算一次：抄成功隊的提議（copyDiscount55）每一�
       a.forEach((x, i) => { if (Number.isFinite(x)) expect(b[i]).toBeCloseTo(x, 6); });
     }
   });
-  it('不可能的世界（權重 0）不算進份量：那裡的 −∞ 不會把這個動作撐到 ±30、跨層只算一次照樣縮得到', () => {
+  it('不可能的世界（權重 0）不算進份量：原本那一份是負的對數、死掉的世界 X 藍或 X 紅都一樣，跨層照樣縮得到（Gemini 審查第 6、7 輪）', () => {
     expect(baseActLive([0.4, -0.2, -Infinity, NaN, 50], [0.3, 0.3, 0, 0.2, 0.2])).toEqual([0.4, -0.2, 0, 0, 30]);
-    // 接到 loyalFlowLogs：X 藍、X 紅、第三個世界（X、Y 都紅）權重 0、原本那一份是 −∞。原本那一份（X 紅那邊重 1）已經比這一層的 pushedFail 重
-    // → 這一層不再加。修正前那個世界夾到 −30，原本那一份的份量變 31，跨層就不縮，這一層照樣加滿。
+    // X 藍、X 紅、第三個世界權重 0（X 藍：只有 Y 紅；X 紅：X、Y 都紅）。原本那一份 −3／−2（X 紅那邊重 1，已經比這一層的 pushedFail 重）→ 這一層不再加。
+    // 第 6 輪只把死掉的世界當 0：0 在 −3／−2 的範圍外，份量變 3，跨層就不縮。
     const item: LoyalFlowItem = { term: 'pushedFail', a: 'X', mode: 'red', w: 1, why: '2-1 X 衝失敗的隊', act: '2-1:X' };
-    const b = baseActLive([0, 1, -Infinity], [0.5, 0.5, 0]);
-    const lp = loyalFlowLogs([item], [0, 1, 3], (id) => (id === 'X' ? 1 : id === 'Y' ? 2 : 0), LOYAL_FLOW_VIEW_ONCE, { dedupe: true, baseOf: () => b }) ?? [0, 0, 0];
-    expect(lp[1] - lp[0]).toBeCloseTo(0, 9);
+    const wts = [0.5, 0.5, 0];
+    for (const dead of [2, 3]) {
+      for (const v of [-Infinity, -3]) {
+        const b = baseActLive([-3, -2, v], wts);
+        const lp = loyalFlowLogs([item], [0, 1, dead], (id) => (id === 'X' ? 1 : id === 'Y' ? 2 : 0), LOYAL_FLOW_VIEW_ONCE, { dedupe: true, baseOf: () => b, wts }) ?? [0, 0, 0];
+        expect({ dead, v, d: Number((lp[1] - lp[0]).toFixed(9)) }).toEqual({ dead, v, d: 0 });
+      }
+    }
   });
   it('不可能的世界不記 NaN', () => {
     for (const mk of [S2, S3, Q1, obs]) {

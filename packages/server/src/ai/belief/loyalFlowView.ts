@@ -101,7 +101,7 @@ export const LOYAL_FLOW_READS_1215 = 16;
  * `hostile` 和 `whiteRegion` 是同一張外白的兩種讀法。強度照 `LOYAL_FLOW_VIEW_ONCE`（`loyalFlowStrengthsOf`）。
  * 跨層（2026-12-18 第二審查）：原本的後驗也讀同一張外白、同一次提議（投票表、提議表、隊長視角、梅林混合），它真的乘進去的那一份也算同一個動作的一種讀法——
  * 這一層的讀法先縮成一份，再和原本那份照形狀加起來、縮到比較強的那一份，這一層只補差（`BayesBelief.baseActLogs`）。
- * 例：Spot 3 的 1-4 4 家派 378 外灑——rat、recip、copy、leaderOff、quick、contraPick 原本（位元 32 關）加起來約 2.2 nats，這一層現在 0.9（跨層扣之前）。
+ * 例：Spot 3 的 1-4 4 家派 378 外灑——rat、recip、copy、leaderOff、quick、contraPick 原本（位元 32 關）加起來兩個多 nats，這一層現在不到 1（跨層扣之前；`LOYAL_VIEW.md` §16 的表）。
  * 〈思考原理〉§一致性：同一個選擇不會因為被兩條規則讀到就變成兩倍的證據。
  */
 export const LOYAL_FLOW_ACT_DEDUPE = 32;
@@ -739,9 +739,9 @@ export function loyalFlowLogs(
   worlds: readonly number[],
   bitOf: (id: string) => number,
   strengths: LoyalFlowStrengths = LOYAL_FLOW_VIEW,
-  opts: { dedupe?: boolean; baseOf?: (act: string) => readonly number[] | null } = {},
+  opts: { dedupe?: boolean; baseOf?: (act: string) => readonly number[] | null; wts?: readonly number[] } = {},
 ): number[] | null {
-  if (opts.dedupe) return loyalFlowLogsDedupe(items, worlds, bitOf, strengths, opts.baseOf);
+  if (opts.dedupe) return loyalFlowLogsDedupe(items, worlds, bitOf, strengths, opts.baseOf, opts.wts);
   const live = items
     .map((x) => ({
       k: strengths[x.term] * x.w, a: bitOf(x.a), b: x.b !== undefined ? bitOf(x.b) : 0, mode: x.mode, off: (x.offIfRed ?? []).reduce((m, id) => m | bitOf(id), 0),
@@ -820,6 +820,7 @@ function loyalFlowLogsDedupe(
   bitOf: (id: string) => number,
   strengths: LoyalFlowStrengths,
   baseOf?: (act: string) => readonly number[] | null,
+  wts?: readonly number[],
 ): number[] | null {
   const groups = new Map<string, Map<string, LoyalFlowItem[]>>();
   items.forEach((x, i) => {
@@ -834,10 +835,12 @@ function loyalFlowLogsDedupe(
   });
   if (groups.size === 0) return null;
   const out = worlds.map(() => 0);
+  // 份量只看還可能的世界（`wts` > 0）：權重 0 的世界（被別的紀錄排除）在哪個值都不影響後驗，算進來會把份量撐大或縮小（Gemini 審查第 7 輪）。
+  const live = worlds.map((_, i) => !wts || wts[i] > 0);
   const spanOf = (v: readonly number[]): number => {
     let hi = -Infinity;
     let lo = Infinity;
-    for (const x of v) { if (x > hi) hi = x; if (x < lo) lo = x; }
+    v.forEach((x, i) => { if (!live[i]) return; if (x > hi) hi = x; if (x < lo) lo = x; });
     return Number.isFinite(hi) && Number.isFinite(lo) ? hi - lo : 0;
   };
   for (const [act, g] of groups) {
@@ -861,9 +864,9 @@ function loyalFlowLogsDedupe(
       const cap2 = Math.max(spanOf(b), spanOf(mine));
       const s2 = spanOf(tot);
       const f2 = s2 > cap2 && s2 > 0 ? cap2 / s2 : 1;
-      for (let i = 0; i < worlds.length; i++) out[i] += tot[i] * f2 - b[i];
+      for (let i = 0; i < worlds.length; i++) if (live[i]) out[i] += tot[i] * f2 - b[i];
     } else {
-      for (let i = 0; i < worlds.length; i++) out[i] += mine[i];
+      for (let i = 0; i < worlds.length; i++) if (live[i]) out[i] += mine[i];
     }
   }
   return out.some((x) => x !== 0) ? out : null;

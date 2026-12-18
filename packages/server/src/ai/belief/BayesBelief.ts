@@ -1077,8 +1077,8 @@ export function baseActSpans(obs: PlayerObservation, opts: Readonly<BayesOptions
 }
 
 /**
- * 一個動作在每個世界那一份，給跨層只算一次用：權重已經是 0 的世界（不可能的世界）當 0——那裡的 log 0 夾到 ±30 會把這個動作的份量撐大，
- * 跨層就縮不到（Gemini 審查第 6 輪）；NaN（−∞ − −∞）當 0；其他夾到 ±`BASE_ACT_CLAMP`。
+ * 一個動作在每個世界那一份，給跨層只算一次用：權重已經是 0 的世界（不可能的世界）當 0（`loyalFlowLogs` 算份量時本來就跳過那些世界，
+ * Gemini 審查第 7 輪）；NaN（−∞ − −∞）當 0；其他夾到 ±`BASE_ACT_CLAMP`。
  */
 export function baseActLive(values: readonly number[], wts: readonly number[]): number[] {
   return values.map((x, j) => (!(wts[j] > 0) || Number.isNaN(x) ? 0 : Math.max(-BASE_ACT_CLAMP, Math.min(BASE_ACT_CLAMP, x))));
@@ -1135,7 +1135,7 @@ export function loyalFlowReweight(
   const gated = items.filter((x) => (x.offIfRed ?? []).length > 0);
   let wts: readonly number[] = base.wts;
   // 位元 32（`LOYAL_FLOW_ACT_DEDUPE`）：同一個動作在每個世界只取最強的讀法（不重複算）。只在部分世界讀的項照舊一項一項重新分配。
-  const lp = loyalFlowLogs(plain, base.worlds, base.bitOf, st, { dedupe: opts.dedupe === true, baseOf: opts.baseOf });
+  const lp = loyalFlowLogs(plain, base.worlds, base.bitOf, st, { dedupe: opts.dedupe === true, baseOf: opts.baseOf, wts: base.wts });
   if (lp) {
     const mx = Math.max(...lp);
     const raw = wts.map((x, i) => x * Math.exp(lp[i] - mx));
@@ -1184,7 +1184,7 @@ function lakePickTerms(obs: PlayerObservation, me: string, bit: (id: string) => 
   return out;
 }
 
-/** 這個決定讀派票紀錄的次方（投票 `temperV`、提議 `temperP`；`posteriorWith` 和跨層只算一次 `baseActLogs` 共用）。 */
+/** 這個決定讀派票紀錄的次方（投票 `temperV`、提議 `temperP`；`posteriorWith` 用，跨層只算一次的那一份也照它換算）。 */
 function recordTempers(obs: PlayerObservation, opts: Readonly<BayesOptions>): { temperV: number; temperP: number } {
   const lead = obs.gamePhase === 'team_select' && (opts.leadVoteTemper !== undefined || opts.leadProposalTemper !== undefined);
   const pT = lead ? opts.leadProposalTemper : opts.proposalTemper;
@@ -2122,12 +2122,17 @@ function merlinMixtureLog(pre: MixPre, w: number, loo?: MixLoo): number {
       for (let k = 0; k < K; k++) {
         const i = looIx![k];
         let dl = loo!.early[k];
-        if (i < 0 || loo!.skips[k].id !== m.id || flags[i] === 0) { alt![k] += dl === 0 ? ex : Math.exp(lr - dl); continue; }
+        if (i < 0 || loo!.skips[k].id !== m.id || flags[i] === 0) {
+          const e = dl === 0 ? ex : Math.exp(lr - dl);
+          if (!Number.isNaN(e)) alt![k] += e;
+          continue;
+        }
         const f = flags[i];
         const s = (w & late[i].teamMask & ~d.b) !== 0 ? 1 : 0;
         if ((f & 1) !== 0) dl += terms[4 * i + s];
         if ((f & 2) !== 0) dl += terms[4 * i + 2 + s];
-        alt![k] += Math.exp(lr - dl);
+        const e = Math.exp(lr - dl);
+        if (!Number.isNaN(e)) alt![k] += e;
       }
     }
   }

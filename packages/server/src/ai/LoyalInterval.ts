@@ -250,7 +250,8 @@ export function loyalIntervalVoteRead(tuning: Readonly<Partial<AgentTuning>>, ob
   const breachOf = (t: readonly string[]): boolean => t.some((id) => bar.has(id)) || ironTeamBreach(obs, [...t], iron).length > 0;
   const okTeams = teams.filter((t) => !breachOf(t));
   const safeTeams = okTeams.filter((t) => view.safe(t));
-  const best = Math.max(0, ...(safeTeams.length > 0 ? safeTeams : teams).map((t) => view.cleanIn(t)[j]));
+  // 沒有守得住的隊時，比較的對象也不算確定的紅、違反鐵邏輯的隊（Gemini 審查第 7 輪）。
+  const best = Math.max(0, ...(safeTeams.length > 0 ? safeTeams : okTeams.length > 0 ? okTeams : teams).map((t) => view.cleanIn(t)[j]));
   const clean = view.cleanIn(team)[j];
   // 提的隊帶到確定的紅、或違反鐵邏輯：不是「守住不變量」的隊（#619 第 4 點）。
   const breach = breachOf(team);
