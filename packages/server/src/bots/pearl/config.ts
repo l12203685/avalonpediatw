@@ -21,6 +21,8 @@
  *   PEARL_DISCORD_GUILD_ID           Discord 伺服器，預設貓腳印；伺服器裡每個公開頻道的訊息都推到 LINE
  *   PEARL_LINE_WEBHOOK_URL           webhook 完整網址；預設 PUBLIC_BASE_URL / RENDER_EXTERNAL_URL + /webhook/line/pearl
  *   PEARL_LINE_WEBHOOK_AUTOSET       預設開；false 只回報不改 LINE 的設定
+ *   PEARL_CALENDAR_ID                生活整合讀寫的 Google 日曆，預設「可可 & 狒狒」共用日曆；off 關掉日曆
+ *   PEARL_LIFE                       生活整合（待辦、摘要、餐廳清單、指令），預設開；false 關掉
  */
 import { resolvePublicBaseUrl } from '../line/webhookEndpoint';
 
@@ -30,6 +32,9 @@ export const PEARL_WEBHOOK_PATH = '/webhook/line/pearl';
 export const PEARL_DEFAULT_DISCORD_CHANNEL_ID = '1150634815037640734';
 /** 貓腳印 Discord 伺服器。不是機密。 */
 export const PEARL_DEFAULT_DISCORD_GUILD_ID = '1149580307406798928';
+
+/** 「可可 & 狒狒」共用日曆（要分享給服務帳號、權限「變更活動」）。不是機密。 */
+export const PEARL_DEFAULT_CALENDAR_ID = 'envcdvir2pva8386kq0h1sva9k@group.calendar.google.com';
 
 export const PEARL_REQUIRED_ENV = [
   'PEARL_LINE_CHANNEL_ACCESS_TOKEN',
@@ -54,6 +59,9 @@ export interface PearlConfig {
   discordGuildId: string;
   webhookUrl: string | null;
   autoset: boolean;
+  /** 空字串 = 不接日曆。 */
+  calendarId: string;
+  life: boolean;
 }
 
 function v(env: EnvLike, name: string): string {
@@ -90,5 +98,11 @@ export function readPearlConfig(env: EnvLike = process.env): PearlConfig {
     discordGuildId: v(env, 'PEARL_DISCORD_GUILD_ID') || PEARL_DEFAULT_DISCORD_GUILD_ID,
     webhookUrl: resolvePearlWebhookUrl(env),
     autoset: !['false', '0', 'off', 'no'].includes(autosetRaw),
+    calendarId: (() => {
+      const c = v(env, 'PEARL_CALENDAR_ID');
+      if (['false', '0', 'off', 'no'].includes(c.toLowerCase())) return '';
+      return c || PEARL_DEFAULT_CALENDAR_ID;
+    })(),
+    life: !['false', '0', 'off', 'no'].includes(v(env, 'PEARL_LIFE').toLowerCase()),
   };
 }

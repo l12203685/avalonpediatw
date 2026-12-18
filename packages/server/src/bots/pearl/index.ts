@@ -4,7 +4,9 @@
  */
 import type { Express, Request, Response } from 'express';
 import { Client, GatewayIntentBits, PermissionFlagsBits, type Message } from 'discord.js';
-import { createSheetsClient, type GoogleSheetsClient, type SheetsClientReason } from '../digest/sheets';
+import { createSheetsClient, parseServiceAccountJson, type GoogleSheetsClient, type SheetsClientReason } from '../digest/sheets';
+import { GoogleCalendarClient } from './calendar';
+import { PearlLife, type PearlLifeStats } from './life';
 import {
   reconcileLineWebhookEndpoint,
   recheckIntervalMs,
@@ -15,7 +17,7 @@ import {
 import { PEARL_WEBHOOK_PATH, readPearlConfig, type PearlConfig } from './config';
 import { PearlSheetLog, type PearlLogStats } from './sheetLog';
 import { runDiscordHistoryImport, type HistoryResult } from './history';
-import { PearlSync, type DiscordIncoming, type PearlStats } from './sync';
+import { DISCORD_MAX, PearlSync, splitText, type DiscordIncoming, type PearlStats } from './sync';
 
 export { PEARL_WEBHOOK_PATH, readPearlConfig } from './config';
 
@@ -32,6 +34,8 @@ export interface PearlStatus {
   webhook: LineWebhookState | null;
   stats: PearlStats | null;
   log: PearlLogStats | null;
+  /** 生活整合（待辦、日曆、摘要、餐廳）；null = 沒開。 */
+  life: (PearlLifeStats & { calendar: boolean }) | null;
   /** Discord 舊訊息匯入：null = 還沒跑（或沒設 Discord bot）。 */
   history: HistoryResult | { status: 'running'; rowsWritten: 0; pages: 0; channels: 0; error: null } | null;
 }
@@ -42,6 +46,7 @@ interface PearlRuntime {
   log: PearlSheetLog | null;
   sheet: SheetsClientReason | null;
   sheetClient: GoogleSheetsClient | null;
+  life: PearlLife | null;
   history: PearlStatus['history'];
   webhook: LineWebhookState | null;
   discord: Client | null;
@@ -69,7 +74,7 @@ export function initializePearl(
   opts: { fetchImpl?: typeof fetch } = {},
 ): PearlSync | null {
   const cfg = readPearlConfig(env);
-  runtime = { cfg, sync: null, log: null, sheet: null, sheetClient: null, history: null, webhook: null, discord: null, discordError: null };
+  runtime = { cfg, sync: null, log: null, sheet: null, sheetClient: null, life: null, history: null, webhook: null, discord: null, discordError: null };
   if (!cfg.enabled) {
     if (cfg.missing.length < 4) console.log(`[pearl] off — missing ${cfg.missing.join(', ')}`);
     return null;
@@ -84,6 +89,30 @@ export function initializePearl(
     runtime.sheetClient = client;
     runtime.log = new PearlSheetLog(client);
     runtime.sync = new PearlSync(cfg, runtime.log, { fetchImpl: opts.fetchImpl });
+    if (cfg.life) {
+      const creds = parseServiceAccountJson(env.GOOGLE_SERVICE_ACCOUNT_JSON);
+      const calendar =
+        cfg.calendarId && creds ? new GoogleCalendarClient({ calendarId: cfg.calendarId, credentials: creds, fetchImpl: opts.fetchImpl }) : null;
+      const rt = runtime;
+      const sync = runtime.sync;
+      runtime.life = new PearlLife({
+        sheets: client,
+        calendar,
+        fetchImpl: opts.fetchImpl,
+        broadcast: async (text) => {
+          await sync.pushText(text);
+          const d = rt.discord;
+          if (d?.isReady()) {
+            const ch = await d.channels.fetch(cfg.discordChannelId).catch(() => null);
+            if (ch && ch.isTextBased() && 'send' in ch) {
+              for (const part of splitText(text, DISCORD_MAX)) await ch.send({ content: part, allowedMentions: { parse: [] } });
+            }
+          }
+        },
+      });
+      const life = runtime.life;
+      sync.setLineTextHook(async (m) => (await life.handleMessage({ platform: 'LINE', ...m })).text);
+    }
     console.log(
       `[pearl] on — LINE → sheet${cfg.discordWebhookUrl || cfg.discordBotToken ? ' + Discord' : ''}` +
         `${cfg.discordBotToken ? ', Discord → LINE' : ''}`,
@@ -153,7 +182,20 @@ export async function startPearlDiscord(): Promise<void> {
   client.on('messageCreate', (m) => {
     if (m.author.bot || m.webhookId) return;
     if (m.channelId !== rt.cfg.discordChannelId && m.guildId !== rt.cfg.discordGuildId) return;
-    void sync.handleDiscordMessage(toIncoming(m)).catch(() => undefined);
+    const incoming = toIncoming(m);
+    void sync.handleDiscordMessage(incoming).catch(() => undefined);
+    const life = rt.life;
+    if (life && sync.acceptsDiscord(incoming) && incoming.content) {
+      void life
+        .handleMessage({ platform: 'DC', text: incoming.content, speaker: incoming.authorName, messageId: incoming.id, at: incoming.createdAt })
+        .then(async (r) => {
+          if (r.react) await m.react(r.react).catch(() => undefined);
+          if (r.text) {
+            for (const part of splitText(r.text, DISCORD_MAX)) await m.reply({ content: part, allowedMentions: { parse: [] } });
+          }
+        })
+        .catch(() => undefined);
+    }
   });
   client.on('error', (err) => {
     rt.discordError = err.name;
@@ -231,6 +273,8 @@ export function startPearlAfterListen(): void {
     if (ms > 0) setInterval(() => void syncPearlWebhook({ test: false }), ms).unref();
   });
   void startPearlDiscord();
+  const life = runtime?.life;
+  if (life) setInterval(() => void life.tick(), 60_000).unref();
 }
 
 /** 關機前把還沒寫進試算表的列寫掉。 */
@@ -256,6 +300,7 @@ export function pearlStatus(): PearlStatus {
       webhook: null,
       stats: null,
       log: null,
+      life: null,
       history: null,
     };
   }
@@ -273,6 +318,7 @@ export function pearlStatus(): PearlStatus {
     webhook: rt.webhook ? { ...rt.webhook } : null,
     stats: rt.sync?.snapshot() ?? null,
     log: rt.log?.snapshot() ?? null,
+    life: rt.life ? { ...rt.life.snapshot(), calendar: !!rt.cfg.calendarId } : null,
     history: rt.history ? { ...rt.history } : null,
   };
 }
