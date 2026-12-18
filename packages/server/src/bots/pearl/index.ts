@@ -15,6 +15,7 @@ import {
 import { PEARL_WEBHOOK_PATH, readPearlConfig, type PearlConfig } from './config';
 import { PearlSheetLog, type PearlLogStats } from './sheetLog';
 import { runDiscordHistoryImport, type HistoryResult } from './history';
+import { runAttachmentManifest, type AttachResult } from './attachments';
 import { PearlSync, type DiscordIncoming, type PearlStats } from './sync';
 
 export { PEARL_WEBHOOK_PATH, readPearlConfig } from './config';
@@ -34,6 +35,8 @@ export interface PearlStatus {
   log: PearlLogStats | null;
   /** Discord 舊訊息匯入：null = 還沒跑（或沒設 Discord bot）。 */
   history: HistoryResult | { status: 'running'; rowsWritten: 0; pages: 0; channels: 0; error: null } | null;
+  /** Discord 附件清單（每 12 小時重掃、更新下載網址）：null = 還沒跑。只有數字。 */
+  attachments: (AttachResult & { lastRunAt: string | null }) | { status: 'running' } | null;
 }
 
 interface PearlRuntime {
@@ -43,6 +46,7 @@ interface PearlRuntime {
   sheet: SheetsClientReason | null;
   sheetClient: GoogleSheetsClient | null;
   history: PearlStatus['history'];
+  attachments: PearlStatus['attachments'];
   webhook: LineWebhookState | null;
   discord: Client | null;
   discordError: string | null;
@@ -53,6 +57,11 @@ let runtime: PearlRuntime | null = null;
 /** 舊訊息匯入失敗後隔多久再跑、最多跑幾次（一次開機內）。 */
 const PEARL_HISTORY_RETRY_MS = 5 * 60_000;
 const PEARL_HISTORY_MAX_ATTEMPTS = 12;
+/** 附件清單多久重掃一次（Discord 下載網址約 24 小時失效）。 */
+const PEARL_ATTACH_INTERVAL_MS = 12 * 60 * 60_000;
+/** 失敗後隔多久再試一次。 */
+const PEARL_ATTACH_RETRY_MS = 15 * 60_000;
+let attachTimer: ReturnType<typeof setTimeout> | null = null;
 
 const pearlLogger: NonNullable<EnsureOptions['logger']> = {
   info: (m) => console.log(`[pearl webhook] ${m}`),
@@ -69,7 +78,7 @@ export function initializePearl(
   opts: { fetchImpl?: typeof fetch } = {},
 ): PearlSync | null {
   const cfg = readPearlConfig(env);
-  runtime = { cfg, sync: null, log: null, sheet: null, sheetClient: null, history: null, webhook: null, discord: null, discordError: null };
+  runtime = { cfg, sync: null, log: null, sheet: null, sheetClient: null, history: null, attachments: null, webhook: null, discord: null, discordError: null };
   if (!cfg.enabled) {
     if (cfg.missing.length < 4) console.log(`[pearl] off — missing ${cfg.missing.join(', ')}`);
     return null;
@@ -172,7 +181,7 @@ export async function startPearlDiscord(): Promise<void> {
     await client.login(rt.cfg.discordBotToken);
     rt.discordError = null;
     console.log('[pearl] Discord bot connected');
-    void startPearlHistoryImport();
+    void startPearlHistoryImport().finally(() => void startPearlAttachmentManifest());
   } catch (err) {
     rt.discordError = err instanceof Error ? err.name : 'login-failed';
     console.error(`[pearl] Discord login failed (${rt.discordError})`);
@@ -200,6 +209,28 @@ export async function startPearlHistoryImport(opts: { fetchImpl?: typeof fetch; 
     if (r.status !== 'failed' || permanent || attempt >= PEARL_HISTORY_MAX_ATTEMPTS) return;
     await sleep(PEARL_HISTORY_RETRY_MS);
   }
+}
+
+/** 附件清單掃一次，再排下一次（成功 12 小時後、失敗 15 分鐘後）。一次只跑一個。不丟錯。 */
+export async function startPearlAttachmentManifest(opts: { fetchImpl?: typeof fetch; sleep?: (ms: number) => Promise<void>; schedule?: boolean } = {}): Promise<void> {
+  const rt = runtime;
+  if (!rt?.sheetClient || !rt.cfg.discordBotToken || rt.attachments?.status === 'running') return;
+  rt.attachments = { status: 'running' };
+  const r = await runAttachmentManifest({
+    sheets: rt.sheetClient,
+    botToken: rt.cfg.discordBotToken,
+    guildId: rt.cfg.discordGuildId,
+    mainChannelId: rt.cfg.discordChannelId,
+    fetchImpl: opts.fetchImpl,
+    sleep: opts.sleep,
+  });
+  rt.attachments = { ...r, lastRunAt: new Date().toISOString() };
+  if (opts.schedule === false) return;
+  const permanent = r.error === 'discord 401';
+  if (permanent) return;
+  if (attachTimer) clearTimeout(attachTimer);
+  attachTimer = setTimeout(() => void startPearlAttachmentManifest(), r.status === 'done' ? PEARL_ATTACH_INTERVAL_MS : PEARL_ATTACH_RETRY_MS);
+  attachTimer.unref?.();
 }
 
 /** 對齊 LINE 上珍珠頻道登記的 webhook 網址（自己的狀態，不動阿瓦隆的）。不丟錯。 */
@@ -257,6 +288,7 @@ export function pearlStatus(): PearlStatus {
       stats: null,
       log: null,
       history: null,
+      attachments: null,
     };
   }
   return {
@@ -274,9 +306,12 @@ export function pearlStatus(): PearlStatus {
     stats: rt.sync?.snapshot() ?? null,
     log: rt.log?.snapshot() ?? null,
     history: rt.history ? { ...rt.history } : null,
+    attachments: rt.attachments ? { ...rt.attachments } : null,
   };
 }
 
 export function __resetPearlForTests(): void {
   runtime = null;
+  if (attachTimer) clearTimeout(attachTimer);
+  attachTimer = null;
 }
