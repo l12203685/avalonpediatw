@@ -48,6 +48,7 @@ export interface PearlStats {
 interface LineEvent {
   type?: string;
   webhookEventId?: string;
+  replyToken?: string;
   timestamp?: number;
   source?: { type?: string; groupId?: string; userId?: string };
   message?: {
@@ -159,6 +160,9 @@ export interface DiscordIncoming {
 }
 
 /** 珍珠 Discord bot 發文（只有 PEARL_DISCORD_BOT_TOKEN 有設、沒設 webhook 時用）。 */
+/** 群組文字訊息的掛勾（生活整合：指令、地圖連結）。回傳要回覆的文字；null = 不回。 */
+export type PearlLineTextHook = (msg: { text: string; speaker: string; messageId: string; at: number }) => Promise<string | null>;
+
 export interface PearlDiscordSender {
   isReady(): boolean;
   send(channelId: string, content: string): Promise<void>;
@@ -170,6 +174,7 @@ export class PearlSync {
   private readonly profiles = new Map<string, { name: string; picture: string; at: number }>();
   private readonly seen = new Set<string>();
   private discordSender: PearlDiscordSender | null = null;
+  private lineTextHook: PearlLineTextHook | null = null;
   /** LINE → Discord 一則一則照順序送。 */
   private discordChain: Promise<void> = Promise.resolve();
   private readonly stats: PearlStats = {
@@ -194,6 +199,10 @@ export class PearlSync {
 
   setDiscordSender(sender: PearlDiscordSender | null): void {
     this.discordSender = sender;
+  }
+
+  setLineTextHook(hook: PearlLineTextHook | null): void {
+    this.lineTextHook = hook;
   }
 
   get lineToDiscordEnabled(): boolean {
@@ -313,6 +322,38 @@ export class PearlSync {
     };
     this.log.append(row);
     if (this.lineToDiscordEnabled) this.forwardToDiscord(row, m.type === 'image' ? m.id : undefined, picture);
+    if (m.type === 'text' && m.text && this.lineTextHook) {
+      const reply = await this.lineTextHook({ text: m.text, speaker, messageId: m.id ?? '', at }).catch(() => null);
+      if (reply) await this.replyLine(ev.replyToken, reply);
+    }
+  }
+
+  /** 用 reply token 回覆（不算推播額度）；token 沒了或失效就改用推播。 */
+  async replyLine(replyToken: string | undefined, text: string): Promise<boolean> {
+    const messages = splitText(text, LINE_TEXT_MAX).slice(0, 5).map((t) => ({ type: 'text', text: t }));
+    if (replyToken) {
+      try {
+        const r = await this.request(`${LINE_API}/v2/bot/message/reply`, {
+          method: 'POST',
+          headers: this.lineHeaders(true),
+          body: JSON.stringify({ replyToken, messages }),
+        });
+        if (r.ok) return true;
+        console.error(`[pearl] LINE reply failed (HTTP ${r.status})`);
+      } catch (err) {
+        console.error(`[pearl] LINE reply failed (${err instanceof Error ? err.name : typeof err})`);
+      }
+    }
+    return (await this.pushToLine(messages)) === 200;
+  }
+
+  /** 推一段文字到群組（摘要用；算推播額度）。 */
+  async pushText(text: string): Promise<boolean> {
+    const messages = splitText(text, LINE_TEXT_MAX).map((t) => ({ type: 'text', text: t }));
+    for (let i = 0; i < messages.length; i += 5) {
+      if ((await this.pushToLine(messages.slice(i, i + 5))) !== 200) return false;
+    }
+    return true;
   }
 
   // ─── LINE → Discord ────────────────────────────────────────────────────
