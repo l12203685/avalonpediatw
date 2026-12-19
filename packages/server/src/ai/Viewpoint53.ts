@@ -25,6 +25,8 @@ export interface ViewpointTerm53 {
   /** 實際的隊。 */
   actual: number;
   forced: boolean;
+  /** 這一次提議在 `obs.voteHistory` 的位置（跨層只算一次用）。 */
+  ix?: number;
   /** 第 77 回合：第 1、2 局非強制的提議 = 那一局的位元（第 1 局 1、第 2 局 2）；其他 0／沒有。 */
   early?: number;
 }
@@ -44,7 +46,7 @@ export function viewpointTerms53(obs: PlayerObservation, skipForced = false, bet
     for (const x of e) z += x;
     for (let k = 0; k < e.length; k++) e[k] /= z;
     const v = obs.voteHistory[i];
-    out.push({ lb: r.bitOf(r.leader), masks: r.masks, pl: e, actual: r.actualMask, forced: r.forced, early: v && !r.forced && v.attempt < 5 && v.round <= 2 ? v.round : 0 });
+    out.push({ lb: r.bitOf(r.leader), masks: r.masks, pl: e, actual: r.actualMask, forced: r.forced, early: v && !r.forced && v.attempt < 5 && v.round <= 2 ? v.round : 0, ix: i });
   }
   return out;
 }

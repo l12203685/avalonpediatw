@@ -50,3 +50,24 @@ console 紀錄和 `/api/bots/status` 的 `pearl` 區塊只有開關、數字和�
 
 - webhook 對齊用同一套邏輯（`reconcileLineWebhookEndpoint`），但狀態各自存；`line.webhook` 只代表阿瓦隆頻道，CI 的 `verify-line-webhook.yml` 不受影響。
 - 珍珠 Discord bot 是另一條連線，和阿瓦隆 bot 互不相干。
+
+## 一對一語音指令（2026-12-18，`voice.ts`）
+
+站長加珍珠 bot 為好友後，一對一傳 LINE 語音：
+
+1. 原始音檔（m4a，不轉檔）和逐字稿 `.txt` 存進 Drive「四季聲音樣本」，檔名 `yyyymmdd_HHMMSS`（台北時間）。
+2. `GEMINI_API_KEY` 有設就轉繁中逐字稿；開頭是指令詞（待辦、完成、待辦清單、今天、明天、吃什麼、說明）就當打字的指令跑，回覆結果；不是指令就回「已存：逐字稿」。
+3. 每則語音都在 Drive「四季收件匣」寫一份收件匣檔（`orchestration/inbox/README.md` 格式），由桌機分派給對應的 AI。
+
+只收試算表「語音設定」分頁 `owner_line_user_id` 那個人；別人的私訊、群組裡的語音都不處理（群組照舊只記一列 `[語音]`）。
+
+試算表分頁：
+
+| 分頁 | 內容 |
+|---|---|
+| `語音設定` | A 欄鍵、B 欄值：`owner_line_user_id`（U 開頭）、`webapp_url`（Apps Script 網頁應用程式 `/exec` 網址）。不放程式碼，因為 repo 是公開的。 |
+| `語音紀錄` | 自動建。每則一列，帶一次性 nonce，狀態「待存」→ Apps Script 存好改「已存」並填連結。 |
+
+存檔：服務帳號沒有 Drive 空間，伺服器把音檔、逐字稿和 nonce POST 給站長的 Apps Script 網頁應用程式（以站長身分執行）。
+它只收「語音紀錄」裡狀態「待存」、10 分鐘內、nonce 對得上的那一列，用過就改「已存」，所以網址外流也存不進東西。
+Apps Script 原始碼在私人 Drive，不在這個 repo。

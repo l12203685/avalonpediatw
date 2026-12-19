@@ -17,6 +17,7 @@ import { ForwardAgent } from './forward/ForwardAgent';
 import { buildCertainty } from './belief/Certainty';
 import { analyzeLakeChain, declaredBlueClosure, findTeamHardRuleViolations } from './baseline/lakeChainTracker';
 import { compliantTeams, goodVoteGate, teamGateBreach } from './LogicGates';
+import { merlinSeatLoyalObs } from './MerlinLoyalBase';
 import { goodVouchVoteRule, ownDeclaredRedOnTeam } from './GoodLakeFollowUp';
 import type { LakePublicRecord, PlayerObservation, QuestRecord, VoteRecord } from './types';
 
@@ -371,7 +372,17 @@ describe('S1-3 / S1-4 on proposals (INV-T1, INV-K1, INV-K2)', () => {
           // 派拇指躲刺 (`merlinDoomedRed`): on a doomed R2 proposal Merlin puts one seen red on the team — the
           // only proposals it may; the R1–R2 normal votes reject them, so they never go on a mission.
           // `merlinLoyalStyle` (round 5, default) replaces the cover: Merlin proposes like a loyal, never with a seen red.
-          if (role === 'merlin' && ON.merlinLoyalStyle) {
+          // 2026-12-17（站長「跟忠臣派的一樣」，`merlinLoyalBase` 位元 16）：注定被否決的提議（第 1、2 局、不是第 5 次）照派忠臣流程的隊，
+          // 一模一樣（幾根看得到的紅都照派；第二審查拿掉「最多一根」）——那隊只要過下面的公開邏輯閘門；會出任務的提議一根都不帶。
+          if (role === 'merlin' && ON.merlinLoyalStyle && round <= 2 && failCount < 4 && (ON.merlinLoyalBase ?? 0) & 16) {
+            // no seen-red count (his own sight would call any thumb team must-fail): the gates are checked on the public view of his seat
+            const pub = buildCertainty(merlinSeatLoyalObs(o));
+            expect({ round, failCount, role, mustFail: pub.provablyFailable(a.teamIds, round) })
+              .toEqual({ round, failCount, role, mustFail: false });
+            expect({ round, failCount, role, dominated: pub.strictlyDominated(a.teamIds) })
+              .toEqual({ round, failCount, role, dominated: null });
+            continue;
+          } else if (role === 'merlin' && ON.merlinLoyalStyle) {
             expect(a.teamIds.filter((id) => ['P2', 'P7', 'P9'].includes(id))).toHaveLength(0);
           } else if (role === 'merlin' && round <= 2 && failCount < 4) {
             expect(a.teamIds.filter((id) => ['P2', 'P7', 'P9'].includes(id))).toHaveLength(1);

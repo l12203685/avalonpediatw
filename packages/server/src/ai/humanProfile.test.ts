@@ -112,8 +112,8 @@ describe('one baseline, small per-opponent adjustments', () => {
       expect(t.loneRedR1Card99).toBe(0);
     }
   });
-  it('round 98 B, C (#406) and loneRedR1Card99 (#495): practice rooms add engineCopyGuard98=0.9, neiHeiRepeat98=1, loneRedR1Card99=1 on top of the table reading; nothing else', () => {
-    expect(PRACTICE_ROOM_READING).toEqual({ engineCopyGuard98: 0.9, neiHeiRepeat98: 1, loneRedR1Card99: 1 });
+  it('round 98 B, C (#406), loneRedR1Card99 (#495), r1Split85 (#RNJ9B5DRC) and goodCleanVoteOnce (#621): practice rooms add engineCopyGuard98=0.9, neiHeiRepeat98=1, loneRedR1Card99=1, r1Split85=0.5 (scope 2), goodCleanVoteOnce=0.29 on top of the table reading; nothing else', () => {
+    expect(PRACTICE_ROOM_READING).toEqual({ engineCopyGuard98: 0.9, neiHeiRepeat98: 1, loneRedR1Card99: 1, r1Split85: 0.5, r1Split85Scope: 2, goodCleanVoteOnce: 0.29 });
     expect(Object.keys(PRACTICE_ROOM_READING).sort()).toEqual([...PRACTICE_ROOM_KEYS].sort());
     for (const k of PRACTICE_ROOM_KEYS) {
       expect(DEFAULT_AGENT_TUNING[k]).toBe(0);
@@ -123,7 +123,7 @@ describe('one baseline, small per-opponent adjustments', () => {
     for (const type of ['weakHuman', 'avgHuman', 'strongHuman'] as const) {
       expect(overridesForTable(type)).toBe(PROFILE_OVERRIDES[type]);
       expect(overridesForTable(type, { practice: false })).toBe(PROFILE_OVERRIDES[type]);
-      expect(overridesForTable(type, { practice: true })).toEqual({ ...PROFILE_OVERRIDES[type], engineCopyGuard98: 0.9, neiHeiRepeat98: 1, loneRedR1Card99: 1 });
+      expect(overridesForTable(type, { practice: true })).toEqual({ ...PROFILE_OVERRIDES[type], engineCopyGuard98: 0.9, neiHeiRepeat98: 1, loneRedR1Card99: 1, r1Split85: 0.5, r1Split85Scope: 2, goodCleanVoteOnce: 0.29 });
     }
     // An all-bot table is the baseline, practice room or not.
     expect(overridesForTable('ai', { practice: true })).toEqual({});

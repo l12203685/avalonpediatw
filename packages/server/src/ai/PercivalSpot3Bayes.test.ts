@@ -70,15 +70,15 @@ function teamsOf(obs: PlayerObservation, ov: Partial<AgentTuning> | undefined, n
 const S3 = (): PlayerObservation => ({ ...scenario('764953', SPOT3), currentLeader: 'P5' });
 
 describe('switch: loyalFlowView bit 16 (the 2026-12-15 reads) is on by default; bit 4 (Percival reads the loyal view) stays off', () => {
-  it('default 19 = pick 1 + vote 2 + reads 16 (bit 4 off: human replay, Percival team picks worse); legacy 0; the flag parses 0–63', () => {
+  it('default 51 = pick 1 + vote 2 + reads 16 + each act once 32 (2026-12-17; bit 4 off: human replay, Percival team picks worse); legacy 0; the flag parses 0–63', () => {
     expect(LOYAL_FLOW_READS_1215).toBe(16);
-    expect(DEFAULT_AGENT_TUNING.loyalFlowView).toBe(19);
+    expect(DEFAULT_AGENT_TUNING.loyalFlowView).toBe(51);
     expect(LEGACY_AGENT_TUNING.loyalFlowView).toBe(0);
     expect(parseTuningFlag('loyalFlowView=31')).toEqual({ loyalFlowView: 31 });
     expect(parseTuningFlag('loyalFlowView=51')).toEqual({ loyalFlowView: 51 });
     expect(() => parseTuningFlag('loyalFlowView=64')).toThrow();
-    // 19 再加 64（派西的區間判斷法開著時讀「3 跟 0 打對立」，只給區間份量）。
-    expect(bayesOptionsOf(DEFAULT_AGENT_TUNING).loyalFlow?.phases).toBe(19 | 64);
+    // 51 再加 64（派西的區間判斷法開著時讀「3 跟 0 打對立」，只給區間份量）。
+    expect(bayesOptionsOf(DEFAULT_AGENT_TUNING).loyalFlow?.phases).toBe(51 | 64);
   });
   it('Percival without bit 4 (19) reads the thumb-world consistency ＋ only the「how others treat me」loyal terms; in 3’s Merlin world 2、4、9 get redder, in 6’s 2 gets redder; the loyal seats are untouched by bit 4', () => {
     expect([...PERCIVAL_SELF_TERMS].sort()).toEqual(['hostile', 'leaderOff', 'quick', 'suddenWhite', 'tailGrab', 'whiteRegion']);
@@ -411,7 +411,8 @@ describe('R3 — avoid a disputed seat when an equally safe team avoids it (perc
 
   it('the plain reason after avoiding: the pick is explained for the team before avoiding, then the switch — no vouch／湖 credited for the lower score (第 4 輪審查; the weighted-worlds text, percivalFlowLead=1)', () => {
     const obs = S3();
-    const p = withSeededRandom('pick', () => percivalFlowPick(tuningOf(undefined, { percivalFlowLead: 1 }), obs))!;
+    // 只測換隊之後的白話寫法：讀法固定在只讀一層的版本（loyalFlowView 19），2026-12-18 跨層只算一次之後這個舊設定挑的隊不一樣、走不到「換隊」那一段。
+    const p = withSeededRandom('pick', () => percivalFlowPick(tuningOf(undefined, { percivalFlowLead: 1, loyalFlowView: 19 }), obs))!;
     const orig = p.scoreOf(p.team)!;
     const moved: typeof p = { ...p, team: ['P1', 'P5', 'P7', 'P8'], score: orig.score * 0.99, avoidedFor: orig, disputed: ['P10'] };
     const { plain, rule } = percivalFlowPlain(obs, moved);

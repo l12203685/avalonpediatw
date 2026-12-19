@@ -111,7 +111,8 @@ describe('C1／C2 — commit to one thumb world, then the best team inside it (S
 
   it('the old weighted-worlds pick (percivalFlowLead=1) is the rejected 1570; the sixth-round default is not', () => {
     const obs = S3();
-    expect(seats(withSeededRandom('pick', () => percivalFlowPick(tuningOf(undefined, { percivalFlowLead: 1 }), obs))!.team)).toBe('1570');
+    // 2026-12-17 起忠臣視角每個動作只算一次（loyalFlowView 51）：舊的加權法在新的後驗上是 1580；這一條驗的是舊的讀法（19）上的那一題。
+    expect(seats(withSeededRandom('pick', () => percivalFlowPick(tuningOf(undefined, { percivalFlowLead: 1, loyalFlowView: 19 }), obs))!.team)).toBe('1570');
     expect(seats(withSeededRandom('pick', () => percivalFlowPick(tuningOf(undefined, R6), obs))!.team)).not.toBe('1570');
   });
 
