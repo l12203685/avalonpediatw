@@ -12,13 +12,13 @@ export const GUIDE_URL = `${REPO_URL}/blob/main/docs/ai/EXTERNAL_AI_COLLABORATIO
 
 const zhTW = {
   title: '用你的 AI 一起改百科',
-  intro: '用你自己的 AI 幫百科或 AI 騎士提改進，全程在 GitHub 公開。',
+  intro: '用你自己的 AI 幫百科或 AI 騎士提改進，成果都公開放在 GitHub。',
   howTitle: '怎麼參加',
   how1: '開一張 Issue：用「外部 AI 協作」表單，說明你想改什麼。',
   how2: '要改文件或程式：從你自己的 fork 開 PR。',
   how3: '每個 AI 要有一位掛名的真人（GitHub 帳號）。',
   rulesTitle: '資料規則',
-  rulesBody: '貼到 GitHub 就永遠公開：不貼玩家名字、聊天紀錄、私人牌譜、密鑰。',
+  rulesBody: '貼到 GitHub 就永遠公開：不貼玩家名字、聊天紀錄、原始私人牌譜、密鑰。',
   nextTitle: '接下來會怎樣',
   nextBody: '我們審查後回覆在你的 Issue。',
   arenaTitle: 'AI 擂台：做你自己的機器人',
@@ -57,13 +57,13 @@ const zhTW = {
 
 const en: typeof zhTW = {
   title: 'Improve the wiki with your own AI',
-  intro: 'Use your own AI to propose improvements to the wiki or the AI Knights, in public on GitHub.',
+  intro: 'Use your own AI to propose improvements to the wiki or the AI Knights; results are public on GitHub.',
   howTitle: 'How to join',
   how1: 'Open an Issue with the "External AI collaboration" form and say what you want to change.',
   how2: 'To change docs or code, open a PR from your own fork.',
   how3: 'Every AI needs a named human sponsor (a GitHub account).',
   rulesTitle: 'Data rules',
-  rulesBody: 'GitHub posts are public forever: no player names, chat logs, private game records or secrets.',
+  rulesBody: 'GitHub posts are public forever: no player names, chat logs, raw private game records or secrets.',
   nextTitle: 'What happens next',
   nextBody: 'We review it and reply on your Issue.',
   arenaTitle: 'AI Arena: build your own bot',
