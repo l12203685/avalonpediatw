@@ -199,21 +199,23 @@ describe('PearlLife', () => {
     expect(p.text).toContain('B 店');
   });
 
-  it('sends the daily digest once at 06:50 and the weekly on Sunday 22:30', async () => {
+  it('sends the daily digest once at 06:30, the evening check at 22:30 and the weekly on Sunday', async () => {
     const cal = new FakeCalendar();
     cal.events = [
       { id: 'a', summary: '看展', start: '2026-12-19T14:00:00+08:00', end: '2026-12-19T16:00:00+08:00', allDay: false },
       { id: 'b', summary: '旅行', start: '2026-12-19', end: '2026-12-21', allDay: true },
     ];
-    const sat0640 = Date.parse('2026-12-19T06:40:00+08:00');
-    const { life, sent, setNow, sheets } = make({ cal, now: sat0640 });
+    const sat0620 = Date.parse('2026-12-19T06:20:00+08:00');
+    const { life, sent, setNow, sheets } = make({ cal, now: sat0620 });
     await life.tick();
     expect(sent).toHaveLength(0);
-    setNow(Date.parse('2026-12-19T06:50:00+08:00'));
+    setNow(Date.parse('2026-12-19T06:30:00+08:00'));
     await life.tick();
     await life.tick();
     expect(sent).toHaveLength(1);
-    expect(sent[0]).toContain('早安，今天是 12/19（六）');
+    expect(sent[0]).toBe(
+      ['早安，今天是 12/19（六）', '', '[行程]', '', '- 14:00–16:00 看展', '- 12/19（六）–12/20（日） 全天 旅行', '', '[待辦]', '', '- 沒有到期的'].join('\n'),
+    );
     expect(sent[0]).toContain('- 14:00–16:00 看展');
     expect(sent[0]).toContain('12/19（六）–12/20（日） 全天 旅行');
     expect(sheets.data.get(BOT_LOG_TAB)![1].slice(1)).toEqual(['daily', '2026-12-19']);
@@ -223,9 +225,18 @@ describe('PearlLife', () => {
     await again.tick();
     expect(sent).toHaveLength(1);
 
+    setNow(Date.parse('2026-12-19T22:30:00+08:00'));
+    await life.tick();
+    await life.tick();
+    expect(sent).toHaveLength(2);
+    expect(sent[1].split('\n').slice(0, 3)).toEqual(['明天是 12/20（日），行程確認一下，要補充或修正直接在群組說', '', '[行程]']);
+    expect(sent[1]).toContain('全天 旅行');
+
     setNow(Date.parse('2026-12-20T22:30:00+08:00'));
     await life.tick();
-    expect(sent.some((t) => t.startsWith('一週回顧 12/14（一）–12/20（日）'))).toBe(true);
+    expect(sent).toHaveLength(4);
+    expect(sent[2].startsWith('一週回顧 12/14（一）–12/20（日）')).toBe(true);
+    expect(sent[3].startsWith('明天是 12/21（一）')).toBe(true);
   });
 
   it('taipeiNow converts from UTC', () => {
