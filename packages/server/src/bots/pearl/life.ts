@@ -10,7 +10,7 @@
  *   /說明                                         列出指令
  * 有人貼 Google 地圖連結 → 自動收進「餐廳清單」分頁（同一個連結只收一次），Discord 上按一個 🍽 表示收到。
  *
- * 摘要：每天 06:50 發當天行程和待辦；週日 22:30 發一週回顧。發到 Discord #chat-chat，也推到 LINE 群組
+ * 摘要：每天 06:30 發當天行程和待辦；每天 22:30 發明天行程確認（週日先發一週回顧）。發到 Discord #chat-chat，也推到 LINE 群組
  * （bot 自己發的 Discord 訊息不會被同步轉到 LINE，所以兩邊各發一次）。伺服器睡著錯過時間，
  * 醒來後在補發時限內補一次；發過的記在「機器人紀錄」分頁，重開機不會重發。
  *
@@ -34,11 +34,13 @@ const DONE = '完成';
 const TPE_OFFSET_MS = 8 * 3600_000;
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
 
-/** 每日摘要 06:50、週日 22:30；錯過時最晚補到幾點（分鐘數）。 */
-export const DAILY_AT_MIN = 6 * 60 + 50;
+/** 每日摘要 06:30；每晚 22:30 明天行程確認、週日同時段一週回顧；錯過時最晚補到幾點（分鐘數）。 */
+export const DAILY_AT_MIN = 6 * 60 + 30;
 export const DAILY_LATEST_MIN = 11 * 60;
 export const WEEKLY_AT_MIN = 22 * 60 + 30;
 export const WEEKLY_LATEST_MIN = 24 * 60;
+export const EVENING_AT_MIN = 22 * 60 + 30;
+export const EVENING_LATEST_MIN = 24 * 60;
 
 // ─── 台北日期 ──────────────────────────────────────────────────────────────
 
@@ -516,12 +518,12 @@ export class PearlLife {
     });
   }
 
-  async dayView(date: string, heading: string): Promise<string> {
+  /** 格式照 Edward 給的範本：標題、[行程]、[待辦]，段落之間空一行。 */
+  async dayView(date: string, heading: string, opts: { undatedHint?: boolean } = {}): Promise<string> {
     const [evs, todos] = await Promise.all([this.events(date, 1), this.readTodos()]);
     const today = taipeiNow(this.now()).date;
-    const lines = [heading];
-    lines.push('行程');
-    if (evs === null) lines.push('- （日曆還沒開權限，讀不到）');
+    const lines = [heading, '', '[行程]', ''];
+    if (evs === null) lines.push('- （日曆讀不到）');
     else {
       const on = this.eventsOn(evs, date);
       lines.push(...(on.length ? on.map((e) => this.eventLine(e, false)) : ['- 沒有']));
@@ -529,10 +531,10 @@ export class PearlLife {
     const due = todos
       .filter((t) => t.status !== DONE && t.date && (t.date === date || (date === today && t.date < today)))
       .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
-    lines.push('待辦');
-    lines.push(...(due.length ? due.map((t) => this.todoLine(t, today)) : ['- 沒有到期的']));
+    lines.push('', '[待辦]', '');
+    lines.push(...(due.length ? due.map((t) => `- ${this.todoLine(t, today).replace(/^- /, '')}`) : ['- 沒有到期的']));
     const undated = todos.filter((t) => t.status !== DONE && !t.date).length;
-    if (undated) lines.push(`沒有日期的待辦還有 ${undated} 件，打 /待辦清單 看全部。`);
+    if (opts.undatedHint && undated) lines.push('', `沒有日期的待辦還有 ${undated} 件，打 /待辦清單 看全部。`);
     return lines.join('\n');
   }
 
@@ -646,7 +648,7 @@ export class PearlLife {
             return { text: await this.listTodos() };
           case 'day': {
             const date = addDays(today, cmd.offset);
-            return { text: await this.dayView(date, `${cmd.offset === 0 ? '今天' : '明天'} ${shortDate(date)}`) };
+            return { text: await this.dayView(date, `${cmd.offset === 0 ? '今天' : '明天'} ${shortDate(date)}`, { undatedHint: true }) };
           }
           case 'eat':
             return { text: await this.pickRestaurants(cmd.filter) };
@@ -682,9 +684,12 @@ export class PearlLife {
   }
 
   async buildDaily(date: string): Promise<string> {
-    const body = await this.dayView(date, `早安，今天是 ${shortDate(date)}`);
-    const notes = await this.notesFor(DAILY_NOTES_TAB, addDays(date, -1));
-    return notes ? `${body}\n\n昨天\n${notes}` : body;
+    return this.dayView(date, `早安，今天是 ${shortDate(date)}`);
+  }
+
+  /** 每晚 22:30：明天的行程和待辦，讓大家在群組補充或修正。 */
+  async buildEvening(tomorrow: string): Promise<string> {
+    return this.dayView(tomorrow, `明天是 ${shortDate(tomorrow)}，行程確認一下，要補充或修正直接在群組說`);
   }
 
   /** 週日晚上：這週（週一到今天）的行程和完成的待辦、還沒完成的、下週行程。 */
@@ -738,6 +743,10 @@ export class PearlLife {
       if (n.minutes >= DAILY_AT_MIN && n.minutes < DAILY_LATEST_MIN) due.push({ type: 'daily', key: n.date, build: () => this.buildDaily(n.date) });
       if (n.weekday === 0 && n.minutes >= WEEKLY_AT_MIN && n.minutes < WEEKLY_LATEST_MIN)
         due.push({ type: 'weekly', key: n.date, build: () => this.buildWeekly(n.date) });
+      if (n.minutes >= EVENING_AT_MIN && n.minutes < EVENING_LATEST_MIN) {
+        const tomorrow = addDays(n.date, 1);
+        due.push({ type: 'evening', key: tomorrow, build: () => this.buildEvening(tomorrow) });
+      }
       if (due.length === 0) return;
       const sent = await this.loadSentKeys();
       for (const d of due) {
