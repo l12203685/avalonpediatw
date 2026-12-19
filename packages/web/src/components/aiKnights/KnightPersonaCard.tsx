@@ -15,8 +15,7 @@ import { fileToAvatarJpegBase64, refreshKnightAvatars } from '../../services/kni
 import { AVATAR_ACCEPT_TYPES, AVATAR_SIZE } from '../../utils/knightAvatar';
 import { avatarImageUrl } from '../../utils/knightAvatar';
 import KnightAvatar from './KnightAvatar';
-
-const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:3001';
+import { SERVER_URL } from '../../services/serverUrl';
 
 const DEFAULT_RULES: KnightLineRules = {
   slots: [

@@ -2,7 +2,7 @@
  * 統一 AI騎士（C）— 站長私人重玩測驗（Replay Quiz）前端 API 服務。
  */
 
-const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:3001';
+import { SERVER_URL } from './serverUrl';
 
 export type ReplayQuizAction = 'team' | 'vote' | 'lakeTarget' | 'lakeClaim' | 'assassinate';
 

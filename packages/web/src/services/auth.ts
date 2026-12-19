@@ -1,5 +1,6 @@
 import { User } from '@avalon/shared';
 import { NO_OAUTH_PROVIDERS, parseLoginProviders, type LoginProviders } from '../utils/loginProviders';
+import { SERVER_URL } from './serverUrl';
 
 // Check if Firebase is configured
 const hasFirebaseConfig = !!(
@@ -72,8 +73,6 @@ export async function signUpWithEmail(email: string, password: string, displayNa
   await updateProfile(result.user, { displayName });
   return result.user;
 }
-
-const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:3001';
 
 // Which OAuth sign-ins this deployment can finish: see utils/loginProviders.ts.
 export type { LoginProviders } from '../utils/loginProviders';

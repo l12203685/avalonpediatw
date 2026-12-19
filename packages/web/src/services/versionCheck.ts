@@ -17,9 +17,7 @@
  * pollers. Uses `setInterval` + `AbortController` so hot reload doesn't
  * leak timers.
  */
-// Kept in sync with packages/web/src/services/api.ts and socket.ts — same env
-// var, same fallback. Centralising it later is a separate cleanup.
-const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:3001';
+import { SERVER_URL } from './serverUrl';
 
 const POLL_INTERVAL_MS = 60 * 1000;
 const FETCH_TIMEOUT_MS = 5_000;

@@ -6,8 +6,8 @@ import type { AbnormalCohortData, CohortCuts, DecisiveCohortData, DecisiveReport
 import type { FilterVocab } from './statsCompute';
 import type { ClaimData } from '../components/idClaim/claimIndex';
 import type { StateGamesResult } from '../components/analysis/stateTree/stateTree';
+import { SERVER_URL } from '../services/serverUrl';
 
-const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:3001';
 const TIMEOUT_MS = 60_000;
 const KEEP_RESULTS = 6;
 
