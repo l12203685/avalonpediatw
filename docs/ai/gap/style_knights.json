@@ -1,8 +1,8 @@
 {
- "generatedAt": "2026-11-26T12:29:38.488Z",
+ "generatedAt": "2026-12-20T00:08:54.820Z",
  "method": "真人局重播（第 1 關／人類 PR 量尺同一套）；局依局號雜湊分兩半，擬合的一半挑開關（往全體收縮，κ = 20），留出的一半比一致度；比百科AI 高才留下。",
  "players": 30,
- "kept": 28,
+ "kept": 27,
  "selection": {
   "minGames": 250,
   "strongTop": 5,
@@ -10,411 +10,411 @@
   "strong": 11
  },
  "heldGainPp": {
-  "min": -0.79,
-  "p25": 0.83,
-  "median": 1.64,
-  "p75": 2.49,
-  "max": 3.52
+  "min": -0.12,
+  "p25": 0.47,
+  "median": 1,
+  "p75": 1.3,
+  "max": 2.01
  },
  "directionCounts": {
-  "merlinHidden": 6,
-  "blueStrict": 8,
-  "steady": 5,
-  "blueLoose": 8,
-  "merlinOpen": 2
+  "steady": 8,
+  "merlinOpen": 11,
+  "blueStrict": 3,
+  "blueLoose": 6,
+  "redSly": 2
  },
  "styleCenter": {
-  "red": 0,
-  "blue": -1.5083333333333333,
-  "merlin": 0
+  "red": 0.5,
+  "blue": -1.2583333333333333,
+  "merlin": -1
  },
  "knights": [
   {
-   "name": "AI騎士_HAO_01",
-   "kept": true,
-   "directions": [
-    "merlinHidden"
-   ],
-   "heldDecisions": 5199,
-   "heldAgreementDefault": 78.4,
-   "heldAgreementKnight": 80,
-   "heldGainPp": 1.58,
-   "realizedGainPp": 1.62,
-   "fitGainPp": 1.74
-  },
-  {
-   "name": "AI騎士_Sin_01",
-   "kept": true,
-   "directions": [
-    "blueStrict"
-   ],
-   "heldDecisions": 5613,
-   "heldAgreementDefault": 81.6,
-   "heldAgreementKnight": 84.8,
-   "heldGainPp": 3.22,
-   "realizedGainPp": 3.22,
-   "fitGainPp": 2.97
-  },
-  {
-   "name": "AI騎士_尼克_01",
+   "name": "AI騎士_HAO",
    "kept": true,
    "directions": [
     "steady"
    ],
-   "heldDecisions": 4458,
-   "heldAgreementDefault": 81.3,
-   "heldAgreementKnight": 82.4,
-   "heldGainPp": 1.08,
-   "realizedGainPp": 1.08,
-   "fitGainPp": 1.06
+   "heldDecisions": 5226,
+   "heldAgreementDefault": 78.1,
+   "heldAgreementKnight": 79.2,
+   "heldGainPp": 1.07,
+   "realizedGainPp": 1,
+   "fitGainPp": 0.95
   },
   {
-   "name": "AI騎士_軒_01",
+   "name": "AI騎士_Sin",
+   "kept": true,
+   "directions": [
+    "merlinOpen"
+   ],
+   "heldDecisions": 5655,
+   "heldAgreementDefault": 81,
+   "heldAgreementKnight": 83,
+   "heldGainPp": 2.01,
+   "realizedGainPp": 2.02,
+   "fitGainPp": 1.92
+  },
+  {
+   "name": "AI騎士_尼克",
    "kept": true,
    "directions": [
     "blueStrict"
    ],
-   "heldDecisions": 4421,
-   "heldAgreementDefault": 79.9,
-   "heldAgreementKnight": 80.5,
-   "heldGainPp": 0.59,
-   "realizedGainPp": 0.59,
-   "fitGainPp": 0.52
+   "heldDecisions": 4484,
+   "heldAgreementDefault": 80.9,
+   "heldAgreementKnight": 82.3,
+   "heldGainPp": 1.35,
+   "realizedGainPp": 1.29,
+   "fitGainPp": 0.56
   },
   {
-   "name": "AI騎士_池_01",
+   "name": "AI騎士_軒",
+   "kept": true,
+   "directions": [
+    "steady"
+   ],
+   "heldDecisions": 4453,
+   "heldAgreementDefault": 79.5,
+   "heldAgreementKnight": 80,
+   "heldGainPp": 0.53,
+   "realizedGainPp": 0.52,
+   "fitGainPp": 0.53
+  },
+  {
+   "name": "AI騎士_池",
    "kept": true,
    "directions": [
     "blueLoose"
    ],
-   "heldDecisions": 3442,
-   "heldAgreementDefault": 75.3,
-   "heldAgreementKnight": 76.4,
+   "heldDecisions": 3448,
+   "heldAgreementDefault": 74.9,
+   "heldAgreementKnight": 75.9,
+   "heldGainPp": 1.02,
+   "realizedGainPp": 1.02,
+   "fitGainPp": 1.03
+  },
+  {
+   "name": "AI騎士_海月",
+   "kept": true,
+   "directions": [
+    "steady"
+   ],
+   "heldDecisions": 3474,
+   "heldAgreementDefault": 80.7,
+   "heldAgreementKnight": 81.8,
    "heldGainPp": 1.07,
-   "realizedGainPp": 1.07,
+   "realizedGainPp": 1.09,
    "fitGainPp": 1.42
   },
   {
-   "name": "AI騎士_海月_01",
+   "name": "AI騎士_黑羊",
    "kept": true,
    "directions": [
-    "merlinHidden"
+    "merlinOpen"
    ],
-   "heldDecisions": 3474,
-   "heldAgreementDefault": 81.1,
-   "heldAgreementKnight": 83.1,
-   "heldGainPp": 2.01,
-   "realizedGainPp": 2.01,
-   "fitGainPp": 2.04
-  },
-  {
-   "name": "AI騎士_黑羊_01",
-   "kept": true,
-   "directions": [
-    "blueStrict"
-   ],
-   "heldDecisions": 3523,
-   "heldAgreementDefault": 80,
-   "heldAgreementKnight": 80.4,
-   "heldGainPp": 0.4,
-   "realizedGainPp": 0.4,
-   "fitGainPp": 1.27
+   "heldDecisions": 3532,
+   "heldAgreementDefault": 79.4,
+   "heldAgreementKnight": 79.4,
+   "heldGainPp": 0.01,
+   "realizedGainPp": 0.03,
+   "fitGainPp": 0.69
   },
   {
    "name": null,
    "kept": false,
    "directions": null,
-   "heldDecisions": 2907,
-   "heldAgreementDefault": 80.9,
-   "heldAgreementKnight": 80.9,
-   "heldGainPp": -0.07,
+   "heldDecisions": 2957,
+   "heldAgreementDefault": 80.2,
+   "heldAgreementKnight": 80.1,
+   "heldGainPp": -0.08,
    "realizedGainPp": null,
-   "fitGainPp": 1.52
+   "fitGainPp": 0.99
   },
   {
-   "name": "AI騎士_洋蔥_01",
+   "name": "AI騎士_洋蔥",
+   "kept": true,
+   "directions": [
+    "blueLoose"
+   ],
+   "heldDecisions": 2969,
+   "heldAgreementDefault": 79.5,
+   "heldAgreementKnight": 80.7,
+   "heldGainPp": 1.26,
+   "realizedGainPp": 1.25,
+   "fitGainPp": 1.33
+  },
+  {
+   "name": "AI騎士_豬豬",
+   "kept": true,
+   "directions": [
+    "blueLoose",
+    "merlinOpen"
+   ],
+   "heldDecisions": 2477,
+   "heldAgreementDefault": 79.4,
+   "heldAgreementKnight": 80.3,
+   "heldGainPp": 0.89,
+   "realizedGainPp": 0.89,
+   "fitGainPp": 1.97
+  },
+  {
+   "name": "AI騎士_JOY",
+   "kept": true,
+   "directions": [
+    "blueLoose"
+   ],
+   "heldDecisions": 2129,
+   "heldAgreementDefault": 77.1,
+   "heldAgreementKnight": 77.5,
+   "heldGainPp": 0.4,
+   "realizedGainPp": 0.56,
+   "fitGainPp": 0.38
+  },
+  {
+   "name": "AI騎士_Dean",
+   "kept": true,
+   "directions": [
+    "redSly",
+    "blueStrict"
+   ],
+   "heldDecisions": 2191,
+   "heldAgreementDefault": 79.7,
+   "heldAgreementKnight": 80.5,
+   "heldGainPp": 0.78,
+   "realizedGainPp": 0.82,
+   "fitGainPp": 1.55
+  },
+  {
+   "name": "AI騎士_Liang",
    "kept": true,
    "directions": [
     "steady"
    ],
-   "heldDecisions": 2954,
-   "heldAgreementDefault": 79.4,
-   "heldAgreementKnight": 81.6,
-   "heldGainPp": 2.13,
-   "realizedGainPp": 2.13,
-   "fitGainPp": 1.56
+   "heldDecisions": 2312,
+   "heldAgreementDefault": 79.5,
+   "heldAgreementKnight": 80.8,
+   "heldGainPp": 1.3,
+   "realizedGainPp": 1.34,
+   "fitGainPp": 2.04
   },
   {
-   "name": "AI騎士_豬豬_01",
+   "name": "AI騎士_菜",
    "kept": true,
    "directions": [
-    "blueLoose"
+    "steady"
    ],
-   "heldDecisions": 2445,
-   "heldAgreementDefault": 80.2,
-   "heldAgreementKnight": 82.6,
-   "heldGainPp": 2.41,
-   "realizedGainPp": 2.41,
-   "fitGainPp": 2.42
-  },
-  {
-   "name": "AI騎士_JOY_01",
-   "kept": true,
-   "directions": [
-    "merlinHidden"
-   ],
-   "heldDecisions": 2129,
-   "heldAgreementDefault": 77.8,
-   "heldAgreementKnight": 79.4,
-   "heldGainPp": 1.64,
-   "realizedGainPp": 1.78,
-   "fitGainPp": 1.1
-  },
-  {
-   "name": "AI騎士_Dean_01",
-   "kept": true,
-   "directions": [
-    "merlinHidden",
-    "blueStrict"
-   ],
-   "heldDecisions": 2179,
-   "heldAgreementDefault": 81,
-   "heldAgreementKnight": 82.6,
-   "heldGainPp": 1.56,
-   "realizedGainPp": 1.61,
-   "fitGainPp": 1.98
-  },
-  {
-   "name": "AI騎士_菜_01",
-   "kept": true,
-   "directions": [
-    "blueLoose"
-   ],
-   "heldDecisions": 2184,
-   "heldAgreementDefault": 77.4,
-   "heldAgreementKnight": 78.9,
-   "heldGainPp": 1.56,
-   "realizedGainPp": 1.56,
+   "heldDecisions": 2220,
+   "heldAgreementDefault": 76.9,
+   "heldAgreementKnight": 77.6,
+   "heldGainPp": 0.74,
+   "realizedGainPp": 0.72,
    "fitGainPp": 0.78
   },
   {
-   "name": "AI騎士_Liang_01",
+   "name": "AI騎士_kevin",
    "kept": true,
    "directions": [
-    "steady"
+    "merlinOpen"
    ],
-   "heldDecisions": 2303,
-   "heldAgreementDefault": 79.7,
-   "heldAgreementKnight": 82.1,
-   "heldGainPp": 2.39,
-   "realizedGainPp": 2.39,
-   "fitGainPp": 3
+   "heldDecisions": 2217,
+   "heldAgreementDefault": 77.7,
+   "heldAgreementKnight": 78.3,
+   "heldGainPp": 0.52,
+   "realizedGainPp": 0.45,
+   "fitGainPp": 0.71
   },
   {
-   "name": "AI騎士_kevin_01",
-   "kept": true,
-   "directions": [
-    "blueStrict"
-   ],
-   "heldDecisions": 2185,
-   "heldAgreementDefault": 78.6,
-   "heldAgreementKnight": 79.2,
-   "heldGainPp": 0.64,
-   "realizedGainPp": 0.64,
-   "fitGainPp": 0.53
-  },
-  {
-   "name": "AI騎士_雪怪_01",
+   "name": "AI騎士_雪怪",
    "kept": true,
    "directions": [
     "merlinOpen"
    ],
    "heldDecisions": 1850,
-   "heldAgreementDefault": 80.3,
-   "heldAgreementKnight": 82.4,
-   "heldGainPp": 2.11,
-   "realizedGainPp": 2.11,
-   "fitGainPp": 3.63
+   "heldAgreementDefault": 78.9,
+   "heldAgreementKnight": 79.9,
+   "heldGainPp": 1,
+   "realizedGainPp": 0.97,
+   "fitGainPp": 2.62
   },
   {
-   "name": null,
-   "kept": false,
-   "directions": null,
-   "heldDecisions": 2029,
-   "heldAgreementDefault": 82,
-   "heldAgreementKnight": 81.2,
-   "heldGainPp": -0.79,
-   "realizedGainPp": null,
-   "fitGainPp": 0.4
-  },
-  {
-   "name": "AI騎士_黃某人_01",
-   "kept": true,
-   "directions": [
-    "blueLoose"
-   ],
-   "heldDecisions": 1974,
-   "heldAgreementDefault": 79.4,
-   "heldAgreementKnight": 82,
-   "heldGainPp": 2.63,
-   "realizedGainPp": 2.63,
-   "fitGainPp": 0.98
-  },
-  {
-   "name": "AI騎士_午夜_01",
+   "name": "AI騎士_發達",
    "kept": true,
    "directions": [
     "merlinOpen"
    ],
-   "heldDecisions": 1817,
-   "heldAgreementDefault": 78.8,
-   "heldAgreementKnight": 80.4,
-   "heldGainPp": 1.6,
-   "realizedGainPp": 1.6,
-   "fitGainPp": 2.19
+   "heldDecisions": 2029,
+   "heldAgreementDefault": 81.2,
+   "heldAgreementKnight": 81.3,
+   "heldGainPp": 0.15,
+   "realizedGainPp": 0.15,
+   "fitGainPp": 0.65
   },
   {
-   "name": "AI騎士_Lori_01",
+   "name": "AI騎士_黃某人",
+   "kept": true,
+   "directions": [
+    "merlinOpen"
+   ],
+   "heldDecisions": 1974,
+   "heldAgreementDefault": 78.6,
+   "heldAgreementKnight": 80.2,
+   "heldGainPp": 1.6,
+   "realizedGainPp": 1.62,
+   "fitGainPp": 0.98
+  },
+  {
+   "name": "AI騎士_午夜",
+   "kept": true,
+   "directions": [
+    "redSly",
+    "merlinOpen"
+   ],
+   "heldDecisions": 1817,
+   "heldAgreementDefault": 78.2,
+   "heldAgreementKnight": 79.1,
+   "heldGainPp": 0.85,
+   "realizedGainPp": 0.83,
+   "fitGainPp": 1.61
+  },
+  {
+   "name": "AI騎士_Lori",
    "kept": true,
    "directions": [
     "blueStrict"
    ],
    "heldDecisions": 1602,
-   "heldAgreementDefault": 79.9,
-   "heldAgreementKnight": 83,
-   "heldGainPp": 3.12,
-   "realizedGainPp": 3.12,
-   "fitGainPp": 2.7
+   "heldAgreementDefault": 78.9,
+   "heldAgreementKnight": 80.6,
+   "heldGainPp": 1.72,
+   "realizedGainPp": 1.75,
+   "fitGainPp": 1.74
   },
   {
-   "name": "AI騎士_大星_01",
+   "name": "AI騎士_大星",
    "kept": true,
    "directions": [
-    "blueLoose"
+    "merlinOpen"
    ],
    "heldDecisions": 1561,
-   "heldAgreementDefault": 80.4,
-   "heldAgreementKnight": 83.3,
-   "heldGainPp": 2.95,
-   "realizedGainPp": 2.95,
-   "fitGainPp": 3.63
+   "heldAgreementDefault": 79.9,
+   "heldAgreementKnight": 81.7,
+   "heldGainPp": 1.79,
+   "realizedGainPp": 1.79,
+   "fitGainPp": 2.86
   },
   {
-   "name": "AI騎士_ED_01",
-   "kept": true,
-   "directions": [
-    "merlinHidden"
-   ],
-   "heldDecisions": 1454,
-   "heldAgreementDefault": 79.2,
-   "heldAgreementKnight": 80,
-   "heldGainPp": 0.83,
-   "realizedGainPp": 0.76,
-   "fitGainPp": 1.64
-  },
-  {
-   "name": "AI騎士_Vash_01",
-   "kept": true,
-   "directions": [
-    "blueStrict"
-   ],
-   "heldDecisions": 1212,
-   "heldAgreementDefault": 80.5,
-   "heldAgreementKnight": 83.3,
-   "heldGainPp": 2.72,
-   "realizedGainPp": 2.72,
-   "fitGainPp": 4.69
-  },
-  {
-   "name": "AI騎士_Emma_01",
-   "kept": true,
-   "directions": [
-    "merlinHidden"
-   ],
-   "heldDecisions": 1238,
-   "heldAgreementDefault": 80.7,
-   "heldAgreementKnight": 81.1,
-   "heldGainPp": 0.4,
-   "realizedGainPp": 0.48,
-   "fitGainPp": 1.43
-  },
-  {
-   "name": "AI騎士_TEN_01",
+   "name": "AI騎士_ED",
    "kept": true,
    "directions": [
     "steady"
    ],
+   "heldDecisions": 1454,
+   "heldAgreementDefault": 78,
+   "heldAgreementKnight": 78.6,
+   "heldGainPp": 0.62,
+   "realizedGainPp": 0.55,
+   "fitGainPp": 1.21
+  },
+  {
+   "name": "AI騎士_Vash",
+   "kept": true,
+   "directions": [
+    "merlinOpen"
+   ],
+   "heldDecisions": 1212,
+   "heldAgreementDefault": 80.6,
+   "heldAgreementKnight": 81.8,
+   "heldGainPp": 1.24,
+   "realizedGainPp": 1.24,
+   "fitGainPp": 2.83
+  },
+  {
+   "name": "AI騎士_Emma",
+   "kept": true,
+   "directions": [
+    "merlinOpen"
+   ],
+   "heldDecisions": 1254,
+   "heldAgreementDefault": 80.3,
+   "heldAgreementKnight": 80.5,
+   "heldGainPp": 0.2,
+   "realizedGainPp": 0.24,
+   "fitGainPp": 1.14
+  },
+  {
+   "name": "AI騎士_TEN",
+   "kept": true,
+   "directions": [
+    "blueLoose"
+   ],
    "heldDecisions": 1326,
-   "heldAgreementDefault": 80.9,
-   "heldAgreementKnight": 83.4,
-   "heldGainPp": 2.49,
-   "realizedGainPp": 2.49,
-   "fitGainPp": 2.15
+   "heldAgreementDefault": 80.7,
+   "heldAgreementKnight": 82.1,
+   "heldGainPp": 1.43,
+   "realizedGainPp": 1.43,
+   "fitGainPp": 1.87
   },
   {
-   "name": "AI騎士_豬羊_01",
-   "kept": true,
-   "directions": [
-    "blueLoose"
-   ],
-   "heldDecisions": 1322,
-   "heldAgreementDefault": 81.5,
-   "heldAgreementKnight": 82.8,
-   "heldGainPp": 1.29,
-   "realizedGainPp": 1.29,
-   "fitGainPp": 2.36
+   "name": null,
+   "kept": false,
+   "directions": null,
+   "heldDecisions": 1347,
+   "heldAgreementDefault": 80.8,
+   "heldAgreementKnight": 80.8,
+   "heldGainPp": 0,
+   "realizedGainPp": null,
+   "fitGainPp": 1.6
   },
   {
-   "name": "AI騎士_很乖_01",
-   "kept": true,
-   "directions": [
-    "blueLoose"
-   ],
+   "name": null,
+   "kept": false,
+   "directions": null,
    "heldDecisions": 1256,
-   "heldAgreementDefault": 77.4,
-   "heldAgreementKnight": 79.5,
-   "heldGainPp": 2.07,
-   "realizedGainPp": 2.07,
-   "fitGainPp": 0.72
+   "heldAgreementDefault": 77.5,
+   "heldAgreementKnight": 77.4,
+   "heldGainPp": -0.12,
+   "realizedGainPp": null,
+   "fitGainPp": 0.64
   },
   {
-   "name": "AI騎士_爾勵_01",
+   "name": "AI騎士_爾勵",
    "kept": true,
    "directions": [
     "steady"
    ],
    "heldDecisions": 341,
-   "heldAgreementDefault": 78.9,
-   "heldAgreementKnight": 82.4,
-   "heldGainPp": 3.52,
-   "realizedGainPp": 3.52,
-   "fitGainPp": 3.53
+   "heldAgreementDefault": 75.1,
+   "heldAgreementKnight": 76.5,
+   "heldGainPp": 1.47,
+   "realizedGainPp": 1.17,
+   "fitGainPp": 1.6
   },
   {
-   "name": "AI騎士_Dal_01",
+   "name": "AI騎士_Dal",
    "kept": true,
    "directions": [
     "blueLoose"
    ],
    "heldDecisions": 390,
-   "heldAgreementDefault": 80.5,
-   "heldAgreementKnight": 83.1,
-   "heldGainPp": 2.56,
-   "realizedGainPp": 2.56,
-   "fitGainPp": 3.61
+   "heldAgreementDefault": 80.3,
+   "heldAgreementKnight": 81.3,
+   "heldGainPp": 1.03,
+   "realizedGainPp": 1.03,
+   "fitGainPp": 1.67
   },
   {
-   "name": "AI騎士_C5_01",
+   "name": "AI騎士_C5",
    "kept": true,
    "directions": [
-    "blueStrict"
+    "steady"
    ],
    "heldDecisions": 212,
-   "heldAgreementDefault": 81.6,
-   "heldAgreementKnight": 82.1,
+   "heldAgreementDefault": 83,
+   "heldAgreementKnight": 83.5,
    "heldGainPp": 0.47,
    "realizedGainPp": 0.47,
-   "fitGainPp": 3.45
+   "fitGainPp": 2.16
   }
  ]
 }
