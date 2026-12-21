@@ -255,6 +255,34 @@ export function voiceToCommand(transcript: string): string {
   return t;
 }
 
+/**
+ * 一對一才有的寬鬆寫法：開頭就是時間（「18:00 叫貓貓起床」「明天早上8點 倒垃圾」「30分鐘後 拿衣服」）
+ * 或「…提醒我…」，當成提醒。群組不用這條，免得聊天被抓。
+ */
+export function directToCommand(text: string): string {
+  const t = text.trim();
+  if (parseCommand(t)) return t;
+  let m: RegExpMatchArray | null;
+  // 「明天早上8點提醒我倒垃圾」
+  if ((m = t.match(/^([\s\S]{1,30}?)(?:要|記得)?(?:提醒|叫)(?:我們|我)\s*([\s\S]+)$/)) && DIRECT_TIME_START.test(m[1])) {
+    return `/提醒 ${m[1].trim()} ${m[2].trim()}`;
+  }
+  if (DIRECT_TIME_START.test(t) && /\S\s*\S/.test(t)) return `/提醒 ${t}`;
+  return t;
+}
+
+const DIRECT_TIME_START =
+  /^(?:(?:今天|今晚|明天|明早|明晚|後天|大後天|(?:下)?(?:週|周|星期|禮拜)[一二三四五六日天]|\d{1,2}\/\d{1,2}|\d{1,2}月\d{1,2}[日號]?|每天|每日|平日|每(?:個)?(?:週|周|星期|禮拜)[一二三四五六日天]|每(?:個)?月\d{1,2}[號日])\s*)?(?:凌晨|清晨|早上|上午|中午|下午|傍晚|晚上|半夜)?\s*(?:\d{1,2}[:：]\d{2}|\d{1,2}\s*點(?:半|\d{1,2}分?)?|(?:\d+|半)\s*(?:個)?半?\s*(?:分鐘|小時|鐘頭)(?:之)?後)/;
+
+/** bot 自己就能做完、不用交給助理的指令（提醒、查清單、今天明天、吃什麼、說明）。待辦、行程、完成照舊進收件匣。 */
+export function botHandlesFully(text: string): boolean {
+  const c = parseCommand(text);
+  return !!c && ['remind', 'remindList', 'remindCancel', 'list', 'day', 'eat', 'help'].includes(c.kind);
+}
+
+/** bot 做完的事寫進收件匣的篩選結果：非指令（助理不用再動）。 */
+const BOT_DONE: CommandFilter = { isCommand: false, commands: [] };
+
 /** Gemini 回應裡的文字；沒有 → null。 */
 export function geminiText(body: unknown): string | null {
   const cands = (body as { candidates?: Array<{ content?: { parts?: Array<{ text?: unknown }> } }> })?.candidates;
@@ -542,6 +570,11 @@ export class PearlVoice {
     return p;
   }
 
+  /** 站長的 LINE user id（私訊提醒用）；沒設 → null。 */
+  async ownerLineId(): Promise<string | null> {
+    return (await this.config())?.owner ?? null;
+  }
+
   /** 一則一對一文字。不丟錯；和語音排同一條隊。 */
   handleText(ev: DirectTextEvent): Promise<void> {
     const run = (): Promise<void> => this.processText(ev).catch((err: unknown) => {
@@ -635,12 +668,12 @@ export class PearlVoice {
     }
   }
 
-  /** 生活整合指令（/待辦 之類）；不是 → 空字串。 */
+  /** 生活整合指令（/待辦 之類）；不是 → 空字串。一對一，所以提醒只私訊站長。 */
   private async runLife(userId: string, messageId: string, text: string, at: number): Promise<string> {
     if (!this.opts.life || !parseCommand(text)) return '';
     this.stats.commands++;
     const speaker = (await this.opts.line.displayName(userId).catch(() => '')) || '語音';
-    const res = await this.opts.life.handleMessage({ platform: 'LINE', text, speaker, messageId, at });
+    const res = await this.opts.life.handleMessage({ platform: 'LINE', text, speaker, messageId, at, direct: true });
     return res.text ?? '';
   }
 
@@ -654,8 +687,11 @@ export class PearlVoice {
     }
     this.stats.texts++;
     this.stats.lastAt = ev.at;
-    const handled = await this.runLife(ev.userId, ev.messageId, text, ev.at);
-    const filter = await this.runFilter(text);
+    const cmdText = directToCommand(text);
+    const handled = await this.runLife(ev.userId, ev.messageId, cmdText, ev.at);
+    // bot 自己就做完的（提醒、查清單）不用再交給助理，也不用花 Gemini 額度篩選。
+    const selfDone = !!handled && botHandlesFully(cmdText);
+    const filter = selfDone ? BOT_DONE : await this.runFilter(text);
     const stamp = voiceStamp(ev.at);
     const nonce = await this.logRow(ev.at, `${stamp}.txt`, ev.messageId, text, handled);
     let saved: string | null = null;
@@ -669,8 +705,10 @@ export class PearlVoice {
 
     const lines: string[] = [];
     if (handled) lines.push(handled);
-    if (saved === null) lines.push(nonce ? '收到，但還沒放進收件匣，先記在試算表。' : '這則沒記到，再傳一次。');
-    else lines.push(filterReply(filter));
+    if (!selfDone) {
+      if (saved === null) lines.push(nonce ? '收到，但還沒放進收件匣，先記在試算表。' : '這則沒記到，再傳一次。');
+      else lines.push(filterReply(filter));
+    }
     await this.opts.line.replyDirect(ev.replyToken, ev.userId, lines.join('\n'));
   }
 
@@ -695,8 +733,10 @@ export class PearlVoice {
     if (transcript !== null) this.stats.transcribed++;
     else if (this.opts.geminiKey) this.stats.sttFailures++;
 
-    const handled = transcript ? await this.runLife(ev.userId, ev.messageId, voiceToCommand(transcript), ev.at) : '';
-    const filter = transcript ? await this.runFilter(transcript) : null;
+    const cmdText = transcript ? directToCommand(voiceToCommand(transcript)) : '';
+    const handled = transcript ? await this.runLife(ev.userId, ev.messageId, cmdText, ev.at) : '';
+    const selfDone = !!handled && botHandlesFully(cmdText);
+    const filter = selfDone ? BOT_DONE : transcript ? await this.runFilter(transcript) : null;
 
     const stamp = voiceStamp(ev.at);
     const nonce = await this.logRow(ev.at, `${stamp}.m4a`, ev.messageId, transcript ?? '', handled);
@@ -736,7 +776,7 @@ export class PearlVoice {
     } else {
       lines.push(`已存：${transcript}`);
     }
-    if (transcript && audioUrl !== null) lines.push(filterReply(filter));
+    if (transcript && audioUrl !== null && !selfDone) lines.push(filterReply(filter));
     if (audioUrl === null) lines.push(logged ? '（原音還沒存進 Drive，先記在試算表。）' : '（這則沒記到，再傳一次。）');
     await line.replyDirect(ev.replyToken, ev.userId, lines.join('\n'));
   }

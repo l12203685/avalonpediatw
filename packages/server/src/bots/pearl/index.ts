@@ -20,6 +20,7 @@ import { runDiscordHistoryImport, type HistoryResult } from './history';
 import { runAttachmentManifest, type AttachResult } from './attachments';
 import { DISCORD_MAX, PearlSync, splitText, type DiscordIncoming, type PearlStats } from './sync';
 import { PearlVoice, type PearlVoiceStats } from './voice';
+import { PearlReminders, type PearlReminderStats } from './reminders';
 
 export { PEARL_WEBHOOK_PATH, readPearlConfig } from './config';
 
@@ -44,6 +45,8 @@ export interface PearlStatus {
   attachments: (AttachResult & { lastRunAt: string | null }) | { status: 'running' } | null;
   /** 一對一語音和文字指令（站長本人）；只有數字和代碼。 */
   voice: PearlVoiceStats | null;
+  /** 到點提醒；只有數字和代碼。 */
+  reminders: PearlReminderStats | null;
 }
 
 interface PearlRuntime {
@@ -54,6 +57,7 @@ interface PearlRuntime {
   sheetClient: GoogleSheetsClient | null;
   life: PearlLife | null;
   voice: PearlVoice | null;
+  reminders: PearlReminders | null;
   history: PearlStatus['history'];
   attachments: PearlStatus['attachments'];
   webhook: LineWebhookState | null;
@@ -87,7 +91,7 @@ export function initializePearl(
   opts: { fetchImpl?: typeof fetch } = {},
 ): PearlSync | null {
   const cfg = readPearlConfig(env);
-  runtime = { cfg, sync: null, log: null, sheet: null, sheetClient: null, life: null, voice: null, history: null, attachments: null, webhook: null, discord: null, discordError: null };
+  runtime = { cfg, sync: null, log: null, sheet: null, sheetClient: null, life: null, voice: null, reminders: null, history: null, attachments: null, webhook: null, discord: null, discordError: null };
   if (!cfg.enabled) {
     if (cfg.missing.length < 4) console.log(`[pearl] off — missing ${cfg.missing.join(', ')}`);
     return null;
@@ -108,20 +112,31 @@ export function initializePearl(
         cfg.calendarId && creds ? new GoogleCalendarClient({ calendarId: cfg.calendarId, credentials: creds, fetchImpl: opts.fetchImpl }) : null;
       const rt = runtime;
       const sync = runtime.sync;
+      const broadcast = async (text: string): Promise<void> => {
+        await sync.pushText(text);
+        const d = rt.discord;
+        if (d?.isReady()) {
+          const ch = await d.channels.fetch(cfg.discordChannelId).catch(() => null);
+          if (ch && ch.isTextBased() && 'send' in ch) {
+            for (const part of splitText(text, DISCORD_MAX)) await ch.send({ content: part, allowedMentions: { parse: [] } });
+          }
+        }
+      };
+      runtime.reminders = new PearlReminders({
+        sheets: client,
+        broadcast,
+        // 私訊只發給「語音設定」裡的站長（絕不推到群組）。
+        sendDirect: async (text) => {
+          const owner = await rt.voice?.ownerLineId();
+          return owner ? sync.replyDirect(undefined, owner, text) : false;
+        },
+      });
       runtime.life = new PearlLife({
         sheets: client,
         calendar,
+        reminders: runtime.reminders,
         fetchImpl: opts.fetchImpl,
-        broadcast: async (text) => {
-          await sync.pushText(text);
-          const d = rt.discord;
-          if (d?.isReady()) {
-            const ch = await d.channels.fetch(cfg.discordChannelId).catch(() => null);
-            if (ch && ch.isTextBased() && 'send' in ch) {
-              for (const part of splitText(text, DISCORD_MAX)) await ch.send({ content: part, allowedMentions: { parse: [] } });
-            }
-          }
-        },
+        broadcast,
         // 群組新增的待辦也寫一份進四季收件匣（他和可可加的都標「指令」）。群組裡不多發訊息。
         onTodoAdded: (ev) => rt.voice?.handleGroupTodo(ev),
       });
@@ -396,6 +411,7 @@ export function pearlStatus(): PearlStatus {
       history: null,
       attachments: null,
       voice: null,
+      reminders: null,
     };
   }
   return {
@@ -416,6 +432,7 @@ export function pearlStatus(): PearlStatus {
     history: rt.history ? { ...rt.history } : null,
     attachments: rt.attachments ? { ...rt.attachments } : null,
     voice: rt.voice?.snapshot() ?? null,
+    reminders: rt.reminders?.snapshot() ?? null,
   };
 }
 

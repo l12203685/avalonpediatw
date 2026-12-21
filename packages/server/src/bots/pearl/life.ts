@@ -20,6 +20,7 @@
 import { a1Range, type CellValue, type SheetTab } from '../digest/sheets';
 import { formatTaipeiTime } from '../../practice/PracticeReportWriter';
 import { addDays, taipeiIso, type CalendarEvent, type PearlCalendarApi } from './calendar';
+import { parseReminderCommand, type PearlReminders } from './reminders';
 
 export const TODO_TAB = '待辦';
 export const TODO_HEADER = ['編號', '內容', '日期', '時間', '狀態', '誰加的', '加入時間(+08)', '完成時間(+08)', '日曆事件ID', '來源', '來源訊息ID'];
@@ -261,7 +262,10 @@ export type LifeCommand =
   | { kind: 'list' }
   | { kind: 'day'; offset: number }
   | { kind: 'eat'; filter: string }
-  | { kind: 'help' };
+  | { kind: 'help' }
+  | { kind: 'remind'; body: string }
+  | { kind: 'remindList' }
+  | { kind: 'remindCancel'; ids: number[] };
 
 const HAS_DATE_WORD = /\d{1,2}\/\d{1,2}|\d{1,2}月\d{1,2}|\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|今天|今晚|明天|後天|(?:週|周|星期|禮拜)[一二三四五六日天]/;
 
@@ -270,6 +274,8 @@ export function parseCommand(raw: string): LifeCommand | null {
   const t = raw.trim().replace(/^／/, '/');
   let m: RegExpMatchArray | null;
   if ((m = t.match(/^(?:\/待辦清單|待辦清單)$/))) return { kind: 'list' };
+  const rc = parseReminderCommand(t);
+  if (rc) return rc;
   // 冒號可有可無（Edward 2026-12-21：「不用冒號，待辦開頭的都算」）。
   if ((m = t.match(/^\/?待辦[：:，,、\s]*([\s\S]+)$/))) return { kind: 'todo', body: m[1].trim() };
   if ((m = t.match(/^(?:\/(?:行程|活動)\s+|(?:行程|活動)[：:]\s*)([\s\S]+)$/))) return { kind: 'event', body: m[1].trim() };
@@ -292,6 +298,9 @@ export const HELP_TEXT = [
   '待辦 內容（冒號可加可不加）',
   '行程 日期 時間 內容（例：行程 12/24 20:00-22:00 聖誕晚餐；沒寫時間就是全天）',
   '完成 編號（例：完成 3）',
+  '提醒 時間 內容（例：提醒 18:00 叫貓貓起床、提醒 明天早上8點 倒垃圾、提醒 30分鐘後 拿衣服）',
+  '提醒 每天／平日／每週三／每月10號 時間 內容（重複提醒）',
+  '提醒清單、取消提醒 編號',
   '/待辦清單',
   '/今天、/明天',
   '/吃什麼 條件（例：/吃什麼 日式、/吃什麼 寵物）',
@@ -308,6 +317,8 @@ export interface LifeMessage {
   authorId?: string;
   messageId: string;
   at: number;
+  /** 站長一對一（LINE 私訊 bot）傳的；提醒只私訊他。 */
+  direct?: boolean;
 }
 
 /** 群組裡新增一件待辦（給收件匣用）。 */
@@ -333,6 +344,8 @@ export interface PearlLifeOptions {
   broadcast: (text: string) => Promise<void>;
   /** 新增待辦之後呼叫（不等它、不管它成不成功）。 */
   onTodoAdded?: (ev: TodoAddedEvent) => Promise<void> | void;
+  /** 到點提醒（沒給 → 提醒指令回「還沒開」）。 */
+  reminders?: PearlReminders | null;
   fetchImpl?: typeof fetch;
   now?: () => number;
   random?: () => number;
@@ -750,6 +763,16 @@ export class PearlLife {
             return { text: await this.pickRestaurants(cmd.filter) };
           case 'help':
             return { text: HELP_TEXT };
+          case 'remind':
+          case 'remindList':
+          case 'remindCancel': {
+            const r = this.opts.reminders;
+            if (!r) return { text: '提醒功能還沒開。' };
+            const ctx = { direct: !!msg.direct, speaker: msg.speaker, platform: msg.platform, messageId: msg.messageId, at: msg.at };
+            if (cmd.kind === 'remind') return { text: await r.add(cmd.body, ctx) };
+            if (cmd.kind === 'remindList') return { text: await r.list(!!msg.direct) };
+            return { text: await r.cancel(cmd.ids, !!msg.direct) };
+          }
         }
       }
       const links = findMapsLinks(msg.text);
@@ -827,6 +850,7 @@ export class PearlLife {
 
   /** 每分鐘叫一次：到了時間、還沒發過就發。不丟錯。 */
   async tick(): Promise<void> {
+    void this.opts.reminders?.tick();
     if (this.ticking) return;
     this.ticking = true;
     try {
