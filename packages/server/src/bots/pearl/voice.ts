@@ -277,7 +277,7 @@ const DIRECT_TIME_START =
 /** bot 自己就能做完、不用交給助理的指令（提醒、查清單、今天明天、吃什麼、說明）。待辦、行程、完成照舊進收件匣。 */
 export function botHandlesFully(text: string): boolean {
   const c = parseCommand(text);
-  return !!c && ['remind', 'remindList', 'remindCancel', 'list', 'day', 'eat', 'help'].includes(c.kind);
+  return !!c && ['remind', 'remindList', 'remindCancel', 'list', 'day', 'eat', 'help', 'extra', 'bus'].includes(c.kind);
 }
 
 /** bot 做完的事寫進收件匣的篩選結果：非指令（助理不用再動）。 */

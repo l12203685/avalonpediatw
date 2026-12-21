@@ -22,6 +22,7 @@ import { formatTaipeiTime } from '../../practice/PracticeReportWriter';
 import { addDays, taipeiIso, type CalendarEvent, type PearlCalendarApi } from './calendar';
 import { parseReminderCommand, type PearlReminders } from './reminders';
 import { PearlExtras, parseExtrasCommand, type ExtrasMessage } from './extras';
+import { parseBusCommand, type BusCommand, type PearlBus } from './bus';
 
 export const TODO_TAB = '待辦';
 export const TODO_HEADER = ['編號', '內容', '日期', '時間', '狀態', '誰加的', '加入時間(+08)', '完成時間(+08)', '日曆事件ID', '來源', '來源訊息ID'];
@@ -267,7 +268,8 @@ export type LifeCommand =
   | { kind: 'remind'; body: string }
   | { kind: 'remindList' }
   | { kind: 'remindCancel'; ids: number[] }
-  | { kind: 'extra' };
+  | { kind: 'extra' }
+  | { kind: 'bus'; cmd: BusCommand };
 
 const HAS_DATE_WORD = /\d{1,2}\/\d{1,2}|\d{1,2}月\d{1,2}|\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|今天|今晚|明天|後天|(?:週|周|星期|禮拜)[一二三四五六日天]/;
 
@@ -279,6 +281,8 @@ export function parseCommand(raw: string): LifeCommand | null {
   const rc = parseReminderCommand(t);
   if (rc) return rc;
   if (parseExtrasCommand(t)) return { kind: 'extra' };
+  const bc = parseBusCommand(t);
+  if (bc) return { kind: 'bus', cmd: bc };
   // 冒號可有可無（Edward 2026-12-21：「不用冒號，待辦開頭的都算」）。
   if ((m = t.match(/^\/?待辦[：:，,、\s]*([\s\S]+)$/))) return { kind: 'todo', body: m[1].trim() };
   if ((m = t.match(/^(?:\/(?:行程|活動)\s+|(?:行程|活動)[：:]\s*)([\s\S]+)$/))) return { kind: 'event', body: m[1].trim() };
@@ -308,6 +312,7 @@ export const HELP_TEXT = [
   '取貨 全家 洗衣精／拿了 編號／取貨清單',
   '吃過 店名（30 天內 /吃什麼 不抽它）',
   '/在哪（看兩人最後說的下班、到家、出門）',
+  '/公車 226 中山國小（臺北市公車到站）',
   '/待辦清單',
   '/今天、/明天',
   '/吃什麼 條件（例：/吃什麼 日式、/吃什麼 寵物）',
@@ -357,6 +362,8 @@ export interface PearlLifeOptions {
   reminders?: PearlReminders | null;
   /** 購物、取貨、狀態、吃過。 */
   extras?: PearlExtras | null;
+  /** 公車到站。 */
+  bus?: PearlBus | null;
   /** 發話人是誰（狒、可）；認不出來 → null。 */
   whoIs?: (msg: LifeMessage) => Promise<string | null>;
   fetchImpl?: typeof fetch;
@@ -787,6 +794,10 @@ export class PearlLife {
             return { text: await this.pickRestaurants(cmd.filter) };
           case 'help':
             return { text: HELP_TEXT };
+          case 'bus': {
+            const b = this.opts.bus;
+            return { text: b ? await b.query(cmd.cmd.route, cmd.cmd.stop) : '這個功能還沒開。' };
+          }
           case 'extra': {
             const x = this.opts.extras;
             if (!x) return { text: '這個功能還沒開。' };
