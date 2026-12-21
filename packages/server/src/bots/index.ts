@@ -516,10 +516,12 @@ export function startStatsDigest(): void {
   const discordChannelId = (process.env.LOBBY_MIRROR_DISCORD_CHANNEL_ID || '').trim();
   const lineGroupId = (process.env.LOBBY_MIRROR_LINE_GROUP_ID || '').trim();
   if (!discordChannelId && !lineGroupId) return;
+  // 模擬瓦／聊天／意見主題的週數字（stats/weeklyActivity.ts，只有數字、零費用）；讀不到就少那張卡，照常發文。
+  const activity = { topics: () => getFeedbackService().snapshot().weeks };
   statsDigest = new WeeklyDigestScheduler({
-    buildText: (now) => weeklyDigestText(now),
+    buildText: (now) => weeklyDigestText(now, activity),
     // STATS_DIGEST_CHART=false posts the text digest only (the pre-2026-11-10 format).
-    ...(envFlagOff('STATS_DIGEST_CHART') ? {} : { buildImage: (now: number) => weeklyDigestPng(now) }),
+    ...(envFlagOff('STATS_DIGEST_CHART') ? {} : { buildImage: (now: number) => weeklyDigestPng(now, activity) }),
     destinations: [discordDigestDestination(discordChannelId), lineDigestDestination(lineGroupId)],
   });
   statsDigest.start();

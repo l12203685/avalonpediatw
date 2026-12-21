@@ -44,8 +44,39 @@ const OVERALL: Array<[string, number]> = [
   ['霧島', 46.5],
 ];
 
-const bars = (list: Array<[string, number]>) =>
-  list.map(([name, v], i) => ({ rank: i + 1, name, value: v, valueLabel: chartPct(v) }));
+const bars = (list: Array<[string, number]>, prev?: Array<number | null>) =>
+  list.map(([name, v], i) => ({ rank: i + 1, name, value: v, valueLabel: chartPct(v), ...(prev ? { prevRank: prev[i] } : {}) }));
+
+/** Last week's ranks (schemaVersion 5): ▲ / ▼ / – / 新 all show up. */
+const MAIN_PREV: Array<number | null> = [1, 4, 2, null, 5, 6, 3, 8, null, 9];
+const POSITION_PREV: Array<number | null> = [2, 1, 3, 5, 4, null, 7, 6, 10, 8];
+const OVERALL_PREV: Array<number | null> = [1, 2, 3, 4, 6, 5, 7, 9, 8, null];
+
+const ASSASSIN: Array<[string, number, number, number | null]> = [
+  ['霧島', 80, 16, 2],
+  ['Ash Vale', 75, 15, 1],
+  ['夜貓子', 70, 14, 3],
+  ['北風與太陽的長名字玩家', 65, 13, null],
+  ['Kestrel', 65, 13, 4],
+  ['小橘子', 60, 12, 7],
+  ['青石', 55, 11, 5],
+  ['juno_42', 55, 11, 8],
+  ['白楊', 50, 10, 9],
+  ['阿凱', 45, 9, 6],
+];
+
+const ELO: Array<[string, number, number, number | null]> = [
+  ['星野旅人', 1712.4, 812, 1],
+  ['Ash Vale', 1688.0, 655, 3],
+  ['青石', 1671.9, 934, 2],
+  ['Mira K', 1650.2, 402, 4],
+  ['Tovo Wren', 1633.5, 377, null],
+  ['霧島', 1629.1, 515, 5],
+  ['小橘子', 1617.8, 290, 8],
+  ['北風與太陽的長名字玩家', 1604.4, 248, 6],
+  ['juno_42', 1598.0, 333, 7],
+  ['白楊', 1590.6, 610, 10],
+];
 
 const ranks = (...list: Array<[number, string[], number]>): WeeklyChartRoleRank[] =>
   list.map(([rank, names, v]) => ({ rank, names, valueLabel: chartPct(v) }));
@@ -63,12 +94,50 @@ export function sampleWeeklyChartData(): WeeklyChartData {
     main: {
       title: '角色理論勝率 Top 10',
       note: '各角色近 10 場、忠臣近 40 場，近 90 天內有出賽、六個特殊角色各至少 10 場、忠臣至少 40 場',
-      rows: bars(MAIN),
+      rows: bars(MAIN, MAIN_PREV),
       average: SAMPLE_AVERAGE,
       tiers: TIERS_ROLE,
     },
-    position: { title: '位置理論勝率 Top 10', note: '各人最近 100 場，近 90 天內有出賽、生涯至少 100 場', rows: bars(POSITION), average: 46.1, tiers: { high: 50.2, mid: 45.4, low: 41.2 } },
-    overall: { title: '整體理論勝率 Top 10', note: '各人生涯全部場次，近 90 天內有出賽、生涯至少 100 場', rows: bars(OVERALL), average: 46.1, tiers: { high: 50.3, mid: 45.3, low: 41.4 } },
+    position: { title: '位置理論勝率 Top 10', note: '各人最近 100 場，近 90 天內有出賽、生涯至少 100 場', rows: bars(POSITION, POSITION_PREV), average: 46.1, tiers: { high: 50.2, mid: 45.4, low: 41.2 } },
+    overall: { title: '整體理論勝率 Top 10', note: '各人生涯全部場次，近 90 天內有出賽、生涯至少 100 場', rows: bars(OVERALL, OVERALL_PREV), average: 46.1, tiers: { high: 50.3, mid: 45.3, low: 41.4 } },
+    weekly: {
+      title: '本週戰況',
+      note: '11/3～11/9',
+      tiles: [
+        { label: '本週新局', value: '23', detail: '上週 19 局' },
+        { label: '三紅', value: '10', tone: 'red' },
+        { label: '三藍死', value: '6', tone: 'red' },
+        { label: '三藍活', value: '7', tone: 'blue' },
+      ],
+    },
+    assassin: {
+      title: '刺客刺中率 Top 10',
+      note: '各人最近 20 次刺殺，近 90 天內有出賽、至少 10 次刺殺',
+      average: 43.9,
+      rows: ASSASSIN.map(([name, v, hits, prev], i) => ({
+        rank: i + 1, name, value: v, valueLabel: chartPct(v), detail: `${hits}/20`, prevRank: prev,
+      })),
+    },
+    elo: {
+      title: 'Elo 實力評分 Top 10',
+      note: '近 90 天內有出賽、至少 30 場',
+      scale: 'elo',
+      rows: ELO.map(([name, elo, games, prev], i) => ({
+        rank: i + 1, name, value: elo, valueLabel: String(Math.round(elo)), detail: `${games} 場`, prevRank: prev,
+      })),
+    },
+    activity: {
+      title: '模擬瓦',
+      note: '11/2～11/8',
+      tiles: [
+        { label: '題數', value: '14' },
+        { label: '作答人次', value: '96' },
+        { label: '作答人數', value: '31' },
+        { label: '與原局真人相同', value: '54%' },
+        { label: '與百科AI首選相同', value: '61%' },
+        { label: '寫了理由', value: '22' },
+      ],
+    },
     improved: {
       title: '進步榜 Top 5',
       note: '各角色近 10 場、忠臣近 40 場 vs 再之前同樣場數，近 90 天內有出賽',
@@ -114,5 +183,21 @@ export function sampleWeeklyChartData(): WeeklyChartData {
     },
     footerLines: ['查個人：/戰績 名字｜兩人默契：/默契 名字1 名字2', '完整圖表與個人戰績（不用登入）'],
     url: 'https://avalon-game-platform.web.app/#stats',
+  };
+}
+
+/** The same chart for a week without games and an older cache (no prevRank, no Elo, nobody on the 刺中率 board). */
+export function sampleQuietWeekChartData(): WeeklyChartData {
+  const base = sampleWeeklyChartData();
+  const plain = (panel: NonNullable<WeeklyChartData['position']>) => ({ ...panel, rows: panel.rows.map(({ prevRank: _p, ...row }) => row) });
+  return {
+    ...base,
+    main: plain(base.main),
+    position: base.position ? plain(base.position) : null,
+    overall: base.overall ? plain(base.overall) : null,
+    weekly: { title: '本週戰況', note: '12/15～12/21', tiles: [], emptyNote: '本週無新局（資料至 12/10）｜上週 0 局' },
+    assassin: { title: '刺客刺中率', note: null, rows: [], emptyNote: '目前沒有符合條件的刺客' },
+    elo: null,
+    activity: null,
   };
 }

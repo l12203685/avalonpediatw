@@ -163,13 +163,19 @@ export class SimChoiceLog {
   }
 }
 
-/** 照環境變數建；沒有憑證或關掉 → null（作答、公布照常，只是不存）。 */
-export function createSimChoiceLog(env: NodeJS.ProcessEnv = process.env): SimChoiceLog | null {
+/** 「模擬瓦作答紀錄」在哪一份試算表（SIM_CHOICE_SHEET_ID → SIM_WHY_SHEET_ID → PRACTICE_REPORT_SHEET_ID → 預設）；關掉 → null。 */
+export function simChoiceSheetId(env: NodeJS.ProcessEnv = process.env): string | null {
   const own = (env.SIM_CHOICE_SHEET_ID ?? '').trim();
   const why = (env.SIM_WHY_SHEET_ID ?? '').trim();
   if (own.toLowerCase() === 'off' || (!own && why.toLowerCase() === 'off')) return null;
   const practice = (env.PRACTICE_REPORT_SHEET_ID ?? '').trim();
-  const sheetId = own || why || (practice && practice.toLowerCase() !== 'off' ? practice : DEFAULT_PRACTICE_REPORT_SHEET_ID);
+  return own || why || (practice && practice.toLowerCase() !== 'off' ? practice : DEFAULT_PRACTICE_REPORT_SHEET_ID);
+}
+
+/** 照環境變數建；沒有憑證或關掉 → null（作答、公布照常，只是不存）。 */
+export function createSimChoiceLog(env: NodeJS.ProcessEnv = process.env): SimChoiceLog | null {
+  const sheetId = simChoiceSheetId(env);
+  if (!sheetId) return null;
   const { client } = createSheetsClient(sheetId, env.GOOGLE_SERVICE_ACCOUNT_JSON);
   return client ? new SimChoiceLog(client) : null;
 }

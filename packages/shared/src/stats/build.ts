@@ -35,6 +35,8 @@ export interface BuildOptions {
   /** 只從名單 / 榜上拿掉的人（不改任何人的數字）。 */
   hidden?: ReadonlySet<string>;
   gamesKey?: string;
+  /** overview.schemaVersion（dataset.cacheSchemaVersion）。 */
+  schemaVersion?: number;
   leaderboard?: Omit<LeaderboardOptions, 'hidden'>;
   aliases?: Record<string, string>;
   chemistryRoster?: PairRoster;
@@ -68,6 +70,7 @@ export function buildSections(
     roleSeatFinalWinRates: stats.roleSeatFinalWinRates,
     hidden,
     gamesKey: options.gamesKey,
+    schemaVersion: options.schemaVersion,
   });
   const seatOutcomes = computeSeatOutcomesPerPlayer(games, stats.rows);
   for (const p of stats.rows) p.seatOutcomes = seatOutcomes.get(p.name) ?? {};

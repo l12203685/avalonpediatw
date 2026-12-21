@@ -38,6 +38,10 @@ name: Refresh analysis cache
 #       sim_bank.json（真人實戰、套用站長更正、不含模擬／百科AI／ProAvalon／娛樂），同一局沿用上一版題號；題庫變了而接下來
 #       8 天的 Threads 計畫跟著變的日子，把原本的題號寫進 threads_picks.json（已經寫好的第一則留言照舊對得上）。
 #       失敗時保留舊檔、不擋快取推送。
+# 週報名次快照（Edward 2026-12-21「主榜與 Elo 較上週名次升降」）：每週一（台灣時間）重算之後跑
+#       generate_cache.py --update-leaderboard-history，把當期排行的名次記進 packages/server/leaderboard_history.json
+#       （保留最近 8 週，跟快取一起 commit）；下週一重算時 compute_leaderboard 用 7 天前的快照寫每列的 prevRank。
+#       週一快取一定重寫（overview.weekly 本週戰況要用這週的 asOf）。快照只有排行上已公開的名字與名次。
 
 on:
   schedule:
@@ -75,6 +79,7 @@ jobs:
       WIKI_DOCS_DIR: docs/avalon-wiki
       SIM_BANK_PATH: packages/server/sim_bank.json
       THREADS_PICKS_PATH: packages/server/threads_picks.json
+      LEADERBOARD_HISTORY_PATH: packages/server/leaderboard_history.json
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
       - name: Pick the credentials secret
@@ -197,6 +202,17 @@ jobs:
           fi
           exit "${rc}"
 
+      - name: Record this week's leaderboard ranks (Mondays, leaderboard_history.json)
+        if: steps.creds.outputs.secret != ''
+        run: |
+          # 週一（+08）才記；只讀剛寫好的 analysis_cache.json，不讀試算表。失敗只警告，不擋快取推送。
+          if [ "$(TZ=Asia/Taipei date +%u)" = "1" ]; then
+            python packages/server/generate_cache.py --update-leaderboard-history || \
+              echo "::warning title=Leaderboard history not updated::generate_cache.py --update-leaderboard-history failed; next week's chart has no rank changes."
+          else
+            echo "Not Monday (+08): leaderboard_history.json unchanged."
+          fi
+
       - name: Export the Discord 牌譜 forum for the site's 牌譜紀錄 tab (records_cache.json)
         id: records
         if: steps.creds.outputs.secret != ''
@@ -305,7 +321,7 @@ jobs:
           GAMES_DATASET: ${{ steps.regen.outputs.games_dataset }}
         run: |
           # 首次產生的資料集／牌譜紀錄清單尚未追蹤，須以 git status 判斷有無變動。
-          if [ -z "$(git status --porcelain -- "${CACHE_PATH}" "${GAMES_PATH}" "${RECORDS_PATH}" "${GAME_DB_PATH}" "${GAME_DB_REPORT}" "${WIKI_PATH}" "${WIKI_DOCS_DIR}" "${SIM_BANK_PATH}" "${THREADS_PICKS_PATH}" docs/data/problem_games.json)" ]; then
+          if [ -z "$(git status --porcelain -- "${CACHE_PATH}" "${GAMES_PATH}" "${RECORDS_PATH}" "${GAME_DB_PATH}" "${GAME_DB_REPORT}" "${WIKI_PATH}" "${WIKI_DOCS_DIR}" "${SIM_BANK_PATH}" "${THREADS_PICKS_PATH}" "${LEADERBOARD_HISTORY_PATH}" docs/data/problem_games.json)" ]; then
             echo "analysis_cache.json, games_cache.json and records_cache.json are unchanged; nothing to commit."
             echo "- 結果：快取無變動，未 commit" >> "$GITHUB_STEP_SUMMARY"
             exit 0
@@ -338,7 +354,7 @@ jobs:
           if [ -f "${RECORDS_PATH}" ]; then
             git add -- "${RECORDS_PATH}"
           fi
-          for f in "${GAME_DB_PATH}" "${GAME_DB_REPORT}" "${WIKI_PATH}" "${SIM_BANK_PATH}" "${THREADS_PICKS_PATH}" docs/data/problem_games.json; do
+          for f in "${GAME_DB_PATH}" "${GAME_DB_REPORT}" "${WIKI_PATH}" "${SIM_BANK_PATH}" "${THREADS_PICKS_PATH}" "${LEADERBOARD_HISTORY_PATH}" docs/data/problem_games.json; do
             if [ -f "${f}" ]; then
               git add -- "${f}"
             fi

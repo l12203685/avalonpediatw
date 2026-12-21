@@ -511,6 +511,7 @@ export function computeStats(input: DecodedDataset, context: StatsContext, filte
   const built = buildSections(app.games, decoded.config, app.asOf, {
     hidden: app.hidden,
     gamesKey: decoded.dataset.key,
+    schemaVersion: typeof decoded.dataset.cacheSchemaVersion === 'number' ? decoded.dataset.cacheSchemaVersion : undefined,
     leaderboard: app.leaderboard,
     aliases: app.merge ? app.merge.aliases : { ...decoded.dataset.aliases, ...context.aliases },
     chemistryRoster: app.merge ? mergedRoster(context.chemistryRoster, app.merge.rename) : context.chemistryRoster,

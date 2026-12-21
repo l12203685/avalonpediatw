@@ -11,7 +11,9 @@ import {
   buildWeeklyChartSvg,
   chartPct,
   chartSigned,
+  eloAxis,
   escapeXml,
+  rankMove,
   tierLine,
   TIER_LEGEND,
   fitNames,
@@ -33,13 +35,18 @@ import {
   leaderboardChartData,
   weeklyChartData,
   weeklyDigestPng,
+  weeklyTilesPanel,
+  activityTilesPanel,
 } from '../bots/stats/statsQueries';
 import { WeeklyDigestScheduler } from '../bots/stats/weeklyDigest';
 import { ChatMirror } from '../bots/ChatMirror';
 import { LineReplyQueue } from '../bots/line/replyQueue';
 import { LINE_PREVIEW_MAX_BYTES, RelayMediaStore } from '../bots/media/relayMedia';
 import type { LeaderboardBoard, LeaderboardRow } from '../services/sheetsAnalysis';
-import { sampleWeeklyChartData } from './stats/weeklyChartSample';
+import { sampleQuietWeekChartData, sampleWeeklyChartData } from './stats/weeklyChartSample';
+
+// Rendering the full (taller since 2026-12-21) chart takes a few seconds on a busy machine: past vitest's 5 s default.
+vi.setConfig({ testTimeout: 30_000 });
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
@@ -91,9 +98,9 @@ const cache = vi.hoisted(() => {
         ]),
       ),
     } as Record<string, unknown>,
-    leaderboard: { asOf: '2026-11-08', boards: boards() } as { asOf: string; boards: LeaderboardBoard[] } | null,
+    leaderboard: { asOf: '2026-11-08', boards: boards() } as { asOf: string; boards: LeaderboardBoard[]; prevAsOf?: string } | null,
     boards,
-    rating: null as { theoryBaselines?: unknown } | null,
+    rating: null as { theoryBaselines?: unknown; players?: unknown[]; config?: Record<string, unknown>; asOf?: string | null } | null,
   };
 });
 
@@ -228,7 +235,8 @@ describe('buildWeeklyChartSvg', () => {
   });
 
   it('角色王 cards: red side tinted red, blue side tinted blue, up to three rank lines, ties on one line', () => {
-    const svg = buildWeeklyChartSvg(sampleWeeklyChartData());
+    // Without the 本週戰況 card (its 三紅 / 三藍死 / 三藍活 tiles use the same side tints).
+    const svg = buildWeeklyChartSvg({ ...sampleWeeklyChartData(), weekly: null });
     expect(svg.match(/fill="#fdeceb"/g)).toHaveLength(4); // 刺客 莫甘娜 莫德雷德 奧伯倫
     expect(svg.match(/fill="#e9f1fd"/g)).toHaveLength(3); // 梅林 派西維爾 忠臣
     expect(svg).toContain('夜貓子／阿凱');
@@ -260,7 +268,8 @@ describe('renderWeeklyChartPng', () => {
     const { width, height } = pngSize(png);
     expect(width).toBe(WEEKLY_CHART_WIDTH);
     expect(height).toBeGreaterThan(1500);
-    expect(height).toBeLessThan(2600); // three columns: about half the single-column height
+    // Weekly upgrade (2026-12-21): + 本週戰況, 刺客刺中率 | Elo and 模擬瓦 cards; still one phone-screen-wide card.
+    expect(height).toBeLessThan(4000);
     expect(png.length).toBeLessThan(LINE_PREVIEW_MAX_BYTES);
   });
 
@@ -520,5 +529,139 @@ describe('ChatMirror.enqueueLineReplyImage', () => {
     expect(m.enqueueLineReplyImage(Buffer.alloc(0), 'T')).toBe(false);
     expect(store.stats().entries).toBe(0);
     expect(m.lineReplyQueueSize()).toBe(0);
+  });
+});
+
+// ─── Weekly upgrade (Edward 2026-12-21) ──────────────────────────────────
+
+describe('rank marks, Elo axis and stat cards (weekly upgrade)', () => {
+  it('rankMove: ▲ up, ▼ down, – same, 新 not ranked last week, nothing without a snapshot', () => {
+    expect(rankMove(2, 5)).toBe('▲3');
+    expect(rankMove(5, 2)).toBe('▼3');
+    expect(rankMove(4, 4)).toBe('–');
+    expect(rankMove(4, null)).toBe('新');
+    expect(rankMove(4, undefined)).toBe('');
+  });
+
+  it('eloAxis: whole Elo numbers around the Top 10, never a percent axis', () => {
+    const elo = sampleWeeklyChartData().elo!;
+    expect(eloAxis(elo)).toEqual({ min: 1550, max: 1750 });
+    expect(eloAxis({ title: 'x', note: null, rows: [] })).toEqual({ min: 1000, max: 2000 });
+    const svg = buildWeeklyChartSvg(sampleWeeklyChartData());
+    expect(svg).toContain('>1712</text>');
+    expect(svg).not.toMatch(/>1\d{3}%</);
+    // Elo bars are drawn: 10 bars in the Elo colour.
+    expect(svg.match(/height="22" rx="4" fill="#0e7490"/g)).toHaveLength(10);
+  });
+
+  it('the full sample: 本週戰況 first, 刺中率 | Elo after the theory columns, 模擬瓦 last; ▲▼ and 新 marks', () => {
+    const full = buildWeeklyChartSvg(sampleWeeklyChartData());
+    const at = (t: string): number => full.indexOf(t);
+    const order = ['本週戰況', '角色理論勝率 Top 10', '整體理論勝率 Top 10', '刺客刺中率 Top 10', 'Elo 實力評分 Top 10', '進步榜', '角色王', '模擬瓦'].map(at);
+    expect(order.every((v) => v > 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    for (const t of ['>23</text>', '上週 19 局', '>三藍活</text>', '>▲2</text>', '>▼1</text>', '>新</text>', '>–</text>', '16/20', '812 場', '與百科AI首選相同', '>54%</text>']) {
+      expect(full).toContain(t);
+    }
+    expect(full.replace(/<[^>]*>/g, ' ')).not.toMatch(/\d\.\d/); // still no decimals anywhere
+  });
+
+  it('a quiet week on an older cache: 「本週無新局」, the empty 刺中率 note, no marks, no Elo', () => {
+    const svg = buildWeeklyChartSvg(sampleQuietWeekChartData());
+    expect(svg).toContain('本週無新局（資料至 12/10）');
+    expect(svg).toContain('目前沒有符合條件的刺客');
+    expect(svg).not.toMatch(/>[▲▼]\d+<\/text>/);
+    expect(svg).not.toContain('>新</text>');
+    expect(svg).not.toContain('Elo 實力評分');
+    expect(svg).not.toContain('模擬瓦');
+    const png = renderWeeklyChartPng(sampleQuietWeekChartData());
+    expect(pngSize(png).width).toBe(WEEKLY_CHART_WIDTH);
+  });
+
+  it('weeklyTilesPanel / activityTilesPanel: numbers only; null on an older cache or unreadable sheet', () => {
+    expect(weeklyTilesPanel(undefined)).toBeNull();
+    const zero = weeklyTilesPanel({
+      from: '2026-12-15', to: '2026-12-21', games: 0, threeRed: 0, threeBlueDead: 0, threeBlueAlive: 0, dataThrough: '2026-12-10',
+      prev: { from: '2026-12-08', to: '2026-12-14', games: 3, threeRed: 1, threeBlueDead: 1, threeBlueAlive: 1 },
+    });
+    expect(zero).toEqual({ title: '本週戰況', note: '12/15～12/21', tiles: [], emptyNote: '本週無新局（資料至 12/10）｜上週 3 局' });
+    const week = weeklyTilesPanel({ from: '2026-12-15', to: '2026-12-21', games: 4, threeRed: 2, threeBlueDead: 1, threeBlueAlive: 1 });
+    expect(week?.tiles.map((t) => `${t.label}=${t.value}`)).toEqual(['本週新局=4', '三紅=2', '三藍死=1', '三藍活=1']);
+    expect(activityTilesPanel(null)).toBeNull();
+    expect(activityTilesPanel({ from: '2026-12-14', to: '2026-12-20', sim: null, chat: null, topics: null })).toBeNull();
+    const sim = activityTilesPanel({
+      from: '2026-12-14', to: '2026-12-20', chat: null, topics: null,
+      sim: { questions: 3, answers: 10, answerers: 4, withWhy: 2, sameAsReal: { same: 5, compared: 8 }, sameAsAi: { same: 0, compared: 0 }, byKind: {}, byPlatform: {} },
+    });
+    expect(sim?.tiles.map((t) => t.value)).toEqual(['3', '10', '4', '63%', '—', '2']);
+  });
+});
+
+describe('weeklyChartData on a schemaVersion-5 cache (mocked)', () => {
+  const MONDAY = Date.UTC(2026, 11, 21, 4, 0); // 2026-12-21 12:00 +08
+  const ratingRow = (name: string, elo: number, games: number, lastPlayed: string, prevRank?: number | null) => ({
+    rank: 0, name, elo, sigma: 30, games, modelTheory: 50, provisional: games < 30, firstPlayed: '2025-01-01', lastPlayed,
+    ...(prevRank !== undefined ? { prevRank } : {}),
+  });
+
+  it('prevRank → marks on every theory column, 本週戰況, 刺中率 and Elo (board rule: ≥ 30 games, active 90 days)', async () => {
+    const boards = cache.boards().map((b) => ({ ...b, rows: b.rows.map((r) => ({ ...r, prevRank: r.rank === 1 ? 3 : r.rank === 2 ? null : r.rank })) }));
+    boards.push({
+      id: 'assassin', metric: 'hitRate', title: '刺客刺中率', period: '各人最近 20 次刺殺', windowGames: 20, minGames: 10,
+      note: '近 90 天內有出賽、至少 10 次刺殺；說明',
+      rows: [{ rank: 1, name: '刺1', value: 70, hits: 14, attempts: 20, games: 20, prevRank: 2 }, { rank: 2, name: '刺2', value: 60, hits: 6, attempts: 10, games: 10, prevRank: 1 }],
+    });
+    cache.leaderboard = { asOf: '2026-12-21', boards, prevAsOf: '2026-12-14' };
+    cache.overview = { ...cache.overview, weekly: {
+      from: '2026-12-15', to: '2026-12-21', games: 0, threeRed: 0, threeBlueDead: 0, threeBlueAlive: 0, dataThrough: '2026-12-10',
+      prev: { from: '2026-12-08', to: '2026-12-14', games: 2, threeRed: 1, threeBlueDead: 0, threeBlueAlive: 1 },
+    } };
+    cache.rating = {
+      asOf: '2026-12-21',
+      config: { boardMinGames: 30, activeDays: 90 },
+      players: [
+        ratingRow('新手', 1800, 12, '2026-12-10', null),        // provisional: never on the board
+        ratingRow('老將', 1750, 400, '2026-08-01', 1),          // last played > 90 days before: off the board
+        ratingRow('甲', 1652.6, 300, '2026-12-10', 2),
+        ratingRow('乙', 1640.2, 120, '2026-12-01', 1),
+        ratingRow('丙', 1601, 35, '2026-09-23', null),          // exactly the 90th day back: on the board
+      ],
+    };
+    try {
+      const data = await weeklyChartData(MONDAY);
+      expect(data.main.rows[0]).toMatchObject({ name: '甲1', prevRank: 3 });
+      expect(data.main.rows[1]).toMatchObject({ name: '甲2', prevRank: null });
+      expect(data.position?.rows[0].prevRank).toBe(3);
+      expect(data.weekly?.emptyNote).toBe('本週無新局（資料至 12/10）｜上週 2 局');
+      expect(data.assassin?.rows.map((r) => [r.name, r.valueLabel, r.detail, r.prevRank])).toEqual([['刺1', '70%', '14/20', 2], ['刺2', '60%', '6/10', 1]]);
+      expect(data.assassin?.average).toBe(43.9);
+      expect(data.elo?.scale).toBe('elo');
+      expect(data.elo?.note).toBe('近 90 天內有出賽、至少 30 場');
+      expect(data.elo?.rows.map((r) => [r.rank, r.name, r.valueLabel, r.prevRank])).toEqual([[1, '甲', '1653', 2], [2, '乙', '1640', 1], [3, '丙', '1601', null]]);
+      expect(data.activity).toBeNull(); // no Google credentials in tests: the 模擬瓦 card is left out
+      const svg = buildWeeklyChartSvg(data);
+      expect(svg).toContain('▲1'); // 刺1 2 → 1
+      expect(svg).toContain('▼1'); // 甲 on the Elo board? 2 → 1 is ▲1; 乙 1 → 2 is ▼1
+      expect(svg).toContain('本週無新局（資料至 12/10）');
+      const png = await weeklyDigestPng(MONDAY);
+      expect(png.length).toBeLessThan(LINE_PREVIEW_MAX_BYTES);
+    } finally {
+      cache.leaderboard = { asOf: '2026-11-08', boards: cache.boards() };
+      const { weekly: _w, ...overview } = cache.overview as Record<string, unknown>;
+      cache.overview = overview;
+      cache.rating = null;
+    }
+  });
+
+  it('an older cache (no prevRank, no weekly, no rating players, no assassin board): no marks, no extra cards', async () => {
+    cache.leaderboard = { asOf: '2026-11-08', boards: cache.boards() };
+    const data = await weeklyChartData(MONDAY);
+    expect(data.main.rows.every((r) => !('prevRank' in r))).toBe(true);
+    expect(data.weekly).toBeNull();
+    expect(data.elo).toBeNull();
+    expect(data.assassin).toEqual({ title: '刺客刺中率', note: null, rows: [], emptyNote: '目前沒有符合條件的刺客' });
+    const svg = buildWeeklyChartSvg(data);
+    expect(svg).not.toMatch(/>[▲▼]\d+<\/text>/);
+    expect(svg).not.toContain('本週戰況');
   });
 });

@@ -25,7 +25,9 @@ import type {
   PlayerTheoryWindow,
   PlaystyleData,
   PlaystylePlayerData,
+  RatingPlayerRow,
   StrengthPlayerData,
+  WeeklyOutcomes,
 } from '../../services/sheetsAnalysis';
 import { isTheoryBoard, playerOutcomeBlocks, theoryLastWindows } from '../../services/sheetsAnalysis';
 import {
@@ -43,6 +45,8 @@ import { CLAIM_HELP_TEXT, CLAIM_USAGE, REPORT_HELP_TEXT, REPORT_USAGE } from '..
 // Leaf files on purpose (no imports): ../recordCorrection/commands and ../dailyQuestion/commands import this module back.
 import { CORRECTION_HELP_TEXT, CORRECTION_USAGE } from '../recordCorrection/parse';
 import { DAILY_QUESTION_HELP_TEXT, DAILY_QUESTION_USAGE } from '../dailyQuestion/usage';
+import { rankMove } from './weeklyChart';
+import type { SimWeeklyStats } from './weeklyActivity';
 
 // Name lookup lives in @avalon/shared (the website's player search and the stats API use the
 // same rules; normalizeName = playerNameKey, the rule generate_cache.py merges players by).
@@ -547,6 +551,8 @@ export interface LeaderboardLine {
   /** schemaVersion 4: 整體理論 (career; role × seat since 2026-10-28). */
   overallTheory?: number | null;
   careerGames?: number | null;
+  /** schemaVersion 5: last week's rank (null = not on the board then); absent = no mark. */
+  prevRank?: number | null;
 }
 
 export interface LeaderboardView {
@@ -657,6 +663,7 @@ export function boardView(board: LeaderboardBoard, size: number = LEADERBOARD_SI
       finalWinRate: numOrNull(r.finalWinRate),
       games: r.games,
       ...(r.overallTheory !== undefined ? { overallTheory: numOrNull(r.overallTheory), careerGames: numOrNull(r.careerGames) } : {}),
+      ...(r.prevRank !== undefined ? { prevRank: numOrNull(r.prevRank) } : {}),
     })),
   };
 }
@@ -727,15 +734,18 @@ export function leaderboardLines(view: LeaderboardView): string[] {
   const lines = [view.title];
   if (view.rows.length === 0) lines.push(view.emptyNote ?? '（目前沒有排行資料）');
   for (const r of view.rows) {
+    // schemaVersion 5: 「▲2／▼1／–／新」 vs last week right after the name (nothing on an older cache).
+    const move = rankMove(r.rank, r.prevRank);
+    const name = move ? `${r.name} ${move}` : r.name;
     if (r.overallTheory !== undefined) {
       const games = typeof r.careerGames === 'number' ? `生涯 ${r.careerGames} 場` : `${r.games} 場`;
       lines.push(
-        `${rankLabel(r.rank)} ${r.name}\u3000角色理論 ${pct(r.roleTheory)}｜位置理論 ${pct(r.positionTheory)}｜整體理論 ${pct(r.overallTheory)}｜最終 ${pct(r.finalWinRate)}｜${games}`,
+        `${rankLabel(r.rank)} ${name}\u3000角色理論 ${pct(r.roleTheory)}｜位置理論 ${pct(r.positionTheory)}｜整體理論 ${pct(r.overallTheory)}｜最終 ${pct(r.finalWinRate)}｜${games}`,
       );
       continue;
     }
     lines.push(
-      `${rankLabel(r.rank)} ${r.name}\u3000角色理論 ${pct(r.roleTheory)}｜位置理論 ${pct(r.positionTheory)}｜最終 ${pct(r.finalWinRate)}｜${r.games} 場`,
+      `${rankLabel(r.rank)} ${name}\u3000角色理論 ${pct(r.roleTheory)}｜位置理論 ${pct(r.positionTheory)}｜最終 ${pct(r.finalWinRate)}｜${r.games} 場`,
     );
   }
   return lines;
@@ -811,6 +821,116 @@ export function newcomersQualifier(board: Pick<LeaderboardBoard, 'period'>, role
     ? `新人例外：看全部場次，角色理論每個角色最多算近 ${roleWindows.special} 場、忠臣 ${roleWindows.loyal} 場`
     : '新人例外：看全部場次';
   return `${board.period}，${scope}`;
+}
+
+// ─── Weekly digest additions (Edward 2026-12-21, numbers only) ───────────
+
+/** "2026-12-15" → "12/15"; anything else unchanged. */
+export function mdDate(isoDate: string | null | undefined): string {
+  const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(isoDate ?? '');
+  return m ? `${Number(m[1])}/${Number(m[2])}` : String(isoDate ?? '');
+}
+
+/** 「本週無新局（資料至 12/10）」 — the 本週戰況 text when the week has no game. */
+export function noGamesThisWeek(weekly: Pick<WeeklyOutcomes, 'dataThrough'>): string {
+  return weekly.dataThrough ? `本週無新局（資料至 ${mdDate(weekly.dataThrough)}）` : '本週無新局';
+}
+
+/**
+ * "🗓️ 本週戰況（12/15～12/21）：新增 5 局｜三紅 2・三藍死 1・三藍活 2｜上週 7 局" from overview.weekly, or
+ * "…：本週無新局（資料至 12/10）｜上週 7 局"; null on an older cache (no weekly block).
+ */
+export function weeklyOutcomeLine(weekly: WeeklyOutcomes | null | undefined): string | null {
+  if (!weekly || typeof weekly.games !== 'number') return null;
+  const head = `🗓️ 本週戰況（${mdDate(weekly.from)}～${mdDate(weekly.to)}）：`;
+  const prev = weekly.prev && typeof weekly.prev.games === 'number' ? `｜上週 ${weekly.prev.games} 局` : '';
+  if (weekly.games <= 0) return `${head}${noGamesThisWeek(weekly)}${prev}`;
+  return `${head}新增 ${weekly.games} 局｜三紅 ${weekly.threeRed}・三藍死 ${weekly.threeBlueDead}・三藍活 ${weekly.threeBlueAlive}${prev}`;
+}
+
+/** "🗡️ 刺客刺中率 Top 10（各人最近 20 次刺殺）：甲 80.0%（16/20）、…" from the `assassin` board; null when absent / empty. */
+export function assassinLine(board: LeaderboardBoard | null | undefined, size: number = LEADERBOARD_SIZE): string | null {
+  if (!board || !Array.isArray(board.rows) || board.rows.length === 0) return null;
+  const rows = board.rows.slice(0, size);
+  const parts = rows.map((r) => {
+    const move = rankMove(r.rank, r.prevRank);
+    const ratio = typeof r.hits === 'number' && typeof r.attempts === 'number' ? `（${r.hits}/${r.attempts}）` : '';
+    return `${r.name} ${pct(r.value)}${ratio}${move ? ` ${move}` : ''}`;
+  });
+  return `🗡️ ${board.title} Top ${rows.length}${board.period ? `（${board.period}）` : ''}：${parts.join('、')}`;
+}
+
+/** One row of the Elo board as the bots show it (rank within the board, not rating.players[].rank). */
+export interface EloBoardRow {
+  rank: number;
+  name: string;
+  elo: number;
+  games: number;
+  prevRank?: number | null;
+}
+
+/**
+ * The site's default Elo board (generate_cache.rating_board_ranks; prevRank is ranked the same way):
+ * not provisional, ≥ config.boardMinGames rated games, last played within config.activeDays days of `asOf`
+ * (asOf included; no asOf → no activity rule), by Elo. Top `size`.
+ */
+export function eloBoardRows(
+  rating: { players: readonly RatingPlayerRow[]; config?: Record<string, unknown>; asOf?: string | null } | null | undefined,
+  size: number = LEADERBOARD_SIZE,
+): EloBoardRow[] {
+  if (!rating || !Array.isArray(rating.players)) return [];
+  const cfg = rating.config ?? {};
+  const minGames = typeof cfg.boardMinGames === 'number' ? cfg.boardMinGames : 30;
+  const activeDays = typeof cfg.activeDays === 'number' ? cfg.activeDays : 90;
+  let from = '';
+  if (rating.asOf && /^\d{4}-\d{2}-\d{2}$/.test(rating.asOf) && activeDays > 0) {
+    const t = Date.parse(`${rating.asOf}T00:00:00Z`) - (activeDays - 1) * 24 * 60 * 60 * 1000;
+    from = new Date(t).toISOString().slice(0, 10);
+  }
+  return rating.players
+    .filter((r) => !r.provisional && r.games >= minGames && (!from || (r.lastPlayed ?? '') >= from) && Number.isFinite(r.elo))
+    .slice()
+    .sort((a, b) => b.elo - a.elo || b.games - a.games || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    .slice(0, size)
+    .map((r, i) => ({ rank: i + 1, name: r.name, elo: r.elo, games: r.games, ...(r.prevRank !== undefined ? { prevRank: r.prevRank } : {}) }));
+}
+
+/** "近 90 天內有出賽、至少 30 場" — the Elo board's qualifier. */
+export function eloQualifier(config: Record<string, unknown> | null | undefined): string {
+  const minGames = typeof config?.boardMinGames === 'number' ? config.boardMinGames : 30;
+  const activeDays = typeof config?.activeDays === 'number' ? config.activeDays : 90;
+  return `${activeDays > 0 ? `近 ${activeDays} 天內有出賽、` : ''}至少 ${minGames} 場`;
+}
+
+/** "📊 Elo 實力評分 Top 10（近 90 天內有出賽、至少 30 場）：甲 1650 ▲2、乙 1620 –、…"; null without rows. */
+export function eloLine(rows: readonly EloBoardRow[], qualifier: string): string | null {
+  if (rows.length === 0) return null;
+  const parts = rows.map((r) => {
+    const move = rankMove(r.rank, r.prevRank);
+    return `${r.name} ${Math.round(r.elo)}${move ? ` ${move}` : ''}`;
+  });
+  return `📊 Elo 實力評分 Top ${rows.length}（${qualifier}）：${parts.join('、')}`;
+}
+
+/** 與原局相同等比例（0–100，整數四捨五入）；沒有可比的 = null。 */
+export function sharePct(part: { same: number; compared: number } | null | undefined): number | null {
+  if (!part || !(part.compared > 0)) return null;
+  return Math.round((part.same / part.compared) * 100);
+}
+
+/** "🧩 模擬瓦（12/14～12/20）：12 題・作答 85 人次・31 人｜與原局相同 54%｜與百科AI首選相同 61%｜寫理由 20 則"; null without answers. */
+export function simActivityLine(sim: SimWeeklyStats | null | undefined, from: string, to: string): string | null {
+  if (!sim) return null;
+  const head = `🧩 模擬瓦（${mdDate(from)}～${mdDate(to)}）：`;
+  if (sim.answers <= 0) return `${head}這週沒有人作答`;
+  const real = sharePct(sim.sameAsReal);
+  const ai = sharePct(sim.sameAsAi);
+  return (
+    `${head}${sim.questions} 題・作答 ${sim.answers} 人次・${sim.answerers} 人` +
+    (real !== null ? `｜與原局相同 ${real}%` : '') +
+    (ai !== null ? `｜與百科AI首選相同 ${ai}%` : '') +
+    `｜寫理由 ${sim.withWhy} 則`
+  );
 }
 
 /** The overview fields the totals line reads; the two-stage sections are optional (older caches). */

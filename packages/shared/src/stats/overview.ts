@@ -61,8 +61,12 @@ export interface SeatPositionRow {
   outcomes: OutcomeSplit;
 }
 
-/** overview.schemaVersion（generate_cache.CACHE_SCHEMA_VERSION）。 */
-export const CACHE_SCHEMA_VERSION = 4;
+/**
+ * overview.schemaVersion（generate_cache.CACHE_SCHEMA_VERSION）。5（2026-12-21）只多了快取專屬欄位
+ * （overview.weekly、排行列的 prevRank，見 parity.ts CACHE_ONLY_KEYS），引擎算的區塊跟 4 相同；
+ * 引擎蓋的版本取資料集的 cacheSchemaVersion（OverviewOptions.schemaVersion），跟同批快取一致。
+ */
+export const CACHE_SCHEMA_VERSION = 5;
 
 const SEAT_ORDER = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
 const SEAT_ORDER_LABELS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
@@ -197,6 +201,8 @@ export function topPlayersByOverallTheory(players: readonly PlayerRow[], cfg: Ga
 export interface OverviewOptions {
   /** 只從排名清單拿掉的人（篩選的 hideFromLists）。 */
   hidden?: ReadonlySet<string>;
+  /** overview.schemaVersion：寫這批資料集的產生器版本（dataset.cacheSchemaVersion）；沒給 = CACHE_SCHEMA_VERSION。 */
+  schemaVersion?: number;
   gamesKey?: string;
   /** computeRoleSeatFinalWinRates(games)（沒給就在這裡算）。 */
   roleSeatFinalWinRates?: Record<string, Record<string, number>>;
@@ -258,7 +264,7 @@ export function computeOverview(
     topPlayersByTheory: topByTheory.map((p) => ({ name: p.name, roleTheory: p.roleTheory, winRate: p.winRate, games: p.totalGames })),
     topPlayersByGames: topByGames.map((p) => ({ name: p.name, games: p.totalGames, winRate: p.winRate, ...playerGameOutcomes(p) })),
     seatPositionWinRates: computeSeatPositionWinRates(games),
-    schemaVersion: CACHE_SCHEMA_VERSION,
+    schemaVersion: options.schemaVersion ?? CACHE_SCHEMA_VERSION,
     missionStage: { games: settled, threeRed, threeBlue, redPct: rate(threeRed, settled), bluePct: rate(threeBlue, settled) },
     assassinationStage: {
       games: threeBlue, merlinKilled: threeBlueDead, merlinSurvived: threeBlueAlive,

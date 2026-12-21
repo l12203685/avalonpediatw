@@ -16,6 +16,7 @@ import {
   taipeiClock,
 } from '../bots/stats/weeklyDigest';
 import { weeklyDigestText } from '../bots/stats/statsQueries';
+import { __resetWeeklyActivityMemoForTests } from '../bots/stats/weeklyActivity';
 import { STATS_REPLY_MAX_CHARS } from '../bots/stats/statsReplies';
 import type { LeaderboardBoard, LeaderboardRow } from '../services/sheetsAnalysis';
 
@@ -76,6 +77,7 @@ const cache = vi.hoisted(() => {
     leaderboard: { asOf: '2026-10-12', boards: boards() } as { asOf: string; boards: ReturnType<typeof boards>; config?: Record<string, unknown> } | null,
     boards,
     players: [] as unknown[],
+    rating: null as Record<string, unknown> | null,
   };
 });
 
@@ -85,6 +87,7 @@ vi.mock('../services/sheetsAnalysis', async (importOriginal) => ({
   getOverview: async () => cache.overview,
   getLeaderboard: async () => cache.leaderboard,
   getAllPlayerStats: async () => cache.players,
+  getRatingBoard: async () => cache.rating,
 }));
 
 /** Epoch ms for a +08 wall-clock time (month is 1-based). */
@@ -309,19 +312,22 @@ describe('weeklyDigestText', () => {
     expect(lines[11]).toBe('10. M10　角色理論 46.0%｜位置理論 45.0%｜最終 48.0%｜100 場');
     expect(text).not.toContain('M11');
     expect(text).not.toContain('Σ');
-    expect(lines[12]).toBe('🚀 進步榜 Top 5（各人最近 50 場 vs 再之前 50 場，近 90 天內有出賽、生涯至少 100 場）');
-    expect(lines[13]).toBe('1. I1　+10.0（角色理論 50.0% ← 40.0%）');
-    expect(lines[17]).toBe('5. I5　+6.0（角色理論 50.0% ← 44.0%）');
+    // Weekly upgrade (2026-12-21): the 刺客刺中率 board (older cache: no 本週戰況, no Elo, no ▲▼).
+    expect(lines[12]).toBe('🗡️ 刺客刺中率 Top 1（各人最近 20 次刺殺）：A1 60.0%（12/20）');
+    expect(lines[13]).toBe('🚀 進步榜 Top 5（各人最近 50 場 vs 再之前 50 場，近 90 天內有出賽、生涯至少 100 場）');
+    expect(lines[14]).toBe('1. I1　+10.0（角色理論 50.0% ← 40.0%）');
+    expect(lines[18]).toBe('5. I5　+6.0（角色理論 50.0% ← 44.0%）');
     expect(text).not.toContain('I6');
-    expect(lines[18]).toBe('👑 角色王（各人該角色最近 20 場）：刺客 HAO 90.0%、梅林 Sin 55.0%');
-    expect(lines[19]).toBe('🌱 新人榜（2026-07-15 ～ 2026-10-12 首次出賽，新人例外：看全部場次）：N1 角色理論 47.0%（13 場）、N2 角色理論 45.5%（11 場）');
-    expect(lines[20]).toBe('📈 總計 2228 場｜221 位玩家｜最終紅勝 69.4%／藍勝 30.6%（任務結算 紅 45.5%／藍 54.5%，三藍局刺中 43.9%）');
-    expect(lines[21]).toBe('查個人：/戰績 名字｜兩人默契：/默契 名字1 名字2');
-    expect(lines[22]).toContain('🔗 完整圖表');
-    expect(lines).toHaveLength(23);
+    expect(lines[19]).toBe('👑 角色王（各人該角色最近 20 場）：刺客 HAO 90.0%、梅林 Sin 55.0%');
+    expect(lines[20]).toBe('🌱 新人榜（2026-07-15 ～ 2026-10-12 首次出賽，新人例外：看全部場次）：N1 角色理論 47.0%（13 場）、N2 角色理論 45.5%（11 場）');
+    expect(lines[21]).toBe('📈 總計 2228 場｜221 位玩家｜最終紅勝 69.4%／藍勝 30.6%（任務結算 紅 45.5%／藍 54.5%，三藍局刺中 43.9%）');
+    expect(lines[22]).toBe('查個人：/戰績 名字｜兩人默契：/默契 名字1 名字2');
+    expect(lines[23]).toContain('🔗 完整圖表');
+    expect(lines).toHaveLength(24);
+    expect(text).not.toMatch(/[▲▼]/);
+    expect(text).not.toContain('本週戰況');
+    expect(text).not.toContain('Elo');
     // Boards the digest does not show stay out.
-    expect(text).not.toContain('刺中率');
-    expect(text).not.toContain('A1');
     expect(text).not.toContain('L1');
     expect(text).not.toContain('超額');
     expect(text.length).toBeLessThanOrEqual(STATS_REPLY_MAX_CHARS);
@@ -394,5 +400,83 @@ describe('weeklyDigestText', () => {
     } finally {
       cache.overview = overview;
     }
+  });
+});
+
+describe('weeklyDigestText — weekly upgrade (Edward 2026-12-21)', () => {
+  const MONDAY = Date.UTC(2026, 11, 21, 4, 0); // 2026-12-21 12:00 +08
+  const weekly = (games: number) => ({
+    from: '2026-12-15', to: '2026-12-21', games, threeRed: games ? 2 : 0, threeBlueDead: games ? 1 : 0, threeBlueAlive: games ? 1 : 0,
+    dataThrough: games ? '2026-12-20' : '2026-12-10',
+    prev: { from: '2026-12-08', to: '2026-12-14', games: 7, threeRed: 3, threeBlueDead: 2, threeBlueAlive: 2 },
+  });
+  const ratingRow = (name: string, elo: number, games: number, lastPlayed: string, prevRank?: number | null) => ({
+    rank: 0, name, elo, sigma: 30, games, modelTheory: 50, provisional: games < 30, firstPlayed: '2025-01-01', lastPlayed,
+    ...(prevRank !== undefined ? { prevRank } : {}),
+  });
+  const overview = cache.overview;
+
+  afterEach(() => {
+    cache.leaderboard = { asOf: '2026-10-12', boards: cache.boards() };
+    cache.overview = overview;
+    cache.rating = null;
+    __resetWeeklyActivityMemoForTests();
+  });
+
+  it('本週無新局, the Elo Top 10 (whole numbers), ▲▼ on the main board and the 刺中率 board', async () => {
+    const boards = cache.boards().map((b) => (b.id === 'main' || b.id === 'assassin'
+      ? { ...b, rows: b.rows.map((r) => ({ ...r, prevRank: r.rank === 1 ? 4 : r.rank === 2 ? null : r.rank === 3 ? 1 : r.rank })) }
+      : b));
+    cache.leaderboard = { asOf: '2026-12-21', boards };
+    cache.overview = { ...overview, weekly: weekly(0) };
+    cache.rating = {
+      asOf: '2026-12-21', config: { boardMinGames: 30, activeDays: 90 },
+      players: [ratingRow('E1', 1702.4, 300, '2026-12-10', 1), ratingRow('E2', 1690.6, 200, '2026-12-01', 3), ratingRow('E0', 1800, 10, '2026-12-01', null)],
+    };
+    const text = await weeklyDigestText(MONDAY);
+    const lines = text.split('\n');
+    expect(lines[0]).toBe('📅 每週排行（12/21）');
+    expect(lines[2]).toBe('🥇 M1 ▲3　角色理論 55.0%｜位置理論 54.0%｜最終 57.0%｜100 場');
+    expect(lines[3]).toBe('🥈 M2 新　角色理論 54.0%｜位置理論 53.0%｜最終 56.0%｜100 場');
+    expect(lines[4]).toBe('🥉 M3 ▼2　角色理論 53.0%｜位置理論 52.0%｜最終 55.0%｜100 場');
+    expect(lines[5]).toBe('4. M4 –　角色理論 52.0%｜位置理論 51.0%｜最終 54.0%｜100 場');
+    expect(lines[12]).toBe('🗓️ 本週戰況（12/15～12/21）：本週無新局（資料至 12/10）｜上週 7 局');
+    expect(lines[13]).toBe('🗡️ 刺客刺中率 Top 1（各人最近 20 次刺殺）：A1 60.0%（12/20） ▲3');
+    expect(lines[14]).toBe('📊 Elo 實力評分 Top 2（近 90 天內有出賽、至少 30 場）：E1 1702 –、E2 1691 ▲1');
+    expect(text).not.toContain('E0'); // provisional
+    expect(text).not.toMatch(/17\d\d%/);
+    expect(text.length).toBeLessThanOrEqual(STATS_REPLY_MAX_CHARS);
+  });
+
+  it('a week with games: the counts and last week', async () => {
+    cache.overview = { ...overview, weekly: weekly(4) };
+    const text = await weeklyDigestText(MONDAY);
+    expect(text).toContain('🗓️ 本週戰況（12/15～12/21）：新增 4 局｜三紅 2・三藍死 1・三藍活 1｜上週 7 局');
+  });
+
+  it('模擬瓦 numbers from the private sheet (a fake reader), numbers only; unreadable → the digest still posts', async () => {
+    const rows = [
+      ['2026-12-15 20:00:00', 'Q1', '2-5', '', '3家', 'h1', 'LINE', '1235', '因為…', '1235', '是', '', '作答'],
+      ['2026-12-15 20:01:00', 'Q1', '2-5', '', '3家', 'h2', 'DC', '1234', '', '1235', '否', '', '作答'],
+      ['2026-12-15 21:00:00', 'Q1', '2-5', '', '3家', '', '', '', '', '', '', '1235', '公布AI'],
+      ['2026-12-21 09:00:00', 'Q9', '湖', '', '1家', 'h3', 'LINE', 'x', '', '', '', '', '作答'], // today: outside the window
+    ];
+    const reads: string[] = [];
+    const text = await weeklyDigestText(MONDAY, {
+      env: { GOOGLE_SERVICE_ACCOUNT_JSON: 'fake', CHAT_EXPORT_READING_COPY_SHEET_ID: 'off' },
+      readerFor: () => ({ readValues: async (range: string) => { reads.push(range); return rows; } }),
+    });
+    expect(reads).toEqual(["'模擬瓦作答紀錄'!A2:M"]);
+    expect(text).toContain('🧩 模擬瓦（12/14～12/20）：1 題・作答 2 人次・2 人｜與原局相同 50%｜與百科AI首選相同 50%｜寫理由 1 則');
+    expect(text).not.toContain('因為');
+    expect(text).not.toContain('h1');
+
+    __resetWeeklyActivityMemoForTests();
+    const quiet = await weeklyDigestText(MONDAY, {
+      env: { GOOGLE_SERVICE_ACCOUNT_JSON: 'fake' },
+      readerFor: () => ({ readValues: async () => { throw new Error('boom'); } }),
+    });
+    expect(quiet).toContain('📅 每週排行（12/21）');
+    expect(quiet).not.toContain('🧩');
   });
 });

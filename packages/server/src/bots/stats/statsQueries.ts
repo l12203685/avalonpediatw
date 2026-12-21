@@ -21,7 +21,15 @@ import {
   getPlayerStrength,
   getRatingBoard,
 } from '../../services/sheetsAnalysis';
-import type { LeaderboardBoard, OverviewData, PlayerStats, TheoryBaselines } from '../../services/sheetsAnalysis';
+import type {
+  LeaderboardBoard,
+  LeaderboardSection,
+  OverviewData,
+  PlayerStats,
+  RatingBoard,
+  TheoryBaselines,
+  WeeklyOutcomes,
+} from '../../services/sheetsAnalysis';
 import type { NameMatch } from './statsReplies';
 import {
   STATS_COMMAND_USAGE,
@@ -52,7 +60,17 @@ import {
   roleTitleGroups,
   roleTitlesLine,
   selectLeaderboard,
+  assassinLine,
+  eloBoardRows,
+  eloLine,
+  eloQualifier,
+  mdDate,
+  noGamesThisWeek,
+  sharePct,
+  simActivityLine,
+  weeklyOutcomeLine,
 } from './statsReplies';
+import { loadWeeklyActivity, type WeeklyActivity, type WeeklyActivityOptions } from './weeklyActivity';
 import { digestDateLabel } from './weeklyDigest';
 import {
   chartPct,
@@ -62,6 +80,7 @@ import {
   type WeeklyChartBarPanel,
   type WeeklyChartData,
   type WeeklyChartRoleKing,
+  type WeeklyChartTilesPanel,
 } from './weeklyChart';
 
 async function safely(label: string, run: () => Promise<string>): Promise<string> {
@@ -129,13 +148,25 @@ export async function playerCardReply(query: string): Promise<string> {
  * Top 5, the 角色王 line and the 新人榜 line are appended (when the cache has them).
  */
 export async function leaderboardText(
-  opts: { header?: string; footerLines?: string[]; digest?: boolean } = {},
+  opts: { header?: string; footerLines?: string[]; digest?: boolean; activity?: WeeklyActivity | null } = {},
 ): Promise<string> {
-  const [overview, leaderboard] = await Promise.all([getOverview(), getLeaderboard()]);
+  const [overview, leaderboard, rating] = await Promise.all([
+    getOverview(),
+    getLeaderboard(),
+    opts.digest ? getRatingBoard().catch(() => null) : Promise.resolve(null),
+  ]);
   const main = selectLeaderboard(leaderboard, overview);
 
+  // Digest (Edward 2026-12-21): 本週戰況, 刺客刺中率 and Elo first (short lines), then the older sections; the
+  // 模擬瓦 numbers last. formatLeaderboard drops sections from the back while the text is over the cap.
   const sections: string[][] = [];
   if (opts.digest) {
+    const week = weeklyOutcomeLine(overview?.weekly);
+    if (week) sections.push([week]);
+    const assassin = assassinLine(findBoard(leaderboard, 'assassin'));
+    if (assassin) sections.push([assassin]);
+    const elo = eloLine(eloBoardRows(rating), eloQualifier(rating?.config));
+    if (elo) sections.push([elo]);
     const improved = improvedLines(findBoard(leaderboard, 'improved'));
     if (improved.length > 0) sections.push(improved);
     const titles = roleTitlesLine(findBoard(leaderboard, 'roleTitles'));
@@ -146,6 +177,8 @@ export async function leaderboardText(
       configRoleWindows(leaderboard?.config, overview?.theoryConfig as Record<string, unknown> | undefined),
     );
     if (newcomers) sections.push([newcomers]);
+    const sim = opts.activity ? simActivityLine(opts.activity.sim, opts.activity.from, opts.activity.to) : null;
+    if (sim) sections.push([sim]);
   }
   return formatLeaderboard(overview, main, { header: opts.header, sections, footerLines: opts.footerLines });
 }
@@ -175,10 +208,11 @@ export async function leaderboardScopeText(): Promise<string | null> {
  * are dropped first when the text would exceed the cap) and a how-to-look-up
  * line. Throws on cache errors.
  */
-export async function weeklyDigestText(now: number = Date.now()): Promise<string> {
+export async function weeklyDigestText(now: number = Date.now(), activity: WeeklyActivityOptions = {}): Promise<string> {
   return leaderboardText({
     header: `📅 每週排行（${digestDateLabel(now)}）`,
     digest: true,
+    activity: await loadWeeklyActivity(now, activity),
     footerLines: [`查個人：${STATS_COMMAND_USAGE.player}｜兩人默契：${STATS_COMMAND_USAGE.chemistry}`],
   });
 }
@@ -293,7 +327,7 @@ function theoryBoardPanel(
   const rows = board.rows.slice(0, LEADERBOARD_SIZE).map((r, i) => {
     const own = r[key];
     const value = typeof own === 'number' && Number.isFinite(own) ? own : typeof r.value === 'number' && Number.isFinite(r.value) ? r.value : null;
-    return { rank: typeof r.rank === 'number' ? r.rank : i + 1, name: r.name, value, valueLabel: chartPct(value) };
+    return { rank: typeof r.rank === 'number' ? r.rank : i + 1, name: r.name, value, valueLabel: chartPct(value), ...withPrev(r.prevRank) };
   });
   return { title: columnTitle(`${board.title} Top ${rows.length}`), note: boardQualifier(board) || null, rows };
 }
@@ -327,6 +361,89 @@ function withBaseline(panel: WeeklyChartBarPanel | null, base: ReturnType<typeof
   return panel ? { ...panel, average: base.all[metric], tiers: base.tiers?.[metric] ?? null } : null;
 }
 
+/** {prevRank} when the cache has one (schemaVersion 5), else nothing (no mark). */
+function withPrev(prevRank: number | null | undefined): { prevRank?: number | null } {
+  return prevRank === undefined ? {} : { prevRank: typeof prevRank === 'number' && Number.isFinite(prevRank) ? prevRank : null };
+}
+
+/** 本週戰況 (overview.weekly) as a stat card; 「本週無新局（資料至 …）」 for a week without games; null on an older cache. */
+export function weeklyTilesPanel(weekly: WeeklyOutcomes | null | undefined): WeeklyChartTilesPanel | null {
+  if (!weekly || typeof weekly.games !== 'number') return null;
+  const prev = weekly.prev && typeof weekly.prev.games === 'number' ? weekly.prev.games : null;
+  const note = `${mdDate(weekly.from)}～${mdDate(weekly.to)}`;
+  if (weekly.games <= 0) {
+    return { title: '本週戰況', note, tiles: [], emptyNote: noGamesThisWeek(weekly) + (prev !== null ? `｜上週 ${prev} 局` : '') };
+  }
+  return {
+    title: '本週戰況',
+    note,
+    tiles: [
+      { label: '本週新局', value: String(weekly.games), ...(prev !== null ? { detail: `上週 ${prev} 局` } : {}) },
+      { label: '三紅', value: String(weekly.threeRed), tone: 'red' },
+      { label: '三藍死', value: String(weekly.threeBlueDead), tone: 'red' },
+      { label: '三藍活', value: String(weekly.threeBlueAlive), tone: 'blue' },
+    ],
+  };
+}
+
+/** 模擬瓦 this week (weeklyActivity, numbers only) as a stat card; null when it could not be read. */
+export function activityTilesPanel(activity: WeeklyActivity | null | undefined): WeeklyChartTilesPanel | null {
+  const sim = activity?.sim;
+  if (!activity || !sim) return null;
+  const note = `${mdDate(activity.from)}～${mdDate(activity.to)}`;
+  if (sim.answers <= 0) return { title: '模擬瓦', note, tiles: [], emptyNote: '這週沒有人作答模擬瓦' };
+  const share = (v: number | null): string => (v === null ? '—' : `${v}%`);
+  return {
+    title: '模擬瓦',
+    note,
+    tiles: [
+      { label: '題數', value: String(sim.questions) },
+      { label: '作答人次', value: String(sim.answers) },
+      { label: '作答人數', value: String(sim.answerers) },
+      { label: '與原局真人相同', value: share(sharePct(sim.sameAsReal)) },
+      { label: '與百科AI首選相同', value: share(sharePct(sim.sameAsAi)) },
+      { label: '寫了理由', value: String(sim.withWhy) },
+    ],
+  };
+}
+
+/** 刺客刺中率 Top 10 (the `assassin` board); an empty column when the cache has a leaderboard but nobody qualifies. */
+export function assassinPanel(
+  leaderboard: Pick<LeaderboardSection, 'boards'> | null | undefined,
+  overview: Pick<OverviewData, 'merlinKillRate' | 'assassinationStage'> | null | undefined,
+): WeeklyChartBarPanel | null {
+  if (!leaderboard) return null;
+  const board = findBoard(leaderboard, 'assassin');
+  const kill = overview?.assassinationStage?.killPct ?? overview?.merlinKillRate;
+  const average = typeof kill === 'number' && Number.isFinite(kill) ? kill : null;
+  if (!board) {
+    return { title: '刺客刺中率', note: null, rows: [], emptyNote: '目前沒有符合條件的刺客' };
+  }
+  const rows = board.rows.slice(0, LEADERBOARD_SIZE).map((r, i) => ({
+    rank: typeof r.rank === 'number' ? r.rank : i + 1,
+    name: r.name,
+    value: typeof r.value === 'number' && Number.isFinite(r.value) ? r.value : null,
+    valueLabel: chartPct(r.value),
+    ...(typeof r.hits === 'number' && typeof r.attempts === 'number' ? { detail: `${r.hits}/${r.attempts}` } : {}),
+    ...withPrev(r.prevRank),
+  }));
+  return { title: `${board.title} Top ${rows.length}`, note: boardQualifier(board) || null, rows, average };
+}
+
+/** Elo 實力評分 Top 10 (the site's default Elo board), whole Elo numbers on their own axis; null without rows. */
+export function eloPanel(rating: (Pick<RatingBoard, 'players' | 'config'> & { asOf?: string | null }) | null | undefined): WeeklyChartBarPanel | null {
+  const rows = eloBoardRows(rating);
+  if (rows.length === 0) return null;
+  return {
+    title: `Elo 實力評分 Top ${rows.length}`,
+    note: eloQualifier(rating?.config),
+    scale: 'elo',
+    rows: rows.map((r) => ({
+      rank: r.rank, name: r.name, value: r.elo, valueLabel: String(Math.round(r.elo)), detail: `${r.games} 場`, ...withPrev(r.prevRank),
+    })),
+  };
+}
+
 /** "2026-11-09" → "11/9"; null for anything else. */
 function shortDate(isoDate: string | null | undefined): string | null {
   const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(isoDate ?? '');
@@ -338,8 +455,9 @@ function shortDate(isoDate: string | null | undefined): string | null {
  * 進步榜 Top 5, 角色王, 新人榜 — plus 位置理論 and 整體理論 Top 10 (owner 2026-11-10), each only
  * when the cache has it. Throws on cache errors, like the text.
  */
-export async function weeklyChartData(now: number = Date.now()): Promise<WeeklyChartData> {
-  return rankingChartData({ title: '每週排行', dateLabel: () => digestDateLabel(now) });
+export async function weeklyChartData(now: number = Date.now(), activity: WeeklyActivityOptions = {}): Promise<WeeklyChartData> {
+  const data = await rankingChartData({ title: '每週排行', dateLabel: () => digestDateLabel(now) });
+  return { ...data, activity: activityTilesPanel(await loadWeeklyActivity(now, activity)) };
 }
 
 /** The same chart for /排行: titled 「排行榜」 and dated by the day the boards were computed for. */
@@ -356,7 +474,7 @@ async function rankingChartData(opts: { title: string; dateLabel: (asOf: string 
     ...head,
     average: base.all.role,
     tiers: base.tiers?.role ?? null,
-    rows: view.rows.map((r) => ({ rank: r.rank, name: r.name, value: r.roleTheory, valueLabel: chartPct(r.roleTheory) })),
+    rows: view.rows.map((r) => ({ rank: r.rank, name: r.name, value: r.roleTheory, valueLabel: chartPct(r.roleTheory), ...withPrev(r.prevRank) })),
     ...(view.emptyNote ? { emptyNote: view.emptyNote.replace(/^（(.*)）$/u, '$1') } : {}),
   };
 
@@ -423,14 +541,17 @@ async function rankingChartData(opts: { title: string; dateLabel: (asOf: string 
     improved,
     roleKings,
     newcomers,
+    weekly: weeklyTilesPanel(overview?.weekly),
+    assassin: assassinPanel(leaderboard, overview),
+    elo: eloPanel(rating),
     footerLines: [`查個人：${STATS_COMMAND_USAGE.player}｜兩人默契：${STATS_COMMAND_USAGE.chemistry}`, '完整圖表與個人戰績（不用登入）'],
     url: STATS_PAGE_URL,
   };
 }
 
 /** The Monday digest as one PNG (weeklyChart.ts). Throws on cache or render errors — callers post the text instead. */
-export async function weeklyDigestPng(now: number = Date.now()): Promise<Buffer> {
-  return renderWeeklyChartPng(await weeklyChartData(now));
+export async function weeklyDigestPng(now: number = Date.now(), activity: WeeklyActivityOptions = {}): Promise<Buffer> {
+  return renderWeeklyChartPng(await weeklyChartData(now, activity));
 }
 
 /** The one line that goes with the picture (Discord message text, LINE follow-up). */

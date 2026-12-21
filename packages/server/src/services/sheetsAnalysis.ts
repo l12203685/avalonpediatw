@@ -304,6 +304,23 @@ export interface FinalOutcomeSummary {
   bluePct: number;
 }
 
+/** One 7-day window of overview.weekly (dates YYYY-MM-DD, both ends included). */
+export interface WeeklyOutcomeCounts {
+  from: string;
+  to: string;
+  /** Games dated in the window (any result). */
+  games: number;
+  threeRed: number;
+  threeBlueDead: number;
+  threeBlueAlive: number;
+}
+
+export interface WeeklyOutcomes extends WeeklyOutcomeCounts {
+  /** The last game date in the cache (「本週無新局（資料至 12/10）」); null without dated games. */
+  dataThrough?: string | null;
+  prev?: WeeklyOutcomeCounts;
+}
+
 export interface OverviewData {
   totalGames: number;
   totalPlayers: number;
@@ -350,6 +367,11 @@ export interface OverviewData {
    * 複合篩選：同一次產生的每局資料集批次鍵；端點只提供與分析快取批次相同的資料集。
    */
   gamesKey?: string;
+  /**
+   * schemaVersion 5 (週報 2026-12-21, generate_cache.compute_weekly_outcomes): games and outcomes dated in the
+   * 7 days ending on leaderboard.asOf, and the 7 days before (`prev`). Older caches: absent.
+   */
+  weekly?: WeeklyOutcomes;
   /**
    * Edward 2026-04-27 — `outcomes` (per-seat 三結果 distribution) and
    * `roles[].outcomes` (per-role 三結果 distribution) added so the deep
@@ -433,6 +455,11 @@ export type LeaderboardMetric =
 export interface LeaderboardRow {
   rank: number;
   name: string;
+  /**
+   * schemaVersion 5 (週報): the row's rank on the same board a week earlier (leaderboard_history.json snapshot
+   * of LeaderboardSection.prevAsOf); null = not on that board then; absent = no snapshot (older cache).
+   */
+  prevRank?: number | null;
   /**
    * The board's sort value: main / newcomers (/ last50) = roleTheory; position = positionTheory;
    * overall = overallTheory; improved = the roleTheory difference (role windows now − the windows
@@ -557,6 +584,8 @@ export interface LeaderboardSection {
   dates?: { parsed: number; unparsed: number; earliest: string; latest: string };
   /** A copy of generate_cache.py LEADERBOARD_CONFIG (keys differ between cache versions). */
   config?: Record<string, unknown>;
+  /** schemaVersion 5: the asOf of the snapshot the rows' prevRank come from; absent without one. */
+  prevAsOf?: string;
   boards: LeaderboardBoard[];
 }
 
@@ -579,6 +608,11 @@ export interface RatingPlayerRow {
   provisional: boolean;
   firstPlayed: string | null;
   lastPlayed: string | null;
+  /**
+   * schemaVersion 5 (週報): rank on the Elo board (≥ boardMinGames games, played in the last activeDays days)
+   * on RatingSection.prevAsOf (asOf − 7), from the series; null = not on it then; absent on older caches.
+   */
+  prevRank?: number | null;
 }
 
 /** [date, elo, ±1σ, rated games so far] after the last game of a day the player played. */
@@ -600,6 +634,8 @@ export interface RatingSection {
   series: Record<string, RatingSeriesPoint[]>;
   /** 2026-11-10 (generate_cache.py theory_baselines): the weekly chart's reference values. Older caches: absent. */
   theoryBaselines?: TheoryBaselines;
+  /** schemaVersion 5: the day players[].prevRank is for (leaderboard asOf − 7). Older caches: absent. */
+  prevAsOf?: string;
 }
 
 /** One pooled group scored as a single player (career): 角色理論 / 位置理論 / 整體理論 in %. */

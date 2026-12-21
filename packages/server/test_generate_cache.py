@@ -873,7 +873,7 @@ class PlayerAggregationTest(unittest.TestCase):
 
     def test_two_stage_overview(self) -> None:
         ov = self.cache["overview"]
-        self.assertEqual(ov["schemaVersion"], 4)
+        self.assertEqual(ov["schemaVersion"], 5)
         self.assertEqual(ov["totalGames"], 5)  # G4 (no 結果) still counts here, as before
         self.assertEqual(ov["missionStage"], {"games": 4, "threeRed": 1, "threeBlue": 3, "redPct": 25.0, "bluePct": 75.0})
         self.assertEqual(ov["assassinationStage"],
@@ -887,9 +887,10 @@ class PlayerAggregationTest(unittest.TestCase):
         self.assertEqual(ov["topPlayersByRoleTheory"], [])  # nobody has full role windows
         self.assertEqual(ov["topPlayersByPositionTheory"], [])  # nobody has 100 games
         self.assertEqual(ov["topPlayersByOverallTheory"], [])  # nobody has 250 games
-        self.assertEqual(list(ov)[-6:], ["seatFinalWinRates", "topPlayersByRoleTheory", "theoryConfig",
+        # schemaVersion 5: overview.weekly (週報) last.
+        self.assertEqual(list(ov)[-7:], ["seatFinalWinRates", "topPlayersByRoleTheory", "theoryConfig",
                                          "topPlayersByPositionTheory", "topPlayersByOverallTheory",
-                                         "roleSeatFinalWinRates"])
+                                         "roleSeatFinalWinRates", "weekly"])
         # role × seat population rates: every role, seats 1..10; a cell nobody played is the role's rate.
         rs = ov["roleSeatFinalWinRates"]
         self.assertEqual(list(rs), ROLE_ORDER)
@@ -1719,7 +1720,7 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(set(first), set(gc.SHEET_SECTIONS) | {"strength", "featureStudies"})
         self.assertEqual([p["name"] for p in first["players"]["players"]], E2E_PLAYERS)
         self.assertEqual(first["players"]["players"][0]["totalGames"], 4.0)
-        self.assertEqual(first["overview"]["schemaVersion"], 4)
+        self.assertEqual(first["overview"]["schemaVersion"], 5)
         self.assertEqual(first["leaderboard"]["asOf"], AS_OF.isoformat())
         self.assertEqual(first["leaderboard"]["boards"], [])  # fixture games have no 日期時間
         self.assertEqual(first["leaderboard"]["dates"], {"parsed": 0, "unparsed": 4, "earliest": "", "latest": ""})
@@ -3707,12 +3708,19 @@ class RatingTest(unittest.TestCase):
         self.assertEqual([(d, n) for d, _, _, n in rating["series"]["甲"]], [("2026-06-01", 3), ("2026-06-02", 4)])
         row = next(r for r in rating["players"] if r["name"] == "甲")
         self.assertEqual((row["firstPlayed"], row["lastPlayed"], row["games"]), ("2026-06-01", "2026-06-02", 4))
-        # The order matters (A, B above C: C takes B's day and is played last); the as-of day does not.
+        # The order matters (A, B above C: C takes B's day and is played last); the as-of day does not,
+        # except for the weekly chart's prevRank / prevAsOf (schemaVersion 5).
         swapped = [log[0], log[1], log[3], log[2], *log[4:]]
         self.assertNotEqual(gc.compute_rating(self.rows(swapped))["players"], rating["players"])
+
+        def without_prev(section: dict) -> dict:
+            out = {k: v for k, v in section.items() if k != "prevAsOf"}
+            out["players"] = [{k: v for k, v in r.items() if k != "prevRank"} for r in section["players"]]
+            return out
         a = build_fresh(log, dt.date(2026, 10, 12))["rating"]
         b = build_fresh(log, dt.date(2026, 12, 31))["rating"]
-        self.assertEqual(a, b)
+        self.assertEqual((a["prevAsOf"], b["prevAsOf"]), ("2026-10-05", "2026-12-24"))
+        self.assertEqual(without_prev(a), without_prev(b))
         self.assertEqual(json.loads(json.dumps(a)), a)
 
     def test_golden(self) -> None:
@@ -4588,7 +4596,7 @@ class GamesDatasetTest(unittest.TestCase):
         ds = self.dataset
         self.assertEqual(list(ds), ["format", "version", "key", "cacheSchemaVersion", "config", "constants", "counts",
                                     "vocab", "players", "aliases", "fields", "games"])
-        self.assertEqual((ds["format"], ds["version"], ds["cacheSchemaVersion"]), ("avalon-games", 3, 4))
+        self.assertEqual((ds["format"], ds["version"], ds["cacheSchemaVersion"]), ("avalon-games", 3, 5))
         self.assertEqual(ds["counts"], {"games": 235, "fromSheet": 235, "fromDiscord": 0, "players": 21, "dated": 233, "undated": 2})
         self.assertEqual(ds["config"]["leaderboard"], gc.LEADERBOARD_CONFIG)
         self.assertEqual(ds["config"]["theoryWindows"], [100])
@@ -5551,6 +5559,168 @@ class TheoryTrendTest(unittest.TestCase):
             self.assertEqual(len(points), rows[name]["theory"]["career"]["games"])
             dated = [p["date"] for p in points if p["date"]]
             self.assertEqual(dated, sorted(dated))
+
+
+# ---------------------------------------------------------------------------
+# 週報升級（Edward 2026-12-21）：overview.weekly、leaderboard prevRank、rating prevRank、名次快照檔
+# ---------------------------------------------------------------------------
+
+class WeeklyOutcomesTest(unittest.TestCase):
+    MONDAY = dt.date(2026, 12, 21)
+
+    def test_this_week_and_last_week(self) -> None:
+        log = [LOG_HEADERS,
+               dated("A", "2026/12/15", "三紅"), dated("B", "2026/12/21", "三藍死"), dated("C", "2026/12/20", "三藍活"),
+               dated("D", "2026/12/14", "三紅"), dated("E", "2026/12/08", "三藍活"), dated("F", "2026/12/07", "三紅"),
+               dated("G", "2026/12/22", "三紅"),  # after asOf: undated (drop_dates_after), not counted
+               dated("H", "", "三紅")]
+        games, _ = gc.drop_dates_after(gc.parse_game_log(log), self.MONDAY)
+        w = gc.compute_weekly_outcomes(games, self.MONDAY)
+        self.assertEqual(w, {
+            "from": "2026-12-15", "to": "2026-12-21", "games": 3, "threeRed": 1, "threeBlueDead": 1, "threeBlueAlive": 1,
+            "dataThrough": "2026-12-21",
+            "prev": {"from": "2026-12-08", "to": "2026-12-14", "games": 2, "threeRed": 1, "threeBlueDead": 0,
+                     "threeBlueAlive": 1},
+        })
+
+    def test_no_games_this_week(self) -> None:
+        log = [LOG_HEADERS, dated("A", "2026/12/10", "三紅"), dated("B", "2026/12/09", "三藍活")]
+        cache = build_fresh(log, self.MONDAY)
+        w = cache["overview"]["weekly"]
+        self.assertEqual((w["games"], w["threeRed"], w["threeBlueDead"], w["threeBlueAlive"]), (0, 0, 0, 0))
+        self.assertEqual((w["from"], w["to"], w["dataThrough"]), ("2026-12-15", "2026-12-21", "2026-12-10"))
+        self.assertEqual(w["prev"]["games"], 2)
+        self.assertEqual(cache["overview"]["schemaVersion"], gc.CACHE_SCHEMA_VERSION)
+        # Without an as-of day (older callers) the overview has no weekly block.
+        self.assertNotIn("weekly", gc.compute_overview(gc.parse_game_log(log), []))
+
+    def test_monday_forces_a_rewrite(self) -> None:
+        prev = {"leaderboard": {"asOf": "2026-12-14"}}
+        self.assertTrue(gc.weekly_refresh_due(self.MONDAY, prev))
+        self.assertFalse(gc.weekly_refresh_due(self.MONDAY, {"leaderboard": {"asOf": "2026-12-21"}}))
+        self.assertFalse(gc.weekly_refresh_due(dt.date(2026, 12, 22), prev))  # Tuesday
+        self.assertFalse(gc.weekly_refresh_due(self.MONDAY, None))  # first run: written anyway
+
+
+class LeaderboardHistoryTest(unittest.TestCase):
+    def board(self, board_id: str, names: list[str]) -> dict:
+        return {"id": board_id, "rows": [{"rank": i, "name": n, "value": 50 - i, "games": 100} for i, n in enumerate(names, 1)]}
+
+    def test_snapshot_keeps_eight_weeks_and_replaces_the_same_day(self) -> None:
+        history = None
+        start = dt.date(2026, 10, 5)
+        for week in range(10):
+            day = (start + dt.timedelta(days=7 * week)).isoformat()
+            history = gc.with_leaderboard_snapshot(history, {"asOf": day, "boards": [
+                self.board("main", ["甲", "乙"]), {"id": "roleTitles", "rows": [{"rank": 1, "name": "甲", "role": "刺客"}]}]})
+        self.assertEqual(len(history["snapshots"]), gc.LEADERBOARD_HISTORY_WEEKS)
+        self.assertEqual(history["snapshots"][0]["asOf"], "2026-10-19")
+        self.assertEqual(history["snapshots"][-1], {"asOf": "2026-12-07", "boards": {"main": {"甲": 1, "乙": 2}}})
+        again = gc.with_leaderboard_snapshot(history, {"asOf": "2026-12-07", "boards": [self.board("main", ["乙", "甲"])]})
+        self.assertEqual(len(again["snapshots"]), gc.LEADERBOARD_HISTORY_WEEKS)
+        self.assertEqual(again["snapshots"][-1]["boards"]["main"], {"乙": 1, "甲": 2})
+        with self.assertRaises(ValueError):
+            gc.with_leaderboard_snapshot(history, {"boards": []})
+
+    def test_prev_rank_from_the_snapshot_a_week_back(self) -> None:
+        history = {"snapshots": [
+            {"asOf": "2026-12-07", "boards": {"main": {"甲": 3, "乙": 1}}},
+            {"asOf": "2026-12-14", "boards": {"main": {"甲": 2, "乙": 1, "丙": 5}}},
+            {"asOf": "2026-12-15", "boards": {"main": {"甲": 9}}},  # too recent for 12-21 (> asOf - 7)
+        ]}
+        section = {"boards": [self.board("main", ["甲", "乙", "丁"]), self.board("assassin", ["甲"]),
+                              {"id": "roleTitles", "rows": [{"rank": 1, "name": "甲"}]}]}
+        out = gc.apply_prev_ranks(copy.deepcopy(section), history, dt.date(2026, 12, 21))
+        self.assertEqual(out["prevAsOf"], "2026-12-14")
+        self.assertEqual([r["prevRank"] for r in out["boards"][0]["rows"]], [2, 1, None])
+        self.assertNotIn("prevRank", out["boards"][1]["rows"][0])  # the snapshot has no assassin board
+        self.assertNotIn("prevRank", out["boards"][2]["rows"][0])
+        # No snapshot old enough / no history: no prevRank at all (an older reader sees the same rows).
+        self.assertEqual(gc.apply_prev_ranks(copy.deepcopy(section), history, dt.date(2026, 12, 13)), section)
+        self.assertEqual(gc.apply_prev_ranks(copy.deepcopy(section), None, dt.date(2026, 12, 21)), section)
+
+    def test_file_round_trip_and_cli(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cache_path, history_path = Path(tmp) / "analysis_cache.json", Path(tmp) / "leaderboard_history.json"
+            self.assertIsNone(gc.load_leaderboard_history(history_path))
+            history_path.write_text("not json", encoding="utf-8")
+            self.assertIsNone(gc.load_leaderboard_history(history_path))
+            history_path.unlink()
+            cache_path.write_text(json.dumps({"leaderboard": {"asOf": "2026-12-21", "boards": [self.board("main", ["甲"])]}},
+                                             ensure_ascii=False), encoding="utf-8")
+            out = io.StringIO()
+            with redirect_stdout(out):
+                rc = gc.main(["--update-leaderboard-history", "--output", str(cache_path),
+                              "--leaderboard-history", str(history_path)])
+            self.assertEqual(rc, 0)
+            self.assertIn("1 snapshot(s), latest asOf 2026-12-21", out.getvalue())
+            self.assertEqual(gc.load_leaderboard_history(history_path)["snapshots"],
+                             [{"asOf": "2026-12-21", "boards": {"main": {"甲": 1}}}])
+            self.assertEqual(list(Path(tmp).iterdir()).__len__(), 2)  # no temp file left
+
+    def test_compute_leaderboard_writes_prev_rank(self) -> None:
+        games = gc.parse_game_log(leaderboard_log())
+        plain = gc.compute_leaderboard(games, AS_OF)
+        history = gc.with_leaderboard_snapshot(None, {**plain, "asOf": (AS_OF - dt.timedelta(days=7)).isoformat()})
+        with_prev = gc.compute_leaderboard(games, AS_OF, history=history)
+        self.assertEqual(with_prev["prevAsOf"], (AS_OF - dt.timedelta(days=7)).isoformat())
+        for board, before in zip(with_prev["boards"], plain["boards"]):
+            if board["id"] == "roleTitles":
+                self.assertTrue(all("prevRank" not in r for r in board["rows"]))
+                continue
+            self.assertEqual([r["prevRank"] for r in board["rows"]], [r["rank"] for r in before["rows"]])
+            self.assertEqual([{k: v for k, v in r.items() if k != "prevRank"} for r in board["rows"]], before["rows"])
+
+
+class RatingPrevRankTest(unittest.TestCase):
+    CFG = {"boardMinGames": 2, "activeDays": 30}
+
+    def test_board_ranks_from_the_series(self) -> None:
+        series = {
+            "甲": [["2026-12-01", 1500, 50, 1], ["2026-12-10", 1560, 50, 2], ["2026-12-20", 1400, 50, 3]],
+            "乙": [["2026-12-12", 1520, 50, 5]],
+            "丙": [["2026-12-13", 1700, 50, 1]],                   # one game: under boardMinGames
+            "丁": [["2026-10-01", 1800, 50, 9]],                   # last played > 30 days before
+            "戊": [["2026-12-16", 1900, 50, 9]],                   # after the day: not yet
+        }
+        self.assertEqual(gc.rating_board_ranks(series, dt.date(2026, 12, 14), self.CFG), {"甲": 1, "乙": 2})
+
+    def test_prev_rank_on_the_players(self) -> None:
+        log = [LOG_HEADERS] + [dated(f"G{i}", (dt.date(2026, 12, 1) + dt.timedelta(days=i)).isoformat(),
+                                     ("三紅", "三藍活")[i % 2]) for i in range(20)]
+        games = gc.parse_game_log(log)
+        cfg = {**gc.RATING_CONFIG, "boardMinGames": 5, "activeDays": 90}
+        rating = gc.compute_rating(games, cfg, as_of=dt.date(2026, 12, 21))
+        self.assertEqual(rating["prevAsOf"], "2026-12-14")
+        expected = gc.rating_board_ranks(rating["series"], dt.date(2026, 12, 14), cfg)
+        self.assertEqual(len(expected), 10)
+        for row in rating["players"]:
+            self.assertEqual(row["prevRank"], expected[row["name"]])
+            prev_point = [p for p in rating["series"][row["name"]] if p[0] <= "2026-12-14"][-1]
+            self.assertEqual(prev_point[0], "2026-12-14")
+        self.assertNotIn("prevAsOf", gc.compute_rating(games, cfg))  # no as-of day: unchanged section
+
+
+class WeeklyOnlyTheDayChangedTest(unittest.TestCase):
+    def test_next_day_with_history_and_weekly(self) -> None:
+        games = gc.parse_game_log(leaderboard_log())
+        prior = gc.compute_leaderboard(games, AS_OF - dt.timedelta(days=7))
+        history = gc.with_leaderboard_snapshot(None, prior)
+        previous, _ = OnlyTheDayChangedTest.build(leaderboard_log(), AS_OF, None)
+        previous_h = json.loads(json.dumps(gc.assemble_cache(
+            gc.build_cache(games, {}, AS_OF, leaderboard_history=history), None,
+            strength_builder=lambda players: {"perPlayer": {}}, placeholder_builders={}, games=games, as_of=AS_OF)[0],
+            ensure_ascii=False))
+        self.assertIn("prevRank", previous_h["leaderboard"]["boards"][0]["rows"][0])
+        self.assertIn("weekly", previous_h["overview"])
+        for days in (1, 3, 100):
+            later = AS_OF + dt.timedelta(days=days)
+            cache = json.loads(json.dumps(gc.assemble_cache(
+                gc.build_cache(games, {}, later, leaderboard_history=history), previous_h,
+                strength_builder=lambda players: {"perPlayer": {}}, placeholder_builders={}, games=games, as_of=later)[0],
+                ensure_ascii=False))
+            self.assertTrue(gc.only_the_day_changed(cache, previous_h, games, history), days)
+        self.assertIn("weekly", previous["overview"])
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

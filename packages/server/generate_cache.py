@@ -191,6 +191,8 @@ SCRIPTS_DIR = Path(__file__).resolve().parent / "scripts"
 ALIASES_PATH = Path(__file__).resolve().parent / "player_aliases.json"
 # 牌譜總庫 (game_db.py, previous run): maps a Discord post id a split rule lists to the stats game ids.
 GAME_DB_PATH = Path(__file__).resolve().parent / "game_db.json"
+# 主榜等排行每週一的名次快照（週報「較上週名次升降」；--update-leaderboard-history 寫入，保留最近 8 週）。
+LEADERBOARD_HISTORY_PATH = Path(__file__).resolve().parent / "leaderboard_history.json"
 SCOPES = ["https://www.googleapis.com/auth/spreadsheets.readonly"]
 
 ENV_CREDENTIALS_FILE = "AVALON_STATS_CREDENTIALS_FILE"
@@ -258,7 +260,9 @@ EXIT_GOOGLE_ACCESS = 3
 EXIT_DATA = 4
 
 # overview.schemaVersion；每局資料集以 cacheSchemaVersion 記錄同一版本。
-CACHE_SCHEMA_VERSION = 4
+# 5（2026-12-21 週報升級）：overview.weekly、leaderboard 各榜列的 prevRank 與 leaderboard.prevAsOf、
+# rating.players[].prevRank 與 rating.prevAsOf（都是新增欄位，舊讀者照舊）。
+CACHE_SCHEMA_VERSION = 5
 
 # overview.topPlayersByTheory only ranks players with at least this many games.
 # 30 (the 生涯報表 cut-off) is what the committed cache (commit 61b7398) used.
@@ -2927,7 +2931,7 @@ def projected_seat_outcomes_per_player(
     return out
 
 
-def compute_overview(games: list[GameRow], players: list[dict]) -> dict:  # noqa: C901
+def compute_overview(games: list[GameRow], players: list[dict], as_of: dt.date | None = None) -> dict:  # noqa: C901
     total = len(games)
     red_wins = sum(1 for g in games if g.red_win)
     blue_wins = sum(1 for g in games if g.blue_win)
@@ -3022,7 +3026,146 @@ def compute_overview(games: list[GameRow], players: list[dict]) -> dict:  # noqa
         "topPlayersByOverallTheory": top_players_by_overall_theory(players),
         # 2026-10-28: the population final win rate per role × seat (the top-up of 整體理論).
         "roleSeatFinalWinRates": compute_role_seat_final_win_rates(games),
+        # schemaVersion 5 (週報 2026-12-21): this week's and last week's games and outcomes (as_of only).
+        **({"weekly": compute_weekly_outcomes(games, as_of)} if as_of is not None else {}),
     }
+
+
+# ---------------------------------------------------------------------------
+# overview.weekly（週報「本週戰況」，Edward 2026-12-21）
+# ---------------------------------------------------------------------------
+# 本週 = asOf 往前 7 天（含 asOf：asOf-6 ～ asOf），prev = 再往前 7 天。games = 日期在區間內的局（沒日期的不算），
+# 三種結果分開數（結果不是三種之一的局只算進 games）。dataThrough = 全部局裡最後一個日期（「本週無新局（資料至 12/10）」）。
+# 跟 asOf 有關：only_the_day_changed 會用前一份的 asOf 重算再比；每週一 run() 一定重寫（weekly_refresh_due）。
+# 篩選引擎不重算（engine 對帳略過，見 shared/src/stats/parity.ts CACHE_ONLY_KEYS）。
+
+WEEKLY_DAYS = 7
+
+
+def _week_outcomes(games: Sequence[GameRow], start: dt.date, end: dt.date) -> dict:
+    lo, hi = start.isoformat(), end.isoformat()
+    inside = [g for g in games if g.date and lo <= g.date <= hi]
+    return {
+        "from": lo, "to": hi, "games": len(inside),
+        "threeRed": sum(1 for g in inside if g.outcome == OUTCOME_THREE_RED),
+        "threeBlueDead": sum(1 for g in inside if g.outcome == OUTCOME_BLUE_DEAD),
+        "threeBlueAlive": sum(1 for g in inside if g.outcome == OUTCOME_BLUE_ALIVE),
+    }
+
+
+def compute_weekly_outcomes(games: Sequence[GameRow], as_of: dt.date) -> dict:
+    """{from, to, games, threeRed, threeBlueDead, threeBlueAlive, dataThrough, prev: {from, to, games, ...}}. Pure."""
+    end = as_of
+    start = end - dt.timedelta(days=WEEKLY_DAYS - 1)
+    prev_end = start - dt.timedelta(days=1)
+    prev_start = prev_end - dt.timedelta(days=WEEKLY_DAYS - 1)
+    dated = [g.date for g in games if g.date and g.date <= as_of.isoformat()]
+    return {
+        **_week_outcomes(games, start, end),
+        "dataThrough": max(dated) if dated else None,
+        "prev": _week_outcomes(games, prev_start, prev_end),
+    }
+
+
+def weekly_refresh_due(as_of: dt.date, previous: Mapping[str, Any] | None) -> bool:
+    """True on a Monday (+08) whose run would otherwise keep an older asOf (only_the_day_changed): the Monday
+    digest's 本週戰況 and 名次升降 must be computed for this week, so the cache is rewritten once a week."""
+    prev = previous_as_of(previous)
+    return as_of.weekday() == 0 and prev is not None and prev != as_of
+
+
+# ---------------------------------------------------------------------------
+# leaderboard_history.json（週報「較上週名次升降」，Edward 2026-12-21）
+# ---------------------------------------------------------------------------
+# {"version": 1, "snapshots": [{"asOf": "YYYY-MM-DD", "boards": {boardId: {name: rank}}}]}，asOf 由舊到新，
+# 最多 LEADERBOARD_HISTORY_WEEKS 筆。每週一 workflow 在重算之後跑 --update-leaderboard-history，把當期快取的
+# 名次記下來；compute_leaderboard 取 asOf <= 本次 asOf − 7 天的最新一筆，寫進每列的 prevRank（上週不在榜上 =
+# null；沒有任何可用快照 = 不寫 prevRank）。roleTitles（稱號列，rank 只是列號）不記。名字跟快取裡的排行一樣公開。
+
+LEADERBOARD_HISTORY_VERSION = 1
+LEADERBOARD_HISTORY_WEEKS = 8
+_HISTORY_SKIP_BOARDS = frozenset({"roleTitles"})
+
+
+def load_leaderboard_history(path: Path = LEADERBOARD_HISTORY_PATH) -> dict | None:
+    """The history file, or None when it is missing / unreadable / malformed (prevRank is then left out)."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, Mapping) or not isinstance(data.get("snapshots"), list):
+        return None
+    snapshots = [s for s in data["snapshots"]
+                 if isinstance(s, Mapping) and _valid_iso_day(s.get("asOf")) and isinstance(s.get("boards"), Mapping)]
+    return {"version": LEADERBOARD_HISTORY_VERSION, "snapshots": snapshots}
+
+
+def leaderboard_rank_snapshot(leaderboard: Mapping[str, Any]) -> dict[str, dict[str, int]]:
+    """{boardId: {name: rank}} of a leaderboard section (roleTitles left out)."""
+    out: dict[str, dict[str, int]] = {}
+    for board in leaderboard.get("boards") or []:
+        if not isinstance(board, Mapping) or board.get("id") in _HISTORY_SKIP_BOARDS:
+            continue
+        ranks = {r["name"]: int(r["rank"]) for r in board.get("rows") or []
+                 if isinstance(r, Mapping) and isinstance(r.get("name"), str) and isinstance(r.get("rank"), int)}
+        out[str(board.get("id"))] = ranks
+    return out
+
+
+def with_leaderboard_snapshot(history: Mapping[str, Any] | None, leaderboard: Mapping[str, Any],
+                              keep: int = LEADERBOARD_HISTORY_WEEKS) -> dict:
+    """The history with `leaderboard`'s ranks recorded under its asOf (a snapshot of the same asOf is replaced),
+    oldest first, the newest `keep` only. Pure."""
+    as_of = leaderboard.get("asOf")
+    if not _valid_iso_day(as_of):
+        raise ValueError("leaderboard.asOf is missing or not YYYY-MM-DD")
+    snapshots = [dict(s) for s in ((history or {}).get("snapshots") or []) if s.get("asOf") != as_of]
+    snapshots.append({"asOf": as_of, "boards": leaderboard_rank_snapshot(leaderboard)})
+    snapshots.sort(key=lambda s: s["asOf"])
+    return {"version": LEADERBOARD_HISTORY_VERSION, "snapshots": snapshots[-max(keep, 1):]}
+
+
+def previous_week_snapshot(history: Mapping[str, Any] | None, as_of: dt.date) -> Mapping[str, Any] | None:
+    """The newest snapshot taken at least 7 days before `as_of` (asOf <= as_of − 7), else None."""
+    cutoff = (as_of - dt.timedelta(days=WEEKLY_DAYS)).isoformat()
+    usable = [s for s in ((history or {}).get("snapshots") or [])
+              if isinstance(s, Mapping) and isinstance(s.get("asOf"), str) and s["asOf"] <= cutoff]
+    return max(usable, key=lambda s: s["asOf"]) if usable else None
+
+
+def apply_prev_ranks(section: dict, history: Mapping[str, Any] | None, as_of: dt.date) -> dict:
+    """Write prevRank on every row of the boards the previous week's snapshot has (null = not on it then) and
+    leaderboard.prevAsOf; nothing without a usable snapshot. Mutates and returns `section`."""
+    snap = previous_week_snapshot(history, as_of)
+    if snap is None:
+        return section
+    boards = snap.get("boards") or {}
+    for board in section.get("boards") or []:
+        ranks = boards.get(board.get("id"))
+        if board.get("id") in _HISTORY_SKIP_BOARDS or not isinstance(ranks, Mapping):
+            continue
+        for row in board.get("rows") or []:
+            prev = ranks.get(row.get("name"))
+            row["prevRank"] = int(prev) if isinstance(prev, int) else None
+    section["prevAsOf"] = snap["asOf"]
+    return section
+
+
+def update_leaderboard_history_file(cache_path: Path = OUTPUT_PATH, history_path: Path = LEADERBOARD_HISTORY_PATH,
+                                    keep: int = LEADERBOARD_HISTORY_WEEKS) -> str:
+    """--update-leaderboard-history: record the cache's current ranks; returns a one-line summary (counts only)."""
+    cache = json.loads(cache_path.read_text(encoding="utf-8"))
+    leaderboard = cache.get("leaderboard") if isinstance(cache, Mapping) else None
+    if not isinstance(leaderboard, Mapping):
+        raise FatalError(f"{cache_path.name} has no leaderboard section.", EXIT_DATA, "Leaderboard history not updated")
+    history = with_leaderboard_snapshot(load_leaderboard_history(history_path), leaderboard, keep)
+    text = json.dumps(history, ensure_ascii=False, indent=1, sort_keys=False) + "\n"
+    tmp = history_path.with_name(history_path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, history_path)
+    latest = history["snapshots"][-1]
+    return (f"{history_path.name}: {len(history['snapshots'])} snapshot(s), latest asOf {latest['asOf']} "
+            f"({len(latest['boards'])} boards)")
 
 
 def player_game_outcomes(p: Mapping[str, Any]) -> dict:
@@ -3977,8 +4120,10 @@ def compute_leaderboard(
     games: list[GameRow], as_of: dt.date,
     role_final_rates: Mapping[str, float] | None = None, seat_final_rates: Mapping[str, float] | None = None,
     role_seat_final_rates: Mapping[str, Mapping[str, float]] | None = None, cfg: Mapping[str, Any] | None = None,
+    history: Mapping[str, Any] | None = None,
 ) -> dict:
-    """The leaderboard section; boards whose rows are empty are left out."""
+    """The leaderboard section; boards whose rows are empty are left out. `history` (leaderboard_history.json,
+    load_leaderboard_history) adds each row's prevRank and prevAsOf (apply_prev_ranks)."""
     cfg = LEADERBOARD_CONFIG if cfg is None else cfg
     role_rates = role_final_rates if role_final_rates is not None else compute_role_final_win_rates(games)
     seat_rates = seat_final_rates if seat_final_rates is not None else compute_seat_final_win_rates(games)
@@ -4247,12 +4392,12 @@ def compute_leaderboard(
         title_rows, roleWindowGames=title_windows, roleTop=role_top,
     ))
 
-    return {
+    return apply_prev_ranks({
         "asOf": as_of.isoformat(),
         "dates": date_summary(games),
         "config": {"theoryWindows": theory_windows(cfg), **copy.deepcopy(dict(cfg))},
         "boards": [b for b in boards if b["rows"]],
-    }
+    }, history, as_of)
 
 
 def leaderboard_summary(leaderboard: Mapping[str, Any] | None) -> str:
@@ -4447,7 +4592,7 @@ class _RatingModel:
         return convert, theory(0.0), _sigmoid(base)
 
 
-def compute_rating(games: list[GameRow], cfg: Mapping[str, Any] | None = None) -> dict:
+def compute_rating(games: list[GameRow], cfg: Mapping[str, Any] | None = None, as_of: dt.date | None = None) -> dict:
     """The rating section: every rated player's current Elo, ±1σ, games and model theory win rate, and their
     Elo after each day they played (series: [date, elo, ±1σ, games so far]; undated games at the top of 牌譜
     move the rating but get no point). Names are the cache's (canonicalized) spellings. Pure."""
@@ -4485,7 +4630,7 @@ def compute_rating(games: list[GameRow], cfg: Mapping[str, Any] | None = None) -
     players.sort(key=lambda r: (-r["elo"], -r["games"], r["name"]))
     for rank, row in enumerate(players, 1):
         row["rank"] = rank
-    return {
+    rating = {
         "schemaVersion": RATING_SCHEMA_VERSION,
         "config": dict(cfg),
         "games": len(ordered),
@@ -4497,6 +4642,40 @@ def compute_rating(games: list[GameRow], cfg: Mapping[str, Any] | None = None) -
         "players": players,
         "series": series,
     }
+    return with_rating_prev_ranks(rating, as_of) if as_of is not None else rating
+
+
+def rating_board_ranks(series: Mapping[str, Sequence[Sequence[Any]]], day: dt.date,
+                       cfg: Mapping[str, Any]) -> dict[str, int]:
+    """name -> rank on the site's Elo board as of `day`, from rating.series: each player's last point on or before
+    `day` (Elo, games so far), kept with >= boardMinGames games and a point within the last activeDays days
+    (`day` included; the same rule as the board's default filter), ordered by Elo (then games, name)."""
+    min_games = int(cfg.get("boardMinGames") or 0)
+    start = window_start(day, int(cfg.get("activeDays") or 0))
+    cutoff, lo = day.isoformat(), start.isoformat() if start else ""
+    rows = []
+    for name, points in series.items():
+        last = None
+        for pt in points:
+            if isinstance(pt, (list, tuple)) and len(pt) >= 4 and isinstance(pt[0], str) and pt[0] <= cutoff:
+                last = pt
+        if last is None or int(last[3]) < min_games or (lo and last[0] < lo):
+            continue
+        rows.append((-float(last[1]), -int(last[3]), name))
+    rows.sort()
+    return {name: i for i, (_, _, name) in enumerate(rows, 1)}
+
+
+def with_rating_prev_ranks(rating: dict, as_of: dt.date) -> dict:
+    """rating.players[].prevRank = the player's Elo-board rank 7 days before `as_of` (rating_board_ranks; null =
+    not on the board then) and rating.prevAsOf. Depends on as_of (only_the_day_changed recomputes it). Mutates
+    and returns `rating`."""
+    prev_day = as_of - dt.timedelta(days=WEEKLY_DAYS)
+    ranks = rating_board_ranks(rating.get("series") or {}, prev_day, rating.get("config") or RATING_CONFIG)
+    for row in rating.get("players") or []:
+        row["prevRank"] = ranks.get(row["name"])
+    rating["prevAsOf"] = prev_day.isoformat()
+    return rating
 
 
 # ---------------------------------------------------------------------------
@@ -5767,7 +5946,7 @@ def refresh_feature_studies(previous: Mapping[str, Any] | None, games: list[Game
 
 def build_cache(
     games: list[GameRow], chemistry: dict, as_of: dt.date | None = None, aliases: PlayerAliases = NO_ALIASES,
-    games_key: str | None = None,
+    games_key: str | None = None, leaderboard_history: Mapping[str, Any] | None = None,
 ) -> dict:
     """The sections computed from the Sheet (SHEET_SECTIONS); players come from the 牌譜 game log.
 
@@ -5778,13 +5957,14 @@ def build_cache(
     done it already, it is idempotent); the chemistry labels get the same spellings
     (canonicalize_chemistry) and players.aliases lists the aliases whose official name is a player.
     games_key 將快取與同批每局資料集綁定，供伺服器檢查。
+    leaderboard_history（leaderboard_history.json）給排行各列的 prevRank；overview.weekly 與 rating 的 prevRank 依 as_of。
     """
     as_of = as_of or resolve_as_of()
     games, _ = drop_dates_after(games, as_of)
     games, names = canonicalize_player_names(games, aliases)
     canonicalize_chemistry(chemistry, names.display)
     players = compute_player_stats(games)
-    overview = compute_overview(games, players)
+    overview = compute_overview(games, players, as_of)
     if games_key is not None:
         overview["gamesKey"] = games_key
 
@@ -5807,9 +5987,9 @@ def build_cache(
         "seatOrder": compute_seat_order(games),
         "captainAnalysis": compute_captain_analysis(games),
         "leaderboard": compute_leaderboard(games, as_of, overview["roleFinalWinRates"], overview["seatFinalWinRates"],
-                                           overview["roleSeatFinalWinRates"]),
-        # Elo（compute_rating）：依對局順序重放，跟 as_of 無關；複合篩選不重算。
-        "rating": with_theory_baselines(compute_rating(games), games, overview),
+                                           overview["roleSeatFinalWinRates"], history=leaderboard_history),
+        # Elo（compute_rating）：依對局順序重放；只有 prevRank／prevAsOf（週報）依 as_of。複合篩選不重算。
+        "rating": with_theory_baselines(compute_rating(games, as_of=as_of), games, overview),
                 # 理論勝率走勢（compute_theory_trend）：同 rating，依對局順序、跟 as_of 無關；複合篩選不重算。
         "theoryTrend": compute_theory_trend(games),
     }
@@ -5949,7 +6129,8 @@ def _canonical(cache: Mapping[str, Any]) -> str:
     return json.dumps(cache, ensure_ascii=False, sort_keys=True)
 
 
-def only_the_day_changed(cache: Mapping[str, Any], previous: Mapping[str, Any] | None, games: list[GameRow]) -> bool:
+def only_the_day_changed(cache: Mapping[str, Any], previous: Mapping[str, Any] | None, games: list[GameRow],
+                         leaderboard_history: Mapping[str, Any] | None = None) -> bool:
     """True when `cache` differs from `previous` only because the as-of day moved on.
 
     The as-of day reaches the file through leaderboard (asOf, who is active, the newcomers'
@@ -5968,8 +6149,14 @@ def only_the_day_changed(cache: Mapping[str, Any], previous: Mapping[str, Any] |
     overview = cache.get("overview") if isinstance(cache.get("overview"), Mapping) else {}
     replay["leaderboard"] = compute_leaderboard(
         games, prev_as_of, overview.get("roleFinalWinRates"), overview.get("seatFinalWinRates"),
-        overview.get("roleSeatFinalWinRates"),
+        overview.get("roleSeatFinalWinRates"), history=leaderboard_history,
     )
+    # schemaVersion 5: overview.weekly and rating's prevRank also move with the day.
+    if isinstance(overview.get("weekly"), Mapping):
+        replay["overview"] = {**overview, "weekly": compute_weekly_outcomes(games, prev_as_of)}
+    rating = cache.get("rating")
+    if isinstance(rating, Mapping) and "prevAsOf" in rating:
+        replay["rating"] = with_rating_prev_ranks(copy.deepcopy(dict(rating)), prev_as_of)
     replay["featureStudies"] = refresh_feature_studies(previous.get("featureStudies"), games, prev_as_of)
     return _canonical(replay) == _canonical(previous)
 
@@ -6344,6 +6531,7 @@ GAMES_DATASET_SECTIONS = ("overview", "players", "playerDetails", "missions", "l
 
 def games_dataset_problems(
     doc: Mapping[str, Any], cache: Mapping[str, Any], games: Sequence[GameRow], as_of: dt.date,
+    leaderboard_history: Mapping[str, Any] | None = None,
 ) -> list[str]:
     """資料集寫檔守門；空清單表示通過，錯誤僅有計數與欄位路徑。
 
@@ -6371,7 +6559,8 @@ def games_dataset_problems(
         problems.append("overview.gamesKey is not the dataset's key")
     decoded = [g for g in decode_games_dataset(doc) if g.category != BOT_CATEGORY]
     rebuilt = build_cache(decoded, copy.deepcopy(cache.get("chemistry") or {}), as_of,
-                          cache_aliases({"players": {"aliases": doc["aliases"]}}), games_key=doc["key"])
+                          cache_aliases({"players": {"aliases": doc["aliases"]}}), games_key=doc["key"],
+                          leaderboard_history=leaderboard_history)
     paths: list[str] = []
     for key in GAMES_DATASET_SECTIONS:
         if _canonical({"v": rebuilt.get(key)}) != _canonical({"v": cache.get(key)}):
@@ -7082,6 +7271,7 @@ def run(
     compare_threshold: float = COMPARE_FIELD_CHANGE_PCT,
     games_output: Path | None = None,
     export_raw_sheets_path: Path | None = None,
+    history_path: Path = LEADERBOARD_HISTORY_PATH,
 ) -> int:
     games_output = games_output or output_path.with_name(GAMES_OUTPUT_NAME)
     raw_path = (raw_sheets_export_path(export_raw_sheets_path, output_path, compare)
@@ -7108,6 +7298,9 @@ def run(
         with contextlib.suppress(OSError, ValueError):
             aliases = resolve_split_post_ids(aliases, json.loads(GAME_DB_PATH.read_text(encoding="utf-8")))
     previous = load_previous_cache(output_path, allow_shrink)
+    history = load_leaderboard_history(history_path)
+    print(f"Leaderboard history ({history_path.name}): "
+          + (f"{len(history['snapshots'])} snapshot(s)" if history else "none (no prevRank this run)"))
     merged, chemistry = fetch_sheet_data(source, sheet_id)
     # Discord匯入 rows rewritten from an edited post (a corrected player id) since the existing cache.
     rewritten, rewritten_dups = merged.rewritten_since(previous_as_of(previous)) if previous else (0, 0)
@@ -7148,7 +7341,8 @@ def run(
 
     print("Computing endpoint responses...")
     cache, carried = assemble_cache(
-        build_cache(games, chemistry, as_of, aliases, games_key=dataset["key"]), previous, games=games, as_of=as_of,
+        build_cache(games, chemistry, as_of, aliases, games_key=dataset["key"], leaderboard_history=history),
+        previous, games=games, as_of=as_of,
     )
 
     show_names = not _in_github_actions()  # the Actions log and job summary are public
@@ -7179,13 +7373,15 @@ def run(
                                   split_moves=split_moves, renames=renames)
     refusal = f"Refusing to overwrite {output_path.name}:\n- " + "\n- ".join(problems)
     # 不論本機或 CI，資料集檢查均只回報計數與欄位路徑。
-    dataset_problems = [] if problems else games_dataset_problems(dataset, cache, games, as_of)
+    dataset_problems = [] if problems else games_dataset_problems(dataset, cache, games, as_of, history)
     withheld = bool(dataset_problems)
     dataset_line = games_dataset_summary(dataset, dataset_problems)
     print(f"  {dataset_line}")
     # 停寫資料集時只依分析快取判斷有無變動，避免修復前每天因日期不同而重寫。
     same_dataset = withheld or load_previous_games(games_output) == dataset
-    unchanged = not problems and only_the_day_changed(cache, previous, games) and same_dataset
+    # 週一一定重寫（週報的本週戰況、名次升降要用這週的 asOf）。
+    unchanged = (not problems and only_the_day_changed(cache, previous, games, history) and same_dataset
+                 and not weekly_refresh_due(as_of, previous))
     same_but_day = f"與現有快取（asOf {previous_as_of(previous)}）只差 asOf 日期，內容相同"
     note_lines = [f"- 日期在 asOf 之後的局：{future_dated}（日期時間打錯？已當作無日期）"] if future_dated else []
     # Counts only: which players a correction took games from stays out of the public log.
@@ -7295,14 +7491,22 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--export-raw-sheets", type=Path, metavar="PATH",
                         help="將當次去重合併的牌譜列寫至 Git 工作目錄外的暫存檔；不得提交或上傳 artifact，"
                              "消費步驟結束後須刪除；不可與 --compare 同用")
+    parser.add_argument("--leaderboard-history", type=Path, default=LEADERBOARD_HISTORY_PATH, metavar="PATH",
+                        help="名次快照檔（週報「較上週名次升降」；default: %(default)s）")
+    parser.add_argument("--update-leaderboard-history", action="store_true",
+                        help="不讀試算表：把 --output 快取目前的排行名次記進 --leaderboard-history（同 asOf 取代，"
+                             f"保留最近 {LEADERBOARD_HISTORY_WEEKS} 週）；workflow 每週一重算後跑")
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     try:
+        if args.update_leaderboard_history:
+            print(update_leaderboard_history_file(args.output, args.leaderboard_history))
+            return 0
         return run(args.output, args.allow_shrink, args.allow_field_loss, args.compare, args.compare_threshold,
-                   args.games_output, args.export_raw_sheets)
+                   args.games_output, args.export_raw_sheets, args.leaderboard_history)
     except FatalError as exc:
         emit_error(str(exc), exc.title)
         return exc.exit_code

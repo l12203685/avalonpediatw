@@ -12,6 +12,12 @@ export interface ParityReport {
 
 const NAME_KEYED = new Set(['playerDetails', 'aliases']);
 
+/**
+ * 只有 Python 快取有、引擎不重算的欄位（schemaVersion 5，週報 2026-12-21）：overview.weekly（本週戰況）、
+ * 排行列的 prevRank 與 leaderboard.prevAsOf（較上週名次）。只在「快取有、引擎沒有」時略過；兩邊都有照常比。
+ */
+export const CACHE_ONLY_KEYS: ReadonlySet<string> = new Set(['weekly', 'prevRank', 'prevAsOf']);
+
 function walk(a: unknown, b: unknown, path: string, out: ParityReport, limit: number, parentKey: string): void {
   const note = (p: string): void => {
     out.differences += 1;
@@ -46,6 +52,7 @@ function walk(a: unknown, b: unknown, path: string, out: ParityReport, limit: nu
     const p = path ? `${path}.${label}` : label;
     const inA = Object.prototype.hasOwnProperty.call(ao, k);
     const inB = Object.prototype.hasOwnProperty.call(bo, k);
+    if (inA && !inB && !masked && CACHE_ONLY_KEYS.has(k)) return;
     if (!inA || !inB) note(`${p} (only in ${inA ? 'expected' : 'actual'})`);
     else walk(ao[k], bo[k], p, out, limit, k);
   });

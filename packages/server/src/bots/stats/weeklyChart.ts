@@ -15,6 +15,11 @@
  *   4. 角色王 at the bottom: Top 3 per role (ties share a line, 「等 N 人」), cards
  *      tinted red (刺客 莫甘娜 莫德雷德 奧伯倫) or blue (梅林 派西維爾 忠臣);
  *   5. a footer with the stats page link.
+ * Weekly upgrade (Edward 2026-12-21, numbers only on the public image): a 「本週戰況」 stat card right under
+ * the header (this week's new games and the three outcomes; 「本週無新局（資料至 …）」 when there are none),
+ * ▲▼ rank changes vs the previous week's snapshot on the theory columns (rows carry prevRank), a
+ * 刺客刺中率 Top 10 + Elo 實力評分 Top 10 pair (the Elo column on its own whole-number Elo axis, never %),
+ * and a 「模擬瓦」 stat card (this week's answers, numbers only) above the footer.
  * Each bar column draws a dashed baseline at the 全體 value of its metric (the whole sample
  * scored as one player, labelled 「全體 46%」) and, under its caption, the long-term values of
  * the three Elo-PR tiers (「高 50%・中 45%・低 41%」; cache rating.theoryBaselines, see
@@ -48,6 +53,11 @@ export interface WeeklyChartBarRow {
   valueLabel: string;
   /** Muted text on the right, e.g. "41% → 53%" or "13 場"; optional. */
   detail?: string;
+  /**
+   * Last week's rank on the same board: a number → ▲n / ▼n / – against `rank`, null → 「新」 (not on it then),
+   * absent → no mark (an older cache, or no snapshot yet).
+   */
+  prevRank?: number | null;
 }
 
 export interface WeeklyChartBarPanel {
@@ -62,6 +72,29 @@ export interface WeeklyChartBarPanel {
   average?: number | null;
   /** Long-term values of the Elo-PR tiers (高 PR80+ / 中 PR20~80 / 低 PR20−), one line under the caption. */
   tiers?: { high: number | null; mid: number | null; low: number | null } | null;
+  /** 'elo': the bars run on a whole-number Elo axis (eloAxis), not 0–100 %; default 'percent'. */
+  scale?: 'percent' | 'elo';
+}
+
+/** One number of a stat card (本週戰況, 模擬瓦). */
+export interface WeeklyChartStatTile {
+  label: string;
+  /** The big number, already formatted ("12", "54%", "—"). */
+  value: string;
+  /** Muted line under the label, e.g. "上週 7 局"; optional. */
+  detail?: string;
+  /** Number colour: the red / blue side, else the text colour. */
+  tone?: 'red' | 'blue' | null;
+}
+
+/** A card of big numbers (本週戰況 / 模擬瓦). */
+export interface WeeklyChartTilesPanel {
+  title: string;
+  /** Small caption after the title (the dates). */
+  note: string | null;
+  tiles: WeeklyChartStatTile[];
+  /** Shown (large) instead of the tiles when `tiles` is empty, e.g. 「本週無新局（資料至 12/10）」. */
+  emptyNote?: string;
 }
 
 /** One rank of a role: the holders sharing it (ties 各給) and their rate. */
@@ -95,6 +128,14 @@ export interface WeeklyChartData {
   improved: WeeklyChartBarPanel | null;
   roleKings: { title: string; note: string | null; entries: WeeklyChartRoleKing[] } | null;
   newcomers: WeeklyChartBarPanel | null;
+  /** 本週戰況 (overview.weekly): under the header; absent / null → no card (older cache). */
+  weekly?: WeeklyChartTilesPanel | null;
+  /** 刺客刺中率 Top 10 (the cache's `assassin` board). */
+  assassin?: WeeklyChartBarPanel | null;
+  /** Elo 實力評分 Top 10 (rating.players on the site's default board rule); scale 'elo'. */
+  elo?: WeeklyChartBarPanel | null;
+  /** 模擬瓦 this week (bots/stats/weeklyActivity.ts, numbers only); the Monday digest only. */
+  activity?: WeeklyChartTilesPanel | null;
   /** Footer lines (muted), e.g. the how-to-look-up line. */
   footerLines: string[];
   /** The stats page, printed last (accent colour). */
@@ -126,6 +167,17 @@ export function chartSigned(value: number | null | undefined): string {
   return n > 0 ? `+${n}` : String(n === 0 ? 0 : n);
 }
 
+/**
+ * The rank change against last week: ▲n (up), ▼n (down), – (same), 新 (prevRank null: not on the board last
+ * week), '' (prevRank absent: nothing to compare with). Shared with the text digest (statsReplies).
+ */
+export function rankMove(rank: number, prevRank: number | null | undefined): string {
+  if (prevRank === undefined) return '';
+  if (prevRank === null || !Number.isFinite(prevRank)) return '新';
+  const d = prevRank - rank;
+  return d > 0 ? `▲${d}` : d < 0 ? `▼${-d}` : '–';
+}
+
 // ─── Look ────────────────────────────────────────────────────────────────
 
 export const WEEKLY_CHART_WIDTH = 1080;
@@ -150,6 +202,11 @@ const C = {
   improved: '#0f8f62',
   newcomers: '#c2477a',
   link: '#1f5fae',
+  assassin: '#b42318',
+  elo: '#0e7490',
+  up: '#0f8f62',
+  down: '#b42318',
+  tile: '#f3f5f9',
   medal: ['#d99a00', '#8c8f96', '#b0652b'],
   rankText: '#ffffff',
   redCard: '#fdeceb',
@@ -202,6 +259,7 @@ function charEm(ch: string): number {
   if (/[a-z]/.test(ch)) return 0.54;
   if (ch === '%') return 0.85;
   if (cp >= 0x2190 && cp <= 0x21ff) return 1; // arrows (→)
+  if (cp >= 0x25a0 && cp <= 0x25ff) return 1; // geometric shapes (▲ ▼)
   if (cp < 0x80) return 0.36;
   return 0.62;
 }
@@ -311,8 +369,19 @@ interface ColumnSpec {
   /** Right-hand muted detail ("41% → 53%", "13 場"); 0 = none. */
   detailW: number;
   medals: boolean;
-  /** Bars run from 0 to this value (shared by the columns of a section, so lengths compare). */
+  /** Bars run from axisMin (default 0) to this value (shared by the columns of a section, so lengths compare). */
   axisMax: number;
+  axisMin?: number;
+  /** Room for the ▲▼ mark right of the value (0 = none); the same for every column of a section. */
+  markW?: number;
+}
+
+/** Width kept for a rank mark (「▲10」 at FS.detail). */
+const MARK_W = 44;
+
+/** True when any row of the panel can show a rank mark. */
+function hasMarks(panel: WeeklyChartBarPanel | null | undefined): boolean {
+  return !!panel && panel.rows.some((row) => row.prevRank !== undefined);
 }
 
 const VALUE_W = 58;
@@ -350,9 +419,12 @@ function columnRows(x: number, top: number, w: number, panel: WeeklyChartBarPane
   const right = x + w;
   const nameX = x + 38;
   const barX = nameX + spec.nameW + 8;
-  const valueRight = right - spec.detailW;
+  const markW = spec.markW ?? 0;
+  const valueRight = right - spec.detailW - markW;
   const barSpan = Math.max(24, valueRight - VALUE_W - 6 - barX);
-  const scale = (v: number): number => (Math.max(0, Math.min(v, spec.axisMax)) / spec.axisMax) * barSpan;
+  const lo = spec.axisMin ?? 0;
+  const span = Math.max(1e-9, spec.axisMax - lo);
+  const scale = (v: number): number => ((Math.max(lo, Math.min(v, spec.axisMax)) - lo) / span) * barSpan;
   const rowsTop = top + (withAvgLabel ? 30 : 0);
 
   if (panel.rows.length === 0) {
@@ -376,11 +448,16 @@ function columnRows(x: number, top: number, w: number, panel: WeeklyChartBarPane
     if (row.detail && spec.detailW > 0) {
       svg.push(text(right, mid + FS.detail * 0.36, fitText(row.detail, FS.detail, spec.detailW - 10), { size: FS.detail, fill: C.muted, anchor: 'end' }));
     }
+    const mark = markW > 0 ? rankMove(row.rank, row.prevRank) : '';
+    if (mark) {
+      const fill = mark.startsWith('▲') ? C.up : mark.startsWith('▼') ? C.down : mark === '新' ? C.newcomers : C.muted;
+      svg.push(text(right - spec.detailW, mid + FS.detail * 0.36, mark, { size: FS.detail, fill, anchor: 'end' }));
+    }
   });
 
   // 全體 value of the metric: a dashed line through the rows, labelled above them.
   const avg = panel.average;
-  if (typeof avg === 'number' && Number.isFinite(avg) && avg > 0 && avg <= spec.axisMax) {
+  if (typeof avg === 'number' && Number.isFinite(avg) && avg > lo && avg <= spec.axisMax) {
     const lx = barX + scale(avg);
     svg.push(`<line x1="${r(lx)}" y1="${r(rowsTop - 4)}" x2="${r(lx)}" y2="${r(bottom)}" stroke="${C.baseline}" stroke-width="2" stroke-dasharray="5 5"/>`);
     if (withAvgLabel) {
@@ -429,6 +506,61 @@ function percentAxis(...panels: Array<WeeklyChartBarPanel | null | undefined>): 
   const values = panels.flatMap((p) => (p ? [...p.rows.map((row) => row.value), p.average ?? null] : []));
   const max = Math.max(0, ...values.filter((v): v is number => typeof v === 'number' && Number.isFinite(v)));
   return Math.min(100, Math.max(10, Math.ceil(max / 10) * 10));
+}
+
+/**
+ * The Elo column's axis (Edward 2026-12-21: whole Elo numbers, never %): from a round 50 at least 40 below the
+ * lowest value to a round 50 above the highest, so the Top 10's differences show. {min, max}.
+ */
+export function eloAxis(panel: WeeklyChartBarPanel | null | undefined): { min: number; max: number } {
+  const values = (panel?.rows ?? []).map((row) => row.value).filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  if (values.length === 0) return { min: 1000, max: 2000 };
+  const min = Math.floor((Math.min(...values) - 40) / 50) * 50;
+  const max = Math.max(min + 50, Math.ceil((Math.max(...values) + 10) / 50) * 50);
+  return { min, max };
+}
+
+const TILE_GAP = 12;
+const TILE_H = 120;
+const TILES_PER_ROW_MAX = 4;
+
+/** A card of big numbers: title + note on one line, then tiles (at most 4 a row; 5–8 tiles: two even rows). */
+function tilesSection(y: number, panel: WeeklyChartTilesPanel, accent: string): Drawn {
+  const svg: string[] = [];
+  let cy = y + CARD_PAD + FS.section * 0.9;
+  svg.push(rect(INNER_X, y + CARD_PAD, 40, 6, accent, 3));
+  cy += 8;
+  svg.push(text(INNER_X, cy, panel.title, { size: FS.section, fill: C.text, bold: true }));
+  if (panel.note) {
+    const noteX = INNER_X + textWidth(panel.title, FS.section) + 16;
+    svg.push(text(noteX, cy, fitText(panel.note, FS.caption, INNER_R - noteX), { size: FS.caption, fill: C.muted }));
+  }
+  cy += 16;
+  if (panel.tiles.length === 0) {
+    const lines = wrapText(panel.emptyNote ?? '—', FS.colTitle, INNER_W, 2);
+    for (const line of lines) {
+      cy += FS.colTitle * 1.4;
+      svg.push(text(INNER_X, cy, line, { size: FS.colTitle, fill: C.text, bold: true }));
+    }
+    const height = cy + CARD_PAD - y;
+    return { svg: card(y, height) + svg.join(''), height };
+  }
+  const n = panel.tiles.length;
+  const perRow = n <= TILES_PER_ROW_MAX ? n : Math.ceil(n / Math.ceil(n / TILES_PER_ROW_MAX));
+  const rows = Math.ceil(n / perRow);
+  const tw = (INNER_W - TILE_GAP * (perRow - 1)) / perRow;
+  panel.tiles.forEach((tile, i) => {
+    const tx = INNER_X + (i % perRow) * (tw + TILE_GAP);
+    const ty = cy + Math.floor(i / perRow) * (TILE_H + TILE_GAP);
+    const fill = tile.tone === 'red' ? C.redCard : tile.tone === 'blue' ? C.blueCard : C.tile;
+    const ink = tile.tone === 'red' ? C.redLabel : tile.tone === 'blue' ? C.blueLabel : C.text;
+    svg.push(rect(tx, ty, tw, TILE_H, fill, 14));
+    svg.push(text(tx + tw / 2, ty + 50, fitText(tile.value, 40, tw - 16), { size: 40, fill: ink, anchor: 'middle', bold: true }));
+    svg.push(text(tx + tw / 2, ty + 80, fitText(tile.label, FS.caption, tw - 16), { size: FS.caption, fill: C.muted, anchor: 'middle' }));
+    if (tile.detail) svg.push(text(tx + tw / 2, ty + 108, fitText(tile.detail, FS.caption, tw - 16), { size: FS.caption, fill: C.baseline, anchor: 'middle' }));
+  });
+  const height = cy + rows * TILE_H + (rows - 1) * TILE_GAP + CARD_PAD - y;
+  return { svg: card(y, height) + svg.join(''), height };
 }
 
 /** Holders shown on one rank line before 「等 N 人」, however wide the card. */
@@ -523,13 +655,30 @@ export function buildWeeklyChartSvg(data: WeeklyChartData): string {
     y += d.height + SECTION_GAP;
   };
 
-  // 1. The three theory boards side by side (one shared 0–axis so bar lengths compare).
+  // 0. 本週戰況 (numbers only).
+  if (data.weekly) add(tilesSection(y, data.weekly, C.main));
+
+  // 1. The three theory boards side by side (one shared 0–axis so bar lengths compare; the same room for the
+  //    ▲▼ marks in every column, so the bars stay comparable).
   const theoryAxis = percentAxis(data.main, data.position, data.overall);
-  const theory = { rowH: 46, nameW: 124, detailW: 0, medals: true, axisMax: theoryAxis };
+  const theoryMarks = [data.main, data.position, data.overall].some(hasMarks);
+  const theory = { rowH: 46, nameW: 124, detailW: 0, medals: true, axisMax: theoryAxis, markW: theoryMarks ? MARK_W : 0 };
   const theoryCols: Array<{ panel: WeeklyChartBarPanel; spec: ColumnSpec }> = [{ panel: data.main, spec: { ...theory, color: C.main } }];
   if (data.position && data.position.rows.length > 0) theoryCols.push({ panel: data.position, spec: { ...theory, color: C.position } });
   if (data.overall && data.overall.rows.length > 0) theoryCols.push({ panel: data.overall, spec: { ...theory, color: C.overall } });
   add(columnsSection(y, theoryCols, theoryCols.some((c) => tierLine(c.panel.tiers)) ? TIER_LEGEND : null));
+
+  // 1b. 刺客刺中率 Top 10 and Elo 實力評分 Top 10 side by side (each on its own axis: % / whole Elo points).
+  const ranked: Array<{ panel: WeeklyChartBarPanel; spec: ColumnSpec }> = [];
+  const pairMarks = hasMarks(data.assassin) || hasMarks(data.elo) ? MARK_W : 0;
+  if (data.assassin) {
+    ranked.push({ panel: data.assassin, spec: { color: C.assassin, rowH: 46, nameW: 150, detailW: 84, medals: true, axisMax: percentAxis(data.assassin), markW: pairMarks } });
+  }
+  if (data.elo) {
+    const axis = eloAxis(data.elo);
+    ranked.push({ panel: data.elo, spec: { color: C.elo, rowH: 46, nameW: 150, detailW: 84, medals: true, axisMin: axis.min, axisMax: axis.max, markW: pairMarks } });
+  }
+  if (ranked.length > 0) add(columnsSection(y, ranked));
 
   // 2. 進步榜 and 新人榜 side by side.
   const pair: Array<{ panel: WeeklyChartBarPanel; spec: ColumnSpec }> = [];
@@ -542,8 +691,11 @@ export function buildWeeklyChartSvg(data: WeeklyChartData): string {
   }
   if (pair.length > 0) add(columnsSection(y, pair));
 
-  // 3. 角色王 at the bottom.
+  // 3. 角色王.
   if (data.roleKings && data.roleKings.entries.length > 0) add(roleKingsSection(y, data.roleKings));
+
+  // 4. 模擬瓦 this week (numbers only).
+  if (data.activity) add(tilesSection(y, data.activity, C.improved));
 
   // Footer.
   y += 4;
