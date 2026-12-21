@@ -22,6 +22,7 @@ import { DISCORD_MAX, PearlSync, splitText, type DiscordIncoming, type PearlStat
 import { PearlVoice, type PearlVoiceStats } from './voice';
 import { PearlReminders, type PearlReminderStats } from './reminders';
 import { PearlExtras, type PearlExtrasStats } from './extras';
+import { PearlDaily, type PearlDailyStats } from './daily';
 
 export { PEARL_WEBHOOK_PATH, readPearlConfig } from './config';
 
@@ -50,6 +51,8 @@ export interface PearlStatus {
   reminders: PearlReminderStats | null;
   /** 購物、取貨、狀態、吃過；只有數字和代碼。 */
   extras: PearlExtrasStats | null;
+  /** 珍珠照護、天氣、假日；只有數字和代碼。 */
+  daily: PearlDailyStats | null;
   /** LINE 這個月推播額度（每 6 小時查一次）：limit null = 沒上限。 */
   lineQuota: { limit: number | null; used: number; checkedAt: string } | null;
 }
@@ -64,6 +67,7 @@ interface PearlRuntime {
   voice: PearlVoice | null;
   reminders: PearlReminders | null;
   extras: PearlExtras | null;
+  daily: PearlDaily | null;
   lineQuota: PearlStatus['lineQuota'];
   history: PearlStatus['history'];
   attachments: PearlStatus['attachments'];
@@ -98,7 +102,7 @@ export function initializePearl(
   opts: { fetchImpl?: typeof fetch } = {},
 ): PearlSync | null {
   const cfg = readPearlConfig(env);
-  runtime = { cfg, sync: null, log: null, sheet: null, sheetClient: null, life: null, voice: null, reminders: null, extras: null, lineQuota: null, history: null, attachments: null, webhook: null, discord: null, discordError: null };
+  runtime = { cfg, sync: null, log: null, sheet: null, sheetClient: null, life: null, voice: null, reminders: null, extras: null, daily: null, lineQuota: null, history: null, attachments: null, webhook: null, discord: null, discordError: null };
   if (!cfg.enabled) {
     if (cfg.missing.length < 4) console.log(`[pearl] off — missing ${cfg.missing.join(', ')}`);
     return null;
@@ -139,11 +143,13 @@ export function initializePearl(
         },
       });
       runtime.extras = new PearlExtras({ sheets: client });
+      runtime.daily = new PearlDaily({ sheets: client, fetchImpl: opts.fetchImpl });
       runtime.life = new PearlLife({
         sheets: client,
         calendar,
         reminders: runtime.reminders,
         extras: runtime.extras,
+        daily: runtime.daily,
         whoIs: async (m) => (await rt.voice?.memberCode(m)) ?? null,
         fetchImpl: opts.fetchImpl,
         broadcast,
@@ -433,6 +439,7 @@ export function pearlStatus(): PearlStatus {
       voice: null,
       reminders: null,
       extras: null,
+      daily: null,
       lineQuota: null,
     };
   }
@@ -456,6 +463,7 @@ export function pearlStatus(): PearlStatus {
     voice: rt.voice?.snapshot() ?? null,
     reminders: rt.reminders?.snapshot() ?? null,
     extras: rt.extras?.snapshot() ?? null,
+    daily: rt.daily?.snapshot() ?? null,
     lineQuota: rt.lineQuota ? { ...rt.lineQuota } : null,
   };
 }
