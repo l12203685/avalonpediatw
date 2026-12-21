@@ -439,8 +439,8 @@ describe('PearlVoice group todos', () => {
     expect(v.snapshot()).toMatchObject({ groupTodos: 1, ownerTodos: 1, saved: 1 });
   });
 
-  it('labels a todo someone else added as 他人待辦', async () => {
-    for (const t of [todo('LINE', OTHER, '可可'), todo('DC', OTHER_DC, 'Angelina'), todo('LINE', '', '可可')]) {
+  it('labels a todo from anyone other than Edward and 可可 as 他人待辦', async () => {
+    for (const t of [todo('LINE', OTHER, '訪客'), todo('DC', OTHER_DC, 'guest'), todo('LINE', '', '訪客')]) {
       const { impl, calls } = fakeFetch();
       const v = new PearlVoice({ sheets: new FakeSheets(), line: makeLine().line, life: null, geminiKey: 'k', fetchImpl: impl });
       await v.handleGroupTodo(t);
@@ -461,6 +461,7 @@ describe('PearlVoice group todos', () => {
     const v2 = new PearlVoice({ sheets, line: makeLine().line, life: null, geminiKey: 'k', fetchImpl: f2.impl });
     await v2.handleGroupTodo(todo('DC', OWNER_DC, 'Ed'));
     expect(String((f2.calls.find((c) => c.url === WEBAPP)!.body as Record<string, unknown>).filter).split('\n')[0]).toBe('他人待辦');
+    expect(v2.snapshot()).toMatchObject({ groupTodos: 1, ownerTodos: 0 });
   });
 });
 

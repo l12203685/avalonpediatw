@@ -122,7 +122,7 @@ export function initializePearl(
             }
           }
         },
-        // 群組新增的待辦也寫一份進四季收件匣（站長本人標「指令」、其他人標「他人待辦」）。群組裡不多發訊息。
+        // 群組新增的待辦也寫一份進四季收件匣（他和可可加的都標「指令」）。群組裡不多發訊息。
         onTodoAdded: (ev) => rt.voice?.handleGroupTodo(ev),
       });
       const life = runtime.life;

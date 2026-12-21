@@ -199,7 +199,7 @@ export interface PearlVoiceStats {
 
 interface VoiceConfig {
   owner: string;
-  /** 站長的 Discord user id（純數字）；沒設 → Discord 群組待辦一律當他人待辦。 */
+  /** 站長的 Discord user id（純數字）；沒設 → Discord 上站長加的待辦認不出是他。 */
   ownerDiscord: string;
   /** 群組裡和站長一樣算指令的人（可可）：LINE / Discord user id。 */
   trustedLine: string[];
@@ -565,10 +565,11 @@ export class PearlVoice {
     const cfg = await this.config();
     if (!cfg) return;
     const m = ev.msg;
-    const isOwner = isTrusted(cfg, m);
+    const trusted = isTrusted(cfg, m);
+    const isOwner = !!m.authorId && (m.platform === 'LINE' ? m.authorId === cfg.owner : !!cfg.ownerDiscord && m.authorId === cfg.ownerDiscord);
     const f = await this.runFilter(ev.text);
     const cat = f?.commands[0]?.category ?? '其他';
-    const filter = [isOwner ? '指令' : '他人待辦', `- [${cat}] ${ev.text.replace(/\s+/g, ' ').trim()}`].join('\n');
+    const filter = [trusted ? '指令' : '他人待辦', `- [${cat}] ${ev.text.replace(/\s+/g, ' ').trim()}`].join('\n');
     const when = ev.date ? `，${ev.date}${ev.time ? ` ${ev.time}` : ''}` : '';
     const handled = `已記進貓腳印待辦 #${ev.id}（${m.speaker || '群組'}在 ${m.platform === 'DC' ? 'Discord' : 'LINE'} 加的${when}）`;
     const stamp = voiceStamp(m.at);
