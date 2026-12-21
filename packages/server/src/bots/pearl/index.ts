@@ -42,7 +42,7 @@ export interface PearlStatus {
   history: HistoryResult | { status: 'running'; rowsWritten: 0; pages: 0; channels: 0; error: null } | null;
   /** Discord 附件清單（每 12 小時重掃、更新下載網址）：null = 還沒跑。只有數字。 */
   attachments: (AttachResult & { lastRunAt: string | null }) | { status: 'running' } | null;
-  /** 一對一語音指令（站長本人）；只有數字和代碼。 */
+  /** 一對一語音和文字指令（站長本人）；只有數字和代碼。 */
   voice: PearlVoiceStats | null;
 }
 
@@ -122,9 +122,14 @@ export function initializePearl(
             }
           }
         },
+        // 群組新增的待辦也寫一份進四季收件匣（站長本人標「指令」、其他人標「他人待辦」）。群組裡不多發訊息。
+        onTodoAdded: (ev) => rt.voice?.handleGroupTodo(ev),
       });
       const life = runtime.life;
-      sync.setLineTextHook(async (m) => (await life.handleMessage({ platform: 'LINE', ...m })).text);
+      sync.setLineTextHook(
+        async (m) =>
+          (await life.handleMessage({ platform: 'LINE', text: m.text, speaker: m.speaker, authorId: m.userId, messageId: m.messageId, at: m.at })).text,
+      );
     }
     {
       const sync = runtime.sync;
@@ -142,6 +147,7 @@ export function initializePearl(
       });
       const voice = runtime.voice;
       sync.setDirectAudioHook((ev) => voice.handle(ev));
+      sync.setDirectTextHook((ev) => voice.handleText(ev));
     }
     console.log(
       `[pearl] on — LINE → sheet${cfg.discordWebhookUrl || cfg.discordBotToken ? ' + Discord' : ''}` +
@@ -228,7 +234,7 @@ export async function startPearlDiscord(): Promise<void> {
     const life = rt.life;
     if (life && sync.acceptsDiscord(incoming) && incoming.content) {
       void life
-        .handleMessage({ platform: 'DC', text: incoming.content, speaker: incoming.authorName, messageId: incoming.id, at: incoming.createdAt })
+        .handleMessage({ platform: 'DC', text: incoming.content, speaker: incoming.authorName, authorId: incoming.authorId, messageId: incoming.id, at: incoming.createdAt })
         .then(async (r) => {
           if (r.react) await m.react(r.react).catch(() => undefined);
           if (r.text) {

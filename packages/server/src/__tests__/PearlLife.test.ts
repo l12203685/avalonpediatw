@@ -367,3 +367,28 @@ describe('PearlLife calendar events from chat', () => {
     expect(noDate.text).toContain('哪一天');
   });
 });
+
+describe('PearlLife onTodoAdded', () => {
+  it('reports each new todo (with who sent it) and keeps the group reply unchanged', async () => {
+    const sheets = new FakeSheets();
+    const added: unknown[] = [];
+    const life = new PearlLife({
+      sheets,
+      calendar: null,
+      broadcast: async () => undefined,
+      onTodoAdded: (ev) => {
+        added.push(ev);
+      },
+      now: () => FRI_10,
+      fetchImpl: (async () => new Response(null, { status: 404 })) as unknown as typeof fetch,
+    });
+    const m = { platform: 'LINE' as const, text: '/待辦 買貓砂', speaker: '可可', authorId: 'Uother', messageId: 'm9', at: FRI_10 };
+    const r = await life.handleMessage(m);
+    await new Promise((res) => setTimeout(res, 0));
+    expect(r.text).toMatch(/^記下了 #1 買貓砂/);
+    expect(added).toEqual([{ id: 1, text: '買貓砂', date: '', time: '', msg: m }]);
+    await life.handleMessage({ ...m, text: '/待辦清單' });
+    await new Promise((res) => setTimeout(res, 0));
+    expect(added).toHaveLength(1);
+  });
+});

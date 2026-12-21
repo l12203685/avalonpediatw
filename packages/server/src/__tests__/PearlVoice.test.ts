@@ -12,7 +12,9 @@ import {
   VOICE_LOG_HEADER,
   VOICE_LOG_TAB,
   VOICE_PENDING,
+  formatFilter,
   geminiText,
+  parseFilter,
   voiceStamp,
   voiceToCommand,
   type VoiceLife,
@@ -20,6 +22,8 @@ import {
 
 const OWNER = `U${'a'.repeat(32)}`;
 const OTHER = `U${'b'.repeat(32)}`;
+const OWNER_DC = '453400000000000001';
+const OTHER_DC = '112100000000000002';
 const WEBAPP = 'https://script.google.com/macros/s/AKfy-test_1/exec';
 const AT = Date.UTC(2026, 11, 18, 7, 5, 9); // 台北 15:05:09
 
@@ -28,6 +32,7 @@ class FakeSheets {
   config: unknown[][] = [
     ['owner_line_user_id', OWNER],
     ['webapp_url', WEBAPP],
+    ['owner_discord_user_id', OWNER_DC],
   ];
   appended: Array<{ range: string; values: unknown[][] }> = [];
   updated: Array<{ range: string; values: unknown[][] }> = [];
@@ -50,7 +55,12 @@ class FakeSheets {
   }
 }
 
-function fakeFetch(opts: { stt?: string | null; sttStatus?: number[]; save?: unknown; contentStatus?: number } = {}) {
+const isFilterCall = (body: unknown) =>
+  (body as { generationConfig?: { responseMimeType?: string } })?.generationConfig?.responseMimeType === 'application/json';
+
+function fakeFetch(
+  opts: { stt?: string | null; sttStatus?: number[]; save?: unknown; contentStatus?: number; filter?: unknown; filterStatus?: number } = {},
+) {
   const calls: Array<{ url: string; method: string; body: unknown; headers: Record<string, string> }> = [];
   const impl = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -71,6 +81,11 @@ function fakeFetch(opts: { stt?: string | null; sttStatus?: number[]; save?: unk
         arrayBuffer: async () => new Uint8Array(bytes).fill(7).buffer,
       }) as unknown as Response;
     if (url.includes('/content')) return res(opts.contentStatus ?? 200, {}, 1234);
+    if (url.includes('generativelanguage.googleapis.com') && isFilterCall(body)) {
+      if (opts.filterStatus) return res(opts.filterStatus, {});
+      const f = opts.filter ?? { is_command: false, commands: [] };
+      return res(200, { candidates: [{ content: { parts: [{ text: typeof f === 'string' ? f : JSON.stringify(f) }] } }] });
+    }
     if (url.includes('generativelanguage.googleapis.com')) {
       const st = opts.sttStatus?.shift() ?? 200;
       if (st !== 200) return res(st, {});
@@ -179,7 +194,7 @@ describe('PearlVoice', () => {
     expect(row[4]).toBe(VOICE_PENDING);
     expect(row[5]).toBe('珍珠今天很乖');
 
-    const stt = calls.find((c) => c.url.includes('generativelanguage'))!;
+    const stt = calls.find((c) => c.url.includes('generativelanguage') && !isFilterCall(c.body))!;
     expect(stt.url).toContain('gemini-3.5-flash-lite:generateContent');
     expect(stt.headers['x-goog-api-key']).toBe('k');
     expect(stt.url).not.toContain('key=');
@@ -190,9 +205,11 @@ describe('PearlVoice', () => {
     expect(body.stamp).toBe('20261218_150509');
     expect(body.transcript).toBe('珍珠今天很乖');
     expect(Buffer.from(String(body.audio), 'base64').length).toBe(1234);
+    expect(body.kind).toBe('audio');
+    expect(body.filter).toBe('非指令');
 
-    expect(replies).toEqual([{ token: 'r', userId: OWNER, text: '已存：珍珠今天很乖' }]);
-    expect(v.snapshot()).toMatchObject({ received: 1, transcribed: 1, saved: 1, commands: 0, saveFailures: 0 });
+    expect(replies).toEqual([{ token: 'r', userId: OWNER, text: '已存：珍珠今天很乖\n收到，當閒聊存檔，不交辦。' }]);
+    expect(v.snapshot()).toMatchObject({ received: 1, transcribed: 1, saved: 1, commands: 0, saveFailures: 0, filtered: 1, instructions: 0 });
   });
 
   it('runs a spoken command through the life commands and says so', async () => {
@@ -203,7 +220,7 @@ describe('PearlVoice', () => {
     await v.handle({ userId: OWNER, messageId: 'm1', replyToken: 'r', at: AT });
     expect(seen).toEqual(['/待辦 繳電費']);
     expect(sheets.appended[0].values[0][6]).toBe('已加待辦 #3（/待辦 繳電費）');
-    expect(replies[0].text).toBe('「待辦，繳電費。」\n已加待辦 #3（/待辦 繳電費）');
+    expect(replies[0].text).toBe('「待辦，繳電費。」\n已加待辦 #3（/待辦 繳電費）\n收到，當閒聊存檔，不交辦。');
     expect(v.snapshot().commands).toBe(1);
   });
 
@@ -211,7 +228,7 @@ describe('PearlVoice', () => {
     const { impl, calls } = fakeFetch({ stt: '看一下待辦', sttStatus: [404, 200] });
     const v = new PearlVoice({ sheets: new FakeSheets(), line: makeLine().line, life: null, geminiKey: 'k', model: 'gemini-2.5-flash', fetchImpl: impl });
     await v.handle({ userId: OWNER, messageId: 'm1', at: AT });
-    const urls = calls.filter((c) => c.url.includes('generativelanguage')).map((c) => c.url.split('/models/')[1]);
+    const urls = calls.filter((c) => c.url.includes('generativelanguage') && !isFilterCall(c.body)).map((c) => c.url.split('/models/')[1]);
     expect(urls).toEqual(['gemini-2.5-flash:generateContent', 'gemini-3.5-flash-lite:generateContent']);
     expect(v.snapshot()).toMatchObject({ transcribed: 1, sttFailures: 0 });
   });
@@ -231,7 +248,7 @@ describe('PearlVoice', () => {
     const v = new PearlVoice({ sheets: new FakeSheets(), line: makeLine().line, life: null, geminiKey: 'k', fetchImpl: impl });
     await v.handle({ userId: OWNER, messageId: 'm1', at: AT });
     const mimes = calls
-      .filter((c) => c.url.includes('generativelanguage'))
+      .filter((c) => c.url.includes('generativelanguage') && !isFilterCall(c.body))
       .map((c) => ((c.body as { contents: Array<{ parts: Array<{ inline_data?: { mime_type: string } }> }> }).contents[0].parts[0].inline_data?.mime_type));
     expect(mimes).toEqual(['audio/mp4', 'audio/aac']);
     expect(v.snapshot().transcribed).toBe(1);
@@ -266,6 +283,7 @@ describe('PearlVoice', () => {
     await v.handle({ userId: OWNER, messageId: 'm1', replyToken: 'r', at: AT });
     expect(sheets.appended).toHaveLength(1);
     expect(replies[0].text).toBe('已存：嗨\n（原音還沒存進 Drive，先記在試算表。）');
+    expect(replies[0].text).not.toContain('交辦');
     expect(v.snapshot()).toMatchObject({ saveFailures: 1, lastError: 'save-bad-nonce' });
   });
 
@@ -276,6 +294,169 @@ describe('PearlVoice', () => {
     await v.handle({ userId: OWNER, messageId: 'm1', replyToken: 'r', at: AT });
     expect(sheets.appended).toEqual([]);
     expect(replies[0].text).toBe('語音沒下載到，再傳一次。');
+  });
+});
+
+describe('command filter helpers', () => {
+  it('parses the Gemini JSON answer', () => {
+    expect(parseFilter('{"is_command": true, "commands": [{"category": "工作", "text": " 把 ZERO 週報 寄給我 "}, {"category": "亂寫", "text": "訂週六晚餐"}]}')).toEqual({
+      isCommand: true,
+      commands: [
+        { category: '工作', text: '把 ZERO 週報 寄給我' },
+        { category: '其他', text: '訂週六晚餐' },
+      ],
+    });
+    expect(parseFilter('```json\n{"is_command": false, "commands": []}\n```')).toEqual({ isCommand: false, commands: [] });
+    expect(parseFilter('{"is_command": true, "commands": []}')).toEqual({ isCommand: false, commands: [] });
+    expect(parseFilter('not json')).toBeNull();
+    expect(parseFilter('{"commands": []}')).toBeNull();
+    expect(parseFilter(null)).toBeNull();
+  });
+
+  it('formats the first line as 指令 or 非指令', () => {
+    expect(formatFilter({ isCommand: false, commands: [] })).toBe('非指令');
+    expect(formatFilter({ isCommand: true, commands: [{ category: '財務', text: '查這個月信用卡' }] })).toBe('指令\n- [財務] 查這個月信用卡');
+    expect(formatFilter(null).split('\n')[0]).toBe('指令');
+  });
+});
+
+describe('PearlVoice text messages', () => {
+  it('ignores 1:1 text from anyone but the owner, without replying or calling out', async () => {
+    const sheets = new FakeSheets();
+    const { impl, calls } = fakeFetch();
+    const { line, replies } = makeLine();
+    const v = new PearlVoice({ sheets, line, life: null, geminiKey: 'k', fetchImpl: impl });
+    await v.handleText({ userId: OTHER, messageId: 't1', text: '幫我查帳', replyToken: 'r', at: AT });
+    expect(replies).toEqual([]);
+    expect(calls).toEqual([]);
+    expect(sheets.appended).toEqual([]);
+    expect(v.snapshot()).toMatchObject({ ignored: 1, texts: 0 });
+  });
+
+  it('filters the owner text, logs a .txt row and sends the filter to the web app without audio', async () => {
+    const sheets = new FakeSheets();
+    const { impl, calls } = fakeFetch({
+      filter: { is_command: true, commands: [{ category: '工作', text: '把 ZERO 週報寄給我' }, { category: '貓腳印', text: '提醒我週六帶珍珠打疫苗' }] },
+    });
+    const { line, replies } = makeLine();
+    const v = new PearlVoice({ sheets, line, life: null, geminiKey: 'k', fetchImpl: impl });
+    const text = '今天好累喔。把 ZERO 週報寄給我，然後提醒我週六帶珍珠打疫苗';
+    await v.handleText({ userId: OWNER, messageId: 't1', text, replyToken: 'r', at: AT });
+
+    const row = sheets.appended[0].values[0];
+    expect(row[1]).toBe('20261218_150509.txt');
+    expect(row[5]).toBe(text);
+    expect(row[4]).toBe(VOICE_PENDING);
+
+    const filterCall = calls.find((c) => isFilterCall(c.body))!;
+    expect(filterCall.url).toContain('gemini-3.5-flash-lite:generateContent');
+    expect(JSON.stringify(filterCall.body)).toContain(text);
+
+    const save = calls.find((c) => c.url === WEBAPP)!.body as Record<string, unknown>;
+    expect(save).toMatchObject({ kind: 'text', nonce: row[3], stamp: '20261218_150509', transcript: text });
+    expect(save.audio).toBeUndefined();
+    expect(save.filter).toBe('指令\n- [工作] 把 ZERO 週報寄給我\n- [貓腳印] 提醒我週六帶珍珠打疫苗');
+
+    expect(replies).toEqual([{ token: 'r', userId: OWNER, text: '收到，2 件指令已交辦。' }]);
+    expect(v.snapshot()).toMatchObject({ texts: 1, filtered: 1, instructions: 1, saved: 1, filterFailures: 0 });
+  });
+
+  it('marks chit-chat as 非指令 but still keeps it', async () => {
+    const sheets = new FakeSheets();
+    const { impl, calls } = fakeFetch();
+    const { line, replies } = makeLine();
+    const v = new PearlVoice({ sheets, line, life: null, geminiKey: 'k', fetchImpl: impl });
+    await v.handleText({ userId: OWNER, messageId: 't1', text: '哈哈珍珠又在睡', replyToken: 'r', at: AT });
+    expect((calls.find((c) => c.url === WEBAPP)!.body as Record<string, unknown>).filter).toBe('非指令');
+    expect(replies[0].text).toBe('收到，當閒聊存檔，不交辦。');
+    expect(v.snapshot().instructions).toBe(0);
+  });
+
+  it('labels the message 指令 when the filter fails, so nothing is lost', async () => {
+    for (const opts of [{ filterStatus: 429 }, { filter: 'oops' }]) {
+      const { impl, calls } = fakeFetch(opts);
+      const { line, replies } = makeLine();
+      const v = new PearlVoice({ sheets: new FakeSheets(), line, life: null, geminiKey: 'k', fetchImpl: impl });
+      await v.handleText({ userId: OWNER, messageId: 't1', text: '幫我看一下明天行程', replyToken: 'r', at: AT });
+      expect(String((calls.find((c) => c.url === WEBAPP)!.body as Record<string, unknown>).filter).split('\n')[0]).toBe('指令');
+      expect(replies[0].text).toBe('收到，已放進收件匣。');
+      expect(v.snapshot()).toMatchObject({ filterFailures: 1, instructions: 1 });
+    }
+  });
+
+  it('works without a Gemini key (no filter call, labelled 指令)', async () => {
+    const { impl, calls } = fakeFetch();
+    const v = new PearlVoice({ sheets: new FakeSheets(), line: makeLine().line, life: null, fetchImpl: impl });
+    await v.handleText({ userId: OWNER, messageId: 't1', text: '記得繳電費', at: AT });
+    expect(calls.some((c) => c.url.includes('generativelanguage'))).toBe(false);
+    expect(String((calls.find((c) => c.url === WEBAPP)!.body as Record<string, unknown>).filter).startsWith('指令')).toBe(true);
+  });
+
+  it('runs typed slash commands through the life commands first', async () => {
+    const { life, seen } = makeLife();
+    const { line, replies } = makeLine();
+    const v = new PearlVoice({ sheets: new FakeSheets(), line, life, geminiKey: 'k', fetchImpl: fakeFetch().impl });
+    await v.handleText({ userId: OWNER, messageId: 't1', text: '/待辦 繳電費', replyToken: 'r', at: AT });
+    expect(seen).toEqual(['/待辦 繳電費']);
+    expect(replies[0].text).toBe('已加待辦 #3（/待辦 繳電費）\n收到，當閒聊存檔，不交辦。');
+  });
+
+  it('says so when the inbox save fails', async () => {
+    const { line, replies } = makeLine();
+    const v = new PearlVoice({ sheets: new FakeSheets(), line, life: null, geminiKey: 'k', fetchImpl: fakeFetch({ save: { ok: false, error: 'bad-nonce' } }).impl });
+    await v.handleText({ userId: OWNER, messageId: 't1', text: '幫我訂位', replyToken: 'r', at: AT });
+    expect(replies[0].text).toBe('收到，但還沒放進收件匣，先記在試算表。');
+    expect(v.snapshot()).toMatchObject({ saveFailures: 1, lastError: 'save-bad-nonce' });
+  });
+});
+
+describe('PearlVoice group todos', () => {
+  const todo = (platform: 'LINE' | 'DC', authorId: string, speaker: string, text = '週六帶珍珠打疫苗') => ({
+    id: 7,
+    text,
+    date: '2026-12-26',
+    time: '',
+    msg: { platform, text: `/待辦 ${text}`, speaker, authorId, messageId: 'g1', at: AT },
+  });
+
+  it('labels a todo the owner added on LINE as 指令, with its category', async () => {
+    const sheets = new FakeSheets();
+    const { impl, calls } = fakeFetch({ filter: { is_command: true, commands: [{ category: '貓腳印', text: '週六帶珍珠打疫苗' }] } });
+    const { line, replies } = makeLine();
+    const v = new PearlVoice({ sheets, line, life: null, geminiKey: 'k', fetchImpl: impl });
+    await v.handleGroupTodo(todo('LINE', OWNER, 'Edward'));
+    const row = sheets.appended[0].values[0];
+    expect(row[1]).toBe('20261218_150509.todo');
+    expect(row[5]).toBe('/待辦 週六帶珍珠打疫苗');
+    expect(row[6]).toBe('已記進貓腳印待辦 #7（Edward在 LINE 加的，2026-12-26）');
+    const save = calls.find((c) => c.url === WEBAPP)!.body as Record<string, unknown>;
+    expect(save).toMatchObject({ kind: 'todo', filter: '指令\n- [貓腳印] 週六帶珍珠打疫苗' });
+    expect(replies).toEqual([]);
+    expect(v.snapshot()).toMatchObject({ groupTodos: 1, ownerTodos: 1, saved: 1 });
+  });
+
+  it('labels a todo someone else added as 他人待辦', async () => {
+    for (const t of [todo('LINE', OTHER, '可可'), todo('DC', OTHER_DC, 'Angelina'), todo('LINE', '', '可可')]) {
+      const { impl, calls } = fakeFetch();
+      const v = new PearlVoice({ sheets: new FakeSheets(), line: makeLine().line, life: null, geminiKey: 'k', fetchImpl: impl });
+      await v.handleGroupTodo(t);
+      expect((calls.find((c) => c.url === WEBAPP)!.body as Record<string, unknown>).filter).toBe('他人待辦\n- [其他] 週六帶珍珠打疫苗');
+      expect(v.snapshot()).toMatchObject({ groupTodos: 1, ownerTodos: 0 });
+    }
+  });
+
+  it('recognises the owner on Discord by the configured Discord id only', async () => {
+    const { impl, calls } = fakeFetch();
+    const v = new PearlVoice({ sheets: new FakeSheets(), line: makeLine().line, life: null, geminiKey: 'k', fetchImpl: impl });
+    await v.handleGroupTodo(todo('DC', OWNER_DC, 'Ed'));
+    expect(String((calls.find((c) => c.url === WEBAPP)!.body as Record<string, unknown>).filter).split('\n')[0]).toBe('指令');
+
+    const sheets = new FakeSheets();
+    sheets.config = sheets.config.filter((r) => r[0] !== 'owner_discord_user_id');
+    const f2 = fakeFetch();
+    const v2 = new PearlVoice({ sheets, line: makeLine().line, life: null, geminiKey: 'k', fetchImpl: f2.impl });
+    await v2.handleGroupTodo(todo('DC', OWNER_DC, 'Ed'));
+    expect(String((f2.calls.find((c) => c.url === WEBAPP)!.body as Record<string, unknown>).filter).split('\n')[0]).toBe('他人待辦');
   });
 });
 
@@ -353,5 +534,26 @@ describe('PearlSync routes only 1:1 audio to the voice hook', () => {
     expect(got).toEqual([{ userId: OWNER, messageId: 'a1', replyToken: 'rt', at: AT }]);
     expect(sync.snapshot()).toMatchObject({ duplicates: 1, otherSource: 1, messages: 1 });
     expect(sheets.appended.flat().map((r) => r[3])).toEqual(['語音']);
+  });
+
+  it('sends 1:1 text to the text hook once, and keeps group text in the group log', async () => {
+    const sheets = new LogSheets();
+    const log = new PearlSheetLog(sheets, { flushMs: 0 });
+    const noop = (async () => ({ ok: true, status: 200, json: async () => ({}) })) as unknown as typeof fetch;
+    const sync = new PearlSync(cfg, log, { fetchImpl: noop });
+    const got: unknown[] = [];
+    sync.setDirectTextHook(async (e) => {
+      got.push(e);
+    });
+    await post(sync, {
+      events: [
+        ev({ type: 'user', userId: OWNER }, { id: 't1', type: 'text', text: '幫我查帳' }, 'dup'),
+        ev({ type: 'user', userId: OWNER }, { id: 't1', type: 'text', text: '幫我查帳' }, 'dup'),
+        ev({ type: 'group', groupId: GROUP, userId: OWNER }, { id: 't2', type: 'text', text: '群組閒聊' }),
+      ],
+    });
+    await log.flush();
+    expect(got).toEqual([{ userId: OWNER, messageId: 't1', text: '幫我查帳', replyToken: 'rt', at: AT }]);
+    expect(sync.snapshot()).toMatchObject({ duplicates: 1, messages: 1 });
   });
 });
