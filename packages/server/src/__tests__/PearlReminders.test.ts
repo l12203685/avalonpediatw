@@ -111,7 +111,7 @@ describe('parseReminder', () => {
     expect(parseReminder('每天 22:00 吃藥', MON_15)).toMatchObject({ ok: true, value: { repeat: '每天', date: '2026-12-21', time: '22:00' } });
     expect(parseReminder('每天 08:00 吃藥', MON_15)).toMatchObject({ ok: true, value: { date: '2026-12-22' } });
     expect(parseReminder('每週三 18:00 倒資源回收', MON_15)).toMatchObject({ ok: true, value: { repeat: '每週三', date: '2026-12-23' } });
-    expect(parseReminder('每月10號 20:00 轉分期', MON_15)).toMatchObject({ ok: true, value: { repeat: '每月10號', date: '2027-01-10' } });
+    expect(parseReminder('每月5號 20:00 轉分期', MON_15)).toMatchObject({ ok: true, value: { repeat: '每月5號', date: '2027-01-05' } });
     expect(parseReminder('平日 07:30 起床', Date.parse('2026-12-26T10:00:00+08:00'))).toMatchObject({ ok: true, value: { date: '2026-12-28' } });
   });
   it('錯誤', () => {

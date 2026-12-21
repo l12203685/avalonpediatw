@@ -9,7 +9,7 @@
  *   提醒 明天早上8點 倒垃圾
  *   提醒 12/25 繳電費                 沒寫時間 → 09:00
  *   提醒 30分鐘後 拿衣服、提醒 2小時後 …
- *   提醒 每天 22:00 吃藥、提醒 平日 07:30 …、提醒 每週三 18:00 …、提醒 每月10號 20:00 …
+ *   提醒 每天 22:00 吃藥、提醒 平日 07:30 …、提醒 每週三 18:00 …、提醒 每月5號 20:00 …
  *   提醒清單                           列出還沒發的
  *   取消提醒 3
  * 群組裡設的發回群組（LINE＋Discord #chat-chat）；站長一對一設的只私訊站長。
@@ -245,7 +245,7 @@ export function parseReminder(body: string, now: number): ParseResult {
   else if ((m = rest.match(/每(?:個)?(?:週|周|星期|禮拜)([一二三四五六日天])/))) repeat = `每週${m[1] === '天' ? '日' : m[1]}`;
   else if ((m = rest.match(/每(?:個)?月\s*(\d{1,2})\s*[號日]/))) {
     const d = Number(m[1]);
-    if (d < 1 || d > 31) return { ok: false, error: '每月幾號看不懂，例：提醒 每月10號 20:00 繳卡費' };
+    if (d < 1 || d > 31) return { ok: false, error: '每月幾號看不懂，例：提醒 每月5號 20:00 繳卡費' };
     repeat = `每月${d}號`;
   }
   if (m && repeat) rest = rest.replace(m[0], ' ');
