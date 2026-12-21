@@ -6,7 +6,7 @@ import type { Express, Request, Response } from 'express';
 import { Client, GatewayIntentBits, PermissionFlagsBits, type Message } from 'discord.js';
 import { createSheetsClient, parseServiceAccountJson, type GoogleSheetsClient, type SheetsClientReason } from '../digest/sheets';
 import { GoogleCalendarClient } from './calendar';
-import { PearlLife, type PearlLifeStats } from './life';
+import { PearlLife, parseCommand, type PearlLifeStats } from './life';
 import {
   reconcileLineWebhookEndpoint,
   recheckIntervalMs,
@@ -126,10 +126,13 @@ export function initializePearl(
         onTodoAdded: (ev) => rt.voice?.handleGroupTodo(ev),
       });
       const life = runtime.life;
-      sync.setLineTextHook(
-        async (m) =>
-          (await life.handleMessage({ platform: 'LINE', text: m.text, speaker: m.speaker, authorId: m.userId, messageId: m.messageId, at: m.at })).text,
-      );
+      sync.setLineTextHook(async (m) => {
+        const msg = { platform: 'LINE' as const, text: m.text, speaker: m.speaker, authorId: m.userId, messageId: m.messageId, at: m.at };
+        const reply = (await life.handleMessage(msg)).text;
+        // 不是斜線指令的群組訊息：Edward 和可可的安排類訊息進收件匣當指令（不等、不在群組回話）。
+        if (!parseCommand(m.text)) void rt.voice?.handleGroupMessage(msg);
+        return reply;
+      });
     }
     {
       const sync = runtime.sync;
@@ -232,6 +235,16 @@ export async function startPearlDiscord(): Promise<void> {
     const incoming = toIncoming(m);
     void sync.handleDiscordMessage(incoming).catch(() => undefined);
     const life = rt.life;
+    if (life && sync.acceptsDiscord(incoming) && incoming.content && !parseCommand(incoming.content)) {
+      void rt.voice?.handleGroupMessage({
+        platform: 'DC',
+        text: incoming.content,
+        speaker: incoming.authorName,
+        authorId: incoming.authorId,
+        messageId: incoming.id,
+        at: incoming.createdAt,
+      });
+    }
     if (life && sync.acceptsDiscord(incoming) && incoming.content) {
       void life
         .handleMessage({ platform: 'DC', text: incoming.content, speaker: incoming.authorName, authorId: incoming.authorId, messageId: incoming.id, at: incoming.createdAt })

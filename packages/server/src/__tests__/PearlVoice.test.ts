@@ -24,6 +24,8 @@ const OWNER = `U${'a'.repeat(32)}`;
 const OTHER = `U${'b'.repeat(32)}`;
 const OWNER_DC = '453400000000000001';
 const OTHER_DC = '112100000000000002';
+const COCOA = `U${'c'.repeat(32)}`;
+const COCOA_DC = '112100000000000003';
 const WEBAPP = 'https://script.google.com/macros/s/AKfy-test_1/exec';
 const AT = Date.UTC(2026, 11, 18, 7, 5, 9); // 台北 15:05:09
 
@@ -33,6 +35,8 @@ class FakeSheets {
     ['owner_line_user_id', OWNER],
     ['webapp_url', WEBAPP],
     ['owner_discord_user_id', OWNER_DC],
+    ['trusted_line_user_ids', `${COCOA}, not-an-id`],
+    ['trusted_discord_user_ids', COCOA_DC],
   ];
   appended: Array<{ range: string; values: unknown[][] }> = [];
   updated: Array<{ range: string; values: unknown[][] }> = [];
@@ -457,6 +461,69 @@ describe('PearlVoice group todos', () => {
     const v2 = new PearlVoice({ sheets, line: makeLine().line, life: null, geminiKey: 'k', fetchImpl: f2.impl });
     await v2.handleGroupTodo(todo('DC', OWNER_DC, 'Ed'));
     expect(String((f2.calls.find((c) => c.url === WEBAPP)!.body as Record<string, unknown>).filter).split('\n')[0]).toBe('他人待辦');
+  });
+});
+
+describe('PearlVoice trusted group members', () => {
+  const todo = (platform: 'LINE' | 'DC', authorId: string, speaker: string) => ({
+    id: 8,
+    text: '買貓砂',
+    date: '',
+    time: '',
+    msg: { platform, text: '/待辦 買貓砂', speaker, authorId, messageId: 'g2', at: AT },
+  });
+  const gmsg = (text: string, authorId = COCOA, platform: 'LINE' | 'DC' = 'LINE') => ({ platform, text, speaker: '可可', authorId, messageId: 'g3', at: AT });
+
+  it('labels todos from 可可 (LINE or Discord) as 指令', async () => {
+    for (const t of [todo('LINE', COCOA, '可可'), todo('DC', COCOA_DC, 'Angelina')]) {
+      const { impl, calls } = fakeFetch();
+      const v = new PearlVoice({ sheets: new FakeSheets(), line: makeLine().line, life: null, geminiKey: 'k', fetchImpl: impl });
+      await v.handleGroupTodo(t);
+      expect(String((calls.find((c) => c.url === WEBAPP)!.body as Record<string, unknown>).filter).split('\n')[0]).toBe('指令');
+    }
+  });
+
+  it('sends a planning message from 可可 to the inbox as 指令 with the group prompt', async () => {
+    const sheets = new FakeSheets();
+    const { impl, calls } = fakeFetch({ filter: { is_command: true, commands: [{ category: '貓腳印', text: '週六下午帶珍珠打疫苗' }] } });
+    const { line, replies } = makeLine();
+    const v = new PearlVoice({ sheets, line, life: null, geminiKey: 'k', fetchImpl: impl });
+    await v.handleGroupMessage(gmsg('週六下午要帶珍珠去打疫苗喔'));
+    const f = calls.find((c) => isFilterCall(c.body))!;
+    expect(JSON.stringify(f.body)).toContain('貓腳印');
+    expect(JSON.stringify(f.body)).toContain('週六下午要帶珍珠去打疫苗喔');
+    const row = sheets.appended[0].values[0];
+    expect(row[1]).toBe('20261218_150509.msg');
+    expect(row[6]).toBe('貓腳印群組訊息（可可在 LINE 說的）');
+    const save = calls.find((c) => c.url === WEBAPP)!.body as Record<string, unknown>;
+    expect(save).toMatchObject({ kind: 'group', filter: '指令\n- [貓腳印] 週六下午帶珍珠打疫苗' });
+    expect(replies).toEqual([]);
+    expect(v.snapshot()).toMatchObject({ groupMessages: 1, groupInstructions: 1, saved: 1 });
+  });
+
+  it('writes nothing for chit-chat', async () => {
+    const sheets = new FakeSheets();
+    const { impl, calls } = fakeFetch();
+    const v = new PearlVoice({ sheets, line: makeLine().line, life: null, geminiKey: 'k', fetchImpl: impl });
+    await v.handleGroupMessage(gmsg('貓貓好想她喔', OWNER));
+    expect(calls.filter((c) => isFilterCall(c.body))).toHaveLength(1);
+    expect(sheets.appended).toEqual([]);
+    expect(calls.some((c) => c.url === WEBAPP)).toBe(false);
+    expect(v.snapshot()).toMatchObject({ groupMessages: 1, groupInstructions: 0 });
+  });
+
+  it('skips other people, short messages, bare links and a missing Gemini key without calling out', async () => {
+    const { impl, calls } = fakeFetch();
+    const v = new PearlVoice({ sheets: new FakeSheets(), line: makeLine().line, life: null, geminiKey: 'k', fetchImpl: impl });
+    await v.handleGroupMessage(gmsg('幫我們訂週六晚餐', OTHER));
+    await v.handleGroupMessage(gmsg('幫我們訂週六晚餐', OTHER_DC, 'DC'));
+    await v.handleGroupMessage(gmsg('好喔'));
+    await v.handleGroupMessage(gmsg('https://maps.app.goo.gl/abc'));
+    await v.handleGroupMessage({ ...gmsg('幫我們訂週六晚餐'), authorId: undefined });
+    const noKey = new PearlVoice({ sheets: new FakeSheets(), line: makeLine().line, life: null, fetchImpl: impl });
+    await noKey.handleGroupMessage(gmsg('幫我們訂週六晚餐'));
+    expect(calls).toEqual([]);
+    expect(v.snapshot().groupMessages).toBe(0);
   });
 });
 
