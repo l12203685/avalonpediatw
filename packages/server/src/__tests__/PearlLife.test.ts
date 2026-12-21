@@ -392,3 +392,20 @@ describe('PearlLife onTodoAdded', () => {
     expect(added).toHaveLength(1);
   });
 });
+
+describe('parseCommand without colons', () => {
+  it('takes 待辦／行程／完成 at the start with or without a colon', () => {
+    expect(parseCommand('待辦 買貓砂')).toEqual({ kind: 'todo', body: '買貓砂' });
+    expect(parseCommand('待辦買貓砂 明天')).toEqual({ kind: 'todo', body: '買貓砂 明天' });
+    expect(parseCommand('待辦：買貓砂')).toEqual({ kind: 'todo', body: '買貓砂' });
+    expect(parseCommand('待辦: 買貓砂')).toEqual({ kind: 'todo', body: '買貓砂' });
+    expect(parseCommand('待辦清單')).toEqual({ kind: 'list' });
+    expect(parseCommand('完成 3')).toEqual({ kind: 'done', ids: [3] });
+    expect(parseCommand('完成3、4')).toEqual({ kind: 'done', ids: [3, 4] });
+    expect(parseCommand('完成了！')).toBeNull();
+    expect(parseCommand('行程 12/24 20:00-22:00 聖誕晚餐')).toEqual({ kind: 'event', body: '12/24 20:00-22:00 聖誕晚餐' });
+    expect(parseCommand('行程週六 看電影')).toEqual({ kind: 'event', body: '週六 看電影' });
+    expect(parseCommand('行程好滿喔')).toBeNull();
+    expect(parseCommand('今天要待辦的很多')).toBeNull();
+  });
+});

@@ -2,7 +2,7 @@
  * 珍珠生活整合 — 待辦、共用日曆、每日摘要、餐廳清單（2026-12-18）。
  *
  * 指令（LINE 群組和貓腳印 Discord 公開頻道都能用，回覆只回在下指令的地方）：
- *   /待辦 內容 [日期] [時間]   或「待辦：內容…」   記一件待辦；有日期就同時放進共用日曆
+ *   /待辦 內容 [日期] [時間]   或「待辦 內容…」（冒號可有可無） 記一件待辦；有日期就同時放進共用日曆
  *   /完成 3 [5 …]             或「完成：3」       標記完成（日曆活動標題前加 ✓）
  *   /待辦清單                                    列出還沒完成的
  *   /今天、/明天                                  那天的行程和到期待辦
@@ -263,14 +263,19 @@ export type LifeCommand =
   | { kind: 'eat'; filter: string }
   | { kind: 'help' };
 
+const HAS_DATE_WORD = /\d{1,2}\/\d{1,2}|\d{1,2}月\d{1,2}|\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|今天|今晚|明天|後天|(?:週|周|星期|禮拜)[一二三四五六日天]/;
+
 /** 一則訊息是不是指令；不是 → null。 */
 export function parseCommand(raw: string): LifeCommand | null {
   const t = raw.trim().replace(/^／/, '/');
   let m: RegExpMatchArray | null;
   if ((m = t.match(/^(?:\/待辦清單|待辦清單)$/))) return { kind: 'list' };
-  if ((m = t.match(/^(?:\/待辦\s+|待辦[：:]\s*)([\s\S]+)$/))) return { kind: 'todo', body: m[1].trim() };
+  // 冒號可有可無（Edward 2026-12-21：「不用冒號，待辦開頭的都算」）。
+  if ((m = t.match(/^\/?待辦[：:，,、\s]*([\s\S]+)$/))) return { kind: 'todo', body: m[1].trim() };
   if ((m = t.match(/^(?:\/(?:行程|活動)\s+|(?:行程|活動)[：:]\s*)([\s\S]+)$/))) return { kind: 'event', body: m[1].trim() };
-  if ((m = t.match(/^(?:\/完成\s*|完成[：:]\s*)([#＃\d\s,，、]+)$/))) {
+  // 「行程」不加冒號也算，但要有日期字眼，免得聊天說「行程好滿」也被當成指令。
+  if ((m = t.match(/^行程\s*([\s\S]+)$/)) && HAS_DATE_WORD.test(m[1])) return { kind: 'event', body: m[1].trim() };
+  if ((m = t.match(/^\/?完成[：:\s]*([#＃\d\s,，、]+)$/))) {
     const ids = [...m[1].matchAll(/\d+/g)].map((x) => Number(x[0]));
     return ids.length ? { kind: 'done', ids } : null;
   }
@@ -284,9 +289,9 @@ export function parseCommand(raw: string): LifeCommand | null {
 export const HELP_TEXT = [
   '貓腳印指令：',
   '/待辦 內容 日期 時間（例：/待辦 帶珍珠打疫苗 12/20 下午3點）',
-  '待辦：內容（也可以這樣寫）',
-  '行程：日期 時間 內容（例：行程：12/24 20:00-22:00 聖誕晚餐；沒寫時間就是全天）',
-  '/完成 編號（例：/完成 3）',
+  '待辦 內容（冒號可加可不加）',
+  '行程 日期 時間 內容（例：行程 12/24 20:00-22:00 聖誕晚餐；沒寫時間就是全天）',
+  '完成 編號（例：完成 3）',
   '/待辦清單',
   '/今天、/明天',
   '/吃什麼 條件（例：/吃什麼 日式、/吃什麼 寵物）',
@@ -502,12 +507,12 @@ export class PearlLife {
     });
   }
 
-  /** 「行程：」只放進共用日曆，不進待辦清單。 */
+  /** 「行程」只放進共用日曆，不進待辦清單。 */
   private async addEvent(body: string, msg: LifeMessage): Promise<string> {
     const today = taipeiNow(this.now()).date;
     const p = parseEvent(body, today);
-    if (!p.text) return '要加什麼行程？例：行程：12/24 20:00-22:00 聖誕晚餐';
-    if (!p.date) return '這個行程是哪一天？例：行程：12/24 20:00-22:00 聖誕晚餐';
+    if (!p.text) return '要加什麼行程？例：行程 12/24 20:00-22:00 聖誕晚餐';
+    if (!p.date) return '這個行程是哪一天？例：行程 12/24 20:00-22:00 聖誕晚餐';
     if (!this.opts.calendar) return '日曆還沒接上，這筆沒加進去。';
     try {
       await this.opts.calendar.insertEvent({
