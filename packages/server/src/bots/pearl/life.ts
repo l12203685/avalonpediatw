@@ -259,8 +259,19 @@ export interface LifeMessage {
   platform: 'LINE' | 'DC';
   text: string;
   speaker: string;
+  /** 發話人的 LINE user id 或 Discord user id（群組待辦轉收件匣時認人用）；不寫進試算表。 */
+  authorId?: string;
   messageId: string;
   at: number;
+}
+
+/** 群組裡新增一件待辦（給收件匣用）。 */
+export interface TodoAddedEvent {
+  id: number;
+  text: string;
+  date: string;
+  time: string;
+  msg: LifeMessage;
 }
 
 export interface LifeReply {
@@ -275,6 +286,8 @@ export interface PearlLifeOptions {
   calendar: PearlCalendarApi | null;
   /** 摘要發到 Discord #chat-chat 和 LINE 群組。 */
   broadcast: (text: string) => Promise<void>;
+  /** 新增待辦之後呼叫（不等它、不管它成不成功）。 */
+  onTodoAdded?: (ev: TodoAddedEvent) => Promise<void> | void;
   fetchImpl?: typeof fetch;
   now?: () => number;
   random?: () => number;
@@ -435,6 +448,13 @@ export class PearlLife {
       ];
       await this.opts.sheets.appendValues(a1Range(TODO_TAB, 'A1:K1'), [row]);
       this.stats.todosAdded++;
+      const hook = this.opts.onTodoAdded;
+      if (hook) {
+        const ev: TodoAddedEvent = { id, text: p.text, date: p.date ?? '', time: p.time ?? '', msg };
+        void Promise.resolve()
+          .then(() => hook(ev))
+          .catch(() => undefined);
+      }
       const when = p.date ? `（${shortDate(p.date)}${p.time ? ` ${p.time}` : ''}）` : '';
       return `記下了 #${id} ${p.text}${when}${calNote}。`;
     });
