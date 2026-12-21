@@ -19,11 +19,24 @@
  *   owner_line_user_id   站長的 LINE user id（U 開頭）
  *   webapp_url           Apps Script 網頁應用程式網址（https://script.google.com/macros/s/.../exec）
  *
+ * 一對一文字（2026-12-19）：站長本人打的字走同一條路（不下載、不轉文字），
+ * 試算表那列檔名是 yyyymmdd_HHMMSS.txt，Apps Script 只寫收件匣檔、不存音檔。
+ *
+ * 指令篩選（2026-12-19）：逐字稿和文字先給 Gemini 判斷有沒有要助理做的事，
+ * 抽出指令句（一行一件、標類別），閒聊標「非指令」。結果隨存檔請求送給 Apps Script，
+ * 寫進收件匣檔第一行（指令 / 非指令）和「語音紀錄」J 欄；原文全文照存。
+ * 篩選失敗或沒設金鑰 → 一律標「指令」，交給收件匣巡檢自己看原文，寧可多看不漏。
+ *
+ * 群組待辦（2026-12-19）：貓腳印群組（LINE 或 Discord）裡新增的待辦也寫一份進收件匣，
+ * 檔名 yyyymmdd_HHMMSS.todo。站長本人加的（認「語音設定」的 owner_line_user_id /
+ * owner_discord_user_id）第一行標「指令」；其他人加的標「他人待辦」，只列給站長看，不當指令。
+ * 群組裡不多發訊息（待辦本身的「記下了」照舊）。
+ *
  * 紀錄和狀態頁只有數字和代碼，絕不印逐字稿、id 或網址。
  */
 import { randomBytes } from 'crypto';
 import { a1Range, type CellValue } from '../digest/sheets';
-import { parseCommand } from './life';
+import { parseCommand, type TodoAddedEvent } from './life';
 
 export const VOICE_CONFIG_TAB = '語音設定';
 export const VOICE_LOG_TAB = '語音紀錄';
@@ -49,6 +62,59 @@ export const STT_PROMPT = [
   '數字、日期、時間一律用阿拉伯數字（例如 12月20號下午3點、3號）。',
   '只輸出逐字稿本身，不要加說明、引號或標題。聽不到人聲就輸出空白。',
 ].join('\n');
+
+/** 指令類別（收件匣分派用）。 */
+export const FILTER_CATEGORIES = ['工作', '貓腳印', '財務', '伴侶', '其他'] as const;
+export const FILTER_MAX_COMMANDS = 10;
+const FILTER_TIMEOUT_MS = 20_000;
+
+export const FILTER_PROMPT = [
+  '你是 Edward 的私人助理。下面是他傳給你的一則訊息（語音逐字稿或打字），',
+  '可能是要你去做、去查、去記、去提醒的事，也可能只是閒聊、心情、自言自語或試麥。',
+  '請把其中每一件要助理處理的事抽成一句完整、單獨看得懂的指令，照他的原意，不要加料。',
+  '每件標一個類別：工作（永生樹、ZERO、程式、AI 協作、公司）、貓腳印（珍珠、家裡、行程、吃飯、生活）、財務（錢、帳、投資、訂閱）、伴侶（AI 伴侶專案、四季）、其他。',
+  '沒有任何要處理的事，就回 is_command false、commands 空陣列。',
+  '只輸出 JSON：{"is_command": true 或 false, "commands": [{"category": "工作", "text": "…"}]}',
+  '',
+  '訊息：',
+].join('\n');
+
+export interface CommandFilter {
+  isCommand: boolean;
+  commands: Array<{ category: string; text: string }>;
+}
+
+/** Gemini 的 JSON 回答 → 篩選結果；看不懂 → null。 */
+export function parseFilter(raw: string | null): CommandFilter | null {
+  if (!raw) return null;
+  const t = raw.trim().replace(/^```(?:json)?\s*|\s*```$/g, '');
+  let j: unknown;
+  try {
+    j = JSON.parse(t);
+  } catch {
+    return null;
+  }
+  const o = j as { is_command?: unknown; commands?: unknown };
+  if (!o || typeof o !== 'object' || typeof o.is_command !== 'boolean') return null;
+  const list = Array.isArray(o.commands) ? o.commands : [];
+  const commands = list
+    .map((c) => {
+      const cc = c as { category?: unknown; text?: unknown };
+      const text = s(cc?.text).replace(/\s+/g, ' ').trim().slice(0, 300);
+      const cat = s(cc?.category).trim();
+      return { category: (FILTER_CATEGORIES as readonly string[]).includes(cat) ? cat : '其他', text };
+    })
+    .filter((c) => c.text)
+    .slice(0, FILTER_MAX_COMMANDS);
+  return { isCommand: commands.length > 0, commands };
+}
+
+/** 收件匣檔用的篩選文字：第一行「指令」或「非指令」，之後一行一件。null（沒篩到）→ 指令＋說明。 */
+export function formatFilter(f: CommandFilter | null): string {
+  if (!f) return '指令\n（沒有自動篩選，請看原文判斷）';
+  if (!f.isCommand) return '非指令';
+  return ['指令', ...f.commands.map((c) => `- [${c.category}] ${c.text}`)].join('\n');
+}
 
 export interface VoiceSheets {
   listTabs(): Promise<Array<{ title: string }>>;
@@ -77,6 +143,14 @@ export interface DirectAudioEvent {
   at: number;
 }
 
+export interface DirectTextEvent {
+  userId: string;
+  messageId: string;
+  text: string;
+  replyToken?: string;
+  at: number;
+}
+
 export interface PearlVoiceStats {
   /** 有沒有設 GEMINI_API_KEY。 */
   stt: boolean;
@@ -89,12 +163,23 @@ export interface PearlVoiceStats {
   commands: number;
   saved: number;
   saveFailures: number;
+  /** 站長的一對一文字。 */
+  texts: number;
+  /** 群組待辦：寫進收件匣的、其中站長本人加的。 */
+  groupTodos: number;
+  ownerTodos: number;
+  /** 篩選過的訊息、其中標「指令」的、篩選失敗的。 */
+  filtered: number;
+  instructions: number;
+  filterFailures: number;
   lastAt: number | null;
   lastError: string | null;
 }
 
 interface VoiceConfig {
   owner: string;
+  /** 站長的 Discord user id（純數字）；沒設 → Discord 群組待辦一律當他人待辦。 */
+  ownerDiscord: string;
   webappUrl: string;
 }
 
@@ -142,6 +227,13 @@ export function geminiText(body: unknown): string | null {
   return text;
 }
 
+/** 回給站長的一句確認。 */
+export function filterReply(f: CommandFilter | null): string {
+  if (!f) return '收到，已放進收件匣。';
+  if (!f.isCommand) return '收到，當閒聊存檔，不交辦。';
+  return `收到，${f.commands.length} 件指令已交辦。`;
+}
+
 export class PearlVoice {
   private readonly fetchImpl: typeof fetch;
   private readonly now: () => number;
@@ -174,6 +266,12 @@ export class PearlVoice {
       commands: 0,
       saved: 0,
       saveFailures: 0,
+      texts: 0,
+      groupTodos: 0,
+      ownerTodos: 0,
+      filtered: 0,
+      instructions: 0,
+      filterFailures: 0,
       lastAt: null,
       lastError: null,
     };
@@ -201,8 +299,13 @@ export class PearlVoice {
       const map = new Map(rows.map((r) => [s(r[0]).trim(), s(r[1]).trim()]));
       const owner = map.get('owner_line_user_id') ?? '';
       const url = map.get('webapp_url') ?? '';
+      const dc = map.get('owner_discord_user_id') ?? '';
       const value = /^U[0-9a-f]{32}$/.test(owner)
-        ? { owner, webappUrl: /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url) ? url : '' }
+        ? {
+            owner,
+            ownerDiscord: /^\d{15,21}$/.test(dc) ? dc : '',
+            webappUrl: /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url) ? url : '',
+          }
         : null;
       this.cfg = { value, at: this.now() };
       return value;
@@ -295,10 +398,64 @@ export class PearlVoice {
     return null;
   }
 
-  /** 送 Apps Script 存檔；回傳音檔連結（失敗 → null）。 */
+  /** 指令篩選；沒設金鑰或失敗 → null（失敗會記代碼）。 */
+  async classify(text: string): Promise<CommandFilter | null> {
+    const key = this.opts.geminiKey;
+    if (!key || !text.trim()) return null;
+    const models = [...new Set([this.opts.model || PEARL_DEFAULT_STT_MODEL, PEARL_DEFAULT_STT_MODEL, ...PEARL_FALLBACK_STT_MODELS])];
+    for (const model of models) {
+      let r: globalThis.Response;
+      try {
+        r = await this.timed(
+          `${GEMINI_API}/${encodeURIComponent(model)}:generateContent`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+            body: JSON.stringify({
+              contents: [{ role: 'user', parts: [{ text: `${FILTER_PROMPT}\n${text}` }] }],
+              generationConfig: { temperature: 0, responseMimeType: 'application/json' },
+            }),
+          },
+          FILTER_TIMEOUT_MS,
+        );
+      } catch (err) {
+        this.stats.lastError = `filter-${err instanceof Error ? err.name : 'error'}`;
+        return null;
+      }
+      if (r.status === 404) continue;
+      if (!r.ok) {
+        this.stats.lastError = `filter-http-${r.status}`;
+        return null;
+      }
+      const f = parseFilter(geminiText(await r.json().catch(() => null)));
+      if (!f) this.stats.lastError = 'filter-bad-json';
+      return f;
+    }
+    this.stats.lastError = 'filter-http-404';
+    return null;
+  }
+
+  private async runFilter(text: string): Promise<CommandFilter | null> {
+    const f = await this.classify(text);
+    this.stats.filtered++;
+    if (!f) this.stats.filterFailures++;
+    if (!f || f.isCommand) this.stats.instructions++;
+    return f;
+  }
+
+  /** 送 Apps Script 存檔；回傳音檔連結（文字 → 空字串；失敗 → null）。 */
   private async saveToDrive(
     url: string,
-    payload: { nonce: string; stamp: string; at: number; transcript: string; handled: string; audio: Buffer },
+    payload: {
+      nonce: string;
+      stamp: string;
+      at: number;
+      transcript: string;
+      handled: string;
+      filter: string;
+      audio: Buffer | null;
+      kind?: 'text' | 'todo';
+    },
   ): Promise<string | null> {
     try {
       const r = await this.timed(
@@ -312,8 +469,10 @@ export class PearlVoice {
             at: payload.at,
             transcript: payload.transcript,
             handled: payload.handled,
-            mimeType: 'audio/x-m4a',
-            audio: payload.audio.toString('base64'),
+            filter: payload.filter,
+            ...(payload.audio
+              ? { kind: 'audio', mimeType: 'audio/x-m4a', audio: payload.audio.toString('base64') }
+              : { kind: payload.kind ?? 'text' }),
           }),
           redirect: 'follow',
         },
@@ -341,6 +500,104 @@ export class PearlVoice {
     return p;
   }
 
+  /** 一則一對一文字。不丟錯；和語音排同一條隊。 */
+  handleText(ev: DirectTextEvent): Promise<void> {
+    const run = (): Promise<void> => this.processText(ev).catch((err: unknown) => {
+      this.stats.lastError = `text-${err instanceof Error ? err.name : 'error'}`;
+    });
+    const p = this.chain.then(run, run);
+    this.chain = p.catch(() => undefined);
+    return p;
+  }
+
+  /** 群組裡新增的一件待辦。不丟錯、不在群組回話；和語音排同一條隊。 */
+  handleGroupTodo(ev: TodoAddedEvent): Promise<void> {
+    const run = (): Promise<void> => this.processTodo(ev).catch((err: unknown) => {
+      this.stats.lastError = `todo-${err instanceof Error ? err.name : 'error'}`;
+    });
+    const p = this.chain.then(run, run);
+    this.chain = p.catch(() => undefined);
+    return p;
+  }
+
+  private async processTodo(ev: TodoAddedEvent): Promise<void> {
+    const cfg = await this.config();
+    if (!cfg) return;
+    const m = ev.msg;
+    const isOwner = !!m.authorId && (m.platform === 'LINE' ? m.authorId === cfg.owner : !!cfg.ownerDiscord && m.authorId === cfg.ownerDiscord);
+    const f = await this.runFilter(ev.text);
+    const cat = f?.commands[0]?.category ?? '其他';
+    const filter = [isOwner ? '指令' : '他人待辦', `- [${cat}] ${ev.text.replace(/\s+/g, ' ').trim()}`].join('\n');
+    const when = ev.date ? `，${ev.date}${ev.time ? ` ${ev.time}` : ''}` : '';
+    const handled = `已記進貓腳印待辦 #${ev.id}（${m.speaker || '群組'}在 ${m.platform === 'DC' ? 'Discord' : 'LINE'} 加的${when}）`;
+    const stamp = voiceStamp(m.at);
+    const nonce = await this.logRow(m.at, `${stamp}.todo`, m.messageId, m.text, handled);
+    this.stats.groupTodos++;
+    if (isOwner) this.stats.ownerTodos++;
+    let saved: string | null = null;
+    if (nonce && cfg.webappUrl) {
+      saved = await this.saveToDrive(cfg.webappUrl, { nonce, stamp, at: m.at, transcript: m.text, handled, filter, audio: null, kind: 'todo' });
+    } else if (nonce) {
+      this.stats.lastError = 'no-webapp-url';
+    }
+    if (saved !== null) this.stats.saved++;
+    else this.stats.saveFailures++;
+  }
+
+  /** 「語音紀錄」寫一列（帶 nonce）。成功 → nonce；失敗 → null。 */
+  private async logRow(at: number, file: string, messageId: string, text: string, handled: string): Promise<string | null> {
+    const nonce = randomBytes(24).toString('hex');
+    try {
+      await this.ensureTab();
+      await this.opts.sheets.appendValues(a1Range(VOICE_LOG_TAB, 'A1:I1'), [
+        [taipeiClock(at), file, messageId, nonce, VOICE_PENDING, text, handled, '', ''],
+      ]);
+      return nonce;
+    } catch (err) {
+      this.stats.lastError = `log-${err instanceof Error ? err.name : 'error'}`;
+      return null;
+    }
+  }
+
+  /** 生活整合指令（/待辦 之類）；不是 → 空字串。 */
+  private async runLife(userId: string, messageId: string, text: string, at: number): Promise<string> {
+    if (!this.opts.life || !parseCommand(text)) return '';
+    this.stats.commands++;
+    const speaker = (await this.opts.line.displayName(userId).catch(() => '')) || '語音';
+    const res = await this.opts.life.handleMessage({ platform: 'LINE', text, speaker, messageId, at });
+    return res.text ?? '';
+  }
+
+  private async processText(ev: DirectTextEvent): Promise<void> {
+    this.stats.received++;
+    const cfg = await this.config();
+    const text = (ev.text || '').trim();
+    if (!cfg || !ev.userId || ev.userId !== cfg.owner || !ev.messageId || !text) {
+      this.stats.ignored++;
+      return;
+    }
+    this.stats.texts++;
+    this.stats.lastAt = ev.at;
+    const handled = await this.runLife(ev.userId, ev.messageId, text, ev.at);
+    const filter = await this.runFilter(text);
+    const stamp = voiceStamp(ev.at);
+    const nonce = await this.logRow(ev.at, `${stamp}.txt`, ev.messageId, text, handled);
+    let saved: string | null = null;
+    if (nonce && cfg.webappUrl) {
+      saved = await this.saveToDrive(cfg.webappUrl, { nonce, stamp, at: ev.at, transcript: text, handled, filter: formatFilter(filter), audio: null });
+    } else if (nonce) {
+      this.stats.lastError = 'no-webapp-url';
+    }
+    if (saved !== null) this.stats.saved++;
+    else this.stats.saveFailures++;
+
+    const lines: string[] = [];
+    if (handled) lines.push(handled);
+    if (saved === null) lines.push(nonce ? '收到，但還沒放進收件匣，先記在試算表。' : '這則沒記到，再傳一次。');
+    else lines.push(filterReply(filter));
+    await this.opts.line.replyDirect(ev.replyToken, ev.userId, lines.join('\n'));
+  }
+
   private async process(ev: DirectAudioEvent): Promise<void> {
     this.stats.received++;
     const cfg = await this.config();
@@ -362,33 +619,24 @@ export class PearlVoice {
     if (transcript !== null) this.stats.transcribed++;
     else if (this.opts.geminiKey) this.stats.sttFailures++;
 
-    let handled = '';
-    if (transcript && this.opts.life) {
-      const text = voiceToCommand(transcript);
-      if (parseCommand(text)) {
-        this.stats.commands++;
-        const speaker = (await line.displayName(ev.userId).catch(() => '')) || '語音';
-        const res = await this.opts.life.handleMessage({ platform: 'LINE', text, speaker, messageId: ev.messageId, at: ev.at });
-        handled = res.text ?? '';
-      }
-    }
+    const handled = transcript ? await this.runLife(ev.userId, ev.messageId, voiceToCommand(transcript), ev.at) : '';
+    const filter = transcript ? await this.runFilter(transcript) : null;
 
     const stamp = voiceStamp(ev.at);
-    const nonce = randomBytes(24).toString('hex');
-    let logged = false;
-    try {
-      await this.ensureTab();
-      await this.opts.sheets.appendValues(a1Range(VOICE_LOG_TAB, 'A1:I1'), [
-        [taipeiClock(ev.at), `${stamp}.m4a`, ev.messageId, nonce, VOICE_PENDING, transcript ?? '', handled, '', ''],
-      ]);
-      logged = true;
-    } catch (err) {
-      this.stats.lastError = `log-${err instanceof Error ? err.name : 'error'}`;
-    }
+    const nonce = await this.logRow(ev.at, `${stamp}.m4a`, ev.messageId, transcript ?? '', handled);
+    const logged = nonce !== null;
 
     let audioUrl: string | null = null;
-    if (logged && cfg.webappUrl) {
-      audioUrl = await this.saveToDrive(cfg.webappUrl, { nonce, stamp, at: ev.at, transcript: transcript ?? '', handled, audio });
+    if (nonce && cfg.webappUrl) {
+      audioUrl = await this.saveToDrive(cfg.webappUrl, {
+        nonce,
+        stamp,
+        at: ev.at,
+        transcript: transcript ?? '',
+        handled,
+        filter: formatFilter(filter),
+        audio,
+      });
     } else if (logged) {
       this.stats.lastError = 'no-webapp-url';
     }
@@ -412,6 +660,7 @@ export class PearlVoice {
     } else {
       lines.push(`已存：${transcript}`);
     }
+    if (transcript && audioUrl !== null) lines.push(filterReply(filter));
     if (audioUrl === null) lines.push(logged ? '（原音還沒存進 Drive，先記在試算表。）' : '（這則沒記到，再傳一次。）');
     await line.replyDirect(ev.replyToken, ev.userId, lines.join('\n'));
   }

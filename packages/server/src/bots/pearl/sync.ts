@@ -8,7 +8,7 @@
  * LINE → Discord 只進 #chat-chat。
  *
  * 只收 PEARL_LINE_GROUP_ID 這個群組；別的群組、私訊、加好友一律略過。
- * 例外：一對一的語音交給語音掛勾（voice.ts，只處理站長本人的）。
+ * 例外：一對一的語音和文字交給語音掛勾（voice.ts，只處理站長本人的）。
  * 不在群組裡回話（沒有指令）。紀錄和狀態頁只有數字，絕不印內容、名字或 id。
  */
 import { createHmac, timingSafeEqual } from 'crypto';
@@ -162,10 +162,13 @@ export interface DiscordIncoming {
 
 /** 珍珠 Discord bot 發文（只有 PEARL_DISCORD_BOT_TOKEN 有設、沒設 webhook 時用）。 */
 /** 群組文字訊息的掛勾（生活整合：指令、地圖連結）。回傳要回覆的文字；null = 不回。 */
-export type PearlLineTextHook = (msg: { text: string; speaker: string; messageId: string; at: number }) => Promise<string | null>;
+export type PearlLineTextHook = (msg: { text: string; speaker: string; userId: string; messageId: string; at: number }) => Promise<string | null>;
 
 /** 一對一語音的掛勾（voice.ts）。 */
 export type PearlDirectAudioHook = (ev: { userId: string; messageId: string; replyToken?: string; at: number }) => Promise<void>;
+
+/** 一對一文字的掛勾（voice.ts，只處理站長本人的）。 */
+export type PearlDirectTextHook = (ev: { userId: string; messageId: string; text: string; replyToken?: string; at: number }) => Promise<void>;
 
 export interface PearlDiscordSender {
   isReady(): boolean;
@@ -180,6 +183,7 @@ export class PearlSync {
   private discordSender: PearlDiscordSender | null = null;
   private lineTextHook: PearlLineTextHook | null = null;
   private directAudioHook: PearlDirectAudioHook | null = null;
+  private directTextHook: PearlDirectTextHook | null = null;
   /** LINE → Discord 一則一則照順序送。 */
   private discordChain: Promise<void> = Promise.resolve();
   private readonly stats: PearlStats = {
@@ -212,6 +216,10 @@ export class PearlSync {
 
   setDirectAudioHook(hook: PearlDirectAudioHook | null): void {
     this.directAudioHook = hook;
+  }
+
+  setDirectTextHook(hook: PearlDirectTextHook | null): void {
+    this.directTextHook = hook;
   }
 
   /** 語音掛勾要用的 token（不外流到紀錄或狀態）。 */
@@ -318,6 +326,20 @@ export class PearlSync {
       });
       return;
     }
+    if (ev.type === 'message' && ev.source?.type === 'user' && ev.message?.type === 'text' && this.directTextHook) {
+      if (!this.markSeen(ev.webhookEventId)) {
+        this.stats.duplicates++;
+        return;
+      }
+      await this.directTextHook({
+        userId: ev.source.userId ?? '',
+        messageId: ev.message.id ?? '',
+        text: ev.message.text ?? '',
+        replyToken: ev.replyToken,
+        at: typeof ev.timestamp === 'number' ? ev.timestamp : this.now(),
+      });
+      return;
+    }
     if (ev.source?.type !== 'group' || ev.source.groupId !== this.cfg.groupId) {
       this.stats.otherSource++;
       return;
@@ -350,7 +372,7 @@ export class PearlSync {
     this.log.append(row);
     if (this.lineToDiscordEnabled) this.forwardToDiscord(row, m.type === 'image' ? m.id : undefined, picture);
     if (m.type === 'text' && m.text && this.lineTextHook) {
-      const reply = await this.lineTextHook({ text: m.text, speaker, messageId: m.id ?? '', at }).catch(() => null);
+      const reply = await this.lineTextHook({ text: m.text, speaker, userId, messageId: m.id ?? '', at }).catch(() => null);
       if (reply) await this.replyLine(ev.replyToken, reply);
     }
   }
