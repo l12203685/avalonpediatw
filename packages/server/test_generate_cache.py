@@ -3719,7 +3719,7 @@ class RatingTest(unittest.TestCase):
             return out
         a = build_fresh(log, dt.date(2026, 10, 12))["rating"]
         b = build_fresh(log, dt.date(2026, 12, 31))["rating"]
-        self.assertEqual((a["prevAsOf"], b["prevAsOf"]), ("2026-10-05", "2026-12-24"))
+        self.assertNotIn("prevAsOf", a)  # no saved history: no prevRank at all
         self.assertEqual(without_prev(a), without_prev(b))
         self.assertEqual(json.loads(json.dumps(a)), a)
 
@@ -5675,30 +5675,58 @@ class LeaderboardHistoryTest(unittest.TestCase):
 class RatingPrevRankTest(unittest.TestCase):
     CFG = {"boardMinGames": 2, "activeDays": 30}
 
-    def test_board_ranks_from_the_series(self) -> None:
-        series = {
-            "甲": [["2026-12-01", 1500, 50, 1], ["2026-12-10", 1560, 50, 2], ["2026-12-20", 1400, 50, 3]],
-            "乙": [["2026-12-12", 1520, 50, 5]],
-            "丙": [["2026-12-13", 1700, 50, 1]],                   # one game: under boardMinGames
-            "丁": [["2026-10-01", 1800, 50, 9]],                   # last played > 30 days before
-            "戊": [["2026-12-16", 1900, 50, 9]],                   # after the day: not yet
-        }
-        self.assertEqual(gc.rating_board_ranks(series, dt.date(2026, 12, 14), self.CFG), {"甲": 1, "乙": 2})
+    def test_board_ranks_use_real_one_decimal_elo(self) -> None:
+        rating = {"config": self.CFG, "players": [
+            {"name": "甲", "elo": 1530.9, "games": 40, "lastPlayed": "2026-12-10"},
+            {"name": "乙", "elo": 1528.5, "games": 50, "lastPlayed": "2026-12-12"},   # 1529 as an integer, still below 甲
+            {"name": "丙", "elo": 1700.0, "games": 1, "lastPlayed": "2026-12-13"},    # under boardMinGames
+            {"name": "丁", "elo": 1800.0, "games": 9, "lastPlayed": "2026-10-01"},    # inactive
+            {"name": "戊", "elo": 1528.5, "games": 60, "lastPlayed": "2026-12-12"},   # tie: more games first
+        ]}
+        self.assertEqual(gc.elo_board_ranks(rating, dt.date(2026, 12, 14)), {"甲": 1, "戊": 2, "乙": 3})
 
-    def test_prev_rank_on_the_players(self) -> None:
+    def test_prev_rank_needs_a_saved_elo_snapshot(self) -> None:
         log = [LOG_HEADERS] + [dated(f"G{i}", (dt.date(2026, 12, 1) + dt.timedelta(days=i)).isoformat(),
                                      ("三紅", "三藍活")[i % 2]) for i in range(20)]
         games = gc.parse_game_log(log)
         cfg = {**gc.RATING_CONFIG, "boardMinGames": 5, "activeDays": 90}
-        rating = gc.compute_rating(games, cfg, as_of=dt.date(2026, 12, 21))
+        as_of = dt.date(2026, 12, 21)
+        plain = gc.compute_rating(games, cfg, as_of=as_of)
+        self.assertNotIn("prevAsOf", plain)
+        self.assertTrue(all("prevRank" not in r for r in plain["players"]))
+        leaderboard = {"asOf": "2026-12-14", "boards": []}
+        no_elo = gc.with_leaderboard_snapshot(None, leaderboard)  # a snapshot without an "elo" board
+        self.assertNotIn("prevAsOf", gc.compute_rating(games, cfg, as_of=as_of, history=no_elo))
+        history = gc.with_leaderboard_snapshot(None, leaderboard, elo={"甲": 3})
+        rating = gc.compute_rating(games, cfg, as_of=as_of, history=history)
         self.assertEqual(rating["prevAsOf"], "2026-12-14")
-        expected = gc.rating_board_ranks(rating["series"], dt.date(2026, 12, 14), cfg)
-        self.assertEqual(len(expected), 10)
         for row in rating["players"]:
-            self.assertEqual(row["prevRank"], expected[row["name"]])
-            prev_point = [p for p in rating["series"][row["name"]] if p[0] <= "2026-12-14"][-1]
-            self.assertEqual(prev_point[0], "2026-12-14")
-        self.assertNotIn("prevAsOf", gc.compute_rating(games, cfg))  # no as-of day: unchanged section
+            self.assertEqual(row["prevRank"], 3 if row["name"] == "甲" else None)
+        self.assertNotIn("prevAsOf", gc.compute_rating(games, cfg, history=history))  # no as-of day
+
+    def test_zero_game_week_has_no_fake_movement(self) -> None:
+        """Re-running a week with no new games: every player on the Elo board has prevRank == their board rank
+        (the board ranks come from the real one-decimal Elo, not from rounded integer series points)."""
+        log = [LOG_HEADERS] + [dated(f"G{i}", (dt.date(2026, 12, 1) + dt.timedelta(days=i % 13)).isoformat(),
+                                     ("三紅", "三藍活")[i % 2]) for i in range(40)]
+        games = gc.parse_game_log(log)
+        cfg = {**gc.RATING_CONFIG, "boardMinGames": 5, "activeDays": 90}
+        base = gc.compute_rating(games, cfg)
+        saved = gc.elo_board_ranks(base, dt.date(2026, 12, 14))
+        self.assertGreaterEqual(len(saved), 6)
+        history = gc.with_leaderboard_snapshot(None, {"asOf": "2026-12-14", "boards": []}, elo=saved)
+        rating = gc.compute_rating(games, cfg, as_of=dt.date(2026, 12, 21), history=history)
+        now = gc.elo_board_ranks(rating, dt.date(2026, 12, 21))
+        self.assertEqual(now, saved)
+        for row in rating["players"]:
+            if row["name"] in now:
+                self.assertEqual(row["prevRank"], now[row["name"]], row["name"])
+
+    def test_committed_seed_matches_the_committed_cache(self) -> None:
+        history = gc.load_leaderboard_history()
+        cache = json.loads(gc.OUTPUT_PATH.read_text(encoding="utf-8"))
+        snap = next(s for s in history["snapshots"] if s["asOf"] == cache["leaderboard"]["asOf"])
+        self.assertEqual(snap["elo"], gc.elo_board_ranks(cache["rating"], dt.date.fromisoformat(snap["asOf"])))
 
 
 class WeeklyOnlyTheDayChangedTest(unittest.TestCase):

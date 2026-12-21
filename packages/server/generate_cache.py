@@ -3113,14 +3113,17 @@ def leaderboard_rank_snapshot(leaderboard: Mapping[str, Any]) -> dict[str, dict[
 
 
 def with_leaderboard_snapshot(history: Mapping[str, Any] | None, leaderboard: Mapping[str, Any],
-                              keep: int = LEADERBOARD_HISTORY_WEEKS) -> dict:
+                              keep: int = LEADERBOARD_HISTORY_WEEKS, elo: Mapping[str, int] | None = None) -> dict:
     """The history with `leaderboard`'s ranks recorded under its asOf (a snapshot of the same asOf is replaced),
     oldest first, the newest `keep` only. Pure."""
     as_of = leaderboard.get("asOf")
     if not _valid_iso_day(as_of):
         raise ValueError("leaderboard.asOf is missing or not YYYY-MM-DD")
     snapshots = [dict(s) for s in ((history or {}).get("snapshots") or []) if s.get("asOf") != as_of]
-    snapshots.append({"asOf": as_of, "boards": leaderboard_rank_snapshot(leaderboard)})
+    snap: dict[str, Any] = {"asOf": as_of, "boards": leaderboard_rank_snapshot(leaderboard)}
+    if elo is not None:  # the REAL Elo-board ranks (elo_board_ranks), what rating.players[].prevRank reads
+        snap["elo"] = {str(k): int(v) for k, v in elo.items()}
+    snapshots.append(snap)
     snapshots.sort(key=lambda s: s["asOf"])
     return {"version": LEADERBOARD_HISTORY_VERSION, "snapshots": snapshots[-max(keep, 1):]}
 
@@ -3158,7 +3161,9 @@ def update_leaderboard_history_file(cache_path: Path = OUTPUT_PATH, history_path
     leaderboard = cache.get("leaderboard") if isinstance(cache, Mapping) else None
     if not isinstance(leaderboard, Mapping):
         raise FatalError(f"{cache_path.name} has no leaderboard section.", EXIT_DATA, "Leaderboard history not updated")
-    history = with_leaderboard_snapshot(load_leaderboard_history(history_path), leaderboard, keep)
+    rating = cache.get("rating") if isinstance(cache.get("rating"), Mapping) else None
+    elo = elo_board_ranks(rating, dt.date.fromisoformat(leaderboard["asOf"])) if rating else None
+    history = with_leaderboard_snapshot(load_leaderboard_history(history_path), leaderboard, keep, elo)
     text = json.dumps(history, ensure_ascii=False, indent=1, sort_keys=False) + "\n"
     tmp = history_path.with_name(history_path.name + ".tmp")
     tmp.write_text(text, encoding="utf-8")
@@ -4592,7 +4597,8 @@ class _RatingModel:
         return convert, theory(0.0), _sigmoid(base)
 
 
-def compute_rating(games: list[GameRow], cfg: Mapping[str, Any] | None = None, as_of: dt.date | None = None) -> dict:
+def compute_rating(games: list[GameRow], cfg: Mapping[str, Any] | None = None, as_of: dt.date | None = None,
+                   history: Mapping[str, Any] | None = None) -> dict:
     """The rating section: every rated player's current Elo, ±1σ, games and model theory win rate, and their
     Elo after each day they played (series: [date, elo, ±1σ, games so far]; undated games at the top of 牌譜
     move the rating but get no point). Names are the cache's (canonicalized) spellings. Pure."""
@@ -4642,39 +4648,39 @@ def compute_rating(games: list[GameRow], cfg: Mapping[str, Any] | None = None, a
         "players": players,
         "series": series,
     }
-    return with_rating_prev_ranks(rating, as_of) if as_of is not None else rating
+    return with_rating_prev_ranks(rating, as_of, history) if as_of is not None else rating
 
 
-def rating_board_ranks(series: Mapping[str, Sequence[Sequence[Any]]], day: dt.date,
-                       cfg: Mapping[str, Any]) -> dict[str, int]:
-    """name -> rank on the site's Elo board as of `day`, from rating.series: each player's last point on or before
-    `day` (Elo, games so far), kept with >= boardMinGames games and a point within the last activeDays days
-    (`day` included; the same rule as the board's default filter), ordered by Elo (then games, name)."""
+def elo_board_ranks(rating: Mapping[str, Any], as_of: dt.date) -> dict[str, int]:
+    """name -> rank on the site's Elo board as of `as_of`, from the REAL rating.players (one-decimal Elo, the
+    board's own order: Elo, then games, then name): kept with >= boardMinGames games and lastPlayed within the
+    last activeDays days (`as_of` included; the same rule as the board's default filter)."""
+    cfg = rating.get("config") or RATING_CONFIG
     min_games = int(cfg.get("boardMinGames") or 0)
-    start = window_start(day, int(cfg.get("activeDays") or 0))
-    cutoff, lo = day.isoformat(), start.isoformat() if start else ""
+    start = window_start(as_of, int(cfg.get("activeDays") or 0))
+    lo = start.isoformat() if start else ""
     rows = []
-    for name, points in series.items():
-        last = None
-        for pt in points:
-            if isinstance(pt, (list, tuple)) and len(pt) >= 4 and isinstance(pt[0], str) and pt[0] <= cutoff:
-                last = pt
-        if last is None or int(last[3]) < min_games or (lo and last[0] < lo):
+    for p in rating.get("players") or []:
+        last = p.get("lastPlayed")
+        if int(p.get("games") or 0) < min_games or (lo and not (isinstance(last, str) and last >= lo)):
             continue
-        rows.append((-float(last[1]), -int(last[3]), name))
+        rows.append((-float(p["elo"]), -int(p["games"]), p["name"]))
     rows.sort()
     return {name: i for i, (_, _, name) in enumerate(rows, 1)}
 
 
-def with_rating_prev_ranks(rating: dict, as_of: dt.date) -> dict:
-    """rating.players[].prevRank = the player's Elo-board rank 7 days before `as_of` (rating_board_ranks; null =
-    not on the board then) and rating.prevAsOf. Depends on as_of (only_the_day_changed recomputes it). Mutates
-    and returns `rating`."""
-    prev_day = as_of - dt.timedelta(days=WEEKLY_DAYS)
-    ranks = rating_board_ranks(rating.get("series") or {}, prev_day, rating.get("config") or RATING_CONFIG)
+def with_rating_prev_ranks(rating: dict, as_of: dt.date, history: Mapping[str, Any] | None = None) -> dict:
+    """rating.players[].prevRank = the player's rank on the Elo board in the previous week's SAVED snapshot
+    (leaderboard_history.json, snapshot["elo"]; null = not on the board then) and rating.prevAsOf. Nothing without
+    a usable snapshot that has an "elo" board (older readers see the same rows). Mutates and returns `rating`."""
+    snap = previous_week_snapshot(history, as_of)
+    ranks = snap.get("elo") if snap is not None else None
+    if not isinstance(ranks, Mapping):
+        return rating
     for row in rating.get("players") or []:
-        row["prevRank"] = ranks.get(row["name"])
-    rating["prevAsOf"] = prev_day.isoformat()
+        prev = ranks.get(row["name"])
+        row["prevRank"] = int(prev) if isinstance(prev, int) else None
+    rating["prevAsOf"] = snap["asOf"]
     return rating
 
 
@@ -5989,7 +5995,7 @@ def build_cache(
         "leaderboard": compute_leaderboard(games, as_of, overview["roleFinalWinRates"], overview["seatFinalWinRates"],
                                            overview["roleSeatFinalWinRates"], history=leaderboard_history),
         # Elo（compute_rating）：依對局順序重放；只有 prevRank／prevAsOf（週報）依 as_of。複合篩選不重算。
-        "rating": with_theory_baselines(compute_rating(games, as_of=as_of), games, overview),
+        "rating": with_theory_baselines(compute_rating(games, as_of=as_of, history=leaderboard_history), games, overview),
                 # 理論勝率走勢（compute_theory_trend）：同 rating，依對局順序、跟 as_of 無關；複合篩選不重算。
         "theoryTrend": compute_theory_trend(games),
     }
@@ -6156,7 +6162,7 @@ def only_the_day_changed(cache: Mapping[str, Any], previous: Mapping[str, Any] |
         replay["overview"] = {**overview, "weekly": compute_weekly_outcomes(games, prev_as_of)}
     rating = cache.get("rating")
     if isinstance(rating, Mapping) and "prevAsOf" in rating:
-        replay["rating"] = with_rating_prev_ranks(copy.deepcopy(dict(rating)), prev_as_of)
+        replay["rating"] = with_rating_prev_ranks(copy.deepcopy(dict(rating)), prev_as_of, leaderboard_history)
     replay["featureStudies"] = refresh_feature_studies(previous.get("featureStudies"), games, prev_as_of)
     return _canonical(replay) == _canonical(previous)
 
