@@ -239,7 +239,8 @@ function taipeiClock(ms: number): string {
 export function voiceToCommand(transcript: string): string {
   const t = transcript.trim().replace(/^[「『"]+|[」』"]+$/g, '').trim();
   const bare = t.replace(/[。．.！!？?，,、\s]+$/u, '').trim();
-  if (parseCommand(bare)) return bare;
+  // 「待辦，…」「完成 3、5」這種講的停頓留給下面補成斜線指令；其他已經是指令的照原樣。
+  if (parseCommand(bare) && !/^(?:待辦|完成)[，,、\s]/.test(bare)) return bare;
   let m: RegExpMatchArray | null;
   if (/^(?:斜線)?\s*待辦清單$/.test(bare) || /^(?:看|列出|查)(?:一下)?待辦(?:清單)?$/.test(bare)) return '/待辦清單';
   if ((m = bare.match(/^(?:斜線)?\s*(?:新增|加)?(?:一個|一筆)?待辦(?:事項)?[\s，,：:。、]+([\s\S]+)$/))) return `/待辦 ${m[1].trim()}`;
