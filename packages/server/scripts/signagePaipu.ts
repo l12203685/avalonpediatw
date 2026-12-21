@@ -9,12 +9,8 @@
  * 任務牌 o／x、湖中 `x>y o`（練習台沒記到宣告時寫 `?`，要人工補）、「刺客刺殺:X」（三紅寫 x）、六碼＝刺娜德奧派梅的座位、
  * 依座位「1.暱稱」每人一行。座位 10 寫成 0。
  *
- * Edward 2026-11-03：「都先貼到 DC 並且備註『機器人紀錄員尚待檢視』……我會把錯的或是沒意義的刪掉」「順便貼『視覺化牌譜』的圖 &
- * 『開牌後配置』的圖」。所以每一局都貼（buildPaipuPost）：通過檢查（postSkipReason）的照原本的標題與標籤；沒通過的標題加
- * 「【待檢視】」、不掛結果標籤，內文寫原因。每篇最後一行都是 REVIEW_NOTE。圖由記錄員截好傳給 postPaipu。
- *
- * Edward 2026-11-03：「有百科AI的另外算 我們不會用伺服器內建的強化機器人」。有練習台內建機器人（is_robot）的局完全不貼
- * （noPostReason）；有百科AI 的局照樣【待檢視】＋「模擬」標籤，檢視後匯入成分類「百科AI」，戰績另外算。
+ * Edward 2026-12-21：非 10 人局或缺局末快照只記 log。內建機器人局不貼，AI騎士局由騎士自己貼。
+ * 其他局附兩張截圖和 REVIEW_NOTE，未通過檢查的標題加【待檢視】並寫原因。匯入端依內文驗證。
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -30,17 +26,16 @@ export interface RecordedGame {
   timeline?: { s?: { users?: unknown } | null }[];
 }
 
-/** 每篇貼文的最後一行（Edward 11/03）。全形括號開頭：每日匯入當一般文字略過，不影響讀牌譜。 */
+/** 每篇貼文的最後一行（Edward 11/03）。每日匯入也靠這行辨識紀錄員貼文。 */
 export const REVIEW_NOTE = '（機器人紀錄員尚待檢視）';
 /**
- * 沒通過檢查的局，討論串標題的開頭。每日匯入（discord_records_import.py）看到標題有「待檢視」就整篇略過、不回覆；
- * 人工檢視後把標題的「【待檢視】」拿掉（或改成正式標題、掛結果標籤），下次匯入才會收錄（有百科AI 的局收成分類「百科AI」）。
+ * 每日匯入用這個前綴辨識紀錄員貼文，完整牌譜可直接收錄。
  */
 export const UNVERIFIED_PREFIX = '【待檢視】';
 
 /**
  * 百科補位機器人的暱稱（scripts/signagePlayer.ts；Edward 2026-11-03「人不夠就加進去玩」）。它是一般帳號（不是練習台內建機器人，
- * is_robot 是 false），所以記錄員靠暱稱認：有它的局一律待檢視，內文寫它坐哪一家；檢視後匯入成分類「百科AI」（另外算、不進戰績）。
+ * is_robot 是 false），所以記錄員靠暱稱認：有它的局一律待檢視，內文寫它坐哪一家；匯入成分類「百科AI」（另外算、不進戰績）。
  * 以「百科機器人」開頭的暱稱都算（scripts/signagePlay.ts 的模擬戰用 百科機器人A～I）。
  */
 /** 第 n 號補位機器人的暱稱 `AI騎士_百科_{##}`（站長 2026-11-26：百科AI 改名 AI騎士_{風格}_{##}，風格沒指定 = 百科；同 @avalon/shared knightName）。 */
@@ -182,6 +177,12 @@ export function siteRobotCount(game: RecordedGame): number {
   return Array.isArray(users) ? users.filter((u) => (u as { is_robot?: boolean } | null)?.is_robot === true).length : 0;
 }
 
+function snapshotSkipReason(game: RecordedGame): string | null {
+  if (!game.end) return '沒有抓到局末畫面資料';
+  const count = game.end.users?.length ?? 0;
+  return count === 10 ? null : `${count} 人局`;
+}
+
 /**
  * 整局不貼 DC 的原因（log 用：只有個數，不含暱稱）；要貼（正式或待檢視）時 null。
  * Edward 2026-11-03「我們不會用伺服器內建的強化機器人」：有練習台內建機器人的局不是我們的紀錄，連待檢視都不貼。
@@ -191,7 +192,7 @@ export function noPostReason(game: RecordedGame): string | null {
   if (robots) return `有練習台內建機器人（${robots} 個）`;
   // 2026-11-09：有百科AI 的局由百科AI 自己貼到牌譜區（同格式，附 trace.json），記錄員不重複貼
   const bots = botSeats(game).length;
-  return bots ? `有AI騎士（${bots} 個，由AI騎士 自己貼）` : null;
+  return bots ? `有AI騎士（${bots} 個，由AI騎士 自己貼）` : snapshotSkipReason(game);
 }
 
 /** 只貼真人 10 人局（遊玩頁內建機器人的練習局不貼）。 */
@@ -199,14 +200,14 @@ export function isPostable(game: RecordedGame): boolean {
   return postSkipReason(game) === null;
 }
 
-/** 不貼 DC 的原因（log 用，不含暱稱）；可以貼時 null。 */
+/** 無法產生正式牌譜的原因，通過時為 null。 */
 export function postSkipReason(game: RecordedGame): string | null {
   const users = game.end?.users ?? [];
   if (users.length !== 10) return `${users.length} 人局`;
   if (users.some((u) => (u as { is_robot?: boolean } | null)?.is_robot)) return '有機器人';
   const bots = botSeats(game);
   if (bots.length) return `AI騎士參與（坐 ${bots.map(d).join('、')} 家），不是真人紀錄`;
-  // 記錄員中途才進房的局（開局前的提議與任務沒看到）不貼：10/31 第一晚就貼出一篇缺第 1 局的牌譜
+  // 記錄員中途才進房的局只貼待檢視：10/31 第一晚就貼出一篇缺第 1 局的牌譜
   if ((game as { joinedMidGame?: boolean }).joinedMidGame) return '中途加入';
   return isCompleteRecord(game) ? null : '牌譜不完整（沒打完或提議／任務人數不對）';
 }
@@ -314,11 +315,12 @@ export interface PaipuPost {
 }
 
 /**
- * 一局 → 要貼的文章。通過檢查：標題 yyyymmdd_第n局_配置（n＝dayIndex）、結果標籤＋線瓦、內文＝牌譜。
- * 沒通過：標題「【待檢視】…」（unverifiedThreadName）、只掛線瓦（不掛結果標籤，每日匯入也不會收）、
+ * 缺局末快照或非 10 人局回傳 null。通過檢查：標題 yyyymmdd_第n局_配置（n＝dayIndex）、結果標籤＋線瓦、內文＝牌譜。
+ * 沒通過：標題「【待檢視】…」（unverifiedThreadName）、不掛結果標籤、
  * 內文＝「待檢視原因：…」＋盡量轉出的牌譜。兩種最後一行都是 REVIEW_NOTE。不丟錯。
  */
-export function buildPaipuPost(game: RecordedGame, index?: number): PaipuPost {
+export function buildPaipuPost(game: RecordedGame, index?: number): PaipuPost | null {
+  if (snapshotSkipReason(game)) return null;
   let skip: string | null;
   try {
     skip = postSkipReason(game);
@@ -331,9 +333,8 @@ export function buildPaipuPost(game: RecordedGame, index?: number): PaipuPost {
     if (text) return { name: paipuThreadName(game, index), content: withReviewNote(text), tags: paipuTags(game), verified: true };
     skip = '牌譜轉換失敗';
   }
-  const reason = game.end ? skip : unverifiedReason(game);
   const text = gameToPaipuLoose(game);
-  const body = [`待檢視原因：${reason}`, text || '（沒有可用的牌譜資料）'].join('\n');
+  const body = [`待檢視原因：${skip}`, text || '（沒有可用的牌譜資料）'].join('\n');
   return { name: unverifiedThreadName(game), content: withReviewNote(body), tags: botSeats(game).length ? ['線瓦', BOT_GAME_TAG] : ['線瓦'], verified: false };
 }
 
@@ -423,8 +424,8 @@ if (process.argv[1] && path.basename(process.argv[1]).startsWith('signagePaipu')
       if (game.incomplete) { console.log(`# ${path.basename(f)}：未完成檔，略過`); continue; }
       const noPost = noPostReason(game);
       if (noPost) { console.log(`# ${path.basename(f)}：不貼 DC：${noPost}`); continue; }
-      // Edward 11/03：每局都貼；沒通過檢查的標題加【待檢視】（buildPaipuPost）
       const p = buildPaipuPost(game, isPostable(game) ? dayIndex(f) : undefined);
+      if (!p) continue;
       if (process.argv.includes('--json')) { console.log(JSON.stringify({ text: p.content, thread: p.name, tags: p.tags, verified: p.verified })); continue; }
       if (post) {
         const ok = await postPaipu(p.content, p.name, p.tags);

@@ -12,15 +12,15 @@
  * - 房間消失（練習台把觀眾導回大廳）就關掉那個分頁。
  *
  * 輸出含玩家暱稱：**不要放進公開 repo**（--out 預設在系統暫存目錄）。
- * 有設定 DISCORD_BOT_TOKEN（或 DISCORD_PAIPU_WEBHOOK_URL）時，每局結束把牌譜貼到 DC 牌譜頻道（scripts/signagePaipu.ts）；
+ * 有設定 DISCORD_BOT_TOKEN（或 DISCORD_PAIPU_WEBHOOK_URL）時，局末由 noPostReason 判斷是否貼到 DC 牌譜頻道（scripts/signagePaipu.ts）；
  * 每日匯入（import-discord-records.yml）再把牌譜收進戰績。GitHub Actions 每晚排程：.github/workflows/signage-recorder.yml。
- * Edward 2026-11-03：每局都貼（沒通過檢查的標題加【待檢視】、不掛結果標籤），並附兩張圖：
+ * Edward 2026-12-21：只貼有局末快照的 10 人真人局（沒通過檢查的標題加【待檢視】、不掛結果標籤），並附兩張圖：
  *   - 開牌後配置：局末（角色公開後）觀眾席畫面截圖，裁成座位＋任務板＋湖的那一塊（找不到就截整個畫面）。
  *   - 視覺化牌譜：練習台自己的「紀錄下載」頁（/Statistics/Index/房號，房內「紀錄下載」按鈕開的也是這頁，
  *     標題「派票與任務統計」：每輪的任務結果＋每次提議的投票格），切到「全部局次」分頁後截圖。
  *   截圖失敗只少那張圖，文字照貼；圖也存在 --out 旁邊（同檔名加 _board.jpg／_stats.jpg）。
  * Edward 2026-11-03「有百科AI的另外算 我們不會用伺服器內建的強化機器人」：有練習台內建機器人（is_robot）的局照樣存檔，
- *   但不貼 DC（noPostReason，log 只寫個數）；有百科AI 的局照舊【待檢視】＋「模擬」標籤。
+ *   但不貼 DC（noPostReason，log 只寫個數）；AI騎士局由騎士自己貼。
  */
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -210,19 +210,16 @@ async function watchRoom(browser: Browser, room: LobbyRoom, stop: () => boolean)
             if (buf) try { fs.writeFileSync(base + suffix, buf); } catch { /* 存不了圖不影響貼文 */ }
           }
           console.log(`${stamp()} ${room.name} 截圖：開牌後配置 ${board ? 'ok' : '失敗'}、視覺化牌譜 ${stats ? 'ok' : '失敗'}`);
-          // Edward 2026-10-30：每局牌譜貼到 DC 牌譜頻道（附座位暱稱）；有設定 DISCORD_BOT_TOKEN 或 DISCORD_PAIPU_WEBHOOK_URL 才貼
-          // Edward 2026-11-03：每局都貼——沒通過檢查的標題加【待檢視】、不掛結果標籤（buildPaipuPost）；附兩張圖
           try {
             const saved = JSON.parse(fs.readFileSync(file, 'utf-8')) as RecordedGame;
             const noPost = noPostReason(saved);
             if (noPost) {
-              // Edward 2026-11-03：有練習台內建機器人的局不貼（log 只有時間、房號、原因與個數）
               console.log(`${stamp()} ${room.name} 不貼 DC：${noPost}`);
             } else {
               // 第n局（dayIndex）只數通過檢查的局；待檢視的局標題不寫第幾局
               const post = buildPaipuPost(saved, dayIndex(file));
-              if (!post.verified) console.log(`${stamp()} ${room.name} 待檢視：${unverifiedReason(saved)}`);
-              if (await postPaipu(post.content, post.name, post.tags, images)) {
+              if (post && !post.verified) console.log(`${stamp()} ${room.name} 待檢視：${unverifiedReason(saved)}`);
+              if (post && await postPaipu(post.content, post.name, post.tags, images)) {
                 console.log(`${stamp()} ${room.name} 牌譜已貼到 Discord（${post.verified ? '正式' : '待檢視'}，${images.length} 張圖）`);
               }
             }

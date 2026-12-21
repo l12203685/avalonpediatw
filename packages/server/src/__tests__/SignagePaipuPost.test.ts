@@ -30,9 +30,10 @@ const game = (extra: Record<string, unknown> = {}): RecordedGame => ({
 }) as unknown as RecordedGame;
 const RESULT_TAGS = ['三紅', '三藍被刀', '三藍躲刺'];
 
-describe('記錄員每局都貼（Edward 11/03）', () => {
+describe('記錄員發文（Edward 2026-12-21）', () => {
   it('通過檢查：正式標題、結果標籤、最後一行備註', () => {
     const p = buildPaipuPost(game(), 2);
+    if (!p) throw new Error('預期產生貼文');
     expect(p.verified).toBe(true);
     expect(p.name).toBe('20261103_第2局_936758');
     expect(p.tags).toEqual(['三藍被刀', '線瓦']);
@@ -42,6 +43,7 @@ describe('記錄員每局都貼（Edward 11/03）', () => {
 
   it('沒通過：標題【待檢視】、不掛結果標籤、內文寫原因＋盡量轉出的牌譜', () => {
     const p = buildPaipuPost(game({ end: end(true) }), 3);
+    if (!p) throw new Error('預期產生貼文');
     expect(p.verified).toBe(false);
     expect(p.name).toBe(`${UNVERIFIED_PREFIX}20261103_2000_Room-1417_936758`); // 台灣時間 20:00 開局，不寫第幾局
     expect(p.tags).toEqual(['線瓦']);
@@ -56,12 +58,11 @@ describe('記錄員每局都貼（Edward 11/03）', () => {
   it('各種原因都照貼、都不掛結果標籤', () => {
     const cases: [RecordedGame, string][] = [
       [game({ joinedMidGame: true }), '中途加入'],
-      [game({ end: end(false, 7) }), '7 人局'],
       [game({ end: { ...end(), missionHistorys: end().missionHistorys.slice(0, 2) } }), '牌譜不完整（沒打完或提議／任務人數不對）'],
-      [game({ end: null }), '沒有抓到局末畫面資料'],
     ];
     for (const [g, reason] of cases) {
       const p = buildPaipuPost(g, 1);
+      if (!p) throw new Error('預期產生貼文');
       expect(p.verified).toBe(false);
       expect(p.name.startsWith(UNVERIFIED_PREFIX)).toBe(true);
       expect(p.name).not.toMatch(/第\d+局/);
@@ -69,7 +70,12 @@ describe('記錄員每局都貼（Edward 11/03）', () => {
       expect(p.content.split('\n')[0]).toBe(`待檢視原因：${reason}`);
       expect(p.content.endsWith(`\n${REVIEW_NOTE}`)).toBe(true);
     }
-    expect(buildPaipuPost(game({ end: null })).content).toBe(`待檢視原因：沒有抓到局末畫面資料\n（沒有可用的牌譜資料）\n${REVIEW_NOTE}`);
+  });
+
+  it('沒有局末快照或非 10 人局不產生貼文', () => {
+    for (const snapshot of [null, undefined, end(false, 5), end(false, 11)]) {
+      expect(buildPaipuPost(game({ end: snapshot }))).toBeNull();
+    }
   });
 
   it('配置不齊時標題不接六碼', () => {
@@ -81,9 +87,7 @@ describe('記錄員每局都貼（Edward 11/03）', () => {
   it('殘缺的資料不丟錯', () => {
     const broken = game({ end: { users: [null, { set: 1, name: '測試1' }], meetings: [{}, null], missionHistorys: [null, {}], lake: [null] } });
     expect(() => gameToPaipuLoose(broken)).not.toThrow();
-    const p = buildPaipuPost(broken);
-    expect(p.verified).toBe(false);
-    expect(p.content.endsWith(REVIEW_NOTE)).toBe(true);
+    expect(buildPaipuPost(broken)).toBeNull();
     expect(gameToPaipuLoose(game({ end: undefined }))).toBe('');
   });
 
@@ -103,7 +107,7 @@ describe('記錄員每局都貼（Edward 11/03）', () => {
       write('c.json', game({ endedAt: '2026-11-03T13:10:00.000Z', joinedMidGame: true })); // 中途加入：待檢視
       const d = write('d.json', game({ endedAt: '2026-11-03T13:30:00.000Z' }));
       expect(dayIndex(d)).toBe(2);
-      expect(buildPaipuPost(JSON.parse(fs.readFileSync(d, 'utf-8')), dayIndex(d)).name).toBe('20261103_第2局_936758');
+      expect(buildPaipuPost(JSON.parse(fs.readFileSync(d, 'utf-8')), dayIndex(d))?.name).toBe('20261103_第2局_936758');
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -174,6 +178,7 @@ describe('同一局兩位玩家同名：名字後面加座位（站長 2026-12-0
 
   it('照樣是通過檢查的正式貼文', () => {
     const p = buildPaipuPost(sameName('路人甲', '路人甲'), 1);
+    if (!p) throw new Error('預期產生貼文');
     expect(p.verified).toBe(true);
     expect(p.content.split('\n')).toContain('3.路人甲（3家）');
   });

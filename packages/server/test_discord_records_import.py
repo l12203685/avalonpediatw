@@ -371,9 +371,9 @@ class ParserTest(unittest.TestCase):
         self.assertEqual(dri.parse_post(post(title=BOT_TITLE, tags=("線瓦",)), old_nick).category, gc.BOT_CATEGORY)
         # 同一個真人坐兩個座位仍然是名單錯誤
         self.assertEqual(skip_reason(post(title=BOT_TITLE, tags=("線瓦",)), BOT_BODY.replace("2.虛構乙", "2.虛構丙")),
-                         dri.SKIP_NAMES_MALFORMED)
-        # 待檢視的關卡照舊：標題還有【待檢視】就不收，不管有沒有「模擬」
-        self.assertEqual(skip_reason(post(title="【待檢視】" + BOT_TITLE, tags=("線瓦", "模擬")), BOT_BODY), dri.SKIP_UNVERIFIED)
+                         dri.SKIP_RECORDER_INCOMPLETE)
+        marked = post(title="【待檢視】" + BOT_TITLE, tags=("線瓦", "模擬"))
+        self.assertEqual(dri.parse_post(marked, BOT_BODY).category, gc.BOT_CATEGORY)
         self.assertFalse(hasattr(dri, "SKIP_SIMULATION"))
 
     def test_bot_games_are_imported_with_their_category(self) -> None:
@@ -383,7 +383,7 @@ class ParserTest(unittest.TestCase):
         bodies = {unverified_post.id: BOT_BODY, reviewed.id: BOT_BODY, human.id: RED_BODY}
         header = sheet_header()
         report = dri.plan_import([unverified_post, reviewed, human], lambda p: bodies[p.id], [header], None, header)
-        self.assertEqual((len(report.rows), report.bot_games, dict(report.skipped)), (2, 1, {dri.SKIP_UNVERIFIED: 1}))
+        self.assertEqual((len(report.rows), report.bot_games, report.dup_run, report.parsed), (2, 1, 1, 3))
         bot_row, human_row = report.rows
         self.assertEqual((bot_row[header.index("分類")], bot_row[header.index("玩1")]), (gc.BOT_CATEGORY, "百科AI_1"))
         self.assertEqual(human_row[header.index("分類")], "線瓦")
@@ -393,7 +393,7 @@ class ParserTest(unittest.TestCase):
         broken = post(title=BOT_TITLE, tags=("線瓦", "模擬"), offset=4)
         report = dri.plan_import([broken], lambda p: BOT_BODY.replace("389 +7", "389 7"), [header], None, header)
         [skip] = report.skips
-        self.assertEqual(skip.reason, dri.SKIP_BAD_VOTE)
+        self.assertEqual(skip.reason, dri.SKIP_RECORDER_INCOMPLETE)
         self.assertFalse(dri.fixable(skip))
 
     def test_signage_recorder_posts(self) -> None:
@@ -402,25 +402,41 @@ class ParserTest(unittest.TestCase):
         verified = post(title="20261009_第4局_936758")
         game = dri.parse_post(verified, RECENT_BODY + note)
         self.assertEqual((game.config, game.outcome, game.date, game.game_no), ("936758", "三藍死", "2026/10/09", "4"))
-        # Unverified (title 【待檢視】...): never imported, whatever the body and tags say.
-        body = "待檢視原因：中途加入\n" + RECENT_BODY + note
-        for title in ("【待檢視】20261009_2015_Room-1417_936758", "【待檢視】20261009_2015_Room-1417"):
-            for tags in (("線瓦",), ("三藍被刀", "線瓦"), ()):
-                with self.subTest(title=title, tags=tags):
-                    self.assertEqual(skip_reason(post(title=title, tags=tags), body), dri.SKIP_UNVERIFIED)
-        self.assertEqual(skip_reason(post(title="【待檢視】20261009_2015_Room-1417", tags=("線瓦",)), "待檢視原因：7 人局" + note),
-                         dri.SKIP_UNVERIFIED)
-        self.assertIn(dri.SKIP_UNVERIFIED, dri.REPLY_NOT_FOR)  # no --reply, no 待修正, not on the fix list
-        # Reviewed: the mark taken out of the title -> read like any other post (the reason line is plain text;
-        # no result tag: the recorder writes the assassination target, Merlin = seat 8 here).
-        body = "待檢視原因：中途加入\n" + RECENT_RECORD + "\n" + footer(assassin="刺客刺殺:8") + note
-        reviewed = dri.parse_post(post(title="20261009_2015_Room-1417_936758", tags=("線瓦",)), body)
-        self.assertEqual((reviewed.config, reviewed.outcome, reviewed.kill), ("936758", "三藍死", "8"))
-        # plan_import skips it without fetching the starter.
-        fetched: list[str] = []
-        report = dri.plan_import([post(title="【待檢視】20261009_2015_Room-1417", tags=("線瓦",))],
-                                 lambda p: fetched.append(p.id) or body, [], None, sheet_header())
-        self.assertEqual((fetched, report.parsed, dict(report.skipped)), ([], 0, {dri.SKIP_UNVERIFIED: 1}))
+        title = "【待檢視】20261008_2355_Room-1417_936758"
+        when = dt.datetime(2026, 10, 9, 0, 13, tzinfo=dri.TAIPEI)
+        marked = post(title, ("線瓦",), when)
+        body = RECENT_RECORD + "\n" + footer(assassin="刺客刺殺:8") + note
+        game = dri.parse_post(marked, body)
+        self.assertEqual((game.date, game.game_no, game.date_from_title), ("2026/10/08", "", True))
+        self.assertEqual((game.category, game.outcome, game.kill), ("線瓦", "三藍死", "8"))
+        duplicate = post("20261008_第4局_936758", offset=1)
+        report = dri.plan_import([marked, duplicate], lambda p: body, [], None, sheet_header())
+        self.assertEqual((report.fetched, report.parsed, report.new, report.dup_run), (2, 2, 1, 1))
+        # Reason alone identifies AI participation even without a simulation tag or bot nickname.
+        ai = dri.parse_post(marked, "待檢視原因：AI騎士 參與（坐 1 家）\n" + body)
+        self.assertEqual(ai.category, gc.BOT_CATEGORY)
+
+    def test_incomplete_recorder_never_needs_a_fix(self) -> None:
+        marked = post("【待檢視】20261009_2015_Room-1417")
+        note = "\n（機器人紀錄員尚待檢視）"
+        cases = [(marked, f"待檢視原因：{reason}\n{RECENT_BODY}") for reason in (
+            "中途加入", "5 人局", "11 人局", "有機器人", "有練習台內建機器人（1 個）", "沒有抓到局末畫面資料",
+        )]
+        cases.extend([
+            (post(), "待檢視原因：中途加入\n" + RECENT_BODY + note),
+            (post(), RECENT_BODY.replace("936758", "") + note),
+            (marked, RECENT_BODY.replace("147", "14")),
+            (marked, RECENT_BODY.replace("刺客刺殺:", "刺客刺殺:3")),
+            (marked, ""),
+        ])
+        for p, body in cases:
+            with self.subTest(title=p.title, first=body.split("\n")[0]):
+                report = dri.plan_import([p], lambda _: body, [], None, sheet_header())
+                self.assertEqual((report.fetched, report.new, report.ok_ids), (1, 0, {p.id}))
+                [skip] = report.skips
+                self.assertEqual(skip.reason, dri.SKIP_RECORDER_INCOMPLETE)
+                self.assertFalse(dri.fixable(skip))
+        self.assertIn(dri.SKIP_RECORDER_INCOMPLETE, dri.REPLY_NOT_FOR)
 
     def test_not_ten_player_stays_on_discord(self) -> None:
         # Edward 2026-11-10: 5-9 player games stay on Discord, are not imported, and are not asked to be fixed.
@@ -1088,6 +1104,16 @@ class RecheckTest(unittest.TestCase):
         self.assertEqual([header[i] for i in update.cols], ["discord_hash"])
         rows = [header, update.values]
         self.assertEqual(self.recheck([self.post], {self.post.id: COMMENTED_BODY}, rows, header, edits=edits).unchanged, 1)
+
+    def test_incomplete_recorder_edit_keeps_row_without_requesting_a_fix(self) -> None:
+        p = self.post
+        rows = [self.header, self.imported(p, RECENT_BODY)]
+        body = "待檢視原因：中途加入\n" + RECENT_BODY + "\n（機器人紀錄員尚待檢視）"
+        result = self.recheck([p], {p.id: body}, rows)
+        self.assertEqual((result.unreadable, result.rows_updated), (1, 0))
+        self.assertIn(p.id, self.report.ok_ids)
+        [skip] = self.report.skips
+        self.assertFalse(dri.fixable(skip))
 
     def test_unreadable_edits_keep_the_row_and_become_fixable(self) -> None:
         rows = [self.header, self.imported(self.post, RECENT_BODY)]

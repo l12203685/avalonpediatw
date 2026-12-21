@@ -88,13 +88,13 @@ What this script does and does not do:
   * idempotent: a post already in Discord匯入 (by discord_post_id) is not imported
     again (only re-read for corrections); a game already in 牌譜
     (generate_cache.record_fingerprint, or the same
-    配置 + mission results with the same players) or tagged 已收錄 is not imported; the signage
-    recorder's unverified posts (title marked 【待檢視】, TITLE_UNVERIFIED) are not imported until
-    someone reviews them and takes the mark out of the title. Posts tagged 模擬 or with a 百科AI
+    配置 + mission results with the same players) or tagged 已收錄 is not imported.
+    Edward 2026-12-21「機器人紀錄員直接納入資料庫」: even 【待檢視】 posts go through full validation.
+    Incomplete recorder posts get neither a reply nor a 待修正 tag. Posts tagged 模擬 or with a 百科AI
     seat (our bot, generate_cache.is_pedia_bot_name) are imported like any other post, with 分類
     百科AI (generate_cache.BOT_CATEGORY, Edward 2026-11-03「有百科AI的另外算」): generate_cache.py
     keeps that category out of every stat and only the website's filter shows it on request.
-    Neither unverified nor 模擬 posts get a --reply or the 待修正 tag.
+    Posts tagged 模擬 never get a --reply or the 待修正 tag.
   * prints counts and fixed reason strings only (stdout and $GITHUB_STEP_SUMMARY):
     no player names, no record text, no post titles -- the repository is public. The
     line quoted in a reply or the list exists only in that Discord message (markdown,
@@ -173,9 +173,8 @@ TAG_RECORDED = "已收錄"  # set by hand on posts already copied into 牌譜
 # 標這個標籤或有座位是百科AI 暱稱的貼文照常匯入，分類寫 gc.BOT_CATEGORY（「百科AI」），戰績、排行、機器人訓練都不算它；
 # 不回覆、不掛待修正（同以前）。
 TAG_SIMULATION = "模擬"
-# 遊玩頁記錄員（scripts/signageRecorder.ts）沒通過自動檢查的局：標題開頭「【待檢視】」（Edward 2026-11-03：都先貼，
-# 錯的或沒意義的他會刪）。標題有這幾個字的貼文不匯入、不回覆、不掛待修正；人工檢視後把標題的「【待檢視】」拿掉才收錄。
-TITLE_UNVERIFIED = "待檢視"
+# Edward 2026-12-21：標題只辨識紀錄員來源，能否收錄由內文檢查決定。
+TITLE_UNVERIFIED = "【待檢視】"
 RESULT_TAGS = {"三紅": gc.OUTCOME_THREE_RED, "三藍被刀": gc.OUTCOME_BLUE_DEAD, "三藍躲刺": gc.OUTCOME_BLUE_ALIVE}
 # 「遊戲結果: X」 line in the body (練習局的複製文字，站長 2026-12-02): the outcome names and the tag names.
 RESULT_LINE_WORDS = {
@@ -236,7 +235,7 @@ REQUIRED_COLUMNS = (
 # Skip reasons: fixed strings, safe for public logs (never interpolate post content).
 SKIP_NO_STARTER = "starter message deleted or unreadable"
 SKIP_EMPTY = "starter message has no text (empty or attachments only)"
-SKIP_UNVERIFIED = "recorder post not reviewed yet (title marked 待檢視), not imported"
+SKIP_RECORDER_INCOMPLETE = "incomplete recorder post"
 SKIP_NO_RECORD = "no game record found"
 SKIP_NOT_A_RECORD = "no game record and nothing says it was meant as one (no result tag, no 6-digit 配置)"
 SKIP_UNRECOGNIZED = "unrecognized line inside the record (or record interrupted by footer lines)"
@@ -293,7 +292,7 @@ class SkipPost(Exception):
 SKIP_EXPLANATIONS = {
     SKIP_NO_STARTER: "起始訊息已刪除或無法讀取",
     SKIP_EMPTY: "起始訊息沒有文字（空白或只有附件）",
-    SKIP_UNVERIFIED: "機器人紀錄員的貼文尚待檢視（標題有「待檢視」；確認沒問題後把標題的【待檢視】拿掉才會收錄）",
+    SKIP_RECORDER_INCOMPLETE: "機器人紀錄員牌譜不完整（不收錄、不回覆、不標待修正）",
     SKIP_NO_RECORD: "找不到牌譜（沒有提議、任務結果這些行）",
     SKIP_NOT_A_RECORD: "找不到牌譜，也沒有結果標籤或 6 碼配置（不像牌譜貼文，不回覆）",
     SKIP_NOT_TEN: "不是 10 人局（標題寫 5～9 人），貼文留在 Discord，戰績只收 10 人局（不回覆、不標待修正）",
@@ -345,7 +344,7 @@ REPLY_LINE_MAX = 60  # quoted line text is cut here (the poster can see the whol
 REPLY_DEFAULT_DAYS = 90  # 跟「待修正」標籤同一個範圍：有標籤的貼文都有一則原因回覆（Edward 2026-11-03）
 REPLY_DEFAULT_LIMIT = 20
 # Skips that are not the poster's formatting (or not a record post at all): no reply for these.
-REPLY_NOT_FOR = frozenset({SKIP_NO_STARTER, SKIP_EMPTY, SKIP_UNVERIFIED, SKIP_INTERNAL, SKIP_NOT_A_RECORD, SKIP_NOT_TEN})
+REPLY_NOT_FOR = frozenset({SKIP_NO_STARTER, SKIP_EMPTY, SKIP_RECORDER_INCOMPLETE, SKIP_INTERNAL, SKIP_NOT_A_RECORD, SKIP_NOT_TEN})
 # Quoted record text in the bot's messages: markdown, masked links ([..](..)) and <...> forms
 # (mentions, <url>, timestamps) render as plain text. '>' alone is harmless (湖 lines: 0>8 o).
 _MARKDOWN_ESCAPE_RE = re.compile(r"([\\`*_~|\[\]<])")
@@ -887,7 +886,9 @@ def title_date(title: str, created: dt.datetime) -> tuple[str, str, bool]:
     the post (the year before if that day would be after the post), 場次 = the last number.
     Title 'yyyymmdd_第n局_配置' (e.g. 20261027_第1局_468950): that day, 場次 = n.
     Otherwise (e.g. a 配置 as title) the post's own date and no 場次."""
-    t = normalize_line(title)
+    # Recorder titles use the start time, even if the game ended after midnight.
+    t = normalize_line(title).removeprefix(TITLE_UNVERIFIED).strip()
+    t = re.sub(r"^(?:含(?:AI騎士|百科AI|百科機器人)_)?(\d{8})_\d{4}_Room-\d+(?=_|$)", r"\1", t)
     day: dt.date | None = None
     game_no = ""
     rest = ""
@@ -925,9 +926,9 @@ def meant_as_record(post: Post, lines: Sequence[str]) -> bool:
     return any(_CONFIG_RE.match(normalize_line(s)) for s in (post.title, *lines))
 
 
-def unverified(post: Post) -> bool:
-    """A recorder post not reviewed yet: its title says 待檢視 (see TITLE_UNVERIFIED)."""
-    return TITLE_UNVERIFIED in normalize_line(post.title)
+def recorder_post(post: Post, content: str | None) -> bool:
+    last = (content or "").rstrip().rsplit("\n", 1)[-1]
+    return TITLE_UNVERIFIED in normalize_line(post.title) or "(機器人紀錄員尚待檢視)" in normalize_line(last)
 
 
 _NOT_TEN_RE = re.compile(r"(?<![0-9])[5-9] ?人")
@@ -939,22 +940,33 @@ def not_ten_player(post: Post) -> bool:
     return bool(_NOT_TEN_RE.search(normalize_line(post.title)))
 
 
-def is_bot_post(post: Post, names: Iterable[str]) -> bool:
-    """A game with our bot (分類 gc.BOT_CATEGORY): tagged 模擬, or a seat is a 百科AI nickname."""
-    return TAG_SIMULATION in post.tags or any(gc.is_pedia_bot_name(n) for n in names)
+def is_bot_post(post: Post, names: Iterable[str], reason: str = "") -> bool:
+    """A game with our bot (分類 gc.BOT_CATEGORY): recorder reports AI騎士, tagged 模擬, or a bot seat."""
+    return (reason.startswith("AI騎士參與") or TAG_SIMULATION in post.tags
+            or any(gc.is_pedia_bot_name(n) for n in names))
 
 
 def parse_post(post: Post, content: str | None) -> ParsedGame:
     """The validated game of a post, or SkipPost(reason)."""
-    if content is None:
-        raise SkipPost(SKIP_NO_STARTER)
-    if not content.strip():
-        raise SkipPost(SKIP_EMPTY)
-    if unverified(post):
-        raise SkipPost(SKIP_UNVERIFIED)
+    recorder = recorder_post(post, content)
+    if not content or not content.strip():
+        if recorder:
+            raise SkipPost(SKIP_RECORDER_INCOMPLETE)
+        raise SkipPost(SKIP_NO_STARTER if content is None else SKIP_EMPTY)
     if not_ten_player(post):
-        raise SkipPost(SKIP_NOT_TEN)
+        raise SkipPost(SKIP_RECORDER_INCOMPLETE if recorder else SKIP_NOT_TEN)
     lines = content.splitlines()
+    reason = ""
+    if recorder:
+        first = normalize_line(lines[0]).replace(" ", "")
+        if first.startswith("待檢視原因:"):
+            reason = first.removeprefix("待檢視原因:")
+            count = re.match(r"(\d+)人局", reason)
+            # A mid-game join can still produce plausible round sizes despite a missing start.
+            if (count and count[1] != "10") or reason.startswith((
+                "有機器人", "有內建機器人", "有練習台內建機器人", "中途加入", "沒有抓到局末畫面資料", "沒抓到局末畫面資料",
+            )):
+                raise SkipPost(SKIP_RECORDER_INCOMPLETE)
     try:
         items = [item for item in (classify_line(raw, n) for n, raw in enumerate(lines, 1)) if item is not None]
         block, footer = _game_block(items, post.title)
@@ -974,12 +986,14 @@ def parse_post(post: Post, content: str | None) -> ParsedGame:
                                  line_outcome, result_line)
         names, seat_marked = _names(footer)
     except SkipPost as exc:
+        if recorder:
+            raise SkipPost(SKIP_RECORDER_INCOMPLETE) from None
         if exc.reason == SKIP_NO_RECORD and not meant_as_record(post, lines):
             raise SkipPost(SKIP_NOT_A_RECORD) from None
         exc.locate(lines)
         raise
     categories = [t for t in CATEGORY_TAGS if t in post.tags]
-    if is_bot_post(post, names.values()):
+    if is_bot_post(post, names.values(), reason):
         category = gc.BOT_CATEGORY
     else:
         category = categories[0] if len(categories) == 1 else ""
@@ -1276,11 +1290,8 @@ def plan_import(
             report.ok_ids.add(post.id)
             report.note(post, "already imported")
             continue
-        if unverified(post):  # no need to fetch it
-            report.skip(post, SKIP_UNVERIFIED)
-            continue
         if not_ten_player(post):  # stays on Discord; needs no fixing (drops a 待修正 tag)
-            report.skip(post, SKIP_NOT_TEN)
+            report.skip(post, SKIP_RECORDER_INCOMPLETE if recorder_post(post, None) else SKIP_NOT_TEN)
             report.ok_ids.add(post.id)
             continue
         content = fetch(post)
@@ -1288,6 +1299,8 @@ def plan_import(
         try:
             game = parse_post(post, content)
         except SkipPost as exc:
+            if exc.reason == SKIP_RECORDER_INCOMPLETE:
+                report.ok_ids.add(post.id)
             report.skip(post, exc.reason, exc.line_no, exc.line_text)
             continue
         except Exception:  # never let one odd post (or its text, in a traceback) through
@@ -1477,7 +1490,7 @@ def plan_recheck(
     分類 百科AI (the tag is part of the signature). Starter deleted or
     emptied, or edited into something unreadable: the row stays as it is; an unreadable edit becomes
     a `fixable` skip in `report` (the --reply / 待修正 rules then apply; edited=True words the reply
-    for it) and leaves report.ok_ids.
+    for it) and leaves report.ok_ids. Incomplete recorder posts stay in ok_ids without a reply.
     At most `limit` posts are re-read per run (recheck_order: the newest half every run, the older
     ones in turns). `days` or `limit` 0: off. A Discord error stops the pass (result.error): what was
     planned until then stands, the rest is re-read on a later run, and the new posts still go in.
@@ -1529,7 +1542,8 @@ def plan_recheck(
             game = parse_post(post, message.content)
         except SkipPost as exc:
             result.unreadable += 1
-            report.ok_ids.discard(post.id)
+            if exc.reason != SKIP_RECORDER_INCOMPLETE:
+                report.ok_ids.discard(post.id)
             report.skips.append(SkippedPost(post, exc.reason, exc.line_no, exc.line_text, edited=True))
             continue
         except Exception:  # never let one odd post (or its text, in a traceback) through

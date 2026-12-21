@@ -129,6 +129,13 @@ class BuildTest(unittest.TestCase):
             {"after": 3, "holder": "8", "target": "4", "claim": "x"},
         ])
 
+    def test_recorder_entries(self) -> None:
+        marked = post(26, 0, "【待檢視】20261025_2355_Room-1417", ("線瓦",))
+        entry, status = dpe.post_entry(marked, body())
+        self.assertEqual((status, entry["date"]), ("game", "2026-10-25"))
+        for text in ("待檢視原因：中途加入\n" + body(), body(config="")):
+            self.assertEqual(dpe.post_entry(marked, text), (None, "not a record"))
+
     def test_left_out_and_unreadable_posts(self) -> None:
         discord = FakeDiscord()
         doc, status = build(discord)

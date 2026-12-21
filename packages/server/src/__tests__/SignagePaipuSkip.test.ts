@@ -36,14 +36,17 @@ describe('有練習台內建機器人的局整局不貼 DC', () => {
   });
   it('局末快照沒抓到時看最後一張快照', () => {
     expect(noPostReason(g(null, { timeline: [{ s: { users: robots(0) } }, { s: { users: robots(2) } }] }))).toBe('有練習台內建機器人（2 個）');
-    expect(noPostReason(g(null, { timeline: [] }))).toBeNull();
-    expect(noPostReason(g(undefined))).toBeNull();
+    expect(noPostReason(g(null, { timeline: [] }))).toBe('沒有抓到局末畫面資料');
+    expect(noPostReason(g(undefined))).toBe('沒有抓到局末畫面資料');
+    expect(noPostReason(g(end(5)))).toBe('5 人局');
+    expect(noPostReason(g(end(11)))).toBe('11 人局');
   });
   it('真人局照常貼；有AI騎士 的局由AI騎士 自己貼，記錄員不重複貼（2026-11-09）', () => {
     expect(noPostReason(g(end(10)))).toBeNull();
     const withPedia = { ...end(10), users: users(10).map((u, i) => ({ ...u, set: i + 1, name: i === 0 ? BOT_NICK : u.name })) };
     expect(noPostReason(g(withPedia))).toBe('有AI騎士（1 個，由AI騎士 自己貼）');
     const p = buildPaipuPost({ ...g(withPedia), room: 'Room-1' });
+    if (!p) throw new Error('預期產生貼文');
     expect(p.verified).toBe(false);
     expect(p.tags).toContain(BOT_GAME_TAG);
     // 百科AI 和內建機器人同桌：內建機器人優先，不貼

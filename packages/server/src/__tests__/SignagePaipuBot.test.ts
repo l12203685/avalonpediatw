@@ -39,6 +39,7 @@ describe('有百科機器人的局不當真人紀錄', () => {
     expect(isPostable(g)).toBe(false);
     expect(postSkipReason(g)).toBe('AI騎士參與（坐 0 家），不是真人紀錄');
     const p = buildPaipuPost(g, 3);
+    if (!p) throw new Error('預期產生貼文');
     expect(p.verified).toBe(false);
     expect(p.name.startsWith(`${UNVERIFIED_PREFIX}含AI騎士_20261103_2000_Room-1417`)).toBe(true);
     expect(p.tags).toEqual(['線瓦', BOT_GAME_TAG]);

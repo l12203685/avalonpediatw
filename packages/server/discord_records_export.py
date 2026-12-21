@@ -97,7 +97,7 @@ CATEGORIES = rm.GAME_CATEGORIES
 PROBLEMS = frozenset(dri.short_explanation(reason) for reason in dri.SKIP_EXPLANATIONS) | frozenset(rm.PROBLEMS)
 # Reasons that say the post is not a game record at all: such posts are left out of the list
 # (unless something says they were meant as one, see post_entry).
-NOT_A_GAME = frozenset({dri.SKIP_NOT_A_RECORD})
+NOT_A_GAME = frozenset({dri.SKIP_NOT_A_RECORD, dri.SKIP_RECORDER_INCOMPLETE})
 NO_TEXT = frozenset({dri.SKIP_NO_STARTER, dri.SKIP_EMPTY})
 
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f​-‏ -‮⁠-⁤﻿]")
