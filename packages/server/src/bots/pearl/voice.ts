@@ -28,8 +28,8 @@
  * 篩選失敗或沒設金鑰 → 一律標「指令」，交給收件匣巡檢自己看原文，寧可多看不漏。
  *
  * 群組待辦（2026-12-19）：貓腳印群組（LINE 或 Discord）裡新增的待辦也寫一份進收件匣，
- * 檔名 yyyymmdd_HHMMSS.todo。站長本人加的（認「語音設定」的 owner_line_user_id /
- * owner_discord_user_id）第一行標「指令」；其他人加的標「他人待辦」，只列給站長看，不當指令。
+ * 檔名 yyyymmdd_HHMMSS.todo。第一行一律標「指令」：Edward 說貓腳印裡他和可可傳的
+ * 助理規劃安排都當指令（2026-12-21）。站長本人加的另外計數（ownerTodos）。
  * 群組裡不多發訊息（待辦本身的「記下了」照舊）。
  *
  * 紀錄和狀態頁只有數字和代碼，絕不印逐字稿、id 或網址。
@@ -178,7 +178,7 @@ export interface PearlVoiceStats {
 
 interface VoiceConfig {
   owner: string;
-  /** 站長的 Discord user id（純數字）；沒設 → Discord 群組待辦一律當他人待辦。 */
+  /** 站長的 Discord user id（純數字）；只用來計數 ownerTodos。 */
   ownerDiscord: string;
   webappUrl: string;
 }
@@ -527,7 +527,7 @@ export class PearlVoice {
     const isOwner = !!m.authorId && (m.platform === 'LINE' ? m.authorId === cfg.owner : !!cfg.ownerDiscord && m.authorId === cfg.ownerDiscord);
     const f = await this.runFilter(ev.text);
     const cat = f?.commands[0]?.category ?? '其他';
-    const filter = [isOwner ? '指令' : '他人待辦', `- [${cat}] ${ev.text.replace(/\s+/g, ' ').trim()}`].join('\n');
+    const filter = ['指令', `- [${cat}] ${ev.text.replace(/\s+/g, ' ').trim()}`].join('\n');
     const when = ev.date ? `，${ev.date}${ev.time ? ` ${ev.time}` : ''}` : '';
     const handled = `已記進貓腳印待辦 #${ev.id}（${m.speaker || '群組'}在 ${m.platform === 'DC' ? 'Discord' : 'LINE'} 加的${when}）`;
     const stamp = voiceStamp(m.at);

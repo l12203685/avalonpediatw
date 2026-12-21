@@ -4,6 +4,7 @@ import {
   findMapsLinks,
   parseCommand,
   parseTodo,
+  parseEvent,
   placeNameFromUrl,
   taipeiNow,
   TODO_TAB,
@@ -234,9 +235,10 @@ describe('PearlLife', () => {
 
     setNow(Date.parse('2026-12-20T22:30:00+08:00'));
     await life.tick();
-    expect(sent).toHaveLength(4);
+    expect(sent).toHaveLength(5);
     expect(sent[2].startsWith('一週回顧 12/14（一）–12/20（日）')).toBe(true);
-    expect(sent[3].startsWith('明天是 12/21（一）')).toBe(true);
+    expect(sent[3].startsWith('下週行程')).toBe(true);
+    expect(sent[4].startsWith('明天是 12/21（一）')).toBe(true);
   });
 
   it('taipeiNow converts from UTC', () => {
@@ -308,6 +310,61 @@ describe('GoogleCalendarClient network errors', () => {
     }) as unknown as typeof fetch;
     const c = new GoogleCalendarClient({ calendarId: 'x', credentials: { client_email: 'a@b', private_key: pem } as never, fetchImpl });
     await expect(c.listEvents('a', 'b')).rejects.toMatchObject({ step: 'token', status: null, reason: 'ENOTFOUND' });
+  });
+});
+
+describe('PearlLife weekly recap (two messages)', () => {
+  const t = (d: string, a: string, b: string, summary: string): CalendarEvent => ({
+    id: summary + d + a,
+    summary,
+    start: `${d}T${a}:00+08:00`,
+    end: `${d}T${b}:00+08:00`,
+    allDay: false,
+  });
+  it('groups by day and lists todos, then next week', async () => {
+    const cal = new FakeCalendar();
+    cal.events = [
+      t('2026-12-15', '21:00', '22:00', '松江練習'),
+      { id: 'd', summary: '台大牙醫回診', start: '2026-12-16', end: '2026-12-17', allDay: true },
+      t('2026-12-16', '17:30', '20:00', '狒羽球@新興中'),
+      t('2026-12-21', '18:00', '20:30', '狒練球@宥羽'),
+    ];
+    const { life } = make({ cal, now: Date.parse('2026-12-20T22:30:00+08:00') });
+    const [recap, next] = await life.buildWeekly('2026-12-20');
+    expect(recap).toBe(
+      [
+        '一週回顧 12/14（一）–12/20（日）',
+        '[12/15（二）]',
+        '21:00–22:00 松江練習',
+        '[12/16（三）]',
+        '全天 台大牙醫回診',
+        '17:30–20:00 狒羽球@新興中',
+        '[待辦事項]',
+        '未完成 0 件:',
+        '已完成 0 件:',
+      ].join('\n'),
+    );
+    expect(next).toBe(['下週行程', '[12/21（一）]', '18:00–20:30 狒練球@宥羽'].join('\n'));
+  });
+});
+
+describe('PearlLife calendar events from chat', () => {
+  it('parses dates and time ranges', () => {
+    expect(parseEvent('12/24 20:00-22:00 聖誕晚餐', '2026-12-21')).toEqual({ text: '聖誕晚餐', date: '2026-12-24', time: '20:00', endTime: '22:00' });
+    expect(parseEvent('週六 晚上7點到9點半 看電影', '2026-12-21')).toEqual({ text: '看電影', date: '2026-12-26', time: '19:00', endTime: '21:30' });
+    expect(parseEvent('12/31 跨年', '2026-12-21')).toEqual({ text: '跨年', date: '2026-12-31', time: null, endTime: null });
+    expect(parseCommand('行程：12/24 聖誕')).toEqual({ kind: 'event', body: '12/24 聖誕' });
+    expect(parseCommand('/行程 12/24 聖誕')).toEqual({ kind: 'event', body: '12/24 聖誕' });
+  });
+  it('adds to the shared calendar only', async () => {
+    const { life, cal } = make({ now: Date.parse('2026-12-21T10:00:00+08:00') });
+    const r = await life.handleMessage(msg('行程：12/24 20:00-22:00 聖誕晚餐'));
+    expect(r.text).toBe('已加進共用日曆：12/24（四） 20:00–22:00 聖誕晚餐');
+    expect(cal!.inserted[0]).toMatchObject({ summary: '聖誕晚餐', date: '2026-12-24', time: '20:00', durationMin: 120 });
+    expect(life.snapshot().todosAdded).toBe(0);
+    expect(life.snapshot().eventsAdded).toBe(1);
+    const noDate = await life.handleMessage(msg('行程：聚餐'));
+    expect(noDate.text).toContain('哪一天');
   });
 });
 
