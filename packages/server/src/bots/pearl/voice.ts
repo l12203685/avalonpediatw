@@ -28,15 +28,19 @@
  * 篩選失敗或沒設金鑰 → 一律標「指令」，交給收件匣巡檢自己看原文，寧可多看不漏。
  *
  * 群組待辦（2026-12-19）：貓腳印群組（LINE 或 Discord）裡新增的待辦也寫一份進收件匣，
- * 檔名 yyyymmdd_HHMMSS.todo。第一行一律標「指令」：Edward 說貓腳印裡他和可可傳的
- * 助理規劃安排都當指令（2026-12-21）。站長本人加的另外計數（ownerTodos）。
- * 群組裡不多發訊息（待辦本身的「記下了」照舊）。
+ * 檔名 yyyymmdd_HHMMSS.todo。站長本人和可可（「語音設定」的 owner_line_user_id /
+ * owner_discord_user_id，加上 trusted_line_user_ids / trusted_discord_user_ids）加的標「指令」；
+ * 其他人加的標「他人待辦」，只列給站長看，不當指令。群組裡不多發訊息（待辦本身的「記下了」照舊）。
+ *
+ * 群組安排訊息（2026-12-21）：站長和可可在群組裡不是斜線指令的文字，也過一次 Gemini（群組版提示），
+ * 是要助理安排、記、提醒、查的事才寫進收件匣（檔名 .msg，第一行「指令」）；閒聊什麼都不寫。
+ * 花錢、對外寄送或代發訊息、刪除或其他不可逆的事，收件匣檔註明不論誰提出都先列給站長。
  *
  * 紀錄和狀態頁只有數字和代碼，絕不印逐字稿、id 或網址。
  */
 import { randomBytes } from 'crypto';
 import { a1Range, type CellValue } from '../digest/sheets';
-import { parseCommand, type TodoAddedEvent } from './life';
+import { parseCommand, type LifeMessage, type TodoAddedEvent } from './life';
 
 export const VOICE_CONFIG_TAB = '語音設定';
 export const VOICE_LOG_TAB = '語音紀錄';
@@ -78,6 +82,20 @@ export const FILTER_PROMPT = [
   '',
   '訊息：',
 ].join('\n');
+
+export const GROUP_FILTER_PROMPT = [
+  '下面是 Edward 和伴侶可可在家庭群組「貓腳印」裡的一則訊息（珍珠是他們的貓）。群組裡大多是兩人閒聊。',
+  '只有要助理處理的事才算指令：叫助理記下、提醒、排進行程、安排、預約、查資料，或明講要加進待辦或行程的計畫（例如「週六下午帶珍珠打疫苗」「幫我們找週末餐廳」）。',
+  '兩人互相說的話、心情、貼文、感想、問對方的事、已經發生的事，都不算。',
+  '每件指令抽成一句完整、單獨看得懂的話，照原意，不要加料。類別：工作、貓腳印（珍珠、家裡、行程、吃飯、生活）、財務、伴侶（AI 伴侶專案、四季）、其他。',
+  '沒有任何指令就回 is_command false、commands 空陣列。',
+  '只輸出 JSON：{"is_command": true 或 false, "commands": [{"category": "貓腳印", "text": "…"}]}',
+  '',
+  '訊息：',
+].join('\n');
+
+/** 群組訊息短於這個長度（字）就不篩，省 Gemini 額度（「好」「哈哈」之類）。 */
+export const GROUP_MIN_CHARS = 4;
 
 export interface CommandFilter {
   isCommand: boolean;
@@ -168,6 +186,9 @@ export interface PearlVoiceStats {
   /** 群組待辦：寫進收件匣的、其中站長本人加的。 */
   groupTodos: number;
   ownerTodos: number;
+  /** 群組安排訊息：篩過的、寫進收件匣當指令的。 */
+  groupMessages: number;
+  groupInstructions: number;
   /** 篩選過的訊息、其中標「指令」的、篩選失敗的。 */
   filtered: number;
   instructions: number;
@@ -178,12 +199,28 @@ export interface PearlVoiceStats {
 
 interface VoiceConfig {
   owner: string;
-  /** 站長的 Discord user id（純數字）；只用來計數 ownerTodos。 */
+  /** 站長的 Discord user id（純數字）；沒設 → Discord 上站長加的待辦認不出是他。 */
   ownerDiscord: string;
+  /** 群組裡和站長一樣算指令的人（可可）：LINE / Discord user id。 */
+  trustedLine: string[];
+  trustedDiscord: string[];
   webappUrl: string;
 }
 
 const s = (x: unknown): string => (typeof x === 'string' ? x : x == null ? '' : String(x));
+
+/** 逗號（或空白、頓號）分開的 id 清單，格式不對的丟掉。 */
+function ids(raw: string | undefined, re: RegExp): string[] {
+  return (raw ?? '').split(/[\s,，、]+/).filter((x) => re.test(x));
+}
+
+/** 群組裡這個人的話算不算指令（站長本人或「語音設定」列的人）。 */
+function isTrusted(cfg: { owner: string; ownerDiscord: string; trustedLine: string[]; trustedDiscord: string[] }, m: LifeMessage): boolean {
+  const id = m.authorId ?? '';
+  if (!id) return false;
+  if (m.platform === 'LINE') return id === cfg.owner || cfg.trustedLine.includes(id);
+  return (!!cfg.ownerDiscord && id === cfg.ownerDiscord) || cfg.trustedDiscord.includes(id);
+}
 
 /** yyyymmdd_HHMMSS（台北時間），音檔檔名用。 */
 export function voiceStamp(ms: number): string {
@@ -269,6 +306,8 @@ export class PearlVoice {
       texts: 0,
       groupTodos: 0,
       ownerTodos: 0,
+      groupMessages: 0,
+      groupInstructions: 0,
       filtered: 0,
       instructions: 0,
       filterFailures: 0,
@@ -304,6 +343,8 @@ export class PearlVoice {
         ? {
             owner,
             ownerDiscord: /^\d{15,21}$/.test(dc) ? dc : '',
+            trustedLine: ids(map.get('trusted_line_user_ids'), /^U[0-9a-f]{32}$/),
+            trustedDiscord: ids(map.get('trusted_discord_user_ids'), /^\d{15,21}$/),
             webappUrl: /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url) ? url : '',
           }
         : null;
@@ -399,7 +440,7 @@ export class PearlVoice {
   }
 
   /** 指令篩選；沒設金鑰或失敗 → null（失敗會記代碼）。 */
-  async classify(text: string): Promise<CommandFilter | null> {
+  async classify(text: string, prompt: string = FILTER_PROMPT): Promise<CommandFilter | null> {
     const key = this.opts.geminiKey;
     if (!key || !text.trim()) return null;
     const models = [...new Set([this.opts.model || PEARL_DEFAULT_STT_MODEL, PEARL_DEFAULT_STT_MODEL, ...PEARL_FALLBACK_STT_MODELS])];
@@ -412,7 +453,7 @@ export class PearlVoice {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
             body: JSON.stringify({
-              contents: [{ role: 'user', parts: [{ text: `${FILTER_PROMPT}\n${text}` }] }],
+              contents: [{ role: 'user', parts: [{ text: `${prompt}\n${text}` }] }],
               generationConfig: { temperature: 0, responseMimeType: 'application/json' },
             }),
           },
@@ -454,7 +495,7 @@ export class PearlVoice {
       handled: string;
       filter: string;
       audio: Buffer | null;
-      kind?: 'text' | 'todo';
+      kind?: 'text' | 'todo' | 'group';
     },
   ): Promise<string | null> {
     try {
@@ -524,10 +565,11 @@ export class PearlVoice {
     const cfg = await this.config();
     if (!cfg) return;
     const m = ev.msg;
+    const trusted = isTrusted(cfg, m);
     const isOwner = !!m.authorId && (m.platform === 'LINE' ? m.authorId === cfg.owner : !!cfg.ownerDiscord && m.authorId === cfg.ownerDiscord);
     const f = await this.runFilter(ev.text);
     const cat = f?.commands[0]?.category ?? '其他';
-    const filter = ['指令', `- [${cat}] ${ev.text.replace(/\s+/g, ' ').trim()}`].join('\n');
+    const filter = [trusted ? '指令' : '他人待辦', `- [${cat}] ${ev.text.replace(/\s+/g, ' ').trim()}`].join('\n');
     const when = ev.date ? `，${ev.date}${ev.time ? ` ${ev.time}` : ''}` : '';
     const handled = `已記進貓腳印待辦 #${ev.id}（${m.speaker || '群組'}在 ${m.platform === 'DC' ? 'Discord' : 'LINE'} 加的${when}）`;
     const stamp = voiceStamp(m.at);
@@ -537,6 +579,39 @@ export class PearlVoice {
     let saved: string | null = null;
     if (nonce && cfg.webappUrl) {
       saved = await this.saveToDrive(cfg.webappUrl, { nonce, stamp, at: m.at, transcript: m.text, handled, filter, audio: null, kind: 'todo' });
+    } else if (nonce) {
+      this.stats.lastError = 'no-webapp-url';
+    }
+    if (saved !== null) this.stats.saved++;
+    else this.stats.saveFailures++;
+  }
+
+  /** 群組裡一則不是斜線指令的文字。站長和可可的安排類訊息才寫進收件匣；不丟錯、不回話。 */
+  handleGroupMessage(msg: LifeMessage): Promise<void> {
+    const run = (): Promise<void> => this.processGroupMessage(msg).catch((err: unknown) => {
+      this.stats.lastError = `group-${err instanceof Error ? err.name : 'error'}`;
+    });
+    const p = this.chain.then(run, run);
+    this.chain = p.catch(() => undefined);
+    return p;
+  }
+
+  private async processGroupMessage(m: LifeMessage): Promise<void> {
+    const text = (m.text || '').trim();
+    if (!this.opts.geminiKey || [...text].length < GROUP_MIN_CHARS || /^https?:\/\/\S+$/.test(text)) return;
+    const cfg = await this.config();
+    if (!cfg || !isTrusted(cfg, m)) return;
+    this.stats.groupMessages++;
+    const f = await this.classify(text, GROUP_FILTER_PROMPT);
+    if (!f) this.stats.filterFailures++;
+    if (!f?.isCommand) return;
+    this.stats.groupInstructions++;
+    const handled = `貓腳印群組訊息（${m.speaker || '群組'}在 ${m.platform === 'DC' ? 'Discord' : 'LINE'} 說的）`;
+    const stamp = voiceStamp(m.at);
+    const nonce = await this.logRow(m.at, `${stamp}.msg`, m.messageId, text, handled);
+    let saved: string | null = null;
+    if (nonce && cfg.webappUrl) {
+      saved = await this.saveToDrive(cfg.webappUrl, { nonce, stamp, at: m.at, transcript: text, handled, filter: formatFilter(f), audio: null, kind: 'group' });
     } else if (nonce) {
       this.stats.lastError = 'no-webapp-url';
     }
