@@ -144,7 +144,7 @@ export interface VoiceSheets {
 
 /** 生活整合（只用到 handleMessage）。 */
 export interface VoiceLife {
-  handleMessage(msg: { platform: 'LINE'; text: string; speaker: string; messageId: string; at: number }): Promise<{ text: string | null }>;
+  handleMessage(msg: { platform: 'LINE'; text: string; speaker: string; messageId: string; at: number; direct?: boolean }): Promise<{ text: string | null }>;
 }
 
 /** PearlSync 給語音用的三件事。 */
