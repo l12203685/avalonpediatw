@@ -248,6 +248,22 @@ export class PearlSync {
     };
   }
 
+  /** 這個月 LINE 推播額度：上限（null = 沒上限）和已用；查不到 → null。只用來看狀態，不發任何訊息。 */
+  async pushQuota(): Promise<{ limit: number | null; used: number } | null> {
+    try {
+      const [q, c] = await Promise.all([
+        this.request(`${LINE_API}/v2/bot/message/quota`, { method: 'GET', headers: this.lineHeaders() }),
+        this.request(`${LINE_API}/v2/bot/message/quota/consumption`, { method: 'GET', headers: this.lineHeaders() }),
+      ]);
+      if (!q.ok || !c.ok) return null;
+      const qj = (await q.json()) as { type?: string; value?: number };
+      const cj = (await c.json()) as { totalUsage?: number };
+      return { limit: qj.type === 'limited' && typeof qj.value === 'number' ? qj.value : null, used: Number(cj.totalUsage ?? 0) };
+    } catch {
+      return null;
+    }
+  }
+
   /** 群組成員的顯示名稱（快取 6 小時）；查不到 → 空字串。 */
   async displayName(userId: string): Promise<string> {
     return (await this.profile(userId)).name;

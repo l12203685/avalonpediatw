@@ -47,6 +47,8 @@ export interface PearlStatus {
   voice: PearlVoiceStats | null;
   /** 到點提醒；只有數字和代碼。 */
   reminders: PearlReminderStats | null;
+  /** LINE 這個月推播額度（每 6 小時查一次）：limit null = 沒上限。 */
+  lineQuota: { limit: number | null; used: number; checkedAt: string } | null;
 }
 
 interface PearlRuntime {
@@ -58,6 +60,7 @@ interface PearlRuntime {
   life: PearlLife | null;
   voice: PearlVoice | null;
   reminders: PearlReminders | null;
+  lineQuota: PearlStatus['lineQuota'];
   history: PearlStatus['history'];
   attachments: PearlStatus['attachments'];
   webhook: LineWebhookState | null;
@@ -91,7 +94,7 @@ export function initializePearl(
   opts: { fetchImpl?: typeof fetch } = {},
 ): PearlSync | null {
   const cfg = readPearlConfig(env);
-  runtime = { cfg, sync: null, log: null, sheet: null, sheetClient: null, life: null, voice: null, reminders: null, history: null, attachments: null, webhook: null, discord: null, discordError: null };
+  runtime = { cfg, sync: null, log: null, sheet: null, sheetClient: null, life: null, voice: null, reminders: null, lineQuota: null, history: null, attachments: null, webhook: null, discord: null, discordError: null };
   if (!cfg.enabled) {
     if (cfg.missing.length < 4) console.log(`[pearl] off — missing ${cfg.missing.join(', ')}`);
     return null;
@@ -382,6 +385,16 @@ export function startPearlAfterListen(): void {
     })();
     setInterval(() => void life.tick(), 60_000).unref();
   }
+  const rt = runtime;
+  const sync = rt?.sync;
+  if (rt && sync) {
+    const checkQuota = async (): Promise<void> => {
+      const q = await sync.pushQuota();
+      if (q) rt.lineQuota = { ...q, checkedAt: new Date().toISOString() };
+    };
+    void checkQuota();
+    setInterval(() => void checkQuota(), 6 * 3600_000).unref();
+  }
 }
 
 /** 關機前把還沒寫進試算表的列寫掉。 */
@@ -412,6 +425,7 @@ export function pearlStatus(): PearlStatus {
       attachments: null,
       voice: null,
       reminders: null,
+      lineQuota: null,
     };
   }
   return {
@@ -433,6 +447,7 @@ export function pearlStatus(): PearlStatus {
     attachments: rt.attachments ? { ...rt.attachments } : null,
     voice: rt.voice?.snapshot() ?? null,
     reminders: rt.reminders?.snapshot() ?? null,
+    lineQuota: rt.lineQuota ? { ...rt.lineQuota } : null,
   };
 }
 
