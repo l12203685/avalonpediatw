@@ -22,6 +22,7 @@ import { DISCORD_MAX, PearlSync, splitText, type DiscordIncoming, type PearlStat
 import { PearlVoice, type PearlVoiceStats } from './voice';
 import { PearlReminders, type PearlReminderStats } from './reminders';
 import { PearlExtras, type PearlExtrasStats } from './extras';
+import { PearlLedger, type PearlLedgerStats } from './ledger';
 
 export { PEARL_WEBHOOK_PATH, readPearlConfig } from './config';
 
@@ -50,6 +51,8 @@ export interface PearlStatus {
   reminders: PearlReminderStats | null;
   /** 購物、取貨、狀態、吃過；只有數字和代碼。 */
   extras: PearlExtrasStats | null;
+  /** 記帳、固定支出、旅行、私訊推送；只有數字和代碼（probe = 開機寫入測試結果）。 */
+  ledger: PearlLedgerStats | null;
   /** LINE 這個月推播額度（每 6 小時查一次）：limit null = 沒上限。 */
   lineQuota: { limit: number | null; used: number; checkedAt: string } | null;
 }
@@ -64,6 +67,7 @@ interface PearlRuntime {
   voice: PearlVoice | null;
   reminders: PearlReminders | null;
   extras: PearlExtras | null;
+  ledger: PearlLedger | null;
   lineQuota: PearlStatus['lineQuota'];
   history: PearlStatus['history'];
   attachments: PearlStatus['attachments'];
@@ -98,7 +102,7 @@ export function initializePearl(
   opts: { fetchImpl?: typeof fetch } = {},
 ): PearlSync | null {
   const cfg = readPearlConfig(env);
-  runtime = { cfg, sync: null, log: null, sheet: null, sheetClient: null, life: null, voice: null, reminders: null, extras: null, lineQuota: null, history: null, attachments: null, webhook: null, discord: null, discordError: null };
+  runtime = { cfg, sync: null, log: null, sheet: null, sheetClient: null, life: null, voice: null, reminders: null, extras: null, ledger: null, lineQuota: null, history: null, attachments: null, webhook: null, discord: null, discordError: null };
   if (!cfg.enabled) {
     if (cfg.missing.length < 4) console.log(`[pearl] off — missing ${cfg.missing.join(', ')}`);
     return null;
@@ -139,11 +143,20 @@ export function initializePearl(
         },
       });
       runtime.extras = new PearlExtras({ sheets: client });
+      runtime.ledger = new PearlLedger({
+        sync: client,
+        ledgerSheets: (id) => createSheetsClient(id, env.GOOGLE_SERVICE_ACCOUNT_JSON, opts.fetchImpl).client,
+        sendDirect: async (text) => {
+          const owner = await rt.voice?.ownerLineId();
+          return owner ? sync.replyDirect(undefined, owner, text) : false;
+        },
+      });
       runtime.life = new PearlLife({
         sheets: client,
         calendar,
         reminders: runtime.reminders,
         extras: runtime.extras,
+        ledger: runtime.ledger,
         whoIs: async (m) => (await rt.voice?.memberCode(m)) ?? null,
         fetchImpl: opts.fetchImpl,
         broadcast,
@@ -391,6 +404,8 @@ export function startPearlAfterListen(): void {
       }
     })();
     setInterval(() => void life.tick(), 60_000).unref();
+    const ledger = runtime?.ledger;
+    if (ledger) setTimeout(() => void ledger.probe(), 90_000).unref();
   }
   const rt = runtime;
   const sync = rt?.sync;
@@ -433,6 +448,7 @@ export function pearlStatus(): PearlStatus {
       voice: null,
       reminders: null,
       extras: null,
+      ledger: null,
       lineQuota: null,
     };
   }
@@ -456,6 +472,7 @@ export function pearlStatus(): PearlStatus {
     voice: rt.voice?.snapshot() ?? null,
     reminders: rt.reminders?.snapshot() ?? null,
     extras: rt.extras?.snapshot() ?? null,
+    ledger: rt.ledger?.snapshot() ?? null,
     lineQuota: rt.lineQuota ? { ...rt.lineQuota } : null,
   };
 }

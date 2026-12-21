@@ -23,6 +23,7 @@ export const EATEN_TAB = '吃過紀錄';
 export const EATEN_HEADER = ['日期', '店名', '誰', '來源'];
 export const SHOP = '購物';
 export const PICKUP = '取貨';
+export const PACK = '行李';
 const OPEN = '待';
 const DONE = '完成';
 export const EATEN_DAYS = 30;
@@ -82,6 +83,9 @@ export function parseExtrasCommand(raw: string): ExtrasCommand | null {
   if ((m = t.match(/^(?:\/買|要買|購物|買)[：:\s]+([\s\S]+)$/))) return { kind: 'listAdd', list: SHOP, items: splitItems(m[1]) };
   if ((m = t.match(/^(?:拿了|取了|領了|拿到了?|取到了?)[：:\s]+([\s\S]+)$/))) return { kind: 'listDone', list: PICKUP, keys: splitItems(m[1]) };
   if ((m = t.match(/^\/?取貨[：:\s]+([\s\S]+)$/))) return { kind: 'listAdd', list: PICKUP, items: [m[1].trim()] };
+  if (/^\/?行李清單$/.test(t)) return { kind: 'listShow', list: PACK };
+  if ((m = t.match(/^(?:帶了|帶好了?|裝了)[：:\s]+([\s\S]+)$/))) return { kind: 'listDone', list: PACK, keys: splitItems(m[1]) };
+  if ((m = t.match(/^\/?行李[：:\s]+([\s\S]+)$/))) return { kind: 'listAdd', list: PACK, items: splitItems(m[1]) };
   if (/^(?:\/在哪|\/狀態|狀態)$/.test(t)) return { kind: 'where' };
   if ((m = t.match(/^\/?吃過[：:\s]+([\s\S]{1,40})$/))) return { kind: 'eaten', name: m[1].trim() };
   return null;
@@ -177,7 +181,7 @@ export class PearlExtras {
   }
 
   private async listAdd(list: string, items: string[], msg: ExtrasMessage): Promise<string> {
-    if (!items.length) return list === SHOP ? '要買什麼？例：買 貓砂、牛奶' : '要取什麼？例：取貨 全家 洗衣精';
+    if (!items.length) return list === SHOP ? '要買什麼？例：買 貓砂、牛奶' : list === PACK ? '要帶什麼？例：行李 護照、充電器' : '要取什麼？例：取貨 全家 洗衣精';
     return this.serial(async () => {
       const all = await this.readList();
       let id = all.reduce((mx, r) => Math.max(mx, r.id), 0);
@@ -235,7 +239,7 @@ export class PearlExtras {
       this.stats.listDone += done.length;
       const left = open.length - used.size;
       if (!done.length) return `${list}清單上找不到：${keys.join('、')}`;
-      return `${list === SHOP ? '買好了' : '拿到了'}：${done.join('、')}${left ? `（還有 ${left} 件）` : '（清單清空了）'}`;
+      return `${list === SHOP ? '買好了' : list === PACK ? '帶好了' : '拿到了'}：${done.join('、')}${left ? `（還有 ${left} 件）` : '（清單清空了）'}`;
     });
   }
 
