@@ -570,6 +570,17 @@ export class PearlVoice {
     return p;
   }
 
+  /** 群組發話人是誰：站長 → 狒、可可（trusted）→ 可；其他或認不出來 → null。 */
+  async memberCode(m: { platform: 'LINE' | 'DC'; authorId?: string; direct?: boolean }): Promise<string | null> {
+    if (m.direct) return '狒';
+    const cfg = await this.config();
+    if (!cfg || !m.authorId) return null;
+    const owner = m.platform === 'LINE' ? m.authorId === cfg.owner : !!cfg.ownerDiscord && m.authorId === cfg.ownerDiscord;
+    if (owner) return '狒';
+    const trusted = m.platform === 'LINE' ? cfg.trustedLine.includes(m.authorId) : cfg.trustedDiscord.includes(m.authorId);
+    return trusted ? '可' : null;
+  }
+
   /** 站長的 LINE user id（私訊提醒用）；沒設 → null。 */
   async ownerLineId(): Promise<string | null> {
     return (await this.config())?.owner ?? null;

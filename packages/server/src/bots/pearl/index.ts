@@ -21,6 +21,7 @@ import { runAttachmentManifest, type AttachResult } from './attachments';
 import { DISCORD_MAX, PearlSync, splitText, type DiscordIncoming, type PearlStats } from './sync';
 import { PearlVoice, type PearlVoiceStats } from './voice';
 import { PearlReminders, type PearlReminderStats } from './reminders';
+import { PearlExtras, type PearlExtrasStats } from './extras';
 
 export { PEARL_WEBHOOK_PATH, readPearlConfig } from './config';
 
@@ -47,6 +48,8 @@ export interface PearlStatus {
   voice: PearlVoiceStats | null;
   /** 到點提醒；只有數字和代碼。 */
   reminders: PearlReminderStats | null;
+  /** 購物、取貨、狀態、吃過；只有數字和代碼。 */
+  extras: PearlExtrasStats | null;
   /** LINE 這個月推播額度（每 6 小時查一次）：limit null = 沒上限。 */
   lineQuota: { limit: number | null; used: number; checkedAt: string } | null;
 }
@@ -60,6 +63,7 @@ interface PearlRuntime {
   life: PearlLife | null;
   voice: PearlVoice | null;
   reminders: PearlReminders | null;
+  extras: PearlExtras | null;
   lineQuota: PearlStatus['lineQuota'];
   history: PearlStatus['history'];
   attachments: PearlStatus['attachments'];
@@ -94,7 +98,7 @@ export function initializePearl(
   opts: { fetchImpl?: typeof fetch } = {},
 ): PearlSync | null {
   const cfg = readPearlConfig(env);
-  runtime = { cfg, sync: null, log: null, sheet: null, sheetClient: null, life: null, voice: null, reminders: null, lineQuota: null, history: null, attachments: null, webhook: null, discord: null, discordError: null };
+  runtime = { cfg, sync: null, log: null, sheet: null, sheetClient: null, life: null, voice: null, reminders: null, extras: null, lineQuota: null, history: null, attachments: null, webhook: null, discord: null, discordError: null };
   if (!cfg.enabled) {
     if (cfg.missing.length < 4) console.log(`[pearl] off — missing ${cfg.missing.join(', ')}`);
     return null;
@@ -134,10 +138,13 @@ export function initializePearl(
           return owner ? sync.replyDirect(undefined, owner, text) : false;
         },
       });
+      runtime.extras = new PearlExtras({ sheets: client });
       runtime.life = new PearlLife({
         sheets: client,
         calendar,
         reminders: runtime.reminders,
+        extras: runtime.extras,
+        whoIs: async (m) => (await rt.voice?.memberCode(m)) ?? null,
         fetchImpl: opts.fetchImpl,
         broadcast,
         // 群組新增的待辦也寫一份進四季收件匣（他和可可加的都標「指令」）。群組裡不多發訊息。
@@ -425,6 +432,7 @@ export function pearlStatus(): PearlStatus {
       attachments: null,
       voice: null,
       reminders: null,
+      extras: null,
       lineQuota: null,
     };
   }
@@ -447,6 +455,7 @@ export function pearlStatus(): PearlStatus {
     attachments: rt.attachments ? { ...rt.attachments } : null,
     voice: rt.voice?.snapshot() ?? null,
     reminders: rt.reminders?.snapshot() ?? null,
+    extras: rt.extras?.snapshot() ?? null,
     lineQuota: rt.lineQuota ? { ...rt.lineQuota } : null,
   };
 }
