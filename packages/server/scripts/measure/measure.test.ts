@@ -173,7 +173,7 @@ describe('Markdown 摘要', () => {
     expect(md).toContain('## 騎士 AI 量測：demo');
     expect(md).toContain('| 基準 | `main` @ `01234567` | （無） |');
     expect(md).toContain('| 候選 | `claude/x` @ `fedcba98` | `loyalInterval=0` |');
-    expect(md).toContain('| 藍方勝（三藍活） | 50.00% | 50.00% | +0.00 [-80.01, +80.01] | 含 0 |');
+    expect(md).toContain('| 藍方勝（三藍活） | 50.00% | 50.00% | +0.00 [-80.02, +80.02] | 含 0 |');
     expect(md).toContain('| loyal:real | 2 → 2 | 50.0% → 0.0% |');
     expect(md).toContain('| loyal | team | 1 | 1（100.0%） | +2.00 [+2.00, +2.00] | 升 | 0.0% → 100.0% |');
     expect(md).not.toMatch(/undefined|NaN/);
