@@ -211,9 +211,10 @@ function branchSlipAt(t: string): { slip: BranchSlip; length: number } | null {
  * 一段文字開頭是不是分支作答：一組或幾組「分支字 座位」，後面可以接一句為什麼（`成功湖3 一張湖2 兩張湖5 因為…`）。
  * 不是分支寫法（開頭不是分支字）→ null。同一個分支寫兩次 → 後面的算數。
  * `needLake`（/派 連湖）：寫錯的那幾組（`湖3`、`成功湖`、`一張湖11`）記在 `slips`、跳過去接著讀（#574），不會把後面寫對的變成為什麼。
+ * `rest` 先用 oneLine 整理過（一則只整理一次：branchSplit 會從好幾個地方試）。
  */
 export function parseBranchPicks(rest: string, opts: { needLake?: boolean } = {}): { picks: BranchPick[]; slips: BranchSlip[]; tail: string } | null {
-  let t = oneLine(rest);
+  let t = rest;
   const got = new Map<BranchFails, number>();
   const slips: BranchSlip[] = [];
   const re = opts.needLake ? BRANCH_PAIR_LAKE_RE : BRANCH_PAIR_RE;
@@ -605,7 +606,7 @@ export function parseSimCommand(text: string): SimCommand | null {
       // `/湖中女神好難`：沒有數字 → 聊天。
       if (chatty || rest.trim() === '') return null;
       // 2-5＋湖 的舊寫法（2026-12-09）：`/湖 全藍 3`、`/湖 1失敗 5 2失敗 7 因為…`（分支字在前）。照收，說明裡只寫 /派 一行答。
-      const branched = parseBranchPicks(rest);
+      const branched = parseBranchPicks(oneLine(rest));
       if (branched) {
         const bwhy = clipWhy(branched.tail);
         return { kind: 'lake', seat: branched.picks[0].seat, branches: branched.picks, ...(bwhy ? { why: bwhy } : {}) };
