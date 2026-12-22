@@ -106,15 +106,15 @@ export function myKnightScenarioCheck(s: MyKnightScenario, knightSeat: number, a
   if (at.round > round) return 'no';
   const need = mod10(knightSeat - at.leaderSeat);
   if (at.round === round) {
-    const spot = at.quests.length >= s.quests.length ? 'spot' : 'no';
+    if (at.quests.length < s.quests.length) return 'no';
     if (attempt === undefined) {
       // 這一輪騎士是第幾次派隊：超過 5 次就輪不到。
       const mine = at.attempt + need;
       if (mine > 5) return 'no';
-      return need === 0 ? spot : 'wait';
+      return need === 0 ? 'spot' : 'wait';
     }
     if (at.attempt > attempt || mod10(at.leaderSeat + attempt - at.attempt - knightSeat) !== 0) return 'no';
-    return at.attempt === attempt ? spot : 'wait';
+    return at.attempt === attempt ? 'spot' : 'wait';
   }
   const mid = round - at.round - 1;
   const min = mid + (attempt ?? 1);

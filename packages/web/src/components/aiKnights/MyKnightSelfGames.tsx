@@ -384,7 +384,7 @@ function SelfGameDetail({ gameId, refresh, onChanged }: { gameId: string; refres
     const el = boxRef.current?.querySelector(`[data-row="${key}"]`);
     if (el && 'scrollIntoView' in el) (el as HTMLElement).scrollIntoView({ block: 'center', behavior: 'smooth' });
   }, []);
-  // 剛打開這一局、換一條世界線：「先看這裡」有你的 AI 動作的列直接展開，捲到第一列（每條線一次；這一段要排在下面那一段前面）。
+  // 剛打開這一局、換一條世界線：「先看這裡」有你的 AI 動作的列直接展開，捲到第一列（換一次線做一次；這一段要排在下面那一段前面）。
   useEffect(() => { autoFocusedRef.current = false; }, [lineId]);
   useEffect(() => {
     if (autoFocusedRef.current || focusKeys.size === 0) return;

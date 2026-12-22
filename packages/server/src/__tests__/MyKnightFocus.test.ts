@@ -88,6 +88,11 @@ describe('先看這裡', () => {
     expect(myKnightScenarioCheck(s4, 6, at(4, 1, 6, ['success', 'fail', 'fail']))).toBe('spot');
   });
 
+  // #566：備案要紅只讓一個壞人出失敗，第四局 10 人要兩張才紅。以後加要第四局結果的 spot，先改備案再改這裡。
+  it('spot 要的任務結果最多到第三局（備案只出一張失敗）', () => {
+    for (const s of MY_KNIGHT_SCENARIOS) expect(s.quests.length, s.id).toBeLessThanOrEqual(3);
+  });
+
   it('找 spot：每個局面的答案都跟照規則窮舉的一樣（對上了／還有機會／不可能，不可能就馬上停）', () => {
     type Q = 'success' | 'fail';
     const key = (a: MyKnightScenarioAt): string => `${a.round}-${a.attempt}-${a.leaderSeat}-${a.quests.join(',')}`;
