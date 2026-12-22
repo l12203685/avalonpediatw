@@ -89,7 +89,7 @@ export function exactPick53Applies(tuning: Readonly<Partial<AgentTuning>>, obs: 
   // 3 只給忠臣（2026-12-19，站長 12/17「忠臣不派到姆指的機會跟思維要更高」）；派西照自己的流程（拇指的兩個世界）。
   // 10 人局（區間判斷法、梅林派忠臣的隊量的範圍）、第 2 局起（第 1 局沒有任務結果可以讀，派法照規則和慣例：1-1 禁組等）。
   if (mode === 3) {
-    return obs.myRole === 'loyal' && (obs.seatTeam ?? obs.myTeam) === 'good' && obs.publicLoyalView !== true
+    return obs.myRole === 'loyal' && (obs.seatTeam ?? obs.myTeam) === 'good' && obs.publicLoyalView !== true && obs.redLoyalView !== true
       && obs.playerCount === 10 && (obs.allPlayerIds ?? []).length === 10 && (obs.currentRound ?? 1) >= 2;
   }
   return obs.myRole === 'loyal' || obs.myRole === 'percival';
@@ -117,41 +117,55 @@ export function exactPick53Team(tuning: Readonly<Partial<AgentTuning>>, obs: Pla
  *   這一步不換（`r4KeepGuard`，共識層換隊時同一條）。
  * - 練習房的拆車（`r1Split85`）：前面的流程已經把第 1 局的隊拆開時，不把整個第 1 局的隊找回來（區間判斷法同一條）。
  * - 自己湖過宣告的人（`goodVouchFollowUp`）：宣藍的要上、宣紅的不上（`r1Split85Team` 同一條）。
- * - 換上的隊要過前向推理換隊時的同一道關（`repairGateOk39`：派隊閘門、自己的票不會反對這隊）；最乾淨的隊都過不了就不換。
- * 同分照局面雜湊挑（不用亂數：網站的「為什麼」重播會挑到同一隊）。
+ * - 派隊閘門（`teamGateBreach`，前向推理換隊時同一道關）。
+ * - 自己的票本來會贊成原本的隊時，換上的隊也要自己的票會贊成（`ownVoteRejects`）；原本的隊自己就會反對時不看這一條（換的是更乾淨的隊）。
+ * 從最乾淨的一層往下找第一層有過得了關的隊；比原本的隊乾淨不到 1e-9 就不換。同一層照局面雜湊挑（不用亂數：網站的「為什麼」重播會挑到同一隊）。
  */
 function exactPickLoyal(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, action: Extract<AgentAction, { type: 'team_select' }>): AgentAction {
   const me = obs.myPlayerId;
   const size = action.teamIds.length;
   if (size < 1 || size > obs.allPlayerIds.length || !obs.allPlayerIds.includes(me)) return action;
+  const full = tuning as Readonly<AgentTuning>;
   const opts = bayesOptionsOf(tuning);
-  if (r4KeepGuard(tuning as Readonly<AgentTuning>, obs, action.teamIds, opts, 0)) return action;
+  if (r4KeepGuard(full, obs, action.teamIds, opts, 0)) return action;
   const post = bayesWorlds(obs, opts);
   if (post.worlds.length === 0 || post.wts.length !== post.worlds.length) return action;
-  const core = r1Split85Applies(tuning as Readonly<AgentTuning>, obs) ? r1SplitCore85(obs, tuning.r1Split85Scope ?? 0) : null;
-  const split = core !== null && !core.every((id) => action.teamIds.includes(id));
-  const vouch = tuning.goodVouchFollowUp ? goodVouchTeamConstraint(obs) : null;
-  const allowed = (t: readonly string[]): boolean => !(split && core!.every((id) => t.includes(id)))
-    && !(vouch && (vouch.banned.some((id) => t.includes(id)) || vouch.required.some((id) => !t.includes(id))));
   const clean = (team: readonly string[]): number => {
     const mask = team.reduce((m, id) => m | post.bitOf(id), 0);
     let p = 0;
     post.worlds.forEach((w, i) => { if ((w & mask) === 0) p += post.wts[i]; });
     return p;
   };
-  const scored = teamsWithMe(tuning, obs, size).filter(allowed).map((team) => ({ team, p: clean(team) }));
-  const best = Math.max(...scored.map((x) => x.p));
-  if (scored.length === 0 || !Number.isFinite(best)) return action;
-  // 原本的隊（同一組人）在候選裡、而且差 1e-9 以內就是最高：不換。
+  const core = r1Split85Applies(full, obs) ? r1SplitCore85(obs, tuning.r1Split85Scope ?? 0) : null;
+  const split = core !== null && !core.every((id) => action.teamIds.includes(id));
+  const vouch = tuning.goodVouchFollowUp ? goodVouchTeamConstraint(obs) : null;
+  const gates = gateOptionsFrom(full);
+  const round = obs.currentRound ?? 1;
+  const allowed = (t: readonly string[]): boolean => !(split && core!.every((id) => t.includes(id)))
+    && !(vouch && (vouch.banned.some((id) => t.includes(id)) || vouch.required.some((id) => !t.includes(id))))
+    && !(anyGate(gates) && teamGateBreach(obs, certaintyFor(obs), t, round, gates) !== null);
+  // 最乾淨的在前；同分照候選的順序（座位順序）。
+  const scored = teamsWithMe(tuning, obs, size).filter(allowed).map((team) => ({ team, p: clean(team) }))
+    .sort((x, y) => y.p - x.p);
+  // 原本的隊：在候選裡用候選的分數；不在（沒有自己、帶確定的紅、重複或不在場的人）照它自己的 P(沒有紅) 算，壞掉的隊一定換。
   const key = (t: readonly string[]): string => [...t].sort().join(',');
-  const mine = scored.find((x) => key(x.team) === key(action.teamIds));
-  if (mine && mine.p >= best - TIE) return action;
-  const gates = gateOptionsFrom(tuning as Readonly<AgentTuning>);
-  const fits = (t: readonly string[]): boolean => !(anyGate(gates) && teamGateBreach(obs, certaintyFor(obs), t, obs.currentRound ?? 1, gates) !== null)
-    && !ownVoteRejects(tuning as Readonly<AgentTuning>, obs, t);
-  const top = scored.filter((x) => x.p >= best - TIE && fits(x.team));
-  if (top.length === 0) return action;
+  const valid = new Set(action.teamIds).size === size && action.teamIds.every((id) => obs.allPlayerIds.includes(id));
+  const mineP = valid ? scored.find((x) => key(x.team) === key(action.teamIds))?.p ?? clean(action.teamIds) : -1;
+  let ownGate: boolean | null = null;
+  const fits = (t: readonly string[]): boolean => {
+    if (ownGate === null) ownGate = valid && !ownVoteRejects(full, obs, action.teamIds);
+    return !ownGate || !ownVoteRejects(full, obs, t);
+  };
   let h = 0x811c9dc5;
-  for (const ch of `${me}|${obs.currentRound}|${obs.failCount}|${(obs.voteHistory ?? []).length}|exact53`) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0;
-  return { type: 'team_select', teamIds: top[h % top.length].team };
+  for (const ch of `${me}|${round}|${obs.failCount ?? 0}|${(obs.voteHistory ?? []).length}|exact53`) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0;
+  for (let i = 0; i < scored.length;) {
+    const top = scored[i].p;
+    if (!(top > mineP + TIE) || !(top > 0)) break;
+    let j = i;
+    while (j < scored.length && scored[j].p >= top - TIE) j++;
+    const ok = scored.slice(i, j).filter((x) => fits(x.team));
+    if (ok.length > 0) return { type: 'team_select', teamIds: ok[h % ok.length].team };
+    i = j;
+  }
+  return action;
 }

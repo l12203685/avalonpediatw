@@ -419,8 +419,9 @@ function replayPath(
     }
     const fa0 = new ForwardAgent(obs.myPlayerId, shadow);
     const { action: forwardAction, reasoningTrace: trace } = fa0.decide(obs);
-    // `exactPick53`（Round53.ts；3 = 只給忠臣）：忠臣隊長在 act1 最後一步把前向推理的隊換成自己後驗最可能全好的隊（HeuristicAgent.act1 同一個順序）。
-    const action = obs.gamePhase === 'team_select' ? exactPick53Team(shadow.tuning, obs, forwardAction) : forwardAction;
+    // `exactPick53=3`（Round53.ts，只給忠臣）：忠臣隊長在 act1 最後一步把前向推理的隊換成自己後驗最可能全好的隊（HeuristicAgent.act1 同一個順序）。
+    // 舊的模式 1、2（預設沒開；同分抽亂數、也給派西）重播不跟，照 main 的重播。
+    const action = obs.gamePhase === 'team_select' && shadow.tuning.exactPick53 === 3 ? exactPick53Team(shadow.tuning, obs, forwardAction) : forwardAction;
     const desc = trace.chosen.description;
     seen(action, desc, typeof trace.summary === 'string' ? trace.summary : '');
     // 2026-12-10 `percivalR1Seats`（PercivalR1Lead.ts）：派西 1-1 當隊長的隊在所有層之後換過（HeuristicAgent.act0），前向推理的軌跡看不到。

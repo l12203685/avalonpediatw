@@ -16,6 +16,7 @@ import { answerScenario, buildScenario, observationOf } from './scenarios/scenar
 import { merlinSeatLoyalObs } from './MerlinLoyalBase';
 import { withSeededRandom } from './benchmark/agreement';
 import { ironGateStats } from './IronGate';
+import { ownVoteRejects } from './GoodLeadConsistent';
 import { loyalIntervalApplies, loyalIntervalStats, loyalIntervalTeam } from './LoyalInterval';
 
 const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
@@ -172,23 +173,47 @@ describe('exactPick53 3（只給忠臣，2026-12-19）', () => {
     expect(away.type === 'team_select' && away.teamIds.includes('P10')).toBe(true);
     expect(teamClean53(r3(), away.type === 'team_select' ? away.teamIds : [], 'posterior', t3)!).toBeGreaterThanOrEqual(best - 1e-9);
   });
-  it('不用亂數（同分照局面雜湊挑）：Math.random 怎麼抽都是同一隊', () => {
-    for (const o of [r3(), R4_21(), R3_KEPT()]) {
-      const pick = (): string => { const b = exactPick53Team(t3, o, a); return b.type === 'team_select' ? [...b.teamIds].sort().join() : ''; };
-      vi.spyOn(Math, 'random').mockReturnValue(0);
+  it('不用亂數：Math.random 沒有被叫到，怎麼抽都是同一隊', () => {
+    const cases: [PlayerObservation, string[]][] = [
+      [r3(), ['P10', 'P1', 'P2', 'P3']], [R4_21(), ['P10', 'P1', 'P2', 'P9', 'P6']], [R3_KEPT(), ['P1', 'P3', 'P4', 'P8']],
+    ];
+    for (const [o, team] of cases) {
+      const pick = (): string => { const b = exactPick53Team(t3, o, { type: 'team_select', teamIds: team }); return b.type === 'team_select' ? seats(b.teamIds) : ''; };
+      const spy = vi.spyOn(Math, 'random').mockReturnValue(0);
       const lo = pick();
-      vi.spyOn(Math, 'random').mockReturnValue(0.999999);
+      expect(spy).not.toHaveBeenCalled();
+      expect(lo).not.toBe(seats(team));
+      spy.mockReturnValue(0.999999);
       expect(pick()).toBe(lo);
       vi.restoreAllMocks();
     }
   });
-  it('紅方兩勝的第 4 局（「最多一個不確定的人」`r4MatchPoint`、紅藍紅 `wcRbrR4WC`）：這一步不換；兩條都關才換', () => {
+  it('自己湖過、宣告過的人：宣藍的上（第 1 局失敗隊的 1 家）、宣紅的不上（第 2 局成功隊的 4 家）', () => {
+    const blue = r3({ lakeHistory: [{ round: 2, holderId: 'P10', targetId: 'P1', declaredClaim: 'good' }], myLakeResults: [{ round: 2, targetId: 'P1', result: 'good' }] } as Partial<PlayerObservation>);
+    const b = exactPick53Team(t3, blue, a);
+    expect(b.type === 'team_select' && b.teamIds.includes('P1')).toBe(true);
+    const red = r3({ lakeHistory: [{ round: 2, holderId: 'P10', targetId: 'P4', declaredClaim: 'evil' }], myLakeResults: [{ round: 2, targetId: 'P4', result: 'evil' }] } as Partial<PlayerObservation>);
+    const keep = { type: 'team_select' as const, teamIds: ['P10', 'P4', 'P5', 'P6'] };
+    const c = exactPick53Team(t3, red, keep);
+    expect(c.type === 'team_select' && !c.teamIds.includes('P4')).toBe(true);
+  });
+  it('紅方兩勝的第 4 局（「最多一個不確定的人」`r4MatchPoint`、紅藍紅 `wcRbrR4WC`）：任一條開著這一步就不換', () => {
     const b = { type: 'team_select' as const, teamIds: ['P10', 'P2', 'P4', 'P5', 'P7'] };
-    expect(exactPick53Team(D({ exactPick53: 3 }), r4(), b)).toBe(b);
-    expect(exactPick53Team(D({ exactPick53: 3, r4MatchPoint: 0 }), r4(), b)).toBe(b);
-    // 對照：兩條都關、自己的票的關鍵局門檻也關（這一格最乾淨的隊 P(沒有紅) 不到 .3，`goodKeyVote` 會反對），就照後驗換成 4567 加自己。
-    const off = exactPick53Team(D({ exactPick53: 3, r4MatchPoint: 0, wcRbrR4WC: 0, goodKeyVote: 0, goodCleanVote: 0 }), r4(), b);
+    // 對照：兩條都關、自己的票的兩個門檻也關，照後驗換成 4567 加自己。
+    const base = { exactPick53: 3, r4MatchPoint: 0, wcRbrR4WC: 0, goodKeyVote: 0, goodCleanVote: 0 };
+    const off = exactPick53Team(D(base), r4(), b);
     expect(off.type === 'team_select' ? seats(off.teamIds) : '').toBe('04567');
+    for (const mp of [1, 3]) expect(exactPick53Team(D({ ...base, r4MatchPoint: mp }), r4(), b)).toBe(b);
+    expect(exactPick53Team(D({ ...base, wcRbrR4WC: 1 }), r4(), b)).toBe(b);
+    expect(exactPick53Team(D({ exactPick53: 3 }), r4(), b)).toBe(b);
+  });
+  it('自己的票：原本的隊自己就會反對時，換成更乾淨的隊（也會被自己反對）照換', () => {
+    const t = D({ exactPick53: 3, r4MatchPoint: 0, wcRbrR4WC: 0 });
+    const b = { type: 'team_select' as const, teamIds: ['P10', 'P2', 'P4', 'P5', 'P7'] };
+    expect(ownVoteRejects(t, r4(), b.teamIds)).toBe(true);
+    expect(ownVoteRejects(t, r4(), ['P10', 'P4', 'P5', 'P6', 'P7'])).toBe(true);
+    const c = exactPick53Team(t, r4(), b);
+    expect(c.type === 'team_select' ? seats(c.teamIds) : '').toBe('04567');
   });
   it('練習房的拆車（`r1Split85`）：前面的流程已經把第 1 局的隊（5、6、8）拆開時，不把它整隊找回來；拆車關著時最乾淨的就是 3568', () => {
     const P = { ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman', { practice: true }) } as AgentTuning;
