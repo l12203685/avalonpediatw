@@ -9,7 +9,7 @@
  * 聊天室的每日思考題（伺服器回應裡的 open／revealed）首頁不再顯示，這裡也不讀。
  */
 
-const SERVER_URL = (import.meta.env.VITE_SERVER_URL as string) || 'http://localhost:3001';
+import { SERVER_URL } from './serverUrl';
 
 /** 網站上畫題目、作答要的（沒有真人那一步）。 */
 export interface ThreadsQuizDetail {

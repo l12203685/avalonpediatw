@@ -14,8 +14,7 @@ import {
 import { getIdToken } from './auth';
 import { sendTurnNotification } from './notifications';
 import audioService from './audio';
-
-const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:3001';
+import { SERVER_URL } from './serverUrl';
 
 // 2026-04-27 持久化登入 (Edward: 「登入後常駐 不用每次重開頁面就要重新登入」):
 // 之前 `_storedToken` 只存模組變數，重新整理頁面就清空 → `getStoredToken()` 回 null →
