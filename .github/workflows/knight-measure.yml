@@ -43,9 +43,9 @@ on:
         required: false
         default: '4004'
       shards:
-        description: '自我對打每一邊切成幾個 job（每個 job 再照核心數分）'
+        description: '自我對打每一邊切成幾個 job（1–32；每個 job 再照核心數分）。兩種都跑時 4 就夠：真人重播才是長的那一段'
         required: false
-        default: '8'
+        default: '4'
       players:
         description: '自我對打的人數（5–10；不是 10 時兩邊的 percivalSelfPlay.ts 都要認得 --players）'
         required: false

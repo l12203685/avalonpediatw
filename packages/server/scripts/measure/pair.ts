@@ -56,7 +56,7 @@ export interface SelfPlayGame {
 
 const EVIL_ROLES = ['assassin', 'morgana', 'mordred', 'oberon', 'minion'];
 /** 拇指＝梅林夜晚看得到的紅方（看不到莫德雷德）。 */
-const THUMB_ROLES = ['assassin', 'morgana', 'oberon'];
+const THUMB_ROLES = EVIL_ROLES.filter((r) => r !== 'mordred');
 /** 每一次派隊記四個數：次數、隊上有紅、隊上有拇指、隊上兩個以上拇指。 */
 const PROP_FIELDS = 4;
 
