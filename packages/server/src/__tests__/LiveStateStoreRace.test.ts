@@ -11,7 +11,7 @@ import type { CellValue, SheetTab } from '../bots/digest/sheets';
 import { __setSimForTests, flushSimulation } from '../bots/simulation';
 import { SheetsSimBackend, SimPersistence, snapshotFromFile } from '../bots/simulation/persist';
 import { SimEngine, type SimRequest } from '../bots/simulation/session';
-import { LIVE_STATE_TAB, LiveStateStore, deriveLiveStateKey, type LiveSlot, type LiveStateSheets } from '../services/liveStateStore';
+import { LIVE_STATE_TAB, LiveStateStore, deriveLiveStateKey, openJson, type LiveSlot, type LiveStateSheets } from '../services/liveStateStore';
 import { fixtureBankWithMid } from './fixtures/simGames';
 
 const KEY = deriveLiveStateKey('test-jwt-secret');
@@ -213,10 +213,9 @@ describe('關機前最後寫的那一份也被另一台蓋掉（#574）', () => 
     for (let i = 0; i < 200 && !done; i++) await vi.advanceTimersByTimeAsync(500);
     return p;
   }
-  /** 試算表上現在的內容：每一題的題號和派過的隊。 */
-  async function saved(sheets: SharedSheets): Promise<string[]> {
-    sheets.latencyMs = 0;
-    const got = snapshotFromFile((await new LiveStateStore(sheets, KEY).read('sim'))?.json);
+  /** 試算表上現在的內容（sim 那一列）：每一題的題號和派過的隊。 */
+  function saved(sheets: SharedSheets): string[] {
+    const got = snapshotFromFile(openJson((sheets.rows.get(3) ?? []).slice(4).join(''), KEY));
     if (got === 'version') throw new Error('bad file');
     return got.snapshot.sessions.map((s) => `${s.exerciseId}:${[...s.answers.values()].flat().map((a) => a.team.join('')).join(',')}`).sort();
   }
@@ -247,13 +246,19 @@ describe('關機前最後寫的那一份也被另一台蓋掉（#574）', () => 
     // 舊的那台：剛收到一個作答就要關機。它寫進去之後，新的那台的寫入才蓋上來。
     await say(old.engine, '/派 469', OLD_USER);
     __setSimForTests({ engine: old.engine, persistence: old.persistence });
-    const atExit = flushSimulation().then(() => saved(sheets));
+    const sigterm = Date.now();
+    const atExit = flushSimulation().then(() => ({ rows: saved(sheets), tookMs: Date.now() - sigterm }));
     await vi.advanceTimersByTimeAsync(3_000);
     freshWrite.gate.resolve();
 
-    // 程序結束的那一刻，試算表上兩台的都在。
-    expect(await run(atExit)).toEqual(['W0000-4:469', 'W0001-4:']);
+    // 程序結束的那一刻，試算表上兩台的都在；是真的補寫完、確認過才結束，不是等到上限（22 秒）。
+    const exit = await run(atExit);
+    expect(exit.rows).toEqual(['W0000-4:469', 'W0001-4:']);
+    expect(exit.tookMs).toBeLessThan(20_000);
+    expect(old.persistence.status()).toMatchObject({ conflicts: 1, writeFailures: 0, pending: false });
     await run(freshDone);
+    // 新的那台看到自己那一版在後面那幾版裡，不會再蓋回去。
+    expect(fresh.persistence.status()).toMatchObject({ conflicts: 0, writeFailures: 0 });
     old.persistence.stop();
     fresh.persistence.stop();
   });
