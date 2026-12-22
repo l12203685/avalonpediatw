@@ -821,7 +821,7 @@ function posterior(obs: PlayerObservation, opts: Readonly<BayesOptions>): Poster
     let store = ownViewCache.get(base);
     if (!store) { store = new Map(); ownViewCache.set(base, store); }
     const st = cfg.strengths ?? loyalFlowStrengthsOf(cfg.phases);
-    const key = `lfv|${cfg.phases & 119}|${cfg.maxRound}|${LOYAL_FLOW_TERMS.map((t) => st[t]).join(',')}`;
+    const key = `lfv|${cfg.phases & 119}|${cfg.maxRound}|${cfg.late ?? 0}|${LOYAL_FLOW_TERMS.map((t) => st[t]).join(',')}`;
     const hit = store.get(key);
     if (hit) return hit;
     const out = loyalFlowPosterior(obs, base, cfg, opts);
@@ -1024,7 +1024,8 @@ function loyalFlowPosterior(obs: PlayerObservation, base: Posterior, cfg: LoyalF
   // 派西沒有位元 4：不讀整個忠臣視角，只讀「別人怎麼對待我」的那幾項（`PERCIVAL_SELF_TERMS`：派西和忠臣一樣知道自己是藍）＋拇指世界的一致性。
   const all = thumbs && (cfg.phases & 4) === 0
     ? loyalFlowItems(obs, cfg.maxRound, d, st, { reads1215 }).filter((x) => PERCIVAL_SELF_TERMS.includes(x.term))
-    : loyalFlowItems(obs, cfg.maxRound, d, st, { reads1215 });
+    // 2026-12-23 `loyalFlowLate`（#589）：忠臣再讀第 3–5 局（`late`）；派西不讀（他第 3 局以後是 `percivalFlowLate`）。
+    : loyalFlowItems(obs, cfg.maxRound, d, st, { reads1215, late: thumbs ? 0 : cfg.late ?? 0 });
   // 2026-12-16 區間判斷法：位元 64 = 派西多讀 redOppose（S6／S7）。
   const items = thumbs ? [...percivalLeaderVision(obs, all), ...(reads1215 ? percivalConsistencyItems(obs, cfg.maxRound, { redOppose: (cfg.phases & LOYAL_FLOW_RED_OPPOSE) !== 0 }) : [])] : all;
   // 跨層只算一次只要這一層讀到的動作（原本的後驗那一份照動作各自獨立，只算這些不改結果）。
@@ -1914,7 +1915,7 @@ export function bayesOptionsOf(t0: Readonly<Partial<AgentTuning>>): BayesOptions
       ? { flowRead: { termPhases: Math.max(0, Math.round(t.flowRead1210 ?? 0)), merlinPhases: (t.percivalMerlinInfo ?? 0) > 0 ? 1 : 0 } } : {}),
     // 2026-12-11 `loyalFlowView`（位元：1 挑隊、2 投票、4 派西也讀；8 = ownView 照舊每局都讀；16 = 2026-12-15 Edward Spot 3 的讀法；32 = 同一個動作只算最強的讀法（2026-12-16）；讀第 1–2 局）。
     // 派西的區間判斷法（`percivalFlowLead` 位元 32）開著時加階段位元 64（`LOYAL_FLOW_RED_OPPOSE`：多讀 redOppose）。
-    ...(Math.round(t.loyalFlowView ?? 0) & 3 ? { loyalFlow: { phases: (Math.round(t.loyalFlowView ?? 0) & 55) | ((Math.round(t.percivalFlowLead ?? 0) & 32) !== 0 ? LOYAL_FLOW_RED_OPPOSE : 0), maxRound: 2 } } : {}),
+    ...(Math.round(t.loyalFlowView ?? 0) & 3 ? { loyalFlow: { phases: (Math.round(t.loyalFlowView ?? 0) & 55) | ((Math.round(t.percivalFlowLead ?? 0) & 32) !== 0 ? LOYAL_FLOW_RED_OPPOSE : 0), maxRound: 2, ...(Math.round(t.loyalFlowLate ?? 0) & 7 ? { late: Math.round(t.loyalFlowLate ?? 0) & 7 } : {}) } } : {}),
   }, t.viewpoint53 ?? 0, t.viewpointPow53 ?? 0, t.merlinLoyalStyle === true ? merlinCoverMix77(t) : null);
 }
 
