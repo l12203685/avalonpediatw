@@ -152,6 +152,28 @@ describe('真人重播的成對彙總', () => {
     expect(p.digest.base).toBe(p.digest.cand);
     expect(pairHuman(base, cand).digest.cand).not.toBe(p.digest.base);
   });
+
+  it('區間和決策在檔案裡的順序無關；改到的決策只在一局裡時不給區間', () => {
+    const deltas = [0.05, -0.03, 0.01, 0.08, -0.02, 0.04, -0.06, 0.02];
+    const a = deltas.map((_, gi) => row(gi, 1, 'loyal', 'team', 0, '1,2,3', 0, false));
+    const b = deltas.map((d, gi) => row(gi, 1, 'loyal', 'team', 0, '1,2,4', d, false));
+    const [cell] = pairHuman(a, b).cells;
+    expect(cell.low).toBeLessThan(cell.high!);
+    expect(pairHuman(a, [...b].reverse()).cells).toEqual([cell]);
+    expect(pairHuman(a.slice(0, 1), b.slice(0, 1)).cells[0]).toMatchObject({ changed: 1, changedGames: 1, deltaOnChanged: 0.05, low: null, high: null });
+  });
+
+  it('同一個決策出現兩次（哪一邊都一樣）或沒有機器人的選擇就丟錯，不硬配', () => {
+    // 候選少了一個決策、另一個重複：兩邊的決策數相同，光看數量看不出來
+    const twice = [...base.slice(0, 5), base[4]];
+    expect(() => pairHuman(base, twice)).toThrow(/同一個決策出現兩次/);
+    expect(() => pairHuman(twice, base)).toThrow(/同一個決策出現兩次/);
+    const old = base.map((x) => ({ ...x, botAction: undefined }) as unknown as HumanRow);
+    expect(() => pairHuman(old, base)).toThrow(/沒有 botAction 欄位/);
+    // 刺殺沒有索引：一局一個，照樣配得上
+    const kill: HumanRow = { gi: 5, seat: 1, role: 'assassin', type: 'assassinate', botAction: '6', bot: 0.1, agree: true };
+    expect(pairHuman([kill], [kill]).rows).toEqual({ base: 1, cand: 1, paired: 1 });
+  });
 });
 
 describe('Markdown 摘要', () => {
@@ -159,7 +181,8 @@ describe('Markdown 摘要', () => {
     arm([game(0, 'red', [[3, 1, 7, [7, 1, 8]]]), game(1, 'alive', [[3, 1, 7, [7, 8, 9]]]), game(2, 'killed'), game(3, 'alive')]),
     arm([game(0, 'alive', [[3, 1, 7, [7, 8, 9]]]), game(1, 'alive', [[3, 1, 7, [7, 8, 9]]]), game(2, 'killed'), game(3, 'red')]),
   );
-  const human = pairHuman([{ gi: 0, seat: 1, role: 'loyal', type: 'team', idx: 0, botAction: '1,2,3', bot: 0.01, agree: false }], [{ gi: 0, seat: 1, role: 'loyal', type: 'team', idx: 0, botAction: '1,2,4', bot: 0.03, agree: true }]);
+  const teams = (botAction: string, bots: number[], agree: boolean): HumanRow[] => bots.map((bot, gi) => ({ gi, seat: 1, role: 'loyal', type: 'team', idx: 0, botAction, bot, agree }));
+  const human = pairHuman(teams('1,2,3', [0.01, 0.01], false), teams('1,2,4', [0.03, 0.05], true));
   const summary: MeasureSummary = {
     schema: 1,
     meta: { label: 'demo', baseRef: 'main', baseSha: '0123456789abcdef', candRef: 'claude/x', candSha: 'fedcba9876543210', candFlags: 'loyalInterval=0', seed: '20261223', players: 10 },
@@ -175,7 +198,7 @@ describe('Markdown 摘要', () => {
     expect(md).toContain('| 候選 | `claude/x` @ `fedcba98` | `loyalInterval=0` |');
     expect(md).toContain('| 藍方勝（三藍活） | 50.00% | 50.00% | +0.00 [-80.02, +80.02] | 含 0 |');
     expect(md).toContain('| loyal:real | 2 → 2 | 50.0% → 0.0% |');
-    expect(md).toContain('| loyal | team | 1 | 1（100.0%） | +2.00 [+2.00, +2.00] | 升 | 0.0% → 100.0% |');
+    expect(md).toContain('| loyal | team | 2 | 2（100.0%） | +3.00 [+2.00, +4.00] | 升 | 0.0% → 100.0% |');
     expect(md).not.toMatch(/undefined|NaN/);
   });
 

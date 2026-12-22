@@ -49,6 +49,7 @@ function parseArgs(argv: string[]): Args {
       default: throw new Error(`unknown argument ${a}`);
     }
   }
+  if (!(args.players >= 5 && args.players <= 10)) throw new Error(`--players needs 5–10, got ${args.players}`);
   return args;
 }
 

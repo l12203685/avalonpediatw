@@ -90,16 +90,16 @@ jobs:
       - name: Validate inputs, pin both refs, plan the shards
         id: p
         env:
-          BASE_REF: ${{ inputs.base_ref || github.sha }}
-          CAND_REF: ${{ inputs.cand_ref || github.sha }}
+          BASE_REF: ${{ inputs.base_ref || 'main' }}
+          CAND_REF: ${{ inputs.cand_ref || 'claude/knight-measure-actions-1223' }}
           BASE_FLAGS: ${{ inputs.base_flags || '' }}
-          CAND_FLAGS: ${{ inputs.cand_flags || '' }}
-          MODE: ${{ inputs.mode || 'human' }}
+          CAND_FLAGS: ${{ inputs.cand_flags || 'loyalInterval=0' }}
+          MODE: ${{ inputs.mode || 'both' }}
           SEED: ${{ inputs.seed || '20261223' }}
           GAMES: ${{ inputs.games || '4004' }}
           SHARDS: ${{ inputs.shards || '4' }}
           PLAYERS: ${{ inputs.players || '10' }}
-          LABEL: ${{ inputs.label || 'proof-6' }}
+          LABEL: ${{ inputs.label || 'proof-7' }}
           REPO_URL: ${{ github.server_url }}/${{ github.repository }}
         run: |
           set -euo pipefail
@@ -114,14 +114,13 @@ jobs:
           for f in "$BASE_FLAGS" "$CAND_FLAGS"; do
             [[ -z "$f" || "$f" =~ ^$flag(,$flag)*$ ]] || die "開關要是逗號分隔的 name=value：$f"
           done
-          # 分支、tag、refs/… 全名或完整 sha → 提交的 sha（附註 tag 取它指到的提交）。
+          # 分支、tag 或完整 sha → 提交的 sha（附註 tag 取它指到的提交）。
           pin() {
             local ref=$1 sha
             [[ "$ref" =~ ^[A-Za-z0-9._/-]{1,200}$ ]] || die "版本名稱有不能用的字元：$ref"
             if [[ "$ref" =~ ^[0-9a-f]{40}$ ]]; then echo "$ref"; return; fi
             sha=$(git ls-remote "$REPO_URL" "refs/heads/$ref" | cut -f1)
             [ -n "$sha" ] || sha=$(git ls-remote "$REPO_URL" "refs/tags/$ref" "refs/tags/$ref^{}" | tail -n 1 | cut -f1)
-            if [ -z "$sha" ] && [[ "$ref" == refs/* ]]; then sha=$(git ls-remote "$REPO_URL" "$ref" | head -n 1 | cut -f1); fi
             [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || die "找不到這個版本（要是分支、tag 或 40 碼的 sha）：$ref"
             echo "$sha"
           }
@@ -262,7 +261,6 @@ jobs:
         env:
           ARM: ${{ matrix.arm }}
           TABLE: ${{ matrix.table }}
-          WORKERS: ${{ matrix.arm == 'cand' && '4' || '2' }} # 暫時：候選那一邊改 4 個程序，量「分成幾個程序」會改到幾個決策（#474），合併前拿掉
           FLAGS: ${{ matrix.flags }}
           NODE_OPTIONS: --max-old-space-size=1500
         run: |
@@ -271,7 +269,7 @@ jobs:
           name="h_${ARM}_${TABLE}"
           jq -n --arg arm "$ARM" --arg sha "$(git rev-parse HEAD)" --arg flags "$FLAGS" \
             '{kind: "human", arm: $arm, sha: $sha, flags: $flags}' > "$out/run_$name.json"
-          args=(--roles loyal,merlin --workers "$WORKERS" --boot 0)
+          args=(--roles loyal,merlin --workers 2 --boot 0)
           [ "$TABLE" = tier ] && args+=(--tier-profile)
           if [ -n "$FLAGS" ]; then
             IFS=, read -ra list <<<"$FLAGS"
@@ -299,6 +297,8 @@ jobs:
     steps:
       # 彙總程式用工作流程自己這一版（不是兩邊的版本）。
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: pnpm/action-setup@v3
         with:

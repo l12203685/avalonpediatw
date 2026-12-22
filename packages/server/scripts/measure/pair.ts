@@ -260,8 +260,8 @@ export function pairSelfPlay(base: ReadonlyMap<number, GameStat>, cand: Readonly
 
 // ── 真人重播 ─────────────────────────────────────────────
 
-/** `humanPrBenchmark.ts --dump` 的一行（只列用到的欄位）。`bot`＝機器人那個選擇的優勢（勝率）；`agree`＝和真人選的一樣。 */
-export interface HumanRow { gi: number; seat: number; type: string; role: string; idx?: number; bot: number; agree: boolean; botAction?: string }
+/** `humanPrBenchmark.ts --dump` 的一行（只列用到的欄位）。`idx`：刺殺沒有（一局一個）；`bot`＝機器人那個選擇的優勢（勝率）；`agree`＝和真人選的一樣。 */
+export interface HumanRow { gi: number; seat: number; type: string; role: string; idx?: number; bot: number; agree: boolean; botAction: string }
 
 export interface HumanCell {
   role: string;
@@ -271,7 +271,7 @@ export interface HumanCell {
   /** 機器人的選擇兩邊不同的決策數、牽涉的局數。 */
   changed: number;
   changedGames: number;
-  /** 改到的決策上，優勢的平均差（候選 − 基準，單位：勝率）與 95% 區間（以局為單位的自助法）；沒有改到任何決策時是 null。 */
+  /** 改到的決策上，優勢的平均差（候選 − 基準，單位：勝率）與 95% 區間（以局為單位的自助法）；沒有改到任何決策時是 null，只牽涉一局時不給區間。 */
   deltaOnChanged: number | null;
   low: number | null;
   high: number | null;
@@ -299,13 +299,25 @@ function humanDigest(rows: readonly HumanRow[]): string {
   return h.digest('hex');
 }
 
+/** 一邊的決策照鍵建表。鍵重複、或沒有機器人的選擇（太舊的 humanPrBenchmark.ts）就丟錯：硬配會對到別的決策，決策數卻看不出來。 */
+function indexHuman(rows: readonly HumanRow[]): Map<string, HumanRow> {
+  const m = new Map<string, HumanRow>();
+  for (const x of rows) {
+    const k = humanKey(x);
+    if (x.botAction === undefined) throw new Error(`真人重播的決策沒有 botAction 欄位（局|座位|種類|索引＝${k}）`);
+    if (m.has(k)) throw new Error(`真人重播的同一個決策出現兩次（局|座位|種類|索引＝${k}）`);
+    m.set(k, x);
+  }
+  return m;
+}
+
 /** 兩邊的真人重播配對：每個角色 × 決策種類一格。 */
 export function pairHuman(base: readonly HumanRow[], cand: readonly HumanRow[]): HumanPair {
-  const A = new Map(base.map((x) => [humanKey(x), x]));
+  const A = indexHuman(base);
   const groups = new Map<string, Array<{ a: HumanRow; b: HumanRow }>>();
   let paired = 0;
-  for (const b of cand) {
-    const a = A.get(humanKey(b));
+  for (const [key, b] of indexHuman(cand)) {
+    const a = A.get(key);
     if (!a) continue;
     paired++;
     const k = `${b.role}|${b.type}`;
@@ -325,7 +337,8 @@ export function pairHuman(base: readonly HumanRow[], cand: readonly HumanRow[]):
       g.push(p.b.bot - p.a.bot);
       byGame.set(p.a.gi, g);
     }
-    const games = [...byGame.values()].map((d) => [d.reduce((x, y) => x + y, 0), d.length]);
+    // 照局號排好再重抽：區間和決策在檔案裡的順序無關。
+    const games = [...byGame].sort(([x], [y]) => x - y).map(([, d]) => [d.reduce((x, y) => x + y, 0), d.length]);
     const mean = (pick: (r: number) => number): number => {
       let s = 0;
       let c = 0;
@@ -333,7 +346,7 @@ export function pairHuman(base: readonly HumanRow[], cand: readonly HumanRow[]):
       return c ? s / c : 0;
     };
     let ci: [number | null, number | null] = [null, null];
-    if (games.length > 0) {
+    if (games.length > 1) {
       const rnd = seededRng(7);
       const bs: number[] = [];
       for (let rep = 0; rep < BOOT_HUMAN; rep++) bs.push(mean(() => Math.floor(rnd() * games.length)));

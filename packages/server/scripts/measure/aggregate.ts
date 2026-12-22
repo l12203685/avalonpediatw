@@ -39,7 +39,12 @@ function parseArgs(argv: string[]): Args {
         args.mode = v;
         break;
       }
-      case '--games': args.games = Number.parseInt(next(), 10); break;
+      case '--games': {
+        const v = Number(next());
+        if (!Number.isInteger(v) || v < 1) throw new Error('--games 要是正整數');
+        args.games = v;
+        break;
+      }
       case '--meta': args.meta = path.resolve(next()); break;
       default: throw new Error(`unknown argument ${a}`);
     }
@@ -48,12 +53,12 @@ function parseArgs(argv: string[]): Args {
   return args as Args;
 }
 
-const lines = (file: string): string[] => fs.readFileSync(file, 'utf8').split('\n').filter(Boolean);
+const lines = (file: string): string[] => fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean);
 
 /** 一邊所有片的自我對打牌譜 → 局號 → 濃縮的一局。`expect`：要剛好有局號 0..expect−1。 */
 function loadSelfPlay(dir: string, arm: 'base' | 'cand', expect?: number): Map<number, GameStat> {
   const games = new Map<number, GameStat>();
-  const files = fs.readdirSync(dir).filter((f) => new RegExp(`^sp_${arm}_\\d+\\.jsonl$`).test(f)).sort();
+  const files = fs.readdirSync(dir).filter((f) => f.startsWith(`sp_${arm}_`) && f.endsWith('.jsonl')).sort();
   if (files.length === 0) throw new Error(`找不到 sp_${arm}_*.jsonl`);
   for (const f of files) {
     try {
@@ -84,7 +89,9 @@ function loadHuman(dir: string, table: 'bot' | 'tier'): HumanTable {
   };
   const base = read('base');
   const cand = read('cand');
-  return { ...pairHuman(base.rows, cand.rows), datasetSame: base.dataset && cand.dataset ? base.dataset === cand.dataset : null };
+  const pair = pairHuman(base.rows, cand.rows);
+  if (pair.rows.paired === 0) throw new Error(`真人重播 ${table} 表兩邊沒有相同的決策（基準 ${pair.rows.base}、候選 ${pair.rows.cand}）`);
+  return { ...pair, datasetSame: base.dataset && cand.dataset ? base.dataset === cand.dataset : null };
 }
 
 function main(): void {
