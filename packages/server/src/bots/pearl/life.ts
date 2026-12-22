@@ -21,6 +21,7 @@ import { a1Range, type CellValue, type SheetTab } from '../digest/sheets';
 import { formatTaipeiTime } from '../../practice/PracticeReportWriter';
 import { addDays, taipeiIso, type CalendarEvent, type PearlCalendarApi } from './calendar';
 import { parseReminderCommand, type PearlReminders } from './reminders';
+import { PearlExtras, parseExtrasCommand, type ExtrasMessage } from './extras';
 
 export const TODO_TAB = '待辦';
 export const TODO_HEADER = ['編號', '內容', '日期', '時間', '狀態', '誰加的', '加入時間(+08)', '完成時間(+08)', '日曆事件ID', '來源', '來源訊息ID'];
@@ -265,7 +266,8 @@ export type LifeCommand =
   | { kind: 'help' }
   | { kind: 'remind'; body: string }
   | { kind: 'remindList' }
-  | { kind: 'remindCancel'; ids: number[] };
+  | { kind: 'remindCancel'; ids: number[] }
+  | { kind: 'extra' };
 
 const HAS_DATE_WORD = /\d{1,2}\/\d{1,2}|\d{1,2}月\d{1,2}|\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|今天|今晚|明天|後天|(?:週|周|星期|禮拜)[一二三四五六日天]/;
 
@@ -276,6 +278,7 @@ export function parseCommand(raw: string): LifeCommand | null {
   if ((m = t.match(/^(?:\/待辦清單|待辦清單)$/))) return { kind: 'list' };
   const rc = parseReminderCommand(t);
   if (rc) return rc;
+  if (parseExtrasCommand(t)) return { kind: 'extra' };
   // 冒號可有可無（Edward 2026-12-21：「不用冒號，待辦開頭的都算」）。
   if ((m = t.match(/^\/?待辦[：:，,、\s]*([\s\S]+)$/))) return { kind: 'todo', body: m[1].trim() };
   if ((m = t.match(/^(?:\/(?:行程|活動)\s+|(?:行程|活動)[：:]\s*)([\s\S]+)$/))) return { kind: 'event', body: m[1].trim() };
@@ -301,6 +304,10 @@ export const HELP_TEXT = [
   '提醒 時間 內容（例：提醒 18:00 叫貓貓起床、提醒 明天早上8點 倒垃圾、提醒 30分鐘後 拿衣服）',
   '提醒 每天／平日／每週三／每月5號 時間 內容（重複提醒）',
   '提醒清單、取消提醒 編號',
+  '買 貓砂、牛奶／買了 貓砂／購物清單',
+  '取貨 全家 洗衣精／拿了 編號／取貨清單',
+  '吃過 店名（30 天內 /吃什麼 不抽它）',
+  '/在哪（看兩人最後說的下班、到家、出門）',
   '/待辦清單',
   '/今天、/明天',
   '/吃什麼 條件（例：/吃什麼 日式、/吃什麼 寵物）',
@@ -319,6 +326,8 @@ export interface LifeMessage {
   at: number;
   /** 站長一對一（LINE 私訊 bot）傳的；提醒只私訊他。 */
   direct?: boolean;
+  /** 狒、可（認得出來才有）。 */
+  who?: string | null;
 }
 
 /** 群組裡新增一件待辦（給收件匣用）。 */
@@ -346,6 +355,10 @@ export interface PearlLifeOptions {
   onTodoAdded?: (ev: TodoAddedEvent) => Promise<void> | void;
   /** 到點提醒（沒給 → 提醒指令回「還沒開」）。 */
   reminders?: PearlReminders | null;
+  /** 購物、取貨、狀態、吃過。 */
+  extras?: PearlExtras | null;
+  /** 發話人是誰（狒、可）；認不出來 → null。 */
+  whoIs?: (msg: LifeMessage) => Promise<string | null>;
   fetchImpl?: typeof fetch;
   now?: () => number;
   random?: () => number;
@@ -667,6 +680,11 @@ export class PearlLife {
   private async pickRestaurants(filter: string): Promise<string> {
     const all = await this.readRestaurants();
     let pool = all.filter((r) => ['想吃', '清單內', '清單'].includes(r.status) && r.cuisine !== '非餐廳');
+    const eaten = this.opts.extras ? await this.opts.extras.recentEaten() : [];
+    if (eaten.length) {
+      const fresh = pool.filter((r) => !PearlExtras.matchesEaten(r.name, eaten));
+      if (fresh.length) pool = fresh;
+    }
     const words = filter.split(/\s+/).filter(Boolean);
     for (const w of words) {
       if (/寵物|珍珠|貓/.test(w)) pool = pool.filter((r) => r.pets.startsWith('可'));
@@ -737,6 +755,12 @@ export class PearlLife {
     });
   }
 
+  private async extrasMsg(msg: LifeMessage): Promise<ExtrasMessage> {
+    let who = msg.who ?? null;
+    if (!who && this.opts.whoIs) who = await this.opts.whoIs(msg).catch(() => null);
+    return { platform: msg.platform, text: msg.text, speaker: msg.speaker, who, at: msg.at, direct: msg.direct };
+  }
+
   // ── 進來的訊息 ──
 
   /** 群組裡每則文字訊息都過一次；回傳要回的話（null = 不回）。不丟錯。 */
@@ -763,6 +787,11 @@ export class PearlLife {
             return { text: await this.pickRestaurants(cmd.filter) };
           case 'help':
             return { text: HELP_TEXT };
+          case 'extra': {
+            const x = this.opts.extras;
+            if (!x) return { text: '這個功能還沒開。' };
+            return { text: await x.handle(await this.extrasMsg(msg)) };
+          }
           case 'remind':
           case 'remindList':
           case 'remindCancel': {
@@ -775,6 +804,7 @@ export class PearlLife {
           }
         }
       }
+      if (this.opts.extras) await this.opts.extras.handle(await this.extrasMsg(msg));
       const links = findMapsLinks(msg.text);
       if (links.length) {
         const added = await this.logRestaurants(links, msg);
@@ -791,12 +821,16 @@ export class PearlLife {
   // ── 摘要 ──
 
   async buildDaily(date: string): Promise<string> {
-    return this.dayView(date, `早安，今天是 ${shortDate(date)}`);
+    const base = await this.dayView(date, `早安，今天是 ${shortDate(date)}`);
+    const extra = this.opts.extras ? await this.opts.extras.digestLines('daily', date) : [];
+    return [base, ...extra].join('\n');
   }
 
   /** 每晚 22:30：明天的行程和待辦，讓大家在群組補充或修正。 */
   async buildEvening(tomorrow: string): Promise<string> {
-    return this.dayView(tomorrow, `明天是 ${shortDate(tomorrow)}，行程確認一下，要補充或修正直接在群組說`);
+    const base = await this.dayView(tomorrow, `明天是 ${shortDate(tomorrow)}，行程確認一下，要補充或修正直接在群組說`);
+    const extra = this.opts.extras ? await this.opts.extras.digestLines('evening', addDays(tomorrow, -1)) : [];
+    return [base, ...extra].join('\n');
   }
 
   /** 按天分組：每天一個 [M/D（週X）] 標頭，下面每行「時間 活動」；沒有行程的日子不列。 */
