@@ -465,3 +465,26 @@ describe('容錯的例外：只在一條路上一定有壞人、兩條路一起�
     expect(p.bold).toBeUndefined();
   });
 });
+
+describe('#623 第 3 點：夠格當例外、但沒守住的正是比較重的那條路 → 白話不寫「說不上明顯好或明顯壞」', () => {
+  it('讀法不改票（null）時三種寫法各自照實寫', () => {
+    const base = L3();
+    const tun = tuningOf({});
+    const obs: PlayerObservation = { ...base, gamePhase: 'team_vote', currentLeader: 'P6', proposedTeam: ids('5678') };
+    const r = loyalIntervalVoteRead(tun, obs)!;
+    expect(r).not.toBeNull();
+    const other = r.side === 'low' ? 'high' : 'low';
+    // 沒守住的是比較重的那條路：這條路上一定／幾乎一定有壞人，另一條路成立時才乾淨。
+    const heavy = loyalIntervalVotePlain(obs, { ...r, vote: null, onTeam: true, bold: { side: r.side, certain: true } });
+    expect(heavy).toContain('在這條路上一定有壞人，另一條路成立時才乾淨');
+    expect(heavy).toContain('讀法不反對，但還有明顯更好的隊，也不主動同意，照原本的想法投');
+    expect(heavy).not.toContain('說不上明顯好或明顯壞');
+    expect(loyalIntervalVotePlain(obs, { ...r, vote: null, onTeam: true, bold: { side: r.side, certain: false } })).toContain('在這條路上幾乎一定有壞人');
+    // 沒守住的是比較輕的那條路、或不夠格當例外：照舊。
+    expect(loyalIntervalVotePlain(obs, { ...r, vote: null, onTeam: true, bold: { side: other, certain: true } })).toContain('在這條路上說不上明顯好或明顯壞，照原本的想法投');
+    expect(loyalIntervalVotePlain(obs, { ...r, vote: null, onTeam: true, bold: null })).toContain('在這條路上說不上明顯好或明顯壞，照原本的想法投');
+    // 不在隊上、隊說得通：照舊先說不主動外白。
+    expect(loyalIntervalVotePlain(obs, { ...r, vote: null, onTeam: false, approvable: true, bold: { side: r.side, certain: true } })).toContain('我不在隊上，不主動開外白');
+    for (const t of [heavy]) expect(t).not.toMatch(/%|機率|\d\.\d/);
+  });
+});

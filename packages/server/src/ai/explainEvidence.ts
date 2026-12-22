@@ -435,6 +435,18 @@ export function teamZh(obs: PlayerObservation, ids: readonly string[]): string {
   return ids.map((id) => obs.allPlayerIds.indexOf(id) + 1).filter((s) => s > 0).sort((a, b) => a - b).map((s) => (s === 10 ? '0' : String(s))).join('');
 }
 
+/**
+ * 一次提議的牌譜寫法（站內慣例，和 `bots/simulation/replies.ts` 的 `proposalLine` 同一套記號）：「2-1 3家 1347 47- 20+」＝第 2 局第 1 次、
+ * 隊長 3家、隊伍 1347、隊內反對（內黑）4、7、隊外贊成（外白）2、0。強制局沒有票，只寫隊伍。
+ */
+export function spotLineZh(obs: PlayerObservation, v: VoteRecord): string {
+  const head = `${v.round}-${v.attempt} ${seatZh(obs, v.leader)} ${teamZh(obs, v.team)}`;
+  if (isForcedVoteRecord(v)) return `${head}（強制局）`;
+  const black = v.team.filter((id) => v.votes[id] === false);
+  const white = obs.allPlayerIds.filter((id) => !v.team.includes(id) && v.votes[id] === true);
+  return `${head}${black.length > 0 ? ` ${teamZh(obs, black)}-` : ''}${white.length > 0 ? ` ${teamZh(obs, white)}+` : ''}`;
+}
+
 /** 這一輪派的隊後來有沒有出任務、結果如何（「後來第 2 局任務失敗」）；沒出任務空字串。 */
 function outcomeZh(obs: PlayerObservation, v: VoteRecord): string {
   if (!v.approved) return '';

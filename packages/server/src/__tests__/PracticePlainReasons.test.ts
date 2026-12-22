@@ -16,7 +16,10 @@ import {
   explainTeamVote,
   type DecisionExplanation,
 } from '../ai/explain';
-import { plainRuleText, plainSeat, plainSeats, plainTeamSteps, leanTxt, chengTxt, plainFallback, plainReadRed } from '../ai/explainPlain';
+import { plainRuleText, plainSeat, plainSeats, plainTeamSteps, leanTxt, plainFallback, plainKnow, plainPurposes, plainReadRed, plainScored } from '../ai/explainPlain';
+import { analyzeGoodLake } from '../ai/GoodLakeInfo';
+import { goodLakeAvoidSet } from '../ai/LakePolicy';
+import { lakeTwoFailFilter } from '../ai/LakeTwoFail';
 import { HeuristicAgent } from '../ai/HeuristicAgent';
 import { ForwardAgent } from '../ai/forward/ForwardAgent';
 import { DEFAULT_AGENT_TUNING } from '../ai/AgentTuning';
@@ -182,10 +185,11 @@ describe('白話的小工具', () => {
     expect(plainSeats(o, [])).toBe('沒有人');
   });
 
-  it('嫌疑用 wiki 的光譜、權重用「幾成」', () => {
+  it('嫌疑用 wiki 的光譜；這一局的目標只講先後，不講「幾成」（#596）', () => {
     expect([0, 0.2, 0.45, 0.7, 1].map(leanTxt)).toEqual(['鐵好', '偏好', '中立', '偏壞', '鐵壞']);
-    expect(chengTxt(0.5)).toBe('五成');
-    expect(chengTxt(0.02)).toBe('不到一成');
+    expect(plainPurposes({ threeBlueWins: 0.5, hideMerlin: 0.3, findGoodTeam: 0.02 })).toBe('讓好人拿下任務，其次是藏住梅林');
+    expect(plainPurposes({ threeBlueWins: 1 })).toBe('讓好人拿下任務');
+    expect(plainPurposes(undefined)).toBe('');
   });
 
   it('常見的規則路徑都翻得出來', () => {
@@ -414,15 +418,113 @@ describe('白話理由：派西讀的是公開紀錄和它看到的拇指（#600
     expect(perc).toContain('照公開紀錄和它看到的拇指還分不出');
   });
 
-  it('湖：「最分不出好壞」比的是公開紀錄（派西也照實說）；「最像好人」派西說它讀了拇指（審查 #603）', () => {
-    const o = lake25(PERCIVAL);
-    const target = agentFor('s10').pickLakeTarget(o, IDS.filter((id) => id !== 's10'));
-    const ex = explainLakeTarget(o, target, IDS.filter((id) => id !== 's10'));
-    const c = ex.plain!.choice;
-    if (c.includes('最分不出好壞')) expect(c).toContain('公開紀錄裡對他的看法最分不出好壞');
-    if (c.includes('最像好人')) expect(c).toContain('它把公開紀錄和它看到的拇指放在一起讀時');
-    expect(c).not.toContain('把公開紀錄和它看到的拇指放在一起讀，他最分不出好壞');
-    const loyal = explainLakeTarget(lake25({}), target, IDS.filter((id) => id !== 's10'));
-    expect(loyal.plain!.choice).not.toContain('拇指');
+  it('湖：每一位可以湖的人的理由都對得上模型的那一條，三種寫法各自固定（#604：不包在 if 裡、不寫「公開紀錄裡最分不出好壞」）', () => {
+    const eligible = IDS.filter((id) => id !== 's10');
+    const same = (a: number, b: number): boolean => Math.round(a * 100) === Math.round(b * 100);
+    const seen = { info: 0, good: 0, other: 0 };
+    for (const [extra, basis] of [[{}, '公開紀錄裡'], [PERCIVAL, '它把公開紀錄和它看到的拇指放在一起讀時']] as const) {
+      const o = lake25(extra);
+      const avoid = goodLakeAvoidSet(o, DEFAULT_AGENT_TUNING);
+      const kept = lakeTwoFailFilter(DEFAULT_AGENT_TUNING, o, eligible.filter((id) => !avoid.has(id))).kept;
+      const model = analyzeGoodLake(o, kept)!;
+      const best = Math.max(...model.candidates.map((c) => c.infoGain));
+      const least = Math.min(...model.candidates.map((c) => c.pEvil));
+      for (const c of model.candidates) {
+        const txt = explainLakeTarget(o, c.id, eligible).plain!.choice;
+        const x = plainSeat(o, c.id);
+        // 模型挑的是「宣告之後全場預期最分得清楚」：兩種結果的份量用它自己的讀法，所以不寫成「公開紀錄裡對他的看法最分不出好壞」。
+        expect(txt).not.toContain('最分不出好壞');
+        const kind = same(c.infoGain, best) ? 'info' : same(c.pEvil, least) ? 'good' : 'other';
+        seen[kind]++;
+        expect(txt).toContain({
+          info: `${x} 還沒被任務或湖確認；照它自己的讀法推演湖到好人、湖到壞人兩種結果，湖他再宣告出來，最能幫全場分清楚誰好誰壞`,
+          good: `${x} 是${basis}最像好人、又還沒確認的人`,
+          other: `${x} 還沒被任務或湖確認，湖完它自己知道他的好壞，全場聽到它的宣告`,
+        }[kind]);
+        if (basis === '公開紀錄裡') expect(txt).not.toContain('拇指');
+      }
+    }
+    expect(seen.info).toBeGreaterThan(0);
+    expect(seen.info + seen.good + seen.other).toBeGreaterThanOrEqual(10);
+  });
+});
+
+// ── 第二批（#596、#600）：牌譜寫法、不講幾成／分數／比例、三張失敗照實寫 ──
+/** #596 列的字眼，加上同一類的寫法（幾成的各種數字、分數、比例）。 */
+const SECOND_BATCH = /[%％]|機會|機率|估計|幾成|[一二兩三四五六七八九十]成(?![功立為員])|分數|評分|打分|排第|比例/;
+
+describe('白話理由第二批（#596、#600）', () => {
+  it('「它知道什麼」照牌譜寫法列出先前的提議與票（隊長、隊伍、內黑 -、外白 +；強制局沒有票）', () => {
+    expect(plainKnow(obs({}), 'team_vote')).toContain('先前的提議與票（- 內黑、+ 外白）：1-1 2家 256 8+');
+    const black = obs({ voteHistory: [{ round: 1, attempt: 1, leader: 's2', team: ['s2', 's5', 's6'], approved: false, votes: Object.fromEntries(IDS.map((id) => [id, ['s2', 's5', 's10'].includes(id)])) }] });
+    expect(plainKnow(black, 'team_vote')).toContain('先前的提議與票（- 內黑、+ 外白）：1-1 2家 256 6- 0+');
+    const know = plainKnow(lake25({}), 'lake_target');
+    expect(know).toContain('1-1 1家 123、1-2 2家 239、');
+    expect(know).toContain('1-5 5家 567（強制局）');
+    expect(know).toContain('2-5 0家 1230（強制局）');
+    expect(know).not.toMatch(/(^|[^0-9])10家/);
+    expect(plainKnow(obs({ voteHistory: [] }), 'team_vote')).not.toContain('先前的提議與票');
+  });
+
+  it('沒有特定規則的那條（一般比較）：不講幾成、分數；這一局的目標只講先後', () => {
+    const o = obs({ myPlayerId: 's3', gamePhase: 'team_select', proposedTeam: [] });
+    const trace = { candidatesEvaluated: 126, purposes: { threeBlueWins: 0.7, hideMerlin: 0.3 }, summary: '' };
+    const team = plainScored(o, { type: 'team_select', teamIds: ['s3', 's4', 's7', 's9'] }, trace);
+    expect(team).toBe('這一手沒有特定的規則：它把 126 種可能的隊伍逐一比過，挑隊上的人最不可疑、最符合這一局目標的一隊；這一局它最看重讓好人拿下任務，其次是藏住梅林');
+    const vote = plainScored(o, { type: 'team_vote', vote: false }, trace);
+    expect(vote).toBe('這一票沒有特定的規則：它比較贊成和反對，這一局它最看重讓好人拿下任務，其次是藏住梅林；照這些目標，反對比較有利');
+    const card = plainScored(o, { type: 'quest_vote', vote: 'success' }, { candidatesEvaluated: 2 });
+    expect(card).toBe('這張牌沒有特定的規則：它比較出成功和出失敗，出成功比較有利');
+    for (const t of [team, vote, card]) expect(t).not.toMatch(SECOND_BATCH);
+  });
+
+  it('照真人習慣的規則（混合策略）：照實說「有時這樣、有時那樣，這次…」，不講比例、機會、幾成', () => {
+    const o = obs({});
+    const vote = { type: 'team_vote', vote: false } as const;
+    const card = { type: 'quest_vote', vote: 'success' } as const;
+    const rules: [string, typeof vote | typeof card][] = [
+      ['R1–R2: I lead later this round', vote], ['R1–R2: I do not lead again this round', vote], ['a seat I suspect most is on this team', vote],
+      ['lookahead91: approve EV 0.61 vs 0.40', vote], ['lookahead91: reject EV 0.30 vs 0.52', vote], ['red human vote (strong-red rate: approve)', vote],
+      ['red: I lead later this round', vote], ['red normal vote (clean-team outer white)', vote], ['red clean approve', vote], ['human red vote', vote], ['human merlin vote', vote],
+      ['recognised reds all hide', card], ['red R2 card after an R1 success at the real-game rate', card], ['red R1–R2 card at the strong human rate', card],
+      ['red hide early', card], ['red: hide on this mission', card], ['human red card', card], ['red lead off', vote],
+    ];
+    for (const [desc, action] of rules) {
+      const t = plainRuleText(desc, o, action);
+      expect(t, desc).not.toBeNull();
+      expect(t!, desc).not.toMatch(SECOND_BATCH);
+      expect(t!, desc).not.toMatch(/[A-Za-z]{3,}/);
+    }
+    const steps = plainTeamSteps('team_select → team [s6,s2,s9] (score=0.378) → blue clean-lead team → a 1-2 choice drawn at the human rate');
+    expect(steps.unknown).toBe(0);
+    expect(steps.steps.join('；')).not.toMatch(SECOND_BATCH);
+  });
+
+  it('湖：三張失敗的隊照實際張數說，不寫成「兩張」（#600 第 2 點）', () => {
+    const eligible = IDS.filter((id) => id !== 's10');
+    const r1 = { round: 1, team: ['s5', 's6', 's7'], result: 'fail', failCount: 1 };
+    const three = lake25({ questHistory: [r1, { round: 2, team: ['s10', 's1', 's2', 's3'], result: 'fail', failCount: 3 }] } as Partial<PlayerObservation>);
+    expect(explainLakeTarget(three, 's4', eligible).plain!.choice).toContain('1、2、3家 和它一起出過三張失敗的任務：它自己是好人，那三張失敗就是他們全是紅，不往那隊湖');
+    // 自己不在隊上的（位元 2）：四人隊三張失敗，最多一個好人。
+    const off = lake25({
+      questHistory: [r1, { round: 2, team: ['s1', 's2', 's3', 's4'], result: 'fail', failCount: 3 }],
+      voteHistory: [...lake25({}).voteHistory.slice(0, -1), { ...sv(2, 5, 's10', ['s1', 's2', 's3', 's4'], true), votes: {} }],
+    } as Partial<PlayerObservation>);
+    const txt = explainLakeTarget(off, 's8', eligible, { ...DEFAULT_AGENT_TUNING, lakeNoTwoFailTeam: 3 }).plain!.choice;
+    expect(txt).toContain('1、2、3、4家 出過三張失敗、人數又少的任務：那隊最多一個好人，不往那隊湖');
+    // 兩張失敗的寫法不變。
+    expect(explainLakeTarget(lake25({}), 's4', eligible).plain!.choice).toContain('1、2、3家 和它一起出過兩張失敗的任務：它自己是好人，那兩張失敗就是他們裡至少兩個紅，不往那隊湖');
+  });
+
+  it('紅方湖人、刺殺：不寫第幾高、幾人同分、比例', () => {
+    const red = { myPlayerId: 's5', myRole: 'morgana', myTeam: 'evil', knownEvils: ['s2', 's6'] } as Partial<PlayerObservation>;
+    const lake = explainLakeTarget(obs({ ...red }), 's4', ['s1', 's3', 's4', 's7']);
+    expectPlain(lake);
+    expect(allPlain(obs({}), lake)).not.toMatch(SECOND_BATCH);
+    expect(lake.plain!.choice).not.toMatch(/第 \d+ 高|同分/);
+    const o = obs({ myPlayerId: 's2', myRole: 'assassin', myTeam: 'evil', knownEvils: ['s5', 's6'], allEvilIds: ['s2', 's5', 's6', 's8'], gamePhase: 'assassination', questResults: ['fail', 'success', 'success', 'success'] });
+    const kill = explainAssassination(o, 's4', agentFor('s2'));
+    expect(allPlain(o, kill)).not.toMatch(SECOND_BATCH);
+    expect(allPlain(o, kill)).not.toMatch(/約一成|約四成|第一名/);
   });
 });

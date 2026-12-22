@@ -38,7 +38,7 @@ import { percivalNoThumbsR1Active, percivalR1ThumbException } from './PercivalTh
 import { percivalR1LeadApplies, percivalR1TeamLegal } from './PercivalR1Lead';
 import { percivalFlowLeadTeam, percivalFlowPick, percivalFlowPlain } from './PercivalFlowLead';
 import { loyalIntervalPick, loyalIntervalPlain, loyalIntervalTeam, loyalIntervalVote, loyalIntervalVotePlain, loyalIntervalVoteRead } from './LoyalInterval';
-import { MERLIN_LV_TRACE, merlinLoyalViewPlain } from './MerlinLoyalView';
+import { MERLIN_LV_ABILITY_TRACE, MERLIN_LV_TRACE, merlinLoyalViewPlain } from './MerlinLoyalView';
 import { MERLIN_BASE_TRACE, merlinLoyalBasePlain } from './MerlinLoyalBase';
 import { percivalLinesStats, percivalLinesTeam } from './PercivalLines';
 import { AVALON_CONFIG } from '@avalon/shared';
@@ -50,7 +50,8 @@ import {
   type PlainKind, type PlainReason, type SeatWhy, plainActionTxt, plainAlliesOn, plainKnow, plainMismatch, plainReadMerlin, plainReadRed, plainRuleText,
   plainScored, plainSeat, plainSeats, plainTeamCompare, readBasis, teamStepLabels, unknownTeamSteps, voteKindTxt,
 } from './explainPlain';
-import { BayesEvidence, certaintyDrivers, eventZh } from './explainEvidence';
+import { BayesEvidence, certaintyDrivers, eventZh, type EvidenceEvent } from './explainEvidence';
+import { flowReadsFor, flowTailZh } from './explainFlow';
 import { offTeamR5NoWhite, onTeamRedsRead, onTeamRuleVote, r1Appearances } from './BlueRound33';
 import { teamSafeMinReds } from './GoodCleanVote';
 import { bayesOptionsOf, type BayesOptions } from './belief/BayesBelief';
@@ -254,6 +255,16 @@ function rankTxt(ranked: readonly Ranked[], id: string, word: string): string {
   return `候選中第 ${rank} ${word}${ties > 0 ? `，與 ${ties} 人同分` : ''}`;
 }
 
+/** 白話用的名次（不寫第幾名、幾人同分，#596）：最前面的 = `most`、最後面的 = `least`（有人並列加「之一」）、其他 = `mid`。 */
+function standTxt(ranked: readonly Ranked[], id: string, most: string, least: string, mid: string): string {
+  const me = ranked.find((r) => r.id === id);
+  if (!me) return mid;
+  const tied = ranked.some((r) => r.id !== id && same(r.score, me.score)) ? '之一' : '';
+  if (!ranked.some((r) => r.score > me.score && !same(r.score, me.score))) return `${most}${tied}`;
+  if (!ranked.some((r) => r.score < me.score && !same(r.score, me.score))) return `${least}${tied}`;
+  return mid;
+}
+
 function scoreOf(ranked: readonly Ranked[], id: string, fallback: number): number {
   return ranked.find((r) => r.id === id)?.score ?? fallback;
 }
@@ -413,7 +424,7 @@ function replayPath(
       return {
         rule: `紅方首局帶隊友：R1 依真人比例抽籤決定要不要帶一位看得到的隊友（這次${brought ? '帶' : '不帶'}），其餘照前向推理評分`,
         mismatch: !sameAction(both.withTeammate, real) && !sameAction(both.without, real),
-        plain: `紅方第 1 局當隊長：照真人的比例抽籤決定要不要帶一位認得的隊友（這次${brought ? '帶了' : '沒帶'}），其餘人選照評分挑`,
+        plain: `紅方第 1 局當隊長：真人紅方隊長有時帶一位認得的隊友、有時不帶，它這次${brought ? '帶了' : '沒帶'}；其餘人選照平常的挑法`,
       };
     }
     const fa0 = new ForwardAgent(obs.myPlayerId, shadow);
@@ -429,12 +440,12 @@ function replayPath(
       const others = real.teamIds.filter((id) => id !== obs.myPlayerId);
       return {
         rule: spill
-          ? '派西 1-1 當隊長（percivalR1Seats）：兩根姆指都不派、不夾姆指、避開 1-1 禁組；這次外灑（自己不上），把沒派到的人交給後面的隊長和梅林去讀'
-          : '派西 1-1 當隊長（percivalR1Seats）：兩根姆指都不派、不夾姆指、避開 1-1 禁組；不外灑時自己必上，下一個隊長、自己右手和對面暗示位少派',
+          ? '派西 1-1 當隊長（percivalR1Seats）：兩根拇指都不派、不夾拇指、避開 1-1 禁組；這次外灑（自己不上），把沒派到的人交給後面的隊長和梅林去讀'
+          : '派西 1-1 當隊長（percivalR1Seats）：兩根拇指都不派、不夾拇指、避開 1-1 禁組；不外灑時自己必上，下一個隊長、自己右手和對面暗示位少派',
         mismatch: !legal,
         plain: spill
-          ? `派西維爾第 1 局第 1 次當隊長：兩根姆指（梅林和莫甘娜）都不派，也不同時派同一根姆指兩邊的人；這次外灑、自己不上，派 ${plainSeats(obs, real.teamIds)}，讓沒被派到的人成為大家要讀的對象`
-          : `派西維爾第 1 局第 1 次當隊長：兩根姆指（梅林和莫甘娜）都不派，也不同時派同一根姆指兩邊的人；自己上，再派 ${plainSeats(obs, others)}`,
+          ? `派西維爾第 1 局第 1 次當隊長：兩根拇指（梅林和莫甘娜）都不派，也不同時派同一根拇指兩邊的人；這次外灑、自己不上，派 ${plainSeats(obs, real.teamIds)}，讓沒被派到的人成為大家要讀的對象`
+          : `派西維爾第 1 局第 1 次當隊長：兩根拇指（梅林和莫甘娜）都不派，也不同時派同一根拇指兩邊的人；自己上，再派 ${plainSeats(obs, others)}`,
       };
     }
     if (trace.usedFallback) {
@@ -488,7 +499,7 @@ function replayPath(
         const txt = pick ? percivalFlowPlain(obs, pick) : null;
         const base = txt ? txt.rule : '派西照兩個世界挑隊';
         // 後面接「。」（choiceTxt 的 joinParts），這裡不留句號。
-        const basePlain = (txt ? txt.plain : '派西維爾把兩根姆指分成兩個世界來讀，挑照讀法最乾淨的隊').replace(/。+$/, '');
+        const basePlain = (txt ? txt.plain : '派西維爾把兩根拇指分成兩個世界來讀，挑照讀法最乾淨的隊').replace(/。+$/, '');
         if (sameAction(final, flow)) return { rule: base, mismatch: !sameAction(flow, real), plain: basePlain };
         if (!sameAction(afterLines, flow)) {
           return {
@@ -501,8 +512,10 @@ function replayPath(
       }
     }
     // 2026-12-16 `merlinLoyalBase`（MerlinLoyalBase.ts）：梅林以忠臣視角為地基挑的隊——理由照覆盤的寫法，只寫公開紀錄的邏輯（不寫機率、不寫他看得到誰）。
+    // 之後的關卡（鐵邏輯、表壞認定規則）換過隊時，最後派的就不是地基挑的那一隊：不拿地基的理由解釋（#616 第 6 點；那時 trace 的結尾也不是地基）。
     if (obs.gamePhase === 'team_select' && action.type === 'team_select' && obs.myRole === 'merlin' && fa0.merlinLoyalBaseLast
-      && typeof trace.summary === 'string' && trace.summary.endsWith(MERLIN_BASE_TRACE)) {
+      && typeof trace.summary === 'string' && trace.summary.endsWith(MERLIN_BASE_TRACE)
+      && sameAction(action, { type: 'team_select', teamIds: [...fa0.merlinLoyalBaseLast.team] })) {
       const mb = fa0.merlinLoyalBaseLast;
       const how: Record<typeof mb.mode, string> = {
         flow: '照派成功的隊／順著這一局的提議（全桌都在派的隊）',
@@ -520,7 +533,8 @@ function replayPath(
     }
     // 2026-12-16 `merlinLoyalView`（MerlinLoyalView.ts）：梅林照忠臣視角換了隊——理由照覆盤的寫法，只寫公開紀錄的邏輯（不寫機率、不寫他看得到誰）。
     if (obs.gamePhase === 'team_select' && action.type === 'team_select' && obs.myRole === 'merlin' && fa0.merlinLoyalViewLast
-      && typeof trace.summary === 'string' && trace.summary.endsWith(MERLIN_LV_TRACE)) {
+      && typeof trace.summary === 'string' && (trace.summary.endsWith(MERLIN_LV_TRACE) || trace.summary.endsWith(MERLIN_LV_ABILITY_TRACE))
+      && sameAction(action, { type: 'team_select', teamIds: [...fa0.merlinLoyalViewLast.team] })) {
       const lv = fa0.merlinLoyalViewLast;
       return {
         rule: `梅林忠臣視角（merlinLoyalView，2026-12-16）：${lv.mode === 'ability' ? '只看公開資訊派得出來的隊都不行，用自己的資訊避開、挑公開最乾淨又不鐵咬的隊' : '在只看公開資訊的忠臣也派得出來的隊裡挑公開最乾淨的'}`,
@@ -539,7 +553,7 @@ function replayPath(
       return {
         rule: '派西首局不放拇指：第一個任務結果出來之前，兩根拇指（梅林／莫甘娜候選）都不放，其餘照前向推理評分',
         mismatch: !sameAction(action, real),
-        plain: '派西維爾在第一個任務結果出來前，兩根拇指（梅林和莫甘娜）都不放進隊，其餘人選照評分挑',
+        plain: '派西維爾在第一個任務結果出來前，兩根拇指（梅林和莫甘娜）都不放進隊，其餘人選照平常的挑法',
       };
     }
     if (desc.startsWith('logic gate reject')) {
@@ -619,7 +633,7 @@ function replayPath(
       return { rule: '真人任務牌規則（R1 莫甘娜為隊上唯一紅方時出失敗）', mismatch: !sameAction(action, real), plain: plainRuleText(desc, obs, real, shadow.tuning) ?? undefined };
     }
     if (desc.startsWith('baseline assassinate')) {
-      return { rule: '基準刺殺評分（梅林特徵與刺殺模型）', mismatch: false, plain: '照刺殺評分挑最像梅林的人' };
+      return { rule: '基準刺殺評分（梅林特徵與刺殺模型）', mismatch: false, plain: '照整局的派隊、投票紀錄，挑最像梅林的人' };
     }
     // 鐵邏輯閘門（IronGate.ts，站長 2026-12-05）換掉了原本的動作：說是哪一條。
     if (typeof trace.summary === 'string' && trace.summary.endsWith(IRON_TRACE)) {
@@ -649,7 +663,7 @@ function replayPath(
         return {
           rule: `邏輯閘門（好人隊長）：前向推理原本最高分的隊 ${seatsTxt(obs, alt.teamIds)} ${why} → 不派，改從其餘的隊裡取分數最高者`,
           mismatch: !sameAction(action, real),
-          plain: `它評分最高的隊原本是 ${plainSeats(obs, alt.teamIds)}，但被邏輯檢查擋下：${whyPlain}；所以改從其餘的隊裡挑分數最高的`,
+          plain: `它原本最想派的隊是 ${plainSeats(obs, alt.teamIds)}，但被邏輯檢查擋下：${whyPlain}；所以改派其餘的隊裡最好的一支`,
         };
       }
     }
@@ -754,6 +768,21 @@ function tuningOf(agent?: AvalonAgent): AgentTuning {
   return agent instanceof HeuristicAgent ? agent.tuning : getDefaultAgentTuning();
 }
 
+/**
+ * 推動判斷的那個動作（一次提議或一張票）在忠臣視角資訊流裡的讀法，接在那件事後面（#596：理由是「那件事＋它代表什麼」）。
+ * `ids` 照順序找第一個有讀法的座位；`subject` = 前面那句的主詞（他自己的動作不重複主詞）。任務、湖，或資訊流沒讀這個決定 = ''。
+ */
+function flowTail(obs: PlayerObservation, ev: BayesEvidence, e: EvidenceEvent, ids: readonly string[], up: boolean, subject?: string): string {
+  if (e.kind !== 'proposal' && e.kind !== 'ballot') return '';
+  const v = obs.voteHistory[e.index];
+  if (!v) return '';
+  for (const id of ids) {
+    const reads = flowReadsFor(obs, ev.opts, v, e.kind === 'ballot' ? e.voter : undefined, id, up);
+    if (reads.length > 0) return flowTailZh(reads, subject);
+  }
+  return '';
+}
+
 /** 一家的理由：推動它在後驗裡那個判斷的那件事（拿掉就變的那件），沒有就 null（呼叫端寫「先保留」）。 */
 function seatWhyOf(obs: PlayerObservation, ev: BayesEvidence): SeatWhy {
   return (id, up) => {
@@ -761,7 +790,7 @@ function seatWhyOf(obs: PlayerObservation, ev: BayesEvidence): SeatWhy {
     // 派西的拇指：兩根裡有一根是莫甘娜，嫌疑來自角色資訊，不是哪一件紀錄。
     if (up && (obs.knownWizards ?? []).includes(id)) return '是它看到的拇指之一（兩根拇指裡有一位是莫甘娜）';
     const d = ev.seatDriver(id, up);
-    if (d) return eventZh(obs, d.ev, id, up);
+    if (d) return `${eventZh(obs, d.ev, id, up)}${flowTail(obs, ev, d.ev, [id], up, plainSeat(obs, id))}`;
     // 後驗幾乎確定、又找不到單一件事：公開邏輯推得出來才標【邏輯】，否則說是它讀的紀錄（【經驗】）。
     const s = ev.share(id);
     if (up && s >= 0.999) {
@@ -868,16 +897,16 @@ export function voteEvidence(
       // 但找得到推動這一票的那件事就照樣引用（贊成＝拿掉它就比較不放心；反對＝拿掉它就比較放心），不整段丟掉。
       if (!d) return [];
       return approve
-        ? [`照它讀的紀錄，這隊湊不到${n}個紅，主要因為${eventZh(obs, d.ev)}（少了這件事，它會比較不放心這隊）【經驗】`]
-        : [`讓它不放心這隊的主要是：${eventZh(obs, d.ev)}（少了這件事，它會比較放心這隊）【經驗】`];
+        ? [`照它讀的紀錄，這隊湊不到${n}個紅，主要因為${eventZh(obs, d.ev)}${flowTail(obs, evv, d.ev, others, false)}（少了這件事，它會比較不放心這隊）【經驗】`]
+        : [`讓它不放心這隊的主要是：${eventZh(obs, d.ev)}${flowTail(obs, evv, d.ev, others, true)}（少了這件事，它會比較放心這隊）【經驗】`];
     }
     const who = k >= 2
       ? `要這隊出${n}張失敗，得有${n}個紅，最可能是 ${plainSeats(obs, top)} 都是紅`
       : `要這隊有紅，最可能是 ${plainSeat(obs, top[0])} 是紅`;
     if (!d) return [`${who}；不過沒有哪一件紀錄特別${approve ? '替這隊擔保' : '指向這隊'}，先保留`];
     return approve
-      ? [`${who}，可是${eventZh(obs, d.ev)}（少了這件事，它會比較不放心這隊）【經驗】`]
-      : [`${who}；讓它不放心這隊的主要是：${eventZh(obs, d.ev)}（少了這件事，它會比較放心這隊）【經驗】`];
+      ? [`${who}，可是${eventZh(obs, d.ev)}${flowTail(obs, evv, d.ev, top, false)}（少了這件事，它會比較不放心這隊）【經驗】`]
+      : [`${who}；讓它不放心這隊的主要是：${eventZh(obs, d.ev)}${flowTail(obs, evv, d.ev, top, true)}（少了這件事，它會比較放心這隊）【經驗】`];
   }
   const proven = path.match(PROVEN_VOTE);
   if (proven) {
@@ -1137,17 +1166,23 @@ function explainGoodLakeInfo(
   const x = plainSeat(obs, targetId);
   const leastRed = Math.min(...analysis.candidates.map((c) => c.pEvil));
   const why = bestInfo.includes(targetId)
-    // 「最分不出好壞」比的是公開紀錄的不確定（`analyzeGoodLake` 的 infoGain 用 common worlds，不含自己看得到的），派西也照實說公開紀錄。
-    ? `${x} 還沒被任務或湖確認，公開紀錄裡對他的看法最分不出好壞，湖完它自己知道他的好壞，全場聽到它的宣告`
+    // `analyzeGoodLake` 的 infoGain：宣告之後全場（公開資訊）還分不清楚的程度預期少掉多少；湖到好人、湖到壞人兩種結果的份量用它自己的讀法（`beliefQ`）。
+    // 所以不寫「公開紀錄裡對他的看法最分不出好壞」（那句只講了公開那一半，#604）。
+    ? `${x} 還沒被任務或湖確認；照它自己的讀法推演湖到好人、湖到壞人兩種結果，湖他再宣告出來，最能幫全場分清楚誰好誰壞`
     : Math.round(me.pEvil * 100) === Math.round(leastRed * 100)
       ? `${x} 是${readBasis(obs) === '公開紀錄' ? '公開紀錄裡' : '它把公開紀錄和它看到的拇指放在一起讀時'}最像好人、又還沒確認的人`
       : `${x} 還沒被任務或湖確認，湖完它自己知道他的好壞，全場聽到它的宣告`;
   // 逐隊說（這次真的拿掉人的那幾支、照開著的位元）：自己坐過的兩張失敗隊（位元 1）和其他的（位元 2）。說的是那一隊的其他隊員（推論的對象）。
   const plain = [
     '湖中是用來找好人（〈湖中女神〉）',
-    ...twoFail.map((t) => (t.mine
-      ? `${plainSeats(obs, t.others)} 和它一起出過兩張失敗的任務：它自己是好人，那兩張失敗就是他們裡至少兩個紅，不往那隊湖`
-      : `${plainSeats(obs, t.others)} 出過兩張失敗、人數又少的任務：那隊最多一個好人，不往那隊湖`)),
+    // 照那一隊實際開出的失敗張數說（三張失敗的隊不寫成「兩張」，#600 第 2 點）；失敗張數和人數一樣多 = 那幾位全是紅。
+    ...twoFail.map((t) => {
+      const n = ZH_COUNT[t.fails] ?? `${t.fails}`;
+      const all = t.fails >= t.others.length;
+      return t.mine
+        ? `${plainSeats(obs, t.others)} 和它一起出過${n}張失敗的任務：它自己是好人，那${n}張失敗就是${all ? '他們全是紅' : `他們裡至少${n}個紅`}，不往那隊湖`
+        : `${plainSeats(obs, t.others)} 出過${n}張失敗、人數又少的任務：${all ? '那隊全是紅' : '那隊最多一個好人'}，不往那隊湖`;
+    }),
     why,
     analysis.trustWeight > 0
       ? '之後還有湖：湖到好人，下一湖就交到好人手上'
@@ -1192,7 +1227,8 @@ export function explainLakeTarget(
       choice = `${pick}：他是它的紅方隊友，湖隊友之後可以宣告他是好人、幫他洗白。`;
     } else {
       parts.push(`${seatTxt(obs, targetId)} 不是已知隊友，${scoreTxt(ranked, targetId, '像梅林分數', '高', 0)}`);
-      choice = `${pick}（不是它認得的隊友）：照公開紀錄，${plainSeat(obs, targetId)} 像梅林的程度${allTied(ranked) ? '跟其他候選一樣（還看不出誰像梅林）' : `在候選中${rankTxt(ranked, targetId, '高').replace('候選中', '')}`}。${LAKE_REF_NOTE}`;
+      // 不寫名次、幾人同分（#596）：只說他是不是可以湖的人裡最像／最不像梅林的。
+      choice = `${pick}（不是它認得的隊友）：照公開紀錄，${plainSeat(obs, targetId)} ${allTied(ranked) ? '像梅林的程度跟其他候選一樣（還看不出誰像梅林）' : standTxt(ranked, targetId, '是可以湖的人裡最像梅林的', '是可以湖的人裡最不像梅林的', '在可以湖的人裡不是最像梅林、也不是最不像的')}。${LAKE_REF_NOTE}`;
     }
     return {
       reason: `湖 ${seatTxt(obs, targetId)}：${parts.join('；')}。`,
@@ -1237,7 +1273,7 @@ export function explainLakeTarget(
     parts.push(`金字塔最可疑：${rankedTxt(obs, ranked, 2)}；最不可疑：${rankedTxt(obs, [...ranked].reverse(), 2)}`);
   }
   if (avoid.has(targetId)) parts.push('注意：目標是自己已知身分的人，這次湖得不到新資訊');
-  const where = allTied(ranked) ? '候選看起來都差不多可疑' : `${plainSeat(obs, targetId)} 的可疑程度在候選中${rankTxt(ranked, targetId, '可疑').replace('候選中', '')}`;
+  const where = allTied(ranked) ? '候選看起來都差不多可疑' : `${plainSeat(obs, targetId)} ${standTxt(ranked, targetId, '是可以湖的人裡最可疑的', '是可以湖的人裡最不可疑的', '在可以湖的人裡不是最可疑、也不是最不可疑的')}`;
   const choice = [
     `${pick}（${plainSeat(obs, targetId)} ${questRecordTxt(obs, targetId)}）`,
     `照公開紀錄，${where}`,
@@ -1338,7 +1374,7 @@ function assassinPlain(
   const choice = top === targetId
     ? `它刺 ${plainSeat(obs, targetId)}：在最後考慮的人裡最像梅林`
     : front.includes(targetId)
-      ? `它刺 ${plainSeat(obs, targetId)}（照${scoreWord}他不是第一名）`
+      ? `它刺 ${plainSeat(obs, targetId)}（照${scoreWord}，他不是最像梅林的那一位）`
       : `它刺 ${plainSeat(obs, targetId)}（他本來被排在後面）`;
   return { read, choice };
 }
@@ -1390,11 +1426,12 @@ export function explainAssassination(
         `${seatsTxt(obs, flagged)}當隊長時把梅林一定看得到的紅（刺殺者自己、奧伯倫，或兩位隊友都在、其中一位一定是莫甘娜）放進自己的隊（第 5 次強制提議也算），`
           + `真人梅林很少這樣派（刺殺時約一成的梅林有過、其他好人約四成），排在其餘 ${candidates.length - flagged.length} 人之後`,
       );
-      tierPlain.push(`${plainSeats(obs, flagged)} 當隊長時曾把梅林一定看得到的紅方放進自己的隊——真人梅林很少這樣派（刺殺時約一成的梅林有過、其他好人約四成），所以先排到後面`);
+      // 白話不寫比例（#596）：只說梅林很少這樣派、其他好人比較常。數字留在細節（`parts`）。
+      tierPlain.push(`${plainSeats(obs, flagged)} 當隊長時曾把梅林一定看得到的紅方放進自己的隊——真人梅林很少這樣派、其他好人比較常這樣派，所以先排到後面`);
       rule = '刺殺（像真人的規則）：當隊長時確定把梅林看得到的紅放進自己隊的人排在後面，其餘再看分數';
     } else if (flagged.length === candidates.length) {
       parts.push('每位候選當隊長時都曾把梅林一定看得到的紅放進自己的隊，改照分數');
-      tierPlain.push('每位候選當隊長時都曾把梅林一定看得到的紅方放進自己的隊，這一條分不出人，改照分數');
+      tierPlain.push('每位候選當隊長時都曾把梅林一定看得到的紅方放進自己的隊，這一條分不出人，改看其他紀錄');
     }
     pool = tierCandidates(candidates, evidence);
     // Round 23 `assassinDoomedRead` 1 / 3: the second tier (doomed R1–R2 leads with a seen red, R2 re-proposal of R1 excepted).
@@ -1437,7 +1474,7 @@ export function explainAssassination(
   const scoreFn = readout
     ? (id: string): number => readout?.scores.get(id) ?? -Infinity
     : (id: string): number => Math.log(Math.max(1e-9, scoreOf(ranked, id, 0)));
-  const ap = assassinPlain(obs, targetId, readout ? readout.candidates : candidates, tierPlain, front, scoreFn, readout || model.length > 0 ? '它的刺殺評分' : '像梅林的程度');
+  const ap = assassinPlain(obs, targetId, readout ? readout.candidates : candidates, tierPlain, front, scoreFn, readout || model.length > 0 ? '整局的派隊、投票紀錄' : '公開紀錄');
   const plain: PlainReason = {
     know: plainKnow(obs, 'assassinate'),
     read: ap.read,

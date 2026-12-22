@@ -409,3 +409,38 @@ describe('(e) Percival Spot 2 = 579 and Spot 3 = 1235 with the foundation on', (
     });
   }
 });
+
+describe('#616：每一種挑法的白話都有理由（照派 3+1、能力、紅方兩勝）', () => {
+  const pick = (over: Partial<MerlinBasePick>): MerlinBasePick => ({
+    team: ids('5126'), from: ids('5126'), mode: 'clean', doomed: false, mostRobust: false, hasCells: false, teamBites: false, inL: true, isLoyalPick: false, ...over,
+  });
+
+  it('照派（flow）：隊裡有一整支成功的任務隊 → 說照派哪一局的哪一隊、再補誰（3+1 不寫成「順著前面的提議派」）', () => {
+    // 第 1 局 378 成功；第 2 局要 4 人：照派 378 再補隊長自己。
+    const obs = scenario(SEES_239, ['126 0+', '249', '135 8+', '378 149+', 'ooo']);
+    const reuse = merlinLoyalBasePlain(obs, pick({ mode: 'flow', team: ids('3578') }));
+    expect(reuse).toContain('照派第1局成功的378、再補5家，忠臣在這個位置也會這樣派');
+    expect(reuse).not.toContain('順著這一局前面的提議派');
+    noLeak(reuse);
+    // 整隊相同（人數一樣的局）不寫「再補」。
+    expect(merlinLoyalBasePlain(obs, pick({ mode: 'flow', team: ids('378') }))).toContain('照派第1局成功的378，忠臣在這個位置也會這樣派');
+    // 沒有帶到一整支成功的隊：順著這一局前面的提議。
+    expect(merlinLoyalBasePlain(obs, pick({ mode: 'flow', team: ids('1256') }))).toContain('順著這一局前面的提議派，忠臣在這個位置也會這樣派');
+  });
+
+  it('能力（ability）：沒有公開支持、隊又鐵咬時也有理由；不寫它換掉誰、為什麼', () => {
+    const obs = scenario(SEES_260, SPOT3);
+    const bare = merlinLoyalBasePlain(obs, pick({ mode: 'ability', team: ids('5134'), teamBites: true, inL: false }));
+    expect(bare).toContain('坐在這個位置、只看公開紀錄的忠臣說得通的隊這次都不照派，改派的人選是公開紀錄最乾淨的');
+    expect(bare).not.toContain('沒有鐵咬');
+    noLeak(bare);
+    expect(merlinLoyalBasePlain(obs, pick({ mode: 'ability', team: ids('5134'), inL: false }))).toContain('改派的人選是公開紀錄最乾淨的，這隊沒有鐵咬任何人');
+  });
+
+  it('紅方兩勝（critical）：只看這隊能不能過', () => {
+    const obs = scenario(SEES_239, SPOT3);
+    const txt = merlinLoyalBasePlain(obs, pick({ mode: 'critical' }));
+    expect(txt).toContain('紅方已經兩勝，這一局任務失敗就輸了，只看這隊能不能過');
+    noLeak(txt);
+  });
+});

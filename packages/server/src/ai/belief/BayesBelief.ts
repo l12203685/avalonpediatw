@@ -1006,9 +1006,11 @@ function flowReadPosterior(obs: PlayerObservation, base: Posterior, cfg: FlowRea
   return changed ? { ...base, wts } : base;
 }
 
-/** 2026-12-11 `loyalFlowView`：`base` 乘上忠臣視角資訊流的對數權重；沒有任何一項觸發時回傳 `base` 本身。 */
-function loyalFlowPosterior(obs: PlayerObservation, base: Posterior, cfg: LoyalFlowViewCfg, opts: Readonly<BayesOptions>): Posterior {
-  if (base.worlds.length === 0) return base;
+/**
+ * 這個決定的忠臣視角資訊流讀的每一項：`loyalFlowPosterior` 乘進後驗的就是這一份清單。白話理由（`explainFlow.ts`，#596）也讀同一份，
+ * 所以理由引用的讀法和決策讀的是同一批（從 `loyalFlowPosterior` 原封不動搬出來，決策不變）。
+ */
+export function loyalFlowReadItems(obs: PlayerObservation, cfg: LoyalFlowViewCfg): LoyalFlowItem[] {
   const st = cfg.strengths ?? loyalFlowStrengthsOf(cfg.phases);
   // 位元 32（一個動作只算一次，2026-12-17）：`rat` 不讀——它和第 50 回合 `loyalRationality50` 是同一個「隊長合理度」d；
   // 預設（3 = 全部權重）在非強制提議上的權重是 0（`W50_ALL.prop`：真人牌譜擬合不出這個訊號），所以原本的後驗其實沒有讀它，
@@ -1026,7 +1028,15 @@ function loyalFlowPosterior(obs: PlayerObservation, base: Posterior, cfg: LoyalF
     ? loyalFlowItems(obs, cfg.maxRound, d, st, { reads1215 }).filter((x) => PERCIVAL_SELF_TERMS.includes(x.term))
     : loyalFlowItems(obs, cfg.maxRound, d, st, { reads1215 });
   // 2026-12-16 區間判斷法：位元 64 = 派西多讀 redOppose（S6／S7）。
-  const items = thumbs ? [...percivalLeaderVision(obs, all), ...(reads1215 ? percivalConsistencyItems(obs, cfg.maxRound, { redOppose: (cfg.phases & LOYAL_FLOW_RED_OPPOSE) !== 0 }) : [])] : all;
+  return thumbs ? [...percivalLeaderVision(obs, all), ...(reads1215 ? percivalConsistencyItems(obs, cfg.maxRound, { redOppose: (cfg.phases & LOYAL_FLOW_RED_OPPOSE) !== 0 }) : [])] : all;
+}
+
+/** 2026-12-11 `loyalFlowView`：`base` 乘上忠臣視角資訊流的對數權重；沒有任何一項觸發時回傳 `base` 本身。 */
+function loyalFlowPosterior(obs: PlayerObservation, base: Posterior, cfg: LoyalFlowViewCfg, opts: Readonly<BayesOptions>): Posterior {
+  if (base.worlds.length === 0) return base;
+  const st = cfg.strengths ?? loyalFlowStrengthsOf(cfg.phases);
+  const once = (cfg.phases & LOYAL_FLOW_ACT_DEDUPE) !== 0;
+  const items = loyalFlowReadItems(obs, cfg);
   // 跨層只算一次只要這一層讀到的動作（原本的後驗那一份照動作各自獨立，只算這些不改結果）。
   const want = once ? new Set(items.map((x) => x.act).filter((a): a is string => typeof a === 'string')) : undefined;
   const wts = loyalFlowReweight(base, items, st, { dedupe: once, baseOf: once ? baseActLogs(obs, base, opts, want) : undefined });

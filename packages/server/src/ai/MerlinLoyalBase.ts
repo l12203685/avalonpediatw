@@ -370,8 +370,11 @@ export function merlinLoyalBasePlain(obs: PlayerObservation, p: MerlinBasePick):
   switch (p.mode) {
     case 'flow': {
       const results = obs.questResults ?? [];
-      const reuse = (obs.questHistory ?? []).some((q) => results[q.round - 1] === 'success' && keyOf(q.team) === keyOf(p.team));
-      return `${team}${supPart}；${reuse ? '照派已經過了的任務隊，忠臣在這個位置也會這樣派' : '順著這一局前面的提議派，忠臣在這個位置也會這樣派'}`;
+      // 照派：隊裡有一整支已經成功的任務隊。人數變多的局是那一隊再補人（3+1／4+1），不是整隊相同（#616 第 5 點）；最近的成功隊先比。
+      const reused = [...(obs.questHistory ?? [])].reverse().find((q) => results[q.round - 1] === 'success' && q.team.every((id) => p.team.includes(id)));
+      if (!reused) return `${team}${supPart}；順著這一局前面的提議派，忠臣在這個位置也會這樣派`;
+      const added = p.team.filter((id) => !reused.team.includes(id));
+      return `${team}${supPart}；照派第${reused.round}局成功的${teamDigits(obs, reused.team)}${added.length > 0 ? `、再補${seatsText(obs, added)}` : ''}，忠臣在這個位置也會這樣派`;
     }
     case 'loyal':
       return `${team}${supPart}；坐在這個位置、只看公開紀錄的忠臣也會派這隊${robust}`;
@@ -383,6 +386,7 @@ export function merlinLoyalBasePlain(obs: PlayerObservation, p: MerlinBasePick):
       return `${team}${supPart}；紅方已經兩勝，這一局任務失敗就輸了，只看這隊能不能過`;
     case 'ability':
     default:
-      return `${team}${supPart}${p.teamBites ? '' : '；這隊沒有鐵咬任何人'}`;
+      // 一定給理由（#616 第 4 點：沒有公開支持、隊又鐵咬時原本只剩「派XXXX」）。只寫公開紀錄的角度，不寫它換掉誰、為什麼。
+      return `${team}${supPart}；坐在這個位置、只看公開紀錄的忠臣說得通的隊這次都不照派，改派的人選是公開紀錄最乾淨的${p.teamBites ? '' : '，這隊沒有鐵咬任何人'}`;
   }
 }

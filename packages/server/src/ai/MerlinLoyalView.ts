@@ -53,6 +53,8 @@ export const MERLIN_LV_BITE_ONLY = 8;
 export const MERLIN_LV_STRICT_C7 = 16;
 /** `reasoningTrace.summary` 的標籤（`explainPlain` 的 TEAM_STEPS 照它翻白話）。 */
 export const MERLIN_LV_TRACE = 'merlin: a team the loyal of his seat could justify (2026-12-16 loyal view)';
+/** 用能力避開（`mode === 'ability'`）的那一手：不是「忠臣也派得出來的隊」，另外一個標籤（#613；`explainPlain` 的 TEAM_STEPS 才不會翻錯）。 */
+export const MERLIN_LV_ABILITY_TRACE = 'merlin: his own information avoids the teams the loyal of his seat could justify (2026-12-16 loyal view)';
 
 /** 診斷計數（不影響決策）。 */
 export const merlinLoyalViewStats = { applies: 0, kept: 0, toLoyal: 0, fromGated: 0, fromBite: 0, fromThumb: 0, ability: 0, explain: 0 };
@@ -252,9 +254,11 @@ function blockText(obs: PlayerObservation, g: PercivalPublicBlock): string {
 export function merlinLoyalViewPlain(obs: PlayerObservation, p: MerlinLoyalViewPick): string {
   const parts: string[] = [];
   const team = `派${seatsText(obs, p.team)}`;
-  const block = p.fromBlock ?? p.gatedOut;
+  // 被擋的隊就是最後派的這一隊（沒有別的隊可派的退路）時不寫「所以不派X；派X」（#613）。
+  const blocked = p.fromBlock ?? p.gatedOut;
+  const block = blocked && keyOf(blocked.team) !== keyOf(p.team) ? blocked : null;
   if (block && block.bites.length > 0) parts.push(blockText(obs, block));
-  else if (p.fromBlock && p.mode === 'loyal') parts.push(blockText(obs, p.fromBlock));
+  else if (block && p.fromBlock && p.mode === 'loyal') parts.push(blockText(obs, p.fromBlock));
   const sup = supportText(obs, p.team);
   // 能力避開、照舊：不說「只看公開紀錄也派得出來」（不一定成立），也不寫為什麼不帶誰（那是他看得到的）。只寫公開紀錄支持這隊的地方、不鐵咬。
   if (p.mode !== 'loyal') {

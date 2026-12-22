@@ -16,8 +16,12 @@ import { ForwardAgent } from './forward/ForwardAgent';
 import { overridesForTable } from './humanProfile';
 import { withSeededRandom } from './benchmark/agreement';
 import { loyalViewGate, percivalPublicSupportScore, publicLoyalView } from './PercivalFlowLead';
-import { MERLIN_LV_BITE_ONLY, MERLIN_LV_EXPLAIN, MERLIN_LV_KEEP_THUMB, MERLIN_LV_STRICT_C7, MERLIN_LV_TEAM, merlinLoyalViewApplies, merlinLoyalViewPick, merlinLoyalViewPlain, type MerlinLoyalViewPick } from './MerlinLoyalView';
+import {
+  MERLIN_LV_ABILITY_TRACE, MERLIN_LV_BITE_ONLY, MERLIN_LV_EXPLAIN, MERLIN_LV_KEEP_THUMB, MERLIN_LV_STRICT_C7, MERLIN_LV_TEAM, MERLIN_LV_TRACE,
+  merlinLoyalViewApplies, merlinLoyalViewPick, merlinLoyalViewPlain, type MerlinLoyalViewPick,
+} from './MerlinLoyalView';
 import { replayRule } from './explain';
+import { plainTeamSteps } from './explainPlain';
 import { buildScenario, observationOf } from './scenarios/scenarioSuite';
 import type { PlayerObservation } from './types';
 
@@ -280,4 +284,48 @@ describe('(d) Percival Spot 2 = 579 and Spot 3 = 1235 stay with merlinLoyalView 
       expect(teamsOf({ ...scenario('764953', SPOT3), currentLeader: 'P5' }, ov, 2)).toEqual(['1235']);
     });
   }
+});
+
+describe('#613：能力避開有自己的 trace 標籤；退路的白話不寫「所以不派X；派X」', () => {
+  it('能力避開（mode ability）：trace 的結尾是能力避開的標籤，翻成白話不說「忠臣也派得出來」；網站的理由照 merlinLoyalViewPlain', () => {
+    const ov: Partial<AgentTuning> = { ...ON, loyalFlowView: 19 };
+    const obs = scenario(SEES_260, SPOT3);
+    const fa = new ForwardAgent(obs.myPlayerId, new HeuristicAgent(obs.myPlayerId, undefined, undefined, ov));
+    const d = withSeededRandom('merlinlv', () => fa.decide(obs));
+    expect(fa.merlinLoyalViewLast!.mode).toBe('ability');
+    const summary = String(d.reasoningTrace.summary);
+    expect(summary.endsWith(MERLIN_LV_ABILITY_TRACE)).toBe(true);
+    expect(summary).not.toContain(MERLIN_LV_TRACE);
+    const steps = plainTeamSteps(summary, obs).steps.join('；');
+    expect(steps).toContain('只看公開紀錄的忠臣派得出來的隊這次都不照派，改派公開紀錄最乾淨、又不鐵咬任何人的隊');
+    expect(steps).not.toContain('忠臣也派得出來的隊，挑');
+    const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, ov);
+    agent.onGameStart(obs);
+    const { team, lv } = decide(obs, ov);
+    const r = withSeededRandom('merlinlv', () => replayRule(obs, agent, { type: 'team_select', teamIds: team } as never, { forwardActive: true }));
+    expect(r!.mismatch).toBe(false);
+    expect(r!.plain).toBe(merlinLoyalViewPlain(obs, lv!));
+  });
+
+  it('不是能力避開的那幾種（照舊、換成忠臣也派得出來的隊）不會帶能力避開的標籤', () => {
+    const obs = scenario(SEES_239, SPOT3);
+    const fa = new ForwardAgent(obs.myPlayerId, new HeuristicAgent(obs.myPlayerId, undefined, undefined, ON));
+    const d = withSeededRandom('merlinlv', () => fa.decide(obs));
+    expect(fa.merlinLoyalViewLast).not.toBeNull();
+    expect(fa.merlinLoyalViewLast!.mode).not.toBe('ability');
+    expect(String(d.reasoningTrace.summary)).not.toContain(MERLIN_LV_ABILITY_TRACE);
+  });
+
+  it('退路（沒有別的隊可派、照舊派被擋的那一隊）：白話不寫「所以不派5678這種隊；派5、6、7、8家」', () => {
+    const obs = scenario(SEES_239, SPOT3);
+    const p = merlinLoyalViewPick(tuningOf(ON), obs, ids('5678'), () => true, () => true, [])!;
+    expect(p.fromBlock!.bites.length).toBeGreaterThan(0);
+    // 被擋的是別的隊：照舊寫出來。
+    expect(merlinLoyalViewPlain(obs, p)).toContain('所以不派5678這種隊');
+    // 退路：派的就是被擋的那一隊。
+    const kept: MerlinLoyalViewPick = { ...p, team: ids('5678'), mode: 'kept', teamBites: true };
+    const txt = merlinLoyalViewPlain(obs, kept);
+    expect(txt).not.toContain('不派5678');
+    expect(txt.startsWith('派5、6、7、8家')).toBe(true);
+  });
 });

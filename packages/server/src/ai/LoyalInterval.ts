@@ -310,6 +310,10 @@ export function loyalIntervalVotePlain(obs: PlayerObservation, r: LoyalIntervalV
   if (r.vote === null) {
     // 不在隊上、隊也說得通：讀法不讓我主動外白（Gemini 審查 2026-12-18：和「說不上好壞」分開寫）。
     if (!r.onTeam && r.approvable) return `忠臣照區間判斷投票：${which}；${team}說得通，但我不在隊上，不主動開外白，照原本的想法投`;
+    // 夠格當例外、但比最好的例外差一截，而且沒守住的正是比較重的那條路（#623 第 3 點）：這條路上不是「說不上好壞」，是一定／幾乎一定有壞人。
+    if (r.bold !== null && r.bold.side === r.side) {
+      return `忠臣照區間判斷投票：${which}；${team}在這條路上${r.bold.certain ? '一定' : '幾乎一定'}有壞人，另一條路成立時才乾淨；兩條路一起看它比守住兩條路的隊可靠，所以讀法不反對，但還有明顯更好的隊，也不主動同意，照原本的想法投`;
+    }
     return `忠臣照區間判斷投票：${which}；${team}在這條路上說不上明顯好或明顯壞，照原本的想法投`;
   }
   if (r.vote) {

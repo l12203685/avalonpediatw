@@ -274,3 +274,73 @@ describe('R5 (2:2): two worlds as in R2 — task and hiding both decide (wiki-20
     expect(teamOf(percivalFlowLeadTeam(T(), o, START('P3')))).toEqual(sorted(p.team));
   });
 });
+
+describe('#602：第 3 局的說明文字（關鍵局同分、強制局、只剩一個世界、內部標籤）', () => {
+  it('紅方兩勝的第 3 局（關鍵局）：分數不乘被派過的人和湖，同分時不寫「沒有比最乾淨的隊乾淨，但……」', () => {
+    const o = obsQ(['fail', 'fail'], 'P3', ['P2', 'P7']);
+    const p = percivalFlowPick(T(), o)!;
+    expect(p.worlds.keyRound).toBe(true);
+    const mine = p.scoreOf(p.team)!;
+    expect(mine).not.toBeNull();
+    // 同一格（差在浮點誤差）裡照原始值比較高的另一隊當 `bestWhole`：挑的這隊還是照讀法最好的那一格。
+    const rival = IDS.filter((id) => !p.team.includes(id)).slice(0, p.team.length);
+    const tied = { ...p, bestWhole: { ...p.bestWhole, team: rival, whole: mine.whole + 1e-13 } };
+    const txt = percivalFlowPlain(o, tied).plain;
+    expect(txt).toContain('照讀法這隊最乾淨');
+    expect(txt).not.toContain('沒有比最乾淨的隊');
+    expect(txt).not.toContain('被偏藍的隊長派過');
+  });
+
+  it('第 3 局 1:1：挑得出隊、說明照兩個世界寫，不講機率；強制局（3-5）帶拇指時不寫「兩根同色」', () => {
+    for (const q of [['fail', 'success'], ['success', 'fail']] as Q[][]) for (const thumbs of [['P2', 'P7'], ['P1', 'P8'], ['P4', 'P9']] as [string, string][]) {
+      const o = obsQ(q, 'P3', thumbs);
+      const p = percivalFlowPick(T(), o)!;
+      expect(p).not.toBeNull();
+      expect(p.team).toHaveLength(4);
+      expect(p.team).toContain('P3');
+      expect(p.worlds.keyRound).toBe(false);
+      const t = percivalFlowPlain(o, p);
+      expect(t.plain).toContain('兩個世界');
+      expect(t.plain).not.toMatch(PROB_WORDS);
+      expect(t.plain).not.toContain('兩根同色');
+      // 強制局：只看整隊會不會讓任務成功；帶了拇指也只說「強制局不分世界、不偏信」。
+      const f = obsQ(q, 'P3', thumbs, { failCount: 4 });
+      const pf = percivalFlowPick(T(), f)!;
+      expect(pf.worlds.forced).toBe(true);
+      const polar = pf.best.polarA ?? pf.best.polarB;
+      if (!polar) throw new Error('a forced 3-5 at 1:1 should have a team with one thumb');
+      const kind = pf.best.polarA ? 'polarA' as const : 'polarB' as const;
+      const sent = pf.worlds.thumbs[kind === 'polarA' ? 0 : 1];
+      const forced = percivalFlowPlain(f, { ...pf, team: polar.team, kind, committed: null, avoidedFor: null, explainedFor: null, robustFor: null });
+      expect(forced.plain).toContain(`強制局只看開不開藍：這隊帶了拇指${sent.slice(1) === '10' ? '0' : sent.slice(1)}家（強制局不分世界、不偏信）`);
+      expect(forced.plain).not.toContain('兩根同色');
+      expect(forced.rule).not.toContain('機率');
+      expect(forced.rule).not.toContain('兩根同色');
+    }
+  });
+
+  it('關鍵局的內部標籤（rule）也不寫「機率」', () => {
+    for (const over of [{}, { failCount: 4 }] as Partial<PlayerObservation>[]) {
+      const o = obsQ(['fail', 'fail'], 'P3', ['P1', 'P8'], over);
+      const p = percivalFlowPick(T(), o)!;
+      const t = percivalFlowPlain(o, p);
+      expect(t.rule).not.toContain('機率');
+      expect(t.plain).not.toMatch(PROB_WORDS);
+    }
+  });
+
+  it('只剩一個世界、只看開不開藍時：帶的是已經分出來的莫甘娜那根，不寫成「梅林也上」', () => {
+    const o = obsQ(['fail', 'fail'], 'P3', ['P2', 'P7']);
+    const p = percivalFlowPick(T(), o)!;
+    const [A, B] = p.worlds.thumbs;
+    const seat = (id: string): string => `${id.slice(1) === '10' ? '0' : id.slice(1)}家`;
+    // 只剩 B 是梅林的世界（A 已經分出來是莫甘娜）。
+    const single = { ...p, worlds: { ...p.worlds, alive: [false, true] as [boolean, boolean], onlyWin: true }, committed: null, avoidedFor: null, explainedFor: null, robustFor: null };
+    const withA = ['P3', A, ...IDS.filter((id) => id !== 'P3' && id !== A && id !== B)].slice(0, p.team.length);
+    const withB = ['P3', B, ...IDS.filter((id) => id !== 'P3' && id !== A && id !== B)].slice(0, p.team.length);
+    const morgana = percivalFlowPlain(o, { ...single, kind: 'polarA', team: withA }).plain;
+    expect(morgana).toContain(`這隊帶了已經分出來是莫甘娜的${seat(A)}`);
+    expect(morgana).not.toContain(`梅林${seat(A)}也上`);
+    expect(percivalFlowPlain(o, { ...single, kind: 'polarB', team: withB }).plain).toContain(`梅林${seat(B)}也上`);
+  });
+});

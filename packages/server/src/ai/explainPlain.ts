@@ -14,10 +14,13 @@
  * 鐵好／偏好／中立／偏壞／鐵壞（docs/avalon-wiki 入門基礎〈黑白球投票〉、進階思考〈思考原理〉）。
  * 站長 2026-12-10：真人講思路只講事情和邏輯，不講機率。好人的「它怎麼看」和派隊、投票的比較不再貼光譜標籤（標籤只是分數的換句話說），
  * 改寫推動那個判斷的那件事（explainEvidence.ts，拿掉一件事重算）；找不到就寫「先保留」。
+ * 第二批（#596，2026-12-23）：「它知道什麼」列出先前的提議與票（牌譜寫法）；規則句、一般比較那條也不講分數、幾成、比例、機會、估計
+ * （混合策略照實說「有時這樣、有時那樣，這次…」）。整段白話的檢查在 `__tests__/ExplainNoProbability.test.ts`。
  */
 import type { AgentAction, PlayerObservation } from './types';
 import type { AgentTuning } from './AgentTuning';
 import { isForcedVoteRecord } from './belief/BeliefOptions';
+import { spotLineZh } from './explainEvidence';
 import { failCards, missionFailed } from './missionFacts';
 import { r4MatchPointCell, r4MatchPointNow } from './R4MatchPoint';
 import { leaderAhead, tailLeaderOf } from './GoodVoteAlt';
@@ -82,15 +85,6 @@ export function seesAllies(obs: PlayerObservation): boolean {
   return obs.myTeam === 'evil' && !isOberon(obs);
 }
 
-const CN_DIGIT = ['零', '一', '兩', '三', '四', '五', '六', '七', '八', '九', '十'];
-
-/** 0..1 → 「三成」「不到一成」「九成以上」。 */
-export function chengTxt(p: number): string {
-  if (!Number.isFinite(p)) return '不明';
-  if (p < 0.05) return '不到一成';
-  if (p > 0.95) return '九成以上';
-  return `${CN_DIGIT[Math.min(10, Math.max(1, Math.round(p * 10)))]}成`;
-}
 
 /** 0..1 的紅方嫌疑 → wiki 的陣營光譜（鐵好 ⇔ 偏好 ⇔ 中立 ⇔ 偏壞 ⇔ 鐵壞）。 */
 export function leanTxt(p: number): string {
@@ -153,9 +147,12 @@ export function proposalNo(obs: PlayerObservation): number {
   return obs.voteHistory.filter((v) => v.round === obs.currentRound).length + 1;
 }
 
-/** 公開紀錄：比分、任務結果、湖的宣告。 */
+/** 公開紀錄：先前的提議與票（牌譜寫法）、任務結果、湖的宣告。 */
 function boardTxt(obs: PlayerObservation): string[] {
   const out: string[] = [];
+  // #596：先前每一次提議和票照牌譜寫法列出來（隊長、隊伍、內黑 -、外白 +；強制局沒有票）。
+  const votes = obs.voteHistory ?? [];
+  if (votes.length > 0) out.push(`先前的提議與票（- 內黑、+ 外白）：${votes.map((v) => spotLineZh(obs, v)).join('、')}`);
   const quests = obs.questHistory ?? [];
   const failed = quests.filter((q) => missionFailed(q));
   const passed = quests.filter((q) => !missionFailed(q));
@@ -352,15 +349,15 @@ const PURPOSE_PLAIN: Readonly<Record<string, string>> = {
   forceMerlinKill: '逼梅林現形好刺殺',
 };
 
-/** 「讓好人拿下任務（五成）、藏住梅林（五成）」；沒有權重時空字串。 */
+/** 「讓好人拿下任務，其次是藏住梅林」：只講先後，不講幾成（#596）；沒有權重時空字串。 */
 export function plainPurposes(purposes: Readonly<Record<string, number>> | undefined): string {
   if (!purposes) return '';
   return Object.entries(purposes)
     .filter(([, w]) => w > 0.001)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 2)
-    .map(([k, w]) => `${PURPOSE_PLAIN[k] ?? k}（${chengTxt(w)}）`)
-    .join('、');
+    .map(([k]) => PURPOSE_PLAIN[k] ?? k)
+    .join('，其次是');
 }
 
 type RuleFn = (m: RegExpMatchArray, obs: PlayerObservation, action: AgentAction, tuning?: Readonly<AgentTuning>) => string;
@@ -458,17 +455,17 @@ const RULES: ReadonlyArray<[RegExp, string | RuleFn]> = [
   [/^loyal tail white/, '尾家強制局的隊長很可能是紅方，而這隊至少跟他能派的任何隊一樣乾淨，所以贊成這隊，不讓局面拖到尾家'],
   [/^(merlin|percival) tail white/, '尾家強制局的隊長很可能是紅方，而這隊至少跟他能派的隊一樣乾淨；只看公開紀錄的忠臣在這裡也會贊成，所以它贊成（不會因此暴露自己）'],
   [/^R1–R2: the team keeps every player of my own proposal/, '這隊包含它這一局自己派過的所有人（就是它想派的隊），所以贊成'],
-  [/^R1–R2: I lead later this round/, '這一局後面還輪得到它當隊長，照真人常見的比例內黑，把機會留給自己派'],
-  [/^R1–R2: I do not lead again this round/, '這一局不會再輪到它當隊長，照真人常見的比例外白贊成'],
+  [/^R1–R2: I lead later this round/, '這一局後面還輪得到它當隊長；真人在這種位置有時會內黑、把這一局留給自己派，它這次也內黑'],
+  [/^R1–R2: I do not lead again this round/, '這一局不會再輪到它當隊長；真人在這種位置有時會外白讓隊伍通過，它這次也外白贊成'],
   [/^R2: on the team, my reading puts a red on it/, '第 2 局它在隊上，但照它的判斷這隊有紅方，所以內黑'],
   [/^this team cannot fail/, '照它的判斷這隊一定不會失敗，反對只會浪費提議次數，所以贊成'],
   [/^double-blue R3: approve reused R2 team/, '前兩局都成功，這隊是原封不動的第 2 局隊伍，所以贊成'],
   [/^two-red R3 outer white/, '第 3 局紅方已經 2：0 領先，它照這種局面的規則外白贊成這隊'],
   [/^red match point: no later captain sends a cleaner team \(round 84, (on the team|outer white)\)/, (m): string => `紅方已經聽牌（再失敗一次就輸），後面的隊長一直到尾家強制局都派不出更乾淨的隊，這隊已經接近最乾淨，所以${m[1] === 'on the team' ? '在隊上也不內黑' : '外白'}贊成`],
   [/^red match point: I am not sure this team is clean/, '紅方已經聽牌，它在隊上但不確定這隊乾淨，所以內黑（梅林這時也會內黑，混在一起比較不會被認出）'],
-  [/^a seat I suspect most is on this team/, '隊上有它最懷疑的人，它照一定比例投反對（像梅林那樣表態）'],
-  [/^lookahead91: approve EV/, '它往後推演一步：贊成之後的預期結果比反對好，所以贊成'],
-  [/^lookahead91: reject EV/, '它往後推演一步：反對之後的預期結果比贊成好，所以反對'],
+  [/^a seat I suspect most is on this team/, '隊上有它最懷疑的人，它這次投反對表態：好人有時也像梅林那樣反對，刺客就不能只靠這種反對票認出梅林'],
+  [/^lookahead91: approve EV/, '它往後推演一步：這隊通過之後的局面比被否決有利，所以贊成'],
+  [/^lookahead91: reject EV/, '它往後推演一步：這隊被否決之後的局面比通過有利，所以反對'],
   [/^logic gate reject \(mustFail\)/, '照任務失敗的張數、它自己的視野和湖的結果，這隊不管紅方怎麼分布都有足夠的紅方讓任務失敗，所以反對'],
   [/^logic gate reject \(dominated\)/, '隊上有某人，卻沒帶上他湖過、宣告是好人的人，而且隊上另有人可能是紅方：換成被宣告好人的人一定不會更差，所以反對'],
   [/^logic gate reject/, '它自己在隊上，隊上又有它湖到、宣告是壞人的人，這局一張失敗就夠，所以反對'],
@@ -490,8 +487,8 @@ const RULES: ReadonlyArray<[RegExp, string | RuleFn]> = [
   [/^red match point: my white may decide/, '紅方已經拿兩局，隊上它認得的紅方自己就能讓任務失敗，而它這一票可能決定這隊過不過，所以贊成'],
   [/^red match point: on the team with enough known reds/, '紅方已經拿兩局，它在隊上，它認得的紅方自己就能讓任務失敗：這隊通過紅方就贏，所以贊成'],
   [/^red match point: every known red fails/, '紅方已經拿兩局，隊上它認得的紅方夠讓任務失敗：這局失敗紅方就贏，所以每個紅方都出失敗'],
-  [/^red human vote \(strong-red rate: (approve|reject)\)/, '照強者紅方在這種局面的投票比例來投（這一票改變不了結果）'],
-  [/^red: I lead later this round/, '這一局後面還輪得到它當隊長，照真人的比例內黑'],
+  [/^red human vote \(strong-red rate: (approve|reject)\)/, '這一票改變不了結果，它照強者紅方在這種局面常見的投法來投'],
+  [/^red: I lead later this round/, '這一局後面還輪得到它當隊長；真人紅方在這種位置有時會內黑、留給自己派，它這次也內黑'],
   [/^oberon: no outer white at blue match point/, '好人已經拿兩局，奧伯倫不開外白（除非它自己判斷隊上紅方夠多）'],
   [/^oberon bitten/, '這隊是把它從失敗任務的隊伍裡拿掉後組成的（被「鐵咬」），它不用贊成來承認，所以反對'],
   [/^red lake holder: own declared-red seat on the team/, '它持湖時宣告是壞人的人在隊上，為了言行一致，反對'],
@@ -502,10 +499,10 @@ const RULES: ReadonlyArray<[RegExp, string | RuleFn]> = [
   [/^red key team at red match point: outer white/, '紅方已經拿兩局，隊上有它的隊友，它外白幫這隊通過'],
   [/^red normal vote \(crowd white/, '這隊就算它反對也會通過，所以它跟著大家贊成，不讓自己的票顯得突兀'],
   [/^red normal vote \(critical team: camp interest\)/, (_m, _o, a): string => `這隊的成敗直接關係到紅方輸贏，它照紅方的利益投：${a.type === 'team_vote' && a.vote ? '隊上有它的隊友、紅方已兩勝，所以贊成' : '隊上沒有它的隊友、好人已兩勝，所以反對'}`],
-  [/^red normal vote \(clean-team outer white\)/, '隊上沒有它看得到的紅方，它還是照一定比例外白，看起來比較像相信這隊的好人'],
+  [/^red normal vote \(clean-team outer white\)/, '隊上沒有它看得到的紅方；它這次外白，看起來像相信這隊的好人（不是每次都這樣投）'],
   [/^red normal vote \(as a loyal\)/, '它不在隊上，就照「如果自己是忠臣、只看公開紀錄會怎麼投」來投，讓自己的票看起來跟好人一樣'],
   [/^red R1–R2 on the team: the public loyal view reads a red/, '第 1、2 局它在隊上，只看公開紀錄的忠臣會覺得這隊有紅方，它就照那樣內黑，裝成好人'],
-  [/^red clean approve/, '隊上沒有它和它的隊友，它照一定比例贊成，看起來像相信這隊的好人'],
+  [/^red clean approve/, '隊上沒有它和它的隊友；它這次贊成，看起來像相信這隊的好人（不是每次都這樣投）'],
   [/^red division vote/, '它是紅方裡最被好人信任的幾位之一，不替隊友的隊投票，保持乾淨的形象，所以反對'],
   [/^red votes as a loyal would/, '照忠臣在這種局面常見的投法來投，維持好人的人設'],
   [/^red: this vote moves the public belief/, '原本那一票會讓大家更懷疑它是紅方，所以改投另一邊'],
@@ -513,17 +510,17 @@ const RULES: ReadonlyArray<[RegExp, string | RuleFn]> = [
   [/^\w+ within the loyal set/, '真正的忠臣很少這樣投，它改投另一邊，讓自己的票落在忠臣常見的範圍裡'],
   [/^top-20% human vote/, '照強者真人在這種局面的投票習慣來投'],
   [/^avoid the bottom-20% pattern/, '避開真人裡表現最差的那種投法'],
-  [/^human red vote/, '照真人紅方在這種局面的投票比例來投'],
-  [/^human (\w+) vote/, (m): string => `照真人${ROLE_ZH[m[1]] ?? m[1]}在這種局面的投票比例來投`],
+  [/^human red vote/, '照真人紅方在這種局面常見的投法來投'],
+  [/^human (\w+) vote/, (m): string => `照真人${ROLE_ZH[m[1]] ?? m[1]}在這種局面常見的投法來投`],
   // ── 任務牌 ──
   [/^red fails on a two-fail mission at red match point/, '紅方已經拿兩局，這局要兩張失敗；就算看得到的紅方不夠，它還是出失敗'],
   [/^lone red hides to ride the R1 team/, '它是隊上唯一的紅方，出成功藏身分，之後比較容易被帶進「第 1 局的隊加一人」的組合'],
-  [/^recognised reds all hide/, '隊上有兩位以上互相認得的紅方，照真人常見的比例大家都出成功藏身分'],
+  [/^recognised reds all hide/, '隊上有兩位以上互相認得的紅方；真人紅方在這種局面有時會全部出成功藏身分，這次大家都藏'],
   [/^red hides on a two-fail mission/, '這局要兩張失敗，它是隊上唯一看得到的紅方，一張失敗也沒用，所以出成功藏身分'],
   [/^oberon fails on R1/, '奧伯倫在第 1 局的任務一律出失敗'],
-  [/^red R2 card after an R1 success at the real-game rate/, (_m, _o, a): string => `第 1 局成功後的第 2 局，它是隊上唯一的紅方，照真實牌局的比例決定出什麼（這次${cardWord(a)}）`],
-  [/^red R1–R2 card at the strong human rate/, (_m, obs, a): string => `第 1、2 局它是隊上唯一的紅方，照強者真人${ROLE_ZH[obs.myRole as string] ?? ''}的出牌比例決定（這次${cardWord(a)}）`],
-  [/^red hide early/, '第 1、2 局隊上沒有其他認得的紅方，它照一定比例出成功藏身分'],
+  [/^red R2 card after an R1 success at the real-game rate/, (_m, _o, a): string => `第 1 局成功後的第 2 局，它是隊上唯一的紅方；真實牌局裡這個位置有人出失敗、有人藏，這次它${cardWord(a)}`],
+  [/^red R1–R2 card at the strong human rate/, (_m, obs, a): string => `第 1、2 局它是隊上唯一的紅方；強者真人${ROLE_ZH[obs.myRole as string] ?? ''}在這個位置有時出失敗、有時藏，這次它${cardWord(a)}`],
+  [/^red hide early/, '第 1、2 局隊上沒有其他認得的紅方；它這次出成功藏身分（不是每次都藏）'],
   [/^mordred hides on R1/, '莫德雷德第 1 局是隊上唯一看得到的紅方，出成功藏身分（梅林看不到他，之後比較容易被帶進隊伍）'],
   [/^lone red hides on R1/, '第 1 局它是隊上唯一看得到的紅方，出成功藏身分'],
   [/^assassin hides again on a re-proposed team/, '它上次在這支隊藏身分出了成功，同一支隊被重派，它繼續藏'],
@@ -532,14 +529,14 @@ const RULES: ReadonlyArray<[RegExp, string | RuleFn]> = [
   [/^red rank order/, (_m, _o, a): string => `紅方位階法：隊上認得的紅方分配誰出失敗——第 1～3 局刺客先出、莫甘娜其次、莫德雷德藏；第 4 局要兩張時一起出；第 5 局都出（這次它${cardWord(a)}）`],
   [/^human quest-card rule/, '照真人的出牌習慣：第 1 局莫甘娜是隊上唯一的紅方時出失敗'],
   [/^oberon: a sure recognised red on the mission fails it/, '奧伯倫確定隊上有互相認得的紅方會出失敗，所以自己出成功藏起來'],
-  [/^red: hide on this mission/, '紅方還沒聽牌，它是這局隊上唯一的紅方，照一定比例出成功藏身分'],
+  [/^red: hide on this mission/, '紅方還沒聽牌，它是這局隊上唯一的紅方；它這次出成功藏身分（不是每次都藏）'],
   [/^red: a fail here leaves me publicly red/, '這局出失敗，公開紀錄就會把它認成紅方，所以出成功藏身分'],
   [/^top-20% human card/, (_m, _o, a): string => `照強者真人在這種局面的出牌習慣（這次${cardWord(a)}）`],
   [/^avoid the bottom-20% card pattern/, '避開真人裡表現最差的那種出牌'],
-  [/^human red card/, (_m, _o, a): string => `照真人紅方在這種局面的出牌比例（這次${cardWord(a)}）`],
+  [/^human red card/, (_m, _o, a): string => `照真人紅方在這種局面常見的出牌（這次${cardWord(a)}）`],
   // ── 派隊 ──
   [/^red loyal lead \(doomed R1–R2 proposal\)/, '第 1、2 局這個提議注定會被否決，它就派一支只看公開紀錄的忠臣會派的隊，不把隊友疊在一起露餡'],
-  [/^red lead off/, '照強者紅方隊長的比例，派一支忠臣會派、但不含自己的隊（外灑）'],
+  [/^red lead off/, '強者紅方隊長有時會外灑；它這次派一支忠臣會派、但不含自己的隊'],
   [/^baseline fallback/, '推演引擎這次沒給出答案，改用基本策略'],
 ];
 
@@ -559,7 +556,7 @@ const TEAM_STEPS: ReadonlyArray<[RegExp, string | StepFn]> = [
   [/^a team without me/, '改派一支不含自己的隊（外灑），真人偶爾也會這樣'],
   [/^red-blue-red: not the R2 team whole(?: \(wiki gap 2; out ([^)]*)\))?/, rbrStepTxt],
   [/^with a teammate: not next round's tail leader/, '帶隊友時，不帶下一局的尾家'],
-  [/^blue clean-lead team/, '換成照它的估計最乾淨的隊'],
+  [/^blue clean-lead team/, '換成照它的讀法最乾淨的隊'],
   [/^red clean-look team/, '換成好人眼中看起來最乾淨的隊，比較不會被懷疑'],
   [/^own view: first proposal of the game/, '全場第一次派隊還沒有紀錄可讀，照它自己的開局偏好挑'],
   [/^percival: no thumb he cannot tell apart/, '分不出是梅林還是莫甘娜的拇指不放進隊'],
@@ -574,6 +571,8 @@ const TEAM_STEPS: ReadonlyArray<[RegExp, string | StepFn]> = [
   [/^re-propose the successful team/, '原封不動重派上一個成功的任務隊（或加上自己）'],
   [/^red re-proposes the successful team/, '紅方隊長也重派上一個成功的任務隊，看起來像好人'],
   [/^merlin: loyal-view foundation/, '先列出坐在這個位置、只看公開紀錄的忠臣說得通的隊，再從裡面挑'],
+  // 用能力避開的那一手（`MERLIN_LV_ABILITY_TRACE`）不是「忠臣也派得出來的隊」，要排在下面那條前面（#613）。
+  [/^merlin: his own information avoids/, '只看公開紀錄的忠臣派得出來的隊這次都不照派，改派公開紀錄最乾淨、又不鐵咬任何人的隊'],
   [/^merlin: a team the loyal of his seat could justify/, '派一支坐在這個位置、只看公開紀錄的忠臣也派得出來的隊，挑公開紀錄最乾淨的那一支'],
   [/^merlin loyal-style team/, '派一支只看公開紀錄的忠臣也會派的隊，不讓刺客從派隊認出梅林'],
   [/^merlin/, '照只看公開紀錄的忠臣的樣子調整人選，不讓刺客從派隊認出梅林'],
@@ -583,7 +582,7 @@ const TEAM_STEPS: ReadonlyArray<[RegExp, string | StepFn]> = [
   [/^a team that completes the table's search/, '挑一支能補上這一局還沒試過的組合的隊'],
   [/^a team that shows the table where I think the good players are/, '挑一支能讓大家看出它認為誰是好人的隊'],
   [/^a red leader spreads from the round's earlier teams/, '紅方隊長從這一局前面的隊伍裡換人，不跟著疊同樣的人'],
-  [/^a 1-2 choice drawn at the human rate/, '照真人在這個位置的習慣比例，抽籤決定換一兩個人'],
+  [/^a 1-2 choice drawn at the human rate/, '照真人在這個位置的習慣，抽籤決定換一兩個人'],
   [/^keeps one of the earlier R1 teams/, '保留第 1 局前面某個提議的隊（尊重前人）'],
   [/^a red breaks away from the clean core with a partner/, '紅方帶著一位夥伴離開大家公認的乾淨核心'],
   [/^consensus layer/, '照全桌公開紀錄的共識再修正人選'],
@@ -656,8 +655,8 @@ export function plainTeamSteps(summary: string, obs?: PlayerObservation): { step
 }
 
 /**
- * 前向推理一般路徑（沒有特定規則、照評分取最高）的白話：派隊是「替每一種可能的隊打分數」，投票／任務牌是「比較兩個選項」，
- * 加上這一局的目標配重和評分之後的調整步驟。
+ * 前向推理一般路徑（沒有特定規則、照評分取最高）的白話：派隊是「把每一種可能的隊比過」，投票／任務牌是「比較兩個選項」，
+ * 加上這一局的目標（只講先後）和之後的調整步驟。不講分數、幾成（#596）：誰可疑、為什麼，在「它怎麼看」和後面的比較裡。
  */
 export function plainScored(
   obs: PlayerObservation,
@@ -665,7 +664,7 @@ export function plainScored(
   trace: { candidatesEvaluated: number; purposes?: Readonly<Record<string, number>>; summary?: string },
 ): string {
   const purposes = plainPurposes(trace.purposes);
-  const aim = purposes ? `這一局它最看重的是${purposes}` : '';
+  const aim = purposes ? `這一局它最看重${purposes}` : '';
   if (action.type === 'team_select') {
     const { steps, unknown, logic } = plainTeamSteps(trace.summary ?? '', obs);
     if (logic) {
@@ -674,18 +673,18 @@ export function plainScored(
       if (unknown > 0) parts.push(`另外還有 ${unknown} 條調整規則改過人選（規則原文在細節裡）`);
       return parts.join('。');
     }
-    const parts = [`它替 ${trace.candidatesEvaluated} 種可能的隊伍逐一打分數（隊上的人越可疑、越不符合目標，分數越低），挑分數最高的一隊${aim ? `；${aim}` : ''}`];
+    const parts = [`這一手沒有特定的規則：它把 ${trace.candidatesEvaluated} 種可能的隊伍逐一比過，挑隊上的人最不可疑、最符合這一局目標的一隊${aim ? `；${aim}` : ''}`];
     if (steps.length > 0) parts.push(`接著${steps.join('；再')}`);
     if (unknown > 0) parts.push(`另外還有 ${unknown} 條調整規則改過人選（規則原文在細節裡）`);
     return parts.join('。');
   }
   if (action.type === 'team_vote') {
-    return `它比較贊成和反對兩個選項，${aim ? `${aim}，` : ''}照這些目標評分，${voteWord(action)}的分數比較高`;
+    return `這一票沒有特定的規則：它比較贊成和反對，${aim ? `${aim}；照這些目標，` : ''}${voteWord(action)}比較有利`;
   }
   if (action.type === 'quest_vote') {
-    return `它比較出成功和出失敗兩個選項，${aim ? `${aim}，` : ''}照這些目標評分，${action.vote === 'fail' ? '出失敗' : '出成功'}的分數比較高`;
+    return `這張牌沒有特定的規則：它比較出成功和出失敗，${aim ? `${aim}；照這些目標，` : ''}${action.vote === 'fail' ? '出失敗' : '出成功'}比較有利`;
   }
-  return aim ? `照評分取最高的選項；${aim}` : '照評分取最高的選項';
+  return aim ? `這一步沒有特定的規則，挑最符合目標的選項；${aim}` : '這一步沒有特定的規則，挑最符合目標的選項';
 }
 
 // ── 選擇 ─────────────────────────────────────────────────────────
