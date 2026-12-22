@@ -9,7 +9,11 @@
  *   出門到家  群組裡短短一句「下班了」「到家了」「出門了」自動記下；「/在哪」或「狀態」看兩人最後一次說的。
  *   吃過      「吃過 店名」記下；30 天內 /吃什麼 不會抽到它。
  *
- * 資料放同步試算表：「清單」「狀態」「吃過紀錄」分頁。紀錄只印步驟和錯誤代碼，不印內容。
+ * 資料放同步試算表：「清單」「狀態」「吃過紀錄」「在家狀態」分頁。紀錄只印步驟和錯誤代碼，不印內容。
+ *
+ * 在家狀態（2026-12-22）：每人固定一列（人、狀態、更新時間），狀態變了才改。
+ *   到家 → 在家；出門、上班、下班、在路上這類 → 外出；分不出人或狀態 → 不明。
+ *   這一頁只在私人試算表裡；狀態頁和紀錄都不帶它的內容。
  */
 import { a1Range, type CellValue } from '../digest/sheets';
 import { formatTaipeiTime } from '../../practice/PracticeReportWriter';
@@ -19,6 +23,11 @@ export const LIST_TAB = '清單';
 export const LIST_HEADER = ['編號', '清單', '內容', '狀態', '誰加的', '加入時間(+08)', '完成時間(+08)', '來源'];
 export const STATUS_TAB = '狀態';
 export const STATUS_HEADER = ['時間(+08)', '誰', '狀態', '來源'];
+export const HOME_TAB = '在家狀態';
+export const HOME_HEADER = ['人', '狀態', '更新時間(+08)'];
+export const HOME_IN = '在家';
+export const HOME_OUT = '外出';
+export const UNKNOWN = '不明';
 export const EATEN_TAB = '吃過紀錄';
 export const EATEN_HEADER = ['日期', '店名', '誰', '來源'];
 export const SHOP = '購物';
@@ -91,8 +100,22 @@ export function parseExtrasCommand(raw: string): ExtrasCommand | null {
 export function detectStatus(raw: string): string | null {
   const t = raw.trim();
   if ([...t].length > 12) return null;
-  const m = t.match(/^(?:我)?(?:已經|剛)?(到家|出門|下班|到公司|到球場|到教室|在路上|快到|上車|下車|起床|出發)(?:了|囉|啦|嘍|喔)?[!！~～。.]*$/);
+  const m = t.match(/^(?:我)?(?:已經|剛)?(到家|出門|上班|下班|到公司|到球場|到教室|在路上|快到|上車|下車|起床|出發)(?:了|囉|啦|嘍|喔)?[!！~～。.]*$/);
   return m ? m[1] : null;
+}
+
+/** 偵測到的狀態 → 在家／外出／不明。只有「到家」算在家；還在路上的都算外出。 */
+export function homeState(status: string): string {
+  if (status === '到家') return HOME_IN;
+  if (/^(?:出門|上班|下班|到公司|到球場|到教室|在路上|快到|上車|下車|出發)$/.test(status)) return HOME_OUT;
+  return UNKNOWN;
+}
+
+/** 狒 → Edward、可 → 可可；認不出來 → 不明。 */
+export function homePerson(who: string | null): string {
+  if (who === '狒') return 'Edward';
+  if (who === '可') return '可可';
+  return UNKNOWN;
 }
 
 interface ListRow {
@@ -150,6 +173,7 @@ export class PearlExtras {
         [LIST_TAB, LIST_HEADER],
         [STATUS_TAB, STATUS_HEADER],
         [EATEN_TAB, EATEN_HEADER],
+        [HOME_TAB, HOME_HEADER],
       ] as Array<[string, string[]]>) {
         if (have.includes(title)) continue;
         await this.opts.sheets.addTab(title, { frozenRows: 1, columns: header.length });
@@ -314,6 +338,21 @@ export class PearlExtras {
     this.lastStatus.set(who, { at: msg.at, status });
     await this.opts.sheets.appendValues(a1Range(STATUS_TAB, 'A1:D1'), [[formatTaipeiTime(msg.at), who, status, msg.platform]]);
     this.stats.statuses++;
+    await this.updateHome(homePerson(msg.who), homeState(status), msg.at);
+  }
+
+  /** 在家狀態：每人一列，狀態變了才改那一列；沒有這個人就加一列。 */
+  async updateHome(person: string, state: string, at: number): Promise<void> {
+    await this.ensureTabs();
+    const rows = await this.opts.sheets.readValues(a1Range(HOME_TAB, 'A2:C'));
+    const i = rows.findIndex((r) => s(r[0]) === person);
+    const line: CellValue[] = [person, state, formatTaipeiTime(at)];
+    if (i < 0) {
+      await this.opts.sheets.appendValues(a1Range(HOME_TAB, 'A1:C1'), [line]);
+      return;
+    }
+    if (s(rows[i][1]) === state) return;
+    await this.opts.sheets.updateValues(a1Range(HOME_TAB, `A${i + 2}:C${i + 2}`), [line]);
   }
 
   private async where(): Promise<string> {
@@ -364,7 +403,7 @@ export class PearlExtras {
     const cmd = parseExtrasCommand(msg.text);
     try {
       if (!cmd) {
-        const st = msg.direct ? null : detectStatus(msg.text);
+        const st = detectStatus(msg.text);
         if (st) await this.recordStatus(st, msg);
         return null;
       }
