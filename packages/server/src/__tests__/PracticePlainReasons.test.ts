@@ -16,7 +16,7 @@ import {
   explainTeamVote,
   type DecisionExplanation,
 } from '../ai/explain';
-import { plainRuleText, plainSeat, plainSeats, plainTeamSteps, leanTxt, plainFallback, plainKnow, plainPurposes, plainReadRed, plainScored } from '../ai/explainPlain';
+import { plainRuleText, plainSeat, plainSeats, plainTeamSteps, leanTxt, plainFallback, plainKnow, plainPurposes, plainReadRed, plainScored, plainTeamCompare } from '../ai/explainPlain';
 import { analyzeGoodLake } from '../ai/GoodLakeInfo';
 import { goodLakeAvoidSet } from '../ai/LakePolicy';
 import { lakeTwoFailFilter } from '../ai/LakeTwoFail';
@@ -125,7 +125,7 @@ describe('白話理由：每種決策都有', () => {
     expect(ex.plain!.read).toMatch(/它最懷疑 [0-9、]+家：/);
     // 最懷疑誰是讀法決定的：忠臣視角（`loyalFlowView`，預設開，docs/ai/LOYAL_VIEW.md）把 8 在 1-1 外白、那一隊後來任務失敗讀成紅（pushedFail），
     // 8 變成最懷疑的人；推動判斷的那件事照實說出來。關掉忠臣視角時照舊是任務 256 的隊員（2家）。
-    expect(ex.plain!.read).toMatch(/它最懷疑 8家：8家 在 1-1 對 2家派的 256 投贊成（外白，這隊後來第 1 局任務失敗）/);
+    expect(ex.plain!.read).toMatch(/它最懷疑 8家：在 1-1 對 2家派的 256 投贊成（外白，這隊後來第 1 局任務失敗）/);
     const off = explainTeamVote(obs({}), false, new HeuristicAgent('s1', undefined, undefined, { ...DEFAULT_AGENT_TUNING, loyalFlowView: 0 }));
     expect(off.plain!.read).toContain('2家 在第 1 局任務 256 的隊上（失敗，1 張失敗）');
     for (const r of [ex.plain!.read, off.plain!.read]) expect(r).not.toMatch(/鐵好|偏好|中立|偏壞|鐵壞/);
@@ -157,6 +157,34 @@ describe('白話理由：不洩漏', () => {
     const without = plainOf(decisions());
     const leaked = plainOf(decisions({ allEvilIds: ['s2', 's5', 's6', 's8'] }));
     expect(leaked).toEqual(without);
+  });
+
+  it('刺殺說得出為什麼他像梅林：他派過的隊、投過的票，不是只有「最像梅林」（#596）', () => {
+    const vote = (round: number, attempt: number, leader: string, team: string[], yes: string[]) => ({
+      round, attempt, leader, team, approved: yes.length > 5, votes: Object.fromEntries(IDS.map((id) => [id, yes.includes(id)])),
+    });
+    const o = obs({
+      myPlayerId: 's2', myRole: 'assassin', myTeam: 'evil', knownEvils: ['s5', 's6'], allEvilIds: ['s2', 's5', 's6', 's8'],
+      allEvilRoles: { s2: 'assassin', s5: 'morgana', s6: 'mordred', s8: 'oberon' }, gamePhase: 'assassination', currentRound: 5,
+      questResults: ['fail', 'success', 'success', 'success'],
+      voteHistory: [
+        vote(1, 1, 's2', ['s2', 's5', 's6'], ['s2', 's5', 's6', 's8', 's1', 's3']),
+        vote(2, 1, 's4', ['s1', 's3', 's4', 's7'], ['s1', 's3', 's4', 's7', 's9', 's10']),
+        vote(3, 1, 's5', ['s1', 's3', 's5', 's8'], ['s1', 's3', 's5', 's8', 's2']),
+        vote(3, 2, 's7', ['s1', 's3', 's4', 's7'], ['s1', 's3', 's4', 's7', 's9', 's10']),
+        vote(4, 1, 's9', ['s1', 's3', 's4', 's7', 's9'], ['s1', 's3', 's4', 's7', 's9', 's10']),
+      ],
+      questHistory: [
+        { round: 1, team: ['s2', 's5', 's6'], result: 'fail', failCount: 1 },
+        { round: 2, team: ['s1', 's3', 's4', 's7'], result: 'success', failCount: 0 },
+        { round: 3, team: ['s1', 's3', 's4', 's7'], result: 'success', failCount: 0 },
+        { round: 4, team: ['s1', 's3', 's4', 's7', 's9'], result: 'success', failCount: 0 },
+      ],
+    } as Partial<PlayerObservation>);
+    const kill = explainAssassination(o, 's4', agentFor('s2'));
+    expectPlain(kill);
+    expect(kill.plain!.choice).toContain('4家 當隊長派的 1 隊都沒有梅林看得到的紅');
+    expect(kill.plain!.choice).toContain('第 3 局 4家 在隊外反對了有兩個紅的隊');
   });
 
   it('梅林的白話不提莫德雷德是誰；刺客不把奧伯倫說成認得的隊友', () => {
@@ -221,6 +249,33 @@ describe('白話的小工具', () => {
     expect(t).toContain('它最懷疑 4、7、0家：');
     expect(t.indexOf('4家 理由s4')).toBeLessThan(t.indexOf('7家 理由s7'));
     expect(t.indexOf('7家 理由s7')).toBeLessThan(t.indexOf('0家 理由s10'));
+  });
+
+  it('說不出是哪一件事時照實說一次，不寫「它最懷疑 9家：9家 先保留」；理由相同的合成一句（#596）', () => {
+    const o = obs({});
+    const ranked = [{ id: 's9', score: 0.6 }, { id: 's4', score: 0.6 }, { id: 's7', score: 0.1 }];
+    // 都說不出。
+    const none = plainReadRed(o, ranked.slice(1), '', () => null);
+    expect(none).toBe('它最懷疑 4家，不過沒有哪一件紀錄特別指向他，先保留。相對最放心 7家，不過沒有哪一件紀錄特別替他擔保。');
+    // 有人說得出、有人說不出。
+    const half = plainReadRed(o, ranked, '', (id, up) => (up && id === 's4' ? '在第 1 局任務 256 的隊上（失敗，1 張失敗）' : null));
+    expect(half).toContain('它最懷疑 4、9家：4家 在第 1 局任務 256 的隊上（失敗，1 張失敗）；沒有哪一件紀錄特別指向 9家。');
+    // 每一家都是同一個理由：不逐家重複。
+    expect(plainReadRed(o, ranked, '', (_id, up) => (up ? '是它親眼看到的紅方' : null))).toContain('它最懷疑 4、9家：都是它親眼看到的紅方。');
+    expect(plainReadRed(o, ranked.slice(1), '', (_id, up) => (up ? '的嫌疑主要來自「第 1 局任務 256 失敗（1 張失敗）」' : null)))
+      .toContain('它最懷疑 4家：嫌疑主要來自「第 1 局任務 256 失敗（1 張失敗）」。');
+  });
+
+  it('派隊的比較：「它怎麼看」說過的理由不再說一次；只有一家時不寫「都」', () => {
+    const o = obs({});
+    const ranked = [{ id: 's9', score: 0.8 }, { id: 's4', score: 0.5 }, { id: 's7', score: 0.1 }, { id: 's3', score: 0.05 }];
+    const why = (id: string, up: boolean): string | null => (up ? `理由${id}` : null);
+    const t = plainTeamCompare(o, ['s1', 's4', 's7'], ranked, why);
+    expect(t).toBe('隊上它最沒把握的是 4家：理由s4。它最懷疑的 9家 沒有派');
+    expect(plainReadRed(o, ranked, '', why)).toContain('它最懷疑 9家：理由s9');
+    // 兩家一樣可疑，一家在隊上：隊上那家的理由前面說過了。
+    const tied = [{ id: 's9', score: 0.8 }, { id: 's4', score: 0.8 }, { id: 's7', score: 0.1 }];
+    expect(plainTeamCompare(o, ['s1', 's4', 's7'], tied, why)).toBe('隊上它最沒把握的是 4家');
   });
 
   it('派西的拇指：還沒分出來才照兩個世界說；自己湖過一根、或讀法已經確定一根，就照一般座位排（Gemini 審查 #601）', () => {

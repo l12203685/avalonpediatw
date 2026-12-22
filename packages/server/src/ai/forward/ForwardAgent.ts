@@ -116,7 +116,7 @@ import { merlinKeyApprove41Now } from '../BlueRound41';
 import { merlinKnownReds, merlinLoyalStyleTeam, merlinPublicPipelineOn, merlinNormalVoteNow, merlinVoteCoverApprove, merlinVoteFatal, percivalLoyalStyleTeam } from '../MerlinLoyalStyle';
 import { merlinCover77Now, merlinCover77TeamOk, round77Stats } from '../Round77';
 import { loyalFree80Applies, loyalFree80Team } from '../Round80';
-import { MERLIN_LV_ABILITY_TRACE, MERLIN_LV_TRACE, merlinLoyalViewApplies, merlinLoyalViewPick, type MerlinLoyalViewPick } from '../MerlinLoyalView';
+import { merlinLvTraceOf, merlinLoyalViewApplies, merlinLoyalViewPick, type MerlinLoyalViewPick } from '../MerlinLoyalView';
 import { MERLIN_BASE_NO_THUMB, MERLIN_BASE_TRACE, merlinLoyalBaseApplies, merlinLoyalBasePick, merlinSeatLoyalObs, type MerlinBasePick } from '../MerlinLoyalBase';
 import { tierCover82Applies, tierCover82Team } from '../Round82';
 import { gatedThumb83Applies, gatedThumb83Team } from '../Round83';
@@ -1903,7 +1903,7 @@ export class ForwardAgent implements AvalonAgent {
           if ([...lv.team].sort().join(',') !== [...chosen.teamIds].sort().join(',')) {
             const tLv = ev88On ? ev88(lv.team) : gate83(lv.team);
             if (tLv !== lv.team) return { ...d, action: { type: 'team_select', teamIds: [...tLv] }, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → ${ev88On ? ev88Trace : 'merlin: a gated thumb (the good five still findable, he stays trusted; round 83)'}` } };
-            return { ...d, action: { type: 'team_select', teamIds: [...lv.team] }, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → ${lv.mode === 'ability' ? MERLIN_LV_ABILITY_TRACE : MERLIN_LV_TRACE}` } };
+            return { ...d, action: { type: 'team_select', teamIds: [...lv.team] }, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → ${merlinLvTraceOf(lv.mode)}` } };
           }
         }
       }

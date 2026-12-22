@@ -125,7 +125,8 @@ export function redAssassinView(agent: AvalonAgent | undefined, obs: PlayerObser
     if (a && a.type === 'assassinate' && candidates.includes(a.targetId)) pick = a.targetId;
   } catch { /* 算不出來就用分數第一 */ }
   const second = readout ? order.find((id) => id !== pick) ?? null : null;
-  return { pick, second, reasons: redTalkReasons(obs, pick, candidates, readout, heuristic?.tuning.assassinWorldLine75 ?? 0, seatOf) };
+  const facts = merlinPickFacts(obs, pick, candidates, readout, heuristic?.tuning.assassinWorldLine75 ?? 0, seatOf);
+  return { pick, second, reasons: facts.length > 0 ? facts : [`看派隊和投票的整體紀錄，${seatLabel(seatOf(pick))} 最像梅林`] };
 }
 
 function seatsText(ids: readonly string[], seatOf: (id: string) => number): string {
@@ -133,14 +134,18 @@ function seatsText(ids: readonly string[], seatOf: (id: string) => number): stri
   return `${seats.map((s) => (s === 10 ? '0' : String(s))).join('、')}家`;
 }
 
-/** 理由：照刺客實際用到的幾項（分層、投票、隊長、湖、世界線），各自翻成看得到的事實，取份量最重的最多 3 個。 */
-function redTalkReasons(
+/**
+ * 這個人選為什麼像梅林：照刺客實際用到的幾項（分層、投票、隊長、湖、世界線），各自翻成看得到的事實，取份量最重的最多 3 個；沒有就空的。
+ * 聊天（上面）和刺殺的白話理由（explain.ts，#596）共用；白話理由在「它怎麼看」已經說過分層，用 `tier = false` 不重複。
+ */
+export function merlinPickFacts(
   obs: PlayerObservation,
   pick: string,
   candidates: readonly string[],
   readout: ReturnType<HeuristicAgent['assassinationReadout']>,
   worldLine: number,
   seatOf: (id: string) => number,
+  tier = true,
 ): string[] {
   const sight = merlinSightFromAssassin(obs);
   const seen = (team: readonly string[]): number => team.filter((id) => sight.certain.has(id) || sight.ambiguous.includes(id)).length;
@@ -148,7 +153,7 @@ function redTalkReasons(
   const terms = readout?.terms.get(pick);
   const out: { w: number; text: string }[] = [];
   // 分層：當隊長時派過梅林看得到的紅的人排在後面
-  if (readout && readout.front.includes(pick) && readout.front.length < candidates.length) {
+  if (tier && readout && readout.front.includes(pick) && readout.front.length < candidates.length) {
     const dropped = candidates.filter((id) => !readout.front.includes(id));
     out.push({ w: 100, text: `${seatsText(dropped, seatOf)} 當隊長時派過梅林看得到的紅，排在後面` });
   }
@@ -173,9 +178,7 @@ function redTalkReasons(
   }
   if (worldLine > 0) out.push({ w: 20, text: `照誰像派西維爾、誰像梅林一起推，${P} 最可能是梅林` });
   out.sort((a, b) => b.w - a.w);
-  const reasons = out.slice(0, 3).map((r) => r.text);
-  if (reasons.length === 0) reasons.push(`看派隊和投票的整體紀錄，${P} 最像梅林`);
-  return reasons;
+  return out.slice(0, 3).map((r) => r.text);
 }
 
 /** 紅方機器人在聊天說的那一句：「我覺得梅林是 3家（第二人選 7家）：理由；理由。」 */

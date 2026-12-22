@@ -291,7 +291,7 @@ describe('#602：第 3 局的說明文字（關鍵局同分、強制局、只剩
     expect(txt).not.toContain('被偏藍的隊長派過');
   });
 
-  it('第 3 局 1:1：挑得出隊、說明照兩個世界寫，不講機率；強制局（3-5）帶拇指時不寫「兩根同色」', () => {
+  it('第 3 局 1:1：挑得出隊、說明照兩個世界寫，不講機率', () => {
     for (const q of [['fail', 'success'], ['success', 'fail']] as Q[][]) for (const thumbs of [['P2', 'P7'], ['P1', 'P8'], ['P4', 'P9']] as [string, string][]) {
       const o = obsQ(q, 'P3', thumbs);
       const p = percivalFlowPick(T(), o)!;
@@ -303,19 +303,22 @@ describe('#602：第 3 局的說明文字（關鍵局同分、強制局、只剩
       expect(t.plain).toContain('兩個世界');
       expect(t.plain).not.toMatch(PROB_WORDS);
       expect(t.plain).not.toContain('兩根同色');
-      // 強制局：只看整隊會不會讓任務成功；帶了拇指也只說「強制局不分世界、不偏信」。
-      const f = obsQ(q, 'P3', thumbs, { failCount: 4 });
-      const pf = percivalFlowPick(T(), f)!;
-      expect(pf.worlds.forced).toBe(true);
-      const polar = pf.best.polarA ?? pf.best.polarB;
-      if (!polar) throw new Error('a forced 3-5 at 1:1 should have a team with one thumb');
-      const kind = pf.best.polarA ? 'polarA' as const : 'polarB' as const;
-      const sent = pf.worlds.thumbs[kind === 'polarA' ? 0 : 1];
-      const forced = percivalFlowPlain(f, { ...pf, team: polar.team, kind, committed: null, avoidedFor: null, explainedFor: null, robustFor: null });
-      expect(forced.plain).toContain(`強制局只看開不開藍：這隊帶了拇指${sent.slice(1) === '10' ? '0' : sent.slice(1)}家（強制局不分世界、不偏信）`);
-      expect(forced.plain).not.toContain('兩根同色');
-      expect(forced.rule).not.toContain('機率');
-      expect(forced.rule).not.toContain('兩根同色');
+    }
+  });
+
+  it('第 3 局 1:1 的強制局（3-5）帶拇指時：只說「強制局不分世界、不偏信」，不寫「兩根同色」、不寫「偏壞的是沒有人」', () => {
+    for (const [thumbs, sent] of [[['P1', 'P8'], '8家'], [['P4', 'P9'], '9家']] as [[string, string], string][]) {
+      const o = obsQ(['fail', 'success'], 'P3', thumbs, { failCount: 4 });
+      const p = percivalFlowPick(T(), o)!;
+      expect(p.worlds.forced).toBe(true);
+      expect(p.kind).toBe('polarB');
+      const t = percivalFlowPlain(o, p);
+      expect(t.plain).toContain(`強制局只看開不開藍：這隊帶了拇指${sent}（強制局不分世界、不偏信）`);
+      expect(t.plain).not.toContain('沒有人');
+      for (const txt of [t.plain, t.rule]) {
+        expect(txt).not.toContain('兩根同色');
+        expect(txt).not.toMatch(PROB_WORDS);
+      }
     }
   });
 

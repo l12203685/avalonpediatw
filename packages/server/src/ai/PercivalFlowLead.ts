@@ -1363,9 +1363,11 @@ export function percivalFlowPlain(obs: PlayerObservation, pIn: PercivalFlowPick)
   const worldsTxt = single
     ? `兩根拇指已經分出來：${seatText(obs, knownT)}是梅林（另一個世界被排除了），只剩一個世界`
     : `兩個世界：${seatText(obs, A)}梅林${seatText(obs, B)}莫甘娜，或反過來`;
-  const common = single
-    ? `這個世界裡偏好的是${seatsText(obs, w.commonGood)}，偏壞的是${seatsText(obs, w.commonBad)}`
-    : `兩個世界都認為偏好的是${seatsText(obs, w.commonGood)}，都認為偏壞的是${seatsText(obs, w.commonBad)}`;
+  // 沒有人的那一邊不寫（「都認為偏壞的是沒有人」不是資訊）。
+  const sides = [w.commonGood.length > 0 ? `偏好的是${seatsText(obs, w.commonGood)}` : '', w.commonBad.length > 0 ? `偏壞的是${seatsText(obs, w.commonBad)}` : ''].filter((x) => x.length > 0);
+  const common = sides.length === 0
+    ? single ? '' : '兩個世界沒有都偏好、也沒有都偏壞的人'
+    : single ? `這個世界裡${sides.join('，')}` : `兩個世界都認為${sides.join('，都認為')}`;
   const joined = single ? '' : w.even ? '合起來兩個世界一樣可信，不偏信哪一邊' : `合起來偏信${seatText(obs, leanT)}是梅林的世界`;
   // 強制局的分數不偏信（整個後驗的乾淨機率），不寫偏信哪個世界（Codex 第 2 輪；後面「強制局只看開不開藍」已經說了）。
   // 「合起來」＝Edward 定義的忠臣視角（公開資訊＋姆指的派法，2026-12-11 裁定）；不把姆指派法當梅林資訊的讀法不叫忠臣視角，只當對照。
@@ -1565,6 +1567,6 @@ export function percivalFlowPlain(obs: PlayerObservation, pIn: PercivalFlowPick)
   const exTxt0 = explainText(obs, pIn.avoidedFor ? (pIn.explainedFor ? pIn.explainedFor : null) : pIn.explainedFor, pIn.team);
   const gTxt0 = gateText(obs, pIn.gatedOut, '照上面的挑法');
   const avoidTxt = [gTxt0, avoidTxt0, exTxt0].filter((x) => x.length > 0).join('；');
-  const plainTxt = `${head}${cellTxt ? `${cellTxt}。` : ''}${readsTxt ? `${readsTxt}。` : ''}${common}。${perWorld ? `${perWorld}。` : ''}${leanTxt ? `${leanTxt}。` : ''}${rbrTxt ? `${rbrTxt}。` : ''}${pick}${avoidTxt ? `；${avoidTxt}` : ''}。`;
+  const plainTxt = `${head}${cellTxt ? `${cellTxt}。` : ''}${readsTxt ? `${readsTxt}。` : ''}${common ? `${common}。` : ''}${perWorld ? `${perWorld}。` : ''}${leanTxt ? `${leanTxt}。` : ''}${rbrTxt ? `${rbrTxt}。` : ''}${pick}${avoidTxt ? `；${avoidTxt}` : ''}。`;
   return { rule: avoidTxt ? `${rule}；${avoidTxt}` : rule, plain: plainTxt };
 }

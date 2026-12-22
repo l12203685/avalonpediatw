@@ -241,14 +241,29 @@ function factsTxt(obs: PlayerObservation, ids: readonly string[], fallback: stri
  */
 export type SeatWhy = (id: string, up: boolean) => string | null;
 
-/** 「4家 他出過…；7家 先保留（沒有哪一件紀錄特別指向他）」。照座位順序（0家最後），跟前面 `plainSeats` 列的順序一樣。 */
-function whyTxt(obs: PlayerObservation, ids: readonly string[], up: boolean, why: SeatWhy): string {
-  const ordered = [...ids].sort((a, b) => seatNo(obs, a) - seatNo(obs, b));
-  return ordered.map((id) => {
-    const w = why(id, up);
-    if (!w) return `${plainSeat(obs, id)} 先保留（沒有哪一件紀錄特別指向他）`;
-    return `${plainSeat(obs, id)}${w.startsWith('的') ? '' : ' '}${w}`;
-  }).join('；');
+/**
+ * 接在「它最懷疑 4、7家」後面的理由：「：4家 在 2-2 派了…；沒有哪一件紀錄特別指向 7家」。說得出是哪一件事的一家一句（照座位順序，
+ * 跟前面 `plainSeats` 列的一樣；理由相同的合成一句），說不出的合成一句照實說；都說不出時「，不過沒有哪一件紀錄特別指向他們」。
+ * 前面列的每一家都是同一個理由時不再報一次座位（「它最懷疑 2、5家：都是它親眼看到的紅方」）；`named` = 一定要報（前面列的不只這幾家）。
+ */
+function whyTail(obs: PlayerObservation, ids: readonly string[], up: boolean, why: SeatWhy, named = false): string {
+  const byReason = new Map<string | null, string[]>();
+  for (const id of [...ids].sort((a, b) => seatNo(obs, a) - seatNo(obs, b))) {
+    const w = why(id, up) || null;
+    byReason.set(w, [...(byReason.get(w) ?? []), id]);
+  }
+  const bare = byReason.get(null) ?? [];
+  byReason.delete(null);
+  const none = (who: string): string => `沒有哪一件紀錄特別${up ? `指向${who}` : `替${who}擔保`}`;
+  if (byReason.size === 0) return `，不過${none(ids.length > 1 ? '他們' : '他')}`;
+  const said = (w: string, who: readonly string[]): string => (who.length > 1 ? w.replace(/(?<!其)他(?!們)/g, '他們') : w);
+  if (!named && byReason.size === 1 && bare.length === 0) {
+    const [[w, who]] = [...byReason] as [string, string[]][];
+    return `：${who.length > 1 ? '都' : ''}${said(w, who).replace(/^的/, '')}`;
+  }
+  const rows = ([...byReason] as [string, string[]][]).map(([w, who]) => `${plainSeats(obs, who)}${w.startsWith('的') ? '' : ' '}${said(w, who)}`);
+  if (bare.length > 0) rows.push(none(` ${plainSeats(obs, bare)}${up ? '' : ' '}`));
+  return `：${rows.join('；')}`;
 }
 
 /**
@@ -268,8 +283,9 @@ export function plainReadRed(obs: PlayerObservation, ranked0: readonly PlainRank
   const topIds = top.map((r) => r.id);
   const lowIds = low.map((r) => r.id).filter((id) => !topIds.includes(id));
   if (why) {
-    const parts = [`它最懷疑 ${plainSeats(obs, topIds)}：${whyTxt(obs, topIds, true, why)}`];
-    if (lowIds.length > 0) parts.push(`相對最放心 ${plainSeats(obs, lowIds)}：${whyTxt(obs, lowIds, false, why)}`);
+    const tail = whyTail(obs, topIds, true, why);
+    const parts = [`它最懷疑 ${plainSeats(obs, topIds)}${tail}${tail.startsWith('：') ? '' : '，先保留'}`];
+    if (lowIds.length > 0) parts.push(`相對最放心 ${plainSeats(obs, lowIds)}${whyTail(obs, lowIds, false, why)}`);
     return `${lead}${parts.join('。')}。`;
   }
   const parts = [`它最懷疑 ${plainSeats(obs, topIds)}`];
@@ -572,7 +588,7 @@ const TEAM_STEPS: ReadonlyArray<[RegExp, string | StepFn]> = [
   [/^red re-proposes the successful team/, '紅方隊長也重派上一個成功的任務隊，看起來像好人'],
   [/^merlin: loyal-view foundation/, '先列出坐在這個位置、只看公開紀錄的忠臣說得通的隊，再從裡面挑'],
   // 用能力避開的那一手（`MERLIN_LV_ABILITY_TRACE`）不是「忠臣也派得出來的隊」，要排在下面那條前面（#613）。
-  [/^merlin: his own information avoids/, '只看公開紀錄的忠臣派得出來的隊這次都不照派，改派公開紀錄最乾淨、又不鐵咬任何人的隊'],
+  [/^merlin: his own sight keeps/, '只看公開紀錄的忠臣說得通的隊這次都不照派，改派公開紀錄最乾淨、又不鐵咬任何人的隊'],
   [/^merlin: a team the loyal of his seat could justify/, '派一支坐在這個位置、只看公開紀錄的忠臣也派得出來的隊，挑公開紀錄最乾淨的那一支'],
   [/^merlin loyal-style team/, '派一支只看公開紀錄的忠臣也會派的隊，不讓刺客從派隊認出梅林'],
   [/^merlin/, '照只看公開紀錄的忠臣的樣子調整人選，不讓刺客從派隊認出梅林'],
@@ -697,7 +713,7 @@ export function voteKindTxt(onTeam: boolean, approve: boolean): string {
 
 /**
  * 派隊時跟沒選的人比（好人與奧伯倫；`ranked` 是這一手派隊讀的紅方嫌疑排名）。只陳述比較的結果，不另外編原因；
- * 有 `why` 時附上推動那個判斷的那件事（見 `plainReadRed`）。
+ * 有 `why` 時附上推動那個判斷的那件事（見 `plainReadRed`）；「它怎麼看」已經說過的（最懷疑的那幾家，同一份排名）不再說一次。
  */
 export function plainTeamCompare(obs: PlayerObservation, team: readonly string[], ranked0: readonly PlainRanked[], why?: SeatWhy): string {
   // 派西的兩根拇指不算「最沒把握／最懷疑」（帶了拇指另外說；#596）。
@@ -705,24 +721,29 @@ export function plainTeamCompare(obs: PlayerObservation, team: readonly string[]
   const ranked = thumbs.length > 0 ? ranked0.filter((r) => !thumbs.includes(r.id)) : ranked0;
   const on = ranked.filter((r) => team.includes(r.id));
   const off = ranked.filter((r) => !team.includes(r.id));
-  if (ranked.length === 0 || allTied(ranked)) return '照紀錄還分不出誰比較可疑，人選主要由上面的規則決定';
+  if (ranked.length === 0 || allTied(ranked)) return '照紀錄還分不出誰比較可疑，人選是照上面說的挑的';
+  const told = new Set(topGroup(ranked).map((r) => r.id));
+  const tail = (ids: readonly string[], named = false): string => {
+    const rest = ids.filter((id) => !told.has(id));
+    return why && rest.length > 0 ? whyTail(obs, rest, true, why, named || rest.length < ids.length) : '';
+  };
   const parts: string[] = [];
   if (on.length > 0) {
     const topOn = topGroup(on, 2);
     const ids = topOn.map((r) => r.id);
-    parts.push(`隊上它最沒把握的是 ${plainSeats(obs, ids)}${why ? `：${whyTxt(obs, ids, true, why)}` : ''}`);
+    parts.push(`隊上它最沒把握的是 ${plainSeats(obs, ids)}${tail(ids)}`);
   }
   if (off.length > 0) {
     const topOff = topGroup(off, 3);
     const maxOn = on.length > 0 ? on[0].score : -1;
     if (topOff[0].score > maxOn && !same(topOff[0].score, maxOn)) {
       const ids = topOff.map((r) => r.id);
-      parts.push(`它最懷疑的 ${plainSeats(obs, ids)} 都沒有派${why ? `：${whyTxt(obs, ids, true, why)}` : ''}`);
+      parts.push(`它最懷疑的 ${plainSeats(obs, ids)} ${ids.length > 1 ? '都' : ''}沒有派${tail(ids, true)}`);
     } else {
       const cleaner = off.filter((r) => r.score < maxOn && !same(r.score, maxOn));
       if (cleaner.length > 0) {
         const pick = [...cleaner].sort((a, b) => a.score - b.score).slice(0, 2);
-        parts.push(`沒選的 ${plainSeats(obs, pick.map((r) => r.id))} 其實比隊上的人更不可疑——這隊不是單純挑最不可疑的人，而是照上面的規則挑的`);
+        parts.push(`沒選的 ${plainSeats(obs, pick.map((r) => r.id))} 其實比隊上的人更不可疑：這隊不是只挑最不可疑的人，是照上面說的挑的`);
       }
     }
   }

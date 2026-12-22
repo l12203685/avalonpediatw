@@ -297,8 +297,8 @@ describe('#613：能力避開有自己的 trace 標籤；退路的白話不寫�
     expect(summary.endsWith(MERLIN_LV_ABILITY_TRACE)).toBe(true);
     expect(summary).not.toContain(MERLIN_LV_TRACE);
     const steps = plainTeamSteps(summary, obs).steps.join('；');
-    expect(steps).toContain('只看公開紀錄的忠臣派得出來的隊這次都不照派，改派公開紀錄最乾淨、又不鐵咬任何人的隊');
-    expect(steps).not.toContain('忠臣也派得出來的隊，挑');
+    expect(steps).toContain('只看公開紀錄的忠臣說得通的隊這次都不照派，改派公開紀錄最乾淨、又不鐵咬任何人的隊');
+    expect(steps).not.toContain('派得出來');
     const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, ov);
     agent.onGameStart(obs);
     const { team, lv } = decide(obs, ov);

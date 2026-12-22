@@ -53,8 +53,13 @@ export const MERLIN_LV_BITE_ONLY = 8;
 export const MERLIN_LV_STRICT_C7 = 16;
 /** `reasoningTrace.summary` 的標籤（`explainPlain` 的 TEAM_STEPS 照它翻白話）。 */
 export const MERLIN_LV_TRACE = 'merlin: a team the loyal of his seat could justify (2026-12-16 loyal view)';
-/** 用能力避開（`mode === 'ability'`）的那一手：不是「忠臣也派得出來的隊」，另外一個標籤（#613；`explainPlain` 的 TEAM_STEPS 才不會翻錯）。 */
-export const MERLIN_LV_ABILITY_TRACE = 'merlin: his own information avoids the teams the loyal of his seat could justify (2026-12-16 loyal view)';
+/**
+ * 能力避開（`mode === 'ability'`）換隊時的標籤：這時派的不是「只看公開紀錄的忠臣也派得出來」的隊，不能共用上面那個標籤
+ * （直接照標籤翻白話的地方會說錯；#613）。
+ */
+export const MERLIN_LV_ABILITY_TRACE = 'merlin: his own sight keeps the reds he sees off, no team the loyal of his seat could justify is free of them (2026-12-16 loyal view)';
+/** 這一步換了隊時寫進 `reasoningTrace.summary` 的標籤。 */
+export const merlinLvTraceOf = (mode: MerlinLoyalViewPick['mode']): string => (mode === 'ability' ? MERLIN_LV_ABILITY_TRACE : MERLIN_LV_TRACE);
 
 /** 診斷計數（不影響決策）。 */
 export const merlinLoyalViewStats = { applies: 0, kept: 0, toLoyal: 0, fromGated: 0, fromBite: 0, fromThumb: 0, ability: 0, explain: 0 };

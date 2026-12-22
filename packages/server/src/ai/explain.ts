@@ -45,6 +45,7 @@ import { AVALON_CONFIG } from '@avalon/shared';
 import { IRON_TRACE, enforceIronRules, ironGateStats } from './IronGate';
 import { clearInfo97, infoText97, lastInfo97 } from './info/core97';
 import { scoreAssassinCandidates } from './assassin/AssassinModel';
+import { merlinPickFacts } from './redAssassinTalk';
 import { adjustedProbabilities, doomedTierCandidates, tierCandidates, visibleRedEvidence } from './assassin/VisibleRedProposals';
 import {
   type PlainKind, type PlainReason, type SeatWhy, plainActionTxt, plainAlliesOn, plainKnow, plainMismatch, plainReadMerlin, plainReadRed, plainRuleText,
@@ -1353,6 +1354,8 @@ function assassinPlain(
   front: readonly string[],
   scoreOf: (id: string) => number,
   scoreWord: string,
+  /** 為什麼他像梅林（`merlinPickFacts`：刺客看得到的事實）。 */
+  facts: readonly string[],
 ): { read: string; choice: string } {
   const ranked = [...front].sort((a, b) => scoreOf(b) - scoreOf(a) || seatOfId(obs, a) - seatOfId(obs, b));
   const head = `候選是 ${candidates.length} 位不是紅方的人：${plainSeats(obs, candidates)}`;
@@ -1372,7 +1375,7 @@ function assassinPlain(
   const read = [head, tierTxt, rankLine].filter(Boolean).join('。') + '。';
   const top = ranked[0];
   const choice = top === targetId
-    ? `它刺 ${plainSeat(obs, targetId)}：在最後考慮的人裡最像梅林`
+    ? `它刺 ${plainSeat(obs, targetId)}：在最後考慮的人裡最像梅林${facts.length > 0 ? `。${facts.join('；')}` : ''}`
     : front.includes(targetId)
       ? `它刺 ${plainSeat(obs, targetId)}（照${scoreWord}，他不是最像梅林的那一位）`
       : `它刺 ${plainSeat(obs, targetId)}（他本來被排在後面）`;
@@ -1474,7 +1477,8 @@ export function explainAssassination(
   const scoreFn = readout
     ? (id: string): number => readout?.scores.get(id) ?? -Infinity
     : (id: string): number => Math.log(Math.max(1e-9, scoreOf(ranked, id, 0)));
-  const ap = assassinPlain(obs, targetId, readout ? readout.candidates : candidates, tierPlain, front, scoreFn, readout || model.length > 0 ? '整局的派隊、投票紀錄' : '公開紀錄');
+  const facts = merlinPickFacts(obs, targetId, candidates, readout, tuning.assassinWorldLine75 ?? 0, (id) => seatOfId(obs, id), false);
+  const ap = assassinPlain(obs, targetId, readout ? readout.candidates : candidates, tierPlain, front, scoreFn, readout || model.length > 0 ? '整局的派隊、投票紀錄' : '公開紀錄', facts);
   const plain: PlainReason = {
     know: plainKnow(obs, 'assassinate'),
     read: ap.read,
