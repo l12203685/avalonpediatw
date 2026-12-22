@@ -24,9 +24,36 @@ export interface MeasureMeta {
 /** 真人重播的一張表：`datasetSame`＝兩邊讀的是同一份真人資料集（雜湊相同；本機彙總沒給雜湊時是 null）。 */
 export interface HumanTable extends HumanPair { datasetSame: boolean | null }
 
+/** 一片回報自己實際跑的：檢出的 sha、帶給量測腳本的開關（工作流程每個 job 寫一份 `run_*.json`）。 */
+export interface RunFact { kind: 'selfplay' | 'human'; arm: 'base' | 'cand'; sha: string; flags: string }
+
+/**
+ * 各片實際跑的版本與開關是不是這次量測宣告的那一組；回傳不一樣的地方（空＝全部一樣）。
+ * 要量的每一種、每一邊至少要有一片回報。宣告的是「基準 vs 候選」，跑的卻是同一組（或別的版本），數字就沒有意義，所以彙總前先對。
+ */
+export function runProblems(meta: MeasureMeta, runs: readonly RunFact[], mode: 'selfplay' | 'human' | 'both'): string[] {
+  const want = { base: { sha: meta.baseSha ?? '', flags: meta.baseFlags ?? '' }, cand: { sha: meta.candSha ?? '', flags: meta.candFlags ?? '' } };
+  const out: string[] = [];
+  for (const kind of ['selfplay', 'human'] as const) {
+    if (mode !== 'both' && mode !== kind) continue;
+    for (const arm of ['base', 'cand'] as const) {
+      const mine = runs.filter((r) => r.kind === kind && r.arm === arm);
+      if (mine.length === 0) out.push(`${kind} ${arm}：沒有任何一片回報實際跑的版本與開關`);
+      for (const r of mine) {
+        if (r.sha !== want[arm].sha || r.flags !== want[arm].flags) {
+          out.push(`${kind} ${arm}：實際跑的是 ${r.sha.slice(0, 8) || '?'} [${r.flags}]，宣告的是 ${want[arm].sha.slice(0, 8) || '?'} [${want[arm].flags}]`);
+        }
+      }
+    }
+  }
+  return [...new Set(out)];
+}
+
 export interface MeasureSummary {
   schema: 1;
   meta: MeasureMeta;
+  /** 對過「實際跑的版本與開關＝宣告的」的片數；沒對（本機彙總沒給 --meta）是 null。 */
+  runsChecked: number | null;
   selfplay: SelfPlayPair | null;
   /** bot＝每一桌同一組開關；tier＝照那一桌的強度層（`--tier-profile`）。 */
   human: { bot: HumanTable; tier: HumanTable } | null;
@@ -73,6 +100,7 @@ export function renderMarkdown(s: MeasureSummary): string {
   out.push('| | 版本 | 開關 |', '|---|---|---|');
   out.push(`| 基準 | \`${m.baseRef ?? '?'}\` @ \`${short(m.baseSha)}\` | ${m.baseFlags ? `\`${m.baseFlags}\`` : '（無）'} |`);
   out.push(`| 候選 | \`${m.candRef ?? '?'}\` @ \`${short(m.candSha)}\` | ${m.candFlags ? `\`${m.candFlags}\`` : '（無）'} |`, '');
+  if (s.runsChecked !== null) out.push(`各片回報實際跑的版本與開關都和上表相同（${s.runsChecked} 片）。`, '');
   out.push('差＝候選 − 基準。最右欄：區間整段在 0 以上「升」、整段在 0 以下「降」、其他「含 0」（看不出差別）。', '');
 
   if (s.selfplay) {

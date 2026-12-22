@@ -9,13 +9,15 @@
  *   自我對打  sp_base_*.jsonl、sp_cand_*.jsonl      （percivalSelfPlay.ts --jsonl；一邊可以很多片）
  *   真人重播  h_{base,cand}_{bot,tier}.jsonl          （humanPrBenchmark.ts --dump）
  *             h_{base,cand}_{bot,tier}.dataset        （選填：那一邊 games_cache.json 的 sha256，用來確認兩邊資料集相同）
+ *   各片回報  run_*.json                              （給了 --meta 才看：{kind, arm, sha, flags}＝那一片實際跑的版本與開關）
  * `--games N`：自我對打兩邊都要剛好有局號 0..N−1，少一局就失敗（不給＝有幾局算幾局）。
+ * `--meta`：這次量測宣告的版本與開關（工作流程帶進來）。給了就逐片對 run_*.json，有一片不一樣就失敗。
  * 只印彙總數字，不印任何一局的內容。說明見 docs/ai/MEASURE.md。
  */
 import * as fs from 'fs';
 import * as path from 'path';
 import { addGame, pairHuman, pairSelfPlay, rangeGaps, type GameStat, type HumanRow, type SelfPlayGame } from './pair';
-import { renderMarkdown, type HumanTable, type MeasureMeta, type MeasureSummary } from './summary';
+import { renderMarkdown, runProblems, type HumanTable, type MeasureMeta, type MeasureSummary, type RunFact } from './summary';
 
 interface Args { in: string; out: string; mode: 'selfplay' | 'human' | 'both'; games?: number; meta?: string }
 
@@ -88,7 +90,13 @@ function loadHuman(dir: string, table: 'bot' | 'tier'): HumanTable {
 function main(): void {
   const args = parseArgs(process.argv.slice(2));
   const meta = args.meta ? (JSON.parse(fs.readFileSync(args.meta, 'utf8')) as MeasureMeta) : {};
-  const summary: MeasureSummary = { schema: 1, meta: { ...meta, mode: meta.mode ?? args.mode }, selfplay: null, human: null };
+  const summary: MeasureSummary = { schema: 1, meta: { ...meta, mode: meta.mode ?? args.mode }, runsChecked: null, selfplay: null, human: null };
+  if (args.meta) {
+    const runs = fs.readdirSync(args.in).filter((f) => /^run_.*\.json$/.test(f)).map((f) => JSON.parse(fs.readFileSync(path.join(args.in, f), 'utf8')) as RunFact);
+    const problems = runProblems(meta, runs, args.mode);
+    if (problems.length > 0) throw new Error(`各片實際跑的和這次量測宣告的不一樣：\n${problems.join('\n')}`);
+    summary.runsChecked = runs.filter((r) => args.mode === 'both' || r.kind === args.mode).length;
+  }
   if (args.mode !== 'human') {
     summary.selfplay = pairSelfPlay(loadSelfPlay(args.in, 'base', args.games), loadSelfPlay(args.in, 'cand', args.games));
     if (summary.selfplay.n === 0) throw new Error('自我對打兩邊沒有相同的局號');

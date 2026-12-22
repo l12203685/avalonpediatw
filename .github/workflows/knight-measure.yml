@@ -84,6 +84,7 @@ jobs:
       players: ${{ steps.p.outputs.players }}
       label: ${{ steps.p.outputs.label }}
       selfplay: ${{ steps.p.outputs.selfplay }}
+      human: ${{ steps.p.outputs.human }}
     steps:
       # 輸入只在這裡讀一次：驗過格式、把兩邊的版本釘成 sha（跑到一半分支被推新提交也不會混到），後面的 job 只用這裡的輸出。
       - name: Validate inputs, pin both refs, plan the shards
@@ -127,15 +128,20 @@ jobs:
           base_sha=$(pin "$BASE_REF")
           cand_sha=$(pin "$CAND_REF")
           size=$(( (GAMES + SHARDS - 1) / SHARDS ))
-          selfplay=$(jq -nc --argjson games "$GAMES" --argjson size "$size" '
-            [ ("base","cand") as $arm | range(0; $games; $size) as $s
-              | {arm: $arm, shard: ($s / $size), start: $s, count: ([$size, $games - $s] | min)} ]')
+          # 每一片自己帶著那一邊的 sha 與開關（matrix.sha、matrix.flags）。不在後面的 job 用 `a && b || c` 挑：
+          # 基準的開關是空字串時那種寫法會掉到候選的開關，兩邊就跑成同一組。
+          arms=$(jq -nc --arg bs "$base_sha" --arg cs "$cand_sha" --arg bf "$BASE_FLAGS" --arg cf "$CAND_FLAGS" \
+            '[{arm: "base", sha: $bs, flags: $bf}, {arm: "cand", sha: $cs, flags: $cf}]')
+          selfplay=$(jq -nc --argjson arms "$arms" --argjson games "$GAMES" --argjson size "$size" '
+            [ $arms[] as $a | range(0; $games; $size) as $s
+              | $a + {shard: ($s / $size), start: $s, count: ([$size, $games - $s] | min)} ]')
+          human=$(jq -nc --argjson arms "$arms" '[ $arms[] as $a | ("bot", "tier") as $t | $a + {table: $t} ]')
           {
             echo "base_ref=$BASE_REF"; echo "cand_ref=$CAND_REF"
             echo "base_sha=$base_sha"; echo "cand_sha=$cand_sha"
             echo "base_flags=$BASE_FLAGS"; echo "cand_flags=$CAND_FLAGS"
             echo "mode=$MODE"; echo "seed=$SEED"; echo "games=$GAMES"; echo "shards=$SHARDS"; echo "players=$PLAYERS"; echo "label=$LABEL"
-            echo "selfplay=$selfplay"
+            echo "selfplay=$selfplay"; echo "human=$human"
           } >> "$GITHUB_OUTPUT"
           echo "基準 $BASE_REF @ $base_sha [${BASE_FLAGS:-無}]；候選 $CAND_REF @ $cand_sha [${CAND_FLAGS:-無}]"
           echo "mode=$MODE seed=$SEED games=$GAMES players=$PLAYERS；自我對打每一邊 $(( (GAMES + size - 1) / size )) 片、每片最多 $size 局"
@@ -153,7 +159,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ matrix.arm == 'base' && needs.plan.outputs.base_sha || needs.plan.outputs.cand_sha }}
+          ref: ${{ matrix.sha }}
           persist-credentials: false
 
       - uses: pnpm/action-setup@v3
@@ -177,7 +183,7 @@ jobs:
         working-directory: packages/server
         env:
           ARM: ${{ matrix.arm }}
-          FLAGS: ${{ matrix.arm == 'base' && needs.plan.outputs.base_flags || needs.plan.outputs.cand_flags }}
+          FLAGS: ${{ matrix.flags }}
           SEED: ${{ needs.plan.outputs.seed }}
           PLAYERS: ${{ needs.plan.outputs.players }}
           START: ${{ matrix.start }}
@@ -186,6 +192,9 @@ jobs:
         run: |
           set -euo pipefail
           out="${RUNNER_TEMP}/out"; mkdir -p "$out"
+          # 這一片實際跑的版本與開關；彙總時逐片對這次量測宣告的版本與開關，不一樣就失敗。
+          jq -n --arg arm "$ARM" --arg sha "$(git rev-parse HEAD)" --arg flags "$FLAGS" \
+            '{kind: "selfplay", arm: $arm, sha: $sha, flags: $flags}' > "$out/run_sp_${ARM}_${START}.json"
           args=(--seed "$SEED")
           only=base
           if [ -n "$FLAGS" ]; then
@@ -223,13 +232,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arm: [base, cand]
-        table: [bot, tier]
+        include: ${{ fromJSON(needs.plan.outputs.human) }}
     name: human ${{ matrix.arm }} ${{ matrix.table }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ matrix.arm == 'base' && needs.plan.outputs.base_sha || needs.plan.outputs.cand_sha }}
+          ref: ${{ matrix.sha }}
           persist-credentials: false
 
       - uses: pnpm/action-setup@v3
@@ -254,12 +262,14 @@ jobs:
         env:
           ARM: ${{ matrix.arm }}
           TABLE: ${{ matrix.table }}
-          FLAGS: ${{ matrix.arm == 'base' && needs.plan.outputs.base_flags || needs.plan.outputs.cand_flags }}
+          FLAGS: ${{ matrix.flags }}
           NODE_OPTIONS: --max-old-space-size=1500
         run: |
           set -euo pipefail
           out="${RUNNER_TEMP}/out"; mkdir -p "$out"
           name="h_${ARM}_${TABLE}"
+          jq -n --arg arm "$ARM" --arg sha "$(git rev-parse HEAD)" --arg flags "$FLAGS" \
+            '{kind: "human", arm: $arm, sha: $sha, flags: $flags}' > "$out/run_$name.json"
           args=(--roles loyal,merlin --workers 2 --boot 0)
           [ "$TABLE" = tier ] && args+=(--tier-profile)
           if [ -n "$FLAGS" ]; then

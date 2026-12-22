@@ -38,7 +38,7 @@ gh run download <run-id> -n knight-measure-summary -D out   # summary.json、sum
 ```
 
 摘要也在那一次執行的網頁最上面（job summary）。各片的牌譜與報表是 artifact `km-sp-<邊>-<片>`、`km-h-<邊>-<表>`，留 5 天；摘要留 30 天。
-任何一片失敗就不出摘要（整次是紅的），不會給少了局的數字。
+任何一片失敗就不出摘要（整次是紅的），不會給少了局的數字。彙總前也會逐片對「實際檢出的 sha、實際帶的開關」是不是這次宣告的那一組，有一片不一樣就失敗；對過的片數寫在摘要的版本表下面。
 
 本機跑出來的牌譜也能用同一支程式彙總：檔名照 `sp_base_*.jsonl`、`sp_cand_*.jsonl`、`h_{base,cand}_{bot,tier}.jsonl` 放進一個資料夾，
 

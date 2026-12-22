@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addGame, armDigest, gameDigest, meanCi, pairHuman, pairSelfPlay, rangeGaps, summarizeGame, type GameStat, type HumanRow, type SelfPlayGame } from './pair';
-import { renderMarkdown, type MeasureSummary } from './summary';
+import { renderMarkdown, runProblems, type MeasureSummary, type RunFact } from './summary';
 
 // 10 人局：紅方＝刺客 1、莫甘娜 2、莫德雷德 3、奧伯倫 4；派西 5、梅林 6；忠臣 7–10。
 const ROLES = { assassin: 1, morgana: 2, mordred: 3, oberon: 4, percival: 5, merlin: 6 };
@@ -163,6 +163,7 @@ describe('Markdown 摘要', () => {
   const summary: MeasureSummary = {
     schema: 1,
     meta: { label: 'demo', baseRef: 'main', baseSha: '0123456789abcdef', candRef: 'claude/x', candSha: 'fedcba9876543210', candFlags: 'loyalInterval=0', seed: '20261223', players: 10 },
+    runsChecked: null,
     selfplay,
     human: { bot: { ...human, datasetSame: true }, tier: { ...human, datasetSame: false } },
   };
@@ -188,6 +189,42 @@ describe('Markdown 摘要', () => {
     const md = renderMarkdown({ ...summary, human: null });
     expect(md).toContain('### 自我對打');
     expect(md).not.toContain('### 真人重播');
+  });
+
+  it('對過各片實際跑的版本與開關才寫那一行', () => {
+    expect(renderMarkdown(summary)).not.toContain('各片回報');
+    expect(renderMarkdown({ ...summary, runsChecked: 20 })).toContain('各片回報實際跑的版本與開關都和上表相同（20 片）。');
+  });
+});
+
+describe('各片實際跑的版本與開關', () => {
+  const meta = { baseSha: 'a'.repeat(40), baseFlags: '', candSha: 'b'.repeat(40), candFlags: 'loyalInterval=0' };
+  const run = (kind: RunFact['kind'], arm: RunFact['arm'], sha: string, flags: string): RunFact => ({ kind, arm, sha, flags });
+  const good = [
+    run('selfplay', 'base', meta.baseSha, ''), run('selfplay', 'base', meta.baseSha, ''), run('selfplay', 'cand', meta.candSha, 'loyalInterval=0'),
+    run('human', 'base', meta.baseSha, ''), run('human', 'cand', meta.candSha, 'loyalInterval=0'),
+  ];
+
+  it('每一片都和宣告的一樣就沒有問題', () => {
+    expect(runProblems(meta, good, 'both')).toEqual([]);
+    expect(runProblems(meta, good.filter((r) => r.kind === 'selfplay'), 'selfplay')).toEqual([]);
+  });
+
+  it('基準那一邊跑成候選的開關（兩邊其實同一組）會被抓到', () => {
+    const bad = good.map((r) => (r.arm === 'base' ? { ...r, flags: 'loyalInterval=0' } : r));
+    const problems = runProblems(meta, bad, 'both');
+    expect(problems).toHaveLength(2); // 自我對打與真人重播各一條（同一條訊息不重複）
+    expect(problems[0]).toContain('selfplay base：實際跑的是 aaaaaaaa [loyalInterval=0]，宣告的是 aaaaaaaa []');
+  });
+
+  it('版本不對、或要量的那一種有一邊沒有回報，都算問題', () => {
+    expect(runProblems(meta, good.map((r) => (r.kind === 'human' && r.arm === 'cand' ? { ...r, sha: meta.baseSha } : r)), 'both')).toEqual([
+      'human cand：實際跑的是 aaaaaaaa [loyalInterval=0]，宣告的是 bbbbbbbb [loyalInterval=0]',
+    ]);
+    expect(runProblems(meta, good.filter((r) => r.kind === 'selfplay'), 'both')).toEqual([
+      'human base：沒有任何一片回報實際跑的版本與開關', 'human cand：沒有任何一片回報實際跑的版本與開關',
+    ]);
+    expect(runProblems(meta, [], 'human')).toHaveLength(2);
   });
 });
 
