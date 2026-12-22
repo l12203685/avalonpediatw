@@ -632,6 +632,9 @@ describe('discordLineMap', () => {
     const u = 'U' + 'a'.repeat(32);
     const m = discordLineMap(`123456789012345678=${u}, bad=U1, 12:${u}`);
     expect([...m.entries()]).toEqual([['123456789012345678', u]]);
+  });
+});
+
 describe('Discord 私訊', () => {
   class LogSheets extends FakeSheets {
     async readValues(range: string) {
