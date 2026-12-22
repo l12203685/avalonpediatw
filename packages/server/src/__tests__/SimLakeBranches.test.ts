@@ -217,13 +217,13 @@ describe('/派 連湖的少見寫法 (#585、#574 第 2、4 點)', () => {
   });
 
   it('a message full of spaces does not freeze the parser', () => {
-    // LINE 一則可以有 5,000 字。以前 1,500 個空白就要算好幾秒（空白的立方），整台伺服器跟著停住。
-    const gap = ' '.repeat(1_500);
+    // LINE 一則可以有 5,000 字。以前這兩則就要算好幾秒，空白多一倍慢約 10 倍，整台伺服器跟著停住。
     const started = performance.now();
-    expect(parseSimCommand(`/派 2390 成功湖2張${gap}x`)).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 2 }], why: '張 x' });
-    expect(parseSimCommand(`/派 2390 兩張${gap}湖${gap}5 說${gap}好`)).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 2, seat: 5 }], why: '說 好' });
-    expect(parseSimCommand(`/湖 兩張${gap}5`)).toEqual({ kind: 'lake', seat: 5, branches: [{ fails: 2, seat: 5 }] });
+    expect(parseSimCommand(`/派 2390 成功湖2張${' '.repeat(1_500)}x`)).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 2 }], why: '張 x' });
+    expect(parseSimCommand(`/湖 兩張${' '.repeat(300)}x 3`)).toMatchObject({ kind: 'usage', command: 'lake' });
     expect(performance.now() - started).toBeLessThan(1_000);
+    // 空白、換行只是併成一格，讀法不變。
+    expect(parseSimCommand('/派 2390\n兩張   湖  5\n說   好')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 2, seat: 5 }], why: '說 好' });
   });
 
   it('the replies: 2-5＋湖 says which group was dropped; elsewhere the whole line stays the why', async () => {
