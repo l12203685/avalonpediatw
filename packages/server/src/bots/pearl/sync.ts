@@ -43,6 +43,8 @@ export interface PearlStats {
     lineToDiscordFailures: number;
     discordToLine: number;
     discordToLineFailures: number;
+    /** Discord → LINE 時改用本人 LINE 大頭照的則數。 */
+    lineAvatar?: number;
   };
 }
 
@@ -182,6 +184,7 @@ export class PearlSync {
   private readonly seen = new Set<string>();
   private discordSender: PearlDiscordSender | null = null;
   private lineTextHook: PearlLineTextHook | null = null;
+  private lineIdForDiscord: ((discordId: string) => Promise<string | null>) | null = null;
   private directAudioHook: PearlDirectAudioHook | null = null;
   private directTextHook: PearlDirectTextHook | null = null;
   /** LINE → Discord 一則一則照順序送。 */
@@ -194,7 +197,7 @@ export class PearlSync {
     duplicates: 0,
     otherSource: 0,
     lastEventAt: null,
-    discord: { lineToDiscord: 0, lineToDiscordFailures: 0, discordToLine: 0, discordToLineFailures: 0 },
+    discord: { lineToDiscord: 0, lineToDiscordFailures: 0, discordToLine: 0, discordToLineFailures: 0, lineAvatar: 0 },
   };
 
   constructor(
@@ -208,6 +211,11 @@ export class PearlSync {
 
   setDiscordSender(sender: PearlDiscordSender | null): void {
     this.discordSender = sender;
+  }
+
+  /** Discord 帳號 → 同一個人的 LINE user id（同步到 LINE 時改用 LINE 的名字和大頭照）。 */
+  setLineIdentityLookup(fn: ((discordId: string) => Promise<string | null>) | null): void {
+    this.lineIdForDiscord = fn;
   }
 
   setLineTextHook(hook: PearlLineTextHook | null): void {
@@ -560,8 +568,20 @@ export class PearlSync {
     });
 
     // 有大頭照：LINE 每則用 sender 顯示發話人的名字和大頭照，文字不再重複名字。
+    // 同一個人有 LINE 帳號（「語音設定」對照）→ 用他 LINE 的名字和大頭照；沒有 → 用 Discord 的。
     // LINE 不收這個 sender（HTTP 400）就退回原本「名字：」的寫法。
-    const sender = lineSender(msg.authorName, msg.authorAvatarUrl);
+    let senderName = msg.authorName;
+    let senderIcon = msg.authorAvatarUrl;
+    const lineId = this.lineIdForDiscord ? await this.lineIdForDiscord(msg.authorId).catch(() => null) : null;
+    if (lineId) {
+      const p = await this.profile(lineId);
+      if (p.picture) {
+        senderIcon = p.picture;
+        if (p.name) senderName = p.name;
+        this.stats.discord.lineAvatar = (this.stats.discord.lineAvatar ?? 0) + 1;
+      }
+    }
+    const sender = lineSender(senderName, senderIcon);
     const build = (withSender: boolean): unknown[] => {
       const who = withSender ? '' : `${msg.authorName}：`;
       const out: Array<Record<string, unknown>> = [];

@@ -226,6 +226,8 @@ interface VoiceConfig {
   trustedLine: string[];
   trustedDiscord: string[];
   webappUrl: string;
+  /** Discord user id → LINE user id（同一個人；Discord 同步到 LINE 時用 LINE 大頭照）。 */
+  dcToLine: Map<string, string>;
 }
 
 const s = (x: unknown): string => (typeof x === 'string' ? x : x == null ? '' : String(x));
@@ -233,6 +235,16 @@ const s = (x: unknown): string => (typeof x === 'string' ? x : x == null ? '' : 
 /** 逗號（或空白、頓號）分開的 id 清單，格式不對的丟掉。 */
 function ids(raw: string | undefined, re: RegExp): string[] {
   return (raw ?? '').split(/[\s,，、]+/).filter((x) => re.test(x));
+}
+
+/** 「Discord id=LINE id, …」→ 對照表（格式不對的丟掉）。 */
+export function discordLineMap(raw: string | undefined): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const pair of (raw ?? '').split(/[\s,，、]+/)) {
+    const m = pair.match(/^(\d{15,21})[=:](U[0-9a-f]{32})$/);
+    if (m) out.set(m[1], m[2]);
+  }
+  return out;
 }
 
 /** 群組裡這個人的話算不算指令（站長本人或「語音設定」列的人）。 */
@@ -399,6 +411,7 @@ export class PearlVoice {
             trustedLine: ids(map.get('trusted_line_user_ids'), /^U[0-9a-f]{32}$/),
             trustedDiscord: ids(map.get('trusted_discord_user_ids'), /^\d{15,21}$/),
             webappUrl: /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url) ? url : '',
+            dcToLine: discordLineMap(map.get('discord_line_map')),
           }
         : null;
       this.cfg = { value, at: this.now() };
@@ -603,6 +616,20 @@ export class PearlVoice {
     if (owner) return '狒';
     const trusted = m.platform === 'LINE' ? cfg.trustedLine.includes(m.authorId) : cfg.trustedDiscord.includes(m.authorId);
     return trusted ? '可' : null;
+  }
+
+  /**
+   * 這個 Discord 帳號對應的 LINE user id：先看「語音設定」discord_line_map，再看站長本人
+   * （owner_discord_user_id ↔ owner_line_user_id），可可那組只有各一個時也配對。認不出 → null。
+   */
+  async lineIdForDiscord(discordId: string): Promise<string | null> {
+    const cfg = await this.config();
+    if (!cfg || !discordId) return null;
+    const mapped = cfg.dcToLine.get(discordId);
+    if (mapped) return mapped;
+    if (cfg.ownerDiscord && discordId === cfg.ownerDiscord) return cfg.owner;
+    if (cfg.trustedDiscord.length === 1 && cfg.trustedLine.length === 1 && discordId === cfg.trustedDiscord[0]) return cfg.trustedLine[0];
+    return null;
   }
 
   /** 站長的 LINE user id（私訊提醒用）；沒設 → null。 */
