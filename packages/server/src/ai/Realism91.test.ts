@@ -167,33 +167,6 @@ describe('saveTime91 — never in R1–R2 (Issue #488: Merlin\'s private certain
   });
 });
 
-describe('rules488 bit 1 on the production path (ForwardAgent): the 5-player Merlin at R3', () => {
-  const ids = ['P1', 'P2', 'P3', 'P4', 'P5'];
-  const prop = (round: number, leader: string, team: string[], approvers: string[]) => ({
-    round, attempt: 1, leader, team, approved: approvers.length >= 3, votes: Object.fromEntries(ids.map((id) => [id, approvers.includes(id)])),
-  });
-  const obs = {
-    myPlayerId: 'P1', myRole: 'merlin', myTeam: 'good', playerCount: 5, allPlayerIds: ids, knownEvils: ['P4', 'P5'],
-    currentRound: 3, currentLeader: 'P3', failCount: 0, questResults: ['success', 'success'], gamePhase: 'team_vote',
-    voteHistory: [prop(1, 'P1', ['P1', 'P2'], ['P1', 'P2', 'P3']), prop(2, 'P2', ['P1', 'P2', 'P3'], ['P1', 'P2', 'P3'])],
-    questHistory: [{ round: 1, team: ['P1', 'P2'], result: 'success', failCount: 0 }, { round: 2, team: ['P1', 'P2', 'P3'], result: 'success', failCount: 0 }],
-    proposedTeam: ['P2', 'P3'],
-  } as unknown as PlayerObservation;
-  const decide = (tuning: AgentTuning) => {
-    const base = new HeuristicAgent('P1', undefined, undefined, tuning);
-    base.onGameStart({ ...obs, gamePhase: 'team_select', currentRound: 1, questResults: [], voteHistory: [], questHistory: [], proposedTeam: [], currentLeader: 'P1' } as PlayerObservation);
-    return withSeededRandom('488-b-r3', () => new ForwardAgent('P1', base).decide(obs));
-  };
-
-  it('bit off: he approves from outside on his own sight ("this team cannot fail"); bit on: the save-time rule does not cast it', () => {
-    const offBit = decide(T({ rules488: 0 }));
-    expect(offBit.action).toEqual({ type: 'team_vote', vote: true });
-    expect(offBit.reasoningTrace.summary).toContain('save time');
-    const onBit = decide(T({ rules488: 1 }));
-    expect(onBit.reasoningTrace.summary).not.toContain('save time');
-  });
-});
-
 describe('saveTime91 on the AI knight path (residual layer)', () => {
   it('a residual layer that always rejects cannot turn the engine\'s approve of a team that cannot fail into a reject (bit 1 on); off = it can', () => {
     const { obs } = setup([...SAVE, '12346'], { kind: 'vote', seat: '0', team: '12346' }, DEFAULT_AGENT_TUNING);

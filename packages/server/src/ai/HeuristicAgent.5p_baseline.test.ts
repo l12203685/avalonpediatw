@@ -277,7 +277,9 @@ describe('5p Baseline R1-P1 banned combos', () => {
     it('5p R1-P1 leader seat-5 Merlin (evils seats 2 & 3) never picks knownEvil', () => {
       // Pre-fix: natural `[p5, p1]` = `15` banned → swap p1 → p2 (evil)
       // → `25` not banned but includes knownEvil seat-2.
-      const agent = new HeuristicAgent('p5', 'normal');
+      // 這一格是死角：不犯禁的夥伴只有 2、3 家，剛好都是他看得到的紅。這條測試釘的是「不帶看得到的紅」（留在禁派組合上），
+      // 現在是 `rules488` 位元 2 關著時（以及真人桌）的做法，所以明講位元關著；開著的做法在下一條。
+      const agent = new HeuristicAgent('p5', 'normal', undefined, { rules488: 0 });
       const obs = buildR1P1Obs(
         'p5',
         'merlin',
@@ -293,6 +295,23 @@ describe('5p Baseline R1-P1 banned combos', () => {
         expect(action.teamIds.length).toBe(2);
         expect(action.teamIds).not.toContain('p2');
         expect(action.teamIds).not.toContain('p3');
+      } finally {
+        rng.mockRestore();
+      }
+    });
+
+    it('5p R1-P1 leader seat-5 Merlin (evils seats 2 & 3), rules488 bit 2: the legal team the loyal of his seat sends (25 or 35), not the banned 15 / 45', () => {
+      // 站長 2026-11-20、12-17：注定被否決的提議，梅林派的隊＝坐在他位置的忠臣會派的隊（拇指在上面也照派）。這一隊不出任務；
+      // 留在禁派組合上，整桌只有死角裡的梅林會派禁派組合，一派就把自己指出來。
+      const agent = new HeuristicAgent('p5', 'normal', undefined, { rules488: 2 });
+      const obs = buildR1P1Obs('p5', 'merlin', 'good', ['p2', 'p3'], []);
+      const rng = vi.spyOn(Math, 'random').mockReturnValue(0.001);
+      try {
+        const action = agent.act(obs);
+        expect(action.type).toBe('team_select');
+        if (action.type !== 'team_select') return;
+        const seats = action.teamIds.map((id) => obs.allPlayerIds.indexOf(id) + 1).sort((a, b) => a - b).join('');
+        expect(['25', '35']).toContain(seats);
       } finally {
         rng.mockRestore();
       }

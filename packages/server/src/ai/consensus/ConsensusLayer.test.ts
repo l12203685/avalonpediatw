@@ -175,7 +175,11 @@ describe('five-bin machine', () => {
       for (const s of m.seats.values()) if (s.id !== P('9')) expect(s.bin === 'ironRed' || s.bin === 'ironBlue').toBe(false);
       // 投票：隊上有鐵紅 → 反對（強制局除外）
       const vobs = { ...obs, gamePhase: 'team_vote', proposedTeam: team('1459'), failCount: 0 } as PlayerObservation;
-      expect(consensusActRB(T({ consensusLayerRB: 1 }), vobs, { type: 'team_vote', vote: true })).toEqual({ type: 'team_vote', vote: false });
+      // 這個局面投票的人（1 家）剛好就是這一次提議的隊長、也在隊上：`rules488` 位元 4 關著時照舊強制反對。
+      expect(vobs.currentLeader).toBe(P('1'));
+      expect(consensusActRB(T({ consensusLayerRB: 1, rules488: 0 }), vobs, { type: 'team_vote', vote: true })).toEqual({ type: 'team_vote', vote: false });
+      // 位元 4：隊長對自己派的隊的贊成不改成反對（百科 wiki-148〈自派自黑？〉）。隊上其他人的強制反對照舊（正式路徑的掃描在 HeuristicAgent.r1r2_zero.test.ts）。
+      expect(consensusActRB(T({ consensusLayerRB: 1, rules488: 4 }), vobs, { type: 'team_vote', vote: true })).toEqual({ type: 'team_vote', vote: true });
       expect(consensusActRB(T({ consensusLayerRB: 1 }), { ...vobs, failCount: 4 } as PlayerObservation, { type: 'team_vote', vote: true })).toEqual({ type: 'team_vote', vote: true });
       expect(consensusActRB(T({ consensusLayerRB: 0 }), vobs, { type: 'team_vote', vote: true })).toEqual({ type: 'team_vote', vote: true });
       // 派隊：鐵紅永遠不選

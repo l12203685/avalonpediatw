@@ -9,8 +9,12 @@ import type { AvalonAgent, PlayerObservation } from './types';
 import { ForwardAgent } from './forward/ForwardAgent';
 import { IRON_TRACE } from './IronGate';
 import { isForwardRoutingActive } from './explain';
-import { consensusActRB } from './consensus/ConsensusTeam';
+import { consensusActRB, machineOf, teamViolates } from './consensus/ConsensusTeam';
+import type { AgentTuning } from './AgentTuning';
 import { isPercivalR1SpillLeaderVote } from './PercivalR1Lead';
+import { certainlyPasses } from './Realism91';
+import { buildCertainty } from './belief/Certainty';
+import { loyalViewOf } from './RedR1Teammate';
 
 /**
  * Edward 2026-04-24 batch 8 — R1-R2 zero-anomaly invariant.
@@ -343,7 +347,22 @@ describe('production path (ForwardAgent) · R1–R2 anomaly votes only where the
     return Object.assign(next, { state: () => a });
   }
   const CONSENSUS = 'consensus layer (consensusLayerRB): a lean-red / iron-red seat on the team';
-  interface Anomaly { players: number; game: number; role: string; round: number; attempt: number; kind: 'inner black' | 'outer white'; rule: string; spillLeader: boolean }
+  interface Anomaly {
+    players: number; game: number; role: string; round: number; attempt: number; kind: 'inner black' | 'outer white'; rule: string; spillLeader: boolean;
+    /** 投票的人就是這一次提議的隊長。 */
+    leader: boolean;
+    /** 坐在同一個位置、不看拇指／看得到的紅的忠臣，共識層的格子也說這一隊要反對（只在共識層的內黑上算）。 */
+    seatLoyalRejects: boolean | null;
+  }
+  /**
+   * `rules488` 位元 4、8 開著時共識層內黑的範圍（Issue #488 C 的規則面）：隊長不對自己派的隊投反對（百科 wiki-148〈自派自黑？〉）；
+   * 派西維爾的內黑要同座位的忠臣的格子也反對（站長 2026-11-04「忠臣做得到 梅林跟派西維爾才能做」）。
+   */
+  function allowedStrict(a: Anomaly): boolean {
+    if (!allowed(a)) return false;
+    if (a.rule !== CONSENSUS) return true;
+    return !a.leader && (a.role !== 'percival' || a.seatLoyalRejects === true);
+  }
   /** The documented exceptions, by the rule the vote came from (the decision trace of a shadow replay). */
   function allowed(a: Anomaly): boolean {
     // 派西 1-1 外灑：隊長對自己的隊投贊成（Edward 2026-12-10「當然是全套用」）。
@@ -356,16 +375,18 @@ describe('production path (ForwardAgent) · R1–R2 anomaly votes only where the
     if (a.rule === CONSENSUS) return a.players === 10 && a.kind === 'inner black' && ['loyal', 'percival', 'merlin'].includes(a.role);
     return a.rule.includes(IRON_TRACE) || a.rule.includes('表壞認定規則');
   }
-  async function scan(players: number, games: number): Promise<{ votes: number; anomalies: Anomaly[] }> {
+  /** 第 3 局起（非強制）的每一張票：`rule()` = 投出這一張的規則（影子重播）。 */
+  type LateVote = (v: { obs: PlayerObservation; vote: boolean; rule: () => string }) => void;
+  async function scan(players: number, games: number, tuning?: Partial<AgentTuning>, first = 0, late?: LateVote): Promise<{ votes: number; anomalies: Anomaly[] }> {
     const original = Math.random;
     const anomalies: Anomaly[] = [];
     let votes = 0;
     try {
-      for (let g = 0; g < games; g++) {
+      for (let g = first; g < first + games; g++) {
         const stream = mulberry32(4880000 + players * 1000 + g);
         Math.random = stream;
         const agents: AvalonAgent[] = Array.from({ length: players }, (_, i) => {
-          const inner = new HeuristicAgent(`P${i + 1}`);
+          const inner = new HeuristicAgent(`P${i + 1}`, undefined, undefined, tuning);
           return {
             agentId: inner.agentId,
             name: inner.name,
@@ -374,24 +395,35 @@ describe('production path (ForwardAgent) · R1–R2 anomaly votes only where the
             act: (obs: PlayerObservation) => {
               const before = stream.state();
               const action = inner.act(obs);
-              if (obs.gamePhase !== 'team_vote' || action.type !== 'team_vote' || (obs.currentRound ?? 1) > 2 || (obs.failCount ?? 0) >= 4) return action;
+              if (obs.gamePhase !== 'team_vote' || action.type !== 'team_vote' || (obs.failCount ?? 0) >= 4) return action;
+              // Which rule cast it: the same decision replayed on a shadow agent from the same point of the random stream
+              // (on a copy: the game's own stream is untouched).
+              const ruleOf = (): string => {
+                try {
+                  Math.random = mulberry32(before);
+                  const d = new ForwardAgent(obs.myPlayerId, new HeuristicAgent(obs.myPlayerId, undefined, undefined, { ...inner.tuning })).decide(obs);
+                  // `ForwardAgent.act` = `decide` + the consensus layer's vote step (it can only turn an approve into a reject).
+                  const after = consensusActRB(inner.tuning, { ...obs, seatTeam: obs.seatTeam ?? obs.myTeam }, d.action);
+                  const same = (x: typeof action): boolean => x.type === 'team_vote' && x.vote === action.vote;
+                  return same(d.action) ? d.reasoningTrace.summary : same(after) ? CONSENSUS : `replay differs: ${d.reasoningTrace.summary}`;
+                } finally {
+                  Math.random = stream;
+                }
+              };
+              // 第 3 局起的票只交給 `late`（`rules488` 位元 1 的測試）；第 1、2 局照下面逐張檢查。
+              if ((obs.currentRound ?? 1) > 2) { late?.({ obs, vote: action.vote, rule: ruleOf }); return action; }
               votes += 1;
               const on = (obs.proposedTeam ?? []).includes(obs.myPlayerId);
               if (on === action.vote) return action;
-              // Which rule cast it: the same decision replayed on a shadow agent from the same point of the random stream
-              // (on a copy: the game's own stream is untouched).
-              let rule = 'unknown';
-              try {
-                Math.random = mulberry32(before);
-                const d = new ForwardAgent(obs.myPlayerId, new HeuristicAgent(obs.myPlayerId, undefined, undefined, { ...inner.tuning })).decide(obs);
-                // `ForwardAgent.act` = `decide` + the consensus layer's vote step (it can only turn an approve into a reject).
-                const after = consensusActRB(inner.tuning, { ...obs, seatTeam: obs.seatTeam ?? obs.myTeam }, d.action);
-                const same = (x: typeof action): boolean => x.type === 'team_vote' && x.vote === action.vote;
-                rule = same(d.action) ? d.reasoningTrace.summary : same(after) ? CONSENSUS : `replay differs: ${d.reasoningTrace.summary}`;
-              } finally {
-                Math.random = stream;
-              }
-              anomalies.push({ players, game: g, role: obs.myRole, round: obs.currentRound ?? 1, attempt: (obs.failCount ?? 0) + 1, kind: on ? 'inner black' : 'outer white', rule, spillLeader: isPercivalR1SpillLeaderVote(obs) });
+              const rule = ruleOf();
+              const seatLoyal = { ...obs, myRole: 'loyal', myTeam: 'good', seatTeam: 'good', knownEvils: [], knownWizards: undefined, allEvilIds: undefined } as PlayerObservation;
+              const seatLoyalRejects = rule === CONSENSUS
+                ? teamViolates(machineOf(inner.tuning, seatLoyal, 'loyal'), obs.proposedTeam ?? [], obs.currentLeader ?? '', obs.myPlayerId)
+                : null;
+              anomalies.push({
+                players, game: g, role: obs.myRole, round: obs.currentRound ?? 1, attempt: (obs.failCount ?? 0) + 1, kind: on ? 'inner black' : 'outer white', rule,
+                spillLeader: isPercivalR1SpillLeaderVote(obs), leader: obs.currentLeader === obs.myPlayerId, seatLoyalRejects,
+              });
               return action;
             },
           };
@@ -415,6 +447,38 @@ describe('production path (ForwardAgent) · R1–R2 anomaly votes only where the
     // 第 1 局沒有任何公開資訊可以支持異常票：這批固定種子裡一張都不該有（梅林的 R1 外白就是 Issue #488 B）。
     // 唯一例外：派西隊長對自己 1-1 外灑的隊投贊成（Edward 2026-12-10「先決定要不要外灑」「當然是全套用」）。
     expect(anomalies.filter((a) => a.round === 1 && (a.role === 'merlin' || a.role === 'percival') && !(a.players === 10 && a.spillLeader))).toEqual([]);
+  }, 600_000);
+
+  // `rules488` 位元 4、8（只有 10 人局有共識層）：開著時，第 1、2 局沒有隊長對自己的隊投反對，派西維爾的內黑都在同座位忠臣也會投的範圍內。
+  it('10 players, rules488 bits 4 + 8: no leader rejects his own team, Percival\'s inner black only where the loyal of his seat would', async () => {
+    // 接在上面那 16 局之後的另外 16 局（不同的種子）。
+    const { anomalies } = await scan(10, 16, { rules488: 15 }, 16);
+    const bad = anomalies.filter((a) => !allowedStrict(a));
+    const show = bad.slice(0, 8).map((a) => `game ${a.game} R${a.round}-P${a.attempt} ${a.role} ${a.kind}${a.leader ? ' (leader)' : ''}: ${a.rule}`).join('\n');
+    expect(bad.length, `${bad.length} R1–R2 anomaly vote(s) outside the documented exceptions:\n${show}`).toBe(0);
+  }, 600_000);
+
+  // `rules488` 位元 1（Issue #488 B 的規則面，第 3 局起）：梅林／派西維爾在隊外、靠只有自己看得到的資訊證明「這隊不可能失敗」而投的贊成
+  // （`saveTime91` 位元 1）。5、6 人局梅林看得到全部紅方：位元關著時這批固定種子裡有；開著時一張都沒有（同座位的忠臣證不出來的就不投）。
+  it('5 and 6 players, rules488 bit 1: from R3 on, no off-team save-time approve by Merlin / Percival on a proof only their own sight gives', async () => {
+    const SIZES: [number, number][] = [[5, 40], [6, 40]];
+    const count = async (rules488: number): Promise<number[]> => {
+      const out: number[] = [];
+      for (const [players, games] of SIZES) {
+        let n = 0;
+        await scan(players, games, { rules488 }, 0, ({ obs, vote, rule }) => {
+          const team = obs.proposedTeam ?? [];
+          if (!vote || team.includes(obs.myPlayerId) || (obs.myRole !== 'merlin' && obs.myRole !== 'percival')) return;
+          if (!certainlyPasses(obs, buildCertainty(obs), team) || certainlyPasses(obs, buildCertainty(loyalViewOf(obs)), team)) return;
+          if (rule().includes('save time')) n += 1;
+        });
+        out.push(n);
+      }
+      return out;
+    };
+    const off = await count(0);
+    expect(off[0] + off[1], `bit off, 5 / 6 players: ${off.join(' / ')}`).toBeGreaterThan(0);
+    expect(await count(1)).toEqual([0, 0]);
   }, 600_000);
 });
 
