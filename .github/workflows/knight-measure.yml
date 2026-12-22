@@ -1,0 +1,336 @@
+name: Knight measure
+run-name: Knight measure ${{ inputs.label || inputs.cand_ref }}
+
+# 手動觸發：騎士 AI 的成對量測（基準 vs 候選）搬到 GitHub 的機器上平行跑，不占本機。
+# 自我對打（percivalSelfPlay.ts）每一邊切片平行；真人重播（humanPrBenchmark.ts）每一邊跑 bot 表與 tier 表；
+# 最後一個 job 把各片接起來算成對結果（packages/server/scripts/measure/aggregate.ts），寫進 job summary 並上傳 summary.json／summary.md。
+# 兩邊各自檢出自己的版本、跑自己那一版的量測腳本，指令和本機相同。用法與每個數字的意思見 docs/ai/MEASURE.md。
+# 只讀程式碼：不用任何 secret、不推送、不留言；日誌與摘要只有彙總數字。
+
+on:
+  workflow_dispatch:
+    inputs:
+      cand_ref:
+        description: '候選版（分支、tag 或完整 sha）'
+        required: true
+      base_ref:
+        description: '基準版（分支、tag 或完整 sha）'
+        required: true
+        default: 'main'
+      cand_flags:
+        description: '候選那一邊加的開關：逗號分隔的 name=value（可空）'
+        required: false
+        default: ''
+      base_flags:
+        description: '基準那一邊加的開關（可空）'
+        required: false
+        default: ''
+      mode:
+        description: 'both＝都跑、selfplay＝只跑自我對打、human＝只跑真人重播'
+        type: choice
+        options: [both, selfplay, human]
+        default: both
+      seed:
+        description: '自我對打的種子'
+        required: false
+        default: '20261223'
+      games:
+        description: '自我對打的局數（局號 0..N−1，兩邊同種子）'
+        required: false
+        default: '4004'
+      shards:
+        description: '自我對打每一邊切成幾個 job（每個 job 再照核心數分）'
+        required: false
+        default: '8'
+      players:
+        description: '自我對打的人數（5–10；不是 10 時兩邊的 percivalSelfPlay.ts 都要認得 --players）'
+        required: false
+        default: '10'
+      label:
+        description: '這次量測的名字（英數與 . _ -）。同名的排隊、不同時跑；等待中的只留最新一筆'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: knight-measure-${{ inputs.label || github.run_id }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      base_ref: ${{ steps.p.outputs.base_ref }}
+      cand_ref: ${{ steps.p.outputs.cand_ref }}
+      base_sha: ${{ steps.p.outputs.base_sha }}
+      cand_sha: ${{ steps.p.outputs.cand_sha }}
+      base_flags: ${{ steps.p.outputs.base_flags }}
+      cand_flags: ${{ steps.p.outputs.cand_flags }}
+      mode: ${{ steps.p.outputs.mode }}
+      seed: ${{ steps.p.outputs.seed }}
+      games: ${{ steps.p.outputs.games }}
+      shards: ${{ steps.p.outputs.shards }}
+      players: ${{ steps.p.outputs.players }}
+      label: ${{ steps.p.outputs.label }}
+      selfplay: ${{ steps.p.outputs.selfplay }}
+    steps:
+      # 輸入只在這裡讀一次：驗過格式、把兩邊的版本釘成 sha（跑到一半分支被推新提交也不會混到），後面的 job 只用這裡的輸出。
+      - name: Validate inputs, pin both refs, plan the shards
+        id: p
+        env:
+          BASE_REF: ${{ inputs.base_ref }}
+          CAND_REF: ${{ inputs.cand_ref }}
+          BASE_FLAGS: ${{ inputs.base_flags }}
+          CAND_FLAGS: ${{ inputs.cand_flags }}
+          MODE: ${{ inputs.mode }}
+          SEED: ${{ inputs.seed }}
+          GAMES: ${{ inputs.games }}
+          SHARDS: ${{ inputs.shards }}
+          PLAYERS: ${{ inputs.players }}
+          LABEL: ${{ inputs.label }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          set -euo pipefail
+          die() { echo "::error::$1" >&2; exit 1; }
+          [[ "$MODE" =~ ^(both|selfplay|human)$ ]] || die "mode 要是 both、selfplay 或 human：$MODE"
+          [[ "$SEED" =~ ^[0-9]{1,12}$ ]] || die "seed 要是數字：$SEED"
+          [[ "$GAMES" =~ ^[1-9][0-9]{0,5}$ ]] || die "games 要是正整數（最多 6 位）：$GAMES"
+          [[ "$SHARDS" =~ ^[1-9][0-9]?$ ]] && (( SHARDS <= 32 )) || die "shards 要是 1–32：$SHARDS"
+          [[ "$PLAYERS" =~ ^([5-9]|10)$ ]] || die "players 要是 5–10：$PLAYERS"
+          [[ "$LABEL" =~ ^[A-Za-z0-9._-]{0,60}$ ]] || die "label 只能用英數與 . _ -（最多 60 字）：$LABEL"
+          flag='[A-Za-z][A-Za-z0-9_]*(=[A-Za-z0-9._+-]{1,32})?'
+          for f in "$BASE_FLAGS" "$CAND_FLAGS"; do
+            [[ -z "$f" || "$f" =~ ^$flag(,$flag)*$ ]] || die "開關要是逗號分隔的 name=value：$f"
+          done
+          # 分支、tag、refs/… 全名或完整 sha → 提交的 sha（附註 tag 取它指到的提交）。
+          pin() {
+            local ref=$1 sha
+            [[ "$ref" =~ ^[A-Za-z0-9._/-]{1,200}$ ]] || die "版本名稱有不能用的字元：$ref"
+            if [[ "$ref" =~ ^[0-9a-f]{40}$ ]]; then echo "$ref"; return; fi
+            sha=$(git ls-remote "$REPO_URL" "refs/heads/$ref" | cut -f1)
+            [ -n "$sha" ] || sha=$(git ls-remote "$REPO_URL" "refs/tags/$ref" "refs/tags/$ref^{}" | tail -n 1 | cut -f1)
+            if [ -z "$sha" ] && [[ "$ref" == refs/* ]]; then sha=$(git ls-remote "$REPO_URL" "$ref" | head -n 1 | cut -f1); fi
+            [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || die "找不到這個版本（要是分支、tag 或 40 碼的 sha）：$ref"
+            echo "$sha"
+          }
+          base_sha=$(pin "$BASE_REF")
+          cand_sha=$(pin "$CAND_REF")
+          size=$(( (GAMES + SHARDS - 1) / SHARDS ))
+          selfplay=$(jq -nc --argjson games "$GAMES" --argjson size "$size" '
+            [ ("base","cand") as $arm | range(0; $games; $size) as $s
+              | {arm: $arm, shard: ($s / $size), start: $s, count: ([$size, $games - $s] | min)} ]')
+          {
+            echo "base_ref=$BASE_REF"; echo "cand_ref=$CAND_REF"
+            echo "base_sha=$base_sha"; echo "cand_sha=$cand_sha"
+            echo "base_flags=$BASE_FLAGS"; echo "cand_flags=$CAND_FLAGS"
+            echo "mode=$MODE"; echo "seed=$SEED"; echo "games=$GAMES"; echo "shards=$SHARDS"; echo "players=$PLAYERS"; echo "label=$LABEL"
+            echo "selfplay=$selfplay"
+          } >> "$GITHUB_OUTPUT"
+          echo "基準 $BASE_REF @ $base_sha [${BASE_FLAGS:-無}]；候選 $CAND_REF @ $cand_sha [${CAND_FLAGS:-無}]"
+          echo "mode=$MODE seed=$SEED games=$GAMES players=$PLAYERS；自我對打每一邊 $(( (GAMES + size - 1) / size )) 片、每片最多 $size 局"
+
+  selfplay:
+    needs: plan
+    if: needs.plan.outputs.mode != 'human'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.selfplay) }}
+    name: selfplay ${{ matrix.arm }} ${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.arm == 'base' && needs.plan.outputs.base_sha || needs.plan.outputs.cand_sha }}
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v3
+        with:
+          version: 8
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --filter "@avalon/server..."
+
+      - name: Build shared package
+        run: pnpm --filter @avalon/shared build
+
+      # 和本機同一道指令（一個程序跑一段連續的局號、--only base／variant）；這一片再照核心數切成幾段同時跑。
+      # 每一局的座位、角色與每個決定的亂數都只由（種子、局號）決定，所以怎麼切段結果都一樣（docs/ai/MEASURE.md〈重現〉）。
+      - name: Self-play shard
+        working-directory: packages/server
+        env:
+          ARM: ${{ matrix.arm }}
+          FLAGS: ${{ matrix.arm == 'base' && needs.plan.outputs.base_flags || needs.plan.outputs.cand_flags }}
+          SEED: ${{ needs.plan.outputs.seed }}
+          PLAYERS: ${{ needs.plan.outputs.players }}
+          START: ${{ matrix.start }}
+          COUNT: ${{ matrix.count }}
+          NODE_OPTIONS: --max-old-space-size=1500
+        run: |
+          set -euo pipefail
+          out="${RUNNER_TEMP}/out"; mkdir -p "$out"
+          args=(--seed "$SEED")
+          only=base
+          if [ -n "$FLAGS" ]; then
+            only=variant
+            IFS=, read -ra list <<<"$FLAGS"
+            for f in "${list[@]}"; do args+=(--flag "$f"); done
+          fi
+          [ "$PLAYERS" = 10 ] || args+=(--players "$PLAYERS")
+          procs=$(nproc); (( procs > COUNT )) && procs=$COUNT
+          pids=()
+          for ((k = 0; k < procs; k++)); do
+            s=$(( START + COUNT * k / procs )); e=$(( START + COUNT * (k + 1) / procs ))
+            npx tsx scripts/percivalSelfPlay.ts "${args[@]}" --games "$(( e - s ))" --start "$s" --only "$only" \
+              --jsonl "$out/sp_${ARM}_${s}.jsonl" > "$out/sp_${ARM}_${s}.txt" 2> "$out/sp_${ARM}_${s}.err" &
+            pids+=("$!")
+          done
+          rc=0
+          for p in "${pids[@]}"; do wait "$p" || rc=1; done
+          tail -n 5 "$out"/sp_*.err
+          cat "$out"/sp_*.txt
+          exit "$rc"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: km-sp-${{ matrix.arm }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/out
+          retention-days: 5
+          if-no-files-found: error
+
+  human:
+    needs: plan
+    if: needs.plan.outputs.mode != 'selfplay'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        arm: [base, cand]
+        table: [bot, tier]
+    name: human ${{ matrix.arm }} ${{ matrix.table }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.arm == 'base' && needs.plan.outputs.base_sha || needs.plan.outputs.cand_sha }}
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v3
+        with:
+          version: 8
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --filter "@avalon/server..."
+
+      - name: Build shared package
+        run: pnpm --filter @avalon/shared build
+
+      # 和本機同一道指令。--workers 2 不能改：重播這條路的推論快取還是跨局共用（#474），同一個程序先跑過哪些局會影響後面的決定，
+      # 分成幾個程序就要和本機一樣，數字才對得上。日誌只印報表的標題行（彙總數字）；完整報表與逐決策紀錄在 artifact。
+      - name: Human replay
+        working-directory: packages/server
+        env:
+          ARM: ${{ matrix.arm }}
+          TABLE: ${{ matrix.table }}
+          FLAGS: ${{ matrix.arm == 'base' && needs.plan.outputs.base_flags || needs.plan.outputs.cand_flags }}
+          NODE_OPTIONS: --max-old-space-size=1500
+        run: |
+          set -euo pipefail
+          out="${RUNNER_TEMP}/out"; mkdir -p "$out"
+          name="h_${ARM}_${TABLE}"
+          args=(--roles loyal,merlin --workers 2 --boot 0)
+          [ "$TABLE" = tier ] && args+=(--tier-profile)
+          if [ -n "$FLAGS" ]; then
+            IFS=, read -ra list <<<"$FLAGS"
+            for f in "${list[@]}"; do args+=(--flag "$f"); done
+          fi
+          sha256sum games_cache.json | cut -d' ' -f1 > "$out/$name.dataset"
+          rc=0
+          npx tsx scripts/humanPrBenchmark.ts "${args[@]}" --dump "$out/$name.jsonl" > "$out/$name.txt" 2>&1 || rc=$?
+          if [ "$rc" != 0 ]; then tail -n 30 "$out/$name.txt"; exit "$rc"; fi
+          grep -E '^(## |agent tuning|bot decisions|elapsed)' "$out/$name.txt" || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: km-h-${{ matrix.arm }}-${{ matrix.table }}
+          path: ${{ runner.temp }}/out
+          retention-days: 5
+          if-no-files-found: error
+
+  aggregate:
+    needs: [plan, selfplay, human]
+    # 沒選的那一種會是 skipped；任何一片失敗就不彙總（整次量測是紅的），不出少了局的數字。
+    if: ${{ !cancelled() && needs.plan.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.selfplay.result) && contains(fromJSON('["success","skipped"]'), needs.human.result) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # 彙總程式用工作流程自己這一版（不是兩邊的版本）。
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v3
+        with:
+          version: 8
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --filter "@avalon/server..."
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: km-*
+          path: ${{ runner.temp }}/in
+          merge-multiple: true
+
+      - name: Paired summary
+        working-directory: packages/server
+        env:
+          LABEL: ${{ needs.plan.outputs.label }}
+          MODE: ${{ needs.plan.outputs.mode }}
+          SEED: ${{ needs.plan.outputs.seed }}
+          GAMES: ${{ needs.plan.outputs.games }}
+          SHARDS: ${{ needs.plan.outputs.shards }}
+          PLAYERS: ${{ needs.plan.outputs.players }}
+          BASE_REF: ${{ needs.plan.outputs.base_ref }}
+          BASE_SHA: ${{ needs.plan.outputs.base_sha }}
+          BASE_FLAGS: ${{ needs.plan.outputs.base_flags }}
+          CAND_REF: ${{ needs.plan.outputs.cand_ref }}
+          CAND_SHA: ${{ needs.plan.outputs.cand_sha }}
+          CAND_FLAGS: ${{ needs.plan.outputs.cand_flags }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          jq -n --arg node "$(node -v)" '{
+            label: env.LABEL, mode: env.MODE, seed: env.SEED, games: (env.GAMES | tonumber), shards: (env.SHARDS | tonumber), players: (env.PLAYERS | tonumber),
+            baseRef: env.BASE_REF, baseSha: env.BASE_SHA, baseFlags: env.BASE_FLAGS, candRef: env.CAND_REF, candSha: env.CAND_SHA, candFlags: env.CAND_FLAGS,
+            runUrl: env.RUN_URL, node: $node }' > "${RUNNER_TEMP}/meta.json"
+          npx tsx scripts/measure/aggregate.ts --in "${RUNNER_TEMP}/in" --out "${RUNNER_TEMP}/summary" --mode "$MODE" --games "$GAMES" \
+            --meta "${RUNNER_TEMP}/meta.json" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: knight-measure-summary
+          path: ${{ runner.temp }}/summary
+          retention-days: 30
+          if-no-files-found: error
