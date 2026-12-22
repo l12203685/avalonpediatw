@@ -43,13 +43,13 @@ function parseArgs(argv: string[]): Args {
       case '--games': args.games = Number.parseInt(next(), 10); break;
       case '--seed': args.seed = Number.parseInt(next(), 10); break;
       case '--start': args.start = Number.parseInt(next(), 10); break;
-      case '--players': args.players = Number.parseInt(next(), 10); break;
+      case '--players': args.players = Number(next()); break;
       case '--jsonl': args.jsonl = next(); break;
       case '--only': args.only = next() === 'variant' ? 'variant' : 'base'; break;
       default: throw new Error(`unknown argument ${a}`);
     }
   }
-  if (!(args.players >= 5 && args.players <= 10)) throw new Error(`--players needs 5–10, got ${args.players}`);
+  if (!Number.isInteger(args.players) || args.players < 5 || args.players > 10) throw new Error(`--players needs 5–10, got ${args.players}`);
   return args;
 }
 

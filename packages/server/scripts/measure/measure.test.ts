@@ -37,7 +37,7 @@ describe('自我對打的成對彙總', () => {
     expect(p.blueWin.cand).toBe(0.5);
     expect(p.blueWin.delta).toBe(0);
     expect(p.blueWin.high).toBeCloseTo(1.959964 * Math.sqrt(2 / 3 / 4), 12);
-    expect(p.blueWin.low).toBeCloseTo(-p.blueWin.high, 12);
+    expect(p.blueWin.low).toBeCloseTo(-p.blueWin.high!, 12);
     expect(p.blueWin).toMatchObject(meanCiOf([1, 0, 0, -1]));
     expect(p.threeBlue).toMatchObject({ base: 0.75, cand: 0.75, delta: 0 });
     expect(p.threeBlueKilled).toEqual({ base: 0.25, cand: 0.25, delta: 0, low: 0, high: 0 });
@@ -51,6 +51,16 @@ describe('自我對打的成對彙總', () => {
     expect(p.blueWin).toEqual({ base: 0, cand: 1, delta: 1, low: 1, high: 1 });
     // 基準沒有任何一局三藍：刺中率的分母是 0，不給數字
     expect(p.killedGivenThreeBlue).toMatchObject({ base: null, cand: 0, baseN: 0, candN: 3, delta: null, low: null, high: null });
+  });
+
+  it('只有一局、或分母只來自一局時給差但不給區間', () => {
+    const one = pairSelfPlay(arm([game(0, 'red')]), arm([game(0, 'alive')]));
+    expect(one.blueWin).toEqual({ base: 0, cand: 1, delta: 1, low: null, high: null });
+    // 六局裡只有第 3 局的派西派過隊：重抽幾次都是同一個差，不能寫成 [−100, −100]
+    const games = (red: boolean): SelfPlayGame[] => [0, 1, 2, 3, 4, 5].map((i) => game(i, 'alive', [[3, 1, 7, [7, 8, 9, 10]], ...(i === 3 ? [[4, 1, 5, [5, red ? 1 : 6, 7, 8, 9]] as Proposal] : [])]));
+    const p = pairSelfPlay(arm(games(true)), arm(games(false)));
+    expect(p.proposals!.find((r) => r.key === 'percival:real')!.anyRed).toEqual({ base: 1, cand: 0, baseN: 1, candN: 1, delta: -1, low: null, high: null });
+    expect(p.proposals!.find((r) => r.key === 'loyal:real')!.anyRed).toMatchObject({ baseN: 6, delta: 0, low: 0, high: 0 });
   });
 
   it('派隊帶紅／帶拇指：照隊長角色與階段分組，莫德雷德是紅但不是拇指，紅方隊長不算', () => {

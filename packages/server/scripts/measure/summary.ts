@@ -101,7 +101,7 @@ export function renderMarkdown(s: MeasureSummary): string {
   out.push(`| 基準 | \`${m.baseRef ?? '?'}\` @ \`${short(m.baseSha)}\` | ${m.baseFlags ? `\`${m.baseFlags}\`` : '（無）'} |`);
   out.push(`| 候選 | \`${m.candRef ?? '?'}\` @ \`${short(m.candSha)}\` | ${m.candFlags ? `\`${m.candFlags}\`` : '（無）'} |`, '');
   if (s.runsChecked !== null) out.push(`各片回報實際跑的版本與開關都和上表相同（${s.runsChecked} 片）。`, '');
-  out.push('差＝候選 − 基準。最右欄：區間整段在 0 以上「升」、整段在 0 以下「降」、其他「含 0」（看不出差別）。', '');
+  out.push('差＝候選 − 基準。「升」＝區間整段在 0 以上、「降」＝整段在 0 以下、「含 0」＝看不出差別。', '');
 
   if (s.selfplay) {
     const p = s.selfplay;

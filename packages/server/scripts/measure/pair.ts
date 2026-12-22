@@ -142,9 +142,9 @@ export function armDigest(games: ReadonlyMap<number, GameStat>): string {
   return h.digest('hex');
 }
 
-/** 每局 0/1 的比率：兩邊各自的比率與成對差（候選 − 基準）的 95% 區間。 */
-export interface PairedRate { base: number; cand: number; delta: number; low: number; high: number }
-/** 「分子 ÷ 分母」型的比率（分母每局不同）：兩邊的比率、分母，差的 95% 區間用局的成對自助法。分母是 0 的那一邊比率記 null。 */
+/** 每局 0/1 的比率：兩邊各自的比率與成對差（候選 − 基準）的 95% 區間。不到兩局時不給區間（null）。 */
+export interface PairedRate { base: number; cand: number; delta: number; low: number | null; high: number | null }
+/** 「分子 ÷ 分母」型的比率（分母每局不同）：兩邊的比率、分母，差的 95% 區間用局的成對自助法。分母是 0 的那一邊比率記 null；有一邊的分母不到兩局時不給區間。 */
 export interface RatioDelta { base: number | null; cand: number | null; baseN: number; candN: number; delta: number | null; low: number | null; high: number | null }
 
 export interface ProposalRow { key: string; anyRed: RatioDelta; thumb: RatioDelta; twoThumbs: RatioDelta }
@@ -176,7 +176,7 @@ function pairedRate(ids: readonly number[], a: ReadonlyMap<number, GameStat>, b:
   let sb = 0;
   const d = ids.map((i) => { const x = f(a.get(i)!); const y = f(b.get(i)!); sa += x; sb += y; return y - x; });
   const ci = meanCi(d);
-  return { base: n ? sa / n : 0, cand: n ? sb / n : 0, delta: ci.mean, low: ci.low, high: ci.high };
+  return { base: n ? sa / n : 0, cand: n ? sb / n : 0, delta: ci.mean, low: n > 1 ? ci.low : null, high: n > 1 ? ci.high : null };
 }
 
 const PROP_KEY_ORDER = ['loyal:real', 'loyal:doomed', 'merlin:real', 'merlin:doomed', 'percival:real', 'percival:doomed'];
@@ -235,12 +235,13 @@ export function pairSelfPlay(base: ReadonlyMap<number, GameStat>, cand: Readonly
       ratios.forEach((q, k) => { const x = ratio(ra, q); const y = ratio(rb, q); if (x !== null && y !== null) boots[k].push(y - x); });
     }
   }
+  const gamesWith = (m: Float64Array, col: number): number => ids.reduce((c, _, r) => c + (m[r * width + col] > 0 ? 1 : 0), 0);
   const ratioDelta = (k: number): RatioDelta => {
     const q = ratios[k];
     const x = ratio(sa, q);
     const y = ratio(sb, q);
-    // 重抽有一半以上算不出來（分母太小）就不給區間。
-    const ok = x !== null && y !== null && boots[k].length >= BOOT_SELFPLAY / 2;
+    // 有一邊的分母只來自一局時，怎麼重抽都是同一個值；重抽有一半以上算不出來時分母也太小：都不給區間。
+    const ok = x !== null && y !== null && gamesWith(MA, q[1]) > 1 && gamesWith(MB, q[1]) > 1 && boots[k].length >= BOOT_SELFPLAY / 2;
     const [low, high] = ok ? percentile95(boots[k]) : [null, null];
     return { base: x, cand: y, baseN: sa[q[1]], candN: sb[q[1]], delta: x !== null && y !== null ? y - x : null, low, high };
   };
