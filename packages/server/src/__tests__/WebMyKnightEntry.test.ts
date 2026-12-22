@@ -52,7 +52,7 @@ describe('myKnightEntryView', () => {
 describe('myKnightEntrySlot（讀取中先留位置）', () => {
   const NOW = 1_800_000_000_000;
   const jwt = (payload: Record<string, unknown>): string => `h.${Buffer.from(JSON.stringify(payload)).toString('base64url')}.s`;
-  const knight = { kind: 'knight' as const, name: 'AI騎士_ED_02', pending: null };
+  const knight = { kind: 'knight' as const, name: 'AI騎士_X', pending: null };
 
   it('本機存的 token 像不像正式帳號：訪客、過期的、讀不懂的都不算', () => {
     const later = NOW / 1000 + 60;
