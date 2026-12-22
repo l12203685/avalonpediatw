@@ -13,7 +13,7 @@
  *     誰帶的隊出任務成功／失敗、內黑、外白、對另一根拇指的票、湖的宣告、我自己的湖）。我自己的湖看到的那一根是確定的；
  *     我在隊上、失敗張數等於其他隊員人數的任務，其他隊員確定是紅。讀法取代舊的計分決定 A／B（拇指上過一張失敗的任務不再自動換邊）。
  *   - `percivalCarry39`：派西當隊長、第 2 局起：絕不同時帶兩根；比較不像梅林的那一根在讀法信心 ≥ 0.7 時不帶；
- *     比較像梅林的那一根只上過成功的任務就帶，否則照信心決定：1＝門檻（第 2 局前 4 次 0.63、第 2 局第 5 次 0.53、第 3–5 局 0.64），
+ *     比較像梅林的那一根只上過成功的任務就帶（第 3 局起改照 θ 代價，`percivalFlowLate` 位元 16），否則照信心決定：1＝門檻（第 2 局前 4 次 0.63、第 2 局第 5 次 0.53、第 3–5 局 0.64），
  *     2＝照真人的比例抽（信心 < 0.65 約 38%、0.65–0.8 約 70%、≥ 0.8 約 82%；第 2 局第 5 次：乾淨或被另一根拇指派過才帶，否則信心 ≥ 0.8）；
  *     第 3 局第 1 次提議另一格（門檻 0.55、信心 < 0.65 時 50%）。3＝同 1 的門檻（只有第 2 局第 5 次例外：用 2 的 0.8，不是 1 的 0.53；確認的數字就是這樣量的），但只改 A／B 的加減分、不硬擋拇指（邏輯優先 1E、不變量 INV-Pe2：
  *     除非確定是紅，派西不硬排除拇指）。
@@ -24,6 +24,7 @@ import type { PlayerObservation } from './types';
 import type { AgentTuning } from './AgentTuning';
 import { isForcedVoteRecord } from './belief/BeliefOptions';
 import { failCards, missionFailed } from './missionFacts';
+import { percivalThetaLate } from './PercivalThumbs';
 
 /** 模型的特徵（每一根拇指各算一次，取 X − Y 的差）。 */
 export const PERCIVAL_READ39_FEATURES = [
@@ -192,7 +193,8 @@ export function percivalThumbPlan39(tuning: Readonly<AgentTuning>, obs: PlayerOb
   const r3First = r === 3 && (obs.failCount ?? 0) === 0;
   const conf = read.conf;
   let carryFav: boolean;
-  if (conf >= 0.999 || succOnly(obs, read.fav)) carryFav = true;
+  // 第 3 局起（`percivalFlowLate` 位元 16；#590）：「只上過成功的任務就帶」不再無條件成立，帶不帶照 θ 代價（`percivalThetaLate`）。
+  if (conf >= 0.999 || (succOnly(obs, read.fav) && !percivalThetaLate(tuning, obs))) carryFav = true;
   else if (r === 2 && forced) {
     // Mode 3 uses mode 2's 0.8 here (not mode 1's 0.53): the gate-1 trace and the confirmation were measured this way.
     carryFav = thumbOnThumb(obs, read.fav, read.unfav) || conf >= (mode === 1 ? 0.53 : 0.8);

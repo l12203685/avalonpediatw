@@ -36,7 +36,7 @@ import { getDefaultAgentTuning, type AgentTuning } from './AgentTuning';
 import { redR1TeamPlanDraws, replayBothDraws, visibleTeammatesOn } from './RedR1Teammate';
 import { percivalNoThumbsR1Active, percivalR1ThumbException } from './PercivalThumbs';
 import { percivalR1LeadApplies, percivalR1TeamLegal } from './PercivalR1Lead';
-import { percivalFlowLeadTeam, percivalFlowPick, percivalFlowPlain } from './PercivalFlowLead';
+import { percivalFlowLeadRoute, percivalFlowLeadTeam, percivalFlowPick, percivalFlowPlain, percivalThumbSeatCheck, percivalThumbSeatPlain } from './PercivalFlowLead';
 import { loyalIntervalPick, loyalIntervalPlain, loyalIntervalTeam, loyalIntervalVote, loyalIntervalVotePlain, loyalIntervalVoteRead } from './LoyalInterval';
 import { MERLIN_LV_TRACE, merlinLoyalViewPlain } from './MerlinLoyalView';
 import { MERLIN_BASE_TRACE, merlinLoyalBasePlain } from './MerlinLoyalBase';
@@ -484,11 +484,14 @@ function replayPath(
           Object.assign(ironGateStats, ironSaved);
         }
         // 2026-12-11：理由照 Edward 的「兩個世界、交集、極化 vs 平滑」說（純邏輯、不寫機率）。
-        const pick = percivalFlowPick(shadow.tuning, obs, { loyalView: true });
-        const txt = pick ? percivalFlowPlain(obs, pick) : null;
-        const base = txt ? txt.rule : '派西照兩個世界挑隊';
+        // #590：第 3 局起沒走兩個世界挑隊的提議只檢查拇指那一格（`percivalFlowLeadRoute` = 'seat'）——理由照那一步寫，不說成兩個世界挑的隊。
+        const seatRoute = percivalFlowLeadRoute(shadow.tuning, obs) === 'seat';
+        const seat = seatRoute ? percivalThumbSeatCheck(shadow.tuning, obs, action.teamIds) : null;
+        const pick = seatRoute ? null : percivalFlowPick(shadow.tuning, obs, { loyalView: true });
+        const txt = seatRoute ? (seat ? percivalThumbSeatPlain(obs, seat) : null) : pick ? percivalFlowPlain(obs, pick) : null;
+        const base = txt ? txt.rule : seatRoute ? '派西檢查拇指那一格' : '派西照兩個世界挑隊';
         // 後面接「。」（choiceTxt 的 joinParts），這裡不留句號。
-        const basePlain = (txt ? txt.plain : '派西維爾把兩根姆指分成兩個世界來讀，挑照讀法最乾淨的隊').replace(/。+$/, '');
+        const basePlain = (txt ? txt.plain : seatRoute ? '派西維爾照公開資訊組隊，只換掉拇指那一格' : '派西維爾把兩根姆指分成兩個世界來讀，挑照讀法最乾淨的隊').replace(/。+$/, '');
         if (sameAction(final, flow)) return { rule: base, mismatch: !sameAction(flow, real), plain: basePlain };
         if (!sameAction(afterLines, flow)) {
           return {

@@ -12,12 +12,13 @@ import type { AgentAction, PlayerObservation } from './types';
 import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, parseTuningFlag } from './AgentTuning';
 import { bayesOptionsOf, bayesTeamRedsBelow } from './belief/BayesBelief';
 import { HeuristicAgent } from './HeuristicAgent';
-import { percivalFlowLeadApplies, percivalFlowLeadTeam, percivalFlowPick, percivalFlowPlain, percivalRbrR2Team } from './PercivalFlowLead';
+import { PERCIVAL_FLOW_MERLIN_SLOT, percivalFlowLeadApplies, percivalFlowLeadTeam, percivalFlowPick, percivalFlowPlain, percivalRbrR2Team } from './PercivalFlowLead';
 import { ironTeamBreach } from './IronGate';
 import { ironViewNow } from './IronRead';
+import { R4_MATCH_POINT_EPS } from './GoodRound5';
 
 const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
-/** 第 3–5 局全開（`percivalFlowLate` = 7）：第 4、5 局的位元預設關著（量測見 #590 PR），這裡測的是開了以後的行為。 */
+/** 第 3–5 局的位元全開（`percivalFlowLate` = 7）；位元 8、16（不看後驗有沒有被改到、θ 代價）在 `PercivalThetaLate.test.ts`。 */
 const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, percivalFlowLate: 7, ...over });
 const OFF = T({ percivalFlowLate: 0 });
 const v = (r: number, a: number, leader: string, team: string[], approved = false) => ({
@@ -53,37 +54,43 @@ const sorted = (t: readonly string[]): string[] => [...t].sort();
 const START = (me: string): AgentAction => ({ type: 'team_select', teamIds: [me, ...IDS.filter((id) => id !== me).slice(0, 4)] });
 const PROB_WORDS = /[0-9]+%|成[）)，；]|機會|機率|估計|分數最高|排第/;
 
-/** 派西能派的五人隊（有自己、不同時帶兩根姆指、過鐵邏輯、紅藍紅不整隊照派第 2 局的隊）裡 P(隊上不到 `k` 個紅) 的最大值。 */
+/** 派西能派的隊（有自己、不同時帶兩根姆指、過鐵邏輯、紅藍紅不整隊照派第 2 局的隊）裡 P(隊上不到 `k` 個紅) 的最大值。 */
 function bestBelow(o: PlayerObservation, k: number, tuning = T()): number {
+  return Math.max(...sendable(o, tuning).map((team) => bayesTeamRedsBelow(o, team, k, bayesOptionsOf(tuning)) ?? -1));
+}
+/** 派西能派的隊（同上）。 */
+function sendable(o: PlayerObservation, tuning = T()): string[][] {
   const me = o.myPlayerId;
   const [A, B] = o.knownWizards as [string, string];
   const others = IDS.filter((id) => id !== me);
   const size = o.currentRound === 3 ? 4 : 5;
   const view = ironViewNow(o);
   const r2 = percivalRbrR2Team(tuning, o);
-  const opts = bayesOptionsOf(tuning);
-  let best = -1;
+  const out: string[][] = [];
   const walk = (start: number, cur: string[]): void => {
     if (cur.length === size) {
       if (cur.includes(A) && cur.includes(B)) return;
       if (r2 && r2.every((id) => cur.includes(id))) return;
       if (ironTeamBreach(o, cur, view).length > 0) return;
-      best = Math.max(best, bayesTeamRedsBelow(o, cur, k, opts) ?? -1);
+      out.push(cur);
       return;
     }
     for (let i = start; i < others.length; i++) walk(i + 1, [...cur, others[i]]);
   };
   walk(0, [me]);
-  return best;
+  return out;
 }
 
 describe('percivalFlowLate: the flag', () => {
-  it('registered: all-off 0, default 1 (R3 only), parses 0–7', () => {
+  it('registered: all-off 0, default 31 (R3–R5 + no posterior-changed check + θ cost), parses 0–31', () => {
     expect(LEGACY_AGENT_TUNING.percivalFlowLate).toBe(0);
-    expect(DEFAULT_AGENT_TUNING.percivalFlowLate).toBe(1);
-    expect(parseTuningFlag('percivalFlowLate')).toEqual({ percivalFlowLate: 1 });
+    expect(DEFAULT_AGENT_TUNING.percivalFlowLate).toBe(31);
+    expect(parseTuningFlag('percivalFlowLate')).toEqual({ percivalFlowLate: 31 });
     expect(parseTuningFlag('percivalFlowLate=2')).toEqual({ percivalFlowLate: 2 });
-    expect(() => parseTuningFlag('percivalFlowLate=8')).toThrow();
+    expect(parseTuningFlag('percivalFlowLate=24')).toEqual({ percivalFlowLate: 24 });
+    expect(() => parseTuningFlag('percivalFlowLate=32')).toThrow();
+    expect(() => parseTuningFlag('percivalFlowLate=-1')).toThrow();
+    expect(() => parseTuningFlag('percivalFlowLate=1.5')).toThrow();
   });
 
   it('the gate: Percival leading at R3 / R4 / R5 per bit; R2 unchanged; off = only up to R2', () => {
@@ -100,12 +107,13 @@ describe('percivalFlowLate: the flag', () => {
     const only4 = T({ percivalFlowLate: 2 });
     expect([r3, r4, r5].map((o) => percivalFlowLeadApplies(only4, o))).toEqual([false, true, false]);
     expect(percivalFlowLeadApplies(OFF, obsQ(['fail'], 'P3', ['P2', 'P7']))).toBe(true);
-    // 預設只開第 3 局。
-    expect([r3, r4, r4b, r5].map((o) => percivalFlowLeadApplies(DEFAULT_AGENT_TUNING, o))).toEqual([true, false, false, false]);
+    // 預設第 3～5 局都開；只開第 3 局（#601 當時的預設）= 1。
+    expect([r3, r4, r4b, r5].map((o) => percivalFlowLeadApplies(DEFAULT_AGENT_TUNING, o))).toEqual([true, true, true, true]);
+    expect([r3, r4, r4b, r5].map((o) => percivalFlowLeadApplies(T({ percivalFlowLate: 1 }), o))).toEqual([true, false, false, false]);
     expect(percivalFlowLeadApplies(DEFAULT_AGENT_TUNING, obsQ(['fail', 'fail'], 'P3', ['P2', 'P7']))).toBe(true);
   });
 
-  it('blue two wins (R3 2:0, R4 2:1): the gate stays closed even with every bit on (wiki-207 二)', () => {
+  it('blue two wins (R3 2:0, R4 2:1): the gate stays closed even with every round bit on (wiki-207 二)', () => {
     for (const q of [['success', 'success'], BRB, ['fail', 'success', 'success']] as Q[][]) {
       const o = obsQ(q, 'P3', ['P2', 'P7']);
       expect(percivalFlowLeadApplies(T(), o), q.join()).toBe(false);
@@ -115,14 +123,29 @@ describe('percivalFlowLate: the flag', () => {
 });
 
 describe('R4 1:2 (red two wins, two fails needed): only whether this mission succeeds (wiki-207 一)', () => {
-  it('the leader picks the team with the most P(fewer than two reds) among the teams he may send — no Merlin discount, no lean', () => {
+  it('the leader picks, among the teams he may send, the steadiest (P(fewer than two reds) within ε of the best) and of those the cleanest (a thumb costs θ there) — no lean, no world', () => {
     for (const [me, thumbs] of [['P3', ['P2', 'P7']], ['P3', ['P1', 'P8']], ['P3', ['P6', 'P10']]] as [string, [string, string]][]) {
       for (const q of [RBR, SFF]) {
         const o = obsQ(q, me, thumbs);
         const p = percivalFlowPick(T(), o)!;
         expect(p.worlds.cell).toBe('redKey4');
         expect(p.worlds.onlyWin).toBe(true);
-        expect(bayesTeamRedsBelow(o, p.team, 2, bayesOptionsOf(T()))).toBeCloseTo(bestBelow(o, 2), 9);
+        // 「最多一個不確定的人」：先求不讓兩個紅同車；一樣穩（差不到 ε）的隊裡挑隊上沒有紅的機率最高的（忠臣隊長的 `matchPointTeam` 同一條）。
+        // 派西多一條：一樣穩的隊裡帶拇指要乘 θ（這一局的勝算一樣時不讓梅林更好認；這些局面公開資訊都沒有認定哪根拇指鐵藍）。
+        const opts = bayesOptionsOf(T());
+        const top = bestBelow(o, 2);
+        const mine2 = bayesTeamRedsBelow(o, p.team, 2, opts)!;
+        expect(mine2).toBeGreaterThanOrEqual(top - R4_MATCH_POINT_EPS - 1e-9);
+        const near = sendable(o).filter((team) => bayesTeamRedsBelow(o, team, 2, opts)! >= top - R4_MATCH_POINT_EPS);
+        const cleanTheta = (team: readonly string[]): number => bayesTeamRedsBelow(o, [...team], 1, opts)! * (team.some((x) => thumbs.includes(x)) ? PERCIVAL_FLOW_MERLIN_SLOT : 1);
+        expect(cleanTheta(p.team)).toBeCloseTo(Math.max(...near.map(cleanTheta)), 9);
+        // 改挑別隊時記下原本最穩的那隊（說明用），而且原本那隊真的是最穩的；改挑的理由照實記（比較乾淨，或那隊帶了拇指）。
+        if (p.steadiest) {
+          expect(bayesTeamRedsBelow(o, p.steadiest.team, 2, opts)).toBeCloseTo(top, 9);
+          const cleaner = bayesTeamRedsBelow(o, p.team, 1, opts)! > bayesTeamRedsBelow(o, p.steadiest.team, 1, opts)! + 1e-9;
+          if (cleaner) expect(p.steadiest.hideThumb).toBeNull();
+          else expect(thumbs).toContain(p.steadiest.hideThumb);
+        } else expect(mine2).toBeCloseTo(top, 9);
         const led = teamOf(percivalFlowLeadTeam(T(), o, START(me)));
         expect(led).toEqual(sorted(p.team));
         // 關掉：第 4 局不走這條（原本的隊不動）。

@@ -1,0 +1,447 @@
+/**
+ * 派西第 3 局起：不看後驗有沒有被改到（`percivalFlowLate` 位元 8）、派梅林照 θ 代價（位元 16）、第 4 局 1:2 的「最多一個不確定的人」（#590）。
+ *
+ * 百科〈派西維爾〉（wiki-176）〈思考 SOP〉：派 A 拇指＝信 A 梅 B 娜的最佳組合、派 B……、不派 A、B——不分第幾局、也不分有沒有拇指派過隊。
+ * 〈聽牌與決勝局〉（wiki-207）一【邏輯】1:2 的第 4 局「可以容許一人不確定；兩個壞人就會輸」；二【經驗】藍方聽牌「選公開資訊推得出來的組合。
+ * 組合有理由，也是在保護梅林」「公開資訊會派錯時，先利用藍方的容錯，用最小幅度修正」；派西「保護梅林、不要出賣資訊來源」。
+ * `docs/ai/PERCIVAL_CALIBRATION.md`：「一般能不派梅林就盡量不派」（θ）。局面都是編的（只有座位）；牌譜寫法見 `scenarios/scenarioSuite.ts`。
+ */
+import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_AGENT_TUNING, type AgentTuning } from './AgentTuning';
+import { HeuristicAgent } from './HeuristicAgent';
+import { ForwardAgent } from './forward/ForwardAgent';
+import { withSeededRandom } from './benchmark/agreement';
+import { bayesOptionsOf, bayesTeamRedsBelow, flowReadFired } from './belief/BayesBelief';
+import { percivalRead39, percivalThumbPlan39 } from './BlueRound39Percival';
+import {
+  PERCIVAL_FLOW_MERLIN_SLOT, PERCIVAL_LATE_ALWAYS, percivalFlowLeadApplies, percivalFlowLeadRoute, percivalFlowLeadStats, percivalFlowLeadTeam, percivalFlowPick,
+  percivalFlowPlain, percivalThumbSeatApplies, percivalThumbSeatCheck, percivalThumbSeatPlain,
+} from './PercivalFlowLead';
+import { PERCIVAL_LATE_THETA, percivalThetaLate } from './PercivalThumbs';
+import { R4_MATCH_POINT_EPS } from './GoodRound5';
+import { explainTeamProposal } from './explain';
+import { answerScenario, buildScenario, observationOf } from './scenarios/scenarioSuite';
+import type { AgentAction, PlayerObservation } from './types';
+
+vi.setConfig({ testTimeout: 240_000 });
+
+const T = (late: number, over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, percivalFlowLate: late, ...over });
+/** 全開（這個 PR 的預設）。 */
+const NEW = T(31);
+/** #601 當時的預設：只有第 3 局照兩個世界。 */
+const OLD = T(1);
+const id = (c: string): string => (c === '0' ? 'P10' : `P${c}`);
+const ids = (t: string): string[] => [...t].map(id);
+const ch = (x: string): string => (x === 'P10' ? '0' : x.slice(1));
+const seats = (team: readonly string[]): string => team.map(ch).sort((x, y) => (x === '0' ? 10 : Number(x)) - (y === '0' ? 10 : Number(y))).join('');
+const PROB_WORDS = /[0-9]+%|成[）)，；]|機會|機率|估計|分數最高|排第/;
+
+type Ask = { kind: 'team'; seat: string } | { kind: 'vote'; seat: string; team: string };
+interface Sc { roles: string; record: string[] }
+function built(s: Sc, ask: Ask) {
+  return buildScenario({ id: 'theta-late', cls: 'x', title: '', source: '', roles: s.roles, record: s.record, ask, expect: [] } as never);
+}
+function obsOf(s: Sc, ask: Ask): PlayerObservation {
+  const o = observationOf(built(s, ask));
+  return { ...o, seatTeam: o.myTeam };
+}
+function act(obs: PlayerObservation, tuning: AgentTuning, seed = 'theta-late'): AgentAction {
+  return withSeededRandom(seed, () => {
+    const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, tuning);
+    agent.onGameStart(obs);
+    return agent.act(obs);
+  });
+}
+const teamOf = (a: AgentAction): string => (a.type === 'team_select' ? seats(a.teamIds) : `(${a.type})`);
+const select = (team: string): AgentAction => ({ type: 'team_select', teamIds: ids(team) });
+
+// roles = 刺客／莫甘娜／莫德雷德／奧伯倫／派西維爾／梅林 的座位。
+/** 第 3 局 2:0（好人兩勝）：5 家派西當隊長，拇指 2（梅林）、7（莫甘娜）。第 1 局 2、3、6 成功（2 派的），第 2 局 1、2、3、6 成功。 */
+const S20: Sc = { roles: '970452', record: ['123', '236 1+ 5+ 8+', 'ooo', '1236 7+', '1236 5+ 8+', 'oooo', '0>8 o'] };
+/** 第 4 局 2:1（好人兩勝）：7 家派西當隊長，拇指 3（梅林）、9（莫甘娜）。2、3、5 成功；2、3、5、4 一張失敗；2、3、5、6 成功；兩次湖。 */
+const S21: Sc = { roles: '491073', record: ['125', '235 6+ 7+ 8+', 'ooo', '2356', '2354 9+ 0+', 'ooox', '0>2 o', '2356 7+', '2356 7+ 8+', 'oooo', '2>4 x'] };
+/** 第 3 局 1:1：5 家派西當隊長，拇指 8（梅林）、9（莫甘娜）都還沒當過隊長。 */
+const S11: Sc = { roles: '193058', record: ['124', '246 5+ 7+ 8+', 'ooo', '2463', '2461 3+ 9+', 'ooox', '0>6 o'] };
+/**
+ * 第 4 局 2:1 的強制局（第 5 次提議）：9 家派西當隊長，拇指 7（莫甘娜）、8（梅林）。2、3、6 成功；2、3、6、4 一張失敗；2、3、5、6 成功；
+ * 第 4 局前四次提議都被否決。
+ */
+const S21F: Sc = { roles: '471098', record: ['123', '236 1+ 5+ 8+', 'ooo', '2364 9+ 0+', 'ooox', '0>2 o', '2356 7+ 8+', 'oooo', '2>4 x', '23569', '23568', '23567', '23568'] };
+/** 站長優先 spot「藍紅紅＋二湖後第四局」：8 家派西當隊長（1:2），拇指 1（梅林）、4（莫甘娜）。 */
+const BRR: Sc = { roles: '749081', record: ['123', '236 1+ 5+ 8+', 'ooo', '2365', '2364 7+ 9+', 'ooox', '0>3 o', '2356', '2356 1+', '2367 9+ 0+ 4+', 'ooox', '3>7 x'] };
+
+describe('percivalFlowLate bits 8 / 16: scope', () => {
+  it('bit values; percivalThetaLate only from R3, 10 players, two thumbs, the flow pick on', () => {
+    expect(PERCIVAL_LATE_ALWAYS).toBe(8);
+    expect(PERCIVAL_LATE_THETA).toBe(16);
+    const o = obsOf(S20, { kind: 'team', seat: '5' });
+    expect(o.currentRound).toBe(3);
+    expect(percivalThetaLate(NEW, o)).toBe(true);
+    expect(percivalThetaLate(T(16), o)).toBe(true);
+    expect(percivalThetaLate(T(15), o)).toBe(false);
+    expect(percivalThetaLate(T(31, { percivalFlowLead: 0 }), o)).toBe(false);
+    for (const r of [1, 2]) expect(percivalThetaLate(NEW, { ...o, currentRound: r })).toBe(false);
+    expect(percivalThetaLate(NEW, { ...o, myRole: 'loyal' })).toBe(false);
+    expect(percivalThetaLate(NEW, { ...o, playerCount: 9 })).toBe(false);
+    expect(percivalThetaLate(NEW, { ...o, knownWizards: [o.knownWizards![0]] })).toBe(false);
+    // 拇指那一格的檢查：同一個範圍，而且要是自己當隊長、好人座位。
+    expect(percivalThumbSeatApplies(NEW, o)).toBe(true);
+    expect(percivalThumbSeatApplies(T(15), o)).toBe(false);
+    expect(percivalThumbSeatApplies(NEW, { ...o, currentLeader: 'P6' })).toBe(false);
+    expect(percivalThumbSeatApplies(NEW, { ...o, gamePhase: 'team_vote' })).toBe(false);
+    expect(percivalThumbSeatApplies(NEW, { ...o, publicLoyalView: true })).toBe(false);
+  });
+});
+
+/** 有自己、剛好帶一根拇指、人數對的每一隊。 */
+function oneThumbTeams(o: PlayerObservation): string[][] {
+  const me = o.myPlayerId;
+  const th = o.knownWizards ?? [];
+  const size = o.currentRound === 3 ? 4 : 5;
+  const others = o.allPlayerIds.filter((x) => x !== me);
+  const out: string[][] = [];
+  const walk = (start: number, cur: string[]): void => {
+    if (cur.length === size) { if (cur.filter((x) => th.includes(x)).length === 1) out.push(cur); return; }
+    for (let i = start; i < others.length; i++) walk(i + 1, [...cur, others[i]]);
+  };
+  walk(0, [me]);
+  return out;
+}
+
+describe('the thumb-seat check at blue two wins (bit 16; wiki-207 二): the public team is the base, only the thumb seat is looked at', () => {
+  for (const [name, s, seat, forced] of [['R3 2:0', S20, '5', false], ['R4 2:1', S21, '7', false], ['R4 2:1 forced (5th proposal)', S21F, '9', true]] as const) {
+    it(`${name}: every team with one thumb — never adds a thumb, changes one seat at most, and follows the committed world and θ`, () => {
+      const o = obsOf(s, { kind: 'team', seat });
+      expect(percivalFlowLeadApplies(NEW, o)).toBe(false);
+      expect(percivalFlowLeadRoute(NEW, o)).toBe('seat');
+      expect(percivalFlowLeadRoute(OLD, o)).toBeNull();
+      const p = percivalFlowPick(NEW, o)!;
+      // 強制局兩個世界挑隊那邊只看開不開藍；好人兩勝時拇指那一格照樣藏梅林優先（三藍就進刺殺），不改用「只看開不開藍」。
+      expect(p.worlds.onlyWin).toBe(forced);
+      const [A, B] = p.worlds.thumbs;
+      const seen = { keepExplained: 0, keepTheta: 0, swapMerlin: 0, swapMorgana: 0 };
+      for (const base of oneThumbTeams(o)) {
+        const c = percivalThumbSeatCheck(NEW, o, base);
+        const s0 = p.scoreOf(base);
+        // 本來就不能派的隊（確定紅、鐵邏輯）不管，交給後面的鐵邏輯那一步。
+        if (!s0) { expect(c, seats(base)).toBeNull(); continue; }
+        expect(c, seats(base)).not.toBeNull();
+        const X = base.includes(A) ? A : B;
+        const kX = X === A ? 0 : 1;
+        const kO = kX === 0 ? 1 : 0;
+        expect(c!.thumb).toBe(X);
+        expect(c!.blueMatch).toBe(true);
+        // 只換拇指那一格，換上來的不是拇指，自己還在。
+        expect(c!.team.includes(o.myPlayerId)).toBe(true);
+        if (c!.swapIn === null) expect(c!.team).toEqual(base);
+        else {
+          expect([A, B]).not.toContain(c!.swapIn);
+          expect(seats(c!.team)).toBe(seats(base.map((x) => (x === X ? c!.swapIn! : x))));
+          expect(p.scoreOf(c!.team)).not.toBeNull();
+          expect(p.publicBlock(c!.team)).toBeNull();
+        }
+        const believedMorgana = p.worlds.weight[kX] < p.worlds.weight[kO];
+        expect(c!.why).toBe(believedMorgana ? 'morgana' : 'merlin');
+        // 換完的隊沒有拇指：再檢查一次不會再動。
+        if (c!.swapIn !== null) expect(percivalThumbSeatCheck(NEW, o, c!.team)).toBeNull();
+        const swaps = o.allPlayerIds.filter((y) => !base.includes(y) && y !== A && y !== B).map((y) => base.map((x) => (x === X ? y : x)))
+          .filter((t) => p.scoreOf(t) !== null && p.publicBlock(t) === null);
+        if (believedMorgana) {
+          // 比較相信他是莫甘娜：那個世界裡有任何一隊換了會比較乾淨就換（公開資訊會派錯時用最小幅度修正）。
+          const better = swaps.some((t) => p.scoreOf(t)!.clean[kO] > s0.clean[kO] + 1e-9);
+          expect(c!.swapIn !== null, seats(base)).toBe(better);
+          if (c!.swapIn) seen.swapMorgana++;
+        } else {
+          // 比較相信他是梅林：留著他乘 θ；有公開理由（隊裡留著一整支他上過、沒出失敗牌的任務隊）不打折，一定留著。
+          const theta = c!.explained ? 1 : PERCIVAL_FLOW_MERLIN_SLOT;
+          const better = swaps.some((t) => p.scoreOf(t)!.clean[kX] > s0.clean[kX] * theta + 1e-9);
+          expect(c!.swapIn !== null, seats(base)).toBe(better);
+          if (c!.explained) { expect(c!.swapIn).toBeNull(); seen.keepExplained++; } else if (c!.swapIn) seen.swapMerlin++; else seen.keepTheta++;
+          if (c!.swapIn) expect(p.scoreOf(c!.team)!.clean[kX]).toBeGreaterThan(s0.clean[kX] * PERCIVAL_FLOW_MERLIN_SLOT);
+        }
+        // 掛點：照檢查的結果換；位元 16 關著（#601 的預設）原樣回傳。
+        const a = select(seats(base));
+        const led = percivalFlowLeadTeam(NEW, o, a, { record: false });
+        expect(teamOf(led)).toBe(seats(c!.team));
+        if (c!.swapIn === null) expect(led).toBe(a);
+        expect(percivalFlowLeadTeam(OLD, o, a, { record: false })).toBe(a);
+        expect(percivalFlowLeadTeam(T(15), o, a, { record: false })).toBe(a);
+        // 理由：只講邏輯、不寫機率；沒換就沒有理由要寫。
+        const txt = percivalThumbSeatPlain(o, c!);
+        if (c!.swapIn === null) expect(txt).toBeNull();
+        else {
+          expect(txt!.plain).not.toMatch(PROB_WORDS);
+          expect(txt!.plain).toContain('藏梅林優先');
+          expect(txt!.plain).toContain(`${ch(X)}家`);
+          expect(txt!.plain).toContain(believedMorgana ? '莫甘娜' : '能不派梅林就不派');
+        }
+      }
+      // 這個局面裡三種情況都出現過：有公開理由的梅林留著、沒有公開理由的梅林換掉、比較像莫甘娜的換掉。
+      expect(seen.keepExplained).toBeGreaterThan(0);
+      expect(seen.swapMerlin + seen.swapMorgana).toBeGreaterThan(0);
+      if (!forced) {
+        expect(seen.swapMerlin).toBeGreaterThan(0);
+        expect(seen.swapMorgana).toBeGreaterThan(0);
+      }
+    });
+  }
+
+  it('no thumb on the team, both thumbs, or the leader not on it: untouched (never adds Merlin by itself)', () => {
+    const o = obsOf(S20, { kind: 'team', seat: '5' });
+    for (const base of ['1356', '2567', '1236']) {
+      expect(percivalThumbSeatCheck(NEW, o, ids(base)), base).toBeNull();
+      const a = select(base);
+      expect(percivalFlowLeadTeam(NEW, o, a, { record: false })).toBe(a);
+    }
+  });
+
+  it('diagnostic counter: a swap is counted once; an explain replay (record: false) does not count', () => {
+    const o = obsOf(S20, { kind: 'team', seat: '5' });
+    const base = oneThumbTeams(o).find((t) => percivalThumbSeatCheck(NEW, o, t)?.swapIn)!;
+    const before = percivalFlowLeadStats.seatSwaps;
+    percivalFlowLeadTeam(NEW, o, select(seats(base)), { record: false });
+    expect(percivalFlowLeadStats.seatSwaps).toBe(before);
+    percivalFlowLeadTeam(NEW, o, select(seats(base)));
+    expect(percivalFlowLeadStats.seatSwaps).toBe(before + 1);
+  });
+});
+
+describe('bit 16 replaces the two ad-hoc bonuses for sending the likelier Merlin (from R3 only)', () => {
+  const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
+  const vote = (round: number, attempt: number, leader: string, team: string[], yes: string[], approved: boolean) => ({
+    round, attempt, leader, team, approved, votes: Object.fromEntries(IDS.map((x) => [x, yes.includes(x)])),
+  });
+  /**
+   * 5 家派西、拇指 1、2。第 1 局：1 派過 1、5、6（帶了我；被否決），3 派的 3、1、2 成功（兩根拇指都在上面）；第 2 局 4、6、7、8 一張失敗；
+   * 第 3 局第 1 次 9 派的被否決，現在是第 2 次。兩根拇指只差「1 派過我」：讀法略偏 1，信心不到帶拇指的門檻；1 只上過成功的任務。
+   */
+  const planObs = (round: number): PlayerObservation => ({
+    myPlayerId: 'P5', myRole: 'percival', knownWizards: ['P1', 'P2'], myTeam: 'good', seatTeam: 'good', playerCount: 10, allPlayerIds: IDS, knownEvils: [],
+    currentRound: round, currentLeader: 'P5', gamePhase: 'team_select', failCount: round === 3 ? 1 : 0,
+    questResults: round === 3 ? ['success', 'fail'] : ['success'],
+    questHistory: [
+      { round: 1, team: ['P3', 'P1', 'P2'], result: 'success', failCount: 0 },
+      ...(round === 3 ? [{ round: 2, team: ['P4', 'P6', 'P7', 'P8'], result: 'fail', failCount: 1 }] : []),
+    ],
+    voteHistory: [
+      vote(1, 1, 'P1', ['P1', 'P5', 'P6'], ['P1', 'P5', 'P6'], false),
+      vote(1, 2, 'P3', ['P3', 'P1', 'P2'], ['P1', 'P2', 'P3', 'P4', 'P6', 'P7'], true),
+      ...(round === 3 ? [
+        vote(2, 1, 'P4', ['P4', 'P6', 'P7', 'P8'], ['P4', 'P6', 'P7', 'P8', 'P9', 'P10'], true),
+        vote(3, 1, 'P9', ['P9', 'P3', 'P10', 'P6'], ['P9', 'P3', 'P10', 'P6'], false),
+      ] : []),
+    ],
+    lakeHistory: [], myLakeResults: [], proposedTeam: [],
+  } as unknown as PlayerObservation);
+
+  it('percivalThumbPlan39 (hard mode): "only sat on succeeded missions" no longer carries by itself from R3; R2 unchanged', () => {
+    const o3 = planObs(3);
+    const read = percivalRead39(o3)!;
+    expect(read.fav).toBe('P1');
+    // 信心不到第 3 局的門檻（0.64）：帶不帶只剩「只上過成功的任務」這一條在決定。
+    expect(read.conf).toBeGreaterThan(0.55);
+    expect(read.conf).toBeLessThan(0.64);
+    const hard = (late: number): AgentTuning => T(late, { percivalCarry39: 1 });
+    expect(percivalThumbPlan39(hard(7), o3)!.carryFav).toBe(true);
+    expect(percivalThumbPlan39(hard(15), o3)!.carryFav).toBe(true);
+    const now = percivalThumbPlan39(hard(31), o3)!;
+    expect(now.carryFav).toBe(false);
+    expect(now.barred.has('P1')).toBe(true);
+    // 預設的軟模式：計畫只改加減分；位元 16 開著時第 3 局起沒有「帶 A」的加分，計畫不再讓比較像梅林的那根有任何好處。
+    expect(percivalThumbPlan39(T(31), o3)!.soft).toBe(true);
+    expect(percivalThumbPlan39(T(31), o3)!.carryFav).toBe(false);
+    // 第 2 局：兩種設定同一個計畫。
+    const o2 = planObs(2);
+    for (const mode of [1, 3]) {
+      const a = percivalThumbPlan39(T(7, { percivalCarry39: mode }), o2)!;
+      const b = percivalThumbPlan39(T(31, { percivalCarry39: mode }), o2)!;
+      expect(b.carryFav).toBe(a.carryFav);
+      expect([...b.barred].sort()).toEqual([...a.barred].sort());
+      expect(a.carryFav).toBe(true);
+    }
+  });
+});
+
+/** 派西能派的隊：有自己、人數對、不同時帶兩根拇指、`scoreOf` 算得出來（不帶確定紅、過鐵邏輯）。 */
+function legalTeams(o: PlayerObservation, p: NonNullable<ReturnType<typeof percivalFlowPick>>): string[][] {
+  const me = o.myPlayerId;
+  const size = o.currentRound === 3 ? 4 : 5;
+  const others = o.allPlayerIds.filter((x) => x !== me);
+  const out: string[][] = [];
+  const walk = (start: number, cur: string[]): void => {
+    if (cur.length === size) { if (p.scoreOf(cur) !== null) out.push(cur); return; }
+    for (let i = start; i < others.length; i++) walk(i + 1, [...cur, others[i]]);
+  };
+  walk(0, [me]);
+  return out;
+}
+
+describe('bit 8: from R3 the two-world pick no longer waits for "a thumb has led a team" (wiki-176 思考 SOP)', () => {
+  it('R3 1:1, neither thumb has led: without bit 8 the pick is skipped; with it Percival commits to a world and picks inside it', () => {
+    const o = obsOf(S11, { kind: 'team', seat: '5' });
+    expect(o.currentRound).toBe(3);
+    expect(flowReadFired(o, bayesOptionsOf(NEW))).toBe(false);
+    expect(percivalFlowLeadApplies(NEW, o)).toBe(true);
+    expect(percivalFlowLeadRoute(T(7), o)).toBeNull();
+    expect(percivalFlowLeadRoute(T(23), o)).toBe('seat');
+    expect(percivalFlowLeadRoute(T(15), o)).toBe('worlds');
+    expect(percivalFlowLeadRoute(NEW, o)).toBe('worlds');
+    const p = percivalFlowPick(NEW, o)!;
+    expect(p.worlds.onlyWin).toBe(false);
+    expect(p.committed).not.toBeNull();
+    const k = p.committed!;
+    const [A, B] = p.worlds.thumbs;
+    const mer = k === 0 ? A : B;
+    const mor = k === 0 ? B : A;
+    // 選了世界：不帶那個世界的莫甘娜；帶那個世界的梅林要付 θ（公開資訊沒認定他鐵藍）。
+    expect(p.team).not.toContain(mor);
+    expect(p.slot[k]).toBe(PERCIVAL_FLOW_MERLIN_SLOT);
+    const mine = p.scoreOf(p.team)!;
+    const value = (s: NonNullable<ReturnType<typeof p.scoreOf>>): number => s.clean[k] * (s.team.includes(mer) ? p.slot[k] : 1);
+    // 這隊在選定的世界裡（算進 θ）不輸任何一隊太多：C4／C7 只在差不多好的隊裡挑。
+    const top = Math.max(...legalTeams(o, p).filter((t) => !t.includes(mor) && p.publicBlock(t) === null).map((t) => value(p.scoreOf(t)!)));
+    expect(value(mine)).toBeGreaterThan(top - 0.1);
+    // 整個代理人：就是這一隊；位元 8 關著（7）時不是從這裡來的。
+    expect(teamOf(act(o, NEW))).toBe(seats(p.team));
+    expect(teamOf(percivalFlowLeadTeam(NEW, o, select('1235'), { record: false }))).toBe(seats(p.team));
+    expect(teamOf(percivalFlowLeadTeam(T(7), o, select('1235'), { record: false }))).toBe('1235');
+    const txt = percivalFlowPlain(o, percivalFlowPick(NEW, o, { loyalView: true })!).plain;
+    expect(txt).toContain('兩個世界');
+    expect(txt).not.toMatch(PROB_WORDS);
+  });
+
+  it('R1 / R2 are untouched: same route, same team, same vote with and without the new bits (Spot 2 / Spot 3 records included)', () => {
+    const SPOT2 = ['137', '249', '359', '479'];
+    const SPOT3 = ['126 0+', '249', '135 8+', '378 149+', 'oox'];
+    const R1 = S11.record.slice(0, 1);
+    const R2 = S11.record.slice(0, 3);
+    const cases: [string, Sc, Ask][] = [
+      // Spot 3：5 家派西第 2 局第 1 次提議（拇指 3、6）。答案釘在 `PercivalSpot3Bayes.test.ts`、`IntervalView.test.ts`。
+      ['Spot 3 (2-1 lead)', { roles: '764953', record: SPOT3 }, { kind: 'team', seat: '5' }],
+      // Spot 2 的牌譜：5 家派西第 1 局第 5 次提議（強制局）。
+      ['Spot 2 record (1-5 lead)', { roles: '324059', record: SPOT2 }, { kind: 'team', seat: '5' }],
+      // 第 2 局第 1 次提議，兩根拇指（8、9）都還沒派過隊。
+      ['2-1 lead, no thumb has led', { roles: '195038', record: R2 }, { kind: 'team', seat: '3' }],
+      ['1-2 vote', { roles: '193058', record: R1 }, { kind: 'vote', seat: '5', team: '246' }],
+      ['2-1 vote, a thumb on the team', { roles: '193058', record: R2 }, { kind: 'vote', seat: '5', team: '2368' }],
+      ['2-1 vote, both thumbs on the team', { roles: '193058', record: R2 }, { kind: 'vote', seat: '5', team: '3589' }],
+    ];
+    for (const [name, sc, ask] of cases) {
+      const o = obsOf(sc, ask);
+      expect(o.currentRound, name).toBeLessThan(3);
+      expect(percivalThetaLate(NEW, o), name).toBe(false);
+      expect(percivalThumbSeatApplies(NEW, o), name).toBe(false);
+      expect(percivalFlowLeadRoute(NEW, o), name).toBe(percivalFlowLeadRoute(OLD, o));
+      expect(percivalFlowLeadRoute(NEW, o), name).not.toBe('seat');
+      for (const seed of ['a', 'b', 'c']) expect(act(o, NEW, seed), `${name} ${seed}`).toEqual(act(o, OLD, seed));
+    }
+  });
+});
+
+describe('priority spot「藍紅紅＋二湖後第四局」(R4 1:2, Percival leads 4-1): at most one uncertain seat (wiki-207 一)', () => {
+  it('only whether this mission succeeds: the steadiest teams, of those the cleanest (a thumb costs θ there); never both thumbs — here 2、3、6 ＋ himself ＋ one uncertain seat, Merlin stays off', () => {
+    const o = obsOf(BRR, { kind: 'team', seat: '8' });
+    expect(o.currentRound).toBe(4);
+    expect(o.questResults).toEqual(['success', 'fail', 'fail']);
+    expect((o.lakeHistory ?? []).length).toBe(2);
+    expect(percivalFlowLeadRoute(NEW, o)).toBe('worlds');
+    // #601 當時的預設（只開第 3 局）：這一格不走兩個世界挑隊。
+    expect(percivalFlowLeadRoute(OLD, o)).toBeNull();
+    const p = percivalFlowPick(NEW, o)!;
+    expect(p.worlds.cell).toBe('redKey4');
+    expect(p.worlds.onlyWin).toBe(true);
+    const [A, B] = p.worlds.thumbs;
+    expect(p.team.includes(A) && p.team.includes(B)).toBe(false);
+    const opts = bayesOptionsOf(NEW);
+    const legal = legalTeams(o, p);
+    const top = Math.max(...legal.map((t) => p.scoreOf(t)!.whole));
+    const mine = p.scoreOf(p.team)!;
+    // 先求不讓兩個紅方同車（和最穩的隊差不到 ε）……
+    expect(mine.whole).toBeGreaterThanOrEqual(top - R4_MATCH_POINT_EPS - 1e-9);
+    expect(mine.whole).toBeCloseTo(bayesTeamRedsBelow(o, p.team, 2, opts)!, 9);
+    // ……一樣穩的隊裡，隊上沒有紅的機率最高（「可以容許一人不確定」不是多帶一個也沒差）；帶拇指要乘 θ（這一局的勝算一樣時不讓梅林更好認）。
+    const near = legal.filter((t) => p.scoreOf(t)!.whole >= top - R4_MATCH_POINT_EPS);
+    const cleanTheta = (t: readonly string[]): number => bayesTeamRedsBelow(o, t, 1, opts)! * (t.includes(A) || t.includes(B) ? PERCIVAL_FLOW_MERLIN_SLOT : 1);
+    expect(cleanTheta(p.team)).toBeCloseTo(Math.max(...near.map(cleanTheta)), 9);
+    // 這個局面：2、3、6（第 1 局成功）＋自己＋ 5 家（一個不確定的人）。帶 1 家（照讀法是梅林）的 1、2、3、6、8 一樣穩、也更乾淨，
+    // 但保護局本來就容許一個不確定的人，不需要把梅林放上隊。
+    expect(seats(p.team)).toBe('23568');
+    expect(near.map((t) => seats(t))).toContain('12368');
+    expect(bayesTeamRedsBelow(o, ids('12368'), 1, opts)!).toBeGreaterThan(bayesTeamRedsBelow(o, p.team, 1, opts)!);
+    expect(p.steadiest).toBeNull();
+    // 讀法：4 家（派過開紅的 2、3、4、6）是莫甘娜、1 家是梅林。
+    expect(p.worlds.thumbs).toEqual(['P1', 'P4']);
+    expect(p.worlds.weight[0]).toBeGreaterThan(0.9);
+    // 整個代理人派的就是這一隊；白話只講邏輯。
+    expect(teamOf(act(o, NEW))).toBe(seats(p.team));
+    const txt = percivalFlowPlain(o, percivalFlowPick(NEW, o, { loyalView: true })!).plain;
+    expect(txt).toContain('這局開紅就輸');
+    expect(txt).toContain('兩個紅方同車');
+    expect(txt).not.toMatch(PROB_WORDS);
+  });
+});
+
+describe('R5 2:2 (both sides on match point; wiki-207 三): two worlds, commit, θ for sending Merlin', () => {
+  /** 上面那個局面打到 2:2：8 家派的 1、2、3、6、8 五個成功；7 家湖 9 家說紅。9 家派西當第 5 局的隊長（拇指 1、4）。 */
+  const S22: Sc = { roles: '745091', record: [...BRR.record, '12368 9+', 'ooooo', '7>9 x'] };
+  it('the pick stays inside the committed world, never sends its Morgana, and Merlin rides only when the team is enough cleaner to pay θ', () => {
+    const o = obsOf(S22, { kind: 'team', seat: '9' });
+    expect(o.currentRound).toBe(5);
+    expect(percivalFlowLeadRoute(NEW, o)).toBe('worlds');
+    expect(percivalFlowLeadRoute(OLD, o)).toBeNull();
+    const p = percivalFlowPick(NEW, o)!;
+    expect(p.worlds.onlyWin).toBe(false);
+    expect(p.committed).not.toBeNull();
+    const k = p.committed!;
+    const [A, B] = p.worlds.thumbs;
+    const mer = k === 0 ? A : B;
+    const mor = k === 0 ? B : A;
+    expect(p.team).not.toContain(mor);
+    const value = (t: readonly string[]): number => { const s = p.scoreOf(t)!; return s.clean[k] * (t.includes(mer) ? p.slot[k] : 1); };
+    const pool = legalTeams(o, p).filter((t) => !t.includes(mor) && p.publicBlock(t) === null);
+    const top = Math.max(...pool.map(value));
+    expect(value(p.team)).toBeGreaterThan(top - 0.1);
+    if (p.team.includes(mer)) {
+      // 帶了梅林：不帶他的隊裡沒有一隊好到贏過付完 θ 的這一隊太多。
+      const without = Math.max(0, ...pool.filter((t) => !t.includes(mer)).map(value));
+      expect(value(p.team)).toBeGreaterThan(without - 0.1);
+    }
+    expect(teamOf(act(o, NEW))).toBe(seats(p.team));
+    const txt = percivalFlowPlain(o, percivalFlowPick(NEW, o, { loyalView: true })!).plain;
+    expect(txt).toContain('兩個世界');
+    expect(txt).not.toMatch(PROB_WORDS);
+  });
+});
+
+describe('Percival as a voter from R3 on: his votes already follow his own two-world posterior — unchanged by the new bits', () => {
+  /** [名稱, 局面, 誰投、投哪一隊, 預期（true = 贊成）]。只有座位。 */
+  const R5: string[] = [...BRR.record, '12368 5+', 'ooooo', '7>9 o'];
+  const cases: [string, Sc, { seat: string; team: string }, boolean][] = [
+    // 第 3 局 1:1（一張失敗就開紅）。7 家派西，拇指 8、9。
+    ['R3 1:1 both thumbs on the team: one of them is Morgana, so the mission can fail (wiki-176 兩根拇指同隊必有莫甘娜)', { roles: '193078', record: S11.record }, { seat: '7', team: '5689' }, false],
+    ['R3 1:1 on a team with no thumb: nothing shows a red on it', { roles: '193078', record: S11.record }, { seat: '7', team: '2567' }, true],
+    // 第 4 局 1:2（要兩張失敗；wiki-207 一「不讓兩個壞人同車」）。5 家派西，拇指 1、4；7 家被湖宣告是紅。
+    ['R4 1:2 clean five, off the team: one more approval sends it (外白)', { roles: '749051', record: BRR.record }, { seat: '5', team: '12368' }, true],
+    ['R4 1:2 on the team, one uncertain seat at most', { roles: '749051', record: BRR.record }, { seat: '5', team: '23568' }, true],
+    ['R4 1:2 the thumb he reads as Morgana and the lake-declared red together', { roles: '749051', record: BRR.record }, { seat: '5', team: '34678' }, false],
+    ['R4 1:2 both thumbs', { roles: '749051', record: BRR.record }, { seat: '5', team: '12348' }, false],
+    // 第 5 局 2:2（一張失敗就開紅）。
+    ['R5 2:2 the five who just passed R4 with no fail card', { roles: '749051', record: R5 }, { seat: '5', team: '12368' }, true],
+    ['R5 2:2 the thumb he reads as Morgana on the team', { roles: '749051', record: R5 }, { seat: '5', team: '12468' }, false],
+  ];
+  for (const [name, sc, ask, want] of cases) {
+    it(name, () => {
+      const o = obsOf(sc, { kind: 'vote', ...ask });
+      expect(o.currentRound).toBeGreaterThanOrEqual(3);
+      for (const seed of ['a', 'b', 'c']) {
+        const now = act(o, NEW, seed);
+        expect(now.type).toBe('team_vote');
+        expect((now as { vote: boolean }).vote, seed).toBe(want);
+        // 新位元不碰投票：和 #601 當時的預設同一票。
+        expect(now).toEqual(act(o, OLD, seed));
+      }
+      // 題庫的答案（`answerScenario`）也是同一票。
+      expect(answerScenario(built(sc, { kind: 'vote', ...ask }), NEW, 'theta-late').vote).toBe(want ? 'approve' : 'reject');
+    });
+  }
+});

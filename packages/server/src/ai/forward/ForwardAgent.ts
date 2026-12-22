@@ -145,7 +145,7 @@ import { redLeadOffNow, teamWithoutSelf } from '../RedRound46';
 import { r1ReuseThinTeam49 } from '../BlueRound49';
 import { failedReuseBreakTeam54, merlinBarredReds54 } from '../Round54';
 import { leaderOppEarly51, leaderOppRed51 } from '../Round51';
-import { percivalBothThumbsReject, percivalNoThumbsR1Active, percivalR1ThumbException } from '../PercivalThumbs';
+import { percivalBothThumbsReject, percivalNoThumbsR1Active, percivalR1ThumbException, percivalThetaLate } from '../PercivalThumbs';
 import {
   anyGate,
   certaintyFor,
@@ -2485,6 +2485,12 @@ export class ForwardAgent implements AvalonAgent {
           morganaBetrayal: false,
         };
       }
+    }
+    // ── AgentTuning.percivalFlowLate bit 16 (#590; PercivalThumbs.percivalThetaLate) ──
+    // From R3 a Percival leader gets no bonus for a team with thumb A (the likelier Merlin): sending Merlin is a cost (θ,
+    // `PercivalFlowLead.ts`), not a goal — Edward「一般能不派梅林就盡量不派」. The B penalty stays. R1–R2 unchanged.
+    if (decisionType === 'team_select' && roleSignals.percivalA !== undefined && percivalThetaLate(this.baseline.tuning, obs)) {
+      roleSignals = { ...roleSignals, percivalA: undefined };
     }
     // ── AgentTuning.percivalNoThumbsR1 (2026-10-14) ──
     // R1 Percival leader: no bonus for a team with thumb A only (the
