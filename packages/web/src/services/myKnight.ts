@@ -4,8 +4,7 @@
 
 import { CHAT_MOOD_RANGES, DEFAULT_CHAT_MOOD, type ChatMoodConfig } from '@avalon/shared';
 import type { PracticeGameSummary, PracticeTraceEntry, PracticeTracePayload } from './practice';
-
-const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:3001';
+import { SERVER_URL } from './serverUrl';
 
 export type ClaimStatus = 'pending' | 'approved' | 'rejected';
 

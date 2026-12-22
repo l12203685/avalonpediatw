@@ -37,6 +37,7 @@ import {
 import { getKeepAliveState, KeepAliveState } from '../services/keepAlive';
 import { registerSyncLinePusher } from '../services/communityReports';
 import { flushPearl, initializePearl, pearlStatus, registerPearlRoutes, type PearlStatus } from './pearl';
+import { sijiStatus, type SijiStatus } from './siji';
 import { WeeklyDigestScheduler, DigestDestination, digestWeekKey } from './stats/weeklyDigest';
 import { WEEKLY_CHART_CAPTION, weeklyDigestPng, weeklyDigestText } from './stats/statsQueries';
 import {
@@ -617,6 +618,8 @@ export interface BotStatus {
    * 自己的 webhook 狀態（不影響上面 line.webhook）。沒有內容、名字或 id。
    */
   pearl: PearlStatus;
+  /** 四季推播（bots/siji）：開關、數字和代碼，沒有內容或 id。 */
+  siji: SijiStatus;
 }
 
 /**
@@ -697,6 +700,7 @@ export function buildBotStatus(): BotStatus {
       stats: lineBot?.getWebhookStats() ?? null,
     },
     pearl: pearlStatus(),
+    siji: sijiStatus(),
   };
 }
 

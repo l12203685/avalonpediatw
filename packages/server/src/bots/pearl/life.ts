@@ -22,6 +22,7 @@ import { formatTaipeiTime } from '../../practice/PracticeReportWriter';
 import { addDays, taipeiIso, type CalendarEvent, type PearlCalendarApi } from './calendar';
 import { parseReminderCommand, type PearlReminders } from './reminders';
 import { PearlExtras, parseExtrasCommand, type ExtrasMessage } from './extras';
+import { parseDailyCommand, type DailyCommand, type PearlDaily } from './daily';
 import { parseBusCommand, type BusCommand, type PearlBus } from './bus';
 
 export const TODO_TAB = '待辦';
@@ -269,6 +270,7 @@ export type LifeCommand =
   | { kind: 'remindList' }
   | { kind: 'remindCancel'; ids: number[] }
   | { kind: 'extra' }
+  | { kind: 'daily'; cmd: DailyCommand }
   | { kind: 'bus'; cmd: BusCommand };
 
 const HAS_DATE_WORD = /\d{1,2}\/\d{1,2}|\d{1,2}月\d{1,2}|\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|今天|今晚|明天|後天|(?:週|周|星期|禮拜)[一二三四五六日天]/;
@@ -281,6 +283,8 @@ export function parseCommand(raw: string): LifeCommand | null {
   const rc = parseReminderCommand(t);
   if (rc) return rc;
   if (parseExtrasCommand(t)) return { kind: 'extra' };
+  const dc = parseDailyCommand(t);
+  if (dc) return { kind: 'daily', cmd: dc };
   const bc = parseBusCommand(t);
   if (bc) return { kind: 'bus', cmd: bc };
   // 冒號可有可無（Edward 2026-12-21：「不用冒號，待辦開頭的都算」）。
@@ -312,6 +316,8 @@ export const HELP_TEXT = [
   '取貨 全家 洗衣精／拿了 編號／取貨清單',
   '吃過 店名（30 天內 /吃什麼 不抽它）',
   '/在哪（看兩人最後說的下班、到家、出門）',
+  '珍珠 驅蟲／珍珠 體重 4.2／/珍珠（看上次和下次）',
+  '/假日（60 天內的連假和補班）',
   '/公車 226 中山國小（臺北市公車到站）',
   '/待辦清單',
   '/今天、/明天',
@@ -362,6 +368,8 @@ export interface PearlLifeOptions {
   reminders?: PearlReminders | null;
   /** 購物、取貨、狀態、吃過。 */
   extras?: PearlExtras | null;
+  /** 珍珠照護、天氣、假日。 */
+  daily?: PearlDaily | null;
   /** 公車到站。 */
   bus?: PearlBus | null;
   /** 發話人是誰（狒、可）；認不出來 → null。 */
@@ -794,6 +802,12 @@ export class PearlLife {
             return { text: await this.pickRestaurants(cmd.filter) };
           case 'help':
             return { text: HELP_TEXT };
+          case 'daily': {
+            const d = this.opts.daily;
+            if (!d) return { text: '這個功能還沒開。' };
+            const x = await this.extrasMsg(msg);
+            return { text: await d.handle(cmd.cmd, x.who ?? msg.speaker, msg.at) };
+          }
           case 'bus': {
             const b = this.opts.bus;
             return { text: b ? await b.query(cmd.cmd.route, cmd.cmd.stop) : '這個功能還沒開。' };
@@ -834,14 +848,16 @@ export class PearlLife {
   async buildDaily(date: string): Promise<string> {
     const base = await this.dayView(date, `早安，今天是 ${shortDate(date)}`);
     const extra = this.opts.extras ? await this.opts.extras.digestLines('daily', date) : [];
-    return [base, ...extra].join('\n');
+    const day = this.opts.daily ? await this.opts.daily.digestLines('daily', date) : [];
+    return [base, ...day, ...extra].join('\n');
   }
 
   /** 每晚 22:30：明天的行程和待辦，讓大家在群組補充或修正。 */
   async buildEvening(tomorrow: string): Promise<string> {
     const base = await this.dayView(tomorrow, `明天是 ${shortDate(tomorrow)}，行程確認一下，要補充或修正直接在群組說`);
     const extra = this.opts.extras ? await this.opts.extras.digestLines('evening', addDays(tomorrow, -1)) : [];
-    return [base, ...extra].join('\n');
+    const day = this.opts.daily ? await this.opts.daily.digestLines('evening', tomorrow) : [];
+    return [base, ...day, ...extra].join('\n');
   }
 
   /** 按天分組：每天一個 [M/D（週X）] 標頭，下面每行「時間 活動」；沒有行程的日子不列。 */
