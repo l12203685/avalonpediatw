@@ -1018,15 +1018,15 @@ function loyalFlowPosterior(obs: PlayerObservation, base: Posterior, cfg: LoyalF
   const d = st.rat !== 0 && !once ? proposalReads50(obs).map((r) => (r ? r.d : null)) : undefined;
   // 派西：碰到姆指的訊號不讀（姆指的分法交給派西自己的讀法；這一層只讀其他人）；隊長「被反對」的訊號只在他帶了那個世界的莫甘娜時讀
   // （`percivalLeaderVision`，#591：「137 可能代表 1 看得到 2 和 6、8 或 7」——隊長跳過誰、疊誰，是他看得到的）。
-  const percival = obs.myRole === 'percival';
+  const thumbs = obs.myRole === 'percival';
   // 2026-12-15 位元 16（Edward Spot 3）：忠臣視角多讀三項外白；派西再加拇指世界的一致性讀法（`percivalConsistencyItems`）。
   const reads1215 = (cfg.phases & LOYAL_FLOW_READS_1215) !== 0;
   // 派西沒有位元 4：不讀整個忠臣視角，只讀「別人怎麼對待我」的那幾項（`PERCIVAL_SELF_TERMS`：派西和忠臣一樣知道自己是藍）＋拇指世界的一致性。
-  const all = percival && (cfg.phases & 4) === 0
+  const all = thumbs && (cfg.phases & 4) === 0
     ? loyalFlowItems(obs, cfg.maxRound, d, st, { reads1215 }).filter((x) => PERCIVAL_SELF_TERMS.includes(x.term))
     : loyalFlowItems(obs, cfg.maxRound, d, st, { reads1215 });
   // 2026-12-16 區間判斷法：位元 64 = 派西多讀 redOppose（S6／S7）。
-  const items = percival ? [...percivalLeaderVision(obs, all), ...(reads1215 ? percivalConsistencyItems(obs, cfg.maxRound, { redOppose: (cfg.phases & LOYAL_FLOW_RED_OPPOSE) !== 0 }) : [])] : all;
+  const items = thumbs ? [...percivalLeaderVision(obs, all), ...(reads1215 ? percivalConsistencyItems(obs, cfg.maxRound, { redOppose: (cfg.phases & LOYAL_FLOW_RED_OPPOSE) !== 0 }) : [])] : all;
   // 跨層只算一次只要這一層讀到的動作（原本的後驗那一份照動作各自獨立，只算這些不改結果）。
   const want = once ? new Set(items.map((x) => x.act).filter((a): a is string => typeof a === 'string')) : undefined;
   const wts = loyalFlowReweight(base, items, st, { dedupe: once, baseOf: once ? baseActLogs(obs, base, opts, want) : undefined });

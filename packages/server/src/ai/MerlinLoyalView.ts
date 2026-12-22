@@ -48,18 +48,11 @@ export const MERLIN_LV_KEEP_THUMB = 4;
 export const MERLIN_LV_BITE_ONLY = 8;
 /**
  * 位元 16：嚴格 C7（M3）。現行的隊就算派得出來、不帶看得到的紅，也重挑派得出來的隊裡公開最乾淨的那支（同分現行的先）；
- * 能力避開時也一樣，在不鐵咬的乾淨隊裡重挑公開最乾淨的。沒開 = 現行的隊過關就照舊（現行的預設 `merlinLoyalStyle` 本來就挑公開最乾淨的）。
+ * 能力避開時也一樣，在不鐵咬的乾淨隊裡重挑公開最乾淨的。沒開 = 現行的隊過關就照舊（現行預設的 `merlinLoyalStyle` 挑的不一定是公開最乾淨的那一支）。
  */
 export const MERLIN_LV_STRICT_C7 = 16;
 /** `reasoningTrace.summary` 的標籤（`explainPlain` 的 TEAM_STEPS 照它翻白話）。 */
 export const MERLIN_LV_TRACE = 'merlin: a team the loyal of his seat could justify (2026-12-16 loyal view)';
-/**
- * 能力避開（`mode === 'ability'`）換隊時的標籤：這時派的不是「只看公開紀錄的忠臣也派得出來」的隊，不能共用上面那個標籤
- * （直接照標籤翻白話的地方會說錯；#613）。
- */
-export const MERLIN_LV_ABILITY_TRACE = 'merlin: his own sight keeps the reds he sees off, no team the loyal of his seat could justify is free of them (2026-12-16 loyal view)';
-/** 這一步換了隊時寫進 `reasoningTrace.summary` 的標籤。 */
-export const merlinLvTraceOf = (mode: MerlinLoyalViewPick['mode']): string => (mode === 'ability' ? MERLIN_LV_ABILITY_TRACE : MERLIN_LV_TRACE);
 
 /** 診斷計數（不影響決策）。 */
 export const merlinLoyalViewStats = { applies: 0, kept: 0, toLoyal: 0, fromGated: 0, fromBite: 0, fromThumb: 0, ability: 0, explain: 0 };
@@ -196,7 +189,7 @@ export function merlinLoyalViewPick(
     const mostRobust = merlinBaseRobustClaim(cells.length, rob(pick.team), maxR, loyal.length);
     return { ...base, team: [...pick.team], mode: 'loyal', fromBlock, gatedOut: gatedOut && keyOf(gatedOut.team) !== keyOf(pick.team) ? gatedOut : null, explainedFor, mostRobust };
   }
-  // 派得出來的隊全都帶看得到的紅：用能力避開（M0 後半）。現行的隊已經不帶看得到的紅、過他的關卡 → 照舊（現行的排序本來就是公開最乾淨）；
+  // 派得出來的隊全都帶看得到的紅：用能力避開（M0 後半）。現行的隊已經不帶看得到的紅、過他的關卡 → 照舊（少換；位元 16 才重挑公開最乾淨的）；
   // 不然換成不帶看得到的紅、公開最乾淨的那支（最不暴露）。
   // 鐵咬的隊最暴露（只有知道誰是紅才咬得下去）：先在不鐵咬的乾淨隊裡挑，全都鐵咬才不管。
   const pubTop = argmax(scored.filter((c) => c.block === null)) ?? argmax(scored);

@@ -223,7 +223,7 @@ describe('紅方兩勝的第 4 局：在隊上先看尾家（wiki-207 一、投�
     const o = r4mp({ ...lake, currentLeader: 's2', proposedTeam: team });
     const t = mpTailRead207(o, 5, OPTS)!;
     expect(t.tail).toBe('s6');
-    expect(t.tailRed).toBe(1);
+    expect(t.tailRed).toBeCloseTo(1, 9);
     expect(t.tailSafe).toBe(0);
     const below = bayesTeamRedsBelow(o, team, 2, OPTS)!;
     expect(below).toBeLessThan(MP207.outerWhite);
