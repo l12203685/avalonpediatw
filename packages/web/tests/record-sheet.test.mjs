@@ -168,6 +168,9 @@ test('一個區塊兩局：六碼後面接下一局，兩局都讀得到，各�
   ]);
   // parseRecordText 照舊只讀第一局
   assert.equal(parseRecordText([...first, '', ...second].join('\n')).game.config, '305791');
+  // 六碼後面接的不是第 1 輪（任務不是 2、3 人）：不算下一局，留在這一局的文字裡
+  const tail = '146\nooo\n305791\n1468\noooo';
+  assert.deepEqual(parseRecordGames(tail).map((g) => g.text), [tail]);
 });
 
 test('一個區塊一局：跟 parseRecordText 讀的一樣，六碼後面的行都算這一局', () => {

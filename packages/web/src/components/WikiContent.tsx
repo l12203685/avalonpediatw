@@ -205,20 +205,19 @@ const markdownComponents = {
     if (!parsed) return <pre>{children}</pre>;
     // 一個區塊放了兩局（六碼後面接下一局）就一局一張。
     // 牌譜圖只畫看得出幾人局、整段讀得完的（中途有說明行、只截一段的，照記號上色就好）
-    const games = parsed.map((g) => ({ ...g, seats: seatsFromRecord(g.game) }));
-    if (games.every((g) => g.complete && g.seats)) {
-      return (
-        <div className="wiki-record my-[1.2em] space-y-3" data-testid="wiki-record">
-          {games.map((g, i) => (
-            <RecordSheet key={i} game={{ ...g.game, seats: g.seats ?? undefined }} text={g.text} textOpen />
-          ))}
-        </div>
-      );
-    }
     return (
-      <pre data-testid="wiki-record-text">
-        {games.map((g, i) => <RecordTextBlock key={i} text={g.text} seats={g.seats ?? undefined} />)}
-      </pre>
+      <>
+        {parsed.map((g, i) => {
+          const seats = seatsFromRecord(g.game);
+          return g.complete && seats ? (
+            <div key={i} className="wiki-record my-[1.2em]" data-testid="wiki-record">
+              <RecordSheet game={{ ...g.game, seats }} text={g.text} textOpen />
+            </div>
+          ) : (
+            <pre key={i} data-testid="wiki-record-text"><RecordTextBlock text={g.text} seats={seats ?? undefined} /></pre>
+          );
+        })}
+      </>
     );
   },
 };

@@ -127,7 +127,10 @@ export interface RecordTextGame extends ParsedRecordText {
   text: string;
 }
 
-/** 六碼之後，下一局從哪一行開始（派票行，而且讀下去至少有一個任務）；沒有下一局 → 最後。 */
+/**
+ * 六碼之後，下一局從哪一行開始：派票行，而且讀下去第一個任務是第 1 輪的人數（2 或 3 人）。
+ * 沒有這樣的行（只有刺殺、暱稱，或接的是中途的片段）→ 最後，那些行都算前一局的。
+ */
 function nextGameStart(all: readonly string[], from: number): number {
   let i = from;
   while (i < all.length && !all[i].trim()) i++;
@@ -135,7 +138,8 @@ function nextGameStart(all: readonly string[], from: number): number {
   for (; i < all.length; i++) {
     const p = PROPOSAL_RE.exec(bareLine(all[i]));
     if (!p || !uniqueDigits(p[1])) continue;
-    if ((parseFrom(all, i)?.parsed.missions ?? 0) > 0) return i;
+    const first = parseFrom(all, i)?.parsed.game.rounds[0].mission.length;
+    if (first === 2 || first === 3) return i;
   }
   return all.length;
 }
