@@ -18,6 +18,7 @@ import {
   voiceStamp,
   voiceToCommand,
   type VoiceLife,
+  DM_NOT_COMMAND,
 } from '../bots/pearl/voice';
 
 const OWNER = `U${'a'.repeat(32)}`;
@@ -674,5 +675,14 @@ describe('Discord 私訊', () => {
     expect(save).toMatchObject({ kind: 'dm', nonce: row[3], stamp: '20261218_150509', transcript: text });
     expect(out).toEqual(['收到，1 件指令已交辦。']);
     expect(v.snapshot()).toMatchObject({ dms: 2, dmDuplicates: 1, saved: 1 });
+  });
+
+  it('says plainly when a direct message is not taken as a command', async () => {
+    const sheets = new LogSheets();
+    const { impl } = fakeFetch({ filter: { is_command: false, commands: [] } });
+    const v = new PearlVoice({ sheets, line: makeLine().line, life: null, geminiKey: 'k', fetchImpl: impl });
+    const out: string[] = [];
+    await v.handleDiscordDm({ authorId: OWNER_DC, messageId: '1300000000000000002', text: '今天好累', at: AT }, async (t) => void out.push(t));
+    expect(out).toEqual([DM_NOT_COMMAND]);
   });
 });

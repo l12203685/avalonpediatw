@@ -70,6 +70,24 @@ describe('PearlDmOutbox', () => {
     expect(calls).toEqual([]);
   });
 
+  it('skips direct messages the filter marked as not a command', async () => {
+    const sheets = new FakeSheets();
+    sheets.log = [
+      ['2026-12-22 13:00:00', '20261222_130000.dm', '1300', NONCE, '已存', 'hash', '', '', '20261222T1300_dc_私訊指令_非指令.md'],
+      ['2026-12-22 13:01:00', '20261222_130100.dm', '1301', 'c'.repeat(48), '已存', 'hash', '', '', '20261222T1301_dc_私訊指令_他人待辦-2.md'],
+    ];
+    const { impl, calls } = fetchWith([]);
+    const o = new PearlDmOutbox({ sheets, send: async () => true, iconBase: '', fetchImpl: impl, now: () => NOW });
+    await o.tick();
+    expect(calls).toEqual([]);
+    expect(o.snapshot()).toMatchObject({ pending: 0 });
+  });
+
+  it('reads Codex and Antigravity report names', () => {
+    expect(aiOf('20261222T1530_dc_私訊指令_四季_回報_codex.md').name).toBe('Codex');
+    expect(aiOf('20261222T1530_dc_私訊指令-2_四季_回報_antigravity.md').name).toBe('Antigravity');
+  });
+
   it('replies once when a report arrives and marks the row', async () => {
     const sheets = new FakeSheets();
     const sent: unknown[] = [];

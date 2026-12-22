@@ -177,6 +177,8 @@ export class PearlDmOutbox {
     const out: PendingRow[] = [];
     rows.forEach((r, i) => {
       if (!s(r[1]).endsWith(DM_EXT) || s(r[4]) !== DM_SAVED || !s(r[8]) || !/^[0-9a-f]{48}$/.test(s(r[3]))) return;
+      // 篩選判成非指令／他人待辦的私訊不會派給桌機，沒有回報可等。
+      if (/_(非指令|他人待辦)(-\d+)?\.md$/.test(s(r[8]))) return;
       out.push({ row: i + 2, nonce: s(r[3]), inboxFile: s(r[8]), at: parseClock(r[0]) });
     });
     this.pending = out;
