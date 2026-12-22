@@ -178,8 +178,15 @@ describe('five-bin machine', () => {
       // 這個局面投票的人（1 家）剛好就是這一次提議的隊長、也在隊上：`rules488` 位元 4 關著時照舊強制反對。
       expect(vobs.currentLeader).toBe(P('1'));
       expect(consensusActRB(T({ consensusLayerRB: 1, rules488: 0 }), vobs, { type: 'team_vote', vote: true })).toEqual({ type: 'team_vote', vote: false });
-      // 位元 4：隊長對自己派的隊的贊成不改成反對（百科 wiki-148〈自派自黑？〉）。隊上其他人的強制反對照舊（正式路徑的掃描在 HeuristicAgent.r1r2_zero.test.ts）。
+      // 位元 4：自己派的隊的贊成不改成反對（百科 wiki-148〈自派自黑？〉；正式路徑的掃描在 HeuristicAgent.r1r2_zero.test.ts）。
       expect(consensusActRB(T({ consensusLayerRB: 1, rules488: 4 }), vobs, { type: 'team_vote', vote: true })).toEqual({ type: 'team_vote', vote: true });
+      // 這一局自己派過、被下一個隊長照派的隊也一樣（`leaderSelfApproveReason`）；別人派的隊照舊強制反對。
+      const other = { ...vobs, currentLeader: P('2') } as PlayerObservation;
+      const again = { ...other, failCount: 2, voteHistory: [...vobs.voteHistory, { round: vobs.currentRound ?? 1, attempt: 2, leader: P('1'), team: team('1459'), approved: false,
+        votes: Object.fromEntries(vobs.allPlayerIds.map((id) => [id, team('1459').includes(id)])) }] } as PlayerObservation;
+      expect(consensusActRB(T({ consensusLayerRB: 1, rules488: 0 }), again, { type: 'team_vote', vote: true })).toEqual({ type: 'team_vote', vote: false });
+      expect(consensusActRB(T({ consensusLayerRB: 1, rules488: 4 }), again, { type: 'team_vote', vote: true })).toEqual({ type: 'team_vote', vote: true });
+      expect(consensusActRB(T({ consensusLayerRB: 1, rules488: 4 }), other, { type: 'team_vote', vote: true })).toEqual({ type: 'team_vote', vote: false });
       expect(consensusActRB(T({ consensusLayerRB: 1 }), { ...vobs, failCount: 4 } as PlayerObservation, { type: 'team_vote', vote: true })).toEqual({ type: 'team_vote', vote: true });
       expect(consensusActRB(T({ consensusLayerRB: 0 }), vobs, { type: 'team_vote', vote: true })).toEqual({ type: 'team_vote', vote: true });
       // 派隊：鐵紅永遠不選

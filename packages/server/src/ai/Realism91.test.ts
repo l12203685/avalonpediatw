@@ -145,6 +145,20 @@ describe('saveTime91 — never in R1–R2 (Issue #488: Merlin\'s private certain
     expect(saveTimeKeepsApprove91(T({ saveTime91: 1, rules488: 1 }), on)).toBe(true);
   });
 
+  // 紅方已經兩勝：再輸一局就結束，任務比隱藏重要（百科 wiki-207「紅方聽牌：任務 > 隱藏」）——梅林照舊用自己的確定層擋衝刺。
+  it('rules488 bit 1: at red match point (0:2) Merlin still approves the clean team only he can prove', () => {
+    const lost = (round: number, team: string[]) => ({ round, team, result: 'fail' as const, failCount: 1 });
+    const obs = merlin({
+      currentRound: 3, questResults: ['fail', 'fail'], currentLeader: 'P3', proposedTeam: ['P2', 'P3'],
+      voteHistory: [proposal(1, 1, 'P1', ['P1', 'P4'], ['P1', 'P4', 'P5']), proposal(2, 1, 'P2', ['P1', 'P2', 'P5'], ['P1', 'P2', 'P5'])],
+      questHistory: [lost(1, ['P1', 'P4']), lost(2, ['P1', 'P2', 'P5'])],
+    });
+    expect(certainlyPasses(obs, buildCertainty(obs), ['P2', 'P3'])).toBe(true);
+    expect(certainlyPasses(obs, buildCertainty(loyalViewOf(obs)), ['P2', 'P3'])).toBe(false);
+    expect(saveTimeVote91(T({ saveTime91: 1, rules488: 1 }), obs, false, () => true)).toBe(true);
+    expect(saveTimeKeepsApprove91(T({ saveTime91: 1, rules488: 1 }), obs)).toBe(true);
+  });
+
   it('rules488 bit 1: a proof the loyal of the seat also has still approves — Percival off 1234 + 6 at R4 (public A1)', () => {
     const { obs } = setup([...SAVE, '12346'], { kind: 'vote', seat: '5', team: '12346' }, DEFAULT_AGENT_TUNING);
     expect(obs.myRole).toBe('percival');

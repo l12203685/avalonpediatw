@@ -44,6 +44,7 @@ import { dirtyIn, type Post } from './ConsensusLayer';
 import { avoids, spectrumMachine, type MachineState, type SeatState } from './SpectrumMachine';
 import { r4KeepGuard } from '../R4MatchPoint';
 import { R4_MATCH_POINT_EPS } from '../GoodRound5';
+import { leaderSelfApproveReason } from '../GoodLeadConsistent';
 
 type Allowed = (team: readonly string[]) => boolean;
 type Kind = 'loyal' | 'percival' | 'merlin' | 'red';
@@ -198,10 +199,6 @@ export function teamViolates(m: MachineState, team: readonly string[], leader: s
   return team.some((id) => id !== leader && id !== me && m.seats.get(id)?.bin !== 'ironBlue');
 }
 
-/** 坐在同一個位置、只看公開紀錄的忠臣（沒有拇指、沒有看得到的紅；自己湖到的照留）。 */
-const seatLoyalObsRB = (obs: PlayerObservation): PlayerObservation =>
-  ({ ...obs, myRole: 'loyal', myTeam: 'good', seatTeam: 'good', knownEvils: [], knownWizards: undefined, allEvilIds: undefined }) as PlayerObservation;
-
 /** 共識層的投票、刺殺（派隊在 `consensusTeamRB`）。 */
 export function consensusActRB(tuning: Readonly<AgentTuning>, obs: PlayerObservation, action: AgentAction): AgentAction {
   const mode = consensusMode(tuning);
@@ -226,16 +223,14 @@ export function consensusActRB(tuning: Readonly<AgentTuning>, obs: PlayerObserva
       // 兩套「只看公開紀錄的忠臣」說法原本互相打架：尾家外白說忠臣會贊成，共識層的公開格子說要反對（遊戲 B 梅林 7 家對 01579 的內黑）。
       const tailWhite = kind === 'loyal' ? loyalTailWhiteFires(tuning, obs) : mpTailWhiteFires(tuning, obs);
       if (tailWhite) { consensusStats.vote.tailWhiteKept++; return action; }
-      // `rules488`（Issue #488 C 的規則面）：強制反對在隊上就是內黑。
+      // `rules488`（Issue #488 C 的規則面）。位元 4：自己派的隊不改成反對——`leaderSelfApprove` 的硬約束（站長 2026-11-03「又自派自黑」；
+      // 百科 wiki-148〈自派自黑？〉：反對這個組合，派的時候就不該派這些人）在引擎裡先投了贊成，這一層在它後面，不能再蓋掉。
       const rules = tuning.rules488 ?? 0;
-      if (team.includes(obs.myPlayerId)) {
-        // 位元 4：隊長對自己派的隊不改成反對（百科 wiki-148〈自派自黑？〉【邏輯】：反對這個組合，派的時候就不該派這些人）。
-        if ((rules & 4) !== 0 && leader === obs.myPlayerId) return action;
-        // 位元 8：第 1、2 局派西維爾的內黑，要坐在同一個位置、不看拇指的忠臣的格子也反對才投（站長 2026-11-04 D3 第二階段
-        // 「忠臣做得到 梅林跟派西維爾才能做」；wiki-148 4.5：派西內黑會被讀成有能力，也間接告訴紅方另一根拇指是梅林）。
-        if ((rules & 8) !== 0 && kind === 'percival' && (obs.currentRound ?? 1) <= 2
-          && !teamViolates(machineOf(tuning, seatLoyalObsRB(obs), 'loyal'), team, leader, obs.myPlayerId)) return action;
-      }
+      if ((rules & 4) !== 0 && leaderSelfApproveReason(tuning, obs)) return action;
+      // 位元 8：第 1、2 局派西維爾的內黑，要坐在同一個位置、不看拇指的忠臣的格子也反對才投（站長 2026-11-04 D3 第二階段
+      // 「忠臣做得到 梅林跟派西維爾才能做」；wiki-148 4.5：派西內黑會被讀成有能力，也間接告訴紅方另一根拇指是梅林）。
+      if ((rules & 8) !== 0 && kind === 'percival' && (obs.currentRound ?? 1) <= 2 && team.includes(obs.myPlayerId)
+        && !teamViolates(machineOf(tuning, { ...obs, myRole: 'loyal', knownWizards: undefined }, 'loyal'), team, leader, obs.myPlayerId)) return action;
       consensusStats.vote.forcedReject++;
       return { type: 'team_vote', vote: false };
     }

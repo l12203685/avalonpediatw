@@ -17,6 +17,8 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { HeuristicAgent } from './HeuristicAgent';
+import { OPPONENT_TYPES, overridesForTable } from './humanProfile';
+import type { AgentTuning } from './AgentTuning';
 import type { PlayerObservation } from './types';
 
 // ── Helpers ────────────────────────────────────────────────────
@@ -278,7 +280,7 @@ describe('5p Baseline R1-P1 banned combos', () => {
       // Pre-fix: natural `[p5, p1]` = `15` banned → swap p1 → p2 (evil)
       // → `25` not banned but includes knownEvil seat-2.
       // 這一格是死角：不犯禁的夥伴只有 2、3 家，剛好都是他看得到的紅。這條測試釘的是「不帶看得到的紅」（留在禁派組合上），
-      // 現在是 `rules488` 位元 2 關著時（以及真人桌）的做法，所以明講位元關著；開著的做法在下一條。
+      // 現在是 `rules488` 位元 2 關著時的做法，所以明講位元關著；開著的做法在下一條。
       const agent = new HeuristicAgent('p5', 'normal', undefined, { rules488: 0 });
       const obs = buildR1P1Obs(
         'p5',
@@ -448,20 +450,21 @@ describe('5p R1-P1 banned combos on the production path (Issue #488)', () => {
     expect(corner).toBeGreaterThan(0);
   }, 240_000);
 
-  // 死角那一格本身（梅林 1 家、兩個紅在 3、4 家）：位元 2 開著派 13 或 14；關著、或真人桌（`merlinLoyalBase` 位元 8：完全不帶看得到的紅）照舊。
-  it('the Merlin corner cell: bit 2 on sends the seat loyal\'s legal team; off, or on a table that never carries a seen red, unchanged', () => {
+  // 死角那一格本身（梅林 1 家、兩個紅在 3、4 家）：位元 2 開著派 13 或 14，真人桌、練習房也一樣（站長的禁派組合是「所有玩家」）；關著照舊。
+  it('the Merlin corner cell: bit 2 on sends the seat loyal\'s legal team on every table profile; off, unchanged', () => {
     const seats: Role5[] = ['merlin', 'percival', 'assassin', 'morgana', 'loyal'];
     const obs = obsFor(seats, 0);
     expect(noCleanLegalPartner(obs)).toBe(true);
-    const teamOf = (tuning: Record<string, number>): string => {
+    const teamOf = (tuning: Partial<AgentTuning>): string => {
       const agent = new HeuristicAgent(obs.myPlayerId, 'hard', undefined, tuning);
       agent.onGameStart(obs);
       const action = agent.act(obs);
       return action.type === 'team_select' ? seatString(obs, action.teamIds) : '';
     };
-    expect(['13', '14']).toContain(teamOf({ rules488: 2 }));
-    expect(['12', '15']).toContain(teamOf({ rules488: 0 }));
-    expect(['12', '15']).toContain(teamOf({ rules488: 2, merlinLoyalBase: 45 }));
+    for (const table of [...OPPONENT_TYPES.map((t) => overridesForTable(t)), overridesForTable('avgHuman', { practice: true })]) {
+      expect(['13', '14']).toContain(teamOf({ ...table, rules488: 2 }));
+      expect(['12', '15']).toContain(teamOf({ ...table, rules488: 0 }));
+    }
   }, 60_000);
 });
 

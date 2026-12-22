@@ -117,7 +117,7 @@ import { merlinKnownReds, merlinLoyalStyleTeam, merlinPublicPipelineOn, merlinNo
 import { merlinCover77Now, merlinCover77TeamOk, round77Stats } from '../Round77';
 import { loyalFree80Applies, loyalFree80Team } from '../Round80';
 import { MERLIN_LV_TRACE, merlinLoyalViewApplies, merlinLoyalViewPick, type MerlinLoyalViewPick } from '../MerlinLoyalView';
-import { MERLIN_BASE_NO_THUMB, MERLIN_BASE_TRACE, merlinLoyalBaseApplies, merlinLoyalBasePick, merlinSeatLoyalObs, type MerlinBasePick } from '../MerlinLoyalBase';
+import { MERLIN_BASE_TRACE, merlinLoyalBaseApplies, merlinLoyalBasePick, merlinSeatLoyalObs, type MerlinBasePick } from '../MerlinLoyalBase';
 import { tierCover82Applies, tierCover82Team } from '../Round82';
 import { gatedThumb83Applies, gatedThumb83Team } from '../Round83';
 import { failTest85Applies, failTest85Team, r1Split85Applies, r1Split85Team } from '../Round85';
@@ -905,8 +905,11 @@ export class ForwardAgent implements AvalonAgent {
    *
    * 換誰進來：藍方不把自己私下知道有問題的人（梅林看得到的紅、派西維爾的拇指）換進來（基準路徑 2026-05-06「v2 backlog #1」的既有決定），
    * 也不換成自己的確定層認定必敗／被支配的隊；紅方盡量維持隊上看得到的隊友人數。同分用座位代號的雜湊挑（固定、不用亂數、不照座位順序）。
-   * 找不到這樣的換法就維持原隊，和基準路徑一樣——實際上只剩一種情況：5 人局隊長能合法同隊的兩個人剛好都是他看得到的紅／拇指（約六分之一）。
-   * 那一格要「派禁派組合」還是「放一個看得到的紅上注定被否決的提議」，沒有站長裁定，這裡不自己決定。
+   * 找不到這樣的換法只有一種情況：5 人局隊長能合法同隊的兩個人剛好都是他看得到的紅／拇指（梅林坐 1 家、紅方坐 3、4 家，約六分之一）。
+   * `rules488` 位元 2（預設開）：照派坐在同一個位置的忠臣會派的隊，帶到一個看得到的紅也照派——站長 2026-12-17「跟忠臣派的一樣」、
+   * 2026-11-20「除非逼不得已…這時只能依據忠臣資訊去派拇指了」。遊戲的第一次提議不會出任務（第 1 局都是正常票，隊上的人不到一半）；
+   * 其他角色坐在這裡都只派 13、14（派西維爾遇到兩根拇指也一樣），留在 12、15 等於告訴 3、4 家「1 家是梅林」。真人桌同一條：站長的禁派組合是「所有玩家」。
+   * 關著：維持原隊，和基準路徑一樣。
    */
   private enforceR1P1Ban(obs: PlayerObservation, action: AgentAction): AgentAction {
     if (action.type !== 'team_select' || r1p1ComboOk(obs, action.teamIds)) return action;
@@ -930,12 +933,7 @@ export class ForwardAgent implements AvalonAgent {
       }
     }
     if (best) return { type: 'team_select', teamIds: best.team };
-    // `rules488` 位元 2：死角——每一支不犯禁的隊都帶到自己不放的人（五人局梅林當第一任隊長、兩個紅剛好坐在唯二不犯禁的夥伴位子）。
-    // 站長 11/20「只能依據忠臣資訊去派拇指」、12/17「梅林派的隊＝坐在他位置的忠臣會派的隊」：遊戲的第一次提議不會出任務（第 1、2 局都是正常票，
-    // 隊上的人不到一半），照派忠臣流程在這個位置會派的隊；派禁派組合等於告訴兩個紅「1 家是梅林」。
-    // `merlinLoyalBase` 位元 8（完全不帶看得到的紅；真人桌）的桌照舊。
-    if (good && privateBar.size > 0 && ((this.baseline.tuning.rules488 ?? 0) & 2) !== 0
-      && (Math.round(this.baseline.tuning.merlinLoyalBase ?? 0) & MERLIN_BASE_NO_THUMB) === 0) {
+    if (good && privateBar.size > 0 && ((this.baseline.tuning.rules488 ?? 0) & 2) !== 0) {
       const loyal = this.forecastTeam64(merlinSeatLoyalObs(obs));
       if (loyal && loyal.length === team.length && r1p1ComboOk(obs, loyal)) return { type: 'team_select', teamIds: loyal };
     }
