@@ -241,6 +241,19 @@ export class GoogleSheetsClient {
     });
   }
 
+  /**
+   * Append parsed like typed by hand (USER_ENTERED: dates become dates, numbers numbers).
+   * Only for sheets whose rows are hand-kept ledgers; chat text must keep using RAW appendValues.
+   * Returns the A1 range the rows landed in (e.g. 'Tab'!A5755:F5755), or '' if the API did not say.
+   */
+  async appendValuesUserEntered(range: string, values: CellValue[][]): Promise<string> {
+    const json = (await this.call('append', `/values/${encodeURIComponent(range)}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`, {
+      method: 'POST',
+      body: { values },
+    })) as { updates?: { updatedRange?: string } };
+    return String(json?.updates?.updatedRange ?? '');
+  }
+
   /** Delete the given row runs of one tab in a single batchUpdate (bottom run first, so indices stay valid). */
   async deleteRows(sheetId: number, runs: RowRun[]): Promise<void> {
     if (runs.length === 0) return;

@@ -295,10 +295,10 @@ export function directToCommand(text: string): string {
 const DIRECT_TIME_START =
   /^(?:(?:今天|今晚|明天|明早|明晚|後天|大後天|(?:下)?(?:週|周|星期|禮拜)[一二三四五六日天]|\d{1,2}\/\d{1,2}|\d{1,2}月\d{1,2}[日號]?|每天|每日|平日|每(?:個)?(?:週|周|星期|禮拜)[一二三四五六日天]|每(?:個)?月\d{1,2}[號日])\s*)?(?:凌晨|清晨|早上|上午|中午|下午|傍晚|晚上|半夜)?\s*(?:\d{1,2}[:：]\d{2}|\d{1,2}\s*點(?:半|\d{1,2}分?)?|(?:\d+|半)\s*(?:個)?半?\s*(?:分鐘|小時|鐘頭)(?:之)?後)/;
 
-/** bot 自己就能做完、不用交給助理的指令（提醒、查清單、今天明天、吃什麼、說明）。待辦、行程、完成照舊進收件匣。 */
+/** bot 自己就能做完、不用交給助理的指令（提醒、清單、記帳、旅行、今天明天、吃什麼、說明）。待辦、行程、完成照舊進收件匣。 */
 export function botHandlesFully(text: string): boolean {
   const c = parseCommand(text);
-  return !!c && ['remind', 'remindList', 'remindCancel', 'list', 'day', 'eat', 'help', 'extra', 'daily', 'bus'].includes(c.kind);
+  return !!c && ['remind', 'remindList', 'remindCancel', 'list', 'day', 'eat', 'help', 'extra', 'daily', 'ledger', 'bus'].includes(c.kind);
 }
 
 /** bot 做完的事寫進收件匣的篩選結果：非指令（助理不用再動）。 */
