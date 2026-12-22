@@ -420,12 +420,13 @@ export function parseProposeArgs(rest: string): Extract<SimCommand, { kind: 'pro
   return why ? { kind: 'propose', team: r.team, why } : { kind: 'propose', team: r.team };
 }
 
+interface BranchSplit { seats: string; at: number; picked: { picks: BranchPick[]; slips: BranchSlip[]; tail: string } }
+
 /**
  * `2390 成功湖3 …`、`2390 1張湖2 …`：座位後面（空白之後）從哪裡開始是湖。分支字可能是數字開頭（`1張`、`2張失敗`），所以在座位那一段的
  * 每一個空白、標點後面都試一次（`1 2 3 0` 這種純座位不會被當成湖：數字開頭的分支字一定要接「張」或「失敗」）；座位後面沒空白、直接接中文開頭的
  * 分支字（`2390成功湖3`）也可以。沒有湖 → null。`at` = 湖從第幾個字開始（前面是座位和分隔）。
  */
-interface BranchSplit { seats: string; at: number; picked: { picks: BranchPick[]; slips: BranchSlip[]; tail: string } }
 function branchSplit(t: string): BranchSplit | null {
   const lead = /^\s*[0-9][0-9\s,、;；/]*/u.exec(t)?.[0] ?? '';
   const cuts = [...lead.matchAll(/[\s,、;；/]+/gu)].map((m) => ({ seatsEnd: m.index ?? 0, at: (m.index ?? 0) + m[0].length }));
