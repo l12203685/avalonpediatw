@@ -145,13 +145,14 @@ describe('exactPick53 3（只給忠臣，2026-12-19）', () => {
   const a = { type: 'team_select' as const, teamIds: ['P10', 'P1', 'P2', 'P3'] };
   const t3 = T({ exactPick53: 3 });
   afterEach(() => { vi.restoreAllMocks(); });
-  it('只給真的忠臣、10 人局、第 2 局起的挑隊：派西、梅林、紅方、紅方座位、公開忠臣視角、9 人局、第 1 局、投票都不走', () => {
+  it('只給真的忠臣、10 人局、第 2 局起的挑隊：派西、梅林、紅方、紅方座位、公開／紅方忠臣視角、9 人局、第 1 局、投票都不走', () => {
     expect(exactPick53Applies(t3, r3(), a)).toBe(true);
     expect(exactPick53Applies(t3, r3({ myRole: 'percival', knownWizards: ['P8', 'P9'] }), a)).toBe(false);
     expect(exactPick53Applies(t3, r3({ myRole: 'merlin' }), a)).toBe(false);
     expect(exactPick53Applies(t3, r3({ myTeam: 'evil', myRole: 'assassin' }), a)).toBe(false);
     expect(exactPick53Applies(t3, r3({ seatTeam: 'evil' }), a)).toBe(false);
     expect(exactPick53Applies(t3, r3({ publicLoyalView: true }), a)).toBe(false);
+    expect(exactPick53Applies(t3, r3({ redLoyalView: true }), a)).toBe(false);
     expect(exactPick53Applies(t3, r3({ playerCount: 9, allPlayerIds: IDS.filter((id) => id !== 'P9') }), a)).toBe(false);
     expect(exactPick53Applies(t3, r3({ currentRound: 1 }), a)).toBe(false);
     expect(exactPick53Applies(t3, r3(), { type: 'team_vote', vote: true })).toBe(false);

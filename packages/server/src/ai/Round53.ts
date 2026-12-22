@@ -162,7 +162,7 @@ function exactPickLoyal(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObser
     const top = scored[i].p;
     if (!(top > mineP + TIE) || !(top > 0)) break;
     let j = i;
-    while (j < scored.length && scored[j].p >= top - TIE) j++;
+    while (j < scored.length && scored[j].p >= top - TIE && scored[j].p > 0) j++;
     const ok = scored.slice(i, j).filter((x) => fits(x.team));
     if (ok.length > 0) return { type: 'team_select', teamIds: ok[h % ok.length].team };
     i = j;
