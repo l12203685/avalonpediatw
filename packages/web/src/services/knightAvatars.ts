@@ -4,8 +4,8 @@
  */
 import { useEffect, useState } from 'react';
 import { AVATAR_SIZE, avatarImageUrl, avatarKey, checkAvatarSource, knightPlayerIdFromName, squareCrop } from '../utils/knightAvatar';
+import { SERVER_URL } from './serverUrl';
 
-const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:3001';
 const TTL_MS = 5 * 60 * 1000;
 
 let cache: { at: number; map: Map<string, { playerId: string; v: string }> } | null = null;

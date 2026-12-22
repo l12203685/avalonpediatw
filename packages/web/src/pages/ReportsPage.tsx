@@ -6,6 +6,7 @@ import { useGameStore } from '../store/gameStore';
 import { getStoredToken } from '../services/socket';
 import BoardLoginPrompt from '../components/BoardLoginPrompt';
 import FeedbackForm from '../components/FeedbackForm';
+import HelpLink from '../components/HelpLink';
 import { fetchReports, ReportsError, reportsErrorText, submitReply } from '../services/reports';
 import {
   BOARD_CATEGORIES, boardNeedsLogin, loadBoardDraft, saveBoardDraft, REPORT_STATUS_HINT, REPORT_STATUS_ORDER, REPORT_STATUS_STYLE, SOURCE_LABEL, countByCategory, countByStatus, filterByCategory,
@@ -70,12 +71,8 @@ export default function ReportsPage(): JSX.Element {
       <header className="space-y-1">
         <h1 className="flex items-center gap-2 text-lg font-bold"><ClipboardList size={20} className="text-sky-300" />{board ? t('title') : '回報與修正'}</h1>
         <p className="text-xs leading-relaxed text-zinc-300">
-          {board ? t('intro') : (
-            <>
-              網站哪裡壞了、文章哪裡有誤、想要什麼功能，都可以在這裡留言。管理者每天看，處理完會在下面寫狀態和怎麼改的。
-              LINE 或 DC 打 /回報 的也會列在這裡。網站上不顯示暱稱。
-            </>
-          )}
+          {board ? t('intro') : '網站壞了、文章有誤、想要什麼功能，都可以留言；網站上不顯示暱稱。'}{' '}
+          <HelpLink anchor="help-feedback" />
         </p>
       </header>
 
@@ -161,8 +158,8 @@ export default function ReportsPage(): JSX.Element {
             )}
             <p className="pt-1 text-[11px] leading-relaxed text-zinc-500">
               {board
-                ? <>{t('listNote')}{t('footer')}</>
-                : '列出最近約 60 天的回報。內容照回報者寫的顯示，@提及與暱稱已隱藏成「○○」；不想公開的內容請跟管理者說，可以從這頁拿掉。'}
+                ? t('listNote')
+                : '最近約 60 天的回報；想拿掉請跟管理者說。'}
             </p>
           </>
         )}

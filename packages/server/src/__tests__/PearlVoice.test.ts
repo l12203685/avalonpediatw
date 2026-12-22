@@ -632,5 +632,44 @@ describe('discordLineMap', () => {
     const u = 'U' + 'a'.repeat(32);
     const m = discordLineMap(`123456789012345678=${u}, bad=U1, 12:${u}`);
     expect([...m.entries()]).toEqual([['123456789012345678', u]]);
+describe('Discord 私訊', () => {
+  class LogSheets extends FakeSheets {
+    async readValues(range: string) {
+      if (range.includes(VOICE_CONFIG_TAB)) return this.config;
+      if (range.includes(VOICE_LOG_TAB)) return this.appended.map((a) => (a.values[0] as unknown[]).slice(1, 3));
+      return [];
+    }
+  }
+
+  it('ignores anyone but the owner, without logging', async () => {
+    const sheets = new LogSheets();
+    const { impl, calls } = fakeFetch();
+    const v = new PearlVoice({ sheets, line: makeLine().line, life: null, geminiKey: 'k', fetchImpl: impl });
+    const out: string[] = [];
+    await v.handleDiscordDm({ authorId: COCOA_DC, messageId: 'd1', text: '幫我查帳', at: AT }, async (t) => void out.push(t));
+    await v.handleDiscordDm({ authorId: OTHER_DC, messageId: 'd2', text: '嗨', at: AT }, async (t) => void out.push(t));
+    expect(out).toEqual([]);
+    expect(sheets.appended).toEqual([]);
+    expect(calls).toEqual([]);
+    expect(v.snapshot()).toMatchObject({ dms: 2, dmIgnored: 2 });
+  });
+
+  it('logs only a hash, sends the text as kind=dm, replies once and drops repeats', async () => {
+    const sheets = new LogSheets();
+    const { impl, calls } = fakeFetch({ filter: { is_command: true, commands: [{ category: '工作', text: '查 ZERO 週報' }] } });
+    const v = new PearlVoice({ sheets, line: makeLine().line, life: null, geminiKey: 'k', fetchImpl: impl });
+    const out: string[] = [];
+    const text = '幫我查 ZERO 週報';
+    await v.handleDiscordDm({ authorId: OWNER_DC, messageId: '1300000000000000001', text, at: AT }, async (t) => void out.push(t));
+    await v.handleDiscordDm({ authorId: OWNER_DC, messageId: '1300000000000000001', text, at: AT }, async (t) => void out.push(t));
+    const row = sheets.appended[0].values[0] as string[];
+    expect(sheets.appended).toHaveLength(1);
+    expect(row[1]).toBe('20261218_150509.dm');
+    expect(row[5]).toMatch(/^[0-9a-f]{64}$/);
+    expect(JSON.stringify(row)).not.toContain('ZERO');
+    const save = calls.find((c) => c.url === WEBAPP)!.body as Record<string, unknown>;
+    expect(save).toMatchObject({ kind: 'dm', nonce: row[3], stamp: '20261218_150509', transcript: text });
+    expect(out).toEqual(['收到，1 件指令已交辦。']);
+    expect(v.snapshot()).toMatchObject({ dms: 2, dmDuplicates: 1, saved: 1 });
   });
 });

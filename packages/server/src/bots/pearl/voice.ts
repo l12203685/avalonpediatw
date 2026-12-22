@@ -38,7 +38,7 @@
  *
  * 紀錄和狀態頁只有數字和代碼，絕不印逐字稿、id 或網址。
  */
-import { randomBytes } from 'crypto';
+import { createHash, randomBytes } from 'crypto';
 import { a1Range, type CellValue } from '../digest/sheets';
 import { parseCommand, type LifeMessage, type TodoAddedEvent } from './life';
 
@@ -169,6 +169,23 @@ export interface DirectTextEvent {
   at: number;
 }
 
+/** Edward 在 Discord 私訊珍珠 bot 的一則文字。 */
+export interface DiscordDmEvent {
+  authorId: string;
+  messageId: string;
+  text: string;
+  at: number;
+}
+
+/** 私訊在「語音紀錄」的檔名副檔名（試算表那列只放原文雜湊，不放原文）。 */
+export const DM_EXT = '.dm';
+/** bot 自己做完、不進收件匣的私訊，那一列的狀態。 */
+export const DM_DONE = '已處理';
+
+export function sha256Hex(text: string): string {
+  return createHash('sha256').update(text, 'utf8').digest('hex');
+}
+
 export interface PearlVoiceStats {
   /** 有沒有設 GEMINI_API_KEY。 */
   stt: boolean;
@@ -193,6 +210,10 @@ export interface PearlVoiceStats {
   filtered: number;
   instructions: number;
   filterFailures: number;
+  /** Discord 私訊：收到的、不是站長本人略過的、重複略過的。 */
+  dms?: number;
+  dmIgnored?: number;
+  dmDuplicates?: number;
   lastAt: number | null;
   lastError: string | null;
 }
@@ -352,6 +373,9 @@ export class PearlVoice {
       filtered: 0,
       instructions: 0,
       filterFailures: 0,
+      dms: 0,
+      dmIgnored: 0,
+      dmDuplicates: 0,
       lastAt: null,
       lastError: null,
     };
@@ -537,7 +561,7 @@ export class PearlVoice {
       handled: string;
       filter: string;
       audio: Buffer | null;
-      kind?: 'text' | 'todo' | 'group';
+      kind?: 'text' | 'todo' | 'group' | 'dm';
     },
   ): Promise<string | null> {
     try {
@@ -614,6 +638,83 @@ export class PearlVoice {
   }
 
   /** 一則一對一文字。不丟錯；和語音排同一條隊。 */
+  /**
+   * Discord 私訊（2026-12-22）：只收站長本人（owner_discord_user_id）。bot 自己做得完的指令直接回；
+   * 其他的進四季收件匣（kind=dm），試算表那列只放原文的 SHA-256，Apps Script 收到原文重算相符才寫檔。
+   * 不丟錯；和語音排同一條隊。
+   */
+  handleDiscordDm(ev: DiscordDmEvent, reply: (text: string) => Promise<void>): Promise<void> {
+    const run = (): Promise<void> => this.processDm(ev, reply).catch((err: unknown) => {
+      this.stats.lastError = `dm-${err instanceof Error ? err.name : 'error'}`;
+    });
+    const p = this.chain.then(run, run);
+    this.chain = p.catch(() => undefined);
+    return p;
+  }
+
+  /** 這個 Discord 帳號是不是站長本人。 */
+  async isOwnerDiscord(id: string): Promise<boolean> {
+    const cfg = await this.config();
+    return !!cfg?.ownerDiscord && id === cfg.ownerDiscord;
+  }
+
+  /** 站長的 Discord user id（補收私訊用）；沒設 → null。 */
+  async ownerDiscordId(): Promise<string | null> {
+    return (await this.config())?.ownerDiscord || null;
+  }
+
+  /** 「語音紀錄」裡處理過的私訊 id（補收、去重用）。讀不到 → null。 */
+  async dmIdsSeen(): Promise<Set<string> | null> {
+    try {
+      await this.ensureTab();
+      const rows = await this.opts.sheets.readValues(a1Range(VOICE_LOG_TAB, 'B2:C'));
+      return new Set(rows.filter((r) => s(r[0]).endsWith(DM_EXT)).map((r) => s(r[1])).filter(Boolean));
+    } catch {
+      return null;
+    }
+  }
+
+  private async processDm(ev: DiscordDmEvent, reply: (text: string) => Promise<void>): Promise<void> {
+    this.stats.dms = (this.stats.dms ?? 0) + 1;
+    const cfg = await this.config();
+    const text = (ev.text || '').trim();
+    if (!cfg || !cfg.ownerDiscord || ev.authorId !== cfg.ownerDiscord || !ev.messageId || !text) {
+      this.stats.dmIgnored = (this.stats.dmIgnored ?? 0) + 1;
+      return;
+    }
+    const seen = await this.dmIdsSeen();
+    if (seen?.has(ev.messageId)) {
+      this.stats.dmDuplicates = (this.stats.dmDuplicates ?? 0) + 1;
+      return;
+    }
+    this.stats.lastAt = ev.at;
+    const cmdText = directToCommand(text);
+    const handled = await this.runLife(cfg.owner, ev.messageId, cmdText, ev.at);
+    const selfDone = !!handled && botHandlesFully(cmdText);
+    const stamp = voiceStamp(ev.at);
+    if (selfDone) {
+      // 只記一列（雜湊、已處理）好去重；不進收件匣。
+      await this.logRow(ev.at, `${stamp}${DM_EXT}`, ev.messageId, sha256Hex(text), handled, DM_DONE);
+      await reply(handled);
+      return;
+    }
+    const filter = await this.runFilter(text);
+    const nonce = await this.logRow(ev.at, `${stamp}${DM_EXT}`, ev.messageId, sha256Hex(text), handled);
+    let saved: string | null = null;
+    if (nonce && cfg.webappUrl) {
+      saved = await this.saveToDrive(cfg.webappUrl, { nonce, stamp, at: ev.at, transcript: text, handled, filter: formatFilter(filter), audio: null, kind: 'dm' });
+    } else if (nonce) {
+      this.stats.lastError = 'no-webapp-url';
+    }
+    if (saved !== null) this.stats.saved++;
+    else this.stats.saveFailures++;
+    const lines: string[] = [];
+    if (handled) lines.push(handled);
+    if (saved === null) lines.push(nonce ? '收到，但還沒放進收件匣，先記在試算表。' : '這則沒記到，再傳一次。');
+    else lines.push(filterReply(filter));
+    await reply(lines.join('\n'));
+  }
+
   handleText(ev: DirectTextEvent): Promise<void> {
     const run = (): Promise<void> => this.processText(ev).catch((err: unknown) => {
       this.stats.lastError = `text-${err instanceof Error ? err.name : 'error'}`;
@@ -692,12 +793,12 @@ export class PearlVoice {
   }
 
   /** 「語音紀錄」寫一列（帶 nonce）。成功 → nonce；失敗 → null。 */
-  private async logRow(at: number, file: string, messageId: string, text: string, handled: string): Promise<string | null> {
+  private async logRow(at: number, file: string, messageId: string, text: string, handled: string, status = VOICE_PENDING): Promise<string | null> {
     const nonce = randomBytes(24).toString('hex');
     try {
       await this.ensureTab();
       await this.opts.sheets.appendValues(a1Range(VOICE_LOG_TAB, 'A1:I1'), [
-        [taipeiClock(at), file, messageId, nonce, VOICE_PENDING, text, handled, '', ''],
+        [taipeiClock(at), file, messageId, nonce, status, text, handled, '', ''],
       ]);
       return nonce;
     } catch (err) {
