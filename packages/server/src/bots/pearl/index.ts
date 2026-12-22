@@ -23,6 +23,7 @@ import { PearlVoice, type PearlVoiceStats } from './voice';
 import { PearlReminders, type PearlReminderStats } from './reminders';
 import { PearlExtras, type PearlExtrasStats } from './extras';
 import { HomeStatusFile } from './homefile';
+import { PearlDmOutbox, plainReply, type OutboxStats } from './outbox';
 import { PearlDaily, type PearlDailyStats } from './daily';
 
 export { PEARL_WEBHOOK_PATH, readPearlConfig } from './config';
@@ -52,6 +53,8 @@ export interface PearlStatus {
   reminders: PearlReminderStats | null;
   /** 購物、取貨、狀態、吃過；只有數字和代碼。 */
   extras: PearlExtrasStats | null;
+  /** Discord 私訊結果回覆：未回單數、次數、錯誤代碼（不含內容）。 */
+  dmOutbox: OutboxStats | null;
   /** 珍珠照護、天氣、假日；只有數字和代碼。 */
   daily: PearlDailyStats | null;
   /** LINE 這個月推播額度（每 6 小時查一次）：limit null = 沒上限。 */
@@ -68,6 +71,7 @@ interface PearlRuntime {
   voice: PearlVoice | null;
   reminders: PearlReminders | null;
   extras: PearlExtras | null;
+  dmOutbox: PearlDmOutbox | null;
   daily: PearlDaily | null;
   lineQuota: PearlStatus['lineQuota'];
   history: PearlStatus['history'];
@@ -103,7 +107,7 @@ export function initializePearl(
   opts: { fetchImpl?: typeof fetch } = {},
 ): PearlSync | null {
   const cfg = readPearlConfig(env);
-  runtime = { cfg, sync: null, log: null, sheet: null, sheetClient: null, life: null, voice: null, reminders: null, extras: null, daily: null, lineQuota: null, history: null, attachments: null, webhook: null, discord: null, discordError: null };
+  runtime = { cfg, sync: null, log: null, sheet: null, sheetClient: null, life: null, voice: null, reminders: null, extras: null, dmOutbox: null, daily: null, lineQuota: null, history: null, attachments: null, webhook: null, discord: null, discordError: null };
   if (!cfg.enabled) {
     if (cfg.missing.length < 4) console.log(`[pearl] off — missing ${cfg.missing.join(', ')}`);
     return null;
@@ -317,11 +321,44 @@ export async function startPearlDiscord(): Promise<void> {
     rt.discordError = null;
     console.log('[pearl] Discord bot connected');
     void catchUpPearlDms(client);
+    startPearlDmOutbox(client);
     void startPearlHistoryImport().finally(() => void startPearlAttachmentManifest());
   } catch (err) {
     rt.discordError = err instanceof Error ? err.name : 'login-failed';
     console.error(`[pearl] Discord login failed (${rt.discordError})`);
   }
+}
+
+/** Discord 私訊的結果回覆：有未回單才每分鐘問 Apps Script，有結果就私訊站長。 */
+function startPearlDmOutbox(client: Client): void {
+  const rt = runtime;
+  const voice = rt?.voice;
+  if (!rt?.sheetClient || !voice || rt.dmOutbox) return;
+  let iconBase = '';
+  try {
+    iconBase = rt.cfg.webhookUrl ? new URL(rt.cfg.webhookUrl).origin : '';
+  } catch {
+    iconBase = '';
+  }
+  const outbox = new PearlDmOutbox({
+    sheets: rt.sheetClient,
+    iconBase,
+    send: async (msg) => {
+      const owner = await voice.ownerDiscordId();
+      if (!owner || !client.isReady()) return false;
+      const dm = await (await client.users.fetch(owner)).createDM();
+      try {
+        await dm.send({ content: msg.content, embeds: msg.embeds, allowedMentions: { parse: [] } });
+      } catch {
+        // embed 送不出去：退回純文字（標頭仍在）。
+        await dm.send({ content: plainReply(msg), allowedMentions: { parse: [] } });
+      }
+      return true;
+    },
+  });
+  rt.dmOutbox = outbox;
+  voice.setDmSavedHook(() => outbox.notify());
+  setInterval(() => void outbox.tick(), 60_000).unref();
 }
 
 /** 一則 Discord 私訊交給 voice（只認站長本人），結果回同一個私訊。不丟錯。 */
@@ -487,6 +524,7 @@ export function pearlStatus(): PearlStatus {
       voice: null,
       reminders: null,
       extras: null,
+      dmOutbox: null,
       daily: null,
       lineQuota: null,
     };
@@ -511,6 +549,7 @@ export function pearlStatus(): PearlStatus {
     voice: rt.voice?.snapshot() ?? null,
     reminders: rt.reminders?.snapshot() ?? null,
     extras: rt.extras?.snapshot() ?? null,
+    dmOutbox: rt.dmOutbox?.snapshot() ?? null,
     daily: rt.daily?.snapshot() ?? null,
     lineQuota: rt.lineQuota ? { ...rt.lineQuota } : null,
   };

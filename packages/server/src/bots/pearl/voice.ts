@@ -329,6 +329,7 @@ export class PearlVoice {
   private chain: Promise<unknown> = Promise.resolve();
   private lastSttQuota = false;
   private readonly stats: PearlVoiceStats;
+  private dmSavedHook: (() => void) | null = null;
 
   constructor(
     private readonly opts: {
@@ -616,6 +617,11 @@ export class PearlVoice {
    * 其他的進四季收件匣（kind=dm），試算表那列只放原文的 SHA-256，Apps Script 收到原文重算相符才寫檔。
    * 不丟錯；和語音排同一條隊。
    */
+  /** 私訊存進收件匣後叫一聲（結果回覆那段要重讀未回單）。 */
+  setDmSavedHook(fn: (() => void) | null): void {
+    this.dmSavedHook = fn;
+  }
+
   handleDiscordDm(ev: DiscordDmEvent, reply: (text: string) => Promise<void>): Promise<void> {
     const run = (): Promise<void> => this.processDm(ev, reply).catch((err: unknown) => {
       this.stats.lastError = `dm-${err instanceof Error ? err.name : 'error'}`;
@@ -679,8 +685,10 @@ export class PearlVoice {
     } else if (nonce) {
       this.stats.lastError = 'no-webapp-url';
     }
-    if (saved !== null) this.stats.saved++;
-    else this.stats.saveFailures++;
+    if (saved !== null) {
+      this.stats.saved++;
+      this.dmSavedHook?.();
+    } else this.stats.saveFailures++;
     const lines: string[] = [];
     if (handled) lines.push(handled);
     if (saved === null) lines.push(nonce ? '收到，但還沒放進收件匣，先記在試算表。' : '這則沒記到，再傳一次。');
