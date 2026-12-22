@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { myKnightAccountKey, myKnightEntryView } from '../../../web/src/utils/myKnightEntry';
+import { myKnightAccountKey, myKnightEntrySlot, myKnightEntryView, myKnightTokenLikely } from '../../../web/src/utils/myKnightEntry';
 
 const WEB = join(__dirname, '..', '..', '..', 'web', 'src');
 
@@ -45,5 +45,54 @@ describe('myKnightEntryView', () => {
     const i18n = readFileSync(join(WEB, 'i18n', 'start.ts'), 'utf8');
     expect(i18n).toContain("title: '我的騎士'");
     expect(i18n).toContain("title: 'My Knight'");
+  });
+});
+
+// #568：小卡讀到資料才出現，會把下面的三步驟往下推 → 正式帳號讀取中先留一樣高的位置。
+describe('myKnightEntrySlot（讀取中先留位置）', () => {
+  const NOW = 1_800_000_000_000;
+  const jwt = (payload: Record<string, unknown>): string => `h.${Buffer.from(JSON.stringify(payload)).toString('base64url')}.s`;
+  const knight = { kind: 'knight' as const, name: 'AI騎士_ED_02', pending: null };
+
+  it('本機存的 token 像不像正式帳號：訪客、過期的、讀不懂的都不算', () => {
+    const later = NOW / 1000 + 60;
+    // 名字長度不同 → base64 補不補「=」的三種情況都走到；中文名字也讀得出到期時間
+    for (const name of ['a', 'ab', 'abc', '騎士']) {
+      expect(myKnightTokenLikely(jwt({ sub: 'u1', provider: 'discord', displayName: name, exp: later }), NOW)).toBe(true);
+      expect(myKnightTokenLikely(jwt({ sub: 'u1', provider: 'discord', displayName: name, exp: NOW / 1000 - 60 }), NOW)).toBe(false);
+    }
+    expect(myKnightTokenLikely(jwt({ sub: 'u1', provider: 'line' }), NOW)).toBe(true); // 沒寫到期時間：當還有效
+    expect(myKnightTokenLikely(jwt({ sub: 'g1', provider: 'guest', exp: later }), NOW)).toBe(false);
+    // Google 登入（Firebase）的 token 一小時就過期，Firebase 自己會換新：不看到期
+    expect(myKnightTokenLikely(jwt({ iss: 'https://securetoken.google.com/x', sub: 'f1', exp: NOW / 1000 - 3600 }), NOW)).toBe(true);
+    expect(myKnightTokenLikely(null, NOW)).toBe(false);
+    expect(myKnightTokenLikely('not-a-token', NOW)).toBe(false);
+  });
+
+  it('正式帳號：還沒讀到先留位置，讀到了畫讀到的，讀不到收起來；換帳號不畫上一個的', () => {
+    const who = { account: 'github:u1', known: true, tokenLikely: true };
+    expect(myKnightEntrySlot(who, null)).toEqual({ kind: 'loading' });
+    expect(myKnightEntrySlot(who, { account: 'github:u1', view: knight })).toEqual(knight);
+    expect(myKnightEntrySlot(who, { account: 'github:u1', view: { kind: 'claim' } })).toEqual({ kind: 'claim' });
+    expect(myKnightEntrySlot(who, { account: 'github:u1', view: { kind: 'hidden' } })).toEqual({ kind: 'hidden' });
+    expect(myKnightEntrySlot(who, { account: 'line:u2', view: knight })).toEqual({ kind: 'loading' });
+  });
+
+  it('還不知道是誰：存的是正式帳號的 token 才先留位置；訪客、沒登入、等太久都不留', () => {
+    expect(myKnightEntrySlot({ account: null, known: false, tokenLikely: true }, null)).toEqual({ kind: 'loading' });
+    expect(myKnightEntrySlot({ account: null, known: false, tokenLikely: false }, null)).toEqual({ kind: 'hidden' });
+    // known = 認證完是訪客，或等太久不等了
+    expect(myKnightEntrySlot({ account: null, known: true, tokenLikely: true }, null)).toEqual({ kind: 'hidden' });
+    expect(myKnightEntrySlot({ account: null, known: true, tokenLikely: true }, { account: 'github:u1', view: knight })).toEqual({ kind: 'hidden' });
+  });
+
+  it('小卡：留位置、認領、有騎士疊在同一格（一樣高）；看完狀態還沒讀到那一行先留著', () => {
+    const e = readFileSync(join(WEB, 'components', 'start', 'MyKnightEntry.tsx'), 'utf8');
+    // 撐高條＋認領＋有騎士，三個都放進同一格
+    expect(e.split('${CELL}').length - 1).toBe(3);
+    expect(e).toContain("const CELL = 'col-start-1 row-start-1'");
+    expect(e).toMatch(/view\.pending === null \? \(\s*<p className="text-xs" aria-hidden="true">&nbsp;<\/p>/);
+    // 讀不到要收起來，不能一直留著位置
+    expect(e).toContain("setLoaded({ account, view: { kind: 'hidden' } })");
   });
 });
