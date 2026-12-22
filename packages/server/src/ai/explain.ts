@@ -443,16 +443,6 @@ function replayPath(
     if (trace.usedFallback) {
       return { rule: `前向推理出錯（${trace.fallbackReason ?? '未知'}），改用基準策略`, mismatch: false, plain: '進階推理這步出錯，改用基本策略決定' };
     }
-    // 精確挑隊換了隊、區間判斷法（下一步）沒有再換：說是這一步。
-    if (obs.gamePhase === 'team_select' && action !== forwardAction && action.type === 'team_select' && loyalIntervalTeam(shadow.tuning, obs, action, { record: false }) === action) {
-      const ironSaved = { ...ironGateStats };
-      let final: AgentAction = action;
-      try { final = enforceIronRules(obs, action); } finally { Object.assign(ironGateStats, ironSaved); }
-      const rule = '忠臣精確挑隊（exactPick53）：含自己的隊裡，照自己讀到的公開紀錄最可能全好的一隊';
-      const plain = `把任務結果、派隊、投票一起看，含自己的隊裡 ${plainSeats(obs, action.teamIds)} 最可能全好，派這隊`;
-      if (sameAction(final, action)) return { rule, mismatch: !sameAction(action, real), plain };
-      return { rule: `${rule}；鐵邏輯檢查再換：${ironExplain(obs, final)}`, mismatch: !sameAction(final, real), plain: ironPlain(obs, final) };
-    }
     // 2026-12-16 `loyalInterval`（LoyalInterval.ts）：忠臣隊長照區間判斷法換了隊（act0 最裡面那一步）；理由照覆盤的寫法（錨點、區間、不變量、光譜，不寫機率）。
     if (obs.gamePhase === 'team_select' && action.type === 'team_select') {
       const iv = loyalIntervalTeam(shadow.tuning, obs, action, { record: false });
@@ -465,6 +455,16 @@ function replayPath(
         if (sameAction(final, iv)) return { rule, mismatch: !sameAction(iv, real), plain: p ? loyalIntervalPlain(obs, p) : '忠臣照區間判斷挑隊' };
         return { rule: `${rule}；鐵邏輯檢查再換：${ironExplain(obs, final)}`, mismatch: !sameAction(final, real), plain: ironPlain(obs, final) };
       }
+    }
+    // 忠臣精確挑隊（`exactPick53=3`）換了前向推理的隊、區間判斷法（上一段）沒有再換：說是這一步。之後 act0 的幾步只給派西，忠臣只剩鐵邏輯。
+    if (obs.gamePhase === 'team_select' && action !== forwardAction && action.type === 'team_select' && shadow.tuning.exactPick53 === 3 && obs.myRole === 'loyal') {
+      const ironSaved = { ...ironGateStats };
+      let final: AgentAction = action;
+      try { final = enforceIronRules(obs, action); } finally { Object.assign(ironGateStats, ironSaved); }
+      const rule = '忠臣精確挑隊（exactPick53）：含自己的隊裡，照自己讀到的公開紀錄最可能全好的一隊';
+      const plain = `把任務結果、派隊、投票一起看，含自己的隊裡 ${plainSeats(obs, action.teamIds)} 最可能全好，派這隊`;
+      if (sameAction(final, action)) return { rule, mismatch: !sameAction(action, real), plain };
+      return { rule: `${rule}；鐵邏輯檢查再換：${ironExplain(obs, final)}`, mismatch: !sameAction(final, real), plain: ironPlain(obs, final) };
     }
     // 同一套讀法的投票（`loyalInterval` 位元 2）：讀法說得清楚、換了票時說是這一步。
     if (obs.gamePhase === 'team_vote' && action.type === 'team_vote') {

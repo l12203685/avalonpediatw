@@ -105,7 +105,7 @@ function loyalIntervalState(obs: PlayerObservation): boolean {
 }
 
 /** 所有帶自己的隊（不帶確定紅、不違反鐵邏輯）；`withMe` = false：所有隊（投票時比「我會派的隊」用，隊長的隊不一定有我）。 */
-function teamsWithMe(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, size: number, withMe = true): string[][] {
+export function teamsWithMe(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, size: number, withMe = true): string[][] {
   const me = withMe ? obs.myPlayerId : null;
   const others = obs.allPlayerIds.filter((id) => id !== me);
   const view = ironViewNow(obs);

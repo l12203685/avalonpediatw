@@ -10,13 +10,21 @@
  *   - 權重 1（`posterior`）：機器人自己的後驗（世界 × 投票／派隊概似，`bayesTeamClean`，和 `goodCleanLead` 同一個函式）。
  *   - 權重 2（`uniform`）：L1* 的世界一樣重（只用硬規則，不讀任何人的動作）。
  *
- * `exactPick53`（預設 0）：1 = 用後驗、2 = 用均勻權重，在隊長最後的隊上換成 P(沒有紅) 最高的隊（機器人原本的隊已經是最高
+ * `exactPick53`（舊的表 0）：1 = 用後驗、2 = 用均勻權重，在隊長最後的隊上換成 P(沒有紅) 最高的隊（機器人原本的隊已經是最高
  * ——差 1e-9 以內——就不換；同分的隊之間照種子亂數挑）。只換挑隊、不換投票；梅林、紅方座位不用。
+ * 3（2026-12-19 起預設；站長 12/17「忠臣不派到姆指的機會跟思維要更高」；docs/ai/LOYAL_VIEW.md §17）：只給忠臣、10 人局、第 2 局起，
+ * 用自己的後驗，候選和區間判斷法同一份，守住前面的規則（`exactPickLoyal`）。
  */
 import type { AgentAction, PlayerObservation } from './types';
 import type { AgentTuning } from './AgentTuning';
 import { bayesOptionsOf, bayesTeamClean, bayesWorlds } from './belief/BayesBelief';
 import { buildCertainty } from './belief/Certainty';
+import { goodVouchTeamConstraint } from './GoodLakeFollowUp';
+import { ownVoteRejects } from './GoodLeadConsistent';
+import { anyGate, certaintyFor, gateOptionsFrom, teamGateBreach } from './LogicGates';
+import { teamsWithMe } from './LoyalInterval';
+import { r4KeepGuard } from './R4MatchPoint';
+import { r1Split85Applies, r1SplitCore85 } from './Round85';
 
 export type CleanWeighting = 'posterior' | 'uniform';
 
@@ -76,11 +84,14 @@ const TIE = 1e-9;
 /** Whether `exactPick53` applies to this decision (a good loyal / Percival leader's team pick). */
 export function exactPick53Applies(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, action: AgentAction): boolean {
   const mode = tuning.exactPick53 ?? 0;
-  if (mode < 1 || mode > 3) return false;
+  if (mode !== 1 && mode !== 2 && mode !== 3) return false;
   if (action.type !== 'team_select' || obs.myTeam !== 'good') return false;
   // 3 只給忠臣（2026-12-19，站長 12/17「忠臣不派到姆指的機會跟思維要更高」）；派西照自己的流程（拇指的兩個世界）。
   // 10 人局（區間判斷法、梅林派忠臣的隊量的範圍）、第 2 局起（第 1 局沒有任務結果可以讀，派法照規則和慣例：1-1 禁組等）。
-  if (mode === 3) return obs.myRole === 'loyal' && (obs.seatTeam ?? obs.myTeam) === 'good' && obs.publicLoyalView !== true && obs.playerCount === 10 && (obs.currentRound ?? 1) >= 2;
+  if (mode === 3) {
+    return obs.myRole === 'loyal' && (obs.seatTeam ?? obs.myTeam) === 'good' && obs.publicLoyalView !== true
+      && obs.playerCount === 10 && (obs.allPlayerIds ?? []).length === 10 && (obs.currentRound ?? 1) >= 2;
+  }
   return obs.myRole === 'loyal' || obs.myRole === 'percival';
 }
 
@@ -101,25 +112,45 @@ export function exactPick53Team(tuning: Readonly<Partial<AgentTuning>>, obs: Pla
 
 /**
  * 模式 3（只給忠臣）：含自己、人數對的隊裡，自己的後驗（和 `bayesTeamClean` 同一份）P(沒有紅) 最高的一隊；原本的隊已經最高就不換。
+ * 候選和區間判斷法同一份（`teamsWithMe`：不帶確定的紅、不違反鐵邏輯），而且不把前面的規則換回去：
+ * - 紅方兩勝的第 4 局（`r4MatchPoint` 位元 1；wiki-207「不讓兩個壞人同車」：目標是隊上不到兩個紅，不是全好）、紅藍紅（`wcRbrR4WC`）：
+ *   這一步不換（`r4KeepGuard`，共識層換隊時同一條）。
+ * - 練習房的拆車（`r1Split85`）：前面的流程已經把第 1 局的隊拆開時，不把整個第 1 局的隊找回來（區間判斷法同一條）。
+ * - 自己湖過宣告的人（`goodVouchFollowUp`）：宣藍的要上、宣紅的不上（`r1Split85Team` 同一條）。
+ * - 換上的隊要過前向推理換隊時的同一道關（`repairGateOk39`：派隊閘門、自己的票不會反對這隊）；最乾淨的隊都過不了就不換。
  * 同分照局面雜湊挑（不用亂數：網站的「為什麼」重播會挑到同一隊）。
  */
 function exactPickLoyal(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, action: Extract<AgentAction, { type: 'team_select' }>): AgentAction {
   const me = obs.myPlayerId;
   const size = action.teamIds.length;
-  const others = obs.allPlayerIds.filter((id) => id !== me);
-  if (size < 1 || size - 1 > others.length) return action;
-  const post = bayesWorlds(obs, bayesOptionsOf(tuning));
+  if (size < 1 || size > obs.allPlayerIds.length || !obs.allPlayerIds.includes(me)) return action;
+  const opts = bayesOptionsOf(tuning);
+  if (r4KeepGuard(tuning as Readonly<AgentTuning>, obs, action.teamIds, opts, 0)) return action;
+  const post = bayesWorlds(obs, opts);
   if (post.worlds.length === 0 || post.wts.length !== post.worlds.length) return action;
+  const core = r1Split85Applies(tuning as Readonly<AgentTuning>, obs) ? r1SplitCore85(obs, tuning.r1Split85Scope ?? 0) : null;
+  const split = core !== null && !core.every((id) => action.teamIds.includes(id));
+  const vouch = tuning.goodVouchFollowUp ? goodVouchTeamConstraint(obs) : null;
+  const allowed = (t: readonly string[]): boolean => !(split && core!.every((id) => t.includes(id)))
+    && !(vouch && (vouch.banned.some((id) => t.includes(id)) || vouch.required.some((id) => !t.includes(id))));
   const clean = (team: readonly string[]): number => {
     const mask = team.reduce((m, id) => m | post.bitOf(id), 0);
-    let s = 0;
-    post.worlds.forEach((w, i) => { if ((w & mask) === 0) s += post.wts[i]; });
-    return s;
+    let p = 0;
+    post.worlds.forEach((w, i) => { if ((w & mask) === 0) p += post.wts[i]; });
+    return p;
   };
-  const scored = combinations(others, size - 1).map((fill) => { const team = [me, ...fill]; return { team, p: clean(team) }; });
+  const scored = teamsWithMe(tuning, obs, size).filter(allowed).map((team) => ({ team, p: clean(team) }));
   const best = Math.max(...scored.map((x) => x.p));
-  if (action.teamIds.includes(me) && clean(action.teamIds) >= best - TIE) return action;
-  const top = scored.filter((x) => x.p >= best - TIE);
+  if (scored.length === 0 || !Number.isFinite(best)) return action;
+  // 原本的隊（同一組人）在候選裡、而且差 1e-9 以內就是最高：不換。
+  const key = (t: readonly string[]): string => [...t].sort().join(',');
+  const mine = scored.find((x) => key(x.team) === key(action.teamIds));
+  if (mine && mine.p >= best - TIE) return action;
+  const gates = gateOptionsFrom(tuning as Readonly<AgentTuning>);
+  const fits = (t: readonly string[]): boolean => !(anyGate(gates) && teamGateBreach(obs, certaintyFor(obs), t, obs.currentRound ?? 1, gates) !== null)
+    && !ownVoteRejects(tuning as Readonly<AgentTuning>, obs, t);
+  const top = scored.filter((x) => x.p >= best - TIE && fits(x.team));
+  if (top.length === 0) return action;
   let h = 0x811c9dc5;
   for (const ch of `${me}|${obs.currentRound}|${obs.failCount}|${(obs.voteHistory ?? []).length}|exact53`) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0;
   return { type: 'team_select', teamIds: top[h % top.length].team };
