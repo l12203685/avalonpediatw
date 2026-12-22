@@ -94,12 +94,12 @@ jobs:
           CAND_REF: ${{ inputs.cand_ref || github.sha }}
           BASE_FLAGS: ${{ inputs.base_flags || '' }}
           CAND_FLAGS: ${{ inputs.cand_flags || 'loyalInterval=0' }}
-          MODE: ${{ inputs.mode || 'both' }}
+          MODE: ${{ inputs.mode || 'selfplay' }}
           SEED: ${{ inputs.seed || '20261223' }}
-          GAMES: ${{ inputs.games || '4004' }}
-          SHARDS: ${{ inputs.shards || '8' }}
+          GAMES: ${{ inputs.games || '32' }}
+          SHARDS: ${{ inputs.shards || '32' }}
           PLAYERS: ${{ inputs.players || '10' }}
-          LABEL: ${{ inputs.label || 'proof-4' }}
+          LABEL: ${{ inputs.label || 'proof-5' }}
           REPO_URL: ${{ github.server_url }}/${{ github.repository }}
         run: |
           set -euo pipefail
