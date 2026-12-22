@@ -91,15 +91,15 @@ jobs:
         id: p
         env:
           BASE_REF: ${{ inputs.base_ref || 'b940e03fe1d0d92bc1cc0ceb84d13d60fb8cbeac' }}
-          CAND_REF: ${{ inputs.cand_ref || 'd15ac26c6cd296eb8eda4e5deb13a155e888b0b2' }}
+          CAND_REF: ${{ inputs.cand_ref || github.sha }}
           BASE_FLAGS: ${{ inputs.base_flags || '' }}
           CAND_FLAGS: ${{ inputs.cand_flags || 'loyalInterval=0' }}
-          MODE: ${{ inputs.mode || 'selfplay' }}
+          MODE: ${{ inputs.mode || 'both' }}
           SEED: ${{ inputs.seed || '20261223' }}
           GAMES: ${{ inputs.games || '4004' }}
-          SHARDS: ${{ inputs.shards || '3' }}
+          SHARDS: ${{ inputs.shards || '8' }}
           PLAYERS: ${{ inputs.players || '10' }}
-          LABEL: ${{ inputs.label || 'proof-2' }}
+          LABEL: ${{ inputs.label || 'proof-4' }}
           REPO_URL: ${{ github.server_url }}/${{ github.repository }}
         run: |
           set -euo pipefail
