@@ -1018,15 +1018,15 @@ function loyalFlowPosterior(obs: PlayerObservation, base: Posterior, cfg: LoyalF
   const d = st.rat !== 0 && !once ? proposalReads50(obs).map((r) => (r ? r.d : null)) : undefined;
   // 派西：碰到姆指的訊號不讀（姆指的分法交給派西自己的讀法；這一層只讀其他人）；隊長「被反對」的訊號只在他帶了那個世界的莫甘娜時讀
   // （`percivalLeaderVision`，#591：「137 可能代表 1 看得到 2 和 6、8 或 7」——隊長跳過誰、疊誰，是他看得到的）。
-  const thumbs = obs.myRole === 'percival' ? new Set(obs.knownWizards ?? []) : null;
+  const percival = obs.myRole === 'percival';
   // 2026-12-15 位元 16（Edward Spot 3）：忠臣視角多讀三項外白；派西再加拇指世界的一致性讀法（`percivalConsistencyItems`）。
   const reads1215 = (cfg.phases & LOYAL_FLOW_READS_1215) !== 0;
   // 派西沒有位元 4：不讀整個忠臣視角，只讀「別人怎麼對待我」的那幾項（`PERCIVAL_SELF_TERMS`：派西和忠臣一樣知道自己是藍）＋拇指世界的一致性。
-  const all = thumbs && (cfg.phases & 4) === 0
+  const all = percival && (cfg.phases & 4) === 0
     ? loyalFlowItems(obs, cfg.maxRound, d, st, { reads1215 }).filter((x) => PERCIVAL_SELF_TERMS.includes(x.term))
     : loyalFlowItems(obs, cfg.maxRound, d, st, { reads1215 });
   // 2026-12-16 區間判斷法：位元 64 = 派西多讀 redOppose（S6／S7）。
-  const items = thumbs ? [...percivalLeaderVision(obs, all), ...(reads1215 ? percivalConsistencyItems(obs, cfg.maxRound, { redOppose: (cfg.phases & LOYAL_FLOW_RED_OPPOSE) !== 0 }) : [])] : all;
+  const items = percival ? [...percivalLeaderVision(obs, all), ...(reads1215 ? percivalConsistencyItems(obs, cfg.maxRound, { redOppose: (cfg.phases & LOYAL_FLOW_RED_OPPOSE) !== 0 }) : [])] : all;
   // 跨層只算一次只要這一層讀到的動作（原本的後驗那一份照動作各自獨立，只算這些不改結果）。
   const want = once ? new Set(items.map((x) => x.act).filter((a): a is string => typeof a === 'string')) : undefined;
   const wts = loyalFlowReweight(base, items, st, { dedupe: once, baseOf: once ? baseActLogs(obs, base, opts, want) : undefined });
@@ -1430,6 +1430,12 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
     .filter((k) => k.id !== me && (ac.want === null || ac.want.has(k.act))) : [];
   // 跨層只算一次：這一層沒讀到的紀錄（隊長、每一票都不要）整筆跳過（那一份照動作各自獨立）。
   const skipRec = ac && ac.want !== null ? new Set(pre.filter((p) => !ac.want!.has(p.act) && !p.voters.some((x) => ac.want!.has(x.act)))) : null;
+  // 隊長視角（`viewpoint53`）每一次提議的動作：和 `mixSkips` 一樣在世界迴圈外先組好字串、先篩（#623）。
+  const vp53Acts = ac && vp53 ? vp53Terms.flatMap((t) => {
+    const v = t.ix !== undefined ? obs.voteHistory[t.ix] : undefined;
+    const act = v ? `${tagOf(v)}:${v.leader}` : null;
+    return act !== null && (ac.want === null || ac.want.has(act)) ? [{ t, act }] : [];
+  }) : [];
   const mixLoo: MixLoo | null = mixSkips.length > 0
     ? {
       skips: mixSkips,
@@ -1557,7 +1563,7 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
         for (let k = 0; k < mixSkips.length; k++) addAct(mixSkips[k].act, wi, (tempered ? temperV : 1) * (mx - mixLoo.out[k]));
       }
       // 隊長視角（`viewpoint53`）每一次提議一項，可以照動作拆開（機器人桌：它取代提議表，提議表的次方是 1e-9）。
-      if (vp53) for (const t of vp53Terms) if (t.ix !== undefined && obs.voteHistory[t.ix] && (ac.want === null || ac.want.has(`${tagOf(obs.voteHistory[t.ix])}:${obs.voteHistory[t.ix].leader}`))) addAct(`${tagOf(obs.voteHistory[t.ix])}:${obs.voteHistory[t.ix].leader}`, wi, (vp53.power ?? 1) * viewpointLog53([t], w, vp53.scale, vp53Thumbs, vp53.cover));
+      if (vp53) for (const x of vp53Acts) addAct(x.act, wi, (vp53.power ?? 1) * viewpointLog53([x.t], w, vp53.scale, vp53Thumbs, vp53.cover));
       return 0;
     }
     for (const t of nr98Terms) lp += nr98 * Math.log(t.cell[(w & t.xb) !== 0 ? 1 : 0][(w & t.dm) !== 0 ? 1 : 0]);
@@ -2147,7 +2153,7 @@ function merlinMixtureLog(pre: MixPre, w: number, loo?: MixLoo): number {
         const generic = proposalProb('good', v.round, k) / n;
         const zt = zoneLog(ids, m.id, v.team, new Set(reds.filter((r) => r.id !== d.id).map((r) => r.id)), e.prior) - Math.log(generic);
         lr += zt;
-        if (ks) for (const k of ks) if (loo!.skips[k].v === v) loo!.early[k] += zt;
+        if (ks) for (const ki of ks) if (loo!.skips[ki].v === v) loo!.early[ki] += zt;
       }
       for (let i = 0; i < nl; i++) {
         const f = flags[i];

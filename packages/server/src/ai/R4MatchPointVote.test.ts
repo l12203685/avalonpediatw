@@ -8,6 +8,7 @@ import { bayesVoteCriteria } from './BlueRound33';
 import { MP207, mpOnTeamVote207, mpTailRedOk207, mpOuterWhite207, mpTailRead207, mpTrustedAheadSafe207 } from './R4MatchPointVote';
 import type { PlayerObservation } from './types';
 import { merlinOwnViewReject } from './forward/ForwardAgent';
+import { tailLeaderOf } from './GoodVoteAlt';
 
 const IDS = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9', 's10'];
 const sv = (r: number, a: number, leader: string, team: string[], approved = false) => ({
@@ -137,9 +138,12 @@ describe('紅方兩勝的第 4 局：在隊上先看尾家（wiki-207 一、投�
     expect(merlinOwnViewReject({ vote: false, reason: 'mp' }, clear)).toBe(true);
     // 尾家是別人、他看得到尾家是紅（4-1、2家當隊長 → 尾家 6家）：忠臣視角信錯了尾家 → 重讀 mpTail。
     const redTail = r4mp({ ...base, currentLeader: 's2', proposedTeam: ['s4', 's3', 's1', 's10', 's2'] });
+    expect(tailLeaderOf(redTail)).toBe('s6');
     expect(merlinOwnViewReject({ vote: false, reason: 'mpTail' }, redTail)).toBe(true);
-    // 尾家是別人、他看不到尾家是紅（4-1、3家當隊長 → 尾家 7家）：他自己也找不到理由不信尾家 → 不重讀 mpTail；'mp' 照樣重讀。
-    const blueTail = r4mp({ ...base, currentLeader: 's3', proposedTeam: ['s4', 's3', 's1', 's10', 's2'] });
+    // 尾家是別人、他看不到尾家是紅（4-1、4家當隊長 → 尾家 8家；隊長不是梅林自己，#604）：他自己也找不到理由不信尾家 → 不重讀 mpTail；'mp' 照樣重讀。
+    const blueTail = r4mp({ ...base, currentLeader: 's4', proposedTeam: ['s4', 's3', 's1', 's10', 's2'] });
+    expect(blueTail.currentLeader).not.toBe(blueTail.myPlayerId);
+    expect(tailLeaderOf(blueTail)).toBe('s8');
     expect(merlinOwnViewReject({ vote: false, reason: 'mpTail' }, blueTail)).toBe(false);
     expect(merlinOwnViewReject({ vote: false, reason: 'mp' }, blueTail)).toBe(true);
   });
@@ -152,9 +156,25 @@ describe('紅方兩勝的第 4 局：在隊上先看尾家（wiki-207 一、投�
     expect(mpTailRedOk207(0.95, { tailRed: 0.9, tailSafe: 0 }, true, 0)).toBe(true);
     // 4-3 以前照 tailRedCap。
     expect(mpTailRedOk207(0.95, { tailRed: 0.9, tailSafe: 0 }, false, 0)).toBe(false);
-    // 尾家可信、或前面自己派得出明顯更乾淨的隊：不走這條。
+    // 尾家可信：不走這條。
     expect(mpTailRedOk207(0.5, { tailRed: MP207.tailTrust, tailSafe: 0 }, true, 0)).toBe(false);
-    expect(mpTailRedOk207(0.5, { tailRed: 0.9, tailSafe: 0 }, true, () => 0.6)).toBe(false);
+    // 前面自己派得出明顯更乾淨的隊（高 tailMargin 以上）：不走這條。4-4 尾家之前沒有別的隊長（aheadSafe 一定是 0），所以用 4-1～4-3（lastVote = false；#604）。
+    expect(mpTailRedOk207(0.5, { tailRed: 0.9, tailSafe: 0 }, false, () => 0.6)).toBe(false);
+    expect(mpTailRedOk207(0.5, { tailRed: 0.9, tailSafe: 0 }, false, () => 0.59)).toBe(true);
+  });
+
+  it('aheadSafe 用到時才算：前面的條件有一個不成立就不呼叫（#604）', () => {
+    let calls = 0;
+    const ahead = (): number => { calls++; return 0; };
+    // 尾家可信、一定兩紅同車、4-1～4-3 過了 tailRedCap、尾家派的隊比較乾淨：都在算 aheadSafe 之前就決定了。
+    expect(mpTailRedOk207(0.5, { tailRed: MP207.tailTrust, tailSafe: 0 }, false, ahead)).toBe(false);
+    expect(mpTailRedOk207(1, { tailRed: 0.9, tailSafe: 0 }, false, ahead)).toBe(false);
+    expect(mpTailRedOk207(MP207.tailRedCap, { tailRed: 0.9, tailSafe: 0 }, false, ahead)).toBe(false);
+    expect(mpTailRedOk207(0.5, { tailRed: 0.9, tailSafe: 0.6 }, false, ahead)).toBe(false);
+    expect(calls).toBe(0);
+    // 前面的條件都成立才算一次。
+    expect(mpTailRedOk207(0.5, { tailRed: 0.9, tailSafe: 0 }, false, ahead)).toBe(true);
+    expect(calls).toBe(1);
   });
 
   it('尾家可疑（紅的機率在 tailTrust 和 0.5 之間）、他派的隊不比這隊乾淨、前面沒有可信的隊長 → 不內黑（〈黑白球投票〉異常票 4）', () => {
@@ -166,6 +186,52 @@ describe('紅方兩勝的第 4 局：在隊上先看尾家（wiki-207 一、投�
     expect(t.tailRed).toBeLessThan(0.5);
     expect(t.tailSafe).toBeLessThan(1 - 0.42);
     expect(mpOnTeamVote207(o, o.proposedTeam, 0.42, OPTS)).toEqual({ vote: true, why: 'tailRed' });
+  });
+
+  it('百科固定局面（wiki-207 一、投票；#604 第 3 點）：「在兩紅前提下尾派為鐵好 => 內黑防守」——自己湖到尾家是好人', () => {
+    // 第 2 局後 10家湖 3家（說好人），第 3 局後 3家（自己）湖 8家：好人。4-1、4家當隊長 → 尾家是 8家（對自己是鐵好）。
+    const lake = {
+      lakeHistory: [{ round: 2, holderId: 's10', targetId: 's3', declaredClaim: 'good' }, { round: 3, holderId: 's3', targetId: 's8', declaredClaim: 'good' }],
+      myLakeResults: [{ round: 3, targetId: 's8', result: 'good' }],
+    } as unknown as Partial<PlayerObservation>;
+    const team = ['s4', 's3', 's1', 's10', 's9'];
+    const o = r4mp({ ...lake, currentLeader: 's4', proposedTeam: team });
+    const t = mpTailRead207(o, 5, OPTS)!;
+    expect(t.tail).toBe('s8');
+    expect(t.tailRed).toBe(0);
+    // 這隊看起來不到兩紅（不是嫌疑內黑），但鐵好的尾家派得出明顯更乾淨的隊 → 內黑，把任務留給他。
+    const pTwo = 1 - bayesTeamRedsBelow(o, team, 2, OPTS)!;
+    expect(pTwo).toBeLessThan(MP207.innerBlack);
+    expect(t.tailSafe).toBeGreaterThanOrEqual(1 - pTwo + MP207.tailMargin);
+    expect(mpOnTeamVote207(o, team, pTwo, OPTS)).toEqual({ vote: false, why: 'tail' });
+    expect(bayesVoteCriteria(BASE, o)).toEqual({ vote: false, reason: 'mpTail' });
+    // 這隊已經和尾家派得出的差不多乾淨（4 3 10 9 8）：不用留給他 → 贊成。
+    expect(bayesVoteCriteria(BASE, r4mp({ ...lake, currentLeader: 's4', proposedTeam: ['s4', 's3', 's10', 's9', 's8'] }))).toEqual({ vote: true, reason: 'mp' });
+    // 沒有湖的結果時，同一個尾家只是「紅的機率低」，他派的隊沒有明顯更乾淨 → 不內黑（鐵好和「大概是好人」不一樣）。
+    const noLake = r4mp({ currentLeader: 's4', proposedTeam: team });
+    expect(mpTailRead207(noLake, 5, OPTS)!.tailRed).toBeGreaterThan(0);
+    expect(bayesVoteCriteria(BASE, noLake)).toEqual({ vote: true, reason: 'mp' });
+  });
+
+  it('百科固定局面（wiki-207 一、投票；#604 第 3 點）：外白洗尾「只是不信任尾家還不夠，必須有把握組合全好才洗」——尾家被自己湖成紅，這隊的把握不到門檻、自己又是下一任 → 不外白', () => {
+    // 第 3 局後 3家（自己）湖 6家：紅。4-1、2家當隊長 → 下一任是 3家（自己），尾家是 6家。
+    const lake = {
+      lakeHistory: [{ round: 2, holderId: 's10', targetId: 's3', declaredClaim: 'good' }, { round: 3, holderId: 's3', targetId: 's6', declaredClaim: 'evil' }],
+      myLakeResults: [{ round: 3, targetId: 's6', result: 'evil' }],
+    } as unknown as Partial<PlayerObservation>;
+    const team = ['s2', 's8', 's9', 's10', 's7'];
+    const o = r4mp({ ...lake, currentLeader: 's2', proposedTeam: team });
+    const t = mpTailRead207(o, 5, OPTS)!;
+    expect(t.tail).toBe('s6');
+    expect(t.tailRed).toBe(1);
+    expect(t.tailSafe).toBe(0);
+    const below = bayesTeamRedsBelow(o, team, 2, OPTS)!;
+    expect(below).toBeLessThan(MP207.outerWhite);
+    expect(mpOuterWhite207(o, team, below, OPTS)).toBe(false);
+    expect(bayesVoteCriteria(BASE, o)).toEqual({ vote: false, reason: 'offDefault' });
+    // 有把握（過門檻）、自己派的也沒有明顯更乾淨時才洗：五人隊只要這一顆外白。
+    expect(mpTrustedAheadSafe207(o, 5, OPTS)).toBeLessThan(MP207.outerWhite + MP207.tailMargin);
+    expect(mpOuterWhite207(o, team, MP207.outerWhite, OPTS)).toBe(true);
   });
 
   it('強制局（沒有尾家）不適用', () => {

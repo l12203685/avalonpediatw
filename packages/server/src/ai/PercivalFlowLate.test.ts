@@ -12,7 +12,7 @@ import type { AgentAction, PlayerObservation } from './types';
 import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, parseTuningFlag } from './AgentTuning';
 import { bayesOptionsOf, bayesTeamRedsBelow } from './belief/BayesBelief';
 import { HeuristicAgent } from './HeuristicAgent';
-import { percivalFlowLeadApplies, percivalFlowLeadTeam, percivalFlowPick, percivalFlowPlain, percivalRbrR2Team } from './PercivalFlowLead';
+import { loyalViewGate, percivalFlowLeadApplies, percivalFlowLeadTeam, percivalFlowPick, percivalFlowPlain, percivalRbrR2Team, publicLoyalView } from './PercivalFlowLead';
 import { ironTeamBreach } from './IronGate';
 import { ironViewNow } from './IronRead';
 
@@ -261,6 +261,64 @@ describe('R4 2:1 (blue two wins): not this path (wiki-207 二 hiding Merlin firs
     const p = percivalFlowPick(T(), o)!;
     expect(p.worlds.cell).toBe('blueMatch4');
     expect(p.worlds.onlyWin).toBe(false);
+  });
+});
+
+describe('R3 1:1 (the default, bit 1): two worlds as in R2 (#602)', () => {
+  it('not only-win, not a key round; the pick never holds both thumbs, and the whole path sends it — the default tuning too', () => {
+    const START4 = (me: string): AgentAction => ({ type: 'team_select', teamIds: [me, ...IDS.filter((id) => id !== me).slice(0, 3)] });
+    for (const q of [['fail', 'success'], ['success', 'fail']] as Q[][]) {
+      for (const [me, th] of [['P3', ['P2', 'P7']], ['P3', ['P1', 'P8']], ['P1', ['P4', 'P9']]] as [string, [string, string]][]) {
+        const o = obsQ(q, me, th);
+        for (const tun of [T(), DEFAULT_AGENT_TUNING]) {
+          expect(percivalFlowLeadApplies(tun, o)).toBe(true);
+          const p = percivalFlowPick(tun, o)!;
+          expect(p.worlds.onlyWin).toBe(false);
+          expect(p.worlds.keyRound).toBe(false);
+          expect(p.worlds.cell).toBeNull();
+          expect(p.team).toHaveLength(4);
+          expect(p.team).toContain(me);
+          expect(p.team.includes(th[0]) && p.team.includes(th[1]), `${q.join()} ${me} ${th.join()}`).toBe(false);
+          expect(teamOf(percivalFlowLeadTeam(tun, o, START4(me)))).toEqual(sorted(p.team));
+        }
+        // 位元 1 關掉：第 3 局不走，原本的隊照舊。
+        expect(percivalFlowLeadTeam(OFF, o, START4(me))).toEqual(START4(me));
+      }
+    }
+  });
+});
+
+describe('C6 at R4 (two fails needed; #610): a bite does not count, only「too dirty in the public view」', () => {
+  it('no team is blocked for biting; the floor still blocks; the pick is a team the gate lets through', () => {
+    let biteShapedOpen = 0;
+    let floorBlocked = 0;
+    for (const [me, th] of [['P3', ['P1', 'P8']], ['P1', ['P8', 'P10']], ['P4', ['P2', 'P8']]] as [string, [string, string]][]) {
+      const o = obsQ(BRB, me, th);
+      const others = IDS.filter((id) => id !== me);
+      const pool: string[][] = [];
+      const walk = (start: number, cur: string[]): void => {
+        if (cur.length === 4) { pool.push([me, ...cur]); return; }
+        for (let i = start; i < others.length; i++) walk(i + 1, [...cur, others[i]]);
+      };
+      walk(0, []);
+      const view = publicLoyalView(T(), o, 2)!;
+      const gate = loyalViewGate(view, o, 2, pool);
+      // 同一份公開視角、當成一張失敗就失敗的局來看：拿走失敗隊的人、留下的人剛好放得下所有失敗 = 鐵咬。
+      const oneFail = loyalViewGate(view, o, 1, pool);
+      for (const team of pool) {
+        const b = gate(team);
+        // 要兩張失敗才失敗的局：帶一個可能的紅也還過得了，不算鐵咬。
+        expect(b?.bites ?? []).toEqual([]);
+        if (b) { expect(b.floor).toBe(true); floorBlocked += 1; } else if ((oneFail(team)?.bites.length ?? 0) > 0) biteShapedOpen += 1;
+      }
+      const p = percivalFlowPick(T(), o)!;
+      expect(p.worlds.cell).toBe('blueMatch4');
+      expect(gate(p.team)).toBeNull();
+      if (p.gatedOut) { expect(p.gatedOut.bites).toEqual([]); expect(p.gatedOut.floor).toBe(true); }
+    }
+    // 第 1～3 局會算鐵咬的隊形這裡放行；「公開視角太髒」那條照樣擋。
+    expect(biteShapedOpen).toBeGreaterThan(0);
+    expect(floorBlocked).toBeGreaterThan(0);
   });
 });
 

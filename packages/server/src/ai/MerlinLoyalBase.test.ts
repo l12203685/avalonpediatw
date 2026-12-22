@@ -63,14 +63,19 @@ function decide(obs: PlayerObservation, ov: Partial<AgentTuning>): { team: strin
   return { team: [...a.teamIds], mb: fa.merlinLoyalBaseLast, summary: String(d.reasoningTrace.summary) };
 }
 /** L 的成員資格（公開視角、r × 最高、不鐵咬）——完全不用梅林的資訊。 */
-function inL(obs: PlayerObservation, ov: Partial<AgentTuning>, team: readonly string[]): boolean {
-  const t = tuningOf(ov);
-  const view = publicLoyalView(t, obs, 1)!;
+/** 帶自己的所有 `size` 人隊。 */
+function poolOf(obs: PlayerObservation, size: number): string[][] {
   const me = obs.myPlayerId;
   const others = obs.allPlayerIds.filter((x) => x !== me);
   const pool: string[][] = [];
-  const walk = (s: number, acc: string[]): void => { if (acc.length === team.length - 1) { pool.push([me, ...acc]); return; } for (let i = s; i < others.length; i++) walk(i + 1, [...acc, others[i]]); };
+  const walk = (s: number, acc: string[]): void => { if (acc.length === size - 1) { pool.push([me, ...acc]); return; } for (let i = s; i < others.length; i++) walk(i + 1, [...acc, others[i]]); };
   walk(0, []);
+  return pool;
+}
+function inL(obs: PlayerObservation, ov: Partial<AgentTuning>, team: readonly string[]): boolean {
+  const t = tuningOf(ov);
+  const view = publicLoyalView(t, obs, 1)!;
+  const pool = poolOf(obs, team.length);
   const top = Math.max(...pool.map((x) => view.clean(x)));
   const g = loyalViewGate(view, obs, 1, pool)(team);
   return view.clean(team) >= (t.merlinLoyalBaseR || 0.7) * top - 1e-12 && (g === null || g.bites.length === 0);
@@ -167,6 +172,29 @@ describe('(b) ability only when every justifiable team of a real proposal holds 
     expect(p.doomed).toBe(false);
     expect(thumbs(obs, p.team)).toBe(0);
     expect(p.teamBites).toBe(false);
+    // 3b「改最少」（#616 第 7 點）：從 L 裡公開最乾淨的那隊出發，只把他看得到的紅換掉，其他人留著。
+    const view = publicLoyalView(t, obs, 1)!;
+    const top = poolOf(obs, 4).filter((x) => inL(obs, {}, x)).reduce((m, x) => (view.clean(x) > view.clean(m) ? x : m));
+    expect(thumbs(obs, top)).toBeGreaterThan(0);
+    for (const id of top) if (!obs.knownEvils.includes(id)) expect(p.team).toContain(id);
+    expect(p.team.filter((id) => !top.includes(id))).toHaveLength(thumbs(obs, top));
+  });
+  it('3b starting from a success team without the leader (round 3 on: the reuse team is already full size) → the leader is on the team sent (#616 第 8 點)', () => {
+    // 第 2 局 1269 全成功（強制局），0 家（梅林，看得到 2、3、6）湖 9 是好人；第 3 局 0 家當隊長。L 裡每一隊都帶 2 或 6。
+    // 忠臣流程照派上一局成功的 1269（沒有隊長）：把 2、6 換掉時，隊長自己要在隊上——留著 1、9，換進自己和另一個人，不是換進兩個別人。
+    // （只照公開的乾淨排，自己是確定的好人、通常也排第一；`hasMe` 那一項只在和另一個確定的好人同分時才分得出來，這裡釘的是結果。）
+    const obs = scenario('324650', ['126 0+', '249', '135 8+', '378 149+', 'oox', '1256', '1269', '1257', '1289', '1269', 'oooo', '0>9 o'], '0');
+    expect(obs.currentRound).toBe(3);
+    expect(obs.currentLeader).toBe('P10');
+    const lp = ids('1269');
+    const p = merlinLoyalBasePick(tuningOf({}), obs, { cur: ids('0159'), allowed: () => true, publicAllowed: () => true, barred: [], loyalPick: () => lp })!;
+    expect(p.mode).toBe('ability');
+    expect(p.inL).toBe(false);
+    expect(thumbs(obs, lp)).toBe(2);
+    expect(thumbs(obs, p.team)).toBe(0);
+    expect(p.team).toContain('P10');
+    for (const id of lp) if (!obs.knownEvils.includes(id)) expect(p.team).toContain(id);
+    expect(p.team.filter((id) => !lp.includes(id))).toHaveLength(2);
   });
   it('real proposal with a red-free L team → never ability', () => {
     const obs = { ...scenario(SEES_239, SPOT3), failCount: 4 };
@@ -321,33 +349,33 @@ describe('plain reason: 覆盤 style, public logic only', () => {
     // 舊的條件（有出過失敗的任務、容錯 ≥ L 裡最高的）在「每一支隊的容錯都是 0」或「只有一種讀法」時也會說這一句；這裡數到這種局面而且不准說。
     // 兩個失敗的任務蓋住梅林以外 7 家（134、2789），第 3 局每一支 4 人隊都帶到其中一家：每一種讀法裡總有一種讓這隊有紅，容錯全部是 0。
     const TWO_FAILS = ['134 25690+', 'oox', '2789 13456+', 'ooox', '3560', '4560'];
-    const cases: [string, string[], number | undefined][] = [];
+    // 只有一種公開讀法、紅方未滿兩勝（#616 第 1 點）：第 1 局 470 失敗一張，第 2 局全成功，0 家（梅林）湖 7 是好人——
+    // 失敗的那隊扣掉梅林自己和湖驗過的 7，只剩 4 一個人可以是紅。上面的局面碰不到下面「不准說」的斷言，這一個碰得到。
+    const ONE_READING = ['126 0+', '249', '135 8+', '470 159+', 'oox', '5139', '6125', '7139', '8123', '9135', 'oooo', '0>7 o'];
+    const cases: [string, string[], number | undefined, string?][] = [['428650', ONE_READING, undefined, '0']];
     for (const roles of [SEES_239, SEES_279, SEES_260, '390265', '314265', '312065', '213965']) {
       cases.push([roles, SPOT3, 0], [roles, SPOT3, 4]);
       if (roles === SEES_239 || roles === '390265') cases.push([roles, TWO_FAILS, undefined]);
     }
-    for (const [roles, record, fc] of cases) {
+    let silenced = 0;
+    for (const [roles, record, fc, ask = '5'] of cases) {
       {
-        const obs0 = scenario(roles, record);
+        const obs0 = scenario(roles, record, ask);
         const obs = fc === undefined ? obs0 : { ...obs0, failCount: fc };
         const t = tuningOf({});
-        const p = merlinLoyalBasePick(t, obs, { cur: ids('5134'), allowed: () => true, publicAllowed: () => true, barred: [] });
+        const p = merlinLoyalBasePick(t, obs, { cur: ids(ask === '5' ? '5134' : `${ask}135`), allowed: () => true, publicAllowed: () => true, barred: [] });
         if (!p || !p.inL) continue;
         const txt = merlinLoyalBasePlain(obs, p);
         const view = publicLoyalView(t, obs, 1)!;
         const cells = new Set<string>();
         for (const q of obs.questHistory ?? []) if ((q.failCount ?? 0) > 0 || q.result === 'fail') for (const id of q.team) if (id !== obs.myPlayerId && view.red(id) >= PERCIVAL_FLOW_CELL_MIN) cells.add(id);
         const robust = (team: readonly string[]): number => (cells.size === 0 ? view.clean(team) : Math.min(...[...cells].map((x) => view.cleanIf(team, x))));
-        const me = obs.myPlayerId;
-        const others = obs.allPlayerIds.filter((x) => x !== me);
-        const pool: string[][] = [];
-        const walk = (st: number, acc: string[]): void => { if (acc.length === p.team.length - 1) { pool.push([me, ...acc]); return; } for (let i = st; i < others.length; i++) walk(i + 1, [...acc, others[i]]); };
-        walk(0, []);
-        const L = pool.filter((team) => inL(obs, {}, team));
+        const L = poolOf(obs, p.team.length).filter((team) => inL(obs, {}, team));
         const maxL = Math.max(...L.map(robust));
         const claims = txt.includes('每一種讀法');
         if (cells.size > 0 && L.length > 1 && robust(p.team) >= maxL - 1e-9 && (cells.size < 2 || robust(p.team) <= 1e-9)) {
           expect(claims).toBe(false);
+          silenced += 1;
         }
         if (claims) {
           expect(cells.size).toBeGreaterThan(1);
@@ -356,6 +384,8 @@ describe('plain reason: 覆盤 style, public logic only', () => {
         }
       }
     }
+    // 「舊的條件會說、現在不准說」的局面真的有碰到（#616 第 1 點）。
+    expect(silenced).toBeGreaterThan(0);
   });
   it('the claim predicate: false with one public reading, with robustness 0 everywhere (every reading leaves a red on some team), or when another team is more robust', () => {
     expect(merlinBaseRobustClaim(1, 0.4, 0.4, 5)).toBe(false); // 只有一種讀法：不是「好幾種」

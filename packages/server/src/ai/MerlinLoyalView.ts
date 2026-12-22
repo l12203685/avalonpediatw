@@ -53,6 +53,13 @@ export const MERLIN_LV_BITE_ONLY = 8;
 export const MERLIN_LV_STRICT_C7 = 16;
 /** `reasoningTrace.summary` 的標籤（`explainPlain` 的 TEAM_STEPS 照它翻白話）。 */
 export const MERLIN_LV_TRACE = 'merlin: a team the loyal of his seat could justify (2026-12-16 loyal view)';
+/**
+ * 能力避開（`mode === 'ability'`）換隊時的標籤：這時派的不是「只看公開紀錄的忠臣也派得出來」的隊，不能共用上面那個標籤
+ * （直接照標籤翻白話的地方會說錯；#613）。
+ */
+export const MERLIN_LV_ABILITY_TRACE = 'merlin: his own sight keeps the reds he sees off, no team the loyal of his seat could justify is free of them (2026-12-16 loyal view)';
+/** 這一步換了隊時寫進 `reasoningTrace.summary` 的標籤。 */
+export const merlinLvTraceOf = (mode: MerlinLoyalViewPick['mode']): string => (mode === 'ability' ? MERLIN_LV_ABILITY_TRACE : MERLIN_LV_TRACE);
 
 /** 診斷計數（不影響決策）。 */
 export const merlinLoyalViewStats = { applies: 0, kept: 0, toLoyal: 0, fromGated: 0, fromBite: 0, fromThumb: 0, ability: 0, explain: 0 };
@@ -200,20 +207,6 @@ export function merlinLoyalViewPick(
   if (!least) return { ...base, team: [...cur], mode: 'kept', fromBlock, teamBites: bites(fromBlock) };
   merlinLoyalViewStats.ability++;
   return { ...base, team: [...least.team], mode: 'ability', fromBlock, avoided, teamBites: bites(least.block) };
-}
-
-/** 現行的隊換成 `merlinLoyalViewPick` 的隊（沒換 = `cur` 本身）。 */
-export function merlinLoyalViewTeam(
-  tuning: Readonly<Partial<AgentTuning>>,
-  obs: PlayerObservation,
-  cur: readonly string[],
-  allowed: (team: readonly string[]) => boolean,
-  publicAllowed: (team: readonly string[]) => boolean,
-  barred: readonly string[],
-): readonly string[] {
-  const p = merlinLoyalViewPick(tuning, obs, cur, allowed, publicAllowed, barred);
-  if (!p || keyOf(p.team) === keyOf(cur)) return cur;
-  return p.team;
 }
 
 // ── 白話（覆盤的寫法：只寫公開紀錄的邏輯，不寫機率、不寫只有梅林知道的事） ──

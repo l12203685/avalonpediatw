@@ -16,8 +16,12 @@ import { ForwardAgent } from './forward/ForwardAgent';
 import { overridesForTable } from './humanProfile';
 import { withSeededRandom } from './benchmark/agreement';
 import { loyalViewGate, percivalPublicSupportScore, publicLoyalView } from './PercivalFlowLead';
-import { MERLIN_LV_BITE_ONLY, MERLIN_LV_EXPLAIN, MERLIN_LV_KEEP_THUMB, MERLIN_LV_STRICT_C7, MERLIN_LV_TEAM, merlinLoyalViewApplies, merlinLoyalViewPick, merlinLoyalViewPlain, type MerlinLoyalViewPick } from './MerlinLoyalView';
+import {
+  MERLIN_LV_ABILITY_TRACE, MERLIN_LV_BITE_ONLY, MERLIN_LV_EXPLAIN, MERLIN_LV_KEEP_THUMB, MERLIN_LV_STRICT_C7, MERLIN_LV_TEAM, MERLIN_LV_TRACE,
+  merlinLoyalViewApplies, merlinLoyalViewPick, merlinLoyalViewPlain, merlinLvTraceOf, type MerlinLoyalViewPick,
+} from './MerlinLoyalView';
 import { replayRule } from './explain';
+import { plainTeamSteps } from './explainPlain';
 import { buildScenario, observationOf } from './scenarios/scenarioSuite';
 import type { PlayerObservation } from './types';
 
@@ -246,6 +250,35 @@ describe('explain (the site 「為什麼」) uses the same plain reason', () => 
     expect(r!.mismatch).toBe(false);
     expect(r!.plain).toBe(merlinLoyalViewPlain(obs, lv!));
     for (const w of HIDDEN_WORDS) expect(r!.plain).not.toContain(w);
+  });
+});
+
+describe('trace label (#613): the ability fallback has its own, so a reader of the trace does not take it for a team the public loyal could send', () => {
+  it('`merlinLvTraceOf`: ability → its own label; a direct translation of the trace knows both and words them differently', () => {
+    expect(merlinLvTraceOf('ability')).toBe(MERLIN_LV_ABILITY_TRACE);
+    expect(merlinLvTraceOf('loyal')).toBe(MERLIN_LV_TRACE);
+    expect(merlinLvTraceOf('kept')).toBe(MERLIN_LV_TRACE);
+    const steps = (label: string) => plainTeamSteps(`team_select → team [P5,P1,P2,P3] (score=1.000) → ${label}`);
+    expect(steps(MERLIN_LV_TRACE).unknown).toBe(0);
+    expect(steps(MERLIN_LV_ABILITY_TRACE).unknown).toBe(0);
+    expect(steps(MERLIN_LV_TRACE).steps.join('')).toContain('派得出來');
+    expect(steps(MERLIN_LV_ABILITY_TRACE).steps.join('')).not.toContain('派得出來');
+  });
+  it('end to end: the summary ends with the label of the mode; the site 「為什麼」 uses the loyal-view plain for both', () => {
+    for (const [roles, ov, mode, label] of [[SEES_239, ON, 'loyal', MERLIN_LV_TRACE], [SEES_260, { ...ON, loyalFlowView: 19 }, 'ability', MERLIN_LV_ABILITY_TRACE]] as const) {
+      const obs = scenario(roles, SPOT3);
+      const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, ov);
+      agent.onGameStart(obs);
+      const fa = new ForwardAgent(obs.myPlayerId, new HeuristicAgent(obs.myPlayerId, undefined, undefined, ov));
+      const d = withSeededRandom('merlinlv', () => fa.decide(obs));
+      const lv = fa.merlinLoyalViewLast!;
+      expect(lv.mode).toBe(mode);
+      expect(String(d.reasoningTrace.summary).endsWith(` → ${label}`)).toBe(true);
+      const { team } = decide(obs, ov);
+      const r = withSeededRandom('merlinlv', () => replayRule(obs, agent, { type: 'team_select', teamIds: team } as never, { forwardActive: true }));
+      expect(r!.mismatch).toBe(false);
+      expect(r!.plain).toBe(merlinLoyalViewPlain(obs, lv));
+    }
   });
 });
 

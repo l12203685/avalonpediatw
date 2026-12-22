@@ -38,7 +38,7 @@ import { percivalNoThumbsR1Active, percivalR1ThumbException } from './PercivalTh
 import { percivalR1LeadApplies, percivalR1TeamLegal } from './PercivalR1Lead';
 import { percivalFlowLeadTeam, percivalFlowPick, percivalFlowPlain } from './PercivalFlowLead';
 import { loyalIntervalPick, loyalIntervalPlain, loyalIntervalTeam, loyalIntervalVote, loyalIntervalVotePlain, loyalIntervalVoteRead } from './LoyalInterval';
-import { MERLIN_LV_TRACE, merlinLoyalViewPlain } from './MerlinLoyalView';
+import { MERLIN_LV_ABILITY_TRACE, MERLIN_LV_TRACE, merlinLoyalViewPlain } from './MerlinLoyalView';
 import { MERLIN_BASE_TRACE, merlinLoyalBasePlain } from './MerlinLoyalBase';
 import { percivalLinesStats, percivalLinesTeam } from './PercivalLines';
 import { AVALON_CONFIG } from '@avalon/shared';
@@ -520,7 +520,7 @@ function replayPath(
     }
     // 2026-12-16 `merlinLoyalView`（MerlinLoyalView.ts）：梅林照忠臣視角換了隊——理由照覆盤的寫法，只寫公開紀錄的邏輯（不寫機率、不寫他看得到誰）。
     if (obs.gamePhase === 'team_select' && action.type === 'team_select' && obs.myRole === 'merlin' && fa0.merlinLoyalViewLast
-      && typeof trace.summary === 'string' && trace.summary.endsWith(MERLIN_LV_TRACE)) {
+      && typeof trace.summary === 'string' && (trace.summary.endsWith(MERLIN_LV_TRACE) || trace.summary.endsWith(MERLIN_LV_ABILITY_TRACE))) {
       const lv = fa0.merlinLoyalViewLast;
       return {
         rule: `梅林忠臣視角（merlinLoyalView，2026-12-16）：${lv.mode === 'ability' ? '只看公開資訊派得出來的隊都不行，用自己的資訊避開、挑公開最乾淨又不鐵咬的隊' : '在只看公開資訊的忠臣也派得出來的隊裡挑公開最乾淨的'}`,
