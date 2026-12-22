@@ -24,6 +24,7 @@ import { parseReminderCommand, type PearlReminders } from './reminders';
 import { PearlExtras, parseExtrasCommand, type ExtrasMessage } from './extras';
 import { parseDailyCommand, type DailyCommand, type PearlDaily } from './daily';
 import { parseLedgerCommand, type LedgerCommand, type PearlLedger } from './ledger';
+import { parseBusCommand, type BusCommand, type PearlBus } from './bus';
 
 export const TODO_TAB = '待辦';
 export const TODO_HEADER = ['編號', '內容', '日期', '時間', '狀態', '誰加的', '加入時間(+08)', '完成時間(+08)', '日曆事件ID', '來源', '來源訊息ID'];
@@ -271,7 +272,8 @@ export type LifeCommand =
   | { kind: 'remindCancel'; ids: number[] }
   | { kind: 'extra' }
   | { kind: 'daily'; cmd: DailyCommand }
-  | { kind: 'ledger'; cmd: LedgerCommand };
+  | { kind: 'ledger'; cmd: LedgerCommand }
+  | { kind: 'bus'; cmd: BusCommand };
 
 const HAS_DATE_WORD = /\d{1,2}\/\d{1,2}|\d{1,2}月\d{1,2}|\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|今天|今晚|明天|後天|(?:週|周|星期|禮拜)[一二三四五六日天]/;
 
@@ -287,6 +289,8 @@ export function parseCommand(raw: string): LifeCommand | null {
   if (dc) return { kind: 'daily', cmd: dc };
   const lc = parseLedgerCommand(t);
   if (lc) return { kind: 'ledger', cmd: lc };
+  const bc = parseBusCommand(t);
+  if (bc) return { kind: 'bus', cmd: bc };
   // 冒號可有可無（Edward 2026-12-21：「不用冒號，待辦開頭的都算」）。
   if ((m = t.match(/^\/?待辦[：:，,、\s]*([\s\S]+)$/))) return { kind: 'todo', body: m[1].trim() };
   if ((m = t.match(/^(?:\/(?:行程|活動)\s+|(?:行程|活動)[：:]\s*)([\s\S]+)$/))) return { kind: 'event', body: m[1].trim() };
@@ -320,6 +324,7 @@ export const HELP_TEXT = [
   '/假日（60 天內的連假和補班）',
   '記帳 品項 金額（例：記帳 全聯 714、記帳 午餐 180 共 可付）',
   '旅行 東京 1/10-1/15 日幣 0.21／行李 護照／帶了 護照／行李清單',
+  '/公車 226 中山國小（臺北市公車到站）',
   '/待辦清單',
   '/今天、/明天',
   '/吃什麼 條件（例：/吃什麼 日式、/吃什麼 寵物）',
@@ -373,6 +378,8 @@ export interface PearlLifeOptions {
   daily?: PearlDaily | null;
   /** 記帳、固定支出、旅行、私訊推送。 */
   ledger?: PearlLedger | null;
+  /** 公車到站。 */
+  bus?: PearlBus | null;
   /** 發話人是誰（狒、可）；認不出來 → null。 */
   whoIs?: (msg: LifeMessage) => Promise<string | null>;
   fetchImpl?: typeof fetch;
@@ -814,6 +821,10 @@ export class PearlLife {
             if (!lg) return { text: '記帳還沒開。' };
             const x = await this.extrasMsg(msg);
             return { text: await lg.handle(cmd.cmd, { text: msg.text, who: x.who, direct: !!msg.direct, at: msg.at }) };
+          }
+          case 'bus': {
+            const b = this.opts.bus;
+            return { text: b ? await b.query(cmd.cmd.route, cmd.cmd.stop) : '這個功能還沒開。' };
           }
           case 'extra': {
             const x = this.opts.extras;
