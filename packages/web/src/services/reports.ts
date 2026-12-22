@@ -4,8 +4,7 @@
  * 送出回報用 services/api.ts 的 submitFeedback（同右下角「問題回報」）。
  */
 import type { PublicReport } from '../utils/reports';
-
-const SERVER_URL = (import.meta.env.VITE_SERVER_URL as string) || 'http://localhost:3001';
+import { SERVER_URL } from './serverUrl';
 
 export class ReportsError extends Error {
   readonly status: number;

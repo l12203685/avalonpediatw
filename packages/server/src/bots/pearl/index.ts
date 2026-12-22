@@ -3,7 +3,7 @@
  * 設定見 config.ts；四個必填變數少一個，這裡每個函式都什麼也不做。
  */
 import type { Express, Request, Response } from 'express';
-import { Client, GatewayIntentBits, PermissionFlagsBits, type Message } from 'discord.js';
+import { Client, GatewayIntentBits, Partials, PermissionFlagsBits, type Message } from 'discord.js';
 import { createSheetsClient, parseServiceAccountJson, type GoogleSheetsClient, type SheetsClientReason } from '../digest/sheets';
 import { GoogleCalendarClient } from './calendar';
 import { PearlLife, parseCommand, type PearlLifeStats } from './life';
@@ -22,6 +22,7 @@ import { DISCORD_MAX, PearlSync, splitText, type DiscordIncoming, type PearlStat
 import { PearlVoice, type PearlVoiceStats } from './voice';
 import { PearlReminders, type PearlReminderStats } from './reminders';
 import { PearlExtras, type PearlExtrasStats } from './extras';
+import { HomeStatusFile } from './homefile';
 import { PearlDaily, type PearlDailyStats } from './daily';
 import { PearlLedger, type PearlLedgerStats } from './ledger';
 
@@ -146,7 +147,10 @@ export function initializePearl(
           return owner ? sync.replyDirect(undefined, owner, text) : false;
         },
       });
-      runtime.extras = new PearlExtras({ sheets: client });
+      runtime.extras = new PearlExtras({
+        sheets: client,
+        homeFile: creds ? new HomeStatusFile({ sheets: client, credentials: creds, fetchImpl: opts.fetchImpl }) : null,
+      });
       runtime.daily = new PearlDaily({ sheets: client, fetchImpl: opts.fetchImpl });
       runtime.ledger = new PearlLedger({
         sync: client,
@@ -271,10 +275,17 @@ export async function startPearlDiscord(): Promise<void> {
   if (!rt?.sync || !rt.cfg.discordBotToken || rt.discord) return;
   const sync = rt.sync;
   const client = new Client({
-    intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent],
+    intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent, GatewayIntentBits.DirectMessages],
+    // 私訊頻道不在快取裡，要 Partials.Channel 才收得到私訊。
+    partials: [Partials.Channel],
   });
   client.on('messageCreate', (m) => {
     if (m.author.bot || m.webhookId) return;
+    // 私訊：獨立處理，只收站長本人；不進 LINE 同步、訊息紀錄、摘要。
+    if (m.guildId === null) {
+      void handlePearlDm(m);
+      return;
+    }
     if (m.channelId !== rt.cfg.discordChannelId && m.guildId !== rt.cfg.discordGuildId) return;
     const incoming = toIncoming(m);
     void sync.handleDiscordMessage(incoming).catch(() => undefined);
@@ -318,10 +329,45 @@ export async function startPearlDiscord(): Promise<void> {
     await client.login(rt.cfg.discordBotToken);
     rt.discordError = null;
     console.log('[pearl] Discord bot connected');
+    void catchUpPearlDms(client);
     void startPearlHistoryImport().finally(() => void startPearlAttachmentManifest());
   } catch (err) {
     rt.discordError = err instanceof Error ? err.name : 'login-failed';
     console.error(`[pearl] Discord login failed (${rt.discordError})`);
+  }
+}
+
+/** 一則 Discord 私訊交給 voice（只認站長本人），結果回同一個私訊。不丟錯。 */
+async function handlePearlDm(m: Message): Promise<void> {
+  const voice = runtime?.voice;
+  if (!voice) return;
+  const text = m.content ?? '';
+  await voice
+    .handleDiscordDm({ authorId: m.author.id, messageId: m.id, text, at: m.createdTimestamp }, async (reply) => {
+      const ch = m.channel;
+      if (!('send' in ch)) return;
+      for (const part of splitText(reply, DISCORD_MAX)) await ch.send({ content: part, allowedMentions: { parse: [] } });
+    })
+    .catch(() => undefined);
+}
+
+/** 連上線時補收：站長私訊頻道裡比上次處理過的新的訊息（Discord 不會重送斷線期間的訊息）。不丟錯。 */
+async function catchUpPearlDms(client: Client): Promise<void> {
+  try {
+    const voice = runtime?.voice;
+    if (!voice) return;
+    const owner = await voice.ownerDiscordId();
+    if (!owner) return;
+    const seen = await voice.dmIdsSeen();
+    if (!seen || seen.size === 0) return; // 還沒處理過任何私訊：不回頭補舊的
+    const newer = (a: string, b: string): boolean => (a.length !== b.length ? a.length > b.length : a > b);
+    const last = [...seen].reduce((a, b) => (newer(b, a) ? b : a));
+    const dm = await (await client.users.fetch(owner)).createDM();
+    const msgs = await dm.messages.fetch({ after: last, limit: 50 });
+    const fresh = [...msgs.values()].filter((m) => m.author.id === owner).sort((a, b) => (newer(a.id, b.id) ? 1 : -1));
+    for (const m of fresh) await handlePearlDm(m);
+  } catch (err) {
+    console.error(`[pearl] Discord DM catch-up failed (${err instanceof Error ? err.name : 'error'})`);
   }
 }
 
@@ -413,6 +459,8 @@ export function startPearlAfterListen(): void {
     const ledger = runtime?.ledger;
     if (ledger) setTimeout(() => void ledger.probe(), 90_000).unref();
   }
+  const extras = runtime?.extras;
+  if (extras) setTimeout(() => void extras.probeHomeFile(), 150_000).unref();
   const rt = runtime;
   const sync = rt?.sync;
   if (rt && sync) {

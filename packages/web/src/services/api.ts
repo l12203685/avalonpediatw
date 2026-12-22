@@ -10,8 +10,7 @@ import { FilterUnavailableError, filteredStats } from '../stats/statsEngine';
 import { currentStatsFilter } from '../stats/statsFilter';
 import type { RecordList } from '../utils/records';
 import { knightDisplayName } from '../utils/knightNames';
-
-const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:3001';
+import { SERVER_URL } from './serverUrl';
 
 // 2026-04-26: removed `NGROK_SKIP_HEADER` — backend tunnel migrated off ngrok
 // (cloudflared quick tunnel today; named tunnel planned). The header was a

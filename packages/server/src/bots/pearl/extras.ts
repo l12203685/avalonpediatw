@@ -18,6 +18,7 @@
 import { a1Range, type CellValue } from '../digest/sheets';
 import { formatTaipeiTime } from '../../practice/PracticeReportWriter';
 import { addDays } from './calendar';
+import type { HomeStatusFile } from './homefile';
 
 export const LIST_TAB = '清單';
 export const LIST_HEADER = ['編號', '清單', '內容', '狀態', '誰加的', '加入時間(+08)', '完成時間(+08)', '來源'];
@@ -140,6 +141,8 @@ function norm(x: string): string {
 
 export interface PearlExtrasOptions {
   sheets: ExtrasSheets;
+  /** 在家狀態有變時，也覆寫站長 Drive 裡的小狀態檔（沒設就不寫）。 */
+  homeFile?: HomeStatusFile | null;
   now?: () => number;
 }
 
@@ -150,6 +153,8 @@ export interface PearlExtrasStats {
   statuses: number;
   eaten: number;
   lastError: string | null;
+  /** 在家狀態檔：開機測試結果、寫入次數、錯誤代碼（不含內容）。 */
+  homeFile?: { probe: string | null; writes: number; lastError: string | null } | null;
 }
 
 export class PearlExtras {
@@ -353,10 +358,29 @@ export class PearlExtras {
     const line: CellValue[] = [person, state, formatTaipeiTime(at)];
     if (i < 0) {
       await this.opts.sheets.appendValues(a1Range(HOME_TAB, 'A1:C1'), [line]);
-      return;
+      rows.push(line);
+    } else {
+      if (s(rows[i][1]) === state) return;
+      await this.opts.sheets.updateValues(a1Range(HOME_TAB, `A${i + 2}:C${i + 2}`), [line]);
+      rows[i] = line;
     }
-    if (s(rows[i][1]) === state) return;
-    await this.opts.sheets.updateValues(a1Range(HOME_TAB, `A${i + 2}:C${i + 2}`), [line]);
+    if (this.opts.homeFile) await this.opts.homeFile.write(rows, formatTaipeiTime(at));
+  }
+
+  /** 開機後寫一次狀態檔（確認寫得進去）。結果只記在狀態頁：ok / skipped / 錯誤代碼。 */
+  async probeHomeFile(): Promise<string> {
+    const f = this.opts.homeFile;
+    if (!f) return 'skipped';
+    let rows: unknown[][] = [];
+    try {
+      await this.ensureTabs();
+      rows = await this.opts.sheets.readValues(a1Range(HOME_TAB, 'A2:C'));
+    } catch {
+      // 讀不到分頁就寫全部「不明」
+    }
+    const r = await f.write(rows, formatTaipeiTime(this.now()), true);
+    f.stats.probe = r;
+    return r;
   }
 
   private async where(): Promise<string> {
@@ -433,6 +457,6 @@ export class PearlExtras {
   }
 
   snapshot(): PearlExtrasStats {
-    return { ...this.stats };
+    return { ...this.stats, homeFile: this.opts.homeFile ? this.opts.homeFile.snapshot() : null };
   }
 }

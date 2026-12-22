@@ -6,8 +6,7 @@
  */
 import type { AiGameListItem, AiGameTrace } from '../utils/aiGames';
 import { knightDisplayName } from '../utils/knightNames';
-
-const SERVER_URL = (import.meta.env.VITE_SERVER_URL as string) || 'http://localhost:3001';
+import { SERVER_URL } from './serverUrl';
 
 /** 伺服器回的錯誤（帶狀態碼：503 還沒設定或 DC 暫時讀不到、404 找不到、429 太頻繁）。 */
 export class AiGamesError extends Error {
