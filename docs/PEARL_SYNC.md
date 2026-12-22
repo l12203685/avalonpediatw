@@ -10,7 +10,7 @@
   寫失敗就留著重試（5 秒、30 秒、2 分、之後每 10 分鐘），順序不變；LINE 重送同一事件不會重複寫。關機前會先寫完。
 - **LINE → Discord（選填）**：設了 `PEARL_DISCORD_WEBHOOK_URL` 就用說話者的名字發到貓腳印頻道（圖片會一起轉）；
   沒設 webhook 但有 `PEARL_DISCORD_BOT_TOKEN` 就由珍珠 bot 發。
-- **Discord → LINE（選填）**：設了 `PEARL_DISCORD_BOT_TOKEN`，貓腳印伺服器（`PEARL_DISCORD_GUILD_ID`，預設貓腳印）每個公開頻道裡真人的訊息都推到群組，#chat-chat 以外的頻道前面加「[#頻道]」（吃 LINE 每月免費推播額度），也寫進試算表。上鎖的私人頻道不推也不寫。LINE 進來的訊息只到 #chat-chat。試算表第 8 欄「頻道」記 Discord 頻道名稱，LINE 的列寫 LINE。
+- **Discord → LINE（選填）**：設了 `PEARL_DISCORD_BOT_TOKEN`，貓腳印伺服器每個公開頻道裡真人的訊息都推到群組，#chat-chat 以外的頻道前面加「[#頻道]」（吃 LINE 每月免費推播額度），也寫進試算表。上鎖的私人頻道不推也不寫。LINE 進來的訊息只到 #chat-chat。試算表第 8 欄「頻道」記 Discord 頻道名稱，LINE 的列寫 LINE。
   bot 和 webhook 發的訊息不轉，不會繞圈。
 
 - **Discord 舊訊息一次匯入（2026-12-17）**：有 `PEARL_DISCORD_BOT_TOKEN` 時，bot 連上後自動把伺服器每個公開文字頻道從第一則開始、
@@ -31,7 +31,7 @@ console 紀錄和 `/api/bots/status` 的 `pearl` 區塊只有開關、數字和�
 | `PEARL_LOG_SHEET_ID` | 是 | 私人試算表網址 `/d/` 和 `/edit` 中間那段；試算表要分享給 `GOOGLE_SERVICE_ACCOUNT_JSON` 的服務帳號 email（編輯者） |
 | `PEARL_DISCORD_WEBHOOK_URL` | 否 | Discord 貓腳印頻道 → 編輯頻道 → 整合 → Webhook → 新 Webhook → 複製網址 |
 | `PEARL_DISCORD_BOT_TOKEN` | 否 | Discord Developer Portal → 珍珠 bot 的 Application → Bot → Reset Token；同頁打開 Message Content Intent |
-| `PEARL_DISCORD_CHANNEL_ID` | 否 | 預設貓腳印頻道 `1150634815037640734`（伺服器 `1149580307406798928`） |
+| `PEARL_DISCORD_CHANNEL_ID`、`PEARL_DISCORD_GUILD_ID`、`PEARL_CALENDAR_ID` | 否 | 不設就讀「語音設定」分頁的 `discord_channel_id`、`discord_guild_id`、`calendar_id` |
 | `PEARL_LINE_WEBHOOK_URL` | 否 | 預設 `RENDER_EXTERNAL_URL` + `/webhook/line/pearl` |
 | `PEARL_LINE_WEBHOOK_AUTOSET` | 否 | 預設開；`false` 只回報不改 |
 
@@ -66,6 +66,7 @@ console 紀錄和 `/api/bots/status` 的 `pearl` 區塊只有開關、數字和�
 | 分頁 | 內容 |
 |---|---|
 | `語音設定` | A 欄鍵、B 欄值：`owner_line_user_id`（U 開頭）、`webapp_url`（Apps Script 網頁應用程式 `/exec` 網址）。不放程式碼，因為 repo 是公開的。 |
+| `語音設定`（續） | Discord 與日曆的 id、兩位成員的代號和名字（`owner_*`、`partner_*`）、指令分類 `filter_categories`。欄位說明見 `bots/pearl/settings.ts`；開機後讀一次，改了要重新部署。 |
 | `語音紀錄` | 自動建。每則一列，帶一次性 nonce，狀態「待存」→ Apps Script 存好改「已存」並填連結。 |
 
 存檔：服務帳號沒有 Drive 空間，伺服器把音檔、逐字稿和 nonce POST 給站長的 Apps Script 網頁應用程式（以站長身分執行）。

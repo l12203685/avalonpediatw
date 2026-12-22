@@ -1,12 +1,11 @@
 /**
  * 珍珠生活小工具（2026-12-22）— 全部用規則和試算表，不呼叫任何 AI。
  *
- * Edward 2026-12-22：「全都做」（讀完兩人對話後建議的 10 項）。這一檔是第一批：
  *   購物清單  「買 貓砂、牛奶」加進清單；「買了 貓砂」或「買了 3」勾掉；「購物清單」列出。
  *             常買的東西超過平常間隔沒買，早安摘要會提一句。
  *   取貨清單  「取貨 全家 洗衣精」加進清單；「拿了 2」或「拿了 洗衣精」勾掉；「取貨清單」列出。
  *             晚上 22:30 的明天行程確認會附上還沒拿的件數。
- *   出門到家  群組裡短短一句「下班了」「到家了」「出門了」自動記下；「/在哪」或「狀態」看兩人最後一次說的。
+ *   出門到家  群組裡短短一句「下班了」「到家了」「出門了」自動記下；「/在哪」或「狀態」看成員最後一次說的。
  *   吃過      「吃過 店名」記下；30 天內 /吃什麼 不會抽到它。
  *
  * 資料放同步試算表：「清單」「狀態」「吃過紀錄」「在家狀態」分頁。紀錄只印步驟和錯誤代碼，不印內容。
@@ -18,6 +17,7 @@
 import { a1Range, type CellValue } from '../digest/sheets';
 import { formatTaipeiTime } from '../../practice/PracticeReportWriter';
 import { addDays } from './calendar';
+import { pearlMembers } from './settings';
 import type { HomeStatusFile } from './homefile';
 
 export const LIST_TAB = '清單';
@@ -51,7 +51,7 @@ export interface ExtrasMessage {
   platform: 'LINE' | 'DC';
   text: string;
   speaker: string;
-  /** 狒、可，或 null（認不出來 → 用顯示名稱）。 */
+  /** 成員代號，或 null（認不出來 → 用顯示名稱）。 */
   who: string | null;
   at: number;
   direct?: boolean;
@@ -116,10 +116,11 @@ export function homeState(status: string): string {
   return UNKNOWN;
 }
 
-/** 狒 → Edward、可 → 可可；認不出來 → 不明。 */
+/** 成員代號 → 名字；認不出來 → 不明。 */
 export function homePerson(who: string | null): string {
-  if (who === '狒') return 'Edward';
-  if (who === '可') return '可可';
+  const m = pearlMembers();
+  if (m && who === m.owner.code) return m.owner.name;
+  if (m && who === m.partner.code) return m.partner.name;
   return UNKNOWN;
 }
 

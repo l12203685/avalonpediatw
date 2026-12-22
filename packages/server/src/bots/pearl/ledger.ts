@@ -3,18 +3,18 @@
  *
  * 記帳寫進站長自己的記帳試算表（id 和分頁放同步試算表「語音設定」：ledger_sheet_id、ledger_tab；
  * 這個 repo 是公開的，所以不寫在程式裡）。欄位 A:F = 日期、項目、類型、金額、消費者、付款者。
- *   記帳 全聯 714            類型、消費者照同一個項目上次的寫法；找不到用關鍵字，再不行就「雜項」
- *   記帳 午餐 180 餐飲 共 可付 12/20
+ *   記帳 超市 100            類型、消費者照同一個項目上次的寫法；找不到用關鍵字，再不行就「雜項」
+ *   記帳 午餐 180 餐飲 共 明付 2/20
  *   記帳 拉麵 1200 日幣       旅行中用旅行設定的匯率換成台幣
- * 只有站長（狒）和可可（可）能記。群組裡只回「已記一筆」，不回金額和彙總；明細和摘要只私訊站長。
+ * 只有兩位成員能記（代號和名字見 settings.ts）。群組裡只回「已記一筆」，不回金額和彙總；明細和摘要只私訊站長。
  * 「語音設定」的 ledger_hidden_types 列的類型，任何回覆、摘要都不顯示名稱或金額。
  *
  *   /本月（只在一對一）      這個月各類型合計
  *   每月 1 號 09:00          上個月摘要私訊站長
  *   週日 21:00               超過 7 天沒有新的一筆就私訊提醒
- *   固定支出 Netflix 390 娛樂 5號／固定支出清單／刪除固定支出 Netflix（只在一對一）
+ *   固定支出 影音訂閱 300 娛樂 5號／固定支出清單／刪除固定支出 影音訂閱（只在一對一）
  *                            每月到了那天自動記一筆
- *   旅行 東京 1/10-1/15 日幣 0.21／旅行／取消旅行
+ *   旅行 大阪 3/1-3/5 日幣 0.21／旅行／取消旅行
  *                            旅行中早安摘要加「第幾天」，記帳預設類型「旅遊」，外幣照匯率換
  *
  * 私訊推送：同步試算表「私訊推送」分頁 A:D = 時間、類型、內容、狀態。狀態「待推」的列，
@@ -26,6 +26,7 @@
 import { a1Range, type CellValue } from '../digest/sheets';
 import { formatTaipeiTime } from '../../practice/PracticeReportWriter';
 import { addDays } from './calendar';
+import { pearlMembers } from './settings';
 
 export const LEDGER_CONFIG_TAB = '語音設定';
 export const FIXED_TAB = '固定支出';
@@ -38,7 +39,17 @@ export const OUTBOX_PENDING = '待推';
 const BOT_LOG_TAB = '機器人紀錄';
 const TPE_OFFSET_MS = 8 * 3600_000;
 const DEFAULT_TYPES = ['餐飲', '雜項', '娛樂', '交通', '羽球', '醫療', '旅遊', '珍珠'];
-const MEMBERS = ['狒', '可'];
+
+/** 成員的各種叫法（名字、別名、代號），長的先比。 */
+function memberWords(): Array<{ word: string; code: string }> {
+  const m = pearlMembers();
+  if (!m) return [];
+  return [m.owner, m.partner]
+    .flatMap((x) => [x.name, ...x.aliases, x.code].map((word) => ({ word, code: x.code })))
+    .sort((a, b) => b.word.length - a.word.length);
+}
+
+const reEscape = (x: string): string => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** 幣別：說法 → 代碼。 */
 const CURRENCY: Array<[RegExp, string]> = [
@@ -146,15 +157,18 @@ export function parseEntry(body: string, today: string, types: string[]): Parsed
   let payer: string | null = null;
   let consumer: string | null = null;
   let m: RegExpMatchArray | null;
-  if ((m = rest.match(/\s(可可|可|狒狒|狒)付\s/))) {
-    payer = m[1].startsWith('可') ? '可' : '狒';
+  const words = memberWords();
+  const alt = words.map((w) => reEscape(w.word)).join('|');
+  const codeOf = (word: string): string | null => words.find((w) => w.word === word)?.code ?? null;
+  if (alt && (m = rest.match(new RegExp(`\\s(${alt})付\\s`)))) {
+    payer = codeOf(m[1]);
     rest = rest.replace(m[0], ' ');
   }
   if ((m = rest.match(/\s(共|一起|兩人|兩個人)\s/))) {
     consumer = '共';
     rest = rest.replace(m[0], ' ');
-  } else if ((m = rest.match(/\s(可可的|可的|狒狒的|狒的|給可可|給狒狒)\s/))) {
-    consumer = m[1].includes('可') ? '可' : '狒';
+  } else if (alt && (m = rest.match(new RegExp(`\\s(?:(${alt})的|給(${alt}))\\s`)))) {
+    consumer = codeOf(m[1] ?? m[2]);
     rest = rest.replace(m[0], ' ');
   }
   let currency: string | null = null;
@@ -184,7 +198,7 @@ export function parseEntry(body: string, today: string, types: string[]): Parsed
     }
   }
   const amounts = [...rest.matchAll(/(?<![\d.])(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(?:元|塊)?(?![\d.])/g)];
-  if (!amounts.length) return { error: '多少錢？例：記帳 全聯 714' };
+  if (!amounts.length) return { error: '多少錢？例：記帳 超市 100' };
   const am = amounts[amounts.length - 1];
   const value = Number(am[1].replace(/,/g, ''));
   rest = rest.replace(am[0], ' ');
@@ -198,7 +212,7 @@ export function parseEntry(body: string, today: string, types: string[]): Parsed
     }
   }
   const item = rest.replace(/\s+/g, ' ').trim();
-  if (!item) return { error: '記什麼？例：記帳 全聯 714' };
+  if (!item) return { error: '記什麼？例：記帳 超市 100' };
   if (!(value > 0)) return { error: '金額要大於 0。' };
   return { date, item, amount: value, type, consumer, payer, currency, foreign: currency ? value : null };
 }
@@ -366,7 +380,7 @@ export class PearlLedger {
       }
       rest = rest.replace(m[0], ' ');
     }
-    if (!start) return '哪幾天？例：旅行 東京 1/10-1/15 日幣 0.21';
+    if (!start) return '哪幾天？例：旅行 大阪 3/1-3/5 日幣 0.21';
     let currency = '';
     for (const [re, code] of CURRENCY) {
       const cm = rest.match(re);
@@ -411,7 +425,7 @@ export class PearlLedger {
     return '現在沒有排旅行。';
   }
 
-  /** 早安摘要用：旅行中 → 「[旅行] 東京 第 2 天／共 6 天」。 */
+  /** 早安摘要用：旅行中 → 「[旅行] 大阪 第 2 天／共 6 天」。 */
   async digestLines(today: string): Promise<string[]> {
     try {
       const t = await this.trip(today);
@@ -438,7 +452,9 @@ export class PearlLedger {
   }
 
   private async add(body: string, msg: LedgerMessage): Promise<string> {
-    if (!msg.who || !MEMBERS.includes(msg.who)) return '記帳只收狒和可可的。';
+    const mem = pearlMembers();
+    if (!mem) return '設定還沒讀到，等一下再記一次。';
+    if (msg.who !== mem.owner.code && msg.who !== mem.partner.code) return `記帳只收${mem.owner.code}和${mem.partner.name}的。`;
     const l = await this.sheets();
     if (!l) return '記帳還沒設定好。';
     const today = tpe(msg.at).date;
@@ -448,7 +464,7 @@ export class PearlLedger {
     let amount = p.amount;
     let item = p.item;
     if (p.currency) {
-      if (!trip || trip.currency !== p.currency || !(trip.rate > 0)) return `${p.currency} 的匯率還沒設，例：旅行 東京 1/10-1/15 日幣 0.21`;
+      if (!trip || trip.currency !== p.currency || !(trip.rate > 0)) return `${p.currency} 的匯率還沒設，例：旅行 大阪 3/1-3/5 日幣 0.21`;
       amount = Math.round(p.amount * trip.rate);
       item = `${p.item}（${p.currency} ${p.foreign}）`;
     }
@@ -508,15 +524,17 @@ export class PearlLedger {
   private async fixedAdd(body: string, msg: LedgerMessage): Promise<string> {
     const l = await this.sheets();
     if (!l) return '記帳還沒設定好。';
+    const owner = pearlMembers()?.owner.code;
+    if (!owner) return '設定還沒讀到，等一下再記一次。';
     let rest = ` ${body} `;
     const dm = rest.match(/(?:每月)?\s*(\d{1,2})\s*[號日]/);
-    if (!dm) return '每月幾號？例：固定支出 Netflix 390 娛樂 5號';
+    if (!dm) return '每月幾號？例：固定支出 影音訂閱 300 娛樂 5號';
     rest = rest.replace(dm[0], ' ');
     const p = parseEntry(rest, tpe(this.now()).date, await this.types(l.cfg));
     if ('error' in p) return p.error;
     const g = this.guessType(p.item, await this.rows(), null);
     const type = p.type ?? g.type;
-    const row: CellValue[] = [p.item, p.amount, type, p.consumer ?? g.consumer ?? msg.who ?? '狒', p.payer ?? msg.who ?? '狒', Number(dm[1]), ''];
+    const row: CellValue[] = [p.item, p.amount, type, p.consumer ?? g.consumer ?? msg.who ?? owner, p.payer ?? msg.who ?? owner, Number(dm[1]), ''];
     await this.opts.sync.appendValues(a1Range(FIXED_TAB, 'A1:G1'), [row]);
     return l.cfg.hidden.includes(type) ? '好，每月記一筆。' : `好，每月 ${dm[1]} 號記：${p.item} ${p.amount}（${type}）`;
   }
@@ -629,7 +647,7 @@ export class PearlLedger {
       if (!l) return (this.stats.probe = 'skipped');
       const sent = await this.loadSent();
       if (sent.has('ledgerProbe:ok')) return (this.stats.probe = 'done-before');
-      const range = await this.serial(() => l.sh.appendValuesUserEntered(a1Range(l.cfg.tab, 'A1:F1'), [['2000/01/01', '珍珠寫入測試（自動刪除）', '雜項', 1, '狒', '狒']]));
+      const range = await this.serial(() => l.sh.appendValuesUserEntered(a1Range(l.cfg.tab, 'A1:F1'), [['2000/01/01', '珍珠寫入測試（自動刪除）', '雜項', 1, '', '']]));
       const m = range.match(/!A(\d+):F(\d+)$/);
       if (!m) return (this.stats.probe = 'no-range');
       const rowNo = Number(m[1]);

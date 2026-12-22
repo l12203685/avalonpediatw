@@ -1,9 +1,9 @@
 /**
  * 珍珠公車到站（2026-12-22）— 臺北市公車動態開放資料，不用金鑰、不呼叫 AI。
  *
- *   /公車 226 中山國小     兩個方向在那一站的預估到站
- *   /公車 226              用「語音設定」bus_default_stops 設的站（例：226=中山國小, 72=民權西路站）
- *   公車到站 226 中山國小   同上（不加斜線的寫法）
+ *   /公車 307 台北車站     兩個方向在那一站的預估到站
+ *   /公車 307              用「語音設定」bus_default_stops 設的站（例：307=台北車站, 604=西門）
+ *   公車到站 307 台北車站   同上（不加斜線的寫法）
  *
  * 資料：tcgbusfs.blob.core.windows.net/blobbus 的 GetRoute.gz、GetStop.gz（每天換一次快取）和
  * GetEstimateTime.gz（每次問就抓，臺北市每 20 秒左右更新）。欄位名稱大小寫不一，讀的時候不分大小寫。
@@ -161,7 +161,7 @@ export class PearlBus {
   async query(route: string, stopWord: string): Promise<string> {
     this.stats.queries++;
     const stopName = stopWord || (await this.defaultStop(route));
-    if (!stopName) return `要哪一站？例：/公車 ${route} 中山國小`;
+    if (!stopName) return `要哪一站？例：/公車 ${route} 台北車站`;
     try {
       const { routes, stops } = await this.staticData();
       const rs = routes.filter((r) => r.name === route);

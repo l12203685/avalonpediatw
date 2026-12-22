@@ -20,13 +20,19 @@ import {
   type VoiceLife,
   DM_NOT_COMMAND,
 } from '../bots/pearl/voice';
+import { setFilterCategories, setPearlMembers } from '../bots/pearl/settings';
+import { SAMPLE_MEMBERS } from './fixtures/pearlMembers';
+
+setPearlMembers(SAMPLE_MEMBERS);
+setFilterCategories([{ name: '工作', hint: '程式' }, { name: '貓腳印', hint: '行程' }, { name: '財務', hint: '帳' }]);
+
 
 const OWNER = `U${'a'.repeat(32)}`;
 const OTHER = `U${'b'.repeat(32)}`;
-const OWNER_DC = '453400000000000001';
-const OTHER_DC = '112100000000000002';
-const COCOA = `U${'c'.repeat(32)}`;
-const COCOA_DC = '112100000000000003';
+const OWNER_DC = '300000000000000001';
+const OTHER_DC = '300000000000000002';
+const PARTNER = `U${'c'.repeat(32)}`;
+const PARTNER_DC = '300000000000000003';
 const WEBAPP = 'https://script.google.com/macros/s/AKfy-test_1/exec';
 const AT = Date.UTC(2026, 11, 18, 7, 5, 9); // 台北 15:05:09
 
@@ -36,8 +42,8 @@ class FakeSheets {
     ['owner_line_user_id', OWNER],
     ['webapp_url', WEBAPP],
     ['owner_discord_user_id', OWNER_DC],
-    ['trusted_line_user_ids', `${COCOA}, not-an-id`],
-    ['trusted_discord_user_ids', COCOA_DC],
+    ['trusted_line_user_ids', `${PARTNER}, not-an-id`],
+    ['trusted_discord_user_ids', PARTNER_DC],
   ];
   appended: Array<{ range: string; values: unknown[][] }> = [];
   updated: Array<{ range: string; values: unknown[][] }> = [];
@@ -108,7 +114,7 @@ function makeLine() {
     replies,
     line: {
       channelAccessToken: 'tok',
-      displayName: async () => 'Edward',
+      displayName: async () => '小明',
       replyDirect: async (token: string | undefined, userId: string, text: string) => {
         replies.push({ token, userId, text });
         return true;
@@ -130,7 +136,7 @@ function makeLife() {
 
 describe('voiceToCommand', () => {
   it('turns spoken command words into slash commands', () => {
-    expect(voiceToCommand('待辦，帶珍珠打疫苗，12月20號下午3點。')).toBe('/待辦 帶珍珠打疫苗，12月20號下午3點');
+    expect(voiceToCommand('待辦，洗車，12月20號下午3點。')).toBe('/待辦 洗車，12月20號下午3點');
     expect(voiceToCommand('新增待辦 繳電費')).toBe('/待辦 繳電費');
     expect(voiceToCommand('完成3號。')).toBe('/完成 3');
     expect(voiceToCommand('完成 3、5')).toBe('/完成 3 5');
@@ -341,11 +347,11 @@ describe('PearlVoice text messages', () => {
   it('filters the owner text, logs a .txt row and sends the filter to the web app without audio', async () => {
     const sheets = new FakeSheets();
     const { impl, calls } = fakeFetch({
-      filter: { is_command: true, commands: [{ category: '工作', text: '把 ZERO 週報寄給我' }, { category: '貓腳印', text: '提醒我週六帶珍珠打疫苗' }] },
+      filter: { is_command: true, commands: [{ category: '工作', text: '把 ZERO 週報寄給我' }, { category: '貓腳印', text: '提醒我週六洗車' }] },
     });
     const { line, replies } = makeLine();
     const v = new PearlVoice({ sheets, line, life: null, geminiKey: 'k', fetchImpl: impl });
-    const text = '今天好累喔。把 ZERO 週報寄給我，然後提醒我週六帶珍珠打疫苗';
+    const text = '今天好累喔。把 ZERO 週報寄給我，然後提醒我週六洗車';
     await v.handleText({ userId: OWNER, messageId: 't1', text, replyToken: 'r', at: AT });
 
     const row = sheets.appended[0].values[0];
@@ -360,7 +366,7 @@ describe('PearlVoice text messages', () => {
     const save = calls.find((c) => c.url === WEBAPP)!.body as Record<string, unknown>;
     expect(save).toMatchObject({ kind: 'text', nonce: row[3], stamp: '20261218_150509', transcript: text });
     expect(save.audio).toBeUndefined();
-    expect(save.filter).toBe('指令\n- [工作] 把 ZERO 週報寄給我\n- [貓腳印] 提醒我週六帶珍珠打疫苗');
+    expect(save.filter).toBe('指令\n- [工作] 把 ZERO 週報寄給我\n- [貓腳印] 提醒我週六洗車');
 
     expect(replies).toEqual([{ token: 'r', userId: OWNER, text: '收到，2 件指令已交辦。' }]);
     expect(v.snapshot()).toMatchObject({ texts: 1, filtered: 1, instructions: 1, saved: 1, filterFailures: 0 });
@@ -416,7 +422,7 @@ describe('PearlVoice text messages', () => {
 });
 
 describe('PearlVoice group todos', () => {
-  const todo = (platform: 'LINE' | 'DC', authorId: string, speaker: string, text = '週六帶珍珠打疫苗') => ({
+  const todo = (platform: 'LINE' | 'DC', authorId: string, speaker: string, text = '週六洗車') => ({
     id: 7,
     text,
     date: '2026-12-26',
@@ -426,26 +432,26 @@ describe('PearlVoice group todos', () => {
 
   it('labels a todo the owner added on LINE as 指令, with its category', async () => {
     const sheets = new FakeSheets();
-    const { impl, calls } = fakeFetch({ filter: { is_command: true, commands: [{ category: '貓腳印', text: '週六帶珍珠打疫苗' }] } });
+    const { impl, calls } = fakeFetch({ filter: { is_command: true, commands: [{ category: '貓腳印', text: '週六洗車' }] } });
     const { line, replies } = makeLine();
     const v = new PearlVoice({ sheets, line, life: null, geminiKey: 'k', fetchImpl: impl });
-    await v.handleGroupTodo(todo('LINE', OWNER, 'Edward'));
+    await v.handleGroupTodo(todo('LINE', OWNER, '小明'));
     const row = sheets.appended[0].values[0];
     expect(row[1]).toBe('20261218_150509.todo');
-    expect(row[5]).toBe('/待辦 週六帶珍珠打疫苗');
-    expect(row[6]).toBe('已記進貓腳印待辦 #7（Edward在 LINE 加的，2026-12-26）');
+    expect(row[5]).toBe('/待辦 週六洗車');
+    expect(row[6]).toBe('已記進貓腳印待辦 #7（小明在 LINE 加的，2026-12-26）');
     const save = calls.find((c) => c.url === WEBAPP)!.body as Record<string, unknown>;
-    expect(save).toMatchObject({ kind: 'todo', filter: '指令\n- [貓腳印] 週六帶珍珠打疫苗' });
+    expect(save).toMatchObject({ kind: 'todo', filter: '指令\n- [貓腳印] 週六洗車' });
     expect(replies).toEqual([]);
     expect(v.snapshot()).toMatchObject({ groupTodos: 1, ownerTodos: 1, saved: 1 });
   });
 
-  it('labels a todo from anyone other than Edward and 可可 as 他人待辦', async () => {
+  it('labels a todo from anyone other than 小明 and 小華 as 他人待辦', async () => {
     for (const t of [todo('LINE', OTHER, '訪客'), todo('DC', OTHER_DC, 'guest'), todo('LINE', '', '訪客')]) {
       const { impl, calls } = fakeFetch();
       const v = new PearlVoice({ sheets: new FakeSheets(), line: makeLine().line, life: null, geminiKey: 'k', fetchImpl: impl });
       await v.handleGroupTodo(t);
-      expect((calls.find((c) => c.url === WEBAPP)!.body as Record<string, unknown>).filter).toBe('他人待辦\n- [其他] 週六帶珍珠打疫苗');
+      expect((calls.find((c) => c.url === WEBAPP)!.body as Record<string, unknown>).filter).toBe('他人待辦\n- [其他] 週六洗車');
       expect(v.snapshot()).toMatchObject({ groupTodos: 1, ownerTodos: 0 });
     }
   });
@@ -474,10 +480,10 @@ describe('PearlVoice trusted group members', () => {
     time: '',
     msg: { platform, text: '/待辦 買貓砂', speaker, authorId, messageId: 'g2', at: AT },
   });
-  const gmsg = (text: string, authorId = COCOA, platform: 'LINE' | 'DC' = 'LINE') => ({ platform, text, speaker: '可可', authorId, messageId: 'g3', at: AT });
+  const gmsg = (text: string, authorId = PARTNER, platform: 'LINE' | 'DC' = 'LINE') => ({ platform, text, speaker: '小華', authorId, messageId: 'g3', at: AT });
 
-  it('labels todos from 可可 (LINE or Discord) as 指令', async () => {
-    for (const t of [todo('LINE', COCOA, '可可'), todo('DC', COCOA_DC, 'Angelina')]) {
+  it('labels todos from 小華 (LINE or Discord) as 指令', async () => {
+    for (const t of [todo('LINE', PARTNER, '小華'), todo('DC', PARTNER_DC, 'Bob')]) {
       const { impl, calls } = fakeFetch();
       const v = new PearlVoice({ sheets: new FakeSheets(), line: makeLine().line, life: null, geminiKey: 'k', fetchImpl: impl });
       await v.handleGroupTodo(t);
@@ -485,20 +491,20 @@ describe('PearlVoice trusted group members', () => {
     }
   });
 
-  it('sends a planning message from 可可 to the inbox as 指令 with the group prompt', async () => {
+  it('sends a planning message from 小華 to the inbox as 指令 with the group prompt', async () => {
     const sheets = new FakeSheets();
-    const { impl, calls } = fakeFetch({ filter: { is_command: true, commands: [{ category: '貓腳印', text: '週六下午帶珍珠打疫苗' }] } });
+    const { impl, calls } = fakeFetch({ filter: { is_command: true, commands: [{ category: '貓腳印', text: '週六下午洗車' }] } });
     const { line, replies } = makeLine();
     const v = new PearlVoice({ sheets, line, life: null, geminiKey: 'k', fetchImpl: impl });
-    await v.handleGroupMessage(gmsg('週六下午要帶珍珠去打疫苗喔'));
+    await v.handleGroupMessage(gmsg('週六下午要去洗車喔'));
     const f = calls.find((c) => isFilterCall(c.body))!;
     expect(JSON.stringify(f.body)).toContain('貓腳印');
-    expect(JSON.stringify(f.body)).toContain('週六下午要帶珍珠去打疫苗喔');
+    expect(JSON.stringify(f.body)).toContain('週六下午要去洗車喔');
     const row = sheets.appended[0].values[0];
     expect(row[1]).toBe('20261218_150509.msg');
-    expect(row[6]).toBe('貓腳印群組訊息（可可在 LINE 說的）');
+    expect(row[6]).toBe('貓腳印群組訊息（小華在 LINE 說的）');
     const save = calls.find((c) => c.url === WEBAPP)!.body as Record<string, unknown>;
-    expect(save).toMatchObject({ kind: 'group', filter: '指令\n- [貓腳印] 週六下午帶珍珠打疫苗' });
+    expect(save).toMatchObject({ kind: 'group', filter: '指令\n- [貓腳印] 週六下午洗車' });
     expect(replies).toEqual([]);
     expect(v.snapshot()).toMatchObject({ groupMessages: 1, groupInstructions: 1, saved: 1 });
   });
@@ -650,7 +656,7 @@ describe('Discord 私訊', () => {
     const { impl, calls } = fakeFetch();
     const v = new PearlVoice({ sheets, line: makeLine().line, life: null, geminiKey: 'k', fetchImpl: impl });
     const out: string[] = [];
-    await v.handleDiscordDm({ authorId: COCOA_DC, messageId: 'd1', text: '幫我查帳', at: AT }, async (t) => void out.push(t));
+    await v.handleDiscordDm({ authorId: PARTNER_DC, messageId: 'd1', text: '幫我查帳', at: AT }, async (t) => void out.push(t));
     await v.handleDiscordDm({ authorId: OTHER_DC, messageId: 'd2', text: '嗨', at: AT }, async (t) => void out.push(t));
     expect(out).toEqual([]);
     expect(sheets.appended).toEqual([]);

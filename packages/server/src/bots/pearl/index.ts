@@ -27,6 +27,7 @@ import { PearlDmOutbox, plainReply, type OutboxStats } from './outbox';
 import { PearlDaily, type PearlDailyStats } from './daily';
 import { PearlLedger, type PearlLedgerStats } from './ledger';
 import { PearlBus, type PearlBusStats } from './bus';
+import { loadPearlSettings, SETTINGS_RETRY_MS, setFilterCategories, setPearlMembers } from './settings';
 
 export { PEARL_WEBHOOK_PATH, readPearlConfig } from './config';
 
@@ -133,7 +134,7 @@ export function initializePearl(
     if (cfg.life) {
       const creds = parseServiceAccountJson(env.GOOGLE_SERVICE_ACCOUNT_JSON);
       const calendar =
-        cfg.calendarId && creds ? new GoogleCalendarClient({ calendarId: cfg.calendarId, credentials: creds, fetchImpl: opts.fetchImpl }) : null;
+        !cfg.calendarOff && creds ? new GoogleCalendarClient({ calendarId: () => cfg.calendarId, credentials: creds, fetchImpl: opts.fetchImpl }) : null;
       const rt = runtime;
       const sync = runtime.sync;
       const broadcast = async (text: string): Promise<void> => {
@@ -180,14 +181,14 @@ export function initializePearl(
         whoIs: async (m) => (await rt.voice?.memberCode(m)) ?? null,
         fetchImpl: opts.fetchImpl,
         broadcast,
-        // 群組新增的待辦也寫一份進四季收件匣（他和可可加的都標「指令」）。群組裡不多發訊息。
+        // 群組新增的待辦也寫一份進四季收件匣（兩位成員加的都標「指令」）。群組裡不多發訊息。
         onTodoAdded: (ev) => rt.voice?.handleGroupTodo(ev),
       });
       const life = runtime.life;
       sync.setLineTextHook(async (m) => {
         const msg = { platform: 'LINE' as const, text: m.text, speaker: m.speaker, authorId: m.userId, messageId: m.messageId, at: m.at };
         const reply = (await life.handleMessage(msg)).text;
-        // 不是斜線指令的群組訊息：Edward 和可可的安排類訊息進收件匣當指令（不等、不在群組回話）。
+        // 不是斜線指令的群組訊息：兩位成員的安排類訊息進收件匣當指令（不等、不在群組回話）。
         if (!parseCommand(m.text)) void rt.voice?.handleGroupMessage(msg);
         return reply;
       });
@@ -484,11 +485,21 @@ export async function syncPearlWebhook(opts: { test?: boolean; fetchImpl?: typeo
 
 /** 開機後（埠已經開了）對齊一次＋之後跟阿瓦隆同樣的間隔重查；連上珍珠 Discord bot。沒開就什麼也不做。 */
 export function startPearlAfterListen(): void {
-  if (!getPearlSync()) return;
+  const rt = runtime;
+  if (!getPearlSync() || !rt?.sheetClient) return;
+  const sheets = rt.sheetClient;
+  void (async (): Promise<void> => {
+    // 私人設定（id、成員）在試算表；讀到才連 Discord、跑排程。
+    while (!(await loadPearlSettings(sheets, rt.cfg))) await new Promise((res) => setTimeout(res, SETTINGS_RETRY_MS).unref());
+    startPearlJobs();
+  })();
   void retryUntilVerified(() => syncPearlWebhook()).finally(() => {
     const ms = recheckIntervalMs();
     if (ms > 0) setInterval(() => void syncPearlWebhook({ test: false }), ms).unref();
   });
+}
+
+function startPearlJobs(): void {
   void startPearlDiscord();
   const life = runtime?.life;
   if (life) {
@@ -586,6 +597,8 @@ export function pearlStatus(): PearlStatus {
 
 export function __resetPearlForTests(): void {
   runtime = null;
+  setPearlMembers(null);
+  setFilterCategories(null);
   if (attachTimer) clearTimeout(attachTimer);
   attachTimer = null;
 }

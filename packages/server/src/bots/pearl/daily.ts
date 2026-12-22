@@ -1,7 +1,7 @@
 /**
  * 珍珠照護紀錄、天氣、假日補班（2026-12-22）— 規則和公開資料，不呼叫任何 AI、不用金鑰。
  *
- *   珍珠 驅蟲／珍珠 疫苗 12/10／珍珠 體重 4.2／珍珠 換水／珍珠 濾芯／珍珠 剪指甲／珍珠 貓砂全換
+ *   珍珠 驅蟲／珍珠 疫苗 12/10／珍珠 體重 4／珍珠 換水／珍珠 濾芯／珍珠 剪指甲／珍珠 貓砂全換
  *        記一筆（日期沒寫就是今天）；問句（…嗎、？）不算。
  *   /珍珠   每一項上次是哪天、下次什麼時候；最近的體重。
  *   到期或過期的項目出現在 06:30 早安摘要。間隔天數預設在 CARE_INTERVALS，可在「語音設定」
@@ -317,7 +317,7 @@ export class PearlDaily {
 
   private async careShow(): Promise<string> {
     const rows = await this.careRows();
-    if (!rows.length) return '珍珠還沒有紀錄。例：珍珠 驅蟲、珍珠 體重 4.2';
+    if (!rows.length) return '珍珠還沒有紀錄。例：珍珠 驅蟲、珍珠 體重 4';
     const iv = await this.intervals();
     const last = new Map<string, { date: string; value: string }>();
     for (const r of rows) {

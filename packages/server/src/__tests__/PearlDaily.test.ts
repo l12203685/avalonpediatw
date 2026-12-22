@@ -1,6 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { PearlDaily, parseDailyCommand, parseWeather, weatherLine, parseHolidays, dayNote, CARE_TAB, WEATHER_URL } from '../bots/pearl/daily';
 import { PearlLife, parseCommand } from '../bots/pearl/life';
+import { setPearlMembers } from '../bots/pearl/settings';
+import { SAMPLE_MEMBERS } from './fixtures/pearlMembers';
+
+setPearlMembers(SAMPLE_MEMBERS);
+
 
 const MON = Date.parse('2026-12-21T09:00:00+08:00');
 
@@ -52,7 +57,7 @@ function setup() {
     json: async () => (url === WEATHER_URL ? weatherJson : url.includes('2026') ? holidayJson : []),
   })) as unknown as typeof fetch;
   const daily = new PearlDaily({ sheets, fetchImpl, now: () => now });
-  const life = new PearlLife({ sheets, calendar: null, daily, broadcast: async () => undefined, now: () => now, whoIs: async () => '狒' });
+  const life = new PearlLife({ sheets, calendar: null, daily, broadcast: async () => undefined, now: () => now, whoIs: async () => '明' });
   const msg = (text: string) => ({ platform: 'LINE' as const, text, speaker: 'E', messageId: 'm', at: now });
   return { sheets, daily, life, msg, set: (ms: number) => (now = ms) };
 }
@@ -60,7 +65,7 @@ function setup() {
 describe('daily parsing', () => {
   it('pet commands', () => {
     expect(parseDailyCommand('珍珠 驅蟲')).toEqual({ kind: 'careAdd', item: '驅蟲', value: '', date: null });
-    expect(parseDailyCommand('珍珠 體重 4.2')).toMatchObject({ item: '體重', value: '4.2' });
+    expect(parseDailyCommand('珍珠 體重 4')).toMatchObject({ item: '體重', value: '4' });
     expect(parseDailyCommand('珍珠疫苗 12/10')).toMatchObject({ item: '疫苗', date: '|12-10' });
     expect(parseDailyCommand('珍珠驅蟲了嗎')).toBeNull();
     expect(parseDailyCommand('珍珠好可愛')).toBeNull();
@@ -83,7 +88,7 @@ describe('PearlDaily', () => {
   it('records care and shows next due; overdue goes to morning digest', async () => {
     const t = setup();
     expect((await t.life.handleMessage(t.msg('珍珠 驅蟲 11/10'))).text).toBe('記下了：珍珠 11/10 驅蟲，下次 12/10');
-    expect((await t.life.handleMessage(t.msg('珍珠 體重 4.2'))).text).toBe('記下了：珍珠 12/21 體重 4.2 kg');
+    expect((await t.life.handleMessage(t.msg('珍珠 體重 4'))).text).toBe('記下了：珍珠 12/21 體重 4 kg');
     expect((await t.life.handleMessage(t.msg('/珍珠'))).text).toContain('驅蟲：上次 11/10，該做了');
     const lines = await t.daily.digestLines('daily', '2026-12-21');
     expect(lines).toContain('[珍珠]');

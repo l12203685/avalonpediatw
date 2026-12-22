@@ -86,7 +86,8 @@ export class GoogleCalendarClient implements PearlCalendarApi {
   private token: { value: string; expiresAt: number } | null = null;
 
   constructor(
-    private readonly opts: { calendarId: string; credentials: ServiceAccountCredentials; fetchImpl?: typeof fetch; now?: () => number },
+    /** calendarId 用函式：開機後才從試算表讀到（settings.ts）。 */
+    private readonly opts: { calendarId: string | (() => string); credentials: ServiceAccountCredentials; fetchImpl?: typeof fetch; now?: () => number },
   ) {
     this.fetchImpl = opts.fetchImpl ?? fetch;
     this.now = opts.now ?? Date.now;
@@ -118,10 +119,12 @@ export class GoogleCalendarClient implements PearlCalendarApi {
   }
 
   private async call(step: string, path: string, init: { method: string; body?: unknown }): Promise<unknown> {
+    const calendarId = typeof this.opts.calendarId === 'function' ? this.opts.calendarId() : this.opts.calendarId;
+    if (!calendarId) throw new CalendarError('no-id', null, '');
     const token = await this.accessToken();
     let resp: Response;
     try {
-      resp = await this.fetchImpl(`${CALENDAR_API_BASE}/calendars/${encodeURIComponent(this.opts.calendarId)}${path}`, {
+      resp = await this.fetchImpl(`${CALENDAR_API_BASE}/calendars/${encodeURIComponent(calendarId)}${path}`, {
         method: init.method,
         headers: {
           Authorization: `Bearer ${token}`,

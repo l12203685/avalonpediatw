@@ -1,11 +1,11 @@
 /**
  * 珍珠到點提醒（2026-12-21）— 不經過任何 AI，伺服器每分鐘自己看時間發。
  *
- * Edward 2026-12-21：「能交給珍珠bot 的就全部交給他」。12/19「18:00 叫貓貓起床」因為
+ * 提醒全部由珍珠 bot 發。之前「18:00 收衣服」這種提醒因為
  * 助理那邊用量撞限沒發出去，所以有時間的提醒改由 bot 自己發。
  *
  * 指令（LINE 群組、貓腳印 Discord、站長一對一都能用；冒號可有可無）：
- *   提醒 18:00 叫貓貓起床             今天 18:00（已過就明天）
+ *   提醒 18:00 收衣服             今天 18:00（已過就明天）
  *   提醒 明天早上8點 倒垃圾
  *   提醒 12/25 繳電費                 沒寫時間 → 09:00
  *   提醒 30分鐘後 拿衣服、提醒 2小時後 …
@@ -259,8 +259,8 @@ export function parseReminder(body: string, now: number): ParseResult {
   const t = takeTime(rest);
   rest = t.rest;
   const text = tidy(rest);
-  if (!text) return { ok: false, error: '要提醒什麼？例：提醒 18:00 叫貓貓起床' };
-  if (!t.time && !date && !repeat) return { ok: false, error: '幾點提醒？例：提醒 18:00 叫貓貓起床、提醒 明天早上8點 倒垃圾' };
+  if (!text) return { ok: false, error: '要提醒什麼？例：提醒 18:00 收衣服' };
+  if (!t.time && !date && !repeat) return { ok: false, error: '幾點提醒？例：提醒 18:00 收衣服、提醒 明天早上8點 倒垃圾' };
   const time = t.time ?? DEFAULT_TIME;
 
   if (repeat) {

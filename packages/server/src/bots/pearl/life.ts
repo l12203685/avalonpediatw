@@ -291,7 +291,7 @@ export function parseCommand(raw: string): LifeCommand | null {
   if (lc) return { kind: 'ledger', cmd: lc };
   const bc = parseBusCommand(t);
   if (bc) return { kind: 'bus', cmd: bc };
-  // 冒號可有可無（Edward 2026-12-21：「不用冒號，待辦開頭的都算」）。
+  // 冒號可有可無。
   if ((m = t.match(/^\/?待辦[：:，,、\s]*([\s\S]+)$/))) return { kind: 'todo', body: m[1].trim() };
   if ((m = t.match(/^(?:\/(?:行程|活動)\s+|(?:行程|活動)[：:]\s*)([\s\S]+)$/))) return { kind: 'event', body: m[1].trim() };
   // 「行程」不加冒號也算，但要有日期字眼，免得聊天說「行程好滿」也被當成指令。
@@ -309,22 +309,22 @@ export function parseCommand(raw: string): LifeCommand | null {
 
 export const HELP_TEXT = [
   '貓腳印指令：',
-  '/待辦 內容 日期 時間（例：/待辦 帶珍珠打疫苗 12/20 下午3點）',
+  '/待辦 內容 日期 時間（例：/待辦 洗車 12/20 下午3點）',
   '待辦 內容（冒號可加可不加）',
-  '行程 日期 時間 內容（例：行程 12/24 20:00-22:00 聖誕晚餐；沒寫時間就是全天）',
+  '行程 日期 時間 內容（例：行程 12/24 20:00-22:00 聚餐；沒寫時間就是全天）',
   '完成 編號（例：完成 3）',
-  '提醒 時間 內容（例：提醒 18:00 叫貓貓起床、提醒 明天早上8點 倒垃圾、提醒 30分鐘後 拿衣服）',
+  '提醒 時間 內容（例：提醒 18:00 收衣服、提醒 明天早上8點 倒垃圾、提醒 30分鐘後 拿衣服）',
   '提醒 每天／平日／每週三／每月5號 時間 內容（重複提醒）',
   '提醒清單、取消提醒 編號',
   '買 貓砂、牛奶／買了 貓砂／購物清單',
   '取貨 全家 洗衣精／拿了 編號／取貨清單',
   '吃過 店名（30 天內 /吃什麼 不抽它）',
-  '/在哪（看兩人最後說的下班、到家、出門）',
-  '珍珠 驅蟲／珍珠 體重 4.2／/珍珠（看上次和下次）',
+  '/在哪（看成員最後說的下班、到家、出門）',
+  '珍珠 驅蟲／珍珠 體重 4／/珍珠（看上次和下次）',
   '/假日（60 天內的連假和補班）',
-  '記帳 品項 金額（例：記帳 全聯 714、記帳 午餐 180 共 可付）',
-  '旅行 東京 1/10-1/15 日幣 0.21／行李 護照／帶了 護照／行李清單',
-  '/公車 226 中山國小（臺北市公車到站）',
+  '記帳 品項 金額（例：記帳 超市 100、記帳 午餐 180 共）',
+  '旅行 大阪 3/1-3/5 日幣 0.21／行李 護照／帶了 護照／行李清單',
+  '/公車 307 台北車站（臺北市公車到站）',
   '/待辦清單',
   '/今天、/明天',
   '/吃什麼 條件（例：/吃什麼 日式、/吃什麼 寵物）',
@@ -343,7 +343,7 @@ export interface LifeMessage {
   at: number;
   /** 站長一對一（LINE 私訊 bot）傳的；提醒只私訊他。 */
   direct?: boolean;
-  /** 狒、可（認得出來才有）。 */
+  /** 成員代號（認得出來才有）。 */
   who?: string | null;
 }
 
@@ -380,7 +380,7 @@ export interface PearlLifeOptions {
   ledger?: PearlLedger | null;
   /** 公車到站。 */
   bus?: PearlBus | null;
-  /** 發話人是誰（狒、可）；認不出來 → null。 */
+  /** 發話人的成員代號；認不出來 → null。 */
   whoIs?: (msg: LifeMessage) => Promise<string | null>;
   fetchImpl?: typeof fetch;
   now?: () => number;
@@ -560,8 +560,8 @@ export class PearlLife {
   private async addEvent(body: string, msg: LifeMessage): Promise<string> {
     const today = taipeiNow(this.now()).date;
     const p = parseEvent(body, today);
-    if (!p.text) return '要加什麼行程？例：行程 12/24 20:00-22:00 聖誕晚餐';
-    if (!p.date) return '這個行程是哪一天？例：行程 12/24 20:00-22:00 聖誕晚餐';
+    if (!p.text) return '要加什麼行程？例：行程 12/24 20:00-22:00 聚餐';
+    if (!p.date) return '這個行程是哪一天？例：行程 12/24 20:00-22:00 聚餐';
     if (!this.opts.calendar) return '日曆還沒接上，這筆沒加進去。';
     try {
       await this.opts.calendar.insertEvent({
@@ -661,7 +661,7 @@ export class PearlLife {
     });
   }
 
-  /** 格式照 Edward 給的範本：標題、[行程]、[待辦]，段落之間空一行。 */
+  /** 格式照站長給的範本：標題、[行程]、[待辦]，段落之間空一行。 */
   async dayView(date: string, heading: string, opts: { undatedHint?: boolean } = {}): Promise<string> {
     const [evs, todos] = await Promise.all([this.events(date, 1), this.readTodos()]);
     const today = taipeiNow(this.now()).date;

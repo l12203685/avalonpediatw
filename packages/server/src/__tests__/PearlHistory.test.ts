@@ -68,7 +68,7 @@ function msg(id: number, extra: Partial<RawDiscordMessage> = {}): RawDiscordMess
     type: 0,
     content: `m${id}`,
     timestamp: new Date(Date.UTC(2024, 0, 1) + id * 60_000).toISOString(),
-    author: { id: 'u1', username: 'edward', global_name: 'Edward' },
+    author: { id: 'u1', username: 'ming', global_name: '小明' },
     ...extra,
   };
 }
@@ -121,7 +121,7 @@ describe('pearl Discord history import', () => {
     const channels = [
       channel('903', '照片牆', 3),
       channel(MAIN, 'chat-chat', 0),
-      channel('904', '狒狒筆記本', 1, { permission_overwrites: [privateOverwrite] }),
+      channel('904', '私人筆記本', 1, { permission_overwrites: [privateOverwrite] }),
       { id: '905', type: 2, name: 'General', position: 0 },
     ];
     const sheets = new FakeSheets();
@@ -237,9 +237,9 @@ describe('pearl Discord history import', () => {
     const file = historyRow(msg(2, { attachments: [{ filename: 'x.pdf', content_type: 'application/pdf' }], sticker_items: [{ name: 'cat' }] }));
     expect(file.text).toBe('m2\n[檔案] x.pdf\n[貼圖] cat');
     expect(file.source).toBe('DC');
-    const relayed = historyRow(msg(3, { webhook_id: 'w', author: { id: 'w', username: '可可', bot: true } }));
+    const relayed = historyRow(msg(3, { webhook_id: 'w', author: { id: 'w', username: '小華', bot: true } }));
     expect(relayed.kind).toBe('轉貼');
-    expect(relayed.speaker).toBe('可可');
+    expect(relayed.speaker).toBe('小華');
     const nick = historyRow(msg(4, { member: { nick: '小名' } }));
     expect(nick.speaker).toBe('小名');
     expect(isUserMessage(msg(5, { type: 7 }))).toBe(false);
