@@ -2,7 +2,7 @@
  * 珍珠生活整合 — 待辦、共用日曆、每日摘要、餐廳清單（2026-12-18）。
  *
  * 指令（LINE 群組和貓腳印 Discord 公開頻道都能用，回覆只回在下指令的地方）：
- *   /待辦 內容 [日期] [時間]   或「待辦：內容…」   記一件待辦；有日期就同時放進共用日曆
+ *   /待辦 內容 [日期] [時間]   或「待辦 內容…」（冒號可有可無） 記一件待辦；有日期就同時放進共用日曆
  *   /完成 3 [5 …]             或「完成：3」       標記完成（日曆活動標題前加 ✓）
  *   /待辦清單                                    列出還沒完成的
  *   /今天、/明天                                  那天的行程和到期待辦
@@ -10,7 +10,7 @@
  *   /說明                                         列出指令
  * 有人貼 Google 地圖連結 → 自動收進「餐廳清單」分頁（同一個連結只收一次），Discord 上按一個 🍽 表示收到。
  *
- * 摘要：每天 06:50 發當天行程和待辦；週日 22:30 發一週回顧。發到 Discord #chat-chat，也推到 LINE 群組
+ * 摘要：每天 06:30 發當天行程和待辦；每天 22:30 發明天行程確認（週日先發一週回顧）。發到 Discord #chat-chat，也推到 LINE 群組
  * （bot 自己發的 Discord 訊息不會被同步轉到 LINE，所以兩邊各發一次）。伺服器睡著錯過時間，
  * 醒來後在補發時限內補一次；發過的記在「機器人紀錄」分頁，重開機不會重發。
  *
@@ -20,6 +20,11 @@
 import { a1Range, type CellValue, type SheetTab } from '../digest/sheets';
 import { formatTaipeiTime } from '../../practice/PracticeReportWriter';
 import { addDays, taipeiIso, type CalendarEvent, type PearlCalendarApi } from './calendar';
+import { parseReminderCommand, type PearlReminders } from './reminders';
+import { PearlExtras, parseExtrasCommand, type ExtrasMessage } from './extras';
+import { parseDailyCommand, type DailyCommand, type PearlDaily } from './daily';
+import { parseLedgerCommand, type LedgerCommand, type PearlLedger } from './ledger';
+import { parseBusCommand, type BusCommand, type PearlBus } from './bus';
 
 export const TODO_TAB = '待辦';
 export const TODO_HEADER = ['編號', '內容', '日期', '時間', '狀態', '誰加的', '加入時間(+08)', '完成時間(+08)', '日曆事件ID', '來源', '來源訊息ID'];
@@ -34,11 +39,13 @@ const DONE = '完成';
 const TPE_OFFSET_MS = 8 * 3600_000;
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
 
-/** 每日摘要 06:50、週日 22:30；錯過時最晚補到幾點（分鐘數）。 */
-export const DAILY_AT_MIN = 6 * 60 + 50;
+/** 每日摘要 06:30；每晚 22:30 明天行程確認、週日同時段一週回顧；錯過時最晚補到幾點（分鐘數）。 */
+export const DAILY_AT_MIN = 6 * 60 + 30;
 export const DAILY_LATEST_MIN = 11 * 60;
 export const WEEKLY_AT_MIN = 22 * 60 + 30;
 export const WEEKLY_LATEST_MIN = 24 * 60;
+export const EVENING_AT_MIN = 22 * 60 + 30;
+export const EVENING_LATEST_MIN = 24 * 60;
 
 // ─── 台北日期 ──────────────────────────────────────────────────────────────
 
@@ -152,6 +159,43 @@ export function parseTodo(input: string, today: string): ParsedTodo {
   return { text, date, time };
 }
 
+export interface ParsedEvent extends ParsedTodo {
+  /** 結束時間（HH:MM），沒寫就是 null。 */
+  endTime: string | null;
+}
+
+/**
+ * 「行程」內容：跟待辦一樣抓日期和開始時間，另外看得懂時間區間：
+ * 20:00-22:00、20:00~22:00、20:00到22:00、晚上7點到9點半。
+ */
+export function parseEvent(input: string, today: string): ParsedEvent {
+  let src = input;
+  let endTime: string | null = null;
+  let m = src.match(/(?<!\d)(\d{1,2}:\d{2})\s*[-–—~～到至]\s*(\d{1,2}):(\d{2})(?!\d)/);
+  if (m) {
+    const [eh, em] = [Number(m[2]), Number(m[3])];
+    if (eh <= 24 && em <= 59) endTime = `${pad(eh % 24)}:${pad(em)}`;
+    src = src.replace(m[0], ` ${m[1]} `);
+  } else if ((m = src.match(/(?<!\d)(\d{1,2})點(半|\d{1,2}分?)?\s*[-–—~～到至]\s*(\d{1,2})點(半|(\d{1,2})分?)?/))) {
+    let eh = Number(m[3]);
+    const em = m[4] === '半' ? 30 : m[5] ? Number(m[5]) : 0;
+    const period = src.match(/早上|上午|中午|下午|晚上|傍晚/)?.[0] ?? '';
+    if ((period === '下午' || period === '晚上' || period === '傍晚') && eh < 12) eh += 12;
+    if (period === '中午' && eh < 11) eh += 12;
+    if (eh <= 24 && em <= 59) endTime = `${pad(eh % 24)}:${pad(em)}`;
+    src = src.replace(m[0], ` ${m[1]}點${m[2] ?? ''} `);
+  }
+  const p = parseTodo(src, today);
+  return { ...p, endTime: p.time ? endTime : null };
+}
+
+/** 兩個 HH:MM 之間幾分鐘；結束比開始早就當跨午夜。 */
+function minutesBetween(start: string, end: string): number {
+  const toMin = (t: string): number => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  const d = toMin(end) - toMin(start);
+  return d > 0 ? d : d + 24 * 60;
+}
+
 // ─── 試算表 ────────────────────────────────────────────────────────────────
 
 export interface PearlLifeSheets {
@@ -217,19 +261,42 @@ export function mapsSearchLink(name: string): string {
 
 export type LifeCommand =
   | { kind: 'todo'; body: string }
+  | { kind: 'event'; body: string }
   | { kind: 'done'; ids: number[] }
   | { kind: 'list' }
   | { kind: 'day'; offset: number }
   | { kind: 'eat'; filter: string }
-  | { kind: 'help' };
+  | { kind: 'help' }
+  | { kind: 'remind'; body: string }
+  | { kind: 'remindList' }
+  | { kind: 'remindCancel'; ids: number[] }
+  | { kind: 'extra' }
+  | { kind: 'daily'; cmd: DailyCommand }
+  | { kind: 'ledger'; cmd: LedgerCommand }
+  | { kind: 'bus'; cmd: BusCommand };
+
+const HAS_DATE_WORD = /\d{1,2}\/\d{1,2}|\d{1,2}月\d{1,2}|\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|今天|今晚|明天|後天|(?:週|周|星期|禮拜)[一二三四五六日天]/;
 
 /** 一則訊息是不是指令；不是 → null。 */
 export function parseCommand(raw: string): LifeCommand | null {
   const t = raw.trim().replace(/^／/, '/');
   let m: RegExpMatchArray | null;
   if ((m = t.match(/^(?:\/待辦清單|待辦清單)$/))) return { kind: 'list' };
-  if ((m = t.match(/^(?:\/待辦\s+|待辦[：:]\s*)([\s\S]+)$/))) return { kind: 'todo', body: m[1].trim() };
-  if ((m = t.match(/^(?:\/完成\s*|完成[：:]\s*)([#＃\d\s,，、]+)$/))) {
+  const rc = parseReminderCommand(t);
+  if (rc) return rc;
+  if (parseExtrasCommand(t)) return { kind: 'extra' };
+  const dc = parseDailyCommand(t);
+  if (dc) return { kind: 'daily', cmd: dc };
+  const lc = parseLedgerCommand(t);
+  if (lc) return { kind: 'ledger', cmd: lc };
+  const bc = parseBusCommand(t);
+  if (bc) return { kind: 'bus', cmd: bc };
+  // 冒號可有可無。
+  if ((m = t.match(/^\/?待辦[：:，,、\s]*([\s\S]+)$/))) return { kind: 'todo', body: m[1].trim() };
+  if ((m = t.match(/^(?:\/(?:行程|活動)\s+|(?:行程|活動)[：:]\s*)([\s\S]+)$/))) return { kind: 'event', body: m[1].trim() };
+  // 「行程」不加冒號也算，但要有日期字眼，免得聊天說「行程好滿」也被當成指令。
+  if ((m = t.match(/^行程\s*([\s\S]+)$/)) && HAS_DATE_WORD.test(m[1])) return { kind: 'event', body: m[1].trim() };
+  if ((m = t.match(/^\/?完成[：:\s]*([#＃\d\s,，、]+)$/))) {
     const ids = [...m[1].matchAll(/\d+/g)].map((x) => Number(x[0]));
     return ids.length ? { kind: 'done', ids } : null;
   }
@@ -242,9 +309,22 @@ export function parseCommand(raw: string): LifeCommand | null {
 
 export const HELP_TEXT = [
   '貓腳印指令：',
-  '/待辦 內容 日期 時間（例：/待辦 帶珍珠打疫苗 12/20 下午3點）',
-  '待辦：內容（也可以這樣寫）',
-  '/完成 編號（例：/完成 3）',
+  '/待辦 內容 日期 時間（例：/待辦 洗車 12/20 下午3點）',
+  '待辦 內容（冒號可加可不加）',
+  '行程 日期 時間 內容（例：行程 12/24 20:00-22:00 聚餐；沒寫時間就是全天）',
+  '完成 編號（例：完成 3）',
+  '提醒 時間 內容（例：提醒 18:00 收衣服、提醒 明天早上8點 倒垃圾、提醒 30分鐘後 拿衣服）',
+  '提醒 每天／平日／每週三／每月5號 時間 內容（重複提醒）',
+  '提醒清單、取消提醒 編號',
+  '買 貓砂、牛奶／買了 貓砂／購物清單',
+  '取貨 全家 洗衣精／拿了 編號／取貨清單',
+  '吃過 店名（30 天內 /吃什麼 不抽它）',
+  '/在哪（看成員最後說的下班、到家、出門）',
+  '珍珠 驅蟲／珍珠 體重 4／/珍珠（看上次和下次）',
+  '/假日（60 天內的連假和補班）',
+  '記帳 品項 金額（例：記帳 超市 100、記帳 午餐 180 共）',
+  '旅行 大阪 3/1-3/5 日幣 0.21／行李 護照／帶了 護照／行李清單',
+  '/公車 307 台北車站（臺北市公車到站）',
   '/待辦清單',
   '/今天、/明天',
   '/吃什麼 條件（例：/吃什麼 日式、/吃什麼 寵物）',
@@ -257,8 +337,23 @@ export interface LifeMessage {
   platform: 'LINE' | 'DC';
   text: string;
   speaker: string;
+  /** 發話人的 LINE user id 或 Discord user id（群組待辦轉收件匣時認人用）；不寫進試算表。 */
+  authorId?: string;
   messageId: string;
   at: number;
+  /** 站長一對一（LINE 私訊 bot）傳的；提醒只私訊他。 */
+  direct?: boolean;
+  /** 成員代號（認得出來才有）。 */
+  who?: string | null;
+}
+
+/** 群組裡新增一件待辦（給收件匣用）。 */
+export interface TodoAddedEvent {
+  id: number;
+  text: string;
+  date: string;
+  time: string;
+  msg: LifeMessage;
 }
 
 export interface LifeReply {
@@ -273,6 +368,20 @@ export interface PearlLifeOptions {
   calendar: PearlCalendarApi | null;
   /** 摘要發到 Discord #chat-chat 和 LINE 群組。 */
   broadcast: (text: string) => Promise<void>;
+  /** 新增待辦之後呼叫（不等它、不管它成不成功）。 */
+  onTodoAdded?: (ev: TodoAddedEvent) => Promise<void> | void;
+  /** 到點提醒（沒給 → 提醒指令回「還沒開」）。 */
+  reminders?: PearlReminders | null;
+  /** 購物、取貨、狀態、吃過。 */
+  extras?: PearlExtras | null;
+  /** 珍珠照護、天氣、假日。 */
+  daily?: PearlDaily | null;
+  /** 記帳、固定支出、旅行、私訊推送。 */
+  ledger?: PearlLedger | null;
+  /** 公車到站。 */
+  bus?: PearlBus | null;
+  /** 發話人的成員代號；認不出來 → null。 */
+  whoIs?: (msg: LifeMessage) => Promise<string | null>;
   fetchImpl?: typeof fetch;
   now?: () => number;
   random?: () => number;
@@ -282,6 +391,7 @@ export interface PearlLifeStats {
   commands: number;
   todosAdded: number;
   todosDone: number;
+  eventsAdded: number;
   calendarWrites: number;
   calendarErrors: number;
   restaurantsAdded: number;
@@ -311,6 +421,7 @@ export class PearlLife {
     commands: 0,
     todosAdded: 0,
     todosDone: 0,
+    eventsAdded: 0,
     calendarWrites: 0,
     calendarErrors: 0,
     restaurantsAdded: 0,
@@ -433,9 +544,43 @@ export class PearlLife {
       ];
       await this.opts.sheets.appendValues(a1Range(TODO_TAB, 'A1:K1'), [row]);
       this.stats.todosAdded++;
+      const hook = this.opts.onTodoAdded;
+      if (hook) {
+        const ev: TodoAddedEvent = { id, text: p.text, date: p.date ?? '', time: p.time ?? '', msg };
+        void Promise.resolve()
+          .then(() => hook(ev))
+          .catch(() => undefined);
+      }
       const when = p.date ? `（${shortDate(p.date)}${p.time ? ` ${p.time}` : ''}）` : '';
       return `記下了 #${id} ${p.text}${when}${calNote}。`;
     });
+  }
+
+  /** 「行程」只放進共用日曆，不進待辦清單。 */
+  private async addEvent(body: string, msg: LifeMessage): Promise<string> {
+    const today = taipeiNow(this.now()).date;
+    const p = parseEvent(body, today);
+    if (!p.text) return '要加什麼行程？例：行程 12/24 20:00-22:00 聚餐';
+    if (!p.date) return '這個行程是哪一天？例：行程 12/24 20:00-22:00 聚餐';
+    if (!this.opts.calendar) return '日曆還沒接上，這筆沒加進去。';
+    try {
+      await this.opts.calendar.insertEvent({
+        summary: p.text,
+        description: `貓腳印（${msg.speaker || msg.platform}）`,
+        date: p.date,
+        time: p.time ?? undefined,
+        durationMin: p.time && p.endTime ? minutesBetween(p.time, p.endTime) : undefined,
+      });
+    } catch (err) {
+      this.stats.calendarErrors++;
+      this.stats.lastError = errCode(err);
+      console.error(`[pearl life] calendar insert failed (${this.stats.lastError})`);
+      return '這筆沒加進日曆，等一下再試一次。';
+    }
+    this.stats.calendarWrites++;
+    this.stats.eventsAdded++;
+    const when = p.time ? `${p.time}${p.endTime ? `–${p.endTime}` : ''}` : '全天';
+    return `已加進共用日曆：${shortDate(p.date)} ${when} ${p.text}`;
   }
 
   private async completeTodos(ids: number[]): Promise<string> {
@@ -516,12 +661,12 @@ export class PearlLife {
     });
   }
 
-  async dayView(date: string, heading: string): Promise<string> {
+  /** 格式照站長給的範本：標題、[行程]、[待辦]，段落之間空一行。 */
+  async dayView(date: string, heading: string, opts: { undatedHint?: boolean } = {}): Promise<string> {
     const [evs, todos] = await Promise.all([this.events(date, 1), this.readTodos()]);
     const today = taipeiNow(this.now()).date;
-    const lines = [heading];
-    lines.push('行程');
-    if (evs === null) lines.push('- （日曆還沒開權限，讀不到）');
+    const lines = [heading, '', '[行程]', ''];
+    if (evs === null) lines.push('- （日曆讀不到）');
     else {
       const on = this.eventsOn(evs, date);
       lines.push(...(on.length ? on.map((e) => this.eventLine(e, false)) : ['- 沒有']));
@@ -529,10 +674,10 @@ export class PearlLife {
     const due = todos
       .filter((t) => t.status !== DONE && t.date && (t.date === date || (date === today && t.date < today)))
       .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
-    lines.push('待辦');
-    lines.push(...(due.length ? due.map((t) => this.todoLine(t, today)) : ['- 沒有到期的']));
+    lines.push('', '[待辦]', '');
+    lines.push(...(due.length ? due.map((t) => `- ${this.todoLine(t, today).replace(/^- /, '')}`) : ['- 沒有到期的']));
     const undated = todos.filter((t) => t.status !== DONE && !t.date).length;
-    if (undated) lines.push(`沒有日期的待辦還有 ${undated} 件，打 /待辦清單 看全部。`);
+    if (opts.undatedHint && undated) lines.push('', `沒有日期的待辦還有 ${undated} 件，打 /待辦清單 看全部。`);
     return lines.join('\n');
   }
 
@@ -558,6 +703,11 @@ export class PearlLife {
   private async pickRestaurants(filter: string): Promise<string> {
     const all = await this.readRestaurants();
     let pool = all.filter((r) => ['想吃', '清單內', '清單'].includes(r.status) && r.cuisine !== '非餐廳');
+    const eaten = this.opts.extras ? await this.opts.extras.recentEaten() : [];
+    if (eaten.length) {
+      const fresh = pool.filter((r) => !PearlExtras.matchesEaten(r.name, eaten));
+      if (fresh.length) pool = fresh;
+    }
     const words = filter.split(/\s+/).filter(Boolean);
     for (const w of words) {
       if (/寵物|珍珠|貓/.test(w)) pool = pool.filter((r) => r.pets.startsWith('可'));
@@ -628,6 +778,12 @@ export class PearlLife {
     });
   }
 
+  private async extrasMsg(msg: LifeMessage): Promise<ExtrasMessage> {
+    let who = msg.who ?? null;
+    if (!who && this.opts.whoIs) who = await this.opts.whoIs(msg).catch(() => null);
+    return { platform: msg.platform, text: msg.text, speaker: msg.speaker, who, at: msg.at, direct: msg.direct };
+  }
+
   // ── 進來的訊息 ──
 
   /** 群組裡每則文字訊息都過一次；回傳要回的話（null = 不回）。不丟錯。 */
@@ -640,20 +796,54 @@ export class PearlLife {
         switch (cmd.kind) {
           case 'todo':
             return { text: await this.addTodo(cmd.body, msg) };
+          case 'event':
+            return { text: await this.addEvent(cmd.body, msg) };
           case 'done':
             return { text: await this.completeTodos(cmd.ids) };
           case 'list':
             return { text: await this.listTodos() };
           case 'day': {
             const date = addDays(today, cmd.offset);
-            return { text: await this.dayView(date, `${cmd.offset === 0 ? '今天' : '明天'} ${shortDate(date)}`) };
+            return { text: await this.dayView(date, `${cmd.offset === 0 ? '今天' : '明天'} ${shortDate(date)}`, { undatedHint: true }) };
           }
           case 'eat':
             return { text: await this.pickRestaurants(cmd.filter) };
           case 'help':
             return { text: HELP_TEXT };
+          case 'daily': {
+            const d = this.opts.daily;
+            if (!d) return { text: '這個功能還沒開。' };
+            const x = await this.extrasMsg(msg);
+            return { text: await d.handle(cmd.cmd, x.who ?? msg.speaker, msg.at) };
+          }
+          case 'ledger': {
+            const lg = this.opts.ledger;
+            if (!lg) return { text: '記帳還沒開。' };
+            const x = await this.extrasMsg(msg);
+            return { text: await lg.handle(cmd.cmd, { text: msg.text, who: x.who, direct: !!msg.direct, at: msg.at }) };
+          }
+          case 'bus': {
+            const b = this.opts.bus;
+            return { text: b ? await b.query(cmd.cmd.route, cmd.cmd.stop) : '這個功能還沒開。' };
+          }
+          case 'extra': {
+            const x = this.opts.extras;
+            if (!x) return { text: '這個功能還沒開。' };
+            return { text: await x.handle(await this.extrasMsg(msg)) };
+          }
+          case 'remind':
+          case 'remindList':
+          case 'remindCancel': {
+            const r = this.opts.reminders;
+            if (!r) return { text: '提醒功能還沒開。' };
+            const ctx = { direct: !!msg.direct, speaker: msg.speaker, platform: msg.platform, messageId: msg.messageId, at: msg.at };
+            if (cmd.kind === 'remind') return { text: await r.add(cmd.body, ctx) };
+            if (cmd.kind === 'remindList') return { text: await r.list(!!msg.direct) };
+            return { text: await r.cancel(cmd.ids, !!msg.direct) };
+          }
         }
       }
+      if (this.opts.extras) await this.opts.extras.handle(await this.extrasMsg(msg));
       const links = findMapsLinks(msg.text);
       if (links.length) {
         const added = await this.logRestaurants(links, msg);
@@ -669,55 +859,61 @@ export class PearlLife {
 
   // ── 摘要 ──
 
-  private async notesFor(tab: string, key: string): Promise<string> {
-    try {
-      const tabs = (await this.opts.sheets.listTabs()).map((t) => t.title);
-      if (!tabs.includes(tab)) return '';
-      const rows = await this.opts.sheets.readValues(a1Range(tab, 'A2:B'));
-      const hit = rows.find((r) => s(r[0]).trim() === key);
-      return hit ? s(hit[1]).trim() : '';
-    } catch {
-      return '';
-    }
-  }
-
   async buildDaily(date: string): Promise<string> {
-    const body = await this.dayView(date, `早安，今天是 ${shortDate(date)}`);
-    const notes = await this.notesFor(DAILY_NOTES_TAB, addDays(date, -1));
-    return notes ? `${body}\n\n昨天\n${notes}` : body;
+    const base = await this.dayView(date, `早安，今天是 ${shortDate(date)}`);
+    const extra = this.opts.extras ? await this.opts.extras.digestLines('daily', date) : [];
+    const day = this.opts.daily ? await this.opts.daily.digestLines('daily', date) : [];
+    const trip = this.opts.ledger ? await this.opts.ledger.digestLines(date) : [];
+    return [base, ...day, ...trip, ...extra].join('\n');
   }
 
-  /** 週日晚上：這週（週一到今天）的行程和完成的待辦、還沒完成的、下週行程。 */
-  async buildWeekly(sunday: string): Promise<string> {
+  /** 每晚 22:30：明天的行程和待辦，讓大家在群組補充或修正。 */
+  async buildEvening(tomorrow: string): Promise<string> {
+    const base = await this.dayView(tomorrow, `明天是 ${shortDate(tomorrow)}，行程確認一下，要補充或修正直接在群組說`);
+    const extra = this.opts.extras ? await this.opts.extras.digestLines('evening', addDays(tomorrow, -1)) : [];
+    const day = this.opts.daily ? await this.opts.daily.digestLines('evening', tomorrow) : [];
+    return [base, ...day, ...extra].join('\n');
+  }
+
+  /** 按天分組：每天一個 [M/D（週X）] 標頭，下面每行「時間 活動」；沒有行程的日子不列。 */
+  private groupedDays(evs: CalendarEvent[], from: string, days: number): string[] {
+    const lines: string[] = [];
+    for (let i = 0; i < days; i++) {
+      const d = addDays(from, i);
+      const on = this.eventsOn(evs, d);
+      if (on.length === 0) continue;
+      lines.push(`[${shortDate(d)}]`);
+      lines.push(...on.map((e) => this.eventLine(e, false).replace(/^- /, '')));
+    }
+    return lines;
+  }
+
+  /**
+   * 週日晚上，分兩則：
+   * 1. 一週回顧（週一到今天，按天分組）＋ [待辦事項]（未完成、這週已完成）
+   * 2. 下週行程（按天分組）
+   */
+  async buildWeekly(sunday: string): Promise<string[]> {
     const monday = addDays(sunday, -6);
     const nextMonday = addDays(sunday, 1);
     const [evs, todos] = await Promise.all([this.events(monday, 14), this.readTodos()]);
-    const lines = [`一週回顧 ${shortDate(monday)}–${shortDate(sunday)}`];
-    const inRange = (e: CalendarEvent, from: string, to: string): boolean => {
-      const d = e.allDay ? e.start : taipeiNow(Date.parse(e.start)).date;
-      return d >= from && d < to;
-    };
-    if (evs === null) lines.push('行程：日曆還沒開權限，讀不到。');
-    else {
-      const past = evs.filter((e) => inRange(e, monday, nextMonday));
-      lines.push(`這週行程 ${past.length} 個`);
-      lines.push(...past.map((e) => this.eventLine(e, true)));
-    }
-    const doneThisWeek = todos.filter((t) => t.status === DONE && t.doneAt.slice(0, 10).replace(/\//g, '-') >= monday);
-    lines.push(`這週完成的待辦 ${doneThisWeek.length} 件`);
-    lines.push(...doneThisWeek.map((t) => `- #${t.id} ${t.text}`));
+    const recap = [`一週回顧 ${shortDate(monday)}–${shortDate(sunday)}`];
+    if (evs === null) recap.push('（日曆讀不到）');
+    else recap.push(...this.groupedDays(evs, monday, 7));
     const open = todos.filter((t) => t.status !== DONE);
-    lines.push(`還沒完成 ${open.length} 件`);
-    lines.push(...open.slice(0, 15).map((t) => `- ${this.todoLine(t, sunday)}`));
-    if (open.length > 15) lines.push(`（還有 ${open.length - 15} 件，打 /待辦清單 看全部）`);
-    if (evs !== null) {
-      const next = evs.filter((e) => inRange(e, nextMonday, addDays(nextMonday, 7)));
-      lines.push(`下週行程 ${next.length} 個`);
-      lines.push(...next.map((e) => this.eventLine(e, true)));
+    const doneThisWeek = todos.filter((t) => t.status === DONE && t.doneAt.slice(0, 10).replace(/\//g, '-') >= monday);
+    recap.push('[待辦事項]');
+    recap.push(`未完成 ${open.length} 件:`);
+    recap.push(...open.map((t) => this.todoLine(t, sunday)));
+    recap.push(`已完成 ${doneThisWeek.length} 件:`);
+    recap.push(...doneThisWeek.map((t) => `#${t.id} ${t.text}`));
+    const next = ['下週行程'];
+    if (evs === null) next.push('（日曆讀不到）');
+    else {
+      const grouped = this.groupedDays(evs, nextMonday, 7);
+      next.push(...(grouped.length ? grouped : ['沒有']));
     }
-    const notes = await this.notesFor(WEEKLY_NOTES_TAB, monday);
-    if (notes) lines.push('', notes);
-    return lines.join('\n');
+    return [recap.join('\n'), next.join('\n')];
   }
 
   private async loadSentKeys(): Promise<Set<string>> {
@@ -730,25 +926,33 @@ export class PearlLife {
 
   /** 每分鐘叫一次：到了時間、還沒發過就發。不丟錯。 */
   async tick(): Promise<void> {
+    void this.opts.reminders?.tick();
+    void this.opts.ledger?.tick();
     if (this.ticking) return;
     this.ticking = true;
     try {
       const n = taipeiNow(this.now());
-      const due: Array<{ type: string; key: string; build: () => Promise<string> }> = [];
+      const due: Array<{ type: string; key: string; build: () => Promise<string | string[]> }> = [];
       if (n.minutes >= DAILY_AT_MIN && n.minutes < DAILY_LATEST_MIN) due.push({ type: 'daily', key: n.date, build: () => this.buildDaily(n.date) });
       if (n.weekday === 0 && n.minutes >= WEEKLY_AT_MIN && n.minutes < WEEKLY_LATEST_MIN)
         due.push({ type: 'weekly', key: n.date, build: () => this.buildWeekly(n.date) });
+      if (n.minutes >= EVENING_AT_MIN && n.minutes < EVENING_LATEST_MIN) {
+        const tomorrow = addDays(n.date, 1);
+        due.push({ type: 'evening', key: tomorrow, build: () => this.buildEvening(tomorrow) });
+      }
       if (due.length === 0) return;
       const sent = await this.loadSentKeys();
       for (const d of due) {
         const k = `${d.type}:${d.key}`;
         if (sent.has(k)) continue;
-        const text = await d.build();
+        const built = await d.build();
         // 先記再發：寧可漏一次，也不要重開機後重發。
         await this.opts.sheets.appendValues(a1Range(BOT_LOG_TAB, 'A1:C1'), [[formatTaipeiTime(this.now()), d.type, d.key]]);
         sent.add(k);
-        await this.opts.broadcast(text);
-        this.stats.digestsSent++;
+        for (const text of Array.isArray(built) ? built : [built]) {
+          await this.opts.broadcast(text);
+          this.stats.digestsSent++;
+        }
       }
     } catch (err) {
       this.stats.lastError = errCode(err);

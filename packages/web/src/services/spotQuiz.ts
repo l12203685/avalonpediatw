@@ -13,6 +13,7 @@ import {
   type ReplayQuizAnswerValue,
   type ReplayQuizQuestion,
 } from './replayQuiz';
+import { SERVER_URL } from './serverUrl';
 
 export {
   ACTION_LABELS,
@@ -24,7 +25,6 @@ export {
   type ReplayQuizQuestion,
 };
 
-const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:3001';
 
 export type SpotQuizPriorityKind = 'disagreement' | 'critical' | 'own_replay' | 'general';
 

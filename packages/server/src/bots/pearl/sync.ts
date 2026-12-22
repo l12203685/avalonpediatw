@@ -8,7 +8,7 @@
  * LINE → Discord 只進 #chat-chat。
  *
  * 只收 PEARL_LINE_GROUP_ID 這個群組；別的群組、私訊、加好友一律略過。
- * 例外：一對一的語音交給語音掛勾（voice.ts，只處理站長本人的）。
+ * 例外：一對一的語音和文字交給語音掛勾（voice.ts，只處理站長本人的）。
  * 不在群組裡回話（沒有指令）。紀錄和狀態頁只有數字，絕不印內容、名字或 id。
  */
 import { createHmac, timingSafeEqual } from 'crypto';
@@ -43,6 +43,8 @@ export interface PearlStats {
     lineToDiscordFailures: number;
     discordToLine: number;
     discordToLineFailures: number;
+    /** Discord → LINE 時改用本人 LINE 大頭照的則數。 */
+    lineAvatar?: number;
   };
 }
 
@@ -162,10 +164,13 @@ export interface DiscordIncoming {
 
 /** 珍珠 Discord bot 發文（只有 PEARL_DISCORD_BOT_TOKEN 有設、沒設 webhook 時用）。 */
 /** 群組文字訊息的掛勾（生活整合：指令、地圖連結）。回傳要回覆的文字；null = 不回。 */
-export type PearlLineTextHook = (msg: { text: string; speaker: string; messageId: string; at: number }) => Promise<string | null>;
+export type PearlLineTextHook = (msg: { text: string; speaker: string; userId: string; messageId: string; at: number }) => Promise<string | null>;
 
 /** 一對一語音的掛勾（voice.ts）。 */
 export type PearlDirectAudioHook = (ev: { userId: string; messageId: string; replyToken?: string; at: number }) => Promise<void>;
+
+/** 一對一文字的掛勾（voice.ts，只處理站長本人的）。 */
+export type PearlDirectTextHook = (ev: { userId: string; messageId: string; text: string; replyToken?: string; at: number }) => Promise<void>;
 
 export interface PearlDiscordSender {
   isReady(): boolean;
@@ -179,7 +184,9 @@ export class PearlSync {
   private readonly seen = new Set<string>();
   private discordSender: PearlDiscordSender | null = null;
   private lineTextHook: PearlLineTextHook | null = null;
+  private lineIdForDiscord: ((discordId: string) => Promise<string | null>) | null = null;
   private directAudioHook: PearlDirectAudioHook | null = null;
+  private directTextHook: PearlDirectTextHook | null = null;
   /** LINE → Discord 一則一則照順序送。 */
   private discordChain: Promise<void> = Promise.resolve();
   private readonly stats: PearlStats = {
@@ -190,7 +197,7 @@ export class PearlSync {
     duplicates: 0,
     otherSource: 0,
     lastEventAt: null,
-    discord: { lineToDiscord: 0, lineToDiscordFailures: 0, discordToLine: 0, discordToLineFailures: 0 },
+    discord: { lineToDiscord: 0, lineToDiscordFailures: 0, discordToLine: 0, discordToLineFailures: 0, lineAvatar: 0 },
   };
 
   constructor(
@@ -206,12 +213,21 @@ export class PearlSync {
     this.discordSender = sender;
   }
 
+  /** Discord 帳號 → 同一個人的 LINE user id（同步到 LINE 時改用 LINE 的名字和大頭照）。 */
+  setLineIdentityLookup(fn: ((discordId: string) => Promise<string | null>) | null): void {
+    this.lineIdForDiscord = fn;
+  }
+
   setLineTextHook(hook: PearlLineTextHook | null): void {
     this.lineTextHook = hook;
   }
 
   setDirectAudioHook(hook: PearlDirectAudioHook | null): void {
     this.directAudioHook = hook;
+  }
+
+  setDirectTextHook(hook: PearlDirectTextHook | null): void {
+    this.directTextHook = hook;
   }
 
   /** 語音掛勾要用的 token（不外流到紀錄或狀態）。 */
@@ -238,6 +254,22 @@ export class PearlSync {
       Authorization: `Bearer ${this.cfg.channelAccessToken}`,
       ...(json ? { 'Content-Type': 'application/json' } : {}),
     };
+  }
+
+  /** 這個月 LINE 推播額度：上限（null = 沒上限）和已用；查不到 → null。只用來看狀態，不發任何訊息。 */
+  async pushQuota(): Promise<{ limit: number | null; used: number } | null> {
+    try {
+      const [q, c] = await Promise.all([
+        this.request(`${LINE_API}/v2/bot/message/quota`, { method: 'GET', headers: this.lineHeaders() }),
+        this.request(`${LINE_API}/v2/bot/message/quota/consumption`, { method: 'GET', headers: this.lineHeaders() }),
+      ]);
+      if (!q.ok || !c.ok) return null;
+      const qj = (await q.json()) as { type?: string; value?: number };
+      const cj = (await c.json()) as { totalUsage?: number };
+      return { limit: qj.type === 'limited' && typeof qj.value === 'number' ? qj.value : null, used: Number(cj.totalUsage ?? 0) };
+    } catch {
+      return null;
+    }
   }
 
   /** 群組成員的顯示名稱（快取 6 小時）；查不到 → 空字串。 */
@@ -318,6 +350,20 @@ export class PearlSync {
       });
       return;
     }
+    if (ev.type === 'message' && ev.source?.type === 'user' && ev.message?.type === 'text' && this.directTextHook) {
+      if (!this.markSeen(ev.webhookEventId)) {
+        this.stats.duplicates++;
+        return;
+      }
+      await this.directTextHook({
+        userId: ev.source.userId ?? '',
+        messageId: ev.message.id ?? '',
+        text: ev.message.text ?? '',
+        replyToken: ev.replyToken,
+        at: typeof ev.timestamp === 'number' ? ev.timestamp : this.now(),
+      });
+      return;
+    }
     if (ev.source?.type !== 'group' || ev.source.groupId !== this.cfg.groupId) {
       this.stats.otherSource++;
       return;
@@ -350,7 +396,7 @@ export class PearlSync {
     this.log.append(row);
     if (this.lineToDiscordEnabled) this.forwardToDiscord(row, m.type === 'image' ? m.id : undefined, picture);
     if (m.type === 'text' && m.text && this.lineTextHook) {
-      const reply = await this.lineTextHook({ text: m.text, speaker, messageId: m.id ?? '', at }).catch(() => null);
+      const reply = await this.lineTextHook({ text: m.text, speaker, userId, messageId: m.id ?? '', at }).catch(() => null);
       if (reply) await this.replyLine(ev.replyToken, reply);
     }
   }
@@ -522,8 +568,20 @@ export class PearlSync {
     });
 
     // 有大頭照：LINE 每則用 sender 顯示發話人的名字和大頭照，文字不再重複名字。
+    // 同一個人有 LINE 帳號（「語音設定」對照）→ 用他 LINE 的名字和大頭照；沒有 → 用 Discord 的。
     // LINE 不收這個 sender（HTTP 400）就退回原本「名字：」的寫法。
-    const sender = lineSender(msg.authorName, msg.authorAvatarUrl);
+    let senderName = msg.authorName;
+    let senderIcon = msg.authorAvatarUrl;
+    const lineId = this.lineIdForDiscord ? await this.lineIdForDiscord(msg.authorId).catch(() => null) : null;
+    if (lineId) {
+      const p = await this.profile(lineId);
+      if (p.picture) {
+        senderIcon = p.picture;
+        if (p.name) senderName = p.name;
+        this.stats.discord.lineAvatar = (this.stats.discord.lineAvatar ?? 0) + 1;
+      }
+    }
+    const sender = lineSender(senderName, senderIcon);
     const build = (withSender: boolean): unknown[] => {
       const who = withSender ? '' : `${msg.authorName}：`;
       const out: Array<Record<string, unknown>> = [];
