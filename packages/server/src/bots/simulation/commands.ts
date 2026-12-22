@@ -68,6 +68,7 @@ export type SimCommand =
    * `branches`：2-5＋湖（lakeBranches.ts）派隊連湖一行答（站長 2026-12-14「/派 abcd 成功湖z 一張湖x 兩張湖y」）：
    * `/派 2390 成功湖3 一張湖2 兩張湖5 因為…`；`why` 是湖後面的那一句。
    * `branchSlips`：連湖裡寫錯的那幾組（`湖3` 沒寫結果、`成功湖` 沒寫座位、`一張湖11`，#574）：回覆講出來，不當成為什麼。
+   * `plainWhy`：有寫錯的湖時，座位後面的整句（不是 2-5＋湖 的題目沒有湖這一步，那整句是為什麼，#585）。
    */
   | { kind: 'propose'; team: number[]; why?: string; branches?: BranchPick[]; branchSlips?: BranchSlip[]; plainWhy?: string }
   /**
@@ -165,20 +166,28 @@ export function parseBranchWord(raw: string): BranchFails | null {
 
 /**
  * 一段開頭的分支字＋座位（`成功湖3`、`一張 湖2`、`兩張湖7`；舊的 /湖 寫法 `全藍 3`、`1失敗:5`）。座位後面緊接著數字開頭的下一個分支字
- * （`成功湖31張湖2`）也可以；其他緊接著的數字不行（`成功湖12` 看不懂）。座位 0–2 後面緊接著「張／失敗」時那個數字是下一組的分支字
- * （`成功湖 1張湖2` = 成功湖沒寫座位、一張湖2，#574），不是座位。
+ * （`成功湖31張湖2`）也可以；其他緊接著的數字不行（`成功湖12` 看不懂；`成功湖13張` 的 13 不是 1家：分支字只有 0–2 開頭）。
+ * 座位 0–2 後面緊接著「張／失敗」時那個數字是下一組的分支字（`成功湖 1張湖2` = 成功湖沒寫座位、一張湖2，#574），不是座位。
+ * 「湖」和座位中間可以有冒號（`成功湖:3`）。
  */
 const BRANCH_WORD_SRC = '(成功|全成功|全藍|全蓝|藍|蓝|沒有?失敗|没有?失败|無失敗|无失败|零失敗|零失败|[0-2一二兩两]\\s*(?:張|张)\\s*(?:失敗|失败|敗|败)?|[0-2一二兩两]\\s*(?:失敗|失败|敗|败))';
 const CARD_SRC = '(?:張|张|失敗|失败|敗|败)';
 /** 座位後面接的是下一組的分支字（`1張湖2`、`1 張湖2`：後面真的接「湖」才算；`成功湖2張三可疑` 的 2 是座位）。 */
 const NEXT_WORD_SRC = '\\s*(?:(?:張|张)\\s*(?:失敗|失败|敗|败)?|(?:失敗|失败|敗|败))\\s*[：:=]?\\s*湖';
-const BRANCH_PAIR_RE = new RegExp(`^\\s*${BRANCH_WORD_SRC}\\s*[：:=]?\\s*湖?\\s*(10|[3-9]|[0-2](?!${NEXT_WORD_SRC}))\\s*[家號号]?(?![0-9](?!\\s*${CARD_SRC}))\\s*[,，、;；/]?`, 'u');
+const LAKE_SRC = '湖(?:\\s*[：:=])?';
+const pairRe = (lake: string): RegExp => new RegExp(`^\\s*${BRANCH_WORD_SRC}\\s*[：:=]?\\s*${lake}\\s*(10|[3-9]|[0-2](?!${NEXT_WORD_SRC}))\\s*[家號号]?(?![3-9]|[0-2](?!\\s*${CARD_SRC}))\\s*[,，、;；/]?`, 'u');
+const BRANCH_PAIR_RE = pairRe(`(?:${LAKE_SRC})?`);
 /** /派 連湖用的：一定要寫「湖」（`/派 2890 沒失敗 3家好` 的「沒失敗 3」是為什麼，不是湖）。 */
-const BRANCH_PAIR_LAKE_RE = new RegExp(BRANCH_PAIR_RE.source.replace('湖?', '湖'), BRANCH_PAIR_RE.flags);
+const BRANCH_PAIR_LAKE_RE = pairRe(LAKE_SRC);
+/**
+ * 寫錯的一組裡打的座位（一串數字）：最後一個數字是 0–2、後面接「張／失敗」和「湖」時，它是下一組的分支字，不算在座位裡
+ * （`湖112張湖5` = 湖11、兩張湖5，#585）。
+ */
+const SLIP_SEAT_SRC = `([0-9]+)(?![3-9]|[0-2](?!${NEXT_WORD_SRC})|(?<=[0-2])${NEXT_WORD_SRC})`;
 /** /派 連湖寫錯的一組（#574）：`湖3`（沒寫結果）。 */
-const SLIP_NO_RESULT_RE = new RegExp(`^\\s*湖\\s*([0-9]+)(?![0-9]|${NEXT_WORD_SRC})\\s*[家號号]?\\s*[,，、;；/]?`, 'u');
+const SLIP_NO_RESULT_RE = new RegExp(`^\\s*${LAKE_SRC}\\s*${SLIP_SEAT_SRC}\\s*[家號号]?\\s*[,，、;；/]?`, 'u');
 /** `成功湖`（沒寫座位）、`一張湖11`（沒有這個座位）。 */
-const SLIP_WORD_RE = new RegExp(`^\\s*${BRANCH_WORD_SRC}\\s*[：:=]?\\s*湖(?:\\s*([0-9]+)(?![0-9]|${NEXT_WORD_SRC})\\s*[家號号]?)?\\s*[,，、;；/]?`, 'u');
+const SLIP_WORD_RE = new RegExp(`^\\s*${BRANCH_WORD_SRC}\\s*[：:=]?\\s*${LAKE_SRC}(?:\\s*${SLIP_SEAT_SRC}\\s*[家號号]?)?\\s*[,，、;；/]?`, 'u');
 
 /** 開頭是寫錯的一組湖 → 哪裡錯、用掉幾個字；不是 → null。 */
 function branchSlipAt(t: string): { slip: BranchSlip; length: number } | null {
@@ -378,7 +387,8 @@ export function parseTeam(raw: string): { team: number[] } | { problem: string }
  * /派 的內容 → 派票作答（LINE 的 /派、Discord 的 /派 隊伍:）。座位後面空一格接中文（#246：/派 2890 不出失敗）→ 隊伍照座位，
  * 那句話當「為什麼」存起來（2026-11-27 出題學思考）。2-5＋湖（站長 2026-12-14）：座位後面先接湖
  * `/派 2390 成功湖3 一張湖2 兩張湖5 因為…` → `branches`，湖後面的才是為什麼。寫錯的那幾組（`湖3`、`成功湖`、`一張湖11`，#574）
- * → `branchSlips`，也不算為什麼；只有寫錯、沒有寫對的湖時，`plainWhy` 留著整句（不是 2-5＋湖 的題目，`/派 1450 湖3 說好` 是一句為什麼）。
+ * → `branchSlips`，也不算為什麼；有寫錯的湖時，`plainWhy` 留著整句（不是 2-5＋湖 的題目，`/派 1450 湖3 說好`、
+ * `/派 1450 湖3 兩張湖5 說好` 都是一句為什麼，#585）。
  */
 export function parseProposeArgs(rest: string): Extract<SimCommand, { kind: 'propose' }> | Extract<SimCommand, { kind: 'usage' }> {
   const t = (rest ?? '').normalize('NFKC');
@@ -389,7 +399,7 @@ export function parseProposeArgs(rest: string): Extract<SimCommand, { kind: 'pro
   if (split) {
     const { picks, slips, tail } = split.picked;
     const why = clipWhy(tail);
-    const plainWhy = picks.length === 0 ? clipWhy(note ?? t.slice(split.seats.length)) : undefined;
+    const plainWhy = slips.length ? clipWhy(note ?? t.slice(split.seats.length)) : undefined;
     return {
       kind: 'propose',
       team: r.team,

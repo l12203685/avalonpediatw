@@ -1603,10 +1603,10 @@ export class SimEngine {
     branches?: readonly BranchPick[],
   ): SimReply {
     const { session } = t;
-    // 連湖寫錯的那幾組（#574）：2-5＋湖 的題目講出來；其他題目沒有湖這一步，只寫錯湖、沒寫對的湖時那整句是為什麼（照舊）。
+    // 連湖寫錯的那幾組（#574）：2-5＋湖 的題目講出來；其他題目沒有湖這一步，有寫錯的湖時那整句是為什麼（#585：同一行有寫對的湖也一樣）。
     const branchQuiz = lakeBranchApplies(game, session);
     const slips = branchQuiz ? said.branchSlips ?? [] : [];
-    const why = !branchQuiz && !branches?.length && said.plainWhy ? said.plainWhy : said.why;
+    const why = !branchQuiz && said.plainWhy ? said.plainWhy : said.why;
     if (session.phase === 'no-more-decisions') {
       return this.reply(noMoreDecisionsText(session.exerciseId), 'no-more', t, now, NOOP);
     }
@@ -1894,7 +1894,7 @@ export class SimEngine {
       ...(everyone.length > 0 ? { everyone } : {}),
       ...(ai ? { aiPicks: ai } : {}),
       ...(more.length ? { moreAiPicks: more } : {}),
-      ...(session.lake !== undefined ? { lake: lakeRevealOf(game, session, t.coAnswer) } : {}),
+      ...(session.lake !== undefined ? { lake: lakeRevealOf(game, session) } : {}),
       ...(branches ? { branches } : {}),
       ...(session.player && !session.assassin && session.lake === undefined ? { playerSpot: playerSpotOf(game, session, events, seatNames) } : {}),
       platform: req.platform,
@@ -2141,7 +2141,7 @@ export function whyRowsOf(game: SimGame, session: SimSession, now: number): SimW
 }
 
 /** 湖中題公布的那幾行要的資料：真人湖誰、宣告、真相；1 對 1 時「你湖誰」。 */
-function lakeRevealOf(game: SimGame, session: SimSession, coAnswer: boolean): NonNullable<Parameters<typeof formatReveal>[0]['lake']> {
+function lakeRevealOf(game: SimGame, session: SimSession): NonNullable<Parameters<typeof formatReveal>[0]['lake']> {
   const real = game.lakes[session.lake as number];
   const last = (session.kills ?? []).at(-1);
   return {
@@ -2149,7 +2149,7 @@ function lakeRevealOf(game: SimGame, session: SimSession, coAnswer: boolean): No
     realTarget: real.targetSeat,
     realRed: lakeTargetIsRed(game, real.targetSeat),
     claim: real.claim,
-    mine: last ? { target: last.target, red: lakeTargetIsRed(game, last.target), coAnswer: coAnswer || last.coAnswer } : null,
+    mine: last ? { target: last.target, red: lakeTargetIsRed(game, last.target), coAnswer: last.coAnswer } : null,
   };
 }
 
