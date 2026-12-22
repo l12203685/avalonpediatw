@@ -1913,7 +1913,7 @@ export function bayesOptionsOf(t0: Readonly<Partial<AgentTuning>>): BayesOptions
     // 2026-12-10 `flowRead1210`（位元 = 資訊流各項的階段：1 挑隊、2 投票）／`percivalMerlinInfo`（自己的階段：挑隊；2026-12-11 審查 #1 拆開）。
     ...((t.flowRead1210 ?? 0) > 0 || (t.percivalMerlinInfo ?? 0) > 0
       ? { flowRead: { termPhases: Math.max(0, Math.round(t.flowRead1210 ?? 0)), merlinPhases: (t.percivalMerlinInfo ?? 0) > 0 ? 1 : 0 } } : {}),
-    // 2026-12-11 `loyalFlowView`（位元：1 挑隊、2 投票、4 派西也讀；8 = ownView 照舊每局都讀；16 = 2026-12-15 Edward Spot 3 的讀法；32 = 同一個動作只算最強的讀法（2026-12-16）；讀第 1–2 局）。
+    // 2026-12-11 `loyalFlowView`（位元：1 挑隊、2 投票、4 派西也讀；8 = ownView 照舊每局都讀；16 = 2026-12-15 Edward Spot 3 的讀法；32 = 同一個動作只算最強的讀法（2026-12-16）；讀第 1–2 局，忠臣的第 3–5 局看 `loyalFlowLate`）。
     // 派西的區間判斷法（`percivalFlowLead` 位元 32）開著時加階段位元 64（`LOYAL_FLOW_RED_OPPOSE`：多讀 redOppose）。
     ...(Math.round(t.loyalFlowView ?? 0) & 3 ? { loyalFlow: { phases: (Math.round(t.loyalFlowView ?? 0) & 55) | ((Math.round(t.percivalFlowLead ?? 0) & 32) !== 0 ? LOYAL_FLOW_RED_OPPOSE : 0), maxRound: 2, ...(Math.round(t.loyalFlowLate ?? 0) & 7 ? { late: Math.round(t.loyalFlowLate ?? 0) & 7 } : {}) } } : {}),
   }, t.viewpoint53 ?? 0, t.viewpointPow53 ?? 0, t.merlinLoyalStyle === true ? merlinCoverMix77(t) : null);
