@@ -14,6 +14,9 @@ import { HeuristicAgent } from './HeuristicAgent';
 import { replayRule } from './explain';
 import { answerScenario, buildScenario, observationOf } from './scenarios/scenarioSuite';
 import { merlinSeatLoyalObs } from './MerlinLoyalBase';
+import { withSeededRandom } from './benchmark/agreement';
+import { ironGateStats } from './IronGate';
+import { loyalIntervalApplies, loyalIntervalStats, loyalIntervalTeam } from './LoyalInterval';
 
 const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
 // Round 56b: the acceptance cases compare against the reading before V3P became the default (2026-11-20); `T()` is that reading
@@ -50,6 +53,31 @@ const D = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_
 const seats = (ids: readonly string[]): string => ids.map((id) => (id === 'P10' ? '0' : id.slice(1))).sort().join('');
 /** 12/09 回報的遊戲 A（`ReportedGames1209.test.ts` 同一份）：第 1 局 568 成功、第 2 局 5680 一張失敗，第 3 局第 3 次提議前（3 家忠臣派）。 */
 const PRE_A = ['178', '269', '367', '468', '568', 'ooo', '4568', '5678', '4568', '5689', '5680', 'ooox', '0>5 o', '1458', '2569'];
+/** P10 當隊長；之前每一局第 1 次提議就通過（隊長、隊、贊成的人、幾張失敗）。 */
+type Past = { leader: string; team: string[]; yes: string[]; fails: number };
+function fx(q: ('success' | 'fail')[], past: Past[]): PlayerObservation {
+  return r3({
+    currentRound: q.length + 1, questResults: q,
+    questHistory: past.map((p, i) => ({ round: i + 1, team: p.team, result: q[i], failCount: p.fails })),
+    voteHistory: past.map((p, i) => vote(i + 1, 1, p.leader, p.team, p.yes, true)),
+  } as Partial<PlayerObservation>);
+}
+/** 第 4 局 2:1（好人兩勝：區間判斷法不走）：第 1 局 2、7、9 一張失敗；第 2 局 5、6、8、9 成功；第 3 局 3、4、7、8 成功。 */
+const R4_21 = (): PlayerObservation => fx(['fail', 'success', 'success'], [
+  { leader: 'P2', team: ['P2', 'P7', 'P9'], yes: ['P1', 'P2', 'P7', 'P8', 'P9', 'P10'], fails: 1 },
+  { leader: 'P8', team: ['P8', 'P9', 'P5', 'P6'], yes: ['P1', 'P4', 'P5', 'P6', 'P8', 'P9'], fails: 0 },
+  { leader: 'P3', team: ['P3', 'P4', 'P7', 'P8'], yes: ['P1', 'P3', 'P4', 'P7', 'P8', 'P9'], fails: 0 },
+]);
+/** 第 3 局 1:1（區間判斷法走）：第 1 局 3、7、8 一張失敗；第 2 局 1、3、4、8 成功。 */
+const R3_KEPT = (): PlayerObservation => fx(['fail', 'success'], [
+  { leader: 'P3', team: ['P3', 'P7', 'P8'], yes: ['P1', 'P3', 'P6', 'P7', 'P8', 'P9'], fails: 1 },
+  { leader: 'P8', team: ['P8', 'P1', 'P4', 'P3'], yes: ['P1', 'P3', 'P4', 'P5', 'P8', 'P9'], fails: 0 },
+]);
+/** 第 3 局 1:1：第 1 局 6、7、8 一張失敗；第 2 局 1、3、7、8 成功。 */
+const R3_REPLACED = (): PlayerObservation => fx(['fail', 'success'], [
+  { leader: 'P8', team: ['P8', 'P6', 'P7'], yes: ['P1', 'P3', 'P5', 'P6', 'P7', 'P8'], fails: 1 },
+  { leader: 'P1', team: ['P1', 'P8', 'P3', 'P7'], yes: ['P1', 'P3', 'P5', 'P6', 'P7', 'P8'], fails: 0 },
+]);
 
 describe('exactPick53 flag', () => {
   it('exists, 3 by default (loyal only), parses 0–3', () => {
@@ -144,20 +172,23 @@ describe('exactPick53 3（只給忠臣，2026-12-19）', () => {
     expect(away.type === 'team_select' && away.teamIds.includes('P10')).toBe(true);
     expect(teamClean53(r3(), away.type === 'team_select' ? away.teamIds : [], 'posterior', t3)!).toBeGreaterThanOrEqual(best - 1e-9);
   });
-  it('同分（8、9 家的紀錄一模一樣）照局面挑，不用亂數：Math.random 怎麼抽都是同一隊', () => {
-    const pick = (): string => { const b = exactPick53Team(t3, r3(), a); return b.type === 'team_select' ? [...b.teamIds].sort().join() : ''; };
-    const p8 = teamClean53(r3(), ['P10', 'P8', 'P4', 'P5'], 'posterior', t3)!;
-    expect(teamClean53(r3(), ['P10', 'P9', 'P4', 'P5'], 'posterior', t3)!).toBeCloseTo(p8, 12);
-    vi.spyOn(Math, 'random').mockReturnValue(0);
-    const lo = pick();
-    vi.spyOn(Math, 'random').mockReturnValue(0.999999);
-    expect(pick()).toBe(lo);
+  it('不用亂數（同分照局面雜湊挑）：Math.random 怎麼抽都是同一隊', () => {
+    for (const o of [r3(), R4_21(), R3_KEPT()]) {
+      const pick = (): string => { const b = exactPick53Team(t3, o, a); return b.type === 'team_select' ? [...b.teamIds].sort().join() : ''; };
+      vi.spyOn(Math, 'random').mockReturnValue(0);
+      const lo = pick();
+      vi.spyOn(Math, 'random').mockReturnValue(0.999999);
+      expect(pick()).toBe(lo);
+      vi.restoreAllMocks();
+    }
   });
   it('紅方兩勝的第 4 局（「最多一個不確定的人」`r4MatchPoint`、紅藍紅 `wcRbrR4WC`）：這一步不換；兩條都關才換', () => {
     const b = { type: 'team_select' as const, teamIds: ['P10', 'P2', 'P4', 'P5', 'P7'] };
     expect(exactPick53Team(D({ exactPick53: 3 }), r4(), b)).toBe(b);
     expect(exactPick53Team(D({ exactPick53: 3, r4MatchPoint: 0 }), r4(), b)).toBe(b);
-    expect(exactPick53Team(D({ exactPick53: 3, r4MatchPoint: 0, wcRbrR4WC: 0 }), r4(), b)).not.toBe(b);
+    // 對照：兩條都關、自己的票的關鍵局門檻也關（這一格最乾淨的隊 P(沒有紅) 不到 .3，`goodKeyVote` 會反對），就照後驗換成 4567 加自己。
+    const off = exactPick53Team(D({ exactPick53: 3, r4MatchPoint: 0, wcRbrR4WC: 0, goodKeyVote: 0, goodCleanVote: 0 }), r4(), b);
+    expect(off.type === 'team_select' ? seats(off.teamIds) : '').toBe('04567');
   });
   it('練習房的拆車（`r1Split85`）：前面的流程已經把第 1 局的隊（5、6、8）拆開時，不把它整隊找回來；拆車關著時最乾淨的就是 3568', () => {
     const P = { ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman', { practice: true }) } as AgentTuning;
@@ -174,24 +205,49 @@ describe('exactPick53 3（只給忠臣，2026-12-19）', () => {
 });
 
 describe('exactPick53 3：實際路徑與網站的「為什麼」', () => {
-  it('派的隊是後驗最高的隊；replayRule 沒有對不上', () => {
-    const t = D({ exactPick53: 3 });
+  const run = (o: PlayerObservation, t: AgentTuning, seed: string): { real: ReturnType<HeuristicAgent['act']>; agent: HeuristicAgent } => withSeededRandom(seed, () => {
     const agent = new HeuristicAgent('P10', undefined, undefined, t);
-    agent.onGameStart(r4());
-    const real = agent.act(r4());
-    expect(real.type).toBe('team_select');
+    agent.onGameStart(o);
+    return { real: agent.act(o), agent };
+  });
+  it('第 4 局 2:1：前向推理派 0、4、5、7、8，換成後驗最可能全好的 0、3、4、7、8（第 3 局成功的隊加自己）；「為什麼」說是這一步、對得上', () => {
+    const t = D();
+    const { real, agent } = run(R4_21(), t, 'r53-r4');
     const team = real.type === 'team_select' ? real.teamIds : [];
-    const best = Math.max(...cleanScores53(r4(), team.length, 'posterior', t)!.map((x) => x.p));
-    expect(teamClean53(r4(), team, 'posterior', t)!).toBeGreaterThanOrEqual(best - 1e-9);
-    const off = new HeuristicAgent('P10', undefined, undefined, D({ exactPick53: 0 }));
-    off.onGameStart(r4());
-    const offTeam = off.act(r4());
-    const why = replayRule(r4(), agent, real, { forwardActive: true });
+    const best = Math.max(...cleanScores53(R4_21(), team.length, 'posterior', t)!.map((x) => x.p));
+    expect(teamClean53(R4_21(), team, 'posterior', t)!).toBeGreaterThanOrEqual(best - 1e-9);
+    expect(seats(team)).toBe('03478');
+    expect(seats((run(R4_21(), D({ exactPick53: 0 }), 'r53-r4').real as { teamIds: string[] }).teamIds)).toBe('04578');
+    const why = replayRule(R4_21(), agent, real, { forwardActive: true });
     expect(why?.mismatch).toBe(false);
-    expect(offTeam.type === 'team_select' ? [...offTeam.teamIds].sort() : []).toEqual(['P10', 'P2', 'P4', 'P5', 'P7']);
-    expect([...team].sort()).toEqual(['P10', 'P4', 'P5', 'P6', 'P7']);
     expect(why?.rule).toContain('exactPick53');
     expect(why?.plain).toContain('最可能全好');
+    expect(why?.plain).not.toMatch(/%|機率/);
+  });
+  it('第 3 局 1:1、區間判斷法留著精確挑隊的隊（1、3、4、8 → 0、1、4、8）：「為什麼」說是精確挑隊；重播不動診斷計數', () => {
+    const o = R3_KEPT();
+    expect(loyalIntervalApplies(D(), o)).toBe(true);
+    const { real, agent } = run(o, D(), 'r53-kept');
+    expect(seats((real as { teamIds: string[] }).teamIds)).toBe('0148');
+    expect(seats((run(o, D({ exactPick53: 0 }), 'r53-kept').real as { teamIds: string[] }).teamIds)).toBe('1348');
+    const iron = { ...ironGateStats };
+    const iv = { ...loyalIntervalStats };
+    const why = replayRule(o, agent, real, { forwardActive: true });
+    expect(why?.mismatch).toBe(false);
+    expect(why?.rule).toContain('exactPick53');
+    expect(ironGateStats).toEqual(iron);
+    expect(loyalIntervalStats).toEqual(iv);
+  });
+  it('第 3 局 1:1、區間判斷法再換（精確挑隊 0、1、3、7 → 區間判斷法 0、3、7、8）：「為什麼」說是區間判斷法', () => {
+    const o = R3_REPLACED();
+    const exact = exactPick53Team(D(), o, { type: 'team_select', teamIds: ['P1', 'P3', 'P7', 'P8'] });
+    expect(seats((exact as { teamIds: string[] }).teamIds)).toBe('0137');
+    expect(seats((loyalIntervalTeam(D(), o, exact, { record: false }) as { teamIds: string[] }).teamIds)).toBe('0378');
+    const { real, agent } = run(o, D(), 'r53-repl');
+    expect(seats((real as { teamIds: string[] }).teamIds)).toBe('0378');
+    const why = replayRule(o, agent, real, { forwardActive: true });
+    expect(why?.mismatch).toBe(false);
+    expect(why?.rule).toContain('loyalInterval');
   });
 });
 
