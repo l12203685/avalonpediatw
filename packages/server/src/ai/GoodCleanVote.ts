@@ -14,6 +14,7 @@ import { goodVoteAltKeeps } from './GoodVoteAlt';
 import { onTeamSuspectKeeps } from './BlueRound32';
 import { matchPointSafe, r4MatchPointNow } from './R4MatchPoint';
 import { LOYAL_FLOW_ACT_DEDUPE, loyalFlowViewApplies } from './belief/loyalFlowView';
+import { r1SplitBar85 } from './Round85';
 
 /** R4 at 7+ players: a mission needs two fail cards (round 24 `goodR4TwoFail`). */
 function twoFailRound(obs: PlayerObservation): boolean {
@@ -62,12 +63,9 @@ export function goodCleanVoteTau(tuning: Readonly<AgentTuning>, obs: PlayerObser
   return cfg && (cfg.phases & LOYAL_FLOW_ACT_DEDUPE) !== 0 && loyalFlowViewApplies(cfg, obs) ? once : tau;
 }
 
-/**
- * true = 這一票改投黑。`bar`（隊長挑隊時問「自己會不會投這一隊」用，`ownVoteRejects`）：門檻取校準過的門檻和 `bar` 比較低的那一個——
- * 拿來換另一隊的隊，拿那一隊當尺（`Round85.ts` `r1Split85Scope` 位元 8）。實際投票不給 `bar`。
- */
-export function goodCleanVoteReject(tuning: Readonly<AgentTuning>, obs: PlayerObservation, bar = Infinity): boolean {
-  const tau = Math.min(goodCleanVoteTau(tuning, obs), bar);
+/** true = 這一票改投黑。 */
+export function goodCleanVoteReject(tuning: Readonly<AgentTuning>, obs: PlayerObservation): boolean {
+  const tau = goodCleanVoteTau(tuning, obs);
   if (tau <= 0 || obs.gamePhase !== 'team_vote' || obs.myTeam !== 'good') return false;
   const loyal = obs.myRole === 'loyal' && !tuning.goodCleanVotePercivalOnly;
   const percival = obs.myRole === 'percival' && !tuning.goodCleanVoteLoyalOnly;
@@ -79,7 +77,8 @@ export function goodCleanVoteReject(tuning: Readonly<AgentTuning>, obs: PlayerOb
   const p = teamSafe(tuning, obs, team, 2);
   // 第 26 回合 `goodVoteAlt`：否決換來的隊（下一任隊長派的）不比這隊乾淨 → 不投黑。
   // 第 32 回合 `goodOnTeamSuspect`：在隊上的內黑要指得出是誰。
-  return p !== null && p < tau && !goodVoteAltKeeps(tuning, obs, p) && !onTeamSuspectKeeps(tuning, obs);
+  // `r1Split85Scope` 位元 8：隊長拆開第 1 局的隊時，拿原本那一隊當尺（不在範圍內是 Infinity，照絕對門檻）。
+  return p !== null && p < tau && p < r1SplitBar85(tuning, obs, team, tau) && !goodVoteAltKeeps(tuning, obs, p) && !onTeamSuspectKeeps(tuning, obs);
 }
 
 /**

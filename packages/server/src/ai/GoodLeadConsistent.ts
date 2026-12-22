@@ -38,13 +38,10 @@ export function leadConsistentSkip(tuning: Readonly<AgentTuning>, obs: PlayerObs
   return (tuning.goodLeadConsistent ?? 0) >= 1 && obs.myTeam === 'good';
 }
 
-/**
- * Would this seat's own vote rules reject `team` (as a non-forced proposal of this round)? `cleanBar`: the clean-vote cutoff is
- * capped at this value (`goodCleanVoteReject`); the key-round cutoff is not.
- */
-export function ownVoteRejects(tuning: Readonly<AgentTuning>, obs: PlayerObservation, team: readonly string[], cleanBar?: number): boolean {
+/** Would this seat's own vote rules reject `team` (as a non-forced proposal of this round)? */
+export function ownVoteRejects(tuning: Readonly<AgentTuning>, obs: PlayerObservation, team: readonly string[]): boolean {
   const asVote = { ...obs, gamePhase: 'team_vote', proposedTeam: [...team] } as PlayerObservation;
-  return goodKeyVoteReject(tuning, asVote) || goodCleanVoteReject(tuning, asVote, cleanBar);
+  return goodKeyVoteReject(tuning, asVote) || goodCleanVoteReject(tuning, asVote);
 }
 
 function combinations<T>(items: readonly T[], k: number): T[][] {

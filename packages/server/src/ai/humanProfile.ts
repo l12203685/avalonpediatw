@@ -222,7 +222,7 @@ export const HUMAN_TABLE_READING: Readonly<Partial<AgentTuning>> = HUMAN_READING
  * 數字與其他選項：`docs/ai/optimization_loop.md` 第 98 回合（`loneRedR1Card99` 在第 98 回合之後那一節）。
  */
 export const PRACTICE_ROOM_KEYS: readonly AgentTuningKey[] = ['engineCopyGuard98', 'neiHeiRepeat98', 'loneRedR1Card99', 'r1Split85', 'r1Split85Scope', 'goodCleanVoteOnce'];
-export const PRACTICE_ROOM_READING: Readonly<Partial<AgentTuning>> = { engineCopyGuard98: 0.9, neiHeiRepeat98: 1, loneRedR1Card99: 1, r1Split85: 0.5, r1Split85Scope: 2, goodCleanVoteOnce: 0.29 };
+export const PRACTICE_ROOM_READING: Readonly<Partial<AgentTuning>> = { engineCopyGuard98: 0.9, neiHeiRepeat98: 1, loneRedR1Card99: 1, r1Split85: 0.5, r1Split85Scope: 10, goodCleanVoteOnce: 0.29 };
 
 /**
  * 這一桌機器人的策略層：對手類型的讀法（`PROFILE_OVERRIDES`），練習房再加 `PRACTICE_ROOM_READING`。

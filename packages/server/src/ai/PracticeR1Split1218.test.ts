@@ -1,7 +1,7 @@
 /**
  * 百科回報 #RNJ9B5DRC（2026-12-18，練習局）：「第一車藍車，所有AI依然不會根據場上狀況選擇合理拆車，導致第一車壞人只要選擇藏就能永生，
  * 0家即使為好人也會繼續被鐵咬，以及可以直接推測拆車者必為能力者」——11/26 同一則回報（第 85 回合，#209）的 `r1Split85` 只做了開關、沒進練習房。
- * 2026-12-18 起練習房開 `r1Split85=0.5`、`r1Split85Scope=2`（`humanProfile.ts` `PRACTICE_ROOM_READING`）：第 1 局的隊只要在之後任何一局整隊出任務又開紅，
+ * 2026-12-18 起練習房開 `r1Split85=0.5`、`r1Split85Scope=2`（12-23 起 10；`humanProfile.ts` `PRACTICE_ROOM_READING`）：第 1 局的隊只要在之後任何一局整隊出任務又開紅，
  * 忠臣／派西當隊長就不再整隊照派，除非數學說它還是乾淨很多。梅林不在範圍內（位元 1 關）：梅林本來就會拆，開了反而讓「會拆的」和「不拆的」差更大。
  * 局面用情境題庫的寫法（`scenarioSuite.ts`）。
  */
@@ -11,6 +11,7 @@ import { overridesForTable, PROFILE_OVERRIDES } from './humanProfile';
 import { answerScenario, buildScenario, observationOf, type ScenarioFixture } from './scenarios/scenarioSuite';
 import { HeuristicAgent } from './HeuristicAgent';
 import { ForwardAgent } from './forward/ForwardAgent';
+import { ownVoteRejects } from './GoodLeadConsistent';
 import { buildReplayObservation } from './benchmark/replayObservation';
 
 // 紅：5 刺客、7 莫甘娜、8 莫德雷德、0 奧伯倫；9 派西、6 梅林；1–4 忠臣。
@@ -21,11 +22,11 @@ const hasAll = (team: readonly number[] | undefined, core: readonly number[]): b
 const SEEDS = ['', 'a', 'b', 'c', 'd'];
 
 describe('practice room: R1 team that rode along on a failed mission gets split (#RNJ9B5DRC)', () => {
-  it('practice rooms carry r1Split85=0.5 with scope 2 (any earlier failed mission, Merlin left out); plain human tables and the baseline stay 0', () => {
+  it('practice rooms carry r1Split85=0.5 with scope 10 (any earlier failed mission; no split passes the cutoff → measured against the whole R1 team; Merlin left out); plain human tables and the baseline stay 0', () => {
     for (const type of ['weakHuman', 'avgHuman', 'strongHuman'] as const) {
       const p = overridesForTable(type, { practice: true });
       expect(p.r1Split85).toBe(0.5);
-      expect(p.r1Split85Scope).toBe(2);
+      expect(p.r1Split85Scope).toBe(10);
       expect(overridesForTable(type).r1Split85 ?? 0).toBe(0);
     }
     expect(DEFAULT_AGENT_TUNING.r1Split85).toBe(0);
@@ -66,8 +67,9 @@ describe('practice room: R1 team that rode along on a failed mission gets split 
     ['245', '6', '1345'], ['245', '7', '1345'], ['245', '8', '1345'], ['245', '9', '1345'],
     ['345', '7', '1456'], ['345', '8', '1456'], ['345', '9', '1456'],
   ];
-  // 還沒拆開的三種（main 會拆）：只算一次之下，每一個拆開的隊都在 0.29 下面（隊長自己會投反對），照派最乾淨的隊。
-  const KEPT: readonly [string, string][] = [['234', '7'], ['234', '8'], ['345', '6']];
+  // #623：只算一次之下，每一個拆開的隊都在 0.29 下面一點點（0.282–0.289），照絕對門檻會整隊照派；拿原本那一隊當尺（`r1Split85Scope` 位元 8）就拆開，
+  // 派的隊和 #621 之前一樣。
+  const RELATIVE: readonly [string, string, string][] = [['234', '7', '1345'], ['234', '8', '1345'], ['345', '6', '1234']];
   const R2x = (t: string, x: string): string[] => [...['6', '7', '8', '9', '0'].filter((y) => y !== x).map((y) => `${t}${y}`), `${t}${x}`, 'ooox'];
   const teamText = (team: readonly number[] | undefined): string => (team ?? []).map((n) => String(n % 10)).join('');
   /** 隊長（1 家）對自己派的隊投的票（同一個代理人、同一份局面，只換成投票階段）。 */
@@ -79,15 +81,18 @@ describe('practice room: R1 team that rode along on a failed mission gets split 
     return a.type === 'team_vote' ? a.vote : undefined;
   };
   it('the split holds at the practice-room defaults (read once) across first-round teams and failed second-round teams; the leader votes for the team it sends; r1Split85 off keeps the whole R1 team', () => {
-    for (const [t, x, want] of SPLITS) {
+    for (const [t, x, want] of [...SPLITS, ...RELATIVE]) {
       const built = buildScenario(fx('578096', [...R1(t), ...R2x(t, x)]));
       expect({ t, x, team: teamText(answerScenario(built, practice(), '').team) }).toEqual({ t, x, team: want });
-      expect({ t, x, vote: ownVote(built, practice(), want) }).toEqual({ t, x, vote: true });
+      // 隊長一定投自己派的隊：實際的票贊成，自己的投票規則也過（不是只靠「隊長照樣贊成」那條）
+      const obs = observationOf(built);
+      const rejects = ownVoteRejects(practice(), obs, [...want].map((c) => obs.allPlayerIds[(Number(c) || 10) - 1]));
+      expect({ t, x, vote: ownVote(built, practice(), want), rejects }).toEqual({ t, x, vote: true, rejects: false });
       expect({ t, x, keeps: hasAll(answerScenario(built, { ...practice(), r1Split85: 0 }, '').team, core(t)) }).toEqual({ t, x, keeps: true });
     }
-    for (const [t, x] of KEPT) {
+    for (const [t, x] of RELATIVE) {
       const built = buildScenario(fx('578096', [...R1(t), ...R2x(t, x)]));
-      expect({ t, x, keeps: hasAll(answerScenario(built, practice(), '').team, core(t)) }).toEqual({ t, x, keeps: true });
+      expect({ t, x, keeps: hasAll(answerScenario(built, { ...practice(), r1Split85Scope: 2 }, '').team, core(t)) }).toEqual({ t, x, keeps: true });
     }
-  }, 120_000);
+  }, 180_000);
 });

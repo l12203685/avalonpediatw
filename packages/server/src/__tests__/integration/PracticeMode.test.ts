@@ -127,8 +127,7 @@ function emitAck<T>(socket: ClientSocket, event: string, ...args: unknown[]): Pr
 
 /**
  * Scripted human: re-evaluates the latest state every 25 ms and acts when it
- * is their turn (a vote is sent once per proposal; the other actions are
- * re-sent at most every 1.5–3 s).
+ * is their turn (each action is sent once).
  */
 function makeHuman(socket: ClientSocket, uid: string, evilCard: 'success' | 'fail'): Human {
   const h: Human = {
@@ -144,16 +143,13 @@ function makeHuman(socket: ClientSocket, uid: string, evilCard: 'success' | 'fai
   socket.on('practice:trace', (payload: PracticeTracePayload) => { h.trace = payload; });
   socket.on('error', (msg: string) => { h.errors.push(msg); });
 
-  const lastSent: Record<string, number> = {};
-  const once = (key: string, gapMs: number, fn: () => void): void => {
-    const now = Date.now();
-    if (lastSent[key] !== undefined && now - lastSent[key] < gapMs) return;
-    lastSent[key] = now;
+  // 每個動作只送一次、記得自己送過，不等狀態回音再補送：慢的機器上回音晚到，補送的那一次到伺服器時階段已經換了，會回「Not in voting phase」。
+  const sent = new Set<string>();
+  const once = (key: string, fn: () => void): void => {
+    if (sent.has(key)) return;
+    sent.add(key);
     fn();
   };
-  // 已經投過票的提議（局-第幾次）：票只送一次，不等狀態回音。慢的機器上回音可能晚於 400 ms，
-  // 那時重送，伺服器已經收完票換階段，會回「Not in voting phase」。
-  const voted = new Set<string>();
 
   const tick = (): void => {
     const room = h.latest;
@@ -165,11 +161,10 @@ function makeHuman(socket: ClientSocket, uid: string, evilCard: 'success' | 'fai
     if (room.state === 'voting' && room.questTeam.length === 0 && leaderId === uid) {
       const size = AVALON_CONFIG[ids.length].questTeams[round - 1];
       const team = [uid, ...ids.filter((id) => id !== uid)].slice(0, size);
-      once(`team-${round}-${room.failCount}`, 1500, () => socket.emit('game:select-quest-team', room.id, team));
-    } else if (room.state === 'voting' && room.questTeam.length > 0 && !(uid in room.votes) && !voted.has(`${round}-${room.failCount}`)) {
+      once(`team-${round}-${room.failCount}`, () => socket.emit('game:select-quest-team', room.id, team));
+    } else if (room.state === 'voting' && room.questTeam.length > 0 && !(uid in room.votes)) {
       // Approve when on the team, otherwise reject — the "normal" vote.
-      voted.add(`${round}-${room.failCount}`);
-      socket.emit('game:vote', room.id, uid, room.questTeam.includes(uid));
+      once(`vote-${round}-${room.failCount}`, () => socket.emit('game:vote', room.id, uid, room.questTeam.includes(uid)));
     } else if (room.state === 'quest' && room.questTeam.includes(uid) && h.myCards[round] === undefined) {
       const card = me?.team === 'evil' ? evilCard : 'success';
       h.myCards[round] = card;
@@ -182,13 +177,13 @@ function makeHuman(socket: ClientSocket, uid: string, evilCard: 'success' | 'fai
       if (room.ladyOfTheLakeHolder === uid && !room.ladyOfTheLakeTarget) {
         const used = room.ladyOfTheLakeUsed ?? [];
         const target = ids.find((id) => id !== uid && !used.includes(id));
-        if (target) once(`lake-${round}`, 2000, () => socket.emit('game:lady-of-the-lake', room.id, uid, target));
+        if (target) once(`lake-${round}`, () => socket.emit('game:lady-of-the-lake', room.id, uid, target));
       } else if (last && last.holderId === uid && last.round === round && !last.declared && room.ladyOfTheLakeResult) {
-        once(`declare-${round}`, 2000, () => socket.emit('game:declare-lake-result', room.id, room.ladyOfTheLakeResult));
+        once(`declare-${round}`, () => socket.emit('game:declare-lake-result', room.id, room.ladyOfTheLakeResult));
       }
     } else if (room.state === 'discussion' && me?.role === 'assassin') {
       const target = ids.find((id) => id !== uid && room.players[id].team !== 'evil');
-      if (target) once('assassinate', 3000, () => socket.emit('game:assassinate', room.id, uid, target));
+      if (target) once('assassinate', () => socket.emit('game:assassinate', room.id, uid, target));
     }
   };
   const timer = setInterval(tick, 25);

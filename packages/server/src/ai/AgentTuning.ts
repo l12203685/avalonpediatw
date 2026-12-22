@@ -1897,7 +1897,7 @@ export interface AgentTuning extends ConsensusTuningRB {
   r1Split85: number;
   /**
    * 第 85 回合：`r1Split85` 的範圍（位元）：1 = 梅林也做；2 = 不只前一局——之前任何一局出了失敗牌、包含整個第 1 局的隊都算；4 = 強制局也做；
-   * 8 = 隊長自己的乾淨票對拆開的隊用相對的尺：門檻不高過原本那一隊的 λ 倍（兩邊都還沒兩勝時；`Round85.ts` `r1SplitRelative85`）。
+   * 8 = 第 3 局沒有一個拆開的隊過得了隊長自己的乾淨票門檻時，改拿原本那一隊當尺：有它的 λ 倍乾淨就過（`Round85.ts` `r1SplitBar85`）。
    */
   r1Split85Scope: number;
   /**

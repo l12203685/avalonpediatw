@@ -1088,7 +1088,7 @@ export class ForwardAgent implements AvalonAgent {
       // the whole successful R1 team, a loyal / Percival leader passes the R1 team + 1 over for the cleanest team without the whole R1 team when that
       // one is within λ of it (off: the pipeline's team).
       if (r1Split85Applies(this.baseline.tuning, obs)) {
-        const split = r1Split85Team(this.baseline.tuning, obs, d.action.teamIds, (team, cleanBar) => this.repairGateOk39(obs, team, cleanBar));
+        const split = r1Split85Team(this.baseline.tuning, obs, d.action.teamIds, (team) => this.repairGateOk39(obs, team));
         if (split) return { ...d, action: { type: 'team_select', teamIds: split }, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → not the R1 team + 1 again after it failed (round 85)` } };
       }
       // Round 91 `lookahead91` (Round91.ts; roadmap Phase D, Issue #215): 1–2 ply depth-limited lookahead on n-5/n-4 & match-point team selection.
@@ -1223,12 +1223,11 @@ export class ForwardAgent implements AvalonAgent {
   /**
    * Round 39 repair steps (`loyalLakePair`, `percivalCarry39` 1/2): the leader's gates on a repaired team — must-fail / dominated
    * (`LogicGates.ts`), the leader's own vote rules, and the plan / bar itself. A repair that fails them is not sent.
-   * `cleanBar`: cap on the clean-vote cutoff (`r1Split85Scope` bit 8 only: the split is measured against the team it replaces).
    */
-  private repairGateOk39(obs: PlayerObservation, team: readonly string[], cleanBar?: number): boolean {
+  private repairGateOk39(obs: PlayerObservation, team: readonly string[]): boolean {
     if (!this.thumbOk39(obs, team)) return false;
     if (anyGate(this.gates) && teamGateBreach(obs, certaintyFor(obs), team, obs.currentRound ?? 1, this.gates) !== null) return false;
-    return !ownVoteRejects(this.baseline.tuning, obs, team, cleanBar);
+    return !ownVoteRejects(this.baseline.tuning, obs, team);
   }
 
   /** Seats from the cleanest of the leader's own posterior; equal shares in a random order (never seat order: 11/10 ruling). */
