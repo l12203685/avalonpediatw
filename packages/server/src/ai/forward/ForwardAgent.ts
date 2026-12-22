@@ -116,7 +116,7 @@ import { merlinKeyApprove41Now } from '../BlueRound41';
 import { merlinKnownReds, merlinLoyalStyleTeam, merlinPublicPipelineOn, merlinNormalVoteNow, merlinVoteCoverApprove, merlinVoteFatal, percivalLoyalStyleTeam } from '../MerlinLoyalStyle';
 import { merlinCover77Now, merlinCover77TeamOk, round77Stats } from '../Round77';
 import { loyalFree80Applies, loyalFree80Team } from '../Round80';
-import { MERLIN_LV_TRACE, merlinLoyalViewApplies, merlinLoyalViewPick, type MerlinLoyalViewPick } from '../MerlinLoyalView';
+import { MERLIN_LV_TRACE, merlinLoyalViewApplies, merlinLoyalViewGate80, merlinLoyalViewPick, type MerlinLoyalViewPick } from '../MerlinLoyalView';
 import { MERLIN_BASE_NO_THUMB, MERLIN_BASE_TRACE, merlinLoyalBaseApplies, merlinLoyalBasePick, merlinSeatLoyalObs, type MerlinBasePick } from '../MerlinLoyalBase';
 import { tierCover82Applies, tierCover82Team } from '../Round82';
 import { gatedThumb83Applies, gatedThumb83Team } from '../Round83';
@@ -1910,7 +1910,9 @@ export class ForwardAgent implements AvalonAgent {
       if (!lvRan && chosen.type === 'team_select' && loyalFree80Applies(this.baseline.tuning, obs)) {
         const seen80 = new Set(obs.knownEvils);
         const barred80 = [...merlinBarredReds54(this.baseline.tuning, obs), ...[...merlinKnownReds(obs)].filter((id) => !seen80.has(id))];
-        const t80 = loyalFree80Team(this.baseline.tuning, obs, chosen.teamIds, gateOk, publicGateOk, barred80);
+        // `merlinLoyalView` 位元 32（#612）：忠臣視角留下帶看得到的紅的隊、交給第 80 回合時，第 80 回合換上的隊也要過同一個 C6（過不了的不算候選；一支都沒有就照舊）。
+        const c6 = merlinLoyalViewGate80(this.baseline.tuning, obs, chosen.teamIds.length, publicGateOk);
+        const t80 = loyalFree80Team(this.baseline.tuning, obs, chosen.teamIds, c6 ? (team) => gateOk(team) && c6(team) : gateOk, publicGateOk, barred80);
         if (t80 !== chosen.teamIds && ev88On) {
           const t88 = ev88(t80);
           if (t88 !== t80) return { ...d, action: { type: 'team_select', teamIds: [...t88] }, reasoningTrace: { ...d.reasoningTrace, summary: `${d.reasoningTrace.summary} → ${ev88Trace}` } };

@@ -212,6 +212,15 @@ describe('Percival: consistency reads per thumb world (bit 16; with or without b
     expect(back.filter((x) => x.term === 'morganaReturn').length).toBe(1);
   });
 
+  it('#607: redOppose（第三條「回去」的讀法）也要求被跳過的隊 B 在 A 之後、X 之前', () => {
+    // 1-1 149、1-2 267（8 外白）、1-3 235：3 緊接著延伸 2，不是回去 → 不讀「3 跟 8 打對立」（1-1 的 149 不能拿來當被跳過的隊）。
+    const its = percivalConsistencyItems(perc('764953', ['149', '267 8+', '235'], 'P5', ['P3', 'P6']), 1, { redOppose: true });
+    expect(its.filter((x) => x.term === 'redOppose')).toEqual([]);
+    // 對照（拇指 4、6）：1-4 的 4 跳過中間的 358、回去帶 2 本人，卻不帶外白同意 2 的 8 → 讀一次。
+    const back = percivalConsistencyItems(perc('768954', ['149', '267 8+', '358', '425'], 'P5', ['P4', 'P6'], '5'), 1, { redOppose: true });
+    expect(back.filter((x) => x.term === 'redOppose').map((x) => x.a)).toEqual(['P8']);
+  });
+
   it('atLeast with an alternative (orGroup) and blue: either reading adds once; a blue seat that is red cancels', () => {
     const bit = (id: string): number => 1 << (Number(id.slice(1)) - 1);
     const x: LoyalFlowItem = { term: 'merlinReturn', a: 'P2', mode: 'atLeast', group: ['P2', 'P4', 'P9'], atLeast: 2, orGroup: ['P7'], orAtLeast: 1, w: 1, why: '' };

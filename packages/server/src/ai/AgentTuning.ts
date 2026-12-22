@@ -2091,7 +2091,8 @@ export interface AgentTuning extends ConsensusTuningRB {
    * （平滑：在最多種公開讀法下都乾淨，不是只有靠能力才說得通的隊）；全部派得出來的隊都帶看得到的紅才用能力避開（不帶看得到的紅、公開最乾淨的那支）。
    * 照派成功的隊、順著全場帶的拇指（站長 11/09、11/10）照舊；強制局、紅方兩勝的關鍵局不走。
    * 位元：1 = 派隊；2 = 公開紀錄支持的隊優先（派西的 C4，分數差 15% 以內）；4 = 現行的隊帶看得到的紅時照舊（第 58 回合 P7 的「用忠臣視角派票時不能不派的拇指」，
-   * wiki-175），只處理不帶看得到的紅、卻只看公開資訊派不出來的隊；8 = 只擋鐵咬（M1），公開視角偏髒（C6 的下限）的隊照舊；16 = 嚴格 C7（M3）：現行的隊過關也重挑派得出來的隊裡公開最乾淨的。0 = 關。
+   * wiki-175），只處理不帶看得到的紅、卻只看公開資訊派不出來的隊；8 = 只擋鐵咬（M1），公開視角偏髒（C6 的下限）的隊照舊；16 = 嚴格 C7（M3）：現行的隊過關也重挑派得出來的隊裡公開最乾淨的；
+   * 32 = 照舊留下的隊交給第 80 回合（`merlinLoyalFree80`）時，第 80 回合換上的隊也要過 C6（#612；沒開 = 可能換成鐵咬隊）。0 = 關。
    */
   merlinLoyalView: number;
   /**
@@ -5094,8 +5095,8 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     return { percivalFlowLate: value };
   }
   if (name === 'merlinLoyalView') {
-    const value = raw === undefined ? 1 : /^([0-9]|[12][0-9]|3[01])$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
-    if (!Number.isInteger(value) || value < 0 || value > 31) throw new Error(`merlinLoyalView needs 0–31 (bits: 1 = team pick, 2 = public-record tie-break, 4 = keep a current team with a seen red, 8 = iron bites only, 16 = strict C7 re-pick), got "${raw}"`);
+    const value = raw === undefined ? 1 : /^([0-9]|[1-5][0-9]|6[0-3])$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value) || value < 0 || value > 63) throw new Error(`merlinLoyalView needs 0–63 (bits: 1 = team pick, 2 = public-record tie-break, 4 = keep a current team with a seen red, 8 = iron bites only, 16 = strict C7 re-pick, 32 = round 80's replacement passes C6 too), got "${raw}"`);
     return { merlinLoyalView: value };
   }
   if (name === 'merlinLoyalBase') {
