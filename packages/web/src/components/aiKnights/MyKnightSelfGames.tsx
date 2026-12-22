@@ -43,13 +43,16 @@ import {
   initialActionFor,
   isUnlike,
   knightEntries,
+  lakePrivateResult,
   lastNoteText,
+  lineFocusSpots,
   lineTree,
   MY_KNIGHT_SELF_BUTTON,
   partialBatchText,
   ROLE_ZH,
   seatZh,
   selfGamesHint,
+  selfStepsHint,
   sortSelfGames,
   stepWhereT,
   toggleAllReasons,
@@ -374,14 +377,15 @@ function SelfGameDetail({ gameId, refresh, onChanged }: { gameId: string; refres
     return s;
   }, [record]);
   const grouped = useMemo(() => entriesByRow(mine, rowKeys), [mine, rowKeys]);
-  // 「先看這裡」只標在原本那條線（分支的局面不一樣）。
-  const focusSpots = useMemo(() => (current?.id === 0 ? view?.myKnight.focus?.spots ?? [] : []), [current, view]);
+  // 「先看這裡」照每條線自己的牌譜：if 世界線只標還留著的 spot 列（伺服器對過；在 spot 之前就分歧的沒有）。
+  const focusSpots = useMemo(() => (current && view ? lineFocusSpots(view.myKnight, current.id) : []), [current, view]);
   const focusKeys = useMemo(() => new Set(focusSpots.map(focusRowKey).filter((k) => rowKeys.has(k))), [focusSpots, rowKeys]);
   const scrollToRow = useCallback((key: string): void => {
     const el = boxRef.current?.querySelector(`[data-row="${key}"]`);
     if (el && 'scrollIntoView' in el) (el as HTMLElement).scrollIntoView({ block: 'center', behavior: 'smooth' });
   }, []);
-  // 剛打開這一局：「先看這裡」有你的 AI 動作的列直接展開，捲到第一列。
+  // 剛打開這一局、換一條世界線：「先看這裡」有你的 AI 動作的列直接展開，捲到第一列（每條線一次；這一段要排在下面那一段前面）。
+  useEffect(() => { autoFocusedRef.current = false; }, [lineId]);
   useEffect(() => {
     if (autoFocusedRef.current || focusKeys.size === 0) return;
     autoFocusedRef.current = true;
@@ -496,21 +500,26 @@ function SelfGameDetail({ gameId, refresh, onChanged }: { gameId: string; refres
     });
   };
   const h3 = 'text-xs font-bold text-amber-200';
-  const card = (e: PracticeTraceEntry): JSX.Element => (
-    <DecisionCard
-      key={`${current.id}-${e.id}`}
-      testId="my-knight-self-entry"
-      team={e.botTeam}
-      tag={tp(`kind.${e.kind}`)}
-      who={`${seatText(e.botSeat)} ${tp(`role.${e.botRole}`)}`}
-      action={e.action}
-      where={stepWhereT(e, tp)}
-      reason={e}
-      reasonToggle={{ open: openReasons.has(e.id), onToggle: () => setOpenReasons((o) => toggleReason(o, e.id)), label: t('self.reason'), testId: 'my-knight-self-reason-toggle', reasonTestId: 'my-knight-self-reason' }}
-    >
-      {actions(e)}
-    </DecisionCard>
-  );
+  const card = (e: PracticeTraceEntry): JSX.Element => {
+    // 牌譜圖只畫公開宣告：湖中宣告跟你的 AI 私下驗到的不一樣時，卡片上補一格「實際驗到」。
+    const saw = lakePrivateResult(e);
+    return (
+      <DecisionCard
+        key={`${current.id}-${e.id}`}
+        testId="my-knight-self-entry"
+        team={e.botTeam}
+        tag={tp(`kind.${e.kind}`)}
+        who={`${seatText(e.botSeat)} ${tp(`role.${e.botRole}`)}`}
+        action={e.action}
+        badges={saw && <span className="rounded bg-cyan-900/60 px-1.5 py-0.5 text-[10px] text-cyan-200" data-testid="my-knight-self-lake-saw">{t(`self.lakeSaw.${saw}`)}</span>}
+        where={stepWhereT(e, tp)}
+        reason={e}
+        reasonToggle={{ open: openReasons.has(e.id), onToggle: () => setOpenReasons((o) => toggleReason(o, e.id)), label: t('self.reason'), testId: 'my-knight-self-reason-toggle', reasonTestId: 'my-knight-self-reason' }}
+      >
+        {actions(e)}
+      </DecisionCard>
+    );
+  };
   // 文字紀錄旁邊：你的 AI 有動作的列放小按鈕（點開 = 理由＋改），「先看這裡」的列框起來加星號。
   const rowExtra = (key: string): RecordRowExtra | null => {
     const list = grouped.byRow.get(key);
@@ -543,18 +552,6 @@ function SelfGameDetail({ gameId, refresh, onChanged }: { gameId: string; refres
       panelHidden: !open,
     };
   };
-  const allButton = mine.length > 0 ? (
-    <button
-      type="button"
-      onClick={() => toggleAll()}
-      aria-expanded={allOpen}
-      className="inline-flex items-center gap-0.5 rounded border border-zinc-600 px-2 py-0.5 text-[11px] text-zinc-300 hover:bg-zinc-800"
-      data-testid="my-knight-self-reasons-all"
-    >
-      {allOpen ? <ChevronUp size={12} aria-hidden="true" /> : <ChevronDown size={12} aria-hidden="true" />}
-      {allOpen ? t('self.reasonsHide') : t('self.reasonsShow')}
-    </button>
-  ) : null;
   const toggleAll = (): void => {
     if (allOpen) {
       setOpenReasons(new Set());
@@ -564,6 +561,21 @@ function SelfGameDetail({ gameId, refresh, onChanged }: { gameId: string; refres
       setOpenRows(new Set(grouped.byRow.keys()));
     }
   };
+  const allButton = mine.length > 0 ? (
+    <button
+      type="button"
+      onClick={toggleAll}
+      aria-expanded={allOpen}
+      className="inline-flex items-center gap-0.5 rounded border border-zinc-600 px-2 py-0.5 text-[11px] text-zinc-300 hover:bg-zinc-800"
+      data-testid="my-knight-self-reasons-all"
+    >
+      {allOpen ? <ChevronUp size={12} aria-hidden="true" /> : <ChevronDown size={12} aria-hidden="true" />}
+      {allOpen ? t('self.reasonsHide') : t('self.reasonsShow')}
+    </button>
+  ) : null;
+  // 牌譜圖下面那句提示。牌譜組不出來時「這條線你的 AI 沒有動作」也要看得到（以前只畫在牌譜圖區塊裡）。
+  const hint = selfStepsHint(mine.length, !!record);
+  const hintLine = hint && <p className="text-[11px] text-zinc-500" data-testid="my-knight-self-same-hint">{t(`self.${hint}`)}</p>;
 
   return (
     <div className="min-w-0 space-y-3" data-testid="my-knight-self-detail">
@@ -647,11 +659,10 @@ function SelfGameDetail({ gameId, refresh, onChanged }: { gameId: string; refres
           <div ref={boxRef}>
             <RecordSheet game={record} toggles highlightSeat={seatChar(info.knightSeat)} rowExtra={rowExtra} />
           </div>
-          <p className="text-[11px] text-zinc-500" data-testid="my-knight-self-same-hint">
-            {mine.length === 0 ? t('self.noSteps') : t('self.sameHint')}
-          </p>
+          {hintLine}
         </section>
       )}
+      {!record && hintLine}
       {/* 牌譜圖上沒有列的步（刺殺；牌譜組不出來時是全部）：照樣可以看理由、改 */}
       {grouped.others.length > 0 && (
         <div className="space-y-1.5" data-testid="my-knight-self-others">

@@ -12,7 +12,7 @@
  * 用到的局記在紀錄上（`MyKnightScenarioResult.fallbackCards`）。
  * 只看公開的牌譜（派票、湖），不含任何人的決策理由，列表上可以帶。
  */
-import type { VoteRecord } from '@avalon/shared';
+import type { LadyOfTheLakeRecord, QuestRecord, VoteRecord } from '@avalon/shared';
 
 export type MyKnightScenarioId = 's25lake' | 's15' | 's35rr' | 's4brr' | 's4rbr';
 export type MyKnightScenarioRole = 'loyal' | 'percival';
@@ -93,8 +93,10 @@ export interface MyKnightScenarioAt {
  *   - 'spot'：這一次派隊就是 spot（騎士當隊長、前面的任務結果都對）；
  *   - 'no'：已經不可能打到 spot（任務結果不對、spot 輪不到騎士派、spot 已經過了）→ 這一局不要；
  *   - 'wait'：還不知道，接著打。
- * spot 有指定第幾次時，前面幾輪也看得出來：從現在到 spot 還會有幾次派隊（這一輪剩 0～(5 − 第幾次) 次、中間每一輪 1～5 次、
- * spot 那一輪第 A 次），怎麼算都輪不到騎士就是 'no'（例：騎士 5家 的 3-5 = 前兩輪都要走到尾家，第一輪提早過了就不可能）。
+ * 前面幾輪也看得出來：從現在到 spot 還會有幾次派隊（這一輪剩 0～(5 − 第幾次) 次、中間每一輪 1～5 次、
+ * spot 那一輪第 A 次；沒指定第幾次 = 第 1～5 次都可以），怎麼算都輪不到騎士就是 'no'
+ * （例：騎士 5家 的 3-5 = 前兩輪都要走到尾家，第一輪提早過了就不可能；第四局派票：3-5 剛好是騎士派 → 第四輪輪不到他）。
+ * 任務結果要給到 spot 要的那幾局才算對上（自己打的局一定有；少給 = 'no'）。
  */
 export function myKnightScenarioCheck(s: MyKnightScenario, knightSeat: number, at: MyKnightScenarioAt): 'spot' | 'no' | 'wait' {
   for (let i = 0; i < Math.min(at.quests.length, s.quests.length); i++) {
@@ -104,19 +106,19 @@ export function myKnightScenarioCheck(s: MyKnightScenario, knightSeat: number, a
   if (at.round > round) return 'no';
   const need = mod10(knightSeat - at.leaderSeat);
   if (at.round === round) {
+    const spot = at.quests.length >= s.quests.length ? 'spot' : 'no';
     if (attempt === undefined) {
       // 這一輪騎士是第幾次派隊：超過 5 次就輪不到。
       const mine = at.attempt + need;
       if (mine > 5) return 'no';
-      return need === 0 ? 'spot' : 'wait';
+      return need === 0 ? spot : 'wait';
     }
     if (at.attempt > attempt || mod10(at.leaderSeat + attempt - at.attempt - knightSeat) !== 0) return 'no';
-    return at.attempt === attempt ? 'spot' : 'wait';
+    return at.attempt === attempt ? spot : 'wait';
   }
-  if (attempt === undefined) return 'wait';
   const mid = round - at.round - 1;
-  const min = mid + attempt;
-  const max = 5 - at.attempt + 5 * mid + attempt;
+  const min = mid + (attempt ?? 1);
+  const max = 5 - at.attempt + 5 * mid + (attempt ?? 5);
   for (let t = min; t <= max; t++) if (mod10(t) === need) return 'wait';
   return 'no';
 }
@@ -130,10 +132,36 @@ export interface MyKnightFocus {
   spots: MyKnightFocusSpot[];
 }
 
-/** 這一局「先看這裡」的列（spot 那幾列）；不是照 spot 打的局（舊的局）= null。 */
+/** 一條世界線的公開牌譜裡，「先看這裡」用得到的部分（紀錄裡座位的 id 是 `s{座位}`）。 */
+export interface MyKnightFocusLine {
+  voteHistory: readonly (Pick<VoteRecord, 'round' | 'attempt'> & { leader?: string })[];
+  questHistory?: readonly Pick<QuestRecord, 'round' | 'result'>[];
+  ladyOfTheLakeHistory?: readonly Pick<LadyOfTheLakeRecord, 'round' | 'holderId'>[];
+}
+
+/**
+ * 這條線自己的牌譜上還是 spot 的列（if 世界線可能在 spot 之前就分歧、沒再打到）：
+ * spot 之前的任務結果要跟情境一樣；派隊那一列要真的是騎士派的（第四局派票：騎士在第四輪派過，整輪都標，同根局）；
+ * 湖那一列要真的是騎士拿湖。
+ */
+function spotsOnLine(s: MyKnightScenario, spots: readonly MyKnightFocusSpot[], line: MyKnightFocusLine, knightId: string): MyKnightFocusSpot[] {
+  const results = new Map((line.questHistory ?? []).map((q) => [q.round, q.result]));
+  if (s.quests.some((q, i) => results.get(i + 1) !== q)) return [];
+  const led = (round: number, attempt?: number): boolean =>
+    line.voteHistory.some((v) => v.round === round && v.leader === knightId && (attempt === undefined || v.attempt === attempt));
+  const holds = (round: number): boolean => (line.ladyOfTheLakeHistory ?? []).some((l) => l.round === round && l.holderId === knightId);
+  return spots.filter((x) => (x.kind === 'lake' ? holds(x.round) : led(x.round, s.spot.attempt === undefined ? undefined : x.attempt)));
+}
+
+/**
+ * 這一局「先看這裡」的列（spot 那幾列）；不是照 spot 打的局（舊的局）= null。
+ * 根局是照 spot 找出來的，不用再對。if 世界線給 `knightId`（那條線的牌譜裡騎士的 id）：只留那條線自己的牌譜上還成立的列，
+ * 一列都沒有 = `spots` 是空的。
+ */
 export function myKnightFocus(
-  line: { voteHistory: readonly Pick<VoteRecord, 'round' | 'attempt'>[] },
+  line: MyKnightFocusLine,
   pick: MyKnightScenarioPick | MyKnightScenarioResult | undefined,
+  knightId?: string,
 ): MyKnightFocus | null {
   if (!pick) return null;
   const s = MY_KNIGHT_SCENARIOS.find((x) => x.id === pick.id);
@@ -149,6 +177,7 @@ export function myKnightFocus(
       spots = (r4.length > 0 ? r4 : [1]).map((attempt) => ({ kind: 'proposal' as const, round: 4, attempt }));
     }
   }
+  if (knightId !== undefined) spots = spotsOnLine(s, spots, line, knightId);
   // 用到備案（壞人自己的任務牌照 spot 出）的局：清單上註明。
   const fallback = 'fallbackCards' in pick && (pick.fallbackCards?.length ?? 0) > 0;
   return { scenario: s.id, role: pick.role, label: fallback ? `${s.label}・壞人任務牌照 spot 出` : s.label, spots };

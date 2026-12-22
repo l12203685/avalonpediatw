@@ -17,6 +17,9 @@ import {
   focusText,
   isUnlike,
   knightEntries,
+  lakePrivateResult,
+  lineFocusSpots,
+  selfStepsHint,
   unlikeCount,
   toggleAllReasons,
   toggleReason,
@@ -276,6 +279,8 @@ describe('本人練習局對照（網站）', () => {
   });
 });
 
+const KINDS = ['team_propose', 'team_vote', 'quest_card', 'lake_target', 'lake_declare', 'assassinate'] as const;
+
 describe('回饋清單「這一步在哪」走練習頁翻譯', () => {
   // 用 practice.ts 裡真正的 en／zh-TW 字串當翻譯表（簡單 {{x}} 代入），確認英文介面不出中文。
   const src = readFileSync(resolve(__dirname, '../../../web/src/i18n/practice.ts'), 'utf8');
@@ -286,6 +291,12 @@ describe('回饋清單「這一步在哪」走練習頁翻譯', () => {
       const m = block.match(new RegExp(`\\n  ${k}: '([^']+)'`));
       if (m) out[k] = m[1];
     }
+    // 種類的名字（kind.team_propose…）：卡片標頭的第一格
+    const kindBlock = block.slice(block.indexOf('\n  kind: {'));
+    for (const k of KINDS) {
+      const m = kindBlock.match(new RegExp(`\\n    ${k}: '([^']+)'`));
+      if (m) out[`kind.${k}`] = m[1];
+    }
     return out;
   };
   const tFor = (dict: Record<string, string>) => (key: string, opts?: Record<string, unknown>): string =>
@@ -295,19 +306,82 @@ describe('回饋清單「這一步在哪」走練習頁翻譯', () => {
   const cjk = /[㐀-鿿]/;
 
   it('英文：派隊／投票／任務／湖中／刺殺都沒有中文', () => {
-    const kinds = ['team_propose', 'team_vote', 'quest_card', 'lake_target', 'lake_declare', 'assassinate'] as const;
-    for (const kind of kinds) {
+    for (const kind of KINDS) {
       const text = stepWhereT({ kind, round: 2, attempt: 3 }, en);
       expect(text).not.toMatch(cjk);
     }
     expect(stepWhereT({ kind: 'team_vote', round: 2, attempt: 3 }, en)).toBe('Round 2 Proposal 3');
     expect(stepWhereT({ kind: 'quest_card', round: 4, attempt: 1 }, en)).toBe('Round 4');
-    expect(stepWhereT({ kind: 'assassinate', round: 5, attempt: 1 }, en)).toBe('Assassination');
   });
 
   it('中文照常', () => {
     expect(stepWhereT({ kind: 'team_propose', round: 1, attempt: 2 }, zh)).toBe('第 1 回合 第 2 次派隊');
     expect(stepWhereT({ kind: 'lake_target', round: 3, attempt: 1 }, zh)).toBe('第 3 回合');
-    expect(stepWhereT({ kind: 'assassinate', round: 5, attempt: 1 }, zh)).toBe('刺殺');
+  });
+
+  // #560：卡片標頭是「種類｜…｜位置」，刺殺那一步的位置以前也寫「刺殺」→「刺殺 · 刺殺」。
+  it('位置不重複種類：刺殺沒有回合，位置留空（中英文都一樣）', () => {
+    for (const t of [zh, en]) {
+      for (const kind of KINDS) {
+        expect(t(`kind.${kind}`), kind).not.toBe(`kind.${kind}`); // 翻譯表真的讀到了種類的名字
+        expect(stepWhereT({ kind, round: 2, attempt: 3 }, t), kind).not.toBe(t(`kind.${kind}`));
+      }
+      expect(stepWhereT({ kind: 'assassinate', round: 5, attempt: 1 }, t)).toBe('');
+    }
+  });
+});
+
+describe('我的 AI 打的局：湖中私下結果、沒有動作的提示、分支的「先看這裡」', () => {
+  const lake = (claim: 'good' | 'evil' | null | undefined, actual?: 'good' | 'evil'): Pick<PracticeTraceEntry, 'kind' | 'detail'> =>
+    ({ kind: 'lake_declare', detail: { target: 4, claim, ...(actual ? { actual } : {}) } });
+
+  // #563：牌譜圖只畫公開宣告；宣告跟實際驗到的不一樣時，那一步要看得到私下結果。
+  it('湖中宣告：跟公開宣告不一樣（說謊、不公開）才另外寫實際驗到的', () => {
+    expect(lakePrivateResult(lake('good', 'good'))).toBeNull();
+    expect(lakePrivateResult(lake('evil', 'evil'))).toBeNull();
+    expect(lakePrivateResult(lake('good', 'evil'))).toBe('evil');
+    expect(lakePrivateResult(lake('evil', 'good'))).toBe('good');
+    expect(lakePrivateResult(lake(null, 'good'))).toBe('good');
+    // 沒記到實際結果（舊紀錄）、不是湖中宣告的步：不寫
+    expect(lakePrivateResult(lake('good'))).toBeNull();
+    expect(lakePrivateResult({ kind: 'lake_target', detail: { target: 4, actual: 'evil' } })).toBeNull();
+    expect(lakePrivateResult({ kind: 'team_vote', detail: { vote: true } })).toBeNull();
+  });
+
+  it('湖中私下結果的字中英文都有，卡片用它畫標記', () => {
+    const i18n = readFileSync(resolve(__dirname, '../../../web/src/i18n/aiKnights.ts'), 'utf8');
+    expect(i18n).toContain("lakeSaw: { good: '實際驗到：好人', evil: '實際驗到：壞人' }");
+    expect(i18n).toContain("lakeSaw: { good: 'Actually saw: good', evil: 'Actually saw: evil' }");
+    const c = readFileSync(resolve(__dirname, '../../../web/src/components/aiKnights/MyKnightSelfGames.tsx'), 'utf8');
+    expect(c).toContain('lakePrivateResult(e)');
+    expect(c).toContain('t(`self.lakeSaw.${saw}`)');
+  });
+
+  // #563：「這條線你的 AI 沒有動作」以前放在牌譜圖區塊裡，牌譜組不出來就看不到。
+  it('提示：沒有動作一定寫（有沒有牌譜圖都寫）；有動作時，有牌譜圖才寫怎麼按', () => {
+    expect(selfStepsHint(0, true)).toBe('noSteps');
+    expect(selfStepsHint(0, false)).toBe('noSteps');
+    expect(selfStepsHint(3, true)).toBe('sameHint');
+    expect(selfStepsHint(3, false)).toBeNull();
+    // 畫面：有牌譜圖時照舊放在圖下面，沒有圖時另外畫（不再只在「有牌譜圖才畫」的區塊裡）
+    const c = readFileSync(resolve(__dirname, '../../../web/src/components/aiKnights/MyKnightSelfGames.tsx'), 'utf8');
+    expect(c).toContain('selfStepsHint(mine.length, !!record)');
+    expect(c).toContain('{!record && hintLine}');
+    expect(c.split('{hintLine}').length - 1).toBe(1);
+  });
+
+  // #566／#563：if 世界線也標「先看這裡」，照那條線自己的牌譜（伺服器對過才帶）。
+  it('先看這裡：原本那條線用這局的 spot，分支用分支自己的；沒帶就沒有', () => {
+    const spot25 = { kind: 'proposal' as const, round: 2, attempt: 5 };
+    const lake2 = { kind: 'lake' as const, round: 2 };
+    const focus = { scenario: 's25lake' as const, role: 'loyal' as const, label: '2-5＋湖', spots: [spot25, lake2] };
+    const branch = (id: number, spots?: Array<typeof spot25 | typeof lake2>): MyKnightBranchView =>
+      ({ id, ...(spots ? { focus: { ...focus, spots } } : {}) } as MyKnightBranchView);
+    const info = { focus, branches: [branch(1, [lake2]), branch(2)] };
+    expect(lineFocusSpots(info, 0)).toEqual([spot25, lake2]);
+    expect(lineFocusSpots(info, 1)).toEqual([lake2]);
+    expect(lineFocusSpots(info, 2)).toEqual([]);
+    expect(lineFocusSpots(info, 9)).toEqual([]);
+    expect(lineFocusSpots({ branches: [] }, 0)).toEqual([]);
   });
 });
