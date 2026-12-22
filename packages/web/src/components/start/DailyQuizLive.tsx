@@ -42,8 +42,9 @@ type Mine = { account: string; data: MyDailyAnswers | 'login' | null } | undefin
  */
 function useMyAnswers(account: string | null, quizKey: string | null, nonce: number): [MyDailyAnswers | null | undefined, (next: MyDailyAnswers | null) => void, boolean] {
   const [mine, setMine] = useState<Mine>(undefined);
+  // 權杖換了（重新登入、重連時換新）也重讀，上一次的「權杖過期」不會卡著
+  const token = account ? getStoredToken() : null;
   useEffect(() => {
-    const token = account ? getStoredToken() : null;
     if (!account || !token || !quizKey) return;
     const ctrl = new AbortController();
     fetchMyDailyAnswers(token, ctrl.signal).then(
@@ -51,7 +52,7 @@ function useMyAnswers(account: string | null, quizKey: string | null, nonce: num
       () => { if (!ctrl.signal.aborted) setMine({ account, data: null }); },
     );
     return (): void => { ctrl.abort(); setMine(undefined); };
-  }, [account, quizKey, nonce]);
+  }, [account, token, quizKey, nonce]);
   const value = mine && account && mine.account === account ? mine.data : undefined;
   const set = useCallback((next: MyDailyAnswers | null) => { if (account) setMine({ account, data: next }); }, [account]);
   return value === 'login' ? [null, set, true] : [value, set, false];
@@ -171,11 +172,13 @@ function TodayCard({ q, children }: { q: ThreadsQuizToday; children?: JSX.Elemen
           {text}
         </pre>
       ) : null}
-      <div className="flex flex-wrap gap-x-3 text-xs">
-        {links.map((l) => (
-          <a key={l.key} href={l.href} target="_blank" rel="noopener noreferrer" className={linkCls}>{linkText[l.key]}<ExternalLink size={12} aria-hidden="true" /></a>
-        ))}
-      </div>
+      {links.length > 0 && (
+        <div className="flex flex-wrap gap-x-3 text-xs">
+          {links.map((l) => (
+            <a key={l.key} href={l.href} target="_blank" rel="noopener noreferrer" className={linkCls}>{linkText[l.key]}<ExternalLink size={12} aria-hidden="true" /></a>
+          ))}
+        </div>
+      )}
       {children}
     </article>
   );

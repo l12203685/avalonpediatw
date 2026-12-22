@@ -135,6 +135,13 @@ export class DailyWebAnswers {
     return this.loaded;
   }
 
+  /** 剛讀到存檔：記下時間；之前讀失敗的等待也不用再等。 */
+  private markRead(): void {
+    this.loaded = true;
+    this.lastReadAt = this.now();
+    this.lastLoadFail = -Infinity;
+  }
+
   /**
    * 用之前把存檔讀回來；最多等 `waitMs`（讀不完就先用記憶體，背景繼續讀）。不丟錯。
    * `maxAgeMs`：上次讀到存檔超過這麼久就再讀一次（別台剛收的答案才看得到）；沒給 = 讀過就不再讀。
@@ -147,8 +154,7 @@ export class DailyWebAnswers {
       this.loading = backend.read().then(
         (cur) => {
           this.snap = pruneToLatest(mergeWebAnswers(this.snap, parseWebAnswers(cur?.json ?? null)));
-          this.loaded = true;
-          this.lastReadAt = this.now();
+          this.markRead();
         },
         () => {
           this.lastLoadFail = this.now();
@@ -176,8 +182,7 @@ export class DailyWebAnswers {
         new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), waitMs); }),
       ]);
       this.snap = pruneToLatest(mergeWebAnswers(this.snap, parseWebAnswers(cur?.json ?? null)));
-      this.loaded = true;
-      this.lastReadAt = this.now();
+      this.markRead();
     } catch {
       console.warn('[daily-web-answers] could not re-read the saved answers');
     } finally {
@@ -233,8 +238,7 @@ export class DailyWebAnswers {
           if (res.ok) {
             // 寫的時候又有人作答：記憶體那幾筆也留著（下一次寫）
             this.snap = pruneToLatest(mergeWebAnswers(this.snap, merged));
-            this.loaded = true;
-            this.lastReadAt = this.now();
+            this.markRead();
             return;
           }
           if (!res.conflict) break;

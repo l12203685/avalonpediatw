@@ -217,6 +217,15 @@ describe('DailyWebAnswers: one answer per account per day, saved', () => {
     now += 60_000;
     await b.ready(1_000, 30_000);
     expect(reads).toBe(4);
+    // 讀失敗之後、別的地方又讀到了（作答前的重讀）：不用再等那 1 分鐘
+    now += 30_000;
+    backend.failReads = 1;
+    await b.ready(1_000, 30_000);
+    expect(await b.sync()).toBe(true);
+    expect(reads).toBe(6);
+    now += 30_000;
+    await b.ready(1_000, 30_000);
+    expect(reads).toBe(7);
   });
 
   it('a failed read does not block answering; the next write still merges what was saved', async () => {

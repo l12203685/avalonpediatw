@@ -171,6 +171,12 @@ test('一個區塊兩局：六碼後面接下一局，兩局都讀得到，各�
   // 六碼後面接的不是第 1 輪（任務不是 2、3 人）：不算下一局，留在這一局的文字裡
   const tail = '146\nooo\n305791\n1468\noooo';
   assert.deepEqual(parseRecordGames(tail).map((g) => g.text), [tail]);
+  // 四碼不是緊接在六碼後面（中間隔了刺殺行）：一樣不是下一局的隊伍，下一局從第 1 輪的派票開始
+  const apart = parseRecordGames('146\nooo\n305791\n刺殺 5\n1234\n257\noox\n240135');
+  assert.deepEqual(apart.map((g) => [g.text, g.game.rounds[0].proposals.map((p) => p.team)]), [
+    ['146\nooo\n305791\n刺殺 5\n1234', ['146']],
+    ['257\noox\n240135', ['257']],
+  ]);
 });
 
 test('一個區塊一局：跟 parseRecordText 讀的一樣，六碼後面的行都算這一局', () => {
