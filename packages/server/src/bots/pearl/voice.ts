@@ -333,6 +333,13 @@ export function filterReply(f: CommandFilter | null): string {
   return `收到，${f.commands.length} 件指令已交辦。`;
 }
 
+/** Discord 私訊專用：沒當成指令時講清楚，免得以為 bot 壞了。 */
+export const DM_NOT_COMMAND = '這則我沒當成指令，要我做事就直接說要做什麼。';
+export function dmFilterReply(f: CommandFilter | null): string {
+  if (f && !f.isCommand) return DM_NOT_COMMAND;
+  return filterReply(f);
+}
+
 export class PearlVoice {
   private readonly fetchImpl: typeof fetch;
   private readonly now: () => number;
@@ -719,7 +726,7 @@ export class PearlVoice {
     const lines: string[] = [];
     if (handled) lines.push(handled);
     if (saved === null) lines.push(nonce ? '收到，但還沒放進收件匣，先記在試算表。' : '這則沒記到，再傳一次。');
-    else lines.push(filterReply(filter));
+    else lines.push(dmFilterReply(filter));
     await reply(lines.join('\n'));
   }
 
