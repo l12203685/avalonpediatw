@@ -18,7 +18,8 @@
  *     λ = 1：只有數學上一樣乾淨（或更乾淨）才拆；λ 越小越常拆（站長要的「除非數學說它還是最乾淨，不要再派一次第 1 局＋1」）。
  *     替代的隊仍然要過隊長的邏輯閘門與投票規則（呼叫端的 `ok`）、隊長自己湖的宣告（`goodVouchTeamConstraint`）、自己的投票規則（`ownVoteRejects`）。
  *     第 30 回合的 `loyalR2Reuse` 是同一個做法用在第 2 局（第 1 局成功之後），所以第 2 局那一半直接用那個開關量，不另寫。
- *   - `r1Split85Scope`（位元）：1 = 梅林也做；2 = 不只前一局——之前任何一局出了失敗牌、包含整個第 1 局的隊都算；4 = 強制局也做。
+ *   - `r1Split85Scope`（位元）：1 = 梅林也做；2 = 不只前一局——之前任何一局出了失敗牌、包含整個第 1 局的隊都算；4 = 強制局也做；
+ *     8 = 隊長自己的乾淨票對拆開的隊用相對的尺（`r1SplitRelative85`，2026-12-23）。
  *
  * 站長 2026-11-26 補充（原話）：「模擬瓦的非尾派忠臣/派西維爾也應該要找前一局開紅的」——非尾派（第 1–4 次提議）的忠臣／派西隊長，前一局任務失敗（開紅）之後，
  * 提議要用到失敗那一隊的資訊：帶其中一部分的人把他們拆開測，不是完全不碰。
@@ -40,7 +41,7 @@ import type { PlayerObservation } from './types';
 import type { AgentTuning } from './AgentTuning';
 import { bayesOptionsOf, bayesTeamClean } from './belief/BayesBelief';
 import { goodVouchTeamConstraint } from './GoodLakeFollowUp';
-import { ownVoteRejects } from './GoodLeadConsistent';
+import { innerBlackedThisRound, ownVoteRejects } from './GoodLeadConsistent';
 
 /** 自我對打的計數（只給 `sp.ts` 印；不影響決策）。 */
 export const round85Stats = { spots: 0, split: 0, keptMath: 0, noAlt: 0, fSpots: 0, fTest: 0, fKeptMath: 0, fNoAlt: 0 };
@@ -83,14 +84,27 @@ export function r1Split85Applies(tuning: Readonly<AgentTuning>, obs: PlayerObser
 }
 
 /**
+ * `r1Split85Scope` 位元 8（#621 留下的局面：第 1 局 234＋7、234＋8、345＋6）：拆開的隊是拿來換原本那一隊的，隊長問「自己會不會投這一隊」時
+ * 也拿原本那一隊當尺——乾淨票的門檻取絕對門檻和「原本那一隊的 λ 倍」比較低的那一個（和決定要不要拆是同一個比例）。
+ * 絕對門檻是照所有的票校準的；這一格原本那一隊只在「第 1 局的隊全好」時乾淨，拆開的隊差它不到一半時，卡在絕對門檻上等於一直賭那一邊
+ *（wiki-222 二、五：照派＝全桌鐵咬多帶的那一家；wiki-224：不要只賭最可能的那個世界）。
+ * 只在兩邊都還沒兩勝時用（聽牌局一張失敗就定勝負，照絕對門檻；wiki-207）。關鍵局門檻、邏輯閘門、湖的宣告照舊；這一局自己內黑過的隊不派。
+ */
+export function r1SplitRelative85(tuning: Readonly<AgentTuning>, obs: PlayerObservation): boolean {
+  if (((tuning.r1Split85Scope ?? 0) & 8) === 0) return false;
+  const done = obs.questResults ?? [];
+  return done.filter((r) => r === 'success').length < 2 && done.filter((r) => r === 'fail').length < 2;
+}
+
+/**
  * `r1Split85`：範圍內、`team` 包含整個第 1 局的隊時，回傳「含自己、不含整個第 1 局的隊」裡 P(沒有紅) 最高、過得了 `ok` 的那一隊（≥ λ × 原本那一隊）；
- * 不改 → null。`ok` = 隊長的邏輯閘門、投票規則、湖的禁止名單（呼叫端給）。
+ * 不改 → null。`ok` = 隊長的邏輯閘門、投票規則、湖的禁止名單（呼叫端給；第二個參數 = 乾淨票門檻的上限，位元 8 才有）。
  */
 export function r1Split85Team(
   tuning: Readonly<AgentTuning>,
   obs: PlayerObservation,
   team: readonly string[],
-  ok: (team: readonly string[]) => boolean = () => true,
+  ok: (team: readonly string[], cleanBar?: number) => boolean = () => true,
 ): string[] | null {
   if (!r1Split85Applies(tuning, obs)) return null;
   const core = r1SplitCore85(obs, tuning.r1Split85Scope ?? 0)!;
@@ -102,6 +116,8 @@ export function r1Split85Team(
   if (base === null) return null;
   const me = obs.myPlayerId;
   const vouch = tuning.goodVouchFollowUp ? goodVouchTeamConstraint(obs) : null;
+  // 位元 8：隊長自己乾淨票的門檻不高過原本那一隊的 λ 倍。
+  const bar = r1SplitRelative85(tuning, obs) ? lambda * base : undefined;
   const scored: { t: string[]; p: number }[] = [];
   for (const fill of combinations(obs.allPlayerIds.filter((id) => id !== me), team.length - 1)) {
     const t = [me, ...fill];
@@ -112,9 +128,11 @@ export function r1Split85Team(
   scored.sort((a, b) => b.p - a.p);
   for (const { t, p } of scored) {
     if (p < lambda * base) { round85Stats.keptMath++; return null; }
-    if (!ok(t)) continue;
+    if (!ok(t, bar)) continue;
     if (vouch && (vouch.banned.some((id) => t.includes(id)) || vouch.required.some((id) => !t.includes(id)))) continue;
-    if (ownVoteRejects(tuning, obs, t)) continue;
+    if (ownVoteRejects(tuning, obs, t, bar)) continue;
+    // 反對過的隊不照派（Edward 2026-11-03「先內黑過…但又照派一次」）：相對的尺不拿來派這一局自己內黑過的隊。
+    if (bar !== undefined && innerBlackedThisRound(obs, t)) continue;
     round85Stats.split++;
     return t;
   }

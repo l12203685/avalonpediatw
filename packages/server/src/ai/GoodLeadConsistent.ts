@@ -38,10 +38,13 @@ export function leadConsistentSkip(tuning: Readonly<AgentTuning>, obs: PlayerObs
   return (tuning.goodLeadConsistent ?? 0) >= 1 && obs.myTeam === 'good';
 }
 
-/** Would this seat's own vote rules reject `team` (as a non-forced proposal of this round)? */
-export function ownVoteRejects(tuning: Readonly<AgentTuning>, obs: PlayerObservation, team: readonly string[]): boolean {
+/**
+ * Would this seat's own vote rules reject `team` (as a non-forced proposal of this round)? `cleanBar`: the clean-vote cutoff is
+ * capped at this value (`goodCleanVoteReject`); the key-round cutoff is not.
+ */
+export function ownVoteRejects(tuning: Readonly<AgentTuning>, obs: PlayerObservation, team: readonly string[], cleanBar?: number): boolean {
   const asVote = { ...obs, gamePhase: 'team_vote', proposedTeam: [...team] } as PlayerObservation;
-  return goodKeyVoteReject(tuning, asVote) || goodCleanVoteReject(tuning, asVote);
+  return goodKeyVoteReject(tuning, asVote) || goodCleanVoteReject(tuning, asVote, cleanBar);
 }
 
 function combinations<T>(items: readonly T[], k: number): T[][] {
@@ -59,6 +62,11 @@ function innerBlacked(obs: PlayerObservation): Set<string> {
   const me = obs.myPlayerId;
   const round = obs.currentRound ?? 1;
   return new Set(obs.voteHistory.filter((v) => v.round === round && v.team.includes(me) && v.votes[me] === false).map((v) => key(v.team)));
+}
+
+/** 這一局自己在隊上、投過反對的隊（內黑過）。 */
+export function innerBlackedThisRound(obs: PlayerObservation, team: readonly string[]): boolean {
+  return innerBlacked(obs).has(key(team));
 }
 
 /** `goodLeadConsistent` (pick side): a loyal / Percival leader does not re-propose a team it inner-blacked this round. */

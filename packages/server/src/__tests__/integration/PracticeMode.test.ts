@@ -127,7 +127,8 @@ function emitAck<T>(socket: ClientSocket, event: string, ...args: unknown[]): Pr
 
 /**
  * Scripted human: re-evaluates the latest state every 25 ms and acts when it
- * is their turn (each action is re-sent at most every few hundred ms).
+ * is their turn (a vote is sent once per proposal; the other actions are
+ * re-sent at most every 1.5–3 s).
  */
 function makeHuman(socket: ClientSocket, uid: string, evilCard: 'success' | 'fail'): Human {
   const h: Human = {
@@ -150,6 +151,9 @@ function makeHuman(socket: ClientSocket, uid: string, evilCard: 'success' | 'fai
     lastSent[key] = now;
     fn();
   };
+  // 已經投過票的提議（局-第幾次）：票只送一次，不等狀態回音。慢的機器上回音可能晚於 400 ms，
+  // 那時重送，伺服器已經收完票換階段，會回「Not in voting phase」。
+  const voted = new Set<string>();
 
   const tick = (): void => {
     const room = h.latest;
@@ -162,9 +166,10 @@ function makeHuman(socket: ClientSocket, uid: string, evilCard: 'success' | 'fai
       const size = AVALON_CONFIG[ids.length].questTeams[round - 1];
       const team = [uid, ...ids.filter((id) => id !== uid)].slice(0, size);
       once(`team-${round}-${room.failCount}`, 1500, () => socket.emit('game:select-quest-team', room.id, team));
-    } else if (room.state === 'voting' && room.questTeam.length > 0 && !(uid in room.votes)) {
+    } else if (room.state === 'voting' && room.questTeam.length > 0 && !(uid in room.votes) && !voted.has(`${round}-${room.failCount}`)) {
       // Approve when on the team, otherwise reject — the "normal" vote.
-      once(`vote-${round}-${room.failCount}`, 400, () => socket.emit('game:vote', room.id, uid, room.questTeam.includes(uid)));
+      voted.add(`${round}-${room.failCount}`);
+      socket.emit('game:vote', room.id, uid, room.questTeam.includes(uid));
     } else if (room.state === 'quest' && room.questTeam.includes(uid) && h.myCards[round] === undefined) {
       const card = me?.team === 'evil' ? evilCard : 'success';
       h.myCards[round] = card;

@@ -62,9 +62,12 @@ export function goodCleanVoteTau(tuning: Readonly<AgentTuning>, obs: PlayerObser
   return cfg && (cfg.phases & LOYAL_FLOW_ACT_DEDUPE) !== 0 && loyalFlowViewApplies(cfg, obs) ? once : tau;
 }
 
-/** true = 這一票改投黑。 */
-export function goodCleanVoteReject(tuning: Readonly<AgentTuning>, obs: PlayerObservation): boolean {
-  const tau = goodCleanVoteTau(tuning, obs);
+/**
+ * true = 這一票改投黑。`bar`（隊長挑隊時問「自己會不會投這一隊」用，`ownVoteRejects`）：門檻取校準過的門檻和 `bar` 比較低的那一個——
+ * 拿來換另一隊的隊，拿那一隊當尺（`Round85.ts` `r1Split85Scope` 位元 8）。實際投票不給 `bar`。
+ */
+export function goodCleanVoteReject(tuning: Readonly<AgentTuning>, obs: PlayerObservation, bar = Infinity): boolean {
+  const tau = Math.min(goodCleanVoteTau(tuning, obs), bar);
   if (tau <= 0 || obs.gamePhase !== 'team_vote' || obs.myTeam !== 'good') return false;
   const loyal = obs.myRole === 'loyal' && !tuning.goodCleanVotePercivalOnly;
   const percival = obs.myRole === 'percival' && !tuning.goodCleanVoteLoyalOnly;
