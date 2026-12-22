@@ -276,8 +276,7 @@ describe('HeuristicAgent · batch 8 R1-R2 zero-anomaly assertion (100 games)', (
         // Skip forced missions (5th proposal). Edward batch 8:
         // 「強制局也不用投票」— the engine synthesises a unanimous-approve
         // record for these; off-team approves there are FORCED, not
-        // agent-driven anomalies. Same invariant already codified in
-        // selfplay_10p_1game.ts TSV renderer (attempt < 5 gate).
+        // agent-driven anomalies.
         if (v.attempt >= 5) continue;
 
         const teamSet = new Set(v.team);
