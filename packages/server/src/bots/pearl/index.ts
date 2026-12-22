@@ -22,6 +22,7 @@ import { DISCORD_MAX, PearlSync, splitText, type DiscordIncoming, type PearlStat
 import { PearlVoice, type PearlVoiceStats } from './voice';
 import { PearlReminders, type PearlReminderStats } from './reminders';
 import { PearlExtras, type PearlExtrasStats } from './extras';
+import { HomeStatusFile } from './homefile';
 import { PearlDaily, type PearlDailyStats } from './daily';
 
 export { PEARL_WEBHOOK_PATH, readPearlConfig } from './config';
@@ -142,7 +143,10 @@ export function initializePearl(
           return owner ? sync.replyDirect(undefined, owner, text) : false;
         },
       });
-      runtime.extras = new PearlExtras({ sheets: client });
+      runtime.extras = new PearlExtras({
+        sheets: client,
+        homeFile: creds ? new HomeStatusFile({ sheets: client, credentials: creds, fetchImpl: opts.fetchImpl }) : null,
+      });
       runtime.daily = new PearlDaily({ sheets: client, fetchImpl: opts.fetchImpl });
       runtime.life = new PearlLife({
         sheets: client,
@@ -440,6 +444,8 @@ export function startPearlAfterListen(): void {
     })();
     setInterval(() => void life.tick(), 60_000).unref();
   }
+  const extras = runtime?.extras;
+  if (extras) setTimeout(() => void extras.probeHomeFile(), 150_000).unref();
   const rt = runtime;
   const sync = rt?.sync;
   if (rt && sync) {

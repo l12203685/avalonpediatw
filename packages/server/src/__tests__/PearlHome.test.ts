@@ -78,3 +78,37 @@ describe('在家狀態', () => {
     expect(JSON.stringify(x.snapshot())).not.toMatch(/在家|外出|Edward/);
   });
 });
+
+describe('在家狀態檔', () => {
+  it('builds json with both people', async () => {
+    const { buildHomeJson } = await import('../bots/pearl/homefile');
+    const j = JSON.parse(buildHomeJson([['Edward', '外出', '2026-12-22 09:00:00'], ['不明', '外出', 'x']], '2026-12-22 08:00:00'));
+    expect(j).toEqual({ Edward: { 狀態: '外出', 更新時間: '2026-12-22 09:00:00' }, 可可: { 狀態: '不明', 更新時間: '2026-12-22 08:00:00' } });
+  });
+
+  it('patches the configured file only when content changes', async () => {
+    const { HomeStatusFile } = await import('../bots/pearl/homefile');
+    const { generateKeyPairSync } = await import('crypto');
+    const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 1024 });
+    const calls: Array<{ url: string; body?: unknown }> = [];
+    const fetchImpl = (async (url: string, init?: { body?: unknown }) => {
+      calls.push({ url, body: init?.body });
+      if (url.includes('oauth2')) return new Response(JSON.stringify({ access_token: 't', expires_in: 3600 }), { status: 200 });
+      return new Response('{}', { status: 200 });
+    }) as unknown as typeof fetch;
+    const sheets = { readValues: async () => [['home_status_file_id', 'abcdefghijklmnopqrstuvwxyz']] };
+    const f = new HomeStatusFile({ sheets, credentials: { client_email: 'x@y', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString() }, fetchImpl });
+    expect(await f.write([['Edward', '在家', 't1']], 't0')).toBe('ok');
+    expect(await f.write([['Edward', '在家', 't1']], 't0')).toBe('ok');
+    const patches = calls.filter((c) => c.url.includes('/upload/drive/v3/files/abcdefghijklmnopqrstuvwxyz'));
+    expect(patches).toHaveLength(1);
+    expect(String(patches[0].body)).toContain('在家');
+    expect(f.snapshot()).toEqual({ probe: null, writes: 1, lastError: null });
+  });
+
+  it('does nothing without a configured id', async () => {
+    const { HomeStatusFile } = await import('../bots/pearl/homefile');
+    const f = new HomeStatusFile({ sheets: { readValues: async () => [] }, credentials: { client_email: 'x', private_key: 'k' }, fetchImpl: (async () => { throw new Error('no'); }) as unknown as typeof fetch });
+    expect(await f.write([], 't0')).toBe('skipped');
+  });
+});
