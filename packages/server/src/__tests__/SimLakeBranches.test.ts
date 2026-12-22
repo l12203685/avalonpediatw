@@ -172,6 +172,12 @@ describe('/派 連湖的少見寫法 (#585、#574 第 2、4 點)', () => {
     expect(parseSimCommand('/派 2390 湖102張湖5')).toMatchObject({ branches: [{ fails: 2, seat: 5 }], branchSlips: [{ kind: 'noResult', seat: '10' }] });
     // 3張 不是結果：13 整個是打的座位，不是 1家。
     expect(parseSimCommand('/派 2390 湖13張湖5')).toMatchObject({ branchSlips: [{ kind: 'badSeat', seat: '13' }] });
+    // 10 一定是 0家，兩邊一樣：不拆成 1＋「0張／0失敗」（只寫「失敗湖5」的人，成功湖10 不能悄悄變成 成功湖5）。
+    expect(parseSimCommand('/派 2390 湖10張湖5')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branchSlips: [{ kind: 'noResult', seat: '10' }], why: '張湖5', plainWhy: '湖10張湖5' });
+    expect(parseSimCommand('/派 2390 成功湖10 失敗湖5')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 10 }], why: '失敗湖5' });
+    expect(parseSimCommand('/派 2390 成功湖10失敗湖5')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 10 }], why: '失敗湖5' });
+    expect(parseSimCommand('/派 2390 一張湖10張湖5')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 1, seat: 10 }], why: '張湖5' });
+    expect(parseSimCommand('/派 2390 一張湖102張湖5')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 1, seat: 10 }, { fails: 2, seat: 5 }] });
   });
 
   it('成功湖13張: 13 is not seat 1; a colon between 湖 and the seat is read', () => {
@@ -180,6 +186,15 @@ describe('/派 連湖的少見寫法 (#585、#574 第 2、4 點)', () => {
     expect(typo).toMatchObject({ kind: 'propose', team: [2, 3, 9, 10], branchSlips: [{ kind: 'badSeat', fails: 0, seat: '13' }] });
     expect(typo).not.toHaveProperty('branches');
     expect(parseSimCommand('/派 2390 成功湖12張湖5')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 1 }, { fails: 2, seat: 5 }] });
+    // /派 連湖的下一組一定有「湖」：2張 後面沒有湖就不是下一組，12 整個是打的座位（以前讀成 成功湖1、為什麼「2張…」）。
+    expect(parseSimCommand('/派 2390 成功湖12張')).toMatchObject({ branchSlips: [{ kind: 'badSeat', fails: 0, seat: '12' }] });
+    expect(parseSimCommand('/派 2390 成功湖12張')).not.toHaveProperty('branches');
+    expect(parseSimCommand('/派 2390 成功湖12張三可疑')).toEqual({
+      kind: 'propose', team: [2, 3, 9, 10], branchSlips: [{ kind: 'badSeat', fails: 0, seat: '12' }], why: '張三可疑', plainWhy: '成功湖12張三可疑',
+    });
+    // 座位寫了「家」就到那裡為止：後面的數字是別的字，「家」不會掉進為什麼。
+    expect(parseSimCommand('/派 2390 成功湖0家2張')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 10 }], why: '2張' });
+    expect(parseSimCommand('/派 2390 成功湖1家35')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 1 }], why: '35' });
     // 湖和座位中間的冒號、等號。
     expect(parseSimCommand('/派 2390 成功湖:3')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 3 }] });
     expect(parseSimCommand('/派 2390 成功湖：3 一張湖=2 因為…')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 3 }, { fails: 1, seat: 2 }], why: '因為...' });
@@ -187,6 +202,28 @@ describe('/派 連湖的少見寫法 (#585、#574 第 2、4 點)', () => {
     expect(parseSimCommand('/派 2390 湖:3')).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branchSlips: [{ kind: 'noResult', seat: '3' }], plainWhy: '湖:3' });
     // 舊的 /湖 寫法照舊。
     expect(parseSimCommand('/湖 全藍31失敗5')).toEqual({ kind: 'lake', seat: 3, branches: [{ fails: 0, seat: 3 }, { fails: 1, seat: 5 }] });
+  });
+
+  it('plainWhy is everything after the team, also when a group starts with a spaced digit (2 張湖5) or follows a 、', () => {
+    // 以前用「空白後面接中文」找那一句，「2 張湖5」的 2 會不見。
+    expect(parseSimCommand('/派 1450 2 張湖5 湖3 說好')).toEqual({
+      kind: 'propose', team: [1, 4, 5, 10], branches: [{ fails: 2, seat: 5 }], branchSlips: [{ kind: 'noResult', seat: '3' }], why: '說好', plainWhy: '2 張湖5 湖3 說好',
+    });
+    expect(parseSimCommand('/派 1450 1 張湖11 說好')).toEqual({
+      kind: 'propose', team: [1, 4, 5, 10], branchSlips: [{ kind: 'badSeat', fails: 1, seat: '11' }], why: '說好', plainWhy: '1 張湖11 說好',
+    });
+    expect(parseSimCommand('/派 1450、1張湖11 說好')).toMatchObject({ team: [1, 4, 5, 10], plainWhy: '1張湖11 說好' });
+    expect(parseSimCommand('/派 14501張湖11 說好')).toMatchObject({ team: [1, 4, 5, 10], plainWhy: '1張湖11 說好' });
+  });
+
+  it('a message full of spaces does not freeze the parser', () => {
+    // LINE 一則可以有 5,000 字。以前 1,500 個空白就要算好幾秒（空白的立方），整台伺服器跟著停住。
+    const gap = ' '.repeat(1_500);
+    const started = performance.now();
+    expect(parseSimCommand(`/派 2390 成功湖2張${gap}x`)).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 0, seat: 2 }], why: '張 x' });
+    expect(parseSimCommand(`/派 2390 兩張${gap}湖${gap}5 說${gap}好`)).toEqual({ kind: 'propose', team: [2, 3, 9, 10], branches: [{ fails: 2, seat: 5 }], why: '說 好' });
+    expect(parseSimCommand(`/湖 兩張${gap}5`)).toEqual({ kind: 'lake', seat: 5, branches: [{ fails: 2, seat: 5 }] });
+    expect(performance.now() - started).toBeLessThan(1_000);
   });
 
   it('the replies: 2-5＋湖 says which group was dropped; elsewhere the whole line stays the why', async () => {
@@ -223,6 +260,9 @@ describe('/派 連湖的少見寫法 (#585、#574 第 2、4 點)', () => {
     expect(plain).toContain('（這題不是 2-5＋湖，湖沒算）');
     expect(plain).not.toContain('沒收');
     expect(choices.map((r) => r.why)).toEqual(['湖3 兩張湖5 說好']);
+    choices.length = 0;
+    await say(e, '/派 1450 2 張湖5 湖3 說好', other);
+    expect(choices.map((r) => r.why)).toEqual(['2 張湖5 湖3 說好']);
     // 寫對的湖後面接一句：照舊只存那一句。
     choices.length = 0;
     await say(e, '/派 1450 成功湖3 隊外最可疑', other);

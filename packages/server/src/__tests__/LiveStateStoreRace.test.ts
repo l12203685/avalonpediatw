@@ -4,10 +4,15 @@
  * 試算表沒有「是這一版才寫」的原子寫入：比版本、寫那一列是兩個請求。A 比完版本、B 寫了一份、A 再寫，就把 B 那一份蓋掉，
  * 而且兩邊都收到成功。這裡確認：寫完等一下再讀一次版本，被蓋掉的那一台（B）會收到 conflict，照原本的「重讀、合併、再寫」
  * 把自己的那一份補回去，最後兩份都在。假的試算表兩台共用，用閘門排出「A 比完版本 → B 寫完 → A 才寫進去」的順序。
+ * 關機前最後寫的那一次也一樣：程序要等到補寫完才結束（flushSimulation）。
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CellValue, SheetTab } from '../bots/digest/sheets';
+import { __setSimForTests, flushSimulation } from '../bots/simulation';
+import { SheetsSimBackend, SimPersistence, snapshotFromFile } from '../bots/simulation/persist';
+import { SimEngine, type SimRequest } from '../bots/simulation/session';
 import { LIVE_STATE_TAB, LiveStateStore, deriveLiveStateKey, type LiveSlot, type LiveStateSheets } from '../services/liveStateStore';
+import { fixtureBankWithMid } from './fixtures/simGames';
 
 const KEY = deriveLiveStateKey('test-jwt-secret');
 
@@ -22,6 +27,8 @@ function deferred(): Deferred {
 class SharedSheets implements LiveStateSheets {
   rows = new Map<number, CellValue[]>();
   readRanges: string[] = [];
+  /** 每個讀、寫花多久（假計時器用；0 = 馬上）。 */
+  latencyMs = 0;
   /** 下一次寫入先等這個（寫入「在路上」）；`arrived` 在寫入停住時 resolve。 */
   hold: { gate: Deferred; arrived: Deferred } | null = null;
 
@@ -33,8 +40,13 @@ class SharedSheets implements LiveStateSheets {
     return 7;
   }
 
+  private async lag(): Promise<void> {
+    if (this.latencyMs > 0) await new Promise<void>((r) => { setTimeout(r, this.latencyMs); });
+  }
+
   async readValues(range: string): Promise<unknown[][]> {
     this.readRanges.push(range);
+    await this.lag();
     const m = /!A(\d+):([A-Z]+)\d+$/.exec(range);
     if (!m) throw new Error(`bad range ${range}`);
     const row = this.rows.get(Number(m[1]));
@@ -48,6 +60,7 @@ class SharedSheets implements LiveStateSheets {
   async updateValues(range: string, values: CellValue[][]): Promise<void> {
     const m = /!A(\d+):/.exec(range);
     if (!m) throw new Error(`bad range ${range}`);
+    await this.lag();
     const hold = this.hold;
     if (hold) {
       this.hold = null;
@@ -171,5 +184,77 @@ describe('LiveStateStore: two servers writing the same row at once (#574 d)', ()
     await store.write('sim', { n: 1 }, null);
     expect(await store.write('sim', { n: 2 }, 'stale')).toEqual({ ok: false, conflict: true });
     expect((await store.read('sim'))?.json).toEqual({ n: 1 });
+  });
+});
+
+describe('關機前最後寫的那一份也被另一台蓋掉（#574）', () => {
+  const BANK = fixtureBankWithMid();
+  const OLD_USER: SimRequest = { platform: 'line', chatId: 'U-old', userId: 'U-old' };
+  const NEW_USER: SimRequest = { platform: 'line', chatId: 'U-new', userId: 'U-new' };
+
+  /** 一台真的伺服器：引擎＋存檔＋試算表（等待的秒數是正式機那一組）；計時器寫入關掉，只看關機那一次。 */
+  function simServer(sheets: SharedSheets): { engine: SimEngine; persistence: SimPersistence } {
+    const persistence = new SimPersistence({
+      backend: new SheetsSimBackend(new LiveStateStore(sheets, KEY)),
+      debounceMs: 3_600_000,
+      firstDelayMs: 3_600_000,
+      catchUpDelaysMs: [],
+      handoverMs: 0,
+      logger: { info: () => undefined, warn: () => undefined },
+    });
+    return { engine: new SimEngine({ bank: async () => BANK, random: () => () => 0, persistence }), persistence };
+  }
+  const say = async (engine: SimEngine, text: string, req: SimRequest): Promise<void> => { (await engine.handleText(text, req))?.commit(); };
+  /** 讓假的時間往前走，直到這件事做完。 */
+  async function run<T>(p: Promise<T>): Promise<T> {
+    let done = false;
+    const mark = (): void => { done = true; };
+    void p.then(mark, mark);
+    for (let i = 0; i < 200 && !done; i++) await vi.advanceTimersByTimeAsync(500);
+    return p;
+  }
+  /** 試算表上現在的內容：每一題的題號和派過的隊。 */
+  async function saved(sheets: SharedSheets): Promise<string[]> {
+    sheets.latencyMs = 0;
+    const got = snapshotFromFile((await new LiveStateStore(sheets, KEY).read('sim'))?.json);
+    if (got === 'version') throw new Error('bad file');
+    return got.snapshot.sessions.map((s) => `${s.exerciseId}:${[...s.answers.values()].flat().map((a) => a.team.join('')).join(',')}`).sort();
+  }
+
+  afterEach(() => {
+    __setSimForTests({ engine: null, persistence: null });
+    vi.useRealTimers();
+  });
+
+  it('the process stays up until the overwritten answer is merged and written again (each request takes 1 s)', async () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, 23, 0, 0) });
+    const sheets = new SharedSheets();
+    sheets.latencyMs = 1_000;
+    const old = simServer(sheets);
+    await run(old.persistence.restore());
+    await say(old.engine, '/模擬 W0000-4', OLD_USER);
+    await run(old.persistence.flush());
+    const fresh = simServer(sheets);
+    await run(fresh.persistence.restore());
+
+    // 新的那台：比完版本、寫入送出去了但還沒寫進去。
+    const freshWrite = { gate: deferred(), arrived: deferred() };
+    sheets.hold = freshWrite;
+    await say(fresh.engine, '/模擬 W0001-4', NEW_USER);
+    const freshDone = fresh.persistence.flush();
+    await run(freshWrite.arrived.promise);
+
+    // 舊的那台：剛收到一個作答就要關機。它寫進去之後，新的那台的寫入才蓋上來。
+    await say(old.engine, '/派 469', OLD_USER);
+    __setSimForTests({ engine: old.engine, persistence: old.persistence });
+    const atExit = flushSimulation().then(() => saved(sheets));
+    await vi.advanceTimersByTimeAsync(3_000);
+    freshWrite.gate.resolve();
+
+    // 程序結束的那一刻，試算表上兩台的都在。
+    expect(await run(atExit)).toEqual(['W0000-4:469', 'W0001-4:']);
+    await run(freshDone);
+    old.persistence.stop();
+    fresh.persistence.stop();
   });
 });

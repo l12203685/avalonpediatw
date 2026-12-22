@@ -105,8 +105,10 @@ export function startSimulation(): void {
 /**
  * 關機前呼叫（server 的 index.ts 收到 SIGTERM）：把還沒寫進存檔的題目寫完。最久等 `timeoutMs`，從不丟錯。
  * 模擬沒被用過（沒建過引擎）就什麼都不做。
+ * 預設 22 秒（index.ts 25 秒就結束程序）：試算表寫完要再等 5–8 秒看有沒有被另一台蓋掉（liveStateStore.ts），被蓋掉的話重讀、合併、
+ * 再寫還要幾秒；只等 8 秒的話，重寫做到一半程序就結束了（#574）。沒有東西要寫就馬上回來。
  */
-export async function flushSimulation(timeoutMs = 8_000): Promise<void> {
+export async function flushSimulation(timeoutMs = 22_000): Promise<void> {
   const choicesDone = choiceLog ? choiceLog.flush() : Promise.resolve();
   if (!persistence) {
     await Promise.race([choicesDone, new Promise<void>((resolve) => { setTimeout(resolve, timeoutMs).unref?.(); })]);

@@ -157,16 +157,14 @@ export async function initializeBots(): Promise<void> {
 }
 
 /**
- * 關機前（server 的 index.ts 收到 SIGTERM／SIGINT）：把模擬瓦還沒寫進存檔的題目寫完，重啟後接得回來。
- * 最久等 `timeoutMs`（Render 給 30 秒），從不丟錯；log 只有固定文字。
+ * 關機前（server 的 index.ts 收到 SIGTERM／SIGINT）：把模擬瓦還沒寫進存檔的題目寫完，重啟後接得回來；珍珠還沒寫的也寫掉。
+ * 兩件事同時做（模擬瓦最久會等 22 秒，排在它後面會來不及）。從不丟錯；log 只有固定文字。
  */
-export async function shutdownBots(timeoutMs = 8_000): Promise<void> {
-  try {
-    await flushSimulation(timeoutMs);
-  } catch {
-    console.warn('[sim] flushing open exercises at shutdown failed');
-  }
-  await flushPearl();
+export async function shutdownBots(): Promise<void> {
+  await Promise.all([
+    flushSimulation().catch(() => { console.warn('[sim] flushing open exercises at shutdown failed'); }),
+    flushPearl(),
+  ]);
 }
 
 /**
