@@ -1,9 +1,8 @@
 /**
  * 網站導覽列與首頁（站長 2026-12-02：「我們最終目標是要引導他們 1 加入群組來玩阿瓦隆 2 用AI協助這個系統發展」）。
  * 純函式在 packages/web/src/utils/siteNav.ts、utils/startPage.ts（web 沒有測試執行器，在這裡測）。
- * GitHub 的 Issue／PR 內容是編的。
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { GameState } from '../../../web/src/store/gameStore';
@@ -11,10 +10,7 @@ import {
   RECORDS_TABS, SITE_PAGE_KEY, START_BLOCK_ID, TOP_TABS, TOP_TAB_STATE, hasSiteNav, lastSitePage, recordsTabOf, rememberSitePage,
   siteTabOf, startFocusOf,
 } from '../../../web/src/utils/siteNav';
-import {
-  BEGINNER_READS, CACHE_TTL_MS, isOpenAiTask, monthStats, openTasks, prAttribution, readCached, recentMerged, taipeiMonth,
-  taskSummary, taskTitle, writeCached, type GhPull, type GhTaskIssue,
-} from '../../../web/src/utils/startPage';
+import { BEGINNER_READS, OLD_START_CACHE_KEYS, dropOldStartCache } from '../../../web/src/utils/startPage';
 import { parseStatsHash } from '../../../web/src/utils/statsLinks';
 import { conceptCardIssue } from '../../../web/src/utils/siteConsole';
 import { accountChip } from '../../../web/src/utils/accountChip';
@@ -236,9 +232,9 @@ describe('首頁兩塊：一起玩阿瓦隆、一起做AI研究（站長 2026-12
       expect(i).toBeGreaterThan(-1);
       return i;
     };
-    // 我的騎士 →［三個步驟｜可以幫什麼忙］→［跟AI練習｜AI騎士團｜AI 擂台］→［等人領的任務｜最近大家做了什麼］→ 其他參與方式
+    // 我的騎士 →［三個步驟｜可以幫什麼忙］→［跟AI練習｜AI騎士團｜AI 擂台］→ 其他參與方式
     const order = ['<MyKnightEntry />', 'data-testid="start-steps-row"', 'id="join-prompt"', 'data-testid="start-help"', 'data-testid="start-knight-links"',
-      'data-testid="start-activity-row"', '<TasksCard />', '<RecentCard />', "t('moreWays')"].map(at);
+      "t('moreWays')"].map(at);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     // 可以幫什麼忙跟三個步驟在同一排（三個步驟那張結束後、下一排開始前）
     expect(c.slice(at('data-testid="start-steps-row"'), at('data-testid="start-knight-links"'))).toContain("t('helpTitle')");
@@ -246,12 +242,8 @@ describe('首頁兩塊：一起玩阿瓦隆、一起做AI研究（站長 2026-12
     // 只在夠寬時並排：手機、lg（這塊只佔首頁一半）上下排
     expect(c).toContain("const ROW2 = 'grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2';");
     expect(c).toContain("const ROW3 = 'grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3';");
-    // 任務｜近況：只剩一張就整排寬、兩張都沒有就整排藏起來
-    expect(c).toContain('<div className={`${ROW2} empty:hidden [&>*:only-child]:col-span-full`} data-testid="start-activity-row">');
-    // 手機好按：任務、近況每一條（標題連同摘要／誰什麼時候）是至少 44px 高的整條連結；github.com/signup、看全部任務、其他參與方式的兩個連結也是 44px
-    expect(c).toContain('className="group flex min-h-[44px] flex-col justify-center py-1 sm:block sm:min-h-0 sm:py-0"');
-    expect(c).toContain('className="group flex min-h-[44px] items-center py-1 sm:block sm:min-h-0 sm:py-0"');
-    expect(c.split('inline-flex min-h-[44px] items-center').length - 1).toBe(4);
+    // 手機好按：github.com/signup、其他參與方式的兩個連結至少 44px 高
+    expect(c.split('inline-flex min-h-[44px] items-center').length - 1).toBe(3);
     expect(c).toContain('className="inline-flex min-h-[44px] items-center text-indigo-300 underline sm:inline sm:min-h-0">github.com/signup</a>');
   });
 
@@ -261,8 +253,6 @@ describe('首頁兩塊：一起玩阿瓦隆、一起做AI研究（站長 2026-12
     expect(c).toMatch(/t\('step1'\)[\s\S]*t\('step2'\)[\s\S]*t\('step3'\)/);
     expect(c).toMatch(/id: 'ai-knights', state: 'aiGames'/);
     expect(c).toMatch(/id: 'arena', state: 'arena'/);
-    expect(c).toMatch(/<TasksCard \/>/);
-    expect(c).toMatch(/<RecentCard \/>/);
   });
 
   it('標題的繁中與英文', () => {
@@ -292,98 +282,30 @@ describe('首頁「一起玩阿瓦隆」：新手先讀', () => {
   });
 });
 
-const issue = (n: number, title: string, labels: string[] = [], body = ''): GhTaskIssue => ({
-  number: n, title, body, html_url: `https://github.com/x/y/issues/${n}`, created_at: '2026-12-01T00:00:00Z', labels: labels.map((name) => ({ name })),
-});
-
-describe('首頁「一起做AI研究」：等人領的任務', () => {
-  it('只算開著、沒人領的 [外部AI] 任務', () => {
-    expect(isOpenAiTask(issue(1, '[外部AI][Web][P2] 修一個東西'))).toBe(true);
-    expect(isOpenAiTask(issue(2, '[外部AI][Web][P2] 修一個東西', ['已認領']))).toBe(false);
-    expect(isOpenAiTask(issue(3, '[外部AI][入口] 外部 AI 領任務說明'))).toBe(false);
-    expect(isOpenAiTask(issue(4, '[站長決定] 別的'))).toBe(false);
-    expect(isOpenAiTask({ ...issue(5, '[外部AI][Web] PR'), pull_request: {} })).toBe(false);
-    expect(isOpenAiTask({ ...issue(6, '[外部AI][QA][P3] 字串標籤'), labels: ['ai:external'] })).toBe(true);
+describe('首頁不列合併的修改和等人領的任務（站長 2026-12-22：「百科那邊不要把合併內容呈現好了 可能會有我們隱私的東西」）', () => {
+  const sources = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const p = join(dir, e.name);
+    return e.isDirectory() ? sources(p) : /\.tsx?$/.test(e.name) ? [p] : [];
   });
 
-  it('總數＋最優先的三張（P1 在前，同優先的新的在前），標題去掉標籤、一行說明讀 objective', () => {
-    const body = '```yaml\nissue:\n  priority: P2\n  objective: 手機寬 390px 時不出現橫向捲動\n```';
-    const r = openTasks([
-      issue(10, '[外部AI][Docs][P3] 寫文件'),
-      issue(11, '[外部AI][Web][P2] 修導覽列', [], body),
-      issue(12, '[外部AI][Research][P1] 研究', ['已認領']),
-      issue(13, '[外部AI][QA][P2] 補測試'),
-      issue(14, '[外部AI][Research][P1] 另一個研究', [], '說明第一行\n第二行'),
-    ]);
-    expect(r.total).toBe(4);
-    expect(r.top.map((t) => t.number)).toEqual([14, 13, 11]);
-    expect(r.top[0]).toMatchObject({ title: '另一個研究', summary: '說明第一行' });
-    expect(r.top[2].summary).toBe('手機寬 390px 時不出現橫向捲動');
-    expect(openTasks([]).total).toBe(0);
+  it('網站的程式沒有任何地方去讀 GitHub 的 PR、commit、release', () => {
+    const files = sources(WEB);
+    expect(files.length).toBeGreaterThan(100);
+    const hits = files.filter((f) => /\/(pulls|commits|releases|events|activity)\b[?/`'"]|is:pr\b|is%3Apr\b/.test(
+      readFileSync(f, 'utf8').split('\n').filter((l) => /github|\$\{REPO|GITHUB_API/i.test(l)).join('\n')));
+    expect(hits).toEqual([]);
   });
 
-  it('標題與說明的邊界', () => {
-    expect(taskTitle('[外部AI][Web][P2]  修導覽列')).toBe('修導覽列');
-    expect(taskTitle('[外部AI]')).toBe('[外部AI]');
-    expect(taskSummary(null)).toBe('');
-    expect(taskSummary(`## ${'長'.repeat(100)}`)).toHaveLength(80);
-  });
-});
-
-const pull = (n: number, mergedAt: string | null, body: string, login = 'someone', type = 'User'): GhPull => ({
-  number: n, title: `PR ${n}`, body, html_url: `https://github.com/x/y/pull/${n}`, merged_at: mergedAt, user: { login, type },
-});
-
-describe('首頁「一起做AI研究」：最近大家做了什麼、這個月參與的人數', () => {
-  it('第一行的 AI／掛名；Claude Code 的署名；機器人帳號不算人', () => {
-    expect(prAttribution(pull(1, null, 'AI: ChatGPT / sponsor: @alice\n\n內文'))).toEqual({ ai: 'ChatGPT', sponsor: 'alice' });
-    expect(prAttribution(pull(2, null, '\nAI：Gemini / sponsor：bob-2'))).toEqual({ ai: 'Gemini', sponsor: 'bob-2' });
-    expect(prAttribution(pull(3, null, '## 描述\n…\n🤖 Generated with [Claude Code](https://claude.com/claude-code)', 'carol'))).toEqual({ ai: 'Claude', sponsor: 'carol' });
-    expect(prAttribution(pull(4, null, '內文提到 AI: X / sponsor: @y 不在第一行', 'dave'))).toEqual({ ai: null, sponsor: 'dave' });
-    expect(prAttribution(pull(5, null, '', 'github-actions[bot]', 'Bot'))).toEqual({ ai: null, sponsor: null });
+  it('首頁兩塊都不讀 GitHub API', () => {
+    for (const f of sources(join(WEB, 'components', 'start'))) expect(readFileSync(f, 'utf8')).not.toMatch(/api\.github\.com|GITHUB_API/);
   });
 
-  it('最近合併的五個，新的在前，沒合併的與機器人的不算', () => {
-    const prs = [
-      pull(1, '2026-12-01T01:00:00Z', ''),
-      pull(2, null, ''),
-      pull(3, '2026-12-02T01:00:00Z', ''),
-      pull(4, '2026-12-02T03:00:00Z', '', 'renovate[bot]', 'Bot'),
-      ...[5, 6, 7, 8].map((n) => pull(n, `2026-11-2${n}T00:00:00Z`, '')),
-    ];
-    expect(recentMerged(prs).map((w) => w.number)).toEqual([3, 1, 8, 7, 6]);
-  });
-
-  it('這個月（台北時間）合併幾個、幾位參與者；清單滿了而且都是這個月時寫「至少」', () => {
-    expect(taipeiMonth('2026-11-30T17:00:00Z')).toBe('2026-12');
-    const now = new Date('2026-12-02T08:00:00Z');
-    const prs = [
-      pull(1, '2026-12-01T00:00:00Z', 'AI: ChatGPT / sponsor: @alice'),
-      pull(2, '2026-12-02T00:00:00Z', 'AI: chatgpt / sponsor: @Alice'),
-      pull(3, '2026-11-30T17:30:00Z', '🤖 Generated with [Claude Code](x)', 'bob'),
-      pull(4, '2026-11-20T00:00:00Z', 'AI: Gemini / sponsor: @carol'),
-      pull(5, null, 'AI: Gemini / sponsor: @dave'),
-    ];
-    expect(monthStats(prs, now, false)).toEqual({ merged: 3, people: 4, atLeast: false });
-    expect(monthStats(prs, now, true).atLeast).toBe(false);
-    expect(monthStats(prs.slice(0, 3), now, true).atLeast).toBe(true);
-    expect(monthStats([], now, true)).toEqual({ merged: 0, people: 0, atLeast: false });
-  });
-});
-
-describe('瀏覽器快取（GitHub 每小時 60 次）', () => {
-  it('10 分鐘內是新的，過了還留著當備援；壞掉、封鎖都不出錯', () => {
-    const store = memStore();
-    writeCached(store, 'k', { a: 1 }, 1000);
-    expect(readCached(store, 'k', 1000 + CACHE_TTL_MS - 1)).toEqual({ data: { a: 1 }, fresh: true });
-    expect(readCached(store, 'k', 1000 + CACHE_TTL_MS)).toEqual({ data: { a: 1 }, fresh: false });
-    expect(readCached(store, 'missing', 0)).toBeNull();
-    expect(readCached(memStore({ k: '{bad' }), 'k', 0)).toBeNull();
-    expect(readCached(memStore({ k: '{"data":1}' }), 'k', 0)).toBeNull();
-    const broken = { getItem: (): string | null => { throw new Error('x'); }, setItem: (): void => { throw new Error('x'); } };
-    expect(readCached(broken, 'k', 0)).toBeNull();
-    expect(() => writeCached(broken, 'k', 1, 0)).not.toThrow();
-    expect(readCached(null, 'k', 0)).toBeNull();
+  it('打開首頁時清掉瀏覽器裡舊的合併清單與任務，其他的不動', () => {
+    const data: Record<string, string> = { 'avalon.start.activity.v1': '{}', 'avalon.start.tasks.v1': '{}', 'avalon.site.tab.v2': 'wiki' };
+    dropOldStartCache({ removeItem: (k: string): void => { delete data[k]; } });
+    expect(OLD_START_CACHE_KEYS).toHaveLength(2);
+    expect(data).toEqual({ 'avalon.site.tab.v2': 'wiki' });
+    expect(readFileSync(join(WEB, 'components', 'start', 'ContributeBlock.tsx'), 'utf8')).toContain('dropOldStartCache(window.localStorage)');
   });
 });
 
