@@ -28,11 +28,11 @@
  * 篩選失敗或沒設金鑰 → 一律標「指令」，交給收件匣巡檢自己看原文，寧可多看不漏。
  *
  * 群組待辦（2026-12-19）：貓腳印群組（LINE 或 Discord）裡新增的待辦也寫一份進收件匣，
- * 檔名 yyyymmdd_HHMMSS.todo。站長本人和可可（「語音設定」的 owner_line_user_id /
+ * 檔名 yyyymmdd_HHMMSS.todo。站長本人和另一位成員（「語音設定」的 owner_line_user_id /
  * owner_discord_user_id，加上 trusted_line_user_ids / trusted_discord_user_ids）加的標「指令」；
  * 其他人加的標「他人待辦」，只列給站長看，不當指令。群組裡不多發訊息（待辦本身的「記下了」照舊）。
  *
- * 群組安排訊息（2026-12-21）：站長和可可在群組裡不是斜線指令的文字，也過一次 Gemini（群組版提示），
+ * 群組安排訊息（2026-12-21）：兩位成員在群組裡不是斜線指令的文字，也過一次 Gemini（群組版提示），
  * 是要助理安排、記、提醒、查的事才寫進收件匣（檔名 .msg，第一行「指令」）；閒聊什麼都不寫。
  * 花錢、對外寄送或代發訊息、刪除或其他不可逆的事，收件匣檔註明不論誰提出都先列給站長。
  *
@@ -41,6 +41,7 @@
 import { createHash, randomBytes } from 'crypto';
 import { a1Range, type CellValue } from '../digest/sheets';
 import { parseCommand, type LifeMessage, type TodoAddedEvent } from './life';
+import { filterCategories, pearlMembers } from './settings';
 
 export const VOICE_CONFIG_TAB = '語音設定';
 export const VOICE_LOG_TAB = '語音紀錄';
@@ -67,32 +68,39 @@ export const STT_PROMPT = [
   '只輸出逐字稿本身，不要加說明、引號或標題。聽不到人聲就輸出空白。',
 ].join('\n');
 
-/** 指令類別（收件匣分派用）。 */
-export const FILTER_CATEGORIES = ['工作', '貓腳印', '財務', '伴侶', '其他'] as const;
 export const FILTER_MAX_COMMANDS = 10;
 const FILTER_TIMEOUT_MS = 20_000;
 
-export const FILTER_PROMPT = [
-  '你是 Edward 的私人助理。下面是他傳給你的一則訊息（語音逐字稿或打字），',
-  '可能是要你去做、去查、去記、去提醒的事，也可能只是閒聊、心情、自言自語或試麥。',
-  '請把其中每一件要助理處理的事抽成一句完整、單獨看得懂的指令，照他的原意，不要加料。',
-  '每件標一個類別：工作（永生樹、ZERO、程式、AI 協作、公司）、貓腳印（珍珠、家裡、行程、吃飯、生活）、財務（錢、帳、投資、訂閱）、伴侶（AI 伴侶專案、四季）、其他。',
-  '沒有任何要處理的事，就回 is_command false、commands 空陣列。',
-  '只輸出 JSON：{"is_command": true 或 false, "commands": [{"category": "工作", "text": "…"}]}',
-  '',
-  '訊息：',
-].join('\n');
+/** 分類說明：「工作（程式、公司）、家裡（…）、其他」。 */
+const categoryLine = (): string => filterCategories().map((c) => (c.hint ? `${c.name}（${c.hint}）` : c.name)).join('、');
 
-export const GROUP_FILTER_PROMPT = [
-  '下面是 Edward 和伴侶可可在家庭群組「貓腳印」裡的一則訊息（珍珠是他們的貓）。群組裡大多是兩人閒聊。',
-  '只有要助理處理的事才算指令：叫助理記下、提醒、排進行程、安排、預約、查資料，或明講要加進待辦或行程的計畫（例如「週六下午帶珍珠打疫苗」「幫我們找週末餐廳」）。',
-  '兩人互相說的話、心情、貼文、感想、問對方的事、已經發生的事，都不算。',
-  '每件指令抽成一句完整、單獨看得懂的話，照原意，不要加料。類別：工作、貓腳印（珍珠、家裡、行程、吃飯、生活）、財務、伴侶（AI 伴侶專案、四季）、其他。',
-  '沒有任何指令就回 is_command false、commands 空陣列。',
-  '只輸出 JSON：{"is_command": true 或 false, "commands": [{"category": "貓腳印", "text": "…"}]}',
-  '',
-  '訊息：',
-].join('\n');
+export function filterPrompt(): string {
+  return [
+    `你是 ${pearlMembers()?.owner.name ?? '站長'} 的私人助理。下面是他傳給你的一則訊息（語音逐字稿或打字），`,
+    '可能是要你去做、去查、去記、去提醒的事，也可能只是閒聊、心情、自言自語或試麥。',
+    '請把其中每一件要助理處理的事抽成一句完整、單獨看得懂的指令，照他的原意，不要加料。',
+    `每件標一個類別：${categoryLine()}。`,
+    '沒有任何要處理的事，就回 is_command false、commands 空陣列。',
+    '只輸出 JSON：{"is_command": true 或 false, "commands": [{"category": "上面其中一個類別", "text": "…"}]}',
+    '',
+    '訊息：',
+  ].join('\n');
+}
+
+export function groupFilterPrompt(): string {
+  const m = pearlMembers();
+  const who = m ? `${m.owner.name} 和 ${m.partner.name}` : '兩位成員';
+  return [
+    `下面是 ${who} 在家庭群組「貓腳印」裡的一則訊息（珍珠是家裡的貓）。群組裡大多是兩人閒聊。`,
+    '只有要助理處理的事才算指令：叫助理記下、提醒、排進行程、安排、預約、查資料，或明講要加進待辦或行程的計畫（例如「週六下午帶貓打疫苗」「幫我們找週末餐廳」）。',
+    '兩人互相說的話、心情、貼文、感想、問對方的事、已經發生的事，都不算。',
+    `每件指令抽成一句完整、單獨看得懂的話，照原意，不要加料。類別：${categoryLine()}。`,
+    '沒有任何指令就回 is_command false、commands 空陣列。',
+    '只輸出 JSON：{"is_command": true 或 false, "commands": [{"category": "上面其中一個類別", "text": "…"}]}',
+    '',
+    '訊息：',
+  ].join('\n');
+}
 
 /** 群組訊息短於這個長度（字）就不篩，省 Gemini 額度（「好」「哈哈」之類）。 */
 export const GROUP_MIN_CHARS = 4;
@@ -120,7 +128,7 @@ export function parseFilter(raw: string | null): CommandFilter | null {
       const cc = c as { category?: unknown; text?: unknown };
       const text = s(cc?.text).replace(/\s+/g, ' ').trim().slice(0, 300);
       const cat = s(cc?.category).trim();
-      return { category: (FILTER_CATEGORIES as readonly string[]).includes(cat) ? cat : '其他', text };
+      return { category: filterCategories().some((x) => x.name === cat) ? cat : '其他', text };
     })
     .filter((c) => c.text)
     .slice(0, FILTER_MAX_COMMANDS);
@@ -169,7 +177,7 @@ export interface DirectTextEvent {
   at: number;
 }
 
-/** Edward 在 Discord 私訊珍珠 bot 的一則文字。 */
+/** 站長在 Discord 私訊珍珠 bot 的一則文字。 */
 export interface DiscordDmEvent {
   authorId: string;
   messageId: string;
@@ -222,7 +230,7 @@ interface VoiceConfig {
   owner: string;
   /** 站長的 Discord user id（純數字）；沒設 → Discord 上站長加的待辦認不出是他。 */
   ownerDiscord: string;
-  /** 群組裡和站長一樣算指令的人（可可）：LINE / Discord user id。 */
+  /** 群組裡和站長一樣算指令的人：LINE / Discord user id。 */
   trustedLine: string[];
   trustedDiscord: string[];
   webappUrl: string;
@@ -289,7 +297,7 @@ export function voiceToCommand(transcript: string): string {
 }
 
 /**
- * 一對一才有的寬鬆寫法：開頭就是時間（「18:00 叫貓貓起床」「明天早上8點 倒垃圾」「30分鐘後 拿衣服」）
+ * 一對一才有的寬鬆寫法：開頭就是時間（「18:00 收衣服」「明天早上8點 倒垃圾」「30分鐘後 拿衣服」）
  * 或「…提醒我…」，當成提醒。群組不用這條，免得聊天被抓。
  */
 export function directToCommand(text: string): string {
@@ -514,7 +522,7 @@ export class PearlVoice {
   }
 
   /** 指令篩選；沒設金鑰或失敗 → null（失敗會記代碼）。 */
-  async classify(text: string, prompt: string = FILTER_PROMPT): Promise<CommandFilter | null> {
+  async classify(text: string, prompt: string = filterPrompt()): Promise<CommandFilter | null> {
     const key = this.opts.geminiKey;
     if (!key || !text.trim()) return null;
     const models = [...new Set([this.opts.model || PEARL_DEFAULT_STT_MODEL, PEARL_DEFAULT_STT_MODEL, ...PEARL_FALLBACK_STT_MODELS])];
@@ -615,20 +623,22 @@ export class PearlVoice {
     return p;
   }
 
-  /** 群組發話人是誰：站長 → 狒、可可（trusted）→ 可；其他或認不出來 → null。 */
+  /** 群組發話人的成員代號（settings.ts）：站長、另一位成員（trusted）；其他、認不出來或設定還沒讀到 → null。 */
   async memberCode(m: { platform: 'LINE' | 'DC'; authorId?: string; direct?: boolean }): Promise<string | null> {
-    if (m.direct) return '狒';
+    const mem = pearlMembers();
+    if (!mem) return null;
+    if (m.direct) return mem.owner.code;
     const cfg = await this.config();
     if (!cfg || !m.authorId) return null;
     const owner = m.platform === 'LINE' ? m.authorId === cfg.owner : !!cfg.ownerDiscord && m.authorId === cfg.ownerDiscord;
-    if (owner) return '狒';
+    if (owner) return mem.owner.code;
     const trusted = m.platform === 'LINE' ? cfg.trustedLine.includes(m.authorId) : cfg.trustedDiscord.includes(m.authorId);
-    return trusted ? '可' : null;
+    return trusted ? mem.partner.code : null;
   }
 
   /**
    * 這個 Discord 帳號對應的 LINE user id：先看「語音設定」discord_line_map，再看站長本人
-   * （owner_discord_user_id ↔ owner_line_user_id），可可那組只有各一個時也配對。認不出 → null。
+   * （owner_discord_user_id ↔ owner_line_user_id），另一位成員只有各一個時也配對。認不出 → null。
    */
   async lineIdForDiscord(discordId: string): Promise<string | null> {
     const cfg = await this.config();
@@ -774,7 +784,7 @@ export class PearlVoice {
     else this.stats.saveFailures++;
   }
 
-  /** 群組裡一則不是斜線指令的文字。站長和可可的安排類訊息才寫進收件匣；不丟錯、不回話。 */
+  /** 群組裡一則不是斜線指令的文字。兩位成員的安排類訊息才寫進收件匣；不丟錯、不回話。 */
   handleGroupMessage(msg: LifeMessage): Promise<void> {
     const run = (): Promise<void> => this.processGroupMessage(msg).catch((err: unknown) => {
       this.stats.lastError = `group-${err instanceof Error ? err.name : 'error'}`;
@@ -790,7 +800,7 @@ export class PearlVoice {
     const cfg = await this.config();
     if (!cfg || !isTrusted(cfg, m)) return;
     this.stats.groupMessages++;
-    const f = await this.classify(text, GROUP_FILTER_PROMPT);
+    const f = await this.classify(text, groupFilterPrompt());
     if (!f) this.stats.filterFailures++;
     if (!f?.isCommand) return;
     this.stats.groupInstructions++;

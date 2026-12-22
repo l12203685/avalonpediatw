@@ -1,6 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { PearlExtras, parseExtrasCommand, detectStatus, splitItems, LIST_TAB, STATUS_TAB } from '../bots/pearl/extras';
 import { PearlLife, parseCommand, RESTAURANT_TAB, type PearlLifeSheets } from '../bots/pearl/life';
+import { setPearlMembers } from '../bots/pearl/settings';
+import { SAMPLE_MEMBERS } from './fixtures/pearlMembers';
+
+setPearlMembers(SAMPLE_MEMBERS);
+
 
 const MON = Date.parse('2026-12-21T18:00:00+08:00');
 
@@ -43,7 +48,7 @@ function setup() {
   let now = MON;
   const sheets = new FakeSheets();
   const extras = new PearlExtras({ sheets, now: () => now });
-  const life = new PearlLife({ sheets, calendar: null, extras, broadcast: async () => undefined, now: () => now, random: () => 0, whoIs: async (m) => (m.speaker === 'E' ? '狒' : '可') });
+  const life = new PearlLife({ sheets, calendar: null, extras, broadcast: async () => undefined, now: () => now, random: () => 0, whoIs: async (m) => (m.speaker === 'E' ? '明' : '華') });
   const msg = (text: string, speaker = 'E') => ({ platform: 'LINE' as const, text, speaker, messageId: 'm', at: now });
   return { sheets, extras, life, msg, set: (ms: number) => (now = ms) };
 }
@@ -54,7 +59,7 @@ describe('extras parsing', () => {
     expect(parseExtrasCommand('買了 3')).toEqual({ kind: 'listDone', list: '購物', keys: ['3'] });
     expect(parseExtrasCommand('取貨 全家 洗衣精')).toEqual({ kind: 'listAdd', list: '取貨', items: ['全家 洗衣精'] });
     expect(parseExtrasCommand('拿了 洗衣精')).toMatchObject({ kind: 'listDone', list: '取貨' });
-    expect(parseExtrasCommand('吃過 鼎泰豐')).toEqual({ kind: 'eaten', name: '鼎泰豐' });
+    expect(parseExtrasCommand('吃過 甲餐廳')).toEqual({ kind: 'eaten', name: '甲餐廳' });
     expect(parseExtrasCommand('/在哪')).toEqual({ kind: 'where' });
     expect(parseExtrasCommand('在哪')).toBeNull();
     expect(parseExtrasCommand('買了嗎')).toBeNull();
@@ -101,15 +106,15 @@ describe('PearlExtras', () => {
     await t.life.handleMessage(t.msg('到家了', 'K'));
     expect(t.sheets.data.get(STATUS_TAB)!.length).toBe(3);
     const r = (await t.life.handleMessage(t.msg('/在哪'))).text!;
-    expect(r).toBe('可：18:30 到家\n狒：18:00 下班');
+    expect(r).toBe('華：18:30 到家\n明：18:00 下班');
   });
 
   it('吃過 excludes from /吃什麼', async () => {
     const t = setup();
-    t.sheets.data.set(RESTAURANT_TAB, [['h'], ['鼎泰豐', 'u1', '想吃'], ['春水堂', 'u2', '想吃']]);
-    await t.life.handleMessage(t.msg('吃過 鼎泰豐'));
+    t.sheets.data.set(RESTAURANT_TAB, [['h'], ['甲餐廳', 'u1', '想吃'], ['乙餐廳', 'u2', '想吃']]);
+    await t.life.handleMessage(t.msg('吃過 甲餐廳'));
     const r = (await t.life.handleMessage(t.msg('/吃什麼'))).text!;
-    expect(r).toContain('春水堂');
-    expect(r).not.toContain('鼎泰豐');
+    expect(r).toContain('乙餐廳');
+    expect(r).not.toContain('甲餐廳');
   });
 });

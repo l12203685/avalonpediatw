@@ -81,7 +81,7 @@ function setup(start = MON_15) {
 const msg = (text: string, extra: Partial<{ direct: boolean }> = {}) => ({
   platform: 'LINE' as const,
   text,
-  speaker: '狒狒',
+  speaker: '小明',
   messageId: 'm1',
   at: MON_15,
   ...extra,
@@ -89,13 +89,13 @@ const msg = (text: string, extra: Partial<{ direct: boolean }> = {}) => ({
 
 describe('parseReminder', () => {
   it('只寫時間：今天；已過 → 明天', () => {
-    const a = parseReminder('18:00 叫貓貓起床', MON_15);
-    expect(a).toEqual({ ok: true, value: { text: '叫貓貓起床', date: '2026-12-21', time: '18:00', repeat: '', defaultedTime: false } });
+    const a = parseReminder('18:00 收衣服', MON_15);
+    expect(a).toEqual({ ok: true, value: { text: '收衣服', date: '2026-12-21', time: '18:00', repeat: '', defaultedTime: false } });
     const b = parseReminder('早上8點 倒垃圾', MON_15);
     expect(b.ok && b.value).toMatchObject({ date: '2026-12-22', time: '08:00', text: '倒垃圾' });
   });
   it('日期＋下午、晚上、半點', () => {
-    expect(parseReminder('明天下午3點半 帶珍珠打疫苗', MON_15)).toMatchObject({ ok: true, value: { date: '2026-12-22', time: '15:30', text: '帶珍珠打疫苗' } });
+    expect(parseReminder('明天下午3點半 洗車', MON_15)).toMatchObject({ ok: true, value: { date: '2026-12-22', time: '15:30', text: '洗車' } });
     expect(parseReminder('今晚9點 吃藥', MON_15)).toMatchObject({ ok: true, value: { date: '2026-12-21', time: '21:00' } });
     expect(parseReminder('週三 晚上7點 打球', MON_15)).toMatchObject({ ok: true, value: { date: '2026-12-23', time: '19:00' } });
   });
@@ -116,7 +116,7 @@ describe('parseReminder', () => {
   });
   it('錯誤', () => {
     expect(parseReminder('18:00', MON_15).ok).toBe(false);
-    expect(parseReminder('叫貓貓起床', MON_15).ok).toBe(false);
+    expect(parseReminder('收衣服', MON_15).ok).toBe(false);
     expect(parseReminder('12/1 繳費', Date.parse('2026-12-21T15:00:00+08:00'))).toMatchObject({ ok: false });
   });
   it('nextDate', () => {
@@ -128,21 +128,21 @@ describe('parseReminder', () => {
 
 describe('parseReminderCommand', () => {
   it('認得指令，聊天不抓', () => {
-    expect(parseReminderCommand('提醒 18:00 叫貓貓起床')).toEqual({ kind: 'remind', body: '18:00 叫貓貓起床' });
+    expect(parseReminderCommand('提醒 18:00 收衣服')).toEqual({ kind: 'remind', body: '18:00 收衣服' });
     expect(parseReminderCommand('提醒：明天8點倒垃圾')).toMatchObject({ kind: 'remind' });
     expect(parseReminderCommand('幫我提醒明天早上8點倒垃圾')).toMatchObject({ kind: 'remind', body: '明天早上8點倒垃圾' });
     expect(parseReminderCommand('提醒你喔')).toBeNull();
     expect(parseReminderCommand('提醒清單')).toEqual({ kind: 'remindList' });
     expect(parseReminderCommand('取消提醒 3')).toEqual({ kind: 'remindCancel', ids: [3] });
-    expect(parseCommand('提醒 18:00 叫貓貓起床')).toMatchObject({ kind: 'remind' });
+    expect(parseCommand('提醒 18:00 收衣服')).toMatchObject({ kind: 'remind' });
   });
   it('一對一寬鬆寫法', () => {
-    expect(directToCommand('18:00 叫貓貓起床')).toBe('/提醒 18:00 叫貓貓起床');
+    expect(directToCommand('18:00 收衣服')).toBe('/提醒 18:00 收衣服');
     expect(directToCommand('明天早上8點提醒我倒垃圾')).toBe('/提醒 明天早上8點 倒垃圾');
     expect(directToCommand('30分鐘後 拿衣服')).toBe('/提醒 30分鐘後 拿衣服');
     expect(directToCommand('今天好累')).toBe('今天好累');
     expect(directToCommand('待辦 買貓砂')).toBe('待辦 買貓砂');
-    expect(botHandlesFully('/提醒 18:00 叫貓貓起床')).toBe(true);
+    expect(botHandlesFully('/提醒 18:00 收衣服')).toBe(true);
     expect(botHandlesFully('待辦 買貓砂')).toBe(false);
   });
 });
@@ -150,7 +150,7 @@ describe('parseReminderCommand', () => {
 describe('PearlReminders', () => {
   it('群組設的到點發群組，只發一次', async () => {
     const t = setup();
-    const r = await t.life.handleMessage(msg('提醒 18:00 叫貓貓起床'));
+    const r = await t.life.handleMessage(msg('提醒 18:00 收衣服'));
     expect(r.text).toContain('#1');
     expect(r.text).toContain('在群組提醒');
     t.set(Date.parse('2026-12-21T17:59:00+08:00'));
@@ -159,7 +159,7 @@ describe('PearlReminders', () => {
     t.set(Date.parse('2026-12-21T18:00:30+08:00'));
     await t.reminders.tick();
     await t.reminders.tick();
-    expect(t.group).toEqual(['[提醒] 18:00 叫貓貓起床']);
+    expect(t.group).toEqual(['[提醒] 18:00 收衣服']);
     expect(t.rows()[0][5]).toBe(R_SENT);
   });
 
@@ -190,7 +190,7 @@ describe('PearlReminders', () => {
 
   it('單次超過 12 小時 → 逾期未發', async () => {
     const t = setup();
-    await t.life.handleMessage(msg('提醒 18:00 叫貓貓起床'));
+    await t.life.handleMessage(msg('提醒 18:00 收衣服'));
     t.set(Date.parse('2026-12-22T09:00:00+08:00'));
     await t.reminders.tick();
     expect(t.group).toEqual([]);
@@ -199,7 +199,7 @@ describe('PearlReminders', () => {
 
   it('清單和取消；群組看不到私訊提醒', async () => {
     const t = setup();
-    await t.life.handleMessage(msg('提醒 18:00 叫貓貓起床'));
+    await t.life.handleMessage(msg('提醒 18:00 收衣服'));
     await t.life.handleMessage(msg('提醒 20:00 吃藥', { direct: true }));
     expect((await t.life.handleMessage(msg('提醒清單'))).text).not.toContain('吃藥');
     expect((await t.life.handleMessage(msg('提醒清單', { direct: true }))).text).toContain('吃藥');
@@ -213,6 +213,6 @@ describe('PearlReminders', () => {
 
   it('看不懂的回提示', async () => {
     const t = setup();
-    expect((await t.life.handleMessage(msg('/提醒 叫貓貓起床'))).text).toContain('幾點提醒');
+    expect((await t.life.handleMessage(msg('/提醒 收衣服'))).text).toContain('幾點提醒');
   });
 });

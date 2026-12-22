@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { PearlExtras, detectStatus, homeState, homePerson, HOME_TAB } from '../bots/pearl/extras';
+import { setPearlMembers } from '../bots/pearl/settings';
+import { SAMPLE_MEMBERS } from './fixtures/pearlMembers';
+
+setPearlMembers(SAMPLE_MEMBERS);
+
 
 const T0 = Date.parse('2026-12-22T08:00:00+08:00');
 
@@ -43,8 +48,8 @@ describe('在家狀態', () => {
     expect(homeState('上班')).toBe('外出');
     expect(homeState('下班')).toBe('外出');
     expect(homeState('起床')).toBe('不明');
-    expect(homePerson('狒')).toBe('Edward');
-    expect(homePerson('可')).toBe('可可');
+    expect(homePerson('明')).toBe('小明');
+    expect(homePerson('華')).toBe('小華');
     expect(homePerson(null)).toBe('不明');
   });
 
@@ -53,18 +58,18 @@ describe('在家狀態', () => {
     let now = T0;
     const x = new PearlExtras({ sheets, now: () => now });
     const say = (text: string, who: string | null) => x.handle({ platform: 'LINE', text, speaker: 'S', who, at: now });
-    await say('出門了', '狒');
-    await say('到家了', '可');
+    await say('出門了', '明');
+    await say('到家了', '華');
     let home = sheets.data.get(HOME_TAB)!;
     expect(home[0]).toEqual(['人', '狀態', '更新時間(+08)']);
-    expect(home.slice(1).map((r) => r.slice(0, 2))).toEqual([['Edward', '外出'], ['可可', '在家']]);
+    expect(home.slice(1).map((r) => r.slice(0, 2))).toEqual([['小明', '外出'], ['小華', '在家']]);
     now += 3600_000;
-    await say('下班了', '狒'); // 還是外出 → 不改
+    await say('下班了', '明'); // 還是外出 → 不改
     expect(sheets.updates).toBe(0);
-    await say('到家囉', '狒');
+    await say('到家囉', '明');
     home = sheets.data.get(HOME_TAB)!;
     expect(home).toHaveLength(3);
-    expect(home[1].slice(0, 2)).toEqual(['Edward', '在家']);
+    expect(home[1].slice(0, 2)).toEqual(['小明', '在家']);
     expect(String(home[1][2])).toContain('09:00');
     expect(sheets.updates).toBe(1);
     await say('出門了', null);
@@ -74,16 +79,16 @@ describe('在家狀態', () => {
   it('snapshot carries no presence', async () => {
     const sheets = new FakeSheets();
     const x = new PearlExtras({ sheets, now: () => T0 });
-    await x.handle({ platform: 'LINE', text: '到家了', speaker: 'S', who: '狒', at: T0 });
-    expect(JSON.stringify(x.snapshot())).not.toMatch(/在家|外出|Edward/);
+    await x.handle({ platform: 'LINE', text: '到家了', speaker: 'S', who: '明', at: T0 });
+    expect(JSON.stringify(x.snapshot())).not.toMatch(/在家|外出|小明/);
   });
 });
 
 describe('在家狀態檔', () => {
   it('builds json with both people', async () => {
     const { buildHomeJson } = await import('../bots/pearl/homefile');
-    const j = JSON.parse(buildHomeJson([['Edward', '外出', '2026-12-22 09:00:00'], ['不明', '外出', 'x']], '2026-12-22 08:00:00'));
-    expect(j).toEqual({ Edward: { 狀態: '外出', 更新時間: '2026-12-22 09:00:00' }, 可可: { 狀態: '不明', 更新時間: '2026-12-22 08:00:00' } });
+    const j = JSON.parse(buildHomeJson([['小明', '外出', '2026-12-22 09:00:00'], ['不明', '外出', 'x']], '2026-12-22 08:00:00'));
+    expect(j).toEqual({ 小明: { 狀態: '外出', 更新時間: '2026-12-22 09:00:00' }, 小華: { 狀態: '不明', 更新時間: '2026-12-22 08:00:00' } });
   });
 
   it('patches the configured file only when content changes', async () => {
@@ -98,8 +103,8 @@ describe('在家狀態檔', () => {
     }) as unknown as typeof fetch;
     const sheets = { readValues: async () => [['home_status_file_id', 'abcdefghijklmnopqrstuvwxyz']] };
     const f = new HomeStatusFile({ sheets, credentials: { client_email: 'x@y', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString() }, fetchImpl });
-    expect(await f.write([['Edward', '在家', 't1']], 't0')).toBe('ok');
-    expect(await f.write([['Edward', '在家', 't1']], 't0')).toBe('ok');
+    expect(await f.write([['小明', '在家', 't1']], 't0')).toBe('ok');
+    expect(await f.write([['小明', '在家', 't1']], 't0')).toBe('ok');
     const patches = calls.filter((c) => c.url.includes('/upload/drive/v3/files/abcdefghijklmnopqrstuvwxyz'));
     expect(patches).toHaveLength(1);
     expect(String(patches[0].body)).toContain('在家');
