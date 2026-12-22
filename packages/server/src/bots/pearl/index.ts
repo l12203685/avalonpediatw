@@ -180,6 +180,8 @@ export function initializePearl(
         fetchImpl: opts.fetchImpl,
       });
       const voice = runtime.voice;
+      // Discord 同步到 LINE：同一個人用 LINE 的名字和大頭照（對照放「語音設定」，不放程式碼）。
+      sync.setLineIdentityLookup((id) => voice.lineIdForDiscord(id));
       sync.setDirectAudioHook((ev) => voice.handle(ev));
       sync.setDirectTextHook((ev) => voice.handleText(ev));
     }
