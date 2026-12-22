@@ -11,9 +11,10 @@ import { buildReplayObservation, seatId } from './benchmark/replayObservation';
 import { withSeededRandom } from './benchmark/agreement';
 import { bayesOptionsOf, bayesRedShare } from './belief/BayesBelief';
 import {
-  certainlyPasses, hash01, loyalReuseSkip91, nearTieTeam91, saveTimeRedLead91, saveTimeVote91,
+  certainlyPasses, hash01, loyalReuseSkip91, nearTieTeam91, saveTimeKeepsApprove91, saveTimeRedLead91, saveTimeVote91,
 } from './Realism91';
 import { buildCertainty, buildPublicCertainty } from './belief/Certainty';
+import { loyalViewOf } from './RedR1Teammate';
 import { ResidualPolicy, type ResidualWeights } from '../arena/residual';
 import type { PlayerObservation } from './types';
 import { residualBlueVote } from '../arena/knightAgent';
@@ -121,7 +122,39 @@ describe('saveTime91 — never in R1–R2 (Issue #488: Merlin\'s private certain
     const r3obs = merlin({ currentRound: 3, questResults: ['success', 'success'], voteHistory: r2,
       questHistory: [quest(1, ['P1', 'P2']), quest(2, ['P1', 'P2', 'P3'])], currentLeader: 'P3', proposedTeam: ['P2', 'P3'] });
     expect(certainlyPasses(r3obs, buildCertainty(r3obs), ['P2', 'P3'])).toBe(true);
-    expect(saveTimeVote91(T({ saveTime91: 1 }), r3obs, false, () => true)).toBe(true);
+    expect(saveTimeVote91(T({ saveTime91: 1, rules488: 0 }), r3obs, false, () => true)).toBe(true);
+  });
+
+  // `rules488` 位元 1（Issue #488 B 的規則面）：第 3 局起，梅林／派西維爾在隊外的「省時間」贊成，要坐在同一個位置的忠臣也證得出來。
+  it('rules488 bit 1: from R3 on, Merlin off the team approves only what the loyal of his seat can prove too', () => {
+    const r2 = [proposal(1, 1, 'P1', ['P1', 'P2'], ['P1', 'P2', 'P3']), proposal(2, 1, 'P2', ['P1', 'P2', 'P3'], ['P1', 'P2', 'P3'])];
+    const r3 = { currentRound: 3, questResults: ['success', 'success'] as ('success' | 'fail')[], voteHistory: r2,
+      questHistory: [quest(1, ['P1', 'P2']), quest(2, ['P1', 'P2', 'P3'])], currentLeader: 'P3' };
+    const off = merlin({ ...r3, proposedTeam: ['P2', 'P3'] });
+    // 他自己的確定層證得出來（兩個紅都看得到）；同座位的忠臣證不出來（兩次成功不能證明誰是好人）。
+    expect(certainlyPasses(off, buildCertainty(off), ['P2', 'P3'])).toBe(true);
+    expect(certainlyPasses(off, buildCertainty(loyalViewOf(off)), ['P2', 'P3'])).toBe(false);
+    expect(saveTimeVote91(T({ saveTime91: 1, rules488: 1 }), off, false, () => true)).toBe(false);
+    expect(saveTimeVote91(T({ saveTime91: 1, rules488: 0 }), off, false, () => true)).toBe(true);
+    // 在隊上的贊成是正常票：照舊。
+    const on = merlin({ ...r3, proposedTeam: ['P1', 'P2'] });
+    expect(saveTimeVote91(T({ saveTime91: 1, rules488: 1 }), on, false, () => true)).toBe(true);
+    // 殘差層那一邊（`saveTimeKeepsApprove91`）用同一個證明。
+    expect(saveTimeKeepsApprove91(T({ saveTime91: 1, rules488: 1 }), off)).toBe(false);
+    expect(saveTimeKeepsApprove91(T({ saveTime91: 1, rules488: 0 }), off)).toBe(true);
+    expect(saveTimeKeepsApprove91(T({ saveTime91: 1, rules488: 1 }), on)).toBe(true);
+  });
+
+  it('rules488 bit 1: a proof the loyal of the seat also has still approves — Percival off 1234 + 6 at R4 (public A1)', () => {
+    const { obs } = setup([...SAVE, '12346'], { kind: 'vote', seat: '5', team: '12346' }, DEFAULT_AGENT_TUNING);
+    expect(obs.myRole).toBe('percival');
+    expect((obs.proposedTeam ?? []).includes(obs.myPlayerId)).toBe(false);
+    expect(certainlyPasses(obs, buildCertainty(loyalViewOf(obs)), obs.proposedTeam ?? [])).toBe(true);
+    expect(saveTimeVote91(T({ saveTime91: 1, rules488: 1 }), obs, false, () => true)).toBe(true);
+    // 忠臣不受這個位元影響。
+    const loyal = setup([...SAVE, '12346'], { kind: 'vote', seat: '0', team: '12346' }, DEFAULT_AGENT_TUNING).obs;
+    expect(loyal.myRole).toBe('loyal');
+    expect(saveTimeVote91(T({ saveTime91: 1, rules488: 1 }), loyal, false, () => true)).toBe(true);
   });
 
   it('ForwardAgent: the 5-player Merlin rejects an R1 team he is not on (was: approve, "this team cannot fail")', () => {
@@ -131,6 +164,33 @@ describe('saveTime91 — never in R1–R2 (Issue #488: Merlin\'s private certain
     const d = withSeededRandom('488-b', () => new ForwardAgent('P1', base).decide(obs));
     expect(d.action).toEqual({ type: 'team_vote', vote: false });
     expect(d.reasoningTrace.summary).not.toContain('save time');
+  });
+});
+
+describe('rules488 bit 1 on the production path (ForwardAgent): the 5-player Merlin at R3', () => {
+  const ids = ['P1', 'P2', 'P3', 'P4', 'P5'];
+  const prop = (round: number, leader: string, team: string[], approvers: string[]) => ({
+    round, attempt: 1, leader, team, approved: approvers.length >= 3, votes: Object.fromEntries(ids.map((id) => [id, approvers.includes(id)])),
+  });
+  const obs = {
+    myPlayerId: 'P1', myRole: 'merlin', myTeam: 'good', playerCount: 5, allPlayerIds: ids, knownEvils: ['P4', 'P5'],
+    currentRound: 3, currentLeader: 'P3', failCount: 0, questResults: ['success', 'success'], gamePhase: 'team_vote',
+    voteHistory: [prop(1, 'P1', ['P1', 'P2'], ['P1', 'P2', 'P3']), prop(2, 'P2', ['P1', 'P2', 'P3'], ['P1', 'P2', 'P3'])],
+    questHistory: [{ round: 1, team: ['P1', 'P2'], result: 'success', failCount: 0 }, { round: 2, team: ['P1', 'P2', 'P3'], result: 'success', failCount: 0 }],
+    proposedTeam: ['P2', 'P3'],
+  } as unknown as PlayerObservation;
+  const decide = (tuning: AgentTuning) => {
+    const base = new HeuristicAgent('P1', undefined, undefined, tuning);
+    base.onGameStart({ ...obs, gamePhase: 'team_select', currentRound: 1, questResults: [], voteHistory: [], questHistory: [], proposedTeam: [], currentLeader: 'P1' } as PlayerObservation);
+    return withSeededRandom('488-b-r3', () => new ForwardAgent('P1', base).decide(obs));
+  };
+
+  it('bit off: he approves from outside on his own sight ("this team cannot fail"); bit on: the save-time rule does not cast it', () => {
+    const offBit = decide(T({ rules488: 0 }));
+    expect(offBit.action).toEqual({ type: 'team_vote', vote: true });
+    expect(offBit.reasoningTrace.summary).toContain('save time');
+    const onBit = decide(T({ rules488: 1 }));
+    expect(onBit.reasoningTrace.summary).not.toContain('save time');
   });
 });
 

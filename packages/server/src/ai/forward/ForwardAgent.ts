@@ -929,7 +929,17 @@ export class ForwardAgent implements AvalonAgent {
         if (!best || rank < best.rank || (rank === best.rank && h < best.h)) best = { team: trial, rank, h };
       }
     }
-    return best ? { type: 'team_select', teamIds: best.team } : action;
+    if (best) return { type: 'team_select', teamIds: best.team };
+    // `rules488` 位元 2：死角——每一支不犯禁的隊都帶到自己不放的人（五人局梅林當第一任隊長、兩個紅剛好坐在唯二不犯禁的夥伴位子）。
+    // 站長 11/20「只能依據忠臣資訊去派拇指」、12/17「梅林派的隊＝坐在他位置的忠臣會派的隊」：遊戲的第一次提議不會出任務（第 1、2 局都是正常票，
+    // 隊上的人不到一半），照派忠臣流程在這個位置會派的隊；派禁派組合等於告訴兩個紅「1 家是梅林」。
+    // `merlinLoyalBase` 位元 8（完全不帶看得到的紅；真人桌）的桌照舊。
+    if (good && privateBar.size > 0 && ((this.baseline.tuning.rules488 ?? 0) & 2) !== 0
+      && (Math.round(this.baseline.tuning.merlinLoyalBase ?? 0) & MERLIN_BASE_NO_THUMB) === 0) {
+      const loyal = this.forecastTeam64(merlinSeatLoyalObs(obs));
+      if (loyal && loyal.length === team.length && r1p1ComboOk(obs, loyal)) return { type: 'team_select', teamIds: loyal };
+    }
+    return action;
   }
 
   private decide0(obs: PlayerObservation): ForwardDecision {

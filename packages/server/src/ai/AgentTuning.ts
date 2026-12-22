@@ -1709,6 +1709,18 @@ export interface AgentTuning extends ConsensusTuningRB {
   branch91: number;
   /** 第 91 回合 `saveTime91`（位元）：1 = 藍方贊成自己確定層證明不可能失敗的隊（基準線 1，第 91 回合採用）；2 = 紅方隊長派公開確定不可能失敗、含自己的隊；4 = 紅方贊成公開確定不可能失敗的隊（2、4 量尺負，不採用）。 */
   saveTime91: number;
+  /**
+   * Issue #488 的規則面（位元；0 = 關，關著時對局逐一相同）。站長 2026-11-04「忠臣做得到 梅林跟派西維爾才能做」、
+   * 2026-12-17「梅林派的隊＝坐在他位置的忠臣會派的隊」；百科 wiki-38〈哪些人適合開外白〉、wiki-148〈自派自黑？〉與 4.5。
+   *   1 = 「省時間」的贊成（`saveTime91` 位元 1）：梅林／派西維爾在隊外時，要坐在同一個位置、只看公開紀錄的忠臣也證得出「不可能失敗」才贊成
+   *       （5、6 人局梅林看得到全部紅方，第 3 局起每一支乾淨的隊他都在隊外贊成；在隊上的贊成是正常票，照舊）。
+   *   2 = 第 1 局第 1 次提議的禁派死角（五人局梅林當第一任隊長、兩個紅剛好坐在唯二不犯禁的夥伴位子）：照派坐在這個位置的忠臣會派的隊
+   *       （這一次提議不會出任務；`merlinLoyalBase` 位元 8「完全不帶看得到的紅」的桌照舊）。
+   *   4 = 共識層：隊長對自己派的隊（自己在隊上）的贊成不改成反對（自派自黑：不想讓這些人出任務，派的時候就不派）。
+   *   8 = 共識層第 1、2 局：派西維爾在隊上的強制反對（內黑），要同一個座位、不看拇指的忠臣的格子也反對才投。
+   * **預設 15**；量測見 PR（#488）。
+   */
+  rules488: number;
   /** 第 91 回合 `retroWhite91` = s：藍方信念讀「出任務而且成功」的提議上隊外的票（贊成的人在紅的世界 × e^(−0.36s)、反對的 × e^(+0.23s)）。站長裁定 2026-12-02（#302 第 2 題）：預設 2.5，真人桌、機器人桌都開。 */
   retroWhite91: number;
   /** 第 91 回合 `winWhiten91` = w：藍方信念裡，自己證明有紅的成功任務，那一次任務的機率項只算 (1 − w)。 */
@@ -2533,6 +2545,7 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'ironBite91',
   'branch91',
   'saveTime91',
+  'rules488',
   'retroWhite91',
   'winWhiten91',
   'loyalReuse91',
@@ -3008,6 +3021,7 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   ironBite91: 0,
   branch91: 0,
   saveTime91: 0,
+  rules488: 0,
   retroWhite91: 0,
   winWhiten91: 0,
   loyalReuse91: 0,
@@ -3644,6 +3658,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   ironBite91: 0,
   branch91: 0,
   saveTime91: 1,
+  rules488: 15, // Issue #488 的規則面：梅林／派西隊外的「省時間」贊成、禁派死角、共識層的自派自黑與派西第 1、2 局內黑，都照同座位的忠臣做得到的範圍
   retroWhite91: 2.5, // 站長裁定 2026-12-02（#302 第 2 題：真人桌、機器人桌都開；值照第 91 回合）
   winWhiten91: 0,
   loyalReuse91: 0,
@@ -4127,6 +4142,7 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   ironBite91: 'AVALON_TUNING_IRON_BITE_91',
   branch91: 'AVALON_TUNING_BRANCH_91',
   saveTime91: 'AVALON_TUNING_SAVE_TIME_91',
+  rules488: 'AVALON_TUNING_RULES_488',
   retroWhite91: 'AVALON_TUNING_RETRO_WHITE_91',
   winWhiten91: 'AVALON_TUNING_WIN_WHITEN_91',
   loyalReuse91: 'AVALON_TUNING_LOYAL_REUSE_91',
@@ -5239,6 +5255,11 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     if (!Number.isFinite(value) || value < 0 || value > 5) throw new Error(`retroWhite91 needs a number in [0, 5], got "${raw}"`);
     return { retroWhite91: value };
   }
+  if (name === 'rules488') {
+    const value = raw === undefined ? 15 : /^([0-9]|1[0-5])$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    if (!Number.isInteger(value) || value < 0 || value > 15) throw new Error(`rules488 needs 0–15 (bits: 1 = Merlin / Percival off-team save-time approve needs the seat loyal's proof, 2 = first-proposal ban corner: the seat loyal's team, 4 = consensus layer: no reject of the leader's own team, 8 = consensus layer R1–R2: Percival's inner black needs the seat loyal's bins), got "${raw}"`);
+    return { rules488: value };
+  }
   if (name === 'saveTime91') {
     const value = raw === undefined ? 1 : Number.parseInt(raw, 10);
     const max = 7;
@@ -5732,6 +5753,7 @@ export function describeAgentTuning(t: AgentTuning): string {
     if (isConsensusKeyRB(key)) { parts.push(...describeConsensusRB(t, key)); continue; }
     if (isWikiCovKeyWC(key)) { parts.push(...describeWikiCovWC(t, key)); continue; }
     if (key === 'r3NormalVotePriorEvilOnly' && t.r3NormalVotePrior === 0) continue;
+    if (key === 'rules488') { if (t.rules488) parts.push(`rules488=${t.rules488}`); continue; }
     if (key === 'teamPassRank') { if (t.teamPassRank) parts.push(`teamPassRank=${t.teamPassRank}`); continue; }
     if (key === 'trembleConventions56b') { if (t.trembleConventions56b) parts.push(`trembleConventions56b=${t.trembleConventions56b}`); continue; }
     if (key === 'redHideEarly' || key === 'redCleanApprove' || key === 'goodCleanVote' || key === 'redStackRatio' || key === 'redDivisionVote' || key === 'redFavoriteMate' || key === 'goodCleanLead' || key === 'loyalMerlinRead' || key === 'assassinMerlinVotes' || key === 'assassinVoteModel' || key === 'assassinLakeRead' || key === 'assassinLeadRead' || key === 'merlinVoteCover' || key === 'merlinLoyalCover' || key === 'beliefBotTables' || key === 'merlinNormalVote' || key === 'redNormalVote' || key === 'goodTailVote' || key === 'goodKeyVote' || key === 'assassinVoteEps' || key === 'redHideR1' || key === 'goodTailVotePercival' || key === 'redHideR1Who' || key === 'redKeyWhite' || key === 'redCleanWhite' || key === 'merlinReuseNorm' || key === 'assassinReuseRead' || key === 'redHideReuse' || key === 'merlinReuseSkip' || key === 'goodKeyVoteHalf' || key === 'merlinDoomedPublic' || key === 'assassinDoomedRead' || key === 'merlinDoomedAvoid' || key === 'merlinDoomedAvoidMix' || key === 'goodR4TwoFail' || key === 'goodTailCleanR3' || key === 'goodReuseExact' || key === 'goodLeadConsistent' || key === 'beliefBiteCell' || key === 'oberonBiteReject' || key === 'redLeadConsistent' || key === 'redReuseExact' || key === 'redMatchPointApprove' || key === 'goodVoteAlt' || key === 'loyalTailWhite' || key === 'loyalTailWhiteLambda' || key === 'beliefTemper' || key === 'beliefLeadTemper' || key === 'beliefStrongParts' || key === 'redHideR4Solo' || key === 'redHumanVote' || key === 'mpTailWhite' || key === 'mordredSoloApprove' || key === 'redTailVote' || key === 'redLakeHuman' || key === 'loyalR2Reuse' || key === 'goodLakeEntropy' || key === 'goodLakeChain' || key === 'goodLakeChainFuture' || key === 'goodOnTeamSuspect' || key === 'goodOnTeamSuspectKey' || key === 'beliefRecursive' || key === 'goodBayesVote' || key === 'goodBayesBad' || key === 'goodBayesBadKey' || key === 'goodBayesGood' || key === 'goodBayesGoodKey' || key === 'loyalR1Spread' || key === 'beliefLeadRecursive' || key === 'loyalFlowPick' || key === 'beliefRecursiveLeadScope' || key === 'beliefLeadBlend' || key === 'loyalR2View' || key === 'loyalSetPick' || key === 'loyalR2ViewKeep' || key === 'percivalThumbSure' || key === 'ownView' || key === 'ownViewScope' || key === 'ownViewKeep' || key === 'ownViewRounds' || key === 'percivalThumbRead' || key === 'goodOnTeamState' || key === 'goodReuseWhite' || key === 'goodFourthWhite' || key === 'merlinOwnWhite' || key === 'percivalMerlinWhite' || key === 'merlinFlowFollow' || key === 'goodLakeHuman' || key === 'loyalFresh43Tau' || key === 'loyalFresh43' || key === 'merlinKeyApprove42' || key === 'merlinKeyApprove41' || key === 'beliefLakeIso41' || key === 'beliefRecalib' || key === 'beliefConventionTremble' || key === 'loyalLakeHolderP42' || key === 'beliefPendingSkip43' || key === 'beliefLakePick45' || key === 'tailRedNoVouch45' || key === 'assassinTailRead45' || key === 'redLeadOff45' || key === 'redRankOrderR2Fix45' || key === 'missedOpp47' || key === 'standing47' || key === 'respectRead47' || key === 'r1SuccessTrust47' || key === 'lakePlanLead47' || key === 'goodCleanLeadR4Fix47' || key === 'loyalRationality50' || key === 'lakePickSuspicion50' || key === 'assassinDerivability50' || key === 'redLakeDisguise50' || key === 'r1ReuseRate49' || key === 'goodCleanLeadR4Fix49' || key === 'earlyWhite49' || key === 'earlyWhite49Mix' || key === 'leaderOppVote51' || key === 'leaderOppVote51Delta' || key === 'leaderOppVote51DeltaOut' || key === 'leaderOppVoteRed51' || key === 'lakeUntainted51' || key === 'tailClean52' || key === 'merlinKnownRed54' || key === 'failedReuse54' || key === 'exactPick53' || key === 'viewpoint53' || key === 'copyDiscount55' || key === 'copyRepeat55b' || key === 'copyFreq55b' || key === 'missionJoint56' || key === 'goLike56' || key === 'missionRole56' || key === 'viewpointPow53' || key === 'blueVoteTemper57' || key === 'merlinPublicThumb58' || key === 'merlinPublicThumbScope58' || key === 'merlinOwnRank58' || key === 'onTeamVote59' || key === 'onTeamVote59R3' || key === 'tailRead62' || key === 'merlinForecast64' || key === 'merlinForcedThumbGate64' || key === 'oberonR1AlwaysFail64' || key === 'redCrowdWhite65' || key === 'redStackRate65' || key === 'r2InnerBlack66' || key === 'r2InnerBlack66Roles' || key === 'r2InnerBlack66Mix' || key === 'redEarlyBlack67' || key === 'redEarlyBlack67Scope' || key === 'lakeChain68' || key === 'lakeChain68Good' || key === 'lakeChain68Scope' || key === 'lakeChain68Roles' || key === 'lakeChain68Mix' || key === 'missionScore68' || key === 'redKeyCrowd69' || key === 'redKeyCrowd69Tau' || key === 'r5Lead70' || key === 'r5Lead70Temper' || key === 'r2Lead72' || key === 'r2Lead72Temper' || key === 'assassinSight71' || key === 'assassinNeedTwo73' || key === 'assassinWorldLine75' || key === 'assassinWorldLineOwn75' || key === 'onTeamR4Key76' || key === 'onTeamR4Open76' || key === 'onTeamR4Soft76' || key === 'onTeamR4Prov76' || key === 'r4KeyFail78' || key === 'r4KeyFail78Roles' || key === 'redPairOne78' || key === 'redPairOne78Who' || key === 'redPairAlways78' || key === 'percivalNoInfo74' || key === 'thumbBlend74' || key === 'merlinCover77' || key === 'merlinCoverScope77' || key === 'merlinLoyalFree80' || key === 'merlinLoyalFreeScope80' || key === 'merlinTierCover82' || key === 'merlinTierCoverScope82' || key === 'merlinLakeMix82' || key === 'merlinGatedThumb83' || key === 'merlinGatedThumbA83' || key === 'merlinGatedThumbB83' || key === 'merlinGatedThumbLake83' || key === 'merlinGatedThumbScope83' || key === 'merlinInnerBlackShield87' || key === 'merlinInnerBlackShieldTemp87' || key === 'merlinInnerBlackShieldRate87' || key === 'merlinInnerBlackShieldScope87' || key === 'r1Ride86' || key === 'assassinTierSoft86' || key === 'assassinFailReuse86' || key === 'splitMix86' || key === 'merlinEvAssassin88' || key === 'merlinEvScope88' || key === 'merlinEvTemp88' || key === 'worldDM89' || key === 'worldDM89Scope' || key === 'earlyGo84' || key === 'earlyGoOn84' || key === 'earlyGoNear84' || key === 'earlyGoScope84' || key === 'innerBlackBar84' || key === 'redTailWhite84' || key === 'redSixWhite84' || key === 'redWhiteScope84' || key === 'mlBelief90' || key === 'mlBelief90Scope' || key === 'mlAssassin90' || key === 'lookahead91' || key === 'lookahead91Scope' || key === 'practiceFix1129' || key === 'showBadRules' || key === 'ironBite91' || key === 'branch91' || key === 'saveTime91' || key === 'retroWhite91' || key === 'winWhiten91' || key === 'loyalReuse91' || key === 'infoValue92' || key === 'infoCont92' || key === 'infoScope92' || key === 'branch92' || key === 'branch92Rule' || key === 'recursiveRead92' || key === 'r1HideBelief92' || key === 'tablePlan92' || key === 'redPlan92' || key === 'ironBite93' || key === 'redSpread93' || key === 'exactCopy93' || key === 'exactCopyRoles93' || key === 'redBreak94' || key === 'redBreakScope94' || key === 'r12Respect94' || key === 'r12RespectRoles94' || key === 'r12RespectScope94' || key === 'r12Mix94' || key === 'r12MixSide94' || key === 'neiHeiRead95' || key === 'neiHeiRounds95' || key === 'neiHeiConsistency95' || key === 'issue238Ai01' || key === 'issue238Ai02' || key === 'issue238Ai03' || key === 'issue238Ai04' || key === 'r1Split85' || key === 'r1Split85Scope' || key === 'failTest85' || key === 'failTest85Scope' || key === 'redR5Red71' || key === 'redR5Red71Scope' || key === 'mpOwnRead81' || key === 'mpOwnRead81Scope' || key === 'oberonNormalRate81' || key === 'innerBlackEvGate63' || key === 'innerBlackEvGate63Mode' || key === 'loyalCopyCap63' || key === 'assassinPath61' || key === 'redR2Lead61' || key === 'goodLake41' || key === 'beliefLakeCal40' || key === 'percivalThumbVote40' || key === 'vote40TailM' || key === 'vote40TailP' || key === 'vote40TailL' || key === 'vote40R5OffM' || key === 'vote40R5OffP' || key === 'vote40R5OffL' || key === 'vote40R5OnM' || key === 'vote40R5OnP' || key === 'vote40R5OnL' || key === 'vote40KeyOffM' || key === 'vote40KeyOffP' || key === 'vote40KeyOffL' || key === 'vote40KeyOnM' || key === 'vote40KeyOnP' || key === 'vote40KeyOnL' || key === 'vote40OffM' || key === 'vote40OffP' || key === 'vote40OffL' || key === 'vote40OnM' || key === 'vote40OnP' || key === 'vote40OnL' || key === 'percivalLakeGuard39' || key === 'loyalLakePair' || key === 'percivalCarry39' || key === 'percivalRead39' || key === 'goodLake39' || key === 'goodEarlyVote' || key === 'goodR4White' || key === 'merlinOnTeamOwn' || key === 'loyalTailWhiteLastTau' || key === 'goodBayesR4Kept' || key === 'goodBayesFsReuse' || key === 'merlinPublicPipeline' || key === 'poolNeiHeiRB' || key === 'poolNeiHeiMixRB' || key === 'poolNeiHeiScopeRB' || key === 'overFail98a' || key === 'overFail98b' || key === 'overFail98c' || key === 'redKeepCard99' || key === 'engineCopyGuard98' || key === 'engineCopyKeep98' || key === 'neiHeiRepeat98' || key === 'spreadLeadRB' || key === 'spreadLeadRolesRB' || key === 'redHideMidRB' || key === 'redLakeShowBadRB' || key === 'redLakeFrameRB' || key === 'redLakeCoverRB' || key === 'loyalMimicMerlinRB' || key === 'humanRedVoteRB' || key === 'humanBlueVoteRB' || key === 'humanBlueVoteRolesRB' || key === 'humanRedCardRB' || key === 'redBlueHabitRB' || key === 'noWhiteBeforeLeadRB' || key === 'merlinPivotalRB' || key === 'redPublicVoteRB' || key === 'redPublicCardRB' || key === 'topTierCellRB' || key === 'bottomTierGuardRB' || key === 'merlinWithinLoyalRB' || key === 'percivalWithinLoyalRB' || key === 'merlinSecondOrderRB' || key === 'flowRead1210' || key === 'percivalMerlinInfo' || key === 'percivalFlowLead' || key === 'percivalLines' || key === 'percivalLinesHide' || key === 'percivalInformedRead' || key === 'percivalLinesFresh' || key === 'percivalR1Seats' || key === 'loneRedR1Card99' || key === 'r4MatchPoint' || key === 'lakeNoTwoFailTeam' || key === 'percivalFlowLate' || key === 'merlinLoyalView' || key === 'merlinLoyalBase' || key === 'merlinLoyalBaseR' || key === 'loyalInterval') { if (t[key]) parts.push(`${key}=${t[key]}`); continue; }
