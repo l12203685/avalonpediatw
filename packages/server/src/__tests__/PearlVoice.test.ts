@@ -626,6 +626,15 @@ describe('PearlSync routes only 1:1 audio to the voice hook', () => {
   });
 });
 
+describe('discordLineMap', () => {
+  it('parses id pairs and drops bad ones', async () => {
+    const { discordLineMap } = await import('../bots/pearl/voice');
+    const u = 'U' + 'a'.repeat(32);
+    const m = discordLineMap(`123456789012345678=${u}, bad=U1, 12:${u}`);
+    expect([...m.entries()]).toEqual([['123456789012345678', u]]);
+  });
+});
+
 describe('Discord 私訊', () => {
   class LogSheets extends FakeSheets {
     async readValues(range: string) {

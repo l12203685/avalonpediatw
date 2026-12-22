@@ -421,6 +421,25 @@ describe('pearl ↔ Discord (optional)', () => {
     expect(sync2.snapshot().discord.discordToLine).toBe(1);
   });
 
+  it('uses the same person\'s LINE name and picture when Discord is mapped to LINE', async () => {
+    const lineIcon = 'https://profile.line-scdn.net/abc';
+    const base = {
+      id: 'd1', channelId: '1150634815037640734', guildId: '1149580307406798928', channelName: 'chat-chat', isPrivate: false,
+      authorId: 'A', authorName: 'Ed', authorAvatarUrl: 'https://cdn.discordapp.com/embed/avatars/0.png',
+      isBot: false, isWebhook: false, content: 'hi', createdAt: 0, attachments: [],
+    };
+    const ok = fakeFetch({ profileName: '狒狒', pictureUrl: lineIcon });
+    const sync = new PearlSync(cfg({ discordBotToken: 'x' }), new PearlSheetLog(new FakeSheets()), { fetchImpl: ok.impl });
+    sync.setLineIdentityLookup(async (id) => (id === 'A' ? 'U' + '0'.repeat(32) : null));
+    await sync.handleDiscordMessage(base);
+    await sync.handleDiscordMessage({ ...base, id: 'd2', authorId: 'B', authorName: 'Bo' });
+    const pushes = ok.calls.filter((c) => c.url.endsWith('/v2/bot/message/push'));
+    expect(pushes[0].body).toEqual({ to: GROUP, messages: [{ type: 'text', text: 'hi', sender: { name: '狒狒', iconUrl: lineIcon } }] });
+    // 沒有對照的人：照舊用 Discord 的名字和大頭照。
+    expect(pushes[1].body).toEqual({ to: GROUP, messages: [{ type: 'text', text: 'hi', sender: { name: 'Bo', iconUrl: base.authorAvatarUrl } }] });
+    expect(sync.snapshot().discord.lineAvatar).toBe(1);
+  });
+
   it('keeps LINE sender names short and free of the word LINE', () => {
     expect(lineSender('Ed', '')).toBeNull();
     expect(lineSender('My LINE name', 'https://a/b.png')).toEqual({ name: 'My  name', iconUrl: 'https://a/b.png' });
