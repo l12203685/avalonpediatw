@@ -25,6 +25,7 @@ import { PearlExtras, type PearlExtrasStats } from './extras';
 import { HomeStatusFile } from './homefile';
 import { PearlDmOutbox, plainReply, type OutboxStats } from './outbox';
 import { PearlDaily, type PearlDailyStats } from './daily';
+import { PearlLedger, type PearlLedgerStats } from './ledger';
 
 export { PEARL_WEBHOOK_PATH, readPearlConfig } from './config';
 
@@ -57,6 +58,8 @@ export interface PearlStatus {
   dmOutbox: OutboxStats | null;
   /** 珍珠照護、天氣、假日；只有數字和代碼。 */
   daily: PearlDailyStats | null;
+  /** 記帳、固定支出、旅行、私訊推送；只有數字和代碼（probe = 開機寫入測試結果）。 */
+  ledger: PearlLedgerStats | null;
   /** LINE 這個月推播額度（每 6 小時查一次）：limit null = 沒上限。 */
   lineQuota: { limit: number | null; used: number; checkedAt: string } | null;
 }
@@ -73,6 +76,7 @@ interface PearlRuntime {
   extras: PearlExtras | null;
   dmOutbox: PearlDmOutbox | null;
   daily: PearlDaily | null;
+  ledger: PearlLedger | null;
   lineQuota: PearlStatus['lineQuota'];
   history: PearlStatus['history'];
   attachments: PearlStatus['attachments'];
@@ -107,7 +111,7 @@ export function initializePearl(
   opts: { fetchImpl?: typeof fetch } = {},
 ): PearlSync | null {
   const cfg = readPearlConfig(env);
-  runtime = { cfg, sync: null, log: null, sheet: null, sheetClient: null, life: null, voice: null, reminders: null, extras: null, dmOutbox: null, daily: null, lineQuota: null, history: null, attachments: null, webhook: null, discord: null, discordError: null };
+  runtime = { cfg, sync: null, log: null, sheet: null, sheetClient: null, life: null, voice: null, reminders: null, extras: null, dmOutbox: null, daily: null, ledger: null, lineQuota: null, history: null, attachments: null, webhook: null, discord: null, discordError: null };
   if (!cfg.enabled) {
     if (cfg.missing.length < 4) console.log(`[pearl] off — missing ${cfg.missing.join(', ')}`);
     return null;
@@ -152,12 +156,21 @@ export function initializePearl(
         homeFile: creds ? new HomeStatusFile({ sheets: client, credentials: creds, fetchImpl: opts.fetchImpl }) : null,
       });
       runtime.daily = new PearlDaily({ sheets: client, fetchImpl: opts.fetchImpl });
+      runtime.ledger = new PearlLedger({
+        sync: client,
+        ledgerSheets: (id) => createSheetsClient(id, env.GOOGLE_SERVICE_ACCOUNT_JSON, opts.fetchImpl).client,
+        sendDirect: async (text) => {
+          const owner = await rt.voice?.ownerLineId();
+          return owner ? sync.replyDirect(undefined, owner, text) : false;
+        },
+      });
       runtime.life = new PearlLife({
         sheets: client,
         calendar,
         reminders: runtime.reminders,
         extras: runtime.extras,
         daily: runtime.daily,
+        ledger: runtime.ledger,
         whoIs: async (m) => (await rt.voice?.memberCode(m)) ?? null,
         fetchImpl: opts.fetchImpl,
         broadcast,
@@ -480,6 +493,8 @@ export function startPearlAfterListen(): void {
       }
     })();
     setInterval(() => void life.tick(), 60_000).unref();
+    const ledger = runtime?.ledger;
+    if (ledger) setTimeout(() => void ledger.probe(), 90_000).unref();
   }
   const extras = runtime?.extras;
   if (extras) setTimeout(() => void extras.probeHomeFile(), 150_000).unref();
@@ -526,6 +541,7 @@ export function pearlStatus(): PearlStatus {
       extras: null,
       dmOutbox: null,
       daily: null,
+      ledger: null,
       lineQuota: null,
     };
   }
@@ -551,6 +567,7 @@ export function pearlStatus(): PearlStatus {
     extras: rt.extras?.snapshot() ?? null,
     dmOutbox: rt.dmOutbox?.snapshot() ?? null,
     daily: rt.daily?.snapshot() ?? null,
+    ledger: rt.ledger?.snapshot() ?? null,
     lineQuota: rt.lineQuota ? { ...rt.lineQuota } : null,
   };
 }

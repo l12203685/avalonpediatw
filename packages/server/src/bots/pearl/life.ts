@@ -23,6 +23,7 @@ import { addDays, taipeiIso, type CalendarEvent, type PearlCalendarApi } from '.
 import { parseReminderCommand, type PearlReminders } from './reminders';
 import { PearlExtras, parseExtrasCommand, type ExtrasMessage } from './extras';
 import { parseDailyCommand, type DailyCommand, type PearlDaily } from './daily';
+import { parseLedgerCommand, type LedgerCommand, type PearlLedger } from './ledger';
 
 export const TODO_TAB = '待辦';
 export const TODO_HEADER = ['編號', '內容', '日期', '時間', '狀態', '誰加的', '加入時間(+08)', '完成時間(+08)', '日曆事件ID', '來源', '來源訊息ID'];
@@ -269,7 +270,8 @@ export type LifeCommand =
   | { kind: 'remindList' }
   | { kind: 'remindCancel'; ids: number[] }
   | { kind: 'extra' }
-  | { kind: 'daily'; cmd: DailyCommand };
+  | { kind: 'daily'; cmd: DailyCommand }
+  | { kind: 'ledger'; cmd: LedgerCommand };
 
 const HAS_DATE_WORD = /\d{1,2}\/\d{1,2}|\d{1,2}月\d{1,2}|\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|今天|今晚|明天|後天|(?:週|周|星期|禮拜)[一二三四五六日天]/;
 
@@ -283,6 +285,8 @@ export function parseCommand(raw: string): LifeCommand | null {
   if (parseExtrasCommand(t)) return { kind: 'extra' };
   const dc = parseDailyCommand(t);
   if (dc) return { kind: 'daily', cmd: dc };
+  const lc = parseLedgerCommand(t);
+  if (lc) return { kind: 'ledger', cmd: lc };
   // 冒號可有可無（Edward 2026-12-21：「不用冒號，待辦開頭的都算」）。
   if ((m = t.match(/^\/?待辦[：:，,、\s]*([\s\S]+)$/))) return { kind: 'todo', body: m[1].trim() };
   if ((m = t.match(/^(?:\/(?:行程|活動)\s+|(?:行程|活動)[：:]\s*)([\s\S]+)$/))) return { kind: 'event', body: m[1].trim() };
@@ -314,6 +318,8 @@ export const HELP_TEXT = [
   '/在哪（看兩人最後說的下班、到家、出門）',
   '珍珠 驅蟲／珍珠 體重 4.2／/珍珠（看上次和下次）',
   '/假日（60 天內的連假和補班）',
+  '記帳 品項 金額（例：記帳 全聯 714、記帳 午餐 180 共 可付）',
+  '旅行 東京 1/10-1/15 日幣 0.21／行李 護照／帶了 護照／行李清單',
   '/待辦清單',
   '/今天、/明天',
   '/吃什麼 條件（例：/吃什麼 日式、/吃什麼 寵物）',
@@ -365,6 +371,8 @@ export interface PearlLifeOptions {
   extras?: PearlExtras | null;
   /** 珍珠照護、天氣、假日。 */
   daily?: PearlDaily | null;
+  /** 記帳、固定支出、旅行、私訊推送。 */
+  ledger?: PearlLedger | null;
   /** 發話人是誰（狒、可）；認不出來 → null。 */
   whoIs?: (msg: LifeMessage) => Promise<string | null>;
   fetchImpl?: typeof fetch;
@@ -801,6 +809,12 @@ export class PearlLife {
             const x = await this.extrasMsg(msg);
             return { text: await d.handle(cmd.cmd, x.who ?? msg.speaker, msg.at) };
           }
+          case 'ledger': {
+            const lg = this.opts.ledger;
+            if (!lg) return { text: '記帳還沒開。' };
+            const x = await this.extrasMsg(msg);
+            return { text: await lg.handle(cmd.cmd, { text: msg.text, who: x.who, direct: !!msg.direct, at: msg.at }) };
+          }
           case 'extra': {
             const x = this.opts.extras;
             if (!x) return { text: '這個功能還沒開。' };
@@ -838,7 +852,8 @@ export class PearlLife {
     const base = await this.dayView(date, `早安，今天是 ${shortDate(date)}`);
     const extra = this.opts.extras ? await this.opts.extras.digestLines('daily', date) : [];
     const day = this.opts.daily ? await this.opts.daily.digestLines('daily', date) : [];
-    return [base, ...day, ...extra].join('\n');
+    const trip = this.opts.ledger ? await this.opts.ledger.digestLines(date) : [];
+    return [base, ...day, ...trip, ...extra].join('\n');
   }
 
   /** 每晚 22:30：明天的行程和待辦，讓大家在群組補充或修正。 */
@@ -901,6 +916,7 @@ export class PearlLife {
   /** 每分鐘叫一次：到了時間、還沒發過就發。不丟錯。 */
   async tick(): Promise<void> {
     void this.opts.reminders?.tick();
+    void this.opts.ledger?.tick();
     if (this.ticking) return;
     this.ticking = true;
     try {
