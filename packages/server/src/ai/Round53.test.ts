@@ -1,5 +1,5 @@
 /**
- * 第 53 回合：精確挑隊（`exactPick53`，預設關）——含自己的隊裡 P(這隊沒有紅) 最高的一隊；派西的拇指恰好一紅一藍。
+ * 第 53 回合：精確挑隊（`exactPick53`；2026-12-19 起預設 3 = 只給忠臣）——含自己的隊裡 P(這隊沒有紅) 最高的一隊；派西的拇指恰好一紅一藍。
  */
 import { describe, expect, it } from 'vitest';
 import type { AgentTuning } from './AgentTuning';
@@ -10,12 +10,15 @@ import { viewpointLog53, type ViewpointTerm53 } from './Viewpoint53';
 import { bayesOptionsOf, bayesRedShare } from './belief/BayesBelief';
 import { Q1, Q1_PICK_FIXTURE, Q2, q1Pass, q1PassR53, q1PickOk, q2Pass } from '../../scripts/acceptRound53';
 import { overridesForTable } from './humanProfile';
+import { HeuristicAgent } from './HeuristicAgent';
+import { replayRule } from './explain';
 import { answerScenario, buildScenario } from './scenarios/scenarioSuite';
 
 const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
 // Round 56b: the acceptance cases compare against the reading before V3P became the default (2026-11-20); `T()` is that reading
 // (2026-12-11: also without `loyalFlowView`, the loyal-view layer that became the default later).
-const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, viewpoint53: 0, viewpointPow53: 0, loyalFlowView: 0, ...over });
+// 2026-12-19：`exactPick53` 預設 3 之後，`T()` 也照原本關著（下面 exactPick53Team 的開關測試從 0 開始）。
+const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, viewpoint53: 0, viewpointPow53: 0, loyalFlowView: 0, exactPick53: 0, ...over });
 
 function vote(round: number, attempt: number, leader: string, team: string[], approvers: string[], approved = false): VoteRecord {
   return { round, attempt, leader, team, approved, votes: Object.fromEntries(IDS.map((id) => [id, approvers.includes(id)])) };
@@ -40,12 +43,13 @@ function r3(over: Partial<PlayerObservation> = {}): PlayerObservation {
 }
 
 describe('exactPick53 flag', () => {
-  it('exists, off by default, parses 0–2', () => {
+  it('exists, 3 by default (loyal only), parses 0–3', () => {
     expect(LEGACY_AGENT_TUNING.exactPick53).toBe(0);
-    expect(DEFAULT_AGENT_TUNING.exactPick53).toBe(0);
+    expect(DEFAULT_AGENT_TUNING.exactPick53).toBe(3); // 2026-12-19（LOYAL_VIEW.md §17）
     expect(parseTuningFlag('exactPick53')).toEqual({ exactPick53: 1 });
     expect(parseTuningFlag('exactPick53=2')).toEqual({ exactPick53: 2 });
-    expect(() => parseTuningFlag('exactPick53=3')).toThrow();
+    expect(parseTuningFlag('exactPick53=3')).toEqual({ exactPick53: 3 });
+    expect(() => parseTuningFlag('exactPick53=4')).toThrow();
   });
 });
 
@@ -96,6 +100,56 @@ describe('exactPick53Team', () => {
     const team = b.type === 'team_select' ? b.teamIds : [];
     const best = Math.max(...cleanScores53(r3(), 4, 'posterior', t)!.map((x) => x.p));
     expect(teamClean53(r3(), team, 'posterior', t)!).toBeGreaterThanOrEqual(best - 1e-9);
+  });
+});
+
+describe('exactPick53 3（只給忠臣，2026-12-19）', () => {
+  const a = { type: 'team_select' as const, teamIds: ['P10', 'P1', 'P2', 'P3'] };
+  it('只給真的忠臣：派西、梅林、紅方、公開忠臣視角都不走', () => {
+    for (const m of [3]) {
+      expect(exactPick53Applies(T({ exactPick53: m }), r3(), a)).toBe(true);
+      expect(exactPick53Applies(T({ exactPick53: m }), r3({ myRole: 'percival', knownWizards: ['P8', 'P9'] }), a)).toBe(false);
+      expect(exactPick53Applies(T({ exactPick53: m }), r3({ myRole: 'merlin' }), a)).toBe(false);
+      expect(exactPick53Applies(T({ exactPick53: m }), r3({ myTeam: 'evil', myRole: 'assassin' }), a)).toBe(false);
+      expect(exactPick53Applies(T({ exactPick53: m }), r3({ publicLoyalView: true }), a)).toBe(false);
+    }
+  });
+  it('3：換成後驗 P(沒有紅) 最高的隊，和模式 1 的分數一樣高；最高的隊照留', () => {
+    const t = T({ exactPick53: 3 });
+    const b = exactPick53Team(t, r3(), a);
+    const team = b.type === 'team_select' ? b.teamIds : [];
+    expect(team).toContain('P10');
+    const best = Math.max(...cleanScores53(r3(), 4, 'posterior', t)!.map((x) => x.p));
+    expect(teamClean53(r3(), team, 'posterior', t)!).toBeGreaterThanOrEqual(best - 1e-9);
+    const keep = { type: 'team_select' as const, teamIds: team };
+    expect(exactPick53Team(t, r3(), keep)).toBe(keep);
+  });
+});
+
+describe('exactPick53 3：實際路徑與網站的「為什麼」', () => {
+  // 第 4 局（第 1、3 局失敗＝紅方兩勝：區間判斷法不走）。第 2 局 P4–P7 成功、第 3 局 P8 P9 P10 P4 失敗：前向推理派 P2 P4 P5 P7 P10（帶第 1 局失敗隊的 P2），
+  // 換成自己後驗最可能全好的 P4 P5 P6 P7 P10；「為什麼」說是這一步，而且和實際派的隊一樣。
+  const r4 = (): PlayerObservation => r3({ currentRound: 4, questResults: ['fail', 'success', 'fail'], questHistory: [...r3().questHistory, { round: 3, team: ['P8', 'P9', 'P10', 'P4'], result: 'fail', failCount: 1 }], voteHistory: [...r3().voteHistory, vote(3, 1, 'P8', ['P8', 'P9', 'P10', 'P4'], ['P4', 'P8', 'P9', 'P10', 'P5', 'P6'], true)] } as Partial<PlayerObservation>);
+  // 現行預設的讀法（不是上面 Q1／Q2 用的 `T()`）。
+  const D = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, ...over });
+  it('派的隊是後驗最高的隊；replayRule 沒有對不上', () => {
+    const t = D({ exactPick53: 3 });
+    const agent = new HeuristicAgent('P10', undefined, undefined, t);
+    agent.onGameStart(r4());
+    const real = agent.act(r4());
+    expect(real.type).toBe('team_select');
+    const team = real.type === 'team_select' ? real.teamIds : [];
+    const best = Math.max(...cleanScores53(r4(), team.length, 'posterior', t)!.map((x) => x.p));
+    expect(teamClean53(r4(), team, 'posterior', t)!).toBeGreaterThanOrEqual(best - 1e-9);
+    const off = new HeuristicAgent('P10', undefined, undefined, D({ exactPick53: 0 }));
+    off.onGameStart(r4());
+    const offTeam = off.act(r4());
+    const why = replayRule(r4(), agent, real, { forwardActive: true });
+    expect(why?.mismatch).toBe(false);
+    expect(offTeam.type === 'team_select' ? [...offTeam.teamIds].sort() : []).toEqual(['P10', 'P2', 'P4', 'P5', 'P7']);
+    expect([...team].sort()).toEqual(['P10', 'P4', 'P5', 'P6', 'P7']);
+    expect(why?.rule).toContain('exactPick53');
+    expect(why?.plain).toContain('最可能全好');
   });
 });
 

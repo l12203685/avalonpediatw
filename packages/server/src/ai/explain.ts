@@ -43,6 +43,7 @@ import { MERLIN_BASE_TRACE, merlinLoyalBasePlain } from './MerlinLoyalBase';
 import { percivalLinesStats, percivalLinesTeam } from './PercivalLines';
 import { AVALON_CONFIG } from '@avalon/shared';
 import { IRON_TRACE, enforceIronRules, ironGateStats } from './IronGate';
+import { exactPick53Team } from './Round53';
 import { clearInfo97, infoText97, lastInfo97 } from './info/core97';
 import { scoreAssassinCandidates } from './assassin/AssassinModel';
 import { adjustedProbabilities, doomedTierCandidates, tierCandidates, visibleRedEvidence } from './assassin/VisibleRedProposals';
@@ -417,7 +418,9 @@ function replayPath(
       };
     }
     const fa0 = new ForwardAgent(obs.myPlayerId, shadow);
-    const { action, reasoningTrace: trace } = fa0.decide(obs);
+    const { action: forwardAction, reasoningTrace: trace } = fa0.decide(obs);
+    // `exactPick53`（Round53.ts；3 = 只給忠臣）：忠臣隊長在 act1 最後一步把前向推理的隊換成自己後驗最可能全好的隊（HeuristicAgent.act1 同一個順序）。
+    const action = obs.gamePhase === 'team_select' ? exactPick53Team(shadow.tuning, obs, forwardAction) : forwardAction;
     const desc = trace.chosen.description;
     seen(action, desc, typeof trace.summary === 'string' ? trace.summary : '');
     // 2026-12-10 `percivalR1Seats`（PercivalR1Lead.ts）：派西 1-1 當隊長的隊在所有層之後換過（HeuristicAgent.act0），前向推理的軌跡看不到。
@@ -439,6 +442,16 @@ function replayPath(
     }
     if (trace.usedFallback) {
       return { rule: `前向推理出錯（${trace.fallbackReason ?? '未知'}），改用基準策略`, mismatch: false, plain: '進階推理這步出錯，改用基本策略決定' };
+    }
+    // 精確挑隊換了隊、區間判斷法（下一步）沒有再換：說是這一步。
+    if (obs.gamePhase === 'team_select' && action !== forwardAction && action.type === 'team_select' && loyalIntervalTeam(shadow.tuning, obs, action, { record: false }) === action) {
+      const ironSaved = { ...ironGateStats };
+      let final: AgentAction = action;
+      try { final = enforceIronRules(obs, action); } finally { Object.assign(ironGateStats, ironSaved); }
+      const rule = '忠臣精確挑隊（exactPick53）：含自己的隊裡，照自己讀到的公開紀錄最可能全好的一隊';
+      const plain = `把任務結果、派隊、投票一起看，含自己的隊裡 ${plainSeats(obs, action.teamIds)} 最可能全好，派這隊`;
+      if (sameAction(final, action)) return { rule, mismatch: !sameAction(action, real), plain };
+      return { rule: `${rule}；鐵邏輯檢查再換：${ironExplain(obs, final)}`, mismatch: !sameAction(final, real), plain: ironPlain(obs, final) };
     }
     // 2026-12-16 `loyalInterval`（LoyalInterval.ts）：忠臣隊長照區間判斷法換了隊（act0 最裡面那一步）；理由照覆盤的寫法（錨點、區間、不變量、光譜，不寫機率）。
     if (obs.gamePhase === 'team_select' && action.type === 'team_select') {

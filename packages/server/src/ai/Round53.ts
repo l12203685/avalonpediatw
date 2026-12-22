@@ -15,7 +15,7 @@
  */
 import type { AgentAction, PlayerObservation } from './types';
 import type { AgentTuning } from './AgentTuning';
-import { bayesOptionsOf, bayesTeamClean } from './belief/BayesBelief';
+import { bayesOptionsOf, bayesTeamClean, bayesWorlds } from './belief/BayesBelief';
 import { buildCertainty } from './belief/Certainty';
 
 export type CleanWeighting = 'posterior' | 'uniform';
@@ -76,14 +76,18 @@ const TIE = 1e-9;
 /** Whether `exactPick53` applies to this decision (a good loyal / Percival leader's team pick). */
 export function exactPick53Applies(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, action: AgentAction): boolean {
   const mode = tuning.exactPick53 ?? 0;
-  if (mode !== 1 && mode !== 2) return false;
+  if (mode < 1 || mode > 3) return false;
   if (action.type !== 'team_select' || obs.myTeam !== 'good') return false;
+  // 3 只給忠臣（2026-12-19，站長 12/17「忠臣不派到姆指的機會跟思維要更高」）；派西照自己的流程（拇指的兩個世界）。
+  // 10 人局（區間判斷法、梅林派忠臣的隊量的範圍）、第 2 局起（第 1 局沒有任務結果可以讀，派法照規則和慣例：1-1 禁組等）。
+  if (mode === 3) return obs.myRole === 'loyal' && (obs.seatTeam ?? obs.myTeam) === 'good' && obs.publicLoyalView !== true && obs.playerCount === 10 && (obs.currentRound ?? 1) >= 2;
   return obs.myRole === 'loyal' || obs.myRole === 'percival';
 }
 
 /** `exactPick53`: the team with the highest P(no red) (the leader's own team when it already is). */
 export function exactPick53Team(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, action: AgentAction): AgentAction {
   if (!exactPick53Applies(tuning, obs, action) || action.type !== 'team_select') return action;
+  if (tuning.exactPick53 === 3) return exactPickLoyal(tuning, obs, action);
   const weighting: CleanWeighting = tuning.exactPick53 === 1 ? 'posterior' : 'uniform';
   const scores = cleanScores53(obs, action.teamIds.length, weighting, tuning);
   if (!scores || scores.length === 0) return action;
@@ -93,4 +97,30 @@ export function exactPick53Team(tuning: Readonly<Partial<AgentTuning>>, obs: Pla
   const top = scores.filter((s) => s.p >= best - TIE);
   const pick = top[Math.min(top.length - 1, Math.floor(Math.random() * top.length))];
   return { type: 'team_select', teamIds: pick.team };
+}
+
+/**
+ * 模式 3（只給忠臣）：含自己、人數對的隊裡，自己的後驗（和 `bayesTeamClean` 同一份）P(沒有紅) 最高的一隊；原本的隊已經最高就不換。
+ * 同分照局面雜湊挑（不用亂數：網站的「為什麼」重播會挑到同一隊）。
+ */
+function exactPickLoyal(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation, action: Extract<AgentAction, { type: 'team_select' }>): AgentAction {
+  const me = obs.myPlayerId;
+  const size = action.teamIds.length;
+  const others = obs.allPlayerIds.filter((id) => id !== me);
+  if (size < 1 || size - 1 > others.length) return action;
+  const post = bayesWorlds(obs, bayesOptionsOf(tuning));
+  if (post.worlds.length === 0 || post.wts.length !== post.worlds.length) return action;
+  const clean = (team: readonly string[]): number => {
+    const mask = team.reduce((m, id) => m | post.bitOf(id), 0);
+    let s = 0;
+    post.worlds.forEach((w, i) => { if ((w & mask) === 0) s += post.wts[i]; });
+    return s;
+  };
+  const scored = combinations(others, size - 1).map((fill) => { const team = [me, ...fill]; return { team, p: clean(team) }; });
+  const best = Math.max(...scored.map((x) => x.p));
+  if (action.teamIds.includes(me) && clean(action.teamIds) >= best - TIE) return action;
+  const top = scored.filter((x) => x.p >= best - TIE);
+  let h = 0x811c9dc5;
+  for (const ch of `${me}|${obs.currentRound}|${obs.failCount}|${(obs.voteHistory ?? []).length}|exact53`) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0;
+  return { type: 'team_select', teamIds: top[h % top.length].team };
 }

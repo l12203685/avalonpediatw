@@ -1360,6 +1360,8 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 第 53 回合（站長 11/19「忠臣的能力還不夠從完全無資訊局找到全好」；`Round53.ts`）：精確挑隊。忠臣、派西當隊長時，把最後的隊換成
    * 含自己、人數對的隊裡 P(這隊沒有紅) 最高的一隊（世界集合 = 確定性層 L1*，派西含拇指恰好一紅一藍）。1 = 機器人自己的後驗權重、2 = L1* 世界均勻權重。
    * 原本的隊已經最高就不換；只換挑隊、不換投票。0 = 關。
+   * 3（2026-12-19，站長 12/17「忠臣不派到姆指的機會跟思維要更高」；`docs/ai/LOYAL_VIEW.md` §17）：只給忠臣（派西照自己的流程），用自己的後驗；
+   * 在前向推理的隊上換（區間判斷法在它後面，照舊可以再換）。梅林照「坐在他位置的忠臣」派的隊也跟著。
    */
   exactPick53: number;
   /**
@@ -3544,7 +3546,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   tailClean52: 2,
   merlinKnownRed54: 7, // round 54, adopted by the site owner 2026-11-19 (confirmation passed)
   failedReuse54: 0,
-  exactPick53: 0,
+  exactPick53: 3, // 2026-12-19: loyal leaders send their own posterior's cleanest team (LOYAL_VIEW.md §17)
   viewpoint53: 3, // round 53b V3P, adopted by the site owner 2026-11-20 (勝率優先; confirmed on the current defaults in round 56b)
   copyDiscount55: 0,
   copyRepeat55b: 0,
@@ -5430,7 +5432,7 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
   }
   if (name === 'exactPick53') {
     const value = raw === undefined ? 1 : Number.parseInt(raw, 10);
-    if (!Number.isInteger(value) || value < 0 || value > 2) throw new Error(`exactPick53 needs 0–2, got "${raw}"`);
+    if (!Number.isInteger(value) || value < 0 || value > 3) throw new Error(`exactPick53 needs 0–3, got "${raw}"`);
     return { exactPick53: value };
   }
   if (name === 'tailClean52') {
