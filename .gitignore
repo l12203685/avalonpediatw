@@ -9,6 +9,8 @@ dist/
 build/
 .next/
 out/
+# Firebase CLI 部署快取（firebase deploy 自動產生，不進版控）
+.firebase/
 
 # Environment
 .env
@@ -33,6 +35,9 @@ coverage/
 .nyc_output/
 playwright-report/
 test-results/
+# PR／issue 審查用的截圖放 PR 說明或 artifact，不進 main（2026-12-09 瘦身）
+packages/web/e2e/screenshots/pr-*/
+packages/web/e2e/screenshots/issue-*/
 
 # Logs
 logs/
