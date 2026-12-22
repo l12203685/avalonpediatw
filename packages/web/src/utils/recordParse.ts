@@ -31,8 +31,6 @@ const PROPOSAL_RE = /^([0-9]{2,5})((?:\s+(?:[0-9]+[+-])+)*)$/;
 const MISSION_RE = /^[ox]{2,5}$/;
 const LAKE_RE = /^([0-9])\s*>\s*([0-9])(?:\s*([ox?]))?$/;
 const CONFIG_RE = /^[0-9?]{6}$/;
-/** 接在六碼後面的四碼（刺娜德奧各自指認的梅林）：四個數字都不同也不是下一局的隊伍。 */
-const GUESS_RE = /^[0-9?]{4}$/;
 const NOTE_RE = /\s*[（(][^（）()]*[）)]\s*$/;
 
 const seatChar = (seat: number): string => (seat === 10 ? '0' : String(seat));
@@ -129,13 +127,10 @@ export interface RecordTextGame extends ParsedRecordText {
 
 /**
  * 六碼之後，下一局從哪一行開始：第 1 輪的派票行——隊伍 2 或 3 人，讀下去第一個任務也是這個人數。
- * 沒有這樣的行（只有刺殺、暱稱，或接的是中途的片段）→ 最後，那些行都算前一局的。
+ * 沒有這樣的行（只有四碼的指認、刺殺、暱稱，或接的是中途的片段）→ 最後，那些行都算前一局的。
  */
 function nextGameStart(all: readonly string[], from: number): number {
-  let i = from;
-  while (i < all.length && !all[i].trim()) i++;
-  if (i < all.length && GUESS_RE.test(bareLine(all[i]))) i++;
-  for (; i < all.length; i++) {
+  for (let i = from; i < all.length; i++) {
     const p = PROPOSAL_RE.exec(bareLine(all[i]));
     if (!p || !uniqueDigits(p[1]) || p[1].length > 3) continue;
     if (parseFrom(all, i)?.parsed.game.rounds[0].mission.length === p[1].length) return i;
