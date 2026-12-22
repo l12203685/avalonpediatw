@@ -8,6 +8,10 @@ run-name: Knight measure ${{ inputs.label || inputs.cand_ref }}
 # 只讀程式碼：不用任何 secret、不推送、不留言；日誌與摘要只有彙總數字。
 
 on:
+  # 暫時：只在這個分支驗證用（push 沒有輸入，下面 plan 的輸入用替代值），合併前拿掉。
+  push:
+    branches: ['claude/knight-measure-actions-1223']
+    paths: ['.github/workflows/knight-measure.yml']
   workflow_dispatch:
     inputs:
       cand_ref:
@@ -85,16 +89,16 @@ jobs:
       - name: Validate inputs, pin both refs, plan the shards
         id: p
         env:
-          BASE_REF: ${{ inputs.base_ref }}
-          CAND_REF: ${{ inputs.cand_ref }}
-          BASE_FLAGS: ${{ inputs.base_flags }}
-          CAND_FLAGS: ${{ inputs.cand_flags }}
-          MODE: ${{ inputs.mode }}
-          SEED: ${{ inputs.seed }}
-          GAMES: ${{ inputs.games }}
-          SHARDS: ${{ inputs.shards }}
-          PLAYERS: ${{ inputs.players }}
-          LABEL: ${{ inputs.label }}
+          BASE_REF: ${{ inputs.base_ref || 'b940e03fe1d0d92bc1cc0ceb84d13d60fb8cbeac' }}
+          CAND_REF: ${{ inputs.cand_ref || github.sha }}
+          BASE_FLAGS: ${{ inputs.base_flags || '' }}
+          CAND_FLAGS: ${{ inputs.cand_flags || 'loyalInterval=0' }}
+          MODE: ${{ inputs.mode || 'both' }}
+          SEED: ${{ inputs.seed || '20261223' }}
+          GAMES: ${{ inputs.games || '4004' }}
+          SHARDS: ${{ inputs.shards || '8' }}
+          PLAYERS: ${{ inputs.players || '10' }}
+          LABEL: ${{ inputs.label || 'proof-1' }}
           REPO_URL: ${{ github.server_url }}/${{ github.repository }}
         run: |
           set -euo pipefail
