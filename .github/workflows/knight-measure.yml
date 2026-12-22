@@ -90,16 +90,16 @@ jobs:
       - name: Validate inputs, pin both refs, plan the shards
         id: p
         env:
-          BASE_REF: ${{ inputs.base_ref || 'b940e03fe1d0d92bc1cc0ceb84d13d60fb8cbeac' }}
+          BASE_REF: ${{ inputs.base_ref || github.sha }}
           CAND_REF: ${{ inputs.cand_ref || github.sha }}
           BASE_FLAGS: ${{ inputs.base_flags || '' }}
-          CAND_FLAGS: ${{ inputs.cand_flags || 'loyalInterval=0' }}
-          MODE: ${{ inputs.mode || 'selfplay' }}
+          CAND_FLAGS: ${{ inputs.cand_flags || '' }}
+          MODE: ${{ inputs.mode || 'human' }}
           SEED: ${{ inputs.seed || '20261223' }}
-          GAMES: ${{ inputs.games || '32' }}
-          SHARDS: ${{ inputs.shards || '32' }}
+          GAMES: ${{ inputs.games || '4004' }}
+          SHARDS: ${{ inputs.shards || '4' }}
           PLAYERS: ${{ inputs.players || '10' }}
-          LABEL: ${{ inputs.label || 'proof-5' }}
+          LABEL: ${{ inputs.label || 'proof-6' }}
           REPO_URL: ${{ github.server_url }}/${{ github.repository }}
         run: |
           set -euo pipefail
@@ -262,6 +262,7 @@ jobs:
         env:
           ARM: ${{ matrix.arm }}
           TABLE: ${{ matrix.table }}
+          WORKERS: ${{ matrix.arm == 'cand' && '4' || '2' }} # 暫時：候選那一邊改 4 個程序，量「分成幾個程序」會改到幾個決策（#474），合併前拿掉
           FLAGS: ${{ matrix.flags }}
           NODE_OPTIONS: --max-old-space-size=1500
         run: |
@@ -270,7 +271,7 @@ jobs:
           name="h_${ARM}_${TABLE}"
           jq -n --arg arm "$ARM" --arg sha "$(git rev-parse HEAD)" --arg flags "$FLAGS" \
             '{kind: "human", arm: $arm, sha: $sha, flags: $flags}' > "$out/run_$name.json"
-          args=(--roles loyal,merlin --workers 2 --boot 0)
+          args=(--roles loyal,merlin --workers "$WORKERS" --boot 0)
           [ "$TABLE" = tier ] && args+=(--tier-profile)
           if [ -n "$FLAGS" ]; then
             IFS=, read -ra list <<<"$FLAGS"
