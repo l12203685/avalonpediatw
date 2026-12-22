@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseRecordText, recordTextGame, seatsFromMissions } from '../src/utils/recordParse.ts';
-import { isMissionTextLine, proposalLine, proposalVotes, recordLineParts, seatRole } from '../src/utils/records.ts';
+import { parseRecordGames, parseRecordText, recordTextGame, seatsFromRecord } from '../src/utils/recordParse.ts';
+import { isMissionTextLine, proposalLine, proposalVotes, recordLineParts, recordsText, seatRole } from '../src/utils/records.ts';
 import {
   buildRecordGame,
   configOf,
@@ -122,11 +122,84 @@ test('逐步重播：只給到第 n 輪，之前不給刺殺與結果', () => {
   assert.equal(recordUpToRound(full, 2), full);
 });
 
+test('逐步重播：中間幾步不帶角色（六碼、爪牙），文字牌譜、顯示角色都看不到；最後一步才給', () => {
+  const record = {
+    seats: 5,
+    proposals: [
+      { round: 1, attempt: 1, leader: 1, team: [1, 2], approve: [1, 2, 3] },
+      { round: 2, attempt: 1, leader: 2, team: [2, 3, 4], approve: [2, 3, 4] },
+    ],
+    missions: [{ round: 1, teamSize: 2, fails: 0 }, { round: 2, teamSize: 3, fails: 1 }],
+    lakes: [],
+    roles: [{ seat: 1, role: 'merlin' }, { seat: 4, role: 'assassin' }, { seat: 5, role: 'minion' }],
+    assassination: 1,
+    winner: 'evil',
+  };
+  const full = replayRecordGame([{ event_type: 'game_record', event_data: record }]);
+  assert.equal(full.config, '4????1');
+  assert.equal(full.minions, '5');
+  const one = recordUpToRound(full, 1);
+  assert.equal(one.config, '');
+  assert.equal('minions' in one, false);
+  for (const seat of ['1', '2', '3', '4', '5']) assert.equal(seatRole(one, seat).name, '忠臣');
+  assert.equal(recordsText(one).includes(full.config), false);
+  // 最後一步是整局；原本那一份沒被改到
+  assert.equal(recordUpToRound(full, 2), full);
+  assert.equal(seatRole(full, '5').name, '爪牙');
+  assert.equal(seatRole(full, '4').name, '刺客');
+});
+
+test('一個區塊兩局：六碼後面接下一局，兩局都讀得到，各帶自己的文字', () => {
+  const first = ['158 8- 0+', '234', 'oox', '3690', 'ooox', '0>5 x', '1468', 'oooo', '12467', 'ooooo', '305791', '1234'];
+  const second = ['146', 'ooo', '2579', 'ooox', '0>3 o', '1357', 'oxoo', '12468 79+', 'ooxoo', '12469', 'ooooo', '240135', '刺殺 5'];
+  const games = parseRecordGames([...first, '', ...second].join('\n'));
+  assert.equal(games.length, 2);
+  assert.deepEqual(games.map((g) => [g.game.config, g.missions, g.complete]), [['305791', 4, true], ['240135', 5, true]]);
+  // 六碼後面的四碼（各自指認的梅林）不是下一局的隊伍
+  assert.deepEqual(games[1].game.rounds[0].proposals.map((p) => p.team), ['146']);
+  assert.deepEqual(games[1].game.lakes, [{ after: 2, holder: '0', target: '3', claim: 'o' }]);
+  assert.deepEqual(games.map((g) => g.text), [first.join('\n'), second.join('\n')]);
+  assert.deepEqual(games.map((g) => seatsFromRecord(g.game)), [10, 10]);
+  // 六碼直接接下一局（中間沒有別的行）
+  const tight = parseRecordGames('146\nooo\n305791\n257\noox\n240135');
+  assert.deepEqual(tight.map((g) => [g.game.config, g.game.rounds[0].proposals[0].team, g.text]), [
+    ['305791', '146', '146\nooo\n305791'],
+    ['240135', '257', '257\noox\n240135'],
+  ]);
+  // parseRecordText 照舊只讀第一局
+  assert.equal(parseRecordText([...first, '', ...second].join('\n')).game.config, '305791');
+});
+
+test('一個區塊一局：跟 parseRecordText 讀的一樣，六碼後面的行都算這一局', () => {
+  for (const text of ['158 8- 0+\n234 8+\noox\n305791\n1112\n刺殺 5', '146\nooo\n305791\n2468', '146\nooo\n--- 說明 ---\n257\noox', '460 1+']) {
+    const games = parseRecordGames(text);
+    assert.equal(games.length, 1);
+    const { text: own, ...rest } = games[0];
+    assert.equal(own, text);
+    assert.deepEqual(rest, parseRecordText(text));
+  }
+  assert.equal(parseRecordGames('{隊伍組合} {異常票}'), null);
+  assert.equal(parseRecordGames(''), null);
+});
+
+test('8、9 人局：任務人數跟 10 人一樣，看首湖在誰手上', () => {
+  const eight = ['145', '257', 'oox', '1567', '1278', 'ooox', '8>7 o', '1456', 'oooo'];
+  assert.equal(seatsFromRecord(parseRecordText(eight.join('\n')).game), 8);
+  const nine = ['149 3+', 'oox', '2368', 'oooo', '9>2 x', '1357', 'ooxo'];
+  assert.equal(seatsFromRecord(parseRecordText(nine.join('\n')).game), 9);
+  assert.equal(seatsFromRecord(parseRecordText(['146', 'ooo', '2579', 'ooox', '0>3 o'].join('\n')).game), 10);
+  // 還沒到首湖、或 10 人局的片段剛好沒寫到 9、0 家：照舊當 10 人
+  assert.equal(seatsFromRecord(parseRecordText('147\noox\n1356\noooo').game), 10);
+  // 首湖寫 8 家，牌譜裡卻有 9、0 家（對不上）→ 10
+  assert.equal(seatsFromRecord(parseRecordText('149\noox\n1356\noooo\n8>7 o').game), 10);
+  assert.equal(seatsFromRecord(parseRecordText('145\noox\n1356 0+\noooo\n8>7 o').game), 10);
+});
+
 test('看任務人數判斷幾人局；中途有說明行就不算讀完', () => {
-  assert.equal(seatsFromMissions(parseRecordText('146\nooo\n2579\noooo').game), 10);
-  assert.equal(seatsFromMissions(parseRecordText('12\noo\n345\nooo\n1234\noooo').game), 6);
-  assert.equal(seatsFromMissions(parseRecordText('12\noo\n345\nooo').game), null); // 5～7 人都可能
-  assert.equal(seatsFromMissions(parseRecordText('12345 6+\noooox').game), null); // 只截第 4 輪
+  assert.equal(seatsFromRecord(parseRecordText('146\nooo\n2579\noooo').game), 10);
+  assert.equal(seatsFromRecord(parseRecordText('12\noo\n345\nooo\n1234\noooo').game), 6);
+  assert.equal(seatsFromRecord(parseRecordText('12\noo\n345\nooo').game), null); // 5～7 人都可能
+  assert.equal(seatsFromRecord(parseRecordText('12345 6+\noooox').game), null); // 只截第 4 輪
   assert.equal(parseRecordText('146\nooo\n305791').complete, true);
   assert.equal(parseRecordText('146\nooo\n--- 第 2 局 ---\n257\noox').complete, false);
   assert.equal(parseRecordText('1\nooo'), null); // 一個人不是隊伍

@@ -24,7 +24,7 @@ import { clearWikiHash, closeWikiArticle, currentWikiTarget, openWikiArticle, us
 import ConceptCards from './ConceptCards';
 import { conceptsHash, parseConceptsHash } from '../utils/concepts';
 import { canonicalRoleWords } from '../utils/roleSlang';
-import { parseRecordText, seatsFromMissions } from '../utils/recordParse';
+import { parseRecordGames, seatsFromRecord } from '../utils/recordParse';
 import { RecordSheet } from './records/RecordSheet';
 import { RecordTextBlock } from './records/RecordTextLine';
 
@@ -201,18 +201,25 @@ const markdownComponents = {
   // 文章裡的文字牌譜區塊：跟牌譜紀錄同一套（站長 2026-12-13「系統要一致」）——有任務的畫成牌譜圖＋上色的文字，只有幾行的照記號上色。
   pre: ({ children, node }: { children?: ReactNode; node?: unknown }): JSX.Element => {
     const text = hastText(node as WikiHastNode | undefined).replace(/\n+$/, '');
-    const parsed = text ? parseRecordText(text) : null;
+    const parsed = text ? parseRecordGames(text) : null;
     if (!parsed) return <pre>{children}</pre>;
+    // 一個區塊放了兩局（六碼後面接下一局）就一局一張。
     // 牌譜圖只畫看得出幾人局、整段讀得完的（中途有說明行、只截一段的，照記號上色就好）
-    const seats = seatsFromMissions(parsed.game);
-    if (parsed.complete && seats) {
+    const games = parsed.map((g) => ({ ...g, seats: seatsFromRecord(g.game) }));
+    if (games.every((g) => g.complete && g.seats)) {
       return (
-        <div className="wiki-record my-[1.2em]" data-testid="wiki-record">
-          <RecordSheet game={{ ...parsed.game, seats }} text={text} textOpen />
+        <div className="wiki-record my-[1.2em] space-y-3" data-testid="wiki-record">
+          {games.map((g, i) => (
+            <RecordSheet key={i} game={{ ...g.game, seats: g.seats ?? undefined }} text={g.text} textOpen />
+          ))}
         </div>
       );
     }
-    return <pre data-testid="wiki-record-text"><RecordTextBlock text={text} seats={seats ?? undefined} /></pre>;
+    return (
+      <pre data-testid="wiki-record-text">
+        {games.map((g, i) => <RecordTextBlock key={i} text={g.text} seats={g.seats ?? undefined} />)}
+      </pre>
+    );
   },
 };
 

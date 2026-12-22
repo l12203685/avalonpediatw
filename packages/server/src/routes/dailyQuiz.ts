@@ -9,6 +9,7 @@
  *     其他欄位  Discord 開著的每日思考題（預設關掉，SIM_DAILY_QUIZ=on 才有）、最近公布的幾題、下一題幾點出。
  *
  *   GET  /api/daily-quiz/me      要登入（訪客 401）：我今天、昨天在網站上的答案；昨天的附真人那一步（答案已經公布）。
+ *               存檔超過 30 秒沒讀就先重讀一次（別台剛收的答案才看得到）。
  *   POST /api/daily-quiz/answer  要登入：{ exerciseId, seats, why? } 在網站上直接作答今天那一題（站長 2026-12-14
  *               「直接給回覆區塊」）。一個帳號一天一次（bots/dailyQuestion/webAnswers.ts）；題號不是今天的 → 409 stale；
  *               座位不對 → 400；答過 → 409 already；收之前重讀存檔（別台可能收過），從來沒讀到過存檔 → 503。答案也寫進「模擬瓦作答紀錄」分頁（來源：網站），跟群組裡的作答放一起。
@@ -72,6 +73,8 @@ export interface ThreadsQuiz {
   yesterday: ThreadsQuizYesterday | null;
   /** 今天那一題還在讀、或這次讀不到（不是「今天沒有題目」）：網站寫「讀取中」，回應不快取。 */
   pending: boolean;
+  /** 昨天的答案還在讀、或這次讀不到：回應不快取，網站過幾秒再讀一次。讀完了就沒有這一欄。 */
+  yesterdayPending?: true;
 }
 
 /** 等 Threads 那一題最多多久（讀不完就先回 null，背景繼續讀，下一次就有）。 */
@@ -82,6 +85,7 @@ export function threadsQuizOf(today: DailyQuestionLoad, yesterday: YesterdayLoad
   const a = yesterday.kind === 'found' ? yesterday.answer : null;
   return {
     pending: today.kind === 'loading' || today.kind === 'unavailable',
+    ...(yesterday.kind === 'loading' || yesterday.kind === 'unavailable' ? { yesterdayPending: true as const } : {}),
     today: q ? {
       date: q.date,
       question: q.question,
@@ -163,6 +167,8 @@ function choiceLabel(seats: readonly number[], assassin: boolean): string {
 }
 
 const WHY_MAX = 300;
+/** /me：存檔超過這麼久沒讀就重讀一次（讀試算表有額度，不是每次都讀）。 */
+const ME_REREAD_MS = 30_000;
 
 /** 我今天、昨天在網站上的答案。 */
 export interface MyDailyAnswers {
@@ -179,8 +185,8 @@ router.get('/', readLimit, async (_req: Request, res: Response) => {
         : Promise.resolve(assembleBoard({ cfg: { ...cfg, enabled: false }, now: Date.now(), restoring: false, open: [], revealed: [] })),
       loadThreadsQuiz().catch((): ThreadsQuiz => ({ today: null, yesterday: null, pending: true })),
     ]);
-    // Threads 那一題還在讀／讀不到：不快取，下一次就拿得到。
-    res.setHeader('Cache-Control', threads.pending ? 'no-store' : 'public, max-age=30');
+    // Threads 那一題（或昨天的答案）還在讀／讀不到：不快取，下一次就拿得到。
+    res.setHeader('Cache-Control', threads.pending || threads.yesterdayPending ? 'no-store' : 'public, max-age=30');
     res.json({ ok: true, ...board, threads });
   } catch {
     console.error('[daily-quiz] unexpected error');
@@ -194,7 +200,7 @@ router.get('/me', meLimit, async (req: Request, res: Response) => {
     const user = await resolveUser(req.headers.authorization);
     if (!user) { res.status(401).json({ ok: false, code: 'unauthorized', error: '請先登入' }); return; }
     const store = answers();
-    const [today, yesterday] = await Promise.all([loads.today(), loads.yesterday(), store.ready()]);
+    const [today, yesterday] = await Promise.all([loads.today(), loads.yesterday(), store.ready(4_000, ME_REREAD_MS)]);
     const key = webAnswerKey(user.uid);
     const q = today.kind === 'found' ? today.question : null;
     const y = yesterday.kind === 'found' ? yesterday.answer : null;

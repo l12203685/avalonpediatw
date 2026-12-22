@@ -6,9 +6,10 @@
  *   派票   257 1+ ／ 2579 7- 1+（隊伍座位，內黑 -、外白 +；第 5 次強制局不標）
  *   任務   ooox
  *   湖     0>9 x（持湖>被湖 宣告 o／x／?）
- *   六碼   305791（刺娜德奧派梅的座位；之後的行不讀）
+ *   六碼   305791（刺娜德奧派梅的座位；這一局讀到這裡）
  * 行尾的全形括號註記（「（你出失敗）」「（票沒記全）」）先拿掉，放進 notes。
  * 第一個認得的行之前有讀不懂的行 → 不是牌譜（null）；之後遇到讀不懂的行（刺殺、暱稱…）就停。
+ * 一個區塊在六碼後面又接下一局：parseRecordGames 一局一局分開讀。
  *
  * 純函式、只 import 型別（packages/web/tests 直接測）。
  */
@@ -30,6 +31,8 @@ const PROPOSAL_RE = /^([0-9]{2,5})((?:\s+(?:[0-9]+[+-])+)*)$/;
 const MISSION_RE = /^[ox]{2,5}$/;
 const LAKE_RE = /^([0-9])\s*>\s*([0-9])(?:\s*([ox?]))?$/;
 const CONFIG_RE = /^[0-9?]{6}$/;
+/** 接在六碼後面的四碼（刺娜德奧各自指認的梅林）：四個數字都不同也不是下一局的隊伍。 */
+const GUESS_RE = /^[0-9?]{4}$/;
 const NOTE_RE = /\s*[（(][^（）()]*[）)]\s*$/;
 
 const seatChar = (seat: number): string => (seat === 10 ? '0' : String(seat));
@@ -38,7 +41,20 @@ function uniqueDigits(team: string): boolean {
   return new Set(team).size === team.length;
 }
 
-export function parseRecordText(text: string, opts: { leaders?: readonly number[]; seats?: number } = {}): ParsedRecordText | null {
+/** 一行去掉頭尾空白與行尾的括號註記。 */
+function bareLine(raw: string): string {
+  let line = raw.trim();
+  while (NOTE_RE.test(line)) line = line.replace(NOTE_RE, '');
+  return line;
+}
+
+interface ParseOptions {
+  leaders?: readonly number[];
+  seats?: number;
+}
+
+/** 從第 start 行讀一局；end = 讀到哪一行為止（六碼的下一行、讀不懂的那一行，或最後）。 */
+function parseFrom(all: readonly string[], start: number, opts: ParseOptions = {}): { parsed: ParsedRecordText; end: number } | null {
   const rounds: RecordRound[] = [];
   const lakes: RecordLake[] = [];
   const notes: string[] = [];
@@ -47,15 +63,12 @@ export function parseRecordText(text: string, opts: { leaders?: readonly number[
   let config = '';
   let missions = 0;
   let complete = true;
-  for (const raw of text.split('\n')) {
-    const original = raw.trim();
+  let end = all.length;
+  for (let i = start; i < all.length; i++) {
+    const original = all[i].trim();
     if (!original) continue;
-    let line = original;
-    let note = false;
-    while (NOTE_RE.test(line)) {
-      line = line.replace(NOTE_RE, '');
-      note = true;
-    }
+    const line = bareLine(original);
+    const note = line !== original;
     const p = PROPOSAL_RE.exec(line);
     if (p && uniqueDigits(p[1])) {
       // 標記可以連寫（57-6+）：拆成一段一段
@@ -70,10 +83,12 @@ export function parseRecordText(text: string, opts: { leaders?: readonly number[
       lakes.push({ after: rounds.length, holder: m[1], target: m[2], claim: (m[3] ?? '') as RecordLake['claim'] });
     } else if (CONFIG_RE.test(line) && lines.length > 0) {
       config = line;
+      end = i + 1;
       break;
     } else {
       if (lines.length === 0) return null;
       complete = false;
+      end = i;
       break;
     }
     lines.push(line);
@@ -100,7 +115,47 @@ export function parseRecordText(text: string, opts: { leaders?: readonly number[
     ...(opts.seats ? { seats: opts.seats } : {}),
     ...(leaders ? { leaders } : {}),
   };
-  return { game, notes, missions, lines, complete };
+  return { parsed: { game, notes, missions, lines, complete }, end };
+}
+
+export function parseRecordText(text: string, opts: ParseOptions = {}): ParsedRecordText | null {
+  return parseFrom(text.split('\n'), 0, opts)?.parsed ?? null;
+}
+
+export interface RecordTextGame extends ParsedRecordText {
+  /** 這一局自己的那幾行（六碼後面的四碼、刺殺行算這一局的；結尾的空行不留）。 */
+  text: string;
+}
+
+/** 六碼之後，下一局從哪一行開始（派票行，而且讀下去至少有一個任務）；沒有下一局 → 最後。 */
+function nextGameStart(all: readonly string[], from: number): number {
+  let i = from;
+  while (i < all.length && !all[i].trim()) i++;
+  if (i < all.length && GUESS_RE.test(bareLine(all[i]))) i++;
+  for (; i < all.length; i++) {
+    const p = PROPOSAL_RE.exec(bareLine(all[i]));
+    if (!p || !uniqueDigits(p[1])) continue;
+    if ((parseFrom(all, i)?.parsed.missions ?? 0) > 0) return i;
+  }
+  return all.length;
+}
+
+/**
+ * 一個區塊裡的每一局，各附自己的那幾行文字。平常只有一局；六碼後面又接下一局時分開讀（百科一個區塊放兩局，兩局都畫得出來）。
+ * 第一行就讀不懂 → null。
+ */
+export function parseRecordGames(text: string): RecordTextGame[] | null {
+  const all = text.split('\n');
+  const games: RecordTextGame[] = [];
+  let start = 0;
+  while (start < all.length) {
+    const cur = parseFrom(all, start);
+    if (!cur) break;
+    const next = cur.parsed.game.config ? nextGameStart(all, cur.end) : all.length;
+    games.push({ ...cur.parsed, text: all.slice(start, next).join('\n').trimEnd() });
+    start = next;
+  }
+  return games.length > 0 ? games : null;
 }
 
 /** 各人數每輪出任務的人數（8～10 人一樣）。 */
@@ -108,14 +163,33 @@ const TEAM_SIZES: ReadonlyArray<readonly [number, readonly number[]]> = [
   [10, [3, 4, 4, 5, 5]], [5, [2, 3, 2, 3, 3]], [6, [2, 3, 4, 3, 4]], [7, [2, 3, 3, 4, 4]],
 ];
 
+const seatNumber = (seat: string): number => (seat === '0' ? 10 : Number(seat));
+
 /**
- * 從任務人數看是幾人局（假設從第 1 輪開始）：對得上 8～10 人 → 10；只對得上一種 5～7 人 → 那個人數；對不上或分不出來 → null。
+ * 8～10 人的任務人數一樣，看首湖分：湖中女神開局在最後一家手上，第 2 輪任務後第一次用，
+ * 所以首湖的持有者是 8 家 → 8 人、9 家 → 9 人、0 家 → 10 人。
+ * 沒有首湖，或牌譜裡出現比他更後面的座位（對不上）→ 10（本站以 10 人局為主）。
  */
-export function seatsFromMissions(game: Pick<RecordGame, 'rounds'>): number | null {
+function largeTableSeats(game: Pick<RecordGame, 'rounds' | 'lakes' | 'config'>): number {
+  const holder = seatNumber(game.lakes.find((l) => l.after === 2)?.holder ?? '0');
+  if (holder < 8) return 10;
+  const seen = [
+    ...game.rounds.flatMap((r) => r.proposals.flatMap((p) => [p.team, ...p.votes])),
+    ...game.lakes.flatMap((l) => [l.holder, l.target]),
+    game.config,
+  ].join('').replace(/[^0-9]/g, '');
+  return [...seen].every((s) => seatNumber(s) <= holder) ? holder : 10;
+}
+
+/**
+ * 從牌譜看是幾人局（假設從第 1 輪開始）：任務人數只對得上一種 5～7 人 → 那個人數；對得上 8～10 人 → 再看首湖（largeTableSeats）；
+ * 對不上或分不出來 → null。
+ */
+export function seatsFromRecord(game: Pick<RecordGame, 'rounds' | 'lakes' | 'config'>): number | null {
   const sizes = game.rounds.filter((r) => r.mission).map((r) => r.mission.length);
   if (sizes.length === 0) return null;
   const fits = TEAM_SIZES.filter(([, t]) => sizes.every((s, i) => t[i] === s)).map(([n]) => n);
-  if (fits.includes(10)) return 10;
+  if (fits.includes(10)) return largeTableSeats(game);
   return fits.length === 1 ? fits[0] : null;
 }
 
