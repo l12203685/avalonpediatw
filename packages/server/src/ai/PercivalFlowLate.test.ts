@@ -10,9 +10,10 @@ import { describe, expect, it } from 'vitest';
 import type { AgentTuning } from './AgentTuning';
 import type { AgentAction, PlayerObservation } from './types';
 import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, parseTuningFlag } from './AgentTuning';
+import { loyalViewGate, publicLoyalView } from './PercivalFlowLead';
 import { bayesOptionsOf, bayesTeamRedsBelow } from './belief/BayesBelief';
 import { HeuristicAgent } from './HeuristicAgent';
-import { loyalViewGate, percivalFlowLeadApplies, percivalFlowLeadTeam, percivalFlowPick, percivalFlowPlain, percivalRbrR2Team, publicLoyalView } from './PercivalFlowLead';
+import { percivalFlowLeadApplies, percivalFlowLeadTeam, percivalFlowPick, percivalFlowPlain, percivalRbrR2Team } from './PercivalFlowLead';
 import { ironTeamBreach } from './IronGate';
 import { ironViewNow } from './IronRead';
 

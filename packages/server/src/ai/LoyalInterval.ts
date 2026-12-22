@@ -257,24 +257,20 @@ export function loyalIntervalVoteRead(tuning: Readonly<Partial<AgentTuning>>, ob
   if (!view.primary) return null;
   const side: 'low' | 'high' = view.primary.high.weight > view.primary.low.weight ? 'high' : 'low';
   const j = side === 'low' ? 0 : 1;
-  // 確定的紅、違反鐵邏輯的隊不算守得住（和提的隊同一個門，Gemini 審查第二輪）。
-  const bar = new Set(provenRedBar(tuning, obs));
-  const iron = ironViewNow(obs);
-  const breachOf = (t: readonly string[]): boolean => t.some((id) => bar.has(id)) || ironTeamBreach(obs, [...t], iron).length > 0;
-  const okTeams = teams.filter((t) => !breachOf(t));
-  const safeTeams = okTeams.filter((t) => view.safe(t));
-  // 沒有守得住的隊時，比較的對象也不算確定的紅、違反鐵邏輯的隊（Gemini 審查第 7 輪）。
-  const best = Math.max(0, ...(safeTeams.length > 0 ? safeTeams : okTeams.length > 0 ? okTeams : teams).map((t) => view.cleanIn(t)[j]));
+  // `teams` 本來就不含帶到確定的紅、違反鐵邏輯的隊（`teamsWithMe`）：守得住的隊、沒有守得住的隊時退回的基準都不會是它們（#623）。
+  const safeTeams = teams.filter((t) => view.safe(t));
+  const best = Math.max(0, ...(safeTeams.length > 0 ? safeTeams : teams).map((t) => view.cleanIn(t)[j]));
   const clean = view.cleanIn(team)[j];
-  // 提的隊帶到確定的紅、或違反鐵邏輯：不是「守住不變量」的隊（#619 第 4 點）。
-  const breach = breachOf(team);
+  // 提的隊帶到確定的紅、或違反鐵邏輯（和 `teamsWithMe` 同一個門）：不是「守住不變量」的隊（#619 第 4 點）。
+  const bar = provenRedBar(tuning, obs);
+  const breach = team.some((id) => bar.includes(id)) || ironTeamBreach(obs, [...team], ironViewNow(obs)).length > 0;
   const safe = !breach && view.safe(team);
   // 容錯的例外（和當隊長同一條，Gemini 審查 2026-12-18）：只在一條路上沒守住、兩條路一起看比守得住的隊可靠 1.5 倍以上 → 不反對；
   // 在隊上、而且和最好的例外差不多（`LOYAL_INTERVAL_VOTE_NEAR`）就同意。
   const floor = bestSafeOverall(view, safeTeams) * LOYAL_INTERVAL_BOLD - 1e-12;
   const boldOf = (t: readonly string[]): boolean => safeTeams.length > 0 && intervalBoldSide(view, t) !== null && intervalOverallClean(view, t) >= floor;
   const bold = !breach && boldOf(team) ? intervalBoldSide(view, team) : null;
-  const bestBold = Math.max(0, ...okTeams.filter(boldOf).map((t) => intervalOverallClean(view, t)));
+  const bestBold = Math.max(0, ...teams.filter(boldOf).map((t) => intervalOverallClean(view, t)));
   const approvable = (bold !== null && intervalOverallClean(view, team) >= bestBold * (1 - LOYAL_INTERVAL_VOTE_NEAR) - 1e-12)
     || (safe && clean >= best * (1 - LOYAL_INTERVAL_VOTE_NEAR) - 1e-12);
   // 沒帶我的隊：讀法只會把同意改成反對、不會主動外白（#619 第 4 點：第 1、2 次提議在 15% 內就同意 = 主動外白，那是另一個決定）。

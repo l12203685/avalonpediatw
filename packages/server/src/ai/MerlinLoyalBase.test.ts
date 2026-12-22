@@ -62,7 +62,6 @@ function decide(obs: PlayerObservation, ov: Partial<AgentTuning>): { team: strin
   const d = withSeededRandom('merlinbase', () => fa.decide(obs));
   return { team: [...a.teamIds], mb: fa.merlinLoyalBaseLast, summary: String(d.reasoningTrace.summary) };
 }
-/** L 的成員資格（公開視角、r × 最高、不鐵咬）——完全不用梅林的資訊。 */
 /** 帶自己的所有 `size` 人隊。 */
 function poolOf(obs: PlayerObservation, size: number): string[][] {
   const me = obs.myPlayerId;
@@ -72,6 +71,7 @@ function poolOf(obs: PlayerObservation, size: number): string[][] {
   walk(0, []);
   return pool;
 }
+/** L 的成員資格（公開視角、r × 最高、不鐵咬）——完全不用梅林的資訊。 */
 function inL(obs: PlayerObservation, ov: Partial<AgentTuning>, team: readonly string[]): boolean {
   const t = tuningOf(ov);
   const view = publicLoyalView(t, obs, 1)!;
