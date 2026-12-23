@@ -100,9 +100,13 @@ describe('認內容', () => {
   it('一局打完全部放掉，別的模組登記的表也是', () => {
     const a = voteBy('1');
     const before = numbersOf(a);
+    const [record, seen] = [publicRecordOf(a), publicFactsOf(a)];
     const table = dropWithGame(new Map([['x', 1]]));
     new HeuristicAgent(a.myPlayerId).onGameEnd(a, true);
     expect([sharedRecordCount(), table.size]).toEqual([0, 0]);
+    // 房間還拿著同一個陣列也一樣：不會從陣列認回打完那一局的
+    expect(publicRecordOf(a)).not.toBe(record);
+    expect(publicFactsOf(a)).not.toBe(seen);
     expect(numbersOf(clone(a))).toEqual(before);
   });
 });

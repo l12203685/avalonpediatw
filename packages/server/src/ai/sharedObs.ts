@@ -74,8 +74,8 @@ interface Seen { items: List[]; players: number; evil: number | undefined }
 const seenOf = (o: FactsPart, items: List[]): Seen => ({ items: items.map((x) => x && [...x]), players: o.playerCount, evil: o.evilCount });
 const seenBefore = (s: Seen, o: FactsPart, items: List[]): boolean => s.players === o.playerCount && s.evil === o.evilCount && items.every((x, i) => sameItems(s.items[i], x));
 
-const seenFacts = new WeakMap<readonly QuestRecord[], Seen & { facts: PublicFacts }>();
-const seenRecords = new WeakMap<readonly VoteRecord[], Seen & { record: PublicRecord }>();
+let seenFacts = new WeakMap<readonly QuestRecord[], Seen & { facts: PublicFacts }>();
+let seenRecords = new WeakMap<readonly VoteRecord[], Seen & { record: PublicRecord }>();
 
 export function publicFactsOf(o: FactsPart): PublicFacts {
   const items = [o.questHistory, o.lakeHistory, o.allPlayerIds];
@@ -119,5 +119,11 @@ const tables: { clear(): void }[] = [];
 /** 別的模組照內容認、自己有上限的表：一局打完跟著一起放掉。 */
 export function dropWithGame<T extends { clear(): void }>(table: T): T { tables.push(table); return table; }
 
-/** 一局打完：全部放掉。別的房間還在打也沒關係，只是重算。 */
-export function clearSharedRecords(): void { records.clear(); facts.clear(); for (const t of tables) t.clear(); }
+/** 一局打完：全部放掉（房間還拿著那幾個陣列，所以「陣列上次認到的」也要換新的）。別的房間還在打也沒關係，只是重算。 */
+export function clearSharedRecords(): void {
+  records.clear();
+  facts.clear();
+  seenFacts = new WeakMap();
+  seenRecords = new WeakMap();
+  for (const t of tables) t.clear();
+}
