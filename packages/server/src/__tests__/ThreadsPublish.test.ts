@@ -1270,15 +1270,20 @@ describe('workflow', () => {
 
     it.skipIf(!hasBash || !hasJq)('a consolidation that skipped itself (today already done) also ends as a success, but does not post', () => {
       const step = steps().find((x) => x.id === 'refresh');
-      expect(step?.if).toBe("github.event_name == 'workflow_run' && steps.gate.outputs.run == '1'");
+      expect(step?.cond).toBe("github.event_name == 'workflow_run' && steps.gate.outputs.run == '1'");
       const script = (step?.body.split(/\n {8}run: \|\n/)[1] ?? '').replace(/^ {10}/gm, '');
       const name = /\.name == "([^"]+)"/.exec(script)?.[1] ?? '';
       const refresh = fs.readFileSync(path.join(serverRoot, '..', '..', '.github', 'workflows', 'refresh-analysis-cache.yml'), 'utf8').replace(/\r\n/g, '\n');
       expect(refresh.split(`- name: ${name}\n`)[1]).toMatch(/^ {8}id: regen\n {8}if: steps\.creds\.outputs\.secret != ''\n/); // 跳過時不跑的那一步
       const idle = (gh: string): string => {
-        const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'threads-idle-')), 'out');
-        execFileSync('bash', ['-ec', `gh() { ${gh}; }\n${script}`], { env: { PATH: process.env.PATH ?? '', GITHUB_OUTPUT: out, REPO: 'o/r', REFRESH_RUN: '7' }, stdio: 'pipe' });
-        return fs.readFileSync(out, 'utf8').trim();
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'threads-idle-'));
+        try {
+          const out = path.join(dir, 'out');
+          execFileSync('bash', ['-ec', `gh() { ${gh}; }\n${script}`], { env: { PATH: process.env.PATH ?? '', GITHUB_OUTPUT: out, REPO: 'o/r', REFRESH_RUN: '7' }, stdio: 'pipe' });
+          return fs.readFileSync(out, 'utf8').trim();
+        } finally {
+          fs.rmSync(dir, { recursive: true, force: true });
+        }
       };
       const jobs = (conclusion: string): string => `echo '${JSON.stringify({ jobs: [{ steps: [{ name: 'Checkout main', conclusion: 'success' }, { name, conclusion }] }] })}'`;
       expect(idle(jobs('success'))).toBe('idle=false');
