@@ -919,7 +919,6 @@
           "assassin": "刺客",
           "newcomers": "新人",
           "roleTitles": "角色王",
-          "precision": "精算榜",
           "theory": "理論勝率"
         },
         "who": "上榜：",
@@ -1731,8 +1730,7 @@
       "playerRange": {
         "strong": "PR ≥ {{hi}}",
         "regular": "PR {{lo}}–{{top}}",
-        "novice": "PR < {{lo}}",
-        "unrated": "沒有 PR"
+        "novice": "PR < {{lo}}"
       },
       "tableRange": {
         "high": "S ≥ {{hi}}",

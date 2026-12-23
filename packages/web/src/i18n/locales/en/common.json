@@ -919,7 +919,6 @@
           "assassin": "Assassin",
           "newcomers": "Newcomers",
           "roleTitles": "Role champions",
-          "precision": "Precision",
           "theory": "Theory"
         },
         "who": "Who: ",
@@ -1731,8 +1730,7 @@
       "playerRange": {
         "strong": "PR ≥ {{hi}}",
         "regular": "PR {{lo}}–{{top}}",
-        "novice": "PR < {{lo}}",
-        "unrated": "No PR"
+        "novice": "PR < {{lo}}"
       },
       "tableRange": {
         "high": "S ≥ {{hi}}",
