@@ -128,7 +128,8 @@ export function leaderReadItems(obs: PlayerObservation, bits: number, reads?: re
 
     // 2. 超出他本來就會派的範圍的那幾個人。
     const s = on(LEADER_READS_SURPRISE) && reads?.[j] ? surpriseOf(reads[j]!, obs.allPlayerIds) : null;
-    for (const [x, w] of s?.put ?? []) if (x !== me && x !== L) add(v, 'putIn', { a: x, b: L, mode: 'redBlue', w: -w }, `特地帶了 ${x}：他是好人的話，他相信 ${x}`);
+    // 第 1、2 局的一般提議，多帶誰原本的後驗已經讀到了（真人牌譜再加一份沒有多的資訊），只讀強制局和第 3 局以後。
+    if (forced || v.round >= 3) for (const [x, w] of s?.put ?? []) if (x !== me && x !== L) add(v, 'putIn', { a: x, b: L, mode: 'redBlue', w: -w }, `特地帶了 ${x}：他是好人的話，他相信 ${x}`);
     for (const [x, w] of s?.left ?? []) if (x !== me && x !== L) add(v, 'leftOut', { a: x, b: L, mode: 'redBlue', w }, `照場上的資訊本來會帶 ${x}，卻沒有帶：他是好人的話，他懷疑 ${x}`);
 
     // 5、7. 核心 = 最近一支沒有失敗牌的成功隊，或這一局已經有兩位隊長照派的隊。
@@ -137,7 +138,9 @@ export function leaderReadItems(obs: PlayerObservation, bits: number, reads?: re
     const cores = [...(won ? [won.team] : []), ...relayed.map((q) => q.team)];
     const fixed = on(LEADER_READS_SMALL_FIX) ? cores.map((c) => c.filter((x) => !v.team.includes(x))).find((m) => m.length === 1 && m[0] !== L && m[0] !== me && !tainted.has(m[0])) : undefined;
     if (fixed) add(v, 'smallFix', { a: fixed[0], b: L, mode: 'redBlue', w: 1 }, `大家信的那一隊只拿掉 ${fixed[0]}：他是好人的話，他懷疑 ${fixed[0]}`);
-    if (on(LEADER_READS_CALIBRATE) && won && won.team.every((x) => v.team.includes(x) && !tainted.has(x))) add(v, 'keepCore', { a: L, mode: 'red', w: -1 }, '整組沿用成功過的隊：好人也會這樣派，不因此可疑');
+    // 那一組後來整組坐上失敗的任務：藏在裡面的壞人靠的就是大家照派，不再幫照派的人說話（#RNJ9B5DRC）。
+    const sunk = won && quests.some((q) => q.round >= v.round && missionFailed(q) && won.team.every((x) => q.team.includes(x)));
+    if (on(LEADER_READS_CALIBRATE) && won && !sunk && won.team.every((x) => v.team.includes(x) && !tainted.has(x))) add(v, 'keepCore', { a: L, mode: 'red', w: -1 }, '整組沿用成功過的隊：好人也會這樣派，不因此可疑');
 
     // 6. 他獨自帶上來的人（這一局前面沒有人帶過、也還沒當過隊長）和他同命；強制局再對照他自己開過的外白。
     if (on(LEADER_READS_FORCED) && v.attempt >= 3) {

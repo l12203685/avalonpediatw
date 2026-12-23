@@ -201,9 +201,9 @@ describe('five-bin machine', () => {
     }
   });
 
-  /** 新的機器人在這個局面投的票，走正式路徑 `HeuristicAgent.act()`。 */
+  /** 新的機器人在這個局面投的票，走正式路徑 `HeuristicAgent.act()`。`leaderReads: 0`：要關著位元 4 時真的會反對才考得到（之後 8790 本來就贊成）。 */
   const actVote = (obs: PlayerObservation, rules488: number): boolean | null => {
-    const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, { rules488 });
+    const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, { rules488, leaderReads: 0 });
     agent.onGameStart({ ...obs, gamePhase: 'team_select', currentRound: 1, failCount: 0, proposedTeam: [], voteHistory: [], questHistory: [], questResults: [] });
     const a = withSeededRandom('488-c', () => agent.act(obs));
     return a.type === 'team_vote' ? a.vote : null;

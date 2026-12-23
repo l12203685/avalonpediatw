@@ -118,7 +118,8 @@ describe('round 85 pick', () => {
 });
 
 describe('round 85 scope bit 8 (#623): no split passes the leader\'s clean-vote cutoff → measured against the whole R1 team', () => {
-  const P = (r1Split85Scope: number): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman', { practice: true }), r1Split85Scope });
+  // `leaderReads: 0`：要「拆開的隊全部過不了絕對門檻」的局面才考得到這把尺；`leaderReads` 之後 234＋7 自己就過得了。
+  const P = (r1Split85Scope: number): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, ...overridesForTable('avgHuman', { practice: true }), r1Split85Scope, leaderReads: 0 });
   // 第 1 局 t 成功、第 2 局 t＋x 一張失敗（都是第 5 次強制出隊），第 3 局 1 家（忠臣）當隊長。
   const lead = (t: string, x: string): PlayerObservation => observationOf(buildScenario(fx(['128', '234', '345', '456', t, 'ooo',
     ...['6', '7', '8', '9', '0'].filter((y) => y !== x).map((y) => `${t}${y}`), `${t}${x}`, 'ooox'])));

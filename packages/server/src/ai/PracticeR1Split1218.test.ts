@@ -60,16 +60,16 @@ describe('practice room: R1 team that rode along on a failed mission gets split 
   // 2026-12-19（#621 第三次審查）：每個動作只算一次（`loyalFlowView` 位元 32，預設 51）讓同一隊乾淨的機率整體低一點，拆開的隊剛好掉到隊長自己乾淨票的門檻
   // （`goodCleanVote` 0.3）下面，235、245 之後都照派整個第 1 局的隊。練習房改用在只算一次的尺度上校準過的門檻（`goodCleanVoteOnce` 0.29，
   // 真人 10 人局 11604 個忠臣票對齊投黑的票數），派隊的閘門和實際投票用同一個門檻。第 1 局的隊和第 2 局開紅那一隊多帶的人都換過，不是只有這一題。
-  // [第 1 局的隊, 第 2 局強制出任務多帶的人, 練習房派的隊]（main 在 235／245＋0 派 1345；只算一次之下 1234 比 1345 乾淨一點，也拆掉了 5 家）
+  // [第 1 局的隊, 第 2 局強制出任務多帶的人, 練習房派的隊]（只算一次之下 235／245＋0 派過 1234；2026-12-24 `leaderReads` 之後 1345 又乾淨一點，234＋7 也拆得開了）
   const SPLITS: readonly [string, string, string][] = [
-    ['235', '0', '1234'], ['245', '0', '1234'], ['345', '0', '1456'],
+    ['235', '0', '1345'], ['245', '0', '1345'], ['345', '0', '1456'],
     ['235', '6', '1345'], ['235', '7', '1345'], ['235', '8', '1345'], ['235', '9', '1345'],
     ['245', '6', '1345'], ['245', '7', '1345'], ['245', '8', '1345'], ['245', '9', '1345'],
-    ['345', '7', '1456'], ['345', '8', '1456'], ['345', '9', '1456'],
+    ['345', '7', '1456'], ['345', '8', '1456'], ['345', '9', '1456'], ['234', '7', '1345'],
   ];
-  // 還沒拆開的三種（main 會拆）：只算一次之下，每一個拆開的隊都在 0.29 下面（隊長自己會投反對），照派最乾淨的隊。
+  // 還沒拆開的兩種（main 會拆）：只算一次之下，每一個拆開的隊都在 0.29 下面（隊長自己會投反對），照派最乾淨的隊。
   // 2026-12-23（#623）量過要不要再放寬：不比現在好，練習房照舊（`docs/ai/LOYAL_VIEW.md` §16）。放寬的開關是位元 8，測試在下面。
-  const KEPT: readonly [string, string][] = [['234', '7'], ['234', '8'], ['345', '6']];
+  const KEPT: readonly [string, string][] = [['234', '8'], ['345', '6']];
   const R2x = (t: string, x: string): string[] => [...['6', '7', '8', '9', '0'].filter((y) => y !== x).map((y) => `${t}${y}`), `${t}${x}`, 'ooox'];
   const teamText = (team: readonly number[] | undefined): string => (team ?? []).map((n) => String(n % 10)).join('');
   /** 隊長（1 家）對自己派的隊投的票（同一個代理人、同一份局面，只換成投票階段）。 */
@@ -100,8 +100,8 @@ describe('practice room: R1 team that rode along on a failed mission gets split 
     const obs = observationOf(built);
     return ownVoteRejects(bit8(), obs, [...team].map((c) => obs.allPlayerIds[(Number(c) || 10) - 1]));
   };
-  it('bit 8: the three kept cases split too, the other fourteen keep their team, and the leader\'s own vote rule and his vote accept every split', () => {
-    const RELATIVE: readonly [string, string, string][] = [['234', '7', '1345'], ['234', '8', '1345'], ['345', '6', '1234']];
+  it('bit 8: the two kept cases split too, the other fifteen keep their team, and the leader\'s own vote rule and his vote accept every split', () => {
+    const RELATIVE: readonly [string, string, string][] = [['234', '8', '1345'], ['345', '6', '1234']];
     for (const [t, x, want] of [...SPLITS, ...RELATIVE]) {
       const built = buildScenario(fx('578096', [...R1(t), ...R2x(t, x)]));
       expect({ t, x, team: teamText(answerScenario(built, bit8(), '').team) }).toEqual({ t, x, team: want });

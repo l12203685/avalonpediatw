@@ -39,7 +39,8 @@ function r4mp(over: Partial<PlayerObservation>): PlayerObservation {
 
 // 這些局面（「一個不確定的人」、「尾家可疑」的後驗剛好落在門檻兩邊）是照 2026-12-17 以前的忠臣視角讀法（loyalFlowView=19）搭出來的；
 // 預設改成「一個動作只算一次」（51）之後同一份紀錄的後驗移了一點，門檻的前提就不成立。這裡驗的是投票規則本身，所以釘住舊的讀法。
-const BASE = { ...DEFAULT_AGENT_TUNING, loyalFlowView: 19 };
+// `leaderReads: 0`：考的是外白的門檻，兩隊差多少照寫題時的後驗。
+const BASE = { ...DEFAULT_AGENT_TUNING, loyalFlowView: 19, leaderReads: 0 };
 const OPTS = bayesOptionsOf(BASE);
 
 describe('紅方兩勝的第 4 局：在隊上先看尾家（wiki-207 一、投票）', () => {

@@ -231,6 +231,8 @@ describe('位元 64：外灑和沿用核心照牌譜校準', () => {
     const rec = ['134', '256', '378', '490', '267', 'ooo', '2678'];
     const [x] = of(read(obsOf('134590', rec, '9'), LEADER_READS_CALIBRATE), 'keepCore');
     expect([digit(x.a), x.w]).toEqual(['6', -1]);
+    // 那一組後來整組坐上失敗的任務：不再幫照派的人說話（#RNJ9B5DRC：第一車的壞人不能靠大家照派一直藏著）。
+    expect(of(read(obsOf('134590', [...rec, '2673', '2674', '2675', '2670', 'ooox'], '9'), LEADER_READS_CALIBRATE), 'keepCore')).toEqual([]);
   });
 });
 
