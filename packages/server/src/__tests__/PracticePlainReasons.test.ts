@@ -1003,7 +1003,8 @@ describe('白話理由第二批（#596、#600）', () => {
   it('模仿層挑的人又被鐵邏輯閘門換掉：不說成模仿', () => {
     const o = obs({ myPlayerId: 's10', gamePhase: 'team_select' });
     const k = layered('s10', DEFAULT_AGENT_TUNING, { lake: 's4' });
-    const engine = k.pickLakeTarget(o, ['s3', 's4', 's7']);
+    k.pickLakeTarget(o, ['s3', 's4', 's7']);
+    const { engine } = k.lastLake!.target!;
     const other = ['s3', 's7'].find((id) => id !== engine)!;
     k.lastLake!.target!.layer = 's4';
     const ex = explainLakeTarget(explainSnapshot(o, k)!, other, ['s3', 's4', 's7']);

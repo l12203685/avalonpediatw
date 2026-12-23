@@ -478,7 +478,7 @@ export class KnightAgent extends HeuristicAgent {
     const t = super.pickLakeTarget(obs, validTargets);
     const layer = guardedLakeTarget(this.tuning, obs, t, this.pickLakeTarget0(obs, validTargets, t));
     // 理由要說得出「引擎本來會湖誰」（explain.ts；決策不讀）。
-    if (this.lastLake?.target) this.lastLake.target.layer = layer;
+    if (this.lastLake) this.lastLake.target = { engine: t, layer };
     return ironFixLake(obs, validTargets ?? deriveValidLakeTargets(obs), layer);
   }
 

@@ -885,7 +885,7 @@ export class HeuristicAgent implements AvalonAgent {
   lastForward: { obs: PlayerObservation; forward: ForwardAgent; action: AgentAction } | null = null;
 
   /**
-   * 解釋端用（決策不讀）：上一次持湖的觀察、挑的對象、宣告。`engine` = 這一層的決定；`layer` = AI騎士 的模仿層換過之後的（KnightAgent 填；
+   * 解釋端用（決策不讀）：上一次持湖的觀察、挑的對象、宣告。`engine` = 引擎的決定；`layer` = AI騎士 的模仿層換過之後的（KnightAgent 填；
    * 沒有換 = 跟 `engine` 一樣），最後一步的鐵邏輯閘門還可能再換掉它。
    */
   lastLake: { obs: PlayerObservation; target?: { engine: string; layer: string }; claim?: { targetId: string; engine: 'good' | 'evil' | null } } | null = null;
@@ -1000,10 +1000,9 @@ export class HeuristicAgent implements AvalonAgent {
     const t = validTargets === undefined
       ? lakePolicyPickTarget(obs, undefined, this.tuning)
       : lakePolicyPickTarget(obs, validTargets, this.tuning);
+    this.lastLake = { obs, target: { engine: t, layer: t } };
     // 鐵邏輯（IronGate.ts；沒有開關）：湖的最後一步。
-    const engine = ironFixLake(obs, validTargets ?? deriveValidLakeTargets(obs), t);
-    this.lastLake = { obs, target: { engine, layer: engine } };
-    return engine;
+    return ironFixLake(obs, validTargets ?? deriveValidLakeTargets(obs), t);
   }
 
   /**
