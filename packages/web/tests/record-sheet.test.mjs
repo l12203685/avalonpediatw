@@ -204,6 +204,16 @@ test('8、9 人局：任務人數跟 10 人一樣，看首湖在誰手上', () =
   assert.equal(seatsFromRecord(parseRecordText('145\noox\n1356 0+\noooo\n8>7 o').game), 10);
 });
 
+test('標題寫了幾人局就照標題；跟任務人數、座位對不上就不理它（#674）', () => {
+  // 百科〈紅方基礎原則〉「派票範例二：8 人局」：只有一輪、沒有首湖，單看牌譜會當成 10 人（多畫兩個空位）
+  const one = parseRecordText('147\n267\n135\n146\n156\noox').game;
+  assert.equal(seatsFromRecord(one), 10);
+  assert.equal(seatsFromRecord(one, 8), 8);
+  assert.equal(seatsFromRecord(one, 7), 10); // 7 人局第 1 輪派 2 個人
+  assert.equal(seatsFromRecord(parseRecordText('149\noox').game, 8), 10); // 有 9 家
+  assert.equal(seatsFromRecord(parseRecordText('12\noo\n345\nooo').game, 6), 6); // 5～7 人都可能
+});
+
 test('看任務人數判斷幾人局；中途有說明行就不算讀完', () => {
   assert.equal(seatsFromRecord(parseRecordText('146\nooo\n2579\noooo').game), 10);
   assert.equal(seatsFromRecord(parseRecordText('12\noo\n345\nooo\n1234\noooo').game), 6);

@@ -128,6 +128,9 @@ describe('the vote: mission 4 on the team', () => {
     expect(bayesVoteCriteria({ ...DEFAULT_AGENT_TUNING, r4MatchPoint: 0 }, key)).toEqual({ vote: false, reason: 'bad' });
     const w = mpOnTeamVote207(key, TEAM, pKey, bayesOptionsOf(DEFAULT_AGENT_TUNING))!;
     expect(bayesVoteCriteria(DEFAULT_AGENT_TUNING, key)).toEqual({ vote: w.vote, reason: w.why === 'tail' ? 'mpTail' : w.why === 'tailRed' ? 'mpTailRed' : 'mp' });
+    // 寫死的結果（#604）：這隊過了嫌疑內黑的門檻，但尾家 P8 還可疑、他派的隊不比這隊乾淨、前面沒有可以信任的隊長 → 不內黑。
+    expect(w).toEqual({ vote: true, why: 'tailRed' });
+    expect(bayesVoteCriteria(DEFAULT_AGENT_TUNING, key)).toEqual({ vote: true, reason: 'mpTailRed' });
     expect(bayesVoteCriteria(on({ onTeamR4Key76: Math.min(1, pKey + 0.01) }), key)).toEqual({ vote: true, reason: 'mp' });
   });
   it('Soft: certain approve below θ − w, certain reject above θ + w', () => {

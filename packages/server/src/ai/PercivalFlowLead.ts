@@ -104,7 +104,7 @@ export const PERCIVAL_FLOW_EXPLAIN = 8;
 export const PERCIVAL_FLOW_ROBUST = 16;
 /**
  * 32 = 區間判斷法（Edward 2026-12-16 S1–S8，`belief/intervalView.ts`）：選定的世界裡，照公開動作綁在錨點上的那群人切兩條路（「149 最多一壞／至少二壞」），
- * 照比較可能的那條路挑隊（兩條都不夠重時挑兩條路都不差的隊），再照容錯、光譜、公開紀錄（C4；不算支持那個世界的紅的隊）。取代 C7、R3 那兩步；
+ * 一律照比較重的那條路挑隊（走的那條份量不到 `INTERVAL_PATH` 時才看容錯換隊），再照光譜、公開紀錄（C4；不算支持那個世界的紅的隊）。取代 C7、R3 那兩步；
  * 那個世界沒有可以分的群組時照舊。
  */
 export const PERCIVAL_FLOW_INTERVAL = 32;
@@ -1024,7 +1024,7 @@ export function percivalFlowPick(
     }
   }
   // 區間判斷法（位元 32；Edward 2026-12-16 S1–S8）：選定的世界裡把後驗讀成區間（`intervalView`），格子換成「世界 × 兩條路」，
-  // 照比較可能的那條路挑隊（`intervalPick`：兩條都不夠重 → 兩條路都不差的隊；之後容錯、光譜、公開紀錄）。取代下面的 C7、R3；C6（上面已經擋過）、C1 照舊。
+  // 一律照比較重的那條路挑隊（`intervalPick`：走的那條份量不到 `INTERVAL_PATH` 時才看容錯換隊；之後光譜、公開紀錄）。取代下面的 C7、R3；C6（上面已經擋過）、C1 照舊。
   const ivViews: [IntervalView | null, IntervalView | null] = [null, null];
   let ivRes: IntervalPickResult<IntervalCandidate & { s: PercivalScored }> | null = null;
   let ivScore: ((s: PercivalScored) => number) | null = null;
