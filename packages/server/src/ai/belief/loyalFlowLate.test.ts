@@ -120,9 +120,14 @@ describe('loyalFlowLate：任務、湖的結果排在派票前面', () => {
     const items = itemsOf(seenBy(R, [...BLUE2, '1239', '1249', '1259'], '6')).filter((x) => x.act === '3-3:P5');
     expect(items.filter((x) => x.term === 'copy').map((x) => x.b)).toEqual([P('9')]);
   });
-  it('沿用成功隊不是外灑洗人；換上沒有結果撐腰的 7、自己不上才是', () => {
-    expect(termsAt(seenBy(R, [...BLUE2, '1235', '1246', '1234'], '6'), '3-3:P5')).not.toContain('leaderOff');
-    expect(termsAt(seenBy(R, [...BLUE2, '1235', '1246', '1237'], '6'), '3-3:P5')).toContain('leaderOff');
+  it('外灑沿用成功隊 = 照著結果走，不讀；換上沒有結果撐腰的 8 才是洗尾家 7；尾家在隊上就不是洗他', () => {
+    const at = (team: string, me = '6'): string[] => termsAt(seenBy(R, [...BLUE2, '1235', '1246', team], me), '3-3:P5');
+    expect(at('1234')).not.toContain(`washTail/${P('7')}`);
+    expect(at('1238')).toContain(`washTail/${P('7')}`);
+    expect(at('1237')).not.toContain(`washTail/${P('7')}`);
+    // 尾家是我：他洗的是我 → 他偏紅。第 3 局以後外灑只讀成洗尾，不再照第 1、2 局讀成「外灑、不帶我」。
+    expect(at('1238', '7')).toContain('washTail');
+    for (const me of ['6', '7']) expect(at('1238', me)).not.toContain('leaderOff');
   });
   it('不帶被點名的人不是不認：3 派過 5，5 自己派時一個 2345 的人都不帶——2347 出過失敗時是照著結果走，兩次任務都成功時才是整隊不認', () => {
     const r3 = ['2345', '1348', '1589'];

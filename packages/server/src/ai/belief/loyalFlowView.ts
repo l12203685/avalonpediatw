@@ -126,7 +126,7 @@ export const LOYAL_FLOW_RED_OPPOSE = 64;
  * 〈聽牌與決勝局〉（wiki-207）；〈黑白球投票〉（wiki-148）；〈解讀前人派票〉照派與重用成功隊（wiki-24）。
  * - `LOYAL_FLOW_LATE_ROUNDS`（1）：第 3–5 局第 1–4 次提議的隊長與隊外白球照既有的讀法讀；照著任務、湖的結果走的選擇不算派票資訊（`lateClasses`）。其他兩個位元要有這一個才有作用。
  * - `LOYAL_FLOW_LATE_FORCED`（2）：強制局（第 5 次）的隊長也是被讀的一方（沒有票：白球讀法跳過它）；`selfContra` 對照隊長同一局更早開過的外白。
- * - `LOYAL_FLOW_LATE_TAIL`（4）：看尾家、看比分的票——`washTail`（洗尾）、`keepTail`（兩紅之後的內黑）、`sprint`（紅方聽牌時的外白）。
+ * - `LOYAL_FLOW_LATE_TAIL`（4）：看尾家、看比分的動作——`washTail`（洗尾：外灑、外白）、`keepTail`（兩紅之後的內黑）、`sprint`（紅方聽牌時的外白）。
  * 白一支結果支持的隊 = 放行：那一張外白整張不讀，也不算「這一桌多常外白」。沒帶的人被結果點名時，不讀成對他的敵意、洗尾。
  */
 export const LOYAL_FLOW_LATE_ROUNDS = 1;
@@ -641,11 +641,10 @@ export function loyalFlowItems(
   // 照這一桌多常外灑打折（機會 = 這一次之前每一次別人當隊長的提議，「也這樣做」= 隊長自己不上——隊長的位置：帶不帶我、是不是第 1 局第 1 次都一樣是外灑；
   // 〈外灑相關討論〉§外灑的動機或原因：大家都外灑時外灑不是在洗我）。
   const ring = obs.allPlayerIds ?? [];
-  const offOpp = vh.map((v, j) => ({ at: j, hit: !v.team.includes(v.leader), mine: v.leader === me })).filter((x) => !x.mine);
+  // 第 maxRound 局之後：外灑只讀成洗尾（8b 的 `washTail`），這一條不讀；派結果支持的隊、強制局（後面沒有人可洗）不算一次機會。
+  const offOpp = vh.flatMap((v, j) => (v.leader === me || v.attempt >= 5 || resultsTeam(v) ? [] : [{ at: j, hit: !v.team.includes(v.leader) }]));
   vh.forEach((v, j) => {
-    if (v.leader === me || v.team.includes(v.leader) || v.team.includes(me) || (v.round === 1 && v.attempt === 1)) return;
-    // 第 maxRound 局之後：隊長自己或我被結果點名、或整隊都是結果支持的人（沿用成功隊，〈解讀前人派票〉照派）時，他不上、不帶我是照著結果走，不是外灑洗人。
-    if (!dropOK(v.leader, v.round) || !dropOK(me, v.round) || (isLate(v.round) && offResults(v) === 0)) return;
+    if (v.leader === me || v.team.includes(v.leader) || v.team.includes(me) || (v.round === 1 && v.attempt === 1) || isLate(v.round)) return;
     const n = ring.length;
     const im = ring.indexOf(me);
     const il = ring.indexOf(v.leader);
@@ -844,6 +843,15 @@ export function loyalFlowItems(
         if (!isLate(v.round) || v.attempt >= 5) return;
         const T = tailOf(v);
         const score = scoreBefore(v.round);
+        // washTail（隊長）：外灑也是洗尾（〈尾家〉三個動作怎麼做：「洗尾：外白、外灑」），所以和外白同一條讀法。外灑本身好人、壞人都有理由
+        //（〈外灑〉動機：改變尾派、給資訊、送隊友），第 1–maxRound 局「外灑、不帶我 = 偏紅」（`leaderOff`）是 Edward 講 1-4 洗我的尾派，不延伸到後面的局。
+        // 尾家是我 → 他偏紅（我知道自己是藍）。隊長自己或尾家被結果點名、隊伍是結果支持的隊時，他不上是照著結果走，不讀。
+        if (T !== undefined && v.leader !== me && !v.team.includes(v.leader) && !v.team.includes(T) && !resultsTeam(v) && dropOK(v.leader, v.round) && dropOK(T, v.round)) {
+          const f = tableW(offOpp, j, none, P.leaderOff);
+          if (f > 0) out.push(T === me
+            ? { term: 'washTail', a: v.leader, mode: 'red', w: f, why: `${tag(v)} ${v.leader} 外灑 = 不讓尾家（我）派 → 偏紅（權重 ${f.toFixed(2)}）`, round: v.round }
+            : { term: 'washTail', a: v.leader, b: T, mode: 'xor', w: f, why: `${tag(v)} ${v.leader} 外灑 = 不讓尾家 ${T} 派 → 一紅一藍（權重 ${f.toFixed(2)}）`, round: v.round });
+        }
         // 外白：我的提議不當白球讀法的對象（和 hostile 一樣）。
         const whites = v.leader === me ? [] : readWhites(v).filter((id) => id !== me);
         const fW = whites.length > 0 ? whiteW(j) : 0;
