@@ -153,8 +153,8 @@ describe('round 85 scope bit 8 (#623): no split passes the leader\'s clean-vote 
     expect(r1SplitBar85(P(10), { ...o, voteHistory: [...o.voteHistory, blacked] }, split, 0.29)).toBe(Infinity);
     // 整隊自己也過不了門檻（例如第 2 局兩張失敗，第 1 局的隊一定有紅）→ 本來就不會整隊照派，不用這把尺
     expect(r1SplitBar85(P(10), o, split, kept + 0.01)).toBe(Infinity);
-    // 235＋0：有拆開的隊過得了 0.29 → 比較髒的拆法不會因為這把尺過關
-    for (const team of ['1234', '1456', '1678']) expect(r1SplitBar85(P(10), lead('235', '0'), ids(team), 0.29)).toBe(Infinity);
+    // 235＋0：有拆開的隊過得了 0.26（照派只算一份以後，最乾淨的拆法 1345 是 0.27）→ 比較髒的拆法不會因為這把尺過關
+    for (const team of ['1234', '1456', '1678']) expect(r1SplitBar85(P(10), lead('235', '0'), ids(team), 0.26)).toBe(Infinity);
   }, 60_000);
 });
 

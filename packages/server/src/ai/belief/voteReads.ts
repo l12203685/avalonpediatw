@@ -9,6 +9,9 @@ import { loyalTableWeight, type LoyalFlowItem, type LoyalFlowStrengths } from '.
 type Obs = Pick<PlayerObservation, 'questHistory' | 'lakeHistory'>;
 type VoteRecord = PlayerObservation['voteHistory'][number];
 
+/** `evidenceOnce` 的位元。 */
+export const EVIDENCE = { copies: 1, bites: 2, pushes: 4, habits: 8, contra: 16, lone: 32 } as const;
+
 /** 照派打折的常數（真人牌譜分兩半驗證；`docs/ai/LOYAL_VIEW.md` §19）。 */
 export const SOURCE_RULE = { defaultMove: 0.25, defaultAll: true };
 
@@ -52,14 +55,33 @@ export function normalVote(v: VoteRecord, id: string): boolean {
   return v.votes[id] === true ? v.team.includes(id) || v.leader === id : !v.team.includes(id);
 }
 
-/** `evidenceOnce` 的位元。 */
-export const EVIDENCE = { copies: 1, bites: 2, pushes: 4, habits: 8, contra: 16, lone: 32 } as const;
+/**
+ * 同一個位置（在隊上／不在隊上，不是隊長）的機會裡，這個人之前也投過幾次一樣的反常票：第一次突然這樣投最重，每次都這樣投 = 習慣，不算。
+ * 和忠臣流程同一個函數（`loyalTableWeight`），只是和自己比。
+ */
+export function ownWeight(records: readonly VoteRecord[], ix: number, id: string): number {
+  const v = records[ix];
+  const on = v.team.includes(id);
+  const same = records.slice(0, ix).filter((u) => u.attempt < 5 && u.leader !== id && u.votes[id] !== undefined && u.team.includes(id) === on);
+  return loyalTableWeight(same.filter((u) => u.votes[id] === v.votes[id]).length, same.length, { r0: 0.3, a: 2 });
+}
+
+/**
+ * 底下的票表裡一張票算幾份。位元 1：正常票跟著那一次提議的份數；位元 8：第 3 局起正常票 0 份、反常票照 `ownWeight`。
+ * 第 1–2 局不歸零：那時正常票的差別本來就很小，歸零會讓 Edward 的 Spot 2 次序和 579 變掉（`docs/ai/LOYAL_VIEW.md` §19）。
+ */
+export function voteWeight(records: readonly VoteRecord[], ix: number, id: string, source: number, bits: number): number {
+  const v = records[ix];
+  const late = (bits & EVIDENCE.habits) !== 0 && v.round >= 3 && !v.approved;
+  if (normalVote(v, id)) return late ? 0 : (bits & EVIDENCE.copies) !== 0 ? source : 1;
+  return late && v.leader !== id ? ownWeight(records, ix, id) : 1;
+}
 
 /**
  * 各讀法的強度（自然對數；真人 10 人局 2,273 局，扣掉其他層已經讀到的以後還缺多少，奇偶兩半各擬合一次、互相驗證後取保守值；
  * `docs/ai/LOYAL_VIEW.md` §19）。`bite` 是倍數，乘在 `bite96.ts` 的表上。
  */
-export const VOTE_READS = { bite: 0.5, trustOne: 0.3, insideDrop: 0.15, whiteTail: 0.2, whiteLater: 0.2, sprint: 0.15, lone: 0.3, exposed: 0.2 } as const;
+export const VOTE_READS = { bite: 0.5, trustOne: 0.3, insideDrop: 0.1, whiteTail: 0.2, whiteLater: 0.2, lone: 0.3, exposed: 0.1 } as const;
 
 export type VoteReadKind = keyof typeof VOTE_READS;
 
@@ -112,12 +134,6 @@ function leadersAfter(obs: ReadObs, v: VoteRecord): string[] {
   return at < 0 ? [] : Array.from({ length: Math.max(0, 5 - v.attempt) }, (_, i) => ring[(at + 1 + i) % ring.length]);
 }
 
-/** 這個人之前同樣的機會（沒上隊、不是隊長）開過幾次外白。 */
-function ownRate(obs: ReadObs, id: string, ix: number): number {
-  const chances = obs.voteHistory.slice(0, ix).filter((v) => v.attempt < 5 && v.leader !== id && !v.team.includes(id));
-  return loyalTableWeight(chances.filter((v) => v.votes[id] === true).length, chances.length, { r0: 0.3, a: 2 });
-}
-
 function whiteReads(obs: ReadObs, ctx: VoteReadContext, weights: Float64Array): VoteRead[] {
   const out: VoteRead[] = [];
   const me = obs.myPlayerId;
@@ -125,19 +141,18 @@ function whiteReads(obs: ReadObs, ctx: VoteReadContext, weights: Float64Array): 
   obs.voteHistory.forEach((v, ix) => {
     if (v.attempt >= 5 || v.leader === me) return;
     const whites = outsideWhites(v).filter((id) => id !== me);
-    const fails = obs.questHistory.filter((q) => q.round < v.round && missionFailed(q)).length;
     const after = leadersAfter(obs, v);
+    // 被任務、湖的結果點名的人：不讓他派是照著結果走，不是新的懷疑。
+    const named = new Set([...obs.questHistory.filter((q) => q.round < v.round && failCards(q) > 0).flatMap((q) => q.team), ...(obs.lakeHistory ?? []).filter((l) => l.round < v.round && l.declaredClaim === 'evil').map((l) => l.targetId)]);
     const tag = `${v.round}-${v.attempt}`;
     for (const id of whites) {
-      const w = weights[ix] * ownRate(obs, id, ix);
+      const w = weights[ix] * ownWeight(obs.voteHistory, ix, id);
       if (w <= 0) continue;
       if ((ctx.bits & EVIDENCE.pushes) !== 0) {
         const kind = v.round >= 3 ? 'whiteLater' : 'whiteTail';
-        const doubted = (v.round >= 3 ? after : after.slice(-1)).filter((x) => x !== me && x !== id && !v.team.includes(x));
+        const doubted = (v.round >= 3 ? after : after.slice(-1)).filter((x) => x !== me && x !== id && !v.team.includes(x) && !named.has(x));
         if (doubted.length > 0) out.push({ kind, tag, actor: id, side: 'blue', ids: doubted, k: w * VOTE_READS[kind], keep: true });
       }
-      const mates = v.team.filter((x) => x !== me);
-      if ((ctx.bits & EVIDENCE.habits) !== 0 && fails >= 2 && mates.length > 0) out.push({ kind: 'sprint', tag, actor: id, side: 'red', ids: mates, k: w * VOTE_READS.sprint, keep: true });
     }
     // 一定是紅的人外白：隊上比較可能有他的隊友；同一支隊有幾個紅都只算一次，一樣的核心也只算一次。
     const known = whites.filter((id) => ctx.certain?.has(id));
@@ -189,7 +204,7 @@ export function voteReads(obs: ReadObs, ctx: VoteReadContext): VoteRead[] {
   const w = (ctx.bits & EVIDENCE.copies) !== 0 ? sourceWeights(obs.voteHistory, obs) : new Float64Array(obs.voteHistory.length).fill(1);
   return [
     ...((ctx.bits & EVIDENCE.bites) !== 0 ? biteReads(obs, w) : []),
-    ...((ctx.bits & (EVIDENCE.pushes | EVIDENCE.habits | EVIDENCE.lone)) !== 0 ? whiteReads(obs, ctx, w) : []),
+    ...((ctx.bits & (EVIDENCE.pushes | EVIDENCE.lone)) !== 0 ? whiteReads(obs, ctx, w) : []),
     ...((ctx.bits & EVIDENCE.lone) !== 0 ? loneReads(obs, ctx, w) : []),
   ].filter((r) => r.k > 0);
 }

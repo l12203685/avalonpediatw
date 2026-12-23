@@ -44,7 +44,7 @@ import { merlinCoverMix77 } from '../Round77';
 import { dm89Applies, dm89Cfg, dm89Log, dm89Pre, dm89RedLakeEvil, type DM89Cfg } from '../Round89';
 import { ml90Applies, ml90Cfg, ml90Weights, type Ml90Cfg } from '../Round90';
 import { bite96, biteLog96 } from './bite96';
-import { EVIDENCE, groupFacts, normalVote, sourceWeights, voteReadLogs, voteReads, type VoteRead } from './voteReads';
+import { EVIDENCE, groupFacts, sourceWeights, voteReadLogs, voteReads, voteWeight, type VoteRead } from './voteReads';
 // 2026-12-10 派西校正（`flowRead1210`、`percivalMerlinInfo`）：純計算，不讀這個檔案。
 import { flowLogs1210, flowReadApplies, flowReadParts, merlinInfoApplies1210, percivalMerlinInfo1210, type FlowReadCfg } from './flowRead1210';
 // 2026-12-11 忠臣視角的資訊流（`loyalFlowView`）：純計算；隊長合理度用 `Round50.proposalReads50` 的 d。
@@ -844,7 +844,7 @@ function under(opts: Readonly<BayesOptions>, layer: string, patch: Partial<Bayes
 }
 
 function layeredPosterior(obs: PlayerObservation, opts: Readonly<BayesOptions>): Posterior {
-  // `evidenceOnce` 位元 2、4、8、32（voteReads.ts）：黑白球、鐵咬的讀法，在所有讀法之上（底下的層只剩位元 1、8、16 的打折）。
+  // `evidenceOnce` 位元 2、4、32（voteReads.ts）：黑白球、鐵咬的讀法，在所有讀法之上（底下的層只剩位元 1、8、16 的打折）。
   if (((opts.evidenceOnce ?? 0) & EVIDENCE_LAYER) !== 0 && !opts.evidenceBase && evidenceSeat(obs)) {
     return evidencePosterior(obs, posterior(obs, under(opts, 'evidence', { evidenceBase: true })), opts);
   }
@@ -1020,7 +1020,7 @@ export function loyalFlowReadItems(obs: PlayerObservation, cfg: LoyalFlowViewCfg
 }
 
 /** `evidenceOnce` 在最上層讀的位元。 */
-const EVIDENCE_LAYER = EVIDENCE.bites | EVIDENCE.pushes | EVIDENCE.habits | EVIDENCE.lone;
+const EVIDENCE_LAYER = EVIDENCE.bites | EVIDENCE.pushes | EVIDENCE.lone;
 const evidenceSeat = (obs: PlayerObservation): boolean => (obs.seatTeam ?? obs.myTeam) === 'good' && !obs.redLoyalView;
 
 /** 這個決定讀到的黑白球、鐵咬（`voteReads`）；`certain` 照底下那一份後驗。 */
@@ -1303,8 +1303,9 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
   const rat50W = opts.rationality50?.weights === 'all' ? 'A' : '';
   const susp50 = blueSeat && opts.lakeSusp50 !== undefined && opts.lakeSusp50 > 0 && opts.lakeSusp50 < 1 ? opts.lakeSusp50 : 0;
   const vp53 = blueSeat && opts.viewpoint53 !== undefined && opts.viewpoint53.scale > 0 ? opts.viewpoint53 : null;
-  // `evidenceOnce`（voteReads.ts）：位元 1 = 同一個核心的第 k 次提議照份數打折；位元 8 = 正常票不算證據。
-  const once = blueSeat ? (opts.evidenceOnce ?? 0) & 9 : 0;
+  // `evidenceOnce`（voteReads.ts）：位元 1 = 同一個核心的第 k 次提議照份數打折；位元 8 = 一張票照這個人平常怎麼投算幾份
+  // （真人桌已經有自己擬合的讀票次方 `blueVoteTemper57`，不再打一次折）。
+  const once = blueSeat ? (opts.evidenceOnce ?? 0) & ((opts.blueVoteTemper ?? 0) > 0 ? EVIDENCE.copies : EVIDENCE.copies | EVIDENCE.habits) : 0;
   // Round 56 `missionRole56`: blue seats, 10 players (the 10-player box always holds Oberon).
   const mr56 = blueSeat && opts.missionRole56 === true && obs.allPlayerIds.length === 10;
   // Round 68 `missionScore68`: blue seats, 10 players (the human table is 10-player).
@@ -1360,7 +1361,6 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
     ? [...obs.voteHistory, { round: obs.currentRound ?? 1, attempt: (obs.failCount ?? 0) + 1, leader: obs.currentLeader, team: [...(obs.proposedTeam ?? [])], approved: false, votes: {} } as PlayerObservation['voteHistory'][number]]
     : obs.voteHistory;
   const srcW = (once & 1) !== 0 ? sourceWeights(records, obs) : null;
-  const voteW = (v: PlayerObservation['voteHistory'][number], id: string, w: number): number => (once > 0 && normalVote(v, id) ? ((once & 8) !== 0 ? 0 : w) : 1);
   // 跨層只算一次（`actCollect`）：動作 = 「第幾局-第幾次:座位」（隊長 = 那一次提議、其他人 = 他那一票）；沒有要的動作是 null。
   const slots = new Map<string, ActSlot>();
   const slotOf = (v: PlayerObservation['voteHistory'][number], id: string): ActSlot | null => {
@@ -1388,7 +1388,7 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
       retro91: rw91 > 0 && v.approved && v.attempt < 5 && v.round >= 3 && results[v.round - 1] === 'success',
       bite96: bt96 > 0 && v.leader !== me ? biteMask96(obs.questHistory, v, (t) => view.maskOf(t)) : null,
       voters: v.attempt >= 5 || policy || recVotes ? [] : ids.filter((id) => id !== me && v.votes[id] !== undefined)
-        .map((id) => ({ b: bit(id), on: v.team.includes(id), yes: v.votes[id] === true, raw: v.votes[id], act: slotOf(v, id), at: 12 * cells++, cw: voteW(v, id, srcW ? srcW[ix] : 1) })),
+        .map((id) => ({ b: bit(id), on: v.team.includes(id), yes: v.votes[id] === true, raw: v.votes[id], act: slotOf(v, id), at: 12 * cells++, cw: once > 0 ? voteWeight(records, ix, id, srcW ? srcW[ix] : 1, once) : 1 })),
       act: slotOf(v, v.leader),
     };
   });
@@ -2047,10 +2047,9 @@ interface MixTerms {
   ids: readonly string[];
   all: number;
   mode: number;
-  /** `evidenceOnce` 的位元 1、8；`k` = 那一次提議算幾份（`sourceWeights`）。 */
-  once: number;
+  /** 紀錄裡的 `k` = 那一次提議算幾份（`sourceWeights`）、`cw` = 每一票算幾份（`voteWeight`）；沒開 `evidenceOnce` = 1。 */
   bits: MixSeat[];
-  late: { v: PlayerObservation['voteHistory'][number]; teamMask: number; voted: boolean; votes: Record<string, boolean>; k: number }[];
+  late: { v: PlayerObservation['voteHistory'][number]; teamMask: number; voted: boolean; votes: Record<string, boolean>; k: number; cw: ReadonlyMap<string, number> }[];
   early: { v: PlayerObservation['voteHistory'][number]; teamMask: number; prior: PriorProposal[]; k: number }[];
   anyByLen: Map<number, number>;
   earlyMix: number;
@@ -2084,9 +2083,10 @@ function sharedMixture(obs: PlayerObservation, view: ReturnType<typeof buildCert
     const bits = ids.map((id, k) => ({ id, b: view.bitOf(id), k }));
     const src = (once & 1) !== 0 ? sourceWeights(obs.voteHistory, obs) : null;
     const kOf = new Map(obs.voteHistory.map((v, i) => [v, src ? src[i] : 1] as const));
+    const cwOf = (v: PlayerObservation['voteHistory'][number], id: string): number => (once > 0 ? voteWeight(obs.voteHistory, obs.voteHistory.indexOf(v), id, kOf.get(v)!, once) : 1);
     // With `merlinEarlyStrict` the R1–R2 proposals of the Merlin candidate read with the strict model as well.
     const late = obs.voteHistory.filter((v) => v.round >= 3 || (earlyStrict && mode >= 2 && v.attempt < 5))
-      .map((v) => ({ v, teamMask: view.maskOf(v.team), voted: !skipVotes && v.round >= 3 && v.attempt < 5, votes: v.votes, k: kOf.get(v)! }));
+      .map((v) => ({ v, teamMask: view.maskOf(v.team), voted: !skipVotes && v.round >= 3 && v.attempt < 5, votes: v.votes, k: kOf.get(v)!, cw: new Map(ids.map((id) => [id, cwOf(v, id)])) }));
     const early = zone ? obs.voteHistory.filter((v) => v.round <= 2 && v.attempt < 5).map((v) => ({ v, teamMask: view.maskOf(v.team), prior: priorOf(obs, v), k: kOf.get(v)! })) : [];
     const anyByLen = new Map<number, number>();
     for (const v of obs.voteHistory) anyByLen.set(v.team.length, choose(ids.length - 1, v.team.length - 1));
@@ -2096,7 +2096,7 @@ function sharedMixture(obs: PlayerObservation, view: ReturnType<typeof buildCert
       ...late.flatMap(({ v, votes }) => [act(v, v.leader), ...Object.keys(votes).filter((id) => id !== v.leader).map((id) => act(v, id))]),
       ...early.filter((e) => !late.some((x) => x.v === e.v)).map(({ v }) => act(v, v.leader)),
     ].filter((x) => x.m !== undefined);
-    t = { ids, all: view.maskOf(ids), mode, once, bits, late, early, anyByLen, earlyMix, mixRound, voteTerms: new Float64Array(16).fill(NaN), acts, rows: new Map(), reds: 0, logs: new Float64Array(0), exps: new Float64Array(0), without: new Map() };
+    t = { ids, all: view.maskOf(ids), mode, bits, late, early, anyByLen, earlyMix, mixRound, voteTerms: new Float64Array(16).fill(NaN), acts, rows: new Map(), reds: 0, logs: new Float64Array(0), exps: new Float64Array(0), without: new Map() };
     byKey.set(key, t);
   }
   return t;
@@ -2107,7 +2107,7 @@ function sharedMixture(obs: PlayerObservation, view: ReturnType<typeof buildCert
  * 所以一筆算一次就好）。回傳有哪幾項：1 = 票、2 = 提議。
  */
 function mixRecord(t: MixTerms, w: number, m: MixSeat, i: number, out: Float64Array, at: number): number {
-  const { v, teamMask, voted, votes, k: src } = t.late[i];
+  const { v, teamMask, voted, votes, k: src, cw } = t.late[i];
   const { mode, voteTerms: vt } = t;
   const hasRed = (w & teamMask) !== 0;
   const on = (teamMask & m.b) !== 0;
@@ -2129,7 +2129,7 @@ function mixRecord(t: MixTerms, w: number, m: MixSeat, i: number, out: Float64Ar
         vt[k | s] = Math.log(vote ? pm / pg : (1 - pm) / (1 - pg));
       }
     }
-    const c = t.once > 0 && normalVote(v, m.id) ? ((t.once & 8) !== 0 ? 0 : src) : 1;
+    const c = cw.get(m.id) ?? 1;
     out[at] = c * vt[k];
     out[at + 1] = c * vt[k | 1];
     f |= 1;
