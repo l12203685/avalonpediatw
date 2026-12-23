@@ -13,6 +13,7 @@
     "scripts/beliefCalibrationCurve.ts",
     "scripts/inGameFeedbackReport.ts",
     "scripts/arena/**/*.ts",
+    "scripts/measure/**/*.ts",
     "scripts/arenaCheck.ts",
     "scripts/arenaLocal.ts",
     "scripts/arenaTournament.ts",
