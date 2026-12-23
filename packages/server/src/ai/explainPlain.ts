@@ -259,7 +259,7 @@ function whyTxt(obs: PlayerObservation, ids: readonly string[], up: boolean, why
  * 有 `why`（這一手的決定讀的那個後驗）時，每一家講推動那個判斷的那件事；沒有時只列公開紀錄。
  * 不貼「偏壞／偏好」之類的標籤：標籤只是分數的換句話說，不是理由（站長 2026-12-10）。
  */
-export function plainReadRed(obs: PlayerObservation, ranked0: readonly PlainRanked[], scope = '', why?: SeatWhy): string {
+export function plainReadRed(obs: PlayerObservation, ranked0: readonly PlainRanked[], scope = '', why?: SeatWhy, who = '它'): string {
   // 派西的兩根拇指不放進排名，另外照兩個世界說（#596）。
   const thumbs = percivalThumbs(obs, ranked0);
   const ranked = thumbs.length > 0 ? ranked0.filter((r) => !thumbs.includes(r.id)) : ranked0;
@@ -271,11 +271,11 @@ export function plainReadRed(obs: PlayerObservation, ranked0: readonly PlainRank
   const topIds = top.map((r) => r.id);
   const lowIds = low.map((r) => r.id).filter((id) => !topIds.includes(id));
   if (why) {
-    const parts = [`它最懷疑 ${plainSeats(obs, topIds)}：${whyTxt(obs, topIds, true, why)}`];
+    const parts = [`${who}最懷疑 ${plainSeats(obs, topIds)}：${whyTxt(obs, topIds, true, why)}`];
     if (lowIds.length > 0) parts.push(`相對最放心 ${plainSeats(obs, lowIds)}：${whyTxt(obs, lowIds, false, why)}`);
     return `${lead}${parts.join('。')}。`;
   }
-  const parts = [`它最懷疑 ${plainSeats(obs, topIds)}`];
+  const parts = [`${who}最懷疑 ${plainSeats(obs, topIds)}`];
   if (lowIds.length > 0) parts.push(`相對最放心 ${plainSeats(obs, lowIds)}`);
   const facts = factsTxt(obs, topIds, '這幾家沒有任務或湖的紀錄，先保留');
   return `${lead}${parts.join('，')}。${facts}。`;

@@ -286,6 +286,38 @@ describe('理由照覆盤的寫法', () => {
     expect(ex.plain!.choice).not.toMatch(/%|機率/);
   }, SLOW);
 
+  it.each([
+    ['345 加自己，9 一定是好人', '174690', `${LATE25}/3450/ooox`, true],
+    ['125 加自己，隊外一定是好人', '792460', PERCIVAL, true],
+    ['125 和 5670 都沒有看得到的紅', '345810', '123/234/345/456/125/oox/2567/5679/3567/1567/5670/ooox', true],
+    ['失敗隊上有看得到的紅，推不出莫德雷德在哪', '279460', PERCIVAL, false],
+    ['最後一湖', '785914', '123/234/345/456/125/ooo/1256/1257/1258/1259/1250/ooox/0>3 o/3460/3467/3468/3460/3460/oooo/3>4 o/34670/34678/34679/34890/34890/oooxx', true],
+  ])('梅林（%s）：下一隊明說是大家的讀法，不和他自己確定的事混在一起', (_, roles, record, knows) => {
+    const obs = spot(roles, record);
+    expect(obs.myRole).toBe('merlin');
+    const valid = deriveValidLakeTargets(obs);
+    const could = mordredSeats(obs);
+    expect(could.length > 0).toBe(knows);
+    // 每一個引擎會比的人都看：騎士自己的風格可能換成別人。
+    const pool = offMordredSeats(obs, valid.filter((id) => !obs.knownEvils.includes(id)));
+    let told = 0;
+    for (const c of lakeValueChoice(ON, obs, pool)!.seats) {
+      const ex = explainLakeTarget(obs, c.id, valid, ON);
+      if (ex.suspectsLabel !== '紅方機率（公開紀錄）') continue; // 好壞照紀錄已經確定的人：一般說法
+      told++;
+      const x = `${seatChar(seatOfId(c.id))}家`;
+      const { choice, read } = ex.plain!;
+      expect(choice).toContain('下一隊照大家看得到的紀錄想，不算它看到的紅');
+      expect(choice).not.toContain(`；${x} 是好人，`);
+      expect(choice).not.toMatch(/；是壞人/);
+      expect(choice.includes(`${x} 在它眼裡一定是好人`)).toBe(knows && !could.includes(c.id));
+      if (knows && !could.includes(c.id)) expect(choice).not.toContain('湖到好人');
+      expect(ex.reason).not.toContain('我看他是紅方');
+      expect(read).not.toContain('它最懷疑');
+    }
+    expect(told).toBeGreaterThan(0);
+  }, SLOW);
+
   it('湖的不是算出來的第一名（騎士自己的風格換過）→ 不說他最有用', () => {
     const obs = spot('893624', `${TAIL25}/2490/ooox`);
     const ex = explainLakeTarget(obs, seatId(9), deriveValidLakeTargets(obs), ON);

@@ -32,7 +32,7 @@ import { claimPossibleForGoodHolder, returnLakeOptions } from './belief/Certaint
 import { anyGate, certaintyFor, gateOptionsFrom, teamGateBreach } from './LogicGates';
 import { analyzeGoodLake } from './GoodLakeInfo';
 import { LAKE_PLAN, LAKE_SAME, lakePlanNow, lakePlanSwap, teamIdsOf, type LakeChoice, type LakeSeat, type NextTeam } from './LakeValue';
-import { lakeTwoFailFilter, offMordredSeats, type TwoFailTeam } from './LakeTwoFail';
+import { lakeTwoFailFilter, mordredSeats, offMordredSeats, type TwoFailTeam } from './LakeTwoFail';
 import { getDefaultAgentTuning, type AgentTuning } from './AgentTuning';
 import { redR1TeamPlanDraws, replayBothDraws, visibleTeammatesOn } from './RedR1Teammate';
 import { percivalNoThumbsR1Active, percivalR1ThumbException } from './PercivalThumbs';
@@ -1147,15 +1147,20 @@ interface GoodLakeModel {
 /**
  * `lakeValue`（LakeValue.ts）的理由：他是好人、是壞人，下一局各是哪一隊最穩。`choice` = 引擎照這條算出來的；實際湖的人不是第一名時
  * （騎士自己的風格換過）只說湖他會知道什麼，不說他最有用。白話不寫機率，數字留在 `parts`（細節）。
+ * 梅林湖誰照公開的讀法挑（LakeValue.ts），這些數字和隊伍都沒有算他看得到的紅：照實說是大家的讀法，他自己確定的事另外說，不混成一句。
  */
 function explainLakeValue(obs: PlayerObservation, targetId: string, choice: LakeChoice, twoFail: readonly TwoFailTeam[], mordred: readonly string[]): GoodLakeModel | null {
   const me = choice.seats.find((s) => s.id === targetId);
   if (!me) return null;
   const pct = (v: number): string => `${(v * 100).toFixed(1)}%`;
+  const merlin = obs.myRole === 'merlin';
+  // 梅林自己推得出目標是誰（`mordredSeats`，最後一湖也算）：不在名單裡 = 一定是好人；名單只剩他 = 他就是莫德雷德。
+  const could = mordredSeats(obs);
+  const sure = could.length === 0 ? null : !could.includes(targetId) ? 'good' : could.length === 1 ? 'red' : null;
   const byScore = [...choice.seats].sort((a, b) => b.score - a.score);
   const parts = [
-    `知道他是好是壞，下一隊會過的機率預期多 ${pct(me.gain)}（候選最高 ${pct(Math.max(...choice.seats.map((s) => s.gain)))}）`,
-    `我看他是紅方的機率 ${Math.round(me.pRed * 100)}%`,
+    `${merlin ? '以下照公開紀錄，不算它看得到的紅：' : ''}知道他是好是壞，下一隊會過的機率預期多 ${pct(me.gain)}（候選最高 ${pct(Math.max(...choice.seats.map((s) => s.gain)))}）`,
+    `${merlin ? '公開紀錄裡' : '我看'}他是紅方的機率 ${Math.round(me.pRed * 100)}%`,
     `加上下一湖在誰手上，前三：${byScore.slice(0, 3).map((s) => `${seatTxt(obs, s.id)} ${pct(s.score)}`).join('、')}`,
   ];
   const redRanked = choice.seats.map((s) => ({ id: s.id, score: s.pRed })).sort((a, b) => b.score - a.score || seatOfId(obs, a.id) - seatOfId(obs, b.id));
@@ -1172,18 +1177,20 @@ function explainLakeValue(obs: PlayerObservation, targetId: string, choice: Lake
     first && moves ? '湖答案會改變下一隊的人（〈湖中女神〉）' : '湖中是用來找好人（〈湖中女神〉）',
     ...twoFail.map(twoFailText(obs)),
     mordred.length > 0 ? `${plainSeats(obs, mordred)} 那邊開出的失敗比它看得到的紅還多，莫德雷德就在他們裡面，這一湖不往那裡湖` : '',
+    sure ? `${x} 在它眼裡一定是${sure === 'good' ? '好人' : '莫德雷德'}，這一湖是給全場看的` : '',
+    merlin ? '下一隊照大家看得到的紀錄想，不算它看到的紅' : '',
     ifGood && ifBad
-      ? moves ? `${x} 是好人，第 ${next} 局最穩的是 ${team(ifGood)}；是壞人，就換成 ${team(ifBad)}` : `${x} 是好是壞，第 ${next} 局都派 ${team(choice.now)} 就好`
+      ? moves ? `${merlin ? '大家要是知道 ' : ''}${x} 是好人，第 ${next} 局最穩的是 ${team(ifGood)}；${merlin ? '要是知道他' : ''}是壞人，就換成 ${team(ifBad)}` : `${x} 是好是壞，第 ${next} 局都派 ${team(choice.now)} 就好`
       : `${x} 的好壞照紀錄已經很清楚`,
     first && choice.thumbs.length > 0 ? `湖拇指 ${names(choice.thumbs)} 也差不多有用，但湖他說好，刺殺時會被讀成梅林，先湖別人` : '',
-    first && choice.less.length > 0 ? `湖 ${names(choice.less)} 也差不多有用，${x} 比較像好人` : '',
-    first && choice.quiet.length > 0 ? `${names(choice.quiet)} 差不多有用、也一樣像好人，但 ${x} 是好是壞能說出更多別人的事` : '',
+    first && choice.less.length > 0 ? `湖 ${names(choice.less)} 也差不多有用，${x} ${merlin ? '在大家眼裡' : ''}比較像好人` : '',
+    first && choice.quiet.length > 0 ? `${names(choice.quiet)} 差不多有用、${merlin ? '在大家眼裡' : ''}也一樣像好人，但 ${x} 是好是壞能說出更多別人的事` : '',
     first && choice.twins.length > 0 ? `${names(choice.twins)} 和他分不出高下，先湖${targetId === choice.tail ? '下一局的尾家' : '下一局比較早當隊長的'}` : '',
     thumbs.length === 2 && thumbs.includes(targetId) ? `兩根拇指恰好一紅，湖一根就知道兩根${first && choice.off && next < 5 ? '；另一根比較像莫甘娜，不把下一湖交給他' : ''}` : '',
     targetId === choice.tail ? `他是第 ${next} 局的尾家，前面的隊都沒過就由他派` : '',
     obs.questResults.filter((r) => r === 'fail').length >= 2
       ? moves ? `紅方已經兩勝，第 ${next} 局沒過就輸，先定這一局的人` : ''
-      : next < 5 ? '湖到好人，下一湖就交到好人手上' : '',
+      : next < 5 && sure !== 'red' ? sure ? '下一湖也在好人手上' : '湖到好人，下一湖就交到好人手上' : '',
   ].filter(Boolean).join('；');
   return { parts, redRanked, plain, moves: first && moves };
 }
@@ -1314,9 +1321,9 @@ export function explainLakeTarget(
         rule: !choice ? '好人湖：共同資訊極大化' : model.moves ? '好人湖：答案會改變下一隊的人' : '好人湖',
         knowledge: describeKnowledge(obs),
         suspects: toSuspects(obs, model.redRanked),
-        suspectsLabel: '紅方機率（持湖者看法）',
+        suspectsLabel: choice && obs.myRole === 'merlin' ? '紅方機率（公開紀錄）' : '紅方機率（持湖者看法）',
         suspectsNote: tieNote(model.redRanked, 3),
-        plain: plainOf(obs, 'lake_target', `${pick}。${model.plain}。`, plainReadRed(obs, model.redRanked, '在可以湖的人裡，')),
+        plain: plainOf(obs, 'lake_target', `${pick}。${model.plain}。`, plainReadRed(obs, model.redRanked, '在可以湖的人裡，', undefined, choice && obs.myRole === 'merlin' ? '照公開紀錄大家' : '它')),
       };
     }
   }
