@@ -637,7 +637,7 @@ export function intervalPlain(
     const once = opts.once === null || opts.once === undefined ? null : pick.side === 'high' ? opts.once : 1 - opts.once;
     const dupTxt = '（同一個公開動作被當成好幾種讀法、各算了一次）';
     const likelyTxt = once !== null && once < 0.5
-      ? `${sideTxt}這條路比較重，但有一部分份量是同一個動作被讀了好幾次${dupTxt}；每個動作只算一次時，另一條路還稍微重一點`
+      ? `${sideTxt}這條路比較重，但有一部分份量是同一個動作被讀了好幾次${dupTxt}；每個動作只算一次時，另一條路${1 - once >= INTERVAL_PATH ? '反而比較重' : '還稍微重一點'}`
       : once !== null && w >= INTERVAL_PATH && once < INTERVAL_PATH
         ? `${sideTxt}這條路比較重，但有一部分份量是同一個動作被讀了好幾次${dupTxt}；每個動作只算一次時，兩條路差不多可能`
         : w >= INTERVAL_PATH ? `${sideTxt}這條路比較可能` : `兩條路差不多可能，${sideTxt}這條路稍微重一點`;

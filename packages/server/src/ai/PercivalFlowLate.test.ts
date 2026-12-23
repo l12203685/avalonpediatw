@@ -323,7 +323,8 @@ describe('C6 at R4 (two fails needed; #610): a bite does not count, only「too d
     // 第 1～3 局會算鐵咬的隊形這裡放行；「公開視角太髒」那條照樣擋。
     expect(biteShapedOpen).toBeGreaterThan(0);
     expect(floorBlocked).toBeGreaterThan(0);
-    // 整條流程用的也是「要兩張」的閘門：有幾個位置真的派出這種隊形；照一張就失敗的算法，那一隊會被擋掉。
+    // `percivalFlowPick` 用的也是「要兩張」的閘門：有幾個位置真的挑出這種隊形；照一張就失敗的算法，那一隊會被擋掉
+    // （派西自己第 4 局走不到這道門：2:1 提早返回、1:2 不看公開看法；線上用到的是梅林的地基）。
     expect(biteShapedPicks).toBeGreaterThan(0);
   });
 });

@@ -166,11 +166,14 @@ describe('區間判斷法：忠臣視角（Spot 3 的 5 家當忠臣）', () => 
     const badObs: PlayerObservation = { ...base, gamePhase: 'team_vote', currentLeader: 'P6', proposedTeam: ids('1459') };
     const bad = loyalIntervalVoteRead(tun, badObs)!;
     expect(bad.vote).toBe(false);
-    // 白話說出是哪幾家（#596），不只說「破了不變量」。
-    expect(loyalIntervalVotePlain(badObs, bad)).toMatch(/隊上的(?:1、)?4、9家不管走哪條路都比較可疑.*所以反對$/);
-    // 其他的反對：帶了確定的紅、鐵邏輯不合、在哪一條路上失敗，各說各的。
+    // 白話說出是哪一條路（#596），不只說「破了不變量」：149 至少二壞時，帶 1、4、9 的隊一定有壞人。
+    expect(loyalIntervalVotePlain(badObs, bad)).toBe('忠臣照區間判斷投票：1、4、9家至少二壞（多壞）這條路比較可能；1、4、5、9家在這條路上一定有壞人，所以反對');
+    // 其他的反對：帶了每條路都可疑的人、確定的紅、鐵邏輯不合、在哪一條路上失敗，各說各的。
     const why = (over: Partial<LoyalIntervalVoteRead>): string => loyalIntervalVotePlain(badObs, { ...bad, breach: false, proven: [], ...over });
+    const avoid = (invariants: IntervalView['invariants']): Partial<LoyalIntervalVoteRead> => ({ view: { ...bad.view, invariants, clear: (t) => !t.includes('P4') && !t.includes('P9') } });
     const at = (heavy: number, light: number): Partial<LoyalIntervalVoteRead> => ({ view: { ...bad.view, clear: () => true, cleanIn: () => (bad.side === 'low' ? [heavy, light] : [light, heavy]) } });
+    expect(why(avoid([]))).toContain('；隊上的4、9家不管走哪條路都比較可疑，這隊在比較重的那條路上也明顯比較髒，所以反對');
+    expect(why(avoid([{ seats: ids('2349'), dir: 'atLeast', n: 2 }, { seats: ids('26'), dir: 'atMost', n: 1 }]))).toContain('隊上的4、9家不管走哪條路都比較可疑（2、3、4、9家至少二壞），這隊');
     expect(why({ breach: true, proven: ['P4'] })).toContain('1、4、5、9家帶了已經確定是壞人的4家');
     expect(why({ breach: true })).toContain('1、4、5、9家照鐵邏輯是好人不會派的隊');
     expect(why(at(0.05, 0.4))).toMatch(/1、4、5、9家在這條路上幾乎一定有壞人，所以反對$/);
@@ -218,6 +221,7 @@ describe('區間判斷法：忠臣視角（Spot 3 的 5 家當忠臣）', () => 
       expect(provenRedBar(tun, red.obs)).toEqual(['P6']);
       expect(red.r.onTeam).toBe(team === '9160');
       expect(red.r.breach).toBe(true);
+      expect(red.r.proven).toEqual(['P6']);
       expect(red.r.safe).toBe(false);
       expect(red.r.approvable).toBe(false);
       expect(red.r.vote).toBe(false);
@@ -231,6 +235,7 @@ describe('區間判斷法：忠臣視角（Spot 3 的 5 家當忠臣）', () => 
     expect(iron.r.clean).toBeGreaterThanOrEqual(iron.r.best * 0.85);
     expect(iron.r.onTeam).toBe(true);
     expect(iron.r.breach).toBe(true);
+    expect(iron.r.proven).toEqual([]);
     expect(iron.r.safe).toBe(false);
     expect(iron.r.approvable).toBe(false);
     expect(iron.r.vote).toBeNull();
@@ -427,6 +432,10 @@ describe('S7 份量照實說：一部分來自同一個動作被讀好幾次時�
     expect(plain).toContain('每個動作只算一次時，兩條路差不多可能');
     expect(plain).not.toContain('這條路比較可能');
     expect(plain).not.toContain('另一條路還稍微重一點');
+    // 不到一半：另一條路到 `INTERVAL_PATH` 就說它比較重，不到才說「稍微重一點」（#619）。
+    const at = (walked: number): string => percivalFlowPlain(S3(), { ...q, interval: { ...q.interval!, once: q.interval!.result!.side === 'high' ? walked : 1 - walked } }).plain;
+    expect(at(0.48)).toContain('每個動作只算一次時，另一條路還稍微重一點');
+    expect(at(0.4)).toContain('每個動作只算一次時，另一條路反而比較重');
   });
 
   it('走「最多 k 壞」那條路時（#619）：`once` 是「至少 k＋1 壞」那條路的份量，要反過來看——兩個方向對稱', () => {
