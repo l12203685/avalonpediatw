@@ -383,5 +383,9 @@ describe('我的 AI 打的局：湖中私下結果、沒有動作的提示、分
     expect(lineFocusSpots(info, 2)).toEqual([]);
     expect(lineFocusSpots(info, 9)).toEqual([]);
     expect(lineFocusSpots({ branches: [] }, 0)).toEqual([]);
+    // 畫面：spot 照現在畫的那一條線拿；換一條線就重新展開、捲到第一列（#663）
+    const c = readFileSync(resolve(__dirname, '../../../web/src/components/aiKnights/MyKnightSelfGames.tsx'), 'utf8');
+    expect(c).toContain('lineFocusSpots(view.myKnight, current.id) : []), [current, view]);');
+    expect(c).toContain('useEffect(() => { autoFocusedRef.current = false; }, [lineId]);');
   });
 });

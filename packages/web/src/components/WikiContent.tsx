@@ -199,7 +199,7 @@ const markdownComponents = {
     <img src={wikiImageSrc(src, import.meta.env.BASE_URL)} alt={alt ?? ''} loading="lazy" />
   ),
   // 文章裡的文字牌譜區塊：跟牌譜紀錄同一套（站長 2026-12-13「系統要一致」）——有任務的畫成牌譜圖＋上色的文字，只有幾行的照記號上色。
-  pre: ({ children, node }: { children?: ReactNode; node?: unknown }): JSX.Element => {
+  pre: ({ children, node, 'data-seats': named }: { children?: ReactNode; node?: unknown; 'data-seats'?: number }): JSX.Element => {
     const text = hastText(node as WikiHastNode | undefined).replace(/\n+$/, '');
     const parsed = text ? parseRecordGames(text) : null;
     if (!parsed) return <pre>{children}</pre>;
@@ -208,7 +208,7 @@ const markdownComponents = {
     return (
       <>
         {parsed.map((g, i) => {
-          const seats = seatsFromRecord(g.game);
+          const seats = seatsFromRecord(g.game, named);
           return g.complete && seats ? (
             <div key={i} className="wiki-record my-[1.2em]" data-testid="wiki-record">
               <RecordSheet game={{ ...g.game, seats }} text={g.text} textOpen />

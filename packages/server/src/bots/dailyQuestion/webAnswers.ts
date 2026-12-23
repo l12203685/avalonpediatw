@@ -6,7 +6,7 @@
  * 只留最近 3 天（今天的題目、昨天對答案用）。試算表沒有設定 → 只在記憶體。
  *
  *   - 讀：第一次有人讀／作答時讀回來（等最多幾秒；讀不到就先用記憶體，1 分鐘後再試）。作答前一定重讀；
- *         看自己的答案（/me）時，超過一段時間沒讀就重讀（別台剛收的答案才看得到）。
+ *         看自己的答案（/me）先用記憶體，超過一段時間沒讀就在背景重讀（別台剛收的答案，下一次就看得到；#674）。
  *   - 寫：有人作答後 2 秒寫一次（帶版本；別人先寫了 → 重讀、合併、再寫，最多 3 次）。關機時把沒寫的寫完。
  *   - 合併：同一天同一個帳號留比較早的那一筆（新舊兩台伺服器同時活著時，第一次作答算數）。
  *
@@ -145,6 +145,7 @@ export class DailyWebAnswers {
   /**
    * 用之前把存檔讀回來；最多等 `waitMs`（讀不完就先用記憶體，背景繼續讀）。不丟錯。
    * `maxAgeMs`：上次讀到存檔超過這麼久就再讀一次（別台剛收的答案才看得到）；沒給 = 讀過就不再讀。
+   * 只有第一次要等：讀過了就先用記憶體，重讀在背景跑（合併進來，不會蓋掉剛收的答案）。
    */
   async ready(waitMs = 4_000, maxAgeMs?: number): Promise<void> {
     if (!this.backend) return;
@@ -163,7 +164,7 @@ export class DailyWebAnswers {
       ).finally(() => { this.loading = null; });
     }
     const pending = this.loading;
-    if (!pending) return;
+    if (!pending || this.loaded) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     await Promise.race([pending, new Promise<void>((resolve) => { timer = setTimeout(resolve, waitMs); })]);
     if (timer) clearTimeout(timer);
