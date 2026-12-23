@@ -2,7 +2,7 @@
 
 > 這一份是排程的 Claude Code session 每次被叫起來時要照做的說明（DGM／HyperAgents 式的程式層改進迴圈，設計見 `docs/ai/rsi/README.md`）。
 > 排程由站長（或代他操作的 parent session）在這份 PR 合併之後建立；這一份不建排程。
-> **你可以改的只有最下面「策略」那一段**（`<!-- STRATEGY:BEGIN -->` 到 `<!-- STRATEGY:END -->`）。其他段落、評估器、門檻都不能改（`rsi-guard.yml` 會擋）。
+> **你可以改的只有最下面「策略」那一段**（檔尾兩行 STRATEGY 標記之間；不要刪改這兩行標記，也不要在別處再寫一次，否則會被擋）。其他段落、評估器、門檻都不能改（`rsi-guard.yml` 會擋）。
 
 ## 你是誰、界線
 
