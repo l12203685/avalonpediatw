@@ -83,12 +83,13 @@ describe('poolNeiHeiRB', () => {
       const a = fa.act(o);
       return a.type === 'team_vote' ? a.vote : (() => { throw new Error(a.type); })();
     };
+    const old = { tailFirstVote: 0 }; // #678: a layer on top of the older vote rules
     const loyal = voteObs([2, 4, 1, 10], 2, 1);
-    const base = vote(T(), loyal);
-    expect(vote(T({ poolNeiHeiRB: 1 }), loyal)).toBe(false);
-    if (!base) expect(vote(T({ poolNeiHeiRB: 1 }), loyal)).toBe(base);
+    const base = vote(T(old), loyal);
+    expect(vote(T({ ...old, poolNeiHeiRB: 1 }), loyal)).toBe(false);
+    if (!base) expect(vote(T({ ...old, poolNeiHeiRB: 1 }), loyal)).toBe(base);
     const merlin = voteObs([2, 4, 1, 10], 2, 4);
-    expect(vote(T({ poolNeiHeiRB: 1 }), merlin)).toBe(vote(T(), merlin));
+    expect(vote(T({ ...old, poolNeiHeiRB: 1 }), merlin)).toBe(vote(T(old), merlin));
   });
 });
 

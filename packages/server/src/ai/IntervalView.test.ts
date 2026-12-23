@@ -127,7 +127,8 @@ describe('區間判斷法：忠臣視角（Spot 3 的 5 家當忠臣）', () => 
   it('投票（位元 2）：同一套讀法；讀法說不清楚時照原本的票，白話不寫機率；第 1、2 局不改票（沒有異常票）', () => {
     // Spot 3 是第 2 局：讀法照算，但第 1、2 局不改票（Edward 2026-04-24「R1~R2 是不能有異常票的」）。換票的機制用同一份紀錄、當成第 3 局測。
     const base: PlayerObservation = { ...L3(), currentRound: 3 };
-    const tun = tuningOf({ ...METHOD, loyalInterval: 3 });
+    // 第 3 局起的票現在由 `tailFirstVote`（#678）決定、區間投票讓開；這裡驗的是區間投票自己，所以關掉它。
+    const tun = tuningOf({ ...METHOD, loyalInterval: 3, tailFirstVote: 0 });
     for (const t of ['1256', '2560']) {
       const r2: PlayerObservation = { ...L3(), gamePhase: 'team_vote', currentLeader: 'P6', proposedTeam: ids(t) };
       for (const v of [true, false]) { const a = { type: 'team_vote' as const, vote: v }; expect(loyalIntervalVote(tun, r2, a)).toBe(a); }

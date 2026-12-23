@@ -575,6 +575,13 @@ function replayPath(
         plain: plainRuleText(desc, obs, real, shadow.tuning) ?? undefined,
       };
     }
+    if (desc.startsWith('tail first vote')) {
+      return {
+        rule: '投票先看尾家（第 3 局起、非強制局）：比「這隊現在出任務」和「否決之後，後面的隊長一路到尾家派的隊」；在隊上預設贊成，不在隊上預設反對',
+        mismatch: !sameAction(action, real),
+        plain: plainRuleText(desc, obs, real, shadow.tuning) ?? undefined,
+      };
+    }
     if (desc === 'good clean vote (posterior)') {
       return {
         rule: '好人看機率投票：第 3 局起，估「這隊沒有紅」的機率太低（低於門檻） → 反對（忠臣與派西）',

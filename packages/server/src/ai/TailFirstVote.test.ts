@@ -62,6 +62,8 @@ const R2: Row[] = [...R1, [2, 1, '6234'], [2, 2, '7234'], [2, 3, '8234'], [2, 4,
 const KEEP = (team: string): Row[] => [...R2, [2, 5, '0891', '', '', 1], [3, 1, '1234'], [3, 2, '2349'], [3, 3, '3241'], [3, 4, team]];
 /** 2:1，第 4 局（要兩張失敗），尾家 6 家。 */
 const R4: Row[] = [...R2, [2, 5, '1234', '', '', 0], [3, 1, '1234', '50', '', 0], [4, 1, '23489'], [4, 2, '31245']];
+/** 0:2，第 2 局 0451 兩張失敗：0 家湖 1 家是好人 → 4、5 家一定是紅，而第 3 局第 3 次提議（隊長 3 家）之後只剩他們兩個派。 */
+const NO_ONE_LEFT = (team: string): Row[] => [...R2, [2, 5, '0451', '', '', 2], [3, 1, '1239'], [3, 2, '2319'], [3, 3, team]];
 /** 1:1，第 3 局第 2 次提議。 */
 const EVEN: Row[] = [...R2, [2, 5, '1234', '', '', 0], [3, 1, '1239']];
 /** S1 決賽：紅方 3、8、0、5，派西 9、梅林 2。1:1，第 3 局第 4 次提議 2469（全好），尾家 5 家是紅。 */
@@ -81,11 +83,13 @@ const SPOTS: Spot[] = [
   { name: '保尾：尾家湖過是好人，這隊可疑 → 內黑留給尾家', rows: KEEP('4890'), seat: { me: '0', lakes: [[2, '0', '5', 'good']] }, vote: false, why: 'keepTail' },
   { name: '同一隊，尾家湖過是壞人 → 在隊上照正常票贊成', rows: KEEP('4890'), seat: { me: '0', lakes: [[2, '0', '5', 'evil']] }, vote: true, why: 'normalOn' },
   { name: '最後機會：否決就輪到確定是紅的尾家 → 外白', rows: KEEP('4231'), seat: { me: '0', lakes: [[2, '0', '5', 'evil']] }, vote: true, why: 'lastChance' },
+  { name: '後面的隊長確定都是紅：等下去就是輸，這隊再可疑也讓它過', rows: NO_ONE_LEFT('3896'), seat: { me: '0', lakes: [[2, '0', '1', 'good']] }, vote: true, why: 'lastChance' },
   { name: '第 4 局問兩個紅：看不出兩個紅同車 → 外白放行', rows: [...R4, [4, 3, '41236'], [4, 4, '61234']], seat: { me: '0' }, vote: true, why: 'clear' },
   { name: '第 4 局：三個都可疑的人同車 → 外黑', rows: [...R4, [4, 3, '41236'], [4, 4, '56712']], seat: { me: '0' }, vote: false, why: 'notGood' },
   { name: '第 4 局：隊上湊不到兩個紅 → 有一個可疑的人也不內黑', rows: PASSED_TWICE, seat: { me: '2', lakes: [[2, '0', '6', 'good'], [3, '6', '3', 'good']] }, vote: true, why: 'normalOn' },
   { name: '整隊照派成功隊，但自己是這一局的尾家 → 不開外白，留給自己派', rows: REUSE, seat: { me: '7', lakes: [[2, '0', '3', 'good']] }, vote: false, why: 'ownTurn' },
   { name: '先算票：紅方還沒兩勝，場外沒有會來的白球 → 不內黑', rows: [...EVEN, [3, 2, '2368']], seat: { me: '3', lakes: [[2, '0', '5', 'good']] }, vote: true, why: 'idleOn' },
+  { name: '紅方還沒兩勝，只有派西看得出這隊可疑（拇指 2、4 都在隊上） → 照正常票，不表態', rows: [...R4, [4, 3, '41267']], seat: { me: '1', role: 'percival', thumbs: '24' }, vote: true, why: 'asLoyal' },
   { name: 'S1 決賽 3-4：忠臣 6 家在隊上贊成', rows: FINAL, seat: { me: '6', lakes: [[2, '0', '9', 'good']] }, vote: true, why: 'normalOn' },
   { name: 'S1 決賽 3-4：派西 9 家在隊上贊成', rows: FINAL, seat: { me: '9', role: 'percival', thumbs: '28', lakes: [[2, '0', '9', 'good']] }, vote: true, why: 'calmOn' },
   { name: 'S1 第 6 集 3-3：忠臣 1 家在場外也要幫忙開白', rows: EP6, seat: { me: '1' }, vote: true, why: 'lastChance' },
@@ -127,6 +131,14 @@ describe('投票先看尾家：自己的派票、梅林、範圍', () => {
     expect(vote(game(rows, { me: '9' }))).toBe(true);
     expect(vote(game(rows, { me: '9', role: 'merlin', sees: '580' }))).toBe(true);
     expect(vote(game(rows, { me: '9', role: 'merlin', sees: '680' }))).toBe(false);
+  });
+
+  it('紅方兩勝，後面的隊長梅林都看得到是紅 → 任務比隱藏重要，隊上沒有他看得到的紅就贊成', () => {
+    const rows = NO_ONE_LEFT('3126');
+    expect(vote(game(rows, { me: '9' }))).toBe(false); // 同一個位置的忠臣看不出來
+    expect(vote(game(rows, { me: '9', role: 'merlin', sees: '458' }))).toBe(true);
+    expect(vote(game(rows, { me: '9', role: 'merlin', sees: '578' }))).toBe(false); // 4 家還派得出好隊
+    expect(vote(game(rows, { me: '9', role: 'merlin', sees: '456' }))).toBe(false); // 6 家在隊上
   });
 
   it('第 4 局 7 人以上要兩個紅，6 人以下一個就會失敗', () => {

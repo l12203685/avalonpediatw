@@ -1588,7 +1588,8 @@ export class ForwardAgent implements AvalonAgent {
     if (compared) {
       // Every later leader is certainly red at red's match point: no better team is coming, so "a better swap exists" is no reason to reject.
       const vote = compared.vote && goodVoteGate(obs, compared.read?.only ? { ...this.gates, teamDominance: false } : this.gates) === null;
-      return this.ruleDecision(obs, { type: 'team_vote', vote }, `tail first vote (${compared.why}${vote !== compared.vote ? '; blocked by a vote gate' : ''})`);
+      return this.ruleDecision(obs, { type: 'team_vote', vote }, compared.why === 'vouch' ? 'blue vouch follow-up reject'
+        : `tail first vote (${compared.why}${vote !== compared.vote ? '; blocked by a vote gate' : ''})`);
     }
     // Round 84 `earlyGo84` / `earlyGoOn84` (Round84.ts; owner 2026-11-26): at red's match point a good seat approves (off the team: outer white;
     // on it: no inner black) when no later captain up to the forced fifth is expected to send a cleaner team and this one is near the cleanest.

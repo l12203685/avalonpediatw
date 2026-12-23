@@ -145,8 +145,8 @@ function r4(over: Partial<PlayerObservation>): PlayerObservation {
   });
 }
 
-/** 第 4 局在隊上照字面讀「隊上的紅 ≥ 2」的 AI（第 35 回合 `goodBayesR4Mix`）。 */
-const r4MixAgent = (id: string): HeuristicAgent => new HeuristicAgent(id, undefined, undefined, { ...DEFAULT_AGENT_TUNING, goodBayesR4Mix: true });
+/** 第 4 局在隊上照字面讀「隊上的紅 ≥ 2」的 AI（第 35 回合 `goodBayesR4Mix`；#678 之前的投票規則）。 */
+const r4MixAgent = (id: string): HeuristicAgent => new HeuristicAgent(id, undefined, undefined, { ...DEFAULT_AGENT_TUNING, goodBayesR4Mix: true, tailFirstVote: 0 });
 
 function vote(o: PlayerObservation, a: HeuristicAgent): boolean {
   const act = a.act(o);
@@ -154,16 +154,16 @@ function vote(o: PlayerObservation, a: HeuristicAgent): boolean {
 }
 
 describe('白話：證據要對得上這一票實際讀的東西', () => {
-  it('第 4 局要兩張失敗：在隊上照「至少兩個紅」決定的票，講的是兩個紅，引用的事真的讓「至少兩個紅」變了', () => {
+  it.each([['#678 之前的規則', r4MixAgent], ['投票先看尾家', agentFor]] as const)('第 4 局要兩張失敗（%s）：在隊上照「至少兩個紅」決定的票，講的是兩個紅，引用的事真的讓「至少兩個紅」變了', (_name, make) => {
     const o = r4({ proposedTeam: ['s1', 's2', 's4', 's5', 's7'] });
-    const a = r4MixAgent('s1');
+    const a = make('s1');
     const v = vote(o, a);
-    expect(onTeamRedsRead(a.tuning, o, o.proposedTeam!).minReds).toBe(2);
+    if (make === r4MixAgent) expect(onTeamRedsRead(a.tuning, o, o.proposedTeam!).minReds).toBe(2);
     const c = explainTeamVote(o, v, a).plain!.choice;
     expect(c).toContain('要這隊出兩張失敗，得有兩個紅');
     expect(c).not.toContain('要這隊有紅');
     // 引用的事拿掉後，用決策自己的量（bayesTeamRedsBelow(…, 2)、同一組後驗選項）重算，方向對得上這一票。
-    const read = onTeamRedsRead(a.tuning, o, o.proposedTeam!);
+    const read = make === r4MixAgent ? onTeamRedsRead(a.tuning, o, o.proposedTeam!) : { opts: bayesOptionsOf(a.tuning) };
     const ev = BayesEvidence.withOpts(o, read.opts)!;
     const top = ev.teamTop(o.proposedTeam!.filter((id) => id !== 's1'), 2);
     const d = ev.teamDriver(o.proposedTeam!, !v, top.length === 1 ? top[0] : undefined, 2);
@@ -177,7 +177,7 @@ describe('白話：證據要對得上這一票實際讀的東西', () => {
 
   it('這一票讀的量已經是定局、找不到單一件事時，直接說，不寫「先保留」；推不出來的不標【邏輯】', () => {
     const o = r4({ proposedTeam: ['s1', 's2', 's3', 's5', 's8'], lakeHistory: [{ round: 2, holderId: 's10', targetId: 's3', declaredClaim: 'good' }] });
-    const a = agentFor('s1');
+    const a = new HeuristicAgent('s1', undefined, undefined, { ...DEFAULT_AGENT_TUNING, tailFirstVote: 0 }); // 讀「這隊有紅」的票（#678 之前的規則）
     const v = vote(o, a);
     const c = explainTeamVote(o, v, a).plain!.choice;
     expect(c).toMatch(/這隊(幾乎一定|一定)有紅/);
