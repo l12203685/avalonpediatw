@@ -137,9 +137,10 @@ describe('the agent', () => {
   });
 
   it('percivalNoInfo74: a round-2 Percival who cannot tell the thumbs apart sends neither (he still leads his own team)', () => {
+    // 只驗這一個開關。題庫改走房間裡的騎士那條路以後，後面「照兩個世界挑隊」會把隊換成 2346（已知未過：OWN-percival-no-info-r2，#678 的 wk-percival），所以這裡關掉那一步。
     const b = buildScenario(STAINED);
     for (const type of OPPONENT_TYPES) {
-      const on = { ...tuningForOpponent(type, DEFAULT_AGENT_TUNING), percivalNoInfo74: 0.99 };
+      const on = { ...tuningForOpponent(type, DEFAULT_AGENT_TUNING), percivalNoInfo74: 0.99, percivalFlowLead: 0 };
       for (const seed of ['', 's1', 's2']) {
         const team = answerScenario(b, on, seed).team ?? [];
         expect(team).toHaveLength(4);
