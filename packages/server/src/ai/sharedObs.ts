@@ -38,7 +38,7 @@ export type RecordPart = FactsPart & Pick<PlayerObservation, 'voteHistory'> & Pa
 /** 公開紀錄以外的每一個欄位。`PlayerObservation` 多了欄位而這裡沒補，型別檢查就不會過。 */
 const VIEWER_FIELDS: Readonly<Record<Exclude<keyof PlayerObservation, keyof RecordPart>, true>> = {
   myPlayerId: true, myRole: true, myTeam: true, knownEvils: true, knownWizards: true, questTeamSizes: true, allEvilIds: true, allEvilRoles: true,
-  publicLoyalView: true, redLoyalView: true, seatTeam: true, goLikeOwnViewFc: true, currentRound: true, currentLeader: true, failCount: true,
+  publicLoyalView: true, loyalVoteView: true, redLoyalView: true, seatTeam: true, goLikeOwnViewFc: true, currentRound: true, currentLeader: true, failCount: true,
   gamePhase: true, proposedTeam: true, myLakeResults: true, lobbyRoles: true, gameId: true,
 };
 const VIEWER_KEYS = Object.keys(VIEWER_FIELDS) as (keyof typeof VIEWER_FIELDS)[];

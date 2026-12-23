@@ -142,7 +142,7 @@ import { beliefFailCards } from '../missionFacts';
 import { evilVouchFollowUpActive, evilVouchTeamConstraint, evilVouchVoteRule } from '../RedLakeFollowUp';
 import { goodVouchTeamConstraint, goodVouchVoteRule } from '../GoodLakeFollowUp';
 import { teamReuseActive, teamReuseCandidateTeams, teamReuseGuard, teamReusePlan, teamReuseScorer } from '../TeamReuse';
-import { loyalViewOf, redR1TeamPlan, visibleTeammatesOn, type RedR1TeamPlan } from '../RedR1Teammate';
+import { loyalViewOf, loyalVoteViewOf, redR1TeamPlan, visibleTeammatesOn, type RedR1TeamPlan } from '../RedR1Teammate';
 import { redLeadOffNow, teamWithoutSelf } from '../RedRound46';
 import { r1ReuseThinTeam49 } from '../BlueRound49';
 import { failedReuseBreakTeam54, merlinBarredReds54 } from '../Round54';
@@ -1702,7 +1702,7 @@ export class ForwardAgent implements AvalonAgent {
     // `merlinNormalVote` < 1（照自己看到的投），不然他們的引擎在這一格照樣一票把自己指出來。比例是 1（正式的預設）時沒有差別。
     if (merlinNormalVoteNow(this.baseline.tuning, obs) || (obs.myRole === 'merlin' && saveTimeWithheld91(this.baseline.tuning, obs))) {
       _forwardDecideCalls -= 1;
-      const asLoyal = this.decide(loyalViewOf(obs));
+      const asLoyal = this.decide(loyalVoteViewOf(obs));
       if (asLoyal.action.type === 'team_vote') {
         const team = obs.proposedTeam ?? [];
         const onTeam = team.includes(obs.myPlayerId);
@@ -1714,7 +1714,7 @@ export class ForwardAgent implements AvalonAgent {
         // Merlin's own sight makes the team must-fail (his seen reds); like his on-team normal white (owner 2026-10-30) only the public must-fail
         // gate and the dominance gate bind.
         const keyApprove = onTeam && merlinKeyApprove41Now(this.baseline.tuning, obs) && goodVoteGate(obs, { ...this.gates, mustFail: false }) === null
-          && goodVoteGate(loyalViewOf(obs), this.gates) === null;
+          && goodVoteGate(loyalVoteViewOf(obs), this.gates) === null;
         // Round 42 `merlinKeyApprove42` bit 8: the key approve does not need the loyal view's approve (still on the team only, and only a team
         // holding a red he sees: merlinKeyApprove41Now checks that).
         const keyAlone = keyApprove && ((this.baseline.tuning.merlinKeyApprove42 ?? 0) & 8) !== 0;
@@ -1735,7 +1735,7 @@ export class ForwardAgent implements AvalonAgent {
         const ownMode = this.baseline.tuning.merlinOnTeamOwn ?? 0;
         if (!vote && onTeam && ownMode > 0 && !merlinVoteFatal(obs, this.baseline.tuning) && goodVoteGate(obs, { ...this.gates, mustFail: false }) === null
           && !(obs.myLakeResults ?? []).some((l) => l.result === 'evil' && team.includes(l.targetId))
-          && (tailFirst ? tailFirstMerlinKeeps(this.baseline.tuning, obs, loyalViewOf(obs)) : merlinOwnViewReject(bayesVoteCriteria(this.baseline.tuning, loyalViewOf(obs)), obs))) {
+          && (tailFirst ? tailFirstMerlinKeeps(this.baseline.tuning, obs, loyalVoteViewOf(obs)) : merlinOwnViewReject(bayesVoteCriteria(this.baseline.tuning, loyalVoteViewOf(obs)), obs))) {
           const seenOn = team.filter((id) => obs.knownEvils.includes(id)).length;
           const ownOpts = bayesOptionsOf(this.baseline.tuning);
           const unseen = team.filter((id) => !obs.knownEvils.includes(id));
@@ -1754,7 +1754,7 @@ export class ForwardAgent implements AvalonAgent {
         }
         // Round 38 `merlinOwnWhite` (BlueRound38.ts): off a team with no red he sees that his own posterior holds clean (≥ 0.9) and the public
         // view of his seat finds plausible — an outer white a loyal with the same public record could also cast.
-        if (!vote && !onTeam && !seenRed && goodVoteGate(obs, this.gates) === null && merlinOwnWhiteNow(this.baseline.tuning, obs, loyalViewOf(obs))) {
+        if (!vote && !onTeam && !seenRed && goodVoteGate(obs, this.gates) === null && merlinOwnWhiteNow(this.baseline.tuning, obs, loyalVoteViewOf(obs))) {
           return this.ruleDecision(obs, { type: 'team_vote', vote: true }, 'merlin: outer white on a team he holds clean and the public view finds plausible');
         }
         return this.ruleDecision(obs, { type: 'team_vote', vote }, `merlin normal vote (as a loyal${vote !== asLoyal.action.vote ? '; gated team blocked' : ''})`);

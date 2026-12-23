@@ -5,10 +5,12 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_AGENT_TUNING, parseTuningFlag, type AgentTuning } from './AgentTuning';
 import { explainTeamVote } from './explain';
 import { HeuristicAgent } from './HeuristicAgent';
-import { bayesOptionsOf } from './belief/BayesBelief';
+import { AVALON_CONFIG } from '@avalon/shared';
+import { bayesOptionsOf, bayesWorlds } from './belief/BayesBelief';
 import { overridesForTable } from './humanProfile';
+import { loyalVoteViewOf } from './RedR1Teammate';
 import { forecastTeam84 } from './Round84';
-import { TAIL_FIRST, tailFirstApplies, tailFirstDecide, tailFirstRead, tailFirstVote, type TailFirstRead, type TailFirstWhy } from './TailFirstVote';
+import { TAIL_FIRST, tailFirstApplies, tailFirstDecide, tailFirstRead, tailFirstStyle, tailFirstVote, type TailFirstRead, type TailFirstWhy } from './TailFirstVote';
 import type { PlayerObservation } from './types';
 
 /** 一次提議：局、第幾次、隊伍（座位號，10 號位寫 0）、場外開白、場內開黑、任務失敗張數（沒寫＝沒出任務）。最後一筆是現在要投的。 */
@@ -297,5 +299,117 @@ describe('投票先看尾家：自己的派票、梅林、範圍', () => {
     expect(DEFAULT_AGENT_TUNING.tailFirstVote).toBe(3);
     expect(parseTuningFlag('tailFirstVote')).toEqual({ tailFirstVote: 3 });
     expect(() => parseTuningFlag('tailFirstVote=8')).toThrow();
+  });
+});
+
+describe('投票先看尾家：梅林、派西模仿的忠臣，讀紀錄的方法和真忠臣一樣', () => {
+  const real = (o: PlayerObservation): PlayerObservation => ({ ...loyalVoteViewOf(o), publicLoyalView: false, loyalVoteView: undefined }) as PlayerObservation;
+
+  it.each([['機器人桌', {}], ['真人桌', overridesForTable('avgHuman')], ['練習房', overridesForTable('avgHuman', { practice: true })]] as const)('%s：後驗每個世界都一樣', (_n, table) => {
+    const opts = bayesOptionsOf({ ...DEFAULT_AGENT_TUNING, ...table });
+    for (const s of SPOTS) {
+      const o = game(s.rows, { me: s.seat.me, role: 'merlin', sees: '58', lakes: s.seat.lakes });
+      const [a, b] = [bayesWorlds(real(o), opts), bayesWorlds(loyalVoteViewOf(o), opts)];
+      expect(b.worlds, s.name).toEqual(a.worlds);
+      a.wts.forEach((w, i) => expect(b.wts[i], s.name).toBeCloseTo(w, 12));
+    }
+  });
+
+  it('只用公開紀錄：梅林看得到誰、派西的拇指是誰，都不影響他模仿的忠臣', () => {
+    for (const s of SPOTS) {
+      const views = [{ role: 'merlin', sees: '58' }, { role: 'merlin', sees: '467' }, { role: 'percival', thumbs: '24' }, { role: 'loyal' }] as const;
+      const seen = views.map((v) => loyalVoteViewOf(game(s.rows, { me: s.seat.me, lakes: s.seat.lakes, ...v })));
+      for (const v of seen) expect(JSON.stringify(v), s.name).toBe(JSON.stringify(seen[0]));
+    }
+  });
+
+  it('紅方還沒兩勝：真忠臣照正常票贊成的隊，梅林不會因為模仿到舊讀法的忠臣而單獨內黑（真人桌、練習房）', () => {
+    const rows: Row[] = [[1, 1, '123', '78'], [1, 2, '239', '4'], [1, 3, '348', '70'], [1, 4, '480', '9'], [1, 5, '567', '', '', 0], [2, 1, '6712', '5'], [2, 2, '7234', '68'],
+      [2, 3, '8567', '4'], [2, 4, '9567', '38'], [2, 5, '0567', '', '', 1], [3, 1, '1567', '40'], [3, 2, '2567', '83'], [3, 3, '3567', '92', '', 0], [4, 1, '41567', '9'], [4, 2, '51267', '3'], [4, 3, '68274']];
+    for (const practice of [false, true]) {
+      const table = overridesForTable('avgHuman', { practice });
+      expect(vote(game(rows, { me: '8' }), table)).toBe(true);
+      expect(vote(game(rows, { me: '8', role: 'merlin', sees: '479' }), table)).toBe(true);
+    }
+  });
+});
+
+describe('投票先看尾家：騎士風格', () => {
+  const T = (over: Partial<AgentTuning>): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, ...over });
+  const read = (go: number, wait: number, over: Partial<TailFirstRead> = {}): TailFirstRead =>
+    ({ need: 1, go, wait, value: go - wait, later: [{ id: 's4', red: 0.5, safe: wait }, { id: 's5', red: 0.6, safe: wait }], best: Math.max(go, wait), key: false, only: false, decides: true, base: 4 / 9, ...over });
+  const decide = (on: boolean, r: TailFirstRead, over: Partial<AgentTuning>): string => {
+    const v = tailFirstDecide({ myPlayerId: 's1', myRole: 'loyal', proposedTeam: [on ? 's1' : 's6', 's7', 's8', 's9'] } as PlayerObservation, r, tailFirstStyle(T(over), r.key));
+    return `${v.vote ? '贊成' : '反對'} ${v.why}`;
+  };
+
+  it('沒有調（或寫成預設值）＝完全不變', () => {
+    for (const key of [false, true]) {
+      expect(tailFirstStyle(DEFAULT_AGENT_TUNING, key)).toMatchObject({ on: 0, off: 0 });
+      expect(tailFirstStyle({}, key)).toMatchObject({ on: 0, off: 0 });
+    }
+  });
+
+  it('在隊上：少內黑的風格要等下去好更多，常內黑的差一點就投；等下去沒有比較好就不內黑', () => {
+    expect([{}, { goodBayesBad: 0.99 }].map((x) => decide(true, read(0.4, 0.6), x))).toEqual(['反對 suspect', '贊成 styleOn']);
+    expect(decide(true, read(0.4, 0.8), { goodBayesBad: 0.99 })).toBe('反對 suspect');
+    expect([{}, { goodBayesBad: 0.5 }].map((x) => decide(true, read(0.4, 0.5), x))).toEqual(['贊成 calmOn', '反對 suspect']);
+    expect(decide(true, read(0.4, 0.4), { goodBayesBad: 0.5 })).toBe('贊成 normalOn');
+    expect([{}, { goodBayesBadKey: 0.95 }].map((x) => decide(true, read(0.3, 0.5, { key: true }), x))).toEqual(['反對 suspect', '贊成 styleOn']);
+  });
+
+  it('在隊上：這隊幾乎一定失敗、或信得過尾家時，少內黑的風格也照樣內黑', () => {
+    expect(decide(true, read(0.02, 0.2, { key: true }), { goodBayesBadKey: 0.95 })).toBe('反對 suspect');
+    const tail = { key: true, best: 0.6, later: [{ id: 's5', red: 0.01, safe: 0.1 }] };
+    expect(decide(true, read(0.1, 0.2, tail), { goodBayesBadKey: 0.95 })).toBe('反對 trustTail');
+  });
+
+  it('不在隊上：常放行的風格只要不比等下去差就外白，嚴格的要好更多；這隊自己不夠好都不外白', () => {
+    expect([{}, { goodBayesGood: 0.5 }].map((x) => decide(false, read(0.6, 0.55), x))).toEqual(['反對 notGood', '贊成 wash']);
+    expect(decide(false, read(0.6, 0.65), { goodBayesGood: 0.4 })).toBe('反對 notGood');
+    expect(decide(false, read(0.45, 0.4), { goodBayesGood: 0.4 })).toBe('反對 notGood');
+    expect([{}, { goodBayesGood: 0.95 }].map((x) => decide(false, read(0.7, 0.4), x))).toEqual(['贊成 wash', '反對 notGood']);
+    expect([{}, { goodBayesGoodKey: 0.6 }].map((x) => decide(false, read(0.4, 0.38, { key: true }), x))).toEqual(['反對 notGood', '贊成 lastChance']);
+  });
+
+  it('公開邏輯證明會失敗的隊，什麼風格都反對', () => {
+    const loose = { goodBayesGood: 0.4, goodBayesGoodKey: 0.5, goodBayesBad: 0.99, goodBayesBadKey: 0.99 };
+    // 2 局 0451 兩張失敗、0 家湖 1 家是好人 → 4、5 家一定是紅；第 3 局派 4 家一張就失敗。
+    const o = game(NO_ONE_LEFT('3416'), { me: '0', lakes: [[2, '0', '1', 'good']] });
+    expect(tailFirstVote(T(loose), o)).toMatchObject({ vote: false, why: 'provFail' });
+    expect(vote(o, loose)).toBe(false);
+  });
+
+  it('風格擋下內黑時，理由照實說是風格', () => {
+    const rows: Row[] = [...R4, [4, 3, '41568']];
+    const o = game(rows, { me: '1' });
+    const r = tailFirstRead(DEFAULT_AGENT_TUNING, o)!;
+    expect(tailFirstVote(DEFAULT_AGENT_TUNING, o)?.vote).toBe(false);
+    expect(r.wait - r.go).toBeLessThan(0.34);
+    const loose = { goodBayesBad: 0.99 };
+    expect(tailFirstVote(T(loose), o)).toMatchObject({ vote: true, why: 'styleOn' });
+    const { choice } = explainTeamVote(o, true, agent(o, loose)).plain!;
+    expect(choice).toContain('風格');
+    expect(choice).not.toMatch(/機率|機會|幾成|我|姆指/);
+  });
+});
+
+describe('投票先看尾家：算票、梅林照自己看到的投', () => {
+  it('第 4、5 局的隊都只差一顆以內：「改變不了結果」只有 10 人局第 3 局（位元 4）用得到', () => {
+    const far: string[] = [];
+    for (const [n, c] of Object.entries(AVALON_CONFIG)) c.questTeams.forEach((k, i) => { if (i >= 2 && k < Math.floor(Number(n) / 2)) far.push(`${n} 人第 ${i + 1} 局`); });
+    expect(far).toEqual(['10 人第 3 局']);
+  });
+
+  it('騎士讓梅林有時照自己看到的投（merlinNormalVote < 1）：那幾票整張照舊規則', () => {
+    let own = 0;
+    for (const s of SPOTS.filter((x) => !x.r3on)) {
+      const o = game(s.rows, { me: s.seat.me, role: 'merlin', sees: '580'.replace(s.seat.me, '4'), lakes: s.seat.lakes });
+      if (!tailFirstApplies(DEFAULT_AGENT_TUNING, o)) continue;
+      const t = { merlinNormalVote: 0 };
+      if (!tailFirstApplies({ ...DEFAULT_AGENT_TUNING, ...t }, o)) own++;
+      expect(vote(o, t), s.name).toBe(vote(o, { ...t, tailFirstVote: 0 }));
+    }
+    expect(own).toBeGreaterThan(5);
   });
 });
