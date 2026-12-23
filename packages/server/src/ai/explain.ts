@@ -45,6 +45,7 @@ import { r12MixFirst94 } from './Round94';
 import { AVALON_CONFIG } from '@avalon/shared';
 import { IRON_TRACE, enforceIronRules, ironGateStats } from './IronGate';
 import { consensusActRB, consensusStats, machineOf } from './consensus/ConsensusTeam';
+import type { MachineState } from './consensus/SpectrumMachine';
 import { clearInfo97, infoText97, lastInfo97 } from './info/core97';
 import { scoreAssassinCandidates } from './assassin/AssassinModel';
 import { merlinPickFacts } from './redAssassinTalk';
@@ -437,9 +438,7 @@ function ironPlain(obs: PlayerObservation, action: AgentAction): string {
   return '鐵邏輯檢查換掉了原本的決定';
 }
 
-/** `replayPath` 給共識層改過的票的路徑名稱。 */
-const CONSENSUS_VOTE = 'consensus layer vote (consensusLayerRB)';
-/** 更後面的步驟（區間判斷、最後一關）改過的票：原本那條路徑讀的證據不是這一票的理由，`voteEvidence` 不引用。 */
+/** `replayPath` 給軌跡之後的步驟（共識層、區間判斷、最後一關）改過的票的路徑名稱：原本那條路徑讀的證據不是這一票的理由，`voteEvidence` 不引用。 */
 const LATER_VOTE = 'vote changed by a later step';
 const REJECT: AgentAction = { type: 'team_vote', vote: false };
 
@@ -454,26 +453,43 @@ function consensusRejects(tuning: Readonly<AgentTuning>, obs: PlayerObservation,
   }
 }
 
-/** 共識層反對的那一隊裡，它讀成紅方那一邊的人（鐵紅、偏紅；忠臣、派西用自己的讀法，梅林用只看公開紀錄的讀法）；沒有 = 漏掉了幾乎一定是好人的人。 */
-function consensusVoteSeats(obs: PlayerObservation, tuning: Readonly<AgentTuning>): { reds: string[]; left: string[]; swap: string[] } {
-  const seats = machineOf(tuning, obs, obs.myRole as 'loyal' | 'percival' | 'merlin').seats;
-  const bin = (id: string): string | undefined => seats.get(id)?.bin;
-  const team = obs.proposedTeam ?? [];
-  return {
-    reds: team.filter((id) => id !== obs.myPlayerId && (bin(id) === 'ironRed' || bin(id) === 'leanRed')),
-    left: obs.allPlayerIds.filter((id) => bin(id) === 'ironBlue' && !team.includes(id)),
-    swap: team.filter((id) => id !== obs.currentLeader && id !== obs.myPlayerId && bin(id) !== 'ironBlue'),
-  };
+/**
+ * 五格為什麼把一家放在紅的那一邊：照狀態機自己記的來源寫（推得出來的、鐵邏輯的讀法、出過的任務、湖的宣告；`SeatState`）。
+ * （export 給測試用。）
+ */
+export function consensusRedWhy(obs: PlayerObservation, m: Pick<MachineState, 'seats' | 'history'>, id: string): string {
+  const s = m.seats.get(id);
+  if (!s) return '';
+  const read = s.moduleBin ? [...m.history].reverse().find((h) => h.seat === id)?.trigger ?? '' : null;
+  if (s.fact === 'red' || read?.includes('公開推得')) return '照任務和湖推得出一定是紅方';
+  if (s.source === 'thumbFake') return '另一根拇指幾乎確定是梅林，剩下這根就是莫甘娜';
+  if (read !== null) return read.includes('R-CHAIN') ? '派了湖人的那位、卻沒帶他宣告是好人的人' : '假設他是好人，他派的隊或投的票就說不通';
+  const of = (kind: string): string[] => s.red.filter((k) => k.startsWith(kind)).map((k) => k.slice(kind.length));
+  const quests = of('Q:');
+  const lakes = of('L:');
+  const said = [
+    quests.length > 0 ? `出過第 ${quests.join('、')} 局有失敗牌的任務` : '',
+    lakes.length > 0 ? `被 ${plainSeats(obs, lakes)} 湖、宣告是壞人` : '',
+  ].filter((x) => x.length > 0);
+  return said.length > 0 ? said.join('、') : '派隊和票跟紅方走在一起';
 }
 
-/** 共識層把贊成改成反對的理由（規則在 `consensus/ConsensusTeam.ts`：隊上有鐵紅、偏紅的人，或鐵藍沒放、隊上卻有可以換掉的人）。 */
+/** 共識層把贊成改成反對的理由（規則在 `consensus/ConsensusTeam.ts`：隊上有鐵紅、偏紅的人，或鐵藍沒放、隊上卻有可以換掉的人）。梅林用的是只看公開紀錄的五格。 */
 function consensusVoteTxt(obs: PlayerObservation, tuning: Readonly<AgentTuning>): { rule: string; plain: string } {
-  const { reds, left, swap } = consensusVoteSeats(obs, tuning);
+  const m = machineOf(tuning, obs, obs.myRole as 'loyal' | 'percival' | 'merlin');
+  const bin = (id: string): string | undefined => m.seats.get(id)?.bin;
+  const team = obs.proposedTeam ?? [];
+  const reds = team.filter((id) => id !== obs.myPlayerId && (bin(id) === 'ironRed' || bin(id) === 'leanRed'));
+  const left = obs.allPlayerIds.filter((id) => bin(id) === 'ironBlue' && !team.includes(id));
+  const swap = team.filter((id) => id !== obs.currentLeader && id !== obs.myPlayerId && bin(id) !== 'ironBlue');
   const by = obs.myRole === 'merlin' ? '只看公開紀錄' : `照${readBasis(obs)}`;
+  // 理由相同的合在一起說。
+  const why = new Map<string, string[]>();
+  for (const id of reds) { const w = consensusRedWhy(obs, m, id); why.set(w, [...(why.get(w) ?? []), id]); }
   return {
     rule: '共識層投票（consensusLayerRB）：隊上有鐵紅或偏紅的人，或鐵藍沒派、隊上卻有可以換掉的人 → 反對',
     plain: reds.length > 0
-      ? `${by}，隊上的 ${plainSeats(obs, reds)} 比較像紅方，所以反對`
+      ? `${by}，隊上比較像紅方的是 ${[...why].map(([w, ids]) => `${plainSeats(obs, ids)}（${w}）`).join('、')}，所以反對`
       : `${by}，${plainSeats(obs, left)} 幾乎一定是好人卻沒有派，隊上的 ${plainSeats(obs, swap)} 可以換掉，所以反對`,
   };
 }
@@ -596,7 +612,7 @@ function replayPath(
     const consensusNo = traced.type === 'team_vote' && traced.vote && consensusRejects(shadow.tuning, obs, traced)
       && (!sameAction(traced, real) || loyalIntervalVote(shadow.tuning, obs, REJECT, { record: false }) !== REJECT);
     const action: AgentAction = consensusNo ? REJECT : traced;
-    const desc = consensusNo ? CONSENSUS_VOTE : trace.chosen.description;
+    const desc = consensusNo ? LATER_VOTE : trace.chosen.description;
     const summary = typeof trace.summary === 'string' ? trace.summary : '';
     seen(action, desc, summary);
     // 2026-12-10 `percivalR1Seats`（PercivalR1Lead.ts）：派西 1-1 當隊長的隊在所有層之後換過（HeuristicAgent.act0），前向推理的軌跡看不到。
@@ -1132,15 +1148,6 @@ export function voteEvidence(
   if (!path) return [];
   const others = team.filter((id) => id !== obs.myPlayerId);
   if (others.length === 0) return [];
-  // 共識層反對的票：「它怎麼看」還沒說過為什麼的那幾位，補上那件事（梅林照只看公開紀錄的讀法投，不引用它自己的讀法）。
-  if (path === CONSENSUS_VOTE) {
-    if (!ev || obs.myRole === 'merlin') return [];
-    const why = seatWhyOf(obs, ev);
-    return consensusVoteSeats(obs, tuning).reds.filter((id) => !told.includes(id)).flatMap((id) => {
-      const w = why(id, true);
-      return w ? [`${plainSeat(obs, id)}${w.startsWith('的') ? '' : ' '}${w}${w.endsWith('】') ? '' : '【經驗】'}`] : [];
-    });
-  }
   // 在隊上的派西拇指票、第 4 局留下第 3 局成功的整隊：標籤跟後驗的一樣，但沒有讀後驗——規則本身就是理由，不引用後驗的那一件事。
   if (ON_TEAM_VOTE.test(path) && team.includes(obs.myPlayerId) && onTeamRuleVote(tuning, obs, team) !== null) return [];
   // 第 5 局不在隊上直接反對（`goodR5NoWhite`）：一樣沒有讀後驗。

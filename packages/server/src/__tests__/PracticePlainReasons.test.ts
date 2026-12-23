@@ -10,6 +10,7 @@ import fs from 'fs';
 import path from 'path';
 import { describe, expect, it } from 'vitest';
 import {
+  consensusRedWhy,
   explainAssassination,
   explainLakeClaim,
   explainLakeTarget,
@@ -700,30 +701,41 @@ describe('白話理由第二批（#596、#600）', () => {
   });
 
   it('共識層把贊成改成反對的票：說是哪幾位像紅方、或漏了哪位好人，不說「理由不適用」', () => {
-    const r1 = (yes: readonly string[]): PlayerObservation['voteHistory'] => [{
-      round: 1, attempt: 1, leader: 's2', team: ['s2', 's5', 's6'], approved: true, votes: Object.fromEntries(IDS.map((id) => [id, yes.includes(id)])),
-    }];
-    // 每一格用不同的第 1 局票：五格狀態機照公開紀錄快取。
+    const red = '隊上比較像紅方的是 9家（假設他是好人，他派的隊或投的票就說不通），所以反對';
     const cases = [
-      ['loyal', {}, r1(['s2', 's5', 's6', 's7', 's10']), 'ironRed', 's9', ['s3', 's1', 's4', 's9'], '照公開紀錄，隊上的 9家 比較像紅方，所以反對'],
-      ['merlin', { myRole: 'merlin', knownEvils: ['s2', 's5', 's6'] }, r1(['s2', 's5', 's6', 's7', 's4']), 'ironRed', 's9', ['s3', 's1', 's4', 's9'], '只看公開紀錄，隊上的 9家 比較像紅方，所以反對'],
-      ['loyal', {}, r1(['s2', 's5', 's6', 's4', 's10']), 'ironBlue', 's4', ['s3', 's1', 's7', 's9'], '照公開紀錄，4家 幾乎一定是好人卻沒有派，隊上的 7、9家 可以換掉，所以反對'],
+      ['loyal', {}, 'ironRed', 's9', ['s3', 's1', 's4', 's9'], `照公開紀錄，${red}`],
+      ['merlin', { myRole: 'merlin', knownEvils: ['s2', 's5', 's6'] }, 'ironRed', 's9', ['s3', 's1', 's4', 's9'], `只看公開紀錄，${red}`],
+      ['loyal', {}, 'ironBlue', 's4', ['s3', 's1', 's7', 's9'], '照公開紀錄，4家 幾乎一定是好人卻沒有派，隊上的 7、9家 可以換掉，所以反對'],
     ] as const;
-    for (const [role, over, voteHistory, state, id, team, said] of cases) {
+    for (const [role, over, state, id, team, said] of cases) {
       setIronProviderRB(() => [{ id, state, reason: '測試' }]);
       try {
-        const o = obs({ ...(over as Partial<PlayerObservation>), voteHistory, proposedTeam: [...team] });
+        const o = obs({ ...(over as Partial<PlayerObservation>), proposedTeam: [...team] });
         const agent = agentFor('s1');
         expect(agent.act(o), `${role} ${state}`).toEqual({ type: 'team_vote', vote: false });
         const ex = explainTeamVote(explainSnapshot(o, agent)!, false, agent);
         expectPlain(ex);
         expect(ex.plain!.choice).toContain(said);
-        expect(ex.plain!.choice).not.toMatch(/所以不列|照正常票/);
+        expect(ex.plain!.choice).not.toMatch(/所以不列|照正常票|少了這件事/);
         expect(ex.rule).toContain('共識層投票');
       } finally {
         setIronProviderRB(undefined);
       }
     }
+  });
+
+  it('共識層說一家像紅方：照五格自己記的來源說（任務、湖、推得出來的、讀法），不是後驗的那件事', () => {
+    const why = (s: object, trigger = ''): string => consensusRedWhy(obs({}), {
+      seats: new Map([['s9', { id: 's9', bin: 'leanRed', red: [], blue: [], source: 'rational', ...s }]]), history: trigger ? [{ seat: 's9', trigger }] : [],
+    } as unknown as Parameters<typeof consensusRedWhy>[1], 's9');
+    expect(why({ red: ['Q:1', 'Q:2', 'V:s4'] })).toBe('出過第 1、2 局有失敗牌的任務');
+    expect(why({ red: ['L:s4', 'Q:1'] })).toBe('出過第 1 局有失敗牌的任務、被 4家 湖、宣告是壞人');
+    expect(why({ fact: 'red', red: ['Q:1'] })).toBe('照任務和湖推得出一定是紅方');
+    expect(why({ moduleBin: true }, '鐵邏輯模組：公開推得')).toBe('照任務和湖推得出一定是紅方');
+    expect(why({ moduleBin: true }, '鐵邏輯模組：直接讀 V-CERT 第2局')).toBe('假設他是好人，他派的隊或投的票就說不通');
+    expect(why({ moduleBin: true }, '鐵邏輯模組：R-CHAIN R-CHAIN 第2局')).toBe('派了湖人的那位、卻沒帶他宣告是好人的人');
+    expect(why({ source: 'thumbFake', red: ['S:s9'] })).toContain('莫甘娜');
+    expect(why({ red: ['T:s4'] })).not.toBe('');
   });
 
   it('紅方第 1 局第 2 次提議（派法照真人比例抽）：照當時真的走的那一步說，不再抽一次；沒留下決定時照實際那一隊說', () => {
