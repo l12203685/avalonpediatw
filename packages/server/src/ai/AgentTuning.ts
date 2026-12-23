@@ -1718,9 +1718,10 @@ export interface AgentTuning extends ConsensusTuningRB {
    *   4 = 引擎之後的步驟（共識層、忠臣的區間判斷、派西的五條線）不把「自己派、自己也在上面的隊」改成反對（`keepOwnTeamApprove488`；自派自黑：
    *       不想讓這些人出任務，派的時候就不派）。
    *   8 = 共識層第 1、2 局：派西維爾在隊上的強制反對（內黑），要同一個座位、不看拇指的忠臣的格子也反對才投。
-   *   16 = 1:1 的第 3 局也照位元 1。
+   *   16（關）= 1:1 的第 3 局也照位元 1：量到藍方變弱，wiki-38 也把「放行確定全好的組合」列為外白的好效益。
    *   32 = 五人局梅林的死角（`enforceR1P1Ban`：不犯禁的兩個夥伴剛好都是他看得到的紅）也不派禁派組合，照派坐在這個位置的忠臣會派的隊。
-   * **預設 15**；16、32 量到藍方變弱，不開，要不要照規則打開由站長決定。量測見 PR #671。
+   *        自我對打那一格藍方變弱，照開：規則沒有例外，而且只有梅林會在這一格犯禁，真人紅方一看就知道是他（機器刺客讀不出來）。
+   * **預設 47**（15 = 不含位元 32）。量測見 PR #671。
    */
   rules488: number;
   /** 第 91 回合 `retroWhite91` = s：藍方信念讀「出任務而且成功」的提議上隊外的票（贊成的人在紅的世界 × e^(−0.36s)、反對的 × e^(+0.23s)）。站長裁定 2026-12-02（#302 第 2 題）：預設 2.5，真人桌、機器人桌都開。 */
@@ -3660,7 +3661,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   ironBite91: 0,
   branch91: 0,
   saveTime91: 1,
-  rules488: 15, // Issue #488 的規則面：梅林／派西藍方聽牌時隊外的「省時間」贊成、騎士殘差層的禁派組合、共識層的自派自黑與派西第 1、2 局內黑
+  rules488: 47, // Issue #488 的規則面：梅林／派西藍方聽牌時隊外的「省時間」贊成、禁派組合（騎士殘差層、五人局梅林死角）、自派自黑、派西第 1、2 局內黑
   retroWhite91: 2.5, // 站長裁定 2026-12-02（#302 第 2 題：真人桌、機器人桌都開；值照第 91 回合）
   winWhiten91: 0,
   loyalReuse91: 0,
@@ -5261,7 +5262,7 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     return { retroWhite91: value };
   }
   if (name === 'rules488') {
-    const value = raw === undefined ? 15 : /^\d{1,2}$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    const value = raw === undefined ? 47 : /^\d{1,2}$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
     if (!Number.isInteger(value) || value > 63) throw new Error(`rules488 needs 0–63 (bits: 1 = Merlin / Percival off-team save-time approve at blue match point needs the seat loyal's proof, 16 = at 1-1 too; 2 = knights: the residual layer brings in no banned first proposal, 32 = Merlin's 5-player corner sends the seat loyal's team; 4 = no step after the engine rejects a team of one's own, 8 = consensus layer R1–R2: Percival's inner black needs the seat loyal's bins), got "${raw}"`);
     return { rules488: value };
   }

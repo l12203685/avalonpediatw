@@ -276,10 +276,11 @@ describe('5p Baseline R1-P1 banned combos', () => {
       }
     });
 
-    it('5p R1-P1 leader seat-5 Merlin (evils seats 2 & 3) never picks knownEvil', () => {
+    it('5p R1-P1 leader seat-5 Merlin (evils seats 2 & 3) never picks knownEvil (rules488 bit 32 off)', () => {
       // Pre-fix: natural `[p5, p1]` = `15` banned → swap p1 → p2 (evil)
       // → `25` not banned but includes knownEvil seat-2.
-      const agent = new HeuristicAgent('p5', 'normal');
+      // 這一格是死角（不犯禁的夥伴只有 2、3 家）：不帶看得到的紅就一定犯禁。正式預設（位元 32）見下一條。
+      const agent = new HeuristicAgent('p5', 'normal', undefined, { rules488: 15 });
       const obs = buildR1P1Obs(
         'p5',
         'merlin',
@@ -300,10 +301,10 @@ describe('5p Baseline R1-P1 banned combos', () => {
       }
     });
 
-    it('5p R1-P1 leader seat-5 Merlin (evils seats 2 & 3), rules488 bit 32: the legal team the loyal of his seat sends (25 or 35), not the banned 15 / 45', () => {
-      // 上一條的同一格（死角：不犯禁的夥伴只有 2、3 家，剛好都是他看得到的紅），位元 32（預設關，等站長裁定）開著的做法：
+    it('5p R1-P1 leader seat-5 Merlin (evils seats 2 & 3), shipped default: the legal team the loyal of his seat sends (25 or 35), not the banned 15 / 45', () => {
+      // 上一條的同一格（死角：不犯禁的夥伴只有 2、3 家，剛好都是他看得到的紅），位元 32（預設開）的做法：
       // 站長 2026-11-20「除非逼不得已…這時只能依據忠臣資訊去派拇指了」、2026-12-17「跟忠臣派的一樣」——派坐在他位置的忠臣會派的隊。
-      const agent = new HeuristicAgent('p5', 'normal', undefined, { rules488: 32 });
+      const agent = new HeuristicAgent('p5', 'normal');
       const obs = buildR1P1Obs('p5', 'merlin', 'good', ['p2', 'p3'], []);
       const rng = vi.spyOn(Math, 'random').mockReturnValue(0.001);
       try {
@@ -410,9 +411,10 @@ describe('5p R1-P1 banned combos on the production path (Issue #488)', () => {
     return IDS.filter((id) => id !== obs.myPlayerId && !BANNED.has(seatString(obs, [obs.myPlayerId, id]))).every((id) => barred.has(id));
   }
 
-  // 死角（每一支不犯禁的隊都帶到自己看得到的紅／拇指）：照正式的預設，梅林留在禁派組合上（2026-05-06 的做法：藍方隊長不換進私人資訊擋下的人）；
-  // 再開 `rules488` 位元 32（預設關，等站長裁定），梅林照派坐在這個位置的忠臣會派的隊（站長 11/20、12/17），就沒有例外。
-  it.each([0, 32])('every role, every seat, every arrangement: no banned combo (default + rules488 bit %i: 0 = except the corner cell, 32 = no exception)', (corner32) => {
+  // 正式的預設：禁派組合沒有例外。死角（每一支不犯禁的隊都帶到自己看得到的紅／拇指）裡，梅林照派坐在這個位置的忠臣會派的隊（`rules488` 位元 32；站長 11/20、12/17）。
+  // 位元 32 關著：梅林在死角留在禁派組合上（2026-05-06 的做法：藍方隊長不換進私人資訊擋下的人）。
+  it.each([32, 0])('every role, every seat, every arrangement: no banned combo (rules488 bit 32 = %i: 32 = shipped default, no exception; 0 = except the corner cell)', (corner32) => {
+    expect(DEFAULT_AGENT_TUNING.rules488 & 32).toBe(32);
     const seen: Record<string, number> = {};
     let corner = 0;
     for (const [n, seats] of arrangements().entries()) {
@@ -420,7 +422,7 @@ describe('5p R1-P1 banned combos on the production path (Issue #488)', () => {
       const leaders = [0, 1 + (n % 4)];
       for (const leader of leaders) {
         const obs = obsFor(seats, leader);
-        const agent = new HeuristicAgent(obs.myPlayerId, 'hard', undefined, { rules488: DEFAULT_AGENT_TUNING.rules488 | corner32 });
+        const agent = new HeuristicAgent(obs.myPlayerId, 'hard', undefined, { rules488: (DEFAULT_AGENT_TUNING.rules488 & ~32) | corner32 });
         agent.onGameStart(obs);
         const action = agent.act(obs);
         expect(action.type).toBe('team_select');
