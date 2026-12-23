@@ -23,6 +23,7 @@ import { lakeTwoFailFilter } from '../ai/LakeTwoFail';
 import { HeuristicAgent } from '../ai/HeuristicAgent';
 import { ForwardAgent } from '../ai/forward/ForwardAgent';
 import { DEFAULT_AGENT_TUNING } from '../ai/AgentTuning';
+import { withSeededRandom } from '../ai/benchmark/agreement';
 import type { PlayerObservation } from '../ai/types';
 
 const IDS = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9', 's10'];
@@ -127,7 +128,7 @@ describe('白話理由：每種決策都有', () => {
     // 8 變成最懷疑的人；推動判斷的那件事照實說出來。關掉忠臣視角時照舊是任務 256 的隊員（2家）。
     expect(ex.plain!.read).toMatch(/它最懷疑 8家：在 1-1 對 2家派的 256 投贊成（外白，這隊後來第 1 局任務失敗）/);
     const off = explainTeamVote(obs({}), false, new HeuristicAgent('s1', undefined, undefined, { ...DEFAULT_AGENT_TUNING, loyalFlowView: 0 }));
-    expect(off.plain!.read).toContain('2家 在第 1 局任務 256 的隊上（失敗，1 張失敗）');
+    expect(off.plain!.read).toContain('它最懷疑 2家：在第 1 局任務 256 的隊上（失敗，1 張失敗）');
     for (const r of [ex.plain!.read, off.plain!.read]) expect(r).not.toMatch(/鐵好|偏好|中立|偏壞|鐵壞/);
   });
 
@@ -571,6 +572,38 @@ describe('白話理由第二批（#596、#600）', () => {
     const steps = plainTeamSteps('team_select → team [s6,s2,s9] (score=0.378) → blue clean-lead team → a 1-2 choice drawn at the human rate');
     expect(steps.unknown).toBe(0);
     expect(steps.steps.join('；')).not.toMatch(SECOND_BATCH);
+  });
+
+  it('紅方第 1 局第 2 次提議（派法照真人比例抽）：重算抽到別種，還是照實際那一隊說得出理由', () => {
+    const first = ['s1', 's3', 's4'];
+    const lead = (over: Partial<PlayerObservation>): PlayerObservation => obs({
+      myPlayerId: 's2', currentLeader: 's2', currentRound: 1, failCount: 1, questResults: [], questHistory: [], gamePhase: 'team_select', proposedTeam: [],
+      voteHistory: [{ round: 1, attempt: 1, leader: 's1', team: first, approved: false, votes: Object.fromEntries(IDS.map((id) => [id, first.includes(id)])) }],
+      ...over,
+    });
+    const reds: Partial<PlayerObservation>[] = [
+      { myRole: 'assassin', myTeam: 'evil', knownEvils: ['s5', 's7'] }, { myRole: 'oberon', myTeam: 'evil', knownEvils: [] },
+    ];
+    const teams = new Set<string>();
+    for (const red of reds) {
+      const o = lead(red);
+      for (const seed of ['a', 'b', 'c', 'd', 'e', 'f']) {
+        const a = withSeededRandom(seed, () => agentFor('s2').act(o));
+        if (a.type !== 'team_select') throw new Error('team');
+        teams.add([...a.teamIds].sort().join(','));
+        const ex = withSeededRandom(`explain|${seed}`, () => explainTeamProposal(o, a.teamIds, agentFor('s2')));
+        expectPlain(ex);
+        const kept = a.teamIds.filter((id) => first.includes(id));
+        expect(ex.plain!.choice).toContain(kept.length > 0 ? `它這次留下 ${plainSeats(o, kept)}` : '它這次整隊換掉');
+        expect(ex.plain!.choice).not.toContain('抽籤的成分');
+        // 有模仿層的 AI騎士 對不上時照舊說是模仿；重算是另一次抽籤，不說「引擎本來會派＿＿」。
+        const other = ['s2', 's8', 's9'];
+        const knight = Object.assign(agentFor('s2'), { residualPolicy: {} });
+        const c = withSeededRandom(`explain|${seed}`, () => explainTeamProposal(o, other, knight)).plain!.choice;
+        if (c.includes('這手是模仿')) expect(c).not.toContain('引擎本來會派');
+      }
+    }
+    expect(teams.size).toBeGreaterThan(2);
   });
 
   it('湖：三張失敗的隊照實際張數說，不寫成「兩張」（#600 第 2 點）', () => {

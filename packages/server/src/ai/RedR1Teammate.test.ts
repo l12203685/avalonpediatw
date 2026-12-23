@@ -261,7 +261,7 @@ describe('ForwardAgent — redR1Teammate', () => {
 
 describe('post-game review (explain.replayRule) — the drawn R1 teammate', () => {
   it('replays both outcomes of the draw and matches either real team', () => {
-    const o = r1({}, 2);
+    const o = r1({}, 3); // 第 2 次提議另外照比例抽派法（r12Mix94），理由見 PracticePlainReasons.test.ts
     const tuning: Partial<AgentTuning> = { ...DEFAULT_AGENT_TUNING, redR1Teammate: true };
     expect(redR1TeamPlanDraws(o, { redR1Teammate: true })).toBe(true);
     expect(redR1TeamPlanDraws(o, { redR1Teammate: false })).toBe(false);

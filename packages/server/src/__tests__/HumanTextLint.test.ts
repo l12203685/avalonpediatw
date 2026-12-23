@@ -193,7 +193,7 @@ describe('白話：證據要對得上這一票實際讀的東西', () => {
     expect(eventZh(o, lake)).toBe('第 3 局 3家 湖了它、宣告它是壞人；它知道自己是好人，所以 3家 說謊【邏輯】');
     expect(eventZh(o, lake, 's3', true)).toBe('第 3 局湖了它、宣告它是壞人；它知道自己是好人，所以他說謊【邏輯】');
     const read = explainTeamVote(o, vote(o, agentFor('s1')), agentFor('s1')).plain!.read;
-    expect(read).toContain('它最懷疑 3家：第 3 局湖了它、宣告它是壞人；它知道自己是好人，所以他說謊【邏輯】');
+    expect(read).toContain('3家 第 3 局湖了它、宣告它是壞人；它知道自己是好人，所以他說謊【邏輯】');
     // 整句已經標【邏輯】的地方不重複標。
     for (const team of [['s1', 's3', 's4', 's7', 's8'], ['s1', 's3', 's4', 's7', 's10']]) {
       const t = r4({ proposedTeam: team });

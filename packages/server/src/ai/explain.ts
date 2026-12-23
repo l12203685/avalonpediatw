@@ -41,6 +41,7 @@ import { loyalIntervalPick, loyalIntervalPlain, loyalIntervalTeam, loyalInterval
 import { MERLIN_LV_ABILITY_TRACE, MERLIN_LV_TRACE, merlinLoyalViewPlain } from './MerlinLoyalView';
 import { MERLIN_BASE_TRACE, merlinLoyalBasePlain } from './MerlinLoyalBase';
 import { percivalLinesStats, percivalLinesTeam } from './PercivalLines';
+import { r12MixFirst94 } from './Round94';
 import { AVALON_CONFIG } from '@avalon/shared';
 import { IRON_TRACE, enforceIronRules, ironGateStats } from './IronGate';
 import { clearInfo97, infoText97, lastInfo97 } from './info/core97';
@@ -49,13 +50,13 @@ import { merlinPickFacts } from './redAssassinTalk';
 import { adjustedProbabilities, doomedTierCandidates, tierCandidates, visibleRedEvidence } from './assassin/VisibleRedProposals';
 import {
   type PlainKind, type PlainReason, type SeatWhy, plainActionTxt, plainAlliesOn, plainKnow, plainMismatch, plainReadMerlin, plainReadRed, plainRuleText,
-  plainScored, plainSeat, plainSeats, plainTeamCompare, readBasis, seesAllies, teamStepLabels, unknownTeamSteps, voteKindTxt,
+  plainScored, plainSeat, plainSeats, plainSecondProposal, plainTeamCompare, readBasis, seesAllies, teamStepLabels, unknownTeamSteps, voteKindTxt,
 } from './explainPlain';
 import { BayesEvidence, certaintyDrivers, eventZh, type EvidenceEvent } from './explainEvidence';
 import { flowReadsFor, flowTailZh } from './explainFlow';
 import { offTeamR5NoWhite, onTeamRedsRead, onTeamRuleVote, r1Appearances } from './BlueRound33';
 import { teamSafeMinReds } from './GoodCleanVote';
-import { bayesOptionsOf, type BayesOptions } from './belief/BayesBelief';
+import { bayesOptionsOf, shareOwnViewOffsets, type BayesOptions } from './belief/BayesBelief';
 
 export type { PlainReason } from './explainPlain';
 
@@ -327,10 +328,28 @@ function questRecordTxt(obs: PlayerObservation, id: string): string {
 
 // ── Rule read-back from the agent's own reasoning trace ─────────
 
+/**
+ * 出手當下的觀察複製一份，之後拿它產生理由（觀察跟房間共用紀錄陣列，晚一點算時房間已經往下走了）。複製不了（不是純資料）回 null，呼叫端當場算。
+ * 複製帶不走掛在原本觀察上的 Round 38 `ownView` 偏移（WeakMap）：接過來共用同一份，不然全場第一次派隊（沒有紀錄當種子）複本會重新抽，
+ * 理由講的就不是那一手讀的後驗。練習局（GameServer）和「我的騎士」自我對打（myKnightSelfPlay）都用這一個。
+ */
+export function explainSnapshot(obs: PlayerObservation): PlayerObservation | null {
+  let snap: PlayerObservation;
+  try {
+    snap = structuredClone(obs);
+  } catch {
+    return null;
+  }
+  shareOwnViewOffsets(obs, snap);
+  return snap;
+}
+
 interface ReplayResult {
   rule: string;
   /** Pipeline decision whose replay differs from the real action. */
   mismatch: boolean;
+  /** The replay used random draws, so a different action is another draw, not the engine's own choice. */
+  drew?: boolean;
   /** The same path in plain words (explainPlain.ts); undefined when it has none. */
   plain?: string;
   /** The replayed (engine) action; undefined when the replay has two draws (red R1 teammate). */
@@ -406,8 +425,35 @@ export function replayRule(
   if (!forwardActive) return { rule: '基準策略（HeuristicAgent；前向推理未啟用）', mismatch: false, plain: '照基本策略決定（進階推理沒有開）' };
   // The engine's own action, kept so a mismatch can say what the engine would have done (explainPlain.plainMismatch).
   const seen: { engine?: AgentAction; path?: string; summary?: string } = {};
-  const res = replayPath(obs, agent, real, (a, p, s) => { seen.engine = a; seen.path = p; seen.summary = s; });
-  return res && seen.engine ? { ...res, engine: seen.engine, path: seen.path, summary: seen.summary } : res;
+  const { out: res, draws } = countDraws(() => replayPath(obs, agent, real, (a, p, s) => { seen.engine = a; seen.path = p; seen.summary = s; }));
+  if (!res) return res;
+  const out: ReplayResult = seen.engine ? { ...res, drew: draws > 0, engine: seen.engine, path: seen.path, summary: seen.summary } : { ...res, drew: draws > 0 };
+  // 第 1 局第 2 次提議的派法是照真人比例抽的（`r12Mix94`）：重算多半抽到別種，所以照實際那一隊說抽到哪一種。
+  // 模仿層換掉的（對不上）照舊說是模仿；抽完之後別的規則又換過人選的（最後一步不是抽派法），照那條規則說。
+  const first = real.type === 'team_select' ? r12MixFirst94(agent.tuning, obs) : null;
+  if (first && real.type === 'team_select' && (out.mismatch ? !hasResidualLayer(agent) : out.summary === undefined || R12_MIX_STEP.test(teamStepLabels(out.summary).pop() ?? ''))) {
+    return {
+      ...out,
+      mismatch: false,
+      rule: '第 1 局第 2 次提議（r12Mix94）：照真人同一種角色的比例抽一種派法，再從那一種裡挑公開視角最乾淨的隊',
+      plain: plainSecondProposal(obs, first.team, real.teamIds),
+    };
+  }
+  return out;
+}
+
+const R12_MIX_STEP = /^a 1-2 choice drawn at the human rate/;
+
+/** 跑一次 `run`，順便數它用了幾次亂數（抽到什麼不變）。 */
+function countDraws<T>(run: () => T): { out: T; draws: number } {
+  const original = Math.random;
+  let draws = 0;
+  Math.random = (): number => { draws++; return original(); };
+  try {
+    return { out: run(), draws };
+  } finally {
+    Math.random = original;
+  }
 }
 
 function replayPath(
@@ -717,7 +763,7 @@ function choiceTxt(
     const actual = head || `它${plainActionTxt(obs, real)}`;
     // 殘差層換掉的：引擎的決定是確定的，說出來。抽籤的：重算那一次只是另一次抽籤，不說抽到什麼（說了也不固定）。
     const residual = hasResidualLayer(agent);
-    const engine = residual && replay.engine ? plainActionTxt(obs, replay.engine) : null;
+    const engine = residual && replay.engine && !replay.drew ? plainActionTxt(obs, replay.engine) : null;
     return `${joinParts([plainMismatch(residual, actual, engine), ...facts])}。`;
   }
   return `${joinParts([head, ...engineParts, ...facts])}。`;

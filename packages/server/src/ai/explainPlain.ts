@@ -590,7 +590,7 @@ const TEAM_STEPS: ReadonlyArray<[RegExp, string | StepFn]> = [
   [/^a team that completes the table's search/, '挑一支能補上這一局還沒試過的組合的隊'],
   [/^a team that shows the table where I think the good players are/, '挑一支能讓大家看出它認為誰是好人的隊'],
   [/^a red leader spreads from the round's earlier teams/, '紅方隊長從這一局前面的隊伍裡換人，不跟著疊同樣的人'],
-  [/^a 1-2 choice drawn at the human rate/, '照真人在這個位置的習慣，抽籤決定換一兩個人'],
+  [/^a 1-2 choice drawn at the human rate/, '照真人在這個位置的習慣，留下前一隊的人或整隊換掉'],
   [/^keeps one of the earlier R1 teams/, '保留第 1 局前面某個提議的隊（尊重前人）'],
   [/^a red breaks away from the clean core with a partner/, '紅方帶著一位夥伴離開大家公認的乾淨核心'],
   [/^consensus layer/, '照全桌公開紀錄的共識再修正人選'],
@@ -660,6 +660,15 @@ export function plainTeamSteps(summary: string, obs?: PlayerObservation): { step
     } else unknown += 1;
   }
   return { steps, unknown, logic };
+}
+
+/**
+ * 第 1 局第 2 次提議照真人比例抽派法時（`r12Mix94`，預設只有紅方）的理由：照實際派的那一隊說這次是哪一種（`firstTeam` = 第 1 次提議的隊）。
+ */
+export function plainSecondProposal(obs: PlayerObservation, firstTeam: readonly string[], team: readonly string[]): string {
+  const kept = team.filter((id) => id !== obs.myPlayerId && firstTeam.includes(id));
+  const clean = obs.myTeam === 'evil' || obs.myRole === 'merlin' ? '公開紀錄看起來最乾淨的人' : '它眼中最乾淨的人';
+  return `第 1 局第 2 次提議，真人有時留前一隊的人、有時整隊換掉；它這次${kept.length > 0 ? `留下 ${plainSeats(obs, kept)}，其餘挑` : '整隊換掉，挑'}${clean}`;
 }
 
 /** 評分之後第一步就整隊換掉的（評分挑的那一隊不算數了）：白話直接說這是什麼隊，不再說「逐一比過」。 */

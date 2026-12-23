@@ -31,6 +31,7 @@ import {
   explainLakeClaim,
   explainLakeTarget,
   explainQuestCard,
+  explainSnapshot,
   explainTeamProposal,
   explainTeamVote,
   type DecisionExplanation,
@@ -163,7 +164,8 @@ type Input =
   | { kind: 'assassinate'; targetId: string };
 
 /** 一步的動作、細節、理由（跟練習局 `GameServer.preparePracticeTrace` 同一套文字）。 */
-export function describeDecision(obs: PlayerObservation, input: Input, agent: AvalonAgent | undefined, role: Role, team: 'good' | 'evil'): NewEntry {
+export function describeDecision(live: PlayerObservation, input: Input, agent: AvalonAgent | undefined, role: Role, team: 'good' | 'evil'): NewEntry {
+  const obs = explainSnapshot(live) ?? live;
   const proposalsSoFar = obs.voteHistory.filter((v) => v.round === obs.currentRound).length;
   let attempt = proposalsSoFar;
   let action = '';

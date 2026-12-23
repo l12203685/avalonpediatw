@@ -3,7 +3,7 @@
  *
  * - 自對局抽樣：十席都是預設的百科AI（和機器人桌同一套），照固定種子打；每一局照固定規則抽一部分決定（派隊、投票、任務牌、湖、宣告、刺殺），
  *   當場產生理由，檢查白話三段（它知道什麼／它怎麼看／所以）。
- * - 情境題庫（`ai/scenarios/fixtures.json`）每一題的答案也產生理由、同樣檢查。
+ * - 情境題庫（`ai/scenarios/fixtures.json`）每一題都讓同一位百科AI 出手、產生理由，同樣檢查。
  *
  * 檢查的是白話三段；`reason`／`rule`／`suspects`（網站收在「細節」）照設計留著數字，不在這裡。
  *
@@ -21,9 +21,9 @@ import { getDefaultAgentTuning, type AgentTuning } from '../ai/AgentTuning';
 import { seededRandom, withSeededRandom } from '../ai/benchmark/agreement';
 import { deriveValidLakeTargets } from '../ai/LakePolicy';
 import {
-  explainAssassination, explainLakeClaim, explainLakeTarget, explainQuestCard, explainTeamProposal, explainTeamVote, type DecisionExplanation,
+  explainAssassination, explainLakeClaim, explainLakeTarget, explainQuestCard, explainSnapshot, explainTeamProposal, explainTeamVote, type DecisionExplanation,
 } from '../ai/explain';
-import { answerScenario, buildScenario, observationOf, type ScenarioFile } from '../ai/scenarios/scenarioSuite';
+import { buildScenario, observationOf, type ScenarioFile } from '../ai/scenarios/scenarioSuite';
 import type { AgentAction, AvalonAgent, PlayerObservation } from '../ai/types';
 
 const GAMES = Math.max(1, Number.parseInt(process.env.EXPLAIN_LINT_GAMES ?? '8', 10) || 8);
@@ -59,10 +59,10 @@ class RecAgent implements AvalonAgent {
     ].join('|');
   }
 
-  /** 理由在決定之後當場產生（和線上一樣），用自己的亂數，不動到這一局的亂數。 */
-  private explain(kind: Kind, obs: PlayerObservation, run: () => DecisionExplanation): void {
+  /** 理由在決定之後照線上的做法產生：拿出手當下的複本（`explainSnapshot`）、用自己的亂數，不動到這一局的亂數。 */
+  private explain(kind: Kind, obs: PlayerObservation, run: (view: PlayerObservation) => DecisionExplanation): void {
     if (!this.take(kind)) return;
-    const ex = withSeededRandom(this.seedFor(obs, `explain-${kind}`), run);
+    const ex = withSeededRandom(this.seedFor(obs, `explain-${kind}`), () => run(explainSnapshot(obs)!));
     this.out.push({ kind, role: obs.myRole, round: obs.currentRound ?? 0, ex });
   }
 
@@ -70,22 +70,22 @@ class RecAgent implements AvalonAgent {
 
   act(obs: PlayerObservation): AgentAction {
     const action = withSeededRandom(this.seedFor(obs), () => this.inner.act(obs));
-    if (action.type === 'team_select') this.explain('propose', obs, () => explainTeamProposal(obs, action.teamIds, this.inner));
-    else if (action.type === 'team_vote') this.explain('vote', obs, () => explainTeamVote(obs, action.vote, this.inner));
-    else if (action.type === 'quest_vote') this.explain('card', obs, () => explainQuestCard(obs, action.vote, this.inner));
-    else if (action.type === 'assassinate') this.explain('kill', obs, () => explainAssassination(obs, action.targetId, this.inner));
+    if (action.type === 'team_select') this.explain('propose', obs, (o) => explainTeamProposal(o, action.teamIds, this.inner));
+    else if (action.type === 'team_vote') this.explain('vote', obs, (o) => explainTeamVote(o, action.vote, this.inner));
+    else if (action.type === 'quest_vote') this.explain('card', obs, (o) => explainQuestCard(o, action.vote, this.inner));
+    else if (action.type === 'assassinate') this.explain('kill', obs, (o) => explainAssassination(o, action.targetId, this.inner));
     return action;
   }
 
   pickLakeTarget(obs: PlayerObservation, validTargets?: readonly string[]): string {
     const target = withSeededRandom(this.seedFor(obs, 'lake'), () => this.inner.pickLakeTarget(obs, validTargets));
-    this.explain('lake', obs, () => explainLakeTarget(obs, target, validTargets ?? deriveValidLakeTargets(obs), this.inner.tuning));
+    this.explain('lake', obs, (o) => explainLakeTarget(o, target, validTargets ?? deriveValidLakeTargets(o), this.inner.tuning));
     return target;
   }
 
   declareLake(obs: PlayerObservation, targetId: string, trueFaction: 'good' | 'evil' | undefined): 'good' | 'evil' | null {
     const claim = withSeededRandom(this.seedFor(obs, `claim-${targetId}`), () => this.inner.declareLake(obs, targetId, trueFaction));
-    this.explain('claim', obs, () => explainLakeClaim(obs, targetId, trueFaction, claim, this.inner.tuning));
+    this.explain('claim', obs, (o) => explainLakeClaim(o, targetId, trueFaction, claim, this.inner.tuning));
     return claim;
   }
 
@@ -107,9 +107,12 @@ function problems(where: string, ex: DecisionExplanation): string[] {
   return out;
 }
 
+/** 說不出理由的（重算抽到別的，「這步有抽籤的成分……不列」）：讀者看不到為什麼，要很少。 */
+const noReason = (ex: DecisionExplanation): boolean => (ex.plain?.choice ?? '').startsWith('這步有抽籤的成分');
+
 /** 白話翻不出來的規則（「規則原文在細節裡」）：規則原文收在 `rule`。 */
 function untranslated(ex: DecisionExplanation): string[] {
-  if (!ex.plain?.choice.includes('規則原文在細節裡')) return [];
+  if (noReason(ex) || !ex.plain?.choice.includes('規則原文在細節裡')) return [];
   const m = /規則原文：(.*)$/.exec(ex.rule ?? '');
   return [m ? m[1].replace(/\d+(\.\d+)?/g, 'N').slice(0, 80) : '（沒有原文）'];
 }
@@ -145,9 +148,10 @@ describe('白話理由：整段不講機率（#596）', () => {
     }
     const bad = samples.flatMap((s) => problems(`${s.kind} ${s.role} 第${s.round}局`, s.ex));
     const raw = samples.flatMap((s) => untranslated(s.ex));
+    const blank = samples.filter((s) => noReason(s.ex)).map((s) => `${s.kind} ${s.role} 第${s.round}局`);
     const byKind = (k: Kind): number => samples.filter((s) => s.kind === k).length;
     const kinds = (['propose', 'vote', 'card', 'lake', 'claim', 'kill'] as const).map((k) => `${k} ${byKind(k)}`).join('、');
-    process.stdout.write(`白話理由抽樣：${GAMES} 局、${samples.length} 則（${kinds}）；有問題 ${bad.length} 則；白話翻不出來的規則 ${raw.length} 則${raw.length > 0 ? `：${[...new Set(raw)].join(' ｜ ')}` : ''}\n`);
+    process.stdout.write(`白話理由抽樣：${GAMES} 局、${samples.length} 則（${kinds}）；有問題 ${bad.length} 則；說不出理由 ${blank.length} 則${blank.length > 0 ? `：${blank.join('、')}` : ''}；白話翻不出來的規則 ${raw.length} 則${raw.length > 0 ? `：${[...new Set(raw)].join(' ｜ ')}` : ''}\n`);
     expect(bad.slice(0, 20)).toEqual([]);
     // 每一種決定都抽到了。
     for (const k of ['propose', 'vote', 'card', 'lake', 'kill'] as const) expect(byKind(k), k).toBeGreaterThan(0);
@@ -155,32 +159,44 @@ describe('白話理由：整段不講機率（#596）', () => {
     expect(raw.length / samples.length).toBeLessThanOrEqual(0.02);
   }, 300_000 + GAMES * 20_000);
 
-  it('情境題庫每一題的答案：理由三段都沒有機率、分數、內部代號', () => {
+  it('情境題庫每一題百科AI 的決定：理由三段都沒有機率、分數、內部代號，也都說得出理由', () => {
     const file = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'ai', 'scenarios', 'fixtures.json'), 'utf8')) as ScenarioFile;
     const tuning = getDefaultAgentTuning();
     const RED = new Set(['assassin', 'morgana', 'mordred', 'oberon', 'minion']);
     const bad: string[] = [];
+    const blank: string[] = [];
     let n = 0;
     for (const fx of file.scenarios.filter((x) => !x.bank)) {
       const built = buildScenario(fx);
       const obs = observationOf(built);
-      const ans = answerScenario(built, tuning, '');
       const agent = new HeuristicAgent(obs.myPlayerId, undefined, undefined, { ...tuning });
-      const idOf = (seat: number): string => obs.allPlayerIds[seat - 1];
-      let ex: DecisionExplanation | null = null;
-      if (built.point.kind === 'team_select' && ans.team) ex = explainTeamProposal(obs, ans.team.map(idOf), agent);
-      else if (built.point.kind === 'team_vote' && ans.vote) ex = explainTeamVote(obs, ans.vote === 'approve', agent);
-      else if (built.point.kind === 'quest_vote' && ans.card) ex = explainQuestCard(obs, ans.card, agent);
-      else if (built.point.kind === 'lake' && ans.target) ex = explainLakeTarget(obs, idOf(ans.target), deriveValidLakeTargets(obs), tuning);
-      else if (built.point.kind === 'lake' && ans.claim) {
-        const target = built.game.lakes[built.point.lake].targetSeat;
-        ex = explainLakeClaim(obs, idOf(target), RED.has(built.game.seatRoles[target - 1]) ? 'evil' : 'good', ans.claim === 'none' ? null : ans.claim, tuning);
-      } else if (built.point.kind === 'assassination' && ans.target) ex = explainAssassination(obs, idOf(ans.target), agent);
-      if (!ex) continue;
+      const ex = withSeededRandom(fx.id, (): DecisionExplanation => {
+        if (built.point.kind === 'lake') {
+          const seat = built.game.lakes[built.point.lake].targetSeat;
+          if (seat === 0) {
+            const valid = deriveValidLakeTargets(obs);
+            return explainLakeTarget(obs, agent.pickLakeTarget(obs, valid), valid, tuning);
+          }
+          const target = obs.allPlayerIds[seat - 1];
+          const truth = RED.has(built.game.seatRoles[seat - 1]) ? 'evil' : 'good';
+          return explainLakeClaim(obs, target, truth, agent.declareLake(obs, target, truth), tuning);
+        }
+        const a = agent.act(obs);
+        const view = explainSnapshot(obs)!;
+        switch (a.type) {
+          case 'team_select': return explainTeamProposal(view, a.teamIds, agent);
+          case 'team_vote': return explainTeamVote(view, a.vote, agent);
+          case 'quest_vote': return explainQuestCard(view, a.vote, agent);
+          case 'assassinate': return explainAssassination(view, a.targetId, agent);
+        }
+      });
       n++;
       bad.push(...problems(fx.id, ex));
+      if (noReason(ex)) blank.push(fx.id);
     }
+    process.stdout.write(`情境題庫 ${n} 題；說不出理由 ${blank.length} 題${blank.length > 0 ? `：${blank.join('、')}` : ''}\n`);
     expect(n).toBeGreaterThan(80);
     expect(bad.slice(0, 20)).toEqual([]);
+    expect(blank).toEqual([]);
   }, 300_000);
 });

@@ -768,7 +768,8 @@ describe('explain: the two-worlds pick is described in plain logic, not reported
     expect(r.rule.startsWith('派西照兩個世界挑隊')).toBe(true);
     expect(r.mismatch).toBe(false);
     expect(r.plain).toMatch(/2家是梅林，或9家是梅林/);
-    expect(r.plain).toMatch(/兩個世界都認為偏好的是/);
+    // 這一題兩個世界沒有共同的人：照實說，不寫「都認為偏好的是沒有人」。
+    expect(r.plain).toContain('兩個世界沒有都偏好、也沒有都偏壞的人');
     // 強制局的分數不分世界（兩根同色也算）：帶姆指 9 不說成「信 9 是梅林」（Codex 第 2 輪）。
     expect(r.plain).toMatch(/強制局只看開不開藍：這隊帶了拇指9家（強制局不分世界、不偏信）/);
     // 拇指一梅一娜是邏輯，沒有「兩根同色」的情況（#602 第 2 點）；內部標籤也不寫機率（#602 第 4 點）。
