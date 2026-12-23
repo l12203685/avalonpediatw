@@ -18,11 +18,10 @@ Render Free 閒置可能休眠；部署可能中斷記憶體內狀態。後端�
 
 | 檔案 | 功能 |
 |---|---|
-| [test.yml](workflows/test.yml) | PR/main 的 Node 20/22 測試、型別檢查、lint、生成器測試、統計一致性及建置 |
+| [test.yml](workflows/test.yml) | PR/main 的 Node 20/22 測試、型別檢查、lint、生成器測試、統計一致性及建置；`claude/**` 分支開了 PR（草稿也算）才跑 |
 | [parser.yml](workflows/parser.yml) | 牌譜解析器及資料 YAML 檢查 |
 | [deploy-firebase.yml](workflows/deploy-firebase.yml) | main 符合路徑條件時建置 shared、web，部署 Firebase Hosting |
 | [knights-practice-sync.yml](workflows/knights-practice-sync.yml) | 每天台北 04:17 同步練習層；有變動才提出 PR |
-| [quality-gate.yml](workflows/quality-gate.yml) | 暫保留舊檢查，待 main 的必要檢查設定確認後移除 |
 
 舊 GitHub Pages、Render webhook、Cloud Run staging/canary/rollback 與一次性探針不是現行部署流程；歷史版本可由 Git 查回，不再保留過期操作文件。
 

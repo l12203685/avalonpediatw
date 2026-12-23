@@ -51,7 +51,8 @@ export function knightClaimFailureText(f: KnightClaimFailure): string {
     case 400:
       return `${PREFIX}${serverReason || '內容不對（玩家 ID 格式？）'}。請修正後${RETRY}。`;
     case 409:
-      if (f.code === 'claim_in_flight') return `${PREFIX}上一筆還在送出，請稍後到「我的騎士」看結果。`;
+      // 自己的上一筆、或別的帳號對同一個 ID 的那筆還在存：都是過幾秒看結果，沒綁上再送。
+      if (f.code === 'claim_in_flight') return `${PREFIX}有一筆認領還在送出，過幾秒到「我的騎士」看結果，沒綁上再送一次。`;
       return f.code === 'duplicate_pending'
         ? `${PREFIX}${serverReason || '這個玩家 ID 已有待審核的申請'}，不用再送；在「我的騎士」看審核進度。`
         : `${PREFIX}${serverReason || '這個玩家 ID 已經有人綁了'}。有問題請用 /回報 告訴站長。`;
