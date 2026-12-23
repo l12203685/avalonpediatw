@@ -6,7 +6,10 @@
  * 一個帳號一天一次；存檔合併留第一次的答案、只留 3 天、寫入衝突會重讀合併；POST /answer 的登入、題號、座位檢查；
  * /me 給我今天、昨天的答案，昨天的附真人那一步；作答也寫進「模擬瓦作答紀錄」（來源 web、雜湊帳號）；網站的解析與作答區的純函式。
  * #572／#569：/me 隔一陣子重讀存檔（別台剛收的答案）；登入權杖過期先請他登入；伺服器還在讀就補讀；今天那一題的連結。
+ * #674：重讀不打斷作答（畫面上的題目、我的答案留著，讀到新的才換）；/me 先用記憶體回答；有精簡牌譜就不送牌譜頁連結。
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
 import type { AddressInfo } from 'net';
@@ -20,7 +23,7 @@ import { TEAM_SIZES, isRed } from '../bots/simulation/scenario';
 import type { SimChoiceRow } from '../bots/simulation/session';
 import type { Role } from '@avalon/shared';
 import { fetchMyDailyAnswers, parseDailyQuizBoard, parseMyDailyAnswers, threadsStillLoading } from '../../../web/src/services/dailyQuiz';
-import { canSend, dailyAnswerView, dailyQuizLinks, sameSeats, seatsText, toggleSeat } from '../../../web/src/utils/dailyAnswer';
+import { addMyAnswers, canSend, dailyAnswerView, dailyQuizLinks, keepShownQuiz, myAnswerKey, sameSeats, seatsText, toggleSeat } from '../../../web/src/utils/dailyAnswer';
 import { parseRecordText } from '../../../web/src/utils/recordParse';
 import { fixtureBankWithMid } from './fixtures/simGames';
 
@@ -73,6 +76,9 @@ describe('questionDetailOf: what the site draws for today\'s question', () => {
     expect(validAnswerSeats([3], { pick: 1, choices: [1, 2] })).toBeNull();
   });
 });
+
+/** 讓背景在做的事（重讀存檔）做完。 */
+const settle = (): Promise<void> => new Promise((r) => { setTimeout(r, 0); });
 
 /** 記憶體裡的假存檔（跟試算表那一列一樣：版本不對 → conflict）。 */
 function fakeBackend(): WebAnswersBackend & { json: unknown; version: string | null; writes: number; failReads: number } {
@@ -183,7 +189,7 @@ describe('DailyWebAnswers: one answer per account per day, saved', () => {
     expect(await new DailyWebAnswers(null).sync()).toBe(true);
   });
 
-  it('ready(wait, maxAge) re-reads once the last read is that old: an answer another server just took shows up (#572)', async () => {
+  it('ready(wait, maxAge) re-reads in the background once the last read is that old: an answer another server just took shows up (#572, #674)', async () => {
     const backend = fakeBackend();
     let reads = 0;
     const counted: WebAnswersBackend = { read: () => { reads += 1; return backend.read(); }, write: (json, v) => backend.write(json, v) };
@@ -200,9 +206,10 @@ describe('DailyWebAnswers: one answer per account per day, saved', () => {
     await b.ready(1_000, 30_000);
     expect(reads).toBe(1);
     expect(b.get('2026-12-14', 'X', 'k1')).toBeNull();
-    // 過了期限：重讀一次，看得到別台收的；期限內不再讀
+    // 過了期限：背景重讀一次，看得到別台收的；期限內不再讀
     now += 30_000;
     await b.ready(1_000, 30_000);
+    await settle();
     expect(reads).toBe(2);
     expect(b.get('2026-12-14', 'X', 'k1')).toEqual({ seats: [1, 2, 3], at: 10 });
     await b.ready(1_000, 30_000);
@@ -211,21 +218,52 @@ describe('DailyWebAnswers: one answer per account per day, saved', () => {
     now += 30_000;
     backend.failReads = 1;
     await b.ready(1_000, 30_000);
+    await settle();
     await b.ready(1_000, 30_000);
     expect(reads).toBe(3);
     expect(b.get('2026-12-14', 'X', 'k1')).not.toBeNull();
     now += 60_000;
     await b.ready(1_000, 30_000);
+    await settle();
     expect(reads).toBe(4);
     // 讀失敗之後、別的地方又讀到了（作答前的重讀）：不用再等那 1 分鐘
     now += 30_000;
     backend.failReads = 1;
     await b.ready(1_000, 30_000);
+    await settle();
     expect(await b.sync()).toBe(true);
     expect(reads).toBe(6);
     now += 30_000;
     await b.ready(1_000, 30_000);
+    await settle();
     expect(reads).toBe(7);
+  });
+
+  it('only the first read is waited for; a slow re-read does not hold anyone up and does not undo an answer taken meanwhile (#674)', async () => {
+    const backend = fakeBackend();
+    let gate: Promise<void> = Promise.resolve();
+    let open = (): void => undefined;
+    const hold = (): void => { gate = new Promise((r) => { open = r; }); };
+    const slow: WebAnswersBackend = { read: async () => { const g = gate; const cur = await backend.read(); await g; return cur; }, write: (json, v) => backend.write(json, v) };
+    let now = 1_000;
+    const s = new DailyWebAnswers(slow, { now: () => now, flushDelayMs: 60_000 });
+    // 第一次：等（最多 waitMs）
+    hold();
+    let first = false;
+    const ready = s.ready(5_000, 30_000).then(() => { first = true; });
+    await settle();
+    expect(first).toBe(false);
+    open();
+    await ready;
+    expect(s.isLoaded).toBe(true);
+    // 之後：不等。重讀回來的是作答之前的存檔 → 剛收的答案還在
+    now += 30_000;
+    hold();
+    await s.ready(60_000, 30_000);
+    s.submit('2026-12-14', 'X', 'k1', [1, 2, 3]);
+    open();
+    await settle();
+    expect(s.get('2026-12-14', 'X', 'k1')?.seats).toEqual([1, 2, 3]);
   });
 
   it('a failed read does not block answering; the next write still merges what was saved', async () => {
@@ -266,7 +304,7 @@ describe('/api/daily-quiz answering on the site', () => {
   const detail = questionDetailOf(GAME, { proposal: PROPOSAL, seat: p.leaderSeat });
   const question: DailyQuestion = {
     date: '2026-12-14', exerciseId: `W0000-${p.round}-${p.attempt}`, question: '派誰？', seat: p.leaderSeat, role: GAME.seatRoles[p.leaderSeat - 1] as Role,
-    assassin: false, recordUrl: null, detail,
+    assassin: false, recordUrl: 'https://example.test/#records=1&upto=7&seat=1', detail,
   };
   const yesterday: YesterdayLoad = {
     kind: 'found',
@@ -371,10 +409,12 @@ describe('/api/daily-quiz answering on the site', () => {
     expect(parseMyDailyAnswers({ ok: true, ...after })?.today?.answer).toEqual({ seats, at: 77 });
   });
 
-  it('/me re-reads the saved answers when the last read is over 30 s old (#572)', async () => {
+  it('/me answers from memory; the saved answers are re-read in the background when the last read is over 30 s old (#572, #674)', async () => {
     const backend = fakeBackend();
+    let gate: Promise<void> = Promise.resolve();
+    const slow: WebAnswersBackend = { read: async () => { await gate; return backend.read(); }, write: (json, v) => backend.write(json, v) };
     let now = 1_000;
-    const { url } = await start({ store: new DailyWebAnswers(backend, { now: () => now }) });
+    const { url } = await start({ store: new DailyWebAnswers(slow, { now: () => now }) });
     const mine = async (): Promise<unknown> => {
       const res = await fetch(`${url}/me`, { headers: { Authorization: 'Bearer u:alice' } });
       return ((await res.json()) as { today: { answer: unknown } }).today.answer;
@@ -387,6 +427,13 @@ describe('/api/daily-quiz answering on the site', () => {
     await other.flush();
     expect(await mine()).toBeNull(); // 30 秒內不重讀
     now += 30_000;
+    let open = (): void => undefined;
+    gate = new Promise((r) => { open = r; });
+    const before = Date.now();
+    expect(await mine()).toBeNull(); // 存檔讀得慢：先用記憶體回答，不等（以前等滿 4 秒）
+    expect(Date.now() - before).toBeLessThan(3_000);
+    open();
+    await settle();
     expect(await mine()).toEqual({ seats: [1, 2, 3], at: 500 });
   });
 
@@ -413,6 +460,19 @@ describe('/api/daily-quiz answering on the site', () => {
     });
     expect(JSON.stringify(body.threads.today)).not.toMatch(/"real"|"kind"/);
     expect(parseDailyQuizBoard(body)?.threads.today?.detail?.pick).toBe(detail.pick);
+  });
+
+  it('GET / leaves out the record page link when the cut record is there: that page loads the whole game (#674)', async () => {
+    const today = async (q: DailyQuestion): Promise<Record<string, unknown>> => {
+      const { url } = await start({ today: { kind: 'found', question: q } });
+      return ((await (await fetch(url)).json()) as { threads: { today: Record<string, unknown> } }).threads.today;
+    };
+    expect(detail.events.length).toBeGreaterThan(0);
+    expect((await today(question)).recordUrl).toBeNull();
+    // 沒有牌譜可以畫（題庫讀不到那一局、第一次派票之前就出題）：連結照給
+    const { detail: _detail, ...bare } = question;
+    expect((await today(bare)).recordUrl).toBe(question.recordUrl);
+    expect((await today({ ...question, detail: { ...detail, events: [] } })).recordUrl).toBe(question.recordUrl);
   });
 });
 
@@ -468,6 +528,51 @@ describe('web: parsers and the answer box helpers', () => {
     expect(threadsStillLoading(threads({ pending: false })?.threads)).toBe(false);
     expect(threadsStillLoading(threads({ pending: false, yesterdayPending: 'yes' })?.threads)).toBe(false);
     expect(threadsStillLoading(null)).toBe(false);
+  });
+
+  it('keepShownQuiz: what is on the page stays while the server is still reading it, until Taipei midnight; an older reply is ignored (#674)', () => {
+    const today = { date: '2026-12-14', question: 'q', exerciseId: 'X', seatLabel: '3家', roleLabel: '梅林', recordUrl: null, threadsUrl: null, detail: null };
+    const yesterday = { date: '2026-12-13', question: 'q', exerciseId: 'W', seatLabel: '1家', roleLabel: '忠臣', lines: ['a'] };
+    const board = (at: string, threads: Record<string, unknown> = {}): NonNullable<ReturnType<typeof parseDailyQuizBoard>> =>
+      parseDailyQuizBoard({ ok: true, now: Date.parse(`2026-12-${at}+08:00`), threads: { today: null, yesterday: null, pending: false, ...threads } })!;
+    const reading = { pending: true, yesterdayPending: true };
+    const shown = keepShownQuiz(null, board('14T23:50:00', { today, yesterday }));
+    // 伺服器重啟、重算太久：同一天的題目和昨天的答案留著，照樣標「還在讀」（會補讀）
+    const kept = keepShownQuiz(shown, board('14T23:59:59', reading));
+    expect(kept.threads).toEqual({ today, yesterday, pending: true, yesterdayPending: true });
+    // 過了午夜：昨天的題目不當成今天的
+    expect(keepShownQuiz(kept, board('15T00:00:00', reading)).threads).toEqual({ today: null, yesterday: null, pending: true, yesterdayPending: true });
+    // 讀完了就照伺服器的：換了題目、今天真的沒有題目
+    expect(keepShownQuiz(shown, board('14T23:51:00', { today: { ...today, exerciseId: 'Y' } })).threads.today?.exerciseId).toBe('Y');
+    expect(keepShownQuiz(shown, board('14T23:51:00')).threads).toEqual({ today: null, yesterday: null, pending: false });
+    // 晚到的舊回應：不蓋掉比較新的
+    expect(keepShownQuiz(shown, board('14T23:49:00', { today: { ...today, exerciseId: 'OLD' } }))).toBe(shown);
+  });
+
+  it('addMyAnswers: one slot per account and question; an old reply or a failed re-read never takes an answer back (#674)', () => {
+    const entry = (exerciseId: string, seats: number[] | null) => ({ date: 'd', exerciseId, answer: seats && { seats, at: 1 } });
+    const seen = (b: ReturnType<typeof addMyAnswers>, account: string, id: string): unknown => { const m = b[myAnswerKey(account, id)]; return m ? m.answer?.seats ?? 'open' : m; };
+    let b = addMyAnswers({}, 'line:a', ['X', 'W'], { today: entry('X', null), yesterday: null });
+    expect([seen(b, 'line:a', 'X'), seen(b, 'line:a', 'W')]).toEqual(['open', null]); // 回應裡沒有的：讀過了、沒有資料
+    b = addMyAnswers(b, 'line:a', ['X', 'W'], { today: entry('X', [1, 2]), yesterday: { ...entry('W', [5]), real: [3] } }); // 剛送出＋讀到昨天的
+    b = addMyAnswers(b, 'line:a', ['X', 'W'], { today: entry('X', null), yesterday: null }); // 送出之前就發出去的回應晚到
+    b = addMyAnswers(b, 'line:a', ['X', 'W'], null); // 重讀失敗
+    expect([seen(b, 'line:a', 'X'), seen(b, 'line:a', 'W')]).toEqual([[1, 2], [5]]);
+    expect(b[myAnswerKey('line:a', 'W')]?.real).toEqual([3]);
+    // 換帳號、換題目：那一格還沒讀 → undefined（讀取中），不會看到別人的、上一題的
+    expect([seen(b, 'discord:b', 'X'), seen(b, 'line:a', 'NEXT')]).toEqual([undefined, undefined]);
+    // 讀不到：記成 null，照樣可以作答
+    expect(seen(addMyAnswers(b, 'discord:b', ['X', null], null), 'discord:b', 'X')).toBeNull();
+    // 伺服器先換了題目、畫面還沒換：上一題答過的照舊
+    b = addMyAnswers(b, 'line:a', ['X', 'W'], { today: entry('NEXT', null), yesterday: { ...entry('X', [1, 2]), real: [7] } });
+    expect([seen(b, 'line:a', 'X'), seen(b, 'line:a', 'NEXT')]).toEqual([[1, 2], 'open']);
+  });
+
+  it('the card re-reads in the background: what it shows is merged, not cleared first (#674)', () => {
+    const c = readFileSync(resolve(__dirname, '../../../web/src/components/start/DailyQuizLive.tsx'), 'utf8');
+    expect(c).toContain('setBoard((cur) => keepShownQuiz(cur, b))');
+    expect(c).toContain('setBook((cur) => addMyAnswers(cur, account, [todayId, yesterdayId], read))');
+    expect(c.match(/set(?:Board|Book)\(/g)).toHaveLength(2); // 沒有別的地方會清掉
   });
 
   it('dailyQuizLinks: no record link once the cut record is drawn on the page; no link without an address (#572, #569)', () => {

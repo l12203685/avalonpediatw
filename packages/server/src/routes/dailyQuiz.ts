@@ -2,14 +2,15 @@
  * 網站首頁的「每日一題」（玩家建議：「正在進行的每日一題能顯示在平台上」）。
  *
  *   GET /api/daily-quiz
- *     threads   今天 Threads／IG 那一題（問題、你是誰、題號、只到出題那一刻的牌譜連結、貼文連結）和昨天那一題的答案。
+ *     threads   今天 Threads／IG 那一題（問題、你是誰、題號、貼文連結）和昨天那一題的答案。
  *               站長 2026-12-14：每日一題改在 Threads／IG（聊天室不再固定出題，bots/simulation/dailyQuiz.ts）；
  *               跟群組裡 /每日一題 同一份（bots/dailyQuestion/commands.ts，記憶體放 10 分鐘）。讀不到 = null。
  *               today.detail：網站上畫題目、作答要的（精簡牌譜、你是誰、要選幾家、可以選哪幾家；沒有真人那一步）。
+ *               today.recordUrl：牌譜頁連結，沒有精簡牌譜可以畫時才給（那一頁會把整局讀進瀏覽器，等於看得到答案；#674）。
  *     其他欄位  Discord 開著的每日思考題（預設關掉，SIM_DAILY_QUIZ=on 才有）、最近公布的幾題、下一題幾點出。
  *
  *   GET  /api/daily-quiz/me      要登入（訪客 401）：我今天、昨天在網站上的答案；昨天的附真人那一步（答案已經公布）。
- *               存檔超過 30 秒沒讀就先重讀一次（別台剛收的答案才看得到）。
+ *               先用記憶體回答；存檔超過 30 秒沒讀就在背景重讀（別台剛收的答案，下一次就看得到）。
  *   POST /api/daily-quiz/answer  要登入：{ exerciseId, seats, why? } 在網站上直接作答今天那一題（站長 2026-12-14
  *               「直接給回覆區塊」）。一個帳號一天一次（bots/dailyQuestion/webAnswers.ts）；題號不是今天的 → 409 stale；
  *               座位不對 → 400；答過 → 409 already；收之前重讀存檔（別台可能收過），從來沒讀到過存檔 → 503。答案也寫進「模擬瓦作答紀錄」分頁（來源：網站），跟群組裡的作答放一起。
@@ -50,7 +51,7 @@ export interface ThreadsQuizToday {
   /** `3家`（第 10 位寫 0家）。 */
   seatLabel: string;
   roleLabel: string;
-  /** 牌譜連結（只到出題那一刻）；網站上沒有這一局是 null。 */
+  /** 牌譜連結（只到出題那一刻）；已經給了精簡牌譜（detail.events）、或網站上沒有這一局是 null。 */
   recordUrl: string | null;
   /** 貼文已經發出去、網址知道時才有。 */
   threadsUrl: string | null;
@@ -92,7 +93,7 @@ export function threadsQuizOf(today: DailyQuestionLoad, yesterday: YesterdayLoad
       exerciseId: q.exerciseId,
       seatLabel: seatName(q.seat),
       roleLabel: ROLE_ZH[q.role],
-      recordUrl: q.recordUrl,
+      recordUrl: q.detail?.events.length ? null : q.recordUrl,
       threadsUrl: q.threadsUrl ?? null,
       detail: q.detail ? {
         identity: q.detail.identity,
@@ -167,7 +168,7 @@ function choiceLabel(seats: readonly number[], assassin: boolean): string {
 }
 
 const WHY_MAX = 300;
-/** /me：存檔超過這麼久沒讀就重讀一次（讀試算表有額度，不是每次都讀）。 */
+/** /me：存檔超過這麼久沒讀就在背景重讀一次（讀試算表有額度，不是每次都讀）。 */
 const ME_REREAD_MS = 30_000;
 
 /** 我今天、昨天在網站上的答案。 */
