@@ -54,7 +54,7 @@ import { startSijiPush } from './bots/siji';
 import { initializeAsyncNotifier } from './services/AsyncNotifier';
 import { startKeepAlive } from './services/keepAlive';
 import { startNightlyDispatch } from './services/nightlyDispatch';
-import { startThreadsDispatch } from './services/threadsDispatch';
+import { startDailyDispatch } from './services/dailyDispatch';
 import { setLiveRestartStatusSource, setLiveRoomCountsSource } from './services/deploySafety';
 import { getLiveStateStore } from './services/liveStateStore';
 import { LiveRestore } from './socket/liveSnapshot';
@@ -295,8 +295,8 @@ async function main() {
     startKeepAlive();
     // 每晚 18:35（台灣）觸發牌譜記錄員＋百科AI 每晚補位（不再只靠 Claude 排程）。services/nightlyDispatch.ts
     startNightlyDispatch();
-    // 每天 07:07（台灣，THREADS_POST_HOUR）觸發 Threads 每日發文：整併跑完時 workflow 自己會先發，這裡是一大早的備援。services/threadsDispatch.ts
-    startThreadsDispatch();
+    // 每天 03:17（台灣）觸發牌譜匯入（成功後整併、發文接著跑），07:07 觸發 Threads 發文的備援。services/dailyDispatch.ts
+    startDailyDispatch();
 
     // 9. Weekly stats digest — Mondays 12:00 +08, leaderboard to the Discord
     //    mirror channel + LINE reply queue (STATS_DIGEST_ENABLED=false = off).

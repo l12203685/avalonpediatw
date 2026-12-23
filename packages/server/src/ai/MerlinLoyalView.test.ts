@@ -10,16 +10,17 @@
  *   白話只寫公開紀錄的邏輯：不寫機率、不寫看得到誰。
  */
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_AGENT_TUNING, type AgentTuning } from './AgentTuning';
+import { DEFAULT_AGENT_TUNING, parseTuningFlag, type AgentTuning } from './AgentTuning';
 import { HeuristicAgent } from './HeuristicAgent';
 import { ForwardAgent } from './forward/ForwardAgent';
 import { overridesForTable } from './humanProfile';
 import { withSeededRandom } from './benchmark/agreement';
 import { loyalViewGate, percivalPublicSupportScore, publicLoyalView } from './PercivalFlowLead';
 import {
-  MERLIN_LV_ABILITY_TRACE, MERLIN_LV_BITE_ONLY, MERLIN_LV_EXPLAIN, MERLIN_LV_KEEP_THUMB, MERLIN_LV_STRICT_C7, MERLIN_LV_TEAM, MERLIN_LV_TRACE,
-  merlinLoyalViewApplies, merlinLoyalViewPick, merlinLoyalViewPlain, type MerlinLoyalViewPick,
+  MERLIN_LV_ABILITY_TRACE, MERLIN_LV_BITE_ONLY, MERLIN_LV_EXPLAIN, MERLIN_LV_KEEP_THUMB, MERLIN_LV_STRICT_C7, MERLIN_LV_TEAM, MERLIN_LV_TRACE, MERLIN_LV_UNGATED_80,
+  merlinLoyalViewApplies, merlinLoyalViewGates80, merlinLoyalViewPick, merlinLoyalViewPlain, type MerlinLoyalViewPick,
 } from './MerlinLoyalView';
+import type { TeamGate80, TeamGates80 } from './Round80';
 import { replayRule } from './explain';
 import { plainTeamSteps } from './explainPlain';
 import { buildScenario, observationOf } from './scenarios/scenarioSuite';
@@ -159,6 +160,96 @@ describe('bit 4 (keep a current team with a seen red): only the C6 part', () => 
     const p = merlinLoyalViewPick(tuningOf(keep), obs, ids('5678'), () => true, () => true, [])!;
     expect(p.mode).toBe('loyal');
     expect(seats(p.team)).not.toBe('5678');
+  });
+});
+
+describe('#612: the team round 80 puts in for a kept team with a red he sees passes C6 too (bit 32 = as before)', () => {
+  // 位元 4 留下帶看得到的紅的隊之後，`ForwardAgent` 讓第 80 回合（`merlinLoyalFree80`，地基關掉時的舊做法）接手，換成不帶看得到的紅的隊。
+  const KEEP: Partial<AgentTuning> = { ...OLD, merlinLoyalFree80: 0.5, merlinLoyalView: MERLIN_LV_TEAM | MERLIN_LV_KEEP_THUMB };
+  const BEFORE: Partial<AgentTuning> = { ...KEEP, merlinLoyalView: MERLIN_LV_TEAM | MERLIN_LV_KEEP_THUMB | MERLIN_LV_UNGATED_80 };
+  /** 不帶看得到的紅的 4 人隊（含自己）。 */
+  const cleanFours = (obs: PlayerObservation): string[][] => {
+    const others = obs.allPlayerIds.filter((x) => x !== obs.myPlayerId && !obs.knownEvils.includes(x));
+    const out: string[][] = [];
+    for (let a = 0; a < others.length; a++) for (let b = a + 1; b < others.length; b++) for (let c = b + 1; c < others.length; c++) out.push([obs.myPlayerId, others[a], others[b], others[c]]);
+    return out;
+  };
+
+  it('Merlin 5 sees 2、6、0: the kept 1256 becomes 1359; before, 1358 — 3、8 taken from the failed 378, an iron bite of 7', () => {
+    // 莫德雷德是 378 裡的 3、7、8 哪一家都一樣（他看不到）。
+    for (const roles of ['263015', SEES_260, '268015']) {
+      const obs = scenario(roles, SPOT3);
+      const { team, lv } = decide(obs, KEEP);
+      expect(lv!.mode).toBe('kept');
+      expect(seats(lv!.team)).toBe('1256');
+      expect(seats(team)).toBe('1359');
+      expect(gateOf(obs, KEEP)(team)).toBeNull();
+      const was = decide(obs, BEFORE).team;
+      expect(seats(was)).toBe('1358');
+      expect(gateOf(obs, BEFORE)(was)!.bites.map((b) => `${seats(b.took)}/${seats(b.left)}`)).toEqual(['38/7']);
+    }
+  });
+
+  it('no clean team passes C6 → his sight still keeps the reds off (M0), with a team that bites nobody', () => {
+    // 同 (b)：舊的讀法（loyalFlowView 19）下，公開說得通的隊全都帶到 2、6、0。
+    const ov: Partial<AgentTuning> = { ...KEEP, loyalFlowView: 19 };
+    const obs = scenario(SEES_260, SPOT3);
+    const g = gateOf(obs, ov);
+    const blocks = cleanFours(obs).map((t) => g(t));
+    expect(blocks.every((b) => b !== null)).toBe(true);
+    expect(blocks.some((b) => b!.bites.length > 0)).toBe(true);
+    const { team, lv } = decide(obs, ov);
+    expect(lv!.mode).toBe('kept');
+    expect(lv!.fromThumb).toBe(true);
+    expect(team.some((id) => obs.knownEvils.includes(id))).toBe(false);
+    expect(g(team)!.bites).toEqual([]);
+  });
+
+  it('a round-80 team that already passes C6 stays', () => {
+    // 梅林 5 看到 2、3、4：第 80 回合把 1256 換成 1560，本來就派得出來。
+    const obs = scenario('231465', SPOT3);
+    const { team } = decide(obs, BEFORE);
+    expect(seats(team)).toBe('1560');
+    expect(gateOf(obs, BEFORE)(team)).toBeNull();
+    expect(decide(obs, KEEP).team).toEqual(team);
+  });
+
+  it('the gates, strictest first: C6 → no iron bite → his own (bit 8 skips the first); outside the scope of the step only his own', () => {
+    const obs = scenario(SEES_239, SPOT3);
+    const own = (): boolean => true;
+    const gates = (ov: Partial<AgentTuning>, o: PlayerObservation = obs, allowed: TeamGate80 = own, publicAllowed: TeamGate80 = own): TeamGates80 => merlinLoyalViewGates80(tuningOf(ov), o, 4, allowed, publicAllowed);
+    for (const only of [gates(BEFORE), gates(OLD), gates(KEEP, { ...obs, failCount: 4 }), gates(KEEP, { ...obs, questResults: ['fail', 'fail'] }), gates(KEEP, { ...obs, myRole: 'percival' })]) {
+      expect(only).toHaveLength(1);
+      expect(only[0]).toBe(own);
+    }
+    // 舊的讀法：這份紀錄的乾淨隊有鐵咬的，也有只是公開比較髒的（同位元 8 的測試）。
+    const ov: Partial<AgentTuning> = { ...KEEP, loyalFlowView: 19 };
+    const c6 = gateOf(obs, ov);
+    const blocks = cleanFours(obs).map((t) => c6(t));
+    expect(blocks.some((b) => b === null)).toBe(true);
+    expect(blocks.some((b) => b !== null && b.bites.length > 0)).toBe(true);
+    expect(blocks.some((b) => b !== null && b.bites.length === 0)).toBe(true);
+    const passes = (g: TeamGate80): boolean[] => cleanFours(obs).map((t) => g(t));
+    const noBite = blocks.map((b) => b === null || b.bites.length === 0);
+    const all = gates(ov);
+    expect(all).toHaveLength(3);
+    expect(passes(all[0])).toEqual(blocks.map((b) => b === null));
+    expect(passes(all[1])).toEqual(noBite);
+    // 最後一關是他自己的關卡：前面都換不出乾淨隊時，和 #612 之前一樣。
+    expect(all[2]).toBe(own);
+    const biteOnly = gates({ ...ov, merlinLoyalView: MERLIN_LV_TEAM | MERLIN_LV_KEEP_THUMB | MERLIN_LV_BITE_ONLY });
+    expect(biteOnly).toHaveLength(2);
+    expect(passes(biteOnly[0])).toEqual(noBite);
+    expect(biteOnly[1]).toBe(own);
+    // 每一關都還是要過他自己的關卡；前兩關也要過公開視角的邏輯閘門。
+    for (const g of gates(ov, obs, () => false)) expect(passes(g).some((x) => x)).toBe(false);
+    const good = cleanFours(obs).find((t) => all[0](t))!;
+    expect(gates(ov, obs, own, (t) => seats(t) !== seats(good)).map((g) => g(good))).toEqual([false, false, true]);
+  });
+
+  it('parses 0–63', () => {
+    expect(parseTuningFlag('merlinLoyalView=37')).toEqual({ merlinLoyalView: 37 });
+    expect(() => parseTuningFlag('merlinLoyalView=64')).toThrow();
   });
 });
 
