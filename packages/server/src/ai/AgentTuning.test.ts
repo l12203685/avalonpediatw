@@ -303,7 +303,7 @@ describe('AgentTuning — flags', () => {
     Object.assign(before1G, { merlinLoyalBase: 0, merlinLoyalBaseR: 0 });
     // 2026-12-17 Edward「忠臣的區間判斷法 打開 並且同時修正」：loyalInterval=3 joined the default（LOYAL_VIEW.md §16）.
     Object.assign(before1G, { loyalInterval: 0 });
-    // 2026-12-23（#589）忠臣讀第 3–5 局的派票與投票：loyalFlowLate=7 joined the default（LOYAL_VIEW.md §17）.
+    // 2026-12-23（#589）忠臣讀第 3–5 局的派票與投票：loyalFlowLate=7 joined the default（LOYAL_VIEW.md §18）.
     Object.assign(before1G, { loyalFlowLate: 0 });
     // Round 91 (realism): saveTime91=1 (a blue voter approves a team its own certainty proves cannot fail) joined the default.
     Object.assign(before1G, { saveTime91: 0 });

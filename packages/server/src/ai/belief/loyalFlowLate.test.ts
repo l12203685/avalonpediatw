@@ -7,7 +7,7 @@ import { baseActStats, baseActValues, baseActLive, bayesOptionsOf, bayesWorlds }
 import { lateClasses, loyalFlowItems, loyalFlowLogs, LOYAL_FLOW_VIEW_ONCE, type LoyalFlowItem } from './loyalFlowView';
 
 /**
- * 忠臣讀第 3–5 局的派票與投票（`loyalFlowLate`，#589；`docs/ai/LOYAL_VIEW.md` §17）。局面都是座位代號：
+ * 忠臣讀第 3–5 局的派票與投票（`loyalFlowLate`，#589；`docs/ai/LOYAL_VIEW.md` §18）。局面都是座位代號：
  * 〈入門行動方針〉任務結果 > 湖中 > 派票＋黑白球、〈尾家〉外置位怎麼讀尾家強制局／洗尾／保尾、〈聽牌與決勝局〉、〈黑白球投票〉、〈解讀前人派票〉照派。
  */
 const P = (c: string): string => `P${c === '0' ? 10 : Number(c)}`;
@@ -202,6 +202,13 @@ describe('loyalFlowLate：看尾家的動作', () => {
       expect(termsAt(seenBy(R, [...before, '1259'], '4'), '3-1:P3')).toContain(`washTail/${P('7')}`);
     }
   });
+  it('尾家是我：外白只讀一次——沒被結果點名時是 hostile；我上過失敗的 2347 時 hostile 不讀，仍然是洗尾 → 他偏紅', () => {
+    expect(termsAt(seenBy(R, [...BLUE2, '1235 6+'], '7'), '3-1:P6')).toContain('hostile');
+    expect(termsAt(seenBy(R, [...BLUE2, '1235 6+'], '7'), '3-1:P6')).not.toContain('washTail');
+    expect(termsAt(seenBy(R, [...EVEN, '1235 6+'], '7'), '3-1:P6')).not.toContain('hostile');
+    const wash = itemsOf(seenBy(R, [...EVEN, '1235 6+'], '7')).find((x) => x.term === 'washTail' && x.a === P('6'))!;
+    expect([wash.mode, wash.b, wash.w > 0]).toEqual(['red', undefined, true]);
+  });
   it('保尾只在紅方兩勝之後讀', () => {
     for (const c of '38') expect(termsAt(seenBy(RED2_ROLES, SPOT_35, '5'), `3-2:${P(c)}`)).toContain('keepTail');
     expect(itemsOf(seenBy(R, [...EVEN, '1356 9+ 6-'], '4')).map((x) => x.term)).not.toContain('keepTail');
@@ -259,6 +266,7 @@ describe('0:2 的 3-5（兩紅之後的強制局，尾家是忠臣 5）', () => 
   // 再讀同一局 3-1～3-4：7、0 外白一支沒有 5 的 2389 = 不讓尾家 5 派；3、8 在上面內黑，把任務留給 5。
   it('外白的 7、0 更紅，內黑的 3、8 更藍', () => {
     const obs = obsOf(RED2_ROLES, SPOT_35, '5');
+    for (const c of '70') expect(termsAt(obs, `3-2:${P(c)}`)).toContain('washTail');
     for (const c of '70') expect(red(obs, c, 7)).toBeGreaterThan(red(obs, c, 0));
     for (const c of '38') expect(red(obs, c, 7)).toBeLessThan(red(obs, c, 0));
   });

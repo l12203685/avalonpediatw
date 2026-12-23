@@ -71,7 +71,7 @@ export const LOYAL_FLOW_TERMS = [
   'whiteRegion', 'suddenWhite', 'tailGrab', 'merlinReturn', 'morganaReturn',
   // 2026-12-16（Edward 區間判斷法 S6，`docs/ai/LOYAL_VIEW.md` §15）：派西的拇指世界讀法——X 是紅的世界，X 回去帶 A、不帶外白同意 A 的 Z → X 和 Z 打對立 → Z 偏好。
   'redOppose',
-  // 2026-12-23（#589，`late`：忠臣讀第 3–5 局；`docs/ai/LOYAL_VIEW.md` §17）：對照自己開過的外白、洗尾、保尾。
+  // 2026-12-23（#589，`late`：忠臣讀第 3–5 局；`docs/ai/LOYAL_VIEW.md` §18）：對照自己開過的外白、洗尾、保尾。
   'selfContra', 'washTail', 'keepTail',
 ] as const;
 export type LoyalFlowTerm = (typeof LOYAL_FLOW_TERMS)[number];
@@ -841,9 +841,9 @@ export function loyalFlowItems(
         if (!isLate(v.round) || v.attempt >= 5 || T === undefined) return;
         // washTail（洗尾；〈尾家〉三個動作怎麼做「洗尾：外白、外灑」；外置位怎麼讀洗尾、保尾：「假設 5 是好人 ⇒ 開外白的三人裡大多是兩壞；假設 5 是壞人 ⇒ 大多是兩好，
         // 因為壞人不太會兩壞去洗兩壞」）：隊上沒有尾家 → 外灑的隊長、外白的人是不讓他派 → 和他一紅一藍。尾家被結果點名時也讀：讀的不是「尾家壞」，是他和尾家不同邊。
-        // 結果支持的隊不讀；我的提議不當白球讀法的對象；尾家是我時外白就是 hostile，不重複。
+        // 結果支持的隊不讀；我的提議不當白球讀法的對象。尾家是我時：`hostile` 讀過的外白不重複；我被結果點名時 `hostile` 不讀，外白仍然是洗尾。
         if (v.leader !== me && !v.team.includes(T) && !resultsTeam(v)) {
-          const washers: [string, string, number][] = T === me ? [] : outsideWhites(v).filter((id) => id !== me && id !== T).map((id) => [id, '外白', whiteW(j)]);
+          const washers: [string, string, number][] = T === me && dropOK(me, v.round) ? [] : outsideWhites(v).filter((id) => id !== me && id !== T).map((id) => [id, '外白', whiteW(j)]);
           if (!v.team.includes(v.leader)) washers.push([v.leader, '外灑', tableW(offOpp, j, none, P.leaderOff)]);
           for (const [X, how, f] of washers) {
             if (f > 0) out.push({ term: 'washTail', a: X, ...vsTail(T), w: f, why: `${tag(v)} ${X} ${how} = 不讓尾家 ${T} 派 → 不同邊（權重 ${f.toFixed(2)}）`, round: v.round });
