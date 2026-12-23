@@ -22,7 +22,7 @@ import type { AgentTuning } from './AgentTuning';
 import { isForcedVoteRecord } from './belief/BeliefOptions';
 import { spotLineZh } from './explainEvidence';
 import { failCards, missionFailed } from './missionFacts';
-import { r4MatchPointCell, r4MatchPointNow } from './R4MatchPoint';
+import { r4MatchPointNow } from './R4MatchPoint';
 import { leaderAhead, tailLeaderOf } from './GoodVoteAlt';
 
 /** 一步決策的白話理由（三段都是完整的句子）。 */
@@ -196,43 +196,34 @@ export function plainKnow(obs: PlayerObservation, kind: PlainKind): string {
 
 // ── 它怎麼看各家 ─────────────────────────────────────────────────
 
-/** 公開紀錄裡跟「這一家可不可疑」有關的事（好人的讀法；只用這個座位看得到的）。 */
-export function plainSeatFacts(obs: PlayerObservation, id: string): string[] {
+/** 公開紀錄裡跟「這一家可不可疑」有關的事（好人的讀法；只用這個座位看得到的）：「up」= true 只列讓他更可疑的，false 只列讓人放心的。 */
+export function plainSeatFacts(obs: PlayerObservation, id: string, up: boolean): string[] {
   const out: string[] = [];
-  if (obs.myRole === 'merlin' && obs.knownEvils.includes(id)) out.push('是它親眼看到的紅方');
-  if (seesAllies(obs) && obs.knownEvils.includes(id)) out.push('是它的紅方隊友');
-  if ((obs.knownWizards ?? []).includes(id)) out.push('是它看到的拇指之一');
+  const add = (bad: boolean, txt: string): void => { if (bad === up) out.push(txt); };
+  if (obs.myRole === 'merlin' && obs.knownEvils.includes(id)) add(true, '是它親眼看到的紅方');
   for (const l of obs.myLakeResults ?? []) {
-    if (l.targetId === id) out.push(`它自己湖過，看到是${l.result === 'evil' ? '壞人' : '好人'}`);
+    if (l.targetId === id) add(l.result === 'evil', `它自己湖過，看到是${l.result === 'evil' ? '壞人' : '好人'}`);
   }
   const failedOn = obs.questHistory.filter((q) => missionFailed(q) && q.team.includes(id)).map((q) => q.round);
-  if (failedOn.length > 0) out.push(`出過第 ${failedOn.join('、')} 局失敗的任務`);
+  if (failedOn.length > 0) add(true, `出過第 ${failedOn.join('、')} 局失敗的任務`);
   for (const q of obs.questHistory) {
     if (!missionFailed(q)) continue;
     const sent = [...obs.voteHistory].reverse().find((v) => v.round === q.round && v.approved);
     if (!sent || isForcedVoteRecord(sent)) continue;
-    if (sent.leader === id) out.push(`第 ${q.round} 局派出了後來失敗的隊`);
-    else if (!q.team.includes(id) && sent.votes[id] === true) out.push(`第 ${q.round} 局不在隊上卻贊成（外白）了後來失敗的隊`);
+    if (sent.leader === id) add(true, `第 ${q.round} 局派出了後來失敗的隊`);
+    else if (!q.team.includes(id) && sent.votes[id] === true) add(true, `第 ${q.round} 局不在隊上卻贊成（外白）了後來失敗的隊`);
   }
   const onPassed = obs.questHistory.filter((q) => !missionFailed(q) && q.team.includes(id));
   const cleanOn = onPassed.filter((q) => failCards(q) === 0).map((q) => q.round);
   const dirtyOn = onPassed.filter((q) => failCards(q) > 0).map((q) => q.round);
-  if (dirtyOn.length > 0) out.push(`出過第 ${dirtyOn.join('、')} 局成功、但有失敗牌的任務`);
-  if (cleanOn.length > 0) out.push(`出過第 ${cleanOn.join('、')} 局成功的任務`);
+  if (dirtyOn.length > 0) add(true, `出過第 ${dirtyOn.join('、')} 局成功、但有失敗牌的任務`);
+  if (cleanOn.length > 0) add(false, `出過第 ${cleanOn.join('、')} 局成功的任務`);
   for (const l of obs.lakeHistory ?? []) {
     if (l.targetId === id && l.declaredClaim !== 'none' && l.holderId !== obs.myPlayerId) {
-      out.push(`第 ${l.round} 局被 ${plainSeat(obs, l.holderId)} 湖、宣告是${l.declaredClaim === 'evil' ? '壞人' : '好人'}`);
+      add(l.declaredClaim === 'evil', `第 ${l.round} 局被 ${plainSeat(obs, l.holderId)} 湖、宣告是${l.declaredClaim === 'evil' ? '壞人' : '好人'}`);
     }
   }
   return out;
-}
-
-function factsTxt(obs: PlayerObservation, ids: readonly string[], fallback: string): string {
-  const rows = ids.map((id) => {
-    const f = plainSeatFacts(obs, id);
-    return f.length > 0 ? `${plainSeat(obs, id)} ${f.join('、')}` : null;
-  }).filter((x): x is string => x !== null);
-  return rows.length > 0 ? `相關紀錄：${rows.join('；')}` : fallback;
 }
 
 /**
@@ -240,6 +231,9 @@ function factsTxt(obs: PlayerObservation, ids: readonly string[], fallback: stri
  * 找不到（沒有哪一件事推得動）回 null。由 explain.ts 用 `explainEvidence` 的「拿掉一件事重算」算出來。
  */
 export type SeatWhy = (id: string, up: boolean) => string | null;
+
+/** 沒有後驗可以「拿掉一件事重算」時的理由：公開紀錄裡朝那個方向的事。 */
+const factWhy = (obs: PlayerObservation): SeatWhy => (id, up) => plainSeatFacts(obs, id, up).join('、') || null;
 
 /**
  * 接在「它最懷疑 4、7家」後面的理由：「：4家 在 2-2 派了…；沒有哪一件紀錄特別指向 7家」。說得出是哪一件事的一家一句（照座位順序，
@@ -268,10 +262,10 @@ function whyTail(obs: PlayerObservation, ids: readonly string[], up: boolean, wh
 
 /**
  * 好人（含奧伯倫看公開紀錄）的讀法：`ranked` 是紅方嫌疑的排名（高的在前，不含自己），只拿來決定先講誰。
- * 有 `why`（這一手的決定讀的那個後驗）時，每一家講推動那個判斷的那件事；沒有時只列公開紀錄。
+ * 每一家講推動那個判斷的那件事（`why`：這一手的決定讀的那個後驗；沒給時用公開紀錄裡的事實）；兩邊都說不出是哪一件事時合成一句。
  * 不貼「偏壞／偏好」之類的標籤：標籤只是分數的換句話說，不是理由（站長 2026-12-10）。
  */
-export function plainReadRed(obs: PlayerObservation, ranked0: readonly PlainRanked[], scope = '', why?: SeatWhy): string {
+export function plainReadRed(obs: PlayerObservation, ranked0: readonly PlainRanked[], scope = '', why: SeatWhy = factWhy(obs)): string {
   // 派西的兩根拇指不放進排名，另外照兩個世界說（#596）。
   const thumbs = percivalThumbs(obs, ranked0);
   const ranked = thumbs.length > 0 ? ranked0.filter((r) => !thumbs.includes(r.id)) : ranked0;
@@ -282,16 +276,14 @@ export function plainReadRed(obs: PlayerObservation, ranked0: readonly PlainRank
   const low = topGroup([...ranked].reverse(), 2);
   const topIds = top.map((r) => r.id);
   const lowIds = low.map((r) => r.id).filter((id) => !topIds.includes(id));
-  if (why) {
-    const tail = whyTail(obs, topIds, true, why);
-    const parts = [`它最懷疑 ${plainSeats(obs, topIds)}${tail}${tail.startsWith('：') ? '' : '，先保留'}`];
-    if (lowIds.length > 0) parts.push(`相對最放心 ${plainSeats(obs, lowIds)}${whyTail(obs, lowIds, false, why)}`);
-    return `${lead}${parts.join('。')}。`;
+  const up = whyTail(obs, topIds, true, why);
+  const down = lowIds.length > 0 ? whyTail(obs, lowIds, false, why) : '';
+  if (!up.startsWith('：') && !down.startsWith('：')) {
+    return `${lead}它稍微懷疑 ${plainSeats(obs, topIds)}${lowIds.length > 0 ? `、稍微放心 ${plainSeats(obs, lowIds)}` : ''}，不過沒有哪一件紀錄特別指得出誰好誰壞，先保留。`;
   }
-  const parts = [`它最懷疑 ${plainSeats(obs, topIds)}`];
-  if (lowIds.length > 0) parts.push(`相對最放心 ${plainSeats(obs, lowIds)}`);
-  const facts = factsTxt(obs, topIds, '這幾家沒有任務或湖的紀錄，先保留');
-  return `${lead}${parts.join('，')}。${facts}。`;
+  const parts = [`它最懷疑 ${plainSeats(obs, topIds)}${up}${up.startsWith('：') ? '' : '，先保留'}`];
+  if (lowIds.length > 0) parts.push(`相對最放心 ${plainSeats(obs, lowIds)}${down}`);
+  return `${lead}${parts.join('。')}。`;
 }
 
 /**
@@ -310,7 +302,7 @@ function percivalThumbs(obs: PlayerObservation, ranked?: readonly PlainRanked[])
 /** 「2、7家 是它看到的兩根拇指……分成兩個世界來讀」（`t` = `percivalThumbs`）；沒有 = ''。 */
 function plainThumbWorlds(obs: PlayerObservation, t: readonly string[]): string {
   if (t.length !== 2) return '';
-  return `${plainSeats(obs, t)} 是它看到的兩根拇指（一位梅林、一位莫甘娜）：它分成兩個世界來讀（${plainSeat(obs, t[0])}是梅林，或${plainSeat(obs, t[1])}是梅林），不放進最懷疑、最放心的排名`;
+  return `${plainSeats(obs, t)} 是它看到的兩根拇指，分成兩個世界來讀（${plainSeat(obs, t[0])}是梅林，或${plainSeat(obs, t[1])}是梅林）`;
 }
 
 /** 紅方找梅林時，一家的「像梅林」紀錄（explain.ts 用的 `estimateMerlinLikenessFromHistory` 的三個來源）。 */
@@ -336,9 +328,9 @@ export function plainMerlinFacts(obs: PlayerObservation, id: string): string[] {
  * 像梅林的依據就是公式裡的三件事：反對有紅方隊友的隊（加分）、贊成那種隊（減分）、出過失敗的任務（減分）。
  */
 export function plainReadMerlin(obs: PlayerObservation, ranked: readonly PlainRanked[], scope = ''): string {
-  const head = `紅方要在最後刺中梅林，所以它一直在看誰像梅林：反對有紅方隊友的隊越多次越像，贊成那種隊或出過失敗的任務就比較不像。${scope}`;
+  const head = `它在找梅林（最後要刺中他）：反對有紅方隊友的隊越多次越像，贊成那種隊、出過失敗的任務就比較不像。${scope}`;
   if (ranked.length === 0) return `${head}`;
-  if (allTied(ranked)) return `${head}目前還看不出誰像梅林（沒有人表現出這些特徵）。`;
+  if (allTied(ranked)) return `${head}目前還看不出誰像。`;
   const top = topGroup(ranked);
   const rest = ranked.filter((r) => !top.some((t) => t.id === r.id));
   const second = rest.length > 0 && !allTied(rest) ? topGroup(rest, 2) : [];
@@ -346,7 +338,7 @@ export function plainReadMerlin(obs: PlayerObservation, ranked: readonly PlainRa
     const f = plainMerlinFacts(obs, r.id);
     return f.length > 0 ? `${plainSeat(obs, r.id)}（${f.join('、')}）` : plainSeat(obs, r.id);
   });
-  return `${head}目前最像梅林的是 ${rows.join('、')}${second.length > 0 ? `，其次 ${plainSeats(obs, second.map((r) => r.id))}` : ''}。`;
+  return `${head}目前最像的是 ${rows.join('、')}${second.length > 0 ? `，其次 ${plainSeats(obs, second.map((r) => r.id))}` : ''}。`;
 }
 
 // ── 規則翻譯（前向推理的決策路徑） ──────────────────────────────
@@ -376,10 +368,10 @@ export function plainPurposes(purposes: Readonly<Record<string, number>> | undef
     .join('，其次是');
 }
 
-type RuleFn = (m: RegExpMatchArray, obs: PlayerObservation, action: AgentAction, tuning?: Readonly<AgentTuning>) => string;
+type RuleFn = (m: RegExpMatchArray, obs: PlayerObservation, action: AgentAction, tuning: Readonly<AgentTuning>) => string;
 
-/** 這一票是不是照紅方兩勝的第 4 局讀（`r4MatchPoint` 位元 2；沒給設定時只看局面）。 */
-const mpVote = (obs: PlayerObservation, tuning?: Readonly<AgentTuning>): boolean => (tuning ? r4MatchPointNow(tuning, obs, 2) : r4MatchPointCell(obs));
+/** 這一票是不是照紅方兩勝的第 4 局讀（`r4MatchPoint` 位元 2）。設定一定要給：只看局面會漏掉陣營和紅方的忠臣視角（#600 第 3 點）。 */
+const mpVote = (obs: PlayerObservation, tuning: Readonly<AgentTuning>): boolean => r4MatchPointNow(tuning, obs, 2);
 const offTeam = (obs: PlayerObservation): boolean => !(obs.proposedTeam ?? []).includes(obs.myPlayerId);
 
 /**
@@ -627,7 +619,7 @@ const TEAM_STEPS: ReadonlyArray<[RegExp, string | StepFn]> = [
 ];
 
 /** 一條決策路徑的白話；認不得的回傳 null。 */
-export function plainRuleText(desc: string, obs: PlayerObservation, action: AgentAction, tuning?: Readonly<AgentTuning>): string | null {
+export function plainRuleText(desc: string, obs: PlayerObservation, action: AgentAction, tuning: Readonly<AgentTuning>): string | null {
   for (const [re, fn] of RULES) {
     const m = desc.match(re);
     if (m) return typeof fn === 'string' ? fn : fn(m, obs, action, tuning);
@@ -670,8 +662,14 @@ export function plainTeamSteps(summary: string, obs?: PlayerObservation): { step
   return { steps, unknown, logic };
 }
 
+/** 評分之後第一步就整隊換掉的（評分挑的那一隊不算數了）：白話直接說這是什麼隊，不再說「逐一比過」。 */
+const WHOLE_SWAPS: ReadonlyArray<[RegExp, string]> = [
+  [/^blue clean-lead team/, '照它的讀法最乾淨的隊'],
+  [/^red clean-look team/, '好人眼中看起來最乾淨的隊，比較不會被懷疑'],
+];
+
 /**
- * 前向推理一般路徑（沒有特定規則、照評分取最高）的白話：派隊是「把每一種可能的隊比過」，投票／任務牌是「比較兩個選項」，
+ * 前向推理一般路徑（沒有特定規則、照評分取最高）的白話：派隊是「把可能的隊逐一比過」，投票／任務牌是「比較兩個選項」，
  * 加上這一局的目標（只講先後）和之後的調整步驟。不講分數、幾成（#596）：誰可疑、為什麼，在「它怎麼看」和後面的比較裡。
  */
 export function plainScored(
@@ -680,7 +678,7 @@ export function plainScored(
   trace: { candidatesEvaluated: number; purposes?: Readonly<Record<string, number>>; summary?: string },
 ): string {
   const purposes = plainPurposes(trace.purposes);
-  const aim = purposes ? `這一局它最看重${purposes}` : '';
+  const aim = purposes ? `（最看重${purposes}）` : '';
   if (action.type === 'team_select') {
     const { steps, unknown, logic } = plainTeamSteps(trace.summary ?? '', obs);
     if (logic) {
@@ -689,18 +687,22 @@ export function plainScored(
       if (unknown > 0) parts.push(`另外還有 ${unknown} 條調整規則改過人選（規則原文在細節裡）`);
       return parts.join('。');
     }
-    const parts = [`這一手沒有特定的規則：它把 ${trace.candidatesEvaluated} 種可能的隊伍逐一比過，挑隊上的人最不可疑、最符合這一局目標的一隊${aim ? `；${aim}` : ''}`];
-    if (steps.length > 0) parts.push(`接著${steps.join('；再')}`);
+    const swap = WHOLE_SWAPS.find(([re]) => re.test(teamStepLabels(trace.summary ?? '')[0] ?? ''));
+    const rest = swap ? steps.slice(1) : steps;
+    const pick = swap ? swap[1] : `${obs.myTeam === 'evil' ? '' : '隊上的人最不可疑、'}最符合這一局目標的一隊${aim}`;
+    const parts = [rest.length > 0
+      ? `它先${swap ? '' : '把可能的隊伍逐一比過，'}挑${pick}，再${rest.join('；再')}`
+      : swap ? `這是${pick}` : `它把可能的隊伍逐一比過，這是${pick}`];
     if (unknown > 0) parts.push(`另外還有 ${unknown} 條調整規則改過人選（規則原文在細節裡）`);
     return parts.join('。');
   }
   if (action.type === 'team_vote') {
-    return `這一票沒有特定的規則：它比較贊成和反對，${aim ? `${aim}；照這些目標，` : ''}${voteWord(action)}比較有利`;
+    return `它比較贊成和反對，照這一局的目標${aim}，${voteWord(action)}比較有利`;
   }
   if (action.type === 'quest_vote') {
-    return `這張牌沒有特定的規則：它比較出成功和出失敗，${aim ? `${aim}；照這些目標，` : ''}${action.vote === 'fail' ? '出失敗' : '出成功'}比較有利`;
+    return `它比較出成功和出失敗，照這一局的目標${aim}，${action.vote === 'fail' ? '出失敗' : '出成功'}比較有利`;
   }
-  return aim ? `這一步沒有特定的規則，挑最符合目標的選項；${aim}` : '這一步沒有特定的規則，挑最符合目標的選項';
+  return `它挑最符合這一局目標的選項${aim}`;
 }
 
 // ── 選擇 ─────────────────────────────────────────────────────────

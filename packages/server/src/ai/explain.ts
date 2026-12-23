@@ -49,7 +49,7 @@ import { merlinPickFacts } from './redAssassinTalk';
 import { adjustedProbabilities, doomedTierCandidates, tierCandidates, visibleRedEvidence } from './assassin/VisibleRedProposals';
 import {
   type PlainKind, type PlainReason, type SeatWhy, plainActionTxt, plainAlliesOn, plainKnow, plainMismatch, plainReadMerlin, plainReadRed, plainRuleText,
-  plainScored, plainSeat, plainSeats, plainTeamCompare, readBasis, teamStepLabels, unknownTeamSteps, voteKindTxt,
+  plainScored, plainSeat, plainSeats, plainTeamCompare, readBasis, seesAllies, teamStepLabels, unknownTeamSteps, voteKindTxt,
 } from './explainPlain';
 import { BayesEvidence, certaintyDrivers, eventZh, type EvidenceEvent } from './explainEvidence';
 import { flowReadsFor, flowTailZh } from './explainFlow';
@@ -806,7 +806,7 @@ function seatWhyOf(obs: PlayerObservation, ev: BayesEvidence): SeatWhy {
 
 /** 這個座位「怎麼看各家」：好人照這一手讀的後驗（有的話），奧伯倫看公開紀錄，看得到隊友的紅方看誰像梅林。 */
 function readTxt(obs: PlayerObservation, ev?: BayesEvidence | null): string {
-  if (seesAlliesOf(obs)) return plainReadMerlin(obs, rankMerlinLike(obs));
+  if (seesAllies(obs)) return plainReadMerlin(obs, rankMerlinLike(obs));
   if (ev) return plainReadRed(obs, ev.ranked(), '', seatWhyOf(obs, ev));
   return plainReadRed(obs, rankRedSuspicion(obs));
 }
@@ -928,10 +928,6 @@ export function voteEvidence(
 
 function failsRequiredFor(obs: PlayerObservation): number {
   return AVALON_CONFIG[obs.playerCount ?? obs.allPlayerIds.length]?.questFailsRequired?.[(obs.currentRound ?? 1) - 1] ?? 1;
-}
-
-function seesAlliesOf(obs: PlayerObservation): boolean {
-  return obs.myTeam === 'evil' && !isOberon(obs);
 }
 
 function plainOf(obs: PlayerObservation, kind: PlainKind, choice: string, read?: string): PlainReason {

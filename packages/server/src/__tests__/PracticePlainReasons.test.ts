@@ -229,11 +229,11 @@ describe('白話的小工具', () => {
       'good Bayesian vote criteria (onDefault)',
       'red normal vote (as a loyal)',
     ]) {
-      const t = plainRuleText(desc, o, vote);
+      const t = plainRuleText(desc, o, vote, DEFAULT_AGENT_TUNING);
       expect(t, desc).not.toBeNull();
       expect(t!, desc).not.toMatch(/[A-Za-z]{3,}/);
     }
-    expect(plainRuleText('some unknown rule', o, vote)).toBeNull();
+    expect(plainRuleText('some unknown rule', o, vote, DEFAULT_AGENT_TUNING)).toBeNull();
   });
 
   it('派隊摘要：評分最高的隊那一段不算調整步驟', () => {
@@ -254,9 +254,12 @@ describe('白話的小工具', () => {
   it('說不出是哪一件事時照實說一次，不寫「它最懷疑 9家：9家 先保留」；理由相同的合成一句（#596）', () => {
     const o = obs({});
     const ranked = [{ id: 's9', score: 0.6 }, { id: 's4', score: 0.6 }, { id: 's7', score: 0.1 }];
-    // 都說不出。
+    // 兩邊都說不出：合成一句。
     const none = plainReadRed(o, ranked.slice(1), '', () => null);
-    expect(none).toBe('它最懷疑 4家，不過沒有哪一件紀錄特別指向他，先保留。相對最放心 7家，不過沒有哪一件紀錄特別替他擔保。');
+    expect(none).toBe('它稍微懷疑 4家、稍微放心 7家，不過沒有哪一件紀錄特別指得出誰好誰壞，先保留。');
+    // 只有放心的那一邊說得出。
+    expect(plainReadRed(o, ranked.slice(1), '', (_id, up) => (up ? null : '出過第 1 局成功的任務')))
+      .toBe('它最懷疑 4家，不過沒有哪一件紀錄特別指向他，先保留。相對最放心 7家：出過第 1 局成功的任務。');
     // 有人說得出、有人說不出。
     const half = plainReadRed(o, ranked, '', (id, up) => (up && id === 's4' ? '在第 1 局任務 256 的隊上（失敗，1 張失敗）' : null));
     expect(half).toContain('它最懷疑 4、9家：4家 在第 1 局任務 256 的隊上（失敗，1 張失敗）；沒有哪一件紀錄特別指向 9家。');
@@ -264,6 +267,16 @@ describe('白話的小工具', () => {
     expect(plainReadRed(o, ranked, '', (_id, up) => (up ? '是它親眼看到的紅方' : null))).toContain('它最懷疑 4、9家：都是它親眼看到的紅方。');
     expect(plainReadRed(o, ranked.slice(1), '', (_id, up) => (up ? '的嫌疑主要來自「第 1 局任務 256 失敗（1 張失敗）」' : null)))
       .toContain('它最懷疑 4家：嫌疑主要來自「第 1 局任務 256 失敗（1 張失敗）」。');
+  });
+
+  it('沒有後驗可以用時（湖、宣告、任務牌）：理由是公開紀錄裡朝那個方向的事，不把讓人放心的事拿來解釋懷疑', () => {
+    // 第 1 局 256 失敗、第 2 局 1347 成功：最懷疑的 2家 只說失敗那件，最放心的 7家 只說成功那件。
+    const o = obs({
+      currentRound: 3, questResults: ['fail', 'success'],
+      questHistory: [{ round: 1, team: ['s2', 's5', 's6'], result: 'fail', failCount: 1 }, { round: 2, team: ['s1', 's3', 's4', 's7'], result: 'success', failCount: 0 }],
+    });
+    const t = plainReadRed(o, [{ id: 's2', score: 0.8 }, { id: 's5', score: 0.6 }, { id: 's7', score: 0.1 }]);
+    expect(t).toBe('它最懷疑 2家：出過第 1 局失敗的任務、第 1 局派出了後來失敗的隊。相對最放心 7家：出過第 2 局成功的任務。');
   });
 
   it('派隊的比較：「它怎麼看」說過的理由不再說一次；只有一家時不寫「都」', () => {
@@ -400,11 +413,11 @@ describe('白話理由：忠臣與派西的湖、紅方兩勝的第 4 局（純�
     expect(ex.plain!.choice).toContain('這局開紅就輸');
     expect(ex.plain!.choice).toContain('兩個紅方同車');
     expect(ex.plain!.choice).not.toContain('。。');
-    // 拇指放在兩個世界的框架裡說，不列在「最懷疑」「最放心」「最沒把握」底下（#596）。
+    // 拇指放在兩個世界的框架裡說，不列在「（最／稍微）懷疑」「（最／稍微）放心」「最沒把握」底下（#596）。
     expect(ex.plain!.read).toContain('2、7家 是它看到的兩根拇指');
     expect(ex.plain!.read).toContain('分成兩個世界來讀');
     const listed = (txt: string, label: RegExp): string[] => [...txt.matchAll(label)].flatMap((m) => m[1].split('、'));
-    for (const label of [/它最懷疑 ([0-9、]+)家/g, /相對最放心 ([0-9、]+)家/g, /它最懷疑的 ([0-9、]+)家/g, /它最沒把握的是 ([0-9、]+)家/g]) {
+    for (const label of [/它(?:最|稍微)懷疑 ([0-9、]+)家/g, /(?:相對最|稍微)放心 ([0-9、]+)家/g, /它最懷疑的 ([0-9、]+)家/g, /它最沒把握的是 ([0-9、]+)家/g]) {
       const seats = listed(txt, label);
       expect(seats, String(label)).not.toContain('2');
       expect(seats, String(label)).not.toContain('7');
@@ -525,11 +538,16 @@ describe('白話理由第二批（#596、#600）', () => {
     const o = obs({ myPlayerId: 's3', gamePhase: 'team_select', proposedTeam: [] });
     const trace = { candidatesEvaluated: 126, purposes: { threeBlueWins: 0.7, hideMerlin: 0.3 }, summary: '' };
     const team = plainScored(o, { type: 'team_select', teamIds: ['s3', 's4', 's7', 's9'] }, trace);
-    expect(team).toBe('這一手沒有特定的規則：它把 126 種可能的隊伍逐一比過，挑隊上的人最不可疑、最符合這一局目標的一隊；這一局它最看重讓好人拿下任務，其次是藏住梅林');
+    expect(team).toBe('它把可能的隊伍逐一比過，這是隊上的人最不可疑、最符合這一局目標的一隊（最看重讓好人拿下任務，其次是藏住梅林）');
+    // 評分之後整隊換成最乾淨的隊：只說最後這一隊是什麼隊，不說「逐一比過」（那是沒派的那一隊）。
+    const clean = 'team_select → team [s3,s4,s7,s9] (score=0.1) → blue clean-lead team';
+    expect(plainScored(o, { type: 'team_select', teamIds: ['s3', 's4', 's7', 's9'] }, { ...trace, summary: clean })).toBe('這是照它的讀法最乾淨的隊');
+    expect(plainScored(o, { type: 'team_select', teamIds: ['s3', 's4', 's7', 's9'] }, { ...trace, summary: `${clean} → answer the earlier proposals (wiki-24)` }))
+      .toBe('它先挑照它的讀法最乾淨的隊，再回應前面的提議：前一位隊長看起來像紅方就修正他的隊，像好人就尊重他的隊（解讀前人派票）');
     const vote = plainScored(o, { type: 'team_vote', vote: false }, trace);
-    expect(vote).toBe('這一票沒有特定的規則：它比較贊成和反對，這一局它最看重讓好人拿下任務，其次是藏住梅林；照這些目標，反對比較有利');
+    expect(vote).toBe('它比較贊成和反對，照這一局的目標（最看重讓好人拿下任務，其次是藏住梅林），反對比較有利');
     const card = plainScored(o, { type: 'quest_vote', vote: 'success' }, { candidatesEvaluated: 2 });
-    expect(card).toBe('這張牌沒有特定的規則：它比較出成功和出失敗，出成功比較有利');
+    expect(card).toBe('它比較出成功和出失敗，照這一局的目標，出成功比較有利');
     for (const t of [team, vote, card]) expect(t).not.toMatch(SECOND_BATCH);
   });
 
@@ -545,7 +563,7 @@ describe('白話理由第二批（#596、#600）', () => {
       ['red hide early', card], ['red: hide on this mission', card], ['human red card', card], ['red lead off', vote],
     ];
     for (const [desc, action] of rules) {
-      const t = plainRuleText(desc, o, action);
+      const t = plainRuleText(desc, o, action, DEFAULT_AGENT_TUNING);
       expect(t, desc).not.toBeNull();
       expect(t!, desc).not.toMatch(SECOND_BATCH);
       expect(t!, desc).not.toMatch(/[A-Za-z]{3,}/);
