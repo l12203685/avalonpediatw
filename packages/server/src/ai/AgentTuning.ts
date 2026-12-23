@@ -5708,7 +5708,10 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
 /** 從環境變數讀取覆寫（沒設定的開關不出現在結果裡）。 */
 export function tuningFromEnv(env: NodeJS.ProcessEnv = process.env): Partial<AgentTuning> {
   const out: Partial<AgentTuning> = {};
+  // `process.env` 每讀一個名字都要問一次作業系統，開關有幾百個，每做一個機器人都會跑到這裡：先看有設哪些名字（Windows 不分大小寫），有設的才讀。
+  const names = new Set(Reflect.ownKeys(env).map((k) => String(k).toUpperCase()));
   for (const key of AGENT_TUNING_KEYS) {
+    if (!names.has(AGENT_TUNING_ENV[key])) continue;
     const raw = env[AGENT_TUNING_ENV[key]];
     if (raw === undefined || raw.trim() === '') continue;
     try {

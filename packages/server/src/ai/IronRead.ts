@@ -34,6 +34,7 @@ import { AVALON_CONFIG } from '@avalon/shared';
 import type { LakePublicRecord, PlayerObservation, QuestRecord, VoteRecord } from './types';
 import { enumerateL1Staged, enumerateWorlds, certaintyParamsFor } from './belief/Certainty';
 import { evilCountFor, popcount } from './worlds';
+import { publicFactsOf, publicRecordOf, type PublicFacts, type PublicRecord } from './sharedObs';
 
 export type IronTeamRule = 'R-RED' | 'R-CERT' | 'R-CHAIN' | 'R-BLUE' | 'R-TRUST' | 'R-OVER';
 export type IronVoteRule = 'V-RED' | 'V-CERT' | 'V-OVER';
@@ -269,7 +270,21 @@ function minReds(ws: readonly number[], team: number): number {
 
 // ── 規則 ────────────────────────────────────────────────────────
 
-/** 一個座位、一個時間點的主觀視角（公開資訊＋讀出來的鐵紅＋「我是好人」）。 */
+const REMEMBERED_MAX = 1000;
+function remembered<T>(table: Map<string, T>, key: string, make: () => T): T {
+  let x = table.get(key);
+  if (x === undefined) {
+    x = make();
+    if (table.size >= REMEMBERED_MAX) table.clear();
+    table.set(key, x);
+  }
+  return x;
+}
+
+type TeamRead = Readonly<{ rules: readonly IronTeamRule[]; witness: readonly string[] }>;
+type VoteRead = Readonly<{ rules: readonly IronVoteRule[]; witness: readonly string[] }>;
+
+/** 一個座位、一個時間點的主觀視角（公開資訊＋讀出來的鐵紅＋「我是好人」）。同一個視角會被每一個座位、之後每一次重讀共用：只能讀。 */
 export class IronView {
   readonly ids: readonly string[];
   readonly full: number;
@@ -300,10 +315,15 @@ export class IronView {
     return this.ids.filter((_, i) => (mask & (1 << i)) !== 0);
   }
 
+  private readonly bySeat = new Map<string, readonly number[]>();
+  private readonly teamReads = new Map<string, TeamRead>();
+  private readonly voteReads = new Map<string, VoteRead>();
+
   /** S 的主觀世界（S 是好人）；空 = S 已經是鐵紅。 */
-  subjective(seat: string): number[] {
-    const b = this.bit(seat);
-    return this.worlds.filter((w) => (w & b) === 0);
+  subjective(seat: string): readonly number[] {
+    let ws = this.bySeat.get(seat);
+    if (!ws) { const b = this.bit(seat); ws = this.worlds.filter((w) => (w & b) === 0); this.bySeat.set(seat, ws); }
+    return ws;
   }
 
   /** S 是不是已經是鐵紅（公開＋讀法）。 */
@@ -315,7 +335,11 @@ export class IronView {
    * 隊長 S 派 T 違反的規則（主規則在前；空 = 沒有違反）。S 已經是鐵紅時空。`endorsed` = S 這一局已經認定是好人的人
    * （派過的隊＋外白過的隊；R-OVER 用）。
    */
-  teamRules(seat: string, team: readonly string[], endorsed = 0): { rules: IronTeamRule[]; witness: string[] } {
+  teamRules(seat: string, team: readonly string[], endorsed = 0): TeamRead {
+    return remembered(this.teamReads, `${seat}|${team.join(',')}|${endorsed}`, () => this.readTeam(seat, team, endorsed));
+  }
+
+  private readTeam(seat: string, team: readonly string[], endorsed: number): TeamRead {
     const ws = this.subjective(seat);
     if (ws.length === 0) return { rules: [], witness: [] };
     const self = this.bit(seat);
@@ -366,7 +390,11 @@ export class IronView {
   }
 
   /** S 贊成 T 違反的規則（`endorsed` 同 `teamRules`；V-OVER 只看外白：S 不在隊上）。 */
-  voteRules(seat: string, team: readonly string[], endorsed = 0): { rules: IronVoteRule[]; witness: string[] } {
+  voteRules(seat: string, team: readonly string[], endorsed = 0): VoteRead {
+    return remembered(this.voteReads, `${seat}|${team.join(',')}|${endorsed}`, () => this.readVote(seat, team, endorsed));
+  }
+
+  private readVote(seat: string, team: readonly string[], endorsed: number): VoteRead {
     const ws = this.subjective(seat);
     if (ws.length === 0) return { rules: [], witness: [] };
     const t = this.mask(team);
@@ -422,13 +450,26 @@ interface Scan {
   base: Base;
 }
 
+/**
+ * 同一段任務與湖：確定層的世界、每一組「讀出來的鐵紅」的視角只做一次。每多一次提議、每一個觀察者都會把整段紀錄從頭讀一遍，
+ * 讀到的都是同一批視角（`IronView` 記得自己答過的規則）。
+ */
+interface FactsRead { bases: Map<string, Base>; views: Map<string, IronView> }
+const readByFacts = new WeakMap<PublicFacts, FactsRead>();
+function factsReadOf(h: IronHistory): FactsRead {
+  const facts = publicFactsOf(h);
+  let r = readByFacts.get(facts);
+  if (!r) { r = { bases: new Map(), views: new Map() }; readByFacts.set(facts, r); }
+  return r;
+}
+
 class Reader {
   readonly h: IronHistory;
   readonly ids: readonly string[];
   readonly evs: Ev[];
   readonly quests: QuestRecord[];
   readonly lakes: LakePublicRecord[];
-  private readonly cache = new Map<string, Base>();
+  private readonly shared: FactsRead;
 
   readonly conventions: boolean;
   readonly goodMask: number;
@@ -443,6 +484,7 @@ class Reader {
     this.evs = events(h);
     this.quests = sortedQuests(h);
     this.lakes = h.lakeHistory ?? [];
+    this.shared = factsReadOf(h);
   }
 
   /**
@@ -451,19 +493,16 @@ class Reader {
    */
   base(quests: number, lakes: number, dropLake?: number, own = false): Base {
     const mask = own ? this.goodMask : 0;
-    const k = `${quests}|${lakes}|${dropLake ?? ''}|${mask}`;
-    let b = this.cache.get(k);
-    if (!b) {
-      b = baseWorlds(this.h, this.quests.slice(0, quests), this.lakes.slice(0, lakes), dropLake, this.conventions, mask);
-      this.cache.set(k, b);
-    }
-    return b;
+    return remembered(this.shared.bases, `${quests}|${lakes}|${dropLake ?? ''}|${mask}|${this.conventions ? 1 : 0}`,
+      () => baseWorlds(this.h, this.quests.slice(0, quests), this.lakes.slice(0, lakes), dropLake, this.conventions, mask));
   }
 
   viewAt(quests: number, lakes: number, required: number): IronView {
-    const ws = this.base(quests, lakes).worlds.filter((w) => (w & required) === required);
-    const good = this.lakes.slice(0, lakes).filter((l) => l.declaredClaim === 'good').map((l) => ({ holder: l.holderId, target: l.targetId }));
-    return new IronView(this.ids, ws, good);
+    return remembered(this.shared.views, `${quests}|${lakes}|${required}|${this.conventions ? 1 : 0}`, () => {
+      const ws = this.base(quests, lakes).worlds.filter((w) => (w & required) === required);
+      const good = this.lakes.slice(0, lakes).filter((l) => l.declaredClaim === 'good').map((l) => ({ holder: l.holderId, target: l.targetId }));
+      return new IronView(this.ids, ws, good);
+    });
   }
 
   private bit(id: string): number {
@@ -552,7 +591,7 @@ class Reader {
         endorse(ev.actor, ev.team ?? []);
         if (r.rules.length > 0) {
           const team = ev.team ?? [];
-          const c = add({ seat: ev.actor, rule: r.rules[0], rules: r.rules, kind: 'propose', round: ev.round, attempt: ev.attempt, witness: r.witness, at: ev.at }, q, l,
+          const c = add({ seat: ev.actor, rule: r.rules[0], rules: [...r.rules], kind: 'propose', round: ev.round, attempt: ev.attempt, witness: [...r.witness], at: ev.at }, q, l,
             (v0) => v0.teamRules(ev.actor, team).rules, team);
           if (c) return { violations, required, conflict: c, view, base: this.base(q, l) };
         }
@@ -566,7 +605,7 @@ class Reader {
           const r = view.voteRules(id, ev.team ?? [], before.get(id) ?? 0);
           if (r.rules.length === 0) continue;
           const team = ev.team ?? [];
-          const c = add({ seat: id, rule: r.rules[0], rules: r.rules, kind: 'vote', round: ev.round, attempt: ev.attempt, witness: r.witness, at: ev.at }, q, l,
+          const c = add({ seat: id, rule: r.rules[0], rules: [...r.rules], kind: 'vote', round: ev.round, attempt: ev.attempt, witness: [...r.witness], at: ev.at }, q, l,
             (v0) => v0.voteRules(id, team).rules, team);
           if (c) return { violations, required, conflict: c, view, base: this.base(q, l) };
         }
@@ -663,6 +702,20 @@ function readRequired(h: IronHistory): number {
  * `gamePhase === 'team_vote'`）也先算這一次提議的隊長讀法——投票的人看得到。
  */
 export function ironViewNow(obs: PlayerObservation): IronView {
+  // 只看公開紀錄（和正在投票的那一次提議）：同一個時刻每個座位、決策的每一層問到的是同一個視角，只算一次。
+  const rec = publicRecordOf(obs);
+  let views = nowViews.get(rec);
+  if (!views) { views = new Map(); nowViews.set(rec, views); }
+  const voting = obs.gamePhase === 'team_vote' && obs.currentLeader ? obs.proposedTeam ?? [] : [];
+  const k = voting.length > 0 ? `${obs.currentLeader}|${voting.join(',')}` : '';
+  let view = views.get(k);
+  if (!view) { view = viewNow(obs); views.set(k, view); }
+  return view;
+}
+
+const nowViews = new WeakMap<PublicRecord, Map<string, IronView>>();
+
+function viewNow(obs: PlayerObservation): IronView {
   const h: IronHistory = obs;
   const reader = new Reader(h);
   const quests = reader.quests.length;

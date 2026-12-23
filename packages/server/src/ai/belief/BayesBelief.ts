@@ -29,6 +29,7 @@ import STRONG_TABLE_GAMEDB_PR80 from './likelihoods_strong_gamedb_pr80.json';
 import { policyVoteLog } from '../infl/policyRead';
 // Round 33 `beliefRecursive`: the level-1 recursive reader (its level-0 seat views call this module's posterior: `useMix` restores its state).
 import { recursiveLogs, recursiveRoleShares, type RoleShare } from '../infl/recursiveRead';
+import { popcount as sizeOf } from '../infl/flow';
 // Round 92 `recursiveRead92`: the level-k proposal reader (its own module; it does not import this one).
 import { levelKDelta92, levelKWorldIndex92 } from './levelK92';
 import { percivalRead39 } from '../BlueRound39Percival';
@@ -41,13 +42,14 @@ import { missionFailed } from '../missionFacts';
 import { merlinCoverMix77 } from '../Round77';
 // Round 89 `worldDM89` (Phase B): the joint (W, D, M) layer (a circular import: Round89 reads nothing from this module at load time).
 import { dm89Applies, dm89Cfg, dm89Log, dm89Pre, dm89RedLakeEvil, type DM89Cfg } from '../Round89';
-import { ml90Applies, ml90Cfg, ml90Key, ml90Weights, type Ml90Cfg } from '../Round90';
+import { ml90Applies, ml90Cfg, ml90Weights, type Ml90Cfg } from '../Round90';
 import { bite96, biteLog96 } from './bite96';
 // 2026-12-10 派西校正（`flowRead1210`、`percivalMerlinInfo`）：純計算，不讀這個檔案。
 import { flowLogs1210, flowReadApplies, flowReadParts, merlinInfoApplies1210, percivalMerlinInfo1210, type FlowReadCfg } from './flowRead1210';
 // 2026-12-11 忠臣視角的資訊流（`loyalFlowView`）：純計算；隊長合理度用 `Round50.proposalReads50` 的 d。
 import { loyalFlowItems, loyalFlowLogs, loyalFlowOwnViewApplies, percivalConsistencyItems, percivalLeaderVision, loyalFlowViewApplies, percivalReadsOnlyApplies, PERCIVAL_SELF_TERMS, LOYAL_FLOW_READS_1215, LOYAL_FLOW_ACT_DEDUPE, LOYAL_FLOW_RED_OPPOSE, loyalFlowStrengthsOf, LOYAL_FLOW_TERMS, type LoyalFlowItem, type LoyalFlowStrengths, type LoyalFlowViewCfg } from './loyalFlowView';
 import { proposalReads50 } from '../Round50';
+import { obsContentOf, publicRecordOf, type ObsContent, type PublicRecord } from '../sharedObs';
 
 interface Table {
   vote: Record<string, [number, number]>;
@@ -104,12 +106,12 @@ const blendW = (m: number, human: number, bot: number): number => (m > 0 ? (1 - 
  * Memo of the blended table lookups for the current `mix` (the posterior asks the same few hundred cells millions of
  * times per game; building the string keys was ~40% of a game's CPU). Pure cache: same numbers as the uncached path.
  */
-interface ProbMemo { vote: Float64Array; voteLog: Float64Array; proposal: Float64Array; mission: Float64Array }
+interface ProbMemo { vote: Float64Array; voteLog: Float64Array; proposal: Float64Array; mission: Float64Array; alone: Float64Array }
 // One store keyed by every input of the cached cells (blend weight, which bot table for votes/proposals and for missions, strong parts):
 // the old per-store numeric key `m * 100 + parts` collided (e.g. m 0.1 + parts 5 and m 0 + parts 15 both 15) and the strong store ignored
 // `next`/`missionNext`, so a posterior could read cells cached by an earlier call made with other options.
 const memos = new Map<string, ProbMemo>();
-const newMemo = (): ProbMemo => ({ vote: new Float64Array(64).fill(NaN), voteLog: new Float64Array(128).fill(NaN), proposal: new Float64Array(48).fill(NaN), mission: new Float64Array(216).fill(NaN) });
+const newMemo = (): ProbMemo => ({ vote: new Float64Array(64).fill(NaN), voteLog: new Float64Array(128).fill(NaN), proposal: new Float64Array(48).fill(NaN), mission: new Float64Array(216).fill(NaN), alone: new Float64Array(8).fill(NaN) });
 let memo: ProbMemo = newMemo();
 memos.set('0|0|0|0', memo);
 /** The arguments of the last `useMix` (round 33: a posterior computed inside another — the recursive reader's level-0 seat views — restores them). */
@@ -189,21 +191,21 @@ function biteVoteLog(mode: number, red: boolean, approve: boolean): number | nul
   return v;
 }
 
-/** log P(vote) of a red on the team, R3+, from the `voteAlone` cells (bot table only); null when the cell is missing (`redAloneCells`). */
-const aloneMemo = new Map<string, number | null>();
-function redAloneVoteLog(alone: boolean, keyRound: boolean, approve: boolean): number | null {
-  const k = `${TH === TS ? 'S' : ''}${TB === TB_NEXT ? 'n' : 'c'}|${mixV}|${alone ? 'alone' : 'ally'}|${keyRound ? 'key' : 'r3'}|${approve ? 1 : 0}`;
-  if (aloneMemo.has(k)) return aloneMemo.get(k)!;
+/** log P(vote) of a red on the team, R3+, from the `voteAlone` cells (bot table only); Infinity when the cell is missing (`redAloneCells`). */
+function redAloneVoteLog(alone: boolean, keyRound: boolean, approve: boolean): number {
+  const at = (alone ? 4 : 0) | (keyRound ? 2 : 0) | (approve ? 1 : 0);
+  const had = memo.alone[at];
+  if (!Number.isNaN(had)) return had;
   // The strong table carries its own `voteAlone` cells (round 26); otherwise only the bot table has them.
   const src = TH === TS ? TS : mixV > 0 ? TB : undefined;
   const c = src ? src.voteAlone?.[`evil|${alone ? 'alone' : 'ally'}|${keyRound ? 'key' : 'r3'}`] ?? (keyRound ? src.voteAlone?.[`evil|${alone ? 'alone' : 'ally'}|r3`] : undefined) : undefined;
-  let v: number | null = null;
+  let v = Infinity;
   if (c) {
     const pBot = smooth(c[0], c[1]);
     const p = TH === TS ? pBot : blendW(mixV, voteProbIn(T, 'evil', true, true, 3, keyRound), pBot);
     v = Math.log(approve ? p : 1 - p);
   }
-  aloneMemo.set(k, v);
+  memo.alone[at] = v;
   return v;
 }
 
@@ -345,17 +347,42 @@ interface Posterior {
   maskOf: (ids: readonly string[]) => number;
 }
 
+/**
+ * 座位 → 位元（`Certainty` 的順序：在 `allPlayerIds` 的位置；沒有的 id = 0），同一個座位陣列只做一份。
+ * 後驗會留得比一個決定久（照內容共用）：兩個函式寫在外面，才不會連著 `posteriorWith` 裡那一整包（紀錄、觀察、每一票）。
+ */
+const seatBits = new WeakMap<readonly string[], { n: number; bitOf: Posterior['bitOf']; maskOf: Posterior['maskOf'] }>();
+function seatBitsOf(ids: readonly string[]): { bitOf: Posterior['bitOf']; maskOf: Posterior['maskOf'] } {
+  let s = seatBits.get(ids);
+  if (!s || s.n !== ids.length) {
+    const bits = new Map(ids.map((id, i) => [id, 1 << i] as const));
+    const bitOf = (id: string): number => bits.get(id) ?? 0;
+    s = { n: ids.length, bitOf, maskOf: (t) => t.reduce((m, id) => m | bitOf(id), 0) };
+    seatBits.set(ids, s);
+  }
+  return s;
+}
+
 const caches = new Map<string, WeakMap<PlayerObservation, Posterior>>();
+/** 選項的識別字串：內容一樣就一樣（照選項物件記住；其他模組照選項分快取用）。 */
+export const bayesOptionsId = (o: Readonly<BayesOptions>): string => level0Signature(o);
+
 /** Round 39 review: a stable signature of the recursive reader's level-0 options (memoized per options object). */
 const level0Sigs = new WeakMap<BayesOptions, string>();
 const level0SigIds = new Map<string, string>();
+const LEVEL0_SIGS_MAX = 4096;
+let nextSigId = 0;
 function level0Signature(o: BayesOptions | undefined): string {
   if (!o) return '-';
   let sig = level0Sigs.get(o);
   if (sig === undefined) {
     const json = JSON.stringify(o, (_k, v: unknown) => (v instanceof Map ? [...v.entries()] : v instanceof Set ? [...v] : v));
     let id = level0SigIds.get(json);
-    if (id === undefined) { id = String(level0SigIds.size); level0SigIds.set(json, id); }
+    if (id === undefined) {
+      if (level0SigIds.size >= LEVEL0_SIGS_MAX) level0SigIds.clear(); // 編號不重用：清掉只會多算，不會拿到別組選項的
+      id = String(nextSigId++);
+      level0SigIds.set(json, id);
+    }
     sig = id;
     level0Sigs.set(o, sig);
   }
@@ -663,14 +690,6 @@ export interface BayesOptions {
 /** Near-impossible event under the strict-Merlin model. */
 const STRICT_EPS = 0.03;
 
-// Keyed by the blend value plus every option that changes the team_select posterior below this branch and is not otherwise in the observation
-// (`lakeCal`, the pending-proposal flag), so a candidate and the default evaluated on one observation object never share an entry.
-const blendCaches = new Map<string, WeakMap<PlayerObservation, Posterior>>();
-
-// Keyed by the base posterior (itself cached per observation and per every option that changes it), so a cached result is reused only for the
-// same base: the round-38 readers that sit on top of it (`ownView`, `beliefThumbNoStain`) cannot hand one option set's result to another.
-const ownViewCache = new WeakMap<Posterior, Map<string, Posterior>>();
-
 /** Round 38 `ownView`: does the viewer's own prior apply to this team pick, and how strongly (0 = not at all). */
 export function ownViewStrength(obs: PlayerObservation, scope: number, maxRound = 0): number {
   if (maxRound > 0 && (obs.currentRound ?? 1) > maxRound) return 0;
@@ -684,6 +703,18 @@ export function ownViewStrength(obs: PlayerObservation, scope: number, maxRound 
   // none from 30% up (R3 fourth 36%, R4 first 55%) and none on the forced fifth.
   const go = OWN_VIEW_GO_RATE[obs.currentRound ?? 1]?.[fc] ?? 0.3;
   return Math.max(0, 1 - go / 0.3);
+}
+
+/**
+ * 這一次挑隊用得到的自己的先驗（`ownView`）；用不到 = null，後驗和沒開一樣（所以可以照內容共用）。
+ * 2026-12-11：`loyalMaxRound`（`loyalFlowView` 開著）只用在開關範圍裡的座位（`loyalFlowSeatApplies`：10 人局藍方忠臣，位元 4 再加派西）；其他座位照 `maxRound`。
+ * 這個階段的位元關著時（例如只開投票的 2 在挑隊）也照 `maxRound`（`loyalFlowOwnViewApplies`）。
+ */
+function ownPriorNow(obs: PlayerObservation, opts: Readonly<BayesOptions>): { sigma: number; keep: number; scope: number; maxRound: number } | null {
+  const ov = opts.ownView;
+  if (!ov) return null;
+  const maxRound = (ov.loyalMaxRound !== undefined && loyalFlowOwnViewApplies(opts.loyalFlow, obs) ? ov.loyalMaxRound : ov.maxRound) ?? 0;
+  return ownViewStrength(obs, ov.scope, maxRound) > 0 ? { sigma: ov.sigma, keep: ov.keep, scope: ov.scope, maxRound } : null;
 }
 
 /** Share of proposals that went on a mission (human records; the same table as `BlueRound37.PROPOSAL_GO_RATE`). */
@@ -795,66 +826,79 @@ function ownViewOffsetsOf(obs: PlayerObservation, cfg: { sigma: number; keep: nu
   return out;
 }
 
+/** 問過的後驗：選項的簽名 → 後驗。 */
+type Asked = Map<string, Posterior>;
+/** 內容一樣的觀察共用的那一份（`sharedObs.ts`：複製出來的視角、別的座位推想同一個人、下一次再問）。 */
+const askedByContent = new WeakMap<ObsContent, Asked>();
+/** 每一份觀察問過的（`mine`）、照內容認到的（`content`：看現場的、不看現場的各一份，用到才認），和第一次問時紀錄有多長。 */
+interface Asking { mine: Asked; content: (ObsContent | undefined)[]; nv: number; nq: number; nl: number }
+const askedOf = new WeakMap<PlayerObservation, Asking>();
+
+/** 後驗看不看現場（輪到誰派、派了誰、第幾次）：只有還沒表決的提議（`beliefPendingProposal`）和模型的特徵（`mlBelief90`）看。 */
+const readsTable = (opts: Readonly<BayesOptions>): boolean => opts.pendingProposal === true || opts.ml90 !== undefined;
+
 function posterior(obs: PlayerObservation, opts: Readonly<BayesOptions>): Posterior {
+  let a = askedOf.get(obs);
+  if (!a) {
+    a = { mine: new Map(), content: [], nv: obs.voteHistory.length, nq: obs.questHistory.length, nl: obs.lakeHistory?.length ?? 0 };
+    askedOf.set(obs, a);
+  }
+  const sig = level0Signature(opts);
+  let out = a.mine.get(sig);
+  if (out) return out;
+  const grown = a.nv !== obs.voteHistory.length || a.nq !== obs.questHistory.length || a.nl !== (obs.lakeHistory?.length ?? 0);
+  if (grown || ownPriorNow(obs, opts)) {
+    // 只給這一份觀察、不共用的：挑隊時自己的先驗（`ownView`：第一次派隊的雜訊是照觀察物件抽的亂數，解釋端也會讓複本借別份的抽樣），
+    // 還有第一次問過之後紀錄又長了的觀察（正式機給的是房間裡會變長的陣列；底下照觀察物件記的快取還是舊的）。
+    out = layeredPosterior(obs, opts);
+  } else if (opts.ownView !== undefined) {
+    out = posterior(obs, under(opts, 'ownView', { ownView: undefined })); // 這裡用不到自己的先驗：和沒開一樣
+  } else {
+    const c = (a.content[readsTable(opts) ? 1 : 0] ??= obsContentOf(obs, readsTable(opts)));
+    let asked = askedByContent.get(c);
+    if (!asked) { asked = new Map(); askedByContent.set(c, asked); }
+    out = asked.get(sig);
+    if (!out) { out = layeredPosterior(c.obs, opts); asked.set(sig, out); }
+  }
+  a.mine.set(sig, out);
+  return out;
+}
+
+/** `opts` 拿掉（換掉）一層的選項。同一份選項、同一層只做一次，簽名也就只算一次（`layer` 要能決定 `patch`）。 */
+const layerOpts = new WeakMap<Readonly<BayesOptions>, Map<string, Readonly<BayesOptions>>>();
+function under(opts: Readonly<BayesOptions>, layer: string, patch: Partial<BayesOptions>): Readonly<BayesOptions> {
+  let m = layerOpts.get(opts);
+  if (!m) { m = new Map(); layerOpts.set(opts, m); }
+  let o = m.get(layer);
+  if (!o) { o = { ...opts, ...patch }; m.set(layer, o); }
+  return o;
+}
+
+function layeredPosterior(obs: PlayerObservation, opts: Readonly<BayesOptions>): Posterior {
   // 2026-12-10 `flowRead1210`／`percivalMerlinInfo`：在所有讀法（含 ml90、thumbBlend74）之上再乘資訊流各項與派西的梅林資訊（關著：這一段不跑）。
   if (opts.flowRead && flowReadApplies(opts.flowRead, obs)) {
-    const cfg = opts.flowRead;
-    const base = posterior(obs, { ...opts, flowRead: undefined });
-    let store = ownViewCache.get(base);
-    if (!store) { store = new Map(); ownViewCache.set(base, store); }
-    const key = `fr|${cfg.termPhases}|${cfg.merlinPhases}`;
-    const hit = store.get(key);
-    if (hit) return hit;
-    const out = flowReadPosterior(obs, base, cfg);
-    store.set(key, out);
-    return out;
+    return flowReadPosterior(obs, posterior(obs, under(opts, 'flowRead', { flowRead: undefined })), opts.flowRead);
   }
   // 2026-12-11 `loyalFlowView`：其他讀法（含 ml90）算完之後再乘忠臣視角的資訊流（關著：這一段不跑）。
   // 2026-12-15：位元 16 開、位元 4 關的派西只讀拇指世界的一致性和「別人怎麼對待我」的幾項（`percivalReadsOnlyApplies`、`PERCIVAL_SELF_TERMS`；ownView 照舊）。
   const lfFull = opts.loyalFlow !== undefined && loyalFlowViewApplies(opts.loyalFlow, obs);
   if (opts.loyalFlow && (lfFull || percivalReadsOnlyApplies(opts.loyalFlow, obs))) {
-    const cfg = opts.loyalFlow;
     // 拿掉 loyalFlow 之前先把 ownView 的 loyalMaxRound 落實（這個座位在範圍裡），下面的 ownView 才不會因為看不到 loyalFlow 而用回 maxRound。
     const ov = opts.ownView;
     const ownView = lfFull && ov && ov.loyalMaxRound !== undefined ? { sigma: ov.sigma, keep: ov.keep, scope: ov.scope, maxRound: ov.loyalMaxRound } : ov;
-    const base = posterior(obs, { ...opts, loyalFlow: undefined, ownView });
-    let store = ownViewCache.get(base);
-    if (!store) { store = new Map(); ownViewCache.set(base, store); }
-    const st = cfg.strengths ?? loyalFlowStrengthsOf(cfg.phases);
-    const key = `lfv|${cfg.phases & 119}|${cfg.maxRound}|${LOYAL_FLOW_TERMS.map((t) => st[t]).join(',')}`;
-    const hit = store.get(key);
-    if (hit) return hit;
-    const out = loyalFlowPosterior(obs, base, cfg, opts);
-    store.set(key, out);
-    return out;
+    const base = posterior(obs, under(opts, lfFull ? 'loyalFlow' : 'loyalFlow-reads', { loyalFlow: undefined, ownView }));
+    return loyalFlowPosterior(obs, base, opts.loyalFlow, opts);
   }
   // Round 90 `mlBelief90`: the whole posterior below, then the worlds tilted toward the model's marginals (off: this branch never runs).
   if (opts.ml90 && ml90Applies(opts.ml90, obs)) {
-    const cfg = opts.ml90;
-    const base = posterior(obs, { ...opts, ml90: undefined });
-    let store = ownViewCache.get(base);
-    if (!store) { store = new Map(); ownViewCache.set(base, store); }
-    const key = ml90Key(cfg);
-    const hit = store.get(key);
-    if (hit) return hit;
-    const out = base.worlds.length > 0 ? { ...base, wts: ml90Weights(obs, base, cfg) } : base;
-    store.set(key, out);
-    return out;
+    const base = posterior(obs, under(opts, 'ml90', { ml90: undefined }));
+    return base.worlds.length > 0 ? { ...base, wts: ml90Weights(obs, base, opts.ml90) } : base;
   }
   // Round 38 `ownView`: the pick's posterior from the viewer's own prior — the world weights times exp(Σ offsets of the reds in the world).
-  // 2026-12-11：`loyalMaxRound`（`loyalFlowView` 開著）只用在開關範圍裡的座位（`loyalFlowSeatApplies`：10 人局藍方忠臣，位元 4 再加派西）；其他座位照 `maxRound`。
-  // 這個階段的位元關著時（例如只開投票的 2 在挑隊）也照 `maxRound`（`loyalFlowOwnViewApplies`）。
-  const ov0 = opts.ownView;
-  const ov = ov0 && ov0.loyalMaxRound !== undefined
-    ? { sigma: ov0.sigma, keep: ov0.keep, scope: ov0.scope, maxRound: opts.loyalFlow && loyalFlowOwnViewApplies(opts.loyalFlow, obs) ? ov0.loyalMaxRound : (ov0.maxRound ?? 0) }
-    : ov0;
-  if (ov && ownViewStrength(obs, ov.scope, ov.maxRound ?? 0) > 0) {
-    const base = posterior(obs, { ...opts, ownView: undefined });
-    const key = `ov|${ov.sigma}|${ov.keep}|${ov.scope}|${ov.maxRound ?? 0}`;
-    let store = ownViewCache.get(base);
-    if (!store) { store = new Map(); ownViewCache.set(base, store); }
-    const hit = store.get(key);
-    if (hit) return hit;
+  const ov = ownPriorNow(obs, opts);
+  if (ov) {
+    // `base` 是照內容共用的：加上自己先驗的結果只記在這一份觀察（`posterior` 的 `mine`），不掛在 `base` 上。
+    const base = posterior(obs, under(opts, 'ownView', { ownView: undefined }));
     const off = ownViewOffsets(obs, ov);
     let out = base;
     if (off && base.worlds.length > 0) {
@@ -863,62 +907,31 @@ function posterior(obs: PlayerObservation, opts: Readonly<BayesOptions>): Poster
       const tot = raw.reduce((a, b) => a + b, 0);
       if (tot > 0) out = { ...base, wts: raw.map((x) => x / tot) };
     }
-    store.set(key, out);
     return out;
   }
   // Round 38 `beliefThumbNoStain` (Percival): see `thumbNoStainPosterior`.
   if (opts.thumbNoStain === true && obs.myRole === 'percival' && (obs.knownWizards ?? []).length === 2) {
-    const base = posterior(obs, { ...opts, thumbNoStain: false });
-    let store = ownViewCache.get(base);
-    if (!store) { store = new Map(); ownViewCache.set(base, store); }
-    const hit = store.get('ns');
-    if (hit) return hit;
-    const out = thumbNoStainPosterior(obs, opts);
-    store.set('ns', out);
-    return out;
+    return thumbNoStainPosterior(obs, opts);
   }
   // Round 40 `percivalRead39=1` (Percival): the share of "thumb A is the red one" is set to the fitted read's 1 − P(A is Merlin); within each thumb
   // assignment the worlds keep their weights, so every Percival decision that reads the posterior (the cleanest team, his votes) uses the read.
   // This runs below the `ownView` branch: at team picks where `ownView` applies, its offsets multiply on top of the tilted weights.
   if (opts.thumbRead39 === true && obs.myRole === 'percival' && (obs.knownWizards ?? []).length === 2 && (obs.seatTeam ?? obs.myTeam) === 'good'
     && obs.publicLoyalView !== true) {
-    const base = posterior(obs, { ...opts, thumbRead39: false });
-    let store = ownViewCache.get(base);
-    if (!store) { store = new Map(); ownViewCache.set(base, store); }
-    const hit = store.get('r40');
-    if (hit) return hit;
-    const out = thumbRead39Posterior(obs, base);
-    store.set('r40', out);
-    return out;
+    return thumbRead39Posterior(obs, posterior(obs, under(opts, 'thumbRead39', { thumbRead39: false })));
   }
   // Round 74 `thumbBlend74` (Round74.ts): the same tilt with the split mixed (log-odds) between the posterior's and the fitted read's.
   if ((opts.thumbBlend74 ?? 0) > 0 && obs.myRole === 'percival' && (obs.knownWizards ?? []).length === 2 && (obs.seatTeam ?? obs.myTeam) === 'good'
     && obs.publicLoyalView !== true) {
-    const base = posterior(obs, { ...opts, thumbBlend74: 0 });
-    let store = ownViewCache.get(base);
-    if (!store) { store = new Map(); ownViewCache.set(base, store); }
-    const key = `b74|${opts.thumbBlend74}`;
-    const hit = store.get(key);
-    if (hit) return hit;
-    const out = thumbRead39Posterior(obs, base, opts.thumbBlend74);
-    store.set(key, out);
-    return out;
+    return thumbRead39Posterior(obs, posterior(obs, under(opts, 'thumbBlend74', { thumbBlend74: 0 })), opts.thumbBlend74);
   }
   // Round 36 `beliefLeadBlend`: where the lead-only recursive reader applies, mix its world weights with the level-0 posterior's
   // (λ·recursive + (1 − λ)·level 0; same L1* worlds) — the pick stays near the current one and only leans toward the recursive read.
   const blend = opts.leadBlend ?? 0;
   if (blend > 0 && blend < 1 && (opts.leadRecursive ?? 0) > 0 && obs.gamePhase === 'team_select' && recursiveLeadInScope(obs, opts.recursiveLeadScope ?? 0)) {
-    // 2026-12-11：鍵 = blend ＋ 整組選項的簽名（以前手寫的鍵漏了 proposalTemper、voteTemper、merlinMixture、強者表等，兩組選項在同一個觀察物件上會拿到對方的結果）。
-    const blendKey = `${blend}|${level0Signature(opts)}`;
-    let store = blendCaches.get(blendKey);
-    if (!store) { store = new WeakMap(); blendCaches.set(blendKey, store); }
-    const hit = store.get(obs);
-    if (hit) return hit;
-    const p1 = posterior(obs, { ...opts, leadBlend: 0 });
-    const p0 = posterior(obs, { ...opts, leadBlend: 0, leadRecursive: 0 });
-    const out = p0.wts.length === p1.wts.length ? { ...p1, wts: p1.wts.map((w, i) => blend * w + (1 - blend) * p0.wts[i]) } : p1;
-    store.set(obs, out);
-    return out;
+    const p1 = posterior(obs, under(opts, 'blend-recursive', { leadBlend: 0 }));
+    const p0 = posterior(obs, under(opts, 'blend-tables', { leadBlend: 0, leadRecursive: 0 }));
+    return p0.wts.length === p1.wts.length ? { ...p1, wts: p1.wts.map((w, i) => blend * w + (1 - blend) * p0.wts[i]) } : p1;
   }
   const strong = opts.strongTables === true || (opts.leadStrongTables === true && obs.gamePhase === 'team_select');
   const prev = mixArgs;
@@ -1058,13 +1071,9 @@ export const baseActStats = { hits: 0, misses: 0 };
 
 /** want：只要這些動作（這一層讀到的）；null = 全部。 */
 interface ActCollect { worlds: readonly number[] | null; acts: Map<string, Float64Array>; want: ReadonlySet<string> | null }
+/** 一個動作在每個世界的那一份；第一次有東西才開陣列（沒讀到的動作不會出現在 `ActCollect.acts`）。 */
+interface ActSlot { act: string; sum: Float64Array | null }
 let actCollect: ActCollect | null = null;
-/**
- * 跨層只算一次的那一份照內容快取（同一個局面常常換一個新的觀察物件再問一次：自對戰裡一半的呼叫是同一個局面）。
- * 鍵 = 後驗的選項鍵 ＋ 整個觀察的內容；最多留 `ACT_CACHE_MAX` 個，滿了整個清掉。
- */
-const actCache = new Map<string, ActCollect>();
-const ACT_CACHE_MAX = 512;
 
 /** 原本的後驗每一個動作（「第幾局-第幾次:座位」）讀進去的那一份，每個世界一個值（`posteriorWith` 的世界順序）。 */
 function baseActReads(obs: PlayerObservation, opts: Readonly<BayesOptions>, want?: ReadonlySet<string>): ActCollect {
@@ -1074,7 +1083,7 @@ function baseActReads(obs: PlayerObservation, opts: Readonly<BayesOptions>, want
   useMix(Math.min(Math.max(opts.botTables ?? 0, 0), 1), opts.botTablesNext === true, opts.botMissionNext === true, strong, opts.strongParts ?? 15);
   try {
     actCollect = ac;
-    posteriorWith(obs, { ...opts, leadBlend: 0, leadRecursive: 0 });
+    posteriorWith(obs, under(opts, 'blend-tables', { leadBlend: 0, leadRecursive: 0 }));
   } finally {
     actCollect = null;
     useMix(...prev);
@@ -1219,6 +1228,14 @@ function recordTempers(obs: PlayerObservation, opts: Readonly<BayesOptions>): { 
   };
 }
 
+/** 一張票的兩項往每個世界加：看投票的人（位元 `b`）是不是紅（+6）、隊上幾個紅（`redsOn`）。 */
+function addVote(sum: Float64Array, worlds: readonly number[], b: number, redsOn: Uint8Array, cell: Float64Array, at: number): void {
+  for (let i = 0; i < sum.length; i++) {
+    const c = at + ((worlds[i] & b) !== 0 ? 6 : 0) + redsOn[i];
+    sum[i] = sum[i] + cell[c] + cell[c + 1];
+  }
+}
+
 function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Posterior {
   // 跨層只算一次（`baseActLogs`）：這一次呼叫順便記下每一個動作在每個世界讀進去的那一份（巢狀的後驗不記）。
   const ac = actCollect;
@@ -1325,11 +1342,6 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
   if (!store) { store = new WeakMap(); caches.set(fullKey, store); }
   const hit = ac ? undefined : store.get(obs);
   if (hit) return hit;
-  const actKey = ac ? `${fullKey}\u0000${ac.want ? [...ac.want].sort().join(',') : '*'}\u0000${JSON.stringify(obs)}` : '';
-  if (ac) {
-    const h = actCache.get(actKey);
-    if (h) { ac.worlds = h.worlds; ac.acts = h.acts; return { worlds: [], wts: [], bitOf: () => 0, maskOf: () => 0 }; }
-  }
   const view = buildCertainty(obs);
   // Round 48 `beliefConventionTremble`: the L0 worlds, the conventions as weights (`trembleLog` below).
   // Round 56b `trembleConventions56b`: only the masked conventions are soft; a world breaking a hard one is dropped (fallbacks: see the option).
@@ -1339,10 +1351,8 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
   const logEps = Math.log(tremble);
   const log1mEps = Math.log1p(-tremble);
   const ids = obs.allPlayerIds;
-  const bitMap = new Map(ids.map((id) => [id, view.bitOf(id)] as const));
-  const bit = (id: string): number => bitMap.get(id) ?? view.bitOf(id);
+  const { bitOf: bit, maskOf } = seatBitsOf(ids);
   const me = obs.myPlayerId;
-  const sizeOf = (x: number): number => { let c = 0; while (x) { x &= x - 1; c++; } return c; };
   const all = view.maskOf(ids);
   const thumbMask = view.maskOf(thumbs);
   const strictMask = dm89Perc ? 0 : view.maskOf(strict);
@@ -1357,6 +1367,16 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
     const qs = obs.questHistory.filter((q) => q.round < round && (q.failCount ?? 0) === 0);
     return qs.length ? qs[qs.length - 1].team : null;
   };
+  // 跨層只算一次（`actCollect`）：動作 = 「第幾局-第幾次:座位」（隊長 = 那一次提議、其他人 = 他那一票）；沒有要的動作是 null。
+  const slots = new Map<string, ActSlot>();
+  const slotOf = (v: PlayerObservation['voteHistory'][number], id: string): ActSlot | null => {
+    const act = ac ? `${v.round}-${v.attempt}:${id}` : '';
+    if (!ac || (ac.want !== null && !ac.want.has(act))) return null;
+    let s = slots.get(act);
+    if (!s) { s = { act, sum: null }; slots.set(act, s); }
+    return s;
+  };
+  let cells = records.length;
   // Round 55b: how many earlier copies of the same successful team (by its round) each copy follows.
   const copiesSeen = new Map<string, number>();
   const anyCopy = copyW !== 1 || copyRW !== 1 || copyFreq;
@@ -1378,6 +1398,7 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
       teamMask,
       leaderBit: bit(v.leader),
       leaderOn: v.team.includes(v.leader),
+      at: 12 * ix,
       doomed: v.round <= 2 && v.attempt < 5 && !early,
       earlyMixed: earlyMix < 1 && v.round <= 2 && v.attempt < 5 && (mixRound === 0 || v.round === mixRound),
       r3: v.round > 2,
@@ -1386,10 +1407,37 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
       retro91: rw91 > 0 && v.approved && v.attempt < 5 && v.round >= 3 && results[v.round - 1] === 'success',
       bite96: bt96 > 0 && v.leader !== me ? biteMask96(obs.questHistory, v, (t) => view.maskOf(t)) : null,
       voters: v.attempt >= 5 || policy || recVotes ? [] : ids.filter((id) => id !== me && v.votes[id] !== undefined)
-        .map((id) => ({ id, b: bit(id), on: v.team.includes(id), yes: v.votes[id] === true, raw: v.votes[id], act: ac ? `${v.round}-${v.attempt}:${id}` : '' })),
-      act: ac ? `${v.round}-${v.attempt}:${v.leader}` : '',
+        .map((id) => ({ b: bit(id), on: v.team.includes(id), yes: v.votes[id] === true, raw: v.votes[id], act: slotOf(v, id), at: 12 * cells++ })),
+      act: slotOf(v, v.leader),
     };
   });
+  /**
+   * 每個世界要加的項，每一種情況算一次，下面照原本的順序加。每個世界紅的人數都一樣，所以：
+   *   - 一次提議（`p.at` 起 12 格，NaN = 還沒算）只看隊長是不是紅（+6）和隊上其他紅幾個；
+   *   - 一張票（`x.at` 起 12 格）只看投票的人是不是紅（+6）和隊上 0／1／2+ 個紅，各兩項：票的格子；回頭讀的白球或內黑（沒有就是 0）。
+   */
+  const cell = new Float64Array(12 * cells).fill(NaN, 0, 12 * records.length);
+  const fillVote = (p: (typeof pre)[number], x: (typeof pre)[number]['voters'][number], red: boolean, reds: number, at: number): void => {
+    // Percival's thumbs: the good one is Merlin, the red one Morgana (in this world). Camp index: good 0, evil 1, merlin 2, morgana 3.
+    const ci = (thumbMask & x.b) !== 0 ? (red ? 3 : 2) : red ? 1 : 0;
+    let lp: number | null = null;
+    let extra = 0;
+    if ((strictMask & x.b) !== 0 && !red && p.r3) {
+      // Strict Merlin: approves a team with a red it sees all but never (one red: Mordred with 1/reds).
+      const pClean = voteProb('good', x.on, false, 3, true);
+      const pYes = reds === 0 ? pClean : reds === 1 ? pClean / sizeOf(worlds[0] & all) + STRICT_EPS : STRICT_EPS;
+      lp = Math.log(x.raw ? Math.min(pYes, 1 - STRICT_EPS) : 1 - Math.min(pYes, 1 - STRICT_EPS));
+    }
+    if (lp === null && p.biteBit !== 0 && x.b === p.biteBit) lp = biteVoteLog(biteMode, red, x.yes);
+    if (lp === null && aloneCells && x.on && p.r3 && ci === 1) { const la = redAloneVoteLog(reds === 1, p.keyRound, x.yes); if (la !== Infinity) lp = la; }
+    if (lp === null) {
+      lp = voteLogIx(ci, x.on, reds > 0, p.r3, x.yes, p.keyRound);
+      if (p.retro91 && !x.on && red) extra = rw91 * (x.yes ? -RETRO_A : RETRO_R);
+      if (nh95 > 0 && x.on && !x.yes && x.b !== p.leaderBit && (!nh95r3 || p.r3)) extra = nh95 * voteLogIx(ci, true, reds > 0, p.r3, false, p.keyRound);
+    }
+    cell[at] = lp;
+    cell[at + 1] = extra;
+  };
   const nr98Terms = nr98 > 0 ? neiHeiDiffs98(obs.voteHistory, me).map((r) => ({ xb: bit(r.voter), dm: view.maskOf(r.suspects), cell: NEIHEI_DIFF_98[r.cell] })) : [];
   const quests = obs.questHistory.map((q, i) => ({
     round: q.round, mask: view.maskOf(q.team), fails: q.failCount ?? 0,
@@ -1413,7 +1461,8 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
   // Percival (his own view): the good thumb is Merlin in each world.
   const vp53Thumbs = vp53 && obs.myRole === 'percival' && obs.publicLoyalView !== true && (obs.knownWizards ?? []).length === 2 ? view.maskOf(obs.knownWizards ?? []) : 0;
   const dmPre = dm89 ? dm89Pre(obs, dm89Perc ? 'percival' : 'loyal', dm89, bit, (t) => view.maskOf(t), (round, k) => proposalProb('good', round, k), (on, hasRed, round) => voteProb('good', on, hasRed, round, true)) : null;
-  const mixPre = mixMode > 0 && !recMix && !dm89Loyal ? merlinMixturePre(obs, view, mixMode, zone, early, earlyMix, mixRound, policy || recVotes) : null;
+  const mixOn = mixMode > 0 && !recMix && !dm89Loyal;
+  const mixTerms = mixOn ? sharedMixture(obs, view, mixMode, zone, early, earlyMix, mixRound, policy || recVotes) : null;
   // Round 33: the recursive reader (Percival's strict-Merlin thumbs keep their own proposal model).
   const recLogs = rec > 0 ? recursiveLogs(obs, opts.recursiveLevel0 ?? {}, rec, (leader) => strict.includes(leader)) : null;
   const policyLog = recVotes ? recLogs?.votes ?? null : policy ? policyVoteLog(obs) : null;
@@ -1422,64 +1471,44 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
   const rr92Delta = rr92 > 0 ? levelKDelta92(obs, rr92) : null;
   const rr92Index = rr92Delta ? levelKWorldIndex92() : null;
   const rr92Bits = rr92Delta ? ids.map((id) => bit(id)) : [];
-  // 跨層只算一次（`actCollect`）：動作 = 「第幾局-第幾次:座位」（隊長 = 那一次提議、其他人 = 他那一票）。整條式子最後乘 rPow，這裡也乘。
-  const addAct = (act: string, wi: number, x: number): void => {
+  // 跨層只算一次（`actCollect`）：整條式子最後乘 rPow，這裡也乘。
+  const addAct = (s: ActSlot | null, wi: number, x: number): void => {
     // 不可能的世界（log 0）：−∞ − (−∞) 是 NaN，不記（那個世界的權重本來就是 0；`baseActLogs` 也不讀它）。
-    if (!ac || x === 0 || Number.isNaN(x) || (ac.want !== null && !ac.want.has(act))) return;
-    let a = ac.acts.get(act);
-    if (!a) { a = new Float64Array(worlds.length); ac.acts.set(act, a); }
-    a[wi] += rPow !== 1 ? rPow * x : x;
+    if (!s || x === 0 || Number.isNaN(x)) return;
+    if (!s.sum) { s.sum = new Float64Array(worlds.length); ac!.acts.set(s.act, s.sum); }
+    s.sum[wi] += rPow !== 1 ? rPow * x : x;
   };
-  const tagOf = (v: PlayerObservation['voteHistory'][number]): string => `${v.round}-${v.attempt}`;
-  const addRec = (act: string, wi: number, d1: number, d2: number, d3: number, cw: number): void => addAct(act, wi, cw * (d1 + (tempered ? temperP * d2 + temperV * d3 : 0)));
+  const addRec = (s: ActSlot, wi: number, d1: number, d2: number, d3: number, cw: number): void => addAct(s, wi, cw * (d1 + (tempered ? temperP * d2 + temperV * d3 : 0)));
   // 梅林混合（`merlinMixture`）不能照動作拆開：每一個動作的那一份 = 整個混合減掉拿掉這個動作的混合。只算這一層會讀的動作（隊長的提議、隊外的白球）。
-  const mixSkips = ac && mixPre ? mixPre.late.flatMap((x) => [
-    { act: `${tagOf(x.v)}:${x.v.leader}`, v: x.v, id: x.v.leader },
-    ...Object.keys(x.votes).filter((id) => id !== me && id !== x.v.leader && x.votes[id] === true && !x.v.team.includes(id)).map((id) => ({ act: `${tagOf(x.v)}:${id}`, v: x.v, id })),
-  ]).concat(mixPre.early.filter((e) => !mixPre.late.some((x) => x.v === e.v)).map((e) => ({ act: `${tagOf(e.v)}:${e.v.leader}`, v: e.v, id: e.v.leader })))
-    .filter((k) => k.id !== me && (ac.want === null || ac.want.has(k.act))) : [];
+  // 自己第 1、2 局派的隊不會是別人（梅林候選）派的，那幾筆的票也不拆。
+  const mixActs = ac && mixTerms ? mixTerms.acts.map((a, q) => ({ q, slot: a.id === me || (a.v.round < 3 && a.v.leader === me) ? null : slotOf(a.v, a.id) })).filter((a) => a.slot !== null) : [];
+  const mixQ = Int32Array.from(mixActs, (a) => a.q);
+  const mixWithout = new Float64Array(mixQ.length);
+  // 隊長視角（`viewpoint53`）每一次提議一項，可以照動作拆開（機器人桌：它取代提議表，提議表的次方是 1e-9）。
+  const vpActs = ac && vp53 ? vp53Terms.flatMap((t) => { const v = t.ix !== undefined ? obs.voteHistory[t.ix] : undefined; const slot = v ? slotOf(v, v.leader) : null; return slot ? [{ slot, terms: [t] }] : []; }) : [];
   // 跨層只算一次：這一層沒讀到的紀錄（隊長、每一票都不要）整筆跳過（那一份照動作各自獨立）。
-  const skipRec = ac && ac.want !== null ? new Set(pre.filter((p) => !ac.want!.has(p.act) && !p.voters.some((x) => ac.want!.has(x.act)))) : null;
-  // 隊長視角（`viewpoint53`）每一次提議的動作：和 `mixSkips` 一樣在世界迴圈外先組好字串、先篩（#623）。
-  const vp53Acts = ac && vp53 ? vp53Terms.flatMap((t) => {
-    const v = t.ix !== undefined ? obs.voteHistory[t.ix] : undefined;
-    const act = v ? `${tagOf(v)}:${v.leader}` : null;
-    return act !== null && (ac.want === null || ac.want.has(act)) ? [{ t, act }] : [];
-  }) : [];
-  const mixLoo: MixLoo | null = mixSkips.length > 0
-    ? {
-      skips: mixSkips,
-      out: new Float64Array(mixSkips.length),
-      ix: Int32Array.from(mixSkips.map((k) => mixPre!.late.findIndex((x) => x.v === k.v))),
-      early: new Float64Array(mixSkips.length),
-      byId: mixSkips.reduce((m, k, i) => { const a = m.get(k.id); if (a) a.push(i); else m.set(k.id, [i]); return m; }, new Map<string, number[]>()),
-      rep: new Float64Array(mixSkips.length),
-      mSum: new Float64Array(mixPre!.bits.length),
-      mOn: new Uint8Array(mixPre!.bits.length),
-      kBit: Int32Array.from(mixSkips.map((k) => mixPre!.bits.findIndex((x) => x.id === k.id))),
-    }
-    : null;
-  const logW = worlds.map((w, wi) => {
-    const red = (id: string): boolean => (w & bit(id)) !== 0;
-    // Percival's thumbs: the good one is Merlin, the red one Morgana (in this world). Camp index: good 0, evil 1, merlin 2, morgana 3.
-    const campIx = (b: number): number => ((thumbMask & b) !== 0 ? ((w & b) !== 0 ? 3 : 2) : (w & b) !== 0 ? 1 : 0);
-    let lp = 0;
-    // Round 26 `beliefTemper`: the proposal and vote terms are summed apart and tempered (α ≤ 1) — votes and proposals react to the same
-    // public record, so treating them as independent given the world counts that record many times over (infl_research.md §1.2).
-    let lpp = 0;
-    let lv = 0;
-    for (const p of pre) {
-      if (skipRec !== null && skipRec.has(p)) continue;
-      const lp0 = lp;
-      const lpp0 = lpp;
-      const lv0 = lv;
-      const { v, teamMask } = p;
-      const hasRed = (w & teamMask) !== 0;
+  const read = ac ? pre.filter((p) => p.act !== null || p.voters.some((x) => x.act !== null)) : pre;
+  // 每個世界三個加總。一筆紀錄、一張票地往每個世界加：每個世界自己加的順序跟一個世界一個世界算一樣，數字就一樣。
+  const lps = new Float64Array(worlds.length);
+  // Round 26 `beliefTemper`: the proposal and vote terms are summed apart and tempered (α ≤ 1) — votes and proposals react to the same
+  // public record, so treating them as independent given the world counts that record many times over (infl_research.md §1.2).
+  const lpps = new Float64Array(worlds.length);
+  const lvs = new Float64Array(worlds.length);
+  const redsOn = new Uint8Array(worlds.length); // 2 × 隊上幾個紅（最多算 2 個）
+  for (const p of read) {
+    const { v, teamMask } = p;
+    const before = p.copyW !== 1 ? [lps, lpps, lvs].map((s) => s.slice()) : null;
+    for (let wi = 0; wi < worlds.length; wi++) {
+      const w = worlds[wi];
+      // Percival's thumbs: the good one is Merlin, the red one Morgana (in this world). Camp index: good 0, evil 1, merlin 2, morgana 3.
+      const campIx = (b: number): number => ((thumbMask & b) !== 0 ? ((w & b) !== 0 ? 3 : 2) : (w & b) !== 0 ? 1 : 0);
+      let lp = lps[wi];
+      let lpp = lpps[wi];
       // Strict Merlin (Percival's good thumb in this world): proposals from its seen-clean pool.
       if ((strictMask & p.leaderBit) !== 0 && (w & p.leaderBit) === 0 && p.leaderOn) {
         if (p.doomed && zone) {
           // Zone-cutting Merlin (R1–R2 non-forced): averaged over which red is the unseen Mordred.
-          const reds = ids.filter((id) => red(id));
+          const reds = ids.filter((id) => (w & bit(id)) !== 0);
           let zs = 0;
           const prior = priorOf(obs, v);
           for (const d of reds) zs += Math.exp(zoneLog(ids, v.leader, v.team, new Set(reds.filter((r) => r !== d)), prior));
@@ -1510,17 +1539,21 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
         if (tempered) lpp += Math.log(f); else lp += Math.log(f);
       } else if (v.leader !== me && p.leaderOn && (!(recProps || recMix) || (strictMask & p.leaderBit) !== 0)) {
         // Proposal (the leader on its own team; not the viewer's own).
-        const others = all & ~p.leaderBit;
-        const redsAvail = sizeOf(w & others);
-        const goodsAvail = sizeOf(others) - redsAvail;
         const k = sizeOf(w & teamMask & ~p.leaderBit);
-        const n = choose(redsAvail, k) * choose(goodsAvail, v.team.length - 1 - k);
-        if (n > 0) {
+        const at = p.at + ((w & p.leaderBit) !== 0 ? 6 : 0) + k;
+        let x = cell[at];
+        if (Number.isNaN(x)) {
+          const others = all & ~p.leaderBit;
+          const redsAvail = sizeOf(w & others);
+          const goodsAvail = sizeOf(others) - redsAvail;
+          const n = choose(redsAvail, k) * choose(goodsAvail, v.team.length - 1 - k);
           const ci = campIx(p.leaderBit);
           // Round 63 `loyalCopyCap63`: the repeated proposal's term × 1/√k (mode 1: blue-leader worlds only).
           const cw = p.capW !== 1 && (copyCap === 2 || ci === 0) ? p.capW : 1;
-          if (tempered) lpp += cw * Math.log(proposalProbIx(ci, p.r3, k) / n); else lp += cw * Math.log(proposalProbIx(ci, p.r3, k) / n);
+          x = n > 0 ? cw * Math.log(proposalProbIx(ci, p.r3, k) / n) : 0;
+          cell[at] = x;
         }
+        if (tempered) lpp += x; else lp += x;
       }
       // Round 96 `biteRead96`: the bite's own cell (leader camp × a red among the bitten × leader on the failed team — his own card is private info × 3+1),
       // on top of the generic proposal term. Not under the proposals' temper: the default reader tempers proposals to ~0 (`beliefTemper`), so this
@@ -1529,51 +1562,37 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
       // Votes (no vote on the forced fifth proposal: `voters` is empty there).
       // 這一次提議（隊長那一份）讀進去多少；下面每一票各記一份。最後照這一筆紀錄的 copyW、提議／投票的次方換算。
       // copyW 是這一筆紀錄的常數：每一份在 copyW 縮之前的量 × copyW。
-      if (ac) addRec(p.act, wi, lp - lp0, lpp - lpp0, lv - lv0, p.copyW);
-      let vAct = '';
-      let s1 = 0;
-      let s2 = 0;
-      let s3 = 0;
-      for (const x of p.voters) {
-        if (ac) {
-          if (vAct) addRec(vAct, wi, lp - s1, lpp - s2, lv - s3, p.copyW);
-          vAct = x.act;
-          s1 = lp;
-          s2 = lpp;
-          s3 = lv;
-        }
-        if ((strictMask & x.b) !== 0 && (w & x.b) === 0 && p.r3) {
-          // Strict Merlin: approves a team with a red it sees all but never (one red: Mordred with 1/reds).
-          const k = sizeOf(w & teamMask);
-          const pClean = voteProb('good', x.on, false, 3, true);
-          const pYes = k === 0 ? pClean : k === 1 ? pClean / sizeOf(w & all) + STRICT_EPS : STRICT_EPS;
-          if (tempered) lv += Math.log(x.raw ? Math.min(pYes, 1 - STRICT_EPS) : 1 - Math.min(pYes, 1 - STRICT_EPS)); else lp += Math.log(x.raw ? Math.min(pYes, 1 - STRICT_EPS) : 1 - Math.min(pYes, 1 - STRICT_EPS));
-          continue;
-        }
-        if (p.biteBit !== 0 && x.b === p.biteBit) {
-          const lb = biteVoteLog(biteMode, (w & x.b) !== 0, x.yes);
-          if (lb !== null) { if (tempered) lv += lb; else lp += lb; continue; }
-        }
-        if (aloneCells && x.on && p.r3 && campIx(x.b) === 1) {
-          const la = redAloneVoteLog(sizeOf(w & teamMask) === 1, p.keyRound, x.yes);
-          if (la !== null) { if (tempered) lv += la; else lp += la; continue; }
-        }
-        if (tempered) lv += voteLogIx(campIx(x.b), x.on, hasRed, p.r3, x.yes, p.keyRound); else lp += voteLogIx(campIx(x.b), x.on, hasRed, p.r3, x.yes, p.keyRound);
-        if (p.retro91 && !x.on && (w & x.b) !== 0) { const r = rw91 * (x.yes ? -RETRO_A : RETRO_R); if (tempered) lv += r; else lp += r; }
-        if (nh95 > 0 && x.on && !x.yes && x.b !== p.leaderBit && (!nh95r3 || p.r3)) { const r = nh95 * voteLogIx(campIx(x.b), true, hasRed, p.r3, false, p.keyRound); if (tempered) lv += r; else lp += r; }
-      }
-      // 最後一票那一份要在 copyW 縮之前記（縮之後 lp − s1 會把整筆紀錄的折扣算到最後一票上；Gemini 審查第 6 輪）。
-      if (ac && vAct) addRec(vAct, wi, lp - s1, lpp - s2, lv - s3, p.copyW);
-      if (p.copyW !== 1) { lp = lp0 + p.copyW * (lp - lp0); lpp = lpp0 + p.copyW * (lpp - lpp0); lv = lv0 + p.copyW * (lv - lv0); }
+      // 自己減自己不是多餘：平常是 0，總和是 −∞ 時是 NaN（不記），跟下面投票那段一樣。
+      if (p.act) addRec(p.act, wi, lp - lps[wi], lpp - lpps[wi], lvs[wi] - lvs[wi], p.copyW);
+      lps[wi] = lp;
+      lpps[wi] = lpp;
+      redsOn[wi] = 2 * Math.min(2, sizeOf(w & teamMask));
     }
+    const sum = tempered ? lvs : lps;
+    for (const x of p.voters) {
+      for (let c = 0; c < 6; c++) fillVote(p, x, c >= 3, c % 3, x.at + 2 * c);
+      const s = x.act ? sum.slice() : null;
+      addVote(sum, worlds, x.b, redsOn, cell, x.at);
+      if (!s) continue;
+      // 每一票那一份要在 copyW 縮之前記（縮之後會把整筆紀錄的折扣算到最後一票上；Gemini 審查第 6 輪）。沒動到的加總相減是 0，−∞ 相減是 NaN（不記）。
+      for (let wi = 0; wi < worlds.length; wi++) {
+        const d = sum[wi] - s[wi];
+        addRec(x.act!, wi, tempered ? lps[wi] - lps[wi] : d, lpps[wi] - lpps[wi], d, p.copyW);
+      }
+    }
+    if (before) [lps, lpps, lvs].forEach((s, i) => { for (let wi = 0; wi < s.length; wi++) s[wi] = before[i][wi] + p.copyW * (s[wi] - before[i][wi]); });
+  }
+  const logW = worlds.map((w, wi) => {
+    let lp = lps[wi];
+    let lpp = lpps[wi];
+    let lv = lvs[wi];
     if (ac) {
       // 跨層只算一次只要每一個動作那一份：梅林混合（拿掉一個動作）、隊長視角每一次提議一項；任務、湖和其他不屬於某一個動作的項不用算。
-      if (mixPre && mixLoo) {
-        const mx = merlinMixtureLog(mixPre, w, mixLoo);
-        for (let k = 0; k < mixSkips.length; k++) addAct(mixSkips[k].act, wi, (tempered ? temperV : 1) * (mx - mixLoo.out[k]));
+      if (mixTerms && mixQ.length > 0) {
+        const mx = sharedMixtureLog(mixTerms, me, w, mixQ, mixWithout);
+        for (let k = 0; k < mixQ.length; k++) addAct(mixActs[k].slot, wi, (tempered ? temperV : 1) * (mx - mixWithout[k]));
       }
-      // 隊長視角（`viewpoint53`）每一次提議一項，可以照動作拆開（機器人桌：它取代提議表，提議表的次方是 1e-9）。
-      if (vp53) for (const x of vp53Acts) addAct(x.act, wi, (vp53.power ?? 1) * viewpointLog53([x.t], w, vp53.scale, vp53Thumbs, vp53.cover));
+      for (const { slot, terms } of vpActs) addAct(slot, wi, (vp53!.power ?? 1) * viewpointLog53(terms, w, vp53!.scale, vp53Thumbs, vp53!.cover));
       return 0;
     }
     for (const t of nr98Terms) lp += nr98 * Math.log(t.cell[(w & t.xb) !== 0 ? 1 : 0][(w & t.dm) !== 0 ? 1 : 0]);
@@ -1608,8 +1627,8 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
       const p = adjustR1Hide92(q.round, reds, q.fails, p0);
       lp += p > 0 ? q.pow91 * Math.log(p) : -1e9;
     }
-    if (mixPre) {
-      const mx = merlinMixtureLog(mixPre, w);
+    if (mixTerms) {
+      const mx = sharedMixtureLog(mixTerms, me, w);
       if (tempered) lv += mx; else lp += mx;
     }
     if (dmPre) { const x = dm89Log(dmPre, w); if (tempered && !dmPre.cfg.untempered) lv += x; else lp += x; }
@@ -1652,9 +1671,7 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
   });
   if (ac) {
     ac.worlds = worlds;
-    if (actCache.size >= ACT_CACHE_MAX) actCache.clear();
-    actCache.set(actKey, { worlds, acts: ac.acts, want: ac.want });
-    return { worlds, wts: [], bitOf: bit, maskOf: (t) => view.maskOf(t) };
+    return { worlds, wts: [], bitOf: bit, maskOf };
   }
   let wts: number[] = [];
   if (worlds.length > 0) {
@@ -1664,7 +1681,7 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
     wts = raw.map((x) => x / tot);
     if (lakeIso) wts = lakeIsoReweight(obs, worlds, wts, bit);
   }
-  const out: Posterior = { worlds, wts, bitOf: bit, maskOf: (t) => view.maskOf(t) };
+  const out: Posterior = { worlds, wts, bitOf: bit, maskOf };
   store.set(obs, out);
   return out;
 }
@@ -1868,7 +1885,16 @@ export function ownViewMaxRound(t: Readonly<Partial<AgentTuning>>): number {
   return r === 0 && (lfv & 3) !== 0 && (lfv & 8) === 0 ? 1 : r;
 }
 
-export function bayesOptionsOf(t0: Readonly<Partial<AgentTuning>>): BayesOptions {
+const optionsByTuning = new WeakMap<Readonly<Partial<AgentTuning>>, BayesOptions>();
+
+/** 一份調參物件只做一次選項（調參做好之後不會再改；選項大家共用，只能讀）。 */
+export function bayesOptionsOf(tuning: Readonly<Partial<AgentTuning>>): Readonly<BayesOptions> {
+  let o = optionsByTuning.get(tuning);
+  if (!o) { o = makeBayesOptions(tuning); optionsByTuning.set(tuning, o); }
+  return o;
+}
+
+function makeBayesOptions(t0: Readonly<Partial<AgentTuning>>): BayesOptions {
   // Round 97 `entropyCore97` bit 1 (info/read97.ts): the calibrated reading on top of this tuning (off: the same object).
   const t = readTuning97(t0);
   return withViewpoint53({
@@ -2031,194 +2057,244 @@ export function bayesTeamRedsBelow(obs: PlayerObservation, team: readonly string
 /**
  * log Σ_{Merlin m, Mordred d} P(m) P(d) Π (Merlin model / generic blue model) over m's R3+ votes (and, strict, its
  * R3+ proposals) — the factor by which "one of the blues is Merlin" re-weighs world `w` (`merlinMixture`).
+ *
+ * 每一組（梅林候選 m, 莫德雷德 d）的那一項跟誰在看無關：同一份公開紀錄、同一組表，十個座位只算一次（`sharedMixture`）；
+ * 每個座位自己的混合 = 照同樣的順序加總、跳過自己（自己不會是自己猜的梅林）。
  */
-interface MixPre {
+interface MixSeat { id: string; b: number; k: number }
+interface MixTerms {
   ids: readonly string[];
-  me: string;
   all: number;
   mode: number;
-  bits: { id: string; b: number }[];
-  late: { v: PlayerObservation['voteHistory'][number]; teamMask: number; leaderBit: number; r3: boolean; voted: boolean; votes: Record<string, boolean> }[];
+  bits: MixSeat[];
+  late: { v: PlayerObservation['voteHistory'][number]; teamMask: number; voted: boolean; votes: Record<string, boolean> }[];
   early: { v: PlayerObservation['voteHistory'][number]; teamMask: number; prior: PriorProposal[] }[];
   anyByLen: Map<number, number>;
   earlyMix: number;
   mixRound: number;
   /**
-   * The vote terms of `merlinMixtureLog` (2026-12-02), filled as they are met: index (on ? 8 : 0) | (hasRed ? 4 : 0) | (approve ? 2 : 0) |
+   * The vote terms (2026-12-02), filled as they are met: index (on ? 8 : 0) | (hasRed ? 4 : 0) | (approve ? 2 : 0) |
    * (seen red ? 1 : 0). Only R3+ votes are read and `voteProb` depends on the round only through R1–R2 vs R3+, so within one posterior
    * (one table choice) a term is fixed by those four flags.
    */
   voteTerms: Float64Array;
+  /** 可以拿掉的動作（跨層只算一次）：每一筆 R3+（或嚴格讀的）紀錄的隊長和隊外的白球、切區的提議。`i`、`e` = 在 `late`、`early` 的第幾筆（−1 = 不在）。 */
+  acts: { v: PlayerObservation['voteHistory'][number]; id: string; m: MixSeat; i: number; e: number }[];
+  /** 算過的世界 → 第幾列；一列 = 每一組 (m, d) 的 log（`logs`）與 exp（`exps`），m 照藍的座位、d 照紅的座位（每個世界紅的人數 `reds` 都一樣）。 */
+  rows: Map<number, number>;
+  reds: number;
+  logs: Float64Array;
+  exps: Float64Array;
+  /** 拿掉第 q 個動作時，那個候選每一列的 Σ_d exp（NaN = 還沒算）。 */
+  without: Map<number, Float64Array>;
 }
 
-function merlinMixturePre(obs: PlayerObservation, view: ReturnType<typeof buildCertainty>, mode: number, zone: boolean, earlyStrict: boolean, earlyMix = 1, mixRound = 0, skipVotes = false): MixPre {
-  const ids = obs.allPlayerIds;
-  const me = obs.myPlayerId;
-  // With `merlinEarlyStrict` the R1–R2 proposals of the Merlin candidate read with the strict model as well.
-  const late = obs.voteHistory.filter((v) => v.round >= 3 || (earlyStrict && mode >= 2 && v.attempt < 5 && v.leader !== me))
-    .map((v) => ({ v, teamMask: view.maskOf(v.team), leaderBit: view.bitOf(v.leader), r3: v.round > 2, voted: !skipVotes && v.round >= 3 && v.attempt < 5, votes: v.votes }));
-  const early = zone ? obs.voteHistory.filter((v) => v.round <= 2 && v.attempt < 5).map((v) => ({ v, teamMask: view.maskOf(v.team), prior: priorOf(obs, v) })) : [];
-  const anyByLen = new Map<number, number>();
-  for (const v of obs.voteHistory) anyByLen.set(v.team.length, choose(ids.length - 1, v.team.length - 1));
-  return { ids, me, all: view.maskOf(ids), mode, bits: ids.map((id) => ({ id, b: view.bitOf(id) })), late, early, anyByLen, earlyMix, mixRound, voteTerms: new Float64Array(16).fill(NaN) };
+const mixByRecord = new WeakMap<PublicRecord, Map<string, MixTerms>>();
+function sharedMixture(obs: PlayerObservation, view: ReturnType<typeof buildCertainty>, mode: number, zone: boolean, earlyStrict: boolean, earlyMix: number, mixRound: number, skipVotes: boolean): MixTerms {
+  const rec = publicRecordOf(obs);
+  let byKey = mixByRecord.get(rec);
+  if (!byKey) { byKey = new Map(); mixByRecord.set(rec, byKey); }
+  const key = `${mode}|${zone ? 1 : 0}${earlyStrict ? 1 : 0}${skipVotes ? 1 : 0}|${earlyMix}|${mixRound}|${mixArgs.join(',')}`;
+  let t = byKey.get(key);
+  if (!t) {
+    const ids = obs.allPlayerIds;
+    const bits = ids.map((id, k) => ({ id, b: view.bitOf(id), k }));
+    // With `merlinEarlyStrict` the R1–R2 proposals of the Merlin candidate read with the strict model as well.
+    const late = obs.voteHistory.filter((v) => v.round >= 3 || (earlyStrict && mode >= 2 && v.attempt < 5))
+      .map((v) => ({ v, teamMask: view.maskOf(v.team), voted: !skipVotes && v.round >= 3 && v.attempt < 5, votes: v.votes }));
+    const early = zone ? obs.voteHistory.filter((v) => v.round <= 2 && v.attempt < 5).map((v) => ({ v, teamMask: view.maskOf(v.team), prior: priorOf(obs, v) })) : [];
+    const anyByLen = new Map<number, number>();
+    for (const v of obs.voteHistory) anyByLen.set(v.team.length, choose(ids.length - 1, v.team.length - 1));
+    const act = (v: PlayerObservation['voteHistory'][number], id: string): MixTerms['acts'][number] =>
+      ({ v, id, m: bits.find((x) => x.id === id)!, i: late.findIndex((x) => x.v === v), e: early.findIndex((x) => x.v === v) });
+    const acts = [
+      ...late.flatMap(({ v, votes }) => [act(v, v.leader), ...Object.keys(votes).filter((id) => id !== v.leader && votes[id] === true && !v.team.includes(id)).map((id) => act(v, id))]),
+      ...early.filter((e) => !late.some((x) => x.v === e.v)).map(({ v }) => act(v, v.leader)),
+    ].filter((x) => x.m !== undefined);
+    t = { ids, all: view.maskOf(ids), mode, bits, late, early, anyByLen, earlyMix, mixRound, voteTerms: new Float64Array(16).fill(NaN), acts, rows: new Map(), reds: 0, logs: new Float64Array(0), exps: new Float64Array(0), without: new Map() };
+    byKey.set(key, t);
+  }
+  return t;
 }
 
 /**
- * Per-candidate scratch of `merlinMixtureLog` (2026-12-02): for each R3+ record, Merlin candidate m's vote term and proposal term with
- * "m sees a red on the team" false / true. A term depends on Mordred d only through that flag, so it is computed once per (m, record)
- * instead of once per (m, d, record) — the same expressions, added in the same order, so the same numbers.
+ * 候選 m 在 `late` 第 i 筆紀錄的項，寫在 `out[at…at+3]`：[票, 票, 提議, 提議]，各是「m 看得到隊上有紅」否／是（只看這一件事隨莫德雷德變，
+ * 所以一筆算一次就好）。回傳有哪幾項：1 = 票、2 = 提議。
  */
+function mixRecord(t: MixTerms, w: number, m: MixSeat, i: number, out: Float64Array, at: number): number {
+  const { v, teamMask, voted, votes } = t.late[i];
+  const { mode, voteTerms: vt } = t;
+  const hasRed = (w & teamMask) !== 0;
+  const on = (teamMask & m.b) !== 0;
+  const vote = votes[m.id];
+  let f = 0;
+  if (voted && vote !== undefined) {
+    const k = (on ? 8 : 0) | (hasRed ? 4 : 0) | (vote ? 2 : 0);
+    if (Number.isNaN(vt[k])) {
+      const pg = voteProb('good', on, hasRed, v.round, true);
+      for (let s = 0; s < 2; s++) {
+        const seenRed = s === 1;
+        let pm: number;
+        if (mode >= 2) {
+          pm = seenRed ? STRICT_EPS : voteProb('good', on, false, v.round, true);
+        } else {
+          pm = voteProb('merlin', on, seenRed, v.round, true);
+        }
+        pm = Math.min(Math.max(pm, STRICT_EPS), 1 - STRICT_EPS);
+        vt[k | s] = Math.log(vote ? pm / pg : (1 - pm) / (1 - pg));
+      }
+    }
+    out[at] = vt[k];
+    out[at + 1] = vt[k | 1];
+    f |= 1;
+  }
+  if (mode >= 2 && v.leader === m.id && on) {
+    // Generic blue proposal vs the strict Merlin pick from the seen-clean pool (the blues + Mordred d).
+    const { goods, n, generic } = mixPick(t, w, m, v, teamMask);
+    if (n > 0) {
+      const pool = goods + 1;
+      // `merlinEarlyMix`: the doomed R1–R2 proposals mix the strict pick with the generic one.
+      const mixed = t.earlyMix < 1 && v.round <= 2 && v.attempt < 5 && (t.mixRound === 0 || v.round === t.mixRound);
+      for (let s = 0; s < 2; s++) {
+        const seenRed = s === 1;
+        const strict = seenRed ? STRICT_EPS / (t.anyByLen.get(v.team.length) ?? choose(t.ids.length - 1, v.team.length - 1)) : 1 / choose(pool, v.team.length - 1);
+        out[at + 2 + s] = Math.log(mixed ? t.earlyMix * strict / generic + (1 - t.earlyMix) : strict / generic);
+      }
+      f |= 2;
+    }
+  }
+  return f;
+}
+/** 藍的 m 派出這支隊：別人裡幾個好人、同樣紅數的隊有幾支、每一支的機率（一般的藍）。 */
+function mixPick(t: MixTerms, w: number, m: MixSeat, v: PlayerObservation['voteHistory'][number], teamMask: number): { goods: number; n: number; generic: number } {
+  const others = t.all & ~m.b;
+  const reds = sizeOf(w & others);
+  const goods = sizeOf(others) - reds;
+  const k = sizeOf(w & teamMask & ~m.b);
+  const n = choose(reds, k) * choose(goods, v.team.length - 1 - k);
+  return { goods, n, generic: n > 0 ? proposalProb('good', v.round, k) / n : 0 };
+}
+/** Zone-cutting Merlin's R1–R2 non-forced proposal vs the generic blue proposal (`zoneMerlin`; 0 = not his, or impossible). */
+function mixZone(t: MixTerms, w: number, m: MixSeat, d: MixSeat, e: number): number {
+  const { v, teamMask, prior } = t.early[e];
+  if (v.leader !== m.id || (teamMask & m.b) === 0) return 0;
+  const { n, generic } = mixPick(t, w, m, v, teamMask);
+  if (n <= 0) return 0;
+  return zoneLog(t.ids, m.id, v.team, new Set(t.bits.filter((r) => (w & r.b) !== 0 && r.id !== d.id).map((r) => r.id)), prior) - Math.log(generic);
+}
+/** 莫德雷德是 d 時，第 i 筆紀錄加進去的項（`mixRecord` 的結果）。 */
+const seenRed = (t: MixTerms, w: number, i: number, d: MixSeat): number => ((w & t.late[i].teamMask & ~d.b) !== 0 ? 1 : 0);
+
 let mixScratch = new Float64Array(0);
 let mixFlags = new Uint8Array(0);
-
-/**
- * log Σ_{Merlin m, Mordred d} P(m) P(d) Π (Merlin model / generic blue model) over m's R3+ votes (and, strict, its
- * R3+ proposals) — the factor by which "one of the blues is Merlin" re-weighs world `w` (`merlinMixture`).
- */
-function merlinMixtureLog(pre: MixPre, w: number, loo?: MixLoo): number {
-  const { ids, me, all, mode } = pre;
-  const sizeOf = (x: number): number => { let c = 0; while (x) { x &= x - 1; c++; } return c; };
-  const blues = pre.bits.filter((x) => x.id !== me && (w & x.b) === 0);
-  const reds = pre.bits.filter((x) => (w & x.b) !== 0);
-  const K = loo ? loo.skips.length : 0;
-  if (blues.length === 0 || reds.length === 0) {
-    if (loo) loo.out.fill(0, 0, K);
-    return 0;
+/** 世界 w 在第幾列（沒算過就算）。 */
+function mixRow(t: MixTerms, w: number): number {
+  let row = t.rows.get(w);
+  if (row !== undefined) return row;
+  if (t.rows.size === 0) {
+    t.reds = t.bits.filter((x) => (w & x.b) !== 0).length;
+    const size = choose(t.bits.length, t.reds) * (t.bits.length - t.reds) * t.reds;
+    t.logs = new Float64Array(size);
+    t.exps = new Float64Array(size);
   }
-  const late = pre.late;
-  const nl = late.length;
-  // 跨層只算一次（`actCollect`）：拿掉第 k 個動作（座位 id 在紀錄 v 的那一票、和他當隊長的那一次提議）時的混合，和整個混合同一趟算。
-  // 那個動作只在「id 是梅林候選」的 (m, d) 有項：拿掉之後 = 其他候選的總和（照舊）＋ Σ_d exp(lr − 那個動作的項)（第 1、2 局切區的提議也一樣扣）。
-  if (loo) { loo.rep.fill(0, 0, K); loo.mSum.fill(0); loo.mOn.fill(0); }
+  row = t.rows.size;
+  const nl = t.late.length;
   if (mixScratch.length < 4 * nl) { mixScratch = new Float64Array(4 * nl); mixFlags = new Uint8Array(nl); }
   const terms = mixScratch;
   const flags = mixFlags;
-  const vt = pre.voteTerms;
-  let sum = 0;
-  for (const m of blues) {
-    const mIx = loo ? pre.bits.indexOf(m) : -1;
-    const others = all & ~m.b;
-    const redsAvail = sizeOf(w & others);
-    const goodsAvail = sizeOf(others) - redsAvail;
-    // Bit 1: a vote term; bit 2: a proposal term. terms[4i + 0/1] = vote term (seen-red false/true), [4i + 2/3] = proposal term.
-    for (let i = 0; i < nl; i++) {
-      const x = late[i];
-      const v = x.v;
-      const teamMask = x.teamMask;
-      const hasRed = (w & teamMask) !== 0;
-      const on = (teamMask & m.b) !== 0;
-      const vote = x.votes[m.id];
-      let f = 0;
-      if (x.voted && vote !== undefined) {
-        const at = (on ? 8 : 0) | (hasRed ? 4 : 0) | (vote ? 2 : 0);
-        if (Number.isNaN(vt[at])) {
-          const pg = voteProb('good', on, hasRed, v.round, true);
-          for (let s = 0; s < 2; s++) {
-            const seenRed = s === 1;
-            let pm: number;
-            if (mode >= 2) {
-              pm = seenRed ? STRICT_EPS : voteProb('good', on, false, v.round, true);
-            } else {
-              pm = voteProb('merlin', on, seenRed, v.round, true);
-            }
-            pm = Math.min(Math.max(pm, STRICT_EPS), 1 - STRICT_EPS);
-            vt[at | s] = Math.log(vote ? pm / pg : (1 - pm) / (1 - pg));
-          }
-        }
-        terms[4 * i] = vt[at];
-        terms[4 * i + 1] = vt[at | 1];
-        f |= 1;
-      }
-      if (mode >= 2 && v.leader === m.id && on) {
-        // Generic blue proposal vs the strict Merlin pick from the seen-clean pool (the blues + Mordred d).
-        const k = sizeOf(w & teamMask & ~m.b);
-        const n = choose(redsAvail, k) * choose(goodsAvail, v.team.length - 1 - k);
-        if (n > 0) {
-          const generic = proposalProb('good', v.round, k) / n;
-          const pool = goodsAvail + 1;
-          // `merlinEarlyMix`: the doomed R1–R2 proposals mix the strict pick with the generic one.
-          const mixed = pre.earlyMix < 1 && v.round <= 2 && v.attempt < 5 && (pre.mixRound === 0 || v.round === pre.mixRound);
-          for (let s = 0; s < 2; s++) {
-            const seenRed = s === 1;
-            const strict = seenRed ? STRICT_EPS / (pre.anyByLen.get(v.team.length) ?? choose(ids.length - 1, v.team.length - 1)) : 1 / choose(pool, v.team.length - 1);
-            terms[4 * i + 2 + s] = Math.log(mixed ? pre.earlyMix * strict / generic + (1 - pre.earlyMix) : strict / generic);
-          }
-          f |= 2;
-        }
-      }
-      flags[i] = f;
-    }
-    const ks = loo ? loo.byId.get(m.id) : undefined;
-    let mSum = 0;
-    for (const d of reds) {
+  let at = row * (t.bits.length - t.reds) * t.reds;
+  for (const m of t.bits) {
+    if ((w & m.b) !== 0) continue;
+    for (let i = 0; i < nl; i++) flags[i] = mixRecord(t, w, m, i, terms, 4 * i);
+    for (const d of t.bits) {
+      if ((w & d.b) === 0) continue;
       let lr = 0;
-      if (ks) for (const k of ks) loo!.early[k] = 0;
-      // Zone-cutting Merlin's R1–R2 non-forced proposals vs the generic blue proposal.
-      for (const e of pre.early) {
-        const v = e.v;
-        if (v.leader !== m.id || (e.teamMask & m.b) === 0) continue;
-        const k = sizeOf(w & e.teamMask & ~m.b);
-        const n = choose(redsAvail, k) * choose(goodsAvail, v.team.length - 1 - k);
-        if (n <= 0) continue;
-        const generic = proposalProb('good', v.round, k) / n;
-        const zt = zoneLog(ids, m.id, v.team, new Set(reds.filter((r) => r.id !== d.id).map((r) => r.id)), e.prior) - Math.log(generic);
-        lr += zt;
-        if (ks) for (const ki of ks) if (loo!.skips[ki].v === v) loo!.early[ki] += zt;
-      }
+      for (let e = 0; e < t.early.length; e++) lr += mixZone(t, w, m, d, e);
       for (let i = 0; i < nl; i++) {
         const f = flags[i];
         if (f === 0) continue;
-        const s = (w & late[i].teamMask & ~d.b) !== 0 ? 1 : 0;
+        const s = seenRed(t, w, i, d);
         if ((f & 1) !== 0) lr += terms[4 * i + s];
         if ((f & 2) !== 0) lr += terms[4 * i + 2 + s];
       }
-      const ex = Math.exp(lr);
-      sum += ex;
-      mSum += ex;
-      if (ks) {
-        for (const k of ks) {
-          const i = loo!.ix[k];
-          let dl = loo!.early[k];
-          if (i >= 0 && flags[i] !== 0) {
-            const f = flags[i];
-            const s = (w & late[i].teamMask & ~d.b) !== 0 ? 1 : 0;
-            if ((f & 1) !== 0) dl += terms[4 * i + s];
-            if ((f & 2) !== 0) dl += terms[4 * i + 2 + s];
-          }
-          const e = dl === 0 ? ex : Math.exp(lr - dl);
-          if (!Number.isNaN(e)) loo!.rep[k] += e;
-        }
-      }
+      t.logs[at] = lr;
+      t.exps[at++] = Math.exp(lr);
     }
-    if (loo) { loo.mSum[mIx] = mSum; loo.mOn[mIx] = 1; }
   }
-  const nn = blues.length * reds.length;
-  for (let k = 0; k < K; k++) {
-    const j = loo!.kBit[k];
-    let other = 0;
-    for (let i = 0; i < loo!.mSum.length; i++) if (i !== j) other += loo!.mSum[i];
-    loo!.out[k] = Math.log((other + (j >= 0 && loo!.mOn[j] ? loo!.rep[k] : 0)) / nn);
-  }
-  return Math.log(sum / nn);
+  t.rows.set(w, row);
+  return row;
 }
 
-/** 梅林混合「拿掉一個動作」的暫存（`merlinMixtureLog` 的 `loo`）。 */
-interface MixLoo {
-  skips: readonly { v: PlayerObservation['voteHistory'][number]; id: string }[];
-  out: Float64Array;
-  /** 第 k 個動作在 `late` 裡是第幾筆（不在就 −1）。 */
-  ix: Int32Array;
-  /** 這一個 (梅林候選, 莫德雷德) 裡第 k 個動作在第 1、2 局切區的項（`zoneMerlin`）。 */
-  early: Float64Array;
-  /** 座位 → 他的動作（k）。 */
-  byId: Map<string, number[]>;
-  /** 第 k 個動作的座位當梅林候選時，拿掉那個動作的 Σ_d exp(…)。 */
-  rep: Float64Array;
-  /** 每個梅林候選（`pre.bits` 的位置）的 Σ_d exp(lr)（這個世界）；mOn = 這個世界他是候選。 */
-  mSum: Float64Array;
-  mOn: Uint8Array;
-  /** 第 k 個動作的座位在 `pre.bits` 的位置。 */
-  kBit: Int32Array;
+const mixOne = new Float64Array(4);
+/** 拿掉第 q 個動作（座位 m 的那一票或那一次提議）之後，m 當梅林候選的 Σ_d exp(…)；m 在世界 w 是藍的，他的 (m, d) 從 `at` 開始。 */
+function mixWithoutAct(t: MixTerms, w: number, row: number, q: number, at: number): number {
+  let sums = t.without.get(q);
+  if (!sums) { sums = new Float64Array(choose(t.bits.length, t.reds)).fill(NaN); t.without.set(q, sums); }
+  if (!Number.isNaN(sums[row])) return sums[row];
+  const { m, i, e } = t.acts[q];
+  const f = i >= 0 ? mixRecord(t, w, m, i, mixOne, 0) : 0;
+  let sum = 0;
+  for (const d of t.bits) {
+    if ((w & d.b) === 0) continue;
+    let dl = e >= 0 ? mixZone(t, w, m, d, e) : 0;
+    if (f !== 0) {
+      const s = seenRed(t, w, i, d);
+      if ((f & 1) !== 0) dl += mixOne[s];
+      if ((f & 2) !== 0) dl += mixOne[2 + s];
+    }
+    const y = dl === 0 ? t.exps[at] : Math.exp(t.logs[at] - dl);
+    if (!Number.isNaN(y)) sum += y;
+    at++;
+  }
+  sums[row] = sum;
+  return sum;
+}
+
+const mixOnes = new Float64Array(16);
+const mixOthers = new Float64Array(16);
+const mixFrom = new Int32Array(16);
+/**
+ * `me` 看的混合（log）。跨層只算一次（`actCollect`）：`without[j]` = 拿掉第 `qs[j]` 個動作的混合。那個動作只在「它的座位是梅林候選」的
+ * (m, d) 有項：拿掉之後 = 其他候選的總和（照舊）＋ Σ_d exp(lr − 那個動作的項)（第 1、2 局切區的提議也一樣扣）。
+ */
+function sharedMixtureLog(t: MixTerms, me: string, w: number, qs?: Int32Array, without?: Float64Array): number {
+  const row = mixRow(t, w);
+  const { bits, reds, exps } = t;
+  const from = row * (bits.length - reds) * reds;
+  let sum = 0;
+  let blues = 0;
+  let at = from;
+  for (const m of bits) {
+    if ((w & m.b) !== 0) continue;
+    if (m.id === me) { at += reds; continue; }
+    blues++;
+    for (let d = 0; d < reds; d++) sum += exps[at++];
+  }
+  const nn = blues * reds;
+  if (qs && without) {
+    // 每個候選自己的 Σ_d（紅的、自己是 0）；其他候選的總和照座位順序加，同一個候選的動作都一樣，一個世界只加一次。
+    at = from;
+    for (const m of bits) {
+      let one = 0;
+      if ((w & m.b) === 0) {
+        if (m.id !== me) for (let d = 0; d < reds; d++) one += exps[at + d];
+        mixFrom[m.k] = at;
+        at += reds;
+      }
+      mixOnes[m.k] = one;
+    }
+    for (const m of bits) {
+      let other = 0;
+      for (const x of bits) if (x !== m) other += mixOnes[x.k];
+      mixOthers[m.k] = other;
+    }
+    for (let j = 0; j < qs.length; j++) {
+      const { m } = t.acts[qs[j]];
+      const rep = (w & m.b) === 0 ? mixWithoutAct(t, w, row, qs[j], mixFrom[m.k]) : 0;
+      without[j] = nn === 0 ? 0 : Math.log((mixOthers[m.k] + rep) / nn);
+    }
+  }
+  return nn === 0 ? 0 : Math.log(sum / nn);
 }
 
 /**

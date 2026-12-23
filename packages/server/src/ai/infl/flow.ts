@@ -40,22 +40,22 @@ export function flowOfGame(game: ReplayGame): Flow {
   };
 }
 
-/** 從一個觀察取出它看得到的資訊流（線上用：只含到目前為止的紀錄）。 */
+/** 從一個觀察取出它看得到的資訊流（線上用：只含到目前為止的紀錄）。複製一份：正式機給的是房間裡還會變長的陣列，之後的觀察還會拿這一份接著算。 */
 export function flowOfObs(obs: PlayerObservation): Flow {
   return {
     ids: obs.allPlayerIds,
-    votes: obs.voteHistory,
-    quests: obs.questHistory,
-    lakes: obs.lakeHistory ?? [],
+    votes: [...obs.voteHistory],
+    quests: [...obs.questHistory],
+    lakes: [...(obs.lakeHistory ?? [])],
     evilCount: obs.evilCount ?? 4,
     playerCount: obs.playerCount,
   };
 }
 
 export function popcount(x: number): number {
-  let c = 0;
-  while (x) { x &= x - 1; c++; }
-  return c;
+  x -= (x >> 1) & 0x55555555;
+  x = (x & 0x33333333) + ((x >> 2) & 0x33333333);
+  return Math.imul((x + (x >> 4)) & 0x0f0f0f0f, 0x01010101) >>> 24;
 }
 
 export function bitOf(flow: Flow, id: string): number {
@@ -76,6 +76,12 @@ export function questsBefore(flow: Flow, round: number): QuestRecord[] {
 /** 第 `round` 局開始前已經用過的湖（第 r 局之後的湖在第 r + 1 局的提議前公開）。 */
 export function lakesBefore(flow: Flow, round: number): LakePublicRecord[] {
   return flow.lakes.filter((l) => l.round < round);
+}
+
+/** 第 `round` 局開始前公開的事（人數、任務、湖）兩份資訊流是不是一樣：一樣才能接手對方在那之前算好的特徵。 */
+export function sameFactsBefore(a: Flow, b: Flow, round: number): boolean {
+  const facts = (f: Flow): string => JSON.stringify([f.evilCount, f.playerCount, questsBefore(f, round), lakesBefore(f, round)]);
+  return facts(a) === facts(b);
 }
 
 /** j 在第 i 次提議之前湖過的人在世界 w 裡是不是紅（每個湖一個位元，依時間）。 */
