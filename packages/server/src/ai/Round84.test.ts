@@ -160,7 +160,7 @@ describe('earlyGo84 / earlyGoOn84 (blue)', () => {
       const a = new ForwardAgent(o.myPlayerId, base).decide({ ...o, seatTeam: 'good' } as PlayerObservation).action;
       return a.type === 'team_vote' ? a.vote : null;
     };
-    const t = tun({ earlyGo84: 0.001, earlyGoScope84: 16, earlyGoNear84: 0.001 });
+    const t = tun({ earlyGo84: 0.001, earlyGoScope84: 16, earlyGoNear84: 0.001, tailFirstVote: 0 });
     // Every team P8 (the least suspected seat) could lead without the voter P5: where the switch fires the agent approves; it fires somewhere.
     const others = ids.filter((id) => id !== 'P8' && id !== 'P5');
     let fired = 0;

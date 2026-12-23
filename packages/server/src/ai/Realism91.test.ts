@@ -219,21 +219,27 @@ describe('saveTime91 — never in R1–R2 (Issue #488: Merlin\'s private certain
       voteHistory: [...R1, proposal(2, 1, 'P1', second, second), proposal(3, 1, 'P2', third, third)],
       questHistory: [['P2', 'P5'], second].map((team, i) => ({ round: i + 1, team, result: fails[i] > 0 ? 'fail' : 'success', failCount: fails[i] })),
     });
-    const vote = (obs: PlayerObservation, rules488: number): boolean | null => {
+    const vote = (obs: PlayerObservation, rules488: number, over: Partial<AgentTuning> = {}): boolean | null => {
       expect(certainlyPasses(obs, buildCertainty(obs), ['P2', 'P3'])).toBe(true);
       expect(certainlyPasses(obs, buildCertainty(loyalViewOf(obs)), ['P2', 'P3'])).toBe(false);
-      const agent = new HeuristicAgent('P1', undefined, undefined, T({ rules488 }));
+      const agent = new HeuristicAgent('P1', undefined, undefined, T({ rules488, ...over }));
       agent.onGameStart(merlin({ gamePhase: 'team_select', proposedTeam: [] }));
       const a = withSeededRandom('488-act', () => agent.act(obs));
       return a.type === 'team_vote' ? a.vote : null;
     };
-    const votes = (obs: PlayerObservation): (boolean | null)[] => [0, 1, 16, 17].map((r) => vote(obs, r));
+    const votes = (obs: PlayerObservation, over: Partial<AgentTuning> = {}): (boolean | null)[] => [0, 1, 16, 17].map((r) => vote(obs, r, over));
     expect(votes(at([0, 0], ['P1', 'P2', 'P5'], ['P2', 'P5']))).toEqual([true, false, true, false]);
     expect(votes(at([0, 1], ['P1', 'P2', 'P5'], ['P2', 'P5']))).toEqual([true, true, false, false]);
     expect(votes(at([1, 1], ['P1', 'P2', 'P4'], ['P1', 'P2']))).toEqual([true, true, true, true]);
     // 1 家派 12、2 家派 123 都成功：同座位的忠臣流程自己就會贊成 23（公開資訊夠用），不是靠看得到的紅，照舊贊成。
-    expect(votes(merlin({ currentRound: 3, currentLeader: 'P3', questResults: ['success', 'success'], questHistory: [quest(1, ['P1', 'P2']), quest(2, ['P1', 'P2', 'P3'])],
-      voteHistory: [proposal(1, 1, 'P1', ['P1', 'P2'], ['P1', 'P2', 'P3']), proposal(2, 1, 'P2', ['P1', 'P2', 'P3'], ['P1', 'P2', 'P3'])] }))).toEqual([true, true, true, true]);
+    const trustedTail = merlin({ currentRound: 3, currentLeader: 'P3', questResults: ['success', 'success'], questHistory: [quest(1, ['P1', 'P2']), quest(2, ['P1', 'P2', 'P3'])],
+      voteHistory: [proposal(1, 1, 'P1', ['P1', 'P2'], ['P1', 'P2', 'P3']), proposal(2, 1, 'P2', ['P1', 'P2', 'P3'], ['P1', 'P2', 'P3'])] });
+    expect(votes(trustedTail, { tailFirstVote: 0 })).toEqual([true, true, true, true]);
+    // 預設的 `tailFirstVote`（#678）：尾家 2 家可信、派得出更可靠的隊，同座位的忠臣改投外黑（保尾），所以位元 1 也不讓梅林贊成。
+    expect(votes(trustedTail)).toEqual([true, false, true, false]);
+    // 換成尾家 5 家可疑（4 家派 23、5 家派 123 都成功，3-1 1 家派 12 沒過，2 家派 23）：忠臣會外白洗尾，梅林照舊贊成。
+    expect(votes(merlin({ currentRound: 3, currentLeader: 'P2', failCount: 1, questResults: ['success', 'success'], questHistory: [quest(1, ['P2', 'P3']), quest(2, ['P1', 'P2', 'P3'])],
+      voteHistory: [...R1.slice(0, 3), proposal(1, 4, 'P4', ['P2', 'P3'], ['P2', 'P3', 'P4']), proposal(2, 1, 'P5', ['P1', 'P2', 'P3'], ['P1', 'P2', 'P3', 'P5']), proposal(3, 1, 'P1', ['P1', 'P2'], ['P1', 'P2'])] }))).toEqual([true, true, true, true]);
   });
 
   // 同一條規則不分人數：10 人局第 4 局要兩張失敗，梅林看得到三個紅，隊上沒有他看得到的紅就「不可能失敗」。2:1（藍方聽牌），9 家梅林在隊外，6 家派 36780。
