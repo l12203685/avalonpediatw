@@ -116,6 +116,17 @@ describe('投票先看尾家：百科的四種情況', () => {
       expect(choice, s.name).not.toMatch(/%|機率|偏壞|門檻|估計/);
     }
   });
+
+  it('鐵邏輯擋下的贊成：理由說是鐵邏輯，不說要贊成', () => {
+    // 1:2，第 4 局第 4 次提議 31205：0 家湖 1 家是好人 → 5 家一定是紅。只有他一個紅湊不到兩張失敗，但藍方不贊成有鐵紅的隊（站長 12/05）。
+    const o = game([[1, 1, '123', '', '', 0], [2, 1, '2341'], [2, 2, '3412'], [2, 3, '4051', '', '', 2], [3, 1, '5678'], [3, 2, '6789'], [3, 3, '7896'], [3, 4, '8967'],
+      [3, 5, '9238', '', '', 1], [4, 1, '01236'], [4, 2, '12367'], [4, 3, '23671'], [4, 4, '31205']], { me: '0', lakes: [[2, '0', '1', 'good']] });
+    expect(tailFirstVote(DEFAULT_AGENT_TUNING, o)?.vote).toBe(true);
+    expect(vote(o)).toBe(false);
+    const { choice } = explainTeamVote(o, false, agent(o)).plain!;
+    expect(choice).toContain('鐵邏輯檢查');
+    expect(choice).not.toMatch(/所以[^。，]*贊成/);
+  });
 });
 
 describe('投票先看尾家：自己的派票、梅林、範圍', () => {

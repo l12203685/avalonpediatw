@@ -575,13 +575,6 @@ function replayPath(
         plain: plainRuleText(desc, obs, real, shadow.tuning) ?? undefined,
       };
     }
-    if (desc.startsWith('tail first vote')) {
-      return {
-        rule: '投票先看尾家（第 3 局起、非強制局）：比「這隊現在出任務」和「否決之後，後面的隊長一路到尾家派的隊」；在隊上預設贊成，不在隊上預設反對',
-        mismatch: !sameAction(action, real),
-        plain: plainRuleText(desc, obs, real, shadow.tuning) ?? undefined,
-      };
-    }
     if (desc === 'good clean vote (posterior)') {
       return {
         rule: '好人看機率投票：第 3 局起，估「這隊沒有紅」的機率太低（低於門檻） → 反對（忠臣與派西）',
@@ -631,6 +624,14 @@ function replayPath(
     // 鐵邏輯閘門（IronGate.ts，站長 2026-12-05）換掉了原本的動作：說是哪一條。
     if (typeof trace.summary === 'string' && trace.summary.endsWith(IRON_TRACE)) {
       return { rule: ironExplain(obs, action), mismatch: !sameAction(action, real), plain: ironPlain(obs, action) };
+    }
+    // 放在鐵邏輯閘門後面：它把贊成換成反對時，理由是上面那一條。
+    if (desc.startsWith('tail first vote')) {
+      return {
+        rule: '投票先看尾家（第 3 局起、非強制局）：比「這隊現在出任務」和「否決之後，後面的隊長一路到尾家派的隊」；在隊上預設贊成，不在隊上預設反對',
+        mismatch: !sameAction(action, real),
+        plain: plainRuleText(desc, obs, real, shadow.tuning) ?? undefined,
+      };
     }
     const purposes = topPurposes(trace.purposes as unknown as Record<string, number>);
     // A good leader's team gates (batch 1D): replay with both gates off; when
@@ -1059,9 +1060,9 @@ export function explainTeamVote(obs: PlayerObservation, approve: boolean, agent?
   return withInfo97(obs, () => {
     const real: AgentAction = { type: 'team_vote', vote: approve };
     const replay = replayRule(obs, agent, real);
-    // 證據只附推動這一票的那條路徑讀的東西（voteEvidence）；引擎的決定被換掉時不附（choiceTxt）。
+    // 證據只附推動這一票的那條路徑讀的東西（voteEvidence）；引擎的決定被換掉時不附（choiceTxt），鐵邏輯閘門擋下的票也不附（不是後驗決定的）。
     const ev = evidenceFor(obs, agent);
-    const evidence = replay && !replay.mismatch ? voteEvidence(obs, team, approve, replay.path, ev, tuningOf(agent)) : [];
+    const evidence = replay && !replay.mismatch && replay.summary?.endsWith(IRON_TRACE) !== true ? voteEvidence(obs, team, approve, replay.path, ev, tuningOf(agent)) : [];
     const choice = choiceTxt(obs, real, `它投${approve ? '贊成' : '反對'}（${voteKindTxt(onTeam, approve)}）`, [replay?.plain, ...evidence], facts, replay, agent);
     return { ...withReplay(base, replay, agent), plain: plainOf(obs, 'team_vote', choice, readTxt(obs, ev)) };
   });
