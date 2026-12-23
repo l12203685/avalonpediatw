@@ -48,6 +48,7 @@ import { flowLogs1210, flowReadApplies, flowReadParts, merlinInfoApplies1210, pe
 // 2026-12-11 忠臣視角的資訊流（`loyalFlowView`）：純計算；隊長合理度用 `Round50.proposalReads50` 的 d。
 import { loyalFlowItems, loyalFlowLogs, loyalFlowOwnViewApplies, percivalConsistencyItems, percivalLeaderVision, loyalFlowViewApplies, percivalReadsOnlyApplies, PERCIVAL_SELF_TERMS, LOYAL_FLOW_READS_1215, LOYAL_FLOW_ACT_DEDUPE, LOYAL_FLOW_RED_OPPOSE, loyalFlowStrengthsOf, LOYAL_FLOW_TERMS, type LoyalFlowItem, type LoyalFlowStrengths, type LoyalFlowViewCfg } from './loyalFlowView';
 import { proposalReads50 } from '../Round50';
+import { obsContentOf, type ObsContent } from '../sharedObs';
 
 interface Table {
   vote: Record<string, [number, number]>;
@@ -345,17 +346,39 @@ interface Posterior {
   maskOf: (ids: readonly string[]) => number;
 }
 
+/**
+ * 座位 → 位元（`Certainty` 的順序：在 `allPlayerIds` 的位置；沒有的 id = 0），同一個座位陣列只做一份。
+ * 後驗會留得比一個決定久（照內容共用）：兩個函式寫在外面，才不會連著 `posteriorWith` 裡那一整包（紀錄、觀察、每一票）。
+ */
+const seatBits = new WeakMap<readonly string[], { n: number; bitOf: Posterior['bitOf']; maskOf: Posterior['maskOf'] }>();
+function seatBitsOf(ids: readonly string[]): { bitOf: Posterior['bitOf']; maskOf: Posterior['maskOf'] } {
+  let s = seatBits.get(ids);
+  if (!s || s.n !== ids.length) {
+    const bits = new Map(ids.map((id, i) => [id, 1 << i] as const));
+    const bitOf = (id: string): number => bits.get(id) ?? 0;
+    s = { n: ids.length, bitOf, maskOf: (t) => t.reduce((m, id) => m | bitOf(id), 0) };
+    seatBits.set(ids, s);
+  }
+  return s;
+}
+
 const caches = new Map<string, WeakMap<PlayerObservation, Posterior>>();
 /** Round 39 review: a stable signature of the recursive reader's level-0 options (memoized per options object). */
 const level0Sigs = new WeakMap<BayesOptions, string>();
 const level0SigIds = new Map<string, string>();
+const LEVEL0_SIGS_MAX = 4096;
+let nextSigId = 0;
 function level0Signature(o: BayesOptions | undefined): string {
   if (!o) return '-';
   let sig = level0Sigs.get(o);
   if (sig === undefined) {
     const json = JSON.stringify(o, (_k, v: unknown) => (v instanceof Map ? [...v.entries()] : v instanceof Set ? [...v] : v));
     let id = level0SigIds.get(json);
-    if (id === undefined) { id = String(level0SigIds.size); level0SigIds.set(json, id); }
+    if (id === undefined) {
+      if (level0SigIds.size >= LEVEL0_SIGS_MAX) level0SigIds.clear(); // 編號不重用：清掉只會多算，不會拿到別組選項的
+      id = String(nextSigId++);
+      level0SigIds.set(json, id);
+    }
     sig = id;
     level0Sigs.set(o, sig);
   }
@@ -795,11 +818,54 @@ function ownViewOffsetsOf(obs: PlayerObservation, cfg: { sigma: number; keep: nu
   return out;
 }
 
+/** 問過的後驗：選項的簽名 → 後驗。 */
+type Asked = Map<string, Posterior>;
+/** 內容一樣的觀察共用的那一份（`sharedObs.ts`：複製出來的視角、別的座位推想同一個人、下一次再問）。 */
+const askedByContent = new WeakMap<ObsContent, Asked>();
+/**
+ * 每一份觀察：`shared` = 照內容共用的、`own` = 只給這一份觀察的（挑隊時自己的先驗 `ownView`：第一次派隊的雜訊是照觀察物件抽的亂數，
+ * 解釋端也會讓複本借別份的抽樣）。紀錄在這份觀察手上又長了（正式機給的是房間裡會變長的陣列）→ 底下照觀察物件記的快取還是舊的，之後都不共用。
+ */
+const askedOf = new WeakMap<PlayerObservation, { nv: number; nq: number; nl: number; shared: Asked; own: Asked }>();
+
 function posterior(obs: PlayerObservation, opts: Readonly<BayesOptions>): Posterior {
+  const nv = obs.voteHistory.length;
+  const nq = obs.questHistory.length;
+  const nl = obs.lakeHistory?.length ?? 0;
+  let a = askedOf.get(obs);
+  if (!a || a.nv !== nv || a.nq !== nq || a.nl !== nl) {
+    const own: Asked = new Map();
+    let shared = own;
+    if (!a) {
+      const content = obsContentOf(obs);
+      shared = askedByContent.get(content) ?? new Map();
+      askedByContent.set(content, shared);
+    }
+    a = { nv, nq, nl, shared, own };
+    askedOf.set(obs, a);
+  }
+  const asked = opts.ownView && ownViewStrength(obs, 2) > 0 ? a.own : a.shared;
+  const sig = level0Signature(opts);
+  let out = asked.get(sig);
+  if (!out) { out = layeredPosterior(obs, opts); asked.set(sig, out); }
+  return out;
+}
+
+/** `opts` 拿掉（換掉）一層的選項。同一份選項、同一層只做一次，簽名也就只算一次（`layer` 要能決定 `patch`）。 */
+const layerOpts = new WeakMap<Readonly<BayesOptions>, Map<string, Readonly<BayesOptions>>>();
+function under(opts: Readonly<BayesOptions>, layer: string, patch: Partial<BayesOptions>): Readonly<BayesOptions> {
+  let m = layerOpts.get(opts);
+  if (!m) { m = new Map(); layerOpts.set(opts, m); }
+  let o = m.get(layer);
+  if (!o) { o = { ...opts, ...patch }; m.set(layer, o); }
+  return o;
+}
+
+function layeredPosterior(obs: PlayerObservation, opts: Readonly<BayesOptions>): Posterior {
   // 2026-12-10 `flowRead1210`／`percivalMerlinInfo`：在所有讀法（含 ml90、thumbBlend74）之上再乘資訊流各項與派西的梅林資訊（關著：這一段不跑）。
   if (opts.flowRead && flowReadApplies(opts.flowRead, obs)) {
     const cfg = opts.flowRead;
-    const base = posterior(obs, { ...opts, flowRead: undefined });
+    const base = posterior(obs, under(opts, 'flowRead', { flowRead: undefined }));
     let store = ownViewCache.get(base);
     if (!store) { store = new Map(); ownViewCache.set(base, store); }
     const key = `fr|${cfg.termPhases}|${cfg.merlinPhases}`;
@@ -817,7 +883,7 @@ function posterior(obs: PlayerObservation, opts: Readonly<BayesOptions>): Poster
     // 拿掉 loyalFlow 之前先把 ownView 的 loyalMaxRound 落實（這個座位在範圍裡），下面的 ownView 才不會因為看不到 loyalFlow 而用回 maxRound。
     const ov = opts.ownView;
     const ownView = lfFull && ov && ov.loyalMaxRound !== undefined ? { sigma: ov.sigma, keep: ov.keep, scope: ov.scope, maxRound: ov.loyalMaxRound } : ov;
-    const base = posterior(obs, { ...opts, loyalFlow: undefined, ownView });
+    const base = posterior(obs, under(opts, lfFull ? 'loyalFlow' : 'loyalFlow-reads', { loyalFlow: undefined, ownView }));
     let store = ownViewCache.get(base);
     if (!store) { store = new Map(); ownViewCache.set(base, store); }
     const st = cfg.strengths ?? loyalFlowStrengthsOf(cfg.phases);
@@ -831,7 +897,7 @@ function posterior(obs: PlayerObservation, opts: Readonly<BayesOptions>): Poster
   // Round 90 `mlBelief90`: the whole posterior below, then the worlds tilted toward the model's marginals (off: this branch never runs).
   if (opts.ml90 && ml90Applies(opts.ml90, obs)) {
     const cfg = opts.ml90;
-    const base = posterior(obs, { ...opts, ml90: undefined });
+    const base = posterior(obs, under(opts, 'ml90', { ml90: undefined }));
     let store = ownViewCache.get(base);
     if (!store) { store = new Map(); ownViewCache.set(base, store); }
     const key = ml90Key(cfg);
@@ -849,12 +915,8 @@ function posterior(obs: PlayerObservation, opts: Readonly<BayesOptions>): Poster
     ? { sigma: ov0.sigma, keep: ov0.keep, scope: ov0.scope, maxRound: opts.loyalFlow && loyalFlowOwnViewApplies(opts.loyalFlow, obs) ? ov0.loyalMaxRound : (ov0.maxRound ?? 0) }
     : ov0;
   if (ov && ownViewStrength(obs, ov.scope, ov.maxRound ?? 0) > 0) {
-    const base = posterior(obs, { ...opts, ownView: undefined });
-    const key = `ov|${ov.sigma}|${ov.keep}|${ov.scope}|${ov.maxRound ?? 0}`;
-    let store = ownViewCache.get(base);
-    if (!store) { store = new Map(); ownViewCache.set(base, store); }
-    const hit = store.get(key);
-    if (hit) return hit;
+    // `base` 是照內容共用的：加上自己先驗的結果只記在這一份觀察（`posterior` 的 `own`），不掛在 `base` 上。
+    const base = posterior(obs, under(opts, 'ownView', { ownView: undefined }));
     const off = ownViewOffsets(obs, ov);
     let out = base;
     if (off && base.worlds.length > 0) {
@@ -863,12 +925,11 @@ function posterior(obs: PlayerObservation, opts: Readonly<BayesOptions>): Poster
       const tot = raw.reduce((a, b) => a + b, 0);
       if (tot > 0) out = { ...base, wts: raw.map((x) => x / tot) };
     }
-    store.set(key, out);
     return out;
   }
   // Round 38 `beliefThumbNoStain` (Percival): see `thumbNoStainPosterior`.
   if (opts.thumbNoStain === true && obs.myRole === 'percival' && (obs.knownWizards ?? []).length === 2) {
-    const base = posterior(obs, { ...opts, thumbNoStain: false });
+    const base = posterior(obs, under(opts, 'thumbNoStain', { thumbNoStain: false }));
     let store = ownViewCache.get(base);
     if (!store) { store = new Map(); ownViewCache.set(base, store); }
     const hit = store.get('ns');
@@ -882,7 +943,7 @@ function posterior(obs: PlayerObservation, opts: Readonly<BayesOptions>): Poster
   // This runs below the `ownView` branch: at team picks where `ownView` applies, its offsets multiply on top of the tilted weights.
   if (opts.thumbRead39 === true && obs.myRole === 'percival' && (obs.knownWizards ?? []).length === 2 && (obs.seatTeam ?? obs.myTeam) === 'good'
     && obs.publicLoyalView !== true) {
-    const base = posterior(obs, { ...opts, thumbRead39: false });
+    const base = posterior(obs, under(opts, 'thumbRead39', { thumbRead39: false }));
     let store = ownViewCache.get(base);
     if (!store) { store = new Map(); ownViewCache.set(base, store); }
     const hit = store.get('r40');
@@ -894,7 +955,7 @@ function posterior(obs: PlayerObservation, opts: Readonly<BayesOptions>): Poster
   // Round 74 `thumbBlend74` (Round74.ts): the same tilt with the split mixed (log-odds) between the posterior's and the fitted read's.
   if ((opts.thumbBlend74 ?? 0) > 0 && obs.myRole === 'percival' && (obs.knownWizards ?? []).length === 2 && (obs.seatTeam ?? obs.myTeam) === 'good'
     && obs.publicLoyalView !== true) {
-    const base = posterior(obs, { ...opts, thumbBlend74: 0 });
+    const base = posterior(obs, under(opts, 'thumbBlend74', { thumbBlend74: 0 }));
     let store = ownViewCache.get(base);
     if (!store) { store = new Map(); ownViewCache.set(base, store); }
     const key = `b74|${opts.thumbBlend74}`;
@@ -914,8 +975,8 @@ function posterior(obs: PlayerObservation, opts: Readonly<BayesOptions>): Poster
     if (!store) { store = new WeakMap(); blendCaches.set(blendKey, store); }
     const hit = store.get(obs);
     if (hit) return hit;
-    const p1 = posterior(obs, { ...opts, leadBlend: 0 });
-    const p0 = posterior(obs, { ...opts, leadBlend: 0, leadRecursive: 0 });
+    const p1 = posterior(obs, under(opts, 'blend-recursive', { leadBlend: 0 }));
+    const p0 = posterior(obs, under(opts, 'blend-tables', { leadBlend: 0, leadRecursive: 0 }));
     const out = p0.wts.length === p1.wts.length ? { ...p1, wts: p1.wts.map((w, i) => blend * w + (1 - blend) * p0.wts[i]) } : p1;
     store.set(obs, out);
     return out;
@@ -1064,7 +1125,7 @@ function baseActReads(obs: PlayerObservation, opts: Readonly<BayesOptions>, want
   useMix(Math.min(Math.max(opts.botTables ?? 0, 0), 1), opts.botTablesNext === true, opts.botMissionNext === true, strong, opts.strongParts ?? 15);
   try {
     actCollect = ac;
-    posteriorWith(obs, { ...opts, leadBlend: 0, leadRecursive: 0 });
+    posteriorWith(obs, under(opts, 'blend-tables', { leadBlend: 0, leadRecursive: 0 }));
   } finally {
     actCollect = null;
     useMix(...prev);
@@ -1329,8 +1390,7 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
   const logEps = Math.log(tremble);
   const log1mEps = Math.log1p(-tremble);
   const ids = obs.allPlayerIds;
-  const bitMap = new Map(ids.map((id) => [id, view.bitOf(id)] as const));
-  const bit = (id: string): number => bitMap.get(id) ?? view.bitOf(id);
+  const { bitOf: bit, maskOf } = seatBitsOf(ids);
   const me = obs.myPlayerId;
   const sizeOf = (x: number): number => { let c = 0; while (x) { x &= x - 1; c++; } return c; };
   const all = view.maskOf(ids);
@@ -1638,7 +1698,7 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
     ac.worlds = worlds;
     if (actCache.size >= ACT_CACHE_MAX) actCache.clear();
     actCache.set(actKey, { worlds, acts: ac.acts, want: ac.want });
-    return { worlds, wts: [], bitOf: bit, maskOf: (t) => view.maskOf(t) };
+    return { worlds, wts: [], bitOf: bit, maskOf };
   }
   let wts: number[] = [];
   if (worlds.length > 0) {
@@ -1648,7 +1708,7 @@ function posteriorWith(obs: PlayerObservation, opts: Readonly<BayesOptions>): Po
     wts = raw.map((x) => x / tot);
     if (lakeIso) wts = lakeIsoReweight(obs, worlds, wts, bit);
   }
-  const out: Posterior = { worlds, wts, bitOf: bit, maskOf: (t) => view.maskOf(t) };
+  const out: Posterior = { worlds, wts, bitOf: bit, maskOf };
   store.set(obs, out);
   return out;
 }
@@ -1852,7 +1912,16 @@ export function ownViewMaxRound(t: Readonly<Partial<AgentTuning>>): number {
   return r === 0 && (lfv & 3) !== 0 && (lfv & 8) === 0 ? 1 : r;
 }
 
-export function bayesOptionsOf(t0: Readonly<Partial<AgentTuning>>): BayesOptions {
+const optionsByTuning = new WeakMap<Readonly<Partial<AgentTuning>>, BayesOptions>();
+
+/** 一份調參物件只做一次選項（調參做好之後不會再改；選項大家共用，只能讀）。 */
+export function bayesOptionsOf(tuning: Readonly<Partial<AgentTuning>>): Readonly<BayesOptions> {
+  let o = optionsByTuning.get(tuning);
+  if (!o) { o = makeBayesOptions(tuning); optionsByTuning.set(tuning, o); }
+  return o;
+}
+
+function makeBayesOptions(t0: Readonly<Partial<AgentTuning>>): BayesOptions {
   // Round 97 `entropyCore97` bit 1 (info/read97.ts): the calibrated reading on top of this tuning (off: the same object).
   const t = readTuning97(t0);
   return withViewpoint53({
