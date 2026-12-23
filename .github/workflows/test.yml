@@ -18,6 +18,12 @@ on:
       - 'LICENSE'
       - 'avalon-game-records/**'
 
+# 同一個 PR 推了新版，舊版那次就停掉：合併只看最後一版，舊版跑完也沒人用，只會讓大家多排隊。
+# 只有 PR 會這樣；main 和 gpt/** 的推送各自一組（run_id 不會重複），一定跑完。
+concurrency:
+  group: test-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
