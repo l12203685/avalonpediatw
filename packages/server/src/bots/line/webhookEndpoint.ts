@@ -206,7 +206,7 @@ export async function ensureLineWebhookEndpoint(opts: EnsureOptions): Promise<Li
 
 /**
  * Same reconcile, without touching this module's state: for a second LINE
- * channel (bots/pearl, 2026-12-17) that keeps its own state, so it can never
+ * channel (bots/privateBot.ts) that keeps its own state, so it can never
  * overwrite what Avalon's channel reports. Never throws.
  */
 export async function reconcileLineWebhookEndpoint(opts: EnsureOptions): Promise<LineWebhookState> {
