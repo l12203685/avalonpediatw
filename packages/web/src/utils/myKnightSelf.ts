@@ -58,6 +58,15 @@ export function focusRowKey(s: MyKnightFocusSpot): string {
 }
 
 /**
+ * 這條世界線「先看這裡」的列：0 = 原本那條線（這局的 spot）；if 世界線 = 伺服器照那條線自己的牌譜對過、還留著的列
+ * （在 spot 之前就分歧、沒再打到 → 沒有）。
+ */
+export function lineFocusSpots(info: Pick<MyKnightSelfGameView['myKnight'], 'focus' | 'branches'>, lineId: number): MyKnightFocusSpot[] {
+  const focus = lineId === 0 ? info.focus : info.branches.find((b) => b.id === lineId)?.focus;
+  return focus?.spots ?? [];
+}
+
+/**
  * 騎士的一步在牌譜圖哪一列：派隊、投票 → 那一次派隊；任務牌 → 那一輪任務；湖 → 那一輪任務後的湖。刺殺沒有列（null，放在圖下面）。
  */
 export function entryRowKey(e: Pick<PracticeTraceEntry, 'kind' | 'round' | 'attempt'>): string | null {
@@ -246,14 +255,33 @@ export function stepWhere(e: Pick<PracticeTraceEntry, 'kind' | 'round' | 'attemp
 export type PracticeT = (key: string, opts?: Record<string, unknown>) => string;
 
 /**
- * 回饋清單上「這一步在哪」：用練習頁現成的 round／attempt／assassination 翻譯（英文介面不出中文）。
- * 任務牌、湖中只寫回合（後面緊接著動作類型）。
+ * 決策卡標頭「這一步在哪」：用練習頁現成的 round／attempt 翻譯（英文介面不出中文）。
+ * 任務牌、湖中只寫回合（種類那一格已經寫了動作類型）；刺殺沒有回合，種類那一格就是「刺殺」，位置不重複寫（空字串）。
  */
 export function stepWhereT(e: Pick<PracticeTraceEntry, 'kind' | 'round' | 'attempt'>, tp: PracticeT): string {
   const round = tp('round', { round: e.round });
   if (e.kind === 'team_propose' || e.kind === 'team_vote') return `${round} ${tp('attempt', { attempt: e.attempt })}`;
   if (e.kind === 'quest_card' || e.kind === 'lake_target' || e.kind === 'lake_declare') return round;
-  return tp('assassination');
+  return '';
+}
+
+/**
+ * 湖中宣告那一步，你的 AI 私下驗到的結果：跟公開宣告不一樣（說謊、不公開）才回傳——牌譜圖只畫公開宣告，
+ * 一樣的話圖上那一格就是了，不用再寫一次。
+ */
+export function lakePrivateResult(e: Pick<PracticeTraceEntry, 'kind' | 'detail'>): 'good' | 'evil' | null {
+  if (e.kind !== 'lake_declare') return null;
+  const actual = e.detail?.actual;
+  return (actual === 'good' || actual === 'evil') && e.detail.claim !== actual ? actual : null;
+}
+
+/**
+ * 牌譜圖下面那句提示：這條線你的 AI 沒有動作 → noSteps（牌譜組不出來也要看得到）；
+ * 有動作、有牌譜圖 → sameHint（講的是圖旁邊的按鈕）；其他不寫。
+ */
+export function selfStepsHint(steps: number, hasRecord: boolean): 'noSteps' | 'sameHint' | null {
+  if (steps === 0) return 'noSteps';
+  return hasRecord ? 'sameHint' : null;
 }
 
 /** 分支在清單上的名字：「分支 2：第 1 回合第 4 次派隊 派隊 1、4、9家 → 派隊 4、7、8家」。 */
