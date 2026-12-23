@@ -251,7 +251,7 @@ function onTeam(obs: PlayerObservation, r: TailFirstRead): Verdict {
   return { vote: false, why: tailTrusted(r, r.later[r.later.length - 1]) ? 'keepTail' : 'suspect' };
 }
 
-/** 不在隊上：預設反對；看不出會失敗、夠好又明顯比等下去可靠、最後機會才外白（wiki-38 的三種好效益）。 */
+/** 不在隊上：預設反對；看不出會失敗、夠好又明顯比等下去可靠、比可疑的尾家可靠很多、最後機會才外白（wiki-38 的三種好效益）。 */
 function offTeam(obs: PlayerObservation, r: TailFirstRead): Verdict {
   const tail = r.later[r.later.length - 1];
   const doubt = (l: LaterLeader): boolean => l.red >= r.base;
