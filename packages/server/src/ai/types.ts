@@ -140,6 +140,11 @@ export interface PlayerObservation {
    */
   lakeHistory?:  LakePublicRecord[];
   /**
+   * 開局時湖在誰手上（桌上看得到的）；這個房間沒開湖 = `null`。房間可以換首湖的位置、關掉湖，由帶局面的那一層填（`BlueRound47.lakeStartOf`）。
+   * 沒填 = 照慣例：第一個隊長的上一家。整局不變，從這份觀察做出來的其他視角照抄也不會過時。
+   */
+  lakeStart?: string | null;
+  /**
    * S1-9b (2026-10-14): this player's own lake results — what they saw
    * when they held the lake (at most one entry per lake they held). Private:
    * the harness fills it for the holder only (GameServer, SelfPlayEngine,

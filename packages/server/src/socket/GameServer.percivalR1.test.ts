@@ -114,6 +114,11 @@ describe('GameServer bot path — Percival R1 thumbs', () => {
     }
   });
 
+  it('the observation says where the lake starts, or that this room has none', () => {
+    expect(serverObs(makeRoom(true)).lakeStart).toBe('p10');
+    expect(serverObs({ ...makeRoom(true), ladyOfTheLakeEnabled: false, ladyOfTheLakeHolder: undefined }).lakeStart).toBeNull();
+  });
+
   it('Morgana off in the lobby: one wizard (the certain Merlin) — the rule does not apply', () => {
     const obs = serverObs(makeRoom(false, [normal(1, 'p1', ['p1', 'p3', 'p7'])]));
     expect(obs.knownWizards).toEqual(['p5']);

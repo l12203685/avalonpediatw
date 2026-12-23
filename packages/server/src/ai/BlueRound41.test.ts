@@ -1,12 +1,11 @@
 /**
- * 優化迴圈第 41 回合・藍方：藍方持湖的湖中分數（`goodLake41`）、持湖者後驗的分湖單調校準（`beliefLakeIso41`）、
+ * 優化迴圈第 41 回合・藍方：持湖者後驗的分湖單調校準（`beliefLakeIso41`）、
  * 梅林在紅方已兩勝、自己在隊上、隊上有他看得到的紅時照比例贊成（`merlinKeyApprove41`，只量）。
  */
 import { describe, expect, it } from 'vitest';
 import type { PlayerObservation } from './types';
 import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, parseTuningFlag } from './AgentTuning';
-import { goodLake41Pick, lake41Prefs, lake41Score, lake41Weight, merlinKeyApprove41Now, type Lake41Explain } from './BlueRound41';
-import { pickLakeTarget } from './LakePolicy';
+import { merlinKeyApprove41Now } from './BlueRound41';
 import { bayesOptionsOf, bayesRedShare, lakeIso41Map } from './belief/BayesBelief';
 
 const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
@@ -39,65 +38,13 @@ const lake1 = (r1: 'success' | 'fail', f1: number, r2: 'success' | 'fail', f2: n
 
 describe('round 41 tuning fields', () => {
   it('off in the legacy table and the default; flags parse', () => {
-    for (const k of ['goodLake41', 'beliefLakeIso41', 'merlinKeyApprove41'] as const) {
+    for (const k of ['beliefLakeIso41', 'merlinKeyApprove41'] as const) {
       expect(LEGACY_AGENT_TUNING[k]).toBe(0);
       expect(DEFAULT_AGENT_TUNING[k]).toBe(0);
     }
-    expect(parseTuningFlag('goodLake41=2')).toEqual({ goodLake41: 2 });
     expect(parseTuningFlag('beliefLakeIso41')).toEqual({ beliefLakeIso41: 1 });
     expect(parseTuningFlag('merlinKeyApprove41')).toEqual({ merlinKeyApprove41: 0.6 });
-    expect(() => parseTuningFlag('goodLake41=512')).toThrow();
     expect(() => parseTuningFlag('merlinKeyApprove41=1.5')).toThrow();
-  });
-});
-
-describe('goodLake41: the lake score and the per-state pool', () => {
-  it('weight 2 while red has fewer than two wins and a lake follows; 0 at red-two and at the last lake', () => {
-    expect(lake41Weight(lake1('success', 0, 'fail', 1))).toBe(2);
-    expect(lake41Weight(lake1('fail', 1, 'fail', 1))).toBe(0);
-    expect(lake41Weight(asObs({ ...(lake1('success', 0, 'fail', 1) as object), currentRound: 4, questResults: ['success', 'fail', 'fail', 'success'] }))).toBe(0);
-    // w = 2: the score peaks at P(red) = 0.2; red-two: information (peak 0.5) or the most likely red
-    expect(lake41Score(0.2, 2, false, 1)).toBeGreaterThan(lake41Score(0.05, 2, false, 1));
-    expect(lake41Score(0.2, 2, false, 1)).toBeGreaterThan(lake41Score(0.5, 2, false, 1));
-    expect(lake41Score(0.5, 0, true, 1)).toBeGreaterThan(lake41Score(0.8, 0, true, 1));
-    expect(lake41Score(0.8, 0, true, 2)).toBeGreaterThan(lake41Score(0.5, 0, true, 2));
-  });
-  it('L1 FS: the overlap member first (wiki-208 §2), else R2-only; L1 FF: failed-mission members not on the two-fail team', () => {
-    const fs = lake1('fail', 1, 'success', 0);
-    expect(lake41Prefs(fs, 1)).toEqual(['FS', 'S']);
-    // P1 sat on the failed R1 and the successful R2: the only overlap member
-    expect(goodLake41Pick(T({ goodLake41: 1 }), fs, VALID)).toBe('P1');
-    const ff = lake1('fail', 2, 'fail', 1);
-    for (const mode of [1, 2]) {
-      const pick = goodLake41Pick(T({ goodLake41: mode }), ff, VALID);
-      expect(['P3', 'P4']).toContain(pick);
-    }
-  });
-  it('uses no seat order or randomness: the same pick for any Math.random, and only holder-visible facts', () => {
-    const sf = lake1('success', 0, 'fail', 1);
-    const orig = Math.random;
-    const picks = new Set<string | null>();
-    try {
-      for (const r of [0.01, 0.5, 0.99]) { Math.random = () => r; picks.add(goodLake41Pick(T({ goodLake41: 1 }), sf, VALID)); }
-    } finally { Math.random = orig; }
-    expect(picks.size).toBe(1);
-    let ex: Lake41Explain | undefined;
-    goodLake41Pick(T({ goodLake41: 1 }), sf, VALID, (e) => { ex = e; });
-    const share = bayesRedShare(sf, bayesOptionsOf(T({})));
-    for (const s of ex!.scores) expect(s.pRed).toBeCloseTo(share.get(s.id) ?? 0.5, 9);
-  });
-  it('Percival skips the thumb his read gives as Morgana at confidence >= 0.7; Merlin ranks by the public view; red seats untouched; off = unchanged', () => {
-    const sf = lake1('success', 0, 'fail', 1);
-    expect(goodLake41Pick(T({ goodLake41: 1 }), asObs({ ...(sf as object), seatTeam: 'evil' }), VALID)).toBeNull();
-    expect(goodLake41Pick(T({}), sf, VALID)).toBeNull();
-    expect(pickLakeTarget(sf, VALID, T({}))).toBe(pickLakeTarget(sf, VALID, T({ goodLake41: 0 })));
-    const merlin = asObs({ ...(sf as object), myRole: 'merlin', knownEvils: ['P1', 'P5', 'P8'] });
-    let ex: Lake41Explain | undefined;
-    const pick = pickLakeTarget(merlin, VALID, T({ goodLake41: 1 }));
-    expect(['P1', 'P5', 'P8']).not.toContain(pick);
-    goodLake41Pick(T({ goodLake41: 1 }), merlin, VALID.filter((id) => !['P1', 'P5', 'P8'].includes(id)), (e) => { ex = e; });
-    const pub = bayesRedShare(asObs({ ...(sf as object), publicLoyalView: true }), bayesOptionsOf(T({})));
-    for (const s of ex!.scores) expect(s.pRed).toBeCloseTo(pub.get(s.id) ?? 0.5, 9);
   });
 });
 

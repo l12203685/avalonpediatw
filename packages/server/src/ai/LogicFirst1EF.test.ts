@@ -17,7 +17,7 @@ import { HeuristicAgent } from './HeuristicAgent';
 import { ForwardAgent, inferRedsFromTaskFails, percivalSignalsWithoutTie } from './forward/ForwardAgent';
 import type { RoleSignals } from './forward/RoleStrategy';
 import { buildCertainty, claimPossibleForGoodHolder } from './belief/Certainty';
-import { decideLakeClaimForTeam, goodLakeAvoidSet, pickLakeTargetForTeam } from './LakePolicy';
+import { decideLakeClaimForTeam, goodLakeAvoidSet, goodLakeChoice, pickLakeTargetForTeam } from './LakePolicy';
 import { pickGoodLakeTargetInfoMax } from './GoodLakeInfo';
 import { percivalBothThumbsReject } from './PercivalThumbs';
 import { replayRule } from './explain';
@@ -296,9 +296,10 @@ describe('S1-8 Percival\'s lake is a blue lake (percivalBlueLake, INV-PL)', () =
     const o = holder();
     const valid = IDS.filter((id) => id !== 'P10');
     // practiceFix1129 bit 2 (owner 11/29 ruling) lakes the thumb read as Merlin after a failed mission — off here to document the blue lake alone.
-    expect(pickLakeTargetForTeam('good', o, valid, { ...ON, practiceFix1129: 0 })).toBe(pickGoodLakeTargetInfoMax(o, valid));
-    const old = pickLakeTargetForTeam('good', o, valid, { ...ON, percivalBlueLake: false });
-    expect(['P8', 'P9']).not.toContain(old);
+    // `lakeValue`（派西要開位元 4）排在 GoodLakeInfo 前面，候選同樣是每一個能湖的人；這裡驗的是候選。
+    expect(pickLakeTargetForTeam('good', o, valid, { ...ON, lakeValue: 0, practiceFix1129: 0 })).toBe(pickGoodLakeTargetInfoMax(o, valid));
+    expect(goodLakeChoice({ ...ON, lakeValue: 7 }, o, valid)!.seats.map((s) => s.id)).toEqual(valid);
+    for (const lakeValue of [0, 3, 7]) expect(['P8', 'P9']).not.toContain(pickLakeTargetForTeam('good', o, valid, { ...ON, lakeValue, percivalBlueLake: false }));
   });
 
   it('after a thumb lake the certainty layer solves both thumbs for Percival (own result)', () => {
