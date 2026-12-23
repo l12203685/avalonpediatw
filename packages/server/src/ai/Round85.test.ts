@@ -130,6 +130,8 @@ describe('round 85 scope bit 8 (#623): no split passes the leader\'s clean-vote 
       const o = lead(t, x);
       expect({ t, x, abs: r1Split85Team(P(2), o, ids(`1${t}`)) }).toEqual({ t, x, abs: null });
       expect({ t, x, rel: [...(r1Split85Team(P(10), o, ids(`1${t}`)) ?? [])].sort() }).toEqual({ t, x, rel: ids(split).sort() });
+      // 不是一律拆：拆開的隊不到 λ 倍乾淨（這三種約 0.6 倍）就還是派原本那一隊
+      expect({ t, x, strict: r1Split85Team({ ...P(10), r1Split85: 0.7 }, o, ids(`1${t}`)) }).toEqual({ t, x, strict: null });
       const rejects = [goodCleanVoteReject(P(2), vote(o, ids(split))), goodCleanVoteReject(P(10), vote(o, ids(split))), goodCleanVoteReject(P(10), vote(o, ids(split), seatId(2)))];
       expect({ t, x, rejects }).toEqual({ t, x, rejects: [true, false, true] });
     }

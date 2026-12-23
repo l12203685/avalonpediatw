@@ -106,6 +106,9 @@ async function waitFor<T>(
   throw new Error(`Timed out waiting for: ${label}`);
 }
 
+/** 局後回顧要等每一步的理由分段補完才送（純 CPU）：慢的機器上一局就要 20 秒以上，等久一點。 */
+const waitTrace = (h: Human): Promise<PracticeTracePayload> => waitFor(() => h.trace, { label: 'trace after end', timeoutMs: 60000 });
+
 function connect(port: number, uid: string, name: string, token?: string): Promise<ClientSocket> {
   const socket = ioClient(`http://127.0.0.1:${port}`, {
     transports: ['websocket'],
@@ -347,7 +350,7 @@ describe('practice mode — full games over sockets', () => {
       }));
       throw err;
     }
-    await waitFor(() => human.trace, { label: 'trace after end' });
+    await waitTrace(human);
     human.stop();
     return { human, roomId };
   }
@@ -482,7 +485,7 @@ describe('practice mode — full games over sockets', () => {
     expect(otherErrors).toContain('練習房不開放觀戰');
 
     await waitFor(() => human.ended, { label: 'ends', timeoutMs: 45000 });
-    await waitFor(() => human.trace, { label: 'trace' });
+    await waitTrace(human);
     human.stop();
     const trace = human.trace!;
     expect(trace.entries.length).toBeGreaterThan(20);

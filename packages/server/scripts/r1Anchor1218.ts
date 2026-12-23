@@ -7,18 +7,16 @@
  *   - B 格（第 1 局成功、之後一局包含整個第 1 局的隊而且失敗）的藍方非強制提議，各角色「整個第 1 局的隊都在」的比例；
  *   - 同一格、這種隊被提出來時，藍方隊外的人各角色反對的比例（「拆車的必為能力者」）；
  *   - 第 1 局成功而第 1 局的隊上有紅的局：第 3–5 局出任務的隊還帶著他的比例、紅方勝率；
- *   - 整體紅方勝率、三藍（同一個種子、同一個座位與角色，開關前後成對比較）；B 格裡 `r1Split85` 拆了幾次、為什麼沒拆（`round85Stats`）。
+ *   - 整體紅方勝率（同一個種子、同一個座位與角色，開關前後成對比較）。
  *
- *   cd packages/server && npx tsx scripts/r1Anchor1218.ts [--games 200] [--seed S] [--flag k=v ...] [--base-flag k=v ...] [--profile avgHuman] [--b-only]
+ *   cd packages/server && npx tsx scripts/r1Anchor1218.ts [--games 200] [--seed S] [--flag k=v ...] [--base-flag k=v ...] [--profile avgHuman]
  *   2026-12-18 之後練習房已含 r1Split85，量「改之前」要 `--base-flag r1Split85=0`。
- *   --b-only：開關只動 B 格藍方隊長的提議時用（例：`r1Split85Scope`）——對照那一局沒有這種提議，兩邊一定一樣，不重打（省一半時間）。
  */
 import { HeuristicAgent } from '../src/ai/HeuristicAgent';
 import { SelfPlayEngine } from '../src/ai/SelfPlayEngine';
 import { parseTuningFlag, type AgentTuning } from '../src/ai/AgentTuning';
 import { seededRandom, withSeededRandom } from '../src/ai/benchmark/agreement';
 import { overridesForTable, parseOpponentType } from '../src/ai/humanProfile';
-import { round85Stats } from '../src/ai/Round85';
 import type { AgentAction, AvalonAgent, PlayerObservation } from '../src/ai/types';
 
 const argv = process.argv.slice(2);
@@ -26,7 +24,6 @@ const arg = (n: string): string | undefined => { const i = argv.indexOf(n); retu
 const GAMES = Number(arg('--games') ?? 200);
 const SEED = arg('--seed') ?? '20261218';
 const PROFILE = parseOpponentType(arg('--profile') ?? 'avg') ?? 'avgHuman';
-const B_ONLY = argv.includes('--b-only');
 const flags: Partial<AgentTuning> = {};
 const baseFlags: Partial<AgentTuning> = {};
 argv.forEach((a, i) => {
@@ -102,20 +99,9 @@ interface Stats {
   hiddenRedGames: Tally;
   bGames: Tally;
   red: number;
-  threeBlue: number;
-  /** `round85Stats`：B 格輪到 `r1Split85` 的次數、拆開、數學上還是原本那一隊乾淨很多、沒有過得了關的隊。 */
-  r85: { spots: number; split: number; keptMath: number; noAlt: number };
   last?: PlayerObservation;
 }
-const newStats = (): Stats => ({ lead: new Map(), leadR2: new Map(), offReject: new Map(), hiddenRedKept: { n: 0, hit: 0 }, hiddenRedGames: { n: 0, hit: 0 }, bGames: { n: 0, hit: 0 }, red: 0, threeBlue: 0, r85: { spots: 0, split: 0, keptMath: 0, noAlt: 0 } });
-const R85 = ['spots', 'split', 'keptMath', 'noAlt'] as const;
-function merge(into: Stats, g: Stats): void {
-  for (const k of ['lead', 'leadR2', 'offReject'] as const) for (const [key, t] of g[k]) { const x = into[k].get(key) ?? { n: 0, hit: 0 }; x.n += t.n; x.hit += t.hit; into[k].set(key, x); }
-  for (const k of ['hiddenRedKept', 'hiddenRedGames', 'bGames'] as const) { into[k].n += g[k].n; into[k].hit += g[k].hit; }
-  into.red += g.red;
-  into.threeBlue += g.threeBlue;
-  for (const k of R85) into.r85[k] += g.r85[k];
-}
+const newStats = (): Stats => ({ lead: new Map(), leadR2: new Map(), offReject: new Map(), hiddenRedKept: { n: 0, hit: 0 }, hiddenRedGames: { n: 0, hit: 0 }, bGames: { n: 0, hit: 0 }, red: 0 });
 
 async function main(): Promise<void> {
   const base = { ...overridesForTable(PROFILE, { practice: true }), ...baseFlags };
@@ -123,22 +109,15 @@ async function main(): Promise<void> {
   const engine = new SelfPlayEngine();
   const S = { baseline: newStats(), variant: newStats() };
   const diffs: number[] = [];
-  const diffs3: number[] = [];
-  let replayed = 0;
-  let missed = 0;
   const originalLog = console.log;
   const originalRandom = Math.random;
   console.log = (): void => undefined;
   const started = Date.now();
   try {
     for (let i = 0; i < GAMES; i++) {
-      const game = { baseline: newStats(), variant: newStats() };
+      const red = { baseline: 0, variant: 0 };
       for (const label of ['baseline', 'variant'] as const) {
-        // --b-only：對照那一局沒有 B 格的藍方提議 → 兩邊一樣，直接用對照的結果。
-        if (label === 'variant' && B_ONLY && game.baseline.lead.size === 0) { if (game.baseline.r85.spots > 0) missed++; game.variant = game.baseline; continue; }
-        if (label === 'variant') replayed++;
-        const st = game[label];
-        const r85 = { ...round85Stats };
+        const st = S[label];
         const agents = Array.from({ length: 10 }, (_, k) => new Probe(`P${k + 1}`, label === 'baseline' ? base : variant, st));
         const gameSeed = `${SEED}|${i}`;
         for (const a of agents) a.gameSeed = gameSeed;
@@ -148,49 +127,40 @@ async function main(): Promise<void> {
         Math.random = seededRandom(`${gameSeed}|setup`);
         let res;
         try { res = await engine.runGame(agents, false, undefined, { sliceMs: 0 }); } finally { Math.random = originalRandom; }
-        st.red = res.winner === 'evil' ? 1 : 0;
-        st.threeBlue = res.threeBlue ? 1 : 0;
-        for (const k of R85) st.r85[k] = round85Stats[k] - r85[k];
+        red[label] = res.winner === 'evil' ? 1 : 0;
+        st.red += red[label];
         const qh = st.last?.questHistory ?? [];
         const q1 = qh.find((q) => q.round === 1);
         if (q1 && (q1.failCount ?? 0) === 0) {
           const hidden = q1.team.filter((id) => roles.get(id) === 'evil');
           if (hidden.length > 0) {
-            st.hiddenRedGames.n++; if (st.red) st.hiddenRedGames.hit++;
+            st.hiddenRedGames.n++; if (red[label]) st.hiddenRedGames.hit++;
             for (const q of qh.filter((x) => x.round >= 3)) { st.hiddenRedKept.n++; if (hidden.some((h) => q.team.includes(h))) st.hiddenRedKept.hit++; }
           }
           const b = qh.some((q) => q.round >= 2 && (q.failCount ?? 0) > 0 && subset(q1.team, q.team));
           st.bGames.n++; if (b) st.bGames.hit++;
         }
       }
-      merge(S.baseline, game.baseline);
-      merge(S.variant, game.variant);
-      diffs.push(game.variant.red - game.baseline.red);
-      diffs3.push(game.variant.threeBlue - game.baseline.threeBlue);
+      diffs.push(red.variant - red.baseline);
       if ((i + 1) % 5 === 0) process.stderr.write(`${i + 1}/${GAMES} ${((Date.now() - started) / 1000).toFixed(0)}s\n`);
     }
   } finally { console.log = originalLog; }
 
   const pct = (t: Tally): string => (t.n ? `${((t.hit / t.n) * 100).toFixed(1)}% (${t.hit}/${t.n})` : '—');
   const n = diffs.length;
-  const paired = (xs: readonly number[]): string => {
-    const mean = xs.reduce((a, b) => a + b, 0) / n;
-    const sd = Math.sqrt(xs.reduce((a, d) => a + (d - mean) ** 2, 0) / Math.max(1, n - 1));
-    return `${(mean * 100).toFixed(2)}pp ± ${((1.96 * sd) / Math.sqrt(n) * 100).toFixed(2)}`;
-  };
-  console.log(`profile ${PROFILE} + practice; base flags: ${JSON.stringify(baseFlags)}; variant flags: ${JSON.stringify(flags)}; games ${n}${B_ONLY ? `（變體重打 ${replayed} 局，其餘沒有 B 格的藍方提議；其中輪到 r1Split85 的 ${missed} 局，應為 0）` : ''}`);
+  const mean = diffs.reduce((a, b) => a + b, 0) / n;
+  const sd = Math.sqrt(diffs.reduce((a, d) => a + (d - mean) ** 2, 0) / Math.max(1, n - 1));
+  console.log(`profile ${PROFILE} + practice; variant flags: ${JSON.stringify(flags)}; games ${n}`);
   for (const label of ['baseline', 'variant'] as const) {
     const st = S[label];
-    console.log(`\n[${label}] red win ${((st.red / n) * 100).toFixed(1)}% | three blue ${((st.threeBlue / n) * 100).toFixed(1)}%`);
-    console.log(`  r1Split85：輪到 ${st.r85.spots} 次、拆開 ${st.r85.split}、原本那一隊乾淨很多 ${st.r85.keptMath}、沒有過得了關的隊 ${st.r85.noAlt}`);
+    console.log(`\n[${label}] red win ${((st.red / n) * 100).toFixed(1)}%`);
     console.log(`  B 格出現（第 1 局成功的局裡）: ${pct(st.bGames)}`);
     for (const r of ['loyal', 'percival', 'merlin', 'red']) console.log(`  第 2 局（第 1 局成功）提議含整個第 1 局的隊 ${r}: ${pct(st.leadR2.get(r) ?? { n: 0, hit: 0 })}`);
     for (const r of ['loyal', 'percival', 'merlin']) console.log(`  B 格藍方提議仍含整個第 1 局的隊 ${r}: ${pct(st.lead.get(r) ?? { n: 0, hit: 0 })}`);
     for (const r of ['loyal', 'percival', 'merlin']) console.log(`  B 格這種隊、藍方隊外反對 ${r}: ${pct(st.offReject.get(r) ?? { n: 0, hit: 0 })}`);
     console.log(`  第 1 局藏著的紅：第 3–5 局任務隊仍帶他 ${pct(st.hiddenRedKept)}；那些局紅方勝 ${pct(st.hiddenRedGames)}`);
   }
-  console.log(`\nred win diff (variant − baseline): ${paired(diffs)}`);
-  console.log(`three blue diff (variant − baseline): ${paired(diffs3)}`);
+  console.log(`\nred win diff (variant − baseline): ${(mean * 100).toFixed(2)}pp ± ${((1.96 * sd) / Math.sqrt(n) * 100).toFixed(2)}`);
 }
 
 void main().then(() => process.exit(0));

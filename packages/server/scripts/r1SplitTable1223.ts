@@ -14,8 +14,8 @@
  *   - C：第 1 局的隊藏一個紅、x 也是紅。
  * 其他的紅在剩下的人裡平均分。每一格算「派出去的隊沒有紅」的機率（只用排列組合，沒有行為假設）。
  *
- *   cd packages/server && npx tsx scripts/r1SplitTable1223.ts [--wide] [--shard i/n] [--out 檔案]
- *   --wide：第 1 局的隊換成任何三個人（1 家不在隊上 84 種 × 6、在隊上 36 種 × 7 = 756 種）；不加只跑 #621 的 17 種。
+ *   cd packages/server && npx tsx scripts/r1SplitTable1223.ts [--wide] [--shard i/n] [--out 檔案] [--from 檔案.json,…]
+ *   --wide：第 1 局的隊換成任何三個人（1 家不在隊上 84 種 × 6、在隊上 36 種 × 7 = 756 種）；不加只跑 #621 的 17 種。--from：不重算，把分片的 .json 合成一張表。
  */
 import * as fs from 'fs';
 import { DEFAULT_AGENT_TUNING, type AgentTuning } from '../src/ai/AgentTuning';
@@ -104,25 +104,26 @@ function votesNo(built: Built, tuning: AgentTuning, team: string): boolean {
   return ownVoteRejects(tuning, obs, ids) || agents(built, tuning).some((a) => { const v = a.act(vote); return v.type !== 'team_vote' || !v.vote; });
 }
 
-interface Row { t: string; x: string; live: Record<Reading, string>; flow: Record<Reading, string>; no: Reading[]; roleDiff: Reading[]; kept: number; best: number }
+/** `no` = 相對的尺派出去的隊（兩條路）裡，隊長自己的規則或實際的票會反對的；`kept`／`best`／`got` = 整隊照派最乾淨的、拆開最乾淨的、實際派出去的（相對的尺）沒有紅的機率。 */
+interface Row { t: string; x: string; live: Record<Reading, string>; flow: Record<Reading, string>; no: string[]; roleDiff: Reading[]; kept: number; best: number; got: number }
 
 function run(t: string, x: string): Row {
   const fixture = (roles: string): ScenarioFixture => ({ id: 'r1split', cls: 'r1split', title: '', source: '', roles, record: record(t, x), ask: { kind: 'team' }, expect: [] });
   const [built, other] = [buildScenario(fixture(rolesXRed(t, x))), buildScenario(fixture(rolesCoreRed(t, x)))];
   const obs = observationOf(built);
-  const row: Row = { t, x, live: {} as Row['live'], flow: {} as Row['flow'], no: [], roleDiff: [], kept: 0, best: 0 };
+  const row: Row = { t, x, live: {} as Row['live'], flow: {} as Row['flow'], no: [], roleDiff: [], kept: 0, best: 0, got: 0 };
   for (const name of READINGS) {
     row.live[name] = liveTeam(built, TUNING[name]);
     row.flow[name] = text((answerScenario(built, TUNING[name], '').team ?? []).map((n) => String(n % 10)));
-    if ([...new Set([row.live[name], row.flow[name]])].some((team) => votesNo(built, TUNING[name], team))) row.no.push(name);
     if (liveTeam(other, TUNING[name]) !== row.live[name]) row.roleDiff.push(name);
   }
-  // 相對的尺看的兩個數：含自己、整個第 1 局的隊最乾淨的、拆開的隊最乾淨的（忠臣視角，練習房的讀法）。
+  row.no = [...new Set([row.live['相對'], row.flow['相對']])].filter((team) => votesNo(built, TUNING['相對'], team));
   const opts = bayesOptionsOf(TUNING['相對']);
   for (let a = 1; a < 10; a++) for (let b = a + 1; b < 10; b++) for (let c = b + 1; c < 10; c++) {
     const team = `1${SEATS[a]}${SEATS[b]}${SEATS[c]}`;
     const p = bayesTeamClean(obs, idsOf(obs, team), opts) ?? 0;
     if (whole(t, team)) row.kept = Math.max(row.kept, p); else row.best = Math.max(row.best, p);
+    if (text([...team]) === row.live['相對']) row.got = p;
   }
   return row;
 }
@@ -130,14 +131,16 @@ function run(t: string, x: string): Row {
 function report(rows: readonly Row[], label: string): string[] {
   const n = (f: (r: Row) => boolean): number => rows.filter(f).length;
   const out = [`### ${label}：${rows.length} 種`, '',
-    '| 讀法 | 整隊照派 | 拆開 | 拆開但帶到 x | A：第 1 局全好、x 紅 | B：第 1 局藏一紅、x 好 | C：第 1 局藏一紅、x 也紅 | 只跑正式流程時整隊照派 | 隊長的規則或票反對自己的隊 | 換角色後派的隊不一樣 |',
-    '|---|---|---|---|---|---|---|---|---|---|'];
+    '| 讀法 | 整隊照派 | 拆開 | 拆開但帶到 x | A：第 1 局全好、x 紅 | B：第 1 局藏一紅、x 好 | C：第 1 局藏一紅、x 也紅 | 只跑正式流程時整隊照派 | 換角色後派的隊不一樣 |',
+    '|---|---|---|---|---|---|---|---|---|'];
   for (const name of READINGS) {
     const mean = (k: 'A' | 'B' | 'C'): string => `${(rows.reduce((s, r) => s + cleanBy(r.live[name], r.t, r.x)[k], 0) / rows.length * 100).toFixed(1)}%`;
     const kept = n((r) => whole(r.t, r.live[name]));
-    out.push(`| ${name} | ${kept} | ${rows.length - kept} | ${n((r) => !whole(r.t, r.live[name]) && r.live[name].includes(r.x))} | ${mean('A')} | ${mean('B')} | ${mean('C')} | ${n((r) => whole(r.t, r.flow[name]))} | ${n((r) => r.no.includes(name))} | ${n((r) => r.roleDiff.includes(name))} |`);
+    out.push(`| ${name} | ${kept} | ${rows.length - kept} | ${n((r) => !whole(r.t, r.live[name]) && r.live[name].includes(r.x))} | ${mean('A')} | ${mean('B')} | ${mean('C')} | ${n((r) => whole(r.t, r.flow[name]))} | ${n((r) => r.roleDiff.includes(name))} |`);
   }
-  out.push('', `「絕對」和「相對」派的隊不一樣：${n((r) => r.live['絕對'] !== r.live['相對'])} 種（只跑正式流程 ${n((r) => r.flow['絕對'] !== r.flow['相對'])} 種）；其中「絕對」本來就拆開的：${n((r) => r.live['絕對'] !== r.live['相對'] && !whole(r.t, r.live['絕對']))} 種`, '');
+  out.push('', `「絕對」和「相對」派的隊不一樣：${n((r) => r.live['絕對'] !== r.live['相對'])} 種（只跑正式流程 ${n((r) => r.flow['絕對'] !== r.flow['相對'])} 種）；其中「絕對」本來就拆開的：${n((r) => r.live['絕對'] !== r.live['相對'] && !whole(r.t, r.live['絕對']))} 種`,
+    `「相對」隊長自己的投票規則或實際的票反對自己派的隊：拆開的 ${n((r) => r.no.some((team) => !whole(r.t, team)))} 種、整隊照派的 ${n((r) => r.no.some((team) => whole(r.t, team)))} 種`,
+    `「相對」拆開的 ${n((r) => !whole(r.t, r.live['相對']))} 種裡，派的就是拆開的隊裡最乾淨的：${n((r) => !whole(r.t, r.live['相對']) && r.got >= r.best - 1e-9)} 種`, '');
   return out;
 }
 
@@ -145,7 +148,8 @@ function main(): void {
   const [shard, shards] = (arg('--shard') ?? '0/1').split('/').map(Number);
   const list = cases().filter((_, i) => i % shards === shard);
   const started = Date.now();
-  const rows = list.map(([t, x], i) => {
+  const from = arg('--from');
+  const rows: Row[] = from ? from.split(',').flatMap((f) => JSON.parse(fs.readFileSync(f, 'utf8')) as Row[]) : list.map(([t, x], i) => {
     const row = run(t, x);
     if ((i + 1) % 10 === 0) process.stderr.write(`${i + 1}/${list.length} ${((Date.now() - started) / 1000).toFixed(0)}s\n`);
     return row;

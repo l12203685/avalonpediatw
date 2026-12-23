@@ -95,4 +95,30 @@ describe('practice room: R1 team that rode along on a failed mission gets split 
       expect({ t, x, keeps: hasAll(answerScenario(built, { ...practice(), r1Split85Scope: 2 }, '').team, core(t)) }).toEqual({ t, x, keeps: true });
     }
   }, 180_000);
+
+  // 固定題以外（規則要通用）：第 1 局的隊換成任何三個人（1 家在不在隊上都有）、第 2 局多帶任何一個人，共 756 種，每 47 種取一種。
+  // 每一種都換兩組角色：紅是多帶的人、紅藏在第 1 局的隊上——隊長看不到，派的隊要一樣。完整的表：`scripts/r1SplitTable1223.ts --wide`。
+  it('outside the fixture too: any R1 team (leader on it or not), any added seat, a red hidden anywhere — split, same team whoever is red, accepted by the leader\'s own vote rule; spots the absolute cutoff already split keep their team', () => {
+    const S = [...'1234567890'];
+    const all = S.flatMap((a, i) => S.slice(i + 1).flatMap((b, j) => S.slice(i + j + 2).flatMap((c) => S.filter((x) => x !== '1' && ![a, b, c].includes(x)).map((x) => [`${a}${b}${c}`, x]))));
+    expect(all).toHaveLength(756);
+    let absoluteKeeps = 0;
+    for (const [t, x] of all.filter((_, i) => i % 47 === 0)) {
+      const out = S.filter((s) => s !== '1' && s !== x && !t.includes(s));
+      const r2 = [...'678902345'].filter((y) => !t.includes(y) && y !== x).slice(0, 4).map((y) => `${t}${y}`);
+      const [built, hidden] = [x, [...t].find((s) => s !== '1')].map((red) => buildScenario(fx([red, ...out.slice(0, 5)].join(''), [...R1(t), ...r2, `${t}${x}`, 'ooox'])));
+      const team = teamText(answerScenario(built, practice(), '').team);
+      const obs = observationOf(built);
+      const absolute = teamText(answerScenario(built, { ...practice(), r1Split85Scope: 2 }, '').team);
+      const whole = (s: string): boolean => [...t].every((c) => s.includes(c));
+      if (whole(absolute)) absoluteKeeps++;
+      expect({
+        t, x, size: team.length, keeps: whole(team), sameWhoeverIsRed: teamText(answerScenario(hidden, practice(), '').team) === team,
+        vote: ownVote(built, practice(), team), rejects: ownVoteRejects(practice(), obs, [...team].map((c) => obs.allPlayerIds[(Number(c) || 10) - 1])),
+        unchanged: whole(absolute) || absolute === team,
+      }).toEqual({ t, x, size: 4, keeps: false, sameWhoeverIsRed: true, vote: true, rejects: false, unchanged: true });
+    }
+    // 不是空的檢查：絕對門檻在這些局面大多整隊照派。
+    expect(absoluteKeeps).toBeGreaterThan(8);
+  }, 180_000);
 });
