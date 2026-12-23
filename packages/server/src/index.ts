@@ -48,7 +48,7 @@ import {
   startStatsDigest,
 } from './bots/index';
 import { mountJsonBodyParsers } from './middleware/rawBody';
-import { startPearlAfterListen } from './bots/pearl';
+import { startPrivateBotAfterListen } from './bots/privateBot';
 import { startSijiPush } from './bots/siji';
 import { initializeAsyncNotifier } from './services/AsyncNotifier';
 import { startKeepAlive } from './services/keepAlive';
@@ -282,8 +282,8 @@ async function main() {
     //    outcome is logged and exposed on /api/bots/status. Re-tests for a few
     //    minutes while a Render deploy still routes traffic to the old instance.
     void syncLineWebhookEndpointAtBoot().finally(() => startLineWebhookWatchdog());
-    // 珍珠（貓腳印）：自己的 LINE 頻道 webhook 網址＋選填的 Discord bot；沒開就什麼也不做。
-    startPearlAfterListen();
+    // 站長自用 bot（bots/privateBot.ts）：沒設定就什麼也不做。
+    startPrivateBotAfterListen();
     // 四季（站長自用的 LINE 推播，bots/siji）：沒設 token 就什麼也不做。
     startSijiPush();
 
