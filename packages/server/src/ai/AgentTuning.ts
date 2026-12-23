@@ -1715,7 +1715,8 @@ export interface AgentTuning extends ConsensusTuningRB {
    *   1 = 「省時間」的贊成（`saveTime91` 位元 1）：藍方聽牌時，梅林／派西維爾在隊外要坐在同一個位置、只看公開紀錄的忠臣也證得出「不可能失敗」才贊成
    *       （wiki-207「藍方聽牌：隱藏優先」；5、6 人局梅林看得到全部紅方，第 3 局起每一支乾淨的隊他都在隊外贊成）。在隊上的贊成、紅方兩勝時照舊。
    *   2 = 第 1 局第 1 次提議的禁派組合，AI騎士 的殘差層、心情換隊也換不進來（`arena/knightAgent.ts`；引擎自己的隊已經過 `ForwardAgent.enforceR1P1Ban`）。
-   *   4 = 共識層：自己派、自己也在上面的隊（`leaderSelfApproveReason`）的贊成不改成反對（自派自黑：不想讓這些人出任務，派的時候就不派）。
+   *   4 = 引擎之後的步驟（共識層、忠臣的區間判斷、派西的五條線）不把「自己派、自己也在上面的隊」改成反對（`keepOwnTeamApprove488`；自派自黑：
+   *       不想讓這些人出任務，派的時候就不派）。
    *   8 = 共識層第 1、2 局：派西維爾在隊上的強制反對（內黑），要同一個座位、不看拇指的忠臣的格子也反對才投。
    *   16 = 1:1 的第 3 局也照位元 1。
    *   32 = 五人局梅林的死角（`enforceR1P1Ban`：不犯禁的兩個夥伴剛好都是他看得到的紅）也不派禁派組合，照派坐在這個位置的忠臣會派的隊。
@@ -5261,7 +5262,7 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
   }
   if (name === 'rules488') {
     const value = raw === undefined ? 15 : /^\d{1,2}$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
-    if (!Number.isInteger(value) || value > 63) throw new Error(`rules488 needs 0–63 (bits: 1 = Merlin / Percival off-team save-time approve at blue match point needs the seat loyal's proof, 16 = at 1-1 too; 2 = knights: the residual layer brings in no banned first proposal, 32 = Merlin's 5-player corner sends the seat loyal's team; 4 = consensus layer: no reject of a team of one's own, 8 = consensus layer R1–R2: Percival's inner black needs the seat loyal's bins), got "${raw}"`);
+    if (!Number.isInteger(value) || value > 63) throw new Error(`rules488 needs 0–63 (bits: 1 = Merlin / Percival off-team save-time approve at blue match point needs the seat loyal's proof, 16 = at 1-1 too; 2 = knights: the residual layer brings in no banned first proposal, 32 = Merlin's 5-player corner sends the seat loyal's team; 4 = no step after the engine rejects a team of one's own, 8 = consensus layer R1–R2: Percival's inner black needs the seat loyal's bins), got "${raw}"`);
     return { rules488: value };
   }
   if (name === 'saveTime91') {

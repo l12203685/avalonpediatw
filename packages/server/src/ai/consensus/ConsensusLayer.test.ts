@@ -13,6 +13,7 @@ import { setIronProviderRB, verdictsFromIronRead, type IronReadLike } from './ir
 import { CONSENSUS_DEFAULTS_RB, CONSENSUS_TUNING_KEYS_RB } from './consensusTuning';
 import type { AgentAction, PlayerObservation } from '../types';
 import { HeuristicAgent } from '../HeuristicAgent';
+import { loyalIntervalVote } from '../LoyalInterval';
 import { withSeededRandom } from '../benchmark/agreement';
 
 // 0 刺客、7 莫甘娜、8 莫德雷德、6 奧伯倫、4 派西、3 梅林
@@ -215,6 +216,18 @@ describe('five-bin machine', () => {
   ])('rules488 bit 4: the $role leader (seat $seat) does not reject the $sent he has just sent', ({ role, roles, record, seat, sent }) => {
     const obs = observationOf(buildScenario({ id: 'cl4', cls: 'x', title: 'x', source: 'x', roles, record, ask: { kind: 'vote', seat, team: sent }, expect: [] } as ScenarioFixture));
     expect([obs.myRole, obs.currentLeader]).toEqual([role, P(seat)]);
+    expect([0, 8, 4, 15].map((rules488) => actVote(obs, rules488))).toEqual([false, false, true, true]);
+  });
+
+  // 同一個位元，共識層後面的那一步（忠臣的區間判斷，第 3 局起）：1 家第 3 局先派 1256、沒過，2 家原樣再派一次；引擎投贊成，區間判斷改成反對。
+  it('rules488 bit 4: a loyal does not reject the team he led earlier in the round when another leader sends it again (R3)', () => {
+    const obs = observationOf(buildScenario({ id: 'cl4b', cls: 'x', title: 'x', source: 'x', roles: '038742',
+      record: ['124', '245', '348', '489', '512', 'ooo', '6125', '7125', '8123', '9125', '0528', 'ooox', '0>1 o', '1256'],
+      ask: { kind: 'vote', seat: '1', team: '2156' }, expect: [] } as ScenarioFixture));
+    expect([obs.myRole, obs.currentLeader]).toEqual(['loyal', P('2')]);
+    const approve: AgentAction = { type: 'team_vote', vote: true };
+    expect(loyalIntervalVote({ ...DEFAULT_AGENT_TUNING, rules488: 0 }, obs, approve)).toEqual({ type: 'team_vote', vote: false });
+    expect(loyalIntervalVote({ ...DEFAULT_AGENT_TUNING, rules488: 4 }, obs, approve)).toBe(approve);
     expect([0, 8, 4, 15].map((rules488) => actVote(obs, rules488))).toEqual([false, false, true, true]);
   });
 

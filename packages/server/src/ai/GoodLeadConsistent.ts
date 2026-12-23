@@ -114,7 +114,7 @@ export function goodLeadConsistentTeam(
  * The vote side of the constraint (every camp): white on the leader's own non-forced proposal it sits on, and on a non-forced
  * re-proposal (by someone else) of a team this seat led earlier in the round and sits on. null = not this case.
  */
-export function leaderSelfApproveReason(tuning: Readonly<AgentTuning>, obs: PlayerObservation): string | null {
+export function leaderSelfApproveReason(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation): string | null {
   if (!tuning.leaderSelfApprove || obs.gamePhase !== 'team_vote' || (obs.failCount ?? 0) >= 4) return null;
   const me = obs.myPlayerId;
   const team = obs.proposedTeam ?? [];
@@ -126,4 +126,13 @@ export function leaderSelfApproveReason(tuning: Readonly<AgentTuning>, obs: Play
   const k = key(team);
   if (obs.voteHistory.some((v) => v.round === round && v.leader === me && key(v.team) === k)) return 'approves its own earlier team of the round';
   return null;
+}
+
+/**
+ * `rules488` 位元 4（Issue #488 C）：上面的硬約束在引擎（`ForwardAgent`）裡先投了贊成；引擎之後還會改票的步驟（共識層、忠臣的區間判斷、派西的五條線）
+ * 也不能把「自己派、自己也在上面的隊」改成反對——自派自黑：反對這個組合，派的時候就不該派這些人（百科 wiki-148；站長 2026-11-03）。
+ * 隊長不在自己派的隊上時投反對是外黑、正常票，不在這條裡。
+ */
+export function keepOwnTeamApprove488(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation): boolean {
+  return ((tuning.rules488 ?? 0) & 4) !== 0 && (obs.proposedTeam ?? []).includes(obs.myPlayerId) && leaderSelfApproveReason(tuning, obs) !== null;
 }

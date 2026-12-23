@@ -44,7 +44,7 @@ import { dirtyIn, type Post } from './ConsensusLayer';
 import { avoids, spectrumMachine, type MachineState, type SeatState } from './SpectrumMachine';
 import { r4KeepGuard } from '../R4MatchPoint';
 import { R4_MATCH_POINT_EPS } from '../GoodRound5';
-import { leaderSelfApproveReason } from '../GoodLeadConsistent';
+import { keepOwnTeamApprove488 } from '../GoodLeadConsistent';
 
 type Allowed = (team: readonly string[]) => boolean;
 type Kind = 'loyal' | 'percival' | 'merlin' | 'red';
@@ -223,14 +223,11 @@ export function consensusActRB(tuning: Readonly<AgentTuning>, obs: PlayerObserva
       // 兩套「只看公開紀錄的忠臣」說法原本互相打架：尾家外白說忠臣會贊成，共識層的公開格子說要反對（遊戲 B 梅林 7 家對 01579 的內黑）。
       const tailWhite = kind === 'loyal' ? loyalTailWhiteFires(tuning, obs) : mpTailWhiteFires(tuning, obs);
       if (tailWhite) { consensusStats.vote.tailWhiteKept++; return action; }
-      // `rules488`（Issue #488 C 的規則面）：只管自己在隊上的票（內黑）；隊長不在自己派的隊上時投反對是外黑、正常票，照舊（百科 wiki-148〈自派自黑？〉）。
-      const rules = team.includes(obs.myPlayerId) ? tuning.rules488 ?? 0 : 0;
-      // 位元 4：自己派、自己也在上面的隊不改成反對——`leaderSelfApprove` 的硬約束（站長 2026-11-03「又自派自黑」；wiki-148：反對這個組合，
-      // 派的時候就不該派這些人）在引擎裡先投了贊成，這一層在它後面，不能再蓋掉。
-      if ((rules & 4) !== 0 && leaderSelfApproveReason(tuning, obs)) return action;
+      // `rules488` 位元 4（Issue #488 C）：自己派、自己也在上面的隊不改成反對（自派自黑）。
+      if (keepOwnTeamApprove488(tuning, obs)) return action;
       // 位元 8：第 1、2 局派西維爾的內黑，要坐在同一個位置、不看拇指的忠臣的格子也反對才投（站長 2026-11-04 D3 第二階段
       // 「忠臣做得到 梅林跟派西維爾才能做」；wiki-148 4.5：派西內黑會被讀成有能力，也間接告訴紅方另一根拇指是梅林）。
-      if ((rules & 8) !== 0 && kind === 'percival' && (obs.currentRound ?? 1) <= 2
+      if (((tuning.rules488 ?? 0) & 8) !== 0 && kind === 'percival' && team.includes(obs.myPlayerId) && (obs.currentRound ?? 1) <= 2
         && !teamViolates(machineOf(tuning, { ...obs, myRole: 'loyal', knownWizards: undefined }, 'loyal'), team, leader, obs.myPlayerId)) return action;
       consensusStats.vote.forcedReject++;
       return { type: 'team_vote', vote: false };
