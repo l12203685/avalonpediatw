@@ -13,7 +13,7 @@
  * q、r 照真人局最大概似擬合（`scripts/fitRound53.ts`）。觀察者自己的提議不讀（他知道自己為什麼這樣派）。
  */
 import type { PlayerObservation } from './types';
-import { BETA_TEAM_50, proposalReads50 } from './Round50';
+import { BETA_TEAM_50, proposalReads50, type ProposalRead50 } from './Round50';
 
 export interface ViewpointTerm53 {
   /** 隊長的位元。 */
@@ -29,6 +29,50 @@ export interface ViewpointTerm53 {
   ix?: number;
   /** 第 77 回合：第 1、2 局非強制的提議 = 那一局的位元（第 1 局 1、第 2 局 2）；其他 0／沒有。 */
   early?: number;
+  /** 每個世界（遮罩當索引）的 Z_w／Y_w，還沒算過的是 NaN；沒有 = 每次現算。 */
+  sums?: Float64Array;
+}
+
+/**
+ * P_L(T) 和每個世界的 Z_w／Y_w 只看那一次提議的公開讀法，跟誰在看無關：算過一次就留著，十個座位、後面每一次後驗共用。
+ * 一張 8KB，只留最近 `SHARED_MAX` 次提議（一局大約 15–25 次）。
+ */
+const SHARED_MAX = 256;
+const shared = new Map<ProposalRead50, { pl: Float64Array; sums: Float64Array | undefined }>();
+
+function sharedOf(r: ProposalRead50, seats: number): { pl: Float64Array; sums: Float64Array | undefined } {
+  let t = shared.get(r);
+  if (t) return t;
+  t = { pl: leaderPolicy(r, BETA_TEAM_50), sums: seats <= 10 ? new Float64Array(1 << seats).fill(NaN) : undefined };
+  if (shared.size >= SHARED_MAX) shared.delete(shared.keys().next().value!);
+  shared.set(r, t);
+  return t;
+}
+
+/** 公開視角的派隊模型 P_L(T)，和 `r.masks` 同序。 */
+function leaderPolicy(r: ProposalRead50, beta: number): Float64Array {
+  let mx = -Infinity;
+  for (const x of r.logp) if (x > mx) mx = x;
+  const e = Float64Array.from(r.logp, (x) => Math.exp(beta * (x - mx)));
+  let z = 0;
+  for (const x of e) z += x;
+  for (let k = 0; k < e.length; k++) e[k] /= z;
+  return e;
+}
+
+/** 世界 w 的分母：隊長是藍 → Z_w（乾淨的隊）、是紅 → Y_w（有別的紅的隊）。 */
+function teamSum(t: ViewpointTerm53, w: number): number {
+  const had = t.sums ? t.sums[w] : NaN;
+  if (!Number.isNaN(had)) return had;
+  let s = 0;
+  if ((w & t.lb) === 0) {
+    for (let k = 0; k < t.masks.length; k++) if ((w & t.masks[k]) === 0) s += t.pl[k];
+  } else {
+    const others = w & ~t.lb;
+    for (let k = 0; k < t.masks.length; k++) if ((others & t.masks[k]) !== 0) s += t.pl[k];
+  }
+  if (t.sums) t.sums[w] = s;
+  return s;
 }
 
 /** 觀察者以外的每一次提議的隊長視角項（`skipForced`：不讀第 5 次強制提議）。 */
@@ -39,14 +83,9 @@ export function viewpointTerms53(obs: PlayerObservation, skipForced = false, bet
   for (let i = 0; i < reads.length; i++) {
     const r = reads[i];
     if (!r || r.leader === me || (skipForced && r.forced)) continue;
-    let mx = -Infinity;
-    for (const x of r.logp) if (x > mx) mx = x;
-    const e = Float64Array.from(r.logp, (x) => Math.exp(beta * (x - mx)));
-    let z = 0;
-    for (const x of e) z += x;
-    for (let k = 0; k < e.length; k++) e[k] /= z;
+    const t = beta === BETA_TEAM_50 ? sharedOf(r, obs.allPlayerIds.length) : { pl: leaderPolicy(r, beta), sums: undefined };
     const v = obs.voteHistory[i];
-    out.push({ lb: r.bitOf(r.leader), masks: r.masks, pl: e, actual: r.actualMask, forced: r.forced, early: v && !r.forced && v.attempt < 5 && v.round <= 2 ? v.round : 0, ix: i });
+    out.push({ lb: r.bitOf(r.leader), masks: r.masks, pl: t.pl, sums: t.sums, actual: r.actualMask, forced: r.forced, early: v && !r.forced && v.attempt < 5 && v.round <= 2 ? v.round : 0, ix: i });
   }
   return out;
 }
@@ -76,15 +115,13 @@ export function viewpointLog53(terms: readonly ViewpointTerm53[], w: number, sca
       const covered = cover !== undefined && cover.share > 0 && (t.early ?? 0) > 0 && (cover.rounds & (t.early ?? 0)) !== 0 && q0 > Q53_OTHER;
       const q = Math.min((covered ? q0 + (Q53_OTHER - q0) * Math.min(cover!.share, 1) : q0) * scale, 0.99);
       if (!(q > 0)) continue;
-      let z = 0;
-      for (let k = 0; k < t.masks.length; k++) if ((w & t.masks[k]) === 0) z += t.pl[k];
+      const z = teamSum(t, w);
       const clean = (w & t.actual) === 0;
       s += Math.log((1 - q) + (clean && z > 0 ? q / z : 0));
     } else {
       if (!(r > 0)) continue;
       const others = w & ~t.lb;
-      let y = 0;
-      for (let k = 0; k < t.masks.length; k++) if ((others & t.masks[k]) !== 0) y += t.pl[k];
+      const y = teamSum(t, w);
       const mate = (others & t.actual) !== 0;
       s += Math.log((1 - r) + (mate && y > 0 ? r / y : 0));
     }
