@@ -4,7 +4,7 @@ import { campOf } from '../benchmark/sheetsReplay';
 import { answerScenario, buildScenario, observationOf, type ScenarioAsk, type ScenarioFixture } from '../scenarios/scenarioSuite';
 import type { PlayerObservation } from '../types';
 import { baseActStats, baseActValues, baseActLive, bayesOptionsOf, bayesWorlds } from './BayesBelief';
-import { lateClasses, loyalFlowItems, loyalFlowLogs, LOYAL_FLOW_VIEW_ONCE, type LoyalFlowItem } from './loyalFlowView';
+import { lateClasses, loyalFlowItems, loyalFlowLogs, LOYAL_FLOW_TABLE_PRIOR, LOYAL_FLOW_VIEW_ONCE, type LoyalFlowItem } from './loyalFlowView';
 
 /**
  * 忠臣讀第 3–5 局的派票與投票（`loyalFlowLate`，#589；`docs/ai/LOYAL_VIEW.md` §18）。局面都是座位代號：
@@ -168,6 +168,13 @@ describe('loyalFlowLate：任務、湖的結果排在派票前面', () => {
     expect(w('2479')).toBe(w('1479'));
   });
 
+  it('延伸也一樣：4 的 3689 全是照著結果走的人，6 帶不帶都讀不出延伸 → 7 延伸 5 時，這一桌還沒有人有過機會', () => {
+    const obs = seenBy(RED2_ROLES, ['125', 'oox', '2368', '1470', 'ooox', '0>3 o', '3689', '1245', '2368', '1278'], '8');
+    expect(lateClasses(obs, 3).noChoice).toBe(true);
+    const ext = itemsOf(obs).find((x) => x.act === '3-4:P7' && x.term === 'extend')!;
+    expect([ext.a, ext.b]).toEqual([P('5'), P('7')]);
+    expect(ext.w).toBeCloseTo(-(1 - LOYAL_FLOW_TABLE_PRIOR.extend.r0), 9);
+  });
   it('外灑沿用成功隊 = 照著結果走，不讀；換上沒有結果撐腰的 8 才是洗尾家 7；尾家在隊上就不是洗他', () => {
     const at = (team: string, me = '6'): string[] => termsAt(seenBy(R, [...BLUE2, '1235', '1246', team], me), '3-3:P5');
     expect(at('1234')).not.toContain(`washTail/${P('7')}`);

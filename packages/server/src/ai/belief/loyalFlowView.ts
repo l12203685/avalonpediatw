@@ -123,7 +123,7 @@ export const LOYAL_FLOW_RED_OPPOSE = 64;
  * `LoyalFlowViewCfg.late`（`AgentTuning.loyalFlowLate`，2026-12-23，#589）：忠臣把同一套讀法讀到第 `maxRound` 局之後（第 3–5 局）。第 1–`maxRound` 局的讀法不變。
  * 百科：〈入門行動方針〉任務結果 > 湖中 > 派票＋黑白球（wiki-106）；〈尾家〉尾家強制局的本質、外置位怎麼讀尾家強制局、外置位怎麼讀洗尾、保尾（wiki-206）；
  * 〈聽牌與決勝局〉（wiki-207）；〈黑白球投票〉（wiki-148）；〈解讀前人派票〉照派與重用成功隊（wiki-24）。
- * - `LOYAL_FLOW_LATE_ROUNDS`（1）：第 3–5 局第 1–4 次提議的隊長與隊外白球照既有的讀法讀（`LATE_SKIP` 的六種除外）；照著任務、湖的結果走的選擇不算派票資訊（`lateClasses`）。其他兩個位元要有這一個才有作用。
+ * - `LOYAL_FLOW_LATE_ROUNDS`（1）：第 3–5 局第 1–4 次提議的隊長與隊外白球照既有的讀法讀（六種除外，見 `LATE_SKIP`）；照著任務、湖的結果走的選擇不算派票資訊（`lateClasses`）。其他兩個位元要有這一個才有作用。
  * - `LOYAL_FLOW_LATE_FORCED`（2）：強制局（第 5 次）的隊長也是被讀的一方（沒有票：白球讀法跳過它）；`selfContra` 對照隊長同一局更早開過的外白。
  * - `LOYAL_FLOW_LATE_TAIL`（4）：看尾家的動作——`washTail`（洗尾：外灑、外白）、`keepTail`（兩紅之後的內黑）。
  *   紅方聽牌時的外白不另外讀成「衝刺隊友」：〈黑白球投票〉4.3 防衝「沒有根據就把所有外白都當成衝刺」是不該做的，壞人有時故意外白全好的隊（真人牌譜約三、四成）。
@@ -716,6 +716,8 @@ export function loyalFlowItems(
         if (A === B || A === g || va.round !== vb.round || seen.has(A)) continue;
         const opp = vh.slice(0, j).filter((vo) => vo !== va && vo.round === vb.round && vo.leader !== A && vo.leader !== B && vo.leader !== g && disjoint(vo.team, va.team));
         if (opp.length === 0 || opp.some((vo) => vo.team.includes(B))) continue;
+        // 第 maxRound 局之後：A 的隊沒有他自己挑的人（全是照著結果走）→ 帶回誰都讀不出延伸，不算一次機會。
+        if (isLate(vb.round) && !va.team.some((id) => id !== B && id !== g && agreeOK(id, vb.round))) continue;
         seen.add(A);
         eligible.push(A);
         // 第八輪（Edward 2026-12-12，大原則、不是鐵邏輯）：和 A 的隊唯一的重疊只有 B 的下一任隊長 = 不算延伸 A
@@ -855,7 +857,7 @@ export function loyalFlowItems(
           }
         }
         // keepTail（保尾；〈尾家〉外置位怎麼讀洗尾、保尾：「兩紅之後，場內的人一直打黑球 ⇒ 常是在反給後面的人或尾家」「反給公認的好人是防守」）：
-        // 兩紅之後的內黑不是「這隊有壞」，是把任務留給尾家 → 和他同一邊。尾家被結果點名時不讀：真人牌譜裡這時內黑的人八成是藍、尾家卻過半是紅——他是不要這一隊，不是信任尾家。
+        // 兩紅之後的內黑不是「這隊有壞」，是把任務留給尾家 → 和他同一邊。尾家是別人、又被結果點名時不讀：真人牌譜裡這時內黑的人八成是藍、尾家卻過半是紅——他是不要這一隊，不是信任尾家。
         if (failsBefore(v.round) < 2) return;
         const f = T === me || dropOK(T, v.round) ? tableW(blackOpp, j, none, P.innerBlack) : 0;
         for (const X of v.team) {
