@@ -6,6 +6,7 @@ import { DEFAULT_AGENT_TUNING, parseTuningFlag, type AgentTuning } from './Agent
 import { explainTeamVote } from './explain';
 import { HeuristicAgent } from './HeuristicAgent';
 import { bayesOptionsOf } from './belief/BayesBelief';
+import { overridesForTable } from './humanProfile';
 import { forecastTeam84 } from './Round84';
 import { TAIL_FIRST, tailFirstApplies, tailFirstDecide, tailFirstRead, tailFirstVote, type TailFirstRead, type TailFirstWhy } from './TailFirstVote';
 import type { PlayerObservation } from './types';
@@ -114,6 +115,17 @@ describe('投票先看尾家：百科的四種情況', () => {
     expect(tailFirstVote({ ...DEFAULT_AGENT_TUNING, ...tun(s) }, o)).toMatchObject({ vote: want, why });
   });
 
+  it.each([['弱', 'weakHuman', false], ['中', 'avgHuman', false], ['強', 'strongHuman', false], ['練習房', 'avgHuman', true]] as const)(
+    'S1 決賽 3-4（%s桌）：場外的忠臣 1 家開關鍵外白，洗掉可疑的尾家 5 家', (_n, type, practice) => {
+      const table = overridesForTable(type, { practice });
+      const o = game(FINAL, { me: '1', lakes: [[2, '0', '9', 'good']] });
+      expect(tailFirstVote({ ...DEFAULT_AGENT_TUNING, ...table }, o)).toMatchObject({ vote: true, why: 'washBest' });
+      expect(vote(o, table)).toBe(true);
+      const { choice } = explainTeamVote(o, true, agent(o, table)).plain!;
+      expect(choice).toContain('洗尾');
+      expect(choice).not.toMatch(/%|機率|偏壞|門檻|估計/);
+    });
+
   it('換座位號碼，票不變', () => {
     for (const s of SPOTS) for (const turn of [3, 7]) expect(vote(game(s.rows, s.seat, turn), tun(s)), `${s.name} 轉 ${turn}`).toBe(s.vote);
   });
@@ -158,6 +170,12 @@ describe('投票先看尾家：自己的派票、梅林、範圍', () => {
     expect([why({}, at(0, 0.95)), why({}, at(0.6, 0.2))]).toEqual(['keepOut', 'wash']);
   });
 
+  it('紅方還沒兩勝、否決就只剩尾家：這隊不必過半，接近最乾淨、比可疑的尾家可靠很多就洗；少一樣都不洗', () => {
+    const at = (go: number, wait: number, red: number, best = go): TailFirstRead => read(go, wait, [['s5', red, wait]], { best });
+    expect([at(0.2, 0.05, 0.8), at(0.2, 0.05, 0.3), at(0.2, 0.15, 0.8), at(0.2, 0.05, 0.8, 0.4)].map((r) => why({}, r))).toEqual(['washBest', 'normalOut', 'notGood', 'notGood']);
+    expect(why({}, read(0.2, 0.05, [['s4', 0.8, 0.05], ['s5', 0.8, 0.05]]))).toBe('notGood'); // 前面還有別的隊長
+  });
+
   it('派西：尾家是還分不出來的拇指時不急著洗；紅方兩勝就照比較投', () => {
     const r = read(0.85, 0.35, [['s5', 0.65, 0.35]]);
     const seat = { myRole: 'percival', knownWizards: ['s5', 's8'] } as const;
@@ -190,6 +208,20 @@ describe('投票先看尾家：自己的派票、梅林、範圍', () => {
     expect(vote(game(rows, { me: '9' }))).toBe(true);
     expect(vote(game(rows, { me: '9', role: 'merlin', sees: '580' }))).toBe(true);
     expect(vote(game(rows, { me: '9', role: 'merlin', sees: '680' }))).toBe(false);
+  });
+
+  it('紅方還沒兩勝，梅林在隊上：隊裡有兩個他看得到的紅，也跟同一個位置的忠臣投一樣（不單獨內黑）', () => {
+    const teams = ['41267', '41268', '41256', '41289', '41250', '41270', '56712'];
+    for (const team of teams) {
+      const rows: Row[] = [...R4, [4, 3, team]];
+      const loyal = vote(game(rows, { me: '1' }));
+      const pairs = [...team].filter((c) => c !== '1').flatMap((a, i, t) => t.slice(i + 1).map((b) => a + b));
+      for (const two of pairs) {
+        const third = [...'34567890'].find((c) => !two.includes(c) && !team.includes(c))!;
+        expect(vote(game(rows, { me: '1', role: 'merlin', sees: two + third })), `${team} 梅林看得到 ${two}`).toBe(loyal);
+      }
+    }
+    expect(vote(game([...R4, [4, 3, '41267']], { me: '1' }))).toBe(true);
   });
 
   it('紅方兩勝，後面的隊長梅林都看得到是紅 → 任務比隱藏重要，隊上沒有他看得到的紅就贊成', () => {

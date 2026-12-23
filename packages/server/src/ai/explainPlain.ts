@@ -445,7 +445,7 @@ function tailFirstTxt(why: string, obs: PlayerObservation): string {
     case 'asLoyal': return (obs.proposedTeam ?? []).includes(obs.myPlayerId)
       ? '只有它自己看得出這隊可疑，坐在同一個位置的忠臣看不出來；紅方還沒兩勝，這時內黑等於告訴別人它分得出拇指，所以照正常票贊成'
       : '只有它自己看得出該讓這隊先過，坐在同一個位置的忠臣看不出來；紅方還沒兩勝，這時外白等於告訴別人它分得出拇指，所以照正常票反對（外黑）';
-    case 'normalOn': return `${on}；後面的隊長一路到${tail}，看不出會派出明顯更可靠的隊，所以照正常票贊成`;
+    case 'normalOn': return `${on}；後面的隊長一路到${tail}，整體看下來等下去不會明顯比較可靠（前面的隊長派的隊不一定過得了，大半要看尾家），所以照正常票贊成`;
     case 'idleOn': return `${on}；場外還沒有會來的白球，它反對也改變不了結果，後面派的隊又沒有可靠很多，內黑只是多給別人線索，所以照正常票贊成`;
     case 'calmOn': return `${on}；後面也許派得出更可靠的隊，但紅方還沒兩勝、差得也不多，這時候內黑只是多給別人線索，所以照正常票贊成`;
     case 'keepOwn': return `${on}；這一局後面會輪到它自己當隊長，它派得出比這隊更可靠的隊：否決只是多一次提議，所以內黑，留給自己派`;
@@ -453,6 +453,7 @@ function tailFirstTxt(why: string, obs: PlayerObservation): string {
     case 'suspect': return `這隊${two ? '可能有兩個紅方同車' : '有它懷疑的人'}，讓後面的隊長重派會比較可靠，所以內黑`;
     case 'clear': return `${two ? '第 4 局要兩張失敗，一個紅方讓不了任務失敗；這隊看不出有兩個紅方同車' : '這隊看不出有紅方'}，後面的隊長也派不出明顯更可靠的隊，所以外白贊成`;
     case 'wash': return `${tail}可疑，而這隊夠好：讓它現在就出任務，不把這一局留給尾家，所以外白贊成（洗尾）`;
+    case 'washBest': return `${tail}可疑，否決就輪到他強制局；這隊雖然不敢說全好，但已經接近它在場外叫得出來最乾淨的隊，比${tail}會派的隊可靠很多，所以外白贊成（洗尾）`;
     case 'better': return leadsLaterThisRound(obs)
       ? '這隊夠好；後面雖然還會輪到它自己，但要先等前面的隊長，自己派的也不一定過得了，等下去不會比較可靠，所以外白贊成'
       : `這隊夠好，後面的隊長一路到${tail}都派不出這麼可靠的隊，所以外白贊成`;
@@ -520,7 +521,10 @@ const RULES: ReadonlyArray<[RegExp, string | RuleFn]> = [
   [/^merlin on the team: his own view/, '它在隊上；只看公開紀錄的忠臣會想內黑，但梅林自己看得出這隊沒有足以讓任務失敗的紅方，所以贊成'],
   [/^merlin: every later leader is a red he sees/, '紅方已經兩勝，後面的隊長一路到尾家梅林都看得到是紅方，等下去一定輸；這隊沒有它看得到的紅方，所以贊成，任務比隱藏重要'],
   [/^merlin: outer white on a team he holds clean/, '梅林知道這隊乾淨，而且只看公開紀錄的忠臣也可能外白這隊，所以外白贊成（不會因此暴露自己）'],
-  [/^merlin normal vote \(as a loyal; gated team blocked\)/, '梅林照「只看公開紀錄的忠臣會怎麼投」來投；但這隊有它看到的紅方、通過可能直接輸，所以不跟著贊成'],
+  [/^merlin normal vote \(as a loyal; gated team blocked\)/, (_m, obs): string => (obs.questResults.filter((r) => r === 'fail').length < 2 && !(obs.proposedTeam ?? []).includes(obs.myPlayerId)
+    && (obs.proposedTeam ?? []).some((id) => obs.knownEvils.includes(id))
+    ? '梅林照「只看公開紀錄的忠臣會怎麼投」來投；但它不在隊上，不替有它看得到的紅方的隊開外白，所以照正常票反對（外黑）'
+    : '梅林照「只看公開紀錄的忠臣會怎麼投」來投；但這隊有它看到的紅方、通過可能直接輸，所以不跟著贊成')],
   [/^merlin normal vote/, '梅林照「只看公開紀錄的忠臣會怎麼投」來投，避免投票暴露自己看得到紅方'],
   [/^merlin vote cover/, '梅林偶爾贊成一支公開看起來乾淨的隊（即使它知道隊上有紅方），裝得像忠臣；這時一張失敗還不會讓好人輸'],
   [/^merlin: this vote is not pivotal/, '這一票改變不了結果，梅林就照正常票投，不多給刺客線索'],

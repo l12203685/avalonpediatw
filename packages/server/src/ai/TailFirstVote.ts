@@ -6,7 +6,8 @@
  *
  * 百科（〈尾家與強制局〉wiki-206「決策順序」）：1. 尾家是誰、可不可信；2. 眼前的組合比尾家可能會派的組合好還是差；3. 洗掉之後的代價。四種情況：
  *   - 尾家可信、這隊可疑 → 保尾：外黑照投，隊內內黑，把任務留給尾家；
- *   - 尾家可疑、這隊夠好 → 洗尾：開外白讓組合先過；
+ *   - 尾家可疑、這隊夠好 → 洗尾：開外白讓組合先過。否決就只剩可疑的尾家時，「夠好」也是比出來的：接近自己叫得出來最乾淨的隊、比尾家的隊可靠很多
+ *     就洗（〈線上實戰賽 S1〉決賽 3-4：場外的忠臣沒開這顆外白是關鍵失誤）；
  *   - 都可信 → 正常票；都可疑 → 正常外黑（紅方兩勝、後面都可疑時，眼前最乾淨的隊就是最後的機會）。
  * 「正常票是預設，洗尾、保尾都是少數」：在隊上預設贊成，反對要靠上面的比較掙來；不在隊上預設反對。
  *
@@ -18,7 +19,8 @@
  *   - 派西：尾家是還分不出來的拇指 → 不急著洗（wiki-206）；紅方兩勝時沒有下一局可以再看，照比較投。
  *
  * 三個角色同一個函式，能力只加在上面：紅方還沒兩勝時，派西、梅林的異常票要坐在同一個位置、只看公開紀錄的忠臣也會投才投（站長 11/04「忠臣做得到
- * 梅林跟派西維爾才能做」）；紅方兩勝時任務比隱藏重要，照自己看到的投。派西用自己的後驗（含拇指）；梅林的票在 ForwardAgent 的 `merlinNormalVote`。
+ * 梅林跟派西維爾才能做」）；紅方兩勝時任務比隱藏重要，照自己看到的投。派西用自己的後驗（含拇指）；梅林的票在 ForwardAgent 的 `merlinNormalVote`：
+ * 紅方還沒兩勝時在隊上照忠臣投（第 4 局隊上有兩個他看得到的紅也一樣，輸了還有第 5 局），不在隊上只多一條：有他看得到的紅的隊不開外白。
  * 第 3 局在隊上（位元 4）預設關：自我對打裡好人的內黑少了，尾家強制局就讀不出誰是藍，三藍明顯變少（量測在 #686）。只有【邏輯】後面的隊長確定都是紅、等下去就是輸的時候照樣管。
  * 只用這個座位看得到的資訊。比較用的是同一份後驗的兩個值，後驗整體偏悲觀時兩邊一起偏。
  */
@@ -45,8 +47,10 @@ export const TAIL_FIRST = {
   clear: 0.9,
   /** 外白放行的隊自己要夠好＝多半不會失敗（只是不信任尾家還不夠，wiki-207）。 */
   good: 0.5,
-  /** 最後機會：這隊要接近我叫得出來最乾淨的隊。 */
+  /** 最後機會、只剩可疑的尾家：這隊要接近我叫得出來最乾淨的隊。 */
   near: 0.75,
+  /** 只剩可疑的尾家：這隊比他的隊可靠很多＝至少兩倍（後驗整體偏悲觀時兩邊一起縮小，差距也縮小，倍數不變）。 */
+  times: 2,
   /** 尾家可信＝紅的機會不到場上平均的一半；可疑＝不低於平均。 */
   trust: 0.5,
   /** 要兩張失敗的局：尾家以外的紅方隊長，派出來的隊有一半湊不到兩個紅（真人牌譜 1:2 約五成、2:1 約七成；尾家強制局一定放得進去）。 */
@@ -188,7 +192,7 @@ export function tailFirstRead(tuning: Readonly<AgentTuning>, obs: PlayerObservat
 /** 哪一條原則決定的（推理紀錄、白話和測試用）。 */
 export type TailFirstWhy =
   | 'provFail' | 'asLoyal' | 'normalOn' | 'idleOn' | 'calmOn' | 'keepOwn' | 'keepTail' | 'suspect'
-  | 'vouch' | 'clear' | 'wash' | 'better' | 'lastChance' | 'ownTurn' | 'thumbTail' | 'ownTail' | 'keepOut' | 'notGood' | 'normalOut';
+  | 'vouch' | 'clear' | 'wash' | 'washBest' | 'better' | 'lastChance' | 'ownTurn' | 'thumbTail' | 'ownTail' | 'keepOut' | 'notGood' | 'normalOut';
 
 export interface TailFirstVerdict {
   vote: boolean;
@@ -259,11 +263,13 @@ function offTeam(obs: PlayerObservation, r: TailFirstRead): Verdict {
   const good = !keep && r.go >= TAIL_FIRST.good && r.value >= TAIL_FIRST.edge;
   // 紅方兩勝、後面的隊長都可疑：只剩尾家時比過他就夠，前面還有別的隊長時這隊要接近最乾淨。
   const last = r.key && r.value >= TAIL_FIRST.edgeKey && r.later.every(doubt) && (r.later.length === 1 || r.go >= TAIL_FIRST.near * r.best);
-  if (good || last) {
+  // 紅方還沒兩勝、否決就只剩可疑的尾家：接近我叫得出來最乾淨的隊、比他的隊可靠很多，就先讓它過。
+  const washBest = !r.key && r.later.length === 1 && doubt(tail) && r.go >= TAIL_FIRST.near * r.best && r.go >= TAIL_FIRST.times * r.wait && r.value >= TAIL_FIRST.edgeKey;
+  if (good || last || washBest) {
     // 自己是下一個、也就是尾家；或紅方兩勝、後面還輪得到自己：留給自己派。其他時候看比較就好（自己派得出的隊已經算在「等下去」裡）。
     if (r.later.some((l) => l.id === obs.myPlayerId) && (r.key || r.later.length === 1)) return { vote: false, why: 'ownTurn' };
     if (!r.key && obs.myRole === 'percival' && (obs.knownWizards ?? []).includes(tail.id) && tail.red > 0.2 && tail.red < 0.8) return { vote: false, why: 'thumbTail' };
-    return { vote: true, why: !good ? 'lastChance' : doubt(tail) ? 'wash' : 'better' };
+    return { vote: true, why: !good ? (last ? 'lastChance' : 'washBest') : doubt(tail) ? 'wash' : 'better' };
   }
   if (tail.id === obs.myPlayerId) return { vote: false, why: 'ownTail' };
   if (keep) return { vote: false, why: 'keepOut' };
