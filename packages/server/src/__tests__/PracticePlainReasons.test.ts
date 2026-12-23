@@ -22,7 +22,7 @@ import {
   replayRule,
   type DecisionExplanation,
 } from '../ai/explain';
-import { plainMerlinFacts, plainRuleText, plainSeat, plainSeats, plainTeamSteps, leanTxt, plainFallback, plainKnow, plainPurposes, plainReadMerlin, plainReadRed, plainScored, plainSecondProposal, plainTeamCompare, unknownTeamSteps } from '../ai/explainPlain';
+import { plainMerlinFacts, plainRuleText, plainSeat, plainSeats, plainTeamSteps, leanTxt, plainDoubtOn, plainFallback, plainKnow, plainPurposes, plainReadMerlin, plainReadRed, plainScored, plainSecondProposal, plainTeamCompare, unknownTeamSteps } from '../ai/explainPlain';
 import { analyzeGoodLake } from '../ai/GoodLakeInfo';
 import { goodLakeAvoidSet, pickLakeTargetForTeam } from '../ai/LakePolicy';
 import { ironGateStats } from '../ai/IronGate';
@@ -1008,6 +1008,8 @@ describe('白話理由第二批（#596、#600）', () => {
     const o = obs({ myPlayerId: 's10', gamePhase: 'team_select' });
     const k = layered('s10', DEFAULT_AGENT_TUNING, { lake: 's4' });
     k.pickLakeTarget(o, ['s3', 's4', 's7']);
+    // 模仿層挑的 4家 不是引擎本來要湖的人（這裡固定成引擎湖 3家）。
+    Object.assign(k.lastLake!.target!, { engine: 's3', gated: 's3' });
     const { engine } = k.lastLake!.target!;
     const other = ['s3', 's7'].find((id) => id !== engine)!;
     k.lastLake!.target!.layer = 's4';
@@ -1017,6 +1019,72 @@ describe('白話理由第二批（#596、#600）', () => {
     expect(ex.rule).toContain('最後的檢查（鐵邏輯）');
     expect(ex.rule).not.toContain('重算');
     expect(c).toContain('被另一條規則換掉（原本要湖 4家）');
+  });
+
+  it('紅方聽牌、湖一起出過失敗任務的人：說的是那一條（之後好把失敗推給他），不說成「說他好說他壞都說得通」', () => {
+    const o = obs({
+      myPlayerId: 's5', myRole: 'morgana', myTeam: 'evil', knownEvils: ['s2', 's6'], gamePhase: 'team_select', currentRound: 3, questResults: ['fail', 'fail'],
+      questHistory: [{ round: 1, team: ['s4', 's5', 's6'], result: 'fail', failCount: 1 }, { round: 2, team: ['s1', 's2', 's3', 's7'], result: 'fail', failCount: 1 }],
+    } as Partial<PlayerObservation>);
+    const valid = ['s1', 's3', 's4', 's7'];
+    const tuning = { ...DEFAULT_AGENT_TUNING, redLakeDisguise50: 0, redPlan92: 0, showBadRules: 0, evilLakeFrameHumanRate: false };
+    const a = new HeuristicAgent('s5', undefined, undefined, tuning);
+    expect(a.pickLakeTarget(o, valid)).toBe('s4');
+    for (const seen of [explainSnapshot(o, a)!, o]) {
+      const c = explainLakeTarget(seen, 's4', valid, tuning).plain!.choice;
+      expect(c).toContain('就湖一個跟它一起出過失敗任務的人：之後可以把那次失敗推給他');
+      expect(c).not.toContain('都說得通的人');
+    }
+  });
+
+  it('湖的理由讀的是當時記下的那一條規則，不是看現在條件成不成立', () => {
+    const o = obs({ myPlayerId: 's5', myRole: 'morgana', myTeam: 'evil', knownEvils: ['s2', 's6'], gamePhase: 'team_select' });
+    const valid = ['s1', 's2', 's3', 's4', 's7'];
+    // 第 92 回合那條現在會說「裝成好人」；當時走的是湖隊友。
+    const tuning = { ...DEFAULT_AGENT_TUNING, redLakeDisguise50: 1 };
+    const a = new HeuristicAgent('s5', undefined, undefined, tuning);
+    a.pickLakeTarget(o, valid);
+    expect(a.lastLake!.target!.rule).toBe('disguise');
+    a.lastLake!.target = { engine: 's2', rule: 'ally', gated: 's2', layer: 's2' };
+    const c = explainLakeTarget(explainSnapshot(o, a)!, 's2', valid, tuning).plain!.choice;
+    expect(c).toContain('幫他洗白');
+    expect(c).not.toContain('裝成好人');
+  });
+
+  it('沒有留下當時的決定、湖的不是同分裡座位最前面的人：不說「照座位順序」', () => {
+    const o = obs({ myPlayerId: 's5', myRole: 'oberon', myTeam: 'evil', knownEvils: [], voteHistory: [], questHistory: [], questResults: [] });
+    const tuning = { ...DEFAULT_AGENT_TUNING, redLakeDisguise50: 0, redPlan92: 0 };
+    const valid = ['s1', 's3', 's4', 's7'];
+    expect(explainLakeTarget(o, 's1', valid, tuning).plain!.choice).toContain('照座位順序');
+    expect(explainLakeTarget(o, 's7', valid, tuning).plain!.choice).not.toContain('照座位順序');
+  });
+
+  it('推得出一定是好人的座位：說邏輯，不拿「不在失敗的隊上」當理由', () => {
+    const o = obs({ myRole: 'merlin', knownEvils: ['s8', 's9', 's10'] });
+    const ev = (proven: 'good' | null): Parameters<typeof seatWhyOf>[1] => ({
+      share: () => 0, provenSeat: () => proven, seatDriver: () => ({ ev: { kind: 'quest', round: 1 }, effect: -0.2 }), ranked: () => [],
+    } as unknown as Parameters<typeof seatWhyOf>[1]);
+    expect(seatWhyOf(o, ev('good'))('s4', false)).toBe('照公開紀錄和它看到的紅方推得出他一定是好人【邏輯】');
+    expect(seatWhyOf(o, ev(null))('s4', false)).toContain('不在第 1 局任務');
+  });
+
+  it('整隊一起推的理由、隊上又有它最懷疑的人：補一句說明，沒有就不寫', () => {
+    const o = obs({});
+    const ranked = IDS.slice(1).map((id) => ({ id, score: id === 's5' ? 0.8 : id === 's2' ? 0.1 : 0.4 })).sort((a, b) => b.score - a.score);
+    const why = (): string => '在第 1 局任務 256 的隊上';
+    expect(plainDoubtOn(o, ['s1', 's4', 's5'], ranked, why)).toBe('隊上有它最懷疑的 5家：這隊是照上面說的整隊一起挑，不是一個一個挑');
+    expect(plainDoubtOn(o, ['s1', 's4', 's7'], ranked, why)).toBe('');
+  });
+
+  it('刺殺：前面沒有說誰往後排時，不寫「也往後排」', () => {
+    const lead = { round: 1, attempt: 1, leader: 's3', team: ['s3', 's5', 's6'], approved: false, votes: Object.fromEntries(IDS.map((id) => [id, false])) };
+    const o = obs({
+      myPlayerId: 's2', myRole: 'assassin', myTeam: 'evil', knownEvils: ['s5', 's6'], allEvilIds: ['s2', 's5', 's6', 's8'], gamePhase: 'assassination',
+      questResults: ['fail', 'success', 'success', 'success'], voteHistory: [lead, ...obs({}).voteHistory.map((v) => ({ ...v, attempt: 2 }))],
+    } as Partial<PlayerObservation>);
+    const c = allPlain(o, explainAssassination(o, 's4', agentFor('s2')));
+    expect(c).toContain('3家 在第 1、2 局注定被否決的提議裡放了梅林看得到的紅方，所以排到後面');
+    expect(c).not.toContain('也往後排');
   });
 
   it('沒有留下當時的決定（備援規則代打）：湖的不是忠臣會湖的人，就不說「裝成好人來湖」', () => {

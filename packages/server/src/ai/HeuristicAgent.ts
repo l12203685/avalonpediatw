@@ -30,6 +30,8 @@ import { AVALON_CONFIG } from '@avalon/shared';
 import {
   pickLakeTarget as lakePolicyPickTarget,
   declareLake as lakePolicyDeclare,
+  type LakeRule,
+  type LakeTrace,
   deriveValidLakeTargets,
 } from './LakePolicy';
 import { PriorLookup, type Difficulty } from './priors/PriorLookup';
@@ -886,10 +888,10 @@ export class HeuristicAgent implements AvalonAgent {
   lastForward: { obs: PlayerObservation; forward: ForwardAgent; action: AgentAction } | null = null;
 
   /**
-   * 解釋端用（決策不讀）：上一次持湖的觀察、挑的對象、宣告。`engine` = 引擎的決定；`layer` = AI騎士 的模仿層換過之後的（KnightAgent 填；
-   * 沒有換 = 跟 `engine` 一樣），最後一步的鐵邏輯閘門還可能再換掉它。
+   * 解釋端用（決策不讀）：上一次持湖的觀察、挑的對象、宣告。`engine` = 引擎的規則挑的人、`rule` = 走的是哪一條；`gated` = 引擎自己的鐵邏輯閘門
+   * 之後的；`layer` = AI騎士 的模仿層換過之後的（KnightAgent 填；沒有換 = 跟 `gated` 一樣），騎士最後一步的鐵邏輯閘門還可能再換掉它。
    */
-  lastLake: { obs: PlayerObservation; target?: { engine: string; layer: string }; claim?: { targetId: string; engine: 'good' | 'evil' | null } } | null = null;
+  lastLake: { obs: PlayerObservation; target?: { engine: string; rule: LakeRule; gated: string; layer: string }; claim?: { targetId: string; engine: 'good' | 'evil' | null } } | null = null;
 
   /**
    * 派西的五條線（`percivalLines`，PercivalLines.ts）：派西的提議與投票在所有層之後、鐵邏輯之前再看一次（關著：同一個動作）。
@@ -999,12 +1001,14 @@ export class HeuristicAgent implements AvalonAgent {
    * Same policy SelfPlayEngine uses (see `LakePolicy.pickLakeTargetForTeam`).
    */
   pickLakeTarget(obs: PlayerObservation, validTargets?: readonly string[]): string {
+    const trace: LakeTrace = { rule: 'other' };
     const t = validTargets === undefined
-      ? lakePolicyPickTarget(obs, undefined, this.tuning)
-      : lakePolicyPickTarget(obs, validTargets, this.tuning);
-    this.lastLake = { obs, target: { engine: t, layer: t } };
+      ? lakePolicyPickTarget(obs, undefined, this.tuning, trace)
+      : lakePolicyPickTarget(obs, validTargets, this.tuning, trace);
     // 鐵邏輯（IronGate.ts；沒有開關）：湖的最後一步。
-    return ironFixLake(obs, validTargets ?? deriveValidLakeTargets(obs), t);
+    const gated = ironFixLake(obs, validTargets ?? deriveValidLakeTargets(obs), t);
+    this.lastLake = { obs, target: { engine: t, rule: trace.rule, gated, layer: gated } };
+    return gated;
   }
 
   /**

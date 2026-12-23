@@ -477,8 +477,8 @@ export class KnightAgent extends HeuristicAgent {
   override pickLakeTarget(obs: PlayerObservation, validTargets?: readonly string[]): string {
     const t = super.pickLakeTarget(obs, validTargets);
     const layer = guardedLakeTarget(this.tuning, obs, t, this.pickLakeTarget0(obs, validTargets, t));
-    // 理由要說得出「引擎本來會湖誰」（explain.ts；決策不讀）。
-    if (this.lastLake) this.lastLake.target = { engine: t, layer };
+    // 理由要說得出模仿層換成誰（explain.ts；決策不讀）；引擎挑的人、走的規則 `super` 已經記了。
+    if (this.lastLake?.target) this.lastLake.target.layer = layer;
     return ironFixLake(obs, validTargets ?? deriveValidLakeTargets(obs), layer);
   }
 

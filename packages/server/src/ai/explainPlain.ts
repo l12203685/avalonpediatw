@@ -607,7 +607,7 @@ const TEAM_STEPS: ReadonlyArray<[RegExp, string | StepFn]> = [
   [/^red re-proposes the successful team/, '跟好人一樣重派上一個成功的任務隊'],
   [/^merlin: loyal-view foundation/, '從坐在這個位置、只看公開紀錄的忠臣說得通的隊裡挑'],
   // 用能力避開的那一手（`MERLIN_LV_ABILITY_TRACE`）不是「忠臣也派得出來的隊」，要排在下面那條前面（#613）。
-  [/^merlin: his own sight keeps/, '換人：只看公開紀錄的忠臣說得通的隊這次都不照派，改派的人選照公開紀錄挑'],
+  [/^merlin: his own sight keeps/, '換人：只看公開紀錄的忠臣說得通的隊這次都不照派（原因不在公開紀錄裡），改派的人選照公開紀錄挑'],
   [/^merlin: a team the loyal of his seat could justify/, '改派坐在這個位置、只看公開紀錄的忠臣也派得出來的隊裡，公開紀錄最乾淨的那一支'],
   [/^merlin loyal-style team/, '改派只看公開紀錄的忠臣也會派的隊，不讓刺客從派隊認出梅林'],
   [/^merlin/, '照只看公開紀錄的忠臣的樣子調整人選，不讓刺客從派隊認出梅林'],
@@ -791,6 +791,16 @@ export function plainTeamCompare(obs: PlayerObservation, team: readonly string[]
     }
   }
   return parts.join('。');
+}
+
+/** 整隊從頭推到尾的理由（區間、兩個世界）不比每一家：隊上有「它怎麼看」說最懷疑的人時照實說一句，不然前後對不起來；沒有 = ''。 */
+export function plainDoubtOn(obs: PlayerObservation, team: readonly string[], ranked0: readonly PlainRanked[], why: SeatWhy): string {
+  const thumbs = percivalThumbs(obs, ranked0);
+  const ranked = ranked0.filter((r) => !thumbs.includes(r.id));
+  if (ranked.length === 0 || allTied(ranked) || noRecordYet(obs)) return '';
+  const { topIds, vague } = readSides(obs, ranked, why);
+  const on = topIds.filter((id) => team.includes(id));
+  return on.length > 0 ? `隊上有它${vague ? '稍微懷疑' : '最懷疑'}的 ${plainSeats(obs, on)}：這隊是照上面說的整隊一起挑，不是一個一個挑` : '';
 }
 
 /** 一隊對照前面每一局的任務：失敗的隊帶了誰（一個都沒帶）、成功的隊是不是整隊都在；沒有可說的回空字串。 */

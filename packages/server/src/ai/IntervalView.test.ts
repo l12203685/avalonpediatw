@@ -126,6 +126,10 @@ describe('區間判斷法：忠臣視角（Spot 3 的 5 家當忠臣）', () => 
     expect(plain).toMatch(/至少二壞（多壞）時，[^。]*0家比較可信/);
     // 光譜 1 ＞ 4 ＞ 9。
     expect(plain).toContain('1家 ＞ 4家 ＞ 9家');
+    // 前面沒有列出不變量時，後面不提「守住不變量」。
+    const bare = loyalIntervalPlain(obs, { ...p, bold: null, view: { ...p.view, invariants: [], invariantLeans: [] }, result: { ...p.result, because: 'likely' } });
+    expect(bare).not.toContain('不變量');
+    expect(bare).toContain('兩條路各自的隊（不把兩條路的人湊成一隊）');
     // act0 的掛勾：關著 = 同一個動作。
     const a = { type: 'team_select' as const, teamIds: ids('1234') };
     expect(loyalIntervalTeam({ ...tun, loyalInterval: 0 }, obs, a)).toBe(a);

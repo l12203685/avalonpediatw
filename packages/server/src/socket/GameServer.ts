@@ -5366,8 +5366,9 @@ export class GameServer implements LiveSnapshotHost {
           ex = { reason: '（理由產生失敗）', suspects: [] };
         }
         return {
-          reason: `${fallbackNote}${moodNote}${ex.reason}`,
-          rule: ex.rule,
+          // 備援規則代打：不是照 AI 的規則決定的，不附規則；湖人是隨機的，也不寫像「還湖」那樣的理由。
+          reason: `${fallbackNote}${moodNote}${input.source === 'fallback' && kind === 'lake_target' ? `${action}。` : ex.reason}`,
+          rule: input.source === 'fallback' ? undefined : ex.rule,
           suspectsLabel: ex.suspectsLabel,
           suspects: ex.suspects,
           suspectsNote: ex.suspectsNote,

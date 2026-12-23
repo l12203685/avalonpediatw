@@ -11,6 +11,7 @@ import { ForwardAgent } from './forward/ForwardAgent';
 import { buildScenario, observationOf, type ScenarioAsk, type ScenarioFixture } from './scenarios/scenarioSuite';
 import { buildReplayObservation, seatId } from './benchmark/replayObservation';
 import { withSeededRandom } from './benchmark/agreement';
+import { explainLakeTarget, explainSnapshot } from './explain';
 import { PERCIVAL_LAKE_MARGIN, percivalThumbLake1129, reuseHidesRed1129 } from './PracticeFix1129';
 
 const ROLES = '754601'; // 1 梅林、4 莫德雷德、5 莫甘娜、6 奧伯倫、7 刺客、0 派西維爾
@@ -71,6 +72,15 @@ describe('practiceFix1129 bit 2 — Percival lakes the thumb he reads as Merlin 
     const { obs, base } = setup(record, { kind: 'lakeTarget' }, ON);
     expect(percivalThumbLake1129(ON, obs, valid)).toBe('P1');
     expect(base.pickLakeTarget(obs, valid)).toBe('P1');
+  });
+
+  it('the shown reason says it was the thumb rule, not the common-information pick', () => {
+    const { obs, base } = setup(record, { kind: 'lakeTarget' }, ON);
+    expect(base.pickLakeTarget(obs, valid)).toBe('P1');
+    const ex = explainLakeTarget(explainSnapshot(obs, base)!, 'P1', valid, ON);
+    expect(ex.plain!.choice).toContain('兩根拇指裡它讀起來 1家 比較像梅林');
+    expect(ex.plain!.choice).not.toContain('最能幫全場分清楚');
+    expect(ex.rule ?? '').not.toContain('共同資訊極大化');
   });
 
   it('off: the old common-information pick (7)', () => {

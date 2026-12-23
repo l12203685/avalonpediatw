@@ -629,7 +629,7 @@ export function intervalPlain(
   if (pick && team) {
     const props = (['low', 'high'] as const).map((s, j) => (pick.proposals[j] ? `${intervalSideText(obs, g, s)}這條路最好的是${intervalSeats(obs, pick.proposals[j]!.team)}` : '')).filter((x) => x.length > 0);
     if (pick.because === 'same') parts.push(`兩條路都挑${intervalSeats(obs, pick.proposals[pick.side === 'low' ? 0 : 1]!.team)}`);
-    else parts.push(`兩條路各自的隊（守住不變量、不把兩條路的人湊成一隊）：${props.join('；')}`);
+    else parts.push(`兩條路各自的隊（${inv.length > 0 ? '守住不變量、' : ''}不把兩條路的人湊成一隊）：${props.join('；')}`);
     const sideTxt = intervalSideText(obs, g, pick.side);
     const w = pick.side === 'low' ? P.low.weight : P.high.weight;
     // S7 照實說（#618 第二位審查）：`opts.once` = 同一份讀法、每個動作只算一次時「多壞」那條路的份量。走的那條路要靠重複讀同一個動作才夠重時，

@@ -27,7 +27,7 @@ import { computePyramidScores } from './baseline';
 import { beliefOptionsFrom, defaultBeliefOptions } from './belief/BeliefOptions';
 import { failCards, missionFailed } from './missionFacts';
 import { ForwardAgent, USE_FORWARD_REASONING, interpret, type ForwardDecision } from './forward';
-import { estimateMerlinLikenessFromHistory, estimateSuspicionFromHistory, goodLakeAvoidSet, nextLakeExists, pickLakeTargetForTeam } from './LakePolicy';
+import { estimateMerlinLikenessFromHistory, estimateSuspicionFromHistory, goodLakeAvoidSet, nextLakeExists, pickLakeTargetForTeam, type LakeRule, type LakeTrace } from './LakePolicy';
 import { claimPossibleForGoodHolder, returnLakeOptions } from './belief/Certainty';
 import { anyGate, certaintyFor, gateOptionsFrom, teamGateBreach } from './LogicGates';
 import { analyzeGoodLake } from './GoodLakeInfo';
@@ -42,8 +42,7 @@ import { MERLIN_LV_ABILITY_TRACE, MERLIN_LV_TRACE, merlinLoyalViewPlain } from '
 import { MERLIN_BASE_TRACE, merlinLoyalBasePlain } from './MerlinLoyalBase';
 import { percivalLinesStats, percivalLinesTeam } from './PercivalLines';
 import { r12MixFirst94 } from './Round94';
-import { redLakeDisguiseNow } from './Round50';
-import { redLakePlan92, round92Stats } from './Round92';
+import { round92Stats } from './Round92';
 import { AVALON_CONFIG } from '@avalon/shared';
 import { IRON_TRACE, enforceIronRules, ironFixDeclare, ironGateStats, ironLakeTargets } from './IronGate';
 import { consensusActRB, consensusStats, machineOf } from './consensus/ConsensusTeam';
@@ -54,7 +53,7 @@ import { scoreAssassinCandidates } from './assassin/AssassinModel';
 import { merlinPickFacts } from './redAssassinTalk';
 import { adjustedProbabilities, doomedTierCandidates, tierCandidates, visibleRedEvidence } from './assassin/VisibleRedProposals';
 import {
-  type PlainKind, type PlainReason, type SeatWhy, plainActionTxt, plainAlliesOn, plainKnow, plainMismatch, plainMissionsOn, plainMostSuspected, plainReadMerlin, plainReadRed, plainRuleText,
+  type PlainKind, type PlainReason, type SeatWhy, plainActionTxt, plainAlliesOn, plainDoubtOn, plainKnow, plainMismatch, plainMissionsOn, plainMostSuspected, plainReadMerlin, plainReadRed, plainRuleText,
   plainScored, plainSeat, plainSeatFacts, plainSeats, plainSecondProposal, plainTeamCompare, plainTeamSteps, readBasis, seesAllies, teamStepLabels, unknownTeamSteps,
   voteKindTxt,
 } from './explainPlain';
@@ -359,6 +358,13 @@ export function explainSnapshot(obs: PlayerObservation, agent?: AvalonAgent): Pl
 /** 那一次持湖真的挑了誰、宣告什麼（`HeuristicAgent.lastLake`）；`knight` = 有模仿層的 AI騎士。 */
 type MadeLake = Pick<NonNullable<HeuristicAgent['lastLake']>, 'target' | 'claim'> & { knight: boolean };
 const lakes = new WeakMap<PlayerObservation, MadeLake>();
+
+/** 湖的人就是引擎的規則挑的、中間沒有被換過：走的是哪一條規則；換過 = null；沒有留下當時的決定 = undefined。 */
+function keptLakeRule(obs: PlayerObservation, targetId: string): LakeRule | null | undefined {
+  const t = lakes.get(obs)?.target;
+  if (!t) return undefined;
+  return [t.engine, t.gated, t.layer].every((id) => id === targetId) ? t.rule : null;
+}
 
 /** 一個決定當時真的走的前向推理（動作和軌跡在 `forward.last`）和所有層之後的動作（最後一步的鐵邏輯閘門之前，見 `ironFinal`）。 */
 interface MadeDecision { agent: HeuristicAgent; forward: ForwardAgent; action: AgentAction }
@@ -1117,7 +1123,10 @@ export function seatWhyOf(obs: PlayerObservation, ev: BayesEvidence): SeatWhy {
     // 派西的拇指還沒分出來：兩根裡有一根是莫甘娜，嫌疑來自角色資訊，不是哪一件紀錄。
     if (up && thumbs.includes(id) && s < 0.999) return '是它看到的拇指之一（兩根拇指裡有一位是莫甘娜）';
     const d = ev.seatDriver(id, up, (e) => tells(obs, ev, e, [id], up));
-    if (d) return whyZh(obs, ev, d.ev, [id], up, id);
+    const told = d ? whyZh(obs, ev, d.ev, [id], up, id) : null;
+    // 推得出一定是好人、那件事本身又不是推論的（「不在第 1 局任務的隊上」）：說邏輯，不拿一件紀錄當理由（同一局裡別家也這樣說）。
+    if (told && !up && s <= 0.001 && !thumbs.includes(id) && !told.includes('【邏輯】') && ev.provenSeat(id) === 'good') return `照${readBasis(obs)}推得出他一定是好人【邏輯】`;
+    if (told) return told;
     // 分出來了、又不是哪一件事直接指著他：靠的是另一根拇指。
     const twin = thumbs.includes(id) && (up ? s >= 0.999 : s <= 0.001) ? thumbs.find((x) => x !== id) : undefined;
     if (twin !== undefined) {
@@ -1353,8 +1362,10 @@ export function explainTeamProposal(obs: PlayerObservation, teamIds: readonly st
     const derived = replay?.derived === true && !replay.mismatch;
     // 奧伯倫也是紅方：派隊不是在挑最乾淨的人，不拿「誰更不可疑」來比。
     const compare = spread ?? (ranked && !derived && obs.myTeam === 'good' ? plainTeamCompare(obs, teamIds, ev ? ev.ranked() : ranked, ev ? seatWhyOf(obs, ev) : undefined) : null);
+    // 梅林看得到的紅方另外說（`facts`）。
+    const whole = derived && ev && obs.myRole !== 'merlin' ? plainDoubtOn(obs, teamIds, ev.ranked(), seatWhyOf(obs, ev)) : null;
     const said = replay?.plain ? untoldTeam(obs, teamIds, replay.plain) : '';
-    const choice = choiceTxt(obs, real, `它派 ${plainSeats(obs, teamIds)}（${self}）`, [said, compare], facts(replay?.mismatch ? '' : said, derived), replay);
+    const choice = choiceTxt(obs, real, `它派 ${plainSeats(obs, teamIds)}（${self}）`, [said, compare, whole], facts(replay?.mismatch ? '' : said, derived), replay);
     return { ...withReplay(base, replay), plain: plainOf(obs, 'team_propose', choice, readTxt(obs, ev)) };
   });
 }
@@ -1563,18 +1574,22 @@ function lakeReplay<T>(run: () => T): T {
 }
 
 /**
- * 紅方（含奧伯倫）湖人真正走的那一步（`pickLakeTargetForTeam` 的紅方分支，#596；還湖在呼叫之前就說了）：裝成忠臣來湖 → 湖隊友洗白 →
- * 沒有隊友可以湖、或不需要洗白，就湖一個之後說他好、說他壞都說得通的人（自己派隊時最少漏掉，再看誰的嫌疑最重）。對不起來（別的規則挑的）= null。
+ * 紅方（含奧伯倫）湖人真正走的那一步（`LakeRule`，#596；還湖在呼叫之前就說了）：照決定當時記下的那一條說。沒有留下當時的決定就照規則挑一次，
+ * 挑的是同一個人、又沒有抽籤，才照那一條說。換過的、別的規則挑的 = null。
  */
 function redLakeWhy(obs: PlayerObservation, targetId: string, candidates: readonly string[], tuning: AgentTuning): string | null {
   return lakeReplay(() => {
-    if (tuning.redLakeLoyal || redLakeDisguiseNow(tuning, obs) || redLakePlan92(tuning, obs)) {
-      // 條件成立還不夠：湖的真的是那條規則挑的人才這樣說。沒有留下當時的決定（備援規則代打）就照規則挑一次來對。
-      const picked = lakes.get(obs)?.target?.engine ?? pickLakeTargetForTeam('evil', obs, [...candidates], tuning);
-      return picked === targetId ? '它這次裝成好人來湖，挑的是忠臣坐它的位子會湖的人' : null;
+    let rule = keptLakeRule(obs, targetId);
+    if (rule === undefined) {
+      const trace: LakeTrace = { rule: 'other' };
+      const { out: picked, draws } = countDraws(() => pickLakeTargetForTeam('evil', obs, [...candidates], tuning, trace));
+      rule = picked === targetId && draws === 0 ? trace.rule : null;
     }
-    if (obs.knownEvils.includes(targetId)) return `湖隊友可以宣告他是好人、幫他洗白${nextLakeExists(obs) ? '，下一湖也留在紅方手上' : ''}`;
-    if (!tuning.evilLakeHumanStrategy) return null;
+    if (rule === 'disguise') return '它這次裝成好人來湖，挑的是忠臣坐它的位子會湖的人';
+    if (rule === 'ally') return `湖隊友可以宣告他是好人、幫他洗白${nextLakeExists(obs) ? '，下一湖也留在紅方手上' : ''}`;
+    const free = isOberon(obs) ? '它不認得隊友' : candidates.some((id) => obs.knownEvils.includes(id)) ? '隊友現在不需要洗白' : '沒有隊友可以湖';
+    if (rule === 'frame') return `${free}，就湖一個跟它一起出過失敗任務的人：之後可以把那次失敗推給他`;
+    if (rule !== 'vouch') return null;
     const others = observerLakeTargets(obs, ironLakeTargets(obs, candidates)).filter((id) => !obs.knownEvils.includes(id));
     if (!others.includes(targetId)) return null;
     const led = obs.voteHistory.filter((v) => v.leader === obs.myPlayerId);
@@ -1583,13 +1598,12 @@ function redLakeWhy(obs: PlayerObservation, targetId: string, candidates: readon
     const near = others.filter((id) => leftOff(id) === leftOff(targetId));
     if (others.some((id) => leftOff(id) < leftOff(targetId)) || near.some((id) => pressure(id) > pressure(targetId))) return null;
     const why = [near.length < others.length ? '它自己派隊時最少漏掉' : '', near.some((id) => pressure(id) < pressure(targetId)) ? '公開紀錄上嫌疑最重' : ''].filter(Boolean);
-    const free = isOberon(obs) ? '它不認得隊友' : candidates.some((id) => obs.knownEvils.includes(id)) ? '隊友現在不需要洗白' : '沒有隊友可以湖';
     return `${free}，就湖一個之後說他好、說他壞都說得通的人：${why.length > 0 ? `${plainSeat(obs, targetId)} 是${why.join('、')}的` : '其他人看不出差別，照座位順序'}`;
   });
 }
 
 /**
- * 湖人的理由。引擎挑的人後來被換掉時（AI騎士 的模仿層，或之後的鐵邏輯閘門），跟派隊、投票一樣開頭就說這手是誰決定的、引擎本來會湖誰，
+ * 湖人的理由。引擎挑的人後來被換掉時（引擎自己的鐵邏輯閘門、AI騎士 的模仿層、騎士最後的鐵邏輯閘門），跟派隊、投票一樣開頭就說這手是誰決定的、引擎本來會湖誰，
  * 不拿引擎的規則解釋實際湖的人；只留跟規則無關的事實（還湖）。
  */
 export function explainLakeTarget(
@@ -1600,17 +1614,20 @@ export function explainLakeTarget(
 ): DecisionExplanation {
   const ex = lakeTargetReason(obs, targetId, eligible, tuning);
   const made = lakes.get(obs);
-  if (!made?.target || made.target.engine === targetId) return ex;
-  const { engine, layer } = made.target;
-  const imitated = made.knight && layer === targetId;
+  if (!made?.target || keptLakeRule(obs, targetId) !== null) return ex;
+  const { engine, gated, layer } = made.target;
+  const imitated = made.knight && layer !== gated && layer === targetId;
+  // 模仿的：引擎（連同它自己的鐵邏輯閘門）本來會湖 `gated`；不是模仿的：最後一次被換掉之前要湖的人。
+  const before = imitated ? gated : layer === targetId ? engine : layer;
+  const steps = `引擎湖 ${seatTxt(obs, engine)}${gated === engine ? '' : `，鐵邏輯換成 ${seatTxt(obs, gated)}`}`;
   const who = obs.myTeam !== 'evil' || isOberon(obs) ? '' : obs.knownEvils.includes(targetId) ? '（它的紅方隊友）' : '（不是它認得的隊友）';
-  const mismatch = plainMismatch(imitated ? 'imitated' : 'replaced', `它湖 ${plainSeat(obs, targetId)}${who}`, `湖 ${plainSeat(obs, imitated ? engine : layer)}`);
+  const mismatch = plainMismatch(imitated ? 'imitated' : 'replaced', `它湖 ${plainSeat(obs, targetId)}${who}`, `湖 ${plainSeat(obs, before)}`);
   const back = tuning.returnLake && returnLakeOptions(obs, obs.myPlayerId, eligible.filter((id) => id !== obs.myPlayerId)).includes(targetId);
   const choice = `${joinParts([mismatch, back && `上一個湖宣告它是壞人，${plainSeat(obs, targetId)} 照公開紀錄確定是好人：這一湖是還湖`])}。`;
   return {
     ...(imitated
-      ? withReplay(ex, { rule: `引擎湖 ${seatTxt(obs, engine)}`, mismatch: true, why: 'imitated' })
-      : { ...ex, rule: `引擎湖 ${seatTxt(obs, engine)}${layer === engine ? '' : `，模仿層換成 ${seatTxt(obs, layer)}`}；最後的檢查（鐵邏輯）再換成 ${seatTxt(obs, targetId)}` }),
+      ? withReplay(ex, { rule: steps, mismatch: true, why: 'imitated' })
+      : { ...ex, rule: `${steps}${layer === gated ? '' : `，模仿層換成 ${seatTxt(obs, layer)}`}${layer === targetId ? '' : `；最後的檢查（鐵邏輯）再換成 ${seatTxt(obs, targetId)}`}` }),
     ...(ex.plain ? { plain: { ...ex.plain, choice } } : {}),
   };
 }
@@ -1625,8 +1642,9 @@ function lakeTargetReason(
   const pick = `它湖 ${plainSeat(obs, targetId)}`;
   // 還湖 (Edward 2026-10-26, `returnLake`): the previous lake declared this holder red and a publicly
   // certain-good seat could be laked — the pick returns the lake (not returning it = 認壞).
+  const kept = keptLakeRule(obs, targetId);
   const back = tuning.returnLake ? returnLakeOptions(obs, obs.myPlayerId, candidates) : [];
-  if (back.includes(targetId)) {
+  if (back.includes(targetId) && (!kept || kept === 'return')) {
     return {
       reason: `湖 ${seatTxt(obs, targetId)}：上一個湖宣告自己是紅，${seatsTxt(obs, back)} 照公開紀錄確定是好人，把湖交給其中一位（還湖）。`,
       rule: '還湖：被上一個湖說壞的人，把湖交給確定是好人的玩家；不還湖等於認壞',
@@ -1646,7 +1664,7 @@ function lakeTargetReason(
       const allies = rankHistorySuspicion(obs, candidates.filter((id) => obs.knownEvils.includes(id)));
       const pressure = scoreOf(allies, targetId, 0);
       parts.push(`${seatTxt(obs, targetId)} 是紅方隊友（湖隊友可以幫他洗白；任務紀錄嫌疑分 ${fmt(pressure)}）`);
-      choice = `${pick}（它的紅方隊友）：${redWhy ?? '湖隊友可以宣告他是好人、幫他洗白'}。`;
+      choice = `${pick}（它的紅方隊友）：${redWhy ?? `湖隊友可以宣告他是好人、幫他洗白${LAKE_REF_NOTE}`}。`;
     } else {
       parts.push(`${seatTxt(obs, targetId)} 不是已知隊友，${scoreTxt(ranked, targetId, '像梅林分數', '高', 0)}`);
       // 不寫名次、幾人同分（#596）：只說他是不是可以湖的人裡最像／最不像梅林的。
@@ -1669,7 +1687,8 @@ function lakeTargetReason(
     : new Set([...obs.knownEvils, ...(obs.knownWizards ?? [])]);
   // A good holder under `goodLakeInfoMax` (2026-10-13 default) picks with
   // GoodLakeInfo.ts — show that model's numbers, not a proxy score.
-  if (obs.myTeam === 'good' && tuning.goodLakeInfoMax && !avoid.has(targetId)) {
+  // 當時走的是別條規則（例：派西湖拇指）時不拿這個模型解釋。
+  if (obs.myTeam === 'good' && tuning.goodLakeInfoMax && !avoid.has(targetId) && (!kept || kept === 'info')) {
     // `lakeNoTwoFailTeam`（LakeTwoFail.ts）：忠臣、派西持湖不往自己坐過的兩張失敗隊湖——說出拿掉了誰，模型也只比剩下的人。
     const two = lakeTwoFailFilter(tuning, obs, candidates.filter((id) => !avoid.has(id)));
     const model = explainGoodLakeInfo(obs, targetId, two.kept, two.teams);
@@ -1695,6 +1714,10 @@ function lakeTargetReason(
     parts.push(`金字塔最可疑：${rankedTxt(obs, ranked, 2)}；最不可疑：${rankedTxt(obs, [...ranked].reverse(), 2)}`);
   }
   if (avoid.has(targetId)) parts.push('注意：目標是自己已知身分的人，這次湖得不到新資訊');
+  // 派西湖拇指（`percivalThumbLake1129`）：讀成梅林的那根坐過有失敗牌的任務。
+  const why = kept === 'thumb'
+    ? `兩根拇指裡它讀起來 ${plainSeat(obs, targetId)} 比較像梅林，可是他出過有失敗牌的任務、會被懷疑：湖他，確認是好人就宣告出來替他擔保`
+    : redWhy;
   const where = allTied(ranked) ? '候選看起來都差不多可疑' : `${plainSeat(obs, targetId)} ${standTxt(ranked, targetId, '是可以湖的人裡最可疑的', '是可以湖的人裡最不可疑的', '在可以湖的人裡不是最可疑、也不是最不可疑的')}`;
   const choice = [
     `${pick}（${[...plainSeatFacts(obs, targetId, true), ...plainSeatFacts(obs, targetId, false)].join('、') || '還沒出過任務'}）`,
@@ -1705,7 +1728,7 @@ function lakeTargetReason(
     reason: `湖 ${seatTxt(obs, targetId)}：${parts.join('；')}。`,
     knowledge: describeKnowledge(obs),
     ...suspectsOf(obs, isOberon(obs) ? '紅方嫌疑（公開紀錄）' : '紅方嫌疑', ranked),
-    plain: plainOf(obs, 'lake_target', redWhy ? `${pick}：${redWhy}。` : `${choice}。${LAKE_REF_NOTE}`, plainReadRed(obs, ranked, '在可以湖的人裡，')),
+    plain: plainOf(obs, 'lake_target', why ? `${pick}：${why}。` : `${choice}。${LAKE_REF_NOTE}`, plainReadRed(obs, ranked, '在可以湖的人裡，')),
   };
 }
 
@@ -1763,6 +1786,7 @@ export function explainLakeClaim(
   const target = plainSeat(obs, targetId);
   const said = claim === 'good' ? '好人' : '壞人';
   // 引擎的宣告被模仿層換掉（只有紅方會；好人一律照實）：跟派隊、投票一樣說引擎本來會怎麼宣告，不替換過的宣告編理由。
+  // 模仿層之後只剩鐵邏輯閘門（`ironFixDeclare`）會再換宣告，那種由 `onlyPossibleClaim` 先說掉了，所以剩下的一定是模仿層換的。
   const made = lakes.get(obs);
   const swapped = obs.myTeam === 'evil' && made?.claim?.targetId === targetId && made.claim.engine !== claim
     && !(claim !== null && onlyPossibleClaim(obs, targetId, claim, tuning)) ? { engine: made.claim.engine, why: made.knight ? 'imitated' as const : 'replaced' as const } : null;
@@ -1892,7 +1916,7 @@ export function explainAssassination(
       if (kept.length < tierPool.length) {
         const dropped = tierPool.filter((id) => !kept.includes(id));
         parts.push(`${seatsTxt(obs, dropped)}在第 1、2 局注定被否決的提議放了梅林看得到的紅（第 2 局照派成功的第 1 局隊不算），排在其餘 ${kept.length} 人之後`);
-        tierPlain.push(`${plainSeats(obs, dropped)} 在第 1、2 局注定被否決的提議裡放了梅林看得到的紅方，也往後排`);
+        tierPlain.push(`${plainSeats(obs, dropped)} 在第 1、2 局注定被否決的提議裡放了梅林看得到的紅方，${tierPlain.length > 0 ? '也往後排' : '所以排到後面'}`);
       }
       pool = kept;
     }
