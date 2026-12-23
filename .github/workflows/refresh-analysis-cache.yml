@@ -105,12 +105,15 @@ jobs:
           fi
           already=""
           if [ "${imported}" != "true" ]; then
-            # 「今天」從台北 03:00（19:00 UTC）起算，看這次執行建立的時間（跟匯入同一個算法）。
+            # 「今天」從台北 03:00（19:00 UTC）起算，看這次執行建立的時間（跟匯入同一個算法）。接在匯入後面的那次在排隊時被擠掉
+            # （取消）的話，那次匯入的局還沒算進去：要在它之後更新成功過才算。
             already="$(api "workflows/refresh-analysis-cache.yml/runs?per_page=50" | jq --argjson me "${GITHUB_RUN_ID}" '
               def day: fromdate - 68400 | . - . % 86400;
               .workflow_runs as $runs
               | ($runs[] | select(.id == $me) | .created_at | day) as $today
-              | any($runs[]; .conclusion == "success" and .head_branch == "main" and (.created_at | day) == $today)')" || already=""
+              | [$runs[] | select(.head_branch == "main" and (.created_at | day) == $today)] as $ran
+              | ([$ran[] | select(.event == "workflow_run" and .conclusion == "cancelled") | .created_at] | max // "") as $lost
+              | any($ran[]; .conclusion == "success" and .created_at > $lost)')" || already=""
           fi
           if [ "${already}" = "true" ]; then
             echo "::notice title=Analysis cache refresh skipped::Already refreshed today (since 03:00 Taipei) and nothing was imported since."

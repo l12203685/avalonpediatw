@@ -2685,8 +2685,8 @@ class WorkflowStepTest(unittest.TestCase):
 
 
 class WorkflowModeTest(WorkflowStepTest):
-    """The scheduled run replies, and passes the fix list Monday to Wednesday (Taipei); a manual run
-    follows its inputs. DISCORD_IMPORT_REPLY / DISCORD_FIX_LIST = 'false' switch them off for both."""
+    """The scheduled run writes and replies, and never posts the fix list; a manual run follows its
+    inputs. DISCORD_IMPORT_REPLY / DISCORD_FIX_LIST = 'false' switch them off for both."""
 
     def mode(self, event: str, weekday: int = 4, **env: str) -> dict[str, str]:  # Thursday: no list
         # `date` is stubbed: it records the TZ it was asked in and answers the weekday (%u).
@@ -2714,15 +2714,15 @@ class WorkflowModeTest(WorkflowStepTest):
     def test_the_servers_nightly_trigger_is_exactly_a_scheduled_run(self) -> None:
         # The server passes auto=true and nothing else (services/dailyDispatch.ts); GitHub fills in the
         # other inputs' defaults. DISCORD_IMPORT_WRITE = 'false' therefore pauses it like the schedule.
+        # Boxes ticked by hand next to auto change nothing, whatever the repo variables say.
         defaults = {"INPUT_WRITE": "false", "INPUT_LIMIT": "", "INPUT_REPLY": "true", "INPUT_FIX_LIST": "false"}
+        ticked = {"INPUT_WRITE": "true", "INPUT_LIMIT": "5", "INPUT_REPLY": "false", "INPUT_FIX_LIST": "true"}
         for write, reply, fix_list in itertools.product(("", "true", "false"), repeat=3):
             variables = {"VAR_WRITE": write, "VAR_REPLY": reply, "VAR_FIX_LIST": fix_list}
-            with self.subTest(**variables):
-                self.assertEqual(self.mode("workflow_dispatch", INPUT_AUTO="true", **defaults, **variables),
-                                 self.mode("schedule", **variables))
-        # Boxes ticked by hand next to auto change nothing.
-        self.assertEqual(self.mode("workflow_dispatch", INPUT_AUTO="true", INPUT_WRITE="false", INPUT_LIMIT="5",
-                                   INPUT_REPLY="false", INPUT_FIX_LIST="true"), self.mode("schedule"))
+            scheduled = self.mode("schedule", **variables)
+            for inputs in (defaults, ticked):
+                with self.subTest(**variables, **inputs):
+                    self.assertEqual(self.mode("workflow_dispatch", INPUT_AUTO="true", **inputs, **variables), scheduled)
 
     def test_manual_runs_follow_the_inputs(self) -> None:
         default = self.mode("workflow_dispatch", weekday=1, INPUT_WRITE="false", INPUT_REPLY="true", INPUT_FIX_LIST="false")
@@ -2840,6 +2840,22 @@ class OncePerDayTest(WorkflowStepTest):
         self.assertEqual(self.already(self.REFRESH_STEP, REFRESH, self.LATE, done, jobs=jobs("skipped")), "true")
         self.assertEqual(self.already(self.REFRESH_STEP, REFRESH, self.LATE, [], jobs=jobs("skipped")), "false")
         self.assertIn("- name: Import (dry run unless write is on)\n", WORKFLOW.read_text(encoding="utf-8"))
+
+    def test_a_refresh_pushed_out_of_the_queue_is_made_up_for(self) -> None:
+        # A refresh started by hand is running, the one behind the import waits, and a late schedule run takes its
+        # place in the queue (GitHub keeps one waiting run). The new games are in no refresh yet: this run does it.
+        def ran(hour: int, conclusion: str, event: str, run_id: int) -> dict:
+            return self.a_run(f"2026-12-23T0{hour}:00:00Z", conclusion, event, "Refresh analysis cache", run_id)
+        by_hand, pushed_out = ran(0, "success", "workflow_dispatch", 1), ran(1, "cancelled", "workflow_run", 2)
+        cases = [
+            ("pushed out after the one by hand", [by_hand, pushed_out], "false"),
+            ("made up for since", [by_hand, pushed_out, ran(2, "success", "schedule", 3)], "true"),
+            ("only a schedule run was cancelled: no games are missing", [by_hand, ran(1, "cancelled", "schedule", 2)], "true"),
+            ("yesterday's does not matter", [by_hand, self.a_run("2026-12-22T18:00:00Z", "cancelled", "workflow_run", "x", 2)], "true"),
+        ]
+        for name, runs, want in cases:
+            with self.subTest(case=name):
+                self.assertEqual(self.already(self.REFRESH_STEP, REFRESH, "2026-12-23T03:00:00Z", runs), want)
 
     def test_a_skipped_run_does_nothing_else(self) -> None:
         for workflow, today in ((WORKFLOW, self.IMPORT_STEP), (REFRESH, self.REFRESH_STEP)):

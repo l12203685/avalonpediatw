@@ -116,11 +116,12 @@ export async function findRunToday(job: DailyJob, fetchFn: DailyFetchLike, token
     const data = (await res.json()) as { workflow_runs?: unknown };
     if (!Array.isArray(data.workflow_runs)) return { ok: false, error: 'runs bad-body' };
     const sinceMs = Date.parse(since);
-    const found = data.workflow_runs.some((r: { display_title?: unknown; conclusion?: unknown; created_at?: unknown; event?: unknown }) =>
+    const found = data.workflow_runs.some((r: { display_title?: unknown; conclusion?: unknown; created_at?: unknown; event?: unknown; head_branch?: unknown }) =>
       typeof r?.display_title === 'string'
       && job.counts({ title: r.display_title, event: r.event }, day)
       && r.conclusion !== 'cancelled'
       && (!job.event || r.event === undefined || r.event === job.event)
+      && (r.head_branch === undefined || r.head_branch === 'main')
       && (typeof r.created_at !== 'string' || Date.parse(r.created_at) >= sinceMs));
     return { ok: true, found };
   } catch (err) {

@@ -141,6 +141,7 @@ describe('一天只觸發一次：跨重啟、跨程序（2026-11-18 12:07 觸�
       { display_title: 'Threads 每日發文 mode=dry-run date=today', conclusion: 'success', created_at: '2026-11-18T01:00:00Z' },
       { display_title: autoTitle, conclusion: 'cancelled', created_at: '2026-11-18T04:07:00Z' },
       { display_title: autoTitle, conclusion: 'success', created_at: '2026-11-17T04:07:00Z' }, // 昨天（API 沒濾掉也不算）
+      { display_title: autoTitle, conclusion: 'success', created_at: '2026-11-18T04:06:00Z', head_branch: 'claude/x' }, // 別的分支（同上）
     ];
     const fetchFn: DailyFetchLike = async () => ({ ok: true, status: 200, json: async () => ({ workflow_runs: runs }) });
     expect(await findRunToday(THREADS_JOB, fetchFn, 't', 'o/r', day)).toEqual({ ok: true, found: false });
