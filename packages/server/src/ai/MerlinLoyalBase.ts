@@ -46,9 +46,9 @@ import { bayesOptionsOf, bayesRedShare, bayesTeamClean } from './belief/BayesBel
 import { PROPOSAL_GO_RATE } from './BlueRound37';
 import { missionFailed } from './missionFacts';
 import {
-  loyalViewGate, percivalPublicSupport, percivalPublicSupportScore, publicLoyalView,
+  loyalViewGate, percivalPublicSupport, percivalPublicSupportScore, publicLoyalView, publicSupportTexts,
   PERCIVAL_FLOW_CELL_MIN, PERCIVAL_FLOW_ROBUST_TOL,
-  type LoyalPublicView, type PercivalPublicBlock, type PercivalPublicSupport,
+  type LoyalPublicView, type PercivalPublicBlock,
 } from './PercivalFlowLead';
 import { reuseOrFlow80 } from './Round80';
 
@@ -340,10 +340,6 @@ export function merlinLoyalBasePick(tuning: Readonly<Partial<AgentTuning>>, obs:
 
 // ── 白話（覆盤的寫法：只寫公開紀錄的邏輯，不寫機率、不寫只有梅林知道的事） ──
 
-function seatNo(obs: PlayerObservation, id: string): number {
-  const n = obs.allPlayerIds.indexOf(id) + 1;
-  return n === 10 ? 0 : n;
-}
 function seatsText(obs: PlayerObservation, list: readonly string[]): string {
   if (list.length === 0) return '沒有人';
   const ds = list.map((id) => obs.allPlayerIds.indexOf(id) + 1).sort((x, y) => x - y).map((n) => (n === 10 ? 0 : n));
@@ -353,13 +349,8 @@ function teamDigits(obs: PlayerObservation, team: readonly string[]): string {
   return team.map((id) => obs.allPlayerIds.indexOf(id) + 1).sort((x, y) => x - y).map((n) => (n === 10 ? 0 : n)).join('');
 }
 
-/** 公開紀錄裡隊上的人支持過彼此的動作（派過、外白過、一起過了沒有失敗的任務），最多三條。 */
-function supportText(obs: PlayerObservation, team: readonly string[]): string {
-  const acts = percivalPublicSupport(obs, team).map((s: PercivalPublicSupport) => (s.passed
-    ? `${seatNo(obs, s.seat)}家和${seatsText(obs, s.with)}一起過了第${s.round}局的${teamDigits(obs, s.team)}`
-    : `${seatNo(obs, s.seat)}家${s.led ? '派過' : '外白過'}${s.round}-${s.attempt}的${teamDigits(obs, s.team)}`));
-  return [...new Set(acts)].slice(0, 3).join('、');
-}
+/** 公開紀錄裡隊上的人支持過彼此的動作，最多三條。 */
+const supportText = (obs: PlayerObservation, team: readonly string[]): string => publicSupportTexts(obs, percivalPublicSupport(obs, team)).slice(0, 3).join('，');
 
 /** 梅林這一手的白話（給人看的理由）：只寫公開紀錄推得出來的事，從不寫他看得到誰、不寫機率。 */
 export function merlinLoyalBasePlain(obs: PlayerObservation, p: MerlinBasePick): string {
@@ -374,7 +365,7 @@ export function merlinLoyalBasePlain(obs: PlayerObservation, p: MerlinBasePick):
       const reused = [...(obs.questHistory ?? [])].reverse().find((q) => results[q.round - 1] === 'success' && q.team.every((id) => p.team.includes(id)));
       if (!reused) return `${team}${supPart}；順著這一局前面的提議派，忠臣在這個位置也會這樣派`;
       const added = p.team.filter((id) => !reused.team.includes(id));
-      return `${team}${supPart}；照派第${reused.round}局成功的${teamDigits(obs, reused.team)}${added.length > 0 ? `、再補${seatsText(obs, added)}` : ''}，忠臣在這個位置也會這樣派`;
+      return `${team}；照派第${reused.round}局成功的${teamDigits(obs, reused.team)}${added.length > 0 ? `、再補${seatsText(obs, added)}` : ''}，忠臣在這個位置也會這樣派`;
     }
     case 'loyal':
       return `${team}${supPart}；坐在這個位置、只看公開紀錄的忠臣也會派這隊${robust}`;

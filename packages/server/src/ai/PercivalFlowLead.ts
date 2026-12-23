@@ -1205,25 +1205,32 @@ function gateText(obs: PlayerObservation, g: PercivalPublicBlock | null, where: 
   return `${head}；但只看公開資訊的忠臣派不出這隊，別的忠臣不會信，所以不派`;
 }
 
+/**
+ * 公開紀錄裡隊上的人支持過彼此的動作（派過、外白過、一起過了沒有失敗的任務）；派西、梅林的說明共用。
+ * 同一局任務只寫一次：好幾個人一起過的合成一句（「3、4家一起過了第2局的1348」，#610）。
+ */
+export function publicSupportTexts(obs: PlayerObservation, list: readonly PercivalPublicSupport[]): string[] {
+  const passedBy = new Map<string, string[]>();
+  const acts: string[] = [];
+  for (const s of list) {
+    if (!s.passed) { acts.push(`${seatText(obs, s.seat)}${s.led ? '派過' : '外白過'}${s.round}-${s.attempt}的${teamDigits(obs, s.team)}`); continue; }
+    const mission = `一起過了第${s.round}局的${teamDigits(obs, s.team)}`;
+    // 一起過的人裡也有它自己（`s.seat` 只列別人）：從 `s.with` 補上，才不會寫成「3家一起過了…」。
+    if (!passedBy.has(mission)) acts.push(mission);
+    passedBy.set(mission, [...new Set([...(passedBy.get(mission) ?? []), s.seat, ...s.with])]);
+  }
+  return [...new Set(acts)].map((a) => (passedBy.has(a) ? `${seatsText(obs, passedBy.get(a)!)}${a}` : a));
+}
+
 /** C4 的說明：只看隱藏資訊差不多，改派公開紀錄支持的那隊。 */
 function explainText(obs: PlayerObservation, from: PercivalScored | null, to: readonly string[]): string {
   if (!from) return '';
   const inn = to.filter((id) => !from.team.includes(id));
   const out = from.team.filter((id) => !to.includes(id));
   if (inn.length === 0) return '';
-  // 同一局任務只寫一次：好幾個人一起過的合成一句（「3、4家一起過了第2局的1348」，#610）。
-  const passedBy = new Map<string, string[]>();
-  const acts: string[] = [];
-  for (const s of percivalPublicSupport(obs, to).filter((x) => inn.includes(x.seat) || x.with.some((id) => inn.includes(id)))) {
-    if (!s.passed) { acts.push(`${seatText(obs, s.seat)}${s.led ? '派過' : '外白過'}${s.round}-${s.attempt}的${teamDigits(obs, s.team)}`); continue; }
-    const mission = `一起過了第${s.round}局的${teamDigits(obs, s.team)}`;
-    // 一起過的人裡也有派西自己（`s.seat` 只列別人）：從 `s.with` 補上，才不會寫成「3家一起過了…」。
-    if (!passedBy.has(mission)) acts.push(mission);
-    passedBy.set(mission, [...new Set([...(passedBy.get(mission) ?? []), s.seat, ...s.with])]);
-  }
-  const uniq = [...new Set(acts)].map((a) => (passedBy.has(a) ? `${seatsText(obs, passedBy.get(a)!)}${a}` : a));
+  const uniq = publicSupportTexts(obs, percivalPublicSupport(obs, to).filter((x) => inn.includes(x.seat) || x.with.some((id) => inn.includes(id))));
   if (uniq.length === 0) return `${seatsText(obs, out)}和${seatsText(obs, inn)}只看隱藏資訊差不多；公開紀錄比較支持${seatsText(obs, to)}，所以改派${seatsText(obs, to)}`;
-  return `${seatsText(obs, out)}和${seatsText(obs, inn)}只看隱藏資訊差不多；${uniq.join('、')}，派${inn.length > 1 ? '他們' : '他'}在公開資訊上說得通（只有拇指說得通的選擇，會讓派西看起來像紅方的能力者），所以改派${seatsText(obs, to)}`;
+  return `${seatsText(obs, out)}和${seatsText(obs, inn)}只看隱藏資訊差不多；${uniq.join('，')}，派${inn.length > 1 ? '他們' : '他'}在公開資訊上說得通（只有拇指說得通的選擇，會讓派西看起來像紅方的能力者），所以改派${seatsText(obs, to)}`;
 }
 
 /** 一格的條件（白話）：「2、4、9家多壞」「0家是壞人」。 */

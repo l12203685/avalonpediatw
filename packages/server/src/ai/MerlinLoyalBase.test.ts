@@ -419,13 +419,18 @@ describe('#616：每一種挑法的白話都有理由（照派 3+1、能力、�
     // 第 1 局 378 成功；第 2 局要 4 人：照派 378 再補隊長自己。
     const obs = scenario(SEES_239, ['126 0+', '249', '135 8+', '378 149+', 'ooo']);
     const reuse = merlinLoyalBasePlain(obs, pick({ mode: 'flow', team: ids('3578') }));
-    expect(reuse).toContain('照派第1局成功的378、再補5家，忠臣在這個位置也會這樣派');
-    expect(reuse).not.toContain('順著這一局前面的提議派');
+    expect(reuse).toBe('派3578；照派第1局成功的378、再補5家，忠臣在這個位置也會這樣派');
     noLeak(reuse);
     // 整隊相同（人數一樣的局）不寫「再補」。
     expect(merlinLoyalBasePlain(obs, pick({ mode: 'flow', team: ids('378') }))).toContain('照派第1局成功的378，忠臣在這個位置也會這樣派');
     // 沒有帶到一整支成功的隊：順著這一局前面的提議。
     expect(merlinLoyalBasePlain(obs, pick({ mode: 'flow', team: ids('1256') }))).toContain('順著這一局前面的提議派，忠臣在這個位置也會這樣派');
+  });
+
+  it('一起過了同一局任務的人合成一句，不一個一個重複', () => {
+    const obs = scenario(SEES_239, ['126 0+', '249', '135 8+', '378 149+', 'ooo']);
+    expect(merlinLoyalBasePlain(obs, pick({ team: ids('3578') })))
+      .toBe('派3578：3家派過1-3的135，3、7、8家一起過了第1局的378，8家外白過1-3的135；只看公開紀錄這隊說得通，沒有鐵咬任何人');
   });
 
   it('能力（ability）：沒有公開支持、隊又鐵咬時也有理由；不寫它換掉誰、為什麼', () => {

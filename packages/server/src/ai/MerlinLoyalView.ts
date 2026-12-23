@@ -27,8 +27,8 @@ import { AVALON_CONFIG } from '@avalon/shared';
 import type { AgentTuning } from './AgentTuning';
 import type { PlayerObservation } from './types';
 import {
-  loyalViewGate, percivalExplainBreak, percivalPublicSupport, percivalPublicSupportScore, publicLoyalView,
-  type PercivalPublicBlock, type PercivalPublicSupport, type PercivalScored,
+  loyalViewGate, percivalExplainBreak, percivalPublicSupport, percivalPublicSupportScore, publicLoyalView, publicSupportTexts,
+  type PercivalPublicBlock, type PercivalScored,
 } from './PercivalFlowLead';
 import { reuseOrFlow80 } from './Round80';
 import { merlinBaseCells, merlinBaseRobust, merlinBaseRobustClaim } from './MerlinLoyalBase';
@@ -225,10 +225,6 @@ export function merlinLoyalViewTeam(
 
 // ── 白話（覆盤的寫法：只寫公開紀錄的邏輯，不寫機率、不寫只有梅林知道的事） ──
 
-function seatNo(obs: PlayerObservation, id: string): number {
-  const n = obs.allPlayerIds.indexOf(id) + 1;
-  return n === 10 ? 0 : n;
-}
 function seatsText(obs: PlayerObservation, list: readonly string[]): string {
   if (list.length === 0) return '沒有人';
   const ds = list.map((id) => obs.allPlayerIds.indexOf(id) + 1).sort((x, y) => x - y).map((n) => (n === 10 ? 0 : n));
@@ -238,13 +234,8 @@ function teamDigits(obs: PlayerObservation, team: readonly string[]): string {
   return team.map((id) => obs.allPlayerIds.indexOf(id) + 1).sort((x, y) => x - y).map((n) => (n === 10 ? 0 : n)).join('');
 }
 
-/** 公開紀錄裡隊上的人支持過彼此的動作（派過、外白過、一起過了沒有失敗的任務），最多三條。 */
-function supportText(obs: PlayerObservation, team: readonly string[]): string {
-  const acts = percivalPublicSupport(obs, team).map((s: PercivalPublicSupport) => (s.passed
-    ? `${seatNo(obs, s.seat)}家和${seatsText(obs, s.with)}一起過了第${s.round}局的${teamDigits(obs, s.team)}`
-    : `${seatNo(obs, s.seat)}家${s.led ? '派過' : '外白過'}${s.round}-${s.attempt}的${teamDigits(obs, s.team)}`));
-  return [...new Set(acts)].slice(0, 3).join('、');
-}
+/** 公開紀錄裡隊上的人支持過彼此的動作，最多三條。 */
+const supportText = (obs: PlayerObservation, team: readonly string[]): string => publicSupportTexts(obs, percivalPublicSupport(obs, team)).slice(0, 3).join('，');
 
 /** C6 擋掉的隊為什麼派不出來（公開邏輯）。 */
 function blockText(obs: PlayerObservation, g: PercivalPublicBlock): string {
