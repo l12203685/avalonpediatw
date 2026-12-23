@@ -234,6 +234,28 @@ describe('白話：證據要對得上這一票實際讀的東西', () => {
     expect(voteEvidence(o, team, false, path, fake(null), DEFAULT_AGENT_TUNING)).toEqual([]);
   });
 
+  it('講一整隊時：自己出過那次任務、可是不在這隊上，就說「這隊一個都沒帶」；湖過的人在隊上要點出來', () => {
+    const path = 'good Bayesian vote criteria (good)';
+    const say = (o: PlayerObservation, ev: unknown): string => voteEvidence(o, o.proposedTeam!, true, path, Object.assign(Object.create(BayesEvidence.of(o, DEFAULT_AGENT_TUNING)!) as BayesEvidence, {
+      teamTop: (): string[] => ['s9'],
+      teamDriver: () => ({ ev, effect: -0.3 }),
+    }), DEFAULT_AGENT_TUNING).join('\n');
+    const quest = { kind: 'quest', round: 1 };
+    // 它是 2家，出過第 1 局失敗的 256。
+    const me = { myPlayerId: 's2' } as const;
+    expect(say(obs({ ...me, proposedTeam: ['s1', 's3', 's8', 's9'] }), quest)).toContain('第 1 局任務 256 失敗（1 張失敗），這隊一個都沒帶');
+    expect(say(obs({ ...me, proposedTeam: ['s2', 's3', 's8', 's9'] }), quest)).toContain('第 1 局任務 256 失敗（1 張失敗），那一隊的其他人這隊都沒帶');
+    expect(say(obs({ proposedTeam: ['s3', 's8', 's9', 's10'] }), { kind: 'lake', index: 0 })).toContain('可是隊上的 3家 第 2 局被 0家 湖、宣告是好人');
+  });
+
+  it('講派隊時不寫正常票（只反映在不在隊上），異常票才寫', () => {
+    const o = obs({});
+    const p = { kind: 'proposal', index: 1 } as const; // 2-1 3家 派 3579（被否決）：3、5、7家 贊成
+    expect(eventZh(o, p, 's5', true)).toBe('在 2-1 3家派的 3579 裡（被否決）');
+    expect(eventZh(o, p, 's2', true)).toBe('不在 2-1 3家派的 3579 裡（被否決）');
+    expect(eventZh(o, p, 's9', true)).toBe('在 2-1 3家派的 3579 裡，他投反對（內黑，被否決）');
+  });
+
   it('「相對最放心」只引用牽涉到那一家的事', () => {
     for (const o of [obs({}), r4({ proposedTeam: ['s1', 's2', 's4', 's5', 's7'] })]) {
       const ev = BayesEvidence.of(o, DEFAULT_AGENT_TUNING)!;

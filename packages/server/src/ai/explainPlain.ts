@@ -206,7 +206,7 @@ export function plainSeatFacts(obs: PlayerObservation, id: string, up: boolean):
   const add = (bad: boolean, txt: string): void => { if (bad === up) out.push(txt); };
   if (obs.myRole === 'merlin' && obs.knownEvils.includes(id)) add(true, '是它親眼看到的紅方');
   for (const l of obs.myLakeResults ?? []) {
-    if (l.targetId === id) add(l.result === 'evil', `它自己湖過，看到是${l.result === 'evil' ? '壞人' : '好人'}`);
+    if (l.targetId === id) add(l.result === 'evil', `被它自己湖過，看到是${l.result === 'evil' ? '壞人' : '好人'}`);
   }
   const failedOn = obs.questHistory.filter((q) => missionFailed(q) && q.team.includes(id)).map((q) => q.round);
   if (failedOn.length > 0) add(true, `出過第 ${failedOn.join('、')} 局失敗的任務`);
@@ -254,7 +254,7 @@ function whyTail(obs: PlayerObservation, ids: readonly string[], up: boolean, wh
   byReason.delete(null);
   const none = (who: string): string => `沒有哪一件紀錄特別${up ? `指向${who}` : `替${who}擔保`}`;
   if (byReason.size === 0) return `，不過${none(ids.length > 1 ? '他們' : '他')}`;
-  const said = (w: string, who: readonly string[]): string => (who.length > 1 ? `${/^(?:在|不在|是|出過|跟)/.test(w) ? '都' : ''}${w.replace(/(?<!其)他(?!們)/g, '他們')}` : w);
+  const said = (w: string, who: readonly string[]): string => (who.length > 1 ? `${/^(?:在|不在|是|出過|跟|被)/.test(w) ? '都' : ''}${w.replace(/(?<!其)他(?!們)/g, '他們')}` : w);
   if (byReason.size === 1 && bare.length === 0) {
     const [[w, who]] = [...byReason] as [string, string[]][];
     return `：${said(w, who).replace(/^的/, '')}`;
@@ -262,6 +262,15 @@ function whyTail(obs: PlayerObservation, ids: readonly string[], up: boolean, wh
   const rows = ([...byReason] as [string, string[]][]).map(([w, who]) => `${plainSeats(obs, who)}${w.startsWith('的') ? '' : ' '}${said(w, who)}`);
   if (bare.length > 0) rows.push(none(` ${plainSeats(obs, bare)}${up ? '' : ' '}`));
   return `：${rows.join('；')}`;
+}
+
+/** 最懷疑的、最放心的各是誰、為什麼；兩邊都說不出是哪一件事 = `vague`（只說「稍微懷疑」）。 */
+function readSides(obs: PlayerObservation, ranked: readonly PlainRanked[], why: SeatWhy): { topIds: string[]; lowIds: string[]; up: string; down: string; vague: boolean } {
+  const topIds = topGroup(ranked).map((r) => r.id);
+  const lowIds = topGroup([...ranked].reverse(), 2).map((r) => r.id).filter((id) => !topIds.includes(id));
+  const up = whyTail(obs, topIds, true, why);
+  const down = lowIds.length > 0 ? whyTail(obs, lowIds, false, why) : '';
+  return { topIds, lowIds, up, down, vague: !up.startsWith('：') && !down.startsWith('：') };
 }
 
 /**
@@ -278,13 +287,8 @@ export function plainReadRed(obs: PlayerObservation, ranked0: readonly PlainRank
   // 全場第一次派隊：排名只來自它自己的開局偏好，不是哪一家做了什麼。
   if (noRecordYet(obs) && obs.knownEvils.length === 0) return `${lead}還沒有任何紀錄，先保留。`;
   if (allTied(ranked)) return `${lead}照${readBasis(obs)}還分不出誰比較可疑，先保留。`;
-  const top = topGroup(ranked);
-  const low = topGroup([...ranked].reverse(), 2);
-  const topIds = top.map((r) => r.id);
-  const lowIds = low.map((r) => r.id).filter((id) => !topIds.includes(id));
-  const up = whyTail(obs, topIds, true, why);
-  const down = lowIds.length > 0 ? whyTail(obs, lowIds, false, why) : '';
-  if (!up.startsWith('：') && !down.startsWith('：')) {
+  const { topIds, lowIds, up, down, vague } = readSides(obs, ranked, why);
+  if (vague) {
     return `${lead}它稍微懷疑 ${plainSeats(obs, topIds)}${lowIds.length > 0 ? `、稍微放心 ${plainSeats(obs, lowIds)}` : ''}，不過沒有哪一件紀錄特別指得出誰好誰壞，先保留。`;
   }
   const parts = [`它最懷疑 ${plainSeats(obs, topIds)}${up}${up.startsWith('：') ? '' : '，先保留'}`];
@@ -543,22 +547,22 @@ const RULES: ReadonlyArray<[RegExp, string | RuleFn]> = [
   [/^human (\w+) vote/, (m): string => `照真人${ROLE_ZH[m[1]] ?? m[1]}在這種局面常見的投法來投`],
   // ── 任務牌 ──
   [/^red fails on a two-fail mission at red match point/, '紅方已經拿兩局，這局要兩張失敗；就算看得到的紅方不夠，它還是出失敗'],
-  [/^lone red hides to ride the R1 team/, '它是隊上唯一的紅方，出成功藏身分，之後比較容易被帶進「第 1 局的隊加一人」的組合'],
+  [/^lone red hides to ride the R1 team/, '隊上它認得的紅方只有它自己；它出成功藏身分，之後比較容易被帶進「第 1 局的隊加一人」的組合'],
   [/^recognised reds all hide/, '隊上有兩位以上互相認得的紅方；真人紅方在這種局面有時會全部出成功藏身分，這次大家都藏'],
-  [/^red hides on a two-fail mission/, '這局要兩張失敗，它是隊上唯一看得到的紅方，一張失敗也沒用，所以出成功藏身分'],
+  [/^red hides on a two-fail mission/, '這局要兩張失敗，隊上它認得的紅方只有它自己，一張失敗也沒用，所以出成功藏身分'],
   [/^oberon fails on R1/, '奧伯倫在第 1 局的任務一律出失敗'],
-  [/^red R2 card after an R1 success at the real-game rate/, (_m, _o, a): string => `第 1 局成功後的第 2 局，它是隊上唯一的紅方；真實牌局裡這個位置有人出失敗、有人藏，這次它${cardWord(a)}`],
-  [/^red R1–R2 card at the strong human rate/, (_m, obs, a): string => `第 1、2 局它是隊上唯一的紅方；強者真人${ROLE_ZH[obs.myRole as string] ?? ''}在這個位置有時出失敗、有時藏，這次它${cardWord(a)}`],
-  [/^red hide early/, '第 1、2 局隊上沒有其他認得的紅方；它這次出成功藏身分（不是每次都藏）'],
-  [/^mordred hides on R1/, '莫德雷德第 1 局是隊上唯一看得到的紅方，出成功藏身分（梅林看不到他，之後比較容易被帶進隊伍）'],
-  [/^lone red hides on R1/, '第 1 局它是隊上唯一看得到的紅方，出成功藏身分'],
+  [/^red R2 card after an R1 success at the real-game rate/, (_m, _o, a): string => `第 1 局成功後的第 2 局，隊上它認得的紅方只有它自己；真實牌局裡這個位置有人出失敗、有人藏，這次它${cardWord(a)}`],
+  [/^red R1–R2 card at the strong human rate/, (_m, obs, a): string => `第 1、2 局，隊上它認得的紅方只有它自己；強者真人${ROLE_ZH[obs.myRole as string] ?? ''}在這個位置有時出失敗、有時藏，這次它${cardWord(a)}`],
+  [/^red hide early/, '第 1、2 局，隊上它認得的紅方只有它自己；它這次出成功藏身分（不是每次都藏）'],
+  [/^mordred hides on R1/, '第 1 局，隊上它認得的紅方只有它自己；莫德雷德出成功藏身分（梅林看不到他，之後比較容易被帶進隊伍）'],
+  [/^lone red hides on R1/, '第 1 局，隊上它認得的紅方只有它自己；它出成功藏身分'],
   [/^assassin hides again on a re-proposed team/, '它上次在這支隊藏身分出了成功，同一支隊被重派，它繼續藏'],
   [/^recognised reds on the team agree by seat order/, (_m, _o, a): string => `隊上互相認得的紅方比需要的失敗張數多，照座位順序由前面的人出失敗（這次它${cardWord(a)}）`],
   [/^two recognised reds on a one-fail mission/, (_m, _o, a): string => `隊上有兩位互相認得的紅方，這局一張失敗就夠，照約定只由一位出（這次它${cardWord(a)}）`],
   [/^red rank order/, (_m, _o, a): string => `紅方位階法：隊上認得的紅方分配誰出失敗——第 1～3 局刺客先出、莫甘娜其次、莫德雷德藏；第 4 局要兩張時一起出；第 5 局都出（這次它${cardWord(a)}）`],
-  [/^human quest-card rule/, '照真人的出牌習慣：第 1 局莫甘娜是隊上唯一的紅方時出失敗'],
+  [/^human quest-card rule/, '照真人的出牌習慣：第 1 局，隊上它認得的紅方只有它自己時，莫甘娜出失敗'],
   [/^oberon: a sure recognised red on the mission fails it/, '奧伯倫確定隊上有互相認得的紅方會出失敗，所以自己出成功藏起來'],
-  [/^red: hide on this mission/, '紅方還沒聽牌，它是這局隊上唯一的紅方；它這次出成功藏身分（不是每次都藏）'],
+  [/^red: hide on this mission/, '紅方還沒聽牌，隊上它認得的紅方只有它自己；它這次出成功藏身分（不是每次都藏）'],
   [/^red: a fail here leaves me publicly red/, '這局出失敗，公開紀錄就會把它認成紅方，所以出成功藏身分'],
   [/^top-20% human card/, (_m, _o, a): string => `照強者真人在這種局面的出牌習慣（這次${cardWord(a)}）`],
   [/^avoid the bottom-20% card pattern/, '避開真人裡表現最差的那種出牌'],
@@ -696,7 +700,8 @@ export function plainSecondProposal(obs: PlayerObservation, firstTeam: readonly 
   const others = team.filter((id) => id !== obs.myPlayerId);
   const kept = others.filter((id) => firstTeam.includes(id));
   const clean = obs.myTeam === 'evil' || obs.myRole === 'merlin' ? '公開紀錄看起來最乾淨的人' : '它眼中最乾淨的人';
-  return `第 1 局第 2 次提議，真人有時留前一隊的人、有時整隊換掉；它這次${kept.length === 0 ? `整隊換掉，挑${clean}` : `留下 ${plainSeats(obs, kept)}${kept.length < others.length ? `，其餘挑${clean}` : ''}`}`;
+  const both = firstTeam.includes(obs.myPlayerId) && team.includes(obs.myPlayerId);
+  return `第 1 局第 2 次提議，真人有時留前一隊的人、有時整隊換掉；它這次${kept.length === 0 ? `${both ? '只留自己、其他人都換掉' : '整隊換掉'}，挑${clean}` : `留下 ${plainSeats(obs, kept)}${kept.length < others.length ? `，其餘挑${clean}` : ''}`}`;
 }
 
 /** 評分之後第一步就整隊換掉的（評分挑的那一隊不算數了）：白話直接說這是什麼隊，不再說「逐一比過」。 */
@@ -724,7 +729,7 @@ export function plainScored(
     // 紅方兩勝的第 4 局、紅藍紅：隊伍照局面的邏輯定，不講目標（站長 2026-12-10：純邏輯）。
     const pick = swap ? swap[1] : `最符合這一局目標的一隊${logic ? '' : aim}`;
     const parts = [steps.length > (swap ? 1 : 0)
-      ? `它先${swap ? '' : '把可能的隊伍逐一比過，'}挑${pick}，最後${main.join('；再')}`
+      ? `它先${swap ? '' : '把可能的隊伍逐一比過，'}挑${pick}，${main.length > 1 ? `接著${main.slice(0, -1).join('；再')}，` : ''}最後${main[main.length - 1]}`
       : swap ? `這是${pick}` : `它把可能的隊伍逐一比過，這是${pick}`];
     if (unknown > 0) parts.push(`另外還有 ${unknown} 條調整規則改過人選（規則原文在細節裡）`);
     return parts.join('。');
@@ -750,7 +755,7 @@ export function voteKindTxt(onTeam: boolean, approve: boolean): string {
 const CLEANER_GAP = 0.1;
 
 /**
- * 派隊時跟沒選的人比（好人與奧伯倫；`ranked` 是這一手派隊讀的紅方嫌疑排名）。只陳述比較的結果，不另外編原因；
+ * 好人派隊時跟沒選的人比（`ranked` 是這一手派隊讀的紅方嫌疑排名）。只陳述比較的結果，不另外編原因；
  * 有 `why` 時附上推動那個判斷的那件事（見 `plainReadRed`）；「它怎麼看」已經說過的（最懷疑的那幾家，同一份排名）不再說一次。
  * 沒有東西可說（還沒有紀錄、每個人都一樣、隊上最可疑的那位也說不出是哪一件事）= ''，不硬湊一句。
  */
@@ -763,12 +768,14 @@ export function plainTeamCompare(obs: PlayerObservation, team: readonly string[]
   const seen = obs.myRole === 'merlin' ? obs.knownEvils : [];
   const on = ranked.filter((r) => team.includes(r.id) && !seen.includes(r.id));
   const off = ranked.filter((r) => !team.includes(r.id));
-  const told = new Set(topGroup(ranked).map((r) => r.id));
+  const { topIds, vague } = readSides(obs, ranked, why ?? factWhy(obs));
+  const told = new Set(topIds);
+  const doubt = vague ? '稍微懷疑' : '最懷疑'; // 跟「它怎麼看」同一個說法
   const parts: string[] = [];
   const maxOn = on.length > 0 ? on[0].score : -1;
   const topOn = topGroup(on, 2).map((r) => r.id);
   const hot = topOn.filter((id) => told.has(id));
-  if (hot.length > 0) parts.push(`隊上有它最懷疑的 ${plainSeats(obs, hot)}`);
+  if (hot.length > 0) parts.push(`隊上有它${doubt}的 ${plainSeats(obs, hot)}`);
   else if (topOn.length > 0 && why) {
     const tail = whyTail(obs, topOn, true, why);
     if (tail.startsWith('：')) parts.push(`隊上它最沒把握的是 ${plainSeats(obs, topOn)}${tail}`);
@@ -776,7 +783,7 @@ export function plainTeamCompare(obs: PlayerObservation, team: readonly string[]
   if (off.length > 0 && !team.some((id) => seen.includes(id))) {
     const topOff = topGroup(off, 3);
     if (topOff[0].score > maxOn && !same(topOff[0].score, maxOn)) {
-      parts.push(`它最懷疑的 ${plainSeats(obs, topOff.map((r) => r.id))} ${topOff.length > 1 ? '都' : ''}沒有派`);
+      parts.push(`它${doubt}的 ${plainSeats(obs, topOff.map((r) => r.id))} ${topOff.length > 1 ? '都' : ''}沒有派`);
     } else {
       const cleaner = off.filter((r) => r.score < maxOn - CLEANER_GAP).sort((a, b) => a.score - b.score).slice(0, 2);
       if (cleaner.length > 0) parts.push(`單獨看，沒選的 ${plainSeats(obs, cleaner.map((r) => r.id))} 比隊上的 ${plainSeats(obs, topOn)} 更不可疑；這隊是照上面說的整隊一起挑，不是一個一個挑`);

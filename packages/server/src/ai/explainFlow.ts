@@ -37,7 +37,7 @@ function seatsIn(obs: PlayerObservation, s: string): string {
 /** 權重、平分的份數、診斷用的附註。 */
 const DIAGNOSTIC = /（權重 [0-9.]+）|；權重 [0-9.]+|（1\/\d+）|（B 藍時）/g;
 /** 換完還留著這些就不給人看（代號、小數、權重）。 */
-const NOT_PLAIN = /[A-Za-z]{2,}|\d\.\d|權重|%/;
+const NOT_PLAIN = /[A-Za-z]|\d\.\d|權重|%/;
 
 /**
  * 一項讀法 → 白話；`rat`（隊長合理度的數字）、`pushedFail`（「衝失敗的隊」，那件事本身已經寫了）和換不乾淨的 = null。
@@ -132,11 +132,12 @@ function itemsFor(obs: PlayerObservation, opts: Readonly<BayesOptions>): LoyalFl
 /**
  * 資訊流對一個動作的讀法裡，跟 `id` 有關、而且說得出為什麼的（`explainsSeat`；`up` = 找讓他更可疑的）最重的那一條；沒有 = null。
  * `voter` 有給 = 只看那一張票的讀法；沒給 = 那一次提議整個（隊長的派法和那一輪的外白，跟 `explainEvidence` 的「一次派隊」同一個範圍）。
+ * 隊長自己那一張票沒有讀法：資訊流只讀別人的外白，掛在隊長名下的都是他的派法。
  */
 export function flowReadFor(
   obs: PlayerObservation,
   opts: Readonly<BayesOptions>,
-  v: Pick<VoteRecord, 'round' | 'attempt'>,
+  v: Pick<VoteRecord, 'round' | 'attempt' | 'leader'>,
   voter: string | undefined,
   id: string,
   up: boolean,
@@ -144,7 +145,7 @@ export function flowReadFor(
 ): FlowRead | null {
   const cfg = opts.loyalFlow;
   const items = itemsFor(obs, opts);
-  if (!cfg || items.length === 0) return null;
+  if (!cfg || items.length === 0 || voter === v.leader) return null;
   const st = cfg.strengths ?? loyalFlowStrengthsOf(cfg.phases);
   const tag = `${v.round}-${v.attempt}:`;
   const hits = items
@@ -154,12 +155,24 @@ export function flowReadFor(
     .sort((p, q) => Math.abs(q.k) - Math.abs(p.k));
   for (const { x, k } of hits) {
     // 抄隊、疊人的隊長自己（連坐那一項講的是被抄的人）：用那一次提議「不認誰、抄誰」「疊誰」的寫法，一次講完。
-    const own = x.term === 'copy' && x.a === id ? items.find((y) => y.act === x.act && y.a === id && (y.term === 'recip' || y.term === 'stack')) ?? x : x;
+    const own = x.term === 'copy' && x.a === id ? items.find((y) => y.act === x.act && y.a === id && (y.term === 'recip' || y.term === 'stack')) : x;
+    if (!own) continue;
     const mate = x.a === id ? x.b : x.a;
     const r = flowItemZh(obs, own, k, mate === undefined ? undefined : { id: mate, lean: lean(mate) });
-    if (r) return r;
+    if (r) return because(obs, items, x, r);
   }
   return null;
+}
+
+/**
+ * 「3家 如果是紅方，1家 比較像好人（也是紅方）」：前面補上 3家 做了什麼（同一個動作的「不認 1家、抄 2家」「坐過 1家 的隊、卻白反對…」
+ * 「帶 4家 單獨空下的 1家」），不然看不出兩個人的關係。會用到這一項時它一定懷疑 3家（`explainsSeat`）。
+ */
+function because(obs: PlayerObservation, items: readonly LoyalFlowItem[], x: LoyalFlowItem, r: FlowRead): FlowRead {
+  const from = x.term === 'recipVictim' ? items.find((y) => y.act === x.act && y.a === x.a && (y.term === 'recip' || y.term === 'whiteRecip'))
+    : x.term === 'contraPick' ? items.find((y) => y.act === x.act && y.term === 'contra') : undefined;
+  const did = from ? flowItemZh(obs, from)?.text.replace(/（打對立）$/, '') : undefined;
+  return did ? { actor: r.actor, text: `${did}；它懷疑 ${r.actor}，所以 ${seatDigit(obs, x.b!)}家 ${x.term === 'contraPick' ? '也比較可疑' : '比較像好人'}` } : r;
 }
 
 /** 接在那件事後面的句子（「——外灑、不帶它…」）；`subject`（「4家」）自己的動作不重複主詞（前面已經講到別人就要寫）。沒有讀法 = ''。 */

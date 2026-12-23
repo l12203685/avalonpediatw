@@ -527,7 +527,8 @@ export function eventZh(obs: PlayerObservation, ev: EvidenceEvent, about?: strin
       if (about) {
         const on = v.team.includes(about);
         const vote = v.votes[about];
-        const his = vote === undefined ? `（${res}）` : `，他投${vote ? '贊成' : '反對'}（${ballotKind(on, vote)}，${res}）`;
+        // 正常票（在隊上贊成、不在隊上反對）只反映在不在隊上，不寫；異常票才寫。
+        const his = vote === undefined || vote === on ? `（${res}）` : `，他投${vote ? '贊成' : '反對'}（${ballotKind(on, vote)}，${res}）`;
         return `${on ? '在' : '不在'} ${tag} ${leaderZh(obs, v)}派的 ${teamZh(obs, v.team)} 裡${his}`;
       }
       return `${v.leader === obs.myPlayerId ? `它自己在 ${tag}` : `${tag} ${seatZh(obs, v.leader)}`} 派了 ${teamZh(obs, v.team)}（${res}）`;

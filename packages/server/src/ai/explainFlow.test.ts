@@ -3,9 +3,12 @@
  * 觀察是編的（座位 P1–P10）。
  */
 import { describe, expect, it } from 'vitest';
-import { explainsSeat, flowItemZh, flowTailZh } from './explainFlow';
+import { DEFAULT_AGENT_TUNING } from './AgentTuning';
+import { bayesOptionsOf } from './belief/BayesBelief';
+import { leanOf } from './explain';
+import { explainsSeat, flowItemZh, flowReadFor, flowTailZh } from './explainFlow';
 import type { LoyalFlowItem } from './belief/loyalFlowView';
-import type { PlayerObservation } from './types';
+import type { PlayerObservation, VoteRecord } from './types';
 
 const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
 const obs = { myPlayerId: 'P5', allPlayerIds: IDS } as unknown as PlayerObservation;
@@ -48,6 +51,7 @@ describe('flowItemZh：資訊流的一項讀法 → 白話', () => {
     expect(text({ term: 'rat', why: '1-1 P3 d=0.52' })).toBeNull();
     expect(text({ term: 'pushedFail', why: '1-1 P3 衝失敗的隊（權重 0.40）' })).toBeNull();
     expect(text({ term: 'recip', why: '2-1 P3 不認 P1（score 0.83）' })).toBeNull();
+    expect(text({ term: 'recip', why: '2-1 P3 不認 P1（B 世界）' })).toBeNull();
 
     expect(text({ term: 'recip', why: '沒有照格式寫的說明' })).toBeNull();
     expect(text({ term: 'recip', why: '2-1 P77 不認 P1' })).toBeNull();
@@ -103,6 +107,53 @@ describe('explainsSeat：牽涉到兩個人的讀法要看另一位的立場', (
     const x = pair({ term: 'leaderOff', a: 'P4' });
     expect(explainsSeat(x, 'P4', true, 1, lean({}))).toBe(true);
     expect(explainsSeat(x, 'P4', false, 1, lean({}))).toBe(false);
+  });
+});
+
+describe('flowReadFor：一個動作的讀法（整份紀錄算出來的）', () => {
+  // 1-1 1家 派 138、1-2 2家 派 290、1-3 3家 派 238（都是正常票、都被否決）；它是 4家 忠臣，輪到它派。
+  const vote = (attempt: number, leader: string, team: readonly string[]): VoteRecord => ({
+    round: 1, attempt, leader, team: [...team], approved: false, votes: Object.fromEntries(IDS.map((id) => [id, team.includes(id)])),
+  } as VoteRecord);
+  const voteHistory = [vote(1, 'P1', ['P1', 'P3', 'P8']), vote(2, 'P2', ['P2', 'P9', 'P10']), vote(3, 'P3', ['P2', 'P3', 'P8'])];
+  const o = {
+    myPlayerId: 'P4', myRole: 'loyal', myTeam: 'good', playerCount: 10, allPlayerIds: IDS, knownEvils: [], currentRound: 1, currentLeader: 'P4', failCount: 3,
+    questResults: [], questHistory: [], lakeHistory: [], proposedTeam: [], gamePhase: 'team_select', voteHistory,
+  } as unknown as PlayerObservation;
+  const opts = bayesOptionsOf(DEFAULT_AGENT_TUNING);
+  const suspects = (): number => 1;
+
+  it('「3家 如果是紅方，1家 比較像好人」：先說 3家 做了什麼，看得出兩個人的關係', () => {
+    expect(flowReadFor(o, opts, voteHistory[2], undefined, 'P3', true, suspects)?.text).toBe('不認 1家、抄 2家');
+    expect(flowTailZh(flowReadFor(o, opts, voteHistory[2], undefined, 'P1', false, suspects), '1家')).toBe('——3家 不認 1家、抄 2家；它懷疑 3家，所以 1家 比較像好人');
+  });
+
+  it('隊長自己那一張票沒有讀法：不拿他的派法來解釋他的票', () => {
+    expect(flowReadFor(o, opts, voteHistory[2], 'P3', 'P3', true, suspects)).toBeNull();
+  });
+});
+
+describe('leanOf：它懷疑誰、比較相信誰', () => {
+  const ev = (scores: Record<string, number>) => ({
+    ranked: () => Object.entries(scores).map(([id, score]) => ({ id, score })).sort((a, b) => b.score - a.score),
+    share: (id: string) => scores[id] ?? 0,
+  });
+
+  it('已經知道的紅方不拉高平均：剩下的人裡最可疑的那位是「懷疑」，不是「比較相信」', () => {
+    // 梅林看到 8、9、0家 是紅方，剩下六位裡只有一位紅。
+    const merlin = leanOf(ev({ P8: 1, P9: 1, P10: 1, P4: 0.38, P1: 0.12, P2: 0.12, P3: 0.12, P6: 0.13, P7: 0.13 }));
+    expect(merlin('P4')).toBe(1);
+    expect(merlin('P8')).toBe(1);
+    expect(merlin('P1')).toBe(0);
+    const early = leanOf(ev({ P1: 0.6, P2: 0.3, P3: 0.45 }));
+    expect([early('P1'), early('P2'), early('P3')]).toEqual([1, -1, 0]);
+  });
+
+  it('推得出來的好人是「比較相信」；每個人都確定時照確定的說', () => {
+    const l = leanOf(ev({ P1: 0, P2: 0.5, P3: 0.5 }));
+    expect([l('P1'), l('P2')]).toEqual([-1, 0]);
+    const sure = leanOf(ev({ P1: 0, P2: 1 }));
+    expect([sure('P1'), sure('P2')]).toEqual([-1, 1]);
   });
 });
 
