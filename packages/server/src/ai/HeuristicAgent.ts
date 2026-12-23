@@ -55,6 +55,7 @@ import { percivalFlowLeadTeam } from './PercivalFlowLead';
 import { loyalIntervalTeam, loyalIntervalVote } from './LoyalInterval';
 import { lakePlanTeam } from './LakeValue';
 import { teamFloor } from './TeamFloor';
+import { failTest85Keep } from './Round85';
 import { beliefOptionsFrom, isForcedVoteRecord, type BeliefOptions } from './belief/BeliefOptions';
 import { beliefFailCards, missionFailed } from './missionFacts';
 import {
@@ -905,9 +906,11 @@ export class HeuristicAgent implements AvalonAgent {
    * 忠臣的區間判斷法（`loyalInterval`，LoyalInterval.ts；Edward 2026-12-16 S1–S8）：忠臣隊長照錨點切兩條路、派比較重的那條路守住不變量的隊（關著：同一個動作）。
    * 派完自己拿湖的尾家（`lakeValue` 位元 2，只有強制局，LakeValue.ts；百科 wiki-206「派隊和湖中要合起來想」）：在差不多穩的隊裡挑這一湖最有用的。
    * 整隊的下限（`teamFloor`，TeamFloor.ts；#678）：最後一步，送出的隊比自己算得最穩的隊差太多就換回來。
+   * 模擬瓦的公布另外守住「一定帶失敗那一隊的人」（`failTest85Keep`；真的對局沒有開）。
    */
   private act0(obs: PlayerObservation): AgentAction {
-    const action = teamFloor(this.tuning, obs, lakePlanTeam(this.tuning, obs, percivalLinesVote(this.tuning, obs, percivalLinesTeam(this.tuning, obs, percivalFlowLeadTeam(this.tuning, obs, percivalR1LeadTeam(this.tuning, obs, loyalIntervalVote(this.tuning, obs, loyalIntervalTeam(this.tuning, obs, this.act1(obs)))))))));
+    const first = this.act1(obs);
+    const action = failTest85Keep(this.tuning, obs, first, teamFloor(this.tuning, obs, lakePlanTeam(this.tuning, obs, percivalLinesVote(this.tuning, obs, percivalLinesTeam(this.tuning, obs, percivalFlowLeadTeam(this.tuning, obs, percivalR1LeadTeam(this.tuning, obs, loyalIntervalVote(this.tuning, obs, loyalIntervalTeam(this.tuning, obs, first)))))))));
     if (this.lastForward?.obs === obs) this.lastForward.action = action;
     return action;
   }

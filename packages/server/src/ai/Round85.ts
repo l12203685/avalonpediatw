@@ -38,7 +38,7 @@
  * 純函式；沒有 `Math.random`。
  */
 import { splitMixGate86 } from './Round86';
-import type { PlayerObservation } from './types';
+import type { AgentAction, PlayerObservation } from './types';
 import type { AgentTuning } from './AgentTuning';
 import { bayesOptionsOf, bayesTeamClean } from './belief/BayesBelief';
 import { goodVouchTeamConstraint } from './GoodLakeFollowUp';
@@ -168,6 +168,13 @@ export function failTest85Applies(tuning: Readonly<AgentTuning>, obs: PlayerObse
   const scope = tuning.failTest85Scope ?? 0;
   if (obs.myRole !== 'loyal' && obs.myRole !== 'percival' && !(obs.myRole === 'merlin' && (scope & 1) !== 0)) return false;
   return failTestTeam85(obs) !== null;
+}
+
+/** `failTest85` 開著（只有模擬瓦的公布）時，後面換隊的步驟不能把「帶失敗那一隊的人」換掉：`first` 有帶、`last` 一個都沒帶 → 照 `first`（站長 2026-11-26）。 */
+export function failTest85Keep(tuning: Readonly<AgentTuning>, obs: PlayerObservation, first: AgentAction, last: AgentAction): AgentAction {
+  if (first.type !== 'team_select' || last.type !== 'team_select' || !failTest85Applies(tuning, obs)) return last;
+  const failed = failTestTeam85(obs)!.filter((id) => id !== obs.myPlayerId);
+  return first.teamIds.some((id) => failed.includes(id)) && !last.teamIds.some((id) => failed.includes(id)) ? first : last;
 }
 
 /**

@@ -222,7 +222,7 @@ describe('R4 1:2 (red two wins, two fails needed): only whether this mission suc
     const o = obsQ(RBR, 'P3', ['P2', 'P7']);
     const opts = bayesOptionsOf(T());
     const now = new HeuristicAgent('P3', undefined, undefined, T()).act(o);
-    const old = new HeuristicAgent('P3', undefined, undefined, OFF).act(o);
+    const old = new HeuristicAgent('P3', undefined, undefined, { ...OFF, teamFloor: 0 }).act(o);
     expect(teamOf(now)).toEqual(sorted(percivalFlowPick(T(), o)!.team));
     expect(bayesTeamRedsBelow(o, teamOf(now), 2, opts)!).toBeGreaterThan(bayesTeamRedsBelow(o, teamOf(old), 2, opts)! + 0.1);
   });
