@@ -303,7 +303,7 @@ describe('AgentTuning — flags', () => {
       'percivalBlueLake',
       'percivalCarry39=3',
       'percivalCertainExclusion',
-      'percivalFlowLate=1',
+      'percivalFlowLate=31',
       'percivalFlowLead=63',
       'percivalLoyalVote',
       'percivalMerlinInfo=1',
