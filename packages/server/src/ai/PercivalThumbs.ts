@@ -161,3 +161,23 @@ export function percivalBothThumbsReject(
   const failsRequired = AVALON_CONFIG[obs.playerCount]?.questFailsRequired[round - 1] ?? 1;
   return failsRequired === 1;
 }
+
+/** `percivalFlowLate` 的位元 16：第 3 局起派梅林照 θ 代價算（`percivalThetaLate`）。 */
+export const PERCIVAL_LATE_THETA = 16;
+
+/**
+ * 第 3 局起，派西當隊長「帶比較像梅林的那根拇指」不再有加分（`percivalFlowLate` 位元 16；#590）。
+ * 原本的兩個加分——`RoleStrategy.biasForPercival` 的 findMerlin +0.6、`percivalThumbPlan39` 的「只上過成功的任務就帶」——都是獎勵派梅林，
+ * 和 Edward 的「一般能不派梅林就盡量不派」（`docs/ai/PERCIVAL_CALIBRATION.md`）方向相反；改成 `PercivalFlowLead.ts` 的 θ 代價
+ * （兩個世界挑隊，或沒走那條時的 `percivalThumbSeatCheck`）。和兩個世界挑隊同一個範圍：`percivalFlowLead` 開著、10 人局、看得到兩根拇指。第 1、2 局不動。
+ */
+export function percivalThetaLate(tuning: Readonly<Pick<Partial<AgentTuning>, 'percivalFlowLate' | 'percivalFlowLead'>>, obs: PlayerObservation): boolean {
+  return (
+    (Math.round(tuning.percivalFlowLate ?? 0) & PERCIVAL_LATE_THETA) !== 0 &&
+    (tuning.percivalFlowLead ?? 0) > 0 &&
+    obs.myRole === 'percival' &&
+    obs.playerCount === 10 &&
+    (obs.currentRound ?? 1) >= 3 &&
+    (obs.knownWizards?.length ?? 0) === 2
+  );
+}
