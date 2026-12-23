@@ -6,7 +6,8 @@ sheets_cache.json (2146 games, 2026-04-03): DerivedColumnsProofTest proves how t
 sheet's derived columns follow from 文字記錄, SnapshotCoverageTest measures how many of
 those records the strict post parser accepts and that each one dedupes to its 牌譜 row.
 WorkflowModeTest runs the workflow's own bash steps (with `date` and `python` stubbed) to check
-which switches a scheduled or manual run turns on.
+which switches a scheduled or manual run turns on; OncePerDayTest does the same (with `gh` stubbed) for
+the step that skips a day already done, here and in refresh-analysis-cache.yml.
 
     python packages/server/test_discord_records_import.py
 """
@@ -16,6 +17,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import io
+import itertools
 import json
 import os
 import re
@@ -36,6 +38,7 @@ import generate_cache as gc  # noqa: E402
 
 SNAPSHOT = Path(__file__).resolve().parent / "sheets_cache.json"
 WORKFLOW = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "import-discord-records.yml"
+REFRESH = WORKFLOW.with_name("refresh-analysis-cache.yml")
 FAKE_KEY = {
     "type": "service_account",
     "client_email": "importer@fake-project.iam.gserviceaccount.com",
@@ -2645,9 +2648,9 @@ class FixTagTest(unittest.TestCase):
                 dri.parse_args(bad)
 
 
-def workflow_step_script(name: str) -> str:
+def workflow_step_script(name: str, workflow: Path = WORKFLOW) -> str:
     """The `run: |` block of the workflow step called `name`, dedented."""
-    lines = WORKFLOW.read_text(encoding="utf-8").splitlines()
+    lines = workflow.read_text(encoding="utf-8").splitlines()
     start = next(i for i, line in enumerate(lines) if line.strip() == f"- name: {name}")
     run = next(i for i in range(start, len(lines)) if lines[i].strip() == "run: |")
     body: list[str] = []
@@ -2664,9 +2667,8 @@ def workflow_step_script(name: str) -> str:
     return "\n".join(body)
 
 
-class WorkflowModeTest(unittest.TestCase):
-    """The scheduled run replies, and passes the fix list Monday to Wednesday (Taipei); a manual run
-    follows its inputs. DISCORD_IMPORT_REPLY / DISCORD_FIX_LIST = 'false' switch them off for both."""
+class WorkflowStepTest(unittest.TestCase):
+    """Runs a workflow's own bash step."""
 
     def setUp(self) -> None:
         # Not on Windows: bash there may be WSL's (no env passed through, no Windows paths).
@@ -2680,6 +2682,11 @@ class WorkflowModeTest(unittest.TestCase):
         proc = subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", script],
                               env=full_env, capture_output=True, text=True, encoding="utf-8", cwd=tmp)
         return proc, tmp
+
+
+class WorkflowModeTest(WorkflowStepTest):
+    """The scheduled run replies, and passes the fix list Monday to Wednesday (Taipei); a manual run
+    follows its inputs. DISCORD_IMPORT_REPLY / DISCORD_FIX_LIST = 'false' switch them off for both."""
 
     def mode(self, event: str, weekday: int = 4, **env: str) -> dict[str, str]:  # Thursday: no list
         # `date` is stubbed: it records the TZ it was asked in and answers the weekday (%u).
@@ -2703,6 +2710,19 @@ class WorkflowModeTest(unittest.TestCase):
         self.assertEqual(self.mode("schedule", VAR_REPLY="")["reply"], "true")
         paused = self.mode("schedule", VAR_WRITE="false")  # a dry run: replies are counted, not posted
         self.assertEqual((paused["write"], paused["reply"]), ("false", "true"))
+
+    def test_the_servers_nightly_trigger_is_exactly_a_scheduled_run(self) -> None:
+        # The server passes auto=true and nothing else (services/dailyDispatch.ts); GitHub fills in the
+        # other inputs' defaults. DISCORD_IMPORT_WRITE = 'false' therefore pauses it like the schedule.
+        defaults = {"INPUT_WRITE": "false", "INPUT_LIMIT": "", "INPUT_REPLY": "true", "INPUT_FIX_LIST": "false"}
+        for write, reply, fix_list in itertools.product(("", "true", "false"), repeat=3):
+            variables = {"VAR_WRITE": write, "VAR_REPLY": reply, "VAR_FIX_LIST": fix_list}
+            with self.subTest(**variables):
+                self.assertEqual(self.mode("workflow_dispatch", INPUT_AUTO="true", **defaults, **variables),
+                                 self.mode("schedule", **variables))
+        # Boxes ticked by hand next to auto change nothing.
+        self.assertEqual(self.mode("workflow_dispatch", INPUT_AUTO="true", INPUT_WRITE="false", INPUT_LIMIT="5",
+                                   INPUT_REPLY="false", INPUT_FIX_LIST="true"), self.mode("schedule"))
 
     def test_manual_runs_follow_the_inputs(self) -> None:
         default = self.mode("workflow_dispatch", weekday=1, INPUT_WRITE="false", INPUT_REPLY="true", INPUT_FIX_LIST="false")
@@ -2736,6 +2756,101 @@ class WorkflowModeTest(unittest.TestCase):
                 self.assertEqual(proc.returncode, 0, proc.stderr)
                 args = (tmp / "args").read_text(encoding="utf-8").split("\n")[:-1]
                 self.assertEqual(args, ["packages/server/discord_records_import.py", *flags])
+
+
+class OncePerDayTest(WorkflowStepTest):
+    """The first step of both nightly workflows: an automatic run is skipped when the same work already
+    succeeded that day (from 03:00 Taipei). The server starts the import at 03:17; GitHub's own schedule
+    fires hours later and must not do everything twice. A failed run does not count: the late one retries."""
+
+    ME = 9
+
+    def setUp(self) -> None:
+        super().setUp()
+        if not shutil.which("jq"):
+            self.skipTest("jq not available")
+
+    @staticmethod
+    def a_run(created: str, conclusion: str | None = "success", event: str = "workflow_dispatch",
+              title: str | None = "Import Discord records mode=auto", run_id: int = 1) -> dict:
+        return {"id": run_id, "created_at": created, "conclusion": conclusion, "event": event, "display_title": title}
+
+    def already(self, step: str, workflow: Path, mine: str, runs: list[dict], *, jobs: dict | None = None,
+                gh: str = "cat runs.json") -> str:
+        """The step's `already` output. `mine` = when this run was created (UTC); `jobs` = the import run it follows."""
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        runs = [self.a_run(mine, None, "schedule", run_id=self.ME), *runs]
+        (tmp / "runs.json").write_text(json.dumps({"workflow_runs": runs}), encoding="utf-8")
+        (tmp / "jobs.json").write_text(json.dumps(jobs or {}), encoding="utf-8")
+        # gh api <path>: the jobs of the import run, or the runs of the workflow itself
+        stub = f'cd "{tmp.as_posix()}"; gh() {{ case "$2" in */jobs) cat jobs.json;; *) {gh};; esac; }}\n'
+        env = {"GITHUB_REPOSITORY": "o/r", "GITHUB_RUN_ID": str(self.ME), "GITHUB_OUTPUT": "out", "GITHUB_STEP_SUMMARY": "summary",
+               "IMPORT_RUN": "7" if jobs else ""}
+        proc, _ = self.bash(stub + workflow_step_script(step, workflow), env)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        out = dict(line.split("=", 1) for line in (tmp / "out").read_text(encoding="utf-8").splitlines())
+        self.assertEqual((tmp / "summary").exists(), out["already"] == "true")
+        return out["already"]
+
+    IMPORT_STEP = "Did an automatic import already succeed today?"
+    REFRESH_STEP = "Already refreshed today, with nothing newly imported?"
+    LATE = "2026-12-23T01:29:00Z"        # 09:29 Taipei: GitHub's schedule as it really fires
+    ON_TIME = "2026-12-22T19:17:00Z"     # 03:17 Taipei: the server
+
+    def test_the_late_schedule_skips_a_day_that_is_done(self) -> None:
+        run = self.a_run
+        for step, workflow in ((self.IMPORT_STEP, WORKFLOW), (self.REFRESH_STEP, REFRESH)):
+            cases = [
+                ("nothing ran today", self.LATE, [], "false"),
+                ("done at 03:17", self.LATE, [run(self.ON_TIME)], "true"),
+                ("failed at 03:17: this run is the retry", self.LATE, [run(self.ON_TIME, "failure")], "false"),
+                ("cancelled at 03:17", self.LATE, [run(self.ON_TIME, "cancelled")], "false"),
+                ("the one at 02:59 was yesterday's", self.LATE, [run("2026-12-22T18:59:59Z")], "false"),
+                ("the day starts at 03:00:00", self.LATE, [run("2026-12-22T19:00:00Z")], "true"),
+                ("yesterday's schedule waking up at 01:10", "2026-12-23T17:10:00Z", [run(self.ON_TIME)], "true"),
+                ("the next night", "2026-12-23T19:17:00Z", [run(self.ON_TIME), run("2026-12-23T17:10:00Z", run_id=2)], "false"),
+            ]
+            for name, mine, runs, want in cases:
+                with self.subTest(workflow=workflow.name, case=name):
+                    self.assertEqual(self.already(step, workflow, mine, runs), want)
+
+    def test_only_automatic_imports_count(self) -> None:
+        for title in ("Import Discord records mode=write", "Import Discord records mode=dry-run", None):
+            with self.subTest(title=title):
+                self.assertEqual(self.already(self.IMPORT_STEP, WORKFLOW, self.LATE, [self.a_run(self.ON_TIME, title=title)]), "false")
+        scheduled = self.a_run(self.ON_TIME, event="schedule", title="Import Discord records")
+        self.assertEqual(self.already(self.IMPORT_STEP, WORKFLOW, self.LATE, [scheduled]), "true")
+
+    def test_when_github_cannot_be_asked_the_run_goes_ahead(self) -> None:
+        for step, workflow in ((self.IMPORT_STEP, WORKFLOW), (self.REFRESH_STEP, REFRESH)):
+            for gh in ("return 1", "echo not-json", "echo '{}'"):
+                with self.subTest(workflow=workflow.name, gh=gh):
+                    self.assertEqual(self.already(step, workflow, self.LATE, [self.a_run(self.ON_TIME)], gh=gh), "")
+
+    def test_the_refresh_after_a_real_import_always_runs(self) -> None:
+        def jobs(conclusion: str) -> dict:
+            return {"jobs": [{"steps": [{"name": "Check the secrets", "conclusion": "success"},
+                                        {"name": "Import (dry run unless write is on)", "conclusion": conclusion}]}]}
+        done = [self.a_run(self.ON_TIME)]
+        # New games after a refresh that already ran today (the 03:17 import failed, a later one worked).
+        self.assertNotEqual(self.already(self.REFRESH_STEP, REFRESH, self.LATE, done, jobs=jobs("success")), "true")
+        # The import before this run was itself skipped: only refresh when today has none yet.
+        self.assertEqual(self.already(self.REFRESH_STEP, REFRESH, self.LATE, done, jobs=jobs("skipped")), "true")
+        self.assertEqual(self.already(self.REFRESH_STEP, REFRESH, self.LATE, [], jobs=jobs("skipped")), "false")
+        self.assertIn("- name: Import (dry run unless write is on)\n", WORKFLOW.read_text(encoding="utf-8"))
+
+    def test_a_skipped_run_does_nothing_else(self) -> None:
+        for workflow, today in ((WORKFLOW, self.IMPORT_STEP), (REFRESH, self.REFRESH_STEP)):
+            text = workflow.read_text(encoding="utf-8").split("\n    steps:", 1)[1]
+            steps = text.split("\n      - ")[1:]
+            conditions = [next((line[12:] for line in step.splitlines() if line.startswith("        if: ")), "") for step in steps]
+            self.assertTrue(steps[0].startswith(f"name: {today}\n"))
+            self.assertEqual(conditions[1], "steps.today.outputs.already != 'true'")
+            self.assertIn("id: creds\n", steps[1])
+            for step, condition in zip(steps[2:], conditions[2:]):
+                with self.subTest(workflow=workflow.name, step=step.splitlines()[0]):
+                    self.assertRegex(condition, r"^(steps\.creds\.outputs\.secret != ''|steps\.commit\.outputs\.pushed == 'true'|always\(\)$)")
 
 
 class EndToEndTest(unittest.TestCase):

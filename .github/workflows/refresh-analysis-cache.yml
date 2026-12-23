@@ -1,13 +1,16 @@
 name: Refresh analysis cache
 
 # 每天從 Google 試算表重算 packages/server/analysis_cache.json（戰績分析頁與 bots 讀這份），
-# 有變動才 commit 到 main；Render 因 packages/server/** 變動而自動重新部署（會重開 server）。
+# 有變動才 commit 到 main，再觸發 build-server-image.yml 建映像、部署（會重開 server；部署前等進行中的局）。
+#
+# 誰來觸發（#577）：伺服器 03:17 觸發的匯入（import-discord-records.yml）成功後用 workflow_run 接著跑；它成功後再接 threads-publish.yml 發文。
+# GitHub 自己的排程（03:47）常晚好幾小時，留著當備援：那一天（台北 03:00 起算）已經更新成功、又沒有新的匯入就跳過。
 #
 # 金鑰：repo secret AVALON_STATS_SHEETS_CREDENTIALS_JSON = Google 服務帳號 JSON 金鑰檔全文；
 #       沒設就退用 GOOGLE_SHEETS_CREDENTIALS_JSON；兩個都沒設 → 印 notice 後略過（不算失敗）。
 #       試算表必須「共用」給金鑰裡的 client_email（檢視者即可）。
 # 玩家資料（players / playerDetails）由「牌譜」分頁的 玩1..玩0 欄逐局彙整，不再讀「生涯報表」。
-# 局的來源：「牌譜」+「Discord匯入」分頁（若存在；import-discord-records.yml 每天 03:17 從 Discord
+# 局的來源：「牌譜」+「Discord匯入」分頁（若存在；import-discord-records.yml 每天先從 Discord
 #   論壇追加，貼文改過時改寫那一列並寫「更新時間」），同一局（同指紋）兩邊都有時只算「牌譜」那筆。
 # 預覽：寫入前先跑 generate_cache.py --compare（不寫檔），把與現有快取的差異（玩家數、局數、
 #       局數前 10 名的局數/勝率、多數玩家都變動的欄位、守門結果）寫進 job summary，供稽核。
@@ -40,8 +43,13 @@ name: Refresh analysis cache
 #       失敗時保留舊檔、不擋快取推送。
 
 on:
+  # 名稱要跟 import-discord-records.yml 的 name 一樣；只接自動、成功的那次（refresh 的 if）。
+  workflow_run:
+    workflows: ['Import Discord records']
+    types: [completed]
+    branches: [main]
   schedule:
-    - cron: '47 19 * * *'   # 每天 03:47 台灣時間（UTC+8）；GitHub 排程偶爾會延遲
+    - cron: '47 19 * * *'   # 每天 03:47 台灣時間（UTC+8）
   workflow_dispatch:
     inputs:
       allow_shrink:
@@ -51,10 +59,7 @@ on:
 
 permissions:
   contents: write
-
-concurrency:
-  group: refresh-analysis-cache
-  cancel-in-progress: false
+  actions: write   # 查今天更新過了沒；推上去後觸發 build-server-image.yml
 
 defaults:
   run:
@@ -63,6 +68,12 @@ defaults:
 jobs:
   refresh:
     name: Refresh analysis_cache.json from the Sheet
+    # 手動的匯入（多半是 dry run）跟以前一樣不帶動更新。
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && endsWith(github.event.workflow_run.display_title, 'mode=auto'))
+    # 放在 job 這一層：被上面的 if 擋掉的不進排隊，不會把排隊中的更新擠掉。
+    concurrency:
+      group: refresh-analysis-cache
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
@@ -77,8 +88,39 @@ jobs:
       THREADS_PICKS_PATH: packages/server/threads_picks.json
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
+      # 沒有新的匯入＝GitHub 晚到的排程，或接在「今天已經匯入過、跳過」的那次匯入後面。跳過時 creds 不跑，後面每一步都看
+      # creds 的 secret，所以全部不做。查不到就照跑：內容沒變就不會 commit。
+      - name: Already refreshed today, with nothing newly imported?
+        id: today
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMPORT_RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          api() { gh api "repos/${GITHUB_REPOSITORY}/actions/$1"; }
+          imported=false
+          if [ -n "${IMPORT_RUN}" ]; then
+            imported="$(api "runs/${IMPORT_RUN}/jobs" | jq '
+              any(.jobs[].steps[]; .name == "Import (dry run unless write is on)" and .conclusion != "skipped")')" || imported=true
+          fi
+          already=""
+          if [ "${imported}" != "true" ]; then
+            # 「今天」從台北 03:00（19:00 UTC）起算，看這次執行建立的時間（跟匯入同一個算法）。
+            already="$(api "workflows/refresh-analysis-cache.yml/runs?per_page=50" | jq --argjson me "${GITHUB_RUN_ID}" '
+              def day: fromdate - 68400 | . - . % 86400;
+              .workflow_runs as $runs
+              | ($runs[] | select(.id == $me) | .created_at | day) as $today
+              | any($runs[]; .conclusion == "success" and (.created_at | day) == $today)')" || already=""
+          fi
+          if [ "${already}" = "true" ]; then
+            echo "::notice title=Analysis cache refresh skipped::Already refreshed today (since 03:00 Taipei) and nothing was imported since."
+            echo "### 戰績分析快取：略過（今天已經更新過，沒有新的匯入）" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "already=${already}" >> "$GITHUB_OUTPUT"
+
       - name: Pick the credentials secret
         id: creds
+        if: steps.today.outputs.already != 'true'
         env:
           PRIMARY_JSON: ${{ secrets.AVALON_STATS_SHEETS_CREDENTIALS_JSON }}
           FALLBACK_JSON: ${{ secrets.GOOGLE_SHEETS_CREDENTIALS_JSON }}
@@ -300,6 +342,7 @@ jobs:
           git checkout -- pnpm-lock.yaml 2>/dev/null || true
 
       - name: Commit and push if the cache changed
+        id: commit
         if: steps.creds.outputs.secret != ''
         env:
           GAMES_DATASET: ${{ steps.regen.outputs.games_dataset }}
@@ -358,6 +401,7 @@ jobs:
             if git push -q origin HEAD:main; then
               echo "Pushed analysis_cache.json: ${prev_games} → ${games} games."
               echo "- 結果：已推送到 main（${prev_games} → ${games} 局）" >> "$GITHUB_STEP_SUMMARY"
+              echo "pushed=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
             echo "Push rejected (attempt ${attempt}); rebasing and retrying..."
@@ -365,6 +409,16 @@ jobs:
           done
           echo "::error title=Analysis cache not pushed::git push to main was rejected 3 times (branch protection or concurrent pushes)."
           exit 1
+
+      - name: Build and deploy the server with the new data
+        if: steps.commit.outputs.pushed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # 用 GITHUB_TOKEN 推的 commit 不會觸發 build-server-image.yml 的 push（GitHub 的規定），不自己觸發的話，網站和機器人要等到
+          # 下一個伺服器 PR 合併才讀得到今天的資料。觸發失敗只警告：發文接在這次的結論後面，不能因此不發。
+          gh workflow run build-server-image.yml --ref main || \
+            echo "::warning title=Server not rebuilt::Could not dispatch build-server-image.yml; the new data goes live with the next server deploy."
 
       - name: Fail when the games dataset was withheld
         # 分析快取照常推送；若資料集被停寫，最後讓工作失敗並提示檢查原因。
