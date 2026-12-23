@@ -1595,7 +1595,9 @@ export function explainLakeTarget(
   const back = tuning.returnLake && returnLakeOptions(obs, obs.myPlayerId, eligible.filter((id) => id !== obs.myPlayerId)).includes(targetId);
   const choice = `${joinParts([mismatch, back && `上一個湖宣告它是壞人，${plainSeat(obs, targetId)} 照公開紀錄確定是好人：這一湖是還湖`])}。`;
   return {
-    ...withReplay(ex, { rule: `引擎湖 ${seatTxt(obs, engine)}`, mismatch: true, why: imitated ? 'imitated' : 'replaced' }),
+    ...(imitated
+      ? withReplay(ex, { rule: `引擎湖 ${seatTxt(obs, engine)}`, mismatch: true, why: 'imitated' })
+      : { ...ex, rule: `引擎湖 ${seatTxt(obs, engine)}${layer === engine ? '' : `，模仿層換成 ${seatTxt(obs, layer)}`}；最後的檢查（鐵邏輯）再換成 ${seatTxt(obs, targetId)}` }),
     ...(ex.plain ? { plain: { ...ex.plain, choice } } : {}),
   };
 }
@@ -1752,7 +1754,7 @@ export function explainLakeClaim(
   const swapped = obs.myTeam === 'evil' && made?.claim?.targetId === targetId && made.claim.engine !== claim
     && !(claim !== null && onlyPossibleClaim(obs, targetId, claim, tuning)) ? { engine: made.claim.engine, why: made.knight ? 'imitated' as const : 'replaced' as const } : null;
   const settle = (what: string, why: string): string => (swapped
-    ? `${plainMismatch(swapped.why, what, swapped.engine === null ? '不公開結果' : `宣告他是${swapped.engine === 'good' ? '好人' : '壞人'}`)}。`
+    ? `${plainMismatch(swapped.why, what, swapped.engine === null ? '選擇不公開結果' : `宣告他是${swapped.engine === 'good' ? '好人' : '壞人'}`)}。`
     : `${what}${why ? `：${why}` : ''}。`);
   let choice: string;
   if (obs.myTeam === 'good') {

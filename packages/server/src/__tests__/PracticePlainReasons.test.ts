@@ -1006,8 +1006,11 @@ describe('白話理由第二批（#596、#600）', () => {
     const engine = k.pickLakeTarget(o, ['s3', 's4', 's7']);
     const other = ['s3', 's7'].find((id) => id !== engine)!;
     k.lastLake!.target!.layer = 's4';
-    const c = explainLakeTarget(explainSnapshot(o, k)!, other, ['s3', 's4', 's7']).plain!.choice;
+    const ex = explainLakeTarget(explainSnapshot(o, k)!, other, ['s3', 's4', 's7']);
+    const c = ex.plain!.choice;
     expect(c).not.toContain('這手是模仿');
+    expect(ex.rule).toContain('最後的檢查（鐵邏輯）');
+    expect(ex.rule).not.toContain('重算');
     expect(c).toContain('被另一條規則換掉（原本要湖 4家）');
   });
 
