@@ -10,7 +10,6 @@
  *     比最好的低超過 ε 的隊不派（少於兩紅當門檻、乾淨當目標）。實作在 `GoodRound5.goodCleanLeadTeam`。
  *   - `earlyWhite49`（τ）：第 2 局走到第 5 次提議前就通過的比例機器人 0.3%、真人 15.1%（game_db）。第 2 局的尾家外白
  *     （`GoodVoteAlt.loyalTailWhiteNow`，D3 第一階段，忠臣）用比較低的門檻 τ（預設的 `loyalTailWhite` 0.7 在第 2 局幾乎不觸發）。
- *   - 湖的規劃只當同分的取捨：用第 47 回合的 `lakePlanLead47` 給極小的 ε（例如 1e-6），不需要新開關。
  */
 import type { PlayerObservation } from './types';
 import type { AgentTuning } from './AgentTuning';

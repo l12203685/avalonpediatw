@@ -460,7 +460,8 @@ describe('白話理由：忠臣與派西的湖、紅方兩勝的第 4 局（純�
       expectPlain(ex);
       const txt = allPlain(o, ex);
       expect(txt).not.toMatch(PROB_WORDS);
-      expect(ex.plain!.choice).toContain('湖中是用來找好人');
+      // 派西還照原本的湖法（`lakeValue` 位元 4 關）。
+      expect(ex.plain!.choice).toContain(role === '忠臣' ? '湖答案會改變下一隊的人' : '湖中是用來找好人');
       if (role === '忠臣') expect(ex.plain!.choice).toContain('1、2、3家 和它一起出過兩張失敗的任務');
     });
 
@@ -583,6 +584,7 @@ describe('白話理由：派西讀的是公開紀錄和它看到的拇指（#600
     expect(perc).toContain('照公開紀錄和它看到的拇指還分不出');
   });
 
+  // 這裡驗的是「共同資訊最大化」（`goodLakeInfoMax`，現在派西在用）的寫法；忠臣預設改用 `lakeValue`，所以關掉它來看。
   it('湖：每一位可以湖的人的理由都對得上模型的那一條，三種寫法各自固定（#604：不包在 if 裡、不寫「公開紀錄裡最分不出好壞」）', () => {
     const eligible = IDS.filter((id) => id !== 's10');
     const same = (a: number, b: number): boolean => Math.round(a * 100) === Math.round(b * 100);
@@ -596,7 +598,7 @@ describe('白話理由：派西讀的是公開紀錄和它看到的拇指（#600
       const least = Math.min(...model.candidates.map((c) => c.pEvil));
       const first = [...model.candidates].sort((a, b) => b.score - a.score)[0].id;
       for (const c of model.candidates) {
-        const txt = explainLakeTarget(o, c.id, eligible).plain!.choice;
+        const txt = explainLakeTarget(o, c.id, eligible, { ...DEFAULT_AGENT_TUNING, lakeValue: 0 }).plain!.choice;
         const x = plainSeat(o, c.id);
         // 模型挑的是「宣告之後全場預期最分得清楚」：兩種結果的份量用它自己的讀法，所以不寫成「公開紀錄裡對他的看法最分不出好壞」。
         expect(txt).not.toContain('最分不出好壞');
@@ -975,7 +977,7 @@ describe('白話理由第二批（#596、#600）', () => {
     const seats: Array<[Partial<PlayerObservation>, typeof DEFAULT_AGENT_TUNING, RegExp]> = [
       [red, disguise, /裝成好人來湖/],
       [red, { ...DEFAULT_AGENT_TUNING, redLakeDisguise50: 0, redPlan92: 0 }, /洗白|都說得通的人/],
-      [{ myPlayerId: 's10' }, DEFAULT_AGENT_TUNING, /湖中是用來找好人/],
+      [{ myPlayerId: 's10' }, DEFAULT_AGENT_TUNING, /湖中是用來找好人|湖答案會改變下一隊的人/],
     ];
     for (const [over, tuning, engineWhy] of seats) {
       const o = obs({ ...over, gamePhase: 'team_select' });

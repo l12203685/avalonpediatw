@@ -9,6 +9,7 @@ import type { PlayerObservation } from './types';
 import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, parseTuningFlag } from './AgentTuning';
 import { deriveValidLakeTargets, pickLakeTarget } from './LakePolicy';
 import { lakeTwoFailFilter, noTwoFailTeamTargets, twoFailTeamSeats } from './LakeTwoFail';
+import { explainLakeTarget } from './explain';
 
 const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
 const T = (over: Partial<AgentTuning> = {}): AgentTuning => ({ ...DEFAULT_AGENT_TUNING, ...over });
@@ -106,8 +107,16 @@ describe('the lake pick', () => {
     const base = lake25();
     const o = { ...base, questResults: ['fail', 'fail'], questHistory: [{ ...base.questHistory[0], result: 'fail', failCount: 1 }, base.questHistory[1]] } as PlayerObservation;
     const all = deriveValidLakeTargets(o);
-    expect(MATES).toContain(pickLakeTarget(o, all, T({ lakeNoTwoFailTeam: 0 })));
+    // 沒有這條規則時：舊的共同資訊湖到隊友；`lakeValue` 自己就不會。
+    expect(MATES).toContain(pickLakeTarget(o, all, T({ lakeNoTwoFailTeam: 0, lakeValue: 0 })));
+    expect(MATES).not.toContain(pickLakeTarget(o, all, T({ lakeNoTwoFailTeam: 0 })));
     expect(MATES).not.toContain(pickLakeTarget(o, all, T()));
+  });
+  it('the reason says how many fails there were', () => {
+    const base = lake25();
+    const o = { ...base, questHistory: [base.questHistory[0], { ...base.questHistory[1], failCount: 3 }] } as PlayerObservation;
+    const ex = explainLakeTarget(o, pickLakeTarget(o, deriveValidLakeTargets(o), T()), deriveValidLakeTargets(o), T());
+    expect(ex.plain!.choice).toContain('和它一起出過三張失敗的任務：它自己是好人，那三張失敗代表他們全是紅，不往那隊湖');
   });
   it('a Percival 0家 neither', () => {
     const o = lake25({ myRole: 'percival', knownWizards: ['P4', 'P8'] } as Partial<PlayerObservation>);

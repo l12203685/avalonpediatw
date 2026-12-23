@@ -17,19 +17,17 @@
  *     λ = 0.8 時自我對打（第 29 回合預設 500 局）的不照派率 33.5%（隊長不在第 1 局的隊上 42.9%、在 13.6%），強者真人 41.0%／18.5%。
  *     替代的隊仍然要過好人的邏輯閘門、隊長自己湖的宣告（`goodVouchTeamConstraint`）與自己的投票規則（`ownVoteRejects`）。
  *   - `merlinR2Public`（要和 `loyalR2Reuse` 一起開）：見 `merlinR2PublicTeam`。
- *   - `goodLakeEntropy`（藍方持湖）：見 `publicLakeGain`。
  *
- * 第 30 回合結果（`docs/ai/optimization_loop.md` 第 30 回合）：四個都**沒有採用**（預設關）。`loyalR2Reuse` 自我對打 −0.6（0.85）、量尺忠臣派隊變差，
+ * 第 30 回合結果（`docs/ai/optimization_loop.md` 第 30 回合）：都**沒有採用**（預設關）。`loyalR2Reuse` 自我對打 −0.6（0.85）、量尺忠臣派隊變差，
  * 強者點逐點一致 71.7 → 52.6%（Edward 2026-11-05：不照總比例調，看同一個 INFL 點的逐點一致）；`merlinR2Public` 一起開 −0.5；`goodReuseNoMatchPoint` 中性；
- * `goodLakeEntropy` 自我對打正、但和強者同一點的湖目標一致 27% → 9%，交給 Edward。本回合採用的是 `beliefLeadStrong`（`AgentTuning`）。
+ * 持湖的 `goodLakeEntropy` 12/23 併進 `lakeValue`（LakeValue.ts），程式拿掉。本回合採用的是 `beliefLeadStrong`（`AgentTuning`）。
  */
 import type { AgentAction, PlayerObservation } from './types';
 import type { AgentTuning } from './AgentTuning';
-import { bayesOptionsOf, bayesTeamClean, bayesWorlds } from './belief/BayesBelief';
+import { bayesOptionsOf, bayesTeamClean } from './belief/BayesBelief';
 import { goodVouchTeamConstraint } from './GoodLakeFollowUp';
 import { ownVoteRejects } from './GoodLeadConsistent';
 import { loyalViewOf } from './RedR1Teammate';
-import { anotherLakeFollows } from './GoodLakeInfo';
 
 function combinations<T>(items: readonly T[], k: number): T[][] {
   const out: T[][] = [];
@@ -107,83 +105,4 @@ export function merlinR2PublicTeam(
   const alt = loyalR2ReuseTeam(tuning, loyalViewOf(obs), action, publicAllowed);
   if (alt === action || alt.type !== 'team_select' || alt.teamIds.some((id) => obs.knownEvils.includes(id))) return action;
   return alt;
-}
-
-// ── 藍方持湖：場上共同資訊的期望增加（`goodLakeEntropy`；Edward 2026-11-05）──────────────
-
-/**
- * Edward 2026-11-05：「藍方湖中其實不是一定要湖誰 而是要符合當下局勢 並且讓場上共同資訊最大化（可以從 entropy 的角度去看）」；
- * 「湖中的動作本身是否能被信任…如果湖完資訊量很大，但這個湖中本身不被信任，那其實共同資訊可能沒有增加最多（湖中是好人也屬於共同資訊之一）」。
- *
- * 場上的共同資訊＝桌上每一個座位（持湖者以外）只看公開紀錄的後驗（忠臣視角，`bayesWorlds`：紅方集合上的分布）。對候選 c，宣告 x ∈ {紅, 藍} 的機率
- * 照同一個後驗的讀法：持湖者在這個世界是藍 → 照實宣告；是紅 → 照後驗讀紅方持湖的那一格（`redLakeEvil`）。所以持湖者本身可不可信（公開視角下他是紅的機率）
- * 直接算在裡面：桌上越懷疑持湖者，宣告越不改變後驗。增益 = H(後驗) − Σ_x P(x)·H(後驗 | 宣告 x)（紅方集合的熵，bits），桌上各座位平均。
- * 宣告之後的後驗＝原本的世界權重乘上宣告的概似（藍的持湖者在和宣告矛盾的世界是 0），和後驗讀湖的方式相同。
- * 候選仍由呼叫端照現行的湖規則過濾（`goodLakeAvoidSet`：自己視角確定的紅、還湖等）；同分照座位序。
- */
-export function publicLakeGain(tuning: Readonly<AgentTuning>, obs: PlayerObservation, target: string): number {
-  return publicLakeStats(tuning, obs, target).gain;
-}
-
-/** `publicLakeGain` plus the table's average public P(target red) (the trust-chain term of `goodLakeEntropy=2`). */
-export function publicLakeStats(tuning: Readonly<AgentTuning>, obs: PlayerObservation, target: string): { gain: number; pRed: number } {
-  const opts = bayesOptionsOf(tuning);
-  const holder = obs.myPlayerId;
-  let sum = 0;
-  let red = 0;
-  let n = 0;
-  for (const viewer of obs.allPlayerIds) {
-    if (viewer === holder) continue;
-    const pub = { ...obs, myPlayerId: viewer, myRole: 'loyal', myTeam: 'good', knownEvils: [], knownWizards: undefined, allEvilIds: undefined, myLakeResults: [], publicLoyalView: true, gamePhase: 'team_vote' } as PlayerObservation;
-    const { worlds, wts, bitOf, redLakeEvil } = bayesWorlds(pub, opts);
-    if (worlds.length === 0) continue;
-    const hb = bitOf(holder);
-    const tb = bitOf(target);
-    const pRedEvil = redLakeEvil(true);
-    const pGoodEvil = redLakeEvil(false);
-    const h0 = entropyOf(wts);
-    // Weights after each declaration (unnormalised) and their totals = P(declaration).
-    const ev: number[] = [];
-    const gd: number[] = [];
-    worlds.forEach((w, i) => {
-      const tRed = (w & tb) !== 0;
-      const pEvil = (w & hb) !== 0 ? (tRed ? pRedEvil : pGoodEvil) : tRed ? 1 : 0;
-      ev.push(wts[i] * pEvil);
-      gd.push(wts[i] * (1 - pEvil));
-    });
-    const pe = ev.reduce((a, b) => a + b, 0);
-    const pg = gd.reduce((a, b) => a + b, 0);
-    const after = (pe > 0 ? pe * entropyOf(ev.map((x) => x / pe)) : 0) + (pg > 0 ? pg * entropyOf(gd.map((x) => x / pg)) : 0);
-    sum += h0 - after;
-    red += worlds.reduce((a, w, i) => a + ((w & tb) !== 0 ? wts[i] : 0), 0);
-    n++;
-  }
-  return n > 0 ? { gain: sum / n, pRed: red / n } : { gain: 0, pRed: 0.5 };
-}
-
-function entropyOf(p: readonly number[]): number {
-  let h = 0;
-  for (const x of p) if (x > 0) h -= x * Math.log2(x);
-  return h;
-}
-
-/**
- * `goodLakeEntropy`: 1 = the candidate with the largest expected public information gain; 2 = that gain plus the trust chain (the laked
- * seat holds the next lake: a target the table reads as good makes the next declaration trusted — 「湖中是好人也屬於共同資訊之一」):
- * score = ΔH(c) + (1 − 2·P_table(c red))·V, V = max ΔH now (the value of one more trusted lake), only when another lake follows and red
- * has fewer than two fails (as `goodLakeInfoMax`). Ties by seat order; null when off.
- */
-export function pickGoodLakeTargetEntropy(tuning: Readonly<AgentTuning>, obs: PlayerObservation, candidates: readonly string[]): string | null {
-  const mode = tuning.goodLakeEntropy ?? 0;
-  if (!(mode > 0) || obs.myTeam !== 'good' || candidates.length === 0) return null;
-  const stats = obs.allPlayerIds.filter((id) => candidates.includes(id)).map((id) => ({ id, ...publicLakeStats(tuning, obs, id) }));
-  const v = Math.max(0, ...stats.map((x) => x.gain));
-  const chain = mode >= 2 && anotherLakeFollows(obs) && obs.questResults.filter((r) => r === 'fail').length < 2 ? 1 : 0;
-  let best: string | null = null;
-  let bestS = -Infinity;
-  for (const x of stats) {
-    const sc = x.gain + chain * (1 - 2 * x.pRed) * v;
-    if (sc > bestS + 1e-9) { bestS = sc; best = x.id; }
-  }
-  return best;
 }

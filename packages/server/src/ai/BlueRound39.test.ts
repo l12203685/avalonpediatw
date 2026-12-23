@@ -1,13 +1,12 @@
 /**
- * 優化迴圈第 39 回合・藍方：藍方持湖（`goodLake39`）、派西的拇指讀法與帶拇指的計畫（`percivalRead39`、`percivalCarry39`）、
+ * 優化迴圈第 39 回合・藍方：派西的拇指讀法與帶拇指的計畫（`percivalRead39`、`percivalCarry39`）、
  * 被別人宣告紅的人不上隊（`loyalLakePair`）、梅林照忠臣整條流程的隊（`merlinPublicPipeline=2`）。
  */
 import { describe, expect, it } from 'vitest';
 import type { PlayerObservation } from './types';
 import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, parseTuningFlag } from './AgentTuning';
-import { goodLake39Bits, goodLake39Pick, lake39Candidates, lake39Prefs, lake39State, lakePairBarred } from './BlueRound39';
+import { lakePairBarred } from './BlueRound39';
 import { percivalRead39, percivalThumbFeatures, percivalThumbPlan39, percivalThumbPlanAllows } from './BlueRound39Percival';
-import { pickLakeTarget } from './LakePolicy';
 import { bayesOptionsOf } from './belief/BayesBelief';
 
 const IDS = Array.from({ length: 10 }, (_, i) => `P${i + 1}`);
@@ -39,51 +38,18 @@ const T = (over: object) => ({ ...DEFAULT_AGENT_TUNING, ...over });
 
 describe('round 39 tuning fields', () => {
   it('off in the legacy table and the default; flags parse', () => {
-    for (const k of ['goodLake39', 'percivalRead39', 'percivalCarry39', 'loyalLakePair', 'percivalLakeGuard39'] as const) expect(LEGACY_AGENT_TUNING[k]).toBe(0);
-    for (const k of ['goodLake39', 'loyalLakePair', 'percivalLakeGuard39'] as const) expect(DEFAULT_AGENT_TUNING[k]).toBe(0);
+    for (const k of ['percivalRead39', 'percivalCarry39', 'loyalLakePair'] as const) expect(LEGACY_AGENT_TUNING[k]).toBe(0);
+    expect(DEFAULT_AGENT_TUNING.loyalLakePair).toBe(0);
     // round 39 adoption: the Percival read and the plan that does not hard-bar a thumb (mode 3)
     expect([DEFAULT_AGENT_TUNING.percivalRead39, DEFAULT_AGENT_TUNING.percivalCarry39]).toEqual([2, 3]);
     // the vote part (pending proposal + thresholds 0.7/0.6/0.8/0.75) was reverted after review: it lowered agreement with strong players
     expect(DEFAULT_AGENT_TUNING.beliefPendingProposal).toBe(false);
     expect([DEFAULT_AGENT_TUNING.goodBayesBad, DEFAULT_AGENT_TUNING.goodBayesBadKey, DEFAULT_AGENT_TUNING.goodBayesGood, DEFAULT_AGENT_TUNING.loyalTailWhite]).toEqual([0.8, 0.7, 0.7, 0.7]);
     expect(DEFAULT_AGENT_TUNING.merlinPublicPipeline).toBe(0);
-    expect(parseTuningFlag('goodLake39')).toEqual({ goodLake39: 15 });
     expect(parseTuningFlag('percivalCarry39=1')).toEqual({ percivalCarry39: 1 });
     expect(parseTuningFlag('merlinPublicPipeline=2')).toEqual({ merlinPublicPipeline: 2 });
     expect(() => parseTuningFlag('percivalCarry39=4')).toThrow();
     expect(() => parseTuningFlag('merlinPublicPipeline=4')).toThrow();
-  });
-});
-
-describe('goodLake39 (blue lake holder)', () => {
-  it('reads the state by score order and classes each candidate from holder-visible facts only', () => {
-    expect(lake39State(lakeFF)).toEqual({ lake: 0, score: 'FF', redHasTwo: true });
-    const cs = lake39Candidates(lakeFF, VALID, T({}));
-    expect(cs.find((c) => c.id === 'P1')!.cls).toBe('F2');
-    expect(cs.find((c) => c.id === 'P2')!.cls).toBe('F');
-    expect(cs.find((c) => c.id === 'P6')!.cls).toBe('N');
-    expect(lake39Prefs({ lake: 0, score: 'FS', redHasTwo: false })).toEqual(['S', 'FS']);
-    expect(lake39Prefs({ lake: 0, score: 'SF', redHasTwo: false })).toEqual([]);
-    expect(lake39Prefs({ lake: 1, score: 'SFF', redHasTwo: true })).toEqual([]);
-  });
-  it('never lakes a member of a two-fail team at lakes 1-2 (any blue role) and never the seat-order tie', () => {
-    for (let s = 0; s < 20; s++) {
-      let r = s / 20;
-      const pick = goodLake39Pick(T({ goodLake39: 15 }), lakeFF, VALID, () => { r = (r + 0.37) % 1; return r; });
-      expect(['P1', 'P5', 'P8']).not.toContain(pick);
-      expect(pick).not.toBeNull();
-    }
-    // Merlin without bit 128 gets bits 1 and 4 only
-    expect(goodLake39Bits(T({ goodLake39: 15 }), asObs({ ...(lakeFF as object), myRole: 'merlin' }))).toBe(5);
-    expect(goodLake39Bits(T({ goodLake39: 143 }), asObs({ ...(lakeFF as object), myRole: 'merlin' }))).toBe(143);
-    // at L1 FF the class pool is the failed-mission members (not the two-fail team), never-on-mission second
-    const picks = new Set<string>();
-    for (let s = 0; s < 30; s++) picks.add(goodLake39Pick(T({ goodLake39: 3 }), lakeFF, VALID, () => (s + 0.5) / 30)!);
-    for (const p of picks) expect(['P2', 'P3', 'P4']).toContain(p);
-  });
-  it('off: the default lake pick is unchanged', () => {
-    expect(goodLake39Pick(T({}), lakeFF, VALID)).toBeNull();
-    expect(pickLakeTarget(lakeFF, VALID, T({}))).toBe(pickLakeTarget(lakeFF, VALID, T({ goodLake39: 0 })));
   });
 });
 
