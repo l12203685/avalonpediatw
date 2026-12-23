@@ -3,7 +3,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { LakePublicRecord, PlayerObservation, QuestRecord, VoteRecord } from './types';
-import { endorsedThisRound, ironRead, ironViewNow, type IronHistory, IronView } from './IronRead';
+import { READS_OVERLAP_MIN, endorsedThisRound, ironRead, ironViewNow, type IronHistory, IronView } from './IronRead';
+import { verdictsFromIronRead } from './consensus/ironInterface';
 
 const IDS = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P10'];
 
@@ -169,5 +170,47 @@ describe('IronRead：還湖是習慣，不是邏輯', () => {
       questResults: ['fail', 'fail', 'success'], gamePhase: 'team_select', voteHistory: [], questHistory: q, proposedTeam: [], lakeHistory: h.lakeHistory, myLakeResults: [],
     } as PlayerObservation;
     expect(ironViewNow(obs).exposed('P1')).toBe(false);
+  });
+});
+
+describe('IronRead：讀法和讀的人的後驗搭不上就讓位（看行為推的，不是證明）', () => {
+  // P1～P3 一張失敗之後，三個隊長各派一支一定有紅的隊（123 都在）：a、c 派同一支，b 派另一支。
+  const T1 = ['P1', 'P2', 'P3', 'P10'];
+  const T2 = ['P1', 'P2', 'P3', 'P9'];
+  const q = [quest(1, ['P1', 'P2', 'P3'], 1)];
+  const read = (moves: [string, string[]][], p: (reds: readonly string[]) => number | null): ReturnType<typeof ironRead> =>
+    ironRead(hist(moves.map(([who, t], i) => prop(2, i + 1, who, t)), q), { lean: true, belief: { key: 't', together: p } });
+  const status = (r: ReturnType<typeof ironRead>, who: string): string => r.violations.find((v) => v.seat === who && v.kind === 'propose')!.status;
+  const orders = <T>(xs: T[]): T[][] => (xs.length < 2 ? [xs] : xs.flatMap((x, i) => orders([...xs.slice(0, i), ...xs.slice(i + 1)]).map((r) => [x, ...r])));
+
+  it('一個人的讀法搭不上：他讓位，做一模一樣動作的人也讓位，別的讀法照舊是鐵的；不看先後、不看坐哪裡', () => {
+    for (const order of orders<[string, string[]]>([['P4', T1], ['P5', T2], ['P6', T1]])) for (const swap of [false, true]) {
+      const [a, b, c] = swap ? ['P6', 'P5', 'P4'] : ['P4', 'P5', 'P6'];
+      const r = read(order, (reds) => (reds.includes(a) ? 0 : 0.5));
+      expect([status(r, a), status(r, b), status(r, c)]).toEqual(['yield', 'applied', 'yield']);
+      expect(r.readRed).toEqual([b]);
+    }
+  });
+
+  it('兩個讀法合起來搭不上：兩個一起讓位，不是先做的人贏', () => {
+    for (const order of orders<[string, string[]]>([['P4', T1], ['P5', T2]])) {
+      const r = read(order, (reds) => (reds.includes('P4') && reds.includes('P5') ? 0 : 0.5));
+      expect(r.readRed).toEqual([]);
+      expect(status(r, 'P4')).toBe('yield');
+      expect(verdictsFromIronRead(r, IDS).filter((v) => ['P4', 'P5'].includes(v.id))).toMatchObject([{ state: 'leanRed', cls: 'yield' }, { state: 'leanRed', cls: 'yield' }]);
+    }
+  });
+
+  it('門檻：後驗還搭得上（或算不出來）就照舊是鐵的', () => {
+    const at = (p: number | null): string[] => read([['P4', T1], ['P5', T2]], () => p).readRed;
+    expect(at(READS_OVERLAP_MIN)).toEqual(['P4', 'P5']);
+    expect(at(null)).toEqual(['P4', 'P5']);
+    expect(at(READS_OVERLAP_MIN / 2)).toEqual([]);
+  });
+
+  it('任務證明的紅不讓位', () => {
+    const own = ironRead(hist([prop(2, 1, 'P4', T1)], [quest(1, ['P1', 'P2', 'P3'], 2)]), { lean: true, knownGood: ['P2'], belief: { key: 't', together: () => 0 } });
+    expect(own.readRed).toEqual([]);
+    expect(['P1', 'P3'].map((id) => own.seats[id].status)).toEqual(['red', 'red']);
   });
 });

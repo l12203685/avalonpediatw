@@ -552,8 +552,8 @@ function partIronCompare(out: string): void {
     // 讀法清單（每一條當成事實的讀法一次；V-OVER 是閘門）
     const raw = ironModule!(pub);
     for (const r of raw.violations) {
-      if (r.status !== 'applied' && r.status !== 'lean' && r.rule !== 'V-OVER') continue;
-      const k = r.rule === 'V-OVER' ? 'V-OVER' : r.rule === 'R-CHAIN' ? 'R-CHAIN' : r.cascade ? '連坐讀' : r.status === 'lean' ? '隊內白' : '直接讀';
+      if (r.status !== 'applied' && r.status !== 'lean' && r.status !== 'yield' && r.rule !== 'V-OVER') continue;
+      const k = r.rule === 'V-OVER' ? 'V-OVER' : r.status === 'yield' ? '讓位' : r.rule === 'R-CHAIN' ? 'R-CHAIN' : r.cascade ? '連坐讀' : r.status === 'lean' ? '隊內白' : '直接讀';
       inc(byRead, k, isRed(r.seat));
     }
     for (const s of m.seats.values()) {

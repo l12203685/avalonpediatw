@@ -33,6 +33,7 @@
 import { AVALON_CONFIG } from '@avalon/shared';
 import type { LakePublicRecord, PlayerObservation, QuestRecord, VoteRecord } from './types';
 import { enumerateL1Staged, enumerateWorlds, certaintyParamsFor } from './belief/Certainty';
+import { beliefViewOf, seatRedsTogether } from './belief/referencePosterior';
 import { evilCountFor, popcount } from './worlds';
 import { publicFactsOf, publicRecordOf, type PublicFacts, type PublicRecord } from './sharedObs';
 
@@ -101,7 +102,18 @@ export interface IronReadOptions {
    * 共識層與動作閘門（`ironViewNow`）都開著：同一把尺。
    */
   lean?: boolean;
+  /**
+   * 讀的人的後驗：這些座位**全部**是紅的機率（算不出來 = null）。讀法是看行為推的，不是任務、湖、自己的牌那種證明，所以不能和後驗完全搭不上：
+   * 一組讀法合起來的機率不到 `READS_OVERLAP_MIN` → 那一組一起讓位（`yield`，偏紅，不當事實）。沒給 = 不檢查（第三方的公開讀法、量測對照）。
+   */
+  belief?: { readonly key: string; readonly together: (reds: readonly string[]) => number | null };
 }
+
+/**
+ * 讀法和後驗「還搭得上」的下限。這個數字同時是動作的保證：讀法說「這一隊一定有紅」，等於說隊上全好的世界都不算；留下來的讀法合起來至少有這麼多機率，
+ * 所以後驗認為全好的機率超過 1 − READS_OVERLAP_MIN 的隊，不會被讀法擋掉。
+ */
+export const READS_OVERLAP_MIN = 0.01;
 
 /** 一次違反。 */
 export interface IronViolation {
@@ -121,9 +133,9 @@ export interface IronViolation {
   witness: string[];
   /**
    * 讀法的狀態：applied = 當成事實；exposed = 做的時候已經是鐵紅（不算新讀法）；disputed = 回溯時被拿掉；gate = 只當閘門的規則（不讀成鐵紅）；
-   * lean = 開了 `lean` 時的連坐讀、R-CHAIN、說不出誰是紅的隊內白（偏紅，不當成事實）。
+   * lean = 開了 `lean` 時的連坐讀、R-CHAIN、說不出誰是紅的隊內白（偏紅，不當成事實）；yield = 和讀的人的後驗搭不上，讓位成偏紅（`belief`）。
    */
-  status: 'applied' | 'exposed' | 'disputed' | 'gate' | 'lean';
+  status: 'applied' | 'exposed' | 'disputed' | 'gate' | 'lean' | 'yield';
   /** 時間順序的序號（同一個動作的序號一樣）。 */
   at: number;
   /** 只靠之前讀出來的鐵紅才違反（連坐）；只看公開的任務／湖不違反。公開就違反的不算，就算主規則的名字因為之前的讀法而不同。 */
@@ -471,7 +483,7 @@ export class IronView {
   }
 }
 
-/** 保護局的例外：隊上確定的紅（`seat` 的視角）不到需要的失敗張數 → 派隊、投票的規則只當閘門。讀歷史（`scan`）和讀現在的隊長（`readLeader`）同一個判斷。 */
+/** 保護局的例外：隊上確定的紅（`seat` 的視角）不到需要的失敗張數 → 派隊、投票的規則只當閘門。 */
 function protectSoft(view: IronView, seat: string, team: readonly string[] | undefined, fails: number, rules: readonly IronRule[]): boolean {
   return team !== undefined && fails >= 2 && rules.every((r) => PROTECT_SOFT.has(r)) && !view.certainReds(seat, team, fails);
 }
@@ -493,7 +505,16 @@ interface Scan {
   conflict: IronConflict | null;
   view: IronView;
   base: Base;
+  /** 每一個可以當事實的讀法：誰（遮罩）、做了什麼（`actOf`）。 */
+  acts: [number, string][];
 }
+
+/** 讓位的讀法：座位（遮罩），和他們做過的動作（別人做一模一樣的動作也讓位）。 */
+interface Soft { seats: number; acts: ReadonlySet<string> }
+
+/** 做了什麼，不管是誰做的：同一局派同一支隊、在隊上（或隊外）贊成同一支隊。湖每次都不一樣，不比。 */
+const actOf = (v: Pick<IronViolation, 'seat' | 'kind' | 'round' | 'lake'>, team: readonly string[] = []): string =>
+  (v.kind === 'lake' ? `lake|${v.lake}` : `${v.kind}|${v.round}|${v.kind === 'vote' && team.includes(v.seat) ? 'on' : ''}|${[...team].sort().join(',')}`);
 
 /**
  * 同一段任務與湖：確定層的世界、每一組「讀出來的鐵紅」的視角只做一次。每多一次提議、每一個觀察者都會把整段紀錄從頭讀一遍，
@@ -519,11 +540,13 @@ class Reader {
   readonly conventions: boolean;
   readonly facts: OwnFacts;
   readonly lean: boolean;
+  private readonly belief: IronReadOptions['belief'];
 
   constructor(h: IronHistory, opts: Readonly<IronReadOptions> = {}) {
     this.h = h;
     this.conventions = opts.conventions === true;
     this.lean = opts.lean === true;
+    this.belief = opts.belief;
     const mask = (ids: readonly string[] | undefined): number => (ids ?? []).reduce((m, id) => { const i = h.allPlayerIds.indexOf(id); return i < 0 ? m : m | (1 << i); }, 0);
     this.facts = { good: mask(opts.knownGood), red: mask(opts.knownRed), one: mask(opts.oneRed) };
     this.ids = h.allPlayerIds;
@@ -568,7 +591,7 @@ class Reader {
   }
 
   /**
-   * 一次違反算什麼（讀歷史和讀現在的隊長同一個判斷）：exposed = 早就是鐵紅；gate = 只當閘門；lean = 偏紅（`lean` 開著時的連坐讀、R-CHAIN、
+   * 一次違反算什麼：exposed = 早就是鐵紅；gate = 只當閘門；lean = 偏紅（`lean` 開著時的連坐讀、R-CHAIN、
    * 說不出誰是紅的隊內白）；read = 可以當事實。`act.rules` = 含已經讀出來的鐵紅時的違反；`again` = 換一個視角再看一次。`rule` = 這個讀法的主規則。
    */
   private classify(
@@ -589,18 +612,6 @@ class Reader {
     // 指得出是誰（V-RED，例：自己坐過的兩張失敗）、在隊外贊成照舊是鐵的。自己要不要投白不看這裡，照舊由閘門管。
     const defaultInner = direct === 'V-CERT' && (team ?? []).includes(seat);
     return { kind: this.lean && (cascade || rule === 'R-CHAIN' || defaultInner) ? 'lean' : 'read', cascade, rule };
-  }
-
-  /** 正在投票的這一隊：隊長的讀法能當事實 → 加進 `required`（和 `scan` 同一個判斷：保護局、偏紅、內建資訊都一樣）。 */
-  readLeader(leader: string, team: readonly string[], round: number, required: number): number {
-    const q = this.quests.length;
-    const l = this.lakes.length;
-    const again = (v: IronView): readonly IronRule[] => v.teamRules(leader, team).rules;
-    const rules = again(this.viewAt(q, l, required));
-    if (rules.length === 0) return required;
-    const c = this.classify({ seat: leader, kind: 'propose', round, team, rules }, q, l, required, again);
-    const next = required | this.bit(leader);
-    return c.kind === 'read' && this.fits(q, l, next) ? next : required;
   }
 
   private bit(id: string): number {
@@ -626,8 +637,10 @@ class Reader {
     return { reads, lakes: lakeC };
   }
 
-  scan(banned: ReadonlySet<string>): Scan {
+  /** `soft` 的讀法照樣記錄，不當成事實。 */
+  private scan(banned: ReadonlySet<string>, soft: Soft): Scan {
     const violations: IronViolation[] = [];
+    const acts: [number, string][] = [];
     let required = 0;
     const applied: IronViolation[] = [];
     const add = (
@@ -647,6 +660,9 @@ class Reader {
         violations.push({ ...v, status: this.fits(q, l, required | b) ? 'lean' : 'disputed' });
         return null;
       }
+      const act = actOf(v, team);
+      acts.push([b, act]);
+      if ((soft.seats & b) !== 0 || soft.acts.has(act)) { violations.push({ ...v, status: 'yield' }); return null; }
       const next = required | b;
       if (this.fits(q, l, next)) {
         required = next;
@@ -670,7 +686,7 @@ class Reader {
       // 新的任務／湖結果和既有的讀法矛盾
       if (required !== 0 && !this.fits(q, l, required)) {
         const c = this.culprits(applied, 0, q, l);
-        return { violations, required, conflict: { trigger: null, culprits: c.reads.length > 0 ? c.reads : applied.map(key), lakeCulprits: c.lakes, at: ev.at }, view: this.viewAt(q, l, 0), base: this.base(q, l) };
+        return { violations, required, conflict: { trigger: null, culprits: c.reads.length > 0 ? c.reads : applied.map(key), lakeCulprits: c.lakes, at: ev.at }, view: this.viewAt(q, l, 0), base: this.base(q, l), acts };
       }
       const view = this.viewAt(q, l, required);
       if (view.worlds.length === 0) continue;
@@ -681,7 +697,7 @@ class Reader {
           const team = ev.team ?? [];
           const c = add({ seat: ev.actor, rule: r.rules[0], rules: [...r.rules], kind: 'propose', round: ev.round, attempt: ev.attempt, witness: [...r.witness], at: ev.at }, q, l,
             (v0) => v0.teamRules(ev.actor, team).rules, team);
-          if (c) return { violations, required, conflict: c, view, base: this.base(q, l) };
+          if (c) return { violations, required, conflict: c, view, base: this.base(q, l), acts };
         }
       } else if (ev.kind === 'vote') {
         // 隊長這一次提議的讀法已經先算（投票的人看得到）；同一次投票大家同時投，用同一個視角。
@@ -695,7 +711,7 @@ class Reader {
           const team = ev.team ?? [];
           const c = add({ seat: id, rule: r.rules[0], rules: [...r.rules], kind: 'vote', round: ev.round, attempt: ev.attempt, witness: [...r.witness], at: ev.at }, q, l,
             (v0) => v0.voteRules(id, team).rules, team);
-          if (c) return { violations, required, conflict: c, view, base: this.base(q, l) };
+          if (c) return { violations, required, conflict: c, view, base: this.base(q, l), acts };
         }
       } else if (ev.kind === 'lake' && ev.target !== undefined && ev.lake !== undefined) {
         const back = returnSpot(this.lakes, ev.lake, ev.actor);
@@ -704,12 +720,58 @@ class Reader {
         const rules = lakeRules(view);
         if (rules.length > 0) {
           const c = add({ seat: ev.actor, rule: rules[0], rules, kind: 'lake', round: ev.round, lake: ev.lake, witness: [ev.target], at: ev.at }, q, l, lakeRules);
-          if (c) return { violations, required, conflict: c, view, base: this.base(q, l) };
+          if (c) return { violations, required, conflict: c, view, base: this.base(q, l), acts };
         }
       }
     }
     const end = this.base(this.quests.length, this.lakes.length);
-    return { violations, required, conflict: null, view: this.viewAt(this.quests.length, this.lakes.length, required), base: end };
+    return { violations, required, conflict: null, view: this.viewAt(this.quests.length, this.lakes.length, required), base: end, acts };
+  }
+
+  /** 讀完整段紀錄，讀法互相矛盾就回溯。 */
+  private settle(soft: Soft): { s: Scan; conflicts: IronConflict[] } {
+    const banned = new Set<string>();
+    const conflicts: IronConflict[] = [];
+    let s = this.scan(banned, soft);
+    for (let guard = 0; s.conflict && guard < 64; guard++) {
+      conflicts.push(s.conflict);
+      const before = banned.size;
+      if (s.conflict.trigger) banned.add(s.conflict.trigger);
+      for (const c of s.conflict.culprits) banned.add(c);
+      if (banned.size === before) break;
+      s = this.scan(banned, soft);
+    }
+    return { s, conflicts };
+  }
+
+  /**
+   * 讀出來的鐵紅裡，和讀的人的後驗搭不上的座位（遮罩）：找最小的幾組「合起來幾乎不可能都是紅」，每一組整組讓位；不在任何一組裡的照舊是鐵的。
+   * 只看是哪些座位，不看座位順序和誰先做。
+   */
+  private clash(required: number): number {
+    if (!this.belief || required === 0) return 0;
+    const small = (m: number): boolean => { const p = this.belief!.together(this.ids.filter((_, i) => (m & (1 << i)) !== 0)); return p !== null && p < READS_OVERLAP_MIN; };
+    if (!small(required)) return 0; // 整組搭得上，每一部分也搭得上
+    const subsets: number[] = [];
+    for (let m = required; m !== 0; m = (m - 1) & required) subsets.push(m);
+    const minimal: number[] = [];
+    for (const m of subsets.sort((a, b) => popcount(a) - popcount(b))) if (!minimal.some((x) => (m & x) === x) && small(m)) minimal.push(m);
+    return minimal.reduce((a, m) => a | m, 0);
+  }
+
+  /**
+   * 讀法 → 讓位 → 從頭再讀（有人讓位之後，別人的動作可能不再是「早就是鐵紅」），到沒有人要讓位為止。
+   * 讓位的人做過的動作，別人一模一樣做了也一起讓位：同一個動作，不能在這一家是「好人也會做」、在那一家是鐵證。
+   */
+  read(): { s: Scan; conflicts: IronConflict[] } {
+    let soft: Soft = { seats: 0, acts: new Set() };
+    for (;;) {
+      const r = this.settle(soft);
+      const seats = soft.seats | this.clash(r.s.required);
+      const acts = new Set([...soft.acts, ...r.s.acts.filter(([b]) => (seats & b) !== 0).map(([, a]) => a)]);
+      if (seats === soft.seats && acts.size === soft.acts.size) return r;
+      soft = { seats, acts };
+    }
   }
 }
 
@@ -719,17 +781,7 @@ class Reader {
  */
 export function ironRead(h: IronHistory, opts: Readonly<IronReadOptions> = {}): IronReadResult {
   const reader = new Reader(h, opts);
-  const banned = new Set<string>();
-  const conflicts: IronConflict[] = [];
-  let s = reader.scan(banned);
-  for (let guard = 0; s.conflict && guard < 64; guard++) {
-    conflicts.push(s.conflict);
-    const before = banned.size;
-    if (s.conflict.trigger) banned.add(s.conflict.trigger);
-    for (const c of s.conflict.culprits) banned.add(c);
-    if (banned.size === before) break;
-    s = reader.scan(banned);
-  }
+  const { s, conflicts } = reader.read();
   const ids = h.allPlayerIds;
   // 最後的狀態：確定層（含讀的人自己的內建資訊）∩ 讀出來的鐵紅；沒有內建資訊時和公開的一樣
   const own = noFacts(reader.facts) ? s.base : reader.base(reader.quests.length, reader.lakes.length, undefined, true);
@@ -785,10 +837,16 @@ function readRequired(h: IronHistory, opts: Readonly<IronReadOptions>): number {
   return required;
 }
 
-const optionsKey = (o: Readonly<IronReadOptions>): string => [o.knownGood, o.knownRed, o.oneRed].map((x) => (x ?? []).join(',')).join('/');
+const optionsKey = (o: Readonly<IronReadOptions>): string => `${[o.knownGood, o.knownRed, o.oneRed].map((x) => (x ?? []).join(',')).join('/')}/${o.belief?.key ?? ''}`;
 
-/** 梅林看得到的紅（別的角色沒有；自我對打給派西的 `knownEvils` 是兩根拇指，不能當成紅）。 */
-const seenReds = (obs: PlayerObservation): string[] => (obs.myRole === 'merlin' ? [...obs.knownEvils] : []);
+/** 紅方已經兩敗：再開一紅就輸，能力者不用再藏。 */
+const lastStand = (obs: PlayerObservation): boolean => (obs.questResults ?? []).filter((r) => r === 'fail').length >= 2;
+
+/**
+ * 梅林看得到的紅（別的角色沒有；自我對打給派西的 `knownEvils` 是兩根拇指，不能當成紅）。紅方兩敗以前不用：不然同一個座位的忠臣不能派、不能贊成的隊，
+ * 梅林的閘門會放行，等於把視野露出來。
+ */
+const seenReds = (obs: PlayerObservation): string[] => (obs.myRole === 'merlin' && lastStand(obs) ? [...obs.knownEvils] : []);
 
 /**
  * 讀的人的那一把尺：連坐讀、R-CHAIN 只算偏紅（站長 12/05 修正四），說不出誰是紅的隊內白也是，內建資訊最優先——好人陣營的觀察者，自己一定是好人，再加上自己的確定層
@@ -797,7 +855,13 @@ const seenReds = (obs: PlayerObservation): string[] => (obs.myRole === 'merlin' 
  * 共識層（`ironInterface.ts`）和動作閘門（`ironViewNow`）用同一份。
  */
 export function viewerOptions(obs: PlayerObservation): IronReadOptions {
-  if (obs.myTeam !== 'good') return { lean: true };
+  // 後驗也照同一個界線：兩敗以前，梅林、派西用同一個座位的忠臣看得到的；紅方用第三方的
+  const eyes = beliefViewOf(obs, lastStand(obs));
+  const belief = {
+    key: JSON.stringify([eyes.myPlayerId, eyes.myRole, eyes.knownEvils, eyes.knownWizards, eyes.myLakeResults, eyes.lobbyRoles]),
+    together: (reds: readonly string[]): number | null => seatRedsTogether(eyes, reds),
+  };
+  if (obs.myTeam !== 'good') return { lean: true, belief };
   const thumbs = obs.myRole === 'percival' ? [...new Set(obs.knownWizards ?? [])] : [];
   const src = { ...obs, knownEvils: seenReds(obs), knownWizards: thumbs };
   const at = { self: 'own', sight: true, ownLakeResults: true, conventions: false } as const;
@@ -810,6 +874,7 @@ export function viewerOptions(obs: PlayerObservation): IronReadOptions {
     knownGood: ids.filter((id, i) => id === obs.myPlayerId || (m.n > 0 && (m.or & (1 << i)) === 0)),
     knownRed: ids.filter((_, i) => (m.and & (1 << i)) !== 0),
     oneRed: thumbs.length === 2 ? thumbs : [],
+    belief,
   };
 }
 
@@ -833,23 +898,17 @@ export function ironViewNow(obs: PlayerObservation): IronView {
 const nowViews = new WeakMap<PublicRecord, Map<string, IronView>>();
 
 function viewNow(obs: PlayerObservation): IronView {
-  const h: IronHistory = obs;
-  const opts = viewerOptions(obs);
+  // 正在投票的這一隊接在紀錄後面（還沒有人投票）：隊長的讀法和讀歷史走同一條路，矛盾時也是一起作廢，不是只丟掉現在這一個。
+  const team = obs.proposedTeam ?? [];
+  const h: PlayerObservation = obs.gamePhase === 'team_vote' && team.length > 0 && obs.currentLeader
+    ? { ...obs, voteHistory: [...obs.voteHistory, { round: obs.currentRound ?? 1, attempt: (obs.failCount ?? 0) + 1, leader: obs.currentLeader, team: [...team], approved: false, votes: {} }] }
+    : obs;
+  const opts = viewerOptions(h);
   const reader = new Reader(h, opts);
   const quests = reader.quests.length;
   const lakes = reader.lakes.length;
-  let required = readRequired(h, opts);
-  let view = reader.viewAt(quests, lakes, required);
-  if (view.worlds.length === 0) { required = 0; view = reader.viewAt(quests, lakes, 0); }
-  const team = obs.proposedTeam ?? [];
-  if (obs.gamePhase === 'team_vote' && team.length > 0 && obs.currentLeader) {
-    const next = reader.readLeader(obs.currentLeader, team, obs.currentRound ?? 1, required);
-    if (next !== required) {
-      const v2 = reader.viewAt(quests, lakes, next);
-      if (v2.worlds.length > 0) view = v2;
-    }
-  }
-  return view;
+  const view = reader.viewAt(quests, lakes, readRequired(h, opts));
+  return view.worlds.length > 0 ? view : reader.viewAt(quests, lakes, 0);
 }
 
 /** 這一局（`round`）需要的失敗張數。 */

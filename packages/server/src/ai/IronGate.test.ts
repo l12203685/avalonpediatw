@@ -6,9 +6,9 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { PlayerObservation, QuestRecord, VoteRecord } from './types';
 import { enforceIronRules, ironExemption, ironFixDeclare, ironFixLake, ironFixTeam, ironTeamBreach, ironVoteBreach } from './IronGate';
-import { ironRead, ironViewNow, viewerOptions } from './IronRead';
+import { READS_OVERLAP_MIN, ironRead, ironViewNow, viewerOptions } from './IronRead';
 import { verdictsFromIronRead } from './consensus/ironInterface';
-import { seatTeamSafe } from './belief/referencePosterior';
+import { beliefViewOf, seatRedsTogether, seatTeamSafe } from './belief/referencePosterior';
 import { buildScenario, observationOf, type ScenarioAsk } from './scenarios/scenarioSuite';
 
 const IDS = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P10'];
@@ -200,13 +200,34 @@ describe('同一把尺：閘門和共識層讀出一樣的鐵紅', () => {
 
   it('梅林：和看得到的紅對不起來的讀法作廢，對得起來的照舊', () => {
     const loyal = at(...SPOTS[0]);
-    const merlin = { ...loyal, myRole: 'merlin' as const, knownEvils: ids(loyal, '158') };
+    // 兩敗以後才用（見下一題）。
+    const merlin = { ...loyal, myRole: 'merlin' as const, knownEvils: ids(loyal, '158'), questResults: ['fail', 'fail'] as PlayerObservation['questResults'] };
     // 7 派了一定有紅的 3578，忠臣讀成鐵紅；梅林沒看到 7（可能是莫德雷德），讀法照舊成立。
     expect(gateReds(merlin)).toEqual(gateReds(loyal));
     // 看得到四個紅（這一桌沒有莫德雷德）：7 一定是好人，讀法作廢。
     const sure = { ...merlin, knownEvils: ids(loyal, '1586') };
     expect(gateReds(sure)).not.toContain(ids(loyal, '7')[0]);
     expect(ironTeamBreach(sure, ids(loyal, '2370'))).toEqual([]);
+  });
+
+  it('梅林：紅方兩敗以前，閘門放行的隊和同一個座位的忠臣一樣（不從派得出、贊成得了的隊露出視野）', () => {
+    for (const [roles, record, ask] of SPOTS) {
+      const loyal = at(roles, record, ask);
+      if (loyal.questResults!.filter((r) => r === 'fail').length >= 2) continue;
+      const others = loyal.allPlayerIds.filter((id) => id !== loyal.myPlayerId);
+      const base = gateReds({ ...loyal, myRole: 'loyal', myTeam: 'good', knownEvils: [], knownWizards: undefined });
+      for (let k = 0; k + 4 <= others.length; k++) {
+        const merlin = { ...loyal, myRole: 'merlin' as const, myTeam: 'good' as const, knownWizards: undefined, knownEvils: others.slice(k, k + 4) };
+        expect(gateReds(merlin), record).toEqual(base);
+      }
+    }
+  });
+
+  it('正在派隊的隊長和讀歷史一樣：和前面的讀法矛盾時一起作廢，不是只丟掉現在這一個', () => {
+    // 派西 0 的拇指是 6、7：6 派過 2568，現在 7 派 3578。
+    const o = at('568107', '123, 234, 345, 456, 158, oxx, 2568 2-', { kind: 'vote', seat: '0', team: '3578' });
+    expect([...viewerOptions(o).oneRed!].sort()).toEqual(ids(o, '67').sort());
+    for (const id of ids(o, '67')) expect(ironViewNow(o).exposed(id)).toBe(false);
   });
 
   it('自己湖到的紅是事實：別人的讀法湊不進四個紅就不算', () => {
@@ -244,5 +265,74 @@ describe('ironFixTeam：換的隊挑自己看起來最會成功的', () => {
     const seen = (reds: string): number => seatTeamSafe({ ...loyal, myRole: 'merlin', knownEvils: ids(loyal, reds) }, ids(loyal, '2340'), 1)!;
     expect(seen('157')).toBeGreaterThan(0);
     expect(seen('157')).toBe(seen('238'));
+  });
+});
+
+describe('讀法不能擋掉自己的後驗認為幾乎一定全好的隊（#669 的兩題，第 5 局 2:2）', () => {
+  /** 前四局照牌譜，第 5 局接被否決的提議（只有隊上的人贊成）；和 `PercivalThetaLate.test.ts` 同兩題。 */
+  function r5(roles: string, record: string, seat: string, props: [string, string][]): PlayerObservation {
+    const o = at(roles, record, { kind: 'vote', seat, team: props[0][1] });
+    const played = props.map(([leader, t], i): VoteRecord => {
+      const team = o.allPlayerIds.filter((id) => ids(o, t).includes(id));
+      return { round: 5, attempt: i + 1, leader: ids(o, leader)[0], team, approved: false, votes: Object.fromEntries(o.allPlayerIds.map((x) => [x, team.includes(x)])) };
+    });
+    return { ...o, gamePhase: 'team_select', currentLeader: ids(o, seat)[0], proposedTeam: [], failCount: props.length, voteHistory: [...o.voteHistory.filter((v) => v.round < 5), ...played] };
+  }
+  const A = r5('432109', '129, 284, 384, 413, 534, oox, 6289, 7248, 8247, 9247, 0247, ooox, 0>4 x, 1690 6- 9- 0-, 2789 7- 8- 9-, 3250 5- 0-, 4567 5- 6- 7-, 5670, oooo, 4>3 x, 65790 8+, ooooo, 3>9 o', '0',
+    [['6', '34689'], ['7', '13478'], ['8', '12458'], ['9', '23469']]);
+  const B = r5('108394', '130, 210, 349, 468, 510, oox, 6480, 7680, 8640, 9468, 0648, ooox, 0>1 o, 1846 4- 6-, 2346 4- 6-, 3789 7- 9-, 4679 2+, 5469, oooo, 1>8 o, 64589 1+ 2+ 7+ 8-, ooooo, 8>2 o', '9',
+    [['5', '14578'], ['6', '56780'], ['7', '56780'], ['8', '23789']]);
+
+  it('後驗幾乎確定全好的隊：可以派，閘門不換', () => {
+    for (const [o, sure] of [[A, '56790'], [B, '24569']] as [PlayerObservation, string][]) {
+      expect(seatTeamSafe(o, ids(o, sure), 1)).toBeGreaterThan(1 - READS_OVERLAP_MIN);
+      expect(ironTeamBreach(o, ids(o, sure)), sure).toEqual([]);
+      expect(ironFixTeam(o, ids(o, sure)).sort()).toEqual(ids(o, sure).sort());
+    }
+  });
+
+  it('投票也一樣：別人派這一隊，自己不會被逼著反對', () => {
+    for (const [o, leader, sure] of [[A, '9', '56790'], [B, '6', '24569']] as [PlayerObservation, string, string][]) {
+      const vote: PlayerObservation = { ...o, gamePhase: 'team_vote', failCount: 3, voteHistory: o.voteHistory.slice(0, -1), currentLeader: ids(o, leader)[0], proposedTeam: ids(o, sure) };
+      expect(ironVoteBreach(vote), sure).toEqual([]);
+    }
+  });
+
+  it('共識層用同一個判斷：讓位的人是偏紅，不是鐵紅；任務和湖證明的照舊', () => {
+    for (const o of [A, B]) {
+      const r = ironRead(o, viewerOptions(o));
+      const given = [...new Set(r.violations.filter((v) => v.status === 'yield').map((v) => v.seat))];
+      expect(given).toEqual(expect.arrayContaining(ids(o, '67')));
+      const bins = verdictsFromIronRead(r, o.allPlayerIds);
+      for (const id of ids(o, '67')) expect(bins.find((v) => v.id === id)?.state).toBe('leanRed');
+    }
+    expect(gateReds(A).sort()).toEqual(expect.arrayContaining(ids(A, '34')));
+  });
+
+  it('任何一支後驗幾乎確定全好的隊，都不會被「隊上有紅」這幾條擋掉', () => {
+    let seen = 0;
+    for (const o of [A, B]) {
+      const all = o.allPlayerIds;
+      for (let m = 0; m < 1 << all.length; m++) {
+        const t = all.filter((_, i) => (m & (1 << i)) !== 0);
+        if (t.length !== 5 || (seatTeamSafe(o, t, 1) ?? 0) <= 1 - READS_OVERLAP_MIN) continue;
+        seen++;
+        const rules = ironViewNow(o).teamRules(o.myPlayerId, t).rules;
+        expect(rules.includes('R-RED') || rules.includes('R-CERT'), t.join()).toBe(false);
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+
+  it('兩敗以前，後驗照忠臣視角：派西的拇指、梅林的視野都不用；紅方是第三方', () => {
+    const p = at('568107', '123, 234, 345, 456, 158, oxx, 2568 2-, 3578 3-', { kind: 'team', seat: '8' });
+    expect(beliefViewOf({ ...p, myRole: 'percival', knownWizards: ids(p, '67') }, false)).toMatchObject({ myRole: 'loyal', knownEvils: [], knownWizards: undefined });
+    expect(beliefViewOf(A, true).myRole).toBe('percival');
+    const red = beliefViewOf({ ...p, myRole: 'morgana', myTeam: 'evil', knownEvils: ids(p, '12') }, true);
+    expect(red).toMatchObject({ myRole: 'loyal', knownEvils: [] });
+    expect(p.allPlayerIds).not.toContain(red.myPlayerId);
+    expect(seatRedsTogether(red, [])).toBeCloseTo(1, 6);
+    // 第三方眼裡沒有誰一定是好人。
+    for (const id of p.allPlayerIds) expect(seatRedsTogether(red, [id])).toBeGreaterThan(0);
   });
 });
