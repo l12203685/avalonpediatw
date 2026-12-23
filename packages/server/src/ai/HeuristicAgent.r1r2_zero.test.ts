@@ -377,8 +377,6 @@ describe('production path (ForwardAgent) · R1–R2 anomaly votes only where the
     if (a.rule === CONSENSUS) return a.players === 10 && a.kind === 'inner black' && ['loyal', 'percival', 'merlin'].includes(a.role);
     return a.rule.includes(IRON_TRACE) || a.rule.includes('表壞認定規則');
   }
-  /** 位元 1、16 的測試用的固定種子：[人數, 局數, 從第幾局開始]。位元關著時 5 人局有 2:0 和 1:1 的、6 人局有 2:1 的「省時間」外白。 */
-  const SAVE_SEEDS: [number, number, number][] = [[5, 27, 8], [6, 9, 0]];
   /** 第 3 局起（非強制）的每一張票：`rule()` = 投出這一張的規則（影子重播）。 */
   type LateVote = (v: { obs: PlayerObservation; vote: boolean; rule: () => string }) => void;
   async function scan(players: number, games: number, tuning?: Partial<AgentTuning>, first = 0, late?: LateVote): Promise<{ votes: number; anomalies: Anomaly[] }> {
@@ -453,37 +451,42 @@ describe('production path (ForwardAgent) · R1–R2 anomaly votes only where the
   }, 600_000);
 
   // `rules488` 位元 4、8（只有 10 人局有共識層）：開著時，第 1、2 局沒有人對自己派的隊投反對，派西維爾的內黑都在同座位忠臣也會投的範圍內。
+  // 位元關著時，種子 0–63 裡有這兩種票的就是這三局：第 1、61 局忠臣對自己派的隊投反對，第 56 局派西維爾只憑拇指投內黑。逐格的局面固定在 consensus/ConsensusLayer.test.ts。
   it('10 players, rules488 bits 4 + 8: nobody rejects a team of his own, Percival\'s inner black only where the loyal of his seat would', async () => {
-    // 接在上面那 16 局之後的另外 16 局（不同的種子）。
-    const { anomalies } = await scan(10, 16, { rules488: 15 }, 16);
-    const bad = anomalies.filter((a) => !allowedStrict(a));
+    const bad: Anomaly[] = [];
+    for (const g of [1, 56, 61]) bad.push(...(await scan(10, 1, { rules488: 15 }, g)).anomalies.filter((a) => !allowedStrict(a)));
     const show = bad.slice(0, 8).map((a) => `game ${a.game} R${a.round}-P${a.attempt} ${a.role} ${a.kind}${a.ownTeam ? ' (own team)' : ''}: ${a.rule}`).join('\n');
     expect(bad.length, `${bad.length} R1–R2 anomaly vote(s) outside the documented exceptions:\n${show}`).toBe(0);
   }, 600_000);
 
   // `rules488` 位元 1、16（Issue #488 B 的規則面，第 3 局起）：梅林／派西維爾在隊外、靠只有自己看得到的資訊證明「這隊不可能失敗」而投的贊成
-  // （`saveTime91` 位元 1）。5、6 人局梅林看得到全部紅方：位元關著時這批固定種子裡有。位元 1 = 藍方聽牌時一張都沒有；位元 16 = 1:1 也沒有。
-  // 紅方已經兩勝時不算（任務比隱藏重要，照舊；Realism91.test.ts 有那一格）。
+  // （`saveTime91` 位元 1）。位元 1 = 藍方聽牌時一張都沒有；加上位元 16 = 1:1 也沒有。紅方已經兩勝時不算（任務比隱藏重要，照舊）。
+  // 位元關著時會投、開著時不投的局面，逐格固定在 Realism91.test.ts（同樣走 `act()`）；這裡掃整局。
   it('5 and 6 players, rules488 bits 1 / 16: from R3 on, no off-team save-time approve by Merlin / Percival on a proof only their own sight gives (bit 1: blue match point, bit 16: 1:1)', async () => {
-    const count = async (rules488: number): Promise<Record<string, number>> => {
-      const n: Record<string, number> = {};
-      for (const [players, games, first] of SAVE_SEEDS) {
+    /** `seen` = 只有自己證得出來的隊外票有幾張；`cast` = 其中因為「省時間」投了贊成的。 */
+    const cells = async (rules488: number): Promise<Record<'blueMatchPoint' | 'even', { seen: number; cast: number }>> => {
+      const n = { blueMatchPoint: { seen: 0, cast: 0 }, even: { seen: 0, cast: 0 } };
+      // 主線在這批種子裡有這種票：5 人局 2:0（第 26、32 局）、1:1（第 8、9、11…局），6 人局 2:1（第 0、8 局）。
+      for (const [players, games, first] of [[5, 27, 8], [6, 9, 0]]) {
         await scan(players, games, { rules488 }, first, ({ obs, vote, rule }) => {
           const team = obs.proposedTeam ?? [];
-          if (!vote || team.includes(obs.myPlayerId) || (obs.myRole !== 'merlin' && obs.myRole !== 'percival')) return;
+          if (team.includes(obs.myPlayerId) || (obs.myRole !== 'merlin' && obs.myRole !== 'percival')) return;
           const redWins = obs.questResults.filter((r) => r === 'fail').length;
           if (redWins >= 2) return;
           if (!certainlyPasses(obs, buildCertainty(obs), team) || certainlyPasses(obs, buildCertainty(loyalViewOf(obs)), team)) return;
-          if (!rule().includes('save time')) return;
-          const cell = `${players} players, ${obs.questResults.length - redWins >= 2 ? 'blue match point' : '1:1'}`;
-          n[cell] = (n[cell] ?? 0) + 1;
+          const cell = n[obs.questResults.length - redWins >= 2 ? 'blueMatchPoint' : 'even'];
+          cell.seen += 1;
+          if (vote && rule().includes('save time')) cell.cast += 1;
         });
       }
       return n;
     };
-    expect(Object.keys(await count(0)).sort()).toEqual(['5 players, 1:1', '5 players, blue match point', '6 players, blue match point']);
-    expect(Object.keys(await count(1))).toEqual(['5 players, 1:1']);
-    expect(await count(17)).toEqual({});
+    const one = await cells(1);
+    expect(one.blueMatchPoint.seen + one.even.seen).toBeGreaterThan(0);
+    expect(one.blueMatchPoint.cast).toBe(0);
+    const both = await cells(17);
+    expect(both.blueMatchPoint.seen + both.even.seen).toBeGreaterThan(0);
+    expect([both.blueMatchPoint.cast, both.even.cast]).toEqual([0, 0]);
   }, 600_000);
 });
 

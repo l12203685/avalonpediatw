@@ -12,6 +12,8 @@ import { avoids, machineStats, spectrumMachine, type SeatState } from './Spectru
 import { setIronProviderRB, verdictsFromIronRead, type IronReadLike } from './ironInterface';
 import { CONSENSUS_DEFAULTS_RB, CONSENSUS_TUNING_KEYS_RB } from './consensusTuning';
 import type { AgentAction, PlayerObservation } from '../types';
+import { HeuristicAgent } from '../HeuristicAgent';
+import { withSeededRandom } from '../benchmark/agreement';
 
 // 0 刺客、7 莫甘娜、8 莫德雷德、6 奧伯倫、4 派西、3 梅林
 const ROLES = '078643';
@@ -195,6 +197,25 @@ describe('five-bin machine', () => {
     } finally {
       setIronProviderRB(undefined);
     }
+  });
+
+  // `rules488` 位元 8（Issue #488 C）：第 2 局第 3 次提議 1358，1 家是派西維爾、自己在隊上，5、8 家是他的兩根拇指。共識層「拇指未定就避開」要他投反對；
+  // 坐在 1 家、不看拇指的忠臣的格子不反對這一隊 → 他投了就是只憑拇指的內黑。走正式路徑 `HeuristicAgent.act()`。
+  it('rules488 bit 8: in R1–R2 Percival rejects a team he is on only when the loyal of his seat would too', () => {
+    const obs = observationOf(buildScenario({ id: 'cl8', cls: 'x', title: 'x', source: 'x', roles: '287015', record: ['137', '246', '357', '348', '135', 'ooo', '1356', '1578'],
+      ask: { kind: 'vote', seat: '1', team: '1358' }, expect: [] } as ScenarioFixture));
+    expect(obs.myRole).toBe('percival');
+    expect([...(obs.knownWizards ?? [])].sort()).toEqual([P('5'), P('8')]);
+    const loyal = { ...obs, myRole: 'loyal', knownWizards: undefined } as PlayerObservation;
+    expect(teamViolates(machineOf(T({}), obs, 'percival'), team('1358'), P('8'), P('1'))).toBe(true);
+    expect(teamViolates(machineOf(T({}), loyal, 'loyal'), team('1358'), P('8'), P('1'))).toBe(false);
+    const vote = (rules488: number): boolean | null => {
+      const agent = new HeuristicAgent(P('1'), undefined, undefined, { rules488 });
+      agent.onGameStart({ ...obs, gamePhase: 'team_select', currentRound: 1, failCount: 0, proposedTeam: [], voteHistory: [], questHistory: [], questResults: [] });
+      const a = withSeededRandom('488-8', () => agent.act(obs));
+      return a.type === 'team_vote' ? a.vote : null;
+    };
+    expect([0, 4, 8, 15].map(vote)).toEqual([false, false, true, true]);
   });
 
   it('module reads: direct read → iron red; R-CHAIN and cascade → lean red (60–70% reads); public blue beats a lean read; V-OVER → a fact only', () => {
