@@ -87,11 +87,11 @@ function sendable(o: PlayerObservation, tuning = T()): string[][] {
 }
 
 describe('percivalFlowLate: the flag', () => {
-  it('registered: all-off 0, default 1 (R3 only; bits 2, 4, 8, 16 off, see the #669 measurement), parses 0–31', () => {
+  it('registered: all-off 0, default 31 (R3–R5 + no posterior-changed check + θ cost), parses 0–31', () => {
     expect(LEGACY_AGENT_TUNING.percivalFlowLate).toBe(0);
-    expect(DEFAULT_AGENT_TUNING.percivalFlowLate).toBe(1);
-    expect(parseTuningFlag('percivalFlowLate')).toEqual({ percivalFlowLate: 1 });
-    expect(parseTuningFlag('percivalFlowLate=31')).toEqual({ percivalFlowLate: 31 });
+    expect(DEFAULT_AGENT_TUNING.percivalFlowLate).toBe(31);
+    expect(parseTuningFlag('percivalFlowLate')).toEqual({ percivalFlowLate: 31 });
+    expect(parseTuningFlag('percivalFlowLate=1')).toEqual({ percivalFlowLate: 1 });
     expect(parseTuningFlag('percivalFlowLate=2')).toEqual({ percivalFlowLate: 2 });
     expect(parseTuningFlag('percivalFlowLate=24')).toEqual({ percivalFlowLate: 24 });
     expect(() => parseTuningFlag('percivalFlowLate=32')).toThrow();
@@ -113,9 +113,9 @@ describe('percivalFlowLate: the flag', () => {
     const only4 = T({ percivalFlowLate: 2 });
     expect([r3, r4, r5].map((o) => percivalFlowLeadApplies(only4, o))).toEqual([false, true, false]);
     expect(percivalFlowLeadApplies(OFF, obsQ(['fail'], 'P3', ['P2', 'P7']))).toBe(true);
-    // 預設只開第 3 局；全開 = 31。
-    expect([r3, r4, r4b, r5].map((o) => percivalFlowLeadApplies(DEFAULT_AGENT_TUNING, o))).toEqual([true, false, false, false]);
-    expect([r3, r4, r4b, r5].map((o) => percivalFlowLeadApplies(T({ percivalFlowLate: 31 }), o))).toEqual([true, true, true, true]);
+    // 預設第 3～5 局都開；只開第 3 局（#601 當時的預設）= 1。
+    expect([r3, r4, r4b, r5].map((o) => percivalFlowLeadApplies(DEFAULT_AGENT_TUNING, o))).toEqual([true, true, true, true]);
+    expect([r3, r4, r4b, r5].map((o) => percivalFlowLeadApplies(T({ percivalFlowLate: 1 }), o))).toEqual([true, false, false, false]);
     expect(percivalFlowLeadApplies(DEFAULT_AGENT_TUNING, obsQ(['fail', 'fail'], 'P3', ['P2', 'P7']))).toBe(true);
   });
 
@@ -127,7 +127,7 @@ describe('percivalFlowLate: the flag', () => {
     }
   });
 
-  it('blue two wins with the θ bit: the whole agent changes only the thumb seat, and the explanation says so', () => {
+  it('blue two wins with the θ bit (default): the whole agent changes only the thumb seat, and the explanation says so', () => {
     const run = (o: PlayerObservation, tuning: AgentTuning) => withSeededRandom('theta-late', () => {
       const agent = new HeuristicAgent(o.myPlayerId, undefined, undefined, tuning);
       agent.onGameStart(o);
@@ -141,8 +141,8 @@ describe('percivalFlowLate: the flag', () => {
       [['fail', 'success', 'success'], ['P1', 'P2'], 'P1', '我比較相信1家是莫甘娜'],
     ] as [Q[], [string, string], string, string][]) {
       const o = obsQ(q, 'P3', thumbs);
-      const old = run(o, DEFAULT_AGENT_TUNING);
-      const now = run(o, T({ percivalFlowLate: 31 }));
+      const old = run(o, T({ percivalFlowLate: 1 }));
+      const now = run(o, DEFAULT_AGENT_TUNING);
       expect(old.team).toContain(out);
       expect(now.team).not.toContain(out);
       expect(now.team.filter((id) => !old.team.includes(id))).toHaveLength(1);

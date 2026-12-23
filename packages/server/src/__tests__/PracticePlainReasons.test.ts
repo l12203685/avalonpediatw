@@ -328,7 +328,7 @@ describe('白話理由：忠臣與派西的湖、紅方兩勝的第 4 局（純�
   it('派西：紅方兩勝的第 4 局派隊——兩個世界、只看開不開藍、「不讓兩個紅方同車」，不講機率（#590）', () => {
     // 2、7家兩根拇指（這一格舊的派法和兩個世界挑的隊不一樣：舊的 1、3、4、8、9家）。
     const o = r4mp({ myRole: 'percival', knownWizards: ['s2', 's7'] } as Partial<PlayerObservation>);
-    // 第 4 局的位元（`percivalFlowLate` 2）預設關著，這裡開起來看說法。
+    // 固定在只開局數的位元（`percivalFlowLate` 7），看第 4 局的說法。
     const agent = new HeuristicAgent('s3', undefined, undefined, { ...DEFAULT_AGENT_TUNING, percivalFlowLate: 7 });
     const a = agent.act(o);
     if (a.type !== 'team_select') throw new Error('team');

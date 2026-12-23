@@ -2086,7 +2086,7 @@ export interface AgentTuning extends ConsensusTuningRB {
    * （`RoleStrategy` 的 findMerlin +0.6、`percivalThumbPlan39` 的「只上過成功的任務就帶」），沒走兩個世界挑隊的提議（好人兩勝的第 3 局 2:0、第 4 局 2:1）
    * 只檢查拇指那一格（`percivalThumbSeatCheck`；wiki-207 二「選公開資訊推得出來的組合」「用最小幅度修正」）。
    * 第 4 局 1:2 一樣穩的隊裡挑隊上沒有紅的機率最高的（忠臣隊長的 `matchPointTeam` 同一條）。
-   * 預設 1（只開第 3 局）：全開（31）的配對自對戰三藍變多，但梅林被刺的局也變多，先關著等站長決定（`docs/ai/PERCIVAL_CALIBRATION.md` 最後一節）。
+   * 預設 31（全開）；1 = 只開第 3 局（2026-12-23 之前的派法，要退回就設 1）。量測見 `docs/ai/PERCIVAL_CALIBRATION.md` 最後一節。
    */
   percivalFlowLate: number;
   /**
@@ -3797,7 +3797,7 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   merlinLoyalBaseR: 0.7,
   // 2026-12-17 站長「忠臣的區間判斷法 打開 並且同時修正」：忠臣派隊、投票照區間判斷法（LOYAL_VIEW.md §15、§16）；不看量測決定，量測照實記錄。
   loyalInterval: 3,
-  percivalFlowLate: 1, // 派西兩個世界挑隊延伸到第 3 局（wiki-176 思考 SOP；0:2 照 wiki-207 一只看開不開藍）；第 4、5 局、θ 代價（位元 2、4、8、16）先關，見 #590、#669 的量測
+  percivalFlowLate: 31, // 派西兩個世界挑隊延伸到第 3～5 局（wiki-176 思考 SOP；紅方兩勝照 wiki-207 一只看開不開藍、第 4 局最多一個不確定的人）＋第 3 局起不看後驗有沒有被改到（8）＋派梅林照 θ 代價（16）；#590
   beliefLeadBlend: 0.5,
   goodBayesR4Mix: false,
   beliefRecursiveLeadScope: 2,
@@ -5097,7 +5097,7 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     return { [name]: value } as Partial<AgentTuning>;
   }
   if (name === 'percivalFlowLate') {
-    const value = raw === undefined ? 1 : /^[0-9]{1,2}$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+    const value = raw === undefined ? 31 : /^[0-9]{1,2}$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
     if (!Number.isInteger(value) || value < 0 || value > 31) throw new Error(`percivalFlowLate needs 0–31 (bits: 1 = R3, 2 = R4, 4 = R5, 8 = no posterior-changed check from R3, 16 = θ cost for sending Merlin from R3), got "${raw}"`);
     return { percivalFlowLate: value };
   }
