@@ -14,7 +14,7 @@
  *   讀到自己（好人）的讀法一律作廢——自己永遠不會是偏紅。
  */
 import type { PlayerObservation } from '../types';
-import { ironRead } from '../IronRead';
+import { ironRead, viewerOptions } from '../IronRead';
 
 /** 'fact' = 不換格，只記在那一家的 `facts`（例：V-OVER）。 */
 export type IronState = 'ironRed' | 'ironBlue' | 'leanRed' | 'leanBlue' | 'fact';
@@ -35,10 +35,10 @@ export type IronProvider = (obs: PlayerObservation) => readonly IronVerdict[];
 
 /**
  * 預設的鐵邏輯模組：`ironRead` 開 `lean`（連坐讀、R-CHAIN 記成偏紅，不當事實）與 `knownGood`（好人陣營的觀察者，自己一定是好人：
- * 內建資訊最優先）。呼叫端傳的是觀察者的視角（忠臣＝公開紀錄＋自己是好人）；只用公開紀錄與「自己是不是好人」，不用其他私下資訊。
+ * 內建資訊最優先）。和動作閘門同一份（`viewerOptions`）；呼叫端傳的是觀察者的視角（狀態機給的是忠臣視角的複本）。
  */
 export const defaultIronProvider: IronProvider = (obs) =>
-  verdictsFromIronRead(ironRead(obs, { lean: true, knownGood: obs.myTeam === 'good' ? [obs.myPlayerId] : [] }), obs.allPlayerIds);
+  verdictsFromIronRead(ironRead(obs, viewerOptions(obs)), obs.allPlayerIds);
 
 /** undefined = 預設模組；null = 不接（暫代版）；其他 = 測試或量測換上的模組。 */
 let provider: IronProvider | null | undefined;

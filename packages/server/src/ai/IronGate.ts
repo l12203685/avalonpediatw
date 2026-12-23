@@ -15,6 +15,7 @@
  */
 import type { AgentAction, PlayerObservation } from './types';
 import { buildCertainty, buildPublicCertainty } from './belief/Certainty';
+import { seatTeamSafe } from './belief/referencePosterior';
 import { IRON_GATE_ONLY, PROTECT_SOFT, endorsedThisRound, failsRequiredOf, ironViewNow, type IronRule, type IronView } from './IronRead';
 import { observerTeamBreach } from './ObserverRules';
 import { teamGateBreach } from './LogicGates';
@@ -160,8 +161,12 @@ function percivalR1ThumbFilters(obs: PlayerObservation, team: readonly string[])
   return [(t: readonly string[]): boolean => noAddedThumb(t) && (origSandwich || !sandwiches(t)), noAddedThumb];
 }
 
+/** 換隊的一個候選：會成功的機率（百萬分之幾；紅方 0）、和原本的重疊、雜湊。 */
+interface Repair { t: string[]; p: number; s: number; h: number }
+
 /**
- * 隊長的提議違反鐵邏輯 → 換成同樣人數、不違反的隊：原本有放自己就放自己，和原本的隊重疊最多，同分照局面雜湊（固定、不用亂數）。
+ * 隊長的提議違反鐵邏輯 → 換成同樣人數、不違反的隊：原本有放自己就放自己；藍方挑自己看起來最會成功的（`seatTeamSafe`），差不多再比和原本的隊
+ * 重疊多少，同分照局面雜湊（固定、不用亂數）。紅方照舊只比重疊（自己是紅，不照「最乾淨」挑）。
  * 換的隊也要過表壞認定規則（非強制）與藍方自己的閘門（一定失敗、湖鏈支配、證明的紅、梅林看到的紅）。找不到就照原本的（計數）——
  * 那是鐵邏輯（公開＋自己是好人）和自己的私人資訊（自己的湖、梅林的視野）衝突：私人的真相優先（A0），不派自己證明的紅。
  */
@@ -177,8 +182,9 @@ export function ironFixTeam(obs: PlayerObservation, team: readonly string[]): st
   const knownRedsIn = (t: readonly string[]): number => t.filter((id) => id === me || obs.knownEvils.includes(id)).length;
   const origReds = knownRedsIn(team);
   const ok = teamChecker(obs, view);
-  const search = (keep: ((t: readonly string[]) => boolean) | null): { t: string[]; s: number; h: number } | null => {
-    let best: { t: string[]; s: number; h: number } | null = null;
+  const fails = failsRequiredOf(obs, round);
+  const search = (keep: ((t: readonly string[]) => boolean) | null): Repair | null => {
+    let best: Repair | null = null;
     for (const t of combos(obs.allPlayerIds, team.length)) {
       if (withMe && !t.includes(me)) continue;
       if (good && obs.myRole === 'merlin' && !keepSeen && t.some((id) => obs.knownEvils.includes(id))) continue;
@@ -187,12 +193,13 @@ export function ironFixTeam(obs: PlayerObservation, team: readonly string[]): st
       // 紅方：盡量保留原本帶的紅（同分時）。
       const s = t.filter((id) => orig.has(id)).length * 2 + (good ? 0 : (knownRedsIn(t) === origReds ? 1 : 0));
       const h = hash01(`${me}|${round}|${obs.failCount ?? 0}|${[...t].sort().join(',')}|iron`);
-      if (!best || s > best.s || (s === best.s && h < best.h)) best = { t, s, h };
+      const p = good ? Math.round((seatTeamSafe(obs, t, fails) ?? 0) * 1e6) : 0;
+      if (!best || p > best.p || (p === best.p && (s > best.s || (s === best.s && h < best.h)))) best = { t, p, s, h };
     }
     return best;
   };
   // 派西第 1 局的姆指規則先守（依序放寬）；沒有任何一隊守得住才只看鐵邏輯（鐵邏輯優先）。
-  let best: { t: string[]; s: number; h: number } | null = null;
+  let best: Repair | null = null;
   for (const keep of [...percivalR1ThumbFilters(obs, team), null]) {
     best = search(keep);
     if (best) break;

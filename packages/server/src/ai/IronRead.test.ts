@@ -2,8 +2,8 @@
  * 鐵邏輯讀法（IronRead.ts；站長 2026-12-05「從任意第三方去讀每個人的主觀視角，也必須成立」）：站長舉的例子與百科的例子。
  */
 import { describe, expect, it } from 'vitest';
-import type { LakePublicRecord, QuestRecord, VoteRecord } from './types';
-import { endorsedThisRound, ironRead, type IronHistory, IronView } from './IronRead';
+import type { LakePublicRecord, PlayerObservation, QuestRecord, VoteRecord } from './types';
+import { endorsedThisRound, ironRead, ironViewNow, type IronHistory, IronView } from './IronRead';
 
 const IDS = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P10'];
 
@@ -141,3 +141,18 @@ function worldsOf(h: IronHistory): number[] {
     questResults: [], gamePhase: 'team_select', voteHistory: [], questHistory: h.questHistory, proposedTeam: [], lakeHistory: h.lakeHistory, myLakeResults: [],
   }, { self: 'free', sight: false, ownLakeResults: false });
 }
+
+describe('IronRead：還湖是習慣，不是邏輯', () => {
+  it('被說壞、下一湖沒有還給公開確定的好人：不會只因為這樣變成鐵紅', () => {
+    // 1-1、2-1 各兩張失敗 → P8、P9、P10 一定是好人。P4 湖 P1 說壞，P1 湖 P5（沒有還給 P8～P10）。
+    const q = [quest(1, ['P1', 'P2', 'P3'], 2), quest(2, ['P4', 'P5', 'P6', 'P7'], 2), quest(3, ['P7', 'P8', 'P9', 'P10'], 0)];
+    const h = hist([], q, [lake(2, 'P4', 'P1', 'evil'), lake(3, 'P1', 'P5', 'good')]);
+    expect(ironRead(h, { conventions: true }).seats.P1.status).toBe('red');
+    for (const lean of [false, true]) expect(ironRead(h, { lean }).seats.P1.status).toBe('open');
+    const obs = {
+      myPlayerId: 'P9', myRole: 'loyal', myTeam: 'good', playerCount: 10, allPlayerIds: IDS, knownEvils: [], currentRound: 4, currentLeader: 'P9', failCount: 0,
+      questResults: ['fail', 'fail', 'success'], gamePhase: 'team_select', voteHistory: [], questHistory: q, proposedTeam: [], lakeHistory: h.lakeHistory, myLakeResults: [],
+    } as PlayerObservation;
+    expect(ironViewNow(obs).exposed('P1')).toBe(false);
+  });
+});

@@ -5,7 +5,11 @@ import { describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { PlayerObservation, QuestRecord, VoteRecord } from './types';
-import { enforceIronRules, ironExemption, ironFixDeclare, ironFixLake, ironTeamBreach } from './IronGate';
+import { enforceIronRules, ironExemption, ironFixDeclare, ironFixLake, ironFixTeam, ironTeamBreach, ironVoteBreach } from './IronGate';
+import { ironRead, ironViewNow, viewerOptions } from './IronRead';
+import { verdictsFromIronRead } from './consensus/ironInterface';
+import { seatTeamSafe } from './belief/referencePosterior';
+import { buildScenario, observationOf, type ScenarioAsk } from './scenarios/scenarioSuite';
 
 const IDS = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P10'];
 const src = (rel: string): string => fs.readFileSync(path.resolve(__dirname, rel), 'utf8');
@@ -101,5 +105,99 @@ describe('IronGate：紅方的例外', () => {
     expect(ironFixDeclare(red, 'P3', 'good')).toBe('evil');
     expect(ironFixDeclare(red, 'P5', 'good')).toBe('good');
     expect(ironFixDeclare(obsOf('P2', 'good'), 'P3', 'good')).toBe('good');
+  });
+});
+
+/** 牌譜寫法（`scenarioSuite`）的局面；座位寫字元，0 = 10 家。 */
+function at(roles: string, record: string, ask: ScenarioAsk): PlayerObservation {
+  return observationOf(buildScenario({ id: 'one-ruler', cls: 'x', title: '', source: '', roles, record: record.split(', '), ask, expect: [] }));
+}
+const ids = (obs: PlayerObservation, seats: string): string[] => [...seats].map((c) => obs.allPlayerIds[(Number(c) || 10) - 1]);
+/** 自己的視角裡一定是紅的人。 */
+const gateReds = (obs: PlayerObservation): string[] => {
+  const v = ironViewNow(obs);
+  return v.idsOf(v.subjective(obs.myPlayerId).reduce((a, w) => a & w, v.full));
+};
+const T3 = '123, 234, 345, 456, 158, oxx, 2567, 3578, 2468';
+
+describe('同一把尺：閘門和共識層讀出一樣的鐵紅', () => {
+  const SPOTS: readonly [string, string, ScenarioAsk][] = [
+    ['518764', `${T3}, 2469`, { kind: 'team', seat: '0' }],
+    ['458706', '147, 260, 356, 479, 590, oox, 5690, 5790 6+, 5890, 3590, 4590, oooo, 0>2 o', { kind: 'team', seat: '1' }],
+    ['690417', '160, 123, 245 3+, 458 3+, 125, ooo, 1256, 1258 7+, 1258 7+, 1259, 2340, ooox, 0>3 x, 1257, 1258, 1360 3-, 2478 27-', { kind: 'team', seat: '5' }],
+    ['574836', '147, 269, 370, 458, 579, oxx, 1246, 2347, 1268, 1590, 1260, oooo, 0>6 o, 1236', { kind: 'team', seat: '2' }],
+  ];
+  it('讀出來的鐵紅：閘門裡一定是紅；共識層只算偏紅的人，閘門不會自己當成讀出來的事實', () => {
+    for (const [roles, record, ask] of SPOTS) {
+      const obs = at(roles, record, ask);
+      const r = ironRead(obs, viewerOptions(obs));
+      const iron = verdictsFromIronRead(r, obs.allPlayerIds).filter((v) => v.state === 'ironRed').map((v) => v.id);
+      expect(gateReds(obs).sort(), record).toEqual([...iron].sort());
+    }
+  });
+
+  it('連坐讀只算偏紅：1257 可以派（以前 1、6 被連坐成鐵紅，擋掉）', () => {
+    const obs = at(...SPOTS[2]);
+    expect(ironTeamBreach(obs, ids(obs, '1257'))).toEqual([]);
+    expect(gateReds(obs).sort()).toEqual(ids(obs, '30').sort());
+  });
+
+  it('直接讀還是鐵的：158 兩張失敗之後派 3578 的 7 是鐵紅，帶 7 的隊不能派；6 不是', () => {
+    const obs = at(...SPOTS[0]);
+    expect(gateReds(obs).sort()).toEqual(ids(obs, '578').sort());
+    expect(ironTeamBreach(obs, ids(obs, '2670'))).toContain('R-RED');
+    expect(ironTeamBreach(obs, ids(obs, '2340'))).toEqual([]);
+  });
+
+  it('派西：自己的牌和拇指最優先——坐過 158、出了成功，拇指 5、6 → 6 是梅林，帶 6 的隊不擋', () => {
+    const obs = at('857416', T3, { kind: 'vote', seat: '1', team: '1269' });
+    expect(viewerOptions(obs).knownGood).toEqual(ids(obs, '16'));
+    expect(viewerOptions(obs).knownRed).toEqual(ids(obs, '58'));
+    expect(ironVoteBreach(obs)).toEqual([]);
+    expect(ironVoteBreach({ ...obs, proposedTeam: ids(obs, '1259') })).toContain('V-RED');
+  });
+
+  it('梅林照忠臣看得到的讀：視野不進這把尺', () => {
+    const loyal = at(...SPOTS[0]);
+    const merlin = { ...loyal, myRole: 'merlin' as const, knownEvils: ids(loyal, '157') };
+    expect(viewerOptions(merlin)).toEqual(viewerOptions(loyal));
+    expect([...ironViewNow(merlin).worlds]).toEqual([...ironViewNow(loyal).worlds]);
+  });
+
+  it('自己湖到的紅是事實：別人的讀法湊不進四個紅就不算', () => {
+    const base = obsOf('P9', 'good', { currentRound: 3, myLakeResults: [{ round: 2, targetId: 'P8', result: 'evil' }] });
+    expect(viewerOptions(base).knownRed).toEqual(['P8']);
+    expect(viewerOptions({ ...base, myLakeResults: [] }).knownRed).toEqual([]);
+  });
+
+  it('保護局：隊上只有一個確定的紅，正在派的隊長不會被讀成鐵紅（和讀歷史同一個判斷）', () => {
+    // 第 4 局 4 家派 24690；0 說 9 壞，這一隊一定有一個紅，但要兩張才失敗。
+    const obs = at('589376', '137, 246, 390, 467, 158, oxx, 2460 37+, oooo, 0>9 x, 2467, 3468, 2459, 2460 37+, oooo, 9>3 o, 12460, 24670, 23460', { kind: 'vote', seat: '2', team: '24690' });
+    expect(ironViewNow(obs).exposed(obs.currentLeader)).toBe(false);
+  });
+});
+
+describe('ironFixTeam：換的隊挑自己看起來最會成功的', () => {
+  it('藍方：沒有哪一支不違反的隊比換出來的更穩', () => {
+    const obs = at('518764', `${T3}, 2469`, { kind: 'team', seat: '0' });
+    const bad = ids(obs, '2670');
+    const fixed = ironFixTeam(obs, bad);
+    expect(ironTeamBreach(obs, fixed)).toEqual([]);
+    expect(fixed).toContain(obs.myPlayerId);
+    const rest = obs.allPlayerIds.filter((id) => id !== obs.myPlayerId);
+    let top = 0;
+    for (const a of rest) for (const b of rest) for (const c of rest) {
+      if (!(a < b && b < c)) continue;
+      const t = [obs.myPlayerId, a, b, c];
+      if (ironTeamBreach(obs, t).length === 0) top = Math.max(top, seatTeamSafe(obs, t, 1) ?? 0);
+    }
+    expect(seatTeamSafe(obs, fixed, 1)).toBeCloseTo(top, 5);
+  });
+
+  it('梅林換隊用忠臣視角評分：看得到誰是紅不影響分數', () => {
+    const loyal = at('518764', `${T3}, 2469`, { kind: 'team', seat: '0' });
+    const seen = (reds: string): number => seatTeamSafe({ ...loyal, myRole: 'merlin', knownEvils: ids(loyal, reds) }, ids(loyal, '2340'), 1)!;
+    expect(seen('157')).toBeGreaterThan(0);
+    expect(seen('157')).toBe(seen('238'));
   });
 });
