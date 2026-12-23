@@ -54,6 +54,7 @@ import type { PlayerObservation } from './types';
 import { bayesOptionsOf, bayesRedShare, bayesTeamClean, bayesTeamRedsBelow, type BayesOptions } from './belief/BayesBelief';
 import { r4MatchPointCell, r4MatchPointNow } from './R4MatchPoint';
 import { leaderAhead, tailLeaderOf, tailWhiteCore } from './GoodVoteAlt';
+import { tailFirstVote } from './TailFirstVote';
 
 /** 診斷計數（自我對打拆解用；不影響決策）。 */
 export const round84Stats = { b1Checked: 0, b1White: 0, b2Checked: 0, b2White: 0, barKept: 0, r1Checked: 0, r1White: 0, r2Checked: 0, r2White: 0 };
@@ -97,8 +98,25 @@ export interface EarlyGo84Eval {
   best: number;
 }
 
+/** `forecastTeam84` 的快取：答案只看公開紀錄，同一手從不同座位的視角問都一樣（那些視角共用同一個 `voteHistory` 陣列）。 */
+const forecastCache = new WeakMap<object, Map<string, { quests: unknown; lakes: unknown; team: string[] }>>();
+
 /** 站在 `leader` 的位置（公開視角，他當自己是藍）會派的隊：他＋公開最乾淨的 k − 1 個人。 */
 export function forecastTeam84(obs: PlayerObservation, leader: string, k: number, opts: Readonly<BayesOptions>): string[] {
+  // 自己當隊長時視角帶著自己湖到的結果，不是公開紀錄：不快取。
+  if (leader === obs.myPlayerId) return forecastNow84(obs, leader, k, opts);
+  let byKey = forecastCache.get(obs.voteHistory);
+  if (!byKey) { byKey = new Map(); forecastCache.set(obs.voteHistory, byKey); }
+  const key = JSON.stringify([leader, k, obs.gamePhase, obs.currentRound, obs.failCount, obs.currentLeader, obs.proposedTeam, obs.redLoyalView, obs.goLikeOwnViewFc,
+    obs.voteHistory.length, obs.questHistory.length, obs.lakeHistory?.length ?? 0, opts]);
+  const hit = byKey.get(key);
+  if (hit && hit.quests === obs.questHistory && hit.lakes === obs.lakeHistory) return hit.team;
+  const team = forecastNow84(obs, leader, k, opts);
+  byKey.set(key, { quests: obs.questHistory, lakes: obs.lakeHistory, team });
+  return team;
+}
+
+function forecastNow84(obs: PlayerObservation, leader: string, k: number, opts: Readonly<BayesOptions>): string[] {
   const share = bayesRedShare(publicView(obs, leader), opts);
   const others = obs.allPlayerIds.filter((id) => id !== leader)
     .sort((a, b) => (share.get(a) ?? 0.5) - (share.get(b) ?? 0.5) || a.localeCompare(b, undefined, { numeric: true }));
@@ -231,6 +249,9 @@ export function sixWhiteEstimate84(tuning: Readonly<AgentTuning>, obs: PlayerObs
     if (reds.has(id)) { if (on) othersYes++; else offReds.push(id); continue; }
     if (id === obs.currentLeader) { othersYes++; continue; }
     const v = publicView(obs, id);
+    // 藍方的票先看尾家（`tailFirstVote`，TailFirstVote.ts）：估他會不會白，就問同一個函式。
+    const compared = tailFirstVote(tuning, v);
+    if (compared !== null) { if (compared.vote) othersYes++; continue; }
     // 紅方兩勝的第 4 局（`r4MatchPoint` 位元 2）：藍方照 P(隊上不到兩個紅) 投，估的時候也用同一個量。
     const p = (twoRed ? bayesTeamRedsBelow(v, team, 2, opts) : bayesTeamClean(v, team, opts)) ?? 0;
     if (on) { if (p >= onTau) othersYes++; continue; }

@@ -1,0 +1,232 @@
+/**
+ * 投票先看尾家（`tailFirstVote`；#678）：第 3 局起、非強制的提議，忠臣和派西（梅林照坐在他位置、只看公開紀錄的忠臣投）比較兩件事——
+ *   放行＝這隊現在出任務不會失敗；
+ *   等下去＝否決之後，後面的隊長一路到尾家強制局派的隊不會失敗（前面的提議不一定過得了，所以大半看尾家）。
+ * 不是拿「這隊乾不乾淨」去跟一個固定門檻比。
+ *
+ * 百科（〈尾家與強制局〉wiki-206「決策順序」）：1. 尾家是誰、可不可信；2. 眼前的組合比尾家可能會派的組合好還是差；3. 洗掉之後的代價。四種情況：
+ *   - 尾家可信、這隊可疑 → 保尾：外黑照投，隊內內黑，把任務留給尾家；
+ *   - 尾家可疑、這隊夠好 → 洗尾：開外白讓組合先過；
+ *   - 都可信 → 正常票；都可疑 → 正常外黑（紅方兩勝、後面都可疑時，眼前最乾淨的隊就是最後的機會）。
+ * 「正常票是預設，洗尾、保尾都是少數」：在隊上預設贊成，反對要靠上面的比較掙來；不在隊上預設反對。
+ *
+ * 其他原則：
+ *   - 第 4 局（7 人以上）要兩張失敗：問的是「有沒有兩個紅同車」，不是「有沒有紅」（〈聽牌與決勝局〉wiki-207）。
+ *   - 先算票（〈內黑〉wiki-148「內黑改變不了結果就只剩傳遞訊息，同時也只剩代價」）：這票改變不了結果時，要差很多才內黑。
+ *   - 自己這一局後面還會當隊長 → 不開外白（wiki-206「自己有派票回合時開外白＝很像在逃避給組合」）。
+ *   - 派西：尾家是還分不出來的拇指 → 不急著洗（wiki-206）。
+ *
+ * 三個角色同一個函式：派西用自己的後驗（含拇指），梅林的票是公開視角這個函式的結果再加上他看得到的紅（ForwardAgent 的 `merlinNormalVote`）。
+ * 只用這個座位看得到的資訊。比較用的是同一份後驗的兩個值，後驗整體偏悲觀時兩邊一起偏。
+ */
+import type { AgentTuning } from './AgentTuning';
+import type { PlayerObservation } from './types';
+import { bayesOptionsOf, bayesRedShare, bayesWorlds } from './belief/BayesBelief';
+import { failsNeeded, fullReuseOfLastSuccess, reuseWhiteNow } from './BlueRound38';
+import { goodVouchTeamConstraint } from './GoodLakeFollowUp';
+import { leaderAhead } from './GoodVoteAlt';
+import { certaintyFor } from './LogicGates';
+import { forecastTeam84 } from './Round84';
+import { evilCountFor, popcount } from './worlds';
+
+/** 比較用的差距和「夠好」的門檻（整數或半數的大原則，不是照某一版後驗調的）。 */
+export const TAIL_FIRST = {
+  /** 內黑：等下去要比放行可靠這麼多（紅方兩勝、這票可能決定結果）。 */
+  keepKey: 0.1,
+  /** 內黑：紅方還沒兩勝，或這票改變不了結果。 */
+  keepCalm: 0.25,
+  /** 外白：放行要比等下去可靠這麼多。 */
+  wash: 0.1,
+  /** 外白洗尾：這隊本身要夠好（一張失敗的局；紅方兩勝時用 goodKey）。 */
+  good: 0.5,
+  goodKey: 0.6,
+  /** 要兩張失敗的局：看不出兩個紅同車。 */
+  goodTwo: 0.8,
+  /** 最後機會：這隊要接近我叫得出來最乾淨的隊。 */
+  near: 0.9,
+  /** 可信＝紅的機會不到場上平均的一半；可疑＝不低於平均。 */
+  trust: 0.5,
+  /** 紅方隊長在要兩張失敗、紅方還沒兩勝的局，派出來的隊湊不到兩個紅的比例（真人牌譜約七成，取一半）。 */
+  lonePair: 0.5,
+} as const;
+
+/** 位元 1 = 在隊上（內黑／內白）；2 = 不在隊上（外白／外黑）。 */
+export function tailFirstMode(tuning: Readonly<Partial<AgentTuning>>): number {
+  return tuning.tailFirstVote ?? 0;
+}
+
+/** 這一票歸這個比較管嗎（第 3 局起、非強制、好人、自己不是隊長；紅方照忠臣投票的視角不管）。五格規則、區間投票看這個決定要不要讓開。 */
+export function tailFirstApplies(tuning: Readonly<Partial<AgentTuning>>, obs: PlayerObservation): boolean {
+  if (obs.gamePhase !== 'team_vote' || obs.myTeam !== 'good' || obs.redLoyalView === true) return false;
+  if ((obs.currentRound ?? 1) < 3 || (obs.failCount ?? 0) >= 4 || obs.currentLeader === obs.myPlayerId) return false;
+  const team = obs.proposedTeam ?? [];
+  return team.length > 0 && (tailFirstMode(tuning) & (team.includes(obs.myPlayerId) ? 1 : 2)) !== 0;
+}
+
+export interface LaterLeader {
+  id: string;
+  /** 他是紅的機會（自己 0）。 */
+  red: number;
+  /** 他派的隊不會失敗。 */
+  safe: number;
+}
+
+export interface TailFirstRead {
+  /** 這一局幾張失敗才會失敗。 */
+  need: number;
+  /** 放行：這隊現在出任務不會失敗。 */
+  go: number;
+  /** 等下去：後面的隊長一路到尾家派的隊不會失敗。 */
+  wait: number;
+  /** 贊成比反對好多少＝go − wait（給之後的騎士風格層用：接近 0 = 兩種票差不多）。 */
+  value: number;
+  /** 後面的隊長，照輪到的順序；最後一個是尾家。 */
+  later: LaterLeader[];
+  /** 我叫得出來最乾淨的隊（不在隊上時不含自己）。 */
+  best: number;
+  /** 紅方兩勝。 */
+  key: boolean;
+  /** 這票可能決定過不過。 */
+  decides: boolean;
+  /** 場上別人是紅的平均機會。 */
+  base: number;
+}
+
+function bestOf(bits: readonly number[], k: number, start: number, safe: (mask: number) => number): number {
+  let best = 0;
+  const pick = (from: number, left: number, mask: number): void => {
+    if (left === 0) { best = Math.max(best, safe(mask)); return; }
+    for (let i = from; i <= bits.length - left; i++) pick(i + 1, left - 1, mask | bits[i]);
+  };
+  pick(0, k, start);
+  return best;
+}
+
+/** 比較的兩邊（觀察者自己的後驗）。強制局、沒有隊、後驗沒有世界時 null。 */
+export function tailFirstRead(tuning: Readonly<AgentTuning>, obs: PlayerObservation): TailFirstRead | null {
+  const fc = obs.failCount ?? 0;
+  const team = obs.proposedTeam ?? [];
+  if (fc >= 4 || team.length === 0) return null;
+  const opts = bayesOptionsOf(tuning);
+  const post = bayesWorlds(obs, opts);
+  if (post.worlds.length === 0) return null;
+  const me = obs.myPlayerId;
+  const ids = obs.allPlayerIds;
+  const k = team.length;
+  const need = failsNeeded(obs);
+  const key = (obs.questResults ?? []).filter((r) => r === 'fail').length >= 2;
+  const safe = (mask: number, leaderBit = 0): number => {
+    let s = 0;
+    for (let i = 0; i < post.worlds.length; i++) {
+      const w = post.worlds[i];
+      if ((w & leaderBit) === 0 && popcount(w & mask) < need) s += post.wts[i];
+    }
+    return s;
+  };
+  const maskOf = (t: readonly string[]): number => t.reduce((m, id) => m | post.bitOf(id), 0);
+  const others = ids.filter((id) => id !== me).map((id) => post.bitOf(id));
+  const share = bayesRedShare(obs, opts);
+  const go = safe(maskOf(team));
+  const mine = bestOf(others, k - 1, post.bitOf(me), safe);
+  const later: LaterLeader[] = [];
+  for (let o = 1; o <= 4 - fc; o++) {
+    const id = leaderAhead(obs, o);
+    if (id === null) continue;
+    if (id === me) { later.push({ id, red: 0, safe: mine }); continue; }
+    const red = share.get(id) ?? 0.5;
+    // 他是藍：照他的位置、只看公開紀錄派的隊；他是紅：放得進足夠的紅就放（wiki-207【邏輯】），只有要兩張、紅方還沒兩勝時常湊不到。
+    const asRed = need >= 2 && !key ? red * TAIL_FIRST.lonePair : 0;
+    later.push({ id, red, safe: safe(maskOf(forecastTeam84(obs, id, k, opts)), post.bitOf(id)) + asRed });
+  }
+  if (later.length === 0) return null;
+  // 前面的提議要場外開白才過（wiki-206：3／4／5 人隊要 3／2／1 顆外白），每多一顆機會減半；尾家強制局一定出任務。
+  const majority = Math.floor(ids.length / 2) + 1;
+  const pass = 0.5 ** Math.max(1, majority - k);
+  let left = 1;
+  let wait = 0;
+  later.forEach((l, i) => {
+    const p = i === later.length - 1 ? left : left * pass;
+    wait += p * l.safe;
+    left -= p;
+  });
+  // 先算票：隊上全白，加上場外一定會來的白（已經確定的紅；紅方兩勝時衝刺的紅；第 4 次提議洗尾的人；整隊照派成功隊），少我一顆還差不差得到。
+  const cert = certaintyFor(obs);
+  const sure = ids.some((id) => id !== me && !team.includes(id) && cert.isCertRed(id));
+  const extra = (sure ? 1 : 0) + (key ? 1 : 0) + (fc === 3 ? 1 : 0) + (fc === 0 && fullReuseOfLastSuccess(obs, team) ? 1 : 0);
+  return {
+    need, go, wait, value: go - wait, later, key,
+    best: team.includes(me) ? Math.max(go, mine) : Math.max(go, bestOf(others, k, 0, safe)),
+    decides: k + extra >= majority - 1,
+    base: (obs.evilCount ?? evilCountFor(ids.length)) / Math.max(1, ids.length - 1),
+  };
+}
+
+/** 哪一條原則決定的（推理紀錄、白話和測試用）。 */
+export type TailFirstWhy =
+  | 'provFail' | 'normalOn' | 'calmOn' | 'keepOwn' | 'keepTail' | 'suspect'
+  | 'vouch' | 'reuse' | 'ownTurn' | 'twoReds' | 'wash' | 'thumbTail' | 'lastChance' | 'keepOut' | 'notGood' | 'normalOut';
+
+export interface TailFirstVerdict {
+  vote: boolean;
+  why: TailFirstWhy;
+  /** 公開邏輯直接決定（`provFail`、`vouch`）時沒有。 */
+  read: TailFirstRead | null;
+}
+
+/** 忠臣、派西的票（梅林請傳坐在他位置、只看公開紀錄的忠臣視角）。不歸這裡管時 null。 */
+export function tailFirstVote(tuning: Readonly<AgentTuning>, obs: PlayerObservation): TailFirstVerdict | null {
+  if (!tailFirstApplies(tuning, obs) || (obs.myRole !== 'loyal' && obs.myRole !== 'percival')) return null;
+  const team = obs.proposedTeam ?? [];
+  // 【邏輯】這隊一定有足夠的紅讓任務失敗。
+  if (certaintyFor(obs).minReds(team) >= failsNeeded(obs)) return { vote: false, why: 'provFail', read: null };
+  const on = team.includes(obs.myPlayerId);
+  if (!on && tuning.goodVouchFollowUp) {
+    const c = goodVouchTeamConstraint(obs);
+    if (c && (c.banned.some((id) => team.includes(id)) || c.required.some((id) => !team.includes(id)))) return { vote: false, why: 'vouch', read: null };
+  }
+  const read = tailFirstRead(tuning, obs);
+  if (read === null) return null;
+  return { ...(on ? onTeam(obs, read) : offTeam(tuning, obs, read)), read };
+}
+
+/**
+ * 梅林在隊上、公開視角照比較要內黑時：他自己看，放行不比等下去差（看得到尾家是紅、或看得出這隊湊不到足夠的紅）→ 可以照正常票贊成。
+ * 公開邏輯證明會失敗的照樣反對。
+ */
+export function tailFirstMerlinKeeps(tuning: Readonly<AgentTuning>, obs: PlayerObservation, publicView: PlayerObservation): boolean {
+  const v = tailFirstVote(tuning, publicView);
+  if (v === null || v.vote || v.why === 'provFail') return false;
+  return (tailFirstRead(tuning, obs)?.value ?? -1) >= 0;
+}
+
+type Verdict = Pick<TailFirstVerdict, 'vote' | 'why'>;
+
+/** 在隊上：預設贊成；等下去明顯比較可靠才內黑。 */
+function onTeam(obs: PlayerObservation, r: TailFirstRead): Verdict {
+  const gain = r.wait - r.go;
+  if (gain < TAIL_FIRST.keepKey) return { vote: true, why: 'normalOn' };
+  if (!(r.key && r.decides) && gain < TAIL_FIRST.keepCalm) return { vote: true, why: 'calmOn' };
+  if (r.later.some((l) => l.id === obs.myPlayerId && l.safe > r.go)) return { vote: false, why: 'keepOwn' };
+  const tail = r.later[r.later.length - 1];
+  return { vote: false, why: tail.red <= TAIL_FIRST.trust * r.base && tail.safe > r.go ? 'keepTail' : 'suspect' };
+}
+
+/** 不在隊上：預設反對；洗尾、第 4 局看不出兩個紅、最後機會才外白。 */
+function offTeam(tuning: Readonly<AgentTuning>, obs: PlayerObservation, r: TailFirstRead): Verdict {
+  const tail = r.later[r.later.length - 1];
+  // 站長 11/03、12/02：整隊照派最近成功的隊可以放行（第 4 局 2:1、第 3 局 1:1 的第 1 次提議），除非等下去明顯比較好。
+  if (reuseWhiteNow(tuning, obs) && r.value > -TAIL_FIRST.keepKey) return { vote: true, why: 'reuse' };
+  const good = r.need >= 2 ? TAIL_FIRST.goodTwo : r.key ? TAIL_FIRST.goodKey : TAIL_FIRST.good;
+  const doubt = (l: LaterLeader): boolean => l.red >= r.base;
+  const why: TailFirstWhy | null = r.need >= 2 && r.go >= good && r.value >= 0 ? 'twoReds'
+    : doubt(tail) && r.go >= good && r.value >= TAIL_FIRST.wash ? 'wash'
+      : r.key && r.later.every((l) => doubt(l) && l.safe < r.go) && r.go >= TAIL_FIRST.near * r.best ? 'lastChance'
+        : null;
+  if (why !== null) {
+    if (r.later.some((l) => l.id === obs.myPlayerId)) return { vote: false, why: 'ownTurn' };
+    if (obs.myRole === 'percival' && (obs.knownWizards ?? []).includes(tail.id) && tail.red > 0.2 && tail.red < 0.8) return { vote: false, why: 'thumbTail' };
+    return { vote: true, why };
+  }
+  if (tail.red <= TAIL_FIRST.trust * r.base && tail.safe > r.go) return { vote: false, why: 'keepOut' };
+  return { vote: false, why: doubt(tail) ? 'notGood' : 'normalOut' };
+}

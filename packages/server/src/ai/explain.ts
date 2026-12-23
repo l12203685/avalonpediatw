@@ -782,8 +782,8 @@ function readTxt(obs: PlayerObservation, ev?: BayesEvidence | null): string {
 }
 
 /** 好人投票靠後驗決定的路徑（贊成／反對都看「這隊有紅」的份量）；被投票關卡擋下的不算。 */
-const POSTERIOR_VOTE = /^(good Bayesian vote criteria \((onDefault|onState|bad|good|alt|r4|offDefault|mp)\)$|good key-round vote|good clean vote)/;
-const PROVEN_VOTE = /^good Bayesian vote criteria \((provRed|provFail)\)$/;
+const POSTERIOR_VOTE = /^(good Bayesian vote criteria \((onDefault|onState|bad|good|alt|r4|offDefault|mp)\)$|tail first vote \((normalOn|calmOn|suspect|keepTail|keepOwn|twoReds|wash|lastChance|notGood)\)$|good key-round vote|good clean vote)/;
+const PROVEN_VOTE = /^(?:good Bayesian vote criteria|tail first vote) \((provRed|provFail)\)$/;
 const LAKE_VOTE = /^good Bayesian vote criteria \(lakeRed\)$/;
 /** 在隊上那一格（`onTeamRedsRead`）。 */
 const ON_TEAM_VOTE = /^good Bayesian vote criteria \((onDefault|onState|bad)\)$/;
@@ -795,6 +795,7 @@ const ZH_COUNT = ['零', '一', '兩', '三', '四', '五'];
  * 這一票實際讀的量：「隊上至少 `minReds` 個紅」，和那一票用的後驗選項（跟 `bayesOptionsOf(tuning)` 不同時才給）。跟決策同一套：
  * - 在隊上（`onDefault`／`onState`／`bad`）：`onTeamRedsRead`（第 4 局照字面讀時是 2，例如 `onTeamBar76`／`onTeamBar59` 的 req）；
  * - 不在隊上：`r4` 讀 P(隊上不到兩個紅)，其他（`good`／`alt`／`offDefault`）讀 P(這隊乾淨)；
+ * - 先看尾家的票（TailFirstVote.ts）：這一局要幾張失敗就讀幾個紅；
  * - 關鍵局票、乾淨票：`teamSafeMinReds`（第 24 回合 `goodR4TwoFail` 開著的第 4 局是 2）。
  */
 function voteRead(obs: PlayerObservation, team: readonly string[], path: string, tuning: Readonly<AgentTuning>): { minReds: number; opts?: BayesOptions } {
@@ -803,6 +804,8 @@ function voteRead(obs: PlayerObservation, team: readonly string[], path: string,
     return { minReds: r.minReds, opts: r.opts };
   }
   if (path === 'good Bayesian vote criteria (r4)') return { minReds: 2 };
+  // 投票先看尾家（TailFirstVote.ts）：這一局要幾張失敗，就讀「隊上有沒有那麼多個紅」。
+  if (path.startsWith('tail first vote')) return { minReds: failsRequiredFor(obs) };
   // `r4MatchPoint` 位元 2（R4MatchPoint.ts）：紅方兩勝的第 4 局在隊上照 `onTeamRedsRead`（req = 2），不在隊上讀 P(隊上不到兩個紅)。
   if (path === 'good Bayesian vote criteria (mp)') {
     if (!team.includes(obs.myPlayerId)) return { minReds: 2 };

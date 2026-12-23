@@ -20,6 +20,7 @@ import { ironTeamBreach } from './IronGate';
 import { ironViewNow } from './IronRead';
 import { provenRedBar } from './ProvenRed';
 import { r1Split85Applies, r1SplitCore85 } from './Round85';
+import { tailFirstApplies } from './TailFirstVote';
 
 /** 位元 1 = 派隊。 */
 export const LOYAL_INTERVAL_TEAM = 1;
@@ -88,6 +89,8 @@ export function loyalIntervalVoteApplies(tuning: Readonly<Partial<AgentTuning>>,
   if (obs.gamePhase !== 'team_vote' || obs.currentLeader === obs.myPlayerId || (obs.proposedTeam ?? []).length === 0) return false;
   // 第 1、2 局沒有異常票（Edward 2026-04-24「R1~R2 是不能有異常票的」）：在隊上一定同意、隊外一定反對，讀法沒有票可以改。
   if ((obs.currentRound ?? 1) <= 2) return false;
+  // 這一步只比眼前這隊和自己會派的隊、不看尾家：`tailFirstVote` 管的票讓給它（#678）。
+  if (tailFirstApplies(tuning, obs)) return false;
   return loyalIntervalState(obs);
 }
 

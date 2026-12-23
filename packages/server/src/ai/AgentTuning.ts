@@ -2216,6 +2216,12 @@ export interface AgentTuning extends ConsensusTuningRB {
    * 1 = 遞迴到剩下的湖數、紅的持湖者的宣告不帶目標的資訊（不被信任的湖不增加共同資訊）；2 = 遞迴、紅的持湖者照後驗的紅方持湖那一格解讀；3 = 同 1 但只看這一次與下一次；4 = 同 1 但不確定性用每個座位的二元熵加總（`goodLakeInfoMax` 的量法）；5 = 同 4 但共同圖像只用任務與湖的事實（`goodLakeInfoMax` 的共同圖像）；0 = 關。
    */
   goodLakeChain: number;
+  /**
+   * 2026-12-23 好人的票先看尾家（`TailFirstVote.ts`；#678，百科〈尾家與強制局〉wiki-206、〈聽牌與決勝局〉wiki-207、〈內黑〉wiki-148）：第 3 局起、非強制，
+   * 比「這隊現在出任務」和「否決之後，後面的隊長一路到尾家派的隊」，不跟固定門檻比；第 4 局問兩個紅。位元 1 = 在隊上（預設贊成，尾家可信、這隊可疑才內黑）；
+   * 2 = 不在隊上（預設反對，洗尾、第 4 局看不出兩個紅、最後機會才外白）。取代 `goodBayesVote`、`earlyGo84`、尾家外白、區間投票和五格規則在第 3 局起的票。0 = 關。
+   */
+  tailFirstVote: number;
 }
 
 export type AgentTuningKey = keyof AgentTuning;
@@ -2692,6 +2698,7 @@ export const AGENT_TUNING_KEYS: readonly AgentTuningKey[] = [
   'goodLakeChainFuture',
   'goodOnTeamSuspect',
   'goodLakeChain',
+  'tailFirstVote',
 ];
 
 /** 2026-10-12 之前的行為：所有開關關閉。 */
@@ -3169,6 +3176,7 @@ export const LEGACY_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   goodLakeChainFuture: 0,
   goodOnTeamSuspect: 0,
   goodLakeChain: 0,
+  tailFirstVote: 0,
 });
 
 /**
@@ -3811,6 +3819,8 @@ export const DEFAULT_AGENT_TUNING: Readonly<AgentTuning> = Object.freeze({
   goodLakeChainFuture: 0,
   goodOnTeamSuspect: 0,
   goodLakeChain: 0,
+  // 百科的大原則先用（站長 12/16），遇到反例再修。
+  tailFirstVote: 3,
 });
 
 /** 環境變數名稱（值：數字開關用數字，布林開關用 1/0/true/false）。 */
@@ -4286,6 +4296,7 @@ export const AGENT_TUNING_ENV: Readonly<Record<AgentTuningKey, string>> = Object
   goodLakeChainFuture: 'AVALON_TUNING_GOOD_LAKE_CHAIN_FUTURE',
   goodOnTeamSuspect: 'AVALON_TUNING_GOOD_ON_TEAM_SUSPECT',
   goodLakeChain: 'AVALON_TUNING_GOOD_LAKE_CHAIN',
+  tailFirstVote: 'AVALON_TUNING_TAIL_FIRST_VOTE',
 });
 
 function parseBool(raw: string): boolean | undefined {
@@ -5661,6 +5672,11 @@ export function parseTuningFlag(spec: string): Partial<AgentTuning> {
     if (!Number.isInteger(value) || value < 0 || value > 2) throw new Error(`loyalMerlinRead needs 0–2, got "${raw}"`);
     return { loyalMerlinRead: value };
   }
+  if (name === 'tailFirstVote') {
+    const value = raw === undefined ? 3 : Number.parseInt(raw, 10);
+    if (!Number.isInteger(value) || value < 0 || value > 3) throw new Error(`tailFirstVote needs 0–3, got "${raw}"`);
+    return { tailFirstVote: value };
+  }
   if (name === 'goodCleanLead') {
     const value = raw === undefined ? 3 : Number.parseInt(raw, 10);
     if (!Number.isInteger(value) || value < 0 || value > 3) throw new Error(`goodCleanLead needs 0–3, got "${raw}"`);
@@ -5743,6 +5759,7 @@ export function describeAgentTuning(t: AgentTuning): string {
     }
     if (key === 'goodCleanVoteMaxAttempt') { if (t.goodCleanVote && t.goodCleanVoteMaxAttempt !== 4) parts.push(`goodCleanVoteMaxAttempt=${t.goodCleanVoteMaxAttempt}`); continue; }
     if (key === 'merlinCoverRate') { if (t.merlinDoomedRed && t.merlinCoverRate !== 1) parts.push(`merlinCoverRate=${t.merlinCoverRate}`); continue; }
+    if (key === 'tailFirstVote') { if (t.tailFirstVote) parts.push(`tailFirstVote=${t.tailFirstVote}`); continue; }
     if (key === 'loyalFlowView') { if (t.loyalFlowView) parts.push(`loyalFlowView=${t.loyalFlowView}`); continue; }
     if (key === 'goodLeaderWorldPick') { if (t.goodLeaderWorldPick) parts.push(`goodLeaderWorldPick=${t.goodLeaderWorldPick}`); continue; }
     if (t[key]) parts.push(key);
