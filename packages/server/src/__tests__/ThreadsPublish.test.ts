@@ -105,6 +105,8 @@ function fakeApi(
     onPermalink?: () => void;
     losePublish?: { post?: number; reply?: number };
     failPublish?: { post?: number; reply?: number };
+    /** 還沒發佈就失敗：圖沒過（容器變成 ERROR）、權杖失效（容器建不起來）。 */
+    refuse?: 'image' | 'token';
   } = {},
   server: FakeServer = fakeServer(),
 ) {
@@ -123,6 +125,7 @@ function fakeApi(
     }
     if (opts.failReply && u.pathname.endsWith('/threads') && init?.method === 'POST' && u.searchParams.get('reply_to_id')) return reply(400, { error: { message: 'reply rejected' } });
     if (u.pathname.endsWith('/threads') && init?.method === 'POST') {
+      if (opts.refuse === 'token') return reply(400, { error: { message: 'Session has expired', code: 190 } });
       const id = `c${++n}`;
       server.containers.set(id, new URLSearchParams(u.searchParams));
       return reply(200, { id });
@@ -157,6 +160,7 @@ function fakeApi(
       return reply(200, { data: page, paging: { cursors: { after: String(start + server.pageSize) }, ...(more ? { next: 'https://next' } : {}) } });
     }
     if (u.searchParams.get('fields') === 'status,error_message') {
+      if (opts.refuse === 'image') return reply(200, { status: 'ERROR', error_message: 'image not accepted' });
       const cid = u.pathname.split('/').pop() ?? '';
       return reply(200, { status: server.publishCalls.includes(cid) && [...server.posts, ...server.replies].some((x) => x.id === `p${cid}`) ? 'PUBLISHED' : 'FINISHED' });
     }
@@ -626,9 +630,26 @@ describe('prepare + post', () => {
 
     it('does not post when the state cannot be pushed first', async () => {
       const { plan, stateDir } = prepared();
-      const { api, calls } = fakeApi();
+      const { api, server } = fakeApi();
       await expect(postDaily(plan, { api, stateDir, checkpoint: () => Promise.reject(new Error('threads-state 推不上去')) })).rejects.toThrow('推不上去');
-      expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0);
+      expect(server.publishCalls).toHaveLength(0); // 容器建了也不會出現在 Threads 上，沒有發佈就是沒發
+      expect(server.posts).toHaveLength(0);
+    });
+
+    it.each(['image', 'token'] as const)('failed before publishing (%s refused): no mark is left, so the rerun after the fix posts at once', async (refuse) => {
+      const { plan, stateDir } = prepared();
+      const labels: string[] = [];
+      const deps = { stateDir, imageUrls: ['https://x/a.png', 'https://x/b.png'], checkpoint: (label: string): void => { labels.push(label); } };
+      const bad = fakeApi({ refuse });
+      await expect(postDaily(plan, { ...deps, api: bad.api, now: at('12:00') })).rejects.toThrow(refuse === 'image' ? '容器 ERROR' : 'HTTP 400');
+      expect(bad.server.publishCalls).toHaveLength(0);
+      expect(labels).toEqual([]);
+      expect(readState(stateDir, plan.date)?.attemptAt).toBeUndefined();
+      const fixed = fakeApi();
+      expect((await postDaily(plan, { ...deps, api: fixed.api, now: at('12:01') })).status).toBe('published');
+      expect(fixed.server.posts).toHaveLength(1);
+      expect(labels[0]).toBe('準備發文');
+      expect(readState(stateDir, plan.date)?.attemptAt).toBe('2026-11-18T04:01:00.000Z');
     });
   });
 

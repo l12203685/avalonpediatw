@@ -582,15 +582,19 @@ export async function postDaily(plan: DailyPlan, deps: PostDeps): Promise<PostRe
   // 題目不完整（少了續圖、要看圖卻沒有圖）就不發（fail closed）。補留言、補記不受影響。
   const missing = imageProblem(plan, imageUrls);
   if (missing) throw new Error(`這天不自動發：${missing}`);
-  // 先把「要發了」和這一份題目推上去才發：發出去、還沒記下就中斷的話，下一次照這一份題目找（題庫或選題變了，標題也一樣）。
   // 同一天 IG 可能先發了（只開 IG 的時候）：保留狀態檔裡已有的欄位。
-  const attempt: ThreadsStateRecord = { ...existing, date: plan.date, exerciseId: plan.exerciseId, draft: plan.draft, source: 'auto', attemptAt: now().toISOString(), postId: null };
-  writeState(deps.stateDir, attempt);
-  await deps.checkpoint?.('準備發文');
+  const attempt: ThreadsStateRecord = { ...existing, date: plan.date, exerciseId: plan.exerciseId, draft: plan.draft, source: 'auto', postId: null };
   const postId = await deps.api.publishPost({
     text: plan.text,
     imageUrls,
     ...(quotePostId ? { quotePostId } : {}),
+    // 先把「要發了」和這一份題目推上去才發：發出去、還沒記下就中斷的話，下一次照這一份題目找（題庫或選題變了，標題也一樣）。
+    // 圖沒過、權杖失效在這之前就失敗了，確定沒發，所以不留記號：修好馬上可以重跑。
+    beforePublish: async () => {
+      attempt.attemptAt = now().toISOString();
+      writeState(deps.stateDir, attempt);
+      await deps.checkpoint?.('準備發文');
+    },
     // 回應不明時：自己最近的貼文裡有今天那一篇就是已經發了
     find: async () => findByExercise(await deps.api.recentPosts(), plan.exerciseId, plan.date, dayTitles(plan.text, plan.date, plan.draft))?.id ?? null,
   });
