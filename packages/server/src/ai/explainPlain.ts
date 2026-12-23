@@ -446,13 +446,13 @@ function matchPointVoteTxt(obs: PlayerObservation, approve: boolean, outerWhite 
  * `mpTail`：否決把任務留給可以信任的尾家（自己、或照讀法可以信任的好人）。
  */
 const MP_TAIL = (obs: PlayerObservation): string => (tailLeaderOf(obs) === obs.myPlayerId
-  ? `${MATCH_POINT_HEAD}；尾家強制局的隊長就是它自己，它派得出比這隊更不可能有兩個紅方同車的隊：否決只是多一次提議，所以在隊上內黑防守`
-  : `${MATCH_POINT_HEAD}；尾家強制局的隊長照${readBasis(obs)}是可以信任的好人，他派的隊比這隊更不可能有兩個紅方同車：否決只是多一次提議，所以在隊上內黑防守`);
+  ? `${MATCH_POINT_HEAD}；尾家強制局的隊長就是它自己，它派得出比這隊更能避開兩個紅方同車的隊：否決只是多一次提議，所以在隊上內黑防守`
+  : `${MATCH_POINT_HEAD}；尾家強制局的隊長照${readBasis(obs)}是可以信任的好人，他派的隊比這隊更能避開兩個紅方同車：否決只是多一次提議，所以在隊上內黑防守`);
 /** `mpTailRed`：只說檢查過的——尾家前面會輪到自己時，自己也派不出明顯更乾淨的隊（中間的別人不比）。 */
 const MP_TAIL_RED = (obs: PlayerObservation): string => {
   const fc = obs.failCount ?? 0;
   const selfAhead = Array.from({ length: Math.max(0, 3 - fc) }, (_, i) => leaderAhead(obs, i + 1)).includes(obs.myPlayerId);
-  return `${MATCH_POINT_HEAD}；這隊有嫌疑，但尾家強制局的隊長可疑，他派的隊不會比這隊更不可能有兩個紅方同車${selfAhead ? '，它自己在尾家之前當隊長也派不出明顯更乾淨的隊' : ''}：否決只會把局面推給尾家，所以贊成`;
+  return `${MATCH_POINT_HEAD}；這隊有嫌疑，但尾家強制局的隊長可疑，他派的隊不會比這隊更能避開兩個紅方同車${selfAhead ? '，它自己在尾家之前當隊長也派不出明顯更乾淨的隊' : ''}：否決只會把局面推給尾家，所以贊成`;
 };
 
 /** 紅方兩勝的第 4 局（`r4MatchPoint` 位元 2）：隊外要一定有兩個紅才直接反對（BlueRound33）。 */
@@ -515,7 +515,8 @@ const RULES: ReadonlyArray<[RegExp, string | RuleFn]> = [
   [/^merlin: this vote is not pivotal/, '這一票改變不了結果，梅林就照正常票投，不多給刺客線索'],
   [/^merlin second-order/, '刺客會把原本那一票讀成「像梅林」，所以它改投另一邊，不暴露自己'],
   // ── 投票：紅方 ──
-  [/^baseline morgana on-team approve/, '莫甘娜在隊上一律贊成'],
+  // 紅方在車上內黑 = 放棄一次出失敗（docs/ai/basic_logic_inventory.md L7）。
+  [/^baseline morgana on-team approve/, '莫甘娜自己在隊上就一律贊成：在車上還內黑，等於放棄一次出失敗'],
   [/^baseline percival on-team approve/, '派西維爾在隊上一律贊成（舊版規則）'],
   [/^red match point: my white may decide/, '紅方已經拿兩局，隊上它認得的紅方自己就能讓任務失敗，而它這一票可能決定這隊過不過，所以贊成'],
   [/^red match point: on the team with enough known reds/, '紅方已經拿兩局，它在隊上，它認得的紅方自己就能讓任務失敗：這隊通過紅方就贏，所以贊成'],

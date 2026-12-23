@@ -775,7 +775,7 @@ function replayPath(
       };
     }
     if (desc === 'baseline morgana on-team approve hard rule') {
-      return { rule: '莫甘娜在隊上一律贊成（紅方規則）', mismatch: !sameAction(action, real), plain: '莫甘娜在隊上一律贊成' };
+      return { rule: '莫甘娜在隊上一律贊成（紅方規則）', mismatch: !sameAction(action, real), plain: plainRuleText(desc, obs, real, shadow.tuning) ?? undefined };
     }
     if (desc.endsWith('on-team approve hard rule')) {
       // Only with AgentTuning.percivalLoyalVote off (legacy tuning): the
