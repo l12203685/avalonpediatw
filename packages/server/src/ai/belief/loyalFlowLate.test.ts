@@ -3,7 +3,7 @@ import path from 'path';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_AGENT_TUNING, describeAgentTuning, LEGACY_AGENT_TUNING, parseTuningFlag } from '../AgentTuning';
 import { campOf } from '../benchmark/sheetsReplay';
-import { tuningForOpponent } from '../humanProfile';
+import { overridesForTable, tuningForOpponent } from '../humanProfile';
 import { answerScenario, buildScenario, observationOf, type ScenarioAsk, type ScenarioFile, type ScenarioFixture } from '../scenarios/scenarioSuite';
 import { rationalityAdj50, W50_ALL } from '../Round50';
 import { clearSharedRecords } from '../sharedObs';
@@ -373,15 +373,19 @@ describe('loyalFlowLate：一個動作只算一次', () => {
   });
   it('內黑的差別（練習房的 `neiHeiRepeat98`）也在記下來的那一份裡：關掉它，真正的後驗和記下來的少一樣多', () => {
     const obs = obsOf(RED2_ROLES, R4_12, '6');
-    const nr98 = { neiHeiRepeat98: 1 };
-    const on = baseActValues(obs, { ...bayesOptionsOf(tuned(0)), ...nr98 });
-    const off = baseActValues(obs, bayesOptionsOf(tuned(0)));
     const { wts } = post(obs, 0);
-    // 4-2 的 1 贊成過別的隊、這一隊內黑：這一份記在他那一票上。
-    expect(span(on.get('4-2:P1')!.map((x, i) => (wts[i] > 0 ? x - off.get('4-2:P1')![i] : 0)), wts)).toBeGreaterThan(0.01);
-    const d = wts.map((w, i) => (w > 0 ? [...on].reduce((a, [act, v]) => a + v[i] - (off.get(act)?.[i] ?? 0), 0) : 0));
-    const top = Math.max(...d.filter((_, i) => wts[i] > 0));
-    same(d.map((x, i) => (wts[i] > 0 ? x - top : 0)), realShare(obs, { opts: { neiHeiRepeat98: undefined } }, nr98));
+    // 機器人桌的權重加上這一項，和練習房真正用的整組選項（`ml90` 是把整個後驗往模型拉，不屬於哪一個動作，先拿掉）。
+    const practice = bayesOptionsOf({ ...tuned(0), ...overridesForTable('avgHuman', { practice: true }) });
+    expect(practice.neiHeiRepeat98).toBeGreaterThan(0);
+    for (const opts of [{ ...bayesOptionsOf(tuned(0)), neiHeiRepeat98: 1 }, { ...practice, ml90: undefined }]) {
+      const on = baseActValues(obs, opts);
+      const off = baseActValues(obs, { ...opts, neiHeiRepeat98: undefined });
+      // 4-2 的 1 贊成過別的隊、這一隊內黑：這一份記在他那一票上。
+      expect(span(on.get('4-2:P1')!.map((x, i) => (wts[i] > 0 ? x - off.get('4-2:P1')![i] : 0)), wts)).toBeGreaterThan(0.01);
+      const d = wts.map((w, i) => (w > 0 ? [...on].reduce((a, [act, v]) => a + v[i] - (off.get(act)?.[i] ?? 0), 0) : 0));
+      const top = Math.max(...d.filter((_, i) => wts[i] > 0));
+      same(d.map((x, i) => (wts[i] > 0 ? x - top : 0)), realShare(obs, { opts: { neiHeiRepeat98: undefined } }, { ...opts, loyalFlow: undefined }));
+    }
   });
   it('第 3 局以後的每一個動作（含強制局的隊長）：同一層最多是最強的一種讀法，加上原本的後驗也不超過比較強的那一份', () => {
     for (const obs of [voteOf(R, FORCED, '5', '12345'), obsOf(RED2_ROLES, SPOT_35, '5'), obsOf(RED2_ROLES, R4_12, '6'), voteOf(RED2_ROLES, R5_22, '6', '13468')]) {
