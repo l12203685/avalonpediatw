@@ -17,7 +17,7 @@ import { ForwardAgent } from './forward/ForwardAgent';
 import { buildCertainty } from './belief/Certainty';
 import { analyzeLakeChain, declaredBlueClosure, findTeamHardRuleViolations } from './baseline/lakeChainTracker';
 import { compliantTeams, goodVoteGate, teamGateBreach } from './LogicGates';
-import { merlinSeatLoyalObs } from './MerlinLoyalBase';
+import { merlinBaseDoomed, merlinSeatLoyalObs } from './MerlinLoyalBase';
 import { goodVouchVoteRule, ownDeclaredRedOnTeam } from './GoodLakeFollowUp';
 import type { LakePublicRecord, PlayerObservation, QuestRecord, VoteRecord } from './types';
 
@@ -375,7 +375,8 @@ describe('S1-3 / S1-4 on proposals (INV-T1, INV-K1, INV-K2)', () => {
           // `merlinLoyalStyle` (round 5, default) replaces the cover: Merlin proposes like a loyal, never with a seen red.
           // 2026-12-17（站長「跟忠臣派的一樣」，`merlinLoyalBase` 位元 16）：注定被否決的提議（第 1、2 局、不是第 5 次）照派忠臣流程的隊，
           // 一模一樣（幾根看得到的紅都照派；第二審查拿掉「最多一根」）——那隊只要過下面的公開邏輯閘門；會出任務的提議一根都不帶。
-          if (role === 'merlin' && ON.merlinLoyalStyle && round <= 2 && failCount < 4 && (ON.merlinLoyalBase ?? 0) & 16) {
+          // 注定被否決照正式的判斷（`merlinBaseDoomed`），不在測試裡另外寫一份條件（#623）。
+          if (role === 'merlin' && ON.merlinLoyalStyle && merlinBaseDoomed(o) && (ON.merlinLoyalBase ?? 0) & 16) {
             // no seen-red count (his own sight would call any thumb team must-fail): the gates are checked on the public view of his seat
             const pub = buildCertainty(merlinSeatLoyalObs(o));
             expect({ round, failCount, role, mustFail: pub.provablyFailable(a.teamIds, round) })

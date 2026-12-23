@@ -10,10 +10,9 @@ import {
   parseTuningFlag,
   resolveAgentTuning,
   tuningFromEnv,
+  type AgentTuning,
 } from './AgentTuning';
-import { isConsensusKeyRB } from './consensus/consensusTuning';
 import type { PlayerObservation } from './types';
-import { isWikiCovKeyWC } from './wikicov/wikiCoverageTuning';
 
 const IDS = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P10'];
 
@@ -54,24 +53,16 @@ describe('AgentTuning — flags', () => {
   };
 
   it('legacy tuning has every switch off', () => {
-    expect(LEGACY_AGENT_TUNING.r3NormalVotePrior).toBe(0);
-    expect(LEGACY_AGENT_TUNING.teamPassRank).toBe(0);
-    // Round 56b: a numeric switch (the conventions the tremble softens), 0 in the legacy table.
-    expect(LEGACY_AGENT_TUNING.trembleConventions56b).toBe(0);
+    // 這些是權重，主開關關著時沒有作用，所以舊表也放預設值
+    const weights = [
+      'consensusAbilityRB', 'consensusRespectRB', 'consensusCascadeRB', 'consensusMarginRB', 'consensusMerlinSlackRB', 'consensusThumbRB',
+      'merlinCoverRate', 'goodCleanVoteMaxAttempt', 'roleCKPrice97',
+      'entropyDirty97', 'entropyKappa97', 'entropyAlpha97', 'entropyAlphaVotes97', 'entropyBeta97', 'entropyRho97', 'entropyTau97',
+    ];
     for (const key of AGENT_TUNING_KEYS) {
-      if (isConsensusKeyRB(key)) { expect(LEGACY_AGENT_TUNING.consensusLayerRB).toBe(0); continue; }
-      if (key === 'trembleConventions56b') continue;
-      // 百科覆蓋的數值開關（wikicov/wikiCoverageTuning.ts）：舊表 0 = 關
-      if (isWikiCovKeyWC(key)) { expect(LEGACY_AGENT_TUNING[key]).toBe(0); continue; }
-      if (!['r3NormalVotePrior', 'teamPassRank', 'goodLeaderWorldPick', 'redHideEarly', 'redCleanApprove', 'merlinCoverRate', 'goodCleanVote', 'goodCleanVoteMaxAttempt', 'goodCleanVoteOnce', 'redStackRatio', 'redDivisionVote', 'redFavoriteMate', 'goodCleanLead', 'loyalMerlinRead', 'assassinMerlinVotes', 'assassinVoteModel', 'assassinLakeRead', 'assassinLeadRead', 'merlinVoteCover', 'merlinLoyalCover', 'beliefBotTables', 'merlinNormalVote', 'redNormalVote', 'goodTailVote', 'goodKeyVote', 'assassinVoteEps', 'redHideR1', 'goodTailVotePercival', 'redHideR1Who', 'redKeyWhite', 'redCleanWhite', 'merlinReuseNorm', 'assassinReuseRead', 'redHideReuse', 'merlinReuseSkip', 'goodKeyVoteHalf', 'merlinDoomedPublic', 'assassinDoomedRead', 'merlinDoomedAvoid', 'merlinDoomedAvoidMix', 'goodR4TwoFail', 'goodTailCleanR3', 'goodReuseExact', 'goodLeadConsistent', 'beliefBiteCell', 'oberonBiteReject', 'redLeadConsistent', 'redReuseExact', 'redMatchPointApprove', 'goodVoteAlt', 'loyalTailWhite', 'loyalTailWhiteLambda', 'beliefTemper', 'beliefStrongParts', 'redHideR4Solo', 'redHumanVote', 'mpTailWhite', 'beliefLeadTemper', 'mordredSoloApprove', 'redTailVote', 'redLakeHuman', 'loyalR2Reuse', 'goodLakeEntropy', 'goodLakeChain', 'goodLakeChainFuture', 'goodOnTeamSuspect', 'goodOnTeamSuspectKey', 'beliefRecursive', 'goodBayesVote', 'goodBayesBad', 'goodBayesBadKey', 'goodBayesGood', 'goodBayesGoodKey', 'loyalR1Spread', 'beliefLeadRecursive', 'loyalFlowPick', 'beliefRecursiveLeadScope', 'beliefLeadBlend', 'loyalR2View', 'loyalR2ViewKeep', 'loyalSetPick', 'percivalThumbSure', 'ownView', 'ownViewScope', 'ownViewKeep', 'ownViewRounds', 'percivalThumbRead', 'goodOnTeamState', 'goodReuseWhite', 'goodFourthWhite', 'merlinOwnWhite', 'percivalMerlinWhite', 'merlinFlowFollow', 'goodLakeHuman', 'goodEarlyVote', 'goodR4White', 'merlinOnTeamOwn', 'loyalTailWhiteLastTau', 'goodBayesR4Kept', 'goodBayesFsReuse', 'merlinPublicPipeline', 'goodLake39', 'percivalRead39', 'percivalCarry39', 'loyalLakePair', 'percivalLakeGuard39', 'percivalThumbVote40', 'beliefLakeCal40', 'vote40OnL', 'vote40OnP', 'vote40OnM', 'vote40OffL', 'vote40OffP', 'vote40OffM', 'vote40KeyOnL', 'vote40KeyOnP', 'vote40KeyOnM', 'vote40KeyOffL', 'vote40KeyOffP', 'vote40KeyOffM', 'vote40R5OnL', 'vote40R5OnP', 'vote40R5OnM', 'vote40R5OffL', 'vote40R5OffP', 'vote40R5OffM', 'vote40TailL', 'vote40TailP', 'vote40TailM', 'goodLake41', 'beliefLakeIso41', 'beliefRecalib', 'beliefConventionTremble', 'merlinKeyApprove41', 'merlinKeyApprove42', 'loyalLakeHolderP42', 'beliefPendingSkip43', 'beliefLakePick45', 'tailRedNoVouch45', 'assassinTailRead45', 'redLeadOff45', 'redRankOrderR2Fix45', 'missedOpp47', 'standing47', 'respectRead47', 'r1SuccessTrust47', 'lakePlanLead47', 'goodCleanLeadR4Fix47', 'loyalRationality50', 'lakePickSuspicion50', 'assassinDerivability50', 'redLakeDisguise50', 'r1ReuseRate49', 'goodCleanLeadR4Fix49', 'earlyWhite49', 'earlyWhite49Mix', 'leaderOppVote51', 'leaderOppVote51Delta', 'leaderOppVote51DeltaOut', 'leaderOppVoteRed51', 'lakeUntainted51', 'tailClean52', 'merlinKnownRed54', 'failedReuse54', 'copyDiscount55', 'copyRepeat55b', 'copyFreq55b', 'missionJoint56', 'goLike56', 'missionRole56', 'exactPick53', 'viewpoint53', 'viewpointPow53', 'blueVoteTemper57', 'merlinPublicThumb58', 'merlinPublicThumbScope58', 'merlinOwnRank58', 'onTeamVote59', 'onTeamVote59R3', 'tailRead62', 'merlinForecast64', 'merlinForcedThumbGate64', 'oberonR1AlwaysFail64', 'redCrowdWhite65', 'redStackRate65', 'r2InnerBlack66', 'r2InnerBlack66Roles', 'r2InnerBlack66Mix', 'redEarlyBlack67', 'redEarlyBlack67Scope', 'lakeChain68', 'lakeChain68Good', 'lakeChain68Scope', 'lakeChain68Roles', 'lakeChain68Mix', 'missionScore68', 'redKeyCrowd69', 'redKeyCrowd69Tau', 'r5Lead70', 'r5Lead70Temper', 'r2Lead72', 'r2Lead72Temper', 'assassinSight71', 'assassinNeedTwo73', 'assassinWorldLine75', 'assassinWorldLineOwn75', 'onTeamR4Key76', 'onTeamR4Open76', 'onTeamR4Soft76', 'onTeamR4Prov76', 'r4KeyFail78', 'r4KeyFail78Roles', 'redPairOne78', 'redPairOne78Who', 'redPairAlways78', 'percivalNoInfo74', 'thumbBlend74', 'merlinCover77', 'merlinCoverScope77', 'merlinLoyalFree80', 'merlinLoyalFreeScope80', 'merlinTierCover82', 'merlinTierCoverScope82', 'merlinLakeMix82', 'merlinGatedThumb83', 'merlinGatedThumbA83', 'merlinGatedThumbB83', 'merlinGatedThumbLake83', 'merlinGatedThumbScope83', 'merlinInnerBlackShield87', 'merlinInnerBlackShieldTemp87', 'merlinInnerBlackShieldRate87', 'merlinInnerBlackShieldScope87', 'r1Ride86', 'assassinTierSoft86', 'assassinFailReuse86', 'splitMix86', 'merlinEvAssassin88', 'merlinEvScope88', 'merlinEvTemp88', 'worldDM89', 'worldDM89Scope', 'earlyGo84', 'earlyGoOn84', 'earlyGoNear84', 'earlyGoScope84', 'innerBlackBar84', 'redTailWhite84', 'redSixWhite84', 'redWhiteScope84', 'mlBelief90', 'mlBelief90Scope', 'mlAssassin90', 'lookahead91', 'lookahead91Scope', 'practiceFix1129', 'showBadRules', 'ironBite91', 'branch91', 'saveTime91', 'retroWhite91', 'winWhiten91', 'loyalReuse91', 'infoValue92', 'infoCont92', 'infoScope92', 'branch92', 'branch92Rule', 'recursiveRead92', 'r1HideBelief92', 'tablePlan92', 'redPlan92', 'ironBite93', 'redSpread93', 'exactCopy93', 'exactCopyRoles93', 'redBreak94', 'redBreakScope94', 'knightRideGuard94', 'neiHeiRead95', 'neiHeiRounds95', 'neiHeiConsistency95', 'poolNeiHeiRB', 'poolNeiHeiMixRB', 'poolNeiHeiScopeRB', 'spreadLeadRB', 'spreadLeadRolesRB', 'redHideMidRB', 'redLakeShowBadRB', 'redLakeFrameRB', 'redLakeCoverRB', 'loyalMimicMerlinRB', 'humanRedVoteRB', 'humanBlueVoteRB', 'humanBlueVoteRolesRB', 'humanRedCardRB', 'redBlueHabitRB', 'noWhiteBeforeLeadRB', 'merlinPivotalRB', 'redPublicVoteRB', 'redPublicCardRB', 'topTierCellRB', 'bottomTierGuardRB', 'merlinWithinLoyalRB', 'percivalWithinLoyalRB', 'merlinSecondOrderRB', 'knightCopyAny95', 'knightExactCopy95', 'r12Respect94', 'r12RespectRoles94', 'r12RespectScope94', 'r12Mix94', 'r12MixSide94', 'issue238Ai01', 'issue238Ai02', 'issue238Ai03', 'issue238Ai04', 'r1Split85', 'r1Split85Scope', 'failTest85', 'failTest85Scope', 'redR5Red71', 'redR5Red71Scope', 'mpOwnRead81', 'mpOwnRead81Scope', 'oberonNormalRate81', 'innerBlackEvGate63', 'innerBlackEvGate63Mode', 'loyalCopyCap63', 'assassinPath61', 'redR2Lead61', 'loyalFresh43', 'loyalFresh43Tau', 'biteRead96', 'ownViewRisk96', 'ownViewRiskMode96', 'signal96', 'entropyCore97', 'entropyDirty97', 'entropyKappa97', 'entropyAlpha97', 'entropyAlphaVotes97', 'entropyBeta97', 'entropyRho97', 'entropyGamma97', 'entropyTau97', 'entropyCascade97', 'merlinCK97', 'roleCK97', 'roleCKPrice97', 'overFail98a', 'overFail98b', 'overFail98c', 'redKeepCard99', 'engineCopyGuard98', 'engineCopyKeep98', 'neiHeiRepeat98', 'flowRead1210', 'percivalMerlinInfo', 'percivalFlowLead', 'percivalLines', 'percivalLinesHide', 'percivalInformedRead', 'percivalLinesFresh', 'percivalR1Seats', 'loneRedR1Card99', 'loyalFlowView', 'r4MatchPoint', 'lakeNoTwoFailTeam', 'percivalFlowLate', 'merlinLoyalView', 'merlinLoyalBase', 'merlinLoyalBaseR', 'loyalInterval', 'tailFirstVote'].includes(key)) expect(LEGACY_AGENT_TUNING[key]).toBe(false);
+      const off = weights.includes(key) ? DEFAULT_AGENT_TUNING[key] : typeof DEFAULT_AGENT_TUNING[key] === 'number' ? 0 : false;
+      expect(LEGACY_AGENT_TUNING[key], key).toBe(off);
     }
-    expect(LEGACY_AGENT_TUNING.goodCleanVote).toBe(0);
-    expect(LEGACY_AGENT_TUNING.merlinKeyApprove42).toBe(0);
-    expect(LEGACY_AGENT_TUNING.loyalLakeHolderP42).toBe(0);
-    expect(LEGACY_AGENT_TUNING.loyalFresh43).toBe(0);
-    expect(LEGACY_AGENT_TUNING.loyalFresh43Tau).toBe(0);
-    expect(LEGACY_AGENT_TUNING.beliefPendingSkip43).toBe(0);
-    for (const key of ['mordredSoloApprove', 'redTailVote', 'redLakeHuman', 'loyalR2Reuse', 'goodLakeEntropy', 'goodLakeChain', 'goodLakeChainFuture', 'goodOnTeamSuspect', 'goodOnTeamSuspectKey', 'beliefRecursive', 'goodBayesVote', 'goodBayesBad', 'goodBayesBadKey', 'goodBayesGood', 'goodBayesGoodKey', 'loyalR1Spread', 'beliefLeadRecursive', 'loyalFlowPick', 'beliefRecursiveLeadScope', 'beliefLeadBlend', 'loyalR2View', 'loyalR2ViewKeep', 'loyalSetPick', 'percivalThumbSure', 'ownView', 'ownViewScope', 'ownViewKeep', 'ownViewRounds', 'percivalThumbRead', 'goodOnTeamState', 'goodReuseWhite', 'goodFourthWhite', 'merlinOwnWhite', 'percivalMerlinWhite', 'merlinFlowFollow', 'goodLakeHuman', 'goodEarlyVote', 'goodR4White', 'merlinOnTeamOwn', 'loyalTailWhiteLastTau', 'goodBayesR4Kept', 'goodBayesFsReuse', 'merlinPublicPipeline'] as const) expect(LEGACY_AGENT_TUNING[key]).toBe(0);
     expect(describeAgentTuning(LEGACY_AGENT_TUNING)).toBe('legacy');
   });
 
@@ -95,13 +86,25 @@ describe('AgentTuning — flags', () => {
     }
   });
 
-  it('two values of a numeric flag never print the same text (the text is a cache key)', () => {
+  it('different values of a numeric flag never print the same text (the text is a cache key)', () => {
     // 這兩個只在主開關開著時才有作用，所以主開關關著時不印。
     const parent: Partial<Record<string, Partial<AgentTuning>>> = { goodCleanVoteMaxAttempt: { goodCleanVote: 1 }, merlinCoverRate: { merlinDoomedRed: true } };
     for (const key of AGENT_TUNING_KEYS) {
       if (typeof DEFAULT_AGENT_TUNING[key] !== 'number') continue;
       const print = (v: number): string => describeAgentTuning({ ...DEFAULT_AGENT_TUNING, ...parent[key], [key]: v });
-      expect(print(0.25), key).not.toBe(print(0.5));
+      const texts = [-0.5, 0, 0.25, 0.2501, 0.3, 0.5, 1, 2].map(print);
+      expect(new Set(texts).size, key).toBe(texts.length);
+    }
+  });
+
+  it('turning a yes/no flag on or off always changes the text', () => {
+    for (const key of AGENT_TUNING_KEYS) {
+      if (typeof DEFAULT_AGENT_TUNING[key] !== 'boolean') continue;
+      for (const base of [LEGACY_AGENT_TUNING, DEFAULT_AGENT_TUNING]) {
+        // r3NormalVotePriorEvilOnly 只在 r3NormalVotePrior 開著時才印
+        const print = (v: boolean): string => describeAgentTuning({ ...base, r3NormalVotePrior: 0.6, [key]: v });
+        expect(print(true), key).not.toBe(print(false));
+      }
     }
   });
 
@@ -198,12 +201,155 @@ describe('AgentTuning — flags', () => {
     expect(describeAgentTuning({ ...LEGACY_AGENT_TUNING, percivalNoThumbsR1: true })).toBe('percivalNoThumbsR1');
   });
 
-  it('round-3 integrated default (strength_benchmark.md 第 13 節) + percivalNoThumbsR1 (第 14 節) + logic-first 1A/1B / 1C / 1D / 1E+1F (第 15–18 節)', () => {
-    // 第 13 節: the combined self-play variant = the round-3 default (red +3.18pp, blue
-    // +4.89pp pooled over the old default); its baseline = that set minus the three
-    // round-3 switches. 第 14 節: baseline = the round-3 default (12 switches), variant =
-    // + percivalNoThumbsR1. 第 15 節 (logic_first.md batch 1A/1B): baseline = the 13
-    // switches of 第 14 節, variant = the full default below.
+  // 預設打開的開關，一行一個、照字母排。改預設只動自己那一行，幾個 PR 同時改比較不會衝突
+  it('the default tuning has exactly these switches on', () => {
+    expect(describeAgentTuning(DEFAULT_AGENT_TUNING).split(',').sort()).toEqual([
+      'assassinDoomedRead=1',
+      'assassinHeuristicVisibility',
+      'assassinIgnoreDoomed',
+      'assassinLeadRead=1',
+      'assassinMerlinVotes=0.5',
+      'assassinModel',
+      'assassinReuseRead=12',
+      'assassinVisibleRedTier',
+      'assassinVoteModel=2',
+      'assassinWorldLine75=1',
+      'bayesBelief',
+      'beliefBotTables=1',
+      'beliefCertainFacts',
+      'beliefChainProjection',
+      'beliefKeyVoteCells',
+      'beliefLeadBlend=0.5',
+      'beliefLeadRecursive=1',
+      'beliefLeadStrong',
+      'beliefRecursiveLeadScope=2',
+      'beliefRedAloneCells',
+      'beliefStrongTables',
+      'beliefTemper=73',
+      'beliefUnified',
+      'consensusLayerRB=7', // 站長 2026-12-05（PR #410）
+      'earlyGo84=0.3',
+      'earlyWhite49=0.5',
+      'evilLakeFrameHumanRate',
+      'evilLakeHumanStrategy',
+      'evilVouchFollowUp',
+      'exactCopy93=0.6',
+      'flowRead1210=1',
+      'forcedVoteZeroBits',
+      'goodBayesBad=0.8',
+      'goodBayesBadKey=0.7',
+      'goodBayesGood=0.7',
+      'goodBayesGoodKey=0.9',
+      'goodBayesR4Kept=1',
+      'goodBayesVote=3',
+      'goodCleanLead=1',
+      'goodCleanVote=0.3',
+      'goodKeyVote=0.3',
+      'goodLakeInfoMax',
+      'goodLakeTargetMostSuspicious',
+      'goodProvenRedBar',
+      'goodQuestSuccessGuard',
+      'goodReuseExact=2',
+      'goodReuseNoMatchPoint',
+      'goodReuseWhite=1',
+      'goodTailVote=0.7',
+      'goodVouchFollowUp',
+      'humanQuestCardRules',
+      'infoValue92=0.3',
+      'knightCopyAny95=1',
+      'knightExactCopy95=1',
+      'knightRideGuard94=1',
+      'lakeNoTwoFailTeam=1', // 站長 2026-12-14
+      'leaderOppVote51=1',
+      'leaderOppVote51Delta=0.05',
+      'leaderSelfApprove',
+      'leaderSelfApproveOffTeam',
+      'loyalFlowPick=2',
+      'loyalFlowView=51',
+      'loyalFresh43=1285',
+      'loyalInterval=3',
+      'loyalMerlinRead=2',
+      'loyalR2View=6',
+      'loyalRationality50=3',
+      'loyalTailWhite=0.7',
+      'loyalTailWhiteEarly',
+      'loyalTailWhiteLast',
+      'loyalTailWhiteLastTau=0.5',
+      'merlinDoomedRed',
+      'merlinFatalR4',
+      'merlinFlowFollow=3',
+      'merlinGatedThumb83=1',
+      'merlinKnownRed54=7',
+      'merlinLoyalBase=55',
+      'merlinLoyalBaseR=0.7',
+      'merlinLoyalStyle',
+      'merlinNormalVote=1',
+      'merlinOnTeamOwn=1',
+      'merlinPublicThumb58=0.7',
+      'merlinReuseExact',
+      'merlinReuseNorm=3',
+      'merlinWithinLoyalRB=0.05', // 2026-12-16 梅林忠臣視角（PERCIVAL_CALIBRATION.md）
+      'mordredHideR1',
+      'mordredSoloApprove=1',
+      'mpTailWhite=1',
+      'mustFailGate',
+      'oberonMatchPoint',
+      'oberonSelfOnTeam',
+      'ownView=0.3',
+      'percivalBlueLake',
+      'percivalCarry39=3',
+      'percivalCertainExclusion',
+      'percivalFlowLate=1',
+      'percivalFlowLead=63',
+      'percivalLoyalVote',
+      'percivalMerlinInfo=1',
+      'percivalNoThumbsR1',
+      'percivalR1Seats=1',
+      'percivalR1ThumbOnThumb',
+      'percivalRead39=2',
+      'percivalThumbLogic',
+      'practiceFix1129=3',
+      'r12Mix94=0.5',
+      'r12MixSide94=2',
+      'r1ReadPrior',
+      'r3NormalVotePrior=0.6',
+      'r3NormalVotePriorEvilOnly',
+      'r4MatchPoint=3', // 站長 2026-12-14
+      'redCleanLook',
+      'redHideHuman',
+      'redHideR1=1',
+      'redHideR1Who=1',
+      'redHideR4Solo=1',
+      'redKeyWhite=1',
+      'redLakeDisguise50=0.5',
+      'redMatchPointFail',
+      'redNormalVote=1',
+      'redPlan92=1',
+      'redPossibleClaimsOnly',
+      'redR1Teammate',
+      'redRankOrder',
+      'redSixWhite84=1', // redPairOne78、redWhiteScope84 依站長 2026-12-08 的裁定關著
+      'redSpread93=0.95',
+      'redStackRate65=0.5', // 站長 2026-11-23
+      'redStackRatio=0.8',
+      'redVouchConsistent',
+      'retroWhite91=2.5',
+      'returnLake',
+      'rule3PostLakeOnly',
+      'saveTime91=1', // 第 91 回合（像真人）
+      'showBadRules=1',
+      'tailClean52=2',
+      'tailFirstVote=3', // 投票先看尾家（#678；百科 wiki-206、207、148）
+      'tailRedNoVouch45=0.5',
+      'teamDominanceGate',
+      'teamReuse',
+      'viewpoint53=3',
+      'viewpointPow53=0.5',
+      'wcRbrR4WC=1', // 站長 2026-12-14
+    ]);
+  });
+
+  it('logic-first switches 1A–1G (logic_first.md), teamPassRank, returnLake: default, legacy, flag and env var', () => {
     const LOGIC_1AB = ['percivalR1ThumbOnThumb', 'goodQuestSuccessGuard', 'assassinHeuristicVisibility'] as const;
     for (const key of LOGIC_1AB) {
       expect(DEFAULT_AGENT_TUNING[key]).toBe(true);
@@ -214,8 +360,7 @@ describe('AgentTuning — flags', () => {
     expect(AGENT_TUNING_ENV.percivalR1ThumbOnThumb).toBe('AVALON_TUNING_PERCIVAL_R1_THUMB_ON_THUMB');
     expect(AGENT_TUNING_ENV.goodQuestSuccessGuard).toBe('AVALON_TUNING_GOOD_QUEST_SUCCESS_GUARD');
     expect(AGENT_TUNING_ENV.assassinHeuristicVisibility).toBe('AVALON_TUNING_ASSASSIN_HEURISTIC_VISIBILITY');
-    // Batch 1C (logic_first.md 第 1C 節, 2026-10-22): the four belief switches; baseline of its
-    // strength run = the 16 switches of 1A/1B, variant = the full default below.
+    // Batch 1C (logic_first.md 第 1C 節, 2026-10-22): the four belief switches.
     const LOGIC_1C = ['beliefCertainFacts', 'rule3PostLakeOnly', 'beliefChainProjection', 'forcedVoteZeroBits'] as const;
     for (const key of LOGIC_1C) {
       expect(DEFAULT_AGENT_TUNING[key]).toBe(true);
@@ -227,8 +372,7 @@ describe('AgentTuning — flags', () => {
     expect(AGENT_TUNING_ENV.rule3PostLakeOnly).toBe('AVALON_TUNING_RULE3_POST_LAKE_ONLY');
     expect(AGENT_TUNING_ENV.beliefChainProjection).toBe('AVALON_TUNING_BELIEF_CHAIN_PROJECTION');
     expect(AGENT_TUNING_ENV.forcedVoteZeroBits).toBe('AVALON_TUNING_FORCED_VOTE_ZERO_BITS');
-    // Batch 1D (logic_first.md 第 7 節, 2026-10-22): the two decision gates; baseline of its
-    // strength run = the 20 switches of 1C, variant = the full default below.
+    // Batch 1D (logic_first.md 第 7 節, 2026-10-22): the two decision gates.
     const LOGIC_1D = ['teamDominanceGate', 'mustFailGate'] as const;
     for (const key of LOGIC_1D) {
       expect(DEFAULT_AGENT_TUNING[key]).toBe(true);
@@ -240,8 +384,7 @@ describe('AgentTuning — flags', () => {
     expect(AGENT_TUNING_ENV.teamDominanceGate).toBe('AVALON_TUNING_TEAM_DOMINANCE_GATE');
     expect(AGENT_TUNING_ENV.mustFailGate).toBe('AVALON_TUNING_MUST_FAIL_GATE');
     // Batches 1E / 1F (logic_first.md 第 8 節, 2026-10-26): Percival = loyal + thumb
-    // constraint (vote, team exclusions, blue lake) and the red possible-claim guard;
-    // baseline of the strength run = the 22 switches of 1D, variant = the full default.
+    // constraint (vote, team exclusions, blue lake) and the red possible-claim guard.
     const LOGIC_1EF = ['percivalLoyalVote', 'percivalCertainExclusion', 'percivalBlueLake', 'redPossibleClaimsOnly'] as const;
     for (const key of LOGIC_1EF) {
       expect(DEFAULT_AGENT_TUNING[key]).toBe(true);
@@ -270,16 +413,6 @@ describe('AgentTuning — flags', () => {
     }
     expect(AGENT_TUNING_ENV.assassinVisibleRedTier).toBe('AVALON_TUNING_ASSASSIN_VISIBLE_RED_TIER');
     expect(AGENT_TUNING_ENV.assassinVisibleRedLikelihood).toBe('AVALON_TUNING_ASSASSIN_VISIBLE_RED_LIKELIHOOD');
-    expect(describeAgentTuning(DEFAULT_AGENT_TUNING)).toBe(
-      'r3NormalVotePrior=0.6,consensusLayerRB=7,wcRbrR4WC=1,r3NormalVotePriorEvilOnly,goodLakeTargetMostSuspicious,humanQuestCardRules,assassinModel,' +
-        'evilLakeHumanStrategy,evilVouchFollowUp,evilLakeFrameHumanRate,goodLakeInfoMax,' +
-        'goodVouchFollowUp,teamReuse,redR1Teammate,percivalNoThumbsR1,' +
-        'percivalR1ThumbOnThumb,goodQuestSuccessGuard,assassinHeuristicVisibility,' +
-        'beliefCertainFacts,rule3PostLakeOnly,beliefChainProjection,forcedVoteZeroBits,' +
-        'teamDominanceGate,mustFailGate,' +
-        'percivalLoyalVote,percivalCertainExclusion,percivalBlueLake,redPossibleClaimsOnly,' +
-        'assassinVisibleRedTier,returnLake,merlinDoomedRed,bayesBelief,assassinIgnoreDoomed,goodCleanVote=0.3,percivalThumbLogic,redCleanLook,redStackRatio=0.8,goodCleanLead=1,loyalMerlinRead=2,assassinMerlinVotes=0.5,assassinLeadRead=1,beliefBotTables=1,merlinNormalVote=1,redNormalVote=1,goodTailVote=0.7,redRankOrder,merlinLoyalStyle,r1ReadPrior,assassinVoteModel=2,mordredHideR1,goodKeyVote=0.3,redHideR1=1,redHideR1Who=1,redKeyWhite=1,beliefKeyVoteCells,merlinReuseNorm=3,assassinReuseRead=12,assassinDoomedRead=1,beliefRedAloneCells,goodReuseExact=2,leaderSelfApprove,oberonMatchPoint,redVouchConsistent,leaderSelfApproveOffTeam,loyalTailWhite=0.7,loyalTailWhiteLast,loyalTailWhiteEarly,mpTailWhite=1,beliefStrongTables,beliefUnified,beliefTemper=73,beliefLeadStrong,merlinReuseExact,redHideR4Solo=1,redHideHuman,oberonSelfOnTeam,redMatchPointFail,mordredSoloApprove=1,goodReuseNoMatchPoint,loyalR2View=6,ownView=0.3,loyalFlowView=51,merlinOnTeamOwn=1,goodReuseWhite=1,merlinFlowFollow=3,loyalTailWhiteLastTau=0.5,goodBayesR4Kept=1,goodProvenRedBar,loyalFresh43=1285,tailRedNoVouch45=0.5,loyalRationality50=3,redLakeDisguise50=0.5,earlyWhite49=0.5,leaderOppVote51=1,leaderOppVote51Delta=0.05,tailClean52=2,merlinKnownRed54=7,viewpoint53=3,viewpointPow53=0.5,merlinPublicThumb58=0.7,redStackRate65=0.5,assassinWorldLine75=1,merlinGatedThumb83=1,earlyGo84=0.3,redSixWhite84=1,practiceFix1129=3,showBadRules=1,saveTime91=1,retroWhite91=2.5,infoValue92=0.3,redPlan92=1,redSpread93=0.95,exactCopy93=0.6,knightRideGuard94=1,r12Mix94=0.5,r12MixSide94=2,merlinWithinLoyalRB=0.05,knightCopyAny95=1,knightExactCopy95=1,percivalCarry39=3,percivalRead39=2,flowRead1210=1,percivalMerlinInfo=1,percivalFlowLead=63,percivalR1Seats=1,r4MatchPoint=3,lakeNoTwoFailTeam=1,percivalFlowLate=1,merlinLoyalBase=55,merlinLoyalBaseR=0.7,loyalInterval=3,beliefLeadBlend=0.5,beliefRecursiveLeadScope=2,loyalFlowPick=2,merlinFatalR4,beliefLeadRecursive=1,goodBayesGoodKey=0.9,goodBayesGood=0.7,goodBayesBadKey=0.7,goodBayesBad=0.8,goodBayesVote=3,tailFirstVote=3',
-    );
     // 隊伍用「會不會過」評分 (2026-10-27): on by default, off in the legacy table.
     // Off by default: single-seat expected win rate −0.05pp (strength_benchmark.md 第 22 節).
     expect(DEFAULT_AGENT_TUNING.teamPassRank).toBe(0);
@@ -291,116 +424,6 @@ describe('AgentTuning — flags', () => {
     expect(LEGACY_AGENT_TUNING.returnLake).toBe(false);
     expect(AGENT_TUNING_ENV.returnLake).toBe('AVALON_TUNING_RETURN_LAKE');
     expect(tuningFromEnv({ AVALON_TUNING_RETURN_LAKE: '0' })).toEqual({ returnLake: false });
-    const before1G = { ...DEFAULT_AGENT_TUNING, assassinVisibleRedTier: false, assassinVisibleRedLikelihood: false, returnLake: false, teamPassRank: 0, merlinDoomedRed: false, bayesBelief: false, assassinIgnoreDoomed: false, goodCleanVote: 0, percivalThumbLogic: false, redCleanLook: false, redStackRatio: 0, redRankOrder: false, goodCleanLead: 0, loyalMerlinRead: 0, merlinLoyalStyle: false, r1ReadPrior: false, assassinMerlinVotes: 0, assassinLeadRead: 0, beliefBotTables: 0, merlinNormalVote: 0, redNormalVote: 0, assassinVoteModel: 0, mordredHideR1: false, goodTailVote: 0, goodKeyVote: 0, redHideR1: 0, redKeyWhite: 0, merlinReuseNorm: 0, redHideR1Who: 0, beliefKeyVoteCells: false, assassinReuseRead: 0, assassinDoomedRead: 0, beliefRedAloneCells: false, leaderSelfApprove: false, goodReuseExact: 0, oberonMatchPoint: false, redVouchConsistent: false, leaderSelfApproveOffTeam: false, beliefUnified: false, beliefTemper: 0, redHideR4Solo: 0, redHideHuman: false, oberonSelfOnTeam: false, loyalTailWhite: 0, loyalTailWhiteLast: false, loyalTailWhiteEarly: false, mpTailWhite: 0, merlinReuseNoEarly: false, redMatchPointFail: false, mordredSoloApprove: 0 , beliefLeadStrong: false, beliefStrongTables: false, merlinReuseExact: false, goodReuseNoMatchPoint: false, loyalR2View: 0, ownView: 0, merlinOnTeamOwn: 0, goodBayesR4Kept: 0, loyalTailWhiteLastTau: 0, goodReuseWhite: 0, merlinFlowFollow: 0, beliefPendingProposal: false, percivalRead39: 0, percivalCarry39: 0, goodBayesVote: 0, goodBayesBad: 0, goodBayesBadKey: 0, goodBayesGood: 0, goodBayesGoodKey: 0, merlinFatalR4: false, loyalFlowPick: 0, beliefLeadRecursive: 0, beliefRecursiveLeadScope: 0, beliefLeadBlend: 0, goodProvenRedBar: false, loyalFresh43: 0, tailRedNoVouch45: 0, loyalRationality50: 0, tailClean52: 0, earlyWhite49: 0, leaderOppVote51: 0, leaderOppVote51Delta: 0, merlinKnownRed54: 0 };
-    // Round 56b: V3P (viewpoint53=3, viewpointPow53=0.5) joined the default on 2026-11-20.
-    Object.assign(before1G, { viewpoint53: 0, viewpointPow53: 0 });
-    // Site owner 2026-11-23: round 58 P7 (merlinPublicThumb58=0.7) joined the default.
-    Object.assign(before1G, { merlinPublicThumb58: 0 });
-    // Round 67: redEarlyBlack67=0.89 (Morgana / Mordred R2 on-team inner black, public loyal view) joined the default; Issue #488 took it
-    // back out (0) — the R1–R2 staged release covers loyal → Merlin / Percival only, pending the owner's ruling on the reds.
-    // Site owner 2026-11-23: round 65 redStackRate65=0.5 (red leader stacks a teammate on R3 / R5 only half the time) joined the default.
-    Object.assign(before1G, { redStackRate65: 0 });
-    // Round 79 (the coordinator's decision under the site owner's 2026-11-25 delegation): assassinWorldLine75=1 joined the default.
-    Object.assign(before1G, { assassinWorldLine75: 0 });
-    // Round 78: redPairOne78=4 (two recognised reds on one R3 team play exactly one fail, by seat) joined the default.
-    // Site owner 2026-12-08 ruling (red cards and votes use no prior convention): redPairOne78 and redWhiteScope84 went back to 0 in the default.
-    expect(DEFAULT_AGENT_TUNING.redPairOne78).toBe(0);
-    expect(DEFAULT_AGENT_TUNING.redWhiteScope84).toBe(0);
-    expect(DEFAULT_AGENT_TUNING.redSixWhite84).toBe(1);
-    Object.assign(before1G, { redPairOne78: 0 });
-    // Round 83 (site owner 2026-11-26 ruling: a thumb only inside the gate): merlinGatedThumb83=1 joined the default (bot tables only).
-    Object.assign(before1G, { merlinGatedThumb83: 0 });
-    // Round 84 (red match point): earlyGo84=0.3 (blue early-go outer white) and redSixWhite84=1 with redWhiteScope84=4 (red six-white outer white) joined the default.
-    Object.assign(before1G, { earlyGo84: 0, redSixWhite84: 0, redWhiteScope84: 0 });
-    // Practice game 2026-11-29 (PracticeFix1129.ts): practiceFix1129=3 (no re-proposal of a successful team the leader proves held a red;
-    // Percival lakes the thumb he reads as Merlin when it sat on a failed mission) joined the default.
-    Object.assign(before1G, { practiceFix1129: 0 });
-    // 表壞認定規則 (ObserverRules.ts; site owner 2026-11-30): showBadRules=1 joined the default (a hard rule; 0 only for measurement).
-    Object.assign(before1G, { showBadRules: 0 });
-    // 2026-12-16 梅林以忠臣視角為地基（MerlinLoyalBase.ts，站長「把梅林預設打開」）
-    Object.assign(before1G, { merlinLoyalBase: 0, merlinLoyalBaseR: 0 });
-    // 2026-12-17 Edward「忠臣的區間判斷法 打開 並且同時修正」：loyalInterval=3 joined the default（LOYAL_VIEW.md §16）.
-    Object.assign(before1G, { loyalInterval: 0 });
-    // Round 91 (realism): saveTime91=1 (a blue voter approves a team its own certainty proves cannot fail) joined the default.
-    Object.assign(before1G, { saveTime91: 0 });
-    // 站長裁定 2026-12-02（#301 C、#302 第 1／2／4 題、#303 C）：redPlan92=1、infoValue92=0.3、retroWhite91=2.5、redLakeDisguise50=0.5、
-    // exactCopy93=0.6、redSpread93=0.95 joined the default (bot and human tables).
-    Object.assign(before1G, { redPlan92: 0, infoValue92: 0, retroWhite91: 0, redLakeDisguise50: 0, exactCopy93: 0, redSpread93: 0 });
-    // 站長 12/02 少照派（#303/#369）延伸到 AI騎士 那一層，12/03 練習房回饋：knightCopyAny95=1、knightExactCopy95=1 joined the default (AI騎士 residual layer only).
-    Object.assign(before1G, { knightCopyAny95: 0, knightExactCopy95: 0 });
-    // 站長裁定 2026-12-03（#371 第 95 回合 2A、3A）：knightRideGuard94=1（AI騎士 殘差層）、r12Mix94=0.5＋r12MixSide94=2（紅方 1-2 照真人比例）joined the default.
-    Object.assign(before1G, { knightRideGuard94: 0, r12Mix94: 0, r12MixSide94: 0 });
-    // 站長裁定 2026-12-05（PR #410）：共識層的藍方三個位元 consensusLayerRB=7 joined the default（紅方位元 8 維持關）。
-    Object.assign(before1G, { consensusLayerRB: 0 });
-    // Edward 2026-12-10（派西校正 Spot 2、Spot 3「當然是全套用」「先照我的邏輯做 再看牌譜校正」）：flowRead1210=1、percivalMerlinInfo=1、percivalFlowLead=1 joined the default.
-    Object.assign(before1G, { flowRead1210: 0, percivalMerlinInfo: 0, percivalFlowLead: 0 });
-    // Edward 2026-12-11（忠臣視角 Spot 2、Spot 3、第 53 回合 Q1「想法思維邏輯要先對」）：loyalFlowView=3 joined the default.
-    Object.assign(before1G, { loyalFlowView: 0 });
-    // Edward 2026-12-10（PERCIVAL_CALIBRATION.md「當然是全套用」）：percivalR1Seats=1（派西 1-1 當隊長的派法）joined the default.
-    Object.assign(before1G, { percivalR1Seats: 0 });
-    // 站長 2026-12-14 優先 spot（忠臣、派西：紅方兩勝的第 4 局、2-5 兩張失敗的湖；百科 wiki-207、wiki-147、wiki-206）：r4MatchPoint=3、
-    // lakeNoTwoFailTeam=1、wcRbrR4WC=1（百科覆蓋缺口 2）joined the default.
-    Object.assign(before1G, { r4MatchPoint: 0, lakeNoTwoFailTeam: 0, wcRbrR4WC: 0 });
-    // #590（派西兩個世界延伸到第 3 局；百科 wiki-176 思考 SOP、wiki-207）：percivalFlowLate=1 joined the default.
-    Object.assign(before1G, { percivalFlowLate: 0 });
-    // 2026-12-16 梅林忠臣視角（PERCIVAL_CALIBRATION.md）：merlinWithinLoyalRB=0.05 joined the default（配對 4004 局持平）。
-    Object.assign(before1G, { merlinWithinLoyalRB: 0 });
-    // 2026-12-23 投票先看尾家（#678；百科 wiki-206、wiki-207、wiki-148）：tailFirstVote=3 joined the default.
-    Object.assign(before1G, { tailFirstVote: 0 });
-    expect(describeAgentTuning(before1G)).toBe(
-      'r3NormalVotePrior=0.6,r3NormalVotePriorEvilOnly,goodLakeTargetMostSuspicious,humanQuestCardRules,assassinModel,' +
-        'evilLakeHumanStrategy,evilVouchFollowUp,evilLakeFrameHumanRate,goodLakeInfoMax,' +
-        'goodVouchFollowUp,teamReuse,redR1Teammate,percivalNoThumbsR1,' +
-        'percivalR1ThumbOnThumb,goodQuestSuccessGuard,assassinHeuristicVisibility,' +
-        'beliefCertainFacts,rule3PostLakeOnly,beliefChainProjection,forcedVoteZeroBits,' +
-        'teamDominanceGate,mustFailGate,' +
-        'percivalLoyalVote,percivalCertainExclusion,percivalBlueLake,redPossibleClaimsOnly',
-    );
-    const before1EF = {
-      ...before1G, percivalLoyalVote: false, percivalCertainExclusion: false, percivalBlueLake: false, redPossibleClaimsOnly: false,
-    };
-    expect(describeAgentTuning(before1EF)).toBe(
-      'r3NormalVotePrior=0.6,r3NormalVotePriorEvilOnly,goodLakeTargetMostSuspicious,humanQuestCardRules,assassinModel,' +
-        'evilLakeHumanStrategy,evilVouchFollowUp,evilLakeFrameHumanRate,goodLakeInfoMax,' +
-        'goodVouchFollowUp,teamReuse,redR1Teammate,percivalNoThumbsR1,' +
-        'percivalR1ThumbOnThumb,goodQuestSuccessGuard,assassinHeuristicVisibility,' +
-        'beliefCertainFacts,rule3PostLakeOnly,beliefChainProjection,forcedVoteZeroBits,' +
-        'teamDominanceGate,mustFailGate',
-    );
-    const before1D = { ...before1EF, teamDominanceGate: false, mustFailGate: false };
-    expect(describeAgentTuning(before1D)).toBe(
-      'r3NormalVotePrior=0.6,r3NormalVotePriorEvilOnly,goodLakeTargetMostSuspicious,humanQuestCardRules,assassinModel,' +
-        'evilLakeHumanStrategy,evilVouchFollowUp,evilLakeFrameHumanRate,goodLakeInfoMax,' +
-        'goodVouchFollowUp,teamReuse,redR1Teammate,percivalNoThumbsR1,' +
-        'percivalR1ThumbOnThumb,goodQuestSuccessGuard,assassinHeuristicVisibility,' +
-        'beliefCertainFacts,rule3PostLakeOnly,beliefChainProjection,forcedVoteZeroBits',
-    );
-    const before1C = {
-      ...before1D, beliefCertainFacts: false, rule3PostLakeOnly: false, beliefChainProjection: false, forcedVoteZeroBits: false,
-    };
-    expect(describeAgentTuning(before1C)).toBe(
-      'r3NormalVotePrior=0.6,r3NormalVotePriorEvilOnly,goodLakeTargetMostSuspicious,humanQuestCardRules,assassinModel,' +
-        'evilLakeHumanStrategy,evilVouchFollowUp,evilLakeFrameHumanRate,goodLakeInfoMax,' +
-        'goodVouchFollowUp,teamReuse,redR1Teammate,percivalNoThumbsR1,' +
-        'percivalR1ThumbOnThumb,goodQuestSuccessGuard,assassinHeuristicVisibility',
-    );
-    const before1AB = { ...before1C, percivalR1ThumbOnThumb: false, goodQuestSuccessGuard: false, assassinHeuristicVisibility: false };
-    expect(describeAgentTuning(before1AB)).toBe(
-      'r3NormalVotePrior=0.6,r3NormalVotePriorEvilOnly,goodLakeTargetMostSuspicious,humanQuestCardRules,assassinModel,' +
-        'evilLakeHumanStrategy,evilVouchFollowUp,evilLakeFrameHumanRate,goodLakeInfoMax,' +
-        'goodVouchFollowUp,teamReuse,redR1Teammate,percivalNoThumbsR1',
-    );
-    expect(describeAgentTuning({ ...before1AB, percivalNoThumbsR1: false })).toBe(
-      'r3NormalVotePrior=0.6,r3NormalVotePriorEvilOnly,goodLakeTargetMostSuspicious,humanQuestCardRules,assassinModel,' +
-        'evilLakeHumanStrategy,evilVouchFollowUp,evilLakeFrameHumanRate,goodLakeInfoMax,' +
-        'goodVouchFollowUp,teamReuse,redR1Teammate',
-    );
-    expect(describeAgentTuning({
-      ...before1AB, goodVouchFollowUp: false, teamReuse: false, redR1Teammate: false, percivalNoThumbsR1: false,
-    })).toBe(
-      'r3NormalVotePrior=0.6,r3NormalVotePriorEvilOnly,goodLakeTargetMostSuspicious,humanQuestCardRules,assassinModel,' +
-        'evilLakeHumanStrategy,evilVouchFollowUp,evilLakeFrameHumanRate,goodLakeInfoMax',
-    );
   });
 
   it('resolveAgentTuning layers overrides on top of a base', () => {

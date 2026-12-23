@@ -2,6 +2,7 @@
  * 百科AI 對局紀錄（Edward 2026-11-05）：從一局虛構的遊玩頁對局組 trace、合併多個百科AI、DC 訊息拆段、文字格式。
  * 名字都是編的（測試玩家N、百科AI_21…）。
  */
+import { decisionWhere } from '@avalon/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HeuristicAgent } from '../ai/HeuristicAgent';
 import {
@@ -12,7 +13,7 @@ import {
 } from '../../scripts/signageAiTrace';
 import {
   AI_GAME_FORMAT, AI_GAME_MAX_FOLLOWUPS, DISCORD_MESSAGE_MAX, aiGameFollowups, aiGameSummary, aiGameText, aiGameThreadName,
-  decisionWhere, formatFlagReply, parseAiGameTrace, roundBlocks, seatRoleText, splitMessages, type AiGameTrace,
+  formatFlagReply, parseAiGameTrace, roundBlocks, seatRoleText, splitMessages, type AiGameTrace,
 } from '../services/aiGameTrace';
 
 // 標準 10 人：1 梅林、2 刺客、3 派西維爾、4 雜魚1、5 莫甘娜、6 雜魚2、7 莫德雷德、8 雜魚3、9 雜魚4、10 奧伯倫
@@ -291,5 +292,8 @@ describe('DC 訊息與文字', () => {
     expect(reply).toContain('第 1 局第 1 次・2家 刺客 百科AI_22・投票：反對（決定 #2）');
     expect(reply).toContain('> 隊上沒有紅\n> 為什麼反對');
     expect(formatFlagReply(d, '', '')).toContain('— 匿名');
+    // 刺殺只寫一次：沒有第幾局，動作已經寫了種類（以前是「刺殺・…・刺殺：刺殺 5家」；#663）
+    const kill = { ...d, kind: 'assassinate' as const, round: 0, attempt: 0, ...actionOf({ kind: 'assassinate', targetId: 'S5' }) };
+    expect(formatFlagReply(kill, '', '').split('\n')[1]).toBe('2家 刺客 百科AI_22・刺殺 5家（決定 #2）');
   });
 });

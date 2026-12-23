@@ -4,10 +4,11 @@ import { ChevronRight, Shield } from 'lucide-react';
 import '../../i18n/start';
 import { START_NS } from '../../i18n/start';
 import KnightAvatar from '../aiKnights/KnightAvatar';
+import { useMemberTokenLikely } from '../../hooks/useMemberTokenLikely';
 import { getStoredToken } from '../../services/socket';
 import { fetchMyKnight, fetchMyKnightSelfStatus, type MyKnightResponse } from '../../services/myKnight';
 import { useGameStore } from '../../store/gameStore';
-import { myKnightAccountKey, myKnightEntrySlot, myKnightEntryView, myKnightTokenLikely, type MyKnightEntryLoaded } from '../../utils/myKnightEntry';
+import { myKnightAccountKey, myKnightEntrySlot, myKnightEntryView, type MyKnightEntryLoaded } from '../../utils/myKnightEntry';
 import { cardCls } from './PlayBlock';
 import { goSitePage } from './siteGo';
 
@@ -26,8 +27,8 @@ export default function MyKnightEntry(): JSX.Element | null {
   const { t } = useTranslation(START_NS);
   const account = useGameStore((s) => myKnightAccountKey(s.currentPlayer));
   const known = useGameStore((s) => s.currentPlayer !== null);
-  // 剛進站還不知道是誰：本機存的 token 像不像正式帳號（掛上時看一次）
-  const [tokenLikely] = useState(() => myKnightTokenLikely(getStoredToken(), Date.now()));
+  // 剛進站還不知道是誰：手上的 token 像不像正式帳號
+  const tokenLikely = useMemberTokenLikely();
   const [gaveUp, setGaveUp] = useState(false);
   // 讀到的結果連同是哪個帳號讀的一起存：帳號換了，舊的就不畫
   const [loaded, setLoaded] = useState<MyKnightEntryLoaded | null>(null);

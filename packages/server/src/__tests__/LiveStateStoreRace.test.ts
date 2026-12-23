@@ -9,7 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { shutdownBots } from '../bots';
 import type { CellValue, SheetTab } from '../bots/digest/sheets';
-import { initializePrivateBot } from '../bots/privateBot';
+import { __setPrivateBotForTests } from '../bots/privateBot';
 import { __setSimForTests } from '../bots/simulation';
 import { SheetsSimBackend, SimPersistence, snapshotFromFile } from '../bots/simulation/persist';
 import { SimEngine, type SimRequest } from '../bots/simulation/session';
@@ -222,19 +222,15 @@ describe('關機：shutdownBots 等到存檔寫完才讓程序結束（#574）',
     return got.snapshot.sessions.map((s) => `${s.exerciseId}:${[...s.answers.values()].flat().map((a) => a.team.join('')).join(',')}`).sort();
   }
 
-  /** 站長自用 bot 換成假的（沒給權杖 → 不下載，直接用 fallback），只看它的收尾。 */
-  async function privateBot(flush: () => Promise<void>): Promise<void> {
-    vi.spyOn(console, 'log').mockImplementation(() => undefined);
-    await initializePrivateBot(
-      { PEARL_LINE_CHANNEL_ACCESS_TOKEN: 'a', PEARL_LINE_CHANNEL_SECRET: 'b', PEARL_LINE_GROUP_ID: 'c', PEARL_LOG_SHEET_ID: 'd' },
-      { fallback: { HOST_API: 1, initialize: () => undefined, start: () => undefined, flush, status: () => ({}), handleWebhook: async () => false } },
-    );
+  /** 站長自用 bot 換成假的，只看它的收尾。 */
+  function privateBot(flush: () => Promise<void>): void {
+    __setPrivateBotForTests({ HOST_API: 1, initialize: () => undefined, start: () => undefined, flush, status: () => ({}), handleWebhook: async () => false });
   }
 
   beforeEach(() => { vi.useFakeTimers({ now: Date.UTC(2026, 11, 23, 0, 0) }); });
   afterEach(async () => {
     __setSimForTests({ engine: null, persistence: null });
-    await initializePrivateBot({});
+    __setPrivateBotForTests(null);
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
@@ -285,7 +281,7 @@ describe('關機：shutdownBots 等到存檔寫完才讓程序結束（#574）',
     sheets.hold = { gate: deferred(), arrived: deferred() };
     const sigterm = Date.now();
     let botFlushAt = Number.NaN;
-    await privateBot(async () => { botFlushAt = Date.now() - sigterm; });
+    privateBot(async () => { botFlushAt = Date.now() - sigterm; });
     const tookMs = await run(shutdownBots().then(() => Date.now() - sigterm));
     expect(botFlushAt).toBe(0);
     expect(tookMs).toBeGreaterThan(20_000);
@@ -300,14 +296,14 @@ describe('關機：shutdownBots 等到存檔寫完才讓程序結束（#574）',
     await say(old.engine, '/模擬 W0000-4', OLD_USER);
     await say(old.engine, '/派 469', OLD_USER);
     __setSimForTests({ engine: old.engine, persistence: old.persistence });
-    await privateBot(async () => { throw new Error('private'); });
+    privateBot(async () => { throw new Error('private'); });
     await run(shutdownBots());
     expect(saved(sheets)).toEqual(['W0000-4:469']);
     expect(warn).not.toHaveBeenCalled();
 
     __setSimForTests({ persistence: { stop: () => { throw new Error('private'); } } as unknown as SimPersistence });
     let botFlushed = false;
-    await privateBot(async () => { await new Promise<void>((r) => { setTimeout(r, 3_000); }); botFlushed = true; });
+    privateBot(async () => { await new Promise<void>((r) => { setTimeout(r, 3_000); }); botFlushed = true; });
     await run(shutdownBots());
     expect(botFlushed).toBe(true);
     expect(warn.mock.calls).toEqual([['[sim] flushing open exercises at shutdown failed']]);

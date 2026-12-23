@@ -13,6 +13,8 @@ export * from './playerNameMatch';
 export * from './knights';
 // AI騎士 附加功能「發言狀態影響行為」的設定（站長 2026-11-30）
 export * from './knightChatMood';
+// AI騎士 對局紀錄裡的決定：種類、名字、第幾局第幾次（#663）
+export * from './aiDecision';
 
 // V2 派生指標 + i18n（Phase 2b）
 export * from './derived/gameMetrics';

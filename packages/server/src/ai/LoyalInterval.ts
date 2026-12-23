@@ -32,9 +32,12 @@ export const LOYAL_INTERVAL_VOTE_NEAR = 0.15;
 export const LOYAL_INTERVAL_VOTE_FAR = 0.5;
 
 /**
- * 容錯的例外：一隊只在一條路上沒守住（那條路上一定或幾乎一定有壞人；不帶要避開的人），兩條路照份量一起看，乾淨的程度到守住兩條路那隊的這麼多倍 → 派這隊。
- * 例：第 1 局 578 全成功、第 2 局隊長 6 家，1 家派過 1-1 的 157。照「157 有幾壞」分兩條路時，6578 在「157 至少二壞」那條路上一定有壞人；
- * 守住兩條路的隊（6789）要帶 9（兩條路一起看比 5 可疑得多），兩條路一起看乾淨的程度不到 6578 的一半。這時守住兩條路不是容錯，是把成功的隊拆掉
+ * 容錯的例外：一隊只在一條路上沒守住——那條路上乾淨不到 `INTERVAL_SAFE_CLEAN`（一定或幾乎一定有壞人）、另一條路上還可能乾淨、不帶要避開的人
+ * （`intervalBoldSide`）——而且兩條路照份量一起看，乾淨的程度到「守得住兩條路的隊裡最可靠的那一隊」（`bestSafeOverall`，不只方法挑的那一隊）的這麼多倍
+ * → 派這隊。投票用同一個基準（`loyalIntervalVoteRead`）。
+ * 例：第 1 局 578 全成功、第 2 局隊長 6 家，1 家派過 1-1 的 157。照「157 有幾壞」分兩條路時，5678 在「157 至少二壞」那條路上一定有壞人；
+ * 守得住兩條路的隊都得拆掉成功的隊（最可靠的兩隊把 5 換成 9 或 0，兩條路一起看都比 5 可疑得多），裡面最可靠的那一隊兩條路一起看乾淨的程度
+ * 也不到 5678 的一半（`IntervalView.test.ts` 釘著）。這時守住兩條路不是容錯，是把成功的隊拆掉
  * （Edward〈平滑〉：好人決策要平滑容錯、忠臣視角說得通；拆掉成功的隊、帶更可疑的人反而說不通）。
  * 2026-12-17 自對戰：只照「守住兩條路」挑，忠臣在第 2 局第 1 局成功之後只有 7 成留著成功的三個人、帶紅的比例 65%（關掉方法時 56%）。
  */
@@ -257,24 +260,20 @@ export function loyalIntervalVoteRead(tuning: Readonly<Partial<AgentTuning>>, ob
   if (!view.primary) return null;
   const side: 'low' | 'high' = view.primary.high.weight > view.primary.low.weight ? 'high' : 'low';
   const j = side === 'low' ? 0 : 1;
-  // 確定的紅、違反鐵邏輯的隊不算守得住（和提的隊同一個門，Gemini 審查第二輪）。
-  const bar = new Set(provenRedBar(tuning, obs));
-  const iron = ironViewNow(obs);
-  const breachOf = (t: readonly string[]): boolean => t.some((id) => bar.has(id)) || ironTeamBreach(obs, [...t], iron).length > 0;
-  const okTeams = teams.filter((t) => !breachOf(t));
-  const safeTeams = okTeams.filter((t) => view.safe(t));
-  // 沒有守得住的隊時，比較的對象也不算確定的紅、違反鐵邏輯的隊（Gemini 審查第 7 輪）。
-  const best = Math.max(0, ...(safeTeams.length > 0 ? safeTeams : okTeams.length > 0 ? okTeams : teams).map((t) => view.cleanIn(t)[j]));
+  // `teams` 本來就不含帶到確定的紅、違反鐵邏輯的隊（`teamsWithMe`）：守得住的隊、沒有守得住的隊時退回的基準都不會是它們（#623）。
+  const safeTeams = teams.filter((t) => view.safe(t));
+  const best = Math.max(0, ...(safeTeams.length > 0 ? safeTeams : teams).map((t) => view.cleanIn(t)[j]));
   const clean = view.cleanIn(team)[j];
-  // 提的隊帶到確定的紅、或違反鐵邏輯：不是「守住不變量」的隊（#619 第 4 點）。
-  const breach = breachOf(team);
+  // 提的隊帶到確定的紅、或違反鐵邏輯（和 `teamsWithMe` 同一個門）：不是「守住不變量」的隊（#619 第 4 點）。
+  const bar = provenRedBar(tuning, obs);
+  const breach = team.some((id) => bar.includes(id)) || ironTeamBreach(obs, [...team], ironViewNow(obs)).length > 0;
   const safe = !breach && view.safe(team);
   // 容錯的例外（和當隊長同一條，Gemini 審查 2026-12-18）：只在一條路上沒守住、兩條路一起看比守得住的隊可靠 1.5 倍以上 → 不反對；
   // 在隊上、而且和最好的例外差不多（`LOYAL_INTERVAL_VOTE_NEAR`）就同意。
   const floor = bestSafeOverall(view, safeTeams) * LOYAL_INTERVAL_BOLD - 1e-12;
   const boldOf = (t: readonly string[]): boolean => safeTeams.length > 0 && intervalBoldSide(view, t) !== null && intervalOverallClean(view, t) >= floor;
   const bold = !breach && boldOf(team) ? intervalBoldSide(view, team) : null;
-  const bestBold = Math.max(0, ...okTeams.filter(boldOf).map((t) => intervalOverallClean(view, t)));
+  const bestBold = Math.max(0, ...teams.filter(boldOf).map((t) => intervalOverallClean(view, t)));
   const approvable = (bold !== null && intervalOverallClean(view, team) >= bestBold * (1 - LOYAL_INTERVAL_VOTE_NEAR) - 1e-12)
     || (safe && clean >= best * (1 - LOYAL_INTERVAL_VOTE_NEAR) - 1e-12);
   // 沒帶我的隊：讀法只會把同意改成反對、不會主動外白（#619 第 4 點：第 1、2 次提議在 15% 內就同意 = 主動外白，那是另一個決定）。

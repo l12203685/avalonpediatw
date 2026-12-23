@@ -1,7 +1,53 @@
+import type { DailyQuizBoard, MyDailyAnswers, WebAnswer } from '../services/dailyQuiz';
+
 /**
  * 首頁每日一題的作答區（站長 2026-12-14：「直接給回覆區塊」）用的純函式；
  * packages/server/src/__tests__/WebDailyAnswer.test.ts 測（web 沒有測試執行器）。
  */
+
+const DAY_MS = 86_400_000;
+/** 台北日期 `YYYY-MM-DD`。 */
+const taipeiDate = (ms: number): string => new Date(ms + 8 * 3_600_000).toISOString().slice(0, 10);
+
+/**
+ * 重讀回來的題目換上去。伺服器還在讀的那一塊（剛重啟、重算太久），同一天已經畫著的先留著，填到一半的作答區才不會不見（#674）；
+ * 過了台北午夜就不留（昨天的題目不會當成今天的）。比畫面上那一份還舊的（晚到的回應）不用。
+ */
+export function keepShownQuiz(shown: DailyQuizBoard | null, next: DailyQuizBoard): DailyQuizBoard {
+  if (!shown) return next;
+  if (next.now < shown.now) return shown;
+  const { threads } = next;
+  const { today, yesterday } = shown.threads;
+  return {
+    now: next.now,
+    threads: {
+      ...threads,
+      today: threads.today ?? (threads.pending && today?.date === taipeiDate(next.now) ? today : null),
+      yesterday: threads.yesterday ?? (threads.yesterdayPending && yesterday?.date === taipeiDate(next.now - DAY_MS) ? yesterday : null),
+    },
+  };
+}
+
+/** 一個帳號對一題的答案（昨天那一題附真人那一步）。 */
+export interface MyAnswer { exerciseId: string; answer: WebAnswer | null; real?: number[] }
+/** 讀到的「我的答案」，一個帳號一題一格：換帳號、換題目不會畫到別格的。沒有這一格 = 還沒讀到；null = 讀過了、沒有資料（照樣可以作答）。 */
+export type MyAnswerBook = Readonly<Record<string, MyAnswer | null | undefined>>;
+export const myAnswerKey = (account: string, exerciseId: string): string => `${account}|${exerciseId}`;
+
+/**
+ * 讀回來（讀不到 = null）或剛送出的答案記進去；`asked`：畫面上的題號，回應裡沒有的記成 null。一個帳號一題只能答一次、不能改，
+ * 所以答過的不會被舊的回應（送出之前就發出去的、那一台還沒讀到存檔的）改回沒答；讀過的真人那一步也留著。
+ */
+export function addMyAnswers(book: MyAnswerBook, account: string, asked: readonly (string | null)[], read: MyDailyAnswers | null): MyAnswerBook {
+  const out: Record<string, MyAnswer | null | undefined> = { ...book };
+  for (const a of [read?.today, read?.yesterday]) {
+    if (!a) continue;
+    const key = myAnswerKey(account, a.exerciseId);
+    out[key] = { ...out[key], ...a, answer: a.answer ?? out[key]?.answer ?? null };
+  }
+  for (const id of asked) if (id) out[myAnswerKey(account, id)] ??= null;
+  return out;
+}
 
 /** 座位按鈕的順序：1～9，第 10 位（0家）放最後。 */
 export const SEAT_ORDER: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
