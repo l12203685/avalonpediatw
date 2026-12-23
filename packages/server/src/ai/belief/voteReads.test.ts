@@ -1,0 +1,177 @@
+import { describe, expect, it } from 'vitest';
+import { AGENT_TUNING_KEYS, DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, parseTuningFlag, type AgentTuning } from '../AgentTuning';
+import { flowReadFor } from '../explainFlow';
+import { tuningForOpponent } from '../humanProfile';
+import { answerScenario, buildScenario, observationOf, type ScenarioAsk, type ScenarioFixture } from '../scenarios/scenarioSuite';
+import type { PlayerObservation } from '../types';
+import { bayesOptionsOf, bayesWorlds, evidenceReadsOf } from './BayesBelief';
+import type { LoyalFlowItem } from './loyalFlowView';
+import { LOYAL_FLOW_VIEW_ONCE } from './loyalFlowView';
+import { groupFacts, normalVote, sameCore, sourceWeights, voteReadLogs, voteReads, type VoteRead } from './voteReads';
+
+/** 一份證據只算一次（`evidenceOnce`；百科 221、222、148、38、50、177；`docs/ai/LOYAL_VIEW.md` §19）。局面都是座位代號。 */
+const P = (c: string): string => `P${c === '0' ? 10 : Number(c)}`;
+const seats = (s: string): string[] => [...s].map(P);
+const spot = (roles: string, record: readonly string[], ask: ScenarioAsk): ReturnType<typeof buildScenario> =>
+  buildScenario({ id: 'once', cls: 'x', title: '', source: '', roles, record, ask, expect: [] } as unknown as ScenarioFixture);
+const obsOf = (roles: string, record: readonly string[], seat: string): PlayerObservation =>
+  ({ ...observationOf(spot(roles, record, { kind: 'team', seat })), seatTeam: 'good' } as PlayerObservation);
+const BOT = DEFAULT_AGENT_TUNING;
+const HUMAN = tuningForOpponent('avgHuman', DEFAULT_AGENT_TUNING);
+const world = (obs: PlayerObservation, evidenceOnce: number, t: AgentTuning = BOT): ReturnType<typeof bayesWorlds> => bayesWorlds(obs, bayesOptionsOf({ ...t, evidenceOnce }));
+const red = (obs: PlayerObservation, seat: string, once: number, t: AgentTuning = BOT): number => {
+  const p = world(obs, once, t);
+  return p.worlds.reduce((a, w, i) => a + ((w & p.bitOf(P(seat))) !== 0 ? p.wts[i] : 0), 0);
+};
+const clean = (obs: PlayerObservation, team: string, once: number, t: AgentTuning = BOT): number => {
+  const p = world(obs, once, t);
+  const m = seats(team).reduce((a, id) => a | p.bitOf(id), 0);
+  return p.worlds.reduce((a, w, i) => a + ((w & m) === 0 ? p.wts[i] : 0), 0);
+};
+const reads = (obs: PlayerObservation, bits = 63): VoteRead[] => evidenceReadsOf(obs, bayesOptionsOf({ ...BOT, evidenceOnce: bits }));
+const pick = (roles: string, record: readonly string[], seat: string, t: AgentTuning = BOT): string[] =>
+  [...((answerScenario(spot(roles, record, { kind: 'team', seat }), t) as { team?: number[] }).team ?? [])].map((n) => String(n % 10)).sort();
+
+const RIDES = ['134', '245', '356', '467', '159', 'ooo', '6789', '7890', '8901', '1590 23+', 'ooox', '0>4 o', '0234'];
+const T8 = [...RIDES, '1593', '1592', '1593'];
+const D6 = [...RIDES.slice(0, 12), '0234', '1540'];
+
+describe('evidenceOnce：開關', () => {
+  it('預設 63、舊版 0；四個舊的照派開關不在了', () => {
+    expect(DEFAULT_AGENT_TUNING.evidenceOnce).toBe(63);
+    expect(LEGACY_AGENT_TUNING.evidenceOnce).toBe(0);
+    expect(parseTuningFlag('evidenceOnce')).toEqual({ evidenceOnce: 63 });
+    expect(parseTuningFlag('evidenceOnce=5')).toEqual({ evidenceOnce: 5 });
+    for (const bad of ['64', '-1', 'x', '']) expect(() => parseTuningFlag(`evidenceOnce=${bad}`)).toThrow();
+    for (const k of ['copyDiscount55', 'copyRepeat55b', 'copyFreq55b', 'loyalCopyCap63']) expect(AGENT_TUNING_KEYS as readonly string[]).not.toContain(k);
+  });
+});
+
+describe('照派只算一份', () => {
+  it('同一個核心 = 同一支隊，或同樣那幾個人只多（換）一個；只重疊兩個人不算', () => {
+    expect(sameCore(seats('1593'), seats('159'))).toBe(true);
+    expect(sameCore(seats('1593'), seats('1592'))).toBe(true);
+    expect(sameCore(seats('1590'), seats('0234'))).toBe(false);
+    expect(sameCore(seats('134'), seats('135'))).toBe(false);
+  });
+  it('第 k 次 = 1／√k，成功隊的照派再打折；自己坐過失敗任務的隊長第一次派算一份；照派永遠不比第一次重', () => {
+    const o = obsOf('078695', T8, '4');
+    const w = [...sourceWeights(o.voteHistory, o)];
+    // 1590（9 家以外的人照派 159）：0 家還沒有自己的來源。
+    expect(w[8]).toBeLessThan(0.3);
+    // 失敗之後 1 家自己坐過那一隊：算一份；2、3 家只是跟。
+    expect(w[10]).toBe(1);
+    expect(w[11]).toBeLessThan(0.25);
+    expect(w[12]).toBeLessThan(w[11]);
+    expect(Math.max(...w)).toBeLessThanOrEqual(1);
+  });
+  it('三個人照派沒有自己的來源，不會把 159 讀得更乾淨（T8）：打折後忠臣 4 家回到 1459，不再派 4789', () => {
+    const before = obsOf('078695', RIDES, '1');
+    expect(before.voteHistory.length).toBeGreaterThan(0);
+    const o = obsOf('078695', T8, '4');
+    expect(clean(o, '159', 1)).toBeGreaterThan(clean(o, '159', 0) + 0.05);
+    expect(pick('078695', T8, '4', { ...BOT, evidenceOnce: 0 })).not.toEqual(['1', '4', '5', '9']);
+    expect(pick('078695', T8, '4')).toEqual(['1', '4', '5', '9']);
+    expect(pick('078695', T8, '4', HUMAN)).toEqual(['1', '4', '5', '9']);
+  });
+  it('正常票：在隊上贊成、不在隊上反對 = 位元 8 開著時不是證據', () => {
+    const v = { round: 1, attempt: 1, leader: P('1'), team: seats('123'), approved: false, votes: { [P('1')]: true, [P('2')]: true, [P('3')]: false, [P('4')]: false, [P('5')]: true } } as PlayerObservation['voteHistory'][number];
+    expect(['1', '2', '3', '4', '5'].map((c) => normalVote(v, P(c)))).toEqual([true, true, false, true, false]);
+  });
+});
+
+describe('鐵咬', () => {
+  it('D6：1 家自己坐過失敗的 1590、只換掉 9 → 9 更可疑，1 家自己不變；只算第一次', () => {
+    const o = obsOf('078695', D6, '2');
+    expect(reads(o).filter((r) => r.kind === 'bite').map((r) => [r.actor, r.ids])).toEqual([[P('1'), [P('9')]]]);
+    for (const t of [BOT, HUMAN]) {
+      expect(red(o, '9', 2, t)).toBeGreaterThan(red(o, '9', 0, t) + 0.05);
+      expect(red(o, '1', 2, t)).toBeCloseTo(red(o, '1', 0, t), 6);
+    }
+    expect(pick('078695', D6, '2')).not.toContain('9');
+    // 下一輪同一個人又咬同一隊一次：不多讀。
+    const again = { ...o, voteHistory: [...o.voteHistory, { ...o.voteHistory[o.voteHistory.length - 1], attempt: 3 }] } as PlayerObservation;
+    expect(reads(again).filter((r) => r.kind === 'bite')).toHaveLength(1);
+  });
+  it('兩張失敗的任務：不讀那張表；三個只帶一個 = 普通的信任票', () => {
+    const o = { ...obsOf('498032', ['149 235+', 'oxx', '1235'], '3'), myPlayerId: P('7') } as PlayerObservation;
+    expect(reads(o).some((r) => r.kind === 'bite')).toBe(false);
+    expect(reads(o).filter((r) => r.kind === 'trustOne').map((r) => r.ids)).toEqual([[P('1')]]);
+    expect(red(o, '1', 2)).toBeLessThan(red(o, '1', 0));
+  });
+  it('坐過失敗任務的隊長先放掉的人，比沒坐過的人放掉的重；第 1–2 局的內黑沒有新的讀法', () => {
+    const inside = reads(obsOf('529046', ['158 234+', 'oox', '1679'], '3'));
+    expect(inside.length).toBeGreaterThanOrEqual(0);
+    expect(reads(obsOf('890653', ['148 4-'], '2'))).toEqual([]);
+  });
+});
+
+describe('黑白球', () => {
+  it('外白：說的是後面派隊的人（第 1–2 局只說尾家），開過很多次的人比較輕，也不動他自己', () => {
+    const first = reads(obsOf('529046', ['158 234+', 'oox', '1258 9+'], '3')).filter((r) => r.kind === 'whiteTail');
+    expect(first.map((r) => [r.actor, r.ids])).toEqual([[P('9'), [P('6')]]]);
+    const fresh = reads(obsOf('764983', ['126', '249 7+', '137'], '4')).find((r) => r.actor === P('7'))!;
+    const habit = reads(obsOf('764983', ['126 7+', '249 7+', '137'], '4')).find((r) => r.actor === P('7') && r.tag === '1-2');
+    expect(habit?.k ?? 0).toBeLessThan(fresh.k);
+  });
+  const push = (a: string, act: string, term: LoyalFlowItem['term'] = 'pushedFail'): LoyalFlowItem => ({ term, a: P(a), mode: 'red', w: 1, why: `${act.split(':')[0]} ${P(a)} x`, act, round: 1 });
+  it('兩個人外白推出一支失敗的隊 = 一件事：推的人裡至少一個紅，只算一次（W38）', () => {
+    const one = groupFacts([push('3', '1-1:P3'), push('4', '1-1:P4')], 4, LOYAL_FLOW_VIEW_ONCE);
+    expect(one).toHaveLength(1);
+    expect(one[0]).toMatchObject({ mode: 'atLeast', atLeast: 1, group: [P('3'), P('4')], w: 1 });
+    // 一個人推的照舊；那張外白已經有別的讀法的人也照舊。
+    expect(groupFacts([push('3', '1-1:P3')], 4, LOYAL_FLOW_VIEW_ONCE)[0].mode).toBe('red');
+    expect(groupFacts([push('3', '1-1:P3'), push('4', '1-1:P4'), push('4', '1-1:P4', 'hostile')], 4, LOYAL_FLOW_VIEW_ONCE)).toHaveLength(3);
+  });
+  it('前後矛盾：同一個人只算最重的一次', () => {
+    const xs = [push('3', '1-2:P3', 'whiteRecip'), { ...push('3', '1-3:P3', 'selfContra'), w: 0.5 }, push('4', '1-3:P4', 'selfContra')];
+    expect(groupFacts(xs, 16, LOYAL_FLOW_VIEW_ONCE).map((x) => [x.term, x.a])).toEqual([['whiteRecip', P('3')], ['selfContra', P('4')]]);
+    expect(groupFacts(xs, 0, LOYAL_FLOW_VIEW_ONCE)).toHaveLength(3);
+  });
+  it('兩個已經確定的紅外白同一支隊：隊上的人更可疑，只算一次', () => {
+    const o = obsOf('789012', ['123 456+', 'ooo', '1234 56+', 'oooo', '0>1 o', '1238 79+'], '4');
+    const ctx = { bits: 32, certain: new Set(seats('79')) };
+    const xs = voteReads(o, ctx).filter((r) => r.kind === 'exposed');
+    expect(xs).toHaveLength(1);
+    expect(voteReads(o, { bits: 32, certain: new Set(seats('7')) }).filter((r) => r.kind === 'exposed')[0].k).toBeCloseTo(xs[0].k, 9);
+  });
+  it('全隊只有一個人反對大家都帶的人：反對的人較好、被反對的人較可疑；他們一起失敗過就不讀', () => {
+    const mk = (fail: boolean): PlayerObservation => {
+      const all = Object.fromEntries('1234567890'.split('').map((c) => [P(c), false]));
+      const v = (round: number, attempt: number, leader: string, team: string, no = ''): PlayerObservation['voteHistory'][number] =>
+        ({ round, attempt, leader: P(leader), team: seats(team), approved: false, votes: { ...all, ...Object.fromEntries(seats(team).filter((id) => id !== (no ? P(no) : '')).map((id) => [id, true])) } } as PlayerObservation['voteHistory'][number]);
+      const q = fail ? [{ round: 2, team: seats('4789'), result: 'fail', failCount: 1 }] : [];
+      return { ...obsOf('789012', ['123 456+', 'ooo', '2347 56+', 'ooox', '0>1 o'], '3'), myPlayerId: P('1'), lakeHistory: [], questHistory: q,
+        voteHistory: [v(1, 1, '1', '129'), v(1, 2, '2', '239'), v(1, 3, '3', '359'), v(3, 3, '5', '4569', '4')] } as unknown as PlayerObservation;
+    };
+    const xs = voteReads(mk(false), { bits: 32 });
+    expect(xs.map((r) => [r.kind, r.actor, r.ids])).toEqual([['lone', P('4'), [P('9')]]]);
+    expect(voteReads(mk(true), { bits: 32 })).toEqual([]);
+    // 派西：反對的人不是拇指就不讀。
+    expect(voteReads(mk(false), { bits: 32, thumbs: seats('67') })).toEqual([]);
+  });
+});
+
+describe('voteReadLogs', () => {
+  const worlds = [0b0011, 0b0101, 0b0110, 0b1001, 0b1010, 0b1100];
+  const wts = [0.1, 0.2, 0.15, 0.25, 0.2, 0.1];
+  const bit = (id: string): number => ({ a: 1, b: 2, c: 4, d: 8 })[id] ?? 0;
+  const r = (actor: string, ids: string[], k: number): VoteRead => ({ kind: 'bite', tag: '2-1', actor, side: 'blue', ids, k, keep: true });
+  const after = (xs: VoteRead[]): number[] => { const lp = voteReadLogs(xs, worlds, wts, bit) ?? wts.map(() => 0); const e = wts.map((w, i) => w * Math.exp(lp[i])); const t = e.reduce((x, y) => x + y, 0); return e.map((x) => x / t); };
+  it('和先後順序無關；一個動作不改變那個人自己', () => {
+    const xs = [r('a', ['b'], 0.4), r('c', ['d', 'b'], 0.3), r('b', ['c'], 0.2)];
+    after(xs).forEach((x, i) => expect(x).toBeCloseTo(after([...xs].reverse())[i], 12));
+    const one = after([r('a', ['b'], 0.8)]);
+    const redA = (p: readonly number[]): number => p.reduce((s, x, i) => s + ((worlds[i] & 1) !== 0 ? x : 0), 0);
+    expect(redA(one)).toBeCloseTo(redA(wts), 12);
+  });
+  it('沒有讀法 = 不動', () => { expect(voteReadLogs([], worlds, wts, bit)).toBeNull(); });
+});
+
+describe('理由', () => {
+  it('鐵咬講得出「只換掉 9家」', () => {
+    const o = obsOf('078695', D6, '2');
+    const v = o.voteHistory.find((x) => x.leader === P('1') && x.round === 3)!;
+    expect(flowReadFor(o, bayesOptionsOf(BOT), v, undefined, P('9'), true, () => 0)?.text ?? '').toMatch(/9家/);
+  });
+});

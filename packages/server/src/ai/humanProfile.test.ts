@@ -198,7 +198,7 @@ describe('the human reading changes blue seats only', () => {
   it('a loyal reads the copied team as less clean at a human table; a red seat reads the same at every table', () => {
     const human = tuningForOpponent('avgHuman', DEFAULT_AGENT_TUNING);
     expect(human.viewpoint53).toBe(0); // the leader-viewpoint reading (V3P) is off at human tables
-    const ai = bayesRedShare(obs(), bayesOptionsOf({ ...human, copyDiscount55: 0 }));
+    const ai = bayesRedShare(obs(), bayesOptionsOf({ ...human, evidenceOnce: 0 }));
     const hu = bayesRedShare(obs(), bayesOptionsOf(human));
     const s = (m: Map<string, number>): number => ['P4', 'P5', 'P7'].reduce((a, id) => a + (m.get(id) ?? 0), 0);
     expect(s(hu)).toBeGreaterThan(s(ai));

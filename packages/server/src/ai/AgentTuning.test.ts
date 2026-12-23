@@ -230,6 +230,7 @@ describe('AgentTuning — flags', () => {
       'consensusLayerRB=7', // 站長 2026-12-05（PR #410）
       'earlyGo84=0.3',
       'earlyWhite49=0.5',
+      'evidenceOnce=63',
       'evilLakeFrameHumanRate',
       'evilLakeHumanStrategy',
       'evilVouchFollowUp',

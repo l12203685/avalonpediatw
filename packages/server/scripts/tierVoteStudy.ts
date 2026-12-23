@@ -154,7 +154,7 @@ function main(): void {
       st.profile = j.profile;
     }
   } else {
-    st.profile = arg('--profile') ?? 'copyDiscount55=0.75,viewpoint53=0,viewpointPow53=0';
+    st.profile = arg('--profile') ?? 'viewpoint53=0,viewpointPow53=0';
     st.deltas = (arg('--delta') ?? '0,0.05,0.1').split(',').map(Number);
     const prof = tuningOf(st.profile);
     const file = arg('--dataset') ?? path.resolve(__dirname, '..', 'games_cache.json');

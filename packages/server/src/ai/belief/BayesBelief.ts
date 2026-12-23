@@ -44,7 +44,7 @@ import { merlinCoverMix77 } from '../Round77';
 import { dm89Applies, dm89Cfg, dm89Log, dm89Pre, dm89RedLakeEvil, type DM89Cfg } from '../Round89';
 import { ml90Applies, ml90Cfg, ml90Weights, type Ml90Cfg } from '../Round90';
 import { bite96, biteLog96 } from './bite96';
-import { normalVote, sourceWeights } from './voteReads';
+import { EVIDENCE, groupFacts, normalVote, sourceWeights, voteReadLogs, voteReads, type VoteRead } from './voteReads';
 // 2026-12-10 派西校正（`flowRead1210`、`percivalMerlinInfo`）：純計算，不讀這個檔案。
 import { flowLogs1210, flowReadApplies, flowReadParts, merlinInfoApplies1210, percivalMerlinInfo1210, type FlowReadCfg } from './flowRead1210';
 // 2026-12-11 忠臣視角的資訊流（`loyalFlowView`）：純計算；隊長合理度用 `Round50.proposalReads50` 的 d。
@@ -575,6 +575,8 @@ export interface BayesOptions {
   viewpoint53?: { scale: number; skipForced: boolean; power?: number; cover?: { share: number; rounds: number } };
   /** `evidenceOnce`（位元；voteReads.ts）：只給藍方座位。1 = 同一個核心的第 k 次提議（和它的票）照 `sourceWeights` 打折。沒有 = 關。 */
   evidenceOnce?: number;
+  /** 內部用：`evidenceOnce` 的上層讀法已經拿掉的那一份後驗。 */
+  evidenceBase?: boolean;
   /**
    * Round 57 `blueVoteTemper57` (site owner 2026-11-20「對上 AI/弱真人/一般真人/強真人 你都可能會需要做調整 但不會過度」): blue seats only. The vote
    * power (`voteTemper`, from `beliefTemper`) is replaced by this value; proposals keep theirs. Human-table profiles only (`humanProfile.ts`):
@@ -842,6 +844,10 @@ function under(opts: Readonly<BayesOptions>, layer: string, patch: Partial<Bayes
 }
 
 function layeredPosterior(obs: PlayerObservation, opts: Readonly<BayesOptions>): Posterior {
+  // `evidenceOnce` 位元 2、4、8、32（voteReads.ts）：黑白球、鐵咬的讀法，在所有讀法之上（底下的層只剩位元 1、8、16 的打折）。
+  if (((opts.evidenceOnce ?? 0) & EVIDENCE_LAYER) !== 0 && !opts.evidenceBase && evidenceSeat(obs)) {
+    return evidencePosterior(obs, posterior(obs, under(opts, 'evidence', { evidenceBase: true })), opts);
+  }
   // 2026-12-10 `flowRead1210`／`percivalMerlinInfo`：在所有讀法（含 ml90、thumbBlend74）之上再乘資訊流各項與派西的梅林資訊（關著：這一段不跑）。
   if (opts.flowRead && flowReadApplies(opts.flowRead, obs)) {
     return flowReadPosterior(obs, posterior(obs, under(opts, 'flowRead', { flowRead: undefined })), opts.flowRead);
@@ -990,7 +996,7 @@ function flowReadPosterior(obs: PlayerObservation, base: Posterior, cfg: FlowRea
  * 這個決定的忠臣視角資訊流讀的每一項：`loyalFlowPosterior` 乘進後驗的就是這一份清單。白話理由（`explainFlow.ts`，#596）也讀同一份，
  * 所以理由引用的讀法和決策讀的是同一批（從 `loyalFlowPosterior` 原封不動搬出來，決策不變）。
  */
-export function loyalFlowReadItems(obs: PlayerObservation, cfg: LoyalFlowViewCfg): LoyalFlowItem[] {
+export function loyalFlowReadItems(obs: PlayerObservation, cfg: LoyalFlowViewCfg, evidenceOnce = 0): LoyalFlowItem[] {
   const st = cfg.strengths ?? loyalFlowStrengthsOf(cfg.phases);
   // 位元 32（一個動作只算一次，2026-12-17）：`rat` 不讀——它和第 50 回合 `loyalRationality50` 是同一個「隊長合理度」d，那邊的權重是真人牌譜擬合的：
   // 非強制提議 0（`W50_ALL.prop`：擬合不出這個訊號）、強制局 0.191（`W50_ALL.tail`）。原本的後驗已經照那個權重讀過，這一層不再讀一次
@@ -1009,7 +1015,31 @@ export function loyalFlowReadItems(obs: PlayerObservation, cfg: LoyalFlowViewCfg
     // 2026-12-23 `loyalFlowLate`（#589）：忠臣再讀第 3–5 局（`late`）；派西不讀（他第 3 局以後是 `percivalFlowLate`）。
     : loyalFlowItems(obs, cfg.maxRound, d, st, { reads1215, late: thumbs ? 0 : cfg.late ?? 0 });
   // 2026-12-16 區間判斷法：位元 64 = 派西多讀 redOppose（S6／S7）。
-  return thumbs ? [...percivalLeaderVision(obs, all), ...(reads1215 ? percivalConsistencyItems(obs, cfg.maxRound, { redOppose: (cfg.phases & LOYAL_FLOW_RED_OPPOSE) !== 0 }) : [])] : all;
+  const items = thumbs ? [...percivalLeaderVision(obs, all), ...(reads1215 ? percivalConsistencyItems(obs, cfg.maxRound, { redOppose: (cfg.phases & LOYAL_FLOW_RED_OPPOSE) !== 0 }) : [])] : all;
+  return groupFacts(items, evidenceOnce, st);
+}
+
+/** `evidenceOnce` 在最上層讀的位元。 */
+const EVIDENCE_LAYER = EVIDENCE.bites | EVIDENCE.pushes | EVIDENCE.habits | EVIDENCE.lone;
+const evidenceSeat = (obs: PlayerObservation): boolean => (obs.seatTeam ?? obs.myTeam) === 'good' && !obs.redLoyalView;
+
+/** 這個決定讀到的黑白球、鐵咬（`voteReads`）；`certain` 照底下那一份後驗。 */
+export function evidenceReadsOf(obs: PlayerObservation, opts: Readonly<BayesOptions>, base: Posterior = posterior(obs, under(opts, 'evidence', { evidenceBase: true }))): VoteRead[] {
+  if (!evidenceSeat(obs) || base.worlds.length === 0) return [];
+  const every = base.worlds.reduce((m, w, i) => (base.wts[i] > 0 ? m & w : m), -1);
+  const certain = new Set(obs.allPlayerIds.filter((id) => (every & base.bitOf(id)) !== 0));
+  const thumbs = obs.myRole === 'percival' ? obs.knownWizards ?? [] : undefined;
+  // `biteRead96` 開著時鐵咬已經在那裡讀過，不讀第二次。
+  const bits = (opts.evidenceOnce ?? 0) & ~((opts.biteRead96 ?? 0) > 0 ? EVIDENCE.bites : 0);
+  return voteReads(obs, { bits, certain, thumbs });
+}
+
+function evidencePosterior(obs: PlayerObservation, base: Posterior, opts: Readonly<BayesOptions>): Posterior {
+  const lp = voteReadLogs(evidenceReadsOf(obs, opts, base), base.worlds, base.wts, base.bitOf);
+  if (!lp) return base;
+  const raw = base.wts.map((x, i) => x * Math.exp(lp[i]));
+  const tot = raw.reduce((a, b) => a + b, 0);
+  return tot > 0 && Number.isFinite(tot) ? { ...base, wts: raw.map((x) => x / tot) } : base;
 }
 
 /** 2026-12-11 `loyalFlowView`：`base` 乘上忠臣視角資訊流的對數權重；沒有任何一項觸發時回傳 `base` 本身。 */
@@ -1017,7 +1047,7 @@ function loyalFlowPosterior(obs: PlayerObservation, base: Posterior, cfg: LoyalF
   if (base.worlds.length === 0) return base;
   const st = cfg.strengths ?? loyalFlowStrengthsOf(cfg.phases);
   const once = (cfg.phases & LOYAL_FLOW_ACT_DEDUPE) !== 0;
-  const items = loyalFlowReadItems(obs, cfg);
+  const items = loyalFlowReadItems(obs, cfg, opts.evidenceOnce);
   // 跨層只算一次只要這一層讀到的動作（原本的後驗那一份照動作各自獨立，只算這些不改結果）。
   const want = once ? new Set(items.map((x) => x.act).filter((a): a is string => typeof a === 'string')) : undefined;
   const wts = loyalFlowReweight(base, items, st, { dedupe: once, baseOf: once ? baseActLogs(obs, base, opts, want) : undefined });
