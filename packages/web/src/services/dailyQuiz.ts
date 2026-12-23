@@ -53,6 +53,13 @@ export interface ThreadsQuiz {
   yesterday: ThreadsQuizYesterday | null;
   /** 今天那一題還在讀／讀不到（不是今天沒有）。 */
   pending: boolean;
+  /** 昨天的答案還在讀／讀不到（讀完了就沒有這一欄）。 */
+  yesterdayPending?: true;
+}
+
+/** 伺服器還在讀今天的題目或昨天的答案：首頁過幾秒補讀一次，不等每分鐘那一次。 */
+export function threadsStillLoading(t: Pick<ThreadsQuiz, 'pending' | 'yesterdayPending'> | null | undefined): boolean {
+  return !!t && (t.pending || t.yesterdayPending === true);
 }
 
 export interface DailyQuizBoard {
@@ -88,6 +95,7 @@ function parseThreads(raw: unknown): ThreadsQuiz {
     !!r && isStr(r.date) && isStr(r.exerciseId) && isStr(r.seatLabel) && isStr(r.roleLabel);
   return {
     pending: d.pending === true,
+    ...(d.yesterdayPending === true ? { yesterdayPending: true as const } : {}),
     today: base(t)
       ? { date: t.date as string, question: isStr(t.question) ? t.question : null, exerciseId: t.exerciseId as string, seatLabel: t.seatLabel as string,
         roleLabel: t.roleLabel as string, recordUrl: httpUrl(t.recordUrl), threadsUrl: httpUrl(t.threadsUrl), detail: parseDetail(t.detail) }
@@ -145,9 +153,10 @@ export function parseMyDailyAnswers(raw: unknown): MyDailyAnswers | null {
 
 const authHeaders = (token: string): Record<string, string> => ({ 'Content-Type': 'application/json', Authorization: `Bearer ${token}` });
 
-/** 我的答案；沒登入（401）或讀不到 → null。 */
-export async function fetchMyDailyAnswers(token: string, signal?: AbortSignal): Promise<MyDailyAnswers | null> {
+/** 我的答案；登入權杖過期、沒登入（401）→ 'login'（作答區先請他登入）；讀不到 → null。 */
+export async function fetchMyDailyAnswers(token: string, signal?: AbortSignal): Promise<MyDailyAnswers | 'login' | null> {
   const res = await fetch(`${SERVER_URL}/api/daily-quiz/me`, { headers: authHeaders(token), signal });
+  if (res.status === 401) return 'login';
   if (!res.ok) return null;
   return parseMyDailyAnswers(await res.json());
 }

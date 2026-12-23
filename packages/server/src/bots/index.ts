@@ -36,7 +36,7 @@ import {
 } from './ChatMirror';
 import { getKeepAliveState, KeepAliveState } from '../services/keepAlive';
 import { registerSyncLinePusher } from '../services/communityReports';
-import { flushPearl, initializePearl, pearlStatus, registerPearlRoutes, type PearlStatus } from './pearl';
+import { flushPrivateBot, initializePrivateBot, privateBotStatus, registerPrivateBotRoutes, type PrivateBotStatus } from './privateBot';
 import { sijiStatus, type SijiStatus } from './siji';
 import { WeeklyDigestScheduler, DigestDestination, digestWeekKey } from './stats/weeklyDigest';
 import { WEEKLY_CHART_CAPTION, weeklyDigestPng, weeklyDigestText } from './stats/statsQueries';
@@ -147,13 +147,8 @@ export async function initializeBots(): Promise<void> {
   // CONCEPT_DAILY_DISCORD and their group / channel lists are set.
   startConceptDaily();
 
-  // 珍珠（貓腳印 LINE 群組，2026-12-17，docs/PEARL_SYNC.md）：獨立的第二組 LINE 頻道，訊息寫進私人試算表。
-  // 四個 PEARL_ 變數沒設齊就整組不啟用；不丟錯，阿瓦隆的同步不受影響。
-  try {
-    initializePearl();
-  } catch (error) {
-    console.error(`[pearl] init failed (${error instanceof Error ? error.name : typeof error})`);
-  }
+  // 站長自用 bot：程式在私人程式庫，開機時下載（privateBot.ts）。不等它、不丟錯，阿瓦隆不受影響。
+  void initializePrivateBot();
 }
 
 /**
@@ -166,7 +161,7 @@ export async function shutdownBots(timeoutMs = 8_000): Promise<void> {
   } catch {
     console.warn('[sim] flushing open exercises at shutdown failed');
   }
-  await flushPearl();
+  await flushPrivateBot();
 }
 
 /**
@@ -614,10 +609,10 @@ export interface BotStatus {
     stats: ReturnType<NonNullable<ReturnType<typeof getLineBot>>['getWebhookStats']> | null;
   };
   /**
-   * 珍珠（貓腳印 LINE 群組，bots/pearl）：開關、沒設的變數名稱、數字和錯誤代碼；
+   * 站長自用 bot（privateBot.ts）：開關、數字和錯誤代碼；
    * 自己的 webhook 狀態（不影響上面 line.webhook）。沒有內容、名字或 id。
    */
-  pearl: PearlStatus;
+  pearl: PrivateBotStatus;
   /** 四季推播（bots/siji）：開關、數字和代碼，沒有內容或 id。 */
   siji: SijiStatus;
 }
@@ -699,7 +694,7 @@ export function buildBotStatus(): BotStatus {
       webhook: getLineWebhookState(),
       stats: lineBot?.getWebhookStats() ?? null,
     },
-    pearl: pearlStatus(),
+    pearl: privateBotStatus(),
     siji: sijiStatus(),
   };
 }
@@ -726,7 +721,7 @@ export function registerBotRoutes(app: Express): void {
   }
 
   // 珍珠（貓腳印）LINE webhook：沒開就不掛。
-  registerPearlRoutes(app);
+  registerPrivateBotRoutes(app);
 
   // Discord → LINE picture copies (2026-10-13): LINE fetches them from here.
   // Unguessable expiring ids; 404 for anything else; no logging.
