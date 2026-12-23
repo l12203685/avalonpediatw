@@ -40,6 +40,7 @@ import {
   type LearningCorpusWriteResult,
 } from './aiLearningCorpus';
 import { normalizePlayerIdKey } from './playerKnightsStore';
+import { PrivateJsonStore, type JsonStateBackend, type StoreLogger } from './privateJsonStore';
 import {
   extractDecisionItemsForSeat,
   formatAnswerLabel,
@@ -623,11 +624,7 @@ export function spotQuizRepoConfig(env: NodeJS.ProcessEnv = process.env): Concep
   };
 }
 
-export interface SpotQuizBackend {
-  readonly name: string;
-  load(): Promise<{ state: SpotQuizState; version: string | null } | null>;
-  save(state: SpotQuizState, version: string | null): Promise<{ ok: true; version: string | null } | { ok: false; conflict: boolean }>;
-}
+export type SpotQuizBackend = JsonStateBackend<SpotQuizState>;
 
 export class MemorySpotQuizBackend implements SpotQuizBackend {
   readonly name = 'memory';
@@ -670,31 +667,9 @@ export class GitHubSpotQuizBackend implements SpotQuizBackend {
   }
 }
 
-export class SpotQuizStore {
-  private state: SpotQuizState = emptySpotQuizState();
-  private version: string | null = null;
-  private loading: Promise<void> | null = null;
-  private writing: Promise<void> = Promise.resolve();
-  private dirty = false;
-
-  constructor(
-    readonly backend: SpotQuizBackend,
-    private readonly logger: { warn: (m: string) => void } = { warn: (m) => console.warn(`[spot-quiz] ${m}`) },
-  ) {}
-
-  ready(): Promise<void> {
-    this.loading ??= (async (): Promise<void> => {
-      try {
-        const got = await this.backend.load();
-        if (got) {
-          this.state = mergeSpotQuizStates(got.state, this.state);
-          this.version = got.version;
-        }
-      } catch (err) {
-        this.logger.warn(`loading state from ${this.backend.name} failed (${err instanceof Error ? err.message.slice(0, 80) : typeof err})`);
-      }
-    })();
-    return this.loading;
+export class SpotQuizStore extends PrivateJsonStore<SpotQuizState> {
+  constructor(backend: SpotQuizBackend, logger: StoreLogger = { warn: (m) => console.warn(`[spot-quiz] ${m}`) }) {
+    super(backend, emptySpotQuizState(), mergeSpotQuizStates, logger);
   }
 
   getAnswersByPlayer(playerId: string): SpotQuizAnswerRecord[] {
@@ -722,39 +697,6 @@ export class SpotQuizStore {
       s.answers.push(record);
       s.updatedAt = record.answeredAt;
     });
-  }
-
-  private mutate(fn: (s: SpotQuizState) => void): Promise<void> {
-    fn(this.state);
-    this.dirty = true;
-    this.writing = this.writing.then(() => this.flush());
-    return this.writing;
-  }
-
-  private async flush(): Promise<void> {
-    if (!this.dirty) return;
-    this.dirty = false;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        const res = await this.backend.save(this.state, this.version);
-        if (res.ok) {
-          this.version = res.version;
-          return;
-        }
-        if (!res.conflict) break;
-        const fresh = await this.backend.load();
-        if (fresh) {
-          this.state = mergeSpotQuizStates(fresh.state, this.state);
-          this.version = fresh.version;
-        } else {
-          this.version = null;
-        }
-      } catch (err) {
-        this.logger.warn(`saving state to ${this.backend.name} failed (${err instanceof Error ? err.message.slice(0, 80) : typeof err})`);
-        break;
-      }
-    }
-    this.dirty = true;
   }
 }
 

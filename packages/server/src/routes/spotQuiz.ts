@@ -11,6 +11,7 @@
 
 import { Router, type IRouter, type Request, type Response } from 'express';
 import { createHttpRateLimit } from '../middleware/rateLimit';
+import { requireStores } from '../middleware/requireStores';
 import {
   resolveAuthenticatedKnightUser,
   type AuthenticatedKnightUser,
@@ -50,6 +51,8 @@ export function createSpotQuizRouter(deps: SpotQuizRouterDeps = {}): IRouter {
     ? (_req: Request, _res: Response, next: () => void): void => next()
     : createHttpRateLimit(60 * 1000, 30);
 
+  router.use(requireStores(getKnightsStore, () => getService().store));
+
   async function requireApprovedPlayer(
     req: Request,
     res: Response,
@@ -59,9 +62,7 @@ export function createSpotQuizRouter(deps: SpotQuizRouterDeps = {}): IRouter {
       res.status(401).json({ error: '請先登入正式帳號才能使用出題學思考', code: 'unauthorized' });
       return null;
     }
-    const knightsStore = getKnightsStore();
-    await knightsStore.ready();
-    const owned = knightsStore.getApprovedKnightByUid(user.uid);
+    const owned = getKnightsStore().getApprovedKnightByUid(user.uid);
     if (!owned) {
       res.status(403).json({
         error: '請先在「我的騎士」完成玩家 ID 認領並由站長核准，才能開始出題學思考',
