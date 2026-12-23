@@ -3,7 +3,7 @@ import express from 'express';
 import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  evaluateBot, initializePrivateBot, privateBotStatus, registerPrivateBotRoutes, startPrivateBotAfterListen, type PrivateBot,
+  evaluateBot, initializePrivateBot, privateBotStatus, registerPrivateBotRoutes, startPrivateBotAfterListen,
 } from '../bots/privateBot';
 
 const ENV = { PEARL_LINE_CHANNEL_ACCESS_TOKEN: 'a', PEARL_LINE_CHANNEL_SECRET: 'b', PEARL_LINE_GROUP_ID: 'c', PEARL_LOG_SHEET_ID: 'd', GITHUB_ACCOUNTS_TOKEN: 'tok' };
@@ -13,7 +13,6 @@ let on = false, started = 0;
 module.exports = { HOST_API: 1, initialize: () => { on = typeof crypto.createHash === 'function'; }, start: () => { started++; }, flush: async () => {},
   status: () => ({ enabled: true, ready: on, started }), handleWebhook: async (_q, res) => { res.status(200).json({ ok: on }); return true; } };`;
 const reply = (body: string, status = 200): typeof fetch => vi.fn(async () => new Response(body, { status })) as unknown as typeof fetch;
-const fallback: PrivateBot = { HOST_API: 1, initialize: () => undefined, start: () => undefined, flush: async () => undefined, status: () => ({ enabled: true, ready: true }), handleWebhook: async () => false };
 
 afterEach(async () => { await initializePrivateBot({}); vi.restoreAllMocks(); });
 
@@ -41,11 +40,22 @@ describe('privateBot', () => {
   });
 
   it.each([['404', reply('', 404), 'http-404'], ['壞掉的檔', reply('throw new Error("秘密")'), 'load-failed'], ['版本不合', reply('module.exports={HOST_API:2}'), 'api-mismatch']])(
-    '%s：用內建的，狀態只有代碼', async (_n, f, error) => {
-      vi.spyOn(console, 'log').mockImplementation(() => undefined);
-      await initializePrivateBot(ENV, { fetchImpl: f, fallback });
-      expect(privateBotStatus()).toMatchObject({ ready: true, code: { source: 'builtin', version: null, error } });
+    '%s：狀態只有代碼，webhook 回 503 讓 LINE 重送', async (_n, f, error) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      void initializePrivateBot(ENV, { fetchImpl: f, retryMs: [60_000] });
+      await vi.waitFor(() => expect(privateBotStatus()).toMatchObject({ enabled: true, ready: false, code: { source: 'loading', version: null, error } }));
+      const app = express(); registerPrivateBotRoutes(app, 10);
+      await request(app).post('/webhook/line/pearl').expect(503);
     });
+
+  it('一開始讀不到，之後讀到就開始跑', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined); vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    let n = 0;
+    const f = (async () => (n++ < 2 ? new Response('', { status: 404 }) : new Response(CODE))) as unknown as typeof fetch;
+    const p = initializePrivateBot(ENV, { fetchImpl: f, retryMs: [1] });
+    startPrivateBotAfterListen(); await p; await Promise.resolve();
+    expect(privateBotStatus()).toMatchObject({ ready: true, started: 1, code: { source: 'private', error: null } });
+  });
 
   it('缺函式的檔不收', () => { expect(() => evaluateBot('module.exports={HOST_API:1}')).toThrow('api-mismatch'); });
 });

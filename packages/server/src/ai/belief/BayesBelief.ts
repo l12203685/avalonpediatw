@@ -1031,7 +1031,7 @@ function loyalFlowPosterior(obs: PlayerObservation, base: Posterior, cfg: LoyalF
   const d = st.rat !== 0 && !once ? proposalReads50(obs).map((r) => (r ? r.d : null)) : undefined;
   // 派西：碰到姆指的訊號不讀（姆指的分法交給派西自己的讀法；這一層只讀其他人）；隊長「被反對」的訊號只在他帶了那個世界的莫甘娜時讀
   // （`percivalLeaderVision`，#591：「137 可能代表 1 看得到 2 和 6、8 或 7」——隊長跳過誰、疊誰，是他看得到的）。
-  const thumbs = obs.myRole === 'percival' ? new Set(obs.knownWizards ?? []) : null;
+  const thumbs = obs.myRole === 'percival';
   // 2026-12-15 位元 16（Edward Spot 3）：忠臣視角多讀三項外白；派西再加拇指世界的一致性讀法（`percivalConsistencyItems`）。
   const reads1215 = (cfg.phases & LOYAL_FLOW_READS_1215) !== 0;
   // 派西沒有位元 4：不讀整個忠臣視角，只讀「別人怎麼對待我」的那幾項（`PERCIVAL_SELF_TERMS`：派西和忠臣一樣知道自己是藍）＋拇指世界的一致性。

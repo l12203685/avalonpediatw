@@ -291,7 +291,8 @@ describe('web parser (services/dailyQuiz)', () => {
     expect(sheet).not.toBeNull();
     expect(sheet!.game.leaders?.flat()).toHaveLength(real.open[0].leaders.length);
     const parsed = parseDailyQuizBoard(real)!;
-    expect(Object.keys(parsed)).toEqual(['threads']);
+    expect(Object.keys(parsed)).toEqual(['now', 'threads']);
+    expect(parsed.now).toBe(AT_1130);
     expect(parseDailyQuizBoard(null)).toBeNull();
     expect(parseDailyQuizBoard({ ok: false })).toBeNull();
   });

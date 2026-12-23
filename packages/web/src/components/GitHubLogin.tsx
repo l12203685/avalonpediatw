@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Loader } from 'lucide-react';
 import { useGameStore } from '../store/gameStore';
 import { useLoginProviders } from '../hooks/useLoginProviders';
+import { useMemberTokenLikely } from '../hooks/useMemberTokenLikely';
 import { gitHubLoginVisible } from '../utils/loginProviders';
 import { fetchGitHubStatus, signInWithGitHub, NO_GITHUB, type GitHubStatus } from '../services/auth';
 import { getStoredToken } from '../services/socket';
@@ -84,6 +85,8 @@ export function GitHubLoginButton({ mode = 'login', testId, className, label: la
 export function GuestGitHubLogin({ hint, testId, label }: { hint?: string; testId: string; label?: string }): JSX.Element | null {
   const provider = useGameStore((s) => s.currentPlayer?.provider);
   const providers = useLoginProviders();
+  const memberLikely = useMemberTokenLikely();
+  if (!provider && memberLikely) return null; // 正式帳號還在連線：先不畫，免得出現又消失、把下面推來推去（#663）
   if ((provider && provider !== 'guest') || !gitHubLoginVisible(providers)) return null;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5" data-testid={`${testId}-wrap`}>
@@ -98,14 +101,17 @@ export function GuestGitHubLogin({ hint, testId, label }: { hint?: string; testI
   );
 }
 
-/** 一行字：「已用 GitHub 帳號 @login 登入」（用別的方式登入但綁了 GitHub → 「已綁定 GitHub 帳號 @login」）。沒綁 → 不渲染。 */
+/**
+ * 「已用 GitHub 帳號 @login 登入」（用別的方式登入但綁了 GitHub → 「已綁定 GitHub 帳號 @login」）。沒綁 → 不渲染。
+ * 沒給 className 是放在標題右邊的樣子：窄的時候折成兩行（再長就 …），不比標題那一行（28px）高。
+ */
 export function GitHubSignedInNote({ className, testId }: { className?: string; testId?: string }): JSX.Element | null {
   const gh = useGitHubStatus();
   if (!gh.linked || !gh.login) return null;
   return (
-    <p className={className ?? 'flex items-center gap-1.5 text-xs text-zinc-300'} data-testid={testId ?? 'github-signed-in-note'}>
-      <GitHubMark size={13} />
-      {gh.signedInWithGitHub ? gitHubSignedInText(gh.login) : `已綁定 GitHub 帳號 @${gh.login}`}
+    <p className={className ?? 'flex min-w-0 items-center gap-1.5 text-xs leading-[1.16] text-zinc-300'} data-testid={testId ?? 'github-signed-in-note'}>
+      <GitHubMark size={13} className="flex-shrink-0" />
+      <span className="line-clamp-2 [overflow-wrap:anywhere]">{gh.signedInWithGitHub ? gitHubSignedInText(gh.login) : `已綁定 GitHub 帳號 @${gh.login}`}</span>
     </p>
   );
 }
