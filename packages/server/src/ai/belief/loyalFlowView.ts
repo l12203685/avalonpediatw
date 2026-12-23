@@ -124,7 +124,8 @@ export const LOYAL_FLOW_RED_OPPOSE = 64;
  * 百科：〈入門行動方針〉任務結果 > 湖中 > 派票＋黑白球（wiki-106）；〈尾家〉尾家強制局的本質、外置位怎麼讀尾家強制局、外置位怎麼讀洗尾、保尾（wiki-206）；
  * 〈聽牌與決勝局〉（wiki-207）；〈黑白球投票〉（wiki-148）；〈解讀前人派票〉照派與重用成功隊（wiki-24）。
  * - `LOYAL_FLOW_LATE_ROUNDS`（1）：第 3–5 局第 1–4 次提議的隊長與隊外白球照既有的讀法讀（六種除外，見 `LATE_SKIP`）；照著任務、湖的結果走的選擇不算派票資訊（`lateClasses`）。其他兩個位元要有這一個才有作用。
- * - `LOYAL_FLOW_LATE_FORCED`（2）：強制局（第 5 次）的隊長也是被讀的一方（沒有票：白球讀法跳過它）；`selfContra` 對照隊長同一局更早開過的外白。
+ *   隊長同一局更早開過的外白也拿來對照他自己派的隊（`selfContra`）。
+ * - `LOYAL_FLOW_LATE_FORCED`（2）：強制局（第 5 次）的隊長也是被讀的一方（沒有票：白球讀法跳過它），`selfContra` 也對照他。
  * - `LOYAL_FLOW_LATE_TAIL`（4）：看尾家的動作——`washTail`（洗尾：外灑、外白）、`keepTail`（兩紅之後的內黑）。
  *   紅方聽牌時的外白不另外讀成「衝刺隊友」：〈黑白球投票〉4.3 防衝「沒有根據就把所有外白都當成衝刺」是不該做的，壞人有時故意外白全好的隊（真人牌譜約三、四成）。
  * 白一支結果支持的隊 = 放行：那一張外白整張不讀，也不算「這一桌多常外白」。沒帶的人被結果點名時，不讀成對他的敵意。
@@ -815,10 +816,11 @@ export function loyalFlowItems(
 
   // 8. 2026-12-23 `late`（#589）：第 maxRound 局之後才有的讀法。
   if (lateOn) {
-    // 8a. selfContra（`LOYAL_FLOW_LATE_FORCED`；〈尾家〉外置位怎麼讀尾家強制局：「把尾家強制局組合和他前面的派票、黑白球對照，檢查邏輯是否一致」）：
+    // 8a. selfContra（〈尾家〉外置位怎麼讀尾家強制局：「把尾家強制局組合和他前面的派票、黑白球對照，檢查邏輯是否一致」；〈思考原理〉一致性：每一次派票都一樣，
+    // 不只強制局——真人牌譜第 3–5 局，外白過、自己派卻整隊不帶的隊長：非強制 5 次、強制局 1 次，全是紅。強制局有沒有讀看 `LOYAL_FLOW_LATE_FORCED`）：
     // 隊長 L 在同一局更早對某一隊開過外白（外白 = 贊成整個組合），輪到自己派卻一個那一隊的人都不帶 → 前後不一致，L 偏紅。
-    // 同一局裡沒有新的任務結果，所以不分有沒有結果撐腰。機會 = 之前外白過同一局別人的隊的隊長；照這一桌（這一次之前）多常整隊不帶打折。
-    if ((late & LOYAL_FLOW_LATE_FORCED) !== 0) {
+    // 白一支結果支持的隊是放行，不算贊成那一組人（和其他白球讀法一樣）。機會 = 之前外白過同一局別人的隊的隊長；照這一桌（這一次之前）多常整隊不帶打折。
+    {
       type Self = { at: number; L: string; hit: boolean; i: number };
       const selfScan = (g: string): Self[] => {
         const res: Self[] = [];
@@ -830,7 +832,7 @@ export function loyalFlowItems(
           for (let i = 0; i < j; i++) {
             const q = vh[i];
             // 計分時別人對我的提議開的外白不讀（外白 = 贊成我這一整組；和其他白球讀法一樣）。
-            if (q.round !== v.round || q.attempt >= 5 || q.leader === L || q.leader === g || q.team.includes(L) || (q.votes ?? {})[L] !== true) continue;
+            if (q.round !== v.round || q.attempt >= 5 || q.leader === L || q.leader === g || q.team.includes(L) || (q.votes ?? {})[L] !== true || resultsTeam(q)) continue;
             any = true;
             if (first < 0 && disjoint(q.team, v.team)) first = i;
           }
@@ -856,10 +858,11 @@ export function loyalFlowItems(
         const T = tailOf(v);
         if (!isLate(v.round) || v.attempt >= 5 || T === undefined) return;
         // washTail（洗尾；〈尾家〉三個動作怎麼做「洗尾：外白、外灑」；外置位怎麼讀洗尾、保尾：「假設 5 是好人 ⇒ 開外白的三人裡大多是兩壞；假設 5 是壞人 ⇒ 大多是兩好，
-        // 因為壞人不太會兩壞去洗兩壞」）：隊上沒有尾家 → 外灑的隊長、外白的人是不讓他派 → 和他一紅一藍。尾家被結果點名時也讀：讀的不是「尾家壞」，是他和尾家不同邊。
-        // 結果支持的隊、出過任務的隊（`gone`）不讀；我的提議不當白球讀法的對象。尾家是我時：`hostile` 讀過的外白不重複；我被結果點名時 `hostile` 不讀，外白仍然是洗尾。
-        if (v.leader !== me && !v.team.includes(T) && !resultsTeam(v) && !gone(v)) {
-          const washers: [string, string, number][] = T === me && dropOK(me, v.round) ? [] : outsideWhites(v).filter((id) => id !== me && id !== T).map((id) => [id, '外白', whiteW(j)]);
+        // 因為壞人不太會兩壞去洗兩壞」）：隊上沒有尾家 → 外灑的隊長、外白的人是不讓他派 → 和他一紅一藍。尾家被結果點名時不讀（和 `hostile`、`keepTail` 同一條）：
+        // 不讓坐過失敗任務、湖宣壞的人派是照著結果走，本來就會比較多（〈黑白球投票〉）。真人牌譜（2,273 局）：這時外白的人和尾家不同邊 64%，原本的後驗已經信到 63%。
+        // 結果支持的隊、出過任務的隊（`gone`）不讀；我的提議不當白球讀法的對象。尾家是我時，外白由 `hostile` 讀，這裡只讀外灑。
+        if (v.leader !== me && !v.team.includes(T) && dropOK(T, v.round) && !resultsTeam(v) && !gone(v)) {
+          const washers: [string, string, number][] = T === me ? [] : outsideWhites(v).filter((id) => id !== me && id !== T).map((id) => [id, '外白', whiteW(j)]);
           if (!v.team.includes(v.leader)) washers.push([v.leader, '外灑', tableW(offOpp, j, none, P.leaderOff)]);
           for (const [X, how, f] of washers) {
             if (f > 0) out.push({ term: 'washTail', a: X, ...vsTail(T), w: f, why: `${tag(v)} ${X} ${how} = 不讓尾家 ${T} 派 → 不同邊（權重 ${f.toFixed(2)}）`, round: v.round });
