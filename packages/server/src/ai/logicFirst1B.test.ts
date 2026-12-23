@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { LadyOfTheLakeRecord, Room } from '@avalon/shared';
+import { lakeStartOf } from './BlueRound47';
 import { privateLakeResults, publicLakeHistory } from './lakeRecords';
 import { deriveValidLakeTargets } from './LakePolicy';
 import { DEFAULT_AGENT_TUNING, LEGACY_AGENT_TUNING, type AgentTuning } from './AgentTuning';
@@ -41,6 +42,19 @@ describe('S1-9b / S1-9c — lake records in the observation', () => {
     expect(privateLakeResults(r, 'P10')).toEqual([{ round: 2, targetId: 'P3', result: 'evil' }]);
     expect(privateLakeResults(r, 'P3')).toEqual([{ round: 3, targetId: 'P6', result: 'good' }]);
     for (const other of ['P1', 'P2', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9']) expect(privateLakeResults(r, other)).toEqual([]);
+  });
+
+  it('where the lake starts: the room says so; null when the lake is off, undefined when the room does not say', () => {
+    const on = { ladyOfTheLakeEnabled: true, ladyOfTheLakeHolder: 'P4', ladyOfTheLakeHistory: [] };
+    expect(lakeStartOf(on)).toBe('P4');
+    // The holder moves on after each lake; the start stays the start.
+    expect(lakeStartOf({ ...on, ladyOfTheLakeHolder: 'P6', ladyOfTheLakeHistory: [declared, skipped] })).toBe('P10');
+    expect(lakeStartOf({ ladyOfTheLakeEnabled: false, ladyOfTheLakeHistory: [] })).toBeNull();
+    expect(lakeStartOf({ ladyOfTheLakeHistory: [] })).toBeUndefined();
+    // 開了湖、持湖者還沒指定（舊資料可能是 null）：不當成沒開湖。
+    expect(lakeStartOf({ ladyOfTheLakeEnabled: true, ladyOfTheLakeHolder: null as unknown as undefined, ladyOfTheLakeHistory: [] })).toBeUndefined();
+    // 首湖逾時沒湖：沒有紀錄，持湖者還是原本那一家。
+    expect(lakeStartOf({ ladyOfTheLakeEnabled: true, ladyOfTheLakeHolder: 'P4', ladyOfTheLakeHistory: [] })).toBe('P4');
   });
 
   it('an undeclared lake still counts for legality (its target cannot be laked again)', () => {

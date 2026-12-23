@@ -685,6 +685,79 @@ describe('R5 2:2: inside the chosen world, a team without Merlin that is as safe
   }
 });
 
+describe('forced fifth proposal with red on two wins: a red mission loses for certain, so the cleanest team goes (wiki-207 一、三; #669 fresh reading)', () => {
+  /** 前四局照牌譜，第 5 局接四次被否決的提議（只有隊上的人贊成），第 5 次輪到派西。編的局面：隊長沒有照座位輪（差一家），要驗的只有挑隊。 */
+  function forcedR5(sc: Sc, seat: string, proposals: [string, string][]): PlayerObservation {
+    const o = obsOf(sc, { kind: 'vote', seat, team: proposals[0][1] });
+    const history = (o.voteHistory ?? []).filter((v) => v.round < 5);
+    proposals.forEach(([leader, t], i) => {
+      const team = ids(t);
+      history.push({ round: 5, attempt: i + 1, leader: id(leader), team, approved: false, votes: Object.fromEntries(o.allPlayerIds.map((x) => [x, team.includes(x)])) });
+    });
+    return { ...o, gamePhase: 'team_select', currentLeader: id(seat), proposedTeam: [], failCount: 4, voteHistory: history };
+  }
+  /** [局面, 派西, 第 5 局前四次提議（隊長, 隊）；空的 = 牌譜裡已經有, 要派的隊, 以前被 vouch 換成的隊] */
+  const cases: [Sc, string, [string, string][], string, string][] = [
+    [{ roles: '432109', record: ['129', '284', '384', '413', '534', 'oox', '6289', '7248', '8247', '9247', '0247', 'ooox', '0>4 x', '1690 6- 9- 0-', '2789 7- 8- 9-', '3250 5- 0-', '4567 5- 6- 7-', '5670', 'oooo', '4>3 x', '65790 8+', 'ooooo', '3>9 o'] }, '0', [['6', '34689'], ['7', '13478'], ['8', '12458'], ['9', '23469']], '56790', '25790'],
+    [{ roles: '108394', record: ['130', '210', '349', '468', '510', 'oox', '6480', '7680', '8640', '9468', '0648', 'ooox', '0>1 o', '1846 4- 6-', '2346 4- 6-', '3789 7- 9-', '4679 2+', '5469', 'oooo', '1>8 o', '64589 1+ 2+ 7+ 8-', 'ooooo', '8>2 o'] }, '9', [['5', '14578'], ['6', '56780'], ['7', '56780'], ['8', '23789']], '24569', '34569'],
+    [{ roles: '406729', record: ['178', '234', '327', '439', '523', 'ooo', '6235', '7235', '8235', '9235', '0235', 'ooox', '0>2 o', '1235', '2359', '3247 2-', '4235 2-', '5268', 'ooox', '2>6 x', '64358 3- 5- 8-', '71290 2- 9-', '82359 1+', 'ooooo', '6>4 o'] }, '2', [['8', '27890'], ['9', '13469'], ['0', '34890'], ['1', '12478']], '23589', '23579'],
+    // 自對戰裡真的走到第 5 次提議的一局。
+    [{ roles: '932601', record: ['156', '259', '316', '490', '516', 'ooo', '6145', '7156', '8156', '9153', '0156', 'oooo', '0>5 o', '0156 4+ 7+ 8+', 'ooox', '5>6 x', '23150 0-', '39150 1- 0-', '41250 2- 5-', '51290 4+ 7+ 8+', 'oooxx', '6>1 o', '12678 1- 7- 8-', '71580 0-', '81570 0-', '92146 1- 4-'] }, '0', [], '45780', '15780'],
+  ];
+  for (const [sc, seat, proposals, want, dirtier] of cases) {
+    it(`R5 2:2, roles ${sc.roles}: ${want}, not ${dirtier}`, () => {
+      const o = proposals.length > 0 ? forcedR5(sc, seat, proposals) : obsOf(sc, { kind: 'team', seat });
+      expect([o.currentRound, o.failCount, o.questResults!.filter((r) => r === 'fail').length]).toEqual([5, 4, 2]);
+      const p = percivalFlowPick(NEW, o, { loyalView: true })!;
+      expect(teamOf(act(o, NEW))).toBe(want);
+      expect(p.worlds.onlyWin).toBe(true);
+      expect(p.lastStand).toBe(true);
+      const whole = (t: readonly string[]): number => p.scoreOf(t)!.whole;
+      const max = Math.max(...legalTeams(o, p).map(whole));
+      // vouch 讓比較髒的隊分數比較高，但差的不是一點點。
+      expect(p.scoreOf(ids(dirtier))!.score).toBeGreaterThan(p.scoreOf(ids(want))!.score);
+      expect(whole(ids(dirtier))).toBeLessThan(max - PERCIVAL_DECIDING_SAME);
+      expect(whole(p.team)).toBeGreaterThanOrEqual(max >= 1 - 1e-9 ? 1 - 1e-9 : max - PERCIVAL_DECIDING_SAME);
+      expect(seats(p.team)).toBe(want);
+      const txt = percivalFlowPlain(o, p).plain;
+      expect(txt).toContain('開紅就輸');
+      expect(txt).not.toContain('沒有比最乾淨的隊');
+      expect(txt).not.toMatch(PROB_WORDS);
+    });
+  }
+
+  it('R3 0:2 and R4 1:2: the steadiest team too — no vouch, no lake holder, no θ', () => {
+    /** 5 家派西，拇指 8（梅林）、9；前兩局都開紅。 */
+    const R302: Sc = { roles: '193058', record: ['124 3+ 6+ 7+ 8+', 'oox', '2463', '2467', '2461 3+ 9+', 'ooox', '0>6 o'] };
+    for (const [sc, seat] of [[R302, '5'], [BRR, '8']] as [Sc, string][]) {
+      const o = { ...obsOf(sc, { kind: 'team', seat }), failCount: 4 };
+      expect(o.questResults!.filter((r) => r === 'fail').length).toBe(2);
+      const p = percivalFlowPick(NEW, o)!;
+      expect(p.worlds.keyRound).toBe(true);
+      const all = legalTeams(o, p);
+      const whole = (t: readonly string[]): number => p.scoreOf(t)!.whole;
+      const max = Math.max(...all.map(whole));
+      expect(all.every((t) => p.scoreOf(t)!.bonus === 1)).toBe(true);
+      const eps = o.currentRound === 4 && max < 1 - 1e-9 ? R4_MATCH_POINT_EPS : 0;
+      expect(whole(p.team)).toBeGreaterThanOrEqual(max - eps - 1e-9);
+      expect(teamOf(act(o, NEW))).toBe(seats(p.team));
+      if (o.currentRound !== 4) continue;
+      // 一樣穩的隊裡挑隊上沒有紅的機率最高的，帶拇指不打折。
+      const bayes = bayesOptionsOf(NEW);
+      const noRed = (t: readonly string[]): number => bayesTeamRedsBelow(o, t, 1, bayes)!;
+      const near = all.filter((t) => whole(t) >= (eps > 0 ? max - eps : 1 - 1e-9));
+      expect(noRed(p.team)).toBeGreaterThanOrEqual(Math.max(...near.map(noRed)) - 1e-9);
+    }
+  });
+
+  it('red not on two wins (Spot 2 and the like): nothing changes, the vouch still counts', () => {
+    const p = percivalFlowPick(NEW, { ...obsOf(S11, { kind: 'team', seat: '5' }), failCount: 4 })!;
+    expect(p.worlds.forced).toBe(true);
+    expect(p.worlds.onlyWin).toBe(true);
+    expect(p.lastStand).toBe(false);
+  });
+});
+
 describe('R5 2:2, the two worlds weigh the same and C6 blocks the teams with neither thumb: still no world is chosen (#669 review round 2)', () => {
   /** 5 家派西，拇指 2（梅林）、9（莫甘娜）。 */
   const D13: Sc = { roles: '897052', record: ['123 456+', 'ooo', '2347 156+', 'ooox', '0>5 o', '3689 12+', 'ooox', '5>1 o', '13459 6+', 'oooox', '1>6 o'] };

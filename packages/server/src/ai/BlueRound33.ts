@@ -5,7 +5,6 @@
  *   2.「認為該組合不合理時, 就可以投內黑; 同理 認為該組合合理時, 就可以投外白…合理跟不合理的理由跟邏輯 還有標準, 要嚴格訂出來
  *      （可以先照你的貝氏信賴）」——見 `bayesVoteCriteria`（`goodBayesVote`；準則表在 `docs/ai/logic_first.md` 第 10C 節）。
  *   3.「我說的資訊流遞迴調整與修正怎麼好像還沒做到?」——遞迴讀人，見 `infl/recursiveRead.ts`（`beliefRecursive`）。
- *   4. 湖中鏈的權重自己選（`goodLakeChain`／`goodLakeChainFuture`），不問。
  * Edward 2026-11-09 另外：「忠臣的派票跟投票還是太弱了 繼續優化 就是因為忠臣這樣 梅林展現能力才會太明顯」；第 1 局的提議「適時疊票 也要適時做票源分散」
  * （`loyalR1Spread`）。
  *

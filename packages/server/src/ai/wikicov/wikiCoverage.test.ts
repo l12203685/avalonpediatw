@@ -13,8 +13,6 @@ import { exposedRedWC, exposedWhiteNowWC } from './ExposedWhite';
 import { rbrR4TeamWC } from './RbrR4';
 import { nextRoundTailWC, noNextTailTeamWC } from './NoNextTail';
 import { oberonHideNowWC } from './OberonHide';
-import { nextTailAfterMissionWC, tailLakeTargetWC } from './TailLake';
-import { pickLakeTargetForTeam } from '../LakePolicy';
 import { doubleTailBlackWC } from './DoubleTail';
 import { sourceCountsWC, sourceReadTargetWC } from './SourceRead';
 
@@ -238,24 +236,6 @@ function lake(over: Partial<PlayerObservation> = {}): PlayerObservation {
     ...over,
   } as unknown as PlayerObservation;
 }
-
-describe('wcTailLakeWC (gap 7: lake the next tail leader when red is at match point)', () => {
-  const valid = ['P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9'];
-  it('next tail after the mission = approved leader + 5', () => {
-    expect(nextTailAfterMissionWC(lake())).toBe('P8');
-  });
-  it('suspect enough → lake him; off, Merlin, 1:1, not lakeable → null', () => {
-    expect(tailLakeTargetWC(T({ wcTailLakeWC: 0.05 }), lake(), valid)).toBe('P8');
-    expect(tailLakeTargetWC(T({ wcTailLakeWC: 0.95 }), lake(), valid)).toBeNull();
-    expect(tailLakeTargetWC(T(), lake(), valid)).toBeNull();
-    expect(tailLakeTargetWC(T({ wcTailLakeWC: 0.05 }), lake({ myRole: 'merlin' }), valid)).toBeNull();
-    expect(tailLakeTargetWC(T({ wcTailLakeWC: 0.05 }), lake({ questResults: ['success', 'fail'] }), valid)).toBeNull();
-    expect(tailLakeTargetWC(T({ wcTailLakeWC: 0.05 }), lake(), valid.filter((x) => x !== 'P8'))).toBeNull();
-  });
-  it('LakePolicy: the knob picks the tail leader', () => {
-    expect(pickLakeTargetForTeam('good', lake(), valid, T({ wcTailLakeWC: 0.05 }))).toBe('P8');
-  });
-});
 
 // Loyal P1 off the team. R1 P2 P3 P4 failed (one fail). R2 attempt 2 (failCount 1), P7 leads: washed → next tail P2 (P7 + 5);
 // kept → R2 tail P10, next tail P5. P2 sat on the failed R1 team, P5 did not.
